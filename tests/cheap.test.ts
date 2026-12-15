@@ -63,7 +63,7 @@ describe('Cheap formats', () => {
     const c = readCbz(B('strip.cbz'));
     expect(c.title).toBe('Router Tales');
     expect(c.pages.map(p => p.name)).toEqual(['pages/page1.png', 'pages/page2.png', 'pages/page10.png']);
-    expect(c.skipped).toEqual(['txt']);
+    expect(c.skipped).toEqual(['readme.txt']);
   });
   it('never expands declared entities', () => {
     expect(() => parseXml('<?xml version="1.0"?><!DOCTYPE x [<!ENTITY a "aaaa">]><x>&a;</x>')).toThrow(/DOCTYPE/);

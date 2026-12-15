@@ -35,7 +35,7 @@ export async function accessibility(bytes: Uint8Array, pageText: number[]): Prom
   // text: scanned pages have none until OCR
   const empty = pageText.map((n, i) => (n < 3 ? i + 1 : 0)).filter(Boolean);
   out.push(!empty.length ? { check: t('Real text'), level: 'ok', found: t('Every page has text that can be read aloud.'), fix: '' }
-    : { check: t('Real text'), level: 'manual', found: empty.length === pageText.length ? t('No page has no text, or only a character or two (a page number). That is fine for a blank page or a picture, but text shown as a picture cannot be read aloud.')
+    : { check: t('Real text'), level: 'manual', found: empty.length === pageText.length ? t('No page has text, or only a character or two (a page number). That is fine for a blank page or a picture, but text shown as a picture cannot be read aloud.')
       : tn(empty.length, 'Page {pages} has no text, or only a character or two (a page number). That is fine for a blank page or a picture, but text shown as a picture cannot be read aloud.', 'Pages {pages} have no text, or only a character or two (a page number). That is fine for a blank page or a picture, but text shown as a picture cannot be read aloud.', { pages: short(empty) }), fix: t('If a page shows text, run Make searchable (OCR). Give pictures alternate text where the file was made.') });
 
   // pictures: alternate text on Figure tags
@@ -106,12 +106,15 @@ export async function accessibility(bytes: Uint8Array, pageText: number[]): Prom
   return out;
 }
 
-function walk(d: PDFDict, ctx: PDFDocument['context'], fn: (d: PDFDict) => void, depth = 0) {
-  if (depth > 60) return;
+/* each element once: a damaged or crafted file's tags can point back at themselves (an element listing itself twice
+   would otherwise be followed 2^60 times) */
+function walk(d: PDFDict, ctx: PDFDocument['context'], fn: (d: PDFDict) => void, depth = 0, seen = new Set<PDFDict>()) {
+  if (depth > 60 || seen.has(d)) return;
+  seen.add(d);
   fn(d);
   const k = d.lookup(PDFName.of('K'));
   const list = k instanceof PDFArray ? k.asArray().map(x => ctx.lookup(x)) : [k];
-  for (const c of list) if (c instanceof PDFDict) walk(c, ctx, fn, depth + 1);
+  for (const c of list) if (c instanceof PDFDict) walk(c, ctx, fn, depth + 1, seen);
 }
 
 const short = (p: number[]) => (p.length > 8 ? t('{pages} and {n} more', { pages: p.slice(0, 8).join(', '), n: p.length - 8 }) : p.join(', '));

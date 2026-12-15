@@ -18,6 +18,7 @@ let tip: HTMLDivElement | null = null, owner: HTMLElement | null = null, said: H
 function show(b: HTMLElement, by: HTMLElement = b) {
   clearTimeout(timer);
   if (!tip) { tip = document.createElement('div'); tip.className = 'hint-tip'; tip.setAttribute('role', 'tooltip'); tip.id = 'hint-tip'; document.body.append(tip); }
+  if (!tip.isConnected) document.body.append(tip);
   said?.removeAttribute('aria-describedby');
   owner?.classList.remove('open');
   owner = b; said = by;
@@ -35,14 +36,16 @@ function show(b: HTMLElement, by: HTMLElement = b) {
   tip.style.top = `${below ? r.bottom + 8 : r.top - h - 8}px`;
   // grows from the ? it belongs to
   tip.style.transformOrigin = `${r.left + r.width / 2 - left}px ${below ? '0' : '100%'}`;
-  requestAnimationFrame(() => tip?.classList.add('on'));
+  /* (not when it was closed again before the next frame: a quick pass over a ? would leave it shown for good) */
+  requestAnimationFrame(() => { if (owner === b) tip?.classList.add('on'); });
 }
 
 function hide() {
   clearTimeout(timer);
-  if (!tip || !owner) return;
+  if (!tip) return;
   if (tip.classList.contains('on')) warmUntil = Date.now() + 500;
   tip.classList.remove('on');
+  if (!owner) return;
   said?.removeAttribute('aria-describedby');
   owner.classList.remove('open');
   owner = said = null;
@@ -74,6 +77,6 @@ export function wireHints() {
     e.preventDefault(); e.stopPropagation();
     if (owner === b) hide(); else show(b);
   }, true);
-  document.addEventListener('keydown', e => { if (e.key === 'Escape' && owner) hide(); });
+  document.addEventListener('keydown', e => { if (e.key === 'Escape' && owner) { e.preventDefault(); hide(); } });
   document.addEventListener('scroll', hide, true);
 }

@@ -25,11 +25,24 @@ export function progress(label: string, cancellable = true): Progress {
     el.querySelector('[data-cancel]')?.addEventListener('click', () => { ctl.abort(); if (el) el.querySelector('.pg-text')!.textContent = t('Stopping…'); });
     document.body.append(el);
     draw();
+    /* Ask's line at the foot, quiet: your words for a running job if you gave some; past two minutes, "Big one…".
+       A new line at most every 30 seconds, swapped at once */
+    const ask = () => void import('../agent/talk').then(T => {
+      if (!el || finished) return;
+      const long = Date.now() - began > 120_000, w = long ? T.momentLine('busy.long') : T.moment('busy.working', label);
+      let foot = el.querySelector<HTMLElement>('.pg-ask');
+      if (!w) { foot?.remove(); return; }
+      if (!foot) { foot = document.createElement('p'); foot.className = 'pg-ask'; el.append(foot); }
+      foot.textContent = w;
+    });
+    ask(); asking = window.setInterval(ask, 30_000);
   }, SHOW_AFTER);
+  const began = Date.now();
+  let asking = 0;
   return {
     signal: ctl.signal,
     set(f, t) { frac = f; if (t !== undefined) text = t; draw(); },
-    done() { finished = true; clearTimeout(timer); el?.remove(); el = null; },
+    done() { finished = true; clearTimeout(timer); clearInterval(asking); el?.remove(); el = null; },
   };
 }
 

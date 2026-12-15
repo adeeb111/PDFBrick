@@ -368,6 +368,14 @@ card('fill-many', 'Fill forms from a spreadsheet', 'How do you fill one form 100
   [('Rows listed', 'An answer does not fit its field (a number, an email).'), ('Field left empty', 'Its column name must match the field name.')],
   [('Locked or open', 'Answers can be flattened so nobody changes them, and each file named by a column.')])
 
+card('form-data', 'Form answers in and out', 'How do answers move between a form and a file?',
+  convert('form', 'name =\nanswer', 'answers', 'PDF fields', 'out, or back in', 'JSON, CSV, XFDF, FDF', 'doc', 'doc'), 'Each answer goes by its field\'s name.',
+  ['Read the\nfields', 'Save\nanswers', 'Or pick\na file', 'Matching\nfields filled'], ['forms/form-data.ts', 'src/forms/data.ts', 'src/forms/xfa.ts'], 'Answers that match no field are counted.',
+  [NEWFILE, ('undo', 'Putting answers in is one change: Undo takes it back.')],
+  [('No answers match', 'The file\'s names must be the form\'s field names; some of them are shown.'), ('Not filled', 'The field is locked, or cannot take that answer.')],
+  [('Four kinds of file', 'JSON for programs, CSV for a spreadsheet, XFDF and FDF for other PDF programs.'),
+   ('XFA forms', 'A static one is filled like any form. A dynamic one can only be filled in Adobe Acrobat and Reader; the answers it holds can still be saved.')])
+
 card('compare-forms', 'Compare filled forms', 'Where do several filled forms disagree?',
   report([('Total', '3 of 5 agree', .6), ('Date', '5 of 5 agree', 1), ('Signed', '4 of 5 agree', .8)], 'Field by field', bars=True), 'Disagreements first, with how many agree.',
   ['Read each\nform', 'Line up\nfields', 'Differences\nfirst'], ['forms/compare.ts'], 'Save the table as CSV.',
@@ -399,3 +407,21 @@ card('photo-details', 'Photo details', 'What does a photo say about itself?',
   [('bg', 'Photos are only read, never changed.'), ('check', 'Their text is kept as text, never run as a formula.')],
   [('Empty rows', 'Those photos had no details saved.')],
   [('Hidden details', 'Cameras save the model, lens, exposure, time and often the place inside each photo. Images to PDF leaves these out of PDFs.')])
+
+# ================================================================ web pages and values from many files
+card('web-studio', 'Web Studio', 'How do you change a web page without breaking its code?',
+  convert('page', 'only what\nyou changed', 'page', 'your .html', 'by sight or as code', 'same file, small change', 'doc', 'doc'), 'Untouched parts are written back exactly as they were.',
+  ['Open or\npick a template', 'Edit by\nsight or code', 'Check phone\nand tablet', 'Save'], ['src/web/studio.ts', 'src/web/source.ts', 'edit/web-studio.ts'], 'Scripts in the page never run here.',
+  [('check', 'Scripts, frames and handlers stay out of the editor and are put back as they were.'), ('undo', 'Undo takes back each change while the page is open.')],
+  [('"Could not be opened"', 'A page made of frames has no body to edit.'), ('A picture is blank', 'Pictures from the internet are not loaded. Add it with Picture.')],
+  [('Only what changed', 'Every part of the page you did not touch is copied back from the file as it was: its spacing, comments and quotes. A style you set on one element goes into its own style attribute.'),
+   ('Nothing runs', 'Scripts, frames and event handlers are kept out of the editor and put back on save. Nothing is fetched from the internet.')])
+
+card('collect', 'Collect values from files', 'How do the values in many files become one table?',
+  report([('inv-101.pdf', 'Acme · 52.50'), ('inv-102.pdf', 'Brick Co · 300.00'), ('quote.docx', 'Delta · 1,240.00')], 'One row a file'),
+  'One row a file; each value keeps where it came from.',
+  ['Open the\nfiles', 'Pick the\ncolumns', 'Fill gaps\nwith AI?', 'Sheet or\ndocument'], ['src/workspaces/collect.ts', 'src/inspect/collect.ts', 'automate/collect.ts'], 'Label spellings are matched: Invoice No. and invoice #.',
+  [('bg', 'Read on this computer. AI is asked only when you choose, and shows what it sends.'), NEWFILE],
+  [('A file shows no values', 'A scan has no text: make it searchable (OCR) first.'), ('A column is empty', 'That file names it differently: add the name it uses.')],
+  [('What is found', '"Label: value" lines, tables of labels and values, form fields, totals, and lists of line items, where one file gives a row for each line.'),
+   ('AI only when asked', 'A value from the AI is kept only when the file says it word for word, and it is marked so you can check it.')])

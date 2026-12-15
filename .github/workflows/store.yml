@@ -48,7 +48,11 @@ jobs:
       - run: npm ci
       # the same app as the release: its checks run again on the same code before anything is signed
       - run: npm run typecheck
+      - run: npm run check:comments
+      - run: python -m pip install --disable-pip-version-check --quiet openpyxl==3.1.5
       - run: npm test
+      - run: cargo test --manifest-path src-tauri/Cargo.toml
+      - run: npm run bench
       - run: npx tauri build --no-bundle
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02   # v4.6.2
         with:
@@ -81,6 +85,7 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GH_REPO: ${{ github.repository }}
+          TAG: ${{ github.event.inputs.tag }}
         run: |
           New-Item -ItemType Directory -Force src-tauri/target/release | Out-Null
           gh release download store-signing --pattern pdfbrick.exe --dir src-tauri/target/release --clobber
@@ -92,14 +97,16 @@ jobs:
           "signed by $($s.SignerCertificate.Subject)"
           # and it is this release's app: the version in the file is the tag's
           $v = (Get-Item src-tauri/target/release/pdfbrick.exe).VersionInfo.ProductVersion
-          $tagv = node -p "require('./src-tauri/tauri.conf.json').version"
-          if (-not $v.StartsWith($tagv)) { throw "pdfbrick.exe is version $v, the tag is $tagv" }
+          $tagv = $env:TAG.TrimStart('v')
+          if ($v -ne $tagv -and $v -ne "$tagv.0") { throw "pdfbrick.exe is version $v, the tag is $tagv" }
       - name: Setup card pictures (shown instead of the installer wizard)
         shell: pwsh
         run: |
           python -m pip install --disable-pip-version-check --quiet pillow==12.3.0
           $v = node -p "require('./src-tauri/tauri.conf.json').version"
           python src-tauri/windows/make_card.py src-tauri/windows/card $v
+      # Ask PDFBrick's meaning model and Linux pack, inside the installer as in the release
+      - run: npm run bundle:fetch
       # the installer around the signed app, without building it again: WebView2's offline installer inside, so
       # setup never downloads anything (a Microsoft Store rule)
       - name: Bundle with WebView2 inside

@@ -21,7 +21,7 @@ export function portAt(b: DBox, p: Pt): Port {
 }
 
 /** Where a straight line from the box centre towards `toward` leaves the box (ellipse for circles). */
-export function edgePoint(b: DBox, toward: Pt): Pt {
+function edgePoint(b: DBox, toward: Pt): Pt {
   const dx = toward.x - b.x, dy = toward.y - b.y;
   if (!dx && !dy) return { x: b.x, y: b.y };
   if (b.shape === 'circle') {
@@ -100,6 +100,8 @@ export function elbowRoute(A: DBox, B: DBox, link: Pick<DLink, 'em' | 'ja' | 'jb
   }
   const chosen = best as unknown as { pts: Pt[]; axis: 'x' | 'y' | null };
   const P = chosen.pts.map(p => ({ x: p.x, y: p.y })).filter((p, i, L) => i === 0 || Math.abs(p.x - L[i - 1].x) + Math.abs(p.y - L[i - 1].y) > 0.5);
+  /* (boxes on top of each other: the line is a point, and still has two ends) */
+  if (P.length < 2) P.push({ ...P[0] });
   const segs = P.slice(1).map((p, i) => [P[i], p] as const);
   const longest = segs.length === 3 ? segs[1] : segs.reduce((m, q) => (Math.abs(q[1].x - q[0].x) + Math.abs(q[1].y - q[0].y) > Math.abs(m[1].x - m[0].x) + Math.abs(m[1].y - m[0].y) ? q : m), segs[0]);
   return { pts: P, mid: { x: (longest[0].x + longest[1].x) / 2, y: (longest[0].y + longest[1].y) / 2 }, axis: segs.length === 3 ? chosen.axis : null };

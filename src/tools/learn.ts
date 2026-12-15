@@ -82,17 +82,16 @@ export const LEARN: Record<string, Learn> = {
     steps: [
       ['open', 'Your file', 'A Word, PowerPoint, Excel or web page file on your PC.'],
       ['shield', 'Made safe', 'A web page first loses scripts and outside links, so nothing is fetched while converting.'],
-      ['office', 'Office prints it', 'Microsoft Office (or LibreOffice) on your PC opens it and saves it as PDF itself.'],
+      ['office', 'It is drawn', 'Office (or LibreOffice) on your PC makes the PDF; without them, PDFBrick lays out Word, PowerPoint and Excel itself.'],
       ['pdf', 'Your PDF', 'The PDF opens in PDFBrick.'],
     ],
     method: [
       'Office (or LibreOffice when Office is not there) does the conversion, so the layout matches what you see in it.',
       'It is started hidden, with its macros switched off, and closed afterwards.',
-      'This is why it needs the Windows app: a browser cannot run Office.',
+      'Without them (and in the web and phone apps), PDFBrick lays out .docx, .pptx, .xlsx and .csv with Write, Slides and Sheets, and says so.',
     ],
-    expect: 'The PDF looks like the file does in Office. Without Office or LibreOffice installed, it cannot run.',
-    code: ['src/tools/convert/office-to-pdf.ts', 'src-tauri/src/office.rs'],
-    desktop: true,
+    expect: 'With Office, the PDF looks like the file does in Office. Laid out by PDFBrick, it can differ a little. Old .doc, .ppt and .xls files need Office.',
+    code: ['src/tools/convert/office-to-pdf.ts', 'src-tauri/src/office.rs', 'src/office/own-pdf.ts'],
   },
   'images-to-pdf': {
     steps: [
@@ -236,6 +235,20 @@ export const LEARN: Record<string, Learn> = {
     ],
     expect: 'You see a pass or fail report. Keep your original if you may need the hidden parts again.',
     code: ['src/secure/redact.ts', 'src/workspaces/redact.ts'],
+  },
+  'form-data': {
+    steps: [
+      ['open', 'Open the form', 'Its fields and what is filled in them are read on your device.'],
+      ['save', 'Answers out', 'Saved as JSON, CSV, XFDF or FDF, each answer under its field’s name.'],
+      ['form', 'Or answers in', 'Pick such a file: each answer goes into the field with the same name.'],
+      ['check', 'See the count', 'You are told how many fields were filled, and which could not take their answer.'],
+    ],
+    method: [
+      'CSV opens in a spreadsheet; XFDF and FDF are the formats other PDF programs use.',
+      'A static XFA form is filled like any form. A dynamic one can only have its answers saved.',
+    ],
+    expect: 'Names must match: an answer whose name is not a field of the form is left out and counted.',
+    code: ['src/tools/forms/form-data.ts', 'src/forms/data.ts', 'src/forms/xfa.ts'],
   },
 };
 

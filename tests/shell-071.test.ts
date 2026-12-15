@@ -19,13 +19,13 @@ describe('stored settings', () => {
     const S = await import('../src/ui/settings');
     localStorage.setItem('pdfbrick.prefs.v1', JSON.stringify({ accent: 'blue', theme: 'system' }));
     const q = S.loadPrefs();
-    expect([q.accent, q.theme]).toEqual(['brick', 'light']);
+    expect([q.accent, q.theme]).toEqual(['graphite', 'light']);
   });
   it('a damaged stored value gives way to its default (PT-294)', async () => {
     const S = await import('../src/ui/settings');
     const p = S.cleanPrefs({ textSize: 'huge', accent: null, density: {}, pageBackground: 'constructor', motion: 'fast', touch: [], view: 9, lang: 7, packDev: 'yes', viewPacks: { office: { packDev: 'on', packMaps: 3 }, bad: 'x' }, theme: 'dark' });
     expect(p.textSize).toBe(100);
-    expect(p.accent).toBe('brick');
+    expect(p.accent).toBe('graphite');
     expect(p.density).toBe('comfortable');
     expect(p.pageBackground).toBe('grey');
     expect(p.motion).toBe('system');
@@ -133,5 +133,13 @@ describe('dialogs', () => {
     await tick();
     expect(document.querySelector('.dialog h2')!.textContent).toBe(`${name} has unsaved changes.`);
     expect(document.querySelector('.dialog .hint')!.textContent).toBe('Close it anyway?');
+  });
+});
+
+describe('graphite replaces brick as the accent (UI redesign)', () => {
+  it('a stored brick accent becomes graphite, the new default', async () => {
+    const S = await import('../src/ui/settings');
+    expect(S.cleanPrefs({ accent: 'brick' }).accent).toBe('graphite');
+    expect(S.ACCENTS.map(a => a.v)).not.toContain('brick');
   });
 });

@@ -1,28 +1,30 @@
-// "What next?": after a file opens, a quiet strip under the toolbar with the three or four things people most often do
-// with that kind of file: a scan gets OCR and Paper to Data, a PDF gets Edit, Redact and Compress, a drawing gets a
-// picture in a look. It names actions, not features, and goes away when closed (for that file) or turned off.
+// "What next?": the three or four things people most often do with a kind of file (a scan gets OCR and Paper to Data,
+// a PDF gets Edit, Redact and Compress, a drawing gets a picture in a look), offered in Suggestions when asked for.
 import { esc } from '../app/dom';
 import { state, controller, renderer, refresh } from '../app/state';
 import { drawings } from '../draw/store';
 import { t } from '../i18n/i18n';
+import { registerSuggestions, openSuggestions, type Suggestion } from './suggest';
+
+/** A page's size as it is shown, which is the space a drawing is in (draw/pdf.ts): the crop box, turned with the page. */
+export function shownSize(pg: { getCropBox(): { width: number; height: number }; getRotation(): { angle: number } }) {
+  const { width, height } = pg.getCropBox(), turned = ((pg.getRotation().angle % 360) + 360) % 180 === 90;
+  return turned ? { width: height, height: width } : { width, height };
+}
 
 type Kind = 'scan' | 'pdf' | 'drawing' | 'write';
 /** `keep`: the strip stays after the step, for finishing touches done one after another. */
 interface Step { label: string; hint: string; run: (anchor: HTMLElement) => Promise<unknown> | unknown; keep?: boolean; /** the workspace it goes to, left out when already there */ to?: 'edit' | 'draw' | 'inspect' }
 
-// a strip closed for a file stays closed for that file next time too (kept by file name, the last 200)
-const CLOSED = 'pdfbrick.next.closed';
-const closedNames = (): string[] => { try { const v = JSON.parse(localStorage.getItem(CLOSED) || '[]'); return Array.isArray(v) ? v : []; } catch { return []; } };
-const nameOf = (id: string) => { try { return controller.get(id).name; } catch { return id; } };
-const closed = {
-  has: (id: string) => closedNames().includes(nameOf(id)) || closedNames().includes(id),
-  add: (id: string) => { const n = nameOf(id); try { localStorage.setItem(CLOSED, JSON.stringify([...closedNames().filter(x => x !== n), n].slice(-200))); } catch { /* this session only */ } },
-};
-const kinds = new Map<string, Kind>();
+/** Whether a file is a scan, for the version of it that was looked at. */
+const scans = new Map<string, { rev: string; scan: boolean }>();
 const isOff = () => state.prefs.suggestions === 'off';
 
 const tool = (id: string) => async () => (await import('../app/actions')).runTool(id);
 const ws = (w: 'edit' | 'draw' | 'inspect') => () => { state.workspace = w; refresh('chrome', 'workspace', 'doc'); };
+
+/** Send to…: the same menu every view has, for the file as a whole. */
+const sendStep = (): Step => ({ keep: true, label: t('Send to…'), hint: t('Check it, try its numbers, collect its values, present it'), run: async a => { if (state.activeDoc) (await import('../app/sendto')).sendTo(a, { kind: 'file', docId: state.activeDoc }); } });
 
 /** The steps, read when the strip is shown so they are in the chosen language. */
 const STEPS = (): Record<Kind, Step[]> => ({
@@ -38,11 +40,12 @@ const STEPS = (): Record<Kind, Step[]> => ({
     { label: t('Black out text'), hint: t('Redact: text under the marks is removed for real, and checked'), run: tool('redact') },
     { label: t('Make it smaller'), hint: t('Compress the PDF'), run: tool('compress') },
     { label: t('See what it hides'), hint: t('PDF Detective: scripts, hidden text, signatures'), run: ws('inspect'), to: 'inspect' },
+    sendStep(),
   ],
   drawing: [
     { label: t('Save as a picture'), hint: t('PNG or SVG, or in a hand-drawn look'), run: async () => {
       const id = state.activeDoc!, { PDFDocument } = await import('pdf-lib');
-      const size = (await PDFDocument.load(controller.current(id).bytes, { updateMetadata: false })).getPage(Math.min(state.currentPage, controller.current(id).pageCount - 1)).getSize();
+      const size = shownSize((await PDFDocument.load(controller.current(id).bytes, { updateMetadata: false })).getPage(Math.min(state.currentPage, controller.current(id).pageCount - 1)));
       const { openLooks } = await import('../draw/look-dialog');
       openLooks(drawings.page(id, state.currentPage), size.width, size.height, (controller.list().find(d => d.id === id)?.name ?? 'drawing').replace(/\.pdf$/i, ''));
     } },
@@ -50,6 +53,7 @@ const STEPS = (): Record<Kind, Step[]> => ({
     { label: t('Mark it'), hint: t('Confidential, Internal only, Draft and more, across every page'), keep: true, run: async a => (await import('../office/finish')).addMark(a) },
     { label: t('Present it'), hint: t('Full screen, page by page'), run: async () => (await import('../workspaces/present')).present({ docId: state.activeDoc!, page: state.currentPage, notes: false }) },
     { label: t('Compare with another version'), hint: t('Compare files: what boxes and links changed'), run: async () => (await import('../workspaces/inspect')).openTab('files') },
+    sendStep(),
   ],
   write: [
     { label: t('Add a logo'), hint: t('Your logo in the top corner of page 1; remembered for next time'), keep: true, run: async a => (await import('../office/finish')).addLogo(a) },
@@ -63,18 +67,20 @@ const STEPS = (): Record<Kind, Step[]> => ({
       const own = [...document.querySelectorAll<HTMLElement>('[data-pop="saveas"]')].find(b => b.offsetParent);
       if (own) own.click(); else (await import('../workspaces/home')).saveAsMenu(a);
     } },
+    sendStep(),
   ],
 });
 
 const hasImage = (b: Uint8Array) => { const s = new TextDecoder('latin1').decode(b); return /\/Subtype\s*\/Image/.test(s); };
 
 async function kindOf(id: string): Promise<Kind> {
-  const k = kinds.get(id); if (k) return k;
   const pages = drawings.allPages(id), first = drawings.page(id, 0);
-  let kind: Kind = 'pdf';
-  if (first.frames.some(f => f.flow)) kind = 'write';
-  else if ([...pages.values()].some(p => p.boxes.length || p.links.length)) kind = 'drawing';
-  else {
+  if (first.frames.some(f => f.flow)) return 'write';
+  if ([...pages.values()].some(p => p.boxes.length || p.links.length)) return 'drawing';
+  const at = String(controller.current(id).id), was = scans.get(id);
+  if (was?.rev === at) return was.scan ? 'scan' : 'pdf';
+  let scan = false;
+  {
     // a page with no text of its own at all (just a picture of one) is a scan; a cover, poster or certificate with a short
     // real title and a logo is not
     // the renderer may not have this file yet (just opened): load it first, or every new file looks like a scan
@@ -85,60 +91,37 @@ async function kindOf(id: string): Promise<Kind> {
       let bare = 0; for (let i = 0; i < look; i++) if (!(await renderer.pageText(id, i)).trim().length) bare++;
       // a scan is a picture of a page: no picture at all (a new blank drawing or document) is not a scan. Images are
       // streams, and a stream's dictionary is never inside a compressed object stream, so this finds every one
-      if (look && bare === look && hasImage(rev.bytes)) kind = 'scan';
+      if (look && bare === look && hasImage(rev.bytes)) scan = true;
     } catch { /* keep pdf */ }
   }
-  kinds.set(id, kind);
-  return kind;
+  scans.set(id, { rev: at, scan });
+  return scan ? 'scan' : 'pdf';
 }
 
-export async function renderNext(slot: HTMLElement) {
-  const id = state.activeDoc;
-  const show = id && !isOff() && !closed.has(id) && (state.workspace === 'home' || state.workspace === 'edit' || state.workspace === 'draw');
-  if (!show) { slot.innerHTML = ''; return; }
-  const kind = await kindOf(id!);
-  if (state.activeDoc !== id) return;
-  /* a step that only goes to the workspace already shown (Edit or sign, in Edit) would do nothing */
-  const steps = STEPS()[kind].filter(s => s.to !== state.workspace);
-  const name = controller.list().find(d => d.id === id)?.name ?? '';
-  const b = `<b>${esc(name)}</b>`;
-  slot.innerHTML = `<div class="nextbar" role="region" aria-label="${esc(t('Next steps'))}"><span class="nb-lead">${esc(kind === 'scan' ? t('This looks like a scan. {name}') : t('Next with {name}')).replace('{name}', b)}</span>
-    ${steps.map((s, i) => `<button class="nb-step press" data-step="${i}" title="${esc(s.hint)}">${esc(s.label)}</button>`).join('')}
-    <div class="spacer"></div><button class="lnk nb-off" data-off>${esc(t('Turn off'))}</button><button class="iconbtn nb-x" data-x aria-label="${esc(t('Close these suggestions'))}"><svg class="ico sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div>`;
-  slot.onclick = e => {
-    const el = e.target as HTMLElement;
-    if (el.closest('[data-x]')) { closed.add(id!); slot.innerHTML = ''; return; }
-    if (el.closest('[data-off]')) {
-      slot.innerHTML = '';
-      void import('../ui/settings').then(m => { state.prefs = { ...state.prefs, suggestions: 'off' }; m.savePrefs(state.prefs); });
-      void import('../app/dom').then(d => d.toast(t('Suggestions are off. Settings ▸ Opening and saving turns them back on.')));
-      return;
-    }
-    const i = el.closest<HTMLElement>('[data-step]')?.dataset.step;
-    if (i !== undefined) {
-      const st = steps[Number(i)], b = el.closest<HTMLElement>('[data-step]')!;
-      if (!st.keep) { closed.add(id!); slot.innerHTML = ''; }
-      void st.run(b);
-    }
-  };
-}
+/* The usual next steps for this kind of file, as the "For this file" part of Suggestions (onboard/suggest.ts). The
+   strip that used to show them by itself under the toolbar is gone: they wait in the list until asked for. */
+const NEXT = '<path d="M5 12h14M13 6l6 6-6 6"/>';
+registerSuggestions(async m => {
+  if (!m.docId || !(m.workspace === 'home' || m.workspace === 'edit' || m.workspace === 'draw')) return [];
+  if (m.dot) return [];
+  const kind = await kindOf(m.docId);
+  return STEPS()[kind].filter(s => s.to !== m.workspace).map((s, i): Suggestion => ({ id: `next:${kind}:${i}`, group: 'file', label: s.label, hint: s.hint, icon: NEXT, run: a => s.run(a) }));
+});
 
+/** The old strip's slot is left empty (kept so a layout that reserves it does not jump). */
+export async function renderNext(slot: HTMLElement) { slot.innerHTML = ''; }
 
-/** The same strip for a workbook (Sheets is its own window): Live, Chart and Used in are what join it to the pages. */
+/** A workbook's own Suggestions button (Sheets is its own window): Live, Chart and Used in are what join it to the
+ *  pages. */
 export function mountWorkbookNext(slot: HTMLElement, bookId: string, name: string, act: (c: 'live' | 'chart' | 'usedin') => void) {
-  if (isOff() || closed.has(bookId)) { slot.innerHTML = ''; return; }
-  const steps: { c: 'live' | 'chart' | 'usedin'; label: string; hint: string }[] = [
+  if (isOff()) { slot.innerHTML = ''; return; }
+  void bookId; void name;
+  const steps: Suggestion[] = ([
     { c: 'live', label: t('Put a value on a page'), hint: t('Live: the chosen cell, saved as a brick for Draw; it updates when the workbook changes') },
     { c: 'chart', label: t('Chart the selection'), hint: t('Select cells with their headings first') },
     { c: 'usedin', label: t('Where it is used'), hint: t('Every page that shows a value or chart from this workbook') },
-  ];
-  slot.innerHTML = `<div class="nextbar" role="region" aria-label="${esc(t('Next steps'))}"><span class="nb-lead">${esc(t('Next with {name}')).replace('{name}', `<b>${esc(name)}</b>`)}</span>
-    ${steps.map(s => `<button class="nb-step press" data-wstep="${s.c}" title="${esc(s.hint)}">${esc(s.label)}</button>`).join('')}
-    <div class="spacer"></div><button class="iconbtn nb-x" data-x aria-label="${esc(t('Close these suggestions'))}"><svg class="ico sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div>`;
-  slot.onclick = e => {
-    const el = e.target as HTMLElement;
-    if (el.closest('[data-x]')) { closed.add(bookId); slot.innerHTML = ''; return; }
-    const c = el.closest<HTMLElement>('[data-wstep]')?.dataset.wstep as 'live' | 'chart' | 'usedin' | undefined;
-    if (c) act(c);
-  };
+  ] as const).map(s => ({ id: `wb:${s.c}`, group: 'file' as const, label: s.label, hint: s.hint, icon: NEXT, run: () => act(s.c) }));
+  slot.innerHTML = `<button class="suggestbtn press" aria-haspopup="menu" aria-expanded="false">${BULB}<span>${esc(t('Suggestions'))}</span></button>`;
+  slot.querySelector<HTMLElement>('.suggestbtn')!.onclick = e => void openSuggestions(e.currentTarget as HTMLElement, steps);
 }
+const BULB = '<svg class="ico sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18h6M10 21h4M12 3a6 6 0 0 0-3.5 10.9c.6.5 1 1.2 1 2.1h5c0-.9.4-1.6 1-2.1A6 6 0 0 0 12 3z"/></svg>';

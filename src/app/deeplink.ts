@@ -7,7 +7,7 @@ import { t } from '../i18n/i18n';
 
 /** The website's feature cards (app/#open=draw): straight into that part of PDFBrick. Ones that need a file (PDF,
  *  Inspect) open on the start screen, whose drop area asks for it. */
-const OPENS = new Set(['pdf', 'write', 'sheets', 'slides', 'templates', 'draw', 'story', 'scan', 'flow', 'inspect', 'library']);
+const OPENS = new Set(['pdf', 'write', 'sheets', 'slides', 'notes', 'templates', 'draw', 'story', 'scan', 'flow', 'ask', 'inspect', 'library', 'research', 'publish', 'database']);
 async function openPart(id: string) {
   history.replaceState(null, '', location.pathname + location.search);
   try { sessionStorage.setItem('pdfbrick.fromsite', '1'); } catch { /* not fatal */ }
@@ -15,6 +15,9 @@ async function openPart(id: string) {
   document.querySelector('.welcome')?.remove();
   if (id === 'pdf' || id === 'inspect') return;
   if (id === 'library') return (await import('../reader/shelf')).showLibrary();
+  if (id === 'research') return (await import('../workspaces/research')).openResearch();
+  if (id === 'publish') return (await import('../workspaces/publish')).openPublish();
+  if (id === 'database') return (await import('../workspaces/database')).openDatabase();
   await (await import('./start')).runTile(id);
 }
 
@@ -59,27 +62,29 @@ export async function openFromLink() {
   const go = async (files?: { name: string; bytes: Uint8Array }[]) => {
     // the tool works on PDFs: other files dropped here are named, not turned into something else first
     if (pdf && files) {
-      const other = files.filter(f => !/\.pdf$/i.test(f.name));
+      /* (a PDF by its name or its contents) */
+      const isPdf = (f: { name: string; bytes: Uint8Array }) => /\.pdf$/i.test(f.name) || String.fromCharCode(...f.bytes.subarray(0, 1024)).includes('%PDF-');
+      const other = files.filter(f => !isPdf(f));
       if (other.length) { const { toast } = await import('./dom'); toast(t('{names}: {tool} works on PDF files.', { names: other.map(f => f.name).slice(0, 3).join(', '), tool: tool.label }), 'bad'); }
-      files = files.filter(f => /\.pdf$/i.test(f.name));
+      files = files.filter(isPdf);
       if (!files.length) return;
     }
     // Merge: the PDFs given here are the ones combined (the first opens, the others are added to it)
     if (tool.id === 'merge') {
       const list = files ?? await (await import('./dom')).pickPdfs(true);
       if (!list.length) return;
-      const before = state.activeDoc;
-      await A.openFiles([list[0]]);
-      if (!state.activeDoc || state.activeDoc === before) return;
+      const shown: string[] = [];
+      await A.openFiles([list[0]], false, shown);
+      if (!state.activeDoc || !shown.length) return;
       close();
-      if (list.length > 1) { const { merge } = await import('../core/ops'); const { controller } = await import('./state'); await controller.apply(state.activeDoc, merge(list.slice(1))); }
+      if (list.length > 1) { const { merge } = await import('../core/ops'); const { controller } = await import('./state'); try { await controller.apply(state.activeDoc, merge(list.slice(1))); } catch (e) { (await import('./dom')).toast((e as Error).message, 'bad'); } }
       else await A.runTool('merge');
       return;
     }
     if (pdf) {
-      const before = state.activeDoc;
-      await A.openFiles(files);
-      if (!state.activeDoc || state.activeDoc === before) return;   /* nothing opened: the card stays */
+      const shown: string[] = [];
+      await A.openFiles(files, false, shown);
+      if (!state.activeDoc || !shown.length) return;   /* nothing opened: the card stays */
     }
     close();
     await A.runTool(tool.id);

@@ -1,14 +1,14 @@
 // Mark and Sign on a phone: one page fills the screen and the finger draws, highlights, writes or places a signature
 // on it. Done writes the marks into the PDF itself (they print and show in every reader); Undo in the viewer takes
 // them back out. Pages can be changed while marking, and the marks on each are kept until Done or Cancel.
-import { PDFDocument, rgb, degrees, LineCapStyle, BlendMode, StandardFonts } from 'pdf-lib';
+import { PDFDocument, rgb, degrees, LineCapStyle, BlendMode } from 'pdf-lib';
 import { state, controller, renderer } from '../app/state';
 import { esc, toast } from '../app/dom';
 import { sheet } from './shell';
 import { t } from '../i18n/i18n';
 
 type Pt = [number, number];
-type Mark =
+export type Mark =
   | { kind: 'ink'; pts: Pt[]; color: string; width: number; hl: boolean }
   | { kind: 'text'; u: number; v: number; text: string; color: string; size: number }
   | { kind: 'sig'; u: number; v: number; w: number; h: number; src: string };
@@ -22,6 +22,7 @@ const I = {
   text: svg('<path d="M5 6V4h14v2M12 4v16M9 20h6"/>'),
   undo: '<svg class="ico dirarrow" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 14 4 9l5-5"/><path d="M4 9h11a5 5 0 0 1 0 10h-3"/></svg>',
 };
+const COLOR = (): Record<string, string> => ({ '#1B1D21': t('Black'), '#1F4FD8': t('Blue'), '#C9302C': t('Red'), '#FFD84D': t('Yellow'), '#7CE38B': t('Green'), '#FF8FC7': t('Pink') });
 const PEN = ['#1B1D21', '#1F4FD8', '#C9302C'], HL = ['#FFD84D', '#7CE38B', '#FF8FC7'];
 
 /** Display point (u right, v down, in the page's points as it is shown) to the page's own coordinates. */
@@ -33,10 +34,11 @@ export function toUser(rot: number, box: { x: number; y: number; width: number; 
 
 const hex = (c: string) => rgb(parseInt(c.slice(1, 3), 16) / 255, parseInt(c.slice(3, 5), 16) / 255, parseInt(c.slice(5, 7), 16) / 255);
 
-/** Writes the marks into the PDF: ink as vector lines, text in Helvetica, signatures as pictures. */
-async function write(bytes: Uint8Array, marks: Map<number, Mark[]>): Promise<Uint8Array> {
+/** Writes the marks into the PDF: ink as vector lines, text in the fonts the stamping tools use (any language: a
+ *  phone's own keyboard types Bengali, Arabic or Chinese, which Helvetica cannot write), signatures as pictures. */
+export async function writeMarks(bytes: Uint8Array, marks: Map<number, Mark[]>): Promise<Uint8Array> {
   const pdf = await PDFDocument.load(bytes, { updateMetadata: false });
-  const font = await pdf.embedFont(StandardFonts.Helvetica);
+  const { Stamper } = await import('../tools/_text'), stamper = new Stamper(pdf);
   for (const [i, list] of marks) {
     if (!list.length) continue;
     const page = pdf.getPage(i), rot = ((page.getRotation().angle % 360) + 360) % 360, box = page.getCropBox();
@@ -45,11 +47,9 @@ async function write(bytes: Uint8Array, marks: Map<number, Mark[]>): Promise<Uin
         const d = m.pts.map(([u, v], k) => { const p = toUser(rot, box, u, v); return `${k ? 'L' : 'M'}${p.x.toFixed(2)} ${(-p.y).toFixed(2)}`; }).join(' ');
         page.drawSvgPath(m.pts.length === 1 ? `${d} l0.01 0` : d, { x: 0, y: 0, borderColor: hex(m.color), borderWidth: m.width, borderOpacity: m.hl ? 0.4 : 1, borderLineCap: LineCapStyle.Round, blendMode: m.hl ? BlendMode.Multiply : undefined });
       } else if (m.kind === 'text') {
-        const p = toUser(rot, box, m.u, m.v + m.size * 0.8);
-        m.text.split('\n').forEach((line, k) => {
-          const q = toUser(rot, box, m.u, m.v + m.size * 0.8 + k * m.size * 1.25);
-          page.drawText(line, { x: k ? q.x : p.x, y: k ? q.y : p.y, size: m.size, font, color: hex(m.color), rotate: degrees(rot) });
-        });
+        /* the stamper places text in the page as shown (y down) with its line's middle at y: each baseline where the
+           screen showed it, 0.8 of the size below the tap, then 1.25 sizes a line */
+        await stamper.draw(page, m.text.split('\n').map((line, k) => ({ s: line, x: m.u, y: m.v + m.size * 0.8 + k * m.size * 1.25 - m.size * 0.35, size: m.size, color: m.color })));
       } else {
         const png = await pdf.embedPng(Uint8Array.from(atob(m.src.split(',')[1]), c => c.charCodeAt(0)));
         const p = toUser(rot, box, m.u, m.v + m.h);
@@ -57,8 +57,15 @@ async function write(bytes: Uint8Array, marks: Map<number, Mark[]>): Promise<Uin
       }
     }
   }
+  await stamper.finish();
   return pdf.save();
 }
+
+/** The signature's resize grip answers a finger 22 px around it on screen (a 44 px target), in the page's own units. */
+export const gripReach = (pageW: number, shownW: number) => 22 * pageW / (shownW > 0 ? shownW : pageW);
+
+/** Escape cancels the page editor, as its Cancel button does, when no sheet or dialog over it took the key. */
+export const edEscape = (e: KeyboardEvent) => e.key === 'Escape' && !e.defaultPrevented && !document.querySelector('.mb-sheetwrap, .dialog-wrap');
 
 /** Opens a page of the PDF in view for marking, or for placing the given signature. */
 export function openPageEdit(mode: 'mark' | 'sign', sig?: { src: string; w: number; h: number }) {
@@ -69,7 +76,7 @@ export function openPageEdit(mode: 'mark' | 'sign', sig?: { src: string; w: numb
   const wrap = document.createElement('div');
   wrap.className = 'mb-ed';
   wrap.innerHTML = `<header class="mb-edtop"><button class="mb-icon press" data-e="cancel" aria-label="${esc(t('Cancel'))}">${I.close}</button>
-      <span class="mb-edpg"><button class="mb-icon press" data-e="prev" aria-label="${esc(t('Previous page'))}">${I.prev}</button><b></b><button class="mb-icon press" data-e="next" aria-label="${esc(t('Next page'))}">${I.next}</button></span>
+      <span class="mb-edpg"><button class="mb-icon press" data-e="prev" aria-label="${esc(t('Previous page'))}">${I.prev}</button><b dir="ltr"></b><button class="mb-icon press" data-e="next" aria-label="${esc(t('Next page'))}">${I.next}</button></span>
       <button class="mb-done press" data-e="done">${esc(t('Done'))}</button></header>
     <div class="mb-edstage"><div class="mb-edpage"><img alt=""><svg class="mb-edsvg"></svg></div></div>
     ${mode === 'mark'
@@ -85,7 +92,7 @@ export function openPageEdit(mode: 'mark' | 'sign', sig?: { src: string; w: numb
     const s = wrap.querySelector('.mb-swatches'); if (!s) return;
     const set = tool === 'hl' ? HL : PEN;
     if (!set.includes(color)) color = set[0];
-    s.innerHTML = set.map(c => `<button class="mb-sw press" data-c="${c}" style="--sw:${c}" aria-label="${esc(t('Colour'))}" aria-pressed="${c === color}"></button>`).join('');
+    s.innerHTML = set.map(c => `<button class="mb-sw press" data-c="${c}" style="--sw:${c}" aria-label="${esc(COLOR()[c])}" aria-pressed="${c === color}"></button>`).join('');
   };
 
   const paint = () => {
@@ -93,7 +100,7 @@ export function openPageEdit(mode: 'mark' | 'sign', sig?: { src: string; w: numb
       ? `<polyline points="${m.pts.map(p => p.join(',')).join(' ')}" fill="none" stroke="${m.color}" stroke-width="${m.width}" stroke-linecap="round" stroke-linejoin="round" ${m.hl ? 'opacity=".4" style="mix-blend-mode:multiply"' : ''}/>`
       : m.kind === 'text'
         ? `<text x="${m.u}" y="${m.v + m.size * 0.8}" font-family="Helvetica, Arial, sans-serif" font-size="${m.size}" fill="${m.color}">${m.text.split('\n').map((l, j) => `<tspan x="${m.u}" dy="${j ? m.size * 1.25 : 0}">${esc(l)}</tspan>`).join('')}</text>`
-        : `<g data-sig="${k}"><image href="${m.src}" x="${m.u}" y="${m.v}" width="${m.w}" height="${m.h}"/><rect x="${m.u}" y="${m.v}" width="${m.w}" height="${m.h}" fill="transparent" stroke="var(--accent)" stroke-dasharray="4 3" stroke-width="1"/><circle data-grip cx="${m.u + m.w}" cy="${m.v + m.h}" r="${Math.max(9, dispW / 40)}" fill="var(--accent)"/></g>`).join('');
+        : `<g data-sig="${k}"><image href="${m.src}" x="${m.u}" y="${m.v}" width="${m.w}" height="${m.h}"/><rect x="${m.u}" y="${m.v}" width="${m.w}" height="${m.h}" fill="transparent" stroke="var(--accent)" stroke-dasharray="4 3" stroke-width="1"/><circle data-grip cx="${m.u + m.w}" cy="${m.v + m.h}" r="${Math.max(9, dispW / 40)}" fill="var(--accent)"/><circle data-grip cx="${m.u + m.w}" cy="${m.v + m.h}" r="${gripReach(dispW, box.getBoundingClientRect().width)}" fill="transparent"/></g>`).join('');
   };
 
   /* each call counts: a page asked for later (quick taps on next, a turn of the phone) wins over one still drawing */
@@ -146,7 +153,12 @@ export function openPageEdit(mode: 'mark' | 'sign', sig?: { src: string; w: numb
       if (drag.grip) { m.w = Math.max(30, s.w + dx); m.h = m.w * s.h / s.w; } else { m.u = Math.max(0, Math.min(dispW - m.w, s.u + dx)); m.v = Math.max(0, Math.min(dispH - m.h, s.v + dy)); }
       paint(); return;
     }
-    if (ink && ink.kind === 'ink') { ink.pts.push(p); paint(); }
+    if (ink && ink.kind === 'ink') {
+      ink.pts.push(p);
+      /* (only the line being drawn grows: the rest of the page is not drawn again for each point) */
+      const line = art.lastElementChild;
+      if (line?.tagName.toLowerCase() === 'polyline') line.setAttribute('points', `${line.getAttribute('points')} ${p.join(',')}`); else paint();
+    }
   });
   const up = () => { drag = null; ink = null; };
   art.addEventListener('pointerup', up); art.addEventListener('pointercancel', up);
@@ -175,7 +187,7 @@ export function openPageEdit(mode: 'mark' | 'sign', sig?: { src: string; w: numb
       if (!any) { end(); return; }
       const b = el.closest<HTMLButtonElement>('button')!; b.disabled = true;
       try {
-        await controller.apply(id, { kind: mode, label: mode === 'sign' ? t('Signed') : t('Marked pages'), run: bytes => write(bytes, marks) });
+        await controller.apply(id, { kind: mode, label: mode === 'sign' ? t('Signed') : t('Marked pages'), run: bytes => writeMarks(bytes, marks) });
         state.currentPage = page; end();
         toast(mode === 'sign' ? t('Signed. Save to keep it.') : t('Marks added. Save to keep them.'));
       } catch (err) { b.disabled = false; toast(t('Not done: {reason}', { reason: String((err as Error).message ?? err) }), 'bad'); }
@@ -185,7 +197,9 @@ export function openPageEdit(mode: 'mark' | 'sign', sig?: { src: string; w: numb
   let fit = 0;
   const onResize = () => { clearTimeout(fit); fit = window.setTimeout(() => { if (!drag && !ink) void show(); }, 150); };
   addEventListener('resize', onResize);
-  const end = () => { clearTimeout(fit); removeEventListener('resize', onResize); wrap.remove(); };
+  const onKey = (e: KeyboardEvent) => { if (edEscape(e)) { e.preventDefault(); wrap.querySelector<HTMLElement>('[data-e="cancel"]')?.click(); } };
+  addEventListener('keydown', onKey);
+  const end = () => { clearTimeout(fit); removeEventListener('resize', onResize); removeEventListener('keydown', onKey); wrap.remove(); };
   swatches();
   void show();
 }

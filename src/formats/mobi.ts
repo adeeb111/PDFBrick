@@ -2,7 +2,7 @@
 // styles. Books locked with DRM are refused, as they must be. Pictures are left out.
 import { t } from '../i18n/i18n';
 
-export interface MobiBook { title: string; html: string; cut: boolean }
+export interface MobiBook { title: string; html: string; cut: boolean; /** the text is shorter than the header says: the file is cut short */ short?: boolean }
 const MAX_TEXT = 8 * 1024 * 1024;
 
 export function readMobi(b: Uint8Array): MobiBook {
@@ -49,7 +49,7 @@ export function readMobi(b: Uint8Array): MobiBook {
   const html = new TextDecoder(utf8 ? 'utf-8' : 'windows-1252').decode(all)
     .replace(/<mbp:pagebreak\s*\/?>/gi, '').replace(/<\/?mbp:[^>]*>/gi, '').replace(/<(img|guide|reference)[^>]*>/gi, '');
   if (!html.replace(/<[^>]+>/g, '').trim()) throw new Error(t('no text in it'));
-  return { title: title.trim() || 'Book', html, cut };
+  return { title: title.trim() || 'Book', html, cut, ...(!cut && total < textLen ? { short: true } : {}) };
 }
 
 /** PalmDOC's simple packing (a byte-wise LZ77). */

@@ -3,7 +3,8 @@ import type { ToolContext } from '../types';
 import { requireDoc } from '../organize/_shared';
 import { parsePages } from '../../app/form';
 import { Stamper } from '../_text';
-import { displayMatrix } from '../../draw/pdf';
+import { shownMatrix } from '../../draw/pdf';
+import { userUnit } from '../../core/page-size';
 import { t, tn } from '../../i18n/i18n';
 
 export async function run(ctx: ToolContext) {
@@ -46,9 +47,9 @@ export async function applyWatermark(bytes: Uint8Array, v: Record<string, unknow
           // placed on the page as it is shown (y down from the top, turned pages included): the picture's bottom-left
           // corner is taken to PDF space and the picture turned with the page, so it stands upright on screen; `turn`
           // turns it further, anticlockwise as seen (pdf-lib turns about that corner)
-          const angle = ((page.getRotation().angle % 360) + 360) % 360, [ma, mb, mc, md, me, mf] = displayMatrix(page);
+          const angle = ((page.getRotation().angle % 360) + 360) % 360, [ma, mb, mc, md, me, mf] = shownMatrix(page), u = userUnit(page);
           const put = (x: number, bottom: number, width: number, height: number, turn = 0) =>
-            page.drawImage(img, { x: x * ma + bottom * mc + me, y: x * mb + bottom * md + mf, width, height, opacity: op, rotate: degrees(angle + turn) });
+            page.drawImage(img, { x: x * ma + bottom * mc + me, y: x * mb + bottom * md + mf, width: width / u, height: height / u, opacity: op, rotate: degrees(angle + turn) });
           if (v.layout === 'tile') {
             // smaller copies in rows across the page
             const t = Math.min((w * 0.22) / img.width, (h * 0.22) / img.height), tw = img.width * t, th = img.height * t, gx = tw * 0.6, gy = th * 0.8;

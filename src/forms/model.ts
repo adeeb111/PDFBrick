@@ -15,7 +15,11 @@ export interface Rule {
   showIf?: string; decimals?: number;
 }
 export type Rules = Record<string, Rule>;
-export interface FieldGeo { name: string; kind: Kind; page: number; x: number; y: number; w: number; h: number; options: string[]; value: string; readOnly: boolean; required: boolean }
+/** Where one box of a field sits: its page, and in page points from the page's top left. */
+export interface WidgetBox { page: number; x: number; y: number; w: number; h: number }
+/** A field, placed by its first box; `more` holds its other boxes (the same field shown again, often on every page of
+ *  a long form, or each button of a radio group). */
+export interface FieldGeo extends WidgetBox { name: string; kind: Kind; options: string[]; value: string; readOnly: boolean; required: boolean; more?: WidgetBox[] }
 
 const KEY = PDFName.of('PDFBrickForm');
 
@@ -35,26 +39,37 @@ const kindOf = (f: PDFField, rule?: Rule): Kind =>
   f instanceof PDFCheckBox ? 'check' : f instanceof PDFRadioGroup ? 'radio' : f instanceof PDFDropdown || f instanceof PDFOptionList ? 'choice' : f instanceof PDFSignature ? 'sign'
     : f instanceof PDFTextField ? (rule?.accept === 'number' ? 'number' : rule?.accept === 'date' ? 'date' : f.isMultiline() ? 'multiline' : 'text') : 'text';
 
-/** Every field's first box, in page points from the page's top left (as the page shows, before any turning). */
+type Widget = ReturnType<PDFField['acroField']['getWidgets']>[number];
+/** The page a field's box is on, or -1. */
+function widgetPage(doc: PDFDocument, w: Widget): number {
+  const pages = doc.getPages(), pref = w.P()?.toString();
+  const page = pref !== undefined ? pages.findIndex(p => p.ref.toString() === pref) : -1;
+  if (page >= 0) return page;
+  // a widget without a page reference: found by looking through the pages' annotation lists
+  return pages.findIndex(p => p.node.Annots()?.asArray().some(a => (a instanceof PDFRef ? doc.context.lookup(a) : a) === w.dict));
+}
+
+/** Every field with each of its boxes, in page points from the top left of the page as it shows (its crop box,
+ *  before any turning). A field is placed by its first box that is on a page. */
 export function fieldsOf(doc: PDFDocument, rules = readRules(doc)): FieldGeo[] {
-  const pages = doc.getPages(), refOf = new Map(pages.map((p, i) => [p.ref.toString(), i]));
+  const pages = doc.getPages();
   const out: FieldGeo[] = [];
   for (const f of doc.getForm().getFields()) {
-    const w = f.acroField.getWidgets()[0];
-    if (!w) continue;
-    const pref = w.P()?.toString();
-    let page = pref !== undefined ? refOf.get(pref) ?? -1 : -1;
-    // a widget without a page reference: found by looking through the pages' annotation lists
-    if (page < 0) page = pages.findIndex(p => p.node.Annots()?.asArray().some(a => a instanceof PDFRef && f.acroField.getWidgets().some(x => doc.context.lookup(a) === x.dict)));
-    if (page < 0) continue;
-    const r = w.getRectangle(), H = pages[page].getHeight();
+    const boxes = f.acroField.getWidgets().map(w => {
+      const page = widgetPage(doc, w);
+      if (page < 0) return null;
+      const r = w.getRectangle(), c = pages[page].getCropBox();
+      return { page, x: r.x - c.x, y: c.y + c.height - r.y - r.height, w: r.width, h: r.height };
+    }).filter((b): b is WidgetBox => !!b);
+    if (!boxes.length) continue;
+    const [first, ...more] = boxes;
     const name = f.getName(), rule = rules[name];
     let value = '', options: string[] = [];
     if (f instanceof PDFTextField) value = f.getText() ?? '';
     else if (f instanceof PDFCheckBox) value = f.isChecked() ? 'yes' : '';
     else if (f instanceof PDFDropdown || f instanceof PDFOptionList) { value = choiceValue(f); options = f.getOptions(); }
     else if (f instanceof PDFRadioGroup) { value = radioValue(f); options = radioOptions(f); }
-    out.push({ name, kind: kindOf(f, rule), page, x: r.x, y: H - r.y - r.height, w: r.width, h: r.height, options, value, readOnly: f.isReadOnly(), required: f.isRequired() || !!rule?.required });
+    out.push({ name, kind: kindOf(f, rule), ...first, ...(more.length ? { more } : {}), options, value, readOnly: f.isReadOnly(), required: f.isRequired() || !!rule?.required });
   }
   return out;
 }
@@ -62,26 +77,40 @@ export function fieldsOf(doc: PDFDocument, rules = readRules(doc)): FieldGeo[] {
 export interface Edits {
   add: { name: string; kind: Kind; page: number; x: number; y: number; w: number; h: number; options?: string[] }[];
   remove: string[];
-  change: { name: string; rename?: string; rect?: { x: number; y: number; w: number; h: number }; options?: string[]; readOnly?: boolean }[];
+  /** `rect`: where its first box goes; `more`: its other boxes, as fieldsOf gave them */
+  change: { name: string; rename?: string; rect?: { x: number; y: number; w: number; h: number }; more?: WidgetBox[]; options?: string[]; readOnly?: boolean }[];
   rules: Rules;
   /** also write SUM/AVG/MIN/MAX/PRODUCT totals as standard reader calculations */
   readerTotals: boolean;
 }
 
-const box = (page: PDFPage, r: { x: number; y: number; w: number; h: number }) => ({ x: r.x, y: page.getHeight() - r.y - r.h, width: r.w, height: r.h });
+/** A field's box in PDF space from its place on the page as it shows (its crop box, from the top left). */
+const box = (page: PDFPage, r: { x: number; y: number; w: number; h: number }) => { const c = page.getCropBox(); return { x: c.x + r.x, y: c.y + c.height - r.y - r.h, width: r.w, height: r.h }; };
 
 export async function applyEdits(bytes: Uint8Array, e: Edits): Promise<Uint8Array> {
   const doc = await load(bytes), form = doc.getForm();
   const byName = (n: string) => form.getFields().find(f => f.getName() === n);
   for (const n of e.remove) { const f = byName(n); if (f) form.removeField(f); }
   const rules: Rules = { ...e.rules };
+  const renames: { f: NonNullable<ReturnType<typeof byName>>; from: string; to: string }[] = [];
   for (const c of e.change) {
     const f = byName(c.name); if (!f) continue;
-    if (c.rect) { const w = f.acroField.getWidgets()[0], pg = doc.getPages().find(p => w?.P() && p.ref === w.P()) ?? doc.getPage(0); w?.setRectangle(box(pg, c.rect)); }
+    if (c.rect) {
+      /* each box on its own page, in the order fieldsOf listed them (the boxes on no page are left out there too) */
+      const placed = f.acroField.getWidgets().map(w => ({ w, page: widgetPage(doc, w) })).filter(x => x.page >= 0);
+      [c.rect, ...(c.more ?? [])].forEach((r, i) => { const x = placed[i]; if (x) x.w.setRectangle(box(doc.getPage(x.page), r)); });
+    }
     if (c.options && (f instanceof PDFDropdown || f instanceof PDFOptionList)) f.setOptions(c.options.filter(Boolean));
     if (c.readOnly !== undefined) { if (c.readOnly) f.enableReadOnly(); else f.disableReadOnly(); }
-    if (c.rename && c.rename !== c.name && !byName(c.rename)) { f.acroField.setPartialName(c.rename); if (rules[c.name]) { rules[c.rename] = rules[c.name]; delete rules[c.name]; } }
+    if (c.rename && c.rename !== c.name) renames.push({ f, from: c.name, to: c.rename });
   }
+  /* renames all at once, so two names swapped (A to B, B to A) or a chain (A to B, B to C) go through; a name kept by
+     a field that is not renamed away, or wanted by two, is not taken */
+  const leaving = new Set(renames.map(r => r.from));
+  const ok = renames.filter(r => (!byName(r.to) || leaving.has(r.to)) && renames.filter(x => x.to === r.to).length === 1);
+  const kept = ok.map(r => rules[r.from]);
+  ok.forEach((r, i) => { r.f.acroField.setPartialName(`\u0001rename${i}`); delete rules[r.from]; });
+  ok.forEach((r, i) => { r.f.acroField.setPartialName(r.to); if (kept[i]) rules[r.to] = kept[i]; });
   for (const a of e.add) {
     if (a.page < 0 || a.page >= doc.getPageCount() || a.w < 4 || a.h < 4 || byName(a.name)) continue;
     const page = doc.getPage(a.page), r = box(page, a), border = { borderColor: rgb(0.36, 0.38, 0.44), borderWidth: 1 };
@@ -144,7 +173,10 @@ function readerScripts(doc: PDFDocument, rules: Rules, on: boolean) {
     d.set(PDFName.of('AA'), holder);
     order.push(f.acroField.ref);
   }
-  if (order.length) acro.set(PDFName.of('CO'), ctx.obj(order)); else if (acro.lookup(PDFName.of('CO')) instanceof PDFArray && !on) acro.delete(PDFName.of('CO'));
+  /* the order the form itself works its totals out in stays; PDFBrick's own totals come after it, and go when not wanted */
+  const was = acro.lookup(PDFName.of('CO')), mine = new Set(order.map(String));
+  const kept = was instanceof PDFArray ? was.asArray().filter(x => { if (mine.has(String(x))) return false; const d = x instanceof PDFRef ? ctx.lookup(x) : x, aa = d instanceof PDFDict ? d.lookup(PDFName.of('AA')) : undefined; return aa instanceof PDFDict && !!aa.get(PDFName.of('C')); }) : [];
+  if (kept.length + order.length) acro.set(PDFName.of('CO'), ctx.obj([...kept, ...order])); else acro.delete(PDFName.of('CO'));
 }
 
 const MONTHS = ['january', 'february', 'march', 'april', 'may', 'june', 'july', 'august', 'september', 'october', 'november', 'december'];
@@ -182,7 +214,7 @@ export function check(rule: Rule | undefined, value: string): string | null {
     }
     case 'date': return isDate(v) ? null : t('Must be a date, like 2026-11-30.');
     case 'email': return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v) ? null : t('Must be an email address.');
-    case 'phone': return /^[+()\d\s.-]{7,}$/.test(v) ? null : t('Must be a phone number.');
+    case 'phone': return /^[+()\p{Nd}\s.-]{7,}$/u.test(v) && (v.match(/\p{Nd}/gu)?.length ?? 0) >= 5 ? null : t('Must be a phone number.');
     /* matched without the browser's matcher, which some patterns from a file can keep busy for minutes */
     case 'pattern': return matchWhole(rule.pattern ?? '.*', v) === false ? t('Does not match the expected form.') : null;
   }
@@ -190,8 +222,14 @@ export function check(rule: Rule | undefined, value: string): string | null {
   return null;
 }
 
-/** Checks a rule's formulas can be read; the message for the first that cannot. */
+/** Whether an answer was let through without its pattern being checked: the pattern cannot be read (\1, (?=…)) or
+ *  is too big to check against an answer this long. The answer is kept; filling says so. */
+export const unchecked = (rule: Rule | undefined, value: string) => rule?.accept === 'pattern' && !!value.trim() && matchWhole(rule.pattern ?? '.*', value.trim()) === null;
+
+/** Checks a rule's formulas and pattern can be read; the message for the first that cannot. */
 export function formulaProblem(r: Rule, names: string[]): string | null {
+  /* (a pattern that cannot be read would let any answer through, without a word) */
+  if (r.accept === 'pattern' && r.pattern && matchWhole(r.pattern, '') === null) return t('Pattern: it cannot be read, or uses something PDFBrick does not check (like \\1 or (?=…)).');
   for (const [what, src] of [['calc', r.calc], ['show', r.showIf]] as const) {
     if (!src?.trim()) continue;
     try {

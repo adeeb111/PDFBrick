@@ -1,0 +1,65 @@
+export type SourceState = 'live' | 'forgotten';
+export interface SourceStatus {
+    path: string;
+    state: SourceState;
+    /** the content hash it was learned (or forgotten) at */
+    hash?: string;
+    /** when a cap cut it: how much was read, of how much, in characters (or bytes for a file too big to open) */
+    read?: {
+        n: number;
+        m: number;
+        unit: 'characters' | 'bytes';
+    };
+    /** stores a forget has not yet reached; retried each turn */
+    pending?: string[];
+    at: number;
+}
+/** What admitting a document found: new, unchanged, changed (what was learned from the old version must go), or
+ *  refused (forgotten, under a forgotten folder, or a forget still under way). */
+export type Admit = 'new' | 'same' | 'changed' | 'refused';
+/** Where the ledger is kept, under the namespace (ledger.ts, loaded when first needed). */
+export declare const LEDGER_KEY = "life.sources";
+/** The hash of a document's text (hashText), kept with its array of parts: what a cache of anything read from the
+ *  document is keyed by, so an edit that keeps the file's date and size is still read anew. */
+export declare function textKey(units: readonly {
+    text: string;
+}[]): string;
+export declare function hashText(units: readonly {
+    text: string;
+}[] | string): string;
+/** A document's version, by its content: what every store compares to tell an edit. A date or
+ *  a length that stays the same never hides an edit, and a date that changes with the same text is not one. */
+export declare function docVersion(d: {
+    rev?: string;
+    modified?: number;
+    version?: string;
+    units: readonly {
+        text: string;
+    }[];
+}): string;
+/** A source's identity: a Windows path ("C:\\Docs\\a.txt", or any with a backslash) is the same file
+ *  in any case and with either separator; any other path is itself (on Linux, A.txt and a.txt are two files). */
+export declare function sourceKey(path: string): string;
+/** Whether a path is the folder or under it ('/' or '\' after it). */
+export declare function under(path: string, folder: string): boolean;
+/** A stage read only part of a document (a size, time or memory cap): `n` of `m` characters. */
+export declare function noteCut(path: string, n: number, m: number): void;
+/** The cuts noted since the last call in a namespace (the current one unless named), and forgets them. */
+export declare function takeCuts(name?: string): [string, number, number][];
+/** "I read only the first 262,144 of 400,000 characters of big.txt." for a cut source, or ''. */
+export declare function cutLine(s: SourceStatus | undefined, name: string): string;
+/** One source's row in the kept ledger. */
+export type LedgerRow = {
+    h?: string;
+    u?: 1;
+    f?: 1;
+    t: number;
+    r?: [number, number, 0 | 1];
+    p?: string[];
+};
+/** The rows of a kept ledger in their one shape: rows that are not rows are left out. */
+export declare function ledgerRows(raw: unknown): Record<string, LedgerRow>;
+/** A row as what the app is told of its source. */
+export declare const rowStatus: (path: string, r: LedgerRow) => SourceStatus;
+/** The sources a kept ledger lists, read from what is kept alone ([] when none or unreadable). */
+export declare function keptSources(raw: string | null): SourceStatus[];

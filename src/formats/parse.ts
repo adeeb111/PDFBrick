@@ -2,6 +2,7 @@
 // (HTML) or a drawing. Plain text formats only here (EPUB and photos have their own files); every reader takes what the
 // format defines and leaves the rest out, and never reaches the network.
 import { parseSafeXml } from './zip';
+import { binaryOf } from '../rebuild/ooxml';
 import { t } from '../i18n/i18n';
 
 export type Rows = string[][];
@@ -15,9 +16,7 @@ export function unfoldBytes(b: Uint8Array): Uint8Array {
   // UTF-16 text has a zero byte in every pair: it is unfolded as text
   if (b[0] === 0xff || b[0] === 0xfe || b.subarray(0, 1024).includes(0)) return b;
   // one character per byte, so the text unfolding (with its quoted-printable rule) works on the bytes themselves
-  let s = '';
-  for (let i = 0; i < b.length; i += 8192) s += String.fromCharCode(...b.subarray(i, i + 8192));
-  const t = unfold(s), out = new Uint8Array(t.length);
+  const t = unfold(binaryOf(b)), out = new Uint8Array(t.length);
   for (let i = 0; i < t.length; i++) out[i] = t.charCodeAt(i);
   return out;
 }
@@ -41,7 +40,7 @@ const splitEsc = (v: string, sep: string) => { const out: string[] = []; let cur
 /** XML and HTML character references: &amp; &lt; &#38; &#x26; … */
 export const decodeEntities = (v: string) => v.replace(/&(#x[0-9a-f]+|#\d+|amp|lt|gt|quot|apos|nbsp);/gi, (all, e: string) => {
   const l = e.toLowerCase();
-  if (l[0] === '#') { const n = l[1] === 'x' ? parseInt(l.slice(2), 16) : Number(l.slice(1)); return n > 0 && n <= 0x10ffff ? String.fromCodePoint(n) : all; }
+  if (l[0] === '#') { const n = l[1] === 'x' ? parseInt(l.slice(2), 16) : Number(l.slice(1)); return n > 0 && n <= 0x10ffff && (n < 0xd800 || n > 0xdfff) ? String.fromCodePoint(n) : all; }
   return ({ amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: '\u00a0' } as Record<string, string>)[l] ?? all;
 });
 
@@ -193,7 +192,7 @@ export function ofxRows(text: string): { rows: Rows; currency: string } {
 /** 12,50 is twelve and a half (a comma before exactly two digits); 1.234,50 and 1,234.50 are grouped thousands. */
 export function qifAmount(v: string): string {
   // a leading + only says money in: +250.00 is 250.00
-  const t = v.trim().replace(/\s/g, '').replace(/^\+/, '');
+  const t = v.trim().replace(/\s/g, '').replace(/^\+/, '').replace(/^(\d[\d.,]*)-$/, '-$1');
   if (/^[-+]?\d+,\d{1,2}$/.test(t)) return t.replace(',', '.');
   if (/^[-+]?\d{1,3}(\.\d{3})+,\d{1,2}$/.test(t)) return t.replace(/\./g, '').replace(',', '.');
   return t.replace(/,/g, '');
@@ -201,13 +200,15 @@ export function qifAmount(v: string): string {
 export function qifRows(text: string): Rows {
   const out: Rows = [];
   let cur: Record<string, string> = {}, header = '', splits: { cat: string; amt: string; memo: string }[] = [];
+  const keep = () => { out.push([(cur.D ?? '').replace("'", '/'), cur.P ?? '', qifAmount(cur.T ?? cur.U ?? ''), cur.L ?? '', cur.M ?? '', cur.N ?? '', splits.map(x => `${x.cat || '(no category)'} ${qifAmount(x.amt)}${x.memo ? ` (${x.memo})` : ''}`).join('; ')]); };
+  let meta = false;
   for (const raw of text.replace(/\r/g, '').split('\n')) {
     const l = raw.trimEnd();
     if (!l) continue;
     // !Account (and !Option, !Clear) blocks describe the account, not a transaction; !Type: starts the transactions
     if (l.startsWith('!')) { header = l.toLowerCase(); cur = {}; continue; }
-    const meta = header.startsWith('!account') || header.startsWith('!option') || header.startsWith('!clear') || /^!type:(cat|class|memorized|security|prices)/.test(header);
-    if (l === '^') { if (!meta && Object.keys(cur).length) out.push([(cur.D ?? '').replace("'", '/'), cur.P ?? '', qifAmount(cur.T ?? cur.U ?? ''), cur.L ?? '', cur.M ?? '', cur.N ?? '', splits.map(x => `${x.cat || '(no category)'} ${qifAmount(x.amt)}${x.memo ? ` (${x.memo})` : ''}`).join('; ')]); cur = {}; splits = []; continue; }
+    meta = header.startsWith('!account') || header.startsWith('!option') || header.startsWith('!clear') || /^!type:(cat|class|memorized|security|prices)/.test(header);
+    if (l === '^') { if (!meta && Object.keys(cur).length) keep(); cur = {}; splits = []; continue; }
     const k = l[0], v = l.slice(1).trim();
     // a split transaction repeats S (category), $ (amount) and E (memo) once per part: every part is kept
     if (k === 'S') { splits.push({ cat: v, amt: '', memo: '' }); continue; }
@@ -215,6 +216,8 @@ export function qifRows(text: string): Rows {
     if (k === 'E' && splits.length) { splits[splits.length - 1].memo = v; continue; }
     if (!(k in cur)) cur[k] = v;
   }
+  /* a file whose last transaction has no closing ^ still keeps it */
+  if (!meta && Object.keys(cur).length) keep();
   return [['Date', 'Payee', 'Amount', 'Category', 'Memo', 'Number', 'Split into'], ...out];
 }
 
@@ -280,7 +283,8 @@ export function bibtex(text: string): Ref[] {
     const kind = m[1].toLowerCase(), whole = text.slice(re.lastIndex, i - 1);
     re.lastIndex = i;
     if (kind === 'comment' || kind === 'preamble') continue;
-    const head = kind === 'string' ? null : /^\s*([^,\s]*)\s*,/.exec(whole);
+    /* an entry may be its key alone (@misc{onlykey}) */
+    const head = kind === 'string' ? null : /^\s*([^,\s]*)\s*,/.exec(whole) ?? /^\s*([^,\s]+)\s*$/.exec(whole);
     if (kind !== 'string' && !head) continue;
     const body = head ? whole.slice(head[0].length) : whole, f: Record<string, string> = {};
     // a value is pieces joined with #: {braced}, "quoted", a number or a @string name
@@ -321,9 +325,11 @@ export function ris(text: string): Ref[] {
     else if (line.trim() && lines.length && last !== 'ER') lines[lines.length - 1][1] += ` ${line.trim()}`;
   }
   for (const [k, v] of lines) {
+    /* a new TY before the open entry's ER: that entry ends here, it is not thrown away */
+    if (k === 'TY' && r) out.push({ ...r, pages: r.pages.replace(/^–/, '') });
     if (k === 'TY') { r = { type: v.trim().toLowerCase(), key: '', authors: [], year: '', title: '', venue: '', volume: '', pages: '', doi: '', url: '' }; continue; }
     if (!r) continue;
-    if (k === 'ER') { out.push(r); r = null; continue; }
+    if (k === 'ER') { out.push({ ...r, pages: r.pages.replace(/^–/, '') }); r = null; continue; }
     if (k === 'AU' || k === 'A1') r.authors.push(v.trim());
     else if ((k === 'PY' || k === 'Y1' || k === 'DA') && !r.year) r.year = v.trim().slice(0, 4);
     else if ((k === 'TI' || k === 'T1') && !r.title) r.title = v.trim();
@@ -337,19 +343,6 @@ export function ris(text: string): Ref[] {
   // a reference with no ER line at the end of the file: the file is cut short inside it
   cutRefs = r ? 1 : 0;
   return out;
-}
-
-/** "Surname, Given and Other" → "Surname, G., & Other, …" in the APA way, as written in the file. */
-const apaName = (a: string, corporate?: string[]) => {
-  if (corporate?.includes(a)) return a;
-  const [last, first = ''] = a.includes(',') ? a.split(/,\s*/) : [a.split(' ').slice(-1)[0], a.split(' ').slice(0, -1).join(' ')];
-  const ini = first.split(/[\s-]+/).filter(Boolean).map(x => `${x[0]}.`).join(' ');
-  return ini ? `${last}, ${ini}` : last;
-};
-export function refLine(r: Ref): string {
-  const names = r.authors.map(a => apaName(a, r.corporate)), au = names.length > 1 ? `${names.slice(0, -1).join(', ')}, & ${names[names.length - 1]}` : names[0] ?? '';
-  // the author part ends with a full stop (Müller, J. already does; World Health Organization gets one)
-  return [au && (au.endsWith('.') ? au : `${au}.`), r.year ? `(${r.year}).` : '(n.d.).', r.title && `${r.title.replace(/\.$/, '')}.`, r.venue && `${r.venue}${r.volume ? `, ${r.volume}` : ''}${r.pages ? `, ${r.pages}` : ''}.`, r.doi ? `https://doi.org/${r.doi.replace(/^https?:\/\/(dx\.)?doi\.org\//, '')}` : r.url].filter(Boolean).join(' ');
 }
 
 // ---------------------------------------------------------------- sequences: FASTA
@@ -393,7 +386,7 @@ export function subtitles(text: string): Cue[] {
     const m = /([\d:.,]+)\s*-->\s*([\d:.,]+)/.exec(lines[i]);
     if (!m) continue;
     // 00:01.100 → 00:00:01.100; whole seconds stay short (00:00:01,000 → 00:00:01)
-    const tidy = (s: string) => s.replace(',', '.').replace(/^(\d{1,2}:\d{2}(?:\.\d+)?)$/, '00:$1').replace(/^(\d):/, '0$1:').replace(/\.0+$/, '');
+    const tidy = (s: string) => s.replace(',', '.').replace(/^(\d):(\d{2}(?:\.\d+)?)$/, '0$1:$2').replace(/^(\d{1,2}:\d{2}(?:\.\d+)?)$/, '00:$1').replace(/^(\d):/, '0$1:').replace(/\.0+$/, '');
     out.push({ start: tidy(m[1]), end: tidy(m[2]), text: decodeEntities(lines.slice(i + 1).join('\n').replace(SUB_TAGS, '')).trim() });
   }
   return out;
@@ -447,7 +440,10 @@ export function kml(text: string): Shape[] {
       out.push({ name, kind: 'line', pts: keepGood(pts) });
     }
   }
-  return out.filter(s => s.pts.length);
+  /* a placemark with no usable coordinates is counted, as GeoJSON counts a shape it leaves out */
+  const kept = out.filter(s => s.pts.length);
+  badShapes += out.length - kept.length;
+  return kept;
 }
 
 export function geojson(text: string): Shape[] {

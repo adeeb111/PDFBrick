@@ -3,7 +3,7 @@
 // you drew once). The logo is remembered on this computer so the next template takes one click.
 import { state, renderer, controller, refresh } from '../app/state';
 import { drawings } from '../draw/store';
-import { toast, esc } from '../app/dom';
+import { toast, esc, replaceMenu } from '../app/dom';
 import type { DPic } from '../draw/model';
 import { row, leadIn } from '../ui/rows';
 import { MARKS } from '../ui/marks';
@@ -12,17 +12,23 @@ import { t, currentLang } from '../i18n/i18n';
 const LOGO = 'pdfbrick.logo';
 const remembered = () => { try { return localStorage.getItem(LOGO); } catch { return null; } };
 
-function menu(anchor: HTMLElement, html: string, pick: (k: string) => void) {
+export function menu(anchor: HTMLElement, html: string, pick: (k: string) => void) {
   // the strip may have been drawn again while the step loaded: use its button as it is now
   if (!anchor.isConnected) anchor = document.querySelector<HTMLElement>(`.nextbar [data-step="${anchor.dataset.step}"]`) ?? anchor;
-  document.querySelector('.finishmenu')?.remove();
   const m = document.createElement('div');
   m.className = 'menu newmenu finishmenu'; m.setAttribute('role', 'menu');
   const r = anchor.getBoundingClientRect();
   Object.assign(m.style, { position: 'fixed', left: `${Math.max(8, Math.min(r.left, innerWidth - 328))}px`, top: `${r.bottom + 4}px` });
   m.innerHTML = html;
   document.body.append(m);
-  const close = () => { m.remove(); removeEventListener('pointerdown', out, true); removeEventListener('keydown', esc_, true); anchor.focus({ preventScroll: true }); };
+  // right to left (Arabic): the menu hangs from the button's right edge, as the window mirrors
+  if (document.documentElement.dir === 'rtl') m.style.left = `${Math.max(8, Math.min(innerWidth - m.offsetWidth - 8, r.right - m.offsetWidth))}px`;
+  // no room below the button (the ribbon at the foot of a phone's screen): the menu opens above it, inside the screen
+  const mh = m.getBoundingClientRect().height;
+  if (r.bottom + 4 + mh > innerHeight - 8) Object.assign(m.style, { top: `${Math.max(8, r.top - 4 - mh)}px`, maxHeight: `${innerHeight - 16}px`, overflowY: 'auto' });
+  const quiet = () => { m.remove(); removeEventListener('pointerdown', out, true); removeEventListener('keydown', esc_, true); };
+  const close = () => { quiet(); anchor.focus({ preventScroll: true }); };
+  replaceMenu('.newmenu', m, quiet);
   const out = (e: Event) => { if (!m.contains(e.target as Node)) close(); };
   const esc_ = (e: KeyboardEvent) => { if (e.key === 'Escape') close(); };
   addEventListener('pointerdown', out, true); addEventListener('keydown', esc_, true);
@@ -85,7 +91,7 @@ export async function addDrawing(anchor: HTMLElement) {
   const { listBricks, brickBounds } = await import('../draw/bricks');
   const bricks = await listBricks();
   if (!bricks.length) {
-    toast(t('No saved drawings yet. In Draw, draw it (or paste a picture), select it, then Bricks › Save the selection as a brick. It is then here for every file.'));
+    toast(t('No saved drawings yet. In Draw, select something, then Bricks › Save.'));
     return;
   }
   menu(anchor, bricks.map(b => `<button role="menuitem" data-k="${esc(b.id)}"><b>${esc(b.name)}</b><span>${esc(t('Saved {date}', { date: new Date(b.at).toLocaleDateString(currentLang()) }))}</span></button>`).join(''), async k => {

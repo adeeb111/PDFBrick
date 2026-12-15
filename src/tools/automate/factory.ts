@@ -1,6 +1,7 @@
 // Document Factory: one document with {{placeholders}} plus a spreadsheet makes one PDF per row
 // (letters, invoices, certificates, labels). The placeholders are the spreadsheet's column names.
 import { PDFDocument } from 'pdf-lib';
+import { dropPageScripts } from '../../core/page-scripts';
 import type { ToolContext } from '../types';
 import { drawings } from '../../draw/store';
 import { saveDrawingsOp } from '../../draw/pdf';
@@ -28,19 +29,20 @@ export function placeholders(pages: Map<number, DPage>): string[] {
 /** The rows of a spreadsheet as text: the first row names the columns. */
 export async function readRows(file: { name: string; bytes: Uint8Array }): Promise<{ head: string[]; rows: string[][] }> {
   const io = await import('../../office/sheet-io');
-  const { Calc, show, cellFmt } = await import('../../office/formula');
-  let book;
+  const { bookCalc, filled, shownText } = await import('../../office/book-calc');
+  let book: import('../../office/sheet-io').Sheet[];
   if (/\.(xlsx|xlsm)$/i.test(file.name)) book = io.readXlsx(file.bytes);
   else {
     const text = (await import('../../formats/registry')).decodeText(file.bytes), s = io.newSheet('Sheet1');
-    io.parseDelimited(text, io.guessSeparator(text, file.name)).forEach((r, ri) => r.forEach((v, ci) => v !== '' && s.cells.set(io.key(ri, ci), v)));
+    // a cell that starts with = is text, as when a workbook is read: a CSV holds values, and its rows go into documents as typed
+    io.parseDelimited(text, io.guessSeparator(text, file.name)).forEach((r, ri) => r.forEach((v, ci) => { if (v === '') return; s.cells.set(io.key(ri, ci), v); if (v.startsWith('=')) s.styles.set(io.key(ri, ci), { fmt: 'text' }); }));
     book = [s];
   }
   const sheet = book[0];
   if (!sheet) return { head: [], rows: [] };
-  const calc = new Calc({ names: (sn: string) => book.find(b => b.name === sn)?.names, raw: (sn, r, c) => book.find(b => b.name === sn)?.cells.get(io.key(r, c)) ?? '', sheets: () => book.map(b => b.name) });
-  const { rows, cols } = io.used(sheet);
-  const cell = (r: number, c: number) => (sheet.cells.has(io.key(r, c)) ? show(calc.value(sheet.name, r, c), cellFmt(sheet.cells.get(io.key(r, c)), sheet.styles.get(io.key(r, c))?.fmt)) : '');
+  const calc = bookCalc(() => book);
+  const { rows, cols } = filled(calc, sheet);
+  const cell = (r: number, c: number) => shownText(calc, sheet, r, c);
   const head = Array.from({ length: cols }, (_, c) => cell(0, c).trim());
   const out: string[][] = [];
   for (let r = 1; r < rows; r++) { const row = head.map((_, c) => cell(r, c)); if (row.some(v => v.trim())) out.push(row); }
@@ -128,7 +130,7 @@ export async function run(ctx: ToolContext) {
   if (!files.length) { ctx.toast(t('Every row was left out, so nothing was made.'), 'bad'); return; }
   if (v.out === 'one' || v.out === 'print') {
     const doc = await PDFDocument.create();
-    for (const f of files) { const src = await PDFDocument.load(f.bytes); (await doc.copyPages(src, src.getPageIndices())).forEach(p => doc.addPage(p)); }
+    for (const f of files) { const src = await PDFDocument.load(f.bytes), copied = await doc.copyPages(src, src.getPageIndices()); dropPageScripts(copied); copied.forEach(p => doc.addPage(p)); }
     if (v.out === 'print') {
       // opened as a tab first, so closing Print Studio without printing does not lose what was made
       const all = await doc.save(), stem = ctx.controller.get(id).name.replace(/\.pdf$/i, '');

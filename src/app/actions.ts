@@ -1,4 +1,4 @@
-import { state, controller, renderer, refresh, saveUi, shownName, shownNames } from './state';
+import { state, controller, renderer, refresh, saveUi, shownName, shownNames, decks, writes } from './state';
 import { originOf, forgetOrigin } from '../office/origin';
 import { routeOf } from '../formats/registry';
 import { toast, askNumber, pickPdfs, pickWith, download, esc } from './dom';
@@ -11,10 +11,10 @@ import { OperationError, type Operation, type AtomicWriter } from '../core/contr
 import { recovery, type RecoveryMeta } from '../core/recovery';
 import { runSearch } from '../search/search';
 import { drawings } from '../draw/store';
-import { readDrawings, readStates } from '../draw/pdf';
+import { readStored } from '../draw/pdf';
 import { isEmpty } from '../draw/model';
-import { pickNative, readPaths, rememberRecent, isTauri, saveToPath, saveAsPath, baseName, changedElsewhere, missingFile, fileKey, keepFile } from './native';
-import { t, tn } from '../i18n/i18n';
+import { pickNative, readPaths, rememberRecent, isTauri, allowAgain, saveToPath, saveAsPath, pickSave, writePlace, forgetPlace, type Place, baseName, changedElsewhere, missingFile, fileKey, keepFile } from './native';
+import { t, tn, plain } from '../i18n/i18n';
 
 // Recovery entries are keyed per app session so a new session never overwrites an older one.
 const SESSION = Date.now().toString(36);
@@ -24,6 +24,14 @@ const rkey = (docId: string) => `${SESSION}:${docId}`;
 const copied = new Map<string, string>();
 /** Removes a document's crash copy. */
 const removeCopy = (docId: string) => { copied.delete(docId); return recovery.remove(rkey(docId)); };
+/** After the work was saved elsewhere (Save as Word or PowerPoint): its crash copy goes when nothing is left unsaved. */
+export async function savedElsewhere(docId: string) { if (!controller.isDirty(docId) && !drawings.isDirty(docId)) await removeCopy(docId); }
+/** The PDF the tab was opened from or saved to, or the file a restored crash copy came from. */
+export const fileOf = (docId: string) => savedAt.get(docId) ?? recoveredFrom.get(docId);
+/** The tab no longer belongs to the PDF it was opened from or saved to (it was saved as another file). */
+/** Tabs opened from a PDF (in the browser, which has no path to keep): Save gives a PDF back, not a Word file. */
+const openedPdf = new Set<string>();
+export function leaveFile(docId: string) { openedPdf.delete(docId); savedAt.delete(docId); fileKeys.delete(docId); stamps.delete(docId); recoveredFrom.delete(docId); }
 
 const PICTURE = /\.(png|jpe?g)$/i;
 
@@ -31,13 +39,31 @@ const PICTURE = /\.(png|jpe?g)$/i;
  *  never replaces the project mid-open). */
 /** Opens files; gives the ids of the documents it opened, in order, so a caller works on exactly those (never "the last
  *  one in the list", which another opening at the same time could change: review PB-01). */
-export async function openFiles(files?: { name: string; bytes: Uint8Array; path?: string; stamp?: string }[], inProject = false): Promise<string[]> {
+type Opening = { name: string; bytes: Uint8Array; path?: string; stamp?: string }[];
+/** `shown`: filled with every PDF this put in front, one that was open already included (a tool page works on that one). */
+export async function openFiles(files?: Opening, inProject = false, shown: string[] = []): Promise<string[]> {
+  const turn = { done: () => {} };
+  try { return await openEach(files, inProject, shown, turn); } finally { turn.done(); }
+}
+/** Files being opened now, by their key: the same file given twice at once (Explorer and a drop) waits for the first, and
+ *  is then found open. */
+const beingOpened = new Map<string, Promise<void>>();
+async function openEach(files: Opening | undefined, inProject: boolean, shown: string[], turn: { done: () => void }): Promise<string[]> {
   const opened: string[] = [];
+  /* what was just typed in Edit is kept first (the file opening takes its place on screen) */
+  if (state.workspace === 'edit') (await import('../workspaces/edit')).flushEdits();
   const list = files ?? (await pickNative(true)) ?? await pickPdfs(true);
   let readingOpened = false;
   // only the files that opened go into Recent (in the order given), not one refused or broken
   const failed = new Set<object>();
   for (const given of list) {
+    turn.done();
+    /* a BrickNote notebook goes into Notes (kept on this computer from then on) */
+    if (/\.bricknote$/i.test(given.name)) { if (!(await (await import('../notes/notebook')).importNotebook(given.name, given.bytes))) failed.add(given); continue; }
+    /* an Evernote export goes into Notes as a notebook; a OneNote file gets the advice on bringing it in */
+    if (/\.(enex|one|onepkg)$/i.test(given.name)) { if (!(await (await import('../notes/notebook')).importFromApps([given]))) failed.add(given); continue; }
+    /* a file opened over Notes is shown: Notes closes, keeping what was typed */
+    if (document.querySelector('.noteapp')) (await import('../notes/notebook')).closeNotes();
     const found = await trueName(given);
     if (!found) { failed.add(given); continue; }
     let f = found;
@@ -46,11 +72,16 @@ export async function openFiles(files?: { name: string; bytes: Uint8Array; path?
     // The file is known by its full real path, so C:\Docs\a.pdf and C:\Docs\sub\..\a.pdf (or a mapped drive and
     // its network path) are one file
     const givenPath = (given as { path?: string }).path, key = givenPath ? await keyOf(givenPath) : undefined;
+    while (key && beingOpened.has(key)) await beingOpened.get(key);
+    if (key) { let free = () => {}; beingOpened.set(key, new Promise<void>(r => { free = r; })); turn.done = () => { beingOpened.delete(key); turn.done = () => {}; free(); }; }
     const open = openAt(key);
-    if (open) { state.activeDoc = open; state.atStart = false; toast(t('{name} is already open.', { name: f.name })); refresh('chrome', 'doc', 'workspace', 'status'); continue; }
+    if (open) { shown.push(open); state.activeDoc = open; state.atStart = false; toast(t('{name} is already open.', { name: f.name })); refresh('chrome', 'doc', 'workspace', 'status'); continue; }
     const { isOfficeName, openOffice } = await import('../office/newfile');
     /* a Word, PowerPoint or Excel file from disk keeps its path, so Ctrl+S saves back into it (office/origin.ts) */
-    if (isOfficeName(f.name)) { await openOffice(f === given && givenPath ? { ...f, path: givenPath, stamp: (given as { stamp?: string }).stamp } : f); continue; }
+    if (isOfficeName(f.name)) { if (!(await openOffice(f === given && givenPath ? { ...f, path: givenPath, stamp: (given as { stamp?: string }).stamp } : f))) failed.add(given); continue; }
+    /* diagrams from other tools, web pages, text and code, RTF, OpenDocument, more picture kinds (formats/open-more.ts) */
+    const More = await import('../formats/open-more');
+    if (More.isMore(f.name, f.bytes)) { if (!(await More.openMore(f === given && givenPath ? { ...f, path: givenPath, stamp: (given as { stamp?: string }).stamp } : f))) failed.add(given); continue; }
     if (/\.vsdx$/i.test(f.name)) {
       try {
         const { readVsdx, visioNotes } = await import('../draw/visio');
@@ -66,21 +97,23 @@ export async function openFiles(files?: { name: string; bytes: Uint8Array; path?
       continue;
     }
     const { SPECIAL, openSpecial } = await import('../formats/open');
-    if (SPECIAL.test(f.name)) { await openSpecial(f); continue; }
+    if (SPECIAL.test(f.name)) { if (!(await openSpecial(f))) failed.add(given); continue; }
     if (/\.(pcap|pcapng|cap)$/i.test(f.name)) { await (await import('../workspaces/packets')).openCapture(f).catch(e => { failed.add(given); toast(t('{name} could not be opened: {reason}', { name: f.name, reason: (e as Error).message }), 'bad'); }); continue; }
-    if (/\.brick$/i.test(f.name)) { await (await import('../project/project')).openProject(f); continue; }
+    if (/\.brick$/i.test(f.name)) { await (await import('../project/project')).openProject(f, undefined, () => { failed.add(given); }); continue; }
     if (PICTURE.test(f.name)) {
       // a damaged picture is named here like every other kind of file; nothing outside catches it
       let pdf: Uint8Array;
-      try { pdf = await picturesToPdf([f]); } catch (e) { toast(t('{name} could not be opened: {reason}.', { name: f.name, reason: (e as Error).message }), 'bad'); continue; }
-      for (const id of await openFiles([{ name: f.name.replace(/\.[^.]+$/, '.pdf'), bytes: pdf }])) { controller.get(id).savedRevisionId = null; opened.push(id); }
+      try { pdf = await picturesToPdf([f]); } catch (e) { failed.add(given); toast(t('{name} could not be opened: {reason}.', { name: f.name, reason: (e as Error).message }), 'bad'); continue; }
+      const made = await openFiles([{ name: f.name.replace(/\.[^.]+$/, '.pdf'), bytes: pdf }]);
+      for (const id of made) { controller.get(id).savedRevisionId = null; opened.push(id); shown.push(id); }
+      if (!made.length) failed.add(given);
       continue;
     }
-    /* a file no reader here takes (a web page, an SVG, a text file) that is not a PDF inside is said to be so, never called
+    /* a file no reader here takes (an SVG, a text file) that is not a PDF inside is said to be so, never called
        a damaged PDF (round 1, WEBSPACES-2) */
     if (!/\.pdf$/i.test(f.name) && !looksPdf(f.bytes)) {
       failed.add(given);
-      toast(`${f.name}: ${/\.(html?|mhtml)$/i.test(f.name) ? t('PDFBrick does not open web pages directly. Use Tools, HTML to PDF to make a PDF of one.') : t('PDFBrick does not open this type of file.')}`, 'bad');
+      toast(`${f.name}: ${t('PDFBrick does not open this type of file.')}`, 'bad');
       continue;
     }
     // a PDF that carries a PDFBrick project (Save project inside a PDF) can open as the project
@@ -121,7 +154,7 @@ export async function openFiles(files?: { name: string; bytes: Uint8Array; path?
       const unlocked = await unlockForOpen(f);
       if (unlocked === null) { failed.add(given); continue; }
       const id = await controller.open(f.name, unlocked ?? f.bytes);
-      opened.push(id);
+      opened.push(id); shown.push(id);
       if (repairedCopy) controller.get(id).savedRevisionId = null;
       // Save writes back only to a real PDF the person opened, never to a .docx or picture it was made from
       const from = (given as { path?: string }).path;
@@ -129,8 +162,14 @@ export async function openFiles(files?: { name: string; bytes: Uint8Array; path?
       if (!unlocked && !repairedCopy && from && f === given && /\.pdf$/i.test(from)) { savedAt.set(id, from); if (key) fileKeys.set(id, key); const st = (given as { stamp?: string }).stamp; if (st) stamps.set(id, st); }
       // a file that needs a password to open is never copied in plain form to the crash copies
       if (unlocked && passwordOpened.has(unlocked)) locked.add(id);
-      drawings.load(id, await readDrawings(unlocked ?? f.bytes));
-      drawings.loadStates(id, await readStates(unlocked ?? f.bytes));
+      if (unlocked) wasEncrypted.add(id);
+      if (!isTauri() && f === given && /\.pdf$/i.test(f.name)) openedPdf.add(id);
+      /* (drawings, captured states and the deck mark from one reading of the PDF) */
+      const kept = await readStored(unlocked ?? f.bytes);
+      drawings.load(id, kept.drawings);
+      drawings.loadStates(id, kept.states);
+      /* a deck's PDF saved here opens as a deck again: its notes stay the speaker's, Save as offers PowerPoint */
+      if (kept.deck) decks.add(id);
       state.activeDoc = id; state.atStart = false; state.currentPage = 0; state.selection = [];
       // a PDF from disk opens in the reading view (Settings › Opening a PDF), with Edit for the tools
       if (/\.pdf$/i.test(f.name) && state.prefs.openPdf !== 'edit') { (await import('./reader')).startReading(id); readingOpened = true; }
@@ -150,7 +189,7 @@ export async function openFiles(files?: { name: string; bytes: Uint8Array; path?
 /** A file opens as what its contents are. A general extension (.xml) is opened only when the contents name a format
  *  PDFBrick reads; a file whose name says one format and whose contents say another is offered as the real one (the
  *  person decides; no means the usual "its contents are not…" refusal). Returns the file to open, or null to skip. */
-async function trueName(f: { name: string; bytes: Uint8Array; path?: string }) {
+export async function trueName(f: { name: string; bytes: Uint8Array; path?: string }) {
   const R = await import('../formats/registry');
   const dot = f.name.lastIndexOf('.'), base = dot > 0 ? f.name.slice(0, dot) : f.name, ext = dot > 0 ? f.name.slice(dot + 1).toLowerCase() : '';
   /* each way of telling has its own whole sentence: by its contents, or its real format */
@@ -163,6 +202,8 @@ async function trueName(f: { name: string; bytes: Uint8Array; path?: string }) {
   if (R.BY_CONTENT.includes(ext)) {
     const real = R.byContent(f.bytes);
     if (real) return as(real, 'contents');
+    /* a draw.io diagram saved as .xml: the other openers read it (open-more.ts) */
+    if ((await import('../formats/open-more')).isMore(f.name, f.bytes)) return f;
     toast(t('{name} was not opened: PDFBrick opens .{ext} files that are bank statements (CAMT.053), graphs, outlines or maps, and this one is none of those.', { name: f.name, ext }), 'bad');
     return null;
   }
@@ -202,13 +243,17 @@ export async function closeDoc(id: string, force = false) {
       if (!isTauri()) { toast(t('Downloaded. Close the tab again once the file is in your downloads.')); return; }
     }
   }
+  const file = fileOf(id);
   controller.close(id);
+  /* (closed without the version with the words taken out saved there: the file is let go to the index and Ask) */
+  void import('../secure/redact-hold').then(h => h.closed(id, file)).catch(() => undefined);
   // the app moves off the closed file at once: a refresh during the awaits below (status bar, suggestions, reading view)
   // read the closed document and threw "That document is no longer open" on the page
   if (state.activeDoc === id) { state.activeDoc = controller.list().at(-1)?.id ?? null; state.currentPage = 0; state.selection = []; }
   drawings.close(id);
-  savedAt.delete(id); shownNames.delete(id); fileKeys.delete(id); stamps.delete(id); recoveredFrom.delete(id); locked.delete(id);
+  savedAt.delete(id); shownNames.delete(id); decks.delete(id); fileKeys.delete(id); stamps.delete(id); recoveredFrom.delete(id); locked.delete(id); wasEncrypted.delete(id); writes.delete(id); openedPdf.delete(id);
   forgetOrigin(id);
+  void import('./aloud').then(m => m.closed(id));
   await renderer.close(id);
   await renderer.close(`${id}#base`);
   await removeCopy(id);
@@ -216,18 +261,24 @@ export async function closeDoc(id: string, force = false) {
   void import('./reader').then(m => m.forget(id));
   void import('../reader/library').then(m => m.forgetSession(id));
   state.search.hits = state.search.hits.filter(h => h.docId !== id);
+  /* the last file closed: the start screen, not an empty editor saying "No file open" (Settings stays where it is, and
+     so does the screen behind a copy the Terminal closed by itself) */
+  if (!force && !controller.list().length && state.workspace !== 'settings') { state.atStart = true; state.workspace = 'home'; refresh('chrome', 'workspace', 'doc', 'search', 'status'); return; }
   refresh('chrome', 'doc', 'search', 'status');
 }
 
 /** Where each document was opened from, when Save may write back to it (PDFs opened in the desktop app only). */
 const savedAt = new Map<string, string>();
+/** Files opened from an encrypted PDF (as an unlocked working copy): Inspect says so. */
+export const wasEncrypted = new Set<string>();
 /** Each document's file as it last read or wrote it (from the app): Save hands it back, so a file saved since by another
  *  tab, or changed by another program, is never written over without asking. */
 const stamps = new Map<string, string>();
 /** The same documents by their file's key (keyOf), to find the tab a file is open in. */
 const fileKeys = new Map<string, string>();
-/** Restored crash copies: where the document was before the crash. Save then offers that folder (the file there may
- *  be older or newer than the copy, so it is never written over without the person choosing it). */
+/** Restored crash copies whose file cannot be saved back to now (no stamp kept, not reachable, or open in another tab):
+ *  where the document was before the crash. Save then offers that folder (the file there may be older or newer than
+ *  the copy, so it is never written over without the person choosing it). */
 const recoveredFrom = new Map<string, string>();
 /** Documents that needed a password to open: no crash copy is kept of them (it would be the file without its password). */
 const locked = new Set<string>();
@@ -264,12 +315,12 @@ const downloadWriter: AtomicWriter = {
 
 /** Desktop writer: back to the file it came from, or Save as when there is none (or when asked). `wrote` gets the
  *  path written. */
-function desktopWriter(docId: string, as: boolean, wrote: { path?: string }): AtomicWriter {
+function desktopWriter(docId: string, as: boolean, wrote: { path?: string }, place?: Place): AtomicWriter {
   return {
     async writeAtomic(name, bytes, check) {
       const copy = bytes.slice();
       await check(copy);
-      const path = as ? undefined : savedAt.get(docId);
+      const path = as || place ? undefined : savedAt.get(docId);
       let mine: string | undefined;
       if (path) {
         try { const st = await saveToPath(path, copy, false, stamps.get(docId)); if (controller.list().some(d => d.id === docId)) keepStamp(docId, st); wrote.path = path; return; }
@@ -286,13 +337,14 @@ function desktopWriter(docId: string, as: boolean, wrote: { path?: string }): At
             if (!v) throw new SaveCancelled();
             if (v.how === 'over') { const st = await saveToPath(path, copy, true); if (controller.list().some(d => d.id === docId)) keepStamp(docId, st); wrote.path = path; return; }
             /* a new file: the suggested name is not the one the other program saved, so one Enter never replaces it */
-            mine = t('{name} (my version)', { name: name.replace(/\.pdf$/i, '') }) + '.pdf';
+            mine = plain(t('{name} (my version)', { name: name.replace(/\.pdf$/i, '') })) + '.pdf';
           }
         }
       }
       const from = path ?? recoveredFrom.get(docId);
       const got: { stamp?: string } = {};
-      const chosen = await saveAsPath(mine ?? name, copy, from ? from.replace(/[\\/][^\\/]*$/, '') : undefined, 'pdf', got);
+      /* the place was picked already when the Save as offered other types too (saveActive) */
+      const chosen = place ? await writePlace(place, copy, got) : await saveAsPath(mine ?? name, copy, from ? from.replace(/[\\/][^\\/]*$/, '') : undefined, 'pdf', got);
       if (!chosen) throw new SaveCancelled();
       wrote.path = chosen;
       // the file is written; the tab may have been closed while the dialog was open
@@ -339,32 +391,98 @@ function looksPdf(b: Uint8Array): boolean { return new TextDecoder('latin1').dec
 export async function saveActive(as = false): Promise<boolean> {
   const id = state.activeDoc;
   if (!id) return false;
+  /* Save as makes the copy that goes out: the file's own tests run first (Ctrl+S on the file being worked on does not:
+     a draft can always be kept) */
+  if (as && !(await (await import('./doc-tests')).mayPublish(id, 'saveas'))) return false;
   /* a Word or PowerPoint file opened from disk is saved back into it, as Word or PowerPoint (Ctrl+Shift+S still makes a
      PDF); it falls through to a PDF only when the work can no longer be one (office/saveas.ts saveBack) */
   if (!as && isTauri()) {
-    if (originOf(id)) { const { saveBack } = await import('../office/saveas'); if (await saveBack(id)) { refresh('chrome', 'status'); return true; } if (originOf(id)) return false; }
+    /* (the tab keeps its file until the PDF is saved: a Save as left without an answer changes nothing) */
+    if (originOf(id)) { const S = await import('../office/saveas'); if (await S.canSaveBack(id)) { const ok = await S.saveBack(id); if (ok) refresh('chrome', 'status'); return ok; } }
+  }
+  /* a Write document from no file (new, or a letter or report template) is a Word document: Ctrl+S saves it as one */
+  /* (one opened from a PDF of its own is saved back into that PDF) */
+  if (!as && !originOf(id) && !savedAt.has(id) && !recoveredFrom.has(id) && !openedPdf.has(id)) {
+    const { flowFrame } = await import('../office/flow');
+    if (flowFrame(drawings.allPages(id).get(0))) { const { saveNewWord } = await import('../office/saveas'); const ok = await saveNewWord(id); if (ok) refresh('chrome', 'status'); return ok; }
+  }
+  /* Save as in the desktop app offers every type the work can be, as Word does: a Write document as Word or PDF, a
+     deck as PowerPoint or PDF. The place and type are picked first; the file is made for the type chosen */
+  let place: Place | undefined;
+  /* (Ctrl+S on work with no file of its own asks too) */
+  if (isTauri() && (as || (!savedAt.has(id) && !originOf(id)))) {
+    const other = await officeKindOf(id);
+    if (other) {
+      const from = savedAt.get(id) ?? originOf(id)?.path ?? recoveredFrom.get(id);
+      const p = await pickSave(`${controller.get(id).name.replace(/\.[^.]+$/, '')}.pdf`, ['pdf', other], from ? from.replace(/[\\/][^\\/]*$/, '') : undefined).catch(e => { toast(saveFailed(e, false), 'bad'); return null; });
+      if (!p) return false;
+      if (p.kind !== 'pdf') { const ok = await (await import('../office/saveas')).saveOfficeAt(id, p); if (ok) refresh('chrome', 'status'); return ok; }
+      place = p;
+    }
+  }
+  return savePdf(id, as, place);
+}
+
+/** Word when the tab is a Write document, PowerPoint when it is a deck (from a PowerPoint file or made as one here); else
+ *  null: a plain PDF is saved as a PDF only. */
+export async function officeKindOf(id: string): Promise<'docx' | 'pptx' | null> {
+  const { flowFrame } = await import('../office/flow');
+  if (flowFrame(drawings.allPages(id).get(0))) return 'docx';
+  if (originOf(id)?.kind === 'pptx' || decks.has(id)) return 'pptx';
+  for (const p of drawings.allPages(id).values()) if (p.slide) return 'pptx';
+  return null;
+}
+
+/** Saves the tab as a PDF: over its own file, or where the person picks (`place`: picked already). */
+export async function savePdf(id: string, as: boolean, place?: Place): Promise<boolean> {
+  /* a PDF made from a deck (Save as, or a deck with no file yet) leaves out its hidden slides, as PowerPoint's does; a PDF
+     being worked in is saved whole, or they would be lost */
+  if ((as || place || (!isTauri() && !openedPdf.has(id))) && (await officeKindOf(id)) === 'pptx') {
+    const H = await import('../office/hidden-slides'), hid = H.hiddenSlides(id);
+    if (hid.length) return saveShown(id, hid, place);
   }
   // drawings, text boxes and documents are kept editable inside the PDF, then saved with it
-  if (drawings.isDirty(id)) { const { commitDrawings } = await import('../draw/commit'); if (!(await commitDrawings(id, 'editable', true))) return false; }
+  if (drawings.isDirty(id)) { const { commitDrawings } = await import('../draw/commit'); if (!(await commitDrawings(id, 'editable', true))) { if (place) void forgetPlace(place); return false; } }
   // there is an original file only when saving back to the file it came from
-  const original = !as && isTauri() && savedAt.has(id), wrote: { path?: string } = {};
-  const writer = isTauri() ? desktopWriter(id, as, wrote) : downloadWriter;
+  const original = !as && !place && isTauri() && savedAt.has(id), wrote: { path?: string } = {};
+  const writer = isTauri() ? desktopWriter(id, as, wrote, place) : downloadWriter;
   try {
     await controller.save(id, writer);
+    /* (saved over the file it holds, with the words taken out: the index and Ask may read that file again) */
+    if (wrote.path) { const written = wrote.path; await import('../secure/redact-hold').then(h => h.savedTo(id, written)).catch(() => undefined); }
     // the crash copy goes only when nothing is left unsaved: a change made while this was saving keeps its copy. The
     // tab may have been closed while it was written (its copy went with it)
     const open = controller.list().some(d => d.id === id);
     if (!open || (!controller.isDirty(id) && !drawings.isDirty(id))) await removeCopy(id); else copySoon(id);
     /* once saved as a PDF of its own, the tab is named for that file, not the Office file it came from (final review P2-2) */
     if (wrote.path) shownNames.delete(id);
+    /* a Word or PowerPoint file saved as a PDF in Save as: the tab is now that PDF, and Ctrl+S saves into it */
+    if (wrote.path && originOf(id) && (place || !(await (await import('../office/saveas')).canSaveBack(id)))) forgetOrigin(id);
     toast(wrote.path ? t('Saved to {path}.', { path: wrote.path }) : t('Saved.'));
     refresh('chrome', 'status');
     return true;
   } catch (e) {
+    if (place && !wrote.path) void forgetPlace(place);
     if (e instanceof SaveCancelled) return false;
     toast(saveFailed(e, original), 'bad');
     return false;
   }
+}
+
+/** A deck as a PDF without its hidden slides: a copy to send. The tab stays the deck (and unsaved, if it was). */
+async function saveShown(id: string, hid: number[], place?: Place): Promise<boolean> {
+  try {
+    const bytes = await (await import('../office/hidden-slides')).withoutHidden(id, hid), name = `${controller.get(id).name.replace(/\.[^.]+$/, '')}.pdf`;
+    const note = tn(hid.length, '{n} hidden slide was left out of the PDF. Save the deck as PowerPoint to keep it.', '{n} hidden slides were left out of the PDF. Save the deck as PowerPoint to keep them.');
+    if (!isTauri()) { download(name, bytes); toast(note); return true; }
+    const path = place ? await writePlace(place, bytes) : await saveAsPath(name, bytes, undefined, 'pdf');
+    if (!path) return false;
+    /* (written over the PDF of an open tab, this one's among them: that tab's work is no longer in a file) */
+    const over = openAt(await keyOf(path));
+    if (over) { savedAt.delete(over); fileKeys.delete(over); stamps.delete(over); controller.get(over).savedRevisionId = null; copySoon(over); refresh('chrome', 'status'); }
+    toast(`${t('Saved to {path}.', { path })} ${note}`);
+    return true;
+  } catch (e) { if (place) void forgetPlace(place); toast(saveFailed(e, false), 'bad'); return false; }
 }
 
 /** A tool's file picker (dom.ts pickWith: it also works when a phone's tap was used up by loading the tool). */
@@ -379,10 +497,20 @@ async function saveFiles(files: { name: string; bytes: Uint8Array; type?: string
   const safe = (raw: string) => (raw.split(/[\\/]/).pop() ?? '').replace(/[\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069]/g, '').replace(/[\u0000-\u001f<>:"|?*]/g, '_').replace(/^\.+/, '').trim().slice(0, 180) || 'file';
   if (files.length === 1) { const nm = safe(files[0].name); put(nm, files[0].bytes, files[0].type ?? mimeOf(nm)); return; }
   const { zipSync } = await import('fflate');
-  const seen = new Map<string, number>();
   const entries: Record<string, Uint8Array> = {};
-  for (const f of files) { const nm = safe(f.name), n = seen.get(nm.toLowerCase()) ?? 0; seen.set(nm.toLowerCase(), n + 1); entries[n ? nm.replace(/(\.[^.]+)?$/, `-${n + 1}$1`) : nm] = f.bytes; }
+  zipNames(files.map(f => safe(f.name))).forEach((nm, k) => { entries[nm] = files[k].bytes; });
   put(zipName, zipSync(entries, { level: 0 }), 'application/zip');
+}
+/** One name each inside a zip, compared without case as Windows does: a name taken gets -2, -3… until it is free, so
+ *  a.pdf, a-2.pdf, a.pdf keep all three (a.pdf, a-2.pdf, a-3.pdf) and none is written over. */
+export function zipNames(names: string[]): string[] {
+  const used = new Set<string>();
+  return names.map(nm => {
+    let key = nm;
+    for (let n = 2; used.has(key.toLowerCase()); n++) key = nm.replace(/(\.[^.]+)?$/, `-${n}$1`);
+    used.add(key.toLowerCase());
+    return key;
+  });
 }
 const mimeOf = (n: string) => ({ pdf: 'application/pdf', png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', csv: 'text/csv', xlsx: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', pptx: 'application/vnd.openxmlformats-officedocument.presentationml.presentation', txt: 'text/plain', json: 'application/json' } as Record<string, string>)[n.split('.').pop()!.toLowerCase()] ?? 'application/octet-stream';
 
@@ -390,6 +518,11 @@ const mimeOf = (n: string) => ({ pdf: 'application/pdf', png: 'image/png', jpg: 
  *  biggest stand out without reading every figure. The column's largest value is the full bar. */
 const numOf = (c: string) => (/^\s*-?[\d,]+(\.\d+)?\s*(%|KB|MB|GB|kB|B)?\s*$/.test(c) ? Number(c.replace(/[^\d.-]/g, '')) : NaN);
 const barCell = (c: string, max: number) => `<span class="rbarcell"><i style="width:${Math.max(1, (numOf(c) / max) * 100)}%"></i><span>${esc(c)}</span></span>`;
+
+/** A report's CSV file name from its title: letters of any script stay (a Chinese or Arabic title is not reduced to
+ *  dashes), with the vowel signs of Bengali and Hindi, which are marks and not letters ("শব্দ গণনা" was cut into
+ *  "শব-দ-গণন"). */
+export const reportCsvName = (title: string) => `${title.replace(/[^\p{L}\p{M}\p{N}_-]+/gu, '-').replace(/^-+|-+$/g, '').toLocaleLowerCase() || 'report'}.csv`;
 
 function report(title: string, columns: string[], rows: string[][], note = ''): Promise<void> {
   /* the headings arrive translated: page and row columns are known by the chosen language's words too */
@@ -412,8 +545,7 @@ function report(title: string, columns: string[], rows: string[][], note = ''): 
     wrap.querySelector('[data-csv]')?.addEventListener('click', () => {
       const q = (v: string) => /[",\n]/.test(v) ? `"${v.replace(/"/g, '""')}"` : v;
       const csv = [columns, ...rows].map(r => r.map(q).join(',')).join('\r\n');
-      /* letters of any script stay in the file name (a Chinese or Arabic title is not reduced to dashes) */
-      download(`${title.replace(/[^\p{L}\p{N}_-]+/gu, '-').replace(/^-+|-+$/g, '').toLocaleLowerCase() || 'report'}.csv`, new TextEncoder().encode('\uFEFF' + csv), 'text/csv');
+      download(reportCsvName(title), new TextEncoder().encode('\uFEFF' + csv), 'text/csv');
     });
     (wrap.querySelector('[data-x]') as HTMLElement).focus();
   });
@@ -422,26 +554,32 @@ function report(title: string, columns: string[], rows: string[][], note = ''): 
 /** Files a tool saves that PDFBrick can open again: its "saved" message offers Open for them. */
 const REOPENS = /\.(pdf|docx|pptx|xlsx|xlsm|csv|tsv|md|markdown|json|png|jpe?g)$/i;
 
-function context(toolId?: string): ToolContext & { finish(): Promise<void> } {
+export function context(toolId?: string): ToolContext & { finish(): Promise<void> } {
   /* the one file this run saved, until its message has offered to open it (a zip or several files: none) */
   let made: { name: string; bytes: Uint8Array; path?: string } | null = null, saved = 0;
   /* desktop: where the person chose to save the last file (null: they cancelled), until a message has said so */
   let pending: Promise<string | null> | null = null;
   const keep = (name: string, bytes: Uint8Array) => { saved++; made = saved === 1 && REOPENS.test(name) ? { name, bytes } : null; };
   /* the desktop app asks where every file goes and saves it there only; a browser downloads it */
+  let whySaid = false;
+  /* the tool's last message, while it waits to say where the file went */
+  let saying: Promise<void> | null = null;
   const put = (name: string, bytes: Uint8Array, type: string) => {
     keep(name, bytes);
     if (!isTauri()) { download(name, bytes, type); return; }
     const mine = made;
-    pending = keepFile(name, bytes, type).then(p => { const at = p && p !== 'download' ? p : null; if (at && mine) mine.path = at; return at; });
+    whySaid = false;
+    pending = keepFile(name, bytes, type, () => { whySaid = true; }).then(p => { const at = p && p !== 'download' ? p : null; if (at && mine) mine.path = at; return at; });
   };
   /** Says where the file went (the folder chosen on the desktop), with the tool's own words and Open. */
   const said = async (message: string, kind?: 'ok' | 'bad') => {
     const wait = pending; pending = null;
     const at = wait ? await wait : undefined;
-    if (at === null) { toast(t('Not saved.')); made = null; return; }
+    /* (a save that failed has said why) */
+    if (at === null) { if (!whySaid) toast(t('Not saved.')); made = null; return; }
+    /* said once: a failure says where the file went, without Open, and nothing is said again after the tool */
     const f = kind === 'bad' ? null : made;
-    if (f) made = null;
+    made = null;
     const where = at ? t('Saved to {path}.', { path: at }) : !message && saved ? t('Saved to your downloads.') : '';
     const text = [where, message].filter(Boolean).join(' ');
     /* opened from where it was saved, so Ctrl+S saves back into that file */
@@ -456,13 +594,15 @@ function context(toolId?: string): ToolContext & { finish(): Promise<void> } {
       await saveFiles(files, zipName, put);
       if (pending) await pending;
     },
-    /* the tool's message after a file was saved gets where it went and an Open button; an empty message says only where */
+    /* the tool's message after a file was saved gets where it went and an Open button (a failure: where it went, no Open); an empty message says only where */
     toast(message, kind) {
-      if (kind === 'bad' || (!pending && !made)) { if (message) toast(message, kind); return; }
-      void said(message, kind);
+      if (!pending && !made) { if (message) toast(message, kind); return; }
+      saying = said(message, kind);
     },
     /** After the tool: a file it saved without saying so (a report shown instead) is still said, with where it went. */
-    async finish() { if (pending || made) await said(''); },
+    /* (a message still being said is waited for first: it once ran beside this one, and a cancelled save showed both
+       "Not saved." and "Saved to your downloads.") */
+    async finish() { if (saying) await saying; if (pending || made) await said(''); },
     // with the Terminal open, a window's settings are also shown as the command that does the same (learn by doing)
     async form(title, fields, ok, intro) {
       const v = await askForm(title, fields, ok, intro);
@@ -482,7 +622,14 @@ function hasDrawings(docId: string | null) {
 
 export async function runTool(id: string, op?: Operation) {
   try {
-    if ((PAGE_SHAPE_TOOLS.has(id) || op?.kind === 'reorder') && hasDrawings(state.activeDoc)) {
+    if (op?.pageMap && state.activeDoc && hasDrawings(state.activeDoc)) {
+      /* pages only removed or reordered: the drawings go with their pages, still editable (a slide deck keeps its
+         slides' own text, charts and notes for saving back) */
+      const { movePages } = await import('../draw/commit');
+      await movePages(state.activeDoc, op, op.pageMap);
+      return;
+    }
+    if (PAGE_SHAPE_TOOLS.has(id) && !['remove-pages', 'reverse'].includes(id) && hasDrawings(state.activeDoc)) {
       // drawings are kept per page, so they are flattened first or they would end up on the wrong pages
       const label = toolById(id)?.label ?? t('This tool');
       const go = await askForm(t('{tool} needs the drawings flattened', { tool: label }), [], t('Flatten and continue'),
@@ -508,8 +655,13 @@ export async function runTool(id: string, op?: Operation) {
     const ctx = context(id);
     await mod.run(ctx);
     await ctx.finish();
+    /* your own words for "a file is done", if you gave Ask some */
+    const own = (await import('../agent/talk')).moment('done.file', def.label);
+    if (own) toast(own);
   } catch (e) {
-    toast((e as Error).message, 'bad');
+    /* the error is said as it is; your words for "something fails" only go before it */
+    const own = await import('../agent/talk').then(T => T.moment('error.soft'), () => null);
+    toast(own ? `${own} ${(e as Error).message}` : (e as Error).message, 'bad');
   } finally { setFormTool(''); }
 }
 
@@ -552,13 +704,13 @@ export function wireController(copies = true) {
     // captured states, which are put into the PDF with the drawings)
     const drawn = drawings.isDirty(docId) ? JSON.stringify([...drawings.allPages(docId)]) : undefined;
     const states = drawings.isDirty(docId) && drawings.states(docId).length ? JSON.stringify(drawings.states(docId)) : undefined;
-    const path = savedAt.get(docId) ?? recoveredFrom.get(docId);
+    const path = savedAt.get(docId) ?? recoveredFrom.get(docId), stamp = savedAt.has(docId) ? stamps.get(docId) : undefined;
     // the same work as the copy already kept (a change undone and redone, a drawing put back as it was): the whole
     // file is not written again
     const sig = [controller.current(docId).id, drawn ?? '', states ?? '', d.name, path ?? ''].join('\u0000');
     if (copied.get(docId) === sig) return;
     copied.delete(docId);
-    void recovery.put({ key: rkey(docId), name: d.name, at: Date.now(), bytes: controller.current(docId).bytes, drawings: drawn, ...(states ? { states } : {}), ...(path ? { path } : {}) }).then(async ok => {
+    void recovery.put({ key: rkey(docId), name: d.name, at: Date.now(), bytes: controller.current(docId).bytes, drawings: drawn, ...(states ? { states } : {}), ...(path ? { path } : {}), ...(stamp ? { stamp } : {}) }).then(async ok => {
       // saved or closed while the copy was being written: it is not needed
       if (ok && (!controller.list().some(x => x.id === docId) || !unsaved(docId))) { await removeCopy(docId); return; }
       if (ok) { copied.set(docId, sig); return; }
@@ -573,8 +725,11 @@ export function wireController(copies = true) {
   copySoon = (docId: string) => {
     const now = Date.now(), first = firstChange.get(docId) ?? now;
     const big = copied.has(docId) && controller.list().some(x => x.id === docId) && controller.current(docId).bytes.byteLength > BIG_COPY;
-    firstChange.set(docId, first);
     clearTimeout(timers.get(docId));
+    // back on the saved version (a change undone): the copy goes at once, so a reload or crash straight after the undo
+    // never offers the undone work back
+    if (controller.list().some(x => x.id === docId) && !unsaved(docId)) { snapshot(docId); return; }
+    firstChange.set(docId, first);
     timers.set(docId, setTimeout(() => snapshot(docId), Math.max(0, Math.min(big ? 10000 : 3000, first + (big ? 60000 : 20000) - now))));
   };
   // on the way out (a reload, or the window going without the close question) the copies still waiting are written now
@@ -600,7 +755,9 @@ export function wireController(copies = true) {
       const v = drawings.version(d.id);
       if (drawnAt.get(d.id) === v) continue;
       drawnAt.set(d.id, v);
-      if (drawings.isDirty(d.id)) copySoon(d.id);
+      // a drawing undone is copied too (or its copy goes, when nothing is left unsaved): only dirty drawings were
+      // copied once, so an undone highlight came back on Restore
+      if (drawings.isDirty(d.id) || copied.has(d.id) || timers.has(d.id)) copySoon(d.id);
     }
   });
 }
@@ -661,7 +818,9 @@ export async function restoreRecovered(keys?: string[]) {
           const { commitDrawings } = await import('../draw/commit');
           if (!(await commitDrawings(d.id, 'editable', true).catch(() => false))) partly++;
         }
-        if (e.path) recoveredFrom.set(d.id, e.path);
+        // the file it came from is saved back to by Ctrl+S, as before the crash, when the copy knows the file as it was
+        // then: a file changed since by another program is not written over without asking (the stamp is the old one)
+        if (e.path && !(e.stamp && await backTo(d.id, e.path, e.stamp))) recoveredFrom.set(d.id, e.path);
         // the copy stays until the restored document is saved or closed, so a second crash before that still has it;
         // it moves to the restored document's own key
         if (await recovery.put({ ...e, key: rkey(d.id) })) await recovery.remove(e.key);
@@ -671,6 +830,16 @@ export async function restoreRecovered(keys?: string[]) {
   if (partly) toast(tn(partly, '{n} document was restored only in part: its drawings and text are open for editing, but could not be put into the page yet.', '{n} documents were restored only in part: their drawings and text are open for editing, but could not be put into the pages yet.'), 'bad');
   if (kept) toast(tn(kept, '{n} recovered copy could not be opened and is kept for next time.', '{n} recovered copies could not be opened and are kept for next time.'), 'bad');
   refresh('chrome', 'status');
+}
+
+/** A restored document belongs to its file again, as it did before the crash: false when it cannot (the browser, the
+ *  file gone or no longer allowed, or open in another tab). */
+async function backTo(id: string, path: string, stamp: string) {
+  if (!isTauri() || await allowAgain(path) === null || !controller.list().some(d => d.id === id)) return false;
+  const key = await keyOf(path);
+  if (openAt(key)) return false;
+  savedAt.set(id, path); fileKeys.set(id, key); stamps.set(id, stamp);
+  return true;
 }
 
 /** Discards the offered copies (only those in `keys`, when given). Copies of documents open in this session stay. */
@@ -714,34 +883,48 @@ async function picturesToPdf(files: { name: string; bytes: Uint8Array }[]): Prom
   return doc.save();
 }
 
-/** What Explorer's right-click menu asked for: open the files, combine them, or convert them. */
-export async function fromExplorer(mode: 'open' | 'combine' | 'convert', paths: string[]) {
+/** What Explorer's right-click menu asked for: open the files, combine them, convert them, or edit a web page in Web
+ *  Studio. */
+export async function fromExplorer(mode: 'open' | 'combine' | 'convert' | 'studio', paths: string[]) {
   const files = await readPaths(paths);
   if (!files.length) return;
+  /* one page at a time in Web Studio (the first chosen); Save writes back into the file */
+  if (mode === 'studio') { const { editFile } = await import('../web/studio'); await editFile(files[0]); if (files.length > 1) toast(t('Web Studio edits one page at a time: {name} is open.', { name: files[0].name })); return; }
   // Open puts into Recent the files that opened; Combine and Convert remember their sources
   if (mode === 'open') { await openFiles(files); return; }
   rememberRecent(files);
   if (mode === 'combine') {
     const { PDFDocument } = await import('pdf-lib');
-    const out = await PDFDocument.create();
+    /* as the Merge tool does (bookmarks, form fields and page labels come too), without the files that cannot be read */
+    const list: { name: string; bytes: Uint8Array }[] = [];
     let skipped = 0;
     for (const f of files) {
       try {
-        const src = PICTURE.test(f.name) ? await PDFDocument.load(await picturesToPdf([f])) : await PDFDocument.load(f.bytes, { updateMetadata: false });
-        (await out.copyPages(src, src.getPageIndices())).forEach(p => out.addPage(p));
+        const bytes = PICTURE.test(f.name) ? await picturesToPdf([f]) : f.bytes;
+        (await PDFDocument.load(bytes, { updateMetadata: false })).getPages();
+        list.push({ name: f.name, bytes });
       } catch { skipped++; }
     }
-    if (!out.getPageCount()) { toast(t('None of the files could be combined. Password-protected PDFs need their password removed first.'), 'bad'); return; }
-    markUnsaved(await openFiles([{ name: 'Combined.pdf', bytes: await out.save() }]));
+    if (!list.length) { toast(t('None of the files could be combined. Password-protected PDFs need their password removed first.'), 'bad'); return; }
+    let combined: Uint8Array;
+    try { combined = list.length > 1 ? await (await import('../core/ops')).merge(list.slice(1)).run(list[0].bytes) : list[0].bytes; }
+    catch (e) { toast((e as Error).message, 'bad'); return; }
+    markUnsaved(await openFiles([{ name: 'Combined.pdf', bytes: combined }]));
     toast(tn(files.length - skipped, 'Combined {n} file into one PDF. Save it with Ctrl+S.', 'Combined {n} files into one PDF. Save it with Ctrl+S.') + (skipped ? ` ${tn(skipped, '{n} could not be read.', '{n} could not be read.')}` : ''));
     return;
   }
   // convert: each file becomes its own PDF tab, ready to save
   let converted = 0;
   for (const f of files) {
-    const pdfName = f.name.replace(/\.[^.]+$/, '.pdf'), before = controller.list().length;
+    const pdfName = `${f.name.replace(/\.[^.]+$/, '')}.pdf`, before = controller.list().length;
     try {
-      if (/\.(docx|pptx)$/i.test(f.name)) { const { openOffice } = await import('../office/newfile'); await openOffice(f); }
+      /* Word and PowerPoint: Office or LibreOffice on the PC lays them out; without them PDFBrick does (and says so) */
+      if (/\.(docx|pptx|ppsx)$/i.test(f.name)) {
+        const { toPdf } = await import('../office/own-pdf');
+        const out = await toPdf(f.name, f.bytes);
+        markUnsaved(await openFiles([{ name: pdfName, bytes: out.bytes }]));
+        if (out.note) toast(out.note, out.warn ? 'bad' : undefined);
+      }
       else if (/\.(xlsx|xlsm|csv|tsv)$/i.test(f.name)) { const { spreadsheetToPdf } = await import('../office/sheet'); markUnsaved(await openFiles([{ name: pdfName, bytes: await spreadsheetToPdf(f) }])); }
       else if (PICTURE.test(f.name)) { markUnsaved(await openFiles([{ name: pdfName, bytes: await picturesToPdf([f]) }])); }
       else await openFiles([f]);

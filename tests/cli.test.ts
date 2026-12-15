@@ -2,7 +2,7 @@
 // pdfbrick.exe's page side (src/app/cli.ts): result names a Windows folder takes, and tools named exactly.
 import { describe, it, expect, vi } from 'vitest';
 vi.hoisted(() => { (globalThis as Record<string, unknown>).Worker ??= class { postMessage() {} addEventListener() {} removeEventListener() {} terminate() {} onmessage = null; }; });
-import { fileName, toolNamed, toWrite } from '../src/app/cli';
+import { fileName, toolNamed, toWrite, tidy } from '../src/app/cli';
 
 describe('command line', () => {
   it('-o naming a file gets the file even when the tool changed nothing (DESKTOP-3)', () => {
@@ -13,6 +13,12 @@ describe('command line', () => {
     expect(toWrite([], doc, false, true, true)).toEqual({ files: [], unchanged: false });
     expect(toWrite([made], doc, false, false, true)).toEqual({ files: [made], unchanged: false });
     expect(toWrite([made], doc, true, false, true).files).toEqual([made, doc]);
+  });
+  it('what only the window has is not said (W14)', () => {
+    expect(tidy('Removed page 2. Ctrl+Z brings it back.')).toBe('Removed page 2.');
+    expect(tidy('Filled in 2 fields. Undo takes the answers back out. Not filled: A.')).toBe('Filled in 2 fields. Not filled: A.');
+    expect(tidy('Undo brings them back.')).toBe('');
+    expect(tidy('Made a copy. It opened as a new tab.')).toBe('Made a copy.');
   });
   it('a result named from a title becomes a name a file can have', () => {
     expect(fileName('Report: final.pdf')).toBe('Report - final.pdf');

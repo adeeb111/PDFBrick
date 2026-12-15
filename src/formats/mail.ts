@@ -2,7 +2,8 @@
 // to, the date, the text (the HTML version cleaned of scripts, links and remote pictures, or the plain one) and its
 // attachments by name and size. A mailbox also gets a list of its messages, and can go to Sheets as one row each.
 import PostalMime from 'postal-mime';
-import { t, dateTime } from '../i18n/i18n';
+import { t, dateTime, plain } from '../i18n/i18n';
+import { binaryOf, toBase64 } from '../rebuild/ooxml';
 
 const esc = (s: string) => s.replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]!));
 export const MAX_MESSAGES = 500;
@@ -32,8 +33,7 @@ export async function readMessage(raw: Uint8Array | string): Promise<Mail> {
     if (!id || !bytes || !/^image\/(png|jpeg)$/i.test(a.mimeType ?? '')) continue;
     const ref = new RegExp(`(["'])cid:${id.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\1`, 'gi');
     if (!ref.test(html)) continue;
-    let bin = ''; for (let i = 0; i < bytes.length; i += 32768) bin += String.fromCharCode(...bytes.subarray(i, i + 32768));
-    html = html.replace(ref, `"data:${a.mimeType.toLowerCase()};base64,${btoa(bin)}"`);
+    html = html.replace(ref, `"data:${a.mimeType.toLowerCase()};base64,${toBase64(bytes)}"`);
     shown.add(a);
   }
   return {
@@ -41,7 +41,7 @@ export async function readMessage(raw: Uint8Array | string): Promise<Mail> {
     date: when && !Number.isNaN(+when) ? dateTime(when) : m.date ?? '', when: when && !Number.isNaN(+when) ? when : null,
     html, text: m.text ?? '',
     // every attachment is listed; a picture put into the message's text is marked as shown there
-    attachments: (m.attachments ?? []).map(a => ({ name: shown.has(a) ? t('{name} (shown in the message)', { name: a.filename || t('(unnamed)') }) : a.filename || t('(unnamed)'), type: a.mimeType, size: (a.content as ArrayBuffer | undefined)?.byteLength ?? 0 })),
+    attachments: (m.attachments ?? []).map(a => ({ name: shown.has(a) ? plain(t('{name} (shown in the message)', { name: a.filename || t('(unnamed)') })) : a.filename || t('(unnamed)'), type: a.mimeType, size: (a.content as ArrayBuffer | undefined)?.byteLength ?? 0 })),
     ...(cut ? { cut } : {}),
   };
 }
@@ -51,7 +51,10 @@ const localStamp = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).p
 
 /** The messages in an mbox: each starts on a line beginning "From " after a blank line (or at the top). */
 export function splitMbox(bytes: Uint8Array): { messages: Uint8Array[]; total: number } {
-  const s = new TextDecoder('latin1').decode(bytes), starts: number[] = [];
+  // one character per byte, and back: TextDecoder's 'latin1' is really windows-1252, which turns bytes 0x80-0x9F into
+  // other characters (0x80 into the euro sign) and so broke every UTF-8 letter that uses them
+  const s = binaryOf(bytes);
+  const starts: number[] = [];
   // only after a blank line (or at the top): a body line that happens to start "From " is not a new message
   const re = /(^|\n\r?\n)From [^\n]*\n/g;
   for (let m; (m = re.exec(s));) starts.push(m.index + m[1].length);
@@ -79,7 +82,7 @@ export async function mailHtml(list: Mail[]): Promise<string> {
     parts.push(`<p style="${META}">${esc(t('From: {from}', { from: m.from }))}<br>${esc(t('To: {to}', { to: m.to }))}${m.cc ? `<br>${esc(t('Cc: {cc}', { cc: m.cc }))}` : ''}<br>${esc(t('Date: {date}', { date: m.date }))}</p>`);
     // the HTML version keeps tables and emphasis; the cleaner drops scripts, styles, links and remote pictures
     const body = m.html ? sanitizeHtml(m.html.replace(/<(style|head)[\s\S]*?<\/\1>/gi, '')) : '';
-    parts.push(body.replace(/<[^>]+>/g, '').trim() ? body : m.text.split(/\n{2,}/).map(p => `<p>${esc(p).replace(/\n/g, '<br>')}</p>`).join(''));
+    parts.push(body.replace(/<[^>]+>/g, '').trim() || /<img\b/i.test(body) ? body : m.text.split(/\n{2,}/).map(p => `<p>${esc(p).replace(/\n/g, '<br>')}</p>`).join(''));
     if (m.attachments.length) parts.push(`<p style="${META}">${esc(t('Attached: {names}', { names: m.attachments.map(a => `${a.name} (${kb(a.size)})`).join(', ') }))}</p>`);
   }
   return parts.join('');

@@ -2,7 +2,6 @@
 // shaper browsers use, so Bengali conjuncts, Arabic joining and kerning match the screen), and
 // HarfBuzz's subsetter keeps only the glyphs used, with their original glyph ids.
 import { PDFHexString, PDFName, PDFNumber, PDFArray, PDFOperator, PDFOperatorNames, type PDFDocument, type PDFRef, type PDFDict } from 'pdf-lib';
-import fontkit from '@pdf-lib/fontkit';
 import { noteMissing } from './missing';
 
 type HB = typeof import('harfbuzzjs');
@@ -32,6 +31,7 @@ async function subsetter(): Promise<Ex> {
 export async function subsetFont(font: Uint8Array, text: string): Promise<Uint8Array> {
   const ex = await subsetter();
   const ptr = ex.malloc(font.length);
+  if (!ptr) return font; /* no memory for it here: embedded whole */
   new Uint8Array(ex.memory.buffer).set(font, ptr);
   const blob = ex.hb_blob_create(ptr, font.length, 2, 0, 0), face = ex.hb_face_create(blob, 0);
   ex.hb_blob_destroy(blob);
@@ -61,6 +61,19 @@ function scriptOf(c: number): string {
   if (c >= 0x0590 && c <= 0x05ff) return 'hebr';
   if (c >= 0x0e00 && c <= 0x0e7f) return 'thai';
   if (c >= 0x0b80 && c <= 0x0bff) return 'taml';
+  if (c >= 0x0c00 && c <= 0x0c7f) return 'telu';
+  if (c >= 0x0a00 && c <= 0x0a7f) return 'guru';
+  if (c >= 0x0a80 && c <= 0x0aff) return 'gujr';
+  if (c >= 0x0b00 && c <= 0x0b7f) return 'orya';
+  if (c >= 0x0c80 && c <= 0x0cff) return 'knda';
+  if (c >= 0x0d00 && c <= 0x0d7f) return 'mlym';
+  if (c >= 0x0d80 && c <= 0x0dff) return 'sinh';
+  if (c >= 0x0e80 && c <= 0x0eff) return 'laoo';
+  if (c >= 0x1000 && c <= 0x109f) return 'mymr';
+  if (c >= 0x1780 && c <= 0x17ff) return 'khmr';
+  if ((c >= 0x10a0 && c <= 0x10ff) || (c >= 0x1c90 && c <= 0x1cbf) || (c >= 0x2d00 && c <= 0x2d2f)) return 'geor';
+  if ((c >= 0x0530 && c <= 0x058f) || (c >= 0xfb13 && c <= 0xfb17)) return 'armn';
+  if ((c >= 0x1200 && c <= 0x139f) || (c >= 0x2d80 && c <= 0x2ddf)) return 'ethi';
   return '';
 }
 
@@ -86,16 +99,18 @@ export interface Shaped { gids: number[]; adv: number[]; dx: number[]; dy: numbe
    *  ActualText span (EmbeddedFont.span). Set only when there are some; the text is then not simple. */
   spans?: { from: number; to: number; text: string }[] }
 
-/** Each glyph's operators wrapped in the ActualText spans the shaping asked for. */
-export function withSpans(ef: { span(t: string): [PDFOperator, PDFOperator] }, sh: Shaped, glyph: (i: number) => PDFOperator[]): PDFOperator[] {
+/** Each glyph's operators wrapped in the ActualText spans the shaping asked for. `inner`, when given, writes a span's
+ *  glyphs (from..to) itself, in the order it likes; `glyph` is then not called for them. */
+export function withSpans(ef: { span(t: string): [PDFOperator, PDFOperator] }, sh: Shaped, glyph: (i: number) => PDFOperator[], inner?: (from: number, to: number) => PDFOperator[]): PDFOperator[] {
   const out: PDFOperator[] = [], at = new Map((sh.spans ?? []).map(s => [s.from, s]));
   let end = -1, close: PDFOperator | null = null;
-  sh.gids.forEach((_, i) => {
+  for (let i = 0; i < sh.gids.length; i++) {
     const s = at.get(i);
+    if (s && inner && s.to >= i) { const [b, e] = ef.span(s.text); out.push(b, ...inner(i, Math.min(s.to, sh.gids.length - 1)), e); i = Math.min(s.to, sh.gids.length - 1); continue; }
     if (s) { const [b, e] = ef.span(s.text); out.push(b); end = s.to; close = e; }
     out.push(...glyph(i));
     if (i === end && close) { out.push(close); close = null; }
-  });
+  }
   return out;
 }
 
@@ -115,11 +130,13 @@ export class EmbeddedFont {
     const H = await hb();
     const face = new H.Face(new H.Blob(bytes), 0);
     const font = new H.Font(face);
-    const fk = fontkit.create(bytes) as unknown as FkMeta;
+    const fk = (await import('./fontkit')).default.create(bytes) as unknown as FkMeta;
     return new EmbeddedFont(doc, bytes, font, H, fk, fakeBold, fakeItalic);
   }
 
   get upem() { return this.meta.unitsPerEm; }
+  /** A glyph's width as the font's W array writes it (thousandths of the size): what a reader moves by after it. */
+  pdfWidth(gid: number) { return Math.round((this.hbFont.glyphHAdvance(gid) * 1000) / this.meta.unitsPerEm); }
 
   /** `dir`: the direction the text is laid out in, already put in its place by the bidi rules (shapeLine); a right to
    *  left piece is drawn last part first. Without it each script run keeps its own direction, in logical order. */
@@ -127,14 +144,20 @@ export class EmbeddedFont {
     // each script shaped on its own: HarfBuzz takes one script per buffer, so "Reason: অনুমোদিত" shaped as one Latin
     // run would leave Bengali vowel signs unordered and unjoined
     const gl: { codepoint: number; cluster: number; xAdvance?: number; xOffset?: number; yOffset?: number }[] = [];
-    const runs = scriptRuns(text);
-    for (const [start, part] of dir === 'rtl' ? runs.reverse() : runs) {
-      const buf = new this.H.Buffer();
-      buf.addText(part); buf.guessSegmentProperties();
-      if (dir) buf.setDirection(dir === 'rtl' ? 5 : 4);
-      this.H.shape(this.hbFont, buf);
-      for (const g of buf.getGlyphInfosAndPositions()) gl.push({ ...g, cluster: g.cluster + start });
-    }
+    const put = (piece: string, at: number, d?: 'ltr' | 'rtl') => {
+      const runs = scriptRuns(piece);
+      for (const [start, part] of d === 'rtl' ? runs.reverse() : runs) {
+        const buf = new this.H.Buffer();
+        buf.addText(part); buf.guessSegmentProperties();
+        if (d) buf.setDirection(d === 'rtl' ? 5 : 4);
+        this.H.shape(this.hbFont, buf);
+        for (const g of buf.getGlyphInfosAndPositions()) gl.push({ ...g, cluster: g.cluster + start + at });
+      }
+    };
+    /* (a word of a right-to-left line given alone, with digits in it ("۱۲", "۲۵٪"): its numbers read left to right,
+       its sign after them on the left, as the line shows it; HarfBuzz would turn Arabic-Indic digits round. One that starts with a Latin letter reads from the left) */
+    if (!dir && /[0-9\u0660-\u0669\u06F0-\u06F9]/.test(text) && /[\u0590-\u08FF\uFB1D-\uFDFF\uFE70-\uFEFF]/.test(text)) for (const r of bidiRuns(text, !/^[^\p{L}]*(?![\u0590-\u08FF\uFB1D-\uFDFF\uFE70-\uFEFF])\p{L}/u.test(text))) put(r.s, r.at, r.rtl ? 'rtl' : 'ltr');
+    else put(text, 0, dir);
     // cluster values are offsets into the text; each cluster's text maps its first glyph back to Unicode
     const starts = [...new Set(gl.map(g => g.cluster))].sort((a, b) => a - b);
     const clusterText = (c: number) => text.slice(c, starts[starts.indexOf(c) + 1] ?? text.length);
@@ -213,7 +236,9 @@ type BidiType = 'L' | 'R' | 'AL' | 'EN' | 'AN' | 'NSM' | 'N';
 const bidiType = (ch: string): BidiType => {
   const c = ch.codePointAt(0)!;
   if (/\p{M}/u.test(ch)) return 'NSM';
-  if ((c >= 0x0660 && c <= 0x0669) || (c >= 0x06f0 && c <= 0x06f9)) return 'AN';
+  if ((c >= 0x0660 && c <= 0x0669) || (c >= 0x06f0 && c <= 0x06f9) || c === 0x066b || c === 0x066c) return 'AN';
+  /* (the Arabic percent sign and star go with what is around them) */
+  if (c === 0x066a || c === 0x066d) return 'N';
   if (/\p{Nd}/u.test(ch)) return 'EN';
   if ((c >= 0x0600 && c <= 0x07bf) || (c >= 0x0860 && c <= 0x08ff) || (c >= 0xfb50 && c <= 0xfdff) || (c >= 0xfe70 && c <= 0xfeff)) return 'AL';
   if ((c >= 0x0590 && c <= 0x05ff) || (c >= 0x07c0 && c <= 0x085f) || (c >= 0xfb1d && c <= 0xfb4f)) return 'R';
@@ -223,12 +248,12 @@ const bidiType = (ch: string): BidiType => {
 /** The Unicode bidi algorithm for one line, simplified to what plain text needs (no embeddings or isolates): the
  *  line cut into runs of one direction, in the order they are seen left to right. "السعر 250 دولار" gives
  *  دولار, 250, السعر. Offsets are in UTF-16 units. A line with no right-to-left letters is one left-to-right run. */
-export function bidiRuns(text: string): { at: number; s: string; rtl: boolean }[] {
+export function bidiRuns(text: string, rtlLine = false): { at: number; s: string; rtl: boolean }[] {
   const chars = [...text];
-  if (!chars.some(ch => { const t = bidiType(ch); return t === 'R' || t === 'AL'; })) return text ? [{ at: 0, s: text, rtl: false }] : [];
+  if (!rtlLine && !chars.some(ch => { const t = bidiType(ch); return t === 'R' || t === 'AL'; })) return text ? [{ at: 0, s: text, rtl: false }] : [];
   const types = chars.map(bidiType);
-  // the paragraph's direction is its first strong letter's
-  const first = types.find(t => t === 'L' || t === 'R' || t === 'AL'), para = first === 'L' ? 0 : 1;
+  // the paragraph's direction is its first strong letter's (or right to left: a word of such a line)
+  const first = types.find(t => t === 'L' || t === 'R' || t === 'AL'), para = rtlLine ? 1 : first === 'L' ? 0 : 1;
   // a mark after a letter goes with it (W1); European digits after an Arabic letter are Arabic numbers (W2);
   // a . , : or / between two digits is part of the number (W4); digits after a left-to-right letter are L (W7)
   types.forEach((t, i) => { if (t === 'NSM') types[i] = i ? types[i - 1] : para ? 'R' : 'L'; });

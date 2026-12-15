@@ -31,6 +31,7 @@ const TABLES = {
   'src/office/templates-decks.ts': { props: ['label', 'hint', 'group'] },
   'src/office/templates-posters.ts': { props: ['name'] },
   'src/workflow/steps.ts': { props: ['label', 'text'], pairs: ['options'] },
+  'src/bricks/builders.ts': { props: ['label', 'text'], pairs: ['options'] },
 };
 /** Where tool windows are built. */
 const FORMS = /^src\/(tools|forms|app)\//;

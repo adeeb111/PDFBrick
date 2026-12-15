@@ -1,16 +1,29 @@
+import './core/pdf-lib-limits';
 import '@fontsource-variable/inter';
 import './styles.css';
 import './ui/workspaces.css';
 import './mobile/mobile.css';
-import { state } from './app/state';
+import { state, renderer, controller } from './app/state';
+import { useSaveCheck } from './draw/pdf';
+import { checkCandidate, checkPairs } from './core/verify';
 import { applyPrefs } from './ui/settings';
 import { mountShell } from './app/shell';
-import { wireController, checkRecovery } from './app/actions';
+import { wireController, checkRecovery, pathOf } from './app/actions';
 import { wireKeys } from './app/keys';
+/* (the MindBot trial's measuring hooks: only in a build made for measuring it) */
+if (import.meta.env.VITE_MINDBOT_TRIAL_HOOKS === '1') void import('./mindbot/trial-hooks');
 import { wireContextMenu } from './app/contextmenu';
 import { wireHints } from './ui/hint';
 import { wantsMobile, mountMobile, chosePc } from './mobile/shell';
 import { t } from './i18n/i18n';
+/* marks the page with the AI switch before anything is shown (its CSS hides Ask when off); Settings, which used to
+ * bring it in, now loads later */
+import './ai/switch';
+
+/* a save is checked before it is kept (core/verify.ts): it opens, keeps its pages, and looks as it should */
+useSaveCheck((before, after, pages, same, words) => checkCandidate(renderer as never, before, after, pages, same, words));
+/* so is a change that should leave its pages looking as they did (properties, bookmarks, pages moved or removed) */
+controller.useChangeCheck((before, after, pages, pairs) => checkPairs(renderer as never, before, after, pages, pairs));
 
 // the browser offers to install PDFBrick Web (Chrome, Edge, Android): kept for the Save as an app button
 addEventListener('beforeinstallprompt', e => { e.preventDefault(); (window as unknown as { __install?: Event }).__install = e; });
@@ -35,6 +48,10 @@ async function startApp() {
   // the language is loaded before anything is shown (English needs no file); the command line stays English
   const L = await import('./i18n/i18n');
   await L.setLang(L.pickLang(state.prefs.lang));
+  /* the audience's window of presenter view: only the slide, nothing else of the app */
+  if (new URLSearchParams(location.search).get('audience') === '1') { (await import('./workspaces/audience')).mountAudience(); return; }
+  /* the window that shows what will go to an AI model, opened by the desktop app (ai.rs) */
+  if (new URLSearchParams(location.search).get('aisend') === '1') { await (await import('./ai/send-window')).mountSend(); return; }
   // started with a file (double-click, Open with): show that it is opening instead of the start screen
   const opening = (window as unknown as { __PDFBRICK_OPENING__?: string[] }).__PDFBRICK_OPENING__;
   if (opening?.length) void import('./app/opening').then(m => m.showOpening(opening));
@@ -58,10 +75,13 @@ async function startApp() {
   wireKeys();
   wireContextMenu();
   wireHints();
+  /* Ask learns from your indexed files while the app is open, in quiet moments, and says your reminders at their time */
+  /* (the AI switch first: off, or on AI apps, the learner starts but does nothing; ai/switch.ts) */
+  void import('./ai/switch').then(s => s.loadAiSwitch()).finally(() => void import('./agent/learner').then(m => m.startLearner()));
   // Tab stays inside an open dialog, so keyboard focus never wanders onto the page behind it
   document.addEventListener('keydown', e => {
     if (e.key !== 'Tab') return;
-    const wraps = document.querySelectorAll<HTMLElement>('.dialog-wrap'), top = wraps[wraps.length - 1];
+    const wraps = document.querySelectorAll<HTMLElement>('.dialog-wrap, .wfstudio'), top = wraps[wraps.length - 1];
     if (!top) return;
     const f = [...top.querySelectorAll<HTMLElement>('button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])')].filter(x => !(x as HTMLButtonElement).disabled && x.offsetParent !== null);
     if (!f.length) return;
@@ -74,7 +94,10 @@ async function startApp() {
   // link layer (href="#") does its own thing. The phone screens' own links (a tool, All tools, Privacy) do go.
   document.addEventListener('click', e => { const a = (e.target as Element | null)?.closest?.('a[href]'); if (a && a.getAttribute('href') !== '#' && !a.closest('.mob, .mb-sheetwrap')) e.preventDefault(); }, true);
   // watched folders keep running in the desktop app whenever PDFBrick is open
-  if ('__TAURI_INTERNALS__' in window) void import('./workflow/watch').then(w => w.start());
+  if ('__TAURI_INTERNALS__' in window) void import('./workflow/watch').then(w => {
+    w.useOpenFiles(() => controller.list().map(d => pathOf(d.id)).filter(p => p !== undefined));
+    w.start(); void w.wireTray();
+  });
   void checkRecovery();
   // a link from the website's tool grid (app/#tool=merge) opens that tool
   void import('./app/deeplink').then(m => m.openFromLink());

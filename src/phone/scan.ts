@@ -10,6 +10,9 @@ import { t, tn } from '../i18n/i18n';
 type Pt = { x: number; y: number };
 interface Shot { img: ImageBitmap; quad: Pt[]; look: 'colour' | 'grey' | 'bw'; turn: number }
 
+/** Cancel and Escape ask first once there are pages: their corners, splits and turns would go with them. */
+export const mayLeaveScan = async (pages: number) => !pages || await (await import('../app/form')).ask(t('Close Scan Studio? The pages scanned so far are not kept.'), 'Discard', { cancelFirst: true });
+
 /** The 3×3 mapping that takes the unit square's corners to four points (for straightening). */
 export function squareToQuad(q: Pt[]): number[] {
   const [p0, p1, p2, p3] = q;
@@ -17,6 +20,8 @@ export function squareToQuad(q: Pt[]): number[] {
   const sx = p0.x - p1.x + p2.x - p3.x, sy = p0.y - p1.y + p2.y - p3.y;
   const den = dx1 * dy2 - dx2 * dy1;
   const g = (sx * dy2 - dx2 * sy) / den, h = (dx1 * sy - sx * dy1) / den;
+  /* three corners on one line (or on one point) map to nothing: said, instead of a page drawn solid black */
+  if (!Number.isFinite(g) || !Number.isFinite(h)) throw new Error(t('Three corners of a page are on one line: drag them back around the page.'));
   return [p1.x - p0.x + g * p1.x, p3.x - p0.x + h * p3.x, p0.x, p1.y - p0.y + g * p1.y, p3.y - p0.y + h * p3.y, p0.y, g, h, 1];
 }
 
@@ -63,6 +68,13 @@ export function applyLook(img: ImageData, look: Shot['look']) {
 export function scanStamp(d: Date): string {
   const p = (n: number) => String(n).padStart(2, '0');
   return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}.${p(d.getMinutes())}`;
+}
+
+/** What a scan made, what was left out, and where to save it: on a phone the viewer it opens in has Save and Share
+ *  along the bottom and no File tab, so the File tab is not named there. */
+export function scannedNote(done: string, left: string): string {
+  const where = typeof document !== 'undefined' && document.body.classList.contains('mobile') ? '' : t('Save or share it from the File tab.');
+  return [done, left, where].filter(Boolean).join(' ');
 }
 
 /** Phones open the camera; computers show the file picker (safe when the tap was used up loading Scan Studio). */
@@ -175,14 +187,18 @@ export async function openScanner(given?: Blob[]) {
   });
   canvas.addEventListener('pointerup', () => { drag = -1; });
   canvas.addEventListener('pointercancel', () => { drag = -1; });
-  const close = () => { el.remove(); removeEventListener('resize', draw); shots.forEach(s => s.img.close()); };
+  /* messages sit just above the toolbar, however tall it is (on a phone it wraps onto two or three rows) */
+  const bar = el.querySelector<HTMLElement>('.sc-bar')!, barHeight = () => document.body.style.setProperty('--scan-bar', `${bar.offsetHeight}px`);
+  const barSeen = typeof ResizeObserver === 'function' ? new ResizeObserver(barHeight) : null;
+  barSeen?.observe(bar); barHeight();
+  const close = () => { el.remove(); removeEventListener('resize', draw); shots.forEach(s => s.img.close()); barSeen?.disconnect(); document.body.style.removeProperty('--scan-bar'); };
   el.addEventListener('click', async e => {
     const el2 = e.target as HTMLElement, a = el2.closest<HTMLElement>('[data-a]')?.dataset.a;
     const look = el2.closest<HTMLElement>('[data-look]')?.dataset.look as Shot['look'] | undefined;
     const page = el2.closest<HTMLElement>('[data-page]')?.dataset.page;
     if (look) { shots[cur].look = look; draw(); }
     if (page) { cur = Number(page); draw(); }
-    if (a === 'close') close();
+    if (a === 'close' && await mayLeaveScan(shots.length)) close();
     if (a === 'turn') { shots[cur].turn = (shots[cur].turn + 1) % 4; draw(); toast(t('The page will be turned {deg}°.', { deg: shots[cur].turn * 90 })); }
     if (a === 'del') { shots.splice(cur, 1)[0].img.close(); if (!shots.length) return close(); cur = Math.min(cur, shots.length - 1); draw(); }
     if (a === 'more') {
@@ -266,7 +282,7 @@ export async function openScanner(given?: Blob[]) {
             btn.textContent = docs.length > 1 ? t('Reading text ({n} of {total})…', { n: n + 1, total: docs.length }) : t('Reading text…');
             const { recognise, addTextLayer } = await import('../tools/optimize/ocr');
             const { renderer } = await import('../app/state');
-            bytes = await addTextLayer(bytes, await recognise(renderer, bytes, 'eng', null, false));
+            bytes = await addTextLayer(bytes, await recognise(renderer, bytes, (await import('../tools/optimize/ocr-langs')).ownLangs(), null, false));
           }
           files.push({ name: `Scan ${stamp}${docs.length > 1 ? ` (${n + 1})` : ''}.pdf`, bytes });
         }
@@ -277,11 +293,11 @@ export async function openScanner(given?: Blob[]) {
         const kept = docs.reduce((s2, g2) => s2 + g2.length, 0);
         const left = [twice.length ? t('Left out as scanned twice: {pages}.', { pages: twice.join(', ') }) : '', seps.length ? tn(seps.length, 'Left out as separator sheet: page {pages}.', 'Left out as separator sheets: pages {pages}.', { pages: seps.join(', ') }) : ''].filter(Boolean).join(' ');
         const done = docs.length > 1 ? tn(kept, '{n} page scanned into {docs} documents.', '{n} pages scanned into {docs} documents.', { docs: docs.length }) : tn(kept, '{n} page scanned.', '{n} pages scanned.');
-        toast(`${done} ${left ? `${left} ` : ''}${t('Save or share it from the File tab.')}`);
+        toast(scannedNote(done, left));
       } catch (err) { btn.disabled = false; btn.textContent = t('Make PDF'); toast(t('The PDF could not be made: {reason}', { reason: (err as Error).message }), 'bad'); }
     }
   });
   addEventListener('resize', draw);
-  el.addEventListener('keydown', e => { if (e.key === 'Escape') { e.preventDefault(); close(); } });
+  el.addEventListener('keydown', async e => { if (e.key === 'Escape') { e.preventDefault(); if (await mayLeaveScan(shots.length)) close(); } });
   requestAnimationFrame(draw);
 }

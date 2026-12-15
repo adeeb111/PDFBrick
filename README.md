@@ -11,7 +11,7 @@ version, loads once from pdfbrick.com and then also works offline; the desktop a
 
 Website: https://pdfbrick.com
 
-Status: **1.0.0 stable release**; 1.1 is being built on `dev-1.1`. Windows installer, with its SHA-256 checksum
+Status: **1.1.0 stable release**. Windows installer, with its SHA-256 checksum
 beside it: [Releases](https://github.com/adeeb111/PDFBrick/releases). Report problems in
 [Issues](https://github.com/adeeb111/PDFBrick/issues). Plan and decisions: `docs/plan.md`.
 
@@ -29,9 +29,10 @@ npm run tauri build   # the Windows app (needs Rust)
 The Windows app is Tauri 2 on WebView2 with a per-user installer (`src-tauri/`).
 
 **Branches and releases** (the same as AdeeboMeter): work goes to `dev-<next version>`; each push there or to `main` makes
-a tester build (Actions › Windows build › the run › Artifacts), never a release. The version changes only when a
+a tester build, unless only `site/`, `docs/` or `.md` files changed (Actions › Windows build › the run › Artifacts), never a release. The version changes only when a
 release is ready: set it in `package.json`, `src-tauri/tauri.conf.json` and `src-tauri/Cargo.toml`, add
-`RELEASE-NOTES-<version>.md` and its `CHANGELOG.md` entry, merge to `main`, then publish a GitHub release tagged
+`RELEASE-NOTES-<version>.md`, its `CHANGELOG.md` entry and its notes in `src/onboard/whatsnew.ts`, review
+`geo/products/pdfbrick.json`, run `npm run seo` and `npm run notices` (the list of packages that ship), merge to `main`, then publish a GitHub release tagged
 `v<version>`. The build attaches the installer and its `.sha256` checksum and sets the release's title and notes (which end with the same SHA-256). The website and PDFBrick Web are
 published from `site/` by `.github/workflows/pages.yml` on every push to main and after each release build; its Download links point at the newest released installer that is not newer than main's version.
 

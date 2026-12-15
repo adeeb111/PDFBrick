@@ -1,11 +1,12 @@
 import { ask } from '../app/form';
+import { sendTo, sendButton, docName } from '../app/sendto';
 // Draw workspace: TopoDraw on a PDF page. The page is a locked background; the drawing is
 // an SVG layer in page points. Tool keys work like TopoDraw's and never animate.
 import { hooks } from '../app/hooks';
 import { GLYPH } from '../draw/glyphs';
 import { deviceGroups, deviceName as nameOf, viewHasFewer } from '../draw/device-sets';
 import { row } from '../ui/rows';
-import { closePopupsOnOutside } from '../ui/phonetop';
+import { closePopupsOnOutside, showSave } from '../ui/phonetop';
 const deviceName = (id: string) => nameOf(id, state.prefs);
 import { viewOf } from '../ui/views';
 import { state, controller, renderer, refresh } from '../app/state';
@@ -14,20 +15,24 @@ import { icons } from '../ui/icons';
 import { listBricks, saveBrick, deleteBrick, brickBounds } from '../draw/bricks';
 import { drawings } from '../draw/store';
 import { NET_KIT, kitPiece, kitClip } from '../draw/netkit';
-import { LINK_TYPES, LINK_GROUPS, linkType, usedTypes, type LinkType } from '../draw/linktypes';
+import { LINK_TYPES, LINK_GROUPS, linkType, usedTypes, PROTOCOLS, protoName, type LinkType } from '../draw/linktypes';
 import { toPrims, toSvg, linkRoute, cellRect, ROW_H, type Prim } from '../draw/display';
-import { uid, bbOf, type DPage, type DBox, type Shape, type DLink, type DTable } from '../draw/model';
+import { uid, bbOf, mapInk, opFromPercent, setOpacity, type DPage, type DBox, type Shape, type DLink, type DTable } from '../draw/model';
 import {
   copyItems, pasteClip, classifyText, makeTable, tableIntoBox, eraseStroke, lassoPick, scaleItems, formatOf, applyFormat,
   TEMPLATES, template, exportSvg, exportDrawio, drawnBounds, anchorOf, tableSize, type Clip, type Fmt, type TemplateId,
   allItems,
 } from '../draw/features';
 import { present } from './present';
+import * as arrangeMod from '../draw/arrange';
+import { myIcons, addIcons, removeIcon } from '../draw/my-icons';
 import { smooth, snapShape, portAt, distToPolyline, type Pt } from '../draw/geometry';
 import { withoutArt } from '../draw/pdf';
+import { topLayer } from '../app/layers';
 import { commitDrawings } from '../draw/commit';
 import { PDFDocument } from 'pdf-lib';
 import { t, tn, dateTime } from '../i18n/i18n';
+import { emptyDrop } from '../ui/drop';
 
 const PT = 96 / 72;
 /** Draw ▸ Templates follows the packs as File ▸ New from template does (office/templates-views.ts DIAGRAMS): the network
@@ -43,7 +48,7 @@ const SHAPE_NAME: Record<string, string> = {
   get box() { return t('Box'); }, get circle() { return t('Circle'); }, get router() { return t('Router'); },
   get server() { return t('Server'); }, get switch() { return t('Switch'); }, get cloud() { return t('Cloud'); },
 };
-type Tool = 'select' | 'lasso' | 'box' | 'circle' | 'router' | 'device' | 'text' | 'note' | 'table' | 'line' | 'wireless' | 'pen' | 'hl' | 'arrow' | 'erase' | 'stamp' | 'paint';
+type Tool = 'select' | 'lasso' | 'box' | 'circle' | 'router' | 'device' | 'text' | 'note' | 'table' | 'line' | 'wireless' | 'pen' | 'hl' | 'arrow' | 'erase' | 'stamp' | 'paint' | 'laser';
 export const TOOLS: { id: Tool; key: string; label: string; svg: string }[] = [
   { id: 'select', key: 'v', get label() { return t('Select'); }, svg: '<path d="m4 3 7 17 2-7 7-2z"/>' },
   { id: 'lasso', key: 'q', get label() { return t('Lasso'); }, svg: '<path d="M12 4c5 0 8 2.5 8 5.5S16 15 12 15s-8-2.5-8-5.5S7 4 12 4z" stroke-dasharray="3 2"/><path d="M6 13c-1 2 0 4 2 5"/>' },
@@ -60,6 +65,7 @@ export const TOOLS: { id: Tool; key: string; label: string; svg: string }[] = [
   { id: 'arrow', key: 'a', get label() { return t('Arrow pen'); }, svg: '<path d="M5 19 19 5M10 5h9v9"/>' },
   { id: 'erase', key: 'e', get label() { return t('Eraser'); }, svg: '<path d="m7 21-4-4L15 5l4 4L9 19"/><path d="M7 21h13"/>' },
   { id: 'stamp', key: 's', get label() { return t('Stamp'); }, svg: '<circle cx="12" cy="12" r="8"/><path d="M11 9h1.5v7"/>' },
+  { id: 'laser', key: 'w', get label() { return t('Laser pointer'); }, svg: '<circle cx="17" cy="7" r="2.5"/><path d="M4 20c4-1 7-4 11-11"/>' },
   { id: 'paint', key: 'f', get label() { return t('Format'); }, svg: '<rect x="4" y="3" width="14" height="6" rx="1.5"/><path d="M18 6h2v5h-8v3"/><rect x="10.5" y="14" width="3" height="7" rx="1"/>' },
 ];
 const COLORS = ['#1F5FD6', '#16181D', '#5B6270', '#E5484D', '#1E8E5A', '#B54708', '#6B47D6'];
@@ -68,6 +74,8 @@ const ui = {
   tool: 'select' as Tool, sel: new Set<string>(), color: '#1F5FD6', width: 2, elbow: true,
   showDrawing: true, showNotes: true, mode: 'editable' as 'editable' | 'flatten',
   fmt: null as Fmt | null, clip: null as Clip | null, clipText: '', pasteN: 0, lastMermaid: '', device: 'pc', lt: '',
+  /* a picture being marked: the next drag over it blacks out, pixelates or crops that part */
+  mark: null as { k: 'redact' | 'blur' | 'crop'; id: string } | null,
 };
 
 let root: HTMLElement;
@@ -76,10 +84,15 @@ let unsub: (() => void) | null = null;
 let pageW = 595, pageH = 842;
 let keepPanel = false; /* set while a panel field writes, so the field being typed in is not rebuilt */
 
+/* the area being marked on a picture from the keyboard (Black out, Blur, Crop) */
+let markBox: { x: number; y: number; w: number; h: number } | null = null;
 const docId = () => state.activeDoc!;
 const pageIndex = () => state.currentPage;
 const page = (): DPage => drawings.page(docId(), pageIndex());
 const change = (fn: (p: DPage) => void) => drawings.change(docId(), pageIndex(), fn);
+
+/** What is selected in Draw now (for the Terminal). */
+export const selection = (): ReadonlySet<string> => ui.sel;
 
 // what was selected belongs to the document it was selected in
 let drawnDoc: string | null = null;
@@ -87,15 +100,14 @@ export function mountDraw(el: HTMLElement) {
   root = el;
   if (state.activeDoc !== drawnDoc) { ui.sel.clear(); drawnDoc = state.activeDoc; }
   if (!state.activeDoc) {
-    el.innerHTML = `<div class="empty"><div class="drop"><h1>${esc(t('Draw'))}</h1><p>${esc(t('Open a PDF to draw on its pages, or start a blank drawing.'))}</p>
-      <button class="primary press" data-blank>${esc(t('New blank drawing'))}</button></div></div>`;
+    el.innerHTML = emptyDrop(t('Draw'), t('Open a PDF to draw on its pages, or start a blank drawing.'), `<button class="secondary press" data-blank>${esc(t('New blank drawing'))}</button>`);
     $('[data-blank]', el)!.addEventListener('click', () => void newBlankDrawing());
     return;
   }
   el.innerHTML = `
     <div class="phonetop" aria-label="${esc(t('Drawing'))}">
       <div class="pt-pill"><button class="iconbtn press" data-ph="back" aria-label="${esc(t('Back'))}">${icons.back}</button><span class="pt-name"></span></div>
-      <div class="pt-pill"><button class="iconbtn press" data-ph="undo" aria-label="${esc(t('Undo'))}">${icons.undo}</button><button class="iconbtn press" data-ph="redo" aria-label="${esc(t('Redo'))}">${icons.redo}</button><button class="iconbtn press" data-ph="save" aria-label="${esc(t('Save or download'))}"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11M7 10l5 5 5-5"/><path d="M5 20h14"/></svg></button><button class="iconbtn press" data-ph="more" aria-label="${esc(t('More'))}"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="1.4" fill="currentColor"/><circle cx="12" cy="12" r="1.4" fill="currentColor"/><circle cx="19" cy="12" r="1.4" fill="currentColor"/></svg></button></div>
+      <div class="pt-pill"><button class="iconbtn press" data-ph="undo" aria-label="${esc(t('Undo'))}">${icons.undo}</button><button class="iconbtn press" data-ph="redo" aria-label="${esc(t('Redo'))}">${icons.redo}</button><button class="iconbtn press" data-ph="save" aria-haspopup="menu" aria-expanded="false" aria-label="${esc(t('Save or download'))}"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11M7 10l5 5 5-5"/><path d="M5 20h14"/></svg></button><button class="iconbtn press" data-ph="more" aria-label="${esc(t('More'))}"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="1.4" fill="currentColor"/><circle cx="12" cy="12" r="1.4" fill="currentColor"/><circle cx="19" cy="12" r="1.4" fill="currentColor"/></svg></button></div>
     </div>
     <div class="phsave" role="menu" aria-label="${esc(t('Save'))}" hidden>
       <button role="menuitem" data-ph="save-pdf">${row('pdf', t('Save as PDF'), t('Stays editable in PDFBrick'))}</button>
@@ -103,9 +115,10 @@ export function mountDraw(el: HTMLElement) {
       <button role="menuitem" data-ph="save-svg">${row('picture', t('Save as SVG'), t('Sharp at any size'))}</button>
       <button role="menuitem" data-ph="add-pdf">${row('open', t('Draw on a PDF'), t('Open a PDF and draw on its pages'))}</button>
     </div>
-    <div class="toolbar drawtools" role="toolbar" aria-label="${esc(t('Drawing tools'))}">
+    <div class="toolbar drawtools${moreTools() ? ' showall' : ''}" data-net="${state.prefs.packNetwork}" role="toolbar" aria-label="${esc(t('Drawing tools'))}">
       <button class="tool press phone-only" data-ph="format" aria-expanded="false"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></svg>${esc(t('Style'))}</button>
       ${TOOLS.map(x => x.id === 'router' ? deviceButton() : `<button class="tool press" data-tool="${x.id}"${x.id === 'wireless' ? ' data-pack="network"' : ''} title="${esc(x.label)} (${x.key.toUpperCase()})"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true">${x.svg}</svg>${esc(x.label)}</button>`).join('')}
+      <button class="tool press drawmore" data-act="moretools" aria-expanded="${moreTools()}"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h.01M12 12h.01M19 12h.01"/></svg><span class="dmore">${esc(t('More'))}</span><span class="dless">${esc(t('Fewer'))}</span></button>
       <div class="sep"></div>
       <button class="tool press" data-act="undo" title="Ctrl+Z">${icons.undo}${esc(t('Undo'))}</button>
       <button class="tool press" data-act="redo" title="Ctrl+Y">${icons.redo}${esc(t('Redo'))}</button>
@@ -113,18 +126,19 @@ export function mountDraw(el: HTMLElement) {
       <button class="tool press" data-act="picture" title="${esc(t('Insert a picture or icon (or paste one)'))}"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="9" cy="10" r="1.6"/><path d="m21 16-5-5-8 8"/></svg>${esc(t('Picture'))}</button>
       <button class="tool press" data-act="chart" title="${esc(t('Chart from Excel: pick a spreadsheet, the cells and the kind of chart'))}"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20V10M10 20V4M16 20v-7M3 20h18"/></svg>${esc(t('Chart'))}</button>
       <div class="menuwrap"><button class="tool press" data-act="menu-templates" aria-haspopup="menu" aria-expanded="false"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="5" r="2.2"/><circle cx="5" cy="18" r="2.2"/><circle cx="19" cy="18" r="2.2"/><path d="M11 7 6 16M13 7l5 9M7.2 18h9.6"/></svg>${esc(t('Templates'))}</button>
-        <div class="menu" role="menu" data-menu="templates" hidden>${TEMPLATES.map(x => `<button role="menuitem" data-template="${x.id}"${TEMPLATE_PACK[x.id] ? ` data-pack="${TEMPLATE_PACK[x.id]}"` : ''}>${row(x.icon, x.label, x.hint)}</button>`).join('')}<button role="menuitem" data-pack="dev" data-mermaid>${row('code', t('From Mermaid text…'), t('A flowchart becomes boxes and links'))}</button>${kitMenu()}</div></div>
+        <div class="menu" role="menu" data-menu="templates" hidden>${TEMPLATES.map(x => `<button role="menuitem" data-template="${x.id}"${TEMPLATE_PACK[x.id] ? ` data-pack="${TEMPLATE_PACK[x.id]}"` : ''}>${row(x.icon, x.label, x.hint)}</button>`).join('')}<button role="menuitem" data-fromtext>${row('flow', t('From document text…'), t('Steps, dates, links or headings become a diagram'))}</button><button role="menuitem" data-pack="dev" data-mermaid>${row('code', t('From Mermaid text…'), t('A flowchart becomes boxes and links'))}</button>${kitMenu()}</div></div>
       <div class="menuwrap"><button class="tool press" data-act="menu-bricks" aria-haspopup="menu" aria-expanded="false" title="${esc(t('Your saved bricks: draw once, use on any page'))}"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="8" height="6" rx="1"/><rect x="13" y="5" width="8" height="6" rx="1"/><rect x="7" y="13" width="10" height="6" rx="1"/></svg>${esc(t('Bricks'))}</button>
         <div class="menu bricks" role="menu" data-menu="bricks" hidden></div></div>
       <div class="sep"></div>
       <button class="tool press" data-act="blank">${icons.plus}${esc(t('Blank page'))}</button>
+      <button class="tool press" data-act="sketch" title="${esc(t('Turn the sketch into a web page, a sheet, slides or a document'))}"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 17c3-5 5 1 8-4"/><path d="M14 7h6v6"/><path d="m20 7-6 6"/><rect x="3" y="3" width="8" height="6" rx="1"/></svg>${esc(t('Convert'))}</button>
       <div class="menuwrap"><button class="tool press" data-act="menu-export" aria-haspopup="menu" aria-expanded="false"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V3M7 8l5-5 5 5"/><path d="M5 13v6h14v-6"/></svg>${esc(t('Export'))}</button>
         <div class="menu" role="menu" data-menu="export" hidden>
           <button role="menuitem" data-export="svg">${row('picture', t('SVG picture'), t('Sharp at any size'))}</button>
           <button role="menuitem" data-export="png">${row('picture', t('PNG picture'), t('For chat and email'))}</button>
           <button role="menuitem" data-export="drawio">${row('project', t('draw.io file'), t('Opens in diagrams.net'))}</button>
           <button role="menuitem" data-look>${row('draw', t('Picture in a look…'), t('Pencil, whiteboard, blueprint'))}</button></div></div>
-      <button class="tool press" data-act="present" title="${esc(t('Present this page (Tab hides notes, arrows change page, Esc ends)'))}"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="12" rx="1.5"/><path d="M12 16v4M8 20h8"/><circle cx="14" cy="10" r="1.6" fill="currentColor"/></svg>${esc(t('Present'))}</button>
+      <button class="tool press" data-act="present" aria-haspopup="menu" title="${esc(t('Present: full screen, presenter view with notes and timer, rehearse, check slides'))}"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="12" rx="1.5"/><path d="M12 16v4M8 20h8"/><circle cx="14" cy="10" r="1.6" fill="currentColor"/></svg>${esc(t('Present'))}</button>
     </div>
     <div class="body">
       <div class="drawnav"><div class="dn-head"><button class="iconbtn press" data-act="prev" aria-label="${esc(t('Previous page'))}">${icons.back}</button><span class="pg"></span><button class="iconbtn press" data-act="next" aria-label="${esc(t('Next page'))}">${icons.forward}</button></div>
@@ -155,8 +169,8 @@ export function mountDraw(el: HTMLElement) {
       ['present', 'slides', t('Present'), t('This page full screen'), () => root.querySelector<HTMLElement>('[data-act="present"]')?.click()],
     ]));
     const sheet = root.querySelector<HTMLElement>('.phsave')!;
-    if (p === 'save') { sheet.hidden = !sheet.hidden; return; }
-    sheet.hidden = true;
+    if (p === 'save') { showSave(sheet, !!sheet.hidden); return; }
+    showSave(sheet, false);
     if (p === 'save-pdf') void import('../app/actions').then(m => m.saveActive());
     if (p === 'save-png') void exportAs('png');
     if (p === 'save-svg') void exportAs('svg');
@@ -169,11 +183,25 @@ export function mountDraw(el: HTMLElement) {
     if (!b) return;
     if (b.dataset.tool) { setTool(b.dataset.tool as Tool); return; }
     const a = b.dataset.act;
+    if (a === 'moretools') { const on = !moreTools(); try { localStorage.setItem(MORE_KEY, on ? '1' : ''); } catch { /* this session */ } b.closest('.drawtools')!.classList.toggle('showall', on); b.setAttribute('aria-expanded', String(on)); return; }
     if (b.dataset.devall !== undefined) { const all = b.dataset.devall === '1', m = root.querySelector<HTMLElement>('.devmenu')!; m.innerHTML = deviceList(all); m.scrollTop = 0; m.querySelector<HTMLElement>(`[data-devall="${all ? '1' : ''}"]`)?.focus(); return; }
+    if (b.hasAttribute('data-myicon-add')) {
+      closeMenus();
+      void (async () => {
+      const { chooseFiles } = await import('../app/dom');
+      const files = await chooseFiles('.svg,.png,.jpg,.jpeg', true); if (!files.length) return;
+      const r = await addIcons(files);
+      toast(r.full ? t('This computer has no room for more icons. Remove some first.') : tn(r.added, 'Added {n} icon. It is under Your icons.', 'Added {n} icons. They are under Your icons.') + (r.unread ? ` ${tn(r.unread, '{n} could not be added (over 2 MB, or the list is full).', '{n} could not be added (over 2 MB, or the list is full).')}` : ''), r.full ? 'bad' : 'ok');
+      root.querySelectorAll('.devmenu').forEach(m => { m.innerHTML = deviceList(false); });
+      })();
+      return;
+    }
+    if (b.dataset.myiconDel) { removeIcon(b.dataset.myiconDel); root.querySelectorAll('.devmenu').forEach(m => { m.innerHTML = deviceList(false); }); return; }
     if (b.dataset.device) { closeMenus(); ui.device = b.dataset.device; refreshDeviceButton(); setTool('device'); return; }
     if (b.dataset.template) { closeMenus(); insertTemplate(b.dataset.template as TemplateId); return; }
     if (b.dataset.kit) { closeMenus(); insertKit(b.dataset.kit); return; }
     if (b.hasAttribute('data-mermaid')) { closeMenus(); void askMermaid(); return; }
+    if (b.hasAttribute('data-fromtext')) { closeMenus(); void askFromText(); return; }
     if (b.dataset.export) { closeMenus(); void exportAs(b.dataset.export as 'svg' | 'png' | 'drawio'); return; }
     if (b.dataset.look !== undefined) { closeMenus(); void import('../draw/look-dialog').then(m => m.openLooks(page(), pageW, pageH, (controller.list().find(d => d.id === docId())?.name ?? 'drawing').replace(/\.pdf$/i, ''))); return; }
     if (b.dataset.brick) { closeMenus(); void insertBrick(b.dataset.brick); return; }
@@ -184,10 +212,11 @@ export function mountDraw(el: HTMLElement) {
     closeMenus();
     if (a === 'picture') void pickPicture();
     if (a === 'chart') void insertChart();
-    if (a === 'present') present({ docId: docId(), page: pageIndex(), notes: ui.showNotes });
+    if (a === 'present') { void presentMenu(b); return; }
     if (a === 'undo') drawings.undo(docId());
     if (a === 'redo') drawings.redo(docId());
     if (a === 'blank') void addBlankPage();
+    if (a === 'sketch') void convert();
   });
   root.querySelector('.drawnav')!.addEventListener('click', e => {
     const a = (e.target as HTMLElement).closest<HTMLElement>('[data-act]')?.dataset.act;
@@ -242,6 +271,8 @@ export function unmountDraw() {
 }
 
 async function loadBackground() {
+  /* the check step belongs to the page it was opened on */
+  const st = root && $('.drawstage', root); if (st?.querySelector('.sketchbar')) void import('./sketch-check').then(m => m.closeSketch(st));
   const id = docId(), rev = controller.current(id);
   // Show the page without PDFBrick's earlier drawn art; the editable drawing sits on top. A PDF with no art is the
   // same file, so its own copy in the page renderer is used rather than a second one
@@ -296,6 +327,10 @@ function paint() {
     s += [[bb.left, bb.top], [bb.right, bb.top], [bb.left, bb.bottom], [bb.right, bb.bottom]]
       .map(([x, y], i) => `<rect class="handle" data-handle="${i}" x="${x - r}" y="${y - r}" width="${2 * r}" height="${2 * r}"/>`).join('');
   }
+  /* one line picked: a handle at each end, to drag that end onto another box */
+  const ln = ui.tool === 'select' && oneId ? p.links.find(l => l.id === oneId) : undefined;
+  if (ln) { const r = linkRoute(p, ln); if (r) { const R = 5 / state.zoom, [a, z] = [r.pts[0], r.pts[r.pts.length - 1]]; s += [[a, 'a'], [z, 'b']].map(([q, e]) => `<circle class="handle lend" data-lend="${e}" cx="${(q as Pt).x}" cy="${(q as Pt).y}" r="${R}"/>`).join(''); } }
+  if (ui.mark && markBox) s += `<rect class="marquee mark-${ui.mark.k}" x="${markBox.x}" y="${markBox.y}" width="${markBox.w}" height="${markBox.h}" pointer-events="none"/>`;
   // a change somewhere else (another page or file, a panel field) leaves this page's picture as it is
   if (s === shown && svg.childElementCount) return;
   shown = s; svg.innerHTML = s;
@@ -304,6 +339,9 @@ let shown = '';
 
 // ---------------------------------------------------------------- pointer handling
 type Drag =
+  | { k: 'laser' }
+  | { k: 'lend'; id: string; end: 'a' | 'b'; el: SVGLineElement; from: Pt }
+  | { k: 'mark'; start: Pt; el: SVGRectElement }
   | { k: 'move'; start: Pt; orig: DPage; moved: boolean }
   | { k: 'resize'; id: string; corner: number; bb: { left: number; right: number; top: number; bottom: number }; pic: boolean }
   | { k: 'lasso'; pts: Pt[]; el: SVGPolygonElement }
@@ -314,6 +352,27 @@ type Drag =
 let drag: Drag | null = null;
 let penAt = -1e9;
 
+/* the laser pointer: a red trail that fades in a second and a half, for pointing at things while presenting or on a
+   call; never saved, never in the drawing */
+const LASER_MS = 1500;
+let trail: { x: number; y: number; t: number; gap?: boolean }[] = [], laserFrame = 0;
+function laser(pt: Pt, start: boolean) {
+  trail.push({ x: pt.x, y: pt.y, t: performance.now(), ...(start ? { gap: true } : {}) });
+  if (!laserFrame) laserFrame = requestAnimationFrame(laserTick);
+}
+function laserTick() {
+  laserFrame = 0;
+  const now = performance.now();
+  trail = trail.filter(q => now - q.t < LASER_MS);
+  let g = svg.querySelector<SVGGElement>('g.laser');
+  if (!g) { g = document.createElementNS('http://www.w3.org/2000/svg', 'g'); g.setAttribute('class', 'laser'); g.setAttribute('pointer-events', 'none'); svg.append(g); }
+  let d = '';
+  trail.forEach((q, i) => { d += `${i === 0 || q.gap ? 'M' : 'L'}${q.x.toFixed(1)} ${q.y.toFixed(1)}`; });
+  const last = trail[trail.length - 1], fade = last ? 1 - (now - last.t) / LASER_MS : 0;
+  g.innerHTML = trail.length ? `<path d="${d}" fill="none" stroke="#E5484D" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" opacity="${Math.max(0, fade).toFixed(2)}"/><circle cx="${last.x}" cy="${last.y}" r="5" fill="#E5484D" opacity="${Math.max(0, fade).toFixed(2)}"/>` : '';
+  if (trail.length) laserFrame = requestAnimationFrame(laserTick);
+}
+
 function toPage(e: PointerEvent | MouseEvent): Pt {
   const r = svg.getBoundingClientRect();
   return { x: ((e.clientX - r.left) / r.width) * pageW, y: ((e.clientY - r.top) / r.height) * pageH };
@@ -323,6 +382,8 @@ function hitBox(p: DPage, pt: Pt): DBox | undefined {
   return [...p.boxes].reverse().find(b => { const bb = bbOf(b); return pt.x >= bb.left - 3 && pt.x <= bb.right + 3 && pt.y >= bb.top - 3 && pt.y <= bb.bottom + 3; });
 }
 
+/* A pointer that has already gone (or a synthetic one) cannot be captured; drawing still works without it. */
+function captureOn(svg: SVGSVGElement, id: number): void { try { svg.setPointerCapture(id); } catch { /* not capturable */ } }
 function wirePointer() {
   // Keep focus where the tool put it (the text being typed), not on the canvas behind it.
   // (no text selection on the canvas; the canvas itself takes focus, so Tab and the arrows work after a click)
@@ -334,11 +395,23 @@ function wirePointer() {
     // Palm rejection: while a pen is in use, a resting hand or finger does not draw.
     if (e.pointerType === 'touch' && e.timeStamp - penAt < 1500) return;
     // The pen's eraser end, or its barrel button, erases.
-    if (e.pointerType === 'pen' && (e.button === 5 || (e.buttons & 32) !== 0)) { svg.setPointerCapture(e.pointerId); drag = { k: 'erase' }; eraseAt(toPage(e)); return; }
+    if (e.pointerType === 'pen' && (e.button === 5 || (e.buttons & 32) !== 0)) { captureOn(svg, e.pointerId); drag = { k: 'erase' }; eraseAt(toPage(e)); return; }
     if (e.button !== 0) return;
     const pt = toPage(e), p = page(), target = (e.target as Element).closest('[data-id], [data-handle]') as SVGElement | null;
-    svg.setPointerCapture(e.pointerId);
+    captureOn(svg, e.pointerId);
     const tl = ui.tool;
+    if (tl === 'select' && ui.mark) {
+      const el = document.createElementNS('http://www.w3.org/2000/svg', 'rect');
+      el.setAttribute('class', `marquee mark-${ui.mark.k}`); svg.append(el);
+      drag = { k: 'mark', start: pt, el }; return;
+    }
+    const lend = (e.target as Element).closest('[data-lend]')?.getAttribute('data-lend') as 'a' | 'b' | null;
+    if (tl === 'select' && lend && ui.sel.size === 1) {
+      const id = [...ui.sel][0], c = e.target as SVGCircleElement, from = { x: Number(c.getAttribute('cx')), y: Number(c.getAttribute('cy')) };
+      const el = document.createElementNS('http://www.w3.org/2000/svg', 'line'); el.setAttribute('class', 'marquee');
+      for (const [k, v] of Object.entries({ x1: from.x, y1: from.y, x2: pt.x, y2: pt.y })) el.setAttribute(k, String(v));
+      svg.append(el); drag = { k: 'lend', id, end: lend, el, from }; return;
+    }
     if (tl === 'select') {
       const h = target?.getAttribute('data-handle');
       if (h != null) {
@@ -359,6 +432,7 @@ function wirePointer() {
       }
       paint(); panel(); return;
     }
+    if (tl === 'laser') { laser(pt, true); drag = { k: 'laser' }; return; }
     if (tl === 'lasso') {
       // a polygon whose point list grows by one per move: the outline is never rebuilt as a string
       const el = document.createElementNS('http://www.w3.org/2000/svg', 'polygon');
@@ -417,11 +491,14 @@ function wirePointer() {
   svg.addEventListener('pointermove', e => {
     if (!drag) return;
     const pt = toPage(e);
+    if (drag.k === 'laser') { laser(pt, false); return; }
+    if (drag.k === 'lend') { drag.el.setAttribute('x2', String(pt.x)); drag.el.setAttribute('y2', String(pt.y)); return; }
+    if (drag.k === 'mark') { const r = norm(drag.start, pt); for (const [k, v] of Object.entries({ x: r.x, y: r.y, width: r.w, height: r.h })) drag.el.setAttribute(k, String(v)); return; }
     if (drag.k === 'move') {
       const dx = pt.x - drag.start.x, dy = pt.y - drag.start.y;
       if (!drag.moved && Math.hypot(dx, dy) < 2) return;
       drag.moved = true;
-      livePreview(movedView(drag.orig, dx, dy));
+      movePreview(drag.orig, dx, dy);
     } else if (drag.k === 'resize') {
       const rz = drag, bb = rz.bb;
       let left = drag.corner % 2 === 0 ? Math.min(pt.x, bb.right - 12) : bb.left, right = drag.corner % 2 === 1 ? Math.max(pt.x, bb.left + 12) : bb.right;
@@ -465,11 +542,20 @@ function wirePointer() {
     }
   });
 
-  const end = (e: PointerEvent) => {
+  const end = async (e: PointerEvent) => {
     if (!drag) return;
     const d = drag; drag = null;
     const pt = toPage(e);
-    if (d.k === 'move') { if (d.moved) { const dx = pt.x - d.start.x, dy = pt.y - d.start.y; change(q => Object.assign(q, movedCopy(q, dx, dy))); } else paint(); }
+    if (d.k === 'laser') return;
+    if (d.k === 'lend') {
+      /* the end dropped on another box joins that box (not the box at its other end) */
+      d.el.remove();
+      const p = page(), l = p.links.find(x => x.id === d.id), to = hitBox(p, pt);
+      if (l && to && to.id !== (d.end === 'a' ? l.b : l.a) && to.id !== (d.end === 'a' ? l.a : l.b)) change(q => { const x = q.links.find(y => y.id === d.id); if (!x) return; if (d.end === 'a') { x.a = to.id; delete x.ja; } else { x.b = to.id; delete x.jb; } });
+      paint(); panel(); return;
+    }
+    if (d.k === 'mark') { d.el.remove(); const m = ui.mark; ui.mark = null; markBox = null; if (m) await markPicture(m, norm(d.start, pt)); paint(); panel(); return; }
+    if (d.k === 'move') { endMovePreview(); if (d.moved) { const dx = pt.x - d.start.x, dy = pt.y - d.start.y; change(q => Object.assign(q, movedCopy(q, dx, dy))); } else paint(); }
     else if (d.k === 'resize') {
       const live = livePage; livePage = null;
       if (live) change(q => {
@@ -533,7 +619,82 @@ let previewFrame = 0;
 function livePreview(p: DPage) {
   livePage = p;
   if (previewFrame) return;
-  previewFrame = requestAnimationFrame(() => { previewFrame = 0; if (livePage) { shown = ''; svg.innerHTML = toSvg(toPrims(livePage, { notes: ui.showNotes, drawing: ui.showDrawing }), ui.sel); } });
+  previewFrame = requestAnimationFrame(previewTick);
+}
+function previewTick() {
+  previewFrame = 0;
+  if (liveMove) { moveTick(liveMove); return; }
+  if (livePage) { shown = ''; svg.innerHTML = toSvg(toPrims(livePage, { notes: ui.showNotes, drawing: ui.showDrawing }), ui.sel); }
+}
+
+/* Moving the selection: the page is drawn once, when the move starts, with the items being moved in groups of their
+   own; each frame after that only shifts those groups. Rebuilding a page of a few thousand pen strokes every frame
+   dropped frames. The groups follow the page's own drawing order, so nothing jumps above or below anything else while
+   it moves. Lines between boxes are worked out again each frame when something they go to or round moves (boxes,
+   tables, pictures, text frames), as before; only they are redrawn. The page is drawn in full again on letting go. */
+let liveMove: { orig: DPage; dx: number; dy: number } | null = null;
+let moveLayer: { orig: DPage; groups: SVGGElement[]; links: SVGGElement | null; linkIds: Set<string>; lastDx: number; lastDy: number } | null = null;
+function movePreview(orig: DPage, dx: number, dy: number) {
+  liveMove = { orig, dx, dy };
+  if (previewFrame) return;
+  previewFrame = requestAnimationFrame(previewTick);
+}
+/** The move is over (let go, or cancelled): no frame still to come may draw over the page drawn for its end. */
+function endMovePreview() {
+  liveMove = null; moveLayer = null; livePage = null;
+  if (previewFrame) { cancelAnimationFrame(previewFrame); previewFrame = 0; }
+}
+/** What a move takes along: the same items movedView moves (selected and not locked; covers by selection alone). */
+function movingIds(p: DPage): Set<string> {
+  const ids = new Set<string>();
+  for (const x of [...p.boxes, ...p.texts, ...p.notes, ...p.ink, ...p.tables, ...p.pics, ...p.frames]) if (ui.sel.has(x.id) && !x.lock) ids.add(x.id);
+  for (const v of p.covers ?? []) if (ui.sel.has(v.id)) ids.add(v.id);
+  return ids;
+}
+/** The lines of a page with the selection moved, as drawn: the page without what lines never depend on (pen strokes,
+ *  free text, notes, the legend), so working them out costs no more than it must. */
+function linkPrims(p: DPage, linkIds: Set<string>): Prim[] {
+  const lite: DPage = { ...p, ink: [], texts: [], notes: [], legend: undefined };
+  return toPrims(lite, { notes: ui.showNotes, drawing: ui.showDrawing }).filter(q => linkIds.has(q.id));
+}
+function buildMoveLayer(orig: DPage): NonNullable<typeof moveLayer> {
+  const prims = toPrims(orig, { notes: ui.showNotes, drawing: ui.showDrawing });
+  const moving = movingIds(orig), linkIds = new Set(orig.links.map(l => l.id));
+  /* lines are routed by the boxes at their ends and round boxes, tables, pictures and text frames on the way; a
+     wireless line's words also go by where the boxes are */
+  const follow = linkIds.size > 0 && [...orig.boxes, ...orig.tables, ...orig.pics, ...orig.frames].some(x => moving.has(x.id));
+  /* toPrims draws covers, pictures and highlighter strokes, then the lines, then everything else: the lines' place is
+     after the first of the rest */
+  const under = new Set<string>([...(orig.covers ?? []).map(c => c.id), ...orig.pics.map(i => i.id), ...orig.ink.filter(k => k.kind === 'hl').map(k => k.id)]);
+  let at = prims.findIndex(q => !under.has(q.id));
+  if (at < 0) at = prims.length;
+  let html = '', run: Prim[] = [], runMoves = false;
+  const flush = () => { if (run.length) html += runMoves ? `<g data-moving="">${toSvg(run, ui.sel)}</g>` : toSvg(run, ui.sel); run = []; };
+  prims.forEach((q, i) => {
+    if (follow && i === at) { flush(); html += `<g data-links=""></g>`; }
+    if (follow && linkIds.has(q.id)) return;
+    const m = moving.has(q.id);
+    if (m !== runMoves) { flush(); runMoves = m; }
+    run.push(q);
+  });
+  flush();
+  if (follow && at >= prims.length) html += `<g data-links=""></g>`;
+  shown = ''; svg.innerHTML = html;
+  return {
+    orig, groups: [...svg.querySelectorAll<SVGGElement>(':scope > g[data-moving]')],
+    links: follow ? svg.querySelector<SVGGElement>(':scope > g[data-links]') : null, linkIds, lastDx: NaN, lastDy: NaN,
+  };
+}
+function moveTick(m: { orig: DPage; dx: number; dy: number }) {
+  let L = moveLayer;
+  /* drawn again when the page was redrawn under the move (a paint() from elsewhere replaces the groups) */
+  if (!L || L.orig !== m.orig || !L.groups.every(g => g.isConnected) || (L.links && !L.links.isConnected)) L = moveLayer = buildMoveLayer(m.orig);
+  /* the pointer moved less than reaches the screen since the last frame: nothing to redo */
+  if (m.dx === L.lastDx && m.dy === L.lastDy) return;
+  L.lastDx = m.dx; L.lastDy = m.dy;
+  const tr = `translate(${m.dx} ${m.dy})`;
+  for (const g of L.groups) g.setAttribute('transform', tr);
+  if (L.links) L.links.innerHTML = toSvg(linkPrims(movedView(m.orig, m.dx, m.dy), L.linkIds), ui.sel);
 }
 
 /** The page with the selection moved, for drawing during a drag: only the moved items are copied. */
@@ -542,9 +703,9 @@ function movedView(src: DPage, dx: number, dy: number): DPage {
   return {
     ...src,
     boxes: src.boxes.map(b => (on(b) ? { ...b, x: b.x + dx, y: b.y + dy } : b)),
-    texts: src.texts.map(t => (ui.sel.has(t.id) ? { ...t, x: t.x + dx, y: t.y + dy } : t)),
-    notes: src.notes.map(n => (ui.sel.has(n.id) ? { ...n, x: n.x + dx, y: n.y + dy } : n)),
-    ink: src.ink.map(k => (on(k) ? { ...k, pts: k.pts.map(q => [q[0] + dx, q[1] + dy, q[2]] as [number, number, number]) } : k)),
+    texts: src.texts.map(t => (on(t) ? { ...t, x: t.x + dx, y: t.y + dy } : t)),
+    notes: src.notes.map(n => (on(n) ? { ...n, x: n.x + dx, y: n.y + dy } : n)),
+    ink: src.ink.map(k => { if (!on(k)) return k; const c = { ...k }; mapInk(c, q => [q[0] + dx, q[1] + dy, q[2]]); return c; }),
     tables: src.tables.map(t => (on(t) ? { ...t, x: t.x + dx, y: t.y + dy } : t)),
     pics: src.pics.map(i => (on(i) ? { ...i, x: i.x + dx, y: i.y + dy } : i)),
     frames: src.frames.map(f => (on(f) ? { ...f, x: f.x + dx, y: f.y + dy } : f)),
@@ -561,9 +722,9 @@ const widthFor = (e: PointerEvent) => {
 function movedCopy(src: DPage, dx: number, dy: number): DPage {
   const p = structuredClone(src);
   for (const b of p.boxes) if (ui.sel.has(b.id) && !b.lock) { b.x += dx; b.y += dy; }
-  for (const t of p.texts) if (ui.sel.has(t.id)) { t.x += dx; t.y += dy; }
-  for (const n of p.notes) if (ui.sel.has(n.id)) { n.x += dx; n.y += dy; }
-  for (const k of p.ink) if (ui.sel.has(k.id) && !k.lock) k.pts = k.pts.map(q => [q[0] + dx, q[1] + dy, q[2]]);
+  for (const t of p.texts) if (ui.sel.has(t.id) && !t.lock) { t.x += dx; t.y += dy; }
+  for (const n of p.notes) if (ui.sel.has(n.id) && !n.lock) { n.x += dx; n.y += dy; }
+  for (const k of p.ink) if (ui.sel.has(k.id) && !k.lock) mapInk(k, q => [q[0] + dx, q[1] + dy, q[2]]);
   for (const t of p.tables) if (ui.sel.has(t.id) && !t.lock) { t.x += dx; t.y += dy; }
   for (const i of p.pics) if (ui.sel.has(i.id) && !i.lock) { i.x += dx; i.y += dy; }
   for (const f of p.frames) if (ui.sel.has(f.id) && !f.lock) { f.x += dx; f.y += dy; }
@@ -601,17 +762,33 @@ function deviceList(all: boolean) {
   const v = viewOf(state.prefs.view).name;
   // the switch only when the two lists differ (in the Everything view, or with every pack on, they are the same)
   return (viewHasFewer(state.prefs) ? `<div class="devscope" role="radiogroup" aria-label="${esc(t('Which icons'))}"><button role="radio" aria-checked="${!all}" tabindex="${all ? -1 : 0}" data-devall="">${esc(v)}</button><button role="radio" aria-checked="${all}" tabindex="${all ? 0 : -1}" data-devall="1">${esc(t('Everything'))}</button></div>` : '')
+    + `<p class="devgrp">${esc(t('Your icons'))}</p><div class="devgrid myicons">${myIcons().map(x => `<span class="myicon"><button role="menuitem" data-device="my:${esc(x.id)}" title="${esc(x.name)}"><img src="${x.src}" alt="" class="ico devico"><span>${esc(x.name)}</span></button><button class="myx" data-myicon-del="${esc(x.id)}" aria-label="${esc(t('Remove {name}', { name: x.name }))}" title="${esc(t('Remove {name}', { name: x.name }))}">×</button></span>`).join('')}<button role="menuitem" data-myicon-add title="${esc(t('SVG, PNG or JPG from this PC'))}"><svg class="ico devico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg><span>${esc(t('Import…'))}</span></button></div>`
     + deviceGroups(state.prefs, all).map(([g, list]) => `<p class="devgrp">${g}</p><div class="devgrid">${list.map(([id, nm]) => `<button role="menuitem" data-device="${id}" title="${nm}">${glyph(id, 'ico devico')}<span>${nm}</span></button>`).join('')}</div>`).join('');
 }
+/* The toolbar shows the everyday tools; More shows the rest in the same row (UI redesign 1.1). Their keys work either
+   way, and a tool in use always shows. */
+const MORE_KEY = 'pdfbrick.draw.more';
+function moreTools() { try { return localStorage.getItem(MORE_KEY) === '1'; } catch { return false; } }
+
 function deviceButton() {
-  return `<div class="menuwrap"><button class="tool press" data-act="menu-devices" data-tool-like="device" aria-haspopup="menu" aria-expanded="false" title="${esc(t('Add a router, switch or any other device, place, vehicle, marker or flow icon (P; R draws a router)'))}">${glyph(ui.device)}<span data-devname>${esc(t('Devices'))}</span></button>
+  return `<div class="menuwrap"><button class="tool press" data-act="menu-devices" data-tool-like="device" aria-haspopup="menu" aria-expanded="false" title="${esc((state.prefs.packNetwork === 'on' ? t('Add a router, switch or any other device, place, vehicle, marker or flow icon (P; R draws a router)') : t('Add a device, place, vehicle, marker or icon (P)')))}">${glyph(ui.device)}<span data-devname>${esc(t('Devices'))}</span></button>
     <div class="menu devmenu" role="menu" data-menu="devices" hidden>${deviceList(false)}</div></div>`;
 }
 function refreshDeviceButton() {
   const b = root.querySelector<HTMLElement>('[data-act="menu-devices"]');
-  if (b) { b.querySelector('svg')!.outerHTML = glyph(ui.device); b.title = t('{device}: click the page to add one (P). Open the list for others.', { device: deviceName(ui.device) }); }
+  if (!b) return;
+  const mine = ui.device.startsWith('my:') ? myIcons().find(x => `my:${x.id}` === ui.device) : undefined;
+  const now = b.querySelector('svg, img.myic');
+  if (mine) { if (now) now.outerHTML = `<img class="ico myic" src="${mine.src}" alt="">`; }
+  else if (now) now.outerHTML = glyph(ui.device);
+  b.title = t('{device}: click the page to add one (P). Open the list for others.', { device: mine ? mine.name : deviceName(ui.device) });
 }
 function placeDevice(pt: Pt) {
+  /* one of your own icons: a picture in the drawing (so it shows anywhere the drawing goes) */
+  if (ui.device.startsWith('my:')) {
+    const ic = myIcons().find(x => `my:${x.id}` === ui.device); if (!ic) { toast(t('That icon is no longer in your icons.'), 'bad'); return; }
+    const pid = uid('DP:'); change(q => q.pics.push({ id: pid, x: pt.x - 20, y: pt.y - 20, w: 40, h: 40, src: ic.src })); select(pid); return;
+  }
   const id = uid('DB:'), name = deviceName(ui.device).split(' /')[0];
   change(q => q.boxes.push({ id, text: /^(Arrow|Two-way|Loop|Split|Merge|Packet|Dropped|Opposite)/.test(name) ? '' : name, shape: 'box', icon: ui.device, x: pt.x, y: pt.y, w: 40, h: 40, color: ui.color }));
   select(id);
@@ -622,7 +799,8 @@ async function buildFromPicture(id: string, btn: HTMLButtonElement) {
   if (!pic) return;
   btn.disabled = true; btn.textContent = t('Reading the picture…');
   const { computePicture } = await import('../draw/compute');
-  const r = await computePicture(pic);
+  const q = page(), pageText = [...q.boxes.map(x => x.text), ...q.texts.map(x => x.text), ...q.notes.map(x => x.text)].filter(Boolean).join('\n');
+  const r = await computePicture(pic, pageText);
   if ('error' in r) { toast(r.error, 'bad'); panel(); return; }
   let ids: string[] = [];
   change(q => { ids = pasteClip(q, r.clip, 0, 0); });
@@ -790,15 +968,15 @@ function pickPicture() {
   input.click();
 }
 
+/** A chart from Visualization Studio on the page: live (kept up to date) when its data is in the project. */
 async function insertChart() {
-  const { chartFromFile } = await import('../office/chart-from-file');
-  const c = await chartFromFile();
-  if (!c) return;
-  const k = Math.min(1, (pageW * 0.7) / c.w), w = c.w * k, h = c.h * k, at = pasteSpot();
-  const id = uid('DP:');
-  change(q => q.pics.push({ id, x: Math.max(10, Math.min(pageW - w - 10, at.x)), y: Math.max(10, Math.min(pageH - h - 10, at.y)), w, h, src: c.src, origin: c.origin }));
-  setTool('select'); select(id);
-  toast(t('Chart added. To keep it in step with the spreadsheet, put the workbook in a project and add the chart as a live brick from Sheets.'));
+  const at = pasteSpot();
+  const { openViz } = await import('../viz/studio');
+  await openViz({ insert: { label: t('Insert'), run: m => {
+    const k = Math.min(0.75, (pageW * 0.7) / m.w), w = m.w * k, h = m.h * k, id = uid('DP:');
+    change(q => q.pics.push({ id, x: Math.max(10, Math.min(pageW - w - 10, at.x)), y: Math.max(10, Math.min(pageH - h - 10, at.y)), w, h, src: m.src, ...(m.ref ? { live: m.ref } : {}) }));
+    setTool('select'); select(id);
+  } } });
 }
 
 async function addPicture(file: Blob, at: Pt) {
@@ -882,6 +1060,12 @@ function insertKit(id: string) {
   toast(legend ? t('{name} added, with a legend of its link types. Double-click a name or a line to change it; one Undo takes it all back.', { name: piece.name }) : t('{name} added. Double-click a name or a line to change it; one Undo takes it all back.', { name: piece.name }));
 }
 
+async function askFromText() {
+  const { askForm } = await import('../app/form');
+  const v = await askForm(t('Diagram from text'), [{ k: 'area', id: 'src', label: t('Text'), rows: 12, placeholder: '1. Unplug the router\n2. If the light is red, wait\n3. Plug it back in' }], t('Next'),
+    t('Paste text with numbered steps, dates, lines like "A sends to B", # headings, or a Mermaid flowchart. Each box holds words from it.'));
+  if (v) await (await import('../draw/fromdoc-ui')).openDocDiagram(String(v.src), t('Diagram'));
+}
 async function askMermaid() {
   const { askForm } = await import('../app/form');
   const v = await askForm(t('Flowchart from Mermaid'), [{ k: 'area', id: 'src', label: t('Mermaid text'), rows: 10, mono: true, value: ui.lastMermaid, placeholder: 'graph TD\n  A[Start] --> B{Check}\n  B -->|yes| C[Done]' }], t('Add to page'),
@@ -912,7 +1096,7 @@ async function exportAs(kind: 'svg' | 'png' | 'drawio') {
   if (shown.length) {
     const { layoutFrame } = await import('../text/layout');
     const frames = new Map<string, Prim[]>();
-    for (const f of shown) frames.set(f.id, (await layoutFrame(f, face => face.key)).filter(q => q.id !== '__break'));
+    for (const f of shown) frames.set(f.id, (await layoutFrame(f, face => face.key)).filter(q => q.id !== '__break' && !q.id.startsWith('__rep:')));
     s = exportSvg(p, opts, frames) ?? s;
   }
   const img = new Image();
@@ -980,7 +1164,9 @@ async function handwritingToText() {
 
 // ---------------------------------------------------------------- keyboard (instant, never animated)
 function onKey(e: KeyboardEvent) {
-  if (state.workspace !== 'draw' || !state.activeDoc) return;
+  // a dialog or full-window view over Draw (Sheets, Story, Redact, Present...) keeps its keys: Ctrl+Z there once undid
+  // the drawing behind it instead, and Delete took away what was selected in the drawing
+  if (state.workspace !== 'draw' || !state.activeDoc || topLayer()) return;
   const typing = (e.target as HTMLElement).matches('input, textarea, select');
   const mod = e.ctrlKey || e.metaKey;
   if (mod && !typing && (e.key.toLowerCase() === 'z' || e.key.toLowerCase() === 'y')) {
@@ -988,7 +1174,44 @@ function onKey(e: KeyboardEvent) {
     (e.key.toLowerCase() === 'y' || e.shiftKey) ? drawings.redo(docId()) : drawings.undo(docId());
     return;
   }
+  /* marking a picture from the keyboard: arrows move the area, Alt+arrows change its size (Shift: further), Enter
+     marks it, Esc stops */
+  if (ui.mark && !typing && markBox && (e.key.startsWith('Arrow') || e.key === 'Enter')) {
+    e.preventDefault(); e.stopImmediatePropagation();
+    if (e.key === 'Enter') { const m = ui.mark, r = markBox; ui.mark = null; markBox = null; void markPicture(m, r).then(() => { paint(); panel(); }); return; }
+    const k = e.shiftKey ? 20 : 4, dx = e.key === 'ArrowLeft' ? -k : e.key === 'ArrowRight' ? k : 0, dy = e.key === 'ArrowUp' ? -k : e.key === 'ArrowDown' ? k : 0;
+    if (e.altKey) { markBox.w = Math.max(8, markBox.w + dx); markBox.h = Math.max(8, markBox.h + dy); } else { markBox.x += dx; markBox.y += dy; }
+    paint(); return;
+  }
+  if (mod && !typing && !e.altKey && e.key.toLowerCase() === 'a') {
+    /* everything on the page that is not locked or hidden */
+    e.preventDefault(); e.stopImmediatePropagation();
+    ui.sel = new Set(arrangeMod.everything(page())); paint(); panel(); return;
+  }
+  if (mod && !typing && !e.altKey && e.key.toLowerCase() === 'f') { e.preventDefault(); e.stopImmediatePropagation(); findBar(); return; }
+  /* Arrange (TopoDraw's keys): Ctrl+] front, Ctrl+[ back; Ctrl+2 lock, Ctrl+3 hide; Ctrl+Alt+2 unlock all, Ctrl+Alt+3
+     show all (by the key's place, so it works on every keyboard layout) */
+  if (mod && !typing) {
+    const A = arrangeMod;
+    const code = e.code;
+    if (code === 'BracketRight' || code === 'BracketLeft') { if (!ui.sel.size) return; e.preventDefault(); change(q => A.restack(q, new Set(ui.sel), code === 'BracketRight' ? 'front' : 'back')); return; }
+    if (code === 'Digit2' || code === 'Digit3') {
+      e.preventDefault();
+      const flag = code === 'Digit2' ? 'lock' : 'hide';
+      if (e.altKey) { change(q => A.setFlag(q, 'all', flag, false)); toast(flag === 'lock' ? t('Everything on the page is unlocked.') : t('Everything on the page is shown.')); return; }
+      if (!ui.sel.size) return;
+      change(q => A.setFlag(q, new Set(ui.sel), flag, true));
+      if (flag === 'hide') { ui.sel.clear(); toast(t('Hidden. Ctrl+Alt+3 shows everything again.')); }
+      return;
+    }
+  }
   if (typing || mod || e.altKey) return;
+  /* a key pressed while a Draw menu is open is for the menu, not the drawing: Delete there once took away what was
+     selected behind the menu, and a letter changed the tool (Esc, below, still closes the menu) */
+  if (e.key !== 'Escape' && document.querySelector('.drawapp .menu:not([hidden]), .menu.open, [role="menu"]:not([hidden])')) return;
+  /* Shift+2 zooms to what is selected, Shift+1 shows the whole page (by the key's place); ? shows the keys */
+  if (e.shiftKey && (e.code === 'Digit1' || e.code === 'Digit2')) { e.preventDefault(); zoomTo(e.code === 'Digit2'); return; }
+  if (e.key === '?') { e.preventDefault(); keysSheet(); return; }
   if ((e.key === 'Delete' || e.key === 'Backspace') && ui.sel.size) { e.preventDefault(); deleteSelected(); return; }
   // Keyboard only: Tab picks the next item on the canvas, arrows move it (Shift: 10 at a time).
   const onCanvas = !!$('.drawstage', root)?.contains(document.activeElement);
@@ -1007,15 +1230,185 @@ function onKey(e: KeyboardEvent) {
     change(q => Object.assign(q, movedCopy(q, dx * k, dy * k)));
     return;
   }
-  if (e.key === 'Escape') { closeMenus(); ui.fmt = null; ui.sel.clear(); setTool('select'); paint(); panel(); return; }
+  if (e.key === 'Escape') { closeMenus(); ui.fmt = null; ui.mark = null; markBox = null; ui.sel.clear(); setTool('select'); paint(); panel(); return; }
   if (!mod && !typing && e.key.toLowerCase() === 'p') { e.preventDefault(); setTool('device'); return; }
-  // a letter typed while a Draw menu is open is for the menu, not a tool change
-  if (document.querySelector('.drawapp .menu:not([hidden]), .menu.open, [role="menu"]:not([hidden])')) return;
-  const t = TOOLS.find(x => x.key === e.key.toLowerCase());
+  if (!mod && !typing && e.key.toLowerCase() === 'o' && state.prefs.packNetwork === 'on') { e.preventDefault(); protocols(); return; }
+  const tool = TOOLS.find(x => x.key === e.key.toLowerCase());
   /* the radio link is the Network engineering pack's, like its button */
-  if (t && !(t.id === 'wireless' && state.prefs.packNetwork !== 'on')) { e.preventDefault(); setTool(t.id); }
+  /* routers and radio links are the Network pack's: without it their keys do nothing */
+  if (tool && !((tool.id === 'wireless' || tool.id === 'router') && state.prefs.packNetwork !== 'on')) { e.preventDefault(); setTool(tool.id); }
   if (e.key === '[') ui.width = Math.max(1, ui.width - 1);
   if (e.key === ']') ui.width = Math.min(12, ui.width + 1);
+}
+
+const norm = (a: Pt, b: Pt) => ({ x: Math.min(a.x, b.x), y: Math.min(a.y, b.y), w: Math.abs(b.x - a.x), h: Math.abs(b.y - a.y) });
+
+/** A part of a picture blacked out, pixelated (coarse blocks: nothing under them can be read back) or cropped to,
+ *  changed in the picture itself (Ctrl+Z gives the picture back). */
+async function markPicture(m: { k: 'redact' | 'blur' | 'crop'; id: string }, r: { x: number; y: number; w: number; h: number }) {
+  const pic = page().pics.find(x => x.id === m.id); if (!pic || pic.lock) return;
+  const x0 = Math.max(pic.x, r.x), y0 = Math.max(pic.y, r.y), x1 = Math.min(pic.x + pic.w, r.x + r.w), y1 = Math.min(pic.y + pic.h, r.y + r.h);
+  if (x1 - x0 < 2 || y1 - y0 < 2) { toast(t('Drag over the part of the picture.')); return; }
+  const img = new Image(); img.src = pic.src; await img.decode();
+  const sx = img.naturalWidth / pic.w, sy = img.naturalHeight / pic.h;
+  const R = { x: Math.round((x0 - pic.x) * sx), y: Math.round((y0 - pic.y) * sy), w: Math.round((x1 - x0) * sx), h: Math.round((y1 - y0) * sy) };
+  const c = document.createElement('canvas'), g = c.getContext('2d')!;
+  if (m.k === 'crop') { c.width = R.w; c.height = R.h; g.drawImage(img, R.x, R.y, R.w, R.h, 0, 0, R.w, R.h); }
+  else {
+    c.width = img.naturalWidth; c.height = img.naturalHeight; g.drawImage(img, 0, 0);
+    if (m.k === 'redact') { g.fillStyle = '#000'; g.fillRect(R.x, R.y, R.w, R.h); }
+    else {
+      /* coarse blocks, each one colour: the words or face under them are gone, not hidden */
+      const b = Math.max(8, Math.round(Math.min(R.w, R.h) / 6)), d = g.getImageData(R.x, R.y, R.w, R.h);
+      for (let y = 0; y < R.h; y += b) for (let x = 0; x < R.w; x += b) {
+        let rr = 0, gg = 0, bb = 0, n = 0;
+        for (let yy = y; yy < Math.min(y + b, R.h); yy++) for (let xx = x; xx < Math.min(x + b, R.w); xx++) { const i = (yy * R.w + xx) * 4; rr += d.data[i]; gg += d.data[i + 1]; bb += d.data[i + 2]; n++; }
+        g.fillStyle = `rgb(${rr / n | 0},${gg / n | 0},${bb / n | 0})`; g.fillRect(R.x + x, R.y + y, Math.min(b, R.w - x), Math.min(b, R.h - y));
+      }
+    }
+  }
+  const src = /^data:image\/jpeg/.test(pic.src) ? c.toDataURL('image/jpeg', 0.92) : c.toDataURL('image/png');
+  change(q => { const p2 = q.pics.find(x => x.id === m.id); if (!p2) return; p2.src = src; if (m.k === 'crop') Object.assign(p2, { x: x0, y: y0, w: x1 - x0, h: y1 - y0 }); });
+  toast(m.k === 'redact' ? t('Blacked out in the picture itself. Ctrl+Z gives it back.') : m.k === 'blur' ? t('Pixelated in the picture itself. Ctrl+Z gives it back.') : t('Cropped. Ctrl+Z gives the whole picture back.'));
+}
+
+/** Protocols between picked devices (TopoDraw's key O): one curved line per protocol, its name on it; dotted when both
+ *  ends run it, dashed when only one does, red when down. Picking the same two again shows what they have. */
+function protocols() {
+  const p = page(), ids = [...ui.sel].filter(id => p.boxes.some(b => b.id === id));
+  if (ids.length < 2) { toast(t('Pick the two ends first (click one, Shift-click the other), then O for protocols.')); return; }
+  const name = (id: string) => (p.boxes.find(b => b.id === id)?.text || t('Box')).split('\n')[0].slice(0, 30);
+  const between = (q: DPage, a: string, b: string) => q.links.filter(l => l.proto && ((l.a === a && l.b === b) || (l.a === b && l.b === a)));
+  const two = ids.length === 2, have = two ? between(p, ids[0], ids[1]) : [];
+  const wrap = document.createElement('div'); wrap.className = 'dialog-wrap';
+  wrap.innerHTML = `<form class="dialog protodlg" role="dialog" aria-modal="true" aria-labelledby="proto-h"><h2 id="proto-h">${esc(two ? t('Protocols between {a} and {b}', { a: name(ids[0]), b: name(ids[1]) }) : tn(ids.length, 'Protocols between the {n} picked', 'Protocols between the {n} picked'))}</h2>
+    <div class="protogrid">${PROTOCOLS.map(([k, n, c]) => `<label><input type="checkbox" name="p" value="${k}"${have.some(l => l.proto === k) ? ' checked' : ''}><i style="border-bottom:2px dotted ${c}"></i>${esc(n)}</label>`).join('')}</div>
+    ${two ? `<label class="frow">${esc(t('Runs on'))} <select name="end"><option value="">${esc(t('Both ends'))}</option><option value="a">${esc(t('Only {name}', { name: name(ids[0]) }))}</option><option value="b">${esc(t('Only {name}', { name: name(ids[1]) }))}</option></select></label>` : `<label class="frow">${esc(t('Between'))} <select name="how"><option value="chain">${esc(t('Each and the next'))}</option><option value="all">${esc(t('Every pair'))}</option></select></label>`}
+    <label class="layer"><input type="checkbox" name="down"${have.some(l => l.pdown) ? ' checked' : ''}> ${esc(t('Down'))}</label>
+    <div class="row"><span class="grow"></span><button type="button" class="secondary press" data-x>${esc(t('Cancel'))}</button><button class="primary press">${esc(t('Done'))}</button></div></form>`;
+  document.body.append(wrap);
+  const form = wrap.querySelector('form')!;
+  const close = () => { wrap.remove(); removeEventListener('keydown', key, true); };
+  const key = (e: KeyboardEvent) => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); close(); } };
+  addEventListener('keydown', key, true);
+  form.querySelector('[data-x]')!.addEventListener('click', close);
+  form.onsubmit = e => {
+    e.preventDefault();
+    const on = new Set([...form.querySelectorAll<HTMLInputElement>('[name="p"]:checked')].map(x => x.value));
+    const end = (form.elements.namedItem('end') as HTMLSelectElement | null)?.value ?? '', how = (form.elements.namedItem('how') as HTMLSelectElement | null)?.value ?? 'chain';
+    const down = (form.elements.namedItem('down') as HTMLInputElement).checked;
+    const pairs: [string, string][] = [];
+    if (two || how === 'chain') for (let i = 0; i + 1 < ids.length; i++) pairs.push([ids[i], ids[i + 1]]);
+    else for (let i = 0; i < ids.length; i++) for (let j = i + 1; j < ids.length; j++) pairs.push([ids[i], ids[j]]);
+    change(q => {
+      for (const [a, b] of pairs) {
+        const now = between(q, a, b);
+        q.links = q.links.filter(l => !(now.includes(l) && !on.has(l.proto!)));
+        for (const k of on) {
+          let l = now.find(x => x.proto === k);
+          if (!l) { l = { id: uid('DL:'), a, b, proto: k }; q.links.push(l); }
+          const pend = end === 'a' ? (l.a === a ? 'a' : 'b') : end === 'b' ? (l.b === b ? 'b' : 'a') : undefined;
+          if (pend) l.pend = pend; else delete l.pend;
+          if (down) l.pdown = true; else delete l.pdown;
+          l.label = `${protoName(k)}${pend ? ` · ${t('only on {name}', { name: name(pend === 'a' ? l.a : l.b) })}` : ''}${down ? ` · ${t('down')}` : ''}`;
+        }
+      }
+    });
+    close(); paint(); panel();
+  };
+  form.querySelector<HTMLInputElement>('input')!.focus();
+}
+
+/** Zooms so what is selected fills the canvas (`sel`), or so the whole page shows. */
+async function zoomTo(sel: boolean) {
+  const stage = $('.drawstage', root); if (!stage) return;
+  const p = page();
+  let bb: [number, number, number, number] = [0, 0, pageW, pageH];
+  if (sel) {
+    const all = [...ui.sel].map(id => arrangeMod.boundsOf(p, id)).filter((x): x is [number, number, number, number] => !!x);
+    if (!all.length) { toast(t('Select something first: Shift+2 zooms to it, Shift+1 shows the whole page.')); return; }
+    bb = [Math.min(...all.map(x => x[0])), Math.min(...all.map(x => x[1])), Math.max(...all.map(x => x[2])), Math.max(...all.map(x => x[3]))];
+  }
+  const w = Math.max(40, bb[2] - bb[0]), h = Math.max(40, bb[3] - bb[1]);
+  state.zoom = Math.min(4, Math.max(0.25, Math.round(Math.min(stage.clientWidth * 0.85 / (w * PT), stage.clientHeight * 0.85 / (h * PT)) * 100) / 100));
+  await loadBackground(); paint();
+  const f = PT * state.zoom, pg = $('.drawpage', root)!;
+  stage.scrollTo({ left: pg.offsetLeft + ((bb[0] + bb[2]) / 2) * f - stage.clientWidth / 2, top: pg.offsetTop + ((bb[1] + bb[3]) / 2) * f - stage.clientHeight / 2 });
+  refresh('status');
+}
+
+/** Find in the drawing: names, texts, notes, line words and table cells on every page; each hit picked and shown. */
+function findBar() {
+  $('.drawfind', root)?.remove();
+  const bar = document.createElement('form');
+  bar.className = 'drawfind';
+  bar.innerHTML = `<input type="search" aria-label="${esc(t('Find in the drawing'))}" placeholder="${esc(t('Find in the drawing'))}"><span class="hint" role="status"></span><button type="button" class="rb press" data-x aria-label="${esc(t('Close'))}">${icons.close}</button>`;
+  $('.drawstage', root)!.prepend(bar);
+  const input = bar.querySelector('input')!, said = bar.querySelector<HTMLElement>('[role="status"]')!;
+  let hits: { page: number; id: string }[] = [], at = -1;
+  const words = (x: { text?: string; label?: string; rows?: string[][]; props?: Record<string, string> }) => [x.text ?? '', x.label ?? '', ...(x.rows ?? []).flat(), ...Object.values(x.props ?? {})].join(' ').toLowerCase();
+  const run = () => {
+    const q = input.value.trim().toLowerCase(); hits = []; at = -1;
+    if (!q) { said.textContent = ''; return; }
+    for (const [i, pg] of drawings.allPages(docId())) for (const x of [...pg.boxes, ...pg.texts, ...pg.notes, ...pg.links, ...pg.tables]) if (words(x as never).includes(q)) hits.push({ page: i, id: x.id });
+    said.textContent = hits.length ? tn(hits.length, '{n} found', '{n} found') : t('Not found');
+  };
+  input.oninput = run;
+  bar.onsubmit = async e => {
+    e.preventDefault(); if (!hits.length) return;
+    at = (at + 1) % hits.length;
+    const h = hits[at];
+    if (h.page !== pageIndex()) { state.currentPage = h.page; refresh('doc'); await new Promise(r => setTimeout(r, 120)); }
+    ui.sel = new Set([h.id]); paint(); panel(); void zoomTo(true);
+    said.textContent = t('{at} of {n}', { at: at + 1, n: hits.length });
+  };
+  bar.querySelector('[data-x]')!.addEventListener('click', () => bar.remove());
+  bar.addEventListener('keydown', e => { if (e.key === 'Escape') { e.stopPropagation(); bar.remove(); $('.drawstage', root)?.focus(); } });
+  input.focus();
+}
+
+/** A line's end moved to another box from its list in the panel. */
+function lineEndTo(sel: HTMLSelectElement) {
+  const id = [...ui.sel][0], end = sel.dataset.lendTo as 'a' | 'b', to = sel.value;
+  const l = page().links.find(x => x.id === id); if (!l) return;
+  if (to === l[end === 'a' ? 'b' : 'a']) { toast(t('A line needs two different boxes.'), 'bad'); panel(); return; }
+  change(q => { const x = q.links.find(y => y.id === id); if (x) { x[end] = to; delete x[end === 'a' ? 'ja' : 'jb']; } });
+}
+
+/** A picture traced into filled shapes, put where it was (Ctrl+Z gives the picture back). */
+async function tracePic(id: string) {
+  const pic = page().pics.find(x => x.id === id); if (!pic) return;
+  toast(t('Tracing the picture…'));
+  const { tracePicture } = await import('../draw/trace');
+  const shapes = await tracePicture(pic.src, { x: pic.x, y: pic.y, w: pic.w, h: pic.h }, () => uid('K:'));
+  if (!shapes?.length) { toast(t('This picture could not be traced.'), 'bad'); return; }
+  change(q => { q.pics = q.pics.filter(x => x.id !== id); q.ink.push(...shapes); });
+  ui.sel = new Set(shapes.map(x => x.id)); paint(); panel();
+  toast(tn(shapes.length, 'Traced into {n} shape. Ctrl+Z gives the picture back.', 'Traced into {n} shapes. Ctrl+Z gives the picture back.'));
+}
+
+/** Convert: the sketch engine's check step on this page (a second click closes it). */
+async function convert() {
+  const { openSketch } = await import('./sketch-check');
+  const stage = $('.drawstage', root)!, host = $('.drawpage', root)!;
+  openSketch({ stage, host, page, pageCount: controller.current(docId()).pageCount, pageAt: i => drawings.page(docId(), i), index: pageIndex(), sheetName, size: { w: pageW, h: pageH }, key: `${docId()}:${pageIndex()}`, name: controller.list().find(d => d.id === docId())?.name ?? t('Drawing'), change });
+}
+
+/** The keys, on one sheet (?). */
+function keysSheet() {
+  const row = (k: string, what: string) => `<tr><th><kbd>${esc(k)}</kbd></th><td>${esc(what)}</td></tr>`;
+  const wrap = document.createElement('div'); wrap.className = 'dialog-wrap';
+  wrap.innerHTML = `<div class="dialog keysdlg" role="dialog" aria-modal="true" aria-label="${esc(t('Keys'))}"><h2>${esc(t('Keys'))}</h2><div class="keycols">
+    <table><caption>${esc(t('Tools'))}</caption>${TOOLS.filter(x => state.prefs.packNetwork === 'on' || (x.id !== 'router' && x.id !== 'wireless')).map(x => row(x.key.toUpperCase(), x.label)).join('')}${row('P', t('Device or icon'))}</table>
+    <table><caption>${esc(t('Working'))}</caption>${row('Ctrl+A', t('Select everything'))}${row(t('Arrow keys'), t('Nudge (Shift: more)'))}${row('Ctrl+C / X / V', t('Copy, cut, paste'))}${row('Ctrl+Z / Y', t('Undo, redo'))}${row('Delete', t('Remove the selection'))}${row('[ / ]', t('Thinner, thicker pen'))}${row('Tab', t('Next item'))}${row('Esc', t('Stop, pick nothing'))}</table>
+    <table><caption>${esc(t('Arrange and find'))}</caption>${row('Ctrl+] / Ctrl+[', t('Bring to front, send to back'))}${row('Ctrl+2 / Ctrl+3', t('Lock, hide'))}${row('Ctrl+Alt+2 / 3', t('Unlock all, show all'))}${row('Ctrl+F', t('Find in the drawing'))}${row('Shift+2', t('Zoom to the selection'))}${row('Shift+1', t('Show the whole page'))}${row('?', t('These keys'))}</table>
+  </div><div class="row"><span class="grow"></span><button class="secondary press" data-x>${esc(t('Close'))}</button></div></div>`;
+  document.body.append(wrap);
+  const close = () => { wrap.remove(); removeEventListener('keydown', key, true); };
+  const key = (e: KeyboardEvent) => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); close(); } };
+  addEventListener('keydown', key, true);
+  wrap.addEventListener('click', e => { if ((e.target as HTMLElement).closest('[data-x]') || e.target === wrap) close(); });
+  wrap.querySelector<HTMLElement>('[data-x]')!.focus();
 }
 
 function deleteSelected() {
@@ -1024,8 +1417,8 @@ function deleteSelected() {
     q.boxes = q.boxes.filter(b => !s.has(b.id) || b.lock);
     const left = new Set(q.boxes.map(b => b.id));
     q.links = q.links.filter(l => !s.has(l.id) && left.has(l.a) && left.has(l.b));
-    q.texts = q.texts.filter(t => !s.has(t.id));
-    q.notes = q.notes.filter(n => !s.has(n.id));
+    q.texts = q.texts.filter(t => !s.has(t.id) || t.lock);
+    q.notes = q.notes.filter(n => !s.has(n.id) || n.lock);
     q.ink = q.ink.filter(k => !s.has(k.id) || k.lock);
     q.tables = q.tables.filter(t => !s.has(t.id) || t.lock);
     q.pics = q.pics.filter(i => !s.has(i.id) || i.lock);
@@ -1064,6 +1457,9 @@ function panel() {
   const table = one ? p.tables.find(t => t.id === one) : undefined;
   const pic = one ? p.pics.find(i => i.id === one) : undefined;
   const inkSel = p.ink.filter(k => ui.sel.has(k.id) && k.kind === 'pen');
+  /* how solid the picked boxes, lines, words or strokes are, as a percent */
+  const opRow = (op: number | undefined) => `<label class="frow">${esc(t('Opacity'))} <span><input data-f="op" type="number" min="0" max="100" step="5" value="${Math.round((op ?? 1) * 100)}" style="width:72px"> %</span></label>`;
+  const opItem = [...p.texts, ...p.ink].find(x => ui.sel.has(x.id));
   const lockRow = (locked: boolean | undefined) => `<label class="layer"><input type="checkbox" data-lock ${locked ? 'checked' : ''}> ${esc(t('Lock in place'))}</label>`;
   const sw = (cur: string | undefined) => `<div class="swatches">${COLORS.map(c => `<button class="swatch-sm press" data-color="${c}" aria-label="${esc(t('Colour {colour}', { colour: c }))}" aria-pressed="${(cur || '').toLowerCase() === c.toLowerCase()}" style="background:${c}"></button>`).join('')}</div>`;
   let props = '';
@@ -1073,7 +1469,8 @@ function panel() {
       <label class="frow">${esc(t('Shape'))} <select data-f="shape">${(['box', 'circle', 'router', 'server', 'switch', 'cloud'] as Shape[]).filter(s => !NETWORK_SHAPES.includes(s) || state.prefs.packNetwork === 'on' || box.shape === s).map(s => `<option value="${s}" ${box.shape === s ? 'selected' : ''}>${SHAPE_NAME[s]}</option>`).join('')}</select></label>
       <div class="frow">${esc(t('Colour'))} ${sw(box.color)}</div>
       <label class="frow" title="${esc(t('Clicking this box goes to that page: when presenting, and in the saved PDF'))}">${esc(t('Goes to page'))} <input data-f="go" type="number" min="1" max="${controller.current(docId()).pageCount}" step="1" value="${box.go ?? ''}" placeholder="${esc(t('none'))}" style="width:72px"></label>
-      <h3>${esc(t('Fields'))}</h3><p class="hint">${esc(t('Facts that belong to this object: interfaces, addresses, part numbers. They stay with it when it moves.'))}</p>
+      ${opRow(box.op)}
+      <h3>${esc(t('Fields'))}</h3><p class="hint">${esc((state.prefs.packNetwork === 'on' ? t('Facts that belong to this object: interfaces, addresses, part numbers. They stay with it when it moves.') : t('Facts that belong to this object, such as a name, a price or a date. They stay with it when it moves.')))}</p>
       <div class="fields">${rows.map(([k, v], i) => `<div class="field"><input data-pk="${i}" value="${esc(k)}" aria-label="${esc(t('Field name'))}"><input data-pv="${i}" value="${esc(v)}" aria-label="${esc(t('Field value'))}"><button class="iconbtn" data-pdel="${i}" aria-label="${esc(t('Remove field'))}">${icons.close}</button></div>`).join('')}</div>
       <button class="secondary press" data-padd>${esc(t('Add field'))}</button>${lockRow(box.lock)}</section>`;
   } else if (table) {
@@ -1083,33 +1480,50 @@ function panel() {
       <div class="frow">${esc(t('Columns'))} <span class="stepper"><button class="iconbtn press" data-tcol="-1" aria-label="${esc(t('Remove last column'))}">−</button><b>${table.cols.length}</b><button class="iconbtn press" data-tcol="1" aria-label="${esc(t('Add column'))}">+</button></span></div>
       <label class="layer"><input type="checkbox" data-theader ${table.header ? 'checked' : ''}> ${esc(t('First row is a header'))}</label>
       ${lockRow(table.lock)}
+      <div class="row">${sendButton('data-sendthing="table"')}</div>
       <p class="hint">${esc(t('Double-click a cell to type; Tab moves to the next one. Paste cells from Excel to make a table (up to 200 rows and 30 columns). {w} × {h} pt.', { w: Math.round(s.w), h: Math.round(s.h) }))}</p></section>`;
   } else if (pic) {
     props = `<section><h2>${esc(t('Picture'))}</h2>${lockRow(pic.lock)}
+      <div class="arrrow">${(['redact', 'blur', 'crop'] as const).map(k => `<button class="secondary press" data-mark="${k}" aria-pressed="${ui.mark?.k === k}">${esc(k === 'redact' ? t('Black out') : k === 'blur' ? t('Blur') : t('Crop'))}</button>`).join('')}</div>
+      ${ui.mark ? `<p class="hint">${esc(t('Drag over the part of the picture, or move the box with the arrow keys (Alt+arrows: its size) and press Enter. Esc stops.'))}</p>` : ''}
       <button class="secondary press" data-compute title="${esc(t('Reads the boxes, lines and text in this picture and lays editable ones over it'))}">${esc(t('Build from picture'))}</button>
+      <div class="row">${sendButton('data-sendthing="pic"')}</div>
+      <button class="secondary press" data-trace title="${esc(t('Turns the picture into filled shapes, sharp at any size (a painting, a drawing on paper)'))}">${esc(t('Trace into shapes'))}</button>
       <p class="hint">${esc(t('A picture of a diagram can become boxes, lines and text you can edit: Build from picture. Drag a corner to resize; it keeps its shape unless you hold Shift.'))}</p></section>`;
   } else if (link) {
-    const kindRow = `<div class="frow">${esc(t('Kind'))} <div class="seg" role="radiogroup"><button role="radio" data-radio="0" aria-checked="${!link.radio}">${esc(t('Wired'))}</button><button role="radio" data-radio="1" aria-checked="${!!link.radio}">${esc(t('Wireless'))}</button></div></div>`;
+    /* the line's two ends, as lists: what dragging an end does, for the keyboard and for touch */
+    const boxName = (b: DBox, i: number) => b.text.split('\n')[0].trim() || t('Box {n}', { n: i + 1 });
+    const ends = (['a', 'b'] as const).map(e => `<label class="frow">${esc(e === 'a' ? t('From') : t('To'))} <select data-lend-to="${e}">${p.boxes.map((b, i) => `<option value="${esc(b.id)}"${link[e] === b.id ? ' selected' : ''}>${esc(boxName(b, i))}</option>`).join('')}</select></label>`).join('');
+    const kindRow = `<div class="frow">${esc(t('Kind'))} <div class="seg" role="radiogroup"><button role="radio" data-radio="0" aria-checked="${!link.radio}">${esc(t('Wired'))}</button><button role="radio" data-radio="1" aria-checked="${!!link.radio}">${esc(t('Wireless'))}</button></div></div>${ends}`;
     if (link.radio) props = `<section><h2>${esc(t('Wireless link'))}</h2>${kindRow}
-      <div class="frow">${esc(t('Colour'))} ${sw(link.color)}</div>
+      <div class="frow">${esc(t('Colour'))} ${sw(link.color)}</div>${opRow(link.op)}
       <p class="hint">${esc(t('A radio hop: drawn as waves with broadcast arcs at each end. Double-click it to give it words (LTE-Uu, Wi-Fi, microwave).'))}</p></section>`;
     else props = `<section><h2>${esc(t('Line'))}</h2>${kindRow}
       <div class="frow">${esc(t('Route'))} <div class="seg" role="radiogroup"><button role="radio" data-route="" aria-checked="${!link.curve}">${esc(t('Straight'))}</button><button role="radio" data-route="elbow" aria-checked="${link.curve === 'elbow'}">${esc(t('Right-angle'))}</button></div></div>
       <div class="frow">${esc(t('Arrow'))} <div class="seg" role="radiogroup">${([['', t('None')], ['to', t('End')], ['both', t('Both')]] as const).map(([v, l]) => `<button role="radio" data-arrow="${v}" aria-checked="${(link.arrow || '') === v}">${esc(l)}</button>`).join('')}</div></div>
       <div class="frow">${esc(t('Style'))} <div class="seg" role="radiogroup">${([['', t('Solid')], ['dash', t('Dashed')], ['dot', t('Dotted')]] as const).map(([v, l]) => `<button role="radio" data-dash="${v}" aria-checked="${(link.dash || '') === v}">${esc(l)}</button>`).join('')}</div></div>
-      <div class="frow">${esc(t('Colour'))} ${sw(link.color)}</div>
+      <div class="frow">${esc(t('Colour'))} ${sw(link.color)}</div>${opRow(link.op)}
       <p class="hint">${esc(t('Double-click the line to give it words.'))}</p>${ltPicker(link.lt, false)}</section>`;
   } else {
-    props = `<section><h2>${esc(TOOLS.find(x => x.id === ui.tool)?.label ?? '')}</h2><div class="frow">${esc(t('Colour'))} ${sw(ui.color)}</div>
+    props = `<section><h2>${esc(TOOLS.find(x => x.id === ui.tool)?.label ?? '')}</h2><div class="frow">${esc(t('Colour'))} ${sw(ui.color)}</div>${opItem ? opRow(opItem.op) : ''}
       <div class="frow">${esc(t('New lines'))} <div class="seg" role="radiogroup"><button role="radio" data-newroute="0" aria-checked="${!ui.elbow}">${esc(t('Straight'))}</button><button role="radio" data-newroute="1" aria-checked="${ui.elbow}">${esc(t('Right-angle'))}</button></div></div>
       ${ui.sel.size > 1 ? `<div class="frow">${esc(t('Size'))} <span class="stepper"><button class="secondary press" data-scale="0.9">${esc(t('Smaller'))}</button><button class="secondary press" data-scale="1.1">${esc(t('Larger'))}</button></span></div>` : ''}
       ${inkSel.length ? `<button class="secondary press" data-hw ${hwSupported() ? '' : 'disabled'}>${esc(t('Turn handwriting into text'))}</button>${hwSupported() ? '' : `<p class="hint">${esc(t('Handwriting recognition is not offered by this computer.'))}</p>`}` : ''}
       ${ui.tool === 'line' ? ltPicker(ui.lt, true) : ui.sel.size > 1 && p.links.some(l => ui.sel.has(l.id)) ? ltPicker(undefined, false) : usedTypes(p).length ? `<div class="ltpick" data-pack="network">${legendControls(p)}</div>` : ''}
-      <p class="hint">${esc(ui.sel.size > 1 ? tn(ui.sel.size, '{n} item selected. Drag to move it; Delete removes it.', '{n} items selected. Drag to move them; Delete removes them.') : ui.tool === 'paint' ? (ui.fmt ? t('Click items to paint the picked-up format on. Locked items are skipped. Esc stops.') : t('Click an item to pick up its format.')) : (document.body.classList.contains('mobile') ? t('Hold the pen still at the end of a stroke to turn a rough shape into a clean one.') : t('Tool keys: V select, Q lasso, B box, R router, T text, N note, G table, L line, K wireless, D pen, H highlight, E eraser, S stamp, F format. Hold the pen still at the end of a stroke to turn a rough shape into a clean one. Paste pictures, Excel cells or command output straight in.')))}</p></section>`;
+      <p class="hint">${esc(ui.sel.size > 1 ? tn(ui.sel.size, '{n} item selected. Drag to move it; Delete removes it.', '{n} items selected. Drag to move them; Delete removes them.') : ui.tool === 'paint' ? (ui.fmt ? t('Click items to paint the picked-up format on. Locked items are skipped. Esc stops.') : t('Click an item to pick up its format.')) : (document.body.classList.contains('mobile') ? t('Hold the pen still at the end of a stroke to turn a rough shape into a clean one.') : t('Press ? for every key.')))}</p></section>`;
   }
   const dirty = drawings.isDirty(docId());
   const hasArt = [...drawings.allPages(docId()).values()].some(p => allItems(p).length > 0);
-  el.innerHTML = `${props}
+  /* Arrange: one row of small icons, the keys in each tooltip */
+  const I = (d: string) => `<svg class="ico sm" viewBox="0 0 24 24" aria-hidden="true">${d}</svg>`;
+  const ab = (id: string, label: string, keys: string, d: string) => `<button class="iconbtn press" data-arr="${id}" title="${esc(keys ? `${label} (${keys})` : label)}" aria-label="${esc(label)}">${I(d)}</button>`;
+  const hiddenN = arrangeMod.hiddenCount(p), n = ui.sel.size;
+  const arrange = n || hiddenN ? `<section class="arrange"><h2>${esc(t('Arrange'))}</h2>
+    ${n ? `<div class="arrrow">${ab('front', t('Bring to front'), 'Ctrl+]', '<rect x="8" y="8" width="12" height="12" rx="1"/><path d="M4 16V4h12"/>')}${ab('back', t('Send to back'), 'Ctrl+[', '<rect x="4" y="4" width="12" height="12" rx="1"/><path d="M20 8v12H8"/>')}${ab('lock', t('Lock'), 'Ctrl+2', '<rect x="5" y="11" width="14" height="9" rx="1"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>')}${ab('hide', t('Hide'), 'Ctrl+3', '<path d="M3 3l18 18M10.6 6.1A9 9 0 0 1 21 12a13 13 0 0 1-2.2 2.9M6.6 6.6A13 13 0 0 0 3 12s3.5 6 9 6a8.7 8.7 0 0 0 4-.9"/>')}</div>` : ''}
+    ${n > 1 ? `<div class="arrrow">${ab('left', t('Align left'), '', '<path d="M4 3v18M8 7h10M8 12h6M8 17h12"/>')}${ab('centre', t('Align centres'), '', '<path d="M12 3v18M6 7h12M8 12h8M5 17h14"/>')}${ab('right', t('Align right'), '', '<path d="M20 3v18M6 7h10M10 12h6M4 17h12"/>')}${ab('top', t('Align tops'), '', '<path d="M3 4h18M7 8v10M12 8v6M17 8v12"/>')}${ab('middle', t('Align middles'), '', '<path d="M3 12h18M7 6v12M12 8v8M17 5v14"/>')}${ab('bottom', t('Align bottoms'), '', '<path d="M3 20h18M7 6v10M12 10v6M17 4v12"/>')}</div>` : ''}
+    ${n > 2 ? `<div class="arrrow">${ab('spacex', t('Space evenly across'), '', '<path d="M4 4v16M20 4v16"/><rect x="9" y="8" width="6" height="8" rx="1"/>')}${ab('spacey', t('Space evenly down'), '', '<path d="M4 4h16M4 20h16"/><rect x="8" y="9" width="8" height="6" rx="1"/>')}</div>` : ''}
+    ${hiddenN ? `<button class="lnk" data-arr="showall">${esc(tn(hiddenN, 'Show the hidden item (Ctrl+Alt+3)', 'Show the {n} hidden items (Ctrl+Alt+3)'))}</button>` : ''}</section>` : '';
+  el.innerHTML = `${props}${arrange}
     <section><h2>${esc(t('Layers'))}</h2>
       <label class="layer"><input type="checkbox" data-layer="drawing" ${ui.showDrawing ? 'checked' : ''}> ${esc(t('Drawing'))}</label>
       <label class="layer"><input type="checkbox" data-layer="notes" ${ui.showNotes ? 'checked' : ''}> ${esc(t('Notes'))}</label>
@@ -1125,6 +1539,32 @@ function wirePanel() {
   el.addEventListener('click', e => {
     const tg = e.target as HTMLElement;
     const one = ui.sel.size === 1 ? [...ui.sel][0] : null;
+    const mk = tg.closest<HTMLElement>('[data-mark]')?.dataset.mark as 'redact' | 'blur' | 'crop' | undefined;
+    if (mk && one) {
+      ui.mark = ui.mark?.k === mk ? null : { k: mk, id: one };
+      const pic = page().pics.find(x => x.id === one);
+      markBox = ui.mark && pic ? { x: pic.x + pic.w / 4, y: pic.y + pic.h / 4, w: pic.w / 2, h: pic.h / 2 } : null;
+      paint(); panel(); return;
+    }
+    if (tg.closest('[data-trace]') && one) { void tracePic(one); return; }
+    const st = tg.closest<HTMLElement>('[data-sendthing]');
+    if (st && one) {
+      const p = page(), name = docName(docId()), tb = p.tables.find(x => x.id === one), pic = p.pics.find(x => x.id === one);
+      if (st.dataset.sendthing === 'table' && tb) sendTo(st, { kind: 'table', rows: tb.rows, name });
+      if (st.dataset.sendthing === 'pic' && pic) sendTo(st, { kind: 'picture', src: pic.src, name });
+      return;
+    }
+    const arr = tg.closest<HTMLElement>('[data-arr]')?.dataset.arr;
+    if (arr) {
+      const ids = [...ui.sel], A = arrangeMod;
+      if (arr === 'front' || arr === 'back') change(q => A.restack(q, new Set(ids), arr));
+      else if (arr === 'lock') change(q => A.setFlag(q, new Set(ids), 'lock', !A.allFlagged(q, ids, 'lock')));
+      else if (arr === 'hide') { change(q => A.setFlag(q, new Set(ids), 'hide', true)); ui.sel.clear(); }
+      else if (arr === 'showall') change(q => A.setFlag(q, 'all', 'hide', false));
+      else if (arr === 'spacex' || arr === 'spacey') change(q => A.spaceEvenly(q, ids, arr === 'spacex' ? 'x' : 'y'));
+      else change(q => A.align(q, ids, arr as Parameters<typeof A.align>[2]));
+      paint(); panel(); return;
+    }
     const c = tg.closest<HTMLElement>('[data-color]')?.dataset.color;
     if (c) {
       ui.color = c;
@@ -1153,11 +1593,13 @@ function wirePanel() {
     if (ds.pdel !== undefined && one) change(q => { const b = q.boxes.find(x => x.id === one); if (b?.props) { const k = Object.keys(b.props)[Number(ds.pdel)]; delete b.props[k]; } });
     if (tg.closest('[data-savedraw]')) void saveDrawing();
     if (ds.hw !== undefined) void handwritingToText();
-    if (ds.scale) { const f = Number(ds.scale), sel = new Set(ui.sel); change(q => { const g = drawnBounds({ ...q, boxes: q.boxes.filter(b => sel.has(b.id)), texts: q.texts.filter(b => sel.has(b.id)), notes: [], links: [], ink: q.ink.filter(b => sel.has(b.id)), tables: q.tables.filter(b => sel.has(b.id)), pics: q.pics.filter(b => sel.has(b.id)) }, { notes: true, drawing: true }); if (g) scaleItems(q, sel, { x: g.x + g.w / 2, y: g.y + g.h / 2 }, f); }); }
+    if (ds.scale) { const f = Number(ds.scale), sel = new Set(ui.sel); change(q => { const g = drawnBounds({ ...q, boxes: q.boxes.filter(b => sel.has(b.id)), texts: q.texts.filter(b => sel.has(b.id)), notes: [], links: [], ink: q.ink.filter(b => sel.has(b.id)), tables: q.tables.filter(b => sel.has(b.id)), pics: q.pics.filter(b => sel.has(b.id)), frames: q.frames.filter(b => sel.has(b.id)), covers: q.covers.filter(b => sel.has(b.id)) }, { notes: true, drawing: true }); if (g) scaleItems(q, sel, { x: g.x + g.w / 2, y: g.y + g.h / 2 }, f); }); }
     if (ds.trow && one) change(q => { const x = q.tables.find(y => y.id === one); if (!x) return; if (ds.trow === '1' && x.rows.length < 200) x.rows.push(x.cols.map(() => '')); else if (ds.trow === '-1' && x.rows.length > 1) x.rows.pop(); });
     if (ds.tcol && one) change(q => { const x = q.tables.find(y => y.id === one); if (!x) return; if (ds.tcol === '1' && x.cols.length < 30) { x.cols.push(80); x.rows.forEach(r => r.push('')); } else if (ds.tcol === '-1' && x.cols.length > 1) { x.cols.pop(); x.rows.forEach(r => r.pop()); } });
   });
   el.addEventListener('change', e => {
+    const endSel = (e.target as HTMLElement).closest<HTMLSelectElement>('[data-lend-to]');
+    if (endSel && ui.sel.size === 1) { lineEndTo(endSel); return; }
     const t = e.target as HTMLInputElement;
     const one = ui.sel.size === 1 ? [...ui.sel][0] : null;
     if (t.dataset.layer) { if (t.dataset.layer === 'drawing') ui.showDrawing = t.checked; else ui.showNotes = t.checked; paint(); return; }
@@ -1165,7 +1607,8 @@ function wirePanel() {
     if (t.dataset.lock !== undefined && one) { change(q => { const it = [...q.boxes, ...q.tables, ...q.pics].find(x => x.id === one); if (it) it.lock = t.checked; }); return; }
     if (t.dataset.theader !== undefined && one) { change(q => { const x = q.tables.find(y => y.id === one); if (x) x.header = t.checked; }); return; }
     if (t.dataset.f === 'shape' && one) change(q => { const b = q.boxes.find(x => x.id === one); if (b) b.shape = t.value as Shape; });
-    if (t.dataset.f === 'go' && one) { const n = Math.round(Number(t.value)); change(q => { const b = q.boxes.find(x => x.id === one); if (b) { if (n >= 1) b.go = n; else delete b.go; } }); }
+    if (t.dataset.f === 'go' && one) { const n = Math.round(Number(t.value)); change(q => { const b = q.boxes.find(x => x.id === one); if (b) { if (n >= 1) b.go = Math.min(n, controller.current(docId()).pageCount); else delete b.go; } }); }
+    if (t.dataset.f === 'op' && ui.sel.size) { const op = opFromPercent(t.value), ids = new Set(ui.sel); change(q => setOpacity(q, ids, op)); }
     if ((t.dataset.pk || t.dataset.pv) && one) {
       const rows = [...el.querySelectorAll<HTMLElement>('.field')].map(r => [(r.querySelector('[data-pk]') as HTMLInputElement).value.trim(), (r.querySelector('[data-pv]') as HTMLInputElement).value] as const);
       keepPanel = true;
@@ -1220,8 +1663,7 @@ async function addBlankPage() {
     kind: 'insert-blank', label: t('Added a blank drawing page'),
     async run(bytes) {
       const doc = await PDFDocument.load(bytes, { updateMetadata: false });
-      const ref = doc.getPage(Math.min(state.currentPage, doc.getPageCount() - 1)).getSize();
-      doc.insertPage(at, [ref.width, ref.height]);
+      (await import('../core/page-size')).insertPageLike(doc, at, doc.getPage(Math.min(state.currentPage, doc.getPageCount() - 1)));
       return doc.save();
     },
   });
@@ -1260,3 +1702,40 @@ export async function newBlankDrawing(name = 'Drawing') {
   refresh('chrome', 'workspace', 'status');
 }
 
+/** Present: full screen, presenter view (slide, next, notes and time; the audience's own window), rehearse, or check
+ *  the slides first. */
+async function presentMenu(b: HTMLElement) {
+  const item = (k: string, label: string, hint: string) => `<button role="menuitem" data-k="${k}" class="logoitem"><span><b>${esc(label)}</b><span>${esc(hint)}</span></span></button>`;
+  const F = await import('../office/finish');
+  F.menu(b, [
+    item('full', t('From this page'), t('Full screen; Tab hides notes, arrows change page, Esc ends')),
+    item('presenter', t('Presenter view'), t('You see the next page, your notes and the time; the audience sees only the slide')),
+    item('rehearse', t('Rehearse'), t('Presenter view that keeps how long each page took')),
+    item('check', t('Check slides'), t('Text off the slide or too small, items nearly lined up, colours hard to read')),
+  ].join(''), k => {
+    if (k === 'full') present({ docId: docId(), page: pageIndex(), notes: ui.showNotes });
+    else if (k === 'presenter' || k === 'rehearse') present({ docId: docId(), page: k === 'rehearse' ? 0 : pageIndex(), notes: false, presenter: true, rehearse: k === 'rehearse' });
+    else void checkDeck();
+  });
+}
+
+async function checkDeck() {
+  const id = docId(), rev = controller.current(id);
+  const base = await withoutArt(rev.bytes), key = base === rev.bytes ? id : `${id}#base`;
+  const l = await renderer.sync(key, rev.id, base);
+  const C = await import('./slide-check');
+  const pages = Array.from({ length: rev.pageCount }, (_, i) => drawings.page(id, i));
+  const issues = C.checkSlides(pages, i => ({ w: l.doc.pages[i]?.size.width ?? pageW, h: l.doc.pages[i]?.size.height ?? pageH }));
+  const { askForm } = await import('../app/form');
+  if (!issues.length) { await askForm(t('Check slides'), [{ k: 'note', text: t('Nothing to fix: no text off a slide or too small, nothing nearly lined up, every text easy to read.') }], t('Close')); return; }
+  const say = (x: (typeof issues)[number]) => x.kind === 'off' ? t('Page {n}: an item runs off the slide.', { n: x.page + 1 })
+    : x.kind === 'small' ? t('Page {n}: text at {size} pt is hard to read from the back of a room (12 or more is better).', { n: x.page + 1, size: x.detail ?? 0 })
+    : x.kind === 'contrast' ? t('Page {n}: text with too little contrast ({ratio} to 1; 4.5 or more reads well, 3 for large words).', { n: x.page + 1, ratio: x.detail ?? 0 })
+    : t('Page {n}: an item is nearly, not quite, lined up with another.', { n: x.page + 1 });
+  const align = issues.filter(x => x.kind === 'align');
+  const v = await askForm(t('Check slides'), [...issues.slice(0, 60).map(x => ({ k: 'note' as const, text: say(x) })), ...(issues.length > 60 ? [{ k: 'note' as const, text: tn(issues.length - 60, 'And {n} more.', 'And {n} more.') }] : [])],
+    align.length ? tn(align.length, 'Line up {n} item', 'Line up {n} items') : t('Close'));
+  if (!v || !align.length) return;
+  drawings.changeMany(id, [...new Set(align.map(x => x.page))], (p, i) => { C.lineUp(p, align.filter(x => x.page === i)); });
+  toast(tn(align.length, '{n} item lined up.', '{n} items lined up.'));
+}

@@ -1,7 +1,32 @@
-import { PDFDocument } from 'pdf-lib';
+import { PDFDocument, PDFName, PDFRawStream, PDFRef, decodePDFRawStream } from 'pdf-lib';
 import type { ToolContext } from '../types';
 import { requireDoc } from '../organize/_shared';
 import { t, currentLang } from '../../i18n/i18n';
+
+const xmlText = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+
+/** The XMP properties that say the same as each document property, and how a value is written in them. */
+const XMP: Record<string, [string, 'alt' | 'seq' | 'bag' | 'text'][]> = {
+  title: [['dc:title', 'alt']], author: [['dc:creator', 'seq']], subject: [['dc:description', 'alt']],
+  keywords: [['pdf:Keywords', 'text'], ['dc:subject', 'bag']], creator: [['xmp:CreatorTool', 'text']], producer: [['pdf:Producer', 'text']],
+};
+
+/** The XMP metadata with the properties changed: each one written in it (as an element or an attribute) is given the
+ *  new value, or taken out when the value is now empty. A property it does not have is not added. */
+export function xmpWith(xml: string, changed: Record<string, string>): string {
+  for (const [key, value] of Object.entries(changed)) for (const [prop, kind] of XMP[key] ?? []) {
+    const items = kind === 'bag' ? value.split(',').map(s => s.trim()).filter(Boolean) : [value];
+    const inner = kind === 'text' ? xmlText(value)
+      : kind === 'alt' ? `<rdf:Alt><rdf:li xml:lang="x-default">${xmlText(value)}</rdf:li></rdf:Alt>`
+        : `<rdf:${kind === 'seq' ? 'Seq' : 'Bag'}>${items.map(i => `<rdf:li>${xmlText(i)}</rdf:li>`).join('')}</rdf:${kind === 'seq' ? 'Seq' : 'Bag'}>`;
+    const p = prop.replace(':', '\\:');
+    /* (the new text is given by a function, so a $ typed in a value is written as it is, not read as $& or $1) */
+    xml = xml.replace(new RegExp(`<${p}(?=[\\s/>])[^>]*?/>|<${p}(?=[\\s>])[^>]*>[\\s\\S]*?</${p}\\s*>`, 'g'), () => (value.trim() ? `<${prop}>${inner}</${prop}>` : ''));
+    /* (written as an attribute of its description: <rdf:Description pdf:Producer="…">) */
+    xml = xml.replace(new RegExp(`\\s${p}\\s*=\\s*("[^"]*"|'[^']*')`, 'g'), () => (kind === 'text' && value.trim() ? ` ${prop}="${xmlText(value)}"` : ''));
+  }
+  return xml;
+}
 
 export async function run(ctx: ToolContext) {
   const id = requireDoc(ctx);
@@ -16,15 +41,35 @@ export async function run(ctx: ToolContext) {
     { k: 'note', text: t('Created {created} · Changed {changed}', { created: d.getCreationDate()?.toLocaleString(currentLang()) ?? t('unknown'), changed: d.getModificationDate()?.toLocaleString(currentLang()) ?? t('unknown') }) },
   ], 'Save metadata');
   if (!v) return;
+  const was: Record<string, string> = { title: d.getTitle() ?? '', author: d.getAuthor() ?? '', subject: d.getSubject() ?? '', keywords: d.getKeywords() ?? '', creator: d.getCreator() ?? '', producer: d.getProducer() ?? '' };
   await ctx.controller.apply(id, {
     kind: 'metadata', label: t('Changed metadata'),
-    async run(bytes) {
-      const doc = await PDFDocument.load(bytes, { updateMetadata: false });
-      doc.setTitle(String(v.title)); doc.setAuthor(String(v.author)); doc.setSubject(String(v.subject));
-      doc.setKeywords(String(v.keywords).split(',').map(s => s.trim()).filter(Boolean));
-      doc.setCreator(String(v.creator)); doc.setProducer(String(v.producer)); doc.setModificationDate(new Date());
-      return doc.save();
-    },
+    run: bytes => withProperties(bytes, Object.fromEntries(Object.keys(was).map(k => [k, String(v[k])])), was),
   });
   ctx.toast(t('Metadata saved.'));
+}
+
+/** The file with its document properties set, and the same properties changed in its XMP metadata, which keeps its
+ *  own copy of them: a name cleared from the properties would otherwise stay in the file (and show in readers that
+ *  read the XMP). */
+export async function withProperties(bytes: Uint8Array, v: Record<string, string>, was: Record<string, string>): Promise<Uint8Array> {
+  const doc = await PDFDocument.load(bytes, { updateMetadata: false });
+  doc.setTitle(v.title); doc.setAuthor(v.author); doc.setSubject(v.subject);
+  doc.setKeywords(v.keywords.split(',').map(s => s.trim()).filter(Boolean));
+  doc.setCreator(v.creator); doc.setProducer(v.producer); doc.setModificationDate(new Date());
+  const changed = Object.fromEntries(Object.entries(v).filter(([k, x]) => x !== was[k]));
+  const ref = doc.catalog.get(PDFName.of('Metadata')), xmp = ref ? doc.context.lookup(ref) : undefined;
+  if (Object.keys(changed).length && xmp instanceof PDFRawStream) {
+    let xml: string | null = null;
+    try { xml = new TextDecoder().decode(decodePDFRawStream(xmp).decode()); } catch { /* not readable: left as it is */ }
+    const next = xml === null ? null : xmpWith(xml, changed);
+    if (next !== null && next !== xml) {
+      /* (written unfiltered, as PDF/A asks of metadata) */
+      const s = doc.context.stream(new TextEncoder().encode(next), {});
+      for (const [k, x] of xmp.dict.entries()) if (!['/Filter', '/DecodeParms', '/Length'].includes(k.toString())) s.dict.set(k, x);
+      /* (in the same object: one left unused would still be written into the file, with the old values) */
+      if (ref instanceof PDFRef) doc.context.assign(ref, s); else doc.catalog.set(PDFName.of('Metadata'), doc.context.register(s));
+    }
+  }
+  return doc.save();
 }

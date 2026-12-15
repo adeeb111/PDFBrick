@@ -4,7 +4,7 @@
 import { describe, it, expect, vi } from 'vitest';
 import './fake-idb';
 vi.mock('../src/app/state', () => ({ controller: {}, renderer: {} }));
-import { put, findBook, type Book } from '../src/reader/store';
+import { put, findBook, mergeKeys, MOST_KEYS, type Book } from '../src/reader/store';
 import { progress } from '../src/reader/library';
 
 const book = (fid: string, keys: string[], extra: Partial<Book> = {}): Book => ({ fid, keys, name: 'Notes.pdf', pages: 12, page: 7, furthest: 7, opened: 0, updated: 0, minutes: 0, collections: [], ...extra });
@@ -22,5 +22,14 @@ describe('reading library', () => {
   it('a one-page book read is 100 %', () => {
     expect(progress(book('fp:x', [], { pages: 1, furthest: 0 }))).toBe(1);
     expect(progress(book('fp:x', [], { pages: 4, furthest: 1 }))).toBe(0.5);
+  });
+  it('a book edited and opened many times keeps a bounded list of keys, its own ID and newest fingerprint in it', async () => {
+    let keys = ['id:abc', 'fx:0', 'fp:0', 'nm:Notes.pdf|12'];
+    for (let v = 1; v <= 200; v++) keys = mergeKeys(keys, ['id:abc', `fx:${v}`, `fp:${v}`, `nm:Notes ${v % 3}.pdf|12`]);
+    expect(keys.length).toBeLessThanOrEqual(MOST_KEYS);
+    expect(keys).toContain('id:abc');
+    expect(keys.slice(0, 3)).toEqual(['id:abc', 'fx:200', 'fp:200']);
+    await put('books', book('id:abc', keys));
+    expect((await findBook(['fx:200', 'fp:200', 'nm:Notes 2.pdf|12']))?.fid).toBe('id:abc');
   });
 });

@@ -1,21 +1,26 @@
 // Home workspace: toolbar, page thumbnails, page viewer and the search results panel.
 import { state, controller, renderer, refresh } from '../app/state';
-import { esc, $, toast } from '../app/dom';
+import { esc, $, toast, replaceMenu } from '../app/dom';
 import { icons } from '../ui/icons';
 import { openSign, shareActive, canShareFiles } from '../app/sign';
 import { runTool, openFiles, saveActive } from '../app/actions';
 import { reorder } from '../core/ops';
-import { runSearch, gotoHit } from '../search/search';
+import { runSearch, gotoHit, closeSearch } from '../search/search';
 import { row } from '../ui/rows';
 import { ask } from '../app/form';
 import { turnedLink } from '../reader/links';
 import { t, tn, currentLang } from '../i18n/i18n';
+import { keyMenu, closeMenu, type KeyMenu } from '../app/menu';
 
 const PT = 96 / 72; /* CSS px per PDF point at 100% */
 
 let root: HTMLElement;
 let observer: IntersectionObserver | null = null;
 let thumbObserver: IntersectionObserver | null = null;
+/* pages far from what is seen let go of their picture and text (a long file read to its end kept every page's
+   decoded picture, 7-8 MB each, and thousands of text pieces): drawn again, from the renderer's cache, on the way back */
+let farObserver: IntersectionObserver | null = null;
+let zoomTimer: ReturnType<typeof setTimeout> | undefined;
 const fitDone = new Set<string>();
 const resumed = new Set<string>();
 type Side = 'pages' | 'contents' | 'none';
@@ -47,6 +52,7 @@ const READBAR = () => `<div class="readbar" role="toolbar" aria-label="${t('Read
   <button class="rbtn press" data-r="annot" aria-pressed="false" title="${t('Annotate: with this on, text you select is highlighted at once. Without it, selecting text offers highlight colours, Note and more')}">${ICO('<path d="m9 15 6-6 3 3-6 6H9z"/><path d="m15 9 2-2 3 3-2 2"/><path d="M4 20h7"/>')}<span>${t('Annotate')}</span></button>
   <button class="rbtn press" data-r="print" aria-label="${t('Print')}" title="${t('Print ({key})', { key: 'Ctrl+P' })}">${ICO('<path d="M7 8V3h10v5"/><rect x="3" y="8" width="18" height="9" rx="2"/><path d="M7 14h10v7H7z"/>')}</button>
   <button class="rbtn press" data-r="full" aria-label="${t('Full screen')}" title="${t('Full screen ({key})', { key: 'F11' })}">${ICO('<path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/>')}</button>
+  <button class="rbtn press" data-r="ask" aria-label="${t('Ask PDFBrick')}" title="${t('Ask PDFBrick: questions, summaries and suggestions for what you are doing ({key})', { key: 'Ctrl+.' })}">${ICO('<path d="M4 5h16a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H9l-4 3v-3H4a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1z"/><path d="M8 10h8M8 13h5"/>')}<span>${t('Ask')}</span></button>
   <button class="primary press redit" data-r="edit" title="${t('Bring out the tools: edit, sign, fill, organise, convert')}">${ICO('<path d="m4 20 4-1L19 8a2.1 2.1 0 0 0-3-3L5 16z"/>')}${t('Edit')}</button>
 </div>`;
 
@@ -54,7 +60,7 @@ const toolBtn = (id: string, icon: string, label: string, extra = '') =>
   `<button class="tool press" data-act="${id}" ${extra}>${icon}${label}</button>`;
 
 /** Leaving Home: its page watchers let go of the pages (they would keep them in memory until Home comes back). */
-export function unmountHome() { hand = spaceHeld = marking = false; observer?.disconnect(); thumbObserver?.disconnect(); observer = thumbObserver = null; if (copyHooked) { copyHooked = false; document.removeEventListener('copy', copyText); } runCache.clear(); }
+export function unmountHome() { hand = spaceHeld = marking = false; clearTimeout(zoomTimer); observer?.disconnect(); thumbObserver?.disconnect(); farObserver?.disconnect(); observer = thumbObserver = farObserver = null; if (copyHooked) { copyHooked = false; document.removeEventListener('copy', copyText); } runCache.clear(); }
 /** Forgets what Home kept for a closed document (the phone fit, its page text). */
 export function forgetHomeDoc(docId: string) { fitDone.delete(docId); resumed.delete(docId); for (const k of runCache.keys()) if (k.startsWith(`${docId}@`)) runCache.delete(k); }
 
@@ -135,8 +141,7 @@ export function mountHome(el: HTMLElement) {
     if (!th || dragFrom < 0 || !state.activeDoc) return;
     const to = Number(th.dataset.i);
     const n = controller.current(state.activeDoc).pageCount;
-    const order = range(0, n - 1).filter(x => x !== dragFrom);
-    order.splice(order.indexOf(to), 0, dragFrom);
+    const order = dropOrder(n, dragFrom, to);
     const moved = dragFrom; dragFrom = -1;
     if (order.every((v, k) => v === k)) return;
     void runTool('', reorder(order, t('Moved page {n}', { n: moved + 1 })));
@@ -195,11 +200,14 @@ export function mountHome(el: HTMLElement) {
       void runSearch();
       return;
     }
-    if (el.closest('[data-close]')) { state.search.open = false; state.search.hits = []; refresh('search', 'pages'); }
+    if (el.closest('[data-close]')) closeSearch();
   });
 }
 
 const range = (a: number, b: number) => Array.from({ length: b - a + 1 }, (_, k) => a + k);
+
+/** Ctrl+0: the pages back at 100%, the size a file opens at. */
+export function resetZoom() { setZoom(1); }
 
 function setZoom(z: number) {
   state.zoom = Math.min(4, Math.max(0.25, Math.round(z * 100) / 100));
@@ -220,7 +228,10 @@ function trackPage(viewer: HTMLElement) {
   if (trackFrame) return;
   trackFrame = requestAnimationFrame(() => { trackFrame = 0; trackNow(viewer); });
 }
-function trackNow(viewer: HTMLElement) {
+export function trackNow(viewer: HTMLElement) {
+  // a view just left (Edit opened in the same frame as a scroll) has no size, and every page in it would seem to be
+  // above the line: the last page was taken as the current one, and Edit showed one page under another's number
+  if (state.workspace !== 'home' || !viewer.isConnected || !viewer.clientHeight) return;
   // The current page is the one crossing the upper third of the view.
   const line = viewer.scrollTop + viewer.clientHeight / 3, pages = viewer.querySelectorAll<HTMLElement>('.page');
   let cur = state.currentPage;
@@ -308,33 +319,55 @@ export async function updateHome(parts: Set<string>) {
     });
     const target = pages[at];
     if (target) viewer.scrollTop = target.offsetTop + within * target.offsetHeight;
-    observeLazy(docId, rev.id, true);
+    /* the pictures are drawn once the zoom rests (Ctrl+wheel steps through several sizes): meanwhile the old ones
+       show stretched */
+    clearTimeout(zoomTimer);
+    const rid = rev.id;
+    zoomTimer = setTimeout(() => { if (controller.current(docId).id === rid && shownKey === key) observeLazy(docId, rid, true); }, 150);
   }
   else if (key !== shownKey) {
     // a new revision of the same file at the same zoom (a highlight, an edit) keeps the reader where they were
     const sameView = shownKey.startsWith(`${docId}@`) && shownKey.endsWith(`x${state.zoom}`), keepTop = viewer.scrollTop;
+    /* the version on screen until now: a change's touched pages hold only against the version just before it */
+    const wasRev = Number(/@(\d+)x/.exec(shownKey)?.[1] ?? -1), list = controller.get(docId).revisions, at = list.findIndex(r => r.id === rev.id);
+    const fromPrev = at > 0 && list[at - 1].id === wasRev;
     shownKey = key;
     state.selection = state.selection.filter(i => i < rev.pageCount);
     if (state.currentPage >= rev.pageCount) state.currentPage = rev.pageCount - 1;
     const pages = loaded.doc.pages;
     // PDFium reports the page size with /Rotate already applied.
     const dims = pages.map(p => ({ w: p.size.width, h: p.size.height }));
-    shown.list = null;
-    thumbs.innerHTML = pages.map((_, i) => {
-      const r = dims[i].h / dims[i].w;
-      return `<button class="thumb" draggable="true" data-i="${i}" aria-label="${t('Page {n}', { n: i + 1 })}"><div class="pic" style="height:${Math.round(92 * r)}px"></div>${i + 1}</button>`;
-    }).join('');
-    viewer.innerHTML = pages.map((_, i) =>
-      `<div class="page" data-i="${i}" style="width:${Math.round(dims[i].w * PT * state.zoom)}px;height:${Math.round(dims[i].h * PT * state.zoom)}px"><img alt="${t('Page {n}', { n: i + 1 })}" hidden></div>`).join('');
-    observeLazy(docId, rev.id);
-    // back where this file was left last time (once per opening)
-    if (!resumed.has(docId)) {
-      resumed.add(docId);
-      const { lastPage } = await import('../app/reader');
-      const at = await lastPage(docId);
-      if (at > 0 && at < rev.pageCount && state.currentPage === 0) { state.currentPage = at; refresh('status'); toast(t('Back on page {n}, where you left off.', { n: at + 1 }), 'ok', { label: t('Go to page 1'), run: () => scrollToPage(0) }); }
+    /* the same pages at the same sizes (a highlight, a note, a form answer): the pages and thumbnails stay as they are,
+       each keeps showing its picture until the new one is drawn (no blank flash), and only those in view are drawn
+       again; their text and link layers come back with the new picture. Every page was built again before. */
+    const boxes = viewer.querySelectorAll<HTMLElement>('.page');
+    const sameShape = sameView && boxes.length === pages.length && thumbs.querySelectorAll('.thumb').length === pages.length
+      && [...boxes].every((pg, i) => pg.style.width === `${Math.round(dims[i].w * PT * state.zoom)}px` && pg.style.height === `${Math.round(dims[i].h * PT * state.zoom)}px`);
+    if (sameShape) {
+      /* a change that says which pages it touched (a highlight saved into its page) draws only those again: the
+         other pages keep their picture and their text, so the page being read does not flash or lose a selection */
+      const only = fromPrev && rev.touched ? new Set(rev.touched) : null;
+      boxes.forEach((pg, i) => { if (!only || only.has(i)) pg.querySelectorAll('.tlayer, .llayer').forEach(x => x.remove()); });
+      observeLazy(docId, rev.id, false, only);
+      viewer.scrollTop = keepTop;
+    } else {
+      shown.list = null;
+      thumbs.innerHTML = pages.map((_, i) => {
+        const r = dims[i].h / dims[i].w;
+        return `<button class="thumb" draggable="true" data-i="${i}" aria-label="${t('Page {n}', { n: i + 1 })}"><div class="pic" style="height:${Math.round(92 * r)}px"></div>${i + 1}</button>`;
+      }).join('');
+      viewer.innerHTML = pages.map((_, i) =>
+        `<div class="page" data-i="${i}" style="width:${Math.round(dims[i].w * PT * state.zoom)}px;height:${Math.round(dims[i].h * PT * state.zoom)}px"><img alt="${t('Page {n}', { n: i + 1 })}" hidden></div>`).join('');
+      observeLazy(docId, rev.id);
+      // back where this file was left last time (once per opening)
+      if (!resumed.has(docId)) {
+        resumed.add(docId);
+        const { lastPage } = await import('../app/reader');
+        const at = await lastPage(docId);
+        if (at > 0 && at < rev.pageCount && state.currentPage === 0) { state.currentPage = at; refresh('status'); toast(t('Back on page {n}, where you left off.', { n: at + 1 }), 'ok', { label: t('Go to page 1'), run: () => scrollToPage(0) }); }
+      }
+      if (sameView) viewer.scrollTop = keepTop; else scrollToPage(state.currentPage);
     }
-    if (sameView) viewer.scrollTop = keepTop; else scrollToPage(state.currentPage);
     void showSide();
     applyLayout();
   }
@@ -348,13 +381,18 @@ export async function updateHome(parts: Set<string>) {
 let pagesDrawing = 0;
 let thumbsDone: Promise<void> = Promise.resolve();
 
-function observeLazy(docId: string, revId: number, pagesOnly = false) {
-  observer?.disconnect(); if (!pagesOnly) thumbObserver?.disconnect();
+function observeLazy(docId: string, revId: number, pagesOnly = false, only: Set<number> | null = null) {
+  /* (with `only`, a page or thumbnail already showing its picture is drawn again only when it is one of those) */
+  const due = (el: Element) => !only || only.has(Number((el as HTMLElement).dataset.i)) || !el.querySelector('img')?.getAttribute('src');
+  clearTimeout(zoomTimer);
+  observer?.disconnect(); farObserver?.disconnect(); if (!pagesOnly) thumbObserver?.disconnect();
   const dpr = window.devicePixelRatio || 1;
-  const load = async (img: HTMLImageElement, i: number, scale: number) => {
+  const load = async (img: HTMLImageElement, i: number, scale: number, page = false) => {
     try {
       const url = await renderer.page(docId, i, scale);
       if (controller.current(docId).id !== revId) return;
+      /* (a page drawn for a zoom since left is not shown: the one for the zoom now is on its way) */
+      if (page && scale !== state.zoom * PT * dpr) return;
       img.src = url; img.hidden = false;
       if (img.parentElement?.classList.contains('page')) { void textLayer(img.parentElement, docId, revId, i); void linkLayer(img.parentElement, docId, revId, i); }
     } catch { /* page skipped; it shows blank rather than breaking the view */ }
@@ -363,23 +401,38 @@ function observeLazy(docId: string, revId: number, pagesOnly = false) {
     if (!e.isIntersecting) return;
     const pg = e.target as HTMLElement; observer!.unobserve(pg);
     pagesDrawing++;
-    void load(pg.querySelector('img')!, Number(pg.dataset.i), state.zoom * PT * dpr).finally(() => { pagesDrawing--; });
+    void load(pg.querySelector('img')!, Number(pg.dataset.i), state.zoom * PT * dpr, true).finally(() => { pagesDrawing--; });
   }), { root: $('.viewer', root), rootMargin: '600px 0px' });
-  root.querySelectorAll('.page').forEach(p => observer!.observe(p));
+  root.querySelectorAll('.page').forEach(p => { if (due(p)) observer!.observe(p); });
+  const near = observer;
+  farObserver = new IntersectionObserver(es => es.forEach(e => {
+    if (e.isIntersecting) return;
+    const pg = e.target as HTMLElement, img = pg.querySelector('img');
+    if (!img?.getAttribute('src')) return;
+    /* (not a page holding the selection: what was selected stays selected) */
+    const sel = document.getSelection();
+    if (sel && sel.rangeCount && !sel.isCollapsed && sel.containsNode(pg, true)) return;
+    img.removeAttribute('src'); img.hidden = true;
+    pg.querySelectorAll('.tlayer, .llayer').forEach(x => x.remove());
+    near.observe(pg);
+  }), { root: $('.viewer', root), rootMargin: '4000px 0px' });
+  root.querySelectorAll('.page').forEach(p => farObserver!.observe(p));
   if (pagesOnly) return;
   thumbObserver = new IntersectionObserver(es => es.forEach(e => {
     if (!e.isIntersecting) return;
     const t = e.target as HTMLElement; thumbObserver!.unobserve(t);
     const pic = t.querySelector('.pic')!;
-    const img = document.createElement('img'); img.alt = ''; img.hidden = true; pic.append(img);
+    /* (a thumbnail kept from the revision before keeps its picture until the new one is drawn) */
+    let img = pic.querySelector('img');
+    if (!img) { img = document.createElement('img'); img.alt = ''; img.hidden = true; pic.append(img); }
     /* one thumbnail at a time, and only while no page is being drawn: a page jumped to in a big file never waits behind a
        strip of thumbnails that each decode a whole page */
     thumbsDone = thumbsDone.then(async () => {
-      while (pagesDrawing > 0) await new Promise(r => setTimeout(r, 40));
+      while (pagesDrawing > 0) await new Promise(r => setTimeout(r, 100));
       if (img.isConnected && controller.current(docId).id === revId) await load(img, Number(t.dataset.i), 0.2 * dpr);
     }).catch(() => { /* a closed document: the line carries on for the next one */ });
   }), { root: $('.thumbs', root), rootMargin: '400px 0px' });
-  root.querySelectorAll('.thumb').forEach(t => thumbObserver!.observe(t));
+  root.querySelectorAll('.thumb').forEach(t => { if (due(t)) thumbObserver!.observe(t); });
 }
 
 
@@ -444,17 +497,16 @@ function renderPanel() {
 
 /** Save as: the formats to choose from (also the Write suggestion "Save as Word or PDF", OFFICE-3). */
 export function saveAsMenu(anchor: HTMLElement) {
-  document.querySelector('.newmenu')?.remove();
   const m = document.createElement('div');
   m.className = 'menu newmenu'; m.setAttribute('role', 'menu');
   const r = anchor.getBoundingClientRect();
   Object.assign(m.style, { position: 'fixed', left: `${r.left}px`, top: `${r.bottom + 4}px` });
   m.innerHTML = [['pdf', 'pdf', 'PDF', '.pdf'], ['word', 'doc', 'Word', '.docx'], ['ppt', 'slides', 'PowerPoint', '.pptx'], ['excel', 'sheet', 'Excel', '.xlsx'], ['project', 'project', t('PDFBrick project'), t('.brick: all open files and the story')], ['projectpdf', 'packed', t('Project inside a PDF'), t('One PDF anyone can read')]].map(([k, i, l, e]) => `<button role="menuitem" data-k="${k}">${row(i, l, e)}</button>`).join('');
   document.body.append(m);
-  const close = () => { m.remove(); removeEventListener('pointerdown', out, true); };
-  const out = (e: Event) => { if (!m.contains(e.target as Node)) close(); };
-  addEventListener('pointerdown', out, true);
-  m.addEventListener('click', e => { const k = (e.target as HTMLElement).closest<HTMLElement>('[data-k]')?.dataset.k; if (!k) return; close(); if (k === 'project') { void import('../project/project').then(x => x.saveProject()); return; } if (k === 'projectpdf') { void import('../project/project').then(x => x.saveProjectPdf()); return; } void import('../office/saveas').then(x => x.saveAs(k as 'pdf')); });
+  /* the arrows, Home and End go through the formats; Esc closes it, back to Save as */
+  replaceMenu('.newmenu', m, () => km.close());
+  const km = keyMenu(m, { anchor, close: () => m.remove() });
+  m.addEventListener('click', e => { const k = (e.target as HTMLElement).closest<HTMLElement>('[data-k]')?.dataset.k; if (!k) return; km.close(); if (k === 'project') { void import('../project/project').then(x => x.saveProject()); return; } if (k === 'projectpdf') { void import('../project/project').then(x => x.saveProjectPdf()); return; } void import('../office/saveas').then(x => x.saveAs(k as 'pdf')); });
 }
 
 /** Invisible text over a page picture, so the PDF's text can be selected and copied like in any reader. */
@@ -468,6 +520,13 @@ async function textLayer(pg: HTMLElement, docId: string, revId: number, i: numbe
   let runs = runCache.get(ck);
   if (!runs) {
     runs = (await renderer.textRuns(docId, i).catch(() => [])).filter(r => r.text.trim() && r.rect.size.width > 0 && r.rect.size.height > 0);
+    /* in the Indic scripts, Burmese and Khmer the engine's pieces can repeat parts of words: whole lines read letter
+       by letter instead, so a selection copies the words as they read */
+    const P = await import('../text/page-text');
+    if (runs.some(r => P.CAREFUL.test(r.text))) {
+      const lines = await P.carefulLines(docId, i);
+      if (lines) runs = lines.filter(l => l.text.trim() && l.w > 0 && l.h > 0).map(l => ({ ...runs![0], text: l.text, rect: { origin: { x: l.x, y: l.y }, size: { width: l.w, height: l.h } }, fontSize: l.size }));
+    }
     runCache.set(ck, runs);
     if (runCache.size > 80) runCache.delete(runCache.keys().next().value!);
   }
@@ -535,6 +594,7 @@ function wireReadbar() {
     const b = el.closest<HTMLElement>('[data-r]')!;
     if (r === 'side') sideMenu(b);
     if (r === 'view') viewMenu(b);
+    if (r === 'ask') { void import('../agent/chat-ui').then(m => m.toggleChat()); return; }
     if (r === 'aloud') void import('../app/aloud').then(m => m.toggle(bar.querySelector<HTMLElement>('.aloud')!, scrollToPage));
     if (r === 'full') void import('../app/reader').then(m => m.toggleFullscreen());
     if (r === 'print') void import('../app/print').then(m => m.printActive());
@@ -554,7 +614,7 @@ function wireReadbar() {
   page.addEventListener('blur', () => { if (state.activeDoc) page.value = String(state.currentPage + 1); });
   const find = bar.querySelector<HTMLInputElement>('.rsearch input')!;
   find.addEventListener('keydown', e => {
-    if (e.key === 'Escape') { find.value = ''; state.search.open = false; state.search.hits = []; find.blur(); refresh('search', 'pages'); return; }
+    if (e.key === 'Escape') { find.value = ''; closeSearch(); find.blur(); return; }
     if (e.key !== 'Enter') return;
     e.preventDefault();
     const s = state.search;
@@ -586,7 +646,8 @@ function wireReadbar() {
     viewer.addEventListener('pointermove', move); viewer.addEventListener('pointerup', up); viewer.addEventListener('pointercancel', up);
   });
   viewer.addEventListener('mouseup', () => setTimeout(selectionPop, 0));
-  viewer.addEventListener('keyup', e => { if (e.shiftKey) selectionPop(); });
+  viewer.addEventListener('keyup', e => { if (e.key === 'Shift') focusSelPop(); else if (e.shiftKey) selectionPop(); });
+  viewer.addEventListener('keydown', e => { if (e.key === 'Tab' && !e.shiftKey && focusSelPop()) e.preventDefault(); });
 }
 let keysHooked = false;
 let hand = false, spaceHeld = false;
@@ -672,10 +733,15 @@ async function showSide() {
     marks = { rev: rev.id, list: await readMarks(renderer, rev.bytes).catch(() => null) };
   }
   if (!marks.list) { nav.innerHTML = `<p class="hint" style="padding:10px">${t('The contents list (bookmarks) of this PDF could not be read.')}</p>`; nav.onclick = null; return; }
+  /* adding or changing them is here, where people look for them (it was only in Tools) */
   nav.innerHTML = marks.list.length
-    ? marks.list.map((m, k) => `<button class="mark" data-k="${k}" ${m.page < 0 ? 'disabled' : ''} style="padding-inline-start:${10 + m.level * 14}px" title="${esc(m.title)}"><span>${esc(m.title)}</span>${m.page >= 0 ? `<small>${m.page + 1}</small>` : ''}</button>`).join('')
-    : `<p class="hint" style="padding:10px">${t('This PDF has no contents list (bookmarks). Tools › Edit bookmarks adds one.')}</p>`;
-  nav.onclick = e => { const b = (e.target as HTMLElement).closest<HTMLElement>('.mark'); const m = b && marks?.list?.[Number(b.dataset.k)]; if (m && m.page >= 0) scrollToPage(m.page); };
+    ? marks.list.map((m, k) => `<button class="mark" data-k="${k}" ${m.page < 0 ? 'disabled' : ''} style="padding-inline-start:${10 + m.level * 14}px" title="${esc(m.title)}"><span>${esc(m.title)}</span>${m.page >= 0 ? `<small>${m.page + 1}</small>` : ''}</button>`).join('') + `<button class="secondary press marksedit" data-editmarks>${esc(t('Edit bookmarks'))}</button>`
+    : `<div class="marksnone"><p class="hint">${esc(t('This PDF has no bookmarks.'))}</p><button class="primary press" data-editmarks>${esc(t('Add bookmarks'))}</button></div>`;
+  nav.onclick = e => {
+    const el = e.target as HTMLElement;
+    if (el.closest('[data-editmarks]')) { void import('../app/actions').then(a => a.runTool('bookmarks')); return; }
+    const b = el.closest<HTMLElement>('.mark'); const m = b && marks?.list?.[Number(b.dataset.k)]; if (m && m.page >= 0) scrollToPage(m.page);
+  };
   markCurrentSection();
 }
 function markCurrentSection() {
@@ -717,9 +783,9 @@ function placeMenu(m: HTMLElement, anchor: HTMLElement) {
 }
 
 /** A small menu under a bar button; it stays open while its own controls are used. */
-function popMenu(anchor: HTMLElement, html: string, onClick: (el: HTMLElement, close: () => void) => void, cls = '') {
+export function popMenu(anchor: HTMLElement, html: string, onClick: (el: HTMLElement, close: () => void) => void, cls = '') {
   const had = document.querySelector('.readmenu');
-  had?.remove();
+  if (had && !closeMenu(had)) had.remove();
   if (had && (had as HTMLElement).dataset.for === anchor.dataset.r) return;   /* a second click closes it */
   const m = document.createElement('div');
   m.className = `menu readmenu ${cls}`; m.setAttribute('role', 'menu'); m.dataset.for = anchor.dataset.r ?? '';
@@ -727,13 +793,11 @@ function popMenu(anchor: HTMLElement, html: string, onClick: (el: HTMLElement, c
   document.body.append(m);
   placeMenu(m, anchor);
   anchor.setAttribute('aria-expanded', 'true');
-  const close = () => { m.remove(); anchor.setAttribute('aria-expanded', 'false'); removeEventListener('pointerdown', out, true); removeEventListener('keydown', esc_, true); };
-  const out = (e: Event) => { if (!m.contains(e.target as Node) && !anchor.contains(e.target as Node)) close(); };
-  const esc_ = (e: KeyboardEvent) => { if (e.key === 'Escape') { close(); anchor.focus(); } };
-  addEventListener('pointerdown', out, true); addEventListener('keydown', esc_, true);
+  /* the arrows, Home and End go through its choices; Esc closes it, back to its button */
+  const km = keyMenu(m, { anchor, close: () => { m.remove(); anchor.setAttribute('aria-expanded', 'false'); } });
+  const close = () => km.close();
   m.addEventListener('click', e => { const el = (e.target as HTMLElement).closest<HTMLElement>('button'); if (el) onClick(el, close); });
-  m.querySelector<HTMLElement>('button[aria-checked="true"], button')?.focus({ preventScroll: true });
-  return m;
+  return { m, km };
 }
 
 function sideMenu(anchor: HTMLElement) {
@@ -745,8 +809,11 @@ function sideMenu(anchor: HTMLElement) {
   });
 }
 
-function viewMenu(anchor: HTMLElement) {
-  const draw = (m: HTMLElement) => void Promise.all([import('../app/reader'), import('../reader/aids')]).then(([R, A]) => {
+export function viewMenu(anchor: HTMLElement) {
+  const draw = (m: HTMLElement, km: { focus: () => void }, first: boolean) => void Promise.all([import('../app/reader'), import('../reader/aids')]).then(([R, A]) => {
+    if (!m.isConnected) return;
+    /* drawn again after each choice: the focus stays on the same control */
+    const was = [...m.querySelectorAll('button')].indexOf(document.activeElement as HTMLButtonElement);
     const seg = (name: string, items: [string, string][], cur: string, key: string) => `<p class="rmlbl">${name}</p><div class="seg rmseg" role="radiogroup" aria-label="${name}">${items.map(([v, l]) => `<button role="radio" data-${key}="${v}" aria-checked="${v === cur}">${l}</button>`).join('')}</div>`;
     m.innerHTML = `<p class="rmlbl">${t('Zoom')}</p><div class="rmzoom"><button data-z="out" aria-label="${t('Zoom out')}">${ICO('<path d="M6 12h12"/>')}</button><span>${Math.round(state.zoom * 100)}%</span><button data-z="in" aria-label="${t('Zoom in')}">${ICO('<path d="M12 6v12M6 12h12"/>')}</button><button data-z="fitw">${t('Fit width')}</button><button data-z="fitp">${t('Fit page')}</button></div>
       ${seg(t('Pages'), [['scroll', t('Scroll')], ['single', t('One at a time')], ['spread', t('Two side by side')]], layout, 'lay')}
@@ -754,8 +821,10 @@ function viewMenu(anchor: HTMLElement) {
       <p class="rmlbl">${t('Reading aids')}</p><div class="seg rmseg rmaids" role="group" aria-label="${t('Reading aids')}">${([['ruler', t('Ruler')], ['spotlight', t('Spotlight')], ['lens', t('Magnifier')], ['scroll', t('Auto-scroll')]] as const).map(([v, l]) => `<button data-aid="${v}" aria-pressed="${A.isOn(v)}">${l}</button>`).join('')}</div>`;
     // filled after it opened, so placed again now that it has its width
     placeMenu(m, anchor);
+    /* its controls come only now, so the focus goes in now */
+    if (first) km.focus(); else if (was >= 0) m.querySelectorAll('button')[was]?.focus({ preventScroll: true });
   });
-  const m = popMenu(anchor, '', (el, close) => {
+  const pm = popMenu(anchor, '', (el, close) => {
     const z = el.dataset.z, lay = el.dataset.lay, t = el.dataset.tint, aid = el.dataset.aid;
     if (aid) void import('../reader/aids').then(A => { A.attach(root.querySelector<HTMLElement>('.viewer')!); A.toggle(aid as 'ruler'); if (aid === 'scroll' || aid === 'lens') close(); });
     if (z === 'out') setZoom(state.zoom / 1.25);
@@ -763,9 +832,9 @@ function viewMenu(anchor: HTMLElement) {
     if (z === 'fitw' || z === 'fitp') fit(z === 'fitw' ? 'width' : 'page');
     if (lay) { layout = lay as Layout; keep('pdfbrick.layout', layout); applyLayout(); if (layout !== 'scroll') fit(layout === 'single' ? 'page' : 'width'); }
     if (t) void import('../app/reader').then(R => R.setTint(t as 'normal'));
-    setTimeout(() => { if (m?.isConnected) draw(m); }, 60);
+    setTimeout(() => { if (pm?.m.isConnected) draw(pm.m, pm.km, false); }, 60);
   }, 'viewmenu-r');
-  if (m) draw(m);
+  if (pm) draw(pm.m, pm.km, true);
 }
 
 /** Scroll (one long column), one page at a time (each page snaps into view) or two pages side by side. */
@@ -804,8 +873,17 @@ function selectionBoxes(): Map<number, { x: number; y: number; w: number; h: num
   return out.size ? out : null;
 }
 
+/** Moves the focus into the selected text's pop-up, if one is open (false when none is). */
+function focusSelPop(): boolean {
+  const pop = document.querySelector<HTMLElement>('.selpop');
+  if (!pop || pop.contains(document.activeElement)) return false;
+  selPop?.focus();
+  return true;
+}
+let selPop: KeyMenu | null = null;
 function selectionPop() {
-  document.querySelector('.selpop')?.remove();
+  const had = document.querySelector('.selpop');
+  if (had && !closeMenu(had)) had.remove();
   if (!reading() || !state.activeDoc) return;
   const boxes = selectionBoxes(); if (!boxes) return;
   if (marking) { getSelection()?.removeAllRanges(); void highlight(boxes, HL[0][0]); return; }
@@ -821,9 +899,10 @@ function selectionPop() {
     <button class="press" data-more aria-haspopup="menu" aria-label="${t('More')}">${ICO('<circle cx="6" cy="12" r="1.2"/><circle cx="12" cy="12" r="1.2"/><circle cx="18" cy="12" r="1.2"/>')}</button>`;
   document.body.append(pop);
   Object.assign(pop.style, { left: `${Math.max(8, Math.min(end.right - pop.offsetWidth / 2, innerWidth - pop.offsetWidth - 8))}px`, top: `${end.bottom + 8 + pop.offsetHeight > innerHeight ? end.top - pop.offsetHeight - 8 : end.bottom + 8}px` });
-  const close = () => { pop.remove(); removeEventListener('pointerdown', out, true); };
-  const out = (e: Event) => { if (!pop.contains(e.target as Node)) close(); };
-  setTimeout(() => addEventListener('pointerdown', out, true), 0);
+  /* the focus stays in the text, so Shift and the arrows can still make the selection bigger; Esc closes it, and once
+     Shift is let go (or Tab is pressed) the focus goes into it, where Left, Right, Home and End go through its buttons */
+  const km = selPop = keyMenu(pop, { across: true, focus: false, close: () => { pop.remove(); if (selPop === km) selPop = null; } });
+  const close = () => km.close();
   pop.addEventListener('click', e => {
     const b = (e.target as HTMLElement).closest<HTMLElement>('button'); if (!b) return;
     if (b.dataset.copy !== undefined) { document.execCommand('copy'); close(); toast(t('Copied.')); return; }
@@ -849,12 +928,16 @@ async function sourceOf(boxes: Map<number, { x: number; y: number; w: number; h:
 function moreMenu(pop: HTMLElement, anchor: HTMLElement, closePop: () => void) {
   const text = selectedText() ?? getSelection()?.toString() ?? '';
   const boxes = selectionBoxes();
-  pop.querySelector('.selmore')?.remove();
+  const had = pop.querySelector('.selmore');
+  if (had) { if (!closeMenu(had)) had.remove(); return; }
   const m = document.createElement('div');
   m.className = 'menu selmore'; m.setAttribute('role', 'menu');
   m.innerHTML = `<button role="menuitem" data-m="write">${row('doc', t('Quote in a new document'), t('With the book and page'))}</button><button role="menuitem" data-m="sheet">${row('sheet', t('Into a spreadsheet'), t('Each line a row'))}</button><button role="menuitem" data-m="find">${row('search', t('Find in this file'), t('Every place it appears'))}</button>`;
   pop.append(m);
   Object.assign(m.style, { position: 'absolute', top: `${anchor.offsetTop + anchor.offsetHeight + 4}px`, right: '0' });
+  /* the arrows go through it; Esc closes it, back to More */
+  anchor.setAttribute('aria-expanded', 'true');
+  keyMenu(m, { anchor, close: () => { m.remove(); anchor.setAttribute('aria-expanded', 'false'); } });
   m.addEventListener('click', async e => {
     const it = (e.target as HTMLElement).closest<HTMLElement>('[data-m]')?.dataset.m; if (!it) return;
     closePop(); getSelection()?.removeAllRanges();
@@ -908,4 +991,11 @@ async function addNote(boxes: Map<number, { x: number; y: number; w: number; h: 
 async function keepInPdf(id: string, said: string) {
   const { commitDrawings } = await import('../draw/commit');
   if (await commitDrawings(id, 'editable', true)) toast(said);
+}
+
+/** The pages' new order when page `from` is dropped before page `to` (dropped on itself: no change). */
+export function dropOrder(n: number, from: number, to: number): number[] {
+  const order = range(0, n - 1).filter(x => x !== from);
+  order.splice(to > from ? to - 1 : to, 0, from);
+  return order;
 }

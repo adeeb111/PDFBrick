@@ -9,20 +9,21 @@ import { controller } from '../app/state';
 import { SHORTCUTS } from '../app/shortcuts';
 import { OCR_LANGS } from '../tools/optimize/ocr-langs';
 import { row } from '../ui/rows';
+import { intelligenceHtml, wireIntelligence } from '../ai/settings-ui';
 
 let root: HTMLElement;
 // one page, read top to bottom; the list on the left goes to each part
-const sections = (): [id: string, name: string][] => [['appearance', t('Appearance')], ['view', t('View and packs')], ['opening', t('Opening and saving')], ['search', t('Search')], ['privacy', t('Privacy and data')], ['performance', t('Performance')], ['ocr', t('OCR languages')], ['keys', t('Keyboard shortcuts')], ['about', t('About and licences')]];
+const sections = (): [id: string, name: string][] => [['appearance', t('Appearance')], ['view', t('View and packs')], ['opening', t('Opening and saving')], ['search', t('Search')], ['privacy', t('Privacy and data')], ['intelligence', t('Intelligence')], ['performance', t('Performance')], ['ocr', t('OCR languages')], ['keys', t('Keyboard shortcuts')], ['about', t('About and licences')]];
 const desktop = () => '__TAURI_INTERNALS__' in window;
 
 /** The OCR reader's language codes as the language tags Intl knows. */
-const OCR_TAG: Record<string, string> = { eng: 'en', chi_sim: 'zh-Hans', chi_tra: 'zh-Hant', hin: 'hi', spa: 'es', ara: 'ar', fra: 'fr', ben: 'bn', por: 'pt', rus: 'ru', urd: 'ur', ind: 'id', deu: 'de', jpn: 'ja', mar: 'mr', tel: 'te', tur: 'tr', tam: 'ta', vie: 'vi', kor: 'ko', ita: 'it' };
+const OCR_TAG: Record<string, string> = { eng: 'en', chi_sim: 'zh-Hans', chi_tra: 'zh-Hant', hin: 'hi', spa: 'es', ara: 'ar', fra: 'fr', ben: 'bn', por: 'pt', rus: 'ru', urd: 'ur', ind: 'id', deu: 'de', jpn: 'ja', mar: 'mr', tel: 'te', tur: 'tr', tam: 'ta', vie: 'vi', kor: 'ko', ita: 'it', pan: 'pa', fas: 'fa', tha: 'th', heb: 'he', ell: 'el', guj: 'gu', ori: 'or', mal: 'ml', kan: 'kn', sin: 'si', khm: 'km', lao: 'lo', mya: 'my', amh: 'am', kat: 'ka', hye: 'hy' };
 /** An OCR language named in the chosen language (the browser knows every language's name); English keeps the list's own
  *  names, and a name the browser cannot give stays English. */
 function ocrName(code: string, english: string) {
   const l = currentLang();
   if (l === 'en' || !OCR_TAG[code]) return english;
-  try { return new Intl.DisplayNames([l], { type: 'language' }).of(OCR_TAG[code]) ?? english; } catch { return english; }
+  try { const n = new Intl.DisplayNames([l], { type: 'language' }).of(OCR_TAG[code]) ?? english; return n.charAt(0).toLocaleUpperCase(l) + n.slice(1); } catch { return english; }
 }
 /** The key column: key names stay as they are on the keyboard, the words around them are translated. */
 function keyText(k: string) {
@@ -43,14 +44,17 @@ const KEPT: { id: string; ask: () => string; done: () => string; name: string; w
   { id: 'recent', ask: () => t('Clear the recent files?'), done: () => t('Recent files cleared.'), name: 'Recent files', what: 'The list of files you opened lately, on the start screen, and the fonts you used lately.', clear: async () => { (await import('../app/native')).clearRecent(); localStorage.removeItem('pdfbrick.recentFonts'); } },
   { id: 'pinned', ask: () => t('Clear the pinned tabs?'), done: () => t('Pinned tabs cleared.'), name: 'Pinned tabs', what: 'The files that open again each time PDFBrick starts (their names and places).', clear: async () => localStorage.removeItem('pdfbrick.pinned.v1') },
   { id: 'reader', ask: () => t('Clear the reading library?'), done: () => t('Reading library cleared.'), name: 'Reading library', what: 'The books you read, with their places, covers and progress; your study cards; the passages you collected; and the page you stopped at in each file.', clear: async () => { const s = await import('../reader/store'); for (const k of ['books', 'cards', 'clips'] as const) await s.clear(k); localStorage.removeItem('pdfbrick.lastpage'); } },
+  { id: 'research', ask: () => t('Clear Research?'), done: () => t('Research cleared.'), name: 'Research', what: 'Your sources, findings, review answers and the PDFs you added to Research. Documents that cite them keep their citations.', clear: async () => { await new Promise<void>(res => { const r = indexedDB.deleteDatabase('pdfbrick-research'); r.onsuccess = r.onerror = r.onblocked = () => res(); }); for (const k of ['pdfbrick.research.questions', 'pdfbrick.research.topic', 'pdfbrick.research.style']) localStorage.removeItem(k); } },
   { id: 'bricks', ask: () => t('Clear the bricks?'), done: () => t('Bricks cleared.'), name: 'Bricks', what: 'The drawings you saved by name to drop into other pages.', clear: async () => (await import('../draw/bricks')).clearBricks() },
   { id: 'logo', ask: () => t('Clear the saved logo?'), done: () => t('Saved logo cleared.'), name: 'Saved logo', what: 'The logo added to documents made from Word, PowerPoint and Excel files.', clear: async () => localStorage.removeItem('pdfbrick.logo') },
   { id: 'index', ask: () => t('Clear the folder search index?'), done: () => t('Folder search index cleared.'), name: 'Folder search index', what: 'The words read from files in the folders you search. The folders you chose stay.', clear: async () => (await import('../search/folders')).forgetIndex() },
   { id: 'story', ask: () => t('Clear the story?'), done: () => t('Story cleared.'), name: 'Story', what: 'The story you are making (scenes and their pictures).', clear: () => new Promise<void>(res => { const r = indexedDB.deleteDatabase('pdfbrick-story'); r.onsuccess = r.onerror = r.onblocked = () => res(); }) },
   { id: 'workflows', ask: () => t('Clear the saved workflows?'), done: () => t('Saved workflows cleared.'), name: 'Saved workflows', what: 'Your workflows, with the passwords of any Add password step in them.', clear: async () => { for (const k of ['pdfbrick.workflows', 'pdfbrick.workflows.offered']) localStorage.removeItem(k); } },
-  { id: 'watches', ask: () => t('Clear the watched folders?'), done: () => t('Watched folders cleared.'), name: 'Watched folders', what: 'The folders that run a workflow when files arrive, and where each file got to.', clear: async () => { (await import('../workflow/watch')).stop(); for (const k of ['pdfbrick.watches', 'pdfbrick.watch.journal']) localStorage.removeItem(k); } },
-  { id: 'runlog', ask: () => t('Clear the workflow run log?'), done: () => t('Workflow run log cleared.'), name: 'Workflow run log', what: 'Which files each workflow ran on, and how it went.', clear: async () => localStorage.removeItem('pdfbrick.runlog') },
+  { id: 'watches', ask: () => t('Clear the watched folders?'), done: () => t('Watched folders cleared.'), name: 'Watched folders', what: 'The folders that run a workflow when files arrive, and where each file got to.', clear: async () => { (await import('../workflow/watch')).clearWatches(); localStorage.removeItem('pdfbrick.watch.journal'); } },
+  { id: 'runlog', ask: () => t('Clear the workflow run log?'), done: () => t('Workflow run log cleared.'), name: 'Workflow run log', what: 'Which files each workflow ran on, and how it went.', clear: async () => (await import('../workflow/runlog')).clearRunLog() },
   { id: 'signature', ask: () => t('Clear the saved signature?'), done: () => t('Saved signature cleared.'), name: 'Saved signature', what: 'The signature you drew or typed, for signing again.', clear: async () => localStorage.removeItem('pdfbrick.signature') },
+  { id: 'checkrules', ask: () => t('Clear the check rules?'), done: () => t('Check rules cleared.'), name: 'Check rules', what: 'The rules you added in Inspect ▸ Before sending, with the text they look for.', clear: async () => localStorage.removeItem('pdfbrick.check.rules') /* check.ts RULES_KEY */ },
+  { id: 'collect', ask: () => t('Clear the remembered Collect columns?'), done: () => t('Collect columns cleared.'), name: 'Collect columns', what: 'The columns you chose in Inspect ▸ Collect, offered again next time.', clear: async () => { localStorage.removeItem('pdfbrick.collect.columns'); (await import('./collect')).forgetColumns(); } },
   { id: 'terminal', ask: () => t('Clear the Terminal files and history?'), done: () => t('Terminal files and history cleared.'), name: 'Terminal files and history', what: 'Files in ~ in the Terminal, the commands typed there, and the folders it can reach.', clear: async () => { for (const k of ['pdfbrick.terminal.history', 'pdfbrick.terminal.home', 'pdfbrick.terminal.mounts']) localStorage.removeItem(k); } },
 ];
 
@@ -64,6 +68,8 @@ export function mountSettings(el: HTMLElement) {
     if (el.closest('[data-update]')) { void import('../app/updates').then(m => m.checkForUpdates()); return; }
     if (el.closest('[data-news]')) { void import('../onboard/whatsnew').then(m => m.openNews()); return; }
     if (el.closest('[data-privacy]')) { void import('../onboard/privacy').then(m => m.showPrivacy()); return; }
+    /* (the same Default apps page: it lists .docx, .xlsx and .pptx beside .pdf) */
+    if (el.closest('[data-office-app]')) { void import('../app/native').then(m => m.pdfReader(true)); return; }
     if (el.closest('[data-reader]')) { void import('../app/native').then(m => m.pdfReader(true)); return; }
     if (el.closest('[data-learn]')) { void import('../onboard/lessons').then(m => m.openLessons()); return; }
     if (el.closest('[data-folders]')) { void import('../search/folders').then(m => m.openFolderSearch()); return; }
@@ -97,13 +103,15 @@ export function mountSettings(el: HTMLElement) {
 
 export function renderSettings() {
   // a change redraws the page: keyboard focus and scroll stay where they were
-  const was = document.activeElement as HTMLElement | null, scroller = root.querySelector<HTMLElement>('.settings main, .settings');
-  const top = scroller?.scrollTop ?? 0;
+  /* the page scrolls in its main part (the whole page on a narrow window): both are kept, since a selector list finds
+     the outer .settings first and the place in main was lost (choosing Intelligence ▸ Ask jumped back to the top) */
+  const was = document.activeElement as HTMLElement | null, scrollers = () => [root.querySelector<HTMLElement>('.settings main'), root.querySelector<HTMLElement>('.settings')];
+  const tops = scrollers().map(x => x?.scrollTop ?? 0);
   const keyOf = (e: HTMLElement | null) => e && root.contains(e) ? (e.dataset.key ? `[data-key="${e.dataset.key}"][data-v="${CSS.escape(e.dataset.v ?? '')}"]` : e.dataset.setview ? `[data-setview="${CSS.escape(e.dataset.setview)}"]` : e.hasAttribute('data-viewreset') ? '[data-viewreset]' : '') : '';
   const again = keyOf(was);
   draw();
   if (again) root.querySelector<HTMLElement>(again)?.focus({ preventScroll: true });
-  const sc = root.querySelector<HTMLElement>('.settings main, .settings'); if (sc) sc.scrollTop = top;
+  scrollers().forEach((x, i) => { if (x) x.scrollTop = tops[i]; });
 }
 
 /** Every setting back to how PDFBrick starts (asked first). Files, Recent, pinned files and the other things kept on this
@@ -143,7 +151,8 @@ function draw() {
     <div class="seg" role="radiogroup" aria-label="${esc(t(o.label))}">${o.opts.map(x =>
       `<button role="radio" data-key="${o.key}" data-v="${x.v}" aria-checked="${p[o.key] === x.v}">${esc(optLabel(x.label))}</button>`).join('')}</div></div>`;
   const opt = (k: string) => OPTIONS.find(o => o.key === k)!;
-  const mb = (n: number) => { const d = n < 10 * 1048576 ? 1 : 0; return `${(n / 1048576).toLocaleString(currentLang(), { minimumFractionDigits: d, maximumFractionDigits: d, useGrouping: false })} MB`; };
+  /* small files in kilobytes: two small PDFs open once showed as 0.0 MB */
+  const mb = (n: number) => { if (n < 1048576) return `${Math.max(n ? 1 : 0, Math.round(n / 1024)).toLocaleString(currentLang())} KB`; const d = n < 10 * 1048576 ? 1 : 0; return `${(n / 1048576).toLocaleString(currentLang(), { minimumFractionDigits: d, maximumFractionDigits: d, useGrouping: false })} MB`; };
   const keyRows = (rows: [string, string][]) => rows.map(([k, w]) => `<tr><td><kbd>${esc(keyText(k))}</kbd></td><td>${esc(t(w))}</td></tr>`).join('');
   const lang = state.prefs.lang ?? 'auto';
   root.innerHTML = `<div class="settings">
@@ -172,16 +181,18 @@ function draw() {
 
       <h1 class="packs-h" id="set-opening">${esc(t('Opening and saving'))}</h1>
       <div class="grid2">${seg(opt('openPdf'))}${seg(opt('suggestions'))}
-        ${desktop() ? `${seg(opt('explorerMenu'))}<div><p class="lbl">${esc(t('PDF reader'))}</p><p class="hint">${esc(t('Open PDFs in PDFBrick when you double-click them. Windows asks you to choose it in Default apps.'))}</p><button class="secondary press" data-reader>${esc(t('Make PDFBrick my PDF reader'))}</button></div>` : ''}</div>
+        ${desktop() ? `${seg(opt('explorerMenu'))}<div><p class="lbl">${esc(t('PDF reader'))}</p><p class="hint">${esc(t('Open PDFs in PDFBrick when you double-click them. Windows asks you to choose it in Default apps.'))}</p><button class="secondary press" data-reader>${esc(t('Make PDFBrick my PDF reader'))}</button></div><div><p class="lbl">${esc(t('Documents app'))}</p><p class="hint">${esc(t('Open Word, Excel and PowerPoint files in PDFBrick when you double-click them. Windows asks you to choose it for each type in Default apps.'))}</p><button class="secondary press" data-office-app>${esc(t('Make PDFBrick my documents app'))}</button></div>` : ''}</div>
 
       <h1 class="packs-h" id="set-search">${esc(t('Search'))}</h1>
       ${desktop() ? `<div><p class="lbl">${esc(t('Folders to search'))}</p><p class="hint">${esc(t('{key} finds words in the PDFs, Word, Excel and text files in folders you choose. Their words are kept on this PC only. Add or remove folders and update the index there.', { key: 'Ctrl+Shift+F' }))}</p><button class="secondary press" data-folders>${esc(t('Open folder search'))}</button></div>`
         : `<p class="hint">${esc(t('Searching folders on your PC is in the PDFBrick Windows app. Here, {key} finds words in the files you have open.', { key: 'Ctrl+F' }))}</p>`}
 
       <h1 class="packs-h" id="set-privacy">${esc(t('Privacy and data'))}</h1>
-      <p class="hint packs-hint">${esc(t('Nothing leaves this computer: no account, no uploads, no tracking. This is what PDFBrick keeps on it, and each can be cleared.'))} <button class="linkbtn" data-privacy>${esc(t('Privacy policy'))}</button></p>
+      <p class="hint packs-hint">${esc(state.prefs.aiMode === 'connected' ? t('No account, no uploads, no tracking. Only text you send to your AI provider leaves this computer, after you see it (Intelligence, below). This is what PDFBrick keeps on it, and each can be cleared.') : t('Nothing leaves this computer: no account, no uploads, no tracking. This is what PDFBrick keeps on it, and each can be cleared.'))} <button class="linkbtn" data-privacy>${esc(t('Privacy policy'))}</button></p>
       <div class="kept">${KEPT.filter(k => desktop() || !['index', 'watches', 'pinned'].includes(k.id)).map(k => `<div class="pack"><div><p class="lbl">${esc(t(k.name))}</p><p class="hint">${esc(t(k.what))}</p></div><button class="secondary press" data-clear="${k.id}">${esc(t('Clear'))}</button></div>`).join('')}
         <div class="pack"><div><p class="lbl">${esc(t('All settings'))}</p><p class="hint">${esc(t('Every choice on this page back to how PDFBrick starts. Files, Recent and pinned files are kept.'))}</p></div><button class="secondary press" data-resetall>${esc(t('Reset'))}</button></div></div>
+
+      ${intelligenceHtml()}
 
       <h1 class="packs-h" id="set-performance">${esc(t('Performance'))}</h1>
       <div><p class="lbl">${esc(t('Undo history'))}</p><p class="hint">${esc(t('How many earlier versions of each open file are kept for undo. Low memory keeps half, for a PC that slows down with large PDFs. The original and the last saved version are always kept. Open files take {size} now.', { size: mb(controller.memoryUsed()) }))}</p>
@@ -199,6 +210,8 @@ function draw() {
         ? t('PDFBrick {version} ({build}). Free and open source under the Apache 2.0 licence. Mention the build when you report a problem.', { version: __APP_VERSION__, build: __APP_BUILD__ })
         /* a build from a branch says so: a tester build is never taken for the release (PB-R1-012) */
         : t('PDFBrick {version}, tester build ({build}), not the published release. Free and open source under the Apache 2.0 licence. Mention the build when you report a problem.', { version: __APP_VERSION__, build: __APP_BUILD__ }))}</p>
+      <p class="hint">${esc(t('Microsoft, Windows, Word, Excel, PowerPoint and Office are trademarks of the Microsoft group of companies. They are named here only to say which files PDFBrick opens and saves. PDFBrick is not made, endorsed or sponsored by Microsoft.'))}</p>
       <div class="about-line">${desktop() ? `<button class="lnk" data-update>${esc(t('Check for updates'))}</button>` : ''}<button class="lnk" data-news>${esc(t("What's new"))}</button><button class="lnk" data-limits>${esc(t('Known limits'))}</button><button class="lnk" data-report>${esc(t('Report a problem'))}</button><button class="lnk" data-learn>${esc(t('Learn PDFBrick'))}</button><button class="lnk" data-url="https://github.com/adeeb111/PDFBrick/blob/main/LICENSE">${esc(t('Licence'))}</button><button class="lnk" data-url="https://github.com/adeeb111/PDFBrick/blob/main/THIRD-PARTY-NOTICES.md">${esc(t('Third-party notices'))}</button></div>
     </div></main></div>`;
+  wireIntelligence(root, renderSettings);
 }

@@ -18,5 +18,24 @@ describe('Report a problem', () => {
     expect(new URL(issueUrl('a&b', false)).searchParams.get('title')).toBe('a&b');
     expect(issueUrl('a', false)).toMatch(/^https:\/\/github\.com\/adeeb111\/PDFBrick\/issues\/new\?/);
   });
+  it('names a phone as a phone, not as the Mac or Linux its browser mentions', () => {
+    const was = Object.getOwnPropertyDescriptor(navigator, 'userAgent');
+    const as = (ua: string, touch = 5) => {
+      Object.defineProperty(navigator, 'userAgent', { value: ua, configurable: true });
+      Object.defineProperty(navigator, 'maxTouchPoints', { value: touch, configurable: true });
+      return systemLine();
+    };
+    try {
+      expect(as('Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.1 Mobile/15E148 Safari/604.1')).toContain(' · iPhone · ');
+      expect(as('Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Mobile Safari/537.36')).toContain(' · Android · ');
+      expect(as('Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.1 Safari/605.1.15')).toContain(' · iPad · ');
+      expect(as('Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.1 Safari/605.1.15', 0)).toContain(' · macOS · ');
+      expect(as('Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36', 0)).toContain(' · Windows 10 or 11 · ');
+      expect(as('Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36', 0)).toContain(' · Linux · ');
+    } finally {
+      delete (navigator as unknown as Record<string, unknown>).userAgent; delete (navigator as unknown as Record<string, unknown>).maxTouchPoints;
+      if (was && navigator.userAgent !== was.value) Object.defineProperty(navigator, 'userAgent', was);
+    }
+  });
   it("has notes for the coming version", () => { expect(NEWS['0.6.0'].length).toBeGreaterThan(3); });
 });

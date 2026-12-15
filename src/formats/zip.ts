@@ -7,21 +7,26 @@ import { t } from '../i18n/i18n';
 
 export interface ZipLimits { maxEntry?: number; maxTotal?: number; maxFiles?: number; want?: (name: string) => boolean }
 const MB = 1024 * 1024;
+/** The archive is over a limit (not damaged: it would unpack, to more than is safe). */
+export class TooBig extends Error {}
 
 export function safeUnzip(bytes: Uint8Array, o: ZipLimits = {}): Unzipped {
   const maxEntry = o.maxEntry ?? 256 * MB, maxTotal = o.maxTotal ?? 1024 * MB, maxFiles = o.maxFiles ?? 20000;
-  let total = 0, count = 0;
+  let total = 0, count = 0, seen = 0;
   // (fflate's own errors carry a code; ours do not, and keep their words)
   try { return unzipSync(bytes, {
     filter: f => {
+      /* every entry in the directory takes at least 46 bytes: a directory claiming more entries than fit in the file
+         (a zip64 end record says up to 4 billion) is damage, refused before it is walked for hours; found by tests/fuzz */
+      if (++seen * 46 > bytes.length) throw new Error(t('the file looks damaged or cut short'));
       if (o.want && !o.want(f.name)) return false;
-      if (++count > maxFiles) throw new Error(t('it holds more than {n} files', { n: maxFiles.toLocaleString('en-US') }));
+      if (++count > maxFiles) throw new TooBig(t('it holds more than {n} files', { n: maxFiles.toLocaleString('en-US') }));
       // packed data grows at most about 1,032 times when unpacked (stored data not at all), and cannot be bigger than
       // the file: sizes beyond that are a damaged directory, not a big file
       if (f.size > bytes.length || f.originalSize > (f.compression === 0 ? f.size : f.size * 1032 + 1024)) throw new Error(t('the file looks damaged or cut short (a part says it is bigger than the data packed for it)'));
-      if (f.originalSize > maxEntry) throw new Error(t('{name} would unpack to more than {mb} MB', { name: f.name, mb: Math.round(maxEntry / MB) }));
+      if (f.originalSize > maxEntry) throw new TooBig(t('{name} would unpack to more than {mb} MB', { name: f.name, mb: Math.round(maxEntry / MB) }));
       total += f.originalSize;
-      if (total > maxTotal) throw new Error(t('it would unpack to more than {mb} MB', { mb: Math.round(maxTotal / MB) }));
+      if (total > maxTotal) throw new TooBig(t('it would unpack to more than {mb} MB', { mb: Math.round(maxTotal / MB) }));
       return true;
     },
   }); } catch (e) { throw unzipError(e); }
@@ -41,7 +46,12 @@ export function parseSafeXml(text: string): Document {
   if (/<!ENTITY/i.test(text)) throw new Error(t('it declares its own XML entities, which PDFBrick does not read'));
   // an empty part reads as an empty document, as before; a part that is not well-formed (cut inside a tag, not XML at
   // all) is damage, said so, never an empty document or slide
-  const doc = new DOMParser().parseFromString(text.trim() ? text : '<x/>', 'application/xml');
+  // the declaration says nothing the parser needs (the text is already decoded), and some parsers refuse its
+  // single-quoted form, which files made by Python libraries and LibreOffice use
+  const body = text.replace(/^\uFEFF?\s*<\?xml\b[^?]*\?>/, '');
+  /* a part that is only its declaration was cut short: damage, as any other part that is not well-formed */
+  if (text.trim() && !body.trim()) throw new Error(t('part of it is damaged (not well-formed XML)'));
+  const doc = new DOMParser().parseFromString(body.trim() ? body : '<x/>', 'application/xml');
   if (doc.getElementsByTagName('parsererror').length) throw new Error(t('part of it is damaged (not well-formed XML)'));
   return doc;
 }

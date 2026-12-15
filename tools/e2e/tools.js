@@ -28,7 +28,7 @@ const list = byIds ? R.TOOLS.filter(t => arg.split(',').includes(t.id)) : R.TOOL
 for (const t of list) {
   await closeAll(); errs(); __native.length = 0;
   // back to the bill, in the Tools workspace, nothing selected
-  for (const d of S.controller.list()) if (d.id !== bill && !S.controller.isDirty(d.id)) await A.closeDoc(d.id);
+  for (const d of S.controller.list()) if (d.id !== bill && !S.controller.isDirty(d.id)) await closeQuiet(A, d.id);
   A.switchDoc(bill); S.state.workspace = 'tools'; S.state.atStart = false; S.refresh('chrome', 'workspace'); await frames(3);
   const toastsBefore = $$('.toast').length;
   const c = await cost(async () => { A.runTool(t.id); await sleep(WAIT); }, 100);

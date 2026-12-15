@@ -38,7 +38,11 @@ function importRecent(): Promise<void> {
   })();
 }
 
-/** Reads files by path. Files that are missing or unreadable are reported and skipped (left out of Recent too);
+/** How long a file may take to read or write before the folder is said not to answer: generous, for a slow PC and a
+ *  large file on a slow network. */
+const READ_LIMIT_MS = 5 * 60_000, SAVE_LIMIT_MS = 10 * 60_000;
+const notAnswering = () => t('The folder is not answering. It may be a network or cloud folder that is offline.');
+/** Reads files by path. Files that are missing or unreadable are reported and skipped (one that is gone leaves Recent too; one that is only in use or out of reach stays);
  *  `quiet`: only skipped, for a caller that says it itself. */
 export async function readPaths(paths: string[], quiet = false): Promise<Picked[]> {
   await importRecent();
@@ -46,9 +50,11 @@ export async function readPaths(paths: string[], quiet = false): Promise<Picked[
   for (const path of paths) {
     try {
       const t = ticket();
-      const buf = await invoke<ArrayBuffer>('read_file', { path, ticket: t });
+      /* (a network or cloud folder that stopped answering: said after 5 minutes, never a tab that waits for ever) */
+      const { within, TimeLimit } = await import('../core/time-limit');
+      const buf = await within(invoke<ArrayBuffer>('read_file', { path, ticket: t }), READ_LIMIT_MS, 'Reading the file').catch(e => { throw e instanceof TimeLimit ? new Error(notAnswering()) : e; });
       out.push({ name: baseName(path), bytes: new Uint8Array(buf), path, stamp: await takeStamp(t) });
-    } catch (e) { if (!quiet) { toast(`${baseName(path)}: ${fromDesktop(e)}`, 'bad'); forgetRecent(path); } }
+    } catch (e) { if (!quiet) { toast(`${baseName(path)}: ${fromDesktop(e)}`, 'bad'); if (/was not found/.test(String((e as Error)?.message ?? e))) forgetRecent(path); } }
   }
   return out;
 }
@@ -67,10 +73,19 @@ const enc = (s: string) => encodeURIComponent(s);
 /** Writes back to a PDF opened from that path. The app writes beside it, reads it back, then swaps it in. `stamp`:
  *  the file as this tab last read or wrote it; when the file is no longer that, nothing is written (CHANGED). Returns
  *  the stamp of the file now written. */
-export async function saveToPath(path: string, bytes: Uint8Array, overwrite = false, stamp?: string): Promise<string | undefined> {
+export async function saveToPath(path: string, bytes: Uint8Array, overwrite = false, stamp?: string, previous?: string): Promise<string | undefined> {
   const { invoke } = await import('@tauri-apps/api/core');
-  const now = await invoke<string | null>('save_to', bytes, { headers: { 'x-path': enc(path), ...(overwrite ? { 'x-force': '1' } : {}), ...(stamp ? { 'x-stamp': stamp } : {}) } });
+  const { within, TimeLimit } = await import('../core/time-limit');
+  /* (the save is not stopped, it cannot be: the person is told it has not finished, and may save again or elsewhere) */
+  const now = await within(invoke<string | null>('save_to', bytes, { headers: { 'x-path': enc(path), ...(overwrite ? { 'x-force': '1' } : {}), ...(stamp ? { 'x-stamp': stamp } : {}), ...(previous ? { 'x-previous': enc(previous) } : {}) } }), SAVE_LIMIT_MS, 'Saving')
+    .catch(e => { throw e instanceof TimeLimit ? new Error(t('The save has not finished after 10 minutes: {reason} Save as to keep the work somewhere else.', { reason: notAnswering() })) : e; });
   return now ?? undefined;
+}
+/** A file the person chose before (opened or saved with Save as), made writable again (Rebuild writes the same files):
+ *  its stamp now, or null when it may not be written (not chosen by the person, gone, or a type not saved in place). */
+export async function allowAgain(path: string): Promise<string | null> {
+  if (!isTauri()) return null;
+  try { const t = ticket(); return (await invoke<boolean>('allow_again', { path, ticket: t })) ? (await takeStamp(t)) ?? '' : null; } catch { return null; }
 }
 /** The error Save gives when another program changed the file after PDFBrick opened it. */
 export const changedElsewhere = (e: unknown) => String((e as Error)?.message ?? e).startsWith('CHANGED:');
@@ -88,19 +103,60 @@ export async function saveAsPath(name: string, bytes: Uint8Array, dir?: string, 
   return chosen;
 }
 
+/** A place and type picked in a Save as dialog that offered more than one type (pickSave): the file is made after. */
+export type Place = { token: string; kind: SaveKind; path: string };
+/** Save as with every type this work can be saved as, the suggested one first: the person picks the place and the type
+ *  in one dialog, as Word does. Null when they cancelled. Nothing is written until writePlace. */
+export async function pickSave(name: string, kinds: SaveKind[], dir?: string): Promise<Place | null> {
+  const { invoke } = await import('@tauri-apps/api/core');
+  return invoke<Place | null>('pick_save', new Uint8Array(), { headers: { 'x-name': enc(name), 'x-kinds': kinds.join(','), ...(dir ? { 'x-dir': enc(dir) } : {}) } });
+}
+/** A place from pickSave that will not be filled (the person stopped, or the file could not be made). */
+export async function forgetPlace(place: Place): Promise<void> {
+  try { const { invoke } = await import('@tauri-apps/api/core'); await invoke('forget_pick', { token: place.token }); } catch { /* it expires anyway */ }
+}
+/** Writes the file for a place from pickSave (each place is used once). Returns the path written. */
+export async function writePlace(place: Place, bytes: Uint8Array, got?: { stamp?: string }): Promise<string> {
+  const { invoke } = await import('@tauri-apps/api/core');
+  const tk = got ? ticket() : '';
+  const path = await invoke<string>('save_picked', bytes, { headers: { 'x-pick': place.token, ...(tk ? { 'x-ticket': tk } : {}) } });
+  if (got) got.stamp = await takeStamp(tk);
+  return path;
+}
 /** A file made here (Save as Word, PowerPoint, Excel or CSV, a converted copy): in the desktop app the person picks where
  *  it goes, as for a PDF; in a browser it is downloaded. These once went quietly to Downloads with no word (PB-R1-004).
  *  Returns the path written, 'download', or null when the person cancelled. */
-export async function keepFile(name: string, bytes: Uint8Array, mime: string): Promise<string | 'download' | null> {
+export async function keepFile(name: string, bytes: Uint8Array, mime: string, failed?: () => void): Promise<string | 'download' | null> {
   if (!isTauri()) { (await import('./dom')).download(name, bytes, mime); return 'download'; }
   const ext = (name.split('.').pop() ?? '').toLowerCase();
   /* a picture, Markdown, text or an attachment taken out of a PDF keeps its own ending ('file') */
   const kind: SaveKind = (['pdf', 'docx', 'pptx', 'xlsx', 'csv', 'zip'] as const).find(k => k === ext) ?? 'file';
   // a failure (no right to that folder, the name taken) is said here, never left silent
   try { return await saveAsPath(name, bytes, undefined, kind); }
-  catch (e) { toast(t('Not saved: {reason}', { reason: fromDesktop(e) }), 'bad'); return null; }
+  catch (e) { toast(t('Not saved: {reason}', { reason: fromDesktop(e) }), 'bad'); failed?.(); return null; }
 }
 
+// ---------------------------------------------------------------- shared through a cloud folder
+/** The file's stamp on disk now (only for a file opened here); undefined outside the desktop app or when unknown. */
+export async function fileStamp(path: string): Promise<string | undefined> {
+  if (!isTauri()) return undefined;
+  try { return (await invoke<string | null>('file_stamp', { path })) ?? undefined; } catch { return undefined; }
+}
+/** Who has the file open in Word, Excel or PowerPoint (their owner file beside it), if anyone. */
+export async function fileOwner(path: string): Promise<string | undefined> {
+  if (!isTauri()) return undefined;
+  try { return (await invoke<string | null>('file_owner', { path })) ?? undefined; } catch { return undefined; }
+}
+/** Leaves PDFBrick's own owner file beside it (so Office users see who has it open), and takes it away again. */
+export async function claimFile(path: string, who: string): Promise<boolean> { if (!isTauri()) return false; try { return await invoke<boolean>('claim_file', { path, who }); } catch { return false; } }
+export async function releaseFile(path: string, who: string): Promise<void> { if (!isTauri()) return; try { await invoke('release_file', { path, who }); } catch { /* nothing to take away */ } }
+/** Writes the work beside the file, under `name` (made unique); returns the path written and its stamp. */
+export async function saveBeside(path: string, name: string, bytes: Uint8Array): Promise<{ path: string; stamp: string }> {
+  const { invoke } = await import('@tauri-apps/api/core');
+  const got = await invoke<string>('save_beside', bytes, { headers: { 'x-path': enc(path), 'x-name': enc(name) } });
+  const [p, st] = got.split('\n');
+  return { path: p, stamp: st };
+}
 /** A file's real full path (links, .. and mapped drives worked out), lower case, so two spellings of one file are
  *  known as one (a file the page may not read gets its spelled-out full path instead); null outside the desktop app. */
 export async function fileKey(path: string): Promise<string | null> {
@@ -114,8 +170,11 @@ export interface RecentFile { name: string; path: string; at: number }
 const RKEY = 'pdfbrick.recent.v1';
 
 export function recentFiles(): RecentFile[] {
-  try { return (JSON.parse(localStorage.getItem(RKEY) || '[]') as RecentFile[]).filter(r => r && r.path && r.name); }
-  catch { return []; }
+  /* (a damaged entry, whose path or name is not text, is skipped: comparing paths would throw on it) */
+  try {
+    const list: unknown = JSON.parse(localStorage.getItem(RKEY) || '[]');
+    return Array.isArray(list) ? list.filter((r): r is RecentFile => !!r && typeof r === 'object' && typeof r.path === 'string' && !!r.path && typeof r.name === 'string' && !!r.name).map(r => ({ name: r.name, path: r.path, at: Number.isFinite(r.at) ? r.at : 0 })) : [];
+  } catch { return []; }
 }
 /** Windows paths are one file whatever the case of their letters and the way of their slashes. */
 const samePath = (p: string) => p.replace(/\//g, '\\').toLowerCase();
@@ -131,13 +190,13 @@ export function forgetRecent(path: string) { storeRecent(recentFiles().filter(r 
 export function clearRecent() { storeRecent([]); }
 
 // ---------------------------------------------------------------- right-click menu
-type Mode = 'open' | 'combine' | 'convert';
+type Mode = 'open' | 'combine' | 'convert' | 'studio';
 let batch: { mode: Mode; paths: string[]; timer: number } | null = null;
 
 /** Explorer starts one PDFBrick per selected file; each hands its file to the open window. Files
  *  arriving within a moment of each other are treated as one selection. */
 function gather(args: string[], handle: (mode: Mode, paths: string[]) => void) {
-  const mode: Mode = args.includes('--combine') ? 'combine' : args.includes('--convert') ? 'convert' : 'open';
+  const mode: Mode = args.includes('--combine') ? 'combine' : args.includes('--convert') ? 'convert' : args.includes('--studio') ? 'studio' : 'open';
   const paths = args.filter(a => !a.startsWith('--'));
   if (!paths.length) return;
   if (batch && batch.mode !== mode) { clearTimeout(batch.timer); const b = batch; batch = null; handle(b.mode, b.paths); }
@@ -173,6 +232,12 @@ export async function pdfReader(settings: boolean): Promise<boolean> {
   catch (e) { if (settings) toast(t('Windows settings could not be opened: {reason}', { reason: String(e) }), 'bad'); return false; }
 }
 
+/** Shows a saved file picked out in its folder (Explorer, Finder or the file manager). */
+export async function showInFolder(path: string) {
+  if (!isTauri()) return;
+  try { await invoke('show_in_folder', { path }); } catch (e) { toast(String(e), 'bad'); }
+}
+
 /** Opens a web or mail link from a PDF in the browser (asked first by the caller). */
 export async function openPdfLink(url: string) {
   if (!isTauri()) { window.open(url, '_blank', 'noopener,noreferrer'); return; }
@@ -184,7 +249,6 @@ export async function openPdfLink(url: string) {
 export const DESKTOP_SAYS = () => [
   t('The file was not found. It may have been moved or deleted.'),
   t('PDFBrick does not open this type of file.'),
-  t('PDFBrick does not open web pages directly. Use Tools, HTML to PDF to make a PDF of one.'),
   t('What would be written is not a complete file, so nothing was saved.'),
   t('What would be written is not a complete PDF, so nothing was saved.'),
   t('PDFBrick opens only files you choose. Open it with Open, or drag it onto the window.'),

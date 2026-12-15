@@ -73,7 +73,8 @@ describe('Certificate signing', () => {
     const certified = { ...s, mdp: 1, changedAfter: true, coversAll: false };
     expect(judge(certified)).toMatchObject({ verdict: 'bad', result: 'Changed against the signer\u2019s rule' });
     expect(checks(certified)).toContain('Signer allowed after signing: no changes');
-    expect(judge({ ...s, mdp: 2, changedAfter: true }).result).toBe('Intact, with notes');
+    /* (what changed is not checked against the rule, so it is not called intact) */
+    expect(judge({ ...s, mdp: 2, changedAfter: true })).toMatchObject({ verdict: 'warn', result: 'Changed since it was signed' });
   });
 
   it('notices a change to signed bytes', async () => {
@@ -129,5 +130,17 @@ describe('a signed file carried inside another', () => {
     const { judge } = await import('../src/secure/sig-words');
     expect(sigs.length).toBeGreaterThan(0);
     for (const x of sigs) expect(judge(x).verdict).toBe('bad');
+  }, 30_000);
+});
+
+describe('signature field names', () => {
+  it('each signature gets a field name of its own, even beside a field already called Signature 1', async () => {
+    const id = readIdentity(F('signer-aes.p12'), 'test-only');
+    const d = await PDFDocument.create(), p = d.addPage();
+    d.getForm().createTextField('Signature 1').addToPage(p, { x: 10, y: 10, width: 100, height: 20 });
+    const once = await signPdf(await d.save(), id), twice = await signPdf(once, id);
+    const names = (await PDFDocument.load(twice)).getForm().getFields().map(f => f.getName());
+    expect(names).toEqual(['Signature 1', 'Signature 2', 'Signature 3']);
+    expect((await checkSignatures(twice)).every(s => s.digestOk && s.signatureOk)).toBe(true);
   }, 30_000);
 });

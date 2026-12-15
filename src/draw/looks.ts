@@ -22,7 +22,7 @@ export const LOOKS: Look[] = [
 const HAND = "'PDFBrick Hand', 'Ink Free', 'Segoe Print', 'Comic Sans MS', cursive";
 let fontReady: Promise<void> | null = null;
 /** Loads the hand-writing font once (from the app's own files; nothing goes out). */
-export function loadHand(): Promise<void> {
+function loadHand(): Promise<void> {
   if (fontReady) return fontReady;
   fontReady = (async () => {
     try {
@@ -111,7 +111,8 @@ export async function drawLook(page: DPage, W: number, H: number, look: Look, sc
       const col = ink(p.stroke);
       // a filled outline (a diamond) is coloured the way boxes are in this look
       const pf = p.fill ? (look.colour === 'fill' ? soft(p.fill !== '#FFFFFF' ? p.fill : p.stroke, 0.18) : look.colour === 'keep' ? soft(p.fill, 0.35) : null) : null;
-      if (pf) { c.beginPath(); p.pts.forEach((q, i) => (i ? c.lineTo(q.x, q.y) : c.moveTo(q.x, q.y))); c.closePath(); c.fillStyle = pf; c.fill(); }
+      /* (its holes cut out, as on screen) */
+      if (pf) { c.beginPath(); for (const ring of [p.pts, ...(p.holes ?? [])]) { ring.forEach((q, i) => (i ? c.lineTo(q.x, q.y) : c.moveTo(q.x, q.y))); c.closePath(); } c.fillStyle = pf; c.fill(p.holes?.length ? 'evenodd' : 'nonzero'); }
       line(p.pts, col, Math.min(p.sw, 4), p.dash);
       if (p.arrowEnd && p.pts.length > 1) head(p.pts[p.pts.length - 2], p.pts[p.pts.length - 1], col, Math.min(p.sw, 3));
       if (p.arrowStart && p.pts.length > 1) head(p.pts[1], p.pts[0], col, Math.min(p.sw, 3));

@@ -62,7 +62,7 @@ RUN.update({
   'crop': [PDFIUM_BG, COPY, UNDO],
   'fill-form': [('check', 'Answers are checked before saving: needed ones, numbers and emails.'), ('file', 'The form stays fillable after you save.')],
   'compare': [PDFIUM_BG, ('file', 'Reads both files; neither is changed.')],
-  'office-to-pdf': [('bg', 'Office or LibreOffice works in the background, offline.'), ('file', 'The PDF opens in a new tab. Your file is not changed.')],
+  'office-to-pdf': [('bg', 'Office works in the background, offline. Without it, PDFBrick lays the file out.'), ('file', 'The PDF opens in a new tab. Your file is not changed.')],
 })
 FAIL.update({
   'pdf-to-excel': [('"No text was found"', 'The PDF is a scan. Run Make searchable (OCR) first.'),
@@ -82,6 +82,6 @@ FAIL.update({
                 ('"Only signature fields"', 'Those are signed, not typed into: use Sign.')],
   'compare': [('Every word marked changed', 'One file is a scan with no text. Run OCR on both.'),
               ('"Open the second PDF too"', 'Open both files, or compare with an earlier version from Time Machine.')],
-  'office-to-pdf': [('"Was not converted"', 'Microsoft Office or LibreOffice must be installed on the PC.'),
-                    ('Not on the website', 'It needs the PDFBrick Windows app, which uses Office on your PC.')],
+  'office-to-pdf': [('"Was not converted"', 'Old .doc, .ppt and .xls files need Office or LibreOffice on the PC.'),
+                    ('Looks a little different', 'PDFBrick laid it out. Office or LibreOffice gives an exact match.')],
 })

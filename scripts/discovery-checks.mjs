@@ -8,14 +8,15 @@ import { parseToolLesson, readToolLessons } from './tool-lessons.mjs';
 
 test('unchanged content keeps its date when another release is reviewed', () => {
   const previous = {};
-  contentDate('tools/merge.html', 'Merge selected pages.', '2026-12-02', {}, previous);
+  contentDate('tools/merge.html', 'Merge selected pages.', '2026-12-02', {}, previous, '2026-12-02');
   const next = {};
   assert.equal(contentDate('tools/merge.html', 'Merge selected pages.', '2026-12-09', previous, next), '2026-12-02');
 });
-test('a substantive tool-method change gets the provided review date', () => {
+test('a substantive change gets the later of its own day and the review date', () => {
   const previous = {};
-  contentDate('ocr', 'One OCR language.', '2026-12-02', {}, previous);
-  assert.equal(contentDate('ocr', 'Two OCR languages.', '2026-12-09', previous, {}), '2026-12-09');
+  contentDate('ocr', 'One OCR language.', '2026-12-02', {}, previous, '2026-12-02');
+  assert.equal(contentDate('ocr', 'Two OCR languages.', '2026-12-09', previous, {}, '2026-12-05'), '2026-12-09');
+  assert.equal(contentDate('ocr', 'Two OCR languages.', '2026-12-02', previous, {}, '2026-12-06'), '2026-12-06');
 });
 test('review labels, release labels and Windows newlines are not content changes', () => {
   const before = 'PDFBrick 1.0.0\r\nReviewed <time datetime="2026-12-02">2 December 2026</time>';
@@ -23,11 +24,12 @@ test('review labels, release labels and Windows newlines are not content changes
   assert.equal(normalizeContent(before), normalizeContent(after));
 });
 const facts = { released_version: '1.0.0', release_status: 'stable release' };
-const release = { tag_name: 'v1.0.0', draft: false, prerelease: false, published_at: '2026-12-02T23:59:09Z', assets: [{ name: 'PDFBrick-Setup.exe', state: 'uploaded', browser_download_url: 'https://github.com/adeeb111/PDFBrick/releases/download/v1.0.0/PDFBrick-Setup.exe' }] };
+const release = { tag_name: 'v1.0.0', draft: false, prerelease: false, published_at: '2026-12-02T23:59:09Z', assets: [{ name: 'PDFBrick-Setup.exe', state: 'uploaded', browser_download_url: 'https://github.com/adeeb111/PDFBrick/releases/download/v1.0.0/PDFBrick-Setup.exe' }, { name: 'PDFBrick-Setup.exe.sha256', state: 'uploaded' }] };
 test('stable release facts require a published uploaded installer', () => {
   assert.deepEqual(releaseProblems(facts, release), []);
   assert.ok(releaseProblems(facts, { ...release, draft: true }).length);
   assert.ok(releaseProblems(facts, { ...release, assets: [] }).length);
+  assert.ok(releaseProblems(facts, { ...release, assets: release.assets.slice(0, 1) }).length);
   assert.ok(releaseProblems(facts, { ...release, prerelease: true }).length);
   assert.ok(releaseProblems(facts, { ...release, tag_name: 'v1.1.0' }).length);
 });

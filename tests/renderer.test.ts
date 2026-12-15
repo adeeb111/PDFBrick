@@ -26,6 +26,20 @@ describe('Renderer', () => {
   });
   afterEach(() => { vi.useRealTimers(); vi.restoreAllMocks(); });
 
+  it('a crashed engine is started again, the open document reloaded, and the page drawn', async () => {
+    const r = new Renderer();
+    await r.sync('d', 1, new Uint8Array([1, 2, 3]));
+    let first = true;
+    engine.renderPage.mockImplementation(() => task(first ? (first = false, Promise.reject(new Error('RuntimeError: unreachable'))) : Promise.resolve(new Blob(['x']))));
+    const opens = engine.openDocumentBuffer.mock.calls.length;
+    await expect(r.page('d', 0, 1)).resolves.toMatch(/^blob:/);
+    expect(engine.openDocumentBuffer.mock.calls.length).toBe(opens + 1);
+    /* (a bad page is not a crash: it is said, not restarted) */
+    engine.renderPage.mockImplementation(() => task(Promise.reject(new Error('Page 9 is not in this document'))));
+    await expect(r.page('d', 1, 1)).rejects.toThrow(/Page 9/);
+    expect(engine.openDocumentBuffer.mock.calls.length).toBe(opens + 1);
+  });
+
   it('closes a document after a time limit when an engine call never ends', async () => {
     const r = new Renderer();
     await r.sync('a', 1, new Uint8Array([1]));
@@ -91,5 +105,16 @@ describe('Renderer', () => {
     /* a normal page keeps the scale asked, even at 400% on a sharp screen */
     await r.page('a', 2, 4 * (96 / 72) * 2);
     expect(scaleOf(2)).toBe(4 * (96 / 72) * 2);
+  });
+
+  it('sends the engine a file that is its whole buffer as it is, and only the file of a view into a larger one', async () => {
+    const r = new Renderer(), whole = new Uint8Array([1, 2, 3]);
+    await r.sync('w', 1, whole);
+    expect(engine.openDocumentBuffer.mock.lastCall![0].content).toBe(whole.buffer);
+    const view = new Uint8Array([9, 1, 2, 3, 9]).subarray(1, 4);
+    await r.withDoc(view, async () => 0);
+    const sent = engine.openDocumentBuffer.mock.lastCall![0].content as ArrayBuffer;
+    expect(sent).not.toBe(view.buffer);
+    expect([...new Uint8Array(sent)]).toEqual([1, 2, 3]);
   });
 });

@@ -1,0 +1,1 @@
+import{c as s}from"./chunk-NTCTYEPC.js";import"./chunk-SBRLHIXV.js";var a=async o=>await s().books?.isBook(o)??!1,e=async(o,k)=>await s().books?.readBook(o,k)??[],r=async(o,k,n)=>await s().books?.askBooks(o,k,n)??null;export{r as askBooks,a as isBook,e as readBook};

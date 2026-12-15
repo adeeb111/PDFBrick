@@ -3,6 +3,11 @@
 // and can be copied as plain text into a ticket or a mail. The original file is never written to.
 
 import { t, tn, currentLang } from '../i18n/i18n';
+import { holdOpenedLines, letGo, type Hold } from '../app/toast-hold';
+
+/* each import's held lines, by its passport */
+const holds = new WeakMap<object, Hold>();
+const showNow = (lines: string[]) => void import('../app/dom').then(({ toast }) => { for (const m of lines) toast(m); });
 
 export interface Passport {
   id: string; file: string; kind: string; size: number; at: number;
@@ -21,7 +26,9 @@ const MAX = 60;
 
 let made = 0;
 export function newPassport(f: { name: string; bytes: Uint8Array }, kind: string): Passport {
-  return { id: `P${Date.now().toString(36)}-${++made}`, file: f.name, kind, size: f.bytes.length, at: Date.now(), into: '', facts: [], imported: [], left: [], notes: [], bytes: f.bytes };
+  const p: Passport = { id: `P${Date.now().toString(36)}-${++made}`, file: f.name, kind, size: f.bytes.length, at: Date.now(), into: '', facts: [], imported: [], left: [], notes: [], bytes: f.bytes };
+  holds.set(p, holdOpenedLines(showNow));
+  return p;
 }
 
 export function keepPassport(p: Passport) {
@@ -32,13 +39,17 @@ export function keepPassport(p: Passport) {
   list.forEach((x, i) => { const n = x.bytes?.length ?? 0; if (i >= 8 || kept + n > 64 * 1024 * 1024) delete x.bytes; else kept += n; });
   list.splice(MAX);
   document.dispatchEvent(new CustomEvent('pdfbrick-passport'));
-  if (!p.failed && p.into) void note(p);
+  const said = letGo(holds.get(p)); holds.delete(p);
+  if (!p.failed && p.into) void note(p, said);
+  /* (a file that did not open: what was said while reading it is shown as it was) */
+  else if (said.length) showNow(said);
 }
 
 /** After an import, one short line saying what the file became, with a way to its passport. */
-async function note(p: Passport) {
+async function note(p: Passport, said: string[] = []) {
   const [{ toast }, { showImports }] = await Promise.all([import('../app/dom'), import('../workspaces/inspect')]);
-  const opened = t('{name} opened as {what}.', { name: p.file, what: p.into.replace(/^(A|The) /, w => w.toLowerCase()) });
+  /* the reader's own words when it said what opened (they say more: "3 events opened in Sheets"), else the plain line */
+  const opened = said.length ? said.join(' ') : t('{name} opened as {what}.', { name: p.file, what: p.into.replace(/^(A|The) /, w => w.toLowerCase()) });
   toast(p.left.length ? `${opened} ${t('Some parts were left out ({n}).', { n: p.left.length })}` : opened, 'ok', { label: t('See what came in'), run: () => showImports(p.id) });
 }
 

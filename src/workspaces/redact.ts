@@ -5,15 +5,19 @@ import { backCrumb } from '../app/nav';
 import { controller, renderer, state, refresh } from '../app/state';
 import { esc, toast } from '../app/dom';
 import { redact, type Marks, type Box } from '../secure/redact';
+import type { Store } from '../secure/redact-forget';
+import { drawings } from '../draw/store';
+import { isEmpty } from '../draw/model';
 import { t, tn } from '../i18n/i18n';
 
-const PATTERNS: [string, string, string][] = [
+export const PATTERNS: [string, string, string][] = [
   ['', 'Words I type', ''],
   ['email', 'E-mail addresses', '[\\w.+-]+@[\\w-]+(\\.[\\w-]+)+'],
   ['ipv4', 'IPv4 addresses', '\\b(?:\\d{1,3}\\.){3}\\d{1,3}(?:/\\d{1,2})?\\b'],
-  ['ipv6', 'IPv6 addresses', '\\b(?:[0-9a-fA-F]{1,4}:){2,7}[0-9a-fA-F]{0,4}\\b'],
+  /* full and compressed forms (fe80::1, ::1, 2001:db8::, ::ffff:192.0.2.1), never a piece of a longer one */
+  ['ipv6', 'IPv6 addresses', '(?<![\\w:])(?:(?:[0-9a-fA-F]{1,4}:){7}[0-9a-fA-F]{1,4}|(?:[0-9a-fA-F]{1,4}:){1,6}:[0-9a-fA-F]{1,4}|(?:[0-9a-fA-F]{1,4}:){1,5}(?::[0-9a-fA-F]{1,4}){1,2}|(?:[0-9a-fA-F]{1,4}:){1,4}(?::[0-9a-fA-F]{1,4}){1,3}|(?:[0-9a-fA-F]{1,4}:){1,3}(?::[0-9a-fA-F]{1,4}){1,4}|(?:[0-9a-fA-F]{1,4}:){1,2}(?::[0-9a-fA-F]{1,4}){1,5}|[0-9a-fA-F]{1,4}:(?::[0-9a-fA-F]{1,4}){1,6}|::(?:ffff(?::0{1,4})?:)?(?:\\d{1,3}\\.){3}\\d{1,3}|:(?::[0-9a-fA-F]{1,4}){1,7}|(?:[0-9a-fA-F]{1,4}:){1,7}:)(?![\\w:]|\\.\\d)'],
   ['mac', 'MAC addresses', '\\b[0-9A-Fa-f]{2}(?:[:-][0-9A-Fa-f]{2}){5}\\b'],
-  ['phone', 'Phone numbers', '(?:\\+?\\d{1,3}[\\s.-]?)?\\(?\\d{3}\\)?[\\s.-]?\\d{3}[\\s.-]?\\d{4}\\b'],
+  ['phone', 'Phone numbers', '(?<![\\w+])(?:\\+?\\d{1,3}[\\s.-]?)?\\(?\\d{3}\\)?[\\s.-]?\\d{3}[\\s.-]?\\d{4}\\b'],
   ['card', 'Card-like numbers', '\\b(?:\\d[ -]?){13,19}\\b'],
   ['imsi', 'IMSI / IMEI numbers', '\\b\\d{15}\\b'],
 ];
@@ -102,7 +106,8 @@ export async function openRedact() {
       const { looseCount, foundElsewhere, cleanedByRedact } = await import('../secure/find-elsewhere');
       const missed: number[] = [];
       if (q) for (let i = 0; i < rev.pageCount; i++) if (looseCount(await renderer.pageText(key, i), q) > (hitsOn.get(i) ?? 0)) missed.push(i + 1);
-      const found = q ? await foundElsewhere(rev.bytes, q).catch(() => []) : [], ours = cleanedByRedact();
+      /* (the pattern chosen too: Redact takes its matches out of those places as well) */
+      const found = await foundElsewhere(rev.bytes, [...(re ? [re] : []), ...(q ? [q] : [])]).catch(() => []), ours = cleanedByRedact();
       const cleaned = found.filter(p => ours.includes(p)), elsewhere = found.filter(p => !ours.includes(p));
       const more = [
         missed.length ? tn(missed.length, 'On page {pages} the words also appear split over two lines or with joined letters, which could not be marked: mark those by hand.', 'On pages {pages} the words also appear split over two lines or with joined letters, which could not be marked: mark those by hand.', { pages: missed.slice(0, 8).join(', ') }) : '',
@@ -117,11 +122,27 @@ export async function openRedact() {
       if (!await ask(t('Redact for good? The marked content is removed from the file, not just covered. Undo works until you close the file.'))) return;
       b.textContent = t('Redacting…'); (b as HTMLButtonElement).disabled = true;
       try {
-        const res = await redact(renderer, rev.bytes, new Map([...marks].filter(([, v]) => v.length)), strong, wanted);
-        if (!res.passed) { toast(t('The check found text that was not removed, so the file was not changed. Try the strongest mode.'), 'bad'); b.textContent = t('Redact'); (b as HTMLButtonElement).disabled = false; showChecks(res.checks, false); return; }
-        await controller.apply(id, { kind: 'redact', label: t('Redacted'), run: async () => res.out });
+        /* drawings and text boxes kept editable hold their words outside the page too, and are drawn again from there:
+           they are flattened into the pages first, so what is under the marks goes with the rest (Undo brings them back) */
+        let bytes = rev.bytes;
+        if ([...drawings.allPages(id).values()].some(p => !isEmpty(p))) {
+          const { commitDrawings } = await import('../draw/commit');
+          if (!(await commitDrawings(id, 'flatten', true, true))) { b.textContent = t('Redact'); (b as HTMLButtonElement).disabled = false; return; }
+          bytes = controller.current(id).bytes;
+        }
+        const res = await redact(renderer, bytes, new Map([...marks].filter(([, v]) => v.length)), strong, wanted);
+        if (!res.passed) {
+          /* (the strongest mode does not reach into attached files) */
+          toast(res.attached === 'holding' ? IN_ATTACHED() : t('The check found something left, so the file was not changed. The check shows where.'), 'bad');
+          b.textContent = t('Redact'); (b as HTMLButtonElement).disabled = false; showChecks(res.checks, false, res.attached === 'holding'); return;
+        }
+        const done = await controller.apply(id, { kind: 'redact', label: t('Redacted'), run: async () => res.out });
+        /* the search index of your folders, Ask's notes from the file and your lines to Ask let go of the removed words
+           before the check is shown, and it says which could not (the redaction stands either way). The file on disk
+           still has them until it is saved: it is held out of the index and Ask's learning till then (redact-hold.ts) */
+        const left = await Promise.all([import('../app/actions'), import('../secure/redact-forget'), import('../secure/redact-hold')]).then(([a, f, h]) => { const path = a.pathOf(id); if (path) h.hold(id, path, done); return f.forgetRedacted(path, res.words); }).catch(() => ['index', 'ask'] as Store[]);
         close();
-        showChecks(res.checks, true);
+        showChecks(res.checks, true, !!res.attached, left);
         refresh('workspace');
       } catch (err) { toast(t('Redaction failed: {reason}', { reason: (err as Error).message }), 'bad'); b.textContent = t('Redact'); (b as HTMLButtonElement).disabled = false; }
     }
@@ -129,11 +150,15 @@ export async function openRedact() {
   void show();
 }
 
-function showChecks(rows: string[][], passed: boolean) {
+const IN_ATTACHED = () => t('An attached file still has the words, so the file was not changed. Make a copy without attached files with Secure Export, then redact that copy.');
+/** The check's row for the app's own stores that still have the words (none when all were cleared). */
+export const notClearedRow = (left: Store[]): string[][] => (left.length ? [[t('PDFBrick on this PC'), left.map(s => (s === 'index' ? t('Folder search index') : t('Ask notes'))).join(', '), t('NOT CLEARED: the words may still be found there')]] : []);
+export function showChecks(rows: string[][], passed: boolean, attached = false, left: Store[] = []) {
+  rows = [...rows, ...notClearedRow(left)];
   const wrap = document.createElement('div');
   wrap.className = 'dialog-wrap';
-  wrap.innerHTML = `<div class="dialog report" role="dialog" aria-modal="true" aria-label="${esc(t('Redaction check'))}"><h2>${passed ? esc(t('Redacted and checked')) : esc(t('Redaction check failed'))}</h2>
-    <p class="hint">${passed ? esc(t('PDFBrick read the new file back like anyone receiving it would. Save the file to keep it. For sharing, also run Secure Export to remove metadata and earlier versions.')) : esc(t('Nothing was changed.'))}</p>
+  wrap.innerHTML = `<div class="dialog report" role="dialog" aria-modal="true" aria-label="${esc(t('Redaction check'))}"><h2>${passed ? esc(attached ? t('Pages redacted. Look at the attached files') : t('Redacted and checked')) : esc(t('Redaction check failed'))}</h2>
+    <p class="hint">${passed ? esc(t('PDFBrick read the new file back and found nothing left of what was removed. Save the file to keep it. Before sharing, Secure Export can also remove properties and comments.')) + (attached ? ` <b>${esc(t('Secure Export also removes attached files.'))}</b>` : '') : esc(attached ? IN_ATTACHED() : t('Nothing was changed.'))}</p>
     <table><thead><tr><th>${esc(t('Where'))}</th><th>${esc(t('Before'))}</th><th>${esc(t('Result'))}</th></tr></thead><tbody>${rows.map(r => `<tr>${r.map(c => `<td>${esc(c)}</td>`).join('')}</tr>`).join('')}</tbody></table>
     <div class="row"><button class="primary press" data-x>${esc(t('Close'))}</button></div></div>`;
   document.body.append(wrap);

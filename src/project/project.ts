@@ -8,7 +8,7 @@ import { controller, state, refresh, unsavedElsewhere } from '../app/state';
 import { toast, download, esc } from '../app/dom';
 import { drawings } from '../draw/store';
 import type { DPage, LiveRef } from '../draw/model';
-import { bookToJson, bookFromJson, key, used, type Sheet } from '../office/sheet-io';
+import { bookToJson, bookFromJson, key, type Sheet } from '../office/sheet-io';
 import { t, tn } from '../i18n/i18n';
 
 export interface Workbook { id: string; name: string; book: Sheet[] }
@@ -89,11 +89,45 @@ export function shiftRange(g: LiveRef['range'], s: Shift): LiveRef['range'] | nu
   if (nh < nl) return null;
   return s.row ? { ...g, r: nl, r2: nh } : { ...g, c: nl, c2: nh };
 }
+/** A live value's or chart's link in text (book|sheet id|row|column[|last row|last column|…]) moved by the inserts and
+ *  deletes; null when it is not this workbook's or did not move. What it showed deleted: its sheet id is marked gone-,
+ *  which reads as a broken link (see readLiveAttr), never the cell that moved in. */
+export function shiftLiveAttr(attr: string, bookId: string, list: Shift[]): string | null {
+  const p = attr.split('|');
+  if (p[0] !== bookId || p.length < 4 || p[1].startsWith('gone-')) return null;
+  const nums = p.length >= 6 && /^\d+$/.test(p[4]) ? [p[2], p[3], p[4], p[5]] : [p[2], p[3], p[2], p[3]];
+  if (!nums.every(n => /^\d+$/.test(n))) return null;
+  const [r, c, r2, c2] = nums.map(Number);
+  let g: LiveRef['range'] | null = { r, c, r2, c2 };
+  /* (a link in text names its sheet by id only) */
+  for (const s of list) if (g && s.sheetId && s.sheetId === p[1]) g = shiftRange(g, s);
+  if (!g) { p[1] = `gone-${p[1]}`.slice(0, 60); return p.join('|'); }
+  if (g.r === r && g.c === c && g.r2 === r2 && g.c2 === c2) return null;
+  p[2] = String(g.r); p[3] = String(g.c);
+  if (p.length >= 6) { p[4] = String(g.r2); p[5] = String(g.c2); }
+  return p.join('|');
+}
 function applyShifts(bookId: string) {
   const list = shifts.get(bookId); shifts.delete(bookId);
   if (!list?.length) return;
   const mine = (l?: LiveRef) => l?.book === bookId;
   for (const d of projectDocs()) for (const [i, p] of drawings.allPages(d.id)) {
+    /* live values and charts in text (Write, text boxes) move with their cells too */
+    const inText = p.frames.some(f => f.html.includes(`data-live="${bookId}|`));
+    if (inText) {
+      const moved = new Map<string, string>();
+      for (const f of p.frames) {
+        if (!f.html.includes(`data-live="${bookId}|`)) continue;
+        const tpl = document.createElement('template'); tpl.innerHTML = f.html;
+        let n = 0;
+        tpl.content.querySelectorAll<HTMLElement>('span[data-live], img[data-live]').forEach(el => {
+          const to = shiftLiveAttr(el.getAttribute('data-live') ?? '', bookId, list);
+          if (to) { el.setAttribute('data-live', to); n++; }
+        });
+        if (n) moved.set(f.id, tpl.innerHTML);
+      }
+      if (moved.size) drawings.change(d.id, i, (q: DPage) => { for (const f of q.frames) { const h = moved.get(f.id); if (h !== undefined) f.html = h; } });
+    }
     if (![...p.texts, ...p.pics].some(x => mine(x.live))) continue;
     drawings.change(d.id, i, (q: DPage) => {
       for (const x of [...q.texts, ...q.pics]) {
@@ -127,34 +161,68 @@ export async function keepWorkbook(wb: Workbook) {
 // ---------------------------------------------------------------- Live Bricks
 const broken = new Set<string>();
 // a live chart shows at most this many cells: a larger range (only a damaged or made-up file has one) is a broken link
-const MAX_LIVE_CELLS = 20_000;
+export const MAX_LIVE_CELLS = 20_000;
 const drawn = new Map<string, string>();
 async function liveValue(ref: LiveRef): Promise<{ text?: string; src?: string } | null> {
   // one item that cannot be worked out (a chart that cannot be drawn) is reported, never stops the others
   try { return await liveValueOf(ref); } catch { broken.add(liveWhere(ref)); return null; }
 }
-async function liveValueOf(ref: LiveRef): Promise<{ text?: string; src?: string } | null> {
+/** The cells a live item reads, as the workbook shows them now (a chart's whole range; a value's one cell), or null when
+ *  they cannot be read (no such workbook or sheet, a range too big). Charts are drawn from these; the Compiler keeps a
+ *  fingerprint of them, so it knows what changed since a book was built or a claim was checked. */
+async function readCells(ref: LiveRef, most = MAX_LIVE_CELLS): Promise<string[][] | null> {
   const wb = project?.books.find(b => b.id === ref.book); if (!wb) return null;
   if (ref.range.r < 0 || ref.range.c < 0) { broken.add(liveWhere(ref)); return null; }
   // a sheet that is gone (renamed or deleted) is a broken link: the item keeps its last value and is reported, never
   // filled from another sheet
   const sheet = findSheet(wb, ref);
   if (!sheet) { broken.add(`${wb.name} › ${ref.sheet}`); return null; }
-  const { Calc, show, cellFmt } = await import('../office/formula');
-  const calc = new Calc({ names: (sn: string) => wb.book.find(b => b.name === sn)?.names, raw: (sn, r, c) => wb.book.find(b => b.name === sn)?.cells.get(key(r, c)) ?? '', extent: (sn: string) => { const sh = wb.book.find(b => b.name === sn); return sh ? used(sh) : { rows: 0, cols: 0 }; }, sheets: () => wb.book.map(b => b.name), text: (sn, r, c) => wb.book.find(b => b.name === sn)?.styles.get(key(r, c))?.fmt === 'text' });
-  const cell = (r: number, c: number) => (sheet.cells.has(key(r, c)) ? show(calc.value(sheet.name, r, c), cellFmt(sheet.cells.get(key(r, c)), sheet.styles.get(key(r, c))?.fmt), sheet.styles.get(key(r, c))?.cur) : '');
-  if (!ref.chart) return { text: cell(ref.range.r, ref.range.c) };
+  const [{ show, cellFmt, chartText }, { bookCalc }, { isViz }] = await Promise.all([import('../office/formula'), import('../office/book-calc'), import('../viz/data')]);
+  /* a chart made in Sheets is drawn from the numbers, as Sheets draws it; Visualization Studio reads the cells as shown */
+  const text = ref.chart && !ref.chart.fields && !isViz(ref.chart.type) ? chartText : show;
+  const calc = bookCalc(() => wb.book);
+  const has = (r: number, c: number) => sheet.cells.has(key(r, c)) || calc.spilled(sheet.name, r, c);
+  /* damaged stored bounds (not whole numbers, too many cells) are a broken link for one cell as for a range */
   const R = ref.range, size = (R.r2 - R.r + 1) * (R.c2 - R.c + 1);
-  if (![R.r, R.r2, R.c, R.c2].every(Number.isInteger) || R.r < 0 || R.c < 0 || size <= 0 || size > MAX_LIVE_CELLS) { broken.add(liveWhere(ref)); return null; }
-  const { chartSvg, chartData, chartPng } = await import('../office/chart');
+  if (![R.r, R.r2, R.c, R.c2].every(Number.isInteger) || R.r < 0 || R.c < 0 || size <= 0 || size > most) { broken.add(liveWhere(ref)); return null; }
+  if (!ref.chart && ref.range.r === ref.range.r2 && ref.range.c === ref.range.c2) { const { r, c } = ref.range; return [[has(r, c) ? show(calc.value(sheet.name, r, c), cellFmt(sheet.cells.get(key(r, c)), sheet.styles.get(key(r, c))?.fmt), sheet.styles.get(key(r, c))?.cur) : '']]; }
   const cells: string[][] = [];
-  for (let r = ref.range.r; r <= ref.range.r2; r++) { const row: string[] = []; for (let c = ref.range.c; c <= ref.range.c2; c++) row.push(sheet.cells.has(key(r, c)) ? show(calc.value(sheet.name, r, c), cellFmt(sheet.cells.get(key(r, c)))) : ''); cells.push(row); }
-  const num = (v: string) => (v.trim() !== '' && !isNaN(Number(v.replace(/[,$€£%\s]/g, ''))) ? Number(v.replace(/[,$€£%\s]/g, '')) : null);
+  for (let r = R.r; r <= R.r2; r++) { const row: string[] = []; for (let c = R.c; c <= R.c2; c++) row.push(has(r, c) ? text(calc.value(sheet.name, r, c), calc.fmtAt(sheet.name, r, c, cellFmt(sheet.cells.get(key(r, c))))) : ''); cells.push(row); }
+  return cells;
+}
+async function liveValueOf(ref: LiveRef): Promise<{ text?: string; src?: string } | null> {
+  const cells = await readCells(ref); if (!cells) return null;
+  if (!ref.chart) return { text: cells[0][0] };
+  const [{ chartSvg, chartData, chartPng }, { chartNum }] = await Promise.all([import('../office/chart'), import('../office/formula')]);
+  const ch = ref.chart, V = await import('../viz/data');
   // the same chart drawn from the same values is drawn once (Sources checks every item; a redraw is slow)
-  const svg = chartSvg(ref.chart.type, chartData(cells, num), ref.chart.title, ref.chart.w, ref.chart.h);
+  const svg = ch.fields || V.isViz(ch.type)
+    ? (await (await import('../viz/render')).vizSvg(ch.type, cells, ch.fields ?? V.guessFields(ch.type, V.columns(cells)), ch.title, ch.w, ch.h, { ...ch.vopts, chart: ch.opts })).svg
+    : chartSvg(ch.type as import('../office/chart').ChartType, chartData(cells, chartNum), ch.title, ch.w, ch.h, ch.opts);
   let src = drawn.get(svg);
   if (!src) { src = (await chartPng(svg)).src; drawn.set(svg, src); if (drawn.size > 40) drawn.delete(drawn.keys().next().value!); }
   return { src };
+}
+/** A live item's value now (a cell's text, a chart's picture); null when it cannot be worked out. */
+export async function liveValueFor(ref: LiveRef): Promise<{ text?: string; src?: string } | null> {
+  return project?.books.some(b => b.id === ref.book) ? liveValue(ref) : null;
+}
+/** A short fingerprint of the cells a live item reads now (null: they cannot be read). Two equal fingerprints mean the
+ *  same values, so whatever was made from them is still right. */
+/** The cells a place in a project workbook shows now (as readCells), for Visualization Studio to draw from. */
+export async function liveCells(ref: LiveRef, most?: number): Promise<string[][] | null> {
+  try { return project?.books.some(b => b.id === ref.book) ? await readCells({ ...ref, chart: undefined }, most) : null; } catch { return null; }
+}
+export async function liveFingerprint(ref: LiveRef): Promise<string | null> {
+  let cells: string[][] | null;
+  try { cells = await readCells(ref); } catch { return null; }
+  return cells ? fingerprint(JSON.stringify(cells)) : null;
+}
+/** FNV-1a, 32 bits, as 8 hex digits: enough to tell "changed" from "the same" for one range. */
+export function fingerprint(s: string): string {
+  let h = 0x811c9dc5;
+  for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 0x01000193); }
+  return (h >>> 0).toString(16).padStart(8, '0');
 }
 
 /** The sheet a live item shows. An item made since sheets have lasting ids is found by its id only: a sheet deleted
@@ -167,6 +235,10 @@ export function findSheet(wb: Workbook, ref: LiveRef) {
 
 /** A live item's state against its workbook now: the same, changed (an update waits), or broken (its sheet is gone). */
 export type LiveState = 'fresh' | 'changed' | 'broken' | 'no-project';
+/** What a live item would show after an update (its workbook's value now), or null when that cannot be worked out. */
+export async function liveNext(ref: LiveRef): Promise<{ text?: string; src?: string } | null> {
+  return project?.books.some(b => b.id === ref.book) ? liveValue(ref) : null;
+}
 export async function liveState(item: { live?: LiveRef; text?: string; src?: string }): Promise<LiveState> {
   if (!item.live) return 'fresh';
   if (!project?.books.some(b => b.id === item.live!.book)) return 'no-project';
@@ -203,19 +275,25 @@ function liveBanner() {
     <div class="spacer"></div><button class="secondary press" data-live="review">${esc(t('Review'))}</button><button class="secondary press" data-live="later">${esc(t('Not now'))}</button><button class="primary press" data-live="apply">${esc(t('Update all'))}</button></div>` : '';
   slot.onclick = async e => {
     const a = (e.target as HTMLElement).closest<HTMLElement>('[data-live]')?.dataset.live;
-    if (a === 'apply') { const n = await refreshLive(); pending = null; liveBanner(); toast(tn(n, 'Updated {n} live item.', 'Updated {n} live items.')); }
+    if (a === 'apply') { const n = await refreshLive(); pending = null; liveBanner(); (await import('../app/linked-undo')).linkedToast(tn(n, 'Updated {n} live item.', 'Updated {n} live items.'), liveSteps); }
     if (a === 'later') { pending = null; liveBanner(); }
     if (a === 'review') { const { showSources } = await import('../workspaces/inspect'); showSources(); }
   };
 }
 
-/** Updates live items in every open document (only those showing one workbook, when given). Returns how many changed;
- *  with apply false nothing changes and the count is of items that would. */
-export async function refreshLive(bookId?: string, apply = true): Promise<number> {
+/** Updates live items in every open document of the project (only those showing one workbook, when given; only the
+ *  items in `only`, keyed `document:item`, when the person ticked some). Returns how many changed; with apply false
+ *  nothing changes and the count is of items that would. */
+/* the documents the last update changed (one entry a change), for Undo everywhere */
+let liveSteps: string[] = [];
+/** The documents the last update changed (for one Undo everywhere that also covers other changes made with it). */
+export const lastLiveSteps = () => [...liveSteps];
+export async function refreshLive(bookId?: string, apply = true, only?: ReadonlySet<string>): Promise<number> {
+  if (apply) liveSteps = [];
   let n = 0;
   broken.clear();
   for (const d of projectDocs()) for (const [i, p] of drawings.allPages(d.id)) {
-    const items = [...p.pics, ...p.texts].filter(x => x.live && (!bookId || x.live.book === bookId));
+    const items = [...p.pics, ...p.texts].filter(x => x.live && (!bookId || x.live.book === bookId) && (!only || only.has(`${d.id}:${x.id}`)));
     if (!items.length) continue;
     const vals = new Map<string, { text?: string; src?: string }>();
     for (const it of items) { const v = await liveValue(it.live!); if (v) vals.set(it.id, v); }
@@ -227,12 +305,19 @@ export async function refreshLive(bookId?: string, apply = true): Promise<number
     for (const t of p2.texts) { const v = vals.get(t.id); if (v?.text !== undefined && t.text !== v.text) here++; }
     for (const pic of p2.pics) { const v = vals.get(pic.id); if (v?.src && pic.src !== v.src) here++; }
     if (!apply || !here) { n += apply ? 0 : here; continue; }
+    liveSteps.push(d.id);
     drawings.change(d.id, i, (q: DPage) => {
       for (const t of q.texts) { const v = vals.get(t.id); if (v?.text !== undefined && t.text !== v.text) { t.text = v.text; n++; } }
       for (const pic of q.pics) { const v = vals.get(pic.id); if (v?.src && pic.src !== v.src) { pic.src = v.src; n++; } }
     });
   }
-  if (n && apply) { refresh('doc'); if (!bookId) { pending = null; liveBanner(); } changed(); }
+  if (n && apply) {
+    refresh('doc');
+    if (!bookId && !only) { pending = null; liveBanner(); }
+    /* some updated, some left: the banner counts what is still waiting (and goes once nothing is) */
+    else if (only && pending) { const seen = [...broken], left = await refreshLive(undefined, false); broken.clear(); seen.forEach(x => broken.add(x)); pending = left ? { ...pending, n: left } : null; liveBanner(); }
+    changed();
+  }
   // said when items are updated; counting what would change (a workbook kept, a project opened) stays quiet, and
   // Sources shows the broken ones
   if (broken.size && apply) toast(t('Some live items point to a sheet that is not there any more ({list}). They keep their last value until the sheet is back or the item is linked again.', { list: [...broken].slice(0, 3).join(', ') }), 'bad');
@@ -249,10 +334,16 @@ async function pack(files: Record<string, Uint8Array>): Promise<{ zipped: Uint8A
   let w: Worker;
   try { w = new Worker(new URL('./pack.worker.ts', import.meta.url), { type: 'module' }); } catch { return packProject(files); }
   return new Promise(resolve => {
-    // a pack that stalls is stopped after two minutes, so Save never waits forever
-    const stop = setTimeout(() => { w.terminate(); resolve({ error: t('packing the project took too long and was stopped') }); }, 120_000);
+    // a pack that stalls is stopped after five minutes (a slow PC with a large project), so Save never waits forever
+    const stop = setTimeout(() => { w.terminate(); resolve({ error: t('packing the project took too long and was stopped') }); }, 300_000);
     w.onmessage = e => { clearTimeout(stop); w.terminate(); resolve(e.data); };
-    w.onerror = ev => { clearTimeout(stop); ev.preventDefault(); w.terminate(); resolve(packProject(files)); };
+    /* (a worker that failed: packed here instead, so the save is not lost. The window waits for it, which is kept to
+       projects small enough to pack in a moment; a large one is said, and Save can be tried again) */
+    w.onerror = ev => {
+      clearTimeout(stop); ev.preventDefault(); w.terminate();
+      const size = Object.values(files).reduce((n, b) => n + b.length, 0);
+      resolve(size <= 64 * 1024 * 1024 ? packProject(files) : { error: t('packing the project stopped unexpectedly. Save again to try once more.') });
+    };
     w.postMessage(files);
   });
 }
@@ -301,7 +392,7 @@ async function writeOut(name: string, bytes: Uint8Array, kind: 'brick' | 'pdf'):
   catch (e) { toast(t('The project was not saved: {why} Your open files are unchanged.', { why: String((e as Error)?.message ?? e).replace(/\s*\(os error \d+\)/gi, '') }), 'bad'); return false; }
 }
 
-function savedNote(b: { p: Project; gen: number; docs: number; books: number; story: boolean; files: Record<string, Uint8Array> }, what: string) {
+async function savedNote(b: { p: Project; gen: number; docs: number; books: number; story: boolean; files: Record<string, Uint8Array> }, what: string) {
   // the project file is a copy of the open files; their own unsaved changes stay unsaved (closing still asks), since a
   // project download is not the PDF itself being written, and a download can be cancelled. Only the project that was
   // saved is marked saved: if it was closed, or another opened, while it was being packed, nothing else is touched.
@@ -310,13 +401,16 @@ function savedNote(b: { p: Project; gen: number; docs: number; books: number; st
   const docs = projectDocs(), unsaved = docs.filter(d => controller.get(d.id).savedRevisionId !== controller.current(d.id).id).length;
   const files = tn(b.docs, '{n} file', '{n} files'), books = tn(b.books, '{n} workbook', '{n} workbooks');
   const said = b.story ? t('{what}: {files}, {books} and the story.', { what, files, books }) : t('{what}: {files}, {books}.', { what, files, books });
-  toast(unsaved ? `${said} ${tn(unsaved, '{n} open file has changes not saved to its own PDF yet.', '{n} open files have changes not saved to their own PDF yet.')}` : said);
+  /* a Word or PowerPoint file is in the project as a PDF that can still be edited here: the file itself is another thing */
+  const { originOf } = await import('../office/origin'), office = docs.filter(d => originOf(d.id)).length;
+  const asPdf = office ? ` ${tn(office, '{n} Word or PowerPoint file is in the project as a PDF you can edit here. Save the file itself too.', '{n} Word and PowerPoint files are in the project as PDFs you can edit here. Save the files themselves too.')}` : '';
+  toast(unsaved ? `${said}${asPdf} ${tn(unsaved, '{n} open file has changes not saved to its own PDF yet.', '{n} open files have changes not saved to their own PDF yet.')}` : said + asPdf);
 }
 
 export async function saveProject() {
   const b = await buildBrick(); if (!b) return;
   const at = await writeOut(`${b.name}.brick`, b.zipped, 'brick');
-  if (at) savedNote(b, at === true ? t('Project saved') : t('Project saved to {path}', { path: at }));
+  if (at) await savedNote(b, at === true ? t('Project saved') : t('Project saved to {path}', { path: at }));
 }
 
 /** The cover title as a picture drawn with this computer's fonts (any script, emoji), wrapped to the page width. */
@@ -358,13 +452,13 @@ export async function saveProjectPdf() {
   } catch (e) { toast(t('The project PDF was not made: {why}. Your open files are unchanged.', { why: (e as Error).message }), 'bad'); return; }
   finally { pg.done(); }
   const at = await writeOut(`${b.name}.pdf`, made, 'pdf');
-  if (at) savedNote(b, at === true ? t('Project saved inside a PDF') : t('Project saved inside a PDF at {path}', { path: at }));
+  if (at) await savedNote(b, at === true ? t('Project saved inside a PDF') : t('Project saved inside a PDF at {path}', { path: at }));
 }
 
 export { carriesProject, projectInPdf } from './manifest';
 
-export async function openProject(file: { name: string; bytes: Uint8Array }, from?: { inPdf: string }) {
-  const no = (why: string) => toast(t('{name} could not be opened: {why}.', { name: file.name, why }), 'bad');
+export async function openProject(file: { name: string; bytes: Uint8Array }, from?: { inPdf: string }, failed?: () => void) {
+  const no = (why: string) => { failed?.(); toast(t('{name} could not be opened: {why}.', { name: file.name, why }), 'bad'); };
   const bad = checkArchive(file.bytes);
   if (bad) { no(bad); return; }
   // each part is unpacked on its own and checked against the check value it was saved with: one damaged part is listed
@@ -400,7 +494,7 @@ export async function openProject(file: { name: string; bytes: Uint8Array }, fro
     if (!isPdf(z[d.file])) { problems.push(t('{name} (damaged)', { name: d.name })); continue; }
     try { if (!(await PDFDocument.load(z[d.file], { ignoreEncryption: true, updateMetadata: false })).getPageCount()) throw new Error('no pages'); }
     catch { problems.push(t('{name} (damaged)', { name: d.name })); continue; }
-    docs.push({ name: /\.pdf$/i.test(d.name) ? d.name : `${d.name}.pdf`, bytes: z[d.file] });
+    docs.push({ name: /\.pdf$/i.test(d.name) ? d.name : `${d.name.replace(/\.(docx|docm|pptx|md|markdown)$/i, '')}.pdf`, bytes: z[d.file] });
   }
   const S = await import('../story/model');
   let story: ReturnType<typeof S.cleanStory> | null = null;

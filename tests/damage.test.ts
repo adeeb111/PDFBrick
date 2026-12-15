@@ -32,7 +32,7 @@ describe('damaged PDFs', () => {
 
   it('takes the repaired copy when it keeps more pages', async () => {
     const whole = await PDFDocument.create();
-    for (let i = 0; i < 10; i++) whole.addPage();
+    for (let i = 0; i < 10; i++) whole.addPage().drawRectangle({ width: 9, height: 9 });
     const mended = await whole.save();
     const best = await bestReading(fx('13-bitflipped.pdf'), async () => mended);
     expect(best).toMatchObject({ pages: 10, declared: 10, repaired: true });

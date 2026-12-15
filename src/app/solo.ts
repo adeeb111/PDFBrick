@@ -6,13 +6,17 @@ import { esc, readFiles, downloads, download, toast } from './dom';
 import { state, controller } from './state';
 import type { ToolDef } from '../tools/types';
 import { t, tn } from '../i18n/i18n';
+import { icons } from '../ui/icons';
+
+/* the full logo (bricks and the leaf), as the app and the website show it; favicon.svg is its small version, for a tab */
+const MARK = icons.logo.replace('width="18" height="18"', 'width="28" height="28"');
 
 type Result = { id: string; name: string; bytes: Uint8Array };
 const same = (a: Uint8Array, b: Uint8Array) => a.length === b.length && a.every((x, i) => x === b[i]);
 
 /** Tools done by hand on the page: the editor opens for them. */
-const IN_EDITOR = new Set(['annotate', 'organize', 'sign', 'fill-form', 'make-fillable', 'form-studio', 'redact', 'add-picture', 'crop', 'compare', 'stamp', 'factory', 'workflow', 'screenshots', 'compare-forms', 'fill-many']);
-const DESKTOP_ONLY = new Set(['office-to-pdf', 'html-to-pdf']);
+const IN_EDITOR = new Set(['annotate', 'organize', 'sign', 'fill-form', 'make-fillable', 'form-studio', 'redact', 'add-picture', 'crop', 'compare', 'stamp', 'factory', 'workflow', 'screenshots', 'compare-forms', 'fill-many', 'form-data']);
+const DESKTOP_ONLY = new Set(['html-to-pdf']);
 
 const SHIELD = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 5 6v5c0 4.5 3 8 7 10 4-2 7-5.5 7-10V6z"/><path d="m9 12 2 2 4-4"/></svg>';
 const UP = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 16V4M7 9l5-5 5 5"/><path d="M4 16v4h16v-4"/></svg>';
@@ -41,7 +45,7 @@ export function openSolo(tool: ToolDef, about: string, icon: string) {
   // on a phone the page belongs to the app: its name leads back to the app's home, and the app itself is offered
   let fromSite = false; try { fromSite = sessionStorage.getItem('pdfbrick.fromsite') === '1'; } catch { /* no storage */ }
   const phone = document.body.classList.contains('mobile'), appHome = phone && !fromSite;
-  const head = `<header class="sp-top">${appHome ? `<button class="sp-mark" data-apphome><img src="./favicon.svg" alt="" width="28" height="28">PDFBrick</button>` : `<a class="sp-mark" href="${site}"><img src="./favicon.svg" alt="" width="28" height="28">PDFBrick</a>`}<span class="sp-tr"><button class="sp-theme" data-theme-flip aria-label="${esc(t('Light or dark'))}">${THEME_ICON}</button><a class="sp-all" href="${site}#tools">${esc(t('All tools'))}</a></span></header>`;
+  const head = `<header class="sp-top">${appHome ? `<button class="sp-mark" data-apphome>${MARK}PDFBrick</button>` : `<a class="sp-mark" href="${site}">${MARK}PDFBrick</a>`}<span class="sp-tr"><button class="sp-theme" data-theme-flip aria-label="${esc(t('Light or dark'))}">${THEME_ICON}</button><a class="sp-all" href="${site}#tools">${esc(t('All tools'))}</a></span></header>`;
   const foot = `<p class="sp-safe"><span>${SHIELD} ${esc(t('Done on your device. Your files are not uploaded.'))} <button class="sp-link" data-how>${esc(t('How?'))}</button></span></p>
     ${phone ? `<p class="sp-pc">${esc(t('Works offline as an app:'))} <button class="sp-link" data-install>${esc(t('Save PDFBrick as an app'))}</button></p>` : `<p class="sp-pc">${esc(t('Use it offline, without a browser:'))} <a href="${site}#pc">${esc(t('PDFBrick for PC'))}</a></p>`}`;
 
@@ -71,7 +75,8 @@ export function openSolo(tool: ToolDef, about: string, icon: string) {
   };
   // documents this page opened (and the tool made from them) are closed for the next file; others open in the app stay
   const mine = new Set<string>();
-  const clear = () => { for (const id of mine) if (controller.list().some(d => d.id === id)) controller.close(id); mine.clear(); if (state.activeDoc && !controller.list().some(d => d.id === state.activeDoc)) state.activeDoc = null; };
+  /* closed as a tab is, with everything kept for it; without asking: the file itself is untouched, and its result was on offer */
+  const clear = async () => { const ids = [...mine].filter(id => controller.list().some(d => d.id === id)); mine.clear(); if (!ids.length) return; const A = await import('./actions'); for (const id of ids) await A.closeDoc(id, true); };
   let results: Result[] = [];
 
   const run = async (files?: { name: string; bytes: Uint8Array }[]) => {
@@ -83,11 +88,12 @@ export function openSolo(tool: ToolDef, about: string, icon: string) {
       if (other.length) { const first = other.slice(0, 3).map(f => f.name).join(', '); toast(t('{names}: {tool} works on PDF files.', { names: other.length > 3 ? t('{names} and {n} more', { names: first, n: other.length - 3 }) : first, tool: tool.label }), 'bad'); }
       files = files.filter(f => /\.pdf$/i.test(f.name));
       if (!files.length) return;
-      clear();
-      const open = new Set(controller.list().map(d => d.id));
-      await A.openFiles(tool.id === 'bates' ? files : [files[0]]);
+      await clear();
+      const shown: string[] = [], open = new Set(controller.list().map(d => d.id));
+      await A.openFiles(tool.id === 'bates' ? files : [files[0]], false, shown);
       for (const d of controller.list()) if (!open.has(d.id)) mine.add(d.id);
-      if (!state.activeDoc || !mine.size) return;
+      /* (a file open in the app already is the one worked on) */
+      if (!state.activeDoc || !shown.length) return;
     }
     // a tool worked by hand on the page: the editor is the tool page from here
     if (IN_EDITOR.has(tool.id)) { leave(); await A.runTool(tool.id); return; }
@@ -97,11 +103,12 @@ export function openSolo(tool: ToolDef, about: string, icon: string) {
     if (tool.id === 'rotate' && id) state.selection = Array.from({ length: controller.current(id).pageCount }, (_, i) => i);
     if (tool.id === 'merge' && files && files.length > 1) {
       const { merge } = await import('../core/ops');
-      await controller.apply(id!, merge(files.slice(1)));
+      try { await controller.apply(id!, merge(files.slice(1))); } catch (e) { toast((e as Error).message, 'bad'); return; }
     } else await A.runTool(tool.id);
+    if (tool.id === 'rotate') state.selection = [];
     for (const d of controller.list()) if (!revs.has(d.id)) mine.add(d.id);
     // every file the tool changed or made, in tab order
-    const made = controller.list().filter(d => mine.has(d.id) && controller.current(d.id).id !== revs.get(d.id));
+    const made = controller.list().filter(d => (mine.has(d.id) || d.id === id) && controller.current(d.id).id !== revs.get(d.id));
     if (made.length) {
       results = made.map(d => ({ id: d.id, name: /\.pdf$/i.test(d.name) ? d.name : `${d.name}.pdf`, bytes: controller.current(d.id).bytes }));
       // a result that is the file as it came (Compress on a file already compact) has nothing unsaved to warn about
@@ -122,7 +129,7 @@ export function openSolo(tool: ToolDef, about: string, icon: string) {
     const save = el.closest<HTMLElement>('[data-save]'), r = save ? results[Number(save.dataset.save)] : undefined;
     // downloaded is saved: leaving the page afterwards does not ask about unsaved changes
     if (r) { void import('./actions').then(A => A.savedOnToolPage(r.id, b => download(r.name, b))); return; }
-    if (el.closest('[data-again]')) { clear(); results = []; pick(); return; }
+    if (el.closest('[data-again]')) { void clear(); results = []; pick(); return; }
     if (el.closest('[data-editor]')) { leave(); return; }
     /* the app stops links inside documents from leaving it; this page's own links go where they say */
     const a = el.closest<HTMLAnchorElement>('a[href]');

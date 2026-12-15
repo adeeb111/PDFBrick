@@ -5,12 +5,15 @@
 export interface El { name: string; attrs: Record<string, string>; kids: El[]; text: string; /** on the root: elements the file never closed (it was cut short) */ unclosed?: string[];
   /** on the root: reading stopped at the element limit asked for (parseXml's stopAt) */ stopped?: boolean }
 
+/* an attribute (name="value" or name='value'): one expression for every tag, read on from where the tag's name ends
+   (a fresh one per tag and a copy of the tag's text cost more than reading the tag) */
+const ATTR = /([^\s=]+)\s*=\s*("([^"]*)"|'([^']*)')/g;
 const MAX_NODES = 2_000_000, MAX_DEPTH = 200;
-const unent = (s: string) => s.replace(/&(#x[0-9a-f]+|#\d+|amp|lt|gt|quot|apos);/gi, (_m, e: string) => {
+const unent = (s: string) => !s.includes('&') ? s : s.replace(/&(#x[0-9a-f]+|#\d+|amp|lt|gt|quot|apos);/gi, (_m, e: string) => {
   const l = e.toLowerCase();
   if (l === 'amp') return '&'; if (l === 'lt') return '<'; if (l === 'gt') return '>'; if (l === 'quot') return '"'; if (l === 'apos') return "'";
   const n = l.startsWith('#x') ? parseInt(l.slice(2), 16) : parseInt(l.slice(1), 10);
-  return n > 0 && n < 0x110000 ? String.fromCodePoint(n) : '';
+  return n > 0 && n < 0x110000 && (n < 0xd800 || n > 0xdfff) ? String.fromCodePoint(n) : '';
 });
 const local = (n: string) => n.slice(n.indexOf(':') + 1);
 /** The > that closes a tag, skipping any inside quoted attribute values (text="a > b" is valid XML). */
@@ -52,7 +55,7 @@ export function parseXml(src: string, stopAt?: number): El {
     if (raw.startsWith('/')) {
       const name = local(raw.slice(1).trim());
       // tolerate a stray close; pop to the matching element when it is open
-      const at = stack.map(e => e.name).lastIndexOf(name);
+      let at = stack.length - 1; while (at >= 0 && stack[at].name !== name) at--;
       if (at > 0) stack.length = at;
       continue;
     }
@@ -61,7 +64,7 @@ export function parseXml(src: string, stopAt?: number): El {
     const m = /^\s*([^\s/>]+)/.exec(body);
     if (!m) continue;
     const el: El = { name: local(m[1]), attrs: {}, kids: [], text: '' };
-    for (const a of body.slice(m[0].length).matchAll(/([^\s=]+)\s*=\s*("([^"]*)"|'([^']*)')/g)) el.attrs[local(a[1])] = unent(a[3] ?? a[4] ?? '');
+    ATTR.lastIndex = m[0].length; for (let a; (a = ATTR.exec(body));) el.attrs[local(a[1])] = unent(a[3] ?? a[4] ?? '');
     if (stopAt && nodes >= stopAt) { root.stopped = true; return root; }
     if (++nodes > MAX_NODES && !stopAt) throw new Error('it has more than two million elements, too many to read here');
     stack[stack.length - 1].kids.push(el);

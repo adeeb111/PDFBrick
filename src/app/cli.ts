@@ -8,7 +8,7 @@ import { TOOLS, toolById, findTools } from '../tools/registry';
 
 export interface CliJob {
   /** 'run' a tool, list the 'tools', show a tool's settings ('help'), or 'check' files against conditions */
-  mode: 'run' | 'tools' | 'help' | 'check' | 'flow';
+  mode: 'run' | 'tools' | 'help' | 'check' | 'flow' | 'bricks';
   /** the tool's id as typed; for 'tools', the words that pick some of them */
   tool: string;
   /** the tool's own flags as typed (--level high, --yes…) */
@@ -18,6 +18,9 @@ export interface CliJob {
   withs: string[];
   /** -o names one file (not a folder): a run that makes more than one result writes none */
   outFile?: boolean;
+  /** bricks: the full paths typed (folders or files) and the -o folder (src/bricks/cli.ts) */
+  paths?: string[];
+  out?: string | null;
 }
 
 const invoke = async <T>(cmd: string, args?: Record<string, unknown> | Uint8Array, headers?: Record<string, string>) => {
@@ -40,6 +43,9 @@ export function toolNamed(name: string) {
   throw new Error(`no tool called ${name}${near.length ? `; did you mean ${near.join(', ')}?` : ''} (pdfbrick tools lists them)`);
 }
 
+/** What a tool says, without what only the window has: new tabs, and Undo. */
+export const tidy = (s: string) => s.replace(/\s*(It|They) opened as (a )?new tabs?\.?/g, '').replace(/(^|\s+)(Undo|Ctrl\+Z) (brings|takes|puts|undoes)\b[^.]*\./g, '').trim();
+
 type File = { name: string; bytes: Uint8Array };
 /** The files a run writes: what the tool made, and the file itself when it changed. When -o names one file and a run
  *  that went well made nothing (the file did not change), the file goes there unchanged, so a script that asked for
@@ -59,7 +65,10 @@ export async function runCli(job: CliJob) {
   try {
     const U = await import('../terminal/unattended');
     const read = async (kind: 'in' | 'with', i: number, name: string) => ({ name, bytes: new Uint8Array(await invoke<ArrayBuffer>('cli_input', { kind, index: i })) });
-    if (job.mode === 'tools') {
+    if (job.mode === 'bricks') {
+      const [{ runBricksCli }, { renderer }] = await Promise.all([import('../bricks/cli'), import('./state')]);
+      code = await runBricksCli({ flags: job.flags, paths: job.paths ?? [], withs: job.withs, out: job.out }, async i => (await read('with', i, job.withs[i])).bytes, say, warn, { renderer });
+    } else if (job.mode === 'tools') {
       // words after tools pick the tools that match them, as in the Terminal
       const only = job.tool ? findTools(job.tool).filter(t => t.load) : null;
       if (only && !only.length) throw new Error(`no tool matches ${job.tool} (pdfbrick tools lists them all)`);
@@ -91,7 +100,7 @@ export async function runCli(job: CliJob) {
       // the flow file is the first --with file; the inputs run through it together, as in Workflow Studio
       const json = job.flags.includes('--json'), stray = job.flags.filter(f => f !== '--json');
       if (stray.length) throw new Error(`${stray.join(' ')}: pdfbrick flow takes -o, --json and --timeout`);
-      const { flowFromFile } = await import('../workflow/flowfile'), { runSteps } = await import('../workflow/studio');
+      const { flowFromFile } = await import('../workflow/flowfile'), { runSteps } = await import('../workflow/run-steps');
       const flow = flowFromFile(new TextDecoder().decode((await read('with', 0, job.withs[0])).bytes));
       if (!job.inputs.length) throw new Error('name the files to run it on');
       const said: string[] = [], warned: string[] = [], wrote: string[] = [], failed = new Map<number, string>();
@@ -146,8 +155,9 @@ export async function runCli(job: CliJob) {
         for (const t of targets) {
           if (targets.length > 1 && t && !json) say(`${t.name}:`);
           const said: string[] = [], warned: string[] = [], wrote: string[] = [];
-          const tidy = (s: string) => s.replace(/\s*(It|They) opened as (a )?new tabs?\.?/g, '').trim();
-          let ok = false, changed = false, id: string | null = null, given: Uint8Array | null = null;
+          /* what the tool says is held until its files are written: "Made a copy" is not said of one that could not be */
+          const tell = () => { if (!json) for (const s of said.splice(0)) say(s); };
+          let ok = false, done = false, changed = false, id: string | null = null, given: Uint8Array | null = null;
           // each file on its own: one that cannot be read, opened or written fails, and the next one still runs
           try {
             if (t) {
@@ -156,19 +166,21 @@ export async function runCli(job: CliJob) {
               id = await controller.open(f.name, f.bytes);
               given = f.bytes;
             }
-            const r = await U.runUnattended(def.id, id, { flags, extra, yes: flags.get('yes') === 'true', say: s => { if (json) said.push(tidy(s)); else say(tidy(s)); }, warn: s => { if (json) warned.push(s); else warn(s); } });
-            changed = r.changed;
-            if (r.failed) fail();
+            const r = await U.runUnattended(def.id, id, { flags, extra, yes: flags.get('yes') === 'true', say: s => { const x = tidy(s); if (x) said.push(x); }, warn: s => { if (json) warned.push(s); else warn(s); } });
+            changed = r.changed; done = !r.failed;
+            if (r.failed) { fail(); tell(); }
             /* unchanged, the file read in is what goes out, byte for byte (never a working copy of it: final review P3-1) */
             const { files: made, unchanged } = toWrite(r.outputs, id ? { name: controller.get(id).name, bytes: r.changed || !given ? controller.current(id).bytes : given } : null, r.changed, r.failed, !!job.outFile);
-            if (unchanged && !json) say('the file did not change; it was written unchanged');
             // -o naming one file takes one result: with more, none is written, so the file -o names is not replaced
             // by the first and then left half done
             if (job.outFile && made.length > 1) throw new Error(`${def.label} made ${made.length} files (${made.map(f => f.name).join(', ')}); give -o a folder (end it with \\)`);
-            for (const f of made) { const at = await write(f, t?.index ?? 0); wrote.push(at); if (!json) say(`wrote ${at}`); }
+            try { for (const f of made) wrote.push(await write(f, t?.index ?? 0)); tell(); }
+            /* (the files that were written are named even when a later one could not be) */
+            finally { if (!json) for (const at of wrote) say(`wrote ${at}`); }
+            if (unchanged && !json) say('the file did not change; it was written unchanged');
             if (!made.length && !r.failed && !json) say('nothing to write: the file did not change');
             ok = !r.failed;
-          } catch (e) { if (json) warned.push(text(e)); else warn(text(e)); fail(); if (e instanceof U.UnknownSetting) code = 2; }
+          } catch (e) { if (done) said.length = 0; tell(); if (json) warned.push(text(e)); else warn(text(e)); fail(); if (e instanceof U.UnknownSetting) code = 2; }
           // each file is let go once its results are written, so a long batch does not keep them all in memory
           finally { if (id) { const { closeDoc } = await import('./actions'); await closeDoc(id, true); } }
           // ok only when the tool did it and every result was written

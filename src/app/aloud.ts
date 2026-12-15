@@ -3,10 +3,12 @@
 // and stop cleanly, and turns the pages as it goes. Speed and voice are remembered. Page numbers and running headers
 // and footers are left out; it picks up at the sentence where it last stopped; it can jump between chapters (the
 // PDF's bookmarks) and stop by itself after a while, at the end of the page or at the end of the chapter.
+import { spokenLang } from '../text/spoken-lang';
 import { state, renderer, controller } from './state';
 import { toast, esc } from './dom';
 import { pieces, repeatedLines, withoutFurniture } from './aloud-text';
 import { t, tn } from '../i18n/i18n';
+import { CAREFUL, pageTextRead } from '../text/page-text';
 
 const RATE = 'pdfbrick.aloud.rate', VOICE = 'pdfbrick.aloud.voice';
 let run: { doc: string; page: number; parts: string[]; at: number; paused: boolean; repeated: Set<string>; resume?: number; chapters: number[]; read: Map<number, string>; rev?: number } | null = null;
@@ -48,10 +50,12 @@ export async function toggle(host: HTMLElement, goto: (i: number) => void) {
   // the pages read for the sample are kept until they are spoken (while the file is not changed), so the first of them
   // is not read from the file again
   const n = controller.current(id).pageCount, sample: string[] = [];
-  for (let i = r.page; i < Math.min(n, r.page + 12); i++) { const t = await renderer.pageText(id, i).catch(() => ''); sample.push(t); r.read.set(i, t); }
-  if (n > 3 && sample.length < 6) for (let i = Math.max(0, r.page - 6); i < r.page; i++) sample.push(await renderer.pageText(id, i).catch(() => ''));
+  for (let i = r.page; i < Math.min(n, r.page + 12); i++) { const t = await pageTextRead(id, i).catch(() => ''); sample.push(t); r.read.set(i, t); }
+  if (n > 3 && sample.length < 6) for (let i = Math.max(0, r.page - 6); i < r.page; i++) sample.push(await pageTextRead(id, i).catch(() => ''));
   r.repeated = repeatedLines(sample);
   const { readMarks } = await import('../tools/_bookmarks');
+  /* (stopped, or its file closed, while the pages were looked at) */
+  if (run !== r || !isOpen(id)) return;
   r.chapters = [...new Set((await readMarks(renderer, controller.current(id).bytes).catch(() => [])).filter(m => m.level === 0 && m.page >= 0).map(m => m.page))].sort((a, b) => a - b);
   const L = await import('../reader/library'), at = await L.placeOf(id).catch(() => null);
   if (at && at.page === r.page && at.sentence) r.resume = at.sentence;
@@ -60,17 +64,23 @@ export async function toggle(host: HTMLElement, goto: (i: number) => void) {
   void readPage();
 }
 
+const isOpen = (id: string) => controller.list().some(d => d.id === id);
+/** A file was closed: its reading stops with it. */
+export function closed(id: string) { if (run?.doc === id) stop(); }
+
 async function readPage() {
   if (!run) return;
+  if (!isOpen(run.doc)) { stop(); return; }
   const r = run, n = controller.current(r.doc).pageCount;
   // skip pages with no text (pictures, blank pages) until one has some
   while (r.page < n) {
     if (r.rev !== controller.current(r.doc).id) r.read.clear();
     const kept = r.read.get(r.page);
     r.read.delete(r.page);
-    const text = kept ?? await renderer.pageText(r.doc, r.page).catch(() => '');
+    /* (a line the file stores wrongly is read as it shows, when its page's turn comes) */
+    const text = kept !== undefined && !CAREFUL.test(kept) ? kept : await pageTextRead(r.doc, r.page, true).catch(() => kept ?? '');
     if (run !== r) return;
-
+    if (!isOpen(r.doc)) { stop(); return; }
     r.parts = pieces(withoutFurniture(text, r.repeated)); r.at = 0;
     if (r.resume !== undefined) { r.at = Math.min(r.resume, Math.max(0, r.parts.length - 1)); r.resume = undefined; if (r.at > 0) toast(t('Going on from where you stopped.')); }
     if (r.parts.length) break;
@@ -81,11 +91,20 @@ async function readPage() {
   speak();
 }
 
+/* the voice chosen, unless it is for another language than the text's script and this computer has one for that */
+function inItsLanguage(u: SpeechSynthesisUtterance) {
+  const chosen = voices().find(x => x.voiceURI === get(VOICE)), lang = spokenLang(u.text), speaks = (v: SpeechSynthesisVoice) => v.lang.toLowerCase().startsWith(lang!);
+  const v = !lang || (chosen && speaks(chosen)) ? chosen : voices().find(speaks) ?? chosen;
+  if (v) u.voice = v;
+  /* (a voice reads in its own language: the text's is only for the computer to pick a voice by) */
+  if (lang) u.lang = v ? v.lang : lang;
+}
+
 function speak() {
   if (!run || run.paused) return;
   const r = run, u = new SpeechSynthesisUtterance(r.parts[r.at]), mine = ++token;
   u.rate = rate();
-  const v = voices().find(x => x.voiceURI === get(VOICE)); if (v) u.voice = v;
+  inItsLanguage(u);
   void import('../reader/library').then(L => L.remember(r.doc, r.page, r.at));
   u.onend = () => {
     if (run !== r || r.paused || mine !== token) return;
@@ -159,7 +178,7 @@ export async function say(text: string) {
   stop();
   const u = new SpeechSynthesisUtterance(text.replace(/\s+/g, ' ').trim().slice(0, 4000));
   u.rate = rate();
-  const v = voices().find(x => x.voiceURI === get(VOICE)); if (v) u.voice = v;
+  inItsLanguage(u);
   speechSynthesis.speak(u);
 }
 

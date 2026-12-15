@@ -11,19 +11,26 @@ export async function run(ctx: ToolContext) {
   if (rev.pageCount < 2) { ctx.toast(t('This file has only one page.'), 'bad'); return; }
   const v = await ctx.form('Split PDF', [
     { k: 'select', id: 'how', label: 'Split', value: 'count', options: [['count', 'Every few pages'], ['size', 'Into files under a size'], ['blank', 'At blank separator pages (left out)']] },
-    { k: 'number', id: 'every', label: 'Pages per file (every few pages)', value: 1, min: 1, max: rev.pageCount - 1 },
-    { k: 'number', id: 'mb', label: 'Largest file (under a size)', value: 10, min: 0.5, max: 500, step: 0.5, unit: 'MB' },
+    /* only the box for the way chosen shows */
+    { k: 'number', id: 'every', label: 'Pages per file (every few pages)', value: 1, min: 1, max: rev.pageCount - 1, when: { id: 'how', is: ['count'] } },
+    { k: 'number', id: 'mb', label: 'Largest file (under a size)', value: 10, min: 0.5, max: 500, step: 0.5, unit: 'MB', when: { id: 'how', is: ['size'] } },
   ], 'Split');
   if (!v) return;
   const M = await import('../../core/pages-more');
   let parts: Uint8Array[];
-  if (v.how === 'size') parts = await M.splitBySize(rev.bytes, Number(v.mb) * 1024 * 1024);
+  /* a long split shows how far it is, and can be stopped */
+  const { progress, Cancelled } = await import('../../app/progress'), pg = progress(t('Splitting…'));
+  const step = async (done: number, all: number) => { if (pg.signal.aborted) throw new Cancelled(); pg.set(done / all); await new Promise(r => setTimeout(r, 0)); };
+  try {
+  if (v.how === 'size') parts = await M.splitBySize(rev.bytes, Number(v.mb) * 1024 * 1024, step);
   else if (v.how === 'blank') {
     const { blankPages } = await import('./remove-blank');
     const blank = new Set(await blankPages(ctx, rev.bytes, 0.003, 200));
     if (!blank.size) { ctx.toast(t('No blank separator pages found.'), 'bad'); return; }
-    parts = await M.splitAt(rev.bytes, blank);
-  } else parts = await splitEvery(rev.bytes, Number(v.every));
+    parts = await M.splitAt(rev.bytes, blank, step);
+  } else parts = await splitEvery(rev.bytes, Number(v.every), step);
+  } catch (e) { if (e instanceof Cancelled) { ctx.toast(t('Stopped. No files were made.')); return; } throw e; }
+  finally { pg.done(); }
   if (parts.length < 2) { ctx.toast(v.how === 'size' ? t('The whole file is already under that size.') : t('That makes only one file.'), 'bad'); return; }
   await ctx.saveFiles(parts.map((b, i) => ({ name: `${baseName(doc.name)}-part${i + 1}.pdf`, bytes: b })), `${baseName(doc.name)}-split.zip`);
   // a single page larger than the limit cannot be split further: those files are named, not passed off as fitting

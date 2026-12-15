@@ -4,8 +4,12 @@
 // (whole media box, never turned) and leaves out everything that sits on top of it.
 import { PDFDocument, PDFName, PDFDict, PDFArray, PDFNumber, PDFRef, PDFString, PDFHexString, PDFObjectCopier, degrees, type PDFPage, type PDFEmbeddedPage } from 'pdf-lib';
 import { flattenForPrint } from '../print/annots';
+import { named } from './carry';
+import { userUnit } from './page-size';
 
-export interface Shown { e: PDFEmbeddedPage; turn: number; w: number; h: number; src: PDFPage }
+/** An embedded page: its turn, its size as shown in points (/UserUnit counted) and its user unit `u` (how many
+ *  points one of its own units is), so it is drawn at its shown size. */
+export interface Shown { e: PDFEmbeddedPage; turn: number; w: number; h: number; u: number; src: PDFPage }
 
 /** Form answers and printable comments become part of each page, and an empty page gets empty content, so the pages
  *  can be placed. With `keepFields` the form fields stay as they are (to be placed live by placeFields). Changes the
@@ -34,7 +38,7 @@ const f2 = (v: number) => (Number.isFinite(v) ? +v.toFixed(2) : 0);
 
 /** A plain look for a comment written without one (readers draw their own; a copy of the page needs it written).
  *  Boxes, circles, lines, ink, text markup, typed comments and note icons; anything else stays as it is. */
-function appearance(doc: PDFDocument, a: PDFDict) {
+export function appearance(doc: PDFDocument, a: PDFDict) {
   const sub = a.get(PDFName.of('Subtype'))?.toString() ?? '', r = nums(a.lookup(PDFName.of('Rect')));
   if (r.length < 4 || r.some(Number.isNaN)) return;
   const x0 = Math.min(r[0], r[2]), y0 = Math.min(r[1], r[3]), w = Math.abs(r[2] - r[0]), h = Math.abs(r[3] - r[1]);
@@ -67,7 +71,8 @@ function appearance(doc: PDFDocument, a: PDFDict) {
     const da = String((a.lookup(PDFName.of('DA')) as PDFString | undefined)?.decodeText?.() ?? '');
     const size = Number(/([\d.]+)\s+Tf/.exec(da)?.[1]) || 11, colour = /([\d.]+\s+[\d.]+\s+[\d.]+\s+rg|[\d.]+\s+g)\s*$/.exec(da.replace(/\/\S+\s+[\d.]+\s+Tf/, '').trim())?.[1] ?? '0 g';
     const v = a.lookup(PDFName.of('Contents')), text = v instanceof PDFString || v instanceof PDFHexString ? v.decodeText() : '';
-    const safe = (s: string) => s.replace(/[^\x20-\x7E]/g, '?').replace(/([\\()])/g, '\\$1');
+    /* (accented Latin letters have the same numbers in the font; other scripts are not in it) */
+    const safe = (s: string) => s.normalize('NFC').replace(/([\\()])/g, '\\$1').replace(/[^\x20-\x7E]/gu, c => (/[\u00a0-\u00ff]/.test(c) ? `\\${c.charCodeAt(0).toString(8)}` : '?'));
     ops.push(col(c, 'RG') ? `${col(c, 'RG')} 1 w 0.5 0.5 ${f2(w - 1)} ${f2(h - 1)} re S` : '', 'BT', `/Helv ${f2(size)} Tf ${colour}`, `2 ${f2(h - size - 2)} Td ${f2(size * 1.2)} TL`);
     for (const line of text.split(/\r\n|\r|\n/)) ops.push(`(${safe(line)}) Tj T*`);
     ops.push('ET');
@@ -84,13 +89,14 @@ function appearance(doc: PDFDocument, a: PDFDict) {
   a.set(PDFName.of('AP'), doc.context.obj({ N: doc.context.register(stream) }));
 }
 
-/** The pages embedded by their visible area, with their turn and their size as shown. */
+/** The pages embedded by their visible area, with their turn and their size as shown (a page that sets /UserUnit
+ *  shows that many times its boxes' numbers). */
 export async function embedShown(out: PDFDocument, pages: PDFPage[]): Promise<Shown[]> {
   const boxes = pages.map(p => { const b = p.getCropBox(); return { left: b.x, bottom: b.y, right: b.x + b.width, top: b.y + b.height }; });
   const emb = await out.embedPages(pages, boxes);
   return emb.map((e, k) => {
-    const turn = ((pages[k].getRotation().angle % 360) + 360) % 360;
-    return { e, turn, w: turn % 180 ? e.height : e.width, h: turn % 180 ? e.width : e.height, src: pages[k] };
+    const turn = ((pages[k].getRotation().angle % 360) + 360) % 360, u = userUnit(pages[k]);
+    return { e, turn, w: (turn % 180 ? e.height : e.width) * u, h: (turn % 180 ? e.width : e.height) * u, u, src: pages[k] };
   });
 }
 
@@ -99,7 +105,7 @@ export async function embedShown(out: PDFDocument, pages: PDFPage[]): Promise<Sh
 function mapper(p: Shown, x: number, y: number, s: number) {
   const b = p.src.getCropBox(), r = p.turn, W = p.w * s, H = p.h * s;
   return (px: number, py: number): [number, number] => {
-    const u = (px - b.x) * s, v = (py - b.y) * s;
+    const u = (px - b.x) * s * p.u, v = (py - b.y) * s * p.u;
     if (r === 90) return [x + v, y + H - u];
     if (r === 180) return [x + W - u, y + H - v];
     if (r === 270) return [x + W - v, y + u];
@@ -111,7 +117,7 @@ function mapper(p: Shown, x: number, y: number, s: number) {
 export function drawShown(sheet: PDFPage, p: Shown, x: number, y: number, s: number) {
   const W = p.w * s, H = p.h * s, r = p.turn;
   const [ox, oy] = r === 90 ? [x, y + H] : r === 180 ? [x + W, y + H] : r === 270 ? [x + W, y] : [x, y];
-  sheet.drawPage(p.e, { x: ox, y: oy, xScale: s, yScale: s, rotate: degrees(-r) });
+  sheet.drawPage(p.e, { x: ox, y: oy, xScale: s * p.u, yScale: s * p.u, rotate: degrees(-r) });
 }
 
 const num = (a: PDFArray, k: number) => { const v = a.lookup(k); return v instanceof PDFNumber ? v.asNumber() : NaN; };
@@ -137,10 +143,18 @@ export function placeLinks(out: PDFDocument, sheet: PDFPage, p: Shown, x: number
     const uri = act instanceof PDFDict && act.get(PDFName.of('S'))?.toString() === '/URI' ? act.lookup(PDFName.of('URI')) : undefined;
     if (uri instanceof PDFString || uri instanceof PDFHexString) target = { A: { S: 'URI', URI: PDFString.of(uri.decodeText()) } };
     else {
-      const dest = a.lookup(PDFName.of('Dest')) ?? (act instanceof PDFDict && act.get(PDFName.of('S'))?.toString() === '/GoTo' ? act.lookup(PDFName.of('D')) : undefined);
-      const to = dest instanceof PDFArray ? dest.get(0) : undefined, i = to instanceof PDFRef ? index.get(to.toString()) : undefined;
+      const goTo = (x: unknown) => (x instanceof PDFDict && x.get(PDFName.of('S'))?.toString() === '/GoTo' ? x.lookup(PDFName.of('D')) : undefined);
+      /* the page it opens: its /Dest, its action, or a GoTo among its extra actions (on release, on press) */
+      const aa = a.lookup(PDFName.of('AA')), extra = aa instanceof PDFDict ? ['U', 'D'].map(k => goTo(aa.lookup(PDFName.of(k)))).find(x => x !== undefined) : undefined;
+      let dest = named(p.src.doc, a.lookup(PDFName.of('Dest')) ?? goTo(act) ?? extra);
+      if (dest instanceof PDFDict) dest = dest.lookup(PDFName.of('D'));
+      /* a page reference, or the page's number in the file */
+      const to = dest instanceof PDFArray ? dest.get(0) : undefined;
+      const i = to instanceof PDFRef ? index.get(to.toString()) : to instanceof PDFNumber && Number.isInteger(to.asNumber()) && to.asNumber() >= 0 && to.asNumber() < srcPages.length ? to.asNumber() : undefined;
       const ref = i === undefined ? undefined : sheetOf(i);
       if (ref) target = { Dest: [ref, PDFName.of('Fit')] };
+      /* a link that opens another file or runs a reader command (next page, print) keeps its action */
+      else if (act instanceof PDFDict && ['/GoToR', '/GoToE', '/Launch', '/Named'].includes(act.get(PDFName.of('S'))?.toString() ?? '')) target = { A: PDFObjectCopier.for(p.src.doc.context, out.context).copy(act) };
     }
     if (!target) continue;
     const pts = [at(x0, y0), at(x1, y1)];

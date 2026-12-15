@@ -13,7 +13,9 @@ export function checkArchive(bytes: Uint8Array): string | null {
   let total = 0, count = 0, bad: string | null = null;
   try {
     unzipSync(bytes, { filter: f => {
-      count++; total += f.originalSize;
+      /* (more entries than fit in the file, 46 bytes each at least: a lying directory, not walked for hours) */
+      if (++count * 46 > bytes.length) throw new Error('not a zip');
+      total += f.originalSize;
       if (count > MAX_DOCS + MAX_BOOKS + 8) bad = t('it holds too many parts');
       else if (f.originalSize > MAX_ENTRY) bad = t('one of its parts is larger than 256 MB');
       else if (total > MAX_TOTAL) bad = t('it unpacks to more than 1 GB');
@@ -103,9 +105,21 @@ function partCrcs(z: Uint8Array): Map<string, number> {
  *  does not unpack, or unpacks to something else than was saved, is listed in `damaged` and the others still open.
  *  Throws only when the file is not a zip at all. */
 export function unzipParts(bytes: Uint8Array, want: RegExp): { parts: Record<string, Uint8Array>; damaged: Set<string> } {
-  const names: string[] = [];
-  unzipSync(bytes, { filter: f => { if (want.test(f.name)) names.push(f.name); return false; } });
-  const crcs = partCrcs(bytes), parts: Record<string, Uint8Array> = {}, damaged = new Set<string>();
+  const names: string[] = [], tooBig = new Set<string>();
+  /* the same limits as checkArchive, here too, for a caller that did not check first: a part over 256 MB is not
+     unpacked (it is listed as damaged), and an archive that would unpack to more than 1 GB is refused */
+  let total = 0, seen = 0;
+  unzipSync(bytes, { filter: f => {
+    /* (more entries than fit in the file, 46 bytes each at least: a lying directory, not walked for hours) */
+    if (++seen * 46 > bytes.length) throw new Error(t('it is not a zip file'));
+    if (!want.test(f.name)) return false;
+    if (f.originalSize > MAX_ENTRY) { tooBig.add(f.name); return false; }
+    total += f.originalSize;
+    if (total > MAX_TOTAL) throw new Error(t('it unpacks to more than 1 GB'));
+    names.push(f.name);
+    return false;
+  } });
+  const crcs = partCrcs(bytes), parts: Record<string, Uint8Array> = {}, damaged = new Set<string>(tooBig);
   for (const name of names) {
     try {
       const got = unzipSync(bytes, { filter: f => f.name === name })[name];
@@ -161,7 +175,7 @@ export function fitLines(text: string, font: { encodeText(t: string): unknown; w
 
 /** One PDF: every document's pages one after another (any PDF reader shows them), with the .brick attached. */
 export async function projectPdf(name: string, brick: Uint8Array, docs: Uint8Array[], extra: string, cover?: CoverTitle, names: string[] = []): Promise<Uint8Array> {
-  const { PDFDocument, PDFName, PDFString, PDFDict } = await lib();
+  const { PDFDocument, PDFName, PDFString, PDFDict, PDFArray } = await lib();
   const out = await PDFDocument.create();
   // each file's own bookmarks under one for the file, and its attached files, so nothing is lost in the one PDF
   const marks: Mark[] = [], files: { name: string; bytes: Uint8Array; from: string }[] = [];
@@ -176,7 +190,17 @@ export async function projectPdf(name: string, brick: Uint8Array, docs: Uint8Arr
     // the attached project, unchanged.
     try {
       const form = src.getForm();
-      if (form.getFields().length) { try { form.updateFieldAppearances(); } catch { /* keeps the appearances it has */ } form.flatten(); }
+      if (form.getFields().length) {
+        try { form.updateFieldAppearances(); } catch { /* keeps the appearances it has */ }
+        form.flatten();
+        /* pdf-lib leaves the pages listing the fields it took away: those entries would be copied pointing at nothing */
+        for (const pg of src.getPages()) {
+          const an = pg.node.lookup(PDFName.of('Annots'));
+          if (!(an instanceof PDFArray)) continue;
+          const keep = an.asArray().filter(r => src.context.lookup(r) instanceof PDFDict);
+          if (keep.length) pg.node.set(PDFName.of('Annots'), src.context.obj(keep)); else pg.node.delete(PDFName.of('Annots'));
+        }
+      }
     } catch { /* a form pdf-lib cannot read: the pages are copied as they are */ }
     // a link to a page of the same file is noted and taken off before copying (copying it would bring a second copy of
     // the page it points to, outside the joined PDF's pages), then pointed at that page's copy
@@ -190,12 +214,15 @@ export async function projectPdf(name: string, brick: Uint8Array, docs: Uint8Arr
           if (!a || a.lookup(PDFName.of('Subtype'))?.toString() !== '/Link') continue;
           const to = dest(a);
           if (!to.goTo) continue;
-          a.delete(PDFName.of('Dest')); a.delete(PDFName.of('A'));
+          if (to.aaKey) { const aa = a.lookup(PDFName.of('AA')); if (aa instanceof PDFDict) aa.delete(PDFName.of(to.aaKey)); }
+          else { a.delete(PDFName.of('Dest')); a.delete(PDFName.of('A')); }
           if (to.page >= 0) links.push({ page: first + i, k, to: to.page, view: to.view });
         }
       });
     } catch { /* links that cannot be read are left as they are */ }
-    (await out.copyPages(src, src.getPageIndices())).forEach(pp => out.addPage(pp));
+    const copied = await out.copyPages(src, src.getPageIndices());
+    (await import('../core/page-scripts')).dropPageScripts(copied);
+    copied.forEach(pp => out.addPage(pp));
     for (const l of links) {
       const a = out.getPage(l.page).node.Annots()?.lookupMaybe(l.k, PDFDict);
       a?.set(PDFName.of('Dest'), out.context.obj([out.getPage(l.to).ref, ...(l.view.length ? l.view : [PDFName.of('Fit')])]));
@@ -232,7 +259,7 @@ export async function projectPdf(name: string, brick: Uint8Array, docs: Uint8Arr
   return out.save({ useObjectStreams: false });
 }
 
-type Mark = { title: string; page: number; kids: Mark[] };
+type Mark = { title: string; page: number; /** a web page it opens instead */ uri?: string; kids: Mark[] };
 type PL = typeof import('pdf-lib');
 let pl: PL | null = null;
 async function lib() { return pl ??= await import('pdf-lib'); }
@@ -241,7 +268,7 @@ async function lib() { return pl ??= await import('pdf-lib'); }
 /** Reads where a bookmark or link goes: the page in the joined PDF (-1 when it goes nowhere in it), and the rest of its
  *  destination (how it is shown: /XYZ left top zoom, /Fit…). */
 function destReader(src: import('pdf-lib').PDFDocument, pageAt: Map<string, number>) {
-  const { PDFDict, PDFName, PDFArray, PDFRef, PDFString, PDFHexString } = pl!;
+  const { PDFDict, PDFName, PDFArray, PDFRef, PDFNumber, PDFString, PDFHexString } = pl!;
   const named = (n: unknown): unknown => {
     // a named destination: looked up in /Dests (old style) or the /Names /Dests tree
     const key = n instanceof PDFString || n instanceof PDFHexString ? n.decodeText() : String(n).replace(/^\//, '');
@@ -257,14 +284,22 @@ function destReader(src: import('pdf-lib').PDFDocument, pageAt: Map<string, numb
     };
     return walk(tree, 0);
   };
-  return (it: import('pdf-lib').PDFDict): { page: number; view: import('pdf-lib').PDFObject[]; goTo: boolean } => {
-    let d: unknown = it.lookup(PDFName.of('Dest')), goTo = !!d;
+  return (it: import('pdf-lib').PDFDict): { page: number; view: import('pdf-lib').PDFObject[]; goTo: boolean; aaKey?: string } => {
+    let d: unknown = it.lookup(PDFName.of('Dest')), goTo = !!d, aaKey: string | undefined;
     if (!d) { const a = it.lookup(PDFName.of('A')); if (a instanceof PDFDict && a.lookup(PDFName.of('S'))?.toString() === '/GoTo') { d = a.lookup(PDFName.of('D')); goTo = true; } }
-    if (d && !(d instanceof PDFArray)) d = named(d);
+    /* a link whose GoTo is one of its extra actions (on release, on press) */
+    if (!d) {
+      const aa = it.lookup(PDFName.of('AA'));
+      if (aa instanceof PDFDict) for (const k of ['U', 'D']) { const a = aa.lookup(PDFName.of(k)); if (a instanceof PDFDict && a.lookup(PDFName.of('S'))?.toString() === '/GoTo') { d = a.lookup(PDFName.of('D')); goTo = true; aaKey = k; break; } }
+    }
+    /* a name is looked up; a destination written as a dictionary holds its own /D */
+    if (d && !(d instanceof PDFArray) && !(d instanceof PDFDict)) d = named(d);
     if (d instanceof PDFDict) d = d.lookup(PDFName.of('D'));
     const p = d instanceof PDFArray ? d.get(0) : null;
     const view = d instanceof PDFArray ? d.asArray().slice(1).filter(x => !(x instanceof PDFRef)) : [];
-    return { page: p instanceof PDFRef ? pageAt.get(p.toString()) ?? -1 : -1, view, goTo };
+    /* a page reference, or the page's number in its file */
+    const n = p instanceof PDFNumber ? p.asNumber() : NaN, byNumber = Number.isInteger(n) && n >= 0 && n < src.getPageCount() ? src.getPage(n).ref : null;
+    return { page: p instanceof PDFRef ? pageAt.get(p.toString()) ?? -1 : byNumber ? pageAt.get(byNumber.toString()) ?? -1 : -1, view, goTo, aaKey };
   };
 }
 
@@ -273,12 +308,16 @@ function readOutline(src: import('pdf-lib').PDFDocument, pageAt: Map<string, num
   const { PDFDict, PDFName, PDFString, PDFHexString } = pl!;
   const seen = new Set<unknown>(), dest = destReader(src, pageAt);
   const pageOf = (it: import('pdf-lib').PDFDict) => dest(it).page;
+  const webOf = (it: import('pdf-lib').PDFDict) => { const a = it.lookup(PDFName.of('A')), u = a instanceof PDFDict && a.lookup(PDFName.of('S'))?.toString() === '/URI' ? a.lookup(PDFName.of('URI')) : null; return u instanceof PDFString || u instanceof PDFHexString ? { uri: u.decodeText() } : {}; };
   const list = (first: unknown, depth: number): Mark[] => {
     const out: Mark[] = [];
     for (let it = first, n = 0; it instanceof PDFDict && !seen.has(it) && n < 5000 && depth < 30; it = it.lookup(PDFName.of('Next')), n++) {
       seen.add(it);
       const t = it.lookup(PDFName.of('Title'));
-      out.push({ title: t instanceof PDFString || t instanceof PDFHexString ? t.decodeText() : '', page: pageOf(it), kids: list(it.lookup(PDFName.of('First')), depth + 1) });
+      const m: Mark = { title: t instanceof PDFString || t instanceof PDFHexString ? t.decodeText() : '', page: pageOf(it), ...webOf(it), kids: list(it.lookup(PDFName.of('First')), depth + 1) };
+      /* one that went somewhere that cannot be kept (another file, a menu command) and holds no others would open nothing */
+      if (m.page < 0 && !m.uri && !m.kids.length && (it.has(PDFName.of('A')) || it.has(PDFName.of('Dest')))) continue;
+      out.push(m);
     }
     return out;
   };
@@ -310,9 +349,10 @@ function readAttachments(src: import('pdf-lib').PDFDocument): { name: string; by
   return out;
 }
 
+const decodeURISafe = (u: string) => { try { return decodeURI(u); } catch { return u; } };
 /** Writes bookmarks into a PDF made here (it has none of its own). */
 function writeOutline(doc: import('pdf-lib').PDFDocument, marks: Mark[]) {
-  const { PDFName, PDFHexString, PDFNumber } = pl!;
+  const { PDFName, PDFHexString, PDFNumber, PDFString } = pl!;
   const ctx = doc.context, pages = doc.getPages();
   const root = ctx.obj({ Type: 'Outlines' }), rootRef = ctx.register(root);
   const build = (list: Mark[], parent: import('pdf-lib').PDFRef): { first?: import('pdf-lib').PDFRef; last?: import('pdf-lib').PDFRef; count: number } => {
@@ -325,16 +365,19 @@ function writeOutline(doc: import('pdf-lib').PDFDocument, marks: Mark[]) {
       if (i) d.set(PDFName.of('Prev'), refs[i - 1]);
       if (i < refs.length - 1) d.set(PDFName.of('Next'), refs[i + 1]);
       if (m.page >= 0 && pages[m.page]) d.set(PDFName.of('Dest'), ctx.obj([pages[m.page].ref, PDFName.of('Fit')]));
+      else if (m.uri) d.set(PDFName.of('A'), ctx.obj({ S: 'URI', URI: PDFString.of(encodeURI(decodeURISafe(m.uri)).replace(/[()\\]/g, c => `%${c.charCodeAt(0).toString(16)}`)) }));
       const k = build(m.kids, refs[i]);
+      /* closed: minus all the bookmarks below it, at every level */
       if (k.first) { d.set(PDFName.of('First'), k.first); d.set(PDFName.of('Last'), k.last!); d.set(PDFName.of('Count'), PDFNumber.of(-k.count)); }
       ctx.assign(refs[i], d);
-      count += 1;
+      count += 1 + k.count;
     });
     return { first: refs[0], last: refs[refs.length - 1], count };
   };
   const top = build(marks, rootRef);
   if (!top.first) return;
-  root.set(PDFName.of('First'), top.first); root.set(PDFName.of('Last'), top.last!); root.set(PDFName.of('Count'), PDFNumber.of(top.count));
+  /* every bookmark is closed, so the file shows its top level */
+  root.set(PDFName.of('First'), top.first); root.set(PDFName.of('Last'), top.last!); root.set(PDFName.of('Count'), PDFNumber.of(marks.length));
   doc.catalog.set(PDFName.of('Outlines'), rootRef);
 }
 
@@ -375,7 +418,7 @@ export async function projectInPdf(bytes: Uint8Array): Promise<{ name: string; b
       const spec = specRaw instanceof PDFDict ? specRaw : undefined;
       const name = n instanceof PDFString || n instanceof PDFHexString ? n.decodeText() : '';
       if (!/\.brick$/i.test(name) || !spec) continue;
-      const stream = spec.lookupMaybe(PDFName.of('EF'), PDFDict)?.lookup(PDFName.of('F'));
+      const ef = spec.lookupMaybe(PDFName.of('EF'), PDFDict), stream = ef?.lookup(PDFName.of('F')) ?? ef?.lookup(PDFName.of('UF'));
       if (!(stream instanceof PDFRawStream)) continue;
       const brick = decodePDFRawStream(stream).decode();
       // a project only if it is one: a sound archive with a contents list this version reads (else the PDF opens

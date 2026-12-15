@@ -1,4 +1,4 @@
-// Full-window views (Sheets, Story, Scan, Workflow Studio, Redact, Present) and dialogs sit on top of the window, as
+// Full-window views (Sheets, Notes, Story, Scan, Workflow Studio, Redact, Present) and dialogs sit on top of the window, as
 // children of the page body. While one is open it is the only thing the keyboard, the mouse and a screen reader can
 // reach: the window under it is made inert, and so is every layer under the top one. The app's own shortcuts check
 // topLayer() and leave the keys to the layer.
@@ -6,7 +6,7 @@
 // opened it when it closes, so a keyboard user carries on where they were instead of at the top of the window.
 
 /** The layers, newest last in the page. */
-export const LAYERS = '.sheetapp, .storyapp, .scanapp, .studio, .redact, .present, .dialog-wrap';
+export const LAYERS = '.sheetapp, .noteapp, .storyapp, .scanapp, .studio, .webstudio, .redact, .present, .dialog-wrap';
 
 const open = () => [...document.body.children].filter((c): c is HTMLElement => c instanceof HTMLElement && c.matches(LAYERS) && !c.hidden);
 
@@ -59,6 +59,7 @@ function sync(app: HTMLElement) {
 /** Starts watching the page body for layers opening and closing. `app` is the window's own root. */
 export function wireLayers(app: HTMLElement) {
   document.addEventListener('focusin', e => { const t = e.target as HTMLElement; if (t !== cur) { prev = cur; cur = t; } }, true);
-  new MutationObserver(() => sync(app)).observe(document.body, { childList: true });
+  /* (a focused element of a window that has closed is let go: kept, it would keep that whole window in memory) */
+  new MutationObserver(() => { if (cur && !cur.isConnected) cur = null; if (prev && !prev.isConnected) prev = null; sync(app); }).observe(document.body, { childList: true });
   sync(app);
 }

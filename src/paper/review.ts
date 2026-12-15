@@ -21,7 +21,8 @@ export async function reviewFlags(read: { page: number; t: PaperTable }[], rende
     const px = await renderer.withDoc(bytes, (e, doc) => renderer.pixels(e, doc, page, SCALE));
     const c = document.createElement('canvas'); c.width = px.width; c.height = px.height;
     c.getContext('2d')!.putImageData(new ImageData(new Uint8ClampedArray(px.data), px.width, px.height), 0, 0);
-    pics.set(page, c); return c;
+    /* (one page at a time: the values are asked about page by page, and each picture is some 12 MB) */
+    pics.clear(); pics.set(page, c); return c;
   };
   return new Promise(resolve => {
     let i = 0, fixed = 0;
@@ -72,6 +73,8 @@ export async function reviewFlags(read: { page: number; t: PaperTable }[], rende
         // a fixed number can raise a new question (the subtotal now right, the total not): it joins the queue
         // (a cell already looked at is not asked again: if the paper itself does not add up, it stays amber)
         for (const g of tb.flags) if (!todo.some(q => q.x === x && q.f.r === g.r && q.f.c === g.c)) todo.push({ x, f: g });
+        // and a stop whose question the fix answered (the total that now adds up) goes
+        for (let k = todo.length - 1; k > i; k--) { const q = todo[k]; if (q.x === x && !tb.flags.some(g => g.r === q.f.r && g.c === q.f.c)) todo.splice(k, 1); }
         i++; void show();
       });
     };

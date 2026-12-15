@@ -80,6 +80,10 @@ function items(target: HTMLElement): Item[] {
     copy();
     out.push({ label: t('Copy page text'), run: () => copyPageText(page) });
     out.push({ label: t('Select all text on this page'), off: !page.querySelector('.tlayer'), run: () => { const l = page.querySelector('.tlayer'); if (l) getSelection()?.selectAllChildren(l); } });
+    if ('__TAURI_INTERNALS__' in window && state.activeDoc) {
+      const id = state.activeDoc;
+      out.push({ label: t('Show in folder'), off: !savedPath(id), run: async () => { const p = savedPath(id); if (p) await (await import('./native')).showInFolder(p); } });
+    }
     return out;
   }
   if (target.closest('.grid')) {
@@ -92,13 +96,16 @@ function items(target: HTMLElement): Item[] {
   return out;
 }
 
+/* where the open file is saved on this PC, once actions.ts has been loaded (it is, once a file is open) */
+let savedPath: (id: string) => string | undefined = () => undefined;
+void import('./actions').then(m => { savedPath = m.pathOf; });
+
 const drawSelection = (target: HTMLElement) => state.workspace === 'draw' && !!target.closest('.drawstage') && hooks.drawSelection() > 0;
 
 async function copyPageText(page: HTMLElement) {
-  const { renderer } = await import('./state');
   const id = state.activeDoc;
   if (!id) return;
-  const text = await renderer.pageText(id, Number(page.dataset.i));
+  const text = await (await import('../text/page-text')).pageTextRead(id, Number(page.dataset.i), true, () => toast(t('This PDF stores its text wrongly; reading the lines as they show…')));
   if (!text.trim()) { toast(t('This page has no text. Scanned pages need Make searchable (OCR) first.')); return; }
   await navigator.clipboard.writeText(text);
   toast(t('Copied the text of page {n}.', { n: Number(page.dataset.i) + 1 }));
@@ -123,8 +130,8 @@ function open(e: MouseEvent) {
   // keyboard opening (Shift+F10, the menu key) has no pointer: open at the focused element
   const at = e.clientX || e.clientY ? { x: e.clientX, y: e.clientY } : (() => { const r = target.getBoundingClientRect(); return { x: r.left + 12, y: r.top + 12 }; })();
   const r = menu.getBoundingClientRect();
-  menu.style.left = `${Math.min(at.x, innerWidth - r.width - 8)}px`;
-  menu.style.top = `${Math.min(at.y, innerHeight - r.height - 8)}px`;
+  menu.style.left = `${Math.max(8, Math.min(at.x, innerWidth - r.width - 8))}px`;
+  menu.style.top = `${Math.max(8, Math.min(at.y, innerHeight - r.height - 8))}px`;
   menu.querySelector<HTMLElement>('button:not([disabled])')?.focus({ preventScroll: true });
   // the selection is kept: focus moving to the menu must not lose what is being copied
   menu.addEventListener('mousedown', ev => ev.preventDefault());
@@ -137,7 +144,7 @@ function open(e: MouseEvent) {
   });
   menu.addEventListener('keydown', ev => {
     const bs = [...menu!.querySelectorAll<HTMLButtonElement>('button:not([disabled])')], k = bs.indexOf(document.activeElement as HTMLButtonElement);
-    if (ev.key === 'Escape') { close(); target.focus?.(); }
+    if (ev.key === 'Escape') { ev.preventDefault(); close(); target.focus?.(); }
     else if (ev.key === 'ArrowDown' || ev.key === 'ArrowUp') { ev.preventDefault(); bs[(k + (ev.key === 'ArrowDown' ? 1 : bs.length - 1)) % bs.length]?.focus(); }
   });
 }

@@ -6,6 +6,11 @@ import { Stamper } from '../tools/_text';
 import { OperationError } from './controller';
 import { displayMatrix } from '../draw/pdf';
 import { opacityOf } from './pages-more';
+import { contentParts } from './page-color';
+import { readLabels, writeLabels } from './carry';
+import { collectGarbage } from './gc';
+import { dropWidgets } from './form-prune';
+import { userUnit } from './page-size';
 import { radioOptions, radioValue, setRadio, choiceValue, choiceItems } from '../forms/choices';
 import { t } from '../i18n/i18n';
 
@@ -21,14 +26,14 @@ const toPdf = (page: PDFPage, x: number, y: number, w: number, h: number) => {
 
 // ---------------------------------------------------------------- forms
 /** required: the PDF's own Required flag on the field. */
-export type FieldInfo = { name: string; kind: 'text' | 'check' | 'choice' | 'radio'; value: string; options: string[]; multiline: boolean; readOnly: boolean; required: boolean };
+export type FieldInfo = { name: string; kind: 'text' | 'check' | 'choice' | 'radio'; value: string; options: string[]; multiline: boolean; readOnly: boolean; required: boolean; on?: string };
 
 export async function formFields(bytes: Uint8Array): Promise<FieldInfo[]> {
   const form = (await load(bytes)).getForm();
   return form.getFields().flatMap((f): FieldInfo[] => {
     const name = f.getName(), readOnly = f.isReadOnly(), required = f.isRequired();
     if (f instanceof PDFTextField) return [{ name, kind: 'text', value: f.getText() ?? '', options: [], multiline: f.isMultiline(), readOnly, required }];
-    if (f instanceof PDFCheckBox) return [{ name, kind: 'check', value: f.isChecked() ? 'yes' : '', options: [], multiline: false, readOnly, required }];
+    if (f instanceof PDFCheckBox) { let on = 'Yes'; try { on = f.acroField.getOnValue()?.decodeText() ?? 'Yes'; } catch { /* the usual name */ } return [{ name, kind: 'check', value: f.isChecked() ? 'yes' : '', options: [], multiline: false, readOnly, required, on }]; }
     if (f instanceof PDFDropdown || f instanceof PDFOptionList) return [{ name, kind: 'choice', value: choiceValue(f), options: f.getOptions(), multiline: false, readOnly, required }];
     if (f instanceof PDFRadioGroup) return [{ name, kind: 'radio', value: radioValue(f), options: radioOptions(f), multiline: false, readOnly, required }];
     return [];
@@ -41,12 +46,13 @@ export async function signatureFields(bytes: Uint8Array): Promise<number> {
 }
 
 /** Writes the answers into the form. Text that the form's own font cannot show (names in Bengali or Arabic on an
- *  English form) is saved all the same, and the viewer draws it from the value. Returns how many fields changed. */
+ *  English form) is drawn with a font that can. Returns how many fields changed. */
 /** locked: read-only fields that are written anyway (worked-out totals, which nobody types into). `unknown` lists the
  *  answers whose name is no field in this form (a misspelt name), so a caller can tell them from filled ones. */
-/** undrawn: fields whose answer no single font here can draw, saved for the viewer to draw from the value. */
-export async function fillForm(bytes: Uint8Array, values: Record<string, string>, locked: string[] = []): Promise<{ bytes: Uint8Array; changed: number; skipped: string[]; unknown: string[]; undrawn: string[] }> {
-  const doc = await load(bytes), form = doc.getForm();
+/** undrawn: fields whose answer could not be drawn here, saved for the viewer to draw from the value. */
+export async function fillForm(bytes: Uint8Array, values: Record<string, string>, locked: string[] = []): Promise<{ bytes: Uint8Array; changed: number; skipped: string[]; unknown: string[]; undrawn: string[]; plain: boolean; scripted: boolean }> {
+  /* (pdf-lib takes an XFA part out as soon as the form is read: what kind it was is noted first) */
+  const doc = await load(bytes), X = await import('../forms/xfa'), wasXfa = X.xfaKind(doc), form = doc.getForm();
   let changed = 0;
   // answers a field cannot take (not one of its choices, longer than it allows) are listed, and the rest still saved
   const skipped: string[] = [];
@@ -57,7 +63,7 @@ export async function fillForm(bytes: Uint8Array, values: Record<string, string>
     if (v === undefined || (f.isReadOnly() && !locked.includes(name))) continue;
     try {
       if (f instanceof PDFTextField) { if ((f.getText() ?? '') !== v) { f.setText(v || undefined); changed++; } }
-      else if (f instanceof PDFCheckBox) { const on = /^(yes|true|on|1|x|checked)$/i.test(v.trim()); if (on !== f.isChecked()) { if (on) f.check(); else f.uncheck(); changed++; } }
+      else if (f instanceof PDFCheckBox) { const own = (() => { try { return [f.acroField.getOnValue()?.decodeText()].filter((x): x is string => !!x); } catch { return []; } })(); const on = /^(yes|true|on|1|x|checked)$/i.test(v.trim()) || own.some(o => o.toLowerCase() === v.trim().toLowerCase()); if (on !== f.isChecked()) { if (on) f.check(); else f.uncheck(); changed++; } }
       else if (f instanceof PDFDropdown || f instanceof PDFOptionList) {
         // a list where several can be chosen takes them one per line
         const items = v ? choiceItems(f, v) : [];
@@ -72,24 +78,37 @@ export async function fillForm(bytes: Uint8Array, values: Record<string, string>
       }
     } catch { skipped.push(name); }
   }
-  // each field drawn on its own: one whose answer the form's font cannot show (Cyrillic, Bengali) is left for the
-  // viewer to draw from the value, and the rest are drawn as usual
+  // each field drawn on its own: one whose answer the form's font cannot show (Cyrillic, Bengali) in another font, and
+  // the rest as usual
   let font: ReturnType<typeof form.getDefaultFont> | undefined;
-  const undrawn: string[] = [];
+  const undrawn: string[] = [], shaped = new (await import('../forms/draw-shaped')).ShapedFields(doc);
   for (const f of form.getFields()) {
     if (!f.needsAppearancesUpdate()) continue;
     try { font ??= form.getDefaultFont(); if (!autoMultiline(f, font)) f.defaultUpdateAppearances(font); }
     catch {
       // text the form's font has no letters for (Chinese, Greek) is drawn with a bundled font that has them all, only
-      // its letters embedded; text that needs shaping (Bengali, Arabic) is left for the viewer, which shapes it
-      try { if (f instanceof PDFTextField && await drawWithBundledFont(doc, f)) continue; } catch { /* drawn by the viewer, below */ }
+      // its letters embedded; text that needs shaping (Bengali, Arabic) or several fonts is shaped and drawn here
+      try { if (f instanceof PDFTextField && await drawWithBundledFont(doc, f)) continue; } catch { /* shaped, below */ }
+      try { if (await shaped.draw(f)) continue; } catch { /* drawn by the viewer, below */ }
       undrawn.push(f.getName());
       form.acroForm.dict.set(PDFName.of('NeedAppearances'), doc.context.obj(true));
       // the old drawing would show the old answer: it goes, so a viewer draws the new one
       for (const w of f.acroField.getWidgets()) w.dict.delete(PDFName.of('AP'));
     }
   }
-  return { bytes: await doc.save({ updateFieldAppearances: false }), changed, skipped, unknown, undrawn };
+  if (shaped.drew) {
+    await shaped.finish();
+    /* every field is drawn now: a form that asks readers to draw them again would have them put dots for these */
+    if (!undrawn.length) form.acroForm.dict.delete(PDFName.of('NeedAppearances'));
+  }
+  /* a static XFA form keeps a second copy of the answers that Acrobat shows instead: with answers changed, that part
+     goes, so every reader shows the ones filled in here */
+  const plain = changed > 0 && wasXfa === 'static';
+  // an old drawing taken off or replaced must not stay in the file unseen, with the old answer in it
+  collectGarbage(doc);
+  /* a field the form works out with its own script (/AA /C): not run here, so its total is not updated */
+  const scripted = form.getFields().some(f => [f.acroField.dict, ...f.acroField.getWidgets().map(w => w.dict)].some(d => { try { return !!d.lookupMaybe(PDFName.of('AA'), PDFDict)?.get(PDFName.of('C')); } catch { return false; } }));
+  return { bytes: await doc.save({ updateFieldAppearances: false }), changed, skipped, unknown, undrawn, plain, scripted };
 }
 
 /** Scripts whose letters change shape with their neighbours: pdf-lib draws letters one by one, so these are not
@@ -107,7 +126,7 @@ async function drawWithBundledFont(doc: PDFDocument, f: PDFTextField): Promise<b
   const face = await faceFor(text, 'Noto Sans', false, false);
   if (!face || ![...text].every(ch => { const c = ch.codePointAt(0)!; return c <= 32 || face.fk.hasGlyphForCodePoint(c); })) return false;
   let fonts = fontsInForm.get(doc);
-  if (!fonts) { fonts = new Map(); fontsInForm.set(doc, fonts); doc.registerFontkit((await import('@pdf-lib/fontkit')).default); }
+  if (!fonts) { fonts = new Map(); fontsInForm.set(doc, fonts); doc.registerFontkit((await import('../text/fontkit')).default); }
   // cut down by HarfBuzz to the letters of this answer first (pdf-lib's own subsetting garbles these fonts)
   const { subsetFont } = await import('../text/embed');
   const key = `${face.key}|${text}`;
@@ -134,12 +153,14 @@ function autoMultiline(f: unknown, font: Parameters<PDFTextField['defaultUpdateA
   const r = ws[0].getRectangle(), text = f.getText() ?? '', W = Math.max(1, r.width - 4), H = Math.max(1, r.height - 4);
   /* the largest size from 12 pt down whose wrapped lines fit the box's height (4 pt when nothing fits) */
   /* lines counted by words (pdf-lib's own layout takes seconds over a long note, so it is run once, to draw) */
+  /* (each word is measured once, at 1 pt: widths grow with the size) */
+  const paras = text.split(/\r\n|\r|\n/).map(p => p.split(' ').map(w => font.widthOfTextAtSize(w, 1000) / 1000)), gap = font.widthOfTextAtSize(' ', 1000) / 1000;
   const fits = (size: number) => {
-    const space = font.widthOfTextAtSize(' ', size);
+    const space = gap * size;
     let lines = 0;
-    for (const para of text.split(/\r\n|\r|\n/)) {
+    for (const para of paras) {
       lines++; let left = W;
-      for (const w of para.split(' ')) { const ww = font.widthOfTextAtSize(w, size); if (ww > left && left < W) { lines++; left = W; } left -= ww + space; }
+      for (const w of para) { const ww = w * size; if (ww > left && left < W) { lines++; left = W; } left -= ww + space; }
     }
     return lines * font.heightAtSize(size) * 1.2 <= H;
   };
@@ -201,9 +222,9 @@ export const STAMPS: Record<string, string> = { Approved: '#1E8E5A', Paid: '#1E8
 
 /** A rubber stamp: the word in a rounded frame, an optional date and name under it, at a corner or the centre. */
 export async function stamp(bytes: Uint8Array, opt: { word: string; color: string; pages: number[]; spot: 'tr' | 'tl' | 'br' | 'bl' | 'c'; sub?: string; size?: number; opacity?: number }): Promise<Uint8Array> {
-  const doc = await load(bytes), st = new Stamper(doc), size = opt.size ?? 22;
+  const doc = await load(bytes), st = new Stamper(doc), asked = opt.size ?? 22;
   if (!opt.word.trim()) throw new OperationError(t('Type the word to stamp.'));
-  if (!(Number.isFinite(size) && size >= 4 && size <= 400)) throw new OperationError(t('The stamp size must be from 4 to 400 points.'));
+  if (!(Number.isFinite(asked) && asked >= 4 && asked <= 400)) throw new OperationError(t('The stamp size must be from 4 to 400 points.'));
   opt = { ...opt, opacity: opacityOf(opt.opacity ?? 0.9) };
   const pages = [...new Set(opt.pages)].filter(i => Number.isInteger(i) && i >= 0 && i < doc.getPageCount());
   if (!pages.length) throw new OperationError(t('None of those pages are in this file.'));
@@ -211,11 +232,15 @@ export async function stamp(bytes: Uint8Array, opt: { word: string; color: strin
     const page = doc.getPage(i), { w, h } = Stamper.size(page);
     // wide letters (Chinese, Japanese, Korean) take a whole em each, Latin ones about two thirds
     const em = [...opt.word].reduce((a, ch) => a + (/[\u1100-\u115F\u2E80-\uA4CF\uAC00-\uD7A3\uF900-\uFAFF\uFE30-\uFE4F\uFF00-\uFF60\uFFE0-\uFFE6]/.test(ch) ? 1 : 0.68), 0);
-    const bw = Math.max(size * 4.2, em * size + size * 1.4), bh = size * (opt.sub ? 2.3 : 1.7), m = 30;
+    /* (a long word is made smaller, so its frame stays on the page) */
+    const size = Math.min(asked, (w - 20) / Math.max(4.2, em + 1.4));
+    const bw = Math.max(size * 4.2, em * size + size * 1.4), bh = size * (opt.sub ? 2.3 : 1.7), m = Math.max(10, Math.min(30, (w - bw) / 2));
     const x = opt.spot === 'c' ? (w - bw) / 2 : opt.spot.endsWith('l') ? m : w - bw - m;
     const y = opt.spot === 'c' ? (h - bh) / 2 : opt.spot.startsWith('t') ? m : h - bh - m;
     // the frame, turned back into PDF space: on a turned page it is the same box with its sides swapped
-    page.drawRectangle({ ...toPdf(page, x, y, bw, bh), borderColor: hex(opt.color), borderWidth: 2.2, opacity: 0, borderOpacity: opt.opacity });
+    /* (in the page's own units, which are not points when it sets /UserUnit) */
+    const u = userUnit(page);
+    page.drawRectangle({ ...toPdf(page, x / u, y / u, bw / u, bh / u), borderColor: hex(opt.color), borderWidth: 2.2 / u, opacity: 0, borderOpacity: opt.opacity });
     await st.draw(page, [
       { s: opt.word.toUpperCase(), x: x + bw / 2, y: y + size * 0.95, size, color: opt.color, anchor: 'middle', bold: true, opacity: opt.opacity ?? 0.9 },
       ...(opt.sub ? [{ s: opt.sub, x: x + bw / 2, y: y + size * 1.85, size: size * 0.42, color: opt.color, anchor: 'middle' as const, opacity: opt.opacity ?? 0.9 }] : []),
@@ -229,19 +254,19 @@ export async function stamp(bytes: Uint8Array, opt: { word: string; color: strin
 /** Light text on dark pages for reading at night: every colour is inverted (white paper turns black, black text turns
  *  white) by a white layer in "difference" mode over each page. Text stays text: it can still be searched and copied. */
 export async function darkCopy(bytes: Uint8Array): Promise<Uint8Array> {
-  const doc = await load(bytes);
+  let doc = await load(bytes);
   // form fields and comments sit on top of the page and would stay light: they are drawn into the page first, so
   // they turn dark with it (links stay links). This is a reading copy; the original keeps them as they are.
-  try { const form = doc.getForm(); if (form.getFields().length) form.flatten({ updateFieldAppearances: true }); } catch { /* a form pdf-lib cannot read: its fields stay on top */ }
+  try { const form = doc.getForm(); if (form.getFields().length) form.flatten({ updateFieldAppearances: true }); } catch { /* a form pdf-lib cannot read: all its fields stay on top (read again: flattening can stop half way) */ doc = await load(bytes); }
+  /* (the flatten leaves an empty form behind, with its calculation order pointing at fields it took away) */
+  dropWidgets(doc, []);
   for (const page of doc.getPages()) bakeAnnotations(doc, page);
   for (const page of doc.getPages()) {
     const mb = page.getMediaBox();
     // the paper is painted white first, under everything: a page's own background is see-through, and "difference"
     // over nothing would leave it white instead of turning it black
     const paper = doc.context.register(doc.context.stream(`q 1 1 1 rg ${mb.x} ${mb.y} ${mb.width} ${mb.height} re f Q\n`));
-    const now = page.node.get(PDFName.of('Contents'));
-    const list = now instanceof PDFArray ? now.asArray() : now ? [now] : [];
-    page.node.set(PDFName.of('Contents'), doc.context.obj([paper, ...list]));
+    page.node.set(PDFName.of('Contents'), doc.context.obj([paper, ...contentParts(doc, page)]));
     // a little under white, so the paper turns a soft near-black (#17171A) and black text a light grey, easier than pure white on black
     page.drawRectangle({ x: mb.x, y: mb.y, width: mb.width, height: mb.height, color: rgb(0.91, 0.91, 0.92), blendMode: BlendMode.Difference });
   }
@@ -253,11 +278,14 @@ function bakeAnnotations(doc: PDFDocument, page: PDFPage) {
   const annots = page.node.lookup(PDFName.of('Annots'));
   if (!(annots instanceof PDFArray)) return;
   const keep: unknown[] = [], ops: string[] = [];
+  let gone = false;
   for (const ref of annots.asArray()) {
     const a = doc.context.lookup(ref);
     const sub = a instanceof PDFDict ? a.get(PDFName.of('Subtype'))?.toString() : '';
     // links stay links; a form field that could not be flattened stays a field (its form still points at it)
-    if (!(a instanceof PDFDict) || sub === '/Link' || sub === '/Popup' || sub === '/Widget') { keep.push(ref); continue; }
+    /* an entry for a field the flatten above took away points at nothing: it is dropped, not kept */
+    if (!(a instanceof PDFDict)) { gone = true; continue; }
+    if (sub === '/Link' || sub === '/Popup' || sub === '/Widget') { keep.push(ref); continue; }
     const flags = (a.lookup(PDFName.of('F')) as PDFNumber | undefined)?.asNumber?.() ?? 0;
     /* hidden: not shown, so not drawn, but kept as it was (a reading copy must not lose it) */
     if (flags & 2) { keep.push(ref); continue; }
@@ -277,8 +305,8 @@ function bakeAnnotations(doc: PDFDocument, page: PDFPage) {
     const name = page.node.newXObject('Annot', nRef);
     ops.push(`q ${f(sx)} 0 0 ${f(sy)} ${f(rx0 - bx0 * sx)} ${f(ry0 - by0 * sy)} cm ${name.toString()} Do Q`);
   }
-  if (!ops.length) return;
-  const now = page.node.get(PDFName.of('Contents')), list = now instanceof PDFArray ? now.asArray() : now ? [now] : [];
+  if (!ops.length) { if (gone) { if (keep.length) page.node.set(PDFName.of('Annots'), doc.context.obj(keep as never[])); else page.node.delete(PDFName.of('Annots')); } return; }
+  const list = contentParts(doc, page);
   // the page's own drawing is closed off first (q … Q), so a state it leaves behind does not move the comments
   const st = (t: string) => doc.context.register(doc.context.stream(t));
   page.node.set(PDFName.of('Contents'), doc.context.obj([st('q\n'), ...list, st('\nQ\n'), st(`${ops.join('\n')}\n`)]));
@@ -360,12 +388,15 @@ export async function addToc(bytes: Uint8Array, entries: TocEntry[], title = 'Co
   entries = entries.filter(e => !old.includes(e.page)).map(e => ({ ...e, page: e.page - old.filter(o => o < e.page).length }));
   // pdf-lib's page list is not updated by removePage, so the pages left are taken before
   const targets = doc.getPages().filter((_, i) => !old.includes(i));
+  // page labels (i, ii, 1, 2 …) stay with their pages; the contents pages get an empty label of their own
+  const labels = readLabels(doc)?.filter((_, i) => !old.includes(i)) ?? null;
   for (const i of [...old].reverse()) doc.removePage(i);
   const first = targets[0], { w, h } = Stamper.size(first);
   // a line must lead somewhere, and a contents page with no lines is not added
   entries = entries.filter(e => Number.isInteger(e.page) && e.page >= 0 && e.page < targets.length && e.title.trim());
   if (!entries.length) throw new OperationError(t('There are no headings to list, so no contents page was added.'));
-  const W = first.getRotation().angle % 180 ? h : w, H = first.getRotation().angle % 180 ? w : h;
+  /* the contents page is not turned, so it takes the first page's shape as shown */
+  const W = w, H = h;
   const M = 56, line = 18, per = Math.max(1, Math.floor((H - M * 2 - 48) / line)), n = Math.max(1, Math.ceil(entries.length / per));
   const st = new Stamper(doc);
   for (let p = 0; p < n; p++) {
@@ -374,7 +405,7 @@ export async function addToc(bytes: Uint8Array, entries: TocEntry[], title = 'Co
     const stamps: Parameters<Stamper['draw']>[1] = p === 0 ? [{ s: title, x: M, y: M + 10, size: 20, color: '#16181D', bold: true }] : [];
     const annots = doc.context.obj([]) as PDFArray;
     entries.slice(p * per, (p + 1) * per).forEach((e, i) => {
-      const y = M + 48 + i * line, indent = e.level * 16, num = String(e.page + 1 + n);
+      const y = M + 48 + i * line, indent = e.level * 16, num = labels?.[e.page] ? labelText(labels[e.page]) : String(e.page + 1 + n);
       stamps.push({ s: e.title, x: M + indent, y, size: e.level ? 10 : 11, color: e.level ? '#3F4652' : '#16181D', bold: e.level === 0 });
       stamps.push({ s: num, x: W - M, y, size: 10, color: '#5B6270', anchor: 'end' });
       const target = targets[e.page];
@@ -384,7 +415,18 @@ export async function addToc(bytes: Uint8Array, entries: TocEntry[], title = 'Co
     if (annots.size()) page.node.set(PDFName.of('Annots'), annots);
   }
   await st.finish();
+  if (labels) writeLabels(doc, [...Array.from({ length: n }, () => ({ style: '', prefix: '', n: 1 })), ...labels]);
+  // the contents pages replaced must not stay behind in the file as unused objects
+  if (old.length) collectGarbage(doc);
   return doc.save();
+}
+
+/** A page label as a reader shows it: its prefix and its number in its style (1, i, I, a, A). */
+function labelText(l: { style: string; prefix: string; n: number }): string {
+  const roman = (k: number) => [[1000, 'm'], [900, 'cm'], [500, 'd'], [400, 'cd'], [100, 'c'], [90, 'xc'], [50, 'l'], [40, 'xl'], [10, 'x'], [9, 'ix'], [5, 'v'], [4, 'iv'], [1, 'i']].reduce((s, [v, r]) => { while (k >= (v as number)) { s += r; k -= v as number; } return s; }, '');
+  const letters = (k: number) => String.fromCharCode(97 + ((k - 1) % 26)).repeat(Math.ceil(k / 26));
+  const n = l.style === 'D' ? String(l.n) : l.style === 'r' ? roman(l.n) : l.style === 'R' ? roman(l.n).toUpperCase() : l.style === 'a' ? letters(l.n) : l.style === 'A' ? letters(l.n).toUpperCase() : '';
+  return l.prefix + n;
 }
 
 // ---------------------------------------------------------------- repeated pages

@@ -11,7 +11,7 @@ import { toolById } from '../tools/registry';
 import { lead } from '../ui/rows';
 import { THEME_ICON } from '../app/solo';
 import { drawings } from '../draw/store';
-import { flowFrame } from '../office/flow';
+import { flowFrame } from '../draw/model';
 import { refresh } from '../app/state';
 import { t, tn, LANGS, currentLang, dateTime } from '../i18n/i18n';
 
@@ -53,6 +53,7 @@ const MAKE = (): [id: string, label: string, icon: string][] => [
   ['write', t('Write'), svg('<path d="M6 3h9l4 4v14H6z"/><path d="M14 3v5h5M9 13h6M9 17h4"/>')],
   ['sheets', t('Sheets'), svg('<rect x="4" y="4" width="16" height="16" rx="1.5"/><path d="M4 10h16M4 15h16M10 4v16"/>')],
   ['slides', t('Slides'), svg('<rect x="3" y="4" width="18" height="12" rx="1.5"/><path d="M12 16v3M8 21l4-2 4 2"/>')],
+  ['notes', t('Notes'), svg('<path d="M6 3h11a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6z"/><path d="M6 3v18M4 7h4M4 12h4M4 17h4M11 8h5M11 12h5"/>')],
 ];
 
 /** The everyday tools on the home screen: each opens its own one-file page. */
@@ -115,7 +116,7 @@ let pageSizes: { width: number; height: number }[] = [];
 const stopPages = () => { pageSeen?.disconnect(); pageSeen = null; };
 
 /* What a phone's Back closes first, top one first: a sheet or dialog, the page editor, Scan, Sheets, Story, Redact */
-const LAYERS = '.mb-sheetwrap, .dialog-wrap, .mb-ed, .scanapp, .sheetapp, .storyapp, .studio, .redact';
+const LAYERS = '.mb-sheetwrap, .present, .dialog-wrap, .mb-ed, .scanapp, .sheetapp, .noteapp, .storyapp, .studio, .webstudio, .redact';
 const layers = () => [...document.body.children].filter(e => e.matches(LAYERS)) as HTMLElement[];
 /** Off the home screen: a PDF in the viewer, or a part (Write, Draw) open under this layer. */
 const away = () => root.dataset.screen === 'viewer' || state.workspace !== 'home';
@@ -168,7 +169,7 @@ let making = false;
 
 /** Which screen shows: away while another part is open, else the viewer for an open PDF, else home. */
 function sync() {
-  const other = document.body.classList.contains('solo') || !!document.querySelector('.sheetapp, .storyapp, .scanapp, .studio, .redact')
+  const other = document.body.classList.contains('solo') || !!document.querySelector('.sheetapp, .noteapp, .storyapp, .scanapp, .studio, .redact')
     || state.workspace !== 'home';
   if (hold === 'launch') {
     if (!other) return;
@@ -189,24 +190,45 @@ function goHome() {
   document.querySelector<HTMLElement>('.hometab')?.click();
 }
 
+/** Which tab of the home screen is shown (UI redesign 1.1): Home or Tools; Create and Notes open from the tab bar. */
+let tab: 'home' | 'tools' = 'home';
+/** The quick actions along the top of Home: one tap to the things done most on a phone. */
+const QUICK = ['compress', 'merge', 'images-to-pdf', 'pdf-to-word', 'protect'];
+
 function showHome() {
   shownRev = ''; stopPages();
   const docs = controller.list();
-  // the tools as a grouped list: a neutral icon, the name, a chevron (brick stays for the one main action)
+  // the tools as a grouped list: a neutral icon, the name, a chevron
   const tile = (id: string) => { const tool = toolById(id); return tool ? `<a class="mb-tool" href="#tool=${tool.id}"><span class="mb-ti">${toolIcon(tool.icon)}</span><span class="mb-tn">${esc(tool.label)}</span>${I.next}</a>` : ''; };
+  const quick = (id: string) => { const tool = toolById(id); return tool ? `<a class="mb-q press" href="#tool=${tool.id}"><span class="mb-qi">${toolIcon(tool.icon)}</span><span>${esc(tool.label)}</span></a>` : ''; };
   const rec = state.recoveryOffer, make = MAKE();
-  const html = `<header class="mb-top"><span></span><span><button class="mb-icon mb-theme press" data-m="theme" aria-label="${esc(t('Light or dark'))}">${THEME_ICON}</button><button class="mb-icon press" data-m="menu" aria-label="${esc(t('More'))}">${I.more}</button></span></header>
-    <main class="mb-home">
-      <h1 class="mb-title">${icons.logo}PDFBrick</h1>
+  const tabBtn = (k: string, ic: string, l: string, on = false) => `<button class="mb-tab press" data-m="${k}"${on ? ' aria-current="page"' : ''}>${ic}<span>${esc(l)}</span></button>`;
+  const body = tab === 'tools'
+    ? `<h1 class="mb-title">${esc(t('Tools'))}</h1><div class="mb-tools">${EVERYDAY.map(tile).join('')}<a class="mb-tool mb-all" href="../#tools"${docs.length ? ' target="_blank" rel="noopener"' : ''}><span class="mb-ti">${I.tools}</span><span class="mb-tn">${esc(t('All tools'))}</span>${I.next}</a></div>`
+    : `<h1 class="mb-title">${icons.logo}PDFBrick</h1>
+      <div class="mb-quick"><button class="mb-q press" data-make="scan"><span class="mb-qi">${make[0][2]}</span><span>${esc(t('Scan'))}</span></button>${QUICK.map(quick).join('')}</div>
       <button class="mb-open press" data-m="open">${I.open}<span><b>${esc(t('Open a PDF'))}</b><small>${esc(t('Stays on this phone'))}</small></span>${I.next}</button>
       ${rec.length ? `<div class="mb-rec" role="alert"><p><b>${esc(t('Not saved last time'))}</b>${rec.map(r => `<small>${esc(t('{name} ({time})', { name: r.name, time: dateTime(r.at) }))}</small>`).join('')}</p><div class="mb-btns"><button class="secondary press" data-m="discard">${esc(t('Discard'))}</button><button class="primary press" data-m="restore">${esc(t('Restore'))}</button></div></div>` : ''}
-      ${docs.length ? `<h2>${esc(t('Open now'))}</h2><div class="mb-list">${docs.map(d => `<div class="mb-docrow"><button class="mb-doc press" data-doc="${d.id}">${madeIn.get(d.id) === 'draw' ? make[1][2] : isWritten(d.id) || madeIn.has(d.id) ? make[2][2] : I.doc}<span><b dir="auto">${esc(d.name)}</b><small>${esc(tn(d.revisions[d.cursor].pageCount, '{n} page', '{n} pages'))}</small></span></button><button class="mb-docx press" data-close="${d.id}" aria-label="${esc(t('Close {name}', { name: d.name }))}">${I.close}</button></div>`).join('')}</div>` : ''}
-      <h2>${esc(t('Make'))}</h2><div class="mb-make">${make.map(([id, l, ic]) => `<button class="mb-mk press" data-make="${id}">${ic}<span>${esc(l)}</span></button>`).join('')}</div>
-      <h2>${esc(t('Tools'))}</h2><div class="mb-tools">${EVERYDAY.map(tile).join('')}<a class="mb-tool mb-all" href="../#tools"><span class="mb-ti">${I.tools}</span><span class="mb-tn">${esc(t('All tools'))}</span>${I.next}</a></div>
-    </main>`;
+      ${docs.length ? `<h2>${esc(t('Open now'))}</h2><div class="mb-list">${docs.map(d => `<div class="mb-docrow"><button class="mb-doc press" data-doc="${d.id}">${madeIn.get(d.id) === 'draw' ? make[1][2] : isWritten(d.id) || madeIn.has(d.id) ? make[2][2] : I.doc}<span><b dir="auto">${esc(d.name)}</b><small>${esc(tn(d.revisions[d.cursor].pageCount, '{n} page', '{n} pages'))}</small></span></button><button class="mb-docx press" data-close="${d.id}" aria-label="${esc(t('Close {name}', { name: d.name }))}">${I.close}</button></div>`).join('')}</div>` : ''}`;
+  /* More lives in the tab bar now, so the top keeps only Light or dark */
+  const html = `<header class="mb-top"><span></span><span><button class="mb-icon mb-theme press" data-m="theme" aria-label="${esc(t('Light or dark'))}">${THEME_ICON}</button></span></header>
+    <main class="mb-home">${body}</main>
+    <nav class="mb-tabs" aria-label="${esc(t('Main'))}">${tabBtn('tab-home', svg('<path d="m3 11 9-7 9 7v9h-6v-6H9v6H3z"/>'), t('Home'), tab === 'home')}${tabBtn('tab-tools', svg('<path d="M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z"/>'), t('Tools'), tab === 'tools')}
+      <button class="mb-plus press" data-m="create" aria-label="${esc(t('Create'))}">${svg('<path d="M12 5v14M5 12h14"/>')}</button>
+      ${tabBtn('notes', make[5][2], t('Notes'))}${tabBtn('menu', I.more, t('More'))}</nav>`;
   /* drawn again only when something on it changed (a document opened, a Write file recognised, a copy to restore) */
   if (root.dataset.screen === 'home' && html === lastHome) return;
   root.dataset.screen = 'home'; root.innerHTML = html; lastHome = html;
+}
+
+/** Create: what can be made here, as a sheet from the tab bar's + (UI redesign 1.1). */
+function createSheet() {
+  const rows = MAKE().map(([id, l, ic]) => `<button class="mb-row press" data-k="${id}">${ic}<span><b>${esc(l)}</b></span></button>`).join('') + choice('open', I.open, t('Open a file'), t('From this phone'));
+  sheet(t('Create'), `<div class="mb-scroll">${rows}</div>`, (s, close) => s.addEventListener('click', async e => {
+    const k = (e.target as Element).closest<HTMLElement>('[data-k]')?.dataset.k; if (!k) return; close();
+    if (k === 'open') { await (await import('../app/actions')).openFiles(); return; }
+    await startMake(k);
+  }));
 }
 
 /** A document made in Write (a flowing page), which opens in Write again rather than as a PDF. */
@@ -270,8 +292,9 @@ async function renderPages(id: string, revId: number, bytes: Uint8Array, keepTop
 
 /** The button last tapped: a tap on iPhone and iPad does not focus a button, so the focus is still on the page when a
  *  sheet opens from it. */
-let tapped: HTMLElement | null = null;
-if (typeof addEventListener === 'function') addEventListener('pointerdown', e => { tapped = (e.target as Element | null)?.closest?.<HTMLElement>('button, [role="button"], a[href]') ?? null; }, true);
+/* (held weakly: a button of a window that has closed must not keep that window in memory) */
+let tapped: WeakRef<HTMLElement> | null = null;
+if (typeof addEventListener === 'function') addEventListener('pointerdown', e => { const b = (e.target as Element | null)?.closest?.<HTMLElement>('button, [role="button"], a[href]'); tapped = b ? new WeakRef(b) : null; }, true);
 
 /** A sheet that slides up from the bottom, closed by a tap outside it or the back of a choice. */
 export function sheet(title: string, body: string, wire: (s: HTMLElement, close: () => void) => void) {
@@ -279,7 +302,7 @@ export function sheet(title: string, body: string, wire: (s: HTMLElement, close:
   wrap.className = 'mb-sheetwrap';
   wrap.innerHTML = `<div class="mb-sheet" role="dialog" aria-modal="true" aria-label="${esc(title)}"><div class="mb-grip" aria-hidden="true"></div><h2>${esc(title)}</h2>${body}</div>`;
   /* what opened it gets the focus back when it closes, unless something else took the focus meanwhile */
-  const opener = document.activeElement instanceof HTMLElement && document.activeElement !== document.body ? document.activeElement : tapped?.isConnected ? tapped : null;
+  const opener = document.activeElement instanceof HTMLElement && document.activeElement !== document.body ? document.activeElement : tapped?.deref()?.isConnected ? tapped.deref()! : null;
   document.body.append(wrap);
   const close = () => {
     if (!wrap.isConnected) return;
@@ -291,12 +314,33 @@ export function sheet(title: string, body: string, wire: (s: HTMLElement, close:
   /* a keyboard (or a phone's Escape) closes it too, and focus starts inside it rather than on the screen behind;
      one Escape closes only this sheet, not a toast as well */
   wrap.addEventListener('keydown', e => { if (e.key === 'Escape') { e.preventDefault(); close(); } });
+  /* Tab stays in the sheet while it is open */
+  wrap.addEventListener('keydown', e => {
+    if (e.key !== 'Tab') return;
+    const all = [...wrap.querySelectorAll<HTMLElement>('button:not(:disabled), a[href], input:not(:disabled), select:not(:disabled), textarea:not(:disabled)')].filter(x => !x.closest('[hidden]')), i = all.indexOf(document.activeElement as HTMLElement);
+    if (!all.length) { e.preventDefault(); return; }
+    if (e.shiftKey ? i <= 0 : i === all.length - 1) { e.preventDefault(); all[e.shiftKey ? all.length - 1 : 0].focus(); }
+  });
   const s = wrap.querySelector<HTMLElement>('.mb-sheet')!;
   s.tabIndex = -1; s.focus({ preventScroll: true });
   wire(s, close);
 }
 
 const choice = (k: string, ic: string, label: string, hint = '') => `<button class="mb-row press" data-k="${k}">${ic}<span><b>${esc(label)}</b>${hint ? `<small>${esc(hint)}</small>` : ''}</span></button>`;
+
+/** Opens a part to make something (Scan, Draw, Write...) in its own phone layout. */
+async function startMake(make: string, from?: Element | null) {
+  if (making) return;
+  making = true;
+  holdFor('launch'); launching = make === 'draw' ? 'draw' : make === 'write' || make === 'slides' ? 'edit' : null;
+  from?.classList.add('mb-busy');
+  try { await (await import('../app/start')).runTile(make); } catch (err) {
+    (await import('../app/dom')).toast(t('That did not work: {reason}', { reason: String((err as Error)?.message ?? err) }), 'bad');
+    hold = ''; launching = null; making = false; root.querySelector('.mb-busy')?.classList.remove('mb-busy'); sync(); return;
+  }
+  /* a part that opened nothing (Scan closed at once, a cancelled pick) leaves home as it was */
+  setTimeout(() => { making = false; root.querySelector('.mb-busy')?.classList.remove('mb-busy'); if (hold === 'launch' && state.workspace === 'home' && !document.querySelector('.sheetapp, .storyapp, .scanapp')) { hold = ''; sync(); } }, 1500);
+}
 
 async function onClick(e: MouseEvent) {
   const el = e.target as Element;
@@ -311,16 +355,7 @@ async function onClick(e: MouseEvent) {
     (await import('../app/actions')).switchDoc(doc); return;
   }
   const make = el.closest<HTMLElement>('[data-make]')?.dataset.make;
-  if (make) {
-    if (making) return;
-    making = true;
-    holdFor('launch'); launching = make === 'draw' ? 'draw' : make === 'write' || make === 'slides' ? 'edit' : null;
-    el.closest('[data-make]')!.classList.add('mb-busy');
-    try { await (await import('../app/start')).runTile(make); } catch (err) { making = false; throw err; }
-    /* a part that opened nothing (Scan closed at once, a cancelled pick) leaves home as it was */
-    setTimeout(() => { making = false; root.querySelector('.mb-busy')?.classList.remove('mb-busy'); if (hold === 'launch' && state.workspace === 'home' && !document.querySelector('.sheetapp, .storyapp, .scanapp')) { hold = ''; sync(); } }, 1500);
-    return;
-  }
+  if (make) { await startMake(make, el.closest('[data-make]')); return; }
   const m = el.closest<HTMLElement>('[data-m]')?.dataset.m;
   if (!m) return;
   const a = await import('../app/actions');
@@ -337,6 +372,9 @@ async function onClick(e: MouseEvent) {
   else if (m === 'pages') pagesSheet();
   else if (m === 'tools') toolsSheet();
   else if (m === 'menu') menuSheet();
+  else if (m === 'tab-home' || m === 'tab-tools') { tab = m === 'tab-home' ? 'home' : 'tools'; showHome(); root.querySelector<HTMLElement>('.mb-home')?.scrollTo(0, 0); }
+  else if (m === 'create') createSheet();
+  else if (m === 'notes') await startMake('notes');
   else if (m === 'goto') await gotoPage();
   else if (m === 'find') findSheet();
 }
@@ -474,13 +512,16 @@ function pagesSheet() {
       /* a change refused (a second tap while the first still runs, a damaged page) is said, not lost */
       try {
         if (k === 'rotate') await controller.apply(id, ops.rotate(list, 90));
-        if (k === 'delete') { await controller.apply(id, ops.deletePages(list)); picked = new Set(); }
+        /* drawings and text boxes move with their pages */
+        const { movePages } = await import('../draw/commit');
+        const moving = async (op: import('../core/controller').Operation) => movePages(id, op, op.pageMap!);
+        if (k === 'delete') { await moving(ops.deletePages(list)); picked = new Set(); }
         if (k === 'up' || k === 'down') {
           // the picked pages move one place together, keeping their order
           const order = Array.from({ length: n }, (_, i) => i), step = k === 'up' ? -1 : 1;
           const seq = k === 'up' ? list : [...list].reverse();
           for (const i of seq) { const at = order.indexOf(i), to = at + step; if (to < 0 || to >= n || picked.has(order[to])) continue; [order[at], order[to]] = [order[to], order[at]]; }
-          await controller.apply(id, ops.reorder(order, t('Moved pages')));
+          await moving(ops.reorder(order, t('Moved pages')));
           picked = new Set(list.map(i => order.indexOf(i)));
         }
       } catch (err) { (await import('../app/dom')).toast(t('Not done: {reason}', { reason: String((err as Error)?.message ?? err) }), 'bad'); }
@@ -580,9 +621,15 @@ function langSheet() {
 
 /** PDFBrick for PC from a phone: the short link goes to the computer (share sheet, mail, a calendar reminder or a copy);
  *  typed on the PC, pdfbrick.com/get starts the download. The same four ways as the website's. */
+const GET = 'https://pdfbrick.com/get';
+/** A sentence with the link in it, for a mail or a calendar note: the link goes in as it is. Filled as a {url} value,
+ *  a right-to-left language wrapped it in invisible isolates, and a mail app or calendar that turns addresses into
+ *  links took the closing one as part of the address (pdfbrick.com/get%E2%81%A9, a page that is not there). */
+export const withLink = (sentence: string) => sentence.replace('{url}', GET);
+export const mailToPc = () => `mailto:?subject=${encodeURIComponent(t('PDFBrick for my PC'))}&body=${encodeURIComponent(withLink(t('Download PDFBrick for Windows: {url}')))}`;
+
 function sendToPc() {
-  const GET = 'https://pdfbrick.com/get';
-  const mail = `mailto:?subject=${encodeURIComponent(t('PDFBrick for my PC'))}&body=${encodeURIComponent(t('Download PDFBrick for Windows: {url}', { url: GET }))}`;
+  const mail = mailToPc();
   const cal = svg('<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/>'), mailI = svg('<rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 7 9 6 9-6"/>'), copyI = svg('<rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V5a1 1 0 0 0-1-1H5a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h3"/>');
   sheet(t('PDFBrick for PC'), `<p class="mb-note">${esc(t('It\'s a Windows app. Type this on your PC, or send it there:'))}</p><p class="mb-url">pdfbrick.com/get</p>
     ${choice('share', I.share, t('Send it to my PC'), t('Nearby sharing, a chat to yourself'))}<a class="mb-row press" href="${mail}">${mailI}<span><b>${esc(t('Email it to me'))}</b><small>${esc(t('Open the mail on your PC'))}</small></span></a>
@@ -598,7 +645,7 @@ function sendToPc() {
         /* calendar text: a comma, semicolon or backslash in a translated line is escaped as the format asks */
         const txt = (s: string) => s.replace(/[\\;,]/g, c => `\\${c}`);
         const f = (d: Date) => d.toISOString().replace(/[-:]/g, '').replace(/\.\d{3}/, '');
-        const ics = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//PDFBrick//EN', 'BEGIN:VEVENT', `UID:${Date.now()}@pdfbrick.com`, `DTSTAMP:${f(new Date())}`, `DTSTART:${f(at)}`, `DTEND:${f(new Date(at.getTime() + 15 * 60000))}`, `SUMMARY:${txt(t('Install PDFBrick on my PC'))}`, `DESCRIPTION:${txt(t('Download: {url}', { url: GET }))}`, `URL:${GET}`, 'END:VEVENT', 'END:VCALENDAR'].join('\r\n');
+        const ics = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//PDFBrick//EN', 'BEGIN:VEVENT', `UID:${Date.now()}@pdfbrick.com`, `DTSTAMP:${f(new Date())}`, `DTSTART:${f(at)}`, `DTEND:${f(new Date(at.getTime() + 15 * 60000))}`, `SUMMARY:${txt(t('Install PDFBrick on my PC'))}`, `DESCRIPTION:${txt(withLink(t('Download: {url}')))}`, `URL:${GET}`, 'END:VEVENT', 'END:VCALENDAR'].join('\r\n');
         (await import('../app/dom')).download('PDFBrick-reminder.ics', new TextEncoder().encode(ics), 'text/calendar');
         said(t('Add it to your calendar.'));
       }

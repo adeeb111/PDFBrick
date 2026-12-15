@@ -3,7 +3,7 @@
 // from topogram's TopoDraw (readVsdx, src/page/27b_diagram_import.part) with Adeeb's permission. Read here, nothing sent.
 import { strFromU8 } from 'fflate';
 import { safeUnzip, parseSafeXml } from '../formats/zip';
-import { uid, type DBox, type DPage } from './model';
+import { uid, mapInk, type DBox, type DPage } from './model';
 import { textWidth } from './display';
 import { t, tn } from '../i18n/i18n';
 
@@ -240,7 +240,7 @@ export function readVsdx(bytes: Uint8Array): VisioPage[] {
       const items = structuredClone(bp.page), dy = H * k - bp.h;
       if (dy) {
         for (const x of [...items.boxes, ...items.texts, ...items.notes, ...items.tables, ...items.pics]) x.y += dy;
-        for (const x of items.ink) x.pts = x.pts.map(q => [q[0], q[1] + dy, q[2]]);
+        for (const x of items.ink) mapInk(x, q => [q[0], q[1] + dy, q[2]]);
       }
       for (const key of ['boxes', 'texts', 'notes', 'links', 'ink', 'tables', 'pics'] as const) (page[key] as unknown[]).unshift(...(items[key] as unknown[]));
       b = backs.find(x => x.id === b)?.back ?? '';

@@ -8,7 +8,8 @@ import { saveDrawingsOp } from './pdf';
 import { layoutPages } from '../text/layout';
 import { flowFrame, documentOp, flowSize } from '../office/flow';
 import { emptyPage, isEmpty, type DPage } from './model';
-import type { Revision } from '../core/controller';
+import { isDeck } from '../office/hidden-slides';
+import type { Operation, Revision } from '../core/controller';
 
 // Flattening removes the editable drawings. Undo goes back to the page before flattening, so the drawings are
 // kept here against that revision and come back with it (and leave again on Redo), with the unsaved mark they had.
@@ -19,6 +20,9 @@ const flattened = new Map<number, string>(); /* revision id after flattening -> 
 const lateDrawn = new Map<number, Map<number, DPage>>();
 // An editable commit: undoing it takes the drawings out of the PDF, so they count as not put in again
 const putIn = new Map<number, string>(), notIn = new Map<number, string>();
+/* Pages moved or removed with their drawings kept (a slide deck): the drawings as they were before and after, by
+   revision, so Undo and Redo bring back the drawings that belong to those pages */
+const moved = new Map<number, { docId: string; pages: Map<number, DPage>; history: { undo: string[]; redo: string[] }; dirty: boolean }>();
 let watching = false;
 function watchUndo() {
   if (watching) return;
@@ -26,12 +30,15 @@ function watchUndo() {
   controller.on(e => {
     if (e.type === 'closed') {
       for (const [k, v] of beforeFlatten) if (v.docId === e.docId) { v.rev.keep = false; beforeFlatten.delete(k); }
+      for (const [k, v] of moved) if (v.docId === e.docId) moved.delete(k);
       for (const m of [flattened, putIn, notIn]) for (const [k, v] of m) if (v === e.docId) { m.delete(k); if (m === flattened) lateDrawn.delete(k); }
       return;
     }
     if (e.type !== 'changed') return;
     const rev = controller.current(e.docId).id, back = beforeFlatten.get(rev);
-    if (back?.docId === e.docId) { drawings.load(e.docId, withLate(back.pages, back.late), back.history); if (back.dirty || back.late?.size) drawings.markUnsaved(e.docId); }
+    const mv = moved.get(rev);
+    if (mv?.docId === e.docId) { drawings.load(e.docId, new Map([...mv.pages].map(([i, p]) => [i, structuredClone(p)])), mv.history); if (mv.dirty) drawings.markUnsaved(e.docId); else drawings.markSaved(e.docId); }
+    else if (back?.docId === e.docId) { drawings.load(e.docId, withLate(back.pages, back.late), back.history); if (back.dirty || back.late?.size) drawings.markUnsaved(e.docId); }
     else if (flattened.get(rev) === e.docId) { const late = lateDrawn.get(rev); drawings.load(e.docId, new Map(late ?? [])); if (late?.size) drawings.markUnsaved(e.docId); }
     else if (notIn.get(rev) === e.docId) drawings.markUnsaved(e.docId);
     else if (putIn.get(rev) === e.docId) drawings.markSaved(e.docId);
@@ -71,6 +78,53 @@ function notFlattened(was: Map<number, DPage>, now: Map<number, DPage>): Map<num
   return out;
 }
 
+/** Removes or reorders pages and keeps their drawings with them (`map(pageCount)[old] = new` or -1), instead of
+ *  flattening them first; Undo and Redo bring back the drawings that went with each revision. */
+export async function movePages(docId: string, op: Operation, map: (count: number) => number[]): Promise<void> {
+  watchUndo();
+  const snap = () => ({ docId, pages: new Map([...drawings.allPages(docId)].map(([i, p]) => [i, structuredClone(p)])), history: drawings.history(docId), dirty: drawings.isDirty(docId) });
+  const before = controller.current(docId), was = snap();
+  await controller.apply(docId, op);
+  const after = controller.current(docId);
+  if (after.id === before.id) return;
+  drawings.remap(docId, map(before.pageCount));
+  moved.set(before.id, was);
+  /* the pages moved, so the drawings count as changed until saved */
+  drawings.markUnsaved(docId);
+  moved.set(after.id, snap());
+  /* (only the moves undo can still reach: the controller keeps about 30 versions) */
+  while (moved.size > 80) moved.delete(moved.keys().next().value as number);
+  for (const m of [putIn, notIn]) while (m.size > 400) m.delete(m.keys().next().value as number);
+}
+
+/** Time Machine: goes to another version of the file with the drawings that version has. Drawings not in the file yet
+ *  are put in first, as a version of their own, so going back loses nothing. A Write document or a deck keeps its work
+ *  outside the pages, and stays as it is. False when it could not go there. */
+export async function goToVersion(docId: string, revisionId: number, office: boolean): Promise<boolean> {
+  const d = controller.get(docId);
+  if (!office && drawings.isDirty(docId)) {
+    /* (putting them in would drop the versions after this one, the one asked for among them) */
+    if (d.revisions.findIndex(r => r.id === revisionId) > d.cursor) { toast(t('Drawings here are not saved yet. Save or undo them first: going to a newer version would lose them.'), 'bad'); return false; }
+    if (!(await commitDrawings(docId, 'editable', true))) return false;
+  }
+  if (!controller.restore(docId, revisionId)) { toast(t('A change is still running on this file; try again when it finishes.')); return false; }
+  if (office || moved.has(revisionId) || beforeFlatten.has(revisionId) || flattened.has(revisionId)) return true;
+  const { readDrawings } = await import('./pdf');
+  const pages = await readDrawings(controller.current(docId).bytes);
+  if (controller.current(docId).id === revisionId) drawings.load(docId, pages);
+  return true;
+}
+
+/** The file as it is on screen: drawings and typing not put into it yet are in these bytes, and the document itself is
+ *  not changed. */
+export async function bytesOnScreen(docId: string): Promise<Uint8Array> {
+  const bytes = controller.current(docId).bytes;
+  if (!drawings.isDirty(docId)) return bytes;
+  const all = new Map(drawings.allPages(docId)), flow = flowFrame(all.get(0));
+  if (flow) { const [w, h] = flowSize(flow.flow); return (await documentOp(all, 'editable', { w, h })).run(bytes, new AbortController().signal); }
+  return saveDrawingsOp(all, 'editable', await layoutPages(all), [], { slides: isDeck(docId) }).run(bytes, new AbortController().signal);
+}
+
 export async function commitDrawings(docId: string, mode: 'editable' | 'flatten', quiet = false, asked = false): Promise<boolean> {
   // what is put in is this version; a change made while it is laid out stays unsaved
   const version = drawings.version(docId), all = new Map(drawings.allPages(docId));
@@ -78,7 +132,7 @@ export async function commitDrawings(docId: string, mode: 'editable' | 'flatten'
   if (flow) {
     // a Word-style document: lay the body out over as many pages as it needs
     const [w, h] = flowSize(flow.flow);
-    try { await controller.apply(docId, await documentOp(all, mode, { w, h })); drawings.markSaved(docId, version); if (!quiet) toast(t('Pages laid out. Save the file to keep it.')); return true; }
+    try { const before = controller.current(docId).id; await controller.apply(docId, await documentOp(all, mode, { w, h })); watchUndo(); notIn.set(before, docId); putIn.set(controller.current(docId).id, docId); drawings.markSaved(docId, version); if (!quiet) toast(t('Pages laid out. Save the file to keep it.')); return true; }
     catch (e) { toast(t('The document could not be laid out: {why}', { why: (e as Error).message }), 'bad'); return false; }
   }
   if (mode === 'flatten' && !asked && !await ask(t('Flatten the drawings and text boxes into the pages? They can no longer be edited afterwards (Undo still works until you close the file).'))) return false;
@@ -87,7 +141,8 @@ export async function commitDrawings(docId: string, mode: 'editable' | 'flatten'
     const base = controller.current(docId), before = base.id, wasDirty = drawings.isDirty(docId), kept = base.keep;
     // the revision the drawings come back with is held from before the flatten runs (trimming happens as it lands)
     if (mode === 'flatten') base.keep = true;
-    try { await controller.apply(docId, saveDrawingsOp(all, mode, layout, mode === 'editable' ? drawings.states(docId) : [])); }
+    /* (a deck's speaker notes stay with it, off its slides) */
+    try { await controller.apply(docId, saveDrawingsOp(all, mode, layout, mode === 'editable' ? drawings.states(docId) : [], { slides: isDeck(docId) })); }
     catch (e) { if (mode === 'flatten') base.keep = kept; throw e; }
     if (mode === 'flatten') { watchUndo(); beforeFlatten.set(before, { docId, pages: all, history: drawings.history(docId), dirty: wasDirty, rev: base });
       // only the flattens undo can still reach are kept (the controller keeps at most about 30 versions)

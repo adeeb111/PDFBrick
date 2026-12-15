@@ -5,12 +5,18 @@
 // so Undo takes it all back.
 import { controller, renderer, state } from '../app/state';
 import { toast, esc, download } from '../app/dom';
-import { fieldsOf, readRules, load, applyEdits, formulaProblem, simpleTotal, type FieldGeo, type Kind, type Rules, type Rule } from './model';
+import { askUnsaved } from '../app/form';
+import { renameRef } from './expr';
+import { fieldsOf, readRules, load, applyEdits, formulaProblem, simpleTotal, type FieldGeo, type WidgetBox, type Kind, type Rules, type Rule } from './model';
 import type { Answers } from './data';
 import { row } from '../ui/rows';
+import { toggleMenu, menuOpen } from '../app/menu';
 import { t, tn } from '../i18n/i18n';
 
 interface Working extends FieldGeo { orig?: string; isNew?: boolean; dirty?: boolean }
+/** A field's boxes, its first one first (a field can be shown on several pages, or several times on one). */
+const boxesOf = (f: Working): WidgetBox[] => [f, ...(f.more ?? [])];
+const onPage = (f: Working, page: number) => boxesOf(f).some(b => b.page === page);
 type Tool = 'select' | Exclude<Kind, 'radio' | 'sign'>;
 const TOOLS: [Tool, string][] = [['select', 'Select'], ['text', 'Text'], ['multiline', 'Several lines'], ['number', 'Number'], ['date', 'Date'], ['check', 'Tick box'], ['choice', 'Dropdown']];
 const KIND_WORD: Record<Kind, string> = { text: 'Text', multiline: 'Several lines', number: 'Number', date: 'Date', check: 'Tick box', choice: 'Dropdown', radio: 'Choice buttons', sign: 'Signature' };
@@ -28,7 +34,8 @@ export async function openFormStudio() {
   let rules: Rules = readRules(doc);
   let fields: Working[] = fieldsOf(doc, rules).map(f => ({ ...f, orig: f.name }));
   const removed = new Set<string>();
-  const sizes = doc.getPages().map(p => ({ w: p.getWidth(), h: p.getHeight() }));
+  /* (the page as it shows, its crop box: the picture of it below is that, and fields are placed on it) */
+  const sizes = doc.getPages().map(p => { const c = p.getCropBox(); return { w: c.width, h: c.height }; });
   const turned = doc.getPages().some(p => p.getRotation().angle % 360 !== 0);
   let page = Math.min(state.currentPage, sizes.length - 1), tool: Tool = 'select', sel: Working | null = null, imported: Answers | null = null;
   const readerTotalsWas = Object.values(rules).some(r => r.calc && simpleTotal(r.calc));
@@ -38,11 +45,12 @@ export async function openFormStudio() {
   wrap.innerHTML = `<div class="dialog formdlg" role="dialog" aria-modal="true" aria-label="${esc(t('Form Studio'))}">
     <div class="fhead"><h2>${esc(t('Form Studio'))} <span class="pname">${esc(controller.get(id).name)}</span></h2><span class="grow"></span>
       <button class="secondary press" data-suggest title="${esc(t('Turn blank lines (____) and boxes (☐) into fields'))}">${esc(t('Suggest fields'))}</button>
-      <div class="menuwrap"><button class="secondary press" data-data aria-haspopup="menu">${esc(t('Answers'))}</button><div class="menu fdmenu" role="menu" hidden>
-        <button role="menuitem" data-imp>${row('import', t('Bring in answers'), t('From JSON, CSV or XFDF'))}</button>
+      <div class="menuwrap"><button class="secondary press" data-data aria-haspopup="menu" aria-expanded="false">${esc(t('Answers'))}</button><div class="menu fdmenu" role="menu" hidden>
+        <button role="menuitem" data-imp>${row('import', t('Bring in answers'), t('From JSON, CSV, XFDF or FDF'))}</button>
         <button role="menuitem" data-exp="json">${row('code', t('Save answers as JSON'), t('Field names and answers'))}</button>
         <button role="menuitem" data-exp="csv">${row('sheet', t('Save answers as CSV'), t('Opens in Excel'))}</button>
-        <button role="menuitem" data-exp="xfdf">${row('export', t('Save answers as XFDF'), t('For other PDF programs'))}</button></div></div>
+        <button role="menuitem" data-exp="xfdf">${row('export', t('Save answers as XFDF'), t('For other PDF programs'))}</button>
+        <button role="menuitem" data-exp="fdf">${row('export', t('Save answers as FDF'), t('For older PDF programs'))}</button></div></div>
     </div>
     <div class="ftools" role="radiogroup" aria-label="${esc(t('Place a field'))}">${TOOLS.map(([v, l]) => `<label><input type="radio" name="ftool" value="${v}"${v === tool ? ' checked' : ''}><span>${esc(t(l))}</span></label>`).join('')}</div>
     <div class="fbody">
@@ -77,10 +85,11 @@ export async function openFormStudio() {
     if (page === want) img.src = url;
   };
   const drawFields = () => {
-    over.innerHTML = fields.filter(f => f.page === page).map(f => {
+    over.innerHTML = fields.filter(f => onPage(f, page)).map(f => {
       const r = rules[f.name];
       const tag = r?.calc ? '=' : r?.showIf ? '?' : r?.required ? '*' : '';
-      return `<div class="ffield${f === sel ? ' on' : ''}${f.isNew ? ' new' : ''}" data-n="${esc(f.name)}" style="left:${f.x * k}px;top:${f.y * k}px;width:${f.w * k}px;height:${f.h * k}px" title="${esc(f.name)} · ${esc(kindWord(f.kind))}"><span>${esc(f.name)}${tag ? ` <b>${tag}</b>` : ''}</span>${f === sel ? '<i class="fgrip" data-grip></i>' : ''}</div>`;
+      /* every box of the field on this page, each moved and sized on its own */
+      return boxesOf(f).map((b, i) => b.page !== page ? '' : `<div class="ffield${f === sel ? ' on' : ''}${f.isNew ? ' new' : ''}" data-n="${esc(f.name)}" data-w="${i}" style="left:${b.x * k}px;top:${b.y * k}px;width:${b.w * k}px;height:${b.h * k}px" title="${esc(f.name)} · ${esc(kindWord(f.kind))}"><span>${esc(f.name)}${tag ? ` <b>${tag}</b>` : ''}</span>${f === sel ? '<i class="fgrip" data-grip></i>' : ''}</div>`).join('');
     }).join('');
     over.classList.toggle('placing', tool !== 'select');
     drawList(); drawProps();
@@ -89,9 +98,9 @@ export async function openFormStudio() {
   };
   const drawList = () => {
     // fields by page, with a small bar of how many each page holds (the busiest page sets the scale)
-    const per = sizes.map((_, i) => fields.filter(f => f.page === i).length), most = Math.max(1, ...per);
-    $('.flist').innerHTML = `<h3>${esc(t('All fields'))}</h3>${fields.length ? `<div class="fpages">${per.map((c, i) => c ? `<button class="fpg${i === page ? ' on' : ''}" data-pg="${i}" title="${esc(tn(c, 'Page {page}: {n} field', 'Page {page}: {n} fields', { page: i + 1 }))}"><span>p${i + 1}</span><i style="width:${(c / most) * 100}%"></i><em>${c}</em></button>` : '').join('')}</div>
-      <ul>${fields.filter(f => f.page === page).map(f => `<li><button class="${f === sel ? 'on' : ''}" data-pick="${esc(f.name)}"><span>${esc(f.name)}</span><small>${esc([kindWord(f.kind), rules[f.name]?.calc ? t('worked out') : '', rules[f.name]?.required ? t('needed') : ''].filter(Boolean).join(' · '))}</small></button></li>`).join('')}</ul>` : `<p class="hint">${esc(t('No fields yet. Choose a kind above and drag on the page, or press Suggest fields.'))}</p>`}`;
+    const per = sizes.map((_, i) => fields.filter(f => onPage(f, i)).length), most = Math.max(1, ...per);
+    $('.flist').innerHTML = `<h3>${esc(t('Fields on this page'))}</h3>${fields.length ? `<div class="fpages">${per.map((c, i) => c ? `<button class="fpg${i === page ? ' on' : ''}" data-pg="${i}" title="${esc(tn(c, 'Page {page}: {n} field', 'Page {page}: {n} fields', { page: i + 1 }))}"><span>p${i + 1}</span><i style="width:${(c / most) * 100}%"></i><em>${c}</em></button>` : '').join('')}</div>
+      <ul>${fields.filter(f => onPage(f, page)).map(f => `<li><button class="${f === sel ? 'on' : ''}" data-pick="${esc(f.name)}"><span>${esc(f.name)}</span><small>${esc([kindWord(f.kind), rules[f.name]?.calc ? t('worked out') : '', rules[f.name]?.required ? t('needed') : ''].filter(Boolean).join(' · '))}</small></button></li>`).join('')}</ul>` : `<p class="hint">${esc(t('No fields yet. Choose a kind above and drag on the page, or press Suggest fields.'))}</p>`}`;
   };
   const drawProps = () => {
     const box = $('.fprops');
@@ -121,6 +130,8 @@ export async function openFormStudio() {
       const v = el.value.trim();
       if (!v || (v !== f.name && names().includes(v))) { toast(v ? t('There is already a field called {name}.', { name: v }) : t('A field needs a name.'), 'bad'); el.value = f.name; return; }
       if (rules[f.name]) { rules[v] = rules[f.name]; delete rules[f.name]; }
+      /* the formulas that read it go on reading it */
+      for (const q of Object.values(rules)) { if (q.calc) q.calc = renameRef(q.calc, f.name, v); if (q.showIf) q.showIf = renameRef(q.showIf, f.name, v); }
       f.name = v; f.dirty = true;
     }
     if (key === 'kind') { f.kind = el.value as Kind; r.accept = f.kind === 'number' ? 'number' : f.kind === 'date' ? 'date' : r.accept === 'number' || r.accept === 'date' ? 'any' : r.accept; f.dirty = true; }
@@ -134,11 +145,27 @@ export async function openFormStudio() {
     drawFields();
     wrap.querySelector<HTMLElement>(`.fprops [data-k="${key}"]`)?.focus();
   });
+  /* the last field removed, with its rule, so one Undo (or Ctrl+Z) puts it back */
+  let lastRemoved: { f: Working; rule?: Rule } | null = null;
   const removeSel = () => {
     if (!sel) return;
-    if (!sel.isNew && sel.orig) removed.add(sel.orig);
-    delete rules[sel.name];
-    fields = fields.filter(f => f !== sel); sel = null; drawFields();
+    const f = sel;
+    if (!f.isNew && f.orig) removed.add(f.orig);
+    lastRemoved = { f, rule: rules[f.name] };
+    delete rules[f.name];
+    fields = fields.filter(x => x !== f); sel = null; drawFields();
+    toast(t('{name} deleted.', { name: f.name }), 'ok', { label: t('Undo'), run: putBack });
+  };
+  const putBack = () => {
+    const was = lastRemoved; if (!was || !wrap.isConnected) return;
+    lastRemoved = null;
+    const f = was.f;
+    /* (a field made since with its name: the one put back takes the next free name) */
+    if (names().includes(f.name)) { f.name = unique(f.name); f.dirty = true; }
+    if (f.orig && !f.isNew) removed.delete(f.orig);
+    if (was.rule) rules[f.name] = was.rule;
+    fields.push(f); sel = f;
+    if (f.page !== page) { page = f.page; void drawPage(); } else drawFields();
   };
   $('.fprops').addEventListener('click', e => { if ((e.target as HTMLElement).closest('[data-del]')) removeSel(); });
   $('.flist').addEventListener('click', e => {
@@ -148,7 +175,7 @@ export async function openFormStudio() {
   });
 
   // ---------------------------------------------------------------- place, move, resize on the page
-  let drag: { mode: 'new' | 'move' | 'size'; x: number; y: number; f?: Working; start?: { x: number; y: number; w: number; h: number } } | null = null;
+  let drag: { mode: 'new' | 'move' | 'size'; x: number; y: number; f?: Working; b?: WidgetBox; wi?: number; start?: { x: number; y: number; w: number; h: number } } | null = null;
   const at = (e: PointerEvent) => { const b = pageEl.getBoundingClientRect(); return { x: (e.clientX - b.left) / k, y: (e.clientY - b.top) / k }; };
   const ghost = document.createElement('div'); ghost.className = 'ffield ghost'; ghost.hidden = true;
   pageEl.append(ghost);
@@ -156,10 +183,11 @@ export async function openFormStudio() {
     if (e.button !== 0) return;
     const p = at(e), t = e.target as HTMLElement;
     if (tool !== 'select') { drag = { mode: 'new', ...p }; ghost.hidden = false; Object.assign(ghost.style, { left: `${p.x * k}px`, top: `${p.y * k}px`, width: '0', height: '0' }); pageEl.setPointerCapture(e.pointerId); return; }
-    const el = t.closest<HTMLElement>('.ffield:not(.ghost)'), f = el && fields.find(x => x.name === el.dataset.n && x.page === page);
-    if (!f) { sel = null; drawFields(); return; }
+    const el = t.closest<HTMLElement>('.ffield:not(.ghost)'), wi = Number(el?.dataset.w ?? 0);
+    const f = el && fields.find(x => x.name === el.dataset.n && boxesOf(x)[wi]?.page === page), b = f && boxesOf(f)[wi];
+    if (!f || !b) { sel = null; drawFields(); return; }
     sel = f;
-    drag = { mode: t.closest('[data-grip]') ? 'size' : 'move', ...p, f, start: { x: f.x, y: f.y, w: f.w, h: f.h } };
+    drag = { mode: t.closest('[data-grip]') ? 'size' : 'move', ...p, f, b, wi, start: { x: b.x, y: b.y, w: b.w, h: b.h } };
     pageEl.setPointerCapture(e.pointerId);
     drawFields();
   });
@@ -167,12 +195,12 @@ export async function openFormStudio() {
     if (!drag) return;
     const p = at(e), S = sizes[page];
     if (drag.mode === 'new') { Object.assign(ghost.style, { left: `${Math.min(p.x, drag.x) * k}px`, top: `${Math.min(p.y, drag.y) * k}px`, width: `${Math.abs(p.x - drag.x) * k}px`, height: `${Math.abs(p.y - drag.y) * k}px` }); return; }
-    const f = drag.f!, s0 = drag.start!, dx = p.x - drag.x, dy = p.y - drag.y;
-    if (drag.mode === 'move') { f.x = Math.max(0, Math.min(S.w - f.w, s0.x + dx)); f.y = Math.max(0, Math.min(S.h - f.h, s0.y + dy)); }
-    else { f.w = Math.max(8, Math.min(S.w - f.x, s0.w + dx)); f.h = Math.max(8, Math.min(S.h - f.y, s0.h + dy)); }
+    const f = drag.f!, b = drag.b!, s0 = drag.start!, dx = p.x - drag.x, dy = p.y - drag.y;
+    if (drag.mode === 'move') { b.x = Math.max(0, Math.min(S.w - b.w, s0.x + dx)); b.y = Math.max(0, Math.min(S.h - b.h, s0.y + dy)); }
+    else { b.w = Math.max(8, Math.min(S.w - b.x, s0.w + dx)); b.h = Math.max(8, Math.min(S.h - b.y, s0.h + dy)); }
     f.dirty = true;
-    const el = over.querySelector<HTMLElement>(`.ffield[data-n="${CSS.escape(f.name)}"]`);
-    if (el) Object.assign(el.style, { left: `${f.x * k}px`, top: `${f.y * k}px`, width: `${f.w * k}px`, height: `${f.h * k}px` });
+    const el = over.querySelector<HTMLElement>(`.ffield[data-n="${CSS.escape(f.name)}"][data-w="${drag.wi}"]`);
+    if (el) Object.assign(el.style, { left: `${b.x * k}px`, top: `${b.y * k}px`, width: `${b.w * k}px`, height: `${b.h * k}px` });
   });
   pageEl.addEventListener('pointerup', e => {
     if (!drag) return;
@@ -209,19 +237,20 @@ export async function openFormStudio() {
       return out;
     });
     // a blank already covered by a field is not suggested again
-    const fresh = found.filter(b => !fields.some(f => f.page === b.page && Math.abs(f.x - b.x) < 6 && Math.abs(f.y - b.y) < 6));
+    const fresh = found.filter(b => !fields.some(f => boxesOf(f).some(o => o.page === b.page && Math.abs(o.x - b.x) < 6 && Math.abs(o.y - b.y) < 6)));
     if (!fresh.length) { toast(found.length ? t('Every blank line and box already has a field.') : t('No blank lines (____) or boxes (☐) found. A scanned form needs Make searchable (OCR) first.')); return; }
     for (const b of fresh) fields.push({ name: unique(b.kind === 'check' ? 'Tick box' : 'Field'), kind: b.kind === 'check' ? 'check' : 'text', page: b.page, x: b.x, y: b.y, w: b.w, h: b.h, options: [], value: '', readOnly: false, required: false, isNew: true });
     toast(tn(fresh.length, '{n} field suggested (shown dashed). Rename them so answers are easy to find.', '{n} fields suggested (shown dashed). Rename them so answers are easy to find.'));
     drawFields();
   });
   const menu = $('.fdmenu');
-  $('[data-data]').addEventListener('click', () => { menu.hidden = !menu.hidden; });
+  /* the arrows go through the Answers menu; Esc, Tab, a click elsewhere or a choice close it */
+  $('[data-data]').addEventListener('click', e => toggleMenu(e.currentTarget as HTMLElement, menu));
   menu.addEventListener('click', async e => {
-    const t = e.target as HTMLElement; menu.hidden = true;
+    const t = e.target as HTMLElement;
     if (t.closest('[data-imp]')) {
       const { pickFiles } = await import('../app/actions');
-      const [file] = await pickFiles('.json,.csv,.xfdf,.xml', false);
+      const [file] = await pickFiles('.json,.csv,.xfdf,.xml,.fdf', false);
       if (!file) return;
       try {
         const { readAnswers } = await import('./data');
@@ -235,28 +264,44 @@ export async function openFormStudio() {
     const D = await import('./data');
     const answers = Object.fromEntries(fields.map(f => [f.name, imported?.[f.name] ?? f.value]));
     const stem = controller.get(id).name.replace(/\.pdf$/i, '');
-    const text = kind === 'json' ? D.toJson(answers) : kind === 'csv' ? D.toCsv([answers]) : D.toXfdf(answers, controller.get(id).name);
-    download(`${stem} answers.${kind}`, new TextEncoder().encode(text), kind === 'json' ? 'application/json' : kind === 'csv' ? 'text/csv' : 'application/xml');
+    const text = kind === 'json' ? D.toJson(answers) : kind === 'csv' ? D.toCsv([answers]) : kind === 'fdf' ? (await import('./xfa')).toFdf(answers, controller.get(id).name, Object.fromEntries(fields.map(f => [f.name, { kind: f.kind === 'check' ? 'check' as const : f.kind === 'radio' ? 'radio' as const : f.kind === 'choice' ? 'choice' as const : 'text' as const }]))) : D.toXfdf(answers, controller.get(id).name, fields.filter(f => f.kind === 'choice' && answers[f.name].includes('\n')).map(f => f.name));
+    download(`${stem} answers.${kind}`, kind === 'fdf' ? Uint8Array.from(text, c => c.charCodeAt(0) & 255) : new TextEncoder().encode(text), kind === 'json' ? 'application/json' : kind === 'csv' ? 'text/csv' : kind === 'fdf' ? 'application/vnd.fdf' : 'application/xml');
   });
 
   // ---------------------------------------------------------------- close and save
   const close = () => { wrap.remove(); removeEventListener('keydown', keys, true); removeEventListener('resize', resize); };
+  /* what would be lost on closing: fields added, removed, moved or renamed, rules changed, answers brought in */
+  const ruleText = () => JSON.stringify(Object.entries(rules).map(([n, r]) => [n, Object.entries(r ?? {}).filter(([, v]) => v !== undefined && v !== '' && v !== false && v !== 'any').sort(([a], [b]) => (a < b ? -1 : 1))] as const)
+    .filter(([, r]) => r.length).sort(([a], [b]) => (a < b ? -1 : 1)));
+  const rulesWas = ruleText();
+  const changed = () => removed.size > 0 || imported !== null || fields.some(f => f.isNew || f.dirty) || ruleText() !== rulesWas || $<HTMLInputElement>('[data-totals]').checked !== readerTotalsWas;
+  /* Cancel or Escape: with changes, Save, Don't save or Cancel (which keeps the studio open) */
+  let asking = false;
+  const leave = async () => {
+    if (!changed()) { close(); return; }
+    asking = true;
+    const how = await askUnsaved(t('Save the changes to this form?')).finally(() => { asking = false; });
+    if (how === 'save') await save(); else if (how === 'discard') close();
+  };
   const keys = (e: KeyboardEvent) => {
+    /* Esc with a menu open closes the menu, not the studio */
+    if (asking || menuOpen()) return;
     if ((e.target as HTMLElement).closest('input, textarea, select')) { if (e.key === 'Escape') (e.target as HTMLElement).blur(); return; }
-    if (e.key === 'Escape') { e.preventDefault(); if (sel) { sel = null; drawFields(); } else close(); }
+    if (e.key === 'Escape') { e.preventDefault(); if (sel) { sel = null; drawFields(); } else void leave(); }
     if ((e.key === 'Delete' || e.key === 'Backspace') && sel) { e.preventDefault(); removeSel(); }
+    if ((e.ctrlKey || e.metaKey) && !e.shiftKey && e.key.toLowerCase() === 'z' && lastRemoved) { e.preventDefault(); putBack(); }
   };
   const resize = () => void drawPage();
   addEventListener('keydown', keys, true); addEventListener('resize', resize);
-  $('[data-x]').addEventListener('click', close);
-  $('[data-save]').addEventListener('click', async () => {
+  $('[data-x]').addEventListener('click', () => void leave());
+  const save = async () => {
     const bad = fields.map(f => [f.name, formulaProblem(rules[f.name] ?? {}, names())] as const).find(([, p]) => p);
     if (bad) { sel = fields.find(f => f.name === bad[0]) ?? null; if (sel) page = sel.page; await drawPage(); toast(`${bad[0]}: ${bad[1]}`, 'bad'); return; }
     const totals = $<HTMLInputElement>('[data-totals]').checked;
     const edits = {
       add: fields.filter(f => f.isNew).map(f => ({ name: f.name, kind: f.kind, page: f.page, x: f.x, y: f.y, w: f.w, h: f.h, options: f.options })),
       remove: [...removed],
-      change: fields.filter(f => !f.isNew && f.dirty).map(f => ({ name: f.orig!, rename: f.name !== f.orig ? f.name : undefined, rect: { x: f.x, y: f.y, w: f.w, h: f.h }, options: f.kind === 'choice' ? f.options : undefined, readOnly: f.readOnly })),
+      change: fields.filter(f => !f.isNew && f.dirty).map(f => ({ name: f.orig!, rename: f.name !== f.orig ? f.name : undefined, rect: { x: f.x, y: f.y, w: f.w, h: f.h }, more: f.more, options: f.kind === 'choice' ? f.options : undefined, readOnly: f.readOnly })),
       rules, readerTotals: totals,
     };
     try {
@@ -269,6 +314,7 @@ export async function openFormStudio() {
       close();
       toast(t('Form saved into the PDF. Fill in the form uses its rules; Undo takes the changes back.'));
     } catch (e) { toast(t('The form could not be saved: {why}', { why: (e as Error).message }), 'bad'); }
-  });
+  };
+  $('[data-save]').addEventListener('click', () => void save());
   await drawPage();
 }

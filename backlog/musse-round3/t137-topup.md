@@ -1,0 +1,41 @@
+# T137 top-up — PDFBrick 1.1 round-3 bug hunt
+
+- Pin: dev-1.1 @ `26b671a` (HEAD `26b671a4e6aef31578a428f130ca049a0b50cbf1`, verified by `git rev-parse` this run)
+- Read-only: nothing pushed, fixed, or filed.
+- Scope: weak-note re-verification from T136 (whole() trigger; phone/scan toast) + top-up sweep of lightly swept siblings (inspect/stream + canonical + amount + hash + preflight + collect + consistency + size + structure-scan; research/analyze + meta; notes/interop + store; phone/scan; scan/detect; office/sheet-spark + sheet-geom + sheet-inspect; search/split-words).
+- Count: **0 findings — 0 C, 0 H, 0 M, 0 ML, 0 L**
+- Running round-3 total after T137: **1245 = 0 C, 20 H, 19 M, 287 ML, 919 L** (unchanged from before this run)
+
+No new findings. The sweep came back empty after a genuine check of the areas below.
+
+## Drop ledger — checked and dropped this run
+
+### Weak notes re-examined (T136 carry-forwards)
+- `office/check-package.ts` `whole()` false positives/negatives — re-read again: UTF-16 BOM returns true unconditionally, root regex on first 64 KB, trailing 4 KB endsWith check. One more edge considered: a >8 MB part ending in `</root>` plus a trailing comment longer than 4 KB (or starting before the 4 KB window) would fail the endsWith check — but Office writes no trailing comments, let alone multi-KB ones, and a self-closing root (`<root/>`) cannot hold 8 MB of content except via absurd attributes; T116 already weighed the self-closing-root edge as weak. Still no real-Office trigger. Still weak, not filed. Carried forward as open.
+- `phone/scan.ts` collapsed-quad toast — wording nit only; the real defect is T93-2 (degenerate quad divides by zero, solid-black page); the zero-size warp (W/H 0 → `new ImageData(0, H)` throws) shares that root and is caught by render's existing try/catch as a "could not be made" toast per T134. Not filed. Carried forward as open.
+
+### Areas swept with no new finding
+- `src/inspect/stream.ts` — beyond T136-1: `decodeWhole` 1032× Flate bound (T132-1's LZW sub-case stands, not re-filed), `decodeCapped` non-Flate growth table (LZW 4096× / Flate 1032× / RunLength 64×) and `cap <= 0` (T134 stands), `filtersOf`/`predicted` DecodeParms handling, zlib-vs-raw Flate sniff. No further finding.
+- `src/inspect/canonical.ts` — `drawingLines` name/line text mismatch is cosmetic (name falls back to icon/shape, line shows raw text); `xs` empty-mesh Infinity is T131-3 (not re-filed); `har` size formatting, `ged`/`graphml` sorts, `cbz`/`png` sha branches, DICOM patient-token HMAC, `MAX` 60,000 cut reporting. No new finding.
+- `src/inspect/amount.ts` — `readNumber` separator/decimal/thousands logic re-read end to end: Indian grouping (`grouped`, T42-4 stands), `sameUnit` C$/A$ prefix rule, `ascii` digit folding, parenthesised negatives, `comma` flag on the `frac.length === 3` branch, scale table (k/m/mn/b/bn). No new finding.
+- `src/inspect/hash.ts` — `md5` verified by T135/T136 in node against Node crypto on 11 vectors (all OK); `sha` is crypto.subtle; `fingerprints` passthrough. No new finding.
+- `src/inspect/preflight.ts` — `Math.min(...low.map(r => r.dpi))` at :251: when `low` is empty the spread is `Infinity`, but it is only used as `worst < 120` (false) and is passed as `worst: low.length ? worst : undefined`, so the empty case is already handled — not a bug. `tokens` EI regex lastIndex handling, `mul` matrix order, `walk` q/Q/cm/re/f/S/rg/k/cs/sc/gs/EI/Do handling re-read. No new finding.
+- `src/inspect/collect.ts` — beyond T135-1: `tableKind` `Math.max(...body.map(r => r.length))` at :79 is guarded by `if (!body.length) return null`; AMOUNT_HEAD list, `sideBySide` band/height/RTL guards, `harvest` 80-pair cap. No further finding.
+- `src/research/analyze.ts` — `disagreements` `Math.min/...max(...vs)` at :39 guarded by `refs.size < 2 → continue` (≥2 values when reached); `byYear` spread at :50 guarded by `if (!map.size) return`; `screening` counts. Quantities veins are T4-11/T46-3/T51-6/T133-2 (not re-filed). No new finding.
+- `src/research/meta.ts` — `Math.max(...top.map(l => l.size))` at :46 guarded by `if (top.length)`; title largest-line walk, author lines, year fallbacks, abstract/keywords/container regexes; `namesFrom` is H9-36 (not re-filed). No new finding.
+- `src/notes/interop.ts` — `Math.max(...rows.map(r => r.length))` at :319 guarded by `if (!rows.length) return ''`; `md5` verified by T136 on 11 vectors; `fromEnex`/`fromMarkdown`/`fromHtml`/`fromKeep`/`exportEnex`/`exportMarkdown` re-read (T121-2 code-backtick stands, not re-filed). No new finding.
+- `src/scan/detect.ts` — `quad` monotone-chain hull + 4-of-n max-area search, `pageCorners` 15–97% coverage rule + inside-edge inset, `foreground` Otsu + edge median, `close` dilate-erode, `regions` 4-connected flood fill with wrap guard, `findItems` size/order/pad rules, `fingerprint`/`same` thresholds. No new finding.
+- `src/phone/scan.ts` — beyond the T93-2 collapsed quad: `squareToQuad`/`warp` bilinear sampling, `applyLook` local threshold with the large-black-area `< 80` guard, `scanStamp` local time, `render` 2400 px cap + turn handling, `openScanner` dupe fingerprint + QR separator grouping + OCR path. No new finding.
+- `src/office/sheet-spark.ts` — stacked half-height bars are T91's dropped Excel Win/Loss semantics (not re-filed); `readSparks`/`sparksExt` group-settings loss is h3's filed note (not re-filed); `replaceSparks` ext swap, `sparkSvg` line/column geometry, `cleanSparks` validation re-read. No new finding.
+- `src/office/sheet-geom.ts` — `pointerFromStart` RTL right-edge math, `scrollFromStart`/`scrollLeftFor`, `columnAt`/`visibleColumns` boundary loops, `defaultAlign` (T116 verified correct), `widthDrag`, `entryDir`. No new finding.
+- `src/office/sheet-inspect.ts` — T90-2's `Math.min(...hiddenRows)` spread stands (not re-filed); hiddenCols twin capped at 16,384 columns; `looked`/`MAX_CELLS` break semantics (outer loop continues, next sheet breaks immediately on its first formula cell, "Only the first…" note fires once); `errs[LIST]` guarded by `errs.length > LIST`. No new finding.
+- `src/search/split-words.ts` — hyphen-split search miss is H9-25 (not re-filed); `joinSplitWords` lowercase-only join and `joinedWithMap` SPLIT/`\r\n` handling re-read. No new finding.
+- Spread/`toFixed`/`new Date` pattern grep over inspect/research/notes/phone/scan: all remaining `Math.min/max(...` spread sites are guarded (preflight :251 empty→Infinity, harmless; collect :79, analyze :39/:50, meta :46, interop :319 all length-guarded; sheet-spark :66 guarded by the empty-nums return). No new finding.
+
+### Do-not-refile re-checks
+- T136's 1 item (decodeCapped exact-cap cut); T135's 1 item (pairsIn sticky PAIR); T134's 1 item (a11y /Tabs); T133's 3 items; T132's 1 (decodeWhole LZW — T136-1 is the different exact-cap cut condition); T131's 4 (incl. T131-3 mesh Infinity bounds); T130's 1; T129's 1; T128's 2; T127's 6; T126's 1; T125's 1; T124's 1; T123's 5; T122's 3; T121's 4; T120's 2; T119's 3; T118's 4; T117's 4; T116's 1; T115's 5; T114's 2; T113's 7 stats.ts items; T112's 2; T111's 1; T110's 2; T109's 4 surrogate items; T108's 3; T107's 6; T106's 8; T105's 7; T104's 6; T103's 1; T102's 2; T101's 4; T100's 4; T99's 2 + its diff.ts review; T98's 4; T97's 2; T96's 3; T95's 2; T94's 1; T93's 3 (T93-2 degenerate scan quad stands); T92's 1; T91's 2 (incl. the dropped stacked-sparkline semantics); T90's 4 (incl. T90-2 sheet-inspect spread); T89's 6 (T89-2 Backspace coalescing still needs one live-browser confirmation — not re-filed); T88's 5; T87's 8; H9-25 (literal hyphen + \n deliberately not joined); H9-27 (twin-match decimal conflation); H9-30 (library `stateOf` entirely-against); H9-32–35 (bibtex/ref veins); H9-36 (`namesFrom` lowercase particles); T42-4 (Indian 2-digit grouping); T133-1/2/3; h3's sparkline group-settings note (sheet-spark.ts:16–42). Gate items (round-2 / Workflow Studio Highs, installer signing) not counted as findings.
+
+## Open items carried forward
+- T89-2 track.ts Backspace coalescing: stands, needs one live-browser confirmation — do NOT re-file.
+- `office/check-package.ts` `whole()` false positives/negatives: still weak, no real-Office trigger found by T122–T137.
+- `phone/scan.ts` collapsed-quad toast wording: wording nit only; T93-2 files the real defect.

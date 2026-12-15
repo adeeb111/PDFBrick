@@ -1,14 +1,16 @@
-import { PDFDocument, PDFName, PDFRawStream, PDFNumber, PDFArray, PDFRef, decodePDFRawStream } from 'pdf-lib';
+import { PDFDocument, PDFName, PDFRawStream, PDFRef, PDFArray } from 'pdf-lib';
+import { pictureSamples } from '../../inspect/stream';
 import type { ToolContext } from '../types';
 import { requireDoc } from '../organize/_shared';
 import { collectGarbage } from '../../core/gc';
+import { shrinkable, MEDIUM_MAX } from '../../core/shrinkable';
 import { stopIfAborted } from '../../core/controller';
 import { t, tn, locale } from '../../i18n/i18n';
 
 /* each label is read when shown, so it is in the chosen language */
 const LEVELS: Record<string, { max: number; q: number; label: string }> = {
   low: { max: 4000, q: 0.85, get label() { return t('Light: pictures stay sharp'); } },
-  medium: { max: 2200, q: 0.72, get label() { return t('Recommended: good for screen and printing'); } },
+  medium: { max: MEDIUM_MAX, q: 0.72, get label() { return t('Recommended: good for screen and printing'); } },
   high: { max: 1300, q: 0.55, get label() { return t('Strong: smallest file, pictures get softer'); } },
 };
 /** A size in the chosen language, its unit on the side that language puts it (Arabic: the number, then the unit). */
@@ -21,61 +23,55 @@ export async function compress(bytes: Uint8Array, level: string, onImage?: (n: n
   const ctx = doc.context;
   let images = 0;
   stopIfAborted(signal);
+  /* a picture's soft mask is left as it is: it must stay a grey picture (a JPEG made here is RGB), and it is no
+     picture of its own */
+  const masks = new Set<string>();
+  for (const [, obj] of ctx.enumerateIndirectObjects()) { const m = obj instanceof PDFRawStream ? obj.dict.get(PDFName.of('SMask')) : undefined; if (m instanceof PDFRef) masks.add(m.toString()); }
   for (const [ref, obj] of ctx.enumerateIndirectObjects()) {
+    if (masks.has(ref.toString())) continue;
     /* each picture is awaited, so a change past its time limit stops here, between pictures */
     stopIfAborted(signal);
     if (!(obj instanceof PDFRawStream)) continue;
     const d = obj.dict;
     if (d.get(PDFName.of('Subtype'))?.toString() !== '/Image') continue;
-    const W = (d.get(PDFName.of('Width')) as PDFNumber)?.asNumber(), H = (d.get(PDFName.of('Height')) as PDFNumber)?.asNumber();
-    const bpc = (d.get(PDFName.of('BitsPerComponent')) as PDFNumber | undefined)?.asNumber();
-    // a size beyond any real picture (100 megapixels) is a damaged or hostile file: that picture is left as it is
-    if (!W || !H || W * H < 40000 || W * H > 100_000_000 || d.get(PDFName.of('ImageMask')) || d.get(PDFName.of('Decode')) || d.get(PDFName.of('Mask'))) continue;
-    const filter = d.get(PDFName.of('Filter'));
-    const f = filter instanceof PDFArray ? (filter.size() === 1 ? filter.get(0).toString() : 'multi') : filter?.toString();
-    const cs = colorComponents(d, ctx);
+    const pic = shrinkable(d, ctx);
+    if (!pic) continue;
+    const { w: W, h: H, cs, jpeg } = pic;
     let bitmap: ImageBitmap | null = null;
     // pictures are decoded straight to their new, smaller size, so a big photo is never held at full size twice
     const k = Math.min(1, L.max / Math.max(W, H)), w = Math.max(1, Math.round(W * k)), h = Math.max(1, Math.round(H * k));
     const size: ImageBitmapOptions = k < 1 ? { resizeWidth: w, resizeHeight: h, resizeQuality: 'high' } : {};
     try {
-      if (f === '/DCTDecode') {
-        if (cs !== 3 && cs !== 1) continue; /* CMYK JPEGs are left alone (colours would shift) */
-        bitmap = await createImageBitmap(new Blob([obj.contents as Uint8Array<ArrayBuffer>], { type: 'image/jpeg' }), size);
-      } else if ((f === '/FlateDecode' || f === undefined) && bpc === 8 && (cs === 3 || cs === 1)) {
-        const raw = decodePDFRawStream(obj).decode();
-        if (raw.length < W * H * cs) continue;
+      if (jpeg) bitmap = await createImageBitmap(new Blob([obj.contents as Uint8Array<ArrayBuffer>], { type: 'image/jpeg' }), size);
+      else {
+        /* (a predictor, which pdf-lib leaves in, is undone first: else every pixel is shifted and the colours garbled) */
+        const raw = pictureSamples(obj);
+        if (!raw || raw.length < W * H * cs) continue;
         const rgba = new Uint8ClampedArray(W * H * 4);
         for (let i = 0; i < W * H; i++) { const s = i * cs; rgba[i * 4] = raw[s]; rgba[i * 4 + 1] = raw[cs === 3 ? s + 1 : s]; rgba[i * 4 + 2] = raw[cs === 3 ? s + 2 : s]; rgba[i * 4 + 3] = 255; }
         bitmap = await createImageBitmap(new ImageData(rgba, W, H), size);
-      } else continue;
+      }
     } catch { continue; }
     const c = new OffscreenCanvas(w, h), g = c.getContext('2d')!;
     g.drawImage(bitmap, 0, 0, w, h); bitmap.close();
     const jpg = new Uint8Array(await (await c.convertToBlob({ type: 'image/jpeg', quality: L.q })).arrayBuffer());
     if (jpg.length > obj.contents.length * 0.9) continue; /* not worth it */
     const nd = ctx.obj({ Type: 'XObject', Subtype: 'Image', Width: w, Height: h, BitsPerComponent: 8, ColorSpace: 'DeviceRGB', Filter: 'DCTDecode', Length: jpg.length });
+    /* a colour picture keeps its own colour profile (Adobe RGB and the like): its samples are not converted, so read as
+       plain RGB they would shift */
+    const own = ctx.lookup(d.get(PDFName.of('ColorSpace')));
+    if (cs === 3 && own instanceof PDFArray && ['/ICCBased', '/CalRGB'].includes(own.get(0)?.toString() ?? '')) nd.set(PDFName.of('ColorSpace'), d.get(PDFName.of('ColorSpace'))!);
     const smask = d.get(PDFName.of('SMask'));
     if (smask) nd.set(PDFName.of('SMask'), smask);
+    /* (the layer it is on, its place among the tags and how it is drawn stay) */
+    /* (and its alternate text, which reads it out to someone who cannot see it) */
+    for (const k of ['OC', 'StructParent', 'Intent', 'Interpolate', 'Metadata', 'Alt']) { const v = d.get(PDFName.of(k)); if (v) nd.set(PDFName.of(k), v); }
     ctx.assign(ref as PDFRef, PDFRawStream.of(nd, jpg));
     images++; onImage?.(images);
   }
   stopIfAborted(signal);
   collectGarbage(doc);
   return { out: await doc.save({ useObjectStreams: true }), images };
-}
-
-function colorComponents(d: import('pdf-lib').PDFDict, ctx: import('pdf-lib').PDFContext): number {
-  let cs = d.get(PDFName.of('ColorSpace'));
-  if (cs instanceof PDFRef) cs = ctx.lookup(cs);
-  const n = cs?.toString();
-  if (n === '/DeviceRGB' || n === '/CalRGB') return 3;
-  if (n === '/DeviceGray' || n === '/CalGray') return 1;
-  if (cs instanceof PDFArray && cs.get(0)?.toString() === '/ICCBased') {
-    const prof = ctx.lookup(cs.get(1)) as PDFRawStream | undefined;
-    return (prof?.dict.get(PDFName.of('N')) as PDFNumber | undefined)?.asNumber() ?? 0;
-  }
-  return 0;
 }
 
 export async function run(ctx: ToolContext) {

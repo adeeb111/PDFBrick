@@ -3,8 +3,8 @@
 // the website's format table are all made from this list, so they cannot drift apart. Plain data: no imports, so a
 // script can read it too (scripts/formats.ts writes the website's table from it).
 
-export type Into = 'PDF' | 'Write' | 'Sheets' | 'Slides' | 'Draw' | 'Viewer' | 'Inspect' | 'Project';
-export type Route = 'pdf' | 'office' | 'special' | 'visio' | 'capture' | 'project' | 'picture';
+export type Into = 'PDF' | 'Write' | 'Sheets' | 'Slides' | 'Draw' | 'Viewer' | 'Inspect' | 'Project' | 'Web Studio' | 'Code' | 'Research' | 'Database';
+export type Route = 'pdf' | 'office' | 'special' | 'visio' | 'capture' | 'project' | 'picture' | 'more';
 export interface Format {
   id: string;
   name: string;
@@ -21,6 +21,8 @@ export interface Format {
   starts?: string[];
   /** a binary format with no fixed start (camera RAW, binary STL): the plain-text check does not apply */
   binary?: true;
+  /** opened from PDFBrick, but not offered in Explorer's right-click menu (it would claim every such file on the PC) */
+  menu?: false;
 }
 
 const zip = ['504b0304'];
@@ -34,6 +36,16 @@ export const FORMATS: Format[] = [
   { id: 'json', name: 'JSON', exts: ['json'], into: 'Sheets', route: 'office', what: 'A list of records opens as a table', pack: 'packDev', starts: ['{', '['] },
   { id: 'picture', name: 'Pictures', exts: ['png', 'jpg', 'jpeg'], into: 'PDF', route: 'picture', what: 'Become PDF pages', magic: ['89504e47', 'ffd8ff'] },
   { id: 'vsdx', name: 'Visio', exts: ['vsdx'], into: 'Draw', route: 'visio', what: 'Shapes, connectors and text become an editable drawing', magic: zip },
+  { id: 'drawio', name: 'draw.io diagrams', exts: ['drawio', 'dio'], into: 'Draw', route: 'more', what: 'Every page as an editable drawing: shapes, connectors that stay attached, labels', starts: ['<mxfile', '<mxgraphmodel', '<?xml'] },
+  { id: 'excalidraw', name: 'Excalidraw drawings', exts: ['excalidraw'], into: 'Draw', route: 'more', what: 'Shapes, arrows, text and pen strokes, editable', starts: ['{'] },
+  { id: 'svg', name: 'SVG pictures', exts: ['svg'], into: 'Draw', route: 'more', what: 'Shapes, lines and text you can edit (draw.io SVGs open as their diagram)', starts: ['<svg', '<?xml', '<!--'] },
+  { id: 'mermaid', name: 'Mermaid flowcharts', exts: ['mmd', 'mermaid'], into: 'Draw', route: 'more', what: 'Laid out as an editable drawing' },
+  { id: 'pictures-more', name: 'More pictures', exts: ['webp', 'gif', 'bmp', 'avif', 'ico'], into: 'PDF', route: 'more', what: 'Become PDF pages', binary: true },
+  { id: 'text', name: 'Text, code and configs', exts: ['txt', 'text', 'log', 'cfg', 'conf', 'config', 'ini', 'toml', 'yaml', 'yml', 'env', 'properties', 'sh', 'bash', 'zsh', 'ps1', 'bat', 'cmd', 'py', 'js', 'mjs', 'ts', 'tsx', 'jsx', 'css', 'scss', 'sql', 'go', 'rs', 'java', 'c', 'h', 'cpp', 'hpp', 'cs', 'rb', 'php', 'pl', 'lua', 'r', 'swift', 'kt', 'tf', 'diff', 'patch', 'tex', 'rst', 'adoc'], into: 'Code', route: 'more', menu: false, what: 'Line numbers and colours; saved back exactly as written' },
+  { id: 'rtf', name: 'Rich text (RTF)', exts: ['rtf'], into: 'Write', route: 'more', what: 'Paragraphs, bold, italic and underline', starts: ['{\\rtf'] },
+  { id: 'odt', name: 'OpenDocument text', exts: ['odt'], into: 'Write', route: 'more', what: 'Headings, paragraphs, lists and tables', magic: zip },
+  { id: 'ods', name: 'OpenDocument spreadsheets', exts: ['ods'], into: 'Sheets', route: 'more', what: 'Every sheet with its cells', magic: zip },
+  { id: 'odp', name: 'OpenDocument presentations', exts: ['odp'], into: 'PDF', route: 'more', menu: false, what: 'Made into a PDF by Microsoft Office or LibreOffice on the PC', magic: zip },
   { id: 'pcap', name: 'Packet captures', exts: ['pcap', 'pcapng', 'cap'], into: 'Inspect', route: 'capture', pack: 'packNetwork', what: 'Headers per layer, 4G/5G signalling, boxes and call flows', magic: ['d4c3b2a1', 'a1b2c3d4', '4d3cb2a1', 'a1b23c4d', '0a0d0d0a'] },
   { id: 'brick', name: 'PDFBrick projects', exts: ['brick'], into: 'Project', route: 'project', what: 'Files, workbooks and the story together', magic: zip },
   { id: 'ics', name: 'Calendar', exts: ['ics'], into: 'Sheets', route: 'special', pack: 'packOffice', what: 'Events as rows', starts: ['begin:vcalendar'] },
@@ -41,6 +53,8 @@ export const FORMATS: Format[] = [
   { id: 'epub', name: 'EPUB ebooks', exts: ['epub'], into: 'Write', route: 'special', pack: 'packOffice', what: 'The book as an editable document', magic: zip },
   { id: 'mobi', name: 'MOBI ebooks', exts: ['mobi', 'azw', 'azw3', 'prc'], into: 'Write', route: 'special', pack: 'packOffice', what: 'The book as an editable document (not DRM-locked ones)', binary: true },
   { id: 'mail', name: 'Mail', exts: ['eml', 'mbox'], into: 'Write', route: 'special', pack: 'packOffice', what: 'Messages without scripts, links or remote pictures' },
+  { id: 'html', name: 'Web pages', exts: ['html', 'htm', 'xhtml'], into: 'Web Studio', route: 'more', what: 'Edit it as it looks or as code; saving changes only what you changed' },
+  { id: 'webpage', name: 'Saved web archives', exts: ['mhtml', 'mht'], into: 'Write', route: 'special', pack: 'packOffice', what: 'A saved page as an editable document; nothing on it runs' },
   { id: 'opml', name: 'Outlines (OPML)', exts: ['opml'], into: 'Write', route: 'special', pack: 'packOffice', what: 'An outline as a document with nested lists', starts: ['<?xml', '<opml'] },
   { id: 'gedcom', name: 'Family trees (GEDCOM)', exts: ['ged'], into: 'Sheets', route: 'special', pack: 'packOffice', what: 'People in a sheet and the family drawn as a tree', starts: ['0 head', '﻿0 head'] },
   { id: 'cbz', name: 'Comic books (CBZ)', exts: ['cbz'], into: 'PDF', route: 'special', pack: 'packMedia', what: 'The pages as a PDF', magic: zip },
@@ -48,7 +62,7 @@ export const FORMATS: Format[] = [
   { id: 'qif', name: 'Bank statements (QIF)', exts: ['qif'], into: 'Sheets', route: 'special', pack: 'packFinance', what: 'Transactions with money-in, money-out and net formulas', starts: ['!'] },
   { id: 'camt', name: 'Bank statements (ISO 20022 CAMT.053)', exts: ['camt', 'camt053'], into: 'Sheets', route: 'special', pack: 'packFinance', what: 'Booked entries with money-in, money-out and net formulas', starts: ['<?xml', '<document'] },
   { id: 'map', name: 'Maps (GPX, KML, GeoJSON)', exts: ['gpx', 'kml', 'geojson'], into: 'Draw', route: 'special', pack: 'packMaps', what: 'Routes, places and areas drawn, offline' },
-  { id: 'refs', name: 'References (BibTeX, RIS)', exts: ['bib', 'ris'], into: 'Write', route: 'special', pack: 'packResearch', what: 'An APA reference list' },
+  { id: 'refs', name: 'References (BibTeX, RIS)', exts: ['bib', 'ris'], into: 'Research', route: 'special', pack: 'packResearch', what: 'Sources in Research, ready to cite in five styles' },
   { id: 'fasta', name: 'Sequences (FASTA)', exts: ['fasta', 'fa', 'fna', 'faa', 'ffn'], into: 'Sheets', route: 'special', pack: 'packResearch', what: 'Sequences with length and GC %', starts: ['>', ';'] },
   { id: 'stats', name: 'SPSS and Stata data', exts: ['sav', 'zsav', 'dta'], into: 'Sheets', route: 'special', pack: 'packResearch', what: 'Data with variable and value labels', magic: ['24464c32', '24464c33', '3c73746174615f6474613e', '710101', '710201', '720101', '720201', '730101', '730201'] },
   { id: 'subs', name: 'Subtitles (SRT, VTT)', exts: ['srt', 'vtt'], into: 'Write', route: 'special', pack: 'packMedia', what: 'A timed transcript' },
@@ -59,12 +73,15 @@ export const FORMATS: Format[] = [
   { id: 'raw', name: 'Camera RAW', exts: ['cr2', 'cr3', 'nef', 'nrw', 'arw', 'srf', 'sr2', 'dng', 'orf', 'rw2', 'raf', 'pef', 'srw', '3fr', 'iiq', 'erf', 'kdc', 'mrw', 'x3f'], into: 'Viewer', route: 'special', pack: 'packMedia', what: 'The camera\'s own preview and its details', binary: true },
   { id: 'notebook', name: 'Jupyter notebooks', exts: ['ipynb'], into: 'Write', route: 'special', pack: 'packDev', what: 'Text, code and results as a document; nothing is run', starts: ['{'] },
   { id: 'parquet', name: 'Parquet data', exts: ['parquet'], into: 'Sheets', route: 'special', pack: 'packDev', what: 'The first 20,000 rows', magic: ['50415231'] },
+  { id: 'sqlite', name: 'SQLite databases', exts: ['sqlite', 'sqlite3', 'db3'], into: 'Database', route: 'special', pack: 'packOffice', what: 'Every table, with links between them; saves back as SQLite', magic: ['53514c69746520666f726d6174203300'] },
   { id: 'har', name: 'Browser network logs (HAR)', exts: ['har'], into: 'Sheets', route: 'special', pack: 'packNetwork', what: 'Every request with its timings, and a waterfall drawing', starts: ['{'] },
   { id: 'graph', name: 'Graphs (GraphML, GEXF)', exts: ['graphml', 'gexf'], into: 'Draw', route: 'special', pack: 'packDev', what: 'Nodes and edges laid out as an editable drawing', starts: ['<?xml', '<graphml', '<gexf'] },
 ];
 
 /** Every extension, for the open dialog and the desktop app's file list. */
 export const ALL_EXTS = FORMATS.flatMap(f => f.exts);
+/** The extensions Explorer's right-click menu offers PDFBrick for (not plain text and code: every PC has thousands). */
+export const MENU_EXTS = FORMATS.filter(f => f.menu !== false).flatMap(f => f.exts);
 /** Extensions too general to say what a file is (.xml can be anything): these open only when the contents name one of
  *  the formats above, and never get Explorer's "Open with PDFBrick" (that would claim every such file on the PC). */
 export const BY_CONTENT = ['xml'];
@@ -96,8 +113,9 @@ export function readText(b: Uint8Array): { text: string; enc: string } {
 function validUtf8(b: Uint8Array): boolean {
   const strict = new TextDecoder('utf-8', { fatal: true });
   try { strict.decode(b); return true; } catch { /* perhaps only the last character is cut */ }
-  for (let k = 1; k <= 3 && k < b.length; k++) { try { strict.decode(b.subarray(0, b.length - k)); return true; } catch { /* go on */ } }
-  return false;
+  // a last character cut short is UTF-8 only where other letters of the file are: a file of plain letters ending in one
+  // byte of its own (Café) is Windows text
+  try { return /[^ -]/.test(new TextDecoder('utf-8', { fatal: true }).decode(b, { stream: true })); } catch { return false; }
 }
 /** UTF-16 with no byte-order mark: in the first bytes, zeros on one side of each pair and almost none on the other. */
 function utf16Guess(b: Uint8Array): 'utf-16le' | 'utf-16be' | undefined {
@@ -131,17 +149,30 @@ export function zipNames(b: Uint8Array): string[] | null {
   return out;
 }
 
+/** Whether a ZIP starts as an OpenDocument file does: a first part named mimetype, stored as it is, that names an
+ *  OpenDocument type. */
+function odfMimetype(b: Uint8Array): boolean {
+  if (b.length < 30 || b[0] !== 0x50 || b[1] !== 0x4b || b[2] !== 3 || b[3] !== 4) return false;
+  const dv = new DataView(b.buffer, b.byteOffset, b.byteLength), n = dv.getUint16(26, true), x = dv.getUint16(28, true);
+  if (dv.getUint16(8, true) !== 0 || n !== 8 || String.fromCharCode(...b.subarray(30, 38)) !== 'mimetype') return false;
+  return String.fromCharCode(...b.subarray(38 + x, 38 + x + 35)).startsWith('application/vnd.oasis.opendocument.');
+}
+
 /** Which ZIP-based format a ZIP holds, by the parts inside it; undefined when it says nothing either way. */
 export function zipKind(b: Uint8Array): string | undefined {
   const names = zipNames(b);
   if (!names) return undefined;
   const has = (n: string) => names.includes(n);
+  /* an OpenDocument file says so first, in its stored mimetype part: never a comic book however many pictures it holds */
+  if (odfMimetype(b)) return undefined;
   if (has('word/document.xml')) return 'docx';
   if (has('ppt/presentation.xml')) return 'pptx';
   if (has('xl/workbook.xml')) return 'xlsx';
   if (has('visio/document.xml')) return 'vsdx';
   if (has('META-INF/container.xml') || has('mimetype') && names.some(n => /\.opf$/i.test(n))) return 'epub';
   if (has('manifest.json')) return 'brick';
+  /* an OpenDocument file (text, sheet, slides) is not a comic book however many pictures it holds */
+  if (has('content.xml') && has('META-INF/manifest.xml')) return undefined;
   const files = names.filter(n => !n.endsWith('/'));
   if (files.length && files.filter(n => /\.(jpe?g|png|gif|webp|bmp)$/i.test(n)).length >= files.length * 0.8) return 'cbz';
   return undefined;
