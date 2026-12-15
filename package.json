@@ -37,7 +37,7 @@
     "grapesjs": "^0.22.16",
     "harfbuzzjs": "^1.6.4",
     "highlight.js": "^11.12.0",
-    "hyparquet": "^1.33.2",
+    "hyparquet": "^1.35.1",
     "imagetracerjs": "1.2.6",
     "marked": "^15.0.12",
     "mp4-muxer": "^5.2.2",
