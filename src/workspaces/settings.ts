@@ -15,6 +15,8 @@ let root: HTMLElement;
 // one page, read top to bottom; the list on the left goes to each part
 const sections = (): [id: string, name: string][] => [['appearance', t('Appearance')], ['view', t('View and packs')], ['opening', t('Opening and saving')], ['search', t('Search')], ['privacy', t('Privacy and data')], ['intelligence', t('Intelligence')], ['performance', t('Performance')], ['ocr', t('OCR languages')], ['keys', t('Keyboard shortcuts')], ['about', t('About and licences')]];
 const desktop = () => '__TAURI_INTERNALS__' in window;
+/* the Microsoft Store copy: the Store brings its updates, and its right-click menu is part of its package */
+const storeCopy = () => '__PDFBRICK_STORE__' in window;
 
 /** The OCR reader's language codes as the language tags Intl knows. */
 const OCR_TAG: Record<string, string> = { eng: 'en', chi_sim: 'zh-Hans', chi_tra: 'zh-Hant', hin: 'hi', spa: 'es', ara: 'ar', fra: 'fr', ben: 'bn', por: 'pt', rus: 'ru', urd: 'ur', ind: 'id', deu: 'de', jpn: 'ja', mar: 'mr', tel: 'te', tur: 'tr', tam: 'ta', vie: 'vi', kor: 'ko', ita: 'it', pan: 'pa', fas: 'fa', tha: 'th', heb: 'he', ell: 'el', guj: 'gu', ori: 'or', mal: 'ml', kan: 'kn', sin: 'si', khm: 'km', lao: 'lo', mya: 'my', amh: 'am', kat: 'ka', hye: 'hy' };
@@ -181,7 +183,7 @@ function draw() {
 
       <h1 class="packs-h" id="set-opening">${esc(t('Opening and saving'))}</h1>
       <div class="grid2">${seg(opt('openPdf'))}${seg(opt('suggestions'))}
-        ${desktop() ? `${seg(opt('explorerMenu'))}<div><p class="lbl">${esc(t('PDF reader'))}</p><p class="hint">${esc(t('Open PDFs in PDFBrick when you double-click them. Windows asks you to choose it in Default apps.'))}</p><button class="secondary press" data-reader>${esc(t('Make PDFBrick my PDF reader'))}</button></div><div><p class="lbl">${esc(t('Documents app'))}</p><p class="hint">${esc(t('Open Word, Excel and PowerPoint files in PDFBrick when you double-click them. Windows asks you to choose it for each type in Default apps.'))}</p><button class="secondary press" data-office-app>${esc(t('Make PDFBrick my documents app'))}</button></div>` : ''}</div>
+        ${desktop() ? `${storeCopy() ? '' : seg(opt('explorerMenu'))}<div><p class="lbl">${esc(t('PDF reader'))}</p><p class="hint">${esc(t('Open PDFs in PDFBrick when you double-click them. Windows asks you to choose it in Default apps.'))}</p><button class="secondary press" data-reader>${esc(t('Make PDFBrick my PDF reader'))}</button></div><div><p class="lbl">${esc(t('Documents app'))}</p><p class="hint">${esc(t('Open Word, Excel and PowerPoint files in PDFBrick when you double-click them. Windows asks you to choose it for each type in Default apps.'))}</p><button class="secondary press" data-office-app>${esc(t('Make PDFBrick my documents app'))}</button></div>` : ''}</div>
 
       <h1 class="packs-h" id="set-search">${esc(t('Search'))}</h1>
       ${desktop() ? `<div><p class="lbl">${esc(t('Folders to search'))}</p><p class="hint">${esc(t('{key} finds words in the PDFs, Word, Excel and text files in folders you choose. Their words are kept on this PC only. Add or remove folders and update the index there.', { key: 'Ctrl+Shift+F' }))}</p><button class="secondary press" data-folders>${esc(t('Open folder search'))}</button></div>`
@@ -211,7 +213,7 @@ function draw() {
         /* a build from a branch says so: a tester build is never taken for the release (PB-R1-012) */
         : t('PDFBrick {version}, tester build ({build}), not the published release. Free and open source under the Apache 2.0 licence. Mention the build when you report a problem.', { version: __APP_VERSION__, build: __APP_BUILD__ }))}</p>
       <p class="hint">${esc(t('Microsoft, Windows, Word, Excel, PowerPoint and Office are trademarks of the Microsoft group of companies. They are named here only to say which files PDFBrick opens and saves. PDFBrick is not made, endorsed or sponsored by Microsoft.'))}</p>
-      <div class="about-line">${desktop() ? `<button class="lnk" data-update>${esc(t('Check for updates'))}</button>` : ''}<button class="lnk" data-news>${esc(t("What's new"))}</button><button class="lnk" data-limits>${esc(t('Known limits'))}</button><button class="lnk" data-report>${esc(t('Report a problem'))}</button><button class="lnk" data-learn>${esc(t('Learn PDFBrick'))}</button><button class="lnk" data-url="https://github.com/adeeb111/PDFBrick/blob/main/LICENSE">${esc(t('Licence'))}</button><button class="lnk" data-url="https://github.com/adeeb111/PDFBrick/blob/main/THIRD-PARTY-NOTICES.md">${esc(t('Third-party notices'))}</button></div>
+      <div class="about-line">${desktop() && !storeCopy() ? `<button class="lnk" data-update>${esc(t('Check for updates'))}</button>` : ''}<button class="lnk" data-news>${esc(t("What's new"))}</button><button class="lnk" data-limits>${esc(t('Known limits'))}</button><button class="lnk" data-report>${esc(t('Report a problem'))}</button><button class="lnk" data-learn>${esc(t('Learn PDFBrick'))}</button><button class="lnk" data-url="https://github.com/adeeb111/PDFBrick/blob/main/LICENSE">${esc(t('Licence'))}</button><button class="lnk" data-url="https://github.com/adeeb111/PDFBrick/blob/main/THIRD-PARTY-NOTICES.md">${esc(t('Third-party notices'))}</button></div>
     </div></main></div>`;
   wireIntelligence(root, renderSettings);
 }

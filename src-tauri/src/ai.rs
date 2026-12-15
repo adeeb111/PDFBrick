@@ -701,7 +701,7 @@ fn names(r: &Value) -> Vec<String> {
 
 /// Where this PDFBrick is, for an AI app's MCP settings (pdfbrick mcp).
 #[tauri::command]
-pub fn ai_exe_path() -> String { std::env::current_exe().map(|p| p.to_string_lossy().into_owned()).unwrap_or_default() }
+pub fn ai_exe_path() -> String { crate::store::exe_for_others() }
 
 #[cfg(test)]
 mod tests {

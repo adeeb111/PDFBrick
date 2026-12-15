@@ -18,3 +18,7 @@ src-tauri/resources/meaning/*.part
 src-tauri/resources/packs/*.json
 src-tauri/resources/packs/*.part
 brag-output/
+
+# the Microsoft Store package (msix/pack.ps1)
+msix/out/
+msix/obj/

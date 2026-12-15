@@ -75,14 +75,25 @@ a website maker. Many fixes to saving, printing and languages.
 - Search terms: the old list is gone in every language, and "PDF to Word" is in none of them.
 - Screenshots show the new 1.1 look, not 1.0.
 - The description says nothing the released version does not do.
-- The package link is the 1.1 Store installer. The 1.0 installer file is never replaced.
+- The package is the 1.1 MSIX (below), uploaded in Partner Center, not a link.
 
-## Package (ready, 15 December 2026)
+## Package: MSIX, as AdeeboMeter (15 December 2026)
 
-- Installer URL: `https://github.com/adeeb111/PDFBrick/releases/download/v1.1.0/PDFBrick-Setup-Store.exe`
-- Silent install switch: `/S`. Architecture: x64. Version 1.1.0.
-- Signed by Open Source Developer MdAhasanul Adeeb Khan (Certum, timestamped); the app inside is signed too and stays
-  valid once installed. WebView2's offline installer is inside, so setup downloads nothing.
+Until 1.1.0 the Store took an .exe installer from a download link. Partner Center wants a link that does not redirect,
+and every GitHub release link does, so PDFBrick moves to an MSIX package that is uploaded and hosted by Microsoft.
+
+- Partner Center keeps a product's type, so the MSIX is a new app: delete the old PDFBrick product (an EXE/MSI app, never
+  published), then create a new app and reserve the name PDFBrick (Apps and games > New product > MSIX or PWA app).
+- Its Product identity page gives Package/Identity/Name, Package/Identity/Publisher and PublisherDisplayName. If they
+  differ from the defaults at the top of `msix/pack.ps1` (`AdeebKhan.PDFBrick`, AdeeboMeter's publisher, `Adeeb Khan`),
+  change them there and build the package again.
+- The package: Actions > Store package > Run workflow (ref: main) makes the artifact `pdfbrick-msix` with
+  `PDFBrick-<version>-x64.msix`. Upload it under Packages. Microsoft signs it after review: it needs no Certum signature.
+- Restricted capability: runFullTrust (a classic desktop app). In the submission's capability box: "PDFBrick is a
+  desktop app (Tauri and WebView2) that opens, edits and saves the documents the person chooses."
+- Inside the package, the right-click entries, Open with and Start with Windows come from the manifest
+  (`msix/AppxManifest.xml`), and the Store brings updates (no Check for updates in that copy). See
+  `src-tauri/src/store.rs`.
 
 ## Microsoft's names
 

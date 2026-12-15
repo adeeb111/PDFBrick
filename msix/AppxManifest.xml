@@ -1,0 +1,54 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- PDFBrick for the Microsoft Store. msix\pack.ps1 fills in the __NAMES__ and builds the .msix; Microsoft signs it after
+     review. The identity (name and publisher) comes from Partner Center > Product management > Product identity and must
+     not change once the app is published. Inside a package Windows keeps the app's own registry writes to the app, so
+     the file types, the right-click entries and Start with Windows that the installed copy writes for itself are here
+     (see src-tauri\src\store.rs). -->
+<Package xmlns="http://schemas.microsoft.com/appx/manifest/foundation/windows10"
+         xmlns:uap="http://schemas.microsoft.com/appx/manifest/uap/windows10"
+         xmlns:uap2="http://schemas.microsoft.com/appx/manifest/uap/windows10/2"
+         xmlns:uap3="http://schemas.microsoft.com/appx/manifest/uap/windows10/3"
+         xmlns:uap5="http://schemas.microsoft.com/appx/manifest/uap/windows10/5"
+         xmlns:uap10="http://schemas.microsoft.com/appx/manifest/uap/windows10/10"
+         xmlns:desktop="http://schemas.microsoft.com/appx/manifest/desktop/windows10"
+         xmlns:rescap="http://schemas.microsoft.com/appx/manifest/foundation/windows10/restrictedcapabilities"
+         IgnorableNamespaces="uap uap2 uap3 uap5 uap10 desktop rescap">
+  <Identity Name="__NAME__" Publisher="__PUBLISHER__" Version="__VERSION__" ProcessorArchitecture="x64" />
+  <Properties>
+    <DisplayName>PDFBrick</DisplayName>
+    <PublisherDisplayName>__PUBLISHER_NAME__</PublisherDisplayName>
+    <Logo>images\StoreLogo.png</Logo>
+  </Properties>
+  <Dependencies>
+    <!-- 2004 and later: Start with Windows passes the tray flag (uap10:Parameters); WebView2 comes with Windows -->
+    <TargetDeviceFamily Name="Windows.Desktop" MinVersion="10.0.19041.0" MaxVersionTested="10.0.26100.0" />
+  </Dependencies>
+  <Resources>
+    <Resource Language="en-us" />
+  </Resources>
+  <Applications>
+    <Application Id="PDFBrick" Executable="pdfbrick.exe" EntryPoint="Windows.FullTrustApplication">
+      <uap:VisualElements DisplayName="PDFBrick" Description="Read, edit, sign and convert PDFs, and open Word, Excel and PowerPoint files, offline."
+                          BackgroundColor="transparent" Square150x150Logo="images\Square150x150Logo.png" Square44x44Logo="images\Square44x44Logo.png">
+        <uap:DefaultTile Wide310x150Logo="images\Wide310x150Logo.png" />
+      </uap:VisualElements>
+      <Extensions>
+__FILETYPES__
+        <!-- the name other programs start PDFBrick by (an AI app's settings, a script): a package's own folder cannot be run from outside -->
+        <uap5:Extension Category="windows.appExecutionAlias" Executable="pdfbrick.exe" EntryPoint="Windows.FullTrustApplication">
+          <uap5:AppExecutionAlias>
+            <uap5:ExecutionAlias Alias="pdfbrick.exe" />
+          </uap5:AppExecutionAlias>
+        </uap5:Extension>
+        <!-- Start with Windows, off until the person turns on the tray runner for watched folders (store.rs switches it) -->
+        <desktop:Extension Category="windows.startupTask" Executable="pdfbrick.exe" EntryPoint="Windows.FullTrustApplication" uap10:Parameters="--tray">
+          <desktop:StartupTask TaskId="PDFBrickTray" Enabled="false" DisplayName="PDFBrick" />
+        </desktop:Extension>
+      </Extensions>
+    </Application>
+  </Applications>
+  <Capabilities>
+    <!-- a classic desktop app; it asks for nothing else -->
+    <rescap:Capability Name="runFullTrust" />
+  </Capabilities>
+</Package>
