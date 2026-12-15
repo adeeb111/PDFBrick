@@ -126,6 +126,10 @@ jobs:
           # the notes travel with the build: their file name carries the app's own version, so a tag that does not
           # match package.json stops here instead of attaching a wrongly numbered installer
           if (-not (Test-Path "release-files/RELEASE-NOTES-$ver.md")) { throw "tag $tag does not match the version in package.json, or RELEASE-NOTES-$ver.md is missing" }
+          # publishing a release whose installer is already there (built onto the draft, then signed by hand) must not
+          # put an unsigned one back over it (1.1.0)
+          $have = @(gh release view $tag --json assets --jq '.assets[].name')
+          if ($env:GITHUB_EVENT_NAME -eq 'release' -and $have -contains 'PDFBrick-Setup.exe') { "the release already has its installer: left as it is"; exit 0 }
           gh release upload $tag (Get-ChildItem release-files -File | Where-Object Name -notlike "RELEASE-NOTES-*").FullName --clobber
           # the installer's SHA-256 in the notes too, where people read before they download
           $hash = (Get-Content -Raw release-files/PDFBrick-Setup.exe.sha256).Split(' ')[0]
