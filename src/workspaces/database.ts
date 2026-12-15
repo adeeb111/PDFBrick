@@ -339,12 +339,13 @@ function editCell(td: HTMLElement) {
   const commit = async (keep: boolean) => {
     if (done) return; done = true;
     if (!keep) { drawView(); return; }
-    let text = el.value;
-    if (text === '\u0000new') { const { askText } = await import('../app/form'); const n = (await askText(t('New choice'), ''))?.trim(); if (!n) { drawView(); return; } text = n; change(b => { const ff = b.tables.find(x => x.id === tb.id)!.fields.find(x => x.id === f.id)!; ff.options = [...new Set([...(ff.options ?? []), n])]; }); }
+    let text = el.value, added = '';
+    if (text === '\u0000new') { const { askText } = await import('../app/form'); const n = (await askText(t('New choice'), ''))?.trim(); if (!n) { drawView(); return; } text = added = n; }
     const was = v === null || v === undefined ? '' : Array.isArray(v) ? v.join(', ') : String(v);
-    if (text === was) { drawView(); return; }
+    if (text === was && !added) { drawView(); return; }
     const { v: nv, unit } = M.typed(tb, f, text);
-    change(b => { const t2 = b.tables.find(x => x.id === tb.id), row = t2?.rows.find(x => x.id === r.id); if (row) row.v[f.id] = nv; const ff = t2?.fields.find(x => x.id === f.id); if (unit && ff) ff.unit = unit; });
+    /* a new choice and the cell set to it are one change, so one Undo takes back both */
+    change(b => { const t2 = b.tables.find(x => x.id === tb.id), row = t2?.rows.find(x => x.id === r.id); if (row) row.v[f.id] = nv; const ff = t2?.fields.find(x => x.id === f.id); if (unit && ff) ff.unit = unit; if (added && ff) ff.options = [...new Set([...(ff.options ?? []), added])]; });
     /* (a record that no longer fits the search or a filter has gone: its place is taken by the first one, or Find) */
     (root?.querySelector<HTMLElement>(`[data-row="${r.id}"] [data-cell="${f.id}"]`) ?? root?.querySelector<HTMLElement>(`[data-cell="${f.id}"]`) ?? root?.querySelector<HTMLElement>('[data-dbsearch]'))?.focus();
   };
@@ -587,13 +588,13 @@ export async function importFile(f: { name: string; bytes: Uint8Array }) {
       else toast(t('{name} opened: {n} tables.', { name: f.name, n: b.tables.length }), 'ok');
       return;
     }
-    const io = await import('../office/sheet-io'), grids: { name: string; rows: string[][] }[] = [];
+    const io = await import('../office/sheet-io'), { MAX_ROWS, tooMany } = await import('../database/sqlite'), grids: { name: string; rows: string[][] }[] = [];
     if (/\.(xlsx|xlsm)$/i.test(f.name)) {
       /* (one row past the most a table holds, so a longer sheet is refused below, never cut) */
-      const { gridsOf } = await import('../office/book-calc'), { MAX_ROWS } = await import('../database/sqlite');
+      const { gridsOf } = await import('../office/book-calc');
       for (const g of gridsOf(io.readXlsx(f.bytes), { rows: MAX_ROWS + 2, cols: 16_384 })) grids.push({ name: g.name, rows: g.rows });
     } else { const text = (await import('../formats/registry')).decodeText(f.bytes); grids.push({ name: f.name.replace(/\.[^.]+$/, ''), rows: io.parseDelimited(text, io.guessSeparator(text, f.name)) }); }
-    const { MAX_ROWS, tooMany } = await import('../database/sqlite'); for (const g of grids) if (g.rows.length - 1 > MAX_ROWS) { toast(tooMany(g.name, g.rows.length - 1).message, 'bad'); return; }
+    for (const g of grids) if (g.rows.length - 1 > MAX_ROWS) { toast(tooMany(g.name, g.rows.length - 1).message, 'bad'); return; }
     const order = await askOrder(grids.flatMap(g => M.doubtfulDates(g.rows))); if (order === null) return;
     const made = grids.filter(g => g.rows.length).map(g => M.tableFrom(g.name, g.rows, order));
     if (!made.length) { toast(t('{name} has no rows to bring in.', { name: f.name })); return; }

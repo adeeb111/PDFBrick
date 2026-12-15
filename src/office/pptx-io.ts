@@ -255,13 +255,16 @@ export function slidesToPptx(pages: DPage[], size: { w: number; h: number }, tit
     let layer = 0;
     const add = (item: string, xml: () => string) => { now = item; const s = xml(); now = ''; if (s) parts.push({ item, xml: s, layer }); };
     const xfrm = (X: number, Y: number, W: number, H: number) => `<a:xfrm><a:off x="${EMU(X)}" y="${EMU(Y)}"/><a:ext cx="${EMU(Math.max(1, W))}" cy="${EMU(Math.max(1, H))}"/></a:xfrm>`;
-    const pic = (src: string, X: number, Y: number, W: number, H: number, alt = '') => {
+    const pic = (src: string, X: number, Y: number, W: number, H: number, alt = '', href?: string) => {
       const m = /^data:image\/(png|jpeg);base64,(.*)$/.exec(src); if (!m) return '';
+      /* (a picture's link goes back as PowerPoint's own: a web address, or a jump to a slide of this deck) */
+      const go = href ? /^#page=(\d+)$/.exec(href) : null, hrid = !href || (go && (Number(go[1]) < 1 || Number(go[1]) > pages.length)) ? '' : `rIdP${rels.length}`;
+      if (hrid) rels.push(go ? `<Relationship Id="${hrid}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/slide" Target="slide${go[1]}.xml"/>` : `<Relationship Id="${hrid}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/hyperlink" Target="${x(href!)}" TargetMode="External"/>`);
       const data = fromBase64(m[2]); if (!data) return '';
       const name = `image${++img}.${m[1]}`, rid = `rIdI${img}`;
       files[`ppt/media/${name}`] = data;
       rels.push(`<Relationship Id="${rid}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="../media/${name}"/>`);
-      return `<p:pic><p:nvPicPr><p:cNvPr id="${newId()}" name="Picture"${alt ? ` descr="${x(alt)}"` : ''}/><p:cNvPicPr/><p:nvPr/></p:nvPicPr><p:blipFill><a:blip r:embed="${rid}"/><a:stretch><a:fillRect/></a:stretch></p:blipFill><p:spPr>${xfrm(X, Y, W, H)}<a:prstGeom prst="rect"><a:avLst/></a:prstGeom></p:spPr></p:pic>`;
+      return `<p:pic><p:nvPicPr><p:cNvPr id="${newId()}" name="Picture"${alt ? ` descr="${x(alt)}"` : ''}${hrid ? `><a:hlinkClick r:id="${hrid}"${go ? ' action="ppaction://hlinksldjump"' : ''}/></p:cNvPr>` : '/>'}<p:cNvPicPr/><p:nvPr/></p:nvPicPr><p:blipFill><a:blip r:embed="${rid}"/><a:stretch><a:fillRect/></a:stretch></p:blipFill><p:spPr>${xfrm(X, Y, W, H)}<a:prstGeom prst="rect"><a:avLst/></a:prstGeom></p:spPr></p:pic>`;
     };
     const bg = backgrounds[i];
     if (bg) add('', () => pic(`data:image/${bg[0] === 0x89 ? 'png' : 'jpeg'};base64,${toBase64(bg)}`, 0, 0, size.w, size.h));
@@ -271,7 +274,7 @@ export function slidesToPptx(pages: DPage[], size: { w: number; h: number }, tit
     layer++;
     for (const c of p.covers) if (c !== bgc) add(c.id, () => `<p:sp><p:nvSpPr><p:cNvPr id="${newId()}" name="Cover"/><p:cNvSpPr/><p:nvPr/></p:nvSpPr><p:spPr>${xfrm(c.x, c.y, c.w, c.h)}<a:prstGeom prst="rect"><a:avLst/></a:prstGeom><a:solidFill><a:srgbClr val="${hex6(c.fill)}"/></a:solidFill><a:ln><a:noFill/></a:ln></p:spPr></p:sp>`);
     layer++;
-    for (const im of p.pics) add(im.id, () => pic(im.src, im.x, im.y, im.w, im.h));
+    for (const im of p.pics) add(im.id, () => pic(im.src, im.x, im.y, im.w, im.h, '', im.href));
     layer++;
     for (const b of p.boxes) {
       const bb = bbOf(b), geom = b.shape === 'circle' || b.shape === 'stamp' ? 'ellipse' : b.shape === 'cloud' ? 'cloud' : b.shape === 'diamond' ? 'diamond' : b.shape === 'slant' ? 'parallelogram' : 'roundRect';
@@ -630,7 +633,10 @@ export function pptxToSlides(bytes: Uint8Array, /** only these slide parts (the 
           const isMedia = /<(?:\w+:)?(videoFile|audioFile|wavAudioFile|quickTimeFile)\b|<p14:media\b/.test(new XMLSerializer().serializeToString(el));
           /* (the file itself, when it is inside this one: Present plays it) */
           const mid = isMedia ? [...el.getElementsByTagName('*')].filter(e => /^(media|videoFile|audioFile|wavAudioFile|quickTimeFile)$/.test(e.localName)).flatMap(e => ['embed', 'link'].map(a => e.getAttributeNS(R, a) || e.getAttribute(`r:${a}`))).map(r => (r ? rels.get(r) ?? '' : '')).map(r => (r.startsWith('/') ? r.slice(1) : `ppt/${r.replace(/^\.\.\//, '')}`)).find(r => /^ppt\/media\/[\w.-]{1,80}$/.test(r) && !!z[r]) : undefined;
-          if (src) { const id = isMedia ? `KP${uid('DP:')}` : uid('DP:'); page.pics.push({ id, x: px, y: py, w: W, h: H, src, ...(mid ? { media: mid } : {}) }); if (rot % 360) turns.set(id, rot % 360); if (crop?.some(v => v > 0)) crops.set(id, crop as [number, number, number, number]); }
+          /* a link on the picture itself (a web address, or a jump to a slide): kept, so the saved PDF can be clicked there too */
+          const phl = byLocal(el, 'cNvPr')[0] ? [...byLocal(el, 'cNvPr')[0].children].find(c => c.localName === 'hlinkClick') : undefined;
+          const href = phl ? linkOf(phl.getAttributeNS(R, 'id') || phl.getAttribute('r:id') || '', phl.getAttribute('action') ?? '') : null;
+          if (src) { const id = isMedia ? `KP${uid('DP:')}` : uid('DP:'); page.pics.push({ id, x: px, y: py, w: W, h: H, src, ...(mid ? { media: mid } : {}), ...(href && !isMedia ? { href } : {}) }); if (rot % 360) turns.set(id, rot % 360); if (crop?.some(v => v > 0)) crops.set(id, crop as [number, number, number, number]); }
         } else if (ln === 'cxnSp' || (ln === 'sp' && /^(line|straightConnector\d*)$/.test(first(el, 'prstGeom')?.getAttribute('prst') ?? ''))) {
           // a line or connector (PDFBrick writes its arrows this way): a straight line, with its arrow head
           const line = first(el, 'ln');

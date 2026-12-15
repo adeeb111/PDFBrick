@@ -149,17 +149,20 @@ export function htmlToDocx(html: string, page: { w: number; h: number; margin: n
      is <w:ins><w:del>); a link or a field keeps its place outside them, as the file format requires */
   const wrap = (r: R, xml: string) => [...outerRev, ...(r.rev ?? [])].reduceRight((inner, v) => `<w:${v.k} w:id="${revId++}" w:author="${x(v.who)}" w:date="${v.when}">${inner}</w:${v.k}>`, xml);
   const isDel = (r: R) => !!r.del || outerRev.some(v => v.k === 'del');
-  type R = { fmt?: { who: string; when: string; was: string }; rev?: Rev[]; del?: boolean; b?: boolean; i?: boolean; u?: boolean; uk?: string; s?: boolean; color?: string; size?: number; font?: string; hl?: string; sup?: boolean; sub?: boolean; caps?: boolean; small?: boolean; /** the file's character style */ rs?: string; lang?: string };
+  type R = { fmt?: { who: string; when: string; was: string }; rev?: Rev[]; del?: boolean; b?: boolean; i?: boolean; u?: boolean; uk?: string; s?: boolean; /** a double strike */ ds?: boolean; color?: string; size?: number; font?: string; hl?: string; sup?: boolean; sub?: boolean; caps?: boolean; small?: boolean; /** the file's character style */ rs?: string; lang?: string };
   const wasXml = (v: string) => { const o = wasOf(v); return `<w:rPr>${o.font ? `<w:rFonts w:ascii="${x(o.font)}" w:hAnsi="${x(o.font)}" w:cs="${x(o.font)}"/>` : ''}${o.b ? '<w:b/>' : ''}${o.i ? '<w:i/>' : ''}${o.s ? '<w:strike/>' : ''}${o.color ? `<w:color w:val="${o.color}"/>` : ''}${o.size ? `<w:sz w:val="${Math.round(o.size * 2)}"/>` : ''}${hlXml(o.hl)}${o.u ? '<w:u w:val="single"/>' : ''}${shdXml(o.hl)}</w:rPr>`; };
-  const rpr = (r: R, rtl = false) => `<w:rPr>${r.rs && opts.keep ? `<w:rStyle w:val="${r.rs}"/>` : ''}${r.font ? `<w:rFonts w:ascii="${x(r.font)}" w:hAnsi="${x(r.font)}" w:cs="${x(r.font)}" w:eastAsia="${x(r.font)}"/>` : ''}${r.b ? '<w:b/><w:bCs/>' : ''}${r.i ? '<w:i/><w:iCs/>' : ''}${r.caps ? '<w:caps/>' : ''}${r.small ? '<w:smallCaps/>' : ''}${r.s ? '<w:strike/>' : ''}${r.color ? `<w:color w:val="${r.color}"/>` : ''}${r.size ? `<w:sz w:val="${Math.round(r.size * 2)}"/><w:szCs w:val="${Math.round(r.size * 2)}"/>` : ''}${hlXml(r.hl)}${r.u ? `<w:u w:val="${(r.uk && CSS_U[r.uk]) || 'single'}"/>` : ''}${shdXml(r.hl)}${r.sup ? '<w:vertAlign w:val="superscript"/>' : r.sub ? '<w:vertAlign w:val="subscript"/>' : ''}${rtl ? '<w:rtl/>' : ''}${r.lang ? `<w:lang w:val="${r.lang}" w:eastAsia="${r.lang}" w:bidi="${r.lang}"/>` : ''}${r.fmt ? `<w:rPrChange w:id="${revId++}" w:author="${x(r.fmt.who)}" w:date="${r.fmt.when}">${wasXml(r.fmt.was)}</w:rPrChange>` : ''}</w:rPr>`;
+  const rpr = (r: R, rtl = false) => `<w:rPr>${r.rs && opts.keep ? `<w:rStyle w:val="${r.rs}"/>` : ''}${r.font ? `<w:rFonts w:ascii="${x(r.font)}" w:hAnsi="${x(r.font)}" w:cs="${x(r.font)}" w:eastAsia="${x(r.font)}"/>` : ''}${r.b ? '<w:b/><w:bCs/>' : ''}${r.i ? '<w:i/><w:iCs/>' : ''}${r.caps ? '<w:caps/>' : ''}${r.small ? '<w:smallCaps/>' : ''}${r.s ? (r.ds ? '<w:dstrike/>' : '<w:strike/>') : ''}${r.color ? `<w:color w:val="${r.color}"/>` : ''}${r.size ? `<w:sz w:val="${Math.round(r.size * 2)}"/><w:szCs w:val="${Math.round(r.size * 2)}"/>` : ''}${hlXml(r.hl)}${r.u ? `<w:u w:val="${(r.uk && CSS_U[r.uk]) || 'single'}"/>` : ''}${shdXml(r.hl)}${r.sup ? '<w:vertAlign w:val="superscript"/>' : r.sub ? '<w:vertAlign w:val="subscript"/>' : ''}${rtl ? '<w:rtl/>' : ''}${r.lang ? `<w:lang w:val="${r.lang}" w:eastAsia="${r.lang}" w:bidi="${r.lang}"/>` : ''}${r.fmt ? `<w:rPrChange w:id="${revId++}" w:author="${x(r.fmt.who)}" w:date="${r.fmt.when}">${wasXml(r.fmt.was)}</w:rPrChange>` : ''}</w:rPr>`;
   const styleOf = (el: HTMLElement, base: R): R => {
     const r = { ...base }, st = el.style, t = el.tagName;
     if (t === 'B' || t === 'STRONG' || parseInt(st.fontWeight) >= 600 || st.fontWeight === 'bold') r.b = true;
     if (st.fontWeight === 'normal' || st.fontWeight === '400') r.b = false;
     if (t === 'I' || t === 'EM' || st.fontStyle === 'italic') r.i = true;
-    if (t === 'U' || /underline/.test(st.textDecoration + st.textDecorationLine)) r.u = true;
-    if (st.textDecorationStyle && CSS_U[st.textDecorationStyle]) r.uk = st.textDecorationStyle;
-    if (t === 'S' || t === 'STRIKE' || t === 'DEL' || /line-through/.test(st.textDecoration + st.textDecorationLine)) r.s = true;
+    const lines = st.textDecoration + st.textDecorationLine;
+    if (t === 'U' || /underline/.test(lines)) r.u = true;
+    /* (a double line through, with no underline beside it, is Word's double strike, not the kind of an underline) */
+    const dstrike = st.textDecorationStyle === 'double' && /line-through/.test(lines) && !/underline/.test(lines);
+    if (st.textDecorationStyle && CSS_U[st.textDecorationStyle] && !dstrike) r.uk = st.textDecorationStyle;
+    if (t === 'S' || t === 'STRIKE' || t === 'DEL' || /line-through/.test(lines)) { r.s = true; r.ds = dstrike; }
     if (t === 'SUP' || st.verticalAlign === 'super') r.sup = true;
     if (t === 'SUB' || st.verticalAlign === 'sub') r.sub = true;
     if (st.color) r.color = hex(st.color) || r.color;
@@ -926,10 +929,14 @@ export function docxToHtml(bytes: Uint8Array): ImportedDoc {
     const hl = attr(get('highlight'), 'val'), shd = attr(get('shd'), 'fill');
     if (hl && HL[hl]) st.push(`background-color:${HL[hl]}`); else if (shd && shd !== 'auto') st.push(`background-color:#${shd}`);
     if (on(cs('b'))) st.push('font-weight:700'); if (on(cs('i'))) st.push('font-style:italic'); if (on('caps')) st.push('text-transform:uppercase'); else if (on('smallCaps')) st.push('font-variant-caps:small-caps');
-    const deco = [on('u') && attr(get('u'), 'val') !== 'none' ? 'underline' : '', on('strike') || on('dstrike') ? 'line-through' : ''].filter(Boolean).join(' ');
+    const dstrike = !on('strike') && on('dstrike');
+    const deco = [on('u') && attr(get('u'), 'val') !== 'none' ? 'underline' : '', on('strike') ? 'line-through' : ''].filter(Boolean).join(' ');
     if (deco) st.push(`text-decoration-line:${deco}`);
     /* (an underline of another kind: double, dotted, dashed, wavy) */
     const uk = on('u') ? U_CSS[attr(get('u'), 'val') ?? ''] : undefined; if (uk) st.push(`text-decoration-style:${uk}`);
+    /* a double strike has a span of its own, so its double line does not change the kind of an underline; it is
+       written back as Word's double strike */
+    if (dstrike) s = `<span style="text-decoration-line:line-through;text-decoration-style:double">${s}</span>`;
     const va = attr(get('vertAlign'), 'val');
     if (va === 'superscript') s = `<sup>${s}</sup>`; else if (va === 'subscript') s = `<sub>${s}</sub>`;
     /* words of another script inside a run with Latin letters: each piece in its own script's bold, slant, size and font,

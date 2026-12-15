@@ -4,6 +4,7 @@
 import { describe, it, expect } from 'vitest';
 import { PDFDocument, PDFName, PDFDict, PDFArray, PDFRef, PDFString, PDFHexString, StandardFonts } from 'pdf-lib';
 import { merge, extract, splitEvery, deletePages, rotate, reorder } from '../src/core/ops';
+import { booklet, scaleTo, combineToOne, poster } from '../src/core/pages-more';
 
 const text = (o: unknown) => (o instanceof PDFString || o instanceof PDFHexString ? o.decodeText() : '');
 
@@ -100,5 +101,17 @@ describe('named destinations go with their pages', () => {
     /* the link on page 1 to a page left out is gone rather than opening nothing */
     const one = await PDFDocument.load(parts[0]);
     expect(one.getPage(0).node.lookup(PDFName.of('Annots'))).toBeUndefined();
+  });
+});
+
+describe('attachments: re-laid pages keep them, a poster of one page does not', () => {
+  it('booklet, scale-to and combine-to-one keep the document attachment; poster leaves it behind', async () => {
+    const a = await sample('Alpha', 3, { attach: true });
+    /* the whole document, laid out anew: its attached file comes along */
+    expect((await attached(await booklet(a, 'a4'))).files).toEqual(['Alpha.txt']);
+    expect((await attached(await scaleTo(a, 'a4'))).files).toEqual(['Alpha.txt']);
+    expect((await attached(await combineToOne(a))).files).toEqual(['Alpha.txt']);
+    /* one page printed large is a part of the document, so the file attached to the whole stays behind */
+    expect((await attached(await poster(a, 0, 'a4', 2))).files).toEqual([]);
   });
 });

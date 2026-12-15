@@ -11,7 +11,7 @@ import { OperationError, type Operation, type AtomicWriter } from '../core/contr
 import { recovery, type RecoveryMeta } from '../core/recovery';
 import { runSearch } from '../search/search';
 import { drawings } from '../draw/store';
-import { readDrawings, readStates } from '../draw/pdf';
+import { readDrawings, readStates, readDeckMark } from '../draw/pdf';
 import { isEmpty } from '../draw/model';
 import { pickNative, readPaths, rememberRecent, isTauri, allowAgain, saveToPath, saveAsPath, pickSave, writePlace, forgetPlace, type Place, baseName, changedElsewhere, missingFile, fileKey, keepFile } from './native';
 import { t, tn, plain } from '../i18n/i18n';
@@ -166,6 +166,8 @@ async function openEach(files: Opening | undefined, inProject: boolean, shown: s
       if (!isTauri() && f === given && /\.pdf$/i.test(f.name)) openedPdf.add(id);
       drawings.load(id, await readDrawings(unlocked ?? f.bytes));
       drawings.loadStates(id, await readStates(unlocked ?? f.bytes));
+      /* a deck's PDF saved here opens as a deck again: its notes stay the speaker's, Save as offers PowerPoint */
+      if (await readDeckMark(unlocked ?? f.bytes)) decks.add(id);
       state.activeDoc = id; state.atStart = false; state.currentPage = 0; state.selection = [];
       // a PDF from disk opens in the reading view (Settings › Opening a PDF), with Edit for the tools
       if (/\.pdf$/i.test(f.name) && state.prefs.openPdf !== 'edit') { (await import('./reader')).startReading(id); readingOpened = true; }

@@ -50,6 +50,16 @@ export function merge(lists: Found[][]): Found[] {
   return out;
 }
 
+/** OpenAlex's address for one work by its DOI. OpenAlex reads the DOI from the path (`/works/doi:10.1234/abc`), so
+ *  its slashes must stay slashes: an encoded one (%2F) is not matched. Every other character is encoded, so a `?` or
+ *  `#` in a DOI stays part of it. A DOI with a piece that is only dots (`/../`, which no real DOI has) is sent with
+ *  its slashes encoded, since browsers fold such pieces away (even as %2E) and the address would climb out of /works/. */
+function openAlexByDoi(doi: string): string {
+  const parts = doi.split('/');
+  const path = parts.some(p => /^\.+$/.test(p)) ? encodeURIComponent(doi) : parts.map(encodeURIComponent).join('/');
+  return `https://api.openalex.org/works/doi:${path}`;
+}
+
 /** Papers matching the words, from both indexes at once (either may fail; the other's answers still come). */
 export async function findPapers(q: string, taken: Iterable<string> = []): Promise<{ found: Found[]; failed: string[] }> {
   const words = q.trim().slice(0, 300); if (!words) return { found: [], failed: [] };
@@ -60,7 +70,7 @@ export async function findPapers(q: string, taken: Iterable<string> = []): Promi
       const m = (j as { message?: { items?: unknown[] } }).message, items = m?.items ?? (m ? [m] : []);
       return items.map(it => { const r = fromCsl(it as Record<string, unknown>, used); if (r) used.add(r.tag); return r ? { ref: r, from: ['crossref'] } as Found : null; }).filter((x): x is Found => !!x);
     }).catch(() => { failed.push('Crossref'); return [] as Found[]; });
-  const oa = getJson(doi ? `https://api.openalex.org/works/https://doi.org/${encodeURIComponent(doi)}` : `https://api.openalex.org/works?per-page=20&search=${encodeURIComponent(words)}`)
+  const oa = getJson(doi ? openAlexByDoi(doi) : `https://api.openalex.org/works?per-page=20&search=${encodeURIComponent(words)}`)
     .then(j => {
       const items = (j as { results?: unknown[] }).results ?? [j];
       return items.map(it => { const f = fromOpenAlex(it as Record<string, unknown>, used); if (f) used.add(f.ref.tag); return f; }).filter((x): x is Found => !!x);

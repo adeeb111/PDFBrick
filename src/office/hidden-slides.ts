@@ -5,9 +5,11 @@ import { drawings } from '../draw/store';
 import { originOf } from './origin';
 
 /** Whether the document is a deck (made as one here, or read from a PowerPoint file): its notes layer is then the
- *  speaker's notes, which go with the deck and are never drawn on its slides in a PDF. */
+ *  speaker's notes, which go with the deck and are never drawn on its slides in a PDF. A deck's PDF opened again is one
+ *  too: by the mark its save leaves (readDeckMark), or, saved before there was one, by its slides' title and text
+ *  placeholders or the deck's design, which only slides have. */
 export function isDeck(docId: string): boolean {
-  return decks.has(docId) || originOf(docId)?.kind === 'pptx' || [...drawings.allPages(docId).values()].some(p => !!p.slide);
+  return decks.has(docId) || originOf(docId)?.kind === 'pptx' || [...drawings.allPages(docId).values()].some(p => !!p.slide || !!p.theme || p.frames?.some(f => !!f.ph));
 }
 
 /** The hidden slides of a document, as page indexes; none when every slide is hidden (PowerPoint then shows them all). */
