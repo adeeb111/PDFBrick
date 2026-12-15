@@ -1,5 +1,5 @@
 ---json
-{"title":"Turn photos into one PDF in your browser","headline":"Your photos, ready as one PDF.","description":"Make a PDF from document photos with PDFBrick Web. Choose the image order and page size, save locally and check readability before sending.","published":"2026-12-02","reviewed":"2026-12-02","minutes":3,"tools":["images-to-pdf","organize","ocr","compress"]}
+{"title":"Turn photos into one PDF in your browser","headline":"Your photos, ready as one PDF.","description":"Make a PDF from document photos with PDFBrick Web. Choose the image order and page size, save locally and check readability before sending.","published":"2026-12-02","reviewed":"2026-12-02","version":"1.0.0","minutes":3,"tools":["images-to-pdf","organize","ocr","compress"]}
 ---
 # Turn photos into one PDF in your browser
 

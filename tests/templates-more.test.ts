@@ -26,12 +26,12 @@ describe('document templates', () => {
   it('sheet templates work out with no errors', async () => {
     const { useTemplate, TEMPLATES } = await import('../src/office/templates');
     const { Calc, show } = await import('../src/office/formula');
-    const { key, unkey } = await import('../src/office/sheet-io');
+    const { key, unkey, formulaCells } = await import('../src/office/sheet-io');
     for (const t of TEMPLATES.filter(x => x.where === 'Sheets' && x.id !== 'dashboard')) {
       opened.length = 0;
       await useTemplate(t.id);
       const book = opened[0].book, s = book[0];
-      const calc = new Calc({ raw: (n, r, c) => book.find(b => b.name === n)?.cells.get(key(r, c)) ?? '', sheets: () => book.map(b => b.name) });
+      const calc = new Calc({ raw: (n, r, c) => book.find(b => b.name === n)?.cells.get(key(r, c)) ?? '', sheets: () => book.map(b => b.name), formulas: n => formulaCells(book.find(b => b.name === n)) });
       const bad = [...s.cells].filter(([, v]) => v.startsWith('=')).map(([k]) => { const [r, c] = unkey(k); return [k, show(calc.value(s.name, r, c))]; }).filter(([, v]) => String(v).startsWith('#'));
       expect(bad, t.id).toEqual([]);
     }

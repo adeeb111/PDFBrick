@@ -1,5 +1,5 @@
 ---json
-{"title":"Quick PDF edits in your browser: where to start","headline":"One PDF. One small fix. Back to your day.","description":"Use PDFBrick Web for quick PDF jobs: reorder pages, combine files, fill a form or make photos into a PDF, without installing an app.","published":"2026-12-02","reviewed":"2026-12-02","minutes":3,"tools":["organize","merge","fill-form","images-to-pdf"]}
+{"title":"Quick PDF edits in your browser: where to start","headline":"One PDF. One small fix. Back to your day.","description":"Use PDFBrick Web for quick PDF jobs: reorder pages, combine files, fill a form or make photos into a PDF, without installing an app.","published":"2026-12-02","reviewed":"2026-12-06","version":"1.0.0","minutes":3,"tools":["organize","merge","fill-form","images-to-pdf"]}
 ---
 # Quick PDF edits in your browser: where to start
 
@@ -33,7 +33,7 @@ On a phone, find the result in your browser's downloads or Files app before atta
 
 ## Know the boundary
 
-A fillable form, a scanned picture and existing PDF text are different jobs. Choose the tool that matches the file; filling a form does not make a scan editable. Office and HTML-to-PDF conversion need the Windows app and Office or LibreOffice on that PC.
+A fillable form, a scanned picture and existing PDF text are different jobs. Choose the tool that matches the file; filling a form does not make a scan editable. HTML-to-PDF conversion needs the Windows app.
 
 The website needs an initial load. OCR also downloads its language data the first time that language is used. Large files can exceed a phone browser's memory; try a smaller document or the Windows app.
 

@@ -1,8 +1,9 @@
 import { DocumentController } from '../core/controller';
 import { Renderer } from '../engine/pdfium';
 import { loadPrefs, type Prefs } from '../ui/settings';
+import { t } from '../i18n/i18n';
 
-export type Workspace = 'home' | 'edit' | 'draw' | 'tools' | 'inspect' | 'settings';
+export type Workspace = 'home' | 'edit' | 'research' | 'publish' | 'database' | 'draw' | 'tools' | 'inspect' | 'settings';
 
 export interface SearchHit { docId: string; page: number; before: string; match: string; after: string; rects: { x: number; y: number; w: number; h: number }[]; drawing?: boolean }
 
@@ -17,7 +18,9 @@ export interface AppState {
   /** `scope`: the one document searched (the reading bar's Find in this file), or null for every open file. */
   search: { open: boolean; query: string; matchCase: boolean; wholeWord: boolean; regex: boolean; hits: SearchHit[]; active: number; running: boolean; error: string; scope: string | null; at?: string };
   toolQuery: string;
-  toolView: 'tiles' | 'list' | 'questions';
+  toolView: 'tiles' | 'list';
+  /** How Tools orders its tools: by kind (the groups), by the question they answer, or A to Z. */
+  toolSort: 'kind' | 'question' | 'az';
   favourites: string[];
   recentTools: string[];
   prefs: Prefs;
@@ -26,20 +29,32 @@ export interface AppState {
 
 export const controller = new DocumentController();
 export const renderer = new Renderer();
+/* the page engine starts once the window is shown and quiet, not before it */
+if (typeof window !== 'undefined') {
+  /* (a stand-in renderer in the tests may have no warm) */
+  const warm = () => { try { (renderer as { warm?: () => void }).warm?.(); } catch { /* it starts on first use instead */ } };
+  if ('requestIdleCallback' in window) (window as unknown as { requestIdleCallback(f: () => void, o: object): void }).requestIdleCallback(warm, { timeout: 3000 });
+  else setTimeout(warm, 500);
+}
+/* a document the PDF engine could not open again after it was started again is named, not left blank */
+renderer.onLost = ids => {
+  const names = ids.map(id => { try { return controller.get(id).name; } catch { return ''; } }).filter(Boolean);
+  if (names.length) void import('./dom').then(({ toast }) => toast(t('The PDF engine was started again but could not open {names} again: close it and open it again.', { names: names.join(', ') }), 'bad'));
+};
 
 const KEY = 'pdfbrick.ui.v1';
-function loadUi(): Pick<AppState, 'favourites' | 'recentTools' | 'toolView'> {
+function loadUi(): Pick<AppState, 'favourites' | 'recentTools' | 'toolView' | 'toolSort'> {
   // each stored value is checked: one of the wrong type (a list that is not a list) gives way to its default, as
   // unreadable JSON does, instead of a Tools screen with no tools on every start
   const ids = (x: unknown, dflt: string[]) => Array.isArray(x) ? x.filter((s): s is string => typeof s === 'string') : dflt;
   try {
     const v = JSON.parse(localStorage.getItem(KEY) ?? '{}') as Record<string, unknown> | null;
     const o = v && typeof v === 'object' ? v : {};
-    return { favourites: ids(o.favourites, ['compress', 'merge']), recentTools: ids(o.recentTools, []), toolView: o.toolView === 'list' || o.toolView === 'questions' ? o.toolView : 'tiles' };
-  } catch { return { favourites: ['compress', 'merge'], recentTools: [], toolView: 'tiles' }; }
+    return { favourites: ids(o.favourites, ['compress', 'merge']), recentTools: ids(o.recentTools, []), toolView: o.toolView === 'list' ? 'list' : 'tiles', toolSort: o.toolSort === 'question' || o.toolSort === 'az' ? o.toolSort : o.toolView === 'questions' ? 'question' : 'kind' };
+  } catch { return { favourites: ['compress', 'merge'], recentTools: [], toolView: 'tiles', toolSort: 'kind' }; }
 }
 export function saveUi() {
-  try { localStorage.setItem(KEY, JSON.stringify({ favourites: state.favourites, recentTools: state.recentTools, toolView: state.toolView })); } catch { /* not fatal */ }
+  try { localStorage.setItem(KEY, JSON.stringify({ favourites: state.favourites, recentTools: state.recentTools, toolView: state.toolView, toolSort: state.toolSort })); } catch { /* not fatal */ }
 }
 
 export const state: AppState = {
@@ -57,7 +72,8 @@ let queued: Set<Part> | null = null;
 export function refresh(...parts: Part[]) {
   if (!queued) {
     queued = new Set();
-    requestAnimationFrame(() => { const q = queued!; queued = null; listeners.forEach(fn => fn(q)); });
+    requestAnimationFrame(() => { const q = queued!; queued = null; /* (one part of the window failing to redraw does not leave the others as they were) */
+      listeners.forEach(fn => { try { fn(q); } catch (e) { console.error(e); } }); });
   }
   parts.forEach(p => queued!.add(p));
 }
@@ -69,6 +85,10 @@ export const onRefresh = (fn: (parts: Set<Part>) => void) => listeners.add(fn);
  *  own name ("report.docx", OFFICE-3); saving never writes to that file (no path is kept for it). */
 export const shownNames = new Map<string, string>();
 export const shownName = (d: { id: string; name: string }) => shownNames.get(d.id) ?? d.name;
+/** Tabs made as presentations here (New ▸ Presentation, a deck template): Save as offers PowerPoint for them too. */
+export const decks = new Set<string>();
+/** Tabs made as Word documents here (New ▸ Document, a document template): the taskbar shows the DOC icon for them. */
+export const writes = new Set<string>();
 export const unsavedElsewhere = new Set<() => string[]>();
 /** Whether the studio window (a sheet) holding an element has unsaved changes, by window rather than by name: Sheets
  *  sets it when it loads (before, no sheet is open). */

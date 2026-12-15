@@ -2,7 +2,10 @@
 // comments, highlights, stamps and filled-in form fields, because those live beside the page, not in it. Here each one
 // that is meant to print is drawn into the page from its own appearance, as a PDF reader does when it prints. Only
 // the print copy is changed, never the file.
-import { PDFDocument, PDFName, PDFDict, PDFArray, PDFNumber, PDFStream, PDFRef, type PDFPage, pushGraphicsState, popGraphicsState, concatTransformationMatrix, drawObject } from 'pdf-lib';
+import { PDFDocument, PDFName, PDFDict, PDFArray, PDFNumber, PDFStream, PDFRef, type PDFObject, type PDFPage, pushGraphicsState, popGraphicsState, concatTransformationMatrix, drawObject } from 'pdf-lib';
+
+import { appearance } from '../core/place';
+import { dropWidgets } from '../core/form-prune';
 
 const PRINT = 4, HIDDEN = 2;
 const SKIP = new Set(['/Link', '/Popup']);
@@ -12,8 +15,10 @@ const SKIP = new Set(['/Link', '/Popup']);
 export function flattenForPrint(doc: PDFDocument, pages: number[], markups: boolean, keepFields = false) {
   // form fields belong to the document, not the comments: they always print
   if (!keepFields) try { const form = doc.getForm(); if (form.getFields().length) form.flatten({ updateFieldAppearances: true }); } catch { /* a form pdf-lib cannot read: its fields stay as widgets */ }
-  const all = doc.getPages();
-  for (const i of new Set(pages)) { const p = all[i]; if (p) flattenPage(doc, p, markups, keepFields); }
+  const all = doc.getPages(), boxes: PDFObject[] = [];
+  for (const i of new Set(pages)) { const p = all[i]; if (p) flattenPage(doc, p, markups, keepFields, boxes); }
+  // fields the form could not flatten whose boxes were drawn in (or left out) here leave the form too
+  if (!keepFields) dropWidgets(doc, boxes);
 }
 
 function nums(a: unknown): number[] | null {
@@ -22,23 +27,30 @@ function nums(a: unknown): number[] | null {
   return out.some(Number.isNaN) ? null : out;
 }
 
-function flattenPage(doc: PDFDocument, page: PDFPage, markups: boolean, keepFields = false) {
+function flattenPage(doc: PDFDocument, page: PDFPage, markups: boolean, keepFields: boolean, boxes: PDFObject[]) {
   const annots = page.node.Annots();
   if (!annots || !annots.size()) return;
-  const ctx = doc.context, keep: PDFRef[] = [];
+  const ctx = doc.context, keep: PDFObject[] = [];
   let drew = false;
   for (let k = 0; k < annots.size(); k++) {
     const raw = annots.get(k), a = ctx.lookup(raw);
     if (!(a instanceof PDFDict)) continue;
     const sub = a.get(PDFName.of('Subtype'))?.toString() ?? '';
     // links stay links on screen copies; widgets left here are fields the form could not flatten
-    if (SKIP.has(sub) || (sub === '/Widget' && (!markups || keepFields))) { if (raw instanceof PDFRef) keep.push(raw); continue; }
+    /* (an entry written in the list itself, not as an object of its own, is kept as well) */
+    if (SKIP.has(sub) || (sub === '/Widget' && (!markups || keepFields))) { keep.push(raw); continue; }
+    if (sub === '/Widget') boxes.push(a);
     if (!markups && sub !== '/Widget') continue;
     const flags = (a.lookup(PDFName.of('F')) as PDFNumber | undefined)?.asNumber() ?? 0;
     if (!(flags & PRINT) || flags & HIDDEN) continue;
+    // a markup written without its own look (readers draw one) gets a plain one, as when pages are placed
+    if (!a.has(PDFName.of('AP')) && sub !== '/Widget') appearance(doc, a);
     let n = (a.lookup(PDFName.of('AP')) as PDFDict | undefined)?.lookup(PDFName.of('N'));
-    // an appearance with states (a ticked or unticked box): the one now chosen
-    if (n instanceof PDFDict && !(n instanceof PDFStream)) { const as = a.get(PDFName.of('AS')); n = as instanceof PDFName ? n.lookup(as) : undefined; }
+    // an appearance with states (a ticked or unticked box): the one now chosen; with none chosen, Off (or its only state)
+    if (n instanceof PDFDict && !(n instanceof PDFStream)) {
+      const as = a.get(PDFName.of('AS')), states = n.keys();
+      n = as instanceof PDFName ? n.lookup(as) : n.lookup(PDFName.of('Off')) ?? (states.length === 1 ? n.lookup(states[0]) : undefined);
+    }
     const ref = (a.lookup(PDFName.of('AP')) as PDFDict | undefined)?.get(PDFName.of('N'));
     if (!(n instanceof PDFStream)) continue;
     const rect = nums(a.lookup(PDFName.of('Rect'))), bbox = nums(n.dict.lookup(PDFName.of('BBox'))) ?? [0, 0, 1, 1];

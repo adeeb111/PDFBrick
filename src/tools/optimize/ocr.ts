@@ -1,4 +1,5 @@
-import { PDFDocument } from 'pdf-lib';
+import { tidyOcr } from '../../text/indic-ocr';
+import { PDFDocument, PDFDict, PDFName } from 'pdf-lib';
 import { langFields, langOf } from './ocr-langs';
 import type { ToolContext } from '../types';
 import { requireDoc } from '../organize/_shared';
@@ -47,11 +48,46 @@ export async function addTextLayer(bytes: Uint8Array, found: Words, signal?: Abo
   return doc.save();
 }
 
+/** Whether a page carries the invisible layer PDFBrick's Make searchable writes: its fonts are named OrkO and OrkU
+ *  (tools/_text.ts) and nothing else uses those names. The file is read once for all its pages. */
+const layered = new WeakMap<Uint8Array, Promise<PDFDocument | null>>();
+async function ocrdBefore(bytes: Uint8Array, i: number) {
+  let d = layered.get(bytes);
+  if (!d) { d = PDFDocument.load(bytes, { updateMetadata: false, ignoreEncryption: true }).catch(() => null); layered.set(bytes, d); }
+  const doc = await d;
+  if (!doc || i >= doc.getPageCount()) return false;
+  const fonts = doc.getPage(i).node.Resources()?.lookupMaybe(PDFName.of('Font'), PDFDict);
+  return !!fonts && fonts.keys().some(k => /^\/?Ork[OU]-/.test(k.asString()));
+}
+
+type OcrWord = { text: string; confidence: number; bbox: { x0: number; y0: number; x1: number; y1: number } };
+const CJK = /^[\u2E80-\u9FFF\uF900-\uFAFF\uFF00-\uFFEF\u3000-\u303F\u0E00-\u0EFF\u1000-\u109F\u1780-\u17FF]+$/u;
+/** A line's Chinese or Japanese characters (or Thai, Lao, Khmer or Burmese letters close together), which the
+ *  reader gives a word each, as one word: the text has no spaces between them (copied from the page, or read into a
+ *  table). */
+export function joinCjk(words: OcrWord[]): OcrWord[] {
+  const out: OcrWord[] = [];
+  for (const w of words) {
+    const last = out[out.length - 1];
+    if (last && CJK.test(last.text.trim()) && CJK.test(w.text.trim()) && w.bbox.x0 - last.bbox.x1 < (w.bbox.y1 - w.bbox.y0) * (/^[\u2E80-\uFFEF]/u.test(w.text.trim()) ? 1.2 : 0.8)) {
+      out[out.length - 1] = { text: last.text.trim() + w.text.trim(), confidence: Math.min(last.confidence, w.confidence), bbox: { x0: last.bbox.x0, y0: Math.min(last.bbox.y0, w.bbox.y0), x1: w.bbox.x1, y1: Math.max(last.bbox.y1, w.bbox.y1) } };
+    } else out.push(w);
+  }
+  return out;
+}
+
 /** Reads pages with Tesseract (offline). Used by the tool and by Workflow Studio. */
 export async function recognise(renderer: Renderer, bytes: Uint8Array, lang: string, pages: number[] | null, skip: boolean, progress?: (page: number, k: number, n: number) => void, minConf = 30, signal?: AbortSignal): Promise<Words> {
   const base = new URL('./ocr/', location.href).href;
   const { createWorker } = await import('tesseract.js');
-  const worker = await createWorker(lang.split('+'), 1, { workerPath: `${base}worker.min.js`, corePath: base, langPath: base, gzip: true, workerBlobURL: false, cacheMethod: 'none' } as never);
+  const { startLimited, readLimited } = await import('../../text/ocr-limits');
+  const worker = await startLimited(createWorker(lang.split('+'), 1, { workerPath: `${base}worker.min.js`, corePath: base, langPath: base, gzip: true, workerBlobURL: false, cacheMethod: 'none' } as never));
+  /* (Punjabi: the page's layout reader drops whole lines of it; read a second time as scattered words, the words it
+     dropped are added, the page's columns kept in their order from the first reading) */
+  const sparse = /\bpan\b/.test(lang);
+  /* (the Lao and Burmese models are sure of little they read right: their words are kept however unsure) */
+  if (/\b(lao|mya)\b/.test(lang)) minConf = 0;
+  if (sparse) await worker.setParameters({ tessedit_pageseg_mode: '3' as never });
   const found: Words = new Map();
   // one canvas for every page
   const c = typeof document !== 'undefined' ? document.createElement('canvas') : (null as unknown as HTMLCanvasElement);
@@ -63,10 +99,15 @@ export async function recognise(renderer: Renderer, bytes: Uint8Array, lang: str
         if (signal?.aborted) { const { Cancelled } = await import('../../app/progress'); throw new Cancelled(); }
         // a page with real text already is skipped (an OCR layer on top would double it); a scan carrying only a page
         // number or a running head (a few words) is read
-        if (skip && (await e.extractText(doc, [i]).toPromise()).replace(/\s+/g, '').length > 80) continue;
+        if (skip) {
+          const n = (await e.extractText(doc, [i]).toPromise()).replace(/\s+/g, '').length;
+          /* (a page with a few words that PDFBrick read before carries its own invisible layer: read again, a second
+             layer would double them) */
+          if (n > 80 || (n > 0 && await ocrdBefore(bytes, i))) continue;
+        }
         progress?.(i, k, list.length);
-        // 300 dpi, but a very large page (a poster) is read at most 12 megapixels, not hundreds
-        const sz = doc.pages[i].size, scale = Math.min(300 / 72, Math.sqrt(12e6 / Math.max(1, sz.width * sz.height)));
+        // 300 dpi (Punjabi 150: its model reads nothing from big letters), but a very large page (a poster) is read at most 12 megapixels, not hundreds
+        const sz = doc.pages[i].size, scale = Math.min((sparse ? 150 : 300) / 72, Math.sqrt(12e6 / Math.max(1, sz.width * sz.height)));
         {
           const px = await renderer.pixels(e, doc, i, scale);
           c.width = px.width; c.height = px.height;
@@ -75,20 +116,42 @@ export async function recognise(renderer: Renderer, bytes: Uint8Array, lang: str
           c.getContext('2d')!.putImageData(new ImageData(data as Uint8ClampedArray<ArrayBuffer>, px.width, px.height), 0, 0);
         }
         // Stop works during a page too: the reader is shut down and the page abandoned
-        const stopped = new Promise<never>((_, rej) => signal?.addEventListener('abort', () => rej(new Error('stopped')), { once: true }));
+        let onStop = () => {};
+        const stopped = new Promise<never>((_, rej) => { onStop = () => rej(new Error('stopped')); signal?.addEventListener('abort', onStop, { once: true }); });
         let r: Awaited<ReturnType<typeof worker.recognize>>;
-        try { r = await (signal ? Promise.race([worker.recognize(c, {}, { blocks: true } as never), stopped]) : worker.recognize(c, {}, { blocks: true } as never)); }
+        try { r = await (signal ? Promise.race([readLimited(worker, worker.recognize(c, {}, { blocks: true } as never)), stopped]) : readLimited(worker, worker.recognize(c, {}, { blocks: true } as never))); }
         catch (err) { if (signal?.aborted) { const { Cancelled } = await import('../../app/progress'); throw new Cancelled(); } throw err; }
+        /* the page is done: its Stop listener goes with it */
+        finally { signal?.removeEventListener('abort', onStop); }
         // the window gets a moment between pages
         await new Promise(res => setTimeout(res, 0));
         const words: { s: string; x: number; y: number; w: number; h: number; c?: number }[] = [];
-        type W = { text: string; confidence: number; bbox: { x0: number; y0: number; x1: number; y1: number } };
-        const blocks = (r.data as unknown as { blocks?: { paragraphs: { lines: { words: W[] }[] }[] }[] }).blocks ?? [];
-        for (const b of blocks) for (const p of b.paragraphs) for (const l of p.lines) for (const w of l.words)
-          if (w.text.trim() && w.confidence >= minConf) words.push({ s: w.text, x: w.bbox.x0 / scale, y: w.bbox.y0 / scale, w: (w.bbox.x1 - w.bbox.x0) / scale, h: (w.bbox.y1 - w.bbox.y0) / scale, c: w.confidence });
+        const blocks = (r.data as unknown as { blocks?: { paragraphs: { lines: { words: OcrWord[] }[] }[] }[] }).blocks ?? [];
+        for (const b of blocks) for (const p of b.paragraphs) for (const l of p.lines) for (const w of joinCjk(l.words))
+          if (w.text.trim() && w.confidence >= minConf) words.push({ s: tidyOcr(w.text, lang), x: w.bbox.x0 / scale, y: w.bbox.y0 / scale, w: (w.bbox.x1 - w.bbox.x0) / scale, h: (w.bbox.y1 - w.bbox.y0) / scale, c: w.confidence });
+        if (sparse) {
+          await worker.setParameters({ tessedit_pageseg_mode: '11' as never });
+          try {
+            const r2 = await readLimited(worker, worker.recognize(c, {}, { blocks: true } as never));
+            const more = ((r2.data as unknown as { blocks?: { paragraphs: { lines: { words: OcrWord[] }[] }[] }[] }).blocks ?? []).flatMap(b => b.paragraphs.flatMap(p => p.lines.flatMap(l => l.words)));
+            /* (a word read both times: much of it over one of the first reading's) */
+            const first = [...words], over = (w: OcrWord) => first.some(o => { const x0 = w.bbox.x0 / scale, x1 = w.bbox.x1 / scale, y0 = w.bbox.y0 / scale, y1 = w.bbox.y1 / scale; return Math.min(x1, o.x + o.w) - Math.max(x0, o.x) > Math.min(x1 - x0, o.w) * 0.5 && y0 < o.y + o.h && y1 > o.y; });
+            /* (each added where it reads: after the word before it on its line, or by its place down the page) */
+            for (const w of more) if (w.text.trim() && w.confidence >= minConf && !over(w)) {
+              const nw: (typeof words)[number] = { s: tidyOcr(w.text, lang), x: w.bbox.x0 / scale, y: w.bbox.y0 / scale, w: (w.bbox.x1 - w.bbox.x0) / scale, h: (w.bbox.y1 - w.bbox.y0) / scale, c: w.confidence };
+              const line = (o: typeof nw) => Math.abs(o.y - nw.y) < nw.h * 0.5;
+              const left = words.reduce((b, o, j) => (line(o) && o.x < nw.x && (b < 0 || o.x > words[b].x) ? j : b), -1);
+              const right = words.findIndex(o => line(o) && o.x > nw.x);
+              /* (a line dropped whole goes before the first word under it in its own column) */
+              const below = words.findIndex(o => o.y > nw.y && o.x < nw.x + nw.w * 2 && o.x + o.w > nw.x - nw.w);
+              const k = left >= 0 ? left + 1 : right >= 0 ? right : below >= 0 ? below : words.length;
+              words.splice(k, 0, nw);
+            }
+          } finally { await worker.setParameters({ tessedit_pageseg_mode: '3' as never }); }
+        }
         found.set(i, words);
       }
     });
-  } finally { await worker.terminate(); }
+  } finally { await worker.terminate().catch(() => {}); }
   return found;
 }

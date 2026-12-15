@@ -3,9 +3,11 @@
 import { PDFDocument, PDFName, PDFArray, PDFDict, PDFHexString, PDFPage, degrees } from 'pdf-lib';
 import { OperationError } from './controller';
 import { collectGarbage } from './gc';
-import { extractFrom } from './ops';
+import { dropPageScripts } from './page-scripts';
+import { extractFrom, copyInfo, copyOpening, type SplitStep } from './ops';
+import { shownSizeSafe } from './page-size';
 import { readyToPlace, embedShown, drawShown, placeLinks, placeFields, type Shown } from './place';
-import { readOutline, moveOutline, writeOutline, readLabels, writeLabels } from './carry';
+import { readOutline, moveOutline, writeOutline, readLabels, writeLabels, fixLinks, carryAlong, carryFiles, carryLayers, carryForm } from './carry';
 import { displayMatrix } from '../draw/pdf';
 import { t } from '../i18n/i18n';
 
@@ -60,7 +62,11 @@ export async function booklet(bytes: Uint8Array, paper = 'a4'): Promise<Uint8Arr
   });
   placed.forEach(f => f());
   writeOutline(out, moveOutline(readOutline(src), k => sideOf.get(k), false));
-  const title = src.getTitle(); if (title) out.setTitle(title);
+  // the layers hidden in the file stay hidden, and it opens as it did
+  carryLayers(src, out);
+  copyOpening(src, out, j => (sideOf.has(j) ? out.getPage(sideOf.get(j)!).ref : undefined), false);
+  copyInfo(src, out);
+  carryFiles(src, out);
   return out.save();
 }
 
@@ -76,7 +82,7 @@ export async function scaleTo(bytes: Uint8Array, paper: string, margin = 0): Pro
   for (const ep of pages) {
     // the page is drawn as stored and the sheet turned as the page was, so the form's boxes keep their look
     const land = ep.w > ep.h, W = land ? b : a, H = land ? a : b, [SW, SH] = ep.turn % 180 ? [H, W] : [W, H];
-    const flat: Shown = { ...ep, turn: 0, w: ep.e.width, h: ep.e.height };
+    const flat: Shown = { ...ep, turn: 0, w: ep.e.width * ep.u, h: ep.e.height * ep.u };
     const sc = Math.min((SW - 2 * margin) / flat.w, (SH - 2 * margin) / flat.h);
     const p = out.addPage([SW, SH]), x = (SW - flat.w * sc) / 2, y = (SH - flat.h * sc) / 2;
     if (ep.turn) p.setRotation(degrees(ep.turn));
@@ -88,7 +94,11 @@ export async function scaleTo(bytes: Uint8Array, paper: string, margin = 0): Pro
   writeOutline(out, moveOutline(readOutline(src), k => k, false));
   const labels = readLabels(src);
   if (labels) writeLabels(out, labels);
-  const title = src.getTitle(); if (title) out.setTitle(title);
+  // the layers hidden in the file stay hidden, and it opens as it did
+  carryLayers(src, out);
+  copyOpening(src, out, k => out.getPage(k)?.ref, false);
+  copyInfo(src, out);
+  carryFiles(src, out);
   return out.save();
 }
 
@@ -97,20 +107,30 @@ export async function scaleTo(bytes: Uint8Array, paper: string, margin = 0): Pro
 export async function overlay(bytes: Uint8Array, over: Uint8Array, opt: { behind: boolean; matchPages: boolean; opacity: number; skipped?: (n: number) => void }): Promise<Uint8Array> {
   const doc = await PDFDocument.load(bytes, { updateMetadata: false });
   const o = fillEmpty(await PDFDocument.load(over, { updateMetadata: false, ignoreEncryption: true }));
+  // its pages could only be copied still scrambled, and would draw as nothing or as noise
+  if (o.isEncrypted) throw new OperationError(t('The overlay PDF is protected (a password, or locked against changes), so nothing was added. Open it in PDFBrick, save a copy with Save as, and use that copy.'));
   // an overlay with no pages would change nothing but still be a new Undo step
   if (!o.getPageCount()) throw new OperationError(t('The overlay PDF has no pages, so there is nothing to put on the pages.'));
-  const emb = await doc.embedPages(o.getPages());
+  // each overlay page as it shows (turned, cropped), so a turned page is not drawn sideways
+  const emb = await embedShown(doc, o.getPages());
+  // a layer hidden in the overlay file stays hidden
+  carryLayers(o, doc);
   if (opt.matchPages) opt.skipped?.(Math.max(0, doc.getPageCount() - emb.length));
   doc.getPages().forEach((p, i) => {
     const ep = opt.matchPages ? emb[i] : emb[0];
     if (!ep) return;
-    const { width, height } = p.getSize(), sc = Math.min(width / ep.width, height / ep.height);
-    const draw = { x: (width - ep.width * sc) / 2, y: (height - ep.height * sc) / 2, xScale: sc, yScale: sc, opacity: opacityOf(opt.opacity) };
-    if (!opt.behind) { p.drawPage(ep, draw); return; }
+    /* fitted to the part of the page that shows (its crop box) */
+    const box = p.getCropBox(), { width, height } = box, sc = Math.min(width / ep.w, height / ep.h);
+    const x = box.x + (width - ep.w * sc) / 2, y = box.y + (height - ep.h * sc) / 2, W = ep.w * sc, H = ep.h * sc, r = ep.turn;
+    const [ox, oy] = r === 90 ? [x, y + H] : r === 180 ? [x + W, y + H] : r === 270 ? [x + W, y] : [x, y];
+    const draw = { x: ox, y: oy, xScale: sc * ep.u, yScale: sc * ep.u, rotate: degrees(-r), opacity: opacityOf(opt.opacity) };
+    // the overlay's web links come with it (a link to one of its own pages has nowhere to go here)
+    placeLinks(doc, p, ep, x, y, sc, () => undefined, o.getPages());
+    if (!opt.behind) { p.drawPage(ep.e, draw); return; }
     // behind: the overlay goes first in the page's content, so the page draws over it. pdf-lib appends the overlay
     // as the last stream of the page's content list (a single stream becomes a list first); that list may also be
     // stored as an indirect object, so it is read through and written back as a fresh list with the overlay first.
-    p.drawPage(ep, draw);
+    p.drawPage(ep.e, draw);
     const contents = p.node.context.lookup(p.node.get(PDFName.of('Contents')));
     if (contents instanceof PDFArray && contents.size() > 1) {
       const all = contents.asArray();
@@ -152,7 +172,11 @@ export async function removeAnnotations(bytes: Uint8Array, keepLinks: boolean): 
       const sub = a instanceof PDFDict ? a.get(PDFName.of('Subtype'))?.toString() : '';
       // form fields (widgets) are not comments; links stay when asked
       const stay = sub === '/Widget' || (keepLinks && sub === '/Link');
-      if (!stay) removed++;
+      if (!stay) {
+        removed++;
+        // a tagged file's structure may still point at it, which would keep it (with its text or address) in the file
+        if (a instanceof PDFDict) for (const k of a.keys()) if (!['/Type', '/Subtype', '/Rect'].includes(k.asString())) a.delete(k);
+      }
       return stay;
     });
     if (keep.length) p.node.set(PDFName.of('Annots'), doc.context.obj(keep)); else p.node.delete(PDFName.of('Annots'));
@@ -174,7 +198,7 @@ export async function addPicture(bytes: Uint8Array, img: Uint8Array, kind: 'png'
   const pic = kind === 'png' ? await doc.embedPng(img) : await doc.embedJpg(img);
   for (const i of pages) {
     // placed on the page as it is shown (turned pages included), never taller than the page
-    const p = doc.getPage(i), angle = ((p.getRotation().angle % 360) + 360) % 360, { width: W0, height: H0 } = p.getSize();
+    const p = doc.getPage(i), angle = ((p.getRotation().angle % 360) + 360) % 360, { width: W0, height: H0 } = p.getCropBox();
     const [width, height] = angle % 180 ? [H0, W0] : [W0, H0], m = opt.margin;
     let w = width * opt.widthShare, h = w * pic.height / pic.width;
     if (h > height - 2 * m) { h = Math.max(1, height - 2 * m); w = h * pic.width / pic.height; }
@@ -189,11 +213,11 @@ export async function addPicture(bytes: Uint8Array, img: Uint8Array, kind: 'png'
 
 /** Splits into files under a size: pages are added to a file until the next would take it over the limit. A page
  *  bigger than the limit on its own gets a file of its own. */
-export async function splitBySize(bytes: Uint8Array, maxBytes: number): Promise<Uint8Array[]> {
+export async function splitBySize(bytes: Uint8Array, maxBytes: number, step?: SplitStep): Promise<Uint8Array[]> {
   const src = await PDFDocument.load(bytes, { updateMetadata: false });
   const out: Uint8Array[] = [];
   let start = 0;
-  const make = (from: number, to: number) => extractFrom(src, range(from, to));
+  const make = async (from: number, to: number) => { await step?.(start, src.getPageCount()); return extractFrom(src, range(from, to)); };
   while (start < src.getPageCount()) {
     let lo = start + 1, hi = src.getPageCount(), best = start + 1, bestBytes = await make(start, start + 1);
     // the most pages that still fit, found by halving (each try saves a file, so few tries matter)
@@ -209,12 +233,12 @@ export async function splitBySize(bytes: Uint8Array, maxBytes: number): Promise<
 
 /** Splits at separator pages (for example blank sheets put between documents before scanning). The separators
  *  themselves are left out. */
-export async function splitAt(bytes: Uint8Array, separators: Set<number>): Promise<Uint8Array[]> {
+export async function splitAt(bytes: Uint8Array, separators: Set<number>, step?: SplitStep): Promise<Uint8Array[]> {
   const src = await PDFDocument.load(bytes, { updateMetadata: false });
   const groups: number[][] = [[]];
   for (let i = 0; i < src.getPageCount(); i++) { if (separators.has(i)) groups.push([]); else groups[groups.length - 1].push(i); }
   const out: Uint8Array[] = [];
-  for (const g of groups.filter(x => x.length)) out.push(await extractFrom(src, g));
+  for (const g of groups.filter(x => x.length)) { await step?.(g[0], src.getPageCount()); out.push(await extractFrom(src, g)); }
   if (!out.length) throw new OperationError(t('Every page is a separator, so there is nothing to split into files.'));
   return out;
 }
@@ -226,12 +250,15 @@ const range = (a: number, b: number) => Array.from({ length: b - a }, (_, i) => 
 export async function addBlank(bytes: Uint8Array, where: 'start' | 'end' | 'each'): Promise<Uint8Array> {
   const d = await PDFDocument.load(bytes, { updateMetadata: false });
   // the size as shown, so a blank beside a turned page has the same shape
-  const sz = (i: number) => { const p = d.getPage(i); const { width, height } = p.getSize(), t = p.getRotation().angle % 180 !== 0; return (t ? [height, width] : [width, height]) as [number, number]; };
+  const sz = (i: number) => { const p = d.getPage(i); const { width, height } = p.getCropBox(), t = p.getRotation().angle % 180 !== 0; return (t ? [height, width] : [width, height]) as [number, number]; };
   // page labels (i, ii, 1, 2 …) stay with their pages; a blank page has an empty label of its own
   const labels = readLabels(d), blank = { style: '', prefix: '', n: 1 };
-  if (where === 'start') { d.insertPage(0, sz(0)); labels?.unshift(blank); }
-  else if (where === 'end') { d.addPage(sz(d.getPageCount() - 1)); labels?.push(blank); }
-  else for (let i = d.getPageCount() - 1; i >= 0; i--) { d.insertPage(i + 1, sz(i)); labels?.splice(i + 1, 0, blank); }
+  // a blank is put into the page-tree branch of the page beside it, and would take that branch's turn on top of the
+  // shown size it was given (a landscape blank beside a portrait page): it is set upright on its own
+  const put = (at: number, size: [number, number]) => { d.insertPage(at, size).setRotation(degrees(0)); };
+  if (where === 'start') { put(0, sz(0)); labels?.unshift(blank); }
+  else if (where === 'end') { put(d.getPageCount(), sz(d.getPageCount() - 1)); labels?.push(blank); }
+  else for (let i = d.getPageCount() - 1; i >= 0; i--) { put(i + 1, sz(i)); labels?.splice(i + 1, 0, blank); }
   if (labels) writeLabels(d, labels);
   return d.save();
 }
@@ -241,9 +268,27 @@ export async function addBlank(bytes: Uint8Array, where: 'start' | 'end' | 'each
 export async function collate(fronts: Uint8Array, backs: Uint8Array, reverseBacks: boolean): Promise<Uint8Array> {
   const out = await PDFDocument.create();
   const [f, b] = await Promise.all([PDFDocument.load(fronts, { updateMetadata: false }), PDFDocument.load(backs, { updateMetadata: false })]);
-  const fp = await out.copyPages(f, f.getPageIndices()), bp = await out.copyPages(b, b.getPageIndices());
+  // each scan's layers are listed as its pages come, so each keeps its own hidden ones
+  const fp = await out.copyPages(f, f.getPageIndices());
+  dropPageScripts(fp);
+  carryLayers(f, out);
+  const bp = await out.copyPages(b, b.getPageIndices());
+  dropPageScripts(bp);
+  carryLayers(b, out);
+  // a link to another page of the same scan opens that page here, not a stray copy of it
+  fixLinks(f, out, f.getPageIndices(), fp, s => fp[s]?.ref);
+  fixLinks(b, out, b.getPageIndices(), bp, s => bp[s]?.ref);
+  const bOrder = [...bp];
   if (reverseBacks) bp.reverse();
   for (let i = 0; i < Math.max(fp.length, bp.length); i++) { if (fp[i]) out.addPage(fp[i]); if (bp[i]) out.addPage(bp[i]); }
+  // both scans' form fields, attached files and bookmarks come along (bookmarks to where their pages went);
+  // page labels do not, as the two scans' numbering cannot both hold in the mixed file
+  const at = new Map(out.getPages().map((p, i) => [p.ref.toString(), i]));
+  const marks = [...moveOutline(readOutline(f), s => at.get(fp[s]?.ref.toString() ?? '')), ...moveOutline(readOutline(b), s => at.get(bOrder[s]?.ref.toString() ?? ''))];
+  for (const [src, copied] of [[f, fp], [b, bOrder]] as const) { carryForm(src, out, copied, src.getPageIndices()); carryFiles(src, out); }
+  if (marks.length) writeOutline(out, marks);
+  collectGarbage(out);
+  copyInfo(f, out);
   return out.save();
 }
 
@@ -253,18 +298,22 @@ export async function divide(bytes: Uint8Array, cols: number, rows: number): Pro
   const src = await PDFDocument.load(bytes, { updateMetadata: false }), out = await PDFDocument.create();
   // all pages are copied in one go, so fonts and pictures they share are copied once, not once per page
   const all = await out.copyPages(src, src.getPageIndices());
+  dropPageScripts(all);
+  // a link to another page opens that page's first piece, not a stray copy of the page
+  fixLinks(src, out, src.getPageIndices(), all, s => all[s]?.ref);
+  const from: number[] = [];
   for (const i of src.getPageIndices()) {
     // the page is copied once; the other pieces are new page entries pointing at the same content and resources,
     // so the file does not grow by the number of pieces
     const first = all[i];
     const copies = [first, ...Array.from({ length: cols * rows - 1 }, () => { const leaf = first.node.clone(); return PDFPage.of(leaf, out.context.register(leaf), out); })];
-    // each piece keeps only the comments and links that fall on it; form fields stay on the original page only
+    // each piece keeps only the comments, links and form boxes that fall on it
     const keepOn = (p: typeof copies[number], x: number, y: number, w: number, h: number) => {
       const annots = p.node.lookup(PDFName.of('Annots'));
       if (!(annots instanceof PDFArray)) return;
       const keep = annots.asArray().filter(r => {
         const a = out.context.lookup(r);
-        if (!(a instanceof PDFDict) || a.get(PDFName.of('Subtype'))?.toString() === '/Widget') return false;
+        if (!(a instanceof PDFDict)) return false;
         const rect = a.lookup(PDFName.of('Rect'));
         if (!(rect instanceof PDFArray) || rect.size() < 4) return false;
         const [x1, y1, x2, y2] = rect.asArray().map(n => Number((n as { asNumber?: () => number }).asNumber?.() ?? NaN));
@@ -289,9 +338,12 @@ export async function divide(bytes: Uint8Array, cols: number, rows: number): Pro
       p.setMediaBox(x, y, pw, ph); p.setCropBox(x, y, pw, ph);
       keepOn(p, x, y, pw, ph);
       out.addPage(p);
+      from.push(i);
     });
   }
-  collectGarbage(out);
+  // the form (with its answers), bookmarks and page labels come too: each to the first piece of its page
+  carryAlong(src, out, from, out.getPages());
+  copyInfo(src, out);
   return out.save();
 }
 
@@ -309,6 +361,11 @@ export async function combineToOne(bytes: Uint8Array, gap = 12, shrunk?: (scale:
   const page = out.addPage([W, H]);
   let y = H;
   for (const p of pages) { y -= p.h * k; const x = (W - p.w * k) / 2; drawShown(page, p, x, y, k); placeLinks(out, page, p, x, y, k, () => page.ref, src.getPages()); y -= gap * k; }
+  // the layers hidden in the file stay hidden, and it opens as it did
+  carryLayers(src, out);
+  copyOpening(src, out, () => page.ref, false);
+  copyInfo(src, out);
+  carryFiles(src, out);
   return out.save();
 }
 
@@ -327,6 +384,12 @@ export async function poster(bytes: Uint8Array, index: number, paper: string, ac
     const sheet = out.addPage([pw, ph]);
     drawShown(sheet, ep, -c * (pw - overlap), ph - total + r * (ph - overlap), sc);
   }
+  // the layers hidden in the file stay hidden, and it opens as it did
+  carryLayers(src, out);
+  copyOpening(src, out, k => (k === index ? out.getPage(0).ref : undefined), false);
+  copyInfo(src, out);
+  // a poster is made from one page, a part of the document, so the files attached to the whole document stay behind
+  // (as with extract and split); booklet, scale-to and combine-to-one re-lay the whole document and keep them
   return out.save();
 }
 
@@ -373,7 +436,8 @@ const NAMED: [string, number, number][] = [['A3', 297, 420], ['A4', 210, 297], [
 export async function pageSizes(bytes: Uint8Array): Promise<{ page: number; mm: string; inch: string; paper: string; orientation: string }[]> {
   const d = await PDFDocument.load(bytes, { updateMetadata: false, ignoreEncryption: true });
   return d.getPages().map((p, i) => {
-    const b = p.getCropBox(), rot = p.getRotation().angle % 180 !== 0, w = (rot ? b.height : b.width) / 72 * 25.4, h = (rot ? b.width : b.height) / 72 * 25.4;
+    /* (as shown: turned, in points with /UserUnit counted; a damaged page box gives way to the other box, or Letter) */
+    const z = shownSizeSafe(p), w = z.w / 72 * 25.4, h = z.h / 72 * 25.4;
     const [a, c] = [Math.min(w, h), Math.max(w, h)], named = NAMED.find(([, x, y]) => Math.abs(a - x) < 2 && Math.abs(c - y) < 2);
     return { page: i + 1, mm: `${w.toFixed(0)} × ${h.toFixed(0)} mm`, inch: `${(w / 25.4).toFixed(2)} × ${(h / 25.4).toFixed(2)} in`, paper: named?.[0] ?? 'Custom', orientation: w > h ? 'Landscape' : 'Portrait' };
   });

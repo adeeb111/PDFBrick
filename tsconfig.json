@@ -21,7 +21,15 @@
     "noUnusedParameters": true,
     "noImplicitReturns": true,
     "noFallthroughCasesInSwitch": true,
-    "noImplicitOverride": true
+    "noImplicitOverride": true,
+    "paths": {
+      "mindbot": [
+        "./vendor/mindbot/index.d.ts"
+      ],
+      "mindbot/folder": [
+        "./vendor/mindbot/folder.d.ts"
+      ]
+    }
   },
   "include": [
     "src",

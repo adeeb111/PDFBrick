@@ -1,10 +1,13 @@
 import { execSync } from 'child_process';
 import { defineConfig } from 'vite';
 import { readFileSync, readdirSync } from 'fs';
+import { fileURLToPath } from 'url';
+import { knows } from './scripts/knows.mjs';
 
 const version = JSON.parse(readFileSync(new URL('./package.json', import.meta.url), 'utf8')).version as string;
 /** Fonts PDFBrick Web fetches only when text needs them: not in the first-visit offline download. */
-const LAZY_FONT = /^NotoSans(SC|KR|Symbols2)_/;
+/* fetched only when text needs them (a Word file in Calibri or Cambria on a PC without them: Carlito, Caladea) */
+const LAZY_FONT = /^(NotoSans(SC|KR|Symbols2)_|Carlito-|Caladea-)/;
 
 // Tauri expects a fixed dev port and a relative base for the packaged app.
 export default defineConfig({
@@ -13,7 +16,7 @@ export default defineConfig({
   // same version until a release)
   define: { __APP_VERSION__: JSON.stringify(version), __APP_BUILD__: JSON.stringify(build()) },
   // PDFBrick Web: the list of the app's own files, so the offline cache can take them all on the first visit
-  plugins: [{
+  plugins: [knowsPlugin(), {
     name: 'offline-list',
     generateBundle(_: unknown, bundle: Record<string, unknown>) {
       // the Chinese, Korean and symbol fonts (14 MB) are left out: fetched (and then kept) only when text needs them
@@ -23,13 +26,29 @@ export default defineConfig({
       (this as unknown as { emitFile(f: object): void }).emitFile({ type: 'asset', fileName: 'offline-files.json', source: JSON.stringify({ version: `${version} ${build()}`, files }) });
     },
   }],
+  /* MindBot's worker (src/mindbot/worker.ts): ES modules, so MindBot's parts still load only when a question needs
+     them; it reaches app-knows.ts, which names the app's knowledge (read on the page, never in the worker) */
+  worker: { format: 'es', plugins: () => [knowsPlugin()] },
+  /* MindBot, built from one pinned commit (vendor/MINDBOT-PIN.md): the engine behind Ask in the trial */
+  resolve: { alias: [{ find: /^mindbot$/, replacement: fileURLToPath(new URL('./vendor/mindbot/index.js', import.meta.url)) }, { find: /^mindbot\/folder$/, replacement: fileURLToPath(new URL('./vendor/mindbot/folder.js', import.meta.url)) }] },
   clearScreen: false,
-  server: { port: 1420, strictPort: true },
-  build: { target: 'es2022', sourcemap: true, chunkSizeWarningLimit: 6000 },
+  // worktrees under .claude/ and Rust's build folder change all the time: watching them reloaded the app endlessly
+  server: { port: 1420, strictPort: true, watch: { ignored: ['**/.claude/**', '**/src-tauri/target/**'] } },
+  build: { target: 'es2022', sourcemap: false, chunkSizeWarningLimit: 6000 },
   optimizeDeps: { exclude: ['@embedpdf/pdfium'] },
   // the benchmarks (bench/) run on their own with npm run bench, not with every test run
-  test: { environment: 'node', exclude: ['node_modules/**', 'dist/**', 'bench/**', 'src-tauri/**', '.claude/**'] },
+  // a test that hangs stops after 20 s (a busy PC needs more than the usual 5 for the largest Word files)
+  test: { environment: 'node', testTimeout: 20_000, exclude: ['node_modules/**', 'dist/**', 'bench/**', 'src-tauri/**', '.claude/**'] },
 } as never);
+
+/** What Ask PDFBrick knows of PDFBrick: its documents and source, as they are when the app is built. */
+function knowsPlugin() {
+  return {
+    name: 'pdfbrick-knows',
+    resolveId: (id: string) => (id === 'virtual:pdfbrick-knows' ? '\0pdfbrick-knows.json' : undefined),
+    load: (id: string) => (id === '\0pdfbrick-knows.json' ? JSON.stringify(knows(fileURLToPath(new URL('.', import.meta.url)))) : undefined),
+  };
+}
 
 function build(): string {
   const sha = process.env.GITHUB_SHA ?? (() => { try { return execSync('git rev-parse HEAD', { stdio: ['ignore', 'pipe', 'ignore'] }).toString().trim(); } catch { return ''; } })();

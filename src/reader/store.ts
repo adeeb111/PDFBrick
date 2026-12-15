@@ -36,8 +36,9 @@ function db(): Promise<IDBDatabase | null> {
       if (!d.objectStoreNames.contains('clips')) d.createObjectStore('clips', { keyPath: 'id' });
     };
     r.onsuccess = () => res(r.result);
-    r.onerror = () => res(null);
-    r.onblocked = () => res(null);
+    /* a failed open is tried again next time, not kept for the rest of the session */
+    r.onerror = () => { opening = null; res(null); };
+    r.onblocked = () => { opening = null; res(null); };
   });
   return opening;
 }
@@ -113,25 +114,39 @@ export async function keysFor(bytes: Uint8Array, name: string, pages: number): P
   const tail = new TextDecoder('latin1').decode(bytes.subarray(Math.max(0, bytes.length - 65536)));
   const id = [...tail.matchAll(/\/ID\s*\[\s*<([0-9A-Fa-f]{8,64})>/g)].pop()?.[1];
   if (id && !/^0+$/.test(id)) keys.push(`id:${id.toLowerCase()}`);
+  const hex = (h: ArrayBuffer) => [...new Uint8Array(h).slice(0, 12)].map(b => b.toString(16).padStart(2, '0')).join('');
+  /* the whole file, so two versions that differ only in the middle are two books */
+  try { keys.push(`fx:${hex(await crypto.subtle.digest('SHA-256', bytes as BufferSource))}`); } catch { /* no crypto here */ }
   try {
-    // first and last 64 KB and the length: quick on large books, and different for different files
+    // (a place kept before that is found by this one) first and last 64 KB and the length: quick on large books, and different for different files
     const head = bytes.subarray(0, 65536), end = bytes.subarray(Math.max(0, bytes.length - 65536));
     const buf = new Uint8Array(head.length + end.length + 8); buf.set(head); buf.set(end, head.length); new DataView(buf.buffer).setFloat64(head.length + end.length, bytes.length);
-    const h = new Uint8Array(await crypto.subtle.digest('SHA-256', buf));
-    keys.push(`fp:${[...h.slice(0, 12)].map(b => b.toString(16).padStart(2, '0')).join('')}`);
+    keys.push(`fp:${hex(await crypto.subtle.digest('SHA-256', buf))}`);
   } catch { /* no crypto here: the other keys still work */ }
   keys.push(`nm:${name}|${pages}`);
   return keys;
 }
+
+/** The most keys a book keeps. */
+export const MOST_KEYS = 24;
+/** A book's keys with the ones its file has now: those first, then the ones it had, at most MOST_KEYS. Every saved
+ *  version of a file brings a new fingerprint and a renamed one a new name, so the keys of a book edited often would
+ *  otherwise grow for good (and every book is looked through by them each time a file is opened). Its PDF ID is among
+ *  the file's own keys each time, so it is never the one let go. */
+export const mergeKeys = (had: string[], now: string[]) => [...new Set([...now, ...had])].slice(0, MOST_KEYS);
 
 /** The book a file is, by its keys. The name and page count only find a book that has no ID or fingerprint of its
  *  own (a place kept before those were saved): two different files called Notes.pdf with the same number of pages
  *  are two books, and the second must not open at the first's place and be merged into it. */
 export async function findBook(keys: string[]): Promise<Book | null> {
   const books = await all<Book>('books');
-  const strong = (k: string) => !k.startsWith('nm:');
+  const strong = (k: string) => !k.startsWith('nm:'), whole = keys.filter(k => k.startsWith('fx:'));
+  /* (a book whose whole file is known, and is another, is not found by its first and last parts. The ID is not held to
+     this on purpose: it finds a book again after it was edited and saved; two files made from one template share an
+     ID, and so a place) */
+  const other = (x: Book) => whole.length > 0 && x.keys.some(k => k.startsWith('fx:')) && !whole.some(k => x.keys.includes(k));
   for (const k of keys) {
-    const b = books.find(x => x.keys.includes(k) && (strong(k) || !x.keys.some(strong)));
+    const b = books.find(x => x.keys.includes(k) && !(k.startsWith('fp:') && other(x)) && (strong(k) || !x.keys.some(strong)));
     if (b) return b;
   }
   return null;

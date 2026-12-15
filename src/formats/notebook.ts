@@ -7,7 +7,7 @@ const esc = (s: string) => s.replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;
 type Src = string | string[];
 interface Cell { cell_type: 'markdown' | 'code' | 'raw'; source: Src; execution_count?: number | null; outputs?: Out[]; attachments?: Record<string, Record<string, string>> }
 interface Out { output_type: string; name?: string; text?: Src; data?: Record<string, Src>; ename?: string; evalue?: string; traceback?: string[] }
-export interface NotebookDoc { shown: number; title: string; html: string; cells: number; code: number; pictures: number; lang: string; /** SVG figures that could not be drawn as pictures here */ svgLeft?: number }
+export interface NotebookDoc { shown: number; title: string; html: string; cells: number; code: number; pictures: number; lang: string; /** outputs in a kind this does not show (a widget, LaTeX, a PDF) */ otherLeft?: number; /** SVG figures that could not be drawn as pictures here */ svgLeft?: number }
 
 /** An SVG figure (matplotlib's SVG output) as a PNG, drawn by the browser as a picture (nothing in it runs). */
 async function svgToPng(svg: string): Promise<string> {
@@ -37,7 +37,7 @@ export async function notebookToHtml(text: string, name: string): Promise<Notebo
   const { markdownToHtml, styleHtml } = await import('../office/markdown');
   const { codeHtml } = await import('../text/code');
   const parts: string[] = [];
-  let code = 0, pictures = 0, title = '', svgLeft = 0;
+  let code = 0, pictures = 0, title = '', svgLeft = 0, otherLeft = 0;
   // a picture keeps its own width (a PNG says it in its header), never wider than the page
   const widthOf = (b64: string) => { try { const h = atob(b64.slice(0, 44)); return h.slice(1, 4) === 'PNG' ? (h.charCodeAt(16) << 24 | h.charCodeAt(17) << 16 | h.charCodeAt(18) << 8 | h.charCodeAt(19)) : 0; } catch { return 0; } };
   // only real base64 reaches the page: anything else (a quote, a tag) would break out of the src attribute
@@ -49,11 +49,13 @@ export async function notebookToHtml(text: string, name: string): Promise<Notebo
       if (!title) title = /^#\s+(.+)$/m.exec(src)?.[1]?.trim() ?? '';
       // pictures pasted into a markdown cell travel as attachments; others would need the internet
       let md = src;
-      for (const [file, by] of Object.entries(c.attachments ?? {})) { const mime = Object.keys(by).find(m => /^image\/(png|jpeg)$/.test(m)); if (mime) md = md.split(`attachment:${file}`).join(`data:${mime};base64,${join(by[mime])}`); }
+      for (const [file, by] of Object.entries(c.attachments ?? {})) { const mime = Object.keys(by).find(m => /^image\/(png|jpeg)$/.test(m)); if (mime) md = md.split(`attachment:${file}`).join(`data:${mime};base64,${join(by[mime]).replace(/\s+/g, '')}`); }
       const imgs: string[] = [];
-      md = md.replace(/!\[[^\]]*\]\((data:image\/(png|jpeg);base64,[A-Za-z0-9+/]+={0,2})\)/g, (_, u: string) => { imgs.push(u); return `\n\nPDFBRICKIMG${imgs.length - 1}\n\n`; });
+      /* a picture in a table row stays in its cell: no paragraph break there, or the row would be cut in two */
+      md = md.replace(/!\[[^\]]*\]\((data:image\/(png|jpeg);base64,[A-Za-z0-9+/]+={0,2})\)/g, (_, u: string, _m: string, at: number, all: string) => { imgs.push(u); const row = all.slice(all.lastIndexOf('\n', at) + 1).trimStart().startsWith('|'); return row ? `PDFBRICKIMG${imgs.length - 1}` : `\n\nPDFBRICKIMG${imgs.length - 1}\n\n`; });
       let html = await markdownToHtml(md);
       html = html.replace(/<p[^>]*>PDFBRICKIMG(\d+)<\/p>/g, (_, i: string) => { pictures++; return `<p><img src="${imgs[+i]}" alt="${esc(t('Picture'))}" style="max-width:100%"></p>`; });
+      html = html.replace(/PDFBRICKIMG(\d+)/g, (_, i: string) => { pictures++; return `<img src="${imgs[+i]}" alt="${esc(t('Picture'))}" style="max-width:100%">`; });
       parts.push(html);
     } else if (c.cell_type === 'code') {
       code++;
@@ -69,15 +71,18 @@ export async function notebookToHtml(text: string, name: string): Promise<Notebo
           // an SVG figure is drawn as a picture; where it cannot be, the text under it stays and the passport says so
           let svg = '';
           if (!img && d['image/svg+xml']) { try { svg = pic('image/png', await svgToPng(join(d['image/svg+xml']))); } catch { svgLeft++; } }
-          if (img) parts.push(pic(img, join(d[img])));
+          /* a picture that cannot be used falls back to what else the output holds */
+          const shown = img ? pic(img, join(d[img])) : '';
+          if (shown) parts.push(shown);
           else if (svg) parts.push(svg);
           else if (rich.replace(/<[^>]+>/g, '').trim()) parts.push(rich);
           else if (d['text/markdown']) parts.push(await markdownToHtml(join(d['text/markdown'])));
           else if (d['text/plain']) parts.push(`<p style="${OUT}">${esc(join(d['text/plain']).replace(/\n$/, ''))}</p>`);
+          else if (!d['image/svg+xml']) otherLeft++;
         }
       }
     } else if (src.trim()) parts.push(`<p style="${OUT}">${esc(src)}</p>`);
   }
   if (!parts.length) throw new Error(t('the notebook is empty'));
-  return { title: title || name, html: parts.join(''), cells: cells.length, shown: Math.min(cells.length, 2000), code, pictures, lang, ...(svgLeft ? { svgLeft } : {}) };
+  return { title: title || name, html: parts.join(''), cells: cells.length, shown: Math.min(cells.length, 2000), code, pictures, lang, ...(svgLeft ? { svgLeft } : {}), ...(otherLeft ? { otherLeft } : {}) };
 }

@@ -1,8 +1,8 @@
 // TopoDraw editing features that don't need the DOM: clipboard, paste detection, eraser cuts,
 // lasso, format painter, templates, exports and drawing text for search. Ported from TopoDraw
 // 2.9.2 including the DR292 review fixes (locked items are skipped, tables are bounded, etc.).
-import { uid, bbOf, parseTsv, type DPage, type DBox, type DText, type DTable, type DPic, type DInk, type DLink, type Shape } from './model';
-import { toPrims, toSvg, ROW_H, type Prim } from './display';
+import { uid, bbOf, mapInk, parseTsv, type DPage, type DBox, type DText, type DTable, type DPic, type DInk, type DLink, type Shape } from './model';
+import { toPrims, toSvg, ROW_H, withoutHidden, type Prim } from './display';
 import { type Pt } from './geometry';
 import { styled } from './linktypes';
 import { GLYPH, GFILL, GHOLE, GTOP } from './glyphs';
@@ -11,7 +11,7 @@ import { t } from '../i18n/i18n';
 // ---------------------------------------------------------------- selection helpers
 type AnyItem = { id: string; lock?: boolean };
 export const allItems = (p: DPage): AnyItem[] => [...p.boxes, ...p.texts, ...p.notes, ...p.links, ...p.ink, ...p.tables, ...p.pics, ...p.frames, ...(p.covers ?? [])];
-export const isLocked = (p: DPage, id: string) => !!allItems(p).find(i => i.id === id)?.lock;
+const isLocked = (p: DPage, id: string) => !!allItems(p).find(i => i.id === id)?.lock;
 
 export const tableSize = (t: DTable) => ({ w: t.cols.reduce((a, b) => a + b, 0), h: ROW_H(t) * t.rows.length });
 
@@ -49,10 +49,11 @@ export function pasteClip(p: DPage, clip: Clip, dx: number, dy: number, here?: s
   for (const t of c.texts) { re(t, 'DT:'); t.x += dx; t.y += dy; p.texts.push(t); }
   for (const n of c.notes) { re(n, 'DN:'); n.x += dx; n.y += dy; p.notes.push(n); }
   // DR292: highlighter and arrow strokes keep their kind when copied
-  for (const k of c.ink) { re(k, 'K:'); k.pts = k.pts.map(q => [q[0] + dx, q[1] + dy, q[2]]); delete k.lock; p.ink.push(k); }
+  for (const k of c.ink) { re(k, 'K:'); mapInk(k, q => [q[0] + dx, q[1] + dy, q[2]]); delete k.lock; p.ink.push(k); }
   for (const t of c.tables) { re(t, 'TB:'); t.x += dx; t.y += dy; delete t.lock; p.tables.push(t); }
   for (const i of c.pics) { re(i, 'DP:'); i.x += dx; i.y += dy; delete i.lock; p.pics.push(i); }
-  for (const f of c.frames ?? []) { re(f, 'TF:'); f.x += dx; f.y += dy; delete f.lock; p.frames.push(f); }
+  /* (a copy is this page's own: no longer the PowerPoint master text or chart it was read from, so it is written fresh) */
+  for (const f of c.frames ?? []) { re(f, 'TF:'); f.x += dx; f.y += dy; delete f.lock; delete f.src; delete f.mEdit; p.frames.push(f); }
   // a cover hides the page content under it, which does not travel with the copy: it is pasted only back on the page
   // it was copied from, never over unrelated content on another page or file
   if (here && clip.from === here) for (const v of c.covers ?? []) { re(v, 'CV:'); v.x += dx; v.y += dy; p.covers.push(v); }
@@ -99,7 +100,8 @@ export function tableIntoBox(t: DTable, b: DBox) {
 // ---------------------------------------------------------------- eraser
 /** Cuts a stroke where the eraser touched it. Long two-point strokes are subdivided first, so the
  * eraser removes only the touched part instead of missing the line or deleting all of it (DR292). */
-export function eraseStroke(k: DInk, pt: Pt, r: number): DInk[] | null {
+export function eraseStroke(k: DInk, pt: Pt, size: number): DInk[] | null {
+  const r = Math.max(0.5, size);
   const dense: [number, number, number][] = [];
   for (let i = 0; i < k.pts.length; i++) {
     const a = k.pts[i]; dense.push(a);
@@ -118,7 +120,7 @@ export function eraseStroke(k: DInk, pt: Pt, r: number): DInk[] | null {
 }
 
 // ---------------------------------------------------------------- lasso
-export function inPolygon(pt: Pt, poly: Pt[]) {
+function inPolygon(pt: Pt, poly: Pt[]) {
   let inside = false;
   for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
     const a = poly[i], b = poly[j];
@@ -145,27 +147,36 @@ export function lassoPick(p: DPage, poly: Pt[]): Set<string> {
   return sel;
 }
 
+/** A text box's words at another size (their own sizes, and the usual one where none is given). */
+export function scaleWords(html: string, f: number): string {
+  const px = (n: number) => `${Math.max(1, Math.round(n * f * 10) / 10)}px`;
+  const d = new DOMParser().parseFromString(`<body>${html}</body>`, 'text/html');
+  for (const e of d.body.querySelectorAll<HTMLElement>('[style*="font-size"]')) { const m = /^([\d.]+)(px|pt)$/.exec(e.style.fontSize); if (m) e.style.fontSize = px(Number(m[1]) * (m[2] === 'pt' ? 4 / 3 : 1)); }
+  for (const e of d.body.querySelectorAll<HTMLElement>('p, li, div, td, th')) if (!e.style.fontSize && !e.parentElement!.closest('[style*="font-size"]') && !e.querySelector('p, li, div, td, th')) e.style.fontSize = px(11);
+  return d.body.innerHTML;
+}
 /** Scales the picked items about a centre (lasso resize). */
 export function scaleItems(p: DPage, sel: Set<string>, c: Pt, f: number) {
   const sx = (x: number) => c.x + (x - c.x) * f, sy = (y: number) => c.y + (y - c.y) * f;
   for (const b of p.boxes) if (sel.has(b.id) && !b.lock) { b.x = sx(b.x); b.y = sy(b.y); b.w *= f; b.h *= f; b.fs = (b.fs || (b.icon ? 10 : 11)) * f; }   /* the default size scales too, as the box does */
-  for (const t of [...p.texts, ...p.notes]) if (sel.has(t.id)) { t.x = sx(t.x); t.y = sy(t.y); }
-  for (const t of p.texts) if (sel.has(t.id)) t.size = (t.size || 12) * f;
-  for (const k of p.ink) if (sel.has(k.id) && !k.lock) k.pts = k.pts.map(q => [sx(q[0]), sy(q[1]), q[2] * f]);
+  for (const t of [...p.texts, ...p.notes]) if (sel.has(t.id) && !t.lock) { t.x = sx(t.x); t.y = sy(t.y); }
+  for (const t of p.texts) if (sel.has(t.id) && !t.lock) t.size = (t.size || 12) * f;
+  for (const k of p.ink) if (sel.has(k.id) && !k.lock) mapInk(k, q => [sx(q[0]), sy(q[1]), q[2] * f]);
   for (const t of p.tables) if (sel.has(t.id) && !t.lock) { t.x = sx(t.x); t.y = sy(t.y); t.cols = t.cols.map(w => w * f); t.fs = (t.fs || 10) * f; }
   for (const i of p.pics) if (sel.has(i.id) && !i.lock) { i.x = sx(i.x); i.y = sy(i.y); i.w *= f; i.h *= f; }
-  for (const i of p.frames) if (sel.has(i.id) && !i.lock) { i.x = sx(i.x); i.y = sy(i.y); i.w *= f; i.h *= f; }
+  for (const i of p.frames) if (sel.has(i.id) && !i.lock) { i.x = sx(i.x); i.y = sy(i.y); i.w *= f; i.h *= f; i.html = scaleWords(i.html, f); }
   for (const i of p.covers ?? []) if (sel.has(i.id)) { i.x = sx(i.x); i.y = sy(i.y); i.w *= f; i.h *= f; }
 }
 
 // ---------------------------------------------------------------- format painter
-/** line: the format came from a line, so its look (type, colour, dash, weight) is copied whole, unset parts too */
-export interface Fmt { color?: string; fill?: string; fs?: number; b?: boolean; shape?: Shape; dash?: DLink['dash']; arrow?: DLink['arrow']; width?: number; lt?: string; line?: boolean }
+/** line: the format came from a line, so its look (type, colour, dash, weight) is copied whole, unset parts too.
+ *  op: the opacity, there (even unset: solid) when the item it came from can have one, and then painted on whole */
+export interface Fmt { color?: string; fill?: string; fs?: number; b?: boolean; shape?: Shape; dash?: DLink['dash']; arrow?: DLink['arrow']; width?: number; lt?: string; line?: boolean; op?: number }
 export function formatOf(p: DPage, id: string): Fmt | null {
-  const b = p.boxes.find(x => x.id === id); if (b) return { color: b.color, fill: b.fill, fs: b.fs, b: b.b, shape: b.shape };
-  const l = p.links.find(x => x.id === id); if (l) return { color: l.color, dash: l.dash, arrow: l.arrow, width: l.width, lt: l.lt, line: true };
-  const t = p.texts.find(x => x.id === id); if (t) return { color: t.color, fs: t.size, b: t.b };
-  const k = p.ink.find(x => x.id === id); if (k) return { color: k.col };
+  const b = p.boxes.find(x => x.id === id); if (b) return { color: b.color, fill: b.fill, fs: b.fs, b: b.b, shape: b.shape, op: b.op };
+  const l = p.links.find(x => x.id === id); if (l) return { color: l.color, dash: l.dash, arrow: l.arrow, width: l.width, lt: l.lt, line: true, op: l.op };
+  const t = p.texts.find(x => x.id === id); if (t) return { color: t.color, fs: t.size, b: t.b, op: t.op };
+  const k = p.ink.find(x => x.id === id); if (k) return { color: k.col, op: k.op };
   // tables carry their text size; text frames their fill and border colour
   const tb = p.tables.find(x => x.id === id); if (tb) return { fs: tb.fs };
   const fr = (p.frames ?? []).find(x => x.id === id); if (fr) return { fill: fr.fill, color: fr.border };
@@ -174,6 +185,10 @@ export function formatOf(p: DPage, id: string): Fmt | null {
 /** Applies a copied format to the target. Locked items are left alone (DR292). */
 export function applyFormat(p: DPage, id: string, f: Fmt): boolean {
   if (isLocked(p, id)) return false;
+  /* the opacity goes on whole (a solid one makes the target solid); a table's or a text frame's format has none */
+  const withOp = 'op' in f, putOp = (x: { op?: number }) => { if (!withOp) return; if (f.op === undefined) delete x.op; else x.op = f.op; };
+  const own = [...p.boxes, ...p.links, ...p.texts, ...p.ink].find(x => x.id === id);
+  if (own) putOp(own);
   const b = p.boxes.find(x => x.id === id);
   if (b) { Object.assign(b, { color: f.color ?? b.color, fill: f.fill ?? b.fill, fs: f.fs ?? b.fs, b: f.b ?? b.b }); if (f.shape && f.shape !== 'stamp' && b.shape !== 'stamp') b.shape = f.shape; return true; }
   const l = p.links.find(x => x.id === id);
@@ -463,6 +478,7 @@ const xmlEsc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').rep
 
 /** draw.io (diagrams.net) file. Works for pages with only pictures or areas too (DR292). */
 export function exportDrawio(p: DPage, opts: { notes: boolean; drawing: boolean }, name = 'PDFBrick drawing'): string {
+  p = withoutHidden(p);
   const on = (l?: string) => (l === 'notes' ? opts.notes : opts.drawing);
   const cells: string[] = [];
   const shapeStyle: Record<string, string> = { box: 'rounded=1;', circle: 'ellipse;', router: 'rounded=1;arcSize=40;', server: 'shape=process;', switch: 'shape=process;', cloud: 'ellipse;shape=cloud;', stamp: 'ellipse;', diamond: 'rhombus;', slant: 'shape=parallelogram;perimeter=parallelogramPerimeter;' };

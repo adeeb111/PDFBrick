@@ -1,8 +1,10 @@
 // Secure Export: a copy without the things that leak — metadata, scripts, attachments, comments,
 // hidden layers, hidden text, PDFBrick's editable data, earlier versions — then checked again.
 import { DATA_KEYS, ART_KEYS } from '../draw/pdf';
-import { PDFDocument, PDFName, PDFDict, PDFArray, PDFRef, PDFRawStream, PDFStream, PDFHexString, PDFString, decodePDFRawStream, type PDFContext } from 'pdf-lib';
+import { PDFDocument, PDFName, PDFDict, PDFArray, PDFRef, PDFRawStream, PDFStream, PDFHexString, PDFString, decodePDFRawStream, PDFNull, PDFNumber, type PDFContext } from 'pdf-lib';
 import { collectGarbage } from '../core/gc';
+import { tokens } from '../core/content';
+import { inlineImageEnd } from '../core/inline-image';
 import { stripJpegMeta } from '../formats/photo-meta';
 import { t, tn } from '../i18n/i18n';
 
@@ -20,31 +22,31 @@ const enc = (s: string) => Uint8Array.from(s, c => c.charCodeAt(0) & 255);
 /** A name as written in page content, with its #xx escapes undone (/L#61yer is /Layer). */
 const unescapeName = (n: string) => n.replace(/#([0-9a-fA-F]{2})/g, (_, h) => String.fromCharCode(parseInt(h, 16)));
 
+/** Takes out what is drawn on switched-off layers: /OC /Name BDC … EMC, with whatever marked content is nested in it. A
+ *  name may be written with #xx escapes, the tag too. A property list written in the content itself (<< … >> BDC) cannot
+ *  name a layer (it holds no references), so readers never hide it. A layer that is never closed (a damaged stream) is
+ *  left in place: the rest of the page is not cut with it. */
+export function withoutLayers(s: string, offNames: Set<string>): string {
+  const open: { off: boolean; at: number }[] = [], cuts: [number, number][] = [];
+  let names: { v: string; at: number }[] = [];
+  for (const tk of tokens(s)) {
+    if (tk.t === 'name') { names.push({ v: unescapeName(tk.v), at: tk.at! }); continue; }
+    if (tk.t !== 'op') { if (tk.t === 'num') names = []; continue; }
+    if (tk.v === 'BDC' || tk.v === 'BMC') { const [tag, n] = names.slice(-2); open.push({ off: tk.v === 'BDC' && names.length >= 2 && tag.v === 'OC' && offNames.has(n.v), at: tag?.at ?? tk.at! }); }
+    else if (tk.v === 'EMC') { const o = open.pop(); if (o?.off) { while (cuts.length && cuts[cuts.length - 1][0] >= o.at) cuts.pop(); cuts.push([o.at, tk.end!]); } }
+    names = [];
+  }
+  let out = '', from = 0;
+  for (const [a, b] of cuts) { out += s.slice(from, a); from = b; }
+  return out + s.slice(from);
+}
+
 /** Removes text drawn invisibly (render mode 3) and marked content of switched-off layers (`offNames`, by their
  *  unescaped names). `altText` also takes alternate and actual text out of the marked content's own property lists.
  *  `text` says whether any invisible text was removed (the report names only what was). */
 function cleanStream(src: string, offNames: Set<string>, hiddenText: boolean, onDo?: OnDo, altText = false): { s: string; text: boolean } {
   let s = altText ? withoutInlineAlt(src) : src;
-  if (offNames.size) {
-    // /OC /Name BDC … EMC (nested marked content is counted); a name may be written with #xx escapes, the tag too.
-    // A property list written in the content itself (<< … >> BDC) cannot name a layer (it holds no references), so
-    // readers never hide it
-    s = s.replace(/\/([^\s/<>[\]()]+)\s*\/([^\s/<>[\]()]+)\s*BDC/g, (m, tag, n) => (unescapeName(tag) === 'OC' && offNames.has(unescapeName(n)) ? `\u0000CUT${n}\u0000` : m));
-    let out = '', i = 0;
-    while (i < s.length) {
-      const k = s.indexOf('\u0000CUT', i);
-      if (k < 0) { out += s.slice(i); break; }
-      out += s.slice(i, k);
-      let depth = 1, j = s.indexOf('\u0000', k + 4) + 1;
-      const re = /\b(BDC|BMC|EMC)\b/g; re.lastIndex = j;
-      let m: RegExpExecArray | null;
-      while (depth && (m = re.exec(s))) { if (m[1] === 'EMC') depth--; else depth++; j = re.lastIndex; }
-      // a layer that is never closed (a damaged stream) is left in place: the rest of the page is not cut with it
-      if (depth) { const end = s.indexOf('\u0000', k + 4); out += `/OC /${s.slice(k + 4, end)} BDC`; i = end + 1; continue; }
-      i = j;
-    }
-    s = out;
-  }
+  if (offNames.size) s = withoutLayers(s, offNames);
   if (!hiddenText) return { s, text: false };
   const t = withoutInvisibleText(s, 0, onDo);
   /* a part renamed to its copy without text is not text removed from this stream (the copy is counted) */
@@ -68,7 +70,7 @@ export function withoutInlineAlt(src: string, drop: (written: string) => boolean
     if (c === '<' && src[i + 1] === '<') { depth++; i += 2; continue; }
     if (c === '>' && src[i + 1] === '>') { depth = Math.max(0, depth - 1); i += 2; continue; }
     if (c === 'B' && src.startsWith('BI', i) && /[\s]/.test(src[i + 2] ?? ' ') && (i === 0 || /[\s]/.test(src[i - 1]))) {
-      const m = /\sEI(?=[\s]|$)/g; m.lastIndex = i + 2; const r = m.exec(src); i = r ? r.index + 3 : src.length; continue;
+      i = inlineImageEnd(src, i + 2); continue;
     }
     if (c === '/' && depth > 0) {
       let j = i + 1; while (j < src.length && !/[\s/<>[\]()%{}]/.test(src[j])) j++;
@@ -124,7 +126,7 @@ export function withoutInvisibleText(src: string, startTr = 0, onDo?: OnDo): str
       // an operator
       if (operands.length === 0) opStart = tokStart;
       if (w === 'BI') {   /* inline image: skip to EI standing on its own, never reading the picture as operators */
-        const m = /\sEI(?=[\s]|$)/g; m.lastIndex = i; const r = m.exec(src); i = r ? r.index + 3 : src.length;
+        i = inlineImageEnd(src, i);
       } else if (w === 'q') stack.push(tr);
       else if (w === 'Q') tr = stack.pop() ?? 0;
       else if (w === 'Tr') tr = Math.round(Number(operands[operands.length - 1] ?? 0));
@@ -160,6 +162,20 @@ function mediaAction(a: unknown, ctx: PDFContext, seen = new Set<unknown>()): bo
   if (a instanceof PDFArray) return a.asArray().some(x => mediaAction(x, ctx, seen));
   if (!(a instanceof PDFDict)) return false;
   return MEDIA_ACTIONS.has(a.get(PDFName.of('S'))?.toString() ?? '') || mediaAction(a.get(PDFName.of('Next')), ctx, seen);
+}
+
+/** Every dictionary in the file: each object's own, and those written inline inside it (an annotation, a bookmark,
+ *  a form field or an action may be written straight into the array or dictionary that holds it, with no object of
+ *  its own). Listed first, so the caller may change them as it goes. */
+export function everyDict(ctx: PDFContext): PDFDict[] {
+  const out: PDFDict[] = [], seen = new Set<unknown>();
+  const walk = (o: unknown, depth: number) => {
+    if (depth > 60 || seen.has(o)) return;
+    if (o instanceof PDFDict) { seen.add(o); out.push(o); for (const [, v] of o.entries()) walk(v, depth + 1); }
+    else if (o instanceof PDFArray) { seen.add(o); for (const v of o.asArray()) walk(v, depth + 1); }
+  };
+  for (const [, obj] of ctx.enumerateIndirectObjects()) walk(obj instanceof PDFStream ? obj.dict : obj, 0);
+  return out;
 }
 
 const textOf = (o: unknown) => (o instanceof PDFString || o instanceof PDFHexString ? o.decodeText() : '');
@@ -254,6 +270,14 @@ export async function secureClean(bytes: Uint8Array, o: CleanOptions, flattenFor
     // and from every other object: pictures and reused parts carry their own XMP (camera owner, author) and private
     // application data too
     let parts = 0;
+    // (an article thread carries properties of its own, written like the document's: title, author, subject, keywords,
+    // dates; a page, the date it was last changed)
+    const threads = cat.lookup(PDFName.of('Threads'));
+    if (threads instanceof PDFArray) for (let i = 0; i < threads.size(); i++) {
+      const th = threads.lookup(i);
+      if (th instanceof PDFDict && th.get(PDFName.of('I'))) { th.delete(PDFName.of('I')); parts++; }
+    }
+    for (const p of doc.getPages()) p.node.delete(PDFName.of('LastModified'));
     for (const [, obj] of ctx.enumerateIndirectObjects()) {
       const d = obj instanceof PDFDict ? obj : obj instanceof PDFStream ? obj.dict : null;
       if (!d || d === cat) continue;
@@ -268,7 +292,24 @@ export async function secureClean(bytes: Uint8Array, o: CleanOptions, flattenFor
     for (const [ref, obj] of ctx.enumerateIndirectObjects()) {
       if (!(obj instanceof PDFRawStream)) continue;
       const f = obj.dict.get(PDFName.of('Filter')), only = f instanceof PDFArray && f.size() === 1 ? f.get(0) : f;
-      if (only !== PDFName.of('DCTDecode')) continue;
+      if (only !== PDFName.of('DCTDecode')) {
+        // a JPEG wrapped in other filters (ASCII85, Flate …): unwrapped, cleaned and kept as a plain JPEG
+        if (!(f instanceof PDFArray) || f.get(f.size() - 1) !== PDFName.of('DCTDecode')) continue;
+        const parms = obj.dict.lookup(PDFName.of('DecodeParms')), outer = obj.dict.clone(ctx);
+        outer.set(PDFName.of('Filter'), ctx.obj(f.asArray().slice(0, -1)));
+        if (parms instanceof PDFArray) outer.set(PDFName.of('DecodeParms'), ctx.obj(parms.asArray().slice(0, -1)));
+        let jpeg: Uint8Array;
+        try { jpeg = decodePDFRawStream(PDFRawStream.of(outer, obj.contents)).decode(); } catch { continue; }
+        const clean = stripJpegMeta(jpeg);
+        if (clean === jpeg) continue;
+        const dict = obj.dict.clone(ctx);
+        dict.set(PDFName.of('Filter'), PDFName.of('DCTDecode'));
+        if (parms instanceof PDFArray) { const last = parms.get(parms.size() - 1); if (last && last !== PDFNull) dict.set(PDFName.of('DecodeParms'), last); else dict.delete(PDFName.of('DecodeParms')); }
+        else dict.delete(PDFName.of('DecodeParms'));
+        dict.set(PDFName.of('Length'), PDFNumber.of(clean.length));
+        ctx.assign(ref, PDFRawStream.of(dict, clean)); photos++;
+        continue;
+      }
       const clean = stripJpegMeta(obj.contents);
       if (clean !== obj.contents) { ctx.assign(ref, PDFRawStream.of(obj.dict, clean)); photos++; }
     }
@@ -283,8 +324,8 @@ export async function secureClean(bytes: Uint8Array, o: CleanOptions, flattenFor
     drop(cat, 'OpenAction', t('Action that runs on opening')); drop(cat, 'AA', t('Document event actions'));
     const names = cat.lookup(PDFName.of('Names'));
     if (names instanceof PDFDict && names.get(PDFName.of('JavaScript'))) { names.delete(PDFName.of('JavaScript')); n++; }
-    for (const [, obj] of ctx.enumerateIndirectObjects()) {
-      if (!(obj instanceof PDFDict)) continue;
+    // (inline dictionaries too: a comment, bookmark or field written straight into its list carries actions as well)
+    for (const obj of everyDict(ctx)) {
       // actions that run code, open other files (embedded or on disk), play media or send data, anywhere in the
       // chain of actions that follow one another (/Next)
       const a = obj.get(PDFName.of('A'));
@@ -308,15 +349,11 @@ export async function secureClean(bytes: Uint8Array, o: CleanOptions, flattenFor
     drop(cat, 'AF', t('Associated files'));
     // files can also be associated with a page, a comment, a picture or a part of the document's structure
     let af = 0;
-    for (const [, obj] of ctx.enumerateIndirectObjects()) {
-      const d = obj instanceof PDFDict ? obj : obj instanceof PDFRawStream ? obj.dict : undefined;
-      if (d?.get(PDFName.of('AF'))) { d.delete(PDFName.of('AF')); af++; }
-    }
+    for (const d of everyDict(ctx)) if (d !== cat && d.get(PDFName.of('AF'))) { d.delete(PDFName.of('AF')); af++; }
     if (af) removed.push(tn(af, '{n} file associated with pages or parts of them', '{n} files associated with pages or parts of them'));
     // sounds, movies and other media are files carried in the PDF too: the actions that play them go, so nothing
     // keeps the media in the file once their comments are removed below
-    for (const [, obj] of ctx.enumerateIndirectObjects()) {
-      if (!(obj instanceof PDFDict)) continue;
+    for (const obj of everyDict(ctx)) {
       for (const k of ['A', 'OpenAction']) if (obj.get(PDFName.of(k)) && mediaAction(obj.get(PDFName.of(k)), ctx)) obj.delete(PDFName.of(k));
       const aa = obj.lookup(PDFName.of('AA'));
       if (aa instanceof PDFDict) for (const [k, v] of aa.entries()) if (mediaAction(v, ctx)) aa.delete(k);
@@ -351,8 +388,11 @@ export async function secureClean(bytes: Uint8Array, o: CleanOptions, flattenFor
     }
     if (alt) removed.push(tn(alt, 'Alternate text of {n} picture or part', 'Alternate text of {n} pictures or parts'));
   }
-  // annotations: comments go when asked; file attachments always go with attachments
-  let annRemoved = 0, mediaRemoved = 0;
+  // annotations: comments go when asked; file attachments always go with attachments; a comment flagged hidden (or
+  // not to be shown) goes with the hidden content, as a reader does not show it but its words are in the file; the
+  // comments kept lose who wrote them and when, with the metadata
+  let annRemoved = 0, mediaRemoved = 0, hiddenComments = 0, signed = 0;
+  const HIDDEN = 2, NO_VIEW = 32;
   for (const p of doc.getPages()) {
     const annots = p.node.lookup(PDFName.of('Annots'));
     if (!(annots instanceof PDFArray)) continue;
@@ -360,11 +400,25 @@ export async function secureClean(bytes: Uint8Array, o: CleanOptions, flattenFor
       const a = annots.lookup(i);
       const st = a instanceof PDFDict ? a.get(PDFName.of('Subtype'))?.toString() ?? '' : '';
       const isComment = st && !['/Link', '/Widget'].includes(st);
+      const flags = a instanceof PDFDict ? a.lookup(PDFName.of('F')) : undefined;
+      const unseen = isComment && st !== '/Popup' && flags instanceof PDFNumber && (flags.asNumber() & (HIDDEN | NO_VIEW)) !== 0;
       if (o.attachments && MEDIA_ANNOTS.has(st)) { annots.remove(i); mediaRemoved++; }
       else if ((o.comments && isComment) || (o.attachments && st === '/FileAttachment')) { annots.remove(i); annRemoved++; }
+      else if (o.hiddenText && unseen) {
+        /* (its pop-up note goes with it) */
+        const pop = (a as PDFDict).get(PDFName.of('Popup'));
+        annots.remove(i); hiddenComments++;
+        if (pop) for (let j = annots.size() - 1; j >= 0; j--) if (annots.get(j) === pop) { annots.remove(j); if (j < i) i--; }
+      } else if (o.metadata && isComment && a instanceof PDFDict) {
+        let hit = false;
+        for (const k of ['T', 'M', 'CreationDate']) if (a.get(PDFName.of(k))) { a.delete(PDFName.of(k)); hit = true; }
+        if (hit && st !== '/Popup') signed++;
+      }
     }
   }
   if (annRemoved) removed.push(tn(annRemoved, '{n} comment or attachment icon', '{n} comments or attachment icons'));
+  if (hiddenComments) removed.push(tn(hiddenComments, '{n} hidden comment', '{n} hidden comments'));
+  if (signed) removed.push(tn(signed, 'Author and date of {n} comment', 'Author and date of {n} comments'));
   if (mediaRemoved) removed.push(tn(mediaRemoved, '{n} sound, movie or other media', '{n} sounds, movies or other media'));
   // hidden layers and hidden text inside the page content
   let offRefs = new Set<string>();
@@ -432,9 +486,15 @@ export async function secureClean(bytes: Uint8Array, o: CleanOptions, flattenFor
     }
     // reused content (form XObjects: logos, stamps, imported pages) is cleaned the same way as the pages
     const copies = new Set([...hiddenCopies.values()].map(r => r.toString()));
+    // (so are the patterns a page is filled with, and fonts whose letters are drawings of their own, Type 3)
+    const letters = new Map<unknown, unknown>();
+    for (const [, f] of ctx.enumerateIndirectObjects()) {
+      const cp = f instanceof PDFDict && f.get(PDFName.of('Subtype'))?.toString() === '/Type3' ? f.lookup(PDFName.of('CharProcs')) : undefined;
+      if (f instanceof PDFDict && cp instanceof PDFDict) for (const [, g] of cp.entries()) letters.set(g instanceof PDFRef ? ctx.lookup(g) : g, f.lookup(PDFName.of('Resources')));
+    }
     for (const [ref, obj] of [...ctx.enumerateIndirectObjects()]) {
-      if (!(obj instanceof PDFRawStream) || obj.dict.get(PDFName.of('Subtype'))?.toString() !== '/Form') continue;
-      const props = obj.dict.lookup(PDFName.of('Resources'));
+      if (!(obj instanceof PDFRawStream) || !(obj.dict.get(PDFName.of('Subtype'))?.toString() === '/Form' || obj.dict.lookup(PDFName.of('PatternType'))?.toString() === '1' || letters.has(obj))) continue;
+      const props = obj.dict.lookup(PDFName.of('Resources')) ?? letters.get(obj);
       const pr = props instanceof PDFDict ? props.lookup(PDFName.of('Properties')) : undefined;
       const offNames = offNamesOf(pr);
       let src: string;
@@ -457,7 +517,9 @@ export async function secureClean(bytes: Uint8Array, o: CleanOptions, flattenFor
   const r = crypto.getRandomValues(new Uint8Array(16)), h = PDFHexString.of([...r].map(b => b.toString(16).padStart(2, '0')).join(''));
   ctx.trailerInfo.ID = ctx.obj([h, h]);
   // earlier versions are named only when the file had them (changes saved on top of the original)
-  const saves = [...latin(bytes).matchAll(/startxref\s+\d+\s+%%EOF/g)].length;
+  /* (looked for in pieces: the whole file as one text is twice its size again) */
+  let saves = 0;
+  for (let i = 0, PIECE = 4 << 20, LAP = 64; i < bytes.length; i += PIECE) for (const m of latin(bytes.subarray(i, i + PIECE + LAP)).matchAll(/startxref\s+\d+\s+%%EOF/g)) if (m.index! < PIECE) saves++;
   removed.push(saves > 1 ? tn(saves - 1, '{n} earlier saved version and the document ID (the file is written fresh, in one piece, with a new ID)', '{n} earlier saved versions and the document ID (the file is written fresh, in one piece, with a new ID)') : t('The document ID (the file is written fresh with a new ID)'));
   // the programs named in the properties are left as they were unless properties are removed
   if (o.metadata) { doc.setProducer(''); doc.setCreator(''); }

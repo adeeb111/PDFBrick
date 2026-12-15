@@ -26,10 +26,12 @@ const KINDS: { re: RegExp; kind: () => string; pack: Pack; open: (f: { name: str
   { re: /\.ipynb$/i, kind: () => t('Jupyter notebook'), pack: 'packDev', open: openNotebook },
   { re: /\.parquet$/i, kind: () => t('Parquet data'), pack: 'packDev', open: openParquet },
   { re: /\.(eml|mbox)$/i, kind: () => t('Mail'), pack: 'packOffice', open: openMail },
+  { re: /\.(x?html?|mht(ml)?)$/i, kind: () => t('Web page'), pack: 'packOffice', open: openWebPage },
   { re: /\.(psd|psb)$/i, kind: () => t('Photoshop picture'), pack: 'packMedia', open: openPsd },
   { re: /\.(cr2|cr3|nef|nrw|arw|srf|sr2|dng|orf|rw2|raf|pef|srw|3fr|iiq|erf|kdc|mrw|x3f)$/i, kind: () => t('Camera RAW photo'), pack: 'packMedia', open: openRaw },
   { re: /\.(sav|zsav|dta)$/i, kind: () => t('Statistics data (SPSS or Stata)'), pack: 'packResearch', open: openStats },
   { re: /\.(mobi|azw|azw3|prc)$/i, kind: () => t('MOBI ebook'), pack: 'packOffice', open: openMobi },
+  { re: /\.(sqlite3?|db3)$/i, kind: () => t('SQLite database'), pack: 'packOffice', open: async f => { into(t('Database')); const D = await import('../workspaces/database'); D.openDatabase(); await D.importFile(f); } },
   { re: /\.har$/i, kind: () => t('Browser network log (HAR)'), pack: 'packNetwork', open: openHar },
   { re: /\.(graphml|gexf)$/i, kind: () => t('Graph (GraphML or GEXF)'), pack: 'packDev', open: openGraph },
   { re: /\.opml$/i, kind: () => t('Outline (OPML)'), pack: 'packOffice', open: openOpml },
@@ -81,15 +83,16 @@ export function checkContents(f: { name: string; bytes: Uint8Array }) {
 
 // one file is read at a time: each read has its own Cancel, and big files are not held in memory side by side
 let queue: Promise<void> = Promise.resolve();
-export function openSpecial(f: { name: string; bytes: Uint8Array }): Promise<void> {
+/** Opens one file of a pack's kind, after those asked for before it; false when it could not be read (which was said). */
+export function openSpecial(f: { name: string; bytes: Uint8Array }): Promise<boolean> {
   const run = queue.then(() => openOne(f));
-  queue = run.catch(() => {});
+  queue = run.then(() => {}, () => {});
   return run;
 }
 
-async function openOne(f: { name: string; bytes: Uint8Array }) {
+async function openOne(f: { name: string; bytes: Uint8Array }): Promise<boolean> {
   const k = KINDS.find(x => x.re.test(f.name));
-  if (!k) return;
+  if (!k) return false;
   R = newPassport(f, k.kind());
   const rep = R;
   // a big file shows what is being read, and can be stopped (the worker is ended; nothing is opened)
@@ -109,6 +112,7 @@ async function openOne(f: { name: string; bytes: Uint8Array }) {
     else { rep.failed = friendly(e); toast(t('{name} could not be read: {why}.', { name: f.name, why: rep.failed }), 'bad'); }
   }
   finally { pg.done(); readingWith(undefined); R = null; keepPassport(rep); }
+  return !rep.failed;
 }
 
 /** Turns a pack on the first time one of its files is opened, and says so once. */
@@ -247,14 +251,13 @@ async function openEpub(f: { name: string; bytes: Uint8Array }, base: string) {
   await doc(base, await styleHtml(`<h1>${esc(b.title)}</h1>${b.html}`, true), b.missing ? `${opened} ${tn(b.missing, '{n} chapter is missing from the file.', '{n} chapters are missing from the file.')}` : opened);
 }
 
-async function openRefs(f: { name: string; bytes: Uint8Array }, base: string) {
-  const { refs, cut } = await runReader('refs', f.bytes, f.name);
-  if (!refs.length) throw new Error(cut ? t('the file is cut short inside its first reference') : t('no references in it'));
-  if (cut) cutShort(f, t('the file is cut short: it ends part-way through its last reference, which was left out'));
-  refs.sort((a, b) => P.refLine(a).localeCompare(P.refLine(b)));
-  const { styleHtml } = await import('../office/markdown');
-  await doc(t('{name} references', { name: base }), await styleHtml(`${h('h1', t('References'))}${refs.map(r => `<p style="padding-left:24px;text-indent:-24px">${esc(P.refLine(r))}</p>`).join('')}`),
-    tn(refs.length, '{n} reference listed in APA style, sorted by author. Edit any of them like normal text.', '{n} references listed in APA style, sorted by author. Edit any of them like normal text.'));
+/* a reference file fills Research (its sources, ready to cite in Write), and Research opens on them */
+async function openRefs(f: { name: string; bytes: Uint8Array }, _base: string) {
+  const { readRefs } = await import('../research/formats');
+  if (!readRefs(decodeText(f.bytes)).length) throw new Error(t('no references in it'));
+  const R = await import('../workspaces/research');
+  await R.addFiles([f]);
+  R.openResearch();
 }
 
 async function openSubtitles(f: { name: string; bytes: Uint8Array }, base: string) {
@@ -327,6 +330,7 @@ async function openNotebook(f: { name: string; bytes: Uint8Array }, base: string
   const nb = await notebookToHtml(txt(f), base);
   fact(t('Language'), nb.lang); note(t('Nothing in the notebook was run.'));
   if (nb.shown < nb.cells) left(tn(nb.cells - nb.shown, '{n} cell after the first {first}', '{n} cells after the first {first}', { first: nb.shown }));
+  if (nb.otherLeft) left(tn(nb.otherLeft, '{n} output in a kind not shown here (a widget, LaTeX or the like)', '{n} outputs in kinds not shown here (widgets, LaTeX or the like)'));
   if (nb.svgLeft) left(tn(nb.svgLeft, '{n} SVG figure that could not be drawn here (the text written under it is shown)', '{n} SVG figures that could not be drawn here (the text written under them is shown)'));
   // cleaned once more as a whole, as EPUB is: nothing from the file reaches the page unchecked
   const { sanitizeHtml } = await import('../text/sanitize');
@@ -372,6 +376,28 @@ async function openMail(f: { name: string; bytes: Uint8Array }, base: string) {
     : tn(list.length, '{n} message opened as a document, oldest first, with a list at the top.', '{n} messages opened as a document, oldest first, with a list at the top.'));
 }
 
+/** A saved web page as a Write document. Read inertly (nothing on it runs, nothing is fetched): its menus and hidden
+ *  parts are left out, its words, headings, lists, tables and links come in, and so do the pictures it carries
+ *  inside the file; a picture kept elsewhere (next to it, or on the web) is named as left out. */
+async function openWebPage(f: { name: string; bytes: Uint8Array }, base: string) {
+  const { styleHtml } = await import('../office/markdown');
+  const { pageDoc } = await import('./webpage-doc');
+  const page = await runReader('webpage', f.bytes, f.name);
+  const p = await pageDoc(page.html);
+  if (!p.html) throw new Error(t('there is no text on the page'));
+  fact(t('Title'), p.title);
+  left(t('scripts, menus and how the page looked (its styles)'));
+  if (p.away) left(tn(p.away, '{n} picture kept outside the file', '{n} pictures kept outside the file'));
+  if (p.unshown) left(tn(p.unshown, '{n} picture in the file that could not be shown', '{n} pictures in the file that could not be shown'));
+  if (p.drawings) left(tn(p.drawings, '{n} drawing made in the page itself (SVG)', '{n} drawings made in the page itself (SVG)'));
+  if (page.single && page.inside) came(tn(page.inside, '{n} picture saved inside the page', '{n} pictures saved inside the page'));
+  const name = base;
+  const msg = p.away
+    ? tn(p.away, '{name} opened as a document. {n} picture kept outside the file is left out; nothing on the page ran.', '{name} opened as a document. {n} pictures kept outside the file are left out; nothing on the page ran.', { name })
+    : t('{name} opened as a document. Nothing on the page ran.', { name });
+  await doc(base, await styleHtml(p.html, true), msg);
+}
+
 async function openPsd(f: { name: string; bytes: Uint8Array }, base: string) {
   const p = await runReader('psd', f.bytes, f.name);
   into(t('The picture viewer (it can go into a drawing)')); came(p.rgba ? t('the flattened picture, {w} × {h}', { w: p.w, h: p.h }) : '', tn(p.layers.length, '{n} layer name', '{n} layer names')); left(t('the layers as separate pictures, effects and text layers')); if (p.why) left(t(p.why));
@@ -407,7 +433,7 @@ async function openStats(f: { name: string; bytes: Uint8Array }, base: string) {
   d.rows[0].forEach((_, ci) => data.styles.set(io.key(0, ci), { b: true }));
   data.freeze = true;
   const vrows = [[t('Variable'), t('Label'), t('Type'), t('Value labels')], ...d.vars.map(v => [v.name, v.label, v.type, v.values])];
-  vrows.forEach((r, ri) => r.forEach((v, ci) => { if (v) vars.cells.set(io.key(ri, ci), v); }));
+  vrows.forEach((r, ri) => r.forEach((v, ci) => { if (v) vars.cells.set(io.key(ri, ci), v); if (v.startsWith('=')) vars.styles.set(io.key(ri, ci), { fmt: 'text' }); }));
   [0, 1, 2, 3].forEach(c => vars.styles.set(io.key(0, c), { b: true }));
   vars.colW.set(0, 140); vars.colW.set(1, 260); vars.colW.set(3, 360); vars.freeze = true;
   (await import('../office/sheet')).openSheet(undefined, { id: `W${Date.now().toString(36)}`, name: base, book: [data, vars] });
@@ -415,6 +441,7 @@ async function openStats(f: { name: string; bytes: Uint8Array }, base: string) {
   into(t('Sheets (a Data sheet and a Variables sheet)')); came(tn(shown, '{n} case', '{n} cases', { n: num(shown) }), tn(d.vars.length, '{n} variable with its label', '{n} variables with their labels')); fact(t('File label'), d.label);
   // a file cut short has fewer cases than its header claims: that is not the same as the 20,000 limit
   if (d.cut) { left(t('the file ends after {shown} of the {total} cases its header lists; the rest are not in the file', { shown: num(shown), total: num(d.total) })); toast(t('{name} is cut short: only {shown} of {total} cases are in it.', { name: f.name, shown: num(shown), total: num(d.total) }), 'bad'); }
+  else if (d.partial) left(t('the last case: the file ends part-way through it'));
   else if (shown < d.total) left(tn(d.total - shown, '{n} case after the first {first}', '{n} cases after the first {first}', { n: num(d.total - shown), first: num(shown) }));
   toast(shown < d.total ? tn(d.vars.length, '{kind} data: the first {shown} of {total} cases and {n} variable opened in Sheets. Their labels are on the Variables sheet.', '{kind} data: the first {shown} of {total} cases and {n} variables opened in Sheets. Their labels are on the Variables sheet.', { kind: d.kind, shown: num(shown), total: num(d.total) })
     : tn(d.vars.length, '{kind} data: {cases} and {n} variable opened in Sheets. Their labels are on the Variables sheet.', '{kind} data: {cases} and {n} variables opened in Sheets. Their labels are on the Variables sheet.', { kind: d.kind, cases: tn(shown, '{n} case', '{n} cases', { n: num(shown) }) }));
@@ -423,7 +450,7 @@ async function openStats(f: { name: string; bytes: Uint8Array }, base: string) {
 async function openMobi(f: { name: string; bytes: Uint8Array }, base: string) {
   const { styleHtml } = await import('../office/markdown');
   const m = await runReader('mobi', f.bytes, f.name);
-  fact(t('Title'), m.title); left(t('pictures')); if (m.cut) left(t('the rest of the book (it is very long)'));
+  fact(t('Title'), m.title); left(t('pictures')); if (m.cut) left(t('the rest of the book (it is very long)')); if (m.short) left(t('the end of the book (the file is cut short)'));
   await doc(base, await styleHtml(`<h1>${esc(m.title)}</h1>${m.html}`), m.cut ? t('{title} opened as a document (the first part; the book is very long). Pictures are left out.', { title: m.title }) : t('{title} opened as a document. Pictures are left out.', { title: m.title }));
 }
 

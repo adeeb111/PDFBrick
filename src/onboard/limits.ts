@@ -7,15 +7,15 @@ import { t } from '../i18n/i18n';
 export interface Limit { title: string; text: string; kinds?: RegExp }
 
 export const LIMITS: Limit[] = [
-  { get title() { return t('Office files'); }, kinds: /^(Word|PowerPoint|Excel)/, get text() { return t('Basic Word, PowerPoint and Excel features. Tracked changes, comments, SmartArt, animations, pivot tables and macros are not supported; complex files open simplified.'); } },
-  { get title() { return t('Office to PDF'); }, kinds: /^(Word|PowerPoint)/, get text() { return t('Uses Microsoft Office or LibreOffice installed on this PC; PDFBrick does not include them. Workflow Studio needs them too for Word and PowerPoint files.'); } },
+  { get title() { return t('Office files'); }, kinds: /^(Word|PowerPoint|Excel)/, get text() { return t('Saving back keeps what is not edited here: tracked changes, comments, charts, pivot tables, animations and macros. SmartArt is shown but not edited, and macros never run.'); } },
+  { get title() { return t('Office to PDF'); }, kinds: /^(Word|PowerPoint)/, get text() { return t('Uses Office or LibreOffice when the PC has them; otherwise PDFBrick lays out .docx, .pptx and .xlsx itself. Older formats (.doc, .ppt, .xls) still need Office.'); } },
   { get title() { return t('Certificate signing'); }, get text() { return t('Signs with RSA certificates in .p12 or .pfx files (elliptic-curve ones can be checked, not used to sign). No trusted timestamp is added, and no list of trusted authorities is kept: a check says who issued a certificate, and you judge whether to trust it.'); } },
   { get title() { return t('Watched folders'); }, get text() { return t('Run only while PDFBrick is open, in the desktop app.'); } },
   { get title() { return t('Accessibility'); }, get text() { return t('Check accessibility finds problems; it cannot add tags. Fix those where the file was made.'); } },
   { get title() { return t('Edit PDF text'); }, get text() { return t('Changed text covers the old line with an editable copy. The old text stays in the file until you use Redact.'); } },
   { get title() { return t('Page tools and drawings'); }, get text() { return t('Rotating, removing or reordering pages first flattens editable drawings and text boxes into the pages (PDFBrick asks). Undo brings them back until you close the file.'); } },
   { get title() { return t('5G core captures (SBI)'); }, get text() { return t('Only unencrypted HTTP/2 can be read; SBI over TLS shows as TCP. A connection whose start is not in the capture shows "headers not readable" until new headers arrive.'); } },
-  { get title() { return t('MOBI ebooks'); }, kinds: /^MOBI/, get text() { return t('DRM-locked books cannot be opened.'); } },
+  { get title() { return t('MOBI ebooks'); }, kinds: /^MOBI/, get text() { return t('DRM-locked books, and Kindle books packed with HUFF/CDIC, cannot be opened.'); } },
   { get title() { return t('Mail'); }, kinds: /^Mail/, get text() { return t('Messages open without scripts, links or remote pictures.'); } },
   { get title() { return t('Medical images'); }, kinds: /DICOM/, get text() { return t('For looking at, not for diagnosis.'); } },
 ];

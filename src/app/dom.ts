@@ -2,10 +2,34 @@
 import { ALL_EXTS, BY_CONTENT } from '../formats/registry';
 import { onToolPage, forToolPage } from './tool-page-words';
 import { t } from '../i18n/i18n';
+import { heldBack } from './toast-hold';
 export const esc = (s: unknown) =>
   String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]!));
 
 export const $ = <T extends Element = HTMLElement>(sel: string, root: ParentNode = document) => root.querySelector<T>(sel);
+
+/* how each open pop-up menu is put away, so a menu opened in its place takes the old one's listeners with it */
+const menuClosers = new WeakMap<Element, () => void>();
+/** A pop-up menu `m` is opening: the menus open now under `selector` are put away by their own `quiet` close (their
+ *  outside-click and key listeners removed, focus left where it is) rather than only taken off the page, where their
+ *  listeners would stay until the next click and then move focus back to their old button. `quiet` is kept for the
+ *  menu that replaces this one. */
+export function replaceMenu(selector: string, m: Element, quiet: () => void) {
+  for (const old of document.querySelectorAll(selector)) {
+    if (old === m) continue;
+    const close = menuClosers.get(old);
+    if (close) close(); else old.remove();
+  }
+  menuClosers.set(m, quiet);
+}
+
+/** Draws a strip of tabs again without losing its scroll, and brings its selected tab into view (the strip has no scroll bar). */
+export function redrawStrip(strip: HTMLElement, html: string) {
+  const x = strip.scrollLeft;
+  strip.innerHTML = html;
+  strip.scrollLeft = x;
+  strip.querySelector<HTMLElement>('[aria-selected="true"]')?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
+}
 
 /** The last few problems PDFBrick showed, for Report a problem (only if the person ticks to include them). */
 export const recentProblems: string[] = [];
@@ -15,6 +39,8 @@ const MAX_TOASTS = 4;
 
 export function toast(message: string, kind: 'ok' | 'bad' = 'ok', action?: { label: string; run: () => void }) {
   if (onToolPage()) { message = forToolPage(message); if (!message) return; }
+  /* an import's own "opened" line waits to be joined to the import's closing line (toast-hold.ts) */
+  if (kind === 'ok' && !action && heldBack(message)) return;
   if (kind === 'bad') { recentProblems.push(`${new Date().toISOString().slice(11, 19)} ${message}`); if (recentProblems.length > 8) recentProblems.shift(); }
   let box = $('.toasts');
   if (!box) { box = document.createElement('div'); box.className = 'toasts'; box.setAttribute('role', 'status'); document.body.append(box); }

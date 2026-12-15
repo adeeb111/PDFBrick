@@ -1,7 +1,7 @@
 // The site's own script (kept out of the page so the page's security policy allows only scripts from this site).
 (() => {
   const wall = document.getElementById('wall');
-  const item = (li, href) => ({ id: li.dataset.id, name: li.querySelector('span').textContent, icon: li.querySelector('svg').outerHTML, d: li.dataset.d, k: li.dataset.k, g: li.dataset.g, href: href ?? li.querySelector('a').getAttribute('href') });
+  const item = (li, href) => ({ id: li.dataset.id, name: li.querySelector('span').textContent, icon: li.querySelector('svg').outerHTML, d: li.dataset.d, s: li.dataset.s, k: li.dataset.k, g: li.dataset.g, href: href ?? li.querySelector('a').getAttribute('href') });
   // the app's own parts (Write, Draw, Templates...) first, then the PDF tools
   const parts = [...document.querySelectorAll('#feats li')].map(li => item(li));
   const tools = [...wall.querySelectorAll('li.brick')].map(li => item(li, `app/#tool=${li.dataset.id}`));
@@ -11,17 +11,24 @@
   tools.sort((a, b) => rank(a) - rank(b));
   tools.unshift(...parts);
   const search = document.getElementById('tq'), none = document.querySelector('.hero-tools .none');
-  // on a phone the examples do not fit and were cut mid-word: just "Search 79 tools" there
+  // on a phone the examples do not fit and were cut mid-word: just "Search … tools" there
   const fullHint = search.placeholder, narrow = matchMedia('(max-width: 560px)');
   const hint = () => { search.placeholder = narrow.matches ? fullHint.replace(/:.*$/, '') : fullHint; };
   hint(); narrow.addEventListener('change', hint);
   let words = [];
   const Q = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.6.3-1 .8-1 1.5v.7M12 17h.01"/></svg>';
   const attr = x => x.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
-  // a tool's line on its card: the first sentence of what it does
+  // a tool's line on its card: its short line (scripts/site-cards.ts), else the first sentence of what it does
   const line = d => (d.match(/^.*?[.!?](\s|$)/) || [d])[0].trim();
-  const card = t => `<li><a class="tcard" href="${t.href}"><span class="ti">${t.icon}</span><b>${t.name}</b><small>${attr(line(t.d))}</small></a></li>`;
-  let chip = '';
+  const card = t => `<li><a class="tcard" href="${t.href}"><span class="ti">${t.icon}</span><b>${t.name}</b><small>${attr(t.s || line(t.d))}</small></a></li>`;
+  /* the short wall: half the app's own parts, half the everyday PDF jobs */
+  const TASTE = ['pdf', 'write', 'sheets', 'slides', 'draw', 'scan', 'merge', 'split', 'compress', 'pdf-to-word', 'office-to-pdf', 'sign'];
+  let chip = '', open = false;
+  wall.addEventListener('click', e => {
+    if (!e.target.closest('.tmore')) return;
+    open = true; build();
+    const f = wall.querySelector('a.tcard'); if (f) f.focus({ preventScroll: true });
+  });
   function build() {
     const list = tools.filter(t => (!chip || t.g === chip) && words.every(w => `${t.name} ${t.d} ${t.k}`.toLowerCase().includes(w)));
     // a result whose name has the words comes before one that only mentions them (Sign before Inspect for "sign"),
@@ -29,7 +36,11 @@
     if (words.length) { const named = t => words.every(w => t.name.toLowerCase().includes(w)) ? 0 : 1; list.sort((a, b) => named(a) - named(b)); }
     none.hidden = list.length > 0;
     const cnt = document.getElementById('tcount'); if (cnt) cnt.textContent = words.length || chip ? `${list.length} tool${list.length === 1 ? '' : 's'}` : '';
-    wall.innerHTML = `<ul class="tgrid" aria-label="Tools">${list.map(card).join('')}</ul>`;
+    /* with no search and no chip, the wall is a short taste: the first 12, then one button for the rest */
+    const short = !open && !words.length && !chip;
+    const shown = short ? TASTE.map(id => list.find(t => t.id === id)).filter(Boolean) : list;
+    wall.innerHTML = `<ul class="tgrid" aria-label="Tools">${shown.map(card).join('')}</ul>`
+      + (short ? '<button type="button" class="tmore">Show all tools</button>' : '');
     if (words.length) showFirst();
   }
   /* on a phone the Download button and the chips push the results below the fold (and under the keyboard): bring
@@ -93,8 +104,3 @@
   addEventListener('keydown', e => { if (e.key === 'Escape') hide(); });
   addEventListener('scroll', hide, { passive: true });
 })();
-
-// the page keeps working without internet once it has been opened (the app under /app/ has its own worker). Browsers
-// allow a worker on https and on this computer (localhost) only; where one cannot start, the page simply needs the
-// internet, which it does anyway the first time, so a failure is noted in the console and nothing more.
-if ('serviceWorker' in navigator && isSecureContext) navigator.serviceWorker.register('sw.js', { scope: './' }).catch(e => console.warn('No offline copy of this page:', e));

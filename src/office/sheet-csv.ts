@@ -1,0 +1,44 @@
+// Saving a workbook back into the CSV or TSV file it was opened from (Save, Ctrl+S). Such a file holds the values of
+// one sheet and nothing else, so what else the workbook has is named before it is left out, and the file keeps its own
+// separator, decimal mark and byte order mark, so the program that reads it next sees the same kind of file.
+
+import type { Sheet } from './sheet-io';
+import { readText } from '../formats/registry';
+import { guessSeparator, toDelimited } from './delimited';
+import { t, currentLang } from '../i18n/i18n';
+
+/** What saving sheet `at` of `book` as a CSV leaves out, in the chosen language: none is an empty list. */
+export function csvLosses(book: Sheet[], at: number): string[] {
+  const s = book[at], out: string[] = [];
+  if (book.length > 1) out.push(t('the other sheets'));
+  /* text that starts with = (kept as text, as a CSV's is) is not a formula */
+  if ([...s.cells].some(([k, v]) => v.startsWith('=') && s.styles.get(k)?.fmt !== 'text')) out.push(t('formulas (their results are kept)'));
+  /* a number format is not a loss: the value is written as it shows (a date as a date) */
+  const looks = [...s.styles.values()].some(st => st.b || st.i || st.u || st.s || st.color || st.fill || st.bd || st.font || st.size || st.align || st.wrap);
+  if (looks || s.cf?.length || s.tables?.length || s.valid?.length) out.push(t('formatting'));
+  if (s.merges?.length) out.push(t('merged cells'));
+  if (s.charts?.length || s.sparks?.length || s.art?.length || s.pivots?.length) out.push(t('charts and pictures'));
+  return out;
+}
+
+/** A list in the chosen language's own way ("a, b and c" in English, without the comma before "and"). */
+export function joinList(l: string[]): string {
+  if (currentLang() !== 'en') return new Intl.ListFormat(currentLang(), { type: 'conjunction' }).format(l);
+  return l.length < 2 ? l.join('') : `${l.slice(0, -1).join(', ')} and ${l.at(-1)}`;
+}
+
+/** How the file it came from is written: its separator, and whether it starts with a byte order mark. It is written
+ *  back as UTF-8; one that was in another encoding (Windows text, UTF-16) gets the mark, so Excel reads its accented
+ *  letters right. */
+export function csvShape(bytes: Uint8Array, name: string): { sep: string; bom: boolean } {
+  const { text, enc } = readText(bytes);
+  const bom = (bytes[0] === 0xef && bytes[1] === 0xbb && bytes[2] === 0xbf) || enc !== 'utf-8';
+  return { sep: guessSeparator(text, name), bom };
+}
+
+/** The rows as the file's bytes, in its own shape. A file with ; between fields uses the decimal comma (Excel in much
+ *  of Europe): the numbers read from it as 1.25 go back as 1,25. */
+export function csvFileBytes(rows: string[][], shape: { sep: string; bom: boolean }): Uint8Array {
+  const out = shape.sep === ';' ? rows.map(r => r.map(v => (/^-?\d+\.\d+$/.test(v) ? v.replace('.', ',') : v))) : rows;
+  return new TextEncoder().encode((shape.bom ? '﻿' : '') + toDelimited(out, shape.sep));
+}

@@ -11,7 +11,7 @@ import { toolById } from '../tools/registry';
 import { PAGE_SHAPE_TOOLS as PAGE_SHAPE } from '../app/pageshape';
 
 /** Tools that are a window to work in (drag, place, compare side by side), not a step to script. */
-export const INTERACTIVE = new Set(['form-studio', 'organize', 'screenshots', 'workflow', 'redact', 'compare', 'annotate', 'sign', 'compare-forms', 'fill-many', 'factory', 'print-files', 'photo-map', 'crop']);
+export const INTERACTIVE = new Set(['form-studio', 'organize', 'screenshots', 'workflow', 'redact', 'compare', 'annotate', 'sign', 'compare-forms', 'fill-many', 'form-data', 'factory', 'print-files', 'photo-map', 'crop']);
 
 export interface Output { name: string; bytes: Uint8Array; type?: string }
 export interface Result {
@@ -154,7 +154,7 @@ export const SETTINGS = { wait: 8000 };
  *  tool still does through its context fails, so a slow tool left running changes, opens or keeps nothing. Throws
  *  when the settings could not be found (a slow tool, or one that cannot start on this file), which is not the same
  *  as a tool with no settings (an empty list). */
-export async function settingsOf(toolId: string, docId: string | null): Promise<Field[][]> {
+async function lookUp(toolId: string, docId: string | null): Promise<Field[][]> {
   const def = toolById(toolId); if (!def?.load) throw new Error(`no tool called ${toolId}`);
   parse ??= await import('../app/form');
   const tool = await def.load();
@@ -207,8 +207,12 @@ function context(docId: string | null, o: Options, r: Result, onForm?: (f: Field
       const out: FormValues = {};
       for (const f of fields) {
         if (f.k === 'note') continue;
-        const key = keysOf(f).find(k => o.flags.has(k));
-        if (key) used.add(key);
+        // a setting may be given by either of its names (--quality, --picture-quality); both count as used, and two
+        // different values for the one setting are a mistake, said rather than one picked
+        const given = keysOf(f).filter(k => o.flags.has(k));
+        for (const k of given) used.add(k);
+        if (new Set(given.map(k => o.flags.get(k))).size > 1) throw new UnknownSetting(`${given.map(k => `--${k}`).join(' and ')}: the same setting, given two different values`);
+        const key = given[0];
         out[f.id] = value(f, key ? o.flags.get(key) : undefined);
       }
       // a flag no field takes is a typing mistake: said, not ignored
@@ -235,9 +239,16 @@ function context(docId: string | null, o: Options, r: Result, onForm?: (f: Field
   } as ToolContext);
 }
 
+/* Questions are answered in one place for the whole app, so runs take turns: one in another Terminal pane waits for this
+   one, and neither answers the other's questions. */
+let turn: Promise<unknown> = Promise.resolve();
+function inTurn<T>(f: () => Promise<T>): Promise<T> { const p = turn.then(f); turn = p.catch(() => undefined); return p; }
+export const settingsOf = (toolId: string, docId: string | null) => inTurn(() => lookUp(toolId, docId));
+export const runUnattended = (toolId: string, docId: string | null, o: Options) => inTurn(() => runNow(toolId, docId, o));
+
 /** Runs a tool on an open document (or none), with settings from flags. The document keeps any change, as in the
  *  app (Undo brings it back); what the tool makes is returned, not opened. */
-export async function runUnattended(toolId: string, docId: string | null, o: Options): Promise<Result> {
+async function runNow(toolId: string, docId: string | null, o: Options): Promise<Result> {
   const def = toolById(toolId);
   if (!def?.load) throw new Error(`no tool called ${toolId}`);
   if (INTERACTIVE.has(toolId)) throw new Error(`${def.label} is a window to work in, not a step to script: open it with tool ${toolId}`);

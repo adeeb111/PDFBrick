@@ -4,11 +4,13 @@ import { state, controller, renderer, refresh, type SearchHit } from '../app/sta
 import { switchDoc } from '../app/actions';
 import { scrollToPage, revealActiveHit } from '../workspaces/home';
 import { drawings } from '../draw/store';
-import { drawingTexts } from '../draw/features';
-import { SPLIT, joinedWithMap } from './split-words';
+import { SPLIT, HYPHEN_BREAK, joinedWithMap, crossesSplit } from './split-words';
 import { t as tr } from '../i18n/i18n';
+import { CAREFUL, carefulLines, linesPlaced } from '../text/page-text';
 
 let runId = 0;
+/** The files the results shown (or being found) cover. */
+const covered = new Set<string>();
 const MAX_HITS = 2000;
 const MAX_REGEX_MS = 4000;
 
@@ -19,6 +21,7 @@ export async function runSearch(only?: string) {
   if (s.scope && !controller.list().some(d => d.id === s.scope)) s.scope = null;
   if (s.scope && only && only !== s.scope) return;
   const my = ++runId;
+  if (only) covered.add(only); else { covered.clear(); for (const d of controller.list()) if (!s.scope || d.id === s.scope) covered.add(d.id); }
   const kept = only ? s.hits.filter(h => h.docId !== only) : [];
   s.open = true; s.error = ''; s.hits = []; s.active = -1;
   /* the status bar too: the last search's "1 of 31 hits" goes while this one runs (PDFCORE-3) */
@@ -59,7 +62,7 @@ export async function runSearch(only?: string) {
         let from = j.at[i];
         for (let k = i; k < i + len; k++) {
           const end = k + 1 < i + len ? j.at[k + 1] : j.at[k] + 1;
-          if (k + 1 < i + len && !raw.slice(j.at[k] + 1, end).includes(SPLIT)) continue;
+          if (k + 1 < i + len && !/[\uFFFE-]/.test(raw.slice(j.at[k] + 1, end))) continue;
           rects.push(...await rectsAt(raw, from, j.at[k] + 1, p));
           from = end;
         }
@@ -89,12 +92,33 @@ export async function runSearch(only?: string) {
         const plainRe = new RegExp(s.wholeWord ? `(?<![\\p{L}\\p{N}_])${esc(s.query)}(?![\\p{L}\\p{N}_])` : esc(s.query), s.matchCase ? 'gu' : 'giu');
         for (let p = 0; p < rev.pageCount && hits.length + mine.length < MAX_HITS; p++) {
           const raw = await renderer.pageText(d.id, p).catch(() => '');
-          if (!raw.includes(SPLIT)) continue;
-          const j = joinedWithMap(raw);
+          /* a split is the engine's marker or a plain "-" at a line end inside a word (round 3, H9-25) */
+          if (!raw.includes(SPLIT) && !HYPHEN_BREAK.test(raw)) continue;
+          const j = joinedWithMap(raw, true);
           for (const m of j.text.matchAll(plainRe)) {
             const i = m.index ?? 0;
-            if (!raw.slice(j.at[i], j.at[i + m[0].length - 1]).includes(SPLIT)) continue;
+            if (!crossesSplit(raw.slice(j.at[i], j.at[i + m[0].length - 1] + 1))) continue;
             mine.push(await hitAt(raw, j, i, m[0].length, p));
+          }
+        }
+        /* pages in the Indic scripts, Burmese and Khmer: the engine's text can repeat parts of words, so a word is
+           looked for in the lines read letter by letter, and its box is its share of the line's */
+        if (CAREFUL.test(s.query)) for (let p = 0; p < rev.pageCount && hits.length + mine.length < MAX_HITS; p++) {
+          const raw = await renderer.pageText(d.id, p).catch(() => '');
+          if (!CAREFUL.test(raw)) continue;
+          const lines = await carefulLines(d.id, p);
+          if (!lines) continue;
+          const found = lines.flatMap(l => [...l.text.matchAll(plainRe)].map(m => ({ l, i: m.index ?? 0, n: m[0].length })));
+          if (!found.length) continue;
+          /* (the engine's finds in these same places go; one anywhere else on the page stays) */
+          const boxOf = ({ l, i, n }: typeof found[number]) => { const len = Math.max(1, l.text.length); return { x: l.x + (l.w * i) / len, y: l.y, w: (l.w * n) / len, h: l.h }; };
+          const lineAt = (r: { x: number; y: number; w: number; h: number }) => found.some(({ l }) => { const cx = r.x + r.w / 2, cy = r.y + r.h / 2; return cx > l.x - 2 && cx < l.x + l.w + 2 && cy > l.y - 2 && cy < l.y + l.h + 2; });
+          for (let k = mine.length - 1; k >= 0; k--) if (mine[k].page === p && (!mine[k].rects.length || mine[k].rects.some(lineAt))) mine.splice(k, 1);
+          const { text: all, at: starts } = linesPlaced(lines);
+          for (const f of found) {
+            const { l, i, n } = f, at = (starts.get(l) ?? 0) - (l.text.length - l.text.trimStart().length);
+            mine.push({ docId: d.id, page: p, before: words(all.slice(Math.max(0, at + i - 60), at + i), -5), match: l.text.slice(i, i + n), after: words(all.slice(at + i + n, at + i + n + 60), 5),
+              rects: [boxOf(f)] });
           }
         }
         mine.sort((a, b) => a.page - b.page);
@@ -103,7 +127,9 @@ export async function runSearch(only?: string) {
       // words in PDFBrick drawings (box names, fields, line labels, notes, table cells) are searched too
       const plain = re ?? new RegExp(s.wholeWord ? `(?<![\\p{L}\\p{N}_])${esc(s.query)}(?![\\p{L}\\p{N}_])` : esc(s.query), (s.matchCase ? 'g' : 'gi') + (s.wholeWord ? 'u' : ''));
       // (once a drawing is in the PDF its words are PDF text, found above, so only unsaved drawings are added)
-      if (drawings.isDirty(d.id)) for (const [pg, dp] of drawings.allPages(d.id)) for (const t of drawingTexts(dp)) {
+      /* (draw/features is loaded only then: it is not needed at startup) */
+      const drawingTexts = drawings.isDirty(d.id) ? (await import('../draw/features')).drawingTexts : null;
+      if (drawingTexts) for (const [pg, dp] of drawings.allPages(d.id)) for (const t of drawingTexts(dp)) {
         if (hits.length >= MAX_HITS) break;
         // every match in the text, not only the first
         for (const m of t.text.matchAll(new RegExp(plain.source, plain.flags.includes('g') ? plain.flags : plain.flags + 'g'))) {
@@ -123,6 +149,24 @@ export async function runSearch(only?: string) {
   s.hits = hits; s.running = false; s.at = undefined;
   if (hits.length) s.active = 0;
   refresh('search', 'status');
+}
+
+/** Closes the search results (Escape, wherever the focus is, or the panel's close button): a search still running is
+ *  stopped, so its results never open the panel again when it finishes. */
+export function closeSearch() {
+  runId++;
+  Object.assign(state.search, { open: false, hits: [], active: -1, running: false, error: '', at: undefined });
+  refresh('search', 'pages', 'status');
+}
+
+/** Another file is shown: results of a search in one file go with that file, and a search of every open file takes in
+ *  one opened since. */
+export function followFile() {
+  const s = state.search, id = state.activeDoc;
+  if (!s.open || !s.query.trim() || !id) return;
+  if (s.scope && s.scope !== id) { runId++; Object.assign(s, { open: false, hits: [], active: -1, running: false, error: '', at: undefined }); refresh('search', 'pages', 'status'); return; }
+  /* (while a search runs its hits are not there yet to be kept, so it starts again) */
+  if (!covered.has(id)) void runSearch(s.running ? undefined : id);
 }
 
 const esc = (q: string) => q.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');

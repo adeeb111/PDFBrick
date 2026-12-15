@@ -78,13 +78,15 @@ function graphml(top: El): Graph {
   for (const one of graphs) { totalNodes += all(one, 'node', [], Infinity).length; totalEdges += all(one, 'edge', [], Infinity).length; }
   for (const [gi, one] of graphs.entries()) {
     const own = all(one, 'node').map(n => n.attrs.id).filter(Boolean);
-    const pre = own.some(id => seen.has(id)) ? `${gi + 1}:` : '';
+    const pre = own.some(id => seen.has(id)) ? `${gi + 1}:` : '', mine = new Set(own);
     own.forEach(id => seen.add(id));
+    /* an edge end takes this graph's prefix only when it names one of this graph's nodes: edges may join graphs */
+    const end = (id: string | undefined) => (id ? (pre && mine.has(id) ? pre + id : id) : '');
     nodes.push(...all(one, 'node', [], GRAPH_MAX + 1 - nodes.length).map(n => {
       const d = data(n, nodeDef), geo = all(n, 'Geometry')[0];
       return { id: n.attrs.id ? pre + n.attrs.id : '', label: d.label || d.name || d.title || n.attrs.id, group: d.group || d.type || d.kind, x: geo ? Number(geo.attrs.x) : undefined, y: geo ? Number(geo.attrs.y) : undefined };
     }).filter(n => n.id));
-    edges.push(...all(one, 'edge', [], GRAPH_MAX * 4 + 1 - edges.length).map(e => ({ a: e.attrs.source ? pre + e.attrs.source : '', b: e.attrs.target ? pre + e.attrs.target : '', label: (() => { const d = data(e, edgeDef); return d.label || d.name || d.weight || ''; })(), directed: e.attrs.directed === 'true' ? true : e.attrs.directed === 'false' ? false : undefined })).filter(e => e.a && e.b));
+    edges.push(...all(one, 'edge', [], GRAPH_MAX * 4 + 1 - edges.length).map(e => ({ a: end(e.attrs.source), b: end(e.attrs.target), label: (() => { const d = data(e, edgeDef); return d.label || d.name || d.weight || ''; })(), directed: e.attrs.directed === 'true' ? true : e.attrs.directed === 'false' ? false : undefined })).filter(e => e.a && e.b));
     if (nodes.length > GRAPH_MAX && edges.length > GRAPH_MAX * 4) break;
   }
   return { nodes, edges, directed: g.attrs.edgedefault !== 'undirected', kind: 'GraphML', more: graphs.length > 1 ? graphs.length - 1 : undefined, totalNodes, totalEdges };
@@ -99,7 +101,7 @@ function gexf(top: El): Graph {
   }).filter(n => n.id);
   // an edge without a label shows its weight, as GraphML edges do
   const edges = all(g, 'edge', [], GRAPH_MAX * 4 + 1).map(e => ({ a: e.attrs.source, b: e.attrs.target, label: e.attrs.label || e.attrs.weight || '', directed: e.attrs.type === 'directed' ? true : e.attrs.type === 'undirected' ? false : undefined })).filter(e => e.a && e.b);
-  return { nodes, edges, directed: g.attrs.defaultedgetype !== 'undirected', kind: 'GEXF', totalNodes: all(g, 'node', [], Infinity).length, totalEdges: all(g, 'edge', [], Infinity).length };
+  return { nodes, edges, directed: g.attrs.defaultedgetype === 'directed', kind: 'GEXF', totalNodes: all(g, 'node', [], Infinity).length, totalEdges: all(g, 'edge', [], Infinity).length };
 }
 
 // ---------------------------------------------------------------- OPML
@@ -126,20 +128,23 @@ export interface Person { id: string; name: string; sex: string; born: string; p
 export interface Family { id: string; husb: string; wife: string; kids: string[]; married: string }
 export function readGedcom(src: string): { people: Person[]; families: Family[]; source: string; cut?: boolean } {
   const people = new Map<string, Person>(), families = new Map<string, Family>();
-  let cur: Person | Family | null = null, l1 = '', source = '', named = false;
+  let cur: Person | Family | null = null, l1 = '', l2 = '', source = '', named = false;
+  /* two records that share one @id@ are both kept (the second is not written over the first) */
+  const slot = (m: Map<string, unknown>, id: string) => (m.has(id) ? `${id}\u0000${m.size}` : id);
   const lines = src.replace(/^﻿/, '').split(/\r\n?|\n/);
   if (!/^\s*0\s+HEAD/i.test(lines.find(l => l.trim()) ?? '')) throw new Error(t('it is not a GEDCOM file (it should start with 0 HEAD)'));
   for (const line of lines) {
     const m = /^\s*(\d+)\s+(?:(@[^@]+@)\s+)?(\S+)(?:\s(.*))?$/.exec(line); if (!m) continue;
     const lvl = Number(m[1]), xref = m[2], tag = m[3].toUpperCase(), val = (m[4] ?? '').trim();
     if (lvl === 0) {
-      cur = null; l1 = '';
-      if (tag === 'INDI' && xref) { cur = { id: xref, name: '', sex: '', born: '', place: '', died: '', famc: [], fams: [] }; people.set(xref, cur); }
-      else if (tag === 'FAM' && xref) { if (families.size >= 100_000) throw new Error(t('it holds more than 100,000 families, more than this opens')); cur = { id: xref, husb: '', wife: '', kids: [], married: '' }; families.set(xref, cur); }
+      cur = null; l1 = ''; l2 = '';
+      if (tag === 'INDI' && xref) { cur = { id: xref, name: '', sex: '', born: '', place: '', died: '', famc: [], fams: [] }; people.set(slot(people, xref), cur); }
+      else if (tag === 'FAM' && xref) { if (families.size >= 100_000) throw new Error(t('it holds more than 100,000 families, more than this opens')); cur = { id: xref, husb: '', wife: '', kids: [], married: '' }; families.set(slot(families, xref), cur); }
       if (people.size > 100_000) throw new Error(t('it has more than 100,000 people, too many to open here'));
       continue;
     }
-    if (lvl === 1) { l1 = tag; if (tag === 'NAME') named = false; }
+    if (lvl === 1) { l1 = tag; l2 = ''; if (tag === 'NAME') named = false; }
+    if (lvl === 2) l2 = tag;
     if (lvl === 1 && tag === 'SOUR' && !cur) source = val;
     if (!cur) continue;
     if ('sex' in cur) {
@@ -151,6 +156,7 @@ export function readGedcom(src: string): { people: Person[]; families: Family[];
       else if (lvl === 1 && tag === 'FAMS') cur.fams.push(val);
       else if (lvl === 2 && tag === 'DATE' && l1 === 'BIRT') cur.born = val;
       else if (lvl === 2 && tag === 'PLAC' && l1 === 'BIRT') cur.place = val;
+      else if (lvl === 3 && (tag === 'CONC' || tag === 'CONT') && l1 === 'BIRT' && l2 === 'PLAC') cur.place = `${cur.place}${tag === 'CONT' ? ' ' : ''}${val}`;
       else if (lvl === 2 && tag === 'DATE' && l1 === 'DEAT') cur.died = val;
       else if (lvl === 1 && tag === 'DEAT' && val === 'Y' && !cur.died) cur.died = 'yes';
     } else {
@@ -199,6 +205,8 @@ export function readCamt(src: string): Camt {
     const t = s.trim().replace(/[\s  ']/g, '');
     if (/^\d{1,3}(\.\d{3})+,\d+$/.test(t)) return t.replace(/\./g, '').replace(',', '.');
     if (/^\d{1,3}(,\d{3})+(\.\d+)?$/.test(t)) return t.replace(/,/g, '');
+    /* Indian grouping: 1,23,456.78 */
+    if (/^\d{1,2}(,\d{2})*,\d{3}(\.\d+)?$/.test(t)) return t.replace(/,/g, '');
     return t.replace(/^(\d+),(\d+)$/, '$1.$2');
   };
   const amount = (e: El | undefined) => { const t = plainAmount(text(e, 'Amt')), d = text(e, 'CdtDbtInd'); if (!/^\d+(\.\d+)?$/.test(t) || (d !== 'DBIT' && d !== 'CRDT')) return null; return d === 'DBIT' ? `-${t}` : t; };

@@ -1,7 +1,7 @@
 // A page colour (Adeeb 2026-11-29): a full-page fill put first in each page's content, so it sits under everything
 // (the page's own text, a watermark, PDFBrick's drawings). The fills it adds are listed in the catalog, so changing
 // the colour replaces them and "White" removes them; printing can leave them out to save ink.
-import { PDFDocument, PDFName, PDFArray, PDFRef, PDFRawStream } from 'pdf-lib';
+import { PDFDocument, PDFName, PDFArray, PDFRef, PDFRawStream, type PDFPage, type PDFObject } from 'pdf-lib';
 import { OperationError } from './controller';
 import { t } from '../i18n/i18n';
 
@@ -11,6 +11,13 @@ export const PAGE_COLORS: [string, string][] = [
   ['#FBF6EC', 'Cream'], ['#F3F4F6', 'Light grey'], ['#EEF3FA', 'Light blue'], ['#EEF6EF', 'Light green'], ['#FBEFEC', 'Light rose'],
 ];
 
+/** A page's content streams as a plain list: /Contents may be one stream, a list, or a list kept as an object of its
+ *  own (a reference to the list), which must be read through, not nested inside a new list. */
+export function contentParts(doc: PDFDocument, page: PDFPage): PDFObject[] {
+  const c = page.node.get(PDFName.of('Contents')), v = c instanceof PDFRef ? doc.context.lookup(c) : c;
+  return v instanceof PDFArray ? v.asArray() : c ? [c] : [];
+}
+
 function strip(doc: PDFDocument) {
   const arr = doc.catalog.lookup(BG);
   if (!(arr instanceof PDFArray)) return;
@@ -19,8 +26,10 @@ function strip(doc: PDFDocument) {
     const pageRef = items[k], streamRef = items[k + 1];
     if (!(pageRef instanceof PDFRef) || !(streamRef instanceof PDFRef)) continue;
     const page = doc.getPages().find(p => p.ref.toString() === pageRef.toString());
-    const contents = page?.node.get(PDFName.of('Contents'));
-    if (contents instanceof PDFArray) for (let j = contents.size() - 1; j >= 0; j--) { const x = contents.get(j); if (x instanceof PDFRef && x.toString() === streamRef.toString()) contents.remove(j); }
+    if (page) {
+      const parts = contentParts(doc, page), left = parts.filter(x => !(x instanceof PDFRef && x.toString() === streamRef.toString()));
+      if (left.length !== parts.length) page.node.set(PDFName.of('Contents'), doc.context.obj(left));
+    }
     doc.context.delete(streamRef);
   }
   doc.catalog.delete(BG);
@@ -40,9 +49,7 @@ export function setPageColor(doc: PDFDocument, color: string | null) {
     const b = page.getMediaBox();
     const body = `q ${rgb} rg ${b.x} ${b.y} ${b.width} ${b.height} re f Q\n`;
     const ref = doc.context.register(PDFRawStream.of(doc.context.obj({}), new TextEncoder().encode(body)));
-    const c = page.node.get(PDFName.of('Contents'));
-    if (c instanceof PDFArray) c.insert(0, ref);
-    else page.node.set(PDFName.of('Contents'), doc.context.obj(c ? [ref, c] : [ref]));
+    page.node.set(PDFName.of('Contents'), doc.context.obj([ref, ...contentParts(doc, page)]));
     pairs.push(page.ref, ref);
   }
   doc.catalog.set(BG, doc.context.obj(pairs));

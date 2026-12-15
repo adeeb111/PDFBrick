@@ -23,7 +23,7 @@ for (const part of arg.split(';')) {
   if (!S.controller.list().some(d => d.name === file + '.pdf')) await openPaths([T + file + '.pdf']);
   const id = S.controller.list().find(d => d.name === file + '.pdf').id;
   for (const tool of tools.split(',')) {
-    for (const d of S.controller.list()) if (d.id !== id && !/^(bill|book|scan|form|locked)\.pdf$/.test(d.name)) await A.closeDoc(d.id);
+    for (const d of S.controller.list()) if (d.id !== id && !/^(bill|book|scan|form|locked)\.pdf$/.test(d.name)) await closeQuiet(A, d.id);
     A.switchDoc(id); S.state.workspace = 'tools'; S.state.currentPage = 0; S.state.selection = []; S.refresh('chrome', 'workspace'); await frames(3);
     errs(); __outs.length = 0; if (window.__native) __native.length = 0;
     const rev0 = S.controller.current(id), before = await info(rev0.bytes), docs0 = new Set(S.controller.list().map(d => d.id)), tb = $$('.toast').length;

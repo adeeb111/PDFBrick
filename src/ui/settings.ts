@@ -1,6 +1,6 @@
 export interface Prefs {
   theme: 'light' | 'dark' | 'system';
-  accent: 'brick' | 'blue' | 'teal' | 'violet' | 'graphite';
+  accent: 'graphite' | 'blue' | 'teal' | 'violet';
   density: 'comfortable' | 'compact';
   textSize: 100 | 115 | 130;
   motion: 'system' | 'reduced' | 'off';
@@ -26,16 +26,25 @@ export interface Prefs {
   /** The view (views.ts): what PDFBrick puts first for the work you do, and each view's packs as you left them. */
   view: string;
   viewPacks: Record<string, Partial<Record<string, 'on' | 'off'>>>;
+  /** Intelligence: no AI (the default), a model on this PC or network, or the person's own provider account. */
+  aiMode: 'offline' | 'local' | 'connected';
+  aiProvider: 'anthropic' | 'openai' | 'gemini' | 'custom';
+  /** the provider's model, the local model, their addresses ('' = the usual one) */
+  aiModel: string;
+  aiLocalModel: string;
+  aiLocalUrl: string;
+  aiCustomUrl: string;
 }
 
 const KEY = 'pdfbrick.prefs.v1', MIGRATED = 'pdfbrick.prefs.brick', THEME = 'pdfbrick.theme';
-export const DEFAULT_PREFS: Prefs = { theme: 'light', accent: 'brick', density: 'comfortable', textSize: 100, motion: 'system', pageBackground: 'grey', touch: 'auto', explorerMenu: 'on', lang: 'auto', openPdf: 'read', suggestions: 'on', undoMemory: 'normal', packNetwork: 'off', packDev: 'off', packOffice: 'off', packFinance: 'off', packMaps: 'off', packResearch: 'off', packMedia: 'off', view: 'everyday', viewPacks: {} };
+export const DEFAULT_PREFS: Prefs = { theme: 'light', accent: 'graphite', density: 'comfortable', textSize: 100, motion: 'system', pageBackground: 'grey', touch: 'auto', explorerMenu: 'on', lang: 'auto', openPdf: 'read', suggestions: 'on', undoMemory: 'normal', packNetwork: 'off', packDev: 'off', packOffice: 'off', packFinance: 'off', packMaps: 'off', packResearch: 'off', packMedia: 'off', view: 'everyday', viewPacks: {}, aiMode: 'offline', aiProvider: 'anthropic', aiModel: '', aiLocalModel: '', aiLocalUrl: '', aiCustomUrl: '' };
 
 /** The values each setting may take; a setting not listed here is a string (lang, view). */
 const ALLOWED: Partial<Record<keyof Prefs, readonly unknown[]>> = {
-  theme: ['light', 'dark', 'system'], accent: ['brick', 'blue', 'teal', 'violet', 'graphite'], density: ['comfortable', 'compact'],
+  theme: ['light', 'dark', 'system'], accent: ['graphite', 'blue', 'teal', 'violet'], density: ['comfortable', 'compact'],
   textSize: [100, 115, 130], motion: ['system', 'reduced', 'off'], pageBackground: ['grey', 'white', 'dark'], touch: ['auto', 'on', 'off'],
   openPdf: ['read', 'edit'], undoMemory: ['normal', 'low'],
+  aiMode: ['offline', 'local', 'connected'], aiProvider: ['anthropic', 'openai', 'gemini', 'custom'],
 };
 const ONOFF = ['on', 'off'];
 
@@ -68,12 +77,12 @@ export function loadPrefs(): Prefs {
   try {
     const raw = localStorage.getItem(KEY);
     if (raw) { try { p = cleanPrefs(JSON.parse(raw)); } catch { /* unreadable: the defaults */ } }
-    // once: the old defaults (blue, following the system) become the new ones (brick, light), so the app matches the
+    // once: the old defaults (blue, following the system) become the new ones (graphite, light), so the app matches the
     // website. Only for settings written by a version before the change: savePrefs marks its own, and a first start
     // has nothing to change, so a choice made in this version (Blue, Match Windows) is kept.
     if (!raw) localStorage.setItem(MIGRATED, '1');
     else if (localStorage.getItem(MIGRATED) !== '1') {
-      if (p.accent === 'blue') p.accent = 'brick';
+      if (p.accent === 'blue') p.accent = 'graphite';
       if (p.theme === 'system') p.theme = 'light';
       localStorage.setItem(MIGRATED, '1'); localStorage.setItem(KEY, JSON.stringify(p));
     }
@@ -123,8 +132,8 @@ export const OPTIONS: { key: keyof Prefs; label: string; hint: string; opts: Opt
   { key: 'motion', label: 'Animations', hint: 'Reduced keeps fades and drops movement.', opts: [{ v: 'system', label: 'Follow Windows' }, { v: 'reduced', label: 'Reduced' }, { v: 'off', label: 'Off' }] },
   { key: 'touch', label: 'Touch mode', hint: 'Bigger buttons for fingers. Auto turns it on on a touch screen.', opts: [{ v: 'auto', label: 'Auto' }, { v: 'on', label: 'On' }, { v: 'off', label: 'Off' }] },
   { key: 'openPdf', label: 'Opening a PDF', hint: 'Reading view is clean, with one Edit button for the tools. Editing view shows the tools straight away.', opts: [{ v: 'read', label: 'Reading view' }, { v: 'edit', label: 'Editing view' }] },
-  { key: 'explorerMenu', label: 'Right-click menu in File Explorer', hint: 'Open, Combine and Convert to PDF with PDFBrick. Windows 11 shows them under Show more options.', opts: [{ v: 'on', label: 'Show' }, { v: 'off', label: 'Hide' }] },
-  { key: 'suggestions', label: 'Suggestions after opening a file', hint: 'A strip with the next things people usually do with that kind of file: OCR for a scan, Redact or Compress for a PDF.', opts: [{ v: 'on', label: 'Show' }, { v: 'off', label: 'Hide' }] },
+  { key: 'explorerMenu', label: 'Right-click menu in File Explorer', hint: 'Open, Combine, Convert to PDF and Edit web pages with PDFBrick. Windows 11 shows them under Show more options.', opts: [{ v: 'on', label: 'Show' }, { v: 'off', label: 'Hide' }] },
+  { key: 'suggestions', label: 'Ask button', hint: 'Ask PDFBrick, on every screen: questions about your files, summaries of the open file, and suggestions for what you are doing. It opens only when you click it or press Ctrl+.; a dot says something is waiting.', opts: [{ v: 'on', label: 'Show' }, { v: 'off', label: 'Hide' }] },
   { key: 'pageBackground', label: 'Page background', hint: 'Behind the pages while reading.', opts: [{ v: 'grey', label: 'Grey' }, { v: 'white', label: 'White' }, { v: 'dark', label: 'Dark' }] },
 ];
 
@@ -140,8 +149,8 @@ export const PACKS: { key: 'packNetwork' | 'packDev' | 'packOffice' | 'packFinan
 ];
 
 export const ACCENTS: { v: Prefs['accent']; label: string; hex: string }[] = [
-  { v: 'brick', label: 'Brick', hex: '#A6321F' },   { v: 'blue', label: 'Blue', hex: '#1F5FD6' }, { v: 'teal', label: 'Teal', hex: '#0F7B74' },
-  { v: 'violet', label: 'Violet', hex: '#6B47D6' }, { v: 'graphite', label: 'Graphite', hex: '#3F4652' },
+  { v: 'graphite', label: 'Graphite', hex: '#1B1C1F' }, { v: 'blue', label: 'Blue', hex: '#1F5FD6' }, { v: 'teal', label: 'Teal', hex: '#0F7B74' },
+  { v: 'violet', label: 'Violet', hex: '#6B47D6' },
 ];
 
 /** The Light/Dark switch shared by the phone screens and the tool pages: flips the look, saves it for the website too. */

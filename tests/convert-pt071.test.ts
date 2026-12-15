@@ -114,8 +114,8 @@ describe('references and subtitles (PT-084 to PT-086)', () => {
   it('LaTeX accents and a corporate author', () => {
     const refs = P.bibtex(`@article{m1, author = {M{\\"u}ller, J{\\"o}rg and Garc{\\'\\i}a, Jos{\\'e}}, title = {{\\"U}ber die Theorie}, journal = {J}, year = 2021}
 @techreport{who, author = {{World Health Organization}}, title = {Global report}, institution = {Example}, year = {2020}}`);
-    expect(P.refLine(refs[0])).toBe('Müller, J., & García, J. (2021). Über die Theorie. J.');
-    expect(P.refLine(refs[1])).toBe('World Health Organization. (2020). Global report. Example.');
+    expect(refs[0]).toMatchObject({ authors: ['Müller, Jörg', 'García, José'], title: 'Über die Theorie', venue: 'J', year: '2021' });
+    expect(refs[1]).toMatchObject({ authors: ['World Health Organization'], corporate: ['World Health Organization'], title: 'Global report', venue: 'Example' });
     expect(P.latexText('\\c{c}a \\v s \\ss{} \\o')).toBe('ça š ß ø');
   });
   it('< and > in what is said stay; tags go', () => {

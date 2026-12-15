@@ -5,6 +5,7 @@
 
 import { PDFDocument } from 'pdf-lib';
 import { t } from '../i18n/i18n';
+import { withoutUnusedObjects } from './gc';
 
 export interface Operation {
   /** Short machine name, e.g. "rotate". */
@@ -14,6 +15,21 @@ export interface Operation {
   /** Pure transform: old bytes in, new bytes out. Must not mutate its input. `signal` is aborted when the change
    *  runs past its time limit: a long change checks it (stopIfAborted) between pages or pictures and stops. */
   run(bytes: Uint8Array, signal?: AbortSignal): Promise<Uint8Array>;
+  /** For a change that only removes or reorders pages: where each page goes (`[old] = new`, or -1 when removed), from
+   *  the page count before it. Drawings then move with their pages instead of being flattened first. */
+  pageMap?: (count: number) => number[];
+  /** The only pages this change can make look different (0-based), when it knows them (a drawing saved into its
+   *  pages): the page view then draws just those again. Left out, every page may have changed. */
+  touched?: number[];
+}
+
+/* changes that leave every page looking as it did */
+const SAME_LOOK = new Set(['attach', 'bookmarks', 'page-labels', 'metadata', 'properties', 'size-tidy', 'size-thumbs', 'size-attach']);
+/** The pages a change keeps, as [old, new], and how many pages it leaves; null for a change that may change the look. */
+function pairsOf(op: Operation, count: number): { pairs: [number, number][]; count: number } | null {
+  if (SAME_LOOK.has(op.kind)) return { pairs: [...Array(count).keys()].map(i => [i, i] as [number, number]), count };
+  if (op.pageMap) { const m = op.pageMap(count), pairs = m.map((j, i) => [i, j] as [number, number]).filter(([, j]) => j >= 0); return { pairs, count: new Set(pairs.map(p => p[1])).size }; }
+  return null;
 }
 
 export interface Revision {
@@ -24,6 +40,8 @@ export interface Revision {
   pageCount: number;
   /** Kept in the undo history whatever the budgets (the version a flatten keeps editable drawings against). */
   keep?: boolean;
+  /** The pages this version changed from the one before it, when the change knew them (Operation.touched). */
+  touched?: number[];
 }
 
 export interface OpenDocument {
@@ -34,6 +52,8 @@ export interface OpenDocument {
   cursor: number;
   /** Revision id that matches the file on disk; null if never saved. */
   savedRevisionId: number | null;
+  /** the revision it was opened as (trimmed away in a very large file) */
+  openedRevisionId?: number;
 }
 
 export interface ControllerLimits {
@@ -71,6 +91,10 @@ export class OperationError extends Error {}
  *  described as their file (the other wording is for a tool's result), with the parser's own detail kept to the
  *  console. */
 export async function validatePdf(bytes: Uint8Array, opening = false): Promise<number> {
+  return (await loadChecked(bytes, opening)).n;
+}
+
+async function loadChecked(bytes: Uint8Array, opening: boolean): Promise<{ doc: PDFDocument; n: number }> {
   if (bytes.byteLength < 8) throw new OperationError(opening ? (bytes.byteLength ? t('the PDF is damaged or cut short.') : t('the file is empty.')) : t('The result is empty.'));
   let doc: PDFDocument;
   try {
@@ -89,7 +113,17 @@ export async function validatePdf(bytes: Uint8Array, opening = false): Promise<n
     throw new OperationError(t('the PDF is damaged or cut short.'));
   }
   if (n < 1) throw new OperationError(opening ? t('the PDF has no pages (it may be damaged).') : t('The result has no pages.'));
-  return n;
+  return { doc, n };
+}
+
+/** A change's result (or a new document), checked as validatePdf does, with objects nothing points to dropped
+ *  (withoutUnusedObjects): an old form answer or a deleted page's content is not kept unseen in the file. */
+async function checkedAndTidy(bytes: Uint8Array, opening = false): Promise<{ bytes: Uint8Array; pageCount: number }> {
+  const { doc, n } = await loadChecked(bytes, opening);
+  const tidy = await withoutUnusedObjects(doc, bytes);
+  if (!tidy) return { bytes, pageCount: n };
+  /* (written again by pdf-lib: checked again, the way every kept revision is) */
+  return { bytes: tidy, pageCount: await validatePdf(tidy) };
 }
 
 function sameBytes(a: Uint8Array, b: Uint8Array) {
@@ -175,11 +209,13 @@ export class DocumentController {
   async open(name: string, bytes: Uint8Array, fromDisk = true): Promise<string> {
     // one limit wherever a file comes from (picker, recovery, project, terminal): larger ones would not fit in memory
     if (bytes.byteLength > MAX_OPEN_BYTES) throw new OperationError(t('{name} is larger than {mb} MB, more than PDFBrick can open.', { name, mb: Math.round(MAX_OPEN_BYTES / 1048576) }));
-    const copy = bytes.slice();
-    const pageCount = await validatePdf(copy, fromDisk);
+    /* a file from disk is kept as it is; a new one (a tool's copy, a crash copy) is tidied like a change */
+    let copy: Uint8Array = bytes.slice(), pageCount: number;
+    if (fromDisk) pageCount = await validatePdf(copy, true);
+    else ({ bytes: copy, pageCount } = await checkedAndTidy(copy));
     const id = `doc${this.nextDoc++}`;
     const rev: Revision = { id: this.nextRev++, label: t('Opened'), at: Date.now(), bytes: copy, pageCount };
-    this.docs.set(id, { id, name, revisions: [rev], cursor: 0, savedRevisionId: fromDisk ? rev.id : null });
+    this.docs.set(id, { id, name, revisions: [rev], cursor: 0, savedRevisionId: fromDisk ? rev.id : null, openedRevisionId: rev.id });
     this.emit({ type: 'opened', docId: id });
     return id;
   }
@@ -191,21 +227,39 @@ export class DocumentController {
   }
 
   /** Runs an operation on a copy, validates it, then commits it as one undo step. */
+  /** Changes whose result must look as before, page for page, are drawn and compared before they are kept (set by
+   *  the app, which has a page renderer; not in tests). */
+  private changeCheck: ((before: Uint8Array, after: Uint8Array, pages: number, pairs: [number, number][]) => Promise<string | null>) | null = null;
+  useChangeCheck(f: NonNullable<DocumentController['changeCheck']>) { this.changeCheck = f; }
+
   async apply(docId: string, op: Operation): Promise<Revision> {
     const d = this.get(docId);
     if (this.busy.has(docId)) throw new OperationError(t('Another change to this document is still running.'));
     this.busy.add(docId);
     try {
       const base = d.revisions[d.cursor];
-      // the change and the check of its result share one time limit. One that runs past it is abandoned: the document
+      // a change that runs past its time limit is abandoned: the document
       // is free again at once (undo, redo and other changes work), and whatever the runaway change ends with later is
       // thrown away, since it works on its own copy of the bytes
       // the abandoned change is also told to stop (its signal is aborted), so it does not compute on unseen
-      const { out, pageCount } = await withTimeout(async signal => {
-        const out = await op.run(base.bytes.slice(), signal);
+      const { out, pageCount, same } = await withTimeout(async signal => {
+        const made = await op.run(base.bytes.slice(), signal);
         stopIfAborted(signal);
-        return { out, pageCount: await validatePdf(out) };
+        /* a change that changes nothing stays that (no undo step), so it is neither checked nor written again */
+        if (sameBytes(made, base.bytes)) return { out: made, pageCount: base.pageCount, same: true };
+        const { bytes: out, pageCount } = await checkedAndTidy(made);
+        stopIfAborted(signal);
+        return { out, pageCount, same: out !== made && sameBytes(out, base.bytes) };
       }, this.limits.operationTimeoutMs, op.label, p => this.track(p));
+      /* checked before it is kept: a change that should leave the look alone (properties, bookmarks, attachments,
+         tidying) or only move or remove pages has each page it keeps drawn and compared with where it came from. The
+         check has its own time limit: one too slow to finish says nothing against the change */
+      const pairs = this.changeCheck && !same ? pairsOf(op, base.pageCount) : null;
+      if (pairs) {
+        let timer: ReturnType<typeof setTimeout> | undefined;
+        const why = await Promise.race([this.changeCheck!(base.bytes, out, pairs.count, pairs.pairs), new Promise<null>(r => { timer = setTimeout(() => r(null), Math.min(60_000, this.limits.operationTimeoutMs)); })]).finally(() => clearTimeout(timer));
+        if (why) throw new OperationError(t('{label}: checked before keeping it, and left as it was ({why}).', { label: op.label, why }));
+      }
       // The document may have been closed while the operation ran.
       if (!this.docs.has(docId)) throw new OperationError(t('The document was closed before the change finished.'));
       // undo and redo wait for a change to finish, but a change must never land on a different revision than the
@@ -213,8 +267,8 @@ export class DocumentController {
       if (d.revisions[d.cursor] !== base) throw new OperationError(t('The document changed while this was running, so it was not applied.'));
       // a change that changes nothing (a page moved up when it is already first, a file already compact, no margins
       // to trim) is no undo step and leaves the file saved
-      if (sameBytes(out, base.bytes)) return base;
-      const rev: Revision = { id: this.nextRev++, label: op.label, at: Date.now(), bytes: out, pageCount };
+      if (same) return base;
+      const rev: Revision = { id: this.nextRev++, label: op.label, at: Date.now(), bytes: out, pageCount, ...(op.touched ? { touched: op.touched } : {}) };
       d.revisions = d.revisions.slice(0, d.cursor + 1); /* drop the redo branch */
       d.revisions.push(rev);
       d.cursor = d.revisions.length - 1;
@@ -294,6 +348,20 @@ export class DocumentController {
     // was saved) and any marked to keep. The oldest before the current one go first, then the far end of the redo
     // branch, so a document undone to its start still has a limit.
     const keep = (r: Revision, i: number) => i === 0 || i === d.cursor || r.id === d.savedRevisionId || !!r.keep;
+    // The all-documents budget is shared: over it, the oldest undo steps of any open document go first (by time, those
+    // a document keeps aside), so the file being worked on keeps its undo while idle tabs give up their oldest steps.
+    // Only this document was trimmed before, and it lost all its steps at once while the others kept theirs (R5C-07).
+    const cap = this.limits.maxTotalBytes;
+    while (cap !== undefined && all() > cap) {
+      let pick: { o: OpenDocument; k: number } | null = null;
+      for (const o of this.docs.values()) {
+        const k = o.revisions.findIndex((r, i) => i > 0 && i < o.cursor && r.id !== o.savedRevisionId && !r.keep);
+        if (k >= 0 && (!pick || o.revisions[k].at < pick.o.revisions[pick.k].at)) pick = { o, k };
+      }
+      if (!pick) break;
+      pick.o.revisions.splice(pick.k, 1);
+      if (pick.k < pick.o.cursor) pick.o.cursor--;
+    }
     while (d.revisions.length > 2 && (d.revisions.length > this.limits.maxRevisions || over())) {
       let k = d.revisions.findIndex((r, i) => i < d.cursor && !keep(r, i));
       if (k < 0) { k = d.revisions.length - 1; while (k > d.cursor && keep(d.revisions[k], k)) k--; if (k <= d.cursor) break; }

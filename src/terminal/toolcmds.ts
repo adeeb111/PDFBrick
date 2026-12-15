@@ -19,6 +19,9 @@ function split(args: string[]) {
     const a = args[i];
     if (a === '-o' || a === '--out') { out = args[++i]; if (out === undefined) throw new ShError('-o needs a place: a name, /mnt/FOLDER/ or ~/NAME'); }
     else if (a === '--with') { const w = args[++i]; if (w === undefined) throw new ShError('--with needs a file'); withs.push(w); }
+    /* (the same written --name=value, as on the command line) */
+    else if (a.startsWith('--out=') && a.length > 6) out = a.slice(6);
+    else if (a.startsWith('--with=') && a.length > 7) withs.push(a.slice(7));
     else if (a === '--dry-run') dry = true;
     else rest.push(a);
   }
@@ -45,11 +48,14 @@ export function registerToolCommands(def: Def, taken: (name: string) => boolean,
   /** Where results go: open as tabs (no -o, or a plain name), a mounted folder, or ~ (text; a plain name too). */
   async function deliver(files: Output[], out: string | undefined, many: boolean, io: Io, sh: Shell) {
     const { openFiles } = await import('../app/actions');
-    const dest = out ? sh.path(out) : '';
+    let dest = out ? sh.path(out) : '';
     const m = dest ? splitMount(dest) : null;
+    /* (~ itself, or a folder in it: the results go inside) */
+    if (dest === '/home' || (dest.startsWith('/home/') && (/\/$/.test(out!) || await sh.fs.isDir(dest)))) dest += '/';
     // a plain name (no folder in it) is the name of the result wherever it goes: a tab for a PDF, a file in ~ for
     // text, whatever folder the Terminal is in (/files is read-only)
     const plain = !!out && !/[/\\~]/.test(out);
+    if (out && !plain && !m && !dest.startsWith('/home/')) throw new ShError(`${out}: results go to a mounted folder (-o /mnt/FOLDER/), to ~ (text), or to a tab (a plain name)`);
     for (const f of files) {
       if (m) {
         const name = m.file && !many && files.length === 1 ? m.file : f.name;
@@ -90,7 +96,7 @@ export function registerToolCommands(def: Def, taken: (name: string) => boolean,
     const targets = words.length ? words : activeDoc() ? [null] : def.needsDocument ? [] : [null];
     if (!targets.length) throw new ShError(`${def.label} works on a PDF: name one (ls /files, ls /mnt), or open one first`);
     const many = targets.length > 1;
-    if (many && out && splitMount(sh.path(out))?.file) throw new ShError('with several files, -o must be a folder: -o /mnt/FOLDER/');
+    if (many && out && (splitMount(sh.path(out))?.file || (!/[/\\~]/.test(out) && /\.\w{1,5}$/.test(out)))) throw new ShError('with several files, -o must be a folder: -o /mnt/FOLDER/');
     let failed = 0;
     const json = flags.get('json') === 'true'; flags.delete('json');
     if (flags.has('timeout')) { flags.delete('timeout'); io.err('--timeout is for pdfbrick.exe on the command line; in the Terminal a tool runs until it is done\n'); }
@@ -117,6 +123,7 @@ export function registerToolCommands(def: Def, taken: (name: string) => boolean,
         if (res.failed) failed++;
         if (dry) {
           const c = id ? controller.current(id) : null;
+          if (json) { io.out(JSON.stringify({ file: id ? label : null, ok: !res.failed, dryRun: true, changed: res.changed, wrote: [], wouldMake: res.outputs.map(o => o.name), messages: said, warnings: warned }) + '\n'); continue; }
           io.out(`dry run: ${res.changed && c ? `the file would change (${pagesBefore} → ${c.pageCount} pages, ${(sizeBefore / 1024).toFixed(0)} → ${(c.bytes.length / 1024).toFixed(0)} KB)` : 'the file would not change'}${res.outputs.length ? `; it would make ${res.outputs.map(o => `${o.name} (${(o.bytes.length / 1024).toFixed(0)} KB)`).join(', ')}` : ''}\n`);
           continue;
         }
@@ -182,7 +189,7 @@ export function registerToolCommands(def: Def, taken: (name: string) => boolean,
     const { out, dry, rest } = split(a);
     if (!rest[0]) throw new ShError('say which workflow: flow NAME FILES… (Workflow Studio lists them; Export as script saves one as a file)');
     const { flowFromFile } = await import('../workflow/flowfile');
-    const { loadFlows, runSteps } = await import('../workflow/studio');
+    const [{ loadFlows }, { runSteps }] = await Promise.all([import('../workflow/store'), import('../workflow/run-steps')]);
     const want = rest[0], byName = loadFlows().find(w => w.name.toLowerCase() === want.toLowerCase());
     let flow = byName;
     if (!flow) { const p = sh.path(want), t = await sh.fs.read(p); if (t === null) throw new ShError(`no workflow called ${want}, and no flow file there`); flow = flowFromFile(t); }

@@ -18,6 +18,8 @@ import './builtins';
 import { Folders, type OpenFiles, type Mounted } from './vfs';
 import { mounts, mountNamed, listMount, readMount, writeMount } from './mounts';
 import { registerToolCommands, flagsFor } from './toolcmds';
+import { registerAppCommands } from './appcmds';
+import { pageTextRead } from '../text/page-text';
 
 const HKEY = 'pdfbrick.terminal.history', FKEY = 'pdfbrick.terminal.home', LKEY = 'pdfbrick.terminal.layout';
 type Layout = { dock: 'bottom' | 'right'; h: number; w: number; split: boolean };
@@ -34,8 +36,9 @@ const plural = (n: number, w: string) => `${n} ${w}${n === 1 ? '' : /(ch|sh|s|x)
 function fileNames(): Map<string, string> {
   const m = new Map<string, string>();
   for (const d of controller.list()) {
-    let n = d.name.replace(/\//g, '∕'), k = 2;
-    while (m.has(n)) n = d.name.replace(/(\.[^.]*)?$/, ` (${k++})$1`);
+    const base = d.name.replace(/\//g, '∕');
+    let n = base, k = 2;
+    while (m.has(n)) n = base.replace(/(\.[^.]*)?$/, ` (${k++})$1`);
     m.set(n, d.id);
   }
   return m;
@@ -45,13 +48,19 @@ async function settled(id: string) {
   const { commitDrawings } = await import('../draw/commit'); await commitDrawings(id, 'editable', true);
 }
 const textCache = new Map<string, { rev: number; pages: string[] }>();
+/** Drops what is kept for files that are no longer open, so closed files' text does not stay in memory. */
+export function forgetClosed<T>(cache: Map<string, T>, open: Iterable<string>) {
+  const keep = new Set(open);
+  for (const id of [...cache.keys()]) if (!keep.has(id)) cache.delete(id);
+}
 async function pageTexts(id: string) {
+  forgetClosed(textCache, controller.list().map(d => d.id));
   await settled(id);
   const rev = controller.current(id), hit = textCache.get(id);
   if (hit && hit.rev === rev.id) return hit.pages;
   await renderer.sync(id, rev.id, rev.bytes);
   const pages: string[] = [];
-  for (let i = 0; i < rev.pageCount; i++) pages.push(await renderer.pageText(id, i));
+  for (let i = 0; i < rev.pageCount; i++) pages.push(await pageTextRead(id, i));
   textCache.set(id, { rev: rev.id, pages });
   return pages;
 }
@@ -151,7 +160,9 @@ def('delete', 'delete pages', 'Removes pages from the file in view (undo brings 
   await controller.apply(id, deletePages(p)); io.out(`removed ${plural(p.length, 'page')}; undo brings them back\n`); return 0;
 });
 def('extract', 'extract pages [-o name.pdf]', 'Copies pages into a new file (it opens as a tab).', async (a, io) => {
-  const id = active(), p = pagesOf(a[0], id), o = a.indexOf('-o'), name = o >= 0 && a[o + 1] ? a[o + 1] : `${controller.get(id).name.replace(/\.pdf$/i, '')} pages ${a[0]}.pdf`;
+  const id = active(), p = pagesOf(a[0], id), o = a.indexOf('-o');
+  if (o >= 0 && !a[o + 1]) throw new ShError('-o needs a name for the new file');
+  const name = o >= 0 ? a[o + 1] : `${controller.get(id).name.replace(/\.pdf$/i, '')} pages ${a[0]}.pdf`;
   await settled(id);
   const bytes = await extract(controller.current(id).bytes, p);
   const { openFiles: add } = await import('../app/actions'); for (const opened of await add([{ name: /\.pdf$/i.test(name) ? name : `${name}.pdf`, bytes }])) controller.get(opened).savedRevisionId = null;
@@ -163,11 +174,13 @@ def('merge', 'merge files -o name.pdf', 'Combines open files (names can use * an
   if (!name) throw new ShError('name the new file with -o, for example merge *.pdf -o all.pdf');
   if (!words.length) throw new ShError('say which open files to combine, for example merge *.pdf -o all.pdf');
   const ids = docsNamed(words, sh);
-  const { PDFDocument } = await import('pdf-lib');
-  const doc = await PDFDocument.create();
-  for (const id of ids) { sh.tick(); await settled(id); const src = await PDFDocument.load(controller.current(id).bytes, { updateMetadata: false }); (await doc.copyPages(src, src.getPageIndices())).forEach(p => doc.addPage(p)); }
-  const { openFiles: add } = await import('../app/actions'); for (const opened of await add([{ name: /\.pdf$/i.test(name) ? name : `${name}.pdf`, bytes: await doc.save() }])) controller.get(opened).savedRevisionId = null;
-  io.out(`merged ${plural(ids.length, 'file')} into ${name} (${plural(doc.getPageCount(), 'page')})\n`); return 0;
+  /* as the Merge tool does: bookmarks, form fields and page labels come too */
+  const { merge } = await import('../core/ops'), list: { name: string; bytes: Uint8Array }[] = [];
+  let pages = 0;
+  for (const id of ids) { sh.tick(); await settled(id); const c = controller.current(id); pages += c.pageCount; list.push({ name: controller.get(id).name, bytes: c.bytes }); }
+  const bytes = list.length > 1 ? await merge(list.slice(1)).run(list[0].bytes) : list[0].bytes.slice();
+  const { openFiles: add } = await import('../app/actions'); for (const opened of await add([{ name: /\.pdf$/i.test(name) ? name : `${name}.pdf`, bytes }])) controller.get(opened).savedRevisionId = null;
+  io.out(`merged ${plural(ids.length, 'file')} into ${name} (${plural(pages, 'page')})\n`); return 0;
 });
 def('undo', 'undo', 'Undoes the last page change.', async (_a, io) => { controller.undo(active()); io.out('undone\n'); return 0; });
 def('redo', 'redo', 'Does it again.', async (_a, io) => { controller.redo(active()); io.out('redone\n'); return 0; });
@@ -255,6 +268,7 @@ def('seddoc', '', '', async (a, io) => {
 });
 // every tool by name, run, tools, mount and umount (toolcmds.ts); after the commands above, so they keep their names
 registerToolCommands(def, name => name in app, fileNames, () => state.activeDoc);
+registerAppCommands(def, active);
 def('record', 'record start NAME | record stop', 'Keeps the commands that match what you do in tool windows; record stop saves them as ~/NAME.sh (run it again with: sh ~/NAME.sh).', async (a, io, sh) => {
   if (a[0] === 'start') {
     const name = (a[1] ?? 'recording').replace(/\.sh$/, '');
@@ -360,8 +374,10 @@ function wirePanel(p: HTMLElement) {
     const d = k[e.key]; if (!d) return;
     e.preventDefault(); if (layout.dock === 'right') layout.w += d; else layout.h += d; size(); saveLayout();
   });
-  addEventListener('resize', () => size());
+  /* (once: the panel is built again on every open, and a listener a build added would keep that closed panel alive) */
+  if (!resizing) { resizing = true; addEventListener('resize', () => { if (panel) size(); }); }
 }
+let resizing = false;
 
 function addPane() {
   const el = document.createElement('div'); el.className = 'term-pane';
@@ -511,4 +527,19 @@ function editor(sh: Shell, path: string, text: string, viewOnly: boolean): Promi
     // after the Enter that ran nano has finished, so it does not land in the text
     setTimeout(() => { ta.readOnly = viewOnly; ta.value = text; dirty = false; state_.textContent = viewOnly || writable ? '' : state_.textContent; ta.focus(); ta.setSelectionRange(0, 0); ta.scrollTop = 0; }, 60);
   });
+}
+
+/** Runs one line as the Terminal would, without its panel (Ask runs commands this way): what it printed, its errors and
+ *  its exit code. The same commands, files and limits as a pane; output past 20,000 characters is cut. */
+export async function runLine(line: string): Promise<{ code: number; out: string; err: string }> {
+  const sh = new Shell(fs, app);
+  sh.cwd = '/files'; sh.vars.set('PWD', '/files');
+  let out = '', err = '';
+  const cap = (s: string, add: string) => (s.length > 20_000 ? s : s + add);
+  let code: number;
+  try { code = await sh.run(line, { stdin: null, out: s => { out = cap(out, s); }, err: s => { err = cap(err, s); } }); }
+  catch (e) { code = 1; err += (e as Error).message; }
+  /* (a line run from Ask is kept in the Terminal's history too, so it can be run again there) */
+  history.push(line); try { localStorage.setItem(HKEY, JSON.stringify(history.slice(-500))); } catch { /* not kept */ }
+  return { code, out: out.replace(/\x1bc/g, '').replace(/\f/g, '\n'), err };
 }

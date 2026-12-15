@@ -138,3 +138,21 @@ describe('header and watermark letters', () => {
     expect(text).not.toContain('<00000000>');
   });
 });
+
+describe('the date in a header', () => {
+  it('is written, not turned into question marks, when this computer writes dates in Arabic digits', async () => {
+    const { setSubsetWasm } = await import('../src/text/embed');
+    const w = fs.readFileSync('node_modules/harfbuzzjs/dist/harfbuzz-subset.wasm');
+    setSubsetWasm(w.buffer.slice(w.byteOffset, w.byteOffset + w.byteLength) as ArrayBuffer);
+    const real = Date.prototype.toLocaleDateString;
+    Date.prototype.toLocaleDateString = function () { return '١٢‏/١٢‏/٢٠٢٦'; };
+    try {
+      const sheets = layoutSheets([letter], [0], base);
+      const d = await PDFDocument.create(); d.addPage([612, 792]);
+      const out = await PDFDocument.load(await buildPrintPdf(await printSource(await d.save(), [0], true), sheets, { ...base, header: 'Printed {date}' }, { name: 'x.pdf' }));
+      const text = contentOf(out.getPage(0));
+      /* written in Helvetica, the date's digits would be ? (hex 3F) */
+      expect(text).not.toMatch(/3F3F3F/);
+    } finally { Date.prototype.toLocaleDateString = real; }
+  });
+});

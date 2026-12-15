@@ -150,7 +150,7 @@ describe('terminal: 0.7.1 fixes', () => {
     names: () => ['Docs'], files: async (n: string) => (n === 'Docs' ? ['x.zip'] : null), writable: () => false, write: async () => null,
     text: async (_n: string, f: string) => (f === 'x.zip' ? new TextDecoder().decode(bin) : null),
     bytes: async (_n: string, f: string) => (f === 'x.zip' ? bin : null),
-    stat: async (_n: string, f: string) => (f === 'x.zip' ? { size: bin.length, time: Date.UTC(2026, 0, 2) } : null),
+    stat: async (_n: string, f: string) => (f === 'x.zip' ? { size: bin.length, time: new Date(2026, 0, 2, 12).getTime() } : null), /* local noon: ls -l shows local time */
   };
   function withMount() {
     const fs = new Folders({ names: () => [], text: async () => null, size: () => 0, time: () => 0 }, undefined, mnt);

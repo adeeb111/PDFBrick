@@ -1,17 +1,14 @@
-import { state, controller, refresh, onRefresh, unsavedElsewhere, studioUnsaved, shownName, type Workspace } from './state';
-import { esc, $, readFiles, toast } from './dom';
+import { namesTests } from './names-tests';
+import { state, controller, refresh, onRefresh, unsavedElsewhere, studioUnsaved, shownName, decks, writes, type Workspace } from './state';
+import { esc, $, readFiles, toast, redrawStrip } from './dom';
 import { icons } from '../ui/icons';
 import { saveShortcut } from './save-keys';
 import { openFiles, switchDoc, closeDoc, saveActive, restoreRecovered, discardRecovered, dropCopies } from './actions';
-import { mountHome, unmountHome, updateHome } from '../workspaces/home';
+import { mountHome, unmountHome, updateHome, resetZoom } from '../workspaces/home';
 import { mountToolbox, updateToolbox } from '../workspaces/toolbox';
-import { mountSettings } from '../workspaces/settings';
 import { mountPlaceholder } from '../workspaces/placeholder';
-import { mountEdit, unmountEdit } from '../workspaces/edit';
-import { mountInspect } from '../workspaces/inspect';
-import { mountDraw, unmountDraw } from '../workspaces/draw';
 import { drawings } from '../draw/store';
-import { runSearch, stepHit } from '../search/search';
+import { runSearch, stepHit, followFile, closeSearch } from '../search/search';
 import { mountStart } from './start';
 import { ask, askUnsaved } from './form';
 import { pins } from './pins';
@@ -22,15 +19,47 @@ import { listenForFiles } from './native';
 import { fromExplorer } from './actions';
 import { row } from '../ui/rows';
 import { topLayer, wireLayers } from './layers';
+import { slideshowFrom, guardReload } from './reload';
+import { isDeck } from '../office/hidden-slides';
 import { t, tn, dateTime } from '../i18n/i18n';
 import { langChip, toggleLangMenu, closeLangMenu, chooseLangFromMenu } from './langmenu';
 
-const TABS: Workspace[] = ['home', 'edit', 'draw', 'tools', 'inspect'];
+const TABS: Workspace[] = ['home', 'edit', 'research', 'publish', 'database', 'draw', 'tools', 'inspect'];
 /** The tabs' names, read each time so a change of language shows at once. */
-const tabName = (id: Workspace) => ({ home: t('File'), edit: t('Edit'), draw: t('Draw'), tools: t('Tools'), inspect: t('Inspect') } as Partial<Record<Workspace, string>>)[id] ?? id;
+const tabName = (id: Workspace) => ({ home: t('File'), edit: t('Edit'), research: t('Research'), publish: t('Publish'), database: t('Database'), draw: t('Draw'), tools: t('Tools'), inspect: t('Inspect') } as Partial<Record<Workspace, string>>)[id] ?? id;
+
+/** Suggestions and everything that offers them (loaded on first use). */
+const suggestions = () => Promise.all([import('../onboard/suggest'), import('../onboard/next'), import('../onboard/suggest-sources')]);
 
 let mounted: Workspace | null = null;
 let homeMounted = false;
+
+/* Edit, Draw, Inspect and Settings (with Present, the AI settings and the PDF detective under them: about 600 KB of
+ * source) are not read at startup, so the start screen shows sooner. They load in the background once the window is
+ * up, and are then mounted at once as before; one opened before that waits for its code, as Research does. */
+const SCREENS = {
+  edit: () => import('../workspaces/edit'),
+  draw: () => import('../workspaces/draw'),
+  inspect: () => import('../workspaces/inspect'),
+  settings: () => import('../workspaces/settings'),
+};
+type Screens = { [K in keyof typeof SCREENS]?: Awaited<ReturnType<(typeof SCREENS)[K]>> };
+const screens: Screens = {};
+function loadScreen<K extends keyof typeof SCREENS>(k: K): Promise<NonNullable<Screens[K]>> {
+  return SCREENS[k]().then(m => (screens[k] = m as Screens[K], m as NonNullable<Screens[K]>));
+}
+/** Mounts a screen now when its code is here, otherwise as soon as it is (unless the screen was left meanwhile). */
+function mountScreen<K extends keyof typeof SCREENS>(k: K, el: HTMLElement, mount: (m: NonNullable<Screens[K]>) => void) {
+  const m = screens[k];
+  if (m) mount(m as NonNullable<Screens[K]>);
+  else void loadScreen(k).then(x => { if (el.isConnected && mounted === k) mount(x); });
+}
+/** Loads the four screens in a quiet moment after startup. */
+function preloadScreens() {
+  const go = () => { for (const k of Object.keys(SCREENS) as (keyof typeof SCREENS)[]) if (!screens[k]) void loadScreen(k).catch(() => {}); };
+  if ('requestIdleCallback' in window) (window as unknown as { requestIdleCallback(f: () => void, o: object): void }).requestIdleCallback(go, { timeout: 2000 });
+  else setTimeout(go, 300);
+}
 
 // ---------------------------------------------------------------- view selection (ui/views.ts)
 function viewChip(app: HTMLElement) {
@@ -96,7 +125,9 @@ function labelShell(app: HTMLElement) {
   for (const id of TABS) set(`.wstabs [data-ws="${id}"]`, { text: tabName(id) });
   set('[data-act="readmode"]', { title: t('Back to the reading view: just the pages. Edits are put into the PDF first.') });
   set('[data-act="readmode"] .rmlabel', { text: t('Read') });
-  set('#q', { placeholder: t('Search tools, files and text'), 'aria-label': t('Search tools, files and the text of open files') });
+  set('[data-act="suggest"] .sglabel', { text: t('Ask') });
+  set('[data-act="suggest"]', { title: t('Ask PDFBrick: questions, summaries and suggestions for what you are doing ({key})', { key: 'Ctrl+.' }) });
+  set('#q', { placeholder: t('Search tools, files and text'), 'aria-label': t('Search tools, files and the text of open files'), title: t('Search tools, files and the text of open files') });
   const folders = t('Search folders on this PC ({key})', { key: 'Ctrl+Shift+F' }), term = t('Terminal ({key})', { key: 'Ctrl+`' });
   set('[data-act="folders"]', { 'aria-label': folders, title: folders });
   set('[data-act="terminal"]', { 'aria-label': term, title: term });
@@ -122,14 +153,15 @@ export function mountShell(app: HTMLElement) {
     <div class="next-slot"></div>
     <div class="ribbon">
       <div class="navarrows"><button class="iconbtn press" data-nav="back" disabled><svg class="ico dirarrow" viewBox="0 0 24 24" aria-hidden="true"><path d="M19 12H5M11 18l-6-6 6-6"/></svg></button><button class="iconbtn press" data-nav="forward" disabled><svg class="ico dirarrow" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></button></div>
-      <div role="tablist" class="wstabs" style="display:flex;gap:4px">${TABS.map(id => `<button class="tab" role="tab" data-ws="${id}"></button>`).join('')}</div>
+      <div role="tablist" class="wstabs" style="display:flex;gap:4px">${TABS.map(id => `<button class="tab" role="tab" data-ws="${id}"${id === 'research' ? ' data-pack="research"' : id === 'publish' ? ' data-pack="publish"' : id === 'database' ? ' data-pack="database"' : ''}></button>`).join('')}</div>
  <div class="spacer"></div>
+      <button class="suggestbtn press" data-act="suggest" aria-pressed="false" hidden><svg class="ico sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H9l-4 3v-3H4a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1z"/><path d="M8 10h8M8 13h5"/></svg><span class="sglabel"></span><i class="sgdot" aria-hidden="true"></i></button>
       <button class="readmode press" data-act="readmode" hidden><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 6c-2-1.5-5-2-8-2v14c3 0 6 .5 8 2 2-1.5 5-2 8-2V4c-3 0-6 .5-8 2z"/><path d="M12 6v14"/></svg><span class="rmlabel"></span></button>
       <button class="foldtools press" data-act="foldtools" aria-pressed="false"></button>
       <label class="search">${icons.search.replace('class="ico"', 'class="ico sm"')}
         <input id="q" autocomplete="off" spellcheck="false">
         <span class="count">Ctrl+F</span></label>
-      <button class="iconbtn press desktop-only" data-act="folders" style="align-self:center"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v3"/><path d="M3 7v10a2 2 0 0 0 2 2h6"/><circle cx="17" cy="17" r="3"/><path d="m21 21-1.8-1.8"/></svg></button>
+      <!-- (searching a folder is Ask's now: "find the March invoices"; Ctrl+Shift+F still opens it) -->
       <button class="iconbtn press" data-act="terminal" aria-pressed="false" style="align-self:center">${icons.terminal}</button>
     </div>
     <div class="wsrow"><div class="ws"></div></div>
@@ -141,6 +173,7 @@ export function mountShell(app: HTMLElement) {
   langChip(app);
   wireLayers(app);
   void import('./toolfold').then(m => m.wireToolFold(app.querySelector<HTMLElement>('.app')!));
+  void import('./onerow').then(m => m.wireOneRow(app));
   // the start screen is a place of its own in Back and Forward, beside the workspaces
   void import('./nav').then(m => m.wireNav(p => p === 'start' ? showStart() : goTo(p), () => state.atStart && state.workspace === 'home' ? 'start' : state.workspace, fn => onRefresh(fn)));
   app.addEventListener('click', e => {
@@ -155,6 +188,7 @@ export function mountShell(app: HTMLElement) {
     const act = el.closest<HTMLElement>('[data-act]')?.dataset.act;
     if (act === 'new') void openFiles();
     if (act === 'readmode') { void readMode(); return; }
+    if (act === 'suggest') { void import('../agent/chat-ui').then(m => m.toggleChat()); return; }
     if (act === 'sitehome') {
       /* PDFBrick Web lives under the website: its home page is the list of tools. Unsaved work is kept for recovery. */
       const open = controller.list().length;
@@ -192,7 +226,7 @@ export function mountShell(app: HTMLElement) {
       if (q.value === state.search.query && state.search.hits.length && state.search.scope === null) stepHit(e.shiftKey ? -1 : 1);
       else { state.search.query = q.value; state.search.scope = null; if (state.workspace !== 'home' || state.atStart) { state.workspace = 'home'; state.atStart = false; refresh('chrome', 'workspace', 'doc'); } void runSearch(); }
     }
-    if (e.key === 'Escape') { state.search.open = false; state.search.hits = []; q.blur(); refresh('search', 'pages'); }
+    if (e.key === 'Escape') { closeSearch(); q.blur(); }
   });
 
   app.addEventListener('contextmenu', e => {
@@ -213,14 +247,21 @@ export function mountShell(app: HTMLElement) {
     if (e.key === 'Delete' && tabs[at].dataset.doc) { e.preventDefault(); void closeDoc(tabs[at].dataset.doc); }
   });
 
-  // Drop PDFs anywhere in the window to open them.
+  // Drop PDFs anywhere in the window to open them. While files are over the window, every drop box lights up.
+  // A page picture dragged to a new place in Organize is not a file dropped (it once opened as a picture in a new tab).
+  void import('../ui/drop').then(d => { d.wireDropBoxes(); d.watchInsideDrags(); });
+  const over = (on: boolean) => void import('../ui/drop').then(d => d.filesOver(on && !d.insideDrag()));
+  app.addEventListener('dragenter', e => { if (e.dataTransfer?.types.includes('Files')) over(true); });
+  app.addEventListener('dragleave', e => { if (!e.relatedTarget) over(false); });
   app.addEventListener('dragover', e => { if (e.dataTransfer?.types.includes('Files')) e.preventDefault(); });
   app.addEventListener('drop', async e => {
+    over(false);
     if (!e.dataTransfer?.files.length) return;
     e.preventDefault();
     // taken now: the browser empties the drop's data once this handler has returned (at the first await)
     const all = [...e.dataTransfer.files];
     const entries = [...e.dataTransfer.items ?? []].filter(i => i.kind === 'file').map(i => i.webkitGetAsEntry?.() ?? null);
+    if ((await import('../ui/drop')).insideDrag()) return;
     /* without the entries (an older web view), a folder shows as a file with no type, no extension and size 0 or 4096 */
     const folders = all.filter((f, i) => entries.length ? entries[i]?.isDirectory : !f.type && !/\.[^.]+$/.test(f.name) && (f.size === 0 || f.size === 4096));
     const dropped = all.filter(f => !folders.includes(f));
@@ -231,6 +272,8 @@ export function mountShell(app: HTMLElement) {
     const typedPdf = new Set(dropped.filter(f => f.type === 'application/pdf').map(f => f.name));
     const known = (name: string) => exts.has(name.toLowerCase().split('.').pop() ?? '') || typedPdf.has(name);
     const read = await readFiles(dropped);
+    /* pictures let go on a text box in Edit or Write go into the text there */
+    if (read.length && !folders.length && await (await import('../workspaces/edit')).dropPictures(read, e.clientX, e.clientY)) return;
     const opens = read.filter(f => known(f.name) || !!(R.sniff(f.bytes) ?? R.byContent(f.bytes)));
     if (opens.length) await openFiles(opens);
     const left = read.filter(f => !opens.includes(f));
@@ -271,7 +314,17 @@ export function mountShell(app: HTMLElement) {
     else if (mod && !typing && e.key.toLowerCase() === 'z' && docShown) { e.preventDefault(); e.shiftKey ? controller.redo(state.activeDoc!) : controller.undo(state.activeDoc!); }
     else if (mod && !typing && e.key.toLowerCase() === 'y' && docShown) { e.preventDefault(); controller.redo(state.activeDoc!); }
     else if (mod && !typing && (e.key === '=' || e.key === '+' || e.key === '-') && state.workspace === 'home') { e.preventDefault(); document.querySelector<HTMLElement>(e.key === '-' ? '[data-act="zoom-out"]' : '[data-act="zoom-in"]')?.click(); }
+    /* Ctrl+0 puts the pages back at 100%, as in other apps (the number on the zoom buttons) */
+    else if (mod && !e.shiftKey && !e.altKey && (e.key === '0' || e.code === 'Digit0' || e.code === 'Numpad0') && state.workspace === 'home' && docShown) { e.preventDefault(); resetZoom(); }
+    /* the search results close with Escape wherever the focus is (the page, the list of hits), as the panel says */
+    else if (e.key === 'Escape' && state.search.open && state.workspace === 'home' && !state.atStart) closeSearch();
     else if (e.ctrlKey && e.code === 'Backquote') { e.preventDefault(); void import('../terminal/terminal').then(m => m.toggleTerminal()); }
+    // F5 in a deck is PowerPoint's slideshow (from the first slide; Shift+F5 from this one), not a reload; Esc ends it
+    else if (docShown && slideshowFrom(e, 0) !== null && isDeck(state.activeDoc!)) {
+      e.preventDefault();
+      const docId = state.activeDoc!, page = slideshowFrom(e, state.currentPage)!;
+      void import('../workspaces/present').then(m => m.present({ docId, page, notes: false }));
+    }
     // F11: the same full screen as the reading view's button (title and status bars hidden); Escape or F11 leaves it
     else if (e.key === 'F11' && !mod && !e.altKey) { e.preventDefault(); void import('./reader').then(m => m.toggleFullscreen()); }
     // Ctrl+Tab and Ctrl+Shift+Tab go to the next and previous file, Ctrl+W closes the file shown, as in other tabbed apps
@@ -287,37 +340,60 @@ export function mountShell(app: HTMLElement) {
 
   // Unsaved work. In a browser, the browser's own "Leave site?" warning. In the desktop app that warning cannot show, and a
   // reload (F5) then waited for it forever with the page frozen; closing the window did not ask at all. There, closing
-  // asks in PDFBrick's own window, and a reload goes ahead (crash recovery offers the unsaved files back).
+  // asks in PDFBrick's own window, and so does a reload key while anything is unsaved: crash copies bring open files back,
+  // but Sheets workbooks and Web Studio pages have none (reload.ts, R5C-02).
   // The open files with changes, and work kept elsewhere: a project's workbooks not yet in a project file, and sheet
   // windows with changes (both are lost when the window goes)
   const unsaved = () => controller.list().filter(d => controller.isDirty(d.id) || drawings.isDirty(d.id));
   const elsewhere = () => [...unsavedElsewhere].flatMap(f => f());
   void import('./native').then(n => {
     if (!n.isTauri()) { window.addEventListener('beforeunload', e => { if (unsaved().length || elsewhere().length) e.preventDefault(); }); return; }
-    void import('@tauri-apps/api/window').then(({ getCurrentWindow }) => {
+    guardReload(() => [...unsaved().map(shownName), ...elsewhere()]);
+    void Promise.all([import('@tauri-apps/api/window'), import('@tauri-apps/api/core'), import('@tauri-apps/api/event')]).then(([{ getCurrentWindow }, { invoke }, { listen }]) => {
       const w = getCurrentWindow();
-      void w.onCloseRequested(async e => {
-        const list = unsaved(), names = [...list.map(d => shownName(d)), ...elsewhere()]; if (!names.length) return;
-        e.preventDefault();
-        const q = names.length === 1 ? t('{name} has unsaved changes. Close PDFBrick anyway?', { name: names[0] }) : tn(names.length, '{n} file has unsaved changes. Close PDFBrick anyway?', '{n} files have unsaved changes. Close PDFBrick anyway?');
-        /* only open files can be saved from here: with only those unsaved, Save, Don't save or Cancel (PDFCORE-1); Save
-           closes when every one of them was saved */
-        if (!elsewhere().length) {
-          const how = await askUnsaved(names.length === 1 ? t('{name} has unsaved changes. Save before closing?', { name: names[0] }) : tn(names.length, '{n} file has unsaved changes. Save before closing?', '{n} files have unsaved changes. Save before closing?'));
-          if (!how) return;
+      let asking = false;
+      /** True when PDFBrick may close: unsaved files were saved or let go, and no workflow is running. */
+      const mayClose = async (): Promise<boolean> => {
+        const { running, stopAll } = await import('../workflow/active');
+        if (running().length) {
+          if (!await ask(t('The workflow “{name}” is still running. Stop it and close PDFBrick? Files not done stay as they were.', { name: running()[0] }), 'Stop and close', { cancelFirst: true })) return false;
+          await stopAll();
+        }
+        /* the open files can be saved from here: Save, Don't save or Cancel (PDFCORE-1); Save goes on when every one of
+           them was saved. Then sheet windows and project workbooks, which are saved in their own windows */
+        const list = unsaved();
+        if (list.length) {
+          const how = await askUnsaved(list.length === 1 ? t('{name} has unsaved changes. Save before closing?', { name: shownName(list[0]) }) : tn(list.length, '{n} file has unsaved changes. Save before closing?', '{n} files have unsaved changes. Save before closing?'));
+          if (!how) return false;
           if (how === 'save') {
             for (const d of list) {
               if (!controller.list().some(x => x.id === d.id)) continue;
               switchDoc(d.id);
-              if (!await saveActive() || controller.isDirty(d.id) || drawings.isDirty(d.id)) return;
+              if (!await saveActive() || controller.isDirty(d.id) || drawings.isDirty(d.id)) return false;
             }
-            if (unsaved().length || elsewhere().length) return;
+            if (unsaved().length) return false;
           }
-        } else if (!await ask(q, 'Close without saving', { cancelFirst: true })) return;
+        }
+        const rest = elsewhere();
+        if (rest.length && !await ask(rest.length === 1 ? t('{name} has unsaved changes. Close PDFBrick anyway?', { name: rest[0] }) : tn(rest.length, '{n} file has unsaved changes. Close PDFBrick anyway?', '{n} files have unsaved changes. Close PDFBrick anyway?'), 'Close without saving', { cancelFirst: true })) return false;
         // the files let go are not offered back at the next start (as when a tab is closed without saving)
         await dropCopies(list.map(d => d.id));
-        await w.destroy();
+        /* (and the files they held out of the index and Ask go back to them, as when each is closed) */
+        await import('../secure/redact-hold').then(h => h.leaving()).catch(() => undefined);
+        return true;
+      };
+      const leave = async () => {
+        /* (a second press of the close button while the question is open adds nothing) */
+        if (asking) return;
+        asking = true;
+        try { if (await mayClose()) await w.destroy(); else await invoke('tray_stay'); } finally { asking = false; }
+      };
+      void w.onCloseRequested(async e => {
+        e.preventDefault();
+        // with the tray runner on, the window only hides (tray.rs does that): the folders keep running
+        if (!await invoke<boolean>('tray_hides').catch(() => false)) await leave();
       });
+      void listen('tray-quit', () => void leave());
     });
   });
 
@@ -329,10 +405,15 @@ export function mountShell(app: HTMLElement) {
     if (state.workspace === 'home' && homeMounted) void updateHome(parts);
     if ((state.workspace === 'draw' || state.workspace === 'edit' || state.workspace === 'inspect') && parts.has('doc') && !parts.has('workspace')) mountWorkspace(app);
     if (state.workspace === 'tools' && parts.has('workspace')) updateToolbox();
+    if (parts.has('chrome') || parts.has('doc')) followFile();
     if (parts.has('status') || parts.has('chrome')) renderStatus(app);
-    if (parts.has('chrome') || parts.has('doc') || parts.has('workspace')) { const slot = app.querySelector<HTMLElement>('.next-slot'); if (slot) void import('../onboard/next').then(m => m.renderNext(slot)); }
+    if (parts.has('chrome') || parts.has('doc') || parts.has('workspace')) {
+      const slot = app.querySelector<HTMLElement>('.next-slot'), btn = app.querySelector<HTMLElement>('[data-act="suggest"]');
+      void suggestions().then(([m, next]) => { if (slot) void next.renderNext(slot); if (btn) void m.updateDot(btn); });
+    }
   });
   refresh('chrome', 'workspace', 'status');
+  preloadScreens();
   syncDayNight(app);
   document.addEventListener('pdfbrick-project', () => void syncProject(app));
   // A new language (the menu at the top, or Settings ▸ Language): the shell's fixed words are set again in place (open files, the Terminal and the search box
@@ -351,13 +432,20 @@ async function listenForDrops(app: HTMLElement) {
   const n = await import('./native');
   if (!n.isTauri()) return;
   const { getCurrentWebview } = await import('@tauri-apps/api/webview');
-  const zone = (on: boolean) => app.querySelector('.dropzone')?.classList.toggle('over', on);
+  const { filesOver, insideDrag } = await import('../ui/drop');
+  const zone = (on: boolean) => { app.querySelector('.dropzone')?.classList.toggle('over', on); filesOver(on); };
   await getCurrentWebview().onDragDropEvent(async e => {
     const p = e.payload;
+    /* (a drag that began in the window, such as a page picture moved in Organize, opens nothing) */
+    if (insideDrag()) { zone(false); return; }
     if (p.type === 'enter' || p.type === 'over') { zone(true); return; }
     zone(false);
-    if (p.type !== 'drop' || !p.paths.length || topLayer()) return;
+    /* (a file dropped on Notes opens over it, as one chosen in Open does) */
+    const on = topLayer(); if (p.type !== 'drop' || !p.paths.length || (on && !on.matches('.noteapp'))) return;
     const files = await n.readPaths(p.paths, true);
+    /* (pictures let go on a text box go into the text there: the drop's place is in the window's own pixels) */
+    const k = window.devicePixelRatio || 1;
+    if (files.length === p.paths.length && await (await import('../workspaces/edit')).dropPictures(files, p.position.x / k, p.position.y / k)) return;
     const missing = p.paths.filter(x => !files.some(f => f.path === x));
     if (missing.length) { await new Promise(r => setTimeout(r, 250)); files.push(...await n.readPaths(missing)); }
     if (files.length) await openFiles(files);
@@ -441,10 +529,10 @@ function renderChrome(app: HTMLElement) {
   const strip = $('.filetabs', app)!, had = strip.contains(document.activeElement) ? document.activeElement as HTMLElement : null;
   const again = had ? (had.dataset.closeDoc ? `[data-close-doc="${had.dataset.closeDoc}"]` : had.dataset.doc ? `[data-doc="${had.dataset.doc}"]` : '[data-start]') : '';
   // a tab list: the selected tab takes the focus with Tab, the arrows move between tabs (filetabKeys)
-  strip.innerHTML = `<div class="filetab hometab" role="tab" data-start tabindex="${atStart ? 0 : -1}" aria-selected="${atStart}" title="${start}" aria-label="${start}">${HOME_ICON}</div>` + docs.map(d =>
+  redrawStrip(strip, `<div class="filetab hometab" role="tab" data-start tabindex="${atStart ? 0 : -1}" aria-selected="${atStart}" title="${start}" aria-label="${start}">${HOME_ICON}</div>` + docs.map(d =>
     `<div class="filetab" role="tab" data-doc="${d.id}" tabindex="${!atStart && d.id === state.activeDoc ? 0 : -1}" aria-selected="${!atStart && d.id === state.activeDoc}" title="${esc(pinned(d.id) ? t('{name} (pinned: opens each time PDFBrick starts; right-click to unpin)', { name: shownName(d) }) : t('{name} (right-click to pin)', { name: shownName(d) }))}">
       ${pinned(d.id) ? PIN_ICON() : ''}${controller.isDirty(d.id) || drawings.isDirty(d.id) ? `<span class="dot" aria-label="${esc(t('Unsaved changes'))}"></span>` : ''}<span>${esc(shownName(d))}</span>
-      <button class="iconbtn" data-close-doc="${d.id}" tabindex="-1" aria-label="${esc(t('Close {name}', { name: shownName(d) }))}">${icons.close.replace('class="ico"', 'class="ico sm"')}</button></div>`).join('');
+      <button class="iconbtn" data-close-doc="${d.id}" tabindex="-1" aria-label="${esc(t('Close {name}', { name: shownName(d) }))}">${icons.close.replace('class="ico"', 'class="ico sm"')}</button></div>`).join(''));
   if (again) strip.querySelector<HTMLElement>(again)?.focus();
   windowTitle();
   app.querySelectorAll<HTMLElement>('[data-ws]').forEach(t => t.setAttribute('aria-selected', String(t.dataset.ws === state.workspace)));
@@ -483,10 +571,31 @@ function windowTitle() {
   const d = state.atStart ? null : controller.list().find(x => x.id === state.activeDoc);
   /* a sheet with unsaved changes gets the dot too (Sheets lists them for the close warning; Story keeps no such state) */
   const studioDirty = !!studio?.closest('.sheetapp') && studioUnsaved.of(studio);
+  taskIcon(studio ? (studio.closest('.sheetapp') ? 'xls' : 'app') : state.workspace === 'database' && !state.atStart ? 'db' : d ? kindOf(d) : 'app');
   const title = studio ? `${studioDirty ? '• ' : ''}${studio.value.trim() || studio.closest('[aria-label]')?.getAttribute('aria-label') || ''} - PDFBrick` : d ? `${controller.isDirty(d.id) || drawings.isDirty(d.id) ? '• ' : ''}${shownName(d)} - PDFBrick` : 'PDFBrick';
   if (document.title === title) return;
   document.title = title;
   if ('__TAURI_INTERNALS__' in window) void import('@tauri-apps/api/window').then(w => w.getCurrentWindow().setTitle(title)).catch(() => { /* an older app without the permission */ });
+}
+
+/** The kind of file a tab holds, for the window's icon: what it was made as here, else its name's ending. */
+function kindOf(d: { id: string; name: string }): string {
+  const n = shownName(d).toLowerCase();
+  if (writes.has(d.id) || /\.(docx?|odt|rtf)$/.test(n)) return 'doc';
+  if (decks.has(d.id) || /\.(pptx?|odp)$/.test(n)) return 'ppt';
+  if (/\.(xlsx|xlsm|xls|ods)$/.test(n)) return 'xls';
+  if (/\.(csv|tsv)$/.test(n)) return 'csv';
+  if (/\.(md|markdown)$/.test(n)) return 'md';
+  if (/\.(html?|mhtml?)$/.test(n)) return 'html';
+  return 'pdf';
+}
+/** The taskbar shows the kind of file this window holds (the logo on the start screen); asked of the app only when
+ *  it changes. */
+let shownIcon = '';
+function taskIcon(kind: string) {
+  if (kind === shownIcon || !('__TAURI_INTERNALS__' in window)) return;
+  shownIcon = kind;
+  void import('@tauri-apps/api/core').then(c => c.invoke('set_task_icon', { kind })).catch(() => { /* an older app: the logo stays */ });
 }
 
 const when = (at: number) => dateTime(at);
@@ -514,8 +623,8 @@ function mountWorkspace(app: HTMLElement) {
    *  has its page, so the document never flashes blank */
   if (mounted === 'edit' && state.workspace === 'edit' && old.isConnected && old.querySelector('.editpage')) keepOver(old, el);
   else old.replaceWith(el);
-  if (mounted === 'draw') unmountDraw();
-  if (mounted === 'edit') unmountEdit();
+  if (mounted === 'draw') screens.draw?.unmountDraw();
+  if (mounted === 'edit') screens.edit?.unmountEdit();
   const startNow = state.workspace === 'home' && (state.atStart || !controller.list().length);
   if (homeMounted && (state.workspace !== 'home' || startNow)) { unmountHome(); homeMounted = false; }
   // leaving Edit or Draw by any way (Settings, a link, a lesson): what was drawn goes into the PDF, as with the tabs
@@ -527,10 +636,13 @@ function mountWorkspace(app: HTMLElement) {
     mountHome(el); homeMounted = true;
     void updateHome(new Set(['doc', 'search']));
   } else if (state.workspace === 'tools') { mountToolbox(el); updateToolbox(); }
-  else if (state.workspace === 'settings') mountSettings(el);
-  else if (state.workspace === 'draw') mountDraw(el);
-  else if (state.workspace === 'edit') mountEdit(el);
-  else if (state.workspace === 'inspect') mountInspect(el);
+  else if (state.workspace === 'settings') mountScreen('settings', el, m => m.mountSettings(el));
+  else if (state.workspace === 'draw') mountScreen('draw', el, m => m.mountDraw(el));
+  else if (state.workspace === 'edit') mountScreen('edit', el, m => m.mountEdit(el));
+  else if (state.workspace === 'inspect') mountScreen('inspect', el, m => m.mountInspect(el));
+  else if (state.workspace === 'research') void import('../workspaces/research').then(m => { if (el.isConnected) m.mountResearch(el); });
+  else if (state.workspace === 'publish') void import('../workspaces/publish').then(m => { if (el.isConnected) m.mountPublish(el); });
+  else if (state.workspace === 'database') void import('../workspaces/database').then(m => { if (el.isConnected) void m.mountDatabase(el); });
   else mountPlaceholder(el, state.workspace);
 }
 
@@ -557,13 +669,28 @@ function renderStatus(app: HTMLElement) {
   const s = $('.status', app)!;
   const id = state.activeDoc;
   if (!id) { s.innerHTML = `<span>${esc(t('No file open'))}</span>`; return; }
+  /* the start screen is not a file: another tab's page, zoom and unsaved changes are not shown under it */
+  if (state.atStart && state.workspace === 'home') { s.innerHTML = ''; return; }
   const rev = controller.current(id);
-  const dirty = controller.isDirty(id);
+  /* the file as it was opened is named in the language chosen now, not the one it was opened in */
+  const label = rev.id === controller.get(id).openedRevisionId ? t('Opened') : rev.label;
+  const dirty = controller.isDirty(id) || drawings.isDirty(id);
   const sel = state.selection.length > 1 ? `<span>${esc(tn(state.selection.length, '{n} page selected', '{n} pages selected'))}</span>` : '';
   const hits = state.search.open && state.search.running ? `<span>${esc(t('Searching…'))}</span>` : state.search.open && state.search.hits.length ? `<span>${esc(tn(state.search.hits.length, '{at} of {n} hit', '{at} of {n} hits', { at: state.search.active + 1 }))}</span>` : '';
   s.innerHTML = `<span>${esc(t('Page {page} of {pages}', { page: state.currentPage + 1, pages: rev.pageCount }))}</span><span>${Math.round(state.zoom * 100)}%</span>${sel}${hits}
-    <div class="spacer"></div><span>${esc(rev.label)}</span>
+    <div class="spacer"></div><button class="tbadge press" data-tbadge hidden></button><span>${esc(label)}</span>
     ${dirty ? `<span>${esc(t('Unsaved changes'))}</span>` : `<span class="ok">${icons.check.replace('class="ico"', 'class="ico sm"')}${esc(t('Saved'))}</span>`}`;
+  /* the file's own tests, when it has some: how many pass, a click away from Before sending (read only for a file that
+     names them, so most files cost nothing here) */
+  if (namesTests(rev.bytes)) {
+    void import('./doc-tests').then(m => m.testsBadge()).then(b => {
+      const el = s.querySelector<HTMLButtonElement>('[data-tbadge]'); if (!el || !b || state.activeDoc !== id) return;
+      el.hidden = false; el.classList.toggle('bad', b.ok < b.all);
+      el.innerHTML = `${b.ok < b.all ? '<svg class="ico sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4 2.5 20h19z"/><path d="M12 10v4M12 17h.01"/></svg>' : icons.check.replace('class="ico"', 'class="ico sm"')}${esc(t('Tests {ok}/{all}', b))}`;
+      el.title = b.ok < b.all ? tn(b.all - b.ok, '{n} test fails', '{n} tests fail') : t('Every test passes');
+      el.onclick = () => void import('../workspaces/inspect').then(m => m.showCheck());
+    });
+  }
 }
 
 /** Leaving Edit or Draw puts what was typed and drawn onto the pages (kept editable), so Home,

@@ -13,7 +13,7 @@ You can use PDFBrick two ways:
 | Where | Windows 10 or 11, 64-bit | Any current browser, at pdfbrick.com/app |
 | Install | One file, no admin password | Nothing to install |
 | Offline | Always | After the first visit |
-| Only here | Office and web pages to PDF, printing, watched folders, search your folders | Works on phones and Macs |
+| Only here | Web pages to PDF, the Assistant, printing, watched folders, search your folders | Works on phones and Macs |
 
 ## First start
 
@@ -42,11 +42,11 @@ A view decides which tiles and tools come first. Change it at any time from the 
 - **Tabs** along the top: one per open file. Ctrl+Tab moves between them.
 - **Workspaces** for the file shown: Read, Edit, Draw, Tools, Inspect.
 - **Search** box: type what you want ("compress", "sign", a word in your files).
-- **Undo** steps back one change at a time; nothing is lost until you close the file.
+- **Undo** steps back one change at a time, through your last 30 changes (fewer for very large files).
 
 ## Read
 
-Zoom, turn pages, search, and read with aids (a ruler, focus). Books (EPUB and Kindle) open here too, and the
+Zoom, turn pages, search, and read with aids (a ruler, focus). Books (EPUB and most Kindle books) open here too, and the
 **Library** remembers where you stopped. Mark passages to collect them or make study cards.
 
 ## Edit
@@ -64,7 +64,7 @@ Diagrams, network maps and sketches, on a blank page or on top of a PDF.
 
 ## Tools
 
-79 tools in groups: organise pages, convert, compress, secure, sign, OCR, stamps, forms and more.
+82 tools in groups: organise pages, convert, compress, secure, sign, OCR, stamps, forms and more.
 
 1. Open the file.
 2. Pick the tool (or type its name in Search).
@@ -78,9 +78,16 @@ Each tool also has its own page on the website, with what it does and how.
 
 ## Inspect
 
-- **PDF Detective**: what is inside besides what you see (scripts, attachments, hidden text, signatures).
-- **Accessibility check**, **fingerprints** (SHA-256, SHA-1, MD5).
-- **Compare**: two files, the difference word by word. F7 jumps to the next change.
+- **PDF Detective**: what is inside besides what you see (scripts, attachments, hidden text, signatures), and the
+  file's **fingerprints** (SHA-256, SHA-1, MD5).
+- **Preflight**: is it ready to print or to keep? **Before sending**: totals, dates, references and rules of your own.
+- **Fonts**: which fonts the file uses, and whether their letters can be copied and searched.
+- **Structure**: the parts a PDF is made of. **Size**: what takes the room.
+- **Smart compare** and **Compare files**: the difference word by word. F7 jumps to the next change. **Side by side**
+  shows two files together.
+- **Time Machine**: every change since you opened the file, and earlier versions saved inside the PDF. Compare one with
+  now, or go back to it.
+- **Sources**: where numbers taken from a workbook come from; see each new value before updating.
 
 ## Write, Sheets and Slides {#make}
 
@@ -95,6 +102,45 @@ these editors do not keep, PDFBrick says so when it opens, and the first save of
 
 No Office on the PC? Double-click a .docx, .pptx or .xlsx and choose PDFBrick in Windows' list.
 
+## Notes {#notes}
+
+Notebooks with sections and pages: text, checklists, tables, pictures, ink and files. Open them from the start screen.
+Pages are kept on this computer as you type. A notebook saves as one file, and a page can go on to Write.
+
+## Form answers
+
+**Form answers in and out** (Tools) saves what is filled in a form as JSON, CSV, XFDF or FDF, or fills the form from such
+a file. Answers go by the names of the fields.
+
+## Ask PDFBrick {#ask}
+
+Press **Ask** at the top, or Ctrl+. (Ctrl and the full stop). It works without any AI model and sends nothing.
+
+| Ask | You get |
+|---|---|
+| "When does the office lease end?" | The line from your file, with its page |
+| "Total of the Acme invoices" | The sum, and each invoice in it |
+| "Total amount by region" with a workbook open in Sheets | The answer, and the formula that worked it out |
+| "Combine the March invoices into one PDF" | A plan to check. It runs when you press **Run** |
+| "How do I compress a PDF?" | The tool, ready to open |
+| "How does undo work in PDFBrick?" | The answer from PDFBrick's own documents |
+
+To ask about your files, add their folders first: **Your files → Folders** (Windows app). Answers can be wrong: open the
+page it names to check. With a model chosen in **Settings → Intelligence**, the model words the answer, and PDFBrick
+checks its numbers and quotes against your files.
+
+## The Assistant and AI apps (Windows app) {#assistant}
+
+Off until you turn it on.
+
+1. **Settings → Intelligence**: choose an AI service with your own key, or a model running on your computer.
+2. In a document, open **Edit → Assistant**: write, improve, check grammar, summarise, translate or ask.
+3. A window shows exactly what will be sent. Nothing goes before you press **Send**.
+4. Read the answer, then **Replace** or **Insert below**. Undo takes it back.
+
+Other AI apps on your PC can use PDFBrick's tools too: **Settings → Intelligence → AI apps on this PC (MCP)** shows what
+to copy into that app. Add `--folder` and a folder after `mcp` to keep it to that folder.
+
 ## Studios
 
 | Studio | For |
@@ -108,8 +154,9 @@ No Office on the PC? Double-click a .docx, .pptx or .xlsx and choose PDFBrick in
 
 ## Terminal
 
-Ctrl+` opens a small shell. Every tool is a command, with its settings as flags; pipes and grep work. In Windows,
-`pdfbrick.exe run TOOL in.pdf` runs a tool with no window.
+Ctrl+` opens a small shell. Most tools are commands, with their settings as flags (the ones you work in a window,
+such as Redact, Sign and Crop, say so); pipes and grep work. In Windows, `pdfbrick.exe run TOOL in.pdf` runs a tool
+with no window.
 
 ## On a phone
 
@@ -141,16 +188,17 @@ The full list is in **Settings → Keyboard shortcuts**.
 
 ## Privacy
 
-- Your files never leave your device.
+- Your files never leave your device. Text you send with the Assistant does, after you see it and press Send.
 - No account, no ads, no cookies, no analytics.
-- The Windows app makes no network calls of its own. **Check for updates** asks GitHub for the newest version only
-  when you press it. PDFBrick Web fetches OCR data once per language the first time you read text from a scan.
+- The Windows app goes online only when you ask it to: **Check for updates**, Research (Find papers), and an AI
+  connection you set up. PDFBrick Web fetches OCR data once per language the first time you read text from a scan.
 
 ## Quick answers
 
 **Is it free?** Yes, and open source (Apache-2.0).
 
-**Do I need Microsoft Office?** No. Only Word and web pages *to* PDF use Office or LibreOffice, in the Windows app.
+**Do I need Microsoft Office?** No. Word, PowerPoint and Excel *to* PDF use Office or LibreOffice when the PC has one;
+without, PDFBrick lays the pages out itself.
 
 **How do I update?** Settings → About → **Check for updates**. A newer version opens pdfbrick.com to download it.
 

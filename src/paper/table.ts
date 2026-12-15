@@ -36,7 +36,7 @@ const CUR: [RegExp, string][] = [[/€|\bEUR\b/i, 'EUR'], [/£|\bGBP\b/i, 'GBP']
 const MONEY_MARK = /\b(?:US|C|A|NZ|HK|S)\$|[$€£¥৳₹]|\b(?:USD|CAD|EUR|GBP|BDT|INR|JPY|AUD|CHF|CNY|RMB|MXN|NZD|HKD|SGD|PKR|AED|SAR|KWD|Tk)\b|\bRs\.?(?=\s*\d)/gi;
 // digits of other scripts read as 0–9: Bengali ০–৯, Devanagari ०–९, Arabic-Indic ٠–٩ and ۰–۹
 const toAscii = (s: string) => s.replace(/[০-৯]/g, d => String(d.charCodeAt(0) - 0x09e6)).replace(/[०-९]/g, d => String(d.charCodeAt(0) - 0x0966)).replace(/[٠-٩]/g, d => String(d.charCodeAt(0) - 0x0660)).replace(/[۰-۹]/g, d => String(d.charCodeAt(0) - 0x06f0));
-export function readNumber(raw: string): { v: number; fixed: boolean; money: boolean; cur?: string; dotThousands?: boolean } | null {
+export function readNumber(raw: string): { v: number; fixed: boolean; money: boolean; cur?: string; dotThousands?: boolean; bracket?: boolean } | null {
   let s = toAscii(raw.trim());
   if (!s) return null;
   const money = new RegExp(MONEY_MARK.source, 'i').test(s);
@@ -45,7 +45,12 @@ export function readNumber(raw: string): { v: number; fixed: boolean; money: boo
   // spaces inside: only thousands grouping (1 234,56) is one number; two numbers side by side (3 12.50) or digits
   // in groups (a card number 4111 1111 1111 1111) are not one number
   if (/\s/.test(s)) { if (/^[(\-−–+]?\d{1,3}(\s\d{3})+([.,]\d+)?[)\-]?$/.test(s)) s = s.replace(/\s+/g, ''); else return null; }
+  // 1'234.56: thousands grouped with an apostrophe (Swiss), the same as with spaces
+  if (/^[(\-−–+]?\d{1,3}(['’]\d{3})+([.,]\d+)?[)\-]?$/.test(s)) s = s.replace(/['’]/g, '');
   let neg = false;
+  // an amount with one of its two brackets lost ("12.50)") is read as in brackets, and flagged; "1)" is a list's number
+  const bracket = /^(\(\s*[\d.,]*[.,]\d{2}|[\d.,]*[.,]\d{2}\s*\))$/.test(s);
+  if (bracket) { neg = true; s = s.replace(/[()\s]/g, ''); }
   if (/^\(.*\)$/.test(s)) { neg = true; s = s.slice(1, -1); }
   if (/-$/.test(s)) { neg = true; s = s.slice(0, -1); }
   if (/^[-−–]/.test(s)) { neg = true; s = s.slice(1); }
@@ -74,7 +79,7 @@ export function readNumber(raw: string): { v: number; fixed: boolean; money: boo
   // 1234: the value stands and is flagged, so the person checks it
   const dotThousands = /^\d{1,3}\.\d{3}$/.test(s);
   const v = Number(s);
-  return Number.isFinite(v) ? { v: neg ? -v : v, fixed, money, cur, ...(dotThousands ? { dotThousands } : {}) } : null;
+  return Number.isFinite(v) ? { v: neg ? -v : v, fixed, money, cur, ...(dotThousands ? { dotThousands } : {}), ...(bracket ? { bracket } : {}) } : null;
 }
 
 interface Seg { x0: number; x1: number; y0: number; y1: number; text: string; conf: number }
@@ -173,12 +178,27 @@ export function readPaper(words: OcrWord[]): PaperTable {
       if (n) {
         nrow[c] = n.v; money ||= n.money; cur ??= n.cur; crow[c] = n.cur; if (n.money) marked[c] = true;
         if (n.fixed) flags.push({ r, c, why: t('read "{text}" as {value}: letters looked like digits', { text: row[c], value: n.v }) });
+        if (n.bracket) flags.push({ r, c, why: t('read "{text}" as {value}: one of its brackets is missing', { text: row[c], value: n.v }) });
         if (n.dotThousands) flags.push({ r, c, why: t('read "{text}" as {value}; if the dot groups thousands it is {other}', { text: row[c], value: n.v, other: Math.round(n.v * 1000) }) });
         if (joined) flags.push({ r, c, why: t('read as one value from two pieces: "{text}"', { text: row[c] }) });
       }
       if (s.conf < LOW) flags.push({ r, c, why: t('the reader was {n}% sure', { n: Math.round(s.conf) }) });
     }
     rows.push(row); nums.push(nrow); boxes.push(brow); curs.push(crow);
+  }
+  // an amount whose point the reader took for a colon ("3:25" among 24.50 and 12.00) is read as the decimal and
+  // flagged; a column of times (9:30, 12:15) has no decimals and stays as read
+  for (let c = 0; c < cols.length; c++) {
+    const decimals = rows.filter((row, r) => nums[r][c] !== null && /\d\.\d{2}\b/.test(row[c])).length;
+    const colons = rows.filter((row, r) => nums[r][c] === null && /^\D*\d+:\d{2}\D*$/.test(row[c].trim()));
+    if (decimals < 2 || colons.length * 2 >= decimals) continue;
+    rows.forEach((row, r) => {
+      if (nums[r][c] !== null || !/^\D*\d+:\d{2}\D*$/.test(row[c].trim())) return;
+      const fixed = row[c].replace(/(\d):(\d{2})/, '$1.$2'), n = readNumber(fixed);
+      if (!n) return;
+      flags.push({ r, c, why: t('read "{text}" as {value}: the other amounts have a decimal point', { text: row[c], value: n.v }) });
+      row[c] = fixed; nums[r][c] = n.v; money ||= n.money; cur ??= n.cur; curs[r][c] = n.cur; if (n.money) marked[c] = true;
+    });
   }
   // a code on the paper's own lines (a header saying EUR, a total "Tk 250") counts even beside plain numbers
   cur ??= CUR.find(([re]) => segLines.flat().some(s => re.test(s.text)))?.[1];
@@ -195,15 +215,16 @@ export function readPaper(words: OcrWord[]): PaperTable {
 // tax and tip lines are not items; discounts and fees before the subtotal are, since the subtotal includes them.
 // A total line says only that it is the total ("Total", "TOTAL DUE:", "Total (incl. tax) EUR"): an item called
 // "Total cereal" is an item.
-const TOTAL = /^(grand\s*total|total(\s*(due|amount|to\s*pay))?|amount\s*due|balance\s*due|to\s*pay)\b[\s:.-]*(\(.*\)|incl\.?\b.*|including\b.*|[A-Z]{3}|[$€£¥৳₹])?[\s:]*$/i;
+const TOTAL = /^(grand\s*total|total(\s*(due|amount|to\s*pay))?|amount\s*due|balance\s*due|to\s*pay)\b[\s:.-]*(\([^)]*\)\s*)?(incl\.?\b.*|including\b.*|[A-Z]{3}|[$€£¥৳₹])?\s*(\([^)]*\))?[\s:]*$/i;
 // How a receipt was paid, printed between the subtotal and the total. A line that starts "Gift" there is not: a gift card
 // bought after the subtotal is a purchase the total includes (a gift card paid with is printed after the total, where
 // nothing is added up).
 const PAID = /\b(total|cash|change|tender(ed)?|paid|payment|card|visa|master\s*card|amex|debit|credit|balance)\b/i;
-const BOUGHT = /^gift\b/i;
+// Nor is a charge for paying by card ("Card fee", "Credit card surcharge"): the total includes it.
+const BOUGHT = /^gift\b|\b(fee|surcharge)s?\b/i;
 const SUB = /^sub\s*-?\s*total\b/i;
 // a tax or tip line starts with the word ("HST 13%", "Sales tax", "Tip"); "Tax-free tea" is an item
-const EXTRA = /^(sales\s+|service\s+|state\s+|city\s+)?(tax|hst|gst|pst|qst|vat|tip|gratuity)\b(?![\s-]*(free|exempt))/i;
+const EXTRA = /^(sales\s+|service\s+|state\s+|city\s+)?(tax(?:es)?|hst|gst|pst|qst|vat|tips?|gratuity)\b(?![\s-]*(free|exempt))/i;
 
 /** A receipt: the right-most column is mostly amounts and a line says total. The items are added up and checked. */
 function receipt(tb: PaperTable) {
@@ -243,6 +264,8 @@ const round = (n: number) => Math.round(n * 100) / 100;
 // ---------------------------------------------------------------- into a workbook
 
 const AMBER = '#FDF0C7';
+/* what a sheet would run as a formula if it were typed in */
+const FORMULA_LIKE = /^\s*[=+\-@]/;
 
 /** One sheet per page read, and a "Check these" sheet listing every flagged cell and why. Receipts get formulas that
  *  add the items up next to the printed total, so a misread digit shows as a difference. */
@@ -262,12 +285,15 @@ export function paperBook(pages: { page: number; t: PaperTable }[]): Sheet[] {
       // a whole number shows as printed (a year 2019, a postcode 90210, a count 3), decimals only where the paper has
       // them; a code with leading zeros (0199) is text, so its zeros stay
       if (n !== null) s.styles.set(key(r, c), { align: 'right', ...(isMoney ? { fmt: 'currency' as const } : /[.,]\d{1,2}\s*[)\-]?$|\.\d+/.test(v) ? { fmt: 'number' as const } : {}), ...(isMoney && cc ? { cur: cc } : {}) });
-      else if (/^0\d+$/.test(v.trim())) s.styles.set(key(r, c), { fmt: 'text' });
+      // a code with leading zeros, and text that would read as a formula (=SUM(A1:A3) printed on the paper), is text
+      else if (/^0\d+$/.test(v.trim()) || FORMULA_LIKE.test(v)) s.styles.set(key(r, c), { fmt: 'text' });
     }));
     for (const f of tb.flags) {
       s.styles.set(key(f.r, f.c), { ...s.styles.get(key(f.r, f.c)), fill: AMBER });
       check.cells.set(key(cr, 0), s.name); check.cells.set(key(cr, 1), addr(f.r, f.c));
-      check.cells.set(key(cr, 2), s.cells.get(key(f.r, f.c)) ?? ''); check.cells.set(key(cr, 3), f.why); cr++;
+      check.cells.set(key(cr, 2), s.cells.get(key(f.r, f.c)) ?? ''); check.cells.set(key(cr, 3), f.why);
+      if (s.styles.get(key(f.r, f.c))?.fmt === 'text') check.styles.set(key(cr, 2), { fmt: 'text' });
+      cr++;
     }
     if (tb.receipt && tb.receipt.items.length) {
       const { amountCol: c, items, extras = [], against: printedRow } = tb.receipt, r0 = tb.rows.length + 1;
@@ -295,6 +321,11 @@ export function settle(t: PaperTable, r: number, c: number, value: string) {
   if (t.curs?.[r]) t.curs[r][c] = n?.cur;
   // a value corrected to money makes its column money (and the paper, if it was not)
   if (n?.money) { t.money = true; t.cur ??= n.cur; if (t.moneyCols) t.moneyCols[c] = true; }
+  // a value corrected away from money: its column is judged again as when the page was first read
+  else if (t.moneyCols) {
+    const marks = t.moneyCols.map((_, k) => t.rows.some(row => { const v = row[k] ?? ''; return !!(readNumber(v) ?? readNumber(v.replace(/\s+/g, '')))?.money; }));
+    t.moneyCols[c] = marks.some(Boolean) ? marks[c] : t.money && t.nums.some(row => row[c] !== null && !Number.isInteger(row[c]!));
+  }
   t.flags = t.flags.filter(f => !(f.r === r && f.c === c) && !f.sum);
   receipt(t);
 }

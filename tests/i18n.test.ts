@@ -1,7 +1,7 @@
 // Languages (issue #4): the list of English strings is current, each translation covers it exactly and keeps every
 // {placeholder}, and t() / tn() fall back to English and pick plural forms.
 import { describe, it, expect, afterEach } from 'vitest';
-import { readFileSync, existsSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { collect, OUT } from '../scripts/i18n-strings.mjs';
 import { t, tn, useTable, dateTime, timeOfDay } from '../src/i18n/i18n';
@@ -10,8 +10,16 @@ const ROOT = join(__dirname, '..');
 const strings: string[] = JSON.parse(readFileSync(join(ROOT, OUT), 'utf8'));
 
 describe('strings.json', () => {
+  it('has one form in each plural slot, not two joined by a bar', () => {
+    for (const l of ['fr', 'es', 'ar', 'bn', 'zh']) {
+      const d = JSON.parse(readFileSync(`src/i18n/${l}.json`, 'utf8')) as Record<string, string | Record<string, string>>;
+      expect(Object.entries(d).filter(([, v]) => typeof v === 'object' && Object.values(v).some(x => x.includes('|'))).map(([k]) => k), l).toEqual([]);
+    }
+  });
   it('is current (run npm run i18n after changing text given to t() or tn())', () => {
-    expect(collect(ROOT).strings).toEqual(strings);
+    const now = collect(ROOT);
+    expect(now.strings).toEqual(strings);
+    expect(now.dynamic, 'texts put together at run time stay English: give t() a whole text with {holes}').toBeLessThanOrEqual(6);
   }, 60_000); /* reads every source file with the TypeScript parser */
   it('is sorted and has no duplicates', () => {
     expect([...new Set(strings)].sort()).toEqual(strings);
@@ -23,15 +31,17 @@ type Entry = string | Record<string, string>;
 
 for (const code of ['fr', 'es', 'ar', 'bn', 'zh']) {
   const file = join(ROOT, 'src', 'i18n', `${code}.json`);
-  const have = existsSync(file);
-  describe.skipIf(!have)(`${code}.json${have ? '' : ' (not written yet: the translation step adds it)'}`, () => {
-    const table: Record<string, Entry> = have ? JSON.parse(readFileSync(file, 'utf8')) : {};
+  describe(`${code}.json`, () => {
+    const table: Record<string, Entry> = JSON.parse(readFileSync(file, 'utf8'));
     it('has an entry for every English string', () => {
       expect(strings.filter(s => !(s in table))).toEqual([]);
     });
     it('has no entries that are not in strings.json', () => {
       const known = new Set(strings);
       expect(Object.keys(table).filter(k => !known.has(k))).toEqual([]);
+    });
+    it('gives a count message its plural forms, never one string with both (tester Q)', () => {
+      expect(Object.entries(table).filter(([en, tr]) => en.includes('|') && typeof tr === 'string').map(([en]) => en)).toEqual([]);
     });
     it('keeps every {placeholder} of the English', () => {
       const bad: string[] = [];

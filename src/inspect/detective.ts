@@ -1,8 +1,9 @@
 // PDF Detective: what is inside a PDF besides what you see. Everything is read, nothing is run.
 import { ART_KEYS } from '../draw/pdf';
-import { PDFDocument, PDFName, PDFDict, PDFArray, PDFRawStream, PDFNumber, PDFRef, PDFString, PDFHexString, decodePDFRawStream } from 'pdf-lib';
+import { PDFDocument, PDFName, PDFDict, PDFArray, PDFRawStream, PDFNumber, PDFRef, PDFString, PDFHexString } from 'pdf-lib';
 import type { Renderer } from '../engine/pdfium';
 import { scanPage } from '../core/content';
+import { decodeCapped } from './stream';
 import { t, tn, currentLang } from '../i18n/i18n';
 
 export type Level = 'ok' | 'note' | 'warn';
@@ -72,6 +73,17 @@ export function countActions(doc: PDFDocument): { js: number; launch: number; ur
   return n;
 }
 const fmtDate = (d?: Date) => (d ? d.toLocaleString(currentLang()) : t('not recorded'));
+
+/** A PDF name as it reads: its #xx escapes decoded ("Arial#20Bold" is "Arial Bold"; pdf-lib decodes only upper-case
+ *  ones) and its bytes read as UTF-8 when they are, as a Japanese font's name is. */
+function nameText(n: PDFName): string {
+  const s = n.decodeText().replace(/#([0-9a-fA-F]{2})/g, (_, h: string) => String.fromCharCode(parseInt(h, 16)));
+  if (!/[\u0080-\u00ff]/.test(s)) return s;
+  try { return new TextDecoder('utf-8', { fatal: true }).decode(Uint8Array.from(s, ch => ch.charCodeAt(0) & 0xff)); } catch { return s; }
+}
+
+/** A page's width as shown (its crop box, turned): the space scanPage measures pictures in. */
+export const shownWidth = (p: import('pdf-lib').PDFPage) => { const b = p.getCropBox(); return p.getRotation().angle % 180 ? b.height : b.width; };
 const kb = (n: number) => (n > 1048576 ? `${(n / 1048576).toFixed(1)} MB` : `${Math.max(1, Math.round(n / 1024))} KB`);
 
 export async function investigate(bytes: Uint8Array, r: Renderer): Promise<Section[]> {
@@ -93,7 +105,9 @@ export async function investigate(bytes: Uint8Array, r: Renderer): Promise<Secti
   ];
   const xmp = doc.catalog.lookup(PDFName.of('Metadata'));
   if (xmp instanceof PDFRawStream) {
-    const x = latin1(xmp.contents);
+    /* (most makers pack it: it is read unpacked, as Preflight reads it) */
+    let x = '';
+    try { x = new TextDecoder().decode(decodeCapped(xmp, 32 << 20).bytes); } catch { /* not readable */ }
     const xmpProducer = /<pdf:Producer>([^<]*)</.exec(x)?.[1], xmpTool = /<xmp:CreatorTool>([^<]*)</.exec(x)?.[1];
     if (xmpProducer && doc.getProducer() && xmpProducer.trim() !== doc.getProducer()?.trim()) ov.push({ level: 'note', title: t('Two different producers recorded'), detail: t('Document info says "{info}", the XMP metadata says "{xmp}". The file was probably changed by another program after it was made.', { info: doc.getProducer()!, xmp: xmpProducer }) });
     if (xmpTool) ov.push({ level: 'ok', title: t('XMP creator tool'), detail: xmpTool });
@@ -106,8 +120,9 @@ export async function investigate(bytes: Uint8Array, r: Renderer): Promise<Secti
   // a save ends with startxref, its offset and %%EOF: counted together, so %%EOF inside a stream is not a save
   // a linearized ("fast web view") file has one more: its first-page section ends like a save but is part of the
   // first one
-  const linearized = /\/Linearized\s/.test(raw.slice(0, 4096));
-  const eofs = Math.max(1, [...raw.matchAll(/startxref\s+\d+\s+%%EOF/g)].length - (linearized ? 1 : 0));
+  /* (counted as Time Machine lists them) */
+  let eofs = 1;
+  try { eofs = (await import('./structure-scan')).scanFile(bytes).versions.length + 1; } catch { /* could not be followed */ }
   const rev: Finding[] = [{ level: eofs > 1 ? 'note' : 'ok', title: eofs > 1 ? tn(eofs - 1, 'Changed {n} time after it was first saved', 'Changed {n} times after it was first saved') : t('Saved once'), detail: eofs > 1 ? t('Each save added changes after the original. Earlier versions are still inside the file and can be recovered.') : t('No later changes were appended to the file.') }];
   // each signature checked here, offline: unchanged since signing, whose certificate, who issued it
   const { checkSignatures } = await import('../secure/sign-pdf');
@@ -140,11 +155,13 @@ export async function investigate(bytes: Uint8Array, r: Renderer): Promise<Secti
   })).catch(() => ({ scripts: [], attachments: [] }));
   if (!js) js = fromReader.scripts.length;
   // an XFA form carries its own scripts, in its XML
+  let unread = false;
   if (xfa && acro instanceof PDFDict) {
     const x = acro.lookup(PDFName.of('XFA')), parts = x instanceof PDFArray ? x.asArray().map(p => (p instanceof PDFRef ? ctx.lookup(p) : p)) : [x];
-    for (const p of parts) if (p instanceof PDFRawStream) { try { js += (new TextDecoder('latin1').decode(decodePDFRawStream(p).decode()).match(/<script\b/gi) ?? []).length; } catch { /* not readable */ } }
+    for (const p of parts) if (p instanceof PDFRawStream) { try { js += (new TextDecoder('latin1').decode(decodeCapped(p, 32 << 20).bytes).match(/<(?:[\w.-]+:)?script\b/gi) ?? []).length; } catch { unread = true; } }
   }
-  act.push({ level: js ? 'warn' : 'ok', title: js ? tn(js, 'JavaScript: {n} script', 'JavaScript: {n} scripts') : t('No JavaScript'), detail: js ? t('Scripts can run when the file opens or when you click. PDFBrick never runs them. Secure Export removes them.') : launch || media ? t('No scripts, but other actions are listed below.') : t('Nothing in the file can run code.') });
+  if (unread && !js) act.push({ level: 'warn', title: t('Part of the form could not be read'), detail: t('It may hold scripts. PDFBrick never runs them. Treat this file with care.') });
+  else act.push({ level: js ? 'warn' : 'ok', title: js ? tn(js, 'JavaScript: {n} script', 'JavaScript: {n} scripts') : t('No JavaScript'), detail: js ? t('Scripts can run when the file opens or when you click. PDFBrick never runs them. Secure Export removes them.') : launch || media ? t('No scripts, but other actions are listed below.') : t('Nothing in the file can run code.') });
 
   if (openAction || aa) act.push({ level: 'note', title: t('Does something when opened'), detail: t('The file asks the reader to jump somewhere or run an action as it opens.') });
   if (launch) act.push({ level: 'warn', title: tn(launch, '{n} action that open files or programs', '{n} actions that open files or programs'), detail: t('A click could try to start a program. Treat this file with care.') });
@@ -170,8 +187,10 @@ export async function investigate(bytes: Uint8Array, r: Renderer): Promise<Secti
     if (scanned.has(p.node)) continue;
     scanned.add(p.node);
     if (scanned.size % 50 === 0) await new Promise(res => setTimeout(res, 0));
-    const s = scanPage(doc, p);
-    if (s.invisibleText) { invisible += s.invisibleText; if (s.images.some(im => im.w > p.getWidth() * 0.8)) ocrPages++; else plainHidden += s.invisibleText; }
+    /* (a damaged page, one with no readable page box, is passed over: the rest of the file is still looked at) */
+    let s: ReturnType<typeof scanPage>, wide: number;
+    try { s = scanPage(doc, p); wide = shownWidth(p); } catch { continue; }
+    if (s.invisibleText) { invisible += s.invisibleText; if (s.images.some(im => im.w > wide * 0.8)) ocrPages++; else plainHidden += s.invisibleText; }
     white += s.whiteText; offPage += s.offPage;
     for (const im of s.images) imgRows.push([String(i + 1), `${im.pxW} × ${im.pxH} px`, im.filter || 'raw', `${Math.round(im.w)} × ${Math.round(im.h)} pt`, im.pxW && im.w ? `${Math.round((im.pxW / im.w) * 72)} dpi` : '']);
   }
@@ -199,7 +218,7 @@ export async function investigate(bytes: Uint8Array, r: Renderer): Promise<Secti
     const desc = o.lookup(PDFName.of('DescendantFonts'));
     if (!fd && desc instanceof PDFArray) { const c = desc.lookup(0); if (c instanceof PDFDict) fd = c.lookup(PDFName.of('FontDescriptor')); }
     const emb = fd instanceof PDFDict && !!(fd.get(PDFName.of('FontFile')) || fd.get(PDFName.of('FontFile2')) || fd.get(PDFName.of('FontFile3')));
-    const name = o.get(PDFName.of('BaseFont'))?.toString().slice(1) ?? t('(unnamed)');
+    const base = o.lookup(PDFName.of('BaseFont')), name = base instanceof PDFName ? nameText(base) : t('(unnamed)');
     fontRows.push([name.replace(/^[A-Z]{6}\+/, ''), sub, emb ? (/^[A-Z]{6}\+/.test(name) ? t('Embedded (subset)') : t('Embedded')) : sub === 'Type3' ? t('Drawn shapes') : t('Not embedded')]);
   }
   const notEmb = fontRows.filter(f => f[2] === t('Not embedded')).length;

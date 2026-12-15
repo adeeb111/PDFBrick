@@ -31,6 +31,7 @@ export const TEMPLATES = [
   { id: 'cover-letter', group: 'Everyday', label: 'Cover letter', where: 'Write', hint: 'Why this job, what you bring, and a short close' },
   { id: 'certificate', group: 'Everyday', label: 'Certificate', where: 'Slides', hint: 'A landscape award with name, reason, date and signature lines' },
   { id: 'lesson', group: 'Everyday', label: 'Lesson plan', where: 'Write', hint: 'Goals, materials, timed steps and how to check learning' },
+  { id: 'presentation', group: 'Work', label: 'Presentation', where: 'Slides', hint: 'Cover, agenda, points, numbers, a plan table and a closing slide' },
   { id: 'report', group: 'Work', label: 'Report', where: 'Write', hint: 'Title, summary, findings table and next steps' },
   { id: 'guide', group: 'Work', label: 'Step-by-step guide', where: 'Slides', hint: 'Numbered steps with room for screenshots' },
   { id: 'infographic', group: 'Work', label: 'Infographic', where: 'Slides', hint: 'Big numbers, a chart spot and a timeline on one page' },
@@ -41,6 +42,8 @@ export const TEMPLATES = [
   { id: 'timesheet', group: 'Work', label: 'Timesheet', where: 'Sheets', hint: 'Start, finish and breaks each day; hours and pay work themselves out' },
   { id: 'expenses', group: 'Work', label: 'Expense report', where: 'Sheets', hint: 'Date, what, category and amount; totals by category' },
   { id: 'project', group: 'Work', label: 'Project plan', where: 'Sheets', hint: 'Tasks with owners, start and end dates, days and status' },
+  { id: 'sales', group: 'Work', label: 'Sales summary', where: 'Sheets', hint: 'Sales by row; totals by region and the top sales work themselves out and spill' },
+  { id: 'grades', group: 'Everyday', label: 'Grade book', where: 'Sheets', hint: 'Scores, averages and letter grades; who needs help is listed by itself' },
   { id: 'memo', group: 'Work', label: 'Memo', where: 'Write', hint: 'To, from, date, subject, then the point first' },
   { id: 'poster-event', group: 'Posters and flyers', label: 'Event poster', where: 'Slides', hint: 'A big photo, the name, when and where' },
   { id: 'flyer-sale', group: 'Posters and flyers', label: 'Sale flyer', where: 'Slides', hint: 'A big offer, a product photo and the dates' },
@@ -185,7 +188,8 @@ function budget() {
     [['Left after spending', B], [`=B${last + 3}-C${last + 1}`, { b: true, fmt: 'currency' }]],
   ], [170, 100, 100, 100], s => {
     s.freeze = true;
-    s.charts = [{ id: 'C1', type: 'bar', title: 'Planned and actual', range: { r: 0, c: 0, r2: cats.length, c2: 2 }, x: 500, y: 0, w: 440, h: 280 }];
+    s.charts = [{ id: 'C1', type: 'bar', title: 'Planned and actual', range: { r: 0, c: 0, r2: cats.length, c2: 2 }, x: 0, y: (cats.length + 6) * 24, w: 440, h: 280 }];
+    /* (below the table, so it prints within the page's width in Excel too) */
   });
 }
 
@@ -316,6 +320,41 @@ const receipt = () => priced('Receipt', [
   [], [['Received from', B]], ['Customer name'],
 ], ['Description', 'Qty', 'Price', 'Amount'], [['Item or service', '1', '45']], 'Thank you. Keep this receipt for your records.');
 
+/** Sales summary: a table of sales, and beside it the regions (UNIQUE), each one's total and the top five (SORT,
+ *  TAKE): blocks that grow and shrink with the table. */
+export function sales() {
+  const data = [['North', 'Laptops', 1200], ['South', 'Phones', 640], ['East', 'Laptops', 980], ['North', 'Phones', 410], ['West', 'Tablets', 530], ['South', 'Laptops', 1500], ['East', 'Tablets', 290], ['West', 'Phones', 720], ['North', 'Tablets', 350], ['East', 'Phones', 610], ['South', 'Tablets', 220], ['West', 'Laptops', 1100]];
+  const rows: Cell[][] = [
+    [['Sales summary', { b: true }]], [],
+    [['Date', HEAD], ['Region', HEAD], ['Product', HEAD], ['Amount', HEAD], '', ['Region', HEAD], ['Total', HEAD], '', ['Top five: product', HEAD], ['Amount', HEAD]],
+    ...data.map(([r, p, a], i): Cell[] => [[`=TODAY()-${30 - i * 2}`, { fmt: 'date' }], r as string, p as string, [String(a), MONEY], '',
+      ...(i === 0 ? [['=SORT(UNIQUE(B4:B15))'] as Cell, ['=SUMIF(B4:B15,F4#,D4:D15)', MONEY] as Cell, '', ['=TAKE(SORTBY(C4:D15,D4:D15,-1),5)'] as Cell] : [])]),
+    [],
+    [['Total', B], '', '', ['=SUM(D4:D15)', { b: true, fmt: 'currency' }]],
+  ];
+  return sheetFrom('Sales summary', rows, [100, 90, 90, 100, 24, 90, 100, 24, 120, 100], s => {
+    s.freeze = true;
+    s.charts = [{ id: 'C1', type: 'bar', title: 'Sales by region', /* (down to the table's last row: there can be no more regions than rows) */ range: { r: 2, c: 5, r2: 14, c2: 6 }, x: 0, y: 19 * 24, w: 420, h: 260 }];
+  });
+}
+/** Grade book: scores, each student's average and letter (XLOOKUP on the scale, nearest below), and the students
+ *  under 60 listed by themselves (FILTER). */
+export function grades() {
+  const names = ['Ana', 'Ben', 'Chen', 'Dina', 'Eli', 'Farah', 'Gus', 'Hana'];
+  const scores = [[88, 92, 79], [54, 61, 48], [95, 89, 99], [72, 68, 75], [61, 55, 59], [83, 90, 86], [45, 52, 60], [78, 81, 74]];
+  return sheetFrom('Grade book', [
+    [['Grade book', { b: true }]], [],
+    [['Student', HEAD], ['Test 1', HEAD], ['Test 2', HEAD], ['Test 3', HEAD], ['Average', HEAD], ['Grade', HEAD], '', ['From', HEAD], ['Grade', HEAD]],
+    ...names.map((n, i): Cell[] => {
+      const r = i + 4, scale = [['0', 'F'], ['60', 'D'], ['70', 'C'], ['80', 'B'], ['90', 'A']][i];
+      return [n, ...scores[i].map(v => String(v)), [`=ROUND(AVERAGE(B${r}:D${r}),1)`, { b: true }], `=XLOOKUP(E${r},$H$4:$H$8,$I$4:$I$8,"",-1)`, '', ...(scale ? [scale[0], scale[1]] : [])];
+    }),
+    [],
+    [['Needs help (under 60)', HEAD]],
+    ['=FILTER(A4:A11,E4:E11<60,"No one")'],
+  ], [150, 70, 70, 70, 80, 70, 24, 60, 60], s => { s.freeze = true; });
+}
+
 function timesheet() {
   const days = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
   // times as hours of the day (9 is 9:00, 17.5 is 17:30): plain numbers anyone can type and the sums stay simple
@@ -445,12 +484,15 @@ export async function useTemplate(which: TemplateId) {
   if (which === 'letter') { await nf.newDocument(undefined, letterHtml(), 'Letter.pdf'); toast(t('Letter. Click any line to change it.')); }
   if (which === 'meeting') { await nf.newDocument(undefined, meetingHtml(), 'Meeting notes.pdf'); toast(t('Meeting notes. Click any line to change it.')); }
   if (which === 'report') { await nf.newDocument(undefined, reportHtml(), 'Report.pdf'); toast(t('Report template: click any line to change it.')); }
+  if (which === 'presentation') { const { presentation } = await import('./templates-decks'); await nf.newPresentation(presentation(), { w: 960, h: 540 }, 'Presentation.pdf'); }
   if (which === 'guide') await nf.newPresentation(guide(), { w: 960, h: 540 }, 'Guide.pdf');
   if (which === 'infographic') await nf.newPresentation(infographic(), { w: 595, h: 842 }, 'Infographic.pdf');
   if (which === 'clickable') { await nf.newPresentation(clickable(), { w: 960, h: 540 }, 'Clickable presentation.pdf'); toast(t('Each box has Goes to page set (in Draw, select a box). Present, or save the PDF, and click them.')); }
   if (which === 'quote') { await quote(); toast(t('Quote: fill in the items; amounts and the total work themselves out.')); }
   if (which === 'po') { await purchaseOrder(); toast(t('Purchase order: fill in the items; amounts and the total work themselves out.')); }
   if (which === 'receipt') { await receipt(); toast(t('Receipt: fill in what was paid for; the total works itself out.')); }
+  if (which === 'sales') { await sales(); toast(t('Sales summary: add or change sales in the table; the regions, totals and top five follow.')); }
+  if (which === 'grades') { await grades(); toast(t('Grade book: change any score; the averages, grades and the help list follow.')); }
   if (which === 'timesheet') { await timesheet(); toast(t('Timesheet: change the start and finish times; hours and pay follow.')); }
   if (which === 'expenses') { await expenses(); toast(t('Expense report: add a row per expense; the totals by category follow.')); }
   if (which === 'project') { await project(); toast(t('Project plan: change the dates and status; the days, count and finish date follow.')); }
@@ -470,11 +512,11 @@ export async function useTemplate(which: TemplateId) {
   if (which === 'dashboard') { await dashboard(); toast(t('Dashboard template: change the numbers and the charts follow. Save as › PDF makes the report.')); }
 }
 
-export type TplKind = 'all' | 'Write' | 'Sheets' | 'Slides' | 'Draw';
+export type TplKind = 'all' | 'Write' | 'Sheets' | 'Slides' | 'Draw' | 'Web';
 // made when shown, so the words follow the language chosen (Word, Excel and PowerPoint are names of formats)
-const KINDS = (): [TplKind, string][] => [['all', t('All')], ['Write', 'Word'], ['Sheets', 'Excel'], ['Slides', 'PowerPoint'], ['Draw', t('Diagrams')]];
+const KINDS = (): [TplKind, string][] => [['all', t('All')], ['Write', 'Word'], ['Sheets', 'Excel'], ['Slides', 'PowerPoint'], ['Draw', t('Diagrams')], ['Web', t('Web pages')]];
 /** The editor a template opens in, in the chosen language. */
-const editorName = (w: string) => (w === 'Write' ? t('Write') : w === 'Sheets' ? t('Sheets') : w === 'Slides' ? t('Slides') : w === 'Draw' ? t('Draw') : w);
+const editorName = (w: string) => (w === 'Write' ? t('Write') : w === 'Sheets' ? t('Sheets') : w === 'Slides' ? t('Slides') : w === 'Draw' ? t('Draw') : w === 'Web' ? t('Web Studio') : w);
 let lastKind: TplKind = 'all';
 
 /** The template gallery, drawn into `host`: a row of file kinds (All, Word, Excel, PowerPoint), the view's own
@@ -482,7 +524,7 @@ let lastKind: TplKind = 'all';
  *  students…), then Everyday and Work. "Everything" lists every view's templates. Used on the start screen's Templates
  *  page and in the New menu's dialog. */
 export async function templateGallery(host: HTMLElement, o: { all?: boolean; kind?: TplKind; title?: string; lead?: string; picked?: () => void; focus?: string }) {
-  const [{ VIEW_TEMPLATES, DIAGRAMS, openDiagram }, { state }, { viewOf }] = await Promise.all([import('./templates-views'), import('../app/state'), import('../ui/views')]);
+  const [{ VIEW_TEMPLATES, DIAGRAMS, openDiagram }, { state }, { viewOf }, { TEMPLATES: WEB }] = await Promise.all([import('./templates-views'), import('../app/state'), import('../ui/views'), import('../web/template-list')]);
   // diagrams for everyone, led by the one-click dashboard made from a spreadsheet
   // labels, hints and group names are kept in English in the tables and said in the chosen language when shown
   const general = [{ id: 'dash-data', label: 'Dashboard from your data', hint: 'Pick a spreadsheet or CSV: totals, charts and a top-five table in one click', where: 'Draw' }, ...DIAGRAMS.filter(d => !d.pack).map(d => ({ id: `dg-${d.id}`, label: d.label, hint: d.hint, where: 'Draw' }))];
@@ -498,6 +540,8 @@ export async function templateGallery(host: HTMLElement, o: { all?: boolean; kin
     ...[...new Set(mine.map(t => t.group))].map(g => [g, mine.filter(t => t.group === g)] as const),
     ...(['Everyday', 'Posters and flyers', 'Work'] as const).map(g => [g, TEMPLATES.filter(t => t.group === g && fits(t))] as const),
     [t('Diagrams'), general.filter(fits)] as const,
+    /* web pages (already in the chosen language), opened in Web Studio */
+    [t('Web pages'), WEB().map(w => ({ id: `web-${w.id}`, label: w.name, hint: w.what, where: 'Web' })).filter(fits)] as const,
   ].filter(([, ts]) => ts.length);
   const radios = (cls: string, label: string, opts: [string, string, boolean][]) => `<div class="${cls}" role="radiogroup" aria-label="${label}">${opts.map(([v, l, c]) => `<button role="radio" aria-checked="${c}" tabindex="${c ? 0 : -1}" data-v="${v}">${l}</button>`).join('')}</div>`;
   const kinds = KINDS();
@@ -525,6 +569,7 @@ export async function templateGallery(host: HTMLElement, o: { all?: boolean; kin
     o.picked?.();
     const v = VIEW_TEMPLATES.find(x => x.id === tpl);
     if (tpl === 'dash-data') { void import('./dashboard').then(m => m.dashboardFromFile()); return; }
+    if (tpl.startsWith('web-')) { void import('../web/studio').then(m => m.openStudio({ template: tpl.slice(4) })); return; }
     const dg = !v && tpl.startsWith('dg-') ? DIAGRAMS.find(d => `dg-${d.id}` === tpl) : undefined;
     void (v ? v.make() : dg ? openDiagram(dg.id, dg.label) : useTemplate(tpl as TemplateId));
   };

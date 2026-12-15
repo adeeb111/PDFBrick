@@ -545,12 +545,12 @@ def office_offline():
     b += text(62, 116, 'before converting', 11, INK, weight=500) + text(210, 116, 'links cut: nothing fetched', 11, INK, weight=500)
     return svg(126, b, 'Links to things outside the file are cut first, so converting fetches nothing.')
 
-art('office-to-pdf', 'Word or PowerPoint to PDF', 'Why does this tool need Word or LibreOffice?',
+art('office-to-pdf', 'Word or PowerPoint to PDF', 'Who draws the PDF: Office or PDFBrick?',
     [(office_convert(), 'The program that made the file draws it best.'),
      (office_offline(), 'Outside links are cut first: nothing is fetched.')],
-    ['Cut outside\nlinks', 'Office makes\nthe PDF', 'Open\nit here'],
-    ['src/tools/convert/office-to-pdf.ts'],
-    'Windows app only. Word, PowerPoint, Excel, RTF and more.')
+    ['Cut outside\nlinks', 'Office or\nPDFBrick draws it', 'Open\nit here'],
+    ['src/tools/convert/office-to-pdf.ts', 'src/office/own-pdf.ts'],
+    'Office first, when it is on the PC. Without it, PDFBrick lays out Word, PowerPoint and Excel itself.')
 
 # ---------------------------------------------------------------- Read more (website only): the longer text, folded
 import long as _long

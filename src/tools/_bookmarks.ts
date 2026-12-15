@@ -25,7 +25,11 @@ const destOf = (t?: PdfLinkTarget): PdfDestinationObject | undefined =>
 
 export const pageOf = (t?: PdfLinkTarget): number => destOf(t)?.pageIndex ?? -1;
 
+/* (an outline nested deeper than this, made by a broken or hostile writer, is read to this depth, as carry.ts reads it) */
+const DEEPEST = 50;
+
 export function flatten(list: PdfBookmarkObject[], level = 0, out: FlatMark[] = []): FlatMark[] {
+  if (level >= DEEPEST) return out;
   for (const b of list) {
     const page = pageOf(b.target);
     const dest = destOf(b.target);

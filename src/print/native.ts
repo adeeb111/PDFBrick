@@ -29,6 +29,3 @@ export async function printPdf(bytes: Uint8Array, s: NativeSettings): Promise<st
 
 export const jobs = (printer: string) => invoke<NativeJob[]>('list_jobs', { printer });
 export const cancelJob = (printer: string, id: number) => invoke<void>('cancel_job', { printer, id });
-
-/** A printer's paper in points, with its name. Windows gives tenths of a millimetre. */
-export const paperPts = (p: NativePaper) => ({ name: p.name, w: (p.w / 254) * 72, h: (p.h / 254) * 72 });

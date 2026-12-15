@@ -1,8 +1,6 @@
 // Font registry: fonts bundled with PDFBrick (Noto, OFL) plus the fonts installed on the PC.
 // The browser shows text with the same font files that get embedded in the PDF, so what you
 // see is what is saved. Only the characters used are embedded (subsets).
-import 'regenerator-runtime/runtime.js'; /* fontkit's Indic shaper needs it */
-import fontkit from '@pdf-lib/fontkit';
 import { t } from '../i18n/i18n';
 
 /** scripts: for an installed font, the scripts PDFBrick has no font for that it can write (fonts.ts SCRIPT_RANGES) */
@@ -17,7 +15,28 @@ const BUNDLED: Face[] = [
   B('Noto Sans Bengali', 'NotoSansBengali_400Regular'), B('Noto Sans Bengali', 'NotoSansBengali_700Bold', true),
   B('Noto Sans Arabic', 'NotoSansArabic_400Regular'), B('Noto Sans Arabic', 'NotoSansArabic_700Bold', true),
   B('Noto Sans Devanagari', 'NotoSansDevanagari_400Regular'), B('Noto Sans Devanagari', 'NotoSansDevanagari_700Bold', true),
+  B('Noto Sans Tamil', 'NotoSansTamil_400Regular'), B('Noto Sans Tamil', 'NotoSansTamil_700Bold', true),
+  B('Noto Sans Telugu', 'NotoSansTelugu_400Regular'), B('Noto Sans Telugu', 'NotoSansTelugu_700Bold', true),
+  B('Noto Sans Gurmukhi', 'NotoSansGurmukhi_400Regular'), B('Noto Sans Gurmukhi', 'NotoSansGurmukhi_700Bold', true),
+  B('Noto Sans Thai', 'NotoSansThai_400Regular'), B('Noto Sans Thai', 'NotoSansThai_700Bold', true),
+  B('Noto Sans Hebrew', 'NotoSansHebrew_400Regular'), B('Noto Sans Hebrew', 'NotoSansHebrew_700Bold', true),
+  B('Noto Nastaliq Urdu', 'NotoNastaliqUrdu_400Regular'), B('Noto Nastaliq Urdu', 'NotoNastaliqUrdu_700Bold', true),
+  B('Noto Sans Gujarati', 'NotoSansGujarati_400Regular'), B('Noto Sans Gujarati', 'NotoSansGujarati_700Bold', true),
+  B('Noto Sans Oriya', 'NotoSansOriya_400Regular'), B('Noto Sans Oriya', 'NotoSansOriya_700Bold', true),
+  B('Noto Sans Malayalam', 'NotoSansMalayalam_400Regular'), B('Noto Sans Malayalam', 'NotoSansMalayalam_700Bold', true),
+  B('Noto Sans Kannada', 'NotoSansKannada_400Regular'), B('Noto Sans Kannada', 'NotoSansKannada_700Bold', true),
+  B('Noto Sans Sinhala', 'NotoSansSinhala_400Regular'), B('Noto Sans Sinhala', 'NotoSansSinhala_700Bold', true),
+  B('Noto Sans Khmer', 'NotoSansKhmer_400Regular'), B('Noto Sans Khmer', 'NotoSansKhmer_700Bold', true),
+  B('Noto Sans Lao', 'NotoSansLao_400Regular'), B('Noto Sans Lao', 'NotoSansLao_700Bold', true),
+  B('Noto Sans Myanmar', 'NotoSansMyanmar_400Regular'), B('Noto Sans Myanmar', 'NotoSansMyanmar_700Bold', true),
+  B('Noto Sans Ethiopic', 'NotoSansEthiopic_400Regular'), B('Noto Sans Ethiopic', 'NotoSansEthiopic_700Bold', true),
+  B('Noto Sans Georgian', 'NotoSansGeorgian_400Regular'), B('Noto Sans Georgian', 'NotoSansGeorgian_700Bold', true),
+  B('Noto Sans Armenian', 'NotoSansArmenian_400Regular'), B('Noto Sans Armenian', 'NotoSansArmenian_700Bold', true),
 ];
+/** Stand-ins with the same letter widths as Word's default fonts (Carlito for Calibri, Caladea for Cambria), used when
+ *  the PC does not have them: a Word file then runs to the same lines and pages as in Word. Fetched only when used. */
+const STAND_INS: Record<string, string> = { Calibri: 'Carlito', Cambria: 'Caladea', 'Cambria Math': 'Caladea' };
+const STAND_IN_FACES: Face[] = ['Carlito', 'Caladea'].flatMap(f => [B(f, `${f}-Regular`), B(f, `${f}-Bold`, true), B(f, `${f}-Italic`, false, true), B(f, `${f}-BoldItalic`, true, true)]);
 /** Fonts used only for the letters the others lack, fetched only when text needs them (Noto Sans SC is 10 MB):
  *  the browser through each face's unicode-range, the PDF writers through LAZY_RANGES. Not in the font menu.
  *  Noto Sans SC also has Japanese kana; Noto Sans KR is cut down to Hangul. vite.config.ts keeps these files out of
@@ -37,9 +56,11 @@ const fallbacksFor = (cps: number[]) => FALLBACK.filter(f => !LAZY_RANGES[f] || 
 export const BUNDLED_NOTES: Record<string, string> = {
   get 'Noto Sans'() { return t('Latin, Greek, Cyrillic'); }, get 'Noto Serif'() { return t('Latin, Greek, Cyrillic'); }, get 'Noto Sans Mono'() { return t('Code and command output'); },
   'Noto Sans Bengali': 'বাংলা', 'Noto Sans Arabic': 'العربية', 'Noto Sans Devanagari': 'हिन्दी',
+  'Noto Sans Tamil': 'தமிழ்', 'Noto Sans Telugu': 'తెలుగు', 'Noto Sans Gurmukhi': 'ਪੰਜਾਬੀ', 'Noto Sans Thai': 'ไทย', 'Noto Sans Hebrew': 'עברית', 'Noto Nastaliq Urdu': 'اردو',
+  'Noto Sans Gujarati': 'ગુજરાતી', 'Noto Sans Oriya': 'ଓଡ଼ିଆ', 'Noto Sans Malayalam': 'മലയാളം', 'Noto Sans Kannada': 'ಕನ್ನಡ', 'Noto Sans Sinhala': 'සිංහල', 'Noto Sans Khmer': 'ខ្មែរ', 'Noto Sans Lao': 'ລາວ', 'Noto Sans Myanmar': 'မြန်မာ', 'Noto Sans Ethiopic': 'አማርኛ', 'Noto Sans Georgian': 'ქართული', 'Noto Sans Armenian': 'Հայերեն',
 };
 /** The browser and the PDF both fall back through this list for characters a font lacks. */
-export const FALLBACK = ['Noto Sans', 'Noto Sans Bengali', 'Noto Sans Arabic', 'Noto Sans Devanagari', 'Noto Sans Mono', 'Noto Serif', 'Noto Sans Symbols 2', 'Noto Sans SC', 'Noto Sans KR'];
+export const FALLBACK = ['Noto Sans', 'Noto Sans Bengali', 'Noto Sans Arabic', 'Noto Sans Devanagari', 'Noto Sans Tamil', 'Noto Sans Telugu', 'Noto Sans Gurmukhi', 'Noto Sans Thai', 'Noto Sans Hebrew', 'Noto Sans Gujarati', 'Noto Sans Oriya', 'Noto Sans Malayalam', 'Noto Sans Kannada', 'Noto Sans Sinhala', 'Noto Sans Khmer', 'Noto Sans Lao', 'Noto Sans Myanmar', 'Noto Sans Ethiopic', 'Noto Sans Georgian', 'Noto Sans Armenian', 'Noto Sans Mono', 'Noto Serif', 'Noto Sans Symbols 2', 'Noto Sans SC', 'Noto Sans KR'];
 export const cssStack = (family: string) => [family, ...FALLBACK.filter(f => f !== family)].map(f => `"${f}"`).join(', ');
 
 /** @font-face rules so the bundled faces render in the app exactly as they embed. */
@@ -48,7 +69,10 @@ export function installFontFaces() {
   const range = (f: Face) => LAZY_RANGES[f.family]?.map(([a, b]) => `U+${a.toString(16)}-${b.toString(16)}`).join(',');
   /* a lazy face is fetched by the browser only for letters in its range, and shows the text in another font meanwhile */
   const css = [...BUNDLED, ...LAZY_FACES].map(f => `@font-face{font-family:"${f.family}";src:url("${f.url}") format("truetype");font-weight:${f.bold ? 700 : 400};font-style:${f.italic ? 'italic' : 'normal'};font-display:${range(f) ? `swap;unicode-range:${range(f)}` : 'block'}}`).join('\n');
-  const st = document.createElement('style'); st.id = 'ork-fonts'; st.textContent = css; document.head.append(st);
+  /* Calibri and Cambria: the PC's own when the desktop app found them, else the stand-in with the same widths (the
+     web app always uses the stand-in, so the screen and the PDF agree: loadFace picks the same) */
+  const standIn = Object.entries(STAND_INS).flatMap(([fam, sub]) => STAND_IN_FACES.filter(f => f.family === sub).map(f => `@font-face{font-family:"${fam}";src:${isTauri() ? `local("${fam}${f.bold ? ' Bold' : ''}${f.italic ? ' Italic' : ''}"),` : ''}url("${f.url}") format("truetype");font-weight:${f.bold ? 700 : 400};font-style:${f.italic ? 'italic' : 'normal'};font-display:swap}`)).join('');
+  const st = document.createElement('style'); st.id = 'ork-fonts'; st.textContent = css + standIn; document.head.append(st);
 }
 
 const isTauri = () => typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window;
@@ -81,7 +105,8 @@ export function listFamilies(): Promise<FontFamily[]> {
 /** Word's default is Calibri; use it when the PC has it, otherwise Noto Sans. */
 export async function defaultFamily(): Promise<string> {
   const all = await listFamilies();
-  return ['Calibri', 'Aptos', 'Segoe UI', 'Arial'].find(n => all.some(f => f.family === n)) ?? 'Noto Sans';
+  /* (with no Calibri on the PC, Calibri is still the font named: its stand-in shows and embeds with Calibri's widths) */
+  return ['Calibri', 'Aptos', 'Segoe UI', 'Arial'].find(n => all.some(f => f.family === n)) ?? 'Calibri';
 }
 
 // ---------------------------------------------------------------- loading faces for embedding
@@ -98,7 +123,8 @@ export function loadFace(family: string, bold: boolean, italic: boolean): Promis
   const k = `${family}|${bold}|${italic}`;
   if (!cache.has(k)) cache.set(k, (async () => {
     const lazy = LAZY_FACES.filter(f => f.family === family);
-    const fam = (await listFamilies()).find(f => f.family === family) ?? (lazy.length ? { family, source: 'bundled' as const, faces: lazy } : undefined);
+    const sub = STAND_INS[family] ? STAND_IN_FACES.filter(f => f.family === STAND_INS[family]) : [];
+    const fam = (await listFamilies()).find(f => f.family === family) ?? (lazy.length ? { family, source: 'bundled' as const, faces: lazy } : sub.length ? { family, source: 'bundled' as const, faces: sub } : undefined);
     if (!fam) return null;
     const face = pickFace(fam, bold, italic);
     let bytes: Uint8Array;
@@ -109,7 +135,7 @@ export function loadFace(family: string, bold: boolean, italic: boolean): Promis
         bytes = new Uint8Array(await invoke<ArrayBuffer>('read_font', { path: face.path }));
         if (isCollection(bytes)) bytes = extractFromCollection(bytes, face.index ?? 0);
       }
-      const fk = fontkit.create(bytes) as unknown as FkFont;
+      const fk = (await import('./fontkit')).default.create(bytes) as unknown as FkFont;
       return { key: `${face.family}|${face.bold}|${face.italic}`, bytes, fk, fakeBold: bold && !face.bold, fakeItalic: italic && !face.italic };
     } catch { return null; }
   })());
@@ -119,7 +145,9 @@ export function loadFace(family: string, bold: boolean, italic: boolean): Promis
 /** First font in family + fallback list that has every character of the text. */
 export async function faceFor(text: string, family: string, bold: boolean, italic: boolean): Promise<LoadedFace | null> {
   const cps = [...text].map(c => c.codePointAt(0)!).filter(c => c > 32 && !(c >= 0x200B && c <= 0x200F));
-  for (const f of [family, ...fallbacksFor(cps)]) {
+  /* (a serif or monospaced family PDFBrick does not carry: the bundled serif or mono first, so it stays that kind) */
+  const kind = /serif|times|roman|georgia|garamond|cambria|book|minion|palatino|baskerville|caslon|didot|bodoni|century/i.test(family) && !/sans/i.test(family) ? ['Noto Serif'] : /mono|courier|consolas|menlo|code/i.test(family) ? ['Noto Sans Mono'] : [];
+  for (const f of [family, ...kind, ...fallbacksFor(cps)]) {
     const lf = await loadFace(f, bold, italic);
     if (lf && cps.every(c => lf.fk.hasGlyphForCodePoint(c))) return lf;
   }
@@ -133,7 +161,9 @@ const SCRIPT_RANGES: [number, number, number][] = [
   [1, 0x3040, 0x30FF], [1, 0x31F0, 0x31FF], [2, 0x1100, 0x11FF], [2, 0x3130, 0x318F], [2, 0xAC00, 0xD7AF],
   [3, 0x0E00, 0x0E7F], [4, 0x0590, 0x05FF], [4, 0xFB1D, 0xFB4F], [5, 0x0B80, 0x0BFF], [6, 0x0C00, 0x0C7F], [7, 0x0C80, 0x0CFF],
   [8, 0x0D00, 0x0D7F], [9, 0x0A80, 0x0AFF], [10, 0x0A00, 0x0A7F], [11, 0x0D80, 0x0DFF], [12, 0x1780, 0x17FF], [13, 0x0E80, 0x0EFF],
-  [14, 0x1000, 0x109F], [15, 0x1200, 0x137F], [16, 0x0530, 0x058F], [17, 0x10A0, 0x10FF],
+  [14, 0x1000, 0x109F], [15, 0x1200, 0x139F], [15, 0x2D80, 0x2DDF],
+  [16, 0x0530, 0x058F], [16, 0xFB13, 0xFB17], [17, 0x10A0, 0x10FF], [17, 0x1C90, 0x1CBF], [17, 0x2D00, 0x2D2F],
+  [18, 0x0F00, 0x0FFF], [19, 0x1800, 0x18AF], [20, 0x13A0, 0x13FF], [20, 0xAB70, 0xABBF], [21, 0xA000, 0xA4CF], [22, 0x1400, 0x167F], [22, 0x18B0, 0x18FF],
 ];
 const scriptBits = (cps: number[]) => cps.reduce((m, c) => { const r = SCRIPT_RANGES.find(([, a, b]) => c >= a && c <= b); return r ? m | (1 << r[0]) : m; }, 0);
 
@@ -143,7 +173,7 @@ async function installedFaceFor(cps: number[], bold: boolean, italic: boolean): 
   const need = scriptBits(cps);
   if (!need) return null;
   const fams = (await listFamilies()).filter(f => f.source === 'system' && f.faces.some(x => ((x.scripts ?? 0) & need) === need));
-  for (const fam of fams.slice(0, 6)) {
+  for (const fam of fams.slice(0, 20)) {
     const lf = await loadFace(fam.family, bold, italic);
     if (lf && cps.every(c => lf.fk.hasGlyphForCodePoint(c))) return lf;
   }
@@ -189,6 +219,7 @@ const isCollection = (b: Uint8Array) => b[0] === 0x74 && b[1] === 0x74 && b[2] =
 /** Copies one font out of a .ttc so it can be embedded on its own. */
 export function extractFromCollection(b: Uint8Array, index: number): Uint8Array {
   const dv = new DataView(b.buffer, b.byteOffset, b.byteLength);
+  if (index >= dv.getUint32(8)) throw new Error('this collection has no such font');
   const off = dv.getUint32(12 + 4 * index);
   const n = dv.getUint16(off + 4);
   const recs = Array.from({ length: n }, (_, i) => { const r = off + 12 + 16 * i; return { tag: dv.getUint32(r), sum: dv.getUint32(r + 4), o: dv.getUint32(r + 8), len: dv.getUint32(r + 12) }; });

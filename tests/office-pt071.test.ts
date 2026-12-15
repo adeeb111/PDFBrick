@@ -7,12 +7,14 @@ import { docxToHtml, htmlToDocx } from '../src/office/docx-io';
 import { officeLosses } from '../src/office/losses';
 import { docx, p, SECT_A4, png1, rel } from './office-make';
 
-const read = (body: string, o?: Parameters<typeof docx>[1]) => docxToHtml(docx(body + (body.includes('<w:sectPr><w:pgSz w:w="16838"') ? '' : SECT_A4), o));
+/* (without the marks of where each block was in the file, which saving back uses) */
+const noOx = (h: string) => h.replace(/ data-ox="[^"]*"/g, '');
+const read = (body: string, o?: Parameters<typeof docx>[1]) => { const d = docxToHtml(docx(body + (body.includes('<w:sectPr><w:pgSz w:w="16838"') ? '' : SECT_A4), o)); return { ...d, html: noOx(d.html) }; };
 const text = (html: string) => html.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
 const PAGE = { w: 595, h: 842, margin: 72 };
 const docXml = (html: string) => strFromU8(unzipSync(htmlToDocx(html, PAGE, 'T'))['word/document.xml']);
 const numXml = (html: string) => strFromU8(unzipSync(htmlToDocx(html, PAGE, 'T'))['word/numbering.xml']);
-const roundTrip = (html: string) => docxToHtml(htmlToDocx(html, PAGE, 'T')).html;
+const roundTrip = (html: string) => noOx(docxToHtml(htmlToDocx(html, PAGE, 'T')).html);
 
 const decimalAbs = '<w:abstractNum w:abstractNumId="0"><w:multiLevelType w:val="hybridMultilevel"/>'
   + '<w:lvl w:ilvl="0"><w:start w:val="1"/><w:numFmt w:val="decimal"/><w:lvlText w:val="%1."/></w:lvl>'
@@ -26,7 +28,9 @@ describe('Word files open with all their text', () => {
       + '<w:p><w:r><w:t xml:space="preserve">See section </w:t></w:r><w:fldSimple w:instr=" REF _Ref1 \\h "><w:r><w:t>4.2</w:t></w:r></w:fldSimple></w:p>'
       + '<w:p><w:dir w:val="rtl"><w:r><w:t>rtl run</w:t></w:r></w:dir></w:p>'
       + '<w:p><w:moveTo w:id="1" w:author="a"><w:r><w:t>moved here</w:t></w:r></w:moveTo><w:moveFrom w:id="2" w:author="a"><w:r><w:t>moved away</w:t></w:r></w:moveFrom></w:p>').html;
-    expect(text(h)).toBe('Date: 12 March 2024 See section 4.2 rtl run moved here');
+    /* 1.1: moved-away text is kept as a tracked deletion (shown struck through until accepted) */
+    expect(text(h)).toBe('Date: 12 March 2024 See section 4.2 rtl run moved here moved away');
+    expect(h).toMatch(/<del data-rev="1"[^>]*>moved away<\/del>/);
   });
   it('PT-009 a VML picture (w:pict) opens as a picture', () => {
     const h = read('<w:p><w:r><w:pict><v:shape id="s1" style="width:100pt;height:50pt"><v:imagedata r:id="rIdImg" o:title=""/></v:shape></w:pict></w:r></w:p>',
@@ -64,7 +68,7 @@ describe('Word formatting and styles', () => {
     expect(h2).toMatch(/font-size:\s*14px/); expect(h2).toMatch(/font-weight:\s*700/);
     const h3 = read('<w:p><w:r><w:t xml:space="preserve">Total due: </w:t></w:r><w:r><w:rPr><w:rStyle w:val="Strong"/></w:rPr><w:t>500</w:t></w:r></w:p>',
       { styles: '<w:style w:type="character" w:styleId="Strong"><w:name w:val="Strong"/><w:basedOn w:val="DefaultParagraphFont"/><w:rPr><w:b/></w:rPr></w:style>' }).html;
-    expect(h3).toMatch(/<span style="font-weight:\s*700;?">500<\/span>/);
+    expect(h3).toMatch(/<span data-rs="Strong" style="font-weight:\s*700;?">500<\/span>/);
   });
   it('PT-200 hidden text stays hidden and the opening note names it', () => {
     const b = docx('<w:p><w:r><w:t xml:space="preserve">Price: 100. </w:t></w:r><w:r><w:rPr><w:vanish/></w:rPr><w:t>INTERNAL: our cost is 40</w:t></w:r></w:p>' + SECT_A4);
@@ -99,7 +103,8 @@ describe('Word lists', () => {
   it('PT-198 numbering given by the paragraph style', () => {
     const h = read(p('Unpack the box', '<w:pStyle w:val="Steps"/>') + p('Plug it in', '<w:pStyle w:val="Steps"/>'),
       { numbering: NUMBERING, styles: '<w:style w:type="paragraph" w:customStyle="1" w:styleId="Steps"><w:name w:val="Steps"/><w:basedOn w:val="ListParagraph"/><w:pPr><w:numPr><w:numId w:val="1"/></w:numPr></w:pPr></w:style>' }).html;
-    expect(h).toBe('<ol><li>Unpack the box</li><li>Plug it in</li></ol>');
+    /* (the file's own style stays on the items, so it goes back to Word) */
+    expect(h).toBe('<ol><li data-pstyle="Steps">Unpack the box</li><li data-pstyle="Steps">Plug it in</li></ol>');
   });
   it('PT-199 numbered headings stay headings', () => {
     const h = read(p('Introduction', '<w:pStyle w:val="Heading1"/><w:numPr><w:ilvl w:val="0"/><w:numId w:val="1"/></w:numPr>') + p('Scope', '<w:pStyle w:val="Heading1"/><w:numPr><w:ilvl w:val="0"/><w:numId w:val="1"/></w:numPr>'), { numbering: NUMBERING }).html;
@@ -114,8 +119,9 @@ describe('Word lists', () => {
       + '<w:sectPr><w:pgSz w:w="16838" w:h="11906" w:orient="landscape"/><w:pgMar w:top="1440" w:right="1440" w:bottom="1440" w:left="1440"/></w:sectPr>');
     const r = docxToHtml(b);
     expect(r.page.w).toBeLessThan(r.page.h);
-    expect(r.html).toMatch(/<p data-style="normal" data-break="1"[^>]*>Landscape text/);
-    expect(officeLosses('a.docx', b)).toContain('sections with another page size or orientation');
+    expect(r.html).toMatch(/<p data-style="normal" data-break="1" data-sect="a4-land"[^>]*>Landscape text/);
+    /* 1.1: a section on other paper is laid out on its own paper and written back, so nothing is said lost */
+    expect(officeLosses('a.docx', b)).not.toContain('sections with another page size or orientation');
   });
 });
 

@@ -1,9 +1,9 @@
 // Lists the fonts installed on Windows (all users and the current user) and reads one font
 // file for embedding into a PDF. Reading C:\Windows\Fonts needs no admin rights.
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 
-#[derive(Serialize, Clone)]
+#[derive(Serialize, Deserialize, Clone)]
 pub struct FontFace {
     family: String,
     path: String,
@@ -16,10 +16,12 @@ pub struct FontFace {
 }
 
 /// One letter of each script, in the order of src/text/fonts.ts SCRIPT_RANGES: Han, kana, Hangul, Thai, Hebrew, Tamil,
-/// Telugu, Kannada, Malayalam, Gujarati, Gurmukhi, Sinhala, Khmer, Lao, Myanmar, Ethiopic, Armenian, Georgian.
-const SCRIPTS: [char; 18] = [
+/// Telugu, Kannada, Malayalam, Gujarati, Gurmukhi, Sinhala, Khmer, Lao, Myanmar, Ethiopic, Armenian, Georgian,
+/// Tibetan, Mongolian, Cherokee, Yi, Canadian syllabics.
+const SCRIPTS: [char; 23] = [
     '\u{4E00}', '\u{3042}', '\u{AC00}', '\u{0E01}', '\u{05D0}', '\u{0B85}', '\u{0C05}', '\u{0C85}', '\u{0D05}',
     '\u{0A85}', '\u{0A05}', '\u{0D85}', '\u{1780}', '\u{0E81}', '\u{1000}', '\u{1200}', '\u{0531}', '\u{10D0}',
+    '\u{0F40}', '\u{1820}', '\u{13A0}', '\u{A000}', '\u{1401}',
 ];
 
 fn scripts_of(face: &ttf_parser::Face) -> u32 {
@@ -61,27 +63,66 @@ fn family_of(face: &ttf_parser::Face) -> Option<String> {
     None
 }
 
-/// async: it reads every installed font file, which on the window's thread froze the window for seconds.
+/// async: it reads installed font files, which on the window's thread froze the window for seconds.
 #[tauri::command]
-pub async fn list_system_fonts() -> Vec<FontFace> {
-    crate::files::off_thread(|| Ok(system_fonts())).await.unwrap_or_default()
+pub async fn list_system_fonts(app: tauri::AppHandle) -> Vec<FontFace> {
+    use tauri::Manager;
+    let store = app.path().app_cache_dir().ok().map(|d| d.join("font-list.json"));
+    crate::files::off_thread(move || Ok(system_fonts(store.as_deref()))).await.unwrap_or_default()
 }
 
-fn system_fonts() -> Vec<FontFace> {
+/// What one font file was found to hold, kept with its size and time so it is not read again while they stay the same.
+#[derive(Serialize, Deserialize)]
+struct Known { path: String, len: u64, modified: u128, faces: Vec<FontFace> }
+
+/// The installed fonts. Every font file was read whole at each start (hundreds of files, often 500 MB and more, read
+/// for their names): now a file is read only when it is new or its size or time changed since the list kept in
+/// `store`; the others are only looked at. The list is also kept for the rest of the run.
+fn system_fonts(store: Option<&Path>) -> Vec<FontFace> {
+    static RUN: std::sync::Mutex<Option<Vec<FontFace>>> = std::sync::Mutex::new(None);
+    if let Some(v) = RUN.lock().unwrap_or_else(|e| e.into_inner()).as_ref() { return v.clone(); }
+    let out = scan(store).0;
+    *RUN.lock().unwrap_or_else(|e| e.into_inner()) = Some(out.clone());
+    out
+}
+/// The fonts, with the kept list in `store` brought up to date; also how many files had to be read.
+fn scan(store: Option<&Path>) -> (Vec<FontFace>, usize) {
+    let kept: Vec<Known> = store.and_then(|s| std::fs::read(s).ok()).and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default();
+    let mut by_path: std::collections::HashMap<String, Known> = kept.into_iter().map(|k| (k.path.clone(), k)).collect();
     let mut files = Vec::new();
     for d in font_dirs() { walk(&d, &mut files, 0); }
-    let mut out = Vec::new();
+    let (mut now, mut read) = (Vec::new(), 0);
     for p in files {
-        let Ok(data) = std::fs::read(&p) else { continue };
-        let n = ttf_parser::fonts_in_collection(&data).unwrap_or(1);
-        for i in 0..n {
-            let Ok(face) = ttf_parser::Face::parse(&data, i) else { continue };
-            let Some(family) = family_of(&face) else { continue };
-            if family.starts_with('.') { continue; }
-            out.push(FontFace { family, path: p.to_string_lossy().into(), bold: face.is_bold(), italic: face.is_italic(), index: i, scripts: scripts_of(&face) });
+        let key = p.to_string_lossy().into_owned();
+        let Ok(m) = std::fs::metadata(&p) else { continue };
+        let modified = m.modified().ok().and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok()).map_or(0, |d| d.as_nanos());
+        if let Some(k) = by_path.remove(&key).filter(|k| k.len == m.len() && k.modified == modified) { now.push(k); continue; }
+        read += 1;
+        now.push(Known { faces: faces_in(&p), path: key, len: m.len(), modified });
+    }
+    /* (a font taken away since is dropped from the kept list too) */
+    if (read > 0 || !by_path.is_empty()) && store.is_some() {
+        if let (Some(s), Ok(json)) = (store, serde_json::to_vec(&now)) {
+            if let Some(d) = s.parent() { let _ = std::fs::create_dir_all(d); }
+            let _ = crate::files::write_atomic(s, &json);
         }
     }
+    let mut out: Vec<FontFace> = now.into_iter().flat_map(|k| k.faces).collect();
     out.sort_by_key(|f| f.family.to_lowercase());
+    (out, read)
+}
+
+/// The faces in one font file (a .ttc holds several).
+fn faces_in(p: &Path) -> Vec<FontFace> {
+    let Ok(data) = std::fs::read(p) else { return Vec::new() };
+    let n = ttf_parser::fonts_in_collection(&data).unwrap_or(1);
+    let mut out = Vec::new();
+    for i in 0..n {
+        let Ok(face) = ttf_parser::Face::parse(&data, i) else { continue };
+        let Some(family) = family_of(&face) else { continue };
+        if family.starts_with('.') { continue; }
+        out.push(FontFace { family, path: p.to_string_lossy().into(), bold: face.is_bold(), italic: face.is_italic(), index: i, scripts: scripts_of(&face) });
+    }
     out
 }
 
@@ -89,10 +130,69 @@ fn system_fonts() -> Vec<FontFace> {
 #[tauri::command]
 pub async fn read_font(path: String) -> Result<tauri::ipc::Response, String> {
     crate::files::off_thread(move || {
-        let p = std::fs::canonicalize(&path).map_err(|e| e.to_string())?;
+        /* one answer whether the path is missing or outside the font folders, so this never tells the page which files exist */
+        const NO: &str = "Only installed fonts can be read.";
+        let p = std::fs::canonicalize(&path).map_err(|_| NO.to_string())?;
         let ok = font_dirs().iter().filter_map(|d| std::fs::canonicalize(d).ok()).any(|d| p.starts_with(d));
-        if !ok { return Err("Only installed fonts can be read.".into()); }
-        let data = std::fs::read(&p).map_err(|e| e.to_string())?;
+        if !ok { return Err(NO.into()); }
+        let data = std::fs::read(&p).map_err(|_| NO.to_string())?;
         Ok(tauri::ipc::Response::new(data))
     }).await
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn only_files_in_the_font_folders_are_read() {
+        let read = |p: String| tauri::async_runtime::block_on(read_font(p));
+        let dir = std::env::temp_dir().join(format!("pdfbrick-font-test-{}", crate::runs::new_name()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let mine = dir.join("mine.ttf");
+        std::fs::write(&mine, b"not a font").unwrap();
+        /* one answer for a file outside the folders, a missing one, and a way out of a font folder by ".." */
+        for p in [mine.to_string_lossy().into_owned(), dir.join("gone.ttf").to_string_lossy().into_owned(), String::new()] {
+            assert_eq!(read(p).err().as_deref(), Some("Only installed fonts can be read."));
+        }
+        if let Some(fonts) = font_dirs().into_iter().find(|d| d.is_dir()) {
+            let out = fonts.join("..").join("..").join(mine.strip_prefix(mine.ancestors().last().unwrap()).unwrap());
+            assert!(read(out.to_string_lossy().into_owned()).is_err());
+            /* and an installed font is read */
+            if let Some(f) = system_fonts(None).into_iter().next() { assert!(read(f.path).is_ok()); }
+        }
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+    #[test]
+    fn font_files_are_found_three_folders_down_and_no_further() {
+        let dir = std::env::temp_dir().join(format!("pdfbrick-font-walk-{}", crate::runs::new_name()));
+        let deep = dir.join("a").join("b").join("c");
+        std::fs::create_dir_all(deep.join("d")).unwrap();
+        for (d, f) in [(&dir, "one.TTF"), (&dir, "notes.txt"), (&deep, "three.otf"), (&deep, "set.ttc"), (&deep.join("d"), "four.ttf")] { std::fs::write(d.join(f), b"x").unwrap(); }
+        let mut found = Vec::new();
+        walk(&dir, &mut found, 0);
+        let mut names: Vec<String> = found.iter().map(|p| p.file_name().unwrap().to_string_lossy().into_owned()).collect();
+        names.sort();
+        assert_eq!(names, ["one.TTF", "set.ttc", "three.otf"]);
+        walk(&dir.join("missing"), &mut found, 0);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+    #[test]
+    fn a_kept_font_list_is_used_and_no_font_file_read_again() {
+        let store = std::env::temp_dir().join(format!("pdfbrick-font-list-{}.json", crate::runs::new_name()));
+        let (first, _) = scan(Some(&store));
+        let (again, read) = scan(Some(&store));
+        let _ = std::fs::remove_file(&store);
+        assert_eq!(read, 0, "font files were read again");
+        let key = |v: &[FontFace]| v.iter().map(|f| format!("{}|{}|{}|{}|{}|{}", f.family, f.path, f.bold, f.italic, f.index, f.scripts)).collect::<Vec<_>>();
+        assert_eq!(key(&first), key(&again));
+    }
+    #[test]
+    fn installed_fonts_are_listed_by_family_with_their_scripts() {
+        let list = system_fonts(None);
+        assert!(list.windows(2).all(|w| w[0].family.to_lowercase() <= w[1].family.to_lowercase()));
+        assert!(list.iter().all(|f| !f.family.starts_with('.') && f.scripts < (1 << SCRIPTS.len())));
+        /* a font with Han letters says so in its first bit */
+        if let Some(cjk) = list.iter().find(|f| f.family == "SimSun" || f.family == "Microsoft YaHei") { assert_eq!(cjk.scripts & 1, 1); }
+        if cfg!(windows) && std::env::var("WINDIR").is_ok() { assert!(!list.is_empty()); }
+    }
 }

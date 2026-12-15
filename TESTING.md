@@ -2,8 +2,8 @@
 
 ## Get a tester build (no admin rights needed)
 
-Every push to `main` or to a `dev-<version>` branch (the one being worked on, for example `dev-0.8.1`) builds PDFBrick
-for Windows. There are two places to get it:
+Every push to `main` or to a `dev-<version>` branch (the one being worked on, for example `dev-1.1`) builds PDFBrick
+for Windows, except one that changes only the website, `docs/` or `.md` files. There are two places to get it:
 
 | | Tester build (any push) | Release (a published version) |
 | --- | --- | --- |
@@ -48,8 +48,9 @@ fonts, Office to PDF and the phone link are not available.
 
 ## Known limits
 
-- **Office files:** basic Word, PowerPoint and Excel features. Tracked changes, comments, SmartArt, animations, pivot
-  tables and macros are not supported; complex files open simplified.
+- **Office files:** Write, Sheets and Slides edit the common parts of Word, Excel and PowerPoint files, tracked changes,
+  comments, pivot tables and transitions among them. SmartArt, animations inside a slide and macros cannot be edited;
+  before a save that would change or drop something, PDFBrick names it and offers a copy.
 - **Office to PDF:** uses Microsoft Office or LibreOffice installed on the PC; PDFBrick does not include them. Workflow
   Studio needs them too for Word and PowerPoint files.
 - **SBI:** only unencrypted HTTP/2 can be read; SBI over TLS shows as TCP. A connection whose start is not in the
@@ -58,7 +59,7 @@ fonts, Office to PDF and the phone link are not available.
   trusted timestamp, and no list of trusted authorities (a check names the issuer).
 - **Watched folders:** run only while PDFBrick is open, in the desktop app.
 - **Accessibility:** the check finds problems; it cannot add tags.
-- **MOBI ebooks:** DRM-locked books cannot be opened.
+- **MOBI ebooks:** DRM-locked books, and Kindle books packed with HUFF/CDIC, cannot be opened.
 - **Mail:** messages open without scripts, links or remote pictures.
 - **Medical images (DICOM):** for looking at, not for diagnosis.
 - **Edit PDF text:** covers the old line with an editable copy. The old text stays in the file until you use Redact.

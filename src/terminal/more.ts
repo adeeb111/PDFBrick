@@ -171,7 +171,8 @@ function bcEval(s: string, vars: Map<string, Dec>, scale: number, math: boolean)
       i++; deeper(); const arg = add(); depth--; closed();
       const d = Number(decStr(arg));
       if (name === 'sqrt') { if (arg.n < 0n) throw new BcError('square root of a negative number'); return sc(fromDouble(Math.sqrt(d))); }
-      if (name === 'length') return { n: BigInt(decStr(arg).replace(/[-.]/g, '').replace(/^0+/, '').length), s: 0 };
+      // length(0) is 1, as in GNU bc: zero has one digit
+      if (name === 'length') return { n: BigInt(decStr(arg).replace(/[-.]/g, '').replace(/^0+/, '').length || 1), s: 0 };
       if (math) {
         if (name === 's') return sc(fromDouble(Math.sin(d)));
         if (name === 'c') return sc(fromDouble(Math.cos(d)));
@@ -192,10 +193,13 @@ builtin('bc', 'bc [-l] [file]', 'A calculator: + - * / % ^ ( ), variables, scale
   const text = await readText(sh, words(a)[0], io); if (text === null) return 1;
   const vars = new Map<string, Dec>();
   let scale = math ? 20 : 0, ex = 0;
-  for (const raw of text.split(/\r?\n|;/)) {
+  // a /* comment */ may run over several lines, so comments go before the text is cut into lines
+  for (const raw of text.replace(/\/\*[\s\S]*?\*\//g, ' ').split(/\r?\n|;/)) {
     sh.tick();
-    const line = raw.replace(/\/\*.*?\*\/|#.*$/g, '').trim();
-    if (!line || line === 'quit') continue;
+    const line = raw.replace(/#.*$/, '').trim();
+    // quit ends bc there: nothing after it runs
+    if (line === 'quit') break;
+    if (!line) continue;
     try {
       const sm = /^scale\s*=\s*(\d+)$/.exec(line);
       if (sm) { scale = Math.min(28, Number(sm[1])); if (Number(sm[1]) > 28) io.err('bc: scale goes up to 28 here; 28 is used\n'); continue; }
@@ -220,7 +224,11 @@ const roundTo = (d: number, places: number) => {
 };
 builtin('numfmt', 'numfmt [--to=si|iec|iec-i] [--from=si|iec|auto] [--suffix=X] [numbers]', 'Numbers as 1.5K, 2.0M… (--to), or back from them (--from); the numbers given, or one a line piped in.', async (a, io) => {
   a = [...a];
-  const to = optVal(a, '--to', null), from = optVal(a, '--from', null), suffix = optVal(a, '--suffix', '') ?? '';
+  const to0 = optVal(a, '--to', null), from0 = optVal(a, '--from', null), suffix = optVal(a, '--suffix', '') ?? '';
+  // a unit numfmt does not know is an error, not iec (--to=is was read as iec)
+  if (to0 !== null && !['si', 'iec', 'iec-i', 'none'].includes(to0)) throw new ShError(`--to=${to0}: use si, iec, iec-i or none`);
+  if (from0 !== null && !['si', 'iec', 'iec-i', 'auto', 'none'].includes(from0)) throw new ShError(`--from=${from0}: use si, iec, iec-i, auto or none`);
+  const to = to0 === 'none' ? null : to0, from = from0 === 'none' ? null : from0;
   // a negative number is a value, not a flag
   let vals = a.filter(z => !z.startsWith('-') || /^-\.?\d/.test(z));
   if (!vals.length) { if (io.stdin === null) throw new ShError(noInput); vals = lines(io.stdin).filter(z => z.trim()); }
@@ -280,7 +288,7 @@ builtin('od', 'od [-c -x -d] [-t c|x1|x2|d2] [-A o|x|d|n] [file]', 'Bytes as oct
   const chars = drop(a, '-c') || t === 'c', hex1 = t === 'x1', hex2 = drop(a, '-x') || t === 'x2', dec = drop(a, '-d') || t === 'd2' || t === 'u2';
   const b = await readBytes(sh, words(a)[0], io); if (!b) return 1;
   const ad = (n: number) => (addr === 'n' ? '' : addr === 'x' ? n.toString(16) : addr === 'd' ? String(n) : n.toString(8)).padStart(addr === 'n' ? 0 : 7, '0');
-  const esc: Record<number, string> = { 10: '  \\n', 13: '  \\r', 9: '  \\t', 0: '  \\0' };
+  const esc: Record<number, string> = { 10: '  \\n', 13: '  \\r', 9: '  \\t', 0: '  \\0', 7: '  \\a', 8: '  \\b', 11: '  \\v', 12: '  \\f' };
   for (let i = 0; i < b.length; i += 16) {
     stopped(sh);
     const row = b.subarray(i, i + 16); let line = ad(i);
@@ -371,6 +379,37 @@ function jqRun(f: string, input: J[]): J[] {
     return cur;
   } finally { jqDepth--; }
 }
+/** A string with \(filter) in it, as jq builds it: each filter's value put in (a string as it is, anything else as
+ *  JSON), once for each value the filters give. Without this the \( \) were written out as they were typed. */
+function jqInterp(body: string, v: J): J[] {
+  let outs = [''], lit = '';
+  const flush = () => {
+    if (!lit) return;
+    let s: string; try { s = JSON.parse(`"${lit}"`) as string; } catch { throw new JqError(`"${lit}" is not a string jq reads`); }
+    outs = outs.map(o => o + s); lit = '';
+  };
+  for (let i = 0; i < body.length; i++) {
+    if (body[i] === '\\' && body[i + 1] === '(') {
+      flush();
+      let depth = 1, k = i + 2, q = false;
+      for (; k < body.length; k++) {
+        const c = body[k];
+        if (c === '\\') { k++; continue; }
+        if (c === '"') q = !q;
+        if (q) continue;
+        if (c === '(') depth++; else if (c === ')' && --depth === 0) break;
+      }
+      if (k >= body.length) throw new JqError('a \\( in a string is not closed');
+      const vals = jqRun(body.slice(i + 2, k), [v]).map(x => (typeof x === 'string' ? x : jqWrite(x, -1)));
+      outs = outs.flatMap(o => vals.map(x => o + x));
+      i = k; continue;
+    }
+    if (body[i] === '\\') { lit += body.slice(i, i + 2); i++; continue; }
+    lit += body[i];
+  }
+  flush();
+  return outs;
+}
 function jqOne(f: string, v: J): J[] {
   if (f === '' || f === '.') return [v];
   const d = v instanceof Map ? v : null, l = Array.isArray(v) ? v : null;
@@ -379,7 +418,11 @@ function jqOne(f: string, v: J): J[] {
     // as jq: a number's length is its size, null's is 0, a boolean has none
     case 'length': if (typeof v === 'boolean') throw new JqError('boolean has no length'); return [d ? d.size : l ? l.length : typeof v === 'string' ? v.length : typeof v === 'number' ? Math.abs(v) : 0];
     case 'type': return [jqType(v)];
-    case 'values': case '.[]': { const x = inside(v); if (!x) throw new JqError(`can't iterate over a ${jqType(v)}`); return x; }
+    case '.[]': { const x = inside(v); if (!x) throw new JqError(`can't iterate over a ${jqType(v)}`); return x; }
+    // values is jq's select(. != null): the input itself unless it is null (.[] | values drops the nulls inside)
+    case 'values': return v === null ? [] : [v];
+    // .. is the value and everything inside it, at every depth
+    case '..': { const all: J[] = []; const walk = (x: J) => { all.push(x); for (const y of inside(x) ?? []) walk(y); }; walk(v); return all; }
     case 'not': return [!jqTrue(v)];
     case 'tostring': return [typeof v === 'string' ? v : jqWrite(v, -1)];
   }
@@ -387,11 +430,19 @@ function jqOne(f: string, v: J): J[] {
   if (fm) {
     const arg = fm[2].trim();
     if (fm[1] === 'select') return jqCond(arg, v) ? [v] : [];
-    if (fm[1] === 'has') { const k = arg.startsWith('"') ? jqKey(arg) : arg; return [d ? d.has(k) : !!l && /^\d+$/.test(k) && Number(k) < l.length]; }
+    if (fm[1] === 'has') {
+      // as jq: an object takes a "key", an array a number; anything else (or the wrong kind of key) is an error
+      const quoted = arg.startsWith('"'), k = quoted ? jqKey(arg) : arg;
+      if (d && quoted) return [d.has(k)];
+      if (l && !quoted && /^\d+$/.test(k)) return [Number(k) < l.length];
+      if (v === null) return [false];
+      throw new JqError(`cannot check whether a ${jqType(v)} has a ${quoted ? 'string' : 'number'} key`);
+    }
     const items = inside(v); if (!items) throw new JqError(`map over a ${jqType(v)}`);
     const out: J[] = []; for (const x of items) for (const r of jqRun(arg, [x])) out.push(r);
     return [out];
   }
+  if (f.length >= 2 && f.startsWith('"') && f.endsWith('"') && f.includes('\\(')) return jqInterp(f.slice(1, -1), v);
   if (f.length >= 2 && f.startsWith('"') && f.endsWith('"')) { const s = parseJson(f); return [s && s.v.length === 1 && typeof s.v[0] === 'string' ? s.v[0] : f.slice(1, -1)]; }
   if (/^[-+]?(\d+\.?\d*|\.\d+)(e[-+]?\d+)?$/i.test(f)) return [Number(f)];
   if (!f.startsWith('.')) throw new JqError(`this jq knows paths (.a.b[0] .[]), | , keys, length, type, values, select(), map(), has() - not '${f}'`);
@@ -444,14 +495,21 @@ function splitOp(e: string, op: string): [string, string] | null {
   }
   return null;
 }
-/** select's test: a == != >= <= > < b (numbers by value, anything else by its JSON), or the truth of one filter. */
+/** jq's order: null < false < true < numbers < strings < arrays < objects; within a kind, by value. */
+function jqCmp(l: J, r: J): number {
+  const rank = (x: J) => (x === null ? 0 : x === false ? 1 : x === true ? 2 : typeof x === 'number' ? 3 : typeof x === 'string' ? 4 : Array.isArray(x) ? 5 : 6);
+  const a = rank(l), b = rank(r);
+  if (a !== b) return a < b ? -1 : 1;
+  if (typeof l === 'number' && typeof r === 'number') return l < r ? -1 : l > r ? 1 : 0;
+  if (typeof l === 'string' && typeof r === 'string') return l < r ? -1 : l > r ? 1 : 0;
+  const x = jqWrite(l, -1), y = jqWrite(r, -1); return x < y ? -1 : x > y ? 1 : 0;
+}
+/** select's test: a == != >= <= > < b in jq's order (jqCmp), or the truth of one filter. */
 function jqCond(e: string, v: J): boolean {
   for (const op of ['==', '!=', '>=', '<=', '>', '<']) {
     const parts = splitOp(e, op); if (!parts) continue;
     const l = jqRun(parts[0].trim(), [v])[0] ?? null, r = jqRun(parts[1].trim(), [v])[0] ?? null;
-    let cmp: number;
-    if (typeof l === 'number' && typeof r === 'number') cmp = l < r ? -1 : l > r ? 1 : 0;
-    else { const x = jqWrite(l, -1), y = jqWrite(r, -1); cmp = x < y ? -1 : x > y ? 1 : 0; }
+    const cmp = jqCmp(l, r);
     return op === '==' ? cmp === 0 : op === '!=' ? cmp !== 0 : op === '>=' ? cmp >= 0 : op === '<=' ? cmp <= 0 : op === '>' ? cmp > 0 : cmp < 0;
   }
   return jqTrue(jqRun(e, [v])[0]);

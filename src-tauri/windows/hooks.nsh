@@ -79,14 +79,47 @@ Var PdfbrickCardWnd
   ${EndIf}
 !macroend
 
+; Whether PDFBrick's window is open: $0 is 0 when it is, as FindProcessCurrentUser answers (R5C-04).
+; The same pdfbrick.exe also runs with no window: "pdfbrick mcp", which an AI app on this PC keeps running, and
+; command-line runs. Counting those as "PDFBrick is open" asked the person to close a window that was not there, and
+; silent and Store updates quit with 1618 every time. The window (also when hidden in the tray, where it may hold
+; unsaved work) holds a named mutex, Local\PDFBrick.Window (window_mark in src-tauri/src/main.rs); with none, the
+; helpers left are ended here, as they keep nothing.
+; Only when the copy installed now makes that mark: this installer writes WindowMark = its version beside
+; DisplayVersion (NSIS_HOOK_POSTINSTALL). An older copy, or one an older installer put back, makes no mark, and any
+; pdfbrick.exe then counts as open, as before.
+!macro PDFBRICK_FIND_APP
+  Push $1
+  ReadRegStr $0 SHCTX "${UNINSTKEY}" "WindowMark"
+  ReadRegStr $1 SHCTX "${UNINSTKEY}" "DisplayVersion"
+  ${If} $0 != ""
+  ${AndIf} $0 == $1
+    ; SYNCHRONIZE (0x00100000): only to see whether it is there
+    System::Call 'kernel32::OpenMutexW(i 0x00100000, i 0, w "Local\PDFBrick.Window") p.r0'
+    ${If} $0 != 0
+      System::Call 'kernel32::CloseHandle(p r0)'
+      StrCpy $0 0
+    ${Else}
+      nsis_tauri_utils::KillProcessCurrentUser "${MAINBINARYNAME}.exe"
+      Pop $0
+      ; (a moment for Windows to let go of the program file, as Tauri's own check waits)
+      Sleep 500
+      StrCpy $0 1
+    ${EndIf}
+  ${Else}
+    nsis_tauri_utils::FindProcessCurrentUser "${MAINBINARYNAME}.exe"
+    Pop $0
+  ${EndIf}
+  Pop $1
+!macroend
+
 ; Behind the card a running PDFBrick would be closed without asking (Tauri's quiet mode does that), losing unsaved
 ; work: it is asked here first, and nothing goes on until PDFBrick is closed or the person cancels.
 !macro PDFBRICK_WAIT_FOR_APP verb
   ${If} $PdfbrickCard = 1
     Push $0
     ${Do}
-      nsis_tauri_utils::FindProcessCurrentUser "${MAINBINARYNAME}.exe"
-      Pop $0
+      !insertmacro PDFBRICK_FIND_APP
       ${If} $0 <> 0
         ${Break}
       ${EndIf}
@@ -94,11 +127,25 @@ Var PdfbrickCardWnd
       System::Call 'user32::ShowWindow(p $PdfbrickCardWnd, i 0)'
       ; no /SD: behind the card the installer runs silent, and a silent default answered Cancel at once, so the setup
       ; opened and closed with PDFBrick open; the card is a person at the screen, who must see the question
-      MessageBox MB_ICONINFORMATION|MB_RETRYCANCEL|MB_TOPMOST "PDFBrick is open.$\n$\nSave your work and close PDFBrick, then press Retry to ${verb}." IDRETRY +3
+      MessageBox MB_ICONINFORMATION|MB_RETRYCANCEL|MB_TOPMOST "PDFBrick is open.$\n$\nSave your work and close PDFBrick, then press Retry to ${verb}.$\n$\nNo window? It is in the tray by the clock: right-click its icon and choose Quit PDFBrick." IDRETRY +3
       Pop $0
       Abort
       System::Call 'user32::ShowWindow(p $PdfbrickCardWnd, i 8)'
     ${Loop}
+    Pop $0
+  ${Else}
+    ; silent, passive and update runs (/S, /P, /UPDATE) have nobody to ask: with PDFBrick open they change nothing and
+    ; stop, with the exit code deployment tools know as "busy, try again later" (1618)
+    Push $0
+    !insertmacro PDFBRICK_FIND_APP
+    ${If} $0 = 0
+      ${If} ${Silent}
+        !insertmacro WriteErrorToConsole "PDFBrick is open. Close it, then run this again to ${verb}."
+      ${EndIf}
+      SetErrorLevel 1618
+      Pop $0
+      Quit
+    ${EndIf}
     Pop $0
   ${EndIf}
 !macroend
@@ -110,13 +157,58 @@ Var PdfbrickCardWnd
   !insertmacro PDFBRICK_WAIT_FOR_APP "carry on installing"
 !macroend
 
+; After an install or update: the files already offered to PDFBrick (PDF, Word, PowerPoint, Excel, CSV, Markdown,
+; SQLite and its own projects) get their own icons
+; (installed in filetypes; the app writes the same at each start, reader::file_icon in src-tauri/src/files.rs), and
+; Explorer is told, so it does not keep showing the old ones.
+!macro NSIS_HOOK_POSTINSTALL
+  Push $0
+  ReadRegStr $0 HKCU "Software\Classes\PDFBrick.docx" ""
+  StrCmp $0 "" +2 0
+  WriteRegStr HKCU "Software\Classes\PDFBrick.docx\DefaultIcon" "" '"$INSTDIR\filetypes\docx.ico",0'
+  ReadRegStr $0 HKCU "Software\Classes\PDFBrick.pptx" ""
+  StrCmp $0 "" +2 0
+  WriteRegStr HKCU "Software\Classes\PDFBrick.pptx\DefaultIcon" "" '"$INSTDIR\filetypes\pptx.ico",0'
+  ReadRegStr $0 HKCU "Software\Classes\PDFBrick.xlsx" ""
+  StrCmp $0 "" +2 0
+  WriteRegStr HKCU "Software\Classes\PDFBrick.xlsx\DefaultIcon" "" '"$INSTDIR\filetypes\xlsx.ico",0'
+  ReadRegStr $0 HKCU "Software\Classes\PDFBrick.xlsm" ""
+  StrCmp $0 "" +2 0
+  WriteRegStr HKCU "Software\Classes\PDFBrick.xlsm\DefaultIcon" "" '"$INSTDIR\filetypes\xlsx.ico",0'
+  ReadRegStr $0 HKCU "Software\Classes\PDFBrick.pdf" ""
+  StrCmp $0 "" +2 0
+  WriteRegStr HKCU "Software\Classes\PDFBrick.pdf\DefaultIcon" "" '"$INSTDIR\filetypes\pdf.ico",0'
+  ReadRegStr $0 HKCU "Software\Classes\PDFBrick.csv" ""
+  StrCmp $0 "" +2 0
+  WriteRegStr HKCU "Software\Classes\PDFBrick.csv\DefaultIcon" "" '"$INSTDIR\filetypes\csv.ico",0'
+  ReadRegStr $0 HKCU "Software\Classes\PDFBrick.md" ""
+  StrCmp $0 "" +2 0
+  WriteRegStr HKCU "Software\Classes\PDFBrick.md\DefaultIcon" "" '"$INSTDIR\filetypes\md.ico",0'
+  ReadRegStr $0 HKCU "Software\Classes\PDFBrick.sqlite" ""
+  StrCmp $0 "" +2 0
+  WriteRegStr HKCU "Software\Classes\PDFBrick.sqlite\DefaultIcon" "" '"$INSTDIR\filetypes\db.ico",0'
+  ReadRegStr $0 HKCU "Software\Classes\PDFBrick.sqlite3" ""
+  StrCmp $0 "" +2 0
+  WriteRegStr HKCU "Software\Classes\PDFBrick.sqlite3\DefaultIcon" "" '"$INSTDIR\filetypes\db.ico",0'
+  ReadRegStr $0 HKCU "Software\Classes\PDFBrick.db3" ""
+  StrCmp $0 "" +2 0
+  WriteRegStr HKCU "Software\Classes\PDFBrick.db3\DefaultIcon" "" '"$INSTDIR\filetypes\db.ico",0'
+  ReadRegStr $0 HKCU "Software\Classes\PDFBrick.brick" ""
+  StrCmp $0 "" +2 0
+  WriteRegStr HKCU "Software\Classes\PDFBrick.brick\DefaultIcon" "" '"$INSTDIR\filetypes\brick.ico",0'
+  Pop $0
+  System::Call 'shell32::SHChangeNotify(i 0x08000000, i 0, p 0, p 0)'
+  ; the copy installed now marks its window, so the next setup can tell it from the windowless helpers (PDFBRICK_FIND_APP)
+  WriteRegStr SHCTX "${UNINSTKEY}" "WindowMark" "${VERSION}"
+!macroend
+
 ; Removes the right-click menu entries PDFBrick added for this user.
 !macro NSIS_HOOK_PREUNINSTALL
   !insertmacro PDFBRICK_WAIT_FOR_APP "carry on removing it"
   ; PDFBrick as a PDF reader (Open with, Default apps)
   DeleteRegValue HKCU "Software\Classes\.pdf\OpenWithProgids" "PDFBrick.pdf"
   DeleteRegKey HKCU "Software\Classes\PDFBrick.pdf"
-  ; Word, PowerPoint and Excel files (BACKUP_OPENS in src-tauri/src/files.rs; checked by the_uninstaller_removes_every_open_with_entry)
+  ; Word, PowerPoint, Excel, CSV, Markdown, SQLite and project files (BACKUP_OPENS in src-tauri/src/files.rs; checked by the_uninstaller_removes_every_open_with_entry)
   DeleteRegValue HKCU "Software\Classes\.docx\OpenWithProgids" "PDFBrick.docx"
   DeleteRegKey HKCU "Software\Classes\PDFBrick.docx"
   DeleteRegValue HKCU "Software\Classes\.pptx\OpenWithProgids" "PDFBrick.pptx"
@@ -125,8 +217,25 @@ Var PdfbrickCardWnd
   DeleteRegKey HKCU "Software\Classes\PDFBrick.xlsx"
   DeleteRegValue HKCU "Software\Classes\.xlsm\OpenWithProgids" "PDFBrick.xlsm"
   DeleteRegKey HKCU "Software\Classes\PDFBrick.xlsm"
+  DeleteRegValue HKCU "Software\Classes\.csv\OpenWithProgids" "PDFBrick.csv"
+  DeleteRegKey HKCU "Software\Classes\PDFBrick.csv"
+  DeleteRegValue HKCU "Software\Classes\.md\OpenWithProgids" "PDFBrick.md"
+  DeleteRegKey HKCU "Software\Classes\PDFBrick.md"
+  DeleteRegValue HKCU "Software\Classes\.sqlite\OpenWithProgids" "PDFBrick.sqlite"
+  DeleteRegKey HKCU "Software\Classes\PDFBrick.sqlite"
+  DeleteRegValue HKCU "Software\Classes\.sqlite3\OpenWithProgids" "PDFBrick.sqlite3"
+  DeleteRegKey HKCU "Software\Classes\PDFBrick.sqlite3"
+  DeleteRegValue HKCU "Software\Classes\.db3\OpenWithProgids" "PDFBrick.db3"
+  DeleteRegKey HKCU "Software\Classes\PDFBrick.db3"
+  DeleteRegValue HKCU "Software\Classes\.brick\OpenWithProgids" "PDFBrick.brick"
+  DeleteRegKey HKCU "Software\Classes\PDFBrick.brick"
+  ; .brick is PDFBrick's own kind of file: its default goes with it
+  DeleteRegValue HKCU "Software\Classes\.brick" ""
   DeleteRegValue HKCU "Software\RegisteredApplications" "PDFBrick"
   DeleteRegKey HKCU "Software\PDFBrick\Capabilities"
+  DeleteRegKey /ifempty HKCU "Software\PDFBrick"
+  ; Explorer forgets the icons it showed for those files (SHCNE_ASSOCCHANGED)
+  System::Call 'shell32::SHChangeNotify(i 0x08000000, i 0, p 0, p 0)'
   ; One line for every type the app adds a menu entry for (OPENS, COMBINES, CONVERTS in src-tauri/src/files.rs);
   ; the test the_uninstaller_removes_every_menu_entry checks this list against those.
   DeleteRegKey HKCU "Software\Classes\SystemFileAssociations\.pdf\shell\PDFBrick.open"
@@ -156,6 +265,11 @@ Var PdfbrickCardWnd
   DeleteRegKey HKCU "Software\Classes\SystemFileAssociations\.prc\shell\PDFBrick.open"
   DeleteRegKey HKCU "Software\Classes\SystemFileAssociations\.eml\shell\PDFBrick.open"
   DeleteRegKey HKCU "Software\Classes\SystemFileAssociations\.mbox\shell\PDFBrick.open"
+  DeleteRegKey HKCU "Software\Classes\SystemFileAssociations\.html\shell\PDFBrick.open"
+  DeleteRegKey HKCU "Software\Classes\SystemFileAssociations\.htm\shell\PDFBrick.open"
+  DeleteRegKey HKCU "Software\Classes\SystemFileAssociations\.xhtml\shell\PDFBrick.open"
+  DeleteRegKey HKCU "Software\Classes\SystemFileAssociations\.mhtml\shell\PDFBrick.open"
+  DeleteRegKey HKCU "Software\Classes\SystemFileAssociations\.mht\shell\PDFBrick.open"
   DeleteRegKey HKCU "Software\Classes\SystemFileAssociations\.opml\shell\PDFBrick.open"
   DeleteRegKey HKCU "Software\Classes\SystemFileAssociations\.ged\shell\PDFBrick.open"
   DeleteRegKey HKCU "Software\Classes\SystemFileAssociations\.cbz\shell\PDFBrick.open"
@@ -208,9 +322,26 @@ Var PdfbrickCardWnd
   DeleteRegKey HKCU "Software\Classes\SystemFileAssociations\.x3f\shell\PDFBrick.open"
   DeleteRegKey HKCU "Software\Classes\SystemFileAssociations\.ipynb\shell\PDFBrick.open"
   DeleteRegKey HKCU "Software\Classes\SystemFileAssociations\.parquet\shell\PDFBrick.open"
+  DeleteRegKey HKCU "Software\Classes\SystemFileAssociations\.sqlite\shell\PDFBrick.open"
+  DeleteRegKey HKCU "Software\Classes\SystemFileAssociations\.sqlite3\shell\PDFBrick.open"
+  DeleteRegKey HKCU "Software\Classes\SystemFileAssociations\.db3\shell\PDFBrick.open"
   DeleteRegKey HKCU "Software\Classes\SystemFileAssociations\.har\shell\PDFBrick.open"
   DeleteRegKey HKCU "Software\Classes\SystemFileAssociations\.graphml\shell\PDFBrick.open"
   DeleteRegKey HKCU "Software\Classes\SystemFileAssociations\.gexf\shell\PDFBrick.open"
+  DeleteRegKey HKCU "Software\Classes\SystemFileAssociations\.drawio\shell\PDFBrick.open"
+  DeleteRegKey HKCU "Software\Classes\SystemFileAssociations\.dio\shell\PDFBrick.open"
+  DeleteRegKey HKCU "Software\Classes\SystemFileAssociations\.excalidraw\shell\PDFBrick.open"
+  DeleteRegKey HKCU "Software\Classes\SystemFileAssociations\.svg\shell\PDFBrick.open"
+  DeleteRegKey HKCU "Software\Classes\SystemFileAssociations\.mmd\shell\PDFBrick.open"
+  DeleteRegKey HKCU "Software\Classes\SystemFileAssociations\.mermaid\shell\PDFBrick.open"
+  DeleteRegKey HKCU "Software\Classes\SystemFileAssociations\.webp\shell\PDFBrick.open"
+  DeleteRegKey HKCU "Software\Classes\SystemFileAssociations\.gif\shell\PDFBrick.open"
+  DeleteRegKey HKCU "Software\Classes\SystemFileAssociations\.bmp\shell\PDFBrick.open"
+  DeleteRegKey HKCU "Software\Classes\SystemFileAssociations\.avif\shell\PDFBrick.open"
+  DeleteRegKey HKCU "Software\Classes\SystemFileAssociations\.ico\shell\PDFBrick.open"
+  DeleteRegKey HKCU "Software\Classes\SystemFileAssociations\.rtf\shell\PDFBrick.open"
+  DeleteRegKey HKCU "Software\Classes\SystemFileAssociations\.odt\shell\PDFBrick.open"
+  DeleteRegKey HKCU "Software\Classes\SystemFileAssociations\.ods\shell\PDFBrick.open"
   DeleteRegKey HKCU "Software\Classes\SystemFileAssociations\.pdf\shell\PDFBrick.combine"
   DeleteRegKey HKCU "Software\Classes\SystemFileAssociations\.png\shell\PDFBrick.combine"
   DeleteRegKey HKCU "Software\Classes\SystemFileAssociations\.jpg\shell\PDFBrick.combine"
@@ -224,10 +355,13 @@ Var PdfbrickCardWnd
   DeleteRegKey HKCU "Software\Classes\SystemFileAssociations\.png\shell\PDFBrick.convert"
   DeleteRegKey HKCU "Software\Classes\SystemFileAssociations\.jpg\shell\PDFBrick.convert"
   DeleteRegKey HKCU "Software\Classes\SystemFileAssociations\.jpeg\shell\PDFBrick.convert"
+  DeleteRegKey HKCU "Software\Classes\SystemFileAssociations\.html\shell\PDFBrick.studio"
+  DeleteRegKey HKCU "Software\Classes\SystemFileAssociations\.htm\shell\PDFBrick.studio"
 !macroend
 
 ; The lists of files and folders PDFBrick keeps (the full path of every file opened, the folders added to search and
-; to watch) go with it even when "Delete app data" is not ticked: they say what is on the PC. Kept on an update.
+; to watch), the AI addresses allowed and the AI keys in Windows Credential Manager go with it even when "Delete app
+; data" is not ticked: they say what is on the PC, or give access to an account. Kept on an update.
 !macro NSIS_HOOK_POSTUNINSTALL
   ; the key older installers kept under their old publisher name ("github", before 0.8.1) goes too
   DeleteRegKey HKCU "Software\github\PDFBrick"
@@ -237,6 +371,13 @@ Var PdfbrickCardWnd
     Delete "$APPDATA\${BUNDLEID}\granted-files.json"
     Delete "$APPDATA\${BUNDLEID}\search-folders.json"
     Delete "$APPDATA\${BUNDLEID}\watch-folders.json"
+    Delete "$APPDATA\${BUNDLEID}\ai-addresses.json"
+    ; one line for each provider in src-tauri/src/ai.rs (checked by the_uninstaller_removes_every_key)
+    System::Call 'advapi32::CredDeleteW(w "openai.PDFBrick AI", i 1, i 0)'
+    System::Call 'advapi32::CredDeleteW(w "anthropic.PDFBrick AI", i 1, i 0)'
+    System::Call 'advapi32::CredDeleteW(w "gemini.PDFBrick AI", i 1, i 0)'
+    System::Call 'advapi32::CredDeleteW(w "local.PDFBrick AI", i 1, i 0)'
+    System::Call 'advapi32::CredDeleteW(w "custom.PDFBrick AI", i 1, i 0)'
     RmDir "$APPDATA\${BUNDLEID}"
   ${EndIf}
 !macroend

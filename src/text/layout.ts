@@ -5,21 +5,28 @@ import type { DPage, DFrame } from '../draw/model';
 import type { Prim } from '../draw/display';
 import { toPrims } from '../draw/display';
 import { facesFor, faceFor, installFontFaces, defaultFamily, cssStack, type LoadedFace } from './fonts';
-import { emptyLayout, type TextLayout } from '../draw/pdf';
+import { emptyLayout, textKey, type TextLayout, type TextRun } from '../draw/pdf';
+import { bidiRuns } from './embed';
 
-const WIN_ANSI = /^[\x20-\x7E\xA0-\xFF–—‘’“”•…€]*$/;
-
-/** Lays out every text box on the given pages, and picks embedded fonts for non-Latin drawing text. */
+/** Lays out every text box on the given pages, and picks an embedded font for every drawing's text. */
 export async function layoutPages(pages: Map<number, DPage>): Promise<TextLayout> {
   installFontFaces();
   const out = emptyLayout();
   const addFont = (f: LoadedFace) => { if (!out.fonts.has(f.key)) out.fonts.set(f.key, { bytes: f.bytes, fakeBold: f.fakeBold, fakeItalic: f.fakeItalic }); return f.key; };
   for (const dp of pages.values()) {
     for (const f of dp.frames) out.frames.set(f.id, await layoutFrame(f, addFont));
-    // TopoDraw text with characters outside the standard PDF fonts gets an embedded Noto font
-    for (const p of toPrims(dp)) if (p.t === 'text' && !WIN_ANSI.test(p.s) && !out.textFont.has(p.s)) {
-      const face = await faceFor(p.s, p.mono ? 'Noto Sans Mono' : 'Noto Sans', !!p.bold, false);
-      if (face) out.textFont.set(p.s, addFont(face));
+    // TopoDraw text gets an embedded Noto font, Latin text too: the standard PDF fonts (Helvetica, Courier) are not
+    // in the file, which PDF/A does not allow. It is also the font the drawing measured its words with
+    /* the line cut into pieces of one direction (the bidi rules), and each of those into pieces one font has all the
+       letters of: Arabic beside Hebrew, or Chinese in a Latin line, each in its own font rather than the whole line in
+       one font that lacks some of them (R5B-08). NFC first: e and a separate accent become é, which the font has */
+    for (const p of toPrims(dp)) if (p.t === 'text' && p.s && !out.textRuns.has(textKey(p))) {
+      const runs: TextRun[] = [], s = p.s.normalize('NFC');
+      for (const r of bidiRuns(s)) {
+        const parts = await facesFor(r.s, p.mono ? 'Noto Sans Mono' : 'Noto Sans', !!p.bold, false);
+        for (const q of r.rtl ? parts.reverse() : parts) runs.push({ s: q.s, font: addFont(q.face), rtl: r.rtl });
+      }
+      if (runs.length) out.textRuns.set(textKey(p), runs);
     }
   }
   return out;
@@ -30,7 +37,8 @@ export async function layoutFrame(f: DFrame, addFont: (f: LoadedFace) => string)
   const host = document.createElement('div');
   host.style.cssText = 'position:fixed;left:-20000px;top:0;pointer-events:none;contain:layout paint';
   const box = document.createElement('div');
-  box.className = 'ork-frame';
+  /* (laying: the editor's own marks, such as a page break's dashed line and label, are not part of the page) */
+  box.className = 'ork-frame laying';
   box.style.width = `${f.w}px`;
   box.style.fontFamily = cssStack(await defaultFamily()); /* same default as the editor */
   box.innerHTML = f.html;
@@ -72,8 +80,15 @@ export async function layoutFrame(f: DFrame, addFont: (f: LoadedFace) => string)
         if (/^data:image\/(png|jpeg);base64,/.test(src)) prims.push({ t: 'image', id: f.id, x: X(r.left), y: Y(r.top), w: r.width, h: r.height, src });
       }
     }
+    // tables whose heading row repeats on every page: where they are, with the row's height in the marker's name
+    /* (data-repeat: how many rows at the top repeat; an invisible marker, never drawn) */
+    for (const tb of box.querySelectorAll<HTMLTableElement>('table[data-repeat]')) { const n = Math.max(1, Math.min(10, Number(tb.dataset.repeat) || 0)); if (!Number(tb.dataset.repeat)) continue; const r = tb.getBoundingClientRect(), last = tb.rows[Math.min(n, tb.rows.length) - 1], h = last ? last.getBoundingClientRect().bottom - r.top : 0; if (h > 0) prims.push({ t: 'rect', id: `__rep:${h.toFixed(2)}`, x: X(r.left), y: Y(r.top), w: r.width, h: r.height, r: 0, stroke: '#FFFFFF', fill: null, sw: 0 }); }
     // forced page breaks (Word's Ctrl+Enter) are passed to pagination as zero-size markers
     for (const el of box.querySelectorAll<HTMLElement>('[data-break]')) { const r = el.getBoundingClientRect(); prims.push({ t: 'rect', id: '__break', x: X(r.left), y: Y(r.top), w: 0, h: 0, r: 0, stroke: '#FFFFFF', fill: null, sw: 0 }); }
+    // footnote marks: zero-size markers too, so pagination knows which page each note's mark ends up on
+    for (const el of box.querySelectorAll<HTMLElement>('sup[data-fn]')) { const r = el.getBoundingClientRect(); prims.push({ t: 'rect', id: `__fn:${el.dataset.fn}`, x: X(r.left), y: Y((r.top + r.bottom) / 2), w: 0, h: 0, r: 0, stroke: '#FFFFFF', fill: null, sw: 0 }); }
+    /* page numbers in a document's own text: marked the same way, in order, so each can show the page it is on */
+    if (f.flow || f.id.startsWith('SECT:')) box.querySelectorAll<HTMLElement>('[data-field]').forEach((el, k) => { const r = el.getBoundingClientRect(); prims.push({ t: 'rect', id: `__pf:${k}`, x: X(r.left), y: Y((r.top + r.bottom) / 2), w: 0, h: 0, r: 0, stroke: '#FFFFFF', fill: null, sw: 0 }); });
     // 2. list markers (they are not part of the text, so they are drawn here)
     for (const li of box.querySelectorAll('li')) {
       const marker = markerFor(li);
@@ -84,7 +99,7 @@ export async function layoutFrame(f: DFrame, addFont: (f: LoadedFace) => string)
       if (!face) continue;
       const w = (face.fk as unknown as { layout(s: string): { advanceWidth: number } }).layout(marker).advanceWidth / face.fk.unitsPerEm * size;
       const base = baseline(first.rect, face, first.size);
-      prims.push({ t: 'run', id: f.id, x: X(first.lineLeft) - w - size * 0.45, y: Y(base), s: marker, size, color: toHex(cs.color) || '#16181D', font: addFont(face) });
+      prims.push({ t: 'run', id: f.id, x: markerX(cs.direction, X(first.lineLeft), X(first.lineRight), w, size), y: Y(base), s: marker, size, color: toHex(cs.color) || '#16181D', font: addFont(face) });
     }
     // 3. the words
     const seg = new Intl.Segmenter(undefined, { granularity: 'word' });
@@ -107,12 +122,22 @@ export async function layoutFrame(f: DFrame, addFont: (f: LoadedFace) => string)
       const hd = el.closest('h1, h2, h3');
       // the first word of a heading carries it (once), with its whole text as the bookmark's title
       const mark = (w: number) => {
-        const o: { href?: string; w?: number; outline?: { level: number; title: string } } = href ? { href, w } : {};
-        if (hd && !headed.has(hd)) { headed.add(hd); const title = (hd.textContent ?? '').replace(/\s+/g, ' ').trim(); if (title) o.outline = { level: Number(hd.tagName[1]), title: title.slice(0, 200) }; }
+        const o: { href?: string; w?: number; outline?: { level: number; title: string; hid?: string } } = href ? { href, w } : {};
+        if (hd && !headed.has(hd)) { headed.add(hd); const title = (hd.textContent ?? '').replace(/\s+/g, ' ').trim(); if (title) o.outline = { level: Number(hd.tagName[1]), title: title.slice(0, 200), ...((hd as HTMLElement).dataset.hid ? { hid: (hd as HTMLElement).dataset.hid } : {}) }; }
         return o;
       };
       for (const s of seg.segment(text)) {
-        if (!s.segment.trim()) continue;
+        if (!s.segment.trim()) {
+          /* a space between words is written too, as a space (invisible): a reader copying the text, or PDFBrick reading
+             it back, finds the words apart by it, not by guessing from the gap (which a Bangla word's own gaps can
+             match) */
+          const range = document.createRange(); range.setStart(n, s.index); range.setEnd(n, s.index + s.segment.length);
+          const r = [...range.getClientRects()].find(q => q.width > 0);
+          if (!r || !/^[ \u00A0]+$/.test(s.segment)) continue;
+          const face = await faceFor(' ', family, bold, italic);
+          if (face) prims.push({ t: 'run', id: f.id, x: X(r.left), y: Y(baseline(r, face, size0)), s: ' ', size: size0, color, font: addFont(face), spacing: 0, fit: r.width });
+          continue;
+        }
         const range = document.createRange();
         range.setStart(n, s.index); range.setEnd(n, s.index + s.segment.length);
         const rects = [...range.getClientRects()].filter(r => r.width > 0);
@@ -129,7 +154,7 @@ export async function layoutFrame(f: DFrame, addFont: (f: LoadedFace) => string)
               for (const ru of runs) {
                 const rr = document.createRange(); rr.setStart(n, s.index + ru.at); rr.setEnd(n, s.index + ru.at + ru.s.length);
                 const box = rr.getBoundingClientRect();
-                prims.push({ t: 'run', id: f.id, x: X(box.left), y: Y(baseline(pc.r, ru.face, size)), s: ru.s, size, color, font: addFont(ru.face), spacing, ...mark(box.width) });
+                prims.push({ t: 'run', id: f.id, x: X(box.left), y: Y(baseline(pc.r, ru.face, size)), s: ru.s, size, color, font: addFont(ru.face), spacing, fit: box.width, ...mark(box.width) });
               }
               const y = baseline(pc.r, runs[0].face, size);
               if (deco.includes('underline')) prims.push({ t: 'rect', id: f.id, x: X(pc.r.left), y: Y(y + size * 0.12), w: pc.r.width, h: Math.max(0.5, size * 0.06), r: 0, stroke: color, fill: color, sw: 0 });
@@ -140,7 +165,7 @@ export async function layoutFrame(f: DFrame, addFont: (f: LoadedFace) => string)
           const face = await faceFor(word, family, bold, italic);
           if (!face) continue;
           const y = baseline(pc.r, face, size);
-          prims.push({ t: 'run', id: f.id, x: X(pc.r.left), y: Y(y), s: word, size, color, font: addFont(face), spacing, ...mark(pc.r.width) });
+          prims.push({ t: 'run', id: f.id, x: X(pc.r.left), y: Y(y), s: word, size, color, font: addFont(face), spacing, fit: pc.r.width, ...mark(pc.r.width) });
           if (deco.includes('underline')) prims.push({ t: 'rect', id: f.id, x: X(pc.r.left), y: Y(y + size * 0.12), w: pc.r.width, h: Math.max(0.5, size * 0.06), r: 0, stroke: color, fill: color, sw: 0 });
           if (deco.includes('line-through')) prims.push({ t: 'rect', id: f.id, x: X(pc.r.left), y: Y(y - size * 0.3), w: pc.r.width, h: Math.max(0.5, size * 0.06), r: 0, stroke: color, fill: color, sw: 0 });
         }
@@ -170,7 +195,7 @@ function splitByLine(n: Text, start: number, word: string): { s: string; r: DOMR
   return out;
 }
 
-function firstTextRect(li: Element): { rect: DOMRect; size: number; lineLeft: number } | null {
+function firstTextRect(li: Element): { rect: DOMRect; size: number; lineLeft: number; lineRight: number } | null {
   const w = document.createTreeWalker(li, NodeFilter.SHOW_TEXT);
   for (let n = w.nextNode() as Text | null; n; n = w.nextNode() as Text | null) {
     if (!n.data.trim()) continue;
@@ -178,7 +203,7 @@ function firstTextRect(li: Element): { rect: DOMRect; size: number; lineLeft: nu
     if (n.parentElement?.closest('li') !== li) continue;
     const range = document.createRange(); range.selectNodeContents(n);
     const r = range.getClientRects()[0];
-    if (r) return { rect: r, size: parseFloat(getComputedStyle(n.parentElement!).fontSize), lineLeft: li.getBoundingClientRect().left };
+    if (r) return { rect: r, size: parseFloat(getComputedStyle(n.parentElement!).fontSize), lineLeft: li.getBoundingClientRect().left, lineRight: li.getBoundingClientRect().right };
   }
   return null;
 }
@@ -195,14 +220,19 @@ function markerFor(li: HTMLLIElement): string {
   const alpha = (k: number) => { let s = ''; while (k > 0) { k--; s = String.fromCharCode(97 + (k % 26)) + s; k = Math.floor(k / 26); } return s; };
   const body = type === 'lower-alpha' || type === 'lower-latin' ? alpha(n) : type === 'upper-alpha' || type === 'upper-latin' ? alpha(n).toUpperCase()
     : type === 'lower-roman' ? roman(n) : type === 'upper-roman' ? roman(n).toUpperCase() : String(n);
-  return `${body}.`;
+  /* (a list that writes its numbers another way: (1), Article 1) */
+  return list.dataset.lvt?.includes('%n') ? list.dataset.lvt.replace('%n', () => body) : `${body}.`;
 }
 
 const firstFamily = (stack: string) => stack.split(',')[0].trim().replace(/^["']|["']$/g, '');
 
+/** Where a list marker starts: left of the item, or right of it in a right-to-left list. */
+export const markerX = (dir: string, left: number, right: number, w: number, size: number) => (dir === 'rtl' ? right + size * 0.45 : left - w - size * 0.45);
 export function toHex(c: string): string | null {
   const m = /rgba?\(\s*([\d.]+)[,\s]+([\d.]+)[,\s]+([\d.]+)(?:[,\s/]+([\d.]+%?))?\s*\)/.exec(c);
   if (!m) return null;
   if (m[4] !== undefined && parseFloat(m[4]) === 0) return null;
-  return '#' + [m[1], m[2], m[3]].map(v => Math.round(Number(v)).toString(16).padStart(2, '0')).join('');
+  /* a see-through colour is drawn as it looks on the white page: mixed with white by its alpha */
+  const a = m[4] === undefined ? 1 : Math.min(1, m[4].endsWith('%') ? parseFloat(m[4]) / 100 : parseFloat(m[4]));
+  return '#' + [m[1], m[2], m[3]].map(v => Math.round(Math.min(255, Number(v)) * a + 255 * (1 - a)).toString(16).padStart(2, '0')).join('');
 }

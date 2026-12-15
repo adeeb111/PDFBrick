@@ -23,6 +23,15 @@ describe('Sheets charts', () => {
     expect(niceStep(0.9)).toBe(0.2);
     expect(niceStep(0)).toBe(1);
   });
+  it('an axis fits its values: all below zero ends at 0, all zero or one value still spans a step', () => {
+    const ticks = (cells: string[][]) => [...chartSvg('bar', chartData(cells, num), '', 400, 240).matchAll(/text-anchor="end"[^>]*>([^<]*)</g)].map(m => m[1]);
+    const neg = ticks([['a', '-5'], ['b', '-3']]);
+    expect(neg[0]).toBe('-5'); expect(neg[neg.length - 1]).toBe('0');
+    expect(ticks([['a', '0'], ['b', '0']])).toEqual(['0', '0.2']);
+    const one = ticks([['a', '7']]);
+    expect(one[0]).toBe('0'); expect(Number(one[one.length - 1])).toBeGreaterThanOrEqual(7);
+    expect(chartSvg('line', chartData([['a', '-2'], ['b', '']], num), '', 400, 240)).not.toContain('NaN');
+  });
   it('draws every type and escapes text', () => {
     const d = chartData([['', 'A<b>'], ['x', '1'], ['y', '-2']], num);
     for (const t of ['bar', 'line', 'pie'] as const) {

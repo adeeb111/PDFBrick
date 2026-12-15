@@ -1,7 +1,7 @@
 // check FILE… --pages 3 --contains Invoice --fonts-embedded … (Adeeb 2026-11-30): what a document must be before it
 // goes out, checked like a software test. Each condition passes or fails with a reason; a failure makes the exit
 // code 1, so a script or a workflow can stop there. Used by the Terminal (check) and by pdfbrick.exe check.
-import { PDFDocument, PDFDict, PDFArray, PDFName, PDFRef, PDFStream, PDFTextField, PDFCheckBox, PDFDropdown, PDFRadioGroup } from 'pdf-lib';
+import { PDFDocument, PDFDict, PDFArray, PDFName, PDFRef, PDFStream, PDFString, PDFHexString, PDFTextField, PDFCheckBox, PDFDropdown, PDFRadioGroup } from 'pdf-lib';
 import type { Renderer } from '../engine/pdfium';
 
 export interface CheckResult { check: string; ok: boolean; detail: string }
@@ -49,17 +49,51 @@ export async function checkPdf(bytes: Uint8Array, want: Map<string, string[]>, r
   if (want.has('max-pages')) { const n = num('max-pages', want.get('max-pages')![0]); add(`at most ${pg(n)}`, pages <= n, pg(pages)); }
   if (want.has('max-size')) { const n = bytesOf(want.get('max-size')![0]); add(`no larger than ${size(n)}`, bytes.length <= n, size(bytes.length)); }
   if (want.has('contains')) {
-    const text = await renderer.withDoc(bytes, async (e, d) => { const t: string[] = []; for (const p of d.pages) t.push((await e.getPageTextRuns(d, p).toPromise()).runs.map(r => r.text).join(' ')); return t; });
-    const flat = text.map(t => t.replace(/\s+/g, ' ').toLowerCase());
+    /* the runs, and the page's text as the engine joins it: letters placed one by one (kerned) are a run each, so a word
+       on the page came out as "S E C O N D" and was said to be missing (\0 keeps a match from spanning the two) */
+    let unread = '';
+    const text: string[] = await renderer.withDoc(bytes, async (e, d) => {
+      const t: string[] = [];
+      for (const [i, p] of d.pages.entries()) t.push(`${(await e.getPageTextRuns(d, p).toPromise()).runs.map(r => r.text).join(' ')}\0${await e.extractText(d, [i]).toPromise()}`);
+      return t;
+    }).catch(e => { unread = doc.isEncrypted ? 'the file is locked with a password' : e instanceof Error ? e.message : String(e); return []; });
+    /* what stamps, notes and text boxes say is seen on the page too, though it is not in the page's own text */
+    if (!doc.isEncrypted) doc.getPages().forEach((p, i) => {
+      if (text[i] === undefined) return;
+      const list = p.node.Annots();
+      for (let k = 0; k < (list?.size() ?? 0); k++) {
+        const a = list!.lookup(k);
+        if (!(a instanceof PDFDict) || !/^\/(FreeText|Stamp|Text)$/.test(String(a.get(PDFName.of('Subtype'))))) continue;
+        const s = a.lookup(PDFName.of('Contents'));
+        if (s instanceof PDFString || s instanceof PDFHexString) text[i] = `${s.decodeText()}\0${text[i]}`;
+      }
+    });
+    /* (upper and lower case alike, Turkish's dotted and dotless i too) */
+    const fold = (s: string) => s.replace(/\s+/g, ' ').toLowerCase().replace(/i\u0307|\u0131/g, 'i');
+    const flat = text.map(fold);
     for (const w of want.get('contains')!) {
-      const at = flat.findIndex(t => t.includes(w.replace(/\s+/g, ' ').toLowerCase()));
-      add(`contains "${w}"`, at >= 0, at >= 0 ? `on page ${at + 1}` : 'not found in the text (a scan needs Make searchable first)');
+      const words = fold(w), at = flat.findIndex(t => t.includes(words));
+      /* (words that start at one page's end and go on at the next one's top) */
+      const over = at >= 0 ? -1 : flat.findIndex((t, i) => i + 1 < flat.length && `${t.split('\0').pop()!.trimEnd()} ${flat[i + 1].split('\0').pop()!.trimStart()}`.includes(words));
+      add(`contains "${w}"`, at >= 0 || over >= 0, at >= 0 ? `on page ${at + 1}` : over >= 0 ? `over pages ${over + 1} and ${over + 2}` : unread ? `the text could not be read (${unread})` : 'not found in the text (a scan needs Make searchable first)');
     }
   }
   if (want.has('fonts-embedded')) {
     // only fonts the pages use: what is reached from them (their resources, inherited ones too, forms drawn on them,
     // their annotations' looks), so a font left over from an earlier save, used by nothing, does not fail the check
     const missing = new Set<string>(), seen = new Set<unknown>(), todo: unknown[] = doc.getPages().map(p => p.node);
+    /* a field with no look of its own yet is drawn by the reader, with the form's font that its settings name */
+    const acro = doc.catalog.lookup(PDFName.of('AcroForm'));
+    if (acro instanceof PDFDict) {
+      const dr = acro.lookup(PDFName.of('DR')), fonts = dr instanceof PDFDict ? dr.lookup(PDFName.of('Font')) : undefined, redraw = String(acro.lookup(PDFName.of('NeedAppearances'))) === 'true';
+      try {
+        if (fonts instanceof PDFDict) for (const f of doc.getForm().getFields()) {
+          if (!(f instanceof PDFTextField || f instanceof PDFDropdown) || !(redraw || f.acroField.getWidgets().some(w => !w.dict.get(PDFName.of('AP'))))) continue;
+          const name = /\/(\S+)\s+[\d.]+\s+Tf/.exec(f.acroField.getDefaultAppearance() ?? '')?.[1];
+          if (name && fonts.get(PDFName.of(name))) todo.push(fonts.get(PDFName.of(name)));
+        }
+      } catch { /* a form that cannot be read has no fields to draw */ }
+    }
     while (todo.length) {
       let o = todo.pop();
       if (o instanceof PDFRef) { if (seen.has(o)) continue; seen.add(o); o = doc.context.lookup(o); }
@@ -77,13 +111,20 @@ export async function checkPdf(bytes: Uint8Array, want: Map<string, string[]>, r
     // is looked into, its dictionaries and arrays too (references are not followed: each object is visited once)
     let js = 0;
     const look = (o: unknown, depth: number): void => {
-      if (depth > 30) return;
+      if (depth > 200) return;
+      if (o instanceof PDFStream) o = o.dict;
       if (o instanceof PDFDict) {
         if (o.get(PDFName.of('S')) === PDFName.of('JavaScript') || o.has(PDFName.of('JS'))) js++;
         for (const [, v] of o.entries()) look(v, depth + 1);
       } else if (o instanceof PDFArray) for (const v of o.asArray()) look(v, depth + 1);
     };
     for (const [, o] of doc.context.enumerateIndirectObjects()) look(o, 0);
+    /* an XFA form's scripts are in its XML */
+    const acro = doc.catalog.lookup(PDFName.of('AcroForm'));
+    if (acro instanceof PDFDict && acro.get(PDFName.of('XFA')) && !doc.isEncrypted) {
+      const { xfaParts } = await import('../forms/xfa');
+      for (const x of xfaParts(doc).values()) js += x.match(/<(?:[\w.-]+:)?script\b/g)?.length ?? 0;
+    }
     add('no JavaScript', !js, js ? `${js} script${js === 1 ? '' : 's'} in the file` : 'none');
   }
   if (want.has('no-metadata')) {

@@ -1,0 +1,76 @@
+// A page's size as it is shown. A page may set /UserUnit (PDF 1.6): each of its units is that many points, so a
+// 612 x 792 page with /UserUnit 2 shows and prints at 1224 x 1584. pdf-lib's sizes are the boxes' own numbers.
+import { PDFArray, PDFName, PDFNumber, type PDFDocument, type PDFPage } from 'pdf-lib';
+
+/** How many points one of the page's units is: its /UserUnit, or 1 (not inherited from the page tree). */
+export function userUnit(page: PDFPage): number {
+  const u = page.node.lookupMaybe(PDFName.of('UserUnit'), PDFNumber)?.asNumber();
+  return u !== undefined && Number.isFinite(u) && u > 0 && u <= 75000 ? u : 1;
+}
+
+/** The size a page is shown at, in points: its crop box, turned with the page, times its user unit. */
+export function shownSize(page: PDFPage): { w: number; h: number } {
+  const { width, height } = page.getCropBox(), u = userUnit(page), r = page.getRotation().angle % 180 !== 0;
+  return r ? { w: height * u, h: width * u } : { w: width * u, h: height * u };
+}
+
+/** A page box read by hand: four numbers making a rectangle with some width and height, or undefined. */
+function box(page: PDFPage, key: 'CropBox' | 'MediaBox'): { width: number; height: number } | undefined {
+  const a = page.node.getInheritableAttribute(PDFName.of(key)), v = a ? page.doc.context.lookup(a) : undefined;
+  if (!(v instanceof PDFArray) || v.size() !== 4) return undefined;
+  const n = v.asArray().map(x => { const o = page.doc.context.lookup(x); return o instanceof PDFNumber ? o.asNumber() : NaN; });
+  const width = Math.abs(n[2] - n[0]), height = Math.abs(n[3] - n[1]);
+  return Number.isFinite(width) && Number.isFinite(height) && width > 0 && height > 0 ? { width, height } : undefined;
+}
+
+/** shownSize for a page that may be damaged: a page box that is not four numbers, or has no size, is passed over
+ *  (the crop box for the media box, or the other way round), and with neither readable the page is taken as Letter,
+ *  as readers do. `guessed` says neither box could be read. Never throws. */
+export function shownSizeSafe(page: PDFPage): { w: number; h: number; guessed: boolean } {
+  let b = box(page, 'CropBox') ?? box(page, 'MediaBox');
+  const guessed = !b;
+  b ??= { width: 612, height: 792 };
+  let u = 1, r = false;
+  try { u = userUnit(page); r = page.getRotation().angle % 180 !== 0; } catch { /* a damaged unit or turn: as stored */ }
+  return r ? { w: b.height * u, h: b.width * u, guessed } : { w: b.width * u, h: b.height * u, guessed };
+}
+
+// pdf-lib's getSize, getWidth, getHeight and setSize all work on the MediaBox, but a page shows (and is drawn on, see
+// displayMatrix in draw/pdf.ts) as its crop box. On a cropped page the two differ, so a size read or set with them
+// is the hidden media area's: the helpers here are what to use instead (tests/page-shown-box.test.ts keeps it so).
+
+/** A blank page put in at `at`, the size `like` shows at (its crop box, turned, times its user unit), so it shows as
+ *  big as the page beside it and not as big as that page's hidden media area. */
+export function insertPageLike(doc: PDFDocument, at: number, like: PDFPage): PDFPage {
+  const { w, h } = shownSize(like);
+  return doc.insertPage(at, [w, h]);
+}
+
+/** Makes a page show at w x h (its own units, unturned): its media box and crop box both that size from the crop
+ *  box's corner. pdf-lib's setSize changes only the media box, so a cropped page went on showing at its old size.
+ *  The bleed, trim and art boxes, which framed the old size, are taken off. */
+export function setShownSize(page: PDFPage, w: number, h: number): void {
+  const c = page.getCropBox();
+  page.setMediaBox(c.x, c.y, w, h);
+  page.setCropBox(c.x, c.y, w, h);
+  for (const k of ['BleedBox', 'TrimBox', 'ArtBox']) page.node.delete(PDFName.of(k));
+}
+
+/** Whether a page shows at w x h (its crop box, unturned, within half a point). */
+export function showsAt(page: PDFPage, w: number, h: number): boolean {
+  const c = page.getCropBox();
+  return Math.abs(c.width - w) <= 0.5 && Math.abs(c.height - h) <= 0.5;
+}
+
+/** What a page shows (its crop box) scaled evenly to fit w x h and centred, the page then exactly w x h from 0,0.
+ *  Returns the scale. Scaling from the media box instead moved a cropped page's content by its hidden margins and
+ *  by another factor than the drawings on it, which are scaled from the size shown. */
+export function fitShownTo(page: PDFPage, w: number, h: number): number {
+  const c = page.getCropBox(), k = Math.min(w / c.width, h / c.height);
+  page.scaleContent(k, k);
+  page.translateContent((w - c.width * k) / 2 - c.x * k, (h - c.height * k) / 2 - c.y * k);
+  page.setMediaBox(0, 0, w, h);
+  page.setCropBox(0, 0, w, h);
+  for (const key of ['BleedBox', 'TrimBox', 'ArtBox']) page.node.delete(PDFName.of(key));
+  return k;
+}

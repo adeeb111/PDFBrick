@@ -26,18 +26,17 @@ export async function dashboardFromFile() {
 /** From a workbook already open (Sheets › Dashboard): `sheetIndex` is the sheet in view, used when it has data. */
 export async function dashboardFromBook(got: { name: string; book: import('./sheet-io').Sheet[] }, sheetIndex?: number, quiet = false): Promise<boolean> {
   const { used, key } = await import('./sheet-io');
-  const { Calc, show } = await import('./formula');
+  const [{ show }, { bookCalc }] = await Promise.all([import('./formula'), import('./book-calc')]);
   // the sheet in view, or else the biggest sheet, is taken to hold the data
   const inView = sheetIndex !== undefined ? got.book[sheetIndex] : undefined;
   const sheet = inView && used(inView).rows > 2 ? inView : [...got.book].sort((a, b) => used(b).rows * used(b).cols - used(a).rows * used(a).cols)[0];
   const u = sheet ? used(sheet) : { rows: 0, cols: 0 };
   if (!sheet || !u.rows) { toast(t('{name} has no cells with values.', { name: got.name }), 'bad'); return false; }
-  const st = (sn: string, r: number, c: number) => got.book.find(b => b.name === sn)?.styles.get(key(r, c));
-  const calc = new Calc({ names: (sn: string) => got.book.find(b => b.name === sn)?.names, raw: (s, r, c) => got.book.find(b => b.name === s)?.cells.get(key(r, c)) ?? '', sheets: () => got.book.map(b => b.name), text: (s, r, c) => st(s, r, c)?.fmt === 'text', fmt: (s, r, c) => st(s, r, c)?.fmt });
+  const calc = bookCalc(() => got.book);
   // the first 20,000 rows and 200 columns are read; the page says so when the sheet is bigger
   const MAX_R = 20000, MAX_C = 200, rows = Math.min(u.rows, MAX_R), cols = Math.min(u.cols, MAX_C);
   const grid: string[][] = [];
-  for (let r = 0; r < rows; r++) { const row: string[] = []; for (let c = 0; c < cols; c++) row.push(sheet.cells.has(key(r, c)) ? show(calc.value(sheet.name, r, c), calc.fmtAt(sheet.name, r, c)) : ''); grid.push(row); }
+  for (let r = 0; r < rows; r++) { const row: string[] = []; for (let c = 0; c < cols; c++) row.push(sheet.cells.has(key(r, c)) || calc.spilled(sheet.name, r, c) ? show(calc.value(sheet.name, r, c), calc.fmtAt(sheet.name, r, c)) : ''); grid.push(row); }
   const d = analyse(grid);
   if ('error' in d) { toast(t('{name}: {problem} The first row should name the columns.', { name: got.name, problem: d.error }), 'bad'); return false; }
 

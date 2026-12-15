@@ -10,7 +10,7 @@ import { state, controller, renderer } from './state';
 import { drawings } from '../draw/store';
 import { toast, esc, download } from './dom';
 import { isTauri } from './native';
-import { chosenPages, layoutSheets, paperUse, duplexFor, marginOn, ONE_SIDED, areaFromDrag, fitToPrinter, PAPERS, PHOTOS, LABELS, MARGIN, type PrintOpts, type Sheet, type Handling, type Paper, type PaintKind, type Cell } from './print-layout';
+import { chosenPages, perLabelSheet, layoutSheets, paperUse, duplexFor, marginOn, ONE_SIDED, areaFromDrag, fitToPrinter, PAPERS, PHOTOS, LABELS, MARGIN, type PrintOpts, type Sheet, type Handling, type Paper, type PaintKind, type Cell } from './print-layout';
 import type { PDFDocument } from 'pdf-lib';
 import type { NativePrinter } from '../print/native';
 import type { Finding } from '../print/doctor';
@@ -25,12 +25,12 @@ const mm = (pt: number) => Math.round((pt / MM) * 10) / 10;
 function remembered(): Partial<PrintOpts> { try { return JSON.parse(localStorage.getItem(KEY) ?? '{}'); } catch { return {}; } }
 // Copies, labels already used, and the header, footer and watermark text belong to one job: kept, they would print
 // five copies of the next file, or another file's name at its top. Saved settings (presets) keep them.
-function remember(o: PrintOpts) { const { which: _w, range: _r, subset: _s, reverse: _v, area: _a, areaAll: _aa, paint: _p, skip: _k, copies: _c, labelSkip: _l, header: _h, footer: _f, watermark: _m, ...keep } = o; try { localStorage.setItem(KEY, JSON.stringify(keep)); } catch { /* not kept */ } }
+function remember(o: PrintOpts) { const { which: _w, range: _r, subset: _s, reverse: _v, area: _a, areaAll: _aa, paint: _p, skip: _k, hide: _hd, copies: _c, labelSkip: _l, header: _h, footer: _f, watermark: _m, ...keep } = o; try { localStorage.setItem(KEY, JSON.stringify(keep)); } catch { /* not kept */ } }
 
 let busy = false;
 
 /** The document as it looks now, unsaved drawings and text boxes included, without changing the file. */
-async function snapshot(id: string): Promise<Uint8Array> {
+export async function snapshot(id: string): Promise<Uint8Array> {
   const bytes = controller.current(id).bytes;
   if (!drawings.isDirty(id)) return bytes;
   const all = new Map(drawings.allPages(id));
@@ -39,13 +39,18 @@ async function snapshot(id: string): Promise<Uint8Array> {
   if (flow) { const [w, h] = flowSize(flow.flow); return (await documentOp(all, 'flatten', { w, h })).run(bytes); }
   const { saveDrawingsOp } = await import('../draw/pdf');
   const { layoutPages } = await import('../text/layout');
-  return saveDrawingsOp(all, 'flatten', await layoutPages(all)).run(bytes);
+  /* (a deck prints its slides without the speaker's notes, as PowerPoint does) */
+  const { isDeck } = await import('../office/hidden-slides');
+  return saveDrawingsOp(all, 'flatten', await layoutPages(all), [], { slides: isDeck(id) }).run(bytes);
 }
 
 export async function printActive() {
   const id = state.activeDoc;
   if (!id) { toast(t('Open a file to print it.')); return; }
-  if (busy || document.querySelector('.printdlg')) return;
+  if (document.querySelector('.printdlg')) return;
+  if (busy) { toast(t('Print Studio is opening…')); return; }
+  /* the file's own tests first: a failing one stops it unless the person says to print anyway */
+  if (!(await (await import('./doc-tests')).mayPublish(id, 'print'))) return;
   busy = true;
   try {
     const bytes = await snapshot(id);
@@ -53,7 +58,8 @@ export async function printActive() {
     const { PDFDocument } = await import('pdf-lib');
     const colored = pc.hasPageColor(await PDFDocument.load(bytes, { updateMetadata: false, ignoreEncryption: true }));
     const sizes = await renderer.withDoc(bytes, async (_e, doc) => doc.pages.map(p => ({ w: p.size.width, h: p.size.height })));
-    await studio({ id, name: controller.get(id).name, bytes, sizes, colored, current: Math.min(state.currentPage, sizes.length - 1) });
+    const { hiddenSlides } = await import('../office/hidden-slides');
+    await studio({ id, name: controller.get(id).name, bytes, sizes, colored, current: Math.min(state.currentPage, sizes.length - 1) }, { hide: hiddenSlides(id) });
   } catch (e) {
     toast(t('Could not print: {error}', { error: String((e as Error).message ?? e) }), 'bad');
   } finally { busy = false; }
@@ -95,7 +101,7 @@ function holdDoc(bytes: Uint8Array): HeldDoc {
   return {
     async render(page, scale) {
       const [e, d] = await ready;
-      if (closed) throw new Error('The preview was replaced.');
+      if (closed) throw new Error(t('The preview was replaced.'));
       const p = e.renderPage(d, d.pages[page], { scaleFactor: scale, withAnnotations: false }).toPromise();
       busy.add(p);
       try { return URL.createObjectURL(await p as Blob); } finally { busy.delete(p); }
@@ -128,7 +134,7 @@ async function studio(job: Job, start?: Partial<PrintOpts>) {
     paperW: r.paperW ?? 612, paperH: r.paperH ?? 792, margin: r.margin ?? MARGIN, gutter: r.gutter ?? 0, overlap: r.overlap ?? 18, rightBind: r.rightBind ?? false, signature: r.signature ?? 0,
     cutGuides: r.cutGuides ?? false, borders: r.borders ?? false, tileLabels: r.tileLabels ?? true, assembly: r.assembly ?? true, ruler: r.ruler ?? true,
     header: '', footer: '', watermark: '', noteLines: r.noteLines ?? true, slideNumbers: r.slideNumbers ?? true, photo: r.photo ?? 'passport-us', photoFill: r.photoFill ?? true,
-    label: r.label ?? 'avery-5160', labelRun: r.labelRun ?? 'repeat', labelSkip: 0, scaleFrom: r.scaleFrom ?? 1, scaleTo: r.scaleTo ?? 1, area: null, areaAll: false, paint: [], skip: [],
+    label: r.label ?? 'avery-5160', labelRun: r.labelRun ?? 'repeat', labelSkip: 0, scaleFrom: r.scaleFrom ?? 1, scaleTo: r.scaleTo ?? 1, area: null, areaAll: false, paint: [], skip: [], hide: start?.hide ?? [],
     quality: r.quality ?? 'normal', copies: 1, duplex: r.duplex ?? 'off', collate: r.collate ?? true, printer: r.printer ?? '',
   };
   const total = job.sizes.length;
@@ -164,7 +170,7 @@ async function studio(job: Job, start?: Partial<PrintOpts>) {
           </div>
           <div class="ptwo">${LINE(t('Subset'), SEL('subset', 'all', [['all', t('All in range')], ['odd', t('Odd only')], ['even', t('Even only')]]))}<div class="pflags">${CHK('reverse', false, t('Reverse'))}</div></div>
           <div class="ph" data-h="scale engineering"><div class="pflags">${CHK('part', false, t('Only part of the page'))}<span class="hint parthint" hidden>${t('Drag on the preview to choose it.')}</span><span class="ppartall" hidden>${CHK('partAll', !!o.areaAll, t('Same part of every page'))}</span><button type="button" class="linkbtn" data-area hidden>${t('Choose again')}</button></div><p class="hint partkept" hidden>${t('Only this part prints. Save as PDF keeps only this part too, as a picture of it.')}</p></div>
-          <p class="pskipped hint" hidden></p>
+          <p class="phidden hint" hidden></p><p class="pskipped hint" hidden></p>
         </div></details>
         <details class="pfold pmode" data-fold="layout"><summary><b>${t('Layout')}</b><span class="psumm"></span></summary><div class="pfbody">
           <div class="ph" data-h="scale">
@@ -240,7 +246,7 @@ async function studio(job: Job, start?: Partial<PrintOpts>) {
       </div>
     </div>
     <div class="row pfoot">
-      <select name="preset" aria-label="${esc(t('Saved settings'))}"><option value="">${t('Saved settings…')}</option>${presets().map(p => opt(p.name, p.name, false)).join('')}<option value="+">${t('Save these settings…')}</option></select>
+      <select name="preset" aria-label="${esc(t('Saved settings'))}"><option value="">${t('Saved settings…')}</option>${presets().map(p => opt(p.name, p.name, false)).join('')}<option value="+">${t('Save these settings…')}</option><option value="-">${t('Delete saved settings…')}</option></select>
       ${native ? `<button type="button" class="secondary press" data-queue>${t('Queue')}</button>` : ''}
       <span class="grow"></span>
       <button type="button" class="secondary press" data-save>${t('Save as PDF')}</button>
@@ -270,7 +276,9 @@ async function studio(job: Job, start?: Partial<PrintOpts>) {
     o.overlap = num('overlap', 6.35, 0, 30) * MM; o.assembly = on('assembly'); o.tileLabels = on('tileLabels');
     o.noteLines = on('noteLines'); o.slideNumbers = on('slideNumbers');
     o.photo = val('photo') as PrintOpts['photo']; o.photoFill = on('photoFill');
-    o.label = val('label') as PrintOpts['label']; o.labelRun = val('labelRun') as PrintOpts['labelRun']; o.labelSkip = num('labelSkip', 0, 0, 79);
+    o.label = val('label') as PrintOpts['label']; o.labelRun = val('labelRun') as PrintOpts['labelRun']; o.labelSkip = num('labelSkip', 0, 0, perLabelSheet(o.label) - 1);
+    /* (more than a sheet has is the last label of it: the box says so) */
+    if (Number(val('labelSkip')) > o.labelSkip) field('labelSkip')!.value = String(o.labelSkip);
     o.scaleFrom = num('scaleFrom', 1, 1, 100000); o.scaleTo = num('scaleTo', 1, 1, 100000); o.ruler = on('ruler');
     o.paper = val('paper') as Paper; o.orient = val('orient') as PrintOpts['orient'];
     o.paperW = num('paperW', 215.9, 20, 2000) * MM; o.paperH = num('paperH', 279.4, 20, 5000) * MM; o.margin = num('margin', 6.35, 0, 50) * MM;
@@ -391,6 +399,8 @@ async function studio(job: Job, start?: Partial<PrintOpts>) {
             held?.doc.close(); held = { key: bkey, doc: holdDoc(bytes) };
           });
         }
+        /* the window was closed while this sheet was drawn: its pictures were already let go, so this one is too */
+        if (!wrap.isConnected) { URL.revokeObjectURL(url); return; }
         urls.set(key, url);
         while (urls.size > 24) { const [k0, u0] = urls.entries().next().value as [string, string]; urls.delete(k0); URL.revokeObjectURL(u0); }
       } catch (e) { if (me === drawn) $('.pcount').textContent = t('The preview could not be drawn: {error}', { error: (e as Error).message }); return; }
@@ -436,7 +446,6 @@ async function studio(job: Job, start?: Partial<PrintOpts>) {
               if (me !== coverRun) return;
               const px = await renderer.pixels(e, d, n, 0.25);
               inked.set(keys[part[n]], coverageOf(px.data, O.gray));
-              await new Promise(r => setTimeout(r, 0));
             }
           });
         }
@@ -658,6 +667,9 @@ async function studio(job: Job, start?: Partial<PrintOpts>) {
     try { bad = ''; pages = chosenPages(o, total, job.current); sheets = layoutSheets(job.sizes, pages, o); }
     catch (e) { bad = (e as Error).message; sheets = []; pages = []; range.setCustomValidity(bad); }
     at = Math.min(at, Math.max(0, sheets.length - 1));
+    const hid = $('.phidden');
+    hid.hidden = !o.hide?.length;
+    if (o.hide?.length) hid.innerHTML = `${esc(tn(o.hide.length, 'Leaving out {n} hidden slide ({pages}).', 'Leaving out {n} hidden slides ({pages}).', { pages: o.hide.map(i => i + 1).join(', ') }))} <button type="button" class="linkbtn" data-unhide>${t('Print them too')}</button>`;
     const skipped = $('.pskipped');
     skipped.hidden = !o.skip?.length;
     if (o.skip?.length) skipped.innerHTML = `${esc(t('Leaving out page {pages} (Print Doctor).', { pages: o.skip.map(i => i + 1).join(', ') }))} <button type="button" class="linkbtn" data-unskip>${t('Put them back')}</button>`;
@@ -700,6 +712,7 @@ async function studio(job: Job, start?: Partial<PrintOpts>) {
   wmBox.addEventListener('input', wmSync);
   form.addEventListener('input', changed);
   form.addEventListener('change', changed);
+  wrap.addEventListener('click', e => { if ((e.target as HTMLElement).closest('[data-unhide]')) { o.hide = []; update(); } });
   wrap.addEventListener('click', e => { if ((e.target as HTMLElement).closest('[data-unskip]')) { o.skip = []; update(); void check(); } });
   $('[data-p="prev"]').addEventListener('click', () => { if (at > 0) { at--; void draw(); } });
   $('[data-p="next"]').addEventListener('click', () => { if (at < sheets.length - 1) { at++; void draw(); } });
@@ -713,8 +726,15 @@ async function studio(job: Job, start?: Partial<PrintOpts>) {
     if (v === '+') {
       const name = await askText('Name for these settings', o.handling === 'scale' ? t('My settings') : (MODES().find(m => m[0] === o.handling)?.[1] ?? t('My settings')));
       if (!name) return;
-      try { P.savePreset(name, o, native ? o.printer : undefined); presetSel.querySelector('option[value="+"]')!.insertAdjacentHTML('beforebegin', opt(name.trim(), name.trim(), false)); toast(t('Saved "{name}".', { name: name.trim() })); }
+      try { P.savePreset(name, o, native ? o.printer : undefined); [...presetSel.options].find(x => x.value === name.trim())?.remove(); presetSel.querySelector('option[value="+"]')!.insertAdjacentHTML('beforebegin', opt(name.trim(), name.trim(), false)); toast(t('Saved "{name}".', { name: name.trim() })); }
       catch (e) { toast((e as Error).message, 'bad'); }
+      return;
+    }
+    if (v === '-') {
+      const mine = P.presets().filter(x => !x.builtIn);
+      if (!mine.length) { toast(t('You have not saved any settings yet.')); return; }
+      const got = await (await import('./form')).askForm(t('Delete saved settings'), [{ k: 'select', id: 'name', label: t('Saved settings'), value: mine[0].name, options: mine.map(x => [x.name, x.name]) }], t('Delete'));
+      if (got) { P.deletePreset(String(got.name)); [...presetSel.options].find(x => x.value === got.name)?.remove(); }
       return;
     }
     const p = P.presets().find(x => x.name === v);
@@ -727,7 +747,7 @@ async function studio(job: Job, start?: Partial<PrintOpts>) {
   const rid = () => { urls.forEach(u => URL.revokeObjectURL(u)); urls.clear(); };
   // the settings are kept however the window closes (Cancel, Escape, Save as PDF), not only when it prints
   const done = () => { remember(o); clearTimeout(checkTimer); clearTimeout(estTimer); clearTimeout(drawTimer); checkRun++; coverRun++; drawn++; held?.doc.close(); held = null; wrap.remove(); removeEventListener('keydown', keys, true); rid(); };
-  const keys = (e: KeyboardEvent) => { if (e.key === 'Escape' && !(e.target as HTMLElement).closest?.('.pqueue')) { e.preventDefault(); done(); } };
+  const keys = (e: KeyboardEvent) => { if (studioEscape(e)) { e.preventDefault(); done(); } };
   addEventListener('keydown', keys, true);
   $('[data-x]').addEventListener('click', done);
   wrap.addEventListener('mousedown', e => { if (e.target === wrap) done(); });
@@ -838,8 +858,11 @@ async function rasterPrint(pdf: Uint8Array, sheets: Sheet[], o: PrintOpts) {
   window.addEventListener('afterprint', done);
   window.print();
   // some webviews never send afterprint; clean up once the dialog has had time to take the pages
-  setTimeout(() => { if (root.isConnected) done(); }, 60_000);
+  setTimeout(done, 60_000);
 }
+
+/** Escape closes Print Studio only when its print queue is not open on top: that Escape is the queue's, wherever focus is. */
+export const studioEscape = (e: KeyboardEvent) => e.key === 'Escape' && !document.querySelector('.pqueue');
 
 /** The printer's queue: each job, how far it got, and Cancel for the person's own. */
 async function showQueue(printer: string) {
@@ -870,6 +893,7 @@ async function showQueue(printer: string) {
     const c = t2.closest<HTMLElement>('[data-cancel]');
     if (c) { c.setAttribute('disabled', ''); try { await cancelJob(printer, Number(c.dataset.cancel)); toast(t('Cancelled. A page already at the printer may still come out.')); } catch (err) { toast(String((err as Error).message ?? err), 'bad'); } void fill(); }
   });
-  const timer = setInterval(() => void fill(), 3000);
+  /* (not while the window is minimised or hidden: nobody sees the queue then) */
+  const timer = setInterval(() => { if (!document.hidden) void fill(); }, 3000);
   await fill();
 }

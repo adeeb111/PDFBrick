@@ -67,6 +67,11 @@ fn may_save(p: &Path) -> Option<(PathBuf, Option<Stamp>)> {
     let st = *SAVABLE.lock().unwrap_or_else(|e| e.into_inner()).as_ref()?.get(&c)?;
     Some((c, st))
 }
+/// A file opened here that is no longer there: matched by its spelling, as the disk cannot resolve it.
+fn was_savable(p: &Path) -> bool {
+    let Some(want) = spelled(p).map(|s| loose(&s)) else { return false };
+    SAVABLE.lock().unwrap_or_else(|e| e.into_inner()).as_ref().is_some_and(|m| m.keys().any(|k| loose(k) == want))
+}
 /// A file as the save lock knows it: its real full path (the folder resolved on the disk, so a file not written yet
 /// is known too), compared without regard to case on Windows. Two spellings of one file (a mapped drive and its
 /// network path, "..", a short name, other letter case) are one file here.
@@ -97,20 +102,25 @@ impl Drop for SaveLock {
 }
 
 /// File types PDFBrick opens. The right-click menu is added for these only.
-pub const OPENS: &[&str] = &["pdf", "docx", "pptx", "xlsx", "xlsm", "csv", "tsv", "md", "markdown", "json", "png", "jpg", "jpeg", "vsdx", "pcap", "pcapng", "cap", "brick", "ics", "vcf", "epub", "mobi", "azw", "azw3", "prc", "eml", "mbox", "opml", "ged", "cbz", "ofx", "qfx", "qif", "camt", "camt053", "gpx", "kml", "geojson", "bib", "ris", "fasta", "fa", "fna", "faa", "ffn", "sav", "zsav", "dta", "srt", "vtt", "stl", "obj", "glb", "dxf", "dcm", "dicom", "psd", "psb", "cr2", "cr3", "nef", "nrw", "arw", "srf", "sr2", "dng", "orf", "rw2", "raf", "pef", "srw", "3fr", "iiq", "erf", "kdc", "mrw", "x3f", "ipynb", "parquet", "har", "graphml", "gexf"];
+pub const OPENS: &[&str] = &["pdf", "docx", "pptx", "xlsx", "xlsm", "csv", "tsv", "md", "markdown", "json", "png", "jpg", "jpeg", "vsdx", "drawio", "dio", "excalidraw", "svg", "mmd", "mermaid", "webp", "gif", "bmp", "avif", "ico", "rtf", "odt", "ods", "pcap", "pcapng", "cap", "brick", "ics", "vcf", "epub", "mobi", "azw", "azw3", "prc", "eml", "mbox", "html", "htm", "xhtml", "mhtml", "mht", "opml", "ged", "cbz", "ofx", "qfx", "qif", "camt", "camt053", "gpx", "kml", "geojson", "bib", "ris", "fasta", "fa", "fna", "faa", "ffn", "sav", "zsav", "dta", "srt", "vtt", "stl", "obj", "glb", "dxf", "dcm", "dicom", "psd", "psb", "cr2", "cr3", "nef", "nrw", "arw", "srf", "sr2", "dng", "orf", "rw2", "raf", "pef", "srw", "3fr", "iiq", "erf", "kdc", "mrw", "x3f", "ipynb", "parquet", "sqlite", "sqlite3", "db3", "har", "graphml", "gexf"];
 /// Opened only when the contents say what they are (never in Explorer's menu).
 pub const BY_CONTENT: &[&str] = &["xml"];
-/// Office files PDFBrick is offered for in Windows' "Open with" (for a PC without Office), with the name Windows shows.
+/// Files PDFBrick is offered for in Windows' "Open with" (for a PC without Office or another app for them), with the
+/// name Windows shows. Each shows PDFBrick's own icon for its kind when PDFBrick opens it (reader::file_icon).
 #[cfg_attr(not(windows), allow(dead_code))]
-pub const BACKUP_OPENS: &[(&str, &str)] = &[("docx", "Word document"), ("pptx", "PowerPoint presentation"), ("xlsx", "Excel workbook"), ("xlsm", "Excel workbook")];
+pub const BACKUP_OPENS: &[(&str, &str)] = &[("docx", "Word document"), ("pptx", "PowerPoint presentation"), ("xlsx", "Excel workbook"), ("xlsm", "Excel workbook"), ("csv", "CSV table"), ("md", "Markdown document"), ("sqlite", "SQLite database"), ("sqlite3", "SQLite database"), ("db3", "SQLite database"), ("brick", "PDFBrick project")];
 /// Types saved back in place by Ctrl+S: PDFs, and the Word, PowerPoint and Excel files PDFBrick opens and writes again
 /// (office/origin.ts). Each is checked to be what its name says before it is written.
-pub const SAVES_IN_PLACE: &[&str] = &["pdf", "docx", "pptx", "xlsx"];
+/// EPUB and zip: books and LaTeX folders Publish made, written again by Rebuild (zip packages, checked as such).
+/// CSV and TSV: a table opened in Sheets, saved back as text (checked to be text).
+pub const SAVES_IN_PLACE: &[&str] = &["pdf", "docx", "pptx", "xlsx", "html", "htm", "epub", "zip", "csv", "tsv"];
 /// Types that "Combine into one PDF" accepts (pages and pictures).
 #[cfg_attr(not(windows), allow(dead_code))]
 pub const COMBINES: &[&str] = &["pdf", "png", "jpg", "jpeg"];
 /// Types that "Convert to PDF" accepts (everything that is not already a PDF).
 #[cfg_attr(not(windows), allow(dead_code))]
+/// The types Explorer offers "Edit with PDFBrick Web Studio" for: a web page, opened for editing as a page.
+pub const STUDIO: &[&str] = &["html", "htm"];
 pub const CONVERTS: &[&str] = &["docx", "pptx", "xlsx", "xlsm", "csv", "tsv", "png", "jpg", "jpeg"];
 
 const MAX_BYTES: u64 = 512 * 1024 * 1024;
@@ -123,10 +133,10 @@ fn ext_of(path: &str) -> String {
     Path::new(path).extension().and_then(|e| e.to_str()).unwrap_or("").to_ascii_lowercase()
 }
 
-/// The arguments PDFBrick was started with: an optional --combine or --convert, then file paths.
+/// The arguments PDFBrick was started with: an optional --combine, --convert or --studio, then file paths.
 pub fn file_args(args: impl IntoIterator<Item = String>) -> Vec<String> {
     args.into_iter()
-        .filter(|a| a == "--combine" || a == "--convert" || (!a.starts_with('-') && opens(&ext_of(a))))
+        .filter(|a| a == "--combine" || a == "--convert" || a == "--studio" || (!a.starts_with('-') && opens(&ext_of(a))))
         .collect()
 }
 
@@ -202,9 +212,12 @@ impl Granted {
         }
         if changed { self.save(); }
     }
+    #[cfg_attr(not(test), allow(dead_code))]
     fn has(&self, p: &Path) -> bool {
-        std::fs::canonicalize(p).is_ok_and(|c| self.list.contains(&c))
+        std::fs::canonicalize(p).is_ok_and(|c| self.holds(&c))
     }
+    /// A path already resolved: no disk call, so it may be asked while the list is locked.
+    fn holds(&self, real: &Path) -> bool { self.list.iter().any(|x| x == real) }
     /// A file that was chosen but cannot be found now (moved or deleted since), or a path that was handed over but
     /// could not be found then: matched by its spelling, as the disk cannot resolve it.
     fn had(&self, p: &Path) -> bool {
@@ -214,8 +227,9 @@ impl Granted {
     fn save(&self) {
         let Some(store) = &self.store else { return };
         let list: Vec<String> = self.list.iter().map(|p| p.to_string_lossy().into_owned()).collect();
+        /* swapped in whole: a crash mid-write never leaves an empty or cut list (which reads as none, a first start) */
         if let Ok(json) = serde_json::to_string(&list) {
-            let _ = std::fs::write(store, json);
+            let _ = write_atomic(store, json.as_bytes());
         }
     }
 }
@@ -286,17 +300,16 @@ pub async fn read_file(app: tauri::AppHandle, path: String, ticket: Option<Strin
 fn read_chosen(app: &tauri::AppHandle, path: &str, ticket: Option<String>) -> Result<Response, String> {
     const GONE: &str = "The file was not found. It may have been moved or deleted.";
     if !opens(&ext_of(path)) {
-        // a web page is a common thing to try: say what does take it (PB-R1-011)
-        if matches!(ext_of(path).as_str(), "html" | "htm" | "mhtml") {
-            return Err("PDFBrick does not open web pages directly. Use Tools, HTML to PDF to make a PDF of one.".into());
-        }
         return Err("PDFBrick does not open this type of file.".into());
     }
     let p = Path::new(path);
     // "not chosen" is decided first, so a path that was never chosen gets the same answer whether it exists or not
     // (the page cannot use this to learn which files are on the PC). A chosen file that is gone (a Recent entry moved
     // or deleted since) or a path handed over that could not be found (see `Granted::handed`) says "not found".
-    let found = std::fs::canonicalize(p).is_ok();
+    let real = std::fs::canonicalize(p).ok();
+    let found = real.is_some();
+    /* (the file it led to when it was checked is the one read, even if a link in the path is changed meanwhile) */
+    let p = real.as_deref().unwrap_or(p);
     let chosen = if found { chosen(app, p) } else { with_granted(app, |g| g.had(p)) };
     if !chosen {
         return Err("PDFBrick opens only files you choose. Open it with Open, or drag it onto the window.".into());
@@ -327,12 +340,33 @@ pub(crate) async fn off_thread<T: Send + 'static>(work: impl FnOnce() -> Result<
 
 /// A file the page may read: chosen (see `Granted`), inside a folder added to folder search, or a test file.
 fn chosen(app: &tauri::AppHandle, p: &Path) -> bool {
-    with_granted(app, |g| g.has(p)) || crate::index::in_search_folder(app, p) || test_file(p)
+    /* the disk is asked before the list is locked: a share that stopped answering held the lock, and with it every
+       other file command, for as long as the share took */
+    let real = std::fs::canonicalize(p).ok();
+    real.as_deref().is_some_and(|c| with_granted(app, |g| g.holds(c))) || crate::index::in_search_folder(app, p) || test_file(p)
 }
 
 /// A path made full, with `.` and `..` worked out from its spelling alone (the disk is not asked), in the form
 /// `canonicalize` gives (on Windows with the \\?\ prefix), so it compares with the resolved paths kept in `Granted`.
 fn spelled(p: &Path) -> Option<PathBuf> {
+    let mut out = unprefixed(p)?;
+    /* the deepest folder that is still there is asked of the disk, so a short name (RUNNER~1), a link or a mapped
+       drive in it reads as `canonicalize` gives it; the rest, gone, is kept as spelled */
+    let mut base = out.clone();
+    let mut rest = Vec::new();
+    while !base.exists() {
+        let Some(name) = base.file_name().map(|n| n.to_os_string()) else { break };
+        rest.push(name);
+        if !base.pop() { break; }
+    }
+    if let Ok(real) = std::fs::canonicalize(&base) {
+        out = rest.into_iter().rev().fold(real, |p, n| p.join(n));
+    }
+    Some(prefixed(out))
+}
+/// A path made full, with `.` and `..` worked out from its spelling alone: the disk is not asked at all.
+fn lexical(p: &Path) -> Option<PathBuf> { unprefixed(p).map(prefixed) }
+fn unprefixed(p: &Path) -> Option<PathBuf> {
     use std::path::Component;
     let mut out = PathBuf::new();
     for c in std::path::absolute(p).ok()?.components() {
@@ -342,14 +376,18 @@ fn spelled(p: &Path) -> Option<PathBuf> {
             other => out.push(other.as_os_str()),
         }
     }
+    Some(out)
+}
+/// On Windows, the \\?\ form `canonicalize` gives.
+fn prefixed(out: PathBuf) -> PathBuf {
     #[cfg(windows)]
     {
         let s = out.to_string_lossy().into_owned();
         if !s.starts_with(r"\\?\") {
-            out = PathBuf::from(match s.strip_prefix(r"\\") { Some(unc) => format!(r"\\?\UNC\{unc}"), None => format!(r"\\?\{s}") });
+            return PathBuf::from(match s.strip_prefix(r"\\") { Some(unc) => format!(r"\\?\UNC\{unc}"), None => format!(r"\\?\{s}") });
         }
     }
-    Some(out)
+    out
 }
 
 /// A path as compared: on Windows the case of its letters does not matter.
@@ -362,12 +400,19 @@ fn loose(p: &Path) -> String {
 /// spellings of one file as one and never opens it in two tabs (each would save over the other's work). Only a file
 /// the page may read is looked up on the disk; any other path gets its spelled-out form whether it exists or not, so
 /// this never tells the page which files are on the PC.
+/// Off the window with a time limit: a share that stopped answering gives the spelled-out key, never a held window.
 #[tauri::command]
-pub fn file_key(app: tauri::AppHandle, path: String) -> Option<String> {
-    let p = Path::new(&path);
-    let real = if chosen(&app, p) { std::fs::canonicalize(p).ok() } else { None };
-    real.or_else(|| spelled(p)).map(|c| c.to_string_lossy().into_owned())
+pub async fn file_key(app: tauri::AppHandle, path: String) -> Option<String> {
+    let fallback = unchosen_key(Path::new(&path)).map(|c| c.to_string_lossy().into_owned());
+    crate::limits::within(crate::limits::LOOK, fallback, move || {
+        let p = Path::new(&path);
+        let real = if chosen(&app, p) { std::fs::canonicalize(p).ok() } else { None };
+        real.or_else(|| unchosen_key(p)).map(|c| c.to_string_lossy().into_owned())
+    }).await
 }
+/// The key of a path the page may not read: from its spelling alone. `spelled` asks the disk for the deepest folder
+/// that is there, and the case and long names it gives back would tell the page which folders and files exist.
+fn unchosen_key(p: &Path) -> Option<PathBuf> { lexical(p) }
 
 /// Windows' device names (CON, PRN, AUX, NUL, CONIN$, CONOUT$, CLOCK$, COM0-9, LPT0-9, also with ¹ ² ³): a file by one of these names, with any
 /// ending and in any case ("nul.pdf", "Com1.tar.gz", "AUX .pdf"), is not a file but the device, so what is written to
@@ -391,7 +436,7 @@ pub(crate) fn safe_name(name: &str) -> String {
 
 #[cfg(windows)]
 mod menu {
-    use super::{COMBINES, CONVERTS, OPENS};
+    use super::{COMBINES, CONVERTS, OPENS, STUDIO};
     use winreg::enums::HKEY_CURRENT_USER;
     use winreg::RegKey;
 
@@ -402,6 +447,7 @@ mod menu {
             ("PDFBrick.open", "Open with PDFBrick", "", OPENS),
             ("PDFBrick.combine", "Combine into one PDF with PDFBrick", "--combine ", COMBINES),
             ("PDFBrick.convert", "Convert to PDF with PDFBrick", "--convert ", CONVERTS),
+            ("PDFBrick.studio", "Edit with PDFBrick Web Studio", "--studio ", STUDIO),
         ]
     }
 
@@ -439,6 +485,17 @@ mod reader {
     const PROGID: &str = r"Software\Classes\PDFBrick.pdf";
     const CAPS: &str = r"Software\PDFBrick\Capabilities";
 
+    /// The icon Explorer shows for a file PDFBrick opens: the one for its kind (installed beside the program, in
+    /// filetypes), else PDFBrick's.
+    fn file_icon(exe: &str, ext: &str) -> String {
+        let kind = match ext {
+            "pdf" => "pdf", "docx" => "docx", "pptx" => "pptx", "xlsx" | "xlsm" => "xlsx", "csv" => "csv", "md" => "md",
+            "sqlite" | "sqlite3" | "db3" => "db", "brick" => "brick", _ => return format!("\"{exe}\",0"),
+        };
+        let ico = std::path::Path::new(exe).parent().map(|d| d.join("filetypes").join(format!("{kind}.ico")));
+        match ico { Some(p) if p.is_file() => format!("\"{}\",0", p.to_string_lossy()), _ => format!("\"{exe}\",0") }
+    }
+
     /// Offers PDFBrick as a PDF reader: Windows lists it in "Open with" and in Default apps. It does not take over
     /// .pdf; the person chooses it there (Windows asks them to). Word, PowerPoint and Excel files are offered the
     /// same way, so a PC without Office still has something to open them with (never made their default).
@@ -450,14 +507,14 @@ mod reader {
         e(p.set_value("", &"PDF document"))?;
         e(p.set_value("FriendlyTypeName", &"PDF document"))?;
         let (i, _) = hkcu.create_subkey(format!(r"{PROGID}\DefaultIcon")).map_err(|e| e.to_string())?;
-        e(i.set_value("", &format!("\"{exe}\",0")))?;
+        e(i.set_value("", &file_icon(&exe, "pdf")))?;
         let (c, _) = hkcu.create_subkey(format!(r"{PROGID}\shell\open\command")).map_err(|e| e.to_string())?;
         e(c.set_value("", &format!("\"{exe}\" \"%1\"")))?;
         let (o, _) = hkcu.create_subkey(r"Software\Classes\.pdf\OpenWithProgids").map_err(|e| e.to_string())?;
         e(o.set_value("PDFBrick.pdf", &""))?;
         let (k, _) = hkcu.create_subkey(CAPS).map_err(|e| e.to_string())?;
         e(k.set_value("ApplicationName", &"PDFBrick"))?;
-        e(k.set_value("ApplicationDescription", &"Read, edit, sign and convert PDFs, offline."))?;
+        e(k.set_value("ApplicationDescription", &"Read, edit, sign and convert PDFs, and open Word, Excel and PowerPoint files, offline."))?;
         e(k.set_value("ApplicationIcon", &format!("\"{exe}\",0")))?;
         let (f, _) = hkcu.create_subkey(format!(r"{CAPS}\FileAssociations")).map_err(|e| e.to_string())?;
         e(f.set_value(".pdf", &"PDFBrick.pdf"))?;
@@ -467,13 +524,16 @@ mod reader {
             e(p.set_value("", kind))?;
             e(p.set_value("FriendlyTypeName", kind))?;
             let (i, _) = hkcu.create_subkey(format!(r"Software\Classes\{id}\DefaultIcon")).map_err(|e| e.to_string())?;
-            e(i.set_value("", &format!("\"{exe}\",0")))?;
+            e(i.set_value("", &file_icon(&exe, ext)))?;
             let (c, _) = hkcu.create_subkey(format!(r"Software\Classes\{id}\shell\open\command")).map_err(|e| e.to_string())?;
             e(c.set_value("", &format!("\"{exe}\" \"%1\"")))?;
             let (o, _) = hkcu.create_subkey(format!(r"Software\Classes\.{ext}\OpenWithProgids")).map_err(|e| e.to_string())?;
             e(o.set_value(&id, &""))?;
             e(f.set_value(format!(".{ext}"), &id))?;
         }
+        /* .brick is PDFBrick's own kind of file: nothing else opens it, so it is PDFBrick's by default */
+        let (b, _) = hkcu.create_subkey(r"Software\Classes\.brick").map_err(|e| e.to_string())?;
+        e(b.set_value("", &"PDFBrick.brick"))?;
         let (r, _) = hkcu.create_subkey(r"Software\RegisteredApplications").map_err(|e| e.to_string())?;
         e(r.set_value("PDFBrick", &CAPS))?;
         Ok(())
@@ -499,13 +559,36 @@ pub fn pdf_reader(settings: bool) -> Result<bool, String> {
     }
 }
 
+/// Shows a file in its folder, picked out: Explorer, Finder or the Linux file manager. Only a file the person opened
+/// or saved here (so the page cannot use this to learn which files are on the PC), with a full path; nothing is opened
+/// or run, the folder is only shown.
+#[tauri::command]
+pub async fn show_in_folder(app: tauri::AppHandle, path: String) -> Result<(), String> {
+    crate::limits::within(crate::limits::LOOK, Err("The folder is not answering.".into()), move || show_now(&app, &path)).await
+}
+fn show_now(app: &tauri::AppHandle, path: &str) -> Result<(), String> {
+    let (app, path) = (app, path.to_string());
+    let p = Path::new(&path);
+    if !p.is_absolute() || path.len() > 4096 || path.chars().any(|c| c.is_control() || c == '"') || !(chosen(app, p) || may_save(p).is_some()) || !p.is_file() {
+        return Err("The file is no longer there.".into());
+    }
+    #[cfg(windows)]
+    let shown = {
+        use std::os::windows::process::CommandExt;
+        /* Explorer reads "/select," and the path as one argument, quoted as it expects */
+        std::process::Command::new("explorer").raw_arg(format!("/select,\"{}\"", path)).spawn()
+    };
+    #[cfg(target_os = "macos")]
+    let shown = std::process::Command::new("open").arg("-R").arg(&path).spawn();
+    #[cfg(all(unix, not(target_os = "macos")))]
+    let shown = std::process::Command::new("xdg-open").arg(p.parent().unwrap_or(p)).spawn();
+    shown.map(|_| ()).map_err(|e| format!("The folder could not be shown: {e}"))
+}
+
 /// Opens a web or mail link found in a PDF, after the person said yes to it. Only http, https and mailto.
 #[tauri::command]
 pub fn open_pdf_link(url: String) -> Result<(), String> {
-    let lower = url.to_ascii_lowercase();
-    let ok = (lower.starts_with("https://") || lower.starts_with("http://") || lower.starts_with("mailto:"))
-        && url.len() <= 2048 && !url.chars().any(|c| c.is_control() || c == '"');
-    if !ok { return Err("Only web and email links can be opened.".into()); }
+    let url = pdf_link(&url).ok_or("Only web and email links can be opened.")?;
     #[cfg(windows)]
     let opened = std::process::Command::new("explorer").arg(&url).spawn();
     #[cfg(target_os = "macos")]
@@ -513,6 +596,16 @@ pub fn open_pdf_link(url: String) -> Result<(), String> {
     #[cfg(all(unix, not(target_os = "macos")))]
     let opened = std::process::Command::new("xdg-open").arg(&url).spawn();
     opened.map(|_| ()).map_err(|e| format!("The link could not be opened: {e}"))
+}
+
+/// A link from a PDF as it may be handed to the system: parsed, only http and https with a host or mailto, and written
+/// out again in its plain form (spaces and other letters a program could read as more than one argument are escaped).
+fn pdf_link(url: &str) -> Option<String> {
+    if url.len() > 2048 || url.chars().any(|c| c.is_control() || c == '"') { return None; }
+    let u = url::Url::parse(url.trim()).ok()?;
+    let ok = match u.scheme() { "http" | "https" => u.host_str().is_some_and(|h| !h.is_empty()), "mailto" => true, _ => false };
+    let out = u.as_str().to_string();
+    (ok && !out.contains([' ', '"']) && !out.starts_with('-') && !out.starts_with('/')).then_some(out)
 }
 
 /// Adds (true) or removes (false) the right-click menu entries. Returns false where there is
@@ -536,9 +629,44 @@ mod tests {
     use super::*;
 
     #[test]
+    fn keeps_one_previous_copy_replaced_each_time() {
+        let dir = std::env::temp_dir().join(format!("pb-prev-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let f = dir.join("Book.pdf");
+        std::fs::write(&f, b"one").unwrap();
+        keep_previous(&f, "previous").unwrap();
+        std::fs::write(&f, b"two").unwrap();
+        keep_previous(&f, "previous").unwrap();
+        assert_eq!(std::fs::read(dir.join("Book (previous).pdf")).unwrap(), b"two");
+        assert_eq!(std::fs::read_dir(&dir).unwrap().count(), 2);
+        /* a folder in the copy's place is never written over */
+        let g = dir.join("Other.pdf");
+        std::fs::write(&g, b"x").unwrap();
+        std::fs::create_dir(dir.join("Other (previous).pdf")).unwrap();
+        assert!(keep_previous(&g, "previous").is_err());
+        /* nothing to keep: no file yet */
+        assert!(keep_previous(&dir.join("New.pdf"), "previous").is_ok());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn previous_word_is_letters_only() {
+        assert!(previous_word_ok("previous") && previous_word_ok("version précédente") && previous_word_ok("上一版"));
+        for w in ["", "../x", "a/b", "x.pdf", &"a".repeat(31)] { assert!(!previous_word_ok(w)); }
+    }
+
+    #[test]
     fn keeps_supported_files_and_flags_only() {
         let args = ["--combine", "C:\\a\\One.PDF", "notes.txt", "--other", "b.docx"].map(String::from);
         assert_eq!(file_args(args), vec!["--combine", "C:\\a\\One.PDF", "b.docx"]);
+    }
+
+    #[test]
+    fn edit_in_web_studio_is_offered_for_web_pages_and_passed_on() {
+        let args = ["--studio", "C:\\site\\index.html"].map(String::from);
+        assert_eq!(file_args(args), vec!["--studio", "C:\\site\\index.html"]);
+        assert!(STUDIO.iter().all(|e| OPENS.contains(e)), "a page Web Studio edits is one PDFBrick opens");
     }
 
     #[test]
@@ -576,6 +704,49 @@ mod tests {
     }
 
     #[test]
+    fn the_list_of_chosen_files_is_written_whole_or_not_at_all() {
+        /* it was written in place: a crash or power cut mid-write left it empty or cut, which reads as no list at all,
+           so every file chosen before was refused ("PDFBrick opens only files you choose") and the next start was taken
+           for a first one (import_recent open again). The other lists (watched, search, site folders) are swapped in */
+        let dir = std::env::temp_dir().join(format!("pdfbrick-grant-whole-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let a = dir.join("a.pdf");
+        std::fs::write(&a, b"x").unwrap();
+        let store = dir.join("granted-files.json");
+        let mut g = Granted::load(Some(store.clone()));
+        g.add([a.clone()]);
+        assert!(Granted::load(Some(store.clone())).has(&a));
+        assert_eq!(std::fs::read_dir(&dir).unwrap().count(), 2, "no temporary file is left beside it");
+        let src = include_str!("files.rs");
+        let save = &src[src.find(concat!("fn save(&self)", " {")).unwrap()..];
+        let save = &save[..save.find("let Some(store)").map(|i| i + 500).unwrap_or(save.len()).min(save.len())];
+        assert!(save.contains("write_atomic(") && !save.contains(concat!("std::fs::", "write(")), "{save}");
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn the_key_of_a_path_not_chosen_does_not_tell_what_is_on_the_disk() {
+        /* file_key gave a path the page may not read in the case (and long names) the disk has for its deepest folder
+           that is there: "C:\USERS\X\SECRET\A.PDF" came back as "...\Users\x\Secret\A.PDF" when that folder was there,
+           so a script could find out which folders and files are on the PC */
+        let dir = std::env::temp_dir().join(format!("pdfbrick-key-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(dir.join("secret")).unwrap();
+        std::fs::write(dir.join("secret").join("a.pdf"), b"x").unwrap();
+        let dir = std::fs::canonicalize(&dir).unwrap();
+        let there = dir.join("SECRET").join("A.PDF");
+        let folder = dir.join("SECRET").join("B.PDF");
+        let gone = dir.join("NOTHERE").join("A.PDF");
+        let plain = |p: &Path| unchosen_key(p).unwrap().to_string_lossy().into_owned();
+        for p in [&there, &folder, &gone] {
+            assert_eq!(plain(p), p.to_string_lossy(), "spelled as given, whatever is on the disk: {p:?}");
+        }
+        assert_eq!(plain(&dir.join("SECRET").join("..").join("SECRET").join("A.PDF")), there.to_string_lossy());
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
     fn a_handed_over_path_that_does_not_exist_is_not_found_but_others_are_not_told() {
         let dir = std::env::temp_dir().join(format!("pdfbrick-handed-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
@@ -596,7 +767,7 @@ mod tests {
     fn the_uninstaller_removes_every_menu_entry() {
         let nsh = include_str!("../windows/hooks.nsh");
         let mut want = Vec::new();
-        for (verb, exts) in [("PDFBrick.open", OPENS), ("PDFBrick.combine", COMBINES), ("PDFBrick.convert", CONVERTS)] {
+        for (verb, exts) in [("PDFBrick.open", OPENS), ("PDFBrick.combine", COMBINES), ("PDFBrick.convert", CONVERTS), ("PDFBrick.studio", STUDIO)] {
             for ext in exts {
                 want.push(format!(r#"DeleteRegKey HKCU "Software\Classes\SystemFileAssociations\.{ext}\shell\{verb}""#));
             }
@@ -670,6 +841,54 @@ pub fn open_link(url: String) -> Result<(), String> {
     opened.map(|_| ()).map_err(|e| format!("The browser could not be opened: {e}"))
 }
 
+/// A file's bytes, or None when it holds more than `max`: counted while it is read, as it can grow after it is measured.
+pub(crate) fn read_at_most(p: &std::path::Path, max: u64) -> std::io::Result<Option<Vec<u8>>> {
+    read_open_at_most(std::fs::File::open(p)?, max)
+}
+
+/// The file at `p`, at most `max` bytes, only if the file that was opened is inside one of the `allowed` folders
+/// (resolved, as std::fs::canonicalize gives them). It is the opened file that is checked, not the path before it is
+/// opened: a link swapped in between a check and the open (pdfbrick mcp --folder) cannot lead outside.
+pub(crate) fn read_at_most_within(p: &std::path::Path, max: u64, allowed: &[std::path::PathBuf]) -> std::io::Result<Option<Vec<u8>>> {
+    let f = std::fs::File::open(p)?;
+    let real = opened_path(&f, p)?;
+    if !allowed.iter().any(|a| real.starts_with(a)) { return Err(std::io::Error::new(std::io::ErrorKind::PermissionDenied, "it is not in a folder PDFBrick may use here")); }
+    read_open_at_most(f, max)
+}
+
+/// Where an open file really is. Windows asks the handle itself; elsewhere the path is resolved and must name the very
+/// file that is open (same device and inode), or the open file is taken to be somewhere else.
+#[cfg(windows)]
+pub(crate) fn opened_path(f: &std::fs::File, _p: &std::path::Path) -> std::io::Result<std::path::PathBuf> {
+    use std::os::windows::{ffi::OsStringExt, io::AsRawHandle};
+    use windows::Win32::Foundation::HANDLE;
+    use windows::Win32::Storage::FileSystem::{GetFinalPathNameByHandleW, GETFINALPATHNAMEBYHANDLE_FLAGS};
+    let mut buf = vec![0u16; 1024];
+    loop {
+        let n = unsafe { GetFinalPathNameByHandleW(HANDLE(f.as_raw_handle()), &mut buf, GETFINALPATHNAMEBYHANDLE_FLAGS(0)) } as usize;
+        if n == 0 { return Err(std::io::Error::last_os_error()); }
+        if n < buf.len() { return Ok(std::path::PathBuf::from(std::ffi::OsString::from_wide(&buf[..n]))); }
+        if n > 32_768 { return Err(std::io::Error::new(std::io::ErrorKind::InvalidData, "path too long")); }
+        buf.resize(n + 1, 0);
+    }
+}
+#[cfg(unix)]
+pub(crate) fn opened_path(f: &std::fs::File, p: &std::path::Path) -> std::io::Result<std::path::PathBuf> {
+    use std::os::unix::fs::MetadataExt;
+    let (open, real) = (f.metadata()?, std::fs::canonicalize(p)?);
+    let named = std::fs::metadata(&real)?;
+    if open.dev() == named.dev() && open.ino() == named.ino() { Ok(real) } else { Err(std::io::Error::new(std::io::ErrorKind::PermissionDenied, "the file changed while it was opened")) }
+}
+
+fn read_open_at_most(f: std::fs::File, max: u64) -> std::io::Result<Option<Vec<u8>>> {
+    use std::io::Read;
+    let len = f.metadata()?.len();
+    if len > max { return Ok(None); }
+    let mut b = Vec::with_capacity(len as usize + 1);
+    f.take(max + 1).read_to_end(&mut b)?;
+    Ok((b.len() as u64 <= max).then_some(b))
+}
+
 /// The PDF bytes and the target path of a save, sent as a raw body with the path in a header (no number arrays).
 /// The bytes a command was sent. Usually raw; but when the page cannot use Tauri's fast channel (a filtering proxy
 /// such as AdGuard blocks it) Tauri falls back to postMessage and sends them as a JSON list of numbers. Taking only
@@ -724,6 +943,18 @@ pub(crate) fn percent_decode(s: &str) -> Result<String, String> {
     String::from_utf8(out).map_err(|_| "Bad file name.".to_string())
 }
 
+/// Whether the file holds exactly these bytes, read back a megabyte at a time.
+fn reads_back(p: &Path, bytes: &[u8]) -> std::io::Result<bool> {
+    use std::io::Read;
+    let (mut f, mut buf, mut at) = (std::fs::File::open(p)?, vec![0u8; 1 << 20], 0usize);
+    loop {
+        let n = f.read(&mut buf)?;
+        if n == 0 { return Ok(at == bytes.len()); }
+        if at + n > bytes.len() || buf[..n] != bytes[at..at + n] { return Ok(false); }
+        at += n;
+    }
+}
+
 /// Writes beside the target, reads it back and compares, then swaps it in. On any failure the target is untouched
 /// and the temporary file is removed.
 pub(crate) fn write_atomic(target: &Path, bytes: &[u8]) -> Result<(), String> {
@@ -736,9 +967,21 @@ pub(crate) fn write_atomic(target: &Path, bytes: &[u8]) -> Result<(), String> {
     let nanos = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_nanos()).unwrap_or(0);
     let short: String = name.chars().take(40).collect();
     let temp = dir.join(format!(".{short}.{:x}-{nanos:x}-{}.pdfbrick-saving", std::process::id(), N.fetch_add(1, std::sync::atomic::Ordering::Relaxed)));
+    // a read-only file is not replaced (on Unix the swap alone would replace it, as it needs only the folder): the
+    // person is told, and Save as keeps the changes
+    let old = std::fs::metadata(target).ok();
+    if old.as_ref().is_some_and(|m| m.permissions().readonly()) {
+        return Err("The file is read-only. Use Save as to keep your changes in a new file.".into());
+    }
     let mut created = false;
     let result = (|| -> Result<(), String> {
-        let mut f = std::fs::OpenOptions::new().write(true).create_new(true).open(&temp).map_err(|e| {
+        let mut o = std::fs::OpenOptions::new();
+        o.write(true).create_new(true);
+        /* Windows: hidden while it is written, as a leading dot hides it elsewhere, so one a crash leaves behind does
+           not show in the folder (R5C-09). It is shown again just before it takes the file's place */
+        #[cfg(windows)]
+        { use std::os::windows::fs::OpenOptionsExt; o.attributes(0x2); }
+        let mut f = o.open(&temp).map_err(|e| {
             if e.kind() == std::io::ErrorKind::PermissionDenied {
                 "You can't save in this folder (no permission). Use Save as to put it somewhere else.".to_string()
             } else {
@@ -749,23 +992,112 @@ pub(crate) fn write_atomic(target: &Path, bytes: &[u8]) -> Result<(), String> {
         f.write_all(bytes).map_err(|e| format!("Writing failed (is the disk full?): {e}"))?;
         f.sync_all().map_err(|e| format!("Writing failed: {e}"))?;
         drop(f);
-        let back = std::fs::read(&temp).map_err(|e| format!("The saved copy could not be read back: {e}"))?;
-        if back != bytes {
+        /* compared a piece at a time: a 2 GB result is not held a second time to check it */
+        if !reads_back(&temp, bytes).map_err(|e| format!("The saved copy could not be read back: {e}"))? {
             return Err("The saved copy did not read back the same, so the file was not replaced.".into());
         }
-        // replaces the original in one step (on Windows, MoveFileEx with replace)
-        std::fs::rename(&temp, target).map_err(|e| {
-            if e.kind() == std::io::ErrorKind::PermissionDenied {
+        /* the new file keeps who may read and change the old one (a private 0600 file stays private) */
+        if let Some(m) = &old {
+            let _ = std::fs::set_permissions(&temp, m.permissions());
+        }
+        /* (Windows: no longer hidden, unless the file it replaces was) */
+        #[cfg(windows)]
+        {
+            use std::os::windows::fs::MetadataExt;
+            if !old.as_ref().is_some_and(|m| m.file_attributes() & 0x2 != 0) {
+                unhide(&temp).map_err(|e| format!("The file could not be replaced: {e}"))?;
+            }
+        }
+        // replaces the original in one step (on Windows, MoveFileEx with replace), tried again for a moment while
+        // another program briefly holds the file (R5C-03)
+        rename_retrying(&temp, target, |a, b| std::fs::rename(a, b), std::thread::sleep).map_err(|e| {
+            if held(&e) {
                 "The file is open in another program or is read-only. Close it there, or use Save as.".to_string()
             } else {
                 format!("The file could not be replaced: {e}")
             }
-        })
+        })?;
+        /* the swap itself written to disk too, so a power cut just after it keeps the new file. Unix: the folder's own
+           entry. Windows: the move does not wait for the disk (no write-through), so the new file is flushed, which
+           commits NTFS's log and the rename in it; best effort, as a program holding the file can refuse the open (R5C-08) */
+        #[cfg(unix)]
+        if let Ok(d) = std::fs::File::open(dir) {
+            let _ = d.sync_all();
+        }
+        #[cfg(windows)]
+        if let Ok(f) = std::fs::OpenOptions::new().write(true).open(target) {
+            let _ = f.sync_all();
+        }
+        Ok(())
     })();
     if result.is_err() && created {
         let _ = std::fs::remove_file(&temp);
     }
+    if result.is_ok() {
+        clear_old_temps(dir, &short);
+    }
     result
+}
+
+/// Whether an error is another program holding the file for a moment: access denied, or on Windows a sharing or lock
+/// violation (antivirus, the search indexer and OneDrive open a file just written or synced).
+fn held(e: &std::io::Error) -> bool {
+    e.kind() == std::io::ErrorKind::PermissionDenied || (cfg!(windows) && matches!(e.raw_os_error(), Some(32 | 33)))
+}
+
+/// Renames, trying again for about 2 s while the file is held (held above); any other error, or still held after the
+/// last wait, is returned. `rename` and `wait` are passed in so a test can stand in for them.
+fn rename_retrying(from: &Path, to: &Path, mut rename: impl FnMut(&Path, &Path) -> std::io::Result<()>, mut wait: impl FnMut(std::time::Duration)) -> std::io::Result<()> {
+    const WAITS_MS: [u64; 8] = [20, 50, 100, 150, 250, 350, 450, 600];
+    let mut waits = WAITS_MS.iter();
+    loop {
+        match rename(from, to) {
+            Err(e) if held(&e) => match waits.next() {
+                Some(ms) => wait(std::time::Duration::from_millis(*ms)),
+                None => return Err(e),
+            },
+            done => return done,
+        }
+    }
+}
+
+/// Windows: takes the hidden mark off a save's temporary file (only that mark), through a handle, so a long path works.
+#[cfg(windows)]
+pub(crate) fn unhide(p: &Path) -> std::io::Result<()> {
+    use std::os::windows::fs::{MetadataExt, OpenOptionsExt};
+    use std::os::windows::io::AsRawHandle;
+    use windows::Win32::Foundation::HANDLE;
+    use windows::Win32::Storage::FileSystem::{FileBasicInfo, SetFileInformationByHandle, FILE_BASIC_INFO};
+    /* FILE_READ_ATTRIBUTES | FILE_WRITE_ATTRIBUTES, sharing everything: a scanner reading it does not stop this */
+    let f = std::fs::OpenOptions::new().access_mode(0x80 | 0x100).share_mode(7).open(p)?;
+    let attrs = f.metadata()?.file_attributes();
+    if attrs & 0x2 == 0 {
+        return Ok(());
+    }
+    /* (times left at 0 are left as they are; attributes of 0 would also mean "leave", so a file with no other mark
+       gets FILE_ATTRIBUTE_NORMAL) */
+    let rest = attrs & !0x2;
+    let info = FILE_BASIC_INFO { FileAttributes: if rest == 0 { 0x80 } else { rest }, ..Default::default() };
+    unsafe { SetFileInformationByHandle(HANDLE(f.as_raw_handle()), FileBasicInfo, std::ptr::addr_of!(info).cast(), std::mem::size_of::<FILE_BASIC_INFO>() as u32) }
+        .map_err(|e| std::io::Error::other(e.to_string()))
+}
+
+/// Temporary files of this file's earlier saves that a crash left behind, once they are more than a week old: a younger
+/// one may be another PDFBrick window's save that is still running, so it stays.
+fn clear_old_temps(dir: &Path, short: &str) {
+    let prefix = format!(".{short}.");
+    let week = std::time::Duration::from_secs(7 * 24 * 60 * 60);
+    let Ok(entries) = std::fs::read_dir(dir) else { return };
+    for e in entries.flatten() {
+        let n = e.file_name().to_string_lossy().to_string();
+        if !n.starts_with(&prefix) || !n.ends_with(".pdfbrick-saving") {
+            continue;
+        }
+        let Ok(m) = e.metadata() else { continue };
+        if m.is_file() && m.modified().ok().and_then(|t| t.elapsed().ok()).is_some_and(|age| age > week) {
+            let _ = std::fs::remove_file(e.path());
+        }
+    }
 }
 
 /// Save: back to a PDF the person opened in this session, safely. async: off the window's thread (see read_file).
@@ -773,18 +1105,22 @@ pub(crate) fn write_atomic(target: &Path, bytes: &[u8]) -> Result<(), String> {
 pub async fn save_to(request: Request<'_>) -> Result<String, String> {
     let path = header_path(&request)?;
     // moved, renamed or deleted since it was opened: the page offers Save as ("MISSING:" marks this)
-    if !path.exists() {
+    // (only for a file opened here: any other path gets one answer whether it is there or not, so this never tells the
+    // page which files are on the PC)
+    if !path.exists() && was_savable(&path) {
         return Err("MISSING: The file is no longer where it was opened from.".into());
     }
     let (target, was) = may_save(&path).ok_or("That file was not opened in PDFBrick, so it is not written to. Use Save as.")?;
     let ext = ext_of(&target.to_string_lossy());
     if !SAVES_IN_PLACE.contains(&ext.as_str()) {
-        return Err("Only PDF, Word, PowerPoint and Excel files are saved in place.".into());
+        return Err("Only PDF, Word, PowerPoint, Excel, CSV, web page, EPUB and zip files are saved in place.".into());
     }
-    // a Word, PowerPoint or Excel file is a zip package: anything else is never written over one
-    let bytes = if ext == "pdf" { pdf_body(&request)? } else { zip_body(&request)? };
+    // a Word, PowerPoint or Excel file is a zip package, a web page and a CSV are text: anything else is never written
+    // over one
+    let bytes = if ext == "pdf" { pdf_body(&request)? } else if ext == "html" || ext == "htm" { html_body(&request)? } else if ext == "csv" || ext == "tsv" { table_body(&request)? } else { zip_body(&request)? };
     let force = request.headers().get("x-force").is_some_and(|v| v == "1");
     let seen = request.headers().get("x-stamp").and_then(|v| v.to_str().ok()).map(str::to_string);
+    let previous = header(&request, "x-previous").map(percent_decode).transpose()?.filter(|w| previous_word_ok(w));
     off_thread(move || {
         let _lock = SaveLock::take(&target)?;
         // changed since this tab read or saved it (another program, or this file saved from another tab): the page asks
@@ -792,22 +1128,48 @@ pub async fn save_to(request: Request<'_>) -> Result<String, String> {
         if !force && stale(&target, seen.as_deref(), was) {
             return Err("CHANGED: The file was changed after you opened it here.".into());
         }
+        if let Some(word) = previous { keep_previous(&target, &word)?; }
         write_atomic(&target, &bytes)?;
         allow_save(&target);
         Ok(token(stamp(&target)))
     }).await
 }
 
-/// Save as: the person picks where (the dialog is opened here, so the page never names a path); returns that path.
-/// The dialog opens in the folder the page suggests (x-dir: where a restored crash copy came from). With x-kind
-/// "brick" it saves a project file (a zip) instead of a PDF.
+/// The word put in the kept copy's name ("Book (previous).pdf"), in the person's language: letters and spaces only.
+fn previous_word_ok(w: &str) -> bool {
+    !w.is_empty() && w.chars().count() <= 30 && w.chars().all(|c| c.is_alphabetic() || c == ' ')
+}
+/// Before a file is written again (Rebuild), the one it replaces is kept beside it as "name (previous).ext": one copy,
+/// replaced each time, so they never pile up. Never written over: anything there that is not a plain file.
+fn keep_previous(target: &Path, word: &str) -> Result<(), String> {
+    if !target.is_file() { return Ok(()); }
+    let stem = target.file_stem().map(|s| s.to_string_lossy().to_string()).unwrap_or_default();
+    let ext = target.extension().map(|e| format!(".{}", e.to_string_lossy())).unwrap_or_default();
+    let dir = target.parent().ok_or("No folder.")?;
+    let copy = dir.join(format!("{stem} ({word}){ext}"));
+    if let Ok(m) = std::fs::symlink_metadata(&copy) {
+        if !m.file_type().is_file() { return Err("The copy of the last version could not be kept beside the file, so nothing was saved.".into()); }
+    }
+    std::fs::copy(target, &copy).map(|_| ()).map_err(|e| format!("The copy of the last version could not be kept: {e}"))
+}
+
+/// A file the person chose before (opened, or saved with Save as) made writable again in this session, for Rebuild,
+/// which writes the same files as the last build. Only files chosen by the person (not every file of a searched
+/// folder) and only the types saved in place. Answers whether it may be written; its stamp goes to the ticket.
 #[tauri::command]
-pub async fn save_as(app: tauri::AppHandle, request: Request<'_>) -> Result<Option<String>, String> {
-    use tauri_plugin_dialog::DialogExt;
-    // what is saved: a PDF (the default), a project, or an Office file or CSV exported from Write, Slides or Sheets
-    // (those once went quietly to Downloads: PB-R1-004). Each is checked to be what its name says before it is written
-    let kind = request.headers().get("x-kind").and_then(|v| v.to_str().ok()).unwrap_or("pdf").to_string();
-    let (ext, label) = match kind.as_str() {
+pub async fn allow_again(app: tauri::AppHandle, path: String, ticket: Option<String>) -> Result<bool, String> {
+    off_thread(move || {
+        let Ok(p) = std::fs::canonicalize(&path) else { return Ok(false) };
+        if !SAVES_IN_PLACE.contains(&ext_of(&path).as_str()) || !p.is_file() || !with_granted(&app, |g| g.holds(&p)) { return Ok(false); }
+        keep_ticket(ticket, stamp(&p));
+        allow_save(&p);
+        Ok(true)
+    }).await
+}
+
+/// What each kind of file is called in the Save as dialog, and its ending ("*": a file a tool made keeps its own).
+fn kind_label(kind: &str) -> (&'static str, &'static str) {
+    match kind {
         "brick" => ("brick", "PDFBrick project"),
         "docx" => ("docx", "Word document"),
         "pptx" => ("pptx", "PowerPoint presentation"),
@@ -817,24 +1179,21 @@ pub async fn save_as(app: tauri::AppHandle, request: Request<'_>) -> Result<Opti
         // any other file a tool makes (a picture, Markdown, text, an attachment taken out of a PDF): its own ending
         "file" => ("*", "File"),
         _ => ("pdf", "PDF"),
-    };
-    let name = request.headers().get("x-name").and_then(|v| v.to_str().ok()).map(percent_decode).transpose()?.unwrap_or_else(|| format!("Document.{ext}"));
-    let own = ext_of(&name);
-    let ext: String = if ext == "*" {
-        if own.is_empty() || own.len() > 10 || !own.chars().all(|c| c.is_ascii_alphanumeric()) { return Err("That file has no usable ending, so nothing was saved.".into()); }
-        own
-    } else { ext.to_string() };
-    let bytes = match ext.as_str() {
-        "pdf" => pdf_body(&request)?,
-        "brick" | "docx" | "pptx" | "xlsx" | "zip" => zip_body(&request)?,
-        _ => body_bytes(&request)?,
-    };
-    let dir = request.headers().get("x-dir").and_then(|v| v.to_str().ok()).map(percent_decode).transpose()?.map(PathBuf::from).filter(|d| d.is_dir());
-    let mut dialog = app.dialog().file().set_file_name(&name).add_filter(label, &[ext.as_str()]);
-    if let Some(d) = dir { dialog = dialog.set_directory(d); }
-    let Some(chosen) = dialog.blocking_save_file() else { return Ok(None) };
-    let mut path = chosen.into_path().map_err(|e| e.to_string())?;
-    // added, not swapped: set_extension made "Report v1.2" into "Report v1.pdf"
+    }
+}
+
+/// The bytes the page sent, checked to be what the ending says before anything is written.
+fn body_for(ext: &str, request: &Request<'_>) -> Result<Vec<u8>, String> {
+    match ext {
+        "pdf" => pdf_body(request),
+        "brick" | "docx" | "pptx" | "xlsx" | "zip" => zip_body(request),
+        _ => body_bytes(request),
+    }
+}
+
+/// The path the dialog gave, with the ending added when the name typed had none (added, not swapped:
+/// set_extension made "Report v1.2" into "Report v1.pdf").
+fn with_ending(mut path: PathBuf, ext: &str) -> Result<PathBuf, String> {
     if ext_of(&path.to_string_lossy()) != ext {
         let mut s = path.into_os_string();
         s.push(format!(".{ext}"));
@@ -845,15 +1204,142 @@ pub async fn save_as(app: tauri::AppHandle, request: Request<'_>) -> Result<Opti
             return Err(format!("{shown} already exists, so nothing was saved. Use Save as again and choose another name."));
         }
     }
-    let ticket = request.headers().get("x-ticket").and_then(|v| v.to_str().ok()).map(str::to_string);
+    Ok(path)
+}
+
+/// Writes a file to a path the person chose in the dialog, then lets the app read and save it later.
+async fn write_chosen(app: &tauri::AppHandle, path: PathBuf, ext: String, bytes: Vec<u8>, ticket: Option<String>) -> Result<String, String> {
     let path = off_thread(move || {
         let _lock = SaveLock::take(&path)?;
         write_atomic(&path, &bytes)?;
         if SAVES_IN_PLACE.contains(&ext.as_str()) { allow_save(&path); keep_ticket(ticket, stamp(&path)); }
         Ok(path)
     }).await?;
-    grant(&app, [path.clone()]);
-    Ok(Some(path.to_string_lossy().to_string()))
+    grant(app, [path.clone()]);
+    Ok(path.to_string_lossy().to_string())
+}
+
+fn header<'a>(request: &'a Request<'_>, name: &str) -> Option<&'a str> {
+    request.headers().get(name).and_then(|v| v.to_str().ok())
+}
+
+/// Save as: the person picks where (the dialog is opened here, so the page never names a path); returns that path.
+/// The dialog opens in the folder the page suggests (x-dir: where a restored crash copy came from). With x-kind
+/// "brick" it saves a project file (a zip) instead of a PDF.
+#[tauri::command]
+pub async fn save_as(app: tauri::AppHandle, request: Request<'_>) -> Result<Option<String>, String> {
+    use tauri_plugin_dialog::DialogExt;
+    // what is saved: a PDF (the default), a project, or an Office file or CSV exported from Write, Slides or Sheets
+    // (those once went quietly to Downloads: PB-R1-004). Each is checked to be what its name says before it is written
+    let kind = header(&request, "x-kind").unwrap_or("pdf").to_string();
+    let (ext, label) = kind_label(&kind);
+    let name = header(&request, "x-name").map(percent_decode).transpose()?.unwrap_or_else(|| format!("Document.{ext}"));
+    let own = ext_of(&name);
+    let ext: String = if ext == "*" {
+        if own.is_empty() || own.len() > 10 || !own.chars().all(|c| c.is_ascii_alphanumeric()) { return Err("That file has no usable ending, so nothing was saved.".into()); }
+        own
+    } else { ext.to_string() };
+    let bytes = body_for(&ext, &request)?;
+    let dir = header(&request, "x-dir").map(percent_decode).transpose()?.map(PathBuf::from).filter(|d| d.is_dir());
+    let mut dialog = app.dialog().file().set_file_name(safe_name(&name)).add_filter(label, &[ext.as_str()]);
+    if let Some(d) = dir { dialog = dialog.set_directory(d); }
+    let Some(chosen) = dialog.blocking_save_file() else { return Ok(None) };
+    let path = with_ending(chosen.into_path().map_err(|e| e.to_string())?, &ext)?;
+    let ticket = header(&request, "x-ticket").map(str::to_string);
+    write_chosen(&app, path, ext, bytes, ticket).await.map(Some)
+}
+
+/// Places picked in a Save as dialog that offered more than one type, waiting for their file: by the one-time token
+/// handed to the page. The page never names a path; it can only fill the place the person chose.
+struct Pick { path: PathBuf, ext: String, at: std::time::Instant }
+/// How long a picked place waits for its file.
+const PICK_LIFE: std::time::Duration = std::time::Duration::from_secs(600);
+static PICKS: Mutex<Option<HashMap<String, Pick>>> = Mutex::new(None);
+
+/// The type a chosen name is saved as: its own ending when that is one of the types offered, else the first offered.
+fn kind_from_name(path: &str, kinds: &[String]) -> String {
+    let own = ext_of(path);
+    kinds.iter().find(|k| kind_label(k).0 == own).cloned().unwrap_or_else(|| kinds[0].clone())
+}
+
+/// Save as with every type the work can be (a Write document as Word or PDF; a deck as PowerPoint or PDF; a workbook as
+/// Excel, PDF or CSV): the person picks the place and the type together, and only then does the page make the file
+/// (save_picked). x-kinds: the types, the suggested one first. Returns {token, kind, path}, or null when cancelled.
+#[tauri::command]
+pub async fn pick_save(app: tauri::AppHandle, request: Request<'_>) -> Result<Option<serde_json::Value>, String> {
+    use tauri_plugin_dialog::DialogExt;
+    let kinds: Vec<String> = header(&request, "x-kinds").unwrap_or("pdf").split(',').map(str::trim)
+        .filter(|k| !k.is_empty() && *k != "file").map(str::to_string).take(6).collect();
+    if kinds.is_empty() { return Err("Nothing to save as.".into()); }
+    let first = kind_label(&kinds[0]).0;
+    let name = header(&request, "x-name").map(percent_decode).transpose()?.unwrap_or_else(|| format!("Document.{first}"));
+    let dir = header(&request, "x-dir").map(percent_decode).transpose()?.map(PathBuf::from).filter(|d| d.is_dir());
+    let mut dialog = app.dialog().file().set_file_name(safe_name(&name));
+    // the suggested type first: Windows shows the first filter and adds its ending; changing the type changes the ending.
+    // Linux's dialog does not say which type was chosen, so it shows the suggested one; a name typed with another
+    // offered ending (Report.pdf) is saved as that type
+    let shown: &[String] = if cfg!(target_os = "linux") { &kinds[..1] } else { &kinds };
+    for k in shown { let (e, l) = kind_label(k); dialog = dialog.add_filter(l, &[e]); }
+    if let Some(d) = dir { dialog = dialog.set_directory(d); }
+    let Some(chosen) = dialog.blocking_save_file() else { return Ok(None) };
+    let chosen = chosen.into_path().map_err(|e| e.to_string())?;
+    let kind = kind_from_name(&chosen.to_string_lossy(), &kinds);
+    let ext = kind_label(&kind).0.to_string();
+    let path = with_ending(chosen, &ext)?;
+    static N: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+    let seed = std::collections::hash_map::RandomState::new();
+    let tok = format!("{:x}{:x}", std::hash::BuildHasher::hash_one(&seed, N.fetch_add(1, std::sync::atomic::Ordering::Relaxed)), std::process::id());
+    {
+        let mut g = PICKS.lock().unwrap_or_else(|e| e.into_inner());
+        let m = g.get_or_insert_with(HashMap::new);
+        /* a place picked and never filled (the file could not be made) is forgotten after ten minutes */
+        m.retain(|_, p| p.at.elapsed() < PICK_LIFE);
+        m.insert(tok.clone(), Pick { path: path.clone(), ext, at: std::time::Instant::now() });
+    }
+    Ok(Some(serde_json::json!({ "token": tok, "kind": kind, "path": path.to_string_lossy() })))
+}
+
+/// A place picked with pick_save that the page will not fill (the person stopped, or the file could not be made).
+#[tauri::command]
+pub fn forget_pick(token: String) {
+    if let Some(m) = PICKS.lock().unwrap_or_else(|e| e.into_inner()).as_mut() { m.remove(&token); }
+}
+
+/// Writes the file for a place picked with pick_save (x-pick: its token, used once). The bytes must be the type chosen.
+#[tauri::command]
+pub async fn save_picked(app: tauri::AppHandle, request: Request<'_>) -> Result<String, String> {
+    let tok = header(&request, "x-pick").ok_or("Nothing was picked, so nothing was saved.")?;
+    let pick = PICKS.lock().unwrap_or_else(|e| e.into_inner()).as_mut().and_then(|m| m.remove(tok))
+        .filter(|p| p.at.elapsed() < PICK_LIFE)
+        .ok_or("That place was already used or has expired. Use Save as again.")?;
+    let bytes = body_for(&pick.ext, &request)?;
+    let ticket = header(&request, "x-ticket").map(str::to_string);
+    write_chosen(&app, pick.path, pick.ext, bytes, ticket).await
+}
+
+/// A web page written back (Web Studio): text in UTF-8 that starts with a tag, never a binary file in its place.
+fn html_body(request: &Request<'_>) -> Result<Vec<u8>, String> {
+    let bytes = body_bytes(request)?;
+    if !looks_like_html(&bytes) {
+        return Err("What would be written is not a web page, so nothing was saved.".into());
+    }
+    Ok(bytes)
+}
+pub(crate) fn looks_like_html(bytes: &[u8]) -> bool {
+    let Ok(text) = std::str::from_utf8(bytes) else { return false };
+    !text.contains('\0') && text.trim_start_matches('\u{feff}').trim_start().starts_with('<')
+}
+
+/// A CSV or TSV: text (UTF-8, no zero bytes), never a PDF or a zip package sent by mistake.
+fn table_body(request: &Request<'_>) -> Result<Vec<u8>, String> {
+    let bytes = body_bytes(request)?;
+    if !looks_like_table(&bytes) {
+        return Err("What would be written is not a CSV file, so nothing was saved.".into());
+    }
+    Ok(bytes)
+}
+fn looks_like_table(bytes: &[u8]) -> bool {
+    std::str::from_utf8(bytes).is_ok_and(|text| !text.contains('\0') && !text.starts_with("%PDF-") && !text.starts_with("PK\u{3}\u{4}"))
 }
 
 /// A project file: a zip, so it starts with a zip's local header.
@@ -870,9 +1356,49 @@ mod save_tests {
     use super::*;
 
     #[test]
+    fn a_save_is_checked_a_piece_at_a_time() {
+        let p = std::env::temp_dir().join(format!("pdfbrick-reads-back-{}", std::process::id()));
+        let big: Vec<u8> = (0..(3usize << 20) + 5).map(|i| (i % 251) as u8).collect();
+        std::fs::write(&p, &big).unwrap();
+        assert!(reads_back(&p, &big).unwrap());
+        let mut other = big.clone();
+        other[(2 << 20) + 1] ^= 1;
+        assert!(!reads_back(&p, &other).unwrap());
+        assert!(!reads_back(&p, &big[..big.len() - 1]).unwrap());
+        assert!(!reads_back(&p, &[big.as_slice(), b"x"].concat()).unwrap());
+        let _ = std::fs::remove_file(&p);
+        /* (write_atomic never reads the whole saved copy back into memory) */
+        assert!(!include_str!("files.rs").contains(concat!("std::fs::", "read(&temp)")));
+    }
+
+    #[test]
+    fn a_web_page_is_written_back_only_as_text() {
+        assert!(looks_like_html(b"<!doctype html><p>Hi</p>"));
+        assert!(looks_like_html("\u{feff}\n  <html></html>".as_bytes()));
+        assert!(!looks_like_html(b"PK\x03\x04 not a page"));
+        assert!(!looks_like_html(b"<p>a\0b</p>"));
+        assert!(!looks_like_html(&[0x3c, 0xff, 0xfe]));
+        assert!(SAVES_IN_PLACE.contains(&"html") && SAVES_IN_PLACE.contains(&"htm"));
+        assert!(SAVES_IN_PLACE.contains(&"epub") && SAVES_IN_PLACE.contains(&"zip"));
+        assert!(SAVES_IN_PLACE.contains(&"csv") && SAVES_IN_PLACE.contains(&"tsv"));
+        assert!(looks_like_table("\u{feff}a,b\r\n1,2".as_bytes()) && !looks_like_table(b"%PDF-1.7") && !looks_like_table(b"a\0b") && !looks_like_table(&[0xff, 0xfe]));
+    }
+
+    #[test]
     fn decodes_percent_paths() {
         assert_eq!(percent_decode("C%3A%5CUsers%5Cme%5CR%C3%A9sum%C3%A9.pdf").unwrap(), "C:\\Users\\me\\Résumé.pdf");
         assert!(percent_decode("%ZZ").is_err());
+    }
+
+    #[test]
+    fn a_picked_name_saves_as_the_type_its_ending_says() {
+        let k = |v: &[&str]| v.iter().map(|s| s.to_string()).collect::<Vec<_>>();
+        assert_eq!(kind_from_name("C:\\a\\Report.pdf", &k(&["docx", "pdf"])), "pdf");
+        assert_eq!(kind_from_name("C:\\a\\Report.DOCX", &k(&["docx", "pdf"])), "docx");
+        // no ending, or one not offered: the suggested type (its ending is then added)
+        assert_eq!(kind_from_name("C:\\a\\Report", &k(&["docx", "pdf"])), "docx");
+        assert_eq!(kind_from_name("C:\\a\\Report v1.2", &k(&["pptx", "pdf"])), "pptx");
+        assert_eq!(kind_from_name("/a/b.csv", &k(&["xlsx", "pdf", "csv"])), "csv");
     }
 
     #[test]
@@ -909,14 +1435,103 @@ mod save_tests {
         write_atomic(&target, b"%PDF-1.7 new %%EOF").unwrap();
         assert_eq!(std::fs::read(&target).unwrap(), b"%PDF-1.7 new %%EOF");
         assert_eq!(std::fs::read_dir(&dir).unwrap().count(), 1, "the temporary file is gone");
-        // a file left by an earlier crashed save is never written over or removed
+        // a file left by an earlier crashed save is never written over, and stays for a week (another window's save
+        // may still be running); one more than a week old goes with the next save
         let stale = dir.join(".a.pdf.pdfbrick-saving");
         std::fs::write(&stale, b"keep").unwrap();
         write_atomic(&target, b"%PDF-1.7 again %%EOF").unwrap();
         assert_eq!(std::fs::read(&stale).unwrap(), b"keep");
+        let old = dir.join(".a.pdf.1-2-3.pdfbrick-saving");
+        std::fs::write(&old, b"old").unwrap();
+        let eight_days = std::time::SystemTime::now() - std::time::Duration::from_secs(8 * 24 * 60 * 60);
+        std::fs::File::options().write(true).open(&old).unwrap().set_modified(eight_days).unwrap();
+        let other = dir.join(".b.pdf.1-2-3.pdfbrick-saving");
+        std::fs::write(&other, b"other").unwrap();
+        std::fs::File::options().write(true).open(&other).unwrap().set_modified(eight_days).unwrap();
+        write_atomic(&target, b"%PDF-1.7 third %%EOF").unwrap();
+        assert!(!old.exists(), "a week-old temporary file of this file is removed");
+        assert!(stale.exists(), "a newer one stays");
+        assert!(other.exists(), "another file's is left alone");
         std::fs::remove_file(&stale).unwrap();
+        std::fs::remove_file(&other).unwrap();
         // a folder that cannot be written keeps the original untouched
         assert!(write_atomic(&dir.join("missing").join("b.pdf"), b"%PDF-").is_err());
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn a_file_held_for_a_moment_is_replaced_after_a_short_wait() {
+        /* R5C-03: antivirus, the indexer or OneDrive hold a just-written file for a moment; the rename is tried again */
+        let dir = std::env::temp_dir().join(format!("pdfbrick-held-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let (from, to) = (dir.join(".a.pdf.saving"), dir.join("a.pdf"));
+        std::fs::write(&from, b"new").unwrap();
+        std::fs::write(&to, b"old").unwrap();
+        let (mut tries, mut waited) = (0, std::time::Duration::ZERO);
+        let held_err = || std::io::Error::from(std::io::ErrorKind::PermissionDenied);
+        rename_retrying(&from, &to, |a, b| { tries += 1; if tries <= 3 { Err(held_err()) } else { std::fs::rename(a, b) } }, |d| waited += d).unwrap();
+        assert_eq!((tries, std::fs::read(&to).unwrap()), (4, b"new".to_vec()));
+        assert!(waited < std::time::Duration::from_millis(500), "{waited:?}");
+        /* held the whole time: about 2 s of waits, then the error */
+        let (mut tries, mut waited) = (0, std::time::Duration::ZERO);
+        let e = rename_retrying(&from, &to, |_, _| { tries += 1; Err(held_err()) }, |d| waited += d).unwrap_err();
+        assert!(held(&e));
+        assert_eq!(tries, 9);
+        assert!(waited >= std::time::Duration::from_millis(1500) && waited <= std::time::Duration::from_millis(2100), "{waited:?}");
+        /* any other error is not waited for */
+        let (mut tries, mut waited) = (0, std::time::Duration::ZERO);
+        assert!(rename_retrying(&from, &to, |_, _| { tries += 1; Err(std::io::Error::from(std::io::ErrorKind::NotFound)) }, |d| waited += d).is_err());
+        assert_eq!((tries, waited), (1, std::time::Duration::ZERO));
+        std::fs::remove_dir_all(&dir).unwrap();
+        /* write_atomic goes through it */
+        assert!(include_str!("files.rs").contains(concat!("rename_retrying(&temp, ", "target")));
+    }
+
+    #[test]
+    fn a_read_only_file_is_not_replaced() {
+        let dir = std::env::temp_dir().join(format!("pdfbrick-readonly-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let target = dir.join("a.pdf");
+        std::fs::write(&target, b"%PDF-1.7 old %%EOF").unwrap();
+        let mut p = std::fs::metadata(&target).unwrap().permissions();
+        p.set_readonly(true);
+        std::fs::set_permissions(&target, p).unwrap();
+        assert!(write_atomic(&target, b"%PDF-1.7 new %%EOF").unwrap_err().contains("read-only"));
+        assert_eq!(std::fs::read(&target).unwrap(), b"%PDF-1.7 old %%EOF");
+        assert_eq!(std::fs::read_dir(&dir).unwrap().count(), 1, "no temporary file is left");
+        let mut p = std::fs::metadata(&target).unwrap().permissions();
+        #[allow(clippy::permissions_set_readonly_false)]
+        p.set_readonly(false);
+        std::fs::set_permissions(&target, p).unwrap();
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_saved_file_keeps_its_permissions() {
+        use std::os::unix::fs::PermissionsExt;
+        let dir = std::env::temp_dir().join(format!("pdfbrick-mode-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let target = dir.join("a.pdf");
+        std::fs::write(&target, b"%PDF-1.7 old %%EOF").unwrap();
+        std::fs::set_permissions(&target, std::fs::Permissions::from_mode(0o600)).unwrap();
+        write_atomic(&target, b"%PDF-1.7 new %%EOF").unwrap();
+        assert_eq!(std::fs::read(&target).unwrap(), b"%PDF-1.7 new %%EOF");
+        assert_eq!(std::fs::metadata(&target).unwrap().permissions().mode() & 0o777, 0o600);
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn a_save_that_fails_at_the_swap_leaves_the_original_and_no_temp() {
+        // the swap itself fails (here: a folder is where the file would go, as a locked file or a full disk fails it):
+        // what was there is untouched and nothing is left beside it
+        let dir = std::env::temp_dir().join(format!("pdfbrick-swapfail-{}", std::process::id()));
+        let target = dir.join("a.pdf");
+        std::fs::create_dir_all(target.join("inside")).unwrap();
+        std::fs::write(target.join("inside").join("keep.txt"), b"keep").unwrap();
+        assert!(write_atomic(&target, b"%PDF-1.7 new %%EOF").is_err());
+        assert_eq!(std::fs::read(target.join("inside").join("keep.txt")).unwrap(), b"keep");
+        assert_eq!(std::fs::read_dir(&dir).unwrap().count(), 1, "no temporary file left");
         std::fs::remove_dir_all(&dir).unwrap();
     }
 
@@ -986,5 +1601,317 @@ mod save_tests {
         assert!(SaveLock::take(&dir.join(".").join("new.pdf")).is_err());
         drop(fresh);
         std::fs::remove_dir_all(&dir).unwrap();
+    }
+}
+
+// ---------------------------------------------------------------- shared through a cloud folder (1.1 Part 6)
+/// The stamp a file opened here has on disk now, so the page can tell it was changed elsewhere (a cloud folder synced
+/// someone's save). Only for files the person opened (or saved) here.
+/// Asked every few seconds while a file is open: off the window, and a share that stopped answering gives None (no
+/// change seen) in 20 s, never a held window.
+#[tauri::command]
+pub async fn file_stamp(path: String) -> Option<String> {
+    crate::limits::within(crate::limits::LOOK, None, move || {
+        let (target, _) = may_save(Path::new(&path))?;
+        Some(token(stamp(&target)))
+    }).await
+}
+
+/// The owner file Word, Excel and PowerPoint leave beside a file they have open ("~$Report.docx"): Word shortens
+/// long names (its first one or two letters give way to "~$"). Each name it may have.
+fn owner_paths(target: &Path) -> Vec<PathBuf> {
+    let (Some(dir), Some(name)) = (target.parent(), target.file_name().and_then(|n| n.to_str())) else { return vec![] };
+    // Word shortens a long name: 7 letters before the dot lose 1, 8 or more lose 2 (~$arterly.docx beside
+    // Quarterly.docx); Excel and PowerPoint always use the whole name
+    let word = name.rsplit_once('.').is_some_and(|(_, e)| e.eq_ignore_ascii_case("docx") || e.eq_ignore_ascii_case("docm") || e.eq_ignore_ascii_case("doc"));
+    let stem_len = name.rsplit_once('.').map(|(s, _)| s.chars().count()).unwrap_or(name.chars().count());
+    let skip = if !word { 0 } else if stem_len >= 8 { 2 } else if stem_len == 7 { 1 } else { 0 };
+    vec![dir.join(format!("~${}", name.chars().skip(skip).collect::<String>()))]
+}
+/// The person's name in an owner file: a length byte and that many bytes (the Windows code page), padded to 53, then
+/// the name again in UTF-16 at 54 with its own length (in UTF-16 units); the UTF-16 one is read when it is there.
+fn owner_name(b: &[u8]) -> Option<String> {
+    if b.is_empty() { return None; }
+    if b.len() >= 56 {
+        let u = b[54] as usize;
+        if u > 0 && u <= 53 && b.len() >= 56 + u * 2 {
+            let w: Vec<u16> = b[56..56 + u * 2].chunks(2).map(|c| u16::from_le_bytes([c[0], c[1]])).collect();
+            if let Ok(s) = String::from_utf16(&w) { if !s.trim().is_empty() && !s.contains('\0') { return Some(s.trim().to_string()); } }
+        }
+    }
+    let n = b[0] as usize;
+    if n == 0 || n > 53 || b.len() < 1 + n { return None; }
+    let s: String = b[1..1 + n].iter().map(|&c| c as char).collect();
+    let s = s.trim().to_string();
+    if s.is_empty() { None } else { Some(s) }
+}
+/// Who else has the file open, as their Office program says (its owner file); None when nobody does.
+#[tauri::command]
+pub async fn file_owner(path: String) -> Option<String> {
+    crate::limits::within(crate::limits::LOOK, None, move || {
+        let (target, _) = may_save(Path::new(&path))?;
+        /* (PDFBrick's own, left by a run that has ended, is nobody's: claim_file takes it away) */
+        owner_paths(&target).into_iter().find_map(|p| read_at_most(&p, 4095).ok().flatten().filter(|b| !left_by_ended_run(b)).and_then(|b| owner_name(&b)))
+    }).await
+}
+/// PDFBrick's mark after the 162 bytes Office reads in an owner file: this PC (as a hash, so the PC's name is not
+/// written into a shared folder) and the process that wrote it, so one that a crash or power cut left behind can be
+/// told from a live one and taken away (R5C-06). None where the PC's name is not known: then no mark, as before.
+fn owner_mark(pid: u32) -> Option<Vec<u8>> {
+    Some(format!("\0PDFBrick-owner {:016x} {pid}", this_pc()?).into_bytes())
+}
+/// This PC's name, hashed (FNV-1a), or None when it is not known.
+fn this_pc() -> Option<u64> {
+    let n = std::env::var("COMPUTERNAME").ok().or_else(|| std::fs::read_to_string("/etc/hostname").ok())?;
+    let n = n.trim();
+    if n.is_empty() { return None; }
+    Some(n.bytes().fold(0xcbf2_9ce4_8422_2325u64, |h, c| (h ^ u64::from(c)).wrapping_mul(0x0100_0000_01b3)))
+}
+/// Whether an owner file is one PDFBrick left on this PC in a run that has ended: its mark names this PC and a process
+/// that is gone. Office's own, an older PDFBrick's (no mark) and another PC's are never taken for one.
+fn left_by_ended_run(b: &[u8]) -> bool {
+    let Some(m) = b.get(162..).and_then(|r| std::str::from_utf8(r).ok()).and_then(|r| r.strip_prefix("\0PDFBrick-owner ")) else { return false };
+    let Some((pc, pid)) = m.split_once(' ') else { return false };
+    let (Ok(pc), Ok(pid)) = (u64::from_str_radix(pc, 16), pid.parse::<u32>()) else { return false };
+    this_pc() == Some(pc) && pid != std::process::id() && !process_alive(pid)
+}
+/// Whether a process of that number is running (one that is there but may not be looked at counts as running).
+#[cfg(windows)]
+fn process_alive(pid: u32) -> bool {
+    use windows::Win32::Foundation::{CloseHandle, E_ACCESSDENIED};
+    use windows::Win32::System::Threading::{GetExitCodeProcess, OpenProcess, PROCESS_QUERY_LIMITED_INFORMATION};
+    match unsafe { OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid) } {
+        Ok(h) => {
+            let mut code = 0u32;
+            let read = unsafe { GetExitCodeProcess(h, &mut code) }.is_ok();
+            let _ = unsafe { CloseHandle(h) };
+            /* 259: STILL_ACTIVE */
+            !read || code == 259
+        }
+        Err(e) => e.code() == E_ACCESSDENIED,
+    }
+}
+#[cfg(unix)]
+fn process_alive(pid: u32) -> bool {
+    let Ok(p) = i32::try_from(pid) else { return true };
+    let there = unsafe { libc::kill(p, 0) } == 0;
+    there || std::io::Error::last_os_error().raw_os_error() == Some(libc::EPERM)
+}
+#[cfg(not(any(windows, unix)))]
+fn process_alive(_pid: u32) -> bool { true }
+/// An owner file as Office writes one, so people opening the file in Word, Excel or PowerPoint see who has it.
+fn owner_bytes(who: &str) -> Vec<u8> {
+    // at most 53 UTF-16 units, never half a letter (an emoji is two)
+    let mut who_cut = String::new();
+    for c in who.chars().filter(|c| !c.is_control()) { if who_cut.encode_utf16().count() + c.len_utf16() > 53 { break; } who_cut.push(c); }
+    let who = who_cut;
+    let ansi: Vec<u8> = who.chars().take(53).map(|c| if (c as u32) < 128 { c as u8 } else { b'?' }).collect();
+    let mut b = vec![0u8; 162];
+    b[0] = ansi.len() as u8;
+    b[1..1 + ansi.len()].copy_from_slice(&ansi);
+    let u: Vec<u16> = who.encode_utf16().collect();
+    b[54] = u.len() as u8;
+    for (i, ch) in u.iter().enumerate() { b[56 + i * 2..58 + i * 2].copy_from_slice(&ch.to_le_bytes()); }
+    if let Some(m) = owner_mark(std::process::id()) { b.extend(m); }
+    b
+}
+/// Marks the file as open here (PDFBrick's own owner file, hidden as Office's are), unless someone else's is there.
+/// Returns whether it was written.
+#[tauri::command]
+pub async fn claim_file(path: String, who: String) -> bool {
+    crate::limits::within(crate::limits::LOOK, false, move || claim_now(&path, &who)).await
+}
+fn claim_now(path: &str, who: &str) -> bool {
+    let Some((target, _)) = may_save(Path::new(path)) else { return false };
+    let Some(own) = owner_paths(&target).into_iter().next() else { return false };
+    /* one PDFBrick left here in a run that crashed or lost power goes: it was warned about at every open, and never
+       replaced (R5C-06) */
+    for p in owner_paths(&target) {
+        if read_at_most(&p, 4095).ok().flatten().is_some_and(|b| left_by_ended_run(&b)) { let _ = std::fs::remove_file(&p); }
+    }
+    if owner_paths(&target).iter().any(|p| p.exists()) { return false; }
+    let mut o = std::fs::OpenOptions::new();
+    o.write(true).create_new(true);
+    #[cfg(windows)]
+    { use std::os::windows::fs::OpenOptionsExt; o.attributes(0x2); }
+    let bytes = owner_bytes(who);
+    match o.open(&own) {
+        Ok(mut f) => {
+            use std::io::Write;
+            let ok = f.write_all(&bytes).is_ok();
+            if ok { CLAIMED.lock().unwrap_or_else(|e| e.into_inner()).push((own, bytes)); }
+            ok
+        }
+        Err(_) => false,
+    }
+}
+/// PDFBrick's owner files written in this run, taken away when it ends even if a window did not get to (release_all).
+static CLAIMED: Mutex<Vec<(PathBuf, Vec<u8>)>> = Mutex::new(Vec::new());
+/// Takes away every owner file this run wrote that is still there and still its own (when the app ends).
+pub fn release_all() {
+    for (p, b) in CLAIMED.lock().unwrap_or_else(|e| e.into_inner()).drain(..) {
+        if std::fs::read(&p).ok().as_deref() == Some(b.as_slice()) { let _ = std::fs::remove_file(p); }
+    }
+}
+/// Takes PDFBrick's owner file away again (only one it wrote: the name in it is checked). A file deleted or renamed
+/// while open is no longer one PDFBrick may save to, but its owner file still goes when this run wrote it.
+#[tauri::command]
+pub async fn release_file(path: String, who: String) {
+    crate::limits::within(crate::limits::LOOK, (), move || release_now(&path, &who)).await
+}
+fn release_now(path: &str, who: &str) {
+    let bytes = owner_bytes(who);
+    let own = match may_save(Path::new(&path)) {
+        Some((target, _)) => owner_paths(&target).into_iter().next(),
+        None => owner_paths(Path::new(&path)).into_iter().next().filter(|o| CLAIMED.lock().unwrap_or_else(|e| e.into_inner()).iter().any(|(p, _)| p == o)),
+    };
+    let Some(own) = own else { return };
+    if std::fs::read(&own).ok().as_deref() == Some(bytes.as_slice()) { let _ = std::fs::remove_file(&own); }
+    CLAIMED.lock().unwrap_or_else(|e| e.into_inner()).retain(|(p, b)| !(p == &own && b == &bytes));
+}
+/// Both saves kept: when the file was changed elsewhere, this work is written beside it under the name the page gives
+/// (a file name only, the same ending, never one that is there), and that file is then the one Save writes to.
+#[tauri::command]
+pub async fn save_beside(app: tauri::AppHandle, request: Request<'_>) -> Result<String, String> {
+    let path = header_path(&request)?;
+    let (target, _) = may_save(&path).ok_or("That file was not opened in PDFBrick.")?;
+    let name = request.headers().get("x-name").and_then(|v| v.to_str().ok()).map(percent_decode).transpose()?.ok_or("No name.")?;
+    if name.contains(['/', '\\', ':']) || name.starts_with('.') || ext_of(&name) != ext_of(&target.to_string_lossy()) { return Err("That name cannot be used.".into()); }
+    let ext = ext_of(&name);
+    let bytes = if ext == "pdf" { pdf_body(&request)? } else { zip_body(&request)? };
+    let dir = target.parent().ok_or("No folder.")?.to_path_buf();
+    off_thread(move || {
+        let (stem, ext) = name.rsplit_once('.').map(|(s, e)| (s.to_string(), e.to_string())).unwrap_or((name.clone(), String::new()));
+        // the name is taken as the file is made (create_new), so a file synced in meanwhile, or a second save at the
+        // same moment, is never written over
+        let mut out = None;
+        for k in 1..1000 {
+            let p = if k == 1 { dir.join(&name) } else { dir.join(format!("{stem} ({k}).{ext}")) };
+            match std::fs::OpenOptions::new().write(true).create_new(true).open(&p) {
+                Ok(_) => { out = Some(p); break; }
+                // the name is in use (a folder of that name can say "no permission"): the next one
+                Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists || p.exists() => {}
+                Err(e) if e.kind() == std::io::ErrorKind::PermissionDenied => return Err("You can't save in this folder (no permission). Use Save as to put it somewhere else.".into()),
+                Err(e) => return Err(format!("The folder could not be written to: {e}")),
+            }
+        }
+        let out = out.ok_or("No free name beside the file.")?;
+        let _lock = match SaveLock::take(&out) { Ok(l) => l, Err(e) => { let _ = std::fs::remove_file(&out); return Err(e); } };
+        if let Err(e) = write_atomic(&out, &bytes) { let _ = std::fs::remove_file(&out); return Err(e); }
+        allow_save(&out);
+        Ok(out)
+    }).await.map(|out: PathBuf| {
+        // the copy can be opened again here (Compare, Open it as it is now, Recent), as a file chosen in Save as can
+        grant(&app, [out.clone()]);
+        format!("{}\n{}", out.to_string_lossy(), token(stamp(&out)))
+    })
+}
+
+#[cfg(test)]
+mod cloud_tests {
+    use super::*;
+    #[test]
+    fn owner_file_round_trip() {
+        assert_eq!(owner_name(&owner_bytes("Sam Lee")), Some("Sam Lee".into()));
+        assert_eq!(owner_name(&owner_bytes("টন্ড্রা")), Some("টন্ড্রা".into()));
+        assert_eq!(owner_name(&[]), None);
+        assert_eq!(owner_name(&[60, b'a']), None);
+    }
+    #[test]
+    fn word_owner_names() {
+        let name = |p: &str| owner_paths(Path::new(p)).into_iter().map(|p| p.file_name().unwrap().to_string_lossy().to_string()).collect::<Vec<_>>();
+        assert_eq!(name("/x/Quarterly.docx"), vec!["~$arterly.docx"]);
+        assert_eq!(name("/x/Reports.docx"), vec!["~$eports.docx"]);
+        assert_eq!(name("/x/Report.docx"), vec!["~$Report.docx"]);
+        /* Excel and PowerPoint keep the whole name */
+        assert_eq!(name("/x/Quarterly.xlsx"), vec!["~$Quarterly.xlsx"]);
+        assert_eq!(name("/x/Quarterly.pptx"), vec!["~$Quarterly.pptx"]);
+    }
+    #[test]
+    fn office_owner_names_in_other_scripts() {
+        /* Office's own: the code-page bytes padded with zeros, the UTF-16 name at 54 with its own length */
+        let mut b = vec![0u8; 162];
+        b[0] = 4; b[1..5].copy_from_slice(&[0xD5, 0xC5, 0xC8, 0xFD]);
+        let u: Vec<u16> = "张三".encode_utf16().collect();
+        b[54] = u.len() as u8;
+        for (i, c) in u.iter().enumerate() { b[56 + i * 2..58 + i * 2].copy_from_slice(&c.to_le_bytes()); }
+        assert_eq!(owner_name(&b), Some("张三".into()));
+        assert_eq!(owner_name(&owner_bytes("Sam 😀")), Some("Sam 😀".into()));
+        /* 53 UTF-16 units at most, never half an emoji */
+        let long = "😀".repeat(30);
+        let back = owner_name(&owner_bytes(&long)).unwrap();
+        assert_eq!(back, "😀".repeat(26));
+    }
+    #[test]
+    fn missing_is_said_only_of_files_opened_here() {
+        let dir = std::env::temp_dir().join(format!("pb-missing-{}", std::process::id()));
+        let _ = std::fs::create_dir_all(&dir);
+        let f = dir.join("Opened.pdf");
+        std::fs::write(&f, b"%PDF").unwrap();
+        allow_save(&f);
+        std::fs::remove_file(&f).unwrap();
+        assert!(was_savable(&f) && !was_savable(&dir.join("Other.pdf")));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+    #[test]
+    fn an_owner_file_left_by_a_crashed_run_is_taken_away() {
+        use tauri::async_runtime::block_on;
+        /* R5C-06: after a crash PDFBrick's own ~$ file stayed, and every later open warned "open in Office by <you>" */
+        let ended = { let mut c = std::process::Command::new(if cfg!(windows) { "cmd" } else { "true" }); if cfg!(windows) { c.args(["/C", "exit"]); } let mut c = c.spawn().unwrap(); let id = c.id(); c.wait().unwrap(); id };
+        let mine = owner_bytes("Sam");
+        assert_eq!(owner_name(&mine), Some("Sam".into()));
+        if this_pc().is_none() { return; }
+        assert!(mine.len() > 162 && !left_by_ended_run(&mine), "this run's own is live");
+        let mut left = mine[..162].to_vec();
+        left.extend(owner_mark(ended).unwrap());
+        assert!(left_by_ended_run(&left));
+        assert_eq!(owner_name(&left), Some("Sam".into()), "Office still reads the name");
+        /* another PC's, an older PDFBrick's (no mark) and Office's own are left alone */
+        let mut other_pc = mine[..162].to_vec();
+        other_pc.extend(format!("\0PDFBrick-owner {:016x} {ended}", this_pc().unwrap() ^ 1).into_bytes());
+        assert!(!left_by_ended_run(&other_pc) && !left_by_ended_run(&mine[..162]) && !left_by_ended_run(&[0u8; 165]));
+        /* opening the file again: nobody else has it, and PDFBrick's own owner file takes its place */
+        let dir = std::env::temp_dir().join(format!("pb-stale-owner-{}", std::process::id()));
+        let _ = std::fs::create_dir_all(&dir);
+        let f = dir.join("Report.xlsx");
+        std::fs::write(&f, b"PK").unwrap();
+        allow_save(&f);
+        let path = std::fs::canonicalize(&f).unwrap().to_string_lossy().to_string();
+        let own = dir.join("~$Report.xlsx");
+        std::fs::write(&own, &left).unwrap();
+        assert_eq!(block_on(file_owner(path.clone())), None);
+        assert!(block_on(claim_file(path.clone(), "Sam".into())));
+        assert_eq!(std::fs::read(&own).unwrap(), mine);
+        block_on(release_file(path.clone(), "Sam".into()));
+        /* someone's live Office file still counts */
+        std::fs::write(&own, &mine[..162]).unwrap();
+        assert_eq!(block_on(file_owner(path.clone())), Some("Sam".into()));
+        assert!(!block_on(claim_file(path, "Sam".into())));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+    #[test]
+    fn a_pdf_link_is_handed_on_only_as_a_plain_web_or_mail_address() {
+        assert_eq!(pdf_link("https://example.com/a b").as_deref(), Some("https://example.com/a%20b"));
+        assert_eq!(pdf_link("HTTP://Example.com/x,y").as_deref(), Some("http://example.com/x,y"));
+        assert!(pdf_link("mailto:someone@example.com").is_some());
+        for bad in ["file:///C:/Windows/System32/calc.exe", "javascript:alert(1)", "https://", "/select,C:\\x", "-e https://x.com", "https://x.com/\"q", "ms-settings:privacy", "\\\\server\\share\\a.exe"] {
+            assert!(pdf_link(bad).is_none(), "{bad} was let through");
+        }
+    }
+    #[test]
+    fn released_after_the_file_went() {
+        let dir = std::env::temp_dir().join(format!("pb-cloud-{}", std::process::id()));
+        let _ = std::fs::create_dir_all(&dir);
+        let f = dir.join("Gone.xlsx");
+        std::fs::write(&f, b"PK").unwrap();
+        allow_save(&f);
+        let path = std::fs::canonicalize(&f).unwrap().to_string_lossy().to_string();
+        assert!(tauri::async_runtime::block_on(claim_file(path.clone(), "Sam".into())));
+        let own = dir.join("~$Gone.xlsx");
+        assert!(own.exists());
+        std::fs::remove_file(&f).unwrap();
+        tauri::async_runtime::block_on(release_file(path, "Sam".into()));
+        assert!(!own.exists());
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

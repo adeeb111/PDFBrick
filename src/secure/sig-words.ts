@@ -29,7 +29,7 @@ export function checks(s: SigReport): string[] {
   lines.push(t('Trusted timestamp: none checked'));
   if (s.attached === false) lines.push(t('Not part of the document\u2019s signature fields: these bytes only look like a signature'));
   if (s.mdp) lines.push(s.mdp === 1 ? t('Signer allowed after signing: no changes') : s.mdp === 2 ? t('Signer allowed after signing: filling in forms and signing') : t('Signer allowed after signing: filling in forms, signing and comments'));
-  lines.push(s.changedAfter ? (s.mdp === 1 ? t('Changes after signing: yes, which this signer did not allow') : t('Changes after signing: yes (what was signed is the version up to then)')) : t('Changes after signing: none'));
+  lines.push(s.changedAfter ? (s.mdp === 1 ? t('Changes after signing: yes, which this signer did not allow') : s.mdp ? t('Changes after signing: yes. Whether they are only of the kind this signer allowed is not checked: compare with the signed version') : t('Changes after signing: yes (what was signed is the version up to then)')) : t('Changes after signing: none'));
   return lines;
 }
 
@@ -46,6 +46,8 @@ export function judge(s: SigReport): { verdict: Verdict; result: string; meaning
   if (s.weak) return { verdict: 'bad', result: t('Broken hash (not trusted)'), meaning: lines };
   const c = s.signer, at = s.signingTime ?? new Date();
   const notes = !s.signingTime || (c && (at < c.notBefore || at > c.notAfter)) || s.selfSigned || s.issuedByIncluded === false || s.changedAfter || (c && new Date() > c.notAfter);
+  /* (a rule about later changes, and later changes: "intact" would say more than is known) */
+  if (s.changedAfter && s.mdp) return { verdict: 'warn', result: t('Changed since it was signed'), meaning: lines };
   return { verdict: notes ? 'warn' : 'ok', result: notes ? t('Intact, with notes') : t('Intact'), meaning: lines };
 }
 

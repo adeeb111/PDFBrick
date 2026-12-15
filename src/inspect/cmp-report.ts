@@ -6,13 +6,16 @@ import { t, tn, currentLang } from '../i18n/i18n';
 /* the report reads right to left in Arabic, as the app does */
 const RTL_LANGS = new Set(['ar']);
 
+const LISTED = 5000;
 const esc = (s: string) => s.replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]!));
 
 export function compareReport(files: { name: string; lines: string[] }[], base: number, opts: Options, when = new Date(), cut: string[] = []): string {
   const B = files[base];
   const sections = files.map((f, i) => ({ f, i })).filter(x => x.i !== base).map(({ f }) => {
     const rows = lineRows(B.lines, f.lines, opts), c = tally(rows), diff = c.added + c.removed + c.changed;
-    const body = rows.filter(r => r.k !== 'same').slice(0, 5000).map(r => {
+    /* (at most 5,000 changed lines are written; the summary then says only the first were) */
+    const changedRows = rows.filter(r => r.k !== 'same'), more = changedRows.length > LISTED;
+    const body = changedRows.slice(0, LISTED).map(r => {
       if (r.k === 'chg') {
         const a = r.words.filter(w => w.k !== 'add').map(w => w.k === 'del' ? `<del>${esc(w.s)}</del>` : esc(w.s)).join('');
         const b = r.words.filter(w => w.k !== 'del').map(w => w.k === 'add' ? `<ins>${esc(w.s)}</ins>` : esc(w.s)).join('');
@@ -21,7 +24,7 @@ export function compareReport(files: { name: string; lines: string[] }[], base: 
       if (r.k === 'del') return `<tr class="del"><td class="n">${r.a.n}</td><td><del>${esc(r.a.text)}</del></td><td class="n"></td><td></td></tr>`;
       return `<tr class="add"><td class="n"></td><td></td><td class="n">${r.b.n}</td><td><ins>${esc(r.b.text)}</ins></td></tr>`;
     }).join('');
-    return `<section><h2>${esc(f.name)}</h2><p class="sum">${diff ? [c.changed && tn(c.changed, '{n} changed', '{n} changed'), c.added && tn(c.added, '{n} added', '{n} added'), c.removed && tn(c.removed, '{n} removed', '{n} removed')].filter(Boolean).join(', ') : t('Same as the base')}</p>
+    return `<section><h2>${esc(f.name)}</h2><p class="sum">${diff ? [c.changed && tn(c.changed, '{n} changed', '{n} changed'), c.added && tn(c.added, '{n} added', '{n} added'), c.removed && tn(c.removed, '{n} removed', '{n} removed')].filter(Boolean).join(', ') + (more ? ` ${t('(first {n})', { n: LISTED.toLocaleString(currentLang()) })}` : '') : t('Same as the base')}</p>
       ${diff ? `<table><thead><tr><th></th><th>${esc(t('{name} (base)', { name: B.name }))}</th><th></th><th>${esc(f.name)}</th></tr></thead><tbody>${body}</tbody></table>` : ''}</section>`;
   }).join('');
   const how = [opts.ignoreSpace && t('spacing ignored'), opts.ignoreCase && t('case ignored')].filter(Boolean).join(', ');

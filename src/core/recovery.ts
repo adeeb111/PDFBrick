@@ -4,8 +4,10 @@ import { t } from '../i18n/i18n';
 
 /** `drawings`: the document's editable drawings and text boxes (JSON of their pages) when they had changes not yet in
  *  the PDF, so work done in Draw is kept too, and `states` its captured drawing states (JSON). `path`: where the
- *  document was opened from or last saved to, so the offer can say which file it is and Save can go back there. */
-export interface RecoveryEntry { key: string; name: string; at: number; bytes: Uint8Array; drawings?: string; states?: string; path?: string }
+ *  document was opened from or last saved to, so the offer can say which file it is and Save can go back there, and
+ *  `stamp` that file as it was read or written then, so Save after a restore writes back to it only while no other
+ *  program has changed it (else it asks, as any Save does). */
+export interface RecoveryEntry { key: string; name: string; at: number; bytes: Uint8Array; drawings?: string; states?: string; path?: string; stamp?: string }
 
 const DB = 'pdfbrick-recovery', STORE = 'docs', META = 'meta';
 /** What a copy is (name, time, size) without its bytes: listed at start without reading every copy into memory. */
@@ -31,10 +33,14 @@ function db(): Promise<IDBDatabase> {
 async function tx<T>(stores: string[], mode: IDBTransactionMode, fn: (t: IDBTransaction) => IDBRequest<T> | void): Promise<T> {
   const d = await db();
   return new Promise((resolve, reject) => {
-    const t = d.transaction(stores, mode);
-    const req = fn(t);
+    // a full disk aborts the transaction (QuotaExceededError) with no error event: without onabort the copy never
+    // finished, so the caller waited forever and the connection stayed open. A copy that cannot be made at all
+    // (a request that throws) also lets the connection go
+    let t: IDBTransaction, req: IDBRequest<T> | void;
+    try { t = d.transaction(stores, mode); req = fn(t); } catch (e) { d.close(); reject(e); return; }
     t.oncomplete = () => { d.close(); resolve(req ? req.result : (undefined as T)); };
     t.onerror = () => { d.close(); reject(t.error); };
+    t.onabort = () => { d.close(); reject(t.error ?? new Error('aborted')); };
   });
 }
 
@@ -54,12 +60,18 @@ export const recovery = {
     try {
       const meta = await tx<RecoveryMeta[]>([META], 'readonly', t => t.objectStore(META).getAll());
       const keys = await tx<IDBValidKey[]>([STORE], 'readonly', t => t.objectStore(STORE).getAllKeys());
-      if (keys.length === meta.length) return meta;
-      const have = new Set(meta.map(m => m.key)), out = [...meta];
+      /* (the same keys, not only as many: another window may have removed one copy and kept another in between) */
+      const kept = new Set(keys.map(String)), have = new Set(meta.map(m => m.key));
+      if (keys.length === meta.length && meta.every(m => kept.has(m.key))) return meta;
+      /* (a listing without its copy is dropped) */
+      const out = meta.filter(m => kept.has(m.key));
       for (const k of keys) {
         if (have.has(String(k))) continue;
         const e = await this.get(String(k));
-        if (e) { out.push({ key: e.key, name: e.name, at: e.at, size: e.bytes.byteLength }); await tx([META], 'readwrite', t => t.objectStore(META).put(out[out.length - 1])); }
+        if (e) { out.push({ key: e.key, name: e.name, at: e.at, size: e.bytes.byteLength, ...(e.path ? { path: e.path } : {}) });
+          /* (only while the copy is still there: it may have been removed since the list was read) */
+          const m = out[out.length - 1];
+          await tx([STORE, META], 'readwrite', t => { const r = t.objectStore(STORE).getKey(m.key); r.onsuccess = () => { if (r.result !== undefined) t.objectStore(META).put(m); }; }); }
       }
       return out;
     } catch (e) { if (strict) throw e; return []; }

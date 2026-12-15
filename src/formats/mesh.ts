@@ -49,9 +49,14 @@ function stl(b: Uint8Array, name: string): Mesh {
 
 function obj(src: string, name: string): Mesh {
   const v: number[] = [], f: number[] = [];
-  for (const line of src.split(/\r?\n/)) {
+  for (const raw of src.split(/\r?\n/)) {
+    // a # starts a comment, also at the end of a vertex or face line
+    const line = raw.replace(/#.*/, '');
     // any white space after v and f (a tab, as some exporters write)
-    if (/^\s*v\s/.test(line)) { const p = line.trim().split(/\s+/); v.push(+p[1], +p[2], +p[3]); }
+    if (/^\s*v\s/.test(line)) {
+      const p = line.trim().split(/\s+/); v.push(+p[1], +p[2], +p[3]);
+      if (v.length > MAX_TRIS * 9) throw tooBig();
+    }
     else if (/^\s*f\s/.test(line)) {
       const n = v.length / 3, ix = line.trim().split(/\s+/).slice(1).map(s => { const i = parseInt(s, 10); return i < 0 ? n + i : i - 1; });
       for (let k = 1; k + 1 < ix.length; k++) f.push(ix[0], ix[k], ix[k + 1]);   /* a polygon as a fan of triangles */
@@ -61,7 +66,13 @@ function obj(src: string, name: string): Mesh {
   if (!f.length) throw new Error(t('no faces in it'));
   const nv = v.length / 3;
   if (f.some(i => !(i >= 0 && i < nv))) throw new Error(t('a face points at a vertex that is not there'));
-  return { pos: Float32Array.from(v), tri: Uint32Array.from(f), name };
+  // a vertex line without three numbers keeps its place in the count (later faces still point right), and the
+  // triangles that use it are left out and counted, as a damaged STL facet is
+  const bad = (i: number) => !(Number.isFinite(v[i * 3]) && Number.isFinite(v[i * 3 + 1]) && Number.isFinite(v[i * 3 + 2]));
+  const kept: number[] = []; let skipped = 0;
+  for (let k = 0; k < f.length; k += 3) { if (bad(f[k]) || bad(f[k + 1]) || bad(f[k + 2])) skipped++; else kept.push(f[k], f[k + 1], f[k + 2]); }
+  if (!kept.length) throw new Error(t('no faces in it'));
+  return { pos: Float32Array.from(v, x => (Number.isFinite(x) ? x : 0)), tri: Uint32Array.from(kept), name, ...(skipped ? { skipped } : {}) };
 }
 
 type GL = { meshes?: { primitives: { attributes: { POSITION?: number }; indices?: number; mode?: number }[] }[]; accessors: { bufferView?: number; byteOffset?: number; componentType: number; count: number; type: string; sparse?: { count: number; indices: { bufferView: number; byteOffset?: number; componentType: number }; values: { bufferView: number; byteOffset?: number } } }[];
@@ -82,14 +93,21 @@ function glb(b: Uint8Array, name: string): Mesh {
   if (!json || !bin) throw new Error(t('the model data is missing'));
   const G = json, B = bin;
   /** count items of comps numbers each, from a buffer view (into `out` from item 0) */
-  const read = (view: number | undefined, offset: number, type: number, count: number, comps: number, out = new Float64Array(count * comps)) => {
-    const bv = G.bufferViews[view ?? -1];
+  const damaged = () => new Error(t('the file looks damaged or cut short'));
+  /** a count from the file: a whole number, and never more items than a model may hold */
+  const items = (count: number) => { if (!(Number.isInteger(count) && count >= 0)) throw damaged(); if (count > MAX_TRIS * 3) throw tooBig(); return count; };
+  const read = (view: number | undefined, offset: number, type: number, count: number, comps: number) => {
+    const bv = G.bufferViews?.[view ?? -1];
     if (!bv) throw new Error(t('the model uses data this does not read (compressed)'));
     // a GLB carries one data block; a view of another buffer (an outside file) cannot be read from it
     if ((bv.buffer ?? 0) !== 0) throw new Error(t('the model keeps part of its data in another file, which a GLB alone does not hold'));
     const size = ({ 5120: 1, 5121: 1, 5122: 2, 5123: 2, 5125: 4, 5126: 4 } as Record<number, number>)[type];
     if (!size) throw new Error(t('the model uses a number type this does not read'));
     const stride = bv.byteStride || comps * size, base = (bv.byteOffset ?? 0) + offset;
+    // the last item must lie inside the data block: checked before any room is made for the items
+    items(count);
+    if (count && !(base >= 0 && base + (count - 1) * stride + comps * size <= B.byteLength)) throw damaged();
+    const out = new Float64Array(count * comps);
     const d = new DataView(B.buffer, B.byteOffset, B.byteLength);
     for (let i = 0; i < count; i++) for (let c = 0; c < comps; c++) {
       const o = base + i * stride + c * size;
@@ -99,9 +117,11 @@ function glb(b: Uint8Array, name: string): Mesh {
     return out;
   };
   const acc = (i: number) => {
-    const a = G.accessors[i], comps = ({ SCALAR: 1, VEC2: 2, VEC3: 3, VEC4: 4 } as Record<string, number>)[a.type] ?? 1;
+    const a = G.accessors?.[i];
+    if (!a) throw damaged();
+    const comps = ({ SCALAR: 1, VEC2: 2, VEC3: 3, VEC4: 4 } as Record<string, number>)[a.type] ?? 1;
     // with no view of its own, an accessor starts as zeros (a sparse one then sets some of them)
-    const out = a.bufferView == null && a.sparse ? new Float64Array(a.count * comps) : read(a.bufferView, a.byteOffset ?? 0, a.componentType, a.count, comps);
+    const out = a.bufferView == null ? new Float64Array(items(a.count) * comps) : read(a.bufferView, a.byteOffset ?? 0, a.componentType, a.count, comps);
     // a sparse accessor changes some items of its base: which ones, then their new values
     if (a.sparse) {
       const n = a.sparse.count, at = read(a.sparse.indices.bufferView, a.sparse.indices.byteOffset ?? 0, a.sparse.indices.componentType, n, 1);
