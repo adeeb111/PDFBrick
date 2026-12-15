@@ -12,11 +12,11 @@ use tauri::ipc::{InvokeBody, Request, Response};
 /// the size and modified time it had when PDFBrick last read or wrote it, so a change made by another program since
 /// then is noticed before Save would overwrite it.
 #[derive(Clone, Copy, PartialEq, Debug)]
-struct Stamp { len: u64, modified: Option<std::time::SystemTime> }
-fn stamp(p: &Path) -> Option<Stamp> {
+pub(crate) struct Stamp { len: u64, modified: Option<std::time::SystemTime> }
+pub(crate) fn stamp(p: &Path) -> Option<Stamp> {
     Some(stamp_of(&std::fs::metadata(p).ok()?))
 }
-fn stamp_of(m: &std::fs::Metadata) -> Stamp { Stamp { len: m.len(), modified: m.modified().ok() } }
+pub(crate) fn stamp_of(m: &std::fs::Metadata) -> Stamp { Stamp { len: m.len(), modified: m.modified().ok() } }
 static SAVABLE: Mutex<Option<HashMap<PathBuf, Option<Stamp>>>> = Mutex::new(None);
 /// Files being saved right now: a second save of the same file waits its turn by being refused.
 static SAVING: Mutex<Option<HashSet<String>>> = Mutex::new(None);
@@ -33,7 +33,7 @@ fn allow_save_as(real: PathBuf, st: Option<Stamp>) {
 /// A stamp as text the page keeps for each tab: the file as that tab last read or wrote it. The page hands it back with
 /// Save, so a tab whose file was saved since (by another tab, a second read of the path or another program) is
 /// noticed, even though the path's own stamp above moved on with that later read or write (R1 stale save).
-fn token(st: Option<Stamp>) -> String {
+pub(crate) fn token(st: Option<Stamp>) -> String {
     match st {
         Some(Stamp { len, modified }) => {
             let nanos = modified.and_then(|m| m.duration_since(std::time::UNIX_EPOCH).ok()).map(|d| d.as_nanos()).unwrap_or(0);
@@ -146,13 +146,13 @@ impl Drop for SaveLock {
 }
 
 /// File types PDFBrick opens. The right-click menu is added for these only.
-pub const OPENS: &[&str] = &["pdf", "docx", "pptx", "xlsx", "xlsm", "csv", "tsv", "md", "markdown", "json", "png", "jpg", "jpeg", "vsdx", "drawio", "dio", "excalidraw", "svg", "mmd", "mermaid", "webp", "gif", "bmp", "avif", "ico", "rtf", "odt", "ods", "pcap", "pcapng", "cap", "brick", "ics", "vcf", "epub", "mobi", "azw", "azw3", "prc", "eml", "mbox", "html", "htm", "xhtml", "mhtml", "mht", "opml", "ged", "cbz", "ofx", "qfx", "qif", "camt", "camt053", "gpx", "kml", "geojson", "bib", "ris", "fasta", "fa", "fna", "faa", "ffn", "sav", "zsav", "dta", "srt", "vtt", "stl", "obj", "glb", "dxf", "dcm", "dicom", "psd", "psb", "cr2", "cr3", "nef", "nrw", "arw", "srf", "sr2", "dng", "orf", "rw2", "raf", "pef", "srw", "3fr", "iiq", "erf", "kdc", "mrw", "x3f", "ipynb", "parquet", "sqlite", "sqlite3", "db3", "har", "graphml", "gexf"];
+pub const OPENS: &[&str] = &["pdf", "docx", "pptx", "xlsx", "xlsm", "csv", "tsv", "md", "markdown", "json", "png", "jpg", "jpeg", "vsdx", "drawio", "dio", "excalidraw", "svg", "mmd", "mermaid", "webp", "gif", "bmp", "avif", "ico", "rtf", "odt", "ods", "pcap", "pcapng", "cap", "brick", "brickweb", "wacz", "warc", "ics", "vcf", "epub", "mobi", "azw", "azw3", "prc", "eml", "mbox", "html", "htm", "xhtml", "mhtml", "mht", "opml", "ged", "cbz", "ofx", "qfx", "qif", "camt", "camt053", "gpx", "kml", "geojson", "bib", "ris", "fasta", "fa", "fna", "faa", "ffn", "sav", "zsav", "dta", "srt", "vtt", "stl", "obj", "glb", "dxf", "dcm", "dicom", "psd", "psb", "cr2", "cr3", "nef", "nrw", "arw", "srf", "sr2", "dng", "orf", "rw2", "raf", "pef", "srw", "3fr", "iiq", "erf", "kdc", "mrw", "x3f", "ipynb", "parquet", "sqlite", "sqlite3", "db3", "har", "graphml", "gexf"];
 /// Opened only when the contents say what they are (never in Explorer's menu).
 pub const BY_CONTENT: &[&str] = &["xml"];
 /// Files PDFBrick is offered for in Windows' "Open with" (for a PC without Office or another app for them), with the
 /// name Windows shows. Each shows PDFBrick's own icon for its kind when PDFBrick opens it (reader::file_icon).
 #[cfg_attr(not(windows), allow(dead_code))]
-pub const BACKUP_OPENS: &[(&str, &str)] = &[("docx", "Word document"), ("pptx", "PowerPoint presentation"), ("xlsx", "Excel workbook"), ("xlsm", "Excel workbook"), ("csv", "CSV table"), ("md", "Markdown document"), ("sqlite", "SQLite database"), ("sqlite3", "SQLite database"), ("db3", "SQLite database"), ("brick", "PDFBrick project")];
+pub const BACKUP_OPENS: &[(&str, &str)] = &[("docx", "Word document"), ("pptx", "PowerPoint presentation"), ("xlsx", "Excel workbook"), ("xlsm", "Excel workbook"), ("csv", "CSV table"), ("md", "Markdown document"), ("sqlite", "SQLite database"), ("sqlite3", "SQLite database"), ("db3", "SQLite database"), ("brick", "PDFBrick project"), ("brickweb", "WebBrick website")];
 /// Types saved back in place by Ctrl+S: PDFs, and the Word, PowerPoint and Excel files PDFBrick opens and writes again
 /// (office/origin.ts). Each is checked to be what its name says before it is written.
 /// EPUB and zip: books and LaTeX folders Publish made, written again by Rebuild (zip packages, checked as such).
@@ -398,7 +398,7 @@ pub(crate) async fn off_thread<T: Send + 'static>(work: impl FnOnce() -> Result<
 }
 
 /// A file the page may read: chosen (see `Granted`), inside a folder added to folder search, or a test file.
-fn chosen(app: &tauri::AppHandle, p: &Path) -> bool {
+pub(crate) fn chosen(app: &tauri::AppHandle, p: &Path) -> bool {
     /* the disk is asked before the list is locked: a share that stopped answering held the lock, and with it every
        other file command, for as long as the share took */
     let real = std::fs::canonicalize(p).ok();
@@ -549,7 +549,7 @@ mod reader {
     fn file_icon(exe: &str, ext: &str) -> String {
         let kind = match ext {
             "pdf" => "pdf", "docx" => "docx", "pptx" => "pptx", "xlsx" | "xlsm" => "xlsx", "csv" => "csv", "md" => "md",
-            "sqlite" | "sqlite3" | "db3" => "db", "brick" => "brick", _ => return format!("\"{exe}\",0"),
+            "sqlite" | "sqlite3" | "db3" => "db", "brick" | "brickweb" => "brick", _ => return format!("\"{exe}\",0"),
         };
         let ico = std::path::Path::new(exe).parent().map(|d| d.join("filetypes").join(format!("{kind}.ico")));
         match ico { Some(p) if p.is_file() => format!("\"{}\",0", p.to_string_lossy()), _ => format!("\"{exe}\",0") }
@@ -593,6 +593,9 @@ mod reader {
         /* .brick is PDFBrick's own kind of file: nothing else opens it, so it is PDFBrick's by default */
         let (b, _) = hkcu.create_subkey(r"Software\Classes\.brick").map_err(|e| e.to_string())?;
         e(b.set_value("", &"PDFBrick.brick"))?;
+        /* and so is .brickweb, a website kept as one file */
+        let (b, _) = hkcu.create_subkey(r"Software\Classes\.brickweb").map_err(|e| e.to_string())?;
+        e(b.set_value("", &"PDFBrick.brickweb"))?;
         let (r, _) = hkcu.create_subkey(r"Software\RegisteredApplications").map_err(|e| e.to_string())?;
         e(r.set_value("PDFBrick", &CAPS))?;
         Ok(())
@@ -1026,7 +1029,7 @@ fn reads_back(p: &Path, bytes: &[u8]) -> std::io::Result<bool> {
 
 /// Said when the file is no longer the version a save was made from: the page asks before overwriting ("CHANGED:"
 /// marks this).
-const CHANGED: &str = "CHANGED: The file was changed after you opened it here.";
+pub(crate) const CHANGED: &str = "CHANGED: The file was changed after you opened it here.";
 
 /// Writes beside the target, reads it back and compares, then swaps it in. On any failure the target is untouched
 /// and the temporary file is removed.
@@ -1037,6 +1040,18 @@ pub(crate) fn write_atomic(target: &Path, bytes: &[u8]) -> Result<(), String> { 
 /// found in it and put back.
 fn write_over(target: &Path, bytes: &[u8], known: Option<&Known>) -> Result<(), String> {
     use std::io::Write;
+    place(target, known, |f| f.write_all(bytes), |p| reads_back(p, bytes))
+}
+/// Puts a finished file in a target's place, as write_over does with bytes held in memory: a website file of gigabytes is
+/// copied a piece at a time (archive.rs). `seen`: the token of the version it was made from.
+pub(crate) fn place_file(target: &Path, made: &Path, seen: Option<String>) -> Result<(), String> {
+    let _lock = SaveLock::take(target)?;
+    let want = hash_file(made).map_err(|e| format!("The new file could not be read: {e}"))?;
+    let known = seen.map(|t| Known::of(target, t));
+    place(target, known.as_ref(), |f| std::io::copy(&mut std::fs::File::open(made)?, f).map(|_| ()), |p| Ok(hash_file(p)? == want))
+}
+/// Fills a file beside the target (`fill`), checks what it holds (`same`) and swaps it in.
+fn place(target: &Path, known: Option<&Known>, fill: impl Fn(&mut std::fs::File) -> std::io::Result<()>, same: impl Fn(&Path) -> std::io::Result<bool>) -> Result<(), String> {
     let dir = target.parent().ok_or("The folder was not found.")?;
     let name = target.file_name().ok_or("No file name.")?.to_string_lossy().to_string();
     // a name no other save uses, created only if it does not exist yet (never an existing file). It starts with at most
@@ -1070,11 +1085,11 @@ fn write_over(target: &Path, bytes: &[u8], known: Option<&Known>) -> Result<(), 
             }
         })?;
         created = true;
-        f.write_all(bytes).map_err(|e| format!("Writing failed (is the disk full?): {e}"))?;
+        fill(&mut f).map_err(|e| format!("Writing failed (is the disk full?): {e}"))?;
         f.sync_all().map_err(|e| format!("Writing failed: {e}"))?;
         drop(f);
         /* compared a piece at a time: a 2 GB result is not held a second time to check it */
-        if !reads_back(&temp, bytes).map_err(|e| format!("The saved copy could not be read back: {e}"))? {
+        if !same(&temp).map_err(|e| format!("The saved copy could not be read back: {e}"))? {
             return Err("The saved copy did not read back the same, so the file was not replaced.".into());
         }
         /* the new file keeps who may read and change the old one (a private 0600 file stays private), or the old one
@@ -1115,10 +1130,10 @@ fn write_over(target: &Path, bytes: &[u8], known: Option<&Known>) -> Result<(), 
                looked at. One that does not let go has its file back (PB-A04) */
             let quiet = match known { Some(_) => hold_still(&was), None => Ok(None) };
             if quiet.is_err() {
-                let said = put_back(&was, target, bytes);
+                let said = put_back(&was, target, &same);
                 return Err(if said == CHANGED { "The file is open in another program or is read-only. Close it there, or use Save as.".into() } else { said });
             }
-            if known.is_some_and(|k| !k.is(&was).unwrap_or(false)) { drop(quiet); return Err(put_back(&was, target, bytes)); }
+            if known.is_some_and(|k| !k.is(&was).unwrap_or(false)) { drop(quiet); return Err(put_back(&was, target, &same)); }
             drop(quiet);
             /* (tried again for a moment: a scanner may be looking at it) */
             let _ = rename_retrying(&was, &was, |a, _| std::fs::remove_file(a), std::thread::sleep);
@@ -1239,8 +1254,8 @@ fn hold_still(p: &Path) -> std::io::Result<Option<std::fs::File>> {
 /// Another program saved the file in the moment before the swap, and `was` is its version: put back in its place. When
 /// that cannot be done (or it saved once more since), its version is kept beside the file under a name people see.
 /// Returns what to tell the page.
-fn put_back(was: &Path, target: &Path, ours: &[u8]) -> String {
-    if reads_back(target, ours).unwrap_or(false) && rename_retrying(was, target, |a, b| std::fs::rename(a, b), std::thread::sleep).is_ok() { return CHANGED.into(); }
+fn put_back(was: &Path, target: &Path, ours: impl Fn(&Path) -> std::io::Result<bool>) -> String {
+    if ours(target).unwrap_or(false) && rename_retrying(was, target, |a, b| std::fs::rename(a, b), std::thread::sleep).is_ok() { return CHANGED.into(); }
     let (stem, ext) = (target.file_stem().unwrap_or_default().to_string_lossy(), target.extension().map(|e| format!(".{}", e.to_string_lossy())).unwrap_or_default());
     let free = (1..1000).map(|k| target.with_file_name(format!("{stem} (other version {k}){ext}"))).find(|p| !p.exists());
     let kept = free.filter(|p| std::fs::rename(was, p).is_ok()).unwrap_or_else(|| was.to_path_buf());
@@ -1436,7 +1451,7 @@ fn body_for(ext: &str, request: &Request<'_>) -> Result<Vec<u8>, String> {
 
 /// The path the dialog gave, with the ending added when the name typed had none (added, not swapped:
 /// set_extension made "Report v1.2" into "Report v1.pdf").
-fn with_ending(mut path: PathBuf, ext: &str) -> Result<PathBuf, String> {
+pub(crate) fn with_ending(mut path: PathBuf, ext: &str) -> Result<PathBuf, String> {
     if ext_of(&path.to_string_lossy()) != ext {
         let mut s = path.into_os_string();
         s.push(format!(".{ext}"));
@@ -1861,7 +1876,7 @@ mod save_tests {
         let (f, was) = (dir.join("a.pdf"), dir.join(".a.pdf.was.pdfbrick-saving"));
         std::fs::write(&f, b"a third save").unwrap();
         std::fs::write(&was, b"theirs").unwrap();
-        assert!(put_back(&was, &f, b"ours").contains("a (other version 1).pdf"));
+        assert!(put_back(&was, &f, |p| reads_back(p, b"ours")).contains("a (other version 1).pdf"));
         assert_eq!(std::fs::read(&f).unwrap(), b"a third save");
         assert_eq!(std::fs::read(dir.join("a (other version 1).pdf")).unwrap(), b"theirs");
         std::fs::remove_dir_all(&dir).unwrap();

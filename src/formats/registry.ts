@@ -48,6 +48,8 @@ export const FORMATS: Format[] = [
   { id: 'odp', name: 'OpenDocument presentations', exts: ['odp'], into: 'PDF', route: 'more', menu: false, what: 'Made into a PDF by Microsoft Office or LibreOffice on the PC', magic: zip },
   { id: 'pcap', name: 'Packet captures', exts: ['pcap', 'pcapng', 'cap'], into: 'Inspect', route: 'capture', pack: 'packNetwork', what: 'Headers per layer, 4G/5G signalling, boxes and call flows', magic: ['d4c3b2a1', 'a1b2c3d4', '4d3cb2a1', 'a1b23c4d', '0a0d0d0a'] },
   { id: 'brick', name: 'PDFBrick projects', exts: ['brick'], into: 'Project', route: 'project', what: 'Files, workbooks and the story together', magic: zip },
+  { id: 'brickweb', name: 'Websites in one file (.brickweb)', exts: ['brickweb'], into: 'Web Studio', route: 'special', what: 'Browse the whole site offline, check it, edit it and export it', magic: zip },
+  { id: 'wacz', name: 'Web archives (WACZ, WARC)', exts: ['wacz', 'warc'], into: 'Web Studio', route: 'special', what: 'A captured website, browsed offline, edited and saved as one file', binary: true },
   { id: 'ics', name: 'Calendar', exts: ['ics'], into: 'Sheets', route: 'special', pack: 'packOffice', what: 'Events as rows', starts: ['begin:vcalendar'] },
   { id: 'vcf', name: 'Contacts', exts: ['vcf'], into: 'Sheets', route: 'special', pack: 'packOffice', what: 'Contacts as rows', starts: ['begin:vcard'] },
   { id: 'epub', name: 'EPUB ebooks', exts: ['epub'], into: 'Write', route: 'special', pack: 'packOffice', what: 'The book as an editable document', magic: zip },
@@ -170,7 +172,9 @@ export function zipKind(b: Uint8Array): string | undefined {
   if (has('xl/workbook.xml')) return 'xlsx';
   if (has('visio/document.xml')) return 'vsdx';
   if (has('META-INF/container.xml') || has('mimetype') && names.some(n => /\.opf$/i.test(n))) return 'epub';
-  if (has('manifest.json')) return 'brick';
+  /* a website kept as one file and a project both have a manifest; only the website has an index beside it */
+  if (has('datapackage.json') && names.some(n => /^archive\/.*\.warc(\.gz)?$/i.test(n))) return 'wacz';
+  if (has('manifest.json')) return has('index.json') && has('mimetype') ? 'brickweb' : 'brick';
   /* an OpenDocument file (text, sheet, slides) is not a comic book however many pictures it holds */
   if (has('content.xml') && has('META-INF/manifest.xml')) return undefined;
   const files = names.filter(n => !n.endsWith('/'));

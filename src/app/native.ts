@@ -48,6 +48,8 @@ export async function readPaths(paths: string[], quiet = false): Promise<Picked[
   await importRecent();
   const out: Picked[] = [];
   for (const path of paths) {
+    /* (a website in one file can be larger than memory: it is read a piece at a time once it is opened) */
+    if (/\.brickweb$/i.test(path)) { out.push({ name: baseName(path), bytes: new Uint8Array(), path }); continue; }
     try {
       const t = ticket();
       /* (a network or cloud folder that stopped answering: said after 5 minutes, never a tab that waits for ever) */

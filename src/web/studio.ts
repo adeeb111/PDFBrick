@@ -7,11 +7,12 @@ import { esc, toast } from '../app/dom';
 import { t, tn, currentLang } from '../i18n/i18n';
 import { backCrumb } from '../app/nav';
 import { TEMPLATES } from './template-list';
-import { Assets, needs, local, withFiles, sheetNeeds } from './assets';
+import { Assets, needs, local, withFiles, sheetNeeds, join } from './assets';
 import { editorWords } from './editor-words';
 import type { Site } from './site';
 import { sections, LAYOUTS } from './sections';
 import type { Finding } from './design-check';
+import { openTimeline, putMotion, takeMotion, type Track } from './motion';
 import { prepare, rebuild, withoutNumbers, unsafe, canonDom, type Original } from './source';
 import { unsavedElsewhere } from '../app/state';
 import type { Editor, Component, CssRule } from 'grapesjs';
@@ -60,6 +61,7 @@ function start(el: HTMLElement) {
         <button class="wscard press" data-w="open">${ic('<path d="M4 6h6l2 2h8v10H4z"/>')}<b>${esc(t('Open a page…'))}</b><span>${esc(t('An .html file on this PC'))}</span></button>
         <button class="wscard press" data-w="newsite">${ic('<circle cx="12" cy="12" r="8.5"/><path d="M3.5 12h17M12 3.5c2.6 2.4 3.8 5.2 3.8 8.5s-1.2 6.1-3.8 8.5c-2.6-2.4-3.8-5.2-3.8-8.5s1.2-6.1 3.8-8.5z"/>')}<b>${esc(t('New website'))}</b><span>${esc(t('Several pages, one look, a menu'))}</span></button>
         <button class="wscard press" data-w="opensite">${ic('<path d="M3 7h6l2 2h10v10H3z"/><path d="M12 13h5"/>')}<b>${esc(t('Open a website folder…'))}</b><span>${esc(t('Its pages, style sheet and pictures'))}</span></button>
+        <button class="wscard press" data-w="openweb">${ic('<path d="M5 4h14v16H5z"/><path d="M5 8h14M8 12h8M8 15.5h5"/>')}<b>${esc(t('Open a one-file website…'))}</b><span>${esc(t('A .brickweb file'))}</span></button>
         <button class="wscard press" data-w="blank">${ic('<path d="M6 3h9l4 4v14H6zM14 3v5h5"/>')}<b>${esc(t('Blank page'))}</b><span>${esc(t('Start from nothing'))}</span></button>
       </div><h2 class="wstplh">${esc(t('Templates'))}</h2><div class="wscards wstpls">
         ${TEMPLATES().map(x => `<button class="wscard press" data-tpl="${x.id}">${ic(x.icon)}<b>${esc(x.name)}</b><span>${esc(x.what)}</span></button>`).join('')}
@@ -72,6 +74,7 @@ function start(el: HTMLElement) {
     if (b.dataset.w === 'close') { el.remove(); return; }
     if (b.dataset.w === 'blank') { await go({ name: 'page.html', src: BLANK }); return; }
     if (b.dataset.w === 'open') { const p = await pickPage(); if (p) await go(p); }
+    if (b.dataset.w === 'openweb') { if (await (await import('./brickweb/view')).pickWeb()) el.remove(); }
     if (b.dataset.w === 'newsite') newSiteForm(el, go);
     if (b.dataset.w === 'opensite') { const got = await openSiteFolder(); if (got) await go({ name: got.rel, src: new TextDecoder().decode(got.site.files.get(got.rel)!) }, got); }
   };
@@ -141,6 +144,16 @@ async function openSiteFolder(): Promise<SiteCtx | null> {
   return { site, rel };
 }
 
+/** A page of a website kept as one file (.brickweb), to edit; Save writes a new version into that file. */
+export async function editWeb(site: Site, rel: string) {
+  if (document.querySelector('.webstudio')) { toast(t('Web Studio is already open. Close it first.')); return; }
+  await (await import('./brickweb/edit')).ensure(site, rel);
+  const el = document.createElement('div');
+  el.className = 'webstudio'; el.setAttribute('role', 'dialog'); el.setAttribute('aria-label', t('Web Studio'));
+  document.body.append(el);
+  await edit(el, { name: rel, src: (await import('./site')).textOf(site, rel) ?? '' }, { site, rel });
+}
+
 /** A web page opened from Explorer's right-click menu (Edit with PDFBrick Web Studio): Save writes back into it. */
 export async function editFile(f: { name: string; bytes: Uint8Array; path?: string; stamp?: string }) {
   const page = await pageOf(f); if (page) await openStudio(page);
@@ -179,12 +192,16 @@ interface SiteCtx { site: Site; rel: string }
 
 async function edit(el: HTMLElement, page: Page, ctx?: SiteCtx) {
   const site = ctx?.site;
+  /* where an address on the page leads: from the page's own folder (a captured site has pages in folders) */
+  const beside = (u: string) => (site && local(u) ? join(u.trim().startsWith('/') ? '' : ctx!.rel, u) : u), here = ctx?.rel ?? '';
   const S = site ? await import('./site') : null;
   el.onclick = null;
   el.innerHTML = `<p class="hint" style="padding:24px" role="status">${esc(t('Opening the editor…'))}</p>`;
   let grapesjs: typeof import('grapesjs').default, prep: ReturnType<typeof prepare>;
+  let tracks: Track[] = [], shut = () => {};
   try {
-    prep = prepare(page.src);
+    /* (the timeline's own style block is kept apart: the editor would take its keyframes to pieces) */
+    const m = takeMotion(page.src); tracks = m.tracks; prep = prepare(m.html);
     [{ default: grapesjs }] = await Promise.all([import('grapesjs'), import('grapesjs/dist/css/grapes.min.css')]);
   } catch (e) { toast(t('The page could not be opened: {reason}', { reason: (e as Error).message }), 'bad'); el.remove(); return; }
   const lang = currentLang();
@@ -210,11 +227,12 @@ async function edit(el: HTMLElement, page: Page, ctx?: SiteCtx) {
       <button class="rb wide press" data-w="values" aria-haspopup="dialog" title="${esc(t('Put in a live value from Document Fusion'))}">${ic('<path d="M5 7h14M5 12h9M5 17h6"/><circle cx="18" cy="16" r="3"/>')}${esc(t('Values'))}</button>
       <button class="rb wide press" data-w="sketch" title="${esc(t('Draw a part of the page by hand; Convert brings it back here as real parts'))}">${ic('<path d="M3 21l3-1 12-12-2-2L4 18z"/><path d="m14 6 4 4"/>')}${esc(t('Sketch a part'))}</button>
       <button class="rb wide press" data-w="send" aria-haspopup="menu" aria-expanded="false">${ic('<path d="M4 12h12M12 6l6 6-6 6"/><path d="M20 5v14"/>')}${esc(t('Send to…'))}</button>
+      <button class="rb wide press" data-w="motion" title="${esc(t('How parts of the page come in'))}">${ic('<path d="M4 6h9M8 12h12M6 18h7"/><circle cx="16" cy="6" r="2"/><circle cx="5" cy="12" r="1.5"/><circle cx="16" cy="18" r="2"/>')}${esc(t('Motion'))}</button>
       <button class="rb wide press" data-w="code">${ic('<path d="m8 8-4 4 4 4M16 8l4 4-4 4M14 5l-4 14"/>')}${esc(t('Code'))}</button>
       <span class="spacer"></span>
       <button class="secondary press" data-w="doc" title="${esc(t('Open the page as a document, to print it or make a PDF'))}">${esc(t('Open as document'))}</button>
       <button class="rb wide press wscheckbtn" data-w="check" hidden></button>
-      ${site ? `<button class="secondary press wsicbtn" data-w="browser">${ic('<circle cx="12" cy="12" r="8.5"/><path d="M3.5 12h17M12 3.5c2.6 2.4 3.8 5.2 3.8 8.5s-1.2 6.1-3.8 8.5c-2.6-2.4-3.8-5.2-3.8-8.5s1.2-6.1 3.8-8.5z"/>')}${esc(t('Open in browser'))}</button>` : `<button class="secondary press" data-w="saveas">${esc(t('Save as…'))}</button>`}
+      ${site && !site.web ? `<button class="secondary press" data-w="pack" title="${esc(t('The whole website in one file (.brickweb), to send or keep'))}">${esc(t('As one file…'))}</button>` : ''}${site?.web ? '' : site ? `<button class="secondary press wsicbtn" data-w="browser">${ic('<circle cx="12" cy="12" r="8.5"/><path d="M3.5 12h17M12 3.5c2.6 2.4 3.8 5.2 3.8 8.5s-1.2 6.1-3.8 8.5c-2.6-2.4-3.8-5.2-3.8-8.5s1.2-6.1 3.8-8.5z"/>')}${esc(t('Open in browser'))}</button>` : `<button class="secondary press" data-w="saveas">${esc(t('Save as…'))}</button>`}
       <button class="primary press" data-w="save">${esc(site ? t('Save site') : t('Save'))}</button>
     </header>
     <div class="wslive" hidden></div>
@@ -224,7 +242,7 @@ async function edit(el: HTMLElement, page: Page, ctx?: SiteCtx) {
       <aside class="wsside"><div class="seg" role="tablist">${site ? `<button role="tab" aria-selected="true" data-left="pages">${esc(t('Pages'))}</button>` : ''}<button role="tab" aria-selected="${site ? 'false' : 'true'}" data-left="blocks">${esc(t('Add'))}</button><button role="tab" aria-selected="false" data-left="layers">${esc(t('Layers'))}</button></div>${site ? '<div class="wspages"></div>' : ''}<div class="wsblocks"${site ? ' hidden' : ''}></div><div class="wslayers" hidden></div></aside>
       <div class="wscanvas"><div class="wsgjs"></div></div>
       <aside class="wsside"><div class="seg" role="tablist"><button role="tab" aria-selected="true" data-right="style">${esc(t('Style'))}</button><button role="tab" aria-selected="false" data-right="traits">${esc(t('Settings'))}</button>${site ? `<button role="tab" aria-selected="false" data-right="look">${esc(t('Look'))}</button>` : ''}<button role="tab" aria-selected="false" data-right="check">${esc(t('Check'))}</button></div><div class="wsstyle"></div><div class="wstraits" hidden></div>${site ? '<div class="wslook" hidden></div>' : ''}<div class="wscheck" hidden></div></aside>
-    </div>`;
+    </div><div class="wsmotion" hidden></div>`;
 
   let editor: Editor;
   try {
@@ -276,12 +294,12 @@ async function edit(el: HTMLElement, page: Page, ctx?: SiteCtx) {
   editor.Canvas.getDocument()?.addEventListener('input', () => { dirty = true; });
   /* Ctrl+S in the editing view (its frame); not while the Studio is put aside for Draw, whose own Ctrl+S that is */
   editor.Keymaps.add('pb:save', '⌘+s, ctrl+s', () => { if (!el.hidden) void save(false); }, { prevent: true } as object);
-  const unsaved = () => (dirty || site?.changed.size ? [site ? site.name : name] : []);
+  const unsaved = () => (dirty || site?.changed.size || site?.web?.gone.size ? [site ? site.name : name] : []);
 
   /* the page's own files beside it (style sheets, pictures): added by choosing them, shown in the editing view only */
   const assets = site ? S!.assetsOf(site) : new Assets();
   let need: { sheets: string[]; files: string[] } = { sheets: [], files: [] };
-  try { need = needs(original); } catch { /* a page whose addresses cannot be read: it is edited without its files */ }
+  try { need = needs(original); need = { sheets: need.sheets.map(beside), files: need.files.map(beside) }; } catch { /* a page whose addresses cannot be read: it is edited without its files */ }
   /* what the page uses, and what its style sheets use once they are added */
   const wantedNow = () => [...new Set([...need.sheets, ...need.files, ...need.sheets.flatMap(p => sheetNeeds(p, assets))])];
   const filesBar = el.querySelector<HTMLElement>('.wsfiles:not(.wsrun)')!;
@@ -313,23 +331,23 @@ async function edit(el: HTMLElement, page: Page, ctx?: SiteCtx) {
       let linked = doc.head.querySelector<HTMLStyleElement>('style[data-pb-linked]');
       if (!linked) { linked = doc.createElement('style'); linked.setAttribute('data-pb-linked', ''); doc.head.append(linked); }
       if (linked.textContent !== css) linked.textContent = css;
-      for (const st of doc.querySelectorAll<HTMLStyleElement>('style:not([data-pb-linked])')) { const now = withFiles(st.textContent ?? '', '', assets); if (now !== st.textContent) st.textContent = now; }
+      for (const st of doc.querySelectorAll<HTMLStyleElement>('style:not([data-pb-linked])')) { const now = withFiles(st.textContent ?? '', here, assets); if (now !== st.textContent) st.textContent = now; }
       /* a picture: its view shown from the file, by the address the editor keeps for it (the view may already show the
          editor's stand-in, put there when the address could not load) */
       editor.getWrapper()!.find('img').forEach((c: Component) => {
         const src = String(c.get('src') ?? ''), el = c.getEl() as HTMLImageElement | undefined; if (!el || !local(src)) return;
-        const u = assets.url(src); if (u && el.getAttribute('src') !== u) el.setAttribute('src', u);
+        const u = assets.url(beside(src)); if (u && el.getAttribute('src') !== u) el.setAttribute('src', u);
       });
       /* a video stays a quiet box while the page is edited (nothing plays); its picture before it plays is shown on it */
       for (const box of doc.querySelectorAll<HTMLElement>('pb-keep[data-kind=video]')) {
         const v = original.keeps[Number(box.getAttribute('data-pb-keep'))], poster = v?.attrs.find(x => x.name === 'poster')?.value ?? '';
-        const u = local(poster) ? assets.url(poster) : null, bg = u ? `url("${u}") center / cover no-repeat` : '';
+        const u = local(poster) ? assets.url(beside(poster)) : null, bg = u ? `url("${u}") center / cover no-repeat` : '';
         if (box.style.background !== bg && (bg || box.style.background)) { box.style.background = bg; box.style.minHeight = bg ? '160px' : ''; }
       }
       /* (in the view only: the editor's own record of the page keeps each address, and that is what is saved) */
       for (const e of doc.querySelectorAll<HTMLElement>('[src],[poster]')) for (const k of ['src', 'poster']) {
         const v = e.getAttribute(k); if (!v || !local(v)) continue;
-        const u = assets.url(v); if (u) e.setAttribute(k, u);
+        const u = assets.url(beside(v)); if (u) e.setAttribute(k, u);
       }
     } finally { fixing = false; }
   };
@@ -438,11 +456,15 @@ async function edit(el: HTMLElement, page: Page, ctx?: SiteCtx) {
 
   // ---------------------------------------------------------------- the site: pages, saving, the browser
   /** The page being edited put into the site as it is now. */
-  const commit = () => { if (!site) return; const src = output(); S!.put(site, ctx!.rel, src); dirty = false; };
+  /* (a captured page is written again only when it was changed: looking at it leaves it, and its file, as it was) */
+  const commit = () => { if (!site || (site.web && !dirty)) return; const src = output(); S!.put(site, ctx!.rel, src); dirty = false; };
+  /** Takes the next page out of the site's one file, with what it uses. */
+  const fetchPage = async (rel: string) => { if (!site?.web) return true; try { await (await import('./brickweb/edit')).ensure(site, rel); return true; } catch { toast(t('{name} could not be read.', { name: rel }), 'bad'); return false; } };
   /** Another page of the site in the Studio (this one kept first). */
   async function goTo(rel: string) {
     if (!site) return;
     try { commit(); } catch (e) { toast(t('The page could not be put together: {reason}', { reason: (e as Error).message }), 'bad'); return; }
+    if (!await fetchPage(rel)) return;
     unsavedElsewhere.delete(unsaved); watch.disconnect(); clearTimeout(checkTimer);
     try { editor.destroy(); } catch { /* replaced anyway */ }
     /* (a fresh window: this one's listeners go with it) */
@@ -452,6 +474,7 @@ async function edit(el: HTMLElement, page: Page, ctx?: SiteCtx) {
     await edit(fresh, { name: rel, src: S!.textOf(site, rel) ?? '' }, { site, rel });
   }
   async function saveSite(src: string): Promise<boolean> {
+    if (site!.web) return saveOneFile(false);
     S!.put(site!, ctx!.rel, src); dirty = false;
     if (!S!.isDesktop()) {
       const { download } = await import('../app/dom');
@@ -481,6 +504,17 @@ async function edit(el: HTMLElement, page: Page, ctx?: SiteCtx) {
     try { const n = await S!.writeSite(site!); toast(n ? tn(n, 'Saved {n} file of {site}.', 'Saved {n} files of {site}.', { site: site!.name }) : t('Nothing to save.')); return true; }
     catch (e) { toast(t('Not saved: {reason}', { reason: String((e as Error)?.message ?? e) }), 'bad'); return false; }
   }
+  /** The website saved as one file: a new version in the file it came from, or (`pack`) a file made of a folder's site. */
+  async function saveOneFile(pack: boolean): Promise<boolean> {
+    const E = await import('./brickweb/edit'), native = await import('../app/native');
+    try {
+      commit();
+      if (!pack && !site!.changed.size && !site!.web!.gone.size) { toast(t('Nothing to save.')); return true; }
+      const ok = await E.saveWeb(site!);
+      if (ok) toast(t('Saved {name}.', { name: site!.name }));
+      return ok;
+    } catch (e) { toast(native.changedElsewhere(e) ? t('{name} was changed by another program after it was opened here, so it was not saved over.', { name: site!.name }) : t('Not saved: {reason}', { reason: native.fromDesktop(e) }), 'bad'); return false; }
+  }
   async function inBrowser() {
     if (!site) return;
     try { commit(); } catch (e) { toast(t('The page could not be put together: {reason}', { reason: (e as Error).message }), 'bad'); return; }
@@ -497,36 +531,39 @@ async function edit(el: HTMLElement, page: Page, ctx?: SiteCtx) {
   function paintPages() {
     const box = el.querySelector<HTMLElement>('.wspages'); if (!box || !site) return;
     const pages = S!.pagesOf(site);
-    box.innerHTML = `<ul class="wsplist">${pages.map(p => `<li><button class="wspage press${p === ctx!.rel ? ' on' : ''}" data-page="${esc(p)}" ${p === ctx!.rel ? 'aria-current="page"' : ''}>${ic('<path d="M7 3h7l4 4v14H7zM14 3v4h4"/>')}<span><b>${esc(S!.titleOf(S!.textOf(site, p) ?? '', p))}</b><small>${esc(p)}</small></span></button>
-      <button class="rb press" data-rename="${esc(p)}" title="${esc(t('Rename'))}" aria-label="${esc(t('Rename'))}">${ic('<path d="m4 20 4-1L19 8a2.1 2.1 0 0 0-3-3L5 16z"/>')}</button>${p === 'index.html' ? '' : `<button class="rb press" data-unpage="${esc(p)}" title="${esc(t('Remove page'))}" aria-label="${esc(t('Remove page'))}">${ic('<path d="M5 7h14M10 7V4h4v3M7 7l1 13h8l1-13"/>')}</button>`}</li>`).join('')}</ul>
-      <form class="wsaddpage"><b>${esc(t('Add a page'))}</b><input name="title" required maxlength="60" placeholder="${esc(t('Our team'))}" aria-label="${esc(t('Page name'))}"><select name="layout" aria-label="${esc(t('Layout'))}">${LAYOUTS(t).map(l => `<option value="${l.id}">${esc(l.name)}</option>`).join('')}</select><button class="secondary press">${esc(t('Add page'))}</button></form>`;
+    box.innerHTML = `<ul class="wsplist">${pages.map(p => `<li><button class="wspage press${p === ctx!.rel ? ' on' : ''}" data-page="${esc(p)}" ${p === ctx!.rel ? 'aria-current="page"' : ''}>${ic('<path d="M7 3h7l4 4v14H7zM14 3v4h4"/>')}<span><b>${esc(S!.nameOf(site, p))}</b><small>${esc(p)}</small></span></button>
+      <button class="rb press" data-rename="${esc(p)}" title="${esc(t('Rename'))}" aria-label="${esc(t('Rename'))}">${ic('<path d="m4 20 4-1L19 8a2.1 2.1 0 0 0-3-3L5 16z"/>')}</button>${p === (site.web?.a.manifest.start ?? 'index.html') ? '' : `<button class="rb press" data-unpage="${esc(p)}" title="${esc(t('Remove page'))}" aria-label="${esc(t('Remove page'))}">${ic('<path d="M5 7h14M10 7V4h4v3M7 7l1 13h8l1-13"/>')}</button>`}</li>`).join('')}</ul>
+      <form class="wsaddpage"><b>${esc(t('Add a page'))}</b><input name="title" required maxlength="60" placeholder="${esc(t('Our team'))}" aria-label="${esc(t('Page name'))}">${site.web ? `<p class="hint">${esc(t('It starts as a copy of the page shown.'))}</p>` : `<select name="layout" aria-label="${esc(t('Layout'))}">${LAYOUTS(t).map(l => `<option value="${l.id}">${esc(l.name)}</option>`).join('')}</select>`}<button class="secondary press">${esc(t('Add page'))}</button></form>`;
     box.onclick = async e => {
       const b = (e.target as HTMLElement).closest<HTMLElement>('[data-page],[data-rename],[data-unpage]'); if (!b) return;
       if (b.dataset.page && b.dataset.page !== ctx!.rel) await goTo(b.dataset.page);
       if (b.dataset.rename) {
         const { askText } = await import('../app/form');
-        const was = S!.titleOf(S!.textOf(site, b.dataset.rename) ?? '', b.dataset.rename);
+        const was = S!.nameOf(site, b.dataset.rename);
         const now = (await askText(t('The page’s name, as the menu shows it'), was))?.trim(); if (!now || now === was) return;
         try { commit(); } catch { return; }
+        /* (one still in the site's file is taken out of it) */
+        if (S!.textOf(site, b.dataset.rename) === null) { try { site.files.set(b.dataset.rename, await site.web!.a.read(site.web!.a.index.files.get(b.dataset.rename)!)); } catch { return; } }
         const html = S!.textOf(site, b.dataset.rename)!;
-        S!.put(site, b.dataset.rename, /<title[^>]*>[\s\S]*?<\/title>/i.test(html) ? html.replace(/(<title[^>]*>)[\s\S]*?(<\/title>)/i, (_m, a, z) => `${a}${esc(now)} — ${esc(site.name)}${z}`) : html.replace(/<\/head>/i, `<title>${esc(now)}</title></head>`));
+        S!.put(site, b.dataset.rename, /<title[^>]*>[\s\S]*?<\/title>/i.test(html) ? html.replace(/(<title[^>]*>)[\s\S]*?(<\/title>)/i, (_m, a, z) => `${a}${esc(now)}${site.web ? '' : ` — ${esc(site.name)}`}${z}`) : html.replace(/<\/head>/i, `<title>${esc(now)}</title></head>`));
         S!.syncMenus(site); await reopen(ctx!.rel);
       }
       if (b.dataset.unpage) {
         const { ask } = await import('../app/form');
         if (!await ask(t('Remove {name} from the site? Its links in the menu go too.', { name: b.dataset.unpage }))) return;
         try { commit(); } catch { return; }
-        site.files.delete(b.dataset.unpage); site.changed.delete(b.dataset.unpage);
+        site.files.delete(b.dataset.unpage); site.changed.delete(b.dataset.unpage); site.web?.gone.add(b.dataset.unpage);
         S!.syncMenus(site);
         if (site.dir) toast(t('{name} is out of the site. The file stays in the folder until you delete it.', { name: b.dataset.unpage }));
-        await reopen(b.dataset.unpage === ctx!.rel ? 'index.html' : ctx!.rel);
+        await reopen(b.dataset.unpage === ctx!.rel ? site.web?.a.manifest.start ?? 'index.html' : ctx!.rel);
       }
     };
     box.querySelector<HTMLFormElement>('.wsaddpage')!.onsubmit = async e => {
       e.preventDefault();
-      const f = e.target as HTMLFormElement, title = (f.elements.namedItem('title') as HTMLInputElement).value.trim(), layout = (f.elements.namedItem('layout') as HTMLSelectElement).value;
+      const f = e.target as HTMLFormElement, title = (f.elements.namedItem('title') as HTMLInputElement).value.trim(), layout = (f.elements.namedItem('layout') as HTMLSelectElement | null)?.value ?? '';
       if (!title) return;
       try { commit(); } catch { return; }
+      if (site.web) { await reopen((await import('./brickweb/edit')).copyPage(site, ctx!.rel, S!.fileName(site, title), title)); return; }
       const rel = S!.fileName(site, title);
       S!.put(site, rel, S!.pageFrom(layout, title, site.name, t, lang, site.files.has('contact.html')));
       S!.syncMenus(site);
@@ -535,6 +572,7 @@ async function edit(el: HTMLElement, page: Page, ctx?: SiteCtx) {
   }
   /** The site after a change to its pages: the page shown again (its menu may have changed too). */
   async function reopen(rel: string) {
+    if (!await fetchPage(rel)) return;
     dirty = false;
     unsavedElsewhere.delete(unsaved); watch.disconnect(); clearTimeout(checkTimer);
     try { editor.destroy(); } catch { /* replaced anyway */ }
@@ -678,6 +716,7 @@ async function edit(el: HTMLElement, page: Page, ctx?: SiteCtx) {
     const managed = same && cssTyped === null ? null : changed.join('\n') || (original.managed ? '' : null);
     let out = rebuild(original, body, { managed, ...(cssTyped !== null && original.styles.length ? { all: cssTyped } : {}) });
     /* saved as UTF-8, so the page says so */
+    out = putMotion(out, tracks);
     if (page.enc && page.enc !== 'utf-8') out = out.replace(/(<meta\b[^>]*charset\s*=\s*["']?)[\w-]+/i, '$1utf-8');
     return out;
   };
@@ -710,7 +749,7 @@ async function edit(el: HTMLElement, page: Page, ctx?: SiteCtx) {
 
   const close = async (ask = true) => {
     finishTyping();
-    if ((dirty || site?.changed.size) && ask) {
+    if ((dirty || site?.changed.size || site?.web?.gone.size) && ask) {
       const { ask: question } = await import('../app/form');
       if (!await question(t('Close {name} without saving your changes?', { name: site ? site.name : name }))) return;
     }
@@ -727,6 +766,8 @@ async function edit(el: HTMLElement, page: Page, ctx?: SiteCtx) {
     if (b.dataset.right) { showTab('right', b.dataset.right); return; }
     const w = b.dataset.w;
     if (w === 'close') await close();
+    /* (a copy: the site stays its folder's, and what is unsaved there stays so) */
+    if (w === 'pack') { try { commit(); } catch { /* said by the save below */ } const keep = [...site!.changed]; await saveOneFile(true); for (const k of keep) site!.changed.add(k); }
     if (w === 'undo') editor.UndoManager.undo();
     if (w === 'redo') editor.UndoManager.redo();
     if (w === 'save' || w === 'saveas') await save(w === 'saveas');
@@ -764,6 +805,7 @@ async function edit(el: HTMLElement, page: Page, ctx?: SiteCtx) {
       toast(t('{file} is the app. Keep it in the same folder as this page: the page shows it from there.', { file: name }), 'ok');
     } } }));
     if (w === 'values') void import('./live-values').then(m => m.valuesMenu(editor, el.querySelector<HTMLElement>('[data-w="values"]')!));
+    if (w === 'motion') { const host = el.querySelector<HTMLElement>('.wsmotion')!; if (host.hidden) shut = openTimeline(editor, host, tracks, () => { dirty = true; }); else shut(); }
     if (w === 'code') code();
     if (w === 'assets') await addAssets();
     if (w === 'folder') await addAssets(true);
