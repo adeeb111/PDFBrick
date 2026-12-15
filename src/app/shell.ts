@@ -4,11 +4,11 @@ import { esc, $, readFiles, toast, redrawStrip } from './dom';
 import { icons } from '../ui/icons';
 import { saveShortcut } from './save-keys';
 import { openFiles, switchDoc, closeDoc, saveActive, restoreRecovered, discardRecovered, dropCopies } from './actions';
-import { mountHome, unmountHome, updateHome } from '../workspaces/home';
+import { mountHome, unmountHome, updateHome, resetZoom } from '../workspaces/home';
 import { mountToolbox, updateToolbox } from '../workspaces/toolbox';
 import { mountPlaceholder } from '../workspaces/placeholder';
 import { drawings } from '../draw/store';
-import { runSearch, stepHit, followFile } from '../search/search';
+import { runSearch, stepHit, followFile, closeSearch } from '../search/search';
 import { mountStart } from './start';
 import { ask, askUnsaved } from './form';
 import { pins } from './pins';
@@ -125,7 +125,7 @@ function labelShell(app: HTMLElement) {
   set('[data-act="readmode"] .rmlabel', { text: t('Read') });
   set('[data-act="suggest"] .sglabel', { text: t('Ask') });
   set('[data-act="suggest"]', { title: t('Ask PDFBrick: questions, summaries and suggestions for what you are doing ({key})', { key: 'Ctrl+.' }) });
-  set('#q', { placeholder: t('Search tools, files and text'), 'aria-label': t('Search tools, files and the text of open files') });
+  set('#q', { placeholder: t('Search tools, files and text'), 'aria-label': t('Search tools, files and the text of open files'), title: t('Search tools, files and the text of open files') });
   const folders = t('Search folders on this PC ({key})', { key: 'Ctrl+Shift+F' }), term = t('Terminal ({key})', { key: 'Ctrl+`' });
   set('[data-act="folders"]', { 'aria-label': folders, title: folders });
   set('[data-act="terminal"]', { 'aria-label': term, title: term });
@@ -224,7 +224,7 @@ export function mountShell(app: HTMLElement) {
       if (q.value === state.search.query && state.search.hits.length && state.search.scope === null) stepHit(e.shiftKey ? -1 : 1);
       else { state.search.query = q.value; state.search.scope = null; if (state.workspace !== 'home' || state.atStart) { state.workspace = 'home'; state.atStart = false; refresh('chrome', 'workspace', 'doc'); } void runSearch(); }
     }
-    if (e.key === 'Escape') { state.search.open = false; state.search.hits = []; q.blur(); refresh('search', 'pages'); }
+    if (e.key === 'Escape') { closeSearch(); q.blur(); }
   });
 
   app.addEventListener('contextmenu', e => {
@@ -246,8 +246,9 @@ export function mountShell(app: HTMLElement) {
   });
 
   // Drop PDFs anywhere in the window to open them. While files are over the window, every drop box lights up.
-  void import('../ui/drop').then(d => d.wireDropBoxes());
-  const over = (on: boolean) => void import('../ui/drop').then(d => d.filesOver(on));
+  // A page picture dragged to a new place in Organize is not a file dropped (it once opened as a picture in a new tab).
+  void import('../ui/drop').then(d => { d.wireDropBoxes(); d.watchInsideDrags(); });
+  const over = (on: boolean) => void import('../ui/drop').then(d => d.filesOver(on && !d.insideDrag()));
   app.addEventListener('dragenter', e => { if (e.dataTransfer?.types.includes('Files')) over(true); });
   app.addEventListener('dragleave', e => { if (!e.relatedTarget) over(false); });
   app.addEventListener('dragover', e => { if (e.dataTransfer?.types.includes('Files')) e.preventDefault(); });
@@ -258,6 +259,7 @@ export function mountShell(app: HTMLElement) {
     // taken now: the browser empties the drop's data once this handler has returned (at the first await)
     const all = [...e.dataTransfer.files];
     const entries = [...e.dataTransfer.items ?? []].filter(i => i.kind === 'file').map(i => i.webkitGetAsEntry?.() ?? null);
+    if ((await import('../ui/drop')).insideDrag()) return;
     /* without the entries (an older web view), a folder shows as a file with no type, no extension and size 0 or 4096 */
     const folders = all.filter((f, i) => entries.length ? entries[i]?.isDirectory : !f.type && !/\.[^.]+$/.test(f.name) && (f.size === 0 || f.size === 4096));
     const dropped = all.filter(f => !folders.includes(f));
@@ -310,6 +312,10 @@ export function mountShell(app: HTMLElement) {
     else if (mod && !typing && e.key.toLowerCase() === 'z' && docShown) { e.preventDefault(); e.shiftKey ? controller.redo(state.activeDoc!) : controller.undo(state.activeDoc!); }
     else if (mod && !typing && e.key.toLowerCase() === 'y' && docShown) { e.preventDefault(); controller.redo(state.activeDoc!); }
     else if (mod && !typing && (e.key === '=' || e.key === '+' || e.key === '-') && state.workspace === 'home') { e.preventDefault(); document.querySelector<HTMLElement>(e.key === '-' ? '[data-act="zoom-out"]' : '[data-act="zoom-in"]')?.click(); }
+    /* Ctrl+0 puts the pages back at 100%, as in other apps (the number on the zoom buttons) */
+    else if (mod && !e.shiftKey && !e.altKey && (e.key === '0' || e.code === 'Digit0' || e.code === 'Numpad0') && state.workspace === 'home' && docShown) { e.preventDefault(); resetZoom(); }
+    /* the search results close with Escape wherever the focus is (the page, the list of hits), as the panel says */
+    else if (e.key === 'Escape' && state.search.open && state.workspace === 'home' && !state.atStart) closeSearch();
     else if (e.ctrlKey && e.code === 'Backquote') { e.preventDefault(); void import('../terminal/terminal').then(m => m.toggleTerminal()); }
     // F11: the same full screen as the reading view's button (title and status bars hidden); Escape or F11 leaves it
     else if (e.key === 'F11' && !mod && !e.altKey) { e.preventDefault(); void import('./reader').then(m => m.toggleFullscreen()); }
@@ -418,10 +424,12 @@ async function listenForDrops(app: HTMLElement) {
   const n = await import('./native');
   if (!n.isTauri()) return;
   const { getCurrentWebview } = await import('@tauri-apps/api/webview');
-  const { filesOver } = await import('../ui/drop');
+  const { filesOver, insideDrag } = await import('../ui/drop');
   const zone = (on: boolean) => { app.querySelector('.dropzone')?.classList.toggle('over', on); filesOver(on); };
   await getCurrentWebview().onDragDropEvent(async e => {
     const p = e.payload;
+    /* (a drag that began in the window, such as a page picture moved in Organize, opens nothing) */
+    if (insideDrag()) { zone(false); return; }
     if (p.type === 'enter' || p.type === 'over') { zone(true); return; }
     zone(false);
     /* (a file dropped on Notes opens over it, as one chosen in Open does) */
@@ -653,12 +661,16 @@ function renderStatus(app: HTMLElement) {
   const s = $('.status', app)!;
   const id = state.activeDoc;
   if (!id) { s.innerHTML = `<span>${esc(t('No file open'))}</span>`; return; }
+  /* the start screen is not a file: another tab's page, zoom and unsaved changes are not shown under it */
+  if (state.atStart && state.workspace === 'home') { s.innerHTML = ''; return; }
   const rev = controller.current(id);
+  /* the file as it was opened is named in the language chosen now, not the one it was opened in */
+  const label = rev.id === controller.get(id).openedRevisionId ? t('Opened') : rev.label;
   const dirty = controller.isDirty(id) || drawings.isDirty(id);
   const sel = state.selection.length > 1 ? `<span>${esc(tn(state.selection.length, '{n} page selected', '{n} pages selected'))}</span>` : '';
   const hits = state.search.open && state.search.running ? `<span>${esc(t('Searching…'))}</span>` : state.search.open && state.search.hits.length ? `<span>${esc(tn(state.search.hits.length, '{at} of {n} hit', '{at} of {n} hits', { at: state.search.active + 1 }))}</span>` : '';
   s.innerHTML = `<span>${esc(t('Page {page} of {pages}', { page: state.currentPage + 1, pages: rev.pageCount }))}</span><span>${Math.round(state.zoom * 100)}%</span>${sel}${hits}
-    <div class="spacer"></div><button class="tbadge press" data-tbadge hidden></button><span>${esc(rev.label)}</span>
+    <div class="spacer"></div><button class="tbadge press" data-tbadge hidden></button><span>${esc(label)}</span>
     ${dirty ? `<span>${esc(t('Unsaved changes'))}</span>` : `<span class="ok">${icons.check.replace('class="ico"', 'class="ico sm"')}${esc(t('Saved'))}</span>`}`;
   /* the file's own tests, when it has some: how many pass, a click away from Before sending (read only for a file that
      names them, so most files cost nothing here) */

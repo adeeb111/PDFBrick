@@ -156,7 +156,7 @@ export async function openOffice(f: { name: string; bytes: Uint8Array; shown?: s
   const found = /\.(docx|pptx|xlsx|xlsm)$/i.test(f.name) ? officeLosses(f.name, f.bytes) : [];
   /* a file with macros named .docx or .xlsx (a .docm or .xlsm renamed) is not: a .docx with macros inside is refused */
   const repack = /\.(docx|xlsx|pptx)$/i.test(shown) && /\.(docx|xlsx|pptx)$/i.test(f.name) && !found.includes(t('macros'));
-  const { lost, kept } = repack ? keptOnSave(shown, found) : { lost: found, kept: [] as string[] };
+  const { lost, kept } = repack ? keptOnSave(shown, found, f.bytes) : { lost: found, kept: [] as string[] };
   const P = await import('../formats/passport');
   const rep = P.newPassport({ ...f, name: shown }, /\.docx$/i.test(f.name) ? t('Word document') : /\.pptx$/i.test(f.name) ? t('PowerPoint presentation') : /\.(xlsx|xlsm)$/i.test(f.name) ? t('Excel workbook') : /\.(md|markdown)$/i.test(f.name) ? t('Markdown text') : /\.json$/i.test(f.name) ? t('JSON data') : t('Table (CSV or TSV)'));
   rep.into = /\.(docx|md|markdown)$/i.test(f.name) ? t('A Write document') : /\.pptx$/i.test(f.name) ? t('Slides') : t('Sheets');
@@ -207,7 +207,9 @@ export async function openOffice(f: { name: string; bytes: Uint8Array; shown?: s
       (await import('./losses')).rememberSheetLosses(f.bytes, lost);
       // a CSV or TSV is read in the reader worker: a big one shows its progress and can be stopped
       const table = /\.(csv|tsv)$/i.test(f.name) ? await inWorker('table', f) : undefined;
-      if (!(await import('./sheet')).openSheet(f, undefined, { table, origin: kind === 'xlsx' ? origin : undefined, repack })) rep.failed = t('it could not be read');
+      /* a CSV or TSV opened from disk is saved back into it by Save (this sheet's values, in the file's own shape) */
+      const csv = table && f.path && /\.(csv|tsv)$/i.test(f.path) && /\.(csv|tsv)$/i.test(shown) ? { path: f.path, stamp: f.stamp } : undefined;
+      if (!(await import('./sheet')).openSheet(f, undefined, { table, origin: kind === 'xlsx' ? origin : undefined, repack, csv })) rep.failed = t('it could not be read');
     }
     // what the file had that is not kept is said once it has opened, never for a file that failed
     if (lost.length && !rep.failed) setTimeout(() => toast(lossNote(shown, lost), 'bad'), 400);

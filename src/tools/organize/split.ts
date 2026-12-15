@@ -11,8 +11,9 @@ export async function run(ctx: ToolContext) {
   if (rev.pageCount < 2) { ctx.toast(t('This file has only one page.'), 'bad'); return; }
   const v = await ctx.form('Split PDF', [
     { k: 'select', id: 'how', label: 'Split', value: 'count', options: [['count', 'Every few pages'], ['size', 'Into files under a size'], ['blank', 'At blank separator pages (left out)']] },
-    { k: 'number', id: 'every', label: 'Pages per file (every few pages)', value: 1, min: 1, max: rev.pageCount - 1 },
-    { k: 'number', id: 'mb', label: 'Largest file (under a size)', value: 10, min: 0.5, max: 500, step: 0.5, unit: 'MB' },
+    /* only the box for the way chosen shows */
+    { k: 'number', id: 'every', label: 'Pages per file (every few pages)', value: 1, min: 1, max: rev.pageCount - 1, when: { id: 'how', is: ['count'] } },
+    { k: 'number', id: 'mb', label: 'Largest file (under a size)', value: 10, min: 0.5, max: 500, step: 0.5, unit: 'MB', when: { id: 'how', is: ['size'] } },
   ], 'Split');
   if (!v) return;
   const M = await import('../../core/pages-more');

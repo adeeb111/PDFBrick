@@ -684,7 +684,7 @@ test files. They didn't happen with fewer files or shorter conversations.
 - **PDFBrick's side:** the index was slow because of how PDFBrick wrote its word list on a busy PC; that is fixed
   (index version 3, 311491b1), so this is rarer now, but any host can be slow.
 
-## MB-36. "how much tax did I pay in 2023" quotes a blank TD1 form, not the 2023 tax slip (fixed in 935577b)
+## MB-36. "how much tax did I pay in 2023" quotes a blank TD1 form, not the 2023 tax slip (fixed in 935577b for the repro; still seen at 59b6757 on the real folders)
 
 - **What I asked:** "how much tax did I pay in 2023", in the installed app (MindBot `d77814d`, PDFBrick `84e8fa22`)
   over the owner's real folders (3,716 files). `COMBINED_TAX_2023_v_0.pdf` is read and in the index (Your files shows
@@ -697,6 +697,9 @@ test files. They didn't happen with fewer files or shorter conversations.
   that have the most words asked, at most 40,000 letters a file (ask-docs.ts `withWords`); both files are among them.
 - **Minimal repro:** a host whose `index.around()` gives a TD1 form ("tax", "income", no amount) and a 2023 slip
   ("tax", "2023", "income tax deducted 1,234.56"); ask "how much tax did I pay in 2023".
+- **Seen again at `59b6757`** (PDFBrick `dc2f5a99`, installed, same 3,716 real files, 2026-12-14 21:20): the same
+  answer, "Inferred: Protected B when completed. Filling out Form TD1…". `COMBINED_TAX_2023_v_0.pdf` is read and
+  indexed; its name carries the year. Whatever 935577b keys on, the real slip does not reach it.
 
 ## MB-37. "which files are bills" names one file; Your files has 7 under Bills (fixed in 935577b)
 
@@ -707,6 +710,42 @@ test files. They didn't happen with fewer files or shorter conversations.
 - **Cause:** not known yet. Part of the files were still being read after the index was converted, so some had no
   facts yet; the 7 in Bills had been read.
 - **Minimal repro:** a host whose `index.facts()` gives three files with `kind: 'bill'` and names that do not say bill.
+
+## MB-38. "Can I have a pet?" about the open lease answers its title, marked Quoted and Verified
+
+- **What I asked:** "Can I have a pet?", with lease-summary.pdf open in PDFBrick (dev-1.1 `7ae3c515`, MindBot
+  `59b6757`); its page 1 has the line "Pets: one cat allowed". Found by a black-box tester, twice.
+- **What MindBot did:** "Apartment Lease Summary.", labelled "Quoted from your files" and "Verified".
+- **What it should do:** quote "Pets: one cat allowed" (page 1). "pet" should reach "Pets" (a plural, and the line's
+  label); a title line that shares no word with the question is not an answer, and is never "Verified".
+- **Cause:** not known yet. PDFBrick hands the open file with its page text (attached, units per page).
+- **Minimal repro:** a host with one attached document whose page 1 is "Apartment Lease Summary\nRent: 1,650.00 a
+  month\nPets: one cat allowed"; ask "Can I have a pet?".
+
+## MB-39 (request). Check grammar without a model: an offline grammar and punctuation check
+
+- **What I asked:** the owner (2026-12-14): Ask's "Check grammar" needs a model today ("Writing needs a model…"); with
+  none, nothing checks grammar, only the web view's spelling underlines.
+- **What MindBot does:** nothing for grammar; PDFBrick sends the text to a model with "Correct the spelling, grammar
+  and punctuation of the text, and change nothing else" (src/ai/assistant.ts).
+- **What it should do:** a fully offline check MindBot can run on a piece of text, returning suggested changes (span,
+  replacement, a short reason), never rewriting on its own: doubled words, a/an, capital after a full stop, spaces
+  around punctuation, common confusions (its/it's, their/there, then/than), agreement where it is certain, and
+  spelling in the text's language. English first; the other app languages (fr, es, ar, bn, zh) as it can.
+- **How PDFBrick would use it:** "Check grammar" with no model chosen asks MindBot, shows the suggestions one by one
+  (accept, skip), and says it is a basic offline check; with a model it stays as now.
+
+## MB-40. "What is the total on the … invoice?" lists the file but gives no total when it reads "Total CA$482.50"
+
+- **What I asked:** "What is the total on the Maple Plumbing invoice?", with a made-up invoice whose line reads
+  "Total CA$482.50" (in a tab or indexed alike; MindBot `59b6757`). Found while testing Ask's open tabs (PDFBrick,
+  2026-12-14).
+- **What MindBot did:** listed the invoice as the file, with no total. The same invoice worded "Total due: 482.50 CAD"
+  answers CA$482.50.
+- **What it should do:** read a currency written with its code or symbol before the amount (CA$, US$, C$, €, £) as the
+  total's amount.
+- **Minimal repro:** one document "Maple Plumbing\nInvoice 1042\nTotal CA$482.50"; ask "what is the total on the Maple
+  Plumbing invoice?".
 
 ## Seen again at `31472da`: earlier bugs in new forms
 

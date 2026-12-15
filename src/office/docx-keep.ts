@@ -103,6 +103,19 @@ function withKids(base: string, from: string | undefined, names: string[], order
   return make(base, keep.map((k, i) => [k, i] as const).sort((a, b) => at(a[0]) - at(b[0]) || a[1] - b[1]).map(([k]) => k));
 }
 
+/* Word's Table Style Options (tblLook): each by its own attribute, or by its bit in the older w:val */
+const LOOK = { firstRow: 0x20, lastRow: 0x40, firstColumn: 0x80, lastColumn: 0x100, noHBand: 0x200, noVBand: 0x400 } as const;
+export type TableLook = Record<keyof typeof LOOK, boolean>;
+/** The options a tblLook sets: an attribute wins over the w:val bits, as in Word. */
+export function lookOf(get: (name: string) => string | null): TableLook {
+  const bits = parseInt(get('val') ?? '', 16) || 0;
+  return Object.fromEntries((Object.keys(LOOK) as (keyof typeof LOOK)[]).map(k => { const v = get(k); return [k, v === null ? !!(bits & LOOK[k]) : /^(1|true|on)$/i.test(v)]; })) as TableLook;
+}
+/** A tblLook with these options, written both ways (Word 2007 reads only w:val). */
+export const lookXml = (l: TableLook) => `<w:tblLook w:val="${(Object.keys(LOOK) as (keyof typeof LOOK)[]).reduce((n, k) => n | (l[k] ? LOOK[k] : 0), 0).toString(16).toUpperCase().padStart(4, '0')}"${(Object.keys(LOOK) as (keyof typeof LOOK)[]).map(k => ` w:${k}="${l[k] ? 1 : 0}"`).join('')}/>`;
+/* the options of a tblLook as text */
+const lookIn = (xml: string) => lookOf(n => new RegExp(`\\bw:${n}="([^"]*)"`).exec(xml)?.[1] ?? null);
+
 const TBLPR = ['w:tblStyle', 'w:tblpPr', 'w:tblOverlap', 'w:bidiVisual', 'w:tblStyleRowBandSize', 'w:tblStyleColBandSize', 'w:tblW', 'w:jc', 'w:tblCellSpacing', 'w:tblInd', 'w:tblBorders', 'w:shd', 'w:tblLayout', 'w:tblCellMar', 'w:tblLook', 'w:tblCaption', 'w:tblDescription', 'w:tblPrChange'];
 const TRPR = ['w:cnfStyle', 'w:divId', 'w:gridBefore', 'w:gridAfter', 'w:wBefore', 'w:wAfter', 'w:cantSplit', 'w:trHeight', 'w:tblHeader', 'w:tblCellSpacing', 'w:jc', 'w:hidden', 'w:ins', 'w:del', 'w:trPrChange'];
 const TCPR = ['w:cnfStyle', 'w:tcW', 'w:gridSpan', 'w:hMerge', 'w:vMerge', 'w:tcBorders', 'w:shd', 'w:noWrap', 'w:tcMar', 'w:textDirection', 'w:tcFitText', 'w:vAlign', 'w:hideMark', 'w:headers', 'w:cellIns', 'w:cellDel', 'w:cellMerge', 'w:tcPrChange'];
@@ -176,7 +189,11 @@ export function restoreTable(fresh: string, orig: string | undefined, same: Pics
       /* (its width and fitting as Word wrote them, unless fitting to contents was turned on or off here) */
       /* (another style chosen here: the table's own borders and fill go with the old one) */
       const styleOf = (pr: string) => /\bw:val="([^"]*)"/.exec(kid(pr, 'w:tblStyle') ?? '')?.[1] ?? '';
-      return withKids(oPr, k, [...(autoOf(oPr) === autoOf(k) ? ['w:tblStyle'] : ['w:tblStyle', 'w:tblW', 'w:tblLayout']), ...(styleOf(oPr) === styleOf(k) ? [] : ['w:tblBorders', 'w:shd'])], TBLPR);
+      /* (the heading row and banding as set here, Word's other style options as it wrote them) */
+      const oLook = kid(oPr, 'w:tblLook'), fLook = kid(k, 'w:tblLook');
+      const look = fLook && oLook ? lookXml({ ...lookIn(oLook), firstRow: lookIn(fLook).firstRow, noHBand: lookIn(fLook).noHBand }) : fLook;
+      const kk = look && look !== fLook ? k.replace(fLook!, look) : k;
+      return withKids(oPr, kk, [...(autoOf(oPr) === autoOf(k) ? ['w:tblStyle'] : ['w:tblStyle', 'w:tblW', 'w:tblLayout']), ...(styleOf(oPr) === styleOf(k) ? [] : ['w:tblBorders', 'w:shd']), ...(look ? ['w:tblLook'] : [])], TBLPR);
     }
     /* the columns as Word wrote them while they are as many and about as wide (no more than rounding apart) */
     if (nameOf(k) === 'w:tblGrid') return sameGrid ? oGrid! : k;

@@ -680,6 +680,7 @@
   "Click text on the page to change it": "Cliquez sur du texte de la page pour le modifier",
   "Click the <b>Install</b> icon at the right end of the address bar, or open the browser's menu and choose <b>Install PDFBrick</b>.": "Cliquez sur l'icône <b>Installer</b> à droite de la barre d'adresse, ou ouvrez le menu du navigateur et choisissez <b>Installer PDFBrick</b>.",
   "Click to add a title": "Cliquez pour ajouter un titre",
+  "Click to add notes": "Cliquez pour ajouter des notes",
   "Click to change this text": "Cliquez pour modifier ce texte",
   "Click to open; double-click to rename": "Cliquer pour ouvrir ; double-cliquer pour renommer",
   "Clickable presentation": "Présentation cliquable",
@@ -701,7 +702,6 @@
   "Close without saving": "Fermer sans enregistrer",
   "Close without saving the changes?": "Fermer sans enregistrer les modifications ?",
   "Close {name}": "Fermer {name}",
-  "Close {name} without saving? Use Save as to keep it.": "Fermer {name} sans enregistrer ? Utilisez Enregistrer sous pour le conserver.",
   "Closing balance": "Solde de clôture",
   "Cloud": "Nuage",
   "Code": "Code",
@@ -9999,5 +9999,11 @@
     "one": "{n} heure de lecture",
     "many": "{n} heures de lecture",
     "other": "{n} heures de lecture"
-  }
+  },
+  "the other sheets": "les autres feuilles",
+  "formulas (their results are kept)": "les formules (leurs résultats sont gardés)",
+  "formatting": "la mise en forme",
+  "merged cells": "les cellules fusionnées",
+  "charts and pictures": "les graphiques et les images",
+  "Save over {name}? A CSV or TSV file keeps only the values of one sheet, so {things} will be left out. Save as keeps everything as an Excel file.": "Enregistrer par-dessus {name} ? Un fichier CSV ou TSV ne garde que les valeurs d’une feuille : {things} ne seront pas gardés. Enregistrer sous garde tout dans un fichier Excel."
 }

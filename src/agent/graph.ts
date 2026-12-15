@@ -110,7 +110,7 @@ export function staleWhy(p: Pin, docs: Doc[], g: Graph | null = graph()): { why:
   if (!p.cites.length) return null;
   const by = new Map(docs.map(d => [d.path, d]));
   for (const c of p.cites) {
-    if (c.path.startsWith('pack:') || c.path.startsWith('open:')) continue;
+    if (c.path.startsWith('pack:') || c.path.startsWith('open:') || c.path.startsWith('tab:')) continue;
     const d = by.get(c.path);
     if (!d) return { why: 'gone', name: c.name };
     if ((d.modified ?? 0) > p.at) return { why: 'changed', name: c.name };

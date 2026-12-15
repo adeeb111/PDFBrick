@@ -271,7 +271,7 @@ async function draw(page: HTMLElement) {
     const known = await F.knownFolders();
     page.innerHTML = `${head}</div>
       <form class="yffirst" data-yffirst><p>${esc(t('Choose folders to sort. PDFBrick reads them on this PC, puts each file in a category, and keeps them up to date.'))}</p>
-        ${known.map(k => `<label class="yfpick"><input type="checkbox" name="k" value="${esc(k.key)}" checked>${svg(ICONS.folder)}<span><b>${esc(k.key === 'documents' ? t('Documents') : k.key === 'downloads' ? t('Downloads') : t('Desktop'))}</b><small>${esc(k.path)}</small></span></label>`).join('')}
+        ${known.map(k => `<label class="yfpick"><input type="checkbox" name="k" value="${esc(k.key)}">${svg(ICONS.folder)}<span><b>${esc(k.key === 'documents' ? t('Documents') : k.key === 'downloads' ? t('Downloads') : t('Desktop'))}</b><small>${esc(k.path)}</small></span></label>`).join('')}
         <div class="yfbtns"><button class="secondary press" type="button" data-yfadd>${esc(t('Another folder…'))}</button><span class="spacer"></span><button class="primary press" type="submit">${esc(t('Sort these'))}</button></div>
         <p class="hint">${svg('<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/>', 'ico sm')} ${esc(t('Read on this PC only. Nothing leaves it.'))}</p></form>`;
     page.querySelector<HTMLFormElement>('[data-yffirst]')!.addEventListener('submit', async e => {

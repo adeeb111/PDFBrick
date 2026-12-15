@@ -11,13 +11,15 @@ import { pageInk, toPrims, toSvg } from '../draw/display';
 import { emptyPage, uid, type DPage } from '../draw/model';
 import { withoutArt } from '../draw/pdf';
 import { commitDrawings } from '../draw/commit';
+import { isDeck as deckDoc } from '../office/hidden-slides';
+import { notesText, setNotesText } from '../office/speaker-notes';
 import { flowFrame, flowSize } from '../office/flow';
 import { sanitizeHtml } from '../text/sanitize';
 import { defaultFamily, cssStack, installFontFaces } from '../text/fonts';
 import { fontListHtml, showFontsWhenSeen } from './font-menu';
 import * as W from '../text/word';
 import { replaceInPage, findPattern, wordCount } from '../text/replace';
-import { pageLines, lineCopy, knownFamilies, type Line } from '../text/pdf-lines';
+import { pageLines, lineCopy, lineAt, growLine, knownFamilies, type Line } from '../text/pdf-lines';
 import * as I from '../office/slide-items';
 import { phoneTop, wirePhoneTop } from '../ui/phonetop';
 import { rowEnds, ribbonPlain, syncRow } from '../app/onerow';
@@ -32,6 +34,9 @@ const MODE_KEY = 'pdfbrick.edit.mode';
 let pageW = 595, pageH = 842, baseFamily = 'Noto Sans', mode: 'editable' | 'flatten' = (() => { try { return localStorage.getItem(MODE_KEY) === 'flatten' ? 'flatten' : 'editable'; } catch { return 'editable'; } })();
 let pickText = false, selBox: string | null = null, recentFonts: string[] = [];
 const commitTimers = new Map<string, number>();
+/* each box's stored text and that text as the editor gives it back once shown (the browser writes styles and
+   attributes its own way): leaving a box that was only clicked into is no change, so the file stays saved */
+const shownAs = new WeakMap<HTMLElement, { from: string; shown: string }>();
 
 const docId = () => state.activeDoc!;
 /** A Word-style document (one flowing body) rather than a PDF with text boxes. */
@@ -294,12 +299,13 @@ export function mountEdit(el: HTMLElement) {
     </div>
     <div class="body">
       <div class="drawnav"><button class="iconbtn press" data-nav="-1" aria-label="${esc(t('Previous page'))}">${icd('<path d="m15 18-6-6 6-6"/>')}</button><span class="pg"></span><button class="iconbtn press" data-nav="1" aria-label="${esc(t('Next page'))}">${icd('<path d="m9 18 6-6-6-6"/>')}</button></div>
-      <aside class="wnav" hidden aria-label="${esc(t('Navigation'))}"></aside><main class="viewer editstage" tabindex="-1" aria-label="${esc(t('Page'))}"><div class="page editpage"><img alt=""><svg class="ink" xmlns="http://www.w3.org/2000/svg"></svg><div class="frames"></div><div class="picklayer" hidden></div></div></main>
+      <aside class="wnav" hidden aria-label="${esc(t('Navigation'))}"></aside><main class="viewer editstage" tabindex="-1" aria-label="${esc(t('Page'))}"><div class="page editpage"><img alt=""><svg class="ink" xmlns="http://www.w3.org/2000/svg"></svg><div class="frames"></div><div class="picklayer" hidden></div></div><div class="slidenotes" hidden><textarea aria-label="${esc(t('Notes'))}" placeholder="${esc(t('Click to add notes'))}" spellcheck="true"></textarea></div></main>
     </div>
     <div class="pop" hidden></div>`;
   layer = $('.frames', root)!;
   syncRow(document.body);
   svg = $('svg.ink', root) as unknown as SVGSVGElement;
+  wireNotes();
   // with Track my edits on, typing and deleting in the document's text go in as tracked changes
   { const l = layer; void import('../office/track').then(m => { T = m; m.trackEdits(l, () => !!state.activeDoc && !!flowFrame(drawings.page(docId(), 0))?.flow?.track); }); }
   wireRibbon();
@@ -330,6 +336,7 @@ function citeUnderCaret() {
 }
 export function unmountEdit() {
   for (const id of [...commitTimers.keys()]) flush(id);
+  saveNotes();
   document.removeEventListener('selectionchange', updateRibbon);
   document.removeEventListener('selectionchange', citeUnderCaret);
   document.removeEventListener('dblclick', onEqDblClick);
@@ -396,7 +403,10 @@ async function loadPage() {
   $('.drawnav', root)!.toggleAttribute('hidden', docMode());
   root.querySelector<HTMLElement>('[data-cmd="nav"]')!.hidden = !docMode();
   paintNav();
-  root.querySelector<HTMLElement>('[data-cmd="pdftext"]')!.hidden = docMode();
+  /* a slide's words are its own text boxes, typed into as they are: the PDF's text under them is never picked (it
+     would lie over the boxes and take their clicks) */
+  root.querySelector<HTMLElement>('[data-cmd="pdftext"]')!.hidden = docMode() || slides();
+  if (slides() && pickText) { pickText = false; setPressed('pdftext', false); $('.picklayer', root)!.hidden = true; }
   // documents always stay editable; the choice only matters for text boxes on PDFs
   $('[data-g="pdfout"]', root)!.hidden = docMode();
   root.querySelector<HTMLElement>('[data-cmd="textbox"]')!.hidden = docMode();
@@ -442,7 +452,9 @@ function sizeDocument() {
 
 /** Drawing art (and covers) under the text boxes; not interactive here. */
 function paintArt() {
-  const p = page(), s = toSvg(toPrims(I.without({ ...p, frames: [] }, hiddenBoxes)));
+  /* a deck's speaker notes are the presenter's own: shown in the strip under the slide, never on it */
+  const p = page(), s = toSvg(toPrims(I.without({ ...p, frames: [] }, hiddenBoxes), { notes: !slides() }));
+  paintNotes();
   // typing in a text box changes only the box: the art under it is not rebuilt
   if (s === artShown && svg.isConnected && (svg.childElementCount || !s)) return;
   artShown = s; svg.innerHTML = s;
@@ -493,7 +505,7 @@ function renderFrames() {
     // replaced only when nothing typed is waiting to be saved and what it shows is not already the stored text (an
     // undo from the toolbar, or a change made in Inspect ▸ Side by side): otherwise leaving the box would write the
     // old text back over the change
-    if (ed.dataset.src !== f.html && (!ed.contains(document.activeElement) || (!commitTimers.has(f.id) && sanitizeHtml(ed.innerHTML, true) !== f.html))) { ed.innerHTML = f.html; ed.dataset.src = f.html; lockToc(ed); }
+    if (ed.dataset.src !== f.html && (!ed.contains(document.activeElement) || (!commitTimers.has(f.id) && sanitizeHtml(ed.innerHTML, true) !== f.html))) { ed.innerHTML = f.html; ed.dataset.src = f.html; lockToc(ed); shownAs.set(ed, { from: f.html, shown: sanitizeHtml(ed.innerHTML, true) }); }
     else if (ed.dataset.src !== f.html && !commitTimers.has(f.id)) ed.dataset.src = f.html;
   }
   layer.querySelectorAll<HTMLElement>('.ork-box').forEach(b => { if (!seen.has(b.dataset.id!)) b.remove(); });
@@ -501,6 +513,40 @@ function renderFrames() {
 }
 /** A deck: slides opened or made as slides (a PDF has its pages, not slides). */
 const isDeck = () => !!state.activeDoc && decks.has(state.activeDoc) && !docMode();
+/** Slides, also while a PowerPoint file is still being opened (its pages say they are slides before the deck is
+ *  counted as one): their speaker notes are kept off the slide, and the PDF's text is not picked over their boxes. */
+const slides = () => !!state.activeDoc && !docMode() && deckDoc(state.activeDoc);
+
+// ---------------------------------------------------------------- speaker notes
+/** The slide the notes strip holds the words of, and the words typed there that are waiting to be saved. */
+let notesAt: { doc: string; page: number } | null = null, notesTimer = 0;
+function wireNotes() {
+  const ta = $<HTMLTextAreaElement>('.slidenotes textarea', root)!;
+  ta.addEventListener('focus', () => { notesAt = { doc: docId(), page: state.currentPage }; });
+  /* (saved a moment after typing stops, as a text box is, and at once when the strip is left) */
+  ta.addEventListener('input', () => { window.clearTimeout(notesTimer); notesTimer = window.setTimeout(saveNotes, 600); });
+  ta.addEventListener('blur', saveNotes);
+}
+/** The words in the strip into the slide they were typed for (a step Undo takes back). */
+function saveNotes() {
+  window.clearTimeout(notesTimer); notesTimer = 0;
+  const ta = root?.querySelector<HTMLTextAreaElement>('.slidenotes textarea'), at = notesAt;
+  if (!ta || !at || !controller.get(at.doc)) return;
+  if (document.activeElement !== ta) notesAt = null;
+  const text = ta.value.replace(/\s+$/, '');
+  if (text === notesText(drawings.page(at.doc, at.page)).replace(/\s+$/, '')) return;
+  drawings.change(at.doc, at.page, p => setNotesText(p, text));
+}
+/** The strip shows the slide's speaker notes, as wide as the slide; never changed under the caret. */
+function paintNotes() {
+  const box = root?.querySelector<HTMLElement>('.slidenotes'); if (!box) return;
+  box.hidden = !slides(); if (box.hidden) return;
+  box.style.width = `${pageW * PT * state.zoom}px`;
+  const ta = $<HTMLTextAreaElement>('textarea', box)!;
+  if (document.activeElement === ta) return;
+  const words = notesText(page());
+  if (ta.value !== words) ta.value = words;
+}
 /** A slide's shapes, pictures, tables and ink, drawn under the text boxes: an area over each one, to pick and move it. */
 function renderItems() {
   let host = layer.querySelector<HTMLElement>('.ork-items');
@@ -559,7 +605,8 @@ function dragItems(e: PointerEvent, el: HTMLElement, id: string) {
 
 function wireFrame(box: HTMLElement, id: string) {
   const ed = box.querySelector<HTMLElement>('.ork-frame')!;
-  ed.addEventListener('input', () => { schedule(id); if (docMode()) sizeDocument(); });
+  /* (a changed line of a PDF's own text grows to the right as it is typed into, not onto a second line) */
+  ed.addEventListener('input', () => { schedule(id); if (docMode()) sizeDocument(); else growLine(ed, pageW); });
   /* Ctrl+Z takes back a word at a time, as Word does */
   undoByWords(ed, root); undoKeys(ed);
   ed.addEventListener('focusout', e => {
@@ -706,6 +753,8 @@ function flush(id: string) {
   clearTimeout(commitTimers.get(id)); commitTimers.delete(id);
   const ed = layer?.querySelector<HTMLElement>(`.ork-box[data-id="${CSS.escape(id)}"] .ork-frame`);
   if (!ed) return;
+  /* (a changed line of a PDF's own text is kept as wide as it grew, so it is saved on one line) */
+  const w = docMode() ? 0 : growLine(ed, pageW);
   const html = sanitizeHtml(ed.innerHTML, true), h = ed.offsetHeight;
   ed.dataset.src = html;
   const f = page().frames.find(x => x.id === id);
@@ -716,10 +765,13 @@ function flush(id: string) {
     drawings.changeMany(docId(), [...Array(n).keys()], q => { for (const x of q.frames) if (x.src === src) { x.html = html; x.mEdit = true; } });
     return;
   }
-  if (!f || (f.html === html && Math.abs(f.h - h) < 0.5)) return;
+  /* (a document's body has no height of its own: its pages are laid out from the text, so its height alone is no
+     change) */
+  const base = shownAs.get(ed), same = !!f && (f.html === html || (base?.from === f.html && base.shown === html));
+  if (!f || (same && (!!f.flow || Math.abs(f.h - h) < 0.5))) return;
   /* (a PowerPoint chart: changed only when what it holds changed, not because the text box was clicked into) */
   const chart = !!f.src?.startsWith('ppt/charts/') && sanitizeHtml(f.html, true) !== html;
-  change(q => { const x = q.frames.find(y => y.id === id); if (x) { x.html = html; x.h = h; if (chart) x.mEdit = true; } });
+  change(q => { const x = q.frames.find(y => y.id === id); if (x) { x.html = html; x.h = h; if (w && Math.abs(x.w - w) > 0.5) x.w = w; if (chart) x.mEdit = true; } });
 }
 function measure(id: string) {
   const ed = layer.querySelector<HTMLElement>(`.ork-box[data-id="${CSS.escape(id)}"] .ork-frame`);
@@ -741,6 +793,20 @@ function newFrame(x: number, y: number, w: number, html = '<p data-style="normal
 let drawingBox = false;
 function wireStage() {
   const stage = $('.editpage', root)!;
+  /* a click on a line of a PDF's own text changes it, as Learn says ("click any text to change it"), without Edit PDF
+     text turned on first; a click that only lets a picked box go, or ends drawing a text box, does not (a slide's and a
+     document's words are their own text boxes, typed into as they are) */
+  let letGo = false;
+  stage.addEventListener('pointerdown', () => { letGo = drawingBox || !!(selBox || selMany.size); });
+  stage.addEventListener('click', e => {
+    const at = e.target as Element;
+    if (letGo || e.button || drawingBox || pickText || reading || docMode() || slides() || at.closest('.ork-box, .ork-item, .picklayer')) return;
+    const k = PT * state.zoom, r = stage.getBoundingClientRect(), x = (e.clientX - r.left) / k, y = (e.clientY - r.top) / k, pg = state.currentPage, doc = docId();
+    void pageLines(baseKey || `${doc}#base`, pg).then(lines => {
+      const l = lineAt(lines, x, y, page().covers);
+      if (l && state.currentPage === pg && docId() === doc) void replaceLine(l, lines);
+    }).catch(() => undefined);
+  });
   /* a click on the slide or the grey round it (not on a box) lets the picked box go, and its tab with it */
   stage.addEventListener('pointerdown', e => { if (!drawingBox && !(e.target as Element).closest('.ork-box, .ork-item') && (selBox || selMany.size)) { selBox = null; selMany.clear(); layer.querySelectorAll('.picked').forEach(b => b.classList.remove('picked')); updateRibbon(); } });
   root.querySelector('.editstage')?.addEventListener('pointerdown', e => { if (!(e.target as Element).closest('.editpage') && (selBox || selMany.size)) { selBox = null; selMany.clear(); layer.querySelectorAll('.picked').forEach(b => b.classList.remove('picked')); updateRibbon(); } });
@@ -2176,8 +2242,9 @@ function onKey(e: KeyboardEvent) {
   if (state.workspace === 'edit' && (e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'h') {
     const b = $('[data-g="save"] [data-pop="replace"]', root); if (b) { e.preventDefault(); e.stopImmediatePropagation(); openPop('replace', b); } return;
   }
-  /* a slide's picked boxes move with the arrow keys (Shift: 10 points), when no text is being typed */
-  const onStage = (() => { const a = document.activeElement as HTMLElement | null; return !a || a === document.body || !!a.closest?.('.editstage'); })() && !!root?.querySelector('.pop')?.hasAttribute('hidden') && !document.querySelector('.dialog-wrap, .selpane');
+  /* a slide's picked boxes move with the arrow keys (Shift: 10 points), when no text is being typed (in a box, or in
+     the speaker notes under the slide) */
+  const onStage = (() => { const a = document.activeElement as HTMLElement | null; return !a || a === document.body || (!!a.closest?.('.editstage') && !a.closest('.slidenotes')); })() && !!root?.querySelector('.pop')?.hasAttribute('hidden') && !document.querySelector('.dialog-wrap, .selpane');
   if (state.workspace === 'edit' && !docMode() && selBox && onStage && /^Arrow(Left|Right|Up|Down)$/.test(e.key) && !e.ctrlKey && !e.metaKey && !e.altKey && !(document.activeElement as HTMLElement | null)?.isContentEditable) {
     e.preventDefault(); e.stopImmediatePropagation();
     const d = e.shiftKey ? 10 : 1;
