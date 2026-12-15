@@ -11,18 +11,34 @@ Facts only: what each version opens, makes and checks. Created by Adeeb Khan.
 - Sheets in French and Spanish: formulas typed and shown with the names used there (SOMME, BUSCARV); the file keeps the
   English names, as Excel's files do, and English names still work
 - Slides: masters and layouts, charts, transitions, presenter view
+- Slides: F5 presents from the first slide, Shift+F5 from this one; speaker notes in a strip under the slide, never
+  drawn on it, and left out of every PDF, print and share of the deck
+- Sheets: Save and a saved or unsaved mark; a CSV is saved back into its own file; cells keep their line breaks
+  (Alt+Enter adds one) and their style when their value changes
 - Word, PowerPoint and Excel to PDF without Office, in PDFBrick Web too
 - Notes: notebooks of their own (BrickNote)
 
 ### PDF
+- Split and Extract make a new file without the whole document's attached files (Merge keeps them); named
+  destinations are kept for the pages carried
 - Form answers in and out: JSON, CSV, XFDF and FDF
 - Inspect: Structure, Fonts (Font Doctor), Size, Preflight, earlier versions saved inside a PDF, Before sending, Side by side, Sources
 - Bengali, Hindi and other joined scripts stored wrongly in a PDF (Word with Vrinda or Nirmala UI) read from the shapes drawn
 - Text read letter by letter, so copying, searching and editing keep the words; OCR in 37 languages
 
+### Your files
+- Add folders once: every file is listed by its name at once, then read for its words a little at a time, small
+  files first; sorted into categories (Bills, Statements, Letters…); one index for Your files, the search and Ask
+- Rechecked every 3 days or every week, or with Recheck; shows when it was last checked
+- Files kept only in the cloud are listed by name and never downloaded, unless Read files kept in the cloud is on
+- Clearing the index, redacting a file, recycling it or removing its folder while it is being read never puts its
+  words back; a changed file that cannot be read is said, and keeps only its name until it is read again
+
 ### Ask PDFBrick
 - A panel at the side of every screen (Ctrl+.): questions about the files in your folders, each answer with its file and
   page; no AI model needed, and nothing leaves the computer without one
+- Ask is a pilot, answered by MindBot on this PC: it reads the open files (every tab) and Your files; it asks which
+  folders it may read only when you press Add folders, with none ticked
 - Questions about a workbook (open in Sheets, attached, or named): totals, averages, counts, the highest and lowest, by
   a column or a month, worked out by Sheets' own formulas, with the formula shown
 - Questions about PDFBrick itself: what it does, how it works, and its source code, file by file
