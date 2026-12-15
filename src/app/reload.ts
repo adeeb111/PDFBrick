@@ -9,6 +9,11 @@ import { t } from '../i18n/i18n';
  *  does (on Dvorak the R place types P, and Ctrl+P prints). */
 export const isReloadKey = (e: KeyboardEvent) => !e.altKey && (e.key === 'F5' || ((e.ctrlKey || e.metaKey) && (e.key.toLowerCase() === 'r' || (e.code === 'KeyR' && !/^[a-z]$/i.test(e.key)))));
 
+/** F5 with a deck open starts the slideshow, as in PowerPoint (owner): from the first slide, Shift+F5 from `current`,
+ *  the slide shown. The page it starts from, or null for any other key. The shell takes the key before the reload guard,
+ *  so a deck's F5 never reloads; in any other file F5 reloads as before. */
+export const slideshowFrom = (e: KeyboardEvent, current: number): number | null => (e.key === 'F5' && !e.ctrlKey && !e.metaKey && !e.altKey ? (e.shiftKey ? current : 0) : null);
+
 /** Asks before a reload while `unsaved` names anything. `reload` is the page's own reload (tests pass their own). */
 export function guardReload(unsaved: () => string[], reload: () => void = () => location.reload()) {
   let asking = false;

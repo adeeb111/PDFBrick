@@ -46,9 +46,3 @@ export async function setAiSwitch(m: AiSwitch): Promise<void> {
   if (m !== 'ask') { (await import('../agent/chat-ui')).closeChat(); }
   dispatchEvent(new CustomEvent('pdfbrick:ai-switch', { detail: m }));
 }
-
-export const SWITCH_SAID: Record<AiSwitch, string> = {
-  off: 'All AI is off: Ask, learning from your files, the Writing Assistant and AI apps (MCP).',
-  ask: 'Ask works offline on this PC. AI apps (MCP) are off.',
-  mcp: 'AI apps you connect (MCP) can use PDFBrick. Ask and its learning are off.',
-};

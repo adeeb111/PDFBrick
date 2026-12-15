@@ -50,6 +50,12 @@ function storedJson(doc: PDFDocument): { v?: unknown; pages?: unknown } | null {
 }
 const madeByNewer = (doc: PDFDocument) => { try { const v = storedJson(doc)?.v; return typeof v === 'number' && v > 1; } catch { return false; } };
 
+/** Whether the file is a deck's PDF (saved from slides here): opened again, it is still a deck, so sticky notes put on
+ *  it are the speaker's and stay off its slides. */
+export async function readDeckMark(bytes: Uint8Array): Promise<boolean> {
+  try { return (storedJson(await PDFDocument.load(bytes, { updateMetadata: false })) as { deck?: unknown } | null)?.deck === true; } catch { return false; }
+}
+
 export async function readDrawings(bytes: Uint8Array): Promise<Map<number, DPage>> {
   const out = new Map<number, DPage>();
   try {
@@ -498,13 +504,13 @@ export function statesToKeep(states: DrawState[]): DrawState[] {
   return out;
 }
 
-function storeJson(doc: PDFDocument, pages: Map<number, DPage> | null, states: DrawState[] = []) {
+function storeJson(doc: PDFDocument, pages: Map<number, DPage> | null, states: DrawState[] = [], deck = false) {
   const legacy = doc.catalog.get(OLD_KEY);
   if (legacy) { if (legacy instanceof PDFRef) doc.context.delete(legacy); doc.catalog.delete(OLD_KEY); }
   const old = doc.catalog.get(KEY);
   if ((!pages || ![...pages.values()].some(p => !isEmpty(p) || p.title)) && !states.length) { if (old instanceof PDFRef) doc.context.delete(old); if (old) doc.catalog.delete(KEY); return; }
   const kept = statesToKeep(states);
-  const json = JSON.stringify({ v: 1, app: 'pdfbrick', format: 'topodraw-page', pages: Object.fromEntries([...(pages ?? [])].filter(([, p]) => !isEmpty(p) || p.title)), ...(kept.length ? { states: kept } : {}) });
+  const json = JSON.stringify({ v: 1, app: 'pdfbrick', format: 'topodraw-page', ...(deck ? { deck: true } : {}), pages: Object.fromEntries([...(pages ?? [])].filter(([, p]) => !isEmpty(p) || p.title)), ...(kept.length ? { states: kept } : {}) });
   const stream = doc.context.flateStream(new TextEncoder().encode(json));
   if (old instanceof PDFRef) doc.context.assign(old, stream); else doc.catalog.set(KEY, doc.context.register(stream));
 }
@@ -535,6 +541,18 @@ function addPageLinks(doc: PDFDocument, pages: Map<number, DPage>, web: Map<numb
       Rect: rect({ x: (w.x1 + w.x2) / 2, y: (w.y1 + w.y2) / 2, w: w.x2 - w.x1, h: w.y2 - w.y1 }),
       A: { S: 'URI', URI: PDFString.of(w.href) },
     })));
+    /* a picture with a link of its own (PowerPoint's link on a picture): the picture's whole box is the link, a web
+       address or a jump to a page */
+    for (const pc of p.pics ?? []) {
+      if (!pc.href || pc.hide) continue;
+      const to = /^#page=(\d+)$/.exec(pc.href), n = to ? Number(to[1]) : 0;
+      if (to && (n < 1 || n > all.length)) continue;
+      if (!to && !/^(https?:\/\/|mailto:)/i.test(pc.href)) continue;
+      made.push(doc.context.register(doc.context.obj({
+        Type: 'Annot', Subtype: 'Link', F: 4, Border: [0, 0, 0], ...(to ? { PDFBrickLink: true, Dest: [all[n - 1].ref, PDFName.of('Fit')] } : { PDFBrickWebLink: true, A: { S: 'URI', URI: PDFString.of(pc.href) } }),
+        Rect: rect({ x: pc.x + pc.w / 2, y: pc.y + pc.h / 2, w: pc.w, h: pc.h }),
+      })));
+    }
     if (!made.length && !(old instanceof PDFArray && keep.length !== old.size())) continue;
     if (keep.length || made.length) page.node.set(PDFName.of('Annots'), doc.context.obj([...keep, ...made])); else page.node.delete(PDFName.of('Annots'));
   }
@@ -565,7 +583,8 @@ export function saveDrawingsOp(pages: Map<number, DPage>, mode: 'editable' | 'fl
         stopIfAborted(signal);
         const web = new Map<number, WebArea[]>(), pairs = await drawOnPages(doc, drawn, layout, opts, web);
         stopIfAborted(signal);
-        addPageLinks(doc, pages, web);
+        /* (a deck's notes layer is not drawn, so nothing on it is a link either) */
+        addPageLinks(doc, opts.slides ? noNotesIn(pages) : pages, web);
         /* (a replaced line's old words gone from the page, or art drawn before: the old content goes from the file
            too, not kept unused) */
         collectGarbage(doc);
@@ -574,7 +593,7 @@ export function saveDrawingsOp(pages: Map<number, DPage>, mode: 'editable' | 'fl
           /* (a deck's speaker notes are not kept in the file either, also not in the undo states: a PDF of the slides is
              shared, and its notes are private to the speaker. The deck itself keeps them; this PDF opened again has
              none. Owner, 2026-12-14) */
-          storeJson(doc, opts.slides ? noNotesIn(drawn) : drawn, opts.slides ? states.map(st => ({ ...st, pages: [...noNotesIn(new Map(st.pages))] })) : states);
+          storeJson(doc, opts.slides ? noNotesIn(drawn) : drawn, opts.slides ? states.map(st => ({ ...st, pages: [...noNotesIn(new Map(st.pages))] })) : states, !!opts.slides);
           if (pairs.length) doc.catalog.set(ART, doc.context.obj(pairs));
         } else storeJson(doc, null);
         return { out: await doc.save(), erased, count: doc.getPageCount() };

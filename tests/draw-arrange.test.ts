@@ -1,8 +1,8 @@
 // Draw ▸ Arrange: front and back within a kind, align, space evenly, lock and hide (hidden items not drawn).
 import { describe, it, expect } from 'vitest';
 import { align, spaceEvenly, restack, setFlag, hiddenCount, boundsOf } from '../src/draw/arrange';
-import { toPrims, linkRoute } from '../src/draw/display';
-import type { DPage, DBox } from '../src/draw/model';
+import { toPrims, linkRoute, ROW_H } from '../src/draw/display';
+import type { DPage, DBox, DTable } from '../src/draw/model';
 
 const box = (id: string, x: number, y: number, w = 40, h = 20, lock = false): DBox => ({ id, text: id, shape: 'box', x, y, w, h, ...(lock ? { lock } : {}) });
 const page = (...boxes: DBox[]): DPage => ({ boxes, links: [], texts: [], notes: [], ink: [], tables: [], pics: [], frames: [], covers: [] } as unknown as DPage);
@@ -53,5 +53,15 @@ describe('Draw arrange', () => {
     p.boxes[2].y = 200;
     expect(linkRoute(p, l)!.pts.length).toBe(2);
     expect(linkRoute(p, { ...l, ja: { u: 1, v: 0 } })!.pts.length).toBe(2);
+  });
+
+  it('takes a table to be as tall as its rows are drawn, at any text size', () => {
+    for (const fs of [undefined, 14, 24]) {
+      const t: DTable = { id: 't', x: 10, y: 20, cols: [60, 40], rows: [['a', 'b'], ['c', 'd'], ['e', 'f']], header: true, ...(fs ? { fs } : {}) };
+      const p = { ...page(), tables: [t] } as DPage;
+      const drawn = toPrims(p).reduce((m, q) => (q.t === 'rect' ? Math.max(m, q.y + q.h) : m), 0);
+      expect(boundsOf(p, 't')).toEqual([10, 20, 110, 20 + 3 * ROW_H(t)]);
+      expect(drawn).toBe(20 + 3 * ROW_H(t));
+    }
   });
 });

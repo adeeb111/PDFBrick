@@ -242,6 +242,9 @@ export function present(o: { docId: string; page: number; notes: boolean; presen
   const onKey = (e: KeyboardEvent) => {
     e.stopPropagation();
     if (e.key === 'Escape') { e.preventDefault(); end(); return; }
+    /* (F5 during the show, the key that started it, does nothing: the reload guard never sees a key the show keeps,
+       so it would reload the app at once) */
+    if (e.key === 'F5') { e.preventDefault(); return; }
     if (['ArrowRight', 'ArrowDown', 'PageDown', ' '].includes(e.key)) { e.preventDefault(); go(1); }
     if (['ArrowLeft', 'ArrowUp', 'PageUp', 'Backspace'].includes(e.key)) { e.preventDefault(); go(-1); }
     /* (in presenter view Tab moves between its buttons: the notes never go to the audience) */

@@ -348,7 +348,7 @@ const MOST_LOOKUPS: usize = 4;
 impl Lookup {
     fn take() -> Option<Lookup> {
         use std::sync::atomic::Ordering;
-        LOOKUPS.fetch_update(Ordering::AcqRel, Ordering::Acquire, |n| (n < MOST_LOOKUPS).then_some(n + 1)).ok().map(|_| Lookup)
+        LOOKUPS.try_update(Ordering::AcqRel, Ordering::Acquire, |n| (n < MOST_LOOKUPS).then_some(n + 1)).ok().map(|_| Lookup)
     }
 }
 impl Drop for Lookup { fn drop(&mut self) { LOOKUPS.fetch_sub(1, std::sync::atomic::Ordering::AcqRel); } }

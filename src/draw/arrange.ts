@@ -3,6 +3,7 @@
 // bottom, space three or more evenly across or down, and lock or hide one (locked items stay where they are; hidden
 // ones are not drawn, printed or exported until shown again). Plain code on a page: no screen.
 import { mapInk, type DPage } from './model';
+import { ROW_H } from './display';
 
 export type Align = 'left' | 'centre' | 'right' | 'top' | 'middle' | 'bottom';
 interface Item { id: string; lock?: boolean; hide?: boolean }
@@ -15,7 +16,7 @@ export function boundsOf(p: DPage, id: string): [number, number, number, number]
   const b = p.boxes.find(x => x.id === id); if (b) return [b.x - b.w / 2, b.y - b.h / 2, b.x + b.w / 2, b.y + b.h / 2];
   const i = p.pics.find(x => x.id === id); if (i) return [i.x, i.y, i.x + i.w, i.y + i.h];
   const f = p.frames?.find(x => x.id === id); if (f) return [f.x, f.y, f.x + f.w, f.y + f.h];
-  const tb = p.tables.find(x => x.id === id); if (tb) { const w = tb.cols.reduce((s, c) => s + c, 0), h = tb.rows.length * 22; return [tb.x, tb.y, tb.x + w, tb.y + h]; }
+  const tb = p.tables.find(x => x.id === id); if (tb) { const w = tb.cols.reduce((s, c) => s + c, 0), h = tb.rows.length * ROW_H(tb); return [tb.x, tb.y, tb.x + w, tb.y + h]; }   /* rows as tall as they are drawn */
   const k = p.ink.find(x => x.id === id); if (k && k.pts.length) { const xs = k.pts.map(q => q[0]), ys = k.pts.map(q => q[1]); return [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)]; }
   const tx = p.texts.find(x => x.id === id); if (tx) { const s = tx.size ?? 12, w = Math.max(...tx.text.split('\n').map(l => l.length)) * s * 0.55; return [tx.x, tx.y - s, tx.x + w, tx.y + s * (tx.text.split('\n').length - 1) + s * 0.3]; }
   const n = p.notes.find(x => x.id === id); if (n) return [n.x, n.y, n.x + 160, n.y + 80];

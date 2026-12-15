@@ -19,6 +19,8 @@ import { listenForFiles } from './native';
 import { fromExplorer } from './actions';
 import { row } from '../ui/rows';
 import { topLayer, wireLayers } from './layers';
+import { slideshowFrom, guardReload } from './reload';
+import { isDeck } from '../office/hidden-slides';
 import { t, tn, dateTime } from '../i18n/i18n';
 import { langChip, toggleLangMenu, closeLangMenu, chooseLangFromMenu } from './langmenu';
 
@@ -317,6 +319,12 @@ export function mountShell(app: HTMLElement) {
     /* the search results close with Escape wherever the focus is (the page, the list of hits), as the panel says */
     else if (e.key === 'Escape' && state.search.open && state.workspace === 'home' && !state.atStart) closeSearch();
     else if (e.ctrlKey && e.code === 'Backquote') { e.preventDefault(); void import('../terminal/terminal').then(m => m.toggleTerminal()); }
+    // F5 in a deck is PowerPoint's slideshow (from the first slide; Shift+F5 from this one), not a reload; Esc ends it
+    else if (docShown && slideshowFrom(e, 0) !== null && isDeck(state.activeDoc!)) {
+      e.preventDefault();
+      const docId = state.activeDoc!, page = slideshowFrom(e, state.currentPage)!;
+      void import('../workspaces/present').then(m => m.present({ docId, page, notes: false }));
+    }
     // F11: the same full screen as the reading view's button (title and status bars hidden); Escape or F11 leaves it
     else if (e.key === 'F11' && !mod && !e.altKey) { e.preventDefault(); void import('./reader').then(m => m.toggleFullscreen()); }
     // Ctrl+Tab and Ctrl+Shift+Tab go to the next and previous file, Ctrl+W closes the file shown, as in other tabbed apps
@@ -340,7 +348,7 @@ export function mountShell(app: HTMLElement) {
   const elsewhere = () => [...unsavedElsewhere].flatMap(f => f());
   void import('./native').then(n => {
     if (!n.isTauri()) { window.addEventListener('beforeunload', e => { if (unsaved().length || elsewhere().length) e.preventDefault(); }); return; }
-    void import('./reload').then(m => m.guardReload(() => [...unsaved().map(shownName), ...elsewhere()]));
+    guardReload(() => [...unsaved().map(shownName), ...elsewhere()]);
     void Promise.all([import('@tauri-apps/api/window'), import('@tauri-apps/api/core'), import('@tauri-apps/api/event')]).then(([{ getCurrentWindow }, { invoke }, { listen }]) => {
       const w = getCurrentWindow();
       let asking = false;

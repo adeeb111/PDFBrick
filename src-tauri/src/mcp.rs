@@ -24,11 +24,9 @@ static BUSY: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::ne
 /// A place taken among the MAX_RUNNING; given back when dropped.
 struct Slot;
 impl Slot {
-    /* (newer Rust calls it try_update; this name works in both) */
-    #[allow(deprecated)]
     fn take() -> Option<Slot> {
         use std::sync::atomic::Ordering::SeqCst;
-        BUSY.fetch_update(SeqCst, SeqCst, |n| (n < MAX_RUNNING).then_some(n + 1)).ok().map(|_| Slot)
+        BUSY.try_update(SeqCst, SeqCst, |n| (n < MAX_RUNNING).then_some(n + 1)).ok().map(|_| Slot)
     }
 }
 impl Drop for Slot { fn drop(&mut self) { BUSY.fetch_sub(1, std::sync::atomic::Ordering::SeqCst); } }

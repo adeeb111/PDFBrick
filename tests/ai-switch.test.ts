@@ -35,5 +35,4 @@ it('AI apps (MCP): Ask is off too, and says why', async () => {
   await new Promise(r => setTimeout(r, 20));
   expect(toast).toHaveBeenCalledWith(expect.stringMatching(/Ask is off while AI apps \(MCP\) are on/));
   expect(seen).toContain('mcp');
-  expect(S.SWITCH_SAID.mcp).toMatch(/Ask and its learning are off/);
 });

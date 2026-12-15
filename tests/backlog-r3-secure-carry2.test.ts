@@ -81,15 +81,18 @@ describe('form defaults on merge (T20-6)', () => {
   });
 });
 
-describe('rebuilds keep attached files (T18-5)', () => {
-  it('booklet, scale to paper, combine to one and poster', async () => {
+describe('rebuilds of the whole document keep attached files (T18-5)', () => {
+  /* (a poster is made from one page: a part of the document, which does not carry its attached files; owner decision
+     2026-12-14, as for Split and Extract) */
+  it('booklet, scale to paper and combine to one keep them; a poster of one page does not', async () => {
     const doc = await pages(2);
     await doc.attach(new TextEncoder().encode('x'), 'notes.txt', { mimeType: 'text/plain' });
     const bytes = await doc.save();
-    for (const out of [await booklet(bytes), await scaleTo(bytes, 'a4'), await combineToOne(bytes), await poster(bytes, 0, 'a4', 1)]) {
+    const files = async (out: Uint8Array) => {
       const d = await PDFDocument.load(out);
-      const names = ((d.catalog.lookup(PDFName.of('Names')) as PDFDict | undefined)?.lookup(PDFName.of('EmbeddedFiles')) as PDFDict | undefined)?.lookup(PDFName.of('Names')) as PDFArray | undefined;
-      expect(names?.size()).toBe(2);
-    }
+      return ((d.catalog.lookup(PDFName.of('Names')) as PDFDict | undefined)?.lookup(PDFName.of('EmbeddedFiles')) as PDFDict | undefined)?.lookup(PDFName.of('Names')) as PDFArray | undefined;
+    };
+    for (const out of [await booklet(bytes), await scaleTo(bytes, 'a4'), await combineToOne(bytes)]) expect((await files(out))?.size()).toBe(2);
+    expect(await files(await poster(bytes, 0, 'a4', 1))).toBeUndefined();
   });
 });

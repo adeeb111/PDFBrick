@@ -388,7 +388,8 @@ export async function poster(bytes: Uint8Array, index: number, paper: string, ac
   carryLayers(src, out);
   copyOpening(src, out, k => (k === index ? out.getPage(0).ref : undefined), false);
   copyInfo(src, out);
-  carryFiles(src, out);
+  // a poster is made from one page, a part of the document, so the files attached to the whole document stay behind
+  // (as with extract and split); booklet, scale-to and combine-to-one re-lay the whole document and keep them
   return out.save();
 }
 

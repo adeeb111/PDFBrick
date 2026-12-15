@@ -64,7 +64,7 @@ export function mapInk(k: DInk, f: (q: [number, number, number]) => [number, num
 /** A table (TopoDraw "Add > Table" or a paste from Excel). Top-left placed; widths per column. */
 export interface DTable { id: string; x: number; y: number; cols: number[]; rows: string[][]; header: boolean; fs?: number; lock?: boolean; hide?: boolean; layer?: 'drawing' | 'notes'; origin?: Origin }
 /** A picture (pasted screenshot or imported image / icon). `src` is a PNG or JPEG data URI. */
-export interface DPic { id: string; x: number; y: number; w: number; h: number; src: string; lock?: boolean; hide?: boolean; layer?: 'drawing' | 'notes'; live?: LiveRef; origin?: Origin; /** the video or sound it stands for: its part in the PowerPoint file (played in Present) */ media?: string }
+export interface DPic { id: string; x: number; y: number; w: number; h: number; src: string; lock?: boolean; hide?: boolean; layer?: 'drawing' | 'notes'; live?: LiveRef; origin?: Origin; /** the video or sound it stands for: its part in the PowerPoint file (played in Present) */ media?: string; /** clicking the picture opens this web or mail address, or goes to #page=N (PowerPoint's link on a picture): a link in the saved PDF too */ href?: string }
 /** A Word-style text box (Edit workspace). `html` is sanitized rich text; 1 CSS px = 1 pt. */
 export interface DFrame { id: string; x: number; y: number; w: number; h: number; html: string; /** a PowerPoint placeholder it stands for (title, body:1…), kept when saved back */ ph?: string; /** where in the PowerPoint file it was read from: a text of the master or a layout (part#shape id; editing it edits
    *  the master), a chart (its chart part), or a SmartArt shape whose words can be changed (its drawing part#model id) */ src?: string; /** that master text or chart was changed here (saved into the master; the chart written again) */ mEdit?: boolean; border?: string; fill?: string; lock?: boolean; hide?: boolean; layer?: 'drawing' | 'notes';
@@ -241,6 +241,9 @@ function cleanHf(v: unknown): HFSet | undefined {
 
 /** Light validation of JSON read from a file, so a damaged or crafted drawing cannot break the editor or run anything:
  *  rich text is cleaned, colours must be #rrggbb, sizes are kept positive and sane, and lists are capped. */
+/* (a picture's link, as read from a file: only a web or mail address, or a page of this file, never script) */
+const PIC_HREF = /^(?:https?:\/\/[^\s"<>]{1,2000}|mailto:[^\s"<>]{1,2000}|#page=\d{1,6})$/i;
+
 export function sanitizePage(raw: unknown): DPage {
   const r = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>;
   const arr = <T>(k: string, ok: (x: Record<string, unknown>) => boolean) =>
@@ -280,7 +283,7 @@ export function sanitizePage(raw: unknown): DPage {
       const cols = t.cols.slice(0, TABLE_MAX_COLS).map(w => (Number.isFinite(w) && w > 0 ? Number(w) : 80));
       return cleanOrigin(size({ ...t, cols, rows: t.rows.slice(0, TABLE_MAX_ROWS).map(r => { const row = (Array.isArray(r) ? r : []).slice(0, cols.length).map(c => String(c ?? '')); while (row.length < cols.length) row.push(''); return row; }), header: !!t.header }));
     }),
-    pics: arr<DPic>('pics', x => str(x.id) && num(x.x) && num(x.y) && pos(x.w) && pos(x.h) && typeof x.src === 'string' && /^data:image\/(png|jpeg);base64,/.test(x.src as string)).map(cleanOrigin).map(q => { if (q.media === undefined || (typeof q.media === 'string' && /^ppt\/media\/[\w.-]{1,80}$/.test(q.media))) return q; const { media: _m, ...rest } = q; void _m; return rest; }),
+    pics: arr<DPic>('pics', x => str(x.id) && num(x.x) && num(x.y) && pos(x.w) && pos(x.h) && typeof x.src === 'string' && /^data:image\/(png|jpeg);base64,/.test(x.src as string)).map(cleanOrigin).map(q => (q.href === undefined || (typeof q.href === 'string' && PIC_HREF.test(q.href)) ? q : (({ href: _h, ...rest }) => { void _h; return rest; })(q))).map(q => { if (q.media === undefined || (typeof q.media === 'string' && /^ppt\/media\/[\w.-]{1,80}$/.test(q.media))) return q; const { media: _m, ...rest } = q; void _m; return rest; }),
     frames: arr<DFrame>('frames', x => str(x.id) && num(x.x) && num(x.y) && pos(x.w) && typeof x.html === 'string').map(f => colour({ ...f, html: cleanFrameHtml(f.html), h: Number.isFinite(f.h) && f.h > 0 ? f.h : 20, flow: cleanFlow(f.flow), ph: typeof f.ph === 'string' && /^[a-zA-Z]{1,20}(:\d{1,10})?$/.test(f.ph) ? f.ph : undefined, src: typeof f.src === 'string' && (/^ppt\/slide(Masters|Layouts)\/[\w.-]{1,60}\.xml#\d{1,10}$/.test(f.src) || /^ppt\/charts\/[\w.-]{1,60}\.xml$/.test(f.src)) ? f.src : undefined, mEdit: f.mEdit === true ? true : undefined }, 'fill', 'border')),
     covers: arr<DCover>('covers', x => str(x.id) && num(x.x) && num(x.y) && pos(x.w) && pos(x.h)).map(c => ({ ...c, fill: HEX.test(c.fill) ? c.fill : '#FFFFFF' })),
     ink: arr<DInk>('ink', x => str(x.id) && Array.isArray(x.pts)).map(k => withOp(colour({ ...k, dash: k.dash === 'dash' || k.dash === 'dot' ? k.dash : undefined, col: typeof k.col === 'string' && HEX.test(k.col) ? k.col : '#16181D', pts: inkPts(k.pts), holes: k.fill && Array.isArray(k.holes) ? k.holes.filter(Array.isArray).slice(0, 2000).map(inkPts).filter(h => h.length > 2) : undefined }, 'fill'))),
