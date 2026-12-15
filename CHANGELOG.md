@@ -2,7 +2,7 @@
 
 Facts only: what each version opens, makes and checks. Created by Adeeb Khan.
 
-## 1.1.0 (not released yet)
+## 1.1.0 (14 December 2026)
 
 ### Office files without Office
 - Word, PowerPoint and Excel files saved back into their own file: what was not changed stays as Office wrote it
