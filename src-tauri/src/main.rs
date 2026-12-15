@@ -19,6 +19,7 @@ mod scan;
 mod taskicon;
 mod bricks;
 mod tray;
+mod store;
 mod meaning;
 mod limits;
 mod lowbox;
@@ -72,7 +73,8 @@ fn main() {
                 .filter(|a| !a.starts_with("--"))
                 .map(|p| p.rsplit(['\\', '/']).next().unwrap_or(&p).to_string())
                 .collect();
-            let script = format!("window.__PDFBRICK_OPENING__ = {};", serde_json::to_string(&names).unwrap_or_else(|_| "[]".into()));
+            /* the Store copy: updates come from the Store, and the right-click menu is part of its package */
+            let script = format!("window.__PDFBRICK_OPENING__ = {};{}", serde_json::to_string(&names).unwrap_or_else(|_| "[]".into()), if store::packaged() { "window.__PDFBRICK_STORE__ = true;" } else { "" });
             tauri::WebviewWindowBuilder::new(app, "main", tauri::WebviewUrl::default())
                 .title("PDFBrick")
                 .inner_size(1366.0, 768.0)

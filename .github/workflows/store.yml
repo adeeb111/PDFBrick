@@ -1,52 +1,36 @@
-# The Microsoft Store installer (PDFBrick-Setup-Store.exe), built from a release's own tag and signed by Adeeb, in two
-# runs, because the signing key unlocks only on his PC (Certum SimplySign):
-#   stage "app"        -> pdfbrick.exe, built from the tag, unsigned (artifact "pdfbrick-app")
-#   (Adeeb signs it, then uploads it to the draft release "store-signing")
-#   stage "installer"  -> checks that signature, then wraps that exact signed file into the Store installer: WebView2
-#                         built in (the Store needs an installer that downloads nothing), silent with /S
-#                         (artifact "pdfbrick-store")
-#   (Adeeb signs the installer and adds it to the release)
-# The normal PDFBrick-Setup.exe is never touched: the Store installer is one more file on the same release.
-name: Store installer
+# The Microsoft Store package (PDFBrick-<version>-x64.msix), built like AdeeboMeter's: the app from the chosen branch
+# or tag, wrapped by msix/pack.ps1 into an MSIX that Adeeb uploads in Partner Center (Microsoft signs it after review;
+# nothing is signed here and nothing is attached to a release). The normal PDFBrick-Setup.exe is never touched.
+# (Until 1.1.0 the Store took an .exe installer from a link; an MSIX is uploaded and needs no hosting.)
+name: Store package
 on:
   workflow_dispatch:
     inputs:
-      tag:
-        description: "Release tag to build from (e.g. v1.0.0)"
+      ref:
+        description: "Branch or tag to build from (e.g. main or v1.1.1)"
         required: true
-      stage:
-        description: "app (build pdfbrick.exe) or installer (wrap the signed pdfbrick.exe)"
-        required: true
-        type: choice
-        options: [app, installer]
+        default: main
 permissions:
   contents: read
 concurrency:
-  group: store-${{ github.event.inputs.tag }}-${{ github.event.inputs.stage }}
+  group: store-${{ github.event.inputs.ref }}
   cancel-in-progress: true
 jobs:
-  app:
-    if: github.event.inputs.stage == 'app'
+  msix:
     runs-on: windows-latest
-    timeout-minutes: 45
+    timeout-minutes: 60
     steps:
-      - name: The tag is a release tag
-        shell: pwsh
-        env:
-          TAG: ${{ github.event.inputs.tag }}
-        run: |
-          if ($env:TAG -notmatch '^v[0-9]+(\.[0-9]+){1,3}$') { throw "not a release tag: $env:TAG" }
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262   # v4.4.0
         with:
           persist-credentials: false
-          ref: ${{ github.event.inputs.tag }}
+          ref: ${{ github.event.inputs.ref }}
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020   # v4.4.0
         with: { node-version: 22, cache: npm }
       - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca   # stable
       - uses: Swatinem/rust-cache@98c8021b550208e191a6a3145459bfc9fb29c4c0   # v2.8.0
         with: { workspaces: src-tauri }
       - run: npm ci
-      # the same app as the release: its checks run again on the same code before anything is signed
+      # the same checks as a release, on the same code, before anything is packed
       - run: npm run typecheck
       - run: npm run check:comments
       - run: python -m pip install --disable-pip-version-check --quiet openpyxl==3.1.5
@@ -54,89 +38,14 @@ jobs:
       - run: cargo test --manifest-path src-tauri/Cargo.toml
       - run: npm run bench
       - run: npx tauri build --no-bundle
-      # the installer step (tauri bundle) writes which installer the app came from into pdfbrick.exe
-      # (__TAURI_BUNDLE_TYPE_VAR_UNK -> _NSS); written here, before signing, the signature covers the final bytes and
-      # bundling leaves the signed file as it is (1.1.0: written after signing, it broke the app's signature)
-      - name: The app marked as installed by the NSIS installer
-        shell: pwsh
-        run: |
-          $p = 'src-tauri/target/release/pdfbrick.exe'
-          $d = [IO.File]::ReadAllBytes($p)
-          $from = [Text.Encoding]::ASCII.GetBytes('__TAURI_BUNDLE_TYPE_VAR_UNK'); $to = [Text.Encoding]::ASCII.GetBytes('__TAURI_BUNDLE_TYPE_VAR_NSS')
-          $hits = @(); for ($i = 0; $i -le $d.Length - $from.Length; $i++) { if ($d[$i] -eq $from[0]) { $ok = $true; for ($j = 1; $j -lt $from.Length; $j++) { if ($d[$i + $j] -ne $from[$j]) { $ok = $false; break } }; if ($ok) { $hits += $i } } }
-          if ($hits.Count -ne 1) { throw "expected one bundle-type marker, found $($hits.Count)" }
-          [Array]::Copy($to, 0, $d, $hits[0], $to.Length); [IO.File]::WriteAllBytes($p, $d)
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02   # v4.6.2
-        with:
-          name: pdfbrick-app
-          path: src-tauri/target/release/pdfbrick.exe
-          if-no-files-found: error
-  installer:
-    if: github.event.inputs.stage == 'installer'
-    runs-on: windows-latest
-    timeout-minutes: 45
-    permissions:
-      # reads the signed pdfbrick.exe from the draft release (drafts are seen only with write access); writes nothing
-      contents: write
-    steps:
-      - name: The tag is a release tag
-        shell: pwsh
-        env:
-          TAG: ${{ github.event.inputs.tag }}
-        run: |
-          if ($env:TAG -notmatch '^v[0-9]+(\.[0-9]+){1,3}$') { throw "not a release tag: $env:TAG" }
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262   # v4.4.0
-        with:
-          persist-credentials: false
-          ref: ${{ github.event.inputs.tag }}
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020   # v4.4.0
-        with: { node-version: 22, cache: npm }
-      - run: npm ci
-      - name: The signed pdfbrick.exe, checked
-        shell: pwsh
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          GH_REPO: ${{ github.repository }}
-          TAG: ${{ github.event.inputs.tag }}
-        run: |
-          New-Item -ItemType Directory -Force src-tauri/target/release | Out-Null
-          gh release download store-signing --pattern pdfbrick.exe --dir src-tauri/target/release --clobber
-          # only a file signed with Adeeb's certificate goes into the Store installer
-          $s = Get-AuthenticodeSignature src-tauri/target/release/pdfbrick.exe
-          if ($s.Status -ne 'Valid') { throw "pdfbrick.exe is not validly signed: $($s.Status) $($s.StatusMessage)" }
-          if ($s.SignerCertificate.Subject -notmatch 'Adeeb Khan') { throw "pdfbrick.exe is signed by someone else: $($s.SignerCertificate.Subject)" }
-          if (-not $s.TimeStamperCertificate) { throw "pdfbrick.exe has no timestamp" }
-          "signed by $($s.SignerCertificate.Subject)"
-          # and it is this release's app: the version in the file is the tag's
-          $v = (Get-Item src-tauri/target/release/pdfbrick.exe).VersionInfo.ProductVersion
-          $tagv = $env:TAG.TrimStart('v')
-          if ($v -ne $tagv -and $v -ne "$tagv.0") { throw "pdfbrick.exe is version $v, the tag is $tagv" }
-      - name: Setup card pictures (shown instead of the installer wizard)
-        shell: pwsh
-        run: |
-          python -m pip install --disable-pip-version-check --quiet pillow==12.3.0
-          $v = node -p "require('./src-tauri/tauri.conf.json').version"
-          python src-tauri/windows/make_card.py src-tauri/windows/card $v
-      # Ask PDFBrick's meaning model and Linux pack, inside the installer as in the release
+      # Ask PDFBrick's meaning model and the Linux pack go inside the package, as in the installer
       - run: npm run bundle:fetch
-      # the installer around the signed app, without building it again: WebView2's offline installer inside, so
-      # setup never downloads anything (a Microsoft Store rule)
-      - name: Bundle with WebView2 inside
+      - name: The package (msix/pack.ps1)
         shell: pwsh
-        run: |
-          Set-Content -Encoding utf8 store.conf.json '{"bundle":{"windows":{"webviewInstallMode":{"type":"offlineInstaller","silent":true}}}}'
-          npx tauri bundle --bundles nsis --config store.conf.json
-          if ($LASTEXITCODE -ne 0) { throw "bundling failed" }
-      - name: The Store installer
-        shell: pwsh
-        run: |
-          New-Item -ItemType Directory -Force store-files | Out-Null
-          $setup = @(Get-ChildItem src-tauri/target/release/bundle/nsis/*-setup.exe)
-          if ($setup.Count -ne 1) { throw "expected one installer, found $($setup.Count)" }
-          Copy-Item $setup[0].FullName store-files/PDFBrick-Setup-Store.exe
-          (Get-Item store-files/PDFBrick-Setup-Store.exe).Length
+        run: ./msix/pack.ps1
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02   # v4.6.2
         with:
-          name: pdfbrick-store
-          path: store-files/*
+          name: pdfbrick-msix
+          path: msix/out/*.msix
           if-no-files-found: error
+          retention-days: 30

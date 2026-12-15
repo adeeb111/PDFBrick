@@ -1,7 +1,6 @@
 // Check for updates (Settings › About): one look at PDFBrick's newest release, only when the person presses it. Nothing
-// is checked in the background and nothing about the person is sent. The Microsoft Store does not update apps that
-// came as an installer, so this is how a Store copy learns of a new version too. Every copy, the Store's included, is
-// sent to pdfbrick.com to download it: the installer there updates a Store copy in place.
+// is checked in the background and nothing about the person is sent. The Microsoft Store copy (an MSIX package, msix/)
+// is updated by the Store and offers no Check for updates (Settings leaves it out there).
 
 import { toast } from './dom';
 import { t } from '../i18n/i18n';

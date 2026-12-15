@@ -546,9 +546,10 @@ mod reader {
 pub fn pdf_reader(settings: bool) -> Result<bool, String> {
     #[cfg(windows)]
     {
-        reader::register()?;
+        /* (the Store copy's file types are in its package) */
+        if !crate::store::packaged() { reader::register()?; }
         if settings {
-            std::process::Command::new("explorer").arg("ms-settings:defaultapps?registeredAppUser=PDFBrick").spawn().map_err(|e| format!("Settings could not be opened: {e}"))?;
+            std::process::Command::new("explorer").arg(crate::store::default_apps_page()).spawn().map_err(|e| format!("Settings could not be opened: {e}"))?;
         }
         Ok(true)
     }
@@ -614,6 +615,8 @@ fn pdf_link(url: &str) -> Option<String> {
 pub fn context_menu(enable: bool) -> Result<bool, String> {
     #[cfg(windows)]
     {
+        /* the Store copy's menu is part of its package, always there */
+        if crate::store::packaged() { return Ok(true); }
         menu::set(enable)?;
         Ok(true)
     }

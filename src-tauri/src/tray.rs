@@ -67,6 +67,7 @@ pub fn tray_stay() { QUIT.store(false, Ordering::SeqCst); }
 pub fn set_autostart(on: bool) -> Result<(), String> {
     #[cfg(windows)]
     {
+        if crate::store::packaged() { return crate::store::startup(on); }
         let exe = std::env::current_exe().map_err(|e| e.to_string())?;
         let key = r"Software\Microsoft\Windows\CurrentVersion\Run";
         let (key, _) = winreg::RegKey::predef(winreg::enums::HKEY_CURRENT_USER).create_subkey(key).map_err(|e| e.to_string())?;
