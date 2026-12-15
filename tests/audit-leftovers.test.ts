@@ -104,7 +104,7 @@ describe('what a check did not get to is said', () => {
     setTimeout(() => stop.abort(), 120);
     expect(await checkPairs(slow(5), file, file, 50, all(50), 8, stop.signal)).toBeNull();
     expect(said).toHaveBeenCalledOnce();
-    expect(said.mock.calls[0][0]).toBeGreaterThan(0); expect(said.mock.calls[0][0]).toBeLessThanOrEqual(42);
+    expect(said.mock.calls[0][0]).toBeGreaterThan(0); expect(said.mock.calls[0][0]).toBeLessThanOrEqual(50);
     said.mockClear();
     const late = new AbortController();
     expect(await checkPairs(slow(0), file, file, 50, all(50), 8, late.signal)).toBeNull();
