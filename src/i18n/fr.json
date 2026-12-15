@@ -5270,6 +5270,11 @@
     "other": "{n} doivent être jugés par une personne."
   },
   "{n} new": "{n} nouveaux",
+  "{n} file could not be read now (open in another program, or damaged). It is tried again next time.|{n} files could not be read now (open in another program, or damaged). They are tried again next time.": {
+    "one": "{n} fichier n’a pas pu être lu (ouvert dans un autre programme, ou endommagé). Il sera relu la prochaine fois.",
+    "many": "{n} de fichiers n’ont pas pu être lus (ouverts dans un autre programme, ou endommagés). Ils seront relus la prochaine fois.",
+    "other": "{n} fichiers n’ont pas pu être lus (ouverts dans un autre programme, ou endommagés). Ils seront relus la prochaine fois."
+  },
   "{n} new or changed file read. Index up to date.|{n} new or changed files read. Index up to date.": {
     "one": "{n} fichier nouveau ou modifié lu. Index à jour.",
     "many": "{n} fichiers nouveaux ou modifiés lus. Index à jour.",

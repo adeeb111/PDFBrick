@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 // Round-3 backlog: the Ask panel (src/agent/chat-ui.ts) for screen readers and keyboards, and which workbook it asks.
-import { it, expect, vi, describe } from 'vitest';
+import { it, expect, vi, describe, afterAll } from 'vitest';
 vi.mock('../src/app/state', () => ({ renderer: {}, state: { activeDoc: null, workspace: 'home', prefs: {}, search: {} }, controller: { list: () => [], current: () => ({ bytes: new Uint8Array() }), get: () => ({}) }, refresh: () => {}, onRefresh: () => {} }));
 vi.mock('../src/app/dom', async orig => ({ ...(await orig<typeof import('../src/app/dom')>()), toast: vi.fn() }));
 const S = await import('../src/ai/switch');
@@ -10,6 +10,8 @@ const C = await import('../src/agent/chat-ui');
 const { booksInOrder, readBook } = await import('../src/agent/book-ask');
 
 const wait = (ms = 30) => new Promise(r => setTimeout(r, ms));
+/* (the panel loads its talk and MindBot's client in the background: done before the file ends, or they load after) */
+afterAll(async () => { await import('../src/agent/talk'); await import('../src/mindbot/client'); await wait(200); });
 const book = (name: string, text: string, path = `C:/f/${name}`) => ({ name, path, sheets: readBook(name, new TextEncoder().encode(text)) });
 
 describe('the panel', () => {

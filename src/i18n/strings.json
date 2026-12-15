@@ -7249,6 +7249,7 @@
   "{n} field|{n} fields",
   "{n} file associated with pages or parts of them|{n} files associated with pages or parts of them",
   "{n} file compared line by line{how}. Made by PDFBrick on {date}. Only changed lines are listed.|{n} files compared line by line{how}. Made by PDFBrick on {date}. Only changed lines are listed.",
+  "{n} file could not be read now (open in another program, or damaged). It is tried again next time.|{n} files could not be read now (open in another program, or damaged). They are tried again next time.",
   "{n} file differs|{n} files differ",
   "{n} file has unsaved changes. Close PDFBrick anyway?|{n} files have unsaved changes. Close PDFBrick anyway?",
   "{n} file has unsaved changes. Save before closing?|{n} files have unsaved changes. Save before closing?",

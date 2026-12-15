@@ -24,7 +24,12 @@ const WROTE: Record<Action, string> = { improve: en('Improved'), grammar: en('Gr
 type Write = { action?: Action; spot: Spot | null; after?: () => void };
 /* the open panel's way to start a writing action (Edit's ribbon buttons), and to show a change of model */
 let startWrite: ((w: Write) => void) | null = null, modelChanged: (() => void) | null = null;
-onRefresh(parts => { if (parts.has('chrome') || parts.has('workspace')) modelChanged?.(); });
+/* the open panel's way to show the file and page now in view (it showed the first file and page 1 after a switch) */
+let whereChanged: (() => void) | null = null;
+onRefresh(parts => {
+  if (parts.has('chrome') || parts.has('workspace')) modelChanged?.();
+  if (parts.has('status') || parts.has('doc') || parts.has('workspace')) whereChanged?.();
+});
 
 import { indexDocs } from './ask-docs';
 /* (the folder index's progress, read when Ask answers: loaded with the panel, never in tests without it) */
@@ -450,7 +455,7 @@ export function openChat(o: { keyboard?: boolean; write?: Write; /** the text in
   requestAnimationFrame(() => el.classList.add('open'));
   document.body.classList.add('asking');
   /* (MindBot chosen: its worker starts now and loads what answering needs, while the person types) */
-  void import('../mindbot/client').then(c => c.warm());
+  void import('../mindbot/client').then(c => c.warm()).catch(() => { /* it starts with the first question instead (no worker here) */ });
   document.querySelectorAll('[data-act="suggest"], [data-r="ask"]').forEach(b => b.setAttribute('aria-pressed', 'true'));
   /* Chat, Memory and Academy (MindBot's three, trial): Memory and Academy are MindBot's own (src/mindbot/mind-ui.ts), and
      Ask's own Memory window stays one button away */
@@ -575,11 +580,19 @@ export function openChat(o: { keyboard?: boolean; write?: Write; /** the text in
     log.innerHTML = (msgs.length ? (await Promise.all(msgs.map(bubble))).join('') : '') + hello + sug;
     log.scrollTop = log.scrollHeight;
   };
-  const where = async () => {
+  /* the label, and (for another file) the suggestions under the chat: a page turned changes only the label */
+  const where = async (all = true) => {
     const book = await sheetNow().catch(() => null), h = book ? undefined : await hereNow().catch(() => undefined);
-    el.querySelector<HTMLElement>('[data-where]')!.textContent = book ? [...new Set([book.name, book.sheets[book.at]?.name])].filter(Boolean).join(' · ') : h ? en('{file} · page {n}', { file: h.name, n: h.current + 1 }) : '';
+    const box = el.querySelector<HTMLElement>('[data-where]');
+    if (box) box.textContent = book ? [...new Set([book.name, book.sheets[book.at]?.name])].filter(Boolean).join(' · ') : h ? en('{file} · page {n}', { file: h.name, n: h.current + 1 }) : '';
+    if (!all) return;
     starters = await startersNow(h).catch(() => []);
     void draw();
+  };
+  let shownDoc = state.activeDoc, whereTimer = 0;
+  whereChanged = () => {
+    clearTimeout(whereTimer);
+    whereTimer = window.setTimeout(() => { const other = state.activeDoc !== shownDoc; shownDoc = state.activeDoc; void where(other); }, 250);
   };
   void draw(); void where();
   /* the packs (thousands of entries) are read while the panel sits open, so the first question is quick */
@@ -603,7 +616,7 @@ export function openChat(o: { keyboard?: boolean; write?: Write; /** the text in
     document.querySelectorAll('[data-act="suggest"], [data-r="ask"]').forEach(b => b.setAttribute('aria-pressed', 'false'));
     document.removeEventListener('keydown', onKey, true);
     document.removeEventListener('selectionchange', onSel);
-    startWrite = null; modelChanged = null;
+    startWrite = null; modelChanged = null; whereChanged = null;
     /* what was attached and the workbook last read are let go with the panel */
     given.clear(); spots.clear(); lastBook = null;
     /* a Send window still open for a question here is closed: nothing is sent; a request already sent is stopped */

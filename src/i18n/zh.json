@@ -4776,6 +4776,9 @@
     "other": "{n} 项需要人工判断。"
   },
   "{n} new": "新增 {n} 个",
+  "{n} file could not be read now (open in another program, or damaged). It is tried again next time.|{n} files could not be read now (open in another program, or damaged). They are tried again next time.": {
+    "other": "{n} 个文件现在无法读取（在其他程序中打开，或已损坏）。下次会再试。"
+  },
   "{n} new or changed file read. Index up to date.|{n} new or changed files read. Index up to date.": {
     "other": "已读取 {n} 个新的或更改的文件。索引已是最新。"
   },
