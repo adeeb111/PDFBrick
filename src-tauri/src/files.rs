@@ -1848,7 +1848,7 @@ mod save_tests {
             assert!(read_open_at_most(std::fs::File::open("/dev/zero").unwrap(), 1000).unwrap().is_none());
         }
         /* the page's way in goes through it */
-        let src = include_str!("files.rs");
+        let src = include_str!("files.rs").replace('\r', "");
         let body = &src[src.find(concat!("fn read_chosen", "(app")).unwrap()..];
         let body = &body[..body.find("\n}\n").unwrap()];
         assert!(body.contains("read_opened(") && !body.contains(concat!("std::fs::", "read(")), "{body}");
