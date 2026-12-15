@@ -77,6 +77,13 @@ a website maker. Many fixes to saving, printing and languages.
 - The description says nothing the released version does not do.
 - The package link is the 1.1 Store installer. The 1.0 installer file is never replaced.
 
+## Package (ready, 15 December 2026)
+
+- Installer URL: `https://github.com/adeeb111/PDFBrick/releases/download/v1.1.0/PDFBrick-Setup-Store.exe`
+- Silent install switch: `/S`. Architecture: x64. Version 1.1.0.
+- Signed by Open Source Developer MdAhasanul Adeeb Khan (Certum, timestamped); the app inside is signed too and stays
+  valid once installed. WebView2's offline installer is inside, so setup downloads nothing.
+
 ## Microsoft's names
 
 - Not in the app's name, search terms, short description, icons or screenshot captions. The text above uses file formats
