@@ -15,7 +15,8 @@ export interface LinesAnswer {
     hits: LineHit[];
     shown: LineHit[];
     words: string[]; /** how many of the first or last were asked for ("the first three") */
-    n?: number;
+    n?: number; /** lines that say it with no time, left out of a first or last by time */
+    untimed?: number;
 }
 export declare const MOST_LINES = 25;
 /** What the question wants of the lines, or null when it isn't a list, a count, or the first or last of them. */
@@ -27,7 +28,7 @@ export declare function linesAnswer(question: string, docs: Doc[]): LinesAnswer 
 export declare function linesText(a: LinesAnswer): string;
 /** The reply for such a question (chat.ts), or null: the lines, each cited where it is. */
 /** `scope`: which files were read, when they are not all of them (the folder index's files nearest the question, a
- *  time's files, the attached ones): said with the count, never a part counted as the whole (review 1, MB-T09, H1-6). */
+ *  time's files, the attached ones): said with the count, never a part counted as the whole. */
 export declare function linesReply(question: string, docs: Doc[], note: (s: string) => void, scope?: {
     read?: number;
     of?: number;

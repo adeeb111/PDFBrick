@@ -63,7 +63,9 @@ export declare function told(sayDate: (md: string) => string): {
 export declare const forget: (q: string) => boolean;
 export declare const everyOf: (c: Card) => Every | null;
 export declare const ruleSay: (r: string) => string;
-/** The repeating reminders you set. */
+/** Whether two repeating reminders are the same one (the same days, time and words). */
+export declare const sameEvery: (a: Every, b: Every) => boolean;
+/** The repeating reminders you set (one set twice before this was checked is one). */
 export declare const reminders: () => {
     q: string;
     e: Every;

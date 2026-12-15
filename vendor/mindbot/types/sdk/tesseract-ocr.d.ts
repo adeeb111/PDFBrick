@@ -1,6 +1,6 @@
 import type { OcrAdapter } from "./perception.js";
 /** Whether files under `base` come from this device: a relative path, file:, blob: or data:, or http(s) to loopback.
- *  Anything else is fetched over the network, and the adapter says so (H8-107). */
+ *  Anything else is fetched over the network, and the adapter says so. */
 export declare function baseOnDevice(base: string): boolean;
 type Worker = {
     recognize(image: unknown, options: Record<string, unknown>, output: Record<string, unknown>): Promise<{

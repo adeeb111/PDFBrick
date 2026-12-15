@@ -29,6 +29,8 @@ export type EducationPackage = {
         author: string;
         sources: string[];
     };
+    /** The day the package's facts were last checked (YYYY-MM-DD), said with its answers. */
+    checked?: string;
     dependencies: {
         id: string;
         range: string;
@@ -90,7 +92,7 @@ export declare function installPackage(mind: MindBotV2, signed: SignedPackage, o
 }>;
 /** Goes back to the release installed before the current one. The archive keeps its facts, meanings and clauses; its
  *  lessons come back only from `earlier`, that release itself (checked by its digest), else `lessons: false` says so
- *  (H8-124). */
+ *. */
 export declare function rollbackPackage(mind: MindBotV2, id: string, earlier?: SignedPackage): Promise<{
     id: string;
     release: string;

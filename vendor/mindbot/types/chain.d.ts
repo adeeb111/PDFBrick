@@ -18,7 +18,7 @@ export interface Chained {
     why: string;
 }
 /** Loads the table once (about 10 KB). A failure leaves it empty for now: comparisons are then read only as said, and
- *  the next call tries again (review 1, H7-33). */
+ *  the next call tries again. */
 export declare function loadRelations(): Promise<void>;
 /** an adjective's direct opposites ("old" -> "young", "new") */
 export declare function opposites(a: string): string[];

@@ -21,7 +21,7 @@ export type Store = {
     save(snapshot: Snapshot): Promise<void>;
 };
 /** Each app keeps its own store; nothing is shared between apps.
- *  Opens a mind on the app's own store. A stop given while the store loads ends the wait at once (H8-122): the load
+ *  Opens a mind on the app's own store. A stop given while the store loads ends the wait at once: the load
  *  itself can't be cancelled, so the mind it makes is dropped, never returned. */
 declare function open(store: Store, options?: {
     signal?: AbortSignal;

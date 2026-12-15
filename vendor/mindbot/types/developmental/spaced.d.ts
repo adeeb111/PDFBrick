@@ -20,7 +20,7 @@ export type ReviewLog = {
     early?: boolean;
 };
 /** `days` calendar days after `t`, at the same local time of day (a daily review at 10:00 stays at 10:00 across a
- *  clock change; review 1, T10-31). */
+ *  clock change). */
 export declare function addDays(t: number, days: number): number;
 export declare function newCard(item: string, domain: string, now: number): Card;
 /** Grades one answer. quality: 0 forgot, 1 hard, 2 good, 3 easy. Returns the next card and the review log entry. */

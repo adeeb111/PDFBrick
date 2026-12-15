@@ -8,8 +8,8 @@ interface Topic {
     note: string;
     text: string;
 }
-/** Questions people ask about getting, checking and moving files, each with its answer. First match wins, so the
- *  narrower questions come first. */
+/** Questions people ask about getting, checking and moving files, each with its answer. The narrowest match wins
+ *  (topic-pick.ts); a tie keeps this order, so the narrower questions come first. */
 export declare const TOPICS: Topic[];
 /** What a transfer question means, answered from the words and topics above; null when it is not one. */
 export declare function transferAnswer(text: string, note?: (s: string) => void): string | null;

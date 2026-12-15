@@ -10,6 +10,9 @@ export interface Vocab {
         src: string[];
         acr: Record<string, string>;
         near: Record<string, string>;
+        /** the other ways files spelled an acronym out, most used first, each with the documents that did: when every
+         *  document of the one used is forgotten, the next takes its place */
+        alt?: Record<string, [string, string][]>;
     };
 }
 /** What has been learned so far. */

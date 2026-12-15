@@ -27,7 +27,7 @@ declare class Index {
     constructor(facts: readonly CompileFact[]);
     private sorted?;
     unarySorted(): [string, Set<string>][];
-    state(relation: string, args: readonly string[]): "no" | "unknown" | "yes";
+    state(relation: string, args: readonly string[]): "both" | "no" | "unknown" | "yes";
 }
 export declare function compileRules(facts: readonly CompileFact[], options?: CompileOptions): CompiledRule[];
 /** Applies a rule to facts and returns the new conclusions it draws (one step, exceptions respected). */

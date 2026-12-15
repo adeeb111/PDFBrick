@@ -1,7 +1,7 @@
 /** A module that holds things in memory between turns registers how to let them go when the namespace changes. */
 export declare const onSpace: (reset: () => void) => (() => void);
 export declare const nsOf: (name: string) => string;
-/** The key prefix for a namespace, by its other name (review 1 H8-84). */
+/** The key prefix for a namespace, by its other name. */
 export declare const spaceName: (name: string) => string;
 export declare const setSpace: (name: string) => void;
 export declare const space: () => string;

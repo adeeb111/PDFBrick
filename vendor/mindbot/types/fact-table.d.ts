@@ -34,6 +34,7 @@ export declare class FactTable {
     /** Pages that could not be read and were moved aside, kept for recovery. */
     damaged(): string[];
     private write;
+    private replay;
     private pages;
     /** How many rows (of one engine, or all). Reads the index only. */
     count(engine?: Engine): number;
@@ -64,6 +65,10 @@ export declare class FactTable {
 export declare const words: (s: string) => string[];
 /** The research engine's fact as a row: subject, relation and the rest of its arguments as the object. */
 export declare function fromV2(f: V2Fact, n: number): FactRow;
+/** A file's path as a research-engine source: the path itself when it fits (128 characters, no leading "$"), else its
+ *  end (the file's name) with a fingerprint of the whole path, so a long Windows path is seen, never left out, and two
+ *  long paths that end alike stay two sources. */
+export declare function sourceToken(src: string): string;
 /** Prefix of the ids the research engine sees the basic engine's file facts under: a view, never written back. */
 export declare const V1_VIEW = "v1-";
 /** A file fact (engine v1) as the research engine sees it, or null when it can't be one of its facts. */

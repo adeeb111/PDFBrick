@@ -45,7 +45,7 @@ export type SliceReport = {
     /** a lessons item learned into the language memory */
     studied?: string;
     /** a facts item read for the education teacher to vouch from: not learned into memory, so never called studied,
-     *  never reviewed and never graded (H8-63, H8-64) */
+     *  never reviewed and never graded */
     read?: string;
     reviewed: number;
     sleep?: {
@@ -66,7 +66,8 @@ export type CurriculumProgress = {
     studied: number;
     read: number;
     facts: number; /** items past the cortex's 128, not studied */
-    dropped: number;
+    dropped: number; /** packages left out: a dependency missing or circular */
+    blocked: number;
     next: string | null;
     due: number;
     domains: Record<string, {
@@ -74,7 +75,7 @@ export type CurriculumProgress = {
         mastered: number;
         total: number;
     }>;
-    /** names a person can read (PDFBrick pilot MB-18): the next lesson's (its package's title and part, "Words and sentences,
+    /** names a person can read: the next lesson's (its package's title and part, "Words and sentences,
      *  part 1"), and each subject's ("English") */
     nextName: string | null;
     domainNames: Record<string, string>;
@@ -86,11 +87,16 @@ export type CurriculumProgress = {
         rejected: number;
     };
 };
-/** The curriculum items for a set of packages, with what each item covers. */
+/** The curriculum items for a set of packages, with what each item covers. `dropped`: the items past the cortex's
+ *  128; `blocked`: packages left out because a dependency is missing or circular, with why. */
 export declare function buildCurriculum(packages: readonly EducationPackage[]): {
     items: CurriculumItem[];
     parts: Map<string, CurriculumPart>;
     dropped: string[];
+    blocked: {
+        id: string;
+        why: string;
+    }[];
 };
 /** The facts of every studied facts item: what the education teacher may vouch for. */
 export declare function studiedFacts(state: CurriculumState, packages: readonly EducationPackage[]): PackageFact[];

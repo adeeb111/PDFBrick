@@ -10,6 +10,7 @@ interface FileLine {
 export declare function fileMath(text: string, docs?: Doc[]): {
     text: string;
     cites: FileLine[];
+    differ?: boolean;
 } | null;
 /** "did I pay Acme?", "is the Acme invoice paid?": yes only when a file says it was paid; a bill is not a payment. Read
  *  from the lines about that company only (its name whole: "AcmeCorp" is not "Acme"; another company's payment is not

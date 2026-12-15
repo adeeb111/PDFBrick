@@ -1,4 +1,5 @@
 import { type Turn } from './turn';
+export declare const WHICH_ASKED = "ask.whichpending";
 export declare function waitingOn(): Turn['waiting'];
 export declare function turnNo(): number;
 export declare function nextTurnNo(): number;

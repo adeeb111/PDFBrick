@@ -16,8 +16,9 @@ export interface GeneralIndex {
     titles: [string, string, string, string][];
     facts: string;
     notes?: Record<string, string>;
+    about?: Record<string, string>;
 }
-/** Package facts with a note (T6-15), by the id the fact has once installed ("package.<id>.<fact id>"). */
+/** Package facts with a note, by the id the fact has once installed ("package.<id>.<fact id>"). */
 type Noted = {
     package: {
         id: string;
@@ -27,8 +28,19 @@ type Noted = {
         }[];
     };
 };
+/** Where each package's facts come from and the day they were last checked, by package source ("package.<id>"):
+ *  "Common knowledge, written for MindBot; checked 2026-12-14". */
+type Sourced = {
+    package: {
+        id: string;
+        provenance?: {
+            sources?: string[];
+        };
+        checked?: string;
+    };
+};
 /** The slim index made from a V2 mind with the packages installed (the generator and its test). */
-export declare function indexOf(mind: MindBotV2, pkgs: (Noted & {
+export declare function indexOf(mind: MindBotV2, pkgs: (Noted & Sourced & {
     package: {
         title: string;
         domain: string;
@@ -56,6 +68,7 @@ export interface GeneralAnswer {
     package: {
         id: string;
         title: string;
+        about?: string;
     };
 }
 /** What `kind` of question the person asked last, to read "and Japan?" after "what is the capital of France?". */
@@ -76,6 +89,7 @@ export type Background = {
     from: string;
     cap: boolean;
     negative?: boolean;
+    note?: string;
 }[];
 export declare function background(): Promise<Background>;
 export {};

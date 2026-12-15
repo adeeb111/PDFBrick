@@ -16,6 +16,9 @@ export declare class SpaceStore implements LocalStore {
     private read;
     load(): Promise<Snapshot | null>;
     save(snapshot: Snapshot): Promise<void>;
+    /** The snapshot loaded did not validate (v2.ts open): the record is moved aside whole (<key>.damaged), so the next
+     *  open starts again. */
+    damaged(): void;
     /** Stops following the namespace (when the mind using it is let go). */
     close(): void;
 }

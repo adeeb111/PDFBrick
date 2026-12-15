@@ -9,7 +9,7 @@ export interface AskSettings {
     skip: string[];
 }
 export declare function askSettings(): AskSettings;
-/** Saves settings, in their one shape (what reads back is what was saved, review 1, T3-2). False when they hold for
+/** Saves settings, in their one shape (what reads back is what was saved). False when they hold for
  *  this session only (not written to this computer). */
 export declare function setAskSettings(p: Partial<AskSettings>): boolean;
 /** What a model is told about length, and the longest answer kept. */

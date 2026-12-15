@@ -59,6 +59,7 @@ export declare class Growth {
         journal: Entry[];
         cursor: number;
         next: number;
+        asked?: string[];
     };
     static restore(data: ReturnType<Growth["snapshot"]>): Growth;
     stats(): {

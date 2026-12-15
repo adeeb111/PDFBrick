@@ -23,7 +23,9 @@ export declare function tell(f: {
     rel: string;
     o: string;
     neg?: boolean;
-}, said: string): Item;
+}, said: string): Item & {
+    replaced?: string[];
+};
 /** A comparison that the ones you told me before already turn round ("Lee is older than Sam" after "Sam is older than
  *  Kim" and "Kim is older than Lee"): what it clashes with, said, or null. The direct reverse is a correction. */
 export declare function clashOf(f: {

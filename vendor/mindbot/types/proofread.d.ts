@@ -21,6 +21,9 @@ export interface Proofread {
     words: number;
     sentences: number;
 }
+/** Each misspelling the table fixes, and whether the fix is forced (sure). A word the dictionary knows is never a sure
+ *  fix: tests/review-f11-proofread-words.test.ts checks every row against the word tables. */
+export declare const spellingFixes: () => [said: string, fix: string, sure: boolean][];
 /** Checks one text. `own`: it is MindBot's own text, so what it quotes from your files is not checked. */
 export declare function proofread(text: string, own?: boolean): Proofread;
 /** The text with the given fixes made, the earlier one winning where two overlap. */

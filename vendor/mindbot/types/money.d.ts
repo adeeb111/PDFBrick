@@ -8,6 +8,8 @@ export interface Amount {
 /** Every amount in the text, as written, in the order written. A bare number with no currency and no scale ("3 times")
  *  is not an amount. */
 export declare function amountsIn(text: string): Amount[];
+/** The amount a money question is about: the first one written with a currency, else the first with only a scale
+ *  ("can I afford the $60 entry for a 5k race" is $60, not 5,000). */
 export declare const amountOf: (text: string) => Amount | null;
 export interface Period {
     from: Date; /** exclusive */
@@ -29,7 +31,7 @@ export declare const moneyQuestion: (text: string, now: Date) => MoneyQuestion |
 /** An answer in MindBot's shape: the short answer first, then why, in at most three short lines. */
 export declare function moneyWords(s: MoneySaid): string;
 /** The person's own money question, answered by the app. Null when it isn't one, or the app has no money part. */
-export declare function moneyAnswer(text: string, now: Date): Promise<string | null>;
+export declare function moneyAnswer(text: string, now: Date, note?: (s: string) => void): Promise<string | null>;
 /** "what is the TFSA limit for 2026", "RRSP max 2025": a listed yearly figure, with its year and source. Room left
  *  ("how much TFSA room do I have") is the person's own and goes to the app. A year after the one the figures were
  *  checked in is said to be set ahead; a rule fixed in law is told for a year only from when it began. */

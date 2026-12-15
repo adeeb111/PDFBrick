@@ -86,7 +86,7 @@ export type Gap = {
     gap: 'unsupported';
     claim: string;
 };
-/** An Item as it may be kept, or null when it can't be one (review 1, H2-65, T3-37): a kept copy from an older version
+/** An Item as it may be kept, or null when it can't be one: a kept copy from an older version
  *  or a damaged store is checked here, where it is read or written, never far away in sorting or wording. Confidence
  *  is held to 0..1 and a missing time is 0 (oldest), so nothing orders by NaN. */
 export declare function asItem(x: unknown): Item | null;

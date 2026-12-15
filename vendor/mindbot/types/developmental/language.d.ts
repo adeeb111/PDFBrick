@@ -61,7 +61,7 @@ export type Consolidated = {
     due: number;
     failures: number;
     /** Wall-clock time (ms) before which the word is not reviewed again, so spacing is in time as well as in
-     *  activity: a word in box b waits 2^b hours (T10-34). Absent: due by activity alone. */
+     *  activity: a word in box b waits 2^b hours. Absent: due by activity alone. */
     dueAt?: number;
 } | {
     kind: "construction";
@@ -428,7 +428,7 @@ export type Competence = {
     level: "none" | "recognition" | "vocabulary" | "comprehension" | "communication";
 };
 /** What is held out with `held`: every copy of a held sentence under another id, every aligned pair holding it, and
- *  every utterance with the same meaning in any language (its translation), so nothing held out is learned (H8-37). */
+ *  every utterance with the same meaning in any language (its translation), so nothing held out is learned. */
 export declare function heldOutWith(state: LanguageState, held: readonly {
     id: string;
     text?: string;

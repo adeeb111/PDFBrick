@@ -16,6 +16,7 @@ export declare function changedSince(was: Stamp): Promise<{
     lessons: boolean;
     told: boolean;
 }>;
+export declare const sign: (v: string | null) => string;
 /** A fingerprint of everything told and taught (the paged store's index, lessons, named things): any change, another
  *  fingerprint (reuse.ts keys answers with it) */
 export declare function toldSign(): string;

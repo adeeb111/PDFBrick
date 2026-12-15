@@ -108,7 +108,7 @@ export declare class FolderIndex {
     docs(paths: string[]): Promise<Doc[]>;
     /** Every indexed file as the facts saved when it was read (kind, dates, totals, parties, ids, status), with no text:
      *  what a question about every file needs ("which invoices are unpaid?"), at a few hundred bytes a file instead of
-     *  the whole file (PDFBrick pilot MB-15). A file indexed before facts were saved has them worked out once, here,
+     *  the whole file. A file indexed before facts were saved has them worked out once, here,
      *  and saved. */
     facts(): Promise<Doc[]>;
     /** Every indexed file, loaded from disk: for a question about all of them (a sum of every invoice). The files are

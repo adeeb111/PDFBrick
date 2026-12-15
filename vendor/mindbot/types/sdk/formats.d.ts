@@ -80,7 +80,7 @@ type CommentStyle = {
     symbol?: RegExp;
 };
 /** Comments in source code, found by reading strings and comments in order: a comment mark inside a string is not a
- *  comment, and code inside a comment is not code (H8-119). Also returns the text with strings and comments blanked
+ *  comment, and code inside a comment is not code. Also returns the text with strings and comments blanked
  *  (newlines kept), where names are looked for. Python's triple-quoted strings count as comments (docstrings). */
 export declare function scanCode(text: string, style: CommentStyle): {
     comments: {
