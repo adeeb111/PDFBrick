@@ -15,15 +15,12 @@ export declare function whenSaid(text: string, now?: Date, /** read as looking a
  *  A date written all in numbers is read in this PC's order, as Your Files reads it; a day that does not exist
  *  ("February 30") is no date. */
 export declare function datesIn(text: string, order?: Order): number[];
-/** True when a file is from that time: a date written in its first pages falls in it, or (with no date written) it
- *  last changed then. */
-export declare function fromThen(span: Span, d: {
-    name?: string;
-    modified?: number;
-    units: {
-        text: string;
-    }[];
-}): boolean;
+/** The dates written in a text, each with its words as written there (the one reader of written dates: a file's
+ *  facts and its due dates read them here, so "03/04/2026" is a date wherever it is written). */
+export declare function datesWritten(text: string, order?: Order): {
+    v: number;
+    text: string;
+}[];
 /** A time of day or a day in a line ("leaves at 9", "7:15 pm", "noon", "on Fridays", "tomorrow"): enough to answer
  *  "when does the bus leave?", which asks for a time more often than a date. */
 export declare function timeSaid(text: string): boolean;

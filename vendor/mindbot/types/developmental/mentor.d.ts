@@ -1,4 +1,4 @@
-import type { Atom } from "./mir.js";
+import { type Atom } from "./mir.js";
 export type Claim = {
     atom: Atom;
     negative: boolean;
@@ -11,12 +11,25 @@ export type Teacher = {
     provider?: string;
     ask: (question: Atom, signal: AbortSignal) => Promise<Claim[]>;
 };
+/** Spending that outlives one desk: what was spent this period, across every desk made in it. Without one, a desk made
+ *  anew for each review would start each time with a full budget (audit 478f84e MB-A14). */
+export type Account = {
+    spent(): number;
+    spend(cost: number): void;
+    limit: number;
+};
 export type DeskPolicy = {
     localOnly: boolean;
     maxCost: number;
     agreement: number;
     timeoutMs: number;
+    account?: Account;
 };
+/** An account kept in `kept` under `mentor.spent.<period>`, the period a calendar month (UTC) by default. */
+export declare function keptAccount(kept: {
+    getItem(k: string): string | null;
+    setItem(k: string, v: string): void;
+}, limit: number, now?: number): Account;
 export type Verdict = {
     claim: Claim;
     status: "accepted" | "rejected" | "pending";

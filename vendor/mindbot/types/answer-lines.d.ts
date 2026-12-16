@@ -12,3 +12,7 @@ export declare function answeringLines<T>(wants: 'date' | 'money' | 'count', cit
     cites: T[];
     text: string;
 } | null;
+/** Of the words of a question no file has, those that name something the files would have to say: not the question's
+ *  own verbs ("do we pay", "did we put down", reading.ts questionVerbs) nor a word naming the kind of value asked
+ *  ("date", evidence.ts askedValue). */
+export declare function notAsked(q: string, absent: string[]): Promise<string[]>;

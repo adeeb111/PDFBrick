@@ -4,6 +4,8 @@ export interface Talk {
     text: string;
     key: string;
 }
+/** True when the words are about files or doing something to them (not numbers or paths alone). */
+export declare function fileWords(text: string): boolean;
 /** A message about the files, a tool or a number is not small talk: "my table keeps breaking" is about the table. */
 export declare function techy(text: string): boolean;
 export declare const SAY: Record<string, string[]>;

@@ -96,7 +96,7 @@ export type IngestResult = {
     cursor?: number;
     skipped: {
         page: number;
-        reason: "budget" | "no-image" | "no-ocr" | "aborted" | "deadline" | "empty" | "ocr-busy" | "images-budget" | "ocr-error";
+        reason: "budget" | "no-image" | "no-ocr" | "aborted" | "deadline" | "empty" | "ocr-busy" | "images-budget" | "ocr-error" | "invalid" | "text-budget";
     }[];
     usage: {
         pages: number;

@@ -22,8 +22,12 @@ export declare const TIDY_MB = 4;
 export declare function tidy(waiting: () => boolean): void;
 /** How long with no turn counts as a quiet spell, for the collection tidy() asks for. */
 export declare const QUIET_MS = 1500;
-/** How much the heap may grow before the next turn collects first, quiet spell or not. */
-export declare const HARD_MB = 16;
+/** How much the heap may grow before the next turn collects first, quiet spell or not. The same as TIDY_MB: in a
+ *  conversation of turns sent back to back, the garbage of what each answer built otherwise grows the engine's young
+ *  generation from 4 to 16 MB and keeps it there (+12 to 14 MB resident while answering, measured 15 December 2026:
+ *  the budget tests went from about +44 to +31 MB own). The collection runs before the turn starts working, so it
+ *  never holds the thread after a reply is shown. */
+export declare const HARD_MB = 4;
 /** A turn starts: what is owed waits for the next quiet spell, unless the heap has grown by HARD_MB (turns back to back
  *  that never pause). */
 export declare function settleOwed(): void;

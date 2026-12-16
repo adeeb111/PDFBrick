@@ -1,5 +1,6 @@
 import type { Reply } from './chat';
 export declare const NO_INDEX = "No folders are indexed yet. Add the folders with your files, then ask again.";
+export declare const toYou: (x: string) => string;
 /** A hedge is not a fact ("might be", "reportedly"): such a line is evidence of nothing */
 export declare const HEDGE: RegExp;
 /** Words that only ever say a thing is not known */

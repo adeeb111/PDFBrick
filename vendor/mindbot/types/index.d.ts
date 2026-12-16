@@ -177,6 +177,9 @@ export declare class TurnTooLong extends Error {
 }
 /** Resolves when the last warm-up started has loaded what it loads. */
 export declare const warmed: () => Promise<void>;
+/** Resolves true when no turn holds the line, a stopped one included (it has unwound), or false after `ms`: an app shutting down,
+ *  or a test file ending, waits for it so nothing a turn does lands after. */
+export declare const lineFree: (ms?: number) => Promise<boolean>;
 export declare function createMindBot(o?: {
     host?: Host;
     space?: string;

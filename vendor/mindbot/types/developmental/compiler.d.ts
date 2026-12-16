@@ -30,7 +30,13 @@ declare class Index {
     state(relation: string, args: readonly string[]): "both" | "no" | "unknown" | "yes";
 }
 export declare function compileRules(facts: readonly CompileFact[], options?: CompileOptions): CompiledRule[];
-/** Applies a rule to facts and returns the new conclusions it draws (one step, exceptions respected). */
+/** Applies a rule to facts: the new conclusions it draws (one step, exceptions respected), and whether that is all of
+ *  them (`complete`: false when a premise has more arguments than facts are matched on, or a limit was reached). */
+export declare function applyRuleWhole(rule: Clause, facts: readonly CompileFact[]): {
+    atoms: Atom[];
+    complete: boolean;
+};
+/** Applies a rule to facts and returns the new conclusions it draws (applyRuleWhole says whether they are all). */
 export declare function applyRule(rule: Clause, facts: readonly CompileFact[]): Atom[];
 /** How a rule does on facts it was not compiled from: how many of its conclusions they confirm or deny. */
 export declare function checkRule(rule: Clause, known: readonly CompileFact[], heldOut: readonly CompileFact[]): {
@@ -38,9 +44,12 @@ export declare function checkRule(rule: Clause, known: readonly CompileFact[], h
     wrong: number;
     open: number;
     precision: number | null;
+    complete?: false | undefined;
 };
 export type RuleSchema = {
     functional?: readonly string[];
+    /** functional relations whose one value is per their second argument (capital-of: one capital per country) */
+    keyedBySecond?: readonly string[];
     disjoint?: readonly (readonly [string, string])[];
     complete?: readonly string[];
 };
@@ -53,6 +62,7 @@ type State = "yes" | "no" | "unknown";
 export declare class ClosedWorld {
     readonly index: Index;
     private readonly functional;
+    private readonly bySecond;
     private readonly disjoint;
     private readonly complete;
     private readonly classes;

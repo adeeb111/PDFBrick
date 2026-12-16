@@ -1,4 +1,5 @@
 import { type Turn } from './turn';
+export declare const WAITING_KEYS: Partial<Record<NonNullable<Turn['waiting']>, string>>;
 export declare const WHICH_ASKED = "ask.whichpending";
 export declare function waitingOn(): Turn['waiting'];
 export declare function turnNo(): number;
@@ -14,3 +15,8 @@ export declare const guessed: () => {
     };
 };
 export declare function openTurn(text: string, prev?: string, whole?: boolean): Turn;
+export declare const GREET_CUE: RegExp;
+export declare const NAMED: RegExp;
+export declare const TAUGHT_BY_A_WORD: RegExp;
+/** Loads the finer readings when this message has a shape they read. */
+export declare function fineFor(text: unknown): Promise<void>;

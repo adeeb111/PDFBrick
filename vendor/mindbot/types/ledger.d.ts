@@ -1,5 +1,6 @@
 import type { Kept } from './space';
 import { type Admit, type SourceStatus } from './lifecycle';
+export declare const evAt: (path: string) => number[];
 export declare class Ledger {
     private raw;
     private book;
@@ -20,6 +21,7 @@ export declare class Ledger {
     /** Whether the research engine's own tombstones were moved in already (migrate). */
     migrated(): boolean;
     private strict;
+    private evicting;
     private save;
     private notKept;
     /** Whether changes are held in memory only, because the last write of the ledger did not land: until one does, a

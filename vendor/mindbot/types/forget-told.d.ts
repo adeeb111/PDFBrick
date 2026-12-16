@@ -1,11 +1,5 @@
-/** Notes the last sentence a step kept ("Got it: …") and when its turn began, so "forget that" knows what "that" is:
- *  what was made in that turn, wherever it was kept. */
-/** Notes the last sentence a step kept ("Got it: …") and its turn (from its start to its end), so "forget that" knows
- *  what "that" is: what was made in that turn, wherever it was kept. A turn that keeps nothing ("when is the review?")
- *  leaves it in place, for two more turns: "forget that" after asking about a note still means the note. */
-export declare function keptNow(text: string, since?: number, until?: number): void;
-/** The last sentence kept in this conversation, if any. */
-export declare const lastKept: () => string | null;
+import { keptNow, lastKept } from './told-last';
+export { keptNow, lastKept };
 /** Forgets what the last kept sentence made, in every store, by when it was made (from the start of its turn), not
  *  by its words: an older fact that shares them stays. Returns how many things went. */
 export declare function forgetLast(): Promise<number>;

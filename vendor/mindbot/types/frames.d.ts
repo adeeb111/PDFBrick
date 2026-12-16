@@ -15,7 +15,10 @@ export interface Sense {
 }
 /** Every sense of a verb (its base form), most used first. */
 export declare function sensesOf(verb: string): Sense[];
-/** The sense whose slots take every part the sentence has (`used`: s, o, o2, prepositions), the most used of those. */
+/** The sense whose slots take every part the sentence has (`used`: s, o, o2, prepositions), the most used of those.
+ *  Null when another sense of the same situation takes them too but reads one of them as another role ("fire" the
+ *  gun, or the bullet: Firearm or Projectile): which one was meant can't be told from the slots, and a role read wrong
+ *  would be said back as if told. */
 export declare function senseFor(verb: string, used: string[]): Sense | null;
 /** A noun that names a role in a situation ("employer": the Employer in Employment), or null. */
 export declare function roleNoun(noun: string): {

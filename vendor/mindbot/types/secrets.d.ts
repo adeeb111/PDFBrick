@@ -5,6 +5,9 @@ export interface Secret {
     named?: string;
 }
 /** Whether a text may hold a secret (a cheap look; secretsIn says for sure). */
+/** A plain look for a secret told in words ("my password is ...", "my code is 4512"): only a message with one of these
+ *  is read by the long patterns (said.ts secretSaid). */
+export declare const SECRET_WORD: RegExp;
 export declare const maySecret: (text: string) => boolean;
 /** The secrets in a text, each with where it is. */
 export declare function secretsIn(text: string): Secret[];

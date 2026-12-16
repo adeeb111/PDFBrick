@@ -89,7 +89,7 @@ export declare class FolderIndex {
     private fitNow;
     /** Whether a file is indexed. */
     /** Whether a file is indexed (or was cut for space) as it was at `modified`: then it need not be read again. */
-    same(path: string, modified: number): Promise<boolean>;
+    same(path: string, modified: number, size?: number): Promise<boolean>;
     /** The files cut for space (their paths), since none were. */
     cut(): Promise<string[]>;
     has(path: string): Promise<boolean>;
@@ -122,6 +122,9 @@ export declare class FolderIndex {
     /** The files most likely to hold the answer to a question (the best `files` by their best piece, scored as the
      *  search scores them), loaded from disk, with the index's figures for all its files. A small index (64 files or
      *  fewer) gives every file and no figures, so the search is exactly the search over every file. */
+    /** The words of `words` that some indexed file has: each read as the index reads words (terms), every term of it
+     *  in the index's list of words. Reads one page of that list per first letter, never a file. */
+    knows(words: string[]): Promise<string[]>;
     /** How many files are indexed (without reading any). */
     size(): Promise<number>;
     around(question: string, o?: {

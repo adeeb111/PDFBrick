@@ -122,6 +122,7 @@ export declare class MindBotV2 {
     private epoch;
     private mentor?;
     private teaching?;
+    private spent;
     readonly compiler: Compiler;
     private store;
     constructor(store: LocalStore);

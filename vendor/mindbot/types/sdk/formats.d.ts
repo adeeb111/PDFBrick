@@ -46,8 +46,17 @@ export type Piece = {
     /** what was left out or read with a caveat (too deep, too many, keys given twice), so nothing is dropped silently */
     notes?: string[];
 };
-/** RFC 4180 CSV with quoted fields. The delimiter is found from the first line (comma, semicolon or tab). */
-export declare function parseCsv(text: string, maxRows?: number): string[][];
+/** RFC 4180 CSV with quoted fields. The delimiter (comma, semicolon or tab) is the one that splits the first lines
+ *  the same number of times, most often; a quote left open at the end is said in `notes`. */
+export declare function parseCsv(text: string, maxRows?: number, notes?: string[]): string[][];
+/** A CSV as a table: the first row is its headings unless it holds values (a number, a date) where the next rows have
+ *  them too, as a file with no heading row does; then no row is lost and the columns are "column 1", "column 2".
+ *  A heading said twice is told apart ("Amount", "Amount (2)"). */
+export declare function csvTable(text: string, notes?: string[], maxRows?: number): {
+    headers: string[];
+    rows: string[][];
+    first: number;
+};
 /** A table the host opened (a spreadsheet sheet, a CSV). Each row becomes "header: value; header: value". */
 export declare function tableUnits(input: {
     source: string;
@@ -56,6 +65,7 @@ export declare function tableUnits(input: {
     name: string;
     headers: string[];
     rows: string[][];
+    first?: number;
 }): StructuredUnit[];
 /** Slides the host opened: titles, bullets and speaker notes. */
 export declare function slideUnits(input: {

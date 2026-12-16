@@ -1,6 +1,6 @@
 import { type Doc, type Passage } from '../find';
 import type { Here } from '../here';
-import { Cite, Reply } from '../chat';
+import type { Cite, Reply } from '../chat';
 export declare function whoField(text: string, docs: Doc[]): {
     reply: Reply;
     why: string;

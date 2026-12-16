@@ -1,0 +1,1 @@
+var e=/\b(?:the|my|our|this|that|last|latest)\s+(?:[\p{L}'-]+\s+){0,3}(?:bill|invoice|receipt|statement|stub|cheque|paycheque|quote|lease|policy)\b(?!s)/iu,s=/\b(?:all|total|totals|together|combined|each|every|sum|altogether|bills|invoices|receipts|statements|both)\b/i,o=t=>e.test(t)&&!s.test(t);export{o as a};

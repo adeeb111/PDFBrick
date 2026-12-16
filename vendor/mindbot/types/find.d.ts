@@ -1,4 +1,6 @@
 import { type Meaning } from './meaning';
+import { sentencesOf } from './sentences';
+export { sentencesOf };
 export interface Doc {
     facts?: import('./ontology').Facts;
     version?: string;
@@ -35,7 +37,9 @@ export interface Passage {
     line?: number; /** words asked that it has only as a spelling guess or another word: [asked, found] */
     readAs?: [string, string][]; /** words asked that only its file's name or title has, not the passage */
     inName?: string[]; /** words asked (some file has them) that a passage near in meaning does not have, nor its file's name */
-    lacks?: string[];
+    lacks?: string[]; /** sure, with its file's context (never ranks) */
+    withFile?: number;
+    coveredWithFile?: number;
 }
 export declare function terms(text: string): string[];
 /** A word's root, for telling forms of one word apart from other words: "plumber", "plumbing" and "plumb" are one;
@@ -94,6 +98,8 @@ export declare const pieces: (d: Doc) => {
 /** Every word whose first letter a question word may lead the search to (itself, the words that ask the same thing,
  *  and words your own files use with it), so the folder index can load just those pages of its word list. */
 export declare function reach(q: string): string[];
+/** Most words of the files one asked word is matched to. */
+export declare const GROUP_MOST = 16;
 /** The words of the files each word of the question is matched to (itself, a spelling fix, words that ask the same,
  *  and learned related words with their weight), from the files' word list `df` (in the order first seen). */
 export declare function groupsOf(qs: string[], df: Map<string, number>): {
@@ -159,7 +165,6 @@ export interface Answer {
 /** A page's text with its headings kept apart: a short line of a few words with no stop, before more text, ends
  *  there ("Chapter 3" and "The Railway" are not part of the sentence after them). Then one line. */
 export declare function headingsApart(text: string): string;
-export declare function sentencesOf(t: string): string[];
 /** Without a model: the sentences of the best passages that hold most of the question's words, as they are written in
  *  the file. Nothing is made up; at worst it is the wrong sentence, and its file and page are right under it. */
 export declare function quoteAnswer(question: string, ps: Passage[], m?: Meaning | null): Answer;
