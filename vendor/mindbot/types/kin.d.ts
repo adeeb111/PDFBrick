@@ -16,6 +16,10 @@ export declare function kinAnswer(question: string, told: string[]): {
     text: string;
     why: string;
 } | null;
+/** Family said in passing, in a sentence no other step kept ("Frances was so proud of her daughter Lena"): each
+ *  relation read from it is kept as a plain fact ("Lena is Frances's daughter") in said.ts, where every told fact is
+ *  kept, recalled and forgotten. Returns the facts kept. */
+export declare function keepFamily(text: string, Sd: typeof import('./said')): string[];
 /** Every sentence you told, from each store of told knowledge (said.ts, notes in voice.ts, lessons.ts). */
 export declare function toldSentences(): Promise<string[]>;
 /** Whether a question may be about family (cheap, before the stores are read). */

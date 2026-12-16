@@ -14,6 +14,8 @@ export declare class RelGraph {
     readonly sex: Map<string, Sex>;
     /** names whose edges cannot all be about one person, and why */
     readonly ambiguous: Map<string, string>;
+    /** every family sentence read, as (a, word, b): b is a's <word> (kinpath.ts works relations out from these) */
+    readonly told: [string, string, string][];
     name(n: string): string;
     setSex(k: string, s: Sex): void;
     add(from: string, type: string, to: string, said?: string): void;

@@ -60,6 +60,9 @@ function factsSay(f: string): string {
 }
 const row = async (c: Cite, right = '') => `<div class="chatrow">${await chip(c)}${c.facts ? `<small>${esc(factsSay(c.facts))}</small>` : ''}${right ? `<b>${esc(right)}</b>` : ''}</div>`;
 
+/** Whether a reply says nothing was found (MindBot adds what to do about it after that sentence). */
+export const notFound = (s: string) => s.startsWith('I couldn\'t find that in your files.');
+
 /** What PDFBrick says, in the chosen language (the replies are made in English in chat.ts, which tests read). */
 function say(s: string): string {
   switch (s) {
@@ -757,7 +760,7 @@ export function openChat(o: { keyboard?: boolean; write?: Write; /** the text in
       if (mine.length) { if (reply.kind === 'plan') given.set(pb.id, mine); if (reply.kind === 'multi') reply.parts.forEach((x, k) => { if (x.reply.kind === 'plan') given.set(`${pb.id}#${k}`, mine); }); }
       /* asked again in other words after "I couldn't find that", and found: the changed word is learned */
       const [was, missed] = msgs.slice(-3, -1);
-      if (reply.kind === 'answer' && was?.who === 'me' && missed?.reply?.kind === 'none' && missed.reply.text === 'I couldn\'t find that in your files.') {
+      if (reply.kind === 'answer' && was?.who === 'me' && missed?.reply?.kind === 'none' && notFound(missed.reply.text)) {
         const g = (await import('./memory')).suggestRephrase(was.text ?? '', text);
         if (g) { pb.learned = g; steps.push(`You asked again with "${g.means}" for "${g.term}": offered as a word to learn, kept only if you say yes.`); }
       }

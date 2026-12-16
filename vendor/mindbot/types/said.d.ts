@@ -12,7 +12,7 @@ export declare const sameRel: (x: {
 }, rel: string) => boolean;
 export declare const relOf: (w: string) => string;
 /** A question that may be about family or who manages whom (kin.ts answers it): cheap, so kin.ts loads only then. */
-export declare const KIN_ASKED: RegExp;
+export { KIN_ASKED } from './domains/kin-asked';
 export declare const PRIVATE: RegExp;
 /** A fact you stated, or null. `fix`: it corrects one said before ("actually", "no wait"). */
 export declare function tellOf(text: string): {
@@ -71,4 +71,3 @@ export declare function keptLine(f: {
     o: string;
     neg?: boolean;
 }): string;
-export {};
