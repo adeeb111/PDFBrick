@@ -29,7 +29,7 @@
     "@formulajs/formulajs": "^4.6.1",
     "@pdf-lib/fontkit": "^1.1.1",
     "@tauri-apps/api": "~2.12.5",
-    "@tauri-apps/plugin-dialog": "^2.8.4",
+    "@tauri-apps/plugin-dialog": "^2.9.0",
     "@tesseract.js-data/ben": "^1.0.0",
     "@tesseract.js-data/eng": "^1.0.0",
     "fflate": "^0.8.3",
