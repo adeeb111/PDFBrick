@@ -222,10 +222,22 @@ for (const t of TOOLS) {
       ? ['Can I use it in the browser?', 'Not this one: it turns the file into a PDF with Word or LibreOffice on your PC, so it needs the PDFBrick Windows app.']
       : ['Does it work offline?', t.id === 'ocr' ? 'The Windows app includes OCR language data. PDFBrick Web needs an initial load and downloads a language the first time you use it, then keeps it for offline use.' : 'Yes. PDFBrick Web works offline after its first visit, and can be saved as an app on a phone, Mac or PC. The Windows app works offline.'],
   ];
+  if (t.id === 'word-count') qa.push(
+    ['Why does my PDF show zero words?', 'Word count reads the PDF text layer. A picture-only scan has no text to count. Use Make searchable (OCR), check the recognized text, then count again. A zero count alone does not prove a page is blank.'],
+    ['How is PDF reading time estimated?', 'PDFBrick estimates reading time at 230 words per minute. It is an estimate, not a measurement of your reading speed.'],
+  );
+  if (t.id === 'remove-duplicates') qa.push(
+    ['Does it keep the first copy of a repeated page?', 'Yes. PDFBrick identifies later pages matching an earlier page in text and visual fingerprint. It asks before removing them, and Undo brings them back.'],
+    ['Why were two scans of the same page not removed?', 'Separate scans can differ in rotation, cropping, marks or text. Similar content does not guarantee a matching fingerprint. Check the remaining pages yourself before saving.'],
+  );
   const related = TOOLS.filter(x => x.group === t.group && x.id !== t.id).slice(0, 6);
   const words = [t.label, ...t.keywords.filter(k => k.toLowerCase() !== t.label.toLowerCase()).slice(0, 4)].join(', ');
-  const title = `${t.label}: free, on your own device | PDFBrick`;
-  const description = `${about} Free, ${desktop ? "in the Windows app" : "in your browser or on Windows"}, and the file never leaves your device.`.replace(/\s+/g, ' ').slice(0, 300);
+  const searchCopy: Record<string, [string, string]> = {
+    'word-count': ['PDF Word Counter: Words, Pages and Reading Time | PDFBrick', 'Count words and characters in a PDF, see per-page totals and estimate reading time. Free in your browser; files stay on your device.'],
+    'remove-duplicates': ['Remove Duplicate PDF Pages on Your Device | PDFBrick', 'Find repeated PDF pages using text and visual fingerprints. Keep the first copy, confirm removal and undo changes. Free in your browser.'],
+  };
+  const title = searchCopy[t.id]?.[0] ?? `${t.label}: free, on your own device | PDFBrick`;
+  const description = searchCopy[t.id]?.[1] ?? `${about} Free, ${desktop ? "in the Windows app" : "in your browser or on Windows"}, and the file never leaves your device.`.replace(/\s+/g, ' ').slice(0, 300);
   /* the app's own article: its drawings, the longer text, what happens while it runs and what to do when it fails */
   const h = HOW[t.id], ours = (p: string[]) => !OTHERS.test(p.join(' '));
   const drawn = h ? `<h2 id="how">${esc(h.q)}</h2>\n${[...h.figs, [h.steps, ''] as [string, string]].filter(ours).map(([pic, cap]) => `<figure class="how">${pic}${cap ? `<figcaption>${esc(cap)}</figcaption>` : ''}</figure>`).join('\n')}\n` : '';
