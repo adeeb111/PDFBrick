@@ -14,7 +14,9 @@ vi.mock('../src/app/state', async orig => ({
   },
 }));
 
-import { hereNow } from '../src/agent/chat-ui';
+import { hereNow, notFound } from '../src/agent/chat-ui';
+import { createEngine } from '../src/mindbot/engine';
+import { remoteFrom, askFrom } from '../src/mindbot/remote';
 import { offerBehind } from '../src/app/actions';
 
 afterEach(() => { document.body.innerHTML = ''; });
@@ -32,6 +34,15 @@ describe('Ask reads the file in front', () => {
   it('as it is now, not as it was when it was last drawn', async () => {
     H.rev = { ...H.rev, id: 5 };
     expect(await (await hereNow())!.text(0)).toBe('version 5, page 1');
+  });
+});
+
+describe('MindBot says nothing was found', () => {
+  it('in words Ask knows, so a question asked again in other words can still be learned from', async () => {
+    const kept = new Map<string, string>(), store = { getItem: (k: string) => kept.get(k) ?? null, setItem: (k: string, v: string) => void kept.set(k, v), removeItem: (k: string) => void kept.delete(k), keys: (p: string) => [...kept.keys()].filter(k => k.startsWith(p)) };
+    const src = { docs: async () => [{ path: 'C:/W/notes.txt', name: 'notes.txt', units: [{ where: 'Line 1', text: 'We met the plumber on Monday.' }] }], attached: [], model: false } as never;
+    const { reply } = await createEngine(remoteFrom(src), { store } as never).respond(askFrom('what is the wifi password?', src), src);
+    expect(reply.kind === 'none' && notFound(reply.text)).toBe(true);
   });
 });
 

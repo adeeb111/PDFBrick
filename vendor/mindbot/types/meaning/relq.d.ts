@@ -19,6 +19,13 @@ export type RelQuery = {
     kind: 'relq';
     ask: 'what-to';
     a: string;
+}
+/** "how is June related to Nicolas?", "what is June to Nicolas?": what b is to a */
+ | {
+    kind: 'relq';
+    ask: 'relation';
+    a: string;
+    b: string;
 } | {
     kind: 'relq';
     ask: 'who';

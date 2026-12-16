@@ -760,6 +760,8 @@ test files. They didn't happen with fewer files or shorter conversations.
 
 ## MB-42. A file is dated by a date inside it that lies ahead: the wrong lease is answered, marked Verified (regression)
 
+- **Status:** fixed in MindBot `72d649d`, in the pin `b801800`. Checked again: the newer lease is answered as Inferred, and
+  two leases nothing tells apart are asked about.
 - **Found at:** `590f801` (main, 15 December 2026). At `b4296d0` the same question was answered "Your files disagree:
   compare the sources", with both files. Release risk: it is wrong and sure.
 - **What I asked:** "what is the monthly rent?" and "when does the lease end?" over two leases. `lease A.pdf` was
