@@ -75,6 +75,16 @@ jobs:
       # Ask PDFBrick's meaning model (about 30 MB) and Linux pack go inside the installer: the app never downloads them
       - run: npm run bundle:fetch
       - run: npx tauri build
+      # the setup's card must answer Windows while the setup unpacks, or Windows offers to close it half way
+      - name: The setup card answers while the setup is busy
+        shell: pwsh
+        run: src-tauri/windows/card-check/check.ps1 -MakeNsis "$env:LOCALAPPDATA/tauri/NSIS/makensis.exe" -Picture "$PWD/setup-card.png"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02   # v4.6.2
+        if: always()
+        with:
+          name: setup-card
+          path: setup-card.png
+          if-no-files-found: ignore
       # one download, always the same name: the website links straight to it (releases/download/v<version>/PDFBrick-Setup.exe)
       - name: The one file people download
         shell: pwsh

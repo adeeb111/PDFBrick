@@ -5,8 +5,12 @@
 !define PDFBRICK_CARDS "${__FILEDIR__}\card"
 Var PdfbrickCardWnd
 
-; Shows the card, centred on the main screen, on top, with no taskbar button: a STATIC window holding the picture
-; for this screen's scale, its corners rounded by a window region. kind: install or remove.
+; Shows the card, centred on the main screen, on top, with no taskbar button: a window holding the picture for this
+; screen's scale, its corners rounded by a window region. kind: install or remove.
+; The window is Banner's (a plugin that comes with NSIS), which has a thread of its own. A quiet setup unpacks on its one
+; thread and answers nothing meanwhile: a window made there is "not responding" to Windows after five seconds, which
+; then offers to close the setup half way. Banner::destroy must run before the setup ends (PDFBRICK_CARD_HIDE).
+; windows/card-check asks a real Windows whether the card answers while the setup is busy.
 !macro PDFBRICK_CARD_SHOW kind
   InitPluginsDir
   File "/oname=$PLUGINSDIR\c100.bmp" "${PDFBRICK_CARDS}\${kind}100.bmp"
@@ -47,18 +51,32 @@ Var PdfbrickCardWnd
   IntOp $5 $5 / 2
   IntOp $6 $6 - $4
   IntOp $6 $6 / 2
-  ; WS_EX_TOPMOST | WS_EX_TOOLWINDOW; WS_POPUP | WS_VISIBLE | SS_BITMAP
-  System::Call 'user32::CreateWindowExW(i 0x88, w "STATIC", w "PDFBrick setup", i 0x9000000E, i r5, i r6, i r3, i r4, p 0, p 0, p 0, p 0) p .r7'
+  Banner::show ""
+  Banner::getWindow
+  Pop $7
   StrCpy $PdfbrickCardWnd $7
   ${If} $7 != 0
     System::Call 'user32::LoadImageW(p 0, w "$PLUGINSDIR\c$2.bmp", i 0, i 0, i 0, i 0x10) p .r8'
-    System::Call 'user32::SendMessageW(p r7, i 0x172, p 0, p r8)'
+    System::Call 'user32::SetWindowTextW(p r7, w "PDFBrick setup")'
+    ; WS_POPUP | WS_VISIBLE | WS_DISABLED (nothing on it to click, and Alt+F4 does not take it away);
+    ; WS_EX_TOPMOST | WS_EX_TOOLWINDOW
+    System::Call 'user32::SetWindowLongW(p r7, i -16, i 0x98000000)'
+    System::Call 'user32::SetWindowLongW(p r7, i -20, i 0x88)'
+    ; its one line of text becomes the picture: WS_CHILD | WS_VISIBLE | SS_BITMAP, then STM_SETIMAGE
+    System::Call 'user32::FindWindowExW(p r7, p 0, w "Static", p 0) p .r0'
+    System::Call 'user32::SetWindowLongW(p r0, i -16, i 0x5000000E)'
+    System::Call 'user32::MoveWindow(p r0, i 0, i 0, i r3, i r4, i 0)'
+    System::Call 'user32::SendMessageW(p r0, i 0x172, p 0, p r8)'
+    ; HWND_TOPMOST; SWP_NOACTIVATE | SWP_FRAMECHANGED
+    System::Call 'user32::SetWindowPos(p r7, p -1, i r5, i r6, i r3, i r4, i 0x30)'
     IntOp $0 $3 + 1
     IntOp $1 $4 + 1
     IntOp $2 $3 / 16
-    System::Call 'gdi32::CreateRoundRectRgn(i 0, i 0, i r0, i r1, i r2, i r2) p .r0'
-    System::Call 'user32::SetWindowRgn(p r7, p r0, i 1)'
-    System::Call 'user32::UpdateWindow(p r7)'
+    System::Call 'gdi32::CreateRoundRectRgn(i 0, i 0, i r0, i r1, i r2, i r2) p .r8'
+    System::Call 'user32::SetWindowRgn(p r7, p r8, i 1)'
+    System::Call 'user32::InvalidateRect(p r7, p 0, i 1)'
+    System::Call 'user32::FindWindowExW(p r7, p 0, w "Static", p 0) p .r0'
+    System::Call 'user32::InvalidateRect(p r0, p 0, i 1)'
   ${EndIf}
   Pop $8
   Pop $7
@@ -73,8 +91,7 @@ Var PdfbrickCardWnd
 
 !macro PDFBRICK_CARD_HIDE
   ${If} $PdfbrickCardWnd != ""
-  ${AndIf} $PdfbrickCardWnd != 0
-    System::Call 'user32::DestroyWindow(p $PdfbrickCardWnd)'
+    Banner::destroy
     StrCpy $PdfbrickCardWnd ""
   ${EndIf}
 !macroend
