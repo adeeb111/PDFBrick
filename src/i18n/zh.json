@@ -8840,12 +8840,11 @@
   "Save over {name}? A CSV or TSV file keeps only the values of one sheet, so {things} will be left out. Save as keeps everything as an Excel file.": "要覆盖 {name} 吗？CSV 或 TSV 文件只保存一个工作表的值，因此{things}将不会保留。用“另存为”可把全部内容保存为 Excel 文件。",
   "Confidential": "机密",
   "Also in the file where it cannot be seen": "文件中看不见的地方也有",
-  "Kept, but {n} page could not be compared in time. Look through the file before you rely on it.|Kept, but {n} pages could not be compared in time. Look through the file before you rely on it.": {
-    "other": "已保留，但有 {n} 页未能及时比对。使用前请先通读文件。"
+  "Kept, but {n} page could not be compared. Look through the file before you rely on it.|Kept, but {n} pages could not be compared. Look through the file before you rely on it.": {
+    "other": "已保留，但有 {n} 页未能比对。使用前请先通读文件。"
   },
   "No crash copy of {name} is kept (it is too large, or the space for copies is full), so save it now and then.": "没有保留 {name} 的崩溃副本（文件太大，或副本空间已满），请不时保存。",
   "The saved file would have fewer of these than the one you opened: {things}. If you took them out yourself, save over it.": "保存后的文件中，以下内容会比您打开的文件少：{things}。如果是您自己删除的，请覆盖保存。",
-  "This keeps the AI app to your Documents folder. Change the path for another folder. Without --folder it can use any file you can open.": "这会将 AI 应用限制在您的“文档”文件夹内。更改路径可使用其他文件夹。如果没有 --folder，它可以使用您能打开的任何文件。",
   "Confidential: attached files go too, and no older version or crash copy is kept.": "机密：附件也会删除，且不保留旧版本和崩溃副本。",
   "Redact for good and keep no older version? Attached files are removed too. The file on disk keeps the old content until you save. Backups, synced copies and traces on the drive itself are not erased.": "永久涂黑且不保留旧版本？附件也会删除。在您保存之前，磁盘上的文件仍保留旧内容。备份、同步副本以及驱动器本身残留的痕迹不会被清除。",
   "A .brickweb file": "一个 .brickweb 文件",
@@ -9159,5 +9158,8 @@
   },
   "{n} test fails.|{n} tests fail.": {
     "other": "{n} 项测试未通过。"
-  }
+  },
+  "This keeps the AI app to your Documents folder. Change the path for another folder.": "这会将 AI 应用限制在您的“文档”文件夹内。更改路径可使用其他文件夹。",
+  "{n} of {m} pages compared.": "已比对 {m} 页中的 {n} 页。",
+  "parts that could not be compared": "无法比对的部分"
 }

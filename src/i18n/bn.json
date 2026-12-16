@@ -9423,13 +9423,12 @@
   "Save over {name}? A CSV or TSV file keeps only the values of one sheet, so {things} will be left out. Save as keeps everything as an Excel file.": "{name}-এর উপর সেভ করবেন? CSV বা TSV ফাইলে শুধু একটি শিটের মান থাকে, তাই {things} বাদ পড়বে। সেভ অ্যাজ দিয়ে সবকিছু Excel ফাইলে রাখা যায়।",
   "Confidential": "গোপনীয়",
   "Also in the file where it cannot be seen": "ফাইলের এমন জায়গাতেও আছে যেখানে দেখা যায় না",
-  "Kept, but {n} page could not be compared in time. Look through the file before you rely on it.|Kept, but {n} pages could not be compared in time. Look through the file before you rely on it.": {
-    "one": "রাখা হয়েছে, তবে {n}টি পৃষ্ঠা সময়মতো তুলনা করা যায়নি। ভরসা করার আগে ফাইলটি দেখে নিন।",
-    "other": "রাখা হয়েছে, তবে {n}টি পৃষ্ঠা সময়মতো তুলনা করা যায়নি। ভরসা করার আগে ফাইলটি দেখে নিন।"
+  "Kept, but {n} page could not be compared. Look through the file before you rely on it.|Kept, but {n} pages could not be compared. Look through the file before you rely on it.": {
+    "one": "রাখা হয়েছে, তবে {n}টি পৃষ্ঠা তুলনা করা যায়নি। ভরসা করার আগে ফাইলটি দেখে নিন।",
+    "other": "রাখা হয়েছে, তবে {n}টি পৃষ্ঠা তুলনা করা যায়নি। ভরসা করার আগে ফাইলটি দেখে নিন।"
   },
   "No crash copy of {name} is kept (it is too large, or the space for copies is full), so save it now and then.": "{name}-এর কোনো ক্র্যাশ কপি রাখা হচ্ছে না (এটি খুব বড়, অথবা কপির জায়গা ভরে গেছে), তাই মাঝে মাঝে এটি সংরক্ষণ করুন।",
   "The saved file would have fewer of these than the one you opened: {things}. If you took them out yourself, save over it.": "আপনি যে ফাইলটি খুলেছিলেন তার তুলনায় সংরক্ষিত ফাইলে এগুলো কম থাকবে: {things}। আপনি নিজে এগুলো সরিয়ে থাকলে, এর ওপরেই সংরক্ষণ করুন।",
-  "This keeps the AI app to your Documents folder. Change the path for another folder. Without --folder it can use any file you can open.": "এটি AI অ্যাপটিকে আপনার Documents ফোল্ডারে সীমিত রাখে। অন্য ফোল্ডারের জন্য পাথ বদলান। --folder ছাড়া এটি আপনি খুলতে পারেন এমন যেকোনো ফাইল ব্যবহার করতে পারে।",
   "Confidential: attached files go too, and no older version or crash copy is kept.": "গোপনীয়: সংযুক্ত ফাইলও সরানো হয়, আর কোনো পুরোনো সংস্করণ বা ক্র্যাশ কপি রাখা হয় না।",
   "Redact for good and keep no older version? Attached files are removed too. The file on disk keeps the old content until you save. Backups, synced copies and traces on the drive itself are not erased.": "স্থায়ীভাবে রিড্যাক্ট করে কোনো পুরোনো সংস্করণ রাখবেন না? সংযুক্ত ফাইলও সরিয়ে ফেলা হয়। সংরক্ষণ না করা পর্যন্ত ডিস্কের ফাইলে পুরোনো কনটেন্ট থাকে। ব্যাকআপ, সিঙ্ক করা কপি এবং ড্রাইভে থেকে যাওয়া চিহ্ন মোছা হয় না।",
   "A .brickweb file": "একটি .brickweb ফাইল",
@@ -9763,5 +9762,8 @@
   "{n} test fails.|{n} tests fail.": {
     "one": "{n}টি পরীক্ষা ব্যর্থ।",
     "other": "{n}টি পরীক্ষা ব্যর্থ।"
-  }
+  },
+  "This keeps the AI app to your Documents folder. Change the path for another folder.": "এটি AI অ্যাপটিকে আপনার Documents ফোল্ডারে সীমিত রাখে। অন্য ফোল্ডারের জন্য পাথ বদলান।",
+  "{n} of {m} pages compared.": "{m}টির মধ্যে {n}টি পৃষ্ঠা তুলনা করা হয়েছে।",
+  "parts that could not be compared": "যে অংশগুলো তুলনা করা যায়নি"
 }

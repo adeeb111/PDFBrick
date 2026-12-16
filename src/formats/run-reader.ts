@@ -17,7 +17,8 @@ export async function runReader<K extends ReaderId>(id: K, bytes: Uint8Array, na
   }
   let w: Worker;
   try { w = new Worker(new URL('./reader.worker.ts', import.meta.url), { type: 'module' }); }
-  catch { const { READERS } = await import('./readers'); return (await (READERS[id] as (b: Uint8Array, n: string) => unknown)(bytes, name)) as ReaderOut<K>; }
+  /* (never in place instead: there a file made to loop could not be stopped, PB-S16) */
+  catch (e) { throw new Error(t("PDFBrick's file reader stopped before it could read the file ({why}). Try again; if it keeps happening, restart PDFBrick", { why: String((e as Error)?.message ?? e) })); }
   const signal = current;
   const { Cancelled } = await import('../app/progress');
   if (signal?.aborted) { w.terminate(); throw new Cancelled(); }

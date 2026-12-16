@@ -1,9 +1,38 @@
 ; PDFBrick's installer hooks, included by its installer template (installer.nsi) near the top.
 
 ; ---------------------------------------------------------------- the setup card (instead of the wizard)
-; Pictures made by make_card.py into card/ before the build (the Windows build runs it); one per screen scale.
+; Pictures made by make_card.py into card/ before the build (the Windows build runs it): one per step and screen scale.
 !define PDFBRICK_CARDS "${__FILEDIR__}\card"
 Var PdfbrickCardWnd
+
+; The pictures for this screen's scale, one per step.
+!macro PDFBRICK_CARD_FILES kind pct
+  File "/oname=$PLUGINSDIR\card1.bmp" "${PDFBRICK_CARDS}\${kind}1-${pct}.bmp"
+  File "/oname=$PLUGINSDIR\card2.bmp" "${PDFBRICK_CARDS}\${kind}2-${pct}.bmp"
+  File "/oname=$PLUGINSDIR\card3.bmp" "${PDFBRICK_CARDS}\${kind}3-${pct}.bmp"
+  !if "${kind}" == "install"
+    File "/oname=$PLUGINSDIR\card4.bmp" "${PDFBRICK_CARDS}\${kind}4-${pct}.bmp"
+  !endif
+!macroend
+
+; The setup goes on to step n: the card shows the steps before it ticked and this one as being done (the steps and their
+; words are in make_card.py). Each is put where that work really starts (installer.nsi). Nothing without the card.
+!macro PDFBRICK_CARD_STEP n
+  ${If} $PdfbrickCardWnd != ""
+  ${AndIf} $PdfbrickCardWnd != 0
+    Push $0
+    Push $1
+    System::Call 'user32::FindWindowExW(p $PdfbrickCardWnd, p 0, w "Static", p 0) p .r0'
+    System::Call 'user32::LoadImageW(p 0, w "$PLUGINSDIR\card${n}.bmp", i 0, i 0, i 0, i 0x10) p .r1'
+    ${If} $1 != 0
+      ; STM_SETIMAGE gives back the picture before it, which is let go
+      System::Call 'user32::SendMessageW(p r0, i 0x172, p 0, p r1) p .r1'
+      System::Call 'gdi32::DeleteObject(p r1)'
+    ${EndIf}
+    Pop $1
+    Pop $0
+  ${EndIf}
+!macroend
 
 ; Shows the card, centred on the main screen, on top, with no taskbar button: a window holding the picture for this
 ; screen's scale, its corners rounded by a window region. kind: install or remove.
@@ -13,10 +42,6 @@ Var PdfbrickCardWnd
 ; windows/card-check asks a real Windows whether the card answers while the setup is busy.
 !macro PDFBRICK_CARD_SHOW kind
   InitPluginsDir
-  File "/oname=$PLUGINSDIR\c100.bmp" "${PDFBRICK_CARDS}\${kind}100.bmp"
-  File "/oname=$PLUGINSDIR\c125.bmp" "${PDFBRICK_CARDS}\${kind}125.bmp"
-  File "/oname=$PLUGINSDIR\c150.bmp" "${PDFBRICK_CARDS}\${kind}150.bmp"
-  File "/oname=$PLUGINSDIR\c200.bmp" "${PDFBRICK_CARDS}\${kind}200.bmp"
   Push $0
   Push $1
   Push $2
@@ -32,41 +57,63 @@ Var PdfbrickCardWnd
   System::Call 'user32::ReleaseDC(p 0, p r1)'
   StrCpy $2 "100"
   StrCpy $3 440
-  StrCpy $4 150
+  StrCpy $4 200
   IntCmp $0 112 0 +4 0
     StrCpy $2 "125"
     StrCpy $3 550
-    StrCpy $4 187
+    StrCpy $4 250
   IntCmp $0 136 0 +4 0
     StrCpy $2 "150"
     StrCpy $3 660
-    StrCpy $4 225
+    StrCpy $4 300
   IntCmp $0 168 0 +4 0
     StrCpy $2 "200"
     StrCpy $3 880
-    StrCpy $4 300
+    StrCpy $4 400
+  ${If} $2 = 100
+    !insertmacro PDFBRICK_CARD_FILES "${kind}" 100
+  ${ElseIf} $2 = 125
+    !insertmacro PDFBRICK_CARD_FILES "${kind}" 125
+  ${ElseIf} $2 = 150
+    !insertmacro PDFBRICK_CARD_FILES "${kind}" 150
+  ${Else}
+    !insertmacro PDFBRICK_CARD_FILES "${kind}" 200
+  ${EndIf}
   System::Call 'user32::GetSystemMetrics(i 0) i .r5'
   System::Call 'user32::GetSystemMetrics(i 1) i .r6'
   IntOp $5 $5 - $3
   IntOp $5 $5 / 2
   IntOp $6 $6 - $4
   IntOp $6 $6 / 2
-  Banner::show ""
+  ; (a space: with no text at all it says "Please wait while Setup is loading...")
+  Banner::show " "
   Banner::getWindow
   Pop $7
+  ; out of sight at once (SW_HIDE) until the picture is in it: it comes up small, with NSIS's icon
+  System::Call 'user32::ShowWindow(p r7, i 0)'
   StrCpy $PdfbrickCardWnd $7
   ${If} $7 != 0
-    System::Call 'user32::LoadImageW(p 0, w "$PLUGINSDIR\c$2.bmp", i 0, i 0, i 0, i 0x10) p .r8'
+    System::Call 'user32::LoadImageW(p 0, w "$PLUGINSDIR\card1.bmp", i 0, i 0, i 0, i 0x10) p .r8'
     System::Call 'user32::SetWindowTextW(p r7, w "PDFBrick setup")'
-    ; WS_POPUP | WS_VISIBLE | WS_DISABLED (nothing on it to click, and Alt+F4 does not take it away);
+    ; WS_POPUP | WS_DISABLED (nothing on it to click, and Alt+F4 does not take it away);
     ; WS_EX_TOPMOST | WS_EX_TOOLWINDOW
-    System::Call 'user32::SetWindowLongW(p r7, i -16, i 0x98000000)'
+    System::Call 'user32::SetWindowLongW(p r7, i -16, i 0x88000000)'
     System::Call 'user32::SetWindowLongW(p r7, i -20, i 0x88)'
     ; its one line of text becomes the picture: WS_CHILD | WS_VISIBLE | SS_BITMAP, then STM_SETIMAGE
     System::Call 'user32::FindWindowExW(p r7, p 0, w "Static", p 0) p .r0'
     System::Call 'user32::SetWindowLongW(p r0, i -16, i 0x5000000E)'
     System::Call 'user32::MoveWindow(p r0, i 0, i 0, i r3, i r4, i 0)'
     System::Call 'user32::SendMessageW(p r0, i 0x172, p 0, p r8)'
+    ; Banner's window also holds NSIS's icon and "Please wait while Setup is loading...": hidden (SW_HIDE), or they
+    ; lie over the picture
+    StrCpy $1 $0
+    ${Do}
+      System::Call 'user32::FindWindowExW(p r7, p r1, p 0, p 0) p .r1'
+      ${If} $1 = 0
+        ${Break}
+      ${EndIf}
+      System::Call 'user32::ShowWindow(p r1, i 0)'
+    ${Loop}
     ; HWND_TOPMOST; SWP_NOACTIVATE | SWP_FRAMECHANGED
     System::Call 'user32::SetWindowPos(p r7, p -1, i r5, i r6, i r3, i r4, i 0x30)'
     IntOp $0 $3 + 1
@@ -74,6 +121,8 @@ Var PdfbrickCardWnd
     IntOp $2 $3 / 16
     System::Call 'gdi32::CreateRoundRectRgn(i 0, i 0, i r0, i r1, i r2, i r2) p .r8'
     System::Call 'user32::SetWindowRgn(p r7, p r8, i 1)'
+    ; SW_SHOWNA: all dressed, shown without taking the keyboard
+    System::Call 'user32::ShowWindow(p r7, i 8)'
     System::Call 'user32::InvalidateRect(p r7, p 0, i 1)'
     System::Call 'user32::FindWindowExW(p r7, p 0, w "Static", p 0) p .r0'
     System::Call 'user32::InvalidateRect(p r0, p 0, i 1)'

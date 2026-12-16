@@ -13,7 +13,7 @@ export const generator = () => `PDFBrick ${typeof __APP_VERSION__ === 'string' ?
 export interface Web { a: Archive; held: Held; gone: Set<string>; /** the page it opens with, when that is another now */ start?: string; /** what could not be captured, when that changed */ missing?: import('./archive').Missing[]; /** told when a new version was saved */ saved?: (a: Archive, held: Held) => void }
 
 
-export const filesOf = (a: Archive): Files => ({ paths: () => a.index.files.keys(), info: p => a.index.files.get(p), read: p => a.read(a.index.files.get(p)!) });
+export const filesOf = (a: Archive): Files => ({ paths: () => a.index.files.keys(), info: p => a.index.files.get(p), read: p => a.read(a.index.files.get(p)!), film: (p, type) => a.film(a.index.files.get(p)!, type) });
 /** The website as it is now: what is in the file, with what was changed here in its place. */
 export function nowOf(s: Site): Map<string, Now> {
   const out = new Map<string, Now>(); if (s.web) for (const [p, f] of s.web.a.index.files) if (!s.web.gone.has(p)) out.set(p, f);

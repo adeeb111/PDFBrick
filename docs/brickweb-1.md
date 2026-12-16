@@ -92,16 +92,18 @@ PDFBrick's "Check it all" reads every file, every link and every test. When noth
 `integrity/ready.json`:
 
 ```json
-{ "index": "<sha256 of index.json>", "at": "2026-12-15T22:27:00.000Z", "by": "PDFBrick 1.2.0", "pages": 6, "broken": 0, "trackers": 0, "tests": { "passed": 12, "failed": 0 } }
+{ "index": "<sha256 of index.json>", "rules": "<sha256 of integrity/tests.json, or an empty string>", "policy": 1, "at": "2026-12-15T22:27:00.000Z", "by": "PDFBrick 1.2.0", "pages": 6, "broken": 0, "trackers": 0, "tests": { "passed": 12, "failed": 0 } }
 ```
 
-It stands only while `index` is the hash in `manifest.json`. Any change to the website changes that hash, so nobody has
-to remember to remove it.
+It stands only while all of these hold: `index` is the hash in `manifest.json`; `rules` is the SHA-256 of
+`integrity/tests.json` as it is in the file (an empty string when the file has none); `policy` is 1, the set of checks
+described here. Any change to the website or to its tests breaks it, so nobody has to remember to remove it. A seal
+without `rules` or `policy` does not stand.
 
 Before VeraXfer puts a website online it should:
 
 1. refuse the file if its structure or hashes are wrong;
-2. look for a seal that still stands, with `broken` and `tests.failed` at 0; without one, say so and ask the person to
+2. look for a seal that still stands (`index`, `rules` and `policy`, above), with `broken` and `tests.failed` at 0; without one, say so and ask the person to
    check the website in PDFBrick, or to go on anyway;
 3. send only the files listed in `index.json`. Nothing from `integrity/`, `studio/` or `versions/` goes online.
 

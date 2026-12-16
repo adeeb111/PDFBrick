@@ -143,10 +143,10 @@ export async function openRedact() {
         /* the search index of your folders, Ask's notes from the file and your lines to Ask let go of the removed words
            before the check is shown, and it says which could not (the redaction stands either way). The file on disk
            still has them until it is saved: it is held out of the index and Ask's learning till then (redact-hold.ts) */
-        const left = await Promise.all([import('../app/actions'), import('../secure/redact-forget'), import('../secure/redact-hold')]).then(([a, f, h]) => { const path = a.pathOf(id); if (path) h.hold(id, path, done); return f.forgetRedacted(path, res.words); }).catch(() => ['index', 'ask'] as Store[]);
+        const left = await Promise.all([import('../app/actions'), import('../secure/redact-forget'), import('../secure/redact-hold')]).then(([a, f, h]) => { const path = a.pathOf(id), mindbot = path ? h.hold(id, path, done, res.words.filter((w): w is string => typeof w === 'string' && w.trim().length >= 3)) : undefined; return f.forgetRedacted(path, res.words, undefined, mindbot); }).catch(() => ['index', 'ask'] as Store[]);
         /* the version before this one leaves the crash copies now, not at the next change; a confidential one leaves the
            undo history too */
-        await import('../app/actions').then(a => a.forgetEarlier(id, confidential)).catch(e => toast(String((e as Error)?.message ?? e), 'bad'));
+        await import('../app/actions').then(a => a.forgetEarlier(id, confidential)).catch(() => { left.push('copy'); });
         close();
         showChecks(res.checks, true, !!res.attached, left);
         refresh('workspace');
@@ -158,7 +158,7 @@ export async function openRedact() {
 
 const IN_ATTACHED = () => t('An attached file still has the words, so the file was not changed. Make a copy without attached files with Secure Export, then redact that copy.');
 /** The check's row for the app's own stores that still have the words (none when all were cleared). */
-export const notClearedRow = (left: Store[]): string[][] => (left.length ? [[t('PDFBrick on this PC'), left.map(s => (s === 'index' ? t('Folder search index') : t('Ask notes'))).join(', '), t('NOT CLEARED: the words may still be found there')]] : []);
+export const notClearedRow = (left: Store[]): string[][] => (left.length ? [[t('PDFBrick on this PC'), left.map(s => (s === 'index' ? t('Folder search index') : s === 'copy' ? t('Crash copies') : t('Ask notes'))).join(', '), t('NOT CLEARED: the words may still be found there')]] : []);
 export function showChecks(rows: string[][], passed: boolean, attached = false, left: Store[] = []) {
   rows = [...rows, ...notClearedRow(left)];
   const wrap = document.createElement('div');

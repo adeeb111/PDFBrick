@@ -60,14 +60,27 @@ export const recovery = {
     const size = sizeOf(e);
     if (size > MAX_RECOVERY_BYTES) return false;
     try {
-      /* (listed, not read: the sizes are kept beside the copies; its own last copy gives its place up) */
-      const others = (await tx<RecoveryMeta[]>([META], 'readonly', t => t.objectStore(META).getAll())).reduce((n, m) => n + (m.key === e.key ? 0 : m.size), 0);
-      if (others + size > MAX_ALL_BYTES) return false;
-      await tx([STORE, META], 'readwrite', t => { t.objectStore(STORE).put(e); t.objectStore(META).put({ key: e.key, name: e.name, at: e.at, size, ...(e.path ? { path: e.path } : {}) }); });
-      return true;
+      /* (listed, not read: the sizes are kept beside the copies; its own last copy gives its place up). Counted and
+         written as one, so two copies made at the same time, in two windows too, never go past the limit together */
+      let fits = false;
+      await tx([STORE, META], 'readwrite', t => {
+        const r = t.objectStore(META).getAll();
+        r.onsuccess = () => {
+          fits = (r.result as RecoveryMeta[]).reduce((n, m) => n + (m.key === e.key ? 0 : m.size), 0) + size <= MAX_ALL_BYTES;
+          if (!fits) return;
+          t.objectStore(STORE).put(e); t.objectStore(META).put({ key: e.key, name: e.name, at: e.at, size, ...(e.path ? { path: e.path } : {}) });
+        };
+      });
+      return fits;
     } catch { return false; }
   },
   async remove(key: string) { try { await tx([STORE, META], 'readwrite', t => { t.objectStore(STORE).delete(key); t.objectStore(META).delete(key); }); } catch { /* ignore */ } },
+  /** Takes a copy away and looks that it is gone: for words taken out for good, where "probably" is not enough. Throws
+   *  when it is still there or the storage cannot be reached. */
+  async erase(key: string): Promise<void> {
+    await tx([STORE, META], 'readwrite', t => { t.objectStore(STORE).delete(key); t.objectStore(META).delete(key); });
+    if (await tx<number>([STORE], 'readonly', t => t.objectStore(STORE).count(key)) || await tx<number>([META], 'readonly', t => t.objectStore(META).count(key))) throw new Error('still there');
+  },
   /** The copies kept, without their bytes. Copies kept by an older PDFBrick (before the list) are listed once by reading them.
    *  With `strict`, storage that cannot be read throws (the start check tries again) instead of giving no copies. */
   async list(strict = false): Promise<RecoveryMeta[]> {

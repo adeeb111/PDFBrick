@@ -3,7 +3,8 @@
 // Each tool call runs PDFBrick's own command line (pdfbrick run / check / tools) as a separate process, so it works
 // exactly as `pdfbrick run` does: no window, nothing sent anywhere, and no file is ever written over. A tool that asks
 // before it acts (removing the blank pages it found, say) is only answered yes when the call says confirm: true.
-// `pdfbrick mcp --folder DIR` keeps every call to files inside that folder.
+// Every call is kept to files inside a folder: the one given (`pdfbrick mcp --folder DIR`, as often as needed), else the
+// person's Documents. `pdfbrick mcp --any-folder` lets an AI app name any file the person can open (PB-S21).
 
 use serde_json::{json, Map, Value};
 use std::io::{BufRead, Read, Write};
@@ -147,6 +148,13 @@ fn path_ok(p: &str) -> bool { !p.is_empty() && !p.starts_with('-') && !p.contain
 /// The folders calls are kept to (--folder), resolved; none: any file the person can open.
 static FOLDERS: std::sync::OnceLock<Vec<PathBuf>> = std::sync::OnceLock::new();
 fn folders() -> &'static [PathBuf] { FOLDERS.get().map(Vec::as_slice).unwrap_or(&[]) }
+/// The folders a server started with these arguments is kept to; none only when that was asked for in so many words.
+fn kept_to(args: &[String], documents: Option<PathBuf>) -> Result<Vec<PathBuf>, String> {
+    if args == ["--any-folder"] { return Ok(vec![]); }
+    let given = read_folders(args)?;
+    if !given.is_empty() { return Ok(given); }
+    documents.and_then(|d| std::fs::canonicalize(d).ok()).filter(|d| d.is_dir()).map(|d| vec![d]).ok_or_else(|| "PDFBrick: the Documents folder was not found. Say which folder the AI app may use: pdfbrick mcp --folder DIR".into())
+}
 
 /// A resolved path as it is usually written (C:\a.pdf, not \\?\C:\a.pdf); a very long one keeps the form it needs.
 pub(crate) fn usual(p: &std::path::Path) -> String {
@@ -337,7 +345,7 @@ fn next_line(input: &mut impl BufRead) -> Option<Option<String>> {
 /// calls are answered meanwhile; answers are written one whole line at a time. A call's place is taken here, before its
 /// thread is made, so a burst of calls never makes more threads than there are places.
 pub fn serve(args: &[String]) -> ! {
-    match read_folders(args) { Ok(f) => { if f.is_empty() { eprintln!("PDFBrick: no --folder given, so the AI app can use any file you can open. To keep it to one folder: pdfbrick mcp --folder DIR"); } let _ = FOLDERS.set(f); } Err(e) => { eprintln!("{e}"); std::process::exit(2) } }
+    match kept_to(args, dirs::document_dir()) { Ok(f) => { if f.is_empty() { eprintln!("PDFBrick: --any-folder was given, so the AI app can use any file you can open."); } else if args.is_empty() { eprintln!("PDFBrick: kept to your Documents folder. For another: pdfbrick mcp --folder DIR"); } let _ = FOLDERS.set(f); } Err(e) => { eprintln!("{e}"); std::process::exit(2) } }
     runs_end_with_this();
     sweep_left_behind();
     let out = Arc::new(Mutex::new(std::io::stdout()));
@@ -438,6 +446,10 @@ mod tests {
         /* (a folder whose name only starts the same, a way out by "..", a missing file) */
         assert!(!ok(no.join("a.pdf"), false) && !ok(no.join("new.pdf"), true) && !ok(yes.join("..").join("yes-not").join("a.pdf"), false) && !ok(yes.join("gone.pdf"), false));
         assert!(!within(&yes.join("a.pdf").to_string_lossy(), false, &allowed).unwrap().starts_with(r"\\?\"));
+        /* (no folder named: Documents; all of them only when asked for, and alone) */
+        assert_eq!(kept_to(&[], Some(yes.clone())).unwrap(), vec![std::fs::canonicalize(&yes).unwrap()]);
+        assert!(kept_to(&[], None).is_err() && kept_to(&["--any-folder".into()], None).unwrap().is_empty());
+        assert!(kept_to(&["--any-folder".into(), "--folder".into(), yes.to_string_lossy().into_owned()], None).is_err());
         assert!(read_folders(&["--folder".into()]).is_err() && read_folders(&["--folder=/no/such/folder".into()]).is_err() && read_folders(&["--Folder".into(), "x".into()]).is_err());
         let _ = std::fs::remove_dir_all(&base);
     }

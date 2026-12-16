@@ -11755,17 +11755,16 @@
   "Save over {name}? A CSV or TSV file keeps only the values of one sheet, so {things} will be left out. Save as keeps everything as an Excel file.": "هل تريد الحفظ فوق {name}؟ ملف CSV أو TSV يحفظ قيم ورقة واحدة فقط، لذلك لن يُحفظ ما يلي: {things}. «حفظ باسم» يحفظ كل شيء في ملف Excel.",
   "Confidential": "سري",
   "Also in the file where it cannot be seen": "موجود أيضًا في الملف حيث لا يمكن رؤيته",
-  "Kept, but {n} page could not be compared in time. Look through the file before you rely on it.|Kept, but {n} pages could not be compared in time. Look through the file before you rely on it.": {
+  "Kept, but {n} page could not be compared. Look through the file before you rely on it.|Kept, but {n} pages could not be compared. Look through the file before you rely on it.": {
     "zero": "تم الاحتفاظ به، وقورنت كل الصفحات.",
-    "one": "تم الاحتفاظ به، لكن تعذرت مقارنة صفحة واحدة في الوقت المتاح. راجع الملف قبل الاعتماد عليه.",
-    "two": "تم الاحتفاظ به، لكن تعذرت مقارنة صفحتين في الوقت المتاح. راجع الملف قبل الاعتماد عليه.",
-    "few": "تم الاحتفاظ به، لكن تعذرت مقارنة {n} صفحات في الوقت المتاح. راجع الملف قبل الاعتماد عليه.",
-    "many": "تم الاحتفاظ به، لكن تعذرت مقارنة {n} صفحة في الوقت المتاح. راجع الملف قبل الاعتماد عليه.",
-    "other": "تم الاحتفاظ به، لكن تعذرت مقارنة {n} صفحة في الوقت المتاح. راجع الملف قبل الاعتماد عليه."
+    "one": "تم الاحتفاظ به، لكن تعذرت مقارنة صفحة واحدة. راجع الملف قبل الاعتماد عليه.",
+    "two": "تم الاحتفاظ به، لكن تعذرت مقارنة صفحتين. راجع الملف قبل الاعتماد عليه.",
+    "few": "تم الاحتفاظ به، لكن تعذرت مقارنة {n} صفحات. راجع الملف قبل الاعتماد عليه.",
+    "many": "تم الاحتفاظ به، لكن تعذرت مقارنة {n} صفحة. راجع الملف قبل الاعتماد عليه.",
+    "other": "تم الاحتفاظ به، لكن تعذرت مقارنة {n} صفحة. راجع الملف قبل الاعتماد عليه."
   },
   "No crash copy of {name} is kept (it is too large, or the space for copies is full), so save it now and then.": "لا تُحفظ نسخة تعطل من {name} (إما أنه كبير جدًا أو أن المساحة المخصصة للنسخ ممتلئة)، لذا احفظه بين حين وآخر.",
   "The saved file would have fewer of these than the one you opened: {things}. If you took them out yourself, save over it.": "سيحتوي الملف المحفوظ على عدد أقل من هذه العناصر مقارنة بالملف الذي فتحته: {things}. إذا أزلتها بنفسك، فاحفظ فوقه.",
-  "This keeps the AI app to your Documents folder. Change the path for another folder. Without --folder it can use any file you can open.": "يقصر هذا تطبيق الذكاء الاصطناعي على مجلد المستندات لديك. غيّر المسار لاستخدام مجلد آخر. بدون --folder يمكنه استخدام أي ملف يمكنك فتحه.",
   "Confidential: attached files go too, and no older version or crash copy is kept.": "سري: تُزال الملفات المرفقة أيضًا، ولا يُحتفظ بأي إصدار أقدم أو نسخة تعطل.",
   "Redact for good and keep no older version? Attached files are removed too. The file on disk keeps the old content until you save. Backups, synced copies and traces on the drive itself are not erased.": "حجب نهائيًا دون الاحتفاظ بأي إصدار أقدم؟ تُزال الملفات المرفقة أيضًا. يبقى المحتوى القديم في الملف على القرص حتى تحفظ. لا تُمحى النسخ الاحتياطية ولا النسخ المتزامنة ولا الآثار الباقية على القرص نفسه.",
   "A .brickweb file": "ملف .brickweb",
@@ -12179,5 +12178,8 @@
     "few": "{n} اختبارات فاشلة.",
     "many": "{n} اختباراً فاشلاً.",
     "other": "{n} اختباراً فاشلاً."
-  }
+  },
+  "This keeps the AI app to your Documents folder. Change the path for another folder.": "يقصر هذا تطبيق الذكاء الاصطناعي على مجلد المستندات لديك. غيّر المسار لاستخدام مجلد آخر.",
+  "{n} of {m} pages compared.": "قورنت {n} من {m} صفحة.",
+  "parts that could not be compared": "أجزاء تعذرت مقارنتها"
 }

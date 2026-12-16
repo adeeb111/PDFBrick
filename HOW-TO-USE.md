@@ -139,7 +139,8 @@ Off until you turn it on.
 4. Read the answer, then **Replace** or **Insert below**. Undo takes it back.
 
 Other AI apps on your PC can use PDFBrick's tools too: **Settings → Intelligence → AI apps on this PC (MCP)** shows what
-to copy into that app. Add `--folder` and a folder after `mcp` to keep it to that folder.
+to copy into that app. It is kept to your Documents folder; put another folder after `--folder`
+to change that.
 
 ## Studios
 
@@ -151,6 +152,18 @@ to copy into that app. Add `--folder` and a folder after `mcp` to keep it to tha
 | Screenshot Studio | Capture, mark up, make a how-to |
 | Workflow Studio | The same steps on many files |
 | Library, Study cards, Collected passages | Reading and study |
+
+## WebBrick: websites {#webbrick}
+
+A `.brickweb` file is a whole website in one file. Double-click it to browse it offline: nothing on its pages runs, and
+nothing is fetched.
+
+- **Check** finds broken links, missing files, trackers and layout problems.
+- **Improve** changes colours, fonts, menus and tables on every page. Your changes wait in a draft until you press
+  **Keep as new version**; the version before it stays in the file.
+- **Export** saves the website as a .zip, a folder or a PDF.
+
+Web archives (.wacz, .warc) open the same way.
 
 ## Terminal
 

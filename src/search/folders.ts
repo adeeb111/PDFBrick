@@ -103,27 +103,27 @@ class TooLong extends Error {}
 
 /* A file's words read in a worker of their own when it is large (not HTML, whose words are read with the page's own
    HTML reader, which a worker has not): the window keeps drawing, and a file over its time is really stopped, not only
-   left behind. Where there is no worker (or it cannot start), on the window's thread as before. */
+   left behind. A worker that cannot start, or runs out of memory on a file, fails that file only (it is tried again at
+   the next look); a large file is never read on the window's thread instead, where it could not be stopped (PB-S16). */
 const OFF_THREAD_FROM = 256 * 1024;
-let reader: Worker | null = null, readerBroken = false, readerSeq = 0, readerIdle: ReturnType<typeof setTimeout> | undefined, readerBytes = 0;
+let reader: Worker | null = null, readerSeq = 0, readerIdle: ReturnType<typeof setTimeout> | undefined, readerBytes = 0;
 const readerWaiting = new Map<number, { ok: (u: Unit[]) => void; no: (e: Error) => void }>();
 function stopReader(why: Error) { reader?.terminate(); reader = null; for (const w of readerWaiting.values()) w.no(why); readerWaiting.clear(); }
 function unitsOf(name: string, bytes: Uint8Array, ms: number): Promise<Unit[]> {
-  if (typeof Worker === 'undefined' || readerBroken || bytes.length < OFF_THREAD_FROM || /\.x?html?$/i.test(name)) return Promise.resolve(textUnits(name, bytes));
+  if (typeof Worker === 'undefined' || bytes.length < OFF_THREAD_FROM || /\.x?html?$/i.test(name)) return Promise.resolve(textUnits(name, bytes));
   clearTimeout(readerIdle);
   /* (started afresh after 150 MB of files, so what the large ones took goes back to the PC) */
   if (reader && !readerWaiting.size && readerBytes > 150 * 1024 * 1024) stopReader(new Error('stopped'));
   if (!reader) {
     readerBytes = 0;
-    reader = new Worker(new URL('./extract.worker.ts', import.meta.url), { type: 'module' });
+    try { reader = new Worker(new URL('./extract.worker.ts', import.meta.url), { type: 'module' }); } catch { return Promise.reject(new Error('worker failed')); }
     reader.onmessage = (e: MessageEvent<{ id: number; units?: Unit[]; error?: string }>) => {
       const w = readerWaiting.get(e.data.id); readerWaiting.delete(e.data.id);
       if (e.data.error !== undefined) w?.no(new Error(e.data.error)); else w?.ok(e.data.units ?? []);
       /* (let go when nothing has been asked for half a minute) */
       if (!readerWaiting.size) readerIdle = setTimeout(() => { if (!readerWaiting.size) stopReader(new Error('stopped')); }, 30_000);
     };
-    /* (a worker that cannot start at all: the window's thread, as before, from now on) */
-    reader.onerror = () => { readerBroken = true; stopReader(new Error('worker failed')); };
+    reader.onerror = () => stopReader(new Error('worker failed'));
   }
   const id = ++readerSeq, copy = bytes.slice();
   readerBytes += bytes.length;
@@ -131,7 +131,7 @@ function unitsOf(name: string, bytes: Uint8Array, ms: number): Promise<Unit[]> {
     const timer = setTimeout(() => { if (readerWaiting.has(id)) stopReader(new TooLong()); }, Math.max(1, ms));
     readerWaiting.set(id, { ok: u => { clearTimeout(timer); ok(u); }, no: e => { clearTimeout(timer); no(e); } });
     reader!.postMessage({ id, name, bytes: copy }, [copy.buffer]);
-  }).catch(e => { if (e instanceof TooLong) throw e; if (readerBroken) return textUnits(name, bytes); throw e; });
+  });
 }
 const OCR_KEY = 'pdfbrick.files.ocr';
 /** Read scanned pages (Your files ▸ Folders): slower, so off until chosen. */

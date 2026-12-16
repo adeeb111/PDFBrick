@@ -27,7 +27,8 @@ const removeCopy = (docId: string) => { copied.delete(docId); return recovery.re
 /** Confidential documents: no crash copy is ever written of them (their own choice, in Redact). */
 const noCopies = new Set<string>();
 /** Takes away what PDFBrick keeps on this PC of a document's earlier versions: its crash copy at once; `forGood` also
- *  its undo history and the drawings kept with it, and no crash copy is made of it again (PB-A10). */
+ *  its undo history and the drawings kept with it, and no crash copy is made of it again (PB-A10). Throws when the crash
+ *  copy is still there, so the check says so. */
 export async function forgetEarlier(docId: string, forGood: boolean) {
   if (forGood) {
     noCopies.add(docId);
@@ -35,7 +36,8 @@ export async function forgetEarlier(docId: string, forGood: boolean) {
     drawings.load(docId, new Map());
     controller.forgetOthers(docId);
   }
-  await removeCopy(docId);
+  copied.delete(docId);
+  await recovery.erase(rkey(docId));
 }
 /** After the work was saved elsewhere (Save as Word or PowerPoint): its crash copy goes when nothing is left unsaved. */
 export async function savedElsewhere(docId: string) { if (!controller.isDirty(docId) && !drawings.isDirty(docId)) await removeCopy(docId); }

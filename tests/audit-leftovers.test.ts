@@ -82,7 +82,7 @@ describe('crash copies have one budget for all of them (PB-A12)', () => {
   it('one past it is not made, the others stay, and a document\'s own last copy gives its place up', async () => {
     const { recovery, MAX_ALL_BYTES } = await import('../src/core/recovery');
     const stores: Record<string, Map<string, { key: string }>> = { docs: new Map(), meta: new Map([['old', { key: 'old', size: MAX_ALL_BYTES - 100 }]]) as never };
-    const req = <T,>(fn: () => T) => { const r: { result?: T } = {}; r.result = fn(); return r; };
+    const req = <T,>(fn: () => T) => { const r: { result?: T; onsuccess?: () => void } = {}; r.result = fn(); queueMicrotask(() => r.onsuccess?.()); return r; };
     const db = { objectStoreNames: { contains: () => true }, close() {}, transaction: () => { const t: Record<string, unknown> = { objectStore: (n: string) => ({ getAll: () => req(() => [...stores[n].values()]), put: (v: { key: string }) => req(() => stores[n].set(v.key, v)) }) }; setTimeout(() => (t.oncomplete as () => void)?.()); return t; } };
     g.indexedDB = { open: () => { const r: Record<string, unknown> = { result: db }; queueMicrotask(() => (r.onsuccess as () => void)()); return r; } };
     const e = (key: string, n: number, drawings?: string) => ({ key, name: key, at: 1, bytes: new Uint8Array(n), drawings });

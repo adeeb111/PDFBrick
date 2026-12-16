@@ -1,6 +1,6 @@
 [package]
 name = "pdfbrick"
-version = "1.1.0"
+version = "1.2.0"
 description = "Offline PDF editing, drawing, automation and inspection workspace"
 license = "Apache-2.0"
 edition = "2021"
@@ -21,6 +21,7 @@ keyring = { version = "3", features = ["windows-native", "apple-native"] }
 trash = "5"
 # tells one saved AI key from another (ai.rs)
 sha2 = "0.10"
+dirs = "7"
 
 [target.'cfg(windows)'.dependencies]
 winreg = "0.55"

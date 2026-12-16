@@ -19,13 +19,13 @@
       }
     ],
     "component": {
-      "bom-ref": "pdfbrick@1.1.0",
+      "bom-ref": "pdfbrick@1.2.0",
       "type": "library",
       "name": "PDFBrick",
-      "version": "1.1.0",
+      "version": "1.2.0",
       "scope": "required",
       "description": "PDFBrick: Read. Create. Understand. Automate. Publish. Offline, on your own computer.",
-      "purl": "pkg:npm/pdfbrick@1.1.0",
+      "purl": "pkg:npm/pdfbrick@1.2.0",
       "properties": [
         {
           "name": "cdx:npm:package:path",
