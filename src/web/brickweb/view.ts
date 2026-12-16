@@ -12,6 +12,7 @@ import { wholePage, Finder, decode, elements, type Whole } from './page';
 import { checkSite, blocks, type Report } from './check';
 import { generator } from './edit';
 import { Draft } from './draft';
+import { sha } from '../../inspect/hash';
 import { rulesBytes, rulesIn, runRules, sealIn, sealOf, type Result } from './rules';
 import { collectionsIn, contentBytes } from './content';
 import { about, check, content, day, files, fileOf, ic, improvePanel, bar, rename, size, versions, type Desk, type Other, type Tab } from './panels';
@@ -204,8 +205,8 @@ function show(a: Archive, held: Held, fileName: string, fresh: boolean) {
       const i = await new Promise<number | null>(r => { picking = r; }); line.hidden = true; for (const f of el.querySelectorAll<HTMLIFrameElement>('.wvstage iframe')) if (f.contentDocument) f.contentDocument.documentElement.style.cursor = ''; return i;
     },
     async differences() {
-      const o = desk.other, { compare } = await import('./draw'); if (!o) return null; const list = pages().map(p => p[0]).filter(p => o.index.files.has(p)).slice(0, 60);
-      return job(t('Comparing the pages…'), async step => { const out: [string, number][] = []; for (const [i, p] of list.entries()) { if (!step(i / list.length)) return out; try { out.push([p, (await compare(o.finder, finder, p, parseInt(width) || 1280)).share]); } catch { /* a page that cannot be drawn is not said to differ */ } } return out.sort((x, y) => y[1] - x[1]); });
+      const o = desk.other, { compare } = await import('./draw'); if (!o) return null; const list = pages().map(p => p[0]).filter(p => o.index.files.has(p));
+      return job(t('Comparing the pages…'), async step => { const out: [string, number][] & { of?: number } = []; out.of = list.length; for (const [i, p] of list.entries()) { if (!step(i / list.length)) return out; try { out.push([p, (await compare(o.finder, finder, p, parseInt(width) || 1280)).share]); } catch { /* a page that cannot be drawn is not said to differ; the count below says it was not compared */ } } return out; });
     },
   };
   async function paint() {
@@ -231,7 +232,7 @@ function show(a: Archive, held: Held, fileName: string, fresh: boolean) {
     const note = [...new Set(d.steps.map(s => s.name))].slice(0, 4).join(', '), where = held.path && !fresh ? { over: true as const } : { name: fileName };
     try {
       let h: Held | null;
-      if (sealed) h = await job(t('Saving…'), () => make(held, async out => { const s = sealOf(a.manifest.index.sha256, generator(), sealed.report, sealed.results); extra.set(EXTRA.seal, new TextEncoder().encode(JSON.stringify(s))); await writeArchive(out, { name: a.manifest.name, start, files: all, missing: d.missing, generator: generator(), was: a, extra }); }, where));
+      if (sealed) h = await job(t('Saving…'), () => make(held, async out => { const asked = extra.get(EXTRA.tests), rules = asked === undefined ? await a.hashOf(EXTRA.tests) : asked ? await sha('SHA-256', asked) : ''; const s = sealOf(a.manifest.index.sha256, rules, generator(), sealed.report, sealed.results); extra.set(EXTRA.seal, new TextEncoder().encode(JSON.stringify(s))); await writeArchive(out, { name: a.manifest.name, start, files: all, missing: d.missing, generator: generator(), was: a, extra }); }, where));
       else h = await job(t('Saving…'), () => make(held, out => writeArchive(out, { name: a.manifest.name, start, files: all, missing: d.missing, note, generator: generator(), was: a, extra, forget: forgets }), where));
       if (!h) return false; fresh = false; dirty = { rules: false, content: false }; await renew(await Archive.open(h.src), h); toast(t('Saved {name}.', { name: a.manifest.name })); return true;
     } catch (e) { await failed(e); return false; }
@@ -279,10 +280,12 @@ function show(a: Archive, held: Held, fileName: string, fresh: boolean) {
     } catch (e) { await invoke('finish_site_files', { path: dir, rels, keep: false }).catch(() => undefined); if (!stop) await failed(e); }
   }
   /** The website, or the page shown, as a PDF opened in PDFBrick. */
+  const MOST_PAGES = 1000;
   async function toPdf(one: boolean) {
-    const P = await import('./to-pdf'), list = one ? [now] : pages().map(p => p[0]).slice(0, 300), title = one ? d.info(now)?.title || now : a.manifest.name;
+    const P = await import('./to-pdf'), all = one ? [now] : pages().map(p => p[0]), list = all.slice(0, MOST_PAGES), title = one ? d.info(now)?.title || now : a.manifest.name;
     try {
       const r = await job(t('Making the PDF…'), step => P.toPdf(finder, list, { title, paper: /^en-(US|CA)|^es-MX/.test(navigator.language) ? 'letter' : 'a4', step })); if (!r) return;
+      r.left.push(...all.slice(MOST_PAGES));
       await (await import('../../app/actions')).openFiles([{ name: `${title.replace(/[\\/:*?"<>|]+/g, '-').slice(0, 80)}.pdf`, bytes: r.bytes }]);
       toast(r.left.length ? tn(r.left.length, 'The PDF is open, without {n} page that could not be drawn.', 'The PDF is open, without {n} pages that could not be drawn.') : t('The PDF is open.'), r.left.length ? 'bad' : 'ok', { label: t('Show it'), run: () => void leave() });
     } catch (e) { toast(t('The PDF could not be made: {reason}', { reason: refused(e) }), 'bad'); }

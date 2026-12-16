@@ -32,7 +32,7 @@ export interface Desk {
   /** the next element clicked in the page, by its number in the page's source; null when given up */
   pick(words: string): Promise<number | null>;
   /** every page that differs from what it is compared with, by how much */
-  differences(): Promise<[page: string, share: number][] | null>;
+  /** `of`: how many pages there were to compare */ differences(): Promise<([page: string, share: number][] & { of?: number }) | null>;
 }
 export const ic = (d: string, dir = false) => `<svg class="ico${dir ? ' dirarrow' : ''}" viewBox="0 0 24 24" aria-hidden="true">${d}</svg>`;
 export const size = (n: number) => (n < 1000 ? `${n} B` : n < 1e6 ? `${Math.round(n / 1000)} KB` : n < 1e9 ? `${(n / 1e6).toFixed(1)} MB` : `${(n / 1e9).toFixed(2)} GB`);
@@ -209,13 +209,13 @@ export function files(v: Desk, box: HTMLElement) {
 }
 
 // ---------------------------------------------------------------- versions
-let shares: { of: Other; at: number; l: [string, number][] } | null = null;
+let shares: { of: Other; at: number; l: [string, number][] & { of?: number } } | null = null;
 export function versions(v: Desk, box: HTMLElement, openOther: () => Promise<void>) {
   const m = v.a.manifest, rows = [...m.versions].reverse(), first = m.versions[0]?.id, o = v.other, now: Index = { missing: [], files: new Map([...v.d.paths()].map(p => { const e = v.d.entry(p)!; return [p, 'sha256' in e ? e : { sha256: `new ${p}`, size: e.bytes.length, type: e.type }]; })) };
   const df = o ? diff(o.index, now) : null, list = (n: string, l: string[]) => (l.length ? `<h3 class="wvh">${esc(n)} (${num(l.length)})</h3><ul class="wvfound">${l.slice(0, 100).map(p => `<li>${pageLink(v.d, p)}</li>`).join('')}</ul>${more(l.length - 100)}` : ''), sh = shares && shares.of === o && shares.at === v.d.steps.length ? shares.l : null;
   box.innerHTML = `<ul class="wvversions"><li><b>${esc(t('Now'))}</b><small>${esc([m.note, day(m.modified)].filter(Boolean).join(' · '))}</small></li>${rows.map(x => `<li class="${o?.id === x.id ? 'on' : ''}"><b>${esc(x.id === first ? t('Original') : x.note || t('Version {n}', { n: x.id }))}</b><small>${esc(day(x.at))}</small><span><button class="secondary press" data-compare="${esc(x.id)}">${esc(o?.id === x.id ? t('Stop comparing') : t('Compare'))}</button><button class="secondary press" data-restore="${esc(x.id)}">${esc(t('Go back to it'))}</button></span></li>`).join('')}${o && !rows.some(x => x.id === o.id) ? `<li class="on"><b dir="auto">${esc(o.label)}</b><span><button class="secondary press" data-compare="">${esc(t('Stop comparing'))}</button></span></li>` : ''}</ul>
     <button class="secondary press wvwide" data-other>${esc(t('Compare with another file…'))}</button>${rows.length ? `<button class="secondary press wvwide" data-forget>${esc(t('Remove earlier versions'))}</button>` : `<p class="hint">${esc(t('Each save keeps the version before it. There is none yet.'))}</p>`}
-    ${df ? `${sh ? `<h3 class="wvh">${esc(t('Pages that look different'))}</h3><ul class="wvfound">${sh.filter(x => x[1] > 0).slice(0, 100).map(([p, s]) => `<li>${pageLink(v.d, p)}<small>${bar(s)} ${s < 0.01 ? '<1' : Math.round(s * 100)}%</small></li>`).join('') || `<li class="hint">${esc(t('None: every page looks the same.'))}</li>`}</ul>` : `<button class="secondary press wvwide" data-shares>${esc(t('Find pages that look different'))}</button>`}${df.changed.length + df.added.length + df.gone.length ? list(t('Changed'), df.changed) + list(t('Added'), df.added) + list(t('Removed'), df.gone) : `<p class="hint">${esc(t('No differences.'))}</p>`}` : ''}`;
+    ${df ? `${sh ? `<h3 class="wvh">${esc(t('Pages that look different'))}</h3>${(sh.of ?? sh.length) > sh.length ? `<p class="hint">${esc(t('{n} of {m} pages compared.', { n: num(sh.length), m: num(sh.of!) }))}</p>` : ''}<ul class="wvfound">${sh.filter(x => x[1] > 0).sort((x, y) => y[1] - x[1]).slice(0, 100).map(([p, s]) => `<li>${pageLink(v.d, p)}<small>${bar(s)} ${s < 0.01 ? '<1' : Math.round(s * 100)}%</small></li>`).join('') || ((sh.of ?? sh.length) > sh.length ? '' : `<li class="hint">${esc(t('None: every page looks the same.'))}</li>`)}</ul>` : `<button class="secondary press wvwide" data-shares>${esc(t('Find pages that look different'))}</button>`}${df.changed.length + df.added.length + df.gone.length ? list(t('Changed'), df.changed) + list(t('Added'), df.added) + list(t('Removed'), df.gone) : `<p class="hint">${esc(t('No differences.'))}</p>`}` : ''}`;
   box.onclick = async e => {
     const x = (e.target as HTMLElement).closest<HTMLElement>('button')?.dataset; if (!x) return;
     if (x.compare !== undefined) { const id = x.compare; if (!id || o?.id === id) await v.compare(null); else { const i = await v.a.version(id), w = m.versions.find(y => y.id === id)!; await v.compare({ id, label: id === first ? t('Original') : w.note || t('Version {n}', { n: id }), index: i, finder: new Finder(fileOf(v.a, i)) }); } return; }

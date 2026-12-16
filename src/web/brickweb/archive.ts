@@ -89,7 +89,7 @@ export class Archive {
   }
   private static async indexOf(src: Source, parts: Map<string, Entry>, ref: IndexRef): Promise<Index> {
     const e = parts.get(ref.path); if (!e || e.size !== ref.size) throw new Broken('index', ref.path);
-    const b = await readEntry(src, e); if (await sha('SHA-256', b) !== ref.sha256) throw new Broken('changed', ref.path);
+    const b = await readEntry(src, e, false); if (await sha('SHA-256', b) !== ref.sha256) throw new Broken('changed', ref.path);
     return readIndex(parse(b, ref.path), parts);
   }
   /** An earlier version's list of files. */
@@ -100,13 +100,24 @@ export class Archive {
   /** A file's contents, found to be what the index says before anything uses them. */
   async read(f: FileInfo, most = MOST.whole): Promise<Uint8Array> {
     if (f.size > most) throw new Broken('too-large');
-    const b = await readEntry(this.src, this.parts.get(`assets/sha256/${f.sha256}`)!);
+    const b = await readEntry(this.src, this.parts.get(`assets/sha256/${f.sha256}`)!, false);
     if (await sha('SHA-256', b) !== f.sha256) throw new Broken('changed');
     return b;
   }
+  /** A film or a recording too large to hold whole: read a piece at a time into the browser's own store (which keeps
+   *  large ones on the disk), and only given once all of it is what the index says. */
+  async film(f: FileInfo, type: string): Promise<Blob> {
+    const s = new Sha256(), parts: Blob[] = [];
+    for await (const p of pieces(this.src, this.parts.get(`assets/sha256/${f.sha256}`)!, false)) { s.add(p); parts.push(new Blob([p as Uint8Array<ArrayBuffer>])); }
+    if (s.hex() !== f.sha256) throw new Broken('changed');
+    return new Blob(parts, { type });
+  }
+  /** The hash of one of the parts about the website (its tests), as it is in the file; '' when there is none. */
+  async hashOf(name: string): Promise<string> { const e = this.parts.get(name); return e ? sha('SHA-256', await readEntry(this.src, e)) : ''; }
   /** Every content the current version uses, read and compared with its hash; gives the paths of those that are not what
-   *  they should be. `step` hears how far it is (0 to 1) and stops it by answering false. */
-  async verify(step: (done: number) => boolean | void = () => {}): Promise<string[]> {
+   *  they should be. `step` hears how far it is (0 to 1) and stops it by answering false: null then, never a list that
+   *  looks like a finished check. */
+  async verify(step: (done: number) => boolean | void = () => {}): Promise<string[] | null> {
     const by = new Map<string, string[]>(); let all = 0, done = 0;
     for (const [p, f] of this.index.files) { const l = by.get(f.sha256); if (l) l.push(p); else { by.set(f.sha256, [p]); all += f.size; } }
     const bad: string[] = [];
@@ -114,11 +125,11 @@ export class Archive {
       const e = this.parts.get(`assets/sha256/${h}`)!;
       try {
         let got: string;
-        if (e.size <= MOST.whole) { got = await sha('SHA-256', await readEntry(this.src, e)); done += e.size; }
-        else { const s = new Sha256(); for await (const p of pieces(this.src, e)) { s.add(p); done += p.length; if (step(done / (all || 1)) === false) return bad; } got = s.hex(); }
+        if (e.size <= MOST.whole) { got = await sha('SHA-256', await readEntry(this.src, e, false)); done += e.size; }
+        else { const s = new Sha256(); for await (const p of pieces(this.src, e, false)) { s.add(p); done += p.length; if (step(done / (all || 1)) === false) return null; } got = s.hex(); }
         if (got !== h) bad.push(...paths);
       } catch (x) { if (!(x instanceof Broken)) throw x; bad.push(...paths); }
-      if (step(done / (all || 1)) === false) return bad;
+      if (step(done / (all || 1)) === false) return null;
     }
     return bad;
   }

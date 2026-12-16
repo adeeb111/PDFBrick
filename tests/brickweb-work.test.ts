@@ -20,6 +20,7 @@ import { cuts } from '../src/web/brickweb/to-pdf';
 import { differ, type Pixels } from '../src/web/brickweb/draw';
 import { motionCss, putMotion, takeMotion, trackOf } from '../src/web/motion';
 import { memory, sample } from './brickweb-make';
+import { sha } from '../src/inspect/hash';
 
 const enc = (s: string) => new TextEncoder().encode(s), T = (s: string) => s;
 const TYPE: Record<string, string> = { html: 'text/html', css: 'text/css', js: 'text/javascript', png: 'image/png', jpg: 'image/jpeg', mp4: 'video/mp4' };
@@ -43,10 +44,14 @@ describe('the draft', () => {
   });
   it('addresses between places', () => { expect([relative('a/b.html', 'a/c.html'), relative('a/b.html', 'c.html'), relative('x.html', 'a b/ü?.png')]).toEqual(['c.html', '../c.html', 'a%20b/ü%3F.png']); });
   it('tests and collections are in the file but make no new version, and the seal breaks with any change', async () => {
-    const b = await sample(), a = await Archive.open(fromBytes(b)), d = new Draft(a), r = await checkSite(new Finder(d)), seal = sealOf(a.manifest.index.sha256, 't', r, []);
+    const b = await sample(), a = await Archive.open(fromBytes(b)), d = new Draft(a), r = await checkSite(new Finder(d)), tests = rulesBytes([{ ask: 'no-broken', page: '*', what: '' }])!, seal = sealOf(a.manifest.index.sha256, await sha('SHA-256', tests), 't', r, []);
     const save = async (was: Archive, from: Uint8Array, files: Map<string, Now>, extra = new Map<string, Uint8Array | null>()) => { const o = memory(from); await writeArchive(o, { name: 'x', start: 'index.html', files, generator: 't', was, extra }); return o.bytes(); };
-    const two = await save(a, b, d.now(), new Map([[EXTRA.seal, enc(JSON.stringify(seal))], [EXTRA.tests, rulesBytes([{ ask: 'no-broken', page: '*', what: '' }])]])), A2 = await Archive.open(fromBytes(two));
+    const two = await save(a, b, d.now(), new Map([[EXTRA.seal, enc(JSON.stringify(seal))], [EXTRA.tests, tests]])), A2 = await Archive.open(fromBytes(two));
     expect(A2.manifest.versions).toEqual([]); expect((await sealIn(A2))?.broken).toBe(2); expect(await rulesIn(A2)).toHaveLength(1);
+    /* PB-S07: the same website with other tests, with none, or sealed by an earlier set of checks: the seal is of something else */
+    const other = async (x: [string, Uint8Array | null][]) => sealIn(await Archive.open(fromBytes(await save(A2, two, new Draft(A2).now(), new Map(x)))));
+    expect(await other([])).not.toBe(null); expect(await other([[EXTRA.tests, rulesBytes([{ ask: 'title', page: 'index.html', what: 'Nope' }])]])).toBe(null); expect(await other([[EXTRA.tests, null]])).toBe(null);
+    expect(await other([[EXTRA.seal, enc(JSON.stringify({ ...seal, policy: 0 }))]])).toBe(null); expect(await other([[EXTRA.seal, enc(JSON.stringify({ ...seal, rules: undefined }))]])).toBe(null);
     const less = memory(two); await writeArchive(less, { name: 'x', start: 'index.html', files: new Map([...A2.index.files].filter(([p]) => p !== 'img/lamp.png' && p !== 'img/logo.png')), generator: 't', was: A2, forget: true }); const L = await Archive.open(fromBytes(less.bytes())); expect([L.manifest.versions.length, [...L.parts.keys()].filter(n => n.startsWith('assets/')).length]).toEqual([0, 5]);
     const e = new Draft(A2); e.put('contact.html', '<p>x</p>'); const A3 = await Archive.open(fromBytes(await save(A2, two, e.now()))); expect(await sealIn(A3)).toBe(null); expect(await rulesIn(A3)).toHaveLength(1); expect(A3.manifest.versions).toHaveLength(1);
   });

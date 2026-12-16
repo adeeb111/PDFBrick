@@ -27,3 +27,13 @@ it('both setup checks use it, and fall back to any pdfbrick.exe for a copy that 
   expect(find).toContain('nsis_tauri_utils::FindProcessCurrentUser');
   expect(hooks).toContain('WriteRegStr SHCTX "${UNINSTKEY}" "WindowMark" "${VERSION}"');
 });
+
+it('the setup card has a picture for each step the setup goes through, in order, and no step without one', () => {
+  const nsi = readFileSync('src-tauri/windows/installer.nsi', 'utf8').replace(/\r\n/g, '\n'), card = readFileSync('src-tauri/windows/make_card.py', 'utf8');
+  const steps = (part: string) => [...part.matchAll(/PDFBRICK_CARD_STEP (\d)/g)].map(m => Number(m[1]));
+  const words = (kind: string) => [...new RegExp(`"${kind}": \\(\\(([^)]*)\\)`).exec(card)![1].matchAll(/"[^"]+"/g)].length;
+  const cut = nsi.indexOf('Section Uninstall\n');
+  /* step 1 shows with the card itself */
+  expect([1, ...steps(nsi.slice(0, cut))]).toEqual(Array.from({ length: words('install') }, (_, i) => i + 1));
+  expect([1, ...steps(nsi.slice(cut))]).toEqual(Array.from({ length: words('remove') }, (_, i) => i + 1));
+});

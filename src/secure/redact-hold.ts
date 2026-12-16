@@ -6,6 +6,7 @@
 // that: the file on disk is then the original, as chosen.
 import { controller } from '../app/state';
 import type { Revision } from '../core/controller';
+import { t } from '../i18n/i18n';
 
 const KEY = 'pdfbrick.redact.held';
 const norm = (p: string) => p.replace(/\\/g, '/').toLowerCase();
@@ -24,16 +25,27 @@ export const isHeld = (path: string) => paths().has(norm(path));
  *  until then, so a save can be checked against them; `was`: kept already for another reason). */
 const owners = new Map<string, { path: string; revs: { id: number; was: boolean }[] }>();
 
-/** Holds the file a document was opened from, after `rev` took words out of it. */
-export function hold(docId: string, path: string, rev: Revision) {
+/** MindBot told to forget a file, and whether it has nothing of it left: false when it could not be reached or the look
+ *  after found something. */
+const mindbotForgets = async (path: string, o: { saved: boolean; words?: string[] }): Promise<boolean> => {
+  try {
+    const r = await (await import('../mindbot/client')).forgetRedacted(path, o) as { error?: string; left?: string[]; named?: string[]; forgot?: { failed?: unknown[] } } | null | undefined;
+    return !r || !(r.error !== undefined || r.left?.length || r.named?.length || r.forgot?.failed?.length);
+  } catch { return false; }
+};
+
+/** Holds the file a document was opened from, after `rev` took words out of it. The file is held at once; the answer,
+ *  which can take a moment, is whether Ask's memory of it is cleared (`words`: what must not be found there any more). */
+export function hold(docId: string, path: string, rev: Revision, words: string[] = []): Promise<boolean> {
   paths().add(norm(path)); keep();
   /* (MindBot, in the trial, forgets what it read of the file now; it is not read again until the version without the
      words is saved) */
-  void import('../mindbot/client').then(m => m.forgetRedacted(path, { saved: false })).catch(() => undefined);
+  const cleared = mindbotForgets(path, { saved: false, words });
   const o = owners.get(docId);
   const r = { id: rev.id, was: !!rev.keep };
   rev.keep = true;
   if (o && norm(o.path) === norm(path)) o.revs.push(r); else owners.set(docId, { path, revs: [...(o?.revs ?? []), r] });
+  return cleared;
 }
 
 function letGo(docId: string, path: string) {
@@ -65,7 +77,7 @@ export function savedTo(docId: string, path: string) {
     try { letGo(docId, o.path); } finally { saving = false; }
     /* MindBot forgets the file again and is checked to have nothing of it left, then may read the saved version */
     const file = o.path;
-    void import('../mindbot/client').then(m => m.forgetRedacted(file, { saved: true })).catch(() => undefined);
+    void mindbotForgets(file, { saved: true }).then(async ok => { if (!ok) (await import('../app/dom')).toast(`${t('Ask notes')}: ${t('NOT CLEARED: the words may still be found there')}`, 'bad'); }).catch(() => undefined);
   }
 }
 

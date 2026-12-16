@@ -86,6 +86,7 @@ pub struct SiteFile { path: String, size: u64, modified: u64 }
 pub async fn list_site_files(app: AppHandle, path: String) -> Result<Vec<SiteFile>, String> {
     crate::files::off_thread(move || {
         let root = folder(&app, &path)?;
+        recover(&root)?;
         let mut out = vec![];
         let mut todo = vec![(root.clone(), String::new(), 0usize)];
         'all: while let Some((dir, pre, depth)) = todo.pop() {
@@ -137,42 +138,92 @@ fn stage(dir: &Path, rel: &str, bytes: &[u8]) -> Result<(), String> {
     f.write_all(bytes).and_then(|_| f.sync_all()).map_err(|e| { let _ = std::fs::remove_file(&tmp); format!("Writing failed: {e}") })
 }
 
+/// The note of a save being put in place: what it replaces and what it adds, each with the hash of what was written.
+/// There from before the first file is replaced until the last one is (PB-S13), so a save that stopped in between, with
+/// PDFBrick or the PC, is taken back whole the next time the folder is used (`recover`).
+const NOTE: &str = ".pdfbrick-website-save";
+#[derive(serde::Serialize, serde::Deserialize)]
+struct Step { rel: String, new: bool, hash: String }
+fn hash_of(p: &Path) -> std::io::Result<String> {
+    use sha2::Digest;
+    let mut h = sha2::Sha256::new();
+    std::io::copy(&mut std::fs::File::open(p)?, &mut h)?;
+    Ok(h.finalize().iter().map(|b| format!("{b:02x}")).collect())
+}
+/// Takes back a save that stopped part way: the folder is as it was before it. A file changed since by someone else is
+/// left as it is, with its earlier copy beside it. What cannot be put back now keeps the note, for the next time.
+fn recover(dir: &Path) -> Result<(), String> {
+    let note = dir.join(NOTE);
+    let Ok(m) = std::fs::symlink_metadata(&note) else { return Ok(()) };
+    if is_link(&m) || !m.is_file() { return Err("The note of an earlier save in the folder is not a file PDFBrick made.".into()); }
+    let steps: Vec<Step> = std::fs::read(&note).ok().and_then(|b| serde_json::from_slice(&b).ok()).ok_or("The note of an earlier save in the folder cannot be read. Earlier copies are beside the files (names ending in .pdfbrick-before).")?;
+    let mut stuck = vec![];
+    for s in &steps {
+        let Ok(f) = target(dir, &s.rel, false) else { continue };
+        let (before, saving) = (beside(&f, "before"), beside(&f, "saving"));
+        let now = hash_of(&f).ok();
+        let ok = if s.new {
+            /* (taken away only while it is still what the save wrote) */
+            if now.as_deref() == Some(s.hash.as_str()) { std::fs::remove_file(&f).is_ok() } else { true }
+        } else if !before.is_file() || (now.is_some() && now.as_deref() != Some(s.hash.as_str())) {
+            /* never reached by the save, or changed since: its copy goes only when it is the same file */
+            if before.is_file() && hash_of(&before).ok() == now { let _ = std::fs::remove_file(&before); }
+            true
+        } else { std::fs::rename(&before, &f).is_ok() };
+        if ok { let _ = std::fs::remove_file(&saving); } else { stuck.push(s.rel.clone()); }
+    }
+    if !stuck.is_empty() { return Err(format!("An earlier save of this folder stopped part way, and these could not be put back yet: {}. Their earlier copies are beside them (names ending in .pdfbrick-before).", stuck.join(", "))); }
+    std::fs::remove_file(&note).map_err(|e| format!("Writing failed: {e}"))
+}
+
 /// Ends a save: with `keep`, every file written beside its place is put in it, all of them or (when one cannot be) none;
-/// without, they are taken away.
+/// without, the files written beside are taken away. Earlier copies are never taken away by that: while a save is not
+/// settled they are the only ones left (PB-S01).
 #[tauri::command]
 pub async fn finish_site_files(app: AppHandle, path: String, rels: Vec<String>, keep: bool) -> Result<(), String> {
     crate::files::off_thread(move || finish(&folder(&app, &path)?, &rels, keep)).await
 }
 fn finish(dir: &Path, rels: &[String], keep: bool) -> Result<(), String> {
     let files: Vec<PathBuf> = rels.iter().map(|r| target(dir, r, false)).collect::<Result<_, _>>()?;
-    let clear = || for f in &files { for what in ["saving", "before"] { let _ = std::fs::remove_file(beside(f, what)); } };
-    if !keep { clear(); return Ok(()); }
+    let clear = |what: &str| for f in &files { let _ = std::fs::remove_file(beside(f, what)); };
+    if !keep { clear("saving"); return Ok(()); }
+    if std::fs::symlink_metadata(dir.join(NOTE)).is_ok() { return Err("An earlier save of this folder is not settled yet. Open the folder again.".into()); }
     /* first everything that can go wrong without a trace: each file is there, and what it replaces is copied */
-    let ready = || -> Result<(), String> {
-        for f in &files {
-            if !std::fs::symlink_metadata(beside(f, "saving")).map(|m| m.is_file() && !is_link(&m)).unwrap_or(false) { return Err("A file of the site was not written.".into()); }
-            if f.exists() {
-                let mut to = fresh(&beside(f, "before")).map_err(|e| format!("Writing failed: {e}"))?;
-                std::fs::File::open(f).and_then(|mut from| std::io::copy(&mut from, &mut to)).map_err(|e| format!("Writing failed: {e}"))?;
+    let ready = || -> Result<Vec<Step>, String> {
+        let no = |e: std::io::Error| format!("Writing failed: {e}");
+        let mut steps = vec![];
+        for (f, rel) in files.iter().zip(rels) {
+            let made = beside(f, "saving");
+            if !std::fs::symlink_metadata(&made).map(|m| m.is_file() && !is_link(&m)).unwrap_or(false) { return Err("A file of the site was not written.".into()); }
+            let new = !f.exists();
+            if !new {
+                let mut to = fresh(&beside(f, "before")).map_err(no)?;
+                std::fs::File::open(f).and_then(|mut from| std::io::copy(&mut from, &mut to)).and_then(|_| to.sync_all()).map_err(no)?;
             }
+            steps.push(Step { rel: rel.clone(), new, hash: hash_of(&made).map_err(no)? });
         }
-        Ok(())
+        Ok(steps)
     };
-    if let Err(e) = ready() { clear(); return Err(e); }
-    for (i, f) in files.iter().enumerate() {
+    let steps = match ready() { Ok(s) => s, Err(e) => { clear("saving"); clear("before"); return Err(e); } };
+    let note = dir.join(NOTE);
+    let noted = serde_json::to_vec(&steps).map_err(|e| e.to_string()).and_then(|b| {
+        use std::io::Write;
+        let mut f = fresh(&note).map_err(|e| e.to_string())?;
+        f.write_all(&b).and_then(|_| f.sync_all()).map_err(|e| e.to_string())
+    });
+    if let Err(e) = noted { let _ = std::fs::remove_file(&note); clear("saving"); clear("before"); return Err(format!("Writing failed: {e}")); }
+    for f in &files {
         if let Err(e) = std::fs::rename(beside(f, "saving"), f) {
-            let mut stuck = vec![];
-            for g in &files[..i] {
-                let before = beside(g, "before");
-                let back = if before.exists() { std::fs::rename(&before, g) } else { std::fs::remove_file(g) };
-                if back.is_err() { stuck.push(g.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default()); }
-            }
             let name = f.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
-            if stuck.is_empty() { clear(); return Err(format!("{name} could not be replaced ({e}). The site in the folder is as it was.")); }
-            return Err(format!("{name} could not be replaced ({e}), and these could not be put back: {}. Their earlier copies are beside them (names ending in .pdfbrick-before).", stuck.join(", ")));
+            return match recover(dir) {
+                Ok(()) => { clear("saving"); clear("before"); Err(format!("{name} could not be replaced ({e}). The site in the folder is as it was.")) }
+                Err(why) => Err(format!("{name} could not be replaced ({e}). {why}")),
+            };
         }
     }
-    clear();
+    /* (the note goes first: from here the save stands, and the earlier copies are only copies) */
+    std::fs::remove_file(&note).map_err(|e| format!("Writing failed: {e}"))?;
+    clear("before");
     Ok(())
 }
 
@@ -235,6 +286,38 @@ mod tests {
         }
         let left: Vec<_> = std::fs::read_dir(&dir).unwrap().flatten().filter(|e| e.file_name().to_string_lossy().starts_with('.')).collect();
         assert!(left.is_empty(), "no temporary files stay");
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    /* PB-S01, PB-S13: a save that stopped after its first file, as PDFBrick or the PC did; then the page's clean-up */
+    #[test]
+    fn a_save_that_stopped_part_way_is_taken_back_and_its_copies_survive_the_clean_up() {
+        let dir = std::env::temp_dir().join(format!("pb-site-stop-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let dir = dir.canonicalize().unwrap();
+        let rels: Vec<String> = ["a.html", "b.html", "new.html", "mine.html"].map(String::from).to_vec();
+        let read = |r: &str| std::fs::read_to_string(dir.join(r)).ok();
+        for r in ["a.html", "b.html", "mine.html"] { std::fs::write(dir.join(r), format!("old {r}")).unwrap(); }
+        let mut steps = vec![];
+        for r in &rels {
+            stage(&dir, r, format!("new {r}").as_bytes()).unwrap();
+            let f = dir.join(r);
+            if f.exists() { std::fs::copy(&f, beside(&f, "before")).unwrap(); }
+            steps.push(Step { rel: r.clone(), new: !f.exists(), hash: hash_of(&beside(&f, "saving")).unwrap() });
+        }
+        std::fs::write(dir.join(NOTE), serde_json::to_vec(&steps).unwrap()).unwrap();
+        /* stopped before b was replaced; mine was replaced, then changed by its owner */
+        for r in ["a.html", "new.html", "mine.html"] { std::fs::rename(beside(&dir.join(r), "saving"), dir.join(r)).unwrap(); }
+        std::fs::write(dir.join("mine.html"), "changed since").unwrap();
+        finish(&dir, &rels, false).unwrap();
+        assert!(beside(&dir.join("a.html"), "before").exists(), "the clean-up leaves the earlier copies");
+        assert!(finish(&dir, &rels, true).is_err(), "no new save over one not settled");
+        recover(&dir).unwrap();
+        assert_eq!((read("a.html").as_deref(), read("b.html").as_deref(), read("new.html")), (Some("old a.html"), Some("old b.html"), None));
+        assert_eq!(read("mine.html").as_deref(), Some("changed since"));
+        assert_eq!(std::fs::read_to_string(beside(&dir.join("mine.html"), "before")).unwrap(), "old mine.html");
+        assert!(!dir.join(NOTE).exists() && !beside(&dir.join("b.html"), "before").exists());
         std::fs::remove_dir_all(&dir).unwrap();
     }
 

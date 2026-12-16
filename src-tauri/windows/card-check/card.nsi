@@ -2,6 +2,9 @@
 ; CONTROL: the window made on the busy thread instead, as the card was before: it must be seen to stop answering, or the
 ; check says nothing (check.ps1).
 Unicode true
+; as the real setup (installer.nsi), so the card is drawn at this screen's scale
+ManifestDPIAware true
+ManifestDPIAwareness PerMonitorV2
 !include LogicLib.nsh
 !include MUI2.nsh
 Name "PDFBrick card check"
@@ -12,7 +15,7 @@ InstallDir "$TEMP"
 !define UNINSTKEY "Software\PDFBrick card check"
 !define VERSION "0"
 Var PdfbrickCard
-!include "${__FILEDIR__}/../hooks.nsh"
+!include "${__FILEDIR__}\..\hooks.nsh"
 !insertmacro MUI_PAGE_INSTFILES
 !insertmacro MUI_LANGUAGE English
 Function .onInit
@@ -25,7 +28,15 @@ Function .onInit
   !endif
 FunctionEnd
 Section
-  Sleep 12000
+  Sleep 3000
+  !ifndef CONTROL
+    !insertmacro PDFBRICK_CARD_STEP 2
+  !endif
+  Sleep 3000
+  !ifndef CONTROL
+    !insertmacro PDFBRICK_CARD_STEP 3
+  !endif
+  Sleep 6000
 SectionEnd
 Function .onInstSuccess
   !ifndef CONTROL

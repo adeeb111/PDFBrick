@@ -63,6 +63,7 @@ function makeDb(name: string) {
           getAll: (r?: any, most?: number) => req(() => sorted(r, most).map(x => structuredClone(x.v))),
           getAllKeys: (r?: any, most?: number) => req(() => sorted(r, most).map(x => structuredClone(x.k))),
           count: (r?: any) => req(() => sorted(r).length),
+          openCursor: () => { let i = 0; const all = sorted(), r: Req = {}, step = () => { pending++; later(() => { const x = all[i++]; r.result = x ? { key: x.k, value: structuredClone(x.v), continue: step } : null; pending--; r.onsuccess?.({ target: r }); finish(); }); }; step(); return r; },
           put: (v: any, key?: any) => write(() => { const k = s.keyPath ? v[s.keyPath] : key; s.rows.set(id(k), { k: structuredClone(k), v: structuredClone(v) }); return k; }),
           delete: (k: any) => write(() => { for (const x of sorted(k)) s.rows.delete(id(x.k)); }),
           clear: () => write(() => { s.rows.clear(); }),

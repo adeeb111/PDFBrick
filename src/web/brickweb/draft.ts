@@ -20,6 +20,7 @@ export class Draft implements Files {
   info(p: string): { size: number; type: string; title?: string; url?: string } | undefined { const f = this.changes.get(p); return f === undefined ? this.a.index.files.get(p) : f ? { size: 'bytes' in f ? f.bytes.length : f.size, type: f.type, title: f.title, url: f.url } : undefined; }
   entry(p: string): Now | undefined { const f = this.changes.get(p); return f === undefined ? this.a.index.files.get(p) : f ?? undefined; }
   async read(p: string): Promise<Uint8Array> { const f = this.entry(p); if (!f) throw new Error(p); return 'bytes' in f ? f.bytes : this.a.read(f); }
+  film = async (p: string, type: string): Promise<Blob> => { const f = this.entry(p); if (!f) throw new Error(p); return 'bytes' in f ? new Blob([f.bytes as Uint8Array<ArrayBuffer>], { type }) : this.a.film(f, type); };
   /** A page or style sheet as text, saying it is UTF-8 (which it is once it is put back). */
   async text(p: string): Promise<string> { return asUtf8(await this.read(p), isPage(p, this.info(p))); }
   put(p: string, x: string | Uint8Array, type?: string) {

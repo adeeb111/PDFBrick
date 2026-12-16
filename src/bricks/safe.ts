@@ -39,7 +39,7 @@ export interface Disk {
 export interface Entry { name: string; size: number; modified: number; busy?: boolean }
 
 export const RUNS = '.pdfbrick-run', MARKER = 'COMMIT', PROCESSING = 'Processing', DONE = 'Done', REVIEW = 'Review', ALIVE = '.alive';
-const SEEN = '.seen', WHERE = '.out', DRAFT = 'COMMIT.new';
+const SEEN = '.seen', WHERE = '.out', DRAFT = 'COMMIT.new', PLACED = 'PLACED';
 export const HEART_MS = 30_000, STALE_MS = 120_000, GRACE_MS = 60_000;
 
 /** A path from its parts. A network folder's \\server and Windows' own \\?\ (what its folder window gives) stay. */
@@ -222,10 +222,26 @@ export async function commit(d: Disk, outDir: string, run: string, outputs: Outp
   } finally { h?.stop(); }
 }
 
+/** Whether a result is in the folder under its name or the next ones ("name (2)"): a file of its size and hash. */
+async function isThere(d: Disk, dir: string, o: Part): Promise<boolean> {
+  const m = /^(.*?)(\.[^.]*)?$/.exec(o.name)!, head = `${m[1]} (`.toLowerCase(), end = `)${m[2] ?? ''}`.toLowerCase();
+  const mine = (n: string) => { const l = n.toLowerCase(); return l === o.name.toLowerCase() || l.startsWith(head) && l.endsWith(end) && /^\d+$/.test(l.slice(head.length, l.length - end.length)); };
+  const sizes = new Map((await d.entries?.(dir).catch(() => []) ?? []).map(e => [e.name, e.size]));
+  for (const n of (await d.list(dir)).filter(mine)) {
+    if (sizes.has(n) && sizes.get(n) !== o.size) continue;
+    const b = await d.read(join(d, dir, n)).catch(() => null);
+    if (b && b.length === o.size && await hash(b) === o.hash) return true;
+  }
+  return false;
+}
+
 /** Everything after the marker. Never throws: what cannot be done now keeps the marker, and is done later. */
 async function finish(d: Disk, outDir: string, tmp: string, m: Marker, later: boolean): Promise<Committed> {
   const r: Committed = { flow: m.flow, made: [], from: {}, problems: [], waiting: false, unread: [] };
   const why = (e: unknown) => String((e as Error)?.message ?? e), lost = new Map<string, string>();
+  /* where each result went, written as it goes there: after a crash the result is known by its place, or (stopped just
+     before that was written) by its size and hash, never by its name alone, which another file may have (PB-S08) */
+  const placed: Record<string, string> = await d.read(join(d, tmp, PLACED)).then(b => { const v: unknown = JSON.parse(new TextDecoder().decode(b)); return v && typeof v === 'object' ? v as Record<string, string> : {}; }).catch(() => ({}));
   for (const [i, o] of m.outputs.entries()) {
     const part = join(d, tmp, `${i}`);
     try {
@@ -235,8 +251,8 @@ async function finish(d: Disk, outDir: string, tmp: string, m: Marker, later: bo
         if (b.length !== o.size || await hash(b) !== o.hash) { o.from.forEach(f => lost.set(f, t('its result {name} was damaged when PDFBrick stopped: run it again', { name: o.name }))); continue; }
       }
       const at = await place(d, part, outDir, o.name);
-      if (at) { r.made.push(at); r.from[at] = o.from; }
-      else if (!await d.exists(join(d, outDir, o.name))) { o.from.forEach(f => lost.set(f, t('its result {name} is not in the results folder: run it again', { name: o.name }))); r.problems.push(t('{name}: not found in the results folder', { name: o.name })); }
+      if (at) { r.made.push(at); r.from[at] = o.from; placed[i] = at; await d.write(join(d, tmp, PLACED), enc(JSON.stringify(placed))).catch(() => undefined); }
+      else if (typeof placed[i] !== 'string' && !await isThere(d, outDir, o)) { o.from.forEach(f => lost.set(f, t('its result {name} is not in the results folder: run it again', { name: o.name }))); r.problems.push(t('{name}: not found in the results folder', { name: o.name })); }
     } catch (e) { r.waiting = true; r.problems.push(t('{name}: not in the results folder yet ({why}); PDFBrick tries again later', { name: o.name, why: why(e) })); }
   }
   /* the originals move only once every result is in place */
@@ -265,7 +281,7 @@ async function finish(d: Disk, outDir: string, tmp: string, m: Marker, later: bo
 
 /** Removes PDFBrick's own files from a run's folder in Out, then the folder if nothing else is in it. */
 export async function clear(d: Disk, dir: string) {
-  const own = (f: string) => /^\d+$/.test(f) || [ALIVE, SEEN, DRAFT, MARKER].includes(f) || f.endsWith('.pdfbrick-saving');
+  const own = (f: string) => /^\d+$/.test(f) || [ALIVE, SEEN, DRAFT, MARKER, PLACED].includes(f) || f.endsWith('.pdfbrick-saving');
   /* the marker last: until everything else is gone the run is still a finished one */
   for (const f of (await d.list(dir).catch(() => [] as string[])).filter(own).sort((a, b) => Number(a === MARKER) - Number(b === MARKER))) await d.remove(join(d, dir, f)).catch(() => undefined);
   await d.remove(dir).catch(() => undefined);

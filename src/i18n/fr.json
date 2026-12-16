@@ -10006,14 +10006,13 @@
   "Save over {name}? A CSV or TSV file keeps only the values of one sheet, so {things} will be left out. Save as keeps everything as an Excel file.": "Enregistrer par-dessus {name} ? Un fichier CSV ou TSV ne garde que les valeurs d’une feuille : {things} ne seront pas gardés. Enregistrer sous garde tout dans un fichier Excel.",
   "Confidential": "Confidentiel",
   "Also in the file where it cannot be seen": "Aussi dans le fichier, là où cela ne se voit pas",
-  "Kept, but {n} page could not be compared in time. Look through the file before you rely on it.|Kept, but {n} pages could not be compared in time. Look through the file before you rely on it.": {
-    "one": "Conservé, mais {n} page n'a pas pu être comparée à temps. Parcourez le fichier avant de vous y fier.",
-    "many": "Conservé, mais {n} pages n'ont pas pu être comparées à temps. Parcourez le fichier avant de vous y fier.",
-    "other": "Conservé, mais {n} pages n'ont pas pu être comparées à temps. Parcourez le fichier avant de vous y fier."
+  "Kept, but {n} page could not be compared. Look through the file before you rely on it.|Kept, but {n} pages could not be compared. Look through the file before you rely on it.": {
+    "one": "Conservé, mais {n} page n'a pas pu être comparée. Parcourez le fichier avant de vous y fier.",
+    "many": "Conservé, mais {n} pages n'ont pas pu être comparées. Parcourez le fichier avant de vous y fier.",
+    "other": "Conservé, mais {n} pages n'ont pas pu être comparées. Parcourez le fichier avant de vous y fier."
   },
   "No crash copy of {name} is kept (it is too large, or the space for copies is full), so save it now and then.": "Aucune copie de secours de {name} n'est gardée (il est trop gros, ou l'espace prévu pour les copies est plein) : enregistrez-le de temps en temps.",
   "The saved file would have fewer of these than the one you opened: {things}. If you took them out yourself, save over it.": "Le fichier enregistré aurait moins de ces éléments que celui que vous avez ouvert : {things}. Si vous les avez retirés vous-même, enregistrez par-dessus.",
-  "This keeps the AI app to your Documents folder. Change the path for another folder. Without --folder it can use any file you can open.": "Ceci limite l'application d'IA à votre dossier Documents. Changez le chemin pour un autre dossier. Sans --folder, elle peut utiliser tout fichier que vous pouvez ouvrir.",
   "Confidential: attached files go too, and no older version or crash copy is kept.": "Confidentiel : les fichiers joints partent aussi, et aucune ancienne version ni copie de secours n'est gardée.",
   "Redact for good and keep no older version? Attached files are removed too. The file on disk keeps the old content until you save. Backups, synced copies and traces on the drive itself are not erased.": "Caviarder définitivement et ne garder aucune ancienne version ? Les fichiers joints sont supprimés aussi. Le fichier sur le disque garde l'ancien contenu jusqu'à l'enregistrement. Les sauvegardes, les copies synchronisées et les traces sur le disque lui-même ne sont pas effacées.",
   "A .brickweb file": "Un fichier .brickweb",
@@ -10367,5 +10366,8 @@
     "one": "{n} test échoue.",
     "many": "{n} tests échouent.",
     "other": "{n} tests échouent."
-  }
+  },
+  "This keeps the AI app to your Documents folder. Change the path for another folder.": "Ceci limite l'application d'IA à votre dossier Documents. Changez le chemin pour un autre dossier.",
+  "{n} of {m} pages compared.": "{n} pages sur {m} comparées.",
+  "parts that could not be compared": "des éléments qui n'ont pas pu être comparés"
 }

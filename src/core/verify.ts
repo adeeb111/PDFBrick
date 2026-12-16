@@ -49,18 +49,21 @@ async function toDraw(before: Uint8Array, after: Uint8Array, pairs: [number, num
 async function firstApart(renderer: Drawer, before: Uint8Array, after: Uint8Array, rest: [number, number][], scale: number, words: boolean, left: (pages: number) => boolean = () => false): Promise<{ page: number; look: boolean } | null> {
   if (!rest.length) return null;
   const end = Date.now() + REST_MS;
+  let blind = 0;
   return renderer.withDoc(before, (ea, da) => renderer.withDoc(after, async (eb, db) => {
     for (const [at, [i, j]] of rest.entries()) {
       /* what was not looked at is never passed over without a word */
       if (left(rest.length - at)) return null;
-      if (Date.now() > end) { unchecked(rest.length - at); return null; }
+      if (Date.now() > end) { unchecked(rest.length - at + blind); return null; }
       let was: Px, now: Px;
-      /* a page that could not be drawn before either says nothing against the change */
-      try { was = await renderer.pixels(ea, da as never, i, scale); } catch { continue; }
+      /* a page that could not be drawn before either says nothing against the change, nor for it: it is counted as one
+         not compared (PB-S11) */
+      try { was = await renderer.pixels(ea, da as never, i, scale); } catch { blind++; continue; }
       try { now = await renderer.pixels(eb, db as never, j, scale); } catch { return { page: j, look: true }; }
       if (apart(was, now) > 0.002) return { page: j, look: true };
       if (words && lost([await wordsOf(ea, da, i)], [await wordsOf(eb, db, j)]) >= 0) return { page: j, look: false };
     }
+    if (blind) unchecked(blind);
     return null;
   }));
 }
@@ -86,10 +89,10 @@ export async function checkPairs(renderer: Drawer, before: Uint8Array, after: Ui
     if (n !== pages) return t('the result had {n} pages, not {m}', { n, m: pages });
   } catch {
     /* the result cannot be drawn: a fault of the change only when the file before it can be */
-    try { await old(); } catch { return null; }
+    try { await old(); } catch { if (!stop?.aborted) unchecked(todo); todo = 0; return null; }
     return t('the saved file did not open');
   }
-  try { was = await old(); } catch { return null; }
+  try { was = await old(); } catch { if (!stop?.aborted) unchecked(todo); todo = 0; return null; }
   const k = pick.findIndex((_, x) => apart(was[x], now[x]) > 0.002);
   const w = lost(said, says);
   now = []; was = [];
@@ -119,7 +122,7 @@ export async function checkCandidate(renderer: Drawer, before: Uint8Array, after
     const k = pick.findIndex((_, j) => apart(was[j], shots[j]) > 0.002);
     const bad = k >= 0 || lost(said, says) >= 0 ? pick[k >= 0 ? k : lost(said, says)] : (await firstApart(renderer, before, after, todo.rest, 0.4, words))?.page;
     if (bad !== undefined) return t('page {n} changed though nothing was done to it', { n: bad + 1 });
-  } catch { /* the file as it was cannot be drawn: nothing to compare with */ }
+  } catch { /* the file as it was cannot be drawn: nothing to compare with, which is said */ unchecked(todo.pick.length + todo.rest.length); }
   finally { shots = []; }
   return null;
 }

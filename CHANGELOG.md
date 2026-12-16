@@ -2,6 +2,42 @@
 
 Facts only: what each version opens, makes and checks. Created by Adeeb Khan.
 
+## 1.2.0 (16 December 2026)
+
+### Setup
+- The setup card no longer stops answering while it unpacks. In 0.6.0 to 1.1.0 Windows could say "PDFBrick is not
+  responding" and offer to close the setup half way
+- The card shows each step and ticks it when it is done, when installing and when removing
+- An older version is updated in place: one entry in Windows' list of apps, settings kept. The program file is swapped
+  in whole at the end, so a setup stopped part way leaves the old one working
+
+### WebBrick: a website in one file (.brickweb)
+- Opened without unpacking: scripts off, nothing fetched, every file checked against its hash when read
+- Changes go to a draft: before and after, taken back by step, kept as a new version or thrown away
+- Check: links, missing and unused files, trackers, weight, search, accessibility, phone layout, contrast
+- Improve: phones, tables, old markup, trackers, colours and fonts everywhere, a shared top, menu and foot
+- Web archives (WACZ, WARC) open as websites; two versions compared side by side
+- Out as a .zip, a folder, or a PDF with links, searchable words and bookmarks (up to 1,000 pages; it says when pages
+  were left out)
+- A save into a folder that is stopped part way, by a crash or a power cut, is taken back the next time the folder is
+  opened
+- The "ready to go online" mark holds for the website and the tests it passed; changing either removes it
+- Films up to 1 GB play in the page
+
+### Saving and redacting
+- Every page is compared before a change to a PDF is kept, its colours and transparency too
+- A save replaces only the version it was made from; a file another program changed meanwhile is put back
+- A chart, SmartArt, embedded file, video or pivot table that would be lost is asked about before saving over the file
+- Redact: a Confidential choice, where attached files go and no older version or crash copy is kept
+- Crash copies together take at most 1 GB
+- The check after Redact says when Ask's memory, the search index or the crash copy could not be cleared
+- A page that could not be drawn for the comparison is counted and said, not passed over
+- An automation that was stopped knows its results by their contents, not their names
+
+### Assistant and releases
+- AI apps are kept to the Documents folder unless another is named. `pdfbrick mcp --any-folder` allows every file
+- Each build carries a public statement of the commit it was made from
+
 ## 1.1.0 (14 December 2026)
 
 ### Office files without Office

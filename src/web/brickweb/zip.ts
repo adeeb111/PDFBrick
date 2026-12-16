@@ -29,7 +29,7 @@ export function cached(s: Source, block = 256 * 1024, most = 16): Source {
 /** Why a file is refused (a short code; view.ts and the spec's fixtures name them). */
 export class Broken extends Error { constructor(readonly why: string, readonly what = '') { super(what ? `${why}: ${what}` : why); this.name = 'Broken'; } }
 
-export interface Entry { name: string; method: 0 | 8; crc: number; packed: number; size: number; at: number }
+export interface Entry { name: string; method: 0 | 8; crc: number; packed: number; size: number; at: number; /** where the next part (or the directory) begins: its bytes end before */ until?: number }
 export const LIMITS = { entries: 200_000, directory: 64 * 1024 * 1024 };
 const dv = (b: Uint8Array) => new DataView(b.buffer, b.byteOffset, b.byteLength);
 const u64 = (v: DataView, o: number) => { const n = v.getUint32(o, true) + v.getUint32(o + 4, true) * 2 ** 32; if (!Number.isSafeInteger(n)) throw new Broken('size'); return n; };
@@ -82,7 +82,12 @@ export async function readDirectory(s: Source): Promise<Map<string, Entry>> {
   if (o !== len) throw new Broken('directory');
   /* no two parts may share bytes: a small file that unpacks to a huge one is made that way */
   const order = [...out.values()].sort((p, q) => p.at - q.at);
-  for (let i = 1; i < order.length; i++) if (order[i - 1].at + 30 + order[i - 1].packed > order[i].at) throw new Broken('overlap', order[i].name);
+  const long = new TextEncoder();
+  for (const [i, e] of order.entries()) {
+    /* (its header takes at least its name too; what else is in the header is only known when it is read: dataAt) */
+    e.until = order[i + 1]?.at ?? at;
+    if (e.at + 30 + long.encode(e.name).length + e.packed > e.until) throw new Broken('overlap', order[i + 1]?.name ?? e.name);
+  }
   return out;
 }
 
@@ -90,32 +95,36 @@ export async function readDirectory(s: Source): Promise<Map<string, Entry>> {
 export async function dataAt(s: Source, e: Entry): Promise<number> {
   const name = new TextEncoder().encode(e.name), h = await s.read(e.at, 30 + name.length), v = dv(h);
   if (h.length < 30 + name.length || v.getUint32(0, true) !== 0x04034b50 || v.getUint16(8, true) !== e.method || v.getUint16(26, true) !== name.length || !name.every((x, i) => h[30 + i] === x)) throw new Broken('header', e.name);
-  return e.at + 30 + name.length + v.getUint16(28, true);
+  const from = e.at + 30 + name.length + v.getUint16(28, true);
+  if (e.until !== undefined && from + e.packed > e.until) throw new Broken('overlap', e.name);
+  return from;
 }
 
-/** A part's contents, a piece at a time; never more than the directory said. */
-export async function* pieces(s: Source, e: Entry, step = 1 << 20): AsyncGenerator<Uint8Array> {
+/** A part's contents, a piece at a time; never more than the directory said, and (`crc`) what its checksum says. Parts
+ *  kept under their SHA-256 are compared with that instead. */
+export async function* pieces(s: Source, e: Entry, crc = true, step = 1 << 20): AsyncGenerator<Uint8Array> {
   const from = await dataAt(s, e);
-  let got = 0, out: Uint8Array[] = [];
+  let got = 0, out: Uint8Array[] = [], sum = 0xffffffff;
   const inf = e.method === 8 ? new Inflate(d => { got += d.length; if (got > e.size) throw new Broken('bomb', e.name); if (d.length) out.push(d); }) : null;
   for (let i = 0; i < e.packed || (inf && i === 0); i += step) {
     const b = await s.read(from + i, Math.min(step, e.packed - i));
     if (b.length !== Math.min(step, e.packed - i)) throw new Broken('short', e.name);
-    if (!inf) { got += b.length; yield b; continue; }
+    if (!inf) { got += b.length; if (crc) sum = crcOn(sum, b); yield b; continue; }
     try { inf.push(b, i + step >= e.packed); } catch (x) { throw x instanceof Broken ? x : new Broken('damaged', e.name); }
-    const now = out; out = []; for (const d of now) yield d;
+    const now = out; out = []; for (const d of now) { if (crc) sum = crcOn(sum, d); yield d; }
   }
-  if (got !== e.size) throw new Broken('damaged', e.name);
+  if (got !== e.size || (crc && ((sum ^ 0xffffffff) >>> 0) !== e.crc)) throw new Broken('damaged', e.name);
 }
 /** A part whole. */
-export async function readEntry(s: Source, e: Entry): Promise<Uint8Array> {
+export async function readEntry(s: Source, e: Entry, crc = true): Promise<Uint8Array> {
   const out = new Uint8Array(e.size); let i = 0;
-  for await (const p of pieces(s, e)) { out.set(p, i); i += p.length; }
+  for await (const p of pieces(s, e, crc)) { out.set(p, i); i += p.length; }
   return out;
 }
 
 const CRC = new Uint32Array(256).map((_, n) => { for (let k = 0; k < 8; k++) n = n & 1 ? 0xedb88320 ^ (n >>> 1) : n >>> 1; return n >>> 0; });
-export const crc32 = (b: Uint8Array) => { let c = 0xffffffff; for (let i = 0; i < b.length; i++) c = CRC[(c ^ b[i]) & 255] ^ (c >>> 8); return (c ^ 0xffffffff) >>> 0; };
+const crcOn = (c: number, b: Uint8Array) => { for (let i = 0; i < b.length; i++) c = CRC[(c ^ b[i]) & 255] ^ (c >>> 8); return c; };
+export const crc32 = (b: Uint8Array) => (crcOn(0xffffffff, b) ^ 0xffffffff) >>> 0;
 
 /** Where a file being made goes. `copy`: bytes taken as they are from the file it is made from. */
 export interface Sink { write(b: Uint8Array): Promise<void>; copy(at: number, len: number): Promise<void> }
@@ -145,7 +154,7 @@ export class ZipWriter {
     await this.put(this.header(0x04034b50, n, e, false)); await this.put(data); this.list.push({ name: n, e });
   }
   async carry(name: string, was: Entry) {
-    const from = await dataAt(this.from!, was), n = new TextEncoder().encode(name), e = { ...was, name, at: this.at };
+    const from = await dataAt(this.from!, was), n = new TextEncoder().encode(name), e = { ...was, name, at: this.at, until: undefined };
     await this.put(this.header(0x04034b50, n, e, false));
     await this.out.copy(from, was.packed); this.at += was.packed; this.list.push({ name: n, e });
   }

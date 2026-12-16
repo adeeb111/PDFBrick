@@ -429,9 +429,34 @@ Section Install
 
   !insertmacro CheckIfAppIsRunning "$INSTDIR\${MAINBINARYNAME}.exe" "${PRODUCTNAME}"
 
+  !insertmacro PDFBRICK_CARD_STEP 2
   ; Copy main executable
-  File "${MAINBINARYSRCPATH}"
+  ; PDFBrick: written beside the one there, then put in its place in one step. A setup stopped half way (closed, the
+  ; power gone) left a pdfbrick.exe of 0 bytes: the old program was emptied first
+  File "/oname=${MAINBINARYNAME}.exe.new" "${MAINBINARYSRCPATH}"
+  Push $0
+  Push $1
+  StrCpy $1 0
+  ${Do}
+    ; MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH
+    System::Call 'kernel32::MoveFileExW(w "$INSTDIR\${MAINBINARYNAME}.exe.new", w "$INSTDIR\${MAINBINARYNAME}.exe", i 9) i .r0'
+    ${If} $0 <> 0
+      ${Break}
+    ${EndIf}
+    ; still held for a moment by Windows or a virus scan: tried for ten seconds
+    IntOp $1 $1 + 1
+    ${If} $1 > 40
+      Delete "$INSTDIR\${MAINBINARYNAME}.exe.new"
+      Pop $1
+      Pop $0
+      Abort
+    ${EndIf}
+    Sleep 250
+  ${Loop}
+  Pop $1
+  Pop $0
 
+  !insertmacro PDFBRICK_CARD_STEP 3
   ; Copy resources
   {{#each resources_dirs}}
     CreateDirectory "$INSTDIR\\{{this}}"
@@ -460,6 +485,7 @@ Section Install
     WriteRegStr SHCTX "Software\Classes\\{{protocol}}\shell\open\command" "" "$\"$INSTDIR\${MAINBINARYNAME}.exe$\" $\"%1$\""
   {{/each}}
 
+  !insertmacro PDFBRICK_CARD_STEP 4
   ; Create uninstaller
   WriteUninstaller "$INSTDIR\uninstall.exe"
 
@@ -622,9 +648,11 @@ Section Uninstall
 
   !insertmacro CheckIfAppIsRunning "$INSTDIR\${MAINBINARYNAME}.exe" "${PRODUCTNAME}"
 
+  !insertmacro PDFBRICK_CARD_STEP 2
   ; Delete the app directory and its content from disk
   ; Copy main executable
   Delete "$INSTDIR\${MAINBINARYNAME}.exe"
+  Delete "$INSTDIR\${MAINBINARYNAME}.exe.new"
 
   ; Delete resources
   {{#each resources}}
@@ -660,6 +688,7 @@ Section Uninstall
   {{/each}}
   RMDir "$INSTDIR"
 
+  !insertmacro PDFBRICK_CARD_STEP 3
   ; Remove shortcuts if not updating
   ${If} $UpdateMode <> 1
     !insertmacro DeleteAppUserModelId

@@ -1,6 +1,6 @@
 // Web archives made by other programs (.warc, .warc.gz, .wacz), turned into a website in one file: each page as it was
 // answered, its addresses made to lead to the files beside it. What the archive does not hold is listed, not fetched.
-import { Decompress, Gunzip, inflateSync } from 'fflate';
+import { Gunzip, Inflate, Unzlib } from 'fflate';
 import { decode, elements, attr } from './page';
 import { cssRefs, pageRefs, relative } from './refs';
 import { isPage, pathOk, type Missing, type Now } from './archive';
@@ -13,21 +13,39 @@ const headers = (s: string) => { const m = new Map<string, string>(); for (const
 /** The most an archive may unpack to here. */
 export const MOST = 400_000_000;
 const join = (p: Uint8Array[]) => { const o = new Uint8Array(p.reduce((n, x) => n + x.length, 0)); let i = 0; for (const x of p) { o.set(x, i); i += x.length; } return o; };
+/** What is left of all that one archive may unpack to: every layer of it counts, not only each part on its own (PB-S05). */
+export interface Room { left: number }
+const room = (): Room => ({ left: 2 * MOST });
+/* fed a little at a time, so what comes out is counted, and stopped, while it unpacks */
+function bounded(b: Uint8Array, r: Room, start: (take: (d: Uint8Array) => void) => { push(d: Uint8Array, last: boolean): void }): Uint8Array {
+  const out: Uint8Array[] = [], most = Math.min(MOST, r.left); let n = 0;
+  const g = start(d => { n += d.length; if (n > most) throw new Error('too-large'); if (d.length) out.push(d); });
+  for (let i = 0; i < b.length; i += 65536) g.push(b.subarray(i, i + 65536), i + 65536 >= b.length);
+  r.left -= n; return join(out);
+}
 /** Unpacks gzip, one piece or (as in .warc.gz) a piece for each record. */
-export function gunzip(b: Uint8Array, most = MOST): Uint8Array {
-  const out: Uint8Array[] = []; let n = 0; const g = new Gunzip(d => { n += d.length; if (n > most) throw new Error('too-large'); out.push(d); });
-  for (let i = 0; i < b.length; i += 65536) g.push(b.subarray(i, i + 65536), i + 65536 >= b.length); return join(out);
+export const gunzip = (b: Uint8Array, r: Room = room()): Uint8Array => bounded(b, r, take => new Gunzip(take));
+/** The memory zstd asks for before the first byte is out (its window, or all of it when it says its size). */
+function zstdAsks(b: Uint8Array): number {
+  const d = b[4], whole = !!(d & 32), v = new DataView(b.buffer, b.byteOffset, b.byteLength), at = 5 + (whole ? 0 : 1) + [0, 1, 2, 4][d & 3];
+  if (!whole) { const base = 2 ** (10 + (b[5] >> 3)); return base + (base / 8) * (b[5] & 7); }
+  const k = d >> 6; return k === 0 ? b[at] : k === 1 ? v.getUint16(at, true) + 256 : k === 2 ? v.getUint32(at, true) : v.getUint32(at, true) + v.getUint32(at + 4, true) * 2 ** 32;
 }
 function unchunk(b: Uint8Array): Uint8Array { const out: Uint8Array[] = []; let i = 0; while (i < b.length) { let e = i; while (e < b.length && b[e] !== 13) e++; const n = parseInt(latin(b.subarray(i, e)), 16); if (!Number.isFinite(n) || n < 0) return i ? join(out) : b; if (!n) break; out.push(b.subarray(e + 2, e + 2 + n)); i = e + 4 + n; } return join(out); }
-async function unpack(b: Uint8Array, how: string): Promise<Uint8Array | null> {
-  try { if (/^(x-)?gzip$/.test(how)) return b[0] === 0x1f && b[1] === 0x8b ? gunzip(b) : b; if (how === 'deflate') { try { const o: Uint8Array[] = []; new Decompress(d => { o.push(d); }).push(b, true); return join(o); } catch { return inflateSync(b); } } if (how === 'zstd') { if (b[0] !== 0x28) return b; return (await import('fzstd')).decompress(b); } } catch { return null; }
+const tooLarge = (e: unknown) => (e as Error)?.message === 'too-large';
+async function unpack(b: Uint8Array, how: string, r: Room): Promise<Uint8Array | null> {
+  try {
+    if (/^(x-)?gzip$/.test(how)) return b[0] === 0x1f && b[1] === 0x8b ? gunzip(b, r) : b;
+    if (how === 'deflate') { try { return bounded(b, r, take => new Unzlib(take)); } catch (e) { if (tooLarge(e)) throw e; return bounded(b, r, take => new Inflate(take)); } }
+    if (how === 'zstd') { if (b[0] !== 0x28) return b; if (zstdAsks(b) > Math.min(MOST, r.left)) throw new Error('too-large'); const { Decompress } = await import('fzstd'); return bounded(b, r, take => new Decompress(take)); }
+  } catch (e) { if (tooLarge(e)) throw e; return null; }
   /* (Brotli cannot be unpacked here; archives usually keep such answers unpacked already) */
   if (how === 'br') { const s = latin(b.subarray(0, 512)); return /^[\x09\x0a\x0d\x20-\x7e]+$/.test(s) ? b : null; }
   return b;
 }
 /** The answers kept in a WARC file. */
-export async function readWarc(b: Uint8Array, take: (g: Got) => void, lost: (url: string, why: string) => void): Promise<void> {
-  if (b[0] === 0x1f && b[1] === 0x8b) b = gunzip(b);
+export async function readWarc(b: Uint8Array, take: (g: Got) => void, lost: (url: string, why: string) => void, r: Room = room()): Promise<void> {
+  if (b[0] === 0x1f && b[1] === 0x8b) b = gunzip(b, r);
   if (latin(b.subarray(0, 5)) !== 'WARC/') throw new Error('not-warc');
   let i = 0; const bodies = new Map<string, Got>(); let n = 0;
   while (i < b.length) {
@@ -41,7 +59,7 @@ export async function readWarc(b: Uint8Array, take: (g: Got) => void, lost: (url
     if (kind !== 'response') continue;
     const he = find(b, from); if (he < 0 || he > i) continue; const top = latin(b.subarray(from, he)), w = headers(top), status = Number(/^HTTP\/\S+\s+(\d+)/.exec(top)?.[1] ?? 0);
     let body: Uint8Array | null = b.subarray(he + 4, i); if (/chunked/i.test(w.get('transfer-encoding') ?? '')) body = unchunk(body);
-    for (const x of (w.get('content-encoding') ?? '').toLowerCase().split(',').map(s => s.trim()).filter(Boolean).reverse()) if (body) body = await unpack(body, x);
+    for (const x of (w.get('content-encoding') ?? '').toLowerCase().split(',').map(s => s.trim()).filter(Boolean).reverse()) if (body) body = await unpack(body, x, r);
     if (!body) { lost(url, 'packed in a way that cannot be read here'); continue; }
     const g: Got = { url, status, type: (w.get('content-type') ?? '').split(';')[0].trim().toLowerCase(), body: body.slice(), at, ...(status >= 300 && status < 400 && w.get('location') ? { to: w.get('location') } : {}) };
     /* a page that names its encoding only in its answer says so itself from now on */
@@ -96,12 +114,12 @@ function* taken(p: string) { for (let i = p.indexOf('/'); i > 0; i = p.indexOf('
 
 /** A .wacz, .warc or .warc.gz file as a website. Null when it has no page in it. */
 export async function openWebArchive(b: Uint8Array, step: (part: number) => boolean | void = () => {}): Promise<Made | null> {
-  const got: Got[] = [], lost: Missing[] = []; let first: string | undefined, total = 0;
+  const got: Got[] = [], lost: Missing[] = [], r = room(); let first: string | undefined, total = 0;
   const take = (g: Got) => { total += g.body.length; if (total > MOST) throw new Error('too-large'); got.push(g); }, gone = (url: string, reason: string) => { lost.push({ url, reason }); };
   if (b[0] === 0x50 && b[1] === 0x4b) {
     const src = fromBytes(b), parts = await readDirectory(src), warcs = [...parts.keys()].filter(n => /^archive\/.*\.warc(\.gz)?$/i.test(n)); if (!warcs.length) return null;
-    const pages = parts.get('pages/pages.jsonl'); if (pages) for (const l of new TextDecoder().decode(await readEntry(src, pages)).split('\n').slice(0, 1000)) { try { const u = JSON.parse(l).url; if (typeof u === 'string') { first = u; break; } } catch { /* not a line of it */ } }
-    for (const [i, n] of warcs.entries()) { if (step(0.5 * i / warcs.length) === false) return null; await readWarc(await readEntry(src, parts.get(n)!), take, gone); }
-  } else await readWarc(b, take, gone);
+    const pages = parts.get('pages/pages.jsonl'); if (pages && pages.size <= MOST / 8) for (const l of new TextDecoder().decode(await readEntry(src, pages)).split('\n').slice(0, 1000)) { try { const u = JSON.parse(l).url; if (typeof u === 'string') { first = u; break; } } catch { /* not a line of it */ } }
+    for (const [i, n] of warcs.entries()) { if (step(0.5 * i / warcs.length) === false) return null; const e = parts.get(n)!; if (e.size > MOST || e.size > r.left) throw new Error('too-large'); r.left -= e.size; await readWarc(await readEntry(src, e), take, gone, r); }
+  } else await readWarc(b, take, gone, r);
   return toSite(got, first, lost, p => step(0.5 + 0.5 * p));
 }

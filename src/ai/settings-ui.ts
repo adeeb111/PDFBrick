@@ -50,7 +50,7 @@ export function intelligenceHtml(): string {
     ${sw === 'mcp' ? `<h1 class="packs-h">${esc(t('AI apps on this PC (MCP)'))}</h1>
     <p class="hint packs-hint">${esc(t('Claude Desktop, VS Code and other AI apps can use PDFBrick’s tools on your files, offline. Add this to the app’s MCP settings:'))}</p>
     <pre class="aimcp" dir="ltr" data-mcp>…</pre><div class="row"><button class="secondary press" data-mcpcopy>${esc(t('Copy'))}</button></div>
-    <p class="hint packs-hint">${esc(t('This keeps the AI app to your Documents folder. Change the path for another folder. Without --folder it can use any file you can open.'))}</p>` : ''}`;
+    <p class="hint packs-hint">${esc(t('This keeps the AI app to your Documents folder. Change the path for another folder.'))}</p>` : ''}`;
 }
 
 export function wireIntelligence(root: HTMLElement, redraw: () => void) {

@@ -65,8 +65,15 @@ export async function rulesFrom(d: Draft): Promise<Rule[]> {
   return out;
 }
 
-/** What was found when the website was made ready. It stands only for the index it names: any change breaks it. */
-export interface Seal { index: string; at: string; by: string; pages: number; broken: number; trackers: number; tests: { passed: number; failed: number } }
-export const sealOf = (index: string, by: string, r: Report, results: Result[], at = new Date()): Seal => ({ index, at: at.toISOString(), by, pages: r.pages, broken: blocks(r).length, trackers: r.findings.filter(f => f.kind === 'tracker').length, tests: { passed: results.filter(x => x.ok).length, failed: results.filter(x => !x.ok).length } });
-/** The file's seal while it still stands; null when there is none or the website changed since. */
-export async function sealIn(a: Archive): Promise<Seal | null> { const s = await a.extra(EXTRA.seal) as Seal | null; return s && s.index === a.manifest.index.sha256 && s.tests && typeof s.at === 'string' ? s : null; }
+/** What was found when the website was made ready. It stands only for what it names: the website (the index's hash) and
+ *  the tests it was asked (the hash of integrity/tests.json as it is in the file, '' without one). A change to either
+ *  breaks it. `policy`: which set of checks it was; a seal from an earlier set does not stand. */
+export interface Seal { index: string; rules: string; policy: number; at: string; by: string; pages: number; broken: number; trackers: number; tests: { passed: number; failed: number } }
+export const POLICY = 1;
+export const sealOf = (index: string, rules: string, by: string, r: Report, results: Result[], at = new Date()): Seal => ({ index, rules, policy: POLICY, at: at.toISOString(), by, pages: r.pages, broken: blocks(r).length, trackers: r.findings.filter(f => f.kind === 'tracker').length, tests: { passed: results.filter(x => x.ok).length, failed: results.filter(x => !x.ok).length } });
+/** The file's seal while it still stands; null when there is none, or the website or its tests changed since. */
+export async function sealIn(a: Archive): Promise<Seal | null> {
+  const s = await a.extra(EXTRA.seal) as Seal | null;
+  if (!s || s.index !== a.manifest.index.sha256 || s.policy !== POLICY || !s.tests || typeof s.at !== 'string') return null;
+  return s.rules === await a.hashOf(EXTRA.tests).catch(() => null) ? s : null;
+}

@@ -24,7 +24,7 @@ import './ai/switch';
 useSaveCheck((before, after, pages, same, words) => checkCandidate(renderer as never, before, after, pages, same, words));
 /* so is a change that should leave its pages looking as they did (properties, bookmarks, pages moved or removed) */
 controller.useChangeCheck((before, after, pages, pairs, stop) => checkPairs(renderer as never, before, after, pages, pairs, undefined, stop));
-onUnchecked(n => { void import('./app/dom').then(d => d.toast(tn(n, 'Kept, but {n} page could not be compared in time. Look through the file before you rely on it.', 'Kept, but {n} pages could not be compared in time. Look through the file before you rely on it.'))); });
+onUnchecked(n => { void import('./app/dom').then(d => d.toast(tn(n, 'Kept, but {n} page could not be compared. Look through the file before you rely on it.', 'Kept, but {n} pages could not be compared. Look through the file before you rely on it.'))); });
 
 // the browser offers to install PDFBrick Web (Chrome, Edge, Android): kept for the Save as an app button
 addEventListener('beforeinstallprompt', e => { e.preventDefault(); (window as unknown as { __install?: Event }).__install = e; });

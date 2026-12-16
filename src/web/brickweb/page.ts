@@ -28,7 +28,7 @@ export function asUtf8(b: Uint8Array, page: boolean): string {
 }
 export const isSheet = (p: string, f?: { type: string }) => /\.css$/i.test(p) || /^text\/css/.test(f?.type ?? '');
 /** The website's files by the path a page gives: exactly, else whatever its letters' case (as Windows hosts do). */
-export interface Files { paths(): Iterable<string>; info(p: string): FileInfo | { size: number; type: string } | undefined; read(p: string): Promise<Uint8Array> }
+export interface Files { paths(): Iterable<string>; info(p: string): FileInfo | { size: number; type: string } | undefined; read(p: string): Promise<Uint8Array>; /** a film too large for `read` (archive.ts) */ film?(p: string, type: string): Promise<Blob> }
 export class Finder {
   private by = new Map<string, string>();
   constructor(readonly files: Files) { for (const p of files.paths()) this.by.set(p.toLowerCase(), p); }
@@ -61,6 +61,8 @@ const CSP = "default-src 'none'; img-src blob: data:; media-src blob: data:; sty
 const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
 /** The most one page may put into memory, and one file of it. */
 const PAGE = 200 << 20, FILE = 64 << 20;
+/** The largest film or recording played in a page: it is read whole before it plays, but never into memory. */
+const FILM = 2 ** 30;
 
 export interface Whole { html: string; /** files it uses that could not be shown, with why */ left: string[]; free(): void }
 /** `marks`: each element carries its number in the page's source, to be found again when it is clicked. */
@@ -69,7 +71,7 @@ export async function wholePage(f: Finder, rel: string, marks = false): Promise<
   const a = new Assets(true), done = new Map<string, Promise<string | null>>();
   let room = PAGE;
   const bytesOf = async (p: string) => { const n = f.files.info(p)?.size ?? 0; if (n > FILE || n > room) { left.push(p); return null; } room -= n; try { return await f.files.read(p); } catch { left.push(p); return null; } };
-  const blob = (from: string, url: string) => { const p = f.find(from, url); if (!p) return Promise.resolve(null); let u = done.get(p); if (!u) { u = bytesOf(p).then(b => { if (!b) return null; const x = URL.createObjectURL(new Blob([b as Uint8Array<ArrayBuffer>], { type: media(p, f) })); urls.push(x); return x; }); done.set(p, u); } return u; };
+  const blob = (from: string, url: string) => { const p = f.find(from, url); if (!p) return Promise.resolve(null); let u = done.get(p); if (!u) { const type = media(p, f), n = f.files.info(p)?.size ?? 0, film = marks && n > FILE && n <= FILM && /^(video|audio)\//.test(type) && f.files.film; u = (film ? film(p, type).catch(() => { left.push(p); return null; }) : bytesOf(p).then(b => b && new Blob([b as Uint8Array<ArrayBuffer>], { type }))).then(b => { if (!b) return null; const x = URL.createObjectURL(b); urls.push(x); return x; }); done.set(p, u); } return u; };
   /* a style sheet with what it uses: read first, so it can be put in at once (fonts only load from inside a page) */
   const css = async (text: string, from: string, deep = 0): Promise<void> => {
     for (const u of cssUrls(text)) { const p = f.find(from, u); if (!p || a.find(p)) continue; const b = await bytesOf(p); if (!b) continue; a.add({ name: p.split('/').pop()!, path: p, bytes: b }); if (/\.css$/i.test(p) && deep < 4) await css(decode(b), p, deep + 1); }
