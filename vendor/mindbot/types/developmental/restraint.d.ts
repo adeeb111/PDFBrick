@@ -165,14 +165,18 @@ export declare class Indexer {
     private passFrom;
     /** @internal Whether a forget came since the pass under way began (the pass stops: index-pass.ts). */
     forgotSince(): boolean;
+    private hostSaid;
+    private pausedFrom;
     /** @internal */ save(state: State): void;
     /** @internal */ until(state: State): number | null;
     /** Where indexing stands, for the host's settings page or "is my index ready". */
     info(): IndexInfo;
     /** Lets indexing run again after an error paused it. */
     resume(): void;
-    /** Stops indexing until resume() or a manual re-index. */
+    /** Stops indexing until resume() or a manual re-index. A pass under way stops at its next step (index-pass.ts). */
     pause(why?: string): void;
+    /** @internal Whether the host paused indexing since the pass under way began. */
+    pausedSince(): boolean;
     /** Forgets everything indexing kept (when the person says "forget my files"). */
     forget(): void;
     /** @internal Takes or renews the lease on this namespace's store: false when another tab or process holds it. The

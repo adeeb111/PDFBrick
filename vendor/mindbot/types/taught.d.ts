@@ -16,6 +16,12 @@ export declare const TAUGHT_COMMAND = "That one is something I do, not a questio
  *  reading my files", "undo"): never answered with a taught answer, and no answer is taught for it, so a taught line can
  *  never stand in for the forget (or keep) itself. */
 export declare const memoryCommand: (text: string) => boolean;
+/** Check the folders again (lanes/steps.ts). */
+export declare const CHECK_FILES: RegExp;
+/** A Terminal command (lanes/steps.ts). */
+export declare const SHELL_COMMAND: RegExp;
+/** What MindBot does, not answers: never taught, never answered by a taught answer. */
+export declare const doesCommand: (text: string) => boolean;
 export declare const TAUGHT_FULL = "Your taught answers are full. Remove some in Memory first.";
 /** The longest taught answer kept whole, in characters. */
 export declare const MAX_ANSWER = 600;
@@ -42,6 +48,10 @@ export declare function answerTeaching(text: string, prev?: string): {
     long: true;
 } | null;
 export declare const taughtAnswers: () => Taught[];
+/** An answer that is a bare code: only digits (four or more: a PIN, a door code, a lock's combination), or one word
+ *  that mixes letters and digits ("hunter2", "a7b9x") and is not an amount with its unit ("5GHz", "10km"). Nothing says
+ *  what it is, so it is held as a secret: when unsure, private. */
+export declare function bareCode(a: string): boolean;
 /** Keeps it (replacing an answer for the same question). False when the answers are full. */
 export declare function keepAnswer(q: string, a: string): boolean;
 export declare function forgetAnswer(q: string): void;

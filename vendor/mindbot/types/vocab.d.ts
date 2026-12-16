@@ -25,7 +25,11 @@ export declare const loadVocab: () => Promise<void>;
  *  together, so one document can't be taken out of it on its own. */
 export declare const forgetVocab: () => Promise<void>;
 /** Keeps what was learned (vocab-from.ts, after taking a document out). */
-export declare const keepVocab: (v: Vocab) => void;
+export declare const keepVocab: (v: Vocab, o?: {
+    forget?: boolean;
+}) => Promise<boolean>;
+/** A forget of one document is starting (vocab-from.ts): a pass of learning under way is not kept. */
+export declare const forgetting: () => void;
 /** Learns from the files' text, a little at a time (`pause` gives way to you between steps). */
 export declare function learnVocab(docs: {
     path?: string;

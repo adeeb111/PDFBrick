@@ -42,6 +42,19 @@ export interface Item {
     scoped?: Scope;
     /** the time the fact holds, as dates (developmental/scope-time.ts); `when` keeps the words it was said in */
     interval?: Interval;
+    /** which version of its source it was read from (a file's version by content, lifecycle.ts docVersion; a package's
+     *  release) */
+    rev?: string;
+    /** the evidence for and against it, counted in sources (truth.ts): files that agree add theirs, a file that says
+     *  otherwise counts against. None kept: the one source its confidence stands for. */
+    ev?: {
+        pos: number;
+        neg: number;
+    };
+    /** 'replaced': from the version of its source before the one read now, kept to say what it was before and what
+     *  changed, never as what holds now (fact-table.ts keeps one such version). A fact whose source is forgotten is
+     *  not kept at all. */
+    state?: 'replaced';
 }
 /** Where a fact holds: an organisation, a place, a project. Older facts kept a plain string; what could not be read
  *  into a part stays in `text`. */

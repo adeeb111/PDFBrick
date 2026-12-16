@@ -758,6 +758,23 @@ test files. They didn't happen with fewer files or shorter conversations.
   capital ("monday", "december") -> "Monday", "December" (sure).
 - **Minimal repro:** `await bot.grammar('The budget is bigger then last year.Its due monday,and their late.')`
 
+## MB-42. A file is dated by a date inside it that lies ahead: the wrong lease is answered, marked Verified (regression)
+
+- **Found at:** `590f801` (main, 15 December 2026). At `b4296d0` the same question was answered "Your files disagree:
+  compare the sources", with both files. Release risk: it is wrong and sure.
+- **What I asked:** "what is the monthly rent?" and "when does the lease end?" over two leases. `lease A.pdf` was
+  last changed 300 days ago, rent $1,450, ends June 30, 2030. `lease B.pdf` was changed 10 days ago, rent $1,600, ends
+  June 30, 2028. Asked on 2 June 2026.
+- **What MindBot did:** "The newest of 2 files that fit, from Jun 2030:" and the rent of `lease A.pdf`, `state:
+  "verified"`, one source. It took the day the lease ends as the day the file is from.
+- **What it should do:** never date a file by a day after today, nor by one its line calls an end, due or expiry date.
+  Use the day it says it was signed, issued or begins. When that does not tell the files apart, say they disagree and
+  cite both, as before. An answer that leaves out another file's different value is not `verified`.
+- **Where:** `whenFrom` (`src/when-from.ts`), used by `newest` in `src/records.ts`, called from `src/lanes/search.ts` (the series lead) and
+  `src/lanes/record-steps.ts`.
+- **PDFBrick test that shows it:** `tests/agent-stress.test.ts`, "files that disagree are shown as disagreeing", run
+  with `vitest.mindbot.config.ts`.
+
 ## Seen again at `31472da`: earlier bugs in new forms
 
 #### G1-2 (MB-3)

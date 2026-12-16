@@ -33,6 +33,8 @@ export interface Turn {
     /** a question MindBot asked and is waiting on ("which Sam?", "keep it?", "wipe everything?") */
     waiting?: 'which' | 'keep' | 'wipe';
 }
+type Fine = (k: string, text: string, v: any) => any;
+export declare const refine: (f: Fine) => void;
 export declare function asks(text: string): boolean;
 export declare function yesNo(text: string): boolean;
 /** The greeting a message opens with, and what follows it ("hi, what is the rent?") */
@@ -85,4 +87,4 @@ export declare function turnNow(text?: string): Turn;
  *  Outside a turn (an app or a test calling a store) it is the caller's word. */
 export declare function mayKeep(text?: string): boolean;
 export declare function endTurn(): void;
-export declare const WAITING_KEYS: Partial<Record<NonNullable<Turn['waiting']>, string>>;
+export {};

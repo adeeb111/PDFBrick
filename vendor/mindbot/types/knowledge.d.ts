@@ -2,12 +2,15 @@ import type { Doc } from './find';
 export interface Src {
     path: string;
     name: string;
-    where: string;
+    where: string; /** the version of its file it was read from (lifecycle.ts docVersion) */
+    rev?: string;
 }
 export interface Fact3 extends Src {
     s: string;
     p: string;
-    o: string;
+    o: string; /** when its file was last changed (ms), when the file says */
+    at?: number; /** the version of its file it was read from (lifecycle.ts docVersion) */
+    rev?: string;
 }
 export interface Def extends Src {
     term: string;
@@ -46,8 +49,16 @@ export interface Know {
         files: string[];
     };
 }
+/** The separator a CSV is written with: the one that splits the most of its first records into the same number of
+ *  cells (two or more), read with quotes, so a comma inside a quoted or plain text cell of a semicolon file never wins
+ *  by being on the first lines. Ties go to the order comma, semicolon, tab, bar. */
+export declare function csvSeparator(lines: {
+    where: string;
+    text: string;
+}[]): string;
 /** The file's lines put back into records: a quoted cell that runs over several lines is one record, at the place of
- *  its first line (a quote never closed stops joining after 50 lines). */
+ *  its first line. A quote never closed within 50 lines (or by the end) joins nothing: its first line is a record of
+ *  its own and the lines after it are read again as lines. */
 export declare function csvRecords(lines: {
     where: string;
     text: string;
@@ -64,6 +75,8 @@ export declare function learnKnowledge(docs: Doc[], pause?: () => Promise<unknow
  *  H1-43). Without it, `k` is everything learned. */
 export declare function saveKnow(k: Know, o?: {
     only?: readonly string[];
+    forget?: boolean;
+    again?: boolean;
 }): Promise<boolean>;
 /** Reads what was learned into memory (once a session; Ask calls it before answering). */
 export declare function loadKnow(): Promise<Know | null>;

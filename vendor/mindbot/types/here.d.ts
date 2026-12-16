@@ -22,7 +22,7 @@ export declare const numberOf: (w: string) => number;
 export declare const HEADING_PAGES = 1500;
 /** Chapters: the contents list, or failing that the pages that open with a heading ("Chapter N", "Part N", "Unit 3",
  *  "Introduction", "1. Methods"). */
-export declare function chapters(h: Here): Promise<Mark[]>;
+export declare function chapters(h: Here, note?: (s: string) => void): Promise<Mark[]>;
 /** The part a request names: "chapter 2", "chapter two", "the second chapter", "chapter II", "the last chapter",
  *  "page 5", "pages 3 to 7", "page 5 of chapter 2", "section 3 of chapter 2", "this page", "the next page", "the
  *  start", "the introduction" (a title), or the whole file. null: it names none. */

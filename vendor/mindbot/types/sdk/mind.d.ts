@@ -120,6 +120,6 @@ export type { MindBotV2, Snapshot };
 export type { EducationPackage, SignedPackage, InstallOptions } from "../developmental/package.js";
 export type { Unit, Grant, Budget, SourceInput, OcrAdapter } from "./perception.js";
 export type { FormatInput, StructuredUnit } from "./formats.js";
-export type { Procedure, Step, Hooks } from "../developmental/plan.js";
+export type { Procedure, Step, Hooks, Route, Cond } from "../developmental/plan.js";
 export type { Teacher, DeskPolicy, Verdict } from "../developmental/mentor.js";
 export type { Lexicon, Turn } from "../developmental/conversation.js";

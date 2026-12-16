@@ -31,7 +31,9 @@ export interface Graph {
 }
 /** The connections in these files, worked out now. */
 export declare function buildGraph(docs: Doc[], now?: number): Graph;
-export declare function saveGraph(g: Graph): Promise<boolean>;
+export declare function saveGraph(g: Graph, o?: {
+    forget?: boolean;
+}): Promise<boolean>;
 /** Reads the kept connections into memory (once a session; Ask calls it before answering). */
 export declare function loadGraph(): Promise<Graph | null>;
 export declare function graph(): Graph | null;

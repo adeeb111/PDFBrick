@@ -75,7 +75,8 @@ export declare class Capped<V> {
     cap(budget: number): void;
 }
 export declare const learningOn: () => boolean;
-export declare function setLearning(on: boolean): void;
+/** Turns learning on or off; false when the choice could not be kept past this session. */
+export declare function setLearning(on: boolean): boolean;
 export interface Used {
     q: string;
     words: string[];

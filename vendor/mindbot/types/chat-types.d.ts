@@ -28,6 +28,8 @@ export type Reply = ({
     state?: State;
     checks?: Check[];
     /** worked out in code from the files' facts, step by step (plan/run.ts): its numbers are checked by those steps, not by finding the question's words in a line */ worked?: string[];
+    /** a question back (records.ts: which of several records is meant): not an answer, so no check of an answer applies to it */ asks?: true;
+    /** the field asked, read from a record checked to be the one asked about (records.ts: who it is from, when, which field): the question's words for the record need not be in its line */ record?: true;
 } | {
     kind: 'compare';
     cmp: Comparison;
@@ -155,6 +157,8 @@ export type Reply = ({
         at?: number | null;
     }; /** where it came from, when it is MindBot's built-in knowledge (a pack): shown with it */
     from?: string;
+    /** read from this computer by the app just now (Host.measure): its private details are held like those of your
+     *  files, said only when asked for that kind (or a kind the app says is not private, Host.notPrivate) */ measured?: true;
 } | {
     kind: 'ranked';
     op: import('./ontology').Op;
@@ -200,6 +204,10 @@ export type Reply = ({
     next?: string[]; /** the folder where Ask's words wait to be translated (shown with a button to open it) */
     langDir?: string; /** something the app can run next (Host.measure's offer): a button; the app runs it, and only when it is pressed */
     offer?: Offer;
+    /** files left out because MindBot could not tell whether they fit (unknown, or saying both ways): named, never counted */ unsure?: {
+        files: Cite[];
+        why: string;
+    };
 };
 export interface Msg {
     id: string;
@@ -258,6 +266,11 @@ export interface Sources {
         /** How many files the index holds. Without it, all() is read once when a question finds nothing, to tell "none of
          *  your files fits" from "no folders are indexed". */
         size?(): number | Promise<number>;
+        /** The files cut to keep the index in its space (their paths): an answer about every file is then not about every
+         *  file, and says so. */
+        cut?(): Promise<string[]>;
+        /** The words of `words` that some indexed file has (a typed word that is a file's own is never "fixed"). */
+        knows?(words: string[]): Promise<string[]>;
     };
     /** Files given with this message, if any. */
     attached: {

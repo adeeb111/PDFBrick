@@ -1,11 +1,19 @@
 import type { Item } from './contracts';
-/** At most this many facts about other people stay in memory for reasoning over them all (the newest); every fact
+/** At most this many facts about other people stay in memory for reasoning over them all (the most active: used
+ *  often and lately, activation.ts); every fact
  *  about you stays. A question about one thing reads its own page, whatever the size. */
 export declare const RESIDENT_FACTS = 4096;
 declare const all: () => Item[];
 export declare const saidFacts: typeof all;
 export declare function forgetSaid(id: string): void;
+export declare const sameRel: (x: {
+    rel: string;
+    o: string;
+}, rel: string) => boolean;
 export declare const relOf: (w: string) => string;
+/** A question that may be about family or who manages whom (kin.ts answers it): cheap, so kin.ts loads only then. */
+export declare const KIN_ASKED: RegExp;
+export declare const PRIVATE: RegExp;
 /** A fact you stated, or null. `fix`: it corrects one said before ("actually", "no wait"). */
 export declare function tellOf(text: string): {
     s: string;
@@ -16,8 +24,6 @@ export declare function tellOf(text: string): {
 } | null;
 export declare const secretSaid: (text: string) => boolean;
 export declare const SECRET = "I don't keep passwords, PINs or card numbers, even when you tell me. A password manager is the safe place for them.";
-/** Keeps a fact you stated; a newer one for the same subject and relation replaces the older (one value each, except
- *  people relations, where Sarah can manage two people). */
 export declare function tell(f: {
     s: string;
     rel: string;

@@ -14,6 +14,7 @@ import { drawings } from '../draw/store';
 import { readStored } from '../draw/pdf';
 import { isEmpty } from '../draw/model';
 import { pickNative, readPaths, rememberRecent, isTauri, allowAgain, saveToPath, saveAsPath, pickSave, writePlace, forgetPlace, type Place, baseName, changedElsewhere, missingFile, fileKey, keepFile } from './native';
+import { topLayer } from './layers';
 import { t, tn, plain } from '../i18n/i18n';
 
 // Recovery entries are keyed per app session so a new session never overwrites an older one.
@@ -901,6 +902,23 @@ async function picturesToPdf(files: { name: string; bytes: Uint8Array }[]): Prom
   return doc.save();
 }
 
+/** A file opened from Explorer while Sheets, a website or another full-window view is in front opens under it: that is
+ *  said, and Show it closes what is in front the way its own Close does (unsaved work is asked about first). */
+export function offerBehind(was: HTMLElement | null, doc: string | null | undefined, shown: string[]) {
+  const id = state.activeDoc;
+  if (!id || !was || was.matches('.dialog-wrap') || topLayer() !== was || (id === doc && !shown.includes(id))) return;
+  toast(t('{name} is open behind this screen.', { name: controller.get(id).name }), 'ok', { label: t('Show it'), run: () => void closeLayers() });
+}
+async function closeLayers() {
+  const { goBack } = await import('./nav'), rest = () => new Promise(r => setTimeout(r, 150));
+  for (let on = topLayer(); on; on = topLayer()) {
+    goBack(); await rest();
+    while (topLayer()?.matches('.dialog-wrap')) await rest();
+    /* kept open (Cancel, or a save still going on): the rest stays as it is */
+    if (on.isConnected) return;
+  }
+}
+
 /** What Explorer's right-click menu asked for: open the files, combine them, convert them, or edit a web page in Web
  *  Studio. */
 export async function fromExplorer(mode: 'open' | 'combine' | 'convert' | 'studio', paths: string[]) {
@@ -909,7 +927,7 @@ export async function fromExplorer(mode: 'open' | 'combine' | 'convert' | 'studi
   /* one page at a time in Web Studio (the first chosen); Save writes back into the file */
   if (mode === 'studio') { const { editFile } = await import('../web/studio'); await editFile(files[0]); if (files.length > 1) toast(t('Web Studio edits one page at a time: {name} is open.', { name: files[0].name })); return; }
   // Open puts into Recent the files that opened; Combine and Convert remember their sources
-  if (mode === 'open') { await openFiles(files); return; }
+  if (mode === 'open') { const was = topLayer(), doc = state.activeDoc, shown: string[] = []; await openFiles(files, false, shown); offerBehind(was, doc, shown); return; }
   rememberRecent(files);
   if (mode === 'combine') {
     const { PDFDocument } = await import('pdf-lib');

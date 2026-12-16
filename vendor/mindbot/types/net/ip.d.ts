@@ -26,6 +26,7 @@ export declare function wildLen(s: string): number | null;
 /** "10.0.0.5/24", "10.0.0.5 255.255.255.0", "10.0.0.5 mask 255.255.255.0", "2001:db8::/32", a bare address (as /32
  *  or /128). Null when it is none of these. */
 export declare function parseNet(s: string): Net | null;
+export declare const RANGE_NAMES: Record<string, string>;
 /** What kind of address this is: private, public, loopback, link-local, documentation… */
 export declare function kindOf(f: Fam, a: bigint): string;
 /** The old class of an IPv4 address (classes went out with CIDR in 1993, but people still ask). */

@@ -61,6 +61,8 @@ export interface Measured {
     /** a longer check the app can run next to learn more: shown as a button (Reply `offer`), run only by the app and
      *  only when the person presses it; never run from chat */
     offer?: Offer;
+    /** true: some figures are not measured yet (a reading still pending): the reply never says the thing is fine */
+    unmeasured?: boolean;
 }
 /** Something the app can run for the person, by its own name for it (`call`), with the words for its button. */
 export interface Offer {
@@ -75,6 +77,16 @@ export interface MeasureContext {
      *  nothing else took the statement and the app may know it as one of its problems in its own words ('last': MindBot
      *  read no problem in it) */
     by: 'words' | 'app' | 'last';
+    /** which of the app's problems (Host.problems) it is about, by its id; undefined when none is close enough */
+    kind?: string;
+    /** false: the nearest problem was not clearly nearest; the app may still measure, and say it guessed */
+    sure?: boolean;
+}
+/** One of the app's problems, as data: an id and sentences people say about it (no code). MindBot reads a complaint
+ *  against them (problems.ts) and gives `measure` the id as `kind`. */
+export interface HostProblem {
+    id: string;
+    examples: string[];
 }
 export interface AskBook {
     name: string;
@@ -238,6 +250,8 @@ export interface Host {
      *  lines are the reply; what MindBot knows of such problems follows them. Never asked for small talk, facts,
      *  definitions or requests to do something. */
     measure?(question: string, ctx: MeasureContext): Promise<Measured | null>;
+    /** the app's problems, by id with example sentences: `measure` then gets the one a complaint is about (ctx.kind) */
+    problems?: HostProblem[];
     propose?(text: string, ctx: Context, o: {
         model?: boolean;
         ask?: (system: string, user: string, schema: object) => Promise<string | null>;
@@ -309,11 +323,20 @@ export interface Host {
         name: string;
         short?: string[];
     }[];
+    /** MindBot's own data files (general knowledge, the word lists, the lexicon's pages), as the app ships them: the
+     *  `mindbot-data` folder that `npm run build:data` writes, copied as it is. `path` is relative to that folder
+     *  ("lexicon/ab.json"); the text of the file, or null when it isn't there. Read this way, a page MindBot lets go after
+     *  a quiet spell is really freed; without it, the copy bundled in the engine is used and kept for the session. In
+     *  Node, `nodeData(dir)` (src/node-data.ts) reads them. */
+    data?(path: string): Promise<string | null>;
 }
 /** Hooks of the app that threw or rejected, newest last (at most 20): for the app's log. */
 export declare const hookFailures: () => readonly string[];
 export declare const setHost: (h: Host) => void;
 export declare const host: () => Host;
+/** The app's own name as a pattern for a regular expression ("PDFBrick", spaces as any space), or one that never
+ *  matches when the host names none. */
+export declare const appName: () => string;
 /** One feature of the app, as the person may name it. */
 export interface AppFeature {
     /** the name the app uses now, e.g. "AdeeboShell" */
@@ -333,3 +356,8 @@ export interface HeavyJob {
     deep: boolean;
     now?: number;
 }
+/** A data file, parsed: from the app's folder when it ships this engine's and the file is as built (data-check.ts),
+ *  else the bundled copy. */
+export declare function dataFile<T>(path: string, bundled: () => Promise<{
+    default: unknown;
+}>): Promise<T>;

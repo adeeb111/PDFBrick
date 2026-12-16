@@ -15,11 +15,9 @@ export declare const HELLO = "Hi. What can I help with?";
 export declare const hello: () => Promise<string>;
 /** "what did I tell you" with nothing told: the host's own words (Host.words.nothingTold), else MindBot's. */
 export declare const NOTHING_TOLD = "Nothing yet. Tell me your name, something to remember, or a date.";
-/** The app's own name as a pattern for a regular expression ("PDFBrick", spaces as any space), or one that never
- *  matches when the host names none. */
-export declare const appName: () => string;
+export { appName } from './host';
 export { NO_INDEX } from './assemble';
-export declare const NOT_FOUND = "I couldn't find that in your files.";
+export declare const NOT_FOUND = "I couldn't find that in your files. If it's in a file I haven't read, add that file or its folder.";
 export declare const cite: (p: {
     path: string;
     name: string;
@@ -41,7 +39,7 @@ export declare const readAs: (why: string[]) => string | undefined;
 export declare function respond(text: string, given: Sources): Promise<Reply>;
 export declare function respondGuarded(text: string, given: Sources): Promise<Reply>;
 export declare const FIXING: RegExp;
-export declare const toYou: (x: string) => string;
+export { toYou } from './assemble';
 export declare const MODEL_WAIT = 180000;
 export declare const waited: (src: Sources, late?: () => void) => Sources['ask'];
 export declare function thread(): Msg[];

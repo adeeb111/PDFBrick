@@ -1,5 +1,7 @@
 import type { Doc } from './find';
 import { type Span } from './when';
+import { KIND_WORDS } from './domains/doc-kinds';
+export { KIND_WORDS };
 export type Kind = 'invoice' | 'receipt' | 'quote' | 'contract' | 'cv' | 'statement' | 'report' | 'form' | 'letter' | 'slides' | 'spreadsheet' | 'other';
 export interface Amount {
     value: number;
@@ -17,9 +19,9 @@ export interface Facts {
     owed?: Amount;
     parties: string[];
     ids: string[];
-    due?: number;
+    due?: number; /** another kind it also is: a paid invoice ("Invoice 55102 … Payment VISA") is a receipt that is still an invoice */
+    also?: Kind[];
 }
-export declare const KIND_WORDS: [Kind, RegExp][];
 /** What an amount is worth, however it is grouped: 1,234.50, 1,23,456.00, 1 234,50, 1.234,56. */
 export declare function money(s: string, /** a currency is written with it: a dot before three digits groups ("EUR 1.234") */ withCurrency?: boolean): number;
 export declare function kindOf(d: Doc): Kind;

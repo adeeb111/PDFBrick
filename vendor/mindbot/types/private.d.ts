@@ -1,4 +1,4 @@
-type Kind = 'IP address' | 'MAC address' | 'key' | 'password' | 'email address' | 'phone number' | 'serial number' | 'host name';
+type Kind = 'IP address' | 'MAC address' | 'key' | 'password' | 'email address' | 'phone number' | 'serial number' | 'host name' | 'ID number' | 'bank account' | 'date of birth';
 /** The private details in a text: what each is, and where (each place it is). */
 export declare function privateIn(text: string): {
     kind: Kind;

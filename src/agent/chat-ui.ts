@@ -326,7 +326,7 @@ async function booksFor(text: string): Promise<AskBook[]> {
 
 const pageCache: { key: string; texts: Map<number, string> } = { key: '', texts: new Map() };
 /** The file open now, for "go to chapter 2" and "summarize this chapter": a PDF (or a book) in the reader. */
-async function hereNow(): Promise<(Here & { current: number }) | undefined> {
+export async function hereNow(): Promise<(Here & { current: number }) | undefined> {
   const [{ state, controller, renderer, refresh, shownName }] = await Promise.all([import('../app/state')]);
   const id = state.activeDoc;
   if (!id || state.atStart) return undefined;
@@ -341,7 +341,9 @@ async function hereNow(): Promise<(Here & { current: number }) | undefined> {
     /* (the name the tab shows: a Word or PowerPoint file is letter.docx, not the PDF it is shown as) */
     name: shownName(doc), rev: key, pages: rev.pageCount, current: state.currentPage,
     outline: async () => (await import('../tools/_bookmarks')).readMarks(renderer, rev.bytes),
-    text: async p => { let x = texts.get(p); if (x === undefined) { x = await pageTextRead(id, p); texts.set(p, x); } return x; },
+    /* (loaded first: a Word or PowerPoint file open in Edit has not been drawn by the PDF engine yet, and a changed file
+       may be there as it was before the change) */
+    text: async p => { let x = texts.get(p); if (x === undefined) { await renderer.sync(id, rev.id, rev.bytes); x = await pageTextRead(id, p); texts.set(p, x); } return x; },
     go: p => {
       state.currentPage = Math.min(p, rev.pageCount - 1); state.workspace = 'home';
       refresh('chrome', 'workspace', 'doc', 'status');

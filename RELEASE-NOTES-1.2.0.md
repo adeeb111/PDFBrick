@@ -19,6 +19,10 @@ settings. If it is stopped part way, the old version still opens.
 - PDFBrick asks before a save would lose a chart, SmartArt, embedded file, video or pivot table
 - After Redact, the check says if any copy of the removed words could not be cleared on this PC
 
+## Ask and opening files
+- Ask can sum up an open Word or PowerPoint file, and answers with the newest MindBot
+- A file opened from Explorer while a spreadsheet or website fills the window is no longer hidden behind it without a word
+
 ## Changed: AI apps and folders
 An AI app connected to PDFBrick is now kept to your Documents folder unless its settings name another with `--folder`.
 

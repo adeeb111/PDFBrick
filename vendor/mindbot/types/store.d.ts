@@ -1,4 +1,5 @@
 import type { Item, Gap } from './contracts';
+import { FactTable } from './fact-table';
 export interface FileDoc {
     path: string;
     name: string;
@@ -11,7 +12,8 @@ export interface FileDoc {
 }
 export interface FileItem extends Item {
     evidence: string;
-    file: string;
+    file: string; /** in a conflict: the other files that say the same value */
+    also?: string[];
     engine?: 'v1';
     src?: string; /** the file's version by content (lifecycle.ts docVersion) */
     docv?: string;
@@ -26,6 +28,9 @@ export declare function entityOf(name: string): {
 };
 /** The same one ("Rogers" and "Rogers Inc."), or related ("Rogers Internet" and "Rogers Communications"), or neither. */
 export declare function sameEntity(a: string, b: string): 'same' | 'related' | 'different';
+/** Whether facts of `fact` answer for `asked`: the same, or a family asked of its part, never one part for another. */
+export declare function answersFor(fact: string, asked: string): boolean;
+export declare const norm: (label: string) => string;
 /** Lines that looked like facts but were not taken, and why (the latest 200). */
 export declare const rejected: () => {
     file: string;
@@ -33,6 +38,7 @@ export declare const rejected: () => {
     text: string;
     why: string;
 }[];
+export declare const tab: () => FactTable | null;
 /** Brings the store in step with the files given: new and changed files read. Files missing from the list are
  *  forgotten only when the list is every file there is (doc-list.ts); otherwise answers use only the files given. */
 export declare function sync(docs: FileDoc[]): FileItem[];
@@ -44,7 +50,11 @@ export declare const filePaths: () => string[];
 export declare function forgetFiles(): void;
 /** Forgets one file's facts (and what was rejected from it); whether it had any. */
 export declare function forgetFile(path: string): boolean;
+/** A file changed (forget.ts, a retraction): what it said becomes what it said before, kept one version back for "what
+ *  was it before" and "what changed"; its new version is read at the next sync. Whether it had any. */
+export declare function retireFile(path: string): boolean;
 /** The facts whose label holds the words asked about ("rent" finds "monthly rent"), best first. */
 export declare function factsFor(label: string, about?: string): FileItem[];
+export declare const sameValue: (o: string) => string;
 /** Two or more files giving different values for the same thing: kept as a conflict, both sides. */
 export declare function conflictsFor(label: string, about?: string): Gap | null;

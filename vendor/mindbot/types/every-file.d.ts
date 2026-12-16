@@ -19,4 +19,9 @@ type Index = {
 };
 export declare function everyFile(ix: Index, text: string, now: Date): Promise<Doc[]>;
 export declare function joinFiles(mine: Doc[], more: Doc[]): Doc[];
+/** Files cut to keep the folder index in its space are not among every file: said, and true (the list is then not
+ *  every file, and nothing is taken back for the files it lacks). */
+export declare function cutSaid(ix: {
+    cut?(): Promise<string[]>;
+}, why?: string[]): Promise<boolean>;
 export {};

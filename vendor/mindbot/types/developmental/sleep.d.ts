@@ -21,6 +21,9 @@ export type SleepReport = {
         rejected: number;
         pending: number;
     };
+    /** The night made something worse: fewer facts or words, more open gaps, or rehearsal found more counterexamples than
+     *  matches. Said, never counted as a benefit. */
+    worse?: string[];
 };
 type Measure = {
     facts: number;

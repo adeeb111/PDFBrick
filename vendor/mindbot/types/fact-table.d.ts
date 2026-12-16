@@ -38,16 +38,24 @@ export declare class FactTable {
     private pages;
     /** How many rows (of one engine, or all). Reads the index only. */
     count(engine?: Engine): number;
-    /** Every row of an engine, one page at a time; `fn` returning false stops. Nothing read stays in memory. */
-    scan(engine: Engine, fn: (r: FactRow) => boolean | void): void;
+    /** Every row of an engine that holds now, one page at a time; `fn` returning false stops. Nothing read stays in
+     *  memory. `replaced`: the rows of the version before too (what it was before, what changed). */
+    scan(engine: Engine, fn: (r: FactRow) => boolean | void, o?: {
+        replaced?: boolean;
+    }): void;
     rows(engine: Engine): FactRow[];
-    /** The rows of one source (one page read for each engine asked). */
+    /** The rows of one source that hold now (one page read for each engine asked). */
     ofSource(src: string, engine?: Engine): FactRow[];
+    /** The rows of one source from its version before the one read now: what it said before. */
+    before(src: string, engine?: Engine): FactRow[];
     /** Every source with rows (of one engine, or all). */
     sources(engine?: Engine): string[];
     /** Puts in place the rows of these sources, for one engine: what each source had before goes in the same change
      *  (a source with no rows given loses all it had). The new generation. */
     replaceSources(engine: Engine, bySource: Map<string, FactRow[]>, via?: FactRow['via']): number;
+    /** A source changed: what it says now becomes what it said before (marked replaced, kept one version back), ready
+     *  for the rows of its new version. Rows of an older version still kept go. How many rows were marked. */
+    retire(src: string, engine?: Engine): number;
     /** Every row of one source, from both engines. How many went. */
     forget(src: string): number;
     /** Every row of one engine (or all). */

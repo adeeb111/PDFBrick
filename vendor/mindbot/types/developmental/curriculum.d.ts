@@ -37,6 +37,8 @@ export type CurriculumState = {
         claim: LearnedClaim;
         why: string;
     }[];
+    /** each package's release when its items were last studied: a new release's items are studied again */
+    releases?: Record<string, string>;
 };
 export type SliceReport = {
     ran: boolean;
@@ -115,11 +117,14 @@ export type SliceOptions = {
     allowRemote?: boolean;
     /** how many teachers must agree before a claim is promoted (default 1: the education teacher) */
     agreement?: number;
+    /** what paid teachers may cost in a calendar month, across every review (default 100, the old per-review budget) */
+    monthlyCost?: number;
     /** claims checked per slice (default 8) */
     claimsPerSlice?: number;
     reviewsPerSlice?: number;
 };
-/** One idle slice: study the next item, review due cards, then sleep (consolidate, check claims). Never throws. */
+/** One idle slice: study the next item, review due cards, then sleep (consolidate, check claims). Never throws: a
+ *  failure in any step (loading packages, study, grading, the academy's sleep) is said in `waited` ("failed: ..."). */
 export declare function studySlice(o: SliceOptions): Promise<SliceReport>;
 /** Makes the engine's "mentor-accepted" source hold exactly the kept accepted claims; nothing when it already does.
  *  Safe to run any number of times, so a write cut off between the kept state and the engine is finished by the next. */

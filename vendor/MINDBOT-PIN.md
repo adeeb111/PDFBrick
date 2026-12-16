@@ -6,17 +6,17 @@ one MindBot commit, and that commit is written here.
 | | |
 | --- | --- |
 | Repository | github.com/adeeb111/MindBot |
-| Commit | `b4296d0` (main on GitHub, 14 December 2026); it includes `2338f26` (small talk loads less), `d8aa6c5`, `9f1e20d` and `87adc12` (PDFBrick pilot MB-38, MB-39 grammar check, MB-40), the plan layer, and `59b6757`, `d77814d`, `8f87aac`, `bf293a0`, `31472da`, the earlier pins |
+| Commit | `590f801` (main on GitHub, 15 December 2026); it includes `b4296d0`, the pin of 1.1.0, with `2338f26` (small talk loads less), `d8aa6c5`, `9f1e20d` and `87adc12` (PDFBrick pilot MB-38, MB-39 grammar check, MB-40), the plan layer, and `59b6757`, `d77814d`, `8f87aac`, `bf293a0`, `31472da`, the earlier pins |
 | Package | `mindbot` 1.1.0 |
-| Built | 14 December 2026, `npm ci` then `npm run build:lib`, on Windows, unchanged |
-| Size | 1,072 files, 3,610 KB; `index.js` 27 KB loads first, the rest when a question needs it; `folder.js` (MindBot's facts of a file, 154 KB with what it loads) only while files are read |
+| Built | 15 December 2026, `npm ci` then `npm run build:lib`, on Windows, unchanged |
+| Size | 1,171 files, 3,823 KB; `index.js` 27 KB loads first, the rest when a question needs it; `folder.js` (MindBot's facts of a file, 154 KB with what it loads) only while files are read |
 
 ## How it was built
 
 ```
 git clone https://github.com/adeeb111/MindBot.git
 cd MindBot
-git checkout --detach b4296d0
+git checkout --detach 590f801
 npm ci
 npm run build:lib
 ```

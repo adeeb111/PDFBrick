@@ -7,6 +7,25 @@ export declare function keepDocWords(text: string, changes: [string, string][], 
     text: string;
     changes: [string, string][];
 };
+/** The words of the turn's documents, then of every indexed file (`knows`), kept as typed. */
+export declare function ownWords(text: string, changes: [string, string][], docs: Doc[], index?: {
+    knows?: (words: string[]) => Promise<string[]>;
+}): Promise<{
+    text: string;
+    changes: [string, string][];
+}>;
+/** The same for words any indexed file has (the folder index's own list of words, `knows`), not only the files read
+ *  for this turn. */
+export declare function keepIndexWords(text: string, changes: [string, string][], knows: (words: string[]) => Promise<string[]>): Promise<{
+    text: string;
+    changes: [string, string][];
+}>;
+/** A word English has, by WordNet, that was only guessed to be a slip stays as typed: "roofer" is a roofer, never a
+ *  "woofer". A known slip from the table is still read as meant. */
+export declare function keepEnglish(text: string, changes: [string, string][], guessed: string[]): Promise<{
+    text: string;
+    changes: [string, string][];
+}>;
 /** The app's own words stay as typed too: its name, Host.words.own, the names of its features, and any word its
  *  findTools knows ("redact" is not "react"). */
 export declare function keepAppWords(text: string, changes: [string, string][], h: {

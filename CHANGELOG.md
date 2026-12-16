@@ -35,6 +35,9 @@ Facts only: what each version opens, makes and checks. Created by Adeeb Khan.
 - An automation that was stopped knows its results by their contents, not their names
 
 ### Assistant and releases
+- Ask answers with the newest MindBot (15 December). When several files of one kind fit, such as two bills, it answers from the newest and says so
+- Fixed: Ask said "There is no text to sum up there" for an open Word or PowerPoint file. It reads them now
+- Fixed: a file opened from Explorer while Sheets or a website was in front opened behind it without a word. PDFBrick says so and offers to show it
 - AI apps are kept to the Documents folder unless another is named. `pdfbrick mcp --any-folder` allows every file
 - Each build carries a public statement of the commit it was made from
 

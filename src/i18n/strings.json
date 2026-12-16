@@ -7306,6 +7306,7 @@
   "{name} is not an app made here.",
   "{name} is not in the site.",
   "{name} is on paper of another size ({w} × {h} mm); this PDF is on {paper}.",
+  "{name} is open behind this screen.",
   "{name} is open in Office by {person}. Saves can cross: if they do, both are kept.",
   "{name} is out of the site. The file stays in the folder until you delete it.",
   "{name} is pinned: it opens each time PDFBrick starts.",
