@@ -1,0 +1,1 @@
+export{t as TEMPLATES}from"./template-list-C_IdTtpf.js";

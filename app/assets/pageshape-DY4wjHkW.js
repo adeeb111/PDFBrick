@@ -1,0 +1,1 @@
+var e=new Set([`rotate`,`remove-pages`,`reverse`,`organize`,`add-blank`,`remove-blank`,`remove-duplicates`,`divide-pages`,`scale-pages`,`toc`]);export{e as t};

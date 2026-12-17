@@ -1,0 +1,1 @@
+export{t as MAX_FILE,i as SPECIAL,a as checkContents,o as friendly,s as openRows,c as openSpecial}from"./open-1wJKTLIq.js";

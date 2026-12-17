@@ -1,0 +1,1 @@
+export{t as LANGS,n as currentLang,r as dateTime,i as locale,a as pickLang,o as plain,s as setLang,c as t,l as timeOfDay,u as tn,d as useTable}from"./i18n-DWtS36iq.js";

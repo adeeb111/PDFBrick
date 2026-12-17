@@ -1,0 +1,1 @@
+var e={kurdish:[`a`,[],[],[]],kuwaiti:[`a`,[],[],[]],kudos:[``,[2959],[],[`congratulations`,`praise`]]};export{e as default};

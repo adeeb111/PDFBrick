@@ -1,0 +1,1 @@
+var e={zap:[`v`,[7512,7548],[],[`microwave`]],zaire:[``,[2958],[],[`congo`]]};export{e as default};

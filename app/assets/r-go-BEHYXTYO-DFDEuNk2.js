@@ -1,0 +1,1 @@
+var e={Go_into_shape:[],Going_back_on_a_commitment:[`renege|Going_back_on_a_commitment|30|on=Commitment,s=Protagonist|99999`]};export{e as default};

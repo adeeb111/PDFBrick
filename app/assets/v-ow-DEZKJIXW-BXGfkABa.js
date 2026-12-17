@@ -1,0 +1,1 @@
+var e={own:[`own|Possession|67|s=Owner,o=Possession,by=Owner|2176`]};export{e as default};

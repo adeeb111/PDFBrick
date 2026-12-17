@@ -1,0 +1,1 @@
+var e=/* @__PURE__ */ new WeakSet;function t(t){return e.add(t),t}var n=t=>e.has(t);function r(e,r){let i=e.filter(r);return n(e)?t(i):i}export{t as n,r,n as t};

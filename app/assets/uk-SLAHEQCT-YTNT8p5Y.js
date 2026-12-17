@@ -1,0 +1,1 @@
+var e={ukrainian:[`a`,[],[`ukraine`],[`ukraine`]],ukraine:[``,[],[`ukrainian`],[`ukrainian`]]};export{e as default};

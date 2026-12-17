@@ -1,0 +1,1 @@
+export{t as designCheck}from"./design-check-3q0dhKtb.js";

@@ -1,0 +1,1 @@
+export{t as EmbeddedFont,n as actualText,r as bidiRuns,i as gidHex,a as scriptRuns,o as setSubsetWasm,s as subsetFont,c as withSpans}from"./embed-BjAKKr8H.js";

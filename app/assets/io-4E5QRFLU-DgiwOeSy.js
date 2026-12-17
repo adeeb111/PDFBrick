@@ -1,0 +1,1 @@
+var e={ionic:[`a`,[1967],[`ion`],[`ion`,`attic`]],iota:[``,[4470],[],[`shred`,`whit`]],ion:[``,[],[`ionic`],[`ionic`]]};export{e as default};

@@ -1,0 +1,1 @@
+export{r as photoBook}from"./book-B_FmeV6B.js";

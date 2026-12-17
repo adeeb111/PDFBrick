@@ -1,0 +1,1 @@
+var e={ostensibly:[`r`,[5799],[],[`apparently`,`seemingly`]],oscillation:[``,[4932],[],[`vibration`]],oscilloscope:[``,[4933],[],[`scope`]]};export{e as default};

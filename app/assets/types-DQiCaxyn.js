@@ -1,0 +1,1 @@
+import{c as e}from"./i18n-DWtS36iq.js";var t=[{id:`automate`,get label(){return e(`Automate`)}},{id:`organize`,get label(){return e(`Organize`)}},{id:`edit`,get label(){return e(`Edit`)}},{id:`convert`,get label(){return e(`Convert`)}},{id:`optimize`,get label(){return e(`Optimize and extract`)}},{id:`protect`,get label(){return e(`Protect and share`)}}];export{t};

@@ -1,0 +1,1 @@
+var e={khaki:[`a`,[],[],[]]};export{e as default};

@@ -1,0 +1,1 @@
+export{n as understand}from"./understand-_RQrOExU.js";

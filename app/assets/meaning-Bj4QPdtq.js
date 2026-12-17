@@ -1,0 +1,1 @@
+export{t as EXAMPLES,n as alike,r as loadMeaning,i as meaning,a as nearestIntent,o as pieces,s as tokenizer}from"./meaning-CWoFoirw.js";

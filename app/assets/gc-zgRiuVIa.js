@@ -1,0 +1,1 @@
+export{t as collectGarbage,n as reachable,r as withoutUnusedObjects}from"./gc-CzfPyg27.js";

@@ -1,0 +1,1 @@
+export{t as MAX_ROWS}from"./parquet-fIdcgY3V.js";

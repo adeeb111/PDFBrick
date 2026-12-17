@@ -1,0 +1,1 @@
+export{r as kindOf}from"./kinds-D7-gXupK.js";

@@ -1,0 +1,1 @@
+export{t as applyWatermark,n as isPng,r as run}from"./watermark-BCG_kNdz.js";

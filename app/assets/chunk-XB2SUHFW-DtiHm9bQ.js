@@ -1,0 +1,1 @@
+import{t as e}from"./chunk-4G3URY6T-DpTuxco3.js";var t=e=>/^pack:[a-z][a-z0-9-]*(?::.|$)/.test(e),n=t=>e().aboutCode?.(t)??!1,r=()=>e().devSystem??``;export{r as n,t as r,n as t};

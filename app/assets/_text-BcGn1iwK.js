@@ -1,0 +1,1 @@
+export{t as Stamper}from"./_text-23Jw0dzd.js";

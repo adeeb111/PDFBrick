@@ -1,0 +1,1 @@
+export{t as badness,n as buildRuns,r as byFonts,i as charRunsOf,a as closeChars,o as isBold,s as marginWays,c as pageLetters,l as readingOrder,u as runsFrom,d as shownBox,f as standsShown}from"./text-chars-Cf39zIFy.js";

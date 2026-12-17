@@ -1,0 +1,1 @@
+export{t as FN_ARGS}from"./fn-catalog-BFibWGGZ.js";

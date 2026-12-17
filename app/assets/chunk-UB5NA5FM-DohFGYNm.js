@@ -1,0 +1,1 @@
+var e=[`ask`,`facts`,`folder`],t=(e,t)=>`${e}-${t}`;export{e as n,t};

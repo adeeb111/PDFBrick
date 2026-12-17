@@ -1,0 +1,1 @@
+var e=new WeakMap,t=`PDFBrickTests`,n=1<<20;function r(r){if(r.length>6e7)return!1;let i=e.get(r);if(i===void 0){i=!1;let a=new TextDecoder(`latin1`);for(let e=0;e<r.length&&!i;e+=n)i=a.decode(r.subarray(e,e+n+13)).includes(t);e.set(r,i)}return i}export{r as t};

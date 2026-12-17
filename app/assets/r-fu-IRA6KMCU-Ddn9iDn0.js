@@ -1,0 +1,1 @@
+var e={Function:[]};export{e as default};

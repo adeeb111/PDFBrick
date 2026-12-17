@@ -1,0 +1,1 @@
+import{i as e}from"./office-to-pdf-DSdMbWZu.js";var t=t=>e(t,`.html,.htm`);export{t as run};

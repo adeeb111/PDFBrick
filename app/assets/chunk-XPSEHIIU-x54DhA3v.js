@@ -1,0 +1,1 @@
+import{n as e}from"./chunk-BC7DBQJX-Chs2bhTW.js";function t(t){let n=e().guesses;n.includes(t)||n.push(t)}function n(n){let r=e().pending,i=n.toLowerCase();r&&r.words.some(e=>i.includes(e))&&t(r.what)}export{n,t};

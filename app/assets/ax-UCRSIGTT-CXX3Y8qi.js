@@ -1,0 +1,1 @@
+var e={axe:[`v`,[],[],[]],axial:[`a`,[],[`axis`],[`axis`]],axiom:[``,[2014],[],[`maxim`]],axis:[``,[2015],[`axial`],[`axial`,`bloc`]]};export{e as default};

@@ -1,0 +1,1 @@
+var e={okay:[`var`,[516,5787,6191],[],[`approve`]]};export{e as default};

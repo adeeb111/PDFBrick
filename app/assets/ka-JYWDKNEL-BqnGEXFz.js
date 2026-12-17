@@ -1,0 +1,1 @@
+var e={kayak:[`v`,[],[],[]],karat:[``,[2558],[],[`carat`]],kashmir:[``,[2601],[],[`cashmere`]],kat:[``,[2611],[],[`cat`]]};export{e as default};

@@ -1,0 +1,1 @@
+export{t as ABOUT,n as useWords}from"./about-sTjzAFU-.js";

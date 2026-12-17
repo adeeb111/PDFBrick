@@ -1,0 +1,1 @@
+export{t as default}from"./fontkit-Cd-GRK6A.js";

@@ -1,0 +1,1 @@
+var e;function t(){return e||=new Intl.NumberFormat(void 0).formatToParts(1.5).find(e=>e.type===`decimal`)?.value===`,`?`,`:`.`,e}function n(e){let n=/^(\d{1,3})([.,])(\d{3})$/.exec(e);if(n)return n[1].startsWith(`0`)||n[2]===t()?Number(`${n[1]}.${n[3]}`):Number(n[1]+n[3])}export{n as t};

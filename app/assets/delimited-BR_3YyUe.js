@@ -1,0 +1,1 @@
+export{s as readTable}from"./delimited-DRS0faUU.js";

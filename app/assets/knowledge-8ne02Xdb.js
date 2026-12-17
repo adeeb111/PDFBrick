@@ -1,0 +1,1 @@
+export{t as askKnow,n as csvCells,r as csvRecords,i as forgetFileKnow,a as forgetKnow,o as know,s as learnKnowledge,c as loadKnow,l as saveKnow}from"./knowledge-CMJlluyn.js";

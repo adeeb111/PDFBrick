@@ -1,0 +1,1 @@
+export{t as paperSize,n as regionPaper}from"./paper-B4r5J2IT.js";
