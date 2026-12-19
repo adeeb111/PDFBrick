@@ -2,7 +2,7 @@
 // Workflow fixes from the 0.7.1 production test: a file that needs a password (in a merge, in plain words), what each
 // file made, files of one name, empty workflows, merge names, settings in a flow file, the
 // command line's exit code, and Add password outside Workflow Studio.
-import { describe, it, expect, vi } from 'vitest';
+import { afterAll, describe, it, expect, vi } from 'vitest';
 import { PDFDocument, PDFName } from 'pdf-lib';
 vi.hoisted(() => { (globalThis as Record<string, unknown>).Worker ??= class { postMessage() {} addEventListener() {} removeEventListener() {} terminate() {} onmessage = null; }; });
 
@@ -18,10 +18,11 @@ vi.mock('@tauri-apps/api/core', () => ({
 
 import { runSteps } from '../src/workflow/run-steps';
 import { flowFromFile } from '../src/workflow/flowfile';
-/* (the command line loads this when a job ends: here at the start, so that the test does not end while it loads) */
-import '../src/app/actions';
 import { runCli } from '../src/app/cli';
 import type { Workflow } from '../src/workflow/steps';
+
+/* closing a document loads a few parts that are not waited for: they are, before the test ends */
+afterAll(() => vi.dynamicImportSettled());
 
 async function pdf(n = 2) { const d = await PDFDocument.create(); for (let i = 0; i < n; i++) d.addPage([300 + i * 10, 400]); return d.save(); }
 /** A PDF that says it is encrypted (as one that needs a password does): the PDF library refuses to read it. */
