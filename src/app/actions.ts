@@ -24,7 +24,13 @@ const rkey = (docId: string) => `${SESSION}:${docId}`;
  *  written again. Forgotten whenever the copy is removed. */
 const copied = new Map<string, string>();
 /** Removes a document's crash copy. */
-const removeCopy = (docId: string) => { copied.delete(docId); return recovery.remove(rkey(docId)); };
+const removeCopy = async (docId: string) => {
+  copied.delete(docId); const old = restoredFrom.get(docId); restoredFrom.delete(docId);
+  await recovery.remove(rkey(docId)); if (old) await recovery.remove(old);
+};
+/** The crash copy a restored document came from, while it is still kept under its old name (it could not be moved to the
+ *  document's own, or part of it could not be read): it goes when the document is saved or closed. */
+const restoredFrom = new Map<string, string>();
 /** Confidential documents: no crash copy is ever written of them (their own choice, in Redact). */
 const noCopies = new Set<string>();
 /** Takes away what PDFBrick keeps on this PC of a document's earlier versions: its crash copy at once; `forGood` also
@@ -708,8 +714,16 @@ export function wireController(copies = true) {
   const firstChange = new Map<string, number>();
   const warned = new Set<string>();
   const unsaved = (docId: string) => controller.isDirty(docId) || drawings.isDirty(docId);
+  /* what a copy of the document would hold now, and one text that tells it from any other */
+  const workOf = (docId: string) => {
+    const dirty = drawings.isDirty(docId), path = savedAt.get(docId) ?? recoveredFrom.get(docId);
+    const drawn = dirty ? JSON.stringify([...drawings.allPages(docId)]) : undefined, states = dirty && drawings.states(docId).length ? JSON.stringify(drawings.states(docId)) : undefined;
+    return { drawn, states, path, sig: [controller.current(docId).id, drawn ?? '', states ?? '', controller.get(docId).name, path ?? ''].join('\u0000') };
+  };
+  /* documents whose last copy could not be written: tried once more on the way out, when there may be room again */
+  const failed = new Set<string>();
   const snapshot = (docId: string) => {
-    timers.delete(docId); firstChange.delete(docId);
+    timers.delete(docId); firstChange.delete(docId); failed.delete(docId);
     if (!copies || leaving || !controller.list().some(d => d.id === docId)) return;
     // back on the saved version (undone to it): nothing is unsaved, so an older copy would offer work that is not lost
     if (!unsaved(docId)) { void removeCopy(docId); return; }
@@ -721,18 +735,19 @@ export function wireController(copies = true) {
     }
     // drawings not yet put into the PDF are kept beside it, so work done only in Draw is copied too (with the drawing's
     // captured states, which are put into the PDF with the drawings)
-    const drawn = drawings.isDirty(docId) ? JSON.stringify([...drawings.allPages(docId)]) : undefined;
-    const states = drawings.isDirty(docId) && drawings.states(docId).length ? JSON.stringify(drawings.states(docId)) : undefined;
-    const path = savedAt.get(docId) ?? recoveredFrom.get(docId), stamp = savedAt.has(docId) ? stamps.get(docId) : undefined;
+    const { drawn, states, path, sig } = workOf(docId), stamp = savedAt.has(docId) ? stamps.get(docId) : undefined;
     // the same work as the copy already kept (a change undone and redone, a drawing put back as it was): the whole
     // file is not written again
-    const sig = [controller.current(docId).id, drawn ?? '', states ?? '', d.name, path ?? ''].join('\u0000');
     if (copied.get(docId) === sig) return;
     copied.delete(docId);
     void recovery.put({ key: rkey(docId), name: d.name, at: Date.now(), bytes: controller.current(docId).bytes, drawings: drawn, ...(states ? { states } : {}), ...(path ? { path } : {}), ...(stamp ? { stamp } : {}) }).then(async ok => {
       // saved, closed or made confidential while the copy was being written: it is not needed
       if (ok && (!controller.list().some(x => x.id === docId) || !unsaved(docId) || noCopies.has(docId))) { await removeCopy(docId); return; }
+      /* the work has moved on while this copy was being written (a box undone): what is kept is out of date, so another
+         is made, whether or not anything is drawn now */
+      if (ok && workOf(docId).sig !== sig) { copied.delete(docId); copySoon(docId); return; }
       if (ok) { copied.set(docId, sig); return; }
+      if (controller.list().some(x => x.id === docId)) failed.add(docId);
       if (warned.has(docId)) return;
       warned.add(docId);
       toast(t('No crash copy of {name} is kept (it is too large, or the space for copies is full), so save it now and then.', { name: d.name }), 'bad');
@@ -752,7 +767,7 @@ export function wireController(copies = true) {
     timers.set(docId, setTimeout(() => snapshot(docId), Math.max(0, Math.min(big ? 10000 : 3000, first + (big ? 60000 : 20000) - now))));
   };
   // on the way out (a reload, or the window going without the close question) the copies still waiting are written now
-  flushCopies = () => { for (const id of [...timers.keys()]) { clearTimeout(timers.get(id)); snapshot(id); } };
+  flushCopies = () => { for (const id of new Set([...timers.keys(), ...failed])) { clearTimeout(timers.get(id)); snapshot(id); } };
   if (copies && typeof addEventListener === 'function') addEventListener('pagehide', () => flushCopies());
   const searchTimers = new Map<string, number>();
   controller.on(e => {
@@ -765,7 +780,7 @@ export function wireController(copies = true) {
     }
     if (e.type === 'saved') refresh('chrome', 'status');
     // a closed document's pending copy and warning go with it
-    if (e.type === 'closed') { noCopies.delete(e.docId); clearTimeout(timers.get(e.docId)); timers.delete(e.docId); firstChange.delete(e.docId); warned.delete(e.docId); }
+    if (e.type === 'closed') { noCopies.delete(e.docId); clearTimeout(timers.get(e.docId)); timers.delete(e.docId); firstChange.delete(e.docId); warned.delete(e.docId); failed.delete(e.docId); }
   });
   // drawing changes are kept in the drawing store, not the PDF, so they are watched too
   const drawnAt = new Map<string, number>();
@@ -815,11 +830,16 @@ export async function restoreRecovered(keys?: string[]) {
   const offer = state.recoveryOffer, pick = keys ? offer.filter(o => keys.includes(o.key)) : offer;
   state.recoveryOffer = offer.filter(o => !pick.includes(o));
   refresh('chrome');
-  let kept = 0, partly = 0;
+  let kept = 0, partly = 0, unread = 0, cut = 0;
   // one copy read and opened at a time
   for (const m of pick) {
     const e = await recovery.get(m.key);
-    if (!e) continue;
+    if (!e) {
+      /* not read just now, though it is there: offered again. One that is really gone is said */
+      const there = await recovery.list(true).then(l => l.some(x => x.key === m.key), () => true);
+      if (there) { state.recoveryOffer = [...state.recoveryOffer, m]; unread++; } else toast(t('The copy of {name} is no longer there.', { name: m.name }), 'bad');
+      continue;
+    }
     // a copy is forgotten only once it is open again, so one that fails is still offered next time
     let ids: string[] = [];
     try { ids = await openFiles([{ name: e.name, bytes: e.bytes }]); } catch { /* reported by openFiles */ }
@@ -827,8 +847,9 @@ export async function restoreRecovered(keys?: string[]) {
       const d = controller.get(ids[0]);
       if (d) {
         d.savedRevisionId = null;
-        if (e.drawings) { try { drawings.load(d.id, new Map(JSON.parse(e.drawings))); drawings.markUnsaved(d.id); } catch { /* the PDF itself is still restored */ } }
-        if (e.states) { try { drawings.loadStates(d.id, JSON.parse(e.states)); drawings.markUnsaved(d.id); } catch { /* the drawing itself is still restored */ } }
+        let broken = false;
+        if (e.drawings) { try { drawings.load(d.id, new Map(JSON.parse(e.drawings))); drawings.markUnsaved(d.id); } catch { /* the PDF itself is still restored */ broken = true; } }
+        if (e.states) { try { drawings.loadStates(d.id, JSON.parse(e.states)); drawings.markUnsaved(d.id); } catch { /* the drawing itself is still restored */ broken = true; } }
         // the copy's PDF may be older than its drawings (a Write or Slides file is laid out when saved): they are put
         // in now, so the reading view shows the restored work rather than an empty page (WEBSPACES-1)
         /* a reconstruction that fails is said (review PB-02): the drawings are still open for editing, only the page may
@@ -842,11 +863,15 @@ export async function restoreRecovered(keys?: string[]) {
         if (e.path && !(e.stamp && await backTo(d.id, e.path, e.stamp))) recoveredFrom.set(d.id, e.path);
         // the copy stays until the restored document is saved or closed, so a second crash before that still has it;
         // it moves to the restored document's own key
-        if (await recovery.put({ ...e, key: rkey(d.id) })) await recovery.remove(e.key);
+        /* (a copy part of which could not be read stays as it was, and so does one that could not be moved) */
+        if (broken) cut++;
+        if (broken || !(await recovery.put({ ...e, key: rkey(d.id) }))) restoredFrom.set(d.id, e.key); else await recovery.remove(e.key);
       }
     } else kept++;
   }
   if (partly) toast(tn(partly, '{n} document was restored only in part: its drawings and text are open for editing, but could not be put into the page yet.', '{n} documents were restored only in part: their drawings and text are open for editing, but could not be put into the pages yet.'), 'bad');
+  if (cut) toast(tn(cut, '{n} document was restored only in part: some of its drawings could not be read. Its copy is kept until you save or close it.', '{n} documents were restored only in part: some of their drawings could not be read. Their copies are kept until you save or close them.'), 'bad');
+  if (unread) toast(tn(unread, '{n} recovered copy could not be read just now. It is still offered: try again.', '{n} recovered copies could not be read just now. They are still offered: try again.'), 'bad');
   if (kept) toast(tn(kept, '{n} recovered copy could not be opened and is kept for next time.', '{n} recovered copies could not be opened and are kept for next time.'), 'bad');
   refresh('chrome', 'status');
 }

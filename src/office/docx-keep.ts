@@ -10,7 +10,8 @@ export function fingerprint(els: Element[]): string {
   let h = 0x811c9dc5;
   const add = (s: string) => { for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 0x01000193) >>> 0; } };
   const walk = (n: Node) => {
-    if (n.nodeType === 3) { add((n as Text).data.replace(/ /g, ' ')); return; }
+    /* (an editor may write a space at the edge of words as one that does not break; between two words, the two are not the same) */
+    if (n.nodeType === 3) { add((n as Text).data.replace(/(?<![^\s\u00a0])\u00a0|\u00a0(?![^\s\u00a0])/g, ' ')); return; }
     if (n.nodeType !== 1) return;
     const e = n as Element;
     add(`<${e.tagName.toLowerCase()}`);
@@ -56,6 +57,7 @@ export function fingerprintMarked(html: string): string {
 }
 
 /** The original blocks a marker names: one ("4") or a run of them ("4-7", a list). */
+export const parasIn = (xml: string): string[] => spans(xml, 'w:p').map(s => xml.slice(s.at, s.end));
 export function blocksOf(blocks: string[], at: string): string | undefined {
   const [a, b = a] = at.split('-').map(Number);
   if (!(a >= 0 && b >= a && b < blocks.length)) return undefined;
@@ -222,6 +224,7 @@ export function restoreTable(fresh: string, orig: string | undefined, same: Pics
       /* (a paragraph in the cell holding floating boxes or pictures: they stay floating, as in the body; hidden text goes
          back where it was, as in the body) */
       const oParas = kidsOf(oc).filter(y => nameOf(y) === 'w:p');
+      body = inlines(body, oParas, same);
       if (oParas.some(y => /<w:txbxContent\b|<w:drawing\b|<w:pict\b|<w:object\b|<mc:AlternateContent\b|<w14:contentPart\b|<w:vanish\b/.test(y))) body = floatBack(body, joinParas(oParas), same);
       return noGrid(make(x, [...(pr ? [pr] : []), ...childrenOf(body)]));
     });
@@ -259,7 +262,7 @@ export function around(made: string, orig: string | undefined, same: Pics = NO_P
   const kids = childrenOf(made);
   const firstTbl = (xs: string[]) => xs.findIndex(k => nameOf(k) === 'w:tbl');
   if (nameOf(orig) === 'w:tbl') { const t = firstTbl(kids); return kids.map((k, i) => (i === t ? restoreTable(k, orig, same) : k)).join(''); }
-  if (nameOf(orig) === 'w:p') return marksBack(paraBack(floatBack(made, orig, same), orig), orig);
+  if (nameOf(orig) === 'w:p') return marksBack(paraBack(floatBack(inlines(made, [orig], same), orig, same), orig), orig);
   /* (custom XML round blocks: its element and settings round them again) */
   if (nameOf(orig) === 'w:customXml') { const set = kid(orig, 'w:customXmlPr'); return kids.length ? make(orig, [...(set ? [set] : []), ...kids]) : made; }
   if (nameOf(orig) !== 'w:sdt') return made;
@@ -280,9 +283,19 @@ export function around(made: string, orig: string | undefined, same: Pics = NO_P
   const pr2 = make(held, kidsOf(held).filter(k => !/^(w|w15):dataBinding$/.test(nameOf(k)) && nameOf(k) !== 'w:showingPlcHdr'));
   /* a table in it keeps its look too; the empty paragraph after a last table goes after the control */
   const oTbl = content ? kidsOf(content).find(k => nameOf(k) === 'w:tbl') : undefined, t = firstTbl(kids);
-  let inner = kids.map((k, i) => (i === t ? restoreTable(k, oTbl, same) : k)), after = '';
+  const own = content ? kidsOf(content).filter(k => nameOf(k) === 'w:p') : [];
+  let inner = childrenOf(inlines(kids.join(''), own, same)).map((k, i) => (i === t ? restoreTable(k, oTbl, same) : k)), after = '';
   if (inner.length > 1 && inner[inner.length - 1] === '<w:p/>' && nameOf(inner[inner.length - 2]) === 'w:tbl') { after = '<w:p/>'; inner = inner.slice(0, -1); }
   return `<w:sdt>${pr2}${end ?? ''}<w:sdtContent>${inner.join('')}</w:sdtContent></w:sdt>${after}`;
+}
+
+/* paragraphs written here with what was not changed in each as Word wrote it, paired in order when there are as many (a
+   paragraph split in two: the first part) */
+function inlines(made: string, orig: string[], pics: Pics): string {
+  if (!pics.inline) return made;
+  const kids = childrenOf(made), ps = kids.filter(k => nameOf(k) === 'w:p' && !isBoxPara(k)); let i = 0;
+  if (orig.length !== 1 && ps.length !== orig.length) return made;
+  return kids.map(k => { if (!ps.includes(k)) return k; const o = orig[i++]; return o ? pics.inline!(k, o) : k; }).join('');
 }
 
 const PPR = ['pStyle', 'keepNext', 'keepLines', 'pageBreakBefore', 'framePr', 'widowControl', 'numPr', 'suppressLineNumbers', 'pBdr', 'shd', 'tabs', 'suppressAutoHyphens', 'kinsoku', 'wordWrap', 'overflowPunct', 'topLinePunct', 'autoSpaceDE', 'autoSpaceDN', 'bidi', 'adjustRightInd', 'snapToGrid', 'spacing', 'ind', 'contextualSpacing', 'mirrorIndents', 'suppressOverlap', 'jc', 'textDirection', 'textAlignment', 'textboxTightWrap', 'outlineLvl', 'divId', 'cnfStyle', 'rPr', 'sectPr', 'pPrChange'].map(n => `w:${n}`);
@@ -327,6 +340,7 @@ export function listBack(made: string, orig: string[], pics: Pics = NO_PICS): st
     const j = i < s ? i : i >= a.length - e ? b.length - (a.length - i) : Math.min(i, b.length - e - 1);
     /* (an item taken away here takes what floated beside it) */
     if (j < 0 || (i >= s && i < a.length - e && j < s)) return;
+    out[j] = inlines(out[j], [o], pics);
     if (/<w:(?:drawing|pict|object)\b/.test(o)) out[j] = floatBack(out[j], o, pics);
     if (i < s || i >= a.length - e || a.length === b.length) out[j] = paraBack(out[j], o);
   });
@@ -338,7 +352,7 @@ export function listBack(made: string, orig: string[], pics: Pics = NO_PICS): st
 type SameImage = (origId: string, madeId: string) => boolean;
 /** What saving into the file knows of the pictures: whether one written here is the original's, and whether Write
  *  shows the original's picture at all (a PNG or JPEG, not a drawing format it cannot show). */
-export type Pics = { same: SameImage; shows: (origId: string) => boolean };
+export type Pics = { same: SameImage; shows: (origId: string) => boolean; /** a paragraph changed here with what was not changed in it as Word wrote it (docx-inline.ts) */ inline?: (made: string, orig: string) => string };
 const NO_PICS: Pics = { same: () => false, shows: () => true };
 
 /* where the elements of one name are in some XML, outermost only (each whole), in order */
@@ -372,7 +386,7 @@ const keptHidden = (r: string) => hiddenRun(r) && /<w:t\b/.test(r) && !/<(w:delT
 /* hidden text out of some XML: the reader leaves it out, so places in the text are counted without it */
 const unhidden = (x: string) => { if (!/<w:vanish\b/.test(x)) return x; const sp = spans(x, 'w:r').filter(v => hiddenRun(x.slice(v.at, v.end))); return replaceSpans(x, sp, sp.map(() => '')); };
 /* the text of some XML as read (its pieces of text, escapes undone), not counting text in boxes or hidden text */
-const plainText = (x: string) => { const sp = spans(x, 'w:txbxContent'); return [...unhidden(replaceSpans(x, sp, sp.map(() => ''))).matchAll(/<w:t\b[^>]*>([^<]*)<\/w:t>/g)].map(m => m[1]).join('').replace(/&(lt|gt|amp|quot|apos|#(\d+)|#x([0-9a-f]+));/gi, (_m, n: string, d?: string, h?: string) => (d ? refChar(+d, _m) : h ? refChar(parseInt(h, 16), _m) : ({ lt: '<', gt: '>', amp: '&', quot: '"', apos: "'" } as Record<string, string>)[n.toLowerCase()])); };
+export const plainText = (x: string) => { const sp = spans(x, 'w:txbxContent'); return [...unhidden(replaceSpans(x, sp, sp.map(() => ''))).matchAll(/<w:t\b[^>]*>([^<]*)<\/w:t>/g)].map(m => m[1]).join('').replace(/&(lt|gt|amp|quot|apos|#(\d+)|#x([0-9a-f]+));/gi, (_m, n: string, d?: string, h?: string) => (d ? refChar(+d, _m) : h ? refChar(parseInt(h, 16), _m) : ({ lt: '<', gt: '>', amp: '&', quot: '"', apos: "'" } as Record<string, string>)[n.toLowerCase()])); };
 /* letters (as people count them: a letter with its marks is one) */
 const SEG = typeof Intl !== 'undefined' && 'Segmenter' in Intl ? new Intl.Segmenter() : null;
 const graphemes = (t: string) => (SEG ? [...SEG.segment(t)].map(g => g.segment) : [...t]);

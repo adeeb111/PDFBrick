@@ -1,0 +1,100 @@
+// A paragraph changed here keeps what was not changed in it as Word wrote it. Write shows less of a paragraph than Word
+// holds: a field Word works out (a mail merge name, a sum), a form control's lock and the values behind its choices, a
+// picture's description, a link's tip, letters set apart or raised. The paragraph as PDFBrick writes it when nothing is
+// changed is compared, piece by piece, with the one written now: what is the same on both sides of the change goes back
+// as the original's own XML, and the change itself keeps what Write does not show of the letters it was made in.
+import { childrenOf } from './docx-keep';
+
+const nameOf = (el: string) => /^<([\w-]+:[\w-]+)/.exec(el)?.[1] ?? '';
+const open = (el: string) => /^<[^>]*>/.exec(el)![0];
+const inside = (el: string) => (/\/>$/.test(open(el)) ? '' : el.slice(open(el).length, el.lastIndexOf('</')));
+const kidsOf = (el: string) => childrenOf(inside(el));
+const make = (el: string, kids: string[]) => `${open(el).replace(/\s*\/>$/, '>')}${kids.join('')}</${nameOf(el)}>`;
+
+/** One piece of a paragraph: a run, a field with all its runs, a control, a link… and the words it shows. */
+interface Piece { xml: string; text: string; kind: string }
+const MARKS = /^w:(bookmarkStart|bookmarkEnd|proofErr|permStart|permEnd|lastRenderedPageBreak)$/;
+/* (a page number shows whatever page it was last on: the same piece whatever it says) */
+const shows = (f: string, words: (x: string) => string) => (/<w:instrText\b[^>]*>\s*(?:PAGE|NUMPAGES|SECTIONPAGES)\b/i.test(f) ? '\uE000' : words(f));
+function pieces(p: string, words: (x: string) => string): Piece[] {
+  const out: Piece[] = []; let field = '', depth = 0;
+  for (const k of kidsOf(p)) {
+    const n = nameOf(k); if (n === 'w:pPr' || MARKS.test(n)) continue;
+    const t = n === 'w:r' ? /<w:fldChar\b[^>]*\bw:fldCharType="(\w+)"/.exec(k)?.[1] : undefined;
+    if (t === 'begin') depth++;
+    if (depth) { field += k; if (t === 'end' && !--depth) { out.push({ xml: field, text: shows(field, words), kind: 'field' }); field = ''; } continue; }
+    out.push({ xml: k, text: words(k), kind: n });
+  }
+  if (field) out.push({ xml: field, text: words(field), kind: 'field' });
+  return out;
+}
+/* numbered anew in each file (notes, comments), or put back another way (text boxes, drawings not shown, hidden text) */
+const OWN = /<w:(?:footnoteReference|endnoteReference|commentReference|commentRangeStart|commentRangeEnd|vanish|txbxContent|object|pict)\b|<(?:mc:AlternateContent|wp:anchor|w14:contentPart)\b/;
+
+/* settings of letters Write neither shows nor changes, and where they go among the others */
+const UNSEEN = /^(?:w:(?:spacing|w|kern|position|bdr|effect|em|fitText|snapToGrid|outline|shadow|emboss|imprint|eastAsianLayout|specVanish)|w14:\w+)$/;
+const RPR = ['rStyle', 'rFonts', 'b', 'bCs', 'i', 'iCs', 'caps', 'smallCaps', 'strike', 'dstrike', 'outline', 'shadow', 'emboss', 'imprint', 'noProof', 'snapToGrid', 'vanish', 'webHidden', 'color', 'spacing', 'w', 'kern', 'position', 'sz', 'szCs', 'highlight', 'u', 'effect', 'bdr', 'shd', 'fitText', 'vertAlign', 'rtl', 'cs', 'em', 'lang', 'eastAsianLayout', 'specVanish', 'oMath'].map(n => `w:${n}`);
+/* in the order Word's format sets */
+const settings = (kids: string[]) => { const at = (k: string) => { const i = RPR.indexOf(nameOf(k)); return i < 0 ? RPR.length : i; }; return `<w:rPr>${kids.map((k, i) => [k, i] as const).sort((a, b) => at(a[0]) - at(b[0]) || a[1] - b[1]).map(([k]) => k).join('')}</w:rPr>`; };
+const prOf = (run: string) => { const k = kidsOf(run)[0]; return k && nameOf(k) === 'w:rPr' ? k : undefined; };
+/** A run written here with what Write does not show of the original run's letters. */
+function lettersBack(made: string, orig: string): string {
+  const was = prOf(orig); if (!was || nameOf(made) !== 'w:r') return made;
+  const now = prOf(made), own = now ? kidsOf(now) : [], u = kidsOf(was).find(k => nameOf(k) === 'w:u');
+  const add = kidsOf(was).filter(k => UNSEEN.test(nameOf(k)) && !own.some(x => nameOf(x) === nameOf(k)));
+  /* (an underline still there keeps its own kind and colour) */
+  const all = [...own.map(k => (nameOf(k) === 'w:u' && u && !/w:val="none"/.test(u) ? u : k)), ...add];
+  if (!all.length) return made;
+  return make(made, [settings(all), ...kidsOf(made).filter(k => k !== now)]);
+}
+/** The change itself: a control keeps its settings, a link its tip, a run its letters. */
+function middleBack(made: Piece[], was: Piece[], orig: Piece[]): string[] {
+  const pairs = made.length === orig.length && made.every((m, i) => m.kind === orig[i].kind), runs = orig.filter(o => o.kind === 'w:r');
+  const look = (r: Piece) => kidsOf(prOf(r.xml) ?? '<w:rPr/>').filter(k => UNSEEN.test(nameOf(k))).join('');
+  const one = runs.length && runs.every(r => look(r) === look(runs[0])) ? runs[0] : undefined;
+  return made.map((m, i) => {
+    const o = pairs ? orig[i] : m.kind === 'w:r' ? one : undefined;
+    if (!o) return m.xml;
+    if (m.kind === 'w:r') {
+      /* (only its words changed, not how they look: the original run's own settings, exactly) */
+      const w = pairs && was.length === made.length ? was[i] : undefined, pr = prOf(o.xml);
+      if (w?.kind === 'w:r' && prOf(w.xml) === prOf(m.xml) && !OWN.test(o.xml)) return make(m.xml, [...(pr ? [settings(kidsOf(pr))] : []), ...kidsOf(m.xml).filter(k => nameOf(k) !== 'w:rPr')]);
+      return lettersBack(m.xml, o.xml);
+    }
+    if (m.kind === 'w:sdt') { const pr = kidsOf(o.xml).find(k => nameOf(k) === 'w:sdtPr'); return pr ? make(m.xml, kidsOf(m.xml).map(k => (nameOf(k) === 'w:sdtPr' ? make(pr, kidsOf(pr).filter(c => !/^(?:w:showingPlcHdr|(?:w|w15):dataBinding)$/.test(nameOf(c)))) : k))) : m.xml; }
+    if (m.kind === 'w:hyperlink') { const tip = /\sw:tooltip="[^"]*"/.exec(open(o.xml))?.[0]; return tip && !/\sw:tooltip=/.test(open(m.xml)) ? m.xml.replace(/^<w:hyperlink\b/, w => `${w}${tip}`) : m.xml; }
+    return m.xml;
+  });
+}
+
+/** `made`: the paragraph as written now; `was`: as written with nothing changed; `orig`: Word's. `key` makes a piece of
+ *  the first two comparable (what their numbers stand for in each file); `words`: the words some XML shows. */
+export function inlineBack(made: string, was: string, orig: string, keyMade: (x: string) => string, keyWas: (x: string) => string, words: (x: string) => string): string {
+  if (nameOf(made) !== 'w:p' || nameOf(orig) !== 'w:p' || nameOf(was) !== 'w:p') return made;
+  const M = pieces(made, words), W = pieces(was, words), O = pieces(orig, words).filter(o => !/<w:vanish\b/.test(o.xml) || o.text);
+  const text = (l: Piece[]) => l.map(x => x.text).join('');
+  if (text(W) !== text(O)) return made;
+  const mk = M.map(x => keyMade(x.xml)), wk = W.map(x => keyWas(x.xml)), least = Math.min(M.length, W.length);
+  let s = 0, e = 0;
+  while (s < least && mk[s] === wk[s]) s++;
+  while (e < least - s && mk[M.length - 1 - e] === wk[W.length - 1 - e]) e++;
+  /* the same number of words from that side in Word's own pieces, at the edge of one of them; `n` counts pieces from the
+     side, and pieces with no words at the edge are taken only together with the words after them */
+  const take = (w: Piece[], o: Piece[], n: number): [number, number] => {
+    /* (a picture or a break at the edge, with no words: one for one) */
+    let bare = 0; while (bare < n && bare < o.length && !w[bare].text && !o[bare].text && w[bare].kind === o[bare].kind && !OWN.test(o[bare].xml)) bare++;
+    for (let k = n; k > bare; k--) {
+      const len = text(w.slice(0, k)).length, all = k === w.length;
+      if (!all && !w[k - 1].text) continue;
+      let c = 0, j = 0;
+      while (j < o.length && (all || c < len) && !OWN.test(o[j].xml)) c += o[j++].text.length;
+      if (c === len && (!all || j === o.length)) return [k, j];
+    }
+    return [bare, bare];
+  };
+  const [ps, os] = take(W, O, s), [pe, oe] = ps === W.length ? [0, 0] : take(W.slice(ps).reverse(), O.slice(os).reverse(), Math.min(e, W.length - ps));
+  if (!ps && !pe && M.length !== O.length && !O.some(o => o.kind === 'w:r')) return made;
+  const marks = kidsOf(made).filter(k => /^w:bookmark(Start|End)$/.test(nameOf(k))), pr = kidsOf(made).find(k => nameOf(k) === 'w:pPr');
+  const mid = middleBack(M.slice(ps, M.length - pe), W.slice(ps, W.length - pe), O.slice(os, O.length - oe));
+  return make(made, [...(pr ? [pr] : []), ...marks.filter(k => /Start\b/.test(open(k))), ...O.slice(0, os).map(o => o.xml), ...mid, ...O.slice(O.length - oe).map(o => o.xml), ...marks.filter(k => /End\b/.test(open(k)))]);
+}

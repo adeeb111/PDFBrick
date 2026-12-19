@@ -6,7 +6,7 @@ import { PDFDocument, rgb, pushGraphicsState, popGraphicsState, rectangle, clip,
 import { esc, toast, replaceMenu } from '../app/dom';
 import { state, unsavedElsewhere, studioUnsaved } from '../app/state';
 import { Calc, show, FILL, typedCommas, typedHere, chartText, chartNum, addr, colName, colIndex, sheetRef, formulaSteps, Err, literal, parseRef, type Val } from './formula';
-import { newSheet, tableSheet, sheetName, key, unkey, isLive, lineMoves, type FilterCond, used, parseDelimited, shiftRefs, shiftFormula, moveRefs, renameSheet, sheetNameProblem, toDelimited, readXlsx, writeNotes, writeXlsx, bookToJson, bookFromJson, readNotes, MAX_SHEETS, type Sheet, type Style, type Edge } from './sheet-io';
+import { newSheet, tableSheet, sheetName, key, unkey, isLive, lineMoves, type LineMove, type FilterCond, used, parseDelimited, shiftRefs, shiftFormula, moveRefs, renameSheet, sheetNameProblem, toDelimited, readXlsx, writeNotes, writeXlsx, bookToJson, bookFromJson, readNotes, MAX_SHEETS, type Sheet, type Style, type Edge } from './sheet-io';
 import { currentProject, keepWorkbook, noteShift, forgetShifts, type Workbook } from '../project/project';
 import { Stamper } from '../tools/_text';
 import { missingSentence } from '../text/line';
@@ -148,6 +148,8 @@ export function openSheet(file?: { name: string; bytes: Uint8Array }, wb?: Workb
   const wbId = wb?.id ?? `W${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
   // rows or columns moved in an earlier window that was closed without keeping do not apply to this copy
   forgetShifts(wbId);
+  /* each sheet's row and column moves when the workbook was last kept in the project (or opened) */
+  const keptMoves = new Map<string, LineMove[]>();
   const inProject = () => !!currentProject()?.books.some(b => b.id === wbId);
   if (file) {
     try {
@@ -1849,8 +1851,6 @@ export function openSheet(file?: { name: string; bytes: Uint8Array }, wb?: Workb
       });
       if (!o.sparks.length) delete o.sparks;
     }
-    // live items in the documents follow the move once this workbook is kept in the project
-    noteShift(wbId, { sheetId: s.id, sheet: s.name, row: isRow, at, d: d as 1 | -1 });
     // merged cells move with it (one left with a single cell is no merge)
     // conditional formatting and data validation: their cells move, and their formulas follow the cells they name
     const fixF = <T extends { f?: string[] }>(r: T): T => (r.f ? { ...r, f: r.f.map(f => fix(`=${f}`, s.name).slice(1)) } : r);
@@ -2052,11 +2052,22 @@ export function openSheet(file?: { name: string; bytes: Uint8Array }, wb?: Workb
       });
     });
   }
+  /** Live items in the documents follow the rows and columns put in and taken out since the workbook was last kept. What
+   *  was undone since is not among the sheets' moves any more; moves undone after they were kept are taken back. */
+  function noteMoves() {
+    forgetShifts(wbId);
+    for (const s of book) {
+      const k = s.id ?? s.name, was = keptMoves.get(k) ?? [], now = lineMoves(s.moves);
+      let same = 0; while (same < was.length && same < now.length && was[same].row === now[same].row && was[same].at === now[same].at && was[same].d === now[same].d) same++;
+      for (const m of [...was.slice(same).reverse().map(m => ({ ...m, d: -m.d as 1 | -1 })), ...now.slice(same)]) noteShift(wbId, { sheetId: s.id, sheet: s.name, row: m.row, at: m.at, d: m.d });
+      keptMoves.set(k, now);
+    }
+  }
   /** Saves the workbook in the kind chosen in the Save as menu (see saveMenu). */
   async function saveAs(k: string): Promise<boolean> {
     calc.reset();
     if (k === 'xlsx' && !(await okToSaveSheet(book.find(s => s.lost?.length)?.lost, file?.name ?? `${name}.xlsx`))) return false;
-    if (k === 'project') { const was = dirty; dirty = false; let n: number; try { n = await keepWorkbook({ id: wbId, name, book: bookFromJson(bookToJson(book)) }); } catch (e) { notSaved(was); throw e; } savedBytes = null; inFile = true; markSaved(); toast(n ? tn(n, 'Kept in project {project}. {n} live item in your documents can take the new values: the bar at the top asks. Save the project from its menu at the top.', 'Kept in project {project}. {n} live items in your documents can take the new values: the bar at the top asks. Save the project from its menu at the top.', { project: currentProject()!.name }) : t('Kept in project {project}. Save the project from its menu at the top.', { project: currentProject()!.name })); return true; }
+    if (k === 'project') { const was = dirty; dirty = false; let n: number; try { noteMoves(); n = await keepWorkbook({ id: wbId, name, book: bookFromJson(bookToJson(book)) }); } catch (e) { notSaved(was); throw e; } savedBytes = null; inFile = true; markSaved(); toast(n ? tn(n, 'Kept in project {project}. {n} live item in your documents can take the new values: the bar at the top asks. Save the project from its menu at the top.', 'Kept in project {project}. {n} live items in your documents can take the new values: the bar at the top asks. Save the project from its menu at the top.', { project: currentProject()!.name }) : t('Kept in project {project}. Save the project from its menu at the top.', { project: currentProject()!.name })); return true; }
     // the desktop app asks where each file goes, as Save as PDF does (PB-R1-004); a browser downloads it
     let where: string | null = null, savedKind: string = k;
     const nameFor = (x: string) => x === 'csv' ? `${name}${book.length > 1 ? `-${sheet().name}` : ''}.csv` : `${name}.${x}`;

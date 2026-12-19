@@ -5,7 +5,9 @@
 // relationships and content types kept consistent. In Excel, a cell that was not changed keeps its exact original
 // XML, so its borders, number formats and rich text stay as Excel wrote them.
 import { setSmartWords } from './smartart';
-import { addInto, around, bodyBlocks, blocksOf, childrenOf, floatBack, joinParas, listBack } from './docx-keep';
+import { addInto, around, bodyBlocks, blocksOf, childrenOf, floatBack, joinParas, listBack, parasIn, plainText } from './docx-keep';
+import { inlineBack } from './docx-inline';
+import { docxToHtml, htmlToDocx } from './docx-io';
 import { showIn } from './pptx-timing';
 import { keepOwnShapes, ownLooks } from './pptx-keep';
 import { readSources } from './sources';
@@ -468,10 +470,34 @@ export function mergeDocx(original: Uint8Array, fresh: Uint8Array, keep: Record<
   /* a paragraph joined here into the one before it (no longer marked anywhere, its text in the joined one): what it
      held that Write does not show goes into the joined one */
   const textIn = (x: string) => [...x.matchAll(/<w:t\b[^>]*>([^<]*)<\/w:t>/g)].map(m => m[1]).join('');
+  /* the file read and written with nothing changed, worked out only when a paragraph was changed: each of Word's
+     paragraphs with how it is written then */
+  let wasRead: { of: Map<string, string>; key: (x: string) => string } | null = null;
+  /* a piece of XML with what its numbers stand for: a link's address, a picture's size and content */
+  const keyed = (at: Parts, list: Rel[], base: string) => (x: string) => x
+    .replace(/\b(r:(?:id|embed|link))="([^"]+)"/g, (_w, a: string, id: string) => { const r = list.find(q => q.id === id), b = r && r.mode !== 'External' ? at[resolve(base, r.target)] : undefined; return `${a}="${!r ? '' : r.mode === 'External' ? r.target : b ? `${b.length}.${b.reduce((h, v) => (Math.imul(h, 31) + v) | 0, 0)}` : ''}"`; })
+    .replace(/<w:id w:val="[^"]*"\/>|<!--PBF:[\d.]+-->/g, '').replace(/(<(?:wp:docPr|pic:cNvPr)\b)[^>]*?(\/?>)/g, '$1$2');
+  const inline = (made: string, orig: string): string => {
+    if (!wasRead) {
+      const of = new Map<string, string>(); let key = (x: string) => x;
+      try {
+        const d = docxToHtml(original), p = d.page;
+        const Z = safeUnzip(htmlToDocx(d.html, { w: p.w, h: p.h, margin: p.margin, sides: p.sides, numbers: p.numbers, notes: p.notes, track: p.track, comments: p.comments, sects: p.sects, styles: p.styles, sources: p.sources, lang: p.lang }, '', { keep: true, rewrite: true, ...(d.bases ? { bases: d.bases } : {}) }));
+        for (const m of txt(Z, 'word/document.xml').matchAll(/<!--PBX:([\d-]+)-->([\s\S]*?)<!--\/PBX-->/g)) {
+          const a = parasIn(blocksOf(oBlocks, m[1]) ?? ''), b = parasIn(m[2]);
+          if (a.length === b.length) a.forEach((o, i) => of.set(o, b[i]));
+        }
+        key = keyed(Z, rels(txt(Z, 'word/_rels/document.xml.rels')), 'word/document.xml');
+      } catch { /* a file that cannot be read again: the paragraphs are as written */ }
+      wasRead = { of, key };
+    }
+    const was = wasRead.of.get(orig);
+    return was ? inlineBack(made, was, orig, keyed(out, keepRels, main), wasRead.key, plainText) : made;
+  };
   body = body.replace(/<!--PBX:([\d-]+)-->([\s\S]*?)<!--\/PBX-->/g, (_m, at: string, made: string) => {
     try {
       /* a list changed here: what floats beside its items goes back to them */
-      if (at.includes('-')) { const [a, b] = at.split('-').map(Number); return listBack(made, oBlocks.slice(a, b + 1), { same: sameImage, shows }); }
+      if (at.includes('-')) { const [a, b] = at.split('-').map(Number); return listBack(made, oBlocks.slice(a, b + 1), { same: sameImage, shows, inline }); }
       let orig = oBlocks[Number(at)];
       if (orig && /^<w:p\b/.test(orig)) {
         const joined = [orig], now = textIn(made);
@@ -481,7 +507,7 @@ export function mergeDocx(original: Uint8Array, fresh: Uint8Array, keep: Record<
         }
         orig = joinParas(joined);
       }
-      return around(made, orig, { same: sameImage, shows });
+      return around(made, orig, { same: sameImage, shows, inline });
     } catch { return made; }
   });
   body = body.replace(/<!--PBF:[\d.]+-->/g, '');

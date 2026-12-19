@@ -2,10 +2,9 @@
 // into text (a <span data-live> in a Write document, a slide's text box or a web page), and the waiting updates of
 // those, which change nothing until approved. The live values placed as items of a page (Draw, a slide) are the
 // project's own Live Bricks and are updated through Inspect ▸ Sources like any other.
-import { controller } from './state';
 import { liveInHtml, setLiveInHtml } from '../project/live-text';
 import { drawings } from '../draw/store';
-import { currentProject, keepWorkbook, liveNext } from '../project/project';
+import { currentProject, keepWorkbook, liveNext, projectDocs } from '../project/project';
 import { FUSION_BOOK, FUSED_SHEET, isFusion, newFusionId, fuseBook, parseLive, liveSpan, fusedValues } from '../inspect/fusion';
 import type { LiveRef } from '../draw/model';
 import { t } from '../i18n/i18n';
@@ -47,7 +46,7 @@ export interface SpanChange extends SpanAt { now: string }
 export async function spanReview(): Promise<{ changes: SpanChange[]; missing: SpanAt[] }> {
   const changes: SpanChange[] = [], missing: SpanAt[] = [];
   const cache = new Map<string, string | null>();
-  for (const d of controller.list()) for (const [page, p] of drawings.allPages(d.id)) for (const f of p.frames) {
+  for (const d of projectDocs()) for (const [page, p] of drawings.allPages(d.id)) for (const f of p.frames) {
     for (const x of liveInHtml(f.html)) {
       if (x.chart) continue;
       if (!cache.has(x.attr)) cache.set(x.attr, await nowOf(x.attr));
@@ -63,7 +62,10 @@ export const spanChanges = async () => (await spanReview()).changes;
  *  place that says something else by now, or whose source has changed again, is left and counted (left). */
 export async function applySpans(list: SpanChange[]): Promise<{ n: number; steps: string[]; left: number }> {
   const cache = new Map<string, string | null>(), by = new Map<string, SpanChange[]>();
+  /* (a document that has left the project since, or belongs to another one, is not changed) */
+  const mine = new Set(projectDocs().map(d => d.id));
   for (const c of list) {
+    if (!mine.has(c.docId)) continue;
     if (!cache.has(c.attr)) cache.set(c.attr, await nowOf(c.attr));
     if (cache.get(c.attr) !== c.now) continue;
     const k = `${c.docId}\u0001${c.page}`; by.set(k, [...(by.get(k) ?? []), c]);
