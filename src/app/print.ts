@@ -10,7 +10,7 @@ import { state, controller, renderer } from './state';
 import { drawings } from '../draw/store';
 import { toast, esc, download } from './dom';
 import { isTauri } from './native';
-import { chosenPages, perLabelSheet, layoutSheets, paperUse, duplexFor, marginOn, ONE_SIDED, areaFromDrag, fitToPrinter, PAPERS, PHOTOS, LABELS, MARGIN, type PrintOpts, type Sheet, type Handling, type Paper, type PaintKind, type Cell } from './print-layout';
+import { chosenPages, perLabelSheet, layoutSheets, paperUse, duplexFor, marginOn, ONE_SIDED, areaFromDrag, textOver, fitToPrinter, PAPERS, PHOTOS, LABELS, MARGIN, type PrintOpts, type Sheet, type Handling, type Paper, type PaintKind, type Cell } from './print-layout';
 import type { PDFDocument } from 'pdf-lib';
 import type { NativePrinter } from '../print/native';
 import type { Finding } from '../print/doctor';
@@ -325,7 +325,7 @@ async function studio(job: Job, start?: Partial<PrintOpts>) {
   };
 
   // ---------------------------------------------------------------- the print-ready PDF, kept between previews
-  const { printSource, buildPrintPdf, canWrite } = await import('../print/build');
+  const { printSource, buildPrintPdf, canWrite, smallestLine } = await import('../print/build');
   const sources = new Map<string, Promise<PDFDocument>>();
   let colourless: Uint8Array | null = null;
   const sourceFor = async () => {
@@ -635,15 +635,21 @@ async function studio(job: Job, start?: Partial<PrintOpts>) {
   const textCheck = async () => {
     const typed = [o.header ?? '', o.footer ?? '', o.watermark ?? ''];
     const words = [...typed, typed.some(s => s.includes('{file}')) ? job.name : ''].map(s => s.replace(/\{(sheet|sheets|page|date|file)\}/g, '')).filter(s => s.trim());
-    /* checked again only when the words changed, not on every other setting */
-    if (words.join('\n') === textSeen) return;
-    textSeen = words.join('\n');
+    const over = sheets.length > 0 && textOver(sheets, o), wide = Math.min(...sheets.map(s => s.w));
+    /* checked again only when the words, or what they are written on, changed, not on every other setting */
+    const now = [...words, over, wide].join('\n');
+    if (now === textSeen) return;
+    textSeen = now;
     const me = ++textRun;
     let lost = false;
     for (const s of words) if (!await canWrite(s)) { lost = true; break; }
+    const tiny = sheets.length > 0 && (await smallestLine(sheets, o, job.name)) < 5;
     if (me !== textRun) return;
-    $('.ptextq').hidden = !lost;
-    $('.ptextq').textContent = t('Some letters in the header, footer or watermark have no font here, so they print as question marks.');
+    const say = [lost ? t('Some letters in the header, footer or watermark have no font here, so they print as question marks.') : '',
+      tiny ? t('The header or footer is too long for this paper, so it prints very small. Shorten it to read it.') : '',
+      over ? t('The header or footer prints over the page. Choose Fit, or larger paper, to keep them apart.') : ''].filter(Boolean);
+    $('.ptextq').hidden = !say.length;
+    $('.ptextq').textContent = say.join(' ');
   };
 
   // ---------------------------------------------------------------- update everything from the controls

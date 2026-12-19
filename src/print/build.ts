@@ -5,6 +5,8 @@
 import { PDFDocument, PDFName, StandardFonts, BlendMode, rgb, degrees, pushGraphicsState, popGraphicsState, rectangle, clip, endPath, type PDFFont, type PDFPage, type PDFEmbeddedPage } from 'pdf-lib';
 import type { PrintOpts, Sheet, Cell, Paint } from '../app/print-layout';
 import { flattenForPrint } from './annots';
+import { carryLayers } from '../core/carry';
+import { refreshFields } from '../core/form-flatten';
 import { markColour } from '../ui/marks';
 
 const INK = rgb(0, 0, 0), SOFT = rgb(0.55, 0.55, 0.55), LIGHT = rgb(0.78, 0.78, 0.78);
@@ -18,6 +20,7 @@ const latin = (s: string) => !/[^\x20-\x7E\xA0-\xFF]/.test(s);
  *  previews so turning a setting does not read the whole file again. */
 export async function printSource(bytes: Uint8Array, pages: number[], markups: boolean): Promise<PDFDocument> {
   const doc = await PDFDocument.load(bytes, { updateMetadata: false, ignoreEncryption: true });
+  await refreshFields(doc);
   flattenForPrint(doc, pages, markups);
   // a page with nothing drawn on it has no content at all, which cannot be placed: it gets an empty one
   for (const p of doc.getPages()) if (!p.node.Contents()) p.node.set(PDFName.of('Contents'), doc.context.register(doc.context.stream('')));
@@ -69,6 +72,8 @@ export async function buildPrintPdf(src: PDFDocument, sheets: Sheet[], o: PrintO
   const srcPages = src.getPages(), used = [...new Set(list.flatMap(s => s.cells.map(c => c.i)))].filter(i => srcPages[i]);
   const boxes = used.map(i => shownBox(srcPages[i]));
   const embedded = new Map<number, PDFEmbeddedPage>((await out.embedPages(used.map(i => srcPages[i]), boxes)).map((e, k) => [used[k], e]));
+  // layers that do not print stay hidden
+  carryLayers(src, out, true);
   const rot = new Map(used.map(i => [i, quarterTurns(srcPages[i].getRotation().angle)]));
   const font = await out.embedFont(StandardFonts.Helvetica), bold = await out.embedFont(StandardFonts.HelveticaBold);
   const date = (info.date ?? new Date()).toLocaleDateString();
@@ -117,7 +122,7 @@ function marks(page: PDFPage, sh: Sheet, o: PrintOpts, font: PDFFont, bold: PDFF
   }
   if (o.handling === 'booklet' && o.cutGuides) page.drawLine({ start: { x: sh.w / 2, y: 4 }, end: { x: sh.w / 2, y: 16 }, thickness: 0.4, color: SOFT, dashArray: [2, 2] });
   if (x?.tile) {
-    const t = x.tile, c = sh.cells[0], cl = c.clip!, ov = Math.max(0, o.overlap ?? 18);
+    const t = x.tile, c = sh.cells[0], cl = c.clip!, ov = t.ov ?? Math.max(0, o.overlap ?? 18);
     const name = `${rowName(t.row)}${t.col + 1}`;
     // cut along the dashed line on the left and top, then lay the sheet over its neighbour up to that line
     if (o.cutGuides !== false) {
@@ -125,7 +130,7 @@ function marks(page: PDFPage, sh: Sheet, o: PrintOpts, font: PDFFont, bold: PDFF
       if (t.row > 0) page.drawLine({ start: { x: cl.x - 6, y: top(cl.y + ov) }, end: { x: cl.x + cl.w + 6, y: top(cl.y + ov) }, thickness: 0.4, color: SOFT, dashArray: [4, 3] });
     }
     if (o.tileLabels !== false) {
-      const s = `${name}  ·  row ${t.row + 1} of ${t.rows}, column ${t.col + 1} of ${t.cols}  ·  page ${t.page + 1}${t.col > 0 || t.row > 0 ? '  ·  cut on the dashed line' : ''}`;
+      const s = `${name}  ·  row ${t.row + 1} of ${t.rows}, column ${t.col + 1} of ${t.cols}  ·  page ${t.page + 1}${o.cutGuides !== false && (t.col > 0 || t.row > 0) ? '  ·  cut on the dashed line' : ''}`;
       page.drawText(plain(s), { x: cl.x, y: Math.max(4, top(cl.y + cl.h) - 11), size: 7, font, color: SOFT });
     }
   }
@@ -157,7 +162,10 @@ function ruler(page: PDFPage, sh: Sheet, font: PDFFont) {
     for (let k = 0; k <= n; k++) page.drawLine({ start: { x: x + k * step, y }, end: { x: x + k * step, y: y + tall(k) }, thickness: 0.3, color: INK });
     page.drawText(label, { x: x + len + 6, y: y - 1, size: 6.5, font, color: SOFT });
   };
-  bar(x0, 100 * mm, mm, k => (k % 10 === 0 ? 7 : k % 5 === 0 ? 4.5 : 2.5), 100, '10 cm');
+  /* narrow paper gets a shorter one, which says how long it is */
+  const cm = [10, 8, 5, 4, 3, 2, 1].find(n => x0 + n * 10 * mm + 6 + font.widthOfTextAtSize(`${n} cm`, 6.5) + 6 <= sh.w);
+  if (!cm) return;
+  bar(x0, cm * 10 * mm, mm, k => (k % 10 === 0 ? 7 : k % 5 === 0 ? 4.5 : 2.5), cm * 10, `${cm} cm`);
   const x1 = x0 + 100 * mm + 44;
   if (x1 + 4 * 72 + 120 < sh.w) bar(x1, 4 * 72, 9, k => (k % 8 === 0 ? 7 : k % 4 === 0 ? 4.5 : 2.5), 32, '4 in  ·  measure both: if they are off, the printer scaled the page');
 }
@@ -184,17 +192,33 @@ export async function canWrite(s: string, bold = false): Promise<boolean> {
 }
 const hex = (c: readonly number[]) => `#${c.map(v => Math.round(v * 255).toString(16).padStart(2, '0')).join('')}`;
 
+/** The size a header or footer is written at: 8 pt, or what fits the sheet. `at8`: its width at 8 pt. */
+export const lineSize = (at8: number, sheet: number) => Math.min(8, (8 * (sheet - 12)) / Math.max(1, at8));
+/** The smallest size a header or footer of these sheets is written at (measured as it is drawn). */
+export async function smallestLine(sheets: Sheet[], o: PrintOpts, name: string): Promise<number> {
+  const doc = await PDFDocument.create(), font = await doc.embedFont(StandardFonts.Helvetica), W = Math.min(...sheets.map(s => s.w));
+  let least = 8;
+  for (const t of [o.header ?? '', o.footer ?? '']) {
+    if (!t.trim()) continue;
+    const s = fill(t, { sheet: sheets.length, sheets: sheets.length, page: 1, date: new Date().toLocaleDateString(), file: name }).slice(0, 2000);
+    const at8 = latin(s) || !(await canWrite(s)) ? font.widthOfTextAtSize(plain(s), 8) : await (await unicodeWriter(doc)).stamper.width(s, 8);
+    least = Math.min(least, lineSize(at8, W));
+  }
+  return least;
+}
+
 async function texts(page: PDFPage, sh: Sheet, o: PrintOpts, font: PDFFont, bold: PDFFont, v: Vars, uni: Unicode | null) {
   const put = async (t: string, top: number) => {
-    const s = fill(t, v).slice(0, 200);
+    const s = fill(t, v).slice(0, 2000);
     if (!s.trim()) return;
+    // a line longer than the sheet is written smaller, so none of it is cut at the paper's edge (the window says when
+    // it is too small to read)
     if (uni && !latin(s) && await uni.can(s, false)) {
       // top: the line's middle, from the sheet's top
-      await uni.stamper.draw(page, [{ s, x: sh.w / 2, y: top, size: 8, color: hex([0.55, 0.55, 0.55]), anchor: 'middle' }]);
+      await uni.stamper.draw(page, [{ s, x: sh.w / 2, y: top, size: lineSize(await uni.stamper.width(s, 8), sh.w), color: hex([0.55, 0.55, 0.55]), anchor: 'middle' }]);
       return;
     }
-    // a line longer than the sheet is written smaller, so it is never cut at the paper's edge
-    const p = plain(s), size = Math.max(4, Math.min(8, (8 * (sh.w - 12)) / Math.max(1, font.widthOfTextAtSize(p, 8)))), w = font.widthOfTextAtSize(p, size);
+    const p = plain(s), size = lineSize(font.widthOfTextAtSize(p, 8), sh.w), w = font.widthOfTextAtSize(p, size);
     page.drawText(p, { x: Math.max(6, (sh.w - w) / 2), y: sh.h - top - size * 0.35, size, font, color: SOFT });
   };
   if (o.header) await put(o.header, 9.2);

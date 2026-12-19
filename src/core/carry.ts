@@ -442,7 +442,9 @@ export function carryDests(src: PDFDocument, out: PDFDocument, to: (srcIndex: nu
 /** The layers (optional content) of the copied pages keep the source's hidden ones hidden: pdf-lib copies the
  *  layers with the pages but not the file's list of them, and a reader shows every layer of a file with no list. Each
  *  copied layer not yet listed in `out` is listed, hidden when a source layer of that name is hidden. */
-export function carryLayers(src: PDFDocument, out: PDFDocument) {
+/** (`paper`: the copy is for printing, so a layer that says whether it prints goes by that, and the printout shows the
+ *  same on any reader.) */
+export function carryLayers(src: PDFDocument, out: PDFDocument, paper = false) {
   const so = src.catalog.lookup(PDFName.of('OCProperties'));
   if (!(so instanceof PDFDict)) return;
   const sd = so.lookup(PDFName.of('D')), all = so.lookup(PDFName.of('OCGs'));
@@ -451,6 +453,11 @@ export function carryLayers(src: PDFDocument, out: PDFDocument) {
   const baseOff = sd instanceof PDFDict && sd.get(PDFName.of('BaseState'))?.toString() === '/OFF';
   const on = new Set(listed(sd instanceof PDFDict ? sd.lookup(PDFName.of('ON')) : undefined));
   const off = new Set(baseOff ? listed(all).filter(g => !on.has(g)) : listed(sd instanceof PDFDict ? sd.lookup(PDFName.of('OFF')) : undefined));
+  if (paper) for (const g of listed(all)) {
+    const use = g instanceof PDFDict ? g.lookup(PDFName.of('Usage')) : undefined, pr = use instanceof PDFDict ? use.lookup(PDFName.of('Print')) : undefined;
+    const state = pr instanceof PDFDict ? pr.get(PDFName.of('PrintState'))?.toString() : undefined;
+    if (state === '/OFF') off.add(g); else if (state === '/ON') off.delete(g);
+  }
   const hidden = new Set([...off].map(nameOf));
   const ctx = out.context;
   let oc = out.catalog.lookup(PDFName.of('OCProperties'));
@@ -460,6 +467,7 @@ export function carryLayers(src: PDFDocument, out: PDFDocument) {
   for (const [ref, obj] of ctx.enumerateIndirectObjects()) {
     if (!(obj instanceof PDFDict) || obj.get(PDFName.of('Type'))?.toString() !== '/OCG' || have.has(ref.toString())) continue;
     add.push(ref);
+    if (paper) obj.delete(PDFName.of('Usage'));
     if (hidden.has(nameOf(obj))) hide.push(ref);
   }
   if (!add.length) return;
