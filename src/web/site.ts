@@ -6,7 +6,7 @@
 // in the PC's own browser, or (in the browser version) in a new tab, walled off from PDFBrick (its scripts do not run).
 import { BASE_CSS, LOOK, sectionsCss, sections, LAYOUTS, withLook, type Look } from './sections';
 import { parse, type DefaultTreeAdapterMap } from 'parse5';
-import { Assets, withFiles, join, local } from './assets';
+import { Assets, withFiles, join, local, joinSrcset, splitSrcset, viewOf } from './assets';
 import type { Web } from './brickweb/edit';
 
 export interface Site {
@@ -248,7 +248,7 @@ export const appFrame = (file: string, title: string, id: string) =>
  *  out (they cannot run there), and so is a refresh that would leave the page by itself. */
 export function standalone(s: Site, rel: string, a: Assets = assetsOf(s)): string {
   const html = textOf(s, rel) ?? '', edits: Edit[] = [];
-  const url = (u: string) => (local(u) ? a.url(join(u.trim().startsWith('/') ? '' : rel, u)) : null);
+  const url = (u: string) => { const d = local(u) ? a.url(join(rel, u)) : null; return d && d + viewOf(u); };
   for (const e of elements(html)) {
     const l = e.sourceCodeLocation!;
     if (e.tagName === 'script') { edits.push([l.startOffset, l.endOffset, '']); continue; }
@@ -265,7 +265,7 @@ export function standalone(s: Site, rel: string, a: Assets = assetsOf(s)): strin
     if (e.tagName === 'style') { const at = inner(e); if (at) edits.push([...at, withFiles(html.slice(...at), rel, a)]); continue; }
     for (const k of ['src', 'poster']) { const u = attr(e, k), d = u && url(u); if (d) edits.push(...setAttr(e, k, d)); }
     const set = attr(e, 'srcset');
-    if (set) edits.push(...setAttr(e, 'srcset', set.split(/,\s+/).map(part => { const [u, ...size] = part.trim().split(/\s+/), d = url(u); return [d ?? u, ...size].join(' '); }).join(', ')));
+    if (set) edits.push(...setAttr(e, 'srcset', joinSrcset(splitSrcset(set).map(x => ({ ...x, url: url(x.url) ?? x.url })))));
     const st = attr(e, 'style'); if (st && /url\(/i.test(st)) edits.push(...setAttr(e, 'style', withFiles(st, rel, a)));
   }
   return splice(html, edits);

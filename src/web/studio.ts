@@ -478,8 +478,10 @@ async function edit(el: HTMLElement, page: Page, ctx?: SiteCtx) {
     S!.put(site!, ctx!.rel, src); dirty = false;
     if (!S!.isDesktop()) {
       const { download } = await import('../app/dom');
+      /* (what is changed while the .zip is made is still to be saved) */
+      const sent = new Map([...site!.changed].map(p => [p, site!.files.get(p)]));
       download(`${site!.name.replace(/[\\/:*?"<>|]+/g, '-') || 'site'}.zip`, await S!.zipOf(site!), 'application/zip');
-      site!.changed.clear();
+      for (const [p, b] of sent) if (site!.files.get(p) === b) site!.changed.delete(p);
       toast(t('{name} was downloaded as a .zip. Unpack it to put the site online.', { name: site!.name }));
       return true;
     }
@@ -727,6 +729,8 @@ async function edit(el: HTMLElement, page: Page, ctx?: SiteCtx) {
     if (site) return saveSite(src);
     const bytes = new TextEncoder().encode(`${page.bom ? '﻿' : ''}${src}`);
     const native = await import('../app/native');
+    /* what is typed while the page is written is not in it: it makes the page unsaved again */
+    const was = dirty; dirty = false; let ok = false;
     try {
       if (!as && path && native.isTauri()) {
         try { stamp = await native.saveToPath(path, bytes, false, stamp); }
@@ -742,9 +746,9 @@ async function edit(el: HTMLElement, page: Page, ctx?: SiteCtx) {
         if (where !== 'download') { path = where; stamp = await native.fileStamp(where); }
         toast(where === 'download' ? t('{name} was downloaded.', { name }) : t('Saved {name}.', { name }));
       }
-    } catch (e) { toast(t('Not saved: {reason}', { reason: native.fromDesktop(e) }), 'bad'); return false; }
-    dirty = false;
-    return true;
+      ok = true;
+    } catch (e) { toast(t('Not saved: {reason}', { reason: native.fromDesktop(e) }), 'bad'); } finally { if (!ok) dirty = dirty || was; }
+    return ok;
   };
 
   const close = async (ask = true) => {

@@ -21,7 +21,7 @@ describe('one word changed in a paragraph', () => {
     expect(now).not.toBe(''); expect(rest(now)).toBe(rest(was)); expect(brokenPart(out, 'docx', o)).toBe(brokenPart(o, 'docx'));
   });
   it('WD-01, WD-02: live fields and a picture\'s description survive five saves', async () => {
-    const o = file('fields'); let cur = o;
+    const o = file('fields'); let cur: Uint8Array = o;
     for (let i = 0; i < 5; i++) cur = await save(cur, h => h.replaceAll(i ? `Step${i}` : 'Change', `Step${i + 1}`));
     for (const k of ['Field', 'Calc', 'Merge', 'Reference', 'Counter', 'Picture', 'WebLink', 'Control']) expect(rest(para(body(cur), `${k} Step5`))).toBe(rest(para(body(o), `${k} Change`)));
     expect(body(cur)).toMatch(/MERGEFIELD Customer/); expect(body(cur)).toMatch(/descr="Blue sample"/);

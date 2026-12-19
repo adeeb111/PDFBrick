@@ -9166,8 +9166,26 @@
   "Use {value} instead": "改用 {value}",
   "these amounts are in {list}: they cannot be added up without converting them": "这些金额的币种为 {list}：不换算就不能相加",
   "{currency} amounts add up to": "{currency} 金额合计",
-  "Page {pages} is nearly empty but has a mark on it, so it was kept.|Pages {pages} are nearly empty but have marks on them, so they were kept.": {"other": "第 {pages} 页几乎是空白的，但上面有标记，因此已保留。"},
-  "{n} field was left as it is: no font here can write its answer ({names}).|{n} fields were left as they are: no font here can write their answers ({names}).": {"other": "{n} 个字段保持原样：这里没有字体能写出其内容（{names}）。"},
+  "Page {pages} is nearly empty but has a mark on it, so it was kept.|Pages {pages} are nearly empty but have marks on them, so they were kept.": {
+    "other": "第 {pages} 页几乎是空白的，但上面有标记，因此已保留。"
+  },
+  "{n} field was left as it is: no font here can write its answer ({names}).|{n} fields were left as they are: no font here can write their answers ({names}).": {
+    "other": "{n} 个字段保持原样：这里没有字体能写出其内容（{names}）。"
+  },
   "The header or footer is too long for this paper, so it prints very small. Shorten it to read it.": "页眉或页脚对这种纸来说太长，会打印得很小。请缩短以便阅读。",
-  "The header or footer prints over the page. Choose Fit, or larger paper, to keep them apart.": "页眉或页脚会打印在页面内容上。请选择适合纸张或更大的纸，把它们分开。"
+  "The header or footer prints over the page. Choose Fit, or larger paper, to keep them apart.": "页眉或页脚会打印在页面内容上。请选择适合纸张或更大的纸，把它们分开。",
+  "An earlier save ended after the newer one, so the project file may hold older values. Save the project again.": "较早的一次保存在较新的保存之后才完成，项目文件中可能是旧值。请重新保存项目。",
+  "The copy of {name} is no longer there.": "{name} 的副本已不存在。",
+  "{n} document was restored only in part: some of its drawings could not be read. Its copy is kept until you save or close it.|{n} documents were restored only in part: some of their drawings could not be read. Their copies are kept until you save or close them.": {
+    "other": "{n} 个文档只恢复了一部分：其中一些绘图无法读取。在你保存或关闭之前，副本会一直保留。"
+  },
+  "{n} item changed again since this list was made, so it was left as it is. Look at the new value.|{n} items changed again since this list was made, so they were left as they are. Look at the new values.": {
+    "other": "自生成此列表后，{n} 个项目又有变化，因此保持原样。请查看新值。"
+  },
+  "{n} recovered copy could not be read just now. It is still offered: try again.|{n} recovered copies could not be read just now. They are still offered: try again.": {
+    "other": "{n} 个恢复的副本暂时无法读取。它们仍会提供：请重试。"
+  },
+  "{n} value inside text also has a newer value: approve it in Inspect ▸ Fusion.|{n} values inside text also have newer values: approve them in Inspect ▸ Fusion.": {
+    "other": "文本中的 {n} 个值也有更新的值：请在“检查 ▸ 融合”中批准。"
+  }
 }

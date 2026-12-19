@@ -9770,8 +9770,32 @@
   "Use {value} instead": "{value} ব্যবহার করুন",
   "these amounts are in {list}: they cannot be added up without converting them": "এই পরিমাণগুলো {list}-এ আছে: রূপান্তর না করে যোগ করা যায় না",
   "{currency} amounts add up to": "{currency} পরিমাণের যোগফল",
-  "Page {pages} is nearly empty but has a mark on it, so it was kept.|Pages {pages} are nearly empty but have marks on them, so they were kept.": {"one": "পৃষ্ঠা {pages} প্রায় ফাঁকা, কিন্তু এতে একটি দাগ আছে, তাই রাখা হয়েছে।", "other": "পৃষ্ঠা {pages} প্রায় ফাঁকা, কিন্তু সেগুলোতে দাগ আছে, তাই রাখা হয়েছে।"},
-  "{n} field was left as it is: no font here can write its answer ({names}).|{n} fields were left as they are: no font here can write their answers ({names}).": {"one": "{n}টি ঘর যেমন ছিল তেমনই রাখা হয়েছে: এখানকার কোনো ফন্ট এর উত্তর লিখতে পারে না ({names})।", "other": "{n}টি ঘর যেমন ছিল তেমনই রাখা হয়েছে: এখানকার কোনো ফন্ট সেগুলোর উত্তর লিখতে পারে না ({names})।"},
+  "Page {pages} is nearly empty but has a mark on it, so it was kept.|Pages {pages} are nearly empty but have marks on them, so they were kept.": {
+    "one": "পৃষ্ঠা {pages} প্রায় ফাঁকা, কিন্তু এতে একটি দাগ আছে, তাই রাখা হয়েছে।",
+    "other": "পৃষ্ঠা {pages} প্রায় ফাঁকা, কিন্তু সেগুলোতে দাগ আছে, তাই রাখা হয়েছে।"
+  },
+  "{n} field was left as it is: no font here can write its answer ({names}).|{n} fields were left as they are: no font here can write their answers ({names}).": {
+    "one": "{n}টি ঘর যেমন ছিল তেমনই রাখা হয়েছে: এখানকার কোনো ফন্ট এর উত্তর লিখতে পারে না ({names})।",
+    "other": "{n}টি ঘর যেমন ছিল তেমনই রাখা হয়েছে: এখানকার কোনো ফন্ট সেগুলোর উত্তর লিখতে পারে না ({names})।"
+  },
   "The header or footer is too long for this paper, so it prints very small. Shorten it to read it.": "হেডার বা ফুটার এই কাগজের জন্য বেশি লম্বা, তাই খুব ছোট ছাপা হবে। পড়ার মতো করতে ছোট করুন।",
-  "The header or footer prints over the page. Choose Fit, or larger paper, to keep them apart.": "হেডার বা ফুটার পৃষ্ঠার ওপরে ছাপা হবে। আলাদা রাখতে মাপমতো বা বড় কাগজ বেছে নিন।"
+  "The header or footer prints over the page. Choose Fit, or larger paper, to keep them apart.": "হেডার বা ফুটার পৃষ্ঠার ওপরে ছাপা হবে। আলাদা রাখতে মাপমতো বা বড় কাগজ বেছে নিন।",
+  "An earlier save ended after the newer one, so the project file may hold older values. Save the project again.": "আগের একটি সেভ নতুনটির পরে শেষ হয়েছে, তাই প্রজেক্ট ফাইলে পুরোনো মান থাকতে পারে। প্রজেক্টটি আবার সেভ করুন।",
+  "The copy of {name} is no longer there.": "{name}-এর কপিটি আর নেই।",
+  "{n} document was restored only in part: some of its drawings could not be read. Its copy is kept until you save or close it.|{n} documents were restored only in part: some of their drawings could not be read. Their copies are kept until you save or close them.": {
+    "one": "{n}টি ডকুমেন্ট শুধু আংশিক ফেরানো গেছে: কিছু ড্রয়িং পড়া যায়নি। সেভ বা বন্ধ না করা পর্যন্ত কপি রাখা থাকবে।",
+    "other": "{n}টি ডকুমেন্ট শুধু আংশিক ফেরানো গেছে: কিছু ড্রয়িং পড়া যায়নি। সেভ বা বন্ধ না করা পর্যন্ত কপি রাখা থাকবে।"
+  },
+  "{n} item changed again since this list was made, so it was left as it is. Look at the new value.|{n} items changed again since this list was made, so they were left as they are. Look at the new values.": {
+    "one": "এই তালিকা তৈরির পর {n}টি আইটেম আবার বদলেছে, তাই যেমন ছিল তেমনই রাখা হয়েছে। নতুন মান দেখুন।",
+    "other": "এই তালিকা তৈরির পর {n}টি আইটেম আবার বদলেছে, তাই যেমন ছিল তেমনই রাখা হয়েছে। নতুন মান দেখুন।"
+  },
+  "{n} recovered copy could not be read just now. It is still offered: try again.|{n} recovered copies could not be read just now. They are still offered: try again.": {
+    "one": "{n}টি উদ্ধার করা কপি এখন পড়া যায়নি। এখনো দেওয়া আছে: আবার চেষ্টা করুন।",
+    "other": "{n}টি উদ্ধার করা কপি এখন পড়া যায়নি। এখনো দেওয়া আছে: আবার চেষ্টা করুন।"
+  },
+  "{n} value inside text also has a newer value: approve it in Inspect ▸ Fusion.|{n} values inside text also have newer values: approve them in Inspect ▸ Fusion.": {
+    "one": "লেখার ভেতরের {n}টি মানেরও নতুন মান আছে: Inspect ▸ Fusion-এ অনুমোদন করুন।",
+    "other": "লেখার ভেতরের {n}টি মানেরও নতুন মান আছে: Inspect ▸ Fusion-এ অনুমোদন করুন।"
+  }
 }

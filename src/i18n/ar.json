@@ -12186,8 +12186,56 @@
   "Use {value} instead": "استخدم {value} بدلاً من ذلك",
   "these amounts are in {list}: they cannot be added up without converting them": "هذه المبالغ بعملات {list}: لا يمكن جمعها دون تحويلها",
   "{currency} amounts add up to": "مجموع المبالغ بعملة {currency}",
-  "Page {pages} is nearly empty but has a mark on it, so it was kept.|Pages {pages} are nearly empty but have marks on them, so they were kept.": {"zero": "لم تُبقَ أي صفحة {pages}.", "one": "الصفحة {pages} شبه فارغة لكن عليها علامة، لذلك أُبقيت.", "two": "الصفحتان {pages} شبه فارغتين لكن عليهما علامات، لذلك أُبقيتا.", "few": "الصفحات {pages} شبه فارغة لكن عليها علامات، لذلك أُبقيت.", "many": "الصفحات {pages} شبه فارغة لكن عليها علامات، لذلك أُبقيت.", "other": "الصفحات {pages} شبه فارغة لكن عليها علامات، لذلك أُبقيت."},
-  "{n} field was left as it is: no font here can write its answer ({names}).|{n} fields were left as they are: no font here can write their answers ({names}).": {"zero": "لم يُترك أي حقل ({names}، {n}).", "one": "تُرك حقل واحد ({n}) كما هو: لا يوجد هنا خط يكتب إجابته ({names}).", "two": "تُرك حقلان ({n}) كما هما: لا يوجد هنا خط يكتب إجابتيهما ({names}).", "few": "تُركت {n} حقول كما هي: لا يوجد هنا خط يكتب إجاباتها ({names}).", "many": "تُرك {n} حقلاً كما هو: لا يوجد هنا خط يكتب إجاباتها ({names}).", "other": "تُرك {n} حقل كما هو: لا يوجد هنا خط يكتب إجاباتها ({names})."},
+  "Page {pages} is nearly empty but has a mark on it, so it was kept.|Pages {pages} are nearly empty but have marks on them, so they were kept.": {
+    "zero": "لم تُبقَ أي صفحة {pages}.",
+    "one": "الصفحة {pages} شبه فارغة لكن عليها علامة، لذلك أُبقيت.",
+    "two": "الصفحتان {pages} شبه فارغتين لكن عليهما علامات، لذلك أُبقيتا.",
+    "few": "الصفحات {pages} شبه فارغة لكن عليها علامات، لذلك أُبقيت.",
+    "many": "الصفحات {pages} شبه فارغة لكن عليها علامات، لذلك أُبقيت.",
+    "other": "الصفحات {pages} شبه فارغة لكن عليها علامات، لذلك أُبقيت."
+  },
+  "{n} field was left as it is: no font here can write its answer ({names}).|{n} fields were left as they are: no font here can write their answers ({names}).": {
+    "zero": "لم يُترك أي حقل ({names}، {n}).",
+    "one": "تُرك حقل واحد ({n}) كما هو: لا يوجد هنا خط يكتب إجابته ({names}).",
+    "two": "تُرك حقلان ({n}) كما هما: لا يوجد هنا خط يكتب إجابتيهما ({names}).",
+    "few": "تُركت {n} حقول كما هي: لا يوجد هنا خط يكتب إجاباتها ({names}).",
+    "many": "تُرك {n} حقلاً كما هو: لا يوجد هنا خط يكتب إجاباتها ({names}).",
+    "other": "تُرك {n} حقل كما هو: لا يوجد هنا خط يكتب إجاباتها ({names})."
+  },
   "The header or footer is too long for this paper, so it prints very small. Shorten it to read it.": "الترويسة أو التذييل أطول من أن يتسع له هذا الورق، لذلك يُطبع صغيراً جداً. اختصره ليصبح مقروءاً.",
-  "The header or footer prints over the page. Choose Fit, or larger paper, to keep them apart.": "تُطبع الترويسة أو التذييل فوق الصفحة. اختر الملاءمة أو ورقاً أكبر للفصل بينهما."
+  "The header or footer prints over the page. Choose Fit, or larger paper, to keep them apart.": "تُطبع الترويسة أو التذييل فوق الصفحة. اختر الملاءمة أو ورقاً أكبر للفصل بينهما.",
+  "An earlier save ended after the newer one, so the project file may hold older values. Save the project again.": "انتهى حفظ أقدم بعد الحفظ الأحدث، لذا قد يحتوي ملف المشروع على قيم أقدم. احفظ المشروع مرة أخرى.",
+  "The copy of {name} is no longer there.": "نسخة {name} لم تعد موجودة.",
+  "{n} document was restored only in part: some of its drawings could not be read. Its copy is kept until you save or close it.|{n} documents were restored only in part: some of their drawings could not be read. Their copies are kept until you save or close them.": {
+    "zero": "استُعيد {n} مستند جزئيًا فقط: تعذّرت قراءة بعض الرسومات. تبقى النسخ محفوظة حتى الحفظ أو الإغلاق.",
+    "one": "استُعيد مستند واحد ({n}) جزئيًا فقط: تعذّرت قراءة بعض رسوماته. تبقى نسخته محفوظة حتى تحفظه أو تغلقه.",
+    "two": "استُعيد مستندان ({n}) جزئيًا فقط: تعذّرت قراءة بعض رسوماتهما. تبقى نسختاهما محفوظتين حتى تحفظهما أو تغلقهما.",
+    "few": "استُعيدت {n} مستندات جزئيًا فقط: تعذّرت قراءة بعض رسوماتها. تبقى نسخها محفوظة حتى تحفظها أو تغلقها.",
+    "many": "استُعيد {n} مستند جزئيًا فقط: تعذّرت قراءة بعض الرسومات. تبقى النسخ محفوظة حتى الحفظ أو الإغلاق.",
+    "other": "استُعيد {n} مستند جزئيًا فقط: تعذّرت قراءة بعض الرسومات. تبقى النسخ محفوظة حتى الحفظ أو الإغلاق."
+  },
+  "{n} item changed again since this list was made, so it was left as it is. Look at the new value.|{n} items changed again since this list was made, so they were left as they are. Look at the new values.": {
+    "zero": "تغيّر {n} عنصر مرة أخرى منذ إعداد هذه القائمة، فتُرك كما هو. راجع القيم الجديدة.",
+    "one": "تغيّر عنصر واحد ({n}) مرة أخرى منذ إعداد هذه القائمة، فتُرك كما هو. راجع القيمة الجديدة.",
+    "two": "تغيّر عنصران ({n}) مرة أخرى منذ إعداد هذه القائمة، فتُركا كما هما. راجع القيم الجديدة.",
+    "few": "تغيّرت {n} عناصر مرة أخرى منذ إعداد هذه القائمة، فتُركت كما هي. راجع القيم الجديدة.",
+    "many": "تغيّر {n} عنصر مرة أخرى منذ إعداد هذه القائمة، فتُرك كما هو. راجع القيم الجديدة.",
+    "other": "تغيّر {n} عنصر مرة أخرى منذ إعداد هذه القائمة، فتُرك كما هو. راجع القيم الجديدة."
+  },
+  "{n} recovered copy could not be read just now. It is still offered: try again.|{n} recovered copies could not be read just now. They are still offered: try again.": {
+    "zero": "تعذّرت الآن قراءة {n} نسخة مستعادة. ما زالت معروضة: حاول مرة أخرى.",
+    "one": "تعذّرت الآن قراءة نسخة مستعادة واحدة ({n}). ما زالت معروضة: حاول مرة أخرى.",
+    "two": "تعذّرت الآن قراءة نسختين مستعادتين ({n}). ما زالتا معروضتين: حاول مرة أخرى.",
+    "few": "تعذّرت الآن قراءة {n} نسخ مستعادة. ما زالت معروضة: حاول مرة أخرى.",
+    "many": "تعذّرت الآن قراءة {n} نسخة مستعادة. ما زالت معروضة: حاول مرة أخرى.",
+    "other": "تعذّرت الآن قراءة {n} نسخة مستعادة. ما زالت معروضة: حاول مرة أخرى."
+  },
+  "{n} value inside text also has a newer value: approve it in Inspect ▸ Fusion.|{n} values inside text also have newer values: approve them in Inspect ▸ Fusion.": {
+    "zero": "توجد أيضًا قيم أحدث لـ {n} قيمة داخل النص: وافق عليها في الفحص ▸ الدمج.",
+    "one": "توجد أيضًا قيمة أحدث لقيمة واحدة ({n}) داخل النص: وافق عليها في الفحص ▸ الدمج.",
+    "two": "توجد أيضًا قيم أحدث لقيمتين ({n}) داخل النص: وافق عليهما في الفحص ▸ الدمج.",
+    "few": "توجد أيضًا قيم أحدث لـ {n} قيم داخل النص: وافق عليها في الفحص ▸ الدمج.",
+    "many": "توجد أيضًا قيم أحدث لـ {n} قيمة داخل النص: وافق عليها في الفحص ▸ الدمج.",
+    "other": "توجد أيضًا قيم أحدث لـ {n} قيمة داخل النص: وافق عليها في الفحص ▸ الدمج."
+  }
 }

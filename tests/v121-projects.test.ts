@@ -49,23 +49,16 @@ vi.mock('../src/app/unlock', async orig => {
 import { PDFDocument } from 'pdf-lib';
 import { zipSync, strToU8 } from 'fflate';
 import { drawings } from '../src/draw/store';
-import { rotate, reorder, deletePages } from '../src/core/ops';
-import { controller, state, unsavedElsewhere } from '../src/app/state';
-import { DocumentController } from '../src/core/controller';
-import { checkRecovery, restoreRecovered, discardRecovered, clearCrashCopies, wireController, saveActive, openFiles, closeDoc, runTool, dropCopies } from '../src/app/actions';
-import { unzipParts, cutName, readManifest, crc32 } from '../src/project/manifest';
+import { rotate } from '../src/core/ops';
+import { controller, state } from '../src/app/state';
+import { checkRecovery, restoreRecovered, wireController, closeDoc } from '../src/app/actions';
 
 async function pdf(pages = 1, w = 200) { const d = await PDFDocument.create(); for (let i = 0; i < pages; i++) d.addPage([w + i, 300]); return d.save(); }
 const wait = (ms: number) => new Promise(r => setTimeout(r, ms));
 const angle = async (b?: Uint8Array) => (b ? (await PDFDocument.load(b)).getPage(0).getRotation().angle : -1);
 const box = (docId: string, t: string, page = 0) => drawings.change(docId, page, p => { p.boxes.push({ id: `DB:${t}`, text: t, shape: 'rect', x: 50, y: 50, w: 40, h: 20 } as never); });
 const boxes = (docId: string) => [...drawings.allPages(docId).values()].reduce((n, p) => n + p.boxes.length, 0);
-async function openAt(path: string, pages = 1) {
-  await openFiles([{ name: path.split('\\').pop()!, bytes: await pdf(pages), path }]);
-  return state.activeDoc!;
-}
 const copyOf = (id: string) => [...H.store.keys()].find(k => k.endsWith(`:${id}`));
-const unsaved = (id: string) => controller.isDirty(id) || drawings.isDirty(id);
 
 state.prefs.openPdf = 'edit' as never;
 /* happy-dom has no font loading: laying out a Write document waits on it */
@@ -137,11 +130,10 @@ for(const count of [100000,100001])it('hidden row count '+count,()=>{
 })
 import {packProject} from '../src/project/manifest'
 import {applyFilter} from '../src/office/sheet-data'
-import {writeFileSync} from 'node:fs'
 it('reverse packing with sequential writes and reopen',async()=>{
  const W=globalThis.Worker
  let release!:()=>void,started=0
- globalThis.Worker=class {terminate(){} postMessage(files:any){const done=()=>this.onmessage({data:packProject(files)});if(++started===1)release=done;else done()}} as any
+ globalThis.Worker=class {onmessage:any=null;terminate(){} postMessage(files:any){const done=()=>this.onmessage({data:packProject(files)});if(++started===1)release=done;else done()}} as any
  try{
  H.saveAsAnswer='plan.brick';await keep('OLD');const one=pr.saveProject()
  await vi.waitFor(()=>expect(started).toBe(1))

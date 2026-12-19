@@ -14,17 +14,48 @@ const base = (p: string) => p.split('/').pop() ?? p;
 /** A path relative to another file's folder ("../img/a.png" from "css/site.css" is "img/a.png"). */
 export function join(from: string, rel: string): string {
   if (!local(rel)) return rel;
-  const parts = from.split('/').slice(0, -1);
+  /* (one that starts with / is from the website's own top) */
+  const parts = rel.trim().startsWith('/') ? [] : from.split('/').slice(0, -1);
   for (const seg of plain(rel).split('/')) { if (seg === '..') parts.pop(); else if (seg && seg !== '.') parts.push(seg); }
   return parts.join('/');
 }
 
-/* an @import (quoted or url(), with its media and its ;) first, then any other url() */
-const URL_IN_CSS = /@import\s+(?:url\(\s*)?(['"]?)([^'")\s;]+)\1\s*\)?([^;]*);|url\(\s*(['"]?)([^'")]+)\4\s*\)/gi;
+/* comments and plain strings are passed over; an @import (quoted or url(), with its media and its ;), or a url(), quoted or
+   not (a quoted one may have brackets in its name) */
+const DQ = String.raw`"((?:\\[\s\S]|[^"\\])*)"`, SQ = String.raw`'((?:\\[\s\S]|[^'\\])*)'`;
+const CSS_TOKEN = new RegExp(String.raw`\/\*[\s\S]*?\*\/|@import\s+(?:url\(\s*)?(?:${DQ}|${SQ}|([^'")\s;]+))\s*\)?([^;]*)(?:;|$)|url\(\s*(?:${DQ}|${SQ}|([^'")(]+))\s*\)|"(?:\\[\s\S]|[^"\\])*"|'(?:\\[\s\S]|[^'\\])*'`, 'gi');
+const cssText = (s: string) => s.replace(/\\(?:([0-9a-f]{1,6})\s?|([\s\S]))/gi, (_m, h, c) => (h ? String.fromCodePoint(Math.min(0x10ffff, parseInt(h, 16)) || 0xfffd) : c));
+/** Every address in some CSS, in order: `f` gives what stands in its place (null: left as it is). `put` writes another
+ *  address in the same words. */
+export function cssAddresses(css: string, f: (a: { url: string; /** what an @import is for (its media) */ imported?: string; put: (url: string) => string }) => string | null): string {
+  return css.replace(CSS_TOKEN, (all: string, i1, i2, i3, media, u1, u2, u3) => {
+    const imp = i1 ?? i2 ?? i3, raw: string | undefined = imp ?? u1 ?? u2 ?? u3; if (raw === undefined) return all;
+    const url = cssText(raw).trim(); if (!url) return all;
+    const at = all.indexOf(raw, /^(?:@import\s+)?(?:url\(\s*)?["']?/i.exec(all)![0].length);
+    return f({ url, ...(imp !== undefined ? { imported: String(media ?? '') } : {}), put: v => all.slice(0, at) + v + all.slice(at + raw.length) }) ?? all;
+  });
+}
+/** A list of pictures for an image (srcset), by HTML's own rule: an address runs to the next space, a comma at its end
+ *  ends it, and the comma after a size starts the next one, with a space after it or not. */
+export function splitSrcset(v: string): { url: string; size: string }[] {
+  const out: { url: string; size: string }[] = []; let i = 0;
+  while (i < v.length) {
+    while (i < v.length && /[\s,]/.test(v[i])) i++;
+    let j = i; while (j < v.length && !/\s/.test(v[j])) j++;
+    if (j === i) break;
+    const word = v.slice(i, j), url = word.replace(/,+$/, ''); i = j;
+    let size = '';
+    if (url === word) { let depth = 0; for (; i < v.length && (depth || v[i] !== ','); i++) { if (v[i] === '(') depth++; else if (v[i] === ')') depth--; size += v[i]; } }
+    if (url) out.push({ url, size: size.trim() });
+  }
+  return out;
+}
+export const joinSrcset = (l: { url: string; size: string }[]) => l.map(x => (x.size ? `${x.url} ${x.size}` : x.url)).join(', ');
+
 /** The local files a piece of CSS points to (pictures, fonts, other style sheets), relative to `from`. */
 function cssNeeds(css: string, from = ''): string[] {
   const out: string[] = [];
-  for (const m of css.matchAll(URL_IN_CSS)) { const u = m[2] ?? m[5]; if (u && local(u)) out.push(join(from, u)); }
+  cssAddresses(css, ({ url }) => { if (local(url)) out.push(join(from, url)); return null; });
   return out;
 }
 
@@ -37,8 +68,7 @@ export function needs(o: Original): { sheets: string[]; files: string[] } {
     const a = (k: string) => n.attrs?.find(x => x.name === k)?.value;
     if (n.tagName === 'link' && /\bstylesheet\b/i.test(a('rel') ?? '') && a('href')) add(sheets, a('href')!);
     for (const k of ['src', 'poster']) if (a(k) && n.tagName !== 'script' && n.tagName !== 'iframe') add(files, a(k)!);
-    /* (srcset parts end at a comma and a space: a data: address has commas of its own) */
-    const set = a('srcset'); if (set) for (const part of set.split(/,\s+/)) add(files, part.trim().split(/\s+/)[0]);
+    const set = a('srcset'); if (set) for (const x of splitSrcset(set)) add(files, x.url);
     const st = a('style'); if (st) for (const u of cssNeeds(st)) add(files, u);
     if (n.tagName === 'style') for (const u of cssNeeds((n.childNodes ?? []).map(c => c.value ?? '').join(''))) add(files, u);
     for (const c of n.childNodes ?? []) walk(c);
@@ -103,16 +133,16 @@ function imported(css: string, on: string): string {
   return `${open}${css}${close}`;
 }
 
+/** The part of a drawing an address asks for (icons.svg#cart), which goes with the drawing when it is put in. */
+export const viewOf = (url: string) => /\.svg(?:\?[^#]*)?(#[^\s"'()<>]+)$/i.exec(url.trim())?.[1] ?? '';
+
 /** CSS with each local file it points to put in from the files added (relative to `from`); others left as they are.
  *  An imported sheet is put in where it is imported (inside its layer, @supports or @media when it is imported with one). */
 export function withFiles(css: string, from: string, a: Assets, depth = 0): string {
-  return css.replace(URL_IN_CSS, (all, _q, imp, media, _q2, u) => {
-    if (imp !== undefined) {
-      if (!local(imp)) return all;
-      const p = join(from, imp), inner = depth < 3 ? a.text(p) : null; if (inner === null) return all;
-      return imported(withFiles(inner, p, a, depth + 1), String(media ?? ''));
-    }
-    if (!u || !local(u)) return all;
-    const url = a.url(join(from, u)); return url ? `url("${url}")` : all;
+  return cssAddresses(css, ({ url, imported: on }) => {
+    if (!local(url)) return null;
+    const p = join(from, url);
+    if (on !== undefined) { const inner = depth < 3 ? a.text(p) : null; return inner === null ? null : imported(withFiles(inner, p, a, depth + 1), on); }
+    const d = a.url(p); return d ? `url("${d}${viewOf(url)}")` : null;
   });
 }

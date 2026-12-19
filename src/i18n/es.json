@@ -10374,8 +10374,38 @@
   "Use {value} instead": "Usar {value}",
   "these amounts are in {list}: they cannot be added up without converting them": "estos importes están en {list}: no se pueden sumar sin convertirlos",
   "{currency} amounts add up to": "Los importes en {currency} suman",
-  "Page {pages} is nearly empty but has a mark on it, so it was kept.|Pages {pages} are nearly empty but have marks on them, so they were kept.": {"one": "La página {pages} está casi vacía pero tiene una marca, así que se conservó.", "many": "Las páginas {pages} están casi vacías pero tienen marcas, así que se conservaron.", "other": "Las páginas {pages} están casi vacías pero tienen marcas, así que se conservaron."},
-  "{n} field was left as it is: no font here can write its answer ({names}).|{n} fields were left as they are: no font here can write their answers ({names}).": {"one": "{n} campo se dejó como está: ninguna fuente de aquí puede escribir su respuesta ({names}).", "many": "{n} campos se dejaron como están: ninguna fuente de aquí puede escribir sus respuestas ({names}).", "other": "{n} campos se dejaron como están: ninguna fuente de aquí puede escribir sus respuestas ({names})."},
+  "Page {pages} is nearly empty but has a mark on it, so it was kept.|Pages {pages} are nearly empty but have marks on them, so they were kept.": {
+    "one": "La página {pages} está casi vacía pero tiene una marca, así que se conservó.",
+    "many": "Las páginas {pages} están casi vacías pero tienen marcas, así que se conservaron.",
+    "other": "Las páginas {pages} están casi vacías pero tienen marcas, así que se conservaron."
+  },
+  "{n} field was left as it is: no font here can write its answer ({names}).|{n} fields were left as they are: no font here can write their answers ({names}).": {
+    "one": "{n} campo se dejó como está: ninguna fuente de aquí puede escribir su respuesta ({names}).",
+    "many": "{n} campos se dejaron como están: ninguna fuente de aquí puede escribir sus respuestas ({names}).",
+    "other": "{n} campos se dejaron como están: ninguna fuente de aquí puede escribir sus respuestas ({names})."
+  },
   "The header or footer is too long for this paper, so it prints very small. Shorten it to read it.": "El encabezado o el pie es demasiado largo para este papel y se imprime muy pequeño. Acórtelo para poder leerlo.",
-  "The header or footer prints over the page. Choose Fit, or larger paper, to keep them apart.": "El encabezado o el pie se imprime encima de la página. Elija Ajustar o un papel más grande para separarlos."
+  "The header or footer prints over the page. Choose Fit, or larger paper, to keep them apart.": "El encabezado o el pie se imprime encima de la página. Elija Ajustar o un papel más grande para separarlos.",
+  "An earlier save ended after the newer one, so the project file may hold older values. Save the project again.": "Un guardado anterior terminó después del más reciente, así que el archivo del proyecto puede tener valores antiguos. Guarda el proyecto otra vez.",
+  "The copy of {name} is no longer there.": "La copia de {name} ya no está.",
+  "{n} document was restored only in part: some of its drawings could not be read. Its copy is kept until you save or close it.|{n} documents were restored only in part: some of their drawings could not be read. Their copies are kept until you save or close them.": {
+    "one": "{n} documento se restauró solo en parte: algunos de sus dibujos no se pudieron leer. Su copia se conserva hasta que lo guardes o lo cierres.",
+    "many": "{n} documentos se restauraron solo en parte: algunos de sus dibujos no se pudieron leer. Sus copias se conservan hasta que los guardes o los cierres.",
+    "other": "{n} documentos se restauraron solo en parte: algunos de sus dibujos no se pudieron leer. Sus copias se conservan hasta que los guardes o los cierres."
+  },
+  "{n} item changed again since this list was made, so it was left as it is. Look at the new value.|{n} items changed again since this list was made, so they were left as they are. Look at the new values.": {
+    "one": "{n} elemento volvió a cambiar desde que se hizo esta lista, así que se dejó como está. Mira el nuevo valor.",
+    "many": "{n} elementos volvieron a cambiar desde que se hizo esta lista, así que se dejaron como están. Mira los nuevos valores.",
+    "other": "{n} elementos volvieron a cambiar desde que se hizo esta lista, así que se dejaron como están. Mira los nuevos valores."
+  },
+  "{n} recovered copy could not be read just now. It is still offered: try again.|{n} recovered copies could not be read just now. They are still offered: try again.": {
+    "one": "{n} copia recuperada no se pudo leer ahora. Se sigue ofreciendo: inténtalo de nuevo.",
+    "many": "{n} copias recuperadas no se pudieron leer ahora. Se siguen ofreciendo: inténtalo de nuevo.",
+    "other": "{n} copias recuperadas no se pudieron leer ahora. Se siguen ofreciendo: inténtalo de nuevo."
+  },
+  "{n} value inside text also has a newer value: approve it in Inspect ▸ Fusion.|{n} values inside text also have newer values: approve them in Inspect ▸ Fusion.": {
+    "one": "{n} valor dentro de texto también tiene un valor más reciente: apruébalo en Inspeccionar ▸ Fusión.",
+    "many": "{n} valores dentro de texto también tienen valores más recientes: apruébalos en Inspeccionar ▸ Fusión.",
+    "other": "{n} valores dentro de texto también tienen valores más recientes: apruébalos en Inspeccionar ▸ Fusión."
+  }
 }
