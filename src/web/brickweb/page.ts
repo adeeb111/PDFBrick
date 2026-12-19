@@ -2,7 +2,7 @@
 // from the file. Nothing in it can run, and nothing it asks for can leave this computer: its scripts and whatever would
 // move it on are taken out, its frame runs nothing, and its own rules let it load only what was put in here.
 import { parse, type DefaultTreeAdapterMap } from 'parse5';
-import { local, join, withFiles, Assets, mimeOf } from '../assets';
+import { local, join, withFiles, Assets, mimeOf, cssAddresses, joinSrcset, splitSrcset, viewOf } from '../assets';
 import { readText } from '../../formats/registry';
 import type { FileInfo } from './archive';
 
@@ -51,9 +51,8 @@ export class Finder {
     return to ? { to, hash } : { missing: m[1] };
   }
 }
-export const srcset = (v: string) => v.split(/,\s+/).map(p => p.trim().split(/\s+/)[0]).filter(Boolean);
-const CSS_URL = /@import\s+(?:url\(\s*)?(['"]?)([^'")\s;]+)\1|url\(\s*(['"]?)([^'")]+)\3\s*\)/gi;
-export const cssUrls = (css: string) => [...css.matchAll(CSS_URL)].map(m => m[2] ?? m[4]).filter(u => u && !u.startsWith('#'));
+export const srcset = (v: string) => splitSrcset(v).map(x => x.url);
+export const cssUrls = (css: string) => { const out: string[] = []; cssAddresses(css, ({ url }) => { if (!url.startsWith('#')) out.push(url); return null; }); return out; };
 /** Attributes that show a file in the page. */
 export const SHOWS: [tag: string, key: string][] = [['img', 'src'], ['source', 'src'], ['video', 'src'], ['video', 'poster'], ['audio', 'src'], ['input', 'src'], ['track', 'src']];
 
@@ -92,9 +91,9 @@ export async function wholePage(f: Finder, rel: string, marks = false): Promise<
       continue;
     }
     if (e.tagName === 'style' && l.startTag && l.endTag) { const text = html.slice(l.startTag.endOffset, l.endTag.startOffset); await css(text, rel); edits.push([l.startTag.endOffset, l.endTag.startOffset, withFiles(text, rel, a)]); continue; }
-    for (const [tag, k] of SHOWS) { const u = e.tagName === tag ? attr(e, k) : undefined, d = u && await blob(rel, u); if (d) set(e, k, d); }
+    for (const [tag, k] of SHOWS) { const u = e.tagName === tag ? attr(e, k) : undefined, d = u && await blob(rel, u); if (d) set(e, k, d + viewOf(u)); }
     const many = attr(e, 'srcset');
-    if (many) set(e, 'srcset', (await Promise.all(many.split(/,\s+/).map(async x => { const [u, ...size] = x.trim().split(/\s+/); return [await blob(rel, u) ?? u, ...size].join(' '); }))).join(', '));
+    if (many) set(e, 'srcset', joinSrcset(await Promise.all(splitSrcset(many).map(async x => { const d = await blob(rel, x.url); return d ? { ...x, url: d + viewOf(x.url) } : x; }))));
     const st = attr(e, 'style'); if (st && /url\(/i.test(st)) { await css(st, rel); set(e, 'style', withFiles(st, rel, a)); }
   }
   let out = html; let before = Infinity;

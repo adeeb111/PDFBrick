@@ -57,6 +57,35 @@ const inside = (o: Original, n: P5Node) => { const l = n.sourceCodeLocation; ret
 /* a part as it is in the file (spacing that runs on past </body> is cut there) */
 const slice = (o: Original, n: P5Node) => { const l = n.sourceCodeLocation; return l ? o.src.slice(l.startOffset, l.startOffset < o.region[1] ? Math.min(l.endOffset, o.region[1]) : l.endOffset) : ''; };
 
+/** The screens (or paper) a style block is for; '' for all. */
+const mediaOf = (s: P5Element) => { const m = ws(s.attrs.find(a => a.name === 'media')?.value ?? ''); return /^all$/i.test(m) ? '' : m; };
+/* a block for some screens that imports others cannot be put inside @media: it is left as it is, and not shown */
+const apart = (s: P5Element) => !!mediaOf(s) && /@(?:import|charset|namespace)\b/i.test(textOf(s));
+/** The page's style blocks as one sheet: each that is for some screens or for paper inside its own @media. */
+const oneSheet = (styles: P5Element[]) => styles.filter(s => !apart(s)).map(s => (mediaOf(s) ? `@media ${mediaOf(s)} {${textOf(s)}}` : textOf(s))).join('\n');
+/** One sheet, typed over, as the page's blocks again: what is inside a block's @media goes back into that block, and the
+ *  rest into the first block that is for everything (`rest`: there is none, and this has to go into a new one). */
+function sheetsOf(css: string, styles: P5Element[]): { texts: (string | null)[]; rest: string } {
+  const found: { media: string; from: number; to: number; inner: string }[] = [];
+  let depth = 0, open: { media: string; from: number; body: number } | null = null, head = 0;
+  for (const m of css.matchAll(/\/\*[\s\S]*?\*\/|"(?:\\[\s\S]|[^"\\])*"|'(?:\\[\s\S]|[^'\\])*'|[{};]/g)) {
+    if (m[0] === '{') { if (!depth++) { const p = css.slice(head, m.index).replace(/\/\*[\s\S]*?\*\//g, c => ' '.repeat(c.length)), at = /@media\b([\s\S]*)$/i.exec(p); open = at && !p.slice(0, at.index).trim() ? { media: ws(at[1]).toLowerCase(), from: head + at.index, body: m.index + 1 } : null; } }
+    else if (m[0] === '}') { if (depth && !--depth) { if (open) found.push({ media: open.media, from: open.from, to: m.index + 1, inner: css.slice(open.body, m.index) }); open = null; head = m.index + 1; } }
+    else if (m[0] === ';' && !depth) head = m.index + 1;
+  }
+  const taken: typeof found = [];
+  const texts = styles.map(s => {
+    if (apart(s)) return null;
+    const media = mediaOf(s).toLowerCase(); if (!media) return '';
+    const hit = found.find(x => x.media === media && !taken.includes(x)); if (hit) taken.push(hit);
+    return hit?.inner ?? '';
+  });
+  let left = css; for (const x of [...taken].sort((a, b) => b.from - a.from)) left = left.slice(0, x.from) + left.slice(x.to);
+  const first = styles.findIndex(s => !apart(s) && !mediaOf(s)), rest = left.trim();
+  if (first >= 0) texts[first] = rest ? `\n${rest}\n` : '';
+  return { texts, rest: first >= 0 ? '' : rest };
+}
+
 /** Reads a page: the editor's copy (numbered, without active parts) and the page's CSS. */
 export function prepare(src: string): Prepared {
   const doc = parse(src, { sourceCodeLocationInfo: true });
@@ -88,7 +117,7 @@ export function prepare(src: string): Prepared {
     return VOID.has(n.tagName) ? open : `${open}${n.childNodes.map(ser).join('')}</${n.tagName}>`;
   };
   const out = body.childNodes.filter(c => inside(original, c)).map(ser).join('');
-  return { original, html: out, css: original.styles.map(textOf).join('\n'), managedCss: original.managed ? textOf(original.managed) : '' };
+  return { original, html: out, css: oneSheet(original.styles), managedCss: original.managed ? textOf(original.managed) : '' };
 }
 
 // ---------------------------------------------------------------- comparing
@@ -123,8 +152,8 @@ export function canonDom(n: Node, exact = false): string {
  */
 export function rebuild(o: Original, body: Element, css: { managed: string | null; all?: string }): string {
   /* a page style block inside the body, when the page's CSS is written again: its new content, put in as the body is */
-  const restyled = new Map<P5Element, string>();
-  if (css.all !== undefined) o.styles.forEach((st, i) => { const l = st.sourceCodeLocation; if (l?.startTag && l.endTag && l.startOffset >= o.region[0] && l.startOffset < o.region[1]) restyled.set(st, `${o.src.slice(l.startTag.startOffset, l.startTag.endOffset)}${i ? '' : `\n${css.all}\n`}${o.src.slice(l.endTag.startOffset, l.endTag.endOffset)}`); });
+  const restyled = new Map<P5Element, string>(), sheets = css.all !== undefined ? sheetsOf(css.all, o.styles) : null;
+  if (sheets) o.styles.forEach((st, i) => { if (sheets.texts[i] === null) return; const l = st.sourceCodeLocation; if (l?.startTag && l.endTag && l.startOffset >= o.region[0] && l.startOffset < o.region[1]) restyled.set(st, `${o.src.slice(l.startTag.startOffset, l.startTag.endOffset)}${sheets.texts[i]}${o.src.slice(l.endTag.startOffset, l.endTag.endOffset)}`); });
   const canon = new Map<P5Element, string>();
   const cOf = (e: P5Element) => { let c = canon.get(e); if (c === undefined) { c = canonP5(e, o); canon.set(e, c); } return c; };
   const used = new Set<P5Element>();
@@ -227,8 +256,9 @@ export function rebuild(o: Original, body: Element, css: { managed: string | nul
   const now = children(o.body, body);
   if (now !== o.src.slice(o.region[0], o.region[1])) edits.push([o.region[0], o.region[1], now]);
   const inner = (e: P5Element): [number, number] | null => { const l = e.sourceCodeLocation; return l?.startTag && l.endTag ? [l.startTag.endOffset, l.endTag.startOffset] : null; };
-  if (css.all !== undefined && o.styles.length) {
-    o.styles.forEach((s, i) => { const r = inner(s); if (r && !restyled.has(s)) edits.push([r[0], r[1], i ? '' : `\n${css.all}\n`]); });
+  if (sheets && o.styles.length) {
+    o.styles.forEach((s, i) => { const r = inner(s), now = sheets.texts[i]; if (r && now !== null && !restyled.has(s)) edits.push([r[0], r[1], now]); });
+    if (sheets.rest) { const at = o.headEnd ?? o.region[0]; edits.push([at, at, `<style>\n${sheets.rest}\n</style>\n`]); }
   }
   if (css.managed !== null) {
     const r = o.managed ? inner(o.managed) : null;

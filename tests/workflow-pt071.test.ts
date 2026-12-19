@@ -18,6 +18,8 @@ vi.mock('@tauri-apps/api/core', () => ({
 
 import { runSteps } from '../src/workflow/run-steps';
 import { flowFromFile } from '../src/workflow/flowfile';
+/* (the command line loads this when a job ends: here at the start, so that the test does not end while it loads) */
+import '../src/app/actions';
 import { runCli } from '../src/app/cli';
 import type { Workflow } from '../src/workflow/steps';
 

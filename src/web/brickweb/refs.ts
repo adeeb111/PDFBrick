@@ -1,7 +1,7 @@
 // The addresses in a page or style sheet, changed in its own source: nothing else in the file moves.
 import { attr, elements, Finder, isSheet, type El } from './page';
 import { isPage } from './archive';
-import { local } from '../assets';
+import { cssAddresses, joinSrcset, local, splitSrcset } from '../assets';
 import type { Draft } from './draft';
 
 export type Edit = [from: number, to: number, text: string];
@@ -30,16 +30,15 @@ export function relative(from: string, to: string): string {
   return r;
 }
 type Change = (url: string) => string | null;
-const CSS_URL = /(@import\s+)(['"])([^'"]+)\2|(url\(\s*)(['"]?)([^'")]+)\5(\s*\))/gi;
-export const cssRefs = (css: string, to: Change): string => css.replace(CSS_URL, (all, imp, q, u, open, q2, v, close) => { const now = to(imp ? u : v); return now === null ? all : imp ? `${imp}${q}${now}${q}` : `${open}${q2}${now}${q2}${close}`; });
-const KEYS: Record<string, string[]> = { a: ['href', 'ping'], area: ['href'], link: ['href'], img: ['src', 'longdesc'], source: ['src'], video: ['src', 'poster'], audio: ['src'], track: ['src'], input: ['src'], script: ['src'], iframe: ['src'], frame: ['src'], embed: ['src'], object: ['data'], form: ['action'], image: ['xlink:href', 'href'], use: ['xlink:href', 'href'], body: ['background'], table: ['background'], td: ['background'], th: ['background'] };
+export const cssRefs = (css: string, to: Change): string => cssAddresses(css, a => { const now = to(a.url); return now === null ? null : a.put(now); });
+const KEYS: Record<string, string[]> = { a: ['href', 'ping'], area: ['href'], link: ['href'], img: ['src', 'longdesc'], source: ['src'], video: ['src', 'poster'], audio: ['src'], track: ['src'], input: ['src', 'formaction'], script: ['src'], iframe: ['src'], frame: ['src'], embed: ['src'], object: ['data'], form: ['action'], button: ['formaction'], image: ['xlink:href', 'href'], use: ['xlink:href', 'href'], body: ['background'], table: ['background'], td: ['background'], th: ['background'] };
 const valueOf = (e: El, k: string) => (k.includes(':') ? e.attrs.find(a => a.prefix && `${a.prefix}:${a.name}` === k)?.value : attr(e, k));
 /** Every address in a page given to `to`, and the ones it answers for written in its place. */
 export function pageRefs(html: string, to: Change): string {
   const edits: Edit[] = [];
   for (const e of elements(html)) {
     for (const k of KEYS[e.tagName] ?? []) { const u = valueOf(e, k), now = u === undefined ? null : to(u); if (now !== null && now !== u) edits.push(...setAttr(e, k, now)); }
-    for (const k of ['srcset', 'imagesrcset']) { const s = attr(e, k); if (!s) continue; const now = s.split(/,\s+/).map(x => { const [u, ...size] = x.trim().split(/\s+/); return [to(u) ?? u, ...size].join(' '); }).join(', '); if (now !== s.split(/,\s+/).map(x => x.trim().replace(/\s+/g, ' ')).join(', ')) edits.push(...setAttr(e, k, now)); }
+    for (const k of ['srcset', 'imagesrcset']) { const s = attr(e, k); if (!s) continue; const l = splitSrcset(s), now = l.map(x => ({ ...x, url: to(x.url) ?? x.url })); if (now.some((x, i) => x.url !== l[i].url)) edits.push(...setAttr(e, k, joinSrcset(now))); }
     const st = attr(e, 'style'); if (st && /url\(/i.test(st)) { const now = cssRefs(st, to); if (now !== st) edits.push(...setAttr(e, 'style', now)); }
     if (e.tagName === 'style') { const at = inside(e); if (at) { const css = html.slice(...at), now = cssRefs(css, to); if (now !== css) edits.push([...at, now]); } }
   }

@@ -49,23 +49,11 @@ vi.mock('../src/app/unlock', async orig => {
 import { PDFDocument } from 'pdf-lib';
 import { zipSync, strToU8 } from 'fflate';
 import { drawings } from '../src/draw/store';
-import { rotate, reorder, deletePages } from '../src/core/ops';
-import { controller, state, unsavedElsewhere } from '../src/app/state';
-import { DocumentController } from '../src/core/controller';
-import { checkRecovery, restoreRecovered, discardRecovered, clearCrashCopies, wireController, saveActive, openFiles, closeDoc, runTool, dropCopies } from '../src/app/actions';
-import { unzipParts, cutName, readManifest, crc32 } from '../src/project/manifest';
+import { controller, state } from '../src/app/state';
+import { wireController, closeDoc } from '../src/app/actions';
 
 async function pdf(pages = 1, w = 200) { const d = await PDFDocument.create(); for (let i = 0; i < pages; i++) d.addPage([w + i, 300]); return d.save(); }
 const wait = (ms: number) => new Promise(r => setTimeout(r, ms));
-const angle = async (b?: Uint8Array) => (b ? (await PDFDocument.load(b)).getPage(0).getRotation().angle : -1);
-const box = (docId: string, t: string, page = 0) => drawings.change(docId, page, p => { p.boxes.push({ id: `DB:${t}`, text: t, shape: 'rect', x: 50, y: 50, w: 40, h: 20 } as never); });
-const boxes = (docId: string) => [...drawings.allPages(docId).values()].reduce((n, p) => n + p.boxes.length, 0);
-async function openAt(path: string, pages = 1) {
-  await openFiles([{ name: path.split('\\').pop()!, bytes: await pdf(pages), path }]);
-  return state.activeDoc!;
-}
-const copyOf = (id: string) => [...H.store.keys()].find(k => k.endsWith(`:${id}`));
-const unsaved = (id: string) => controller.isDirty(id) || drawings.isDirty(id);
 
 state.prefs.openPdf = 'edit' as never;
 /* happy-dom has no font loading: laying out a Write document waits on it */
@@ -74,17 +62,14 @@ wireController();
 beforeEach(() => { H.toasts.length = 0; H.asked.length = 0; H.gate = null; H.answer = true; H.saveAsAnswer = 'C:\\Docs\\chosen.pdf'; H.saveAsCalls.length = 0; H.saveError = null; H.listFails = 0; H.picks.length = 0; H.pickAnswer = null; });
 
 
-import {flushCopies} from '../src/app/actions'
-import {recovery} from '../src/core/recovery'
 import * as pr from '../src/project/project'
-import {newSheet,bookFromJson,bookToJson} from '../src/office/sheet-io'
-import {unzipSync,strFromU8} from 'fflate'
+import {newSheet,bookToJson} from '../src/office/sheet-io'
 import {afterEach} from 'vitest'
 afterEach(async()=>{vi.useRealTimers();vi.restoreAllMocks();await pr.closeProject(false);for(const d of controller.list())await closeDoc(d.id,true);H.store.clear();H.disk.clear();state.recoveryOffer=[]})
 import {openSheet,sheetInFront} from '../src/office/sheet'
 import {spanReview,applySpans} from '../src/app/fusion'
 import {liveInHtml,liveValueHtml} from '../src/project/live-text'
-import {readFileSync,writeFileSync} from 'node:fs'
+import {readFileSync} from 'node:fs'
 globalThis.fetch=(async (u:string)=>new Response(readFileSync(String(u).includes('harfbuzz-subset.wasm')?'node_modules/harfbuzzjs/dist/harfbuzz-subset.wasm':'public/fonts/'+String(u).split('/').pop()))) as typeof fetch
 afterEach(()=>{document.querySelectorAll('.sheetapp,.dialog-wrap,.menu,.newmenu').forEach(e=>e.remove())})
 const make=(value='42')=>{
@@ -122,7 +107,7 @@ it('inline dependency listed',async()=>{
  await start('frame');await pr.keepWorkbook(make('99'));expect(pr.usesOf('W')).toHaveLength(1)
 })
 it('outside project isolated from fusion',async()=>{
- const {id,page}=await start();await pr.closeProject(false)
+ await start();await pr.closeProject(false)
  const bytes=zipSync({'manifest.json':strToU8(JSON.stringify({kind:'project',v:1,app:'PDFBrick',name:'Second',docs:[],books:[{id:'W',name:'Budget',file:'books/W.json'}]})),'books/W.json':strToU8(JSON.stringify(bookToJson(make('99').book)))})
  await pr.openProject({name:'Second.brick',bytes})
  expect(pr.projectDocs()).toHaveLength(0)
@@ -151,7 +136,6 @@ for(const op of ['before','insert','delete','deleteSeries'])it('chart series '+o
  const cells=await pr.liveCells(x.ref)
  if(!cells){expect(op).toBe('deleteSeries');return}
  const result=sheetGrid('bar',cells,x.ref.chart!.fields!)
- const svg=(await (await import('../src/viz/render')).vizSvg('bar',cells!,x.ref.chart!.fields!,'Revenue',400,240)).svg;
  if(op==='deleteSeries')expect(cells).toBeNull();else expect(result).toEqual([['Team','Revenue'],['North','80']])
 })
 for(const undo of [false,true])it('project roundtrip insert undo='+undo,async()=>{
@@ -169,8 +153,7 @@ for(const undo of [false,true])it('project roundtrip insert undo='+undo,async()=
  await pr.openProject({name:'graph.brick',bytes})
  const restored=pr.projectDocs()[0].id
  const t=()=>drawings.page(restored,0).texts[0]
- const before=t()?.text
- const n=await pr.refreshLive()
+ await pr.refreshLive()
  expect(t().live).toBeTruthy();expect(t().text).toBe('42')
  }finally{globalThis.Worker=W}
 })
@@ -232,6 +215,6 @@ it('unchanged date formula stays fresh',async()=>{
  const {page,id}=await start('text');const w=make('=DATE(2026,12,17)');const s=w.book[0]
  const expected=shownText(bookCalc(()=>w.book),s,0,0)
  drawings.change(id,0,p=>p.texts[0].text=expected);await pr.keepWorkbook(w)
- const status=await pr.liveState(page().texts[0]);await pr.refreshLive();
+ await pr.refreshLive();
  expect(page().texts[0].text).toBe(expected)
 })

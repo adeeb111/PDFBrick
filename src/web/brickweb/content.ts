@@ -10,7 +10,7 @@ import type { Draft } from './draft';
 export type FieldKind = 'line' | 'text' | 'date' | 'picture';
 /** `at`: the marked element, by its tag and place under each element above it (html/body/main:1/h1:1). */
 export interface Field { key: string; name: string; kind: FieldKind; at: string }
-export interface Entry { page: string; values: Record<string, string>; /** kept here, not made into a page */ draft?: boolean }
+export interface Entry { page: string; values: Record<string, string>; /** kept here, not made into a page */ draft?: boolean; /** its page as it was when it was taken offline, to put back */ own?: string }
 export interface List { page: string; /** the element holding the items */ at: string; /** one item, with {{key}} and {{page}} in it */ item: string }
 export interface Collection { name: string; /** the pattern's own page, and its source when the collection was made */ from: string; pattern: string; fields: Field[]; entries: Entry[]; list?: List }
 
@@ -56,10 +56,11 @@ const escText = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').re
 /** Text as typed, as HTML: paragraphs at empty lines. What was taken from a page is HTML already and stays. */
 export const bodyOf = (v: string, one = false) => (/^\s*<[a-z!]/i.test(v) ? v : one ? escText(v).replace(/\n/g, '<br>') : v.trim().split(/\n\s*\n/).map(p => `<p>${escText(p.trim()).replace(/\n/g, '<br>')}</p>`).join('\n'));
 
-/** One entry's page, made from the pattern. */
-export function pageOf(c: Collection, e: Entry): string {
+/** One entry's page, made from the pattern. `only`: the places to write (all of them when not given). */
+export function pageOf(c: Collection, e: Entry, only?: ReadonlySet<string>): string {
   const all = elements(c.pattern), edits: Edit[] = [];
   for (const f of c.fields) {
+    if (only && !only.has(f.key)) continue;
     const x = at(all, f.at); if (!x) continue; const v = e.values[f.key] ?? '';
     if (f.kind === 'picture') { if (v) { edits.push(...setAttr(x, 'src', local(v) ? relative(c.from, v) : v)); const l = x.sourceCodeLocation?.attrs; if (l?.srcset) edits.push([l.srcset.startOffset, l.srcset.endOffset, '']); if (attr(x, 'alt')) edits.push(...setAttr(x, 'alt', e.values[`${f.key}:alt`] ?? e.values.title ?? '')); } else { const l = x.sourceCodeLocation!; edits.push([l.startOffset, l.endOffset, '']); } continue; }
     const i = inside(x); if (!i) continue; edits.push([...i, f.kind === 'text' ? bodyOf(v, x.tagName === 'p') : escText(v)]);
@@ -67,8 +68,8 @@ export function pageOf(c: Collection, e: Entry): string {
   }
   const title = all.find(x => x.tagName === 'title'), i = title && inside(title), head = e.values.title ?? '';
   /* the pattern's own heading in its title gives way to the entry's; what else is in it (the website's name) stays */
-  if (i && head) { const own = c.fields.find(f => f.key === 'title'), h = own && at(all, own.at), was = h ? flat(words(h)) : '', now = flat(words(title!)); edits.push([...i, escText(was && now.includes(was) ? now.replace(was, () => head) : head)]); }
-  const about = all.find(x => x.tagName === 'meta' && (attr(x, 'name') ?? '').toLowerCase() === 'description'); if (about) { const text = flat((e.values.text ?? '').replace(/<[^>]*>/g, ' ')); if (text) edits.push(...setAttr(about, 'content', text.length > 155 ? `${text.slice(0, 154).replace(/\s+\S*$/, '')}…` : text)); }
+  if (i && head && (!only || only.has('title'))) { const own = c.fields.find(f => f.key === 'title'), h = own && at(all, own.at), was = h ? flat(words(h)) : '', now = flat(words(title!)); edits.push([...i, escText(was && now.includes(was) ? now.replace(was, () => head) : head)]); }
+  const about = all.find(x => x.tagName === 'meta' && (attr(x, 'name') ?? '').toLowerCase() === 'description'); if (about && (!only || only.has('text'))) { const text = flat((e.values.text ?? '').replace(/<[^>]*>/g, ' ')); if (text) edits.push(...setAttr(about, 'content', text.length > 155 ? `${text.slice(0, 154).replace(/\s+\S*$/, '')}…` : text)); }
   const html = splice(c.pattern, edits); if (e.page === c.from) return html;
   return pageRefs(html, u => (local(u) ? relative(e.page, absolute(c.from, u)) + (/[?#][\s\S]*$/.exec(u.trim())?.[0] ?? '') : null));
 }
@@ -99,8 +100,24 @@ export function listHtml(c: Collection, list: List): string {
 /** Writes every entry's page and the list. Gives how many files changed. `gone`: pages of entries taken out. */
 export async function publish(d: Draft, c: Collection, gone: string[] = []): Promise<number> {
   let n = 0; const put = async (p: string, html: string) => { if (!d.has(p) || await d.text(p) !== html) { d.put(p, html, d.info(p)?.type ?? 'text/html'); n++; } };
-  for (const p of [...gone, ...c.entries.filter(e => e.draft).map(e => e.page)]) if (d.has(p) && p !== d.start) { d.remove(p); n++; }
-  for (const e of c.entries) if (!e.draft) await put(e.page, pageOf(c, e));
+  for (const e of c.entries) {
+    if (e.draft) continue;
+    /* a page that is there already (or was, before it was taken offline) keeps everything that is its own: only the
+       places whose words were changed are written, in its own source. The pattern is for pages made here */
+    const src = e.own ?? (d.has(e.page) ? await d.text(e.page) : undefined), was = src === undefined ? null : valuesOf(src, c.fields, e.page);
+    if (src === undefined || !was) { await put(e.page, pageOf(c, e)); continue; }
+    const only = new Set(c.fields.filter(f => (was[f.key] ?? '') !== (e.values[f.key] ?? '') || (f.kind === 'picture' && (was[`${f.key}:alt`] ?? '') !== (e.values[`${f.key}:alt`] ?? ''))).map(f => f.key));
+    await put(e.page, only.size ? pageOf({ ...c, from: e.page, pattern: src }, e, only) : src); delete e.own;
+  }
+  const off = [...gone, ...c.entries.filter(e => e.draft).map(e => e.page)];
+  for (const p of off) {
+    if (!d.has(p)) continue;
+    /* (one taken offline before has its page kept: what stands there now was put there since) */
+    const e = c.entries.find(x => x.draft && x.page === p); if (e?.own !== undefined) continue; if (e) e.own = await d.text(p);
+    /* the website's only page cannot go (a website has a first page): it is left empty, with nothing of the entry on it */
+    if ([...d.paths()].some(q => q !== p && !off.includes(q) && isPage(q, d.info(q)))) { d.remove(p); n++; }
+    else await put(p, `<!doctype html>\n<html>\n<head><meta charset="utf-8"><title>${escText(c.name)}</title></head>\n<body></body>\n</html>\n`);
+  }
   if (c.list && d.has(c.list.page)) { const html = await d.text(c.list.page), e = at(elements(html), c.list.at), i = e && inside(e); if (i) await put(c.list.page, html.slice(0, i[0]) + `\n${listHtml(c, c.list)}\n` + html.slice(i[1])); }
   return n;
 }

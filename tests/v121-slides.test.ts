@@ -35,7 +35,7 @@ const retitle = (a: string, z: string) => (s: DPage[]) => { const f = s[0].frame
 
 describe('one word of a slide changed', () => {
   it('SL-01 to SL-05: the linked box and the picture are as PowerPoint wrote them, through five saves', () => {
-    const o = deck(); let cur = o;
+    const o = deck(); let cur: Uint8Array = o;
     for (let i = 0; i < 5; i++) {
       cur = save(cur, retitle(i ? `Review${i}` : 'Review', `Review${i + 1}`));
       const x = slide(cur); expect(x).toContain(`Quarterly Review${i + 1}`); expect(x).toContain(LINKED); expect(x).toContain(PICTURE);

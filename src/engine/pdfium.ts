@@ -92,7 +92,7 @@ export class Renderer {
   dispose() {
     const e = this.made; this.made = null;
     for (const id of [...this.loaded.keys()]) this.dropUrls(id);
-    this.loaded.clear(); this.pending.clear(); this.inUse.clear(); this.drawing.clear(); this.files.clear();
+    this.loaded.clear(); this.pending.clear(); this.inUse.clear(); this.drawing.clear(); this.files.clear(); this.wanted.clear();
     try { (e as unknown as { destroy?: () => unknown } | null)?.destroy?.(); } catch { /* already gone */ }
   }
   /** Starts the engine now, so the first file opens at once (called when the app is idle after starting). */
@@ -119,7 +119,11 @@ export class Renderer {
       for (const id of [...this.loaded.keys()]) this.dropUrls(id);
       this.loaded.clear(); this.pending.clear(); this.inUse.clear(); this.drawing.clear();
       const lost: string[] = [];
-      for (const [id, f] of open) await this.sync(id, f.revId, f.bytes).catch(() => { if (this.files.has(id)) lost.push(id); });
+      for (const [id] of open) {
+        /* (asked just before each: one closed, or changed, while the others were opened is not opened as it was) */
+        const f = this.files.get(id); if (!f || this.wanted.get(id) !== f.revId) continue;
+        await this.sync(id, f.revId, f.bytes).catch(() => { if (this.wanted.has(id)) lost.push(id); });
+      }
       if (lost.length) { try { this.onLost?.(lost); } catch { /* a listener's fault is not the engine's */ } }
     })().finally(() => { this.restarting = null; });
   }
@@ -131,7 +135,7 @@ export class Renderer {
 
   /** An engine call ran past its time limit: that engine is stuck on something (it answers one call at a time), so
    *  it is replaced, unless it was already. The call that ran out fails with `TimeLimit`; the rest go on in the new one. */
-  private stuck(engine: Engine) { if (engine === this.engine) void this.restart(); }
+  private stuck(engine: Engine) { if (engine === this.made) void this.restart(); }
   static timedOut = (e: unknown) => e instanceof TimeLimit;
 
   /** The revision each document last asked for: a slower, older load must not replace it. */
@@ -159,8 +163,9 @@ export class Renderer {
       }
     } finally { clearTimeout(timer); }
     this.inUse.delete(doc);
-    const e = this.owner.get(doc) ?? this.engine;
-    if (e !== this.engine) return;
+    /* (`made`, never `engine`: asking for that would start a new one after this reader was let go) */
+    const e = this.owner.get(doc) ?? this.made;
+    if (!e || e !== this.made) return;
     await e.closeDocument(doc).toPromise().catch(() => {});
   }
 
@@ -182,19 +187,21 @@ export class Renderer {
     if (inflight) return inflight;
     const p = (async (): Promise<Loaded> => {
       const buf = bufferOf(bytes), engine = this.engine;
+      /* (the reader was let go, or the document closed, while it opened: nothing is started again for it) */
+      const again = () => { if (!this.made || this.wanted.get(docId) !== revId) throw new Error(t('Document is not loaded')); return this.loaded.get(docId) ?? this.sync(docId, revId, bytes); };
       let doc: PdfDocumentObject;
       try {
         doc = await within(engine.openDocumentBuffer({ id: key, content: buf }).toPromise(), OPEN_LIMIT_MS, t('Opening the file'), () => this.stuck(engine));
       } catch (e) {
         /* (the engine was replaced while it opened: the new one is asked) */
-        if (engine !== this.engine) return this.loaded.get(docId) ?? this.sync(docId, revId, bytes);
+        if (engine !== this.made) return again();
         // the old revision must not keep answering as if it were the current one
-        if (this.wanted.get(docId) === revId) { const old = this.loaded.get(docId); this.loaded.delete(docId); this.dropUrls(docId); if (old) void this.retire(old.doc); }
+        if (this.wanted.get(docId) === revId) { const old = this.loaded.get(docId); this.loaded.delete(docId); this.files.delete(docId); this.dropUrls(docId); if (old) void this.retire(old.doc); }
         throw e;
       }
       /* a document opened by an engine that has since been replaced is gone with it: what the new engine has, or
          is opening, answers instead */
-      if (engine !== this.engine) return this.loaded.get(docId) ?? this.sync(docId, revId, bytes);
+      if (engine !== this.made) return again();
       this.owner.set(doc, engine);
       const me = { revId, doc };
       if (this.wanted.get(docId) !== revId) {
@@ -241,7 +248,7 @@ export class Renderer {
     const id = `tmp-${Math.random().toString(36).slice(2)}`, engine = this.engine;
     const doc = await within(engine.openDocumentBuffer({ id, content: bufferOf(bytes) }, password ? { password } : undefined).toPromise(), OPEN_LIMIT_MS, t('Opening the file'), () => this.stuck(engine));
     try { return await fn(engine, doc); }
-    finally { if (engine === this.engine) await engine.closeDocument(doc).toPromise().catch(() => {}); }
+    finally { if (engine === this.made) await engine.closeDocument(doc).toPromise().catch(() => {}); }
   }
 
   /** RGBA pixels of a page (for blank-page checks, OCR, scan clean-up, compression previews). The engine gives them
