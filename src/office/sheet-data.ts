@@ -67,6 +67,9 @@ export function sortRows(s: Sheet, b: Box, col: number | { c: number; desc: bool
       if (x.st === undefined) s.styles.delete(k); else s.styles.set(k, x.st);
     }
   });
+  /* (the file's notes and links belong to the cells: saving back moves them with their rows) */
+  const went = taken.map((row, i): [number, number] => [row.from, rows[i]]).filter(([a, z]) => a !== z);
+  if (went.length) s.moves = [...(s.moves ?? []), { sort: went, c1: b.c1, c2: b.c2 }];
   return '';
 }
 

@@ -3,7 +3,7 @@
 // the Check these sheet. The scan picture is drawn here, never sent anywhere.
 import { esc } from '../app/dom';
 import type { Renderer } from '../engine/pdfium';
-import { settle, type PaperTable } from './table';
+import { readNumber, settle, withDigits, type PaperTable } from './table';
 import { t } from '../i18n/i18n';
 
 const SCALE = 2.5;
@@ -52,18 +52,24 @@ export async function reviewFlags(read: { page: number; t: PaperTable }[], rende
       }
       const why = tb.flags.filter(g2 => g2.r === f.r && g2.c === f.c).map(g2 => g2.why).join('; ');
       const label = tb.rows[f.r].filter((v, k) => v && k !== f.c).join(' ').slice(0, 60);
+      /* letters read as digits: both are offered. An amount (1O.5O) starts as the number, a code (1B) as it is printed */
+      const printed = tb.rows[f.r][f.c], digits = readNumber(printed)?.fixed ? withDigits(printed) : '', amount = /[.,]\w{1,2}$/.test(printed);
+      const first = digits && amount ? digits : printed, other = digits ? (amount ? printed : digits) : '';
       wrap.innerHTML = `<form class="dialog p2d-review" role="dialog" aria-modal="true" aria-labelledby="p2d-h">
         <div class="p2d-top"><h2 id="p2d-h">${esc(t('Check what the paper says'))}</h2><span class="hint">${esc(t('{n} of {total}', { n: i + 1, total: todo.length }))}</span></div>
         ${crop ? `<img class="p2d-crop" src="${crop}" alt="${esc(t('The part of page {n} this value was read from', { n: x.page + 1 }))}">` : cell ? `<p class="hint">${esc(t('The scan of page {n} could not be drawn here; check the value against the paper.', { n: x.page + 1 }))}</p>` : ''}
         <p class="hint">${label ? `${esc(label)}: ` : ''}${esc(why)}</p>
         <label class="lbl" for="p2d-v">${esc(t('Value on page {n}', { n: x.page + 1 }))}</label>
-        <input id="p2d-v" value="${esc(tb.rows[f.r][f.c])}" autocomplete="off" spellcheck="false">
+        <input id="p2d-v" value="${esc(first)}" autocomplete="off" spellcheck="false">
+        ${other ? `<button type="button" class="lnk" data-other>${esc(t('Use {value} instead', { value: other }))}</button>` : ''}
         <div class="row"><button type="button" class="lnk p2d-later" data-later>${esc(t('Check the rest later'))}</button><div class="spacer"></div>
           <button type="submit" class="primary press">${esc(t('Looks right'))}</button></div>
       </form>`;
       const input = wrap.querySelector<HTMLInputElement>('#p2d-v')!, ok = wrap.querySelector<HTMLButtonElement>('[type="submit"]')!;
-      const was = input.value;
-      input.oninput = () => { ok.textContent = input.value.trim() === was.trim() ? t('Looks right') : t('Save and next'); };
+      const was = printed;
+      input.oninput = () => { ok.textContent = input.value.trim() === first.trim() ? t('Looks right') : t('Save and next'); };
+      const swap = wrap.querySelector<HTMLButtonElement>('[data-other]');
+      swap?.addEventListener('click', () => { const v = input.value; input.value = swap.dataset.v ?? other; swap.dataset.v = v; swap.textContent = t('Use {value} instead', { value: v }); input.oninput!(new Event('input')); input.focus(); });
       input.focus(); input.select();
       wrap.querySelector('[data-later]')!.addEventListener('click', finish);
       wrap.querySelector('form')!.addEventListener('submit', e => {

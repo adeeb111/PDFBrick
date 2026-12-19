@@ -1,3 +1,4 @@
+import { infoDate } from '../../core/info-date';
 import { PDFDocument, PDFName, PDFDict, PDFArray, PDFHexString, PDFString, PDFStream, PDFNumber, PDFBool, PDFRef, PDFRawStream, decodePDFRawStream } from 'pdf-lib';
 import type { PDFContext } from 'pdf-lib';
 import { collectGarbage } from '../../core/gc';
@@ -378,7 +379,7 @@ export async function makePdfa(bytes: Uint8Array, fallbackTitle: string): Promis
   const iso = (d: Date) => d.toISOString().replace(/\.\d+Z$/, 'Z');
   // the document keeps when it was first made; only the change date is now (both written the same in the properties
   // and the XMP, as PDF/A requires)
-  const nowD = new Date(), made = doc.getCreationDate() ?? nowD, now = iso(nowD), created = iso(made);
+  const nowD = new Date(), made = infoDate(doc, 'CreationDate') ?? nowD, now = iso(nowD), created = iso(made);
   const esc = xmpText;
   /* the document's author, subject and keywords, written the same in the XMP (PDF/A asks the two to match) */
   const clean = (v: string | undefined, set: (x: string) => void) => { if (v === undefined) return v; const c = noControls(v); if (c !== v) set(c); return c; };

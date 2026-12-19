@@ -4,7 +4,7 @@
 // back into the file as it came; taken off, the saved file has none.
 import type { El } from '../formats/xmlite';
 import { kids } from '../formats/xmlite';
-import type { Sheet } from './sheet-io';
+import { lineMoves, type Sheet } from './sheet-io';
 
 export interface Protect {
   /** the file's own settings: what stays allowed, and the password's check value */
@@ -53,7 +53,7 @@ const text = (v: unknown) => (v === undefined || v === null || (Array.isArray(v)
 export function broken(was: Sheet, now: Sheet): boolean {
   if (!isOn(was) || !isOn(now)) return false;
   /* rows or columns put in or taken out: allowed or not as one change (the cells after them move) */
-  const a = was.moves ?? [], b = now.moves ?? [];
+  const a = lineMoves(was.moves), b = lineMoves(now.moves);
   if (b.length !== a.length) return b.slice(a.length).some(m => forbids(was, m.row ? (m.d > 0 ? 'insertRows' : 'deleteRows') : m.d > 0 ? 'insertColumns' : 'deleteColumns'));
   const typed = new Set<string>();
   for (const k of new Set([...was.cells.keys(), ...now.cells.keys()])) if (was.cells.get(k) !== now.cells.get(k)) {

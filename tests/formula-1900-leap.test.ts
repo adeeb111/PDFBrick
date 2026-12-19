@@ -18,14 +18,14 @@ it('DATEVALUE and a typed date read 29 February 1900 as day 60, as Excel does', 
   expect(z('=DATEVALUE("1901-02-29")')).toBe('#VALUE!');
 });
 
-it('DATE, EOMONTH and EDATE land on day 60 where Excel does', () => {
+it('DATE and EDATE land on day 60 where Excel does, and EOMONTH stops at 28 February (measured in Excel 16)', () => {
   expect(z('=DATE(1900,2,29)')).toBe(60);
   expect(z('=DATE(1900,3,0)')).toBe(60);
   expect(z('=DATE(1900,3,1)')).toBe(61);
-  expect(z('=EOMONTH(DATE(1900,2,1),0)')).toBe(60);
-  expect(z('=EOMONTH("1900-02-10",0)')).toBe(60);
-  expect(z('=EOMONTH(DATE(1900,1,15),1)')).toBe(60);
-  expect(z('=EOMONTH(60,0)')).toBe(60);
+  expect(z('=EOMONTH(DATE(1900,2,1),0)')).toBe(59);
+  expect(z('=EOMONTH("1900-02-10",0)')).toBe(59);
+  expect(z('=EOMONTH(DATE(1900,1,15),1)')).toBe(59);
+  expect(z('=EOMONTH(60,0)')).toBe(59);
   expect(z('=EOMONTH(60,1)')).toBe(91);
   expect(z('=EOMONTH(60,-1)')).toBe(31);
   expect(z('=EOMONTH(DATE(1900,1,1),0)')).toBe(31);
@@ -36,7 +36,7 @@ it('DATE, EOMONTH and EDATE land on day 60 where Excel does', () => {
   expect(z('=EDATE(DATE(1900,3,29),-1)')).toBe(60);
   expect(z('=DAY(60)')).toBe(29);
   expect(z('=MONTH(60)')).toBe(2);
-  expect(z('=DAY(EOMONTH("1900-02-10",0))')).toBe(29);
+  expect(z('=DAY(EOMONTH("1900-02-10",0))')).toBe(28);
   expect(z('=EDATE("2024-01-31",1)')).toBe(45351);
   expect(z('=EOMONTH(45000.7,0)')).toBe(45016);
   expect(z('=EDATE(DATE(9999,12,1),1)')).toBe('#NUM!');

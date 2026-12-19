@@ -51,7 +51,8 @@ export function* tokens(s: string): Generator<Tok> {
   }
 }
 
-function streamText(doc: PDFDocument, obj: unknown): string {
+/** A stream's content as text ('' when it cannot be unpacked). */
+export function streamText(doc: PDFDocument, obj: unknown): string {
   return readStream(doc, obj) ?? '';
 }
 

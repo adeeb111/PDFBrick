@@ -18,7 +18,7 @@ export async function run(ctx: ToolContext) {
   const n = Number(v.n), cols = n === 2 ? 2 : n === 6 || n === 8 ? (n === 6 ? 3 : 4) : Math.sqrt(n), rows = n / cols;
   // each page as it shows on screen (turned, cropped), with its form answers and printed comments
   const { readyToPlace, embedShown, drawShown, placeLinks } = await import('../../core/place');
-  const src = readyToPlace(await PDFDocument.load(ctx.controller.current(id).bytes, { updateMetadata: false }));
+  const src = await readyToPlace(await PDFDocument.load(ctx.controller.current(id).bytes, { updateMetadata: false }));
   const out = await PDFDocument.create();
   const pages = await embedShown(out, src.getPages());
   let [W, H] = SHEETS[String(v.paper)];

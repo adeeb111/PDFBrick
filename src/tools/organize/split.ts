@@ -17,16 +17,17 @@ export async function run(ctx: ToolContext) {
   ], 'Split');
   if (!v) return;
   const M = await import('../../core/pages-more');
-  let parts: Uint8Array[];
+  let parts: Uint8Array[], kept = '';
   /* a long split shows how far it is, and can be stopped */
   const { progress, Cancelled } = await import('../../app/progress'), pg = progress(t('Splitting…'));
   const step = async (done: number, all: number) => { if (pg.signal.aborted) throw new Cancelled(); pg.set(done / all); await new Promise(r => setTimeout(r, 0)); };
   try {
   if (v.how === 'size') parts = await M.splitBySize(rev.bytes, Number(v.mb) * 1024 * 1024, step);
   else if (v.how === 'blank') {
-    const { blankPages } = await import('./remove-blank');
-    const blank = new Set(await blankPages(ctx, rev.bytes, 0.003, 200));
-    if (!blank.size) { ctx.toast(t('No blank separator pages found.'), 'bad'); return; }
+    const { blankPages, keptMarked } = await import('./remove-blank');
+    const marked: number[] = [], blank = new Set(await blankPages(ctx, rev.bytes, 0.003, 200, marked));
+    if (marked.length) kept = ` ${keptMarked(marked)}`;
+    if (!blank.size) { ctx.toast(t('No blank separator pages found.') + kept, 'bad'); return; }
     parts = await M.splitAt(rev.bytes, blank, step);
   } else parts = await splitEvery(rev.bytes, Number(v.every), step);
   } catch (e) { if (e instanceof Cancelled) { ctx.toast(t('Stopped. No files were made.')); return; } throw e; }
@@ -39,5 +40,5 @@ export async function run(ctx: ToolContext) {
   const still = over.length === parts.length ? t('Every file is still over {mb} MB: each holds one page larger than that on its own. Compress PDF can make them smaller.', { mb })
     : over.length === 1 ? t('Part {parts} is still over {mb} MB: it holds one page larger than that on its own. Compress PDF can make them smaller.', { parts: list, mb })
     : t('Parts {parts} are still over {mb} MB: each holds one page larger than that on its own. Compress PDF can make them smaller.', { parts: list, mb });
-  ctx.toast(over.length ? `${head} ${still}` : head, over.length ? 'bad' : undefined);
+  ctx.toast(over.length ? `${head} ${still}` : head + kept, over.length ? 'bad' : undefined);
 }

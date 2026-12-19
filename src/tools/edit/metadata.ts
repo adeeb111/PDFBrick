@@ -1,3 +1,4 @@
+import { infoDate } from '../../core/info-date';
 import { PDFDocument, PDFName, PDFRawStream, PDFRef, decodePDFRawStream } from 'pdf-lib';
 import type { ToolContext } from '../types';
 import { requireDoc } from '../organize/_shared';
@@ -38,7 +39,7 @@ export async function run(ctx: ToolContext) {
     { k: 'text', id: 'keywords', label: 'Keywords (comma separated)', value: d.getKeywords() ?? '' },
     { k: 'text', id: 'creator', label: 'Created with', value: d.getCreator() ?? '' },
     { k: 'text', id: 'producer', label: 'Producer', value: d.getProducer() ?? '' },
-    { k: 'note', text: t('Created {created} · Changed {changed}', { created: d.getCreationDate()?.toLocaleString(currentLang()) ?? t('unknown'), changed: d.getModificationDate()?.toLocaleString(currentLang()) ?? t('unknown') }) },
+    { k: 'note', text: t('Created {created} · Changed {changed}', { created: infoDate(d, 'CreationDate')?.toLocaleString(currentLang()) ?? t('unknown'), changed: infoDate(d, 'ModDate')?.toLocaleString(currentLang()) ?? t('unknown') }) },
   ], 'Save metadata');
   if (!v) return;
   const was: Record<string, string> = { title: d.getTitle() ?? '', author: d.getAuthor() ?? '', subject: d.getSubject() ?? '', keywords: d.getKeywords() ?? '', creator: d.getCreator() ?? '', producer: d.getProducer() ?? '' };

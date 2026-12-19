@@ -1,6 +1,7 @@
 // Word-style documents in PDFBrick. The whole body is one flowing text box on page 0; when it is
 // put into the PDF it is laid out once and cut into pages at line boundaries, so text never
 // splits across a page edge. The editable body stays in the PDF, so PDFBrick reopens it as a document.
+import { uriString } from '../core/info-date';
 import { PDFDocument, type PDFDict as PDFDictT } from 'pdf-lib';
 import { emptyPage, HF_KEYS, type DPage, type DFrame, type HFSet, type DNoteText, type PageFmt } from '../draw/model';
 import type { Prim } from '../draw/display';
@@ -449,7 +450,7 @@ async function headersAndFooters(cut: Prim[][], info: { hf?: HFSet; M: Margins; 
  *  title (the first heading, when the file was given none of its own). Earlier ones PDFBrick made are replaced. */
 export async function linksAndBookmarks(bytes: Uint8Array, cut: Prim[][], Hs: number | number[], html: string): Promise<Uint8Array> {
   const Hof = (i: number) => (typeof Hs === 'number' ? Hs : Hs[i] ?? Hs[0]);
-  const { PDFName, PDFArray, PDFDict, PDFHexString, PDFString } = await import('pdf-lib');
+  const { PDFName, PDFArray, PDFDict, PDFHexString } = await import('pdf-lib');
   const doc = await PDFDocument.load(bytes, { updateMetadata: false }), all = doc.getPages(), ctx = doc.context;
   const heads: { page: number; y: number; level: number; title: string }[] = [];
   cut.forEach((prims, i) => {
@@ -468,7 +469,7 @@ export async function linksAndBookmarks(bytes: Uint8Array, cut: Prim[][], Hs: nu
     }
     const old = page.node.lookup(PDFName.of('Annots'));
     const keep = old instanceof PDFArray ? old.asArray().filter(r => { const a = ctx.lookup(r); return !(a instanceof PDFDict && a.get(PDFName.of('PDFBrickWebLink'))); }) : [];
-    const made = links.map(l => ctx.register(ctx.obj({ Type: 'Annot', Subtype: 'Link', Border: [0, 0, 0], PDFBrickWebLink: true, Rect: [x0 + l.x1, H - l.y2, x0 + l.x2, H - l.y1], A: { S: 'URI', URI: PDFString.of(l.href) } })));
+    const made = links.map(l => ctx.register(ctx.obj({ Type: 'Annot', Subtype: 'Link', Border: [0, 0, 0], PDFBrickWebLink: true, Rect: [x0 + l.x1, H - l.y2, x0 + l.x2, H - l.y1], A: { S: 'URI', URI: uriString(l.href) } })));
     if (keep.length || made.length) page.node.set(PDFName.of('Annots'), ctx.obj([...keep, ...made]));
     else if (old) page.node.delete(PDFName.of('Annots'));
   });

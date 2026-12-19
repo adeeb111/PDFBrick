@@ -1,4 +1,5 @@
 // PDF Detective: what is inside a PDF besides what you see. Everything is read, nothing is run.
+import { infoDate } from '../core/info-date';
 import { ART_KEYS } from '../draw/pdf';
 import { PDFDocument, PDFName, PDFDict, PDFArray, PDFRawStream, PDFNumber, PDFRef, PDFString, PDFHexString } from 'pdf-lib';
 import type { Renderer } from '../engine/pdfium';
@@ -97,7 +98,7 @@ export async function investigate(bytes: Uint8Array, r: Renderer): Promise<Secti
   const header = /%PDF-(\d\.\d)/.exec(raw.slice(0, 1024))?.[1];
   const catalogVersion = /^\/?(\d\.\d)$/.exec(doc.catalog.get(PDFName.of('Version'))?.toString() ?? '')?.[1];
   const version = [header, catalogVersion].filter((v): v is string => !!v).sort((a, b) => Number(b) - Number(a))[0] ?? '?';
-  const created = doc.getCreationDate(), modified = doc.getModificationDate();
+  const created = infoDate(doc, 'CreationDate'), modified = infoDate(doc, 'ModDate');
   const ov: Finding[] = [
     { level: 'ok', title: tn(doc.getPageCount(), '{n} page · {size} · PDF {version}', '{n} pages · {size} · PDF {version}', { size: kb(bytes.length), version }), detail: [doc.getTitle() && t('Title: {title}', { title: doc.getTitle()! }), doc.getAuthor() && t('Author: {author}', { author: doc.getAuthor()! })].filter(Boolean).join(' · ') || t('No title or author recorded.') },
     { level: 'ok', title: t('Made with'), detail: [doc.getCreator() && t('Creator: {creator}', { creator: doc.getCreator()! }), doc.getProducer() && t('Producer: {producer}', { producer: doc.getProducer()! })].filter(Boolean).join(' · ') || t('Not recorded.') },
