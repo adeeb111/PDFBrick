@@ -9,7 +9,7 @@ import { addInto, around, bodyBlocks, blocksOf, childrenOf, floatBack, joinParas
 import { inlineBack } from './docx-inline';
 import { docxToHtml, htmlToDocx } from './docx-io';
 import { showIn } from './pptx-timing';
-import { keepOwnShapes, ownLooks } from './pptx-keep';
+import { bytesKey, keepOwnShapes, ownLooks, OWN_REL, relKeyed } from './pptx-keep';
 import { readSources } from './sources';
 import { strFromU8, strToU8 } from 'fflate';
 import { safeUnzip } from '../formats/zip';
@@ -1669,7 +1669,11 @@ export function mergePptx(original: Uint8Array, fresh: Uint8Array, pages: { slid
       order.push(origSlides.get(pl.orig!)!.xml); return;
     }
     const fPart = `ppt/slides/slide${i + 1}.xml`, fRels = rels(txt(F, relsOf(fPart)));
-    const base = pl.from ? txt(O, pl.from) : '', fx = base ? keepOwnShapes(base, txt(F, fPart), looks.get(pl.from!)) : txt(F, fPart);
+    const base = pl.from ? txt(O, pl.from) : '', fx = base ? keepOwnShapes(base, txt(F, fPart), looks.get(pl.from!), x => relKeyed(x, id => {
+      const r = fRels.find(q => q.id === id); if (!r) return '';
+      if (r.mode === 'External') return r.target;
+      return ofType(r, 'slide') ? plan[Number(/slide(\d+)\.xml$/.exec(r.target)?.[1]) - 1]?.part ?? '' : bytesKey(F[resolve(fPart, r.target)]);
+    })) : txt(F, fPart);
     const copy = !pl.orig && !!pl.from;
     let oRels = pl.from ? rels(txt(O, relsOf(pl.from))) : [];
     /* parts copied for this slide, by the relationship that names each */
@@ -1738,6 +1742,8 @@ export function mergePptx(original: Uint8Array, fresh: Uint8Array, pages: { slid
     let top = Math.max(1, ...usedIds, ...idsIn(base));
     const keptEls = kept.map(el => el.replace(/(<(?:[\w-]+:)?cNvPr\b[^>]*\sid=")(\d+)"/g, (_w, a, n) => { const v = usedIds.has(Number(n)) ? ++top : Number(n); usedIds.add(v); return `${a}${v}"`; }));
     const keptIds = new Set(kept.flatMap(el => [...el.matchAll(/\sr:(?:id|embed|link|dm|lo|qs|cs|pict)="([^"]+)"/g)].map(m => m[1])));
+    /* and what the shapes put back as PowerPoint wrote them use */
+    for (const m of fx.matchAll(new RegExp(`="${OWN_REL}([^"]+)"`, 'g'))) keptIds.add(m[1]);
     /* SmartArt's drawing is named by its data part (dataModelExt relId), not by the slide's shapes */
     for (const el of kept) for (const m of el.matchAll(/\sr:dm="([^"]+)"/g)) {
       const r = oRels.find(q => q.id === m[1]), dx = r ? txt(O, resolve(pl.from!, r.target)) : '';
@@ -1758,6 +1764,8 @@ export function mergePptx(original: Uint8Array, fresh: Uint8Array, pages: { slid
     for (const r of fRels) {
       if (ofType(r, 'slideLayout')) { const lay = layoutFor(fx); if (!pl.from && lay) { const id = take(); rn.set(r.id, id); finalRels.push({ id, type: r.type, target: relative(pl.part, lay), xml: relXml(id, r.type, relative(pl.part, lay)) }); } continue; }
       if (ofType(r, 'notesSlide')) continue;
+      /* (a picture or link whose shape went back as PowerPoint wrote it: the original's relationship is used) */
+      if (base && shapeRel.test(r.type) && !fx.includes(`="${r.id}"`)) continue;
       const id = take(); rn.set(r.id, id);
       if (r.mode === 'External') { finalRels.push({ ...r, id, xml: relXml(id, r.type, r.target, r.mode) }); continue; }
       if (ofType(r, 'slide')) { const k = Number(/slide(\d+)\.xml$/.exec(r.target)?.[1]) - 1, to = plan[k]?.part; if (to) finalRels.push({ id, type: r.type, target: relative(pl.part, to), xml: relXml(id, r.type, relative(pl.part, to)) }); continue; }
@@ -1774,7 +1782,7 @@ export function mergePptx(original: Uint8Array, fresh: Uint8Array, pages: { slid
       if (IMAGE_TYPES[ext]) ct = addTypes(ct, [], [[ext, IMAGE_TYPES[ext]]]);
       finalRels.push({ id, type: r.type, target: relative(pl.part, name), xml: relXml(id, r.type, relative(pl.part, name)) });
     }
-    const freshTree = (tree(fx)?.[2] ?? '').replace(/\b(r:(?:id|embed|link))="([^"]+)"/g, (w, a, x) => (rn.has(x) ? `${a}="${rn.get(x)}"` : w));
+    const freshTree = (tree(fx)?.[2] ?? '').replace(/(\s[\w-]+:(?:id|embed|link|pict))="([^"]+)"/g, (w, a, x) => (x.startsWith(OWN_REL) ? `${a}="${x.slice(OWN_REL.length)}"` : rn.has(x) ? `${a}="${rn.get(x)}"` : w));
     if (base) {
       // the original slide with its shapes replaced (its background, transition and colour mapping stay)
       const t0 = tree(base)!;

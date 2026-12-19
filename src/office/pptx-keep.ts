@@ -15,6 +15,15 @@ export function ownLooks(original: Uint8Array, parts: string[]): Map<string, str
   try { return ownLook(original, parts); } catch { return new Map(); }
 }
 
+/* a relationship named in a shape: a picture, a link, a slide it jumps to */
+const REL = /(\s[\w-]+:(?:id|embed|link|pict)=")([^"]+)"/g;
+/** XML with each relationship in it replaced by what it leads to (`to`), so shapes of two files can be compared. */
+export const relKeyed = (xml: string, to: (id: string) => string) => xml.replace(REL, (_w, a, id) => `${a}${to(id).replace(/[&<>"']/g, '_')}"`);
+/** A picture's bytes in few characters. */
+export const bytesKey = (b: Uint8Array | undefined) => (b ? `${b.length}.${b.reduce((h, v) => (Math.imul(h, 31) + v) | 0, 0)}` : '');
+/** Marks a relationship that is the original slide's own, in shapes put back from it. */
+export const OWN_REL = 'own:';
+
 const SHAPES = /^(sp|cxnSp|pic|graphicFrame|grpSp|contentPart|AlternateContent)$/;
 const nameOf = (el: string) => /^<(?:[\w-]+:)?([\w-]+)/.exec(el)?.[1] ?? '';
 const idOf = (el: string) => /<(?:[\w-]+:)?cNvPr\b[^>]*\sid="(\d+)"/.exec(el)?.[1];
@@ -81,20 +90,21 @@ function norm(els: string[], ids: Map<string, Node>, paras = false): string {
   return s;
 }
 
+type Key = (x: string) => string;
 const bodies = (x: string) => [...x.matchAll(BODY)].map(m => ({ at: m.index!, all: m[0], open: m[1], inner: m[3], close: m[4] }));
 /** Paragraphs of the file's text body `o` with the words now: one not changed stays as written; one whose words alone
  *  changed keeps its runs' looks; any other is as PDFBrick wrote it. `b`: the body as written unchanged, `f` now. */
-function paras(o: string, b: string, f: string): string {
+function paras(o: string, b: string, f: string, key: Key): string {
   const op = o.match(PARA) ?? [], bp = b.match(PARA) ?? [], fp = f.match(PARA) ?? [];
   const same = bp.length === op.length && bp.every((p, k) => words(p).trim() === words(op[k]).trim());
   const used = new Set<number>();
   const out = fp.map((p, k) => {
     if (!same) return p;
-    const at = bp[k] === p && !used.has(k) ? k : bp.findIndex((q, i) => q === p && !used.has(i));
+    const kp = key(p), at = bp[k] === kp && !used.has(k) ? k : bp.findIndex((q, i) => q === kp && !used.has(i));
     if (at >= 0) { used.add(at); return op[at]; }
     const runs = (op[k]?.match(/<(?:[\w-]+:)?r>[\s\S]*?<\/(?:[\w-]+:)?r>/g) ?? []).filter(r => /<(?:[\w-]+:)?t>/.test(r));
     const fresh = [...p.matchAll(T)].map(m => m[2]);
-    if (k < bp.length && !used.has(k) && bp[k].replace(T, '$1$3') === p.replace(T, '$1$3') && !/<(?:[\w-]+:)?(fld|br)\b/.test(op[k]) && runs.length === fresh.length && (op[k].match(T) ?? []).length === fresh.length) {
+    if (k < bp.length && !used.has(k) && bp[k].replace(T, '$1$3') === kp.replace(T, '$1$3') && !/<(?:[\w-]+:)?(fld|br)\b/.test(op[k]) && runs.length === fresh.length && (op[k].match(T) ?? []).length === fresh.length) {
       used.add(k); let n = 0;
       return op[k].replace(T, (_w, a, _t, c) => `${a}${fresh[n++]}${c}`);
     }
@@ -105,7 +115,7 @@ function paras(o: string, b: string, f: string): string {
 
 /** The file's shape `o` with the words of the shapes written for it now (`f`; `b` as written unchanged), or null
  *  when its text bodies and theirs do not match one for one. */
-function withWords(o: string, b: string[], f: string[]): string | null {
+function withWords(o: string, b: string[], f: string[], key: Key): string | null {
   const ob = bodies(o); if (!ob.length) return null;
   let bb = b.flatMap(e => bodies(e)), fb = f.flatMap(e => bodies(e));
   if (bb.length !== fb.length) return null;
@@ -118,7 +128,7 @@ function withWords(o: string, b: string[], f: string[]): string | null {
   let out = '', last = 0;
   ob.forEach((x, k) => {
     const head = (/^\s*<(?:[\w-]+:)?bodyPr\b[^>]*?(?:\/>|>[\s\S]*?<\/(?:[\w-]+:)?bodyPr>)/.exec(x.inner)?.[0] ?? '<a:bodyPr/>') + (/<(?:[\w-]+:)?lstStyle\b[^>]*?(?:\/>|>[\s\S]*?<\/(?:[\w-]+:)?lstStyle>)/.exec(x.inner)?.[0] ?? '');
-    out += o.slice(last, x.at) + x.open + head + paras(x.inner, bb[k].inner, fb[k].inner) + x.close;
+    out += o.slice(last, x.at) + x.open + head + paras(x.inner, bb[k].inner, fb[k].inner, key) + x.close;
     last = x.at + x.all.length;
   });
   return out + o.slice(last);
@@ -164,31 +174,32 @@ function placed(o: string, d: number[], f: string): string | null {
 }
 
 /** The slide `fresh` (written here) with its shapes that were not changed, or only in their words, put back from the
- *  file's slide `base`; `look`: the file's slide as written unchanged. */
-export function keepOwnShapes(base: string, fresh: string, look: string | undefined): string {
+ *  file's slide `base`; `look`: the file's slide as written unchanged, its relationships as what they lead to (`key`
+ *  does the same for `fresh`). The relationships of a shape put back are the file's own, marked OWN_REL. */
+export function keepOwnShapes(base: string, fresh: string, look: string | undefined, key: Key = x => x): string {
   const t0 = TREE.exec(base), t1 = TREE.exec(fresh), t2 = look ? TREE.exec(look) : null;
   if (!t0 || !t1 || !t2) return fresh;
-  const orig = nodes(t0[2]), ids = new Map<string, Node>();
+  const orig = nodes(t0[2].replace(REL, `$1${OWN_REL}$2"`)), ids = new Map<string, Node>();
   walk(orig, n => { if (n.id !== undefined && !ids.has(n.id)) ids.set(n.id, n); });
   const was = runsIn(nodes(t2[2]), ids);
-  /* (a shape pointing at another part of the file, a picture or a link, goes as written here: its relationships are) */
-  const own = (n: Node) => /^(sp|cxnSp|graphicFrame)$/.test(n.name) && !/\s[\w-]+:(?:id|embed|link|dm|lo|qs|cs|pict)="/.test(n.xml);
+  /* (a chart or SmartArt goes as written here, or as kept in package.ts: its numbers are in a part of its own) */
+  const own = (n: Node) => /^(sp|cxnSp|pic)$/.test(n.name) || (n.name === 'graphicFrame' && (/<(?:[\w-]+:)?tbl\b/.test(n.xml) || !/\s[\w-]+:(?:id|embed|link|dm|lo|qs|cs|pict)="/.test(n.xml)));
   /* (`after`: shapes new here that came right after it, written as they are; none inside a group of the file) */
   /* (`moves`: the shape and what it was written in place on the slide itself, so a move here is a move in the file) */
   const leaf = (r: Run, after = false, moves = false): string | null => {
     const o = r.key !== undefined ? ids.get(r.key) : undefined, b = r.key !== undefined ? was.runs.get(r.key) : undefined;
     if (!o || !b || o.name === 'grpSp' || !own(o) || r.els.length < b.length || (!after && r.els.length > b.length)) return null;
-    const els = r.els.slice(0, b.length), rest = r.els.slice(b.length).join('');
-    if (norm(els, ids) === norm(b, ids)) return o.xml + rest;
-    const s = norm(els, ids, true) === norm(b, ids, true) ? withWords(o.xml, b, els) : null;
+    const els = r.els.slice(0, b.length), ks = els.map(key), rest = r.els.slice(b.length).join('');
+    if (norm(ks, ids) === norm(b, ids)) return o.xml + rest;
+    const s = norm(ks, ids, true) === norm(b, ids, true) ? withWords(o.xml, b, els, key) : null;
     if (s !== null) return s + rest;
     /* a shape moved or resized here, its words the same or changed: PowerPoint's shape (its turn, description, insets,
        anchor, fonts and spacing, none of which the writing here knows) with its new place and size, and new words.
        A shape only: a connector moved here is drawn again as PDFBrick draws it (its ends are what was moved) */
-    const d = moves && o.name === 'sp' ? shift(b, els) : null;
+    const d = moves && /^(sp|pic)$/.test(o.name) ? shift(b, els) : null;
     if (!d) return null;
-    const ub = b.map(unplaced), ue = els.map(unplaced);
-    const kept = norm(ue, ids) === norm(ub, ids) ? o.xml : norm(ue, ids, true) === norm(ub, ids, true) ? withWords(o.xml, b, els) : null;
+    const ub = b.map(unplaced), ue = ks.map(unplaced);
+    const kept = norm(ue, ids) === norm(ub, ids) ? o.xml : norm(ue, ids, true) === norm(ub, ids, true) ? withWords(o.xml, b, els, key) : null;
     const at = kept === null ? null : placed(kept, d, els[0]);
     return at === null ? null : at + rest;
   };

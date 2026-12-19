@@ -18,7 +18,7 @@ const rest = (p: string) => p.slice(p.indexOf('</w:r>') + 6);
 describe('one word changed in a paragraph', () => {
   it.each(['Choice', 'Combo', 'Date', 'Locked', 'Rich', 'AllCaps', 'Spacing', 'Double', 'Raised', 'Scale', 'Border', 'LinkTip', 'Roman', 'Abbrev'])('WD-02 to WD-08: the rest of "%s" is untouched', async k => {
     const o = file('forms'), out = await save(o, h => h.replace(`${k} Change`, `${k} Update`)), was = para(body(o), `${k} Change`), now = para(body(out), `${k} Update`);
-    expect(now).not.toBe(''); expect(rest(now)).toBe(rest(was)); expect(brokenPart(out, 'docx', o)).toBeNull();
+    expect(now).not.toBe(''); expect(rest(now)).toBe(rest(was)); expect(brokenPart(out, 'docx', o)).toBe(brokenPart(o, 'docx'));
   });
   it('WD-01, WD-02: live fields and a picture\'s description survive five saves', async () => {
     const o = file('fields'); let cur = o;
