@@ -9,7 +9,7 @@ import { pageInk, linkRoute } from '../draw/display';
 import { chartFromXml, chartSpecFromXml, chartSvg } from './chart';
 import { readSpec, chartPart, type ChartSpec } from './chart-part';
 import { timingXml, transitionXml } from './pptx-timing';
-import { setOwnLook } from './pptx-keep';
+import { bytesKey, relKeyed, setOwnLook } from './pptx-keep';
 import { sanitizeHtml } from '../text/sanitize';
 import { cssStack } from '../text/fonts';
 import { t } from '../i18n/i18n';
@@ -1076,5 +1076,14 @@ setOwnLook((original, parts) => {
   const pages = slides.map(p => ({ ...p, covers: own(p.covers), pics: own(p.pics), frames: own(p.frames).filter(f => !(f.src?.startsWith('ppt/charts/') && p.charts?.includes(f.src) && p.frames.find(q => q.src === f.src) === f)), boxes: own(p.boxes), ink: own(p.ink) }));
   const above = pages.map(p => { let n = 1; for (const m of (p.slide && z[p.slide] ? strFromU8(z[p.slide]) : '').matchAll(/<(?:[\w-]+:)?cNvPr\b[^>]*\sid="(\d{1,10})"/g)) n = Math.max(n, Number(m[1])); return n; });
   const out = safeUnzip(slidesToPptx(pages, size, '', [], above));
-  return new Map(pages.flatMap((p, i) => (p.slide && out[`ppt/slides/slide${i + 1}.xml`] ? [[p.slide, strFromU8(out[`ppt/slides/slide${i + 1}.xml`])] as [string, string]] : [])));
+  /* (what each relationship leads to, in the slide's own words: an address, a slide of the file, a picture's bytes) */
+  const keyed = (i: number) => {
+    const at = `ppt/slides/slide${i + 1}.xml`, rels = new Map([...strFromU8(out[`ppt/slides/_rels/slide${i + 1}.xml.rels`] ?? new Uint8Array()).matchAll(/<Relationship\b[^>]*>/g)].map(m => { const a = (n: string) => (new RegExp(`\\s${n}="([^"]*)"`).exec(m[0])?.[1] ?? '').replace(/&(?:amp|lt|gt|quot|apos|#39);/g, '_'); return [a('Id'), { to: a('Target'), type: a('Type'), out: a('TargetMode') === 'External' }] as const; }));
+    return relKeyed(strFromU8(out[at]), id => {
+      const r = rels.get(id); if (!r) return '';
+      if (r.out) return r.to;
+      return /\/slide$/.test(r.type) ? pages[Number(/slide(\d+)\.xml$/.exec(r.to)?.[1]) - 1]?.slide ?? '' : bytesKey(out[`ppt/${r.to.replace(/^\.\.\//, '')}`]);
+    });
+  };
+  return new Map(pages.flatMap((p, i) => (p.slide && out[`ppt/slides/slide${i + 1}.xml`] ? [[p.slide, keyed(i)] as [string, string]] : [])));
 });
