@@ -4,7 +4,8 @@
 // (whole media box, never turned) and leaves out everything that sits on top of it.
 import { PDFDocument, PDFName, PDFDict, PDFArray, PDFNumber, PDFRef, PDFString, PDFHexString, PDFObjectCopier, degrees, type PDFPage, type PDFEmbeddedPage } from 'pdf-lib';
 import { flattenForPrint } from '../print/annots';
-import { named } from './carry';
+import { refreshFields } from './form-flatten';
+import { carryLayers, named } from './carry';
 import { userUnit } from './page-size';
 
 /** An embedded page: its turn, its size as shown in points (/UserUnit counted) and its user unit `u` (how many
@@ -14,7 +15,8 @@ export interface Shown { e: PDFEmbeddedPage; turn: number; w: number; h: number;
 /** Form answers and printable comments become part of each page, and an empty page gets empty content, so the pages
  *  can be placed. With `keepFields` the form fields stay as they are (to be placed live by placeFields). Changes the
  *  loaded copy only. */
-export function readyToPlace(src: PDFDocument, keepFields = false): PDFDocument {
+export async function readyToPlace(src: PDFDocument, keepFields = false): Promise<PDFDocument> {
+  if (!keepFields) await refreshFields(src);
   // what shows on screen is placed, so a comment shown but not marked for printing is drawn too (hidden ones are not)
   for (const p of src.getPages()) {
     const annots = p.node.lookup(PDFName.of('Annots'));
@@ -28,7 +30,7 @@ export function readyToPlace(src: PDFDocument, keepFields = false): PDFDocument 
       if (!a.has(PDFName.of('AP'))) appearance(src, a);
     }
   }
-  flattenForPrint(src, src.getPageIndices(), true, keepFields);
+  flattenForPrint(src, src.getPageIndices(), true, keepFields, 'screen');
   for (const p of src.getPages()) if (!p.node.get(PDFName.of('Contents'))) p.node.set(PDFName.of('Contents'), src.context.register(src.context.stream('')));
   return src;
 }
@@ -94,6 +96,8 @@ export function appearance(doc: PDFDocument, a: PDFDict) {
 export async function embedShown(out: PDFDocument, pages: PDFPage[]): Promise<Shown[]> {
   const boxes = pages.map(p => { const b = p.getCropBox(); return { left: b.x, bottom: b.y, right: b.x + b.width, top: b.y + b.height }; });
   const emb = await out.embedPages(pages, boxes);
+  // a layer hidden in the file stays hidden
+  if (pages.length) carryLayers(pages[0].doc, out);
   return emb.map((e, k) => {
     const turn = ((pages[k].getRotation().angle % 360) + 360) % 360, u = userUnit(pages[k]);
     return { e, turn, w: (turn % 180 ? e.height : e.width) * u, h: (turn % 180 ? e.width : e.height) * u, u, src: pages[k] };
@@ -141,7 +145,7 @@ export function placeLinks(out: PDFDocument, sheet: PDFPage, p: Shown, x: number
     const act = a.lookup(PDFName.of('A'));
     let target: Record<string, unknown> | undefined;
     const uri = act instanceof PDFDict && act.get(PDFName.of('S'))?.toString() === '/URI' ? act.lookup(PDFName.of('URI')) : undefined;
-    if (uri instanceof PDFString || uri instanceof PDFHexString) target = { A: { S: 'URI', URI: PDFString.of(uri.decodeText()) } };
+    if (uri instanceof PDFString || uri instanceof PDFHexString) target = { A: { S: 'URI', URI: uri.clone() } };
     else {
       const goTo = (x: unknown) => (x instanceof PDFDict && x.get(PDFName.of('S'))?.toString() === '/GoTo' ? x.lookup(PDFName.of('D')) : undefined);
       /* the page it opens: its /Dest, its action, or a GoTo among its extra actions (on release, on press) */

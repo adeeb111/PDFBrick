@@ -1,7 +1,7 @@
 // The work behind the newer tools, on PDF bytes in and out (no page, no app state), so each can be tested on its own:
 // filling a form and making one fillable, stamps, a dark reading copy, cropping to the ink, a table of contents, and
 // finding pages that repeat. Positions in the arguments are in displayed page space (points, y down), as tools see them.
-import { PDFDocument, PDFName, PDFArray, PDFNull, PDFBool, PDFDict, PDFNumber, PDFRef, PDFStream, PDFTextField, PDFCheckBox, PDFDropdown, PDFRadioGroup, PDFOptionList, PDFSignature, BlendMode, rgb, StandardFontEmbedder, StandardFonts, type PDFPage, type PDFFont } from 'pdf-lib';
+import { PDFDocument, PDFName, PDFArray, PDFNull, PDFBool, PDFDict, PDFNumber, PDFRef, PDFStream, PDFTextField, PDFCheckBox, PDFDropdown, PDFRadioGroup, PDFOptionList, PDFSignature, type PDFField, BlendMode, rgb, StandardFontEmbedder, StandardFonts, type PDFPage, type PDFFont } from 'pdf-lib';
 import { Stamper } from '../tools/_text';
 import { OperationError } from './controller';
 import { displayMatrix } from '../draw/pdf';
@@ -10,6 +10,7 @@ import { contentParts } from './page-color';
 import { readLabels, writeLabels } from './carry';
 import { collectGarbage } from './gc';
 import { dropWidgets } from './form-prune';
+import { flattenFields, refreshFields } from './form-flatten';
 import { userUnit } from './page-size';
 import { radioOptions, radioValue, setRadio, choiceValue, choiceItems } from '../forms/choices';
 import { t } from '../i18n/i18n';
@@ -78,12 +79,25 @@ export async function fillForm(bytes: Uint8Array, values: Record<string, string>
       }
     } catch { skipped.push(name); }
   }
-  // each field drawn on its own: one whose answer the form's font cannot show (Cyrillic, Bengali) in another font, and
-  // the rest as usual
+  const undrawn = await drawFields(doc, form.getFields().filter(f => f.needsAppearancesUpdate()));
+  /* a static XFA form keeps a second copy of the answers that Acrobat shows instead: with answers changed, that part
+     goes, so every reader shows the ones filled in here */
+  const plain = changed > 0 && wasXfa === 'static';
+  // an old drawing taken off or replaced must not stay in the file unseen, with the old answer in it
+  collectGarbage(doc);
+  /* a field the form works out with its own script (/AA /C): not run here, so its total is not updated */
+  const scripted = form.getFields().some(f => [f.acroField.dict, ...f.acroField.getWidgets().map(w => w.dict)].some(d => { try { return !!d.lookupMaybe(PDFName.of('AA'), PDFDict)?.get(PDFName.of('C')); } catch { return false; } }));
+  return { bytes: await doc.save({ updateFieldAppearances: false }), changed, skipped, unknown, undrawn, plain, scripted };
+}
+
+/** Draws each field's answer in its boxes: one whose answer the form's font cannot show (Cyrillic, Bengali) in another
+ *  font, and the rest as usual. Returns the names of those no font here can write; `drop`: their old drawing goes and
+ *  the reader is asked to draw them. */
+export async function drawFields(doc: PDFDocument, fields: PDFField[], drop = true): Promise<string[]> {
+  const form = doc.getForm();
   let font: ReturnType<typeof form.getDefaultFont> | undefined;
   const undrawn: string[] = [], shaped = new (await import('../forms/draw-shaped')).ShapedFields(doc);
-  for (const f of form.getFields()) {
-    if (!f.needsAppearancesUpdate()) continue;
+  for (const f of fields) {
     try { font ??= form.getDefaultFont(); if (!autoMultiline(f, font)) f.defaultUpdateAppearances(font); }
     catch {
       // text the form's font has no letters for (Chinese, Greek) is drawn with a bundled font that has them all, only
@@ -91,6 +105,7 @@ export async function fillForm(bytes: Uint8Array, values: Record<string, string>
       try { if (f instanceof PDFTextField && await drawWithBundledFont(doc, f)) continue; } catch { /* shaped, below */ }
       try { if (await shaped.draw(f)) continue; } catch { /* drawn by the viewer, below */ }
       undrawn.push(f.getName());
+      if (!drop) continue;
       form.acroForm.dict.set(PDFName.of('NeedAppearances'), doc.context.obj(true));
       // the old drawing would show the old answer: it goes, so a viewer draws the new one
       for (const w of f.acroField.getWidgets()) w.dict.delete(PDFName.of('AP'));
@@ -101,14 +116,7 @@ export async function fillForm(bytes: Uint8Array, values: Record<string, string>
     /* every field is drawn now: a form that asks readers to draw them again would have them put dots for these */
     if (!undrawn.length) form.acroForm.dict.delete(PDFName.of('NeedAppearances'));
   }
-  /* a static XFA form keeps a second copy of the answers that Acrobat shows instead: with answers changed, that part
-     goes, so every reader shows the ones filled in here */
-  const plain = changed > 0 && wasXfa === 'static';
-  // an old drawing taken off or replaced must not stay in the file unseen, with the old answer in it
-  collectGarbage(doc);
-  /* a field the form works out with its own script (/AA /C): not run here, so its total is not updated */
-  const scripted = form.getFields().some(f => [f.acroField.dict, ...f.acroField.getWidgets().map(w => w.dict)].some(d => { try { return !!d.lookupMaybe(PDFName.of('AA'), PDFDict)?.get(PDFName.of('C')); } catch { return false; } }));
-  return { bytes: await doc.save({ updateFieldAppearances: false }), changed, skipped, unknown, undrawn, plain, scripted };
+  return undrawn;
 }
 
 /** Scripts whose letters change shape with their neighbours: pdf-lib draws letters one by one, so these are not
@@ -257,7 +265,7 @@ export async function darkCopy(bytes: Uint8Array): Promise<Uint8Array> {
   let doc = await load(bytes);
   // form fields and comments sit on top of the page and would stay light: they are drawn into the page first, so
   // they turn dark with it (links stay links). This is a reading copy; the original keeps them as they are.
-  try { const form = doc.getForm(); if (form.getFields().length) form.flatten({ updateFieldAppearances: true }); } catch { /* a form pdf-lib cannot read: all its fields stay on top (read again: flattening can stop half way) */ doc = await load(bytes); }
+  try { await refreshFields(doc); flattenFields(doc, 'screen'); } catch { /* a form pdf-lib cannot read: all its fields stay on top (read again: flattening can stop half way) */ doc = await load(bytes); }
   /* (the flatten leaves an empty form behind, with its calculation order pointing at fields it took away) */
   dropWidgets(doc, []);
   for (const page of doc.getPages()) bakeAnnotations(doc, page);
@@ -439,23 +447,56 @@ export function fingerprint(px: { width: number; height: number; data: Uint8Clam
   }
   return out.map((v, i) => Math.round(v / Math.max(1, cnt[i])));
 }
-/** Pages that repeat an earlier page: same text and nearly the same look. Returns [repeat, of] pairs (0-based). */
-export function repeats(pages: { text: string; print: number[] }[], tolerance = 6): [number, number][] {
-  const out: [number, number][] = [];
-  pages.forEach((p, i) => {
-    for (let j = 0; j < i; j++) {
-      const q = pages[j];
-      if (p.text.replace(/\s+/g, ' ').trim() !== q.text.replace(/\s+/g, ' ').trim()) continue;
-      // close on average and in every part: a different chart in one corner is a different page, even when the
-      // rest matches (one cell far off is enough)
-      const diffs = p.print.map((v, k) => Math.abs(v - q.print[k]));
-      const diff = diffs.reduce((a, v) => a + v, 0) / diffs.length;
-      if (diff <= tolerance && Math.max(...diffs) <= tolerance * 6) { out.push([i, j]); break; }
+type Px = { width: number; height: number; data: Uint8ClampedArray | Uint8Array };
+/** Whether two pictures of pages show the same: every spot of one is found, within a pixel, in the other, in colour. A
+ *  tick in a box or a red block where the other is green is a different page; the softened edges of letters are not. */
+export function sameLook(a: Px, b: Px): boolean {
+  const W = a.width, H = a.height; if (W !== b.width || H !== b.height) return false;
+  const FAR = 64, off = new Uint8Array(W * H);
+  const apart = (p: Px, q: Px, x: number, y: number) => {
+    const o = (y * W + x) * 4;
+    for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+      const u = x + dx, v = y + dy; if (u < 0 || v < 0 || u >= W || v >= H) continue;
+      const k = (v * W + u) * 4;
+      if (Math.abs(p.data[o] - q.data[k]) < FAR && Math.abs(p.data[o + 1] - q.data[k + 1]) < FAR && Math.abs(p.data[o + 2] - q.data[k + 2]) < FAR) return false;
     }
+    return true;
+  };
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+    const o = (y * W + x) * 4;
+    if (Math.abs(a.data[o] - b.data[o]) < FAR && Math.abs(a.data[o + 1] - b.data[o + 1]) < FAR && Math.abs(a.data[o + 2] - b.data[o + 2]) < FAR) continue;
+    if (apart(a, b, x, y) || apart(b, a, x, y)) off[y * W + x] = 1;
+  }
+  /* a speck of one or two pixels is noise; three together are not */
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) if (off[y * W + x]) {
+    let n = 0; for (let v = y; v < Math.min(H, y + 3); v++) for (let u = Math.max(0, x - 1); u < Math.min(W, x + 3); u++) n += off[v * W + u];
+    if (n >= 3) return false;
+  }
+  return true;
+}
+/** Pages that may repeat an earlier page: same text and nearly the same look. Returns [repeat, of] pairs (0-based).
+ *  `same` looks closely at a pair found (sameLook); one it finds different is not a repeat of that page. */
+export function repeats(pages: { text: string; print: number[] }[], tolerance?: number): [number, number][];
+export function repeats(pages: { text: string; print: number[] }[], tolerance: number, same: (i: number, j: number) => Promise<boolean>): Promise<[number, number][]>;
+export function repeats(pages: { text: string; print: number[] }[], tolerance = 6, same?: (i: number, j: number) => Promise<boolean>): [number, number][] | Promise<[number, number][]> {
+  const near = (i: number, j: number) => {
+    const p = pages[i], q = pages[j];
+    if (p.text.replace(/\s+/g, ' ').trim() !== q.text.replace(/\s+/g, ' ').trim()) return false;
+    // close on average and in every part: a different chart in one corner is a different page, even when the
+    // rest matches (one cell far off is enough)
+    const diffs = p.print.map((v, k) => Math.abs(v - q.print[k]));
+    return diffs.reduce((a, v) => a + v, 0) / diffs.length <= tolerance && Math.max(...diffs) <= tolerance * 6;
+  };
+  const out: [number, number][] = [];
+  if (same) return (async () => {
+    for (let i = 0; i < pages.length; i++) for (let j = 0; j < i; j++) if (near(i, j) && await same(i, j)) { out.push([i, j]); break; }
+    return out;
+  })();
+  pages.forEach((_p, i) => {
+    for (let j = 0; j < i; j++) if (near(i, j)) { out.push([i, j]); break; }
   });
   return out;
 }
-
 // ---------------------------------------------------------------- counting
 /** Words, characters and reading time from each page's text. Words are runs of letters or digits in any script; CJK
  *  characters count one word each, as word processors count them. */

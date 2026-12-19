@@ -10370,5 +10370,10 @@
   },
   "This keeps the AI app to your Documents folder. Change the path for another folder.": "Esto limita la aplicación de IA a tu carpeta Documentos. Cambia la ruta para usar otra carpeta.",
   "{n} of {m} pages compared.": "{n} de {m} páginas comparadas.",
-  "parts that could not be compared": "elementos que no se pudieron comparar"
+  "parts that could not be compared": "elementos que no se pudieron comparar",
+  "Use {value} instead": "Usar {value}",
+  "these amounts are in {list}: they cannot be added up without converting them": "estos importes están en {list}: no se pueden sumar sin convertirlos",
+  "{currency} amounts add up to": "Los importes en {currency} suman",
+  "Page {pages} is nearly empty but has a mark on it, so it was kept.|Pages {pages} are nearly empty but have marks on them, so they were kept.": {"one": "La página {pages} está casi vacía pero tiene una marca, así que se conservó.", "many": "Las páginas {pages} están casi vacías pero tienen marcas, así que se conservaron.", "other": "Las páginas {pages} están casi vacías pero tienen marcas, así que se conservaron."},
+  "{n} field was left as it is: no font here can write its answer ({names}).|{n} fields were left as they are: no font here can write their answers ({names}).": {"one": "{n} campo se dejó como está: ninguna fuente de aquí puede escribir su respuesta ({names}).", "many": "{n} campos se dejaron como están: ninguna fuente de aquí puede escribir sus respuestas ({names}).", "other": "{n} campos se dejaron como están: ninguna fuente de aquí puede escribir sus respuestas ({names})."}
 }

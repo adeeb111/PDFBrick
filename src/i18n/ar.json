@@ -12182,5 +12182,10 @@
   },
   "This keeps the AI app to your Documents folder. Change the path for another folder.": "يقصر هذا تطبيق الذكاء الاصطناعي على مجلد المستندات لديك. غيّر المسار لاستخدام مجلد آخر.",
   "{n} of {m} pages compared.": "قورنت {n} من {m} صفحة.",
-  "parts that could not be compared": "أجزاء تعذرت مقارنتها"
+  "parts that could not be compared": "أجزاء تعذرت مقارنتها",
+  "Use {value} instead": "استخدم {value} بدلاً من ذلك",
+  "these amounts are in {list}: they cannot be added up without converting them": "هذه المبالغ بعملات {list}: لا يمكن جمعها دون تحويلها",
+  "{currency} amounts add up to": "مجموع المبالغ بعملة {currency}",
+  "Page {pages} is nearly empty but has a mark on it, so it was kept.|Pages {pages} are nearly empty but have marks on them, so they were kept.": {"zero": "لم تُبقَ أي صفحة {pages}.", "one": "الصفحة {pages} شبه فارغة لكن عليها علامة، لذلك أُبقيت.", "two": "الصفحتان {pages} شبه فارغتين لكن عليهما علامات، لذلك أُبقيتا.", "few": "الصفحات {pages} شبه فارغة لكن عليها علامات، لذلك أُبقيت.", "many": "الصفحات {pages} شبه فارغة لكن عليها علامات، لذلك أُبقيت.", "other": "الصفحات {pages} شبه فارغة لكن عليها علامات، لذلك أُبقيت."},
+  "{n} field was left as it is: no font here can write its answer ({names}).|{n} fields were left as they are: no font here can write their answers ({names}).": {"zero": "لم يُترك أي حقل ({names}، {n}).", "one": "تُرك حقل واحد ({n}) كما هو: لا يوجد هنا خط يكتب إجابته ({names}).", "two": "تُرك حقلان ({n}) كما هما: لا يوجد هنا خط يكتب إجابتيهما ({names}).", "few": "تُركت {n} حقول كما هي: لا يوجد هنا خط يكتب إجاباتها ({names}).", "many": "تُرك {n} حقلاً كما هو: لا يوجد هنا خط يكتب إجاباتها ({names}).", "other": "تُرك {n} حقل كما هو: لا يوجد هنا خط يكتب إجاباتها ({names})."}
 }

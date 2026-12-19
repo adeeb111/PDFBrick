@@ -41,7 +41,7 @@ export async function run(ctx: ToolContext) {
   pp.facts.push([t('Pages read'), String(read.length)], [t('Rows'), String(read.reduce((a, x) => a + x.t.rows.length, 0))], [t('To check'), String(flags)]);
   for (const x of read) {
     const size = { page: x.page + 1, rows: x.t.rows.length, cols: x.t.rows[0]?.length ?? 0 };
-    pp.imported.push(x.t.kind === 'receipt' ? t('Page {page}: {rows} rows × {cols} columns, a receipt ({items} items adding up to {sum})', { ...size, items: x.t.receipt!.items.length, sum: x.t.receipt!.sum.toFixed(2) }) : t('Page {page}: {rows} rows × {cols} columns', size));
+    pp.imported.push(x.t.kind === 'receipt' && !x.t.receipt!.mixed ? t('Page {page}: {rows} rows × {cols} columns, a receipt ({items} items adding up to {sum})', { ...size, items: x.t.receipt!.items.length, sum: x.t.receipt!.sum.toFixed(2) }) : t('Page {page}: {rows} rows × {cols} columns', size));
     for (const f of x.t.flags) pp.left.push(t('Page {page}, row {row}: {why}', { page: x.page + 1, row: f.r + 1, why: f.why }));
   }
   pp.notes.push(t('OCR is a reading, not the record: compare amber cells with the paper before using the numbers.'));

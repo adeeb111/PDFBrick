@@ -9162,5 +9162,10 @@
   },
   "This keeps the AI app to your Documents folder. Change the path for another folder.": "这会将 AI 应用限制在您的“文档”文件夹内。更改路径可使用其他文件夹。",
   "{n} of {m} pages compared.": "已比对 {m} 页中的 {n} 页。",
-  "parts that could not be compared": "无法比对的部分"
+  "parts that could not be compared": "无法比对的部分",
+  "Use {value} instead": "改用 {value}",
+  "these amounts are in {list}: they cannot be added up without converting them": "这些金额的币种为 {list}：不换算就不能相加",
+  "{currency} amounts add up to": "{currency} 金额合计",
+  "Page {pages} is nearly empty but has a mark on it, so it was kept.|Pages {pages} are nearly empty but have marks on them, so they were kept.": {"other": "第 {pages} 页几乎是空白的，但上面有标记，因此已保留。"},
+  "{n} field was left as it is: no font here can write its answer ({names}).|{n} fields were left as they are: no font here can write their answers ({names}).": {"other": "{n} 个字段保持原样：这里没有字体能写出其内容（{names}）。"}
 }

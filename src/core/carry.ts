@@ -1,6 +1,7 @@
 // What a new PDF made from another one's pages must take along besides the pages: the bookmarks that open those
 // pages, the form the fields on them belong to, and their page labels. pdf-lib's copyPages copies a page and what it
 // draws, nothing that hangs off the document, so split, extract, merge and the new layouts used to drop all three.
+import { uriString } from './info-date';
 import { PDFDocument, PDFName, PDFDict, PDFArray, PDFRef, PDFNumber, PDFString, PDFHexString, PDFNull, PDFObjectCopier, type PDFObject, type PDFPage } from 'pdf-lib';
 import { collectGarbage } from './gc';
 import { tagsCarrier } from './tags-carry';
@@ -100,7 +101,7 @@ export function writeOutline(doc: PDFDocument, marks: Mark[], pages: PDFPage[] =
       if (k > 0) d.Prev = refs[k - 1];
       if (k < list.length - 1) d.Next = refs[k + 1];
       if (m.page !== undefined && pages[m.page]) d.Dest = ctx.obj([pages[m.page].ref, ...(m.view.length ? m.view : [PDFName.of('Fit')])]);
-      else if (m.uri) d.A = ctx.obj({ S: 'URI', URI: PDFString.of(m.uri) });
+      else if (m.uri) d.A = ctx.obj({ S: 'URI', URI: uriString(m.uri) });
       else if (m.action) d.A = m.action.doc.context === ctx ? m.action.dict : PDFObjectCopier.for(m.action.doc.context, ctx).copy(m.action.dict);
       if (m.color) d.C = m.color;
       if (m.flags) d.F = PDFNumber.of(m.flags);

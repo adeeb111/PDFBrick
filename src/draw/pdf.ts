@@ -1,9 +1,10 @@
 // Drawings in the PDF. "Keep editable" stores the page JSON in the PDF (a compressed stream the
 // catalog points to) AND draws it on the page, so other readers show it as normal vector art.
 // "Flatten" only draws it. Both are Operations, so they go through the Document Controller.
+import { uriString } from '../core/info-date';
 import {
   PDFDict,
-  PDFDocument, PDFName, PDFRawStream, PDFRef, PDFArray, PDFString, StandardFonts, decodePDFRawStream, degrees,
+  PDFDocument, PDFName, PDFRawStream, PDFRef, PDFArray, StandardFonts, decodePDFRawStream, degrees,
   pushGraphicsState, popGraphicsState, concatTransformationMatrix, moveTo, lineTo, closePath, stroke, fillAndStroke,
   setLineWidth, setStrokingRgbColor, setFillingRgbColor, appendBezierCurve, beginText, endText, setFontAndSize,
   setTextMatrix, showText, drawObject, fill, PDFOperator, PDFOperatorNames, setCharacterSpacing, setTextRenderingMode, TextRenderingMode, setLineCap, setLineJoin, LineCapStyle, LineJoinStyle, setDashPattern, setGraphicsState, rgb,
@@ -554,7 +555,7 @@ function addPageLinks(doc: PDFDocument, pages: Map<number, DPage>, web: Map<numb
     for (const w of web.get(i) ?? []) made.push(doc.context.register(doc.context.obj({
       Type: 'Annot', Subtype: 'Link', F: 4, Border: [0, 0, 0], PDFBrickWebLink: true,
       Rect: rect({ x: (w.x1 + w.x2) / 2, y: (w.y1 + w.y2) / 2, w: w.x2 - w.x1, h: w.y2 - w.y1 }),
-      A: { S: 'URI', URI: PDFString.of(w.href) },
+      A: { S: 'URI', URI: uriString(w.href) },
     })));
     /* a picture with a link of its own (PowerPoint's link on a picture): the picture's whole box is the link, a web
        address or a jump to a page */
@@ -564,7 +565,7 @@ function addPageLinks(doc: PDFDocument, pages: Map<number, DPage>, web: Map<numb
       if (to && (n < 1 || n > all.length)) continue;
       if (!to && !/^(https?:\/\/|mailto:)/i.test(pc.href)) continue;
       made.push(doc.context.register(doc.context.obj({
-        Type: 'Annot', Subtype: 'Link', F: 4, Border: [0, 0, 0], ...(to ? { PDFBrickLink: true, Dest: [all[n - 1].ref, PDFName.of('Fit')] } : { PDFBrickWebLink: true, A: { S: 'URI', URI: PDFString.of(pc.href) } }),
+        Type: 'Annot', Subtype: 'Link', F: 4, Border: [0, 0, 0], ...(to ? { PDFBrickLink: true, Dest: [all[n - 1].ref, PDFName.of('Fit')] } : { PDFBrickWebLink: true, A: { S: 'URI', URI: uriString(pc.href) } }),
         Rect: rect({ x: pc.x + pc.w / 2, y: pc.y + pc.h / 2, w: pc.w, h: pc.h }),
       })));
     }

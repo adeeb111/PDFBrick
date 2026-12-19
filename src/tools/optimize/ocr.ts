@@ -6,6 +6,7 @@ import { requireDoc } from '../organize/_shared';
 import { parsePages } from '../../app/form';
 import { Stamper } from '../_text';
 import { stopIfAborted } from '../../core/controller';
+import { scanPage } from '../../core/content';
 import type { Renderer } from '../../engine/pdfium';
 import { t, tn, currentLang } from '../../i18n/i18n';
 
@@ -59,6 +60,14 @@ async function ocrdBefore(bytes: Uint8Array, i: number) {
   const fonts = doc.getPage(i).node.Resources()?.lookupMaybe(PDFName.of('Font'), PDFDict);
   return !!fonts && fonts.keys().some(k => /^\/?Ork[OU]-/.test(k.asString()));
 }
+/** Whether a page shows a picture (a scan): one that has only text has nothing to read. */
+async function pictured(bytes: Uint8Array, i: number): Promise<boolean> {
+  await ocrdBefore(bytes, i);
+  const doc = await layered.get(bytes);
+  /* (a file this reader cannot open: read as before) */
+  if (!doc || i >= doc.getPageCount()) return true;
+  try { return scanPage(doc, doc.getPage(i)).images.length > 0; } catch { return true; }
+}
 
 type OcrWord = { text: string; confidence: number; bbox: { x0: number; y0: number; x1: number; y1: number } };
 const CJK = /^[\u2E80-\u9FFF\uF900-\uFAFF\uFF00-\uFFEF\u3000-\u303F\u0E00-\u0EFF\u1000-\u109F\u1780-\u17FF]+$/u;
@@ -89,6 +98,8 @@ export async function recognise(renderer: Renderer, bytes: Uint8Array, lang: str
   if (/\b(lao|mya)\b/.test(lang)) minConf = 0;
   if (sparse) await worker.setParameters({ tessedit_pageseg_mode: '3' as never });
   const found: Words = new Map();
+  /* (asked after every step that takes a while: a Stop pressed while a page is drawn is not lost) */
+  const halt = async () => { if (signal?.aborted) { const { Cancelled } = await import('../../app/progress'); throw new Cancelled(); } };
   // one canvas for every page
   const c = typeof document !== 'undefined' ? document.createElement('canvas') : (null as unknown as HTMLCanvasElement);
   try {
@@ -96,20 +107,24 @@ export async function recognise(renderer: Renderer, bytes: Uint8Array, lang: str
     await renderer.withDoc(bytes, async (e, doc) => {
       const list = pages ?? doc.pages.map((_, i) => i);
       for (const [k, i] of list.entries()) {
-        if (signal?.aborted) { const { Cancelled } = await import('../../app/progress'); throw new Cancelled(); }
+        await halt();
+        /* (the page's own text, so a scan's page number is not read a second time) */
+        let own: { x: number; y: number; w: number; h: number }[] = [];
         // a page with real text already is skipped (an OCR layer on top would double it); a scan carrying only a page
         // number or a running head (a few words) is read
         if (skip) {
           const n = (await e.extractText(doc, [i]).toPromise()).replace(/\s+/g, '').length;
           /* (a page with a few words that PDFBrick read before carries its own invisible layer: read again, a second
              layer would double them) */
-          if (n > 80 || (n > 0 && await ocrdBefore(bytes, i))) continue;
+          if (n > 80 || (n > 0 && (await ocrdBefore(bytes, i) || !(await pictured(bytes, i))))) continue;
+          if (n) own = (await e.getPageTextRuns(doc, doc.pages[i]).toPromise()).runs.filter(r => r.text.trim()).map(r => ({ x: r.rect.origin.x, y: r.rect.origin.y, w: r.rect.size.width, h: r.rect.size.height }));
         }
         progress?.(i, k, list.length);
         // 300 dpi (Punjabi 150: its model reads nothing from big letters), but a very large page (a poster) is read at most 12 megapixels, not hundreds
         const sz = doc.pages[i].size, scale = Math.min((sparse ? 150 : 300) / 72, Math.sqrt(12e6 / Math.max(1, sz.width * sz.height)));
         {
           const px = await renderer.pixels(e, doc, i, scale);
+          await halt();
           c.width = px.width; c.height = px.height;
           // the rendered pixels are used where they are, not copied again
           const raw = px.data as ArrayBufferView, data = raw instanceof Uint8ClampedArray ? raw : new Uint8ClampedArray(raw.buffer as ArrayBuffer, raw.byteOffset, raw.byteLength);
@@ -149,7 +164,9 @@ export async function recognise(renderer: Renderer, bytes: Uint8Array, lang: str
             }
           } finally { await worker.setParameters({ tessedit_pageseg_mode: '3' as never }); }
         }
-        found.set(i, words);
+        await halt();
+        const twice = (w: (typeof words)[number]) => own.some(o => { const a = Math.min(w.x + w.w, o.x + o.w) - Math.max(w.x, o.x), b = Math.min(w.y + w.h, o.y + o.h) - Math.max(w.y, o.y); return a > w.w * 0.5 && b > w.h * 0.5; });
+        found.set(i, own.length ? words.filter(w => !twice(w)) : words);
       }
     });
   } finally { await worker.terminate().catch(() => {}); }

@@ -5,18 +5,19 @@
 import { PDFDocument, PDFName, PDFDict, PDFArray, PDFNumber, PDFStream, PDFRef, type PDFObject, type PDFPage, pushGraphicsState, popGraphicsState, concatTransformationMatrix, drawObject } from 'pdf-lib';
 
 import { appearance } from '../core/place';
+import { flattenFields, showsOn } from '../core/form-flatten';
 import { dropWidgets } from '../core/form-prune';
 
-const PRINT = 4, HIDDEN = 2;
+const PRINT = 4;
 const SKIP = new Set(['/Link', '/Popup']);
 
 /** Draws each printable markup's appearance into its page and removes the markups. Form fields first become text,
  *  unless `keepFields`: then the form and its boxes are left as they are. */
-export function flattenForPrint(doc: PDFDocument, pages: number[], markups: boolean, keepFields = false) {
+export function flattenForPrint(doc: PDFDocument, pages: number[], markups: boolean, keepFields = false, where: 'paper' | 'screen' = 'paper') {
   // form fields belong to the document, not the comments: they always print
-  if (!keepFields) try { const form = doc.getForm(); if (form.getFields().length) form.flatten({ updateFieldAppearances: true }); } catch { /* a form pdf-lib cannot read: its fields stay as widgets */ }
+  if (!keepFields) try { flattenFields(doc, where); } catch { /* a form pdf-lib cannot read: its fields stay as widgets */ }
   const all = doc.getPages(), boxes: PDFObject[] = [];
-  for (const i of new Set(pages)) { const p = all[i]; if (p) flattenPage(doc, p, markups, keepFields, boxes); }
+  for (const i of new Set(pages)) { const p = all[i]; if (p) flattenPage(doc, p, markups, keepFields, boxes, where); }
   // fields the form could not flatten whose boxes were drawn in (or left out) here leave the form too
   if (!keepFields) dropWidgets(doc, boxes);
 }
@@ -27,7 +28,7 @@ function nums(a: unknown): number[] | null {
   return out.some(Number.isNaN) ? null : out;
 }
 
-function flattenPage(doc: PDFDocument, page: PDFPage, markups: boolean, keepFields: boolean, boxes: PDFObject[]) {
+function flattenPage(doc: PDFDocument, page: PDFPage, markups: boolean, keepFields: boolean, boxes: PDFObject[], where: 'paper' | 'screen') {
   const annots = page.node.Annots();
   if (!annots || !annots.size()) return;
   const ctx = doc.context, keep: PDFObject[] = [];
@@ -42,7 +43,7 @@ function flattenPage(doc: PDFDocument, page: PDFPage, markups: boolean, keepFiel
     if (sub === '/Widget') boxes.push(a);
     if (!markups && sub !== '/Widget') continue;
     const flags = (a.lookup(PDFName.of('F')) as PDFNumber | undefined)?.asNumber() ?? 0;
-    if (!(flags & PRINT) || flags & HIDDEN) continue;
+    if (!(flags & PRINT) || !showsOn(flags, where)) continue;
     // a markup written without its own look (readers draw one) gets a plain one, as when pages are placed
     if (!a.has(PDFName.of('AP')) && sub !== '/Widget') appearance(doc, a);
     let n = (a.lookup(PDFName.of('AP')) as PDFDict | undefined)?.lookup(PDFName.of('N'));

@@ -1,6 +1,7 @@
 // A whole website as one PDF: each page as a computer shows it, cut between lines, with its words there to search and
 // copy, its links working (between the website's pages inside the PDF, others to the web) and a bookmark for each page.
-import { PDFArray, PDFDocument, PDFName, PDFNull, PDFNumber, PDFString, type PDFRef } from 'pdf-lib';
+import { uriString } from '../../core/info-date';
+import { PDFArray, PDFDocument, PDFName, PDFNull, PDFNumber, type PDFRef } from 'pdf-lib';
 import { drawing, withPage } from './draw';
 import type { Finder } from './page';
 import { Stamper } from '../../tools/_text';
@@ -54,7 +55,7 @@ export async function toPdf(f: Finder, pages: string[], o: { title: string; pape
   const sheets = pdf.getPages(), ctx = pdf.context, notes = new Map<number, PDFRef[]>(), place = (page: string, hash: string) => { const s = starts.get(page); if (!s) return null; const y = hash ? s.ids.get(hash) ?? 0 : 0, n = Math.max(0, s.cut.findIndex((_, q) => q + 1 < s.cut.length && y < s.cut[q + 1])); return ctx.obj([sheets[s.sheet + n].ref, PDFName.of('XYZ'), PDFNull, PDFNumber.of(hash ? Math.min(PH, PH - EDGE - (y - s.cut[n]) * k + 6) : PH), PDFNull]); };
   for (const l of links) {
     const to = f.follow(l.from, l.href); if (!sheets[l.sheet]) continue; let act: Record<string, unknown> | null = null;
-    if ('to' in to) { const d = place(to.to, to.hash); if (d) act = { Dest: d }; } else if ('out' in to && /^(https?:|mailto:|tel:|\/\/)/i.test(to.out)) act = { A: ctx.obj({ S: 'URI', URI: PDFString.of(encodeURI(decodeURI2(to.out.replace(/^\/\//, 'https://')))) }) };
+    if ('to' in to) { const d = place(to.to, to.hash); if (d) act = { Dest: d }; } else if ('out' in to && /^(https?:|mailto:|tel:|\/\/)/i.test(to.out)) act = { A: ctx.obj({ S: 'URI', URI: uriString(encodeURI(decodeURI2(to.out.replace(/^\/\//, 'https://')))) }) };
     if (!act) continue; const b = l.box, y = PH - EDGE - b.y * k;
     notes.set(l.sheet, [...notes.get(l.sheet) ?? [], ctx.register(ctx.obj({ Type: 'Annot', Subtype: 'Link', Rect: [EDGE + b.x * k, y - b.h * k, EDGE + (b.x + b.w) * k, y], Border: [0, 0, 0], ...act } as never))]);
   }

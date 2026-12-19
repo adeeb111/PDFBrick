@@ -1,6 +1,7 @@
 // Page operations built on pdf-lib. Each returns an Operation for the controller,
 // so nothing here touches document state directly.
 
+import { infoDate, infoText } from './info-date';
 import { PDFDocument, PDFName, PDFDict, PDFArray, PDFNumber, PDFRef, PDFNull, PDFBool, PDFRawStream, decodePDFRawStream, degrees, type PDFPage } from 'pdf-lib';
 import type { Operation } from './controller';
 import { OperationError, stopIfAborted } from './controller';
@@ -332,10 +333,10 @@ export function merge(others: { name: string; bytes: Uint8Array }[]): Operation 
 
 /** The source's title, author, subject and keywords on a new PDF made from it, with its language. */
 export function copyInfo(src: PDFDocument, out: PDFDocument) {
-  const t = src.getTitle(), a = src.getAuthor(), s = src.getSubject(), k = src.getKeywords();
+  const t = infoText(() => src.getTitle()), a = infoText(() => src.getAuthor()), s = infoText(() => src.getSubject()), k = infoText(() => src.getKeywords());
   if (t) out.setTitle(t); if (a) out.setAuthor(a); if (s) out.setSubject(s); if (k) out.setKeywords([k]);
   /* the program that made the original and when; the new file's own change date stays today */
-  const c = src.getCreator(), d = src.getCreationDate();
+  const c = infoText(() => src.getCreator()), d = infoDate(src, 'CreationDate');
   if (c) out.setCreator(c); if (d) out.setCreationDate(d);
   /* the language a screen reader reads it in, and whether the window shows the title and which way pages run (the
      tagged structure goes with the pages, in carryAlong, where they are copied) */

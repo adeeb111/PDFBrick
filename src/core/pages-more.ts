@@ -1,10 +1,11 @@
 // Page tools that make a new layout or clean a file: booklet, scale to paper, overlay, flatten forms, remove
 // annotations, add a picture, split by size. Pure: bytes in, bytes out, so they are tested without the app.
-import { PDFDocument, PDFName, PDFArray, PDFDict, PDFHexString, PDFPage, degrees } from 'pdf-lib';
+import { PDFDocument, PDFName, PDFArray, PDFDict, PDFHexString, PDFPage, type PDFObject, degrees } from 'pdf-lib';
 import { OperationError } from './controller';
 import { collectGarbage } from './gc';
 import { dropPageScripts } from './page-scripts';
 import { extractFrom, copyInfo, copyOpening, type SplitStep } from './ops';
+import { flattenFields, refreshFields } from './form-flatten';
 import { shownSizeSafe } from './page-size';
 import { readyToPlace, embedShown, drawShown, placeLinks, placeFields, type Shown } from './place';
 import { readOutline, moveOutline, writeOutline, readLabels, writeLabels, fixLinks, carryAlong, carryFiles, carryLayers, carryForm } from './carry';
@@ -45,7 +46,7 @@ export function bookletOrder(n: number): [number | null, number | null][] {
  *  pages, not the sheets) are left out. */
 export async function booklet(bytes: Uint8Array, paper = 'a4'): Promise<Uint8Array> {
   // each page as it shows (turned, cropped), with its form answers and printed comments
-  const src = readyToPlace(await PDFDocument.load(bytes, { updateMetadata: false }));
+  const src = await readyToPlace(await PDFDocument.load(bytes, { updateMetadata: false }));
   const out = await PDFDocument.create(), pages = await embedShown(out, src.getPages());
   const [pw, ph] = paperSize(paper), W = ph, H = pw; /* landscape sheet, two portrait halves */
   const sideOf = new Map<number, number>(), placed: (() => void)[] = [];
@@ -74,7 +75,7 @@ export async function booklet(bytes: Uint8Array, paper = 'a4'): Promise<Uint8Arr
 export async function scaleTo(bytes: Uint8Array, paper: string, margin = 0): Promise<Uint8Array> {
   // this replaces the open file, so each page keeps how it shows (turned, cropped), its printed comments (drawn in),
   // its links and its form fields (still to be filled in), and the file its bookmarks and page labels
-  const src = readyToPlace(await PDFDocument.load(bytes, { updateMetadata: false }), true);
+  const src = await readyToPlace(await PDFDocument.load(bytes, { updateMetadata: false }), true);
   const out = await PDFDocument.create(), pages = await embedShown(out, src.getPages());
   const [a, b] = paperSize(paper);
   if (!Number.isFinite(margin) || margin < 0 || margin * 2 >= Math.min(a, b) - 36) throw new OperationError(t('That margin leaves no room for the page.'));
@@ -141,11 +142,11 @@ export async function overlay(bytes: Uint8Array, over: Uint8Array, opt: { behind
 }
 
 /** Form fields become ordinary page content: what is filled in stays, but can no longer be changed. */
-export async function flattenForms(bytes: Uint8Array): Promise<{ bytes: Uint8Array; fields: number }> {
+export async function flattenForms(bytes: Uint8Array): Promise<{ bytes: Uint8Array; fields: number; /** fields left as they are: no font here can write their answer */ left: string[] }> {
   const doc = await PDFDocument.load(bytes, { updateMetadata: false });
-  const form = doc.getForm(), fields = form.getFields().length;
+  const form = doc.getForm(), all = form.getFields().length, left = all ? await refreshFields(doc) : [], fields = all - left.length;
   if (fields) {
-    form.flatten({ updateFieldAppearances: true });
+    flattenFields(doc, 'screen', left);
     // pdf-lib deletes the fields' boxes but leaves the pages listing them: those entries point at nothing (readers
     // count them as broken annotations), and an empty form is left behind
     for (const p of doc.getPages()) {
@@ -157,7 +158,7 @@ export async function flattenForms(bytes: Uint8Array): Promise<{ bytes: Uint8Arr
     if (!form.getFields().length) doc.catalog.delete(PDFName.of('AcroForm'));
     collectGarbage(doc);
   }
-  return { bytes: await doc.save(), fields };
+  return { bytes: await doc.save({ updateFieldAppearances: false }), fields, left };
 }
 
 /** Removes comments, highlights, stamps and drawings people added on top of the pages. Links can stay. */
@@ -255,10 +256,11 @@ export async function addBlank(bytes: Uint8Array, where: 'start' | 'end' | 'each
   const labels = readLabels(d), blank = { style: '', prefix: '', n: 1 };
   // a blank is put into the page-tree branch of the page beside it, and would take that branch's turn on top of the
   // shown size it was given (a landscape blank beside a portrait page): it is set upright on its own
-  const put = (at: number, size: [number, number]) => { d.insertPage(at, size).setRotation(degrees(0)); };
-  if (where === 'start') { put(0, sz(0)); labels?.unshift(blank); }
-  else if (where === 'end') { put(d.getPageCount(), sz(d.getPageCount() - 1)); labels?.push(blank); }
-  else for (let i = d.getPageCount() - 1; i >= 0; i--) { put(i + 1, sz(i)); labels?.splice(i + 1, 0, blank); }
+  /* (a page may count in units of several points: its blank does too, or it would come out that much smaller) */
+  const put = (at: number, size: [number, number], like: PDFPage) => { const u = like.node.get(PDFName.of('UserUnit')), p = d.insertPage(at, size); p.setRotation(degrees(0)); if (u) p.node.set(PDFName.of('UserUnit'), u); };
+  if (where === 'start') { put(0, sz(0), d.getPage(0)); labels?.unshift(blank); }
+  else if (where === 'end') { put(d.getPageCount(), sz(d.getPageCount() - 1), d.getPage(d.getPageCount() - 1)); labels?.push(blank); }
+  else for (let i = d.getPageCount() - 1; i >= 0; i--) { put(i + 1, sz(i), d.getPage(i)); labels?.splice(i + 1, 0, blank); }
   if (labels) writeLabels(d, labels);
   return d.save();
 }
@@ -292,6 +294,8 @@ export async function collate(fronts: Uint8Array, backs: Uint8Array, reverseBack
   return out.save();
 }
 
+/* marks drawn over an area, which show on each side of a cut */
+const REACHES = new Set(['/Link', '/Ink', '/Line', '/Square', '/Circle', '/Polygon', '/PolyLine', '/Highlight', '/Underline', '/Squiggly', '/StrikeOut', '/Stamp', '/FreeText', '/Redact']);
 /** Each page cut into pieces (a scanned two-page spread into two pages): across, then down. */
 export async function divide(bytes: Uint8Array, cols: number, rows: number): Promise<Uint8Array> {
   if (!Number.isInteger(cols) || !Number.isInteger(rows) || cols < 1 || rows < 1 || cols * rows > 100) throw new OperationError(t('Columns and rows must be whole numbers from 1, at most 100 pieces a page.'));
@@ -307,21 +311,34 @@ export async function divide(bytes: Uint8Array, cols: number, rows: number): Pro
     // so the file does not grow by the number of pieces
     const first = all[i];
     const copies = [first, ...Array.from({ length: cols * rows - 1 }, () => { const leaf = first.node.clone(); return PDFPage.of(leaf, out.context.register(leaf), out); })];
-    // each piece keeps only the comments, links and form boxes that fall on it
+    /* each piece keeps the comments, links and form boxes that fall on it. A mark or a link that reaches over a cut is on
+       every piece it reaches (the page's edge cuts the mark; a link is cut to its piece); notes and form boxes, which
+       are one thing, go to the piece their middle is on */
+    const list = first.node.lookup(PDFName.of('Annots')), used = new Set<PDFObject>();
+    const marks = (list instanceof PDFArray ? list.asArray() : []).flatMap(r => {
+      const a = out.context.lookup(r), rect = a instanceof PDFDict ? a.lookup(PDFName.of('Rect')) : undefined;
+      if (!(a instanceof PDFDict) || !(rect instanceof PDFArray) || rect.size() < 4) return [];
+      const n = rect.asArray().map(v => Number((v as { asNumber?: () => number }).asNumber?.() ?? NaN));
+      return [{ r, a, sub: a.get(PDFName.of('Subtype'))?.toString() ?? '', x1: Math.min(n[0], n[2]), y1: Math.min(n[1], n[3]), x2: Math.max(n[0], n[2]), y2: Math.max(n[1], n[3]) }];
+    });
     const keepOn = (p: typeof copies[number], x: number, y: number, w: number, h: number) => {
-      const annots = p.node.lookup(PDFName.of('Annots'));
-      if (!(annots instanceof PDFArray)) return;
-      const keep = annots.asArray().filter(r => {
-        const a = out.context.lookup(r);
-        if (!(a instanceof PDFDict)) return false;
-        const rect = a.lookup(PDFName.of('Rect'));
-        if (!(rect instanceof PDFArray) || rect.size() < 4) return false;
-        const [x1, y1, x2, y2] = rect.asArray().map(n => Number((n as { asNumber?: () => number }).asNumber?.() ?? NaN));
-        const cx = (x1 + x2) / 2, cy = (y1 + y2) / 2;
-        return cx >= x && cx < x + w && cy >= y && cy < y + h;
-      });
-      // each kept one points at its own piece, not at a stray copy of the first file's page
-      for (const r of keep) { const a = out.context.lookup(r); if (a instanceof PDFDict && a.has(PDFName.of('P'))) a.set(PDFName.of('P'), p.ref); }
+      if (!(list instanceof PDFArray)) return;
+      const keep: PDFObject[] = [];
+      for (const m of marks) {
+        const cx = (m.x1 + m.x2) / 2, cy = (m.y1 + m.y2) / 2, middle = cx >= x && cx < x + w && cy >= y && cy < y + h;
+        const reach = REACHES.has(m.sub) && m.x1 < x + w - 0.5 && m.x2 > x + 0.5 && m.y1 < y + h - 0.5 && m.y2 > y + 0.5;
+        if (!middle && !reach) continue;
+        let r = m.r, a = m.a;
+        if (used.has(r)) {
+          /* the same mark on another piece: one of its own, with no reply, note window or name shared with the first */
+          a = m.a.clone(out.context); for (const k of ['Popup', 'IRT', 'RT', 'NM', 'StructParent']) a.delete(PDFName.of(k));
+          r = out.context.register(a);
+        } else used.add(r);
+        if (m.sub === '/Link') { a.set(PDFName.of('Rect'), out.context.obj([Math.max(m.x1, x), Math.max(m.y1, y), Math.min(m.x2, x + w), Math.min(m.y2, y + h)])); if (m.x1 < x || m.x2 > x + w || m.y1 < y || m.y2 > y + h) a.delete(PDFName.of('QuadPoints')); }
+        // each kept one points at its own piece, not at a stray copy of the first file's page
+        if (a.has(PDFName.of('P'))) a.set(PDFName.of('P'), p.ref);
+        keep.push(r);
+      }
       if (keep.length) p.node.set(PDFName.of('Annots'), out.context.obj(keep)); else p.node.delete(PDFName.of('Annots'));
     };
     // the grid is laid on the page as it is shown, so "left and right halves" on a turned page are its shown halves;
@@ -350,7 +367,7 @@ export async function divide(bytes: Uint8Array, cols: number, rows: number): Pro
 /** All pages on one long page, one under the other (for reading on screen or a single image). PDF pages can be at
  *  most 508 cm (14,400 points) long, so many pages are shrunk to fit; `shrunk` is told by how much. */
 export async function combineToOne(bytes: Uint8Array, gap = 12, shrunk?: (scale: number) => void): Promise<Uint8Array> {
-  const src = readyToPlace(await PDFDocument.load(bytes, { updateMetadata: false })), out = await PDFDocument.create();
+  const src = await readyToPlace(await PDFDocument.load(bytes, { updateMetadata: false })), out = await PDFDocument.create();
   const pages = await embedShown(out, src.getPages());
   const W0 = Math.max(...pages.map(p => p.w)), H0 = pages.reduce((n, p) => n + p.h, 0) + gap * (pages.length - 1);
   const k = Math.min(1, 14400 / H0, 14400 / W0);
@@ -371,7 +388,7 @@ export async function combineToOne(bytes: Uint8Array, gap = 12, shrunk?: (scale:
 
 /** One page printed large across several sheets, with a little overlap to tape them together. */
 export async function poster(bytes: Uint8Array, index: number, paper: string, across: number, overlap = 18): Promise<Uint8Array> {
-  const src = readyToPlace(await PDFDocument.load(bytes, { updateMetadata: false })), out = await PDFDocument.create();
+  const src = await readyToPlace(await PDFDocument.load(bytes, { updateMetadata: false })), out = await PDFDocument.create();
   if (!Number.isInteger(across) || across < 1 || across > 20) throw new OperationError(t('Sheets across must be a whole number from 1 to 20.'));
   if (!Number.isInteger(index) || index < 0 || index >= src.getPageCount()) throw new OperationError(t('That page is not in this file.'));
   const [ep] = await embedShown(out, [src.getPage(index)]);

@@ -12,10 +12,10 @@ import { readSources } from './sources';
 import { strFromU8, strToU8 } from 'fflate';
 import { safeUnzip } from '../formats/zip';
 import { zip } from '../rebuild/ooxml';
-import { readXlsx, key, shiftFormula, shiftRefs, typedLook, type Sheet } from './sheet-io';
+import { readXlsx, key, shiftFormula, shiftRefs, typedLook, lineMoves, type LineMove, type Move, type Sheet } from './sheet-io';
 import { moveRules, type CfRule } from './sheet-cf';
 import { replaceSparks, sparksExt } from './sheet-spark';
-import { mapRefs, renameRefs, parseRef, inexactFormula } from './formula';
+import { Err, mapRefs, renameRefs, parseRef, inexactFormula } from './formula';
 import { bookCalc } from './book-calc';
 
 type Parts = Record<string, Uint8Array>;
@@ -656,7 +656,7 @@ const R_NS = 'http://schemas.openxmlformats.org/officeDocument/2006/relationship
 
 /** How the workbook's sheets changed: renamed (old name → new), removed (old names), rows and columns moved (by the
  *  new name). Used to keep every formula and reference PDFBrick does not edit pointing at the same cells. */
-type Changes = { rename: Map<string, string>; removed: Set<string>; moves: Map<string, Move[]>; names: string[]; any: boolean };
+type Changes = { rename: Map<string, string>; removed: Set<string>; moves: Map<string, LineMove[]>; names: string[]; any: boolean };
 /** A formula from the file (no "="), its references to sheets and cells kept on the same cells. `home`: the sheet the
  *  formula is on (its new name), for references with no sheet named. */
 function fixRefs(f: string, home: string | undefined, ch: Changes): string {
@@ -736,8 +736,10 @@ export function mergeXlsx(original: Uint8Array, fresh: Uint8Array, book: Sheet[]
     if (oi < 0 && !byFrom && i < oSheets.length && !usedO.has(i) && !book.some(b => same(b.name, oSheets[i].name))) oi = i;
     fromOf[i] = oi; if (oi >= 0) usedO.add(oi);
   });
+  /* the file's own answers, as PDFBrick works them out (only looked at for a formula that is an error now) */
+  let wasCalc: ReturnType<typeof bookCalc> | undefined;
   const ch: Changes = { rename: new Map(), removed: new Set(), moves: new Map(), names: book.map(s => s.name), any: false };
-  book.forEach((sh, i) => { const oi = fromOf[i]; if (oi >= 0 && oSheets[oi].name !== sh.name) ch.rename.set(oSheets[oi].name.toLowerCase(), sh.name); if (oi >= 0 && sh.moves?.length) ch.moves.set(sh.name, sh.moves); });
+  book.forEach((sh, i) => { const oi = fromOf[i]; if (oi >= 0 && oSheets[oi].name !== sh.name) ch.rename.set(oSheets[oi].name.toLowerCase(), sh.name); if (oi >= 0 && lineMoves(sh.moves).length) ch.moves.set(sh.name, lineMoves(sh.moves)); });
   oSheets.forEach((o, j) => { if (!usedO.has(j)) ch.removed.add(o.name.toLowerCase()); });
   ch.any = !!(ch.rename.size || ch.removed.size || ch.moves.size);
   /* (no cell of the workbook changed, a column width or a style only: no formula's answer can have changed, and the
@@ -816,11 +818,11 @@ export function mergeXlsx(original: Uint8Array, fresh: Uint8Array, book: Sheet[]
     }
     const o = oSheets[oi], oPart = oPartOf(o.rid), before = was[oi];
     // conditional formatting changed here: its looks are added to the original's (their numbers moved past its own)
-    const cfChanged = stable((sh.moves ?? []).reduce((r, m) => moveRules(r, m.row, m.at, m.d), before.cf ?? [])) !== stable(sh.cf ?? []);
+    const cfChanged = stable(lineMoves(sh.moves).reduce((r, m) => moveRules(r, m.row, m.at, m.d), before.cf ?? [])) !== stable(sh.cf ?? []);
     const fx = cfChanged ? fXml.replace(/(<cfRule\b[^>]*\sdxfId=")(\d+)"/g, (_w, a, n) => `${a}${Number(n) + addDxfs()}"`) : fXml;
-    set(out, oPart, mergeSheet(unprefix(txt(O, oPart)), fx, before, sh, cellsFor(sh), ch, cfChanged, answers));
+    set(out, oPart, mergeSheet(unprefix(txt(O, oPart)), fx, before, sh, cellsFor(sh), ch, cfChanged, answers, (r, c) => (wasCalc ??= bookCalc(() => was)).value(before.name, r, c) instanceof Err));
     moveAround(out, oPart, sh.moves ?? [], ch, sh.name);
-    fixTables(out, oPart, sh, sh.moves ?? [], before);
+    fixTables(out, oPart, sh, lineMoves(sh.moves), before);
     // pivot tables worked out again here: their place as now, and Excel refreshes them when it opens the file
     for (const pv of sh.pivots ?? []) if (pv.refreshed && pv.part && out[pv.part]) {
       set(out, pv.part, txt(out, pv.part).replace(/(<location\b[^>]*\sref=")[^"]*"/, `$1${pv.ref}"`));
@@ -1013,13 +1015,11 @@ function mergeNames(wb: string, fresh: string, position: Map<number, number>, bo
 const same = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
 
 // ---------------------------------------------------------------- rows and columns inserted or removed in PDFBrick
-/** A row or column inserted (d 1) or removed (d -1) at `at` (0-based), in the order they were made. Kept on the sheet
- *  (Sheet.moves) so Undo takes them back with the cells. */
-export type Move = { row: boolean; at: number; d: 1 | -1 };
+/* (kept on the sheet, Sheet.moves, in the order they were made, so Undo takes them back with the cells) */
 const LAST = (row: boolean) => (row ? 1_048_575 : 16_383);
 /** Where row or column n is after the moves: -1 when it was removed or pushed off the sheet (or, with `edge`, the
  *  line that took its place, for things such as a picture's corner that must stay somewhere). */
-function moveLine(n: number, row: boolean, moves: Move[], edge = false): number {
+function moveLine(n: number, row: boolean, moves: LineMove[], edge = false): number {
   for (const m of moves) {
     if (m.row !== row) continue;
     if (m.d > 0) { if (n >= m.at) n++; } else if (n === m.at) { if (!edge) return -1; } else if (n > m.at) n--;
@@ -1028,7 +1028,7 @@ function moveLine(n: number, row: boolean, moves: Move[], edge = false): number 
 }
 /** A span of rows or columns after the moves: it grows or shrinks with lines inserted or removed inside it, and stops
  *  at the sheet's edge; null when every line of it was removed. */
-function moveSpan(lo: number, hi: number, row: boolean, moves: Move[]): [number, number] | null {
+function moveSpan(lo: number, hi: number, row: boolean, moves: LineMove[]): [number, number] | null {
   for (const m of moves) {
     if (m.row !== row) continue;
     if (m.d > 0) { if (lo >= m.at) lo++; if (hi >= m.at) hi++; } else { const nl = lo > m.at ? lo - 1 : lo, nh = hi >= m.at ? hi - 1 : hi; if (nh < nl) return null; lo = nl; hi = nh; }
@@ -1040,7 +1040,7 @@ const colNum = (s: string) => [...s].reduce((n, ch) => n * 26 + ch.charCodeAt(0)
 const colName = (n: number) => { let s = ''; for (n++; n > 0; n = Math.floor((n - 1) / 26)) s = String.fromCharCode(65 + ((n - 1) % 26)) + s; return s; };
 /** A cell or range reference (A1, $A$1:$C$9) after the moves: '' when all of it was removed. Whole rows or columns
  *  (A:A, 1:1) and anything else are returned as they were. */
-export function moveRef(ref: string, moves: Move[]): string {
+export function moveRef(ref: string, moves: LineMove[]): string {
   const m = /^(\$?)([A-Z]{1,3})(\$?)(\d+)(?::(\$?)([A-Z]{1,3})(\$?)(\d+))?$/.exec(ref);
   if (!m || !moves.length) return ref;
   const rows = moveSpan(Number(m[4]) - 1, Number(m[8] ?? m[4]) - 1, true, moves), cols = moveSpan(colNum(m[2]), colNum(m[6] ?? m[2]), false, moves);
@@ -1048,15 +1048,36 @@ export function moveRef(ref: string, moves: Move[]): string {
   const one = `${m[1]}${colName(cols[0])}${m[3]}${rows[0] + 1}`;
   return rows[0] === rows[1] && cols[0] === cols[1] ? one : `${one}:${m[5] ?? ''}${colName(cols[1])}${m[7] ?? ''}${rows[1] + 1}`;
 }
-const moveSqref = (sq: string, moves: Move[]) => sq.split(/\s+/).filter(Boolean).map(r => moveRef(r, moves)).filter(Boolean).join(' ');
+/** A cell after the moves, sorted rows included: what sits on it (a note, a link) goes with it. */
+function moveCell(r: number, c: number, moves: Move[]): [number, number] | null {
+  for (const m of moves) {
+    if ('sort' in m) { if (c >= m.c1 && c <= m.c2) r = m.sort.find(x => x[0] === r)?.[1] ?? r; continue; }
+    const n = moveLine(m.row ? r : c, m.row, [m]); if (n < 0) return null;
+    if (m.row) r = n; else c = n;
+  }
+  return [r, c];
+}
+/** The reference of a note or a link after the moves: cells of one row follow their row when it is sorted. */
+function followRef(ref: string, moves: Move[]): string {
+  for (const m of moves) {
+    if (!('sort' in m)) { ref = moveRef(ref, [m]); if (!ref) return ''; continue; }
+    const x = /^([A-Z]{1,3})(\d+)(?::([A-Z]{1,3})(\d+))?$/.exec(ref);
+    if (!x || (x[4] && x[4] !== x[2]) || colNum(x[1]) < m.c1 || colNum(x[3] ?? x[1]) > m.c2) continue;
+    const to = m.sort.find(p => p[0] === Number(x[2]) - 1)?.[1];
+    if (to !== undefined) ref = `${x[1]}${to + 1}${x[3] ? `:${x[3]}${to + 1}` : ''}`;
+  }
+  return ref;
+}
+const moveSqref = (sq: string, moves: LineMove[]) => sq.split(/\s+/).filter(Boolean).map(r => moveRef(r, moves)).filter(Boolean).join(' ');
 
 /** The parts of a sheet's XML outside its cells that name cells: merged cells, links, conditional formatting and its
  *  rules, validation and its lists, the selection, a filter, Excel 2010's extra formatting. Items whose cells were all
  *  removed go; formulas in them follow renamed sheets and moved cells. */
-function moveSheetRanges(xml: string, moves: Move[], ch: Changes, home: string): string {
-  if (moves.length) {
+function moveSheetRanges(xml: string, all: Move[], ch: Changes, home: string): string {
+  const moves = lineMoves(all);
+  if (all.length) {
     xml = xml.replace(/<(mergeCell|hyperlink)\b[^>]*?\sref="([^"]*)"[^>]*?(?:\/>|>[\s\S]*?<\/\1>)/g, (whole, t, ref) => {
-      const n = moveRef(ref, moves);
+      const n = t === 'hyperlink' ? followRef(ref, all) : moveRef(ref, moves);
       // a merge left with one cell is no merge (Excel repairs one)
       if (!n || (t === 'mergeCell' && !n.includes(':'))) return '';
       return whole.replace(`ref="${ref}"`, `ref="${n}"`);
@@ -1089,31 +1110,33 @@ function moveSheetRanges(xml: string, moves: Move[], ch: Changes, home: string):
 
 /** The parts beside a sheet that name its cells or rows: tables, pictures and charts placed on it, cell notes and
  *  threaded comments. */
-function moveAround(out: Parts, sheetPart: string, moves: Move[], ch: Changes, home: string) {
-  if (!moves.length) return;
+function moveAround(out: Parts, sheetPart: string, all: Move[], ch: Changes, home: string) {
+  if (!all.length) return;
   for (const r of rels(txt(out, relsOf(sheetPart)))) {
     if (r.mode === 'External') continue;
     const part = resolve(sheetPart, r.target); let x = txt(out, part); if (!x) continue;
     if (ofType(r, 'drawing')) {
+      const moves = lineMoves(all);
       x = x.replace(/<xdr:(from|to)>([\s\S]*?)<\/xdr:\1>/g, (_w, side, inner) => `<xdr:${side}>${inner
         .replace(/<xdr:col>(\d+)<\/xdr:col>/, (_: string, n: string) => `<xdr:col>${moveLine(Number(n), false, moves, true)}</xdr:col>`)
         .replace(/<xdr:row>(\d+)<\/xdr:row>/, (_: string, n: string) => `<xdr:row>${moveLine(Number(n), true, moves, true)}</xdr:row>`)}</xdr:${side}>`);
     } else if (ofType(r, 'comments')) {
-      x = x.replace(/<comment\b[^>]*?\sref="([^"]*)"[\s\S]*?<\/comment>/g, (w, ref) => { const n = moveRef(ref, moves); return n ? w.replace(`ref="${ref}"`, `ref="${n}"`) : ''; });
+      x = x.replace(/<comment\b[^>]*?\sref="([^"]*)"[\s\S]*?<\/comment>/g, (w, ref) => { const n = followRef(ref, all); return n ? w.replace(`ref="${ref}"`, `ref="${n}"`) : ''; });
     } else if (ofType(r, 'threadedComment')) {
-      x = x.replace(/<threadedComment\b[^>]*?\sref="([^"]*)"[\s\S]*?<\/threadedComment>/g, (w, ref) => { const n = moveRef(ref, moves); return n ? w.replace(`ref="${ref}"`, `ref="${n}"`) : ''; });
+      x = x.replace(/<threadedComment\b[^>]*?\sref="([^"]*)"[\s\S]*?<\/threadedComment>/g, (w, ref) => { const n = followRef(ref, all); return n ? w.replace(`ref="${ref}"`, `ref="${n}"`) : ''; });
     } else if (ofType(r, 'vmlDrawing')) {
       // a note's box: its cell (Row, Column) and its corners (Anchor: column, offset, row, offset, twice)
       x = x.replace(/<([\w-]+:)?shape\b[\s\S]*?<\/\1shape>/g, shape => {
         const row = /<([\w-]+:)?Row>(\d+)<\/\1Row>/.exec(shape), col = /<([\w-]+:)?Column>(\d+)<\/\1Column>/.exec(shape);
         if (!row || !col) return shape;
-        const nr = moveLine(Number(row[2]), true, moves), nc = moveLine(Number(col[2]), false, moves);
-        if (nr < 0 || nc < 0) return '';
+        const to = moveCell(Number(row[2]), Number(col[2]), all);
+        if (!to) return '';
+        const [nr, nc] = to, moves = lineMoves(all), sorted = nr - moveLine(Number(row[2]), true, moves);
         return shape.replace(row[0], `<${row[1] ?? ''}Row>${nr}</${row[1] ?? ''}Row>`).replace(col[0], `<${col[1] ?? ''}Column>${nc}</${col[1] ?? ''}Column>`)
-          .replace(/(<([\w-]+:)?Anchor>)([^<]*)(<\/\2Anchor>)/, (_w, open: string, _p, a: string, close: string) => `${open}${a.split(',').map((v, i) => (i % 2 ? v : String(moveLine(Number(v.trim()), i % 4 === 2, moves, true)))).join(', ')}${close}`);
+          .replace(/(<([\w-]+:)?Anchor>)([^<]*)(<\/\2Anchor>)/, (_w, open: string, _p, a: string, close: string) => `${open}${a.split(',').map((v, i) => (i % 2 ? v : String(Math.max(0, moveLine(Number(v.trim()), i % 4 === 2, moves, true) + (i % 4 === 2 ? sorted : 0))))).join(', ')}${close}`);
       });
     } else if (ofType(r, 'pivotTable')) {
-      x = x.replace(/(<location\b[^>]*\sref=")([^"]*)(")/, (w, a, ref, b) => { const n = moveRef(ref, moves); return n ? `${a}${n}${b}` : w; });
+      x = x.replace(/(<location\b[^>]*\sref=")([^"]*)(")/, (w, a, ref, b) => { const n = moveRef(ref, lineMoves(all)); return n ? `${a}${n}${b}` : w; });
     } else continue;
     set(out, part, x);
   }
@@ -1138,24 +1161,28 @@ function to1904(c: string, sh: Sheet, dated?: (r: number, c: number) => boolean)
 /** A formula cell kept as the original had it, with its saved answer (<v>, which programs that do not work formulas
  *  out show) as the new file has it, when that differs: a cell it depends on was changed here. Without an answer in
  *  the new file, or with the same one, the cell as it was; and so too when the new answer is an error where the saved
- *  one was not (a formula PDFBrick cannot work out, such as CELL or an add-in's, would otherwise lose Excel's answer).
+ *  one was not and PDFBrick gets an error for the file as it was too (`unknown`: a formula it cannot work out, such as
+ *  CELL or an add-in's, would otherwise lose Excel's answer). An error the change made, such as a 0 to divide by, is
+ *  the answer now.
  *  A formula PDFBrick works out only approximately (a statistical distribution, BESSELJ) keeps Excel's answer while
  *  the new one is that answer to about eight digits: no cell it depends on changed, and Excel's is the exact one. */
-function newAnswer(o: string, f: string | undefined, rough = false): string {
+const ANSWER = /<v\b[^>]*?\/>|<v\b[^>]*>([^<]*)<\/v>/;
+function newAnswer(o: string, f: string | undefined, rough: boolean, unknown: () => boolean): string {
   if (!f || !/<f\b/.test(o) || /^<c\b[^>]*\scm="/.test(o)) return o;
-  const fv = /<v>([^<]*)<\/v>/.exec(f), head = /^<c\b[^>]*>/.exec(o)?.[0];
+  const fv = /<v\b[^>]*>([^<]*)<\/v>/.exec(f), head = /^<c\b[^>]*>/.exec(o)?.[0];
   if (!fv || !head || head.endsWith('/>')) return o;
-  const ov = /<v>([^<]*)<\/v>/.exec(o), ft = attr(/^<c\b[^>]*>/.exec(f)?.[0] ?? '', 't') ?? 'n', ot = attr(head, 't') ?? 'n';
-  if (ft === 'e' && ot !== 'e') return o;
-  const near = ft === 'n' && Number.isFinite(Number(ov?.[1])) && Math.abs(Number(ov?.[1]) - Number(fv[1])) <= (rough ? 1e-6 : 1e-9) * Math.max(1, Math.abs(Number(fv[1])));
+  /* (an empty answer may be written <v/>, one with spaces at its ends <v xml:space="preserve">) */
+  const om = ANSWER.exec(o), ov = om && [om[0], om[1] ?? ''], ft = attr(/^<c\b[^>]*>/.exec(f)?.[0] ?? '', 't') ?? 'n', ot = attr(head, 't') ?? 'n';
+  if (ft === 'e' && ot !== 'e' && unknown()) return o;
+  const near = ft === 'n' && !!ov?.[1].trim() && Number.isFinite(Number(ov[1])) && Math.abs(Number(ov?.[1]) - Number(fv[1])) <= (rough ? 1e-6 : 1e-9) * Math.max(1, Math.abs(Number(fv[1])));
   /* (text compared as it reads: &apos; and ' are the same answer) */
   if (ov && ft === ot && (ov[1] === fv[1] || unesc(ov[1]) === unesc(fv[1]) || near)) return o;
   const h = ft === ot ? head : /\st="[^"]*"/.test(head) ? head.replace(/\st="[^"]*"/, ft === 'n' ? '' : ` t="${ft}"`) : head.replace(/>$/, ` t="${ft}">`);
   const rest = o.slice(head.length);
   return h + (ov ? rest.replace(ov[0], () => fv[0]) : rest.replace(/(<f\b[^>]*\/>|<\/f>)/, m => `${m}${fv[0]}`));
 }
-function mergeSheet(oXml: string, fXml: string, before: Sheet, now: Sheet, restyle: (c: string) => string, ch: Changes, cfChanged = false, answers = true): string {
-  const moves = now.moves ?? [], home = now.name;
+function mergeSheet(oXml: string, fXml: string, before: Sheet, now: Sheet, restyle: (c: string) => string, ch: Changes, cfChanged = false, answers = true, unknown: (r: number, c: number) => boolean = () => true): string {
+  const moves = lineMoves(now.moves), home = now.name;
   const O = cellsOf(oXml), F = cellsOf(fXml);
   const SHARED = /<f\b(?=[^>]*\bt="shared")[^>]*\bsi="(\d+)"/;
   // the original's cells where they are now (after rows and columns inserted or removed), and what they held
@@ -1193,7 +1220,7 @@ function mergeSheet(oXml: string, fXml: string, before: Sheet, now: Sheet, resty
   for (const k of new Set([...was.keys(), ...F.cells.keys(), ...now.cells.keys(), ...before2.keys()])) {
     const same = (before2.get(k) ?? '') === (now.cells.get(k) ?? '') && stable(wasStyle.get(k)) === stable(now.styles.get(k));
     if (same) sameAt.add(k);
-    if (same && was.has(k)) { const fc = F.cells.get(k)?.xml; pick.set(k, answers ? newAnswer(was.get(k)!, fc && restyle(fc), inexactFormula(now.cells.get(k) ?? '')) : was.get(k)!); continue; }
+    if (same && was.has(k)) { const fc = F.cells.get(k)?.xml; pick.set(k, answers ? newAnswer(was.get(k)!, fc && restyle(fc), inexactFormula(now.cells.get(k) ?? ''), () => unknown(...origAt.get(k)!)) : was.get(k)!); continue; }
     if (same && !F.cells.has(k)) continue;
     const si = siOf(k); if (si !== undefined) broken.add(si);
     const f = F.cells.get(k); if (f) pick.set(k, ownStyle(k, restyle(f.xml))); else pick.delete(k);
@@ -1244,7 +1271,7 @@ function mergeSheet(oXml: string, fXml: string, before: Sheet, now: Sheet, resty
     return `${open}${list.map(x => x[1]).join('')}</row>`;
   }).join('')}</sheetData>`;
   let xml = O.block ? oXml.replace(O.block, data) : oXml.replace(/<\/worksheet>\s*$/, `${data}</worksheet>`);
-  xml = moveSheetRanges(xml, moves, ch, home);
+  xml = moveSheetRanges(xml, now.moves ?? [], ch, home);
   // merged cells merged or unmerged in PDFBrick: the new file's list (the original's otherwise, moved above)
   const movedMerges = (before.merges ?? []).map(m => moveRef(m, moves)).filter(m => m.includes(':')).sort();
   if (stable(movedMerges) !== stable([...(now.merges ?? [])].sort())) xml = swapPart(xml, fXml, 'mergeCells');
@@ -1396,7 +1423,7 @@ function mergeCf(xml: string, fXml: string, was: CfRule[] = [], now: CfRule[] = 
 
 /** Column widths and hidden columns: the original's <col> entries (with their styles, outline levels) kept, moved
  *  with inserted or removed columns, and changed only where PDFBrick changed them. */
-function mergeCols(xml: string, before: Sheet, now: Sheet, moves: Move[]): string {
+function mergeCols(xml: string, before: Sheet, now: Sheet, moves: LineMove[]): string {
   const colMoves = moves.filter(m => !m.row);
   const bw = new Map<number, number>(), bh = new Set<number>();
   for (const [c, w] of before.colW) { const n = moveLine(c, false, colMoves); if (n >= 0) bw.set(n, w); }
@@ -1433,7 +1460,7 @@ function mergeCols(xml: string, before: Sheet, now: Sheet, moves: Move[]): strin
 /** A table after rows and columns moved and its header cells changed: its range, a column for each of its columns
  *  (added or taken out with columns inserted or removed inside it), and column names that match the header cells and
  *  are all different (Excel repairs a table where they are not). A table whose cells were all removed goes. */
-function fixTables(out: Parts, sheetPart: string, sheet: Sheet, moves: Move[], before?: Sheet) {
+function fixTables(out: Parts, sheetPart: string, sheet: Sheet, moves: LineMove[], before?: Sheet) {
   const sheetRels = rels(txt(out, relsOf(sheetPart)));
   for (const r of sheetRels) {
     if (!ofType(r, 'table')) continue;

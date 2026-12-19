@@ -1,6 +1,7 @@
 /* Sources into Research: PDFs (their details read from the first page and the file's properties, the file kept so
    it opens again), reference files (.bib, .ris, CSL-JSON from Zotero or Mendeley), and pasted text (a reference
    file's contents, or a list of DOIs: each DOI becomes a source to complete). Nothing here goes online. */
+import { infoDate } from '../core/info-date';
 import { PDFDocument } from 'pdf-lib';
 import { readRefs, findDois } from './formats';
 import { guessMeta, type MetaLine } from './meta';
@@ -42,7 +43,7 @@ export async function addPdf(f: { name: string; bytes: Uint8Array; path?: string
   let info: Record<string, string | undefined> = {}, pageCount = 0, pageH = 792;
   try {
     const d = await PDFDocument.load(f.bytes, { ignoreEncryption: true, updateMetadata: false });
-    info = { Title: d.getTitle(), Author: d.getAuthor(), Keywords: d.getKeywords(), CreationDate: d.getCreationDate()?.toISOString().slice(0, 10).replace(/-/g, '') };
+    info = { Title: d.getTitle(), Author: d.getAuthor(), Keywords: d.getKeywords(), CreationDate: infoDate(d, 'CreationDate')?.toISOString().slice(0, 10).replace(/-/g, '') };
     pageCount = d.getPageCount(); pageH = d.getPage(0).getCropBox().height || 792;
   } catch { /* a damaged or locked file: its first page may still be readable below */ }
   const keys = await keysFor(f.bytes, f.name, pageCount);

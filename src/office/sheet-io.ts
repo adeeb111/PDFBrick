@@ -47,6 +47,13 @@ export interface Style { b?: boolean; i?: boolean; color?: string; fill?: string
   /** the Excel number format the cell came with (code: its format code, or "builtin:N"), written back as it was while
    *  the cell keeps the format it was read as (fmt), so saving does not change how Excel shows it */
   xl?: { code: string; fmt?: NumFmt } }
+/** A row or column inserted (d 1) or removed (d -1) at `at` (0-based). */
+export type LineMove = { row: boolean; at: number; d: 1 | -1 };
+/** Rows sorted: where each row that moved went (from, to), in columns c1 to c2 only. */
+export type SortMove = { sort: [number, number][]; c1: number; c2: number };
+export type Move = LineMove | SortMove;
+/** The moves that put rows or columns in or took them out. */
+export const lineMoves = (moves?: Move[]): LineMove[] => (moves ?? []).filter((m): m is LineMove => !('sort' in m));
 export interface Sheet {
   /** stays the same when the sheet is renamed: live items find their sheet by it */ id?: string; name: string; cells: Map<string, string>; styles: Map<string, Style>; colW: Map<number, number>; freeze: boolean; charts?: Chart[];
   /** names usable in this sheet's formulas (Excel's defined names): name → what it stands for, such as Sheet1!$A$1:$A$9 */
@@ -69,9 +76,9 @@ export interface Sheet {
   /** what the Excel file it came from held that PDFBrick does not keep (macros, merged cells…): asked about again
    *  before saving as .xlsx, also after the workbook has been kept in a project and reopened */
   lost?: string[];
-  /** rows and columns inserted or removed since the sheet was read from its Excel file, in order: saving back into
-   *  that file moves what sits beside the cells (merged cells, notes, pictures, tables) with them */
-  moves?: { row: boolean; at: number; d: 1 | -1 }[];
+  /** rows and columns inserted or removed, and rows sorted, since the sheet was read from its Excel file, in order:
+   *  saving back into that file moves what sits beside the cells (merged cells, notes, links, pictures, tables) with them */
+  moves?: Move[];
   /** merged cells, as ranges (A1:C2): shown as one cell, its top-left one's value */
   merges?: string[];
   /** the sheet's place in the Excel file it was read from, so saving back finds its original part even after it was
@@ -215,8 +222,12 @@ export function shiftRefs(f: string, o: { target: string; home: string; row: boo
     if (o.row ? x.kind === 'col' : x.kind === 'row') return undefined;
     const pos = (e: RefEnd) => (o.row ? e.r : e.c), last = o.row ? LAST_ROW : LAST_COL;
     if (!x.b && o.d < 0 && pos(x.a) === o.at) return '#REF!';
-    const ends = [x.a, ...(x.b ? [x.b] : [])], moved = ends.map((e, i) => move(pos(e), i === 1));
-    if (moved.some(n => n < 0 || n > last) || (moved.length === 2 && moved[1] < moved[0])) return '#REF!';
+    const ends = [x.a, ...(x.b ? [x.b] : [])];
+    /* (a range written last cell first, A5:A1, covers the same cells: its ends keep the order they were written in) */
+    const back = !!x.b && pos(x.b) < pos(x.a), moved = ends.map((e, i) => move(pos(e), back ? i === 0 : i === 1));
+    /* (a range that reached the sheet's last row or column still does; a single cell pushed off it is gone) */
+    if (x.b) { const lo = back ? 1 : 0, hi = 1 - lo; if (moved[lo] <= last) moved[hi] = Math.min(moved[hi], last); }
+    if (moved.some(n => n < 0 || n > last) || (moved.length === 2 && (back ? moved[0] < moved[1] : moved[1] < moved[0]))) return '#REF!';
     const put = (e: RefEnd, n: number): RefEnd => (o.row ? { ...e, r: n } : { ...e, c: n });
     return { ...x, a: put(x.a, moved[0]), b: x.b && put(x.b, moved[1]) };
   });
@@ -733,9 +744,9 @@ export function writeXlsx(sheets: Sheet[], title: string, values?: (s: Sheet, r:
   const cellValue = (sh: Sheet, r: number, c: number): Val => { const raw = sh.cells.get(key(r, c)); if (raw === undefined) return null; const v = values?.(sh, r, c); if (v !== undefined && v !== null) return v as Val; const n = Number(raw); return raw.trim() !== '' && Number.isFinite(n) ? n : raw.replace(/^'/, ''); };
   let cut = 0, dynamic = false;
   /* (an error Excel has had all along is written as one; a newer one is left for Excel to work out) */
-  const errCode = (v: unknown) => (v instanceof Err && /^#(NULL!|DIV\/0!|VALUE!|REF!|NAME\?|NUM!|N\/A)$/.test(v.code) ? v.code : undefined);
+  const errCode = (v: unknown) => (typeof v === 'number' && !Number.isFinite(v) ? '#NUM!' : v instanceof Err && /^#(NULL!|DIV\/0!|VALUE!|REF!|NAME\?|NUM!|N\/A)$/.test(v.code) ? v.code : undefined);
   /* (a text answer as typed text is written: its control characters and carriage returns as Excel writes them) */
-  const valueXml = (v: unknown) => (errCode(v) ? `<v>${errCode(v)}</v>` : v !== undefined && v !== null && typeof v !== 'object' ? `<v>${x(typeof v === 'boolean' ? (v ? '1' : '0') : typeof v === 'string' ? xlText(v) : String(v))}</v>` : '');
+  const valueXml = (v: unknown) => (errCode(v) ? `<v>${errCode(v)}</v>` : v !== undefined && v !== null && typeof v !== 'object' ? `<v${typeof v === 'string' && /^\s|\s$/.test(v) ? ' xml:space="preserve"' : ''}>${x(typeof v === 'boolean' ? (v ? '1' : '0') : typeof v === 'string' ? xlText(v) : String(v))}</v>` : '');
   const valueType = (v: unknown) => (errCode(v) ? ' t="e"' : typeof v === 'string' ? ' t="str"' : typeof v === 'boolean' ? ' t="b"' : '');
   sheets.forEach((s, i) => {
     const byRow = new Map<number, [number, string][]>();
@@ -779,7 +790,7 @@ export function writeXlsx(sheets: Sheet[], title: string, values?: (s: Sheet, r:
           }
         } else cell = `<c r="${ref}"${sa}${valueType(v)}><f>${f}</f>${valueXml(v)}</c>`;
       }
-      else if (typeof lv === 'number') cell = `<c r="${ref}"${sa}><v>${lv}</v></c>`;
+      else if (typeof lv === 'number' && Number.isFinite(lv)) cell = `<c r="${ref}"${sa}><v>${lv}</v></c>`;
       /* TRUE and FALSE in a cell formatted as Text stay text (review PB-03) */
       else if (st?.fmt !== 'text' && /^(TRUE|FALSE)$/i.test(raw.trim())) cell = `<c r="${ref}"${sa} t="b"><v>${/^TRUE$/i.test(raw.trim()) ? 1 : 0}</v></c>`;
       // a cell holds at most 32,767 characters in Excel (the cut is counted, so it can be said); a written _xHHHH_ is

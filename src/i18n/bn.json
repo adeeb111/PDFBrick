@@ -9766,5 +9766,10 @@
   },
   "This keeps the AI app to your Documents folder. Change the path for another folder.": "এটি AI অ্যাপটিকে আপনার Documents ফোল্ডারে সীমিত রাখে। অন্য ফোল্ডারের জন্য পাথ বদলান।",
   "{n} of {m} pages compared.": "{m}টির মধ্যে {n}টি পৃষ্ঠা তুলনা করা হয়েছে।",
-  "parts that could not be compared": "যে অংশগুলো তুলনা করা যায়নি"
+  "parts that could not be compared": "যে অংশগুলো তুলনা করা যায়নি",
+  "Use {value} instead": "{value} ব্যবহার করুন",
+  "these amounts are in {list}: they cannot be added up without converting them": "এই পরিমাণগুলো {list}-এ আছে: রূপান্তর না করে যোগ করা যায় না",
+  "{currency} amounts add up to": "{currency} পরিমাণের যোগফল",
+  "Page {pages} is nearly empty but has a mark on it, so it was kept.|Pages {pages} are nearly empty but have marks on them, so they were kept.": {"one": "পৃষ্ঠা {pages} প্রায় ফাঁকা, কিন্তু এতে একটি দাগ আছে, তাই রাখা হয়েছে।", "other": "পৃষ্ঠা {pages} প্রায় ফাঁকা, কিন্তু সেগুলোতে দাগ আছে, তাই রাখা হয়েছে।"},
+  "{n} field was left as it is: no font here can write its answer ({names}).|{n} fields were left as they are: no font here can write their answers ({names}).": {"one": "{n}টি ঘর যেমন ছিল তেমনই রাখা হয়েছে: এখানকার কোনো ফন্ট এর উত্তর লিখতে পারে না ({names})।", "other": "{n}টি ঘর যেমন ছিল তেমনই রাখা হয়েছে: এখানকার কোনো ফন্ট সেগুলোর উত্তর লিখতে পারে না ({names})।"}
 }

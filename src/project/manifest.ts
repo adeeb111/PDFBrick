@@ -191,8 +191,8 @@ export async function projectPdf(name: string, brick: Uint8Array, docs: Uint8Arr
     try {
       const form = src.getForm();
       if (form.getFields().length) {
-        try { form.updateFieldAppearances(); } catch { /* keeps the appearances it has */ }
-        form.flatten();
+        const { flattenFields, refreshFields } = await import('../core/form-flatten');
+        await refreshFields(src); flattenFields(src, 'screen');
         /* pdf-lib leaves the pages listing the fields it took away: those entries would be copied pointing at nothing */
         for (const pg of src.getPages()) {
           const an = pg.node.lookup(PDFName.of('Annots'));

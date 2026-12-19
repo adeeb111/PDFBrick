@@ -33,6 +33,8 @@ export function packageGraph(kind: OfficeKind) {
      comments and lists there are, and those the text names */
   let styles = 0, texts = 0, sheets = 0;
   const topStyle = new Map<string, number>(), topText = new Map<string, number>(), ownSheet: number[] = [];
+  /* (an answer written twice in a cell, or one that is no number where a number is said: Excel refuses the workbook) */
+  const badCell = new Map<string, string>();
   const there: Record<string, Set<string>> = {}, named: { what: string; id: string; part: string }[] = [], seen = new Set<string>();
 
   const read = (name: string, text: string) => {
@@ -53,7 +55,7 @@ export function packageGraph(kind: OfficeKind) {
     /* the prefixes of r:id here: declared on the root nearly always, sometimes on the element that uses them */
     const prefixes = new Set<string>(), ids = new Set<string>(), sheet = kind === 'xlsx' && low.startsWith('xl/worksheets/');
     const word = kind === 'docx' && low.startsWith('word/');
-    let inXfs = false, shared = false, value = false, n = '';
+    let inXfs = false, shared = false, value = false, n = '', plain = false, answers = 0, cell = '';
     scanXml(text, {
       start(local, _ns, at) {
         for (const a of at) if (a.name.startsWith('xmlns:') && REL_NS.test(a.value)) prefixes.add(a.name.slice(6));
@@ -62,8 +64,8 @@ export function packageGraph(kind: OfficeKind) {
           if (local === 'c') {
             const s = Number(val(at, 's') ?? 0);
             if (s > (topStyle.get(name) ?? -1)) topStyle.set(name, s);
-            shared = val(at, 't') === 's';
-          } else if (local === 'v') { value = shared; n = ''; }
+            const kind = val(at, 't') ?? 'n'; shared = kind === 's'; plain = kind === 'n'; answers = 0; cell = val(at, 'r') ?? '';
+          } else if (local === 'v') { value = shared || plain; n = ''; if (++answers === 2 && !badCell.has(name)) badCell.set(name, cell); }
         } else if (low === 'xl/styles.xml') { if (local === 'cellXfs') inXfs = true; else if (inXfs && local === 'xf') styles++; }
         else if (low === 'xl/sharedstrings.xml') { if (local === 'si') texts++; }
         else if (low === 'xl/workbook.xml') { if (local === 'sheet') sheets++; const own = local === 'definedName' ? val(at, 'localSheetId') : undefined; if (own !== undefined) ownSheet.push(Number(own)); }
@@ -81,7 +83,10 @@ export function packageGraph(kind: OfficeKind) {
       text(v) { if (value) n += v; },
       end(local) {
         if (local === 'cellXfs') inXfs = false;
-        if (value && local === 'v') { value = false; const k = Number(n); if (k > (topText.get(name) ?? -1)) topText.set(name, k); }
+        if (value && local === 'v') {
+          value = false; const k = Number(n);
+          if (plain) { if (!Number.isFinite(k) && !badCell.has(name)) badCell.set(name, cell); } else if (k > (topText.get(name) ?? -1)) topText.set(name, k);
+        }
       },
     }, true);
     if (ids.size) uses.set(name, ids);
@@ -104,6 +109,7 @@ export function packageGraph(kind: OfficeKind) {
     for (const [p, ids] of uses) { const own = new Set((rels.get(p.toLowerCase()) ?? []).map(r => r.id)); for (const id of ids) if (!own.has(id)) out.push(`${p}: ${id}`); }
     for (const [p, s] of topStyle) if (s > 0 && s >= styles) out.push(`${p}: xl/styles.xml ${s}`);
     for (const [p, k] of topText) if (k >= texts) out.push(`${p}: xl/sharedStrings.xml ${k}`);
+    for (const [p, c] of badCell) out.push(`${p}: ${c}`);
     for (const k of ownSheet) if (k >= sheets) out.push(`xl/workbook.xml: localSheetId ${k}`);
     for (const { what, id, part } of named) if (!there[what]?.has(id)) out.push(`${part}: ${what} ${id}`);
     /* a slide without its layout, and a layout without its master, do not open */
