@@ -58,3 +58,18 @@ it('a file refused after the reader is let go starts nothing',async()=>{ mock.op
  const p=r.sync('a',1,new Uint8Array(4));r.dispose();reject(Error('late'));await expect(p).rejects.toThrow()
  expect(!!r.made).toBe(false)
 })
+
+it('with the last file closed the app\'s engine is ended and a fresh one started, never while a file is open or lent',async()=>{ mock.open.mockImplementation(success); vi.useFakeTimers()
+ try{
+  const r:any=new Renderer(true)
+  await r.sync('a',1,new Uint8Array(2));await r.sync('b',1,new Uint8Array(2));const first=r.made
+  await r.close('a');await vi.advanceTimersByTimeAsync(60_000);expect(r.made).toBe(first)
+  let done:any;const lent=r.withDoc(new Uint8Array(2),()=>new Promise<void>(ok=>done=ok));await vi.advanceTimersByTimeAsync(1)
+  await r.close('b');await vi.advanceTimersByTimeAsync(60_000);expect(r.made).toBe(first)
+  done();await lent;await vi.advanceTimersByTimeAsync(5_000)
+  await r.sync('c',1,new Uint8Array(2));await vi.advanceTimersByTimeAsync(60_000);expect(r.made).toBe(first)
+  await r.close('c');await vi.advanceTimersByTimeAsync(20_000);expect(r.made).toBeTruthy();expect(r.made).not.toBe(first)
+  const fresh=r.made;await vi.advanceTimersByTimeAsync(120_000);expect(r.made).toBe(fresh)
+  await r.sync('d',1,new Uint8Array(2));expect(r.get('d')).toBeTruthy();r.dispose()
+ }finally{vi.useRealTimers()}
+})

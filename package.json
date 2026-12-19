@@ -13,6 +13,7 @@
     "sbom": "npm sbom --sbom-format cyclonedx --omit dev > sbom.cdx.json",
     "notices": "node scripts/notices.mjs",
     "bench": "vitest run --config bench/vitest.config.ts",
+    "memory": "node tools/e2e/memory.mjs",
     "site": "node scripts/site-check.mjs",
     "check:comments": "node scripts/trailing-comments.mjs",
     "seo": "node --experimental-strip-types --no-warnings scripts/seo.ts",

@@ -112,6 +112,25 @@ describe('DocumentController', () => {
   });
 });
 
+describe('a closed document', () => {
+  it('holds none of its versions for a view that kept its record; work on a version already taken goes on', async () => {
+    const c = new DocumentController(), id = await c.open('a.pdf', await makePdf(2));
+    await c.apply(id, rotate([0], 90));
+    const kept = c.get(id), taken = c.current(id), size = taken.bytes.length;
+    c.close(id);
+    expect(kept.revisions.length).toBe(2);
+    for (const r of kept.revisions) { expect(r.pageCount).toBe(2); expect(() => r.bytes).toThrow(OperationError); }
+    expect(taken.bytes.length).toBe(size);
+  });
+  it('closed while it is being saved: the whole file is written', async () => {
+    const c = new DocumentController(), id = await c.open('a.pdf', await makePdf(2)), want = c.current(id).bytes, out: Uint8Array[] = [];
+    let go!: () => void; const gate = new Promise<void>(r => { go = r; });
+    const saving = c.save(id, { writeAtomic: async (_n, b, check) => { await gate; await check(b); out.push(b); } });
+    c.close(id); go(); await saving;
+    expect(out).toEqual([want]);
+  });
+});
+
 describe('page operations', () => {
   it('merges, reorders and splits', async () => {
     const c = new DocumentController();

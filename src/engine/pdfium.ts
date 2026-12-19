@@ -29,6 +29,8 @@ const RETIRE_WAIT_MS = 15_000;
    Generous, for a slow PC that is busy with other work and the largest pages (64 megapixels). */
 const DRAW_LIMIT_MS = 180_000;
 const OPEN_LIMIT_MS = 300_000;
+/** How long the app's own engine waits, with no file open and nothing reading one, before it is ended. */
+const REST_MS = 15_000;
 /** How long a picture's address stays valid after it is let go: an image that was just handed it may still be
  *  loading, and revoking the address at once would leave that page blank. */
 const REVOKE_DELAY_MS = 10_000;
@@ -78,6 +80,19 @@ export class Renderer {
   /* the engine (a worker and 4.6 MB of WebAssembly) starts on first use, or in a quiet moment after the window is
      shown (warm): it was started before the first window, even for the start screen, Tools or Settings */
   private made: Engine | null = null;
+  /** `rests`: with the last file closed the engine is ended, and a fresh one started in its place, for its memory never
+   *  shrinks: it stayed at the most any file had taken (about 460 MB after one of 120 MB) until PDFBrick was closed. */
+  constructor(private rests = false) {}
+  private resting: ReturnType<typeof setTimeout> | undefined;
+  /** Files open in a private document of a tool's (withDoc). */
+  private lent = 0;
+  private restSoon() {
+    clearTimeout(this.resting); if (!this.rests || !this.made) return;
+    this.resting = setTimeout(() => {
+      if (!this.made || this.lent || this.loaded.size || this.pending.size || this.restarting) return;
+      this.dispose(); this.warm();
+    }, REST_MS);
+  }
   private get engine(): Engine { return this.made ??= Renderer.make(); }
   private set engine(e: Engine) { this.made = e; }
   private loaded = new Map<string, Loaded>();
@@ -90,6 +105,7 @@ export class Renderer {
   /** Ends the engine, its worker and all the memory it took (WebAssembly memory only grows while it lives): the next
    *  call starts a new one. For a reader of its own, such as the folder index's, let go when its work is done. */
   dispose() {
+    clearTimeout(this.resting);
     const e = this.made; this.made = null;
     for (const id of [...this.loaded.keys()]) this.dropUrls(id);
     this.loaded.clear(); this.pending.clear(); this.inUse.clear(); this.drawing.clear(); this.files.clear(); this.wanted.clear();
@@ -236,6 +252,7 @@ export class Renderer {
     this.loaded.delete(docId);
     this.dropUrls(docId);
     if (have) await this.retire(have.doc);
+    this.restSoon();
   }
 
   get(docId: string) { return this.loaded.get(docId); }
@@ -246,9 +263,12 @@ export class Renderer {
    */
   async withDoc<T>(bytes: Uint8Array, fn: (e: Engine, doc: PdfDocumentObject) => Promise<T>, password?: string): Promise<T> {
     const id = `tmp-${Math.random().toString(36).slice(2)}`, engine = this.engine;
-    const doc = await within(engine.openDocumentBuffer({ id, content: bufferOf(bytes) }, password ? { password } : undefined).toPromise(), OPEN_LIMIT_MS, t('Opening the file'), () => this.stuck(engine));
-    try { return await fn(engine, doc); }
-    finally { if (engine === this.made) await engine.closeDocument(doc).toPromise().catch(() => {}); }
+    this.lent++;
+    try {
+      const doc = await within(engine.openDocumentBuffer({ id, content: bufferOf(bytes) }, password ? { password } : undefined).toPromise(), OPEN_LIMIT_MS, t('Opening the file'), () => this.stuck(engine));
+      try { return await fn(engine, doc); }
+      finally { if (engine === this.made) await engine.closeDocument(doc).toPromise().catch(() => {}); }
+    } finally { this.lent--; this.restSoon(); }
   }
 
   /** RGBA pixels of a page (for blank-page checks, OCR, scan clean-up, compression previews). The engine gives them

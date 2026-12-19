@@ -28,7 +28,7 @@ export interface AppState {
 }
 
 export const controller = new DocumentController();
-export const renderer = new Renderer();
+export const renderer = new Renderer(true);
 /* the page engine starts once the window is shown and quiet, not before it */
 if (typeof window !== 'undefined') {
   /* (a stand-in renderer in the tests may have no warm) */
