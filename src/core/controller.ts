@@ -221,8 +221,12 @@ export class DocumentController {
   }
 
   close(docId: string) {
-    this.get(docId);
+    const d = this.get(docId);
     this.docs.delete(docId);
+    /* the record lets go of its files: a view left behind that still holds it (a button of Inspect's did) kept the whole
+       file, and every version of it, in memory after it was closed. Work under way has the version it is on, and
+       finishes with it; anything that asks the record itself is told the document is closed, never given an empty file */
+    d.revisions = d.revisions.map(({ bytes: _gone, ...r }) => Object.defineProperty(r, 'bytes', { enumerable: false, get: () => { throw new OperationError(t('That document is no longer open.')); } }) as Revision);
     this.emit({ type: 'closed', docId });
   }
 

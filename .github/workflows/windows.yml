@@ -66,6 +66,9 @@ jobs:
         with:
           name: benchmarks
           path: bench/results.*
+      # files opened, shown, changed and closed over and over in a real browser: memory that keeps growing stops the build
+      - run: npm run memory
+        timeout-minutes: 8
       - name: Setup card pictures (shown instead of the installer wizard)
         shell: pwsh
         run: |
