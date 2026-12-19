@@ -9771,5 +9771,7 @@
   "these amounts are in {list}: they cannot be added up without converting them": "এই পরিমাণগুলো {list}-এ আছে: রূপান্তর না করে যোগ করা যায় না",
   "{currency} amounts add up to": "{currency} পরিমাণের যোগফল",
   "Page {pages} is nearly empty but has a mark on it, so it was kept.|Pages {pages} are nearly empty but have marks on them, so they were kept.": {"one": "পৃষ্ঠা {pages} প্রায় ফাঁকা, কিন্তু এতে একটি দাগ আছে, তাই রাখা হয়েছে।", "other": "পৃষ্ঠা {pages} প্রায় ফাঁকা, কিন্তু সেগুলোতে দাগ আছে, তাই রাখা হয়েছে।"},
-  "{n} field was left as it is: no font here can write its answer ({names}).|{n} fields were left as they are: no font here can write their answers ({names}).": {"one": "{n}টি ঘর যেমন ছিল তেমনই রাখা হয়েছে: এখানকার কোনো ফন্ট এর উত্তর লিখতে পারে না ({names})।", "other": "{n}টি ঘর যেমন ছিল তেমনই রাখা হয়েছে: এখানকার কোনো ফন্ট সেগুলোর উত্তর লিখতে পারে না ({names})।"}
+  "{n} field was left as it is: no font here can write its answer ({names}).|{n} fields were left as they are: no font here can write their answers ({names}).": {"one": "{n}টি ঘর যেমন ছিল তেমনই রাখা হয়েছে: এখানকার কোনো ফন্ট এর উত্তর লিখতে পারে না ({names})।", "other": "{n}টি ঘর যেমন ছিল তেমনই রাখা হয়েছে: এখানকার কোনো ফন্ট সেগুলোর উত্তর লিখতে পারে না ({names})।"},
+  "The header or footer is too long for this paper, so it prints very small. Shorten it to read it.": "হেডার বা ফুটার এই কাগজের জন্য বেশি লম্বা, তাই খুব ছোট ছাপা হবে। পড়ার মতো করতে ছোট করুন।",
+  "The header or footer prints over the page. Choose Fit, or larger paper, to keep them apart.": "হেডার বা ফুটার পৃষ্ঠার ওপরে ছাপা হবে। আলাদা রাখতে মাপমতো বা বড় কাগজ বেছে নিন।"
 }

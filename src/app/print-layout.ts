@@ -87,6 +87,8 @@ export interface Area { x: number; y: number; w: number; h: number; i?: number }
 
 const GRID: Record<number, [number, number]> = { 1: [1, 1], 2: [2, 1], 3: [3, 1], 4: [2, 2], 6: [3, 2], 9: [3, 3], 16: [4, 4] };
 const GAP = 12;
+/** The room a header or a footer takes at the sheet's edge. */
+export const TEXT_ROOM = 18;
 export const MARGIN = 18; /* a quarter inch: most printers cannot print to the very edge */
 
 /** A mark for the printout. Where it sits is kept as fractions of the page as it shows (turned, top left), so it
@@ -97,7 +99,7 @@ export type PaintKind = 'yellow' | 'green' | 'pink' | 'cover' | 'box';
 /** One page placed on a sheet. clip: only this part of the sheet shows the page (tiles, a chosen area). */
 export interface Cell { i: number; x: number; y: number; w: number; h: number; clip?: { x: number; y: number; w: number; h: number } }
 /** What a sheet carries besides its pages: tile position, lines for notes, a label for the slide, an assembly map. */
-export interface Extra { tile?: { page: number; row: number; col: number; rows: number; cols: number }; notes?: { x: number; y: number; w: number; h: number }[]; slide?: { n: number; x: number; y: number }[]; guide?: { page: number; rows: number; cols: number; pw: number; ph: number; xs: number[]; ys: number[] } }
+export interface Extra { tile?: { page: number; row: number; col: number; rows: number; cols: number; /** how much it overlaps its neighbours here (narrow paper takes less than asked) */ ov?: number }; notes?: { x: number; y: number; w: number; h: number }[]; slide?: { n: number; x: number; y: number }[]; guide?: { page: number; rows: number; cols: number; pw: number; ph: number; xs: number[]; ys: number[] } }
 export interface Sheet { w: number; h: number; cells: Cell[]; extra?: Extra }
 
 export const paperSize = (o: PrintOpts, fallback: { w: number; h: number }): [number, number] =>
@@ -116,7 +118,7 @@ export function chosenPages(o: PrintOpts, total: number, current: number): numbe
   if (o.which !== 'current' && !(o.area && !o.areaAll) && o.subset !== 'all') list = list.filter(i => (i % 2 === 0) === (o.subset === 'odd'));
   if (o.skip?.length) { const s = new Set(o.skip); list = list.filter(i => !s.has(i)); }
   /* (the page asked for by itself is printed even when hidden, and so is a deck with every slide hidden) */
-  if (o.hide?.length && o.which !== 'current' && !(o.area && !o.areaAll)) { const s = new Set(o.hide), shown = list.filter(i => !s.has(i)); if (shown.length) list = shown; }
+  if (o.hide?.length && o.which !== 'current' && !(o.area && !o.areaAll)) { const s = new Set(o.hide); if (s.size < total) list = list.filter(i => !s.has(i)); }
   if (!list.length) throw new Error(t('No pages are left to print with these choices.'));
   return o.reverse ? list.reverse() : list;
 }
@@ -152,7 +154,9 @@ function single(sizes: { w: number; h: number }[], pages: number[], o: PrintOpts
     const p = a ? { w: a.w, h: a.h } : sizes[i];
     const land = o.orient === 'auto' ? p.w > p.h : o.orient === 'landscape';
     const [W, H] = turn(...paperSize(o, sizes[i]), land);
-    const m = o.paper === 'auto' && o.sizing !== 'fit' && !a ? 0 : marginOn(M, W, H);
+    // (paper the size of the page has no margin of its own; a page that may shrink makes room for a header or footer)
+    const line = o.sizing === 'shrink' && !!((o.header ?? '').trim() || (o.footer ?? '').trim());
+    const m = o.paper === 'auto' && o.sizing !== 'fit' && !a ? (line ? marginOn(TEXT_ROOM, W, H) : 0) : marginOn(M, W, H);
     const fit = Math.min((W - 2 * m) / p.w, (H - 2 * m) / p.h);
     const eng = o.handling === 'engineering' ? Math.max(0.01, (o.scaleFrom ?? 1) / Math.max(0.01, o.scaleTo ?? 1)) : 0;
     const s = eng || (o.sizing === 'fit' ? fit : o.sizing === 'actual' ? 1 : o.sizing === 'shrink' ? Math.min(1, fit) : Math.max(0.1, o.scale / 100));
@@ -232,7 +236,7 @@ function tiles(sizes: { w: number; h: number }[], pages: number[], o: PrintOpts,
     if (rows * cols > POSTER_MAX) throw new Error(t('As a poster, page {page} would take {sheets} sheets ({rows} rows of {cols}); at most {max} can be printed. Choose a smaller size or larger paper.', { page: i + 1, sheets: rows * cols, rows, cols, max: POSTER_MAX }));
     if (o.assembly) sheets.push(guideSheet(W, H, M, i, p, rows, cols, (aw - ov) / s, (ah - ov) / s, ov / s));
     for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++)
-      sheets.push({ w: W, h: H, cells: [{ i, x: M - c * (aw - ov), y: M - r * (ah - ov), w: pw, h: ph, clip: { x: M, y: M, w: aw, h: ah } }], extra: { tile: { page: i, row: r, col: c, rows, cols } } });
+      sheets.push({ w: W, h: H, cells: [{ i, x: M - c * (aw - ov), y: M - r * (ah - ov), w: pw, h: ph, clip: { x: M, y: M, w: aw, h: ah } }], extra: { tile: { page: i, row: r, col: c, rows, cols, ov } } });
   }
   return sheets;
 }
@@ -245,7 +249,7 @@ function guideSheet(W: number, H: number, M: number, i: number, p: { w: number; 
   return { w: W, h: H, cells: [{ i, x: (W - w) / 2, y: top, w, h }], extra: { guide: { page: i, rows, cols, pw: w, ph: h, xs, ys } } };
 }
 
-function grid(sizes: { w: number; h: number }[], pages: number[], o: PrintOpts, M: number, n: number, handout: boolean): Sheet[] {
+function grid(sizes: { w: number; h: number }[], pages: number[], o: PrintOpts, M: number, n: number, handout: boolean, numbers = handout): Sheet[] {
   // several pages a sheet, always fitted, in reading order; the sheet is turned whichever way fits them larger.
   // Handouts: three a sheet sit down the left with lines beside them; others get lines under each slide when asked.
   const first = sizes[pages[0]] ?? { w: 612, h: 792 };
@@ -253,10 +257,12 @@ function grid(sizes: { w: number; h: number }[], pages: number[], o: PrintOpts, 
   if (W > H) [W, H] = [H, W];
   M = marginOn(M, W, H);
   const [a, b] = GRID[n] ?? [n, 1];
+  // a slide's number is written under it: without a margin to hold the last row's, the rows leave room for it
+  const under = numbers && (o.slideNumbers !== false || !handout) ? Math.max(0, 11 - M) : 0;
   const lines = handout && o.noteLines !== false;
   const besides = handout && n === 3;
   const tryOn = (SW: number, SH: number, cols: number, rows: number) => {
-    const cw = Math.max(1, (SW - 2 * M - (cols - 1) * GAP) / cols), ch = Math.max(1, (SH - 2 * M - (rows - 1) * GAP) / rows);
+    const cw = Math.max(1, (SW - 2 * M - (cols - 1) * GAP) / cols), ch = Math.max(1, (SH - 2 * M - under - (rows - 1) * GAP) / rows);
     // the slide's own share of the cell: half beside the lines for three a sheet, two thirds above them otherwise
     const sw = besides ? cw / 2 - GAP / 2 : cw, sh = lines && !besides ? ch * (n === 1 ? 0.6 : 0.66) : ch;
     return { SW, SH, cols, rows, cw, ch, sw, sh, s: Math.min(sw / first.w, sh / first.h) };
@@ -281,7 +287,7 @@ function grid(sizes: { w: number; h: number }[], pages: number[], o: PrintOpts, 
 
 function photos(sizes: { w: number; h: number }[], pages: number[], o: PrintOpts, M: number): Sheet[] {
   const kind = o.photo ?? 'passport-us';
-  if (kind === 'contact') return grid(sizes, pages, { ...o, perSheet: 16, orient: 'portrait' }, M, 16, false).map(s => ({ ...s, extra: { slide: s.cells.map(c => ({ n: c.i + 1, x: c.x, y: c.y + c.h + 9 })) } }));
+  if (kind === 'contact') return grid(sizes, pages, { ...o, perSheet: 16, orient: 'portrait' }, M, 16, false, true).map(s => ({ ...s, extra: { slide: s.cells.map(c => ({ n: c.i + 1, x: c.x, y: c.y + c.h + 9 })) } }));
   // each picture is cut to the photo's shape from its middle (as photo labs do) and printed at exactly that size
   const [, pw, ph] = PHOTOS[kind];
   let [W, H] = o.paper === 'auto' ? [612, 792] : paperSize(o, { w: 612, h: 792 });
@@ -328,6 +334,9 @@ function labels(sizes: { w: number; h: number }[], pages: number[], o: PrintOpts
 /** Modes printed on one side of the paper whatever two-sided setting was remembered: poster tiles are cut and taped,
  *  label and photo sheets are fed once. */
 export const ONE_SIDED: Handling[] = ['tile', 'labels', 'photo'];
+
+/** Whether a header or a footer would be written over the pages (printed at true size, they fill the paper). */
+export const textOver = (sheets: Sheet[], o: PrintOpts) => sheets.some(sh => sh.cells.some(c => { const b = c.clip ?? c; return (!!(o.header ?? '').trim() && b.y < TEXT_ROOM - 4) || (!!(o.footer ?? '').trim() && b.y + b.h > sh.h - TEXT_ROOM + 4); }));
 
 /** The two-sided setting a job is sent with. A booklet always flips on the short edge (its sheets lie sideways, so a
  *  long-edge flip prints every back upside down); posters, labels and photos print on one side. */

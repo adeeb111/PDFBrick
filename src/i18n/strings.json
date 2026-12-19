@@ -5572,6 +5572,8 @@
   "The fronts have {nf} pages and the backs {nb}. Pages are paired in order and the extra page goes at the end; check that no sheet was missed.",
   "The fronts have {nf} pages and the backs {nb}. Pages are paired in order and the extra pages go at the end; check that no sheet was missed.",
   "The handwriting could not be read. Try writing a little larger.",
+  "The header or footer is too long for this paper, so it prints very small. Shorten it to read it.",
+  "The header or footer prints over the page. Choose Fit, or larger paper, to keep them apart.",
   "The heading this points at is no longer in the document.",
   "The heading's words",
   "The height follows the text in the box.",
