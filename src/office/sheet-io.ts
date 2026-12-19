@@ -914,7 +914,7 @@ export function bookFromJson(raw: unknown): Sheet[] {
       })).filter(a => a.chart || a.img);
       if (art.length) s.art = art;
     }
-    const lines = (v: unknown, max: number) => (Array.isArray(v) ? v.slice(0, 100_000).filter(n => Number.isInteger(n) && n >= 0 && n < max) as number[] : []);
+    const lines = (v: unknown, max: number) => (Array.isArray(v) ? v.slice(0, max).filter(n => Number.isInteger(n) && n >= 0 && n < max) as number[] : []);
     if (Array.isArray(x?.rowH)) { const v = (x.rowH as unknown[]).filter((p): p is [number, number] => Array.isArray(p) && p.length === 2 && Number.isInteger(p[0]) && p[0] >= 0 && p[0] < MAX_ROWS && typeof p[1] === 'number' && p[1] > 0 && p[1] <= 409).slice(0, 100_000); if (v.length) s.rowH = v; }
     const hr = lines(x?.hiddenRows, MAX_ROWS), hc = lines(x?.hiddenCols, MAX_COLS);
     if (hr.length) s.hiddenRows = hr; if (hc.length) s.hiddenCols = hc;

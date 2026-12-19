@@ -115,7 +115,7 @@ const FIELD_RUN = (instr: string, show: string, rp: string, del = false) => `<w:
 /** The empty paragraph a table needs after it: only before another table (two would join) or at the end (a cell
  *  ends with a paragraph); otherwise the paragraph after it is the one there, so saving again adds none. */
 const sep = (el: Element) => { const nx = el.nextElementSibling; return !nx || nx.tagName === 'TABLE' ? '<w:p/>' : ''; };
-export function htmlToDocx(html: string, page: { w: number; h: number; margin: number; sides?: [number, number, number]; numbers?: boolean; hf?: HFSet; notes?: DNoteText[]; track?: boolean; comments?: DComment[]; pageStart?: number; pageFmt?: PageFmt; sects?: Record<string, DSect>; styles?: DStyle[]; sources?: DSource[]; lang?: string }, title: string, opts: { /** blocks not changed since the file was read are marked to go back as Word wrote them (saving into the original) */ keep?: boolean; /** the original's paragraph styles as read (ImportedDoc.bases): a paragraph's formatting that only repeats its style is not written on it */ bases?: Record<string, string> } = {}): Uint8Array {
+export function htmlToDocx(html: string, page: { w: number; h: number; margin: number; sides?: [number, number, number]; numbers?: boolean; hf?: HFSet; notes?: DNoteText[]; track?: boolean; comments?: DComment[]; pageStart?: number; pageFmt?: PageFmt; sects?: Record<string, DSect>; styles?: DStyle[]; sources?: DSource[]; lang?: string }, title: string, opts: { /** blocks not changed since the file was read are marked to go back as Word wrote them (saving into the original) */ keep?: boolean; /** every block read from the file is marked as changed (to see how each is written when nothing is) */ rewrite?: boolean; /** the original's paragraph styles as read (ImportedDoc.bases): a paragraph's formatting that only repeats its style is not written on it */ bases?: Record<string, string> } = {}): Uint8Array {
   /* the text's width: between the left margin and the right one */
   const textWidth = page.w - page.margin - (page.sides?.[1] ?? page.margin);
   const doc = new DOMParser().parseFromString(`<body>${html}</body>`, 'text/html');
@@ -363,7 +363,7 @@ export function htmlToDocx(html: string, page: { w: number; h: number; margin: n
     }
     const seen = new Set<string>();
     const keep = (g: { i: string }, els: Element[]) => { seen.add(g.i); kept.set(els[0], els); els.forEach(e => keptAll.add(e)); };
-    for (const g of groups) {
+    if (!opts.rewrite) for (const g of groups) {
       if (seen.has(g.i)) continue;
       if (fingerprint(g.els) === g.f) { keep(g, g.els); continue; }
       /* a paragraph split with Enter: the new one carries the same mark; the part still as read is kept */

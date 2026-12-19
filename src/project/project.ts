@@ -1,3 +1,5 @@
+import { fieldsText, liveInHtml, readFields } from './live-text';
+import { ROLES, type Fields, type Kind } from '../viz/data';
 import { ask } from '../app/form';
 // Projects (.brick): every open document, the project's workbooks and the Story in one file.
 // Workbooks in a project feed Live Bricks: a chart or a cell placed on any page updates when the
@@ -98,14 +100,35 @@ export function shiftLiveAttr(attr: string, bookId: string, list: Shift[]): stri
   const nums = p.length >= 6 && /^\d+$/.test(p[4]) ? [p[2], p[3], p[4], p[5]] : [p[2], p[3], p[2], p[3]];
   if (!nums.every(n => /^\d+$/.test(n))) return null;
   const [r, c, r2, c2] = nums.map(Number);
-  let g: LiveRef['range'] | null = { r, c, r2, c2 };
   /* (a link in text names its sheet by id only) */
-  for (const s of list) if (g && s.sheetId && s.sheetId === p[1]) g = shiftRange(g, s);
+  const kind = p[6] as Kind | undefined, was = kind && p[9] && ROLES[kind] ? readFields(kind, p[9]) ?? undefined : undefined;
+  const { range: g, fields } = shiftAll({ r, c, r2, c2 }, was, list.filter(s => s.sheetId && s.sheetId === p[1]));
   if (!g) { p[1] = `gone-${p[1]}`.slice(0, 60); return p.join('|'); }
   if (g.r === r && g.c === c && g.r2 === r2 && g.c2 === c2) return null;
   p[2] = String(g.r); p[3] = String(g.c);
   if (p.length >= 6) { p[4] = String(g.r2); p[5] = String(g.c2); }
+  if (kind && fields) p[9] = fieldsText(kind, fields);
   return p.join('|');
+}
+/** A chart's fields, which count columns from its range's first one, after the same moves: a column put in before one of
+ *  them moves it along; null when a column the chart draws was deleted (the link is broken, for the person to see, rather
+ *  than drawn from its neighbour). */
+export function shiftFields(f: Fields, g: LiveRef['range'], s: Shift): Fields | null {
+  if (s.row || s.at > g.c2 || (s.d > 0 ? s.at <= g.c : s.at < g.c)) return f;
+  const k = s.at - g.c, move = (n: number) => (n < 0 ? n : s.d > 0 ? (n >= k ? n + 1 : n) : n === k ? NaN : n > k ? n - 1 : n);
+  const out: Fields = {};
+  for (const [id, v] of Object.entries(f)) { const n = Array.isArray(v) ? v.map(move) : typeof v === 'number' ? move(v) : v; if (Array.isArray(n) ? n.some(Number.isNaN) : Number.isNaN(n)) return null; out[id] = n; }
+  return out;
+}
+/** Where a range, and a chart's fields in it, are after the moves; a null range: what it showed is gone. */
+function shiftAll(g0: LiveRef['range'], fields: Fields | undefined, list: Shift[]): { range: LiveRef['range'] | null; fields?: Fields } {
+  let g: LiveRef['range'] | null = g0, f: Fields | null | undefined = fields;
+  for (const s of list) {
+    if (!g) break;
+    if (f) { f = shiftFields(f, g, s); if (!f) return { range: null }; }
+    g = shiftRange(g, s);
+  }
+  return { range: g, ...(f ? { fields: f } : {}) };
 }
 function applyShifts(bookId: string) {
   const list = shifts.get(bookId); shifts.delete(bookId);
@@ -132,10 +155,9 @@ function applyShifts(bookId: string) {
     drawings.change(d.id, i, (q: DPage) => {
       for (const x of [...q.texts, ...q.pics]) {
         if (!mine(x.live)) continue;
-        let g: LiveRef['range'] | null = x.live!.range;
-        for (const s of list) if (g && (x.live!.sheetId && s.sheetId ? x.live!.sheetId === s.sheetId : x.live!.sheet === s.sheet)) g = shiftRange(g, s);
+        const l = x.live!, { range: g, fields } = shiftAll(l.range, l.chart?.fields, list.filter(s => (l.sheetId && s.sheetId ? l.sheetId === s.sheetId : l.sheet === s.sheet)));
         // what it showed was deleted: a broken link (it keeps its last value), never the cell that moved in
-        x.live = { ...x.live!, range: g ?? { r: -1, c: -1, r2: -1, c2: -1 } };
+        x.live = { ...l, range: g ?? { r: -1, c: -1, r2: -1, c2: -1 }, ...(l.chart && fields ? { chart: { ...l.chart, fields } } : {}) };
       }
     });
   }
@@ -177,7 +199,7 @@ async function readCells(ref: LiveRef, most = MAX_LIVE_CELLS): Promise<string[][
   // filled from another sheet
   const sheet = findSheet(wb, ref);
   if (!sheet) { broken.add(`${wb.name} › ${ref.sheet}`); return null; }
-  const [{ show, cellFmt, chartText }, { bookCalc }, { isViz }] = await Promise.all([import('../office/formula'), import('../office/book-calc'), import('../viz/data')]);
+  const [{ show, cellFmt, chartText }, { bookCalc, shownText }, { isViz }] = await Promise.all([import('../office/formula'), import('../office/book-calc'), import('../viz/data')]);
   /* a chart made in Sheets is drawn from the numbers, as Sheets draws it; Visualization Studio reads the cells as shown */
   const text = ref.chart && !ref.chart.fields && !isViz(ref.chart.type) ? chartText : show;
   const calc = bookCalc(() => wb.book);
@@ -185,7 +207,7 @@ async function readCells(ref: LiveRef, most = MAX_LIVE_CELLS): Promise<string[][
   /* damaged stored bounds (not whole numbers, too many cells) are a broken link for one cell as for a range */
   const R = ref.range, size = (R.r2 - R.r + 1) * (R.c2 - R.c + 1);
   if (![R.r, R.r2, R.c, R.c2].every(Number.isInteger) || R.r < 0 || R.c < 0 || size <= 0 || size > most) { broken.add(liveWhere(ref)); return null; }
-  if (!ref.chart && ref.range.r === ref.range.r2 && ref.range.c === ref.range.c2) { const { r, c } = ref.range; return [[has(r, c) ? show(calc.value(sheet.name, r, c), cellFmt(sheet.cells.get(key(r, c)), sheet.styles.get(key(r, c))?.fmt), sheet.styles.get(key(r, c))?.cur) : '']]; }
+  if (!ref.chart && ref.range.r === ref.range.r2 && ref.range.c === ref.range.c2) { const { r, c } = ref.range; return [[has(r, c) ? shownText(calc, sheet, r, c) : '']]; }
   const cells: string[][] = [];
   for (let r = R.r; r <= R.r2; r++) { const row: string[] = []; for (let c = R.c; c <= R.c2; c++) row.push(has(r, c) ? text(calc.value(sheet.name, r, c), calc.fmtAt(sheet.name, r, c, cellFmt(sheet.cells.get(key(r, c))))) : ''); cells.push(row); }
   return cells;
@@ -253,6 +275,9 @@ export function usesOf(bookId: string): { docId: string; doc: string; page: numb
     for (const tx of p.texts) if (tx.live?.book === bookId) out.push({ docId: d.id, doc: d.name, page: i, what: tx.live.chart ? t('Chart') : t('Value {text}', { text: tx.text.slice(0, 24) }), where: liveWhere(tx.live) });
     for (const x of p.pics) if (x.live?.book === bookId) out.push({ docId: d.id, doc: d.name, page: i, what: x.live.chart ? t('{type} chart', { type: x.live.chart.type }) : t('Picture'), where: liveWhere(x.live) });
   }
+  /* and the live values and charts inside text (a Write document, a text box) */
+  for (const d of projectDocs()) for (const [i, p] of drawings.allPages(d.id)) for (const f of p.frames) if (f.html.includes(`data-live="${bookId}|`))
+    for (const x of liveInHtml(f.html)) if (x.ref.book === bookId) out.push({ docId: d.id, doc: d.name, page: i, what: x.chart ? t('Chart') : t('Value {text}', { text: x.text.slice(0, 24) }), where: liveWhere(x.ref) });
   return out.sort((a, b) => a.doc.localeCompare(b.doc) || a.page - b.page);
 }
 
@@ -275,7 +300,12 @@ function liveBanner() {
     <div class="spacer"></div><button class="secondary press" data-live="review">${esc(t('Review'))}</button><button class="secondary press" data-live="later">${esc(t('Not now'))}</button><button class="primary press" data-live="apply">${esc(t('Update all'))}</button></div>` : '';
   slot.onclick = async e => {
     const a = (e.target as HTMLElement).closest<HTMLElement>('[data-live]')?.dataset.live;
-    if (a === 'apply') { const n = await refreshLive(); pending = null; liveBanner(); (await import('../app/linked-undo')).linkedToast(tn(n, 'Updated {n} live item.', 'Updated {n} live items.'), liveSteps); }
+    if (a === 'apply') {
+      const n = await refreshLive(); pending = null; liveBanner(); (await import('../app/linked-undo')).linkedToast(tn(n, 'Updated {n} live item.', 'Updated {n} live items.'), liveSteps);
+      /* (values inside text are approved one by one, in Fusion: this button does not change them, and says so) */
+      const left = (await (await import('../app/fusion')).spanChanges()).length;
+      if (left) toast(tn(left, '{n} value inside text also has a newer value: approve it in Inspect ▸ Fusion.', '{n} values inside text also have newer values: approve them in Inspect ▸ Fusion.'));
+    }
     if (a === 'later') { pending = null; liveBanner(); }
     if (a === 'review') { const { showSources } = await import('../workspaces/inspect'); showSources(); }
   };
@@ -288,15 +318,20 @@ function liveBanner() {
 let liveSteps: string[] = [];
 /** The documents the last update changed (for one Undo everywhere that also covers other changes made with it). */
 export const lastLiveSteps = () => [...liveSteps];
-export async function refreshLive(bookId?: string, apply = true, only?: ReadonlySet<string>): Promise<number> {
-  if (apply) liveSteps = [];
+/** Items of the last update left as they are, because their value had changed again since the person saw it. */
+let liveStale = 0;
+export const lastLiveStale = () => liveStale;
+/** A live value as Sources shows it waiting, to know it again (liveNext's answer). */
+export const liveSig = (v?: { text?: string; src?: string } | null) => JSON.stringify(v ?? null);
+export async function refreshLive(bookId?: string, apply = true, only?: ReadonlySet<string> | ReadonlyMap<string, string>): Promise<number> {
+  if (apply) { liveSteps = []; liveStale = 0; }
   let n = 0;
   broken.clear();
   for (const d of projectDocs()) for (const [i, p] of drawings.allPages(d.id)) {
     const items = [...p.pics, ...p.texts].filter(x => x.live && (!bookId || x.live.book === bookId) && (!only || only.has(`${d.id}:${x.id}`)));
     if (!items.length) continue;
     const vals = new Map<string, { text?: string; src?: string }>();
-    for (const it of items) { const v = await liveValue(it.live!); if (v) vals.set(it.id, v); }
+    for (const it of items) { const v = await liveValue(it.live!); if (!v) continue; if (only instanceof Map && only.get(`${d.id}:${it.id}`) !== liveSig(v)) { liveStale++; continue; } vals.set(it.id, v); }
     if (!vals.size) continue;
     // what would change on this page, counted first: a page whose items already show their workbook's values is
     // left alone (no undo step, not marked unsaved)
@@ -407,9 +442,20 @@ async function savedNote(b: { p: Project; gen: number; docs: number; books: numb
   toast(unsaved ? `${said}${asPdf} ${tn(unsaved, '{n} open file has changes not saved to its own PDF yet.', '{n} open files have changes not saved to their own PDF yet.')}` : said + asPdf);
 }
 
+/** The newest state of the project written so far. Two saves can overlap (a large project, a slow disk): an older one
+ *  still being packed when a newer one is written is dropped, and one that ends after it leaves the project unsaved. */
+let newest: { p: Project; order: number; at: string | true } | null = null, saves = 0;
 export async function saveProject() {
-  const b = await buildBrick(); if (!b) return;
+  const order = ++saves, b = await buildBrick(); if (!b) return;
+  const passed = () => newest?.p === b.p && newest.order > order;
+  if (passed()) return;
   const at = await writeOut(`${b.name}.brick`, b.zipped, 'brick');
+  if (at && passed() && newest!.at === at) {
+    b.p.dirty = true; b.p.gen = (b.p.gen ?? 0) + 1; changed(); refresh('chrome', 'status');
+    toast(t('An earlier save ended after the newer one, so the project file may hold older values. Save the project again.'), 'bad');
+    return;
+  }
+  if (at && !passed()) newest = { p: b.p, order, at };
   if (at) await savedNote(b, at === true ? t('Project saved') : t('Project saved to {path}', { path: at }));
 }
 
@@ -457,6 +503,11 @@ export async function saveProjectPdf() {
 
 export { carriesProject, projectInPdf } from './manifest';
 
+/** Whether a project's part is a workbook as they are written: one sheet or more, each with its list of cells. Anything
+ *  else is damaged, and is never opened as an empty one that a save would put over the data. */
+const isBook = (raw: unknown): raw is unknown[] => Array.isArray(raw) && raw.length > 0 && raw.every(s => !!s && typeof s === 'object' && typeof (s as { name?: unknown }).name === 'string'
+  && Array.isArray((s as { cells?: unknown }).cells) && (s as { cells: unknown[] }).cells.every(c => Array.isArray(c) && typeof c[0] === 'string' && typeof c[1] === 'string'));
+
 export async function openProject(file: { name: string; bytes: Uint8Array }, from?: { inPdf: string }, failed?: () => void) {
   const no = (why: string) => { failed?.(); toast(t('{name} could not be opened: {why}.', { name: file.name, why }), 'bad'); };
   const bad = checkArchive(file.bytes);
@@ -480,7 +531,7 @@ export async function openProject(file: { name: string; bytes: Uint8Array }, fro
     const bytes = z[b.file];
     if (!bytes) { problems.push(lost(b.name, b.file)); continue; }
     // a part that is JSON but not a workbook (not a list of sheets) is damaged, never opened as an empty workbook
-    try { const raw = JSON.parse(strFromU8(bytes)); if (!Array.isArray(raw)) throw new SyntaxError('not a workbook'); books.push({ id: b.id, name: b.name, book: bookFromJson(raw) }); }
+    try { const raw = JSON.parse(strFromU8(bytes)); if (!isBook(raw)) throw new SyntaxError('not a workbook'); books.push({ id: b.id, name: b.name, book: bookFromJson(raw) }); }
     catch (e) { problems.push(e instanceof SyntaxError ? t('{name} (damaged)', { name: b.name }) : t('{name} ({why})', { name: b.name, why: (e as Error).message })); }
   }
   // a document must at least be a PDF: the bytes start %PDF (a part renamed docs/1.pdf is not trusted on its name)

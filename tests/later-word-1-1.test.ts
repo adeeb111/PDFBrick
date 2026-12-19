@@ -94,7 +94,7 @@ describe('fields', () => {
   });
   it('a citation with quoted settings stays one, and "pages in this section" is not the whole document\'s', () => {
     const o = docx(`<w:p><w:r><w:t>By</w:t></w:r>${fld('CITATION Smi20 \\f "see " \\l 1033', '(see Smith)')}${fld('SECTIONPAGES', '4')}</w:p>${SECT_A4}`), x = part(save(o, h => h.replace('By', 'From')));
-    expect(x).toContain('CITATION Smi20 \\f &quot;see &quot; \\l 1033'); expect(x).toContain(' SECTIONPAGES ');
+    expect(x.replace(/&quot;/g, '"')).toContain('CITATION Smi20 \\f "see " \\l 1033'); expect(x).toContain(' SECTIONPAGES ');
   });
   it('a contents keeps its own levels, and its lines go to their headings', () => {
     const toc = `<w:p><w:pPr><w:pStyle w:val="TOC1"/></w:pPr>${fld('TOC \\o "1-5" \\h \\t "Box,2"', 'x')}</w:p>`;

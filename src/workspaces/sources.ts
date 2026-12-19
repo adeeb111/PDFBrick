@@ -5,7 +5,7 @@ import { esc, toast } from '../app/dom';
 import { controller, state, refresh } from '../app/state';
 import { drawings } from '../draw/store';
 import type { LiveRef, Origin } from '../draw/model';
-import { currentProject, liveNext, liveState, liveWhere, projectStatus, refreshLive, type LiveState } from '../project/project';
+import { currentProject, liveNext, liveState, liveWhere, lastLiveStale, liveSig, projectStatus, refreshLive, type LiveState } from '../project/project';
 import { t, tn, dateTime } from '../i18n/i18n';
 import { amount } from '../inspect/amount';
 export { amount };
@@ -17,7 +17,7 @@ let host: HTMLElement | null = null, drawn = 0, everywhere = false;
  *  they are by Update selected until ticked again, or until a different newer value arrives. */
 const skipped = new Map<string, string>();
 const keyOf = (r: { docId: string; id: string }) => `${r.docId}:${r.id}`;
-const sig = (v?: Shown | null) => JSON.stringify(v ?? null);
+const sig = liveSig;
 
 /** Each state's words (in the chosen language, looked up when drawn) and its colour. */
 const LABEL = (): Record<Row['state'], [string, string]> => ({
@@ -64,11 +64,14 @@ export function mountSources(el: HTMLElement) {
     const row = b.closest<HTMLElement>('[data-page]');
     if (b.dataset.a === 'selected') {
       /* only the ticked ones, always: the button says how many, and nothing else changes */
-      const chosen = [...host!.querySelectorAll<HTMLInputElement>('input[data-pick]:checked')].map(c => c.dataset.pick!);
-      if (!chosen.length) return;
+      const chosen = new Map([...host!.querySelectorAll<HTMLInputElement>('input[data-pick]:checked')].map(c => [c.dataset.pick!, c.dataset.sig ?? '']));
+      if (!chosen.size) return;
       (b as HTMLButtonElement).disabled = true;
-      const n = await refreshLive(undefined, true, new Set(chosen));
-      toast(n ? tn(n, 'Updated {n} live item.', 'Updated {n} live items.') : t('Everything is up to date.')); void draw();
+      /* (each with the value it was shown with: one that has changed since is left, to be looked at again) */
+      const n = await refreshLive(undefined, true, chosen);
+      const left = lastLiveStale();
+      if (left) toast(tn(left, '{n} item changed again since this list was made, so it was left as it is. Look at the new value.', '{n} items changed again since this list was made, so they were left as they are. Look at the new values.'), 'bad');
+      if (n || !left) toast(n ? tn(n, 'Updated {n} live item.', 'Updated {n} live items.') : t('Everything is up to date.')); void draw();
     }
     if (b.dataset.a === 'review') { host!.querySelector<HTMLElement>('.src-head')?.scrollIntoView({ block: 'start' }); host!.querySelector<HTMLButtonElement>('button[data-a="selected"]')?.focus(); return; }
     if (b.dataset.a === 'save' || b.dataset.a === 'savepdf') { const pr = await import('../project/project'); await (b.dataset.a === 'save' ? pr.saveProject() : pr.saveProjectPdf()); void draw(); return; }
