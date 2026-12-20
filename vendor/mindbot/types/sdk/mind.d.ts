@@ -123,3 +123,6 @@ export type { FormatInput, StructuredUnit } from "./formats.js";
 export type { Procedure, Step, Hooks, Route, Cond } from "../developmental/plan.js";
 export type { Teacher, DeskPolicy, Verdict } from "../developmental/mentor.js";
 export type { Lexicon, Turn } from "../developmental/conversation.js";
+export type { DeduceBudget } from "../developmental/reasoning.js";
+export type { SleepReport } from "../developmental/sleep.js";
+export type { EvalCase, FailureEpisode, FailureKind, ReflectionBudget, ReflectionReport, SliceMetrics } from "../developmental/reflect.js";

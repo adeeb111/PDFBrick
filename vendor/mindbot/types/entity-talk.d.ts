@@ -12,6 +12,7 @@ export declare function purgeEntities(): void;
 /** Whether any fact about a named person or thing is kept (the index only: nothing loaded). */
 export declare const hasEntityFacts: () => boolean;
 export declare function load(): E.Book;
+export declare function save(b: E.Book): void;
 interface Told {
     name: string;
     attrs?: Record<string, string>;
@@ -37,8 +38,6 @@ export declare function entityTurn(text: string, now?: Date, /** the guess it re
 } | null;
 /** Whether a question about which one you meant waits for your answer (the next message is read as one). */
 export declare const waiting: () => boolean;
-/** "my ISP is Rogers" kept the usual way (said.ts): the name is noted as yours, when it is clearly one thing. */
-export declare function noteYours(rel: string, name: string): void;
 /** The facts kept about named people and things ("Mia lives in Ottawa", "Sam worked at Acme from 2019 to 2022"),
  *  with the name each is about, for an app's Memory screen (my-mind.ts). */
 export declare function entityFacts(): {
@@ -48,9 +47,21 @@ export declare function entityFacts(): {
     o: string;
     at: number;
     when?: string;
+    negated?: boolean;
 }[];
 /** The facts about named people and things, for recall.ts: each with its words in the tense today gives it, and
  *  whether it held in a given year (true when it has no dates: said as holding now). */
+export declare function recallAllFacts(now: Date): {
+    name: string;
+    rel: string;
+    o: string;
+    negated: boolean;
+    past: boolean;
+    dated: boolean;
+    text: string;
+    inYear(y: number): boolean;
+    nowHolds: boolean;
+}[];
 export declare function recallFacts(now: Date): {
     name: string;
     rel: string;

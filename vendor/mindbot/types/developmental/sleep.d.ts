@@ -1,4 +1,5 @@
 import type { MindBotV2 } from "./v2.js";
+import { type EvalCase, type FailureEpisode, type ReflectionBudget, type ReflectionReport } from "./reflect.js";
 export type SleepReport = {
     steps: string[];
     stopped?: string;
@@ -21,6 +22,8 @@ export type SleepReport = {
         rejected: number;
         pending: number;
     };
+    /** Bounded metacognitive reflection pass (when a `reflect` option was given). */
+    reflection?: ReflectionReport;
     /** The night made something worse: fewer facts or words, more open gaps, or rehearsal found more counterexamples than
      *  matches. Said, never counted as a benefit. */
     worse?: string[];
@@ -43,5 +46,11 @@ export declare function sleep(mind: MindBotV2, options?: {
         rejected: number;
         pending: number;
     }>;
+    /** Optional bounded metacognitive reflection pass evaluated on a separate slice inside the checkpoint. */
+    reflect?: {
+        episodes: FailureEpisode[];
+        evalCases: EvalCase[];
+        budget?: ReflectionBudget;
+    };
 }): Promise<SleepReport>;
 export {};

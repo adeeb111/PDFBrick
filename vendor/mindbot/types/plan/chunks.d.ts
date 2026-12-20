@@ -1,8 +1,16 @@
+import type { Worth } from '../clean';
+export interface Chunk extends Worth {
+    shape: string;
+    values: string[];
+    as: string;
+}
+export declare const keepAll: (l: Chunk[]) => void;
 /** A question's shape and the values in it, in order. */
 export declare function shapeOf(text: string): {
     shape: string;
     values: string[];
 };
+export declare const read: () => Chunk[];
 /** The plan reader could not answer this question: kept for the next two messages, in case it is asked again. */
 export declare function stuck(text: string): void;
 /** A plan answered this question: when it is a rewording of one it got stuck on, it waits for whether it was right. */

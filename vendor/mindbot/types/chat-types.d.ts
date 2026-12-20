@@ -3,7 +3,7 @@ import type { AskBook, BookReply } from './book-ask';
 import type { State, Check } from './evidence';
 import type { Meaning } from './meaning';
 import type { Here } from './here';
-import type { WorkStep, Kind, Offer } from './host';
+import type { WorkStep, Kind, MeasuredFact, MeasuredLevel, Offer } from './host';
 import type { Comparison } from './compare';
 import type { Doc, Corpus } from './find';
 export interface Cite {
@@ -27,8 +27,9 @@ export type Reply = ({
     note?: string;
     state?: State;
     checks?: Check[];
-    /** worked out in code from the files' facts, step by step (plan/run.ts): its numbers are checked by those steps, not by finding the question's words in a line */ worked?: string[];
+    /** worked out in code from the files' facts, step by step (book/exec.ts): its numbers are checked by those steps, not by finding the question's words in a line */ worked?: string[];
     /** a question back (records.ts: which of several records is meant): not an answer, so no check of an answer applies to it */ asks?: true;
+    /** how it is known (knowledge-first plan P3): read in a file, worked out across files, suspected (with its reasons and what would confirm it), or not known */ label?: 'known' | 'worked' | 'suspected' | 'unknown';
     /** the field asked, read from a record checked to be the one asked about (records.ts: who it is from, when, which field): the question's words for the record need not be in its line */ record?: true;
 } | {
     kind: 'compare';
@@ -51,7 +52,8 @@ export type Reply = ({
 } | {
     kind: 'none';
     text: string;
-    addFolders?: boolean; /** offer to choose a model */
+    addFolders?: boolean; /** nothing else can answer it (asked about files, none anywhere): no fallback is tried */
+    final?: boolean; /** offer to choose a model */
     pickModel?: boolean;
     /** the files were not all searched, so the answer may be in them: still being read, too slow to load this time,
      *  or they could not be read. Not "no file fits": nothing is suggested to teach, and nothing says it isn't there */
@@ -79,7 +81,8 @@ export type Reply = ({
     unit?: string; /** what the result rests on that is not exact */
     note?: string;
 } | BookReply | {
-    kind: 'sum';
+    kind: 'sum'; /** said as a suspicion: what was billed, shown for what was paid */
+    label?: 'suspected';
     totals: [string, number][];
     rows: (Cite & {
         amount: string;
@@ -160,7 +163,8 @@ export type Reply = ({
     /** read from this computer by the app just now (Host.measure): its private details are held like those of your
      *  files, said only when asked for that kind (or a kind the app says is not private, Host.notPrivate) */ measured?: true;
 } | {
-    kind: 'ranked';
+    kind: 'ranked'; /** set when the book's question names the ranking (search.ts, fail closed) */
+    label?: 'worked' | 'suspected';
     op: import('./ontology').Op;
     basis?: 'paid' | 'billed'; /** files that do not say whether they were paid: left out of what was paid */
     unknown?: Cite[];
@@ -204,6 +208,9 @@ export type Reply = ({
     next?: string[]; /** the folder where Ask's words wait to be translated (shown with a button to open it) */
     langDir?: string; /** something the app can run next (Host.measure's offer): a button; the app runs it, and only when it is pressed */
     offer?: Offer;
+    /** up to two next actions (Host.measure's offers; first is the main one): buttons, run only by the app when pressed */ offers?: Offer[];
+    /** how bad a measured reply is: coloured on the lead and checked against fine words */ level?: MeasuredLevel;
+    /** structured figures from Host.measure: shown as rows with small bars, never reworded or kept */ facts?: MeasuredFact[];
     /** files left out because MindBot could not tell whether they fit (unknown, or saying both ways): named, never counted */ unsure?: {
         files: Cite[];
         why: string;
@@ -230,6 +237,11 @@ export interface Msg {
     };
 }
 export interface Sources {
+    /** Which conversation the message is in, for an app with several over one memory (a chat with each bot, a group): what one waits for or was last
+     *  about never reaches another. None: the one conversation. */
+    chat?: string;
+    /** the sentences of this message an amount was kept from (src/amounts/), set by lanes/taught.ts */
+    amounts?: string[];
     /** The research engine, asked in the pipeline's "learned" stage (index.ts sets it when the app runs one). */
     research?: {
         ask(text: string): Promise<Reply | null>;
@@ -344,6 +356,8 @@ export interface Sources {
     why?: string[];
     /** false: answer the text as one question (a part of a longer one). */
     whole?: boolean;
+    /** the answer already read for a question that names one file (names-turn.ts) */
+    said?: Reply;
     /** How long to wait for the model (ms); 180 s unless said, as long as the app waits for a model on this PC. */
     wait?: number;
     /** Find in the open file (the reading bar's search): its hits, marked on the pages. */

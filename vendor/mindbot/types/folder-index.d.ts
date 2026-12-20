@@ -8,6 +8,10 @@ export interface PageStore {
     get(key: string): string | null | Promise<string | null>;
     write(changes: [string, string | null][]): void | Promise<void>;
     keys(prefix: string): string[] | Promise<string[]>;
+    /** Many pages in one trip, in the order asked. Without it they are asked for one by one, which over IndexedDB is a wait for each word of a file. */
+    getMany?(keys: readonly string[]): Promise<(string | null)[]>;
+    /** Gives back the disk space of deleted pages, when there is enough of it; how many bytes. Asked in a quiet spell. */
+    compact?(): number;
 }
 /** Pages in memory (tests, or a host with nowhere to keep them). */
 export declare function memoryPages(): PageStore & {
@@ -46,6 +50,7 @@ export declare class FolderIndex {
     private vocabs;
     private dirty;
     private dirtyVocab;
+    private grown;
     private dirtyBytes;
     private flushBytes;
     private meta;
@@ -67,6 +72,7 @@ export declare class FolderIndex {
     private put;
     private vocab;
     private vocabForWrite;
+    private addWord;
     private loadMeta;
     /** Puts the knowledge lifecycle of a MindBot on this index (createMindBot({ folder }) does), or takes it off (null).
      *  One MindBot's at a time: give each MindBot its own folder index. */
@@ -97,6 +103,8 @@ export declare class FolderIndex {
     list(): Promise<string[]>;
     /** Writes what waits in memory to the store, in one go. */
     flush(): Promise<void>;
+    /** Gives back the disk space of deleted pages (PageStore.compact); how many bytes. */
+    compact(): number;
     /** Lets go of the pages kept in memory (writes are flushed first). The index stays whole on disk. */
     shed(): Promise<void>;
     /** Sets the byte cap of the pages kept in memory (the memory governor lowers it under pressure). */
@@ -134,6 +142,8 @@ export declare class FolderIndex {
         corpus: Corpus | null;
     }>;
     private docOf;
+    /** Pages for one change to a file: what waits to be written, what is in memory, and the rest from the store in one trip (not kept in memory: they are about to change). */
+    private readAll;
     private addNow;
     private removeNow;
     private flushNow;

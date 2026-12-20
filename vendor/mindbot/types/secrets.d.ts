@@ -1,3 +1,4 @@
+import './space.js';
 export interface Secret {
     value: string;
     at: number;
@@ -20,3 +21,6 @@ export declare function withoutSecrets<D extends {
         text: string;
     }[];
 }>(docs: D[]): D[];
+/** A value about to be kept in a store, with every secret in it hidden: in each text of a JSON value (so the value
+ *  stays JSON), else in the text itself. The one place every write passes (space.ts). */
+export declare const keptWithout: (v: string) => string;

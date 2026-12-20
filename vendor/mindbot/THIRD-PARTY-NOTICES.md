@@ -28,6 +28,42 @@ adjectives or adverbs, words sharing one of a noun's, verb's or adjective's two 
 WordNet links as derived from one another, from WordNet 3.0 (https://wordnet.princeton.edu/), via the npm package
 wordnet-db. Changed: only those words and fields kept.
 
+`src/ideas.json` (built by `scripts/build-ideas.mjs`): which of those words name a part of the body, an illness, a harm or
+a person, from the same WordNet data.
+
+`src/reference/*.json` (built by `scripts/build-reference.mjs`) comes from the same WordNet data: what each of those
+words is a kind of, is a part of, and its opposites. Changed: only links between those words kept, no definitions.
+
+`src/grammar/pos.json` (built by `scripts/build-grammar-words.mjs`): which parts of speech each of the 30,000 most frequent
+words can be, the most used first, by WordNet's tagged sense counts, from the same WordNet data. Changed: only the
+words and the order of their parts of speech kept.
+
+`src/nouns/*.json` (built by `scripts/build-world.mjs`): what 9,071 everyday nouns are, in one short line, and what they are a kind of, from the
+same WordNet data. Changed: only common words kept, definitions cut short, offensive ones left out.
+
+`src/effects.json` (built by `scripts/build-effects.mjs`): what 700 verbs leave behind (who is where, who has what), from
+VerbNet 3 (University of Colorado Boulder, https://verbs.colorado.edu/verbnet/; the copy in nltk_data). Changed: only the
+changes of place and possession kept, by verb.
+
+VerbNet 3.0 License (also applies to VerbNet 3.X versions) This software and database is being provided to you, the
+LICENSEE, by the University of Colorado under the following license. By obtaining, using and/or copying this software
+and database, you agree that you have read, understood, and will comply with these terms and conditions.: Permission
+to use, copy, modify and distribute this software and database and its documentation for any purpose and without fee
+or royalty is hereby granted, provided that you agree to comply with the following copyright notice and statements,
+including the disclaimer, and that the same appear on ALL copies of the software, database and documentation,
+including modifications that you make for internal use or for distribution. VerbNet 3.0 (or 3.X) Copyright 2009 by
+University of Colorado. All rights reserved. THIS SOFTWARE AND DATABASE IS PROVIDED "AS IS" AND THE UNIVERSITY OF
+COLORADO MAKES NO REPRESENTATIONS OR WARRANTIES, EXPRESS OR IMPLIED. BY WAY OF EXAMPLE, BUT NOT LIMITATION, UNIVERSITY
+OF COLORADO MAKES NO REPRESENTATIONS OR WARRANTIES OF MERCHANT- ABILITY OR FITNESS FOR ANY PARTICULAR PURPOSE OR THAT
+THE USE OF THE LICENSED SOFTWARE, DATABASE OR DOCUMENTATION WILL NOT INFRINGE ANY THIRD PARTY PATENTS, COPYRIGHTS,
+TRADEMARKS OR OTHER RIGHTS. The name of University of Colorado or CU may not be used in advertising or publicity
+pertaining to distribution of the software and/or database. Title to copyright in this software, database and any
+associated documentation shall at all times remain with University of Colorado and LICENSEE agrees to preserve same.
+Please reference the following document(s) in any description of applications based on VerbNet 3.0 or 3.X: Karin
+Kipper, Anna Korhonen, Neville Ryant, Martha Palmer, A Large-scale Classification of English Verbs, Language Resources
+and Evaluation Journal, 42(1), pp. 21-40, Springer Netherland, 2008. and/or Karin Kipper Schuler, Anna Korhonen, Susan
+W. Brown, VerbNet overview, extensions, mappings and apps, Tutorial, NAACL-HLT 2009, Boulder, Colorado.
+
 `src/relations.json` (built by `scripts/build-relations.mjs`) comes from the same WordNet 3.0 data: adjectives and
 their direct opposites, and the person nouns WordNet defines as a role of another ("the mother of your father or
 mother"). Changed: only those words, read from the definitions.
@@ -55,3 +91,8 @@ without Project Gutenberg's header, footer or licence, which do not apply once t
 - Epictetus, *The Enchiridion*, translated by Thomas Wentworth Higginson, 1865 (Project Gutenberg #45109);
 - *A Selection from the Discourses of Epictetus*, translated by George Long (Project Gutenberg #10661).
 
+## PDF reading in the desktop app (pdf.js)
+
+The desktop app ships pdf.js (`pdfjs-dist`, https://github.com/mozilla/pdf.js), Copyright Mozilla Foundation, Apache License 2.0, unchanged, as
+the window's PDF reader (`desktop/ui/pdf.ts`). It is not part of the MindBot package: an app that uses the package gives its own reader
+(`src/sdk/pdfjs.ts`).

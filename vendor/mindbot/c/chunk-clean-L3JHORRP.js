@@ -1,0 +1,1 @@
+import{d as o}from"./chunk-KV2QWVIG.js";import{a as i,c as n}from"./chunk-4BGWHE62.js";import{c as t,g as m}from"./chunk-Y6XQZPAQ.js";import"./chunk-ENRIBJKX.js";import"./chunk-SBRLHIXV.js";m("rewordings",l=>{let r=n();if(!r.length)return 0;let{keep:p,gone:e}=o("rewordings",r,l,t("rewordings",100));return e&&i(p),e});

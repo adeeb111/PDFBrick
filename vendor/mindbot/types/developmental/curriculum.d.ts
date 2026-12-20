@@ -39,6 +39,10 @@ export type CurriculumState = {
     }[];
     /** each package's release when its items were last studied: a new release's items are studied again */
     releases?: Record<string, string>;
+    /** when each item was studied */
+    studiedAt?: Record<string, number>;
+    /** Optional ordered subject/domain priorities controlling the Academy study queue. */
+    priorityDomains?: string[];
 };
 export type SliceReport = {
     ran: boolean;
@@ -61,6 +65,33 @@ export type SliceReport = {
             pending: number;
         };
     };
+};
+/** One item of the curriculum, for a list: `learned` (lessons) or `read` (reference facts), `next`, or still to come. */
+export type LessonRow = {
+    id: string;
+    title: string;
+    domain: string;
+    kind: "lessons" | "facts";
+    state: "learned" | "read" | "next" | "waiting"; /** sentences, or facts */
+    size: number; /** the first of them, as it is read */
+    sample: string; /** when it was studied, when that was kept */
+    at?: number; /** when it is looked at again */
+    due?: number;
+    reviews?: number;
+};
+/** What one item holds. */
+export type LessonView = LessonRow & {
+    /** a lesson's sentences as they are read */ sentences: string[];
+    /** the words it teaches, and whether memory holds each now */ words: {
+        word: string;
+        known: boolean;
+    }[];
+    /** reference facts in three parts: "ottawa", "capital of", "canada" */ facts: {
+        a: string;
+        rel: string;
+        b: string;
+        not?: true;
+    }[];
 };
 export type CurriculumProgress = {
     /** lessons items, and how many are learned; `read` of `facts`: facts items read for the education teacher */
@@ -88,6 +119,34 @@ export type CurriculumProgress = {
         accepted: number;
         rejected: number;
     };
+    /** Plain-language explanation of why the next item was chosen. */
+    whyNext?: string | null;
+    /** Recent studied lesson items with human-readable titles. */
+    learned?: {
+        id: string;
+        title: string;
+        domain: string;
+        kind: "lessons" | "facts";
+    }[];
+    /** Every lesson and every set of reference facts, in the order they are studied: what `lesson(id)` opens. */
+    lessons?: LessonRow[];
+    /** Education package sources and per-source progress. */
+    sources?: {
+        id: string;
+        title: string;
+        domain: string;
+        release: string;
+        studied: number;
+        total: number;
+    }[];
+    /** Knowledge gaps tracked by language memory (open vs resolved). */
+    gaps?: {
+        open: number;
+        resolved: number;
+        recent: string[];
+    };
+    /** Whether background study is currently paused on the MindBot instance. */
+    paused?: boolean;
 };
 /** The curriculum items for a set of packages, with what each item covers. `dropped`: the items past the cortex's
  *  128; `blocked`: packages left out because a dependency is missing or circular, with why. */
@@ -122,6 +181,8 @@ export type SliceOptions = {
     /** claims checked per slice (default 8) */
     claimsPerSlice?: number;
     reviewsPerSlice?: number;
+    /** Optional cancellation signal checked between study steps. */
+    signal?: AbortSignal;
 };
 /** One idle slice: study the next item, review due cards, then sleep (consolidate, check claims). Never throws: a
  *  failure in any step (loading packages, study, grading, the academy's sleep) is said in `waited` ("failed: ..."). */
@@ -142,9 +203,15 @@ export declare function queueClaim(kept: Pick<Kept, "getItem" | "setItem">, clai
     negative?: boolean;
     source: string;
 }, now?: number): boolean;
+/** What one item of the curriculum holds, to be opened and read; null when there is no such item. */
+export declare function lesson(kept: Pick<Kept, "getItem">, packages: EducationPackage[], id: string, mind?: MindBotV2): Promise<LessonView | null>;
 /** Where the curriculum stands. `mind` (optional) adds how many words the language memory has kept. With `subjects`,
  *  the lessons, what is due, what is next and the subjects are of those subjects only; words and claims (read in your
  *  own files and chat, not in a subject) stay whole. */
 export declare function progress(kept: Pick<Kept, "getItem">, packages: EducationPackage[], mind?: MindBotV2, now?: number, subjects?: (subject: string) => boolean): Promise<CurriculumProgress>;
 /** The education packages MindBot comes with, checked; a package that fails to load or check is left out. */
 export declare function educationPackages(): Promise<EducationPackage[]>;
+/** Saves ordered Academy study subject priorities into CurriculumState. */
+export declare function setStudyPriority(kept: Pick<Kept, "getItem" | "setItem">, domains: readonly string[]): string[];
+/** Reads the current Academy study subject priorities from CurriculumState. */
+export declare function getStudyPriority(kept: Pick<Kept, "getItem">): string[];

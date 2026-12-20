@@ -1,4 +1,8 @@
+import type { Num } from './exact';
 export { sumShaped } from './turn';
+/** What a unit word measures and its size in that kind's base unit, exactly ("cm": length, 0.01 of a metre); null when it
+ *  is no unit. The one table of units: src/amounts/read.ts reads every amount with it. */
+export declare function sizeOf(word: string): [string, Num] | null;
 /** The money a sum is in: its currency as shown ("$", "€", "CA$"), 'mixed' when it adds two currencies (never added
  *  without a rate), or null when it names none. */
 export declare function moneyOfSum(text: string): {

@@ -9,6 +9,10 @@ export declare function relationOf(told: Told[], sexOf: (k: string) => 'm' | 'f'
     word: string;
     guess: boolean;
     via: string[];
+    other?: {
+        word: string;
+        via: string[];
+    };
 } | undefined;
 /** Everyone who is `a`'s <word> by the steps, with whether each rests on the usual family. */
 export declare function whoAre(told: Told[], sexOf: (k: string) => 'm' | 'f' | '' | undefined, a: string, word: string): {

@@ -45,6 +45,8 @@ export interface KeptStore {
     keys(prefix: string): string[];
     /** Runs several writes as one: all land or none (a SQLite transaction). Optional; batched.ts uses it for a flush. */
     atomic?(writes: () => void): void;
+    /** Gives back the disk space of what was deleted, when there is enough of it; how many bytes. Asked in a quiet spell. */
+    compact?(): number;
 }
 /** Sets the store the current MindBot keeps things in (index.ts, at the start of each of its turns). */
 /** The store set now (undefined: localStorage), so a step can put it back after working in another. */
@@ -54,13 +56,16 @@ export declare const readFailed: () => boolean;
 export declare const clearReadFailed: () => void;
 /** Notes a read that failed (memory.ts, reading a part around another check). */
 export declare const markReadFailed: () => void;
+/** Holds the turn's writes (1), or ends the hold (0): what it was (0 none, 1 held, 2 a write let go). */
+export declare const hold: (h?: number) => number;
 /** Kept until forgotten (the store the app gave, or the browser's localStorage, under this namespace). */
 export declare const local: Kept;
+export declare const setTalk: (name: string) => void;
 export declare const session: Kept;
 /** Kept until forgotten, always under one named namespace, whichever namespace is current. For work that runs
  *  between turns (indexing in the background), when another MindBot may have set its own namespace meanwhile.
  *  `store`: that MindBot's own store, when its app gave one. */
-export declare const localIn: (name: string, store?: KeptStore) => Kept;
+export declare const localIn: (name: string, store?: KeptStore, between?: boolean) => Kept;
 /** As localIn, for a namespace already written as a prefix (space(), spaceName()): it is not written out again, since
  *  "~" is escaped too and a prefix written twice is another namespace. */
 export declare const localAt: (prefix: string, store?: KeptStore) => Kept;

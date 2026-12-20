@@ -1,4 +1,6 @@
 export type SourceState = 'live' | 'forgotten';
+/** Where a file's study stands (plan P2): waiting, being read, read in part, read whole, not studied, or failed. */
+export type StudyState = 'queued' | 'studying' | 'partial' | 'completed' | 'blocked' | 'failed';
 export interface SourceStatus {
     path: string;
     state: SourceState;
@@ -12,6 +14,8 @@ export interface SourceStatus {
     };
     /** stores a forget has not yet reached; retried each turn */
     pending?: string[];
+    /** where its study stands, once study has been looked at in this session */
+    study?: StudyState;
     at: number;
 }
 /** What admitting a document found: new, unchanged, changed (what was learned from the old version must go), or
@@ -27,8 +31,7 @@ export declare function textKey(units: readonly {
 export declare function hashText(units: readonly {
     text: string;
 }[] | string): string;
-/** A document's version, by its content: what every store compares to tell an edit. A date or
- *  a length that stays the same never hides an edit, and a date that changes with the same text is not one. */
+/** A document's version, by its content: what every store and every cache compares to tell an edit. */
 export declare function docVersion(d: {
     rev?: string;
     modified?: number;
@@ -42,6 +45,8 @@ export declare function docVersion(d: {
 export declare function sourceKey(path: string): string;
 /** Whether a path is the folder or under it ('/' or '\' after it). */
 export declare function under(path: string, folder: string): boolean;
+export declare const readLimitMs: (sp?: string) => number;
+export declare function setReadLimit(seconds?: number, sp?: string): void;
 /** A stage read only part of a document (a size, time or memory cap): `n` of `m` characters. */
 export declare function noteCut(path: string, n: number, m: number): void;
 /** The cuts noted since the last call in a namespace (the current one unless named), and forgets them. */

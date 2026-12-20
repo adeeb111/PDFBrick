@@ -52,15 +52,33 @@ export interface Understood {
      *  own reading did not see a problem in it */
     problem?: boolean;
 }
+/** How bad a measured reply or figure is: coloured by the chat view and checked against the lead words. */
+export type MeasuredLevel = 'bad' | 'warn' | 'fine' | 'unknown';
+/** One measured figure as structured data: shown with a small bar, never reworded or kept. */
+export interface MeasuredFact {
+    name: string;
+    value: string;
+    usual?: string;
+    level?: MeasuredLevel;
+    /** 0 to 1 fraction drawn as a small bar */
+    frac?: number;
+    icon?: string;
+}
 /** What the app measured for a problem it was told about (Host.measure): its own figures, worded by the app. */
 export interface Measured {
     /** one short line first: what the figures say ("Your line is fine; the Wi-Fi signal is weak.") */
     lead?: string;
     /** the figures and what they mean, one a line, shown as they are (never reworded, never kept) */
     lines: string[];
+    /** how bad the measured state is: coloured on the lead and checked so bad/warn/unknown never says fine */
+    level?: MeasuredLevel;
+    /** structured figures shown as rows with small bars (never reworded, never kept) */
+    facts?: MeasuredFact[];
     /** a longer check the app can run next to learn more: shown as a button (Reply `offer`), run only by the app and
      *  only when the person presses it; never run from chat */
     offer?: Offer;
+    /** up to two next actions (first is the main one); shown as buttons, run only by the app when pressed */
+    offers?: Offer[];
     /** true: some figures are not measured yet (a reading still pending): the reply never says the thing is fine */
     unmeasured?: boolean;
 }
@@ -73,19 +91,20 @@ export interface Offer {
 export interface MeasureContext {
     /** the question before this one, for "and now?" or "still slow" */
     prev?: string;
-    /** why `measure` was asked: MindBot read a problem in the words ('words'), the app's `understand` said so ('app'), or
-     *  nothing else took the statement and the app may know it as one of its problems in its own words ('last': MindBot
-     *  read no problem in it) */
-    by: 'words' | 'app' | 'last';
+    /** why `measure` was asked: MindBot read a problem in the words ('words'), a sure match from `Host.problems`
+     *  ('problems'), the app's `understand` said so ('app'), or nothing else took the statement and the app may know it
+     *  as one of its problems in its own words ('last': MindBot read no problem in it) */
+    by: 'words' | 'problems' | 'app' | 'last';
     /** which of the app's problems (Host.problems) it is about, by its id; undefined when none is close enough */
     kind?: string;
     /** false: the nearest problem was not clearly nearest; the app may still measure, and say it guessed */
     sure?: boolean;
 }
-/** One of the app's problems, as data: an id and sentences people say about it (no code). MindBot reads a complaint
- *  against them (problems.ts) and gives `measure` the id as `kind`. */
+/** One of the app's problems, as data: an id, an optional short label and sentences people say about it (no code).
+ *  MindBot reads a complaint against them (problems.ts) and gives `measure` the id as `kind`. */
 export interface HostProblem {
     id: string;
+    label?: string;
     examples: string[];
 }
 export interface AskBook {
@@ -361,3 +380,10 @@ export interface HeavyJob {
 export declare function dataFile<T>(path: string, bundled: () => Promise<{
     default: unknown;
 }>): Promise<T>;
+/** The value of a bundled data file. In the built package a file asked for as it is needed is kept packed (scripts/build-lib.mjs `_open`, a
+ *  name no word of a word page has): it is unpacked for the one who asks, and goes when they let it go. Kept as the module's own value,
+ *  it stayed for good. */
+export declare const opened: <T>(_path: string, m: {
+    default: unknown;
+    _open?: () => Promise<unknown>;
+}) => Promise<T>;

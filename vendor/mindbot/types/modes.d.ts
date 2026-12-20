@@ -82,9 +82,11 @@ export interface MemoryInfo {
     heapMB?: number; /** whether heapMB is part of estimateMB (only with memory: { heap: true }) */
     heapCounted?: boolean;
 }
-/** Keeps one MindBot under its mode's ceiling: an estimate of its own memory (the sizes of what it holds that it
- *  knows how to size, and in Node the heap grown since it was made, the larger of the two) and, past the ceiling,
- *  sheds in order until it is under (or nothing is left to shed). A heavier mode is refused while over. */
+/** Keeps the page's MindBots under the ceiling of this one's mode: what every MindBot of the page holds that it knows
+ *  how to size, and the page's heap grown since the first was made (the real memory, counted unless the host says
+ *  the heap is not MindBot's alone to count: memory { heap: false }), the larger of the two; past the ceiling it sheds,
+ *  its own first and then the others', until it is under (or nothing is left to shed). A heavier mode is refused while
+ *  over. */
 export declare class Governor {
     private parts;
     private base;
@@ -95,7 +97,12 @@ export declare class Governor {
     constructor(modes: ModeState, o?: {
         heap?: boolean;
     });
+    /** Let go for good: no longer counted with the page. */
+    close(): void;
+    /** Counted with the page again (MindBot.turnOn after turnOff). */
+    open(): void;
     add(p: Sheddable): void;
+    private own;
     /** The ceiling for a mode (or the current one), in bytes. */
     ceiling(mode?: Mode): number;
     private heap;

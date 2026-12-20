@@ -1,6 +1,6 @@
 import type { HostProblem } from './host';
 /** The app's problem a complaint is about: its id, and whether it is sure (as AdeeboMeter's Ask was: the nearest
- *  example close, clearly nearer than another problem's, and most of the words known). Undefined when none is close. */
+ *  example close, clearly nearer than another problem's, and more than half of the words known: in "net pay" it is the other half that says what it is about). Undefined when none is close. */
 export declare function problemOf(question: string, of: HostProblem[] | undefined): {
     kind: string;
     sure: boolean;

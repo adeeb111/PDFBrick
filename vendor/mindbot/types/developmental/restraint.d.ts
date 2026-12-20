@@ -14,6 +14,8 @@ export type IndexPolicy = {
     maxFileBytes: number;
     /** At most this many entries are listed in one pass; the rest wait for the next full index. */
     maxEntries: number;
+    /** How many reads may fail one after another before indexing pauses; fewer are passed over and tried again at the end. */
+    failsInARow: number;
     /** Work runs this long, then yields and rests. */
     sliceMs: number;
     /** Heap growth allowed during one pass, in MB. Past it the pass stops and resumes later. */
@@ -22,6 +24,8 @@ export type IndexPolicy = {
     maxDutyCycle: number;
     /** A read that takes longer than this is given up and the file passed over (a stuck network or sync read). */
     readTimeoutMs: number;
+    /** How long a pass waits for a busy app, a turn or the person's typing to end, and then goes on where it was. 0: it stops, and the rest is for the next pass. */
+    waitBusyMs: number;
     /** Reading speed, bytes a second at most: it rests after a file to keep to it, so the disk stays free for the app. */
     maxBytesPerSecond: number;
     /** A text file with a line longer than this is minified or generated, not written by a person: passed over. */
@@ -54,8 +58,16 @@ export type IndexJob = {
     }): Promise<IndexContent>;
     /** What to do with a file's content (turn it into text units, learn from it). */
     take(entry: IndexEntry, content: IndexContent): void | Promise<void>;
+    /** Which files to read before which: lower first, 0 to 8 (a folder picked by name before a whole drive, a document before a program's files). It must say the same for a path each time. */
+    rank?(path: string): number;
+    /** False for a file that may be searched to answer, and not studied (the person's choice for its folder). Without it, every file taken is studied. */
+    learns?(entry: IndexEntry): boolean;
     /** True when the file is kept as it is now (same date): it is not read again. */
     unchanged?(entry: IndexEntry): boolean | Promise<boolean>;
+    /** True when list() gives no path twice: the paths are then not all kept in memory while it runs (a whole drive). */
+    distinct?: boolean;
+    /** True when list() leaves out what is already kept: a listing cut at maxEntries starts again from its top, which is by then the next part. */
+    fresh?: boolean;
     /** The folders list() walks, when it gives every file under them (not only new or changed ones): a file kept from
      *  under them that a whole listing no longer has is gone. */
     roots?: readonly string[];

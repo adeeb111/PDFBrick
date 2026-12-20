@@ -60,10 +60,10 @@ export declare const pins: () => Pin[];
 export declare function pin(p: Pin): boolean;
 export declare function unpin(at: number): void;
 export declare class Capped<V> {
-    private budget;
-    private cost;
     private m;
     private used;
+    private budget;
+    private cost;
     constructor(budget: number, cost: (v: V) => number);
     get(k: string): V | undefined;
     /** Keeps a value; false when it is bigger than the whole budget (then not kept, and the rest stays). */

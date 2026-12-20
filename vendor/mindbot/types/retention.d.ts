@@ -18,22 +18,18 @@ export declare const limit: (kind: string, fallback: number) => number;
 export declare const days: (kind: string) => number;
 /** Whether records of a kind may be dropped for age or a cap (false: only a correction or a forget removes them). */
 export declare const mayExpire: (kind: string) => boolean;
+export declare const sweepers: Map<string, (now: number) => number>;
 /** A store registers how to drop what expired; returns how many records went. */
 export declare function onExpire(kind: string, sweep: (now: number) => number): void;
 export interface Hygiene {
     ran: boolean;
-    dropped: Record<string, number>;
+    dropped: Record<string, number>; /** bytes of disk given back */
+    freed?: number;
 }
-/** Drops what expired, in every store whose keys are on disk (loading its module only then). At most once an hour
- *  per namespace unless `force`. Never throws. */
-export declare function maintain(o?: {
+/** Drops what expired, in every store whose keys are on disk. At most once an hour per namespace unless `force`.
+ *  Never throws. (Its code, maintain.ts, is loaded only when it runs: never on a message's path.) */
+export declare const maintain: (o?: {
     now?: number;
     space?: string;
     force?: boolean;
-}): Promise<Hygiene>;
-/** Every key the namespace keeps on disk, by the kind that declared it: bytes (two a character, as stored) and keys.
- *  `undeclared`: keys no policy names (a store that skipped this table). */
-export declare function census(keys?: string[], get?: (k: string) => string | null): Record<string, {
-    bytes: number;
-    keys: number;
-}>;
+}) => Promise<Hygiene>;

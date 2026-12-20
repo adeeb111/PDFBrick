@@ -7,7 +7,7 @@ import { type Mode, type ModeInfo, type MemoryInfo } from './modes';
 import type { FolderIndex } from './folder-index.js';
 import type { MindBotV2 } from './developmental/v2';
 import { type IndexJob, type IndexReport, type IndexInfo, type IndexPolicy } from './developmental/restraint';
-import { type ResourceSample } from './developmental/resources';
+import type { ResourceSample } from './developmental/resources';
 import type { SliceReport, CurriculumProgress } from './developmental/curriculum';
 import type { Teacher } from './developmental/mentor';
 import type { Atom } from './developmental/mir';
@@ -32,9 +32,19 @@ export interface Status {
         queued: number;
         unsaved?: true;
     };
+    study?: {
+        paused: boolean;
+        running: boolean;
+        lastSlices: number;
+        lastWaited?: string;
+    };
 }
 export interface MindBot {
     respond(text: string, src: Sources): Promise<Reply>;
+    /** What it is called now: the name the person gave it, or the app's (called.ts). */
+    name(): Promise<string>;
+    /** Gives it a name it answers to and calls itself; null goes back to the first one. False when that is no name. */
+    rename(name: string | null): Promise<boolean>;
     /** whether the conversation itself may be kept between visits (Host.keepConversation): a chat screen keeps it, or
      *  nothing of it on disk, by this one switch */
     readonly keepsConversation: boolean;
@@ -108,13 +118,29 @@ export interface MindBot {
         sample?: ResourceSample;
         now?: number;
         deep?: boolean;
+        signal?: AbortSignal;
+        force?: boolean;
     }): Promise<SliceReport[]>;
+    /** Pauses background idle study until resumeStudy() is called (or study({ force: true })). */
+    pauseStudy(): void;
+    /** Resumes background idle study after pauseStudy(). */
+    resumeStudy(): void;
     /** Where the curriculum stands: items studied, what is next, what is due, levels per subject, words kept, claims.
      *  With `subjects`, every count is of those subjects only (a host that shows some subjects). */
     curriculum(o?: {
         now?: number;
         subjects?: (subject: string) => boolean;
     }): Promise<CurriculumProgress>;
+    /** What one lesson (or one set of reference facts) of the curriculum holds: its sentences and words, or its facts; null when there is none by that
+     *  id (curriculum().lessons lists them). */
+    lesson(id: string): Promise<import('./developmental/curriculum').LessonView | null>;
+    /** What study kept of the files: each file it read, and the companies and people they name (learned-view.ts). */
+    learned(): Promise<import('./learned-view').Learned>;
+    /** What study is doing now and what it did last, in this visit (study-now.ts). */
+    studying(): Promise<{
+        now: import('./study-now').StudyStep | null;
+        lately: import('./study-now').StudyStep[];
+    }>;
     /** A claim read in a document or said in conversation, queued for the mentor desk. It is never answered as fact
      *  until enough teachers agree (checked in study's sleep); false when malformed or already queued. */
     claim(c: {
@@ -209,6 +235,8 @@ export declare function createMindBot(o?: {
      *  sqliteStorage(path) from src/node.ts keeps it in a SQLite file in a directory the app chose, so long-term memory
      *  is read a page at a time instead of held in RAM. */
     store?: KeptStore;
+    /** Alias for `store`, accepting any pluggable StorageAdapter (e.g. encrypted SQLCipher or filtered host store). */
+    storage?: KeptStore;
     /** Study passes (study()) run in a Node worker thread made for the pass and terminated after it, so the memory a
      *  pass used is given back to the system (worker.ts). On unless false; used only where it can be (Node, MindBot
      *  built to JavaScript, no research engine and no host teachers), otherwise study runs in the app's thread.
@@ -225,15 +253,19 @@ export declare function createMindBot(o?: {
      *  true, one whose content changed since it was forgotten is learned again (off unless set: only relearn() brings
      *  a forgotten document back). */
     lifecycle?: {
-        relearnChanged?: boolean;
+        relearnChanged?: boolean; /** seconds one document may be read for in study (30 unless set) */
+        readSeconds?: number;
     };
     /** The folder index on disk (folder-index.ts FolderIndex): questions search it, loading only the files that may
      *  answer, unless a message's Sources give their own `index`. Its working set counts towards this MindBot's memory,
      *  and the governor sheds it first. */
     folder?: FolderIndex;
     /** The memory governor (modes.ts): ceilings by mode in MB (BUDGET_MB unless set), and whether to count the heap
-     *  grown since this MindBot was made (Node only; off unless true, since in a host with more than MindBot in it the
-     *  heap is not MindBot's alone). */
+     *  grown since the page's first MindBot was made. In a page (the site, the desktop app) it is counted unless false:
+     *  the real memory is what the ceilings hold. In Node it is counted only when true, since a Node host is usually more
+     *  than MindBot (a test runner, a server). */
+    /** what it is called until the person gives it another name (called.ts) */
+    name?: string;
     memory?: {
         budgets?: Partial<Record<Mode, number>>;
         heap?: boolean;
@@ -277,12 +309,15 @@ export { BUDGET_MB, type Mode, type ModeInfo } from './modes';
 export declare const knowHow: () => Promise<typeof import("./know-how")>;
 export type { KeptStore } from './space';
 export type { Forgotten } from './forget';
-export type { SourceStatus, SourceState } from './lifecycle';
-export { setHost, host, type Host, type Measured, type MeasureContext, type Offer, type Understood, type WorkStep } from './host';
+export type { SourceStatus, SourceState, StudyState } from './lifecycle';
+export { setHost, host, type Host, type HostProblem, type Measured, type MeasuredFact, type MeasuredLevel, type MeasureContext, type Offer, type Understood, type WorkStep } from './host';
 export type { Doc, Passage } from './find';
 export type { Item, Source, Frame, Evidence, Gap, Scope, Interval } from './contracts';
 export { DEFAULT_INDEX_POLICY, isPlaceholderName, type IndexJob, type IndexEntry, type IndexReport, type IndexInfo, type IndexPolicy } from './developmental/restraint';
 export { type MemoryInfo } from './modes';
+export type { LessonRow, LessonView, CurriculumProgress } from './developmental/curriculum';
+export type { Learned, LearnedFile, LearnedName } from './learned-view';
+export type { StudyStep } from './study-now';
 export type { Mind, MindChange, MindFact, MindNode, MindLink } from './my-mind';
 export type { PageStore, FolderStats } from './folder-index.js';
 /** A heavy job run in the app's own process (Host.run): the app's child process calls this with the job it was handed

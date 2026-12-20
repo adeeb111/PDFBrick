@@ -17,7 +17,7 @@ export declare const pluralForm: (w: string) => boolean;
 /** more than one, or one word for many that may take a plural verb ("cats", "children", "my team", "the police") */
 export declare const manyOrGroup: (w: string) => boolean;
 /** the third person: "need" -> "needs", "fly" -> "flies", "have" -> "has" */
-export declare const third: (w: string) => string;
+export { third } from './third';
 export declare function bases(w: string): string[];
 /** the base form WordNet knows, the first of the candidates, or the word itself */
 export declare const baseOf: (w: string) => string;

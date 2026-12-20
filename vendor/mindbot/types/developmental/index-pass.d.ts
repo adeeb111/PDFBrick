@@ -2,6 +2,8 @@ import { type Indexer, type IndexContent, type IndexJob, type IndexReport } from
 export declare const isLowFolder: (path: string) => boolean;
 declare const TIMEOUT: unique symbol;
 export declare const inputAt: () => number | undefined;
+/** Lets go of the last input seen (a new start; the tests' fresh state). */
+export declare const forgetInput: () => void;
 export declare function watchInput(): void;
 /** Why a file's content is not worth reading, or null: binary (a NUL in its first 8 KB) or minified (a very long line).
  *  Looks at text, and at the bytes of text-like files; never at more than the first 1 MB. */

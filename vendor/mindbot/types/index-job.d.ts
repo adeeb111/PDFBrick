@@ -14,7 +14,8 @@ type Ctx = {
     };
     queued: Doc[];
     host: Host;
-    kept: Kept; /** secrets.ts withoutSecrets (kept with the entry) */
+    kept: Kept; /** where the list of waiting files is kept (the app's own store) */
+    list?: Kept; /** secrets.ts withoutSecrets (kept with the entry) */
     hide: (ds: Doc[]) => Doc[];
 };
 export declare function lived(job: IndexJob, x: Ctx): IndexJob;

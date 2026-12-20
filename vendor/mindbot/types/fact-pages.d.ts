@@ -1,4 +1,5 @@
 import type { Kept } from './space';
+export declare const STORE = "pages";
 /** The store of the fact table's pages for a namespace: `kept` itself, or IndexedDB in a browser when `own` (the
  *  app's own store) is not given. */
 export declare function pagesFor(name: string, kept: Kept, own: boolean): Kept;

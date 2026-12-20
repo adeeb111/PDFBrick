@@ -10,14 +10,21 @@ export declare const epoch: (kind: Kind) => string;
 export declare const relHead: (rel: string) => string;
 /** The page an item is kept in: by kind, then its subject and the head of its relation. */
 export declare const pageOf: (kind: Kind, s: string, rel: string) => string;
-/** Pages that could not be read and were moved aside (mem.v2.damaged.*), kept for recovery. */
+declare function page(key: string): Item[];
+/** Pages that could not be read and were moved aside, kept for recovery: the table's (told kinds) and any left from
+ *  the store before. */
 export declare const damaged: () => string[];
+/** Writes several pages as one change, through the table (all or nothing). */
+declare function write(given: Map<string, Item[]>): void;
 export declare const has: (kind: Kind, it: Pick<Item, 's' | 'rel' | 'id'>) => boolean;
 /** The items of one subject and relation head (one page read). */
 export declare function find(kind: Kind, s: string, rel: string): Item[];
 /** Adds or replaces items by id. `drop`: items of the same page to take away at the same time (a newer fact
  *  replacing an older one is one change, never two). */
 export declare function put(kind: Kind, items: Item[], drop?: (x: Item) => boolean): void;
+/** The items of one page, by key ("lessons.17"), and a change of several pages written as one: for a kind that finds
+ *  its own pages (lessons.ts). */
+export { page as rowsOf, write as writeRows };
 /** Takes away the items that match, in the page of a subject and relation, or (no `where`) in every page of a kind.
  *  How many went. */
 export declare function remove(kind: Kind, match: (x: Item) => boolean, where?: {

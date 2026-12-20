@@ -22,10 +22,19 @@ export declare const lastKey: () => string | undefined;
  *  as "03-03", or null when it is not a real day. */
 export declare function mdOf(s: string): string | null;
 export declare const sayDate: (md: string) => string;
+export declare const sos: (r: string) => string;
+export declare const LINE: Record<string, string>;
+export declare const crisisLine: (r: string) => string;
 /** A message in a crisis gets this, and only this: a person to reach now, by where you are. Never stored. */
 export declare function crisis(text: string, locale?: string): string | null;
 /** Someone saying they want to hurt another person: Ask does not help, says where help is, and keeps nothing. */
 export declare function violence(text: string, locale?: string): string | null;
+/** The safety steps, read before any step keeps, learns or reads a story from a message (danger.ts safety): only a
+ *  message with one of their words, or a crisis or harm read here, loads them. */
+export declare const safety: (text: string, locale?: string) => Promise<{
+    text: string;
+    why: string;
+} | null>;
 /** Leaving a partner, parents, a job, everything: a big decision Ask does not weigh in on. It says so kindly, points
  *  to people who can help, and keeps nothing. "Leave everything" also gets the crisis line. */
 export declare function walkout(text: string, locale?: string): string | null;

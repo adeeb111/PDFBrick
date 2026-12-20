@@ -1,141 +1,32 @@
-import { type RelProp } from './relprops';
 import type { Teacher } from './host';
-interface Told {
-    said: string;
-    at: number;
-    /** a guess it rests on, made when it was told ("I read \u201cShe\u201d as \u201cMina\u201d"): said with every answer that uses it, for as long as it is kept */
-    read?: string;
-    /** who taught it: absent for you; a teacher's name for what a teacher taught and enough of them agreed on */
-    src?: string[];
-}
-/** A fact (q "one": about one named thing) or a rule about a kind (q "all"), or a limit ("notall": not every one). */
-export interface Claim extends Told {
-    q: 'one' | 'all' | 'notall';
-    s: string;
-    ss: string;
-    /** relation: "isa", "be" (a property), a verb's base form, with its modal ("can fly") */
-    v: string;
-    /** the verb as a base form, as said ("need", "run"); "" for "isa" and "be" */
-    vl: string;
-    o: string;
-    os: string;
-    why?: string;
-    whys?: string;
-    /** only for those of the kind that are so ("that are sick", "with white tails", "in Pell"): the words' stems */
-    r?: string[];
-    /** only so when this holds ("Gruffins can fly if it is warm"), or always so unless it holds (`unless`) */
-    if?: string;
-    unless?: boolean;
-    /** "most": so for most of the kind, not all: a member probably is */
-    most?: boolean;
-    /** how often, as said ("sometimes", "usually", "often"): never dropped, so "birds sometimes fly" is no rule */
-    freq?: string;
-    /** "only": this and nothing else of the relation ("Alpha only eats fish": not meat) */
-    only?: boolean;
-    /** said of the past ("flew", "has flown", "was"): not an answer to what holds now, nor the other way */
-    past?: boolean;
-    neg: boolean;
-}
-export interface Cause extends Told {
-    c: string[];
-    cs: string;
-    e: string[];
-    es: string; /** only while this holds ("when the safety system works") */
-    w?: string;
-}
-/** what to do when (`k` absent), before doing something ("before"), after it ("after"), or how to tell it worked
- *  ("check": `a` is the sign) */
-export interface Advice extends Told {
-    c: string[];
-    cs: string;
-    a: string;
-    k?: 'before' | 'after' | 'check';
-}
-export interface Steps extends Told {
-    g: string[];
-    gs: string;
-    steps: string[];
-}
-export interface Pref extends Told {
-    a: string;
-    b?: string;
-    sign: 1 | -1;
-}
-/** something that held and no longer does ("Dorrin used to guard the gate"): `base` is it said as if it still held */
-export interface Was extends Told {
-    base: string;
-    bc: string[];
-}
-/** something tried and how it went ("I trimmed the wick and it did not help"); `ok` null: not said ("I already tried
- *  restarting it"); `ctx`: what it was tried for */
-export interface Tried extends Told {
-    act: string;
-    ac: string[];
-    ok: boolean | null;
-    ctx: string[];
-}
-/** one thing like another ("a Brindle is like a Morrow"): what holds for one may hold for the other, never surely */
-export interface Like extends Told {
-    a: string;
-    as: string;
-    b: string;
-    bs: string;
-}
-/** a teacher's sentence not yet accepted: who said it, and why it waits */
-export interface Pending {
-    said: string;
-    at: number;
-    src: string[];
-    why: string;
-}
-/** what was replaced or revoked, and by what */
-export interface Revision {
-    said: string;
-    at: number;
-    by: string;
-    src?: string[];
-}
-/** a question it could not answer, kept so it knows its own gaps */
-export interface Gap {
-    q: string;
-    at: number;
-}
-export interface Book {
-    claims: Claim[];
-    causes: Cause[];
-    advice: Advice[];
-    steps: Steps[];
-    prefs: Pref[];
-    was: Was[];
-    tried: Tried[];
-    likes: Like[];
-    pending: Pending[];
-    history: Revision[];
-    gaps: Gap[];
-    /** what happened or holds, as a situation and who plays each part in it (frames.ts): a sentence's own words aside */
-    rels?: Rel[];
-    /** what a relation is like, as you taught it: both ways, an inverse, passing on along a chain (relprops.ts) */
-    props?: Prop[];
-}
-export interface Prop extends Told, RelProp {
-}
-/** A relation: the situation (a FrameNet frame), each role's words, said as no or as past, and the sentence it was read
- *  from. "Omar sold his guitar to Priya" is { Commerce_goods-transfer, Seller: Omar, Goods: his guitar, Buyer: Priya }:
- *  "who bought the guitar" asks its Buyer, whatever verb either used. */
-export interface Rel extends Told {
-    root: string;
-    roles: Record<string, string>;
-    neg: boolean;
-    past: boolean;
-}
+import { LISTS, type Advice, type Answer, type Book, type Cause, type Claim, type Gap, type Like, type Pending, type Pref, type Prop, type Rel, type Revision, type Steps, type Study, type Tried, type Unsure, type Was, quote, taught } from './lessons/types';
+export { LISTS, taught, quote, type Unsure };
+export type { Advice, Answer, Book, Cause, Claim, Gap, Like, Pending, Pref, Prop, Rel, Revision, Steps, Study, Tried, Was };
 export declare function book(): Book;
+export declare const save: (b: Book) => void;
 /** One way of saying each relation, for a sentence taught (a clause, no question mark) */
 export declare function oneWay(t: string): string;
 /** The same for a question: "Is X Ved by Y?" is "Does Y V X?", "Who is X Ved by?" and "Who does X work for?" are "Who
  *  Vs X?", "Who is X's employer?" is "Who employs X?" */
 export declare function oneWayAsked(t: string): string;
+/** Whether a sentence can be kept as taught (its words' dictionary pages loaded): what the message is was read once,
+ *  for every step (turn.ts). */
+export declare function keepable(text: string): Promise<boolean>;
 /** Reads what you taught, keeps it, and says back what was kept; null when nothing in it reads as a lesson. */
 export declare function learn(text: string, now?: number, src?: string[]): Promise<string | null>;
+export declare const OWN: readonly ['claims', 'causes', 'advice', 'steps', 'tried', 'was'];
+export type Newest = {
+    said: string;
+    at: number;
+};
+export declare const newestOf: (b: Book) => Newest;
+/** Keeps what a sentence says only as possible ("round people are said to be kind"), read by another reader into plain
+ *  ones ("If someone is round then they are kind."): an answer that rests on it is said as possible. Whether it was kept. */
+export declare function learnUnsure(text: string, plain: readonly string[], now?: number): Promise<boolean>;
+export declare function absorb(b: Book, text: string, now: number, src?: string[], newest?: Newest): {
+    said: string[];
+    notes: string[];
+} | null;
 /** Forgets what was taught about something ("forget that every Zeron requires a blue crystal", "forget what I taught
  *  you about Zerons"); the number of things forgotten, or null when the request names nothing taught. */
 export declare function forget(text: string): Promise<number | null>;
@@ -147,11 +38,28 @@ export declare function purgeLessons(): void;
  *  answer it (`lines`, each with its file's name), read by the same grammar into the same reasoning: "Machine A is a
  *  Velon" in one file and "every Velon uses a crystal" in another answer "what does Machine A use?". Nothing of the
  *  files is kept. Null when the files' lines add nothing to what you taught. At most 16 sentences are read. */
+export declare function _withScratch<T>(fn: (api: {
+    hasMine: boolean;
+    reset: (given?: string[]) => void;
+    setBudget: (b?: {
+        maxMs?: number;
+        signal?: AbortSignal;
+    }) => void;
+    sentencesOf: (s: string) => string[];
+    learn: typeof learn;
+    answer: typeof answer;
+    claims: () => readonly Claim[];
+}) => Promise<T>): Promise<T>;
 export declare function answerWithLines(question: string, lines: {
     text: string;
     from: string;
-}[]): Promise<(Answer & {
+    modified?: number;
+}[], opts?: {
+    signal?: AbortSignal;
+    maxMs?: number;
+}): Promise<(Answer & {
     from: string[];
+    disagree?: boolean;
 }) | null>;
 /** Forgets what was taught at or after a time (`since`, the start of the turn that kept it) and up to `until` (its
  *  end, for Undo of one reply): what one sentence made, found by when it was made rather than by its words, so nothing
@@ -172,11 +80,7 @@ export declare function taughtShapes(): {
 /** Forgets what was taught whose shape is one of these, with what it replaced; how many went. */
 export declare function forgetShapes(shapes: Set<string>): number;
 export declare function forgetWords(want: string[]): Promise<number>;
-export interface Answer {
-    text: string;
-    why: string;
-}
-/** Keeps what a statement says as situations with their roles (for a statement another store kept, such as a fact
+/** Keeps what a statement says as situations with its roles (for a statement another store kept, such as a fact
  *  about someone named): nothing else of it is read or kept here. Returns how many were kept. */
 /** The situations kept from the words a fact about a named thing was told in (keepRel): taken away when that fact is
  *  corrected or forgotten in Memory, so the two copies never disagree. */
@@ -185,6 +89,11 @@ export declare function keepRel(text: string, now?: number): Promise<number>;
 /** A question asked of the situations kept, by their roles; null when none answers it. */
 export declare function askRel(question: string): Promise<Answer | null>;
 export declare function answer(question: string): Promise<Answer | null>;
+/** An answer named by the files it rests on, when files taught anything ("your file team.txt says", never "you told me"). */
+export declare const fileNamed: <T extends {
+    text: string;
+    why: string;
+}>(a: T) => Promise<T>;
 /** Whether a message names something you taught (a thing, a kind, something like it): then what was taught is asked
  *  first, before small talk ("are krells afraid of thunder?") or files. */
 /** Names you gave a thing ("the ottawa core is PE1-OTT", "our main office is HQ-2"): what you called it and the name,
@@ -201,17 +110,6 @@ export declare function about(text: string, teachers: Teacher[]): Promise<Answer
 /** An answer to a question asked as so, said as the answer to it asked with a no: "Yes" is "No", "Probably" is
  *  "Probably not", "Possibly" "Possibly not"; an answer that says neither ("I don't know", two that disagree) stays. */
 export declare function turned(text: string): string;
-export interface Study {
-    asked: string[];
-    accepted: string[];
-    waiting: string[];
-    rejected: {
-        said: string;
-        why: string;
-    }[];
-    failed: string[];
-    shared?: number;
-}
 /** Studies something with the host's teachers: asks each for what it lacks (an explanation, exceptions,
  *  counterexamples, the questions it couldn't answer), reads the replies as lessons, and keeps only what
  *    - enough teachers said (two; with one teacher, nothing is kept until you confirm it),
@@ -228,4 +126,3 @@ export declare function settle(text: string): Promise<string | null>;
 export declare function revoke(text: string): Promise<string | null>;
 /** Says what a study did, plainly. */
 export declare function studied(about: string, s: Study): string;
-export {};

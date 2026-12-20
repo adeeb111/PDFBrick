@@ -1,7 +1,9 @@
 import type { Item } from './contracts';
-import type { Kept } from './space';
+import { PageTable, type Engine } from './page-table';
 import type { Fact as V2Fact } from './developmental/v2';
-export type Engine = 'v1' | 'v2';
+import type { Pair, Shown } from './names';
+import type { ProseClaim } from './developmental/paragraphs';
+export { TOLD_KINDS, stood, type Part, type Engine } from './page-table';
 /** One fact as kept: an Item, the source it came from (`src`, the key a forget uses) and the engine that learned it. */
 export interface FactRow extends Item {
     engine: Engine;
@@ -21,23 +23,37 @@ export interface FactRow extends Item {
 export declare const BUCKETS = 256;
 /** The one-time move of the research engine's facts out of its snapshot (developmental/fact-store.ts). */
 export declare const V2_MOVED = "facts.v2.moved";
-/** The fact table in one namespace. Holds only its index in memory; every read goes to the store. Throws when there
- *  is no store to read (plain Node without one): callers keep what they have for the session. */
-export declare class FactTable {
-    private readonly kept;
-    constructor(kept: Pick<Kept, 'getItem' | 'setItem' | 'removeItem' | 'keys'>);
-    private index;
-    /** Moves with every write, from any reader of the same namespace. */
-    gen(): number;
-    private aside;
-    private page;
-    /** Pages that could not be read and were moved aside, kept for recovery. */
-    damaged(): string[];
-    private write;
-    private replay;
-    private pages;
-    /** How many rows (of one engine, or all). Reads the index only. */
-    count(engine?: Engine): number;
+export declare const pageOf: (engine: Engine | 'study', src: string) => string;
+export declare const STUDY_HEADS = "facts.study.heads";
+/** What study read in one file (stages/scholar-learned.ts), as rows of the table: one for the file itself (`head`: the
+ *  revision read, and whether it teaches nothing at it) and one for each claim, kept whole. In the page of its source,
+ *  so a forget of the file takes them with its other rows. */
+export interface StudyRow extends Item {
+    src: string;
+    study: {
+        head?: true;
+        refused?: true;
+        blocked?: true;
+        claim?: ProseClaim;
+        line?: {
+            where: string;
+            text: string;
+            n?: number;
+        };
+        name?: string;
+        modified?: number;
+        read?: number;
+        total?: number;
+        field?: Pair;
+        fields?: number;
+        ties?: Shown['ties'];
+        title?: string;
+    };
+}
+/** The fact table in one namespace, on the table's pages (page-table.ts): the engines' rows by source, and what study
+ *  read in files. Holds only its index in memory; every read goes to the store. Throws when there is no store to read
+ *  (plain Node without one): callers keep what they have for the session. */
+export declare class FactTable extends PageTable<FactRow> {
     /** Every row of an engine that holds now, one page at a time; `fn` returning false stops. Nothing read stays in
      *  memory. `replaced`: the rows of the version before too (what it was before, what changed). */
     scan(engine: Engine, fn: (r: FactRow) => boolean | void, o?: {
@@ -56,8 +72,13 @@ export declare class FactTable {
     /** A source changed: what it says now becomes what it said before (marked replaced, kept one version back), ready
      *  for the rows of its new version. Rows of an older version still kept go. How many rows were marked. */
     retire(src: string, engine?: Engine): number;
-    /** Every row of one source, from both engines. How many went. */
+    /** Every row of one source, from both engines and from what study read in it. How many went. */
     forget(src: string): number;
+    /** What study kept of one file: its head row and its claims (one page read). */
+    studyOf(src: string): StudyRow[];
+    /** Puts in place what study kept of these files, as one change: the rows given (none: the file's go). The heads
+     *  are worked out again when next read (study-table.ts keeps them as it writes). */
+    setStudy(bySrc: Map<string, StudyRow[]>): number;
     /** Every row of one engine (or all). */
     clear(engine?: Engine): number;
     /** The research engine's facts, written as a whole: rows not in `facts` go, changed ones are written, the rest are

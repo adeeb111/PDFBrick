@@ -54,3 +54,5 @@ export declare const MOST_PARTS = 8;
 /** Parts of a question that asks more than one thing ("what is the rent and when does the lease end?", "…; when…",
  *  "…, when…", "…! When…", "… and tell me…"). */
 export declare function parts(q: string): string[];
+/** "how many dollars": a count asked that an amount of money answers (lanes/search.ts) */
+export declare const MONEY_COUNT: RegExp;

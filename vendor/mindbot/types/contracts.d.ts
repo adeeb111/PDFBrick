@@ -21,6 +21,9 @@ export type Source = {
 };
 /** What kind of knowing it is. Kept apart: a file's word, your word, its own conclusion, and how you like answers. */
 export type Known = 'file' | 'said' | 'concluded' | 'preference';
+/** What a kept fact is, kept apart (plan F04): a file's word, your word, checked by teachers or exams, worked out from
+ *  others, two sources that disagree, a guess, a gap, or a story's world. Unknown is never turned into false. */
+export type Standing = 'source-claim' | 'user-claim' | 'verified' | 'derived' | 'contradictory' | 'suspicion' | 'unknown' | 'fiction';
 /** One thing known: a fact as subject, relation, object ("Sarah" · "manages" · "David", "you" · "name" · "Sam").
  *  `when` is the time the fact is about, if any; `at` is when it was learned. */
 export interface Item {
@@ -55,7 +58,13 @@ export interface Item {
      *  changed, never as what holds now (fact-table.ts keeps one such version). A fact whose source is forgotten is
      *  not kept at all. */
     state?: 'replaced';
+    /** what kind of fact it is (F04); a fact kept before this was written has none, and standingOf works it out */
+    standing?: Standing;
+    /** the ids of the facts it was worked out from: when one of them goes, it goes too (fact-table.ts) */
+    deps?: string[];
 }
+/** An item's standing: the one it was given, else worked out from where it came from. */
+export declare function standingOf(it: Pick<Item, 'standing' | 'source' | 'known'>): Standing;
 /** Where a fact holds: an organisation, a place, a project. Older facts kept a plain string; what could not be read
  *  into a part stays in `text`. */
 export interface Scope {

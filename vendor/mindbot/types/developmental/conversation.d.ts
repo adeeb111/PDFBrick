@@ -13,6 +13,13 @@ export type Lexicon = {
     phrases: Phrase[];
     names: Record<string, string[]>;
 };
+export type WorkingMemoryEntry = {
+    turn: number;
+    relation: string;
+    subject?: string;
+    object?: string;
+    kind: Phrase["kind"];
+};
 export type Turn = {
     intent: "greeting";
     text: string;
@@ -35,6 +42,7 @@ export type Turn = {
     text: string;
     atom: Atom;
     negative: boolean;
+    repair?: boolean;
 } | {
     intent: "unknown";
     text: string;
@@ -42,6 +50,8 @@ export type Turn = {
 };
 export declare class Conversation {
     private last?;
+    private readonly history;
+    private turnCount;
     private pending?;
     private readonly mind;
     private readonly lexicon;
@@ -50,6 +60,9 @@ export declare class Conversation {
     /** Every name the engine has a fact about, read once per turn. */
     private mentioned?;
     private known;
+    /** Bounded working memory of recent topics and entities (at most 16 entries). */
+    workingMemory(): readonly WorkingMemoryEntry[];
+    private remember;
     /** A name read as an id: from the lexicon (its own entries only, never `constructor`), or the phrase itself when
      *  the engine knows it. A name it has never seen is not made up into an entity, except in a statement (`invent`),
      *  which may introduce one. */
