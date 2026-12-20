@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 // 0.7.1 PT fixes in Office files: opening Word and PowerPoint files, saving .docx and .pptx, and what the opening
-// note names (findings in docs/audits/0.7.1-pt/PT-REPORT-0.7.1.md).
+// note names.
 import { describe, it, expect } from 'vitest';
 import { unzipSync, strFromU8 } from 'fflate';
 import { docxToHtml, htmlToDocx } from '../src/office/docx-io';

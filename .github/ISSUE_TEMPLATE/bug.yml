@@ -56,7 +56,7 @@ body:
     id: system
     attributes:
       label: Build and system
-      description: Filled in by Report a problem. Otherwise copy the line from Settings > About (for example "PDFBrick 0.5.0 (dev-0.6.0 8db162d)").
+      description: Filled in by Report a problem. Otherwise copy the line from Settings > About (for example "PDFBrick 1.2.0 (main a9a91a08)").
     validations:
       required: true
   - type: textarea
