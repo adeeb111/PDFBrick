@@ -9794,8 +9794,5 @@
     "one": "{n}টি উদ্ধার করা কপি এখন পড়া যায়নি। এখনো দেওয়া আছে: আবার চেষ্টা করুন।",
     "other": "{n}টি উদ্ধার করা কপি এখন পড়া যায়নি। এখনো দেওয়া আছে: আবার চেষ্টা করুন।"
   },
-  "{n} value inside text also has a newer value: approve it in Inspect ▸ Fusion.|{n} values inside text also have newer values: approve them in Inspect ▸ Fusion.": {
-    "one": "লেখার ভেতরের {n}টি মানেরও নতুন মান আছে: Inspect ▸ Fusion-এ অনুমোদন করুন।",
-    "other": "লেখার ভেতরের {n}টি মানেরও নতুন মান আছে: Inspect ▸ Fusion-এ অনুমোদন করুন।"
-  }
+  "This is the only page of the website, so it stays online. Add another page first.": "এটি ওয়েবসাইটের একমাত্র পাতা, তাই এটি অনলাইনেই থাকবে। আগে আরেকটি পাতা যোগ করুন।"
 }

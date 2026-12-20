@@ -99,27 +99,32 @@ export const toRebuild = (c: Compiled) => ({
 });
 
 /** Every live value and chart in text, in every project document, set to its data now. Returns the documents changed
- *  (one step each, for Undo everywhere) and how many items changed. */
-export async function updateText(): Promise<{ n: number; steps: string[] }> {
+ *  (one step each, for Undo everywhere) and how many items changed. `bookId`: only those showing that workbook; with
+ *  `apply` false nothing changes and the count is of items that would; `keepEmpty`: a value whose cell is empty now
+ *  keeps what it says. */
+export async function updateText(o: { bookId?: string; apply?: boolean; keepEmpty?: boolean } = {}): Promise<{ n: number; steps: string[] }> {
   const P = await import('../project/project'), L = await import('../project/live-text');
   let n = 0;
   const steps: string[] = [];
   for (const d of P.projectDocs()) for (const [i, pg] of drawings.allPages(d.id)) {
     const per = new Map<string, Map<number, { text?: string; src?: string; fp?: string; attr?: string }>>();
     for (const f of pg.frames) for (const x of L.liveInHtml(f.html)) {
+      if (o.bookId && x.ref.book !== o.bookId) continue;
       const fp = x.chart ? await P.liveFingerprint(x.ref) : null;
       /* a chart whose data has not changed is not drawn again */
       if (x.chart && x.fp && fp && x.fp === fp) continue;
-      const v = await P.liveValueFor(x.ref); if (!v || !L.textStale(x, v, fp)) continue;
+      const v = await P.liveValueFor(x.ref); if (!v || !L.textStale(x, v, fp) || (o.keepEmpty && !x.chart && !v.text)) continue;
       const m = per.get(f.id) ?? new Map(); m.set(x.i, { ...v, attr: x.attr, ...(fp ? { fp } : {}) }); per.set(f.id, m);
     }
     if (!per.size) continue;
     /* counted first, so a page already up to date is not touched (no undo step, not marked unsaved) */
     const would = pg.frames.reduce((k, f) => k + (per.has(f.id) ? L.setLiveInHtml(f.html, per.get(f.id)!).n : 0), 0);
     if (!would) continue;
+    if (o.apply === false) { n += would; continue; }
     drawings.change(d.id, i, q => { for (const f of q.frames) { const m = per.get(f.id); if (!m) continue; const r = L.setLiveInHtml(f.html, m); if (r.n) { f.html = r.html; n += r.n; } } });
     steps.push(d.id);
   }
+  if (n && o.apply !== false) await P.recountLive();
   return { n, steps };
 }
 

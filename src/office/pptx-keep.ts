@@ -19,8 +19,14 @@ export function ownLooks(original: Uint8Array, parts: string[]): Map<string, str
 const REL = /(\s[\w-]+:(?:id|embed|link|pict)=")([^"]+)"/g;
 /** XML with each relationship in it replaced by what it leads to (`to`), so shapes of two files can be compared. */
 export const relKeyed = (xml: string, to: (id: string) => string) => xml.replace(REL, (_w, a, id) => `${a}${to(id).replace(/[&<>"']/g, '_')}"`);
-/** A picture's bytes in few characters. */
-export const bytesKey = (b: Uint8Array | undefined) => (b ? `${b.length}.${b.reduce((h, v) => (Math.imul(h, 31) + v) | 0, 0)}` : '');
+/** A picture's bytes in few characters, worked out once for each picture (a part's bytes are replaced, never changed in place). */
+const bytesKeys = new WeakMap<Uint8Array, string>();
+export function bytesKey(b: Uint8Array | undefined): string {
+  if (!b) return '';
+  let k = bytesKeys.get(b);
+  if (k === undefined) { let h = 0; for (let i = 0; i < b.length; i++) h = (Math.imul(h, 31) + b[i]) | 0; bytesKeys.set(b, k = `${b.length}.${h}`); }
+  return k;
+}
 /** Marks a relationship that is the original slide's own, in shapes put back from it. */
 export const OWN_REL = 'own:';
 

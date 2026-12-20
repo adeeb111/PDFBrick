@@ -78,6 +78,11 @@ export function inlineBack(made: string, was: string, orig: string, keyMade: (x:
   let s = 0, e = 0;
   while (s < least && mk[s] === wk[s]) s++;
   while (e < least - s && mk[M.length - 1 - e] === wk[W.length - 1 - e]) e++;
+  const marks = kidsOf(made).filter(k => /^w:bookmark(Start|End)$/.test(nameOf(k))), pr = kidsOf(made).find(k => nameOf(k) === 'w:pPr');
+  const whole = (kids: string[]) => make(made, [...(pr ? [pr] : []), ...marks.filter(k => /Start\b/.test(open(k))), ...kids, ...marks.filter(k => /End\b/.test(open(k)))]);
+  /* (nothing changed in it: all of Word's goes back, what shows no words too, such as the end of a field that began in a
+     paragraph before it) */
+  if (s === M.length && s === W.length && !O.some(o => OWN.test(o.xml))) return whole(O.map(o => o.xml));
   /* the same number of words from that side in Word's own pieces, at the edge of one of them; `n` counts pieces from the
      side, and pieces with no words at the edge are taken only together with the words after them */
   const take = (w: Piece[], o: Piece[], n: number): [number, number] => {
@@ -94,7 +99,6 @@ export function inlineBack(made: string, was: string, orig: string, keyMade: (x:
   };
   const [ps, os] = take(W, O, s), [pe, oe] = ps === W.length ? [0, 0] : take(W.slice(ps).reverse(), O.slice(os).reverse(), Math.min(e, W.length - ps));
   if (!ps && !pe && M.length !== O.length && !O.some(o => o.kind === 'w:r')) return made;
-  const marks = kidsOf(made).filter(k => /^w:bookmark(Start|End)$/.test(nameOf(k))), pr = kidsOf(made).find(k => nameOf(k) === 'w:pPr');
   const mid = middleBack(M.slice(ps, M.length - pe), W.slice(ps, W.length - pe), O.slice(os, O.length - oe));
-  return make(made, [...(pr ? [pr] : []), ...marks.filter(k => /Start\b/.test(open(k))), ...O.slice(0, os).map(o => o.xml), ...mid, ...O.slice(O.length - oe).map(o => o.xml), ...marks.filter(k => /End\b/.test(open(k)))]);
+  return whole([...O.slice(0, os).map(o => o.xml), ...mid, ...O.slice(O.length - oe).map(o => o.xml)]);
 }

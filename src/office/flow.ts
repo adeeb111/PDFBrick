@@ -30,6 +30,13 @@ export function blankDocument(paper: keyof typeof PAPER = 'a4', html?: string, l
 const top = (p: Prim) => (p.t === 'run' ? p.y - p.size * 0.95 : 'y' in p ? (p as { y: number }).y : 0);
 const bottom = (p: Prim) => (p.t === 'run' ? p.y + p.size * 0.3 : p.t === 'rect' || p.t === 'image' ? p.y + p.h : top(p));
 
+/** The first place in a sorted list where `past` holds (its length when none does). */
+function firstAt<T>(list: T[], past: (x: T) => boolean): number {
+  let a = 0, b = list.length;
+  while (a < b) { const m = (a + b) >> 1; if (past(list[m])) b = m; else a = m + 1; }
+  return a;
+}
+
 /** Cuts a laid-out body into pages: returns per page the primitives moved into place. */
 export function paginate(prims: Prim[], start: number, contentH: number | ((page: number) => number)): Prim[][] {
   // the text's height on each page (less on a page with footnotes)
@@ -44,7 +51,7 @@ export function paginate(prims: Prim[], start: number, contentH: number | ((page
   // ends before a picture that does not fit on it, rather than cutting the picture off
   prims = prims.map(p => (p.t === 'image' && p.h > full ? { ...p, w: p.w * (full / p.h), h: full } : p));
   const lines = prims.filter(p => p.t === 'run' || p.t === 'image').map(p => ({ t: top(p), b: bottom(p) })).sort((a, b) => a.t - b.t);
-  const end = Math.max(start, ...prims.map(bottom));
+  const end = prims.reduce((e, p) => Math.max(e, bottom(p)), start);
   const breaks = [start];
   /* room taken on each page by a repeated heading */
   const room = (i: number) => Math.max(36, H(i) - (i ? repAt(breaks[i])?.head ?? 0 : 0));
@@ -54,9 +61,11 @@ export function paginate(prims: Prim[], start: number, contentH: number | ((page
     if (f !== undefined) { breaks.push(f); continue; }
     const limit = s + h;
     // last line that fits completely; a line taller than a page is cut where it must be
-    const fit = lines.filter(l => l.t >= s - 0.5 && l.b <= limit).map(l => l.b);
-    const nextTop = lines.find(l => l.t > (fit.length ? Math.max(...fit) : limit) - 0.5)?.t;
-    let br = fit.length ? Math.max(...fit) : limit;
+    /* (only the lines from this page's top to its limit are looked at: a long document has hundreds of thousands) */
+    let fit = -Infinity;
+    for (let i = firstAt(lines, l => l.t >= s - 0.5); i < lines.length && lines[i].t <= limit; i++) if (lines[i].b <= limit && lines[i].b > fit) fit = lines[i].b;
+    let br = fit > -Infinity ? fit : limit;
+    const from = br - 0.5, nextTop = lines[firstAt(lines, l => l.t > from)]?.t;
     if (nextTop !== undefined && nextTop < limit && nextTop > br) br = nextTop;
     /* a page never ends inside a repeated heading: the table then starts on the next page, heading and all */
     const inHeading = reps.find(r => br > r.top + 0.5 && br <= r.top + r.head + 0.5 && r.top > s + 1);
@@ -66,31 +75,34 @@ export function paginate(prims: Prim[], start: number, contentH: number | ((page
     if (breaks.length > 5000) break;
   }
   const pages: Prim[][] = breaks.map(() => []);
+  /* the room a repeated heading takes at the top of each page */
+  const heads = breaks.map((b, i) => (i ? repAt(b)?.head ?? 0 : 0));
   const shift = (p: Prim, dy: number): Prim => ({ ...p, y: (p as { y: number }).y + dy } as Prim);
   for (const p of prims) {
     if (p.t === 'rect') {
       // backgrounds and borders that cross a page edge are split into both pages
-      breaks.forEach((s, i) => {
-        const e = breaks[i + 1] ?? Infinity, y1 = Math.max(p.y, s), y2 = Math.min(p.y + p.h, e);
-        if (y2 - y1 > 0.01 || (p.h < 0.01 && p.y >= s && p.y < e)) pages[i].push({ ...p, y: y1 - s + start + (i ? repAt(s)?.head ?? 0 : 0), h: Math.max(p.h < 0.01 ? p.h : 0, y2 - y1) });
-      });
+      for (let i = Math.max(0, firstAt(breaks, b => b > p.y) - 1); i < breaks.length && breaks[i] <= p.y + Math.max(0, p.h); i++) {
+        const s = breaks[i], e = breaks[i + 1] ?? Infinity, y1 = Math.max(p.y, s), y2 = Math.min(p.y + p.h, e);
+        if (y2 - y1 > 0.01 || (p.h < 0.01 && p.y >= s && p.y < e)) pages[i].push({ ...p, y: y1 - s + start + heads[i], h: Math.max(p.h < 0.01 ? p.h : 0, y2 - y1) });
+      }
       continue;
     }
     // a word goes with its line: by its baseline (a raised small mark, such as a note's number, starts higher than its
     // line does)
     const t = p.t === 'run' ? p.y - p.size * 0.5 : top(p);
-    let i = breaks.length - 1;
-    while (i > 0 && t < breaks[i] - 0.5) i--;
-    pages[i].push(shift(p, start - breaks[i] + (i ? repAt(breaks[i])?.head ?? 0 : 0)));
+    const i = Math.max(0, firstAt(breaks, b => t < b - 0.5) - 1);
+    pages[i].push(shift(p, start - breaks[i] + heads[i]));
   }
   // the repeated headings: a copy of the table's heading row at the top of each page it runs onto, the rest of the
   // page moved down under it (above)
+  const ofHead = new Map<(typeof reps)[number], Prim[]>();
   if (reps.length) breaks.forEach((b, i) => {
     const r = i ? repAt(b) : undefined; if (!r) return;
     /* the heading row's own words and lines (not text beside the table), without its note marks and heading outlines,
        which belong to the first copy only */
     const inHead = (p: Prim) => { const y = p.t === 'run' ? p.y - p.size * 0.5 : top(p), x = 'x' in p ? (p as { x: number }).x : r.x; return y >= r.top - 0.5 && y < r.top + r.head - 0.5 && x >= r.x - 0.5 && x <= r.x + r.w + 0.5 && !/^__(fn|pf):/.test(p.id); };
-    for (const p of prims) if (inHead(p)) pages[i].push(p.t === 'rect' ? { ...p, y: p.y - r.top + start, h: Math.min(p.h, r.top + r.head - p.y) } : p.t === 'run' && p.outline ? { ...shift(p, start - r.top), outline: undefined } as Prim : shift(p, start - r.top));
+    const own = ofHead.get(r) ?? prims.filter(inHead); ofHead.set(r, own);
+    for (const p of own) pages[i].push(p.t === 'rect' ? { ...p, y: p.y - r.top + start, h: Math.min(p.h, r.top + r.head - p.y) } : p.t === 'run' && p.outline ? { ...shift(p, start - r.top), outline: undefined } as Prim : shift(p, start - r.top));
   });
   return pages;
 }

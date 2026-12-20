@@ -10403,9 +10403,5 @@
     "many": "{n} copies récupérées n'ont pas pu être lues pour l'instant. Elles sont toujours proposées : réessaie.",
     "other": "{n} copies récupérées n'ont pas pu être lues pour l'instant. Elles sont toujours proposées : réessaie."
   },
-  "{n} value inside text also has a newer value: approve it in Inspect ▸ Fusion.|{n} values inside text also have newer values: approve them in Inspect ▸ Fusion.": {
-    "one": "{n} valeur dans du texte a aussi une valeur plus récente : approuve-la dans Inspecter ▸ Fusion.",
-    "many": "{n} valeurs dans du texte ont aussi des valeurs plus récentes : approuve-les dans Inspecter ▸ Fusion.",
-    "other": "{n} valeurs dans du texte ont aussi des valeurs plus récentes : approuve-les dans Inspecter ▸ Fusion."
-  }
+  "This is the only page of the website, so it stays online. Add another page first.": "C’est la seule page du site, elle reste donc en ligne. Ajoutez d’abord une autre page."
 }

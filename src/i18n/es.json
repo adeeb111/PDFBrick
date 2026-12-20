@@ -10403,9 +10403,5 @@
     "many": "{n} copias recuperadas no se pudieron leer ahora. Se siguen ofreciendo: inténtalo de nuevo.",
     "other": "{n} copias recuperadas no se pudieron leer ahora. Se siguen ofreciendo: inténtalo de nuevo."
   },
-  "{n} value inside text also has a newer value: approve it in Inspect ▸ Fusion.|{n} values inside text also have newer values: approve them in Inspect ▸ Fusion.": {
-    "one": "{n} valor dentro de texto también tiene un valor más reciente: apruébalo en Inspeccionar ▸ Fusión.",
-    "many": "{n} valores dentro de texto también tienen valores más recientes: apruébalos en Inspeccionar ▸ Fusión.",
-    "other": "{n} valores dentro de texto también tienen valores más recientes: apruébalos en Inspeccionar ▸ Fusión."
-  }
+  "This is the only page of the website, so it stays online. Add another page first.": "Es la única página del sitio web, así que sigue en línea. Añade antes otra página."
 }

@@ -457,13 +457,13 @@ async function edit(el: HTMLElement, page: Page, ctx?: SiteCtx) {
   // ---------------------------------------------------------------- the site: pages, saving, the browser
   /** The page being edited put into the site as it is now. */
   /* (a captured page is written again only when it was changed: looking at it leaves it, and its file, as it was) */
-  const commit = () => { if (!site || (site.web && !dirty)) return; const src = output(); S!.put(site, ctx!.rel, src); dirty = false; };
+  const commit = async () => { if (!site) return; await finishTyping(); if (site.web && !dirty) return; const src = await output(); S!.put(site, ctx!.rel, src); dirty = false; };
   /** Takes the next page out of the site's one file, with what it uses. */
   const fetchPage = async (rel: string) => { if (!site?.web) return true; try { await (await import('./brickweb/edit')).ensure(site, rel); return true; } catch { toast(t('{name} could not be read.', { name: rel }), 'bad'); return false; } };
   /** Another page of the site in the Studio (this one kept first). */
   async function goTo(rel: string) {
     if (!site) return;
-    try { commit(); } catch (e) { toast(t('The page could not be put together: {reason}', { reason: (e as Error).message }), 'bad'); return; }
+    try { await commit(); } catch (e) { toast(t('The page could not be put together: {reason}', { reason: (e as Error).message }), 'bad'); return; }
     if (!await fetchPage(rel)) return;
     unsavedElsewhere.delete(unsaved); watch.disconnect(); clearTimeout(checkTimer);
     try { editor.destroy(); } catch { /* replaced anyway */ }
@@ -510,7 +510,7 @@ async function edit(el: HTMLElement, page: Page, ctx?: SiteCtx) {
   async function saveOneFile(pack: boolean): Promise<boolean> {
     const E = await import('./brickweb/edit'), native = await import('../app/native');
     try {
-      commit();
+      await commit();
       if (!pack && !site!.changed.size && !site!.web!.gone.size) { toast(t('Nothing to save.')); return true; }
       const ok = await E.saveWeb(site!);
       if (ok) toast(t('Saved {name}.', { name: site!.name }));
@@ -519,7 +519,7 @@ async function edit(el: HTMLElement, page: Page, ctx?: SiteCtx) {
   }
   async function inBrowser() {
     if (!site) return;
-    try { commit(); } catch (e) { toast(t('The page could not be put together: {reason}', { reason: (e as Error).message }), 'bad'); return; }
+    try { await commit(); } catch (e) { toast(t('The page could not be put together: {reason}', { reason: (e as Error).message }), 'bad'); return; }
     if (S!.isDesktop()) {
       if (site.changed.size || !site.dir) { if (!await saveSite(S!.textOf(site, ctx!.rel)!)) return; }
       try { await S!.openInBrowser(site, ctx!.rel); } catch (e) { toast(String((e as Error)?.message ?? e), 'bad'); }
@@ -543,7 +543,7 @@ async function edit(el: HTMLElement, page: Page, ctx?: SiteCtx) {
         const { askText } = await import('../app/form');
         const was = S!.nameOf(site, b.dataset.rename);
         const now = (await askText(t('The page’s name, as the menu shows it'), was))?.trim(); if (!now || now === was) return;
-        try { commit(); } catch { return; }
+        try { await commit(); } catch { return; }
         /* (one still in the site's file is taken out of it) */
         if (S!.textOf(site, b.dataset.rename) === null) { try { site.files.set(b.dataset.rename, await site.web!.a.read(site.web!.a.index.files.get(b.dataset.rename)!)); } catch { return; } }
         const html = S!.textOf(site, b.dataset.rename)!;
@@ -553,7 +553,7 @@ async function edit(el: HTMLElement, page: Page, ctx?: SiteCtx) {
       if (b.dataset.unpage) {
         const { ask } = await import('../app/form');
         if (!await ask(t('Remove {name} from the site? Its links in the menu go too.', { name: b.dataset.unpage }))) return;
-        try { commit(); } catch { return; }
+        try { await commit(); } catch { return; }
         site.files.delete(b.dataset.unpage); site.changed.delete(b.dataset.unpage); site.web?.gone.add(b.dataset.unpage);
         S!.syncMenus(site);
         if (site.dir) toast(t('{name} is out of the site. The file stays in the folder until you delete it.', { name: b.dataset.unpage }));
@@ -564,7 +564,7 @@ async function edit(el: HTMLElement, page: Page, ctx?: SiteCtx) {
       e.preventDefault();
       const f = e.target as HTMLFormElement, title = (f.elements.namedItem('title') as HTMLInputElement).value.trim(), layout = (f.elements.namedItem('layout') as HTMLSelectElement | null)?.value ?? '';
       if (!title) return;
-      try { commit(); } catch { return; }
+      try { await commit(); } catch { return; }
       if (site.web) { await reopen((await import('./brickweb/edit')).copyPage(site, ctx!.rel, S!.fileName(site, title), title)); return; }
       const rel = S!.fileName(site, title);
       S!.put(site, rel, S!.pageFrom(layout, title, site.name, t, lang, site.files.has('contact.html')));
@@ -656,12 +656,13 @@ async function edit(el: HTMLElement, page: Page, ctx?: SiteCtx) {
   const nameInput = el.querySelector<HTMLInputElement>('.sname')!;
   nameInput.onchange = () => { name = /\.html?$/i.test(nameInput.value.trim()) ? nameInput.value.trim() : `${nameInput.value.trim() || 'page'}.html`; nameInput.value = name; };
 
-  /** Ends typing in a paragraph, so what was typed is in the page. */
-  const finishTyping = () => { const c = editor.getEditing?.(); if (c) (c.getView() as unknown as { disableEditing?: () => void } | undefined)?.disableEditing?.(); };
+  /** Ends typing in a paragraph, so what was typed is in the page. The editor puts it there a moment later, so this is
+   *  waited for: read before that, the page still had the words from before (Ctrl+S while typing saved those). */
+  const finishTyping = async () => { const c = editor.getEditing?.(); if (c) await (c.getView() as unknown as { disableEditing?: () => Promise<void> } | undefined)?.disableEditing?.(); };
 
   /** The page as it would be saved now. */
-  const output = (): string => {
-    finishTyping();
+  const output = async (): Promise<string> => {
+    await finishTyping();
     /* an element styled for one screen or state keeps an id to be found by: a readable one (p-2), not the editor's own */
     const taken = new Set(editor.getWrapper()!.find('[id]').map((c: Component) => c.getId()));
     for (const r of editor.Css.getRules()) {
@@ -725,7 +726,7 @@ async function edit(el: HTMLElement, page: Page, ctx?: SiteCtx) {
 
   const save = async (as: boolean) => {
     let src: string;
-    try { src = output(); } catch (e) { toast(t('The page could not be put together: {reason}', { reason: (e as Error).message }), 'bad'); return false; }
+    try { src = await output(); } catch (e) { toast(t('The page could not be put together: {reason}', { reason: (e as Error).message }), 'bad'); return false; }
     if (site) return saveSite(src);
     const bytes = new TextEncoder().encode(`${page.bom ? '﻿' : ''}${src}`);
     const native = await import('../app/native');
@@ -752,7 +753,7 @@ async function edit(el: HTMLElement, page: Page, ctx?: SiteCtx) {
   };
 
   const close = async (ask = true) => {
-    finishTyping();
+    await finishTyping();
     if ((dirty || site?.changed.size || site?.web?.gone.size) && ask) {
       const { ask: question } = await import('../app/form');
       if (!await question(t('Close {name} without saving your changes?', { name: site ? site.name : name }))) return;
@@ -771,7 +772,7 @@ async function edit(el: HTMLElement, page: Page, ctx?: SiteCtx) {
     const w = b.dataset.w;
     if (w === 'close') await close();
     /* (a copy: the site stays its folder's, and what is unsaved there stays so) */
-    if (w === 'pack') { try { commit(); } catch { /* said by the save below */ } const keep = [...site!.changed]; await saveOneFile(true); for (const k of keep) site!.changed.add(k); }
+    if (w === 'pack') { try { await commit(); } catch { /* said by the save below */ } const keep = [...site!.changed]; await saveOneFile(true); for (const k of keep) site!.changed.add(k); }
     if (w === 'undo') editor.UndoManager.undo();
     if (w === 'redo') editor.UndoManager.redo();
     if (w === 'save' || w === 'saveas') await save(w === 'saveas');
@@ -810,7 +811,7 @@ async function edit(el: HTMLElement, page: Page, ctx?: SiteCtx) {
     } } }));
     if (w === 'values') void import('./live-values').then(m => m.valuesMenu(editor, el.querySelector<HTMLElement>('[data-w="values"]')!));
     if (w === 'motion') { const host = el.querySelector<HTMLElement>('.wsmotion')!; if (host.hidden) shut = openTimeline(editor, host, tracks, () => { dirty = true; }); else shut(); }
-    if (w === 'code') code();
+    if (w === 'code') await code();
     if (w === 'assets') await addAssets();
     if (w === 'folder') await addAssets(true);
     if (w === 'nofiles') filesBar.hidden = true;
@@ -818,7 +819,7 @@ async function edit(el: HTMLElement, page: Page, ctx?: SiteCtx) {
     if (w === 'browser') await inBrowser();
     if (w === 'check') showTab('right', 'check');
     if (w === 'doc') {
-      let src: string; try { src = output(); } catch { return; }
+      let src: string; try { src = await output(); } catch { return; }
       const { openFiles } = await import('../app/actions');
       /* the page goes on as a document: nothing is lost by closing here */
       await close(false);
@@ -839,8 +840,8 @@ async function edit(el: HTMLElement, page: Page, ctx?: SiteCtx) {
 
   /** The page as code: its body and its CSS, both editable. Parts that are the same as before keep their place in the
    *  file when applied (matched by what they are). */
-  function code() {
-    finishTyping();
+  async function code() {
+    await finishTyping();
     el.querySelector('.wscode')?.remove();
     const box = document.createElement('div');
     box.className = 'wscode'; box.setAttribute('role', 'dialog'); box.setAttribute('aria-label', t('Code'));

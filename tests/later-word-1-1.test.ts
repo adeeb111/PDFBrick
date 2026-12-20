@@ -103,6 +103,53 @@ describe('fields', () => {
     expect(x).toContain('TOC \\o &quot;1-5&quot; \\h \\t &quot;Box,2&quot;');
     expect(x).toMatch(/<w:hyperlink w:anchor="_Toc77"[^>]*>(?:(?!<\/w:hyperlink>)[\s\S])*<w:t>iv<\/w:t>/);
   });
+  /* a contents as Word writes it: its field begins in the first line and ends in a paragraph of its own */
+  const TOC_STYLES = { styles: ['toc 1', 'toc 2'].map((n, i) => `<w:style w:type="paragraph" w:styleId="TOC${i + 1}"><w:name w:val="${n}"/></w:style>`).join('') };
+  const run = (x: string) => `<w:r>${x}</w:r>`, ch = (k: string) => run(`<w:fldChar w:fldCharType="${k}"/>`), code = (x: string) => run(`<w:instrText xml:space="preserve"> ${x} </w:instrText>`);
+  const line = (words: string, n: number, lead = '') => `<w:p><w:pPr><w:pStyle w:val="TOC1"/></w:pPr>${lead}${run(`<w:rPr><w:b/></w:rPr><w:t>${words}</w:t>`)}${run('<w:tab/>')}${ch('begin')}${code(`PAGEREF _Toc${n} \\h`)}${ch('separate')}${run(`<w:t>${n}</w:t>`)}${ch('end')}</w:p>`;
+  const field = (instr: string, lines: [string, number][]) => lines.map(([w, n], i) => line(w, n, i ? '' : `${ch('begin')}${code(instr)}${ch('separate')}`)).join('') + `<w:p>${ch('end')}</w:p>`;
+  const head = (w: string, n: number) => `<w:p><w:pPr><w:pStyle w:val="Heading1"/></w:pPr><w:bookmarkStart w:id="${n}" w:name="_Toc${n}"/><w:r><w:t>${w}</w:t></w:r><w:bookmarkEnd w:id="${n}"/></w:p>`;
+  it('a contents whose headings were not changed stays as Word wrote it, with the pages it has now', () => {
+    const toc = field('TOC \\o "1-1" \\h', [['1. One', 3], ['2. Two', 4]]), o = docx(`${toc}${head('One', 3)}${p('Text here')}${head('Two', 4)}${SECT_A4}`, TOC_STYLES);
+    const x = part(save(o, h => contents(h.replace('Text here', 'Text there'), [3, 9])));
+    expect(x).toContain('Text there'); expect(x).toContain(toc.replace('<w:t>4</w:t>', '<w:t>9</w:t>'));
+    /* a heading changed: the contents is made again with it */
+    const y = part(save(o, h => contents(h.replace(/(<h1\b(?:(?!<\/h1>)[\s\S])*)Two/, '$1Three'), [3, 9])));
+    expect(y.match(/Three/g)).toHaveLength(2); expect(y).not.toContain('Two'); expect(y.match(/instrText[^>]*>\s*TOC/g)).toHaveLength(1);
+  });
+  it('a list of figures is not a contents of the headings, and stays Word\'s own', () => {
+    const list = field('TOC \\h \\z \\c "Figure"', [['Figure 1 A chart', 5], ['Figure 2 A map', 6]]), o = docx(`${list}${head('One', 3)}${p('Text here')}${SECT_A4}`, TOC_STYLES);
+    const x = part(save(o, h => { expect(h).not.toContain('data-toc'); return contents(h.replace('Text here', 'Text there'), [3]); }));
+    expect(x).toContain('Text there'); expect(x).toContain(list);
+  });
+  it('a contents made from styles that are no headings here keeps all its lines', () => {
+    const toc = field('TOC \\t "Clause,1"', [['1 Scope', 3], ['2 Terms', 4], ['3 Price', 5], ['4 Law', 6]]), o = docx(`${toc}${head('Schedule', 9)}${p('Text here')}${SECT_A4}`, TOC_STYLES);
+    const x = part(save(o, h => contents(h.replace('Text here', 'Text there'), [3])));
+    expect(x).toContain('Text there'); expect(x).toContain(toc);
+  });
+  it('lines that only look like a contents (Word\'s style, no field) stay text', () => {
+    const lines = ['Agenda', 'Minutes'].map(w => `<w:p><w:pPr><w:pStyle w:val="TOC1"/></w:pPr><w:r><w:t>${w}</w:t></w:r></w:p>`).join(''), o = docx(`${lines}${head('One', 3)}${p('Text here')}${SECT_A4}`, TOC_STYLES);
+    const x = part(save(o, h => contents(h.replace('Text here', 'Text there'), [3])));
+    expect(x).toContain(lines); expect(x).not.toMatch(/instrText[^>]*>\s*TOC/);
+  });
+  it('a contents with a line of another style in it stays one contents when a heading is changed', () => {
+    const toc = field('TOC \\o "1-1" \\h', [['One', 3], ['Two', 4], ['Three', 5]]).replace(/(<\/w:p>)(<w:p>)<w:pPr><w:pStyle w:val="TOC1"\/><\/w:pPr>/, '$1$2'), o = docx(`${toc}${head('One', 3)}${head('Two', 4)}${p('Text here')}${head('Three', 5)}${SECT_A4}`, TOC_STYLES);
+    expect(docxToHtml(o).html.match(/data-toc=/g)).toHaveLength(1); expect(part(save(o, h => contents(h.replace('Text here', 'Text there'), [3, 4, 5])))).toContain(toc);
+    const x = part(save(o, h => contents(h.replace(/(<h1\b(?:(?!<\/h1>)[\s\S])*)Three/, '$1Four'), [3, 4, 5])));
+    expect(x.match(/instrText[^>]*>\s*TOC/g)).toHaveLength(1); expect(x.match(/Two/g)).toHaveLength(2); expect(x.match(/Four/g)).toHaveLength(2);
+  });
+  it('a list of figures that ends in the next heading goes back whole, with a bookmark that runs on from it', () => {
+    const list = field('TOC \\h \\z \\c "Figure"', [['Figure 1 A chart', 5], ['Figure 2 A map', 6]]).replace(`<w:p>${ch('end')}</w:p>`, ''), last = `<w:p><w:pPr><w:pStyle w:val="Heading1"/><w:numPr><w:ilvl w:val="0"/><w:numId w:val="0"/></w:numPr></w:pPr>${ch('end')}<w:bookmarkStart w:id="3" w:name="_Toc3"/>${run('<w:t>One</w:t>')}</w:p>`;
+    const o = docx(`${list}${last}${p('Text here')}<w:p>${run('<w:t>Next</w:t>')}<w:bookmarkEnd w:id="3"/></w:p>${SECT_A4}`, TOC_STYLES);
+    expect(part(save(o, h => h.replace('Text here', 'Text there')))).toContain(`${list}${last}`);
+    /* the block the bookmark ends in is taken away: it ends where it starts */
+    const x = part(save(o, h => h.replace(/<p\b[^>]*>(?:(?!<\/p>)[\s\S])*Next(?:(?!<\/p>)[\s\S])*<\/p>/, '')));
+    expect(x).not.toContain('Next'); expect(x).toContain('<w:bookmarkStart w:id="3" w:name="_Toc3"/><w:bookmarkEnd w:id="3"/>'); expect(x.match(/<w:bookmarkEnd /g)).toHaveLength(1);
+  });
+  it('a content control holding the end of a bookmark that starts before it stays one', () => {
+    const c = `<w:sdt><w:sdtPr><w:alias w:val="Sources"/></w:sdtPr><w:sdtContent>${head('Sources', 4)}<w:p>${run('<w:t>A book</w:t>')}<w:bookmarkEnd w:id="8"/></w:p></w:sdtContent></w:sdt>`, o = docx(`${p('Text here')}<w:bookmarkStart w:id="8" w:name="Refs"/>${c}${SECT_A4}`, TOC_STYLES);
+    const x = part(save(o, h => h.replace('Text here', 'Text there'))); expect(x).toContain('Text there'); expect(x).toContain(`<w:bookmarkStart w:id="8" w:name="Refs"/>${c}`);
+  });
   it('a bookmark that stands between paragraphs stays', () => {
     const x = part(save(docx(`${p('A')}<w:bookmarkStart w:id="9" w:name="All"/>${p('B')}<w:bookmarkEnd w:id="9"/>${p('C')}${SECT_A4}`), h => h.replace('>C<', '>C!<')));
     expect(x.indexOf('w:name="All"')).toBeGreaterThan(x.indexOf('>A<')); expect(x.indexOf('w:name="All"')).toBeLessThan(x.indexOf('>B<'));

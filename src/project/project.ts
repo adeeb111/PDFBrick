@@ -173,8 +173,8 @@ export async function keepWorkbook(wb: Workbook) {
   changed();
   // the documents are not changed behind your back: what would change is counted, and the banner asks. The banner
   // counts every waiting update, so keeping a second workbook does not hide the first one's
-  const n = await refreshLive(wb.id, false);
-  const all = await refreshLive(undefined, false);
+  const n = await waitingLive(wb.id);
+  const all = await waitingLive();
   pending = all ? { book: all === n ? wb.name : t('the workbooks in {project}', { project: p.name }), n: all } : null;
   liveBanner();
   return n;
@@ -292,6 +292,18 @@ export function liveWhere(ref: LiveRef): string {
 
 // updates that wait for a yes: a workbook changed, and items showing it would change with it
 let pending: { book: string; n: number } | null = null;
+/** How many live items would change with an update: the ones placed on pages and the ones inside text. */
+async function waitingLive(bookId?: string): Promise<number> {
+  const { updateText } = await import('../research/compile');
+  return await refreshLive(bookId, false) + (await updateText({ bookId, apply: false, keepEmpty: true })).n;
+}
+/** The banner counts what is still waiting after some items were updated, and goes once nothing is. */
+export async function recountLive() {
+  if (!pending) return;
+  const seen = [...broken], left = await waitingLive();
+  broken.clear(); seen.forEach(x => broken.add(x));
+  pending = left && pending ? { ...pending, n: left } : null; liveBanner();
+}
 // (book is how the banner names where the newer values come from: one workbook, or a project's workbooks)
 export const pendingLive = () => pending;
 function liveBanner() {
@@ -301,13 +313,14 @@ function liveBanner() {
   slot.onclick = async e => {
     const a = (e.target as HTMLElement).closest<HTMLElement>('[data-live]')?.dataset.live;
     if (a === 'apply') {
-      const n = await refreshLive(); pending = null; liveBanner(); (await import('../app/linked-undo')).linkedToast(tn(n, 'Updated {n} live item.', 'Updated {n} live items.'), liveSteps);
-      /* (values inside text are approved one by one, in Fusion: this button does not change them, and says so) */
-      const left = (await (await import('../app/fusion')).spanChanges()).length;
-      if (left) toast(tn(left, '{n} value inside text also has a newer value: approve it in Inspect ▸ Fusion.', '{n} values inside text also have newer values: approve them in Inspect ▸ Fusion.'));
+      /* (the ones inside text as well; one whose source is empty now keeps what it says, as Fusion tells) */
+      const items = await refreshLive(), steps = lastLiveSteps(), text = await (await import('../research/compile')).updateText({ keepEmpty: true }), n = items + text.n;
+      pending = null; liveBanner(); if (text.n) { refresh('doc'); changed(); }
+      (await import('../app/linked-undo')).linkedToast(tn(n, 'Updated {n} live item.', 'Updated {n} live items.'), [...steps, ...text.steps]);
     }
     if (a === 'later') { pending = null; liveBanner(); }
-    if (a === 'review') { const { showSources } = await import('../workspaces/inspect'); showSources(); }
+    /* (Sources lists the items placed on pages; values inside text are listed in Fusion) */
+    if (a === 'review') { const I = await import('../workspaces/inspect'); if (await refreshLive(undefined, false) || !(await (await import('../app/fusion')).spanChanges()).length) I.showSources(); else I.showTab('fusion'); }
   };
 }
 
@@ -348,9 +361,7 @@ export async function refreshLive(bookId?: string, apply = true, only?: Readonly
   }
   if (n && apply) {
     refresh('doc');
-    if (!bookId && !only) { pending = null; liveBanner(); }
-    /* some updated, some left: the banner counts what is still waiting (and goes once nothing is) */
-    else if (only && pending) { const seen = [...broken], left = await refreshLive(undefined, false); broken.clear(); seen.forEach(x => broken.add(x)); pending = left ? { ...pending, n: left } : null; liveBanner(); }
+    await recountLive();
     changed();
   }
   // said when items are updated; counting what would change (a workbook kept, a project opened) stays quiet, and
@@ -383,6 +394,14 @@ async function pack(files: Record<string, Uint8Array>): Promise<{ zipped: Uint8A
   });
 }
 
+/** Two saves at once take turns putting the drawings into the files (the second was refused with "not saved"); only
+ *  this step waits, so a save that packs slowly never holds up a newer one. */
+let placing: Promise<unknown> = Promise.resolve();
+const placeDrawings = (docId: string): Promise<boolean> => {
+  const next = placing.then(async () => !drawings.isDirty(docId) || !!(await (await import('../draw/commit')).commitDrawings(docId, 'editable', true)));
+  placing = next.catch(() => undefined);
+  return next;
+};
 /** The project packed as a .brick (zip), checked as it will be opened; null when there is nothing to save. */
 async function buildBrick(): Promise<{ p: Project; gen: number; name: string; zipped: Uint8Array; docs: number; books: number; story: boolean; files: Record<string, Uint8Array>; order: string[] } | null> {
   const docs = projectDocs();
@@ -393,12 +412,11 @@ async function buildBrick(): Promise<{ p: Project; gen: number; name: string; zi
   if (!docs.length && !project?.books.length && !hasStory) { toast(t('Open or make something first; a project holds your open files, workbooks and story.')); return null; }
   const p = ensureProject(project?.name ?? docs[0]?.name ?? 'Project');
   const gen = p.gen ?? 0;
-  const { commitDrawings } = await import('../draw/commit');
   const files: Record<string, Uint8Array> = {};
   const manifest = { app: 'PDFBrick', kind: 'project', v: 1, name: p.name, saved: new Date().toISOString(), docs: [] as { file: string; name: string }[], books: [] as { id: string; name: string; file: string }[], story: '' };
   for (const [i, d] of docs.entries()) {
     // a project that left out drawings would look saved while missing work, so it is not saved at all
-    if (drawings.isDirty(d.id) && !(await commitDrawings(d.id, 'editable', true))) { toast(t('The project was not saved: the drawings in {name} could not be put into it. Your open files are unchanged.', { name: d.name }), 'bad'); return null; }
+    if (!(await placeDrawings(d.id))) { toast(t('The project was not saved: the drawings in {name} could not be put into it. Your open files are unchanged.', { name: d.name }), 'bad'); return null; }
     const file = `docs/${i + 1}.pdf`; files[file] = controller.current(d.id).bytes; manifest.docs.push({ file, name: d.name });
     // said before packing, with the file and the limit (a project file holds parts of up to 256 MB)
     if (files[file].byteLength > MAX_ENTRY) { toast(t('The project was not saved: {name} is larger than 256 MB, the most a project can hold for one file. Your open files are unchanged.', { name: d.name }), 'bad'); return null; }
@@ -593,7 +611,7 @@ export async function openProject(file: { name: string; bytes: Uint8Array }, fro
   if (docs.length) await openFiles(docs, true);
   changed();
   // live items keep the values they were saved with; if the workbooks say otherwise, the banner asks
-  const waiting = await refreshLive(undefined, false);
+  const waiting = await waitingLive();
   pending = waiting ? { book: t('the workbooks in {project}', { project: name }), n: waiting } : null;
   liveBanner();
   const opened = t('Opened project {name}: {files}, {books}.', { name: project.name, files: tn(docs.length, '{n} file', '{n} files'), books: tn(project.books.length, '{n} workbook', '{n} workbooks') });

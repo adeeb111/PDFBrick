@@ -449,7 +449,7 @@ export function htmlToDocx(html: string, page: { w: number; h: number; margin: n
       const before = el.previousElementSibling as HTMLElement | null, again = !!el.dataset.sid && before?.dataset.sid === el.dataset.sid && before?.dataset.sect === el.dataset.sect;
       if (parent === doc.body && el.dataset.sect && /^(a4|letter)(-land)?$/.test(el.dataset.sect) && !again) {
         const sp = sectionEnd(el.dataset.sect, el.dataset.sid), empty = /<w:p>(?:<w:pPr>((?:(?!<\/w:pPr>)[\s\S])*)<\/w:pPr>)?<\/w:p>$/.exec(out);
-        out = empty ? `${out.slice(0, empty.index)}<w:p><w:pPr>${empty[1] ?? ''}${sp}</w:pPr></w:p>` : `${out}<w:p><w:pPr>${sp}</w:pPr></w:p>`;
+        out = empty ? `${out.slice(0, empty.index)}<w:p><w:pPr>${empty[1] ?? ''}${sp}</w:pPr></w:p>` : `${out}<w:p>${opts.keep ? '<!--PBE-->' : ''}<w:pPr>${sp}</w:pPr></w:p>`;
       }
       /* (a paragraph that is only the place a section starts, before a list or a table: not a blank line of its own) */
       if (el.dataset.so && el.dataset.sect && parent === doc.body && !el.querySelector('img') && !(el.textContent ?? '').trim() && el.nextElementSibling) continue;
@@ -984,7 +984,22 @@ export function docxToHtml(bytes: Uint8Array): ImportedDoc {
   // a paragraph's text: its runs, and the runs inside links, content controls, fields, right-to-left groups and
   // tracked insertions or moves (deleted and moved-away text is left out)
   /* a contents block being read, and one entry of it as a line (its words, then its page number) */
-  let tocOpen = false;
+  let tocOpen: object | null = null;
+  /* the paragraphs inside a contents field (or Word's own contents control), with the field's code. Only those in Word's
+     "toc 1" to "toc 9" styles and of a contents made from headings are the contents block: the same styles on other lines
+     are only a look, and a list of figures (\c) has captions, not headings */
+  const tocFields = new Map<Element, { i: string }>(), inBodyOf = byLocal(doc, 'body')[0];
+  if (inBodyOf) {
+    const open: { i: string }[] = [], isToc = (f: { i: string }) => /^\s*TOC\b/.test(f.i), paraOf = (e: Element) => { let x: Element | null = e; while (x && x.localName !== 'p') x = x.parentElement; return x; };
+    for (const e of inBodyOf.getElementsByTagName('*')) {
+      if (e.localName === 'p') { const f = open.find(isToc); if (f && !tocFields.has(e)) tocFields.set(e, f); }
+      else if (e.localName === 'fldChar') { const k = attr(e, 'fldCharType'); if (k === 'begin') open.push({ i: '' }); else if (k === 'end') open.pop(); }
+      else if (e.localName === 'instrText' && open.length) { const f = open[open.length - 1], p = paraOf(e); f.i += e.textContent ?? ''; if (p && isToc(f) && !tocFields.has(p)) tocFields.set(p, f); }
+      else if (e.localName === 'fldSimple' && /^\s*TOC\b/.test(attr(e, 'instr') ?? '')) { const p = paraOf(e); if (p) tocFields.set(p, { i: attr(e, 'instr')! }); }
+      else if (e.localName === 'docPartGallery' && attr(e, 'val') === 'Table of Contents') { let s: Element | null = e; while (s && s.localName !== 'sdt') s = s.parentElement; const f = { i: '' }; if (s) for (const p of s.getElementsByTagName('*')) if (p.localName === 'p') tocFields.set(p, f); }
+    }
+  }
+  const tocLineOf = (c: Element) => { const f = c.localName === 'p' && /^toc [1-9]$/.test(styleName.get(attr(kid(kid(c, 'pPr'), 'pStyle'), 'val') ?? '') ?? '') ? tocFields.get(c) : undefined; return f && !/\\c\b/.test(f.i) ? f : undefined; };
   const tocLine = (p: Element) => { const lvl = Number(/(\d)$/.exec(styleName.get(attr(kid(kid(p, 'pPr'), 'pStyle'), 'val') ?? '') ?? '')?.[1] ?? 1); return `<p data-style="normal" style="${css('normal')};margin:0 0 2px ${(lvl - 1) * 16}px">${(() => {
     /* its words and its page number, apart at the last tab (Word's dotted leader); the field codes are not text */
     const all = [...p.getElementsByTagName('*')].filter(e => e.localName === 't' || e.localName === 'tab' && e.parentElement?.localName === 'r').map(e => (e.localName === 'tab' ? '\t' : e.textContent ?? '')).join('');
@@ -1262,29 +1277,46 @@ export function docxToHtml(bytes: Uint8Array): ImportedDoc {
        item, nor one holding comment or note marks, a page break or a section's end: those are written new; its own
        "page break before" is kept, but not a break carried over from the block before it; a content control around
        blocks goes back whole, with its settings) */
-    /* (and only a block whole in itself: no comment running into it from before, no field or bookmark that starts in
-       it and ends in another block, or the other way round) */
+    /* (and only a block whole in itself: no comment running into it from before, no field that starts in it and ends in
+       another block, or the other way round. Half a bookmark is fine: one left without its other half is mended when the
+       file is saved, see mendBookmarks) */
     let fieldDepth = 0;
     const whole = (c: Element) => {
       if (openComments.length || fieldDepth) return false;
-      let f = 0; const bs = new Set<string>(), be = new Set<string>();
+      let f = 0;
       for (const e of c.getElementsByTagName('*')) {
         if (e.localName === 'fldChar') { const t = attr(e, 'fldCharType'); if (t === 'begin') f++; else if (t === 'end') { f--; if (f < 0) return false; } }
-        else if (e.localName === 'bookmarkStart') bs.add(attr(e, 'id') ?? '');
-        else if (e.localName === 'bookmarkEnd') be.add(attr(e, 'id') ?? '');
       }
-      return !f && bs.size === be.size && [...bs].every(i => be.has(i));
+      return !f;
     };
     const fieldsIn = (c: Element) => { for (const e of c.getElementsByTagName('*')) if (e.localName === 'fldChar') { const t = attr(e, 'fldCharType'); fieldDepth = Math.max(0, fieldDepth + (t === 'begin' ? 1 : t === 'end' ? -1 : 0)); } };
-    const keepable = (c: Element) => parent === body && !splitFirst.has(c) && !splitRest.has(c) && whole(c) && /^(p|tbl|sdt|customXml)$/.test(c.localName) && !(c.localName === 'p' && /^toc [1-9]$/.test(styleName.get(attr(kid(kid(c, 'pPr'), 'pStyle'), 'val') ?? '') ?? ''))
-      && ![...c.getElementsByTagName('*')].some(e => /^(commentRangeStart|commentRangeEnd|commentReference|footnoteReference|endnoteReference|sectPr|numPr)$/.test(e.localName) || (e.localName === 'br' && /^page$/.test(attr(e, 'type') ?? '')));
+    /* (a paragraph told to have no number, as Word writes on a heading without one, is no list item) */
+    const numbered = (e: Element) => e.localName === 'numPr' && attr(kid(e, 'numId'), 'val') !== '0';
+    const keepable = (c: Element) => parent === body && !splitFirst.has(c) && !splitRest.has(c) && whole(c) && /^(p|tbl|sdt|customXml)$/.test(c.localName) && !tocLineOf(c)
+      && ![...c.getElementsByTagName('*')].some(e => /^(commentRangeStart|commentRangeEnd|commentReference|footnoteReference|endnoteReference|sectPr)$/.test(e.localName) || numbered(e) || (e.localName === 'br' && /^page$/.test(attr(e, 'type') ?? '')));
     /* (a list's paragraph: the same, without text boxes or a page break of its own) */
     const listKeepable = (c: Element) => parent === body && !breakNext && whole(c)
       && ![...c.getElementsByTagName('*')].some(e => /^(commentRangeStart|commentRangeEnd|commentReference|footnoteReference|endnoteReference|sectPr|pageBreakBefore|txbxContent|pict|object|AlternateContent)$/.test(e.localName) || (e.localName === 'br' && /^page$/.test(attr(e, 'type') ?? '')));
-    let index = -1;
+    /* paragraphs one field runs over (a contents, a list of figures), from the one it begins in to the one it ends in: not
+       changed here, they go back together as Word wrote them */
+    const runs = new Map<Element, Element>();
+    if (parent === body) {
+      let from: Element | null = null, deep = 0, ok = true;
+      for (const c of parent.children) {
+        const all = [...c.getElementsByTagName('*')], was = deep;
+        for (const e of all) if (e.localName === 'fldChar') { const t = attr(e, 'fldCharType'); deep = Math.max(0, deep + (t === 'begin' ? 1 : t === 'end' ? -1 : 0)); }
+        if (!was && !deep) continue;
+        if (!was) { from = c; ok = true; }
+        ok &&= c.localName === 'p' && !splitFirst.has(c) && !splitRest.has(c) && !dropGone.has(c) && !all.some(e => /^(commentRangeStart|commentRangeEnd|commentReference|footnoteReference|endnoteReference|sectPr)$/.test(e.localName) || numbered(e) || (e.localName === 'br' && /^page$/.test(attr(e, 'type') ?? '')));
+        if (!deep && from) { if (ok) runs.set(from, c); from = null; }
+      }
+    }
+    let index = -1, field: { at: number; from: number; end: Element } | null = null;
     for (const c of parent.children) {
       if (!splitRest.has(c)) index++;
       if (dropGone.has(c)) continue;
+      const runTo = runs.get(c);
+      if (runTo && !brk && !breakNext && !pendingSect && !open.length && !openComments.length && !fieldDepth) field = { at: out.length, from: index, end: runTo };
       /* (anything but a paragraph between a list's items: the list is written new, so nothing of it is lost; a table, a
          content control or the last section ends the list, so it is not between them) */
       if (list && !/^(p|tbl|sdt|customXml|sectPr)$/.test(c.localName)) list.ok = false;
@@ -1292,12 +1324,14 @@ export function docxToHtml(bytes: Uint8Array): ImportedDoc {
       try {
       // a table of contents (paragraphs in Word's "toc 1" to "toc 9" styles): one contents block, made again from the
       // headings with their page numbers when the document is laid out
-      const tocStyle = c.localName === 'p' ? /^toc [1-9]$/.test(styleName.get(attr(kid(kid(c, 'pPr'), 'pStyle'), 'val') ?? '') ?? '') : false;
-      if (tocStyle) { close(0); if (!tocOpen) {
+      /* (a line without such a style between them is the same contents': a second one after it was filled in as well when a
+         heading changed. Not the paragraph its field ends in, which may be the text after it) */
+      const tocStyle = tocLineOf(c) ?? (tocOpen && tocFields.get(c) === tocOpen && c.nextElementSibling && tocFields.get(c.nextElementSibling) === tocOpen ? tocOpen : undefined);
+      if (tocStyle) { close(0); if (tocOpen !== tocStyle) {
         /* its own settings (which levels, which styles), as Word's field has them */
         const ins = byLocal(c, 'instrText').map(e => e.textContent ?? '').join('').trim().replace(/\s+/g, ' '), own = /^TOC\b[^]*?(?= (?:HYPERLINK|PAGEREF)\b|$)/.exec(ins)?.[0] ?? '';
-        out += `<div data-toc="1"${TOC_OK.test(own) ? ` data-instr="${esc(own).replace(/"/g, '&quot;')}"` : ''}>${tocLine(c)}</div>`; tocOpen = true; } else out = out.replace(/<\/div>$/, `${tocLine(c)}</div>`); continue; }
-      tocOpen = false;
+        out += `<div data-toc="1"${TOC_OK.test(own) ? ` data-instr="${esc(own).replace(/"/g, '&quot;')}"` : ''}>${tocLine(c)}</div>`; tocOpen = tocStyle; } else out = out.replace(/<\/div>$/, `${tocLine(c)}</div>`); continue; }
+      tocOpen = null;
       /* a comment starting or ending between paragraphs or tables (on a whole table) */
       if (c.localName === 'commentRangeStart') { const id = attr(c, 'id'); if (id !== null && !openComments.includes(id)) openComments.push(id); continue; }
       if (c.localName === 'commentRangeEnd') { const id = attr(c, 'id'); openComments = openComments.filter(x => x !== id); continue; }
@@ -1339,6 +1373,10 @@ export function docxToHtml(bytes: Uint8Array): ImportedDoc {
         if (parent === body) fieldsIn(c);
         /* (only a block that came out whole, not opening a list) */
         if (mark >= 0 && !open.length && out.length > mark) out = `${out.slice(0, mark)}<!--ox:${index}-->${out.slice(mark)}<!--/ox-->`;
+        if (field?.end === c) {
+          if (!open.length && out.length > field.at) { out = `${out.slice(0, field.at)}<!--ox:${field.from}-${index}-->${out.slice(field.at)}<!--/ox-->`; tocOpen = null; }
+          field = null;
+        }
       }
     }
     close(0);

@@ -40,46 +40,84 @@ finished while the app was still loading a part. That test was fixed afterwards 
 suite has not been run again here since.
 
 - [ ] `npm test` ends with no failures and no "Unhandled Errors".
+      On the PC, 19 December 2026: 6,190 passed, no "Unhandled Errors", and 5 files ran over their time limit while
+      other programs used the processor. Those 5 pass when run one at a time, with the same limits.
 
 ## 2. The installed app
 
-- [ ] Crash recovery: edit a PDF and its drawings, wait 30 seconds, end PDFBrick in Task Manager, start it. The copy
+- [x] Crash recovery: edit a PDF and its drawings, wait 30 seconds, end PDFBrick in Task Manager, start it. The copy
       is offered and comes back whole. Do it with two documents too.
-- [ ] Project: link a sheet value to a PDF, save the project, close, reopen, change the cell, refresh. Save twice
+- [x] Project: link a sheet value to a PDF, save the project, close, reopen, change the cell, refresh. Save twice
       quickly: the file holds the newer work.
-- [ ] Web Studio: type while a page is being saved. It still shows as unsaved, and the next save has the new words.
+- [x] Web Studio: type while a page is being saved. It still shows as unsaved, and the next save has the new words.
       Do the same with a website saved as a .zip.
-- [ ] Web Studio: edit one product in a collection. The other product pages keep their own SKU.
-- [ ] Web Studio: a page with a print style block still looks right on the screen after an edit.
-- [ ] Page reader: close documents while their pages load, and open a large file straight after. No closed document
+- [x] Web Studio: edit one product in a collection. The other product pages keep their own SKU.
+- [x] Web Studio: a page with a print style block still looks right on the screen after an edit.
+- [x] Page reader: close documents while their pages load, and open a large file straight after. No closed document
       comes back, and no page stays blank.
+- [x] Memory: open a large PDF, close it, wait 20 seconds. PDFBrick's memory drops in Task Manager, its WebView2
+      processes counted too (that is where the memory is).
 
 ## 3. Real Excel, Word and PowerPoint
 
 Use copies of real files. Edit a little, save, and open the result in the Office program.
 
-- [ ] None of them offers to repair the file.
-- [ ] Excel: formulas and their answers, sorted rows, notes, charts and pictures.
-- [ ] Word: change one word in a paragraph that has a field, a form control, a link and a picture. The rest of that
+- [x] None of them offers to repair the file.
+- [x] Excel: formulas and their answers, sorted rows, notes, charts and pictures.
+- [x] Word: change one word in a paragraph that has a field, a form control, a link and a picture. The rest of that
       paragraph is unchanged. Fields still update (F9).
-- [ ] PowerPoint: change one word on a slide with a linked box and a picture. Links, pictures and their look stay,
+- [x] PowerPoint: change one word on a slide with a linked box and a picture. Links, pictures and their look stay,
       after several saves.
 
 ## 4. Printing on paper
 
-- [ ] Header and footer do not cover the page, or the app says they will.
-- [ ] Filled form fields and comments print as they show on the screen.
-- [ ] Actual size, Fit, booklet and several pages on a sheet: measure one.
-- [ ] A workbook whose values just changed prints the new answers.
+Checked on 19 December 2026 through Microsoft Print to PDF, which gives the size and the look but not the paper. The PC
+has no real printer.
+
+- [ ] One page on a real printer, measured with a ruler.
+
+- [x] Header and footer do not cover the page, or the app says they will.
+- [x] Filled form fields and comments print as they show on the screen.
+- [x] Actual size, Fit, booklet and several pages on a sheet: measure one.
+- [x] A workbook whose values just changed prints the new answers.
+
+## PC check, 19 December 2026
+
+Done in a test build with its own name and data, so the installed 1.2.0 was not touched. Real Office is Office 2021.
+
+Bugs found and fixed. The first was new in 1.2.1. Not every other one was compared with 1.2.0:
+
+- Word: changing a heading lost the look of the contents list (new in 1.2.1).
+- Word: a contents list that had nothing changed was written again, and one made from other styles lost lines. It now
+  stays as Word wrote it, with the page numbers brought up to date.
+- Word: a contents list with a plain line in it came back twice after a heading was changed.
+- Word: a list of figures that ends in the next heading lost its field, and a bibliography holding the end of a bookmark
+  lost its content control.
+- Word: an empty paragraph was added at each section break.
+- Web Studio: Ctrl+S while still typing in a paragraph saved the words from before, and closing then did not ask.
+- Projects: saving twice at once refused the second save when a drawing had still to be put into a file.
+
+Faster: Word files open and save 2 to 4 times as fast as before (two long real files, old and new code one after the
+other). Cutting long documents into pages no longer slows down with every page.
+
+Measured:
+
+- Real Office opened every saved copy it could open before the save. Word files were changed and saved five times.
+- Memory of the app with its WebView2 processes, 94 MB PDF: 917 MB open, 403 MB 23 seconds after closing, 280 and 309 MB
+  after the second and third time. It starts at 165 MB.
+- Print: a 400-point box came out 401 at actual size. Fit, four on a sheet and booklet came out within 1.2 points.
+
+Known and left: deleting a website's only page still leaves an empty page. A project save that ends after a newer one
+still replaces the file; the app says so and keeps the project unsaved.
 
 ## 5. Decisions for Adeeb
 
 - **BG-06, Brick Graph.** "Used in" now lists live values inside text. "Update all" still does not change those: they
   are approved in Inspect ▸ Fusion, and the app says so. The tester calls this a gap in coverage, not a defect. Should
-  "Update all" change them as well?
+  "Update all" change them as well? **Decided 19 December 2026: yes.**
 - **WS-04, Web Studio.** When a website's only page is marked "Not online yet", an empty page takes its place, because
   a website needs a first page. The original is kept in the project file and comes back when it is put online again.
-  The other way is to refuse the action.
+  The other way is to refuse the action. **Decided 19 December 2026: refuse it.**
 
 ## 6. Before a release
 

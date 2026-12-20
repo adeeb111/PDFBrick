@@ -114,6 +114,24 @@ it('outside project isolated from fusion',async()=>{
  const review=await spanReview();const result=await applySpans(review.changes)
  expect(result.n).toBe(0)
 })
+for(const mode of ['both','frame'])it('BG-06: Update all changes live values inside text, '+mode,async()=>{
+ const {page}=await start(mode),slot=document.createElement('div');slot.className='live-slot';document.body.append(slot)
+ try{
+ expect(await pr.keepWorkbook(make('99'))).toBe(mode==='both'?2:1);expect(pr.pendingLive()?.n).toBe(mode==='both'?2:1)
+ expect(liveInHtml(page().frames[0].html)[0].text).toBe('42')
+ ;(slot.querySelector('[data-live="apply"]') as HTMLElement).click()
+ await vi.waitFor(()=>expect(liveInHtml(page().frames[0].html)[0].text).toBe('99'))
+ if(mode==='both')expect(page().texts[0].text).toBe('99')
+ await vi.waitFor(()=>expect(slot.innerHTML).toBe(''));expect(pr.pendingLive()).toBeNull()
+ }finally{slot.remove()}
+})
+it('BG-06: a value inside text whose cell is empty now keeps what it says',async()=>{
+ const {page}=await start('frame');await pr.keepWorkbook(make(''));expect(pr.pendingLive()).toBeNull();expect(liveInHtml(page().frames[0].html)[0].text).toBe('42')
+})
+it('BG-06: the banner goes on counting a value inside text that is left',async()=>{
+ const {id}=await start();await pr.keepWorkbook(make('99'));await pr.refreshLive(undefined,true,new Set([id+':T1']));expect(pr.pendingLive()?.n).toBe(1)
+ await applySpans((await spanReview()).changes);expect(pr.pendingLive()).toBeNull()
+})
 it('source changes after inline review',async()=>{
  await start();await pr.keepWorkbook(make('99'));const review=await spanReview();await pr.keepWorkbook(make('123'));expect((await applySpans(review.changes)).left).toBe(1)
 })
@@ -217,4 +235,12 @@ it('unchanged date formula stays fresh',async()=>{
  drawings.change(id,0,p=>p.texts[0].text=expected);await pr.keepWorkbook(w)
  await pr.refreshLive();
  expect(page().texts[0].text).toBe(expected)
+})
+it('two saves at once, both with a drawing to put in, are both written',async()=>{
+ const {id}=await start('text');H.saveAsAnswer='twice.brick'
+ const W=globalThis.Worker;delete (globalThis as any).Worker
+ try{
+ const one=pr.saveProject();await pr.keepWorkbook(make('77'));await Promise.all([one,pr.saveProject()])
+ expect(H.toasts.filter(x=>x.startsWith('BAD'))).toEqual([]);expect(H.saveAsCalls).toHaveLength(2);expect(drawings.isDirty(id)).toBe(false)
+ }finally{globalThis.Worker=W}
 })

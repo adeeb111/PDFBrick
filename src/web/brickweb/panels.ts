@@ -11,7 +11,7 @@ import { FIXES, improve, type Fix } from './improve';
 import { looksOf, recolour, refont, type Looks } from './look';
 import { leaveOut, media, pictures, unused, type Quality } from './smaller';
 import { PER_PAGE, rulesFrom, type Ask, type Result, type Rule, type Seal } from './rules';
-import { collect, placeOf, publish, valuesOf, type Collection, type Entry, type FieldKind } from './content';
+import { collect, placeOf, onlyPage, publish, valuesOf, type Collection, type Entry, type FieldKind } from './content';
 import { typeOf } from './types';
 import { fileName, type Site } from '../site';
 import { pathOk } from './archive';
@@ -156,6 +156,8 @@ export function content(v: Desk, box: HTMLElement) {
   box.onchange = e => { const s = e.target as HTMLSelectElement; if ('which' in s.dataset) { openC = Number(s.value); openE = null; void v.paint(); } };
   box.onsubmit = async ev => {
     ev.preventDefault(); const f = ev.target as HTMLFormElement, g = new FormData(f), values: Record<string, string> = {}; for (const x of c!.fields) values[x.key] = String(g.get(x.key) ?? '').replace(/\r\n/g, '\n').trim(); const draft = g.get(':draft') !== null;
+    const was = openE === 'new' ? null : c!.entries[openE as number];
+    if (draft && was && !was.draft && onlyPage(d, c!, was.page)) { toast(t('This is the only page of the website, so it stays online. Add another page first.'), 'bad'); return; }
     if (openE === 'new') { const dir = c!.from.includes('/') ? c!.from.slice(0, c!.from.lastIndexOf('/') + 1) : '', had = new Map([...d.paths(), ...c!.entries.map(x => x.page)].map(p => [p, new Uint8Array()])); c!.entries.unshift({ page: dir + fileName({ name: '', files: had, changed: new Set(), web: { a: v.a } } as unknown as Site, values.title), values, ...(draft ? { draft } : {}) }); }
     else { const x = c!.entries[openE as number]; for (const f_ of c!.fields) if (f_.kind === 'picture' && values[f_.key] !== x.values[f_.key]) delete x.values[`${f_.key}:alt`]; x.values = { ...x.values, ...values }; if (draft) x.draft = true; else delete x.draft; }
     const at = openE === 'new' ? 0 : openE as number; openE = null; await made(); if (!draft) v.go(c!.entries[at].page);

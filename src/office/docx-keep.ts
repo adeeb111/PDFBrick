@@ -20,8 +20,9 @@ export function fingerprint(els: Element[]): string {
       add(` ${a.name}=${v}`);
     }
     add('>');
-    /* (a page number shows the page it was last on: not a change) */
-    if (!e.hasAttribute('data-field')) for (const c of e.childNodes) walk(c);
+    /* (a page number shows the page it was last on: not a change; nor is a contents, made again from the headings each time
+       the document is laid out: whether those changed is seen when it is saved, see tocBack) */
+    if (!e.hasAttribute('data-field') && !e.hasAttribute('data-toc')) for (const c of e.childNodes) walk(c);
     add(`</${e.tagName.toLowerCase()}>`);
   };
   for (const e of els) walk(e);
@@ -69,6 +70,24 @@ export function blocksOf(blocks: string[], at: string): string | undefined {
 export function bodyBlocks(documentXml: string): string[] {
   const b = /<w:body\b[^>]*>([\s\S]*)<\/w:body>/.exec(documentXml);
   return b ? childrenOf(b[1]) : [];
+}
+
+/** Whether the paragraph that ends each section (in order, the last section aside) has words or pictures of its own. */
+export const endsInWords = (blocks: string[]): boolean[] => blocks.filter(b => nameOf(b) === 'w:p' && kid(kid(b, 'w:pPr'), 'w:sectPr')).map(b => /<w:(?:t|drawing|pict|object|sym)\b/.test(b));
+/** A section's end written as an empty paragraph of its own (marked PBE), put into the paragraph before it where Word had
+ *  it in a paragraph with words: an empty line more could start a page of its own. */
+export function sectionEnds(documentXml: string, words: boolean[]): string {
+  if (!documentXml.includes('<!--PBE-->')) return documentXml;
+  const b = /(<w:body\b[^>]*>)([\s\S]*)(<\/w:body>)/.exec(documentXml); if (!b) return documentXml.replace(/<!--PBE-->/g, '');
+  const out: string[] = [];
+  for (const k of childrenOf(b[2])) {
+    const last = out[out.length - 1], i = /^<w:p><!--PBE-->[\s\S]*?<!--PBS:(\d+)-->/.exec(k)?.[1];
+    if (i === undefined || !words[Number(i)] || !last || nameOf(last) !== 'w:p' || kid(kid(last, 'w:pPr'), 'w:sectPr')) { out.push(k.replace('<!--PBE-->', '')); continue; }
+    const pr = kid(last, 'w:pPr') ?? '<w:pPr/>', sect = kid(kid(k, 'w:pPr'), 'w:sectPr')!, mine = kidsOf(pr), at = mine.findIndex(x => nameOf(x) === 'w:pPrChange');
+    mine.splice(at < 0 ? mine.length : at, 0, sect);
+    out[out.length - 1] = make(last, [make(pr, mine), ...kidsOf(last).filter(x => nameOf(x) !== 'w:pPr')]);
+  }
+  return `${documentXml.slice(0, b.index)}${b[1]}${out.join('')}${b[3]}${documentXml.slice(b.index + b[0].length)}`;
 }
 
 /** The top-level elements of some XML (each whole, nested ones of the same name included), in order. */
@@ -291,11 +310,15 @@ export function around(made: string, orig: string | undefined, same: Pics = NO_P
 
 /* paragraphs written here with what was not changed in each as Word wrote it, paired in order when there are as many (a
    paragraph split in two: the first part) */
+const openFields = (x: string) => (x.match(/\bw:fldCharType="begin"/g)?.length ?? 0) - (x.match(/\bw:fldCharType="end"/g)?.length ?? 0);
 function inlines(made: string, orig: string[], pics: Pics): string {
   if (!pics.inline) return made;
   const kids = childrenOf(made), ps = kids.filter(k => nameOf(k) === 'w:p' && !isBoxPara(k)); let i = 0;
   if (orig.length !== 1 && ps.length !== orig.length) return made;
-  return kids.map(k => { if (!ps.includes(k)) return k; const o = orig[i++]; return o ? pics.inline!(k, o) : k; }).join('');
+  const out = kids.map(k => { if (!ps.includes(k)) return k; const o = orig[i++]; return o ? pics.inline!(k, o) : k; }).join('');
+  /* (a field over several paragraphs, a table of contents, begins in one and ends in another: with only one of the two
+     Word's own, everything after it would be in the field, so then all of them are as written here) */
+  return orig.length > 1 && openFields(out) !== openFields(made) ? made : out;
 }
 
 const PPR = ['pStyle', 'keepNext', 'keepLines', 'pageBreakBefore', 'framePr', 'widowControl', 'numPr', 'suppressLineNumbers', 'pBdr', 'shd', 'tabs', 'suppressAutoHyphens', 'kinsoku', 'wordWrap', 'overflowPunct', 'topLinePunct', 'autoSpaceDE', 'autoSpaceDN', 'bidi', 'adjustRightInd', 'snapToGrid', 'spacing', 'ind', 'contextualSpacing', 'mirrorIndents', 'suppressOverlap', 'jc', 'textDirection', 'textAlignment', 'textboxTightWrap', 'outlineLvl', 'divId', 'cnfStyle', 'rPr', 'sectPr', 'pPrChange'].map(n => `w:${n}`);
@@ -344,7 +367,59 @@ export function listBack(made: string, orig: string[], pics: Pics = NO_PICS): st
     if (/<w:(?:drawing|pict|object)\b/.test(o)) out[j] = floatBack(out[j], o, pics);
     if (i < s || i >= a.length - e || a.length === b.length) out[j] = paraBack(out[j], o);
   });
-  return out.join('');
+  /* (a field over several of them stays whole: see inlines) */
+  const back = out.join('');
+  return openFields(back) === openFields(made) ? back : made;
+}
+
+/* the lines of a contents: its paragraphs with words, from the one its field begins in to the one it ends in */
+const unXml = (s: string) => s.replace(/&(lt|gt|quot|apos|amp);/g, (_m, k: string) => ({ lt: '<', gt: '>', quot: '"', apos: "'", amp: '&' }[k]!));
+function tocLines(xml: string): { at: number; end: number; words: string; num: string }[] {
+  const out: { at: number; end: number; words: string; num: string }[] = []; let deep = 0, inside = false;
+  for (const s of spans(xml, 'w:p')) {
+    const p = xml.slice(s.at, s.end);
+    if (!inside) { if (!/<w:instrText\b[^>]*>\s*TOC\b/.test(p)) continue; inside = true; }
+    const all = unXml([...p.matchAll(/<w:t\b[^>]*>([^<]*)<\/w:t>|<w:r\b[^>]*>(?:(?!<\/w:r>)[\s\S])*?<w:tab\/>/g)].map(m => m[1] ?? '\t').join('')), cut = all.lastIndexOf('\t');
+    const words = (cut < 0 ? all : all.slice(0, cut)).replace(/\s+/g, ' ').trim();
+    if (words) out.push({ at: s.at, end: s.end, words, num: cut < 0 ? '' : all.slice(cut + 1).trim() });
+    deep += openFields(p); if (deep <= 0) break;
+  }
+  return out;
+}
+/** Bookmarks whole again after some blocks went back as Word wrote them and others were written new: one whose end is
+ *  gone ends where it starts (what points at it still finds it), and an end without a start goes. */
+export function mendBookmarks(xml: string): string {
+  const id = (m: string) => /\bw:id="([^"]*)"/.exec(m)?.[1] ?? '', all = [...xml.matchAll(/<w:bookmark(Start|End)\b[^>]*?(\/?)>/g)];
+  const starts = new Set(all.filter(m => m[1] === 'Start').map(m => id(m[0]))), ends = new Set(all.filter(m => m[1] === 'End').map(m => id(m[0])));
+  if (starts.size === ends.size && [...starts].every(i => ends.has(i))) return xml;
+  return xml.replace(/<w:bookmark(Start|End)\b[^>]*?\/>/g, (m, k: string) => (k === 'End' ? (starts.has(id(m)) ? m : '') : ends.has(id(m)) ? m : `${m}<w:bookmarkEnd w:id="${id(m)}"/>`));
+}
+/** A document's headings' words in order, as its contents lists them. */
+export function headingWords(html: string): string[] {
+  const d = new DOMParser().parseFromString(`<body>${html}</body>`, 'text/html');
+  return [...d.body.querySelectorAll('h1,h2,h3')].filter(h => !h.closest('[data-toc]')).map(h => { const c = h.cloneNode(true) as Element; c.querySelectorAll('span[data-xref]').forEach(x => x.remove()); return (c.textContent ?? '').replace(/\s+/g, ' ').trim(); }).filter(Boolean);
+}
+/** A contents as Word wrote it (its levels, numbering, links and page number fields), with the page numbers as laid out here.
+ *  Undefined when the headings it lists were changed here: it is then written new. `heads`: the headings of the file. */
+export function tocBack(orig: string, made: string, heads: () => string[]): string | undefined {
+  const was = tocLines(orig), now = tocLines(made), same = (l: string[]) => l.length === now.length && l.every((w, i) => w === now[i].words);
+  const asRead = same(was.map(l => l.words));
+  if (!was.length || !(asRead || same(heads()))) return undefined;
+  let out = orig, from = 0, listed = 0; const set: { at: number; end: number; xml: string }[] = [];
+  for (const l of was) {
+    /* (Word's line may start with the heading's own number) */
+    const k = now.findIndex((n, i) => i >= from && (n.words === l.words || (l.words.endsWith(` ${n.words}`) && /^[\w.()-]+$/.test(l.words.slice(0, -n.words.length - 1)))));
+    if (k < 0) continue;
+    from = k + 1; listed++;
+    const num = now[k].num; if (!/^\d+$/.test(num) || !/^\d+$/.test(l.num) || num === l.num) continue;
+    const p = orig.slice(l.at, l.end), t = [...p.matchAll(/(<w:t\b[^>]*>)([^<]*)<\/w:t>/g)].pop();
+    if (t && t[2].trim() === l.num) set.push({ at: l.at + t.index!, end: l.at + t.index! + t[0].length, xml: `${t[1]}${num}</w:t>` });
+  }
+  /* (one that does not list the headings yet, such as a line saying to update it, is filled in. A list with page numbers is
+     Word's own, whatever it lists: one made from styles that are no headings here was cut down to the headings) */
+  if (!asRead && listed * 2 < was.length && !was.some(l => /^[\divxlc]+$/i.test(l.num))) return undefined;
+  for (const s of set.reverse()) out = `${out.slice(0, s.at)}${s.xml}${out.slice(s.end)}`;
+  return out;
 }
 
 /** Whether a picture written here (by its relationship in the new document) is the one the original showed (by its

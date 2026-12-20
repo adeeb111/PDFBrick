@@ -5,7 +5,7 @@
 // relationships and content types kept consistent. In Excel, a cell that was not changed keeps its exact original
 // XML, so its borders, number formats and rich text stay as Excel wrote them.
 import { setSmartWords } from './smartart';
-import { addInto, around, bodyBlocks, blocksOf, childrenOf, floatBack, joinParas, listBack, parasIn, plainText } from './docx-keep';
+import { addInto, around, bodyBlocks, blocksOf, childrenOf, floatBack, headingWords, joinParas, endsInWords, listBack, mendBookmarks, parasIn, plainText, sectionEnds, tocBack } from './docx-keep';
 import { inlineBack } from './docx-inline';
 import { docxToHtml, htmlToDocx } from './docx-io';
 import { showIn } from './pptx-timing';
@@ -435,6 +435,14 @@ export function mergeDocx(original: Uint8Array, fresh: Uint8Array, keep: Record<
     newTypes.push([name, 'application/vnd.openxmlformats-officedocument.wordprocessingml.settings+xml']);
   }
 
+  /* a contents goes back as Word wrote it while the headings it lists are the file's own; else it is a block changed here */
+  const tocs = new Map<string, string>(); let heads: string[] | null = null;
+  body = body.replace(/<!--PBK:([\d-]+)-->([\s\S]*?)<!--\/PBK-->/g, (m, at: string, made: string) => {
+    if (!/<w:instrText\b[^>]*>\s*TOC\b/.test(made)) return m;
+    const orig = blocksOf(oBlocks, at), toc = orig && tocBack(orig, made, () => { try { return heads ??= headingWords(docxToHtml(original).html); } catch { return heads = []; } });
+    if (!toc) return `<!--PBX:${at}-->${made}<!--/PBX-->`;
+    tocs.set(at, toc); return m;
+  });
   /* which of the original's blocks are still in the body (kept, changed or added beside): read before the kept ones are
      put back and their marks go, so a kept block is never joined into a changed one before it */
   const marked = new Set([...body.matchAll(/<!--PB[KXA]:(\d+(?:-\d+)?)/g)].flatMap(m => { const [a, b = a] = m[1].split('-').map(Number); return Array.from({ length: b - a + 1 }, (_, k) => a + k); }));
@@ -457,7 +465,7 @@ export function mergeDocx(original: Uint8Array, fresh: Uint8Array, keep: Record<
     for (let one; BETWEEN.test(body.slice(at, at + 40)) && (one = childrenOf(body.slice(at, at + 2000))[0]);) at += one.length;
     body = body.slice(0, at) + b + body.slice(at);
   });
-  body = body.replace(/<!--PBK:([\d-]+)-->([\s\S]*?)<!--\/PBK-->/g, (_m, at: string, made: string) => blocksOf(oBlocks, at) ?? made);
+  body = body.replace(/<!--PBK:([\d-]+)-->([\s\S]*?)<!--\/PBK-->/g, (_m, at: string, made: string) => tocs.get(at) ?? blocksOf(oBlocks, at) ?? made);
   /* (a picture written here is the original's while it is the same image) */
   const bytesOf = (r: Rel | undefined) => (r && r.mode !== 'External' ? out[resolve(main, r.target)] ?? O[resolve(main, r.target)] : undefined);
   const sameImage = (oId: string, fId: string) => {
@@ -475,7 +483,7 @@ export function mergeDocx(original: Uint8Array, fresh: Uint8Array, keep: Record<
   let wasRead: { of: Map<string, string>; key: (x: string) => string } | null = null;
   /* a piece of XML with what its numbers stand for: a link's address, a picture's size and content */
   const keyed = (at: Parts, list: Rel[], base: string) => (x: string) => x
-    .replace(/\b(r:(?:id|embed|link))="([^"]+)"/g, (_w, a: string, id: string) => { const r = list.find(q => q.id === id), b = r && r.mode !== 'External' ? at[resolve(base, r.target)] : undefined; return `${a}="${!r ? '' : r.mode === 'External' ? r.target : b ? `${b.length}.${b.reduce((h, v) => (Math.imul(h, 31) + v) | 0, 0)}` : ''}"`; })
+    .replace(/\b(r:(?:id|embed|link))="([^"]+)"/g, (_w, a: string, id: string) => { const r = list.find(q => q.id === id), b = r && r.mode !== 'External' ? at[resolve(base, r.target)] : undefined; return `${a}="${!r ? '' : r.mode === 'External' ? r.target : bytesKey(b)}"`; })
     .replace(/<w:id w:val="[^"]*"\/>|<!--PBF:[\d.]+-->/g, '').replace(/(<(?:wp:docPr|pic:cNvPr)\b)[^>]*?(\/?>)/g, '$1$2');
   const inline = (made: string, orig: string): string => {
     if (!wasRead) {
@@ -513,7 +521,9 @@ export function mergeDocx(original: Uint8Array, fresh: Uint8Array, keep: Record<
   body = body.replace(/<!--PBF:[\d.]+-->/g, '');
   /* (two tables side by side would join, and the body cannot end on one: an empty paragraph between, as written new) */
   if (keptBlocks) body = body.replace(/<\/w:tbl>(?=\s*(?:<w:tbl\b|<w:sectPr\b|<\/w:body>))/g, '</w:tbl><w:p/>');
+  body = sectionEnds(body, endsInWords(oBlocks));
   // the sections: the original's settings, with the page, headers, footers and page numbers as saved here. Each is
+  body = mendBookmarks(body);
   // marked with the section it was read from (PBS); the last one always goes into the original's last
   const oDoc = txt(O, main), oSects = sectionsOf(oDoc), from = (x: string) => { const k = /<!--PBS:(\d+)-->/.exec(x)?.[1]; return k === undefined ? undefined : oSects[Number(k)]; };
   const plain = (x: string) => x.replace(/<!--PBS:\d+-->/, '');

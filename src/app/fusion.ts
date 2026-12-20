@@ -4,7 +4,7 @@
 // project's own Live Bricks and are updated through Inspect ▸ Sources like any other.
 import { liveInHtml, setLiveInHtml } from '../project/live-text';
 import { drawings } from '../draw/store';
-import { currentProject, keepWorkbook, liveNext, projectDocs } from '../project/project';
+import { currentProject, keepWorkbook, liveNext, projectDocs, recountLive } from '../project/project';
 import { FUSION_BOOK, FUSED_SHEET, isFusion, newFusionId, fuseBook, parseLive, liveSpan, fusedValues } from '../inspect/fusion';
 import type { LiveRef } from '../draw/model';
 import { t } from '../i18n/i18n';
@@ -20,7 +20,7 @@ export async function fuse(): Promise<{ waiting: number; rows: number; failed: s
   if (!rows.length || !cols.length) return null;
   const book = fuseBook(rows, cols, { sheet: t('Fused values'), where: t('Where found'), file: t('File') }, fusionBook()?.book, failed);
   const waiting = await keepWorkbook({ id: fusionBook()?.id ?? newFusionId(), name: t('Fused values'), book });
-  return { waiting: waiting + (await spanChanges()).length, rows: rows.length, failed };
+  return { waiting, rows: rows.length, failed };
 }
 
 export const values = () => { const b = fusionBook(); return b ? fusedValues(b.book) : []; };
@@ -82,5 +82,6 @@ export async function applySpans(list: SpanChange[]): Promise<{ n: number; steps
     steps.push(docId);
     drawings.change(docId, page, p => { for (const f of p.frames) { const m = per.get(f.id); if (!m) continue; const r = setLiveInHtml(f.html, m); if (r.n) { f.html = r.html; n += r.n; } } });
   }
+  if (n) await recountLive();
   return { n, steps, left: list.length - n };
 }

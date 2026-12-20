@@ -97,8 +97,12 @@ export function listHtml(c: Collection, list: List): string {
   return c.entries.filter(e => !e.draft).sort(newest).map(e => { const text = flat((e.values.text ?? '').replace(/<[^>]*>/g, ' ')), v: Record<string, string> = { ...Object.fromEntries(Object.entries(e.values).map(([k, x]) => [k, escText(flat(x))])), page: escAttr(relative(list.page, e.page)), summary: escText(text.length > 160 ? `${text.slice(0, 159).replace(/\s+\S*$/, '')}…` : text), picture: e.values.picture ? escAttr(local(e.values.picture) ? relative(list.page, e.values.picture) : e.values.picture) : '' };
     const item = v.picture ? list.item : list.item.replace(/<img\b[^>]*\{\{picture\}\}[^>]*>/g, ''); return item.replace(/\{\{(\w+)\}\}/g, (_m, k: string) => v[k] ?? ''); }).join('\n');
 }
+/** Whether a page is the last one the website has online: it cannot be taken offline (a website has a first page). */
+export const onlyPage = (d: Draft, c: Collection, page: string) => d.has(page) && ![...d.paths()].some(q => q !== page && isPage(q, d.info(q)) && !c.entries.some(e => e.draft && e.page === q));
 /** Writes every entry's page and the list. Gives how many files changed. `gone`: pages of entries taken out. */
 export async function publish(d: Draft, c: Collection, gone: string[] = []): Promise<number> {
+  /* (asked before anything is written; the panel says why) */
+  if (c.entries.some(e => e.draft && e.own === undefined && onlyPage(d, c, e.page))) throw new Error('the only page');
   let n = 0; const put = async (p: string, html: string) => { if (!d.has(p) || await d.text(p) !== html) { d.put(p, html, d.info(p)?.type ?? 'text/html'); n++; } };
   for (const e of c.entries) {
     if (e.draft) continue;
@@ -114,7 +118,7 @@ export async function publish(d: Draft, c: Collection, gone: string[] = []): Pro
     if (!d.has(p)) continue;
     /* (one taken offline before has its page kept: what stands there now was put there since) */
     const e = c.entries.find(x => x.draft && x.page === p); if (e?.own !== undefined) continue; if (e) e.own = await d.text(p);
-    /* the website's only page cannot go (a website has a first page): it is left empty, with nothing of the entry on it */
+    /* the only page, deleted: a website has a first page, so it is left empty, with nothing of the entry on it */
     if ([...d.paths()].some(q => q !== p && !off.includes(q) && isPage(q, d.info(q)))) { d.remove(p); n++; }
     else await put(p, `<!doctype html>\n<html>\n<head><meta charset="utf-8"><title>${escText(c.name)}</title></head>\n<body></body>\n</html>\n`);
   }

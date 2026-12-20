@@ -9185,7 +9185,5 @@
   "{n} recovered copy could not be read just now. It is still offered: try again.|{n} recovered copies could not be read just now. They are still offered: try again.": {
     "other": "{n} 个恢复的副本暂时无法读取。它们仍会提供：请重试。"
   },
-  "{n} value inside text also has a newer value: approve it in Inspect ▸ Fusion.|{n} values inside text also have newer values: approve them in Inspect ▸ Fusion.": {
-    "other": "文本中的 {n} 个值也有更新的值：请在“检查 ▸ 融合”中批准。"
-  }
+  "This is the only page of the website, so it stays online. Add another page first.": "这是网站唯一的页面，因此会保持在线。请先添加另一个页面。"
 }

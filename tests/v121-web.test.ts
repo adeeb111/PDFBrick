@@ -31,7 +31,7 @@ it('save while typing',async()=>{
  let fn=src.slice(src.indexOf('const save = async (as: boolean)'),src.indexOf('const close = async (ask = true)')).replace("await import('../app/native')","bridge")
  const make=Function('bridge',stripTypeScriptTypes('function build(){let dirty=true,txt="first",site=null,path="page.html",page={},stamp=1,name="page",output=()=>txt,t=x=>x,toast=()=>{};'+fn+';return {save,edit(){txt="second";dirty=true},status(){return dirty}}}').concat(';return build()'))
  let saved='',release:any;const app=make({isTauri:()=>true,saveToPath:async(_p:any,b:any)=>{saved=dec.decode(b);await new Promise(r=>release=r);return 2}})
- const done=app.save(false);app.edit();release();await done;check('pendingEdit',[saved,app.status()],['first',true])
+ const done=app.save(false);while(!release)await new Promise(r=>setTimeout(r,1));app.edit();release();await done;check('pendingEdit',[saved,app.status()],['first',true])
 })
 
 import {collect,publish} from '../src/web/brickweb/content'
@@ -48,7 +48,9 @@ it('collection sibling',async()=>{
 })
 it('draft homepage',async()=>{
  const d=await model({'index.html':'<main><h1>News</h1><p>Old announcement</p></main>'}),c=await collect(d,'News','index.html',s=>s)
- c.entries[0].draft=true;await publish(d,c);const re=await reopen(d);check('draftHome',re.has('index.html') && (await re.text('index.html')).includes('Old announcement'),false)
+ const was=await d.text('index.html');c.entries[0].draft=true;await expect(d.step('News',()=>publish(d,c))).rejects.toThrow('the only page')
+ expect(await d.text('index.html')).toBe(was);expect(d.count).toBe(0)
+ c.entries=[];await publish(d,c,['index.html']);const re=await reopen(d);check('deletedHome',(await re.text('index.html')).includes('Old announcement'),false)
 })
 it('draft ordinary page',async()=>{
  const d=await model({'index.html':'Home','post.html':'<main><h1>News</h1><p>Old</p></main>'}),c=await collect(d,'News','post.html',s=>s)
@@ -96,9 +98,9 @@ it('a page with only a print block keeps new screen rules out of it',()=>{
  const p=prepare('<head><style media="print">p{display:none}</style></head><body><p>x</p></body>'),out=rebuild(p.original,body(p.html),{managed:null,all:p.css+'\nh1{color:blue}'}),doc=new DOMParser().parseFromString(out,'text/html')
  expect(doc.querySelector('style[media]')!.textContent!.trim()).toBe('p{display:none}');expect(doc.querySelector('style:not([media])')!.textContent).toContain('h1{color:blue}')
 })
-it('the only page taken offline twice, saved and reopened between, still comes back as it was',async()=>{
- const own='<main><h1>News</h1><p>Old announcement</p><aside>SKU 9</aside></main>',d=await model({'index.html':own}),c=await collect(d,'News','index.html',s=>s)
- c.entries[0].draft=true;await publish(d,c);await publish(d,c);const again=await reopen(d);expect(await again.text('index.html')).not.toContain('Old announcement')
+it('a page taken offline twice, saved and reopened between, still comes back as it was',async()=>{
+ const own='<main><h1>News</h1><p>Old announcement</p><aside>SKU 9</aside></main>',d=await model({'index.html':own,'about.html':'<h1>About</h1>'}),c=await collect(d,'News','index.html',s=>s)
+ c.entries[0].draft=true;await publish(d,c);await publish(d,c);const again=await reopen(d);expect(again.has('index.html')).toBe(false)
  const kept=JSON.parse(JSON.stringify(c));kept.entries[0].draft=false;await publish(again,kept);expect(await again.text('index.html')).toBe(own)
 })
 it('a start page taken offline gives its place to another page',async()=>{
