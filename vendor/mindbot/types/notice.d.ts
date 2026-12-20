@@ -10,7 +10,6 @@ export interface Note {
     }[];
     at: number;
 }
-export declare const RULE_LABEL: Record<Rule, string>;
 /** Every note the files support now, most important first. */
 export declare function findNotes(docs: Doc[], now?: number): Note[];
 /** The notes said so far, newest last (Memory lists them; each can be removed). */

@@ -1,5 +1,3 @@
-/** Forgets everything said of order. */
-export declare const forgetOrder: () => void;
 /** Forgets everything said of order in which every one of these words is. How many things went. */
 export declare const forgetOrderOf: (want: readonly string[]) => number;
 /** What is kept of order, each as it was said, with how to forget it (forget-told.ts). */

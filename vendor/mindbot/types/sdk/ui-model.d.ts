@@ -37,7 +37,6 @@ export declare const MIND_TABS: readonly {
 }[];
 export declare const ASK_MODES: readonly AskModeMeta[];
 export declare function normalizeTab(tab: string | undefined): MindBotTab;
-export declare function paneOfTab(tab: MindBotTab): 'chat' | 'mind' | 'academy' | 'settings';
 export declare function normalizeMode(mode: string | undefined): AskMode;
 export declare function modeMeta(mode: AskMode): AskModeMeta;
 export declare function readSettings(storageKey: string, store?: Pick<Storage, 'getItem'>): MindBotSettings;

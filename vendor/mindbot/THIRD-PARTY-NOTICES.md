@@ -96,3 +96,8 @@ without Project Gutenberg's header, footer or licence, which do not apply once t
 The desktop app ships pdf.js (`pdfjs-dist`, https://github.com/mozilla/pdf.js), Copyright Mozilla Foundation, Apache License 2.0, unchanged, as
 the window's PDF reader (`desktop/ui/pdf.ts`). It is not part of the MindBot package: an app that uses the package gives its own reader
 (`src/sdk/pdfjs.ts`).
+
+## Model2Vec potion-base-4M (src/meaning-table/table.bin)
+
+A table of word-piece vectors by MinishLab, https://huggingface.co/minishlab/potion-base-4M, MIT License. Changed for MindBot: kept in
+8 bits with one scale a row, and pieces not written in Latin letters left out (`scripts/build-meaning.mjs`).

@@ -11,7 +11,6 @@ export interface Policy {
     on?: string[];
 }
 export declare const RETENTION: readonly Policy[];
-export declare const policyOf: (kind: string) => Policy | undefined;
 /** A store's entry limit from the table (fallback when it is not declared). */
 export declare const limit: (kind: string, fallback: number) => number;
 /** How many days a store keeps a record, or Infinity for what is kept until corrected or forgotten. */

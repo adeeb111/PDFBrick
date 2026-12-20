@@ -9,6 +9,10 @@ const version = JSON.parse(readFileSync(new URL('./package.json', import.meta.ur
 /* fetched only when text needs them (a Word file in Calibri or Cambria on a PC without them: Carlito, Caladea) */
 const LAZY_FONT = /^(NotoSans(SC|KR|Symbols2)_|Carlito-|Caladea-)/;
 
+/* MindBot's meaning model (3.9 MB) is read beside the chunk that reads it (./meaning-table/table.bin): every chunk
+   goes to assets/, so the model goes to assets/meaning-table/ once. The dev server serves it from vendor/mindbot/c/. */
+const meaningTable = () => ({ name: 'mindbot-meaning-table', apply: 'build' as const, generateBundle(this: { emitFile(f: object): string }) { this.emitFile({ type: 'asset', fileName: 'assets/meaning-table/table.bin', source: readFileSync(new URL('./vendor/mindbot/c/meaning-table/table.bin', import.meta.url)) }); } });
+
 // Tauri expects a fixed dev port and a relative base for the packaged app.
 export default defineConfig({
   base: './',
@@ -16,7 +20,7 @@ export default defineConfig({
   // same version until a release)
   define: { __APP_VERSION__: JSON.stringify(version), __APP_BUILD__: JSON.stringify(build()) },
   // PDFBrick Web: the list of the app's own files, so the offline cache can take them all on the first visit
-  plugins: [knowsPlugin(), {
+  plugins: [knowsPlugin(), meaningTable(), {
     name: 'offline-list',
     generateBundle(_: unknown, bundle: Record<string, unknown>) {
       // the Chinese, Korean and symbol fonts (14 MB) are left out: fetched (and then kept) only when text needs them

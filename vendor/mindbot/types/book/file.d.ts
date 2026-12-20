@@ -104,7 +104,6 @@ export interface Line {
 /** The parts of a file that are read: its first `n`, and past them while they come to less than `chars` characters, so
  *  a file of short lines is read as far as one of long pages. */
 export declare function readUpTo(d: Doc, n?: number, chars?: number): Doc['units'];
-export declare const segmentsOf: (t: string) => string[];
 export declare const key4: (w: string) => string;
 export declare const cents: (a: string) => number;
 export declare function normDoc(d: Doc, given?: Order): Doc;

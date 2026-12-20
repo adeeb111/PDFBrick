@@ -275,6 +275,8 @@ export interface Sources {
         facts?(): Promise<Doc[]>;
         /** Files by path, loaded whole: the ones an answer about every file uses. */
         docs?(paths: string[]): Promise<Doc[]>;
+        /** The files nearest to a question in meaning, given as the small meaning model's numbers (small-meaning.ts). */
+        nearest?(q: Float32Array, n?: number): Promise<Doc[]>;
         /** How many files the index holds. Without it, all() is read once when a question finds nothing, to tell "none of
          *  your files fits" from "no folders are indexed". */
         size?(): number | Promise<number>;

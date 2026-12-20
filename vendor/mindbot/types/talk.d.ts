@@ -58,5 +58,3 @@ export declare function todayWords(now?: Date): string | null;
 /** The words for a moment in the app ("a file is done", "nothing is found"): yours if you gave some, else null so the
  *  app shows its own. Facts come in through {v} and never change. */
 export declare function moment(key: string, v?: string): string | null;
-/** Ask's words for a moment: yours if you gave some, else Ask's own, or null when small talk is off. */
-export declare function momentLine(key: string, v?: string): string | null;

@@ -6,8 +6,6 @@ export declare const not: (x: TV) => TV;
 export declare function and(xs: Iterable<TV>): TV;
 /** Or: for when any is for; against when every one is against. */
 export declare function or(xs: Iterable<TV>): TV;
-/** From evidence for and against: both is conflicting, neither unknown. */
-export declare const fromSigns: (yes: boolean, no: boolean) => TV;
 /** A truth value with what it rests on, kept apart from it. */
 export interface Judged {
     value: TV;

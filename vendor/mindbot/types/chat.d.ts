@@ -45,4 +45,3 @@ export declare const waited: (src: Sources, late?: () => void) => Sources['ask']
 export declare function thread(): Msg[];
 /** Kept under its budget (memory.ts): the oldest messages go first. */
 export declare function keep(l: Msg[]): void;
-export declare function clearThread(): void;

@@ -7,6 +7,7 @@ export declare function loadLexFor(...texts: string[]): Promise<void>;
 export declare function wordsOf(...texts: string[]): Set<string>;
 export declare const lexMisses: () => string[];
 /** Whether WordNet has the word as a verb, an adjective, an adverb. */
+export declare const isNounWord: (w: string) => boolean;
 export declare const isVerbWord: (w: string) => boolean;
 export declare const isAdjWord: (w: string) => boolean;
 export declare const isAdvWord: (w: string) => boolean;

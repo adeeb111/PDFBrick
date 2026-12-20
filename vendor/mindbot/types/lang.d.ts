@@ -25,8 +25,6 @@ export declare function loadPacks(read: (template: string) => Promise<{
 }>;
 /** True once the folder has been read this session. */
 export declare const packsRead: () => boolean;
-/** Uses a translation already read (tests, and the web app's own). */
-export declare const usePack: (p: Pack) => void;
 /** A language chosen before whose translation is no longer in the folder (Ask speaks English meanwhile), or ''. */
 export declare const missing: () => string;
 /** Ask's language now ('' is English). */

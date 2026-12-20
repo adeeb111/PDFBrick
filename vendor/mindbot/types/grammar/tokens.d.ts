@@ -10,8 +10,6 @@ export interface Tok {
 }
 /** The tokens of one sentence or line. `base` is where it sits in a longer text. */
 export declare function tokenize(text: string, base?: number): Tok[];
-/** A contraction written without its apostrophe ("dont"), with what to write. */
-export declare const bareContraction: (w: string) => string | undefined;
 /** Whether a token is a figure a summary must keep exactly: money, a number, a percent, a date, a time. */
 export declare const isFigure: (t: Tok) => boolean;
 export declare const MONTH_RX: RegExp;

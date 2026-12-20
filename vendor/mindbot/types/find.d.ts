@@ -136,12 +136,6 @@ export declare const ramUsed: () => {
 export declare function freeRam(): void;
 /** The budgets of the two caches, in bytes (the memory governor lowers them under pressure and puts them back). */
 export declare function capRam(pieces: number, meaning: number): void;
-/** Works out the meaning of every piece ahead of the first question, a few hundred at a time so the window stays
- *  responsive (the Linux pack is searched by words only). */
-/** Reads the facts of every piece of the files once, in small steps (the learner, while the app is open), so a question
- *  later finds them read. */
-export declare function warmFacts(docs: Doc[], pause: () => Promise<unknown>): Promise<void>;
-export declare function warmMeaning(docs: Doc[], m: Meaning): Promise<void>;
 /** True when the passages hold enough of the question to answer from. */
 /** A passage that answers: enough of the question's weight, more than one shared word unless that word is rare, and
  *  every word when it is from a built-in pack. A file's name alone is never an answer. */

@@ -98,7 +98,6 @@ export declare function recordMiss(q: string, path: string, name: string, page?:
  *  mean the new one ("finish" -> "terminate"). It is only offered: Ask asks before keeping it, since a rewording can be a
  *  different question ("revenue" is not "profit"). Only a change of one word for one or two is offered. */
 export declare function suggestRephrase(before: string, after: string): Glossed | null;
-export declare function unuse(at: number): void;
 /** Files you opened before for questions like this one (most of the same words), and how much more they count. */
 /** The lines you said were not right for questions like this one, each with its file and the version it was in. */
 export declare function wrongFor(q: string): {

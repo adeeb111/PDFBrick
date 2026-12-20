@@ -1,6 +1,5 @@
 export declare const DETERMINERS: Set<string>;
 export declare const DET_ONE: Set<string>;
-export declare const DET_MANY: Set<string>;
 export declare const POSSESSIVES: Set<string>;
 export declare const PRONOUNS: Map<string, [1 | 2 | 3, boolean, "b" | "o" | "s"]>;
 export declare const PREPOSITIONS: Set<string>;
@@ -21,7 +20,6 @@ export declare const NUMBER_WORDS: Map<string, number>;
 export declare const PAST_TIME: Set<string>;
 export declare const TIME_NOUNS: Set<string>;
 export declare const DEGREE: Set<string>;
-export declare const FUTURE_TIME: Set<string>;
 export declare const REPORTING: Set<string>;
 export declare const HEDGES: Set<string>;
 export declare const TAKES_ING: Set<string>;

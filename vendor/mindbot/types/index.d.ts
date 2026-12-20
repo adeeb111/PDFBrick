@@ -32,6 +32,8 @@ export interface Status {
         queued: number;
         unsaved?: true;
     };
+    /** The small meaning model that finds a line whatever words it uses: `missing` when its file could not be read, and files are then found by their words only. */
+    meaning: 'not read yet' | 'ready' | 'missing';
     study?: {
         paused: boolean;
         running: boolean;

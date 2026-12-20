@@ -17,9 +17,6 @@ export declare function byColumn(words: string[], book: Book): {
     ws: string[][];
     fits: (e: Ev) => boolean;
 } | undefined;
-/** Every word the phrase names a file by is in its name or opening lines: the phrase names the file itself, not a line
- *  inside it ("the tax on the receipt" names the receipt's tax line, not the receipt's total). */
-export declare const namesItself: (r: Rec, phrase: string) => boolean;
 export declare const spanOf: (phrase: string, now: Date) => Span | null;
 /** The files a phrase names, best first; `one` when one fits best (or the newest of them, for "the last"). */
 export declare function named(phrase: string, book: Book, now: Date, which?: (r: Rec) => boolean): {
@@ -34,8 +31,6 @@ export declare function entityNamed(phrase: string, book: Book, now: Date, byFil
 export declare function entityPrinted(name: string, book: Book): Ent | undefined;
 /** A statement a phrase names: by its words, else by what kind of account it is ("bank statement": a chequing one). */
 export declare function statementNamed(phrase: string, book: Book, now: Date): number | undefined;
-/** What a bill charges for its own period: its new charges when it gives them, else its total. */
-export declare const ownAmount: (r: Rec) => Amount | undefined;
 export interface Row {
     i: number;
     t: number;

@@ -26,6 +26,19 @@ export declare function keepEnglish(text: string, changes: [string, string][], g
     text: string;
     changes: [string, string][];
 }>;
+/** Words the app's tools are named or described by, as this turn's sources hand them (Sources.tools), stay as typed. */
+export declare function keepToolWords(text: string, changes: [string, string][], tools: (q: string) => {
+    id: string;
+    label: string;
+    about: string;
+}[] | Promise<{
+    id: string;
+    label: string;
+    about: string;
+}[]>): Promise<{
+    text: string;
+    changes: [string, string][];
+}>;
 /** The app's own words stay as typed too: its name, Host.words.own, the names of its features, and any word its
  *  findTools knows ("redact" is not "react"). */
 export declare function keepAppWords(text: string, changes: [string, string][], h: {

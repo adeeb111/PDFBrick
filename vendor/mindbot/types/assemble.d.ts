@@ -47,3 +47,5 @@ export declare function yesNoAcross(text: string, r: Reply, given: {
 }, ask: (q: string) => Promise<Reply>): Promise<Reply>;
 /** The reply that may be said, judged by every rule (chat.ts respond: every reply goes through here) */
 export declare function assemble(text: string, given: Reply): Promise<Reply>;
+/** A reply made after the rules (the evidence path, src/evidence/): its private details masked and its order marks taken out. */
+export declare const masked: (text: string, r: Reply) => Promise<Reply>;

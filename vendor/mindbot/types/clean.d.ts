@@ -29,5 +29,3 @@ export declare function takeBack<T>(kind: string, since?: number): T[];
 export declare const archived: () => Record<string, number>;
 /** The second stage: what has been in the archive its 30 days goes for good. How many went (retention.ts). */
 export declare function emptied(now: number): number;
-/** Everything forgotten is forgotten here too. */
-export declare const forgetArchive: () => void;

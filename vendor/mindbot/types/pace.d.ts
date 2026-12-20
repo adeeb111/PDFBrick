@@ -18,5 +18,3 @@ export declare function breathe(most?: number): Promise<void>;
  *  rests so the work uses at most `share` of one core on average, as indexing does (restraint.ts maxDutyCycle). After
  *  `sliceMs` of work it rests worked × (1 − share) / share; `stop()` true ends the rest at once (a turn is waiting). */
 export declare function shared(share?: number, sliceMs?: number, stop?: () => boolean): () => Promise<void>;
-/** A turn starts with the thread just given back. */
-export declare const breathed: () => void;

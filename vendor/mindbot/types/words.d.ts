@@ -12,7 +12,6 @@ export declare const STAMPS: string[];
 /** Words that are never "corrected", though a known word is a letter or two away ("switch" is not "stitch", "clear"
  *  is not "clean", "selected" is not "rejected"). Add a word here when the corrector gets one wrong. */
 export declare const NEVER_FIX: Set<string>;
-export declare const isGlue: (w: string) => boolean;
 /** Every word the agent knows, for correcting a misspelled one to. */
 export declare const VOCAB: Set<string>;
 /** Plain form of a word: lower case, accents off, a plural or verb ending taken off when the rest is a known word. */

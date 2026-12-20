@@ -88,6 +88,8 @@ export declare class FolderIndex {
         retract?: boolean;
     }): Promise<boolean>;
     private factsPage;
+    private aboutPage;
+    private setAbout;
     private setFacts;
     private retract;
     private headOf;
@@ -133,6 +135,14 @@ export declare class FolderIndex {
     /** The words of `words` that some indexed file has: each read as the index reads words (terms), every term of it
      *  in the index's list of words. Reads one page of that list per first letter, never a file. */
     knows(words: string[]): Promise<string[]>;
+    /** Works out what each file is about for files indexed before that was kept, from the text the index holds: no file is
+     *  read again. At most `most` a call; how many it did, 0 when none is left (or the model can't be read). */
+    catchUp(most?: number): Promise<number>;
+    private caughtUp;
+    /** The files nearest to a question in meaning (evidence/signature.ts), whichever words they use: a short file whole, a
+     *  long one only its opening and the part that is near. Files indexed before signatures were kept have none, and are
+     *  found by their words until they are read again. */
+    nearest(q: Float32Array, n?: number): Promise<Doc[]>;
     /** How many files are indexed (without reading any). */
     size(): Promise<number>;
     around(question: string, o?: {

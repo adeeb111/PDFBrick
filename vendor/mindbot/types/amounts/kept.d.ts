@@ -15,8 +15,6 @@ export declare const amountsSaid: () => {
     at: number;
     undo: () => boolean;
 }[];
-/** Forgets every sentence that has all of these words. How many went. */
-export declare const forgetAmountsOf: (want: readonly string[]) => number;
 /** Each sentence for the list of what was told (told-made.ts). */
 export declare const amountsListed: (out: {
     at: number;
