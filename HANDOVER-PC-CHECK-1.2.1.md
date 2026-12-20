@@ -10,7 +10,7 @@ Nobody has tried them in the installed app, in real Office programs or on paper:
 - Work on `dev-1.2.1` only. Nothing to `main`, no tags and no GitHub release until Adeeb says so. He signs the
   installer himself.
 - Add new commits on top; never force-push or rewrite pushed history.
-- Before a commit: `npm run typecheck`, `npm test`, `npm run check:comments`.
+- Before a commit: what CLAUDE.md says for the kind of change (nothing for text alone).
 - Never `//` after code: write `/* note */` (CLAUDE.md explains why).
 - Every new `t()` string needs `npm run i18n` and entries in fr, es, ar, bn and zh.
 - Fix a bug at its source, not case by case. Ask Adeeb before anything that changes how a feature works.

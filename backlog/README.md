@@ -72,7 +72,7 @@ This file was written by a cloud session on 9 December. The PC session takes ove
   - `628b266`: GPT's review PB-C01 to C08, conversation gaps, Office round trips run 10 times, PDFium crash recovery.
 
 ### House rules (CLAUDE.md and Adeeb's preferences)
-- Never put `//` after code on the same line; use `/* */`. Before every commit: `npm run typecheck`, `npm test`, `npm run check:comments`, and for Rust, `cargo check` and `cargo test`.
+- Never put `//` after code on the same line; use `/* */`. Before a commit: what CLAUDE.md says for the kind of change (nothing for text alone).
 - Commit as `git -c user.name=Adeeb -c user.email=48024041+adeeb111@users.noreply.github.com commit`, ending the message with the attribution lines your session gives you.
 - Show the work and wait for "commit" unless Adeeb says otherwise. Give full git commands. No builds or installers unless asked. Put a timeout on long runs.
 - Before writing a new file, check that no file with that name exists. One test file was overwritten once and had to be restored from git.

@@ -1,13 +1,16 @@
 # Working on PDFBrick
 
-## Comments: never `//` after code
-A `// note` at the end of a line of code is a trap: code added later to the end of that line becomes part of the note,
-still compiles, and silently does nothing (it happened: a `.sort()` in Rebuild's table reader was lost this way).
+**Check only what you changed.** GitHub runs every check on each push that has code in it, so never run them all "to be
+safe".
 
-- A note on its own line: `// note` is fine.
-- A note after code on the same line: write `/* note */`.
-- Before committing, run `npm run check:comments` (CI runs it too and fails the build on any `//` after code, in
-  TypeScript, JavaScript and Rust). `npm run check:comments -- --fix` converts them.
+| Changed | Run before committing |
+| --- | --- |
+| Only text: README, notes, docs, comments | Nothing |
+| Code | `npm run typecheck`, `npm run check:comments`, and the tests of that part: `npx vitest run tests/<name>` |
+| Rust | `cargo test` in `src-tauri` |
 
-## Before committing
-`npm run typecheck`, `npm test`, `npm run check:comments`.
+The full `npm test`, `npm run bench`, `npm run memory` and a release check run only when Adeeb asks for them.
+
+- No `//` after code on the same line; write `/* note */`. (Code added later to the end of that line is silently lost.)
+- New text in the app goes through `t()`: run `npm run i18n`, then add it in fr, es, ar, bn and zh.
+- Work on the current `dev-` branch. Adeeb decides on `main`, tags, releases and signing.

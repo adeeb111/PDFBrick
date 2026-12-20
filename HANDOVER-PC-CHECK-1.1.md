@@ -9,7 +9,7 @@ check is for.*
 - Work on `dev-1.1` only. Nothing to `main`, no tags, no GitHub releases.
 - Commit as Adeeb: `git -c user.name=Adeeb -c user.email=48024041+adeeb111@users.noreply.github.com commit ...`. Add new commits on top;
   never force-push or rewrite pushed history.
-- Before every commit: `npm run typecheck`, `npm test`, `npm run check:comments`, and `cargo test` in `src-tauri`.
+- Before a commit: what CLAUDE.md says for the kind of change (nothing for text alone).
 - Never `//` after code: write `/* note */` (CLAUDE.md explains why).
 - Every new `t()` string needs fr, es, ar, bn and zh entries (Spanish uses tú).
 - Never replace or re-upload `PDFBrick-Setup-Store.exe`. Never change or remove an existing line of the Cloudflare
