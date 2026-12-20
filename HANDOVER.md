@@ -1,6 +1,6 @@
 # Handover: what is true now
 
-Last rewritten 20 December 2026. The only handover and the only list of what is next. Rewrite it at the end of your session.
+Last rewritten 20 December 2026, evening. The only handover and the only list of what is next. Rewrite it at the end of your session.
 
 ## In one minute
 
@@ -9,6 +9,18 @@ Last rewritten 20 December 2026. The only handover and the only list of what is 
   printing to PDF. What it found is fixed.
 - Last full test run, on the PC: 6,190 passed. 5 files ran over their time limit on a busy PC and pass one at a time. The Windows build passes.
 - **1.2.1 is ready to be released when Adeeb says so.** Nothing has to be built first.
+
+## Branch `integration/mindbot-next` (the new MindBot SDK, pilot 2), 20 December 2026 evening
+
+- SDK pinned in `vendor/MINDBOT-PIN.md` (68f7aeb). Work the run-once way: run the app once, list every bug, fix them together, check once.
+- Agentic AI, run in the app: Settings, Intelligence, Agentic AI (Off/Look/Act, folders, config to copy). `pdfbrick mcp` is now a relay
+  (`src-tauri/src/door.rs`) to the running app; MindBot's door answers in the page (`src/ai/door.ts`); the tools stay in `mcp.rs` (folders kept,
+  never written over). The AI switch is Off or Ask; an older "mcp" reads as Ask with agents on Look. Checked live: read_text, a file outside the
+  folder refused, the writing tool refused in Look. Not checked: an agent's question answered (Ask was still reading the folders).
+- Ask swap, NOT run in the app: Ask is MindBot's own screen (`src/agent/ask-panel.ts`, models in `src/ai/models.ts`, answers by `askReply` in
+  `chat-ui.ts`). Edit's Writing Assistant still opens the old panel. Failing: `ask-where-follows`, `backlog-r3-agentA-panel` (screen not drawn in
+  tests; the worker start is fixed in source, not rechecked). Never released, never merged.
+- Next, once: build, open Ask, ask pilot 2's 10 questions on made-up files and the 3 agent questions, list all bugs, fix together, rebuild once.
 
 ## Next
 

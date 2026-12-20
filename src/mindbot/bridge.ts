@@ -78,7 +78,13 @@ export type ToWorker =
   | { type: 'change'; id: number; change: import('mindbot').MindChange }
   | { type: 'study'; id: number }
   /* (Check grammar with no model: MindBot's offline check of English, by rules) */
-  | { type: 'grammar'; id: number; text: string };
+  | { type: 'grammar'; id: number; text: string }
+  /* MindBot's own Memory and Academy tabs (mindbot/ui) in Ask: one of BOT_CALLS on the worker's MindBot */
+  | { type: 'bot'; id: number; method: BotCall; args: unknown[] };
+/** What Ask's Memory and Academy tabs may call on the worker's MindBot: reading what it keeps, changing one thing the
+ *  person changed there, and studying when asked. Nothing that reads files or answers. */
+export const BOT_CALLS = ['mind', 'change', 'curriculum', 'learned', 'lesson', 'studying', 'study', 'pauseStudy', 'resumeStudy', 'name'] as const;
+export type BotCall = typeof BOT_CALLS[number];
 export type FromWorker =
   | { type: 'answered'; id: number; reply: unknown; why: string[]; ms: number; heapMB?: number }
   | { type: 'call'; id: number; name: string; args: unknown[] }
@@ -90,6 +96,7 @@ export type FromWorker =
   | { type: 'changed'; id: number; ok: boolean }
   | { type: 'studied'; id: number; slices: number }
   | { type: 'grammared'; id: number; issues: GrammarIssue[]; fixed: string }
+  | { type: 'botDone'; id: number; value: unknown }
   | { type: 'failed'; id: number; error: string };
 
 /** What Ask's Memory window shows of MindBot: everything comes from MindBot itself. */

@@ -11,7 +11,8 @@ const S = await import('../src/ai/switch');
 S.muteAsk(false);
 const C = await import('../src/agent/chat-ui');
 const wait = (ms = 40) => new Promise(r => setTimeout(r, ms));
-const label = () => document.querySelector('[data-where]')!.textContent;
+/* (the line is drawn once Ask's screen is up: none before) */
+const label = () => document.querySelector('[data-where]')?.textContent ?? null;
 const tell = (...p: string[]) => hear.forEach(f => f(new Set(p)));
 
 it('shows the file and page in view, and follows them', async () => {

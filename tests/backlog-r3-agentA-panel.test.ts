@@ -14,24 +14,25 @@ const wait = (ms = 30) => new Promise(r => setTimeout(r, ms));
 afterAll(async () => { await import('../src/agent/talk'); await import('../src/mindbot/client'); await wait(200); });
 const book = (name: string, text: string, path = `C:/f/${name}`) => ({ name, path, sheets: readBook(name, new TextEncoder().encode(text)) });
 
-describe('the panel', () => {
-  it('the log is not a live region; the newest reply is said once in a status (H7-4)', async () => {
+describe("the panel: MindBot's own Ask screen (mindbot/ui, ask-panel.ts)", () => {
+  it('opens with the model list, Auto, Chat, Do and Connect, and Memory, Academy and Settings', async () => {
     await S.setAiSwitch('ask'); C.openChat(); await wait();
-    const panel = document.querySelector('aside')!;
-    expect(panel.querySelector('.chatlog')!.hasAttribute('aria-live')).toBe(false);
-    expect(panel.querySelector('[data-said]')!.getAttribute('role')).toBe('status');
+    for (let i = 0; i < 50 && !document.querySelector('.mbask .mb-shell'); i++) await wait();
+    const panel = document.querySelector('aside.mbask')!;
+    expect(panel.querySelector('[data-mindbot-ui]')).not.toBeNull();
+    expect([...panel.querySelectorAll('[role="tab"]')].map(t => t.textContent?.trim())).toEqual(expect.arrayContaining(['Ask', 'Memory', 'Academy', 'Settings']));
+    expect(panel.querySelector('.mb-model')).not.toBeNull();
   });
-  it('the model menu moves with the arrow keys, Home and End (H7-3)', async () => {
-    const panel = document.querySelector('aside')!, menu = panel.querySelector<HTMLElement>('[data-menu]')!;
-    menu.innerHTML = '<button role="menuitemradio">A</button><button role="menuitemradio">B</button><button role="menuitem">C</button>';
-    const items = [...menu.querySelectorAll<HTMLElement>('button')];
-    items[0].focus();
-    const key = (k: string) => menu.dispatchEvent(new KeyboardEvent('keydown', { key: k, bubbles: true }));
-    key('ArrowDown'); expect(document.activeElement).toBe(items[1]);
-    key('End'); expect(document.activeElement).toBe(items[2]);
-    key('ArrowDown'); expect(document.activeElement).toBe(items[0]);
-    key('ArrowUp'); expect(document.activeElement).toBe(items[2]);
-    key('Home'); expect(document.activeElement).toBe(items[0]);
+  it('the thread is no live region; the newest reply is said once in a status (H7-4)', () => {
+    const panel = document.querySelector('aside.mbask')!;
+    expect(panel.querySelector('.mb-said')!.getAttribute('role')).toBe('status');
+    expect(panel.querySelector('[aria-live]:not(.mb-said)')).toBeNull();
+  });
+  it('closes with Close, and only one Ask opens', async () => {
+    C.openChat(); await wait();
+    expect(document.querySelectorAll('aside.mbask').length).toBe(1);
+    document.querySelector<HTMLButtonElement>('aside.mbask [data-close]')!.click(); await wait(300);
+    expect(document.querySelector('aside.mbask')).toBeNull();
   });
 });
 

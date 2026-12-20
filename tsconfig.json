@@ -31,6 +31,12 @@
       ],
       "mindbot/door": [
         "./vendor/mindbot/door.d.ts"
+      ],
+      "mindbot/ui": [
+        "./vendor/mindbot/ui.d.ts"
+      ],
+      "mindbot/models": [
+        "./vendor/mindbot/models.d.ts"
       ]
     }
   },

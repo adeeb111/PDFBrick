@@ -69,6 +69,12 @@ export declare function executeAskMode(input: {
     act?: (text: string) => Promise<Reply | null>;
     /** Connect: what asks the connected apps; null when none has it. */
     connect?: (text: string) => Promise<Reply | null>;
+    /** The app's own way to answer (its engine in a worker, with its files); without it, `bot.respond`. */
+    respond?: (text: string, o: {
+        prev?: string;
+        lastKind?: Reply['kind'];
+        why: string[];
+    }) => Promise<Reply>;
 }): Promise<AskExecutionResult>;
 /** Tracks approved action executions with strict duplicate prevention, real outcomes, and AbortSignal cancellation. */
 export declare class ActionExecutionController {

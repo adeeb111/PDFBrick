@@ -3,7 +3,7 @@
 // in its own store on this PC (IndexedDB "pdfbrick-mindbot"), apart from the old engine's.
 import { idbStore, forgetAndCheck } from './store';
 import type { Ask, FromWorker, Remote, ToWorker } from './bridge';
-import { READS } from './bridge';
+import { READS, BOT_CALLS } from './bridge';
 
 const post = (m: FromWorker, t: Transferable[] = []) => (self as unknown as Worker).postMessage(m, t);
 
@@ -70,6 +70,13 @@ self.onmessage = async (e: MessageEvent<ToWorker>) => {
       const t0 = performance.now();
       await (await start()).engine.bot.warm();
       post({ type: 'warmed', id: m.id, ms: Math.round(performance.now() - t0) });
+    } else if (m.type === 'bot') {
+      if (!(BOT_CALLS as readonly string[]).includes(m.method)) throw new Error(`Not allowed: ${m.method}`);
+      const { engine, store } = await start();
+      const value = await (engine.bot[m.method] as (...a: unknown[]) => unknown)(...m.args);
+      /* (what changed is kept at once; plain data only crosses to the page) */
+      if (m.method === 'change' || m.method === 'study') await store.flush();
+      post({ type: 'botDone', id: m.id, value: value === undefined ? undefined : JSON.parse(JSON.stringify(value)) });
     } else if (m.type === 'measure') {
       const s = started ? await started : undefined;
       /* (fit: whether MindBot runs light on this PC, and why: MindBot 8f87aac) */

@@ -130,3 +130,16 @@ export async function studyNow(): Promise<number> {
   const r = await call<FromWorker>({ type: 'study', id: next++ }, WARM_WAIT);
   return r.type === 'studied' ? r.slices : 0;
 }
+
+/** MindBot in its worker, as Ask's Memory and Academy tabs (mindbot/ui) see it: each call they make runs there
+ *  (BOT_CALLS only). Asking goes through answerWith, with Ask's sources (ask-panel.ts). */
+export function workerBot(): import('mindbot').MindBot {
+  const run = async (method: import('./bridge').BotCall, args: unknown[]) => {
+    const r = await call<FromWorker>({ type: 'bot', id: next++, method, args }, WARM_WAIT);
+    if (r.type === 'failed') throw new Error(r.error);
+    return r.type === 'botDone' ? r.value : undefined;
+  };
+  const bot: Record<string, unknown> = {};
+  for (const m of ['mind', 'change', 'curriculum', 'learned', 'lesson', 'studying', 'study', 'pauseStudy', 'resumeStudy', 'name'] as const) bot[m] = (...a: unknown[]) => run(m, a);
+  return bot as unknown as import('mindbot').MindBot;
+}

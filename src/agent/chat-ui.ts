@@ -26,10 +26,18 @@ type Write = { action?: Action; spot: Spot | null; after?: () => void };
 let startWrite: ((w: Write) => void) | null = null, modelChanged: (() => void) | null = null;
 /* the open panel's way to show the file and page now in view (it showed the first file and page 1 after a switch) */
 let whereChanged: (() => void) | null = null;
+/* Ask's screen (ask-panel.ts) follows the file and page in view too */
+let askWhere: (() => void) | null = null;
+export const followWhere = (f: (() => void) | null) => { askWhere = f; };
 onRefresh(parts => {
   if (parts.has('chrome') || parts.has('workspace')) modelChanged?.();
-  if (parts.has('status') || parts.has('doc') || parts.has('workspace')) whereChanged?.();
+  if (parts.has('status') || parts.has('doc') || parts.has('workspace')) { whereChanged?.(); askWhere?.(); }
 });
+/** The file and page in view (or the workbook and sheet), as Ask says it under its title. */
+export async function whereNow(): Promise<string> {
+  const book = await sheetNow().catch(() => null), h = book ? undefined : await hereNow().catch(() => undefined);
+  return book ? [...new Set([book.name, book.sheets[book.at]?.name])].filter(Boolean).join(' · ') : h ? en('{file} · page {n}', { file: h.name, n: h.current + 1 }) : '';
+}
 
 import { indexDocs } from './ask-docs';
 import { openTabDocs, tabOf, TAB } from './open-tabs';
@@ -248,7 +256,7 @@ async function body(m: Msg): Promise<string> {
 }
 
 /** Opens the file at the page, with the cited line marked (found with Find in this file). */
-async function openAt(path: string, page?: number, quote?: string, ver?: number) {
+export async function openAt(path: string, page?: number, quote?: string, ver?: number) {
   /* a file in another tab: that tab is brought to the front at the page (it may have been closed since) */
   const tab = tabOf(path);
   if (tab) {
@@ -309,6 +317,26 @@ export async function agentAsk(question: string, folders: string[]): Promise<Rep
   const got = await (await import('../mindbot/client')).answerWith(question, src);
   if ('reply' in got) return got.reply;
   throw new Error(got.error);
+}
+/** A question in Ask (MindBot's own screen, ask-panel.ts): MindBot answers in its worker from what Ask reads (the
+ *  open file, the files in other tabs, the folders Ask reads, PDFBrick's guides and bill books), with no model (the
+ *  model list in Ask asks a model itself) and nothing run (tools and plans are offered, run after a yes). */
+export async function askReply(text: string, o: { prev?: string; lastKind?: Reply['kind']; why: string[] }): Promise<Reply> {
+  const A = (await import('./ask-settings')).askSettings(), { meaning } = await import('./meaning');
+  const hits = new Map<string, Awaited<ReturnType<typeof findHere>>>();
+  const found = async (q: string) => { const h = await findHere(q); hits.set(q, h); return h; };
+  const src = { why: o.why, docs: askDocs, attached: [], model: false, prev: o.prev, lastKind: o.lastKind, passages: A.passages, length: A.length,
+    preparing: () => foldersNow?.indexProgress() ?? null, meaning: await meaning(), packs: async () => (await import('./packs')).packDocs(),
+    app: async () => (await import('./app-knows')).appKnows(), books: booksFor, read: readFor, pdfText, here: await hereNow().catch(() => undefined), findHere: found, tools: toolsFor,
+    check: () => void import('./learner').then(m => m.checkFiles(true)), forgetFiles: async () => (await import('./learner')).forgetFiles(),
+    languages: async (template: string) => (await import('@tauri-apps/api/core')).invoke('ask_languages', { template }) } as unknown as Sources;
+  const got = await (await import('../mindbot/client')).answerWith(text, src, hits);
+  if (!('reply' in got)) return { kind: 'say', text: en('MindBot could not answer this time. Ask again in a moment.') };
+  o.why.push(...got.why);
+  const r = got.reply;
+  /* PDFBrick's tools that fit: offered, each opened after a yes (ask-panel.ts) */
+  if (r.kind === 'tools') return { kind: 'say', text: en('These tools fit:'), offers: r.tools.slice(0, 3).map(x => ({ call: `tool:${x.id}`, label: x.label })) } as Reply;
+  return r;
 }
 /** The pages of an attached PDF as text. */
 const pdfText = async (bytes: Uint8Array): Promise<string[]> => {
@@ -444,7 +472,10 @@ function why(m: Msg): string {
 let panel: HTMLElement | null = null;
 /** The Ask button and Ctrl+.: open the panel, or close it when it is open. */
 /** Closes Ask's panel (the AI switch turned off). */
-export function closeChat() { if (panel?.isConnected && panel.classList.contains('open')) panel.querySelector<HTMLButtonElement>('[data-close]')?.click(); }
+export function closeChat() {
+  void import('./ask-panel').then(m => m.closeAsk());
+  if (panel?.isConnected && panel.classList.contains('open')) panel.querySelector<HTMLButtonElement>('[data-close]')?.click();
+}
 /** When the AI switch is not on Ask, Ask does not open: a short line says where to turn it on. */
 function switchedOff(): boolean {
   if (askOn()) return false;
@@ -453,15 +484,19 @@ function switchedOff(): boolean {
   void import('../app/dom').then(m => m.toast('AI is off. Turn it on in Settings, Intelligence.'));
   return true;
 }
+/** Ask: MindBot's own screen (ask-panel.ts). Open, it closes. */
 export function toggleChat(o: { keyboard?: boolean } = {}) {
   if (switchedOff()) return;
   if (panel?.isConnected && panel.classList.contains('open')) { panel.querySelector<HTMLButtonElement>('[data-close]')?.click(); return; }
-  openChat(o);
+  void import('./ask-panel').then(m => (m.askOpen() ? m.closeAsk() : m.openAsk(o)));
 }
 /** Ask PDFBrick, a panel at the side of every screen: what you are reading stays in view. From the keyboard (Ctrl+.)
  *  it opens at once; from a click it slides in. */
 export function openChat(o: { keyboard?: boolean; write?: Write; /** the text in Edit to work on, taken before the panel took the focus */ spot?: Spot | null } = {}) {
   if (switchedOff()) return;
+  /* Ask is MindBot's own screen (ask-panel.ts); this panel is left for Edit's Writing Assistant */
+  if (!o.write && !o.spot) { void import('./ask-panel').then(m => m.openAsk(o)); return; }
+  void import('./ask-panel').then(m => m.closeAsk());
   if (panel?.isConnected && panel.classList.contains('open')) {
     if (o.write || o.spot) startWrite?.({ ...o.write, spot: o.write?.spot ?? o.spot ?? null });
     if (!o.write?.action) panel.querySelector<HTMLInputElement>('[data-say]')?.focus();
