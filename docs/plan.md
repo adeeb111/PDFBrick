@@ -51,7 +51,7 @@ Requirement from Adeeb: font choices and languages, and fonts that behave like M
 
 Limitation: rotate, remove and reorder pages are blocked while a file has editable drawings; flatten first. Text in flattened drawings uses the PDF standard fonts, so characters outside Western European ones are saved as "?" (editable data keeps them).
 
-## Status after 0.2 (all milestones built, ready for testing)
+## Status of the milestones (all built)
 
 | Milestone | Built |
 | --- | --- |

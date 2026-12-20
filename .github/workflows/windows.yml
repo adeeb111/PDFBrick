@@ -2,7 +2,7 @@
 #   push to main or dev-*        -> the installer as a workflow artifact (Actions > the run > Artifacts);
 #                                   a tester build, never a release
 #   publish a release on GitHub  -> the same files attached to that release, with its title and notes from
-#                                   RELEASE-NOTES-<version>.md (tag it v<version>, e.g. v0.6.0)
+#                                   RELEASE-NOTES-<version>.md (tag it v<version>, e.g. v1.2.0)
 #   run it by hand with a tag    -> rebuilds that release's files and refreshes its title and notes
 # The version changes only when a release is published: day-to-day fixes go to dev-<next version> and wait for it.
 name: Windows build
@@ -15,7 +15,7 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: "Rebuild and refresh an existing release (e.g. v0.6.0) - leave empty for a plain build"
+        description: "Rebuild and refresh an existing release (e.g. v1.2.0) - leave empty for a plain build"
         required: false
 # Every action is pinned to an exact commit (a tag can be moved; a commit can't). Update them on purpose.
 # Two jobs: the build only reads the repository; the release job - which runs only for a release - is the only one that

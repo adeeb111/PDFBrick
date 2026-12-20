@@ -1,7 +1,7 @@
 # End-to-end scripts
 
 Scripts that drive the running app through WebView2's DevTools port: they click, scroll, measure and read results
-inside the real app, and print short JSON. Used for the 0.7.0 Windows testing (`TESTLOG-0.7.0.md`).
+inside the real app, and print short JSON. Used for testing on Windows before a release.
 
 ## Setup
 
