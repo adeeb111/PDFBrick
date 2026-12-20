@@ -8,7 +8,11 @@ Last rewritten 20 December 2026. The only handover and the only list of what is 
 - All 86 findings on 1.2.0 are fixed, and the Windows PC check of 19 December is done: the installed app, real Word, Excel and PowerPoint, and
   printing to PDF. What it found is fixed.
 - Last full test run, on the PC: 6,190 passed. 5 files ran over their time limit on a busy PC and pass one at a time. The Windows build passes.
-- **1.2.1 is ready to be released when Adeeb says so.** Nothing has to be built first.
+- Security update (20 December): node-forge 1.4.5, Tauri 2.13 (dialog plugin 2.9.0, `@tauri-apps/api` 2.13), serde 1.0.230,
+  sha2 0.11.3; `ttf-parser` (unmaintained) replaced by `skrifa` in `src-tauri/src/fonts.rs` (same results on 269 font faces).
+  `npm audit` and `cargo audit` are clean; three Linux-only zbus notices are ignored with the reason in `.cargo/audit.toml`.
+  **Not checked on Windows yet:** wait for the Windows build on GitHub, then open the app once (fonts list, tray, print).
+- **1.2.1 is ready to be released when Adeeb says so**, after that Windows check.
 
 ## Next
 
@@ -35,7 +39,8 @@ Last rewritten 20 December 2026. The only handover and the only list of what is 
 - Page elements grow by about 14 for each file opened; the cause isn't known.
 - With one file always open, the PDF engine keeps its highest memory. After closing it goes back (917 to about 400 MB with a 94 MB file).
 - `docs/store-listing-1.1.md` is the Store text of 1.1, not updated for 1.2.
-- Update requests from Dependabot are open on GitHub. Not part of 1.2.1.
+- Dependabot requests still open on GitHub are feature updates only (fflate, hyparquet, marked, parse5, actions); the security ones are in.
+- PDFium (`@embedpdf/pdfium` 2.15.1, September 2026) has no newer release; take the next one when it comes out.
 
 ## Finished, don't check again
 

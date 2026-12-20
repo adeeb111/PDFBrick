@@ -26,8 +26,8 @@ PDFBrick ships the packages below (production dependencies, exact versions, from
 | @pdf-lib/standard-fonts | 1.0.0 | MIT |
 | @pdf-lib/upng | 1.0.1 | MIT |
 | @sveltejs/acorn-typescript | 1.0.13 | MIT |
-| @tauri-apps/api | 2.12.5 | Apache-2.0 OR MIT |
-| @tauri-apps/plugin-dialog | 2.8.4 | MIT OR Apache-2.0 |
+| @tauri-apps/api | 2.13.0 | Apache-2.0 OR MIT |
+| @tauri-apps/plugin-dialog | 2.9.0 | MIT OR Apache-2.0 |
 | @tesseract.js-data/ben | 1.0.0 | MIT |
 | @tesseract.js-data/eng | 1.0.0 | MIT |
 | @types/backbone | 1.4.15 | MIT |
@@ -77,7 +77,7 @@ PDFBrick ships the packages below (production dependencies, exact versions, from
 | marked | 15.0.12 | MIT |
 | mp4-muxer | 5.2.2 | MIT |
 | node-fetch | 2.7.0 | MIT |
-| node-forge | 1.4.4 | (BSD-3-Clause OR GPL-2.0) |
+| node-forge | 1.4.5 | (BSD-3-Clause OR GPL-2.0) |
 | opencollective-postinstall | 2.0.3 | MIT |
 | pako | 1.0.11 | (MIT AND Zlib) |
 | parse5 | 7.3.0 | MIT |
@@ -164,4 +164,4 @@ without Project Gutenberg's header, footer or licence, which do not apply once t
 
 ## Rust crates in the desktop shell
 
-tauri (Apache-2.0 OR MIT), serde (MIT OR Apache-2.0), ttf-parser (MIT OR Apache-2.0), and their dependencies. `cargo tree` lists them.
+tauri (Apache-2.0 OR MIT), serde (MIT OR Apache-2.0), skrifa (MIT OR Apache-2.0), and their dependencies. `cargo tree` lists them.
