@@ -21,7 +21,7 @@ npm ci
 npm run build:lib
 ```
 
-The commands work as they are on Windows too since MindBot 3e65c9a (MINDBOT-BUGS.md, MB-1, fixed). The first pin,
+The commands work as they are on Windows too since MindBot 3e65c9a (MindBot pilot MB-1, fixed). The first pin,
 `8ec10b4`, needed a copy of the build script with a Windows path.
 
 ## To replace it

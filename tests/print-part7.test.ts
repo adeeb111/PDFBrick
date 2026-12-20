@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 /* 1.1 Part 7: printed as Office prints it. What the files' print settings say is read (the layout itself is checked
-   in the browser against LibreOffice: tester O's table in docs/1.1-PROGRESS.md). */
+   in the browser against LibreOffice: tester O's table). */
 import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';

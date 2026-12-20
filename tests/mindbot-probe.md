@@ -1,6 +1,6 @@
 # The MindBot probe conversation
 
-Asked in this order, in one conversation, over the 60 .txt and .md test files (MINDBOT-BUGS.md MB-13). Answers of
+Asked in this order, in one conversation, over the 60 .txt and .md test files (MindBot pilot MB-13). Answers of
 both engines at MindBot 1bd8187, as given on 13 December 2026.
 
 | # | Asked | Old Ask | MindBot |

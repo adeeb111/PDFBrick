@@ -82,7 +82,7 @@ function html(v: MindView, about: string | null, map: boolean): string {
 }
 
 /** A curriculum id as a person reads it: "foundations-english-1" is "Foundations english 1" (MindBot gives ids only:
- *  MINDBOT-BUGS.md MB-18). */
+ *  MindBot pilot MB-18). */
 const said = (id: string) => { const t = id.replace(/[-_.]+/g, ' ').trim(); return t.charAt(0).toUpperCase() + t.slice(1); };
 /** The Academy: what MindBot studied of its curriculum, levels by subject, claims checked, and "Study a little now". */
 function academy(v: MindView, studying: boolean): string {

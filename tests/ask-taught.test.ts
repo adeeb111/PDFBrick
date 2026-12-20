@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-// Phase 1 of backlog/ask-architecture-review.md: Ask says what the app is, keeps answers you teach it as yours, and
+// Phase 1 of the Ask review: Ask says what the app is, keeps answers you teach it as yours, and
 // does not loop on "teach me".
 import { it, expect, beforeEach, vi } from 'vitest';
 vi.mock('../src/app/state', () => ({ renderer: {}, state: { activeDoc: null, workspace: 'home', prefs: {}, search: {} }, controller: { list: () => [], current: () => ({ bytes: new Uint8Array() }), get: () => ({}) }, refresh: () => {}, onRefresh: () => () => {} }));

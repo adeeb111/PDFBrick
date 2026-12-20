@@ -1,10 +1,8 @@
-# PDFBrick SEO and AI discovery: handover
-
-*What was built on 2 December 2026 (branch `seo-geo`), how to keep it true, and what to do next.*
+# The website: how it is built and kept true
 
 ## Rules (do not break)
 
-- Every claim must be true of the **released** app (1.0.0, stable release). Facts live in
+- Every claim must be true of the **released** app. Facts live in
   `geo/products/pdfbrick.json`; review them on every release.
 - The website never names or compares other products.
 - Owner authorized cookie-free Cloudflare Web Analytics on public website pages on 3 December 2026. Keep it out of the document editor and Windows app. No other analytics, cookies, advertising pixels or identity collection.
@@ -48,30 +46,12 @@ site/index.html (Questions) ┘                                ─► site/produ
 Each page has its own title, description, canonical, share card and structured data (SoftwareApplication, WebSite,
 FAQPage, BreadcrumbList, ItemList, BlogPosting, TechArticle).
 
-## Next steps (owner)
-
-1. Merge `seo-geo` to `main` when happy; the website publishes from `main`.
-2. **Google Search Console**: add `pdfbrick.com` (DNS check), submit `https://pdfbrick.com/sitemap.xml`, request
-   indexing for the home page, `/tools/` and `/blog/`.
-3. **Bing Webmaster Tools**: import from Search Console or submit the same sitemap.
-4. Run the first AI discovery tests from `geo/discovery-questions.csv` (protocol in `geo/README.md`) and log them in
-   `geo/observations.csv`.
-5. After a few weeks, fill in `geo/weekly-report-template.md` with Search Console data and grow the pages the
-   real queries point to.
-6. WinGet: wait for a stable release; notes in `geo/submissions/winget-readiness-2026-12-02.md`.
-
-## Fixed while writing
-
-- The OCR "how it works" text in `src/tools/learn.ts` said it "works with no internet at all", which is true only for
-  the Windows app. It now says PDFBrick Web downloads a language once, then keeps it (the app and the tool page share
-  this text).
-
 ## On each release
 
 Update `geo/products/pdfbrick.json` (version, status, release URL, reviewed date, any changed limits), then
 `npm run seo` and `npm run seo:check`, and commit the generated files with the release.
 
-## Illustrated lessons connected to SEO — 3 December 2026
+## Illustrated lessons connected to SEO
 
 All 79 `content/how-it-works/*.md` lessons now feed the existing tool-page URLs through `scripts/tool-lessons.mjs`. Pictures and the main question appear first; While it runs, If it fails and Read more use native expandable HTML. The text is present in the initial HTML, without app execution or a bot-only version. No duplicate lesson URL set is created.
 
@@ -79,8 +59,8 @@ Author changes in `tools/how-it-works/` and run `python -X utf8 tools/how-it-wor
 
 The lesson integration adds TechArticle data with citations pinned to the reviewed public tag, matches existing reading-page colours, and links to relevant blog guides. Only materially changed tool pages get the lesson review date; the other sitemap dates stay unchanged. FAQ data still describes the visible questions. The OCR offline answer explicitly explains the browser's first language download.
 
-## Public website analytics connection — 3 December 2026
+## Public website analytics connection
 
 `geo/web-analytics.json` contains the public Cloudflare beacon token for pdfbrick.com (not a secret API credential). `scripts/site-analytics.mjs` injects the approved snippet and narrow script/connect CSP entries into the publish artifact after SEO consistency checks. It covers nested tools/blog pages, skips /app and exact ownership-verification files, and refuses an already instrumented editor. Source pages remain uninstrumented so app packaging and generated-source consistency stay separate. PR checks test idempotence, invalid configuration, CSP, duplicates, nested coverage and editor exclusion.
 
-Cloudflare's property alone does not collect views: this deployment step must run. After owner merge, verify the live snippet/CSP, open a real public page and leave it, and check the dashboard after processing. Do not call zero counts proof of zero visitors before connection is verified. Historical visits cannot be recovered; blocking extensions may exclude some visits. Keep test visits separate when reporting growth.
+Cloudflare's property alone does not collect views: this deployment step must run. After a change, verify the live snippet/CSP, open a real public page and leave it, and check the dashboard after processing. Do not call zero counts proof of zero visitors before connection is verified. Historical visits cannot be recovered; blocking extensions may exclude some visits. Keep test visits separate when reporting growth.

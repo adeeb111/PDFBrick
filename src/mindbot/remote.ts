@@ -28,9 +28,9 @@ export function remoteFrom(src: Sources, o: { hits?: Map<string, { k: number; pa
   let docs: Promise<Doc[]> | undefined;
   const files = () => (docs ??= src.docs().catch(() => [] as Doc[]));
   return {
-    /* (MindBot counts the words of the files handed over itself since d77814d: MINDBOT-BUGS.md MB-32) */
+    /* (MindBot counts the words of the files handed over itself since d77814d: MindBot pilot MB-32) */
     around: async (q, n) => ({ docs: await around(await files(), q, n) }),
-    /* every file, for a question about all of them: the newest up to a fixed budget of words (MINDBOT-BUGS.md MB-15:
+    /* every file, for a question about all of them: the newest up to a fixed budget of words (MindBot pilot MB-15:
        MindBot cannot take what PDFBrick worked out of each file when it was read, so the rest are not handed over) */
     all: async () => { const ds = await files(); return ds.some(d => d.lazy) ? (await (await import('../agent/ask-docs')).newestWords(ds, undefined, ALL_BUDGET)).filter(d => !d.lazy) : ds; },
     size: async () => (await files()).length,

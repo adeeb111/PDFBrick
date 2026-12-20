@@ -1,4 +1,4 @@
-/* Phase 1 of the Ask review (backlog/ask-architecture-review.md): what Ask says about itself, answers you taught it,
+/* Phase 1 of the Ask review: what Ask says about itself, answers you taught it,
    and not asking for the same thing twice.
    - "what's it doing", "what is this", "what am I using": the app's own description, before any search.
    - "When I ask that, say …": an answer, kept as yours (never mixed with what your files say), shown in Memory, used

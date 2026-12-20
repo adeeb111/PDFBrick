@@ -201,6 +201,6 @@ describe('what you ask Ask to keep, and reminders', () => {
     expect(instruction('remind me every Monday to send the timesheet at 9:30', undefined, mdOf)).toMatchObject({ every: { rule: 'dow:1', at: '09:30', what: 'send the timesheet' } });
     expect(instruction('remind me every month on the 1st to pay the rent', undefined, mdOf)).toMatchObject({ every: { rule: 'month:1', at: '09:00' } });
     expect(instruction('remind me every morning to check my sugar', undefined, mdOf)).toMatchObject({ every: { rule: 'day', at: '08:00' } });
-    /* (saying them on their day was the old engine's learner; MindBot keeps reminders now: MINDBOT-BUGS.md MB-26) */
+    /* (saying them on their day was the old engine's learner; MindBot keeps reminders now: MindBot pilot MB-26) */
   });
 });

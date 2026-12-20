@@ -1,6 +1,6 @@
 // MindBot's facts of each file (kind, dates, totals, parties, ids, status), saved beside the file when PDFBrick's index
 // reads it, so a question about every file ("which invoices are unpaid?") is answered from them and only the files the
-// answer uses are read (MINDBOT-BUGS.md MB-15; MindBot's docs/SDK.md, "An app with its own index"). The facts are made
+// answer uses are read (MindBot pilot MB-15; MindBot's docs/SDK.md, "An app with its own index"). The facts are made
 // by MindBot's own savedFacts (mindbot/folder), loaded only while files are read.
 import type { Doc } from '../agent/find';
 import type { Entry } from '../search/store';
