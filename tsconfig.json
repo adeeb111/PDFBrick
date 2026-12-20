@@ -28,6 +28,9 @@
       ],
       "mindbot/folder": [
         "./vendor/mindbot/folder.d.ts"
+      ],
+      "mindbot/door": [
+        "./vendor/mindbot/door.d.ts"
       ]
     }
   },

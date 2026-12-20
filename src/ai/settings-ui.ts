@@ -1,7 +1,9 @@
 /* Settings ▸ Intelligence: how much PDFBrick may use AI. Strict offline (the default), a model on this PC or network,
    or the person's own provider account. What each choice allows is listed beside it, and the parts that never change
-   (no automatic uploads, no telemetry, editing offline) say so. Also: PDFBrick's tools for AI apps on this PC (MCP). */
+   (no automatic uploads, no telemetry, editing offline) say so. Then Agentic AI: what AI agents on this PC (MCP) may do
+   through Ask's MindBot (src/ai/door.ts). */
 import { aiSwitch, askMuted, setAiSwitch, type AiSwitch } from './switch';
+import { doorMode, doorState, setDoor, addDoorFolder, removeDoorFolder, lastAsked, type DoorMode } from './door';
 import { state, refresh } from '../app/state';
 import { esc, toast } from '../app/dom';
 import { t } from '../i18n/i18n';
@@ -15,10 +17,10 @@ const MODES: { id: Prefs['aiMode']; name: () => string; tag: () => string; line:
 ];
 
 const aiSwitchHtml = (): string => {
-  const m = aiSwitch(), pos = (['off', 'ask', 'mcp'] as AiSwitch[]).filter(x => (desktopApp() || x !== 'mcp') && !(askMuted() && x === 'ask'));
-  const name: Record<AiSwitch, string> = { off: t('Off'), ask: t('Ask'), mcp: t('AI apps (MCP)') };
+  const m = aiSwitch(), pos = (['off', 'ask'] as AiSwitch[]).filter(x => !(askMuted() && x === 'ask'));
+  const name: Record<AiSwitch, string> = { off: t('Off'), ask: t('Ask') };
   return `<div class="aiswitch" role="radiogroup" aria-label="${esc(t('AI'))}" style="--n:${pos.length};--at:${pos.indexOf(m)}"><span class="aiknob" aria-hidden="true"></span>${pos.map(x => `<button role="radio" class="press" data-aiswitch="${x}" aria-checked="${x === m}">${esc(name[x])}</button>`).join('')}</div>
-    <p class="hint packs-hint" data-aiswitchsaid>${esc(m === 'off' ? t('All AI is off: Ask, learning from your files, the Writing Assistant and AI apps (MCP).') : m === 'mcp' ? t('AI apps you connect (MCP) can use PDFBrick. Ask and its learning are off.') : t('Ask works offline on this PC. AI apps (MCP) are off.'))}</p>`;
+    <p class="hint packs-hint" data-aiswitchsaid>${esc(m === 'off' ? t('All AI is off: Ask, learning from your files, the Writing Assistant and AI agents.') : t('Ask works offline on this PC.'))}</p>`;
 };
 export function intelligenceHtml(): string {
   const p = state.prefs;
@@ -47,10 +49,25 @@ export function intelligenceHtml(): string {
     <div class="kept airows">${rows.map(([n, h, r]) => `<div class="pack"><div><p class="lbl">${esc(n)}</p><p class="hint">${esc(h)}</p></div>${r}</div>`).join('')}</div>
     <p class="hint ailock"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>${esc(t('Nothing leaves this computer until you see it and press Send. Keys stay in the system keychain.'))}</p>
     ` : ''}
-    ${sw === 'mcp' ? `<h1 class="packs-h">${esc(t('AI apps on this PC (MCP)'))}</h1>
-    <p class="hint packs-hint">${esc(t('Claude Desktop, VS Code and other AI apps can use PDFBrick’s tools on your files, offline. Add this to the app’s MCP settings:'))}</p>
+
+    ${desktopApp() ? agenticHtml() : ''}`;
+}
+
+/* Agentic AI, in Intelligence: what AI agents on this PC may do through Ask's MindBot (door.ts). Off, Look, Act; the folders their tools
+   are kept to; what to copy into the agent's MCP settings. */
+const DOOR: DoorMode[] = ['off', 'look', 'act'];
+function agenticHtml(): string {
+  const m = doorMode(), name: Record<DoorMode, string> = { off: t('Off'), look: t('Look'), act: t('Act') };
+  const said: Record<DoorMode, string> = { off: t('No AI agent can use PDFBrick.'), look: t('Agents can ask and read PDFs. They change nothing.'), act: t('Agents can also run tools that write new files. You allow each one here.') };
+  return `<h1 class="packs-h" id="set-agentic">${esc(t('Agentic AI'))}</h1>
+    <p class="hint packs-hint">${esc(t('AI agents on this PC, such as Claude Desktop or VS Code, can ask PDFBrick. MindBot answers from your files, offline, with the file and page.'))}</p>
+    ${aiSwitch() === 'off' ? `<p class="hint packs-hint">${esc(t('All AI is off. Turn on Ask in Intelligence first.'))}</p>` : `<div class="aiswitch" role="radiogroup" aria-label="${esc(t('Agentic AI'))}" style="--n:3;--at:${DOOR.indexOf(m)}"><span class="aiknob" aria-hidden="true"></span>${DOOR.map(x => `<button role="radio" class="press" data-door="${x}" aria-checked="${x === m}" tabindex="${x === m ? 0 : -1}">${esc(name[x])}</button>`).join('')}</div>`}
+    <p class="hint packs-hint">${esc(said[m])}</p>
+    ${m === 'off' ? '' : `<p class="lbl">${esc(t('Folders agents may use'))}</p><div class="kept" data-doorfolders></div>
+    <div class="row"><button class="secondary press" data-dooradd>${esc(t('Add folder'))}</button></div>
+    <p class="hint packs-hint">${esc(t('Add this to the AI agent’s MCP settings:'))}</p>
     <pre class="aimcp" dir="ltr" data-mcp>…</pre><div class="row"><button class="secondary press" data-mcpcopy>${esc(t('Copy'))}</button></div>
-    <p class="hint packs-hint">${esc(t('This keeps the AI app to your Documents folder. Change the path for another folder.'))}</p>` : ''}`;
+    <p class="hint packs-hint" data-doorlast></p>`}`;
 }
 
 export function wireIntelligence(root: HTMLElement, redraw: () => void) {
@@ -124,12 +141,32 @@ export function wireIntelligence(root: HTMLElement, redraw: () => void) {
     try { const a = await complete('Reply with the single word OK.', 'Test', undefined, undefined, undefined, { lane: 'test' }); if (a === null) { status(''); return; } status(a ? t('It works: the model answered.') : t('The model gave no answer.'), !a); void allowed(); }
     catch (e) { status(String((e as Error).message ?? e), true); }
   });
+  wireAgentic(root, redraw);
+}
+
+function wireAgentic(root: HTMLElement, redraw: () => void) {
+  const bs = [...root.querySelectorAll<HTMLElement>('[data-door]')];
+  bs.forEach((b, i) => {
+    b.addEventListener('click', () => { void setDoor(b.dataset.door as DoorMode).then(redraw, e => toast(String(e), 'bad')); });
+    b.addEventListener('keydown', e => { const step = { ArrowRight: 1, ArrowLeft: -1 }[e.key]; if (!step) return; e.preventDefault(); bs[(i + step + bs.length) % bs.length].click(); });
+  });
   void (async () => {
-    const pre = root.querySelector<HTMLElement>('[data-mcp]'); if (!pre) return;
-    const { invoke } = await import('@tauri-apps/api/core');
-    const exe = await invoke<string>('ai_exe_path').catch(() => 'PDFBrick.exe');
-    const folder = await invoke<string | null>('ai_mcp_folder').catch(() => null) || 'C:\\Work';
-    pre.textContent = JSON.stringify({ mcpServers: { pdfbrick: { command: exe, args: ['mcp', '--folder', folder] } } }, null, 2);
-    root.querySelector('[data-mcpcopy]')?.addEventListener('click', () => { void navigator.clipboard.writeText(pre.textContent ?? '').then(() => toast(t('Copied.')), () => toast(t('The clipboard is not available here.'), 'bad')); });
+    const was = doorMode(), s = await doorState().catch(() => null);
+    if (!s) return;
+    /* (the level kept on disk differs from the one drawn: drawn again) */
+    if (s.mode !== was) { redraw(); return; }
+    const box = root.querySelector<HTMLElement>('[data-doorfolders]'); if (!box) return;
+    const show = (fs: string[]) => {
+      box.innerHTML = fs.map((f, i) => `<div class="pack"><p class="lbl" dir="ltr">${esc(f)}</p><button class="secondary press" data-doorrm="${i}">${esc(t('Remove'))}</button></div>`).join('');
+      box.querySelectorAll<HTMLElement>('[data-doorrm]').forEach(b => b.addEventListener('click', () => { void removeDoorFolder(fs[Number(b.dataset.doorrm)]).then(show, e => toast(String(e), 'bad')); }));
+    };
+    show(s.folders);
+    root.querySelector('[data-dooradd]')?.addEventListener('click', () => { void addDoorFolder().then(show, e => toast(String(e), 'bad')); });
+    const pre = root.querySelector<HTMLElement>('[data-mcp]');
+    if (pre) pre.textContent = JSON.stringify({ mcpServers: { pdfbrick: { command: s.exe || 'PDFBrick.exe', args: ['mcp'] } } }, null, 2);
+    root.querySelector('[data-mcpcopy]')?.addEventListener('click', () => { void navigator.clipboard.writeText(pre?.textContent ?? '').then(() => toast(t('Copied.')), () => toast(t('The clipboard is not available here.'), 'bad')); });
+    const last = root.querySelector<HTMLElement>('[data-doorlast]');
+    const said = () => { if (last) last.textContent = lastAsked.length ? t('Last used by an agent: {what}', { what: lastAsked.slice(0, 3).map(x => `${x.tool} ${new Date(x.at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`).join(' · ') }) : ''; };
+    said(); addEventListener('pdfbrick:door', said);
   })();
 }

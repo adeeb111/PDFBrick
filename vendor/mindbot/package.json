@@ -60,6 +60,10 @@
       "types": "./apps.d.ts",
       "default": "./apps.js"
     },
+    "./door": {
+      "types": "./door.d.ts",
+      "default": "./door.js"
+    },
     "./bots": {
       "types": "./bots.d.ts",
       "default": "./bots.js"

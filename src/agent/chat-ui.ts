@@ -1,7 +1,7 @@
 // Ask PDFBrick, the window: a thread of messages like a phone's, your messages on the right and PDFBrick's on the left.
 // Answers carry the file and page they came from (press one to open it there); a request to do something comes back
 // as a flow card with Run and Change it; what is not in your files is said plainly.
-import { askOn, askMuted, aiSwitch } from '../ai/switch';
+import { askOn, askMuted } from '../ai/switch';
 import { esc, toast } from '../app/dom';
 import { state, refresh, onRefresh } from '../app/state';
 import { en, enN } from './en';
@@ -294,6 +294,22 @@ async function readFor(path: string): Promise<Uint8Array> {
 /** The files a question may be about besides the one open now: those in the app's other tabs, then the indexed ones
  *  (a question about a file open in a tab behind is answered from it, without adding its folder). */
 const askDocs = async () => [...await openTabDocs().catch(() => []), ...await indexDocs()];
+/** A question from an AI agent (Settings ▸ Agentic AI, src/ai/door.ts): MindBot answers it from the files Ask reads
+ *  that are inside the folders chosen for agents (none in other tabs, none elsewhere), with nothing open and no model. */
+export async function agentAsk(question: string, folders: string[]): Promise<Reply> {
+  const key = (p: string) => p.replace(/\\/g, '/').replace(/\/+$/, '').toLowerCase(), roots = folders.map(f => `${key(f)}/`);
+  const inside = (p?: string) => !!p && roots.some(r => key(p).startsWith(r));
+  const steps: string[] = [], { meaning } = await import('./meaning');
+  const docs = async () => (await indexDocs()).filter(d => inside(d.path));
+  const books = async (text: string) => (await booksFor(text)).filter(b => inside(b.path));
+  const read = async (path: string) => { if (!inside(path)) throw new Error('That file is not in a folder agents may use.'); return readFor(path); };
+  /* (still reading only while one of the agents' folders is read, or one inside or around them) */
+  const reading = () => { const p = foldersNow?.indexProgress() ?? null, f = p && 'folder' in p && p.folder ? `${key(String(p.folder))}/` : ''; return p && (!f || roots.some(r => f.startsWith(r) || r.startsWith(f))) ? p : null; };
+  const src = { why: steps, docs, attached: [], model: false, preparing: reading, meaning: await meaning(), packs: async () => (await import('./packs')).packDocs(), app: async () => (await import('./app-knows')).appKnows(), books, read, pdfText, tools: toolsFor } as Sources;
+  const got = await (await import('../mindbot/client')).answerWith(question, src);
+  if ('reply' in got) return got.reply;
+  throw new Error(got.error);
+}
 /** The pages of an attached PDF as text. */
 const pdfText = async (bytes: Uint8Array): Promise<string[]> => {
   const { pdfUnits } = await import('../search/folders'), out: string[] = [];
@@ -434,7 +450,7 @@ function switchedOff(): boolean {
   if (askOn()) return false;
   /* Ask is muted for now: nothing to turn on, so no line */
   if (askMuted()) return true;
-  void import('../app/dom').then(m => m.toast(aiSwitch() === 'mcp' ? 'Ask is off while AI apps (MCP) are on. Change it in Settings, Intelligence.' : 'AI is off. Turn it on in Settings, Intelligence.'));
+  void import('../app/dom').then(m => m.toast('AI is off. Turn it on in Settings, Intelligence.'));
   return true;
 }
 export function toggleChat(o: { keyboard?: boolean } = {}) {

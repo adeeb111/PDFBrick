@@ -6263,7 +6263,6 @@
   },
   "A key is saved in the system keychain.": "系统钥匙串中已保存密钥。",
   "A model on this PC or your network, such as Ollama or LM Studio.": "本机或你所在网络上的模型，例如 Ollama 或 LM Studio。",
-  "AI apps on this PC (MCP)": "本机上的 AI 应用 (MCP)",
   "API key": "API 密钥",
   "Address": "地址",
   "Always offline": "始终离线",
@@ -6274,7 +6273,6 @@
   "Check grammar": "检查语法",
   "Choose a model in Settings ▸ Intelligence first.": "请先在“设置 ▸ 智能”中选择模型。",
   "Choose how much PDFBrick may use AI. Editing always works offline.": "选择 PDFBrick 可在多大程度上使用 AI。编辑始终离线进行。",
-  "Claude Desktop, VS Code and other AI apps can use PDFBrick’s tools on your files, offline. Add this to the app’s MCP settings:": "Claude Desktop、VS Code 等 AI 应用可在离线状态下用 PDFBrick 的工具处理你的文件。将以下内容加入该应用的 MCP 设置：",
   "Click into the text first, or select some.": "请先点击文本或选择一部分。",
   "Connected": "联网",
   "Continue writing": "续写",
@@ -8622,10 +8620,6 @@
   "Use the default": "使用默认值",
   "Your usual": "你的常用选择",
   "Forget": "忘记",
-  "AI apps (MCP)": "AI 应用 (MCP)",
-  "AI apps you connect (MCP) can use PDFBrick. Ask and its learning are off.": "你连接的 AI 应用 (MCP) 可以使用 PDFBrick。Ask 及其学习已关闭。",
-  "All AI is off: Ask, learning from your files, the Writing Assistant and AI apps (MCP).": "所有 AI 均已关闭：Ask、从你的文件中学习、写作助手和 AI 应用 (MCP)。",
-  "Ask works offline on this PC. AI apps (MCP) are off.": "Ask 在这台电脑上离线运行。AI 应用 (MCP) 已关闭。",
   "Boxes and links": "方框和连线",
   "Diagram from text": "从文本生成图表",
   "Diagram from this document": "从此文档生成图表",
@@ -9160,7 +9154,6 @@
   "{n} test fails.|{n} tests fail.": {
     "other": "{n} 项测试未通过。"
   },
-  "This keeps the AI app to your Documents folder. Change the path for another folder.": "这会将 AI 应用限制在您的“文档”文件夹内。更改路径可使用其他文件夹。",
   "{n} of {m} pages compared.": "已比对 {m} 页中的 {n} 页。",
   "parts that could not be compared": "无法比对的部分",
   "Use {value} instead": "改用 {value}",
@@ -9185,5 +9178,18 @@
   "{n} recovered copy could not be read just now. It is still offered: try again.|{n} recovered copies could not be read just now. They are still offered: try again.": {
     "other": "{n} 个恢复的副本暂时无法读取。它们仍会提供：请重试。"
   },
-  "This is the only page of the website, so it stays online. Add another page first.": "这是网站唯一的页面，因此会保持在线。请先添加另一个页面。"
+  "This is the only page of the website, so it stays online. Add another page first.": "这是网站唯一的页面，因此会保持在线。请先添加另一个页面。",
+  "AI agents on this PC, such as Claude Desktop or VS Code, can ask PDFBrick. MindBot answers from your files, offline, with the file and page.": "这台电脑上的 AI 智能体（如 Claude Desktop 或 VS Code）可以向 PDFBrick 提问。MindBot 离线根据你的文件作答，并注明文件和页码。",
+  "Act": "操作",
+  "Add this to the AI agent’s MCP settings:": "将以下内容添加到 AI 智能体的 MCP 设置中：",
+  "Agentic AI": "智能体 AI",
+  "Agents can also run tools that write new files. You allow each one here.": "智能体还可以运行会写入新文件的工具。每一次都由你在这里允许。",
+  "Agents can ask and read PDFs. They change nothing.": "智能体可以提问和读取 PDF，不会更改任何内容。",
+  "All AI is off: Ask, learning from your files, the Writing Assistant and AI agents.": "所有 AI 已关闭：提问、从你的文件学习、写作助手和 AI 智能体。",
+  "An AI agent wants to run {tool}.": "一个 AI 智能体想要运行 {tool}。",
+  "Ask works offline on this PC.": "提问在这台电脑上离线运行。",
+  "Folders agents may use": "智能体可以使用的文件夹",
+  "Last used by an agent: {what}": "智能体最近使用：{what}",
+  "No AI agent can use PDFBrick.": "任何 AI 智能体都不能使用 PDFBrick。",
+  "All AI is off. Turn on Ask in Intelligence first.": "所有 AI 已关闭。请先在“智能”中打开提问。"
 }

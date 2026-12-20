@@ -79,6 +79,8 @@ async function startApp() {
   /* Ask learns from your indexed files while the app is open, in quiet moments, and says your reminders at their time */
   /* (the AI switch first: off, or on AI apps, the learner starts but does nothing; ai/switch.ts) */
   void import('./ai/switch').then(s => s.loadAiSwitch()).finally(() => void import('./agent/learner').then(m => m.startLearner()));
+  /* the door for AI agents (Settings ▸ Agentic AI): listens for the relay's lines; answers nothing while it is off */
+  void import('./ai/door').then(d => d.startDoor());
   // Tab stays inside an open dialog, so keyboard focus never wanders onto the page behind it
   document.addEventListener('keydown', e => {
     if (e.key !== 'Tab') return;

@@ -203,7 +203,8 @@ export async function addFolders(keys: string[]): Promise<string[]> {
 export async function removeFolder(path: string) { await invoke('remove_search_folder', { path }); await dropFolder(path); indexChanged(); }
 let updating: Promise<void> | null = null;
 /* how far a reading of the folders is, for Ask's "still reading" (null when none runs) */
-let progress: { done: number; total: number } | null = null;
+/* (folder: the one being read, so an AI agent kept to other folders is not told to wait for it: src/ai/door.ts) */
+let progress: { done: number; total: number; folder?: string } | null = null;
 /** How far the reading of your folders is now, or null when the index is ready. */
 export const indexProgress = () => (updating ? progress ?? { done: 0, total: 0 } : null);
 /** A day: what recheckMs counts in. One reading serves everyone: Your files, the search and Ask all join the reading
@@ -416,7 +417,7 @@ async function update(status: (s: string) => void, asked: () => boolean, full = 
       let done = files.length - todo.length;
       for (const [i, f] of todo.entries()) {
         if (stop()) return;
-        progress = { done: i, total: todo.length };
+        progress = { done: i, total: todo.length, folder };
         await calm();
         if (removedFolders.has(folder)) break;
         done++;

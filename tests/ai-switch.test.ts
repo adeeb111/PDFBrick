@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
-// The AI switch: Off stops Ask, its learning and the Writing Assistant; AI apps (MCP) stops Ask too; Ask turns it on.
+// The AI switch: Off stops Ask, its learning, the Writing Assistant and AI agents; Ask turns it on. AI agents ask
+// through Ask's MindBot (Settings ▸ Agentic AI), so "mcp", kept by an older PDFBrick, reads as Ask.
 import { it, expect, beforeEach, vi } from 'vitest';
 vi.mock('../src/app/state', () => ({ renderer: {}, state: { activeDoc: null, workspace: 'home', prefs: {}, search: {} }, controller: { list: () => [], current: () => ({ bytes: new Uint8Array() }), get: () => ({}) }, refresh: () => {}, onRefresh: () => {} }));
 const toast = vi.fn();
@@ -27,12 +28,8 @@ it('Off: Ask does not open, a line says where to turn it on, and the choice is k
   expect(localStorage.getItem('pdfbrick.ai.switch')).toBe('off');
 });
 
-it('AI apps (MCP): Ask is off too, and says why', async () => {
-  const seen: string[] = [];
-  addEventListener('pdfbrick:ai-switch', e => seen.push((e as CustomEvent).detail));
-  await S.setAiSwitch('mcp');
-  C.openChat();
-  await new Promise(r => setTimeout(r, 20));
-  expect(toast).toHaveBeenCalledWith(expect.stringMatching(/Ask is off while AI apps \(MCP\) are on/));
-  expect(seen).toContain('mcp');
+it('"mcp", kept by an older PDFBrick, is read as Ask: agents now ask through it', async () => {
+  localStorage.setItem('pdfbrick.ai.switch', 'mcp');
+  expect(await S.loadAiSwitch()).toBe('ask');
+  expect(S.askOn()).toBe(true);
 });

@@ -22,6 +22,9 @@ trash = "5"
 # tells one saved AI key from another (ai.rs)
 sha2 = "0.10"
 dirs = "7"
+# the door for AI agents (door.rs): its local pipe, and the secret its name is made from
+tokio = { version = "1", features = ["net", "io-util", "io-std", "rt", "sync", "time", "macros"] }
+getrandom = "0.2"
 
 [target.'cfg(windows)'.dependencies]
 winreg = "0.55"
