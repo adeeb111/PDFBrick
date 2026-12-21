@@ -17,11 +17,13 @@ export async function run(ctx: ToolContext) {
   const bytes = ctx.controller.current(ctx.docId).bytes, index = ctx.currentPage;
   const [{ PDFDocument }, C, { charRunsOf }] = await Promise.all([import('pdf-lib'), import('../../inspect/chart-data'), import('../../engine/text-chars')]);
   const doc = await PDFDocument.load(bytes, { updateMetadata: false, ignoreEncryption: true });
-  const page = doc.getPage(index), { width: w, height: h } = page.getSize();
+  /* the page as it shows (its crop box): the words are read from its corner, the shapes are in the page's own space */
+  const page = doc.getPage(index), { x: cx, y: cy, width: w, height: h } = page.getCropBox();
   const { shapes, forms } = await C.shapesOfPage(doc, page);
-  /* the words in the shapes' space: points up from the page's bottom (the reader gives them from the top) */
+  /* the words in the shapes' space: points up from the page's bottom (the reader gives them from the top left of the
+     shown box, which on a cropped page is not the page's 0,0) */
   const runs = (await charRunsOf(`chart:${ctx.docId}:${bytes.length}`, bytes, index)) ?? [];
-  const words = runs.filter(r => r.text.trim()).map(r => ({ text: r.text.trim(), x: r.rect.origin.x, y: h - r.rect.origin.y - r.rect.size.height, w: r.rect.size.width, h: r.rect.size.height }));
+  const words = runs.filter(r => r.text.trim()).map(r => ({ text: r.text.trim(), x: cx + r.rect.origin.x, y: cy + h - r.rect.origin.y - r.rect.size.height, w: r.rect.size.width, h: r.rect.size.height }));
   const r = C.readChart(shapes, words, { w, h }, forms);
   if (!r.ok) { ctx.toast(why(r.why), 'bad'); return; }
   const fmt = (v: number | null) => (v === null ? '' : v.toLocaleString(undefined, { maximumFractionDigits: 6 }));

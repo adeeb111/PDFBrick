@@ -281,6 +281,15 @@ card('tables-to-excel', 'Tables to Excel', 'How does a table in a PDF become cel
   [PDFIUM_BG, NEWFILE], [('"No text was found"', 'It is a scan: run OCR first.')],
   [('Same engine', 'This is PDF to Excel under another name: text that starts at the same places line after line is a table.')])
 
+card('chart-data', 'Chart to table', 'Can a chart in a PDF give back its numbers?',
+  report([('Q1', '40'), ('Q2', '55'), ('Q3', '72')], 'Read from the bars'), 'Bar heights against the axis numbers become rows.',
+  ['Find bars\nor lines', 'Read the\naxis numbers', 'One row\na category', 'Copy or\nsave CSV'], ['optimize/chart-data.ts', 'src/inspect/chart-data.ts'], 'Experimental: each value is an estimate.',
+  [('bg', 'Only reads the page in view; nothing in the file changes.'), ('check', 'The table says how far each value may be off.')],
+  [('"No bar or line chart"', 'The chart is a picture (a scan or screenshot), which has no shapes to read.'),
+   ('"Stacked chart"', 'Stacked bars are not read yet: their parts cannot be told apart reliably.')],
+  [('From the drawing', 'A chart made in Excel or PowerPoint and saved as PDF keeps its bars and lines as shapes. Their sizes, measured against the numbers on the value axis, give each value.'),
+   ('An estimate', 'A value is only as exact as the drawing, so the table says how far off it may be. With no axis numbers, each value is a share of the tallest.')])
+
 card('extract-images', 'Extract images', 'Are the pictures in a PDF the originals?',
   convert('PDF', 'find each\npicture', 'JPG', '', 'its own pixels', 'JPEG or PNG', 'pages', 'doc'), 'Each picture saved at its own resolution.',
   ['Find\npictures', 'Read their\npixels', 'Save in\na zip'], ['optimize/extract-images.ts'], 'Cut-out logos keep their see-through parts.',

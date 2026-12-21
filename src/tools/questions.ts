@@ -7,7 +7,7 @@ export const QUESTIONS: { q: string; tools: string[] }[] = [
   { get q() { return t('The pages are in the wrong order, sideways or not needed'); }, tools: ['organize', 'rotate', 'reverse', 'remove-pages', 'remove-blank', 'remove-duplicates', 'add-blank', 'scale-pages', 'auto-crop'] },
   { get q() { return t('I need to add notes, stamps, page numbers or bookmarks'); }, tools: ['annotate', 'stamp', 'watermark', 'page-numbers', 'header-footer', 'page-labels', 'bookmarks', 'toc', 'bates', 'qr', 'add-picture', 'overlay', 'crop'] },
   { get q() { return t('I have a form to fill in, or need to make one'); }, tools: ['form-studio', 'fill-form', 'form-data', 'make-fillable', 'fill-many', 'compare-forms', 'sign', 'flatten-forms'] },
-  { get q() { return t('I need it as Word, Excel, PowerPoint or pictures'); }, tools: ['pdf-to-word', 'pdf-to-excel', 'tables-to-excel', 'pdf-to-ppt', 'pdf-to-images', 'pdf-to-markdown'] },
+  { get q() { return t('I need it as Word, Excel, PowerPoint or pictures'); }, tools: ['pdf-to-word', 'pdf-to-excel', 'tables-to-excel', 'chart-data', 'pdf-to-ppt', 'pdf-to-images', 'pdf-to-markdown'] },
   { get q() { return t('I have Word, PowerPoint, pictures or a web page and need a PDF'); }, tools: ['office-to-pdf', 'images-to-pdf', 'html-to-pdf', 'text-to-pdf'] },
   { get q() { return t('It is a scan or a photo of paper'); }, tools: ['ocr', 'clean-scans', 'collate', 'divide-pages', 'paper-to-data', 'remove-blank'] },
   { get q() { return t('I need screenshots, or a how-to with steps'); }, tools: ['screenshots'] },
