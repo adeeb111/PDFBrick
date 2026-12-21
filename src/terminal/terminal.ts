@@ -13,7 +13,7 @@ import { isEmpty } from '../draw/model';
 import { findTools, toolById } from '../tools/registry';
 import { parseSed, regexMatches, commonStart } from './parse';
 import { replaceInPage } from '../text/replace';
-import { Shell, BUILTINS, ShError, shellEscape, shellUnescape, type Io, type AppCmd, type Places } from './sh';
+import { Shell, BUILTINS, ShError, shellEscape, shellUnescape, type Io, type AppCmd, type Places, type CmdSpec, type CmdInput, type Def } from './sh';
 import './builtins';
 import './basics';
 import { Folders, type OpenFiles, type Mounted } from './vfs';
@@ -21,6 +21,7 @@ import { mounts, mountNamed, listMount, readMount, writeMount, splitMount } from
 import { registerToolCommands, flagsFor } from './toolcmds';
 import { registerAppCommands } from './appcmds';
 import { registerFileCommands, READ_AS_TEXT, officeText } from './filecmds';
+import { registerDevCommands } from './devcmds';
 import { pageTextRead } from '../text/page-text';
 
 const HKEY = 'pdfbrick.terminal.history', FKEY = 'pdfbrick.terminal.home', LKEY = 'pdfbrick.terminal.layout';
@@ -126,10 +127,10 @@ const pagesOf = (spec: string | undefined, id: string) => {
 };
 /** The Terminal's own commands. `window`: it works on the person's window (the file in view, the open files, a
  *  workspace, an editor), so a shell with no window (an AI agent's) does not have it. */
-type Cmd = { cmd: AppCmd; help: string; usage: string; window?: boolean };
+type Cmd = { cmd: AppCmd; help: string; usage: string } & CmdSpec;
 const app: Record<string, Cmd> = {};
-const def = (name: string, usage: string, help: string, cmd: AppCmd, window?: boolean) => { app[name] = { cmd, usage, help, ...(window ? { window } : {}) }; };
-const inWindow = (name: string, usage: string, help: string, cmd: AppCmd) => def(name, usage, help, cmd, true);
+const def: Def = (name, usage, help, cmd, o) => { app[name] = { cmd, usage, help, ...(typeof o === 'boolean' ? (o ? { window: true } : {}) : o ?? {}) }; };
+const inWindow = (name: string, usage: string, help: string, cmd: AppCmd, o?: CmdSpec) => def(name, usage, help, cmd, { ...o, window: true });
 
 inWindow('open', 'open [name | /mnt/FOLDER/file] [--page N]', 'Shows an open file, opens a file from a mounted folder (at a page), or chooses files to open.', async (a, io, sh) => {
   const pg = a.findIndex(x => x === '--page' || x.startsWith('--page=')), page = pg < 0 ? undefined : Number(a[pg].includes('=') ? a[pg].slice(7) : a[pg + 1]);
@@ -204,7 +205,7 @@ inWindow('delete', 'delete pages', 'Removes pages from the file in view (undo br
   await controller.apply(id, deletePages(p)); io.out(`removed ${plural(p.length, 'page')}; undo brings them back\n`); return 0;
 });
 inWindow('extract', 'extract pages [-o name.pdf]', 'Copies pages into a new file (it opens as a tab).', async (a, io) => {
-  const id = active(), p = pagesOf(a[0], id), o = a.indexOf('-o');
+  const id = active(), p = pagesOf(a[0], id), o = a.findIndex(x => x === '-o' || x === '--out');
   if (o >= 0 && !a[o + 1]) throw new ShError('-o needs a name for the new file');
   const name = o >= 0 ? a[o + 1] : `${controller.get(id).name.replace(/\.pdf$/i, '')} pages ${a[0]}.pdf`;
   await settled(id);
@@ -214,7 +215,7 @@ inWindow('extract', 'extract pages [-o name.pdf]', 'Copies pages into a new file
 });
 inWindow('reverse', 'reverse', 'Puts the pages of the file in view in the opposite order.', async (_a, io) => { const id = active(); noDrawings(id, 'reversing'); await controller.apply(id, reverse(controller.current(id).pageCount)); io.out('reversed the page order\n'); return 0; });
 inWindow('merge', 'merge files -o name.pdf', 'Combines open files (names can use * and ?) into a new file.', async (a, io, sh) => {
-  const o = a.indexOf('-o'), name = o >= 0 ? a[o + 1] : '', words = a.filter((_, i) => i !== o && i !== o + 1);
+  const o = a.findIndex(x => x === '-o' || x === '--out'), name = o >= 0 ? a[o + 1] : '', words = a.filter((_, i) => i !== o && i !== o + 1);
   if (!name) throw new ShError('name the new file with -o, for example merge *.pdf -o all.pdf');
   if (!words.length) throw new ShError('say which open files to combine, for example merge *.pdf -o all.pdf');
   const ids = docsNamed(words, sh);
@@ -354,6 +355,7 @@ inWindow('seddoc', '', '', async (a, io) => {
 registerToolCommands(def, name => name in app, fileNames, () => state.activeDoc);
 registerAppCommands(inWindow, active);
 registerFileCommands(def);
+registerDevCommands(def);
 /* (two tools by the names people use for them: Annotate's highlight of words, and Fill forms from a spreadsheet) */
 def('highlight', 'highlight FILE --text WORDS | --pattern email|phone|… [--color yellow|green|pink|blue] [--note TEXT] [--pages 1-3] [-o WHERE]', 'Highlights every place the words (or a pattern) are on the pages: real highlight annotations every PDF reader shows (Annotate, without its window).', (a, io, sh) => app.run.cmd(['annotate', ...a], io, sh));
 def('fill', 'fill FORM.pdf --data SHEET.xlsx|csv [--map field=column …] [--one-per-row] [--lock] [-o WHERE]', 'Fills a form for every row of a sheet (Fill forms from a spreadsheet): columns named as the fields fill them, --map field=column for the others; one PDF with every row, or one a row; says which fields and columns did not match.', (a, io, sh) => {
@@ -680,9 +682,32 @@ export async function runLine(line: string): Promise<{ code: number; out: string
 
 /** One command of the shell as data, MindBot's ShellTool (Host.catalog, the door's shell): what Ask's Do and Auto, and
  *  an agent's investigate, plan with. */
-export interface CatalogEntry { name: string; group?: string; what: string; inputs?: { name: string; type: 'text' | 'number' | 'bool' | 'file' | 'files' | 'folder' | 'choice'; required?: boolean; positional?: boolean; choices?: string[]; what?: string; secret?: boolean }[]; needs: 'look' | 'traffic' | 'act'; time_s?: number; outputs?: string[]; related?: string[] }
-/* the Terminal's own commands that are features (not the text tools, not the editor's keys), and what each needs */
-const FEATURES: Record<string, 'look' | 'act'> = { highlight: 'act', fill: 'act', info: 'look', pages: 'look', text: 'look', compare: 'look', versions: 'look', check: 'look', search: 'look', status: 'look', ask: 'look', preflight: 'look', fonts: 'look', size: 'look', detective: 'look', order: 'act', open: 'look', go: 'look', inspect: 'look', draw: 'look', studio: 'look', new: 'act', present: 'look', index: 'act', config: 'act', save: 'act', undo: 'act', redo: 'act' };
+export interface CatalogEntry { name: string; group?: string; what: string; inputs?: CmdInput[]; needs: 'look' | 'traffic' | 'act'; time_s?: number; outputs?: string[]; related?: string[] }
+/* what the Terminal's older feature commands need (a command made since says it in its own def, CmdSpec.needs); the
+   test terminal-catalog checks that every command with help is in the catalog or named in NOT_FEATURES */
+const FEATURES: Record<string, 'look' | 'act'> = { highlight: 'act', fill: 'act', info: 'look', pages: 'look', text: 'look', compare: 'look', versions: 'look', check: 'look', search: 'look', status: 'look', ask: 'look', preflight: 'look', fonts: 'look', size: 'look', detective: 'look', order: 'act', open: 'look', go: 'look', inspect: 'look', draw: 'look', studio: 'look', new: 'act', present: 'look', index: 'act', config: 'act', save: 'act', undo: 'act', redo: 'act', rotate: 'act', delete: 'act', extract: 'act', reverse: 'act', merge: 'act', hash: 'look', flow: 'act', found: 'look', fuse: 'act', doctests: 'look' };
+/** The Terminal's commands with help that are not features for Ask or agents: the shell's own (help, clear, the editor,
+ *  regex), the folders the person mounts, and the runners whose tools are in the catalog one by one (run, tools). */
+export const NOT_FEATURES = new Set(['story', 'record', 'sketch', 'trace', 'regex', 'clear', 'less', 'edit', 'nano', 'vi', 'mount', 'umount', 'run', 'tools', 'jobs', 'tool', 'history', 'man', 'help']);
+/** Each command with help: its name, whether it is a feature in the catalog (by what it needs) and whether it needs the window. */
+export const commandList = () => Object.entries(app).filter(([, c]) => c.help).map(([name, c]) => ({ name, needs: c.needs ?? FEATURES[name], window: !!c.window }));
+/** Typed inputs of older commands whose usage line does not say them well (pages are pages, not a number; one of two
+ *  ways; a positional order). A command made since gives its own (CmdSpec.inputs). */
+const TYPED: Record<string, CmdInput[]> = {
+  rotate: [{ name: 'pages', type: 'pages', positional: true, required: true, what: 'the pages to turn, like 2-5' }, { name: 'angle', type: 'choice', positional: true, required: true, choices: ['90', '180', '270'], what: 'degrees clockwise' }],
+  delete: [{ name: 'pages', type: 'pages', positional: true, required: true, what: 'the pages to take out of the file in view' }],
+  extract: [{ name: 'pages', type: 'pages', positional: true, required: true, what: 'the pages to copy into a new file, like 2-5' }, { name: 'out', type: 'text', what: 'the new file\'s name' }],
+  merge: [{ name: 'files', type: 'files', positional: true, required: true, what: 'the open files to combine, in order' }, { name: 'out', type: 'text', required: true, what: 'the new file\'s name' }],
+  hash: [{ name: 'files', type: 'files', positional: true, what: 'open files (none: the one in view)' }],
+  flow: [{ name: 'workflow', type: 'text', positional: true, required: true, what: 'a Workflow Studio workflow by its name, or a .flow.json file' }, { name: 'files', type: 'files', positional: true }, { name: 'out', type: 'text', what: 'where the results go: /mnt/FOLDER/' }, { name: 'dry-run', type: 'bool' }, { name: 'json', type: 'bool' }],
+  text: [{ name: 'file', type: 'file', positional: true, required: true }, { name: 'pages', type: 'pages', what: 'pages to read, like 2-5 or 1,3' }, { name: 'from', type: 'number', what: 'the character to go on from' }, { name: 'max', type: 'number', what: 'characters at most' }],
+  highlight: [{ name: 'files', type: 'files', positional: true, required: true }, { name: 'text', type: 'text', what: 'the words to highlight (or pattern)' }, { name: 'pattern', type: 'choice', choices: ['email', 'phone', 'ipv4', 'ipv6', 'mac', 'card', 'imsi'], what: 'a kind of text to highlight (or text)' }, { name: 'color', type: 'choice', choices: ['yellow', 'green', 'pink', 'blue'] }, { name: 'note', type: 'text' }, { name: 'pages', type: 'pages' }, { name: 'out', type: 'text', what: 'where the result goes: /mnt/FOLDER/ or a name' }],
+  order: [{ name: 'file', type: 'file', positional: true, required: true }, { name: 'order', type: 'pages', positional: true, required: true, what: 'every page once in the new order, like 3,1,2,4-6' }, { name: 'out', type: 'text', what: 'where the result goes' }],
+  open: [{ name: 'file', type: 'file', positional: true, what: 'an open file by name, or /mnt/FOLDER/file' }, { name: 'page', type: 'number', what: 'the page to show' }],
+  search: [{ name: 'words', type: 'text', positional: true, what: 'words in the file names' }, { name: 'from', type: 'text', what: 'who the files are from (the sender)' }, { name: 'kind', type: 'choice', choices: ['invoice', 'receipt', 'statement', 'contract', 'paper', 'report', 'manual', 'book', 'letter', 'form', 'resume', 'slides', 'sheet', 'picture'], what: 'the kind of document' }, { name: 'type', type: 'text', what: 'a file type, like pdf' }, { name: 'limit', type: 'number' }],
+  compare: [{ name: 'old', type: 'file', positional: true, required: true }, { name: 'new', type: 'file', positional: true, required: true }, { name: 'most', type: 'number', what: 'changes at most' }],
+  fill: [{ name: 'form', type: 'file', positional: true, required: true, what: 'the PDF form' }, { name: 'data', type: 'file', required: true, what: 'the sheet (xlsx or csv), a row a form' }, { name: 'map', type: 'text', what: 'field=column, for a field named otherwise' }, { name: 'one-per-row', type: 'bool' }, { name: 'lock', type: 'bool' }, { name: 'out', type: 'text' }],
+};
 /** A usage line read as inputs: --name value (a choice when it lists a|b), --flag (bool), FILE / FILES… / words. */
 function inputsOf(usage: string): NonNullable<CatalogEntry['inputs']> {
   const out: NonNullable<CatalogEntry['inputs']> = [], words = usage.split(/\s+/).slice(1);
@@ -726,21 +751,29 @@ const toolsNow = () => {
 const catalogs: ({ at: number; list: Promise<CatalogEntry[]> } | null)[] = [null, null];
 async function makeCatalog(o: { window: boolean }): Promise<CatalogEntry[]> {
   const choices = o.window ? await configChoices() : {};
-  const tools = (await toolsNow()) as { id: string; label: string; group?: string; what?: string; needs: string; output?: string[]; settings: { flag: string; label: string; kind: string; choices?: { value: string }[]; secret?: boolean }[] | null }[];
+  const tools = (await toolsNow()) as { id: string; label: string; group?: string; what?: string; needs: string; needsPdf?: boolean; output?: string[]; settings: { flag: string; label: string; kind: string; choices?: { value: string }[]; secret?: boolean }[] | null }[];
   const out: CatalogEntry[] = [];
   /* (a tool whose settings could not be read, settings null, is still in the catalog, with only its files) */
+  /* (a setting's kind as an input's type: pages are pages, a file is a file) */
+  const typeOf = (k: string): CmdInput['type'] => k === 'check' ? 'bool' : k === 'number' || k === 'range' ? 'number' : k === 'pages' ? 'pages' : k === 'file' ? 'file' : k === 'folder' ? 'folder' : 'text';
   for (const x of tools) {
     if (x.needs === 'window' && !o.window) continue;
-    out.push({ name: x.id, group: x.group, what: `${x.label}: ${x.what ?? ''}`.trim(), needs: x.needs === 'act' ? 'act' : 'look', outputs: x.output,
-      inputs: [{ name: 'files', type: 'files', positional: true, required: true }, ...(x.settings ?? []).map(s => ({ name: s.flag.replace(/^--/, ''), what: s.label, ...(s.secret ? { secret: true } : {}), ...(s.choices?.length ? { type: 'choice' as const, choices: s.choices.map(c => c.value).filter(Boolean) } : { type: s.kind === 'check' ? 'bool' as const : s.kind === 'number' ? 'number' as const : 'text' as const }) }))] });
+    const acts = x.needs === 'act';
+    out.push({ name: x.id, group: x.group, what: `${x.label}: ${x.what ?? ''}`.trim(), needs: acts ? 'act' : 'look', outputs: x.output,
+      inputs: [{ name: 'files', type: 'files', positional: true, required: x.needsPdf !== false }, ...(x.settings ?? []).map(s => ({ name: s.flag.replace(/^--/, ''), what: s.label, ...(s.secret ? { secret: true } : {}), ...(s.choices?.length ? { type: 'choice' as const, choices: s.choices.map(c => c.value).filter(Boolean) } : { type: typeOf(s.kind) }) })),
+        /* (the runner's own: where the result goes, a second file, a run that writes nothing, and its data as JSON) */
+        ...(acts ? [{ name: 'out', type: 'text' as const, what: 'where the result goes: /mnt/FOLDER/, or a name beside the first file' }, { name: 'dry-run', type: 'bool' as const, what: 'say what it would make, write nothing' }] : []),
+        { name: 'with', type: 'files', what: 'a second file the tool takes (a logo, a sheet, a PDF to add)' }, { name: 'json', type: 'bool', what: 'one line of JSON a file: ok, changed, wrote, messages, warnings' }] });
   }
-  for (const [name, needs] of Object.entries(FEATURES)) {
+  const own = Object.entries(app).filter(([n, c]) => c.needs || FEATURES[n]).map(([n, c]) => [n, c.needs ?? FEATURES[n]] as const);
+  for (const [name, needs] of own) {
     const c = app[name];
     if (!c || (c.window && !o.window) || out.some(x => x.name === name)) continue;
-    const inputs = inputsOf(c.usage);
+    const inputs = [...(c.inputs ?? TYPED[name] ?? inputsOf(c.usage))];
     /* (config's choices, one a setting: "turn on dark mode" plans config set theme dark) */
     if (name === 'config') inputs.splice(0, inputs.length, { name: 'what', type: 'choice', positional: true, required: true, choices: ['set'] }, { name: 'name', type: 'choice', positional: true, required: true, choices: Object.keys(choices) }, { name: 'value', type: 'text', positional: true, required: true, choices: Object.entries(choices).map(([k, v]) => `${k}=${v.join('|')}`) });
-    out.push({ name, group: 'shell', what: c.help, needs, inputs, ...(c.usage.includes('--json') ? { outputs: ['data'] } : {}) });
+    if (c.usage.includes('--json') && !inputs.some(i => i.name === 'json')) inputs.push({ name: 'json', type: 'bool', what: 'the answer as JSON data' });
+    out.push({ name, group: 'shell', what: c.help, needs, inputs, ...(c.outputs ? { outputs: c.outputs } : c.usage.includes('--json') ? { outputs: ['data'] } : {}), ...(c.related ? { related: c.related } : {}), ...(c.time_s ? { time_s: c.time_s } : {}) });
   }
   for (const e of out) for (const i of e.inputs ?? []) if (i.secret) secretFlags.add(i.name.toLowerCase());
   return out;

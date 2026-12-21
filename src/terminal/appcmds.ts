@@ -3,9 +3,9 @@
 // does, so everything in the app can be done from the keyboard here as well.
 import { state, controller, refresh } from '../app/state';
 import { drawings } from '../draw/store';
-import { ShError, type AppCmd } from './sh';
+import { ShError, type AppCmd, type CmdSpec } from './sh';
 
-type Def = (name: string, usage: string, help: string, cmd: AppCmd) => void;
+type Def = (name: string, usage: string, help: string, cmd: AppCmd, o?: CmdSpec) => void;
 const INSPECT = ['detective', 'preflight', 'check', 'across', 'fonts', 'structure', 'size', 'compare', 'files', 'twin', 'collect', 'fusion', 'simulator', 'packets', 'history', 'imports', 'sources'];
 const OUTPUTS = ['web', 'art', 'sheet', 'slides', 'doc', 'tidy'];
 

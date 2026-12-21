@@ -2,9 +2,8 @@
 // scan said to be one) and the facts `info` gives of a PDF (pages, sizes, locked, signed, form fields, links,
 // attachments, words, scans). The text is read by the reader Ask's index uses (search/folders), so a page reads the
 // same here, in Ask and for an AI agent. Nothing here writes a file.
-import { ShError, type AppCmd, type Shell } from './sh';
+import { ShError, type Shell, type Def } from './sh';
 
-type Def = (name: string, usage: string, help: string, cmd: AppCmd, window?: boolean) => void;
 const ext = (p: string) => (/\.([a-z0-9]+)$/i.exec(p)?.[1] ?? '').toLowerCase();
 const base = (p: string) => p.split(/[\\/]/).pop() ?? p;
 
@@ -79,13 +78,18 @@ export async function bytesAt(sh: Shell, word: string): Promise<{ path: string; 
 
 /** The files of the index (the folders Ask reads), newest first, by words in their names and by type: `search`, and
  *  an agent's list_files (the door keeps those to the agents' folders). */
-export async function indexedFiles(o: { words?: string; type?: string; limit: number }): Promise<{ name: string; path: string; type: string; size?: number; modified?: number; pages?: number; text?: boolean }[]> {
+export async function indexedFiles(o: { words?: string; type?: string; limit: number; from?: string; kind?: string }): Promise<{ name: string; path: string; type: string; size?: number; modified?: number; pages?: number; text?: boolean; kind?: string; from?: string; date?: string; due?: string; amount?: number }[]> {
   const F = await import('../search/folders'), words = (o.words ?? '').toLowerCase().split(/\s+/).filter(Boolean);
+  /* (by sender or kind: as Your files sorts them, the sender as read or as the person set it) */
+  const sorted = o.from || o.kind ? new Map((await (await import('../library/files')).sortedFiles()).map(f => [f.e.path, f.s] as const)) : null;
+  const from = (o.from ?? '').toLowerCase().trim(), kind = (o.kind ?? '').toLowerCase().trim();
+  const fits = (path: string) => { if (!sorted) return true; const s = sorted.get(path); if (!s) return false; return (!from || (s.facts.party ?? '').toLowerCase().includes(from)) && (!kind || s.cat === kind); };
+  const more = (path: string) => { const s = sorted?.get(path); return s ? { kind: s.cat, ...(s.facts.party ? { from: s.facts.party } : {}), ...(s.facts.date ? { date: s.facts.date } : {}), ...(s.facts.due ? { due: s.facts.due } : {}), ...(s.facts.amount !== undefined ? { amount: s.facts.amount } : {}) } : {}; };
   return (await F.indexed())
-    .filter(e => (!o.type || ext(e.path) === o.type) && words.every(w => e.name.toLowerCase().includes(w)))
+    .filter(e => (!o.type || ext(e.path) === o.type) && words.every(w => e.name.toLowerCase().includes(w)) && fits(e.path))
     .sort((a, b) => (b.modified ?? 0) - (a.modified ?? 0))
     .slice(0, o.limit * 4)
-    .map(e => { const x = e as unknown as { pages?: number; units?: { text: string }[] }; return { name: e.name, path: e.path.replace(/^\\\\\?\\UNC\\/i, '\\\\').replace(/^\\\\\?\\/, ''), type: ext(e.path), size: e.size, modified: e.modified, ...(x.pages ? { pages: x.pages } : {}), ...(x.units ? { text: x.units.some(u => u.text.trim()) } : {}) }; });
+    .map(e => { const x = e as unknown as { pages?: number; units?: { text: string }[] }; return { name: e.name, path: e.path.replace(/^\\\\\?\\UNC\\/i, '\\\\').replace(/^\\\\\?\\/, ''), type: ext(e.path), size: e.size, modified: e.modified, ...(x.pages ? { pages: x.pages } : {}), ...(x.units ? { text: x.units.some(u => u.text.trim()) } : {}), ...more(e.path) }; });
 }
 
 const MAX = 200_000;
@@ -126,11 +130,11 @@ export function registerFileCommands(def: Def) {
     io.out(f.json ? JSON.stringify({ file: f.path, sections: r }) + '\n' : r.map(x => `${x.title}\n${x.findings.map(g => `  ${g.level.padEnd(5)} ${g.title}${g.detail ? `: ${g.detail}` : ''}`).join('\n') || '  nothing found'}`).join('\n') + '\n');
     return 0;
   });
-  def('search', 'search [WORDS…] [--type pdf] [--limit N] [--json]', 'Finds files in the folders Ask reads (the index), by words in their names, newest first; with no words, the newest (--json: one line each: name, path, type, size, modified, pages).', async (a, io, sh) => {
+  def('search', 'search [WORDS…] [--from SENDER] [--kind invoice|receipt|statement|contract|letter|…] [--type pdf] [--limit N] [--json]', 'Finds files in the folders Ask reads (the index), newest first: by words in their names, by who they are from (--from, as Your files reads the sender) and by kind (--kind, as Your files sorts them); with nothing given, the newest (--json: one line each: name, path, type, size, modified, pages, and kind, from, date, due and amount when known).', async (a, io, sh) => {
     const json = a.includes('--json'), words: string[] = [], opt = new Map<string, string>();
-    for (let i = 0; i < a.length; i++) { const m = /^--(type|limit)(?:=(.*))?$/.exec(a[i]); if (m) opt.set(m[1], m[2] ?? a[++i] ?? ''); else if (a[i] !== '--json') words.push(a[i]); }
+    for (let i = 0; i < a.length; i++) { const m = /^--(type|limit|from|kind)(?:=(.*))?$/.exec(a[i]); if (m) opt.set(m[1], m[2] ?? a[++i] ?? ''); else if (a[i] !== '--json') words.push(a[i]); }
     const limit = Math.min(500, Math.max(1, Number(opt.get('limit')) || 50));
-    let list = await indexedFiles({ words: words.join(' '), type: opt.get('type')?.replace(/^\./, '').toLowerCase(), limit });
+    let list = await indexedFiles({ words: words.join(' '), type: opt.get('type')?.replace(/^\./, '').toLowerCase(), limit: opt.has('from') || opt.has('kind') ? 100_000 : limit, from: opt.get('from'), kind: opt.get('kind') });
     /* (a shell with no window sees only its own folders, by their /mnt names) */
     if (sh.places) list = list.flatMap(f => { const m = sh.places!.mntOf?.(f.path); return m ? [{ ...f, path: m }] : []; });
     list = list.slice(0, limit);
@@ -165,7 +169,7 @@ export function registerFileCommands(def: Def) {
     const [x, y, { changes }] = await Promise.all([textFrom(f.path, f.bytes), textFrom(g.path, g.bytes), import('../library/lineage')]);
     const all = (t: typeof x) => t.pages.map(p => p.text).join('\n'), list = changes(all(x), all(y), most), same = !list.length && x.total === y.total;
     const verdict = same ? 'the same text' : `${list.length} change${list.length === 1 ? '' : 's'}${x.total !== y.total ? `; ${x.total} and ${y.total} pages` : ''}`;
-    if (json) { io.out(JSON.stringify({ first: f.path, second: g.path, same, pagesFirst: x.total, pagesSecond: y.total, changes: list, verdict, level: 'ok' }) + '\n'); return same ? 0 : 1; }
+    if (json) { io.out(JSON.stringify({ first: f.path, second: g.path, same, pagesFirst: x.total, pagesSecond: y.total, changes: list, verdict, level: 'fine' }) + '\n'); return same ? 0 : 1; }
     io.out(`${x.total !== y.total ? `Pages: ${x.total} and ${y.total}.\n` : ''}${list.length ? list.map(c => c.kind === 'changed' ? `~ ${c.from}\n  ${c.to}${c.nums?.length ? `  (${c.nums.map(([p, q]) => `${p} → ${q}`).join(', ')})` : ''}` : c.kind === 'added' ? `+ ${c.to}` : `- ${c.from}`).join('\n') : `No differences in their text (${x.total} and ${y.total} pages).`}\n`);
     return same ? 0 : 1;
   });

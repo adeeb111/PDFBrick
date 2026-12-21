@@ -24,6 +24,13 @@ export interface Vfs {
 export interface Io { stdin: string | null; out(s: string): void; err(s: string): void; feed?: { rest: string }; /** the output goes into a pipe or $( ), not to the screen (ls then writes one name a line) */ piped?: boolean }
 /** A command the app adds (the PDF ones). Returns the exit code. */
 export type AppCmd = (args: string[], io: Io, sh: Shell) => Promise<number>;
+/** One input of a command as the catalog gives it (MindBot's ShellInput): its name is its flag, --name value. */
+export interface CmdInput { name: string; type: 'text' | 'number' | 'bool' | 'file' | 'files' | 'folder' | 'choice' | 'pages'; required?: boolean; positional?: boolean; choices?: string[]; what?: string; secret?: boolean }
+/** What a command of the Terminal is, beside its words: a window command (the person's window only), and, for a
+ *  feature, what it needs (look reads, act writes or changes and takes a yes), its typed inputs (else read from its
+ *  usage line) and the fields of its --json data. A command with `needs` is in the catalog Ask's planner and agents use. */
+export interface CmdSpec { window?: boolean; needs?: 'look' | 'act'; inputs?: CmdInput[]; outputs?: string[]; related?: string[]; time_s?: number }
+export type Def = (name: string, usage: string, help: string, cmd: AppCmd, o?: boolean | CmdSpec) => void;
 /** A folder a tool command reads from and writes results to, as /mnt/NAME. */
 export interface Place { name: string; path: string; write: boolean }
 /** Where a shell's tool commands find /mnt: the person's mounted folders (mount pick), or, for a shell with no window

@@ -4,12 +4,11 @@
 // mounted folder (mount pick --write), or ~ for text. --dry-run works on a copy and only says what would change.
 import { controller } from '../app/state';
 import { TOOLS, toolById, findTools } from '../tools/registry';
-import { ShError, BUILTINS, type AppCmd, type Io, type Shell, type Places } from './sh';
+import { ShError, BUILTINS, type Io, type Shell, type Places, type Def } from './sh';
 import { parseFlags, runUnattended, settingsOf, describe, schemaOf, INTERACTIVE, type Output } from './unattended';
 import { mounts, pickMount, unmount, splitMount, readMount, writeMount } from './mounts';
 import { ABOUT } from '../tools/about';
 
-type Def = (name: string, usage: string, help: string, cmd: AppCmd, window?: boolean) => void;
 /** The person's mounted folders (mount pick), for a shell in the window. */
 const mine: Places = { split: splitMount, read: readMount, write: writeMount };
 const placesOf = (sh: Shell) => sh.places ?? mine;
@@ -119,7 +118,8 @@ export function registerToolCommands(def: Def, taken: (name: string) => boolean,
     const many = targets.length > 1;
     if (many && out && (placesOf(sh).split(sh.path(out))?.file || (!/[/\\~]/.test(out) && /\.\w{1,5}$/.test(out)))) throw new ShError('with several files, -o must be a folder: -o /mnt/FOLDER/');
     let failed = 0;
-    const json = flags.get('json') === 'true'; flags.delete('json');
+    /* (with no window, an agent's, a run answers as JSON unless told --no-json: what it wrote and whether it worked come back as data) */
+    const json = flags.has('json') ? flags.get('json') === 'true' : !!sh.places; flags.delete('json');
     if (flags.has('timeout')) { flags.delete('timeout'); io.err('--timeout is for pdfbrick.exe on the command line; in the Terminal a tool runs until it is done\n'); }
     const log: string[] = [];
     for (const t of targets) {
@@ -202,7 +202,7 @@ export function registerToolCommands(def: Def, taken: (name: string) => boolean,
         if (r.some(x => !x.ok)) failed++;
         /* (verdict and level: a failed check is bad, so MindBot's planner stops there and says it) */
         const pass = r.filter(x => x.ok).length;
-        io.out(json ? JSON.stringify({ file: f.name, passed: pass, total: r.length, results: r, verdict: pass === r.length ? `${f.name} passes all ${r.length} checks` : `${f.name} fails ${r.length - pass} of ${r.length} checks: ${r.filter(x => !x.ok).map(x => x.check).join(', ')}`, level: pass === r.length ? 'ok' : 'bad' }) + '\n' : C.report(f.name, r));
+        io.out(json ? JSON.stringify({ file: f.name, passed: pass, total: r.length, results: r, verdict: pass === r.length ? `${f.name} passes all ${r.length} checks` : `${f.name} fails ${r.length - pass} of ${r.length} checks: ${r.filter(x => !x.ok).map(x => x.check).join(', ')}`, level: pass === r.length ? 'fine' : 'bad' }) + '\n' : C.report(f.name, r));
       } catch (e) {
         failed++; const why = e instanceof Error ? e.message : String(e);
         if (json) io.out(JSON.stringify({ file: w || null, passed: 0, total: 0, results: [], error: why }) + '\n'); else io.err(`${w || 'the file in view'}: ${why}\n`);
@@ -210,8 +210,9 @@ export function registerToolCommands(def: Def, taken: (name: string) => boolean,
     }
     return failed ? 1 : 0;
   });
-  def('flow', 'flow NAME|FILE.flow.json [FILES…] [-o WHERE] [--dry-run]', 'Runs a Workflow Studio workflow (by its name, or a flow file in ~ or /mnt) on files, all together as the studio does.', async (a, io, sh) => {
-    const { dry, rest } = split(a);
+  def('flow', 'flow NAME|FILE.flow.json [FILES…] [-o WHERE] [--dry-run] [--json]', 'Runs a Workflow Studio workflow (by its name, or a flow file in ~ or /mnt) on files, all together as the studio does; says how many files were done and why the others were not (--json: total, done, notDone, reasons, made, wrote).', async (a, io, sh) => {
+    const json = a.includes('--json');
+    const { dry, rest: all } = split(a.filter(x => x !== '--json')), rest = all;
     let { out } = split(a);
     if (!rest[0]) throw new ShError('say which workflow: flow NAME FILES… (Workflow Studio lists them; Export as script saves one as a file)');
     const { flowFromFile } = await import('../workflow/flowfile');
@@ -223,14 +224,20 @@ export function registerToolCommands(def: Def, taken: (name: string) => boolean,
     if (sh.places && !out && words[0]) { const r0 = await resolve(words[0], sh); if (r0.kind === 'mnt') out = r0.at; }
     const inputs = words.length ? await Promise.all(words.map(w => bytesOf(w, sh))) : activeDoc(sh) ? [{ name: controller.get(activeDoc(sh)!).name, bytes: controller.current(activeDoc(sh)!).bytes }] : [];
     if (!inputs.length) throw new ShError('name the files, or open one first');
-    const failed = new Map<number, string>();
-    const made = await runSteps(flow, inputs, s => io.out(`${s}\n`), failed);
+    const failed = new Map<number, string>(), steps: string[] = [];
+    const made = await runSteps(flow, inputs, s => { steps.push(s); if (!json) io.out(`${s}\n`); }, failed);
+    /* (the run's numbers, as Workflow Studio shows them: done, not done and why, grouped) */
+    const { batchOf, batchLine } = await import('../workflow/bricks-ui');
+    const batch = batchOf({ total: inputs.length, review: [...failed].map(([k, why]) => ({ files: [k < 0 ? 'the merged file' : inputs[k].name], why })), idle: [], done: inputs.length - [...failed.keys()].filter(k => k >= 0).length, bytesIn: inputs.reduce((n, x) => n + x.bytes.length, 0), bytesOut: made.reduce((n, x) => n + x.bytes.length, 0) });
+    const report = (wrote: string[]) => io.out(JSON.stringify({ flow: flow!.name ?? want, ...batch, dryRun: dry, made: made.map(o => o.name), wrote, steps, verdict: batchLine(batch), level: failed.size ? 'warn' : 'fine' }) + '\n');
     // a file that stopped part way is named, and the command ends with 1 (the others' results are still delivered)
-    for (const [k, why] of failed) io.err(`not done: ${k < 0 ? 'the merged file' : inputs[k].name}: ${why}\n`);
-    if (!made.length) { io.out('the workflow made nothing\n'); return 1; }
+    if (!json) for (const [k, why] of failed) io.err(`not done: ${k < 0 ? 'the merged file' : inputs[k].name}: ${why}\n`);
+    if (!made.length) { if (json) report([]); else io.out('the workflow made nothing\n'); return 1; }
     // the steps work on copies of the files, so a dry run only leaves out writing the results
-    if (dry) { io.out(`dry run: it would make ${made.map(o => `${o.name} (${(o.bytes.length / 1024).toFixed(0)} KB)`).join(', ')}\n`); return failed.size ? 1 : 0; }
-    await deliver(made, out, made.length > 1, io, sh);
+    if (dry) { if (json) report([]); else io.out(`dry run: it would make ${made.map(o => `${o.name} (${(o.bytes.length / 1024).toFixed(0)} KB)`).join(', ')}\n`); return failed.size ? 1 : 0; }
+    const wrote: string[] = [];
+    await deliver(made, out, made.length > 1, json ? { ...io, out: s => { wrote.push(s.trim()); } } : io, sh);
+    if (json) report(wrote); else if (inputs.length > 1) io.out(`${batchLine(batch)}\n`);
     return failed.size ? 1 : 0;
   });
   def('order', 'order FILE 3,1,2,4-6 [-o WHERE]', 'Puts a PDF\'s pages in a new order, every page once (Organize pages, without its window): an open file changes (undo brings it back); a file in a folder gets a new file beside it.', async (a, io, sh) => {
