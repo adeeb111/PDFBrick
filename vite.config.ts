@@ -34,7 +34,8 @@ export default defineConfig({
      them; it reaches app-knows.ts, which names the app's knowledge (read on the page, never in the worker) */
   worker: { format: 'es', plugins: () => [knowsPlugin()] },
   /* MindBot, built from one pinned commit (vendor/MINDBOT-PIN.md): the engine behind Ask in the trial */
-  resolve: { alias: [{ find: /^mindbot$/, replacement: fileURLToPath(new URL('./vendor/mindbot/index.js', import.meta.url)) }, { find: /^mindbot\/folder$/, replacement: fileURLToPath(new URL('./vendor/mindbot/folder.js', import.meta.url)) }, { find: /^mindbot\/door$/, replacement: fileURLToPath(new URL('./vendor/mindbot/door.js', import.meta.url)) }, { find: /^mindbot\/ui$/, replacement: fileURLToPath(new URL('./vendor/mindbot/ui.js', import.meta.url)) }, { find: /^mindbot\/models$/, replacement: fileURLToPath(new URL('./vendor/mindbot/models.js', import.meta.url)) }] },
+  /* (every entry of the vendored MindBot by its name: mindbot/door, mindbot/speech, mindbot/terms…) */
+  resolve: { alias: [{ find: /^mindbot$/, replacement: fileURLToPath(new URL('./vendor/mindbot/index.js', import.meta.url)) }, { find: /^mindbot\/([\w-]+)$/, replacement: `${fileURLToPath(new URL('./vendor/mindbot/', import.meta.url))}$1.js` }] },
   clearScreen: false,
   // worktrees under .claude/ and Rust's build folder change all the time: watching them reloaded the app endlessly
   server: { port: 1420, strictPort: true, watch: { ignored: ['**/.claude/**', '**/src-tauri/target/**'] } },

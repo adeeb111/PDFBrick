@@ -10,7 +10,7 @@ vi.mock('@tauri-apps/api/window', () => ({ getCurrentWindow: () => ({ show: asyn
 vi.mock('@tauri-apps/api/core', () => ({ invoke: async (cmd: string, a: Record<string, unknown>) => {
   if (cmd === 'door_get') return { mode, folders: ['C:\\Users\\me\\Documents'], exe: 'C:\\PDFBrick\\pdfbrick.exe' };
   if (cmd === 'door_out') { sent.push(a as never); return; }
-  if (cmd === 'door_tools') return [{ name: 'read_text', title: "Read a PDF's text", description: 'The text of a PDF.', inputSchema: { type: 'object' }, annotations: { readOnlyHint: true } }, { name: 'run_tool', title: 'Run a PDFBrick tool', description: 'Writes a new file.', inputSchema: { type: 'object' }, annotations: { destructiveHint: true } }];
+  if (cmd === 'door_tools') return [{ name: 'check_pdf', title: 'Check a PDF', description: 'Checks a PDF.', inputSchema: { type: 'object' }, annotations: { readOnlyHint: true } }, { name: 'run_tool', title: 'Run a PDFBrick tool', description: 'Writes a new file.', inputSchema: { type: 'object' }, annotations: { destructiveHint: true } }];
   if (cmd === 'door_tool') { ran.push(String(a.name)); return { text: `ran ${String(a.name)}`, ok: true }; }
   throw new Error(cmd);
 } }));
@@ -30,10 +30,13 @@ it('an agent asks: MindBot answers with the file and page, back to the same agen
 });
 
 it('Look: reading tools are listed and run; the one that writes is not', async () => {
-  expect((await say(3, 'tools/list')).result.tools.map((t: { name: string }) => t.name)).toEqual(['ask', 'read_text']);
-  expect((await say(4, 'tools/call', { name: 'read_text', arguments: { file: 'C:\\a.pdf' } })).result.content[0].text).toBe('ran read_text');
+  /* (the page's own reading tools, PDFBrick's that only read, MindBot's ask, status and list_files; never run_tool) */
+  const names = (await say(3, 'tools/list')).result.tools.map((t: { name: string }) => t.name);
+  expect(names).toEqual(expect.arrayContaining(['ask', 'status', 'list_files', 'read_text', 'pdf_info', 'check_pdf']));
+  expect(names).not.toContain('run_tool');
+  expect((await say(4, 'tools/call', { name: 'check_pdf', arguments: { file: 'C:\\a.pdf' } })).result.content[0].text).toBe('ran check_pdf');
   expect((await say(5, 'tools/call', { name: 'run_tool', arguments: {} })).result.isError).toBe(true);
-  expect(ran).toEqual(['read_text']);
+  expect(ran).toEqual(['check_pdf']);
 });
 
 it('Off, set in Settings while the agent is connected: the next line is refused', async () => {
@@ -46,7 +49,7 @@ it('Act: a tool that writes waits for Allow in the window; Not now runs nothing'
   const asked = say(7, 'tools/call', { name: 'run_tool', arguments: { files: ['C:\\Docs\\bill.pdf'] } });
   await new Promise(r => setTimeout(r, 30));
   const bar = document.querySelector('.doorask')!;
-  expect(bar.textContent).toMatch(/An AI agent wants to run Run a PDFBrick tool\.\s*bill\.pdf/);
+  expect(bar.textContent).toMatch(/An AI agent wants to run a tool: bill\.pdf, a new file beside it\./);
   bar.querySelector<HTMLButtonElement>('[data-no]')!.click();
   expect((await asked).result.content[0].text).toMatch(/did not allow/);
   expect(ran).toEqual([]);

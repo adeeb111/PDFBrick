@@ -93,7 +93,7 @@ export async function pdfFacts(file: string, bytes: Uint8Array): Promise<{ text:
       });
     } catch { /* no form */ }
     const names = doc.catalog.lookup(PDFName.of('Names')), ef = names instanceof PDFDict ? names.lookup(PDFName.of('EmbeddedFiles')) : undefined;
-    const attachments = ef instanceof PDFDict ? ((ef.lookup(PDFName.of('Names')) as PDFArray | undefined)?.size() ?? 0) / 2 : 0;
+    const attachments = ef instanceof PDFDict ? ((ef.lookup(PDFName.of('Names')) as { size(): number } | undefined)?.size() ?? 0) / 2 : 0;
     const t = await textFrom(file, bytes).catch(() => null), scans = t ? t.pages.filter(p => !p.text.trim()).map(p => p.page) : [];
     const words = t ? t.pages.reduce((n, p) => n + (p.text.match(/[\p{L}\p{N}][\p{L}\p{N}'’-]*/gu)?.length ?? 0), 0) : undefined;
     const day = (d?: Date) => (d ? d.toISOString().slice(0, 10) : undefined);
@@ -169,7 +169,7 @@ export async function filesForAgents(o: { words?: string; type?: string; limit: 
     .filter(e => (!o.type || ext(e.path) === o.type) && words.every(w => e.name.toLowerCase().includes(w)))
     .sort((a, b) => (b.modified ?? 0) - (a.modified ?? 0))
     .slice(0, o.limit * 4)
-    .map(e => ({ name: e.name, path: e.path.replace(/^\\\\\?\\UNC\\/i, '\\\\').replace(/^\\\\\?\\/, ''), type: ext(e.path), size: e.size, modified: e.modified, ...((e as { pages?: number }).pages ? { pages: (e as { pages?: number }).pages } : {}), ...(e.units ? { text: e.units.some(u => u.text.trim()) } : {}) }));
+    .map(e => ({ name: e.name, path: e.path.replace(/^\\\\\?\\UNC\\/i, '\\\\').replace(/^\\\\\?\\/, ''), type: ext(e.path), size: e.size, modified: e.modified, ...((e as { pages?: number }).pages ? { pages: (e as { pages?: number }).pages } : {}), ...(typeof (e as { words?: number }).words === 'number' ? { text: (e as { words?: number }).words! > 0 } : {}) }));
 }
 
 /** The prompts an agent may offer the person, each with the file it is about. */

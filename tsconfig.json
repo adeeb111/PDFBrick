@@ -26,17 +26,8 @@
       "mindbot": [
         "./vendor/mindbot/index.d.ts"
       ],
-      "mindbot/folder": [
-        "./vendor/mindbot/folder.d.ts"
-      ],
-      "mindbot/door": [
-        "./vendor/mindbot/door.d.ts"
-      ],
-      "mindbot/ui": [
-        "./vendor/mindbot/ui.d.ts"
-      ],
-      "mindbot/models": [
-        "./vendor/mindbot/models.d.ts"
+      "mindbot/*": [
+        "./vendor/mindbot/*.d.ts"
       ]
     }
   },
