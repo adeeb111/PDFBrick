@@ -39,6 +39,10 @@ Last rewritten 20 December 2026. The only handover and the only list of what is 
   its numbers, so one fix covers every bill of that layout), and the name as a known sender, so files that name it near
   their top get it. "Go back to what PDFBrick read" undoes it; a rename keeps it. Seen working in a browser (two bills
   fixed by one). Date and total corrections not built yet. Tests: `tests/sort-senders.test.ts`.
+- **Conversion check (21 December):** after Convert (Word, PowerPoint,
+  Excel, CSV to PDF), the PDF is read back and set against the original (`src/inspect/receipt.ts`): share of words found,
+  numbers missing, pages with no words, fonts not in the PDF; "Not checked" always listed. Shown at once when something
+  needs a look, else a toast with a Receipt button. Seen in a browser. Only Convert checks (not Workflow or Bricks).
 - Found, not fixed: the sorter still reads a sender from the first line, often with the line after it; the corrections
   above fix it per layout once the person corrects one file.
 - Found, not fixed (shared Ask code): `stem()` in `src/search/terms.ts` leaves words of 4 letters alone, so "end" never

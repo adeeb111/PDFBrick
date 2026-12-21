@@ -12443,5 +12443,62 @@
   "Sender": "المرسِل",
   "Who is {name} from?": "ممن جاء {name}؟",
   "set by you": "حدّدته أنت",
-  "Other files that name this sender, or were read the same wrong way, will use it too.": "ستستخدمه أيضًا الملفات الأخرى التي تذكر هذا المرسِل أو التي قُرئت بالخطأ نفسه."
+  "Other files that name this sender, or were read the same wrong way, will use it too.": "ستستخدمه أيضًا الملفات الأخرى التي تذكر هذا المرسِل أو التي قُرئت بالخطأ نفسه.",
+  "Checked: every word and number of the original is in the PDF.": "تم التحقق: كل كلمة وكل رقم من الأصل موجود في PDF.",
+  "Conversion check": "فحص التحويل",
+  "Conversion check: {from} → {to}": "فحص التحويل: {from} ← {to}",
+  "Could not copy.": "تعذّر النسخ.",
+  "Every font is in the PDF.": "كل الخطوط موجودة في PDF.",
+  "Laid out by Microsoft Office or LibreOffice": "نسّقه Microsoft Office أو LibreOffice",
+  "Laid out by PDFBrick": "نسّقه PDFBrick",
+  "Not checked:": "لم يُفحص:",
+  "The PDF was read back and its words and numbers set against the original.": "قُرئ PDF من جديد وقورنت كلماته وأرقامه بالأصل.",
+  "The original has no words to look for.": "لا كلمات في الأصل للبحث عنها.",
+  "The {n} number in the original is in the PDF.|All {n} numbers in the original are in the PDF.": {
+    "zero": "لا أرقام في الأصل.",
+    "one": "الرقم الوحيد في الأصل موجود في PDF.",
+    "two": "الرقمان في الأصل موجودان في PDF.",
+    "few": "الأرقام الـ{n} في الأصل موجودة في PDF.",
+    "many": "كل الأرقام الـ{n} في الأصل موجودة في PDF.",
+    "other": "كل الأرقام الـ{n} في الأصل موجودة في PDF."
+  },
+  "fonts": "الخطوط",
+  "how the pages look (layout, colours, spacing)": "شكل الصفحات (التنسيق، الألوان، المسافات)",
+  "links": "الروابط",
+  "pictures and charts": "الصور والمخططات",
+  "the shape of tables": "شكل الجداول",
+  "{n} font is not in the PDF: another PC may show other letters.|{n} fonts are not in the PDF: another PC may show other letters.": {
+    "zero": "كل الخطوط في PDF.",
+    "one": "خط واحد ليس في PDF: قد يعرض حاسوب آخر حروفًا أخرى.",
+    "two": "خطان ليسا في PDF: قد يعرض حاسوب آخر حروفًا أخرى.",
+    "few": "{n} خطوط ليست في PDF: قد يعرض حاسوب آخر حروفًا أخرى.",
+    "many": "{n} خطًا ليست في PDF: قد يعرض حاسوب آخر حروفًا أخرى.",
+    "other": "{n} خط ليست في PDF: قد يعرض حاسوب آخر حروفًا أخرى."
+  },
+  "{n} number from the original is not in the PDF.|{n} numbers from the original are not in the PDF.": {
+    "zero": "لا رقم مفقود.",
+    "one": "رقم واحد من الأصل ليس في PDF.",
+    "two": "رقمان من الأصل ليسا في PDF.",
+    "few": "{n} أرقام من الأصل ليست في PDF.",
+    "many": "{n} رقمًا من الأصل ليست في PDF.",
+    "other": "{n} رقم من الأصل ليست في PDF."
+  },
+  "{n} of {pages} pages has no words (blank, or only a picture).|{n} of {pages} pages have no words (blank, or only pictures).": {
+    "zero": "كل الصفحات الـ{pages} فيها كلمات ({n} بلا كلمات).",
+    "one": "{n} صفحة من {pages} بلا كلمات (فارغة أو صورة فقط).",
+    "two": "{n} صفحتان من {pages} بلا كلمات (فارغة أو صور فقط).",
+    "few": "{n} صفحات من {pages} بلا كلمات (فارغة أو صور فقط).",
+    "many": "{n} صفحة من {pages} بلا كلمات (فارغة أو صور فقط).",
+    "other": "{n} صفحة من {pages} بلا كلمات (فارغة أو صور فقط)."
+  },
+  "{n} page, each with words.|{n} pages, each with words.": {
+    "zero": "لا صفحات.",
+    "one": "صفحة واحدة فيها كلمات.",
+    "two": "صفحتان، في كل منهما كلمات.",
+    "few": "{n} صفحات، في كل منها كلمات.",
+    "many": "{n} صفحة، في كل منها كلمات.",
+    "other": "{n} صفحة، في كل منها كلمات."
+  },
+  "{share} of the words are in the PDF.": "{share} من الكلمات موجودة في PDF.",
+  "{share} of the words are in the PDF; {n} are not.": "{share} من الكلمات موجودة في PDF، و{n} ليست فيه."
 }

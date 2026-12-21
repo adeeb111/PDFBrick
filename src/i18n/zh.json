@@ -9328,5 +9328,37 @@
   "Sender": "发件方",
   "Who is {name} from?": "{name} 来自谁？",
   "set by you": "由您设置",
-  "Other files that name this sender, or were read the same wrong way, will use it too.": "提到此发件方或以同样方式读错的其他文件也会使用它。"
+  "Other files that name this sender, or were read the same wrong way, will use it too.": "提到此发件方或以同样方式读错的其他文件也会使用它。",
+  "Checked: every word and number of the original is in the PDF.": "已检查：原文件的每个词和数字都在 PDF 中。",
+  "Conversion check": "转换检查",
+  "Conversion check: {from} → {to}": "转换检查：{from} → {to}",
+  "Could not copy.": "无法复制。",
+  "Every font is in the PDF.": "所有字体都在 PDF 中。",
+  "Laid out by Microsoft Office or LibreOffice": "由 Microsoft Office 或 LibreOffice 排版",
+  "Laid out by PDFBrick": "由 PDFBrick 排版",
+  "Not checked:": "未检查：",
+  "The PDF was read back and its words and numbers set against the original.": "已重新读取 PDF，并将其中的词和数字与原文件对照。",
+  "The original has no words to look for.": "原文件中没有可查找的词。",
+  "The {n} number in the original is in the PDF.|All {n} numbers in the original are in the PDF.": {
+    "other": "原文件中的 {n} 个数字都在 PDF 中。"
+  },
+  "fonts": "字体",
+  "how the pages look (layout, colours, spacing)": "页面外观（版式、颜色、间距）",
+  "links": "链接",
+  "pictures and charts": "图片和图表",
+  "the shape of tables": "表格结构",
+  "{n} font is not in the PDF: another PC may show other letters.|{n} fonts are not in the PDF: another PC may show other letters.": {
+    "other": "有 {n} 种字体不在 PDF 中：其他电脑可能显示不同的字形。"
+  },
+  "{n} number from the original is not in the PDF.|{n} numbers from the original are not in the PDF.": {
+    "other": "原文件中有 {n} 个数字不在 PDF 中。"
+  },
+  "{n} of {pages} pages has no words (blank, or only a picture).|{n} of {pages} pages have no words (blank, or only pictures).": {
+    "other": "{pages} 页中有 {n} 页没有文字（空白，或只有图片）。"
+  },
+  "{n} page, each with words.|{n} pages, each with words.": {
+    "other": "共 {n} 页，每页都有文字。"
+  },
+  "{share} of the words are in the PDF.": "{share} 的词在 PDF 中。",
+  "{share} of the words are in the PDF; {n} are not.": "{share} 的词在 PDF 中；有 {n} 个不在。"
 }

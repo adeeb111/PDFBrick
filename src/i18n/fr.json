@@ -10574,5 +10574,47 @@
   "Sender": "Expéditeur",
   "Who is {name} from?": "De qui vient {name} ?",
   "set by you": "défini par vous",
-  "Other files that name this sender, or were read the same wrong way, will use it too.": "Les autres fichiers qui citent cet expéditeur, ou mal lus de la même façon, l’utiliseront aussi."
+  "Other files that name this sender, or were read the same wrong way, will use it too.": "Les autres fichiers qui citent cet expéditeur, ou mal lus de la même façon, l’utiliseront aussi.",
+  "Checked: every word and number of the original is in the PDF.": "Vérifié : chaque mot et chaque nombre de l’original est dans le PDF.",
+  "Conversion check": "Vérification de la conversion",
+  "Conversion check: {from} → {to}": "Vérification de la conversion : {from} → {to}",
+  "Could not copy.": "Copie impossible.",
+  "Every font is in the PDF.": "Toutes les polices sont dans le PDF.",
+  "Laid out by Microsoft Office or LibreOffice": "Mis en page par Microsoft Office ou LibreOffice",
+  "Laid out by PDFBrick": "Mis en page par PDFBrick",
+  "Not checked:": "Non vérifié :",
+  "The PDF was read back and its words and numbers set against the original.": "Le PDF a été relu et ses mots et nombres comparés à l’original.",
+  "The original has no words to look for.": "L’original n’a pas de mots à chercher.",
+  "The {n} number in the original is in the PDF.|All {n} numbers in the original are in the PDF.": {
+    "one": "Le nombre de l’original est dans le PDF.",
+    "other": "Les {n} nombres de l’original sont dans le PDF.",
+    "many": "Les {n} nombres de l’original sont dans le PDF."
+  },
+  "fonts": "polices",
+  "how the pages look (layout, colours, spacing)": "l’aspect des pages (mise en page, couleurs, espacement)",
+  "links": "liens",
+  "pictures and charts": "images et graphiques",
+  "the shape of tables": "la forme des tableaux",
+  "{n} font is not in the PDF: another PC may show other letters.|{n} fonts are not in the PDF: another PC may show other letters.": {
+    "one": "{n} police n’est pas dans le PDF : un autre PC peut afficher d’autres lettres.",
+    "other": "{n} polices ne sont pas dans le PDF : un autre PC peut afficher d’autres lettres.",
+    "many": "{n} polices ne sont pas dans le PDF : un autre PC peut afficher d’autres lettres."
+  },
+  "{n} number from the original is not in the PDF.|{n} numbers from the original are not in the PDF.": {
+    "one": "{n} nombre de l’original n’est pas dans le PDF.",
+    "other": "{n} nombres de l’original ne sont pas dans le PDF.",
+    "many": "{n} nombres de l’original ne sont pas dans le PDF."
+  },
+  "{n} of {pages} pages has no words (blank, or only a picture).|{n} of {pages} pages have no words (blank, or only pictures).": {
+    "one": "{n} page sur {pages} n’a pas de mots (vide, ou seulement une image).",
+    "other": "{n} pages sur {pages} n’ont pas de mots (vides, ou seulement des images).",
+    "many": "{n} pages sur {pages} n’ont pas de mots (vides, ou seulement des images)."
+  },
+  "{n} page, each with words.|{n} pages, each with words.": {
+    "one": "{n} page, avec des mots.",
+    "other": "{n} pages, chacune avec des mots.",
+    "many": "{n} pages, chacune avec des mots."
+  },
+  "{share} of the words are in the PDF.": "{share} des mots sont dans le PDF.",
+  "{share} of the words are in the PDF; {n} are not.": "{share} des mots sont dans le PDF ; {n} n’y sont pas."
 }
