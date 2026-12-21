@@ -12335,5 +12335,74 @@
     "other": "أُعيد {n} اسم."
   },
   "No signs like < > : \" / \\ ? *": "بدون رموز مثل < > : \" / \\ ? *",
-  "Wait until the files are read, then rename them.": "انتظر حتى تُقرأ الملفات، ثم أعد تسميتها."
+  "Wait until the files are read, then rename them.": "انتظر حتى تُقرأ الملفات، ثم أعد تسميتها.",
+  "A copy goes in the notebook and moves with it": "تُوضع نسخة في الدفتر وتنتقل معه",
+  "A notebook holds at most {n} sources.": "يتسع الدفتر لـ {n} مصدرًا على الأكثر.",
+  "Add {n} file|Add {n} files": {
+    "zero": "إضافة {n} ملف",
+    "one": "إضافة ملف واحد",
+    "two": "إضافة ملفين",
+    "few": "إضافة {n} ملفات",
+    "many": "إضافة {n} ملفًا",
+    "other": "إضافة {n} ملف"
+  },
+  "Ask is off. Turn it on in Settings ▸ Intelligence.": "Ask متوقف. شغّله من الإعدادات ▸ الذكاء.",
+  "Ask reads this notebook's pages. Add files to ask them too.": "يقرأ Ask صفحات هذا الدفتر. أضف ملفات لتسألها أيضًا.",
+  "Ask this notebook": "اسأل هذا الدفتر",
+  "Ask this notebook, and its sources": "اسأل هذا الدفتر ومصادره",
+  "Asked:": "السؤال:",
+  "Attach": "إرفاق",
+  "Attached": "مرفق",
+  "Attached: kept in the notebook": "مرفق: محفوظ في الدفتر",
+  "Changed since it was added": "تغيّر منذ إضافته",
+  "Find a file": "ابحث عن ملف",
+  "From Your files": "من ملفاتك",
+  "From page {n}.": "من الصفحة {n}.",
+  "From:": "المصدر:",
+  "Linked": "مرتبط",
+  "Linked: read where it is": "مرتبط: يُقرأ في مكانه",
+  "Mark seen": "تعليم كمُطّلع عليه",
+  "Not found on this computer": "غير موجود على هذا الكمبيوتر",
+  "Open where this came from": "افتح المصدر",
+  "Put at the end of the page.": "أُضيف إلى نهاية الصفحة.",
+  "Read where it is: no copy, notices changes": "يُقرأ في مكانه: بلا نسخة، ويُنبّه للتغييرات",
+  "Remove {name} from the sources": "إزالة {name} من المصادر",
+  "Remove {name}? The copy kept in this notebook goes too.": "إزالة {name}؟ ستُحذف النسخة المحفوظة في هذا الدفتر أيضًا.",
+  "Save to page": "حفظ في الصفحة",
+  "That page is no longer in this notebook.": "لم تعد تلك الصفحة في هذا الدفتر.",
+  "This notebook and its sources don't say. Add a file that holds the answer, or ask in other words.": "لا يذكر هذا الدفتر ولا مصادره ذلك. أضف ملفًا فيه الإجابة، أو اسأل بكلمات أخرى.",
+  "To a notebook": "إلى دفتر",
+  "Your files has no folders yet. Add one there first.": "لا توجد مجلدات في ملفاتك بعد. أضف مجلدًا أولًا.",
+  "{n} file attached.|{n} files attached.": {
+    "zero": "أُرفق {n} ملف.",
+    "one": "أُرفق ملف واحد.",
+    "two": "أُرفق ملفان.",
+    "few": "أُرفقت {n} ملفات.",
+    "many": "أُرفق {n} ملفًا.",
+    "other": "أُرفق {n} ملف."
+  },
+  "{n} file linked to {book}.|{n} files linked to {book}.": {
+    "zero": "رُبط {n} ملف بـ {book}.",
+    "one": "رُبط ملف واحد بـ {book}.",
+    "two": "رُبط ملفان بـ {book}.",
+    "few": "رُبطت {n} ملفات بـ {book}.",
+    "many": "رُبط {n} ملفًا بـ {book}.",
+    "other": "رُبط {n} ملف بـ {book}."
+  },
+  "{n} file linked.|{n} files linked.": {
+    "zero": "رُبط {n} ملف.",
+    "one": "رُبط ملف واحد.",
+    "two": "رُبط ملفان.",
+    "few": "رُبطت {n} ملفات.",
+    "many": "رُبط {n} ملفًا.",
+    "other": "رُبط {n} ملف."
+  },
+  "{n} source could not be read: {names}|{n} sources could not be read: {names}": {
+    "zero": "تعذّرت قراءة {n} مصدر: {names}",
+    "one": "تعذّرت قراءة مصدر واحد: {names}",
+    "two": "تعذّرت قراءة مصدرين: {names}",
+    "few": "تعذّرت قراءة {n} مصادر: {names}",
+    "many": "تعذّرت قراءة {n} مصدرًا: {names}",
+    "other": "تعذّرت قراءة {n} مصدر: {names}"
+  }
 }

@@ -10484,5 +10484,59 @@
     "other": "{n} nombres restaurados."
   },
   "No signs like < > : \" / \\ ? *": "Sin signos como < > : \" / \\ ? *",
-  "Wait until the files are read, then rename them.": "Espera a que se lean los archivos y luego renómbralos."
+  "Wait until the files are read, then rename them.": "Espera a que se lean los archivos y luego renómbralos.",
+  "A copy goes in the notebook and moves with it": "Una copia va en el bloc de notas y viaja con él",
+  "A notebook holds at most {n} sources.": "Un bloc de notas admite como máximo {n} fuentes.",
+  "Add {n} file|Add {n} files": {
+    "one": "Añadir {n} archivo",
+    "many": "Añadir {n} archivos",
+    "other": "Añadir {n} archivos"
+  },
+  "Ask is off. Turn it on in Settings ▸ Intelligence.": "Ask está desactivado. Actívalo en Configuración ▸ Inteligencia.",
+  "Ask reads this notebook's pages. Add files to ask them too.": "Ask lee las páginas de este bloc de notas. Añade archivos para preguntarles también.",
+  "Ask this notebook": "Preguntar a este bloc de notas",
+  "Ask this notebook, and its sources": "Preguntar a este bloc de notas y a sus fuentes",
+  "Asked:": "Pregunta:",
+  "Attach": "Adjuntar",
+  "Attached": "Adjunto",
+  "Attached: kept in the notebook": "Adjunto: guardado en el bloc de notas",
+  "Changed since it was added": "Ha cambiado desde que se añadió",
+  "Find a file": "Buscar un archivo",
+  "From Your files": "Desde Tus archivos",
+  "From page {n}.": "De la página {n}.",
+  "From:": "Fuente:",
+  "Linked": "Vinculado",
+  "Linked: read where it is": "Vinculado: se lee donde está",
+  "Mark seen": "Marcar como visto",
+  "Not found on this computer": "No está en este equipo",
+  "Open where this came from": "Abrir de dónde viene",
+  "Put at the end of the page.": "Añadido al final de la página.",
+  "Read where it is: no copy, notices changes": "Se lee donde está: sin copia, avisa de cambios",
+  "Remove {name} from the sources": "Quitar {name} de las fuentes",
+  "Remove {name}? The copy kept in this notebook goes too.": "¿Quitar {name}? La copia guardada en este bloc de notas también se elimina.",
+  "Save to page": "Guardar en la página",
+  "That page is no longer in this notebook.": "Esa página ya no está en este bloc de notas.",
+  "This notebook and its sources don't say. Add a file that holds the answer, or ask in other words.": "Este bloc de notas y sus fuentes no lo dicen. Añade un archivo que tenga la respuesta, o pregunta con otras palabras.",
+  "To a notebook": "A un bloc de notas",
+  "Your files has no folders yet. Add one there first.": "Tus archivos aún no tiene carpetas. Añade una primero.",
+  "{n} file attached.|{n} files attached.": {
+    "one": "{n} archivo adjuntado.",
+    "many": "{n} archivos adjuntados.",
+    "other": "{n} archivos adjuntados."
+  },
+  "{n} file linked to {book}.|{n} files linked to {book}.": {
+    "one": "{n} archivo vinculado a {book}.",
+    "many": "{n} archivos vinculados a {book}.",
+    "other": "{n} archivos vinculados a {book}."
+  },
+  "{n} file linked.|{n} files linked.": {
+    "one": "{n} archivo vinculado.",
+    "many": "{n} archivos vinculados.",
+    "other": "{n} archivos vinculados."
+  },
+  "{n} source could not be read: {names}|{n} sources could not be read: {names}": {
+    "one": "No se pudo leer {n} fuente: {names}",
+    "many": "No se pudieron leer {n} fuentes: {names}",
+    "other": "No se pudieron leer {n} fuentes: {names}"
+  }
 }

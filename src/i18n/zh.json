@@ -9250,5 +9250,49 @@
     "other": "已恢复 {n} 个名称。"
   },
   "No signs like < > : \" / \\ ? *": "不能含 < > : \" / \\ ? * 等符号",
-  "Wait until the files are read, then rename them.": "请等文件读取完毕后再重命名。"
+  "Wait until the files are read, then rename them.": "请等文件读取完毕后再重命名。",
+  "A copy goes in the notebook and moves with it": "副本放入笔记本并随之移动",
+  "A notebook holds at most {n} sources.": "一个笔记本最多 {n} 个来源。",
+  "Add {n} file|Add {n} files": {
+    "other": "添加 {n} 个文件"
+  },
+  "Ask is off. Turn it on in Settings ▸ Intelligence.": "Ask 已关闭。请在 设置 ▸ 智能 中开启。",
+  "Ask reads this notebook's pages. Add files to ask them too.": "Ask 会阅读此笔记本的页面。添加文件后也可向其提问。",
+  "Ask this notebook": "向此笔记本提问",
+  "Ask this notebook, and its sources": "向此笔记本及其来源提问",
+  "Asked:": "问题：",
+  "Attach": "附加",
+  "Attached": "已附加",
+  "Attached: kept in the notebook": "已附加：保存在笔记本中",
+  "Changed since it was added": "添加后已更改",
+  "Find a file": "查找文件",
+  "From Your files": "从“你的文件”",
+  "From page {n}.": "来自第 {n} 页。",
+  "From:": "来源：",
+  "Linked": "已链接",
+  "Linked: read where it is": "已链接：在原位置读取",
+  "Mark seen": "标为已查看",
+  "Not found on this computer": "在此电脑上找不到",
+  "Open where this came from": "打开出处",
+  "Put at the end of the page.": "已放在页面末尾。",
+  "Read where it is: no copy, notices changes": "原位读取：不复制，会提示更改",
+  "Remove {name} from the sources": "将 {name} 从来源中移除",
+  "Remove {name}? The copy kept in this notebook goes too.": "移除 {name}？笔记本中保存的副本也会删除。",
+  "Save to page": "保存到页面",
+  "That page is no longer in this notebook.": "该页面已不在此笔记本中。",
+  "This notebook and its sources don't say. Add a file that holds the answer, or ask in other words.": "此笔记本及其来源中没有相关内容。请添加含有答案的文件，或换个说法提问。",
+  "To a notebook": "放入笔记本",
+  "Your files has no folders yet. Add one there first.": "“你的文件”中还没有文件夹。请先添加一个。",
+  "{n} file attached.|{n} files attached.": {
+    "other": "已附加 {n} 个文件。"
+  },
+  "{n} file linked to {book}.|{n} files linked to {book}.": {
+    "other": "已将 {n} 个文件链接到 {book}。"
+  },
+  "{n} file linked.|{n} files linked.": {
+    "other": "已链接 {n} 个文件。"
+  },
+  "{n} source could not be read: {names}|{n} sources could not be read: {names}": {
+    "other": "有 {n} 个来源无法读取：{names}"
+  }
 }

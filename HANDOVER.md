@@ -18,7 +18,14 @@ Last rewritten 20 December 2026. The only handover and the only list of what is 
   background), ready-made collections, Rename with suggested names and Undo (`rename_search_file` in `index.rs`, never
   replaces a file; Rename waits while files are being read), and no 300-file limit. Tests: `tests/your-files-shelf.test.ts`,
   `tests/your-files-index.test.ts`. Seen working in a browser with a stand-in for the desktop side; **not checked on Windows**.
-- 1.2.1 can be released only after both Windows checks.
+- **BrickNote Ask (20 December):** each notebook has sources, linked from
+  Your files or the Shelf (read where they are, a mark when one changed) or attached (kept in the .bricknote file).
+  Ask this notebook (`src/notes/ask.ts`, `askpanel.ts`) quotes the pages and sources with clickable citations, and an
+  answer can be saved to the page. Ask's own finder, no model; follows the AI switch. Tests: `tests/notes-ask.test.ts`.
+  **Not checked on Windows** (opening a cited file was not seen working: the test had no desktop side).
+- Found, not fixed (shared Ask code): `stem()` in `src/search/terms.ts` leaves words of 4 letters alone, so "end" never
+  finds "ends" (also fee/fees, day/days).
+- 1.2.1 can be released only after the Windows checks.
 
 ## Next
 

@@ -9867,5 +9867,54 @@
     "other": "{n}টি নাম ফেরানো হয়েছে।"
   },
   "No signs like < > : \" / \\ ? *": "< > : \" / \\ ? * জাতীয় চিহ্ন চলবে না",
-  "Wait until the files are read, then rename them.": "ফাইলগুলো পড়া শেষ হলে তারপর নাম বদলান।"
+  "Wait until the files are read, then rename them.": "ফাইলগুলো পড়া শেষ হলে তারপর নাম বদলান।",
+  "A copy goes in the notebook and moves with it": "একটি কপি নোটবুকে যায় এবং তার সাথে থাকে",
+  "A notebook holds at most {n} sources.": "একটি নোটবুকে সর্বোচ্চ {n}টি উৎস থাকে।",
+  "Add {n} file|Add {n} files": {
+    "one": "{n}টি ফাইল যোগ করুন",
+    "other": "{n}টি ফাইল যোগ করুন"
+  },
+  "Ask is off. Turn it on in Settings ▸ Intelligence.": "Ask বন্ধ আছে। সেটিংস ▸ ইন্টেলিজেন্সে চালু করুন।",
+  "Ask reads this notebook's pages. Add files to ask them too.": "Ask এই নোটবুকের পাতাগুলো পড়ে। ফাইল যোগ করলে সেগুলোকেও জিজ্ঞেস করা যাবে।",
+  "Ask this notebook": "এই নোটবুককে জিজ্ঞেস করুন",
+  "Ask this notebook, and its sources": "এই নোটবুক ও তার উৎসগুলোকে জিজ্ঞেস করুন",
+  "Asked:": "প্রশ্ন:",
+  "Attach": "সংযুক্ত করুন",
+  "Attached": "সংযুক্ত",
+  "Attached: kept in the notebook": "সংযুক্ত: নোটবুকে রাখা",
+  "Changed since it was added": "যোগ করার পর বদলেছে",
+  "Find a file": "একটি ফাইল খুঁজুন",
+  "From Your files": "আপনার ফাইল থেকে",
+  "From page {n}.": "পাতা {n} থেকে।",
+  "From:": "উৎস:",
+  "Linked": "লিঙ্ক করা",
+  "Linked: read where it is": "লিঙ্ক করা: যেখানে আছে সেখান থেকেই পড়া হয়",
+  "Mark seen": "দেখা হয়েছে চিহ্নিত করুন",
+  "Not found on this computer": "এই কম্পিউটারে পাওয়া যায়নি",
+  "Open where this came from": "যেখান থেকে এসেছে তা খুলুন",
+  "Put at the end of the page.": "পাতার শেষে রাখা হয়েছে।",
+  "Read where it is: no copy, notices changes": "যেখানে আছে সেখান থেকে পড়া: কপি নয়, পরিবর্তন জানায়",
+  "Remove {name} from the sources": "{name} উৎস থেকে সরান",
+  "Remove {name}? The copy kept in this notebook goes too.": "{name} সরাবেন? এই নোটবুকে রাখা কপিটিও যাবে।",
+  "Save to page": "পাতায় রাখুন",
+  "That page is no longer in this notebook.": "সেই পাতাটি আর এই নোটবুকে নেই।",
+  "This notebook and its sources don't say. Add a file that holds the answer, or ask in other words.": "এই নোটবুক বা তার উৎসে এটা নেই। উত্তর আছে এমন একটি ফাইল যোগ করুন, অথবা অন্যভাবে জিজ্ঞেস করুন।",
+  "To a notebook": "নোটবুকে পাঠান",
+  "Your files has no folders yet. Add one there first.": "আপনার ফাইলে এখনো কোনো ফোল্ডার নেই। আগে একটি যোগ করুন।",
+  "{n} file attached.|{n} files attached.": {
+    "one": "{n}টি ফাইল সংযুক্ত হয়েছে।",
+    "other": "{n}টি ফাইল সংযুক্ত হয়েছে।"
+  },
+  "{n} file linked to {book}.|{n} files linked to {book}.": {
+    "one": "{n}টি ফাইল {book}-এ লিঙ্ক হয়েছে।",
+    "other": "{n}টি ফাইল {book}-এ লিঙ্ক হয়েছে।"
+  },
+  "{n} file linked.|{n} files linked.": {
+    "one": "{n}টি ফাইল লিঙ্ক হয়েছে।",
+    "other": "{n}টি ফাইল লিঙ্ক হয়েছে।"
+  },
+  "{n} source could not be read: {names}|{n} sources could not be read: {names}": {
+    "one": "{n}টি উৎস পড়া যায়নি: {names}",
+    "other": "{n}টি উৎস পড়া যায়নি: {names}"
+  }
 }

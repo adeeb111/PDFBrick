@@ -303,6 +303,11 @@ export async function fillMarks(stop: () => boolean, got: () => void = () => {})
   }
   return n;
 }
+/** A file's words from its bytes (a file kept elsewhere: one attached to a notebook), read the way the index reads
+ *  files: PDFs by the index's own reader, the rest off the window's thread when large; 20 seconds at most. */
+export async function wordsOfBytes(name: string, bytes: Uint8Array): Promise<Unit[]> {
+  return /\.pdf$/i.test(name) ? pdfUnits(`bytes:${name}`, bytes) : unitsOf(name, bytes, FILE_LIMIT);
+}
 /** Opens a file found in the index (at a page, for a PDF). */
 export const openIndexed = (path: string, page?: number) => openHit(path, page);
 /* The index reads PDFs with a reader of its own, not the one that shows your pages: WebAssembly memory only grows while

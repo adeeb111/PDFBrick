@@ -3699,3 +3699,44 @@ html[data-ai]:not([data-ai="ask"]) :is([data-act="suggest"], [data-r="ask"], [da
 .marksnone { padding: 12px 10px; display: flex; flex-direction: column; align-items: flex-start; gap: 8px; }
 .marksnone .hint { margin: 0; }
 .marksedit { margin: 10px; align-self: flex-start; }
+
+/* BrickNote: the Ask panel beside the page (notes/askpanel.ts) */
+.nb-askp { flex: 0 0 340px; display: flex; flex-direction: column; gap: 10px; min-height: 0; overflow-y: auto; padding: 14px; border-inline-start: 1px solid var(--line); background: var(--surface); scrollbar-width: thin; }
+.nb-askp[hidden] { display: none; }
+.nb-askbtn { display: inline-flex; align-items: center; gap: 6px; }
+.nb-askbtn[aria-pressed="true"] { background: var(--track); }
+.nb-askhead { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.nb-askhead h3 { flex: 1; margin: 0; font-size: 13px; font-weight: 600; }
+.nb-askhead h3 small { color: var(--muted); font-weight: 500; font-variant-numeric: tabular-nums; }
+.nb-askhead .secondary { display: inline-flex; align-items: center; gap: 6px; height: 30px; padding: 0 10px; }
+.nb-srcs { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; }
+.nb-src { display: flex; align-items: center; gap: 8px; min-height: 32px; padding: 0 4px 0 8px; border-radius: 8px; }
+.nb-src:hover { background: var(--track); }
+.nb-srck, .nb-flag { display: inline-grid; place-items: center; color: var(--muted); }
+.nb-flag { color: var(--warn); }
+.nb-flag.bad { color: var(--bad); }
+.nb-srcn { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.nb-src .lnk { width: auto; height: auto; font-size: 12px; color: var(--accent-text); }
+.nb-src .iconbtn { width: 26px; height: 26px; }
+.nb-askf { display: flex; gap: 6px; }
+.nb-askf input { flex: 1; min-width: 0; height: 36px; }
+.nb-askf[aria-busy="true"] button { opacity: .6; }
+.nb-answers { display: flex; flex-direction: column; gap: 10px; }
+.nb-ans { padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--bg, var(--surface)); }
+.nb-ans p { margin: 0 0 6px; line-height: 1.5; }
+.nb-askedq { font-weight: 600; }
+.nb-cites { display: flex; flex-wrap: wrap; gap: 4px; margin: 4px 0 6px; }
+.nb-cite { display: inline-flex; align-items: center; gap: 5px; max-width: 100%; height: 26px; padding: 0 8px; border: 1px solid var(--line); border-radius: 6px; background: var(--surface); font: inherit; font-size: 12px; color: var(--text); cursor: pointer; }
+.nb-cite span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.nb-save { width: auto; height: auto; font-size: 12.5px; color: var(--accent-text); }
+.nb-paper.nb-flash { outline: 2px solid var(--accent); outline-offset: 4px; transition: outline-color 1s; }
+.nb-pickf { width: min(560px, 100% - 32px); display: flex; flex-direction: column; gap: 10px; }
+.nb-pickf h2 { margin: 0; }
+.nb-picklist { list-style: none; margin: 0; padding: 0; max-height: 44vh; overflow-y: auto; border: 1px solid var(--line); border-radius: 8px; }
+.nb-picklist label { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 8px; padding: 6px 10px; cursor: pointer; }
+.nb-picklist span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.nb-picklist small { color: var(--muted); font-variant-numeric: tabular-nums; }
+.nb-how { display: flex; flex-direction: column; gap: 6px; margin: 0; padding: 0; border: 0; }
+.nb-how label { display: flex; align-items: center; gap: 8px; }
+.nb-how small { color: var(--muted); }
+@media (max-width: 900px) { .noteapp.asking .nb-askp { flex-basis: 100%; border-inline-start: 0; } .noteapp.asking .nb-side, .noteapp.asking .nb-main { display: none; } }

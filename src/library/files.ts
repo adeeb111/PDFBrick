@@ -824,6 +824,7 @@ function drawShelf(page: HTMLElement) {
       ${a('compare', t('Compare'), '<rect x="3" y="4" width="8" height="16" rx="1.5"/><rect x="13" y="4" width="8" height="16" rx="1.5"/>', pdfs === 2, t('Needs exactly 2 PDFs'))}
       ${a('totals', t('Totals table'), CAT_ICON.sheet, files.some(f => f.s.facts.amount !== undefined), t('No amounts found in these files.'))}
       ${a('flow', t('Workflow'), '<rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/><path d="M10 6.5h4a3 3 0 0 1 3 3V14"/>', files.length > 0)}
+      ${a('notes', t('To a notebook'), '<path d="M6 3h11a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6z"/><path d="M6 3v18M10 8h5M10 12h5"/>', files.length > 0)}
       ${a('zip', t('Save as .zip'), '<path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M11 4v2M11 8v2M11 12v2"/>', files.length > 0)}
       <button class="iconbtn press" data-yfsh="clear" aria-label="${esc(t('Empty the Shelf'))}" title="${esc(t('Empty the Shelf'))}">${svg(ICONS.trash)}</button></div>
     <div class="yfshlist"${open ? '' : ' hidden'}>${files.map(f => `<span class="fs-chip" title="${esc(plainPath(f.e.path))}">${svg(tileIcon(f), 'ico sm')}<span>${esc(f.e.name)}</span><button class="iconbtn" data-yfshx="${esc(f.e.path)}" aria-label="${esc(t('Take {name} off the Shelf', { name: f.e.name }))}">${svg('<path d="M6 6l12 12M18 6 6 18"/>', 'ico sm')}</button></span>`).join('')}${gone ? `<span class="hint">${esc(tn(gone, '{n} is gone from its folder', '{n} are gone from their folders'))}</span>` : ''}</div>`;
@@ -941,6 +942,11 @@ async function shelfAction(page: HTMLElement, what: string) {
     const have = byPath(), list = shelf().map(p => have.get(p)).filter((f): f is Filed => !!f && OPENS.test(f.e.name)).slice(0, 10);
     if (!list.length) { toast(t('PDFBrick does not open these kinds of file.')); return; }
     const F = await import('../search/folders'); for (const f of list) await F.openIndexed(f.e.path); return;
+  }
+  if (what === 'notes') {
+    const have = byPath(), list = shelf().map(p => have.get(p)).filter((f): f is Filed => !!f).map(f => ({ path: f.e.path, name: f.e.name, size: f.e.size, modified: f.e.modified }));
+    await (await import('../notes/notebook')).openNotesWithLinks(list);
+    return;
   }
   if (what === 'totals') { const have = byPath(); await totalsTable(shelf().map(p => have.get(p)).filter((f): f is Filed => !!f), 'all'); return; }
   if (what === 'merge' || what === 'compare') {
