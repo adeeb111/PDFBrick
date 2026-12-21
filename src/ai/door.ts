@@ -84,6 +84,8 @@ export async function startDoor() {
     if (!door) { door = make(0); doors.set(0, door); }
     return door.then(d => d.handle(line));
   };
+  /* (the catalog made now, once, for Ask's planner and the agents: each tool is started to read its settings) */
+  void import('../terminal/terminal').then(m => m.shellCatalog({ window: true })).catch(() => undefined);
   await (await import('./appdoor')).startAppDoor(mode, remote).catch(e => console.warn('AppDoor did not open:', e));
 }
 

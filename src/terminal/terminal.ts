@@ -713,12 +713,20 @@ export function shellCatalog(o: { window: boolean }): Promise<CatalogEntry[]> {
   list.catch(() => { if (catalogs[k]?.list === list) catalogs[k] = null; });
   return list;
 }
+/** PDFBrick's tools with their settings (toolCatalog: each tool started to read its settings, some 16 s), made once
+ *  for Ask and the agents alike; a failure is not kept. */
+let tools: Promise<Record<string, unknown>[]> | null = null;
+const toolsNow = () => {
+  const t = tools ??= import('./toolcmds').then(m => m.toolCatalog());
+  t.catch(() => { if (tools === t) tools = null; });
+  return t;
+};
 /** Made once and kept for 10 minutes for each kind (each tool's settings are read by starting it: too slow for every
  *  question or call). */
 const catalogs: ({ at: number; list: Promise<CatalogEntry[]> } | null)[] = [null, null];
 async function makeCatalog(o: { window: boolean }): Promise<CatalogEntry[]> {
-  const { toolCatalog } = await import('./toolcmds'), choices = o.window ? await configChoices() : {};
-  const tools = (await toolCatalog()) as { id: string; label: string; group?: string; what?: string; needs: string; output?: string[]; settings: { flag: string; label: string; kind: string; choices?: { value: string }[]; secret?: boolean }[] | null }[];
+  const choices = o.window ? await configChoices() : {};
+  const tools = (await toolsNow()) as { id: string; label: string; group?: string; what?: string; needs: string; output?: string[]; settings: { flag: string; label: string; kind: string; choices?: { value: string }[]; secret?: boolean }[] | null }[];
   const out: CatalogEntry[] = [];
   /* (a tool whose settings could not be read, settings null, is still in the catalog, with only its files) */
   for (const x of tools) {
