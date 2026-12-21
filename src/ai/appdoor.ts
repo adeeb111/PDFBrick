@@ -17,6 +17,8 @@ export const settingsFor = (m: DoorMode) => m === 'off' ? { on: false } : { on: 
 /** The files in the folders agents may use, as list_files gives them (Your files' index). */
 export async function filesForAgents(o: { words?: string; type?: string; limit: number }) { return (await import('../terminal/filecmds')).indexedFiles(o); }
 
+/** PDFBrick's look on AppDoor's yes card: its name, its blue (the accent of links and focus), its own icon, light or dark as Windows is. */
+const BRAND = { name: 'PDFBrick', accent: '#2457C5', icon: 'exe', theme: 'auto' };
 const base = (p: string) => p.split(/[\\/]/).pop() ?? p;
 
 /** The agents' Terminal as MindBot's shell hook: a line runs to its end with what it would write held back; that is
@@ -52,7 +54,7 @@ export async function startAppDoor(modeNow: () => DoorMode) {
   const [{ invoke }, { listen }, T, A, { AgentSession }] = await Promise.all([import('@tauri-apps/api/core'), import('@tauri-apps/api/event'), import('../terminal/terminal'), import('mindbot/agents'), import('../terminal/agent')]);
   const catalog = () => T.shellCatalog({ window: false });
   const list = await catalog();
-  const manifest = A.abilitiesOf({ app: 'pdfbrick', version: __APP_VERSION__, title: 'PDFBrick', catalog: list as never, ask: true, status: true, files: true, investigate: true, from: 'the files in the folders chosen for agents (PDFs, Office files and more)' });
+  const manifest = A.abilitiesOf({ app: 'pdfbrick', version: __APP_VERSION__, title: 'PDFBrick', catalog: list as never, ask: true, status: true, files: true, investigate: true, from: 'the files in the folders chosen for agents (PDFs, Office files and more)', brand: BRAND });
   await invoke('appdoor_open', { manifest: JSON.stringify(manifest) });
   await invoke('appdoor_set', { change: settingsFor(mode()) });
   /* (one Terminal session for AppDoor's calls: its folders read again on every line) */

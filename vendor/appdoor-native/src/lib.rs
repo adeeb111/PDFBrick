@@ -509,15 +509,19 @@ fn check(c: &One, result: &Value, scopes: Value) -> (&'static str, Value) {
 pub(crate) fn consent_for(i: &Arc<Inner>, who: &Who, tool: &str, what: &str, shown: &str, args: &Value, strong: bool, stop: &Arc<AtomicBool>) -> Result<&'static str, (&'static str, No)> {
     let refuse = |by, code, m: &str| Err((by, (code, m.to_string())));
     let a = Ask { tool: tool.into(), what: what.into(), args: args.clone(), shown: shown.to_string(), client: who.client.clone(), remote: who.far.as_ref().map(|f| f.name.clone()), strong };
-    /* (what does not fit on the card is not hidden: it says that there is more) */
-    let more = shown.chars().count().saturating_sub(1500);
-    let shown = if more > 0 { format!("{}\n… and {more} more characters that don't fit here. Say No if you want to see them first.", shown.chars().take(1500).collect::<String>()) } else { shown.to_string() };
-    let by = match &who.far { Some(f) => format!("{}, a REMOTE controller you added (not someone at this PC)", f.name), None => format!("{} (the name it gives itself, not checked)", who.client) };
+    /* the card says first what will happen and what it touches, then who asks; the exact inputs (what does not fit says there is more) are one press away */
+    let card = {
+        let p = lock(&i.policy);
+        let cap = p.manifest["capabilities"].as_array().and_then(|l| l.iter().find(|c| s(c, "id") == tool)).cloned().unwrap_or(Value::Null);
+        let brand = consent::brand_of(&p.manifest);
+        let inputs = serde_json::from_str::<Value>(shown).unwrap_or_else(|_| Value::String(shown.into()));
+        (consent::compose(&brand.name, &cap, what, &inputs, &who.client, who.far.as_ref().map(|f| f.name.as_str()), strong), brand)
+    };
     let _one = lock(&i.asking);
     if stop.load(SeqCst) { return refuse("nobody", "REVOKED", "It was cancelled."); }
     if let Err(e) = lock(&i.policy).may_ask() { return Err(("policy", e)); }
     /* (on Windows the core's own card asks, never the app's page or callback; the app is asked only away from Windows, to develop) */
-    let said = match within(ASK_FOR, stop, Duration::ZERO, { let i = i.clone(); move || if cfg!(all(windows, feature = "core-consent")) { if consent::card(&i.app, &a.tool, &a.what, &shown, &by, a.strong) { Said::Yes } else { Said::No } } else { (i.ask)(a) } }) {
+    let said = match within(ASK_FOR, stop, Duration::ZERO, { let i = i.clone(); let until = std::time::Instant::now() + ASK_FOR; move || if cfg!(all(windows, feature = "core-consent")) { if consent::card(&card.0, &card.1, until) { Said::Yes } else { Said::No } } else { (i.ask)(a) } }) {
         Got::Done(s) => s,
         Got::Stopped(_) => { consent::dismiss(); return refuse("nobody", "REVOKED", "It was cancelled."); }
         _ => { consent::dismiss(); return refuse("nobody", "APPROVAL_TIMEOUT", "Nobody at the PC answered."); }
@@ -557,14 +561,31 @@ fn within<T: Send + 'static>(d: Duration, stop: &AtomicBool, grace: Duration, f:
 /// and back. Started with `--remote` as well, what comes in is a remote controller's (remote.rs). With the app closed it still answers, and says to open it. Returns the exit code.
 pub fn helper(app: &str, name: &str) -> i32 {
     if std::env::args().any(|a| a == "--remote") { return helper_remote(app, name); }
-    match pipe::connect(app) { Ok(w) => pass(w), Err(e) => alone(name, e.kind() == io::ErrorKind::PermissionDenied) }
+    match pipe::connect(app) { Ok(w) => pass(w, false), Err(e) => alone(app, name, e.kind() == io::ErrorKind::PermissionDenied, false) }
 }
 /// The same for a remote controller's messages: marked as such before the first of them, so none can pass for a local agent's.
 pub fn helper_remote(app: &str, name: &str) -> i32 {
-    match pipe::connect(app) { Ok(mut w) => if writeln!(w, "{}", json!({ "jsonrpc": "2.0", "method": REMOTE_ONLY })).is_ok() { pass(w) } else { 1 }, Err(e) => alone(name, e.kind() == io::ErrorKind::PermissionDenied) }
+    match pipe::connect(app) { Ok(mut w) => if writeln!(w, "{}", json!({ "jsonrpc": "2.0", "method": REMOTE_ONLY })).is_ok() { pass(w, false) } else { 1 }, Err(e) => alone(app, name, e.kind() == io::ErrorKind::PermissionDenied, true) }
 }
-fn pass(w: Box<dyn pipe::Wire>) -> i32 {
+/// The id of the agent's initialize, said again to an app that opened after the agent started: its answer is not the agent's.
+const AGAIN: &str = "appdoor/initialize-again";
+fn pass(w: Box<dyn pipe::Wire>, again: bool) -> i32 {
     let (Ok(mut from), Ok(mut to)) = (w.other(), w.other()) else { return 1 };
+    if again {
+        /* (the app opened later: its answer to the initialize said again is not passed on; the agent is told the tools changed instead) */
+        std::thread::spawn(move || {
+            let mut i = io::stdin().lock();
+            let _ = io::copy(&mut i, &mut to);
+            w.end();
+        });
+        let mut o = io::stdout().lock();
+        for l in BufReader::new(from).lines() {
+            let Ok(l) = l else { return 0 };
+            let line = if serde_json::from_str::<Value>(&l).ok().and_then(|v| v.get("id").cloned()) == Some(json!(AGAIN)) { json!({ "jsonrpc": "2.0", "method": "notifications/tools/list_changed" }).to_string() } else { l };
+            if writeln!(o, "{line}").and_then(|_| o.flush()).is_err() { return 0; }
+        }
+        return 0;
+    }
     std::thread::spawn(move || {
         let (mut i, mut b) = (io::stdin().lock(), [0u8; 16384]);
         loop { match i.read(&mut b) { Ok(0) | Err(_) => break, Ok(n) => if to.write_all(&b[..n]).is_err() { break } } }
@@ -573,13 +594,36 @@ fn pass(w: Box<dyn pipe::Wire>) -> i32 {
     let (mut o, mut b) = (io::stdout().lock(), [0u8; 16384]);
     loop { match from.read(&mut b) { Ok(0) | Err(_) => return 0, Ok(n) => if o.write_all(&b[..n]).and_then(|_| o.flush()).is_err() { return 0 } } }
 }
-fn alone(name: &str, squatter: bool) -> i32 {
-    let why = if squatter { format!("Refused: what answers is not {name} running as you. Close other users' copies, then try again.") } else { format!("{name} isn't open. Open it on this PC, and turn on agent access in its settings.") };
-    for l in io::stdin().lock().lines().map_while(Result::ok) {
-        let Ok(m) = serde_json::from_str::<Value>(&l) else { continue };
+/// The app is not open (or what answers is not it): every call says so. When the app opens later, the next message finds it:
+/// the agent's initialize is said to it again, the agent is told the tools changed, and from then on messages pass as usual.
+fn alone(app: &str, name: &str, mut squatter: bool, remote: bool) -> i32 {
+    let mut init: Option<Value> = None;
+    let mut stdin = io::stdin().lock();
+    let mut l = String::new();
+    loop {
+        l.clear();
+        match stdin.read_line(&mut l) { Ok(0) | Err(_) => return 0, Ok(_) => {} }
+        let Ok(m) = serde_json::from_str::<Value>(l.trim()) else { continue };
+        if s(&m, "method") == "initialize" { init = Some(m.clone()); }
+        if let Some(first) = init.as_ref().filter(|_| s(&m, "method") != "initialize") {
+            match pipe::connect(app) {
+                Ok(mut w) => {
+                    let mut again = first.clone(); again["id"] = json!(AGAIN);
+                    let said = (if remote { writeln!(w, "{}", json!({ "jsonrpc": "2.0", "method": REMOTE_ONLY })) } else { Ok(()) })
+                        .and_then(|_| writeln!(w, "{again}"))
+                        .and_then(|_| writeln!(w, "{}", json!({ "jsonrpc": "2.0", "method": "notifications/initialized" })))
+                        .and_then(|_| if s(&m, "method") == "notifications/initialized" { Ok(()) } else { writeln!(w, "{}", l.trim()) });
+                    if said.is_err() { return 1; }
+                    drop(stdin);
+                    return pass(w, true);
+                }
+                Err(e) => squatter = e.kind() == io::ErrorKind::PermissionDenied,
+            }
+        }
+        let why = if squatter { format!("Refused: what answers is not {name} running as you. Close other users' copies, then try again.") } else { format!("{name} isn't open. Open it on this PC, and turn on agent access in its settings.") };
         let Some(id) = m.get("id").cloned() else { continue };
         let a = match s(&m, "method") {
-            "initialize" => json!({ "jsonrpc": "2.0", "id": id, "result": { "protocolVersion": PROTOCOL, "capabilities": { "tools": {} }, "serverInfo": { "name": name, "version": "0" } } }),
+            "initialize" => json!({ "jsonrpc": "2.0", "id": id, "result": { "protocolVersion": PROTOCOL, "capabilities": { "tools": { "listChanged": true } }, "serverInfo": { "name": name, "version": "0" } } }),
             "ping" => json!({ "jsonrpc": "2.0", "id": id, "result": {} }),
             "tools/list" => json!({ "jsonrpc": "2.0", "id": id, "result": { "tools": [] } }),
             _ => err(id, -32000, "HOST_DISPOSED", &why),

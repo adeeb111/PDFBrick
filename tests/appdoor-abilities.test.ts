@@ -37,10 +37,11 @@ await D.startDoor();
 const call = async (tool: string, args: Record<string, unknown>, preview = false) => { answers = []; await onCall!({ payload: { n: 1, tool, args, preview, checking: false } }); return answers[0]; };
 beforeEach(() => { mode = 'act'; held = []; ran = []; committed = discarded = 0; });
 
-it('the abilities: each command at its level, MindBot\'s own, the shell, a password marked; AppDoor accepts them', () => {
+it('the abilities: each command at its level, MindBot\'s own, the shell, a password marked, its brand for the yes card; AppDoor accepts them', () => {
   const caps = manifest.capabilities as { id: string; level: string; execution: { approval: string }; inputs: { properties: Record<string, Record<string, unknown>> } }[];
   expect(caps.map(c => [c.id, c.level, c.execution.approval])).toEqual([['ask', 'P0', 'none'], ['status', 'P0', 'none'], ['list_files', 'P0', 'none'], ['investigate', 'P0', 'none'], ['info', 'P0', 'none'], ['compress', 'P2', 'yes_card'], ['protect', 'P2', 'yes_card']]);
   expect(manifest.shell).toBe(true);
+  expect(manifest.brand).toEqual({ name: 'PDFBrick', accent: '#2457C5', icon: 'exe', theme: 'auto' });
   expect(caps.find(c => c.id === 'protect')!.inputs.properties.user).toMatchObject({ writeOnly: true, format: 'password' });
   expect(validateManifest(manifest)).toBe(true);
 });

@@ -35,6 +35,8 @@ impl Drop for Agent { fn drop(&mut self) { self.input.take(); let _ = self.child
 fn code(v: &Value) -> &str { v["error"]["data"]["appdoor_code"].as_str().unwrap_or("none") }
 fn all() -> Value { json!({ "on": true, "max_level": "P3", "personal": true, "groups": { "*": true }, "tools": { "*": "featured" } }) }
 fn plain(app: &str, said: Said) -> (Door, Arc<Mutex<Vec<String>>>, Arc<Mutex<Vec<Ask>>>) {
+    /* (Windows Hello is a no here on every PC, with it or without) */
+    appdoor::consent::without_hello();
     let (did, asked) = (Arc::new(Mutex::new(Vec::new())), Arc::new(Mutex::new(Vec::new())));
     let (a, b) = (did.clone(), asked.clone());
     let d = Door::open(&manifest(app).to_string(), None, move |c: Call| { a.lock().unwrap().push(format!("{} {}", c.tool, c.args)); Ok(json!({ "ok": c.tool })) }, move |q: Ask| { b.lock().unwrap().push(q); said }).unwrap();

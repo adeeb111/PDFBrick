@@ -6,17 +6,17 @@ one MindBot commit, and that commit is written here.
 | | |
 | --- | --- |
 | Repository | github.com/adeeb111/MindBot |
-| Commit | `2dff827` (main, 21 December 2026: mindbot/agents for the one door, AppDoor's card masks passwords); the pin before it was `cfa5e11` |
+| Commit | `2e6cbed` (main, 21 December 2026: AppDoor's redrawn yes card with the app's brand; the planner plans by each part's doing word and fills files named by their words; Ask reads a file named with spaces); the pin before it was `2dff827` |
 | Package | `mindbot` 1.1.0 |
 | Built | 20 December 2026, `npm run build:lib`, on Windows, unchanged |
-| Size | 2,062 files, 10,157 KB (with the 3.9 MB meaning model `c/meaning-table/table.bin`, copied beside the built chunks by vite.config.ts); `index.js` 1 KB loads first, the rest when a question needs it; `folder.js` only while files are read |
+| Size | 2,089 files (2,062 at 2dff827), 10,157 KB (with the 3.9 MB meaning model `c/meaning-table/table.bin`, copied beside the built chunks by vite.config.ts); `index.js` 1 KB loads first, the rest when a question needs it; `folder.js` only while files are read |
 
 ## How it was built
 
 ```
 git clone https://github.com/adeeb111/MindBot.git
 cd MindBot
-git checkout --detach cfa5e11
+git checkout --detach 2e6cbed
 npm ci
 npm run build:lib
 ```

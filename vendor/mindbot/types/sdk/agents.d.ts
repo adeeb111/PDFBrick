@@ -67,6 +67,8 @@ export interface AbilitiesOptions {
     from?: string;
     /** The data the app's answers hold: personal unless said. */
     dataClass?: 'general' | 'personal';
+    /** The app's look for AppDoor's yes card (its accent colour, icon...), passed to AppDoor as the manifest's `brand`. */
+    brand?: Record<string, unknown>;
 }
 /** The manifest AppDoor opens with: the app's commands and MindBot's abilities, and its shell over the commands. */
 export declare function abilitiesOf(o: AbilitiesOptions): Record<string, unknown>;

@@ -14,6 +14,8 @@ pub(crate) fn level(x: &str) -> Option<u8> {
     ["P0", "P1", "P2", "P3"].iter().position(|l| *l == x).map(|n| n as u8)
 }
 
+/// How a call may be tried again: the same list as appdoor/schemas/abilities.schema.json and the JavaScript core (tests hold all three to it).
+pub const RECOVERY: [&str; 3] = ["retry_safe", "transactional", "irreversible"];
 pub fn check(m: &Value) -> Result<(), String> {
     let mut bad: Vec<String> = Vec::new();
     if s(m, "schema_version") != "1.0.0" {
@@ -68,6 +70,9 @@ pub fn check(m: &Value) -> Result<(), String> {
         if !matches!(s(&ex, "connectivity"), "offline" | "lan" | "local_network" | "internet") {
             no("execution.connectivity is not valid");
         }
+        if !RECOVERY.contains(&s(&ex, "recovery")) {
+            no("execution.recovery is not valid");
+        }
         if ex.get("allowed_destinations").and_then(Value::as_array).is_some_and(|l| l.iter().any(|d| d.as_str().is_none_or(|d| d.contains('*')))) {
             no("a destination may not be a wildcard");
         }
@@ -96,6 +101,7 @@ pub fn check(m: &Value) -> Result<(), String> {
         if c.get("verify").is_some_and(|x| !x.is_boolean()) { no("verify must be true or false"); }
         if c.get("dry_run").is_some_and(|x| !x.is_boolean()) { no("dry_run must be true or false"); }
     }
+    if let Some(b) = m.get("brand") { if let Err(e) = brand(b) { bad.push(format!("brand: {e}")); } }
     let mut seen = std::collections::HashSet::new();
     match m.get("events") {
         None => {}
@@ -109,6 +115,36 @@ pub fn check(m: &Value) -> Result<(), String> {
         Some(_) => bad.push("events must be a list of at most 100".into()),
     }
     if bad.is_empty() { Ok(()) } else { Err(bad.join(" | ")) }
+}
+
+/// The look of the core's yes card for this app (consent.rs): { name, accent "#RRGGBB", icon "exe" or a .ico beside the program, theme auto, light
+/// or dark }. Every part may be left out; nothing else may be in it. The card stays the core's own whatever it says.
+fn brand(b: &Value) -> Result<(), String> {
+    let Some(o) = b.as_object() else { return Err("must be an object".into()) };
+    for (k, v) in o {
+        let ok = match k.as_str() {
+            "name" => v.as_str().is_some_and(|n| (1..=40).contains(&n.chars().count()) && !n.trim().is_empty() && !n.chars().any(hidden_char)),
+            "accent" => v.as_str().and_then(hex).is_some(),
+            "icon" => v.as_str().is_some_and(icon_path_ok),
+            "theme" => matches!(v.as_str(), Some("auto" | "light" | "dark")),
+            _ => return Err(format!("{k} is not known (name, accent, icon, theme)")),
+        };
+        if !ok { return Err(format!("{k} is not valid")); }
+    }
+    Ok(())
+}
+/// "#RRGGBB" as 0xRRGGBB.
+pub(crate) fn hex(x: &str) -> Option<u32> {
+    x.strip_prefix('#').filter(|h| h.len() == 6 && h.bytes().all(|c| c.is_ascii_hexdigit())).and_then(|h| u32::from_str_radix(h, 16).ok())
+}
+/// "exe" (the program's own icon), or a .ico file under the program's folder: never a drive, a share, a parent folder or a link out.
+pub(crate) fn icon_path_ok(p: &str) -> bool {
+    p == "exe" || ((5..=200).contains(&p.len()) && p.to_ascii_lowercase().ends_with(".ico") && !p.starts_with(['/', '\\']) && !p.contains(':')
+        && !p.chars().any(hidden_char) && !p.split(['/', '\\']).any(|c| c.is_empty() || c == "." || c == ".."))
+}
+/// A character that shows nothing or turns text around: controls, bidi marks and zero-width ones.
+pub(crate) fn hidden_char(c: char) -> bool {
+    c.is_control() || matches!(c, '\u{061C}' | '\u{00AD}' | '\u{180E}' | '\u{200B}'..='\u{200F}' | '\u{202A}'..='\u{202E}' | '\u{2060}'..='\u{2069}' | '\u{FEFF}' | '\u{FFF9}'..='\u{FFFB}')
 }
 
 /// Checks a call's inputs against the capability's schema: nothing missing, nothing extra, each in its bounds.

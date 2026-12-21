@@ -407,7 +407,8 @@ export interface ShellTool {
     time_s?: number; /** the fields of its data */
     outputs?: string[]; /** commands that go with it, by name */
     related?: string[];
-    /** what an act changes: a new file, a setting of the app, the system (Windows, a service, a cache), the network */ changes?: 'new_file' | 'setting' | 'system' | 'network';
+    /** what an act changes: a new file, a setting of the app, the system (Windows, a service, a cache), the network; app_note:
+     *  only a labelled note or snapshot in the app's own record, which an agent may add with no yes (AppDoor P1, approval none) */ changes?: 'new_file' | 'setting' | 'system' | 'network' | 'app_note';
     /** running it twice does what running it once does */ idempotent?: boolean;
     /** it takes `--dry-run`, and then changes nothing and says what it would do */ dry_run?: boolean;
     /** a long list comes in pages: the inputs that choose the page and its size (e.g. { page: 'page', size: 'limit' }) */ paged?: {

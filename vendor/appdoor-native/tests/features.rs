@@ -10,7 +10,7 @@ use std::time::{Duration, Instant};
 fn cap(id: &str, lv: &str, more: Value) -> Value {
     let access = match lv { "P0" => "read", "P1" => "observe", "P2" => "create", _ => "modify" };
     let approval = match lv { "P2" => "yes_card", "P3" => "strong_single", _ => "none" };
-    let mut c = json!({ "id": id, "group": "g", "what": format!("Does {id}."), "level": lv, "data_class": "general", "reviewed_for_agents": true, "execution": { "access": access, "connectivity": "offline", "approval": approval }, "cost": "light", "timeout_ms": 60000, "inputs": { "type": "object", "additionalProperties": false, "properties": {} } });
+    let mut c = json!({ "id": id, "group": "g", "what": format!("Does {id}."), "level": lv, "data_class": "general", "reviewed_for_agents": true, "execution": { "access": access, "connectivity": "offline", "approval": approval, "recovery": "retry_safe" }, "cost": "light", "timeout_ms": 60000, "inputs": { "type": "object", "additionalProperties": false, "properties": {} } });
     for (k, v) in more.as_object().unwrap() { c[k] = v.clone(); }
     c
 }
@@ -53,6 +53,8 @@ fn all() -> Value { json!({ "on": true, "max_level": "P3", "personal": true, "gr
 struct App { door: Door, did: Arc<Mutex<Vec<String>>>, asked: Arc<Mutex<Vec<Ask>>>, hold: Arc<AtomicBool>, stopped: Arc<AtomicBool>, say: Arc<Mutex<Said>> }
 /// `slow` and `make "slow"` go on until `hold` is let go, or they are told to stop.
 fn app(name: &str, file: Option<&Path>) -> App {
+    /* (Windows Hello is a no here on every PC, with it or without) */
+    appdoor::consent::without_hello();
     let (did, asked, hold, stopped, say) = (Arc::new(Mutex::new(vec![])), Arc::new(Mutex::new(vec![])), Arc::new(AtomicBool::new(true)), Arc::new(AtomicBool::new(false)), Arc::new(Mutex::new(Said::Yes)));
     let (d, h, st, q, y) = (did.clone(), hold.clone(), stopped.clone(), asked.clone(), say.clone());
     let door = Door::open(&manifest(name).to_string(), file.map(Into::into), move |c: Call| {

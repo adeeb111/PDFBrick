@@ -17,6 +17,9 @@ export interface Goal {
     /** quick: at most 2 commands; full: at most 4 (3 unless said) */
     depth?: 'quick' | 'full';
     conversation?: Conversation;
+    /** files the goal may name by their names (an agent's folders, full paths): only one its words name fills a file
+     *  input, never one because it is there */
+    files?: string[];
     /** the app's state now, by input name or type ("folder": the folder open, "file": the file open) */
     state?: Record<string, string | string[]>;
     now?: Date;
@@ -65,10 +68,14 @@ export interface Investigation {
 export declare function commandLine(t: ShellTool, args: Record<string, string | string[]>): string;
 /** The commands for a goal, in the order it says them, with their inputs; none when nothing in the catalog says it. */
 export declare function planTools(g: Goal, catalog: ShellTool[], meaning?: Meaning | null): Step[];
+/** When no command is sure to answer a goal (its words are shared by many, "dns" in a catalog of hundreds): the commands
+ *  nearest to it that only look, each as a line to run, those with the goal's words in their name first. Never an act. */
+export declare function nearestCommands(g: Goal, catalog: ShellTool[], most?: number): string[];
 /** Runs steps through the shell one by one (one session), each act only with a yes. */
 export declare function runSteps(steps0: Step[], shell: Pick<Shell, 'run' | 'needsOf'>, o?: {
     yes?: (s: Step) => Promise<boolean> | boolean;
     signal?: AbortSignal;
+    onlyLooks?: boolean;
 }): Promise<Omit<Investigation, 'planned'>>;
 /** A goal investigated with the app's shell: planned from its catalog, run, and put together. `yes`: the person's yes
  *  for one act, by its exact command line; without it every act waits (Investigation.waiting). */
@@ -78,7 +85,8 @@ export declare function investigate(g: Goal, shell: Shell, o?: {
     yes?: (s: Step) => Promise<boolean> | boolean;
     signal?: AbortSignal;
     meaning?: Meaning | null;
-    catalogMs?: number;
+    catalogMs?: number; /** only looks run here: traffic waits as an act does (Step in `waiting`) */
+    onlyLooks?: boolean;
 }): Promise<Investigation>;
 /** An investigation in words, for a reply or an agent: the verdict, each command's figures, what ran, what is next. */
 export declare function investigationText(v: Investigation): string;

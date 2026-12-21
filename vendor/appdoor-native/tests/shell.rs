@@ -9,7 +9,7 @@ use std::time::{Duration, Instant};
 fn cap(id: &str, lv: &str, shell: Value, props: Value, required: Value) -> Value {
     let access = match lv { "P0" => "read", _ => "create" };
     let approval = match lv { "P2" => "yes_card", _ => "none" };
-    json!({ "id": id, "group": "g", "what": format!("Does {id}."), "level": lv, "data_class": "general", "reviewed_for_agents": true, "execution": { "access": access, "connectivity": "offline", "approval": approval }, "cost": "light", "timeout_ms": 60000, "shell": shell, "inputs": { "type": "object", "additionalProperties": false, "properties": props, "required": required } })
+    json!({ "id": id, "group": "g", "what": format!("Does {id}."), "level": lv, "data_class": "general", "reviewed_for_agents": true, "execution": { "access": access, "connectivity": "offline", "approval": approval, "recovery": "retry_safe" }, "cost": "light", "timeout_ms": 60000, "shell": shell, "inputs": { "type": "object", "additionalProperties": false, "properties": props, "required": required } })
 }
 fn manifest(app: &str, shell: bool) -> Value {
     json!({ "schema_version": "1.0.0", "app_id": app, "app_version": "1", "shell": shell, "capabilities": [
@@ -48,6 +48,7 @@ impl Drop for Agent { fn drop(&mut self) { self.input.take(); let _ = self.child
 fn code(v: &Value) -> &str { v["error"]["data"]["appdoor_code"].as_str().unwrap_or("none") }
 type Seen = Arc<Mutex<Vec<(String, Value)>>>;
 fn open(app: &str, shell: bool, said: Said) -> (Door, Seen, Arc<Mutex<Vec<Ask>>>) {
+    appdoor::consent::without_hello();
     let (did, asked): (Seen, _) = (Arc::new(Mutex::new(vec![])), Arc::new(Mutex::new(vec![])));
     let (d, q) = (did.clone(), asked.clone());
     let said = Arc::new(Mutex::new(said));
@@ -143,4 +144,18 @@ fn a_command_of_several_words_and_appdoors_own_switches() {
     assert!(asked.lock().unwrap().is_empty());
     let r = a.ask("tools/call", json!({ "name": "appdoor_shell", "arguments": { "line": "info a.pdf", "background": true } }));
     assert!(r.to_string().contains("job_id"), "{r}");
+}
+
+#[test]
+fn recovery_is_one_list_with_the_schema_and_the_javascript_core() {
+    let schema: Value = serde_json::from_str(include_str!("../../schemas/abilities.schema.json")).unwrap();
+    let mut found = None;
+    fn find(v: &Value, out: &mut Option<Value>) { if let Some(o) = v.as_object() { if let Some(r) = o.get("recovery").and_then(|r| r.get("enum")) { *out = Some(r.clone()); } for x in o.values() { find(x, out); } } else if let Some(a) = v.as_array() { for x in a { find(x, out); } } }
+    find(&schema, &mut found);
+    assert_eq!(found.unwrap(), json!(appdoor::manifest::RECOVERY));
+    let js = include_str!("../../core/schema-validator.mjs");
+    assert!(js.contains(&format!("VALID_RECOVERY = new Set([{}])", appdoor::manifest::RECOVERY.iter().map(|r| format!("'{r}'")).collect::<Vec<_>>().join(", "))));
+    /* a value outside it is refused when the door opens */
+    let mut m = manifest("shell-r", true); m["capabilities"][0]["execution"]["recovery"] = json!("check_before_retry");
+    assert!(appdoor::manifest::check(&m).is_err());
 }

@@ -10,7 +10,7 @@ use std::time::{Duration, Instant};
 
 fn cap(id: &str, lv: &str, class: &str, verify: bool) -> Value {
     let n = ["P0", "P1", "P2", "P3"].iter().position(|l| *l == lv).unwrap();
-    json!({ "id": id, "group": "g", "what": format!("Does {id}."), "level": lv, "data_class": class, "reviewed_for_agents": true, "verify": verify, "execution": { "access": (["read", "observe", "create", "modify"][n]), "connectivity": "offline", "approval": (if class == "sensitive" { "strong_single" } else { ["none", "none", "yes_card", "strong_single"][n] }) }, "cost": "light", "timeout_ms": 30000, "inputs": { "type": "object", "additionalProperties": false, "properties": { "how": { "type": "string" } } } })
+    json!({ "id": id, "group": "g", "what": format!("Does {id}."), "level": lv, "data_class": class, "reviewed_for_agents": true, "verify": verify, "execution": { "access": (["read", "observe", "create", "modify"][n]), "connectivity": "offline", "approval": (if class == "sensitive" { "strong_single" } else { ["none", "none", "yes_card", "strong_single"][n] }), "recovery": "retry_safe" }, "cost": "light", "timeout_ms": 30000, "inputs": { "type": "object", "additionalProperties": false, "properties": { "how": { "type": "string" } } } })
 }
 fn manifest(app: &str) -> Value {
     json!({ "schema_version": "1.0.0", "app_id": app, "app_version": "7.1", "capabilities": [cap("read", "P0", "general", false), cap("private", "P0", "personal", false), cap("secret", "P0", "sensitive", false), cap("slow", "P1", "general", false), cap("make", "P2", "general", true), cap("plain", "P2", "general", false)],
@@ -52,6 +52,7 @@ fn code(v: &Value) -> &str { v["error"]["data"]["appdoor_code"].as_str().unwrap_
 fn all() -> Value { json!({ "on": true, "max_level": "P3", "personal": true, "sensitive": true, "groups": { "*": true }, "tools": { "*": "featured" }, "events": { "*": true } }) }
 struct App { door: Door, did: Arc<Mutex<Vec<String>>>, asked: Arc<Mutex<Vec<Ask>>>, stopped: Arc<AtomicBool> }
 fn app(name: &str, file: Option<PathBuf>) -> App {
+    appdoor::consent::without_hello();
     let (did, asked, stopped) = (Arc::new(Mutex::new(vec![])), Arc::new(Mutex::new(vec![])), Arc::new(AtomicBool::new(false)));
     let (d, q, st) = (did.clone(), asked.clone(), stopped.clone());
     let door = Door::open(&manifest(name).to_string(), file, move |c: Call| {
@@ -119,7 +120,10 @@ fn removing_a_controller_ends_what_it_runs_and_it_stays_removed() {
     let mut l = Agent::new("r_gone", false); let m = l.start("tools/call", json!({ "name": "slow", "arguments": { "how": "local" } }));
     std::thread::sleep(Duration::from_millis(200));
     a.door.set(&json!({ "remote": { "remove": "Fleet" } })).unwrap();
-    assert_eq!(code(&g.wait(n)), "REVOKED"); assert!(a.stopped.swap(false, SeqCst));
+    assert_eq!(code(&g.wait(n)), "REVOKED");
+    /* (the app's work sees the stop at its next look, a moment after the agent is told: waited for, not timed) */
+    let end = Instant::now() + Duration::from_secs(5); while !a.stopped.load(SeqCst) && Instant::now() < end { std::thread::sleep(Duration::from_millis(5)); }
+    assert!(a.stopped.swap(false, SeqCst));
     assert_eq!(code(&g.call("read", json!({}))), "REMOTE_DISABLED");
     assert_eq!(code(&g.control(json!({ "action": "events" }))), "REMOTE_DISABLED");
     assert!(!a.stopped.load(SeqCst), "the local agent's goes on");

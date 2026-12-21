@@ -16,7 +16,8 @@ typedef int32_t (*AppDoorDo)(const char *tool, const char *args_json, AppDoorRep
 typedef int32_t (*AppDoorAsk)(const char *ask_json, void *user);
 uint32_t appdoor_version(void);
 /* settings_file may be NULL (nothing is kept). Both callbacks may be called from any thread until appdoor_close returns; a call that ran out of time may
-   still be inside yours after that. */
+   still be inside yours after that. On Windows the yes card is AppDoor's own window, not this callback; the manifest's optional "brand"
+   ({ name, accent "#RRGGBB", icon "exe" or a .ico under the program's folder, theme auto|light|dark }) sets its name, colour and icon. */
 int32_t appdoor_open(const char *manifest_json, const char *settings_file, AppDoorDo work, AppDoorAsk ask, void *user, AppDoor **out, AppDoorText *why);
 void appdoor_reply(AppDoorReply *reply, const char *json_or_text);
 /* Inside the callback only. may_commit: 1 while the call may still change something; ask right before the write. Always 0 in a dry run, where `tool` ends in "#preview", and when
