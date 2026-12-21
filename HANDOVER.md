@@ -23,12 +23,9 @@ Last rewritten 20 December 2026. The only handover and the only list of what is 
   Ask this notebook (`src/notes/ask.ts`, `askpanel.ts`) quotes the pages and sources with clickable citations, and an
   answer can be saved to the page. Ask's own finder, no model; follows the AI switch. Tests: `tests/notes-ask.test.ts`.
   **Not checked on Windows** (opening a cited file was not seen working: the test had no desktop side).
-- **Document lineage (20 December):** Your files ▸ ⋯ ▸ History and versions
-  (`src/library/history.ts`): a document's versions by their own dates (same kind, and mostly the same text, or the same
-  name with the same sender or shared text), what changed at each step (numbers that moved, money first), and the other
-  documents from the same sender; versions linked or unlinked by hand are kept (`lineage.ts`). Ask this notebook answers
-  "what changed…" from the versions and the same sender's money lines. Tests: `tests/lineage.test.ts`, `notes-ask`.
-  The main Ask (chat) does not use it yet. **Not checked on Windows.**
+- **Document lineage (20 December):** Your files ▸ ⋯ ▸ History and versions (`history.ts`, `lineage.ts`): versions,
+  what changed (money first), the same sender's documents; Ask this notebook answers "what changed…". The main Ask
+  (chat) does not use it yet. **Not checked on Windows.**
 - **Made from (20 December):** one record of what a result was made from, each
   source at its version (`src/core/madefrom.ts`: files in Your files, open documents, project workbooks, notebook pages).
   An answer saved in a notebook page keeps one; the page says when a source changed or went ("Ask again", "Mark
@@ -37,12 +34,15 @@ Last rewritten 20 December 2026. The only handover and the only list of what is 
 - **Sender corrections (21 December):** Details ▸ pencil by "From" sets who
   a file is from. Kept in the sorter's learned store (`sort.ts` `fixSender`): this file's fix, the wrong read (without
   its numbers, so one fix covers every bill of that layout), and the name as a known sender, so files that name it near
-  their top get it. "Go back to what PDFBrick read" undoes it; a rename keeps it. Seen working in a browser (two bills
-  fixed by one). Date and total corrections not built yet. Tests: `tests/sort-senders.test.ts`.
+  their top get it; "Go back to what PDFBrick read" undoes it. Seen in a browser. Dates and totals not built yet.
 - **Conversion check (21 December):** after Convert (Word, PowerPoint,
   Excel, CSV to PDF), the PDF is read back and set against the original (`src/inspect/receipt.ts`): share of words found,
   numbers missing, pages with no words, fonts not in the PDF; "Not checked" always listed. Shown at once when something
   needs a look, else a toast with a Receipt button. Seen in a browser. Only Convert checks (not Workflow or Bricks).
+- **Search coverage and batch numbers (21 December):** `src/search/coverage.ts` counts what a search
+  saw (locked, not read yet, cloud-only, too slow, scans with no words); shown under Ask's "not in your files" (also
+  MindBot's) and under a Your files search with no hits or gaps. Workflow runs over many files show done / not done /
+  nothing to do with bars, reasons grouped, size in and out (`bricks-ui.ts` `batchOf`). Batch panel not seen running.
 - Found, not fixed: the sorter still reads a sender from the first line, often with the line after it; the corrections
   above fix it per layout once the person corrects one file.
 - Found, not fixed (shared Ask code): `stem()` in `src/search/terms.ts` leaves words of 4 letters alone, so "end" never

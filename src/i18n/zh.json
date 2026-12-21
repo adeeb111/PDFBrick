@@ -9360,5 +9360,45 @@
     "other": "共 {n} 页，每页都有文字。"
   },
   "{share} of the words are in the PDF.": "{share} 的词在 PDF 中。",
-  "{share} of the words are in the PDF; {n} are not.": "{share} 的词在 PDF 中；有 {n} 个不在。"
+  "{share} of the words are in the PDF; {n} are not.": "{share} 的词在 PDF 中；有 {n} 个不在。",
+  "No files in the folders searched.": "所搜索的文件夹中没有文件。",
+  "Not searched: {list}.": "未搜索：{list}。",
+  "Searched the {n} file in your folders.|Searched all {n} files in your folders.": {
+    "other": "已搜索您文件夹中的全部 {n} 个文件。"
+  },
+  "Searched {n} of {all} files.": "已搜索 {all} 个文件中的 {n} 个。",
+  "{n} file is in folders Ask leaves out.|{n} files are in folders Ask leaves out.": {
+    "other": "有 {n} 个文件在 Ask 不搜索的文件夹中。"
+  },
+  "{n} locked with a password|{n} locked with a password": {
+    "other": "{n} 个有密码保护"
+  },
+  "{n} not read yet|{n} not read yet": {
+    "other": "{n} 个尚未读取"
+  },
+  "{n} only in the cloud|{n} only in the cloud": {
+    "other": "{n} 个仅在云端"
+  },
+  "{n} scan has no words to search (Make searchable (OCR) reads it).|{n} scans have no words to search (Make searchable (OCR) reads them).": {
+    "other": "有 {n} 份扫描件没有可搜索的文字（转为可搜索（OCR）可读取）。"
+  },
+  "{n} too slow to read|{n} too slow to read": {
+    "other": "{n} 个读取太慢"
+  },
+  "Not done": "未完成",
+  "Nothing to do": "无需处理",
+  "Size: {a} in, {b} out": "大小：输入 {a}，输出 {b}",
+  "{a} → {b}": "{a} → {b}",
+  "{n} done|{n} done": {
+    "other": "完成 {n} 个"
+  },
+  "{n} file in|{n} files in": {
+    "other": "输入 {n} 个文件"
+  },
+  "{n} not done|{n} not done": {
+    "other": "未完成 {n} 个"
+  },
+  "{n} with nothing to do|{n} with nothing to do": {
+    "other": "{n} 个无需处理"
+  }
 }

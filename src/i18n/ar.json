@@ -12500,5 +12500,100 @@
     "other": "{n} صفحة، في كل منها كلمات."
   },
   "{share} of the words are in the PDF.": "{share} من الكلمات موجودة في PDF.",
-  "{share} of the words are in the PDF; {n} are not.": "{share} من الكلمات موجودة في PDF، و{n} ليست فيه."
+  "{share} of the words are in the PDF; {n} are not.": "{share} من الكلمات موجودة في PDF، و{n} ليست فيه.",
+  "No files in the folders searched.": "لا ملفات في المجلدات التي بُحث فيها.",
+  "Not searched: {list}.": "لم يُبحث فيها: {list}.",
+  "Searched the {n} file in your folders.|Searched all {n} files in your folders.": {
+    "zero": "لا ملفات في مجلداتك ({n}).",
+    "one": "بُحث في الملف الوحيد في مجلداتك ({n}).",
+    "two": "بُحث في الملفين في مجلداتك ({n}).",
+    "few": "بُحث في كل الملفات الـ{n} في مجلداتك.",
+    "many": "بُحث في كل الملفات الـ{n} في مجلداتك.",
+    "other": "بُحث في كل الملفات الـ{n} في مجلداتك."
+  },
+  "Searched {n} of {all} files.": "بُحث في {n} من {all} ملفًا.",
+  "{n} file is in folders Ask leaves out.|{n} files are in folders Ask leaves out.": {
+    "zero": "لا ملفات في مجلدات يتركها Ask ({n}).",
+    "one": "ملف واحد ({n}) في مجلدات يتركها Ask.",
+    "two": "ملفان ({n}) في مجلدات يتركها Ask.",
+    "few": "{n} ملفات في مجلدات يتركها Ask.",
+    "many": "{n} ملفًا في مجلدات يتركها Ask.",
+    "other": "{n} ملف في مجلدات يتركها Ask."
+  },
+  "{n} locked with a password|{n} locked with a password": {
+    "zero": "{n} مقفل بكلمة مرور",
+    "one": "{n} مقفل بكلمة مرور",
+    "two": "{n} مقفلان بكلمة مرور",
+    "few": "{n} مقفلة بكلمة مرور",
+    "many": "{n} مقفلًا بكلمة مرور",
+    "other": "{n} مقفل بكلمة مرور"
+  },
+  "{n} not read yet|{n} not read yet": {
+    "zero": "{n} لم يُقرأ بعد",
+    "one": "{n} لم يُقرأ بعد",
+    "two": "{n} لم يُقرآ بعد",
+    "few": "{n} لم تُقرأ بعد",
+    "many": "{n} لم تُقرأ بعد",
+    "other": "{n} لم تُقرأ بعد"
+  },
+  "{n} only in the cloud|{n} only in the cloud": {
+    "zero": "{n} في السحابة فقط",
+    "one": "{n} في السحابة فقط",
+    "two": "{n} في السحابة فقط",
+    "few": "{n} في السحابة فقط",
+    "many": "{n} في السحابة فقط",
+    "other": "{n} في السحابة فقط"
+  },
+  "{n} scan has no words to search (Make searchable (OCR) reads it).|{n} scans have no words to search (Make searchable (OCR) reads them).": {
+    "zero": "لا مسح ضوئي بلا كلمات ({n}).",
+    "one": "مسح ضوئي واحد ({n}) بلا كلمات للبحث (يقرؤه جعل النص قابلاً للبحث (OCR)).",
+    "two": "مسحان ضوئيان ({n}) بلا كلمات للبحث (يقرؤهما جعل النص قابلاً للبحث (OCR)).",
+    "few": "{n} مسوح ضوئية بلا كلمات للبحث (يقرؤها جعل النص قابلاً للبحث (OCR)).",
+    "many": "{n} مسحًا ضوئيًا بلا كلمات للبحث (يقرؤها جعل النص قابلاً للبحث (OCR)).",
+    "other": "{n} مسح ضوئي بلا كلمات للبحث (يقرؤها جعل النص قابلاً للبحث (OCR))."
+  },
+  "{n} too slow to read|{n} too slow to read": {
+    "zero": "{n} بطيء جدًا في القراءة",
+    "one": "{n} بطيء جدًا في القراءة",
+    "two": "{n} بطيئان جدًا في القراءة",
+    "few": "{n} بطيئة جدًا في القراءة",
+    "many": "{n} بطيئًا جدًا في القراءة",
+    "other": "{n} بطيء جدًا في القراءة"
+  },
+  "Not done": "لم يُنجز",
+  "Nothing to do": "لا شيء لفعله",
+  "Size: {a} in, {b} out": "الحجم: {a} داخل، {b} خارج",
+  "{a} → {b}": "{a} ← {b}",
+  "{n} done|{n} done": {
+    "zero": "{n} أُنجز",
+    "one": "{n} أُنجز",
+    "two": "{n} أُنجز",
+    "few": "{n} أُنجز",
+    "many": "{n} أُنجز",
+    "other": "{n} أُنجز"
+  },
+  "{n} file in|{n} files in": {
+    "zero": "{n} ملف داخل",
+    "one": "{n} ملف داخل",
+    "two": "{n} ملف داخل",
+    "few": "{n} ملف داخل",
+    "many": "{n} ملف داخل",
+    "other": "{n} ملف داخل"
+  },
+  "{n} not done|{n} not done": {
+    "zero": "{n} لم يُنجز",
+    "one": "{n} لم يُنجز",
+    "two": "{n} لم يُنجز",
+    "few": "{n} لم يُنجز",
+    "many": "{n} لم يُنجز",
+    "other": "{n} لم يُنجز"
+  },
+  "{n} with nothing to do|{n} with nothing to do": {
+    "zero": "{n} لا شيء لفعله فيه",
+    "one": "{n} لا شيء لفعله فيه",
+    "two": "{n} لا شيء لفعله فيه",
+    "few": "{n} لا شيء لفعله فيه",
+    "many": "{n} لا شيء لفعله فيه",
+    "other": "{n} لا شيء لفعله فيه"
+  }
 }

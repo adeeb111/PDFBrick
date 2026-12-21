@@ -10616,5 +10616,67 @@
     "many": "{n} pages, chacune avec des mots."
   },
   "{share} of the words are in the PDF.": "{share} des mots sont dans le PDF.",
-  "{share} of the words are in the PDF; {n} are not.": "{share} des mots sont dans le PDF ; {n} n’y sont pas."
+  "{share} of the words are in the PDF; {n} are not.": "{share} des mots sont dans le PDF ; {n} n’y sont pas.",
+  "No files in the folders searched.": "Aucun fichier dans les dossiers recherchés.",
+  "Not searched: {list}.": "Non recherchés : {list}.",
+  "Searched the {n} file in your folders.|Searched all {n} files in your folders.": {
+    "one": "Le fichier de vos dossiers a été recherché ({n}).",
+    "many": "Les {n} fichiers de vos dossiers ont été recherchés.",
+    "other": "Les {n} fichiers de vos dossiers ont été recherchés."
+  },
+  "Searched {n} of {all} files.": "{n} fichiers recherchés sur {all}.",
+  "{n} file is in folders Ask leaves out.|{n} files are in folders Ask leaves out.": {
+    "one": "{n} fichier est dans des dossiers qu’Ask laisse de côté.",
+    "many": "{n} fichiers sont dans des dossiers qu’Ask laisse de côté.",
+    "other": "{n} fichiers sont dans des dossiers qu’Ask laisse de côté."
+  },
+  "{n} locked with a password|{n} locked with a password": {
+    "one": "{n} verrouillé(s) par un mot de passe",
+    "other": "{n} verrouillé(s) par un mot de passe",
+    "many": "{n} verrouillé(s) par un mot de passe"
+  },
+  "{n} not read yet|{n} not read yet": {
+    "one": "{n} pas encore lu(s)",
+    "other": "{n} pas encore lu(s)",
+    "many": "{n} pas encore lu(s)"
+  },
+  "{n} only in the cloud|{n} only in the cloud": {
+    "one": "{n} seulement dans le cloud",
+    "other": "{n} seulement dans le cloud",
+    "many": "{n} seulement dans le cloud"
+  },
+  "{n} scan has no words to search (Make searchable (OCR) reads it).|{n} scans have no words to search (Make searchable (OCR) reads them).": {
+    "one": "{n} scan n’a pas de mots à rechercher (Rendre interrogeable (OCR) le lit).",
+    "many": "{n} scans n’ont pas de mots à rechercher (Rendre interrogeable (OCR) les lit).",
+    "other": "{n} scans n’ont pas de mots à rechercher (Rendre interrogeable (OCR) les lit)."
+  },
+  "{n} too slow to read|{n} too slow to read": {
+    "one": "{n} trop lent(s) à lire",
+    "other": "{n} trop lent(s) à lire",
+    "many": "{n} trop lent(s) à lire"
+  },
+  "Not done": "Non traités",
+  "Nothing to do": "Rien à faire",
+  "Size: {a} in, {b} out": "Taille : {a} en entrée, {b} en sortie",
+  "{a} → {b}": "{a} → {b}",
+  "{n} done|{n} done": {
+    "one": "{n} traité(s)",
+    "many": "{n} traité(s)",
+    "other": "{n} traité(s)"
+  },
+  "{n} file in|{n} files in": {
+    "one": "{n} fichier en entrée",
+    "many": "{n} fichiers en entrée",
+    "other": "{n} fichiers en entrée"
+  },
+  "{n} not done|{n} not done": {
+    "one": "{n} non traité(s)",
+    "many": "{n} non traité(s)",
+    "other": "{n} non traité(s)"
+  },
+  "{n} with nothing to do|{n} with nothing to do": {
+    "one": "{n} sans rien à faire",
+    "many": "{n} sans rien à faire",
+    "other": "{n} sans rien à faire"
+  }
 }

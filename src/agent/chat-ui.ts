@@ -179,7 +179,10 @@ async function body(m: Msg): Promise<string> {
   }
   /* your own words for "nothing is found", if you gave Ask some */
   const mine = r.kind === 'none' && r.text.startsWith('I couldn') ? (await import('./talk')).moment('empty.search') : null;
-  if (r.kind === 'none') return `${r.text.startsWith('I couldn') && !r.text.includes('sum') ? badge('none') : ''}${esc(mine ?? say(r.text))}${r.addFolders && '__TAURI_INTERNALS__' in window ? `<div class="chatbtns"><button class="secondary press" data-folders>${esc(en('Add folders…'))}</button></div>` : ''}${r.pickModel ? `<div class="chatbtns"><button class="secondary press" data-pickmodel>${esc(en('Choose a model'))}</button></div>` : ''}`;
+  /* "not found" says what it rests on: how many files were searched, and why the others were not */
+  /* (PDFBrick's own "I couldn't find that in your files." and MindBot's "…it isn't in your files.") */
+  const cover = r.kind === 'none' && /\b(?:in|from) your files\b/.test(r.text) && '__TAURI_INTERNALS__' in window ? await askCoverage() : '';
+  if (r.kind === 'none') return `${r.text.startsWith('I couldn') && !r.text.includes('sum') ? badge('none') : ''}${esc(mine ?? say(r.text))}${cover ? `<p class="hint chatcover">${esc(cover)}</p>` : ''}${r.addFolders && '__TAURI_INTERNALS__' in window ? `<div class="chatbtns"><button class="secondary press" data-folders>${esc(en('Add folders…'))}</button></div>` : ''}${r.pickModel ? `<div class="chatbtns"><button class="secondary press" data-pickmodel>${esc(en('Choose a model'))}</button></div>` : ''}`;
   if (r.kind === 'written') {
     const live = spots.get(m.id)?.host.isConnected;
     const fixes = r.fixes?.length ? `<ul class="askfixes">${r.fixes.map(f => `<li dir="auto"><s>${esc(f.said)}</s>${f.fix !== undefined ? ` → <b>${esc(f.fix)}</b>` : ''} <small>${esc(f.why)}</small></li>`).join('')}</ul>` : '';
@@ -293,6 +296,13 @@ async function readFor(path: string): Promise<Uint8Array> {
 }
 /** The files a question may be about besides the one open now: those in the app's other tabs, then the indexed ones
  *  (a question about a file open in a tab behind is answered from it, without adding its folder). */
+/** What Ask's search over Your files covered, in one line ('' when it cannot be told). */
+async function askCoverage(): Promise<string> {
+  try {
+    const [{ coverageNow, coverageLine }, { askSettings }] = await Promise.all([import('../search/coverage'), import('./ask-settings')]);
+    return coverageLine(await coverageNow(new Set(askSettings().skip)));
+  } catch { return ''; }
+}
 const askDocs = async () => [...await openTabDocs().catch(() => []), ...await indexDocs()];
 /** The pages of an attached PDF as text. */
 const pdfText = async (bytes: Uint8Array): Promise<string[]> => {

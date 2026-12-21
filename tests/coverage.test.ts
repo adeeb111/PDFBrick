@@ -1,0 +1,30 @@
+import { describe, it, expect } from 'vitest';
+import { coverageOf, coverageLine, complete } from '../src/search/coverage';
+import type { Listed } from '../src/search/store';
+
+const e = (name: string, o: Partial<Listed> = {}): Listed => ({ path: `C:/d/${name}`, name, folder: 'C:/d', modified: 0, size: 1, id: 1, pages: 1, words: 10, fp: '', ...o });
+
+describe('search coverage', () => {
+  it('counts why files were not searched', () => {
+    const c = coverageOf([
+      e('a.pdf'), e('b.pdf'), e('scan.pdf', { words: 0 }), e('photo.jpg', { words: 0 }),
+      e('locked.pdf', { unread: true, sum: { marks: { v: 'm1', x: 1 } } }),
+      e('readable-locked.pdf', { sum: { marks: { v: 'm1', x: 1 } } }),
+      e('new.pdf', { unread: true }), e('cloud.pdf', { cloud: true, unread: true }), e('big.pdf', { slow: true }),
+      e('other.pdf', { folder: 'C:/off' }),
+    ], new Set(['C:/off']));
+    expect(c).toEqual({ all: 9, searched: 5, locked: 1, notRead: 1, cloud: 1, slow: 1, noText: 1, off: 1 });
+    expect(complete(c)).toBe(false);
+    const line = coverageLine(c);
+    expect(line).toMatch(/Searched 5 of 9 files\./);
+    expect(line).toMatch(/1 locked with a password, 1 not read yet, 1 only in the cloud, 1 too slow to read/);
+    expect(line).toMatch(/1 scan has no words/);
+    expect(line).toMatch(/1 file is in folders Ask leaves out/);
+  });
+  it('all searched', () => {
+    const c = coverageOf([e('a.pdf'), e('b.pdf')]);
+    expect(complete(c)).toBe(true);
+    expect(coverageLine(c)).toBe('Searched all 2 files in your folders.');
+    expect(coverageLine(coverageOf([]))).toBe('No files in the folders searched.');
+  });
+});

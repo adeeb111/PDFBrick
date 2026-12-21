@@ -9988,5 +9988,66 @@
     "other": "{n}টি পাতা, প্রতিটিতে শব্দ আছে।"
   },
   "{share} of the words are in the PDF.": "{share} শব্দ PDF-এ আছে।",
-  "{share} of the words are in the PDF; {n} are not.": "{share} শব্দ PDF-এ আছে; {n}টি নেই।"
+  "{share} of the words are in the PDF; {n} are not.": "{share} শব্দ PDF-এ আছে; {n}টি নেই।",
+  "No files in the folders searched.": "খোঁজা ফোল্ডারে কোনো ফাইল নেই।",
+  "Not searched: {list}.": "খোঁজা হয়নি: {list}।",
+  "Searched the {n} file in your folders.|Searched all {n} files in your folders.": {
+    "one": "আপনার ফোল্ডারের {n}টি ফাইল খোঁজা হয়েছে।",
+    "other": "আপনার ফোল্ডারের সব {n}টি ফাইল খোঁজা হয়েছে।"
+  },
+  "Searched {n} of {all} files.": "{all}টির মধ্যে {n}টি ফাইল খোঁজা হয়েছে।",
+  "{n} file is in folders Ask leaves out.|{n} files are in folders Ask leaves out.": {
+    "one": "{n}টি ফাইল এমন ফোল্ডারে আছে যা Ask বাদ রাখে।",
+    "other": "{n}টি ফাইল এমন ফোল্ডারে আছে যা Ask বাদ রাখে।",
+    "many": "{n}টি ফাইল এমন ফোল্ডারে আছে যা Ask বাদ রাখে।"
+  },
+  "{n} locked with a password|{n} locked with a password": {
+    "one": "{n}টি পাসওয়ার্ডে লক করা",
+    "other": "{n}টি পাসওয়ার্ডে লক করা",
+    "many": "{n}টি পাসওয়ার্ডে লক করা"
+  },
+  "{n} not read yet|{n} not read yet": {
+    "one": "{n}টি এখনো পড়া হয়নি",
+    "other": "{n}টি এখনো পড়া হয়নি",
+    "many": "{n}টি এখনো পড়া হয়নি"
+  },
+  "{n} only in the cloud|{n} only in the cloud": {
+    "one": "{n}টি শুধু ক্লাউডে",
+    "other": "{n}টি শুধু ক্লাউডে",
+    "many": "{n}টি শুধু ক্লাউডে"
+  },
+  "{n} scan has no words to search (Make searchable (OCR) reads it).|{n} scans have no words to search (Make searchable (OCR) reads them).": {
+    "one": "{n}টি স্ক্যানে খোঁজার মতো শব্দ নেই (খোঁজার উপযোগী করুন (OCR) এগুলো পড়ে)।",
+    "other": "{n}টি স্ক্যানে খোঁজার মতো শব্দ নেই (খোঁজার উপযোগী করুন (OCR) এগুলো পড়ে)।",
+    "many": "{n}টি স্ক্যানে খোঁজার মতো শব্দ নেই (খোঁজার উপযোগী করুন (OCR) এগুলো পড়ে)।"
+  },
+  "{n} too slow to read|{n} too slow to read": {
+    "one": "{n}টি পড়তে খুব ধীর",
+    "other": "{n}টি পড়তে খুব ধীর",
+    "many": "{n}টি পড়তে খুব ধীর"
+  },
+  "Not done": "হয়নি",
+  "Nothing to do": "কিছু করার নেই",
+  "Size: {a} in, {b} out": "আকার: {a} ঢুকেছে, {b} বেরিয়েছে",
+  "{a} → {b}": "{a} → {b}",
+  "{n} done|{n} done": {
+    "one": "{n}টি হয়েছে",
+    "many": "{n}টি হয়েছে",
+    "other": "{n}টি হয়েছে"
+  },
+  "{n} file in|{n} files in": {
+    "one": "{n}টি ফাইল ঢুকেছে",
+    "many": "{n}টি ফাইল ঢুকেছে",
+    "other": "{n}টি ফাইল ঢুকেছে"
+  },
+  "{n} not done|{n} not done": {
+    "one": "{n}টি হয়নি",
+    "many": "{n}টি হয়নি",
+    "other": "{n}টি হয়নি"
+  },
+  "{n} with nothing to do|{n} with nothing to do": {
+    "one": "{n}টিতে কিছু করার নেই",
+    "many": "{n}টিতে কিছু করার নেই",
+    "other": "{n}টিতে কিছু করার নেই"
+  }
 }

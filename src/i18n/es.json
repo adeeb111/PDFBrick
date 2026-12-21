@@ -10616,5 +10616,67 @@
     "many": "{n} páginas, cada una con palabras."
   },
   "{share} of the words are in the PDF.": "El {share} de las palabras está en el PDF.",
-  "{share} of the words are in the PDF; {n} are not.": "El {share} de las palabras está en el PDF; {n} no."
+  "{share} of the words are in the PDF; {n} are not.": "El {share} de las palabras está en el PDF; {n} no.",
+  "No files in the folders searched.": "No hay archivos en las carpetas buscadas.",
+  "Not searched: {list}.": "No buscados: {list}.",
+  "Searched the {n} file in your folders.|Searched all {n} files in your folders.": {
+    "one": "Se buscó en el archivo de sus carpetas ({n}).",
+    "many": "Se buscó en los {n} archivos de sus carpetas.",
+    "other": "Se buscó en los {n} archivos de sus carpetas."
+  },
+  "Searched {n} of {all} files.": "Se buscó en {n} de {all} archivos.",
+  "{n} file is in folders Ask leaves out.|{n} files are in folders Ask leaves out.": {
+    "one": "{n} archivo está en carpetas que Ask deja fuera.",
+    "many": "{n} archivos están en carpetas que Ask deja fuera.",
+    "other": "{n} archivos están en carpetas que Ask deja fuera."
+  },
+  "{n} locked with a password|{n} locked with a password": {
+    "one": "{n} bloqueado(s) con contraseña",
+    "other": "{n} bloqueado(s) con contraseña",
+    "many": "{n} bloqueado(s) con contraseña"
+  },
+  "{n} not read yet|{n} not read yet": {
+    "one": "{n} aún sin leer",
+    "other": "{n} aún sin leer",
+    "many": "{n} aún sin leer"
+  },
+  "{n} only in the cloud|{n} only in the cloud": {
+    "one": "{n} solo en la nube",
+    "other": "{n} solo en la nube",
+    "many": "{n} solo en la nube"
+  },
+  "{n} scan has no words to search (Make searchable (OCR) reads it).|{n} scans have no words to search (Make searchable (OCR) reads them).": {
+    "one": "{n} escaneo no tiene palabras que buscar (Hacer buscable (OCR) lo lee).",
+    "many": "{n} escaneos no tienen palabras que buscar (Hacer buscable (OCR) los lee).",
+    "other": "{n} escaneos no tienen palabras que buscar (Hacer buscable (OCR) los lee)."
+  },
+  "{n} too slow to read|{n} too slow to read": {
+    "one": "{n} demasiado lento(s) de leer",
+    "other": "{n} demasiado lento(s) de leer",
+    "many": "{n} demasiado lento(s) de leer"
+  },
+  "Not done": "Sin hacer",
+  "Nothing to do": "Nada que hacer",
+  "Size: {a} in, {b} out": "Tamaño: {a} de entrada, {b} de salida",
+  "{a} → {b}": "{a} → {b}",
+  "{n} done|{n} done": {
+    "one": "{n} hecho(s)",
+    "many": "{n} hecho(s)",
+    "other": "{n} hecho(s)"
+  },
+  "{n} file in|{n} files in": {
+    "one": "{n} archivo de entrada",
+    "many": "{n} archivos de entrada",
+    "other": "{n} archivos de entrada"
+  },
+  "{n} not done|{n} not done": {
+    "one": "{n} sin hacer",
+    "many": "{n} sin hacer",
+    "other": "{n} sin hacer"
+  },
+  "{n} with nothing to do|{n} with nothing to do": {
+    "one": "{n} sin nada que hacer",
+    "many": "{n} sin nada que hacer",
+    "other": "{n} sin nada que hacer"
+  }
 }

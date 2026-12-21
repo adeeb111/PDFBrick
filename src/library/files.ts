@@ -406,6 +406,14 @@ async function drawList(page: HTMLElement) {
         <button class="iconbtn press" data-yfdel="${i}" aria-label="${esc(t('Delete {name}', { name: f.e.name }))}" title="${esc(t('Delete'))}">${svg(ICONS.trash)}</button>
         <button class="iconbtn press" data-yfmore="${i}" aria-label="${esc(t('More for {name}', { name: f.e.name }))}" aria-haspopup="menu" title="${esc(t('More'))}">${svg(ICONS.more)}</button></div></div>`;
   const grid = page.querySelector<HTMLElement>('.yfgrid')!;
+  /* a search says what it covered when some files could not be searched, or when it found nothing */
+  let cover = page.querySelector<HTMLElement>('.yfcover');
+  if (!cover) { cover = document.createElement('p'); cover.className = 'hint yfcover'; grid.before(cover); }
+  cover.hidden = true;
+  if (asked && !busy) {
+    const C = await import('../search/coverage'), c = C.coverageOf(all.map(f => f.e));
+    if (!shown.length || !C.complete(c)) { cover.textContent = C.coverageLine(c); cover.hidden = false; }
+  }
   /* the first files at once, more as the list is scrolled to its end (no limit: thousands of files stay quick, as a
      tile out of view is not laid out or painted: content-visibility in the styles) */
   let most = Math.min(shown.length, CHUNK);
