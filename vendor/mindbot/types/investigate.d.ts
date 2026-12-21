@@ -60,7 +60,8 @@ export interface Investigation {
         command: string;
     };
 }
-/** The command line for a command and its inputs: `name --input value`, or the value bare where it is positional. */
+/** The command line for a command and its inputs: `name --input value`, or the value bare where it is positional. Once a
+ *  positional input is left out, the ones after it are written `--name value`: a bare word would take the empty one's place. */
 export declare function commandLine(t: ShellTool, args: Record<string, string | string[]>): string;
 /** The commands for a goal, in the order it says them, with their inputs; none when nothing in the catalog says it. */
 export declare function planTools(g: Goal, catalog: ShellTool[], meaning?: Meaning | null): Step[];

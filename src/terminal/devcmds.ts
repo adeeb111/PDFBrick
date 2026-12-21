@@ -71,7 +71,7 @@ export function registerDevCommands(def: Def) {
   def('coverage', 'coverage [--json]', 'What a search of Your files can see: how many files have their words searched, and why the others are not (locked, not read yet, only in the cloud, too slow, scans without words).', async (a, io, sh) => {
     const C = await import('../search/coverage'), F = await import('../search/folders');
     let list = await F.indexed();
-    if (sh.places) list = list.filter(e => sh.places!.mntOf?.(e.path));
+    if (sh.places) list = list.filter(e => sh.places!.mntOf?.(plainPath(e.path)));
     const c = C.coverageOf(list), line = C.coverageLine(c);
     io.out(a.includes('--json') ? JSON.stringify({ ...c, complete: C.complete(c), verdict: line, level: C.complete(c) ? 'fine' : 'warn' }) + '\n' : line + '\n');
     return 0;

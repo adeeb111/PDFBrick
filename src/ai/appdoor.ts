@@ -11,7 +11,8 @@ import { doorFolders, heard } from './door';
 type Entry = Awaited<ReturnType<typeof import('../terminal/terminal').shellCatalog>>[number];
 
 /** Off, Look and Act as AppDoor's settings for agents on this PC (remote agents keep their own switch, in AppDoor). */
-export const settingsFor = (m: DoorMode) => m === 'off' ? { on: false } : { on: true, max_level: m === 'act' ? 'P2' : 'P1', personal: true, groups: { '*': true }, tools: { '*': 'searchable' } };
+/* (MindBot's own are listed to the agent at once, the commands found by appdoor_search_tools and run by appdoor_shell) */
+export const settingsFor = (m: DoorMode) => m === 'off' ? { on: false } : { on: true, max_level: m === 'act' ? 'P2' : 'P1', personal: true, groups: { '*': true }, tools: { '*': 'searchable', ask: 'featured', status: 'featured', list_files: 'featured', investigate: 'featured' } };
 
 /** The files in the folders agents may use, as list_files gives them (Your files' index). */
 export async function filesForAgents(o: { words?: string; type?: string; limit: number }) { return (await import('../terminal/filecmds')).indexedFiles(o); }
@@ -37,6 +38,13 @@ export function agentShell(session: import('../terminal/agent').AgentSession, ca
   };
 }
 
+/** A source's path as list_files gives it, without the long-path prefix the index keeps. */
+const plain = (p: string) => p.replace(/^\\\\\?\\UNC\\/i, '\\\\').replace(/^\\\\\?\\/, '');
+function plainSources<R>(r: R): R {
+  const x = r as { cites?: { path: string }[]; files?: { path: string }[] };
+  const fix = (l?: { path: string }[]) => l?.map(c => ({ ...c, path: plain(String(c.path)) }));
+  return { ...r, ...(x.cites ? { cites: fix(x.cites) } : {}), ...(x.files ? { files: fix(x.files) } : {}) };
+}
 let mode: () => DoorMode = () => 'off';
 /** Opens the door once with the abilities, and answers each call through MindBot's agentCalls. */
 export async function startAppDoor(modeNow: () => DoorMode) {
@@ -57,7 +65,7 @@ export async function startAppDoor(modeNow: () => DoorMode) {
     title: 'PDFBrick',
     shell: agentShell(session, catalog, () => mode()) as never,
     folders: () => doorFolders(),
-    ask: async (q, _signal, scope) => (await import('../agent/chat-ui')).agentAsk(q, scope.folders ?? doorFolders()) as never,
+    ask: async (q, _signal, scope) => plainSources(await (await import('../agent/chat-ui')).agentAsk(q, scope.folders ?? doorFolders())) as never,
     status: async () => { const F = await import('../search/folders'), p = F.indexProgress(); return { ready: !p, reading: p ? { done: p.done, total: p.total } : null }; },
     files: o => filesForAgents(o) as never,
   });

@@ -393,7 +393,8 @@ export interface ShellInput {
     positional?: boolean; /** the values it takes, for choice (and text that has a set of them) */
     choices?: string[]; /** what it is, in a few words */
     what?: string; /** a password: AppDoor's yes card shows it as dots */
-    secret?: boolean;
+    secret?: boolean; /** its shape for agents, when the type does not say it (JSON Schema's format: "date-time", "hostname", "uri"...) */
+    format?: string;
 }
 /** One command of the app's shell (`Host.catalog`). `needs`: look only reads; traffic sends something over the network
  *  and counts against the app's allowance (its run refuses past it); act changes something and waits for a yes. */
@@ -406,6 +407,13 @@ export interface ShellTool {
     time_s?: number; /** the fields of its data */
     outputs?: string[]; /** commands that go with it, by name */
     related?: string[];
+    /** what an act changes: a new file, a setting of the app, the system (Windows, a service, a cache), the network */ changes?: 'new_file' | 'setting' | 'system' | 'network';
+    /** running it twice does what running it once does */ idempotent?: boolean;
+    /** it takes `--dry-run`, and then changes nothing and says what it would do */ dry_run?: boolean;
+    /** a long list comes in pages: the inputs that choose the page and its size (e.g. { page: 'page', size: 'limit' }) */ paged?: {
+        page?: string;
+        size?: string;
+    };
 }
 /** The app's shell as the screen and the door take it: the same two hooks as the Host's. */
 export type Shell = {

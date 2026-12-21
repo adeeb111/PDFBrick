@@ -770,6 +770,8 @@ async function makeCatalog(o: { window: boolean }): Promise<CatalogEntry[]> {
     const c = app[name];
     if (!c || (c.window && !o.window) || out.some(x => x.name === name)) continue;
     const inputs = [...(c.inputs ?? TYPED[name] ?? inputsOf(c.usage))];
+    /* (check's conditions, from check.ts's own list: --pages N a number, one with another value text, the others yes or no) */
+    if (name === 'check') inputs.splice(0, inputs.length, { name: 'files', type: 'files', positional: true, required: true }, ...(await import('./check')).CHECKS.flatMap(c => { const m = /^--([a-z-]+)(?: (\S+))?/.exec(c); return m ? [{ name: m[1], type: m[2] === 'N' ? 'number' as const : m[2] ? 'text' as const : 'bool' as const, what: c }] : []; }), { name: 'json', type: 'bool', what: 'each file as one line of JSON: passed, results, verdict, level' });
     /* (config's choices, one a setting: "turn on dark mode" plans config set theme dark) */
     if (name === 'config') inputs.splice(0, inputs.length, { name: 'what', type: 'choice', positional: true, required: true, choices: ['set'] }, { name: 'name', type: 'choice', positional: true, required: true, choices: Object.keys(choices) }, { name: 'value', type: 'text', positional: true, required: true, choices: Object.entries(choices).map(([k, v]) => `${k}=${v.join('|')}`) });
     if (c.usage.includes('--json') && !inputs.some(i => i.name === 'json')) inputs.push({ name: 'json', type: 'bool', what: 'the answer as JSON data' });

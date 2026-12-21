@@ -49,6 +49,20 @@ Last rewritten 21 December 2026. The only handover and the only list of what is 
   finds "ends" (also fee/fees, day/days).
 - 1.2.1 can be released only after the Windows checks.
 
+## Branch `integration/appdoor` (one door, 21 December 2026): dev-1.2.1 and integration/mindbot-next merged in
+
+- Agents on this PC and remote ones come through AppDoor only: `pdfbrick mcp` is AppDoor's helper (starts PDFBrick in the tray), `--remote`
+  a remote controller's (off until turned on). Abilities: MindBot's `abilitiesOf` over the Terminal's catalog plus ask, status, list_files,
+  investigate and `appdoor_shell`; calls through `agentCalls` (`src/ai/appdoor.ts`). No yes bar in the app: AppDoor's card (passwords as dots).
+  Folders chosen for agents are read by Ask too (`index::include`). Vendored: MindBot 2dff827, AppDoor native from it.
+- The catalog is typed: each command's needs, inputs and data in its def (`CmdSpec`); `tests/terminal-catalog` fails on a command left out.
+  New: kept, restore (window only), verify, sender, coverage, search --from/--kind, flow --json numbers, check's conditions typed.
+- Ask's orders: a full path in a planned line is opened as a tab and named in /files (`ask-shell.ts` reachable).
+- Real agent run (made-up PDFs, test build `io.github.adeeb111.pdfbricktest`): every look, ask, list_files, status and shell line right; a
+  pipe refused; an act waited for the card and was cancelled when nobody answered, nothing written. Planner misses are MindBot's (its HANDOVER).
+- Failing in the full run: `appdoor-abilities` (MindBot's recovery value, its HANDOVER), i18n (remote-agent strings need `npm run i18n` and 5
+  languages), chart-data (learn card, questions, page size: from dev-1.2.1), `.nb-src:hover` (dev-1.2.1), versions, and time limits on a busy PC.
+
 ## Branch `integration/mindbot-next` (the new MindBot SDK, pilot 2), 20 December 2026 evening
 
 - SDK pinned in `vendor/MINDBOT-PIN.md` (68f7aeb). Work the run-once way: run the app once, list every bug, fix them together, check once.

@@ -45,7 +45,9 @@ export async function pdfFacts(file: string, bytes: Uint8Array): Promise<{ text:
   const doc = await PDFDocument.load(bytes, { ignoreEncryption: true, updateMetadata: false });
   const encrypted = doc.isEncrypted, pages = doc.getPageCount();
   const inch = (n: number) => Math.round(n / 72 * 100) / 100;
-  const sizes = [...new Set(doc.getPages().map(p => { const { width, height } = p.getSize(); return `${inch(width)} × ${inch(height)} in`; }))];
+  const { shownSizeSafe } = await import('../core/page-size');
+  /* (the size a page shows at: its crop box, turned) */
+  const sizes = [...new Set(doc.getPages().map(p => { const { w, h } = shownSizeSafe(p); return `${inch(w)} × ${inch(h)} in`; }))];
   let links = 0;
   for (const p of doc.getPages()) { const an = p.node.lookup(PDFName.of('Annots')); if (an instanceof PDFArray) for (let i = 0; i < an.size(); i++) { const d = an.lookup(i); if (d instanceof PDFDict && d.lookup(PDFName.of('Subtype'))?.toString() === '/Link') links++; } }
   let fields: { name: string; type: string; value?: string }[] = [], signed = false;
@@ -155,7 +157,7 @@ export function registerFileCommands(def: Def) {
   def('status', 'status [--json]', 'Whether the index of the folders Ask reads is ready or still reading (and how far), and how many files it holds.', async (a, io, sh) => {
     const F = await import('../search/folders'), p = F.indexProgress();
     let files = await F.indexed();
-    if (sh.places) files = files.filter(f => sh.places!.mntOf?.(f.path));
+    if (sh.places) files = files.filter(f => sh.places!.mntOf?.(f.path.replace(/^\\\\\?\\(UNC\\)?/i, (_x, unc) => unc ? '\\\\' : '')));
     const s = { ready: !p, reading: p ? { done: p.done, total: p.total } : null, files: files.length };
     io.out(a.includes('--json') ? JSON.stringify(s) + '\n' : `${s.ready ? 'ready' : `still reading: ${p!.done} of ${p!.total}`}; ${s.files} file${s.files === 1 ? '' : 's'} in the index\n`);
     return 0;
@@ -203,7 +205,9 @@ export function registerFileCommands(def: Def) {
     }
     const all = parts.join('\n\n'), from = Math.max(0, Number(opt.get('from')) || 0), max = Math.min(MAX, Math.max(1000, Number(opt.get('max')) || MAX));
     const shown = all.slice(from, from + max), more = from + max < all.length;
-    const text = `${base(f.path)}, ${got.total} page${got.total === 1 ? '' : 's'}${want.length < got.total ? `, pages ${opt.get('pages')}` : ''}:\n\n${shown}${more ? `\n\n[… more: again with --from ${from + max}]` : ''}`;
+    /* (the first line is the verdict a planner reads: a scan says so there, not only further down) */
+    const scanSaid = scans.length ? `; ${scans.length === want.length ? (want.length === 1 ? 'it is a scan with no text' : 'all are scans with no text') : `${scans.length} ${scans.length === 1 ? 'is a scan' : 'are scans'} with no text (page${scans.length === 1 ? '' : 's'} ${scans.join(', ')})`}: ocr makes ${scans.length === 1 ? 'it' : 'them'} readable` : '';
+    const text = `${base(f.path)}, ${got.total} page${got.total === 1 ? '' : 's'}${want.length < got.total ? `, pages ${opt.get('pages')}` : ''}${scanSaid}:\n\n${shown}${more ? `\n\n[… more: again with --from ${from + max}]` : ''}`;
     io.out(json ? JSON.stringify({ file: f.path, pages: got.total, read: want, scans, more, ...(more ? { next: from + max } : {}), text }) + '\n' : text + '\n');
     return 0;
   });

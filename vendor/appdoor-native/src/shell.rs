@@ -15,7 +15,7 @@ const MAX: usize = 4096;
 
 /// The tool as agents see it.
 pub fn tool() -> Value {
-    json!({ "name": SHELL, "description": "Runs one line of this app's own commands (`name --input value`, positional inputs bare), as the ability of that command: the same switches, limits and yes as calling it. One command a line. appdoor_search_tools lists the commands and their inputs.", "inputSchema": { "type": "object", "additionalProperties": false, "required": ["line"], "properties": { "line": { "type": "string", "minLength": 1, "maxLength": MAX } } }, "annotations": { "readOnlyHint": false } })
+    json!({ "name": SHELL, "description": "Runs one line of this app's own commands (`name --input value`, positional inputs bare; a command's name may be several words), as the ability of that command: the same switches, limits and yes as calling it. One command a line. appdoor_search_tools lists the commands and their inputs. A long one becomes a job by itself (or at once with background: true): ask appdoor_control with action \"job\" and its job_id, or cancel it there. dry_run: true says what it would do and changes nothing.", "inputSchema": { "type": "object", "additionalProperties": false, "required": ["line"], "properties": { "line": { "type": "string", "minLength": 1, "maxLength": MAX }, "background": { "type": "boolean", "description": "true: answer at once with a job_id and go on without you." }, "dry_run": { "type": "boolean", "description": "true: only say what would happen, change nothing." } } }, "annotations": { "readOnlyHint": false } })
 }
 
 /// Whether the shell is offered: the manifest asks for it and some command is open to this agent.
@@ -55,10 +55,16 @@ pub fn read(p: &Policy, args: &Value, far: Option<&Far>) -> Result<(String, Valu
     let line = s(args, "line");
     if line.trim().is_empty() || line.len() > MAX { return no("INVALID_INPUT", "line is needed: one command of this app, with its inputs."); }
     let Some(w) = words(line) else { return no("INVALID_INPUT", "One command a line: no pipe, second command, redirection or substitution.") };
-    let Some((name, rest)) = w.split_first() else { return no("INVALID_INPUT", "line is needed.") };
-    let name = name.to_lowercase();
-    /* (the same words for a command that is off and one that does not exist: what is off is not told) */
-    let Some(cap) = p.caps().find(|c| (s(&c["shell"], "name").to_lowercase() == name || s(c, "id") == name) && p.visibility(c, far) != "off") else { return no("CAPABILITY_UNAVAILABLE", "Requested capability is unavailable.") };
+    if w.is_empty() { return no("INVALID_INPUT", "line is needed."); }
+    /* (a command's name may be several words, "config set": the longest one the line starts with; the same words for a command
+       that is off and one that does not exist: what is off is not told) */
+    let lower: Vec<String> = w.iter().map(|x| x.to_lowercase()).collect();
+    let starts = |c: &Value| -> usize {
+        let n: Vec<String> = s(&c["shell"], "name").to_lowercase().split_whitespace().map(String::from).collect();
+        if !n.is_empty() && lower.len() >= n.len() && lower[..n.len()] == n[..] { n.len() } else if s(c, "id") == lower[0] { 1 } else { 0 }
+    };
+    let Some((took, cap)) = p.caps().filter(|c| p.visibility(c, far) != "off").map(|c| (starts(c), c)).filter(|x| x.0 > 0).max_by_key(|x| x.0) else { return no("CAPABILITY_UNAVAILABLE", "Requested capability is unavailable.") };
+    let (name, rest) = (lower[..took].join(" "), &w[took..]);
     let props = cap["inputs"]["properties"].as_object().cloned().unwrap_or_default();
     let positional: Vec<String> = cap["shell"]["positional"].as_array().into_iter().flatten().filter_map(Value::as_str).map(String::from).collect();
     let mut out = Map::new();
@@ -93,6 +99,8 @@ pub fn read(p: &Policy, args: &Value, far: Option<&Far>) -> Result<(String, Valu
         }
         i += 1;
     }
+    /* (AppDoor's own switches for any call: a job at once, a dry run) */
+    for (k, to) in [("background", "_background"), ("dry_run", "_dry_run")] { if args[k] == true { out.insert(to.into(), json!(true)); } }
     Ok((s(cap, "id").to_string(), Value::Object(out)))
 }
 

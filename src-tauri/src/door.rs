@@ -30,6 +30,10 @@ pub fn folders() -> Vec<PathBuf> {
     dirs::document_dir().and_then(|d| std::fs::canonicalize(d).ok()).into_iter().collect()
 }
 
+/// The folders the person chose for agents (not the Documents default), as they are now.
+fn chosen() -> Vec<PathBuf> { kept("agentic-folders").unwrap_or_default().lines().filter(|l| !l.trim().is_empty()).filter_map(|l| std::fs::canonicalize(l.trim()).ok()).filter(|p| p.is_dir()).map(|p| PathBuf::from(crate::files::usual(&p))).collect() }
+/// At start, with agents on: the folders chosen for them are read by Ask too (chosen before that was so).
+pub fn include_chosen(app: &AppHandle) { if mode() != "off" { let _ = crate::index::include(app, &chosen()); } }
 /// The AI switch was on "AI apps (MCP)" before Agentic AI: it becomes Ask, and agents may look, as they could.
 pub fn carry_over() {
     if crate::aiswitch::mode() == "mcp" && crate::aiswitch::ai_switch_set("ask".into()).is_ok() && kept("agentic").is_none() { let _ = keep("agentic", "look"); }
@@ -49,13 +53,15 @@ pub fn door_set(mode: String) -> Result<(), String> {
 #[tauri::command]
 pub async fn door_folder_add(app: AppHandle) -> Result<Vec<String>, String> {
     use tauri_plugin_dialog::DialogExt;
-    let picked = tauri::async_runtime::spawn_blocking(move || app.dialog().file().blocking_pick_folder()).await.map_err(|e| e.to_string())?;
+    let a = app.clone();
+    let picked = tauri::async_runtime::spawn_blocking(move || a.dialog().file().blocking_pick_folder()).await.map_err(|e| e.to_string())?;
     let Some(picked) = picked else { return Ok(folders_now()) };
     let p = std::fs::canonicalize(picked.into_path().map_err(|e| e.to_string())?).map_err(|e| e.to_string())?;
     let mut list: Vec<String> = kept("agentic-folders").unwrap_or_default().lines().map(|l| l.trim().to_string()).filter(|l| !l.is_empty()).collect();
     let s = crate::files::usual(&p);
-    if !list.contains(&s) { list.push(s); }
+    if !list.contains(&s) { list.push(s.clone()); }
     keep("agentic-folders", &list.join("\n"))?;
+    crate::index::include(&app, &[PathBuf::from(&s)])?;
     Ok(folders_now())
 }
 /// Takes a folder off the list. With none left, agents are kept to Documents.

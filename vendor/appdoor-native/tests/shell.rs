@@ -15,7 +15,9 @@ fn manifest(app: &str, shell: bool) -> Value {
     json!({ "schema_version": "1.0.0", "app_id": app, "app_version": "1", "shell": shell, "capabilities": [
         cap("info", "P0", json!({ "name": "info", "positional": ["file"] }), json!({ "file": { "type": "string" }, "pages": { "type": "boolean" } }), json!(["file"])),
         cap("merge", "P2", json!({ "name": "Merge", "positional": ["files"] }), json!({ "files": { "type": "array", "items": { "type": "string" } }, "out": { "type": "string" }, "level": { "type": "integer" } }), json!(["files"])),
-        cap("protect", "P2", json!({ "name": "protect", "positional": ["file"] }), json!({ "file": { "type": "string" }, "user": { "type": "string", "writeOnly": true, "format": "password" }, "owner_password": { "type": "string" } }), json!(["file"])) ] })
+        cap("protect", "P2", json!({ "name": "protect", "positional": ["file"] }), json!({ "file": { "type": "string" }, "user": { "type": "string", "writeOnly": true, "format": "password" }, "owner_password": { "type": "string" } }), json!(["file"])),
+        cap("am", "P0", json!({ "name": "am", "positional": ["question"] }), json!({ "question": { "type": "string" } }), json!([])),
+        cap("am-events_since", "P0", json!({ "name": "am events_since", "positional": [] }), json!({ "after": { "type": "number" } }), json!([])) ] })
 }
 fn helper(app: &str) -> Command { let mut c = Command::new(std::env::current_exe().unwrap()); c.args(["--exact", "the_helper_an_agent_starts", "--nocapture", "--test-threads=2"]).env("APPDOOR_HELPER", app); c }
 #[test]
@@ -119,4 +121,26 @@ fn the_yes_card_never_shows_a_password() {
     let shown = asked.lock().unwrap()[0].shown.clone();
     assert!(!shown.contains("Zq7-word") && !shown.contains("Kx9-word") && shown.contains("hidden") && shown.contains("a.pdf"), "{shown}");
     assert_eq!(did.lock().unwrap().last().unwrap().1, json!({ "file": "a.pdf", "user": "Zq7-word", "owner_password": "Kx9-word" }));
+}
+
+#[test]
+fn a_command_of_several_words_and_appdoors_own_switches() {
+    let app = format!("shell-e-{}", std::process::id());
+    let (door, did, asked) = open(&app, true, Said::Yes);
+    door.set(&json!({ "on": true, "max_level": "P2", "groups": { "*": true }, "tools": { "*": "featured" } })).unwrap();
+    let mut a = Agent::new(&app);
+    /* the longest name the line starts with: "am events_since", not "am" with a bare word */
+    let r = a.line("am events_since --after 3");
+    assert_eq!(r["result"]["isError"], json!(false), "{r}");
+    assert_eq!(did.lock().unwrap().last().unwrap(), &("am-events_since".to_string(), json!({ "after": 3.0 })));
+    a.line("am incidents");
+    assert_eq!(did.lock().unwrap().last().unwrap(), &("am".to_string(), json!({ "question": "incidents" })));
+    /* a dry run asks nobody and does nothing (merge has no dry run of its own); background hands back a job */
+    let n = did.lock().unwrap().len();
+    let r = a.ask("tools/call", json!({ "name": "appdoor_shell", "arguments": { "line": "merge a.pdf b.pdf", "dry_run": true } }));
+    assert!(r["error"].is_null(), "{r}");
+    assert_eq!(did.lock().unwrap().len(), n);
+    assert!(asked.lock().unwrap().is_empty());
+    let r = a.ask("tools/call", json!({ "name": "appdoor_shell", "arguments": { "line": "info a.pdf", "background": true } }));
+    assert!(r.to_string().contains("job_id"), "{r}");
 }

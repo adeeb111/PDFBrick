@@ -67,6 +67,12 @@ fn add(list: &mut Vec<PathBuf>, path: PathBuf) -> String {
     list.push(path);
     shown
 }
+/// Folders the person chose for AI agents (Settings, Agentic AI, in the folder picker) are read by Ask too: agents are
+/// answered from Ask's index, kept to their folders, so a folder chosen for them that Ask does not read answers nothing.
+pub fn include(app: &AppHandle, folders: &[PathBuf]) -> Result<(), String> {
+    if folders.is_empty() { return Ok(()); }
+    change(app, |list| { for f in folders { add(list, f.clone()); } })
+}
 /// Takes the folder out, however it is written.
 fn take_out(list: &mut Vec<PathBuf>, path: &Path) {
     let Some(gone) = listed(list, path).cloned() else { return };
