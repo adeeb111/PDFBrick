@@ -17,7 +17,7 @@ import { Shell, BUILTINS, ShError, shellEscape, shellUnescape, type Io, type App
 import './builtins';
 import './basics';
 import { Folders, type OpenFiles, type Mounted } from './vfs';
-import { mounts, mountNamed, listMount, readMount, writeMount, splitMount } from './mounts';
+import { mounts, lentMounts, mountNamed, listMount, readMount, writeMount, splitMount } from './mounts';
 import { registerToolCommands, flagsFor } from './toolcmds';
 import { registerAppCommands } from './appcmds';
 import { registerFileCommands, READ_AS_TEXT, officeText } from './filecmds';
@@ -88,7 +88,7 @@ const pdfText = (b: Uint8Array, shown: string) => renderer.withDoc(b, async (e, 
   return out.join('\f');
 });
 const mounted: Mounted = {
-  names: () => mounts().map(m => m.name),
+  names: () => [...mounts(), ...lentMounts()].map(m => m.name),
   async files(name) { const m = mountNamed(name); if (!m) return null; try { return (await listMount(m)).map(f => f.name); } catch { return null; } },
   async stat(name, file) { const m = mountNamed(name); if (!m) return null; try { const f = (await listMount(m)).find(x => x.name === file); return f ? { size: f.size, time: f.modified } : null; } catch { return null; } },
   async text(name, file) { const m = mountNamed(name); if (!m) return null; try { const b = await readMount(m, file); return /\.pdf$/i.test(file) ? await pdfText(b, `/mnt/${name}/${file}`) : READ_AS_TEXT.test(file) ? await officeText(file, b) : new TextDecoder().decode(b); } catch { return null; } },

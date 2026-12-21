@@ -178,7 +178,7 @@ export function registerFileCommands(def: Def) {
   def('versions', 'versions FILE [--json]', 'A document\'s history, as Your files\' History shows it: its versions oldest first, what changed at each step (the numbers that moved, money first), and the other documents from the same sender (a file in the folders Ask reads).', async (a, io, sh) => {
     const json = a.includes('--json'), w = a.filter(x => x !== '--json');
     if (w.length !== 1) throw new ShError('name one file, for example versions /mnt/Docs/lease.pdf');
-    const p = sh.path(w[0]), m = /^\/mnt\/([^/]+)\/(.+)$/.exec(p), place = m ? (sh.places ? null : (await import('./mounts')).mounts().find(x => x.name === m[1])) : null;
+    const p = sh.path(w[0]), m = /^\/mnt\/([^/]+)\/(.+)$/.exec(p), place = m ? (sh.places ? null : (await import('./mounts')).mountNamed(m[1])) : null;
     const root = m ? (sh.places?.roots?.().find(r => sh.places!.mntOf?.(`${r.replace(/[\\/]+$/, '')}\\${m[2]}`) === p) ?? place?.path) : undefined;
     if (!m || !root) throw new ShError(`${w[0]}: name a file in a folder (/mnt/NAME/file)`);
     const full = `${root.replace(/[\\/]+$/, '')}\\${m[2].replace(/\//g, '\\')}`.toLowerCase();

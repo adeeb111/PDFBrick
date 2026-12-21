@@ -13,7 +13,7 @@ const plainPath = (p: string) => p.replace(/^\\\\\?\\UNC\\/i, '\\\\').replace(/^
 export async function fullPath(sh: Shell, word: string): Promise<string> {
   const p = sh.path(word), m = /^\/mnt\/([^/]+)\/(.+)$/.exec(p);
   if (!m) throw new ShError(`${word}: name a file in a folder (/mnt/NAME/file)`);
-  const root = sh.places ? sh.places.roots?.().find(r => sh.places!.mntOf?.(r) === `/mnt/${m[1]}`) : (await import('./mounts')).mounts().find(x => x.name === m[1])?.path;
+  const root = sh.places ? sh.places.roots?.().find(r => sh.places!.mntOf?.(r) === `/mnt/${m[1]}`) : (await import('./mounts')).mountNamed(m[1])?.path;
   if (!root) throw new ShError(`${word}: no folder /mnt/${m[1]} (ls /mnt lists them)`);
   return `${root.replace(/[\\/]+$/, '')}\\${m[2].replace(/\//g, '\\')}`;
 }

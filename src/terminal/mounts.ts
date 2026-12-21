@@ -39,7 +39,26 @@ export async function unmount(name: string): Promise<boolean> {
   return true;
 }
 
-export const mountNamed = (name: string) => mounts().find(m => m.name === name) ?? null;
+/** Files a line from Ask names by their full path on the PC (its planner fills a file from the folders Ask reads):
+ *  lent to the Terminal for that line only, as a read-only folder /mnt/NAME (the file's own folder behind it, so open
+ *  and verify see the real path), held in memory and never opened as tabs. Not kept, not a grant, gone after the line. */
+type Lent = Mount & { files: Map<string, Uint8Array> };
+const lent: Lent[] = [];
+export const lentMounts = (): Mount[] => lent.map(({ name, path, write }) => ({ name, path, write }));
+/** Lends a file read from the PC; its path in the Terminal (/mnt/NAME/file) and a function that takes it back. */
+export function lend(folder: string, file: string, bytes: Uint8Array): { at: string; back: () => void } {
+  let m = lent.find(x => norm(x.path) === norm(folder));
+  if (!m) {
+    const taken = new Set([...mounts(), ...lent].map(x => x.name.toLowerCase()));
+    let name = 'ask'; for (let n = 2; taken.has(name); n++) name = `ask_${n}`;
+    m = { name, path: folder, write: false, files: new Map() }; lent.push(m);
+  }
+  const l = m; l.files.set(file, bytes);
+  return { at: `/mnt/${l.name}/${file}`, back: () => { l.files.delete(file); if (!l.files.size && lent.includes(l)) lent.splice(lent.indexOf(l), 1); } };
+}
+const lentOf = (m: Mount) => lent.find(x => x.name === m.name && x.path === m.path) ?? null;
+
+export const mountNamed = (name: string): Mount | null => mounts().find(m => m.name === name) ?? lent.find(m => m.name === name) ?? null;
 /** /mnt/NAME/file → the mount and the file name ('' for the folder itself); null for other paths. */
 export function splitMount(p: string): { m: Mount; file: string } | null {
   const x = /^\/mnt\/([^/]+)(?:\/([^/]*))?$/.exec(p); if (!x) return null;
@@ -47,9 +66,11 @@ export function splitMount(p: string): { m: Mount; file: string } | null {
 }
 
 export async function listMount(m: Mount): Promise<{ name: string; size: number; modified: number }[]> {
+  const l = lentOf(m); if (l) return [...l.files].map(([name, b]) => ({ name, size: b.length, modified: 0 }));
   return invoke('list_watch_folder', { path: m.path });
 }
 export async function readMount(m: Mount, file: string): Promise<Uint8Array> {
+  const l = lentOf(m); if (l) { const b = l.files.get(file); if (!b) throw new Error(`${file}: no such file in /mnt/${m.name}`); return b; }
   return new Uint8Array(await invoke<ArrayBuffer>('read_watch_file', { path: m.path, name: file }));
 }
 /** Writes a file into a folder mounted with --write; returns the name used (" (2)" when the name was taken). */
