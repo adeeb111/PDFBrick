@@ -9416,6 +9416,14 @@
   "No numbers were found on the value axis of the chart on page {page}: each value is its share of the tallest, in %.": "第 {page} 页图表的数值轴上没有找到数字：每个数值是其占最高值的百分比。",
   "The chart is drawn inside a reused part of the page, which this tool does not read yet.": "该图表绘制在页面的复用部分中，此工具暂不能读取。",
   "The value axis is not on a straight scale (a log scale, say), so the values cannot be read.": "数值轴不是线性刻度（例如对数刻度），因此无法读取数值。",
-  "This looks like a stacked chart, which this tool does not read yet.": "这看起来是堆积图，此工具暂不能读取。",
-  "Read the numbers of a bar or line chart on the page in view, as a table to copy or save as CSV. Values are estimates from the drawing.": "读取当前页面上柱形图或折线图的数字，生成可复制或保存为 CSV 的表格。数值是根据图形估算的。"
+  "Read the numbers of a bar or line chart on the page in view, as a table to copy or save as CSV. Values are estimates from the drawing.": "读取当前页面上柱形图或折线图的数字，生成可复制或保存为 CSV 的表格。数值是根据图形估算的。",
+  "Experimental: tried on charts drawn as shapes; look the table over before you use it.": "实验性：已在以图形绘制的图表上试用；使用前请检查表格。",
+  "No legend was found, so the series are numbered: check which colour is which.": "未找到图例，因此系列以编号表示：请核对各颜色对应哪个系列。",
+  "Some categories had no name under them: check that each row is the bar you expect.": "有些类别下方没有名称：请核对每一行是否是您预期的柱。",
+  "There seems to be more than one chart on this page, so none is read: their bars would be mixed.": "此页似乎有不止一个图表，因此都不读取：它们的柱会混在一起。",
+  "This looks like a stacked chart, which this tool does not read yet: its parts cannot be told apart reliably.": "这看起来是堆积图，此工具暂不能读取：无法可靠地区分其各部分。",
+  "This page has too many shapes to be a chart (a drawing or a map), so it is not read.": "此页的图形太多，不像图表（而是图纸或地图），因此不读取。",
+  "{n} number in the PDF is not in the original.|{n} numbers in the PDF are not in the original.": {
+    "other": "PDF 中有 {n} 个数字不在原文件中。"
+  }
 }

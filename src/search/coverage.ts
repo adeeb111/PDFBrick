@@ -8,7 +8,7 @@ export interface Coverage {
   /** files in the folders searched */ all: number; searched: number;
   /** locked with a password */ locked: number; /** listed by name, their words not read yet */ notRead: number;
   /** only in the cloud (OneDrive and the like): by name only */ cloud: number; /** too slow to read: by name only */ slow: number;
-  /** PDFs read but without words (scans not read with OCR) */ noText: number;
+  /** PDFs read but without words (scans not read with OCR): not searched */ noText: number;
   /** files in folders left out of this search */ off: number;
 }
 const marksOf = (e: Listed) => { const m = e.sum?.marks?.x; return typeof m === 'number' ? m : 0; };
@@ -23,11 +23,13 @@ export function coverageOf(list: Listed[], skip: Set<string> = new Set()): Cover
     else if (e.slow) c.slow++;
     /* (a locked file whose words could be read anyway, as with a file locked only against changes, was searched) */
     else if (e.unread) { if (marksOf(e) & LOCKED) c.locked++; else c.notRead++; }
-    else { c.searched++; if (!e.words && /\.pdf$/i.test(e.name)) c.noText++; }
+    /* a scan read without words was looked at, not searched: its pages could hold the answer (review PB-10) */
+    else if (!e.words && /\.pdf$/i.test(e.name)) c.noText++;
+    else c.searched++;
   }
   return c;
 }
-/** Whether every file in the folders was searched (scans without words still count as searched, and are said). */
+/** Whether every file in the folders had its words searched (a scan with no words was not). */
 export const complete = (c: Coverage) => c.searched === c.all;
 
 /** The coverage in one line: "Searched 1,420 of 1,500 files. Not searched: 20 locked, 35 not read yet…". */

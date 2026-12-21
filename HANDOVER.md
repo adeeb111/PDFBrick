@@ -22,16 +22,13 @@ Last rewritten 21 December 2026. The only handover and the only list of what is 
 - **Document lineage (20 December):** Your files ▸ ⋯ ▸ History and versions (`history.ts`, `lineage.ts`): versions,
   what changed (money first), the same sender's documents; Ask this notebook answers "what changed…". The main Ask
   (chat) does not use it yet. **Not checked on Windows.**
-- **Made from (20 December):** `src/core/madefrom.ts`, a result's sources at their versions. Notebook answers saved to a
-  page warn when a source changed; Fusion lists sources changed since the last fuse (session only; tab not seen running).
+- **Made from (20 December):** `core/madefrom.ts`: saved notebook answers and Fusion warn when a source changed.
 - **Sender corrections (21 December):** Details ▸ pencil by "From" sets who
   a file is from. Kept in the sorter's learned store (`sort.ts` `fixSender`): this file's fix, the wrong read (without
   its numbers, so one fix covers every bill of that layout), and the name as a known sender, so files that name it near
   their top get it; "Go back to what PDFBrick read" undoes it. Seen in a browser. Dates and totals not built yet.
-- **Conversion check (21 December):** after Convert (Word, PowerPoint,
-  Excel, CSV to PDF), the PDF is read back and set against the original (`src/inspect/receipt.ts`): share of words found,
-  numbers missing, pages with no words, fonts not in the PDF; "Not checked" always listed. Shown at once when something
-  needs a look, else a toast with a Receipt button. Seen in a browser. Only Convert checks (not Workflow or Bricks).
+- **Conversion check (21 December):** Convert reads the PDF back against the original (`inspect/receipt.ts`): words,
+  numbers missing and added, empty pages, fonts; "Not checked" always listed. Only Convert checks (not Workflow or Bricks).
 - **Search coverage and batch numbers (21 December):** `search/coverage.ts`: Ask's "not in your files" and Your files
   searches say what was searched and why not the rest. Workflow runs show done / not done with bars, reasons grouped
   (`bricks-ui.ts` `batchOf`); that panel not seen running.
@@ -39,10 +36,13 @@ Last rewritten 21 December 2026. The only handover and the only list of what is 
   version on disk is copied to PDFBrick's local data folder ▸ kept (`src-tauri/src/kept.rs`; 2 GB in all, oldest first,
   files over 512 MB not kept; best effort, never stops a save). Your files ▸ History lists them: Open, Put back (the
   current one is kept first). Seen in a browser with a stand-in desktop side; the real save path not run on Windows.
-- **Chart to table (21 December):** toolbox ▸ Optimize and extract (`inspect/chart-data.ts`): bars and
-  lines drawn as shapes on the page in view, values from the axis numbers (straight scale only), legend names; shown as
-  a table with Save as CSV, each value an estimate ("may be off by about…"). Not read: pictures, pies, stacked, log
-  scales, charts inside form XObjects. Seen in a browser on a pdf-lib chart; not tried on Excel or PowerPoint exports.
+- **Chart to table (21 December, Experimental):** toolbox ▸ Optimize and extract (`inspect/chart-data.ts`): bars and
+  lines drawn as shapes, values from the axis numbers. Not tried on Excel or PowerPoint exports.
+- **Review fixes (21 December):** receipt numbers are exact text with their sign (minus, brackets,
+  trailing minus), a plain space never joins two numbers, "5.00" counts, long ids stay exact, and added numbers are said
+  (page numbers aside); Chart to table gives each bar one category, refuses stacked charts, two charts on a page and
+  pages of over 20,000 shapes, reads "(100)" as -100 and says what it is unsure of; a scan with no words counts as not
+  searched. Not fixed: numbers swapped between rows (the receipt says it does not check tables).
 - Found, not fixed: the sorter still reads a sender from the first line, often with the line after it; the corrections
   above fix it per layout once the person corrects one file.
 - Found, not fixed (shared Ask code): `stem()` in `src/search/terms.ts` leaves words of 4 letters alone, so "end" never

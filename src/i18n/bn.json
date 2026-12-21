@@ -10066,6 +10066,15 @@
   "No numbers were found on the value axis of the chart on page {page}: each value is its share of the tallest, in %.": "পাতা {page}-এর চার্টের মানের অক্ষে কোনো সংখ্যা পাওয়া যায়নি: প্রতিটি মান সবচেয়ে উঁচুটির তুলনায় %-এ।",
   "The chart is drawn inside a reused part of the page, which this tool does not read yet.": "চার্টটি পাতার একটি পুনর্ব্যবহৃত অংশের ভেতরে আঁকা, যা এই টুল এখনো পড়ে না।",
   "The value axis is not on a straight scale (a log scale, say), so the values cannot be read.": "মানের অক্ষটি সরল স্কেলে নয় (যেমন লগ স্কেল), তাই মানগুলো পড়া যায় না।",
-  "This looks like a stacked chart, which this tool does not read yet.": "এটি একটি স্ট্যাক করা চার্ট মনে হচ্ছে, যা এই টুল এখনো পড়ে না।",
-  "Read the numbers of a bar or line chart on the page in view, as a table to copy or save as CSV. Values are estimates from the drawing.": "দেখানো পাতার বার বা লাইন চার্টের সংখ্যাগুলো টেবিল হিসেবে পড়ে, কপি করতে বা CSV হিসেবে রাখতে। মানগুলো আঁকা থেকে আন্দাজ করা।"
+  "Read the numbers of a bar or line chart on the page in view, as a table to copy or save as CSV. Values are estimates from the drawing.": "দেখানো পাতার বার বা লাইন চার্টের সংখ্যাগুলো টেবিল হিসেবে পড়ে, কপি করতে বা CSV হিসেবে রাখতে। মানগুলো আঁকা থেকে আন্দাজ করা।",
+  "Experimental: tried on charts drawn as shapes; look the table over before you use it.": "পরীক্ষামূলক: আকার দিয়ে আঁকা চার্টে চেষ্টা করা হয়েছে; ব্যবহারের আগে টেবিলটি দেখে নিন।",
+  "No legend was found, so the series are numbered: check which colour is which.": "কোনো লেজেন্ড পাওয়া যায়নি, তাই সিরিজগুলো নম্বর দেওয়া: কোন রং কোনটি তা মিলিয়ে নিন।",
+  "Some categories had no name under them: check that each row is the bar you expect.": "কিছু বিভাগের নিচে কোনো নাম ছিল না: প্রতিটি সারি প্রত্যাশিত বারটিই কিনা দেখে নিন।",
+  "There seems to be more than one chart on this page, so none is read: their bars would be mixed.": "এই পাতায় একাধিক চার্ট আছে বলে মনে হচ্ছে, তাই কোনোটিই পড়া হয়নি: সেগুলোর বার মিশে যেত।",
+  "This looks like a stacked chart, which this tool does not read yet: its parts cannot be told apart reliably.": "এটি একটি স্ট্যাক করা চার্ট মনে হচ্ছে, যা এই টুল এখনো পড়ে না: এর অংশগুলো নির্ভরযোগ্যভাবে আলাদা করা যায় না।",
+  "This page has too many shapes to be a chart (a drawing or a map), so it is not read.": "এই পাতায় চার্ট হওয়ার তুলনায় অনেক বেশি আকার আছে (একটি নকশা বা মানচিত্র), তাই এটি পড়া হয়নি।",
+  "{n} number in the PDF is not in the original.|{n} numbers in the PDF are not in the original.": {
+    "one": "PDF-এর {n}টি সংখ্যা মূলে নেই।",
+    "other": "PDF-এর {n}টি সংখ্যা মূলে নেই।"
+  }
 }

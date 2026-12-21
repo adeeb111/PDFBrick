@@ -15,9 +15,11 @@ export interface Series { name: string; color: string; values: (number | null)[]
 export interface ChartRead {
   ok: true; kind: 'bars' | 'hbars' | 'lines'; categories: string[]; series: Series[];
   /** the axis was read (values are in its units) or not (values are shares of the tallest, in %) */ scaled: boolean;
-  /** how far a value may be off, from the drawing's size: half a point on the axis, in its units */ within?: number;
+  /** how far a value may be off from how precisely it is drawn (half a point on the axis, in its units): not whether the
+   *  chart was read right, which `unsure` and the person's own look at it are for */ within?: number;
+  /** what the reading is less sure of: categories without a name, several series without a legend */ unsure: ('names' | 'legend')[];
 }
-export type ChartResult = ChartRead | { ok: false; why: 'none' | 'stacked' | 'scale' | 'forms' };
+export type ChartResult = ChartRead | { ok: false; why: 'none' | 'stacked' | 'scale' | 'forms' | 'many' | 'busy' };
 
 const mul = (a: M, b: M): M => [a[0] * b[0] + a[1] * b[2], a[0] * b[1] + a[1] * b[3], a[2] * b[0] + a[3] * b[2], a[2] * b[1] + a[3] * b[3], a[4] * b[0] + a[5] * b[2] + b[4], a[4] * b[1] + a[5] * b[3] + b[5]];
 const ap = (m: M, x: number, y: number) => ({ x: x * m[0] + y * m[2] + m[4], y: x * m[1] + y * m[3] + m[5] });
@@ -83,13 +85,14 @@ export async function shapesOfPage(doc: PDFDocument, page: PDFPage): Promise<{ s
   return shapesOfContent(src);
 }
 
-/** A number as a chart's axis writes it ("1,200", "$4.5", "20%", "3k"), or undefined. */
+/** A number as a chart's axis writes it ("1,200", "$4.5", "20%", "3k", "(100)" and "100-" are -100), or undefined. */
 export function axisNumber(s: string): number | undefined {
-  const m = /^\s*[-−]?\s*[$€£¥₹]?\s*([\d.,\s]+)\s*([kKmMbB%]?)\s*$/.exec(s.replace(/[()]/g, ''));
+  const neg = /^\s*\(.*\)\s*$/.test(s) || /^\s*[-−]/.test(s) || /\d\s*-\s*$/.test(s);
+  const m = /^\s*[-−]?\s*[$€£¥₹]?\s*([\d.,\u00A0\u202F']+)\s*([kKmMbB%]?)\s*-?\s*$/.exec(s.replace(/^\s*\((.*)\)\s*$/, '$1'));
   if (!m) return undefined;
   const v = readAmount(m[1].trim()); if (v === undefined) return undefined;
   const mult = { k: 1e3, K: 1e3, m: 1e6, M: 1e6, b: 1e9, B: 1e9 }[m[2]] ?? 1;
-  return (/^\s*[-−]/.test(s) ? -1 : 1) * v * mult;
+  return (neg ? -1 : 1) * v * mult;
 }
 /** value = a·pos + b through the ticks, when they lie on a straight scale (each tick within 2% of the axis' span). */
 function fit(ticks: { pos: number; v: number }[]): { a: number; b: number } | null {
@@ -103,7 +106,6 @@ function fit(ticks: { pos: number; v: number }[]): { a: number; b: number } | nu
   if (!span || !a) return null;
   return pts.every(p => Math.abs(a * p.pos + b - p.v) <= span * 0.02) ? { a, b } : null;
 }
-const near = (a: number, b: number, tol = 1) => Math.abs(a - b) <= tol;
 /* decimals a tenth of the axis' step can show: ticks 5 apart give 12.5, ticks 1,000 apart give 12,400 */
 const places = (step: number) => Math.max(0, Math.min(6, Math.ceil(-Math.log10((step || 1) / 10))));
 const round = (v: number, step: number) => {
@@ -112,80 +114,95 @@ const round = (v: number, step: number) => {
   return Math.round(v / unit) * unit;
 };
 
+/** The most boxes and lines a page may have for its chart to be read: a drawing or a map with more is not a chart, and
+ *  is not worked through. */
+export const MOST_SHAPES = 20_000;
+
 /** Reads a chart from a page's shapes and words. */
 export function readChart(shapes: Shape[], words: Word[], page: { w: number; h: number }, forms = false): ChartResult {
+  if (shapes.length > MOST_SHAPES) return { ok: false, why: 'busy' };
   const big = (b: Box) => b.w * b.h > page.w * page.h * 0.3;
   const white = (c: string) => /^#(f[a-f0-9]){3}$/i.test(c);
   const boxes = shapes.filter(s => s.kind === 'box' && s.box!.w > 0.5 && s.box!.h > 0.5 && !big(s.box!) && !white(s.color));
   /* small boxes beside a word are a legend's keys: the word is the series' name */
-  const legend = new Map<string, string>();
+  const legend = new Map<string, string>(), keys = new Set<Box>();
   for (const s of boxes) {
     const b = s.box!; if (b.w > 16 || b.h > 16) continue;
     const w = words.filter(x => x.x >= b.x + b.w - 1 && x.x - (b.x + b.w) < 30 && Math.abs((x.y + x.h / 2) - (b.y + b.h / 2)) < Math.max(b.h, x.h)).sort((p, q) => p.x - q.x)[0];
-    if (w && axisNumber(w.text) === undefined) legend.set(s.color, w.text);
+    if (w && axisNumber(w.text) === undefined) { legend.set(s.color, w.text); keys.add(b); }
   }
-  const keys = new Set(boxes.filter(s => legend.has(s.color) && s.box!.w <= 16 && s.box!.h <= 16).map(s => s.box!));
   const bars = boxes.filter(s => !keys.has(s.box!));
+  /* boxes of two colours one on top of the other (or side by side, for bars lying down) are a stacked chart: its parts
+     cannot be told from its totals here, so it is refused rather than half read */
+  const across = (a: Box, b: Box, v: boolean) => { const [a0, a1, b0, b1] = v ? [a.x, a.x + a.w, b.x, b.x + b.w] : [a.y, a.y + a.h, b.y, b.y + b.h]; return Math.min(a1, b1) - Math.max(a0, b0) > 0.5 * Math.min(a1 - a0, b1 - b0); };
+  const touching = (a: Box, b: Box, v: boolean) => (v ? Math.abs(a.y + a.h - b.y) < 1.5 || Math.abs(b.y + b.h - a.y) < 1.5 : Math.abs(a.x + a.w - b.x) < 1.5 || Math.abs(b.x + b.w - a.x) < 1.5);
   const byColor = new Map<string, Box[]>();
-  for (const s of bars) byColor.set(s.color, [...byColor.get(s.color) ?? [], s.box!]);
-  /* a series of bars: three or more of one colour, or two of each of two colours, standing on one line */
-  const standing = (l: Box[], dir: 'v' | 'h') => { const base = dir === 'v' ? l.map(b => b.y) : l.map(b => b.x); return base.every(v => near(v, base[0], 1.5)); };
-  const pick = (dir: 'v' | 'h') => [...byColor].filter(([, l]) => l.length >= 2 && standing(l, dir) && (dir === 'v' ? l.every(b => b.w < page.w * 0.25) : l.every(b => b.h < page.h * 0.25)));
-  let kind: 'bars' | 'hbars' | 'lines' | null = null, groups = pick('v');
-  if (groups.length && groups.reduce((n, [, l]) => n + l.length, 0) >= 3) kind = 'bars';
-  else { groups = pick('h'); if (groups.length && groups.reduce((n, [, l]) => n + l.length, 0) >= 3) kind = 'hbars'; }
-  /* colours that make bars but do not stand on one line are stacked parts */
-  const stacked = !kind && [...byColor.values()].some(l => l.length >= 3 && new Set(l.map(b => Math.round(b.x))).size < l.length);
-  const lines = shapes.filter(s => s.kind === 'line' && s.pts!.length >= 3 && s.pts!.every((p, i, a) => !i || p.x > a[i - 1].x + 0.5) && !white(s.color));
-  if (!kind && lines.length) kind = 'lines';
-  if (!kind) return { ok: false, why: stacked ? 'stacked' : forms ? 'forms' : 'none' };
-
-  if (kind === 'lines') {
-    const xs = [...new Set(lines.flatMap(l => l.pts!.map(p => Math.round(p.x))))].sort((a, b) => a - b);
-    const left = Math.min(...xs), bottom = Math.min(...lines.flatMap(l => l.pts!.map(p => p.y)));
-    const cats = xs.map(x => words.filter(w => w.y + w.h <= bottom + 2 && Math.abs(w.x + w.w / 2 - x) < 20).sort((a, b) => b.y - a.y)[0]?.text ?? '');
-    const ticks = words.filter(w => w.x + w.w <= left + 2 && w.y + w.h / 2 >= bottom - w.h).map(w => ({ pos: w.y + w.h / 2, v: axisNumber(w.text) })).filter((t): t is { pos: number; v: number } => t.v !== undefined);
-    const f = fit(ticks);
-    const top = Math.max(...lines.flatMap(l => l.pts!.map(p => p.y)));
-    const series = lines.map((l, i) => ({ name: legend.get(l.color) ?? `Series ${i + 1}`, color: l.color, values: xs.map(x => { const p = l.pts!.find(q => Math.abs(q.x - x) < 1); return p ? (f ? f.a * p.y + f.b : ((p.y - bottom) / ((top - bottom) || 1)) * 100) : null; }) }));
-    return finish({ kind, categories: cats, series, f, ticks });
+  for (const s of bars) { const l = byColor.get(s.color); if (l) l.push(s.box!); else byColor.set(s.color, [s.box!]); }
+  const stackedIn = (v: boolean) => { const l = bars.slice(0, 4000); for (let i = 0; i < l.length; i++) for (let j = i + 1; j < l.length; j++) if (l[i].color !== l[j].color && across(l[i].box!, l[j].box!, v) && touching(l[i].box!, l[j].box!, v)) return true; return false; };
+  /* a series of bars: two or more of one colour standing on one line */
+  const standing = (l: Box[], v: boolean) => { const base = v ? l.map(b => b.y) : l.map(b => b.x); return base.every(x => Math.abs(x - base[0]) <= 1.5); };
+  const pick = (v: boolean) => [...byColor].filter(([, l]) => l.length >= 2 && standing(l, v) && (v ? l.every(b => b.w < page.w * 0.25) : l.every(b => b.h < page.h * 0.25)));
+  const enough = (g: [string, Box[]][]) => g.length > 0 && g.reduce((n, [, l]) => n + l.length, 0) >= 3;
+  let v = true, groups = pick(true);
+  if (!enough(groups)) { v = false; groups = pick(false); }
+  if (enough(groups)) {
+    if (stackedIn(v)) return { ok: false, why: 'stacked' };
+    const bases = groups.map(([, l]) => (v ? l[0].y : l[0].x));
+    if (bases.some(b => Math.abs(b - bases[0]) > 1.5)) return { ok: false, why: 'many' };
+    return barsOf(groups, words, legend, v);
   }
-
-  const v = kind === 'bars';
-  const all = groups.flatMap(([, l]) => l), base = v ? all[0].y : all[0].x;
-  /* categories: the bars' places across, each a slot; two bars of other colours side by side share one */
-  const centers = all.map(b => (v ? b.x + b.w / 2 : b.y + b.h / 2)).sort((a, b) => a - b), wide = Math.min(...all.map(b => (v ? b.w : b.h)));
-  const slots: number[][] = [];
-  for (const c of centers) { const s = slots.at(-1); if (s && c - s[s.length - 1] < wide * 1.6 && groups.length > 1) s.push(c); else slots.push([c]); }
-  const mid = slots.map(s => (s[0] + s[s.length - 1]) / 2), span = slots.map(s => [s[0] - wide, s[s.length - 1] + wide]);
-  if (!v) { mid.reverse(); span.reverse(); }
-  const cats = mid.map((_, i) => {
-    const [lo, hi] = span[i];
-    const w = words.filter(x => (v ? x.y + x.h <= base + 2 && x.x + x.w / 2 >= lo && x.x + x.w / 2 <= hi : x.x + x.w <= base + 2 && x.y + x.h / 2 >= lo && x.y + x.h / 2 <= hi));
-    return w.sort((a, b) => (v ? b.y - a.y || a.x - b.x : b.x - a.x)).slice(0, 3).sort((a, b) => (v ? b.y - a.y || a.x - b.x : a.x - b.x)).map(x => x.text).join(' ');
-  });
-  const ticks = words.map(w => ({ w, n: axisNumber(w.text) })).filter((t): t is { w: Word; n: number } => t.n !== undefined)
-    .filter(t => (v ? t.w.x + t.w.w <= Math.min(...all.map(b => b.x)) + 2 && t.w.y + t.w.h / 2 >= base - t.w.h : t.w.y + t.w.h <= Math.min(...all.map(b => b.y)) + 2 && t.w.x + t.w.w / 2 >= base - t.w.w))
-    .map(t => ({ pos: v ? t.w.y + t.w.h / 2 : t.w.x + t.w.w / 2, v: t.n }));
+  if (stackedIn(true) || stackedIn(false)) return { ok: false, why: 'stacked' };
+  const lines = shapes.filter(s => s.kind === 'line' && s.pts!.length >= 3 && s.pts!.every((p, i, a) => !i || p.x > a[i - 1].x + 0.5) && !white(s.color));
+  if (!lines.length) return { ok: false, why: forms ? 'forms' : 'none' };
+  const xs = [...new Set(lines.flatMap(l => l.pts!.map(p => Math.round(p.x))))].sort((a, b) => a - b);
+  const left = Math.min(...xs), bottom = Math.min(...lines.flatMap(l => l.pts!.map(p => p.y)));
+  const cats = xs.map(x => words.filter(w => w.y + w.h <= bottom + 2 && Math.abs(w.x + w.w / 2 - x) < 20).sort((a, b) => b.y - a.y)[0]?.text ?? '');
+  const ticks = words.filter(w => w.x + w.w <= left + 2 && w.y + w.h / 2 >= bottom - w.h).map(w => ({ pos: w.y + w.h / 2, v: axisNumber(w.text) })).filter((t): t is { pos: number; v: number } => t.v !== undefined);
   const f = fit(ticks);
-  const tallest = Math.max(...all.map(b => (v ? b.h : b.w)));
-  const series = groups.map(([color, l], i) => ({
-    name: legend.get(color) ?? `Series ${i + 1}`, color,
-    values: mid.map((_, k) => {
-      const [lo, hi] = span[k], b = l.find(x => { const c = v ? x.x + x.w / 2 : x.y + x.h / 2; return c >= lo && c <= hi; });
-      if (!b) return null;
-      const end = v ? b.y + b.h : b.x + b.w;
-      return f ? f.a * end + f.b : ((v ? b.h : b.w) / tallest) * 100;
-    }),
-  }));
-  return finish({ kind, categories: cats, series, f, ticks });
+  const top = Math.max(...lines.flatMap(l => l.pts!.map(p => p.y)));
+  const series = lines.map((l, i) => ({ name: legend.get(l.color) ?? `Series ${i + 1}`, color: l.color, values: xs.map(x => { const p = l.pts!.find(q => Math.abs(q.x - x) < 1); return p ? (f ? f.a * p.y + f.b : ((p.y - bottom) / ((top - bottom) || 1)) * 100) : null; }) }));
+  return finish({ kind: 'lines', categories: cats, series, f, ticks, unsure: unsure(cats, series) });
 }
 
-function finish(o: { kind: 'bars' | 'hbars' | 'lines'; categories: string[]; series: Series[]; f: { a: number; b: number } | null; ticks: { pos: number; v: number }[] }): ChartResult {
+/** What makes a read table less sure than its axis: a category with no name, or several series with no legend. */
+const unsure = (cats: string[], series: Series[]) => [...(cats.some(c => !c) ? ['names' as const] : []), ...(series.length > 1 && series.some(s => /^Series \d+$/.test(s.name)) ? ['legend' as const] : [])];
+
+/** Bars standing on one line (`v`: upright; else lying down, read the same way with across and up swapped). Each bar
+ *  belongs to one category: bars side by side make one while no colour comes twice and no gap opens between them. */
+function barsOf(groups: [string, Box[]][], words: Word[], legend: Map<string, string>, v: boolean): ChartResult {
+  /* lying down: x and y swapped, so the code below reads both the same way (categories then run bottom to top) */
+  const sw = (b: Box): Box => (v ? b : { x: b.y, y: b.x, w: b.h, h: b.w });
+  const ws = words.map(w => (v ? w : { text: w.text, x: w.y, y: w.x, w: w.h, h: w.w }));
+  const all = groups.flatMap(([color, l]) => l.map(b => ({ color, b: sw(b) }))).sort((p, q) => p.b.x - q.b.x);
+  const base = all[0].b.y, wide = Math.min(...all.map(x => x.b.w));
+  const clusters: (typeof all)[] = [];
+  for (const x of all) {
+    const c = clusters.at(-1), prev = c?.at(-1);
+    const same = c && prev && groups.length > 1 && !c.some(y => y.color === x.color) && x.b.x - (prev.b.x + prev.b.w) <= Math.max(1.5, wide * 0.5);
+    if (same) c!.push(x); else clusters.push([x]);
+  }
+  const lo = clusters.map(c => c[0].b.x), hi = clusters.map(c => c.at(-1)!.b.x + c.at(-1)!.b.w), mid = lo.map((l, i) => (l + hi[i]) / 2);
+  /* each word under the bars (within three lines of them) goes to the nearest category */
+  const under = ws.filter(w => w.y + w.h <= base + 2 && w.y + w.h >= base - 40 && w.x + w.w / 2 >= lo[0] - wide && w.x + w.w / 2 <= hi.at(-1)! + wide);
+  const named: Word[][] = clusters.map(() => []);
+  for (const w of under) { const c = w.x + w.w / 2; let k = 0; for (let i = 1; i < mid.length; i++) if (Math.abs(mid[i] - c) < Math.abs(mid[k] - c)) k = i; named[k].push(w); }
+  const cats = named.map(l => l.sort((a, b) => b.y - a.y || a.x - b.x).map(w => w.text).join(' '));
+  /* the value axis's numbers: beside the first bar (below the bars, for bars lying down), at or above their line */
+  const ticks = ws.map(w => ({ w, n: axisNumber(w.text) })).filter((t): t is { w: Word; n: number } => t.n !== undefined)
+    .filter(t => t.w.x + t.w.w <= lo[0] + 2 && t.w.y + t.w.h / 2 >= base - t.w.h).map(t => ({ pos: t.w.y + t.w.h / 2, v: t.n }));
+  const f = fit(ticks), tallest = Math.max(...all.map(x => x.b.h));
+  const series = groups.map(([color], i) => ({
+    name: legend.get(color) ?? `Series ${i + 1}`, color,
+    values: clusters.map(c => { const x = c.find(y => y.color === color); if (!x) return null; return f ? f.a * (x.b.y + x.b.h) + f.b : (x.b.h / tallest) * 100; }),
+  }));
+  return finish({ kind: v ? 'bars' : 'hbars', categories: v ? cats : [...cats].reverse(), series: v ? series : series.map(s => ({ ...s, values: [...s.values].reverse() })), f, ticks, unsure: unsure(cats, series) });
+}
+
+function finish(o: { kind: 'bars' | 'hbars' | 'lines'; categories: string[]; series: Series[]; f: { a: number; b: number } | null; ticks: { pos: number; v: number }[]; unsure: ('names' | 'legend')[] }): ChartResult {
   const vals = [...new Set(o.ticks.map(t => t.v))].sort((a, b) => a - b), step = vals.length > 1 ? Math.min(...vals.slice(1).map((x, i) => x - vals[i])) : 1;
   if (!o.f && o.ticks.length >= 2) return { ok: false, why: 'scale' };
   /* a value is off by about half a point on the page, and never shown finer than the rounding below */
   const within = o.f ? Math.max(Math.abs(o.f.a) * 0.5, (step || 1) / 20) : undefined;
   const r = (x: number | null) => (x === null ? null : o.f ? round(x, step) : Math.round(x));
-  return { ok: true, kind: o.kind, categories: o.categories, series: o.series.map(s => ({ ...s, values: s.values.map(r) })), scaled: !!o.f, within: within && Number(within.toPrecision(2)) };
+  return { ok: true, kind: o.kind, categories: o.categories, series: o.series.map(s => ({ ...s, values: s.values.map(r) })), scaled: !!o.f, within: within && Number(within.toPrecision(2)), unsure: o.unsure };
 }

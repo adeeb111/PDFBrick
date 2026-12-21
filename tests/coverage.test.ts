@@ -13,13 +13,18 @@ describe('search coverage', () => {
       e('new.pdf', { unread: true }), e('cloud.pdf', { cloud: true, unread: true }), e('big.pdf', { slow: true }),
       e('other.pdf', { folder: 'C:/off' }),
     ], new Set(['C:/off']));
-    expect(c).toEqual({ all: 9, searched: 5, locked: 1, notRead: 1, cloud: 1, slow: 1, noText: 1, off: 1 });
+    expect(c).toEqual({ all: 9, searched: 4, locked: 1, notRead: 1, cloud: 1, slow: 1, noText: 1, off: 1 });
     expect(complete(c)).toBe(false);
     const line = coverageLine(c);
-    expect(line).toMatch(/Searched 5 of 9 files\./);
+    expect(line).toMatch(/Searched 4 of 9 files\./);
     expect(line).toMatch(/1 locked with a password, 1 not read yet, 1 only in the cloud, 1 too slow to read/);
     expect(line).toMatch(/1 scan has no words/);
     expect(line).toMatch(/1 file is in folders Ask leaves out/);
+  });
+  it('a library of scans with no words is not complete (PB-10)', () => {
+    const c = coverageOf([e('a.pdf'), e('s1.pdf', { words: 0 }), e('s2.pdf', { words: 0 })]);
+    expect(complete(c)).toBe(false);
+    expect(coverageLine(c)).toMatch(/^Searched 1 of 3 files\. 2 scans have no words/);
   });
   it('all searched', () => {
     const c = coverageOf([e('a.pdf'), e('b.pdf')]);

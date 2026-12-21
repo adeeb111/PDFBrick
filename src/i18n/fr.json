@@ -10696,6 +10696,16 @@
   "No numbers were found on the value axis of the chart on page {page}: each value is its share of the tallest, in %.": "Aucun nombre n’a été trouvé sur l’axe des valeurs du graphique de la page {page} : chaque valeur est sa part de la plus haute, en %.",
   "The chart is drawn inside a reused part of the page, which this tool does not read yet.": "Le graphique est dessiné dans une partie réutilisée de la page, que cet outil ne lit pas encore.",
   "The value axis is not on a straight scale (a log scale, say), so the values cannot be read.": "L’axe des valeurs n’est pas sur une échelle linéaire (une échelle logarithmique, par exemple), donc les valeurs ne peuvent pas être lues.",
-  "This looks like a stacked chart, which this tool does not read yet.": "Cela ressemble à un graphique empilé, que cet outil ne lit pas encore.",
-  "Read the numbers of a bar or line chart on the page in view, as a table to copy or save as CSV. Values are estimates from the drawing.": "Lit les nombres d’un graphique en barres ou en courbes de la page affichée, sous forme de tableau à copier ou à enregistrer en CSV. Les valeurs sont estimées d’après le dessin."
+  "Read the numbers of a bar or line chart on the page in view, as a table to copy or save as CSV. Values are estimates from the drawing.": "Lit les nombres d’un graphique en barres ou en courbes de la page affichée, sous forme de tableau à copier ou à enregistrer en CSV. Les valeurs sont estimées d’après le dessin.",
+  "Experimental: tried on charts drawn as shapes; look the table over before you use it.": "Expérimental : essayé sur des graphiques dessinés en formes ; relisez le tableau avant de l’utiliser.",
+  "No legend was found, so the series are numbered: check which colour is which.": "Aucune légende trouvée, les séries sont donc numérotées : vérifiez quelle couleur est laquelle.",
+  "Some categories had no name under them: check that each row is the bar you expect.": "Certaines catégories n’avaient pas de nom en dessous : vérifiez que chaque ligne correspond à la barre attendue.",
+  "There seems to be more than one chart on this page, so none is read: their bars would be mixed.": "Il semble y avoir plus d’un graphique sur cette page, donc aucun n’est lu : leurs barres seraient mélangées.",
+  "This looks like a stacked chart, which this tool does not read yet: its parts cannot be told apart reliably.": "Cela ressemble à un graphique empilé, que cet outil ne lit pas encore : ses parties ne peuvent pas être distinguées de façon fiable.",
+  "This page has too many shapes to be a chart (a drawing or a map), so it is not read.": "Cette page a trop de formes pour être un graphique (un dessin ou une carte), elle n’est donc pas lue.",
+  "{n} number in the PDF is not in the original.|{n} numbers in the PDF are not in the original.": {
+    "one": "{n} nombre du PDF n’est pas dans l’original.",
+    "many": "{n} nombres du PDF ne sont pas dans l’original.",
+    "other": "{n} nombres du PDF ne sont pas dans l’original."
+  }
 }

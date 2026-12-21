@@ -3,9 +3,8 @@
    and numbers, never "the PDF looks the same". */
 import { t, tn } from '../i18n/i18n';
 import type { Unit } from '../search/extract';
-import { readAmount } from '../library/money';
 
-export interface Check { id: 'words' | 'numbers' | 'pages' | 'fonts'; ok: boolean; text: string; /** what is missing or odd, at most a few */ detail?: string[] }
+export interface Check { id: 'words' | 'numbers' | 'added' | 'pages' | 'fonts'; ok: boolean; text: string; /** what is missing or odd, at most a few */ detail?: string[] }
 export interface Receipt { from: string; to: string; at: number; /** who laid it out */ engine?: 'office' | 'pdfbrick'; checks: Check[]; notChecked: string[]; /** what the conversion itself said it left out */ notes: string[] }
 
 const MOST_SHOWN = 12;
@@ -21,15 +20,40 @@ export function wordCounts(text: string): Map<string, number> {
   for (const m of norm(joinBroken(text)).toLowerCase().matchAll(/\p{L}[\p{L}\p{M}']*\p{L}/gu)) out.set(m[0], (out.get(m[0]) ?? 0) + 1);
   return out;
 }
-/** Numbers of two digits or more, as values ("1,234.50" and "1234.5" are one), each with how many times it comes. */
+/* a number as written: an opening bracket or a minus before it, its digits with the marks inside (1,234.50, 1 234,50
+   with a non-breaking space, 1'234), a minus after it ("125-", as some statements write a debit), a closing bracket.
+   A plain space never joins digits: "12 34" is two numbers (two columns side by side) */
+const NUMBER = /(?<![\p{L}\p{N}.,])(\(\s*)?([-−](?=\s?[$€£¥₹]?\s?\d))?\s?[$€£¥₹]?\s?(\d(?:[\d.,\u00A0\u202F\u2009']*\d)?)(-(?![\p{N}]))?(\s*\))?/gu;
+/** A number's written form made exact: its sign, its whole part without the marks that group it and without leading
+ *  zeros (an identifier that starts with 0, "00123", is kept as written), and its decimals without trailing zeros. As
+ *  text, never as a JavaScript number: 9007199254740993 stays itself. "1,234.50", "1.234,5" and "1234.5" are one. */
+export function exactNumber(digits: string, negative: boolean): string {
+  let s = digits.replace(/[\u00A0\u202F\u2009']/g, '');
+  const dots = (s.match(/\./g) ?? []).length, commas = (s.match(/,/g) ?? []).length;
+  let whole = s, frac = '';
+  if (dots && commas) { const dec = s.lastIndexOf('.') > s.lastIndexOf(',') ? '.' : ','; const at = s.lastIndexOf(dec); whole = s.slice(0, at).replace(/[.,]/g, ''); frac = s.slice(at + 1); }
+  else if (dots + commas === 1) {
+    const at = s.search(/[.,]/), after = s.slice(at + 1);
+    /* "1,234" or "1.234" groups thousands (the same file writes it the same way on both sides); "5.00", "3,5" are decimals */
+    if (after.length === 3 && at <= 3 && !/^0/.test(s)) whole = s.replace(/[.,]/, ''); else { whole = s.slice(0, at); frac = after; }
+  } else whole = s.replace(/[.,]/g, '');
+  if (!(/^0\d/.test(whole) && !frac)) whole = whole.replace(/^0+(?=\d)/, '');
+  frac = frac.replace(/0+$/, '');
+  const v = frac ? `${whole}.${frac}` : whole;
+  return negative && /[1-9]/.test(v) ? `-${v}` : v;
+}
+/** The numbers in some text with two digits or more as written ("5.00" counts, "7" does not), each in its exact form
+ *  (exactNumber), with how many times it comes. A sign counts: -125 and 125 are two numbers. */
 export function numberCounts(text: string): Map<string, number> {
   const out = new Map<string, number>();
-  for (const m of norm(text).matchAll(/(?<![\p{L}\d])\d[\d,.\u00A0\u202F ]*\d(?!\d)/gu)) {
-    const raw = m[0].replace(/[\s\u00A0\u202F]+$/, '');
-    const v = readAmount(raw);
-    /* a number written as a value ("1,234.50") is its value; one that is not ("2026-12-15" parts, phone numbers) its digits */
-    const k = v !== undefined ? String(Math.round(v * 1e6) / 1e6) : raw.replace(/\D/g, '');
-    if (k.replace(/\D/g, '').length >= 2) out.set(k, (out.get(k) ?? 0) + 1);
+  /* (a non-breaking or thin space that groups digits, "1 234", is kept as a grouping mark: the clean-up below would make
+     it a plain space, which never joins numbers) */
+  const kept = text.replace(/(\d)[\u00A0\u202F\u2009](?=\d{3}(?!\d))/g, "$1'");
+  for (const m of norm(kept).matchAll(NUMBER)) {
+    const [, open, minus, digits, after, close] = m;
+    if (digits.replace(/\D/g, '').length < 2) continue;
+    const k = exactNumber(digits, !!minus || !!after || (!!open && !!close));
+    out.set(k, (out.get(k) ?? 0) + 1);
   }
   return out;
 }
@@ -50,10 +74,13 @@ export function compareText(from: Unit[], to: Unit[], pages: number): Check[] {
     gone.sort((x, y) => Number(y[0].length > 3) - Number(x[0].length > 3) || y[1] - x[1]);
     out.push({ id: 'words', ok, text: ok ? t('{share} of the words are in the PDF.', { share: pct(share) }) : t('{share} of the words are in the PDF; {n} are not.', { share: pct(share), n: all - found }), detail: ok ? undefined : gone.slice(0, MOST_SHOWN).map(([w, n]) => (n > 1 ? `${w} ×${n}` : w)) });
   }
-  const na = numberCounts(a), nb = numberCounts(b), lost: string[] = [];
+  const na = numberCounts(a), nb = numberCounts(b), lost: string[] = [], added: string[] = [];
   let nums = 0;
-  for (const [v, n] of na) { nums += n; if ((nb.get(v) ?? 0) < n) lost.push(v); }
+  for (const [v, n] of na) { nums += n; const got = nb.get(v) ?? 0; if (got < n) lost.push(n - got > 1 ? `${v} ×${n - got}` : v); }
+  /* (a PDF numbers its pages: page numbers the original does not have are not counted as added) */
+  for (const [v, n] of nb) { const had = na.get(v) ?? 0; if (n > had && !(/^\d+$/.test(v) && Number(v) <= pages)) added.push(n - had > 1 ? `${v} ×${n - had}` : v); }
   if (nums) out.push({ id: 'numbers', ok: !lost.length, text: lost.length ? tn(lost.length, '{n} number from the original is not in the PDF.', '{n} numbers from the original are not in the PDF.') : tn(nums, 'The {n} number in the original is in the PDF.', 'All {n} numbers in the original are in the PDF.'), detail: lost.length ? lost.slice(0, MOST_SHOWN) : undefined });
+  if (added.length) out.push({ id: 'added', ok: false, text: tn(added.length, '{n} number in the PDF is not in the original.', '{n} numbers in the PDF are not in the original.'), detail: added.slice(0, MOST_SHOWN) });
   const worded = new Set(to.filter(u => u.text.trim() && u.page).map(u => u.page!));
   const bare = Array.from({ length: pages }, (_, i) => i + 1).filter(p => !worded.has(p));
   out.push({ id: 'pages', ok: !bare.length || !all, text: bare.length ? tn(bare.length, '{n} of {pages} pages has no words (blank, or only a picture).', '{n} of {pages} pages have no words (blank, or only pictures).', { pages }) : tn(pages, '{n} page, each with words.', '{n} pages, each with words.'), detail: bare.length ? bare.slice(0, MOST_SHOWN).map(p => t('Page {n}', { n: p })) : undefined });

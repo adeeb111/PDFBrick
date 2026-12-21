@@ -12616,6 +12616,19 @@
   "No numbers were found on the value axis of the chart on page {page}: each value is its share of the tallest, in %.": "لم تُوجد أرقام على محور القيم في مخطط الصفحة {page}: كل قيمة هي نسبتها من الأعلى، بالنسبة المئوية.",
   "The chart is drawn inside a reused part of the page, which this tool does not read yet.": "المخطط مرسوم داخل جزء مُعاد استخدامه من الصفحة، ولا تقرؤه هذه الأداة بعد.",
   "The value axis is not on a straight scale (a log scale, say), so the values cannot be read.": "محور القيم ليس على مقياس خطي (مقياس لوغاريتمي مثلًا)، فلا يمكن قراءة القيم.",
-  "This looks like a stacked chart, which this tool does not read yet.": "يبدو هذا مخططًا مكدسًا، ولا تقرؤه هذه الأداة بعد.",
-  "Read the numbers of a bar or line chart on the page in view, as a table to copy or save as CSV. Values are estimates from the drawing.": "يقرأ أرقام مخطط أعمدة أو خطوط في الصفحة المعروضة، كجدول تنسخه أو تحفظه CSV. القيم تقديرية من الرسم."
+  "Read the numbers of a bar or line chart on the page in view, as a table to copy or save as CSV. Values are estimates from the drawing.": "يقرأ أرقام مخطط أعمدة أو خطوط في الصفحة المعروضة، كجدول تنسخه أو تحفظه CSV. القيم تقديرية من الرسم.",
+  "Experimental: tried on charts drawn as shapes; look the table over before you use it.": "تجريبي: جُرّب على مخططات مرسومة بأشكال؛ راجع الجدول قبل استخدامه.",
+  "No legend was found, so the series are numbered: check which colour is which.": "لم يُعثر على مفتاح، فرُقّمت السلاسل: تحقق من أي لون هو أي سلسلة.",
+  "Some categories had no name under them: check that each row is the bar you expect.": "بعض الفئات بلا اسم تحتها: تحقق من أن كل صف هو العمود الذي تتوقعه.",
+  "There seems to be more than one chart on this page, so none is read: their bars would be mixed.": "يبدو أن في هذه الصفحة أكثر من مخطط، فلا يُقرأ أي منها: ستختلط أعمدتها.",
+  "This looks like a stacked chart, which this tool does not read yet: its parts cannot be told apart reliably.": "يبدو هذا مخططًا مكدسًا، ولا تقرؤه هذه الأداة بعد: لا يمكن تمييز أجزائه بشكل موثوق.",
+  "This page has too many shapes to be a chart (a drawing or a map), so it is not read.": "في هذه الصفحة أشكال أكثر من أن تكون مخططًا (رسم أو خريطة)، فلا تُقرأ.",
+  "{n} number in the PDF is not in the original.|{n} numbers in the PDF are not in the original.": {
+    "zero": "لا أرقام زائدة في PDF ({n}).",
+    "one": "رقم واحد ({n}) في PDF ليس في الأصل.",
+    "two": "رقمان ({n}) في PDF ليسا في الأصل.",
+    "few": "{n} أرقام في PDF ليست في الأصل.",
+    "many": "{n} رقمًا في PDF ليست في الأصل.",
+    "other": "{n} رقم في PDF ليست في الأصل."
+  }
 }

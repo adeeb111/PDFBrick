@@ -57,3 +57,49 @@ describe('chart data', () => {
     expect(shapes[1].pts).toHaveLength(3);
   });
 });
+
+describe('chart data, review cases (PB-05 to PB-08, PB-13, PB-14)', () => {
+  const ax = [0, 10, 20, 30, 40].map(v => word(String(v), 40, 96 + v * 7.5));
+  const b = (x: number, v: number, color = '#4472c4', y = 100, w = 30): Shape => ({ kind: 'box', color, box: { x, y, w, h: v * 7.5 } });
+  const values = (r: ReturnType<typeof readChart>) => (r.ok ? r.series.map(s => s.values) : r.why);
+  it('bars touching each other are each their own category', () => {
+    const r = readChart([b(100, 10), b(130, 20), b(160, 40)], [...ax, word('A', 110, 85), word('B', 140, 85), word('C', 170, 85)], page);
+    expect(values(r)).toEqual([[10, 20, 40]]);
+    expect(r.ok && r.categories).toEqual(['A', 'B', 'C']);
+  });
+  it('grouped bars close together keep every category, and a missing bar stays missing', () => {
+    const r = readChart([b(100, 10), b(130, 20, '#ed7d31'), b(165, 30), b(195, 40, '#ed7d31')], [...ax, word('A', 120, 85), word('B', 185, 85)], page);
+    expect(values(r)).toEqual([[10, 30], [20, 40]]);
+    expect(r.ok && r.categories).toEqual(['A', 'B']);
+    const gap = readChart([b(100, 10), b(130, 20, '#ed7d31'), b(200, 30, '#ed7d31'), b(260, 15), b(290, 25, '#ed7d31')], [...ax, word('A', 120, 85), word('B', 205, 85), word('C', 280, 85)], page);
+    expect(values(gap)).toEqual([[10, null, 15], [20, 30, 25]]);
+  });
+  it('a stacked chart is refused, not half read', () => {
+    const r = readChart([b(100, 10), b(100, 20, '#ed7d31', 175), b(160, 20), b(160, 30, '#ed7d31', 250), b(220, 30), b(220, 40, '#ed7d31', 325)], ax, page);
+    expect(r).toEqual({ ok: false, why: 'stacked' });
+  });
+  it('two charts on one page are refused; a busy drawing is not worked through', () => {
+    const r = readChart([b(100, 10), b(160, 20), b(220, 30), b(100, 10, '#ed7d31', 500), b(160, 20, '#ed7d31', 500), b(220, 5, '#ed7d31', 500)], [], page);
+    expect(r).toEqual({ ok: false, why: 'many' });
+    const many = Array.from({ length: 20_001 }, (_, i): Shape => ({ kind: 'box', color: '#000000', box: { x: i % 600, y: 10, w: 1, h: 1 } }));
+    expect(readChart(many, [], page)).toEqual({ ok: false, why: 'busy' });
+  });
+  it('negative axis numbers', () => {
+    expect(axisNumber('(100)')).toBe(-100);
+    expect(axisNumber('-1,200')).toBe(-1200);
+    expect(axisNumber('100-')).toBe(-100);
+    expect(axisNumber('($2.5k)')).toBe(-2500);
+  });
+  it('bars lying down read top to bottom', () => {
+    const hb = (y: number, v: number): Shape => ({ kind: 'box', color: '#4472c4', box: { x: 100, y, w: v * 7.5, h: 20 } });
+    const axisBelow = [0, 10, 20, 30].map(v => word(String(v), 90 + v * 7.5, 80));
+    const r = readChart([hb(300, 30), hb(260, 20), hb(220, 10)], [...axisBelow, word('Top', 60, 305), word('Mid', 60, 265), word('Low', 60, 225)], page);
+    expect(r.ok && r.kind).toBe('hbars');
+    expect(r.ok && r.categories).toEqual(['Top', 'Mid', 'Low']);
+    expect(values(r)).toEqual([[30, 20, 10]]);
+  });
+  it('says what it is less sure of', () => {
+    const r = readChart([b(100, 10), b(160, 20), b(220, 30)], ax, page);
+    expect(r.ok && r.unsure).toEqual(['names']);
+  });
+});
