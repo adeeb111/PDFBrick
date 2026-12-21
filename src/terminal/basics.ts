@@ -33,13 +33,13 @@ builtin('popd', 'popd', 'Goes back to the folder pushd put aside.', async (_a, i
   return r;
 });
 
-builtin('timeout', 'timeout SECONDS command…', 'Runs a command and stops it (and the rest of the line) after that many seconds; ends with 124 when it was stopped.', async (a, io, sh) => {
+builtin('timeout', 'timeout SECONDS command…', 'Runs a command and stops it after that many seconds; it ends with 124 then, and the rest of the line goes on.', async (a, io, sh) => {
   const s = Number(String(a[0] ?? '').replace(/s$/, ''));
   if (!(s > 0) || !a[1]) throw new ShError('write timeout 10 command…');
   let late = false;
   const timer = setTimeout(() => { late = true; sh.stop = true; }, s * 1000);
   try { return await sh.call(a[1], a.slice(2), io); }
-  catch (e) { if (late) { io.err(`timeout: stopped after ${s} s\n`); return 124; } throw e; }
+  catch (e) { if (late) { sh.stop = false; io.err(`timeout: stopped after ${s} s\n`); return 124; } throw e; }
   finally { clearTimeout(timer); }
 });
 

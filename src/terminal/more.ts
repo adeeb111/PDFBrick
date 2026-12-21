@@ -410,8 +410,25 @@ function jqInterp(body: string, v: J): J[] {
   flush();
   return outs;
 }
+/** jq's a + b: numbers added, strings and arrays joined, objects merged (the right one wins), null leaves the other. */
+function jqAdd(a: J, b: J): J {
+  if (a === null) return b;
+  if (b === null) return a;
+  if (typeof a === 'number' && typeof b === 'number') return a + b;
+  if (typeof a === 'string' && typeof b === 'string') return a + b;
+  if (Array.isArray(a) && Array.isArray(b)) return [...a, ...b];
+  if (a instanceof Map && b instanceof Map) return new Map([...a, ...b]);
+  throw new JqError(`a ${jqType(a)} and a ${jqType(b)} cannot be added`);
+}
 function jqOne(f: string, v: J): J[] {
   if (f === '' || f === '.') return [v];
+  /* (a + b + c, outside strings and brackets; a number such as 1e+5 is one value) */
+  const sum = /^[-+]?(\d+\.?\d*|\.\d+)(e[-+]?\d+)?$/i.test(f) ? [f] : jqSplit(f, '+');
+  if (sum.length > 1 && sum.every(x => x.trim())) {
+    let acc: J[] = jqRun(sum[0].trim(), [v]);
+    for (const part of sum.slice(1)) { const r = jqRun(part.trim(), [v]); acc = acc.flatMap(x => r.map(y => jqAdd(x, y))); }
+    return acc;
+  }
   const d = v instanceof Map ? v : null, l = Array.isArray(v) ? v : null;
   switch (f) {
     case 'keys': if (d) return [[...d.keys()].sort()]; if (l) return [l.map((_, k) => k)]; throw new JqError(`keys of a ${jqType(v)}`);
@@ -445,7 +462,7 @@ function jqOne(f: string, v: J): J[] {
   if (f.length >= 2 && f.startsWith('"') && f.endsWith('"') && f.includes('\\(')) return jqInterp(f.slice(1, -1), v);
   if (f.length >= 2 && f.startsWith('"') && f.endsWith('"')) { const s = parseJson(f); return [s && s.v.length === 1 && typeof s.v[0] === 'string' ? s.v[0] : f.slice(1, -1)]; }
   if (/^[-+]?(\d+\.?\d*|\.\d+)(e[-+]?\d+)?$/i.test(f)) return [Number(f)];
-  if (!f.startsWith('.')) throw new JqError(`this jq knows paths (.a.b[0] .[]), | , keys, length, type, values, select(), map(), has() - not '${f}'`);
+  if (!f.startsWith('.')) throw new JqError(`this jq knows paths (.a.b[0] .[]), | , +, keys, length, type, values, select(), map(), has() - not '${f}'`);
   // a path: .a .a.b .[0] .a[1] .["k"] .[] .a[]; a ? after a name makes that step quiet on something that has no names
   let cur: J[] = [v], i = 1;
   while (i < f.length) {
@@ -514,7 +531,7 @@ function jqCond(e: string, v: J): boolean {
   }
   return jqTrue(jqRun(e, [v])[0]);
 }
-builtin('jq', "jq [-r] [-c] 'filter' [file]", 'Picks from JSON: .a.b[0] .[] | keys length type values select( ) map( ) has( ); -r strings bare, -c on one line.', async (a, io, sh) => {
+builtin('jq', "jq [-r] [-c] 'filter' [file]", 'Picks from JSON: .a.b[0] .[] | a + b, keys length type values select( ) map( ) has( ); -r strings bare, -c on one line.', async (a, io, sh) => {
   // -rc is -r and -c
   a = a.flatMap(x => (/^-[rc]{2,}$/.test(x) ? [...x.slice(1)].map(c => `-${c}`) : [x]));
   const raw = drop(a, '-r', '--raw-output'), compact = drop(a, '-c', '--compact-output');
