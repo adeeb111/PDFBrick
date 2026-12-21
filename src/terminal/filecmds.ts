@@ -143,7 +143,7 @@ export function registerFileCommands(def: Def) {
     if (!q) throw new ShError('write the question, for example ask "when is invoice 7731 due"');
     if (q.length > 1000) throw new ShError('the question is too long (1,000 characters at most)');
     const folders = sh.places ? sh.places.roots?.() ?? [] : (await (await import('../search/folders')).indexFolders()).folders;
-    const [{ agentAsk }, { askResult }] = await Promise.all([import('../agent/chat-ui'), import('mindbot/door')]);
+    const [{ agentAsk }, { askResult }] = await Promise.all([import('../agent/chat-ui'), import('mindbot/agents')]);
     const r = askResult(await agentAsk(q, folders) as never);
     io.out(json ? JSON.stringify(r.data) + '\n' : `${r.text}\n`);
     return 0;

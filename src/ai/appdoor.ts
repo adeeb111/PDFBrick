@@ -1,67 +1,71 @@
-// AppDoor's door (appdoor_door.rs) for remote agents, as PDFBrick opens it: what they may do is the Terminal's own
-// catalog (no second list), one ability a command, and never the shell (AppDoor refuses shells). A call is run as the
-// Terminal line it is, by MindBot's door in the page (door.ts, its `shell` tool, with its folders and its yes). Agents on
-// this PC keep MindBot's door through `pdfbrick mcp` (door.rs). Off, Look and Act (Settings, Agentic AI) bound what
-// remote agents may do too; remote agents have a switch of their own, off until the person turns it on.
+// AppDoor: the one door for AI agents in PDFBrick, on this PC and remote ones (Adeeb's decision, 21 December 2026).
+// `pdfbrick mcp` is AppDoor's helper (main.rs); AppDoor (appdoor_door.rs) carries the connection, the settings, the one
+// yes card, the remote controllers and the record. What agents may do is MindBot's abilitiesOf over the Terminal's own
+// catalog (one ability a command, with AppDoor's shell over the same commands) and MindBot's ask, status, list_files
+// and investigate; each call is answered by MindBot's agentCalls, running the command as the Terminal line it is in
+// an agent's Terminal session (terminal/agent.ts), kept to the folders chosen for agents. No second yes here: a
+// command that writes is an act (P2), and AppDoor asked the person before the call came.
 import type { DoorMode } from './door';
+import { doorFolders, heard } from './door';
 
 type Entry = Awaited<ReturnType<typeof import('../terminal/terminal').shellCatalog>>[number];
-type Input = NonNullable<Entry['inputs']>[number];
 
-/** One input as JSON Schema. */
-const schemaOf = (i: Input): Record<string, unknown> => {
-  const what = i.what ? { description: i.what } : {};
-  if (i.type === 'files') return { type: 'array', items: { type: 'string' }, ...what };
-  if (i.type === 'number') return { type: 'number', ...what };
-  if (i.type === 'bool') return { type: 'boolean', ...what };
-  if (i.type === 'choice' && i.choices?.length) return { type: 'string', enum: i.choices, ...what };
-  return { type: 'string', ...what };
-};
-const idOf = (name: string) => name.toLowerCase().replace(/[^a-z0-9_-]/g, '-').replace(/^[^a-z]+/, '').slice(0, 64);
+/** Off, Look and Act as AppDoor's settings for agents on this PC (remote agents keep their own switch, in AppDoor). */
+export const settingsFor = (m: DoorMode) => m === 'off' ? { on: false } : { on: true, max_level: m === 'act' ? 'P2' : 'P1', personal: true, groups: { '*': true }, tools: { '*': 'searchable' } };
 
-/** The abilities: each command of the agents' catalog. A look reads (P0); a command that acts makes a new file beside
- *  the old one, never over it (P2, a yes each time). */
-export function abilitiesOf(catalog: Entry[], version: string): Record<string, unknown> {
-  const capabilities = catalog.filter(c => idOf(c.name).length >= 2).map(c => {
-    const acts = c.needs === 'act', inputs = c.inputs ?? [];
-    return {
-      id: idOf(c.name), capability_version: '1.0.0', group: c.group || 'shell', what: c.what.slice(0, 300),
-      level: acts ? 'P2' : 'P0', data_class: 'personal', reviewed_for_agents: true, default_visibility: 'searchable',
-      execution: { access: acts ? 'create' : 'read', lifecycle: 'on_demand', interface: 'headless', isolation: 'embedded', connectivity: 'offline', approval: acts ? 'yes_card' : 'none', recovery: 'retry_safe' },
-      cost: acts ? 'heavy' : 'light', timeout_ms: 300_000, cancellable: true, idempotent: !acts,
-      inputs: { type: 'object', additionalProperties: false, properties: Object.fromEntries(inputs.map(i => [i.name, schemaOf(i)])), required: inputs.filter(i => i.required).map(i => i.name) },
-      output: { summary: c.what.slice(0, 200), fields: c.outputs?.length ? c.outputs : ['out'] },
-      side_effects: [acts ? 'new_file' : 'none'], verification: acts ? 'The new file is listed in the answer.' : 'Read only.', error_codes: ['ACCESS_DISABLED'], synonyms: [c.name],
-    };
-  });
-  return { schema_version: '1.0.0', app_id: 'pdfbrick', app_version: version, capabilities };
+/** The files in the folders agents may use, as list_files gives them (Your files' index). */
+export async function filesForAgents(o: { words?: string; type?: string; limit: number }) { return (await import('../terminal/filecmds')).indexedFiles(o); }
+
+const base = (p: string) => p.split(/[\\/]/).pop() ?? p;
+
+/** The agents' Terminal as MindBot's shell hook: a line runs to its end with what it would write held back; that is
+ *  written only for a command that acts (AppDoor asked the yes for it) and while agents may act, else forgotten. */
+export function agentShell(session: import('../terminal/agent').AgentSession, catalog: () => Promise<Entry[]>, mode: () => DoorMode) {
+  return {
+    catalog,
+    needsOf: async (line: string) => (await import('../mindbot/ask-shell')).needsOfLine(line, await catalog()),
+    run: async (line: string, o: { signal: AbortSignal }) => {
+      session.setFolders(doorFolders());
+      const r = await session.run(line, { signal: o.signal });
+      const data = r.data === undefined ? undefined : r.data && typeof r.data === 'object' ? r.data as Record<string, unknown> | unknown[] : { value: r.data };
+      if (!r.held.length) return { exit: r.exit, out: r.out, ...(data ? { data } : {}) };
+      const acts = (await import('../mindbot/ask-shell')).needsOfLine(line, await catalog()) === 'act';
+      if (!acts || mode() !== 'act') { session.discard(); return { exit: 1, out: `${r.out}nothing was written (${r.held.map(base).join(', ')}): ${acts ? 'agents may only look (Settings, Agentic AI)' : 'this command only looks'}\n` }; }
+      const wrote = await session.commit();
+      return { exit: r.exit, out: `${r.out}wrote: ${wrote.join('; ')}\n`, data: Array.isArray(data) ? data : { ...(data ?? {}), wrote } };
+    },
+  };
 }
 
-/** Off, Look and Act as the door's settings for agents on this PC. Remote agents keep their own switch. */
-export const settingsFor = (m: DoorMode) => m === 'off' ? { on: false } : { on: true, max_level: m === 'act' ? 'P2' : 'P0', personal: true, groups: { '*': true }, tools: { '*': 'searchable' } };
-
-let catalog: Entry[] = [];
-/** Opens the door once with the catalog, and runs each call through MindBot's door. */
-export async function startAppDoor(mode: DoorMode, agentLine: (line: string) => Promise<string | null>) {
-  const [{ invoke }, { listen }, T, { commandLine }] = await Promise.all([import('@tauri-apps/api/core'), import('@tauri-apps/api/event'), import('../terminal/terminal'), import('mindbot/door')]);
-  const lineOf = (c: Entry, args: Record<string, unknown>) => commandLine(c as Parameters<typeof commandLine>[0], Object.fromEntries(Object.entries(args).filter(([, v]) => v !== null && v !== undefined).map(([k, v]) => [k, Array.isArray(v) ? v.map(String) : String(v)])));
-  catalog = await T.shellCatalog({ window: false });
-  await invoke('appdoor_open', { manifest: JSON.stringify(abilitiesOf(catalog, __APP_VERSION__)) });
-  await invoke('appdoor_set', { change: settingsFor(mode) });
+let mode: () => DoorMode = () => 'off';
+/** Opens the door once with the abilities, and answers each call through MindBot's agentCalls. */
+export async function startAppDoor(modeNow: () => DoorMode) {
+  mode = modeNow;
+  const [{ invoke }, { listen }, T, A, { AgentSession }] = await Promise.all([import('@tauri-apps/api/core'), import('@tauri-apps/api/event'), import('../terminal/terminal'), import('mindbot/agents'), import('../terminal/agent')]);
+  const catalog = () => T.shellCatalog({ window: false });
+  const list = await catalog();
+  const manifest = A.abilitiesOf({ app: 'pdfbrick', version: __APP_VERSION__, title: 'PDFBrick', catalog: list as never, ask: true, status: true, files: true, investigate: true, from: 'the files in the folders chosen for agents (PDFs, Office files and more)' });
+  await invoke('appdoor_open', { manifest: JSON.stringify(manifest) });
+  await invoke('appdoor_set', { change: settingsFor(mode()) });
+  /* (one Terminal session for AppDoor's calls: its folders read again on every line) */
+  const session = new AgentSession({
+    list: folder => invoke('door_list', { path: folder }),
+    read: async path => new Uint8Array(await invoke<ArrayBuffer>('door_read', { path })),
+    write: (folder, name, bytes) => invoke<string>('door_write', bytes, { headers: { 'x-folder': encodeURIComponent(folder), 'x-name': encodeURIComponent(name) } }),
+  }, doorFolders());
+  const work = A.agentCalls({
+    title: 'PDFBrick',
+    shell: agentShell(session, catalog, () => mode()) as never,
+    folders: () => doorFolders(),
+    ask: async (q, _signal, scope) => (await import('../agent/chat-ui')).agentAsk(q, scope.folders ?? doorFolders()) as never,
+    status: async () => { const F = await import('../search/folders'), p = F.indexProgress(); return { ready: !p, reading: p ? { done: p.done, total: p.total } : null }; },
+    files: o => filesForAgents(o) as never,
+  });
   await listen<{ n: number; tool: string; args: Record<string, unknown>; preview: boolean; checking: boolean }>('appdoor:call', async e => {
     const { n, tool, args } = e.payload;
-    const answer = (ok: boolean, result: unknown) => invoke('appdoor_answer', { n, ok, result }).catch(() => undefined);
-    const c = catalog.find(x => idOf(x.name) === tool);
-    if (!c) return answer(false, `${tool} is not one of PDFBrick's commands`);
-    /* (a dry run or a check: the line it would run, nothing run) */
-    if (e.payload.preview || e.payload.checking) return answer(true, { would_run: lineOf(c, args) });
-    try {
-      const out = await agentLine(JSON.stringify({ jsonrpc: '2.0', id: n, method: 'tools/call', params: { name: 'shell', arguments: { command: lineOf(c, args) } } }));
-      const r = out ? JSON.parse(out) as { result?: { isError?: boolean; content?: { text?: string }[]; structuredContent?: unknown }; error?: { message: string } } : null;
-      if (!r || r.error) return answer(false, r?.error?.message ?? 'no answer');
-      const text = (r.result?.content ?? []).map(x => x.text ?? '').join('\n');
-      return answer(!r.result?.isError, r.result?.isError ? text : (r.result?.structuredContent ?? { out: text }));
-    } catch (x) { return answer(false, String((x as Error)?.message ?? x)); }
+    const r = await work({ tool, args: args ?? {}, preview: e.payload.preview || e.payload.checking });
+    if (r.ok && !e.payload.preview) heard(tool);
+    await invoke('appdoor_answer', { n, ok: r.ok, result: r.result }).catch(() => undefined);
   });
 }
 /** Off, Look or Act changed in Settings: the door for agents on this PC follows. */

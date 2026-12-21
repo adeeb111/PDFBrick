@@ -315,7 +315,7 @@ const askDocs = async () => [...await openTabDocs().catch(() => []), ...await in
 /** A question from an AI agent (Settings ▸ Agentic AI, src/ai/door.ts): MindBot answers it from the files Ask reads
  *  that are inside the folders chosen for agents (none in other tabs, none elsewhere), with nothing open and no model. */
 export async function agentAsk(question: string, folders: string[]): Promise<import('mindbot').Reply> {
-  const steps: string[] = [], [{ meaning }, { keptToFolders, inFolder }] = await Promise.all([import('./meaning'), import('mindbot/door')]);
+  const steps: string[] = [], [{ meaning }, { keptToFolders, inFolder }] = await Promise.all([import('./meaning'), import('mindbot/agents')]);
   const roots = folders;
   const reading = () => { const p = foldersNow?.indexProgress() ?? null, f = p && 'folder' in p && p.folder ? String(p.folder) : ''; return p && (!f || roots.some(r => inFolder(f, r) || inFolder(r, f))) ? p : null; };
   /* (only the files inside the folders chosen for agents: listed, read and as workbooks; MindBot's door keeps it so) */

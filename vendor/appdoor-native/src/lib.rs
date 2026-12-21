@@ -10,6 +10,9 @@
 //! sensitive data ask with Windows Hello; delete, shell, upload and credentials can't be offered at all. An answer is checked against the
 //! settings again before it leaves.
 //!
+//! The app's own commands, one line at a time, are `appdoor_shell` (shell.rs), when the manifest says `"shell": true`: each line is the ability
+//! of its command, with that ability's switches and yes. Not the operating system's shell.
+//!
 //! What an agent can ask of the door itself (what is here, its jobs, events, a yes for several calls) is one tool, `appdoor_control` (control.rs).
 pub mod consent;
 mod control;
@@ -22,6 +25,7 @@ pub mod policy;
 pub mod remote;
 pub mod scope;
 pub mod seal;
+pub mod shell;
 
 use manifest::{level, s};
 use ops::{Op, Ops, State};
@@ -59,7 +63,7 @@ impl Call {
 }
 /// What the person is asked. `remote`: the controller that asks, proven; none for an agent on this PC. `strong`: Windows Hello follows a yes, asked by the core itself (consent.rs).
 #[derive(Clone, Debug)]
-pub struct Ask { pub tool: String, pub what: String, pub args: Value, pub client: String, pub remote: Option<String>, pub strong: bool }
+pub struct Ask { pub tool: String, pub what: String, pub args: Value, /** the inputs as the card shows them: a password as dots */ pub shown: String, pub client: String, pub remote: Option<String>, pub strong: bool }
 /// The app's answer, where the app is asked (away from Windows, for development only). There is no "yes with Hello": a callback's word for
 /// Hello is never taken (Fable 5.2's security review); on Windows the core's own card asks, and the core asks Windows Hello itself.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -266,7 +270,7 @@ fn session(i: &Arc<Inner>, w: Box<dyn pipe::Wire>) -> io::Result<()> {
                 let (far, i, out, calls, client, meta) = (far.cloned(), i.clone(), out.clone(), calls.clone(), client.clone(), params.get("_meta").cloned().unwrap_or(Value::Null));
                 let _ = std::thread::Builder::new().name("appdoor-call".into()).spawn(move || {
                     let who = Who { session: id, client, far };
-                    let r = if name == CONTROL { std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| control::call(&i, &who, &args, &stop))).unwrap_or_else(|_| no("HOST_ERROR", "The app could not do that.")) } else { start(&i, who, name, args, &meta, stop) };
+                    let r = if name == CONTROL { std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| control::call(&i, &who, &args, &stop))).unwrap_or_else(|_| no("HOST_ERROR", "The app could not do that.")) } else if name == shell::SHELL { let read = shell::read(&lock(&i.policy), &args, who.far.as_ref()); match read { Ok((n, a)) => start(&i, who, n, a, &meta, stop), Err(e) => { lock(&i.policy).log(&who.log(), shell::SHELL, &args, e.0, "policy"); Err(e) } } } else { start(&i, who, name, args, &meta, stop) };
                     lock(&calls).remove(&key);
                     let a = match r { Ok(v) => json!({ "jsonrpc": "2.0", "id": rid, "result": v }), Err((c, m)) => err(rid, -32000, c, &m) };
                     if let Err(mpsc::TrySendError::Full(_)) = out.try_send(a.to_string()) { if let Some(s) = lock(&i.sessions).get(&id) { s.wire.end(); } }
@@ -328,6 +332,7 @@ fn tool(c: &Value) -> Value {
 fn list(p: &Policy, far: Option<&Far>) -> Vec<Value> {
     let mut t: Vec<Value> = p.caps().filter(|c| p.visibility(c, far) == "featured").map(tool).collect();
     if p.caps().any(|c| p.visibility(c, far) == "searchable") { t.push(json!({ "name": "appdoor_search_tools", "description": "Search authorized capabilities in this application (returns up to 5 matches).", "inputSchema": { "type": "object", "additionalProperties": false, "required": ["query"], "properties": { "query": { "type": "string", "minLength": 1, "maxLength": 120 } } }, "annotations": { "readOnlyHint": true } })); }
+    if shell::offered(p, far) { t.push(shell::tool()); }
     if p.caps().any(|c| p.visibility(c, far) != "off") || !p.events_now(far).is_empty() { t.push(control::tool()); }
     t
 }
@@ -440,7 +445,7 @@ fn run(c: &One, needs: Needs, mut version: u64) -> Ended {
         by = match had {
             /* (a change is always asked for on its own) */
             Some(y) if s(c.cap, "level") != "P3" => if y.strong { "windows_hello_for_several" } else { "yes_for_several" },
-            _ => match consent_for(i, c.who, c.name, s(c.cap, "what"), &c.args.to_string(), c.args, strong, c.stop) { Ok(by) => by, Err((by, e)) => return never(by, e) },
+            _ => match consent_for(i, c.who, c.name, s(c.cap, "what"), &policy::on_card(c.cap, c.args), c.args, strong, c.stop) { Ok(by) => by, Err((by, e)) => return never(by, e) },
         };
     }
     /* what was allowed is what is done, under the settings as they are now */
@@ -503,7 +508,7 @@ fn check(c: &One, result: &Value, scopes: Value) -> (&'static str, Value) {
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn consent_for(i: &Arc<Inner>, who: &Who, tool: &str, what: &str, shown: &str, args: &Value, strong: bool, stop: &Arc<AtomicBool>) -> Result<&'static str, (&'static str, No)> {
     let refuse = |by, code, m: &str| Err((by, (code, m.to_string())));
-    let a = Ask { tool: tool.into(), what: what.into(), args: args.clone(), client: who.client.clone(), remote: who.far.as_ref().map(|f| f.name.clone()), strong };
+    let a = Ask { tool: tool.into(), what: what.into(), args: args.clone(), shown: shown.to_string(), client: who.client.clone(), remote: who.far.as_ref().map(|f| f.name.clone()), strong };
     /* (what does not fit on the card is not hidden: it says that there is more) */
     let more = shown.chars().count().saturating_sub(1500);
     let shown = if more > 0 { format!("{}\n… and {more} more characters that don't fit here. Say No if you want to see them first.", shown.chars().take(1500).collect::<String>()) } else { shown.to_string() };

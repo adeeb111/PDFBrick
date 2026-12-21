@@ -392,7 +392,8 @@ export interface ShellInput {
     required?: boolean;
     positional?: boolean; /** the values it takes, for choice (and text that has a set of them) */
     choices?: string[]; /** what it is, in a few words */
-    what?: string;
+    what?: string; /** a password: AppDoor's yes card shows it as dots */
+    secret?: boolean;
 }
 /** One command of the app's shell (`Host.catalog`). `needs`: look only reads; traffic sends something over the network
  *  and counts against the app's allowance (its run refuses past it); act changes something and waits for a yes. */

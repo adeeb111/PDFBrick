@@ -1,7 +1,7 @@
 /* Settings ▸ Intelligence: how much PDFBrick may use AI. Strict offline (the default), a model on this PC or network,
    or the person's own provider account. What each choice allows is listed beside it, and the parts that never change
-   (no automatic uploads, no telemetry, editing offline) say so. Then Agentic AI: what AI agents on this PC (MCP) may do
-   through Ask's MindBot (src/ai/door.ts). */
+   (no automatic uploads, no telemetry, editing offline) say so. Then Agentic AI: what AI agents, on this PC (MCP)
+   and remote ones, may do through AppDoor, the one door (src/ai/appdoor.ts). */
 import { aiSwitch, askMuted, setAiSwitch, type AiSwitch } from './switch';
 import { doorMode, doorState, setDoor, addDoorFolder, removeDoorFolder, lastAsked, type DoorMode } from './door';
 import { state, refresh } from '../app/state';
@@ -53,7 +53,7 @@ export function intelligenceHtml(): string {
     ${desktopApp() ? agenticHtml() : ''}`;
 }
 
-/* Agentic AI, in Intelligence: what AI agents on this PC may do through Ask's MindBot (door.ts). Off, Look, Act; the folders their tools
+/* Agentic AI, in Intelligence: what AI agents may do through AppDoor (appdoor.ts). Off, Look, Act; the folders their commands
    are kept to; what to copy into the agent's MCP settings. */
 const DOOR: DoorMode[] = ['off', 'look', 'act'];
 function agenticHtml(): string {
@@ -194,8 +194,8 @@ function wireAgentic(root: HTMLElement, redraw: () => void) {
     show(s.folders);
     root.querySelector('[data-dooradd]')?.addEventListener('click', () => { void addDoorFolder().then(show, e => toast(String(e), 'bad')); });
     const pre = root.querySelector<HTMLElement>('[data-mcp]');
-    /* (Claude Desktop, VS Code and Cursor each want their own shape, from MindBot's door) */
-    void import('mindbot/door').then(({ setupSnippets }) => {
+    /* (Claude Desktop, VS Code and Cursor each want their own shape, from MindBot's mindbot/agents) */
+    void import('mindbot/agents').then(({ setupSnippets }) => {
       const all = setupSnippets({ name: 'pdfbrick', command: s.exe || 'PDFBrick.exe' }), apps = root.querySelector<HTMLElement>('[data-mcpapps]'), file = root.querySelector<HTMLElement>('[data-mcpfile]');
       const show = (k: number) => { if (pre) pre.textContent = all[k].json; if (file) file.textContent = all[k].file; apps?.querySelectorAll('button').forEach((b, j) => b.setAttribute('aria-selected', String(j === k))); };
       if (apps) { apps.innerHTML = all.map((x, k) => `<button class="secondary press" role="tab" data-app="${k}">${esc(x.app)}</button>`).join(''); apps.addEventListener('click', e => { const b = (e.target as HTMLElement).closest<HTMLElement>('[data-app]'); if (b) show(Number(b.dataset.app)); }); }

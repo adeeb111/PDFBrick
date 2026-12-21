@@ -342,6 +342,21 @@ pub(crate) fn host_of(t: &str) -> String {
     let h = if let Some(r) = t.strip_prefix('[') { r.split(']').next().unwrap_or("") } else if t.matches(':').count() == 1 { t.split(':').next().unwrap_or("") } else { t };
     h.trim_end_matches('.').to_ascii_lowercase()
 }
+/// The inputs as the yes card shows them: exactly as given, except a password. An input whose schema says it is one (`writeOnly`, or
+/// `format: "password"`), or whose name says so, is shown as dots, for every app: the person sees that one is given, never what it is.
+pub(crate) fn on_card(cap: &Value, a: &Value) -> String {
+    const HIDDEN: [&str; 5] = ["password", "passwd", "passphrase", "secret", "token"];
+    let Some(m) = a.as_object() else { return a.to_string() };
+    let props = &cap["inputs"]["properties"];
+    let mut out = Map::new();
+    for (k, v) in m {
+        let p = &props[k.as_str()];
+        let low = k.to_ascii_lowercase();
+        let hide = p["writeOnly"] == true || p["format"] == "password" || HIDDEN.iter().any(|w| low.contains(w));
+        out.insert(k.clone(), if hide && !v.is_null() { json!("\u{2022}\u{2022}\u{2022} (hidden)") } else { v.clone() });
+    }
+    Value::Object(out).to_string()
+}
 pub(crate) fn short(a: &Value) -> Value {
     const SECRET: [&str; 8] = ["pass", "secret", "token", "key", "auth", "credential", "cookie", "pin"];
     let mut out = Map::new();

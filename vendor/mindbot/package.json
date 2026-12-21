@@ -60,9 +60,9 @@
       "types": "./apps.d.ts",
       "default": "./apps.js"
     },
-    "./door": {
-      "types": "./door.d.ts",
-      "default": "./door.js"
+    "./agents": {
+      "types": "./agents.d.ts",
+      "default": "./agents.js"
     },
     "./appdoor": {
       "types": "./appdoor.d.ts",

@@ -20,7 +20,7 @@ export interface Remote {
   docs(paths: string[]): Promise<Doc[]>;
   /** a line of the Terminal that only reads (one that changes something is refused here: it is run only on the
    *  person's press of a `run:` offer, ask-shell.ts) */
-  look(command: string): Promise<import('mindbot/door').ShellRun>;
+  look(command: string): Promise<import('mindbot/agents').ShellRun>;
   /** the Terminal's commands as data (Host.catalog) */
   catalog(): Promise<import('../terminal/terminal').CatalogEntry[]>;
   /** what a whole line needs, as the Terminal reads it */

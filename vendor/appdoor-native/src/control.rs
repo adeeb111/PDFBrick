@@ -116,7 +116,7 @@ fn ask(i: &Arc<Inner>, who: &Who, a: &Value, stop: &Arc<AtomicBool>) -> Result<V
         let needs = lock(&i.policy).judge(tool, &args, false, who.far.as_ref())?.1;
         if needs == Needs::Nothing { continue; }
         strong |= needs == Needs::Strong;
-        lines.push(format!("{}. {} {}", lines.len() + 1, tool, args));
+        lines.push(format!("{}. {} {}", lines.len() + 1, tool, crate::policy::on_card(&cap, &args)));
         digests.push((ops::digest(tool, &args), args, tool.to_string()));
     }
     if digests.is_empty() { return Ok(result(json!({ "approved": 0, "note": "None of these needs a yes. Just call them." }), false)); }
