@@ -50,7 +50,7 @@ export async function openAsk(o: { keyboard?: boolean } = {}) {
   if (panel !== el) return;
   /* (the worker starts now and loads what answering needs, while the person types) */
   void Promise.resolve().then(() => C.warm()).catch(() => undefined);
-  const respond = (text: string, r: { prev?: string; lastKind?: import('mindbot').Reply['kind']; why: string[]; doing?: boolean }) => askReply(text, r as never) as unknown as Promise<import('mindbot').Reply>;
+  const respond = (text: string, r: { prev?: string; lastKind?: import('mindbot').Reply['kind']; why: string[]; doing?: boolean }) => askReply(text, r);
   /* Memory and Academy read MindBot in its worker; "remember…" typed there is asked like any message */
   const bot = Object.assign(C.workerBot(), { respond: (text: string) => respond(text, { why: [] }) });
   ui = mountMindBotUI({
@@ -87,7 +87,7 @@ export async function openAsk(o: { keyboard?: boolean } = {}) {
       return a.turn(text) as never;
     },
     /* (the Terminal: Do and Auto plan with its commands, and a change runs on the person's press and yes) */
-    shell: { run: async (command: string, o: { signal: AbortSignal }) => (await import('../mindbot/ask-shell')).askRun(command, o), catalog: async () => (await import('../mindbot/ask-shell')).askCatalog() as never },
+    shell: { run: async (command: string, o: { signal: AbortSignal; id?: string }) => (await import('../mindbot/ask-shell')).askRun(command, o), catalog: async () => (await import('../mindbot/ask-shell')).askCatalog() as never, needsOf: async (command: string) => (await import('../mindbot/ask-shell')).askNeedsOf(command) },
     onOffer: async offer => {
       if (offer.call.startsWith('team:')) { const a = await apps; if (!a) return { ok: false, summary: en('That app is not connected.') }; const r = await a.yes(offer.call); return { ok: r.ok, summary: r.summary }; }
       if (offer.call.startsWith('tool:')) { await (await import('../app/actions')).runTool(offer.call.slice(5)); return { ok: true, summary: en('Opened {tool}.', { tool: offer.label }) }; }

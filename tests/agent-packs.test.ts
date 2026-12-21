@@ -32,12 +32,13 @@ describe('sums', () => {
 });
 
 describe('packs', () => {
-  it('know every tool, the bricks, the guides and the developer notes', async () => {
+  it('know every tool, the bricks and the guides, and never where the code is', async () => {
     const ds = await packDocs();
     expect(ds.some(d => d.path === 'pack:tool:compress')).toBe(true);
     expect(ds.some(d => d.path.startsWith('pack:brick:'))).toBe(true);
     expect(ds.some(d => d.path.startsWith('pack:guide:'))).toBe(true);
-    expect(ds.some(d => d.path === 'pack:dev')).toBe(true);
+    expect(ds.some(d => d.path === 'pack:dev')).toBe(false);
+    expect(ds.some(d => d.units.some(u => /\bsrc\/[\w/-]+\.ts\b/.test(u.text)))).toBe(false);
   });
 
   it('answer how to use PDFBrick from its own Learn cards', async () => {

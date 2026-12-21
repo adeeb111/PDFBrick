@@ -1,6 +1,7 @@
 // The page's side of MindBot, which answers in Ask. MindBot runs in its own worker, started the first time it is needed,
 // and reads only what Ask may read, through the bridge (bridge.ts, remote.ts). Questions and answers are not logged.
-import type { Reply, Sources } from '../agent/chat';
+import type { Reply } from 'mindbot';
+import type { Sources } from '../agent/chat';
 import { READS, type FromWorker, type MindView, type Remote, type ToWorker } from './bridge';
 import { askFrom, remoteFrom } from './remote';
 

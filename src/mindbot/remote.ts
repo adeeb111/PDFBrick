@@ -38,6 +38,7 @@ export function remoteFrom(src: Sources, o: { hits?: Map<string, { k: number; pa
     docs: async paths => (await import('./facts')).docsOf(await files(), paths),
     run: async c => (await import('./ask-shell')).askRun(c, { looks: true }),
     catalog: async () => (await import('./ask-shell')).askCatalog(),
+    needsOf: async c => (await import('./ask-shell')).askNeedsOf(c),
     tools: async q => (await src.tools?.(q)) ?? [],
     packs: async () => (await src.packs?.()) ?? [],
     askApp: async q => {
@@ -45,8 +46,6 @@ export function remoteFrom(src: Sources, o: { hits?: Map<string, { k: number; pa
       const [{ askApp }, k, extra] = await Promise.all([import('../agent/app-knows'), src.app(), src.packs?.() ?? []]);
       return askApp(q, k, extra.filter(d => !d.path.startsWith('pack:linux:') && !d.path.startsWith('pack:stoic:')), null);
     },
-    understand: async (text, ctx) => (await import('../agent/understand')).understand(text, ctx),
-    propose: async (text, ctx) => (await import('../agent/agent')).propose(text, ctx, { model: false }),
     books: async text => (await src.books?.(text)) ?? [],
     askBooks: async (q, books, b) => (await import('../agent/book-ask')).askBooks(q, books, { now: b.now === undefined ? undefined : new Date(b.now) }),
     read: async path => {

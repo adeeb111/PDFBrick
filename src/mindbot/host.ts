@@ -32,6 +32,7 @@ export function pdfbrickHost(remote: Remote, busy: () => boolean = () => false):
        press of its run: offer, in the page: ask-shell.ts) */
     run: async command => remote.run(command),
     catalog: async () => remote.catalog() as never,
+    needsOf: async command => remote.needsOf(command),
     /* (MindBot names no app since 1bd8187: PDFBrick gives its name and its own wording, docs/SDK.md) */
     name: 'PDFBrick',
     words: { hello: 'Hi. Ask me about your files, or tell me what to do with them.', nothingTold: 'Nothing yet. Tell me your name, something to remember, a date, or the words to use when a file is done.' },
@@ -41,9 +42,8 @@ export function pdfbrickHost(remote: Remote, busy: () => boolean = () => false):
     askApp: async q => remote.askApp(q),
     aboutCode: q => aboutCode(q),
     devSystem: DEV_SYSTEM,
-    understand: async (text, ctx) => remote.understand(text, ctx as never) as never,
-    /* flows are planned with what PDFBrick learned from your runs (agent.ts), never with a model here (model: false) */
-    propose: async (text, ctx) => remote.propose(text, ctx as never) as never,
+    /* (Ask's Do plans only through the Terminal's commands: run and catalog above. Workflow Studio's own planner,
+       agent.ts, is not a second way for Ask: it planned with whole-file bricks, "rotate page 3" as keeping page 3) */
     labelOf: id => labelOf(id),
     textUnits: (name, bytes) => textUnits(name, bytes),
     books: {

@@ -37,7 +37,7 @@ export function agentTools(s: AgentSession, ctx: DoorCtx): DoorTool[] {
     if (!r.held.length) return said(r);
     const files = r.held.map(base).join(', ');
     if (ctx.level() !== 'act') { s.discard(); const x = said(r, `\n[nothing was written: it would write ${files}, and PDFBrick is open to agents for looking only. The person can allow acting in Settings, Agentic AI.]`); return { ...x, ok: false, data: { ...x.data, held: r.held } }; }
-    if (!(await ctx.allow(`${asked}\nIt writes ${files}`))) { s.discard(); const x = said(r, `\n[the person did not allow it, so nothing was written (${files}). Don't retry unless they ask.]`); return { ...x, ok: false, data: { ...x.data, held: r.held } }; }
+    if (!(await ctx.allow(`An AI agent asks PDFBrick to ${asked.charAt(0).toLowerCase()}${asked.slice(1)}.\nIt writes ${files}.`))) { s.discard(); const x = said(r, `\n[the person did not allow it, so nothing was written (${files}). Don't retry unless they ask.]`); return { ...x, ok: false, data: { ...x.data, held: r.held } }; }
     const c = await commit(r), x = said(c);
     return { ...x, data: { ...x.data, wrote: (c as { wrote?: string[] }).wrote ?? [] } };
   };
@@ -45,7 +45,7 @@ export function agentTools(s: AgentSession, ctx: DoorCtx): DoorTool[] {
   const lookOnly = () => (ctx.level() !== 'act' ? { text: 'This writes new files, and PDFBrick is open to AI agents for looking only. The person can allow acting in Settings, Agentic AI.', ok: false } : null);
 
   const shell: DoorTool = {
-    name: 'shell', title: "PDFBrick's shell", needs: 'look', description: SHELL_ABOUT,
+    name: 'shell', title: "PDFBrick's shell", needs: 'look', description: SHELL_ABOUT, annotations: { readOnlyHint: false, destructiveHint: false },
     input: { type: 'object', properties: { command: { type: 'string', description: 'A line or a script (several lines), as typed in a shell' }, timeout_s: { type: 'integer', minimum: 1, maximum: 900, description: 'Most seconds it may run (120 unless said)' } }, required: ['command'], additionalProperties: false },
     output: { type: 'object', properties: { exit: { type: 'integer' }, out: { type: 'string' }, cwd: { type: 'string' }, truncated: { type: 'boolean' }, data: {}, wrote: { type: 'array', items: { type: 'string' } }, held: { type: 'array', items: { type: 'string' } } }, required: ['exit', 'out', 'cwd', 'truncated'] },
     describe: a => `Run in PDFBrick's shell: ${String(a.command ?? '').replace(/(--[\w-]*(?:pass|pw|secret|pin|key)[\w-]*[= ])\S+/gi, '$1•••')}`,
@@ -105,6 +105,9 @@ export function agentTools(s: AgentSession, ctx: DoorCtx): DoorTool[] {
   };
   const runTool: DoorTool = {
     name: 'run_tool', title: 'Run a PDFBrick tool', needs: 'look',
+    /* (listed in Look, where what it would write is refused, so the agent learns it exists; it writes new files after
+       the person's yes, so it is never read-only to the agent's own client) */
+    annotations: { readOnlyHint: false, destructiveHint: false },
     description: "Runs one PDFBrick tool on files and writes NEW files, never over one (beside the first input, or at output). Waits for the person's yes in PDFBrick; a no means nothing was written: don't retry. files: the inputs (merge, overlay, collate: in the order to join). settings: as tool_settings gives them; a password goes there too (it is never on a command line: no program is started). The shell's run TOOL … --json.",
     input: { type: 'object', properties: { tool: { type: 'string' }, files: { type: 'array', items: { type: 'string' } }, settings: { type: 'object', additionalProperties: { type: ['string', 'number', 'boolean'] } }, with: { type: 'array', items: { type: 'string' } }, output: { type: 'string', description: 'A new file name or a folder, in the agents\' folders (optional)' }, confirm: { type: 'boolean', description: 'Answer yes when the tool asks before it acts. Only with the person\'s agreement.' } }, required: ['tool', 'files'], additionalProperties: false },
     describe: a => sayRun(a),
@@ -123,6 +126,9 @@ export function agentTools(s: AgentSession, ctx: DoorCtx): DoorTool[] {
   };
   const runFlow: DoorTool = {
     name: 'run_flow', title: 'Run several steps', needs: 'look',
+    /* (listed in Look, where what it would write is refused, so the agent learns it exists; it writes new files after
+       the person's yes, so it is never read-only to the agent's own client) */
+    annotations: { readOnlyHint: false, destructiveHint: false },
     description: "Runs several steps on files in one go (for example ocr, then compress, then protect), as Workflow Studio does, with one yes. flow: the steps as JSON, the shape Workflow Studio's Export as script writes. Writes new files only. The shell's flow.",
     input: { type: 'object', properties: { files: { type: 'array', items: { type: 'string' } }, flow: { type: ['object', 'string'] }, output: { type: 'string', description: 'A folder for the results (optional)' } }, required: ['files', 'flow'], additionalProperties: false },
     describe: a => `Run several steps on ${Array.isArray(a.files) ? a.files.map(x => base(String(x))).slice(0, 3).join(', ') : ''}`,
@@ -208,14 +214,16 @@ export function instructions(n: { level: 'look' | 'act'; folders?: string[] }): 
  *  door's confirm), else nothing is written and the run fails, saying so. */
 export function agentShell(s: AgentSession, said: Set<string>) {
   return {
-    run: async (command: string, o: { signal: AbortSignal }) => {
+    /* (a planned step's yes is matched to its run by the step's id, never by its words) */
+    run: async (command: string, o: { signal: AbortSignal; id?: string }) => {
       const r = await s.run(command, { signal: o.signal });
-      const data = r.data === undefined ? undefined : r.data && typeof r.data === 'object' && !Array.isArray(r.data) ? r.data as Record<string, unknown> : { items: r.data };
-      if (!r.held.length) return { exit: r.exit, out: r.out, ...(data ? { data } : {}) };
-      if (!said.delete(command)) { s.discard(); return { exit: 1, out: `${r.out}nothing was written (${r.held.map(base).join(', ')}): it writes files, and the person did not say yes to this line\n` }; }
+      const data = r.data === undefined ? undefined : r.data as Record<string, unknown> | unknown[];
+      if (!r.held.length) return { exit: r.exit, out: r.out, ...(data !== undefined ? { data } : {}) };
+      if (!said.delete(o.id ?? command)) { s.discard(); return { exit: 1, out: `${r.out}nothing was written (${r.held.map(base).join(', ')}): it writes files, and the person did not say yes to this line\n` }; }
       const wrote = await s.commit();
-      return { exit: r.exit, out: `${r.out}wrote: ${wrote.join('; ')}\n`, data: { ...(data ?? {}), wrote } };
+      return { exit: r.exit, out: `${r.out}wrote: ${wrote.join('; ')}\n`, data: Array.isArray(data) ? data : { ...(data ?? {}), wrote } };
     },
     catalog: async () => (await import('../terminal/terminal')).shellCatalog({ window: false }),
+    needsOf: async (command: string) => (await import('../mindbot/ask-shell')).askNeedsOf(command),
   };
 }

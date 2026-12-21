@@ -43,12 +43,13 @@ async function make(): Promise<Door> {
   return createDoor({ name: 'pdfbrick', title: 'PDFBrick', version: __APP_VERSION__, access: () => { session.setFolders(folders); return mode; }, tools, timeoutMs: 16 * 60_000, offline: true,
     askDescription: 'Ask one question in plain words about the person\'s files ("when is invoice BW-7731 due", "total of the Brightwell invoices"). Use it for a question across files, or when you don\'t know which file. Returns the answer, then each source as file, page and quoted line; known: false when the files don\'t say; state "reading" while PDFBrick is still reading the folders (call status, try later).',
     instructions: n => T.instructions(n),
-    folders: () => folders, ask: async (q, _signal, scope) => (await import('../agent/chat-ui')).agentAsk(q, scope.folders ?? folders) as never,
+    folders: () => folders, ask: async (q, _signal, scope) => (await import('../agent/chat-ui')).agentAsk(q, scope.folders ?? folders),
     status: async () => { const F = await import('../search/folders'), p = F.indexProgress(); return { ready: !p, reading: p ? { done: p.done, total: p.total } : null }; },
     files: o => T.filesForAgents(o),
     prompts: T.prompts, resources: T.resources(() => ({ mode, folders }), () => session),
     shell: T.agentShell(session, yes) as never,
-    confirm: async (_tool, _args, said) => { const ok = await allow(said); if (ok) { yes.add(said); if (yes.size > 20) yes.delete(yes.values().next().value!); } return ok; },
+    /* (the yes bar shows the door's own sentence for the line; the yes is kept by the step's id, matched to its run) */
+    confirm: async (_tool, args, said, line) => { const ok = await allow(line ?? said); const id = typeof args.id === 'string' ? args.id : said; if (ok) { yes.add(id); if (yes.size > 20) yes.delete(yes.values().next().value!); } return ok; },
     heard: (tool, ok) => { if (!ok) return; lastAsked.unshift({ tool, at: Date.now() }); lastAsked.length = Math.min(lastAsked.length, 5); dispatchEvent(new CustomEvent('pdfbrick:door')); } });
 }
 
@@ -77,7 +78,7 @@ async function allow(said: string): Promise<boolean> {
   try { const w = (await import('@tauri-apps/api/window')).getCurrentWindow(); await w.show(); await w.setFocus(); } catch { /* the bar is there when the window is next opened */ }
   const bar = document.createElement('div');
   bar.className = 'doorask'; bar.setAttribute('role', 'alertdialog'); bar.setAttribute('aria-label', t('Agentic AI'));
-  bar.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="8" width="16" height="12" rx="3"/><path d="M12 4v4M9 13h.01M15 13h.01"/></svg><p>${esc(t('An AI agent wants to run {tool}.', { tool: said }))}</p><button class="press" data-yes>${esc(t('Allow'))}</button><button class="secondary press" data-no>${esc(t('Not now'))}</button>`;
+  bar.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="8" width="16" height="12" rx="3"/><path d="M12 4v4M9 13h.01M15 13h.01"/></svg><p>${esc(said)}</p><button class="press" data-yes>${esc(t('Allow'))}</button><button class="secondary press" data-no>${esc(t('Not now'))}</button>`;
   document.body.append(bar);
   return new Promise<boolean>(done => {
     const end = (yes: boolean) => { clearTimeout(timer); bar.remove(); done(yes); };

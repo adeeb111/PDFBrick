@@ -3,7 +3,6 @@
 // what PDFBrick keeps: the page answers only the names in READS (client.ts), and a worker cannot call PDFBrick's
 // backend at all (it has no invoke key).
 import type { Doc } from 'mindbot';
-import type { Context, Understood } from '../agent/understand';
 import type { AskBook, BookReply } from '../agent/book-ask';
 import type { Said } from '../agent/app-knows';
 import type { Hidden } from '../agent/hidden';
@@ -21,16 +20,15 @@ export interface Remote {
   docs(paths: string[]): Promise<Doc[]>;
   /** a line of the Terminal that only reads (one that changes something is refused here: it is run only on the
    *  person's press of a `run:` offer, ask-shell.ts) */
-  run(command: string): Promise<import('./ask-shell').ShellRun>;
+  run(command: string): Promise<import('mindbot').ShellRun>;
   /** the Terminal's commands as data (Host.catalog) */
   catalog(): Promise<import('../terminal/terminal').CatalogEntry[]>;
+  needsOf(command: string): Promise<'look' | 'act'>;
   /** the tools whose names fit some words (the search box's tool list) */
   tools(q: string): Promise<{ id: string; label: string; about: string }[]>;
   /** what PDFBrick knows besides your files (packs.ts) */
   packs(): Promise<Doc[]>;
   askApp(q: string): Promise<Said | null>;
-  understand(text: string, ctx: Context): Promise<Understood>;
-  propose(text: string, ctx: Context): Promise<Understood & { from: 'memory' | 'model' | 'rules' }>;
   books(text: string): Promise<AskBook[]>;
   askBooks(q: string, books: AskBook[], o: { now?: number }): Promise<BookReply | null>;
   /** an indexed file's bytes (only one Ask may read), or the open file's ("open:…") */
@@ -47,7 +45,7 @@ export interface Remote {
 }
 
 /** The only calls the page answers. */
-export const READS: readonly (keyof Remote)[] = ['around', 'all', 'size', 'facts', 'docs', 'run', 'catalog', 'tools', 'packs', 'askApp', 'understand', 'propose', 'books', 'askBooks', 'read', 'pdfText', 'hiddenPages', 'fileFacts', 'hereText', 'hereOutline', 'findHere'];
+export const READS: readonly (keyof Remote)[] = ['around', 'all', 'size', 'facts', 'docs', 'run', 'catalog', 'needsOf', 'tools', 'packs', 'askApp', 'books', 'askBooks', 'read', 'pdfText', 'hiddenPages', 'fileFacts', 'hereText', 'hereOutline', 'findHere'];
 
 /** What the page sends with a question: data only (the old engine's Sources without its functions). */
 export interface Ask {

@@ -14,7 +14,9 @@ export async function run(ctx: ToolContext) {
   for (;;) {
     v = await ctx.form('Add password', [
       { k: 'text', id: 'user', label: 'Password to open the file', value: '', password: true, required: true },
-      { k: 'text', id: 'again', label: 'Type it again', value: '', password: true, required: true },
+      /* (typed twice only by a person at the form: the command line and an agent give it once, and the agent's run is
+         shown to the person, password hidden, before anything is written) */
+      ...(ctx.unattended ? [] : [{ k: 'text' as const, id: 'again', label: 'Type it again', value: '', password: true, required: true }]),
       { k: 'text', id: 'owner', label: 'Separate password to change permissions (optional)', value: '', password: true },
       { k: 'check', id: 'print', label: 'Allow printing', value: kept.print },
       { k: 'check', id: 'copy', label: 'Allow copying text and pictures', value: kept.copy },
@@ -27,7 +29,7 @@ export async function run(ctx: ToolContext) {
     // the standard uses only the first 127 bytes of a password (UTF-8): a longer one would open here but not in readers
     // that follow it. 127 bytes is about 42 letters in Chinese or Bengali.
     const bytes = (s: string) => new TextEncoder().encode(s).length;
-    said = v.user !== v.again ? t('The two passwords are different. Type them again.')
+    said = !ctx.unattended && v.user !== v.again ? t('The two passwords are different. Type them again.')
       : String(v.user).length < 6 ? t('Use a password of at least 6 characters; a shorter one can be guessed in moments.')
       : String(v.owner) && String(v.owner).length < 6 ? t('Use a permissions password of at least 6 characters too, or leave it empty.')
       : bytes(String(v.user)) > 127 || bytes(String(v.owner)) > 127 ? t('That password is too long for PDF files: at most 127 Latin letters, or about 42 in Chinese or Bengali.')

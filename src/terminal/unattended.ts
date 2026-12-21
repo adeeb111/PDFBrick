@@ -142,6 +142,8 @@ export function schemaOf(fields: Field[]) {
 }
 
 class Described extends Error { constructor(public fields: Field[][]) { super('described'); } }
+/** A tool asked for its files (given with --with) before any setting: what it asked until then is all it has. */
+class NeedsInput extends Error {}
 /** What a tool meets once the settings lookup is over: whatever it still tries to do fails. */
 class Over extends Error { constructor() { super('stopped: only its settings were asked for'); } }
 /** A setting the tool does not have: the command line was wrong (pdfbrick.exe ends with 2, not 1). */
@@ -173,7 +175,7 @@ async function lookUp(toolId: string, docId: string | null): Promise<Field[][]> 
     if ((await Promise.race([running.then(() => 'done' as const), late])) === 'late') throw new Error(`${def.label} did not reach its settings within ${SETTINGS.wait / 1000} seconds`);
     return seen;
   } catch (e) {
-    if (e instanceof Described) return seen;
+    if (e instanceof Described || e instanceof NeedsInput) return seen;
     throw new Error(`the settings of ${def.label} could not be found: ${e instanceof Error ? e.message : String(e)}`);
   } finally {
     gate.over = true; clearTimeout(timer);
@@ -194,7 +196,7 @@ async function lookUp(toolId: string, docId: string | null): Promise<Field[][]> 
  *  (the controller and renderer too) fails once the gate is shut. */
 function context(docId: string | null, o: Options, r: Result, onForm?: (f: Field[]) => void, gate?: { over: boolean }): ToolContext {
   const used = new Set<string>();
-  const need = (what: string) => { throw new Error(`this tool needs ${what}: add --with FILE`); };
+  const need = (what: string) => { throw new NeedsInput(`this tool needs ${what}: add --with FILE`); };
   const shut = <T extends object>(x: T): T => (!gate ? x : new Proxy(x, {
     get(t, k) { const v = Reflect.get(t, k); return typeof v === 'function' ? (...a: unknown[]) => { if (gate.over) throw new Over(); return (v as (...a: unknown[]) => unknown).apply(t, a); } : v; },
   }));

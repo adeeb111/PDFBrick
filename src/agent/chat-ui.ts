@@ -304,7 +304,7 @@ async function readFor(path: string): Promise<Uint8Array> {
 const askDocs = async () => [...await openTabDocs().catch(() => []), ...await indexDocs()];
 /** A question from an AI agent (Settings ▸ Agentic AI, src/ai/door.ts): MindBot answers it from the files Ask reads
  *  that are inside the folders chosen for agents (none in other tabs, none elsewhere), with nothing open and no model. */
-export async function agentAsk(question: string, folders: string[]): Promise<Reply> {
+export async function agentAsk(question: string, folders: string[]): Promise<import('mindbot').Reply> {
   const steps: string[] = [], [{ meaning }, { keptToFolders, inFolder }] = await Promise.all([import('./meaning'), import('mindbot/door')]);
   const roots = folders;
   const reading = () => { const p = foldersNow?.indexProgress() ?? null, f = p && 'folder' in p && p.folder ? String(p.folder) : ''; return p && (!f || roots.some(r => inFolder(f, r) || inFolder(r, f))) ? p : null; };
@@ -317,7 +317,7 @@ export async function agentAsk(question: string, folders: string[]): Promise<Rep
 /** A question in Ask (MindBot's own screen, ask-panel.ts): MindBot answers in its worker from what Ask reads (the
  *  open file, the files in other tabs, the folders Ask reads, PDFBrick's guides and bill books), with no model (the
  *  model list in Ask asks a model itself) and nothing run (tools and plans are offered, run after a yes). */
-export async function askReply(text: string, o: { prev?: string; lastKind?: Reply['kind']; why: string[]; doing?: boolean }): Promise<Reply> {
+export async function askReply(text: string, o: { prev?: string; lastKind?: import('mindbot').Reply['kind']; why: string[]; doing?: boolean }): Promise<import('mindbot').Reply> {
   const A = (await import('./ask-settings')).askSettings(), { meaning } = await import('./meaning');
   const hits = new Map<string, Awaited<ReturnType<typeof findHere>>>();
   const found = async (q: string) => { const h = await findHere(q); hits.set(q, h); return h; };
@@ -800,7 +800,8 @@ export function openChat(o: { keyboard?: boolean; write?: Write; /** the text in
       if (preset) reply = await preset();
       else {
         const got = await (await import('../mindbot/client')).answerWith(text, sources, hits).catch(e => ({ error: String((e as Error)?.message ?? e) }));
-        if ('reply' in got) { reply = got.reply; by = 'mindbot'; steps.push(...got.why, `Answered by MindBot in ${got.ms} ms${got.heapMB ? `, its worker using ${got.heapMB} MB` : ''}.`); }
+        /* (the older chat window keeps its own reply shape; MindBot's reply is shown in it as it is) */
+        if ('reply' in got) { reply = got.reply as unknown as Reply; by = 'mindbot'; steps.push(...got.why, `Answered by MindBot in ${got.ms} ms${got.heapMB ? `, its worker using ${got.heapMB} MB` : ''}.`); }
         else { reply = { kind: 'say', text: en('MindBot could not answer this time. Ask again in a moment.') }; steps.push(`MindBot did not answer: ${got.error}.`); }
       }
       /* (the person's time in the Send window is not the reply's) */
