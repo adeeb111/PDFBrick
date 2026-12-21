@@ -299,7 +299,9 @@ export async function pdfUnits(path: string, bytes: Uint8Array, stop: () => bool
       if (n > 50 && i % 25 === 0) status(t('Reading {name}… page {page} of {n}', { name: baseName(path), page: i + 1, n }));
       const text = joinSplitWords(await pageTextRead(id, i, false, undefined, r));
       if (!text.trim()) continue;
-      const kept = text.replace(/\s+/g, ' ').slice(0, 20_000);
+      /* (its lines are kept: "Payment due: December 3, 2026" is a line of its own, not the middle of one run of the page,
+         so a field, a party and a table row are each read from their own line) */
+      const kept = text.replace(/\r\n?/g, '\n').replace(/[^\S\n]+/g, ' ').replace(/ ?\n[\s]*/g, '\n').trim().slice(0, 20_000);
       out.push({ where: `Page ${i + 1}`, page: i + 1, text: kept });
       /* (at most 2 million letters a file are kept, as for Word and Excel: memory stays small with many big files) */
       if ((total += kept.length) > 2_000_000) { out.push({ where: 'Note', text: `Only the first ${i + 1} pages are in the index.` }); return out; }

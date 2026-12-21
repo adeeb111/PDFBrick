@@ -12,3 +12,13 @@ export declare const EVERYDAY_WORDS: string[];
 export declare const linuxy: (q: string) => boolean;
 /** A question about the Stoics: only that one reads the Stoic texts (lanes/search.ts). */
 export declare const STOICAL: RegExp;
+/** Words that name a part of a document, not what it says: "the cancellation clause" is the line about cancelling. */
+export declare const PART_WORDS: RegExp;
+/** Asking to see where the answer above came from: "show me the supporting page", "open the source", "where does it
+ *  say that" (sdk/ui.ts opens the newest earlier answer's first source). */
+export declare const SHOW_SOURCE: RegExp;
+/** Asking for the answer above again in plainer, shorter words: "explain that in simpler terms", "say that simpler",
+ *  "in plain words", "what does that mean" (sdk/ui.ts). */
+export declare const SAY_SIMPLER: RegExp;
+/** A question about the file in front of the person: "what is this document about?". */
+export declare const THIS_FILE: RegExp;

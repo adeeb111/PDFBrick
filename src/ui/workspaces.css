@@ -3658,6 +3658,7 @@ html[data-ai]:not([data-ai="ask"]) :is([data-act="suggest"], [data-r="ask"], [da
 
 /* Ask is MindBot's own screen (mindbot/ui, src/agent/ask-panel.ts) in PDFBrick's colours, light and dark */
 .mbask .mbhost { flex: 1; min-height: 0; display: flex; }
-.mbask .mb-shell { flex: 1; min-height: 0; border: 0; border-radius: 0; --mb-bg: var(--bg); --mb-card: var(--surface); --mb-soft: var(--hover); --mb-line: var(--line); --mb-ink: var(--text); --mb-text: var(--text); --mb-muted: var(--muted); --mb-accent: var(--accent); --mb-on-accent: var(--accent-text); --mb-focus: var(--accent); font-family: inherit; }
-.mbask .mb-head { padding-inline-end: 52px; }
+.mbask .mb-shell { flex: 1; min-height: 0; border: 0; border-radius: 0; --mb-bg: var(--bg); --mb-card: var(--surface); --mb-soft: var(--hover); --mb-line: var(--line); --mb-ink: var(--text); --mb-text: var(--text); --mb-muted: var(--muted); --mb-accent: var(--accent); --mb-on-accent: var(--on-accent); --mb-focus: var(--accent); font-family: inherit; }
+/* (as weighty as the screen's own rules, .mb-shell .mb-head, so the close button keeps its room) */
+.mbask .mb-shell .mb-head { padding-inline-end: 52px; }
 .mbask .mbclose { position: absolute; inset-block-start: 10px; inset-inline-end: 10px; z-index: 2; }

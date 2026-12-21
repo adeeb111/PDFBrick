@@ -203,6 +203,8 @@ fn call(name: &str, a: &Map<String, Value>) -> (String, bool) {
             for (k, flag) in [("fonts_embedded", "--fonts-embedded"), ("no_metadata", "--no-metadata"), ("no_javascript", "--no-javascript"), ("signed", "--signed"), ("fields_filled", "--fields-filled")] { if a.get(k).and_then(|v| v.as_bool()) == Some(true) { args.push(flag.into()); } }
             let size = s("max_size");
             if !size.is_empty() { if size.starts_with('-') || size.len() > 20 { return ("max_size: such as 5MB".into(), false); } args.push("--max-size".into()); args.push(size); }
+            /* (with no condition the command line asks for its own flags, which an agent does not send: the fields are named) */
+            if args.len() == 1 + strings(a.get("files")).len() { return ("say what to check, with one or more of: pages, min_pages, max_pages, contains, fonts_embedded, no_metadata, no_javascript, signed, fields_filled, max_size".into(), false); }
             pdfbrick(&args, Duration::from_secs(10 * 60))
         }
         "run_tool" => {

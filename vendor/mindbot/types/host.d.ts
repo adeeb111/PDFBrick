@@ -85,7 +85,9 @@ export interface Measured {
 /** Something the app can run for the person, by its own name for it (`call`), with the words for its button. */
 export interface Offer {
     call: string;
-    label: string;
+    label: string; /** what it does, in one line, shown under the label */
+    note?: string; /** it only opens a place in the app (a tool's own page), where nothing runs without the person: a plain button, no yes */
+    opens?: boolean;
 }
 /** What MindBot gives `measure` besides the question. */
 export interface MeasureContext {

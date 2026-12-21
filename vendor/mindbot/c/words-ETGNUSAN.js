@@ -1,0 +1,1 @@
+import{a,b,c,d,e,f,g,h,i,j,k}from"./chunk-LSX77RVQ.js";import"./chunk-DOZW4B2I.js";import"./chunk-TTCRPWUP.js";import"./chunk-2FIU6RNA.js";import"./chunk-DTNP7KXG.js";import"./chunk-SBRLHIXV.js";export{e as isAdj,f as isAdv,c as isNoun,d as isVerb,k as pluralOf,a as posOf,b as prepare,i as readings,g as ready,h as stems,j as verbForms};

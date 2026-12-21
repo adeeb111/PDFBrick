@@ -46,6 +46,8 @@ export async function startDoor() {
   started = true;
   const [{ listen }, { invoke }] = await Promise.all([import('@tauri-apps/api/event'), core()]);
   await doorState().catch(() => undefined);
+  /* (open to agents: the folders they are answered from are brought up to date, a folder never read is read now) */
+  if (mode !== 'off') void import('../agent/learner').then(m => m.checkFiles()).catch(() => undefined);
   await listen<{ agent: number; line: string }>('door:in', async e => {
     /* (the level is read again for each line: a change in Settings takes effect at once) */
     await doorState().catch(() => { mode = 'off'; });

@@ -11,8 +11,12 @@ let started = false;
 /** Looks for new or changed files in your folders (quietly, giving way to you), once a day or a week unless forced. */
 export async function checkFiles(force = false, quiet = !force): Promise<void> {
   const F = await import('../search/folders');
-  if (!force && Date.now() - F.lastChecked() < F.recheckMs()) return;
-  if (!(await F.indexFolders()).folders.length) return;
+  const { folders } = await F.indexFolders();
+  if (!folders.length) return;
+  /* (a folder chosen since the last look, with nothing of it in the index yet, is read now: not days later) */
+  const key = (p: string) => p.replace(/^\\\\\?\\/, '').replace(/[\\/]+$/, '').toLowerCase();
+  const unread = async () => { const had = new Set((await F.indexed()).map(e => key(e.folder))); return folders.some(f => !had.has(key(f))); };
+  if (!force && Date.now() - F.lastChecked() < F.recheckMs() && !(await unread())) return;
   /* (gentle unless you asked: "check my files") */
   await F.refreshIndex(undefined, undefined, quiet);
 }
