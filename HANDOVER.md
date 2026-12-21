@@ -57,11 +57,14 @@ Last rewritten 21 December 2026. The only handover and the only list of what is 
   Folders chosen for agents are read by Ask too (`index::include`). Vendored: MindBot 2dff827, AppDoor native from it.
 - The catalog is typed: each command's needs, inputs and data in its def (`CmdSpec`); `tests/terminal-catalog` fails on a command left out.
   New: kept, restore (window only), verify, sender, coverage, search --from/--kind, flow --json numbers, check's conditions typed.
-- Ask's orders: a full path in a planned line is opened as a tab and named in /files (`ask-shell.ts` reachable).
+- Ask's orders: a full path in a planned line is lent to the person's Terminal for that line only, as a read-only /mnt/ask folder
+  (`mounts.ts` lend, `ask-shell.ts` reachable); it is no longer opened as a tab (open still opens it). Not checked on Windows.
 - Real agent run (made-up PDFs, test build `io.github.adeeb111.pdfbricktest`): every look, ask, list_files, status and shell line right; a
   pipe refused; an act waited for the card and was cancelled when nobody answered, nothing written. Planner misses are MindBot's (its HANDOVER).
-- Failing in the full run: `appdoor-abilities` (MindBot's recovery value, its HANDOVER), i18n (remote-agent strings need `npm run i18n` and 5
-  languages), chart-data (learn card, questions, page size: from dev-1.2.1), `.nb-src:hover` (dev-1.2.1), versions, and time limits on a busy PC.
+- Fixed 21 December: remote-agents screen translated (5 languages); chart-data's learn card, its question, and its page read as the
+  crop box; `.nb-src:hover` inside `@media (hover: hover)`.
+- Still failing: `versions` and `discovery-audit-branches` (83 tools now, the public facts in `geo/products/pdfbrick.json` say
+  82: updated with the 1.2.1 release, his go); `appdoor-abilities` (MindBot's recovery value, its HANDOVER); time limits on a busy PC.
 
 ## Branch `integration/mindbot-next` (the new MindBot SDK, pilot 2), 20 December 2026 evening
 
