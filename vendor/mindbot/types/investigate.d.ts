@@ -22,6 +22,7 @@ export interface Goal {
     now?: Date;
 }
 export interface Step {
+    id: string;
     tool: ShellTool;
     command: string;
     args: Record<string, string | string[]>; /** required inputs nothing gave */
@@ -64,7 +65,7 @@ export declare function commandLine(t: ShellTool, args: Record<string, string | 
 /** The commands for a goal, in the order it says them, with their inputs; none when nothing in the catalog says it. */
 export declare function planTools(g: Goal, catalog: ShellTool[], meaning?: Meaning | null): Step[];
 /** Runs steps through the shell: looks side by side, traffic and acts one by one, each act only with a yes. */
-export declare function runSteps(steps: Step[], shell: Pick<Shell, 'run'>, o?: {
+export declare function runSteps(steps0: Step[], shell: Pick<Shell, 'run' | 'needsOf'>, o?: {
     yes?: (s: Step) => Promise<boolean> | boolean;
     signal?: AbortSignal;
 }): Promise<Omit<Investigation, 'planned'>>;
@@ -86,6 +87,8 @@ export declare const factsOf: (v: Investigation) => {
 }[];
 /** The steps planned after an offer's act, to run once it is done. */
 export declare const stepsAfter: (offer: object) => Step[];
+/** The id of the step an offer stands for (given to Shell.run with its line). */
+export declare const stepIdOf: (offer: object) => string | undefined;
 /** An investigation as a reply for the screen: a setting to change, or the verdict with its figures; the act waiting
  *  for a yes is an offer by its exact command line (`run:` and the line), run only on the person's press. */
 export declare function investigationReply(v: Investigation): import('./chat-types').Reply;

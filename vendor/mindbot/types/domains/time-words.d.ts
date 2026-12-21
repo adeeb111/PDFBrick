@@ -1,5 +1,4 @@
-/** Parts of a day as hours [from, to) on that day (past 24 is the next morning): how they are taken here, not a rule. */
-export declare const DAY_PARTS: Record<string, [number, number]>;
+export { DAY_PARTS } from './day-parts';
 /** "last night": the evening and the night before today. */
 export declare const LAST_NIGHT: RegExp;
 /** A part of a day named after a day word or "this" ("yesterday morning", "this evening", "tonight"). */

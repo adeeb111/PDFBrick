@@ -1,6 +1,9 @@
 import type { Reply } from '../chat-types.js';
 import type { Shell } from '../host.js';
 export { pathKey, samePath, inFolder, inFolders } from '../paths.js';
+export type { Reply, Cite } from '../chat-types.js';
+export type { Shell, ShellRun, ShellTool, ShellInput } from '../host.js';
+export type { Investigation, Step, Evidence } from '../investigate.js';
 export type DoorAccess = 'off' | 'look' | 'act';
 /** A tool the app adds. `needs: 'act'` for one that changes anything (a file written, a setting moved). */
 export interface DoorTool {
@@ -110,7 +113,7 @@ export interface DoorOptions {
     shell?: Shell;
     /** The person's yes for a tool that acts (shown by the app); no yes, nothing runs. Without it, acting is refused.
      *  `said`: what the call will do (the tool's describe, else its title and the files named). */
-    confirm?: (tool: DoorTool, args: Record<string, unknown>, said: string) => Promise<boolean>;
+    confirm?: (tool: DoorTool, args: Record<string, unknown>, said: string, /** the whole line to show for the yes, in the door's words ("An AI agent asks to run this in PDFBrick's shell: config set theme dark") */ line: string) => Promise<boolean>;
     /** The app's own words for agents (what it is, which tool for what), after the door's own lines. Made on each
      *  initialize, with the level and the folders now. */
     instructions?: string | ((now: {

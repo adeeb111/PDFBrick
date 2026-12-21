@@ -52,7 +52,8 @@ async function make(agent: number): Promise<Door> {
     files: o => T.filesForAgents(o),
     prompts: T.prompts, resources: T.resources(() => ({ mode, folders }), () => session),
     shell: T.agentShell(session, yes) as never,
-    confirm: async (_tool, _args, said) => { const ok = await allow(said); if (ok) { yes.add(said); if (yes.size > 20) yes.delete(yes.values().next().value!); } return ok; },
+    /* (line: the door's whole line for the yes; a planned step is known after by its id, else by its line) */
+    confirm: async (_tool, args, said, line) => { const ok = await allow(line ?? said); if (ok) { yes.add(typeof args.id === 'string' ? `id:${args.id}` : said); if (yes.size > 20) yes.delete(yes.values().next().value!); } return ok; },
     heard: (tool, ok) => { if (!ok) return; lastAsked.unshift({ tool, at: Date.now() }); lastAsked.length = Math.min(lastAsked.length, 5); dispatchEvent(new CustomEvent('pdfbrick:door')); } });
 }
 
@@ -83,7 +84,7 @@ async function allow(said: string): Promise<boolean> {
   try { const w = (await import('@tauri-apps/api/window')).getCurrentWindow(); await w.show(); await w.setFocus(); } catch { /* the bar is there when the window is next opened */ }
   const bar = document.createElement('div');
   bar.className = 'doorask'; bar.setAttribute('role', 'alertdialog'); bar.setAttribute('aria-label', t('Agentic AI'));
-  bar.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="8" width="16" height="12" rx="3"/><path d="M12 4v4M9 13h.01M15 13h.01"/></svg><p>${esc(t('An AI agent wants to run {tool}.', { tool: said }))}</p><button class="press" data-yes>${esc(t('Allow'))}</button><button class="secondary press" data-no>${esc(t('Not now'))}</button>`;
+  bar.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="8" width="16" height="12" rx="3"/><path d="M12 4v4M9 13h.01M15 13h.01"/></svg><p>${esc(said)}</p><button class="press" data-yes>${esc(t('Allow'))}</button><button class="secondary press" data-no>${esc(t('Not now'))}</button>`;
   document.body.append(bar);
   return new Promise<boolean>(done => {
     const end = (yes: boolean) => { clearTimeout(timer); bar.remove(); done(yes); };

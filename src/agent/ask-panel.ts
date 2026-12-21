@@ -87,7 +87,7 @@ export async function openAsk(o: { keyboard?: boolean } = {}) {
       return a.turn(text) as never;
     },
     /* (the Terminal: Do and Auto plan with its commands, and a change runs on the person's press and yes) */
-    shell: { run: async (command: string, o: { signal: AbortSignal }) => (await import('../mindbot/ask-shell')).askRun(command, o), catalog: async () => (await import('../mindbot/ask-shell')).askCatalog() as never },
+    shell: { run: async (command: string, o: { signal: AbortSignal }) => (await import('../mindbot/ask-shell')).askRun(command, o), catalog: async () => (await import('../mindbot/ask-shell')).askCatalog() as never, needsOf: async (command: string) => { const S = await import('../mindbot/ask-shell'); return S.needsOfLine(command, await S.askCatalog()); } },
     onOffer: async offer => {
       if (offer.call.startsWith('team:')) { const a = await apps; if (!a) return { ok: false, summary: en('That app is not connected.') }; const r = await a.yes(offer.call); return { ok: r.ok, summary: r.summary }; }
       if (offer.call.startsWith('tool:')) { await (await import('../app/actions')).runTool(offer.call.slice(5)); return { ok: true, summary: en('Opened {tool}.', { tool: offer.label }) }; }

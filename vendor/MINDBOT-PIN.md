@@ -6,17 +6,17 @@ one MindBot commit, and that commit is written here.
 | | |
 | --- | --- |
 | Repository | github.com/adeeb111/MindBot |
-| Commit | `c6efb59` (main, 20 December 2026); the pin before it was `ccdea93` |
+| Commit | `a148559` (main, 21 December 2026); the pin before it was `c6efb59` |
 | Package | `mindbot` 1.1.0 |
 | Built | 20 December 2026, `npm run build:lib`, on Windows, unchanged |
-| Size | 2,057 files, 10,154 KB (with the 3.9 MB meaning model `c/meaning-table/table.bin`, copied beside the built chunks by vite.config.ts); `index.js` 1 KB loads first, the rest when a question needs it; `folder.js` only while files are read |
+| Size | 2,062 files, 10,157 KB (with the 3.9 MB meaning model `c/meaning-table/table.bin`, copied beside the built chunks by vite.config.ts); `index.js` 1 KB loads first, the rest when a question needs it; `folder.js` only while files are read |
 
 ## How it was built
 
 ```
 git clone https://github.com/adeeb111/MindBot.git
 cd MindBot
-git checkout --detach c6efb59
+git checkout --detach a148559
 npm ci
 npm run build:lib
 ```
