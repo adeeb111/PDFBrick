@@ -12404,5 +12404,26 @@
     "few": "تعذّرت قراءة {n} مصادر: {names}",
     "many": "تعذّرت قراءة {n} مصدرًا: {names}",
     "other": "تعذّرت قراءة {n} مصدر: {names}"
+  },
+  "Also from this sender": "من المُرسِل نفسه",
+  "Also from {who}": "أيضًا من {who}",
+  "History": "السجل",
+  "History and versions": "السجل والإصدارات",
+  "History of {name}": "سجل {name}",
+  "Is a version": "إصدار منه",
+  "No change in the words": "لا تغيير في النص",
+  "No other version found. Link one from the list below if PDFBrick missed it.": "لم يُعثر على إصدار آخر. اربط واحدًا من القائمة أدناه إن فاته PDFBrick.",
+  "Not a version": "ليس إصدارًا",
+  "Numbers that changed": "الأرقام التي تغيّرت",
+  "Show it as a version of this document": "اعرضه كإصدار من هذا المستند",
+  "Taken out": "محذوف",
+  "{name} is not a version of this": "{name} ليس إصدارًا من هذا",
+  "{n} version|{n} versions": {
+    "zero": "{n} إصدار",
+    "one": "إصدار واحد",
+    "two": "إصداران",
+    "few": "{n} إصدارات",
+    "many": "{n} إصدارًا",
+    "other": "{n} إصدار"
   }
 }

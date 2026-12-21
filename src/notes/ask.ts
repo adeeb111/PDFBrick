@@ -55,3 +55,42 @@ export function answerHtml(question: string, a: { text: string; cites: Passage[]
   for (const c of a.cites) { const k = `${nameOf(c)}|${c.page ?? ''}`; if (seen.has(k)) continue; seen.add(k); from.push(`${nameOf(c)}${c.page ? `, ${labels.page(c.page)}` : ''}`); }
   return `<blockquote><p><b>${e(labels.q)}</b> ${e(question)}</p>${a.text.split('\n').filter(Boolean).map(l => `<p>${e(l)}</p>`).join('')}<p><small>${e(labels.from)} ${e(from.join('; '))}</small></p></blockquote><p><br></p>`;
 }
+
+/* ---------------------------------------------------------------- what changed */
+/** A question about what changed between versions ("What changed in my contract?", "How did the rent change?"). */
+export const asksWhatChanged = (q: string) => /\b(what|which|how)\b[^?]*\b(chang\w*|differ\w*|updat\w*|revis\w*|went (up|down)|increas\w*|decreas\w*)\b|\bcompare\b|\bdifferences?\b/i.test(q);
+
+const QUIET = new Set('what which how did does do has have changed change changes in my the a an of to over past last years year months between and from is are was were about'.split(' '));
+
+/** What changed across the versions of the documents here (library/lineage.ts), newest step first: each changed line
+ *  as "was → now", the moved numbers first, with where it came from. Null when no document here has two versions. */
+export async function whatChanged(docs: Doc[], question: string): Promise<(Answer & { cites: Passage[] }) | null> {
+  const { lineageOf, changes, whenOf } = await import('../library/lineage'), { classify, factsOf } = await import('../library/sort');
+  const ld = docs.map(d => { const text = d.units.map(u => u.text).join('\n'), facts = factsOf(text); return { path: d.path, name: d.name, cat: classify({ path: d.path, name: d.name, text }).cat, party: facts.party, date: facts.date, modified: d.modified ?? 0, text, page: d.units.find(u => u.page)?.page }; });
+  /* (only the documents that hold one of the question's own words, when some do: "employment" finds the contract) */
+  const words = question.toLowerCase().split(/[^\p{L}\p{N}]+/u).filter(w => w.length > 3 && !QUIET.has(w));
+  const about = words.length ? ld.filter(d => words.some(w => d.text.toLowerCase().includes(w) || d.name.toLowerCase().includes(w))) : [];
+  /* and what comes from the same senders (the salary letter beside the contract, though it never says "employment") */
+  const { partyMatch } = await import('../library/lineage');
+  const widened = about.length ? ld.filter(d => about.includes(d) || about.some(a => partyMatch(a.party, d.party))) : [];
+  const pool = widened.length ? widened : ld, seen = new Set<string>(), chained = new Set<string>(), lines: string[] = [], cites: Passage[] = [];
+  const day = (d: typeof ld[number]) => new Date(whenOf(d)).toISOString().slice(0, 10);
+  for (const d of pool) {
+    if (seen.has(d.path)) continue;
+    const v = lineageOf(d, pool).versions; v.forEach(x => seen.add(x.path));
+    if (v.length < 2) continue;
+    v.forEach(x => chained.add(x.path));
+    for (let i = v.length - 1; i > 0; i--) {
+      const c = changes(v[i - 1].text, v[i].text, 12).filter(x => x.kind === 'changed' || x.kind === 'added');
+      if (!c.length) continue;
+      lines.push(`${v[i - 1].name} (${day(v[i - 1])}) → ${v[i].name} (${day(v[i])}):`);
+      for (const x of c.slice(0, 6)) lines.push(x.kind === 'added' ? `+ ${x.to}` : x.nums?.length ? `${x.nums.map(([a, b]) => `${a} → ${b}`).join(', ')}: ${x.to}` : `${x.from} → ${x.to}`);
+      cites.push({ path: v[i].path, name: v[i].name, where: day(v[i]), ...(v[i].page ? { page: v[i].page } : {}), text: '', score: 1, covered: 1 } as Passage);
+    }
+  }
+  /* the other documents about it (a salary letter, a tax slip): the lines with money or a rate, oldest first */
+  const others = pool.filter(d => !chained.has(d.path)).map(d => ({ d, line: d.text.split('\n').map(l => l.trim()).find(l => /[$€£¥₹%]\s?\d|\d\s?%/.test(l) && l.length < 240) })).filter(x => x.line).sort((a, b) => whenOf(a.d) - whenOf(b.d)).slice(0, 8);
+  if (!lines.length && others.length < 2) return null;
+  for (const { d, line } of others) { lines.push(`${d.name} (${day(d)}): ${line}`); cites.push({ path: d.path, name: d.name, where: day(d), ...(d.page ? { page: d.page } : {}), text: '', score: 1, covered: 1 } as Passage); }
+  return { found: true, text: lines.join('\n'), cites } as Answer & { cites: Passage[] };
+}

@@ -567,7 +567,7 @@ function menu(page: HTMLElement, btn: HTMLElement, i: number) {
   const had = page.querySelector('.yfmenu'); closeMenu(page); if (had?.parentElement === btn.parentElement) return;
   const m = document.createElement('div');
   m.className = 'yfmenu'; m.setAttribute('role', 'menu');
-  m.innerHTML = `<button role="menuitem" class="press" data-yfmove="${i}">${svg('<path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><path d="M10 13h5M13 11l2 2-2 2"/>', 'ico sm')}${esc(t('Move to another category'))}</button><button role="menuitem" class="press" data-yfinfo="${i}">${svg('<circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5v.5"/>', 'ico sm')}${esc(t('Details, related files and versions'))}</button>`;
+  m.innerHTML = `<button role="menuitem" class="press" data-yfmove="${i}">${svg('<path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><path d="M10 13h5M13 11l2 2-2 2"/>', 'ico sm')}${esc(t('Move to another category'))}</button><button role="menuitem" class="press" data-yfhist="${i}">${svg('<path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5M12 7v5l3 2"/>', 'ico sm')}${esc(t('History and versions'))}</button><button role="menuitem" class="press" data-yfinfo="${i}">${svg('<circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5v.5"/>', 'ico sm')}${esc(t('Details, related files and versions'))}</button>`;
   btn.parentElement!.append(m);
   m.querySelector<HTMLElement>('button')!.focus();
 }
@@ -696,6 +696,7 @@ async function onClick(e: Event, page: HTMLElement, leave: () => void) {
   if (d.yfdel) { const f = shown[Number(d.yfdel)]; if (f) await remove(page, f); return; }
   if (d.yfmore) { menu(page, el, Number(d.yfmore)); return; }
   if (d.yfmove) { closeMenu(page); await move(page, shown[Number(d.yfmove)]); return; }
+  if (d.yfhist) { closeMenu(page); const f = shown[Number(d.yfhist)]; if (f) await (await import('./history')).showHistory(f, everyFile, p => void import('../search/folders').then(F => F.openIndexed(p))); return; }
   if (d.yfinfo) { closeMenu(page); const f = shown[Number(d.yfinfo)]; if (f) await details(f, await sortedFiles()); return; }
   if (d.yfpath) { await F.openIndexed(d.yfpath); return; }
   if (d.yfsave !== undefined && q.trim()) { const { askText } = await import('../app/form'); const name = (await askText(t('Name this search'), q.trim().slice(0, 40)))?.trim(); if (name) { keepSaved([...savedSearches().filter(x => x.name !== name), { name: name.slice(0, 40), q: q.trim() }]); drawSaved(page); } return; }
@@ -1057,6 +1058,7 @@ async function renameAll(todo: { from: string; name: string }[]): Promise<{ ok: 
       const l = learned(); if (l.moved[x.from]) { const moved = { ...l.moved, [to]: l.moved[x.from] }; delete moved[x.from]; keepLearned({ ...l, moved }); }
       if (sel.delete(x.from)) sel.add(to);
       reshelve(x.from, to);
+      (await import('./lineage')).relinkPath(x.from, to);
       if (paneFile === x.from) paneFile = to;
     } catch (e) { failed.push(`${x.from.split(/[\\/]/).pop()}: ${String((e as Error)?.message ?? e)}`); }
   }

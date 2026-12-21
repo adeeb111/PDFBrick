@@ -9916,5 +9916,22 @@
   "{n} source could not be read: {names}|{n} sources could not be read: {names}": {
     "one": "{n}টি উৎস পড়া যায়নি: {names}",
     "other": "{n}টি উৎস পড়া যায়নি: {names}"
+  },
+  "Also from this sender": "একই প্রেরকের",
+  "Also from {who}": "{who}-এর আরও",
+  "History": "ইতিহাস",
+  "History and versions": "ইতিহাস ও সংস্করণ",
+  "History of {name}": "{name}-এর ইতিহাস",
+  "Is a version": "এটি একটি সংস্করণ",
+  "No change in the words": "লেখায় কোনো পরিবর্তন নেই",
+  "No other version found. Link one from the list below if PDFBrick missed it.": "অন্য কোনো সংস্করণ পাওয়া যায়নি। PDFBrick মিস করলে নিচের তালিকা থেকে একটি যুক্ত করুন।",
+  "Not a version": "সংস্করণ নয়",
+  "Numbers that changed": "যে সংখ্যাগুলো বদলেছে",
+  "Show it as a version of this document": "এটিকে এই নথির একটি সংস্করণ হিসেবে দেখান",
+  "Taken out": "বাদ দেওয়া",
+  "{name} is not a version of this": "{name} এর সংস্করণ নয়",
+  "{n} version|{n} versions": {
+    "one": "{n}টি সংস্করণ",
+    "other": "{n}টি সংস্করণ"
   }
 }

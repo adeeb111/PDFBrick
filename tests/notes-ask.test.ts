@@ -78,3 +78,46 @@ describe('a notebook\'s sources in .bricknote files', () => {
     expect(nb.sources![0].ver).toBeUndefined();
   });
 });
+
+describe('Ask this notebook: what changed', () => {
+  const contract = (salary: string, extra = '') => `Employment Agreement between Nokia Canada and the Employee.\nPosition: Network Engineer.\nBase salary: ${salary} per year.\nVacation: 15 days per year.${extra}`;
+  const docs = [
+    { path: 'src:a', name: 'Contract_v1.pdf', modified: Date.parse('2024-01-02'), units: [{ where: 'Page 1', page: 1, text: `Dated 2024-01-02\n${contract('$95,000')}` }] },
+    { path: 'src:b', name: 'Contract signed.pdf', modified: Date.parse('2024-01-12'), units: [{ where: 'Page 1', page: 1, text: `Dated 2024-01-12\n${contract('$98,000', '\nSigned by both parties.')}` }] },
+    { path: 'src:c', name: 'Lease.pdf', modified: Date.parse('2024-03-01'), units: [{ where: 'Page 1', page: 1, text: 'Residential lease. Rent $2,150 per month.' }] },
+  ];
+  it('knows a what-changed question', async () => {
+    const { asksWhatChanged } = await import('../src/notes/ask');
+    expect(asksWhatChanged('What changed in my employment terms over the past three years?')).toBe(true);
+    expect(asksWhatChanged('How did the rent change?')).toBe(true);
+    expect(asksWhatChanged('When is the upgrade window?')).toBe(false);
+  });
+  it('compares the versions and says the number that moved, citing the newer one', async () => {
+    const { whatChanged } = await import('../src/notes/ask');
+    const a = (await whatChanged(docs, 'What changed in my employment terms?'))!;
+    expect(a.text).toContain('Contract_v1.pdf (2024-01-02) → Contract signed.pdf (2024-01-12)');
+    expect(a.text).toContain('$95,000 → $98,000');
+    expect(a.text).toContain('+ Signed by both parties.');
+    expect(a.cites[0]).toMatchObject({ path: 'src:b', page: 1 });
+  });
+  it('adds the other documents about it, with their money lines, oldest first', async () => {
+    const { whatChanged } = await import('../src/notes/ask');
+    const more = [...docs, { path: 'src:d', name: 'Salary letter.pdf', modified: Date.parse('2025-04-01'), units: [{ where: 'Page 1', page: 1, text: 'Dated 2025-04-01\nEmployment: your base salary is now $104,000 per year.' }] }];
+    const a = (await whatChanged(more, 'What changed in my employment terms?'))!;
+    expect(a.text).toContain('Salary letter.pdf (2025-04-01): Employment: your base salary is now $104,000 per year.');
+    expect(a.cites.map(c => c.path)).toContain('src:d');
+  });
+  it('takes in what comes from the same sender, though it never says the question\'s words', async () => {
+    const { whatChanged } = await import('../src/notes/ask');
+    const firm = (name: string, date: string, body: string) => ({ path: `src:${name}`, name, modified: Date.parse(date), units: [{ where: 'Page 1', page: 1, text: `Nokia Canada Inc.\nDate: ${date}\n${body}` }] });
+    const set = [firm('Contract.pdf', '2024-01-02', 'Employment Agreement. Base salary: $95,000 per year.'), firm('Contract signed.pdf', '2024-01-12', 'Employment Agreement. Base salary: $98,000 per year. Signed.'),
+      firm('Raise.pdf', '2026-04-01', 'Your pay rises 3% to $107,120.'), { path: 'src:x', name: 'Lease.pdf', modified: Date.parse('2024-03-01'), units: [{ where: 'Page 1', text: 'Minto Properties\nRent: $2,150 per month.' }] }];
+    const a = (await whatChanged(set, 'What changed in my employment terms?'))!;
+    expect(a.text).toContain('Raise.pdf (2026-04-01): Your pay rises 3% to $107,120.');
+    expect(a.text).not.toContain('Lease.pdf');
+  });
+  it('gives way to the usual answer when nothing here has two versions', async () => {
+    const { whatChanged } = await import('../src/notes/ask');
+    expect(await whatChanged([docs[2]], 'What changed in the lease?')).toBeNull();
+  });
+});

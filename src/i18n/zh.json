@@ -9294,5 +9294,21 @@
   },
   "{n} source could not be read: {names}|{n} sources could not be read: {names}": {
     "other": "有 {n} 个来源无法读取：{names}"
+  },
+  "Also from this sender": "同一发件方",
+  "Also from {who}": "同样来自 {who}",
+  "History": "历史",
+  "History and versions": "历史与版本",
+  "History of {name}": "{name} 的历史",
+  "Is a version": "是一个版本",
+  "No change in the words": "文字无变化",
+  "No other version found. Link one from the list below if PDFBrick missed it.": "未找到其他版本。如果 PDFBrick 漏掉了，可从下面的列表中关联。",
+  "Not a version": "不是版本",
+  "Numbers that changed": "变化的数字",
+  "Show it as a version of this document": "将其显示为此文档的一个版本",
+  "Taken out": "已删除",
+  "{name} is not a version of this": "{name} 不是它的版本",
+  "{n} version|{n} versions": {
+    "other": "{n} 个版本"
   }
 }

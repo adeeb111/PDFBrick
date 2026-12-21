@@ -4,7 +4,7 @@
 import { esc, toast } from '../app/dom';
 import { t, tn, locale } from '../i18n/i18n';
 import { uid, LIMITS, type Backend, type Notebook, type NSource } from './store';
-import { notebookDocs, askDocs, answerHtml, NOTE, SRC, type Readers } from './ask';
+import { notebookDocs, askDocs, answerHtml, asksWhatChanged, whatChanged, NOTE, SRC, type Readers } from './ask';
 import type { Passage } from '../agent/find';
 import type { Unit } from '../search/extract';
 
@@ -130,7 +130,8 @@ export async function onAskSubmit(e: SubmitEvent) {
   busy = true; f.setAttribute('aria-busy', 'true');
   try {
     const { docs, skipped } = await notebookDocs(host.nb(), readers);
-    const a = await askDocs(docs, q);
+    /* "what changed…": the versions of the documents here compared; anything else: the lines that answer */
+    const a = (asksWhatChanged(q) ? await whatChanged(docs, q) : null) ?? await askDocs(docs, q);
     shown.unshift({ q, text: a.text, cites: a.cites, found: a.found, skipped });
     shown = shown.slice(0, 20);
     input.value = '';

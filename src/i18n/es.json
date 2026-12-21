@@ -10538,5 +10538,23 @@
     "one": "No se pudo leer {n} fuente: {names}",
     "many": "No se pudieron leer {n} fuentes: {names}",
     "other": "No se pudieron leer {n} fuentes: {names}"
+  },
+  "Also from this sender": "Del mismo remitente",
+  "Also from {who}": "También de {who}",
+  "History": "Historial",
+  "History and versions": "Historial y versiones",
+  "History of {name}": "Historial de {name}",
+  "Is a version": "Es una versión",
+  "No change in the words": "Sin cambios en el texto",
+  "No other version found. Link one from the list below if PDFBrick missed it.": "No se encontró otra versión. Vincula una de la lista de abajo si PDFBrick no la detectó.",
+  "Not a version": "No es una versión",
+  "Numbers that changed": "Cifras que cambiaron",
+  "Show it as a version of this document": "Mostrarlo como una versión de este documento",
+  "Taken out": "Quitado",
+  "{name} is not a version of this": "{name} no es una versión de este",
+  "{n} version|{n} versions": {
+    "one": "{n} versión",
+    "many": "{n} de versiones",
+    "other": "{n} versiones"
   }
 }

@@ -23,6 +23,14 @@ Last rewritten 20 December 2026. The only handover and the only list of what is 
   Ask this notebook (`src/notes/ask.ts`, `askpanel.ts`) quotes the pages and sources with clickable citations, and an
   answer can be saved to the page. Ask's own finder, no model; follows the AI switch. Tests: `tests/notes-ask.test.ts`.
   **Not checked on Windows** (opening a cited file was not seen working: the test had no desktop side).
+- **Document lineage (20 December):** Your files ▸ ⋯ ▸ History and versions
+  (`src/library/history.ts`): a document's versions by their own dates (same kind, and mostly the same text, or the same
+  name with the same sender or shared text), what changed at each step (numbers that moved, money first), and the other
+  documents from the same sender; versions linked or unlinked by hand are kept (`lineage.ts`). Ask this notebook answers
+  "what changed…" from the versions and the same sender's money lines. Tests: `tests/lineage.test.ts`, `notes-ask`.
+  The main Ask (chat) does not use it yet. **Not checked on Windows.**
+- Found, not fixed: the sorter reads a sender from the first line, often with the line after it ("Nokia Canada Inc.
+  Employment Agreement", "Dated 2024-01-02"); lineage copes (`partyMatch`), but Your files shows those names.
 - Found, not fixed (shared Ask code): `stem()` in `src/search/terms.ts` leaves words of 4 letters alone, so "end" never
   finds "ends" (also fee/fees, day/days).
 - 1.2.1 can be released only after the Windows checks.
