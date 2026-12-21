@@ -98,6 +98,8 @@ fn main() {
                 .visible(!in_tray)
                 .build()?;
             if in_tray { tray::start_hidden(app.handle()); }
+            /* (an AI switch left on "AI apps (MCP)" from before Agentic AI becomes Ask, with agents on Look) */
+            door::carry_over();
             Ok(())
         })
         // Files dropped on the window are the person's choice: the page may read them.

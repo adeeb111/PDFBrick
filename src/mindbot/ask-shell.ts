@@ -32,11 +32,32 @@ export const askCatalog = () => import('../terminal/terminal').then(m => m.shell
 /** What a whole line needs, by the Terminal's catalog (needsOfLine): for the screen's and the door's shell. */
 export const askNeedsOf = async (command: string) => needsOfLine(command, await askCatalog());
 
+/** A full path on the PC in a line (as Ask's planner fills a file from the folders Ask reads, `\\?\` and all), as
+ *  the person's Terminal reaches it: the file is opened as a tab, as opening it from Ask does, and the line names it in
+ *  /files. The Terminal reads backslashes as escapes and sees only open files and mounted folders, so such a line
+ *  could not run before. A path that can't be read stays as it is, and the command says why. */
+export async function reachable(line: string): Promise<string> {
+  const re = /(["'])((?:\\\\\?\\)?[A-Za-z]:\\[^"'\n]+?)\1|((?:\\\\\?\\)?[A-Za-z]:\\[^\s"'|;&<>()]+)/g;
+  const found = [...line.matchAll(re)];
+  if (!found.length) return line;
+  const [{ readPaths }, { openFiles }, { controller }, { shellEscape }] = await Promise.all([import('../app/native'), import('../app/actions'), import('../app/state'), import('../terminal/sh')]);
+  const named = new Map<string, string>();
+  for (const m of found) {
+    const path = (m[2] ?? m[3]).replace(/^\\\\\?\\/, '');
+    if (named.has(path)) continue;
+    const files = await readPaths([path], true);
+    if (!files.length) continue;
+    const [id] = await openFiles(files);
+    if (id) named.set(path, controller.get(id).name);
+  }
+  return line.replace(re, (all, _q: string, quoted?: string, bare?: string) => { const n = named.get((quoted ?? bare ?? '').replace(/^\\\\\?\\/, '')); return n ? `/files/${shellEscape(n)}` : all; });
+}
+
 /** Runs a line in the person's Terminal. `looks`: only a line whose every command only reads (the worker's calls). */
 export async function askRun(command: string, o: { signal?: AbortSignal; looks?: boolean; id?: string } = {}): Promise<ShellRun> {
   if (o.signal?.aborted) return { exit: 130, out: 'stopped' };
   if (o.looks && needsOfLine(command, await askCatalog()) === 'act') return { exit: 1, out: 'this line changes something: it runs only when the person presses it and says yes' };
-  const r = await (await import('../terminal/terminal')).runLine(command);
+  const r = await (await import('../terminal/terminal')).runLine(await reachable(command));
   const out = `${r.out}${r.err && r.out && !r.out.endsWith('\n') ? '\n' : ''}${r.err}`;
   const data = dataOf(r.out);
   return { exit: r.code, out, ...(data ? { data } : {}) };
