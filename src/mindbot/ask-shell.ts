@@ -25,13 +25,9 @@ export function needsOfLine(command: string, cat: { name: string; needs: string 
   return 'look';
 }
 
-/** The catalog (the Terminal's, with its window commands), made once and kept for 10 minutes: each tool's settings are
- *  read by starting it, too slow for every question. None where the Terminal cannot load (no window). */
-let kept: { at: number; list: Promise<import('../terminal/terminal').CatalogEntry[]> } | null = null;
-export function askCatalog(): Promise<import('../terminal/terminal').CatalogEntry[]> {
-  if (!kept || Date.now() - kept.at > 10 * 60_000) kept = { at: Date.now(), list: import('../terminal/terminal').then(m => m.shellCatalog({ window: true })).catch(() => [] as import('../terminal/terminal').CatalogEntry[]) };
-  return kept.list;
-}
+/** The catalog (the Terminal's, with its window commands), kept by the Terminal (shellCatalog). Its error is not
+ *  hidden: a planner with no catalog says so. */
+export const askCatalog = () => import('../terminal/terminal').then(m => m.shellCatalog({ window: true }));
 
 /** What a whole line needs, by the Terminal's catalog (needsOfLine): for the screen's and the door's shell. */
 export const askNeedsOf = async (command: string) => needsOfLine(command, await askCatalog());

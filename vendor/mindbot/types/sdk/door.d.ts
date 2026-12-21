@@ -4,6 +4,8 @@ export { pathKey, samePath, inFolder, inFolders } from '../paths.js';
 export type { Reply, Cite } from '../chat-types.js';
 export type { Shell, ShellRun, ShellTool, ShellInput } from '../host.js';
 export type { Investigation, Step, Evidence } from '../investigate.js';
+/** The shell line for a command and its inputs (the one the planner writes): `name --input value`, positional ones bare. */
+export { commandLine } from '../investigate.js';
 export type DoorAccess = 'off' | 'look' | 'act';
 /** A tool the app adds. `needs: 'act'` for one that changes anything (a file written, a setting moved). */
 export interface DoorTool {

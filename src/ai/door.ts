@@ -53,7 +53,7 @@ async function make(agent: number): Promise<Door> {
     prompts: T.prompts, resources: T.resources(() => ({ mode, folders }), () => session),
     shell: T.agentShell(session, yes) as never,
     /* (line: the door's whole line for the yes; a planned step is known after by its id, else by its line) */
-    confirm: async (_tool, args, said, line) => { const ok = await allow(line ?? said); if (ok) { yes.add(typeof args.id === 'string' ? `id:${args.id}` : said); if (yes.size > 20) yes.delete(yes.values().next().value!); } return ok; },
+    confirm: async (_tool, args, said, line) => { const ok = await allow(await (await import('../terminal/terminal')).maskedNow(line ?? said)); if (ok) { yes.add(typeof args.id === 'string' ? `id:${args.id}` : said); if (yes.size > 20) yes.delete(yes.values().next().value!); } return ok; },
     heard: (tool, ok) => { if (!ok) return; lastAsked.unshift({ tool, at: Date.now() }); lastAsked.length = Math.min(lastAsked.length, 5); dispatchEvent(new CustomEvent('pdfbrick:door')); } });
 }
 
@@ -76,6 +76,8 @@ export async function startDoor() {
     const out = await door.then(d => d.handle(e.payload.line), err => JSON.stringify({ jsonrpc: '2.0', id: null, error: { code: -32603, message: String(err) } }));
     if (out) await invoke('door_out', { agent: e.payload.agent, line: out }).catch(() => undefined);
   });
+  /* (the catalog made now, once, for Ask's planner and the agents: each tool is started to read its settings) */
+  void import('../terminal/terminal').then(m => m.shellCatalog({ window: true })).catch(() => undefined);
 }
 
 /** The person's yes for a tool that writes: a bar in PDFBrick's window, shown only in Act, which the person turned on.

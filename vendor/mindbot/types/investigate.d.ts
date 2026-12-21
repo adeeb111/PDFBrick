@@ -71,10 +71,13 @@ export declare function runSteps(steps0: Step[], shell: Pick<Shell, 'run' | 'nee
 }): Promise<Omit<Investigation, 'planned'>>;
 /** A goal investigated with the app's shell: planned from its catalog, run, and put together. `yes`: the person's yes
  *  for one act, by its exact command line; without it every act waits (Investigation.waiting). */
+/** At most this long for the app to list its commands (milliseconds). */
+export declare const CATALOG_MS = 8000;
 export declare function investigate(g: Goal, shell: Shell, o?: {
     yes?: (s: Step) => Promise<boolean> | boolean;
     signal?: AbortSignal;
     meaning?: Meaning | null;
+    catalogMs?: number;
 }): Promise<Investigation>;
 /** An investigation in words, for a reply or an agent: the verdict, each command's figures, what ran, what is next. */
 export declare function investigationText(v: Investigation): string;

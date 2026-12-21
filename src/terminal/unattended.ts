@@ -134,6 +134,8 @@ const RESERVED = ['yes', 'with', 'number', 'json', 'help'];
 export function schemaOf(fields: Field[]) {
   return fields.filter((f): f is Exclude<Field, { k: 'note' }> => f.k !== 'note').map(f => ({
     flag: `--${f.id.toLowerCase()}`, also: keysOf(f).slice(1).map(k => `--${k}`), label: f.label, kind: f.k,
+    /* (a password: its value is shown as •••, in the yes, the history and a log) */
+    ...(f.k === 'text' && f.password ? { secret: true } : {}),
     ...(f.k === 'select' ? { choices: f.options.map(([value, label]) => ({ value, label })) } : {}),
     // a range with only one end still has that end (null for the open one), as the flag is checked against it
     ...((f.k === 'number' || f.k === 'range') && (f.min !== undefined || f.max !== undefined) ? { min: f.min ?? null, max: f.max ?? null } : {}),
