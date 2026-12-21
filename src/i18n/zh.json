@@ -9310,5 +9310,14 @@
   "{name} is not a version of this": "{name} 不是它的版本",
   "{n} version|{n} versions": {
     "other": "{n} 个版本"
-  }
+  },
+  "A saved answer may be out of date": "一个已保存的答案可能已过时",
+  "Ask again": "再问一次",
+  "Changed since: {names}": "此后已更改：{names}",
+  "Gone: {names}": "已不存在：{names}",
+  "Mark checked": "标为已核对",
+  "Sources changed since the last fuse": "上次融合后来源已更改",
+  "The fused values may be out of date. Rebuild everything reads them again; nothing changes until you approve it.": "融合的值可能已过时。“全部重建”会重新读取；在你批准之前不会更改任何内容。",
+  "closed or removed": "已关闭或移除",
+  "Already sources of {book}.": "已是 {book} 的来源。"
 }

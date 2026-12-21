@@ -80,6 +80,7 @@ async function openNow(id?: string): Promise<void> {
           <div class="nb-paper">
             <input class="nb-title" data-f="title" maxlength="${LIMITS.name}" placeholder="${esc(t('Title'))}" aria-label="${esc(t('Page title'))}" dir="auto">
             <div class="nb-meta"></div>
+            <div class="nb-stale" role="status" hidden></div>
             <div class="nb-files"></div>
             <div class="nb-ed" contenteditable="true" spellcheck="true" dir="auto" aria-label="${esc(t('Page'))}"></div>
             <svg class="nb-ink" aria-hidden="true"></svg>
@@ -158,7 +159,36 @@ function show() {
   ed.innerHTML = page.html;
   Q<HTMLInputElement>('.nb-title').value = page.title;
   Q<HTMLElement>('.nb-meta').textContent = when(page.at);
-  fillFiles(); drawInk(); fillLists();
+  fillFiles(); drawInk(); fillLists(); void drawStale();
+}
+
+// ---------------------------------------------------------------- answers whose sources changed
+/** Versions of this notebook's own pages, for the records of answers saved in it (core/madefrom.ts). */
+const noteLookup = async (key: string) => { if (!key.startsWith('note:')) return undefined; const id = key.slice(5); for (const s of nb.sections) { const p = s.pages.find(x => x.id === id); if (p) return String(p.at); } return null; };
+/** Above the page: the answers saved in it whose sources changed or are gone since (each can be asked again, or marked
+ *  checked). */
+async function drawStale() {
+  const box = el?.querySelector<HTMLElement>('.nb-stale'), me = page;
+  if (!box) return;
+  if (!me.made?.length) { box.hidden = true; box.innerHTML = ''; return; }
+  const { staleness } = await import('../core/madefrom');
+  const found = (await Promise.all(me.made.map(async (m, i) => ({ m, i, s: await staleness(m, noteLookup) })))).filter(x => x.s.changed.length || x.s.gone.length);
+  if (page !== me || !el) return;
+  box.hidden = !found.length;
+  box.innerHTML = found.map(({ m, i, s }) => `<div class="nb-staleone">${ic('<circle cx="12" cy="12" r="9"/><path d="M12 7v6M12 16.5v.5"/>')}<span><b>${esc(t('A saved answer may be out of date'))}</b> <small>“${esc(m.q)}”</small><br><small>${esc([
+      s.changed.length ? t('Changed since: {names}', { names: s.changed.map(o => o.name).slice(0, 4).join(', ') }) : '',
+      s.gone.length ? t('Gone: {names}', { names: s.gone.map(o => o.name).slice(0, 4).join(', ') }) : ''].filter(Boolean).join(' · '))}</small></span>
+    <button class="secondary press" data-stale="ask" data-i="${i}">${esc(t('Ask again'))}</button><button class="lnk" data-stale="ok" data-i="${i}">${esc(t('Mark checked'))}</button></div>`).join('');
+}
+async function onStale(b: HTMLElement) {
+  const i = Number(b.dataset.i), m = page.made?.[i]; if (!m) return;
+  if (b.dataset.stale === 'ok') {
+    const { checkedNow } = await import('../core/madefrom');
+    page.made![i] = { ...(await checkedNow(m, noteLookup)), q: m.q };
+    await keep(); void drawStale(); return;
+  }
+  await toggleAsk(true);
+  (await import('./askpanel')).askAgain(m.q);
 }
 function fillFiles() {
   const fs = page.files ?? [];
@@ -511,6 +541,9 @@ async function toggleAsk(open?: boolean) {
   await A.mountAsk(p, {
     nb: () => nb, be: () => be!, keep,
     goPage: id => { flush(); for (const s of nb.sections) { const pg = s.pages.find(x => x.id === id); if (pg) { sec = s; page = pg; show(); Q<HTMLElement>('.nb-paper').classList.add('nb-flash'); setTimeout(() => el?.querySelector('.nb-paper')?.classList.remove('nb-flash'), 1200); return; } } toast(t('That page is no longer in this notebook.'), 'bad'); },
+    pageId: () => page.id,
+    lookup: noteLookup,
+    keepMade: async m => { (page.made ??= []).push(m); page.made = page.made.slice(-50); await keep(); void drawStale(); },
     intoPage: html => {
       const ed = Q<HTMLElement>('.nb-ed'); ed.focus();
       const r = document.createRange(); r.selectNodeContents(ed); r.collapse(false);
@@ -529,7 +562,7 @@ export async function openNotesWithLinks(list: { path: string; name: string; siz
   await openNotes(); if (!el) return;
   await toggleAsk(true);
   const n = await (await import('./askpanel')).addLinks(list);
-  toast(tn(n, '{n} file linked to {book}.', '{n} files linked to {book}.', { book: nb.name }), 'ok');
+  toast(n ? tn(n, '{n} file linked to {book}.', '{n} files linked to {book}.', { book: nb.name }) : t('Already sources of {book}.', { book: nb.name }), 'ok');
 }
 
 // ---------------------------------------------------------------- wiring
@@ -542,6 +575,7 @@ function wire() {
     if (a === 'write') { void toWrite(); return; }
     if (a === 'ask') { void toggleAsk(); return; }
     if (tg.closest('.nb-askp')) { void import('./askpanel').then(A => A.onAskClick(e)); return; }
+    const stale = tg.closest<HTMLElement>('[data-stale]'); if (stale) { void onStale(stale); return; }
     if (a === 'send') { flush(); void import('../app/sendto').then(m => m.sendTo((e.target as HTMLElement).closest<HTMLElement>('[data-a="send"]')!, { kind: 'html', html: page.html, name: page.title || t('Note') })); return; }
     if (a === 'bookmenu') { void bookMenu(tg.closest<HTMLElement>('[data-a]')!); return; }
     if (a === 'addsec') { void (async () => { flush(); if (nb.sections.length >= LIMITS.sections) { toast(t('A notebook holds at most {n} sections.', { n: LIMITS.sections.toLocaleString(locale()) })); return; } const { askText } = await import('../app/form'); const name = (await askText(t('Section name'), t('Section')))?.trim().slice(0, LIMITS.name); if (!name) return; sec = newSection(name); nb.sections.push(sec); page = sec.pages[0]; await keep(); show(); })(); return; }

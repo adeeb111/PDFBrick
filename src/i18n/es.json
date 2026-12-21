@@ -10556,5 +10556,14 @@
     "one": "{n} versión",
     "many": "{n} de versiones",
     "other": "{n} versiones"
-  }
+  },
+  "A saved answer may be out of date": "Una respuesta guardada puede estar desactualizada",
+  "Ask again": "Preguntar de nuevo",
+  "Changed since: {names}": "Ha cambiado desde entonces: {names}",
+  "Gone: {names}": "Ya no está: {names}",
+  "Mark checked": "Marcar como revisado",
+  "Sources changed since the last fuse": "Fuentes cambiadas desde la última fusión",
+  "The fused values may be out of date. Rebuild everything reads them again; nothing changes until you approve it.": "Los valores fusionados pueden estar desactualizados. Reconstruir todo los vuelve a leer; nada cambia hasta que lo apruebes.",
+  "closed or removed": "cerrado o quitado",
+  "Already sources of {book}.": "Ya son fuentes de {book}."
 }

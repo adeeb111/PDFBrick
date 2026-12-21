@@ -29,6 +29,11 @@ Last rewritten 20 December 2026. The only handover and the only list of what is 
   documents from the same sender; versions linked or unlinked by hand are kept (`lineage.ts`). Ask this notebook answers
   "what changed…" from the versions and the same sender's money lines. Tests: `tests/lineage.test.ts`, `notes-ask`.
   The main Ask (chat) does not use it yet. **Not checked on Windows.**
+- **Made from (20 December):** one record of what a result was made from, each
+  source at its version (`src/core/madefrom.ts`: files in Your files, open documents, project workbooks, notebook pages).
+  An answer saved in a notebook page keeps one; the page says when a source changed or went ("Ask again", "Mark
+  checked"). Fusion keeps one per fuse (this session only: open documents' ids last while PDFBrick is open) and its tab
+  lists the sources changed since. Seen working in a browser for the notebook; the Fusion tab was not seen, only tested.
 - Found, not fixed: the sorter reads a sender from the first line, often with the line after it ("Nokia Canada Inc.
   Employment Agreement", "Dated 2024-01-02"); lineage copes (`partyMatch`), but Your files shows those names.
 - Found, not fixed (shared Ask code): `stem()` in `src/search/terms.ts` leaves words of 4 letters alone, so "end" never

@@ -12425,5 +12425,14 @@
     "few": "{n} إصدارات",
     "many": "{n} إصدارًا",
     "other": "{n} إصدار"
-  }
+  },
+  "A saved answer may be out of date": "قد تكون إجابة محفوظة قديمة",
+  "Ask again": "اسأل مجددًا",
+  "Changed since: {names}": "تغيّر منذئذ: {names}",
+  "Gone: {names}": "لم يعد موجودًا: {names}",
+  "Mark checked": "تعليم كمُراجَع",
+  "Sources changed since the last fuse": "مصادر تغيّرت منذ آخر دمج",
+  "The fused values may be out of date. Rebuild everything reads them again; nothing changes until you approve it.": "قد تكون القيم المدمجة قديمة. إعادة بناء الكل تقرؤها من جديد، ولا يتغيّر شيء حتى توافق.",
+  "closed or removed": "مُغلق أو محذوف",
+  "Already sources of {book}.": "هي مصادر لـ {book} بالفعل."
 }
