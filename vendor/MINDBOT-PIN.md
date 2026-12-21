@@ -6,7 +6,7 @@ one MindBot commit, and that commit is written here.
 | | |
 | --- | --- |
 | Repository | github.com/adeeb111/MindBot |
-| Commit | `cfa5e11` (main, 21 December 2026; its build is the same as 056dbd8, the one after only changes a test); the pin before it was `c6efb59` |
+| Commit | `2dff827` (main, 21 December 2026: mindbot/agents for the one door, AppDoor's card masks passwords); the pin before it was `cfa5e11` |
 | Package | `mindbot` 1.1.0 |
 | Built | 20 December 2026, `npm run build:lib`, on Windows, unchanged |
 | Size | 2,062 files, 10,157 KB (with the 3.9 MB meaning model `c/meaning-table/table.bin`, copied beside the built chunks by vite.config.ts); `index.js` 1 KB loads first, the rest when a question needs it; `folder.js` only while files are read |
