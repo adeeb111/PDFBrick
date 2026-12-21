@@ -3,4 +3,5 @@ export interface ModePick {
     mode(): AskMode;
     set(mode: AskMode): void;
 }
-export declare function modePick(at: HTMLElement, change: (mode: AskMode) => void, first?: AskMode): ModePick;
+/** only: the modes an app offers (default all) */
+export declare function modePick(at: HTMLElement, change: (mode: AskMode) => void, first?: AskMode, only?: readonly AskMode[]): ModePick;

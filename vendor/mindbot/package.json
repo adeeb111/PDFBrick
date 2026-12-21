@@ -95,6 +95,10 @@
     "./think": {
       "types": "./think.d.ts",
       "default": "./think.js"
+    },
+    "./terms": {
+      "types": "./terms.d.ts",
+      "default": "./terms.js"
     }
   }
 }

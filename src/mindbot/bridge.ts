@@ -60,6 +60,8 @@ export interface Ask {
   /** the open file, without its functions (its text and outline come through hereText and hereOutline) */
   here?: { name: string; rev: string; pages: number; current: number };
   now?: number;
+  /** said as an order to do (Do mode, @Do): MindBot reads it as one and keeps nothing of it */
+  doing?: boolean;
 }
 
 /** One mistake MindBot's grammar check found: where it is in the text, what to write instead (when there is one clear

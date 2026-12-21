@@ -21,7 +21,8 @@ export interface Knows {
 export interface Said {
     text: string;
     cites: Passage[]; /** a list or a fact of the app's own: not for a model to word again */
-    plain?: boolean;
+    plain?: boolean; /** what the app can do about it at once (open the page it names, run the check it names, with what the question gave it): shown as buttons, at most two, each run only by the person's press (and the app's own yes) */
+    offers?: Offer[];
 }
 export interface Context {
     kinds?: Partial<Record<Kind, number>>;
@@ -87,7 +88,8 @@ export interface Offer {
     call: string;
     label: string; /** what it does, in one line, shown under the label */
     note?: string; /** it only opens a place in the app (a tool's own page), where nothing runs without the person: a plain button, no yes */
-    opens?: boolean;
+    opens?: boolean; /** it only reads (looks at this device, sends and changes nothing): a plain Run button that shows what it found, no yes */
+    reads?: boolean;
 }
 /** What MindBot gives `measure` besides the question. */
 export interface MeasureContext {
@@ -350,6 +352,19 @@ export interface Host {
      *  a quiet spell is really freed; without it, the copy bundled in the engine is used and kept for the session. In
      *  Node, `nodeData(dir)` (src/node-data.ts) reads them. */
     data?(path: string): Promise<string | null>;
+    /** The facts the app can tell of one file without reading its text (a PDF's page size, whether it is signed, its
+     *  word count, its fonts): each with its name, the words that ask for it, and how it is said ("12 pages.", "Not
+     *  signed."). A question that names the file and asks one of them is answered with it (lanes/file-facts.ts). */
+    fileFacts?(file: {
+        path: string;
+        name: string;
+    }): Promise<FileFact[] | null> | FileFact[] | null;
+}
+/** One fact of a file, as the app tells it. */
+export interface FileFact {
+    name: string;
+    asked: RegExp;
+    said: string;
 }
 /** Hooks of the app that threw or rejected, newest last (at most 20): for the app's log. */
 export declare const hookFailures: () => readonly string[];

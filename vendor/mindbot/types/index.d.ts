@@ -65,6 +65,9 @@ export interface MindBot {
         issues: import('./proofread').Issue[];
         fixed: string;
     }>;
+    /** Whether a message is an order by the command rule (turn.ts: its form, imperative.ts, and the app's own doing words,
+     *  Host.doingWords): the screen answers it as Do and keeps nothing. Never throws. */
+    isOrder?(text: string): Promise<boolean>;
     /** your thumbs up (true) or down (false) on a reply it gave, by the reply's text */
     feedback(reply: string, up: boolean): Promise<void>;
     /** The language MindBot speaks now ('' is English): after "speak Bangla" or a message written in it, the app's own words

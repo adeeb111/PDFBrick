@@ -317,11 +317,11 @@ export async function agentAsk(question: string, folders: string[]): Promise<Rep
 /** A question in Ask (MindBot's own screen, ask-panel.ts): MindBot answers in its worker from what Ask reads (the
  *  open file, the files in other tabs, the folders Ask reads, PDFBrick's guides and bill books), with no model (the
  *  model list in Ask asks a model itself) and nothing run (tools and plans are offered, run after a yes). */
-export async function askReply(text: string, o: { prev?: string; lastKind?: Reply['kind']; why: string[] }): Promise<Reply> {
+export async function askReply(text: string, o: { prev?: string; lastKind?: Reply['kind']; why: string[]; doing?: boolean }): Promise<Reply> {
   const A = (await import('./ask-settings')).askSettings(), { meaning } = await import('./meaning');
   const hits = new Map<string, Awaited<ReturnType<typeof findHere>>>();
   const found = async (q: string) => { const h = await findHere(q); hits.set(q, h); return h; };
-  const src = { why: o.why, docs: askDocs, attached: [], model: false, prev: o.prev, lastKind: o.lastKind, passages: A.passages, length: A.length,
+  const src = { why: o.why, docs: askDocs, attached: [], model: false, prev: o.prev, lastKind: o.lastKind, ...(o.doing ? { doing: true } : {}), passages: A.passages, length: A.length,
     preparing: () => foldersNow?.indexProgress() ?? null, meaning: await meaning(), packs: async () => (await import('./packs')).packDocs(),
     app: async () => (await import('./app-knows')).appKnows(), books: booksFor, read: readFor, pdfText, here: await hereNow().catch(() => undefined), findHere: found, tools: toolsFor,
     check: () => void import('./learner').then(m => m.checkFiles(true)), forgetFiles: async () => (await import('./learner')).forgetFiles(),
@@ -404,6 +404,8 @@ async function findHere(q: string) {
   return state.search.hits.map((h, k) => ({ k, page: h.page, before: h.before.slice(-50), match: h.match, after: h.after.slice(0, 70) }));
 }
 /** Tools whose names fit, as the search box finds them. */
+/** PDFBrick's tools nearest some words (an order nothing did: the Ask screen's closestTools). */
+export const toolsNear = (q: string) => toolsFor(q).slice(0, 3);
 function toolsFor(q: string) {
   if (!toolList) return [];
   return toolList.findTools(q).map(x => ({ id: x.id, label: x.label, about: ((toolAbout as Record<string, string>)[x.id] ?? '').slice(0, 140) }));

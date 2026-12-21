@@ -8,7 +8,7 @@
 // already written is changed. A file read again gets a new number; the old number's entries stay behind and are ignored,
 // and once there are many of them the list is built again from the words on disk (compact).
 import type { Unit } from './extract';
-import { terms } from './terms';
+import { terms, TERMS_VERSION } from './terms';
 
 export interface Entry {
   path: string; name: string; folder: string; modified: number; size: number; units: Unit[];
@@ -97,9 +97,9 @@ interface Seg { s: number; n: number }
 /* next: the next file number; seg: the last batch number given; dead: entries left over from files read again or
    gone; below: every file numbered below this has its words in the word list; segs: the batches of the word list, oldest
    first; drop: batches merged into another, whose blocks are deleted at the next writing; fmt: the word list's form */
-/* (form 4: the words are MindBot's stems, "ends" is "end" (MindBot 27f39ec): a list of form 3 is made again once,
-   from the words kept with each file, no file read again) */
-const FMT = 4;
+/* (the list's form follows how MindBot reads words, mindbot/terms: when that changes, a list of the old form is made
+   again once, from the words kept with each file, no file read again) */
+const FMT = 300 + TERMS_VERSION;
 const fresh = () => ({ next: 1, seg: 0, dead: 0, below: 1, segs: [] as Seg[], drop: [] as number[], fmt: FMT, rebuild: false });
 let meta = fresh();
 /** Counts the times the index was forgotten: work started before the last one writes nothing. */

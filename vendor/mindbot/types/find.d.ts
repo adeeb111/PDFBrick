@@ -41,12 +41,10 @@ export interface Passage {
     withFile?: number;
     coveredWithFile?: number;
 }
-export declare function terms(text: string): string[];
+export { terms, stem, QUIET, NOT_WORD } from './terms';
 /** A word's root, for telling forms of one word apart from other words: "plumber", "plumbing" and "plumb" are one;
  *  "ends" and "end" are one. Only to match forms already in the files, never to read a word as another. */
 export declare function rootOf(w: string): string;
-/** A word without its ending, so "invoices", "invoiced" and "invoicing" are found as one. */
-export declare function stem(w: string): string;
 export declare class Counts {
     private readonly v;
     private readonly ids;

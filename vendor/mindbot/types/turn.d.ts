@@ -49,6 +49,9 @@ export declare function teaches(text: string): boolean;
  *  connected"): a request for help, never something to keep as a fact or a lesson. A sentence that teaches is not one. */
 export declare function problem(text: string): boolean;
 export declare function askedToDo(text: string): boolean;
+/** The reading of an order by its form (imperative.ts, with the dictionary and the app's doing words), given before
+ *  a turn is read: order-ready.ts. The turn reader loads none of them itself, to stay small. */
+export declare function ordersByForm(f: (text: string) => boolean): void;
 /** A sum said as a story: two numbers or more and what's left, each one's share, the whole, or a part of one ("I had
  *  1200, spent 345 on groceries, whats left", "split an 84 dollar dinner three ways", "a twenty percent tip on 65",
  *  "divide 1000 by 8") */
@@ -85,6 +88,8 @@ export declare function turnNow(text?: string): Turn;
  *  talk, a sum, a question (with or without its "?"), a problem or a request keeps nothing; a command keeps only when
  *  it sets something about you ("call me Sam", "set my birthday to Oct 22"), never "send me the report".
  *  Outside a turn (an app or a test calling a store) it is the caller's word. */
+/** The turn now, said as an order (Do mode, @Do: waiting.ts): read as a command, so nothing of it is kept. */
+export declare function doingTurn(t: Turn): void;
 export declare function mayKeep(text?: string): boolean;
 export declare function endTurn(): void;
 export {};

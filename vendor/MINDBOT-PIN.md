@@ -6,17 +6,17 @@ one MindBot commit, and that commit is written here.
 | | |
 | --- | --- |
 | Repository | github.com/adeeb111/MindBot |
-| Commit | `1abf44f` (main on GitHub, 20 December 2026); the pin before it was `a61f583` |
+| Commit | `1bf0234` (main on GitHub, 20 December 2026); the pin before it was `1abf44f` |
 | Package | `mindbot` 1.1.0 |
 | Built | 20 December 2026, `npm run build:lib`, on Windows, unchanged |
-| Size | 2,038 files, 10,082 KB (with the 3.9 MB meaning model `c/meaning-table/table.bin`, copied beside the built chunks by vite.config.ts); `index.js` 1 KB loads first, the rest when a question needs it; `folder.js` only while files are read |
+| Size | 2,052 files, 10,124 KB (with the 3.9 MB meaning model `c/meaning-table/table.bin`, copied beside the built chunks by vite.config.ts); `index.js` 1 KB loads first, the rest when a question needs it; `folder.js` only while files are read |
 
 ## How it was built
 
 ```
 git clone https://github.com/adeeb111/MindBot.git
 cd MindBot
-git checkout --detach 1abf44f
+git checkout --detach 1bf0234
 npm ci
 npm run build:lib
 ```
@@ -26,4 +26,5 @@ The commands work as they are on Windows too since MindBot 3e65c9a (MindBot pilo
 
 ## To replace it
 
-Build the new commit the same way, replace `vendor/mindbot/` with its `dist/mindbot/`, and change the commit above.
+Build the new commit the same way, replace `vendor/mindbot/` with its `dist/mindbot/`, copy `dist/mindbot-voice/speech.worker.js`
+to `public/` (Ask's voice), and change the commit above.

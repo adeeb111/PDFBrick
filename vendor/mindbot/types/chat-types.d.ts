@@ -358,6 +358,8 @@ export interface Sources {
     why?: string[];
     /** false: answer the text as one question (a part of a longer one). */
     whole?: boolean;
+    /** Said as an order to do (the screen's Do mode, or @Do): read as one whatever its form, and nothing of it is kept. */
+    doing?: boolean;
     /** the answer already read for a question that names one file (names-turn.ts) */
     said?: Reply;
     /** How long to wait for the model (ms); 180 s unless said, as long as the app waits for a model on this PC. */

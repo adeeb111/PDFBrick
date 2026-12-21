@@ -14,7 +14,7 @@ export declare const guessed: () => {
         words: string[];
     };
 };
-export declare function openTurn(text: string, prev?: string, whole?: boolean): Turn;
+export declare function openTurn(text: string, prev?: string, whole?: boolean, doing?: boolean): Turn;
 export declare const GREET_CUE: RegExp;
 export declare const NAMED: RegExp;
 export declare const TAUGHT_BY_A_WORD: RegExp;

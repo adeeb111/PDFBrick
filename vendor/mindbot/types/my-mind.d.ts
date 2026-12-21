@@ -111,6 +111,8 @@ export type MindChange = {
     forgetWord: string;
 } | {
     forgetNote: string;
+} | {
+    addNote: string;
 };
 /** At most this many points on the map (the ones with the most links): a map past that is a list. */
 export declare const MAP_MAX = 40;

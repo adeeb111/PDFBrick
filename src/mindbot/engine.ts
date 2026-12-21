@@ -34,6 +34,7 @@ export function createEngine(remote: Remote, o: { store?: KeptStore; busy?: () =
     async respond(ask, direct) {
       const why: string[] = [];
       const src = sources(ask, remote, why, packsOnce);
+      if (ask.doing) Object.assign(src, { doing: true });
       if (direct) {
         const d = direct as Sources & { here?: { go(p: number): void } };
         Object.assign(src, { tools: d.tools, shell: d.shell, check: d.check, forgetFiles: d.forgetFiles, languages: d.languages, preparing: d.preparing ?? src.preparing });

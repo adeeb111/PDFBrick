@@ -50,7 +50,7 @@ export async function openAsk(o: { keyboard?: boolean } = {}) {
   if (panel !== el) return;
   /* (the worker starts now and loads what answering needs, while the person types) */
   void Promise.resolve().then(() => C.warm()).catch(() => undefined);
-  const respond = (text: string, r: { prev?: string; lastKind?: import('mindbot').Reply['kind']; why: string[] }) => askReply(text, r) as unknown as Promise<import('mindbot').Reply>;
+  const respond = (text: string, r: { prev?: string; lastKind?: import('mindbot').Reply['kind']; why: string[]; doing?: boolean }) => askReply(text, r) as unknown as Promise<import('mindbot').Reply>;
   /* Memory and Academy read MindBot in its worker; "remember…" typed there is asked like any message */
   const bot = Object.assign(C.workerBot(), { respond: (text: string) => respond(text, { why: [] }) });
   ui = mountMindBotUI({
@@ -66,6 +66,9 @@ export async function openAsk(o: { keyboard?: boolean } = {}) {
     autoStudyOnIdle: false,
     respond,
     models: pdfbrickModels(),
+    /* @Do: one of PDFBrick's own actions as the first chip, and the tools closest to an order nothing did */
+    doExample: en('extract pages 2-5'),
+    closestTools: async (text: string) => (await import('./chat-ui')).toolsNear(text).map(x => ({ call: `tool:${x.id}`, label: x.label, note: x.about || undefined, opens: true })),
     /* voice, on this PC: MindBot's recognizer in a worker beside the page (public/speech.worker.js, copied with the
        vendored build); the English pack (40 MB) is fetched once when Mic is first pressed, checked by its SHA-256 and
        kept; the sound goes nowhere else */

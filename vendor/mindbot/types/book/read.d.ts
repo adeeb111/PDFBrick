@@ -72,3 +72,9 @@ export declare function readDoc(lines: {
     text: string;
     where: string;
 }[]): Read;
+/** A priced line, "Copper pipe 3m, 4 at $18.50, $74.00": a count times a unit price is the line's amount. The amount
+ *  is the line's item, the unit price is placed as its own (never an item, never unknown). */
+export declare function pricedLines(obs: Obs[]): {
+    items: Set<Obs>;
+    prices: Set<Obs>;
+};

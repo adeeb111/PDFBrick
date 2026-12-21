@@ -75,5 +75,6 @@ export function askFrom(text: string, src: Sources): import('./bridge').Ask {
     preparing: src.preparing?.() ?? null,
     here: h ? { name: h.name, rev: h.rev ?? '', pages: h.pages, current: h.current } : undefined,
     now: src.now ? +src.now : undefined,
+    ...((src as { doing?: boolean }).doing ? { doing: true } : {}),
   };
 }
