@@ -12,3 +12,12 @@ export declare const NOT_TOLD_THINGS: RegExp;
 export declare const EXPLAIN_ASKED: RegExp;
 /** How something works or why: "how does Ask work without the internet", "why is it orange", "how far back can I undo". */
 export declare const WORKS_ASKED: RegExp;
+/** A switch said on or off ("turn on alerts", "disable sounds"): a setting's 1 or 0. */
+export declare const ON_SAID: RegExp;
+export declare const OFF_SAID: RegExp;
+/** The value a setting is changed to, said after "to" or "into" ("change the mood to chill", "switch to gamer view"). */
+export declare const VALUE_SAID: RegExp;
+/** Small words that are never a setting's value. */
+export declare const NOT_A_VALUE: Set<string>;
+/** Everyday words that alone never choose a command to run (a look on "see" or "rest" alone is a guess). */
+export declare const COMMON_WORDS: Set<string>;
