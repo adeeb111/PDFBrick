@@ -8,7 +8,32 @@ Last rewritten 20 December 2026, evening. The only handover and the only list of
 - All 86 findings on 1.2.0 are fixed, and the Windows PC check of 19 December is done: the installed app, real Word, Excel and PowerPoint, and
   printing to PDF. What it found is fixed.
 - Last full test run, on the PC: 6,190 passed. 5 files ran over their time limit on a busy PC and pass one at a time. The Windows build passes.
-- **1.2.1 is ready to be released when Adeeb says so.** Nothing has to be built first.
+- Security update (20 December): node-forge 1.4.5, Tauri 2.13 (dialog plugin 2.9.0, `@tauri-apps/api` 2.13), serde 1.0.230,
+  sha2 0.11.3; `ttf-parser` (unmaintained) replaced by `skrifa` in `src-tauri/src/fonts.rs` (same results on 269 font faces).
+  `npm audit` and `cargo audit` are clean; three Linux-only zbus notices are ignored with the reason in `.cargo/audit.toml`.
+  **Not checked on Windows yet:** wait for the Windows build on GitHub, then open the app once (fonts list, tray, print).
+- **Your files, new (20 December):** pick several files (box, Shift, Ctrl), the Shelf
+  (`src/library/shelf.ts`: Open, Merge, Compare, Totals, Workflow, Save as .zip), Space to preview and a Preview pane,
+  status icons kept at indexing (`src/search/marks.ts`: locked, signed, forms, attachments; older PDFs filled in once in the
+  background), ready-made collections, Rename with suggested names and Undo (`rename_search_file` in `index.rs`, never
+  replaces a file; Rename waits while files are being read), and no 300-file limit. Tests: `tests/your-files-shelf.test.ts`,
+  `tests/your-files-index.test.ts`. Seen working in a browser with a stand-in for the desktop side; **not checked on Windows**.
+- **BrickNote Ask (20 December):** each notebook has sources, linked from
+  Your files or the Shelf (read where they are, a mark when one changed) or attached (kept in the .bricknote file).
+  Ask this notebook (`src/notes/ask.ts`, `askpanel.ts`) quotes the pages and sources with clickable citations, and an
+  answer can be saved to the page. Ask's own finder, no model; follows the AI switch. Tests: `tests/notes-ask.test.ts`.
+  **Not checked on Windows** (opening a cited file was not seen working: the test had no desktop side).
+- **Document lineage (20 December):** Your files ▸ ⋯ ▸ History and versions
+  (`src/library/history.ts`): a document's versions by their own dates (same kind, and mostly the same text, or the same
+  name with the same sender or shared text), what changed at each step (numbers that moved, money first), and the other
+  documents from the same sender; versions linked or unlinked by hand are kept (`lineage.ts`). Ask this notebook answers
+  "what changed…" from the versions and the same sender's money lines. Tests: `tests/lineage.test.ts`, `notes-ask`.
+  The main Ask (chat) does not use it yet. **Not checked on Windows.**
+- Found, not fixed: the sorter reads a sender from the first line, often with the line after it ("Nokia Canada Inc.
+  Employment Agreement", "Dated 2024-01-02"); lineage copes (`partyMatch`), but Your files shows those names.
+- Found, not fixed (shared Ask code): `stem()` in `src/search/terms.ts` leaves words of 4 letters alone, so "end" never
+  finds "ends" (also fee/fees, day/days).
+- 1.2.1 can be released only after the Windows checks.
 
 ## Branch `integration/mindbot-next` (the new MindBot SDK, pilot 2), 20 December 2026 evening
 
@@ -47,7 +72,8 @@ Last rewritten 20 December 2026, evening. The only handover and the only list of
 - Page elements grow by about 14 for each file opened; the cause isn't known.
 - With one file always open, the PDF engine keeps its highest memory. After closing it goes back (917 to about 400 MB with a 94 MB file).
 - `docs/store-listing-1.1.md` is the Store text of 1.1, not updated for 1.2.
-- Update requests from Dependabot are open on GitHub. Not part of 1.2.1.
+- Dependabot requests still open on GitHub are feature updates only (fflate, hyparquet, marked, parse5, actions); the security ones are in.
+- PDFium (`@embedpdf/pdfium` 2.15.1, September 2026) has no newer release; take the next one when it comes out.
 
 ## Finished, don't check again
 

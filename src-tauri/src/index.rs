@@ -173,6 +173,88 @@ pub async fn trash_search_file(app: AppHandle, path: String) -> Result<(), Strin
     }).await
 }
 
+/// Your files' Rename: a file inside a folder the person added gets a new name in the same folder. The kind of file stays
+/// (its ending is kept), a file already called that is never replaced, and the name must be one Windows allows. Returns
+/// the new path, written the way the index wrote the old one.
+#[tauri::command]
+pub async fn rename_search_file(app: AppHandle, path: String, name: String) -> Result<String, String> {
+    crate::files::off_thread(move || {
+        let real = allowed(&app, Path::new(&path)).ok_or("That file is not in your sorted folders.")?;
+        if std::fs::symlink_metadata(&path).is_ok_and(|m| m.file_type().is_symlink()) { return Err("That is a link to a file, so it was not renamed.".into()); }
+        if !real.is_file() || !ext_ok(&real) { return Err("Only the files Your files lists can be renamed here.".into()); }
+        let name = name.trim().to_string();
+        name_ok(&name)?;
+        let old_ext = real.extension().and_then(|e| e.to_str()).unwrap_or("").to_ascii_lowercase();
+        let new_ext = Path::new(&name).extension().and_then(|e| e.to_str()).unwrap_or("").to_ascii_lowercase();
+        if old_ext != new_ext { return Err(format!("The name must still end in .{old_ext}.")); }
+        let to_real = real.with_file_name(&name);
+        let to_shown = Path::new(&path).with_file_name(&name);
+        /* (only the letter case changes: the same file, which Windows renames in place) */
+        let same_file = to_real.to_string_lossy().to_lowercase() == real.to_string_lossy().to_lowercase();
+        if !same_file && std::fs::symlink_metadata(&to_real).is_ok() { return Err(format!("There is a file called {name} there already.")); }
+        move_no_replace(&real, &to_real).map_err(|e| format!("The file could not be renamed (is it open in another program?): {e}"))?;
+        Ok(to_shown.to_string_lossy().to_string())
+    }).await
+}
+
+/// A file name Windows accepts, with no folder in it.
+fn name_ok(name: &str) -> Result<(), String> {
+    if name.is_empty() || name.chars().count() > 200 { return Err("Give a name of 1 to 200 letters.".into()); }
+    if name.chars().any(|c| matches!(c, '<' | '>' | ':' | '"' | '/' | '\\' | '|' | '?' | '*') || (c as u32) < 32) {
+        return Err("A name can't have any of these: < > : \" / \\ | ? *".into());
+    }
+    if name.ends_with('.') || name.ends_with(' ') || name.starts_with('.') { return Err("A name can't start with a dot, or end with a dot or a space.".into()); }
+    let stem = name.split('.').next().unwrap_or("").trim_end().to_ascii_uppercase();
+    let reserved = matches!(stem.as_str(), "CON" | "PRN" | "AUX" | "NUL")
+        || ((stem.starts_with("COM") || stem.starts_with("LPT")) && stem.len() == 4 && stem.as_bytes()[3].is_ascii_digit());
+    if reserved { return Err(format!("Windows keeps the name {stem} for itself.")); }
+    Ok(())
+}
+
+/// Renames without ever replacing a file that is there (Windows' own rename would replace it).
+#[cfg(windows)]
+fn move_no_replace(from: &Path, to: &Path) -> std::io::Result<()> {
+    use std::os::windows::ffi::OsStrExt;
+    use windows::Win32::Storage::FileSystem::{MoveFileExW, MOVE_FILE_FLAGS};
+    let w = |p: &Path| -> Vec<u16> { p.as_os_str().encode_wide().chain([0]).collect() };
+    let (a, b) = (w(from), w(to));
+    unsafe { MoveFileExW(windows::core::PCWSTR(a.as_ptr()), windows::core::PCWSTR(b.as_ptr()), MOVE_FILE_FLAGS(0)) }.map_err(|e| std::io::Error::other(e.message()))
+}
+#[cfg(not(windows))]
+fn move_no_replace(from: &Path, to: &Path) -> std::io::Result<()> {
+    /* (checked just before; a hard link fails if the name was taken meanwhile, then the old name goes) */
+    if from.to_string_lossy().to_lowercase() == to.to_string_lossy().to_lowercase() { return std::fs::rename(from, to); }
+    std::fs::hard_link(from, to)?;
+    std::fs::remove_file(from)
+}
+
+#[cfg(test)]
+mod rename_tests {
+    use super::{move_no_replace, name_ok};
+    #[test]
+    fn names() {
+        assert!(name_ok("2026-12-15_Rogers_Invoice_89.99.pdf").is_ok());
+        for bad in ["", "a/b.pdf", "a\\b.pdf", "a:b.pdf", "a?.pdf", "CON.pdf", "com1.pdf", "x.pdf.", ".hidden.pdf", "x .pdf "] {
+            assert!(name_ok(bad).is_err(), "{bad} should be refused");
+        }
+        assert!(name_ok("Console.pdf").is_ok());
+    }
+    #[test]
+    fn never_replaces() {
+        let d = std::env::temp_dir().join(format!("pb-rename-{}", std::process::id()));
+        std::fs::create_dir_all(&d).unwrap();
+        let (a, b) = (d.join("a.pdf"), d.join("b.pdf"));
+        std::fs::write(&a, b"A").unwrap();
+        std::fs::write(&b, b"B").unwrap();
+        assert!(move_no_replace(&a, &b).is_err());
+        assert_eq!(std::fs::read(&b).unwrap(), b"B");
+        let c = d.join("c.pdf");
+        move_no_replace(&a, &c).unwrap();
+        assert!(!a.exists() && std::fs::read(&c).unwrap() == b"A");
+        std::fs::remove_dir_all(&d).ok();
+    }
+}
+
 /// Whether a file deleted here goes to a Recycle Bin. Windows has one on the PC's own drives only: on a USB stick, a memory
 /// card or a network folder, "move to the Recycle Bin" deletes for good.
 #[cfg(windows)]

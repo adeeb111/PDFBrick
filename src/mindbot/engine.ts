@@ -37,7 +37,7 @@ export function createEngine(remote: Remote, o: { store?: KeptStore; busy?: () =
       if (ask.doing) Object.assign(src, { doing: true });
       if (direct) {
         const d = direct as Sources & { here?: { go(p: number): void } };
-        Object.assign(src, { tools: d.tools, shell: d.shell, check: d.check, forgetFiles: d.forgetFiles, languages: d.languages, preparing: d.preparing ?? src.preparing });
+        Object.assign(src, { tools: d.tools, check: d.check, forgetFiles: d.forgetFiles, languages: d.languages, preparing: d.preparing ?? src.preparing });
         if (src.here && d.here) src.here.go = (p: number) => d.here!.go(p);
         /* (diagnosis only: every file handed over at once, as the old engine is, instead of the folder index) */
         if ((direct as { wholeFiles?: boolean }).wholeFiles) Object.assign(src, { docs: d.docs, index: undefined });

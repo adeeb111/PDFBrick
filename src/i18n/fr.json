@@ -8705,7 +8705,6 @@
   "Previous file": "Fichier précédent",
   "Read new and changed files, and sort them again": "Lire les fichiers nouveaux et modifiés, et les trier à nouveau",
   "Recheck": "Revérifier",
-  "Showing the first 300. A search narrows the list.": "Les 300 premiers sont affichés. Une recherche réduit la liste.",
   "The first 300 of {n} lines.": "Les 300 premières lignes sur {n}.",
   "The first 6 of {n} pages. Open it to see them all.": "Les 6 premières pages sur {n}. Ouvre-le pour toutes les voir.",
   "This file could not be shown. Open it instead.": "Ce fichier n'a pas pu être affiché. Ouvre-le plutôt.",
@@ -10409,5 +10408,159 @@
   "Folders agents may use": "Dossiers que les agents peuvent utiliser",
   "Last used by an agent: {what}": "Dernière utilisation par un agent : {what}",
   "No AI agent can use PDFBrick.": "Aucun agent IA ne peut utiliser PDFBrick.",
-  "All AI is off. Turn on Ask in Intelligence first.": "Toute l’IA est désactivée. Activez d’abord Demander dans Intelligence."
+  "All AI is off. Turn on Ask in Intelligence first.": "Toute l’IA est désactivée. Activez d’abord Demander dans Intelligence.",
+  "1 to 200 letters": "1 à 200 caractères",
+  "A file has this name there": "Un fichier porte déjà ce nom ici",
+  "Add to Shelf": "Mettre sur l'étagère",
+  "Close the preview": "Fermer l'aperçu",
+  "Digitally signed": "Signé numériquement",
+  "Due in 30 days": "Échéance sous 30 jours",
+  "Empty the Shelf": "Vider l'étagère",
+  "Has form fields": "Contient des champs de formulaire",
+  "Keep the ending": "Gardez l'extension",
+  "Locked with a password": "Protégé par mot de passe",
+  "Merged.pdf": "Fusionné.pdf",
+  "Move {n} file to the Recycle Bin? You can put it back from there.|Move {n} files to the Recycle Bin? You can put them back from there.": {
+    "one": "Mettre {n} fichier dans la Corbeille ? Vous pourrez le restaurer depuis celle-ci.",
+    "many": "Mettre {n} fichiers dans la Corbeille ? Vous pourrez les restaurer depuis celle-ci.",
+    "other": "Mettre {n} fichiers dans la Corbeille ? Vous pourrez les restaurer depuis celle-ci."
+  },
+  "Names made from what was read in each file. Change any of them; unknown parts are left out.": "Noms tirés du contenu de chaque fichier. Modifiez-les à votre guise ; les éléments inconnus sont omis.",
+  "Needs 2 PDFs or more": "Il faut au moins 2 PDF",
+  "Needs exactly 2 PDFs": "Il faut exactement 2 PDF",
+  "New name for {name}": "Nouveau nom pour {name}",
+  "No dot at the start or end": "Pas de point au début ni à la fin",
+  "Open in PDFBrick: close it first": "Ouvert dans PDFBrick : fermez-le d'abord",
+  "Over 25 MB": "Plus de 25 Mo",
+  "PDFBrick does not open these kinds of file.": "PDFBrick n'ouvre pas ces types de fichiers.",
+  "Pick a file to see it here.": "Choisissez un fichier pour le voir ici.",
+  "Pick all {n}": "Tout choisir ({n})",
+  "Preview pane": "Volet d'aperçu",
+  "Recycle Bin": "Corbeille",
+  "Rename files": "Renommer des fichiers",
+  "Rename {name}": "Renommer {name}",
+  "Rename {n} file|Rename {n} files": {
+    "one": "Renommer {n} fichier",
+    "many": "Renommer {n} fichiers",
+    "other": "Renommer {n} fichiers"
+  },
+  "Rename…": "Renommer…",
+  "Save as .zip": "Enregistrer en .zip",
+  "Scanned: no text to search yet": "Numérisé : pas encore de texte à rechercher",
+  "Scans without text": "Numérisations sans texte",
+  "Select {name}": "Choisir {name}",
+  "Shelf": "Étagère",
+  "Take {name} off the Shelf": "Retirer {name} de l'étagère",
+  "The Shelf has more than 300 MB in it: take some files off first.": "L'étagère contient plus de 300 Mo : retirez d'abord quelques fichiers.",
+  "The Shelf holds 200 files: the rest were left.": "L'étagère contient 200 fichiers au plus : les autres n'ont pas été ajoutés.",
+  "The Shelf is empty.": "L'étagère est vide.",
+  "The first 500 are shown.": "Les 500 premiers sont affichés.",
+  "The preview pane needs a wider window.": "Le volet d'aperçu demande une fenêtre plus large.",
+  "Unpick all": "Tout désélectionner",
+  "Windows keeps this name": "Windows se réserve ce nom",
+  "With forms": "Avec formulaires",
+  "{n} file could not be read.|{n} files could not be read.": {
+    "one": "{n} fichier n'a pas pu être lu.",
+    "many": "{n} fichiers n'ont pas pu être lus.",
+    "other": "{n} fichiers n'ont pas pu être lus."
+  },
+  "{n} file is in the Recycle Bin.|{n} files are in the Recycle Bin.": {
+    "one": "{n} fichier est dans la Corbeille.",
+    "many": "{n} fichiers sont dans la Corbeille.",
+    "other": "{n} fichiers sont dans la Corbeille."
+  },
+  "{n} file is on the Shelf.|{n} files are on the Shelf.": {
+    "one": "{n} fichier est sur l'étagère.",
+    "many": "{n} fichiers sont sur l'étagère.",
+    "other": "{n} fichiers sont sur l'étagère."
+  },
+  "{n} file renamed.|{n} files renamed.": {
+    "one": "{n} fichier renommé.",
+    "many": "{n} fichiers renommés.",
+    "other": "{n} fichiers renommés."
+  },
+  "{n} is gone from its folder|{n} are gone from their folders": {
+    "one": "{n} n'est plus dans son dossier",
+    "many": "{n} ne sont plus dans leur dossier",
+    "other": "{n} ne sont plus dans leur dossier"
+  },
+  "{n} name put back.|{n} names put back.": {
+    "one": "{n} nom rétabli.",
+    "many": "{n} noms rétablis.",
+    "other": "{n} noms rétablis."
+  },
+  "No signs like < > : \" / \\ ? *": "Pas de signes comme < > : \" / \\ ? *",
+  "Wait until the files are read, then rename them.": "Attendez que les fichiers soient lus, puis renommez-les.",
+  "A copy goes in the notebook and moves with it": "Une copie va dans le bloc-notes et le suit",
+  "A notebook holds at most {n} sources.": "Un bloc-notes contient au plus {n} sources.",
+  "Add {n} file|Add {n} files": {
+    "one": "Ajouter {n} fichier",
+    "many": "Ajouter {n} fichiers",
+    "other": "Ajouter {n} fichiers"
+  },
+  "Ask is off. Turn it on in Settings ▸ Intelligence.": "Ask est désactivé. Activez-le dans Paramètres ▸ Intelligence.",
+  "Ask reads this notebook's pages. Add files to ask them too.": "Ask lit les pages de ce bloc-notes. Ajoutez des fichiers pour les interroger aussi.",
+  "Ask this notebook": "Interroger ce bloc-notes",
+  "Ask this notebook, and its sources": "Interroger ce bloc-notes et ses sources",
+  "Asked:": "Question :",
+  "Attach": "Joindre",
+  "Attached": "Joint",
+  "Attached: kept in the notebook": "Joint : conservé dans le bloc-notes",
+  "Changed since it was added": "Modifié depuis son ajout",
+  "Find a file": "Trouver un fichier",
+  "From Your files": "Depuis Vos fichiers",
+  "From page {n}.": "Depuis la page {n}.",
+  "From:": "Source :",
+  "Linked": "Lié",
+  "Linked: read where it is": "Lié : lu là où il se trouve",
+  "Mark seen": "Marquer comme vu",
+  "Not found on this computer": "Introuvable sur cet ordinateur",
+  "Open where this came from": "Ouvrir l'origine",
+  "Put at the end of the page.": "Ajouté à la fin de la page.",
+  "Read where it is: no copy, notices changes": "Lu sur place : pas de copie, les changements sont signalés",
+  "Remove {name} from the sources": "Retirer {name} des sources",
+  "Remove {name}? The copy kept in this notebook goes too.": "Retirer {name} ? La copie conservée dans ce bloc-notes sera aussi supprimée.",
+  "Save to page": "Enregistrer dans la page",
+  "That page is no longer in this notebook.": "Cette page n'est plus dans ce bloc-notes.",
+  "This notebook and its sources don't say. Add a file that holds the answer, or ask in other words.": "Ce bloc-notes et ses sources ne le disent pas. Ajoutez un fichier qui contient la réponse, ou reformulez.",
+  "To a notebook": "Vers un bloc-notes",
+  "Your files has no folders yet. Add one there first.": "Vos fichiers n'a pas encore de dossier. Ajoutez-en un d'abord.",
+  "{n} file attached.|{n} files attached.": {
+    "one": "{n} fichier joint.",
+    "many": "{n} fichiers joints.",
+    "other": "{n} fichiers joints."
+  },
+  "{n} file linked to {book}.|{n} files linked to {book}.": {
+    "one": "{n} fichier lié à {book}.",
+    "many": "{n} fichiers liés à {book}.",
+    "other": "{n} fichiers liés à {book}."
+  },
+  "{n} file linked.|{n} files linked.": {
+    "one": "{n} fichier lié.",
+    "many": "{n} fichiers liés.",
+    "other": "{n} fichiers liés."
+  },
+  "{n} source could not be read: {names}|{n} sources could not be read: {names}": {
+    "one": "{n} source n'a pas pu être lue : {names}",
+    "many": "{n} sources n'ont pas pu être lues : {names}",
+    "other": "{n} sources n'ont pas pu être lues : {names}"
+  },
+  "Also from this sender": "Du même expéditeur",
+  "Also from {who}": "Aussi de {who}",
+  "History": "Historique",
+  "History and versions": "Historique et versions",
+  "History of {name}": "Historique de {name}",
+  "Is a version": "Est une version",
+  "No change in the words": "Aucun changement dans le texte",
+  "No other version found. Link one from the list below if PDFBrick missed it.": "Aucune autre version trouvée. Liez-en une depuis la liste ci-dessous si PDFBrick l'a manquée.",
+  "Not a version": "Pas une version",
+  "Numbers that changed": "Chiffres modifiés",
+  "Show it as a version of this document": "La montrer comme une version de ce document",
+  "Taken out": "Retiré",
+  "{name} is not a version of this": "{name} n'est pas une version de ce document",
+  "{n} version|{n} versions": {
+    "one": "{n} version",
+    "many": "{n} versions",
+    "other": "{n} versions"
+  }
 }

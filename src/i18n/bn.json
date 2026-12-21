@@ -8180,7 +8180,6 @@
   "Previous file": "আগের ফাইল",
   "Read new and changed files, and sort them again": "নতুন ও বদলানো ফাইল পড়ো, আর আবার সাজাও",
   "Recheck": "আবার দেখো",
-  "Showing the first 300. A search narrows the list.": "প্রথম ৩০০টি দেখানো হচ্ছে। খুঁজলে তালিকা ছোট হয়।",
   "The first 300 of {n} lines.": "{n} লাইনের প্রথম ৩০০টি।",
   "The first 6 of {n} pages. Open it to see them all.": "{n} পাতার প্রথম ৬টি। সব দেখতে খোলো।",
   "This file could not be shown. Open it instead.": "এই ফাইলটি দেখানো যায়নি। বরং খোলো।",
@@ -9800,5 +9799,145 @@
   "Folders agents may use": "যে ফোল্ডার এজেন্টরা ব্যবহার করতে পারে",
   "Last used by an agent: {what}": "এজেন্টের শেষ ব্যবহার: {what}",
   "No AI agent can use PDFBrick.": "কোনো এআই এজেন্ট PDFBrick ব্যবহার করতে পারে না।",
-  "All AI is off. Turn on Ask in Intelligence first.": "সব এআই বন্ধ। আগে ইন্টেলিজেন্সে জিজ্ঞাসা চালু করুন।"
+  "All AI is off. Turn on Ask in Intelligence first.": "সব এআই বন্ধ। আগে ইন্টেলিজেন্সে জিজ্ঞাসা চালু করুন।",
+  "1 to 200 letters": "১ থেকে ২০০ অক্ষর",
+  "A file has this name there": "সেখানে এই নামে একটি ফাইল আছে",
+  "Add to Shelf": "তাকে রাখুন",
+  "Close the preview": "প্রিভিউ বন্ধ করুন",
+  "Digitally signed": "ডিজিটালি স্বাক্ষরিত",
+  "Due in 30 days": "৩০ দিনের মধ্যে দেয়",
+  "Empty the Shelf": "তাক খালি করুন",
+  "Has form fields": "ফর্মের ঘর আছে",
+  "Keep the ending": "শেষের অংশটি রাখুন",
+  "Locked with a password": "পাসওয়ার্ড দিয়ে লক করা",
+  "Merged.pdf": "একত্রিত.pdf",
+  "Move {n} file to the Recycle Bin? You can put it back from there.|Move {n} files to the Recycle Bin? You can put them back from there.": {
+    "one": "{n}টি ফাইল রিসাইকেল বিনে সরাবেন? সেখান থেকে ফিরিয়ে আনা যাবে।",
+    "other": "{n}টি ফাইল রিসাইকেল বিনে সরাবেন? সেখান থেকে ফিরিয়ে আনা যাবে।"
+  },
+  "Names made from what was read in each file. Change any of them; unknown parts are left out.": "প্রতিটি ফাইলে যা পড়া হয়েছে তা থেকে নাম। যেকোনোটি বদলান; অজানা অংশ বাদ থাকে।",
+  "Needs 2 PDFs or more": "২টি বা তার বেশি PDF লাগবে",
+  "Needs exactly 2 PDFs": "ঠিক ২টি PDF লাগবে",
+  "New name for {name}": "{name}-এর নতুন নাম",
+  "No dot at the start or end": "শুরুতে বা শেষে বিন্দু নয়",
+  "Open in PDFBrick: close it first": "PDFBrick-এ খোলা: আগে বন্ধ করুন",
+  "Over 25 MB": "২৫ MB-এর বেশি",
+  "PDFBrick does not open these kinds of file.": "PDFBrick এই ধরনের ফাইল খোলে না।",
+  "Pick a file to see it here.": "এখানে দেখতে একটি ফাইল বাছুন।",
+  "Pick all {n}": "সব {n}টি বাছুন",
+  "Preview pane": "প্রিভিউ প্যানেল",
+  "Recycle Bin": "রিসাইকেল বিন",
+  "Rename files": "ফাইলের নাম বদলান",
+  "Rename {name}": "{name}-এর নাম বদলান",
+  "Rename {n} file|Rename {n} files": {
+    "one": "{n}টি ফাইলের নাম বদলান",
+    "other": "{n}টি ফাইলের নাম বদলান"
+  },
+  "Rename…": "নাম বদলান…",
+  "Save as .zip": ".zip হিসেবে সংরক্ষণ",
+  "Scanned: no text to search yet": "স্ক্যান করা: খোঁজার মতো লেখা এখনো নেই",
+  "Scans without text": "লেখাহীন স্ক্যান",
+  "Select {name}": "{name} বাছুন",
+  "Shelf": "তাক",
+  "Take {name} off the Shelf": "{name} তাক থেকে সরান",
+  "The Shelf has more than 300 MB in it: take some files off first.": "তাকে ৩০০ MB-এর বেশি আছে: আগে কিছু ফাইল সরান।",
+  "The Shelf holds 200 files: the rest were left.": "তাকে ২০০টি ফাইল রাখা যায়: বাকিগুলো রাখা হয়নি।",
+  "The Shelf is empty.": "তাক খালি।",
+  "The first 500 are shown.": "প্রথম ৫০০টি দেখানো হচ্ছে।",
+  "The preview pane needs a wider window.": "প্রিভিউ প্যানেলের জন্য চওড়া উইন্ডো লাগবে।",
+  "Unpick all": "সব বাছাই সরান",
+  "Windows keeps this name": "Windows এই নামটি নিজের জন্য রাখে",
+  "With forms": "ফর্মসহ",
+  "{n} file could not be read.|{n} files could not be read.": {
+    "one": "{n}টি ফাইল পড়া যায়নি।",
+    "other": "{n}টি ফাইল পড়া যায়নি।"
+  },
+  "{n} file is in the Recycle Bin.|{n} files are in the Recycle Bin.": {
+    "one": "{n}টি ফাইল রিসাইকেল বিনে আছে।",
+    "other": "{n}টি ফাইল রিসাইকেল বিনে আছে।"
+  },
+  "{n} file is on the Shelf.|{n} files are on the Shelf.": {
+    "one": "{n}টি ফাইল তাকে আছে।",
+    "other": "{n}টি ফাইল তাকে আছে।"
+  },
+  "{n} file renamed.|{n} files renamed.": {
+    "one": "{n}টি ফাইলের নাম বদলানো হয়েছে।",
+    "other": "{n}টি ফাইলের নাম বদলানো হয়েছে।"
+  },
+  "{n} is gone from its folder|{n} are gone from their folders": {
+    "one": "{n}টি আর ফোল্ডারে নেই",
+    "other": "{n}টি আর ফোল্ডারে নেই"
+  },
+  "{n} name put back.|{n} names put back.": {
+    "one": "{n}টি নাম ফেরানো হয়েছে।",
+    "other": "{n}টি নাম ফেরানো হয়েছে।"
+  },
+  "No signs like < > : \" / \\ ? *": "< > : \" / \\ ? * জাতীয় চিহ্ন চলবে না",
+  "Wait until the files are read, then rename them.": "ফাইলগুলো পড়া শেষ হলে তারপর নাম বদলান।",
+  "A copy goes in the notebook and moves with it": "একটি কপি নোটবুকে যায় এবং তার সাথে থাকে",
+  "A notebook holds at most {n} sources.": "একটি নোটবুকে সর্বোচ্চ {n}টি উৎস থাকে।",
+  "Add {n} file|Add {n} files": {
+    "one": "{n}টি ফাইল যোগ করুন",
+    "other": "{n}টি ফাইল যোগ করুন"
+  },
+  "Ask is off. Turn it on in Settings ▸ Intelligence.": "Ask বন্ধ আছে। সেটিংস ▸ ইন্টেলিজেন্সে চালু করুন।",
+  "Ask reads this notebook's pages. Add files to ask them too.": "Ask এই নোটবুকের পাতাগুলো পড়ে। ফাইল যোগ করলে সেগুলোকেও জিজ্ঞেস করা যাবে।",
+  "Ask this notebook": "এই নোটবুককে জিজ্ঞেস করুন",
+  "Ask this notebook, and its sources": "এই নোটবুক ও তার উৎসগুলোকে জিজ্ঞেস করুন",
+  "Asked:": "প্রশ্ন:",
+  "Attach": "সংযুক্ত করুন",
+  "Attached": "সংযুক্ত",
+  "Attached: kept in the notebook": "সংযুক্ত: নোটবুকে রাখা",
+  "Changed since it was added": "যোগ করার পর বদলেছে",
+  "Find a file": "একটি ফাইল খুঁজুন",
+  "From Your files": "আপনার ফাইল থেকে",
+  "From page {n}.": "পাতা {n} থেকে।",
+  "From:": "উৎস:",
+  "Linked": "লিঙ্ক করা",
+  "Linked: read where it is": "লিঙ্ক করা: যেখানে আছে সেখান থেকেই পড়া হয়",
+  "Mark seen": "দেখা হয়েছে চিহ্নিত করুন",
+  "Not found on this computer": "এই কম্পিউটারে পাওয়া যায়নি",
+  "Open where this came from": "যেখান থেকে এসেছে তা খুলুন",
+  "Put at the end of the page.": "পাতার শেষে রাখা হয়েছে।",
+  "Read where it is: no copy, notices changes": "যেখানে আছে সেখান থেকে পড়া: কপি নয়, পরিবর্তন জানায়",
+  "Remove {name} from the sources": "{name} উৎস থেকে সরান",
+  "Remove {name}? The copy kept in this notebook goes too.": "{name} সরাবেন? এই নোটবুকে রাখা কপিটিও যাবে।",
+  "Save to page": "পাতায় রাখুন",
+  "That page is no longer in this notebook.": "সেই পাতাটি আর এই নোটবুকে নেই।",
+  "This notebook and its sources don't say. Add a file that holds the answer, or ask in other words.": "এই নোটবুক বা তার উৎসে এটা নেই। উত্তর আছে এমন একটি ফাইল যোগ করুন, অথবা অন্যভাবে জিজ্ঞেস করুন।",
+  "To a notebook": "নোটবুকে পাঠান",
+  "Your files has no folders yet. Add one there first.": "আপনার ফাইলে এখনো কোনো ফোল্ডার নেই। আগে একটি যোগ করুন।",
+  "{n} file attached.|{n} files attached.": {
+    "one": "{n}টি ফাইল সংযুক্ত হয়েছে।",
+    "other": "{n}টি ফাইল সংযুক্ত হয়েছে।"
+  },
+  "{n} file linked to {book}.|{n} files linked to {book}.": {
+    "one": "{n}টি ফাইল {book}-এ লিঙ্ক হয়েছে।",
+    "other": "{n}টি ফাইল {book}-এ লিঙ্ক হয়েছে।"
+  },
+  "{n} file linked.|{n} files linked.": {
+    "one": "{n}টি ফাইল লিঙ্ক হয়েছে।",
+    "other": "{n}টি ফাইল লিঙ্ক হয়েছে।"
+  },
+  "{n} source could not be read: {names}|{n} sources could not be read: {names}": {
+    "one": "{n}টি উৎস পড়া যায়নি: {names}",
+    "other": "{n}টি উৎস পড়া যায়নি: {names}"
+  },
+  "Also from this sender": "একই প্রেরকের",
+  "Also from {who}": "{who}-এর আরও",
+  "History": "ইতিহাস",
+  "History and versions": "ইতিহাস ও সংস্করণ",
+  "History of {name}": "{name}-এর ইতিহাস",
+  "Is a version": "এটি একটি সংস্করণ",
+  "No change in the words": "লেখায় কোনো পরিবর্তন নেই",
+  "No other version found. Link one from the list below if PDFBrick missed it.": "অন্য কোনো সংস্করণ পাওয়া যায়নি। PDFBrick মিস করলে নিচের তালিকা থেকে একটি যুক্ত করুন।",
+  "Not a version": "সংস্করণ নয়",
+  "Numbers that changed": "যে সংখ্যাগুলো বদলেছে",
+  "Show it as a version of this document": "এটিকে এই নথির একটি সংস্করণ হিসেবে দেখান",
+  "Taken out": "বাদ দেওয়া",
+  "{name} is not a version of this": "{name} এর সংস্করণ নয়",
+  "{n} version|{n} versions": {
+    "one": "{n}টি সংস্করণ",
+    "other": "{n}টি সংস্করণ"
+  }
 }

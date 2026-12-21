@@ -21,9 +21,24 @@ export interface Vfs {
 }
 /** `feed` is what is left of the input for `read`: shared by every command fed from one pipe or `< file`, so each
  *  `read` in a `while read` loop takes the next line. */
-export interface Io { stdin: string | null; out(s: string): void; err(s: string): void; feed?: { rest: string } }
+export interface Io { stdin: string | null; out(s: string): void; err(s: string): void; feed?: { rest: string }; /** the output goes into a pipe or $( ), not to the screen (ls then writes one name a line) */ piped?: boolean }
 /** A command the app adds (the PDF ones). Returns the exit code. */
 export type AppCmd = (args: string[], io: Io, sh: Shell) => Promise<number>;
+/** A folder a tool command reads from and writes results to, as /mnt/NAME. */
+export interface Place { name: string; path: string; write: boolean }
+/** Where a shell's tool commands find /mnt: the person's mounted folders (mount pick), or, for a shell with no window
+ *  (an AI agent's), the folders chosen for agents. A shell with its own places never sees the person's open files or
+ *  the file in view, and its results never open as tabs. */
+export interface Places {
+  split(p: string): { m: Place; file: string } | null;
+  read(m: Place, file: string): Promise<Uint8Array>;
+  /** writes a new file (never over one); the name used */
+  write(m: Place, file: string, bytes: Uint8Array): Promise<string>;
+  /** A path on the PC as this shell names it (/mnt/NAME/file), or null when it is outside its folders. */
+  mntOf?(path: string): string | null;
+  /** The folders on the PC behind /mnt (what ask answers from in a shell with no window). */
+  roots?(): string[];
+}
 
 export class ShError extends Error {}
 
@@ -289,6 +304,10 @@ export class Shell {
   exited = false;
   history: string[] = [];
   stop = false;
+  /** Set for a shell with no window (an AI agent's): its own folders, never the person's open files. */
+  places?: Places;
+  /** What help says last about this shell's folders (a shell with no window has other ones). */
+  about?: string;
   private steps = 0;
   /** Where errors of $( ) go: the screen of the line being run. */
   private errOut: (s: string) => void = () => undefined;
@@ -304,7 +323,7 @@ export class Shell {
     const top = this.depth === 0;
     if (!top && this.depth >= 64) throw new ShError('stopped: scripts run each other too deeply');
     if (top) { this.stop = false; this.steps = 0; this.started = Date.now(); this.written = 0; }
-    const guarded: Io = top ? { stdin: io.stdin, feed: io.feed ?? (io.stdin !== null ? { rest: io.stdin } : undefined), out: s => this.emit(s, io.out), err: s => this.emit(s, io.err) } : io;
+    const guarded: Io = top ? { stdin: io.stdin, feed: io.feed ?? (io.stdin !== null ? { rest: io.stdin } : undefined), out: s => this.emit(s, io.out), err: s => this.emit(s, io.err), piped: io.piped } : io;
     if (top) this.errOut = guarded.err;
     this.depth++;
     try { this.last = await this.exec(parse(src), guarded); }
@@ -326,7 +345,10 @@ export class Shell {
     to(s);
   }
   /** What is left of this line's budget (steps and time), for work run elsewhere (awk in its worker). */
-  budget() { return { steps: Math.max(0, LIMITS.steps - this.steps), ms: Math.max(0, LIMITS.time - (Date.now() - this.started)) }; }
+  budget() { return { steps: Math.max(0, LIMITS.steps - this.steps), ms: Math.max(0, this.time() - (Date.now() - this.started)) }; }
+  /** How long a line may run, in ms: LIMITS.time unless this shell was given its own (an agent's call says it). */
+  limitMs?: number;
+  private time() { return this.limitMs ?? LIMITS.time; }
   /** Whether the line was stopped (Ctrl+C). */
   get stopped() { return this.stop; }
   /* the window is given a moment every 40 ms of a long line (a loop of commands), so it keeps drawing and Windows
@@ -335,7 +357,7 @@ export class Shell {
   tick() {
     if (this.stop) throw new ShError('^C');
     if (++this.steps > LIMITS.steps) throw new ShError('stopped: it ran too many steps (a loop that never ends?)');
-    if (Date.now() - this.started > LIMITS.time) throw new ShError('stopped: it ran for more than a minute');
+    if (Date.now() - this.started > this.time()) throw new ShError(this.time() === 60_000 ? 'stopped: it ran for more than a minute' : `stopped: it ran for more than ${Math.round(this.time() / 1000)} seconds`);
   }
   path(p: string): string {
     if (p === '~' || p.startsWith('~/')) p = '/home' + p.slice(1);
@@ -357,7 +379,7 @@ export class Shell {
           const lastOne = k === n.parts.length - 1;
           let buf = '';
           // what goes down a pipe counts against the same 4 MB as what reaches the screen
-          r = await this.exec(n.parts[k], { stdin: input, feed: k === 0 ? io.feed : { rest: input ?? '' }, out: lastOne ? io.out : s => { buf += s; if (buf.length > LIMITS.output) throw new ShError(TOO_BIG); }, err: io.err });
+          r = await this.exec(n.parts[k], { stdin: input, feed: k === 0 ? io.feed : { rest: input ?? '' }, out: lastOne ? io.out : s => { buf += s; if (buf.length > LIMITS.output) throw new ShError(TOO_BIG); }, err: io.err, piped: lastOne ? io.piped : true });
           input = buf;
         }
         return n.not ? (r === 0 ? 1 : 0) : r;
@@ -643,7 +665,7 @@ export class Shell {
     let buf = '';
     const saved = this.keep();
     // $( ) runs as a subshell: an exit inside it ends only it; its errors still reach the screen
-    try { this.last = await this.exec(parse(src), { stdin: null, out: s => { buf += s; if (buf.length > LIMITS.output) throw new ShError(TOO_BIG); }, err: s => this.errOut(s) }); }
+    try { this.last = await this.exec(parse(src), { stdin: null, out: s => { buf += s; if (buf.length > LIMITS.output) throw new ShError(TOO_BIG); }, err: s => this.errOut(s), piped: true }); }
     catch (e) { if (e instanceof Exit) this.last = e.code; else throw e; }
     finally { this.restore(saved); }
     return buf.replace(/\n+$/, '');

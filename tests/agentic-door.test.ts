@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 // Settings ▸ Agentic AI: an AI agent's lines reach MindBot's door (mindbot/door) in the page, which answers with Ask's
-// MindBot and PDFBrick's tools. Off answers nothing; Look lists no tool that writes; Act asks the person first.
+// MindBot and PDFBrick's Terminal (each tool one of its commands, in the agent's own session). Off answers nothing; Look
+// lists no tool that writes and writes nothing from the shell; Act asks the person first.
 import { it, expect, vi, beforeEach } from 'vitest';
 
 let mode = 'look', sent: { agent: number; line: string }[] = [], ran: string[] = [];
@@ -10,9 +11,19 @@ vi.mock('@tauri-apps/api/window', () => ({ getCurrentWindow: () => ({ show: asyn
 vi.mock('@tauri-apps/api/core', () => ({ invoke: async (cmd: string, a: Record<string, unknown>) => {
   if (cmd === 'door_get') return { mode, folders: ['C:\\Users\\me\\Documents'], exe: 'C:\\PDFBrick\\pdfbrick.exe' };
   if (cmd === 'door_out') { sent.push(a as never); return; }
-  if (cmd === 'door_tools') return [{ name: 'check_pdf', title: 'Check a PDF', description: 'Checks a PDF.', inputSchema: { type: 'object' }, annotations: { readOnlyHint: true } }, { name: 'run_tool', title: 'Run a PDFBrick tool', description: 'Writes a new file.', inputSchema: { type: 'object' }, annotations: { destructiveHint: true } }];
-  if (cmd === 'door_tool') { ran.push(String(a.name)); return { text: `ran ${String(a.name)}`, ok: true }; }
   throw new Error(cmd);
+} }));
+/* (the agent's Terminal session: what each tool asked of it, and a line that would write held back) */
+let held: string[] = [], committed = 0;
+vi.mock('../src/terminal/agent', () => ({ AgentSession: class {
+  sh = { fs: { write: async () => true } };
+  setFolders() {}
+  folders() { return []; }
+  toMnt(p: string) { return p.startsWith('C:\\Users\\me\\Documents\\') ? `/mnt/Documents/${p.split('\\').pop()}` : null; }
+  async call(words: string[]) { ran.push(words.join(' ')); return { exit: 0, out: `ran ${words[0]}`, cwd: '/mnt', truncated: false, held }; }
+  async run(line: string) { ran.push(line); return { exit: 0, out: 'done', cwd: '/mnt', truncated: false, held }; }
+  async commit() { committed++; return held; }
+  discard() {}
 } }));
 vi.mock('../src/agent/chat-ui', () => ({ agentAsk: async (q: string, f: string[]) => ({ kind: 'answer', text: 'Payment due: December 3, 2026', from: 'files', fixed: [], state: 'verified', cites: [{ path: 'C:/Users/me/Documents/invoice.pdf', name: 'invoice.pdf', where: 'Page 1', page: 1, quote: `asked: ${q} in ${f.join()}` }] }) }));
 (globalThis as Record<string, unknown>).__APP_VERSION__ = '1.2.0';
@@ -29,14 +40,18 @@ it('an agent asks: MindBot answers with the file and page, back to the same agen
   expect(r.result.content[0].text).toMatch(/^Payment due: December 3, 2026[\s\S]*invoice\.pdf, page 1: "asked: When is payment due\? in C:\\Users\\me\\Documents"/);
 });
 
-it('Look: reading tools are listed and run; the one that writes is not', async () => {
-  /* (the page's own reading tools, PDFBrick's that only read, MindBot's ask, status and list_files; never run_tool) */
+it('Look: reading tools run as Terminal commands; run_tool is refused before it runs, and the shell writes nothing', async () => {
   const names = (await say(3, 'tools/list')).result.tools.map((t: { name: string }) => t.name);
-  expect(names).toEqual(expect.arrayContaining(['ask', 'status', 'list_files', 'read_text', 'pdf_info', 'check_pdf']));
-  expect(names).not.toContain('run_tool');
-  expect((await say(4, 'tools/call', { name: 'check_pdf', arguments: { file: 'C:\\a.pdf' } })).result.content[0].text).toBe('ran check_pdf');
-  expect((await say(5, 'tools/call', { name: 'run_tool', arguments: {} })).result.isError).toBe(true);
-  expect(ran).toEqual(['check_pdf']);
+  expect(names).toEqual(expect.arrayContaining(['ask', 'shell', 'read_text', 'pdf_info', 'list_tools']));
+  expect((await say(4, 'tools/call', { name: 'read_text', arguments: { file: 'C:\\Users\\me\\Documents\\a.pdf', pages: '2' } })).result.isError).toBe(false);
+  expect((await say(5, 'tools/call', { name: 'run_tool', arguments: { tool: 'compress', files: ['C:\\Users\\me\\Documents\\a.pdf'] } })).result.content[0].text).toMatch(/looking only/);
+  expect((await say(51, 'tools/call', { name: 'read_text', arguments: { file: 'C:\\Windows\\a.pdf' } })).result.isError).toBe(true);
+  held = ['C:\\Users\\me\\Documents\\a (2).pdf'];
+  const r = await say(52, 'tools/call', { name: 'shell', arguments: { command: 'compress /mnt/Documents/a.pdf' } });
+  held = [];
+  expect(r.result.content[0].text).toMatch(/nothing was written/);
+  expect(ran).toEqual(['text /mnt/Documents/a.pdf --pages 2 --json', 'compress /mnt/Documents/a.pdf']);
+  expect(committed).toBe(0);
 });
 
 it('Off, set in Settings while the agent is connected: the next line is refused', async () => {
@@ -44,18 +59,32 @@ it('Off, set in Settings while the agent is connected: the next line is refused'
   expect((await say(6, 'tools/list')).error.message).toMatch(/Settings, Agentic AI/);
 });
 
-it('Act: a tool that writes waits for Allow in the window; Not now runs nothing', async () => {
-  mode = 'act';
-  const asked = say(7, 'tools/call', { name: 'run_tool', arguments: { files: ['C:\\Docs\\bill.pdf'] } });
+it('Act: a tool runs with its files held, the yes names them; Not now writes nothing', async () => {
+  mode = 'act'; held = ['C:\\Users\\me\\Documents\\bill (2).pdf'];
+  const asked = say(7, 'tools/call', { name: 'run_tool', arguments: { tool: 'compress', files: ['C:\\Users\\me\\Documents\\bill.pdf'] } });
   await new Promise(r => setTimeout(r, 30));
   const bar = document.querySelector('.doorask')!;
-  expect(bar.textContent).toMatch(/An AI agent wants to run a tool: bill\.pdf, a new file beside it\./);
+  expect(bar.textContent).toMatch(/Run compress: bill\.pdf[\s\S]*It writes bill \(2\)\.pdf/);
   bar.querySelector<HTMLButtonElement>('[data-no]')!.click();
   expect((await asked).result.content[0].text).toMatch(/did not allow/);
-  expect(ran).toEqual([]);
-  const again = say(8, 'tools/call', { name: 'run_tool', arguments: {} });
+  expect(committed).toBe(0);
+  const again = say(8, 'tools/call', { name: 'run_tool', arguments: { tool: 'protect', files: ['C:\\Users\\me\\Documents\\bill.pdf'], settings: { password: 'x1' } } });
   await new Promise(r => setTimeout(r, 30));
+  expect(document.querySelector('.doorask')!.textContent).not.toContain('x1');
   document.querySelector<HTMLButtonElement>('.doorask [data-yes]')!.click();
-  expect((await again).result.content[0].text).toBe('ran run_tool');
-  expect(ran).toEqual(['run_tool']);
+  expect((await again).result.isError).toBe(false);
+  expect(ran).toEqual(['run compress /mnt/Documents/bill.pdf --json', 'run protect /mnt/Documents/bill.pdf --password=x1 --json']);
+  expect(committed).toBe(1);
+  held = []; committed = 0;
+});
+
+it('Act: a shell line that writes shows the exact command for the yes, then writes', async () => {
+  mode = 'act'; held = ['C:\\Users\\me\\Documents\\a (2).pdf'];
+  const asked = say(9, 'tools/call', { name: 'shell', arguments: { command: 'for f in /mnt/Documents/*.pdf; do compress "$f"; done' } });
+  await new Promise(r => setTimeout(r, 30));
+  expect(document.querySelector('.doorask')!.textContent).toContain('for f in /mnt/Documents/*.pdf; do compress "$f"; done');
+  document.querySelector<HTMLButtonElement>('.doorask [data-yes]')!.click();
+  expect((await asked).result.isError).toBe(false);
+  expect(committed).toBe(1);
+  held = [];
 });

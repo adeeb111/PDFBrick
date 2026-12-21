@@ -242,7 +242,7 @@ export function idsOf(d: { name: string; text: string }): string[] {
 }
 /* a sender however it is written: "Acme Ltd.", "ACME LTD" and "Acme Ltd" are one */
 const SUFFIX = /\b(Ltd|Limited|Inc|Incorporated|Corp|Corporation|LLC|LLP|GmbH|plc|Co|Company|Pvt)\b\.?/gi;
-const sameParty = (p: string) => p.replace(SUFFIX, '').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+export const sameParty = (p: string) => p.replace(SUFFIX, '').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
 /** Files related to one: the same sender in the same category, and files that mention one of its numbers. */
 export function related<T extends Doc>(me: T, all: T[], cap = 8): { sameFrom: T[]; mentions: T[] } {
   const who = me.party ? sameParty(me.party) : '';

@@ -191,6 +191,15 @@ export type Reply = ({
     done?: 'useful' | 'dull' | 'muted';
 } | {
     kind: 'tips';
+}
+/** a change to one of the app's settings, by its shell's settings command (Host.run): shown as that command line, run
+ *  only on the person's yes; the shell refuses a setting it keeps closed (one that opens an agent's door) */
+ | {
+    kind: 'setting';
+    key: string;
+    value: string;
+    command: string;
+    text: string;
 } | {
     kind: 'learned';
     seen: number;
@@ -321,12 +330,6 @@ export interface Sources {
     /** How long this turn waits for the files, in ms (chat.ts FILES_WAIT_MS unless set; createMindBot filesWaitMs sets
      *  it for every turn). Twice as long while preparing() says the files are still being read. */
     filesWaitMs?: number;
-    /** Runs a line in the Terminal (its commands, files and limits): "$ grep -i total *" typed in Ask. */
-    shell?: (line: string) => Promise<{
-        code: number;
-        out: string;
-        err: string;
-    }>;
     /** The question asked just before, for a follow-up ("and the deposit?", "what about last year?"). */
     prev?: string;
     /** the kind of Ask's reply before this message ("wow" after an answer is about the answer) */

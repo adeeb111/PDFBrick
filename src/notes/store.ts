@@ -10,10 +10,14 @@ export interface NFile { id: string; name: string; size: number }
 export interface NInk { d: string; c: string; w: number }
 export interface NPage { id: string; title: string; html: string; at: number; ink?: NInk[]; files?: NFile[] }
 export interface NSection { id: string; name: string; pages: NPage[] }
-export interface Notebook { id: string; name: string; at: number; sections: NSection[] }
+/** A document a notebook asks from: linked (a file in Your files, read where it is, never copied) or attached (copied into
+ *  the notebook, so it moves with the .bricknote file). `ver`: the linked file's version when it was added, to say
+ *  when it has changed since. */
+export interface NSource { id: string; name: string; kind: 'link' | 'attach'; path?: string; ver?: number; fileId?: string; size: number; at: number }
+export interface Notebook { id: string; name: string; at: number; sections: NSection[]; sources?: NSource[] }
 
 export const MARK = 'PDFBrickNotebook';
-export const LIMITS = { sections: 500, pages: 5000, files: 2000, fileBytes: 256 * 1024 * 1024, html: 100_000_000, ink: 5000, inkChars: 20_000_000, name: 200 };
+export const LIMITS = { sources: 200, sections: 500, pages: 5000, files: 2000, fileBytes: 256 * 1024 * 1024, html: 100_000_000, ink: 5000, inkChars: 20_000_000, name: 200 };
 /** What one .bricknote file may hold when read back: as much as a notebook can (its files, and the notebook itself). */
 const UNPACK = { maxFiles: LIMITS.files + 2, maxEntry: LIMITS.fileBytes, maxTotal: 1024 * 1024 * 1024 };
 
@@ -116,11 +120,22 @@ export function cleanNotebook(raw: unknown, cut?: { sections: boolean; pages: bo
     sections.push({ id: idOf(s.id, 'sc'), name: str(s.name, LIMITS.name) || 'Section', pages: ps.length ? ps : [newPage()] });
   }
   if (!sections.length) return null;
-  return { id: idOf(r.id, 'nb'), name: str(r.name, LIMITS.name) || 'Notebook', at: typeof r.at === 'number' && Number.isFinite(r.at) ? r.at : Date.now(), sections };
+  /* sources: a linked one keeps only a path (read later only through the index, which holds only the folders added on
+     this computer); an attached one names a file kept with the notebook */
+  const sources = (Array.isArray(r.sources) ? r.sources : []).slice(0, LIMITS.sources).flatMap((x): NSource[] => {
+    const o = x as Record<string, unknown> | null;
+    if (!o || typeof o !== 'object' || (o.kind !== 'link' && o.kind !== 'attach')) return [];
+    const base = { id: idOf(o.id, 'ns'), name: str(o.name, LIMITS.name).replace(/[\\/]/g, '_') || 'file', size: typeof o.size === 'number' && o.size >= 0 ? o.size : 0, at: typeof o.at === 'number' && Number.isFinite(o.at) ? o.at : Date.now() };
+    if (o.kind === 'link') { const path = str(o.path, 4096); return path ? [{ ...base, kind: 'link', path, ...(typeof o.ver === 'number' && Number.isFinite(o.ver) ? { ver: o.ver } : {}) }] : []; }
+    if (typeof o.fileId !== 'string' || !ID.test(o.fileId) || files >= LIMITS.files) return [];
+    files++;
+    return [{ ...base, kind: 'attach', fileId: o.fileId }];
+  });
+  return { id: idOf(r.id, 'nb'), name: str(r.name, LIMITS.name) || 'Notebook', at: typeof r.at === 'number' && Number.isFinite(r.at) ? r.at : Date.now(), sections, ...(sources.length ? { sources } : {}) };
 }
 
 /** Every attached file a notebook names. */
-export const filesOf = (nb: Notebook) => nb.sections.flatMap(s => s.pages.flatMap(p => p.files ?? []));
+export const filesOf = (nb: Notebook): NFile[] => [...nb.sections.flatMap(s => s.pages.flatMap(p => p.files ?? [])), ...(nb.sources ?? []).flatMap(x => (x.kind === 'attach' && x.fileId ? [{ id: x.fileId, name: x.name, size: x.size }] : []))];
 
 // ---------------------------------------------------------------- .bricknote files
 /** A notebook and its files as one .bricknote file. */
@@ -161,6 +176,16 @@ export function unpackNotebook(bytes: Uint8Array): { notebook: Notebook; files: 
       return [{ ...f, id, size: b.length }];
     });
     if (!p.files.length) delete p.files;
+  }
+  if (nb.sources) {
+    nb.sources = nb.sources.flatMap(x => {
+      if (x.kind !== 'attach') return [x];
+      const b = parts[`files/${x.fileId}`];
+      if (!b || b.length > LIMITS.fileBytes) { missing++; return []; }
+      const id = uid('nf'); files.set(id, b);
+      return [{ ...x, fileId: id, size: b.length }];
+    });
+    if (!nb.sources.length) delete nb.sources;
   }
   return { notebook: nb, files, missing, cut };
 }

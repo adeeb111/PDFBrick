@@ -1,3 +1,8 @@
+/** The one check every app pairs with a Channel's look-only answer: whether MindBot's engine takes a message first
+ *  (someone in danger or distress, something told, taught or to be forgotten), before an app, a bot or a model.
+ *  An app's `answer` for a phone asks `await engineFirst(text)` and gives such a message to its MindBot, never to a
+ *  tool. `inDanger`: the engine's own reading of danger alone. */
+export { engineFirst, inDanger } from './first.js';
 /** One message as a service gives it. `private`: one person, not a group. */
 export interface Incoming {
     id: number;

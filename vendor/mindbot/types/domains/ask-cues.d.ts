@@ -31,3 +31,6 @@ export declare const DIFFERS: RegExp;
 /** A file asked about by its name: "what does router-notes say?", "what's in lease.txt?", "what is lease.pdf about?",
  *  "tell me about lease.pdf" (lanes/ask.ts sums it up). The name is the first group that matched. */
 export declare const FILE_NAMED_ASK: RegExp;
+/** A thing asked about as the cause: "is my DNS the problem", "could the router be the culprit", "is it the VPN causing
+ *  this" (trouble.ts: a what's-wrong question). */
+export declare const IS_THE_CAUSE: RegExp;

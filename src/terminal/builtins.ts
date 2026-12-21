@@ -273,7 +273,7 @@ builtin('cd', 'cd folder', 'Goes into a folder (cd alone: home; cd -: back; /fil
 builtin(['ls', 'dir'], 'ls [-l] [-a] [-1] [folder…]', 'Lists a folder. /files holds the open files, ~ your own.', async (a, io, sh) => {
   // -1 (one per line) looks like a number to the flag reader, so it is taken here
   const one = a.some(x => /^-[al]*1[al]*$/.test(x)), { f, rest } = opts(a.map(x => (/^-[al]*1[al]*$/.test(x) ? x.replace('1', '') : x)).filter(x => x !== '-'));
-  if (one) f.set('1', '1');
+  if (one || io.piped) f.set('1', '1');
   const targets = rest.length ? rest : ['.'];
   let r = 0;
   for (const t of targets) {
@@ -856,7 +856,7 @@ builtin(['help', 'man'], 'help [command]', 'Lists the commands, or explains one.
   const seen = new Set<string>(), rows: string[] = [];
   for (const [k, [u, h]] of Object.entries(HELP)) { if (seen.has(u)) continue; seen.add(u); if (['tac', ':', 'unalias', 'egrep', 'fgrep', 'gawk'].includes(k)) continue; rows.push(`  ${u.slice(0, 33).padEnd(34)}${h}`); }
   io.out('Text and files\n' + rows.join('\n') + '\n\n');
-  io.out('Join commands with | (pipe), ; && ||; keep output with > file or >> file. /files holds the open files (read-only), ~ is your own folder.\nVariables: x=5; echo $x · loops: for f in *.txt; do wc -l "$f"; done · if [ -f a.txt ]; then …; fi · $(command) · $((1+2))\n');
+  io.out(`Join commands with | (pipe), ; && ||; keep output with > file or >> file. ${sh.about ?? '/files holds the open files (read-only), ~ is your own folder.'}\nVariables: x=5; echo $x · loops: for f in *.txt; do wc -l "$f"; done · if [ -f a.txt ]; then …; fi · $(command) · $((1+2))\n`);
   return 0;
 });
 

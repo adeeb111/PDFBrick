@@ -1,0 +1,1 @@
+import{g as e}from"./chunk-4EYCB65O.js";function t(o){let s=e().guesses;s.includes(o)||s.push(o)}function u(o){let s=e().pending,i=o.toLowerCase();s&&s.words.some(n=>i.includes(n))&&t(s.what)}export{t as a,u as b};

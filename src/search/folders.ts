@@ -12,6 +12,7 @@ import { isHeld } from '../secure/redact-hold';
 import * as store from './store';
 import { Renderer } from '../engine/pdfium';
 import { terms } from './terms';
+import { pdfMarks, MARKS_V, LOCKED } from './marks';
 
 type Entry = store.Entry;
 type Listed = store.Listed;
@@ -273,6 +274,41 @@ let lastSaid = '';
 export async function readIndexed(path: string, o: { asked?: boolean } = {}): Promise<Uint8Array> { return new Uint8Array(await invoke<ArrayBuffer>('read_search_file', { path, cloud: !!o.asked })); }
 /** Moves a file in the index to the Recycle Bin and forgets it. */
 export async function trashIndexed(path: string) { await invoke('trash_search_file', { path }); forgetReads(path); await drop(path); indexChanged(); }
+/** Renames a file in the index (in its own folder, keeping its kind) and moves what the index knows of it to the new
+ *  name: its words, category and marks go with it, so nothing is read again. Returns the new path. */
+export async function renameIndexed(path: string, name: string): Promise<string> {
+  const to = await invoke<string>('rename_search_file', { path, name });
+  forgetReads(path);
+  const e = (await store.entriesOf([path])).get(path), l = (await store.listed()).get(path);
+  if (e) await store.save({ ...e, path: to, name: baseName(to) }, l?.sum);
+  await drop(path);
+  indexChanged();
+  return to;
+}
+/** Marks for PDFs read before marks were kept: their bytes read again a few at a time, between pauses (cloud-only,
+ *  too slow and very large files are left). Calls `got` after each batch; returns how many were looked at. */
+export async function fillMarks(stop: () => boolean, got: () => void = () => {}): Promise<number> {
+  /* (at most 60 MB a file: the file is held whole while it is looked at) */
+  const need = (await indexed()).filter(l => /\.pdf$/i.test(l.path) && l.sum?.marks?.v !== MARKS_V && !l.cloud && !l.slow && l.size <= 60 * 1024 * 1024);
+  let n = 0;
+  for (let i = 0; i < need.length && !stop(); i += 10) {
+    const made: [string, store.Sum][] = [];
+    for (const l of need.slice(i, i + 10)) {
+      if (stop()) break;
+      try { made.push([l.path, { v: MARKS_V, x: pdfMarks(await readIndexed(l.path)) }]); } catch { /* gone or busy: next time */ }
+      n++;
+      await new Promise(r => setTimeout(r, 30));
+    }
+    await store.setSums('marks', made);
+    got();
+  }
+  return n;
+}
+/** A file's words from its bytes (a file kept elsewhere: one attached to a notebook), read the way the index reads
+ *  files: PDFs by the index's own reader, the rest off the window's thread when large; 20 seconds at most. */
+export async function wordsOfBytes(name: string, bytes: Uint8Array): Promise<Unit[]> {
+  return /\.pdf$/i.test(name) ? pdfUnits(`bytes:${name}`, bytes) : unitsOf(name, bytes, FILE_LIMIT);
+}
 /** Opens a file found in the index (at a page, for a PDF). */
 export const openIndexed = (path: string, page?: number) => openHit(path, page);
 /* The index reads PDFs with a reader of its own, not the one that shows your pages: WebAssembly memory only grows while
@@ -433,10 +469,14 @@ async function update(status: (s: string) => void, asked: () => boolean, full = 
         const inTime = <T>(p: Promise<T>) => Promise.race([p, new Promise<never>((_, no) => setTimeout(() => no(new TooLong()), Math.max(0, until - Date.now())))]);
         /* (its count as the reading begins, before it is read: what was read is kept only if it is still the same) */
         let no = readNo(f.path);
+        /* what the PDF has (a password, a signature, forms, attachments), seen from the bytes in hand */
+        let marks: number | undefined;
+        const keepMarks = async () => { if (marks !== undefined) await store.setSums('marks', [[f.path, { v: MARKS_V, x: marks }]]); };
         try {
           const named = isNamed(f), got = await inTime(bytesOf(f, i)), buf = got.buf;
           no = got.no;
           if (got.held) continue;
+          if (!named && /\.pdf$/i.test(f.path)) marks = pdfMarks(buf);
           const units = named ? [] : /\.pdf$/i.test(f.path) ? await inTime(pdfUnits(f.path, buf, () => stop() || late(), status)) : await unitsOf(f.path, buf, until - Date.now());
           if (late() && !stop()) throw new TooLong();
           if (removedFolders.has(folder)) break;
@@ -450,6 +490,7 @@ async function update(status: (s: string) => void, asked: () => boolean, full = 
           if (isHeld(f.path)) continue;
           const pages = (units as { pages?: number }).pages;
           await put({ path: f.path, name: baseName(f.path), folder, modified: f.modified, size: f.size, units: [...units], ...(pages ? { pages } : {}), ...(seen ? { seen } : {}), ...(ocr ? { ocr } : {}), ...(f.cloud && named ? { cloud: true } : {}) }, no);
+          await keepMarks();
           read++;
         } catch (e) {
           if (stop()) return;
@@ -463,7 +504,8 @@ async function update(status: (s: string) => void, asked: () => boolean, full = 
              name meanwhile, so its old words are not found as if they were its words now (GPT check 2026-12-14) */
           else {
             failed++;
-            if (old && !old.unread) await put({ path: f.path, name: baseName(f.path), folder, modified: f.modified, size: f.size, units: [], unread: true }, no);
+            /* (a PDF locked with a password is listed by its name, with its lock shown, rather than left out) */
+            if ((old && !old.unread) || (marks !== undefined && marks & LOCKED)) { await put({ path: f.path, name: baseName(f.path), folder, modified: f.modified, size: f.size, units: [], unread: true }, no); await keepMarks(); }
           }
         }
         if (done % 5 === 0) status(t('Reading files… {done} of {n} in {folder}', { done, n: files.length, folder: baseName(folder) }));

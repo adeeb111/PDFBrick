@@ -11,6 +11,11 @@ export interface MindBotSettings {
     /** Host-controlled remote-origin command permission (off by default). */
     remoteCommands: boolean;
 }
+/** Each setting in the person's words: its name and what it allows, as Settings shows it and a refusal says it. */
+export declare const SETTING_WORDS: Readonly<Record<RuntimePermission, {
+    title: string;
+    what: string;
+}>>;
 export declare const DEFAULT_SETTINGS: Readonly<MindBotSettings>;
 export declare class PermissionDeniedError extends Error {
     readonly permission: RuntimePermission;

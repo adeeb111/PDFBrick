@@ -153,7 +153,7 @@ pub async fn archive_done(app: tauri::AppHandle, token: String, over: Option<Str
         files::place_file(&target, &m.dir.join("new"), seen)?;
         files::grant(&app2, [target.clone()]);
         let real = std::fs::canonicalize(&target).unwrap_or(target);
-        Ok(Some(Done { stamp: version_at(&real)?, path: crate::mcp::usual(&real) }))
+        Ok(Some(Done { stamp: version_at(&real)?, path: crate::files::usual(&real) }))
     }).await
 }
 

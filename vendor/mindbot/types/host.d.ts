@@ -232,10 +232,22 @@ export interface Host {
      *  a study pass now, big indexing later. The app starts a process that calls MindBot's `runJob(job)` (index.ts) on
      *  the same store and resolves with what it returns; ending the process gives every byte back. Without it, MindBot
      *  runs the job in a worker it ends after the pass, watched by its governor. */
-    run?(job: HeavyJob, limits: {
+    runHeavy?(job: HeavyJob, limits: {
         heapMb: number;
         ms: number;
     }): Promise<unknown>;
+    /** The app's own shell, the one engine for its features: runs one command line ("dns check", "compress --files a.pdf")
+     *  and answers with its exit code, its text and its structured result. Do, @Do, Auto's offers and the planner
+     *  (investigate.ts) turn an order or a question into the app's commands and run them here; an act runs only after the
+     *  person's yes for that exact command line. A command the app refuses (past its traffic allowance, a setting that
+     *  opens an agent's door) answers a non-zero exit and its message in `out`, which is shown as it is. With run and
+     *  catalog given, this is the one way the app's features are run: the screen's `act`/`onOffer` path is for apps
+     *  without a shell (VeraXfer), and is not used for a run: command. */
+    run?(command: string, o: {
+        signal: AbortSignal;
+    }): Promise<ShellRun>;
+    /** The commands of the app's shell, as data: what the planner chooses from, by their own words. */
+    catalog?(): ShellTool[] | Promise<ShellTool[]>;
     /** teachers to study with ("study Tambers"); none: it learns only from you */
     teachers?: Teacher[];
     /** what it says when asked what it is ("what's this", "what can you do") */
@@ -360,6 +372,47 @@ export interface Host {
         name: string;
     }): Promise<FileFact[] | null> | FileFact[] | null;
 }
+/** What one command of the app's shell answered: its exit code (0 is done), its text, and its structured result.
+ *  `data.verdict` (a line) with `data.level` ('bad' | 'warn' | 'fine' | 'unknown') says what it found; a look or traffic
+ *  command that gives a verdict with `level` 'bad' has found the cause, and the planner stops there. */
+export interface ShellRun {
+    exit: number;
+    out: string;
+    data?: Record<string, unknown>;
+}
+/** One input of a command. Given as `--name value`, or bare in its place when `positional`. `time`/`range` takes a
+ *  stretch of time (time-range.ts): `--name 2026-12-19T21:00..2026-12-19T22:00`. */
+export interface ShellInput {
+    name: string;
+    type: 'text' | 'number' | 'bool' | 'file' | 'files' | 'folder' | 'target' | 'time' | 'range' | 'choice';
+    required?: boolean;
+    positional?: boolean; /** the values it takes, for choice (and text that has a set of them) */
+    choices?: string[]; /** what it is, in a few words */
+    what?: string;
+}
+/** One command of the app's shell (`Host.catalog`). `needs`: look only reads; traffic sends something over the network
+ *  and counts against the app's allowance (its run refuses past it); act changes something and waits for a yes. */
+export interface ShellTool {
+    name: string;
+    group?: string;
+    what: string;
+    inputs?: ShellInput[];
+    needs: 'look' | 'traffic' | 'act'; /** how long it takes, in seconds */
+    time_s?: number; /** the fields of its data */
+    outputs?: string[]; /** commands that go with it, by name */
+    related?: string[];
+}
+/** The app's shell as the screen and the door take it: the same two hooks as the Host's. */
+export type Shell = {
+    run(command: string, o: {
+        signal: AbortSignal;
+    }): Promise<ShellRun>;
+    catalog(): ShellTool[] | Promise<ShellTool[]>;
+};
+/** Whether the app measures what it looks after: its own `measure`, or its shell (run and catalog) through the planner. */
+export declare const measures: (h?: Host) => boolean;
+/** The host's shell, when it gives both hooks. */
+export declare const shellOf: (h?: Pick<Host, 'run' | 'catalog'>) => Shell | null;
 /** One fact of a file, as the app tells it. */
 export interface FileFact {
     name: string;
@@ -384,7 +437,7 @@ export interface AppFeature {
     /** one plain line on what it does */
     what?: string;
 }
-/** A heavy job MindBot hands to the app (Host.run) */
+/** A heavy job MindBot hands to the app (Host.runHeavy) */
 export interface HeavyJob {
     kind: 'study';
     space: string;
