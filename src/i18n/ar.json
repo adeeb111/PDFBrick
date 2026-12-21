@@ -12684,5 +12684,10 @@
     "few": "{n} أرقام في PDF ليست في الأصل.",
     "many": "{n} رقمًا في PDF ليست في الأصل.",
     "other": "{n} رقم في PDF ليست في الأصل."
-  }
+  },
+  "A controller needs a name and a key.": "تحتاج وحدة التحكم إلى اسم ومفتاح.",
+  "Add controller": "إضافة وحدة تحكم",
+  "Agents on other computers you add here, each by its name and key. Off until you turn it on; they get PDFBrick’s commands, never its shell, and each change still waits for your yes on this PC.": "وكلاء على أجهزة كمبيوتر أخرى تضيفهم هنا، كل منهم باسمه ومفتاحه. متوقف حتى تشغّله؛ يحصلون على أوامر PDFBrick، وليس على الصدفة (shell) أبدًا، وكل تغيير ينتظر موافقتك على هذا الكمبيوتر.",
+  "Allow personal data": "السماح بالبيانات الشخصية",
+  "Remote agents": "الوكلاء عن بُعد"
 }

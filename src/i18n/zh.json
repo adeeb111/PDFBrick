@@ -9469,5 +9469,10 @@
   "This page has too many shapes to be a chart (a drawing or a map), so it is not read.": "此页的图形太多，不像图表（而是图纸或地图），因此不读取。",
   "{n} number in the PDF is not in the original.|{n} numbers in the PDF are not in the original.": {
     "other": "PDF 中有 {n} 个数字不在原文件中。"
-  }
+  },
+  "A controller needs a name and a key.": "控制端需要名称和密钥。",
+  "Add controller": "添加控制端",
+  "Agents on other computers you add here, each by its name and key. Off until you turn it on; they get PDFBrick’s commands, never its shell, and each change still waits for your yes on this PC.": "您在这里添加的其他电脑上的智能体，每个都有自己的名称和密钥。在您打开之前保持关闭；它们获得 PDFBrick 的命令，从不获得其 shell，每次更改仍需在这台电脑上经您同意。",
+  "Allow personal data": "允许个人数据",
+  "Remote agents": "远程智能体"
 }

@@ -10122,5 +10122,10 @@
   "{n} number in the PDF is not in the original.|{n} numbers in the PDF are not in the original.": {
     "one": "PDF-এর {n}টি সংখ্যা মূলে নেই।",
     "other": "PDF-এর {n}টি সংখ্যা মূলে নেই।"
-  }
+  },
+  "A controller needs a name and a key.": "একটি কন্ট্রোলারের একটি নাম ও একটি কী দরকার।",
+  "Add controller": "কন্ট্রোলার যোগ করুন",
+  "Agents on other computers you add here, each by its name and key. Off until you turn it on; they get PDFBrick’s commands, never its shell, and each change still waits for your yes on this PC.": "অন্য কম্পিউটারের এজেন্ট, যাদের আপনি এখানে যোগ করেন, প্রত্যেকে তার নাম ও কী দিয়ে। আপনি চালু না করা পর্যন্ত বন্ধ; তারা PDFBrick-এর কমান্ড পায়, কখনো এর শেল নয়, আর প্রতিটি পরিবর্তন এখনও এই পিসিতে আপনার সম্মতির অপেক্ষা করে।",
+  "Allow personal data": "ব্যক্তিগত তথ্য অনুমতি দিন",
+  "Remote agents": "দূরবর্তী এজেন্ট"
 }

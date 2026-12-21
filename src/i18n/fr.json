@@ -10755,5 +10755,10 @@
     "one": "{n} nombre du PDF n’est pas dans l’original.",
     "many": "{n} nombres du PDF ne sont pas dans l’original.",
     "other": "{n} nombres du PDF ne sont pas dans l’original."
-  }
+  },
+  "A controller needs a name and a key.": "Un contrôleur a besoin d’un nom et d’une clé.",
+  "Add controller": "Ajouter un contrôleur",
+  "Agents on other computers you add here, each by its name and key. Off until you turn it on; they get PDFBrick’s commands, never its shell, and each change still waits for your yes on this PC.": "Les agents d’autres ordinateurs que vous ajoutez ici, chacun avec son nom et sa clé. Désactivé tant que vous ne l’activez pas ; ils reçoivent les commandes de PDFBrick, jamais son shell, et chaque modification attend toujours votre accord sur ce PC.",
+  "Allow personal data": "Autoriser les données personnelles",
+  "Remote agents": "Agents distants"
 }
