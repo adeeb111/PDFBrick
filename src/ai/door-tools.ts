@@ -37,7 +37,8 @@ export function agentTools(s: AgentSession, ctx: DoorCtx): DoorTool[] {
     if (!r.held.length) return said(r);
     const files = r.held.map(base).join(', ');
     if (ctx.level() !== 'act') { s.discard(); const x = said(r, `\n[nothing was written: it would write ${files}, and PDFBrick is open to agents for looking only. The person can allow acting in Settings, Agentic AI.]`); return { ...x, ok: false, data: { ...x.data, held: r.held } }; }
-    if (!(await ctx.allow(`${asked}.\nIt writes ${files}.`))) { s.discard(); const x = said(r, `\n[the person did not allow it, so nothing was written (${files}). Don't retry unless they ask.]`); return { ...x, ok: false, data: { ...x.data, held: r.held } }; }
+    /* (a password among the settings is shown as •••: the person reads what runs, never the secret) */
+    if (!(await ctx.allow(`${await (await import('../terminal/terminal')).maskedNow(asked)}.\nIt writes ${files}.`))) { s.discard(); const x = said(r, `\n[the person did not allow it, so nothing was written (${files}). Don't retry unless they ask.]`); return { ...x, ok: false, data: { ...x.data, held: r.held } }; }
     const c = await commit(r), x = said(c);
     return { ...x, data: { ...x.data, wrote: (c as { wrote?: string[] }).wrote ?? [] } };
   };
