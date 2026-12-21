@@ -2,10 +2,10 @@
   "$schema": "http://cyclonedx.org/schema/bom-1.5.schema.json",
   "bomFormat": "CycloneDX",
   "specVersion": "1.5",
-  "serialNumber": "urn:uuid:25d9d122-e697-4a72-afe4-1d18a99677d3",
+  "serialNumber": "urn:uuid:74a43dfa-0463-44dc-8ce9-7cdc2c129e59",
   "version": 1,
   "metadata": {
-    "timestamp": "2026-12-07T20:34:14.805Z",
+    "timestamp": "2026-12-20T21:04:23.365Z",
     "lifecycles": [
       {
         "phase": "build"
@@ -1082,13 +1082,13 @@
       ]
     },
     {
-      "bom-ref": "@tauri-apps/api@2.12.5",
+      "bom-ref": "@tauri-apps/api@2.13.0",
       "type": "library",
       "name": "@tauri-apps/api",
-      "version": "2.12.5",
+      "version": "2.13.0",
       "scope": "required",
       "description": "Tauri API definitions",
-      "purl": "pkg:npm/%40tauri-apps/api@2.12.5",
+      "purl": "pkg:npm/%40tauri-apps/api@2.13.0",
       "properties": [
         {
           "name": "cdx:npm:package:path",
@@ -1098,7 +1098,7 @@
       "externalReferences": [
         {
           "type": "distribution",
-          "url": "https://registry.npmjs.org/@tauri-apps/api/-/api-2.12.5.tgz"
+          "url": "https://registry.npmjs.org/@tauri-apps/api/-/api-2.13.0.tgz"
         },
         {
           "type": "vcs",
@@ -1116,7 +1116,7 @@
       "hashes": [
         {
           "alg": "SHA-512",
-          "content": "1bd40832de5fcc40fe692e108552b7c351d62caa4b2301ff327a42afdcf5ba01841e74b63919aaacb91cd2e00b3a344ae2a5c9cbee188b0f0b0e5fca89c0b51e"
+          "content": "3b4b8ba4e65c1716c732d912bfcb04e96353ba852ee29387b4a427d11e863c014d25a3a06856be2eb4777a6c358d1580f5e6d50bc3d9512dd0da9f3cd7214dac"
         }
       ],
       "licenses": [
@@ -1126,12 +1126,12 @@
       ]
     },
     {
-      "bom-ref": "@tauri-apps/plugin-dialog@2.8.4",
+      "bom-ref": "@tauri-apps/plugin-dialog@2.9.0",
       "type": "library",
       "name": "@tauri-apps/plugin-dialog",
-      "version": "2.8.4",
+      "version": "2.9.0",
       "scope": "required",
-      "purl": "pkg:npm/%40tauri-apps/plugin-dialog@2.8.4",
+      "purl": "pkg:npm/%40tauri-apps/plugin-dialog@2.9.0",
       "properties": [
         {
           "name": "cdx:npm:package:path",
@@ -1141,7 +1141,7 @@
       "externalReferences": [
         {
           "type": "distribution",
-          "url": "https://registry.npmjs.org/@tauri-apps/plugin-dialog/-/plugin-dialog-2.8.4.tgz"
+          "url": "https://registry.npmjs.org/@tauri-apps/plugin-dialog/-/plugin-dialog-2.9.0.tgz"
         },
         {
           "type": "vcs",
@@ -1159,7 +1159,7 @@
       "hashes": [
         {
           "alg": "SHA-512",
-          "content": "fba64e8977a739ac57c1bf2a09b04f753da35f67053da5551c622c92ba6624ba665a3faa2914c3e97ff3f71ee14dd4909fb35e75ca170a45867a3e1aedd0b897"
+          "content": "d883076dc9c11aeae61047bcf2e3dddffa2451974bf518009107a6ecdd653560e77a0b2742e7c7c9ebbbf6c226f80db419e377e23665c63e4a11c9004085a4eb"
         }
       ],
       "licenses": [
@@ -3413,14 +3413,14 @@
       ]
     },
     {
-      "bom-ref": "node-forge@1.4.4",
+      "bom-ref": "node-forge@1.4.5",
       "type": "library",
       "name": "node-forge",
-      "version": "1.4.4",
+      "version": "1.4.5",
       "scope": "required",
       "author": "Digital Bazaar, Inc.",
       "description": "JavaScript implementations of network transports, cryptography, ciphers, PKI, message digests, and various utilities.",
-      "purl": "pkg:npm/node-forge@1.4.4",
+      "purl": "pkg:npm/node-forge@1.4.5",
       "properties": [
         {
           "name": "cdx:npm:package:path",
@@ -3430,7 +3430,7 @@
       "externalReferences": [
         {
           "type": "distribution",
-          "url": "https://registry.npmjs.org/node-forge/-/node-forge-1.4.4.tgz"
+          "url": "https://registry.npmjs.org/node-forge/-/node-forge-1.4.5.tgz"
         },
         {
           "type": "vcs",
@@ -3448,7 +3448,7 @@
       "hashes": [
         {
           "alg": "SHA-512",
-          "content": "4fa551469177f9ccc819c5d6fcb39ea03ec48f6f1df0217550c1006c9c89454b5832fc97020c543d6da46d489bba6bd5f4b894400ce724e172798725cd224c32"
+          "content": "cf905f3badc5d795435c7d896a2745082942c882cf3482a8cb521ec014cb5de70099018db1219b7a9411fa33a96a6dd05efb3de2f8f554fea3ea2e10b4ea2398"
         }
       ],
       "licenses": [
@@ -4812,7 +4812,7 @@
   ],
   "dependencies": [
     {
-      "ref": "pdfbrick@1.0.0",
+      "ref": "pdfbrick@1.2.0",
       "dependsOn": [
         "@embedpdf/engines@2.15.1",
         "@embedpdf/models@2.15.1",
@@ -4820,8 +4820,8 @@
         "@fontsource-variable/inter@5.3.0",
         "@formulajs/formulajs@4.6.1",
         "@pdf-lib/fontkit@1.1.1",
-        "@tauri-apps/api@2.12.5",
-        "@tauri-apps/plugin-dialog@2.8.4",
+        "@tauri-apps/api@2.13.0",
+        "@tauri-apps/plugin-dialog@2.9.0",
         "@tesseract.js-data/ben@1.0.0",
         "@tesseract.js-data/eng@1.0.0",
         "fflate@0.8.3",
@@ -4833,7 +4833,7 @@
         "imagetracerjs@1.2.6",
         "marked@15.0.12",
         "mp4-muxer@5.2.2",
-        "node-forge@1.4.4",
+        "node-forge@1.4.5",
         "parse5@7.3.0",
         "pdf-lib@1.17.1",
         "postal-mime@4.2.1",
@@ -4967,13 +4967,13 @@
       ]
     },
     {
-      "ref": "@tauri-apps/api@2.12.5",
+      "ref": "@tauri-apps/api@2.13.0",
       "dependsOn": []
     },
     {
-      "ref": "@tauri-apps/plugin-dialog@2.8.4",
+      "ref": "@tauri-apps/plugin-dialog@2.9.0",
       "dependsOn": [
-        "@tauri-apps/api@2.12.5"
+        "@tauri-apps/api@2.13.0"
       ]
     },
     {
@@ -5223,7 +5223,7 @@
       ]
     },
     {
-      "ref": "node-forge@1.4.4",
+      "ref": "node-forge@1.4.5",
       "dependsOn": []
     },
     {

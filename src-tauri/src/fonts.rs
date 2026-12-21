@@ -2,6 +2,9 @@
 // file for embedding into a PDF. Reading C:\Windows\Fonts needs no admin rights.
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
+use skrifa::raw::{FileRef, FontRef, TableProvider};
+use skrifa::raw::tables::os2::SelectionFlags;
+use skrifa::MetadataProvider;
 
 #[derive(Serialize, Deserialize, Clone)]
 pub struct FontFace {
@@ -24,8 +27,20 @@ const SCRIPTS: [char; 23] = [
     '\u{0F40}', '\u{1820}', '\u{13A0}', '\u{A000}', '\u{1401}',
 ];
 
-fn scripts_of(face: &ttf_parser::Face) -> u32 {
-    SCRIPTS.iter().enumerate().filter(|(_, c)| face.glyph_index(**c).is_some()).fold(0, |m, (i, _)| m | (1 << i))
+fn scripts_of(face: &FontRef) -> u32 {
+    let map = face.charmap();
+    SCRIPTS.iter().enumerate().filter(|(_, c)| map.map(**c).is_some()).fold(0, |m, (i, _)| m | (1 << i))
+}
+
+/// Bold as the face marks itself (OS/2 fsSelection), not by its weight.
+fn is_bold(face: &FontRef) -> bool {
+    face.os2().is_ok_and(|t| t.fs_selection().contains(SelectionFlags::BOLD))
+}
+
+/// Italic when marked so (OS/2 fsSelection), or when its letters slant (a non-zero italic angle in post).
+fn is_italic(face: &FontRef) -> bool {
+    face.os2().is_ok_and(|t| t.fs_selection().contains(SelectionFlags::ITALIC))
+        || face.post().is_ok_and(|t| t.italic_angle().to_bits() != 0)
 }
 
 fn font_dirs() -> Vec<PathBuf> {
@@ -47,16 +62,20 @@ fn walk(dir: &Path, out: &mut Vec<PathBuf>, depth: u8) {
     }
 }
 
-fn family_of(face: &ttf_parser::Face) -> Option<String> {
-    let names = face.names();
+fn family_of(face: &FontRef) -> Option<String> {
+    let name = face.name().ok()?;
+    let data = name.string_data();
     // typographic family (16) first, then family (1); prefer English
     for id in [16u16, 1] {
         let mut any = None;
-        for n in names.into_iter().filter(|n| n.name_id == id) {
-            if let Some(s) = n.to_string() {
-                if n.language_id == 0x0409 { return Some(s); }
-                any.get_or_insert(s);
-            }
+        for n in name.name_record().iter().filter(|n| n.name_id().to_u16() == id) {
+            /* only names written in Unicode (Unicode platform, or Windows symbol/BMP): older Mac encodings are skipped */
+            let unicode = n.platform_id() == 0 || (n.platform_id() == 3 && matches!(n.encoding_id(), 0 | 1));
+            if !unicode { continue; }
+            let Ok(text) = n.string(data) else { continue };
+            let s = text.to_string();
+            if n.language_id() == 0x0409 { return Some(s); }
+            any.get_or_insert(s);
         }
         if any.is_some() { return any; }
     }
@@ -115,13 +134,13 @@ fn scan(store: Option<&Path>) -> (Vec<FontFace>, usize) {
 /// The faces in one font file (a .ttc holds several).
 fn faces_in(p: &Path) -> Vec<FontFace> {
     let Ok(data) = std::fs::read(p) else { return Vec::new() };
-    let n = ttf_parser::fonts_in_collection(&data).unwrap_or(1);
+    let n = match FileRef::new(&data) { Ok(FileRef::Collection(c)) => c.len(), _ => 1 };
     let mut out = Vec::new();
     for i in 0..n {
-        let Ok(face) = ttf_parser::Face::parse(&data, i) else { continue };
+        let Ok(face) = FontRef::from_index(&data, i) else { continue };
         let Some(family) = family_of(&face) else { continue };
         if family.starts_with('.') { continue; }
-        out.push(FontFace { family, path: p.to_string_lossy().into(), bold: face.is_bold(), italic: face.is_italic(), index: i, scripts: scripts_of(&face) });
+        out.push(FontFace { family, path: p.to_string_lossy().into(), bold: is_bold(&face), italic: is_italic(&face), index: i, scripts: scripts_of(&face) });
     }
     out
 }

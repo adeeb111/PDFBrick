@@ -1,0 +1,12 @@
+# cargo audit settings (read from the folder cargo audit runs in: the repo root, as CI runs it).
+# Every ignored advisory says why. Remove an entry once the dependency that brings it in moves on.
+
+[advisories]
+ignore = [
+    # zvariant, zvariant_derive and zbus_names are marked unmaintained (merged into zbus 6). They come in only
+    # through tauri-plugin-single-instance 2.x, and only on Linux (D-Bus); PDFBrick ships for Windows. No 2.x
+    # release of the plugin uses zbus 6 yet (only 3.0 alphas do). Unmaintained notices, not vulnerabilities.
+    "RUSTSEC-2026-0370",
+    "RUSTSEC-2026-0371",
+    "RUSTSEC-2026-0372",
+]

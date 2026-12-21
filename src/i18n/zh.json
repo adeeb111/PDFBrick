@@ -7655,7 +7655,6 @@
   "Previous file": "上一个文件",
   "Read new and changed files, and sort them again": "读取新建和已更改的文件，并重新整理",
   "Recheck": "重新检查",
-  "Showing the first 300. A search narrows the list.": "显示前 300 个。搜索可缩小列表。",
   "The first 300 of {n} lines.": "共 {n} 行中的前 300 行。",
   "The first 6 of {n} pages. Open it to see them all.": "共 {n} 页中的前 6 页。打开可查看全部。",
   "This file could not be shown. Open it instead.": "无法显示此文件。请直接打开。",
@@ -9191,5 +9190,131 @@
   "Folders agents may use": "智能体可以使用的文件夹",
   "Last used by an agent: {what}": "智能体最近使用：{what}",
   "No AI agent can use PDFBrick.": "任何 AI 智能体都不能使用 PDFBrick。",
-  "All AI is off. Turn on Ask in Intelligence first.": "所有 AI 已关闭。请先在“智能”中打开提问。"
+  "All AI is off. Turn on Ask in Intelligence first.": "所有 AI 已关闭。请先在“智能”中打开提问。",
+  "1 to 200 letters": "1 到 200 个字符",
+  "A file has this name there": "那里已有同名文件",
+  "Add to Shelf": "放到书架",
+  "Close the preview": "关闭预览",
+  "Digitally signed": "已数字签名",
+  "Due in 30 days": "30 天内到期",
+  "Empty the Shelf": "清空书架",
+  "Has form fields": "含表单字段",
+  "Keep the ending": "保留扩展名",
+  "Locked with a password": "有密码保护",
+  "Merged.pdf": "合并.pdf",
+  "Move {n} file to the Recycle Bin? You can put it back from there.|Move {n} files to the Recycle Bin? You can put them back from there.": {
+    "other": "将 {n} 个文件移到回收站？可以从那里还原。"
+  },
+  "Names made from what was read in each file. Change any of them; unknown parts are left out.": "名称来自每个文件中读到的内容。可随意修改；未知部分会省略。",
+  "Needs 2 PDFs or more": "需要 2 个或更多 PDF",
+  "Needs exactly 2 PDFs": "需要正好 2 个 PDF",
+  "New name for {name}": "{name} 的新名称",
+  "No dot at the start or end": "开头或结尾不能有句点",
+  "Open in PDFBrick: close it first": "已在 PDFBrick 中打开：请先关闭",
+  "Over 25 MB": "超过 25 MB",
+  "PDFBrick does not open these kinds of file.": "PDFBrick 无法打开这些类型的文件。",
+  "Pick a file to see it here.": "选择一个文件即可在此查看。",
+  "Pick all {n}": "全选（{n}）",
+  "Preview pane": "预览窗格",
+  "Recycle Bin": "回收站",
+  "Rename files": "重命名文件",
+  "Rename {name}": "重命名 {name}",
+  "Rename {n} file|Rename {n} files": {
+    "other": "重命名 {n} 个文件"
+  },
+  "Rename…": "重命名…",
+  "Save as .zip": "另存为 .zip",
+  "Scanned: no text to search yet": "扫描件：尚无可搜索的文字",
+  "Scans without text": "无文字的扫描件",
+  "Select {name}": "选择 {name}",
+  "Shelf": "书架",
+  "Take {name} off the Shelf": "将 {name} 从书架移除",
+  "The Shelf has more than 300 MB in it: take some files off first.": "书架中的文件超过 300 MB：请先移除一些。",
+  "The Shelf holds 200 files: the rest were left.": "书架最多容纳 200 个文件：其余未加入。",
+  "The Shelf is empty.": "书架已清空。",
+  "The first 500 are shown.": "仅显示前 500 个。",
+  "The preview pane needs a wider window.": "预览窗格需要更宽的窗口。",
+  "Unpick all": "取消全选",
+  "Windows keeps this name": "Windows 保留此名称",
+  "With forms": "含表单",
+  "{n} file could not be read.|{n} files could not be read.": {
+    "other": "有 {n} 个文件无法读取。"
+  },
+  "{n} file is in the Recycle Bin.|{n} files are in the Recycle Bin.": {
+    "other": "{n} 个文件已移到回收站。"
+  },
+  "{n} file is on the Shelf.|{n} files are on the Shelf.": {
+    "other": "书架上有 {n} 个文件。"
+  },
+  "{n} file renamed.|{n} files renamed.": {
+    "other": "已重命名 {n} 个文件。"
+  },
+  "{n} is gone from its folder|{n} are gone from their folders": {
+    "other": "{n} 个已不在原文件夹中"
+  },
+  "{n} name put back.|{n} names put back.": {
+    "other": "已恢复 {n} 个名称。"
+  },
+  "No signs like < > : \" / \\ ? *": "不能含 < > : \" / \\ ? * 等符号",
+  "Wait until the files are read, then rename them.": "请等文件读取完毕后再重命名。",
+  "A copy goes in the notebook and moves with it": "副本放入笔记本并随之移动",
+  "A notebook holds at most {n} sources.": "一个笔记本最多 {n} 个来源。",
+  "Add {n} file|Add {n} files": {
+    "other": "添加 {n} 个文件"
+  },
+  "Ask is off. Turn it on in Settings ▸ Intelligence.": "Ask 已关闭。请在 设置 ▸ 智能 中开启。",
+  "Ask reads this notebook's pages. Add files to ask them too.": "Ask 会阅读此笔记本的页面。添加文件后也可向其提问。",
+  "Ask this notebook": "向此笔记本提问",
+  "Ask this notebook, and its sources": "向此笔记本及其来源提问",
+  "Asked:": "问题：",
+  "Attach": "附加",
+  "Attached": "已附加",
+  "Attached: kept in the notebook": "已附加：保存在笔记本中",
+  "Changed since it was added": "添加后已更改",
+  "Find a file": "查找文件",
+  "From Your files": "从“你的文件”",
+  "From page {n}.": "来自第 {n} 页。",
+  "From:": "来源：",
+  "Linked": "已链接",
+  "Linked: read where it is": "已链接：在原位置读取",
+  "Mark seen": "标为已查看",
+  "Not found on this computer": "在此电脑上找不到",
+  "Open where this came from": "打开出处",
+  "Put at the end of the page.": "已放在页面末尾。",
+  "Read where it is: no copy, notices changes": "原位读取：不复制，会提示更改",
+  "Remove {name} from the sources": "将 {name} 从来源中移除",
+  "Remove {name}? The copy kept in this notebook goes too.": "移除 {name}？笔记本中保存的副本也会删除。",
+  "Save to page": "保存到页面",
+  "That page is no longer in this notebook.": "该页面已不在此笔记本中。",
+  "This notebook and its sources don't say. Add a file that holds the answer, or ask in other words.": "此笔记本及其来源中没有相关内容。请添加含有答案的文件，或换个说法提问。",
+  "To a notebook": "放入笔记本",
+  "Your files has no folders yet. Add one there first.": "“你的文件”中还没有文件夹。请先添加一个。",
+  "{n} file attached.|{n} files attached.": {
+    "other": "已附加 {n} 个文件。"
+  },
+  "{n} file linked to {book}.|{n} files linked to {book}.": {
+    "other": "已将 {n} 个文件链接到 {book}。"
+  },
+  "{n} file linked.|{n} files linked.": {
+    "other": "已链接 {n} 个文件。"
+  },
+  "{n} source could not be read: {names}|{n} sources could not be read: {names}": {
+    "other": "有 {n} 个来源无法读取：{names}"
+  },
+  "Also from this sender": "同一发件方",
+  "Also from {who}": "同样来自 {who}",
+  "History": "历史",
+  "History and versions": "历史与版本",
+  "History of {name}": "{name} 的历史",
+  "Is a version": "是一个版本",
+  "No change in the words": "文字无变化",
+  "No other version found. Link one from the list below if PDFBrick missed it.": "未找到其他版本。如果 PDFBrick 漏掉了，可从下面的列表中关联。",
+  "Not a version": "不是版本",
+  "Numbers that changed": "变化的数字",
+  "Show it as a version of this document": "将其显示为此文档的一个版本",
+  "Taken out": "已删除",
+  "{name} is not a version of this": "{name} 不是它的版本",
+  "{n} version|{n} versions": {
+    "other": "{n} 个版本"
+  }
 }
