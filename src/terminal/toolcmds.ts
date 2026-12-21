@@ -200,7 +200,9 @@ export function registerToolCommands(def: Def, taken: (name: string) => boolean,
         const f = w ? await bytesOf(w, sh) : { name: controller.get(activeDoc(sh)!).name, bytes: controller.current(activeDoc(sh)!).bytes };
         const r = await C.checkPdf(f.bytes, want, renderer);
         if (r.some(x => !x.ok)) failed++;
-        io.out(json ? JSON.stringify({ file: f.name, passed: r.filter(x => x.ok).length, total: r.length, results: r }) + '\n' : C.report(f.name, r));
+        /* (verdict and level: a failed check is bad, so MindBot's planner stops there and says it) */
+        const pass = r.filter(x => x.ok).length;
+        io.out(json ? JSON.stringify({ file: f.name, passed: pass, total: r.length, results: r, verdict: pass === r.length ? `${f.name} passes all ${r.length} checks` : `${f.name} fails ${r.length - pass} of ${r.length} checks: ${r.filter(x => !x.ok).map(x => x.check).join(', ')}`, level: pass === r.length ? 'ok' : 'bad' }) + '\n' : C.report(f.name, r));
       } catch (e) {
         failed++; const why = e instanceof Error ? e.message : String(e);
         if (json) io.out(JSON.stringify({ file: w || null, passed: 0, total: 0, results: [], error: why }) + '\n'); else io.err(`${w || 'the file in view'}: ${why}\n`);
@@ -230,6 +232,20 @@ export function registerToolCommands(def: Def, taken: (name: string) => boolean,
     if (dry) { io.out(`dry run: it would make ${made.map(o => `${o.name} (${(o.bytes.length / 1024).toFixed(0)} KB)`).join(', ')}\n`); return failed.size ? 1 : 0; }
     await deliver(made, out, made.length > 1, io, sh);
     return failed.size ? 1 : 0;
+  });
+  def('order', 'order FILE 3,1,2,4-6 [-o WHERE]', 'Puts a PDF\'s pages in a new order, every page once (Organize pages, without its window): an open file changes (undo brings it back); a file in a folder gets a new file beside it.', async (a, io, sh) => {
+    const { out, rest } = split(a);
+    if (rest.length !== 2) throw new ShError('name a file and the new order, for example order /mnt/Docs/a.pdf 3,1,2');
+    const r = await resolve(rest[0], sh), [{ parsePages }, { reorder }] = await Promise.all([import('../app/form'), import('../core/ops')]);
+    const bytes = r.kind === 'doc' ? controller.current(r.id).bytes : r.bytes, n = r.kind === 'doc' ? controller.current(r.id).pageCount : (await (await import('pdf-lib')).PDFDocument.load(bytes, { ignoreEncryption: true, updateMetadata: false })).getPageCount();
+    let order: number[];
+    try { order = parsePages(rest[1], n, true); } catch (e) { throw new ShError((e as Error).message); }
+    if (order.length !== n || new Set(order).size !== n) throw new ShError(`the new order must name each of the ${n} pages once`);
+    if (r.kind === 'doc' && !out) { await controller.apply(r.id, reorder(order)); io.out(`put the pages of ${controller.get(r.id).name} in the new order (not saved yet: save, or undo)\n`); return 0; }
+    const name = r.kind === 'doc' ? controller.get(r.id).name : r.name;
+    const made = await reorder(order).run(bytes, new AbortController().signal);
+    await deliver([{ name: name.replace(/(\.pdf)?$/i, ' (reordered).pdf'), bytes: made }], out ?? (r.kind === 'mnt' ? r.at : undefined), false, io, sh);
+    return 0;
   });
   def('mount', 'mount [pick [--write]]', 'Lists the folders you granted, or (pick) grants one in Windows\' folder window. It shows as /mnt/NAME.', async (a, io) => {
     if (a[0] === 'pick') {

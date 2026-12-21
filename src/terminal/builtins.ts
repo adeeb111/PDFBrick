@@ -273,7 +273,7 @@ builtin('cd', 'cd folder', 'Goes into a folder (cd alone: home; cd -: back; /fil
 builtin(['ls', 'dir'], 'ls [-l] [-a] [-1] [folder…]', 'Lists a folder. /files holds the open files, ~ your own.', async (a, io, sh) => {
   // -1 (one per line) looks like a number to the flag reader, so it is taken here
   const one = a.some(x => /^-[al]*1[al]*$/.test(x)), { f, rest } = opts(a.map(x => (/^-[al]*1[al]*$/.test(x) ? x.replace('1', '') : x)).filter(x => x !== '-'));
-  if (one) f.set('1', '1');
+  if (one || io.piped) f.set('1', '1');
   const targets = rest.length ? rest : ['.'];
   let r = 0;
   for (const t of targets) {

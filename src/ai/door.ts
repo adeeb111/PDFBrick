@@ -38,6 +38,8 @@ async function make(): Promise<Door> {
     write: (folder, name, bytes) => invoke<string>('door_write', bytes, { headers: { 'x-folder': encodeURIComponent(folder), 'x-name': encodeURIComponent(name) } }),
   }, folders);
   const tools: DoorTool[] = T.agentTools(session, { level: () => mode, allow: said => allow(said) });
+  /* (the lines the person said yes to, for the planner's acts: each written once, then forgotten) */
+  const yes = new Set<string>();
   return createDoor({ name: 'pdfbrick', title: 'PDFBrick', version: __APP_VERSION__, access: () => { session.setFolders(folders); return mode; }, tools, timeoutMs: 16 * 60_000, offline: true,
     askDescription: 'Ask one question in plain words about the person\'s files ("when is invoice BW-7731 due", "total of the Brightwell invoices"). Use it for a question across files, or when you don\'t know which file. Returns the answer, then each source as file, page and quoted line; known: false when the files don\'t say; state "reading" while PDFBrick is still reading the folders (call status, try later).',
     instructions: n => T.instructions(n),
@@ -45,7 +47,8 @@ async function make(): Promise<Door> {
     status: async () => { const F = await import('../search/folders'), p = F.indexProgress(); return { ready: !p, reading: p ? { done: p.done, total: p.total } : null }; },
     files: o => T.filesForAgents(o),
     prompts: T.prompts, resources: T.resources(() => ({ mode, folders }), () => session),
-    confirm: (_tool, _args, said) => allow(said),
+    shell: T.agentShell(session, yes) as never,
+    confirm: async (_tool, _args, said) => { const ok = await allow(said); if (ok) { yes.add(said); if (yes.size > 20) yes.delete(yes.values().next().value!); } return ok; },
     heard: (tool, ok) => { if (!ok) return; lastAsked.unshift({ tool, at: Date.now() }); lastAsked.length = Math.min(lastAsked.length, 5); dispatchEvent(new CustomEvent('pdfbrick:door')); } });
 }
 

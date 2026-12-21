@@ -28,6 +28,10 @@ export function pdfbrickHost(remote: Remote, busy: () => boolean = () => false):
     memory: 'Memory',
     /* (a tool named in words, "open the redact tool": the page's own tool list, asked through the bridge) */
     findTools: async q => remote.tools(q),
+    /* (the Terminal, the one engine for PDFBrick's features: looks run from here, a change only on the person's
+       press of its run: offer, in the page: ask-shell.ts) */
+    run: async command => remote.run(command),
+    catalog: async () => remote.catalog() as never,
     /* (MindBot names no app since 1bd8187: PDFBrick gives its name and its own wording, docs/SDK.md) */
     name: 'PDFBrick',
     words: { hello: 'Hi. Ask me about your files, or tell me what to do with them.', nothingTold: 'Nothing yet. Tell me your name, something to remember, a date, or the words to use when a file is done.' },

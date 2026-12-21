@@ -1,1 +1,0 @@
-import{t as r}from"./chunk-74JMWIUI.js";import"./chunk-U4246UPI.js";import"./chunk-UAE4577C.js";import"./chunk-SBRLHIXV.js";async function i(o){return r(o).is.command||r(o).is.request}export{i as isOrder};

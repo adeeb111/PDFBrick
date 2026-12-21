@@ -10,6 +10,7 @@
 import type { Mounted } from './vfs';
 import type { Place, Places, Shell } from './sh';
 import { headlessShell, pdfPagesText } from './terminal';
+import { READ_AS_TEXT, officeText } from './filecmds';
 
 export interface Disk {
   /** the plain files directly in a folder chosen for agents */
@@ -52,7 +53,7 @@ export class AgentSession {
         const h = self.held.get(`${n}/${file}`); if (h) return { size: h.bytes.length, time: Date.now() };
         try { const f = (await disk.list(m.path)).find(x => x.name === file); return f ? { size: f.size, time: f.modified } : null; } catch { return null; }
       },
-      async text(n, file) { const m = named(n); if (!m) return null; try { const b = await self.read(m, file); return /\.pdf$/i.test(file) ? await pdfPagesText(b, `/mnt/${n}/${file}`) : new TextDecoder().decode(b); } catch { return null; } },
+      async text(n, file) { const m = named(n); if (!m) return null; try { const b = await self.read(m, file); return /\.pdf$/i.test(file) ? await pdfPagesText(b, `/mnt/${n}/${file}`) : READ_AS_TEXT.test(file) ? await officeText(file, b) : new TextDecoder().decode(b); } catch { return null; } },
       async bytes(n, file) { const m = named(n); if (!m) return null; try { return await self.read(m, file); } catch { return null; } },
       async write(n, file, text) { const m = named(n); if (!m) return null; return self.hold(m, file, new TextEncoder().encode(text)); },
       writable: n => !!named(n),
@@ -61,6 +62,8 @@ export class AgentSession {
       split: p => { const x = /^\/mnt\/([^/]+)(?:\/([^/]*))?$/.exec(p); const m = x ? named(x[1]) : null; return m ? { m, file: x![2] ?? '' } : null; },
       read: (m, file) => this.read(m, file),
       write: async (m, file, bytes) => this.hold(m, file, bytes),
+      mntOf: path => this.toMnt(path),
+      roots: () => this.places.map(p => p.path),
     };
     this.sh = headlessShell(mnt, places, this.about());
   }

@@ -1,4 +1,5 @@
 import type { Reply } from '../chat-types.js';
+import type { Shell } from '../host.js';
 export { pathKey, samePath, inFolder, inFolders } from '../paths.js';
 export type DoorAccess = 'off' | 'look' | 'act';
 /** A tool the app adds. `needs: 'act'` for one that changes anything (a file written, a setting moved). */
@@ -102,6 +103,11 @@ export interface DoorOptions {
      *  outside them, however the app's sources were made. */
     folders?: () => string[];
     tools?: DoorTool[];
+    /** The app's shell, the same hooks as Host.run and Host.catalog: with it the door has `investigate {goal, target?,
+     *  depth?}`, the tool planner (investigate.ts) over the app's own commands. Looks and traffic run (traffic within
+     *  the app's allowance: its refusal is passed on); each act waits for the person's yes on this PC (`confirm`, with
+     *  the exact command line), and in Look none runs. */
+    shell?: Shell;
     /** The person's yes for a tool that acts (shown by the app); no yes, nothing runs. Without it, acting is refused.
      *  `said`: what the call will do (the tool's describe, else its title and the files named). */
     confirm?: (tool: DoorTool, args: Record<string, unknown>, said: string) => Promise<boolean>;

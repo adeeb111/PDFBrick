@@ -36,6 +36,8 @@ export function remoteFrom(src: Sources, o: { hits?: Map<string, { k: number; pa
     size: async () => (await files()).length,
     facts: async () => { const ds = await files(); return ds.some(d => d.lazy) ? (await import('./facts')).factsOf(ds) : ds; },
     docs: async paths => (await import('./facts')).docsOf(await files(), paths),
+    run: async c => (await import('./ask-shell')).askRun(c, { looks: true }),
+    catalog: async () => (await import('./ask-shell')).askCatalog(),
     tools: async q => (await src.tools?.(q)) ?? [],
     packs: async () => (await src.packs?.()) ?? [],
     askApp: async q => {

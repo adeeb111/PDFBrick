@@ -32,6 +32,10 @@ export async function textFrom(path: string, bytes: Uint8Array): Promise<{ pages
   const units = await F.unitsOf(path, bytes, 20_000);
   return { pages: units.map((u, i) => ({ page: u.page ?? i + 1, text: `${u.where && !/^page \d+$/i.test(u.where) ? `## ${u.where}\n` : ''}${u.text}` })), total: units.length, pdf: false };
 }
+/** Files that are not text on disk but that the index reads (Word, Excel, PowerPoint, mail, books). */
+export const READ_AS_TEXT = /\.(docx|xlsx|xlsm|pptx|eml|epub|odt|ods|odp)$/i;
+/** Such a file's text, a page (or sheet, or slide) after another, a form feed between them, as cat shows a PDF. */
+export async function officeText(name: string, bytes: Uint8Array): Promise<string> { return (await textFrom(name, bytes)).pages.map(p => p.text.replace(/\s+$/, '') + '\n').join('\f'); }
 /** A line of a page that looks like a table row (cells two spaces or a tab apart) as a Markdown row. */
 const rowOf = (l: string) => { const cells = l.trim().split(/\s{2,}|\t/); return cells.length >= 3 ? `| ${cells.join(' | ')} |` : l; };
 
@@ -84,8 +88,85 @@ export function diffPages(a: string[], b: string[]): { page: number; gone: strin
   return out;
 }
 
+/** The files of the index (the folders Ask reads), newest first, by words in their names and by type: `search`, and
+ *  an agent's list_files (the door keeps those to the agents' folders). */
+export async function indexedFiles(o: { words?: string; type?: string; limit: number }): Promise<{ name: string; path: string; type: string; size?: number; modified?: number; pages?: number; text?: boolean }[]> {
+  const F = await import('../search/folders'), words = (o.words ?? '').toLowerCase().split(/\s+/).filter(Boolean);
+  return (await F.indexed())
+    .filter(e => (!o.type || ext(e.path) === o.type) && words.every(w => e.name.toLowerCase().includes(w)))
+    .sort((a, b) => (b.modified ?? 0) - (a.modified ?? 0))
+    .slice(0, o.limit * 4)
+    .map(e => { const x = e as unknown as { pages?: number; units?: { text: string }[] }; return { name: e.name, path: e.path.replace(/^\\\\\?\\UNC\\/i, '\\\\').replace(/^\\\\\?\\/, ''), type: ext(e.path), size: e.size, modified: e.modified, ...(x.pages ? { pages: x.pages } : {}), ...(x.units ? { text: x.units.some(u => u.text.trim()) } : {}) }; });
+}
+
 const MAX = 200_000;
+/** The words and the file named by them, for a command that reads one file and may take --json. */
+async function oneFile(a: string[], sh: Shell, usage: string) {
+  const json = a.includes('--json'), opt = new Map<string, string>(), w: string[] = [];
+  for (let i = 0; i < a.length; i++) { const m = /^--([a-z]+)(?:=(.*))?$/.exec(a[i]); if (m && m[1] !== 'json') opt.set(m[1], m[2] ?? a[++i] ?? ''); else if (a[i] !== '--json') w.push(a[i]); }
+  if (w.length !== 1) throw new ShError(`name one file: ${usage}`);
+  return { json, opt, ...(await bytesAt(sh, w[0])) };
+}
+const kb = (n: number) => (n >= 1048576 ? `${(n / 1048576).toFixed(1)} MB` : `${Math.max(1, Math.round(n / 1024))} KB`);
+
 export function registerFileCommands(def: Def) {
+  /* Inspect's checks, as commands: each runs the engine its view runs, on the file's bytes */
+  def('preflight', 'preflight FILE [--profile print|archive|screen] [--json]', 'Inspect\'s Preflight: whether a PDF is ready to print, archive or show on screen; each check ok, info, warn or fail, with its pages (exit 1 when one fails).', async (a, io, sh) => {
+    const f = await oneFile(a, sh, 'preflight /mnt/Docs/a.pdf --profile print'), profile = (f.opt.get('profile') ?? 'print') as 'print' | 'archive' | 'screen';
+    if (!['print', 'archive', 'screen'].includes(profile)) throw new ShError('--profile is print, archive or screen');
+    const r = await (await import('../inspect/preflight')).preflight(f.bytes, profile), failed = r.checks.some(c => c.level === 'fail');
+    const bad = r.checks.filter(c => c.level === 'fail');
+    io.out(f.json ? JSON.stringify({ file: f.path, profile, ...r, verdict: bad.length ? `${base(f.path)} is not ready for ${profile}: ${bad.map(c => c.id).join(', ')}` : `${base(f.path)} is ready for ${profile}`, level: bad.length ? 'bad' : 'ok' }) + '\n' : `${base(f.path)}: ${r.pages} pages, for ${profile}\n${r.checks.map(c => `  ${c.level.padEnd(5)} ${c.id}${c.pages.length ? ` (pages ${c.pages.slice(0, 12).join(', ')}${c.pages.length > 12 ? '…' : ''})` : ''}`).join('\n')}\n`);
+    return failed ? 1 : 0;
+  });
+  def('fonts', 'fonts FILE [--json]', 'The fonts a PDF uses: whether each is embedded, a subset or one of the standard 14 (a font not embedded shows as a stand-in elsewhere).', async (a, io, sh) => {
+    const f = await oneFile(a, sh, 'fonts /mnt/Docs/a.pdf'), m = await (await import('../inspect/font-doctor')).fontsOf(f.bytes);
+    const list = [...m].map(([name, x]) => ({ name, ...x }));
+    io.out(f.json ? list.map(x => JSON.stringify(x)).join('\n') + (list.length ? '\n' : '') : list.length ? list.map(x => `  ${x.name.padEnd(32)}${x.kind}${x.embedded ? (x.subset ? ', embedded (subset)' : ', embedded') : x.standard ? ', standard 14' : ', NOT embedded'}`).join('\n') + '\n' : 'no fonts: the pages have no text (scans or pictures)\n');
+    return 0;
+  });
+  def('size', 'size FILE [--json]', 'What takes the room in a PDF: pictures, fonts, page content, forms, attachments, earlier versions… and the biggest pictures with what Compress would save.', async (a, io, sh) => {
+    const f = await oneFile(a, sh, 'size /mnt/Docs/a.pdf'), r = await (await import('../inspect/size')).sizeOfFile(f.bytes);
+    if (f.json) { io.out(JSON.stringify({ file: f.path, ...r }) + '\n'); return 0; }
+    io.out(`${base(f.path)}: ${kb(r.total)}${r.locked ? ' (locked: measured, not changed)' : ''}\n${Object.entries(r.parts).filter(([, n]) => n > 0).sort((x, y) => y[1] - x[1]).map(([k, n]) => `  ${k.padEnd(12)}${kb(n).padStart(9)}`).join('\n')}\n${r.pictures.slice(0, 5).map(p => `  picture ${p.w}×${p.h} ${kb(p.bytes)} on page ${p.pages.join(', ')}${p.saves ? `, Compress saves about ${kb(p.saves)}` : ''}`).join('\n')}${r.pictures.length ? '\n' : ''}`);
+    return 0;
+  });
+  def('detective', 'detective FILE [--json]', 'Inspect\'s Detective: what a PDF hides or does (scripts, links, hidden text, attachments, earlier versions, metadata), each finding with its level.', async (a, io, sh) => {
+    const f = await oneFile(a, sh, 'detective /mnt/Docs/a.pdf');
+    const { renderer } = await import('../app/state'), r = await (await import('../inspect/detective')).investigate(f.bytes, renderer);
+    io.out(f.json ? JSON.stringify({ file: f.path, sections: r }) + '\n' : r.map(x => `${x.title}\n${x.findings.map(g => `  ${g.level.padEnd(5)} ${g.title}${g.detail ? `: ${g.detail}` : ''}`).join('\n') || '  nothing found'}`).join('\n') + '\n');
+    return 0;
+  });
+  def('search', 'search [WORDS…] [--type pdf] [--limit N] [--json]', 'Finds files in the folders Ask reads (the index), by words in their names, newest first; with no words, the newest (--json: one line each: name, path, type, size, modified, pages).', async (a, io, sh) => {
+    const json = a.includes('--json'), words: string[] = [], opt = new Map<string, string>();
+    for (let i = 0; i < a.length; i++) { const m = /^--(type|limit)(?:=(.*))?$/.exec(a[i]); if (m) opt.set(m[1], m[2] ?? a[++i] ?? ''); else if (a[i] !== '--json') words.push(a[i]); }
+    const limit = Math.min(500, Math.max(1, Number(opt.get('limit')) || 50));
+    let list = await indexedFiles({ words: words.join(' '), type: opt.get('type')?.replace(/^\./, '').toLowerCase(), limit });
+    /* (a shell with no window sees only its own folders, by their /mnt names) */
+    if (sh.places) list = list.flatMap(f => { const m = sh.places!.mntOf?.(f.path); return m ? [{ ...f, path: m }] : []; });
+    list = list.slice(0, limit);
+    for (const f of list) io.out(json ? JSON.stringify(f) + '\n' : `${f.path}${f.pages ? `  (${f.pages} page${f.pages === 1 ? '' : 's'})` : ''}\n`);
+    if (!list.length && !json) io.err('no file found (the index holds the folders Ask reads; status says whether it is still reading)\n');
+    return list.length ? 0 : 1;
+  });
+  def('ask', 'ask "QUESTION" [--json]', 'Asks MindBot (Ask) in plain words about the files in the folders Ask reads (a shell with no window: only its own folders): the answer, then each source as file, page and quoted line; known false when the files don\'t say.', async (a, io, sh) => {
+    const json = a.includes('--json'), q = a.filter(x => x !== '--json').join(' ').trim();
+    if (!q) throw new ShError('write the question, for example ask "when is invoice 7731 due"');
+    if (q.length > 1000) throw new ShError('the question is too long (1,000 characters at most)');
+    const folders = sh.places ? sh.places.roots?.() ?? [] : (await (await import('../search/folders')).indexFolders()).folders;
+    const [{ agentAsk }, { askResult }] = await Promise.all([import('../agent/chat-ui'), import('mindbot/door')]);
+    const r = askResult(await agentAsk(q, folders) as never);
+    io.out(json ? JSON.stringify(r.data) + '\n' : `${r.text}\n`);
+    return 0;
+  });
+  def('status', 'status [--json]', 'Whether the index of the folders Ask reads is ready or still reading (and how far), and how many files it holds.', async (a, io, sh) => {
+    const F = await import('../search/folders'), p = F.indexProgress();
+    let files = await F.indexed();
+    if (sh.places) files = files.filter(f => sh.places!.mntOf?.(f.path));
+    const s = { ready: !p, reading: p ? { done: p.done, total: p.total } : null, files: files.length };
+    io.out(a.includes('--json') ? JSON.stringify(s) + '\n' : `${s.ready ? 'ready' : `still reading: ${p!.done} of ${p!.total}`}; ${s.files} file${s.files === 1 ? '' : 's'} in the index\n`);
+    return 0;
+  });
   def('compare', 'compare OLD NEW [--json]', 'What differs between two files\' text, page by page: lines only in the first (-) and only in the second (+); the exit code is 1 when they differ (--json: same, pages with gone and added).', async (a, io, sh) => {
     const json = a.includes('--json'), w = a.filter(x => x !== '--json');
     if (w.length !== 2) throw new ShError('name two files, for example compare /mnt/Docs/v1.pdf /mnt/Docs/v2.pdf');

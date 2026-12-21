@@ -1,3 +1,4 @@
+import type { Shell } from '../host';
 import type { Doc, MindBot, Offer, Reply } from '../index.js';
 import { DEFAULT_SETTINGS, PermissionDeniedError, RuntimePermissionGuard, type MindBotSettings, type RuntimePermission } from './permissions.js';
 export { DEFAULT_SETTINGS, PermissionDeniedError, RuntimePermissionGuard, type MindBotSettings, type RuntimePermission, };
@@ -101,6 +102,9 @@ export declare function executeAskMode(input: {
     isOrder?: (text: string) => boolean | Promise<boolean>;
     /** Do found nothing: the app's tools closest to the message, shown as buttons that open them. */
     closestTools?: (text: string) => Offer[] | Promise<Offer[]>;
+    /** The app's shell (Host.run and Host.catalog): Do plans the order with its commands (investigate.ts), and `act` is
+     *  not asked. */
+    shell?: Shell | null;
 }): Promise<AskExecutionResult>;
 /** Tracks approved action executions with strict duplicate prevention, real outcomes, and AbortSignal cancellation. */
 export declare class ActionExecutionController {

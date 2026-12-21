@@ -15,11 +15,12 @@ import { parseSed, regexMatches, commonStart } from './parse';
 import { replaceInPage } from '../text/replace';
 import { Shell, BUILTINS, ShError, shellEscape, shellUnescape, type Io, type AppCmd, type Places } from './sh';
 import './builtins';
+import './basics';
 import { Folders, type OpenFiles, type Mounted } from './vfs';
-import { mounts, mountNamed, listMount, readMount, writeMount } from './mounts';
+import { mounts, mountNamed, listMount, readMount, writeMount, splitMount } from './mounts';
 import { registerToolCommands, flagsFor } from './toolcmds';
 import { registerAppCommands } from './appcmds';
-import { registerFileCommands } from './filecmds';
+import { registerFileCommands, READ_AS_TEXT, officeText } from './filecmds';
 import { pageTextRead } from '../text/page-text';
 
 const HKEY = 'pdfbrick.terminal.history', FKEY = 'pdfbrick.terminal.home', LKEY = 'pdfbrick.terminal.layout';
@@ -89,7 +90,7 @@ const mounted: Mounted = {
   names: () => mounts().map(m => m.name),
   async files(name) { const m = mountNamed(name); if (!m) return null; try { return (await listMount(m)).map(f => f.name); } catch { return null; } },
   async stat(name, file) { const m = mountNamed(name); if (!m) return null; try { const f = (await listMount(m)).find(x => x.name === file); return f ? { size: f.size, time: f.modified } : null; } catch { return null; } },
-  async text(name, file) { const m = mountNamed(name); if (!m) return null; try { const b = await readMount(m, file); return /\.pdf$/i.test(file) ? await pdfText(b, `/mnt/${name}/${file}`) : new TextDecoder().decode(b); } catch { return null; } },
+  async text(name, file) { const m = mountNamed(name); if (!m) return null; try { const b = await readMount(m, file); return /\.pdf$/i.test(file) ? await pdfText(b, `/mnt/${name}/${file}`) : READ_AS_TEXT.test(file) ? await officeText(file, b) : new TextDecoder().decode(b); } catch { return null; } },
   async bytes(name, file) { const m = mountNamed(name); if (!m) return null; try { return await readMount(m, file); } catch { return null; } },
   async write(name, file, text) {
     const m = mountNamed(name); if (!m) return null;
@@ -130,7 +131,12 @@ const app: Record<string, Cmd> = {};
 const def = (name: string, usage: string, help: string, cmd: AppCmd, window?: boolean) => { app[name] = { cmd, usage, help, ...(window ? { window } : {}) }; };
 const inWindow = (name: string, usage: string, help: string, cmd: AppCmd) => def(name, usage, help, cmd, true);
 
-inWindow('open', 'open [name]', 'Shows an open file, or chooses files to open.', async (a, io, sh) => {
+inWindow('open', 'open [name | /mnt/FOLDER/file] [--page N]', 'Shows an open file, opens a file from a mounted folder (at a page), or chooses files to open.', async (a, io, sh) => {
+  const pg = a.findIndex(x => x === '--page' || x.startsWith('--page=')), page = pg < 0 ? undefined : Number(a[pg].includes('=') ? a[pg].slice(7) : a[pg + 1]);
+  if (pg >= 0) { if (!Number.isInteger(page) || page! < 1) throw new ShError('--page takes a page number'); a = a.filter((_, i) => i !== pg && (a[pg].includes('=') || i !== pg + 1)); }
+  const m = a[0] ? splitMount(sh.path(a[0])) : null;
+  /* (a file in a mounted folder opens as a file from the PC does, at its page) */
+  if (m?.file) { await (await import('../search/folders')).openIndexed(`${m.m.path.replace(/[\\/]+$/, '')}\\${m.file}`, page); io.out(`opened ${m.file}${page ? ` at page ${page}` : ''}\n`); return 0; }
   if (!a.length) { const { openFiles: pick } = await import('../app/actions'); await pick(); return 0; }
   const [id] = docsNamed(a, sh); const { switchDoc } = await import('../app/actions'); switchDoc(id); io.out(`showing ${controller.get(id).name}\n`); return 0;
 });
@@ -227,9 +233,49 @@ inWindow('tool', 'tool name', 'Opens any tool, for example tool compress.', asyn
   const [t] = findTools(a.join(' ')); if (!t) throw new ShError('no tool by that name; try part of it, for example tool ocr');
   io.out(`opening ${t.label}…\n`); const { runTool } = await import('../app/actions'); await runTool(t.id); return 0;
 });
-inWindow('go', 'go home|edit|draw|tools|inspect', 'Switches to a workspace.', async a => {
+inWindow('index', 'index [add documents|downloads|desktop|pick | remove FOLDER | recheck | forget] [--json]', 'The folders Ask, Your files and search read, how many files each holds and when they were last read; add, remove, recheck or forget (the index only: no file is touched).', async (a, io) => {
+  const F = await import('../search/folders'), json = a.includes('--json'), w = a.filter(x => x !== '--json');
+  if (w[0] === 'add') { const got = await F.addFolders(w.slice(1).length ? w.slice(1) : ['pick']); io.out(got.length ? `added ${got.join(', ')} (it is read now)\n` : 'nothing added\n'); if (got.length) void F.refreshIndex(); return got.length ? 0 : 1; }
+  if (w[0] === 'remove') { if (!w[1]) throw new ShError('say which folder: index lists them'); const { folders } = await F.indexFolders(), hit = folders.find(f => f.toLowerCase() === w.slice(1).join(' ').toLowerCase()); if (!hit) throw new ShError(`${w.slice(1).join(' ')} is not one of the folders (index lists them)`); await F.removeFolder(hit); io.out(`removed ${hit} from the index (its files are not touched)\n`); return 0; }
+  if (w[0] === 'recheck') { void F.refreshIndex(); io.out('reading the folders again (status says how far)\n'); return 0; }
+  if (w[0] === 'forget') { await F.forgetIndex(); io.out('the index is forgotten; the folders are read again from the start\n'); void F.refreshIndex(); return 0; }
+  if (w.length) throw new ShError('index, index add documents|downloads|desktop|pick, index remove FOLDER, index recheck or index forget');
+  const [{ folders, when }, files] = await Promise.all([F.indexFolders(), F.indexed()]);
+  const rows = folders.map(f => ({ folder: f, files: files.filter(x => x.folder === f).length }));
+  io.out(json ? JSON.stringify({ folders: rows, read: when || null, reading: F.indexProgress() }) + '\n' : `${rows.map(r => `  ${r.folder}  (${r.files} file${r.files === 1 ? '' : 's'})`).join('\n') || '  no folders yet: index add documents'}\n${when ? `last read ${new Date(when).toLocaleString()}` : 'not read yet'}\n`);
+  return 0;
+});
+/* the settings the shell may change: how the app looks and works. Agentic AI (its access and folders) is not among them
+   (an agent must never open its own door), nor Intelligence (a provider would send text off this PC): Settings only. */
+const CONFIG = ['theme', 'accent', 'density', 'textSize', 'motion', 'pageBackground', 'touch', 'explorerMenu', 'lang', 'openPdf', 'suggestions', 'undoMemory', 'packNetwork', 'packDev', 'packOffice', 'packFinance', 'packMaps', 'packResearch', 'packMedia'] as const;
+export async function configChoices(): Promise<Record<string, string[]>> {
+  const S = await import('../ui/settings');
+  return Object.fromEntries(CONFIG.map(k => [k, (S.ALLOWED[k] ?? (k === 'lang' ? ['auto', 'en', 'fr', 'es', 'ar', 'bn', 'zh'] : ['on', 'off'])).map(String)]));
+}
+inWindow('config', 'config [get [NAME] | set NAME VALUE] [--json]', 'PDFBrick\'s settings (how it looks and works): config lists them with their values and choices, config set theme dark changes one. Agentic AI and Intelligence are changed only in Settings.', async (a, io) => {
+  const S = await import('../ui/settings'), json = a.includes('--json'), w = a.filter(x => x !== '--json'), choices = await configChoices();
+  const now = state.prefs as unknown as Record<string, unknown>;
+  const find = (n: string) => CONFIG.find(k => k.toLowerCase() === n.toLowerCase().replace(/[-_ ]/g, ''));
+  if (w[0] === 'set') {
+    const n = w[1] ?? '', k = find(n);
+    if (!k) { if (/agent|door|mcp|ai|intelligence|provider|model|key/i.test(n)) throw new ShError(`${n} is changed only by the person, in Settings (an agent's door or a provider is never opened from a command)`); throw new ShError(`no setting ${n}: config lists them`); }
+    const raw = w.slice(2).join(' '), v = k === 'textSize' ? Number(raw) : raw;
+    if (!choices[k].includes(String(v))) throw new ShError(`${k} is one of ${choices[k].join(', ')}`);
+    const next = S.cleanPrefs({ ...now, [k]: v });
+    state.prefs = next; S.applyPrefs(next); S.savePrefs(next); refresh('workspace');
+    io.out(json ? JSON.stringify({ name: k, value: v }) + '\n' : `${k} is ${v} now\n`);
+    return 0;
+  }
+  const list = (w[0] === 'get' && w[1] ? [find(w[1])].filter(Boolean) as string[] : [...CONFIG]);
+  if (!list.length) throw new ShError(`no setting ${w[1]}: config lists them`);
+  if (w.length && w[0] !== 'get') throw new ShError('config, config get NAME or config set NAME VALUE');
+  io.out(json ? list.map(k => JSON.stringify({ name: k, value: now[k], choices: choices[k] })).join('\n') + '\n' : list.map(k => `  ${k.padEnd(16)}${String(now[k]).padEnd(14)}${choices[k].join(' | ')}`).join('\n') + '\n');
+  return 0;
+});
+const WORKSPACES: (typeof state.workspace)[] = ['home', 'edit', 'draw', 'tools', 'inspect', 'research', 'publish', 'database', 'settings'];
+inWindow('go', `go ${WORKSPACES.join('|')}`, 'Switches to a workspace.', async a => {
   const ws = a[0] as typeof state.workspace;
-  if (!['home', 'edit', 'draw', 'tools', 'inspect'].includes(ws)) throw new ShError('choose home, edit, draw, tools or inspect');
+  if (!WORKSPACES.includes(ws)) throw new ShError(`choose ${WORKSPACES.join(', ')}`);
   state.workspace = ws; refresh('chrome', 'workspace', 'doc'); return 0;
 });
 inWindow('story', 'story', 'Opens Story.', async () => { (await import('../story/editor')).openStory(); return 0; });
@@ -605,4 +651,50 @@ export async function runLine(line: string): Promise<{ code: number; out: string
   /* (a line run from Ask is kept in the Terminal's history too, so it can be run again there) */
   history.push(masked(line)); try { localStorage.setItem(HKEY, JSON.stringify(history.slice(-500))); } catch { /* not kept */ }
   return { code, out: out.replace(/\x1bc/g, '').replace(/\f/g, '\n'), err };
+}
+
+/** One command of the shell as data, MindBot's ShellTool (Host.catalog, the door's shell): what Ask's Do and Auto, and
+ *  an agent's investigate, plan with. */
+export interface CatalogEntry { name: string; group?: string; what: string; inputs?: { name: string; type: 'text' | 'number' | 'bool' | 'file' | 'files' | 'folder' | 'choice'; required?: boolean; positional?: boolean; choices?: string[]; what?: string }[]; needs: 'look' | 'traffic' | 'act'; time_s?: number; outputs?: string[]; related?: string[] }
+/* the Terminal's own commands that are features (not the text tools, not the editor's keys), and what each needs */
+const FEATURES: Record<string, 'look' | 'act'> = { info: 'look', pages: 'look', text: 'look', compare: 'look', check: 'look', search: 'look', status: 'look', ask: 'look', preflight: 'look', fonts: 'look', size: 'look', detective: 'look', order: 'act', open: 'look', go: 'look', inspect: 'look', draw: 'look', studio: 'look', new: 'act', present: 'look', index: 'act', config: 'act', save: 'act', undo: 'act', redo: 'act' };
+/** A usage line read as inputs: --name value (a choice when it lists a|b), --flag (bool), FILE / FILES… / words. */
+function inputsOf(usage: string): NonNullable<CatalogEntry['inputs']> {
+  const out: NonNullable<CatalogEntry['inputs']> = [], words = usage.split(/\s+/).slice(1);
+  for (let i = 0; i < words.length; i++) {
+    const w = words[i].replace(/^\[|\]$/g, ''), opt = /^--([a-z][\w-]*)(?:=(.+))?$/.exec(w);
+    if (opt) {
+      if (opt[1] === 'json') continue;
+      const v = opt[2] ?? (words[i + 1] && !words[i + 1].startsWith('[') && !words[i + 1].startsWith('-') ? words[++i].replace(/\]$/, '') : '');
+      out.push(v.includes('|') ? { name: opt[1], type: 'choice', choices: v.split('|') } : { name: opt[1], type: !v ? 'bool' : /^N$|^\d/.test(v) ? 'number' : 'text' });
+      continue;
+    }
+    if (w.includes('|') && !w.startsWith('-')) { out.push({ name: 'what', type: 'choice', positional: true, required: !words[i].startsWith('['), choices: w.split('|').filter(x => /^[a-z][\w-]*$/.test(x)) }); continue; }
+    const req = !words[i].startsWith('[');
+    if (/^(FILES|files)…$/.test(w)) out.push({ name: 'files', type: 'files', positional: true, required: req });
+    else if (/^(FILE|file|OLD|NEW|PATH)$/i.test(w)) out.push({ name: w.toLowerCase(), type: 'file', positional: true, required: req });
+    else if (/^"?(QUESTION|WORDS…|words…)"?$/.test(w)) out.push({ name: w.replace(/[^A-Za-z]/g, '').toLowerCase(), type: 'text', positional: true, required: req });
+  }
+  return out;
+}
+/** The shell's features as data, one list for Ask and the agents: every tool (toolCatalog, with its settings) and the
+ *  Terminal's own feature commands. `window`: the person's Terminal (with its window commands); else an agent's. */
+export async function shellCatalog(o: { window: boolean }): Promise<CatalogEntry[]> {
+  const { toolCatalog } = await import('./toolcmds'), choices = o.window ? await configChoices() : {};
+  const tools = (await toolCatalog()) as { id: string; label: string; group?: string; what?: string; needs: string; output?: string[]; settings: { flag: string; label: string; kind: string; choices?: { value: string }[] }[] }[];
+  const out: CatalogEntry[] = [];
+  for (const x of tools) {
+    if (x.needs === 'window' && !o.window) continue;
+    out.push({ name: x.id, group: x.group, what: `${x.label}: ${x.what ?? ''}`.trim(), needs: x.needs === 'look' ? 'look' : 'act', outputs: x.output,
+      inputs: [{ name: 'files', type: 'files', positional: true, required: true }, ...x.settings.map(s => ({ name: s.flag.replace(/^--/, ''), what: s.label, ...(s.choices?.length ? { type: 'choice' as const, choices: s.choices.map(c => c.value).filter(Boolean) } : { type: s.kind === 'check' ? 'bool' as const : s.kind === 'number' ? 'number' as const : 'text' as const }) }))] });
+  }
+  for (const [name, needs] of Object.entries(FEATURES)) {
+    const c = app[name];
+    if (!c || (c.window && !o.window) || out.some(x => x.name === name)) continue;
+    const inputs = inputsOf(c.usage);
+    /* (config's choices, one a setting: "turn on dark mode" plans config set theme dark) */
+    if (name === 'config') inputs.splice(0, inputs.length, { name: 'what', type: 'choice', positional: true, required: true, choices: ['set'] }, { name: 'name', type: 'choice', positional: true, required: true, choices: Object.keys(choices) }, { name: 'value', type: 'text', positional: true, required: true, choices: Object.entries(choices).map(([k, v]) => `${k}=${v.join('|')}`) });
+    out.push({ name, group: 'shell', what: c.help, needs, inputs, ...(c.usage.includes('--json') ? { outputs: ['data'] } : {}) });
+  }
+  return out;
 }

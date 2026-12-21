@@ -8,7 +8,6 @@ import type { DoorTool, DoorPrompt, DoorResources, DoorFile } from 'mindbot/door
 import type { AgentSession, Ran } from '../terminal/agent';
 
 const base = (p: string) => p.split(/[\\/]/).pop() ?? p;
-const ext = (p: string) => (/\.([a-z0-9]+)$/i.exec(p)?.[1] ?? '').toLowerCase();
 /** A setting that is a password or a key: never shown in what the person is asked. */
 export const secret = (k: string) => /pass|pw$|^user$|^owner$|secret|pin|key/i.test(k);
 
@@ -32,6 +31,19 @@ export function agentTools(s: AgentSession, ctx: DoorCtx): DoorTool[] {
   /** Writes what a run held back (the person said yes to it): the full paths written. */
   const commit = async (r: Ran) => { if (!r.held.length) return r; const wrote = await s.commit(); return { ...r, out: `${r.out}${r.out.endsWith('\n') || !r.out ? '' : '\n'}wrote: ${wrote.join('; ')}\n`, data: r.data, wrote }; };
 
+  /** A run whose writes were held: nothing held is a look; else, as a whole, an act: refused in Look, or written
+   *  after the person's yes to what was asked and the files it makes (a no, or Look, writes nothing). */
+  const staged = async (r: Ran, asked: string) => {
+    if (!r.held.length) return said(r);
+    const files = r.held.map(base).join(', ');
+    if (ctx.level() !== 'act') { s.discard(); const x = said(r, `\n[nothing was written: it would write ${files}, and PDFBrick is open to agents for looking only. The person can allow acting in Settings, Agentic AI.]`); return { ...x, ok: false, data: { ...x.data, held: r.held } }; }
+    if (!(await ctx.allow(`${asked}\nIt writes ${files}`))) { s.discard(); const x = said(r, `\n[the person did not allow it, so nothing was written (${files}). Don't retry unless they ask.]`); return { ...x, ok: false, data: { ...x.data, held: r.held } }; }
+    const c = await commit(r), x = said(c);
+    return { ...x, data: { ...x.data, wrote: (c as { wrote?: string[] }).wrote ?? [] } };
+  };
+  /** Refused at once in Look, before anything runs (a tool that writes). */
+  const lookOnly = () => (ctx.level() !== 'act' ? { text: 'This writes new files, and PDFBrick is open to AI agents for looking only. The person can allow acting in Settings, Agentic AI.', ok: false } : null);
+
   const shell: DoorTool = {
     name: 'shell', title: "PDFBrick's shell", needs: 'look', description: SHELL_ABOUT,
     input: { type: 'object', properties: { command: { type: 'string', description: 'A line or a script (several lines), as typed in a shell' }, timeout_s: { type: 'integer', minimum: 1, maximum: 900, description: 'Most seconds it may run (120 unless said)' } }, required: ['command'], additionalProperties: false },
@@ -40,14 +52,7 @@ export function agentTools(s: AgentSession, ctx: DoorCtx): DoorTool[] {
     run: async (a, signal) => {
       const command = String(a.command ?? '');
       if (!command.trim()) return { text: 'command is needed', ok: false };
-      const r = await s.run(command, { timeoutS: Number(a.timeout_s) || undefined, signal });
-      if (!r.held.length) return said(r);
-      /* (it would write in the folders: an act, as a whole, the exact command shown for the person's yes) */
-      const files = r.held.map(base).join(', ');
-      if (ctx.level() !== 'act') { s.discard(); const x = said(r, `\n[nothing was written: it would write ${files}, and PDFBrick is open to agents for looking only. The person can allow acting in Settings, Agentic AI.]`); return { ...x, ok: false, data: { ...x.data, held: r.held } }; }
-      if (!(await ctx.allow(`${shell.describe!(a)}\nIt writes ${files}`))) { s.discard(); const x = said(r, `\n[the person did not allow it, so nothing was written (${files}). Don't retry unless they ask.]`); return { ...x, ok: false, data: { ...x.data, held: r.held } }; }
-      const c = await commit(r), x = said(c);
-      return { ...x, data: { ...x.data, wrote: (c as { wrote?: string[] }).wrote ?? [] } };
+      return staged(await s.run(command, { timeoutS: Number(a.timeout_s) || undefined, signal }), shell.describe!(a));
     },
   };
 
@@ -99,32 +104,34 @@ export function agentTools(s: AgentSession, ctx: DoorCtx): DoorTool[] {
     return `${String(a.tool ?? 'a tool')}${set.length ? ` (${set.join(', ')})` : ''}: ${files}${a.output ? `, into ${base(String(a.output))}` : ', a new file beside it'}`;
   };
   const runTool: DoorTool = {
-    name: 'run_tool', title: 'Run a PDFBrick tool', needs: 'act',
+    name: 'run_tool', title: 'Run a PDFBrick tool', needs: 'look',
     description: "Runs one PDFBrick tool on files and writes NEW files, never over one (beside the first input, or at output). Waits for the person's yes in PDFBrick; a no means nothing was written: don't retry. files: the inputs (merge, overlay, collate: in the order to join). settings: as tool_settings gives them; a password goes there too (it is never on a command line: no program is started). The shell's run TOOL … --json.",
     input: { type: 'object', properties: { tool: { type: 'string' }, files: { type: 'array', items: { type: 'string' } }, settings: { type: 'object', additionalProperties: { type: ['string', 'number', 'boolean'] } }, with: { type: 'array', items: { type: 'string' } }, output: { type: 'string', description: 'A new file name or a folder, in the agents\' folders (optional)' }, confirm: { type: 'boolean', description: 'Answer yes when the tool asks before it acts. Only with the person\'s agreement.' } }, required: ['tool', 'files'], additionalProperties: false },
     describe: a => sayRun(a),
     run: async a => {
+      const no = lookOnly(); if (no) return no;
       const files = (Array.isArray(a.files) ? a.files : []).map(f => mnt(f));
       const tool = String(a.tool ?? '');
       /* (a tool that joins files takes the first and the others with it, in the order given) */
       const [ins, withs] = ['merge', 'overlay', 'collate'].includes(tool) && files.length > 1 && !Array.isArray(a.with) ? [files.slice(0, 1), files.slice(1)] : [files, (Array.isArray(a.with) ? a.with : []).map(w => mnt(w, 'with'))];
       const set = a.settings && typeof a.settings === 'object' ? Object.entries(a.settings as Record<string, unknown>).map(([k, v]) => `--${k.replace(/^-+/, '')}=${String(v)}`) : [];
       const out = typeof a.output === 'string' && a.output ? (s.toMnt(a.output) ?? mnt(a.output, 'output')) : '';
-      const r = await commit(await s.call(['run', tool, ...ins, ...withs.flatMap(w => ['--with', w]), ...set, ...(out ? ['-o', out] : []), ...(a.confirm === true ? ['--yes'] : []), '--json']));
-      return { ...said(r), data: { results: Array.isArray(r.data) ? r.data : r.data ? [r.data] : [], wrote: (r as { wrote?: string[] }).wrote ?? [] } };
+      /* (it runs first, its files held: a mistake is said before any yes; the yes names the files it makes) */
+      const r = await s.call(['run', tool, ...ins, ...withs.flatMap(w => ['--with', w]), ...set, ...(out ? ['-o', out] : []), ...(a.confirm === true ? ['--yes'] : []), '--json']), x = await staged(r, `Run ${sayRun(a)}`);
+      return { ...x, data: { ...x.data, results: Array.isArray(r.data) ? r.data : r.data ? [r.data] : [] } };
     },
   };
   const runFlow: DoorTool = {
-    name: 'run_flow', title: 'Run several steps', needs: 'act',
+    name: 'run_flow', title: 'Run several steps', needs: 'look',
     description: "Runs several steps on files in one go (for example ocr, then compress, then protect), as Workflow Studio does, with one yes. flow: the steps as JSON, the shape Workflow Studio's Export as script writes. Writes new files only. The shell's flow.",
     input: { type: 'object', properties: { files: { type: 'array', items: { type: 'string' } }, flow: { type: ['object', 'string'] }, output: { type: 'string', description: 'A folder for the results (optional)' } }, required: ['files', 'flow'], additionalProperties: false },
     describe: a => `Run several steps on ${Array.isArray(a.files) ? a.files.map(x => base(String(x))).slice(0, 3).join(', ') : ''}`,
     run: async a => {
+      const no = lookOnly(); if (no) return no;
       const files = (Array.isArray(a.files) ? a.files : []).map(f => mnt(f));
       const text = typeof a.flow === 'string' ? a.flow : JSON.stringify(a.flow ?? null);
       if (!(await s.sh.fs.write('/home/agent.flow.json', text))) throw new Error('the flow could not be kept in ~');
-      const r = await commit(await s.call(['flow', '/home/agent.flow.json', ...files, ...(a.output ? ['-o', `${mnt(a.output, 'output')}/`] : [])]));
-      return { ...said(r), data: { wrote: (r as { wrote?: string[] }).wrote ?? [] } };
+      return staged(await s.call(['flow', '/home/agent.flow.json', ...files, ...(a.output ? ['-o', `${mnt(a.output, 'output')}/`] : [])]), runFlow.describe!(a));
     },
   };
   return [shell, readText, pdfInfo, compare, checkPdf, listTools, toolSettings, runTool, runFlow, openIn];
@@ -146,16 +153,8 @@ const openIn: DoorTool = {
   },
 };
 
-/** The files agents may use, from PDFBrick's index (the folders Ask reads), kept to the agents' folders by the door. */
-export async function filesForAgents(o: { words?: string; type?: string; limit: number }): Promise<DoorFile[]> {
-  const F = await import('../search/folders'), words = (o.words ?? '').toLowerCase().split(/\s+/).filter(Boolean);
-  return (await F.indexed())
-    .filter(e => (!o.type || ext(e.path) === o.type) && words.every(w => e.name.toLowerCase().includes(w)))
-    .sort((a, b) => (b.modified ?? 0) - (a.modified ?? 0))
-    .slice(0, o.limit * 4)
-    .map(e => ({ name: e.name, path: e.path.replace(/^\\\\\?\\UNC\\/i, '\\\\').replace(/^\\\\\?\\/, ''), type: ext(e.path), size: e.size, modified: e.modified, ...((e as { pages?: number }).pages ? { pages: (e as { pages?: number }).pages } : {}), ...(((e as unknown as { units?: { text: string }[] }).units) ? { text: (e as unknown as { units: { text: string }[] }).units.some(u => u.text.trim()) } : {}) }));
-}
-
+/** The files agents may use: the Terminal's search (the index), kept to the agents' folders by the door. */
+export async function filesForAgents(o: { words?: string; type?: string; limit: number }): Promise<DoorFile[]> { return (await import('../terminal/filecmds')).indexedFiles(o); }
 /** The prompts an agent may offer the person, each with the file it is about. */
 export const prompts: DoorPrompt[] = [
   { name: 'summarise_pdf', title: 'Sum up a PDF', description: 'A summary of one file that cites its pages.', arguments: [{ name: 'file', description: 'Full path', required: true }],
@@ -202,4 +201,21 @@ export function instructions(n: { level: 'look' | 'act'; folders?: string[] }): 
     n.level === 'act' ? 'To change a file, call run_tool (run_flow for several steps), or use the shell. It never overwrites: it writes a new file and returns its path. Each run waits for the person\'s yes; if they say no, nothing is written, so don\'t retry.' : 'Changing files needs Act, which the person turns on in PDFBrick: Settings, Agentic AI.',
     'Some tools are windows for the person (redact, sign, crop, compare, organize, annotate): call open_in_pdfbrick to put the file in front of them. Never print, send, upload or delete.',
   ].join('\n');
+}
+
+/** The agent's Terminal as MindBot's shell hook (the door's `shell`: run and catalog), for the planner's investigate.
+ *  A line runs with its writes held; they are written only when the person said yes to that exact line (`yes`, the
+ *  door's confirm), else nothing is written and the run fails, saying so. */
+export function agentShell(s: AgentSession, said: Set<string>) {
+  return {
+    run: async (command: string, o: { signal: AbortSignal }) => {
+      const r = await s.run(command, { signal: o.signal });
+      const data = r.data === undefined ? undefined : r.data && typeof r.data === 'object' && !Array.isArray(r.data) ? r.data as Record<string, unknown> : { items: r.data };
+      if (!r.held.length) return { exit: r.exit, out: r.out, ...(data ? { data } : {}) };
+      if (!said.delete(command)) { s.discard(); return { exit: 1, out: `${r.out}nothing was written (${r.held.map(base).join(', ')}): it writes files, and the person did not say yes to this line\n` }; }
+      const wrote = await s.commit();
+      return { exit: r.exit, out: `${r.out}wrote: ${wrote.join('; ')}\n`, data: { ...(data ?? {}), wrote } };
+    },
+    catalog: async () => (await import('../terminal/terminal')).shellCatalog({ window: false }),
+  };
 }

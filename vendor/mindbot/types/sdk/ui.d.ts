@@ -1,3 +1,4 @@
+import { type Shell } from '../host';
 import type { Doc, MindBot, Offer, Reply } from '../index.js';
 import type { Models } from './models.js';
 import { ASK_MODES, ActionExecutionController, DEFAULT_SETTINGS, IdleStudyController, MIND_TABS, PermissionDeniedError, RuntimePermissionGuard, executeAskMode, modeMeta, modeSuggestions, modeTag, needsApproval, normalizeMode, normalizeTab, offersOf, readSettings, requestMicConsent, writeSettings, type ActionExecutionRecord, type ActionRunnerResult, type AskMode, type IdleStudyState, type MicStatus, type MindBotSettings, type MindBotTab, type RuntimePermission, type UiGuideStep } from './ui-model.js';
@@ -82,7 +83,13 @@ export interface MindBotUIOptions {
     addModel?: () => void;
     /** Optional highlight callback when the user clicks a guide step. */
     onHighlightGuide?: (step: UiGuideStep) => void;
-    /** Runs ONLY after explicit user approval (never auto-run). Supports AbortSignal cancellation and structured results. */
+    /** The app's shell, the same object as Host.run and Host.catalog (without it, the host's when it gives both): Do and
+     *  Auto's orders are planned with its commands (investigate.ts), each change shown as its exact command line and run
+     *  here on the person's yes (an offer whose call is `run:` and the line). With a shell, `act` is not asked: it and
+     *  `onOffer` are for apps without one (VeraXfer). */
+    shell?: Shell;
+    /** Runs ONLY after explicit user approval (never auto-run). Supports AbortSignal cancellation and structured results.
+     *  Not asked for a `run:` offer when there is a shell: that one is run through it. */
     onOffer?: (offer: Offer, turn: MindBotUITurn, ctx: {
         signal: AbortSignal;
     }) => Promise<ActionRunnerResult> | ActionRunnerResult;

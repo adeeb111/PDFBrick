@@ -21,7 +21,7 @@ export interface Vfs {
 }
 /** `feed` is what is left of the input for `read`: shared by every command fed from one pipe or `< file`, so each
  *  `read` in a `while read` loop takes the next line. */
-export interface Io { stdin: string | null; out(s: string): void; err(s: string): void; feed?: { rest: string } }
+export interface Io { stdin: string | null; out(s: string): void; err(s: string): void; feed?: { rest: string }; /** the output goes into a pipe or $( ), not to the screen (ls then writes one name a line) */ piped?: boolean }
 /** A command the app adds (the PDF ones). Returns the exit code. */
 export type AppCmd = (args: string[], io: Io, sh: Shell) => Promise<number>;
 /** A folder a tool command reads from and writes results to, as /mnt/NAME. */
@@ -34,6 +34,10 @@ export interface Places {
   read(m: Place, file: string): Promise<Uint8Array>;
   /** writes a new file (never over one); the name used */
   write(m: Place, file: string, bytes: Uint8Array): Promise<string>;
+  /** A path on the PC as this shell names it (/mnt/NAME/file), or null when it is outside its folders. */
+  mntOf?(path: string): string | null;
+  /** The folders on the PC behind /mnt (what ask answers from in a shell with no window). */
+  roots?(): string[];
 }
 
 export class ShError extends Error {}
@@ -319,7 +323,7 @@ export class Shell {
     const top = this.depth === 0;
     if (!top && this.depth >= 64) throw new ShError('stopped: scripts run each other too deeply');
     if (top) { this.stop = false; this.steps = 0; this.started = Date.now(); this.written = 0; }
-    const guarded: Io = top ? { stdin: io.stdin, feed: io.feed ?? (io.stdin !== null ? { rest: io.stdin } : undefined), out: s => this.emit(s, io.out), err: s => this.emit(s, io.err) } : io;
+    const guarded: Io = top ? { stdin: io.stdin, feed: io.feed ?? (io.stdin !== null ? { rest: io.stdin } : undefined), out: s => this.emit(s, io.out), err: s => this.emit(s, io.err), piped: io.piped } : io;
     if (top) this.errOut = guarded.err;
     this.depth++;
     try { this.last = await this.exec(parse(src), guarded); }
@@ -375,7 +379,7 @@ export class Shell {
           const lastOne = k === n.parts.length - 1;
           let buf = '';
           // what goes down a pipe counts against the same 4 MB as what reaches the screen
-          r = await this.exec(n.parts[k], { stdin: input, feed: k === 0 ? io.feed : { rest: input ?? '' }, out: lastOne ? io.out : s => { buf += s; if (buf.length > LIMITS.output) throw new ShError(TOO_BIG); }, err: io.err });
+          r = await this.exec(n.parts[k], { stdin: input, feed: k === 0 ? io.feed : { rest: input ?? '' }, out: lastOne ? io.out : s => { buf += s; if (buf.length > LIMITS.output) throw new ShError(TOO_BIG); }, err: io.err, piped: lastOne ? io.piped : true });
           input = buf;
         }
         return n.not ? (r === 0 ? 1 : 0) : r;
@@ -661,7 +665,7 @@ export class Shell {
     let buf = '';
     const saved = this.keep();
     // $( ) runs as a subshell: an exit inside it ends only it; its errors still reach the screen
-    try { this.last = await this.exec(parse(src), { stdin: null, out: s => { buf += s; if (buf.length > LIMITS.output) throw new ShError(TOO_BIG); }, err: s => this.errOut(s) }); }
+    try { this.last = await this.exec(parse(src), { stdin: null, out: s => { buf += s; if (buf.length > LIMITS.output) throw new ShError(TOO_BIG); }, err: s => this.errOut(s), piped: true }); }
     catch (e) { if (e instanceof Exit) this.last = e.code; else throw e; }
     finally { this.restore(saved); }
     return buf.replace(/\n+$/, '');

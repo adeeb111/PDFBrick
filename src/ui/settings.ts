@@ -40,7 +40,7 @@ const KEY = 'pdfbrick.prefs.v1', MIGRATED = 'pdfbrick.prefs.brick', THEME = 'pdf
 export const DEFAULT_PREFS: Prefs = { theme: 'light', accent: 'graphite', density: 'comfortable', textSize: 100, motion: 'system', pageBackground: 'grey', touch: 'auto', explorerMenu: 'on', lang: 'auto', openPdf: 'read', suggestions: 'on', undoMemory: 'normal', packNetwork: 'off', packDev: 'off', packOffice: 'off', packFinance: 'off', packMaps: 'off', packResearch: 'off', packMedia: 'off', view: 'everyday', viewPacks: {}, aiMode: 'offline', aiProvider: 'anthropic', aiModel: '', aiLocalModel: '', aiLocalUrl: '', aiCustomUrl: '' };
 
 /** The values each setting may take; a setting not listed here is a string (lang, view). */
-const ALLOWED: Partial<Record<keyof Prefs, readonly unknown[]>> = {
+export const ALLOWED: Partial<Record<keyof Prefs, readonly unknown[]>> = {
   theme: ['light', 'dark', 'system'], accent: ['graphite', 'blue', 'teal', 'violet'], density: ['comfortable', 'compact'],
   textSize: [100, 115, 130], motion: ['system', 'reduced', 'off'], pageBackground: ['grey', 'white', 'dark'], touch: ['auto', 'on', 'off'],
   openPdf: ['read', 'edit'], undoMemory: ['normal', 'low'],

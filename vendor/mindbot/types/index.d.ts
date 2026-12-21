@@ -325,6 +325,6 @@ export type { Learned, LearnedFile, LearnedName } from './learned-view';
 export type { StudyStep } from './study-now';
 export type { Mind, MindChange, MindFact, MindNode, MindLink } from './my-mind';
 export type { PageStore, FolderStats } from './folder-index.js';
-/** A heavy job run in the app's own process (Host.run): the app's child process calls this with the job it was handed
+/** A heavy job run in the app's own process (Host.runHeavy): the app's child process calls this with the job it was handed
  *  and the same store, and sends back what it returns. Study runs here in-process (no second worker inside). */
 export declare function runJob(job: import('./host').HeavyJob, store?: KeptStore): Promise<unknown>;
