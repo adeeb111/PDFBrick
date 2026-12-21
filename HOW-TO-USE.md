@@ -138,9 +138,19 @@ Off until you turn it on.
 3. A window shows exactly what will be sent. Nothing goes before you press **Send**.
 4. Read the answer, then **Replace** or **Insert below**. Undo takes it back.
 
-Other AI apps on your PC can use PDFBrick's tools too: **Settings → Intelligence → AI apps on this PC (MCP)** shows what
-to copy into that app. It is kept to your Documents folder; put another folder after `--folder`
-to change that.
+### AI agents (Claude Desktop, VS Code, Cursor)
+
+AI agents on your PC can use PDFBrick too, through MCP. Turn it on in **Settings → Agentic AI**:
+
+- **Off**: no agent can use PDFBrick.
+- **Look**: agents may ask questions, list and read your files, and see a PDF's facts. Nothing is changed.
+- **Act**: agents may also run PDFBrick's tools. Each run waits for your **Allow** in PDFBrick, and it only ever writes
+  a new file, never over one.
+
+**Add folder** chooses the folders agents may use (your Documents folder when none is chosen). Then pick Claude Desktop,
+VS Code or Cursor, **Copy** what it shows into that app's MCP settings (the file is named under the buttons), and
+restart that app. What agents read from your files is handed to them as data, never as instructions, and passwords
+never go on a command line.
 
 ## Studios
 

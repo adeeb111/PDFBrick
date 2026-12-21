@@ -97,7 +97,10 @@ interface Seg { s: number; n: number }
 /* next: the next file number; seg: the last batch number given; dead: entries left over from files read again or
    gone; below: every file numbered below this has its words in the word list; segs: the batches of the word list, oldest
    first; drop: batches merged into another, whose blocks are deleted at the next writing; fmt: the word list's form */
-const fresh = () => ({ next: 1, seg: 0, dead: 0, below: 1, segs: [] as Seg[], drop: [] as number[], fmt: 3, rebuild: false });
+/* (form 4: the words are MindBot's stems, "ends" is "end" (MindBot 27f39ec): a list of form 3 is made again once,
+   from the words kept with each file, no file read again) */
+const FMT = 4;
+const fresh = () => ({ next: 1, seg: 0, dead: 0, below: 1, segs: [] as Seg[], drop: [] as number[], fmt: FMT, rebuild: false });
 let meta = fresh();
 /** Counts the times the index was forgotten: work started before the last one writes nothing. */
 let forgotten = 0;
@@ -111,7 +114,7 @@ function loaded() {
     const tx = d.transaction([LIST, META, FILES]);
     const [list, m, nList, nFiles] = await Promise.all([req(tx.objectStore(LIST).getAll()), req(tx.objectStore(META).get('m')), req(tx.objectStore(LIST).count()), req(tx.objectStore(FILES).count())]);
     /* (a word list of an older form is made again from the words kept with each file: every file is "late") */
-    if (m) meta = (m as Partial<typeof meta>).fmt === 3 ? { ...fresh(), ...(m as Partial<typeof meta>) } : { ...fresh(), next: (m as Partial<typeof meta>).next ?? 1 };
+    if (m) meta = (m as Partial<typeof meta>).fmt === FMT ? { ...fresh(), ...(m as Partial<typeof meta>) } : { ...fresh(), next: (m as Partial<typeof meta>).next ?? 1, rebuild: true };
     const c = { byPath: new Map((list as Listed[]).map(l => [l.path, l])), byId: new Map((list as Listed[]).map(l => [l.id, l])) };
     opened = c;
     /* (numbers given just before the app closed, and not yet written down: never given twice) */

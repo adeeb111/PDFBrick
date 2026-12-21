@@ -65,7 +65,8 @@ function agenticHtml(): string {
     <p class="hint packs-hint">${esc(said[m])}</p>
     ${m === 'off' ? '' : `<p class="lbl">${esc(t('Folders agents may use'))}</p><div class="kept" data-doorfolders></div>
     <div class="row"><button class="secondary press" data-dooradd>${esc(t('Add folder'))}</button></div>
-    <p class="hint packs-hint">${esc(t('Add this to the AI agent’s MCP settings:'))}</p>
+    <p class="hint packs-hint">${esc(t('Add this to the AI agent’s MCP settings, then restart that app:'))}</p>
+    <div class="row" role="tablist" data-mcpapps></div><p class="hint" dir="ltr" data-mcpfile></p>
     <pre class="aimcp" dir="ltr" data-mcp>…</pre><div class="row"><button class="secondary press" data-mcpcopy>${esc(t('Copy'))}</button></div>
     <p class="hint packs-hint" data-doorlast></p>`}`;
 }
@@ -163,7 +164,13 @@ function wireAgentic(root: HTMLElement, redraw: () => void) {
     show(s.folders);
     root.querySelector('[data-dooradd]')?.addEventListener('click', () => { void addDoorFolder().then(show, e => toast(String(e), 'bad')); });
     const pre = root.querySelector<HTMLElement>('[data-mcp]');
-    if (pre) pre.textContent = JSON.stringify({ mcpServers: { pdfbrick: { command: s.exe || 'PDFBrick.exe', args: ['mcp'] } } }, null, 2);
+    /* (Claude Desktop, VS Code and Cursor each want their own shape, from MindBot's door) */
+    void import('mindbot/door').then(({ setupSnippets }) => {
+      const all = setupSnippets({ name: 'pdfbrick', command: s.exe || 'PDFBrick.exe' }), apps = root.querySelector<HTMLElement>('[data-mcpapps]'), file = root.querySelector<HTMLElement>('[data-mcpfile]');
+      const show = (k: number) => { if (pre) pre.textContent = all[k].json; if (file) file.textContent = all[k].file; apps?.querySelectorAll('button').forEach((b, j) => b.setAttribute('aria-selected', String(j === k))); };
+      if (apps) { apps.innerHTML = all.map((x, k) => `<button class="secondary press" role="tab" data-app="${k}">${esc(x.app)}</button>`).join(''); apps.addEventListener('click', e => { const b = (e.target as HTMLElement).closest<HTMLElement>('[data-app]'); if (b) show(Number(b.dataset.app)); }); }
+      show(0);
+    });
     root.querySelector('[data-mcpcopy]')?.addEventListener('click', () => { void navigator.clipboard.writeText(pre?.textContent ?? '').then(() => toast(t('Copied.')), () => toast(t('The clipboard is not available here.'), 'bad')); });
     const last = root.querySelector<HTMLElement>('[data-doorlast]');
     const said = () => { if (last) last.textContent = lastAsked.length ? t('Last used by an agent: {what}', { what: lastAsked.slice(0, 3).map(x => `${x.tool} ${new Date(x.at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`).join(' · ') }) : ''; };

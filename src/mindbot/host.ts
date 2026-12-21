@@ -48,6 +48,8 @@ export function pdfbrickHost(remote: Remote, busy: () => boolean = () => false):
       askBooks: async (q, books, o) => remote.askBooks(q, books as never, { now: o.now === undefined ? undefined : +o.now }) as never,
     },
     calculate: f => calculate(f),
+    /* (a named PDF's facts, "how many pages is the handbook?", "is it signed?": PDFBrick reads them, MindBot answers) */
+    fileFacts: async f => remote.fileFacts(f.path),
     hiddenPages: async (bytes, pages) => new Map(await remote.hiddenPages(bytes, pages)),
     busy: () => { try { return busy(); } catch { return true; } },
     backgroundIndexing: false,

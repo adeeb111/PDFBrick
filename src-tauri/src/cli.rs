@@ -224,6 +224,14 @@ pub fn parse(args: &[String]) -> Parsed {
                     _ if a.starts_with("--out=") => out = Some(typed_path(&a[6..])),
                     _ if a.starts_with("--with=") => withs.push(typed_path(&a[7..])),
                     _ if a.starts_with("--timeout=") => { let Some(t) = seconds(&a[10..]) else { return Parsed::Usage(TIMEOUT_HELP.into(), 2) }; timeout = t; }
+                    /* (passwords from an AI agent's call come on the input, one JSON line, never on the command line,
+                       where other programs on the PC could read them: mcp.rs) */
+                    "--secrets-stdin" => {
+                        let mut line = String::new();
+                        let _ = std::io::BufRead::read_line(&mut std::io::stdin().lock(), &mut line);
+                        let Ok(serde_json::Value::Object(m)) = serde_json::from_str::<serde_json::Value>(line.trim()) else { return Parsed::Usage("--secrets-stdin: one JSON line of settings was expected".into(), 2) };
+                        for (k, v) in m { if let Some(v) = v.as_str() { if k.chars().all(|c| c.is_ascii_alphanumeric() || c == '-') { flags.push(format!("--{k}={v}")); } } }
+                    }
                     _ if a.starts_with("--") => {
                         flags.push(a.clone());
                         // check knows which of its conditions take a value, and takes the next word as it even when a

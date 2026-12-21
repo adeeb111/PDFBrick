@@ -174,7 +174,10 @@ export async function runCli(job: CliJob) {
             // -o naming one file takes one result: with more, none is written, so the file -o names is not replaced
             // by the first and then left half done
             if (job.outFile && made.length > 1) throw new Error(`${def.label} made ${made.length} files (${made.map(f => f.name).join(', ')}); give -o a folder (end it with \\)`);
-            try { for (const f of made) wrote.push(await write(f, t?.index ?? 0)); tell(); }
+            /* (a result named as its input says what was done to it, "handbook-compress.pdf", not "handbook (2).pdf",
+               which looks like the person's own copy) */
+            const resultName = (f: File) => (t && f.name.toLowerCase() === t.name.toLowerCase() ? { ...f, name: f.name.replace(/(\.[^.]+)?$/, m => `-${def.id}${m}`) } : f);
+            try { for (const f of made) wrote.push(await write(resultName(f), t?.index ?? 0)); tell(); }
             /* (the files that were written are named even when a later one could not be) */
             finally { if (!json) for (const at of wrote) say(`wrote ${at}`); }
             if (unchanged && !json) say('the file did not change; it was written unchanged');

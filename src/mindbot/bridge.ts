@@ -32,6 +32,8 @@ export interface Remote {
   read(path: string): Promise<Uint8Array>;
   pdfText(bytes: Uint8Array): Promise<string[]>;
   hiddenPages(bytes: Uint8Array, pages: number[]): Promise<[number, Hidden][]>;
+  /** a named file's facts (pages, size, signed, a form…), each with the words that ask for it: only a file Ask reads */
+  fileFacts(path: string): Promise<{ name: string; asked: RegExp; said: string }[] | null>;
   /** the open file's page text and outline */
   hereText(page: number): Promise<string>;
   hereOutline(): Promise<unknown>;
@@ -40,7 +42,7 @@ export interface Remote {
 }
 
 /** The only calls the page answers. */
-export const READS: readonly (keyof Remote)[] = ['around', 'all', 'size', 'facts', 'docs', 'tools', 'packs', 'askApp', 'understand', 'propose', 'books', 'askBooks', 'read', 'pdfText', 'hiddenPages', 'hereText', 'hereOutline', 'findHere'];
+export const READS: readonly (keyof Remote)[] = ['around', 'all', 'size', 'facts', 'docs', 'tools', 'packs', 'askApp', 'understand', 'propose', 'books', 'askBooks', 'read', 'pdfText', 'hiddenPages', 'fileFacts', 'hereText', 'hereOutline', 'findHere'];
 
 /** What the page sends with a question: data only (the old engine's Sources without its functions). */
 export interface Ask {

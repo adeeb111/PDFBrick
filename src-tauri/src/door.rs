@@ -83,6 +83,16 @@ fn folders_now() -> Vec<String> { folders().iter().map(|f| crate::mcp::usual(f))
 /// PDFBrick's own tools, as agents see them (mcp.rs).
 #[tauri::command]
 pub fn door_tools() -> Value { crate::mcp::tool_list() }
+/// A file's bytes for an agent's read (pdf_info, read_text in the page): only while the door is open, only inside the
+/// folders chosen for agents, checked on the file as opened (a link swapped in leads nowhere), at most 512 MB.
+#[tauri::command]
+pub fn door_read(path: String) -> Result<tauri::ipc::Response, String> {
+    if mode() == "off" { return Err("PDFBrick is closed to AI agents.".into()); }
+    let p = std::path::PathBuf::from(&path);
+    if !p.is_absolute() { return Err(format!("{path} is not a full path")); }
+    let allowed = folders();
+    crate::files::read_at_most_within(&p, 512 * 1024 * 1024, &allowed).map_err(|e| format!("{path}: {e}"))?.map(tauri::ipc::Response::new).ok_or_else(|| format!("{path} is larger than 512 MB"))
+}
 /// One of PDFBrick's tools, for an agent: run as `pdfbrick run` runs it, kept to the chosen folders (mcp.rs). Look
 /// or Act was checked by the door in the page; a tool that writes is checked here again.
 #[tauri::command]

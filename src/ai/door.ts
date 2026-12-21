@@ -26,17 +26,45 @@ export async function setDoor(m: DoorMode) { await (await core()).invoke('door_s
 export async function addDoorFolder(): Promise<string[]> { return (await core()).invoke<string[]>('door_folder_add'); }
 export async function removeDoorFolder(folder: string): Promise<string[]> { return (await core()).invoke<string[]>('door_folder_remove', { folder }); }
 
-type PbTool = { name: string; title: string; description: string; inputSchema: Record<string, unknown>; annotations?: { readOnlyHint?: boolean } };
+type PbTool = { name: string; title: string; description: string; inputSchema: Record<string, unknown>; annotations?: { readOnlyHint?: boolean; destructiveHint?: boolean; idempotentHint?: boolean; openWorldHint?: boolean } };
+/** What a run said, as data when it printed JSON (one object, or one a line): run_tool, run_flow, list_tools. */
+export function jsonOf(text: string): unknown {
+  const t = text.trim();
+  if (!t.startsWith('{') && !t.startsWith('[')) return undefined;
+  try { return JSON.parse(t); } catch { /* one a line */ }
+  try { return t.split(/\r?\n/).filter(l => l.trim()).map(l => JSON.parse(l)); } catch { return undefined; }
+}
 let door: Promise<Door> | undefined;
 async function make(): Promise<Door> {
-  const [{ createDoor }, { invoke }] = await Promise.all([import('mindbot/door'), core()]);
+  const [{ createDoor }, { invoke }, T, { INTERACTIVE }] = await Promise.all([import('mindbot/door'), core(), import('./door-tools'), import('../terminal/unattended')]);
   const pb = await invoke<PbTool[]>('door_tools');
-  const tools: DoorTool[] = pb.map(x => ({ name: x.name, title: x.title, description: x.description, input: x.inputSchema, needs: x.annotations?.readOnlyHint ? 'look' : 'act',
-    run: async a => invoke<{ text: string; ok: boolean }>('door_tool', { name: x.name, args: a }) }));
-  return createDoor({ name: 'pdfbrick', title: 'PDFBrick', version: __APP_VERSION__, access: () => mode, tools, timeoutMs: 16 * 60_000,
+  /* (the page reads files itself: read_text by pages, with scans said; the command line's is not offered) */
+  const own = new Set(T.pageTools.map(x => x.name));
+  const tools: DoorTool[] = [...T.pageTools, ...pb.filter(x => !own.has(x.name)).map((x): DoorTool => ({ name: x.name, title: x.title, description: x.description, input: x.inputSchema, needs: x.annotations?.readOnlyHint ? 'look' : 'act', annotations: x.annotations,
+    describe: x.name === 'run_tool' ? a => sayRun(a) : x.name === 'run_flow' ? a => `Run several steps on ${names(a.files)}` : undefined,
+    run: async a => {
+      const r = await invoke<{ text: string; ok: boolean }>('door_tool', { name: x.name, args: a });
+      let data = jsonOf(r.text);
+      /* (each tool says how it runs: by an agent, or only as a window in the app) */
+      if (x.name === 'list_tools' && Array.isArray(data)) data = { tools: data.map(t => ({ ...(t as object), runs: INTERACTIVE.has((t as { id?: string; name?: string }).id ?? (t as { name: string }).name) ? 'window' : 'agent' })) };
+      else if (Array.isArray(data)) data = { results: data };
+      return { text: r.text, ok: r.ok, ...(data ? { data } : {}) };
+    } }))];
+  return createDoor({ name: 'pdfbrick', title: 'PDFBrick', version: __APP_VERSION__, access: () => mode, tools, timeoutMs: 16 * 60_000, offline: true,
+    askDescription: 'Ask one question in plain words about the person\'s files ("when is invoice BW-7731 due", "total of the Brightwell invoices"). Use it for a question across files, or when you don\'t know which file. Returns the answer, then each source as file, page and quoted line; known: false when the files don\'t say; state "reading" while PDFBrick is still reading the folders (call status, try later).',
+    instructions: n => T.instructions(n),
     folders: () => folders, ask: async (q, _signal, scope) => (await import('../agent/chat-ui')).agentAsk(q, scope.folders ?? folders) as never,
-    confirm: (tool, args) => allow(tool.title, args),
+    status: async () => { const F = await import('../search/folders'), p = F.indexProgress(); return { ready: !p, reading: p ? { done: p.done, total: p.total } : null }; },
+    files: o => T.filesForAgents(o),
+    prompts: T.prompts, resources: T.resources(() => ({ mode, folders })),
+    confirm: (_tool, args, said) => allow(said, args),
     heard: (tool, ok) => { if (!ok) return; lastAsked.unshift({ tool, at: Date.now() }); lastAsked.length = Math.min(lastAsked.length, 5); dispatchEvent(new CustomEvent('pdfbrick:door')); } });
+}
+const names = (v: unknown) => (Array.isArray(v) ? v.map(x => String(x).split(/[\\/]/).pop()).slice(0, 3).join(', ') : '');
+/** A run said for the person's yes: the tool's own name, its settings (never a password) and the files. */
+function sayRun(a: Record<string, unknown>): string {
+  const set = a.settings && typeof a.settings === 'object' ? Object.entries(a.settings as Record<string, unknown>).filter(([k]) => !/pass|pw$|^user$|^owner$|secret|pin|key/i.test(k)).map(([k, v]) => `${k} ${v}`) : [];
+  return `${String(a.tool ?? 'a tool')}${set.length ? ` (${set.join(', ')})` : ''}: ${names(a.files)}${a.output ? `, into ${String(a.output).split(/[\\/]/).pop()}` : ', a new file beside it'}`;
 }
 
 /** Listens for agents' lines from the relay (door.rs), once, in the desktop app. */
@@ -58,12 +86,11 @@ export async function startDoor() {
 
 /** The person's yes for a tool that writes: a bar in PDFBrick's window, shown only in Act, which the person turned on.
  *  No answer in 5 minutes is a no. */
-async function allow(title: string, args: Record<string, unknown>): Promise<boolean> {
+async function allow(said: string, _args: Record<string, unknown>): Promise<boolean> {
   try { const w = (await import('@tauri-apps/api/window')).getCurrentWindow(); await w.show(); await w.setFocus(); } catch { /* the bar is there when the window is next opened */ }
-  const files = [...(Array.isArray(args.files) ? args.files : []), ...(typeof args.file === 'string' ? [args.file] : [])].map(String).map(f => f.split(/[\\/]/).pop()).slice(0, 3);
   const bar = document.createElement('div');
   bar.className = 'doorask'; bar.setAttribute('role', 'alertdialog'); bar.setAttribute('aria-label', t('Agentic AI'));
-  bar.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="8" width="16" height="12" rx="3"/><path d="M12 4v4M9 13h.01M15 13h.01"/></svg><p>${esc(t('An AI agent wants to run {tool}.', { tool: title }))}${files.length ? ` <b>${esc(files.join(', '))}</b>` : ''}</p><button class="press" data-yes>${esc(t('Allow'))}</button><button class="secondary press" data-no>${esc(t('Not now'))}</button>`;
+  bar.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="8" width="16" height="12" rx="3"/><path d="M12 4v4M9 13h.01M15 13h.01"/></svg><p>${esc(t('An AI agent wants to run {tool}.', { tool: said }))}</p><button class="press" data-yes>${esc(t('Allow'))}</button><button class="secondary press" data-no>${esc(t('Not now'))}</button>`;
   document.body.append(bar);
   return new Promise<boolean>(done => {
     const end = (yes: boolean) => { clearTimeout(timer); bar.remove(); done(yes); };

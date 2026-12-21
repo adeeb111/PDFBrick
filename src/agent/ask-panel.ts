@@ -42,7 +42,7 @@ export async function openAsk(o: { keyboard?: boolean } = {}) {
   el.querySelector('[data-close]')!.addEventListener('click', closeAsk);
   el.addEventListener('keydown', e => { if (e.key === 'Escape') { e.stopPropagation(); closeAsk(); } });
 
-  const [{ mountMindBotUI }, C, { askReply, openAt, whereNow, followWhere }, { pdfbrickModels }] = await Promise.all([import('mindbot/ui'), import('../mindbot/client'), import('./chat-ui'), import('../ai/models')]);
+  const [{ mountMindBotUI }, C, { askReply, openAt, whereNow, followWhere }, { pdfbrickModels }, S] = await Promise.all([import('mindbot/ui'), import('../mindbot/client'), import('./chat-ui'), import('../ai/models'), import('mindbot/speech')]);
   if (panel !== el) return;
   /* (the worker starts now and loads what answering needs, while the person types) */
   void Promise.resolve().then(() => C.warm()).catch(() => undefined);
@@ -53,6 +53,8 @@ export async function openAsk(o: { keyboard?: boolean } = {}) {
     target: el.querySelector<HTMLElement>('.mbhost')!,
     bot,
     title: en('Ask PDFBrick'),
+    /* (PDFBrick's own mark in the header, not MindBot's face) */
+    logo: '/favicon.svg',
     subtitle: en('Offline · on this PC'),
     storageKey: 'pdfbrick.ask.thread',
     settingsKey: 'pdfbrick.ask.settings',
@@ -60,10 +62,21 @@ export async function openAsk(o: { keyboard?: boolean } = {}) {
     autoStudyOnIdle: false,
     respond,
     models: pdfbrickModels(),
+    /* voice, on this PC: MindBot's recognizer in a worker beside the page (public/speech.worker.js, copied with the
+       vendored build); the English pack (40 MB) is fetched once when Mic is first pressed, checked by its SHA-256 and
+       kept; the sound goes nowhere else */
+    speechRecognizer: S.offlineRecognizer({ worker: new URL('/speech.worker.js', location.href), pack: new S.VoicePack(S.ENGLISH) }),
     addModel: toIntelligence,
     openSource: s => void openAt(s.path, s.page, s.quote),
-    onOffer: async offer => {
-      if (offer.call.startsWith('tool:')) { await (await import('../app/actions')).runTool(offer.call.slice(5)); return { ok: true, summary: en('Opened {tool}.', { tool: offer.label }) }; }
+    onOffer: async (offer, turn) => {
+      if (offer.call.startsWith('tool:')) {
+        /* (a file the message names is opened first, so the tool opens on it: "extract pages 2-5 from the handbook") */
+        const F = await import('../search/folders'), said = turn.me.toLowerCase();
+        const named = (await F.indexed()).filter(e => said.includes(e.name.toLowerCase()) || said.includes(e.name.toLowerCase().replace(/\.[a-z0-9]+$/, ''))).sort((a, b) => b.name.length - a.name.length)[0];
+        if (named) await F.openIndexed(named.path);
+        await (await import('../app/actions')).runTool(offer.call.slice(5));
+        return { ok: true, summary: named ? en('Opened {tool} on {file}.', { tool: offer.label, file: named.name }) : en('Opened {tool}.', { tool: offer.label }) };
+      }
       return { ok: false, summary: en('PDFBrick has nothing that does that.') };
     },
     onApprovePlan: async plan => {

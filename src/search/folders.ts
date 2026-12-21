@@ -109,7 +109,7 @@ const OFF_THREAD_FROM = 256 * 1024;
 let reader: Worker | null = null, readerSeq = 0, readerIdle: ReturnType<typeof setTimeout> | undefined, readerBytes = 0;
 const readerWaiting = new Map<number, { ok: (u: Unit[]) => void; no: (e: Error) => void }>();
 function stopReader(why: Error) { reader?.terminate(); reader = null; for (const w of readerWaiting.values()) w.no(why); readerWaiting.clear(); }
-function unitsOf(name: string, bytes: Uint8Array, ms: number): Promise<Unit[]> {
+export function unitsOf(name: string, bytes: Uint8Array, ms: number): Promise<Unit[]> {
   if (typeof Worker === 'undefined' || bytes.length < OFF_THREAD_FROM || /\.x?html?$/i.test(name)) return Promise.resolve(textUnits(name, bytes));
   clearTimeout(readerIdle);
   /* (started afresh after 150 MB of files, so what the large ones took goes back to the PC) */
@@ -301,7 +301,8 @@ export async function pdfUnits(path: string, bytes: Uint8Array, stop: () => bool
       if (!text.trim()) continue;
       /* (its lines are kept: "Payment due: December 3, 2026" is a line of its own, not the middle of one run of the page,
          so a field, a party and a table row are each read from their own line) */
-      const kept = text.replace(/\r\n?/g, '\n').replace(/[^\S\n]+/g, ' ').replace(/ ?\n[\s]*/g, '\n').trim().slice(0, 20_000);
+      /* (a wide gap, between a table's cells, stays wide: the record reader splits cells by it) */
+      const kept = text.replace(/\r\n?/g, '\n').replace(/[^\S\n]+/g, m => (m.length > 1 ? '  ' : ' ')).replace(/ *\n\s*/g, '\n').trim().slice(0, 20_000);
       out.push({ where: `Page ${i + 1}`, page: i + 1, text: kept });
       /* (at most 2 million letters a file are kept, as for Word and Excel: memory stays small with many big files) */
       if ((total += kept.length) > 2_000_000) { out.push({ where: 'Note', text: `Only the first ${i + 1} pages are in the index.` }); return out; }
@@ -567,6 +568,8 @@ const snippet = (t: string, at: number, len: number) => {
   return `${s ? '…' : ''}${esc(t.slice(s, at))}<mark>${esc(t.slice(at, at + len))}</mark>${esc(t.slice(at + len, e))}${e < t.length ? '…' : ''}`;
 };
 
+/** Opens a file of the index in PDFBrick, at a page (an agent's open_in_pdfbrick, an Ask offer on a named file). */
+export const openIndexed = (path: string, page?: number) => openHit(path, page);
 async function openHit(path: string, page?: number) {
   if (!/\.(pdf|docx|pptx|xlsx|xlsm|csv|tsv|png|jpe?g|webp|epub|md|json|html?)$/i.test(path)) {
     try { await navigator.clipboard.writeText(path); toast(t('PDFBrick does not open {name}. Its location is copied, to paste in File Explorer.', { name: baseName(path) })); } catch { toast(path); }
