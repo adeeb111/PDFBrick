@@ -92,26 +92,10 @@ export async function openRedact() {
       const pat = (el.querySelector('[data-pat]') as HTMLSelectElement).value, q = (el.querySelector('[data-q]') as HTMLInputElement).value.trim();
       const re = pat ? new RegExp(PATTERNS.find(p => p[0] === pat)![2], 'g') : null;
       if (!re && !q) { toast(t('Type the words to find, or pick a pattern.')); return; }
-      const strings = new Set<string>();
-      if (re) for (let i = 0; i < rev.pageCount; i++) for (const m of (await renderer.pageText(key, i)).matchAll(re)) strings.add(m[0].trim());
-      // words typed count too, beside the pattern chosen
-      if (q) strings.add(q);
       if (re) wanted.push(re);
       if (q) wanted.push(q);
-      let n = 0;
-      const hitsOn = new Map<number, number>();
-      for (const s of strings) for (const hit of await renderer.search(key, s, { matchCase: false, wholeWord: false })) {
-        hitsOn.set(hit.pageIndex, (hitsOn.get(hit.pageIndex) ?? 0) + 1);
-        for (const rc of hit.rects) { add(hit.pageIndex, { x: rc.origin.x - 1, y: rc.origin.y - 1, w: rc.size.width + 2, h: rc.size.height + 2 }); n++; }
-      }
-      // what the search cannot mark is said: the words split over lines, hyphenated or with joined letters, and the
-      // words in bookmarks, comments, form answers, alternate text or properties
-      const { looseCount, foundElsewhere, cleanedByRedact } = await import('../secure/find-elsewhere');
-      const missed: number[] = [];
-      if (q) for (let i = 0; i < rev.pageCount; i++) if (looseCount(await renderer.pageText(key, i), q) > (hitsOn.get(i) ?? 0)) missed.push(i + 1);
-      /* (the pattern chosen too: Redact takes its matches out of those places as well) */
-      const found = await foundElsewhere(rev.bytes, [...(re ? [re] : []), ...(q ? [q] : [])]).catch(() => []), ours = cleanedByRedact();
-      const cleaned = found.filter(p => ours.includes(p)), elsewhere = found.filter(p => !ours.includes(p));
+      const { found: got, n, missed, cleaned, elsewhere } = await markText(key, rev.pageCount, rev.bytes, q, re);
+      for (const [p, list] of got) for (const x of list) add(p, x);
       const more = [
         missed.length ? tn(missed.length, 'On page {pages} the words also appear split over two lines or with joined letters, which could not be marked: mark those by hand.', 'On pages {pages} the words also appear split over two lines or with joined letters, which could not be marked: mark those by hand.', { pages: missed.slice(0, 8).join(', ') }) : '',
         cleaned.length ? t('They are also in {places}: Redact takes them out of there too.', { places: cleaned.join(', ') }) : '',
@@ -154,6 +138,30 @@ export async function openRedact() {
     }
   });
   void show();
+}
+
+/** Marks every place the words (and the pattern's matches) are on the pages of a file synced as `key`: what Mark all
+ *  does, and what the Redact tool does with no window (--text, --pattern). Also the pages where the words appear in a
+ *  way the search cannot mark (split over lines, joined letters), and the other places in the file they are in. */
+export async function markText(key: string, pages: number, bytes: Uint8Array, q: string, re: RegExp | null): Promise<{ found: Marks; n: number; missed: number[]; cleaned: string[]; elsewhere: string[] }> {
+  const strings = new Set<string>(), found: Marks = new Map();
+  if (re) for (let i = 0; i < pages; i++) for (const m of (await renderer.pageText(key, i)).matchAll(re)) strings.add(m[0].trim());
+  // words typed count too, beside the pattern chosen
+  if (q) strings.add(q);
+  let n = 0;
+  const hitsOn = new Map<number, number>();
+  for (const s of strings) for (const hit of await renderer.search(key, s, { matchCase: false, wholeWord: false })) {
+    hitsOn.set(hit.pageIndex, (hitsOn.get(hit.pageIndex) ?? 0) + 1);
+    for (const rc of hit.rects) { const a = found.get(hit.pageIndex) ?? []; a.push({ x: rc.origin.x - 1, y: rc.origin.y - 1, w: rc.size.width + 2, h: rc.size.height + 2 }); found.set(hit.pageIndex, a); n++; }
+  }
+  // what the search cannot mark is said: the words split over lines, hyphenated or with joined letters, and the
+  // words in bookmarks, comments, form answers, alternate text or properties
+  const { looseCount, foundElsewhere, cleanedByRedact } = await import('../secure/find-elsewhere');
+  const missed: number[] = [];
+  if (q) for (let i = 0; i < pages; i++) if (looseCount(await renderer.pageText(key, i), q) > (hitsOn.get(i) ?? 0)) missed.push(i + 1);
+  /* (the pattern chosen too: Redact takes its matches out of those places as well) */
+  const where = await foundElsewhere(bytes, [...(re ? [re] : []), ...(q ? [q] : [])]).catch(() => []), ours = cleanedByRedact();
+  return { found, n, missed, cleaned: where.filter(p => ours.includes(p)), elsewhere: where.filter(p => !ours.includes(p)) };
 }
 
 const IN_ATTACHED = () => t('An attached file still has the words, so the file was not changed. Make a copy without attached files with Secure Export, then redact that copy.');

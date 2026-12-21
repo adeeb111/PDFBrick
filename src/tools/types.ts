@@ -63,4 +63,6 @@ export interface ToolDef {
   /** Shown only when this pack is on (Settings ▸ Packs for your work). */
   pack?: 'packMedia' | 'packNetwork' | 'packDev';
   load?: () => Promise<ToolModule>;
+  /** It only reads: a report, no file made and the document unchanged (the Terminal and AI agents run it on a look). */
+  reads?: boolean;
 }

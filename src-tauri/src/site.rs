@@ -233,7 +233,7 @@ pub fn open_site_page(app: AppHandle, path: String, rel: String) -> Result<(), S
     let file = target(&folder(&app, &path)?, &rel, false)?;
     if !file.is_file() || !matches!(file.extension().and_then(|e| e.to_str()).map(|e| e.to_ascii_lowercase()).as_deref(), Some("html" | "htm")) { return Err("Only a page of the site can be opened.".into()); }
     #[cfg(windows)]
-    let opened = std::process::Command::new("explorer").arg(crate::mcp::usual(&file)).spawn();
+    let opened = std::process::Command::new("explorer").arg(crate::files::usual(&file)).spawn();
     #[cfg(target_os = "macos")]
     let opened = std::process::Command::new("open").arg(&file).spawn();
     #[cfg(all(unix, not(target_os = "macos")))]

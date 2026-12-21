@@ -4,11 +4,15 @@
 // mounted folder (mount pick --write), or ~ for text. --dry-run works on a copy and only says what would change.
 import { controller } from '../app/state';
 import { TOOLS, toolById, findTools } from '../tools/registry';
-import { ShError, BUILTINS, type AppCmd, type Io, type Shell } from './sh';
+import { ShError, BUILTINS, type AppCmd, type Io, type Shell, type Places } from './sh';
 import { parseFlags, runUnattended, settingsOf, describe, schemaOf, INTERACTIVE, type Output } from './unattended';
 import { mounts, pickMount, unmount, splitMount, readMount, writeMount } from './mounts';
+import { ABOUT } from '../tools/about';
 
-type Def = (name: string, usage: string, help: string, cmd: AppCmd) => void;
+type Def = (name: string, usage: string, help: string, cmd: AppCmd, window?: boolean) => void;
+/** The person's mounted folders (mount pick), for a shell in the window. */
+const mine: Places = { split: splitMount, read: readMount, write: writeMount };
+const placesOf = (sh: Shell) => sh.places ?? mine;
 const TEXT = /\.(txt|md|csv|tsv|json|xml|html?|svg)$/i;
 const plural = (n: number, w: string) => `${n} ${w}${n === 1 ? '' : 's'}`;
 
@@ -28,14 +32,17 @@ function split(args: string[]) {
   return { out, dry, withs, rest };
 }
 
-export function registerToolCommands(def: Def, taken: (name: string) => boolean, fileNames: () => Map<string, string>, activeDoc: () => string | null) {
+export function registerToolCommands(def: Def, taken: (name: string) => boolean, fileNames: () => Map<string, string>, inView: () => string | null) {
+  /* (a shell with no window, an agent's, has no file in view and no open files: only its own folders) */
+  const activeDoc = (sh: Shell) => (sh.places ? null : inView());
   /** A word naming a file: an open one (name or /files/name), or one in a mounted folder (/mnt/NAME/file). */
-  async function resolve(w: string, sh: Shell): Promise<{ kind: 'doc'; id: string } | { kind: 'mnt'; name: string; bytes: Uint8Array }> {
-    const p = sh.path(w), m = splitMount(p);
+  async function resolve(w: string, sh: Shell): Promise<{ kind: 'doc'; id: string } | { kind: 'mnt'; name: string; bytes: Uint8Array; at: string }> {
+    const p = sh.path(w), m = placesOf(sh).split(p);
     if (m) {
       if (!m.file) throw new ShError(`${w} is a folder; name its files, for example ${w.replace(/\/?$/, '/')}*.pdf`);
-      return { kind: 'mnt', name: m.file, bytes: await readMount(m.m, m.file) };
+      return { kind: 'mnt', name: m.file, bytes: await placesOf(sh).read(m.m, m.file), at: `/mnt/${m.m.name}/` };
     }
+    if (sh.places) throw new ShError(`${w}: not a file in the agents' folders (ls /mnt lists them)`);
     const base = p.startsWith('/files/') ? p.slice(7) : w, id = fileNames().get(base);
     if (!id) throw new ShError(`${w}: not an open file or a file in a mounted folder (ls /files, ls /mnt)`);
     return { kind: 'doc', id };
@@ -49,7 +56,8 @@ export function registerToolCommands(def: Def, taken: (name: string) => boolean,
   async function deliver(files: Output[], out: string | undefined, many: boolean, io: Io, sh: Shell) {
     const { openFiles } = await import('../app/actions');
     let dest = out ? sh.path(out) : '';
-    const m = dest ? splitMount(dest) : null;
+    const m = dest ? placesOf(sh).split(dest) : null;
+    if (sh.places && !m && !dest.startsWith('/home')) throw new ShError(`${out ?? 'the result'}: results go to the agents' folders (-o /mnt/NAME/) or to ~`);
     /* (~ itself, or a folder in it: the results go inside) */
     if (dest === '/home' || (dest.startsWith('/home/') && (/\/$/.test(out!) || await sh.fs.isDir(dest)))) dest += '/';
     // a plain name (no folder in it) is the name of the result wherever it goes: a tab for a PDF, a file in ~ for
@@ -59,7 +67,7 @@ export function registerToolCommands(def: Def, taken: (name: string) => boolean,
     for (const f of files) {
       if (m) {
         const name = m.file && !many && files.length === 1 ? m.file : f.name;
-        const used = await writeMount(m.m, name, f.bytes);
+        const used = await placesOf(sh).write(m.m, name, f.bytes);
         io.out(`wrote /mnt/${m.m.name}/${used}${used !== name ? ` (${name} was there already)` : ''}\n`);
       } else if (dest.startsWith('/home/') || ((!out || plain) && TEXT.test(f.name) && !/\.pdf$/i.test(f.name))) {
         if (!TEXT.test(f.name)) throw new ShError(`${f.name} is not text, and ~ keeps text only: write it to a mounted folder with -o /mnt/FOLDER/`);
@@ -80,10 +88,20 @@ export function registerToolCommands(def: Def, taken: (name: string) => boolean,
 
   async function run(toolId: string, args: string[], io: Io, sh: Shell): Promise<number> {
     const def = toolById(toolId); if (!def) throw new ShError(`no tool called ${toolId} (tools lists them)`);
-    const { out, dry, withs, rest } = split(args);
+    const { dry, withs, rest } = split(args);
+    let { out } = split(args);
     const { flags, rest: words } = parseFlags(rest);
     if (flags.has('help')) {
-      const on = words[0] ? await resolve(words[0], sh).then(r => (r.kind === 'doc' ? r.id : null)) : activeDoc();
+      const on = words[0] ? await resolve(words[0], sh).then(r => (r.kind === 'doc' ? r.id : null)) : activeDoc(sh);
+      /* (with no window and no file named: the tool's settings are found on a blank page, as tools --json does) */
+      if (sh.places && !on && def.needsDocument && !INTERACTIVE.has(toolId)) {
+        io.out(`${def.label}\n${toolId} [FILES…] [settings] [-o WHERE] [--with FILE] [--yes] [--dry-run]\n`);
+        const [line] = await toolSchemas(null, undefined, [toolId]);
+        const got = JSON.parse(line) as { settings: { flag: string; label: string; kind: string; choices?: { value: string }[]; default: unknown }[] | null; error?: string };
+        if (!got.settings) { io.err(`  ${got.error ?? 'its settings could not be found'}\n`); return 1; }
+        io.out(got.settings.length ? `settings:\n${got.settings.map(f => `  ${f.flag}\n      ${f.label}: ${f.choices ? f.choices.map(c => c.value).join(' | ') : f.kind}${f.default !== null && f.default !== '' ? ` [${String(f.default)}]` : ''}`).join('\n')}\n` : '  no settings: it runs as it is\n');
+        return 0;
+      }
       io.out(`${def.label}${INTERACTIVE.has(toolId) ? ' (a window to work in: tool ' + toolId + ' opens it)' : ''}\n${toolId} [FILES…] [settings] [-o WHERE] [--with FILE] [--yes] [--dry-run]\n`);
       if (INTERACTIVE.has(toolId)) return 0;
       if (def.needsDocument && !on) { io.out('  (open a PDF to see this tool\'s settings)\n'); return 0; }
@@ -93,16 +111,19 @@ export function registerToolCommands(def: Def, taken: (name: string) => boolean,
       return 0;
     }
     const extra = await Promise.all(withs.map(w => bytesOf(w, sh)));
-    const targets = words.length ? words : activeDoc() ? [null] : def.needsDocument ? [] : [null];
+    const targets = words.length ? words : activeDoc(sh) ? [null] : def.needsDocument ? [] : [null];
+    /* (with no window, a result goes beside the first file it was made from, never into a tab) */
+    if (sh.places && !out && targets[0]) { const r0 = await resolve(targets[0], sh); if (r0.kind === 'mnt') out = r0.at; }
+    else if (sh.places && out && !/[/\\~]/.test(out) && targets[0]) { const r0 = await resolve(targets[0], sh); if (r0.kind === 'mnt') out = r0.at + out; }
     if (!targets.length) throw new ShError(`${def.label} works on a PDF: name one (ls /files, ls /mnt), or open one first`);
     const many = targets.length > 1;
-    if (many && out && (splitMount(sh.path(out))?.file || (!/[/\\~]/.test(out) && /\.\w{1,5}$/.test(out)))) throw new ShError('with several files, -o must be a folder: -o /mnt/FOLDER/');
+    if (many && out && (placesOf(sh).split(sh.path(out))?.file || (!/[/\\~]/.test(out) && /\.\w{1,5}$/.test(out)))) throw new ShError('with several files, -o must be a folder: -o /mnt/FOLDER/');
     let failed = 0;
     const json = flags.get('json') === 'true'; flags.delete('json');
     if (flags.has('timeout')) { flags.delete('timeout'); io.err('--timeout is for pdfbrick.exe on the command line; in the Terminal a tool runs until it is done\n'); }
     const log: string[] = [];
     for (const t of targets) {
-      const r = t === null ? { kind: 'doc' as const, id: activeDoc() } : await resolve(t, sh);
+      const r = t === null ? { kind: 'doc' as const, id: activeDoc(sh) } : await resolve(t, sh);
       // a file from a mounted folder (or a dry run) works on its own copy, closed afterwards
       let id = r.kind === 'doc' ? r.id : null, temp = false;
       if (r.kind === 'mnt' || (dry && id)) {
@@ -152,12 +173,14 @@ export function registerToolCommands(def: Def, taken: (name: string) => boolean,
     const t = toolById(a[0]) ?? findTools(a[0])[0]; if (!t) throw new ShError(`no tool called ${a[0]} (tools lists them)`);
     return run(t.id, a.slice(1), io, sh);
   });
-  def('tools', 'tools [word] [--json]', 'Lists the tools you can run by name (with a word: only those that match; --json: each with its settings, for programs).', async (a, io) => {
+  def('tools', 'tools [word] [--json]', 'Lists the tools you can run by name (with a word: only those that match; --json: each with its settings, for programs).', async (a, io, sh) => {
     const words = a.filter(x => x !== '--json');
     // each line is written as soon as it is known: finding every tool's settings takes a while
-    if (a.includes('--json')) { await toolSchemas(activeDoc(), line => io.out(line + '\n'), words.length ? findTools(words.join(' ')).map(t => t.id) : undefined); return 0; }
-    const list = a.length ? findTools(a.join(' ')) : TOOLS.filter(t => t.load);
-    for (const t of list) io.out(`  ${t.id.padEnd(22)}${t.label}${INTERACTIVE.has(t.id) ? '  (window: tool ' + t.id + ')' : ''}\n`);
+    if (a.includes('--json')) { await toolSchemas(activeDoc(sh), line => io.out(line + '\n'), words.length ? (words.length === 1 && toolById(words[0]) ? [words[0]] : findTools(words.join(' ')).map(t => t.id)) : undefined); return 0; }
+    const list = a.length ? findTools(words.join(' ')) : TOOLS.filter(t => t.load);
+    /* (what each tool needs: it only reads, it writes a new file, or it is a window for the person) */
+    const how = (t: (typeof TOOLS)[number]) => (INTERACTIVE.has(t.id) ? (sh.places ? '  (a window: only the person can use it, open_in_pdfbrick)' : '  (window: tool ' + t.id + ')') : sh.places ? (t.reads ? '  (reads only)' : '  (writes a new file)') : '');
+    for (const t of list) io.out(`  ${t.id.padEnd(22)}${t.label}${how(t)}\n`);
     io.out(`${plural(list.length, 'tool')}. Run one by its name; NAME --help lists its settings.\n`); return 0;
   });
   // each tool by its own name, unless a command already has it (rotate, merge, reverse keep their own short forms)
@@ -168,13 +191,13 @@ export function registerToolCommands(def: Def, taken: (name: string) => boolean,
     if (a.includes('--help') || !a.length) { io.out(`check [FILES…] [conditions] [--json]\nconditions: ${C.CHECKS.join(', ')}\nNo files: the file in view. Any failure makes the exit code 1.\n`); return a.length ? 0 : 2; }
     const { files, want, json } = C.readConditions(a);
     const { renderer } = await import('../app/state');
-    const list = files.length ? files : activeDoc() ? [''] : [];
+    const list = files.length ? files : activeDoc(sh) ? [''] : [];
     if (!list.length) throw new ShError('name a file, or open one first');
     let failed = 0;
     for (const w of list) {
       // a file that cannot be read or checked fails on its own; the others are still checked
       try {
-        const f = w ? await bytesOf(w, sh) : { name: controller.get(activeDoc()!).name, bytes: controller.current(activeDoc()!).bytes };
+        const f = w ? await bytesOf(w, sh) : { name: controller.get(activeDoc(sh)!).name, bytes: controller.current(activeDoc(sh)!).bytes };
         const r = await C.checkPdf(f.bytes, want, renderer);
         if (r.some(x => !x.ok)) failed++;
         io.out(json ? JSON.stringify({ file: f.name, passed: r.filter(x => x.ok).length, total: r.length, results: r }) + '\n' : C.report(f.name, r));
@@ -186,14 +209,17 @@ export function registerToolCommands(def: Def, taken: (name: string) => boolean,
     return failed ? 1 : 0;
   });
   def('flow', 'flow NAME|FILE.flow.json [FILES…] [-o WHERE] [--dry-run]', 'Runs a Workflow Studio workflow (by its name, or a flow file in ~ or /mnt) on files, all together as the studio does.', async (a, io, sh) => {
-    const { out, dry, rest } = split(a);
+    const { dry, rest } = split(a);
+    let { out } = split(a);
     if (!rest[0]) throw new ShError('say which workflow: flow NAME FILES… (Workflow Studio lists them; Export as script saves one as a file)');
     const { flowFromFile } = await import('../workflow/flowfile');
     const [{ loadFlows }, { runSteps }] = await Promise.all([import('../workflow/store'), import('../workflow/run-steps')]);
     const want = rest[0], byName = loadFlows().find(w => w.name.toLowerCase() === want.toLowerCase());
     let flow = byName;
     if (!flow) { const p = sh.path(want), t = await sh.fs.read(p); if (t === null) throw new ShError(`no workflow called ${want}, and no flow file there`); flow = flowFromFile(t); }
-    const words = rest.slice(1), inputs = words.length ? await Promise.all(words.map(w => bytesOf(w, sh))) : activeDoc() ? [{ name: controller.get(activeDoc()!).name, bytes: controller.current(activeDoc()!).bytes }] : [];
+    const words = rest.slice(1);
+    if (sh.places && !out && words[0]) { const r0 = await resolve(words[0], sh); if (r0.kind === 'mnt') out = r0.at; }
+    const inputs = words.length ? await Promise.all(words.map(w => bytesOf(w, sh))) : activeDoc(sh) ? [{ name: controller.get(activeDoc(sh)!).name, bytes: controller.current(activeDoc(sh)!).bytes }] : [];
     if (!inputs.length) throw new ShError('name the files, or open one first');
     const failed = new Map<number, string>();
     const made = await runSteps(flow, inputs, s => io.out(`${s}\n`), failed);
@@ -215,13 +241,13 @@ export function registerToolCommands(def: Def, taken: (name: string) => boolean,
     const list = mounts();
     io.out(list.length ? list.map(m => `/mnt/${m.name.padEnd(18)} ${m.path}${m.write ? '  (write)' : '  (read-only)'}`).join('\n') + '\n' : 'no folders mounted (mount pick grants one)\n');
     return 0;
-  });
+  }, true);
   def('umount', 'umount NAME', 'Takes a mounted folder away again (the Terminal can no longer see it).', async (a, io) => {
     const n = (a[0] ?? '').replace(/^\/mnt\//, '').replace(/\/$/, '');
     if (!n) throw new ShError('say which folder, for example umount Invoices (mount lists them)');
     if (!(await unmount(n))) throw new ShError(`${n} is not mounted (mount lists them)`);
     io.out(`/mnt/${n} is gone\n`); return 0;
-  });
+  }, true);
 }
 
 /** Every tool (or those in `only`), with its settings as data: one JSON line each, each also given to `emit` as soon
@@ -236,13 +262,26 @@ export async function toolSchemas(docId: string | null, emit?: (line: string) =>
   try {
     for (const t of TOOLS) {
       if (!t.load || (only && !only.includes(t.id))) continue;
-      const base = { id: t.id, label: t.label, group: t.group, needsPdf: !!t.needsDocument };
+      const base = { id: t.id, label: t.label, group: t.group, needsPdf: !!t.needsDocument, ...about(t) };
       if (INTERACTIVE.has(t.id)) { put({ ...base, scriptable: false, settings: [] }); continue; }
       try { put({ ...base, scriptable: true, settings: (await settingsOf(t.id, t.needsDocument ? id : null)).flatMap(schemaOf) }); }
       catch (e) { put({ ...base, scriptable: true, settings: null, error: e instanceof Error ? e.message : String(e) }); }
     }
   } finally { if (temp && id) { const { closeDoc } = await import('../app/actions'); await closeDoc(id, true); } }
   return out;
+}
+
+/** What a tool answers and what it needs, from its own definition: a window for the person (INTERACTIVE), it only reads
+ *  (a report), or it writes a new file. With what a run gives back (run --json). */
+export function about(t: { id: string; reads?: boolean }) {
+  const needs = INTERACTIVE.has(t.id) ? 'window' as const : t.reads ? 'look' as const : 'act' as const;
+  return { what: (ABOUT as Record<string, string>)[t.id] ?? '', needs, output: needs === 'window' ? [] : needs === 'look' ? ['file', 'ok', 'messages', 'warnings'] : ['file', 'ok', 'changed', 'wrote', 'messages', 'warnings'] };
+}
+/** PDFBrick's tools as one catalog, `tools --json`'s lines as data: id, label, group, what it answers, needs (look, act
+ *  or window), its settings as typed inputs, and what a run gives back. For MindBot (Host) and for agents. */
+export async function toolCatalog(words?: string): Promise<Record<string, unknown>[]> {
+  const only = words?.trim() ? (toolById(words.trim()) ? [words.trim()] : findTools(words).map(t => t.id)) : undefined;
+  return (await toolSchemas(null, undefined, only)).map(l => JSON.parse(l) as Record<string, unknown>);
 }
 
 /** Flags of a tool, for Tab completion (--quality, --pages…). */

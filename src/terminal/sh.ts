@@ -24,6 +24,17 @@ export interface Vfs {
 export interface Io { stdin: string | null; out(s: string): void; err(s: string): void; feed?: { rest: string } }
 /** A command the app adds (the PDF ones). Returns the exit code. */
 export type AppCmd = (args: string[], io: Io, sh: Shell) => Promise<number>;
+/** A folder a tool command reads from and writes results to, as /mnt/NAME. */
+export interface Place { name: string; path: string; write: boolean }
+/** Where a shell's tool commands find /mnt: the person's mounted folders (mount pick), or, for a shell with no window
+ *  (an AI agent's), the folders chosen for agents. A shell with its own places never sees the person's open files or
+ *  the file in view, and its results never open as tabs. */
+export interface Places {
+  split(p: string): { m: Place; file: string } | null;
+  read(m: Place, file: string): Promise<Uint8Array>;
+  /** writes a new file (never over one); the name used */
+  write(m: Place, file: string, bytes: Uint8Array): Promise<string>;
+}
 
 export class ShError extends Error {}
 
@@ -289,6 +300,10 @@ export class Shell {
   exited = false;
   history: string[] = [];
   stop = false;
+  /** Set for a shell with no window (an AI agent's): its own folders, never the person's open files. */
+  places?: Places;
+  /** What help says last about this shell's folders (a shell with no window has other ones). */
+  about?: string;
   private steps = 0;
   /** Where errors of $( ) go: the screen of the line being run. */
   private errOut: (s: string) => void = () => undefined;
@@ -326,7 +341,10 @@ export class Shell {
     to(s);
   }
   /** What is left of this line's budget (steps and time), for work run elsewhere (awk in its worker). */
-  budget() { return { steps: Math.max(0, LIMITS.steps - this.steps), ms: Math.max(0, LIMITS.time - (Date.now() - this.started)) }; }
+  budget() { return { steps: Math.max(0, LIMITS.steps - this.steps), ms: Math.max(0, this.time() - (Date.now() - this.started)) }; }
+  /** How long a line may run, in ms: LIMITS.time unless this shell was given its own (an agent's call says it). */
+  limitMs?: number;
+  private time() { return this.limitMs ?? LIMITS.time; }
   /** Whether the line was stopped (Ctrl+C). */
   get stopped() { return this.stop; }
   /* the window is given a moment every 40 ms of a long line (a loop of commands), so it keeps drawing and Windows
@@ -335,7 +353,7 @@ export class Shell {
   tick() {
     if (this.stop) throw new ShError('^C');
     if (++this.steps > LIMITS.steps) throw new ShError('stopped: it ran too many steps (a loop that never ends?)');
-    if (Date.now() - this.started > LIMITS.time) throw new ShError('stopped: it ran for more than a minute');
+    if (Date.now() - this.started > this.time()) throw new ShError(this.time() === 60_000 ? 'stopped: it ran for more than a minute' : `stopped: it ran for more than ${Math.round(this.time() / 1000)} seconds`);
   }
   path(p: string): string {
     if (p === '~' || p.startsWith('~/')) p = '/home' + p.slice(1);

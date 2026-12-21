@@ -273,8 +273,6 @@ let lastSaid = '';
 export async function readIndexed(path: string, o: { asked?: boolean } = {}): Promise<Uint8Array> { return new Uint8Array(await invoke<ArrayBuffer>('read_search_file', { path, cloud: !!o.asked })); }
 /** Moves a file in the index to the Recycle Bin and forgets it. */
 export async function trashIndexed(path: string) { await invoke('trash_search_file', { path }); forgetReads(path); await drop(path); indexChanged(); }
-/** Opens a file found in the index (at a page, for a PDF). */
-export const openIndexed = (path: string, page?: number) => openHit(path, page);
 /* The index reads PDFs with a reader of its own, not the one that shows your pages: WebAssembly memory only grows while
    its worker lives, so this one is ended every 150 files and when a reading is done, and its memory goes back to the PC.
    (Reading thousands of PDFs through the shared reader left it holding the most the largest of them ever took.) */

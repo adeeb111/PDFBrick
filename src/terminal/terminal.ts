@@ -10,15 +10,16 @@ import { state, controller, renderer, refresh } from '../app/state';
 import { rotate, deletePages, reverse, extract } from '../core/ops';
 import { drawings } from '../draw/store';
 import { isEmpty } from '../draw/model';
-import { findTools } from '../tools/registry';
+import { findTools, toolById } from '../tools/registry';
 import { parseSed, regexMatches, commonStart } from './parse';
 import { replaceInPage } from '../text/replace';
-import { Shell, BUILTINS, ShError, shellEscape, shellUnescape, type Io, type AppCmd } from './sh';
+import { Shell, BUILTINS, ShError, shellEscape, shellUnescape, type Io, type AppCmd, type Places } from './sh';
 import './builtins';
 import { Folders, type OpenFiles, type Mounted } from './vfs';
 import { mounts, mountNamed, listMount, readMount, writeMount } from './mounts';
 import { registerToolCommands, flagsFor } from './toolcmds';
 import { registerAppCommands } from './appcmds';
+import { registerFileCommands } from './filecmds';
 import { pageTextRead } from '../text/page-text';
 
 const HKEY = 'pdfbrick.terminal.history', FKEY = 'pdfbrick.terminal.home', LKEY = 'pdfbrick.terminal.layout';
@@ -122,44 +123,81 @@ const pagesOf = (spec: string | undefined, id: string) => {
   if (!spec) throw new ShError('say which pages, for example 3-5 or 1,4');
   try { return parsePages(spec, controller.current(id).pageCount); } catch (e) { throw new ShError((e as Error).message); }
 };
-const app: Record<string, { cmd: AppCmd; help: string; usage: string }> = {};
-const def = (name: string, usage: string, help: string, cmd: AppCmd) => { app[name] = { cmd, usage, help }; };
+/** The Terminal's own commands. `window`: it works on the person's window (the file in view, the open files, a
+ *  workspace, an editor), so a shell with no window (an AI agent's) does not have it. */
+type Cmd = { cmd: AppCmd; help: string; usage: string; window?: boolean };
+const app: Record<string, Cmd> = {};
+const def = (name: string, usage: string, help: string, cmd: AppCmd, window?: boolean) => { app[name] = { cmd, usage, help, ...(window ? { window } : {}) }; };
+const inWindow = (name: string, usage: string, help: string, cmd: AppCmd) => def(name, usage, help, cmd, true);
 
-def('open', 'open [name]', 'Shows an open file, or chooses files to open.', async (a, io, sh) => {
+inWindow('open', 'open [name]', 'Shows an open file, or chooses files to open.', async (a, io, sh) => {
   if (!a.length) { const { openFiles: pick } = await import('../app/actions'); await pick(); return 0; }
   const [id] = docsNamed(a, sh); const { switchDoc } = await import('../app/actions'); switchDoc(id); io.out(`showing ${controller.get(id).name}\n`); return 0;
 });
-def('info', 'info [file] [--json]', 'Name, pages, size and whether it is saved (--json: one line of JSON each, for scripts).', async (a, io, sh) => {
+def('info', 'info [file] [--json]', 'A file\'s facts: pages, size, page sizes, title and author, locked, signed, form fields, links, attachments, words, scanned pages, and whether an open file is saved (--json: one line of JSON each, for scripts).', async (a, io, sh) => {
   const json = a.includes('--json'); a = a.filter(x => x !== '--json');
-  if (json) { for (const id of a.length ? docsNamed(a, sh) : [active()]) { const d = controller.get(id), r = controller.current(id); io.out(JSON.stringify({ name: d.name, pages: r.pageCount, bytes: r.bytes.length, saved: !(controller.isDirty(id) || drawings.isDirty(id)) }) + '\n'); } return 0; }
-  for (const id of a.length ? docsNamed(a, sh) : [active()]) { const d = controller.get(id), r = controller.current(id); io.out(`${d.name}\n  ${plural(r.pageCount, 'page')}, ${(r.bytes.length / 1048576).toFixed(2)} MB, ${controller.isDirty(id) || drawings.isDirty(id) ? 'not saved' : 'saved'}\n`); }
+  const { pdfFacts } = await import('./filecmds');
+  /* (open files by name, or files by path: /files/…, /mnt/NAME/…) */
+  const onDisk = await filesOnDisk(a, sh);
+  if (onDisk && !onDisk.length) throw new ShError('name a file, for example info /mnt/Docs/report.pdf');
+  const list = onDisk ?? (a.length ? docsNamed(a, sh) : [active()]).map(id => ({ name: controller.get(id).name, path: `/files/${controller.get(id).name}`, bytes: controller.current(id).bytes, saved: !(controller.isDirty(id) || drawings.isDirty(id)) }));
+  for (const f of list) {
+    const saved = 'saved' in f ? f.saved : undefined;
+    if (!/\.pdf$/i.test(f.name)) { io.out(json ? JSON.stringify({ file: f.path, name: f.name, bytes: f.bytes.length }) + '\n' : `${f.name}: ${(f.bytes.length / 1024).toFixed(0)} KB, not a PDF (text reads it)\n`); continue; }
+    const r = await pdfFacts(f.path, f.bytes);
+    io.out(json ? JSON.stringify({ ...r.data, name: f.name, ...(saved !== undefined ? { saved } : {}) }) + '\n' : `${r.text}${saved === false ? ' Not saved yet.' : ''}\n`);
+  }
   return 0;
 });
-def('pages', 'pages [--json]', 'How many pages the file in view has, and their size (--json: each page\'s size in mm and turn).', async (a, io) => {
-  const id = active(), r = controller.current(id), l = await renderer.sync(id, r.id, r.bytes), sizes = new Map<string, number>();
-  if (a.includes('--json')) { l.doc.pages.forEach((p, i) => io.out(JSON.stringify({ page: i + 1, width_mm: Math.round(p.size.width / 72 * 254) / 10, height_mm: Math.round(p.size.height / 72 * 254) / 10, rotation: p.rotation * 90 }) + '\n')); return 0; }
-  for (const p of l.doc.pages) { const k = `${Math.round(p.size.width / 72 * 25.4)} × ${Math.round(p.size.height / 72 * 25.4)} mm`; sizes.set(k, (sizes.get(k) ?? 0) + 1); }
-  io.out(`${plural(r.pageCount, 'page')}: ${[...sizes].map(([k, n]) => `${n} × ${k}`).join(', ')}\n`); return 0;
+def('pages', 'pages [file] [--json]', 'How many pages the file in view (or a file in a folder) has, and their size (--json: each page\'s size in mm and turn).', async (a, io, sh) => {
+  const json = a.includes('--json'), named = a.filter(x => x !== '--json');
+  const say = (list: { size: { width: number; height: number }; rotation: number }[]) => {
+    if (json) { list.forEach((p, i) => io.out(JSON.stringify({ page: i + 1, width_mm: Math.round(p.size.width / 72 * 254) / 10, height_mm: Math.round(p.size.height / 72 * 254) / 10, rotation: p.rotation * 90 }) + '\n')); return; }
+    const sizes = new Map<string, number>();
+    for (const p of list) { const k = `${Math.round(p.size.width / 72 * 25.4)} × ${Math.round(p.size.height / 72 * 25.4)} mm`; sizes.set(k, (sizes.get(k) ?? 0) + 1); }
+    io.out(`${plural(list.length, 'page')}: ${[...sizes].map(([k, n]) => `${n} × ${k}`).join(', ')}\n`);
+  };
+  const onDisk = await filesOnDisk(named, sh);
+  if (onDisk) {
+    if (!onDisk.length) throw new ShError('name a PDF, for example pages /mnt/Docs/report.pdf');
+    for (const f of onDisk) { if (onDisk.length > 1 && !json) io.out(`${f.name}: `); await renderer.withDoc(f.bytes, async (_e, doc) => say(doc.pages)); }
+    return 0;
+  }
+  const id = active(), r = controller.current(id), l = await renderer.sync(id, r.id, r.bytes);
+  say(l.doc.pages); return 0;
 });
+/** Files named by path in a folder (/mnt/NAME/file), read from disk: for a shell with no window always (null never),
+ *  else only when every word is such a path (null: they are open files). */
+async function filesOnDisk(words: string[], sh: Shell): Promise<{ name: string; path: string; bytes: Uint8Array }[] | null> {
+  const paths = words.map(w => sh.path(w));
+  if (!sh.places && (!paths.length || !paths.every(p => p.startsWith('/mnt/')))) return null;
+  const out: { name: string; path: string; bytes: Uint8Array }[] = [];
+  for (const p of paths) {
+    const b = await (sh.fs as { bytes?(p: string): Promise<Uint8Array | null> }).bytes?.(p);
+    if (!b) throw new ShError(`${p}: no such file${sh.places ? ' in the agents\' folders (ls /mnt lists them)' : ''}`);
+    out.push({ name: p.split('/').pop()!, path: p, bytes: b });
+  }
+  return out;
+}
 /** Delete, reverse and rotate change pages: editable drawings are kept per page, so they would land on the wrong ones. */
 function noDrawings(id: string, what: string) {
   if ([...drawings.allPages(id).values()].some(p => !isEmpty(p)))
     throw new ShError(`this file has drawings you can still edit; ${what} would put them on the wrong pages. Flatten them in Draw first, or use the Pages tool, which offers to.`);
 }
-def('rotate', 'rotate pages 90|180|270', 'Turns pages of the file in view clockwise.', async (a, io) => {
+inWindow('rotate', 'rotate pages 90|180|270', 'Turns pages of the file in view clockwise.', async (a, io) => {
   const id = active(), deg = Number(a[1]);
   if (![90, 180, 270].includes(deg)) throw new ShError('say how far: 90, 180 or 270, for example rotate 3-5 90');
   // the Rotate tool in the app flattens drawings first too: they would stay upright on a turned page
   noDrawings(id, 'turning pages');
   const p = pagesOf(a[0], id); await controller.apply(id, rotate(p, deg as 90)); io.out(`rotated ${plural(p.length, 'page')}\n`); return 0;
 });
-def('delete', 'delete pages', 'Removes pages from the file in view (undo brings them back).', async (a, io) => {
+inWindow('delete', 'delete pages', 'Removes pages from the file in view (undo brings them back).', async (a, io) => {
   const id = active(), p = pagesOf(a[0], id);
   if (p.length >= controller.current(id).pageCount) throw new ShError('that would remove every page');
   noDrawings(id, 'removing pages');
   await controller.apply(id, deletePages(p)); io.out(`removed ${plural(p.length, 'page')}; undo brings them back\n`); return 0;
 });
-def('extract', 'extract pages [-o name.pdf]', 'Copies pages into a new file (it opens as a tab).', async (a, io) => {
+inWindow('extract', 'extract pages [-o name.pdf]', 'Copies pages into a new file (it opens as a tab).', async (a, io) => {
   const id = active(), p = pagesOf(a[0], id), o = a.indexOf('-o');
   if (o >= 0 && !a[o + 1]) throw new ShError('-o needs a name for the new file');
   const name = o >= 0 ? a[o + 1] : `${controller.get(id).name.replace(/\.pdf$/i, '')} pages ${a[0]}.pdf`;
@@ -168,8 +206,8 @@ def('extract', 'extract pages [-o name.pdf]', 'Copies pages into a new file (it 
   const { openFiles: add } = await import('../app/actions'); for (const opened of await add([{ name: /\.pdf$/i.test(name) ? name : `${name}.pdf`, bytes }])) controller.get(opened).savedRevisionId = null;
   io.out(`copied ${plural(p.length, 'page')} into ${name}\n`); return 0;
 });
-def('reverse', 'reverse', 'Puts the pages of the file in view in the opposite order.', async (_a, io) => { const id = active(); noDrawings(id, 'reversing'); await controller.apply(id, reverse(controller.current(id).pageCount)); io.out('reversed the page order\n'); return 0; });
-def('merge', 'merge files -o name.pdf', 'Combines open files (names can use * and ?) into a new file.', async (a, io, sh) => {
+inWindow('reverse', 'reverse', 'Puts the pages of the file in view in the opposite order.', async (_a, io) => { const id = active(); noDrawings(id, 'reversing'); await controller.apply(id, reverse(controller.current(id).pageCount)); io.out('reversed the page order\n'); return 0; });
+inWindow('merge', 'merge files -o name.pdf', 'Combines open files (names can use * and ?) into a new file.', async (a, io, sh) => {
   const o = a.indexOf('-o'), name = o >= 0 ? a[o + 1] : '', words = a.filter((_, i) => i !== o && i !== o + 1);
   if (!name) throw new ShError('name the new file with -o, for example merge *.pdf -o all.pdf');
   if (!words.length) throw new ShError('say which open files to combine, for example merge *.pdf -o all.pdf');
@@ -182,20 +220,20 @@ def('merge', 'merge files -o name.pdf', 'Combines open files (names can use * an
   const { openFiles: add } = await import('../app/actions'); for (const opened of await add([{ name: /\.pdf$/i.test(name) ? name : `${name}.pdf`, bytes }])) controller.get(opened).savedRevisionId = null;
   io.out(`merged ${plural(ids.length, 'file')} into ${name} (${plural(pages, 'page')})\n`); return 0;
 });
-def('undo', 'undo', 'Undoes the last page change.', async (_a, io) => { controller.undo(active()); io.out('undone\n'); return 0; });
-def('redo', 'redo', 'Does it again.', async (_a, io) => { controller.redo(active()); io.out('redone\n'); return 0; });
-def('save', 'save', 'Saves the file in view (like Ctrl+S).', async () => { const { saveActive } = await import('../app/actions'); await saveActive(); return 0; });
-def('tool', 'tool name', 'Opens any tool, for example tool compress.', async (a, io) => {
+inWindow('undo', 'undo', 'Undoes the last page change.', async (_a, io) => { controller.undo(active()); io.out('undone\n'); return 0; });
+inWindow('redo', 'redo', 'Does it again.', async (_a, io) => { controller.redo(active()); io.out('redone\n'); return 0; });
+inWindow('save', 'save', 'Saves the file in view (like Ctrl+S).', async () => { const { saveActive } = await import('../app/actions'); await saveActive(); return 0; });
+inWindow('tool', 'tool name', 'Opens any tool, for example tool compress.', async (a, io) => {
   const [t] = findTools(a.join(' ')); if (!t) throw new ShError('no tool by that name; try part of it, for example tool ocr');
   io.out(`opening ${t.label}…\n`); const { runTool } = await import('../app/actions'); await runTool(t.id); return 0;
 });
-def('go', 'go home|edit|draw|tools|inspect', 'Switches to a workspace.', async a => {
+inWindow('go', 'go home|edit|draw|tools|inspect', 'Switches to a workspace.', async a => {
   const ws = a[0] as typeof state.workspace;
   if (!['home', 'edit', 'draw', 'tools', 'inspect'].includes(ws)) throw new ShError('choose home, edit, draw, tools or inspect');
   state.workspace = ws; refresh('chrome', 'workspace', 'doc'); return 0;
 });
-def('story', 'story', 'Opens Story.', async () => { (await import('../story/editor')).openStory(); return 0; });
-def('hash', 'hash [file]', 'SHA-256, SHA-1 and MD5 of an open file as saved bytes.', async (a, io, sh) => {
+inWindow('story', 'story', 'Opens Story.', async () => { (await import('../story/editor')).openStory(); return 0; });
+inWindow('hash', 'hash [file]', 'SHA-256, SHA-1 and MD5 of an open file as saved bytes.', async (a, io, sh) => {
   const { fingerprints } = await import('../inspect/hash');
   for (const id of a.length ? docsNamed(a, sh) : [active()]) {
     const f = await fingerprints(controller.current(id).bytes);
@@ -211,13 +249,13 @@ def('regex', 'regex /pattern/flags text', 'Tests a regular expression: each matc
   return 0;
 });
 def('clear', 'clear', 'Clears this pane (Ctrl+L).', async (_a, io) => { io.out('\x1bc'); return 0; });
-def('nano', 'nano file', 'Edits a text file: Ctrl+S saves, Ctrl+X closes. Open files open read-only.', async (a, _io, sh) => {
+inWindow('nano', 'nano file', 'Edits a text file: Ctrl+S saves, Ctrl+X closes. Open files open read-only.', async (a, _io, sh) => {
   if (!a[0]) throw new ShError('say which file, for example nano notes.txt');
   const p = sh.path(a[0]), text = (await sh.fs.read(p)) ?? '';
   if (await sh.fs.isDir(p)) throw new ShError(`${a[0]} is a folder`);
   await editor(sh, p, text, false); return 0;
 });
-def('less', 'less file  (or … | less)', 'Shows text a screen at a time: arrows and Page keys scroll, / finds, q closes.', async (a, io, sh) => {
+inWindow('less', 'less file  (or … | less)', 'Shows text a screen at a time: arrows and Page keys scroll, / finds, q closes.', async (a, io, sh) => {
   const p = a[0] ? sh.path(a[0]) : '';
   const text = a[0] ? await sh.fs.read(p) : io.stdin;
   if (text === null) throw new ShError(a[0] ? `${a[0]}: no such file` : 'give a file, or pipe something in: grep -r x | less');
@@ -227,7 +265,7 @@ BUILTINS.more = (args, io, sh) => app.less.cmd(args, io, sh);
 // the old way of working, when grep, wc, sed and cat are given no file and nothing is piped in
 // grepdocs PATTERN FLAGS OPTIONS: grep has already made the pattern a regular expression (basic, -E or -F, with -w -x
 // -i), so a pattern finds the same lines here as in a file; OPTIONS are grep's -v -n -c -l -o -q
-def('grepdocs', '', '', async (a, io) => {
+inWindow('grepdocs', '', '', async (a, io) => {
   const [src = '', flags = '', o = ''] = a, re = new RegExp(src, flags), has = (c: string) => o.includes(c);
   let hits = 0;
   for (const [name, id] of fileNames()) {
@@ -247,16 +285,16 @@ def('grepdocs', '', '', async (a, io) => {
   return hits ? 0 : 1;
 });
 // the same text cat /files/NAME gives, so wc counts the same characters either way
-def('wcdoc', '', '', async (_a, io) => {
+inWindow('wcdoc', '', '', async (_a, io) => {
   const t = await pageTexts(active()), all = t.map(x => x.replace(/\s+$/, '') + '\n').join('\f');
   io.out(`${plural(t.length, 'page')}, ${plural((all.match(/\S+/g) ?? []).length, 'word')}, ${plural([...all].length, 'character')}\n`); return 0;
 });
-def('page', '', '', async (a, io) => {
+inWindow('page', '', '', async (a, io) => {
   const id = active(), ps = pagesOf(a[0], id), texts = await pageTexts(id), shown = ps.map(p => texts[p]);
   if (shown.every(t => !t.trim())) { io.err(`${ps.length > 1 ? 'these pages have' : 'this page has'} no text: scanned pages need Make searchable (OCR) first\n`); return 1; }
   io.out(shown.map(t => t.replace(/\s*$/, '\n')).join('\f')); return 0;
 });
-def('seddoc', '', '', async (a, io) => {
+inWindow('seddoc', '', '', async (a, io) => {
   const id = active(); let find: RegExp, replace: string;
   try { ({ find, replace } = parseSed(a[0])); } catch (e) { throw new ShError((e as Error).message); }
   let n = 0;
@@ -268,8 +306,9 @@ def('seddoc', '', '', async (a, io) => {
 });
 // every tool by name, run, tools, mount and umount (toolcmds.ts); after the commands above, so they keep their names
 registerToolCommands(def, name => name in app, fileNames, () => state.activeDoc);
-registerAppCommands(def, active);
-def('record', 'record start NAME | record stop', 'Keeps the commands that match what you do in tool windows; record stop saves them as ~/NAME.sh (run it again with: sh ~/NAME.sh).', async (a, io, sh) => {
+registerAppCommands(inWindow, active);
+registerFileCommands(def);
+inWindow('record', 'record start NAME | record stop', 'Keeps the commands that match what you do in tool windows; record stop saves them as ~/NAME.sh (run it again with: sh ~/NAME.sh).', async (a, io, sh) => {
   if (a[0] === 'start') {
     const name = (a[1] ?? 'recording').replace(/\.sh$/, '');
     if (!/^[\w.-]+$/.test(name)) throw new ShError('a plain name, like monthly-report');
@@ -409,10 +448,14 @@ function write(p: Pane, s: string, kind?: 'err' | 'dim' | 'cmd') {
   p.out.scrollTop = p.out.scrollHeight;
 }
 
+/** A line with the values of its password settings (--password, --owner-pw, --pin…) shown as •••. */
+export const masked = (line: string) => line.replace(/(--[\w-]*(?:pass|pw|secret|pin|key)[\w-]*)(=|\s+)(?:'[^']*'|"[^"]*"|\S+)/gi, '$1$2•••');
 async function run(p: Pane, line: string) {
   write(p, `${promptLine(p.sh)} `, 'dim'); write(p, line + '\n', 'cmd');
   if (!line.trim()) return;
-  history.splice(0, history.length, ...[...history.filter(h => h !== line), line].slice(-300)); panes.forEach(q => { q.hpos = history.length; });
+  /* (a password typed as a setting is kept in the history as •••, never as typed) */
+  const kept = masked(line);
+  history.splice(0, history.length, ...[...history.filter(h => h !== kept), kept].slice(-300)); panes.forEach(q => { q.hpos = history.length; });
   try { localStorage.setItem(HKEY, JSON.stringify(history)); } catch { /* not fatal */ }
   p.busy = true; p.el.classList.add('busy'); p.input.placeholder = t('running… Ctrl+C stops it');
   // output arrives in bits: let the page breathe between them
@@ -529,6 +572,26 @@ function editor(sh: Shell, path: string, text: string, viewOnly: boolean): Promi
   });
 }
 
+/** A shell with no window, for an AI agent: the same language, text tools and PDF tools as a pane, but its own folder
+ *  ~ (kept only while the agent is connected), its own variables and folder, and /mnt holding the folders chosen for
+ *  agents (`mnt`, through `places`). It never sees the person's open files or the file in view; commands that work on
+ *  the window are not in it, and a tool's result goes into a folder, never into a tab. */
+export function headlessShell(mnt: Mounted, places: Places, about: string): Shell {
+  const own: OpenFiles = { names: () => [], text: async () => null, size: () => 0, time: () => 0 };
+  const cmds: Record<string, Cmd> = {};
+  for (const [k, v] of Object.entries(app)) {
+    if (!v.window) { cmds[k] = v; continue; }
+    /* (a window command that is also a tool, such as merge or rotate, runs as the tool on files) */
+    if (toolById(k)?.load) cmds[k] = { usage: `${k} [FILES…] [settings] [-o WHERE]`, help: '', cmd: (a, io, sh) => app.run.cmd([k, ...a], io, sh) };
+  }
+  const sh = new Shell(new Folders(own, undefined, mnt), cmds);
+  sh.places = places; sh.about = about;
+  sh.cwd = '/mnt'; sh.oldpwd = '/mnt'; sh.vars.set('PWD', '/mnt'); sh.vars.set('USER', 'agent');
+  return sh;
+}
+/** A PDF's pages' text, as /files and /mnt show it (cat, grep, wc). */
+export const pdfPagesText = pdfText;
+
 /** Runs one line as the Terminal would, without its panel (Ask runs commands this way): what it printed, its errors and
  *  its exit code. The same commands, files and limits as a pane; output past 20,000 characters is cut. */
 export async function runLine(line: string): Promise<{ code: number; out: string; err: string }> {
@@ -540,6 +603,6 @@ export async function runLine(line: string): Promise<{ code: number; out: string
   try { code = await sh.run(line, { stdin: null, out: s => { out = cap(out, s); }, err: s => { err = cap(err, s); } }); }
   catch (e) { code = 1; err += (e as Error).message; }
   /* (a line run from Ask is kept in the Terminal's history too, so it can be run again there) */
-  history.push(line); try { localStorage.setItem(HKEY, JSON.stringify(history.slice(-500))); } catch { /* not kept */ }
+  history.push(masked(line)); try { localStorage.setItem(HKEY, JSON.stringify(history.slice(-500))); } catch { /* not kept */ }
   return { code, out: out.replace(/\x1bc/g, '').replace(/\f/g, '\n'), err };
 }

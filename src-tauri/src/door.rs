@@ -5,10 +5,11 @@
 //
 // The pipe's name is made from a secret kept in PDFBrick's settings folder (readable only by the person), and the
 // relay sends the secret first: another program, or another person on this PC, can neither find the pipe nor use it.
-// Off, Look or Act is kept in a file beside the AI switch, read on every line. PDFBrick's tools stay kept to the
-// folders chosen there (mcp.rs).
+// Off, Look or Act is kept in a file beside the AI switch, read on every line. PDFBrick's tools run in the page, as
+// the Terminal's own commands (src/terminal/agent.ts); the files they read and write go through door_list, door_read
+// and door_write here, which work only inside the folders chosen for agents.
 
-use serde_json::{json, Map, Value};
+use serde_json::{json, Value};
 use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -51,7 +52,7 @@ pub fn carry_over() {
 #[tauri::command]
 pub fn door_get() -> Value {
     let exe = crate::store::exe_for_others();
-    json!({ "mode": mode(), "folders": folders().iter().map(|f| crate::mcp::usual(f)).collect::<Vec<_>>(), "exe": exe })
+    json!({ "mode": mode(), "folders": folders().iter().map(|f| crate::files::usual(f)).collect::<Vec<_>>(), "exe": exe })
 }
 #[tauri::command]
 pub fn door_set(mode: String) -> Result<(), String> {
@@ -66,7 +67,7 @@ pub async fn door_folder_add(app: AppHandle) -> Result<Vec<String>, String> {
     let Some(picked) = picked else { return Ok(folders_now()) };
     let p = std::fs::canonicalize(picked.into_path().map_err(|e| e.to_string())?).map_err(|e| e.to_string())?;
     let mut list: Vec<String> = kept("agentic-folders").unwrap_or_default().lines().map(|l| l.trim().to_string()).filter(|l| !l.is_empty()).collect();
-    let s = crate::mcp::usual(&p);
+    let s = crate::files::usual(&p);
     if !list.contains(&s) { list.push(s); }
     keep("agentic-folders", &list.join("\n"))?;
     Ok(folders_now())
@@ -78,13 +79,21 @@ pub fn door_folder_remove(folder: String) -> Result<Vec<String>, String> {
     keep("agentic-folders", &list.join("\n"))?;
     Ok(folders_now())
 }
-fn folders_now() -> Vec<String> { folders().iter().map(|f| crate::mcp::usual(f)).collect() }
+fn folders_now() -> Vec<String> { folders().iter().map(|f| crate::files::usual(f)).collect() }
 
-/// PDFBrick's own tools, as agents see them (mcp.rs).
+/// A folder chosen for agents, given as it was listed (door_get), resolved; else why not.
+fn agents_folder(path: &str) -> Result<PathBuf, String> {
+    let real = std::fs::canonicalize(path).map_err(|_| format!("{path} is not there"))?;
+    if folders().iter().any(|f| *f == real) { Ok(real) } else { Err(format!("{path} is not a folder PDFBrick may use for agents")) }
+}
+/// The plain files directly in a folder chosen for agents, for their Terminal's /mnt (links left out).
 #[tauri::command]
-pub fn door_tools() -> Value { crate::mcp::tool_list() }
-/// A file's bytes for an agent's read (pdf_info, read_text in the page): only while the door is open, only inside the
-/// folders chosen for agents, checked on the file as opened (a link swapped in leads nowhere), at most 512 MB.
+pub async fn door_list(path: String) -> Result<Vec<crate::watch::Entry>, String> {
+    if mode() == "off" { return Err("PDFBrick is closed to AI agents.".into()); }
+    crate::files::off_thread(move || Ok(crate::watch::entries(&agents_folder(&path)?, false)?.into_iter().filter(|e| crate::watch::plain(&e.name).is_ok() && !e.name.ends_with(".pdfbrick-saving") && !e.name.ends_with(".part")).collect())).await
+}
+/// A file's bytes for an agent's read: only while the door is open, only inside the folders chosen for agents,
+/// checked on the file as opened (a link swapped in leads nowhere), at most 512 MB.
 #[tauri::command]
 pub fn door_read(path: String) -> Result<tauri::ipc::Response, String> {
     if mode() == "off" { return Err("PDFBrick is closed to AI agents.".into()); }
@@ -93,14 +102,21 @@ pub fn door_read(path: String) -> Result<tauri::ipc::Response, String> {
     let allowed = folders();
     crate::files::read_at_most_within(&p, 512 * 1024 * 1024, &allowed).map_err(|e| format!("{path}: {e}"))?.map(tauri::ipc::Response::new).ok_or_else(|| format!("{path} is larger than 512 MB"))
 }
-/// One of PDFBrick's tools, for an agent: run as `pdfbrick run` runs it, kept to the chosen folders (mcp.rs). Look
-/// or Act was checked by the door in the page; a tool that writes is checked here again.
+/// A new file an agent's run made, written after the person's yes in the page: only in Act, only directly in a folder
+/// chosen for agents, whole or not at all, never over a file (a name that is taken gets " (2)"). The name used.
 #[tauri::command]
-pub async fn door_tool(name: String, args: Map<String, Value>) -> Value {
-    let m = mode();
-    if m == "off" || (m == "look" && name == "run_tool") { return json!({ "text": "PDFBrick is not open to AI agents for that.", "ok": false }); }
-    let (text, ok) = tauri::async_runtime::spawn_blocking(move || crate::mcp::run(&name, &args)).await.unwrap_or_else(|e| (format!("PDFBrick could not run it: {e}"), false));
-    json!({ "text": text, "ok": ok })
+pub async fn door_write(request: tauri::ipc::Request<'_>) -> Result<String, String> {
+    if mode() != "act" { return Err("PDFBrick is not open to AI agents for writing (Settings, Agentic AI: Act).".into()); }
+    let h = |k: &str| -> Result<String, String> { crate::files::percent_decode(request.headers().get(k).and_then(|v| v.to_str().ok()).ok_or("Missing folder or name.")?) };
+    let (dir, name) = (h("x-folder")?, h("x-name")?);
+    let want = crate::files::safe_name(crate::watch::plain(&name)?);
+    crate::watch::plain(&want)?;
+    let bytes = crate::files::body_bytes(&request)?;
+    crate::bricks::fits(bytes.len())?;
+    crate::files::off_thread(move || {
+        let at = crate::cli::write_new(&agents_folder(&dir)?.join(&want), &bytes)?;
+        Ok(at.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or(want))
+    }).await
 }
 
 /// The secret the pipe's name is made from: made once, kept in PDFBrick's settings folder.

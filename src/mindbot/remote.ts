@@ -54,11 +54,11 @@ export function remoteFrom(src: Sources, o: { hits?: Map<string, { k: number; pa
     },
     pdfText: async bytes => { if (!src.pdfText) return []; return src.pdfText(bytes); },
     hiddenPages: async (bytes, pages) => [...(await (await import('../agent/hidden')).hiddenPages(bytes, pages))],
-    /* (a PDF Ask reads, its facts from its bytes: the same reader as an agent's pdf_info) */
+    /* (a PDF Ask reads, its facts from its bytes: the Terminal's info, as an agent's pdf_info gives them) */
     fileFacts: async path => {
       if (!/\.pdf$/i.test(path) || !src.read || !(await files()).some(d => d.path === path)) return null;
-      const T = await import('../ai/door-tools');
-      return T.factsSaid((await T.pdfFacts(path, await src.read(path))).data);
+      const [{ pdfFacts }, { factsSaid }] = await Promise.all([import('../terminal/filecmds'), import('./file-facts')]);
+      return factsSaid((await pdfFacts(path, await src.read(path))).data);
     },
     hereText: async p => { if (!src.here) throw new Error('No file is open.'); return src.here.text(p); },
     hereOutline: async () => { if (!src.here) return []; return src.here.outline(); },

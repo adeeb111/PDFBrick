@@ -59,7 +59,7 @@ fn busy(p: &Path) -> bool {
 fn busy(_p: &Path) -> bool { false }
 
 /// A bare file name: no folder parts, nothing hidden or special.
-fn plain(name: &str) -> Result<&str, String> {
+pub(crate) fn plain(name: &str) -> Result<&str, String> {
     /* (a colon is a letter like any other outside Windows: "12:30 report.pdf") */
     if name.is_empty() || name.starts_with('.') || name.contains(['/', '\\', '\0']) || (cfg!(windows) && name.contains(':')) { Err("Not a plain file name.".into()) } else { Ok(name) }
 }
