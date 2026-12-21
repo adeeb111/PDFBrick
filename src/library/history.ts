@@ -15,7 +15,7 @@ const svg = (d: string) => `<svg class="ico sm" viewBox="0 0 24 24" aria-hidden=
 const dateOf = (d: LDoc) => new Date(whenOf(d)).toLocaleDateString(locale(), { year: 'numeric', month: 'short', day: 'numeric' });
 
 /** The files that could be in a document's history, with their words (lines kept, for comparing line by line). */
-async function candidates(me: Filed, all: Filed[]): Promise<HDoc[]> {
+export async function candidates(me: Filed, all: Filed[]): Promise<HDoc[]> {
   const who = me.s.facts.party;
   /* (the same sender, or the same kind of file: a version may have its sender read another way) */
   const same = (f: Filed) => f === me || f.s.cat === me.s.cat || (who ? partyMatch(who, f.s.facts.party) : false);

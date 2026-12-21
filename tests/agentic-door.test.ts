@@ -40,12 +40,11 @@ it('an agent asks: MindBot answers with the file and page, back to the same agen
   expect(r.result.content[0].text).toMatch(/^Payment due: December 3, 2026[\s\S]*invoice\.pdf, page 1: "asked: When is payment due\? in C:\\Users\\me\\Documents"/);
 });
 
-it('Look: reading tools are listed and run as Terminal commands; the one that writes is not, and the shell writes nothing', async () => {
+it('Look: reading tools run as Terminal commands; run_tool is refused before it runs, and the shell writes nothing', async () => {
   const names = (await say(3, 'tools/list')).result.tools.map((t: { name: string }) => t.name);
   expect(names).toEqual(expect.arrayContaining(['ask', 'shell', 'read_text', 'pdf_info', 'list_tools']));
-  expect(names).not.toContain('run_tool');
   expect((await say(4, 'tools/call', { name: 'read_text', arguments: { file: 'C:\\Users\\me\\Documents\\a.pdf', pages: '2' } })).result.isError).toBe(false);
-  expect((await say(5, 'tools/call', { name: 'run_tool', arguments: {} })).result.isError).toBe(true);
+  expect((await say(5, 'tools/call', { name: 'run_tool', arguments: { tool: 'compress', files: ['C:\\Users\\me\\Documents\\a.pdf'] } })).result.content[0].text).toMatch(/looking only/);
   expect((await say(51, 'tools/call', { name: 'read_text', arguments: { file: 'C:\\Windows\\a.pdf' } })).result.isError).toBe(true);
   held = ['C:\\Users\\me\\Documents\\a (2).pdf'];
   const r = await say(52, 'tools/call', { name: 'shell', arguments: { command: 'compress /mnt/Documents/a.pdf' } });
@@ -60,21 +59,23 @@ it('Off, set in Settings while the agent is connected: the next line is refused'
   expect((await say(6, 'tools/list')).error.message).toMatch(/Settings, Agentic AI/);
 });
 
-it('Act: a tool that writes waits for Allow in the window; Not now runs nothing', async () => {
-  mode = 'act';
+it('Act: a tool runs with its files held, the yes names them; Not now writes nothing', async () => {
+  mode = 'act'; held = ['C:\\Users\\me\\Documents\\bill (2).pdf'];
   const asked = say(7, 'tools/call', { name: 'run_tool', arguments: { tool: 'compress', files: ['C:\\Users\\me\\Documents\\bill.pdf'] } });
   await new Promise(r => setTimeout(r, 30));
   const bar = document.querySelector('.doorask')!;
-  expect(bar.textContent).toMatch(/An AI agent wants to run compress: bill\.pdf/);
+  expect(bar.textContent).toMatch(/Run compress: bill\.pdf[\s\S]*It writes bill \(2\)\.pdf/);
   bar.querySelector<HTMLButtonElement>('[data-no]')!.click();
   expect((await asked).result.content[0].text).toMatch(/did not allow/);
-  expect(ran).toEqual([]);
+  expect(committed).toBe(0);
   const again = say(8, 'tools/call', { name: 'run_tool', arguments: { tool: 'protect', files: ['C:\\Users\\me\\Documents\\bill.pdf'], settings: { password: 'x1' } } });
   await new Promise(r => setTimeout(r, 30));
   expect(document.querySelector('.doorask')!.textContent).not.toContain('x1');
   document.querySelector<HTMLButtonElement>('.doorask [data-yes]')!.click();
   expect((await again).result.isError).toBe(false);
-  expect(ran).toEqual(['run protect /mnt/Documents/bill.pdf --password=x1 --json']);
+  expect(ran).toEqual(['run compress /mnt/Documents/bill.pdf --json', 'run protect /mnt/Documents/bill.pdf --password=x1 --json']);
+  expect(committed).toBe(1);
+  held = []; committed = 0;
 });
 
 it('Act: a shell line that writes shows the exact command for the yes, then writes', async () => {

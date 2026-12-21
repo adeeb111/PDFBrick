@@ -77,17 +77,6 @@ export async function bytesAt(sh: Shell, word: string): Promise<{ path: string; 
   return { path: p, bytes: b };
 }
 
-/** Two files' differences in words: each page's lines that are only in one of them. */
-export function diffPages(a: string[], b: string[]): { page: number; gone: string[]; added: string[] }[] {
-  const out: { page: number; gone: string[]; added: string[] }[] = [];
-  for (let i = 0; i < Math.max(a.length, b.length); i++) {
-    const la = (a[i] ?? '').split('\n').map(x => x.trim()).filter(Boolean), lb = (b[i] ?? '').split('\n').map(x => x.trim()).filter(Boolean);
-    const sa = new Set(la), sb = new Set(lb), gone = la.filter(x => !sb.has(x)), added = lb.filter(x => !sa.has(x));
-    if (gone.length || added.length) out.push({ page: i + 1, gone, added });
-  }
-  return out;
-}
-
 /** The files of the index (the folders Ask reads), newest first, by words in their names and by type: `search`, and
  *  an agent's list_files (the door keeps those to the agents' folders). */
 export async function indexedFiles(o: { words?: string; type?: string; limit: number }): Promise<{ name: string; path: string; type: string; size?: number; modified?: number; pages?: number; text?: boolean }[]> {
@@ -167,15 +156,35 @@ export function registerFileCommands(def: Def) {
     io.out(a.includes('--json') ? JSON.stringify(s) + '\n' : `${s.ready ? 'ready' : `still reading: ${p!.done} of ${p!.total}`}; ${s.files} file${s.files === 1 ? '' : 's'} in the index\n`);
     return 0;
   });
-  def('compare', 'compare OLD NEW [--json]', 'What differs between two files\' text, page by page: lines only in the first (-) and only in the second (+); the exit code is 1 when they differ (--json: same, pages with gone and added).', async (a, io, sh) => {
-    const json = a.includes('--json'), w = a.filter(x => x !== '--json');
+  /* (one compare: Your files' lineage (library/lineage.ts changes), what changed between two versions, lines and the
+     numbers that moved, money first; the same for the person, Ask and the agents) */
+  def('compare', 'compare OLD NEW [--most N] [--json]', 'What changed between two files\' text, as Your files\' History shows it: lines changed (and the numbers that moved, money first), added and taken out; the exit code is 1 when they differ (--json: same, changes with kind, from, to and nums, and a verdict).', async (a, io, sh) => {
+    const json = a.includes('--json'), mi = a.indexOf('--most'), most = mi >= 0 ? Math.max(1, Math.min(500, Number(a[mi + 1]) || 60)) : 60, w = a.filter((x, k) => x !== '--json' && k !== mi && (mi < 0 || k !== mi + 1));
     if (w.length !== 2) throw new ShError('name two files, for example compare /mnt/Docs/v1.pdf /mnt/Docs/v2.pdf');
     const [f, g] = await Promise.all(w.map(x => bytesAt(sh, x)));
-    const [x, y] = await Promise.all([textFrom(f.path, f.bytes), textFrom(g.path, g.bytes)]);
-    const pages = diffPages(x.pages.map(p => p.text), y.pages.map(p => p.text)), same = !pages.length && x.total === y.total;
-    if (json) { io.out(JSON.stringify({ first: f.path, second: g.path, same, pagesFirst: x.total, pagesSecond: y.total, pages }) + '\n'); return same ? 0 : 1; }
-    io.out(`${x.total !== y.total ? `Pages: ${x.total} and ${y.total}.\n` : ''}${pages.length ? pages.slice(0, 50).map(p => `Page ${p.page}:${p.gone.map(l => `\n  - ${l}`).join('')}${p.added.map(l => `\n  + ${l}`).join('')}`).join('\n') : `No differences in their text (${x.total} and ${y.total} pages).`}\n`);
+    const [x, y, { changes }] = await Promise.all([textFrom(f.path, f.bytes), textFrom(g.path, g.bytes), import('../library/lineage')]);
+    const all = (t: typeof x) => t.pages.map(p => p.text).join('\n'), list = changes(all(x), all(y), most), same = !list.length && x.total === y.total;
+    const verdict = same ? 'the same text' : `${list.length} change${list.length === 1 ? '' : 's'}${x.total !== y.total ? `; ${x.total} and ${y.total} pages` : ''}`;
+    if (json) { io.out(JSON.stringify({ first: f.path, second: g.path, same, pagesFirst: x.total, pagesSecond: y.total, changes: list, verdict, level: 'ok' }) + '\n'); return same ? 0 : 1; }
+    io.out(`${x.total !== y.total ? `Pages: ${x.total} and ${y.total}.\n` : ''}${list.length ? list.map(c => c.kind === 'changed' ? `~ ${c.from}\n  ${c.to}${c.nums?.length ? `  (${c.nums.map(([p, q]) => `${p} → ${q}`).join(', ')})` : ''}` : c.kind === 'added' ? `+ ${c.to}` : `- ${c.from}`).join('\n') : `No differences in their text (${x.total} and ${y.total} pages).`}\n`);
     return same ? 0 : 1;
+  });
+  def('versions', 'versions FILE [--json]', 'A document\'s history, as Your files\' History shows it: its versions oldest first, what changed at each step (the numbers that moved, money first), and the other documents from the same sender (a file in the folders Ask reads).', async (a, io, sh) => {
+    const json = a.includes('--json'), w = a.filter(x => x !== '--json');
+    if (w.length !== 1) throw new ShError('name one file, for example versions /mnt/Docs/lease.pdf');
+    const p = sh.path(w[0]), m = /^\/mnt\/([^/]+)\/(.+)$/.exec(p), place = m ? (sh.places ? null : (await import('./mounts')).mounts().find(x => x.name === m[1])) : null;
+    const root = m ? (sh.places?.roots?.().find(r => sh.places!.mntOf?.(`${r.replace(/[\\/]+$/, '')}\\${m[2]}`) === p) ?? place?.path) : undefined;
+    if (!m || !root) throw new ShError(`${w[0]}: name a file in a folder (/mnt/NAME/file)`);
+    const full = `${root.replace(/[\\/]+$/, '')}\\${m[2].replace(/\//g, '\\')}`.toLowerCase();
+    const [{ sortedFiles }, H, L] = await Promise.all([import('../library/files'), import('../library/history'), import('../library/lineage')]);
+    const all = await sortedFiles(), me = all.find(f => f.e.path.replace(/^\\\\\?\\/, '').toLowerCase() === full);
+    if (!me) throw new ShError(`${w[0]}: not in the index yet (status says whether it is still reading)`);
+    const docs = await H.candidates(me, all), meDoc = docs.find(d => d.f === me)!, { versions, family } = L.lineageOf(meDoc, docs);
+    const name = (d: { path: string }) => sh.places?.mntOf?.(d.path) ?? d.path, day = (d: Parameters<typeof L.whenOf>[0]) => new Date(L.whenOf(d)).toISOString().slice(0, 10);
+    const steps = versions.slice(1).map((v, i) => ({ from: name(versions[i]), to: name(v), changes: L.changes(versions[i].text, v.text, 20) }));
+    if (json) { io.out(JSON.stringify({ file: p, versions: versions.map(v => ({ file: name(v), date: day(v) })), steps, family: family.slice(0, 20).map(d => ({ file: name(d), date: day(d), kind: d.cat })) }) + '\n'); return 0; }
+    io.out(`Versions (oldest first):\n${versions.map(v => `  ${day(v)}  ${name(v)}`).join('\n')}\n${steps.map(s => `${s.from} → ${s.to}:\n${s.changes.map(c => c.kind === 'changed' ? `  ~ ${c.to}${c.nums?.length ? ` (${c.nums.map(([x, y]) => `${x} → ${y}`).join(', ')})` : ''}` : c.kind === 'added' ? `  + ${c.to}` : `  - ${c.from}`).join('\n') || '  no change in the text'}`).join('\n')}${steps.length ? '\n' : ''}${family.length ? `From the same sender:\n${family.slice(0, 20).map(d => `  ${day(d)}  ${name(d)}`).join('\n')}\n` : ''}`);
+    return 0;
   });
   def('text', 'text FILE [--pages 2-5] [--from N] [--max N] [--json]', 'A file\'s text page by page (PDF, Word, Excel, PowerPoint, text), lines kept, table rows as Markdown rows; a page with no text is said to be a scan (--json: the text with the pages read, the scans and where to go on).', async (a, io, sh) => {
     const json = a.includes('--json'), words: string[] = [], opt = new Map<string, string>();

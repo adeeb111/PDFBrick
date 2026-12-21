@@ -657,7 +657,7 @@ export async function runLine(line: string): Promise<{ code: number; out: string
  *  an agent's investigate, plan with. */
 export interface CatalogEntry { name: string; group?: string; what: string; inputs?: { name: string; type: 'text' | 'number' | 'bool' | 'file' | 'files' | 'folder' | 'choice'; required?: boolean; positional?: boolean; choices?: string[]; what?: string }[]; needs: 'look' | 'traffic' | 'act'; time_s?: number; outputs?: string[]; related?: string[] }
 /* the Terminal's own commands that are features (not the text tools, not the editor's keys), and what each needs */
-const FEATURES: Record<string, 'look' | 'act'> = { info: 'look', pages: 'look', text: 'look', compare: 'look', check: 'look', search: 'look', status: 'look', ask: 'look', preflight: 'look', fonts: 'look', size: 'look', detective: 'look', order: 'act', open: 'look', go: 'look', inspect: 'look', draw: 'look', studio: 'look', new: 'act', present: 'look', index: 'act', config: 'act', save: 'act', undo: 'act', redo: 'act' };
+const FEATURES: Record<string, 'look' | 'act'> = { info: 'look', pages: 'look', text: 'look', compare: 'look', versions: 'look', check: 'look', search: 'look', status: 'look', ask: 'look', preflight: 'look', fonts: 'look', size: 'look', detective: 'look', order: 'act', open: 'look', go: 'look', inspect: 'look', draw: 'look', studio: 'look', new: 'act', present: 'look', index: 'act', config: 'act', save: 'act', undo: 'act', redo: 'act' };
 /** A usage line read as inputs: --name value (a choice when it lists a|b), --flag (bool), FILE / FILES… / words. */
 function inputsOf(usage: string): NonNullable<CatalogEntry['inputs']> {
   const out: NonNullable<CatalogEntry['inputs']> = [], words = usage.split(/\s+/).slice(1);
