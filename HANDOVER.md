@@ -12,7 +12,13 @@ Last rewritten 20 December 2026. The only handover and the only list of what is 
   sha2 0.11.3; `ttf-parser` (unmaintained) replaced by `skrifa` in `src-tauri/src/fonts.rs` (same results on 269 font faces).
   `npm audit` and `cargo audit` are clean; three Linux-only zbus notices are ignored with the reason in `.cargo/audit.toml`.
   **Not checked on Windows yet:** wait for the Windows build on GitHub, then open the app once (fonts list, tray, print).
-- **1.2.1 is ready to be released when Adeeb says so**, after that Windows check.
+- **Your files, new (20 December):** pick several files (box, Shift, Ctrl), the Shelf
+  (`src/library/shelf.ts`: Open, Merge, Compare, Totals, Workflow, Save as .zip), Space to preview and a Preview pane,
+  status icons kept at indexing (`src/search/marks.ts`: locked, signed, forms, attachments; older PDFs filled in once in the
+  background), ready-made collections, Rename with suggested names and Undo (`rename_search_file` in `index.rs`, never
+  replaces a file; Rename waits while files are being read), and no 300-file limit. Tests: `tests/your-files-shelf.test.ts`,
+  `tests/your-files-index.test.ts`. Seen working in a browser with a stand-in for the desktop side; **not checked on Windows**.
+- 1.2.1 can be released only after both Windows checks.
 
 ## Next
 

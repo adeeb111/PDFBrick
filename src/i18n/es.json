@@ -8707,7 +8707,6 @@
   "Previous file": "Archivo anterior",
   "Read new and changed files, and sort them again": "Leer los archivos nuevos y modificados, y ordenarlos de nuevo",
   "Recheck": "Volver a revisar",
-  "Showing the first 300. A search narrows the list.": "Se muestran los 300 primeros. Una búsqueda acota la lista.",
   "The first 300 of {n} lines.": "Las primeras 300 de {n} líneas.",
   "The first 6 of {n} pages. Open it to see them all.": "Las primeras 6 de {n} páginas. Ábrelo para verlas todas.",
   "This file could not be shown. Open it instead.": "No se pudo mostrar este archivo. Mejor ábrelo.",
@@ -10403,5 +10402,87 @@
     "many": "{n} copias recuperadas no se pudieron leer ahora. Se siguen ofreciendo: inténtalo de nuevo.",
     "other": "{n} copias recuperadas no se pudieron leer ahora. Se siguen ofreciendo: inténtalo de nuevo."
   },
-  "This is the only page of the website, so it stays online. Add another page first.": "Es la única página del sitio web, así que sigue en línea. Añade antes otra página."
+  "This is the only page of the website, so it stays online. Add another page first.": "Es la única página del sitio web, así que sigue en línea. Añade antes otra página.",
+  "1 to 200 letters": "De 1 a 200 caracteres",
+  "A file has this name there": "Ya hay un archivo con este nombre ahí",
+  "Add to Shelf": "Añadir a la estantería",
+  "Close the preview": "Cerrar la vista previa",
+  "Digitally signed": "Firmado digitalmente",
+  "Due in 30 days": "Vence en 30 días",
+  "Empty the Shelf": "Vaciar la estantería",
+  "Has form fields": "Tiene campos de formulario",
+  "Keep the ending": "Mantén la extensión",
+  "Locked with a password": "Protegido con contraseña",
+  "Merged.pdf": "Combinado.pdf",
+  "Move {n} file to the Recycle Bin? You can put it back from there.|Move {n} files to the Recycle Bin? You can put them back from there.": {
+    "one": "¿Mover {n} archivo a la Papelera de reciclaje? Puedes recuperarlo desde allí.",
+    "many": "¿Mover {n} de archivos a la Papelera de reciclaje? Puedes recuperarlos desde allí.",
+    "other": "¿Mover {n} archivos a la Papelera de reciclaje? Puedes recuperarlos desde allí."
+  },
+  "Names made from what was read in each file. Change any of them; unknown parts are left out.": "Nombres hechos a partir de lo leído en cada archivo. Cambia el que quieras; lo que no se sabe se omite.",
+  "Needs 2 PDFs or more": "Necesita 2 PDF o más",
+  "Needs exactly 2 PDFs": "Necesita exactamente 2 PDF",
+  "New name for {name}": "Nuevo nombre para {name}",
+  "No dot at the start or end": "Sin punto al principio ni al final",
+  "Open in PDFBrick: close it first": "Abierto en PDFBrick: ciérralo primero",
+  "Over 25 MB": "Más de 25 MB",
+  "PDFBrick does not open these kinds of file.": "PDFBrick no abre estos tipos de archivo.",
+  "Pick a file to see it here.": "Elige un archivo para verlo aquí.",
+  "Pick all {n}": "Elegir los {n}",
+  "Preview pane": "Panel de vista previa",
+  "Recycle Bin": "Papelera de reciclaje",
+  "Rename files": "Renombrar archivos",
+  "Rename {name}": "Renombrar {name}",
+  "Rename {n} file|Rename {n} files": {
+    "one": "Renombrar {n} archivo",
+    "many": "Renombrar {n} de archivos",
+    "other": "Renombrar {n} archivos"
+  },
+  "Rename…": "Renombrar…",
+  "Save as .zip": "Guardar como .zip",
+  "Scanned: no text to search yet": "Escaneado: aún sin texto para buscar",
+  "Scans without text": "Escaneos sin texto",
+  "Select {name}": "Elegir {name}",
+  "Shelf": "Estantería",
+  "Take {name} off the Shelf": "Quitar {name} de la estantería",
+  "The Shelf has more than 300 MB in it: take some files off first.": "La estantería tiene más de 300 MB: quita algunos archivos primero.",
+  "The Shelf holds 200 files: the rest were left.": "La estantería admite 200 archivos: el resto no se añadió.",
+  "The Shelf is empty.": "La estantería está vacía.",
+  "The first 500 are shown.": "Se muestran los primeros 500.",
+  "The preview pane needs a wider window.": "El panel de vista previa necesita una ventana más ancha.",
+  "Unpick all": "Quitar la selección",
+  "Windows keeps this name": "Windows reserva este nombre",
+  "With forms": "Con formularios",
+  "{n} file could not be read.|{n} files could not be read.": {
+    "one": "No se pudo leer {n} archivo.",
+    "many": "No se pudieron leer {n} de archivos.",
+    "other": "No se pudieron leer {n} archivos."
+  },
+  "{n} file is in the Recycle Bin.|{n} files are in the Recycle Bin.": {
+    "one": "{n} archivo está en la Papelera de reciclaje.",
+    "many": "{n} de archivos están en la Papelera de reciclaje.",
+    "other": "{n} archivos están en la Papelera de reciclaje."
+  },
+  "{n} file is on the Shelf.|{n} files are on the Shelf.": {
+    "one": "{n} archivo está en la estantería.",
+    "many": "{n} de archivos están en la estantería.",
+    "other": "{n} archivos están en la estantería."
+  },
+  "{n} file renamed.|{n} files renamed.": {
+    "one": "{n} archivo renombrado.",
+    "many": "{n} de archivos renombrados.",
+    "other": "{n} archivos renombrados."
+  },
+  "{n} is gone from its folder|{n} are gone from their folders": {
+    "one": "{n} ya no está en su carpeta",
+    "many": "{n} ya no están en sus carpetas",
+    "other": "{n} ya no están en sus carpetas"
+  },
+  "{n} name put back.|{n} names put back.": {
+    "one": "{n} nombre restaurado.",
+    "many": "{n} de nombres restaurados.",
+    "other": "{n} nombres restaurados."
+  },
+  "No signs like < > : \" / \\ ? *": "Sin signos como < > : \" / \\ ? *",
+  "Wait until the files are read, then rename them.": "Espera a que se lean los archivos y luego renómbralos."
 }

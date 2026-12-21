@@ -13,6 +13,8 @@ import type { IndexEntry, IndexWords } from '../search/folders';
 import { fingerprint } from '../search/store';
 import { terms } from '../search/terms';
 import { parseQuery, matches, isEmpty, comingUp, related, idsOf, today, type Doc, type Query } from './vault';
+import { shelf, shelve, unshelve, reshelve, clearShelf, suggestName, nameProblem } from './shelf';
+import { LOCKED, SIGNED, FORM, ATTACHED } from '../search/marks';
 
 const svg = (d: string, cls = 'ico') => `<svg class="${cls}" viewBox="0 0 24 24" aria-hidden="true">${d}</svg>`;
 const CAT_ICON: Record<Cat, string> = {
@@ -64,12 +66,35 @@ const TYPES: Record<string, { name: () => string; icon: string; re: RegExp }> = 
   't:ebook': { name: () => 'EPUB', icon: '<path d="M4 5a2 2 0 0 1 2-2h13v15H6a2 2 0 0 0-2 2z"/>', re: /\.epub$/i },
 };
 const ALL_ICON = '<rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/>', DUP_ICON = '<rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/>';
-const selName = (id: string) => (id === 'all' ? t('All files') : id === 'dups' ? t('Duplicates') : GROUPS[id]?.name() ?? TYPES[id]?.name() ?? catName(id as CatId));
-const selIcon = (id: string) => (id === 'all' ? ALL_ICON : id === 'dups' ? DUP_ICON : GROUPS[id]?.icon ?? TYPES[id]?.icon ?? catIcon(id as CatId));
+const selName = (id: string) => (id === 'all' ? t('All files') : id === 'dups' ? t('Duplicates') : COLL[id]?.name() ?? GROUPS[id]?.name() ?? TYPES[id]?.name() ?? catName(id as CatId));
+const selIcon = (id: string) => (id === 'all' ? ALL_ICON : id === 'dups' ? DUP_ICON : COLL[id]?.icon ?? GROUPS[id]?.icon ?? TYPES[id]?.icon ?? catIcon(id as CatId));
 /** A tile's picture before its thumbnail: its category's icon, or its kind of file's when it is in one's own category. */
 const tileIcon = (f: Filed) => (f.s.cat.startsWith('u_') ? Object.values(TYPES).find(x => x.re.test(f.e.name))?.icon ?? TAG : catIcon(f.s.cat));
+/** What a PDF has (search/marks.ts): 0 when none, or not looked at yet. */
+const marksOf = (f: Filed): number => (typeof f.e.sum?.marks?.x === 'number' ? f.e.sum.marks.x : 0);
+const MARK_ICON = {
+  locked: '<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/>',
+  signed: '<path d="M4 18c3-4 5-11 8-11s-1 9 2 9 3-3 6-3"/><path d="M4 21h16"/>',
+  form: '<rect x="4" y="4" width="16" height="16" rx="2"/><path d="M8 9h8M8 13h3M13 13h3M8 17h5"/>',
+  attached: '<path d="m20 12-8.5 8.5a5 5 0 0 1-7-7L13 5a3.5 3.5 0 0 1 5 5l-8.5 8.5a2 2 0 0 1-3-3L14 8"/>',
+  scan: '<path d="M4 8V5a1 1 0 0 1 1-1h3M16 4h3a1 1 0 0 1 1 1v3M20 16v3a1 1 0 0 1-1 1h-3M8 20H5a1 1 0 0 1-1-1v-3M4 12h16"/>',
+  big: '<path d="M12 3v14M6 11l6 6 6-6M4 21h16"/>',
+  due: '<circle cx="12" cy="13" r="8"/><path d="M12 9v4l2 2M9 2h6"/>',
+};
+/** A PDF whose pages have no words (a scan): it can be made searchable. */
+const needsOcr = (f: Filed) => /\.pdf$/i.test(f.e.name) && (f.e.pages ?? 0) > 0 && !f.e.words && !f.e.unread && !f.e.ocr && !(marksOf(f) & LOCKED);
+const dueSoon = (f: Filed) => { if (!f.s.facts.due) return false; const days = (localDay(f.s.facts.due) - Date.now()) / 864e5; return days >= 0 && days <= 30; };
+/** Ready-made collections at the side: shown when they have files. */
+const COLL: Record<string, { name: () => string; icon: string; has: (f: Filed) => boolean }> = {
+  'c:due': { name: () => t('Due in 30 days'), icon: MARK_ICON.due, has: dueSoon },
+  'c:ocr': { name: () => t('Scans without text'), icon: MARK_ICON.scan, has: needsOcr },
+  'c:signed': { name: () => t('Signed'), icon: MARK_ICON.signed, has: f => !!(marksOf(f) & SIGNED) },
+  'c:forms': { name: () => t('With forms'), icon: MARK_ICON.form, has: f => !!(marksOf(f) & FORM) },
+  'c:locked': { name: () => t('Locked'), icon: MARK_ICON.locked, has: f => !!(marksOf(f) & LOCKED) },
+  'c:big': { name: () => t('Over 25 MB'), icon: MARK_ICON.big, has: f => f.e.size > 25 * 1024 * 1024 },
+};
 /** Whether a file is in what the list at the side shows. */
-const inSel = (f: Filed, id: string) => id === 'all' || (id === 'dups' ? !!f.dup : GROUPS[id] ? GROUPS[id].cats.includes(f.s.cat as Cat) : TYPES[id] ? TYPES[id].re.test(f.e.name) : f.s.cat === id);
+const inSel = (f: Filed, id: string) => id === 'all' || COLL[id]?.has(f) || (id === 'dups' ? !!f.dup : COLL[id] ? false : GROUPS[id] ? GROUPS[id].cats.includes(f.s.cat as Cat) : TYPES[id] ? TYPES[id].re.test(f.e.name) : f.s.cat === id);
 
 /* ---------------------------------------------------------------- sorted files */
 export interface Filed { e: IndexEntry; s: Sorted; when: number; dup?: number; /** for the Vault */ doc: Doc }
@@ -196,7 +221,7 @@ export async function showFiles(el: HTMLElement, back: () => void, opts: { cat?:
   /* (while files are still being read, the page is drawn again only when nobody is in the middle of something on it) */
   const inUse = () => { if (page.querySelector('.yfmenu') || document.querySelector('.yfprevbody') || page.querySelector('input:focus, select:focus, textarea:focus')) return true; for (let p: HTMLElement | null = page; p; p = p.parentElement) if (p.scrollTop > 0) return true; return false; };
   const off = onIndexChange(reading => { if (!page.isConnected) off(); else if (!reading || !inUse()) void draw(page); });
-  page.addEventListener('click', e => void onClick(e, page, () => { off(); back(); }));
+  page.addEventListener('click', e => void onPickClick(e, page).then(done => (done ? undefined : onClick(e, page, () => { off(); back(); }))));
   let timer = 0;
   page.addEventListener('change', async e => {
     const el2 = e.target as HTMLElement;
@@ -221,6 +246,8 @@ export async function showFiles(el: HTMLElement, back: () => void, opts: { cat?:
     await drawList(page);
   });
   page.addEventListener('keydown', e => {
+    if (onTileKey(e, page)) return;
+    if (e.key === 'Escape' && sel.size) { sel.clear(); lastPick = -1; void drawList(page); return; }
     if (e.key === 'Escape') { if (page.querySelector('.yfmenu')) { closeMenu(page); return; } off(); back(); return; }
     /* arrow keys move between categories (up and down in the list at the side, left and right in the row on a phone) */
     const chip = (e.target as HTMLElement).closest<HTMLElement>('[data-yfcat]');
@@ -234,9 +261,22 @@ export async function showFiles(el: HTMLElement, back: () => void, opts: { cat?:
   await draw(page);
   /* opening Your files shows what was read before at once: the folders are looked at again only when the last look is
      as old as chosen (every 3 days or every week: recheckMs), or when Recheck is pressed; a reading already going on is shown */
-  const { indexFolders, refreshIfDue } = await import('../search/folders');
-  if ((await indexFolders()).folders.length) void update(page, refreshIfDue);
+  const { indexFolders, refreshIfDue, fillMarks } = await import('../search/folders');
+  if ((await indexFolders()).folders.length) {
+    /* after the folders are looked at: PDFs read before their marks were kept are looked at once, quietly, and the
+       icons show as they come */
+    let batches = 0;
+    const redraw = () => { if (page.isConnected && !inUse()) void drawList(page); };
+    void update(page, refreshIfDue).then(async () => {
+      /* (a reading started elsewhere, Recheck say, is let finish first) */
+      while (busy && page.isConnected) await new Promise(r => setTimeout(r, 1000));
+      if (marksBusy || !page.isConnected) return;
+      marksBusy = true;
+      return fillMarks(() => !page.isConnected, () => { if (++batches % 20 === 0) redraw(); }).then(n => { if (n) redraw(); }).finally(() => { marksBusy = false; });
+    });
+  }
 }
+let marksBusy = false;
 
 /** How long ago, in words ("3 days ago", "5 minutes ago"), in the app's language: the files shown are what the index
  *  kept then (the owner's rule, 2026-12-14: what was read is shown at once, with when it was last checked). */
@@ -292,14 +332,19 @@ async function draw(page: HTMLElement) {
       <nav class="yfside" aria-label="${esc(t('Categories'))}"><div class="yfcats" role="tablist" aria-orientation="vertical" aria-label="${esc(t('Categories'))}"></div></nav>
       <div class="yfmain">
         <div class="yfbar"><label class="rssearch">${svg('<circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/>', 'ico sm')}<input type="search" data-yfq value="${esc(q)}" placeholder="${esc(t('Search everything: invoices from ACME over $500'))}" aria-label="${esc(t('Search your files'))}"></label><button class="iconbtn press" data-yfsave aria-label="${esc(t('Save this search'))}" title="${esc(t('Save this search'))}" hidden>${svg('<path d="m12 3 2.8 5.7 6.2.9-4.5 4.4 1 6.2L12 17.3 6.5 20.2l1-6.2L3 9.6l6.2-.9z"/>')}</button>${hintBtn(t('Type what you want, as you would say it: "invoices from ACME over $500", "contracts due soon", "receipts in 2026", or words in the files. "Charge above $500" looks at every amount in a file, not only its total. Tags work too: cat:invoice from:ACME amount>500 after:2026-01-01.'), t('Search your files'))}
-          <label class="yfsort"><span class="sr-hide">${esc(t('Sort'))}</span><select data-yfsort aria-label="${esc(t('Sort'))}">${sortOpt('new', t('Newest first'))}${sortOpt('old', t('Oldest first'))}${sortOpt('name', t('Name'))}${sortOpt('size', t('Biggest first'))}${sortOpt('amount', t('Highest amount'))}${sortOpt('due', t('By date due'))}</select></label></div>
+          <label class="yfsort"><span class="sr-hide">${esc(t('Sort'))}</span><select data-yfsort aria-label="${esc(t('Sort'))}">${sortOpt('new', t('Newest first'))}${sortOpt('old', t('Oldest first'))}${sortOpt('name', t('Name'))}${sortOpt('size', t('Biggest first'))}${sortOpt('amount', t('Highest amount'))}${sortOpt('due', t('By date due'))}</select></label>
+          <button class="iconbtn press yfpanebtn" data-yfpane aria-pressed="${paneOn()}" aria-label="${esc(t('Preview pane'))}" title="${esc(t('Preview pane'))}">${svg('<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M14 4v16"/>')}</button></div>
         <div class="yfparsed" aria-live="polite"></div>
         <div class="yfsaved"></div>
         <section class="yfsoon" hidden></section>
         <div class="yfacts"></div>
+        <div class="yfselbar" hidden></div>
         <div class="yfgrid" role="list"></div>
       </div>
-    </div>`;
+      <aside class="yfpane" hidden aria-label="${esc(t('Preview pane'))}"></aside>
+    </div>
+    <section class="yfshelf" hidden aria-label="${esc(t('Shelf'))}"></section>`;
+  page.querySelector('.yfbody')?.classList.toggle('pane', paneOn());
   await drawList(page);
 }
 
@@ -308,19 +353,21 @@ const OPENS = /\.(pdf|docx|pptx|xlsx|xlsm|csv|tsv|png|jpe?g|webp|epub|md|json|ht
 let shown: Filed[] = [];
 async function drawList(page: HTMLElement) {
   const all = await sortedFiles();
+  everyFile = all;
   const n = (id: string) => all.filter(f => inSel(f, id)).length;
   const customs = customCats(), stars = starred();
-  const known = (id: string) => id === 'all' || id === 'dups' || !!GROUPS[id] || !!TYPES[id] || CAT_IDS.includes(id as Cat) || customs.some(c => c.id === id);
+  const known = (id: string) => id === 'all' || id === 'dups' || !!COLL[id] || !!GROUPS[id] || !!TYPES[id] || CAT_IDS.includes(id as Cat) || customs.some(c => c.id === id);
   if (!known(cat) || (cat !== 'all' && !n(cat) && !cat.startsWith('u_'))) cat = 'all';
   const count = page.querySelector('.yfcount'); if (count) count.textContent = tn(all.length, '{n} file', '{n} files');
   const dropOk = (id: string) => CAT_IDS.includes(id as Cat) || id.startsWith('u_');
   const item = (id: string, k: number, opts: { star?: boolean; del?: boolean } = {}) => `<div class="yfrow"><button class="yfcat press" role="tab" data-yfcat="${esc(id)}"${dropOk(id) ? ` data-drop="${esc(id)}"` : ''} aria-selected="${cat === id}" tabindex="${cat === id ? 0 : -1}">${svg(selIcon(id), 'ico sm')}<span>${esc(selName(id))}</span><small>${k}</small></button>${opts.star !== false ? `<button class="iconbtn yfstar" data-yfstar="${esc(id)}" aria-pressed="${stars.includes(id)}" aria-label="${esc(stars.includes(id) ? t('Unstar {name}', { name: selName(id) }) : t('Star {name}: it shows first', { name: selName(id) }))}">${svg('<path d="m12 3 2.8 5.7 6.2.9-4.5 4.4 1 6.2L12 17.3 6.5 20.2l1-6.2L3 9.6l6.2-.9z"/>', 'ico sm')}</button>` : ''}${opts.del ? `<button class="iconbtn yfstar" data-yfdelcat="${esc(id)}" aria-label="${esc(t('Remove the category {name}', { name: selName(id) }))}">${svg('<path d="M6 6l12 12M18 6 6 18"/>', 'ico sm')}</button>` : ''}</div>`;
   const cats = page.querySelector('.yfcats'); if (!cats) return;
   const own = customs.map(c => c.id as string), builtIn = (CAT_IDS as string[]).filter(c => n(c)), groups = Object.keys(GROUPS).filter(g => n(g)), types = Object.keys(TYPES).filter(x => n(x));
-  const pinned = stars.filter(id => known(id) && (id.startsWith('u_') || n(id)));
+  const pinned = stars.filter(id => known(id) && (id.startsWith('u_') || n(id))), colls = Object.keys(COLL).filter(c => n(c));
   const head = (label: string) => `<p class="yfsec" role="presentation">${esc(label)}</p>`;
   cats.innerHTML = item('all', all.length, { star: false }) + (all.some(f => f.dup) ? item('dups', n('dups'), { star: false }) : '')
     + (pinned.length ? head(t('Starred')) + pinned.map(id => item(id, n(id), { del: id.startsWith('u_') })).join('') : '')
+    + (colls.some(id => !pinned.includes(id)) ? head(t('Collections')) + colls.filter(id => !pinned.includes(id)).map(id => item(id, n(id))).join('') : '')
     + head(t('Categories')) + [...groups, ...builtIn].filter(id => !pinned.includes(id)).map(id => item(id, n(id))).join('')
     + (own.some(id => !pinned.includes(id)) ? head(t('Your categories')) + own.filter(id => !pinned.includes(id)).map(id => item(id, n(id), { del: true })).join('') : '')
     + `<button class="yfnewcat press" data-yfnewcat>${svg('<path d="M12 5v14M5 12h14"/>', 'ico sm')}${esc(t('New category'))}</button>`
@@ -343,15 +390,36 @@ async function drawList(page: HTMLElement) {
   const soon = (f: Filed) => { if (!f.s.facts.due) return ''; const d = localDay(f.s.facts.due), days = Math.round((d - Date.now()) / 864e5); return days < 0 ? `<span class="yfdue past">${esc(t('Ended {date}', { date: day(d) }))}</span>` : days <= 60 ? `<span class="yfdue">${esc(t('Due {date}', { date: day(d) }))}</span>` : ''; };
   const line = (f: Filed) => [f.s.facts.party, money(f), day(f.when)].filter(Boolean).join(' · ');
   const ext = (n: string) => (n.split('.').pop() ?? '').toUpperCase().slice(0, 5);
-  page.querySelector('.yfgrid')!.innerHTML = shown.slice(0, 300).map((f, i) => `<div class="yftile" role="listitem" draggable="true" data-drag="${i}" title="${esc(t('Drag onto a category to move it there'))}">
+  const tile = (f: Filed, i: number) => `<div class="yftile${sel.has(f.e.path) ? ' on' : ''}" role="listitem" draggable="true" data-drag="${i}" data-yftile="${i}" title="${esc(t('Drag onto a category to move it there'))}">
+      <label class="yfchk" title="${esc(t('Select'))}"><input type="checkbox" data-yfsel="${i}"${sel.has(f.e.path) ? ' checked' : ''} aria-label="${esc(t('Select {name}', { name: f.e.name }))}"></label>
       <button class="yfthumb press" data-yfprev="${i}" aria-label="${esc(t('Preview {name}', { name: f.e.name }))}"><span class="yfth" data-thumb="${i}">${svg(tileIcon(f))}<i>${esc(ext(f.e.name))}</i></span></button>
-      <div class="yfmeta"><b title="${esc(plainPath(f.e.path))}">${esc(f.e.name)}</b><small>${esc(line(f))}</small>${aboutIt(f) ? `<small class="yfpgs">${esc(aboutIt(f))}</small>` : ''}${asked && query.words.length ? snippetOf(f, query) : ''}<span class="yfbadges">${soon(f)}${f.dup && cat !== 'dups' ? `<span class="yfdue">${esc(t('Has a copy'))}</span>` : ''}</span></div>
+      <div class="yfmeta"><b title="${esc(plainPath(f.e.path))}">${esc(f.e.name)}</b><small>${esc(line(f))}</small>${aboutIt(f) ? `<small class="yfpgs">${esc(aboutIt(f))}</small>` : ''}${asked && query.words.length ? snippetOf(f, query) : ''}<span class="yfbadges">${markIcons(f)}${soon(f)}${f.dup && cat !== 'dups' ? `<span class="yfdue">${esc(t('Has a copy'))}</span>` : ''}</span></div>
       <div class="yftools">${OPENS.test(f.e.name) ? `<button class="secondary press yfo" data-yfopen="${i}">${esc(t('Open'))}</button>` : `<button class="secondary press yfo yfshow" data-yfshow="${i}" aria-label="${esc(t('Show in folder'))}" title="${esc(t('PDFBrick does not open this kind of file: its folder opens, with the file chosen'))}">${svg(ICONS.folder, 'ico sm')}<span>${esc(t('Show in folder'))}</span></button>`}<span class="spacer"></span>
         <button class="iconbtn press" data-yfprev="${i}" aria-label="${esc(t('Preview {name}', { name: f.e.name }))}" title="${esc(t('Preview'))}">${svg(ICONS.eye)}</button>
         <button class="iconbtn press" data-yfdel="${i}" aria-label="${esc(t('Delete {name}', { name: f.e.name }))}" title="${esc(t('Delete'))}">${svg(ICONS.trash)}</button>
-        <button class="iconbtn press" data-yfmore="${i}" aria-label="${esc(t('More for {name}', { name: f.e.name }))}" aria-haspopup="menu" title="${esc(t('More'))}">${svg(ICONS.more)}</button></div></div>`).join('')
-    + (shown.length > 300 ? `<p class="hint">${esc(t('Showing the first 300. A search narrows the list.'))}</p>` : '')
+        <button class="iconbtn press" data-yfmore="${i}" aria-label="${esc(t('More for {name}', { name: f.e.name }))}" aria-haspopup="menu" title="${esc(t('More'))}">${svg(ICONS.more)}</button></div></div>`;
+  const grid = page.querySelector<HTMLElement>('.yfgrid')!;
+  /* the first files at once, more as the list is scrolled to its end (no limit: thousands of files stay quick, as a
+     tile out of view is not laid out or painted: content-visibility in the styles) */
+  let most = Math.min(shown.length, CHUNK);
+  grid.innerHTML = shown.slice(0, most).map(tile).join('')
     + (!shown.length ? `<p class="hint yfnote">${esc(busy ? t('Reading the folders… files show here as they are sorted.') : asked ? t('Nothing matches.') : t('No files here yet.'))}</p>` : '');
+  moreObs?.disconnect(); moreObs = null; page.querySelectorAll('.yfnext').forEach(x => x.remove());
+  if (most < shown.length) {
+    const end = document.createElement('div'); end.className = 'yfnext'; end.setAttribute('aria-hidden', 'true'); grid.after(end);
+    moreObs = new IntersectionObserver(es => {
+      if (!es.some(e => e.isIntersecting) || !grid.isConnected) return;
+      const from = most; most = Math.min(shown.length, most + CHUNK);
+      grid.insertAdjacentHTML('beforeend', shown.slice(from, most).map((f, k) => tile(f, from + k)).join(''));
+      thumbnails(page, from);
+      if (most >= shown.length) { moreObs?.disconnect(); moreObs = null; end.remove(); }
+    }, { rootMargin: '600px' });
+    moreObs.observe(end);
+  }
+  drawSel(page);
+  drawShelf(page);
+  /* (the pane keeps the file it shows; its tile is marked again) */
+  if (paneFile) page.querySelector(`[data-yftile="${shown.findIndex(f => f.e.path === paneFile)}"]`)?.classList.add('seen');
   thumbnails(page);
 }
 
@@ -376,8 +444,9 @@ let thumbing = 0;
 const thumbQueue: (() => Promise<void>)[] = [];
 const runThumbs = () => { while (thumbing < 2 && thumbQueue.length) { thumbing++; void thumbQueue.shift()!().finally(() => { thumbing--; runThumbs(); }); } };
 /** The first page of each PDF and each picture on its tile, made when the tile comes into view (two at a time). */
-function thumbnails(page: HTMLElement) {
-  thumbQueue.length = 0;
+/** Thumbnails drawn as their tiles come into view; `from`: only the tiles from that one on (more were added below). */
+function thumbnails(page: HTMLElement, from = 0) {
+  if (!from) thumbQueue.length = 0;
   const io = new IntersectionObserver(es => {
     for (const en of es) {
       if (!en.isIntersecting) continue;
@@ -395,7 +464,7 @@ function thumbnails(page: HTMLElement) {
       runThumbs();
     }
   }, { root: null, rootMargin: '200px' });
-  page.querySelectorAll<HTMLElement>('[data-thumb]').forEach(el => io.observe(el));
+  page.querySelectorAll<HTMLElement>('[data-thumb]').forEach(el => { if (Number(el.dataset.thumb) >= from) io.observe(el); });
 }
 /** A page picture of our own: the renderer's links end when its document is closed, and thumbnails are kept after. */
 async function keepUrl(u: string): Promise<string> { return URL.createObjectURL(await (await fetch(u)).blob()); }
@@ -411,7 +480,8 @@ async function thumbOf(f: Filed): Promise<{ url: string } | null> {
 
 /** A look at a file without opening it: the first six pages of a PDF, a picture, a web page as it shows, the first
  *  lines of code or text, a document's first pages of words. ← and → go to the files beside it. */
-async function preview(page: HTMLElement, i: number) {
+/** `quick`: opened with Space from a tile (Space closes it again and goes back to that tile). */
+async function preview(page: HTMLElement, i: number, quick = false) {
   const f = shown[i]; if (!f) return;
   document.querySelector('.yfprevwrap')?.remove();
   const wrap = document.createElement('div');
@@ -424,10 +494,12 @@ async function preview(page: HTMLElement, i: number) {
   document.body.append(wrap);
   /* its page pictures are let go with it (the tiles' thumbnails are kept) */
   const close = () => { const kept = new Set(thumbs.values()); wrap.querySelectorAll('img').forEach(im => { if (im.src.startsWith('blob:') && !kept.has(im.src)) URL.revokeObjectURL(im.src); }); wrap.remove(); };
+  const backToTile = () => page.querySelector<HTMLElement>(`[data-yftile="${i}"] .yfthumb`)?.focus();
   wrap.addEventListener('keydown', e => {
-    if (e.key === 'Escape') { e.stopPropagation(); close(); }
-    if (e.key === 'ArrowRight' && i < shown.length - 1) { e.preventDefault(); close(); void preview(page, i + 1); }
-    if (e.key === 'ArrowLeft' && i > 0) { e.preventDefault(); close(); void preview(page, i - 1); }
+    if (e.key === 'Escape') { e.stopPropagation(); close(); if (quick) backToTile(); }
+    if (e.key === ' ' && !(e.target as HTMLElement).closest('button, input, a, select, textarea')) { e.preventDefault(); close(); backToTile(); return; }
+    if (e.key === 'ArrowRight' && i < shown.length - 1) { e.preventDefault(); close(); void preview(page, i + 1, quick); }
+    if (e.key === 'ArrowLeft' && i > 0) { e.preventDefault(); close(); void preview(page, i - 1, quick); }
   });
   wrap.addEventListener('click', async e => {
     const el = e.target as HTMLElement, a = el.closest<HTMLElement>('[data-pv]')?.dataset.pv;
@@ -438,7 +510,7 @@ async function preview(page: HTMLElement, i: number) {
     else if (a === 'next') { close(); await preview(page, i + 1); }
     else if (a === 'del') { if (await remove(page, f)) close(); }
   });
-  wrap.querySelector<HTMLElement>('[data-pv="open"], [data-pv="show"]')?.focus();
+  (quick ? wrap.querySelector<HTMLElement>('.yfprevbody') : wrap.querySelector<HTMLElement>('[data-pv="open"], [data-pv="show"]'))?.focus();
   const body = wrap.querySelector<HTMLElement>('.yfprevbody')!;
   try { body.innerHTML = await previewHtml(f); }
   catch { body.innerHTML = `<p class="hint">${esc(t('This file could not be shown. Open it instead.'))}</p>`; }
@@ -680,4 +752,307 @@ async function toResearch(list: Filed[]) {
   for (const f of await readPaths(pdfs.map(x => x.e.path), true)) { try { const r = await addPdf({ name: f.name, bytes: f.bytes, path: f.path }); if (r.known) known++; else added++; } catch { /* a paper that cannot be read is left out */ } }
   toast(t('{added}, {known}.', { added: tn(added, '{n} paper added to Research', '{n} papers added to Research'), known: tn(known, '{n} was there already', '{n} were there already') }), 'ok');
   const { openResearch } = await import('../workspaces/research'); openResearch();
+}
+
+/* ---------------------------------------------------------------- selection, preview pane, Shelf, rename */
+/** Tiles drawn at once, and added each time the list is scrolled to its end. */
+const CHUNK = 150;
+let moreObs: IntersectionObserver | null = null;
+/** The files picked (by path: a pick stays while the list is sorted or searched again). */
+const sel = new Set<string>();
+let lastPick = -1;
+/** Every file, as last drawn (to find picked and shelved files by their path). */
+let everyFile: Filed[] = [];
+let pathMap: { of: Filed[]; map: Map<string, Filed> } | null = null;
+const byPath = () => { if (pathMap?.of !== everyFile) pathMap = { of: everyFile, map: new Map(everyFile.map(f => [f.e.path, f])) }; return pathMap.map; };
+const PANE = 'pdfbrick.files.pane', SHELF_OPEN = 'pdfbrick.files.shelfOpen';
+const paneOn = () => { try { return localStorage.getItem(PANE) === '1'; } catch { return false; } };
+/** The file the pane shows (by path); the pane needs a wide window. */
+let paneFile = '';
+const wide = () => matchMedia('(min-width: 1100px)').matches;
+
+/** Small icons for what a PDF has: always shown (not on hover), each with its words for screen readers. */
+function markIcons(f: Filed): string {
+  const m = marksOf(f), out: string[] = [];
+  const one = (icon: string, label: string) => out.push(`<span class="yfmark" role="img" aria-label="${esc(label)}" title="${esc(label)}">${svg(icon, 'ico sm')}</span>`);
+  if (m & LOCKED) one(MARK_ICON.locked, t('Locked with a password'));
+  if (m & SIGNED) one(MARK_ICON.signed, t('Digitally signed'));
+  if (m & FORM) one(MARK_ICON.form, t('Has form fields'));
+  if (m & ATTACHED) one(MARK_ICON.attached, t('Has attached files'));
+  if (needsOcr(f)) one(MARK_ICON.scan, t('Scanned: no text to search yet'));
+  return out.join('');
+}
+
+/** Picks or unpicks the file at `i`; with `range`, every file from the last one picked to this one. */
+function pick(page: HTMLElement, i: number, on: boolean, range = false) {
+  const from = range && lastPick >= 0 ? Math.min(lastPick, i) : i, to = range && lastPick >= 0 ? Math.max(lastPick, i) : i;
+  for (let k = from; k <= to; k++) { const f = shown[k]; if (!f) continue; if (on) sel.add(f.e.path); else sel.delete(f.e.path); page.querySelector(`[data-yftile="${k}"]`)?.classList.toggle('on', on); const c = page.querySelector<HTMLInputElement>(`[data-yfsel="${k}"]`); if (c) c.checked = on; }
+  lastPick = i;
+  drawSel(page);
+}
+
+function drawSel(page: HTMLElement) {
+  const bar = page.querySelector<HTMLElement>('.yfselbar'); if (!bar) return;
+  const have = byPath();
+  for (const p of sel) if (everyFile.length && !have.has(p)) sel.delete(p);
+  bar.hidden = !sel.size;
+  if (!sel.size) { bar.innerHTML = ''; return; }
+  const b = (id: string, label: string, icon: string) => `<button class="secondary press" data-yfsa="${id}">${svg(icon, 'ico sm')}<span>${esc(label)}</span></button>`;
+  bar.innerHTML = `<b>${esc(tn(sel.size, '{n} picked', '{n} picked'))}</b>`
+    + (shown.some(f => !sel.has(f.e.path)) ? `<button class="lnk" data-yfsa="all">${esc(t('Pick all {n}', { n: shown.length.toLocaleString(locale()) }))}</button>` : '')
+    + '<span class="spacer"></span>'
+    + b('shelf', t('Add to Shelf'), SHELF_ICON)
+    + b('rename', t('Rename…'), '<path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M13 7l4 4"/>')
+    + b('bin', t('Recycle Bin'), ICONS.trash)
+    + `<button class="iconbtn press" data-yfsa="none" aria-label="${esc(t('Unpick all'))}" title="${esc(t('Unpick all'))}">${svg('<path d="M6 6l12 12M18 6 6 18"/>')}</button>`;
+}
+
+const SHELF_ICON = '<path d="M3 7h18M5 7v12a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V7M9 11h6"/><path d="M7 7V4h10v3"/>';
+
+function drawShelf(page: HTMLElement) {
+  const box = page.querySelector<HTMLElement>('.yfshelf'); if (!box) return;
+  const l = shelf(); box.hidden = !l.length;
+  if (!l.length) { box.innerHTML = ''; return; }
+  const have = byPath(), files = l.map(p => have.get(p)).filter((f): f is Filed => !!f), gone = l.length - files.length;
+  const pdfs = files.filter(f => /\.pdf$/i.test(f.e.name)).length;
+  let open = true; try { open = localStorage.getItem(SHELF_OPEN) !== '0'; } catch { /* open */ }
+  const a = (id: string, label: string, icon: string, ok = true, why = '') => `<button class="secondary press" data-yfsh="${id}"${ok ? '' : ` disabled title="${esc(why)}"`}>${svg(icon, 'ico sm')}<span>${esc(label)}</span></button>`;
+  box.innerHTML = `<div class="yfshhead"><button class="lnk yfshfold" data-yfsh="fold" aria-expanded="${open}">${svg(SHELF_ICON, 'ico sm')}<b>${esc(t('Shelf'))}</b><small>${files.length}</small>${svg(open ? '<path d="m6 9 6 6 6-6"/>' : '<path d="m6 15 6-6 6 6"/>', 'ico sm')}</button>
+      <span class="spacer"></span>
+      ${a('open', t('Open'), '<path d="M14 3h7v7M21 3l-9 9M19 14v5a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2h5"/>', files.length > 0)}
+      ${a('merge', t('Merge'), '<path d="M8 3v6a4 4 0 0 0 4 4h0a4 4 0 0 1 4 4v4M16 3v6a4 4 0 0 1-4 4"/>', pdfs >= 2, t('Needs 2 PDFs or more'))}
+      ${a('compare', t('Compare'), '<rect x="3" y="4" width="8" height="16" rx="1.5"/><rect x="13" y="4" width="8" height="16" rx="1.5"/>', pdfs === 2, t('Needs exactly 2 PDFs'))}
+      ${a('totals', t('Totals table'), CAT_ICON.sheet, files.some(f => f.s.facts.amount !== undefined), t('No amounts found in these files.'))}
+      ${a('flow', t('Workflow'), '<rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/><path d="M10 6.5h4a3 3 0 0 1 3 3V14"/>', files.length > 0)}
+      ${a('zip', t('Save as .zip'), '<path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M11 4v2M11 8v2M11 12v2"/>', files.length > 0)}
+      <button class="iconbtn press" data-yfsh="clear" aria-label="${esc(t('Empty the Shelf'))}" title="${esc(t('Empty the Shelf'))}">${svg(ICONS.trash)}</button></div>
+    <div class="yfshlist"${open ? '' : ' hidden'}>${files.map(f => `<span class="fs-chip" title="${esc(plainPath(f.e.path))}">${svg(tileIcon(f), 'ico sm')}<span>${esc(f.e.name)}</span><button class="iconbtn" data-yfshx="${esc(f.e.path)}" aria-label="${esc(t('Take {name} off the Shelf', { name: f.e.name }))}">${svg('<path d="M6 6l12 12M18 6 6 18"/>', 'ico sm')}</button></span>`).join('')}${gone ? `<span class="hint">${esc(tn(gone, '{n} is gone from its folder', '{n} are gone from their folders'))}</span>` : ''}</div>`;
+}
+
+/** The preview pane: the file at `i` shown beside the list (a wide window), else the preview window. */
+async function showInPane(page: HTMLElement, i: number) {
+  const f = shown[i], pane = page.querySelector<HTMLElement>('.yfpane');
+  if (!f || !pane) return;
+  if (!wide()) { await preview(page, i); return; }
+  paneFile = f.e.path; pane.hidden = false;
+  page.querySelectorAll('.yftile.seen').forEach(x => x.classList.remove('seen'));
+  page.querySelector(`[data-yftile="${i}"]`)?.classList.add('seen');
+  pane.innerHTML = `<div class="yfpanehead"><div><b>${esc(f.e.name)}</b><small class="hint">${esc([catName(f.s.cat), aboutIt(f)].filter(Boolean).join(' · '))}</small></div>
+    ${OPENS.test(f.e.name) ? `<button class="primary press" data-yfopen="${i}">${esc(t('Open'))}</button>` : ''}
+    <button class="iconbtn press" data-yfpanex aria-label="${esc(t('Close the preview'))}">${svg('<path d="M6 6l12 12M18 6 6 18"/>')}</button></div>
+    <div class="yfpanebody"><p class="hint" role="status">${esc(t('Loading the preview…'))}</p></div>`;
+  const body = pane.querySelector<HTMLElement>('.yfpanebody')!;
+  try { const html = await previewHtml(f); if (paneFile === f.e.path) body.innerHTML = html; }
+  catch { if (paneFile === f.e.path) body.innerHTML = `<p class="hint">${esc(t('This file could not be shown. Open it instead.'))}</p>`; }
+}
+function closePane(page: HTMLElement) {
+  paneFile = '';
+  const pane = page.querySelector<HTMLElement>('.yfpane'); if (pane) { pane.hidden = true; pane.innerHTML = ''; }
+  page.querySelectorAll('.yftile.seen').forEach(x => x.classList.remove('seen'));
+}
+
+/** Clicks for picking files, the pane and the Shelf (the rest: onClick). True when handled. */
+async function onPickClick(e: MouseEvent, page: HTMLElement): Promise<boolean> {
+  const el = e.target as HTMLElement;
+  const box = el.closest<HTMLInputElement>('input[data-yfsel]');
+  if (box) { pick(page, Number(box.dataset.yfsel), box.checked, e.shiftKey); return true; }
+  /* Ctrl or Shift on a tile picks it, as in File Explorer (its buttons still do their own thing) */
+  const tile = el.closest<HTMLElement>('[data-yftile]');
+  if (tile && (e.ctrlKey || e.metaKey || e.shiftKey) && !el.closest('button, a, input')) {
+    e.preventDefault(); const i = Number(tile.dataset.yftile); pick(page, i, e.shiftKey ? true : !sel.has(shown[i]?.e.path ?? ''), e.shiftKey); return true;
+  }
+  const btn = el.closest<HTMLElement>('button'); if (!btn) return false;
+  const d = btn.dataset;
+  if (d.yfprev && paneOn() && wide() && !btn.closest('.yfprev')) { await showInPane(page, Number(d.yfprev)); return true; }
+  if (d.yfpane !== undefined) {
+    const on = !paneOn(); try { localStorage.setItem(PANE, on ? '1' : '0'); } catch { /* not kept */ }
+    btn.setAttribute('aria-pressed', String(on)); page.querySelector('.yfbody')?.classList.toggle('pane', on);
+    if (!on) closePane(page); else toast(wide() ? t('Pick a file to see it here.') : t('The preview pane needs a wider window.'));
+    return true;
+  }
+  if (d.yfpanex !== undefined) { closePane(page); return true; }
+  if (d.yfsa) { await selAction(page, d.yfsa); return true; }
+  if (d.yfsh) { await shelfAction(page, d.yfsh); return true; }
+  if (d.yfshx) { unshelve([d.yfshx]); drawShelf(page); return true; }
+  return false;
+}
+
+/** Arrow keys move between tiles; Space shows the file (Space again, or Escape, goes back). */
+function onTileKey(e: KeyboardEvent, page: HTMLElement): boolean {
+  const th = (e.target as HTMLElement).closest<HTMLElement>('.yfthumb'); if (!th) return false;
+  const i = Number(th.dataset.yfprev);
+  if (e.key === ' ') { e.preventDefault(); if (paneOn() && wide()) void showInPane(page, i); else void preview(page, i, true); return true; }
+  if (!['ArrowRight', 'ArrowLeft', 'ArrowUp', 'ArrowDown'].includes(e.key)) return false;
+  const tiles = [...page.querySelectorAll<HTMLElement>('.yfgrid .yfthumb')];
+  const at = tiles.indexOf(th), top = th.getBoundingClientRect().top;
+  const cols = Math.max(1, tiles.filter(x => Math.abs(x.getBoundingClientRect().top - top) < 4).length);
+  const rtl = document.documentElement.dir === 'rtl';
+  const step = e.key === 'ArrowDown' ? cols : e.key === 'ArrowUp' ? -cols : (e.key === 'ArrowRight') !== rtl ? 1 : -1;
+  const next = tiles[at + step];
+  if (next) { e.preventDefault(); next.focus(); next.scrollIntoView({ block: 'nearest' }); if (paneOn() && wide() && paneFile) void showInPane(page, Number(next.dataset.yfprev)); }
+  return true;
+}
+
+const picked = () => { const have = byPath(); return [...sel].map(p => have.get(p)).filter((f): f is Filed => !!f); };
+
+async function selAction(page: HTMLElement, what: string) {
+  if (what === 'all') { for (const f of shown) sel.add(f.e.path); await drawList(page); return; }
+  if (what === 'none') { sel.clear(); lastPick = -1; await drawList(page); return; }
+  const list = picked(); if (!list.length) return;
+  if (what === 'shelf') {
+    const r = shelve(list.map(f => f.e.path));
+    toast(r.full ? t('The Shelf holds 200 files: the rest were left.') : tn(r.added, '{n} file is on the Shelf.', '{n} files are on the Shelf.'), 'ok');
+    sel.clear(); await drawList(page); return;
+  }
+  if (what === 'rename') { if (busy) { toast(t('Wait until the files are read, then rename them.')); return; } await renameFiles(page, list); return; }
+  if (what === 'bin') {
+    const { ask } = await import('../app/form');
+    if (!(await ask(tn(list.length, 'Move {n} file to the Recycle Bin? You can put it back from there.', 'Move {n} files to the Recycle Bin? You can put them back from there.'), t('Move to Recycle Bin'), { cancelFirst: true }))) return;
+    const F = await import('../search/folders');
+    let done = 0; const failed: string[] = [];
+    for (const f of list) { try { await F.trashIndexed(f.e.path); sel.delete(f.e.path); unshelve([f.e.path]); done++; } catch (e) { failed.push(`${f.e.name}: ${String((e as Error)?.message ?? e)}`); } }
+    if (done) toast(tn(done, '{n} file is in the Recycle Bin.', '{n} files are in the Recycle Bin.'), 'ok');
+    if (failed.length) toast(failed.slice(0, 3).join('\n'), 'bad');
+    await drawList(page);
+  }
+}
+
+/** The Shelf's files, read from disk (the ones gone from their folders are left out, and said). */
+async function shelfFiles(only?: (f: Filed) => boolean): Promise<{ files: Filed[]; read: { name: string; bytes: Uint8Array; path: string }[] } | null> {
+  const have = byPath(), files = shelf().map(p => have.get(p)).filter((f): f is Filed => !!f && (!only || only(f)));
+  const total = files.reduce((n, f) => n + f.e.size, 0);
+  if (total > 300 * 1024 * 1024) { toast(t('The Shelf has more than 300 MB in it: take some files off first.'), 'bad'); return null; }
+  /* (read the way the index reads them: only inside the folders added; a file kept in the cloud is fetched, as asked for) */
+  const F = await import('../search/folders'), read: { name: string; bytes: Uint8Array; path: string }[] = [];
+  for (const f of files) { try { read.push({ name: f.e.name, bytes: await F.readIndexed(f.e.path, { asked: true }), path: f.e.path }); } catch { /* said below */ } }
+  if (read.length < files.length) toast(tn(files.length - read.length, '{n} file could not be read.', '{n} files could not be read.'), 'bad');
+  return { files, read };
+}
+
+async function shelfAction(page: HTMLElement, what: string) {
+  if (what === 'fold') { let open = true; try { open = localStorage.getItem(SHELF_OPEN) !== '0'; localStorage.setItem(SHELF_OPEN, open ? '0' : '1'); } catch { /* not kept */ } drawShelf(page); return; }
+  if (what === 'clear') {
+    const was = shelf(); clearShelf(); drawShelf(page);
+    toast(t('The Shelf is empty.'), 'ok', { label: t('Undo'), run: () => { shelve(was); drawShelf(page); } });
+    return;
+  }
+  const isPdf = (f: Filed) => /\.pdf$/i.test(f.e.name);
+  if (what === 'open') {
+    const have = byPath(), list = shelf().map(p => have.get(p)).filter((f): f is Filed => !!f && OPENS.test(f.e.name)).slice(0, 10);
+    if (!list.length) { toast(t('PDFBrick does not open these kinds of file.')); return; }
+    const F = await import('../search/folders'); for (const f of list) await F.openIndexed(f.e.path); return;
+  }
+  if (what === 'totals') { const have = byPath(); await totalsTable(shelf().map(p => have.get(p)).filter((f): f is Filed => !!f), 'all'); return; }
+  if (what === 'merge' || what === 'compare') {
+    const got = await shelfFiles(isPdf); if (!got || got.read.length < 2) return;
+    const { openFiles, runTool } = await import('../app/actions'), { controller } = await import('../app/state');
+    if (what === 'compare') { await openFiles(got.read.slice(0, 2).map(r => ({ name: r.name, bytes: r.bytes }))); await runTool('compare'); return; }
+    const [first, ...rest] = got.read, { merge } = await import('../core/ops');
+    const [id] = await openFiles([{ name: t('Merged.pdf'), bytes: first.bytes }]);
+    if (!id) return;
+    await controller.apply(id, merge(rest.map(r => ({ name: r.name, bytes: r.bytes }))));
+    controller.get(id).savedRevisionId = null;
+    return;
+  }
+  if (what === 'flow') {
+    const got = await shelfFiles(); if (!got?.read.length) return;
+    const { openStudioWith } = await import('../workflow/studio');
+    openStudioWith({ name: t('Shelf'), steps: [], asked: '', files: got.read.map(r => ({ name: r.name, bytes: r.bytes })), run: false });
+    return;
+  }
+  if (what === 'zip') {
+    const got = await shelfFiles(); if (!got?.read.length) return;
+    const { zipSync } = await import('fflate'), used = new Set<string>(), entries: Record<string, [Uint8Array, { level: 0 | 6 }]> = {};
+    for (const r of got.read) {
+      let name = r.name, k = 2; const dot = name.lastIndexOf('.');
+      while (used.has(name.toLowerCase())) name = dot > 0 ? `${r.name.slice(0, dot)} (${k++})${r.name.slice(dot)}` : `${r.name} (${k++})`;
+      /* (PDFs, pictures and Office files are packed already: stored as they are, which is quick and no bigger) */
+      used.add(name.toLowerCase()); entries[name] = [r.bytes, { level: /\.(pdf|png|jpe?g|webp|gif|docx|xlsx|xlsm|pptx|zip|epub|mp4|mp3)$/i.test(name) ? 0 : 6 }];
+    }
+    const { saveAsPath } = await import('../app/native');
+    const at = await saveAsPath(`${t('Shelf')}.zip`, zipSync(entries), undefined, 'zip');
+    if (at) toast(t('Saved {name}.', { name: at.split(/[\\/]/).pop() ?? at }), 'ok');
+  }
+}
+
+/* ---------------------------------------------------------------- rename */
+/** Renames the picked files: a name suggested from what was read in each (date, from whom, kind, amount), each one
+ *  shown first and changeable; nothing is renamed until Rename is pressed, and Undo puts the old names back. */
+async function renameFiles(page: HTMLElement, list: Filed[]) {
+  const { pathOf } = await import('../app/actions'), { controller } = await import('../app/state');
+  /* (paths compared as people write them: the index keeps Windows' long-path start, an open file may not) */
+  const open = new Set(controller.list().map(d => pathOf(d.id)).filter((p): p is string => !!p).map(p => plainPath(p).toLowerCase()));
+  const folderOf = (p: string) => p.slice(0, Math.max(p.lastIndexOf('\\'), p.lastIndexOf('/')) + 1);
+  const extOf = (n: string) => { const d = n.lastIndexOf('.'); return d > 0 ? n.slice(d) : ''; };
+  const rows = list.slice(0, 500).map(f => {
+    const made = suggestName({ name: f.e.name, date: f.s.facts.date, from: f.s.facts.party, kind: f.s.cat.startsWith('u_') || f.s.cat === 'other' ? undefined : catName(f.s.cat), amount: f.s.facts.amount });
+    const isOpen = open.has(plainPath(f.e.path).toLowerCase());
+    return { f, name: made ?? f.e.name, on: !!made && !isOpen, busy: isOpen };
+  });
+  const wrap = document.createElement('div');
+  wrap.className = 'dialog-wrap';
+  wrap.innerHTML = `<form class="dialog yfren" role="dialog" aria-modal="true" aria-label="${esc(t('Rename files'))}">
+    <h2>${esc(t('Rename files'))}</h2>
+    <p class="hint">${esc(t('Names made from what was read in each file. Change any of them; unknown parts are left out.'))}</p>
+    <div class="yfrenrows">${rows.map((r, k) => `<div class="yfrenrow"><input type="checkbox" data-k="${k}"${r.on ? ' checked' : ''}${r.busy ? ' disabled' : ''} aria-label="${esc(t('Rename {name}', { name: r.f.e.name }))}">
+      <span class="yfrenold" title="${esc(plainPath(r.f.e.path))}">${esc(r.f.e.name)}</span>${svg('<path d="M5 12h14M13 6l6 6-6 6"/>', 'ico sm')}
+      <input type="text" data-n="${k}" value="${esc(r.name)}" spellcheck="false" aria-label="${esc(t('New name for {name}', { name: r.f.e.name }))}"${r.busy ? ' disabled' : ''}>
+      <small class="yfrenwhy" data-w="${k}">${r.busy ? esc(t('Open in PDFBrick: close it first')) : ''}</small></div>`).join('')}</div>
+    ${list.length > 500 ? `<p class="hint">${esc(t('The first 500 are shown.'))}</p>` : ''}
+    <div class="dialog-actions"><button type="button" class="secondary press" data-x>${esc(t('Cancel'))}</button><button type="submit" class="primary press" data-go></button></div></form>`;
+  document.body.append(wrap);
+  const form = wrap.querySelector<HTMLFormElement>('form')!, go = wrap.querySelector<HTMLButtonElement>('[data-go]')!;
+  const WHY: Record<string, string> = { length: t('1 to 200 letters'), letters: t('No signs like < > : " / \\ ? *'), dots: t('No dot at the start or end'), reserved: t('Windows keeps this name'), ending: t('Keep the ending') };
+  /* the names already in each folder, made once (not at every key pressed) */
+  const there = new Set(everyFile.map(f => f.e.path.toLowerCase()));
+  const check = () => {
+    const taken = new Set(there);
+    let n = 0, bad = 0;
+    rows.forEach((r, k) => {
+      const box = wrap.querySelector<HTMLInputElement>(`[data-k="${k}"]`)!, input = wrap.querySelector<HTMLInputElement>(`[data-n="${k}"]`)!, why = wrap.querySelector<HTMLElement>(`[data-w="${k}"]`)!;
+      if (r.busy) return;
+      r.name = input.value.trim(); r.on = box.checked;
+      const target = (folderOf(r.f.e.path) + r.name).toLowerCase(), same = target === r.f.e.path.toLowerCase();
+      let w = nameProblem(r.name, extOf(r.f.e.name)) ? WHY[nameProblem(r.name, extOf(r.f.e.name))!] : '';
+      if (!w && r.on && !same) { if (taken.has(target)) w = t('A file has this name there'); else taken.add(target); }
+      why.textContent = r.on ? w : ''; input.setAttribute('aria-invalid', String(!!(r.on && w)));
+      if (r.on && w) bad++; else if (r.on && !same) n++;
+    });
+    go.textContent = tn(n, 'Rename {n} file', 'Rename {n} files'); go.disabled = !n || bad > 0;
+  };
+  check();
+  form.addEventListener('input', check);
+  form.addEventListener('change', check);
+  const close = () => wrap.remove();
+  wrap.addEventListener('keydown', e => { if (e.key === 'Escape') { e.stopPropagation(); close(); } });
+  wrap.addEventListener('click', e => { if ((e.target as HTMLElement).closest('[data-x]') || e.target === wrap) close(); });
+  wrap.querySelector<HTMLInputElement>('[data-n]:not([disabled])')?.focus();
+  form.addEventListener('submit', async e => {
+    e.preventDefault(); check(); if (go.disabled) return;
+    go.disabled = true;
+    const todo = rows.filter(r => r.on && !r.busy && (folderOf(r.f.e.path) + r.name).toLowerCase() !== r.f.e.path.toLowerCase());
+    const done = await renameAll(todo.map(r => ({ from: r.f.e.path, name: r.name })));
+    close();
+    const back = done.ok.map(x => ({ from: x.to, name: x.from.split(/[\\/]/).pop()! }));
+    if (done.ok.length) toast(tn(done.ok.length, '{n} file renamed.', '{n} files renamed.'), 'ok', { label: t('Undo'), run: () => void renameAll(back).then(r => { if (r.ok.length) toast(tn(r.ok.length, '{n} name put back.', '{n} names put back.'), 'ok'); return drawList(page); }) });
+    if (done.failed.length) toast(done.failed.slice(0, 3).join('\n'), 'bad');
+    await drawList(page);
+  });
+}
+
+/** Renames files one after another; what was learned of each (its category chosen by hand, a pick, the Shelf) follows
+ *  it to its new name. */
+async function renameAll(todo: { from: string; name: string }[]): Promise<{ ok: { from: string; to: string }[]; failed: string[] }> {
+  const F = await import('../search/folders'), ok: { from: string; to: string }[] = [], failed: string[] = [];
+  for (const x of todo) {
+    try {
+      const to = await F.renameIndexed(x.from, x.name);
+      ok.push({ from: x.from, to });
+      const l = learned(); if (l.moved[x.from]) { const moved = { ...l.moved, [to]: l.moved[x.from] }; delete moved[x.from]; keepLearned({ ...l, moved }); }
+      if (sel.delete(x.from)) sel.add(to);
+      reshelve(x.from, to);
+      if (paneFile === x.from) paneFile = to;
+    } catch (e) { failed.push(`${x.from.split(/[\\/]/).pop()}: ${String((e as Error)?.message ?? e)}`); }
+  }
+  return { ok, failed };
 }

@@ -7657,7 +7657,6 @@
   "Previous file": "上一个文件",
   "Read new and changed files, and sort them again": "读取新建和已更改的文件，并重新整理",
   "Recheck": "重新检查",
-  "Showing the first 300. A search narrows the list.": "显示前 300 个。搜索可缩小列表。",
   "The first 300 of {n} lines.": "共 {n} 行中的前 300 行。",
   "The first 6 of {n} pages. Open it to see them all.": "共 {n} 页中的前 6 页。打开可查看全部。",
   "This file could not be shown. Open it instead.": "无法显示此文件。请直接打开。",
@@ -9185,5 +9184,71 @@
   "{n} recovered copy could not be read just now. It is still offered: try again.|{n} recovered copies could not be read just now. They are still offered: try again.": {
     "other": "{n} 个恢复的副本暂时无法读取。它们仍会提供：请重试。"
   },
-  "This is the only page of the website, so it stays online. Add another page first.": "这是网站唯一的页面，因此会保持在线。请先添加另一个页面。"
+  "This is the only page of the website, so it stays online. Add another page first.": "这是网站唯一的页面，因此会保持在线。请先添加另一个页面。",
+  "1 to 200 letters": "1 到 200 个字符",
+  "A file has this name there": "那里已有同名文件",
+  "Add to Shelf": "放到书架",
+  "Close the preview": "关闭预览",
+  "Digitally signed": "已数字签名",
+  "Due in 30 days": "30 天内到期",
+  "Empty the Shelf": "清空书架",
+  "Has form fields": "含表单字段",
+  "Keep the ending": "保留扩展名",
+  "Locked with a password": "有密码保护",
+  "Merged.pdf": "合并.pdf",
+  "Move {n} file to the Recycle Bin? You can put it back from there.|Move {n} files to the Recycle Bin? You can put them back from there.": {
+    "other": "将 {n} 个文件移到回收站？可以从那里还原。"
+  },
+  "Names made from what was read in each file. Change any of them; unknown parts are left out.": "名称来自每个文件中读到的内容。可随意修改；未知部分会省略。",
+  "Needs 2 PDFs or more": "需要 2 个或更多 PDF",
+  "Needs exactly 2 PDFs": "需要正好 2 个 PDF",
+  "New name for {name}": "{name} 的新名称",
+  "No dot at the start or end": "开头或结尾不能有句点",
+  "Open in PDFBrick: close it first": "已在 PDFBrick 中打开：请先关闭",
+  "Over 25 MB": "超过 25 MB",
+  "PDFBrick does not open these kinds of file.": "PDFBrick 无法打开这些类型的文件。",
+  "Pick a file to see it here.": "选择一个文件即可在此查看。",
+  "Pick all {n}": "全选（{n}）",
+  "Preview pane": "预览窗格",
+  "Recycle Bin": "回收站",
+  "Rename files": "重命名文件",
+  "Rename {name}": "重命名 {name}",
+  "Rename {n} file|Rename {n} files": {
+    "other": "重命名 {n} 个文件"
+  },
+  "Rename…": "重命名…",
+  "Save as .zip": "另存为 .zip",
+  "Scanned: no text to search yet": "扫描件：尚无可搜索的文字",
+  "Scans without text": "无文字的扫描件",
+  "Select {name}": "选择 {name}",
+  "Shelf": "书架",
+  "Take {name} off the Shelf": "将 {name} 从书架移除",
+  "The Shelf has more than 300 MB in it: take some files off first.": "书架中的文件超过 300 MB：请先移除一些。",
+  "The Shelf holds 200 files: the rest were left.": "书架最多容纳 200 个文件：其余未加入。",
+  "The Shelf is empty.": "书架已清空。",
+  "The first 500 are shown.": "仅显示前 500 个。",
+  "The preview pane needs a wider window.": "预览窗格需要更宽的窗口。",
+  "Unpick all": "取消全选",
+  "Windows keeps this name": "Windows 保留此名称",
+  "With forms": "含表单",
+  "{n} file could not be read.|{n} files could not be read.": {
+    "other": "有 {n} 个文件无法读取。"
+  },
+  "{n} file is in the Recycle Bin.|{n} files are in the Recycle Bin.": {
+    "other": "{n} 个文件已移到回收站。"
+  },
+  "{n} file is on the Shelf.|{n} files are on the Shelf.": {
+    "other": "书架上有 {n} 个文件。"
+  },
+  "{n} file renamed.|{n} files renamed.": {
+    "other": "已重命名 {n} 个文件。"
+  },
+  "{n} is gone from its folder|{n} are gone from their folders": {
+    "other": "{n} 个已不在原文件夹中"
+  },
+  "{n} name put back.|{n} names put back.": {
+    "other": "已恢复 {n} 个名称。"
+  },
+  "No signs like < > : \" / \\ ? *": "不能含 < > : \" / \\ ? * 等符号",
+  "Wait until the files are read, then rename them.": "请等文件读取完毕后再重命名。"
 }
