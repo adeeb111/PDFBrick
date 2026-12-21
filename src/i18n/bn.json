@@ -9979,5 +9979,14 @@
   "mm": "মিমি",
   "pt": "পয়েন্ট",
   "{name} is not a column of the sheet. Columns: {cols}.": "{name} শিটের কোনো কলাম নয়। কলাম: {cols}।",
-  "{name} is not a field of this form. Field names here: {fields}.": "{name} এই ফর্মের কোনো ফিল্ড নয়। এখানে ফিল্ডের নাম: {fields}।"
+  "{name} is not a field of this form. Field names here: {fields}.": "{name} এই ফর্মের কোনো ফিল্ড নয়। এখানে ফিল্ডের নাম: {fields}।",
+  "A saved answer may be out of date": "একটি রাখা উত্তর পুরোনো হয়ে থাকতে পারে",
+  "Ask again": "আবার জিজ্ঞেস করুন",
+  "Changed since: {names}": "এরপর বদলেছে: {names}",
+  "Gone: {names}": "আর নেই: {names}",
+  "Mark checked": "যাচাই করা হয়েছে চিহ্নিত করুন",
+  "Sources changed since the last fuse": "শেষ ফিউজের পর উৎস বদলেছে",
+  "The fused values may be out of date. Rebuild everything reads them again; nothing changes until you approve it.": "ফিউজ করা মান পুরোনো হতে পারে। সব আবার তৈরি করলে আবার পড়া হয়; আপনি অনুমোদন না দেওয়া পর্যন্ত কিছু বদলায় না।",
+  "closed or removed": "বন্ধ বা সরানো",
+  "Already sources of {book}.": "এগুলো আগে থেকেই {book}-এর উৎস।"
 }

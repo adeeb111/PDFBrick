@@ -3791,3 +3791,16 @@ html[data-ai]:not([data-ai="ask"]) :is([data-act="suggest"], [data-r="ask"], [da
 .lg-nums { display: flex; flex-wrap: wrap; gap: 4px; }
 .lg-changes .lg-num { padding: 1px 6px; }
 @media (max-width: 760px) { .lg-v { grid-template-columns: auto 90px minmax(0, 1fr) auto; } .lg-v .iconbtn { display: none; } .lg-family li { grid-template-columns: 90px minmax(0, 1fr) auto; } .lg-family li [data-lg="yes"] { display: none; } }
+
+/* answers and fused values whose sources changed (core/madefrom.ts) */
+.nb-stale { display: flex; flex-direction: column; gap: 6px; margin: 4px 0 10px; }
+.nb-stale[hidden] { display: none; }
+.nb-staleone { display: flex; align-items: center; gap: 10px; padding: 8px 12px; border: 1px solid var(--line); border-inline-start: 3px solid var(--warn); border-radius: 8px; background: var(--surface); }
+.nb-staleone > span { flex: 1; min-width: 0; line-height: 1.4; }
+.nb-staleone small { color: var(--muted); }
+.nb-staleone .ico { color: var(--warn); flex: none; }
+.nb-staleone .secondary { height: 30px; flex: none; }
+.nb-staleone .lnk { width: auto; height: auto; color: var(--accent-text); flex: none; }
+.fustale .fu-dot { display: inline-block; width: 8px; height: 8px; margin-inline-end: 6px; border-radius: 50%; background: var(--warn); }
+.fustale .fu-dot.gone { background: var(--bad); }
+.fustale small { color: var(--muted); }

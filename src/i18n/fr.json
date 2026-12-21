@@ -10604,5 +10604,14 @@
   "mm": "mm",
   "pt": "pt",
   "{name} is not a column of the sheet. Columns: {cols}.": "{name} n’est pas une colonne de la feuille. Colonnes : {cols}.",
-  "{name} is not a field of this form. Field names here: {fields}.": "{name} n’est pas un champ de ce formulaire. Noms des champs ici : {fields}."
+  "{name} is not a field of this form. Field names here: {fields}.": "{name} n’est pas un champ de ce formulaire. Noms des champs ici : {fields}.",
+  "A saved answer may be out of date": "Une réponse enregistrée est peut-être périmée",
+  "Ask again": "Redemander",
+  "Changed since: {names}": "Modifié depuis : {names}",
+  "Gone: {names}": "Disparu : {names}",
+  "Mark checked": "Marquer comme vérifié",
+  "Sources changed since the last fuse": "Sources modifiées depuis la dernière fusion",
+  "The fused values may be out of date. Rebuild everything reads them again; nothing changes until you approve it.": "Les valeurs fusionnées sont peut-être périmées. Tout reconstruire les relit ; rien ne change sans votre accord.",
+  "closed or removed": "fermé ou retiré",
+  "Already sources of {book}.": "Déjà sources de {book}."
 }

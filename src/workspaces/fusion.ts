@@ -19,6 +19,7 @@ export async function mountFusion(body: HTMLElement, outer: () => boolean) {
   const F = await import('../app/fusion');
   const book = F.fusionBook(), vals = F.values();
   ({ changes: waiting, missing } = await F.spanReview());
+  const stale = book ? await F.fusedStale() : null;
   const { refreshLive } = await import('../project/project');
   const items = book ? await refreshLive(undefined, false) : 0;
   if (!still()) return;
@@ -29,6 +30,9 @@ export async function mountFusion(body: HTMLElement, outer: () => boolean) {
       <div><h1>${esc(t('Document Fusion'))}</h1><p>${book ? `${esc(tn(files.length, '{n} file', '{n} files'))} · ${esc(tn(vals.length, '{n} value', '{n} values'))}` : esc(t('Values found in your files, kept in one place and live wherever you use them.'))}</p></div>
       <button class="primary press" data-fu="fuse">${esc(book ? t('Rebuild everything') : t('Fuse what Collect found'))}</button>
       ${book ? `<button class="secondary press" data-fu="sheet">${esc(t('Open in Sheets'))}</button>` : ''}</header>
+    ${stale && (stale.changed.length || stale.gone.length) ? `<section class="dsec fustale" role="status"><h2>${esc(t('Sources changed since the last fuse'))}</h2>
+      <p class="hint">${esc(t('The fused values may be out of date. Rebuild everything reads them again; nothing changes until you approve it.'))}</p>
+      <ul class="fuwait">${stale.changed.map(o => `<li><span class="fu-dot" aria-hidden="true"></span><bdi>${esc(o.name)}</bdi> <small>${esc(t('changed'))}</small></li>`).join('')}${stale.gone.map(o => `<li><span class="fu-dot gone" aria-hidden="true"></span><bdi>${esc(o.name)}</bdi> <small>${esc(t('closed or removed'))}</small></li>`).join('')}</ul></section>` : ''}
     ${waiting.length || items ? `<section class="dsec"><h2>${esc(t('Waiting for your approval'))}</h2>
       ${waiting.length ? `<ul class="fuwait">${waiting.map((w, i) => `<li><label><input type="checkbox" data-w="${i}" checked><span><bdi>${esc(w.doc)}</bdi> · ${esc(t('page {n}', { n: w.page + 1 }))}</span><span class="fuchg"><s>${esc(w.was || '—')}</s> → <b>${esc(w.now)}</b></span></label></li>`).join('')}</ul>
         <button class="primary press" data-fu="apply">${esc(t('Update selected'))}</button>` : ''}

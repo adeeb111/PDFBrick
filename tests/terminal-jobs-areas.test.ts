@@ -5,6 +5,7 @@ import { PDFDocument, PDFName, PDFArray, PDFDict, degrees } from 'pdf-lib';
 import { Shell } from '../src/terminal/sh';
 import '../src/terminal/builtins';
 import '../src/terminal/basics';
+import '../src/terminal/more';
 import { Folders } from '../src/terminal/vfs';
 import { areaOnPages } from '../src/core/area';
 import { addHighlights } from '../src/core/highlight';
@@ -48,6 +49,18 @@ describe('jobs', () => {
 });
 
 describe('basics', () => {
+  it('timeout stops only its own command: the line goes on with 124', async () => {
+    const { run } = make();
+    const r = await run('timeout 1 sleep 3; echo code=$?');
+    expect(r.out).toBe('code=124\n');
+    expect(r.err).toContain('stopped after 1 s');
+  }, 20_000);
+  it("jq adds: strings joined, numbers added; 1e+2 stays one number", async () => {
+    const { run } = make();
+    expect((await run(`echo '{"verdict":"ok","level":"good","n":2}' | jq -r '.verdict + " / " + .level'`)).out).toBe('ok / good\n');
+    expect((await run(`echo '{"n":2}' | jq '.n + 3'`)).out).toBe('5\n');
+    expect((await run(`echo 'null' | jq '1e+2'`)).out).toBe('100\n');
+  });
   it('ls into a file writes one name a line, as into a pipe', async () => {
     const { run } = make();
     await run('touch a.txt b.txt; ls > list.txt');

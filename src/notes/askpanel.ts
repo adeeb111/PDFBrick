@@ -3,7 +3,7 @@
    or its file; an answer can go into the page. */
 import { esc, toast } from '../app/dom';
 import { t, tn, locale } from '../i18n/i18n';
-import { uid, LIMITS, type Backend, type Notebook, type NSource } from './store';
+import { uid, LIMITS, type Backend, type Notebook, type NSource, type NMade } from './store';
 import { notebookDocs, askDocs, answerHtml, asksWhatChanged, whatChanged, NOTE, SRC, type Readers } from './ask';
 import type { Passage } from '../agent/find';
 import type { Unit } from '../search/extract';
@@ -15,6 +15,9 @@ export interface Host {
   keep(): Promise<void>;
   /** shows a page of this notebook */ goPage(id: string): void;
   /** puts html at the end of the page shown */ intoPage(html: string): void;
+  /** the page shown */ pageId(): string;
+  /** versions of this notebook's pages (note: keys) */ lookup(key: string): Promise<string | null | undefined>;
+  /** keeps what a saved answer was made from, with the page */ keepMade(m: NMade): Promise<void>;
   /** closes Notes (before a file opens over it) */ close(): void;
 }
 
@@ -118,8 +121,28 @@ export async function onAskClick(e: Event): Promise<boolean> {
   if (k === 'rm') { await removeSource(b.dataset.id!); return true; }
   if (k === 'seen') { const s = host.nb().sources?.find(x => x.id === b.dataset.id); const v = s?.path ? versions.get(s.path) : undefined; if (s && v !== undefined) { s.ver = v; await host.keep(); draw(); } return true; }
   if (k === 'cite') { await openCite(b.dataset.path!, b.dataset.page ? Number(b.dataset.page) : undefined); return true; }
-  if (k === 'save') { const a = shown[Number(b.dataset.i)]; if (a) { host.intoPage(answerHtml(a.q, a, { q: t('Asked:'), from: t('From:'), page: n => t('page {n}', { n }) }, citeName)); toast(t('Put at the end of the page.'), 'ok'); } return true; }
+  if (k === 'save') {
+    const a = shown[Number(b.dataset.i)]; if (!a) return true;
+    host.intoPage(answerHtml(a.q, a, { q: t('Asked:'), from: t('From:'), page: n => t('page {n}', { n }) }, citeName));
+    /* and what it was made from, so the page can say when a source changes (attached copies never do) */
+    const { madeNow } = await import('../core/madefrom'), here = host.pageId(), nb = host.nb();
+    const from = a.cites.flatMap(c => {
+      if (c.path.startsWith(NOTE)) { const id = c.path.slice(NOTE.length); return id === here ? [] : [{ key: `note:${id}`, name: c.name }]; }
+      const s = nb.sources?.find(x => `${SRC}${x.id}` === c.path);
+      return s?.kind === 'link' && s.path ? [{ key: `file:${s.path}`, name: s.name }] : [];
+    });
+    if (from.length) await host.keepMade({ ...(await madeNow(from, host.lookup)), q: a.q });
+    toast(t('Put at the end of the page.'), 'ok');
+    return true;
+  }
   return false;
+}
+
+/** Asks a question again in the panel (an answer saved in a page whose sources changed). */
+export function askAgain(q: string) {
+  const input = panel?.querySelector<HTMLInputElement>('[data-q="q"]'); if (!input) return;
+  input.value = q;
+  input.closest('form')?.requestSubmit();
 }
 
 export async function onAskSubmit(e: SubmitEvent) {
