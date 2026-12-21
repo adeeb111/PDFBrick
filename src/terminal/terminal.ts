@@ -718,12 +718,13 @@ export function shellCatalog(o: { window: boolean }): Promise<CatalogEntry[]> {
 const catalogs: ({ at: number; list: Promise<CatalogEntry[]> } | null)[] = [null, null];
 async function makeCatalog(o: { window: boolean }): Promise<CatalogEntry[]> {
   const { toolCatalog } = await import('./toolcmds'), choices = o.window ? await configChoices() : {};
-  const tools = (await toolCatalog()) as { id: string; label: string; group?: string; what?: string; needs: string; output?: string[]; settings: { flag: string; label: string; kind: string; choices?: { value: string }[]; secret?: boolean }[] }[];
+  const tools = (await toolCatalog()) as { id: string; label: string; group?: string; what?: string; needs: string; output?: string[]; settings: { flag: string; label: string; kind: string; choices?: { value: string }[]; secret?: boolean }[] | null }[];
   const out: CatalogEntry[] = [];
+  /* (a tool whose settings could not be read, settings null, is still in the catalog, with only its files) */
   for (const x of tools) {
     if (x.needs === 'window' && !o.window) continue;
     out.push({ name: x.id, group: x.group, what: `${x.label}: ${x.what ?? ''}`.trim(), needs: x.needs === 'act' ? 'act' : 'look', outputs: x.output,
-      inputs: [{ name: 'files', type: 'files', positional: true, required: true }, ...x.settings.map(s => ({ name: s.flag.replace(/^--/, ''), what: s.label, ...(s.secret ? { secret: true } : {}), ...(s.choices?.length ? { type: 'choice' as const, choices: s.choices.map(c => c.value).filter(Boolean) } : { type: s.kind === 'check' ? 'bool' as const : s.kind === 'number' ? 'number' as const : 'text' as const }) }))] });
+      inputs: [{ name: 'files', type: 'files', positional: true, required: true }, ...(x.settings ?? []).map(s => ({ name: s.flag.replace(/^--/, ''), what: s.label, ...(s.secret ? { secret: true } : {}), ...(s.choices?.length ? { type: 'choice' as const, choices: s.choices.map(c => c.value).filter(Boolean) } : { type: s.kind === 'check' ? 'bool' as const : s.kind === 'number' ? 'number' as const : 'text' as const }) }))] });
   }
   for (const [name, needs] of Object.entries(FEATURES)) {
     const c = app[name];
