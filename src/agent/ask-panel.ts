@@ -72,7 +72,11 @@ export async function openAsk(o: { keyboard?: boolean } = {}) {
     /* voice, on this PC: MindBot's recognizer in a worker beside the page (public/speech.worker.js, copied with the
        vendored build); the English pack (40 MB) is fetched once when Mic is first pressed, checked by its SHA-256 and
        kept; the sound goes nowhere else */
-    speechRecognizer: S.offlineRecognizer({ worker: new URL('/speech.worker.js', location.href), pack: new S.VoicePack(S.ENGLISH) }),
+    speechRecognizer: (() => {
+      const pack = new S.VoicePack(S.ENGLISH), ears = S.offlineRecognizer({ worker: new URL('/speech.worker.js', location.href), pack });
+      /* (the recognizer reads only a pack already kept: the first Mic press gets it) */
+      return { ...ears, name: ears.name, start: async (o: Parameters<typeof ears.start>[0]) => { if (!await pack.have()) await pack.get({ signal: o.signal }); return ears.start(o); } };
+    })(),
     addModel: toIntelligence,
     openSource: s => void openAt(s.path, s.page, s.quote),
     /* Connect: the apps added in Settings ▸ Agentic AI ▸ Apps Ask can use */
