@@ -7,9 +7,18 @@ import { drawings } from '../draw/store';
 import { currentProject, keepWorkbook, liveNext, projectDocs, recountLive } from '../project/project';
 import { FUSION_BOOK, FUSED_SHEET, isFusion, newFusionId, fuseBook, parseLive, liveSpan, fusedValues } from '../inspect/fusion';
 import type { LiveRef } from '../draw/model';
+import type { MadeFrom, Origin } from '../core/madefrom';
 import { t } from '../i18n/i18n';
 
 export const fusionBook = () => currentProject()?.books.find(b => isFusion(b.id)) ?? null;
+/* what each Fused values workbook was last fused from (core/madefrom.ts), for this session: open documents are known
+   by ids that last while PDFBrick is open */
+const fusedFrom = new Map<string, MadeFrom>();
+/** The sources that changed, or were closed, since the last fuse in this session; null when not known. */
+export async function fusedStale(): Promise<{ changed: Origin[]; gone: Origin[] } | null> {
+  const b = fusionBook(), m = b ? fusedFrom.get(b.id) : undefined;
+  return m ? (await import('../core/madefrom')).staleness(m) : null;
+}
 const bookId = () => fusionBook()?.id ?? FUSION_BOOK;
 
 /** Fuses Collect's table into the workbook (made, or written again keeping every value's cell). The number of live
@@ -19,7 +28,10 @@ export async function fuse(): Promise<{ waiting: number; rows: number; failed: s
   const { rows, cols, failed } = await collected();
   if (!rows.length || !cols.length) return null;
   const book = fuseBook(rows, cols, { sheet: t('Fused values'), where: t('Where found'), file: t('File') }, fusionBook()?.book, failed);
-  const waiting = await keepWorkbook({ id: fusionBook()?.id ?? newFusionId(), name: t('Fused values'), book });
+  const id = fusionBook()?.id ?? newFusionId();
+  const waiting = await keepWorkbook({ id, name: t('Fused values'), book });
+  const { madeNow } = await import('../core/madefrom'), { sourceKeys } = await import('../workspaces/collect');
+  fusedFrom.set(id, await madeNow(sourceKeys()));
   return { waiting, rows: rows.length, failed };
 }
 

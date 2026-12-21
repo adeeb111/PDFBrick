@@ -2,13 +2,16 @@
 // computer as they are typed (IndexedDB; nothing is uploaded), and moved or backed up as one .bricknote file (a zip:
 // bricknote.json and the attached files). Everything read back in is checked and cleaned: a notebook file is
 // untrusted input like any other.
+import { cleanMadeFrom, type MadeFrom } from '../core/madefrom';
 import { zipSync, strToU8, strFromU8 } from 'fflate';
 import { safeUnzip } from '../formats/zip';
 import { sanitizeHtml } from '../text/sanitize';
 
 export interface NFile { id: string; name: string; size: number }
 export interface NInk { d: string; c: string; w: number }
-export interface NPage { id: string; title: string; html: string; at: number; ink?: NInk[]; files?: NFile[] }
+/** An answer saved into a page, and what it was made from (core/madefrom.ts): the page says when a source changed. */
+export type NMade = MadeFrom & { q: string };
+export interface NPage { id: string; title: string; html: string; at: number; ink?: NInk[]; files?: NFile[]; made?: NMade[] }
 export interface NSection { id: string; name: string; pages: NPage[] }
 /** A document a notebook asks from: linked (a file in Your files, read where it is, never copied) or attached (copied into
  *  the notebook, so it moves with the .bricknote file). `ver`: the linked file's version when it was added, to say
@@ -114,8 +117,10 @@ export function cleanNotebook(raw: unknown, cut?: { sections: boolean; pages: bo
         files++;
         return [{ id: o.id, name: str(o.name, LIMITS.name).replace(/[\\/]/g, '_') || 'file', size: typeof o.size === 'number' && o.size >= 0 ? o.size : 0 }];
       });
+      /* answers saved here and their sources (at most 50 a page: older ones give way) */
+      const made = (Array.isArray(p.made) ? p.made : []).slice(-50).flatMap((m): NMade[] => { const c = cleanMadeFrom(m), q = str((m as Record<string, unknown> | null)?.q, 2000); return c ? [{ ...c, q }] : []; });
       pages++;
-      ps.push({ id: idOf(p.id, 'pg'), title: str(p.title, LIMITS.name), html: html || '<p><br></p>', at: typeof p.at === 'number' && Number.isFinite(p.at) ? p.at : Date.now(), ...(ink.length ? { ink } : {}), ...(fl.length ? { files: fl } : {}) });
+      ps.push({ id: idOf(p.id, 'pg'), title: str(p.title, LIMITS.name), html: html || '<p><br></p>', at: typeof p.at === 'number' && Number.isFinite(p.at) ? p.at : Date.now(), ...(ink.length ? { ink } : {}), ...(fl.length ? { files: fl } : {}), ...(made.length ? { made } : {}) });
     }
     sections.push({ id: idOf(s.id, 'sc'), name: str(s.name, LIMITS.name) || 'Section', pages: ps.length ? ps : [newPage()] });
   }

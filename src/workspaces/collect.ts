@@ -117,6 +117,13 @@ export async function collected(): Promise<{ rows: import('../inspect/collect').
   return { rows: withAi(table(used, pick), got, all), cols: pick.map(k => ({ key: k, label: cols.find(c => c.key === k)?.label ?? k })), failed };
 }
 
+/** What Collect reads from, named for a record of what something was made from (core/madefrom.ts): the open documents
+ *  and the project's workbooks. Files added here are copies, which never change, so they are not named. */
+export function sourceKeys(): { key: string; name: string }[] {
+  return [...controller.list().filter(d => !made.has(d.id)).map(d => ({ key: `doc:${d.id}`, name: d.name })),
+    ...(currentProject()?.books ?? []).filter(wb => !isFusion(wb.id)).map(wb => ({ key: `book:${wb.id}`, name: wb.name }))];
+}
+
 /** Everything that can be collected from: open documents, the project's workbooks, files added here. */
 async function sources(): Promise<{ all: CollectSource[]; failed: string[] }> {
   const all: CollectSource[] = [], failed: string[] = [];
