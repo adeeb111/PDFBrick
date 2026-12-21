@@ -14,7 +14,7 @@ vi.mock('@tauri-apps/api/core', () => ({ invoke: async (cmd: string, a: Record<s
   if (cmd === 'door_tool') { ran.push(String(a.name)); return { text: `ran ${String(a.name)}`, ok: true }; }
   throw new Error(cmd);
 } }));
-vi.mock('../src/agent/chat-ui', () => ({ agentAsk: async (q: string, f: string[]) => ({ kind: 'answer', text: 'Payment due: December 3, 2026', from: 'files', fixed: [], state: 'verified', cites: [{ path: 'C:/d/invoice.pdf', name: 'invoice.pdf', where: 'Page 1', page: 1, quote: `asked: ${q} in ${f.join()}` }] }) }));
+vi.mock('../src/agent/chat-ui', () => ({ agentAsk: async (q: string, f: string[]) => ({ kind: 'answer', text: 'Payment due: December 3, 2026', from: 'files', fixed: [], state: 'verified', cites: [{ path: 'C:/Users/me/Documents/invoice.pdf', name: 'invoice.pdf', where: 'Page 1', page: 1, quote: `asked: ${q} in ${f.join()}` }] }) }));
 (globalThis as Record<string, unknown>).__APP_VERSION__ = '1.2.0';
 (window as unknown as Record<string, unknown>).__TAURI_INTERNALS__ = {};
 const D = await import('../src/ai/door');
