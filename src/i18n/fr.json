@@ -10688,5 +10688,14 @@
     "one": "{n} copie gardée",
     "many": "{n} copies gardées",
     "other": "{n} copies gardées"
-  }
+  },
+  "Chart to table": "Graphique en tableau",
+  "Estimated from the drawing on page {page}: each value may be off by about {within}. Check the ones that matter against the source.": "Estimé d’après le dessin de la page {page} : chaque valeur peut s’écarter d’environ {within}. Vérifiez celles qui comptent dans la source.",
+  "Item {n}": "Élément {n}",
+  "No bar or line chart drawn as shapes was found on this page. A chart that is a picture (a scan, a screenshot) cannot be read.": "Aucun graphique en barres ou en courbes dessiné en formes n’a été trouvé sur cette page. Un graphique qui est une image (un scan, une capture) ne peut pas être lu.",
+  "No numbers were found on the value axis of the chart on page {page}: each value is its share of the tallest, in %.": "Aucun nombre n’a été trouvé sur l’axe des valeurs du graphique de la page {page} : chaque valeur est sa part de la plus haute, en %.",
+  "The chart is drawn inside a reused part of the page, which this tool does not read yet.": "Le graphique est dessiné dans une partie réutilisée de la page, que cet outil ne lit pas encore.",
+  "The value axis is not on a straight scale (a log scale, say), so the values cannot be read.": "L’axe des valeurs n’est pas sur une échelle linéaire (une échelle logarithmique, par exemple), donc les valeurs ne peuvent pas être lues.",
+  "This looks like a stacked chart, which this tool does not read yet.": "Cela ressemble à un graphique empilé, que cet outil ne lit pas encore.",
+  "Read the numbers of a bar or line chart on the page in view, as a table to copy or save as CSV. Values are estimates from the drawing.": "Lit les nombres d’un graphique en barres ou en courbes de la page affichée, sous forme de tableau à copier ou à enregistrer en CSV. Les valeurs sont estimées d’après le dessin."
 }

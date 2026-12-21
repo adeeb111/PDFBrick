@@ -10058,5 +10058,14 @@
   "{n} kept copy|{n} kept copies": {
     "one": "{n}টি রাখা কপি",
     "other": "{n}টি রাখা কপি"
-  }
+  },
+  "Chart to table": "চার্ট থেকে টেবিল",
+  "Estimated from the drawing on page {page}: each value may be off by about {within}. Check the ones that matter against the source.": "পাতা {page}-এর আঁকা থেকে আন্দাজ করা: প্রতিটি মান প্রায় {within} পর্যন্ত ভুল হতে পারে। জরুরি মানগুলো মূল উৎসের সঙ্গে মিলিয়ে নিন।",
+  "Item {n}": "আইটেম {n}",
+  "No bar or line chart drawn as shapes was found on this page. A chart that is a picture (a scan, a screenshot) cannot be read.": "এই পাতায় আকার দিয়ে আঁকা কোনো বার বা লাইন চার্ট পাওয়া যায়নি। ছবি হিসেবে থাকা চার্ট (স্ক্যান, স্ক্রিনশট) পড়া যায় না।",
+  "No numbers were found on the value axis of the chart on page {page}: each value is its share of the tallest, in %.": "পাতা {page}-এর চার্টের মানের অক্ষে কোনো সংখ্যা পাওয়া যায়নি: প্রতিটি মান সবচেয়ে উঁচুটির তুলনায় %-এ।",
+  "The chart is drawn inside a reused part of the page, which this tool does not read yet.": "চার্টটি পাতার একটি পুনর্ব্যবহৃত অংশের ভেতরে আঁকা, যা এই টুল এখনো পড়ে না।",
+  "The value axis is not on a straight scale (a log scale, say), so the values cannot be read.": "মানের অক্ষটি সরল স্কেলে নয় (যেমন লগ স্কেল), তাই মানগুলো পড়া যায় না।",
+  "This looks like a stacked chart, which this tool does not read yet.": "এটি একটি স্ট্যাক করা চার্ট মনে হচ্ছে, যা এই টুল এখনো পড়ে না।",
+  "Read the numbers of a bar or line chart on the page in view, as a table to copy or save as CSV. Values are estimates from the drawing.": "দেখানো পাতার বার বা লাইন চার্টের সংখ্যাগুলো টেবিল হিসেবে পড়ে, কপি করতে বা CSV হিসেবে রাখতে। মানগুলো আঁকা থেকে আন্দাজ করা।"
 }

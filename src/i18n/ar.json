@@ -12608,5 +12608,14 @@
     "few": "{n} نسخ محفوظة",
     "many": "{n} نسخة محفوظة",
     "other": "{n} نسخة محفوظة"
-  }
+  },
+  "Chart to table": "مخطط إلى جدول",
+  "Estimated from the drawing on page {page}: each value may be off by about {within}. Check the ones that matter against the source.": "مقدّر من الرسم في الصفحة {page}: قد تنحرف كل قيمة بنحو {within}. تحقق من القيم المهمة في المصدر.",
+  "Item {n}": "العنصر {n}",
+  "No bar or line chart drawn as shapes was found on this page. A chart that is a picture (a scan, a screenshot) cannot be read.": "لم يُعثر في هذه الصفحة على مخطط أعمدة أو خطوط مرسوم بأشكال. لا يمكن قراءة مخطط هو صورة (مسح ضوئي أو لقطة شاشة).",
+  "No numbers were found on the value axis of the chart on page {page}: each value is its share of the tallest, in %.": "لم تُوجد أرقام على محور القيم في مخطط الصفحة {page}: كل قيمة هي نسبتها من الأعلى، بالنسبة المئوية.",
+  "The chart is drawn inside a reused part of the page, which this tool does not read yet.": "المخطط مرسوم داخل جزء مُعاد استخدامه من الصفحة، ولا تقرؤه هذه الأداة بعد.",
+  "The value axis is not on a straight scale (a log scale, say), so the values cannot be read.": "محور القيم ليس على مقياس خطي (مقياس لوغاريتمي مثلًا)، فلا يمكن قراءة القيم.",
+  "This looks like a stacked chart, which this tool does not read yet.": "يبدو هذا مخططًا مكدسًا، ولا تقرؤه هذه الأداة بعد.",
+  "Read the numbers of a bar or line chart on the page in view, as a table to copy or save as CSV. Values are estimates from the drawing.": "يقرأ أرقام مخطط أعمدة أو خطوط في الصفحة المعروضة، كجدول تنسخه أو تحفظه CSV. القيم تقديرية من الرسم."
 }

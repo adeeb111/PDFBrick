@@ -1,6 +1,6 @@
 # Handover: what is true now
 
-Last rewritten 20 December 2026. The only handover and the only list of what is next. Rewrite it at the end of your session.
+Last rewritten 21 December 2026. The only handover and the only list of what is next. Rewrite it at the end of your session.
 
 ## In one minute
 
@@ -12,12 +12,8 @@ Last rewritten 20 December 2026. The only handover and the only list of what is 
   sha2 0.11.3; `ttf-parser` (unmaintained) replaced by `skrifa` in `src-tauri/src/fonts.rs` (same results on 269 font faces).
   `npm audit` and `cargo audit` are clean; three Linux-only zbus notices are ignored with the reason in `.cargo/audit.toml`.
   **Not checked on Windows yet:** wait for the Windows build on GitHub, then open the app once (fonts list, tray, print).
-- **Your files, new (20 December):** pick several files (box, Shift, Ctrl), the Shelf
-  (`src/library/shelf.ts`: Open, Merge, Compare, Totals, Workflow, Save as .zip), Space to preview and a Preview pane,
-  status icons kept at indexing (`src/search/marks.ts`: locked, signed, forms, attachments; older PDFs filled in once in the
-  background), ready-made collections, Rename with suggested names and Undo (`rename_search_file` in `index.rs`, never
-  replaces a file; Rename waits while files are being read), and no 300-file limit. Tests: `tests/your-files-shelf.test.ts`,
-  `tests/your-files-index.test.ts`. Seen working in a browser with a stand-in for the desktop side; **not checked on Windows**.
+- **Your files, new (20 December):** multi-select, the Shelf (`library/shelf.ts`), Space preview and pane, status icons
+  (`search/marks.ts`), collections, Rename with Undo (`rename_search_file`), no 300-file limit. **Not checked on Windows**.
 - **BrickNote Ask (20 December):** each notebook has sources, linked from
   Your files or the Shelf (read where they are, a mark when one changed) or attached (kept in the .bricknote file).
   Ask this notebook (`src/notes/ask.ts`, `askpanel.ts`) quotes the pages and sources with clickable citations, and an
@@ -43,6 +39,10 @@ Last rewritten 20 December 2026. The only handover and the only list of what is 
   version on disk is copied to PDFBrick's local data folder ▸ kept (`src-tauri/src/kept.rs`; 2 GB in all, oldest first,
   files over 512 MB not kept; best effort, never stops a save). Your files ▸ History lists them: Open, Put back (the
   current one is kept first). Seen in a browser with a stand-in desktop side; the real save path not run on Windows.
+- **Chart to table (21 December):** toolbox ▸ Optimize and extract (`inspect/chart-data.ts`): bars and
+  lines drawn as shapes on the page in view, values from the axis numbers (straight scale only), legend names; shown as
+  a table with Save as CSV, each value an estimate ("may be off by about…"). Not read: pictures, pies, stacked, log
+  scales, charts inside form XObjects. Seen in a browser on a pdf-lib chart; not tried on Excel or PowerPoint exports.
 - Found, not fixed: the sorter still reads a sender from the first line, often with the line after it; the corrections
   above fix it per layout once the person corrects one file.
 - Found, not fixed (shared Ask code): `stem()` in `src/search/terms.ts` leaves words of 4 letters alone, so "end" never

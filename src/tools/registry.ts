@@ -90,6 +90,7 @@ export const TOOLS: ToolDef[] = [
   t({ id: 'repair', label: 'Repair PDF', group: 'optimize', icon: 'repair', keywords: ['fix', 'broken'], needsDocument: false, load: () => import('./optimize/repair') }),
   t({ id: 'ocr', label: 'Make searchable (OCR)', group: 'optimize', icon: 'ocr', keywords: ['scan', 'text recognition'], load: () => import('./optimize/ocr') }),
   t({ id: 'clean-scans', label: 'Clean up scans', group: 'optimize', icon: 'scan', keywords: ['deskew', 'shadow'], load: () => import('./optimize/clean-scans') }),
+  t({ id: 'chart-data', label: 'Chart to table', group: 'optimize', icon: 'chart', keywords: ['graph', 'bar chart', 'line chart', 'csv', 'values'], load: () => import('./optimize/chart-data') }),
   t({ id: 'tables-to-excel', label: 'Tables to Excel', group: 'optimize', icon: 'table', keywords: ['csv', 'xlsx'], load: () => import('./optimize/tables-to-excel') }),
   t({ id: 'extract-images', label: 'Extract images', group: 'optimize', icon: 'imgOut', load: () => import('./optimize/extract-images') }),
   t({ id: 'extract-attachments', label: 'Extract attachments', group: 'optimize', icon: 'clip', load: () => import('./optimize/extract-attachments') }),

@@ -9408,5 +9408,14 @@
   "{name} is back as it was on {date}.": "{name} 已恢复为 {date} 时的样子。",
   "{n} kept copy|{n} kept copies": {
     "other": "{n} 个保留的副本"
-  }
+  },
+  "Chart to table": "图表转表格",
+  "Estimated from the drawing on page {page}: each value may be off by about {within}. Check the ones that matter against the source.": "根据第 {page} 页的图形估算：每个数值可能相差约 {within}。重要的数值请与原始来源核对。",
+  "Item {n}": "项 {n}",
+  "No bar or line chart drawn as shapes was found on this page. A chart that is a picture (a scan, a screenshot) cannot be read.": "此页上未找到以图形绘制的柱形图或折线图。图片形式的图表（扫描件、截图）无法读取。",
+  "No numbers were found on the value axis of the chart on page {page}: each value is its share of the tallest, in %.": "第 {page} 页图表的数值轴上没有找到数字：每个数值是其占最高值的百分比。",
+  "The chart is drawn inside a reused part of the page, which this tool does not read yet.": "该图表绘制在页面的复用部分中，此工具暂不能读取。",
+  "The value axis is not on a straight scale (a log scale, say), so the values cannot be read.": "数值轴不是线性刻度（例如对数刻度），因此无法读取数值。",
+  "This looks like a stacked chart, which this tool does not read yet.": "这看起来是堆积图，此工具暂不能读取。",
+  "Read the numbers of a bar or line chart on the page in view, as a table to copy or save as CSV. Values are estimates from the drawing.": "读取当前页面上柱形图或折线图的数字，生成可复制或保存为 CSV 的表格。数值是根据图形估算的。"
 }
