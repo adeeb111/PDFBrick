@@ -10,14 +10,25 @@ export async function run(ctx: ToolContext) {
   const v = await ctx.form(t('Redact'), [
     { k: 'text', id: 'text', label: t('Words to find'), value: '' },
     { k: 'select', id: 'pattern', label: t('What to find'), value: '', options: W.PATTERNS.map(([k, name]) => [k, k ? name : 'none'] as [string, string]) },
+    { k: 'text', id: 'box', label: t('An area: x,y,width,height from the page\'s top left'), value: '' },
+    { k: 'select', id: 'unit', label: t('Unit of the area'), value: 'mm', options: [['mm', 'mm'], ['pt', 'pt'], ['%', '%']] },
+    { k: 'text', id: 'pages', label: t('Pages of the area'), value: '' },
     { k: 'check', id: 'strongest', label: t('Strongest (pages with marks become pictures)'), value: false },
   ]);
   if (!v) return;
   const q = String(v.text ?? '').trim(), pat = String(v.pattern ?? ''), re = pat ? new RegExp(W.PATTERNS.find(p => p[0] === pat)![2], 'g') : null;
-  if (!q && !re) { ctx.toast(t('Say what to take out: --text WORDS or --pattern (email, phone, ipv4…).'), 'bad'); return; }
+  const boxText = String(v.box ?? '').trim();
+  if (!q && !re && !boxText) { ctx.toast(t('Say what to take out: --text WORDS, --pattern (email, phone, ipv4…) or --box x,y,w,h.'), 'bad'); return; }
   const id = ctx.docId!, rev = ctx.controller.current(id), key = `${id}#redact`;
   await ctx.renderer.sync(key, rev.id, rev.bytes);
-  const m = await W.markText(key, rev.pageCount, rev.bytes, q, re);
+  const m = q || re ? await W.markText(key, rev.pageCount, rev.bytes, q, re) : { found: new Map() as Awaited<ReturnType<typeof W.markText>>['found'], n: 0, missed: [] as number[], cleaned: [] as string[], elsewhere: [] as string[] };
+  /* (an area: the same box on each page named, in the page as shown, as the window's drawn marks are) */
+  if (boxText) {
+    const { areaOnPages } = await import('../../core/area');
+    let areas: Awaited<ReturnType<typeof areaOnPages>>;
+    try { areas = await areaOnPages(rev.bytes, boxText, String(v.unit ?? 'mm'), String(v.pages ?? '')); } catch (e) { ctx.toast((e as Error).message, 'bad'); return; }
+    for (const [i, b] of areas) { const a = m.found.get(i) ?? []; a.push(b); m.found.set(i, a); m.n++; }
+  }
   if (!m.n) { ctx.toast(t('Nothing found on the pages.'), 'bad'); return; }
   const { redact } = await import('../../secure/redact');
   const res = await redact(ctx.renderer, rev.bytes, m.found, !!v.strongest, [...(re ? [re] : []), ...(q ? [q] : [])]);

@@ -13,11 +13,11 @@ export const secret = (k: string) => /pass|pw$|^user$|^owner$|secret|pin|key/i.t
 
 export interface DoorCtx { level(): 'off' | 'look' | 'act'; allow(said: string): Promise<boolean> }
 
-const SHELL_ABOUT = 'PDFBrick\'s built-in Linux-like shell (not Windows, not a real Linux): starts no programs, writes only in the agents\' folders. /mnt/NAME is each folder agents may use (a full path to one, as list_files gives, is read as /mnt too; quote it). ~ is this session\'s own scratch folder; cwd, variables and functions stay between calls. Text tools: ls cd pwd cat head tail grep sed awk cut sort uniq wc find xargs tr tee diff jq and more; sh language: pipes, ; && ||, > >>, $( ), $(( )), if, for, while, case, functions. PDF work: tools <word> lists the tools (and what each needs), TOOL --help its settings, then TOOL FILES [--setting value] [-o /mnt/NAME/new.pdf]; info, pages, text FILE --pages 2-5, check, flow. A PDF reads as its text (cat, grep, wc). help and man CMD explain any command. A line that writes a file in the folders waits for the person\'s yes (in Look it is refused, nothing written); results are always new files, never over one.';
+const SHELL_ABOUT = 'PDFBrick\'s built-in Linux-like shell (not Windows, not a real Linux): starts no programs, writes only in the agents\' folders. /mnt/NAME is each folder agents may use (a full path to one, as list_files gives, is read as /mnt too; quote it). ~ is this session\'s own scratch folder; cwd, variables and functions stay between calls. Text tools: ls cd pwd cat head tail grep sed awk cut sort uniq wc find xargs tr tee diff jq and more; sh language: pipes, ; && ||, > >>, $( ), $(( )), if, for, while, case, functions; a long run ended by & is a job (its id in jobs): jobs --json and wait %n in later calls. PDF work: tools <word> lists the tools (and what each needs), TOOL --help its settings, then TOOL FILES [--setting value] [-o /mnt/NAME/new.pdf]; info, pages, text FILE --pages 2-5, check, flow. A PDF reads as its text (cat, grep, wc). help and man CMD explain any command. A line that writes a file in the folders waits for the person\'s yes (in Look it is refused, nothing written); results are always new files, never over one.';
 
 /** A Terminal run said for the agent: what it printed, and what was written or held back. */
 function said(r: Ran, extra = ''): { text: string; ok: boolean; data: Record<string, unknown> } {
-  const data: Record<string, unknown> = { exit: r.exit, out: r.out, cwd: r.cwd, truncated: r.truncated, ...(r.data !== undefined ? { data: r.data } : {}) };
+  const data: Record<string, unknown> = { exit: r.exit, out: r.out, cwd: r.cwd, truncated: r.truncated, ...(r.data !== undefined ? { data: r.data } : {}), ...(r.jobs ? { jobs: r.jobs } : {}) };
   return { text: `${r.out}${r.truncated ? '\n[… cut: the output was longer than one answer holds]' : ''}${extra}`, ok: r.exit === 0, data };
 }
 
@@ -47,12 +47,12 @@ export function agentTools(s: AgentSession, ctx: DoorCtx): DoorTool[] {
   const shell: DoorTool = {
     name: 'shell', title: "PDFBrick's shell", needs: 'look', description: SHELL_ABOUT, annotations: { readOnlyHint: false, destructiveHint: false },
     input: { type: 'object', properties: { command: { type: 'string', description: 'A line or a script (several lines), as typed in a shell' }, timeout_s: { type: 'integer', minimum: 1, maximum: 900, description: 'Most seconds it may run (120 unless said)' } }, required: ['command'], additionalProperties: false },
-    output: { type: 'object', properties: { exit: { type: 'integer' }, out: { type: 'string' }, cwd: { type: 'string' }, truncated: { type: 'boolean' }, data: {}, wrote: { type: 'array', items: { type: 'string' } }, held: { type: 'array', items: { type: 'string' } } }, required: ['exit', 'out', 'cwd', 'truncated'] },
-    describe: a => `Run in PDFBrick's shell: ${String(a.command ?? '').replace(/(--[\w-]*(?:pass|pw|secret|pin|key)[\w-]*[= ])\S+/gi, '$1•••')}`,
+    output: { type: 'object', properties: { exit: { type: 'integer' }, out: { type: 'string' }, cwd: { type: 'string' }, truncated: { type: 'boolean' }, data: {}, wrote: { type: 'array', items: { type: 'string' } }, held: { type: 'array', items: { type: 'string' } }, jobs: { type: 'array', items: { type: 'object', properties: { job: { type: 'string' }, line: { type: 'string' } } } } }, required: ['exit', 'out', 'cwd', 'truncated'] },
+    describe: a => String(a.command ?? '').replace(/(--[\w-]*(?:pass|pw|secret|pin|key)[\w-]*[= ])\S+/gi, '$1•••'),
     run: async (a, signal) => {
       const command = String(a.command ?? '');
       if (!command.trim()) return { text: 'command is needed', ok: false };
-      return staged(await s.run(command, { timeoutS: Number(a.timeout_s) || undefined, signal }), shell.describe!(a));
+      return staged(await s.run(command, { timeoutS: Number(a.timeout_s) || undefined, signal }), `An AI agent asks PDFBrick to run this in its shell: ${shell.describe!(a)}`);
     },
   };
 
@@ -120,7 +120,7 @@ export function agentTools(s: AgentSession, ctx: DoorCtx): DoorTool[] {
       const set = a.settings && typeof a.settings === 'object' ? Object.entries(a.settings as Record<string, unknown>).map(([k, v]) => `--${k.replace(/^-+/, '')}=${String(v)}`) : [];
       const out = typeof a.output === 'string' && a.output ? (s.toMnt(a.output) ?? mnt(a.output, 'output')) : '';
       /* (it runs first, its files held: a mistake is said before any yes; the yes names the files it makes) */
-      const r = await s.call(['run', tool, ...ins, ...withs.flatMap(w => ['--with', w]), ...set, ...(out ? ['-o', out] : []), ...(a.confirm === true ? ['--yes'] : []), '--json']), x = await staged(r, `Run ${sayRun(a)}`);
+      const r = await s.call(['run', tool, ...ins, ...withs.flatMap(w => ['--with', w]), ...set, ...(out ? ['-o', out] : []), ...(a.confirm === true ? ['--yes'] : []), '--json']), x = await staged(r, `An AI agent asks PDFBrick to run ${sayRun(a)}`);
       return { ...x, data: { ...x.data, results: Array.isArray(r.data) ? r.data : r.data ? [r.data] : [] } };
     },
   };
@@ -137,7 +137,7 @@ export function agentTools(s: AgentSession, ctx: DoorCtx): DoorTool[] {
       const files = (Array.isArray(a.files) ? a.files : []).map(f => mnt(f));
       const text = typeof a.flow === 'string' ? a.flow : JSON.stringify(a.flow ?? null);
       if (!(await s.sh.fs.write('/home/agent.flow.json', text))) throw new Error('the flow could not be kept in ~');
-      return staged(await s.call(['flow', '/home/agent.flow.json', ...files, ...(a.output ? ['-o', `${mnt(a.output, 'output')}/`] : [])]), runFlow.describe!(a));
+      return staged(await s.call(['flow', '/home/agent.flow.json', ...files, ...(a.output ? ['-o', `${mnt(a.output, 'output')}/`] : [])]), `An AI agent asks PDFBrick to ${runFlow.describe!(a).replace(/^Run/, 'run')}`);
     },
   };
   return [shell, readText, pdfInfo, compare, checkPdf, listTools, toolSettings, runTool, runFlow, openIn];
@@ -214,16 +214,16 @@ export function instructions(n: { level: 'look' | 'act'; folders?: string[] }): 
  *  door's confirm), else nothing is written and the run fails, saying so. */
 export function agentShell(s: AgentSession, said: Set<string>) {
   return {
-    /* (a planned step's yes is matched to its run by the step's id, never by its words) */
+    /* (o.id: the planned step's own id, the one the person said yes to; the line itself for a planner without ids) */
     run: async (command: string, o: { signal: AbortSignal; id?: string }) => {
       const r = await s.run(command, { signal: o.signal });
-      const data = r.data === undefined ? undefined : r.data as Record<string, unknown> | unknown[];
-      if (!r.held.length) return { exit: r.exit, out: r.out, ...(data !== undefined ? { data } : {}) };
-      if (!said.delete(o.id ?? command)) { s.discard(); return { exit: 1, out: `${r.out}nothing was written (${r.held.map(base).join(', ')}): it writes files, and the person did not say yes to this line\n` }; }
+      const data = r.data === undefined ? undefined : r.data && typeof r.data === 'object' ? r.data as Record<string, unknown> | unknown[] : { value: r.data };
+      if (!r.held.length) return { exit: r.exit, out: r.out, ...(data ? { data } : {}) };
+      if (!(o.id && said.delete(`id:${o.id}`)) && !said.delete(command)) { s.discard(); return { exit: 1, out: `${r.out}nothing was written (${r.held.map(base).join(', ')}): it writes files, and the person did not say yes to this line\n` }; }
       const wrote = await s.commit();
       return { exit: r.exit, out: `${r.out}wrote: ${wrote.join('; ')}\n`, data: Array.isArray(data) ? data : { ...(data ?? {}), wrote } };
     },
     catalog: async () => (await import('../terminal/terminal')).shellCatalog({ window: false }),
-    needsOf: async (command: string) => (await import('../mindbot/ask-shell')).askNeedsOf(command),
+    needsOf: async (command: string) => (await import('../mindbot/ask-shell')).needsOfLine(command, await (await import('../terminal/terminal')).shellCatalog({ window: false })),
   };
 }

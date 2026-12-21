@@ -30,7 +30,7 @@ export function pdfbrickHost(remote: Remote, busy: () => boolean = () => false):
     findTools: async q => remote.tools(q),
     /* (the Terminal, the one engine for PDFBrick's features: looks run from here, a change only on the person's
        press of its run: offer, in the page: ask-shell.ts) */
-    run: async command => remote.run(command),
+    run: async command => remote.look(command),
     catalog: async () => remote.catalog() as never,
     needsOf: async command => remote.needsOf(command),
     /* (MindBot names no app since 1bd8187: PDFBrick gives its name and its own wording, docs/SDK.md) */

@@ -121,3 +121,32 @@ builtin('join', 'join [-t sep] [-1 N] [-2 N] a b', 'Joins the lines of two files
   for (const l of lines(await textOf(sh, a[0], io))) { const f = split(l), k = f[k1] ?? ''; for (const r of right.get(k) ?? []) io.out([k, ...f.filter((_, i) => i !== k1), ...r].join(out) + '\n'); }
   return 0;
 });
+
+/* jobs: a line ended by & runs beside the rest (sh.ts startJob); these look at them, wait for them and stop them */
+const jobOf = (sh: Shell, spec: string | undefined) => { const j = sh.job(spec); if (!j) throw new ShError(spec ? `${spec}: no such job (jobs lists them)` : 'no job (start one with: command &)'); return j; };
+const state = (j: { state: string; code: number | null }) => (j.state === 'running' ? 'Running' : j.state === 'stopped' ? 'Stopped' : j.code ? `Exit ${j.code}` : 'Done');
+builtin('jobs', 'jobs [-l] [--json]', 'The jobs started with &: each one\'s number, whether it still runs, and its line (--json: one line each, with its exit code and how much it has written so far).', (a, io, sh) => {
+  for (const j of sh.jobs) io.out(a.includes('--json') ? `${JSON.stringify({ job: `%${j.id}`, state: j.state, exit: j.code, line: j.line, seconds: Math.round((Date.now() - j.started) / 1000), out: j.out.length })}\n` : `[${j.id}]  ${state(j).padEnd(9)} ${j.line}\n`);
+  return 0;
+});
+builtin('wait', 'wait [%n…]', 'Waits for jobs (all, or those named) to end and writes what each wrote; the exit code is the last one\'s.', async (a, io, sh) => {
+  const list = a.length ? a.map(x => jobOf(sh, x)) : sh.jobs.filter(j => j.state === 'running' || j.out);
+  let r = 0;
+  for (const j of list) {
+    while (j.state === 'running') { sh.tick(); await Promise.race([j.done, new Promise(res => setTimeout(res, 200))]); }
+    if (j.out) io.out(j.out.endsWith('\n') ? j.out : `${j.out}\n`);
+    j.out = '';
+    r = j.code ?? 0;
+  }
+  return r;
+});
+builtin('fg', 'fg [%n]', 'Brings a job back: waits for it to end and writes what it wrote (the newest unless named).', async (a, io, sh) => sh.call('wait', [`%${jobOf(sh, a[0]).id}`], io));
+builtin('kill', 'kill [%n…]', 'Stops jobs started with & (kill %1); there are no other processes here to stop.', (a, io, sh) => {
+  if (!a.length) throw new ShError('name the job: kill %1 (jobs lists them)');
+  let r = 0;
+  for (const x of a.filter(y => !/^-\w+$/.test(y))) {
+    if (!x.startsWith('%')) { io.err(`kill: ${x}: only jobs (%1, %2…) can be stopped here\n`); r = 1; continue; }
+    const j = jobOf(sh, x); if (j.state === 'running') { j.shell.stop = true; j.state = 'stopped'; }
+  }
+  return r;
+});

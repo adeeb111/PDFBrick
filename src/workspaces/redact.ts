@@ -152,7 +152,8 @@ export async function markText(key: string, pages: number, bytes: Uint8Array, q:
   const hitsOn = new Map<number, number>();
   for (const s of strings) for (const hit of await renderer.search(key, s, { matchCase: false, wholeWord: false })) {
     hitsOn.set(hit.pageIndex, (hitsOn.get(hit.pageIndex) ?? 0) + 1);
-    for (const rc of hit.rects) { const a = found.get(hit.pageIndex) ?? []; a.push({ x: rc.origin.x - 1, y: rc.origin.y - 1, w: rc.size.width + 2, h: rc.size.height + 2 }); found.set(hit.pageIndex, a); n++; }
+    /* (taller than the match, not wider: a mark wider than the words took the letter beside them too, a dash before a number) */
+    for (const rc of hit.rects) { const a = found.get(hit.pageIndex) ?? []; a.push({ x: rc.origin.x, y: rc.origin.y - 1, w: rc.size.width, h: rc.size.height + 2 }); found.set(hit.pageIndex, a); n++; }
   }
   // what the search cannot mark is said: the words split over lines, hyphenated or with joined letters, and the
   // words in bookmarks, comments, form answers, alternate text or properties

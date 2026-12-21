@@ -20,13 +20,26 @@ export function sidesInPdf(rot: number, s: Sides): Sides {
 export async function run(ctx: ToolContext) {
   const id = requireDoc(ctx), rev = ctx.controller.current(id);
   const v = await ctx.form('Crop pages', [
-    { k: 'select', id: 'mode', label: 'Crop', value: 'auto', options: [['auto', 'Trim white margins automatically'], ['manual', 'By the margins below']] },
+    { k: 'select', id: 'mode', label: 'Crop', value: 'auto', options: [['auto', 'Trim white margins automatically'], ['manual', 'By the margins below'], ['box', 'To the area below']] },
+    { k: 'text', id: 'box', label: 'Area: x,y,width,height from the top left', value: '' },
+    { k: 'select', id: 'unit', label: 'Unit of the area', value: 'mm', options: [['mm', 'mm'], ['pt', 'pt'], ['%', '%']] },
     { k: 'number', id: 'top', label: 'Top', value: 10, min: 0, unit: 'mm' }, { k: 'number', id: 'bottom', label: 'Bottom', value: 10, min: 0, unit: 'mm' },
     { k: 'number', id: 'left', label: 'Left', value: 10, min: 0, unit: 'mm' }, { k: 'number', id: 'right', label: 'Right', value: 10, min: 0, unit: 'mm' },
     { k: 'number', id: 'pad', label: 'Space kept round the content (automatic)', value: 4, min: 0, unit: 'mm' },
     { k: 'pages', id: 'pages', label: 'Pages', value: '', total: rev.pageCount },
   ], 'Crop');
   if (!v) return;
+  /* (an area: the same box on each page named, in the page as shown, set by the engine Crop's ink trim uses) */
+  if (v.mode === 'box' || String(v.box ?? '').trim()) {
+    const [{ areaOnPages }, { cropTo }] = await Promise.all([import('../../core/area'), import('../../core/pages-tools')]);
+    let areas: Awaited<ReturnType<typeof areaOnPages>>;
+    try { areas = await areaOnPages(rev.bytes, String(v.box ?? ''), String(v.unit ?? 'mm'), String(v.pages ?? '')); } catch (e) { ctx.toast((e as Error).message, 'bad'); return; }
+    const boxes = Array.from({ length: rev.pageCount }, (_, i) => areas.get(i) ?? null);
+    let n = 0;
+    await ctx.controller.apply(id, { kind: 'crop', label: tn(areas.size, 'Cropped {n} page', 'Cropped {n} pages'), async run(bytes) { const r = await cropTo(bytes, boxes, 0); n = r.cropped; return r.bytes; } });
+    ctx.toast(n ? tn(n, 'Cropped {n} page to the area.', 'Cropped {n} pages to the area.') : t('No page was cropped.'), n ? undefined : 'bad');
+    return;
+  }
   const pages = parsePages(String(v.pages), rev.pageCount);
   // automatic: find the drawn area of each page from its pixels (PDF space, bottom-left origin)
   const boxes = new Map<number, { l: number; b: number; r: number; t: number }>();

@@ -3,6 +3,8 @@ import type { Doc, MindBot, Offer, Reply } from '../index.js';
 import type { Models } from './models.js';
 import { ASK_MODES, ActionExecutionController, DEFAULT_SETTINGS, IdleStudyController, MIND_TABS, PermissionDeniedError, RuntimePermissionGuard, executeAskMode, modeMeta, modeSuggestions, modeTag, needsApproval, normalizeMode, normalizeTab, offersOf, readSettings, requestMicConsent, writeSettings, type ActionExecutionRecord, type ActionRunnerResult, type AskMode, type IdleStudyState, type MicStatus, type MindBotSettings, type MindBotTab, type RuntimePermission, type UiGuideStep } from './ui-model.js';
 import { OfflineVoiceController, type OfflineSpeechRecognizer, type VoiceMediaStream, type VoiceSnapshot } from './voice.js';
+export type { Reply, Offer } from '../index.js';
+export type { Shell, ShellRun, ShellTool } from '../host';
 export { ASK_MODES, ActionExecutionController, DEFAULT_SETTINGS, IdleStudyController, MIND_TABS, OfflineVoiceController, PermissionDeniedError, RuntimePermissionGuard, executeAskMode, modeMeta, modeSuggestions, modeTag, needsApproval, normalizeMode, normalizeTab, offersOf, readSettings, requestMicConsent, writeSettings, type ActionExecutionRecord, type ActionRunnerResult, type AskMode, type IdleStudyState, type MicStatus, type MindBotSettings, type MindBotTab, type OfflineSpeechRecognizer, type RuntimePermission, type UiGuideStep, type VoiceMediaStream, type VoiceSnapshot, };
 export interface MindBotUITurn {
     id: string;

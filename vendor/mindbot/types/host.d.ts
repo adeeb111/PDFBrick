@@ -245,9 +245,12 @@ export interface Host {
      *  without a shell (VeraXfer), and is not used for a run: command. */
     run?(command: string, o: {
         signal: AbortSignal;
+        id?: string;
     }): Promise<ShellRun>;
     /** The commands of the app's shell, as data: what the planner chooses from, by their own words. */
     catalog?(): ShellTool[] | Promise<ShellTool[]>;
+    /** What a whole command line needs, as the app reads it (Shell.needsOf). */
+    needsOf?(command: string): 'look' | 'traffic' | 'act' | Promise<'look' | 'traffic' | 'act'>;
     /** teachers to study with ("study Tambers"); none: it learns only from you */
     teachers?: Teacher[];
     /** what it says when asked what it is ("what's this", "what can you do") */
@@ -377,14 +380,15 @@ export interface Host {
  *  command that gives a verdict with `level` 'bad' has found the cause, and the planner stops there. */
 export interface ShellRun {
     exit: number;
-    out: string;
-    data?: Record<string, unknown>;
+    out: string; /** an object of named fields (read as above), or a list (read as its items and their count) */
+    data?: Record<string, unknown> | unknown[];
 }
-/** One input of a command. Given as `--name value`, or bare in its place when `positional`. `time`/`range` takes a
+/** One input of a command. Given as `--name value`, or bare in its place when `positional`. `pages` takes the pages the order names, as "3" or "2-5,7" (never filled with pages it did not name).
+ *  `time`/`range` takes a
  *  stretch of time (time-range.ts): `--name 2026-12-19T21:00..2026-12-19T22:00`. */
 export interface ShellInput {
     name: string;
-    type: 'text' | 'number' | 'bool' | 'file' | 'files' | 'folder' | 'target' | 'time' | 'range' | 'choice';
+    type: 'text' | 'number' | 'bool' | 'file' | 'files' | 'folder' | 'target' | 'time' | 'range' | 'choice' | 'pages';
     required?: boolean;
     positional?: boolean; /** the values it takes, for choice (and text that has a set of them) */
     choices?: string[]; /** what it is, in a few words */
@@ -404,10 +408,15 @@ export interface ShellTool {
 }
 /** The app's shell as the screen and the door take it: the same two hooks as the Host's. */
 export type Shell = {
+    /** `id`: the step's own id, the same one the yes was given for (Step.id), so the app can tell the approved line by it */
     run(command: string, o: {
         signal: AbortSignal;
+        id?: string;
     }): Promise<ShellRun>;
     catalog(): ShellTool[] | Promise<ShellTool[]>;
+    /** What a whole command line needs, as the app reads it (a pipe or a script can act though its first command only
+     *  looks); without it, the catalog's `needs` of its command. */
+    needsOf?(command: string): 'look' | 'traffic' | 'act' | Promise<'look' | 'traffic' | 'act'>;
 };
 /** Whether the app measures what it looks after: its own `measure`, or its shell (run and catalog) through the planner. */
 export declare const measures: (h?: Host) => boolean;

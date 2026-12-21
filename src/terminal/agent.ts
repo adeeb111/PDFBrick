@@ -19,7 +19,7 @@ export interface Disk {
   /** writes a new file in the folder, never over one; the name used */
   write(folder: string, name: string, bytes: Uint8Array): Promise<string>;
 }
-export interface Ran { exit: number; out: string; cwd: string; truncated: boolean; data?: unknown; held: string[] }
+export interface Ran { exit: number; out: string; cwd: string; truncated: boolean; data?: unknown; held: string[]; /** jobs this call started with & (jobs --json and wait %n, in later calls) */ jobs?: { job: string; line: string }[] }
 
 /** The most of a line's output given back (the rest is said to be cut). */
 const MAX_OUT = 100_000;
@@ -149,7 +149,9 @@ export class AgentSession {
     return p;
   }
   private async runNow(what: string | string[], o: { timeoutS?: number; signal?: AbortSignal }): Promise<Ran> {
-    this.held.clear();
+    /* (what was held stays until written or forgotten after a call: a job started with & may hold a file between calls,
+       and the next call, wait %n, asks the yes for it) */
+    const jobsBefore = new Set(this.sh.jobs.map(j => j.id));
     let out = '', truncated = false;
     const add = (s: string) => { if (truncated) return; if (out.length + s.length > MAX_OUT) { out += s.slice(0, MAX_OUT - out.length); truncated = true; } else out += s; };
     const ms = Math.min(900, Math.max(1, Number(o.timeoutS) || 120)) * 1000;
@@ -169,7 +171,8 @@ export class AgentSession {
     finally { o.signal?.removeEventListener('abort', stop); }
     const clean = out.replace(/\x1bc/g, '').replace(/\f/g, '\n');
     const data = jsonOf(clean);
-    return { exit, out: clean, cwd: this.sh.cwd, truncated, ...(data !== undefined ? { data } : {}), held: [...this.held.values()].map(h => this.toPath(`/mnt/${h.m.name}/${h.file}`)) };
+    const jobs = this.sh.jobs.filter(j => !jobsBefore.has(j.id)).map(j => ({ job: `%${j.id}`, line: j.line }));
+    return { exit, out: clean, cwd: this.sh.cwd, truncated, ...(data !== undefined ? { data } : {}), held: [...this.held.values()].map(h => this.toPath(`/mnt/${h.m.name}/${h.file}`)), ...(jobs.length ? { jobs } : {}) };
   }
 
   /** Writes what the last run held back, each as a new file (never over one): the full paths written. */
@@ -181,4 +184,6 @@ export class AgentSession {
   }
   /** Forgets what the last run held back: nothing is written. */
   discard() { this.held.clear(); }
+  /** The agent left: its jobs are stopped and what they held is forgotten. */
+  close() { this.sh.stopJobs(); this.held.clear(); }
 }

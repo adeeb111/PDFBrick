@@ -15,20 +15,31 @@ function dataOf(out: string): ShellRun['data'] {
   return rows.length === 1 && rows[0] && typeof rows[0] === 'object' && !Array.isArray(rows[0]) ? rows[0] as Record<string, unknown> : rows;
 }
 
-/** The catalog (the Terminal's, with its window commands). */
-export async function askCatalog() { return (await import('../terminal/terminal')).shellCatalog({ window: true }); }
-
-/** What a whole line needs, by the Terminal's own catalog: it acts when any of its commands acts, or is not one the
- *  Terminal knows (a pipe or a script can act though its first command only looks). */
-export async function askNeedsOf(command: string): Promise<'look' | 'act'> {
-  const cat = new Map((await askCatalog()).map(c => [c.name, c.needs]));
-  return commandsOf(command).some(w => cat.get(w) === 'act' || (!cat.has(w) && !BUILTINS[w])) ? 'act' : 'look';
+/** What a whole line needs, as the Terminal reads it (Shell.needsOf): act when any of its commands changes something
+ *  (by the catalog), when it writes into a folder of files (> /mnt/…, tee /mnt/…, a path on the PC), or when a command
+ *  is not one the shell knows; else look. A line that writes only in ~ only looks. */
+export function needsOfLine(command: string, cat: { name: string; needs: string }[]): 'look' | 'act' {
+  const needs = new Map(cat.map(c => [c.name, c.needs]));
+  if (commandsOf(command).some(w => needs.get(w) === 'act' || (!needs.has(w) && !BUILTINS[w]))) return 'act';
+  if (/(?:>>?|\btee(?:\s+-a)?)\s*["']?(?:\/mnt\/|\/files\/|[A-Za-z]:[\\/]|\\\\)/.test(command)) return 'act';
+  return 'look';
 }
 
+/** The catalog (the Terminal's, with its window commands), made once and kept for 10 minutes: each tool's settings are
+ *  read by starting it, too slow for every question. None where the Terminal cannot load (no window). */
+let kept: { at: number; list: Promise<import('../terminal/terminal').CatalogEntry[]> } | null = null;
+export function askCatalog(): Promise<import('../terminal/terminal').CatalogEntry[]> {
+  if (!kept || Date.now() - kept.at > 10 * 60_000) kept = { at: Date.now(), list: import('../terminal/terminal').then(m => m.shellCatalog({ window: true })).catch(() => [] as import('../terminal/terminal').CatalogEntry[]) };
+  return kept.list;
+}
+
+/** What a whole line needs, by the Terminal's catalog (needsOfLine): for the screen's and the door's shell. */
+export const askNeedsOf = async (command: string) => needsOfLine(command, await askCatalog());
+
 /** Runs a line in the person's Terminal. `looks`: only a line whose every command only reads (the worker's calls). */
-export async function askRun(command: string, o: { signal?: AbortSignal; looks?: boolean } = {}): Promise<ShellRun> {
+export async function askRun(command: string, o: { signal?: AbortSignal; looks?: boolean; id?: string } = {}): Promise<ShellRun> {
   if (o.signal?.aborted) return { exit: 130, out: 'stopped' };
-  if (o.looks && await askNeedsOf(command) === 'act') return { exit: 1, out: 'This changes something: it runs only when the person presses it and says yes' };
+  if (o.looks && needsOfLine(command, await askCatalog()) === 'act') return { exit: 1, out: 'this line changes something: it runs only when the person presses it and says yes' };
   const r = await (await import('../terminal/terminal')).runLine(command);
   const out = `${r.out}${r.err && r.out && !r.out.endsWith('\n') ? '\n' : ''}${r.err}`;
   const data = dataOf(r.out);
