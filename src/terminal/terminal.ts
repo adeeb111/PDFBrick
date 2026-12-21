@@ -519,8 +519,8 @@ export const masked = (line: string) => {
   if (!secretFlags.size) return named;
   return named.replace(/(--([\w-]+))(=|\s+)('[^']*'|"[^"]*"|\S+)/g, (all, flag: string, name: string, sep: string) => secretFlags.has(name.toLowerCase()) ? `${flag}${sep}•••` : all);
 };
-/** The catalog made, for masked: what the person reads is never the password, whether the catalog came first or not. */
-export const maskedNow = async (line: string) => { await shellCatalog({ window: false }).catch(() => undefined); return masked(line); };
+/** The catalog made (it is warmed when the app starts; 2 s at most here), for masked. */
+export const maskedNow = async (line: string) => { await Promise.race([shellCatalog({ window: false }).catch(() => undefined), new Promise(r => setTimeout(r, 2000))]); return masked(line); };
 async function run(p: Pane, line: string) {
   write(p, `${promptLine(p.sh)} `, 'dim'); write(p, line + '\n', 'cmd');
   if (!line.trim()) return;
