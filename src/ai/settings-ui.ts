@@ -68,7 +68,14 @@ function agenticHtml(): string {
     <p class="hint packs-hint">${esc(t('Add this to the AI agent’s MCP settings, then restart that app:'))}</p>
     <div class="row" role="tablist" data-mcpapps></div><p class="hint" dir="ltr" data-mcpfile></p>
     <pre class="aimcp" dir="ltr" data-mcp>…</pre><div class="row"><button class="secondary press" data-mcpcopy>${esc(t('Copy'))}</button></div>
-    <p class="hint packs-hint" data-doorlast></p>`}
+    <p class="hint packs-hint" data-doorlast></p>
+    <p class="lbl" id="set-remote">${esc(t('Remote agents'))}</p>
+    <p class="hint packs-hint">${esc(t('Agents on other computers you add here, each by its name and key. Off until you turn it on; they get PDFBrick’s commands, never its shell, and each change still waits for your yes on this PC.'))}</p>
+    <label class="row"><input type="checkbox" data-remote> ${esc(t('Remote agents'))}</label>
+    <label class="row"><input type="checkbox" data-remotepersonal> ${esc(t('Allow personal data'))}</label>
+    <div class="kept" data-remotelist></div>
+    <div class="row"><input data-remotename aria-label="${esc(t('Name'))}" placeholder="${esc(t('Name'))}"><input data-remotekey dir="ltr" aria-label="${esc(t('Key'))}" placeholder="${esc(t('Key'))}">
+    <button class="secondary press" data-remoteadd>${esc(t('Add controller'))}</button></div>`}
     ${aiSwitch() === 'off' ? '' : `<p class="lbl" id="set-askapps">${esc(t('Apps Ask can use'))}</p>
     <p class="hint packs-hint">${esc(t('Other apps on this PC with an MCP server, for Ask’s Connect mode. Look runs only what the app says only reads; Act may also change something, each time after your Allow.'))}</p>
     <div class="kept" data-askapps></div>
@@ -198,5 +205,26 @@ function wireAgentic(root: HTMLElement, redraw: () => void) {
     const last = root.querySelector<HTMLElement>('[data-doorlast]');
     const said = () => { if (last) last.textContent = lastAsked.length ? t('Last used by an agent: {what}', { what: lastAsked.slice(0, 3).map(x => `${x.tool} ${new Date(x.at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`).join(' · ') }) : ''; };
     said(); addEventListener('pdfbrick:door', said);
+    wireRemote(root);
   })();
+}
+/* Remote agents (AppDoor, ai/appdoor.ts): the switch, personal data, and the controllers, changed only here */
+function wireRemote(root: HTMLElement) {
+  const on = root.querySelector<HTMLInputElement>('[data-remote]'), personal = root.querySelector<HTMLInputElement>('[data-remotepersonal]'), list = root.querySelector<HTMLElement>('[data-remotelist]');
+  if (!on || !personal || !list) return;
+  const A = import('./appdoor');
+  const show = (s: Record<string, unknown>) => {
+    const r = (s.remote ?? {}) as { on?: boolean; personal?: boolean; controllers?: { name: string }[] };
+    on.checked = !!r.on; personal.checked = !!r.personal; personal.disabled = !r.on;
+    list.innerHTML = (r.controllers ?? []).map((c, i) => `<div class="pack"><p class="lbl">${esc(c.name)}</p><button class="secondary press" data-remoterm="${i}">${esc(t('Remove'))}</button></div>`).join('');
+    list.querySelectorAll<HTMLElement>('[data-remoterm]').forEach(b => b.addEventListener('click', () => { const c = (r.controllers ?? [])[Number(b.dataset.remoterm)]; if (c) void A.then(m => m.setRemote({ remove: c.name })).then(show, e => toast(String(e), 'bad')); }));
+  };
+  void A.then(m => m.appDoorSettings()).then(show, () => { on.disabled = personal.disabled = true; });
+  on.addEventListener('change', () => { void A.then(m => m.setRemote({ on: on.checked })).then(show, e => toast(String(e), 'bad')); });
+  personal.addEventListener('change', () => { void A.then(m => m.setRemote({ personal: personal.checked })).then(show, e => toast(String(e), 'bad')); });
+  root.querySelector('[data-remoteadd]')?.addEventListener('click', () => {
+    const name = root.querySelector<HTMLInputElement>('[data-remotename]')?.value.trim() ?? '', key = root.querySelector<HTMLInputElement>('[data-remotekey]')?.value.trim() ?? '';
+    if (!name || !key) { toast(t('A controller needs a name and a key.'), 'bad'); return; }
+    void A.then(m => m.setRemote({ add: { name, key } })).then(show, e => toast(String(e), 'bad'));
+  });
 }

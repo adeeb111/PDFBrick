@@ -1,0 +1,36 @@
+[package]
+name = "appdoor"
+version = "0.2.0"
+edition = "2021"
+license = "MIT"
+description = "AppDoor's core for native apps: an app's own door for AI agents, closed until its user opens it"
+publish = false
+
+[lib]
+crate-type = ["rlib", "cdylib"]
+
+[features]
+# the core's own yes card on Windows (consent.rs); on by default. Tests run without it, where the app's callback is asked.
+default = ["core-consent"]
+core-consent = []
+
+[dependencies]
+serde_json = { version = "1", features = ["preserve_order"] }
+sha2 = "0.10"
+getrandom = "0.3"
+# only to check a remote controller's signature (remote.rs)
+ed25519-dalek = { version = "2", default-features = false }
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.59", features = ["Win32_Foundation", "Win32_Security", "Win32_Security_Authorization", "Win32_Security_Cryptography", "Win32_Storage_FileSystem", "Win32_System_IO", "Win32_System_Memory", "Win32_System_Pipes", "Win32_System_ProcessStatus", "Win32_System_Threading"] }
+windows = { version = "0.58", features = ["Foundation", "Security_Credentials_UI", "Win32_Foundation", "Win32_System_Threading", "Win32_System_WinRT", "Win32_UI_WindowsAndMessaging"] }
+
+[profile.release]
+opt-level = "s"
+lto = true
+codegen-units = 1
+strip = true
+
+[[bin]]
+name = "appdoor-demo"
+path = "src/demo.rs"
