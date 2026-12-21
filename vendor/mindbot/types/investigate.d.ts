@@ -64,7 +64,7 @@ export interface Investigation {
 export declare function commandLine(t: ShellTool, args: Record<string, string | string[]>): string;
 /** The commands for a goal, in the order it says them, with their inputs; none when nothing in the catalog says it. */
 export declare function planTools(g: Goal, catalog: ShellTool[], meaning?: Meaning | null): Step[];
-/** Runs steps through the shell: looks side by side, traffic and acts one by one, each act only with a yes. */
+/** Runs steps through the shell one by one (one session), each act only with a yes. */
 export declare function runSteps(steps0: Step[], shell: Pick<Shell, 'run' | 'needsOf'>, o?: {
     yes?: (s: Step) => Promise<boolean> | boolean;
     signal?: AbortSignal;

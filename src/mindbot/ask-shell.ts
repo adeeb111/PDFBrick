@@ -4,7 +4,7 @@
 // for from MindBot's worker (the bridge, which answers reads only) may only look.
 import { BUILTINS } from '../terminal/sh';
 
-import type { ShellRun } from 'mindbot';
+import type { ShellRun } from 'mindbot/door';
 
 /** The command words of a line (the first word of each part of a pipe or a list). */
 const commandsOf = (line: string) => line.split(/\|\||&&|[|;&\n]/).map(p => p.trim().replace(/^(?:\w+=\S*\s+)*/, '').split(/\s+/)[0]).filter(Boolean);

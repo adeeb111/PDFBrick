@@ -64,6 +64,10 @@
       "types": "./door.d.ts",
       "default": "./door.js"
     },
+    "./appdoor": {
+      "types": "./appdoor.d.ts",
+      "default": "./appdoor.js"
+    },
     "./bots": {
       "types": "./bots.d.ts",
       "default": "./bots.js"

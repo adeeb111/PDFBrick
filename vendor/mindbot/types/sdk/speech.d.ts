@@ -40,6 +40,10 @@ export interface SpeechOptions {
     onPause?(text: string): void;
     /** milliseconds without use before its memory is given back (two minutes) */
     restAfter?: number;
+    /** fetch the voice pack on the first use when it is not here (default true); false: the app fetches it itself */
+    fetchPack?: boolean;
+    /** how much of the voice pack has arrived, 0 to 1, while the first use fetches it */
+    onPack?(share: number): void;
 }
 /** The recognizer. `sound` hands it samples directly (a file, a test); with a microphone it is not needed. */
 export declare function offlineRecognizer(o: SpeechOptions): OfflineSpeechRecognizer & {

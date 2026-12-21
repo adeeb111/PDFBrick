@@ -46,3 +46,6 @@ export declare const ROLE_RULES: [Role, string[], string[], string[], string[], 
 export declare const USE_ASIDE: RegExp;
 /** A quantity labelled as the sum of the parts printed beside it. */
 export declare const USE_TOTAL: RegExp;
+/** The kind of record a question names ("the invoice", "my receipts"), and the kinds (book/events.ts docOf) it means. */
+export declare const KIND_ASKED: RegExp;
+export declare const KIND_MEANS: Record<string, string[]>;

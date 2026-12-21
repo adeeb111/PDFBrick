@@ -88,6 +88,8 @@ export interface Query {
     /** the time an amount is asked for, "a month": a yearly premium is a twelfth of it */
     per?: 'month' | 'year';
 }
+/** One record asked by itself, "the invoice", "my last bill": its own total, never a sum of several. */
+export declare const ONE_ASKED: RegExp;
 export declare const PAYCHEQUE: RegExp;
 export declare function plainAsk(text: string): string;
 export type Want = 'days' | 'date' | 'count' | 'who' | 'yes' | 'money' | 'use';
