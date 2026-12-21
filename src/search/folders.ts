@@ -568,8 +568,6 @@ const snippet = (t: string, at: number, len: number) => {
   return `${s ? '…' : ''}${esc(t.slice(s, at))}<mark>${esc(t.slice(at, at + len))}</mark>${esc(t.slice(at + len, e))}${e < t.length ? '…' : ''}`;
 };
 
-/** Opens a file of the index in PDFBrick, at a page (an agent's open_in_pdfbrick, an Ask offer on a named file). */
-export const openIndexed = (path: string, page?: number) => openHit(path, page);
 async function openHit(path: string, page?: number) {
   if (!/\.(pdf|docx|pptx|xlsx|xlsm|csv|tsv|png|jpe?g|webp|epub|md|json|html?)$/i.test(path)) {
     try { await navigator.clipboard.writeText(path); toast(t('PDFBrick does not open {name}. Its location is copied, to paste in File Explorer.', { name: baseName(path) })); } catch { toast(path); }
