@@ -46,14 +46,7 @@ export async function openAsk(o: { keyboard?: boolean } = {}) {
   if (panel !== el) return;
   /* (the worker starts now and loads what answering needs, while the person types) */
   void Promise.resolve().then(() => C.warm()).catch(() => undefined);
-  /* (a PDFBrick tool offered only opens its page, where nothing runs until the person runs it: a button with what the
-     tool does, not a yes to give) */
-  const { ABOUT } = await import('../tools/about');
-  const respond = async (text: string, r: { prev?: string; lastKind?: import('mindbot').Reply['kind']; why: string[] }) => {
-    const got = await askReply(text, r) as unknown as import('mindbot').Reply;
-    if (!got.offers?.length) return got;
-    return { ...got, offers: got.offers.map(o => (o.call.startsWith('tool:') ? { ...o, opens: true, note: (ABOUT as Record<string, string>)[o.call.slice(5)]?.slice(0, 140) } : o)) } as import('mindbot').Reply;
-  };
+  const respond = (text: string, r: { prev?: string; lastKind?: import('mindbot').Reply['kind']; why: string[] }) => askReply(text, r) as unknown as Promise<import('mindbot').Reply>;
   /* Memory and Academy read MindBot in its worker; "remember…" typed there is asked like any message */
   const bot = Object.assign(C.workerBot(), { respond: (text: string) => respond(text, { why: [] }) });
   ui = mountMindBotUI({

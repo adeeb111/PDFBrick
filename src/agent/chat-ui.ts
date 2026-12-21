@@ -305,16 +305,11 @@ const askDocs = async () => [...await openTabDocs().catch(() => []), ...await in
 /** A question from an AI agent (Settings ▸ Agentic AI, src/ai/door.ts): MindBot answers it from the files Ask reads
  *  that are inside the folders chosen for agents (none in other tabs, none elsewhere), with nothing open and no model. */
 export async function agentAsk(question: string, folders: string[]): Promise<Reply> {
-  /* (the index keeps Windows' long form, \\?\C:\…, and \\?\UNC\server\… for a share; the folders chosen are C:\…) */
-  const key = (p: string) => p.replace(/^\\\\\?\\UNC\\/i, '\\\\').replace(/^\\\\\?\\/, '').replace(/\\/g, '/').replace(/\/+$/, '').toLowerCase(), roots = folders.map(f => `${key(f)}/`);
-  const inside = (p?: string) => !!p && roots.some(r => key(p).startsWith(r));
-  const steps: string[] = [], { meaning } = await import('./meaning');
-  const docs = async () => (await indexDocs()).filter(d => inside(d.path));
-  const books = async (text: string) => (await booksFor(text)).filter(b => inside(b.path));
-  const read = async (path: string) => { if (!inside(path)) throw new Error('That file is not in a folder agents may use.'); return readFor(path); };
-  /* (still reading only while one of the agents' folders is read, or one inside or around them) */
-  const reading = () => { const p = foldersNow?.indexProgress() ?? null, f = p && 'folder' in p && p.folder ? `${key(String(p.folder))}/` : ''; return p && (!f || roots.some(r => f.startsWith(r) || r.startsWith(f))) ? p : null; };
-  const src = { why: steps, docs, attached: [], model: false, preparing: reading, meaning: await meaning(), packs: async () => (await import('./packs')).packDocs(), app: async () => (await import('./app-knows')).appKnows(), books, read, pdfText, tools: toolsFor } as Sources;
+  const steps: string[] = [], [{ meaning }, { keptToFolders, inFolder }] = await Promise.all([import('./meaning'), import('mindbot/door')]);
+  const roots = folders;
+  const reading = () => { const p = foldersNow?.indexProgress() ?? null, f = p && 'folder' in p && p.folder ? String(p.folder) : ''; return p && (!f || roots.some(r => inFolder(f, r) || inFolder(r, f))) ? p : null; };
+  /* (only the files inside the folders chosen for agents: listed, read and as workbooks; MindBot's door keeps it so) */
+  const src = keptToFolders({ why: steps, docs: indexDocs, attached: [], model: false, preparing: reading, meaning: await meaning(), packs: async () => (await import('./packs')).packDocs(), app: async () => (await import('./app-knows')).appKnows(), books: booksFor, read: readFor, pdfText, tools: toolsFor } as Sources as unknown as Parameters<typeof keptToFolders>[0], folders) as unknown as Sources; /* (a workbook's path may be unknown: such a one is never inside) */
   const got = await (await import('../mindbot/client')).answerWith(question, src);
   if ('reply' in got) return got.reply;
   throw new Error(got.error);
@@ -336,7 +331,6 @@ export async function askReply(text: string, o: { prev?: string; lastKind?: Repl
   o.why.push(...got.why);
   const r = got.reply;
   /* PDFBrick's tools that fit: offered, each opened after a yes (ask-panel.ts) */
-  if (r.kind === 'tools') return { kind: 'say', text: en('These tools fit:'), offers: r.tools.slice(0, 3).map(x => ({ call: `tool:${x.id}`, label: x.label })) } as Reply;
   return r;
 }
 /** The pages of an attached PDF as text. */

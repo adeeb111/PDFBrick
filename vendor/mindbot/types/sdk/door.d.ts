@@ -1,4 +1,5 @@
 import type { Reply } from '../chat-types.js';
+export { pathKey, samePath, inFolder, inFolders } from '../paths.js';
 export type DoorAccess = 'off' | 'look' | 'act';
 /** A tool the app adds. `needs: 'act'` for one that changes anything (a file written, a setting moved). */
 export interface DoorTool {
@@ -21,8 +22,14 @@ export interface DoorOptions {
     version: string;
     /** The level the person chose, read on every message: a change takes effect at once. */
     access: () => DoorAccess;
-    /** Asks the app's MindBot, with the app's own sources (its folder index, what is open). */
-    ask?: (question: string, signal: AbortSignal) => Promise<Reply>;
+    /** Asks the app's MindBot, with the app's own sources (its folder index, what is open). `folders`: the ones agents may
+     *  use, when the app keeps them to some: its sources are to be kept to them (keptToFolders). */
+    ask?: (question: string, signal: AbortSignal, scope: {
+        folders?: string[];
+    }) => Promise<Reply>;
+    /** The folders agents may use, read on every call (none given: all the app's own). An answer never cites a file
+     *  outside them, however the app's sources were made. */
+    folders?: () => string[];
     tools?: DoorTool[];
     /** The person's yes for a tool that acts (shown by the app); no yes, nothing runs. Without it, acting is refused. */
     confirm?: (tool: DoorTool, args: Record<string, unknown>) => Promise<boolean>;
@@ -49,4 +56,15 @@ export declare function askResult(r: Reply): {
     text: string;
     data: unknown;
 };
+/** An app's sources kept to some folders, for an agent's question: the files listed, the workbooks and what may be
+ *  read are only those inside them (by inFolders: any way of writing a path). The rest of the sources as they are. */
+export declare function keptToFolders<S extends {
+    docs?: () => Promise<{
+        path: string;
+    }[]>;
+    books?: (text: string) => Promise<{
+        path: string;
+    }[]>;
+    read?: (path: string) => Promise<Uint8Array>;
+}>(src: S, folders: readonly string[]): S;
 export declare function createDoor(o: DoorOptions): Door;

@@ -34,7 +34,7 @@ async function make(): Promise<Door> {
   const tools: DoorTool[] = pb.map(x => ({ name: x.name, title: x.title, description: x.description, input: x.inputSchema, needs: x.annotations?.readOnlyHint ? 'look' : 'act',
     run: async a => invoke<{ text: string; ok: boolean }>('door_tool', { name: x.name, args: a }) }));
   return createDoor({ name: 'pdfbrick', title: 'PDFBrick', version: __APP_VERSION__, access: () => mode, tools, timeoutMs: 16 * 60_000,
-    ask: async q => (await import('../agent/chat-ui')).agentAsk(q, folders) as never,
+    folders: () => folders, ask: async (q, _signal, scope) => (await import('../agent/chat-ui')).agentAsk(q, scope.folders ?? folders) as never,
     confirm: (tool, args) => allow(tool.title, args),
     heard: (tool, ok) => { if (!ok) return; lastAsked.unshift({ tool, at: Date.now() }); lastAsked.length = Math.min(lastAsked.length, 5); dispatchEvent(new CustomEvent('pdfbrick:door')); } });
 }
