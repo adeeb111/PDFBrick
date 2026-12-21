@@ -68,10 +68,33 @@ function agenticHtml(): string {
     <p class="hint packs-hint">${esc(t('Add this to the AI agent’s MCP settings, then restart that app:'))}</p>
     <div class="row" role="tablist" data-mcpapps></div><p class="hint" dir="ltr" data-mcpfile></p>
     <pre class="aimcp" dir="ltr" data-mcp>…</pre><div class="row"><button class="secondary press" data-mcpcopy>${esc(t('Copy'))}</button></div>
-    <p class="hint packs-hint" data-doorlast></p>`}`;
+    <p class="hint packs-hint" data-doorlast></p>`}
+    ${aiSwitch() === 'off' ? '' : `<p class="lbl" id="set-askapps">${esc(t('Apps Ask can use'))}</p>
+    <p class="hint packs-hint">${esc(t('Other apps on this PC with an MCP server, for Ask’s Connect mode. Look runs only what the app says only reads; Act may also change something, each time after your Allow.'))}</p>
+    <div class="kept" data-askapps></div>
+    <div class="row"><input data-askappname aria-label="${esc(t('Name'))}" placeholder="${esc(t('Name'))}"><input data-askappargs dir="ltr" aria-label="${esc(t('Arguments'))}" placeholder="${esc(t('Arguments (optional)'))}">
+    <select data-askappaccess aria-label="${esc(t('Access'))}"><option value="look">${esc(t('Look'))}</option><option value="act">${esc(t('Act'))}</option></select>
+    <button class="secondary press" data-askappadd>${esc(t('Add app…'))}</button></div>`}`;
+}
+/* Apps Ask can use: the list, and an app added with its program picked in the system's file picker (apps.rs) */
+function wireAskApps(root: HTMLElement) {
+  const box = root.querySelector<HTMLElement>('[data-askapps]'); if (!box) return;
+  type A = { id: string; name: string; access: 'look' | 'act' };
+  const show = (list: A[]) => {
+    box.innerHTML = list.length ? list.map(a => `<div class="pack"><p class="lbl">${esc(a.name)} · ${esc(a.access === 'act' ? t('Act') : t('Look'))}</p><button class="secondary press" data-askappflip="${esc(a.id)}" data-to="${a.access === 'act' ? 'look' : 'act'}">${esc(a.access === 'act' ? t('Look only') : t('Let it act'))}</button><button class="secondary press" data-askapprm="${esc(a.id)}">${esc(t('Remove'))}</button></div>`).join('') : `<p class="hint">${esc(t('None yet.'))}</p>`;
+    box.querySelectorAll<HTMLElement>('[data-askappflip]').forEach(b => b.addEventListener('click', () => { void invoke<A[]>('apps_set', { id: b.dataset.askappflip, access: b.dataset.to }).then(show, e => toast(String(e), 'bad')); }));
+    box.querySelectorAll<HTMLElement>('[data-askapprm]').forEach(b => b.addEventListener('click', () => { void invoke<A[]>('apps_set', { id: b.dataset.askapprm, access: 'remove' }).then(show, e => toast(String(e), 'bad')); }));
+  };
+  const invoke = async <T,>(cmd: string, args?: Record<string, unknown>) => (await import('@tauri-apps/api/core')).invoke<T>(cmd, args);
+  void invoke<A[]>('apps_list').then(show, () => undefined);
+  root.querySelector('[data-askappadd]')?.addEventListener('click', () => {
+    const v = (k: string) => root.querySelector<HTMLInputElement>(`[data-${k}]`)?.value ?? '';
+    void invoke<A[]>('apps_add', { name: v('askappname'), args: v('askappargs'), access: v('askappaccess') }).then(show, e => toast(String(e), 'bad'));
+  });
 }
 
 export function wireIntelligence(root: HTMLElement, redraw: () => void) {
+  wireAskApps(root);
   /* the AI switch: one tap, and Ask, its learning, the Writing Assistant and the AI apps follow at once */
   const sws = [...root.querySelectorAll<HTMLElement>('[data-aiswitch]')];
   sws.forEach((b, i) => {

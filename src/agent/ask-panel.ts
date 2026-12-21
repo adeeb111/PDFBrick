@@ -12,6 +12,8 @@ let panel: HTMLElement | null = null, ui: MindBotUI | null = null;
 
 export const askOpen = () => !!panel?.isConnected && panel.classList.contains('open');
 
+/** Other apps Ask may use (Connect), while Ask is open. */
+let apps: Promise<Awaited<ReturnType<typeof import('../ai/ask-apps').connectedApps>> | null> | null = null;
 export function closeAsk() {
   if (!panel) return;
   const el = panel;
@@ -21,6 +23,8 @@ export function closeAsk() {
   document.querySelectorAll('[data-act="suggest"], [data-r="ask"]').forEach(b => b.setAttribute('aria-pressed', 'false'));
   /* (it slides away, then goes; a keyboard close goes at once) */
   void import('./chat-ui').then(m => m.followWhere(null));
+  /* (the other apps Ask started end with it) */
+  void apps?.then(a => a?.close()).catch(() => undefined); apps = null;
   setTimeout(() => { ui?.destroy(); ui = null; el.remove(); }, el.classList.contains('instant') ? 0 : 220);
 }
 
@@ -68,15 +72,16 @@ export async function openAsk(o: { keyboard?: boolean } = {}) {
     speechRecognizer: S.offlineRecognizer({ worker: new URL('/speech.worker.js', location.href), pack: new S.VoicePack(S.ENGLISH) }),
     addModel: toIntelligence,
     openSource: s => void openAt(s.path, s.page, s.quote),
-    onOffer: async (offer, turn) => {
-      if (offer.call.startsWith('tool:')) {
-        /* (a file the message names is opened first, so the tool opens on it: "extract pages 2-5 from the handbook") */
-        const F = await import('../search/folders'), said = turn.me.toLowerCase();
-        const named = (await F.indexed()).filter(e => said.includes(e.name.toLowerCase()) || said.includes(e.name.toLowerCase().replace(/\.[a-z0-9]+$/, ''))).sort((a, b) => b.name.length - a.name.length)[0];
-        if (named) await F.openIndexed(named.path);
-        await (await import('../app/actions')).runTool(offer.call.slice(5));
-        return { ok: true, summary: named ? en('Opened {tool} on {file}.', { tool: offer.label, file: named.name }) : en('Opened {tool}.', { tool: offer.label }) };
-      }
+    /* Connect: the apps added in Settings ▸ Agentic AI ▸ Apps Ask can use */
+    hostCapabilities: { externalAgents: true },
+    connect: async (text: string) => {
+      const a = await (apps ??= import('../ai/ask-apps').then(m => m.connectedApps()).catch(() => null));
+      if (!a?.has()) return { kind: 'say', text: en('No apps yet. Add one in Settings ▸ Agentic AI ▸ Apps Ask can use.') } as never;
+      return a.turn(text) as never;
+    },
+    onOffer: async offer => {
+      if (offer.call.startsWith('team:')) { const a = await apps; if (!a) return { ok: false, summary: en('That app is not connected.') }; const r = await a.yes(offer.call); return { ok: r.ok, summary: r.summary }; }
+      if (offer.call.startsWith('tool:')) { await (await import('../app/actions')).runTool(offer.call.slice(5)); return { ok: true, summary: en('Opened {tool}.', { tool: offer.label }) }; }
       return { ok: false, summary: en('PDFBrick has nothing that does that.') };
     },
     onApprovePlan: async plan => {
