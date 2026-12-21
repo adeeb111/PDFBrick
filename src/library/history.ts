@@ -49,6 +49,12 @@ export async function showHistory(me: Filed, all: Filed[], open: (path: string) 
   let docs: HDoc[];
   try { docs = await candidates(me, all); } catch (e) { close(); toast(String((e as Error)?.message ?? e), 'bad'); return; }
   const meDoc = docs.find(d => d.f === me)!;
+  /* the versions PDFBrick kept before saving over this file (kept.rs): put back, or opened to look at */
+  type Kept = { id: string; path: string; at: number; size: number };
+  const keptOf = async (): Promise<Kept[]> => { if (!('__TAURI_INTERNALS__' in window)) return []; try { const { invoke } = await import('@tauri-apps/api/core'); return await invoke<Kept[]>('kept_list', { path: me.e.path }); } catch { return []; } };
+  let kept = await keptOf();
+  const kb = (b: number) => (b > 1e6 ? `${(b / 1e6).toFixed(1)} MB` : `${Math.max(1, Math.round(b / 1e3))} KB`);
+  const when = (ms: number) => new Date(ms).toLocaleString(locale(), { dateStyle: 'medium', timeStyle: 'short' });
 
   const draw = () => {
     const { versions, family } = lineageOf(meDoc, docs);
@@ -71,16 +77,37 @@ export async function showHistory(me: Filed, all: Filed[], open: (path: string) 
         ${family.length ? `<section aria-label="${esc(t('Also from this sender'))}"><h3>${svg('<circle cx="12" cy="8" r="3.5"/><path d="M5 20a7 7 0 0 1 14 0"/>')} ${esc(t('Also from {who}', { who: [me.s.facts.party ?? '', ...family.map(d => d.party ?? '')].filter(Boolean).sort((a, b) => a.length - b.length)[0] ?? '' }))}</h3>
           <ol class="lg-family">${family.map(d => `<li><span class="lg-when">${esc(dateOf(d))}</span><span class="lg-name" title="${esc(d.path)}">${esc(d.name)}<small>${esc(says(d))}</small></span>
             <button class="lnk" data-lg="open" data-p="${esc(d.path)}">${esc(t('Open'))}</button><button class="lnk" data-lg="yes" data-p="${esc(d.path)}" title="${esc(t('Show it as a version of this document'))}">${esc(t('Is a version'))}</button></li>`).join('')}</ol></section>` : ''}
+        ${kept.length ? `<section aria-label="${esc(t('Kept copies'))}"><h3>${svg('<path d="M4 7h16v13H4z"/><path d="M8 7V4h8v3M9 12h6"/>')} ${esc(tn(kept.length, '{n} kept copy', '{n} kept copies'))}</h3>
+          <p class="hint">${esc(t('Before PDFBrick saves over this file, it keeps the version that was there. Put one back, or open it to look.'))}</p>
+          <ol class="lg-family">${kept.map(k => `<li><span class="lg-when">${esc(when(k.at))}</span><span class="lg-name">${esc(kb(k.size))}</span>
+            <button class="lnk" data-lg="kopen" data-p="${esc(k.id)}">${esc(t('Open'))}</button><button class="lnk" data-lg="kback" data-p="${esc(k.id)}">${esc(t('Put back'))}</button></li>`).join('')}</ol></section>` : ''}
       </div>`;
     box.querySelector<HTMLElement>('[data-lg="x"]')?.focus();
   };
   draw();
-  wrap.addEventListener('click', e => {
+  wrap.addEventListener('click', async e => {
     const b = (e.target as HTMLElement).closest<HTMLElement>('[data-lg]');
     if (!b) { if (e.target === wrap) close(); return; }
     const p = b.dataset.p ?? '';
     if (b.dataset.lg === 'x') { close(); return; }
     if (b.dataset.lg === 'open') { close(); open(p); return; }
+    if (b.dataset.lg === 'kopen' || b.dataset.lg === 'kback') {
+      const k = kept.find(x => x.id === p); if (!k) return;
+      const { invoke } = await import('@tauri-apps/api/core');
+      if (b.dataset.lg === 'kopen') {
+        try {
+          const bytes = new Uint8Array(await invoke<ArrayBuffer>('kept_read', { id: k.id }));
+          const name = me.e.name.replace(/(\.[^.]+)?$/, m => ` (${new Date(k.at).toLocaleDateString(locale())})${m}`);
+          close(); await (await import('../app/actions')).openFiles([{ name, bytes }]);
+        } catch (err) { toast(String((err as Error)?.message ?? err), 'bad'); }
+        return;
+      }
+      const { ask } = await import('../app/form');
+      if (!await ask(t('Put back the version of {name} kept on {date}? The version there now is kept too, so this can be taken back.', { name: me.e.name, date: when(k.at) }), t('Put back'))) return;
+      try { await invoke<string>('kept_restore', { id: k.id }); toast(t('{name} is back as it was on {date}.', { name: me.e.name, date: when(k.at) }), 'ok'); kept = await keptOf(); draw(); }
+      catch (err) { toast(String((err as Error)?.message ?? err), 'bad'); }
+      return;
+    }
     if (b.dataset.lg === 'yes' || b.dataset.lg === 'no') { markVersion(me.e.path, p, b.dataset.lg === 'yes'); draw(); }
   });
 }

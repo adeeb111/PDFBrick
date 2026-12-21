@@ -478,7 +478,7 @@ pub fn cli_output(app: AppHandle, request: Request<'_>) -> Result<String, String
         None => (s.job.inputs.first().and_then(|p| p.parent()).map(|d| d.join(&name)).unwrap_or_else(|| PathBuf::from(&name)), false),
     };
     let target = if exact && s.job.new_only { write_only_new(&target, &bytes)?; target }
-        else if exact { crate::files::write_atomic(&target, &bytes)?; target }
+        else if exact { crate::kept::keep(&target); crate::files::write_atomic(&target, &bytes)?; target }
         else { write_new(&target, &bytes)? };
     written.push(target.clone());
     Ok(target.display().to_string())

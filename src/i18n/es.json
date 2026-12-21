@@ -10678,5 +10678,15 @@
     "one": "{n} sin nada que hacer",
     "many": "{n} sin nada que hacer",
     "other": "{n} sin nada que hacer"
+  },
+  "Before PDFBrick saves over this file, it keeps the version that was there. Put one back, or open it to look.": "Antes de guardar encima de este archivo, PDFBrick guarda la versión que había. Vuelva a poner una, o ábrala para verla.",
+  "Kept copies": "Copias guardadas",
+  "Put back": "Volver a poner",
+  "Put back the version of {name} kept on {date}? The version there now is kept too, so this can be taken back.": "¿Volver a poner la versión de {name} guardada el {date}? La versión actual también se guarda, así que se puede deshacer.",
+  "{name} is back as it was on {date}.": "{name} ha vuelto a como estaba el {date}.",
+  "{n} kept copy|{n} kept copies": {
+    "one": "{n} copia guardada",
+    "many": "{n} copias guardadas",
+    "other": "{n} copias guardadas"
   }
 }

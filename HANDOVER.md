@@ -26,11 +26,8 @@ Last rewritten 20 December 2026. The only handover and the only list of what is 
 - **Document lineage (20 December):** Your files ▸ ⋯ ▸ History and versions (`history.ts`, `lineage.ts`): versions,
   what changed (money first), the same sender's documents; Ask this notebook answers "what changed…". The main Ask
   (chat) does not use it yet. **Not checked on Windows.**
-- **Made from (20 December):** one record of what a result was made from, each
-  source at its version (`src/core/madefrom.ts`: files in Your files, open documents, project workbooks, notebook pages).
-  An answer saved in a notebook page keeps one; the page says when a source changed or went ("Ask again", "Mark
-  checked"). Fusion keeps one per fuse (this session only: open documents' ids last while PDFBrick is open) and its tab
-  lists the sources changed since. Seen working in a browser for the notebook; the Fusion tab was not seen, only tested.
+- **Made from (20 December):** `src/core/madefrom.ts`, a result's sources at their versions. Notebook answers saved to a
+  page warn when a source changed; Fusion lists sources changed since the last fuse (session only; tab not seen running).
 - **Sender corrections (21 December):** Details ▸ pencil by "From" sets who
   a file is from. Kept in the sorter's learned store (`sort.ts` `fixSender`): this file's fix, the wrong read (without
   its numbers, so one fix covers every bill of that layout), and the name as a known sender, so files that name it near
@@ -39,10 +36,13 @@ Last rewritten 20 December 2026. The only handover and the only list of what is 
   Excel, CSV to PDF), the PDF is read back and set against the original (`src/inspect/receipt.ts`): share of words found,
   numbers missing, pages with no words, fonts not in the PDF; "Not checked" always listed. Shown at once when something
   needs a look, else a toast with a Receipt button. Seen in a browser. Only Convert checks (not Workflow or Bricks).
-- **Search coverage and batch numbers (21 December):** `src/search/coverage.ts` counts what a search
-  saw (locked, not read yet, cloud-only, too slow, scans with no words); shown under Ask's "not in your files" (also
-  MindBot's) and under a Your files search with no hits or gaps. Workflow runs over many files show done / not done /
-  nothing to do with bars, reasons grouped, size in and out (`bricks-ui.ts` `batchOf`). Batch panel not seen running.
+- **Search coverage and batch numbers (21 December):** `search/coverage.ts`: Ask's "not in your files" and Your files
+  searches say what was searched and why not the rest. Workflow runs show done / not done with bars, reasons grouped
+  (`bricks-ui.ts` `batchOf`); that panel not seen running.
+- **Kept copies (21 December):** before Save over a file (and `pdfbrick … -o` to an existing path) the
+  version on disk is copied to PDFBrick's local data folder ▸ kept (`src-tauri/src/kept.rs`; 2 GB in all, oldest first,
+  files over 512 MB not kept; best effort, never stops a save). Your files ▸ History lists them: Open, Put back (the
+  current one is kept first). Seen in a browser with a stand-in desktop side; the real save path not run on Windows.
 - Found, not fixed: the sorter still reads a sender from the first line, often with the line after it; the corrections
   above fix it per layout once the person corrects one file.
 - Found, not fixed (shared Ask code): `stem()` in `src/search/terms.ts` leaves words of 4 letters alone, so "end" never

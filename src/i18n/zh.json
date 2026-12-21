@@ -9400,5 +9400,13 @@
   },
   "{n} with nothing to do|{n} with nothing to do": {
     "other": "{n} 个无需处理"
+  },
+  "Before PDFBrick saves over this file, it keeps the version that was there. Put one back, or open it to look.": "PDFBrick 在覆盖保存此文件之前，会保留原来的版本。可以放回某个版本，或打开查看。",
+  "Kept copies": "保留的副本",
+  "Put back": "放回",
+  "Put back the version of {name} kept on {date}? The version there now is kept too, so this can be taken back.": "放回 {date} 保留的 {name} 版本？当前版本也会被保留，因此可以撤回。",
+  "{name} is back as it was on {date}.": "{name} 已恢复为 {date} 时的样子。",
+  "{n} kept copy|{n} kept copies": {
+    "other": "{n} 个保留的副本"
   }
 }
