@@ -31,6 +31,8 @@ vi.mock('../src/agent/chat-ui', () => ({ agentAsk: async (q: string, f: string[]
 const D = await import('../src/ai/door');
 await D.startDoor();
 const say = async (id: number, method: string, params?: object) => { sent = []; await onLine!({ payload: { agent: 7, line: JSON.stringify({ jsonrpc: '2.0', id, method, params }) } }); return sent.length ? { agent: sent[0].agent, ...JSON.parse(sent[0].line) } : null; };
+/* (the yes bar, once it shows: its words wait for the catalog, 2 s at most) */
+const barShown = async () => { for (let i = 0; i < 60 && !document.querySelector('.doorask'); i++) await new Promise(r => setTimeout(r, 50)); return document.querySelector('.doorask')!; };
 beforeEach(() => { mode = 'look'; ran = []; document.querySelectorAll('.doorask').forEach(b => b.remove()); });
 
 it('an agent asks: MindBot answers with the file and page, back to the same agent', async () => {
@@ -62,15 +64,13 @@ it('Off, set in Settings while the agent is connected: the next line is refused'
 it('Act: a tool runs with its files held, the yes names them; Not now writes nothing', async () => {
   mode = 'act'; held = ['C:\\Users\\me\\Documents\\bill (2).pdf'];
   const asked = say(7, 'tools/call', { name: 'run_tool', arguments: { tool: 'compress', files: ['C:\\Users\\me\\Documents\\bill.pdf'] } });
-  await new Promise(r => setTimeout(r, 30));
-  const bar = document.querySelector('.doorask')!;
+  const bar = await barShown();
   expect(bar.textContent).toMatch(/An AI agent asks PDFBrick to run compress: bill\.pdf[\s\S]*It writes bill \(2\)\.pdf\./);
   bar.querySelector<HTMLButtonElement>('[data-no]')!.click();
   expect((await asked).result.content[0].text).toMatch(/did not allow/);
   expect(committed).toBe(0);
   const again = say(8, 'tools/call', { name: 'run_tool', arguments: { tool: 'protect', files: ['C:\\Users\\me\\Documents\\bill.pdf'], settings: { password: 'x1' } } });
-  await new Promise(r => setTimeout(r, 30));
-  expect(document.querySelector('.doorask')!.textContent).not.toContain('x1');
+  expect((await barShown()).textContent).not.toContain('x1');
   document.querySelector<HTMLButtonElement>('.doorask [data-yes]')!.click();
   expect((await again).result.isError).toBe(false);
   expect(ran).toEqual(['run compress /mnt/Documents/bill.pdf --json', 'run protect /mnt/Documents/bill.pdf --password=x1 --json']);
@@ -81,8 +81,7 @@ it('Act: a tool runs with its files held, the yes names them; Not now writes not
 it('Act: a shell line that writes shows the exact command for the yes, then writes', async () => {
   mode = 'act'; held = ['C:\\Users\\me\\Documents\\a (2).pdf'];
   const asked = say(9, 'tools/call', { name: 'shell', arguments: { command: 'for f in /mnt/Documents/*.pdf; do compress "$f"; done' } });
-  await new Promise(r => setTimeout(r, 30));
-  expect(document.querySelector('.doorask')!.textContent).toContain('for f in /mnt/Documents/*.pdf; do compress "$f"; done');
+  expect((await barShown()).textContent).toContain('for f in /mnt/Documents/*.pdf; do compress "$f"; done');
   document.querySelector<HTMLButtonElement>('.doorask [data-yes]')!.click();
   expect((await asked).result.isError).toBe(false);
   expect(committed).toBe(1);
