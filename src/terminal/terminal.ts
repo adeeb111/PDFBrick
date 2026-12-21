@@ -509,8 +509,18 @@ function write(p: Pane, s: string, kind?: 'err' | 'dim' | 'cmd') {
   p.out.scrollTop = p.out.scrollHeight;
 }
 
-/** A line with the values of its password settings (--password, --owner-pw, --pin…) shown as •••. */
-export const masked = (line: string) => line.replace(/(--[\w-]*(?:pass|pw|secret|pin|key)[\w-]*)(=|\s+)(?:'[^']*'|"[^"]*"|\S+)/gi, '$1$2•••');
+/** The settings that are passwords, by the catalog (a tool's form field that hides what is typed), once it is made:
+ *  protect's --user and --owner among them. */
+const secretFlags = new Set<string>();
+/** A line with the values of its password settings shown as •••: those the catalog marks, and any flag named like one
+ *  (--password, --owner-pw, --pin…). */
+export const masked = (line: string) => {
+  const named = line.replace(/(--[\w-]*(?:pass|pw|secret|pin|key)[\w-]*)(=|\s+)(?:'[^']*'|"[^"]*"|\S+)/gi, '$1$2•••');
+  if (!secretFlags.size) return named;
+  return named.replace(/(--([\w-]+))(=|\s+)('[^']*'|"[^"]*"|\S+)/g, (all, flag: string, name: string, sep: string) => secretFlags.has(name.toLowerCase()) ? `${flag}${sep}•••` : all);
+};
+/** The catalog made, for masked: what the person reads is never the password, whether the catalog came first or not. */
+export const maskedNow = async (line: string) => { await shellCatalog({ window: false }).catch(() => undefined); return masked(line); };
 async function run(p: Pane, line: string) {
   write(p, `${promptLine(p.sh)} `, 'dim'); write(p, line + '\n', 'cmd');
   if (!line.trim()) return;
@@ -670,7 +680,7 @@ export async function runLine(line: string): Promise<{ code: number; out: string
 
 /** One command of the shell as data, MindBot's ShellTool (Host.catalog, the door's shell): what Ask's Do and Auto, and
  *  an agent's investigate, plan with. */
-export interface CatalogEntry { name: string; group?: string; what: string; inputs?: { name: string; type: 'text' | 'number' | 'bool' | 'file' | 'files' | 'folder' | 'choice'; required?: boolean; positional?: boolean; choices?: string[]; what?: string }[]; needs: 'look' | 'traffic' | 'act'; time_s?: number; outputs?: string[]; related?: string[] }
+export interface CatalogEntry { name: string; group?: string; what: string; inputs?: { name: string; type: 'text' | 'number' | 'bool' | 'file' | 'files' | 'folder' | 'choice'; required?: boolean; positional?: boolean; choices?: string[]; what?: string; secret?: boolean }[]; needs: 'look' | 'traffic' | 'act'; time_s?: number; outputs?: string[]; related?: string[] }
 /* the Terminal's own commands that are features (not the text tools, not the editor's keys), and what each needs */
 const FEATURES: Record<string, 'look' | 'act'> = { highlight: 'act', fill: 'act', info: 'look', pages: 'look', text: 'look', compare: 'look', versions: 'look', check: 'look', search: 'look', status: 'look', ask: 'look', preflight: 'look', fonts: 'look', size: 'look', detective: 'look', order: 'act', open: 'look', go: 'look', inspect: 'look', draw: 'look', studio: 'look', new: 'act', present: 'look', index: 'act', config: 'act', save: 'act', undo: 'act', redo: 'act' };
 /** A usage line read as inputs: --name value (a choice when it lists a|b), --flag (bool), FILE / FILES… / words. */
@@ -708,12 +718,12 @@ export function shellCatalog(o: { window: boolean }): Promise<CatalogEntry[]> {
 const catalogs: ({ at: number; list: Promise<CatalogEntry[]> } | null)[] = [null, null];
 async function makeCatalog(o: { window: boolean }): Promise<CatalogEntry[]> {
   const { toolCatalog } = await import('./toolcmds'), choices = o.window ? await configChoices() : {};
-  const tools = (await toolCatalog()) as { id: string; label: string; group?: string; what?: string; needs: string; output?: string[]; settings: { flag: string; label: string; kind: string; choices?: { value: string }[] }[] }[];
+  const tools = (await toolCatalog()) as { id: string; label: string; group?: string; what?: string; needs: string; output?: string[]; settings: { flag: string; label: string; kind: string; choices?: { value: string }[]; secret?: boolean }[] }[];
   const out: CatalogEntry[] = [];
   for (const x of tools) {
     if (x.needs === 'window' && !o.window) continue;
     out.push({ name: x.id, group: x.group, what: `${x.label}: ${x.what ?? ''}`.trim(), needs: x.needs === 'act' ? 'act' : 'look', outputs: x.output,
-      inputs: [{ name: 'files', type: 'files', positional: true, required: true }, ...x.settings.map(s => ({ name: s.flag.replace(/^--/, ''), what: s.label, ...(s.choices?.length ? { type: 'choice' as const, choices: s.choices.map(c => c.value).filter(Boolean) } : { type: s.kind === 'check' ? 'bool' as const : s.kind === 'number' ? 'number' as const : 'text' as const }) }))] });
+      inputs: [{ name: 'files', type: 'files', positional: true, required: true }, ...x.settings.map(s => ({ name: s.flag.replace(/^--/, ''), what: s.label, ...(s.secret ? { secret: true } : {}), ...(s.choices?.length ? { type: 'choice' as const, choices: s.choices.map(c => c.value).filter(Boolean) } : { type: s.kind === 'check' ? 'bool' as const : s.kind === 'number' ? 'number' as const : 'text' as const }) }))] });
   }
   for (const [name, needs] of Object.entries(FEATURES)) {
     const c = app[name];
@@ -723,5 +733,6 @@ async function makeCatalog(o: { window: boolean }): Promise<CatalogEntry[]> {
     if (name === 'config') inputs.splice(0, inputs.length, { name: 'what', type: 'choice', positional: true, required: true, choices: ['set'] }, { name: 'name', type: 'choice', positional: true, required: true, choices: Object.keys(choices) }, { name: 'value', type: 'text', positional: true, required: true, choices: Object.entries(choices).map(([k, v]) => `${k}=${v.join('|')}`) });
     out.push({ name, group: 'shell', what: c.help, needs, inputs, ...(c.usage.includes('--json') ? { outputs: ['data'] } : {}) });
   }
+  for (const e of out) for (const i of e.inputs ?? []) if (i.secret) secretFlags.add(i.name.toLowerCase());
   return out;
 }
