@@ -12488,5 +12488,201 @@
   "Sources changed since the last fuse": "مصادر تغيّرت منذ آخر دمج",
   "The fused values may be out of date. Rebuild everything reads them again; nothing changes until you approve it.": "قد تكون القيم المدمجة قديمة. إعادة بناء الكل تقرؤها من جديد، ولا يتغيّر شيء حتى توافق.",
   "closed or removed": "مُغلق أو محذوف",
-  "Already sources of {book}.": "هي مصادر لـ {book} بالفعل."
+  "Already sources of {book}.": "هي مصادر لـ {book} بالفعل.",
+  "Fix the sender": "تصحيح المرسِل",
+  "Go back to what PDFBrick read": "الرجوع إلى ما قرأه PDFBrick",
+  "PDFBrick reads the sender of {name} again.": "يقرأ PDFBrick مرسِل {name} من جديد.",
+  "Saved. Files that name {who} will use it.": "تم الحفظ. ستستخدمه الملفات التي تذكر {who}.",
+  "Saved: {name} has no sender.": "تم الحفظ: لا مرسِل لـ {name}.",
+  "Sender": "المرسِل",
+  "Who is {name} from?": "ممن جاء {name}؟",
+  "set by you": "حدّدته أنت",
+  "Other files that name this sender, or were read the same wrong way, will use it too.": "ستستخدمه أيضًا الملفات الأخرى التي تذكر هذا المرسِل أو التي قُرئت بالخطأ نفسه.",
+  "Checked: every word and number of the original is in the PDF.": "تم التحقق: كل كلمة وكل رقم من الأصل موجود في PDF.",
+  "Conversion check": "فحص التحويل",
+  "Conversion check: {from} → {to}": "فحص التحويل: {from} ← {to}",
+  "Could not copy.": "تعذّر النسخ.",
+  "Every font is in the PDF.": "كل الخطوط موجودة في PDF.",
+  "Laid out by Microsoft Office or LibreOffice": "نسّقه Microsoft Office أو LibreOffice",
+  "Laid out by PDFBrick": "نسّقه PDFBrick",
+  "Not checked:": "لم يُفحص:",
+  "The PDF was read back and its words and numbers set against the original.": "قُرئ PDF من جديد وقورنت كلماته وأرقامه بالأصل.",
+  "The original has no words to look for.": "لا كلمات في الأصل للبحث عنها.",
+  "The {n} number in the original is in the PDF.|All {n} numbers in the original are in the PDF.": {
+    "zero": "لا أرقام في الأصل.",
+    "one": "الرقم الوحيد في الأصل موجود في PDF.",
+    "two": "الرقمان في الأصل موجودان في PDF.",
+    "few": "الأرقام الـ{n} في الأصل موجودة في PDF.",
+    "many": "كل الأرقام الـ{n} في الأصل موجودة في PDF.",
+    "other": "كل الأرقام الـ{n} في الأصل موجودة في PDF."
+  },
+  "fonts": "الخطوط",
+  "how the pages look (layout, colours, spacing)": "شكل الصفحات (التنسيق، الألوان، المسافات)",
+  "links": "الروابط",
+  "pictures and charts": "الصور والمخططات",
+  "the shape of tables": "شكل الجداول",
+  "{n} font is not in the PDF: another PC may show other letters.|{n} fonts are not in the PDF: another PC may show other letters.": {
+    "zero": "كل الخطوط في PDF.",
+    "one": "خط واحد ليس في PDF: قد يعرض حاسوب آخر حروفًا أخرى.",
+    "two": "خطان ليسا في PDF: قد يعرض حاسوب آخر حروفًا أخرى.",
+    "few": "{n} خطوط ليست في PDF: قد يعرض حاسوب آخر حروفًا أخرى.",
+    "many": "{n} خطًا ليست في PDF: قد يعرض حاسوب آخر حروفًا أخرى.",
+    "other": "{n} خط ليست في PDF: قد يعرض حاسوب آخر حروفًا أخرى."
+  },
+  "{n} number from the original is not in the PDF.|{n} numbers from the original are not in the PDF.": {
+    "zero": "لا رقم مفقود.",
+    "one": "رقم واحد من الأصل ليس في PDF.",
+    "two": "رقمان من الأصل ليسا في PDF.",
+    "few": "{n} أرقام من الأصل ليست في PDF.",
+    "many": "{n} رقمًا من الأصل ليست في PDF.",
+    "other": "{n} رقم من الأصل ليست في PDF."
+  },
+  "{n} of {pages} pages has no words (blank, or only a picture).|{n} of {pages} pages have no words (blank, or only pictures).": {
+    "zero": "كل الصفحات الـ{pages} فيها كلمات ({n} بلا كلمات).",
+    "one": "{n} صفحة من {pages} بلا كلمات (فارغة أو صورة فقط).",
+    "two": "{n} صفحتان من {pages} بلا كلمات (فارغة أو صور فقط).",
+    "few": "{n} صفحات من {pages} بلا كلمات (فارغة أو صور فقط).",
+    "many": "{n} صفحة من {pages} بلا كلمات (فارغة أو صور فقط).",
+    "other": "{n} صفحة من {pages} بلا كلمات (فارغة أو صور فقط)."
+  },
+  "{n} page, each with words.|{n} pages, each with words.": {
+    "zero": "لا صفحات.",
+    "one": "صفحة واحدة فيها كلمات.",
+    "two": "صفحتان، في كل منهما كلمات.",
+    "few": "{n} صفحات، في كل منها كلمات.",
+    "many": "{n} صفحة، في كل منها كلمات.",
+    "other": "{n} صفحة، في كل منها كلمات."
+  },
+  "{share} of the words are in the PDF.": "{share} من الكلمات موجودة في PDF.",
+  "{share} of the words are in the PDF; {n} are not.": "{share} من الكلمات موجودة في PDF، و{n} ليست فيه.",
+  "No files in the folders searched.": "لا ملفات في المجلدات التي بُحث فيها.",
+  "Not searched: {list}.": "لم يُبحث فيها: {list}.",
+  "Searched the {n} file in your folders.|Searched all {n} files in your folders.": {
+    "zero": "لا ملفات في مجلداتك ({n}).",
+    "one": "بُحث في الملف الوحيد في مجلداتك ({n}).",
+    "two": "بُحث في الملفين في مجلداتك ({n}).",
+    "few": "بُحث في كل الملفات الـ{n} في مجلداتك.",
+    "many": "بُحث في كل الملفات الـ{n} في مجلداتك.",
+    "other": "بُحث في كل الملفات الـ{n} في مجلداتك."
+  },
+  "Searched {n} of {all} files.": "بُحث في {n} من {all} ملفًا.",
+  "{n} file is in folders Ask leaves out.|{n} files are in folders Ask leaves out.": {
+    "zero": "لا ملفات في مجلدات يتركها Ask ({n}).",
+    "one": "ملف واحد ({n}) في مجلدات يتركها Ask.",
+    "two": "ملفان ({n}) في مجلدات يتركها Ask.",
+    "few": "{n} ملفات في مجلدات يتركها Ask.",
+    "many": "{n} ملفًا في مجلدات يتركها Ask.",
+    "other": "{n} ملف في مجلدات يتركها Ask."
+  },
+  "{n} locked with a password|{n} locked with a password": {
+    "zero": "{n} مقفل بكلمة مرور",
+    "one": "{n} مقفل بكلمة مرور",
+    "two": "{n} مقفلان بكلمة مرور",
+    "few": "{n} مقفلة بكلمة مرور",
+    "many": "{n} مقفلًا بكلمة مرور",
+    "other": "{n} مقفل بكلمة مرور"
+  },
+  "{n} not read yet|{n} not read yet": {
+    "zero": "{n} لم يُقرأ بعد",
+    "one": "{n} لم يُقرأ بعد",
+    "two": "{n} لم يُقرآ بعد",
+    "few": "{n} لم تُقرأ بعد",
+    "many": "{n} لم تُقرأ بعد",
+    "other": "{n} لم تُقرأ بعد"
+  },
+  "{n} only in the cloud|{n} only in the cloud": {
+    "zero": "{n} في السحابة فقط",
+    "one": "{n} في السحابة فقط",
+    "two": "{n} في السحابة فقط",
+    "few": "{n} في السحابة فقط",
+    "many": "{n} في السحابة فقط",
+    "other": "{n} في السحابة فقط"
+  },
+  "{n} scan has no words to search (Make searchable (OCR) reads it).|{n} scans have no words to search (Make searchable (OCR) reads them).": {
+    "zero": "لا مسح ضوئي بلا كلمات ({n}).",
+    "one": "مسح ضوئي واحد ({n}) بلا كلمات للبحث (يقرؤه جعل النص قابلاً للبحث (OCR)).",
+    "two": "مسحان ضوئيان ({n}) بلا كلمات للبحث (يقرؤهما جعل النص قابلاً للبحث (OCR)).",
+    "few": "{n} مسوح ضوئية بلا كلمات للبحث (يقرؤها جعل النص قابلاً للبحث (OCR)).",
+    "many": "{n} مسحًا ضوئيًا بلا كلمات للبحث (يقرؤها جعل النص قابلاً للبحث (OCR)).",
+    "other": "{n} مسح ضوئي بلا كلمات للبحث (يقرؤها جعل النص قابلاً للبحث (OCR))."
+  },
+  "{n} too slow to read|{n} too slow to read": {
+    "zero": "{n} بطيء جدًا في القراءة",
+    "one": "{n} بطيء جدًا في القراءة",
+    "two": "{n} بطيئان جدًا في القراءة",
+    "few": "{n} بطيئة جدًا في القراءة",
+    "many": "{n} بطيئًا جدًا في القراءة",
+    "other": "{n} بطيء جدًا في القراءة"
+  },
+  "Not done": "لم يُنجز",
+  "Nothing to do": "لا شيء لفعله",
+  "Size: {a} in, {b} out": "الحجم: {a} داخل، {b} خارج",
+  "{a} → {b}": "{a} ← {b}",
+  "{n} done|{n} done": {
+    "zero": "{n} أُنجز",
+    "one": "{n} أُنجز",
+    "two": "{n} أُنجز",
+    "few": "{n} أُنجز",
+    "many": "{n} أُنجز",
+    "other": "{n} أُنجز"
+  },
+  "{n} file in|{n} files in": {
+    "zero": "{n} ملف داخل",
+    "one": "{n} ملف داخل",
+    "two": "{n} ملف داخل",
+    "few": "{n} ملف داخل",
+    "many": "{n} ملف داخل",
+    "other": "{n} ملف داخل"
+  },
+  "{n} not done|{n} not done": {
+    "zero": "{n} لم يُنجز",
+    "one": "{n} لم يُنجز",
+    "two": "{n} لم يُنجز",
+    "few": "{n} لم يُنجز",
+    "many": "{n} لم يُنجز",
+    "other": "{n} لم يُنجز"
+  },
+  "{n} with nothing to do|{n} with nothing to do": {
+    "zero": "{n} لا شيء لفعله فيه",
+    "one": "{n} لا شيء لفعله فيه",
+    "two": "{n} لا شيء لفعله فيه",
+    "few": "{n} لا شيء لفعله فيه",
+    "many": "{n} لا شيء لفعله فيه",
+    "other": "{n} لا شيء لفعله فيه"
+  },
+  "Before PDFBrick saves over this file, it keeps the version that was there. Put one back, or open it to look.": "قبل أن يحفظ PDFBrick فوق هذا الملف، يحتفظ بالنسخة التي كانت فيه. أرجِع إحداها، أو افتحها لتراها.",
+  "Kept copies": "النسخ المحفوظة",
+  "Put back": "إرجاع",
+  "Put back the version of {name} kept on {date}? The version there now is kept too, so this can be taken back.": "إرجاع نسخة {name} المحفوظة في {date}؟ تُحفظ النسخة الحالية أيضًا، فيمكن التراجع عن ذلك.",
+  "{name} is back as it was on {date}.": "عاد {name} كما كان في {date}.",
+  "{n} kept copy|{n} kept copies": {
+    "zero": "لا نسخ محفوظة ({n})",
+    "one": "نسخة محفوظة واحدة ({n})",
+    "two": "نسختان محفوظتان ({n})",
+    "few": "{n} نسخ محفوظة",
+    "many": "{n} نسخة محفوظة",
+    "other": "{n} نسخة محفوظة"
+  },
+  "Chart to table": "مخطط إلى جدول",
+  "Estimated from the drawing on page {page}: each value may be off by about {within}. Check the ones that matter against the source.": "مقدّر من الرسم في الصفحة {page}: قد تنحرف كل قيمة بنحو {within}. تحقق من القيم المهمة في المصدر.",
+  "Item {n}": "العنصر {n}",
+  "No bar or line chart drawn as shapes was found on this page. A chart that is a picture (a scan, a screenshot) cannot be read.": "لم يُعثر في هذه الصفحة على مخطط أعمدة أو خطوط مرسوم بأشكال. لا يمكن قراءة مخطط هو صورة (مسح ضوئي أو لقطة شاشة).",
+  "No numbers were found on the value axis of the chart on page {page}: each value is its share of the tallest, in %.": "لم تُوجد أرقام على محور القيم في مخطط الصفحة {page}: كل قيمة هي نسبتها من الأعلى، بالنسبة المئوية.",
+  "The chart is drawn inside a reused part of the page, which this tool does not read yet.": "المخطط مرسوم داخل جزء مُعاد استخدامه من الصفحة، ولا تقرؤه هذه الأداة بعد.",
+  "The value axis is not on a straight scale (a log scale, say), so the values cannot be read.": "محور القيم ليس على مقياس خطي (مقياس لوغاريتمي مثلًا)، فلا يمكن قراءة القيم.",
+  "Read the numbers of a bar or line chart on the page in view, as a table to copy or save as CSV. Values are estimates from the drawing.": "يقرأ أرقام مخطط أعمدة أو خطوط في الصفحة المعروضة، كجدول تنسخه أو تحفظه CSV. القيم تقديرية من الرسم.",
+  "Experimental: tried on charts drawn as shapes; look the table over before you use it.": "تجريبي: جُرّب على مخططات مرسومة بأشكال؛ راجع الجدول قبل استخدامه.",
+  "No legend was found, so the series are numbered: check which colour is which.": "لم يُعثر على مفتاح، فرُقّمت السلاسل: تحقق من أي لون هو أي سلسلة.",
+  "Some categories had no name under them: check that each row is the bar you expect.": "بعض الفئات بلا اسم تحتها: تحقق من أن كل صف هو العمود الذي تتوقعه.",
+  "There seems to be more than one chart on this page, so none is read: their bars would be mixed.": "يبدو أن في هذه الصفحة أكثر من مخطط، فلا يُقرأ أي منها: ستختلط أعمدتها.",
+  "This looks like a stacked chart, which this tool does not read yet: its parts cannot be told apart reliably.": "يبدو هذا مخططًا مكدسًا، ولا تقرؤه هذه الأداة بعد: لا يمكن تمييز أجزائه بشكل موثوق.",
+  "This page has too many shapes to be a chart (a drawing or a map), so it is not read.": "في هذه الصفحة أشكال أكثر من أن تكون مخططًا (رسم أو خريطة)، فلا تُقرأ.",
+  "{n} number in the PDF is not in the original.|{n} numbers in the PDF are not in the original.": {
+    "zero": "لا أرقام زائدة في PDF ({n}).",
+    "one": "رقم واحد ({n}) في PDF ليس في الأصل.",
+    "two": "رقمان ({n}) في PDF ليسا في الأصل.",
+    "few": "{n} أرقام في PDF ليست في الأصل.",
+    "many": "{n} رقمًا في PDF ليست في الأصل.",
+    "other": "{n} رقم في PDF ليست في الأصل."
+  }
 }

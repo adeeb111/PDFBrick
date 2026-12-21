@@ -100,13 +100,40 @@ export function verdict(r: Pick<RunResult, 'review' | 'stopped'>, notDone: numbe
   return bad ? tn(bad, 'Finished, but {n} file was not done', 'Finished, but {n} files were not done') : moment('done.file') ?? t('Done');
 }
 
-/** `idle`: files nothing was done to. `retry`: what to say beside Run them again ('' for no button). */
-export function runPanel(r: Pick<RunResult, 'trace' | 'review' | 'stopped'>, wrote: string[], idle: string[], retry = ''): string {
+/** A run over many files in a few numbers: how many went in, were done, were not (grouped by the reason each was given,
+ *  the most first) and had nothing done to them, and the size before and after. */
+export interface Batch { total: number; done: number; notDone: number; idle: number; reasons: { why: string; n: number }[]; bytesIn: number; bytesOut: number }
+export function batchOf(o: { total: number; review: { files: string[]; why: string }[]; idle: string[]; done: number; bytesIn: number; bytesOut: number }): Batch {
+  const by = new Map<string, Set<string>>();
+  for (const v of o.review) { const k = v.why.trim(); if (!by.has(k)) by.set(k, new Set()); v.files.forEach(f => by.get(k)!.add(f)); }
+  const reasons = [...by].map(([why, f]) => ({ why, n: f.size })).sort((a, b) => b.n - a.n);
+  return { total: o.total, done: o.done, notDone: new Set(o.review.flatMap(v => v.files)).size, idle: o.idle.length, reasons, bytesIn: o.bytesIn, bytesOut: o.bytesOut };
+}
+const mb = (b: number) => (b >= 1e9 ? `${(b / 1e9).toFixed(2)} GB` : b >= 1e6 ? `${(b / 1e6).toFixed(1)} MB` : `${Math.max(1, Math.round(b / 1e3))} KB`);
+/** The batch as one line, for the run's log. */
+export function batchLine(b: Batch): string {
+  const parts = [tn(b.total, '{n} file in', '{n} files in'), tn(b.done, '{n} done', '{n} done')];
+  if (b.notDone) parts.push(tn(b.notDone, '{n} not done', '{n} not done'));
+  if (b.idle) parts.push(tn(b.idle, '{n} with nothing to do', '{n} with nothing to do'));
+  if (b.bytesOut) parts.push(t('{a} → {b}', { a: mb(b.bytesIn), b: mb(b.bytesOut) }));
+  return parts.join(' · ');
+}
+function batchBlock(b: Batch): string {
+  if (b.total < 2) return '';
+  const row = (label: string, n: number, cls = '') => `<li class="${cls}"><span>${esc(label)}</span>${bar(n, b.total)}<b>${n.toLocaleString()}</b></li>`;
+  return `<ul class="bbatch">${row(t('Done'), b.done)}${b.notDone ? row(t('Not done'), b.notDone, 'bad') : ''}${b.idle ? row(t('Nothing to do'), b.idle) : ''}</ul>
+    ${b.reasons.length ? `<ul class="bbatch why">${b.reasons.slice(0, 6).map(r => `<li><span dir="auto">${esc(r.why)}</span><b>${r.n.toLocaleString()}</b></li>`).join('')}</ul>` : ''}
+    ${b.bytesOut ? `<p class="hint">${esc(t('Size: {a} in, {b} out', { a: mb(b.bytesIn), b: mb(b.bytesOut) }))}</p>` : ''}`;
+}
+
+/** `idle`: files nothing was done to. `retry`: what to say beside Run them again ('' for no button). `batch`: the run's
+ *  numbers, shown when it took more than one file. */
+export function runPanel(r: Pick<RunResult, 'trace' | 'review' | 'stopped'>, wrote: string[], idle: string[], retry = '', batch?: Batch): string {
   const max = Math.max(1, ...r.trace.map(x => Math.max(x.before, x.after)));
   const list = (n: string[], of: number) => `<ul>${n.map(x => `<li dir="auto">${esc(x)}</li>`).join('')}${of > n.length ? `<li>${esc(t('and {n} more', { n: of - n.length }))}</li>` : ''}</ul>`;
   const few = (n: string[]) => (n.length > 100 ? `${n.slice(0, 100).join(', ')} ${t('and {n} more', { n: n.length - 100 })}` : n.join(', '));
   // each brick opens to show the basket before and after it (always there to click, never behind a hover)
-  return `<section class="bpanel" aria-label="${esc(t('Run'))}"><h3>${esc(verdict(r, idle.length))}</h3>
+  return `<section class="bpanel" aria-label="${esc(t('Run'))}"><h3>${esc(verdict(r, idle.length))}</h3>${batch ? batchBlock(batch) : ''}
     <ol class="btrace">${r.trace.map(x => `<li class="${x.nothing ? 'nothing' : ''}"><details><summary><span>${esc(x.brick)} <small>${x.nothing ? esc(t('nothing to do')) : esc(t('took {n}, basket {a} → {b}', { n: x.took, a: x.before, b: x.after }))}</small></span>${bar(x.after, max)}</summary>
       <div class="bbasket"><div><b>${esc(t('Before'))}</b>${list(x.beforeNames, x.before)}</div><div><b>${esc(t('After'))}</b>${list(x.afterNames, x.after)}</div></div></details></li>`).join('')}</ol>
     ${wrote.length ? `<p class="hint">${esc(t('Made: {files}', { files: few(wrote) }))}</p>` : ''}

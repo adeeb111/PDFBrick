@@ -16,8 +16,13 @@ export interface Facts {
   /** its date (YYYY-MM-DD) */ date?: string;
   /** a date it is due, ends or expires (YYYY-MM-DD) */ due?: string;
 }
-export interface Sorted { cat: CatId; facts: Facts; /** sorted by hand (not by the rules) */ manual?: boolean }
-export interface Learned { moved: Record<string, CatId>; words: Record<string, Record<string, number>> }
+export interface Sorted { cat: CatId; facts: Facts; /** sorted by hand (not by the rules) */ manual?: boolean; /** its sender set by hand */ fromFixed?: boolean }
+export interface Learned {
+  moved: Record<string, CatId>; words: Record<string, Record<string, number>>;
+  /** senders set by hand: a file's path and who it is from ('' for no one) */ from?: Record<string, string>;
+  /** names the person gave as senders, the latest first: a file that names one is from it */ senders?: string[];
+  /** what the rules read (in lowercase, without numbers) and the sender it really was */ misread?: Record<string, string>;
+}
 export const emptyLearned = (): Learned => ({ moved: {}, words: {} });
 
 /* phrases that point to a category: [words, weight]; strong ones 3, weak ones 1 (English, French, Spanish, German,
@@ -51,6 +56,11 @@ export function wordsOf(name: string, text: string): string[] {
 /** A file's category and facts. `text`: the words of its first pages (as the index keeps them). */
 export function classify(f: { path: string; name: string; text: string; /** how many pages it has, when known */ pages?: number }, learned?: Learned): Sorted {
   const facts = factsOf(f.text);
+  const fixed = learned ? senderFix(facts, f, learned) : false;
+  const sorted = sortCat(f, facts, learned);
+  return fixed ? { ...sorted, fromFixed: true } : sorted;
+}
+function sortCat(f: { path: string; name: string; text: string; pages?: number }, facts: Facts, learned?: Learned): Sorted {
   const manual = learned?.moved[f.path];
   if (manual) return { cat: manual, facts, manual: true };
   for (const [re, cat] of BY_TYPE) if (re.test(f.name)) {
@@ -75,10 +85,65 @@ export function classify(f: { path: string; name: string; text: string; /** how 
   return { cat: best && best[1] >= 3 ? best[0] : TEXT.test(f.name) ? 'notes' : 'other', facts };
 }
 
+/* ---------------------------------------------------------------- senders set by hand */
+const MOST_SENDERS = 300;
+const lower = (x: string) => x.trim().toLowerCase();
+/* a wrong read without its numbers and dates, so "Dated 2026-01-02" and "Dated 2026-02-02" are one misreading */
+const readKey = (x: string) => lower(x).replace(/[\p{N}./:#-]+/gu, ' ').replace(/\s+/g, ' ').trim();
+const escRe = (x: string) => x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+/** Where a sender the person gave is named in some text, as a whole name: -1 when it is not. A short name (under 5
+ *  letters: "Bell", "BMO") must be written as the person wrote it, so "bell" in a sentence is not Bell. */
+export function namedAt(text: string, who: string): number {
+  const w = who.trim(); if (w.length < 2) return -1;
+  const m = new RegExp(`(?<![\\p{L}\\p{N}])${escRe(w).replace(/\s+/g, '\\s+')}(?![\\p{L}\\p{N}])`, w.length < 5 ? 'u' : 'iu').exec(text);
+  return m ? m.index : -1;
+}
+/** Puts what the person taught about senders into a file's facts; true when it changed who the file is from. The order:
+ *  this file's own fix, then a misreading fixed before, then the first sender they gave that the file names near its top,
+ *  then what the rules read. */
+function senderFix(facts: Facts, f: { path: string; text: string }, l: Learned): boolean {
+  const own = l.from?.[f.path];
+  if (own !== undefined) { if (own) facts.party = own; else delete facts.party; return true; }
+  const read = facts.party, was = read && readKey(read) ? l.misread?.[readKey(read)] : undefined;
+  if (was !== undefined) { if (was) facts.party = was; else delete facts.party; return true; }
+  if (l.senders?.length) {
+    if (read && l.senders.some(x => lower(x) === lower(read))) return false;
+    const top = f.text.slice(0, 3000);
+    let best: { at: number; who: string } | undefined;
+    for (const who of l.senders) { const at = namedAt(top, who); if (at >= 0 && (!best || at < best.at || (at === best.at && who.length > best.who.length))) best = { at, who }; }
+    if (best && best.who !== read) { facts.party = best.who; return true; }
+  }
+  return false;
+}
+/** Remembers who a file is really from (`to`; '' for no one), what the rules read for it (`read`), and the name as a
+ *  sender, so other files that name it, or that the rules read the same wrong way, are from it too. */
+export function fixSender(l: Learned, f: { path: string; read?: string }, to: string): Learned {
+  const who = to.trim().replace(/\s+/g, ' ').slice(0, 60);
+  const from = { ...(l.from ?? {}), [f.path]: who };
+  const misread = { ...(l.misread ?? {}) };
+  if (f.read && readKey(f.read) && lower(f.read) !== lower(who)) misread[readKey(f.read)] = who;
+  const senders = who ? [who, ...(l.senders ?? []).filter(x => lower(x) !== lower(who))].slice(0, MOST_SENDERS) : l.senders ?? [];
+  const keep = (o: Record<string, string>) => Object.fromEntries(Object.entries(o).slice(-MOST_SENDERS * 4));
+  return { ...l, from: keep(from), senders, misread: keep(misread) };
+}
+/** Forgets a file's sender set by hand: the rules (and the rest it taught) read it again. */
+export function forgetSender(l: Learned, path: string): Learned {
+  if (!l.from || !(path in l.from)) return l;
+  const from = { ...l.from }; delete from[path];
+  return { ...l, from };
+}
+/** Moves what was taught about a file to its new path (after a rename). */
+export function renameLearned(l: Learned, was: string, now: string): Learned {
+  const moved = { ...l.moved }, from = { ...(l.from ?? {}) };
+  if (was in moved) { moved[now] = moved[was]; delete moved[was]; }
+  if (was in from) { from[now] = from[was]; delete from[was]; }
+  return { ...l, moved, from };
+}
+
 /** Forgets a category of the person's own: its files go back to being sorted by the rules. */
 export function forgetCat(l: Learned, id: CatId): Learned {
   const words = { ...l.words }; delete words[id];
-  return { moved: Object.fromEntries(Object.entries(l.moved).filter(([, c]) => c !== id)), words };
+  return { ...l, moved: Object.fromEntries(Object.entries(l.moved).filter(([, c]) => c !== id)), words };
 }
 /** Remembers a file moved by hand, and learns its words for the new category. */
 export function learn(l: Learned, f: { path: string; name: string; text: string }, to: CatId): Learned {
@@ -87,7 +152,7 @@ export function learn(l: Learned, f: { path: string; name: string; text: string 
   /* at most 400 words a category, the most seen kept */
   const keep = Object.entries(words[to]).sort((a, b) => b[1] - a[1]).slice(0, 400);
   words[to] = Object.fromEntries(keep);
-  return { moved: { ...l.moved, [f.path]: to }, words };
+  return { ...l, moved: { ...l.moved, [f.path]: to }, words };
 }
 
 /* ---------------------------------------------------------------- facts */

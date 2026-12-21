@@ -1,0 +1,52 @@
+import { describe, it, expect } from 'vitest';
+import { classify, emptyLearned, factsOf, fixSender, forgetSender, renameLearned, learn, forgetCat, namedAt } from '../src/library/sort';
+
+const f = (name: string, text = '', path = `C:/d/${name}`) => ({ path, name, text });
+const bill = (n: number) => f(`bill-${n}.pdf`, `Dated 2026-0${n}-02\nNorthwind Power Ltd.\nAccount 88\nTotal due $1${n}0.00`);
+
+describe('senders set by hand', () => {
+  it('the rules read this layout wrong', () => {
+    expect(factsOf(bill(1).text).party).toBe('Dated 2026-01-02');
+  });
+  it('a fix holds for the file and teaches the rest', () => {
+    const l = fixSender(emptyLearned(), { path: bill(1).path, read: 'Dated' }, 'Northwind Power Ltd.');
+    const one = classify(bill(1), l), two = classify(bill(2), l);
+    expect(one.facts.party).toBe('Northwind Power Ltd.');
+    expect(one.fromFixed).toBe(true);
+    expect(two.facts.party).toBe('Northwind Power Ltd.');
+    expect(two.fromFixed).toBe(true);
+  });
+  it('a file that names a known sender near its top is from it', () => {
+    const l = fixSender(emptyLearned(), { path: 'C:/d/x.pdf' }, 'Contoso Mobile');
+    expect(classify(f('m.pdf', 'Your monthly statement\nContoso Mobile Inc.\nTotal $40.00'), l).facts.party).toBe('Contoso Mobile');
+    expect(classify(f('n.pdf', 'From: Fabrikam Ltd.\nTotal $40.00'), l).facts.party).toBe('Fabrikam Ltd.');
+  });
+  it('short names count only as written', () => {
+    expect(namedAt('Bell Canada bill', 'Bell')).toBe(0);
+    expect(namedAt('ring the bell twice', 'Bell')).toBe(-1);
+    expect(namedAt('contoso mobile', 'Contoso Mobile')).toBe(0);
+    expect(namedAt('Contosomobile', 'Contoso')).toBe(-1);
+  });
+  it('a sender the rules read right stays', () => {
+    const l = fixSender(emptyLearned(), { path: 'C:/d/x.pdf' }, 'Fabrikam Ltd.');
+    const s = classify(f('n.pdf', 'From: Fabrikam Ltd.\nContoso Mobile mentioned below'), fixSender(l, { path: 'C:/d/y.pdf' }, 'Contoso Mobile'));
+    expect(s.facts.party).toBe('Fabrikam Ltd.');
+  });
+  it('no sender, forget, and rename', () => {
+    let l = fixSender(emptyLearned(), { path: bill(1).path, read: 'Dated' }, '');
+    expect(classify(bill(1), l).facts.party).toBeUndefined();
+    expect(classify(bill(2), l).facts.party).toBeUndefined();
+    l = fixSender(emptyLearned(), { path: bill(1).path }, 'Northwind Power Ltd.');
+    l = renameLearned(l, bill(1).path, 'C:/d/Northwind.pdf');
+    expect(classify({ ...bill(1), path: 'C:/d/Northwind.pdf' }, l).fromFixed).toBe(true);
+    l = forgetSender(l, 'C:/d/Northwind.pdf');
+    expect(l.from).toEqual({});
+    expect(l.senders).toEqual(['Northwind Power Ltd.']);
+  });
+  it('category learning keeps the senders', () => {
+    let l = fixSender(emptyLearned(), { path: 'C:/d/x.pdf' }, 'Contoso Mobile');
+    l = learn(l, f('a.pdf', 'tax slip'), 'u_taxes');
+    l = forgetCat(l, 'u_taxes');
+    expect(l.senders).toEqual(['Contoso Mobile']);
+  });
+});

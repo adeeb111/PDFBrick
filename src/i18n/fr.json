@@ -10613,5 +10613,147 @@
   "Sources changed since the last fuse": "Sources modifiées depuis la dernière fusion",
   "The fused values may be out of date. Rebuild everything reads them again; nothing changes until you approve it.": "Les valeurs fusionnées sont peut-être périmées. Tout reconstruire les relit ; rien ne change sans votre accord.",
   "closed or removed": "fermé ou retiré",
-  "Already sources of {book}.": "Déjà sources de {book}."
+  "Already sources of {book}.": "Déjà sources de {book}.",
+  "Fix the sender": "Corriger l’expéditeur",
+  "Go back to what PDFBrick read": "Revenir à ce que PDFBrick a lu",
+  "PDFBrick reads the sender of {name} again.": "PDFBrick relit l’expéditeur de {name}.",
+  "Saved. Files that name {who} will use it.": "Enregistré. Les fichiers qui citent {who} l’utiliseront.",
+  "Saved: {name} has no sender.": "Enregistré : {name} n’a pas d’expéditeur.",
+  "Sender": "Expéditeur",
+  "Who is {name} from?": "De qui vient {name} ?",
+  "set by you": "défini par vous",
+  "Other files that name this sender, or were read the same wrong way, will use it too.": "Les autres fichiers qui citent cet expéditeur, ou mal lus de la même façon, l’utiliseront aussi.",
+  "Checked: every word and number of the original is in the PDF.": "Vérifié : chaque mot et chaque nombre de l’original est dans le PDF.",
+  "Conversion check": "Vérification de la conversion",
+  "Conversion check: {from} → {to}": "Vérification de la conversion : {from} → {to}",
+  "Could not copy.": "Copie impossible.",
+  "Every font is in the PDF.": "Toutes les polices sont dans le PDF.",
+  "Laid out by Microsoft Office or LibreOffice": "Mis en page par Microsoft Office ou LibreOffice",
+  "Laid out by PDFBrick": "Mis en page par PDFBrick",
+  "Not checked:": "Non vérifié :",
+  "The PDF was read back and its words and numbers set against the original.": "Le PDF a été relu et ses mots et nombres comparés à l’original.",
+  "The original has no words to look for.": "L’original n’a pas de mots à chercher.",
+  "The {n} number in the original is in the PDF.|All {n} numbers in the original are in the PDF.": {
+    "one": "Le nombre de l’original est dans le PDF.",
+    "other": "Les {n} nombres de l’original sont dans le PDF.",
+    "many": "Les {n} nombres de l’original sont dans le PDF."
+  },
+  "fonts": "polices",
+  "how the pages look (layout, colours, spacing)": "l’aspect des pages (mise en page, couleurs, espacement)",
+  "links": "liens",
+  "pictures and charts": "images et graphiques",
+  "the shape of tables": "la forme des tableaux",
+  "{n} font is not in the PDF: another PC may show other letters.|{n} fonts are not in the PDF: another PC may show other letters.": {
+    "one": "{n} police n’est pas dans le PDF : un autre PC peut afficher d’autres lettres.",
+    "other": "{n} polices ne sont pas dans le PDF : un autre PC peut afficher d’autres lettres.",
+    "many": "{n} polices ne sont pas dans le PDF : un autre PC peut afficher d’autres lettres."
+  },
+  "{n} number from the original is not in the PDF.|{n} numbers from the original are not in the PDF.": {
+    "one": "{n} nombre de l’original n’est pas dans le PDF.",
+    "other": "{n} nombres de l’original ne sont pas dans le PDF.",
+    "many": "{n} nombres de l’original ne sont pas dans le PDF."
+  },
+  "{n} of {pages} pages has no words (blank, or only a picture).|{n} of {pages} pages have no words (blank, or only pictures).": {
+    "one": "{n} page sur {pages} n’a pas de mots (vide, ou seulement une image).",
+    "other": "{n} pages sur {pages} n’ont pas de mots (vides, ou seulement des images).",
+    "many": "{n} pages sur {pages} n’ont pas de mots (vides, ou seulement des images)."
+  },
+  "{n} page, each with words.|{n} pages, each with words.": {
+    "one": "{n} page, avec des mots.",
+    "other": "{n} pages, chacune avec des mots.",
+    "many": "{n} pages, chacune avec des mots."
+  },
+  "{share} of the words are in the PDF.": "{share} des mots sont dans le PDF.",
+  "{share} of the words are in the PDF; {n} are not.": "{share} des mots sont dans le PDF ; {n} n’y sont pas.",
+  "No files in the folders searched.": "Aucun fichier dans les dossiers recherchés.",
+  "Not searched: {list}.": "Non recherchés : {list}.",
+  "Searched the {n} file in your folders.|Searched all {n} files in your folders.": {
+    "one": "Le fichier de vos dossiers a été recherché ({n}).",
+    "many": "Les {n} fichiers de vos dossiers ont été recherchés.",
+    "other": "Les {n} fichiers de vos dossiers ont été recherchés."
+  },
+  "Searched {n} of {all} files.": "{n} fichiers recherchés sur {all}.",
+  "{n} file is in folders Ask leaves out.|{n} files are in folders Ask leaves out.": {
+    "one": "{n} fichier est dans des dossiers qu’Ask laisse de côté.",
+    "many": "{n} fichiers sont dans des dossiers qu’Ask laisse de côté.",
+    "other": "{n} fichiers sont dans des dossiers qu’Ask laisse de côté."
+  },
+  "{n} locked with a password|{n} locked with a password": {
+    "one": "{n} verrouillé(s) par un mot de passe",
+    "other": "{n} verrouillé(s) par un mot de passe",
+    "many": "{n} verrouillé(s) par un mot de passe"
+  },
+  "{n} not read yet|{n} not read yet": {
+    "one": "{n} pas encore lu(s)",
+    "other": "{n} pas encore lu(s)",
+    "many": "{n} pas encore lu(s)"
+  },
+  "{n} only in the cloud|{n} only in the cloud": {
+    "one": "{n} seulement dans le cloud",
+    "other": "{n} seulement dans le cloud",
+    "many": "{n} seulement dans le cloud"
+  },
+  "{n} scan has no words to search (Make searchable (OCR) reads it).|{n} scans have no words to search (Make searchable (OCR) reads them).": {
+    "one": "{n} scan n’a pas de mots à rechercher (Rendre interrogeable (OCR) le lit).",
+    "many": "{n} scans n’ont pas de mots à rechercher (Rendre interrogeable (OCR) les lit).",
+    "other": "{n} scans n’ont pas de mots à rechercher (Rendre interrogeable (OCR) les lit)."
+  },
+  "{n} too slow to read|{n} too slow to read": {
+    "one": "{n} trop lent(s) à lire",
+    "other": "{n} trop lent(s) à lire",
+    "many": "{n} trop lent(s) à lire"
+  },
+  "Not done": "Non traités",
+  "Nothing to do": "Rien à faire",
+  "Size: {a} in, {b} out": "Taille : {a} en entrée, {b} en sortie",
+  "{a} → {b}": "{a} → {b}",
+  "{n} done|{n} done": {
+    "one": "{n} traité(s)",
+    "many": "{n} traité(s)",
+    "other": "{n} traité(s)"
+  },
+  "{n} file in|{n} files in": {
+    "one": "{n} fichier en entrée",
+    "many": "{n} fichiers en entrée",
+    "other": "{n} fichiers en entrée"
+  },
+  "{n} not done|{n} not done": {
+    "one": "{n} non traité(s)",
+    "many": "{n} non traité(s)",
+    "other": "{n} non traité(s)"
+  },
+  "{n} with nothing to do|{n} with nothing to do": {
+    "one": "{n} sans rien à faire",
+    "many": "{n} sans rien à faire",
+    "other": "{n} sans rien à faire"
+  },
+  "Before PDFBrick saves over this file, it keeps the version that was there. Put one back, or open it to look.": "Avant d’enregistrer par-dessus ce fichier, PDFBrick garde la version qui s’y trouvait. Remettez-en une, ou ouvrez-la pour la voir.",
+  "Kept copies": "Copies gardées",
+  "Put back": "Remettre",
+  "Put back the version of {name} kept on {date}? The version there now is kept too, so this can be taken back.": "Remettre la version de {name} gardée le {date} ? La version actuelle est gardée aussi, donc cela peut être annulé.",
+  "{name} is back as it was on {date}.": "{name} est revenu à son état du {date}.",
+  "{n} kept copy|{n} kept copies": {
+    "one": "{n} copie gardée",
+    "many": "{n} copies gardées",
+    "other": "{n} copies gardées"
+  },
+  "Chart to table": "Graphique en tableau",
+  "Estimated from the drawing on page {page}: each value may be off by about {within}. Check the ones that matter against the source.": "Estimé d’après le dessin de la page {page} : chaque valeur peut s’écarter d’environ {within}. Vérifiez celles qui comptent dans la source.",
+  "Item {n}": "Élément {n}",
+  "No bar or line chart drawn as shapes was found on this page. A chart that is a picture (a scan, a screenshot) cannot be read.": "Aucun graphique en barres ou en courbes dessiné en formes n’a été trouvé sur cette page. Un graphique qui est une image (un scan, une capture) ne peut pas être lu.",
+  "No numbers were found on the value axis of the chart on page {page}: each value is its share of the tallest, in %.": "Aucun nombre n’a été trouvé sur l’axe des valeurs du graphique de la page {page} : chaque valeur est sa part de la plus haute, en %.",
+  "The chart is drawn inside a reused part of the page, which this tool does not read yet.": "Le graphique est dessiné dans une partie réutilisée de la page, que cet outil ne lit pas encore.",
+  "The value axis is not on a straight scale (a log scale, say), so the values cannot be read.": "L’axe des valeurs n’est pas sur une échelle linéaire (une échelle logarithmique, par exemple), donc les valeurs ne peuvent pas être lues.",
+  "Read the numbers of a bar or line chart on the page in view, as a table to copy or save as CSV. Values are estimates from the drawing.": "Lit les nombres d’un graphique en barres ou en courbes de la page affichée, sous forme de tableau à copier ou à enregistrer en CSV. Les valeurs sont estimées d’après le dessin.",
+  "Experimental: tried on charts drawn as shapes; look the table over before you use it.": "Expérimental : essayé sur des graphiques dessinés en formes ; relisez le tableau avant de l’utiliser.",
+  "No legend was found, so the series are numbered: check which colour is which.": "Aucune légende trouvée, les séries sont donc numérotées : vérifiez quelle couleur est laquelle.",
+  "Some categories had no name under them: check that each row is the bar you expect.": "Certaines catégories n’avaient pas de nom en dessous : vérifiez que chaque ligne correspond à la barre attendue.",
+  "There seems to be more than one chart on this page, so none is read: their bars would be mixed.": "Il semble y avoir plus d’un graphique sur cette page, donc aucun n’est lu : leurs barres seraient mélangées.",
+  "This looks like a stacked chart, which this tool does not read yet: its parts cannot be told apart reliably.": "Cela ressemble à un graphique empilé, que cet outil ne lit pas encore : ses parties ne peuvent pas être distinguées de façon fiable.",
+  "This page has too many shapes to be a chart (a drawing or a map), so it is not read.": "Cette page a trop de formes pour être un graphique (un dessin ou une carte), elle n’est donc pas lue.",
+  "{n} number in the PDF is not in the original.|{n} numbers in the PDF are not in the original.": {
+    "one": "{n} nombre du PDF n’est pas dans l’original.",
+    "many": "{n} nombres du PDF ne sont pas dans l’original.",
+    "other": "{n} nombres du PDF ne sont pas dans l’original."
+  }
 }

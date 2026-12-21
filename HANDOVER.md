@@ -1,6 +1,6 @@
 # Handover: what is true now
 
-Last rewritten 20 December 2026, evening. The only handover and the only list of what is next. Rewrite it at the end of your session.
+Last rewritten 21 December 2026. The only handover and the only list of what is next. Rewrite it at the end of your session.
 
 ## In one minute
 
@@ -12,30 +12,39 @@ Last rewritten 20 December 2026, evening. The only handover and the only list of
   sha2 0.11.3; `ttf-parser` (unmaintained) replaced by `skrifa` in `src-tauri/src/fonts.rs` (same results on 269 font faces).
   `npm audit` and `cargo audit` are clean; three Linux-only zbus notices are ignored with the reason in `.cargo/audit.toml`.
   **Not checked on Windows yet:** wait for the Windows build on GitHub, then open the app once (fonts list, tray, print).
-- **Your files, new (20 December):** pick several files (box, Shift, Ctrl), the Shelf
-  (`src/library/shelf.ts`: Open, Merge, Compare, Totals, Workflow, Save as .zip), Space to preview and a Preview pane,
-  status icons kept at indexing (`src/search/marks.ts`: locked, signed, forms, attachments; older PDFs filled in once in the
-  background), ready-made collections, Rename with suggested names and Undo (`rename_search_file` in `index.rs`, never
-  replaces a file; Rename waits while files are being read), and no 300-file limit. Tests: `tests/your-files-shelf.test.ts`,
-  `tests/your-files-index.test.ts`. Seen working in a browser with a stand-in for the desktop side; **not checked on Windows**.
+- **Your files, new (20 December):** multi-select, the Shelf (`library/shelf.ts`), Space preview and pane, status icons
+  (`search/marks.ts`), collections, Rename with Undo (`rename_search_file`), no 300-file limit. **Not checked on Windows**.
 - **BrickNote Ask (20 December):** each notebook has sources, linked from
   Your files or the Shelf (read where they are, a mark when one changed) or attached (kept in the .bricknote file).
   Ask this notebook (`src/notes/ask.ts`, `askpanel.ts`) quotes the pages and sources with clickable citations, and an
   answer can be saved to the page. Ask's own finder, no model; follows the AI switch. Tests: `tests/notes-ask.test.ts`.
   **Not checked on Windows** (opening a cited file was not seen working: the test had no desktop side).
-- **Document lineage (20 December):** Your files ▸ ⋯ ▸ History and versions
-  (`src/library/history.ts`): a document's versions by their own dates (same kind, and mostly the same text, or the same
-  name with the same sender or shared text), what changed at each step (numbers that moved, money first), and the other
-  documents from the same sender; versions linked or unlinked by hand are kept (`lineage.ts`). Ask this notebook answers
-  "what changed…" from the versions and the same sender's money lines. Tests: `tests/lineage.test.ts`, `notes-ask`.
-  The main Ask (chat) does not use it yet. **Not checked on Windows.**
-- **Made from (20 December):** one record of what a result was made from, each
-  source at its version (`src/core/madefrom.ts`: files in Your files, open documents, project workbooks, notebook pages).
-  An answer saved in a notebook page keeps one; the page says when a source changed or went ("Ask again", "Mark
-  checked"). Fusion keeps one per fuse (this session only: open documents' ids last while PDFBrick is open) and its tab
-  lists the sources changed since. Seen working in a browser for the notebook; the Fusion tab was not seen, only tested.
-- Found, not fixed: the sorter reads a sender from the first line, often with the line after it ("Nokia Canada Inc.
-  Employment Agreement", "Dated 2024-01-02"); lineage copes (`partyMatch`), but Your files shows those names.
+- **Document lineage (20 December):** Your files ▸ ⋯ ▸ History and versions (`history.ts`, `lineage.ts`): versions,
+  what changed (money first), the same sender's documents; Ask this notebook answers "what changed…". The main Ask
+  (chat) does not use it yet. **Not checked on Windows.**
+- **Made from (20 December):** `core/madefrom.ts`: saved notebook answers and Fusion warn when a source changed.
+- **Sender corrections (21 December):** Details ▸ pencil by "From" sets who
+  a file is from. Kept in the sorter's learned store (`sort.ts` `fixSender`): this file's fix, the wrong read (without
+  its numbers, so one fix covers every bill of that layout), and the name as a known sender, so files that name it near
+  their top get it; "Go back to what PDFBrick read" undoes it. Seen in a browser. Dates and totals not built yet.
+- **Conversion check (21 December):** Convert reads the PDF back against the original (`inspect/receipt.ts`): words,
+  numbers missing and added, empty pages, fonts; "Not checked" always listed. Only Convert checks (not Workflow or Bricks).
+- **Search coverage and batch numbers (21 December):** `search/coverage.ts`: Ask's "not in your files" and Your files
+  searches say what was searched and why not the rest. Workflow runs show done / not done with bars, reasons grouped
+  (`bricks-ui.ts` `batchOf`); that panel not seen running.
+- **Kept copies (21 December):** before Save over a file (and `pdfbrick … -o` to an existing path) the
+  version on disk is copied to PDFBrick's local data folder ▸ kept (`src-tauri/src/kept.rs`; 2 GB in all, oldest first,
+  files over 512 MB not kept; best effort, never stops a save). Your files ▸ History lists them: Open, Put back (the
+  current one is kept first). Seen in a browser with a stand-in desktop side; the real save path not run on Windows.
+- **Chart to table (21 December, Experimental):** toolbox ▸ Optimize and extract (`inspect/chart-data.ts`): bars and
+  lines drawn as shapes, values from the axis numbers. Not tried on Excel or PowerPoint exports.
+- **Review fixes (21 December):** receipt numbers are exact text with their sign (minus, brackets,
+  trailing minus), a plain space never joins two numbers, "5.00" counts, long ids stay exact, and added numbers are said
+  (page numbers aside); Chart to table gives each bar one category, refuses stacked charts, two charts on a page and
+  pages of over 20,000 shapes, reads "(100)" as -100 and says what it is unsure of; a scan with no words counts as not
+  searched. Not fixed: numbers swapped between rows (the receipt says it does not check tables).
+- Found, not fixed: the sorter still reads a sender from the first line, often with the line after it; the corrections
+  above fix it per layout once the person corrects one file.
 - Found, not fixed (shared Ask code): `stem()` in `src/search/terms.ts` leaves words of 4 letters alone, so "end" never
   finds "ends" (also fee/fees, day/days).
 - 1.2.1 can be released only after the Windows checks.

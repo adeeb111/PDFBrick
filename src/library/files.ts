@@ -8,7 +8,7 @@ import { t, tn, locale } from '../i18n/i18n';
 import { hintBtn } from '../ui/hint';
 import { whereLabel } from '../search/extract';
 import { fold } from '../search/fold';
-import { CAT_IDS, classify, learn, forgetCat, emptyLearned, type Cat, type CatId, type Learned, type Sorted } from './sort';
+import { CAT_IDS, classify, learn, forgetCat, emptyLearned, factsOf, fixSender, forgetSender, renameLearned, type Cat, type CatId, type Learned, type Sorted } from './sort';
 import type { IndexEntry, IndexWords } from '../search/folders';
 import { fingerprint } from '../search/store';
 import { terms } from '../search/terms';
@@ -201,6 +201,13 @@ async function searchFiles(pool: Filed[], query: Query, most = 301): Promise<Fil
 export async function moveTo(f: Filed, to: CatId) {
   const units = await (await import('../search/folders')).wordsOfFile(f.e.path);
   keepLearned(learn(learned(), { path: f.e.path, name: f.e.name, text: textOf({ units }) }, to));
+}
+/** Sets who a file is from by hand ('' for no one; undefined forgets it, back to the rules). Remembered for this file, and
+ *  learned: files that name the sender, or that the rules read the same wrong way, are from it too. */
+export async function fixFrom(f: Filed, to: string | undefined) {
+  if (to === undefined) { keepLearned(forgetSender(learned(), f.e.path)); return; }
+  const units = await (await import('../search/folders')).wordsOfFile(f.e.path);
+  keepLearned(fixSender(learned(), { path: f.e.path, read: factsOf(textOf({ units })).party }, to));
 }
 
 /* ---------------------------------------------------------------- the page */
@@ -399,6 +406,14 @@ async function drawList(page: HTMLElement) {
         <button class="iconbtn press" data-yfdel="${i}" aria-label="${esc(t('Delete {name}', { name: f.e.name }))}" title="${esc(t('Delete'))}">${svg(ICONS.trash)}</button>
         <button class="iconbtn press" data-yfmore="${i}" aria-label="${esc(t('More for {name}', { name: f.e.name }))}" aria-haspopup="menu" title="${esc(t('More'))}">${svg(ICONS.more)}</button></div></div>`;
   const grid = page.querySelector<HTMLElement>('.yfgrid')!;
+  /* a search says what it covered when some files could not be searched, or when it found nothing */
+  let cover = page.querySelector<HTMLElement>('.yfcover');
+  if (!cover) { cover = document.createElement('p'); cover.className = 'hint yfcover'; grid.before(cover); }
+  cover.hidden = true;
+  if (asked && !busy) {
+    const C = await import('../search/coverage'), c = C.coverageOf(all.map(f => f.e));
+    if (!shown.length || !C.complete(c)) { cover.textContent = C.coverageLine(c); cover.hidden = false; }
+  }
   /* the first files at once, more as the list is scrolled to its end (no limit: thousands of files stay quick, as a
      tile out of view is not laid out or painted: content-visibility in the styles) */
   let most = Math.min(shown.length, CHUNK);
@@ -626,7 +641,7 @@ async function relatedOf(f: Filed, all: Filed[]): Promise<{ sameFrom: Doc[]; men
   return { sameFrom: r.sameFrom.map(back), mentions: r.mentions.map(back) };
 }
 /** A file's details: its facts, files related to it, and the versions the index has seen. */
-async function details(f: Filed, all: Filed[]) {
+async function details(f: Filed, all: Filed[], changed: () => Promise<void>) {
   const { openIndexed } = await import('../search/folders');
   const r = await relatedOf(f, all), byPath = new Map(all.map(x => [x.doc, x]));
   const fmt = (ms: number) => new Date(ms).toLocaleString(locale(), { dateStyle: 'medium', timeStyle: 'short' });
@@ -637,7 +652,7 @@ async function details(f: Filed, all: Filed[]) {
   wrap.className = 'dialog-wrap';
   wrap.innerHTML = `<div class="dialog wide yfinfo" role="dialog" aria-modal="true" aria-label="${esc(f.e.name)}">
     <h2>${esc(f.e.name)}</h2><p class="hint yfpath">${esc(f.e.path)}</p>
-    <dl class="rsmeta">${row(t('Category'), catName(f.s.cat) + (f.s.manual ? ` · ${t('moved by hand')}` : ''))}${row(t('From'), fx.party)}${row(t('Amount'), fx.amount !== undefined ? `${fx.currency ?? ''}${fx.amount.toLocaleString(locale(), { minimumFractionDigits: 2 })}` : undefined)}${row(t('Date'), fx.date)}${row(t('Due'), fx.due)}${f.e.ocr ? row(t('Words'), t('Read from the scanned pages')) : ''}</dl>
+    <dl class="rsmeta">${row(t('Category'), catName(f.s.cat) + (f.s.manual ? ` · ${t('moved by hand')}` : ''))}<dt>${esc(t('From'))}</dt><dd class="yffrom"><span>${esc(fx.party ?? t('Not read'))}${f.s.fromFixed ? ` · ${esc(t('set by you'))}` : ''}</span><button class="iconbtn sm press" data-yffix title="${esc(t('Fix the sender'))}" aria-label="${esc(t('Fix the sender'))}">${svg('<path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M14 6l4 4"/>', 'ico sm')}</button></dd>${row(t('Amount'), fx.amount !== undefined ? `${fx.currency ?? ''}${fx.amount.toLocaleString(locale(), { minimumFractionDigits: 2 })}` : undefined)}${row(t('Date'), fx.date)}${row(t('Due'), fx.due)}${f.e.ocr ? row(t('Words'), t('Read from the scanned pages')) : ''}</dl>
     ${r.sameFrom.length ? `<h3>${esc(t('More from {who}', { who: fx.party ?? '' }))}</h3><p class="yflinks">${r.sameFrom.map(link).join('')}</p>` : ''}
     ${r.mentions.length ? `<h3>${esc(t('Files that mention it'))}</h3><p class="yflinks">${r.mentions.map(link).join('')}</p>` : ''}
     <h3>${esc(t('Versions'))}</h3><ol class="yfvers">${[...(f.e.seen ?? []), { modified: f.e.modified, size: f.e.size }].reverse().map((v, i) => `<li>${esc(fmt(v.modified))} · ${esc(size(v.size))}${i === 0 ? ` · ${esc(t('now'))}` : ''}</li>`).join('')}</ol>
@@ -650,10 +665,28 @@ async function details(f: Filed, all: Filed[]) {
     const el = e.target as HTMLElement;
     if (el === wrap || el.closest('[data-x]')) { close(); return; }
     if (el.closest('[data-open]')) { close(); await openIndexed(f.e.path); return; }
+    if (el.closest('[data-yffix]')) { close(); if (await askFrom(f)) await changed(); return; }
     const p = el.closest<HTMLElement>('[data-yfpath]')?.dataset.yfpath; if (p) { close(); await openIndexed(p); }
   });
   void byPath;
   wrap.querySelector<HTMLElement>('[data-open]')?.focus();
+}
+
+/** Asks who a file is really from and keeps it; true when something changed. */
+async function askFrom(f: Filed): Promise<boolean> {
+  const { askForm } = await import('../app/form');
+  const v = await askForm(t('Who is {name} from?', { name: f.e.name }), [
+    { k: 'text', id: 'who', label: t('Sender'), value: f.s.facts.party ?? '', raw: true },
+    { k: 'note', text: t('Other files that name this sender, or were read the same wrong way, will use it too.') },
+    ...(f.s.fromFixed ? [{ k: 'check' as const, id: 'undo', label: t('Go back to what PDFBrick read'), value: false, raw: true }] : []),
+  ], t('Save'));
+  if (!v) return false;
+  if (v.undo === true) { await fixFrom(f, undefined); toast(t('PDFBrick reads the sender of {name} again.', { name: f.e.name }), 'ok'); return true; }
+  const who = String(v.who ?? '').trim();
+  if (who === (f.s.facts.party ?? '')) return false;
+  await fixFrom(f, who);
+  toast(who ? t('Saved. Files that name {who} will use it.', { who }) : t('Saved: {name} has no sender.', { name: f.e.name }), 'ok');
+  return true;
 }
 
 /** The next things to do with a category's files: where Your files leads into the rest of PDFBrick. */
@@ -697,7 +730,7 @@ async function onClick(e: Event, page: HTMLElement, leave: () => void) {
   if (d.yfmore) { menu(page, el, Number(d.yfmore)); return; }
   if (d.yfmove) { closeMenu(page); await move(page, shown[Number(d.yfmove)]); return; }
   if (d.yfhist) { closeMenu(page); const f = shown[Number(d.yfhist)]; if (f) await (await import('./history')).showHistory(f, everyFile, p => void import('../search/folders').then(F => F.openIndexed(p))); return; }
-  if (d.yfinfo) { closeMenu(page); const f = shown[Number(d.yfinfo)]; if (f) await details(f, await sortedFiles()); return; }
+  if (d.yfinfo) { closeMenu(page); const f = shown[Number(d.yfinfo)]; if (f) await details(f, await sortedFiles(), () => drawList(page)); return; }
   if (d.yfpath) { await F.openIndexed(d.yfpath); return; }
   if (d.yfsave !== undefined && q.trim()) { const { askText } = await import('../app/form'); const name = (await askText(t('Name this search'), q.trim().slice(0, 40)))?.trim(); if (name) { keepSaved([...savedSearches().filter(x => x.name !== name), { name: name.slice(0, 40), q: q.trim() }]); drawSaved(page); } return; }
   if (d.yfrun) { const x = savedSearches()[Number(d.yfrun)]; if (x) { q = x.q; const i = page.querySelector<HTMLInputElement>('[data-yfq]'); if (i) i.value = q; await drawList(page); } return; }
@@ -1055,7 +1088,7 @@ async function renameAll(todo: { from: string; name: string }[]): Promise<{ ok: 
     try {
       const to = await F.renameIndexed(x.from, x.name);
       ok.push({ from: x.from, to });
-      const l = learned(); if (l.moved[x.from]) { const moved = { ...l.moved, [to]: l.moved[x.from] }; delete moved[x.from]; keepLearned({ ...l, moved }); }
+      const l = learned(); if (x.from in l.moved || x.from in (l.from ?? {})) keepLearned(renameLearned(l, x.from, to));
       if (sel.delete(x.from)) sel.add(to);
       reshelve(x.from, to);
       (await import('./lineage')).relinkPath(x.from, to);

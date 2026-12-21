@@ -974,8 +974,11 @@ export async function fromExplorer(mode: 'open' | 'combine' | 'convert' | 'studi
     toast(tn(files.length - skipped, 'Combined {n} file into one PDF. Save it with Ctrl+S.', 'Combined {n} files into one PDF. Save it with Ctrl+S.') + (skipped ? ` ${tn(skipped, '{n} could not be read.', '{n} could not be read.')}` : ''));
     return;
   }
-  // convert: each file becomes its own PDF tab, ready to save
+  // convert: each file becomes its own PDF tab, ready to save; each PDF is read back and checked against its file
   let converted = 0;
+  const checks: Promise<import('../inspect/receipt').Receipt | undefined>[] = [];
+  const check = (f: { name: string; bytes: Uint8Array }, pdf: { name: string; bytes: Uint8Array }, engine: 'office' | 'pdfbrick', notes: string[] = []) =>
+    checks.push(import('../inspect/receipt').then(r => r.checkConversion(f, pdf, { engine, notes })).catch(() => undefined));
   for (const f of files) {
     const pdfName = `${f.name.replace(/\.[^.]+$/, '')}.pdf`, before = controller.list().length;
     try {
@@ -985,8 +988,9 @@ export async function fromExplorer(mode: 'open' | 'combine' | 'convert' | 'studi
         const out = await toPdf(f.name, f.bytes);
         markUnsaved(await openFiles([{ name: pdfName, bytes: out.bytes }]));
         if (out.note) toast(out.note, out.warn ? 'bad' : undefined);
+        check(f, { name: pdfName, bytes: out.bytes }, out.engine, out.note && out.warn ? [out.note] : []);
       }
-      else if (/\.(xlsx|xlsm|csv|tsv)$/i.test(f.name)) { const { spreadsheetToPdf } = await import('../office/sheet'); markUnsaved(await openFiles([{ name: pdfName, bytes: await spreadsheetToPdf(f) }])); }
+      else if (/\.(xlsx|xlsm|csv|tsv)$/i.test(f.name)) { const { spreadsheetToPdf } = await import('../office/sheet'); const pdf = await spreadsheetToPdf(f); markUnsaved(await openFiles([{ name: pdfName, bytes: pdf }])); check(f, { name: pdfName, bytes: pdf }, 'pdfbrick'); }
       else if (PICTURE.test(f.name)) { markUnsaved(await openFiles([{ name: pdfName, bytes: await picturesToPdf([f]) }])); }
       else await openFiles([f]);
       if (controller.list().length > before) converted++;
@@ -994,4 +998,10 @@ export async function fromExplorer(mode: 'open' | 'combine' | 'convert' | 'studi
   }
   /* the files that opened, not the ones that failed (each of those has its own message) */
   if (converted) toast(tn(converted, 'Converted {n} file. Each opened as a PDF; save with Ctrl+S.', 'Converted {n} files. Each opened as a PDF; save with Ctrl+S.'));
+  /* the check: shown at once when something needs a look, else a button on a short line */
+  const got = (await Promise.all(checks)).filter((r): r is import('../inspect/receipt').Receipt => !!r);
+  if (!got.length) return;
+  const [{ needsLook }, { showReceipts }] = await Promise.all([import('../inspect/receipt'), import('../inspect/receipt-view')]);
+  if (got.some(needsLook)) showReceipts(got);
+  else toast(t('Checked: every word and number of the original is in the PDF.'), 'ok', { label: t('Receipt'), run: () => showReceipts(got) });
 }

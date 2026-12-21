@@ -9988,5 +9988,139 @@
   "Sources changed since the last fuse": "শেষ ফিউজের পর উৎস বদলেছে",
   "The fused values may be out of date. Rebuild everything reads them again; nothing changes until you approve it.": "ফিউজ করা মান পুরোনো হতে পারে। সব আবার তৈরি করলে আবার পড়া হয়; আপনি অনুমোদন না দেওয়া পর্যন্ত কিছু বদলায় না।",
   "closed or removed": "বন্ধ বা সরানো",
-  "Already sources of {book}.": "এগুলো আগে থেকেই {book}-এর উৎস।"
+  "Already sources of {book}.": "এগুলো আগে থেকেই {book}-এর উৎস।",
+  "Fix the sender": "প্রেরক ঠিক করুন",
+  "Go back to what PDFBrick read": "PDFBrick যা পড়েছিল সেটিতে ফিরুন",
+  "PDFBrick reads the sender of {name} again.": "PDFBrick আবার {name}-এর প্রেরক পড়বে।",
+  "Saved. Files that name {who} will use it.": "সংরক্ষিত। যে ফাইলে {who} আছে সেগুলো এটি ব্যবহার করবে।",
+  "Saved: {name} has no sender.": "সংরক্ষিত: {name}-এর কোনো প্রেরক নেই।",
+  "Sender": "প্রেরক",
+  "Who is {name} from?": "{name} কার কাছ থেকে?",
+  "set by you": "আপনি ঠিক করেছেন",
+  "Other files that name this sender, or were read the same wrong way, will use it too.": "যে ফাইলে এই প্রেরকের নাম আছে, বা একইভাবে ভুল পড়া হয়েছিল, সেগুলোও এটি ব্যবহার করবে।",
+  "Checked: every word and number of the original is in the PDF.": "যাচাই হয়েছে: মূল ফাইলের প্রতিটি শব্দ ও সংখ্যা PDF-এ আছে।",
+  "Conversion check": "রূপান্তর যাচাই",
+  "Conversion check: {from} → {to}": "রূপান্তর যাচাই: {from} → {to}",
+  "Could not copy.": "কপি করা যায়নি।",
+  "Every font is in the PDF.": "সব ফন্ট PDF-এ আছে।",
+  "Laid out by Microsoft Office or LibreOffice": "Microsoft Office বা LibreOffice সাজিয়েছে",
+  "Laid out by PDFBrick": "PDFBrick সাজিয়েছে",
+  "Not checked:": "যাচাই হয়নি:",
+  "The PDF was read back and its words and numbers set against the original.": "PDF আবার পড়ে এর শব্দ ও সংখ্যা মূলের সঙ্গে মেলানো হয়েছে।",
+  "The original has no words to look for.": "মূলে খোঁজার মতো কোনো শব্দ নেই।",
+  "The {n} number in the original is in the PDF.|All {n} numbers in the original are in the PDF.": {
+    "one": "মূলের সংখ্যাটি PDF-এ আছে।",
+    "other": "মূলের সব {n}টি সংখ্যা PDF-এ আছে।"
+  },
+  "fonts": "ফন্ট",
+  "how the pages look (layout, colours, spacing)": "পাতাগুলো দেখতে কেমন (বিন্যাস, রং, ফাঁক)",
+  "links": "লিংক",
+  "pictures and charts": "ছবি ও চার্ট",
+  "the shape of tables": "টেবিলের গঠন",
+  "{n} font is not in the PDF: another PC may show other letters.|{n} fonts are not in the PDF: another PC may show other letters.": {
+    "one": "{n}টি ফন্ট PDF-এ নেই: অন্য পিসিতে অক্ষর অন্যরকম দেখাতে পারে।",
+    "other": "{n}টি ফন্ট PDF-এ নেই: অন্য পিসিতে অক্ষর অন্যরকম দেখাতে পারে।"
+  },
+  "{n} number from the original is not in the PDF.|{n} numbers from the original are not in the PDF.": {
+    "one": "মূলের {n}টি সংখ্যা PDF-এ নেই।",
+    "other": "মূলের {n}টি সংখ্যা PDF-এ নেই।"
+  },
+  "{n} of {pages} pages has no words (blank, or only a picture).|{n} of {pages} pages have no words (blank, or only pictures).": {
+    "one": "{pages}টি পাতার {n}টিতে কোনো শব্দ নেই (ফাঁকা, বা শুধু ছবি)।",
+    "other": "{pages}টি পাতার {n}টিতে কোনো শব্দ নেই (ফাঁকা, বা শুধু ছবি)।"
+  },
+  "{n} page, each with words.|{n} pages, each with words.": {
+    "one": "{n}টি পাতা, তাতে শব্দ আছে।",
+    "other": "{n}টি পাতা, প্রতিটিতে শব্দ আছে।"
+  },
+  "{share} of the words are in the PDF.": "{share} শব্দ PDF-এ আছে।",
+  "{share} of the words are in the PDF; {n} are not.": "{share} শব্দ PDF-এ আছে; {n}টি নেই।",
+  "No files in the folders searched.": "খোঁজা ফোল্ডারে কোনো ফাইল নেই।",
+  "Not searched: {list}.": "খোঁজা হয়নি: {list}।",
+  "Searched the {n} file in your folders.|Searched all {n} files in your folders.": {
+    "one": "আপনার ফোল্ডারের {n}টি ফাইল খোঁজা হয়েছে।",
+    "other": "আপনার ফোল্ডারের সব {n}টি ফাইল খোঁজা হয়েছে।"
+  },
+  "Searched {n} of {all} files.": "{all}টির মধ্যে {n}টি ফাইল খোঁজা হয়েছে।",
+  "{n} file is in folders Ask leaves out.|{n} files are in folders Ask leaves out.": {
+    "one": "{n}টি ফাইল এমন ফোল্ডারে আছে যা Ask বাদ রাখে।",
+    "other": "{n}টি ফাইল এমন ফোল্ডারে আছে যা Ask বাদ রাখে।",
+    "many": "{n}টি ফাইল এমন ফোল্ডারে আছে যা Ask বাদ রাখে।"
+  },
+  "{n} locked with a password|{n} locked with a password": {
+    "one": "{n}টি পাসওয়ার্ডে লক করা",
+    "other": "{n}টি পাসওয়ার্ডে লক করা",
+    "many": "{n}টি পাসওয়ার্ডে লক করা"
+  },
+  "{n} not read yet|{n} not read yet": {
+    "one": "{n}টি এখনো পড়া হয়নি",
+    "other": "{n}টি এখনো পড়া হয়নি",
+    "many": "{n}টি এখনো পড়া হয়নি"
+  },
+  "{n} only in the cloud|{n} only in the cloud": {
+    "one": "{n}টি শুধু ক্লাউডে",
+    "other": "{n}টি শুধু ক্লাউডে",
+    "many": "{n}টি শুধু ক্লাউডে"
+  },
+  "{n} scan has no words to search (Make searchable (OCR) reads it).|{n} scans have no words to search (Make searchable (OCR) reads them).": {
+    "one": "{n}টি স্ক্যানে খোঁজার মতো শব্দ নেই (খোঁজার উপযোগী করুন (OCR) এগুলো পড়ে)।",
+    "other": "{n}টি স্ক্যানে খোঁজার মতো শব্দ নেই (খোঁজার উপযোগী করুন (OCR) এগুলো পড়ে)।",
+    "many": "{n}টি স্ক্যানে খোঁজার মতো শব্দ নেই (খোঁজার উপযোগী করুন (OCR) এগুলো পড়ে)।"
+  },
+  "{n} too slow to read|{n} too slow to read": {
+    "one": "{n}টি পড়তে খুব ধীর",
+    "other": "{n}টি পড়তে খুব ধীর",
+    "many": "{n}টি পড়তে খুব ধীর"
+  },
+  "Not done": "হয়নি",
+  "Nothing to do": "কিছু করার নেই",
+  "Size: {a} in, {b} out": "আকার: {a} ঢুকেছে, {b} বেরিয়েছে",
+  "{a} → {b}": "{a} → {b}",
+  "{n} done|{n} done": {
+    "one": "{n}টি হয়েছে",
+    "many": "{n}টি হয়েছে",
+    "other": "{n}টি হয়েছে"
+  },
+  "{n} file in|{n} files in": {
+    "one": "{n}টি ফাইল ঢুকেছে",
+    "many": "{n}টি ফাইল ঢুকেছে",
+    "other": "{n}টি ফাইল ঢুকেছে"
+  },
+  "{n} not done|{n} not done": {
+    "one": "{n}টি হয়নি",
+    "many": "{n}টি হয়নি",
+    "other": "{n}টি হয়নি"
+  },
+  "{n} with nothing to do|{n} with nothing to do": {
+    "one": "{n}টিতে কিছু করার নেই",
+    "many": "{n}টিতে কিছু করার নেই",
+    "other": "{n}টিতে কিছু করার নেই"
+  },
+  "Before PDFBrick saves over this file, it keeps the version that was there. Put one back, or open it to look.": "এই ফাইলের ওপর সংরক্ষণের আগে PDFBrick আগের সংস্করণটি রেখে দেয়। একটি ফিরিয়ে আনুন, বা খুলে দেখুন।",
+  "Kept copies": "রাখা কপি",
+  "Put back": "ফিরিয়ে আনুন",
+  "Put back the version of {name} kept on {date}? The version there now is kept too, so this can be taken back.": "{date}-এ রাখা {name}-এর সংস্করণটি ফিরিয়ে আনবেন? এখনকার সংস্করণটিও রাখা হবে, তাই এটি ফেরানো যাবে।",
+  "{name} is back as it was on {date}.": "{name} আবার {date}-এর মতো হয়েছে।",
+  "{n} kept copy|{n} kept copies": {
+    "one": "{n}টি রাখা কপি",
+    "other": "{n}টি রাখা কপি"
+  },
+  "Chart to table": "চার্ট থেকে টেবিল",
+  "Estimated from the drawing on page {page}: each value may be off by about {within}. Check the ones that matter against the source.": "পাতা {page}-এর আঁকা থেকে আন্দাজ করা: প্রতিটি মান প্রায় {within} পর্যন্ত ভুল হতে পারে। জরুরি মানগুলো মূল উৎসের সঙ্গে মিলিয়ে নিন।",
+  "Item {n}": "আইটেম {n}",
+  "No bar or line chart drawn as shapes was found on this page. A chart that is a picture (a scan, a screenshot) cannot be read.": "এই পাতায় আকার দিয়ে আঁকা কোনো বার বা লাইন চার্ট পাওয়া যায়নি। ছবি হিসেবে থাকা চার্ট (স্ক্যান, স্ক্রিনশট) পড়া যায় না।",
+  "No numbers were found on the value axis of the chart on page {page}: each value is its share of the tallest, in %.": "পাতা {page}-এর চার্টের মানের অক্ষে কোনো সংখ্যা পাওয়া যায়নি: প্রতিটি মান সবচেয়ে উঁচুটির তুলনায় %-এ।",
+  "The chart is drawn inside a reused part of the page, which this tool does not read yet.": "চার্টটি পাতার একটি পুনর্ব্যবহৃত অংশের ভেতরে আঁকা, যা এই টুল এখনো পড়ে না।",
+  "The value axis is not on a straight scale (a log scale, say), so the values cannot be read.": "মানের অক্ষটি সরল স্কেলে নয় (যেমন লগ স্কেল), তাই মানগুলো পড়া যায় না।",
+  "Read the numbers of a bar or line chart on the page in view, as a table to copy or save as CSV. Values are estimates from the drawing.": "দেখানো পাতার বার বা লাইন চার্টের সংখ্যাগুলো টেবিল হিসেবে পড়ে, কপি করতে বা CSV হিসেবে রাখতে। মানগুলো আঁকা থেকে আন্দাজ করা।",
+  "Experimental: tried on charts drawn as shapes; look the table over before you use it.": "পরীক্ষামূলক: আকার দিয়ে আঁকা চার্টে চেষ্টা করা হয়েছে; ব্যবহারের আগে টেবিলটি দেখে নিন।",
+  "No legend was found, so the series are numbered: check which colour is which.": "কোনো লেজেন্ড পাওয়া যায়নি, তাই সিরিজগুলো নম্বর দেওয়া: কোন রং কোনটি তা মিলিয়ে নিন।",
+  "Some categories had no name under them: check that each row is the bar you expect.": "কিছু বিভাগের নিচে কোনো নাম ছিল না: প্রতিটি সারি প্রত্যাশিত বারটিই কিনা দেখে নিন।",
+  "There seems to be more than one chart on this page, so none is read: their bars would be mixed.": "এই পাতায় একাধিক চার্ট আছে বলে মনে হচ্ছে, তাই কোনোটিই পড়া হয়নি: সেগুলোর বার মিশে যেত।",
+  "This looks like a stacked chart, which this tool does not read yet: its parts cannot be told apart reliably.": "এটি একটি স্ট্যাক করা চার্ট মনে হচ্ছে, যা এই টুল এখনো পড়ে না: এর অংশগুলো নির্ভরযোগ্যভাবে আলাদা করা যায় না।",
+  "This page has too many shapes to be a chart (a drawing or a map), so it is not read.": "এই পাতায় চার্ট হওয়ার তুলনায় অনেক বেশি আকার আছে (একটি নকশা বা মানচিত্র), তাই এটি পড়া হয়নি।",
+  "{n} number in the PDF is not in the original.|{n} numbers in the PDF are not in the original.": {
+    "one": "PDF-এর {n}টি সংখ্যা মূলে নেই।",
+    "other": "PDF-এর {n}টি সংখ্যা মূলে নেই।"
+  }
 }

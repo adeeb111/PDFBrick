@@ -80,7 +80,7 @@ fn remember_contents(p: &Path, tok: String, hash: u64) {
     m.entry((real, tok)).and_modify(|h| if *h != hash { *h = UNSURE }).or_insert(hash);
 }
 /// The hash of a file's bytes, read a megabyte at a time.
-fn hash_file(p: &Path) -> std::io::Result<u64> {
+pub(crate) fn hash_file(p: &Path) -> std::io::Result<u64> {
     use std::{hash::Hasher, io::Read};
     let (mut f, mut buf, mut h) = (std::fs::File::open(p)?, vec![0u8; 1 << 20], std::collections::hash_map::DefaultHasher::new());
     loop {
@@ -1353,6 +1353,8 @@ pub async fn save_to(request: Request<'_>) -> Result<String, String> {
             return Err(CHANGED.into());
         }
         if let Some(word) = previous { keep_previous(&target, &word)?; }
+        /* the version on disk is kept in PDFBrick's own folder first, so this save can be taken back (kept.rs) */
+        crate::kept::keep(&target);
         let known = seen.or_else(|| was.map(|w| token(Some(w)))).filter(|_| !force).map(|t| Known::of(&target, t));
         write_over(&target, &bytes, known.as_ref())?;
         Ok(token(written(&target, &bytes)))

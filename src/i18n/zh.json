@@ -9363,5 +9363,111 @@
   "Sources changed since the last fuse": "上次融合后来源已更改",
   "The fused values may be out of date. Rebuild everything reads them again; nothing changes until you approve it.": "融合的值可能已过时。“全部重建”会重新读取；在你批准之前不会更改任何内容。",
   "closed or removed": "已关闭或移除",
-  "Already sources of {book}.": "已是 {book} 的来源。"
+  "Already sources of {book}.": "已是 {book} 的来源。",
+  "Fix the sender": "更正发件方",
+  "Go back to what PDFBrick read": "恢复为 PDFBrick 读取的内容",
+  "PDFBrick reads the sender of {name} again.": "PDFBrick 将重新读取 {name} 的发件方。",
+  "Saved. Files that name {who} will use it.": "已保存。提到 {who} 的文件都会使用它。",
+  "Saved: {name} has no sender.": "已保存：{name} 没有发件方。",
+  "Sender": "发件方",
+  "Who is {name} from?": "{name} 来自谁？",
+  "set by you": "由您设置",
+  "Other files that name this sender, or were read the same wrong way, will use it too.": "提到此发件方或以同样方式读错的其他文件也会使用它。",
+  "Checked: every word and number of the original is in the PDF.": "已检查：原文件的每个词和数字都在 PDF 中。",
+  "Conversion check": "转换检查",
+  "Conversion check: {from} → {to}": "转换检查：{from} → {to}",
+  "Could not copy.": "无法复制。",
+  "Every font is in the PDF.": "所有字体都在 PDF 中。",
+  "Laid out by Microsoft Office or LibreOffice": "由 Microsoft Office 或 LibreOffice 排版",
+  "Laid out by PDFBrick": "由 PDFBrick 排版",
+  "Not checked:": "未检查：",
+  "The PDF was read back and its words and numbers set against the original.": "已重新读取 PDF，并将其中的词和数字与原文件对照。",
+  "The original has no words to look for.": "原文件中没有可查找的词。",
+  "The {n} number in the original is in the PDF.|All {n} numbers in the original are in the PDF.": {
+    "other": "原文件中的 {n} 个数字都在 PDF 中。"
+  },
+  "fonts": "字体",
+  "how the pages look (layout, colours, spacing)": "页面外观（版式、颜色、间距）",
+  "links": "链接",
+  "pictures and charts": "图片和图表",
+  "the shape of tables": "表格结构",
+  "{n} font is not in the PDF: another PC may show other letters.|{n} fonts are not in the PDF: another PC may show other letters.": {
+    "other": "有 {n} 种字体不在 PDF 中：其他电脑可能显示不同的字形。"
+  },
+  "{n} number from the original is not in the PDF.|{n} numbers from the original are not in the PDF.": {
+    "other": "原文件中有 {n} 个数字不在 PDF 中。"
+  },
+  "{n} of {pages} pages has no words (blank, or only a picture).|{n} of {pages} pages have no words (blank, or only pictures).": {
+    "other": "{pages} 页中有 {n} 页没有文字（空白，或只有图片）。"
+  },
+  "{n} page, each with words.|{n} pages, each with words.": {
+    "other": "共 {n} 页，每页都有文字。"
+  },
+  "{share} of the words are in the PDF.": "{share} 的词在 PDF 中。",
+  "{share} of the words are in the PDF; {n} are not.": "{share} 的词在 PDF 中；有 {n} 个不在。",
+  "No files in the folders searched.": "所搜索的文件夹中没有文件。",
+  "Not searched: {list}.": "未搜索：{list}。",
+  "Searched the {n} file in your folders.|Searched all {n} files in your folders.": {
+    "other": "已搜索您文件夹中的全部 {n} 个文件。"
+  },
+  "Searched {n} of {all} files.": "已搜索 {all} 个文件中的 {n} 个。",
+  "{n} file is in folders Ask leaves out.|{n} files are in folders Ask leaves out.": {
+    "other": "有 {n} 个文件在 Ask 不搜索的文件夹中。"
+  },
+  "{n} locked with a password|{n} locked with a password": {
+    "other": "{n} 个有密码保护"
+  },
+  "{n} not read yet|{n} not read yet": {
+    "other": "{n} 个尚未读取"
+  },
+  "{n} only in the cloud|{n} only in the cloud": {
+    "other": "{n} 个仅在云端"
+  },
+  "{n} scan has no words to search (Make searchable (OCR) reads it).|{n} scans have no words to search (Make searchable (OCR) reads them).": {
+    "other": "有 {n} 份扫描件没有可搜索的文字（转为可搜索（OCR）可读取）。"
+  },
+  "{n} too slow to read|{n} too slow to read": {
+    "other": "{n} 个读取太慢"
+  },
+  "Not done": "未完成",
+  "Nothing to do": "无需处理",
+  "Size: {a} in, {b} out": "大小：输入 {a}，输出 {b}",
+  "{a} → {b}": "{a} → {b}",
+  "{n} done|{n} done": {
+    "other": "完成 {n} 个"
+  },
+  "{n} file in|{n} files in": {
+    "other": "输入 {n} 个文件"
+  },
+  "{n} not done|{n} not done": {
+    "other": "未完成 {n} 个"
+  },
+  "{n} with nothing to do|{n} with nothing to do": {
+    "other": "{n} 个无需处理"
+  },
+  "Before PDFBrick saves over this file, it keeps the version that was there. Put one back, or open it to look.": "PDFBrick 在覆盖保存此文件之前，会保留原来的版本。可以放回某个版本，或打开查看。",
+  "Kept copies": "保留的副本",
+  "Put back": "放回",
+  "Put back the version of {name} kept on {date}? The version there now is kept too, so this can be taken back.": "放回 {date} 保留的 {name} 版本？当前版本也会被保留，因此可以撤回。",
+  "{name} is back as it was on {date}.": "{name} 已恢复为 {date} 时的样子。",
+  "{n} kept copy|{n} kept copies": {
+    "other": "{n} 个保留的副本"
+  },
+  "Chart to table": "图表转表格",
+  "Estimated from the drawing on page {page}: each value may be off by about {within}. Check the ones that matter against the source.": "根据第 {page} 页的图形估算：每个数值可能相差约 {within}。重要的数值请与原始来源核对。",
+  "Item {n}": "项 {n}",
+  "No bar or line chart drawn as shapes was found on this page. A chart that is a picture (a scan, a screenshot) cannot be read.": "此页上未找到以图形绘制的柱形图或折线图。图片形式的图表（扫描件、截图）无法读取。",
+  "No numbers were found on the value axis of the chart on page {page}: each value is its share of the tallest, in %.": "第 {page} 页图表的数值轴上没有找到数字：每个数值是其占最高值的百分比。",
+  "The chart is drawn inside a reused part of the page, which this tool does not read yet.": "该图表绘制在页面的复用部分中，此工具暂不能读取。",
+  "The value axis is not on a straight scale (a log scale, say), so the values cannot be read.": "数值轴不是线性刻度（例如对数刻度），因此无法读取数值。",
+  "Read the numbers of a bar or line chart on the page in view, as a table to copy or save as CSV. Values are estimates from the drawing.": "读取当前页面上柱形图或折线图的数字，生成可复制或保存为 CSV 的表格。数值是根据图形估算的。",
+  "Experimental: tried on charts drawn as shapes; look the table over before you use it.": "实验性：已在以图形绘制的图表上试用；使用前请检查表格。",
+  "No legend was found, so the series are numbered: check which colour is which.": "未找到图例，因此系列以编号表示：请核对各颜色对应哪个系列。",
+  "Some categories had no name under them: check that each row is the bar you expect.": "有些类别下方没有名称：请核对每一行是否是您预期的柱。",
+  "There seems to be more than one chart on this page, so none is read: their bars would be mixed.": "此页似乎有不止一个图表，因此都不读取：它们的柱会混在一起。",
+  "This looks like a stacked chart, which this tool does not read yet: its parts cannot be told apart reliably.": "这看起来是堆积图，此工具暂不能读取：无法可靠地区分其各部分。",
+  "This page has too many shapes to be a chart (a drawing or a map), so it is not read.": "此页的图形太多，不像图表（而是图纸或地图），因此不读取。",
+  "{n} number in the PDF is not in the original.|{n} numbers in the PDF are not in the original.": {
+    "other": "PDF 中有 {n} 个数字不在原文件中。"
+  }
 }
