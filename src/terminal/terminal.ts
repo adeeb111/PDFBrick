@@ -354,6 +354,20 @@ inWindow('seddoc', '', '', async (a, io) => {
 registerToolCommands(def, name => name in app, fileNames, () => state.activeDoc);
 registerAppCommands(inWindow, active);
 registerFileCommands(def);
+/* (two tools by the names people use for them: Annotate's highlight of words, and Fill forms from a spreadsheet) */
+def('highlight', 'highlight FILE --text WORDS | --pattern email|phone|… [--color yellow|green|pink|blue] [--note TEXT] [--pages 1-3] [-o WHERE]', 'Highlights every place the words (or a pattern) are on the pages: real highlight annotations every PDF reader shows (Annotate, without its window).', (a, io, sh) => app.run.cmd(['annotate', ...a], io, sh));
+def('fill', 'fill FORM.pdf --data SHEET.xlsx|csv [--map field=column …] [--one-per-row] [--lock] [-o WHERE]', 'Fills a form for every row of a sheet (Fill forms from a spreadsheet): columns named as the fields fill them, --map field=column for the others; one PDF with every row, or one a row; says which fields and columns did not match.', (a, io, sh) => {
+  const out: string[] = [], maps: string[] = [];
+  let each = false;
+  for (let i = 0; i < a.length; i++) {
+    const m = /^--(data|map)(?:=(.*))?$/.exec(a[i]);
+    if (m) { const v = m[2] ?? a[++i] ?? ''; if (m[1] === 'data') out.push('--with', v); else maps.push(v); continue; }
+    if (a[i] === '--one-per-row') { each = true; continue; }
+    out.push(a[i]);
+  }
+  if (!out.includes('--with')) throw new ShError('name the sheet: fill FORM.pdf --data rows.csv');
+  return app.run.cmd(['fill-many', ...out, `--out=${each ? 'each' : 'one'}`, ...(maps.length ? [`--map=${maps.join(',')}`] : [])], io, sh);
+});
 inWindow('record', 'record start NAME | record stop', 'Keeps the commands that match what you do in tool windows; record stop saves them as ~/NAME.sh (run it again with: sh ~/NAME.sh).', async (a, io, sh) => {
   if (a[0] === 'start') {
     const name = (a[1] ?? 'recording').replace(/\.sh$/, '');
@@ -396,7 +410,8 @@ const ICON = {
 
 export function toggleTerminal(force?: boolean) {
   const open = force ?? !panel;
-  if (!open) { panel?.remove(); panel = null; panes.length = 0; document.querySelector('.app')?.classList.remove('term-right'); document.querySelector('[data-act="terminal"]')?.setAttribute('aria-pressed', 'false'); return; }
+  /* (a pane closed stops its jobs) */
+  if (!open) { for (const p of panes) p.sh.stopJobs(); panel?.remove(); panel = null; panes.length = 0; document.querySelector('.app')?.classList.remove('term-right'); document.querySelector('[data-act="terminal"]')?.setAttribute('aria-pressed', 'false'); return; }
   if (!panel) {
     panel = document.createElement('section');
     panel.className = 'terminal'; panel.setAttribute('aria-label', t('Terminal'));
@@ -443,7 +458,7 @@ function wirePanel(p: HTMLElement) {
     const b = (e.target as HTMLElement).closest<HTMLElement>('[data-term]')?.dataset.term;
     if (b === 'close') toggleTerminal(false);
     if (b === 'dock') { layout.dock = layout.dock === 'right' ? 'bottom' : 'right'; saveLayout(); place(); paintHead(); panes[0]?.input.focus(); }
-    if (b === 'split') { if (panes.length > 1) { const x = panes.pop()!; x.el.remove(); } else addPane(); layout.split = panes.length > 1; saveLayout(); paintHead(); panes.at(-1)?.input.focus(); }
+    if (b === 'split') { if (panes.length > 1) { const x = panes.pop()!; x.sh.stopJobs(); x.el.remove(); } else addPane(); layout.split = panes.length > 1; saveLayout(); paintHead(); panes.at(-1)?.input.focus(); }
   });
   // drag the edge to resize; arrows on the focused edge do it from the keyboard
   const grip = p.querySelector<HTMLElement>('.term-grip')!;
@@ -657,7 +672,7 @@ export async function runLine(line: string): Promise<{ code: number; out: string
  *  an agent's investigate, plan with. */
 export interface CatalogEntry { name: string; group?: string; what: string; inputs?: { name: string; type: 'text' | 'number' | 'bool' | 'file' | 'files' | 'folder' | 'choice'; required?: boolean; positional?: boolean; choices?: string[]; what?: string }[]; needs: 'look' | 'traffic' | 'act'; time_s?: number; outputs?: string[]; related?: string[] }
 /* the Terminal's own commands that are features (not the text tools, not the editor's keys), and what each needs */
-const FEATURES: Record<string, 'look' | 'act'> = { info: 'look', pages: 'look', text: 'look', compare: 'look', versions: 'look', check: 'look', search: 'look', status: 'look', ask: 'look', preflight: 'look', fonts: 'look', size: 'look', detective: 'look', order: 'act', open: 'look', go: 'look', inspect: 'look', draw: 'look', studio: 'look', new: 'act', present: 'look', index: 'act', config: 'act', save: 'act', undo: 'act', redo: 'act' };
+const FEATURES: Record<string, 'look' | 'act'> = { highlight: 'act', fill: 'act', info: 'look', pages: 'look', text: 'look', compare: 'look', versions: 'look', check: 'look', search: 'look', status: 'look', ask: 'look', preflight: 'look', fonts: 'look', size: 'look', detective: 'look', order: 'act', open: 'look', go: 'look', inspect: 'look', draw: 'look', studio: 'look', new: 'act', present: 'look', index: 'act', config: 'act', save: 'act', undo: 'act', redo: 'act' };
 /** A usage line read as inputs: --name value (a choice when it lists a|b), --flag (bool), FILE / FILES… / words. */
 function inputsOf(usage: string): NonNullable<CatalogEntry['inputs']> {
   const out: NonNullable<CatalogEntry['inputs']> = [], words = usage.split(/\s+/).slice(1);

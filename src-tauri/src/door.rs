@@ -176,6 +176,8 @@ async fn agent<S: tokio::io::AsyncRead + tokio::io::AsyncWrite + Unpin + Send + 
     }
     agents().as_mut().map(|m| m.remove(&id));
     writer.abort();
+    // (the page stops the agent's jobs and forgets its session)
+    let _ = app.emit_to("main", "door:gone", json!({ "agent": id }));
 }
 
 /// Opens the door's pipe in the running app (main.rs setup): it waits for relays for as long as the app runs.

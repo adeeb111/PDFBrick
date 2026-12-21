@@ -178,7 +178,9 @@ Web archives (.wacz, .warc) open the same way.
 ## Terminal
 
 Ctrl+` opens a small shell. Most tools are commands, with their settings as flags (the ones you work in a window,
-such as Redact, Sign and Crop, say so); pipes and grep work. In Windows, `pdfbrick.exe run TOOL in.pdf` runs a tool
+such as Sign and Organize, say so): `redact a.pdf --text 7731`, `crop a.pdf --box 10,10,180,250`, `highlight a.pdf
+--text total`, `fill form.pdf --data rows.csv`. Pipes and grep work, and a long run ended by `&` is a job (`jobs`,
+`wait %1`). In Windows, `pdfbrick.exe run TOOL in.pdf` runs a tool
 with no window.
 
 ## On a phone

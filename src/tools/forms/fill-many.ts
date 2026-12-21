@@ -23,29 +23,47 @@ export async function run(ctx: ToolContext) {
   const { head, rows } = await readRows(file);
   if (!rows.length) { ctx.toast(t('{name} has no rows under its column names.', { name: file.name }), 'bad'); return; }
   const names = fields.map(f => f.name), lower = new Map(names.map(n => [n.toLowerCase(), n]));
-  const cols = head.map(h => lower.get(h.trim().toLowerCase()));
+  let cols = head.map(h => lower.get(h.trim().toLowerCase()));
   const matched = cols.filter(Boolean).length;
-  if (!matched) { ctx.toast(t('None of the columns in {name} match a field name. Field names here: {fields}.', { name: file.name, fields: `${names.slice(0, 8).join(', ')}${names.length > 8 ? '…' : ''}` }), 'bad'); return; }
+  /* (with no window the columns may be matched by --map after the settings) */
+  if (!matched && !ctx.unattended) { ctx.toast(t('None of the columns in {name} match a field name. Field names here: {fields}.', { name: file.name, fields: `${names.slice(0, 8).join(', ')}${names.length > 8 ? '…' : ''}` }), 'bad'); return; }
   const formulas = Object.fromEntries(Object.entries(rules).filter(([, r]) => r.calc).map(([n, r]) => [n, r.calc!]));
   const MAX = 2000, use = rows.slice(0, MAX);
   // each row's answers, worked out and checked before anything is made
-  const prepared = use.map(r => {
+  const prepare = () => use.map(r => {
     const a: Record<string, string> = {};
     cols.forEach((n, i) => { if (n) a[n] = r[i] ?? ''; });
     const v = E.calculate(formulas, a).values;
     const problems = names.map(n => [n, M.check(rules[n], v[n] ?? '')] as const).filter(([, p]) => p);
     return { v, problems };
   });
-  const badRows = prepared.map((p, i) => ({ i, p: p.problems })).filter(x => x.p.length);
+  let prepared = prepare();
+  let badRows = prepared.map((p, i) => ({ i, p: p.problems })).filter(x => x.p.length);
   const nameCol = head.findIndex(Boolean);
   const v = await ctx.form(t('Fill the form {n} times', { n: use.length }), [
     { k: 'note', text: `${tn(matched, '{n} column of {name} match fields.', '{n} columns of {name} match fields.', { name: file.name })}${head.length - matched ? ` ${t('{n} do not and are ignored.', { n: head.length - matched })}` : ''}${rows.length > MAX ? ` ${t('Only the first {n} rows are used.', { n: MAX })}` : ''}` },
-    ...(badRows.length ? [{ k: 'note' as const, text: tn(badRows.length, '{n} row has an answer that does not fit: {rows}', '{n} rows have an answer that does not fit: {rows}', { rows: `${badRows.slice(0, 4).map(b => t('row {n} ({field}: {why})', { n: b.i + 2, field: b.p[0][0], why: String(b.p[0][1]) })).join('; ')}${badRows.length > 4 ? '…' : ''}` }) }, { k: 'select' as const, id: 'bad', label: 'Those rows', value: 'make', options: [['make', 'Fill them anyway'], ['skip', 'Leave them out']] as [string, string][] }] : []),
+    ...(badRows.length ? [{ k: 'note' as const, text: tn(badRows.length, '{n} row has an answer that does not fit: {rows}', '{n} rows have an answer that does not fit: {rows}', { rows: `${badRows.slice(0, 4).map(b => t('row {n} ({field}: {why})', { n: b.i + 2, field: b.p[0][0], why: String(b.p[0][1]) })).join('; ')}${badRows.length > 4 ? '…' : ''}` }) }] : []),
+    ...(badRows.length || ctx.unattended ? [{ k: 'select' as const, id: 'bad', label: 'Those rows', value: 'make', options: [['make', 'Fill them anyway'], ['skip', 'Leave them out']] as [string, string][] }] : []),
     { k: 'select', id: 'out', label: 'Make', value: 'each', options: [['each', 'One PDF per row (in a zip)'], ['one', 'One PDF with every row']] },
     { k: 'check', id: 'lock', label: 'Lock the answers (flatten the fields)', value: false },
+    ...(ctx.unattended ? [{ k: 'text' as const, id: 'map', label: 'Fields to columns: field=column, field=column', value: '' }] : []),
     { k: 'select', id: 'name', label: 'Name each file by', value: head[nameCol] ?? '', options: [['', 'Row number'], ...head.filter(Boolean).map(h => [h, h] as [string, string])] },
   ], 'Fill forms');
   if (!v) return;
+  /* (field=column pairs: a column whose name is not the field's; a name not there is said, nothing is guessed) */
+  if (String(v.map ?? '').trim()) {
+    const byCol = new Map(head.map((h, i) => [h.trim().toLowerCase(), i]));
+    for (const pair of String(v.map).split(/[,;]+/).map(x => x.trim()).filter(Boolean)) {
+      const [f, c] = pair.split('=').map(x => x?.trim() ?? ''), field = lower.get(f.toLowerCase()), at = byCol.get(c.toLowerCase());
+      if (!field || at === undefined) { ctx.toast(!field ? t('{name} is not a field of this form. Field names here: {fields}.', { name: f, fields: names.slice(0, 12).join(', ') }) : t('{name} is not a column of the sheet. Columns: {cols}.', { name: c, cols: head.filter(Boolean).join(', ') }), 'bad'); return; }
+      cols = cols.map(x => (x === field ? undefined : x)); cols[at] = field;
+    }
+    prepared = prepare(); badRows = prepared.map((p, i) => ({ i, p: p.problems })).filter(x => x.p.length);
+  }
+  if (!cols.some(Boolean)) { ctx.toast(t('None of the columns in {name} match a field name. Field names here: {fields}.', { name: file.name, fields: `${names.slice(0, 8).join(', ')}${names.length > 8 ? '…' : ''}` }), 'bad'); return; }
+  /* (what did not match, said: fields no column fills, columns no field takes) */
+  const noCol = names.filter(n => !cols.includes(n)), noField = head.filter((h, i) => h.trim() && !cols[i]);
+  if (ctx.unattended && (noCol.length || noField.length)) ctx.toast([noCol.length ? t('Fields no column fills: {list}.', { list: noCol.join(', ') }) : '', noField.length ? t('Columns no field takes: {list}.', { list: noField.join(', ') }) : ''].filter(Boolean).join(' '));
   const skip = new Set(v.bad === 'skip' ? badRows.map(b => b.i) : []);
   const files: { name: string; bytes: Uint8Array }[] = [], used = new Map<string, number>(), nameAt = v.name ? head.indexOf(String(v.name)) : -1;
   ctx.toast(t('Filling {n} forms…', { n: use.length - skip.size }));

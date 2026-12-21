@@ -13,11 +13,11 @@ export const secret = (k: string) => /pass|pw$|^user$|^owner$|secret|pin|key/i.t
 
 export interface DoorCtx { level(): 'off' | 'look' | 'act'; allow(said: string): Promise<boolean> }
 
-const SHELL_ABOUT = 'PDFBrick\'s built-in Linux-like shell (not Windows, not a real Linux): starts no programs, writes only in the agents\' folders. /mnt/NAME is each folder agents may use (a full path to one, as list_files gives, is read as /mnt too; quote it). ~ is this session\'s own scratch folder; cwd, variables and functions stay between calls. Text tools: ls cd pwd cat head tail grep sed awk cut sort uniq wc find xargs tr tee diff jq and more; sh language: pipes, ; && ||, > >>, $( ), $(( )), if, for, while, case, functions. PDF work: tools <word> lists the tools (and what each needs), TOOL --help its settings, then TOOL FILES [--setting value] [-o /mnt/NAME/new.pdf]; info, pages, text FILE --pages 2-5, check, flow. A PDF reads as its text (cat, grep, wc). help and man CMD explain any command. A line that writes a file in the folders waits for the person\'s yes (in Look it is refused, nothing written); results are always new files, never over one.';
+const SHELL_ABOUT = 'PDFBrick\'s built-in Linux-like shell (not Windows, not a real Linux): starts no programs, writes only in the agents\' folders. /mnt/NAME is each folder agents may use (a full path to one, as list_files gives, is read as /mnt too; quote it). ~ is this session\'s own scratch folder; cwd, variables and functions stay between calls. Text tools: ls cd pwd cat head tail grep sed awk cut sort uniq wc find xargs tr tee diff jq and more; sh language: pipes, ; && ||, > >>, $( ), $(( )), if, for, while, case, functions; a long run ended by & is a job (its id in jobs): jobs --json and wait %n in later calls. PDF work: tools <word> lists the tools (and what each needs), TOOL --help its settings, then TOOL FILES [--setting value] [-o /mnt/NAME/new.pdf]; info, pages, text FILE --pages 2-5, check, flow. A PDF reads as its text (cat, grep, wc). help and man CMD explain any command. A line that writes a file in the folders waits for the person\'s yes (in Look it is refused, nothing written); results are always new files, never over one.';
 
 /** A Terminal run said for the agent: what it printed, and what was written or held back. */
 function said(r: Ran, extra = ''): { text: string; ok: boolean; data: Record<string, unknown> } {
-  const data: Record<string, unknown> = { exit: r.exit, out: r.out, cwd: r.cwd, truncated: r.truncated, ...(r.data !== undefined ? { data: r.data } : {}) };
+  const data: Record<string, unknown> = { exit: r.exit, out: r.out, cwd: r.cwd, truncated: r.truncated, ...(r.data !== undefined ? { data: r.data } : {}), ...(r.jobs ? { jobs: r.jobs } : {}) };
   return { text: `${r.out}${r.truncated ? '\n[… cut: the output was longer than one answer holds]' : ''}${extra}`, ok: r.exit === 0, data };
 }
 
@@ -47,7 +47,7 @@ export function agentTools(s: AgentSession, ctx: DoorCtx): DoorTool[] {
   const shell: DoorTool = {
     name: 'shell', title: "PDFBrick's shell", needs: 'look', description: SHELL_ABOUT,
     input: { type: 'object', properties: { command: { type: 'string', description: 'A line or a script (several lines), as typed in a shell' }, timeout_s: { type: 'integer', minimum: 1, maximum: 900, description: 'Most seconds it may run (120 unless said)' } }, required: ['command'], additionalProperties: false },
-    output: { type: 'object', properties: { exit: { type: 'integer' }, out: { type: 'string' }, cwd: { type: 'string' }, truncated: { type: 'boolean' }, data: {}, wrote: { type: 'array', items: { type: 'string' } }, held: { type: 'array', items: { type: 'string' } } }, required: ['exit', 'out', 'cwd', 'truncated'] },
+    output: { type: 'object', properties: { exit: { type: 'integer' }, out: { type: 'string' }, cwd: { type: 'string' }, truncated: { type: 'boolean' }, data: {}, wrote: { type: 'array', items: { type: 'string' } }, held: { type: 'array', items: { type: 'string' } }, jobs: { type: 'array', items: { type: 'object', properties: { job: { type: 'string' }, line: { type: 'string' } } } } }, required: ['exit', 'out', 'cwd', 'truncated'] },
     describe: a => `Run in PDFBrick's shell: ${String(a.command ?? '').replace(/(--[\w-]*(?:pass|pw|secret|pin|key)[\w-]*[= ])\S+/gi, '$1•••')}`,
     run: async (a, signal) => {
       const command = String(a.command ?? '');

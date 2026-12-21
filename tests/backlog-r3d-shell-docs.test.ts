@@ -28,7 +28,7 @@ describe('the how-to and the facts', () => {
   it('say that window tools are not commands, naming ones that really are window tools (H6-2)', () => {
     expect(howTo).not.toContain('Every tool is a command');
     expect(howTo).toContain('Most tools are commands');
-    for (const id of ['sign', 'crop']) expect(INTERACTIVE.has(id)).toBe(true);
+    for (const id of ['sign', 'organize']) expect(INTERACTIVE.has(id)).toBe(true);
   });
 
   it('do not promise every Kindle book, and Known limits names the packing that is refused (H6-6)', () => {

@@ -29,7 +29,10 @@ export async function removeDoorFolder(folder: string): Promise<string[]> { retu
 
 /** Each agent's door and its own Terminal session (cwd, variables, ~), by the relay's number for it. */
 const doors = new Map<number, Promise<Door>>();
-async function make(): Promise<Door> {
+/** Each agent's Terminal session, to stop its jobs when the agent leaves. */
+const sessions = new Map<number, { close(): void }>();
+const forget = (agent: number) => { sessions.get(agent)?.close(); sessions.delete(agent); doors.delete(agent); };
+async function make(agent: number): Promise<Door> {
   const [{ createDoor }, { invoke }, T, { AgentSession }] = await Promise.all([import('mindbot/door'), core(), import('./door-tools'), import('../terminal/agent')]);
   /* (the agent's Terminal reads and writes files only through door.rs, inside the folders chosen for agents) */
   const session = new AgentSession({
@@ -37,6 +40,7 @@ async function make(): Promise<Door> {
     read: async path => new Uint8Array(await invoke<ArrayBuffer>('door_read', { path })),
     write: (folder, name, bytes) => invoke<string>('door_write', bytes, { headers: { 'x-folder': encodeURIComponent(folder), 'x-name': encodeURIComponent(name) } }),
   }, folders);
+  sessions.set(agent, session);
   const tools: DoorTool[] = T.agentTools(session, { level: () => mode, allow: said => allow(said) });
   /* (the lines the person said yes to, for the planner's acts: each written once, then forgotten) */
   const yes = new Set<string>();
@@ -61,11 +65,13 @@ export async function startDoor() {
   await doorState().catch(() => undefined);
   /* (open to agents: the folders they are answered from are brought up to date, a folder never read is read now) */
   if (mode !== 'off') void import('../agent/learner').then(m => m.checkFiles()).catch(() => undefined);
+  /* (an agent that left: its jobs are stopped, its session forgotten) */
+  await listen<{ agent: number }>('door:gone', e => forget(e.payload.agent));
   await listen<{ agent: number; line: string }>('door:in', async e => {
     /* (the level is read again for each line: a change in Settings takes effect at once) */
     await doorState().catch(() => { mode = 'off'; });
     let door = doors.get(e.payload.agent);
-    if (!door) { door = make(); doors.set(e.payload.agent, door); for (const k of [...doors.keys()].slice(0, Math.max(0, doors.size - 8))) doors.delete(k); }
+    if (!door) { door = make(e.payload.agent); doors.set(e.payload.agent, door); for (const k of [...doors.keys()].slice(0, Math.max(0, doors.size - 8))) forget(k); }
     const out = await door.then(d => d.handle(e.payload.line), err => JSON.stringify({ jsonrpc: '2.0', id: null, error: { code: -32603, message: String(err) } }));
     if (out) await invoke('door_out', { agent: e.payload.agent, line: out }).catch(() => undefined);
   });

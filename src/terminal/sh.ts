@@ -137,6 +137,7 @@ type Node =
   | { k: 'pipe'; parts: Node[]; not: boolean }
   | { k: 'and'; a: Node; b: Node } | { k: 'or'; a: Node; b: Node }
   | { k: 'list'; items: Node[] }
+  | { k: 'bg'; body: Node }
   | { k: 'if'; arms: { cond: Node; body: Node }[]; else?: Node; redirs: Redir[] }
   | { k: 'for'; v: string; items: string[] | null; body: Node; redirs: Redir[] }
   | { k: 'while'; cond: Node; body: Node; until: boolean; redirs: Redir[] }
@@ -157,9 +158,11 @@ export function parse(src: string): Node {
   const list = (stop: string[]): Node => {
     const items: Node[] = [];
     for (;;) {
-      while (isOp('\n') || isOp(';') || isOp('&')) i++;
+      while (isOp('\n') || isOp(';')) i++;
       if (!peek() || (peek()!.t === 'w' && stop.includes(peek()!.v)) || isOp(')') || isOp(';;')) break;
-      items.push(andOr());
+      const item = andOr();
+      /* (a line ended by & runs as a job, beside what follows) */
+      if (isOp('&')) { i++; items.push({ k: 'bg', body: item }); } else items.push(item);
     }
     return items.length === 1 ? items[0] : { k: 'list', items };
   };
@@ -288,6 +291,24 @@ export const LIMITS = { steps: 200_000, output: 4_000_000, time: 60_000 };
 /** Text past LIMITS.output anywhere: a pipe, a $( ), a variable or a word. */
 const TOO_BIG = 'stopped: more than 4 MB of text (output, a pipe, $( ) or a variable)';
 type Builtin = (a: string[], io: Io, sh: Shell) => Promise<number> | number;
+/** A job started with &: its line, how it is, its exit code and its output (kept, at most JOB_OUT). */
+export interface Job { id: number; line: string; state: 'running' | 'done' | 'stopped'; code: number | null; out: string; started: number; shell: Shell; done: Promise<number> }
+const MAX_JOBS = 4, JOB_OUT = 200_000, JOB_MS = 15 * 60_000;
+/** A part of a line as words again, for jobs to show (near enough: quotes are not put back). */
+function said(n: Node): string {
+  switch (n.k) {
+    case 'cmd': return [...n.assigns, ...n.words].join(' ');
+    case 'pipe': return `${n.not ? '! ' : ''}${n.parts.map(said).join(' | ')}`;
+    case 'and': return `${said(n.a)} && ${said(n.b)}`;
+    case 'or': return `${said(n.a)} || ${said(n.b)}`;
+    case 'list': return n.items.map(said).join('; ');
+    case 'bg': return `${said(n.body)} &`;
+    case 'for': return `for ${n.v} in …; do ${said(n.body)}; done`;
+    case 'while': return `${n.until ? 'until' : 'while'} ${said(n.cond)}; do …; done`;
+    case 'group': return n.sub ? `( ${said(n.body)} )` : `{ ${said(n.body)}; }`;
+    default: return n.k;
+  }
+}
 
 export class Shell {
   vars = new Map<string, string>([['HOME', '/home'], ['PATH', '/bin'], ['SHELL', '/bin/sh'], ['USER', 'you'], ['PS1', '$ ']]);
@@ -317,7 +338,7 @@ export class Shell {
   constructor(public fs: Vfs, public app: Record<string, { cmd: AppCmd; help: string; usage: string }> = {}) {}
 
   /** Runs a line (or a script). Output goes to io; returns the exit code. */
-  async run(src: string, io: Io): Promise<number> {
+  async run(src: string | Node, io: Io): Promise<number> {
     // a script run from a script (source, sh) shares the line's step, time and output budget: resetting it there let
     // a file that sources itself run forever
     const top = this.depth === 0;
@@ -326,7 +347,7 @@ export class Shell {
     const guarded: Io = top ? { stdin: io.stdin, feed: io.feed ?? (io.stdin !== null ? { rest: io.stdin } : undefined), out: s => this.emit(s, io.out), err: s => this.emit(s, io.err), piped: io.piped } : io;
     if (top) this.errOut = guarded.err;
     this.depth++;
-    try { this.last = await this.exec(parse(src), guarded); }
+    try { this.last = await this.exec(typeof src === 'string' ? parse(src) : src, guarded); }
     catch (e) {
       if (e instanceof Exit) { this.last = e.code; if (top) this.exited = true; return e.code; }
       if (e instanceof Flow) {
@@ -385,6 +406,7 @@ export class Shell {
         return n.not ? (r === 0 ? 1 : 0) : r;
       }
       case 'func': this.funcs.set(n.name, n.body); return 0;
+      case 'bg': return this.startJob(n.body, io);
       case 'group': return this.withRedirs(n.redirs, io, async io2 => {
         if (!n.sub) return this.exec(n.body, io2);
         const saved = this.keep();
@@ -458,7 +480,7 @@ export class Shell {
       if (r.op === '>' || r.op === '>>') out = sink; else if (r.op === '&>') out = err = sink; else err = sink;
     }
     let code = 1;
-    try { code = await fn({ stdin, out, err, feed }); }
+    try { code = await fn({ stdin, out, err, feed, piped: out !== io.out ? true : io.piped }); }
     finally {
       for (const f of files) if (!(await this.fs.write(f.path, f.buf.join(''), f.append))) { io.err(`${f.path}: not written: ${this.fs.whyNot?.(f.path) ?? (f.path.startsWith('/home') ? 'no such folder, or ~ is full' : 'read-only here (write to ~, your own folder)')}\n`); code = 1; }
     }
@@ -671,8 +693,36 @@ export class Shell {
     return buf.replace(/\n+$/, '');
   }
   /** What a subshell may change and must give back: variables, functions, aliases, exports and folders. */
+  /** Jobs started with &: each in a shell of its own (a copy of this one's variables, functions and folder, as a
+   *  subshell), its output kept for jobs, wait and fg. At most MAX_JOBS run at once. */
+  jobs: Job[] = [];
+  private nextJob = 1;
+  private startJob(body: Node, io: Io): number {
+    if (this.jobs.filter(j => j.state === 'running').length >= MAX_JOBS) throw new ShError(`at most ${MAX_JOBS} jobs run at once (jobs lists them, wait waits for them)`);
+    const child = new Shell(this.fs, this.app);
+    const k = this.keep();
+    child.restore({ vars: k.vars, funcs: k.funcs, aliases: k.aliases, exported: k.exported, cwd: k.cwd, oldpwd: k.oldpwd });
+    child.places = this.places; child.about = this.about; child.limitMs = JOB_MS; child.history = this.history;
+    const job: Job = { id: this.nextJob++, line: said(body), state: 'running', code: null, out: '', started: Date.now(), shell: child, done: Promise.resolve(0) };
+    const add = (t: string) => { if (job.out.length < JOB_OUT) job.out += t.slice(0, JOB_OUT - job.out.length); };
+    job.done = child.run(body, { stdin: null, out: add, err: add }).then(c => { job.code = c; job.state = child.stop ? 'stopped' : 'done'; return c; }, e => { add(`${(e as Error).message}\n`); job.code = 1; job.state = 'done'; return 1; });
+    this.jobs.push(job);
+    /* (finished jobs past the newest 20 are forgotten) */
+    const old = this.jobs.filter(j => j.state !== 'running'); if (old.length > 20) this.jobs = this.jobs.filter(j => j.state === 'running' || old.slice(-20).includes(j));
+    io.err(`[${job.id}] ${job.line}\n`);
+    this.vars.set('!', String(job.id));
+    return 0;
+  }
+  /** The job named %n (or the newest when none is named). */
+  job(spec?: string): Job | undefined {
+    if (!spec || spec === '%%' || spec === '%+') return this.jobs[this.jobs.length - 1];
+    const n = Number(spec.replace(/^%/, ''));
+    return this.jobs.find(j => j.id === n);
+  }
+  /** Stops every job (a shell closed: the agent left, the pane closed). */
+  stopJobs() { for (const j of this.jobs) if (j.state === 'running') j.shell.stop = true; }
   private keep() { return { vars: new Map(this.vars), funcs: new Map(this.funcs), aliases: new Map(this.aliases), exported: new Set(this.exported), cwd: this.cwd, oldpwd: this.oldpwd }; }
-  private restore(k: ReturnType<Shell['keep']>) { this.vars = k.vars; this.funcs = k.funcs; this.aliases = k.aliases; this.exported = k.exported; this.cwd = k.cwd; this.oldpwd = k.oldpwd; }
+  restore(k: ReturnType<Shell['keep']>) { this.vars = k.vars; this.funcs = k.funcs; this.aliases = k.aliases; this.exported = k.exported; this.cwd = k.cwd; this.oldpwd = k.oldpwd; }
 
   // ---------------------------------------------------------------- arithmetic
   async arith(src: string): Promise<number> {
