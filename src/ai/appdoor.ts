@@ -1,8 +1,8 @@
-// AppDoor's door (appdoor_door.rs) as PDFBrick opens it: what agents may do is the Terminal's own catalog (no second
-// list), one ability a command; a call is run as the Terminal line it is, by MindBot's door in the page (door.ts, its
-// `shell` tool, with its folders and its yes). The shell itself is never an ability: AppDoor refuses shells, and a
-// remote agent gets only the commands. Off, Look and Act (Settings, Agentic AI) set the door for agents on this PC;
-// remote agents have a switch of their own, off until the person turns it on.
+// AppDoor's door (appdoor_door.rs) for remote agents, as PDFBrick opens it: what they may do is the Terminal's own
+// catalog (no second list), one ability a command, and never the shell (AppDoor refuses shells). A call is run as the
+// Terminal line it is, by MindBot's door in the page (door.ts, its `shell` tool, with its folders and its yes). Agents on
+// this PC keep MindBot's door through `pdfbrick mcp` (door.rs). Off, Look and Act (Settings, Agentic AI) bound what
+// remote agents may do too; remote agents have a switch of their own, off until the person turns it on.
 import type { DoorMode } from './door';
 
 type Entry = Awaited<ReturnType<typeof import('../terminal/terminal').shellCatalog>>[number];
@@ -37,29 +37,14 @@ export function abilitiesOf(catalog: Entry[], version: string): Record<string, u
   return { schema_version: '1.0.0', app_id: 'pdfbrick', app_version: version, capabilities };
 }
 
-/** The Terminal line for a call: the command, its positional inputs in order, then each setting as --name value. */
-/* (MindBot's investigate.ts has the same builder, commandLine; it is not one of the package's entries yet) */
-export function lineOf(c: Entry, args: Record<string, unknown>): string {
-  const q = (v: unknown) => { const s = String(v); return /^[\w./:\\-]+$/.test(s) ? s : `'${s.replace(/'/g, `'\\''`)}'`; };
-  const parts = [c.name];
-  for (const i of c.inputs ?? []) {
-    const v = args[i.name];
-    if (v === undefined || v === null || v === '') continue;
-    const vs = Array.isArray(v) ? v : [v];
-    if (i.positional) parts.push(...vs.map(q));
-    else if (i.type === 'bool') { if (v === true) parts.push(`--${i.name}`); }
-    else parts.push(`--${i.name}`, ...vs.map(q));
-  }
-  return parts.join(' ');
-}
-
 /** Off, Look and Act as the door's settings for agents on this PC. Remote agents keep their own switch. */
 export const settingsFor = (m: DoorMode) => m === 'off' ? { on: false } : { on: true, max_level: m === 'act' ? 'P2' : 'P0', personal: true, groups: { '*': true }, tools: { '*': 'searchable' } };
 
 let catalog: Entry[] = [];
 /** Opens the door once with the catalog, and runs each call through MindBot's door. */
-export async function startAppDoor(mode: DoorMode, door: () => Promise<{ handle(line: string): Promise<string | null> }>) {
-  const [{ invoke }, { listen }, T] = await Promise.all([import('@tauri-apps/api/core'), import('@tauri-apps/api/event'), import('../terminal/terminal')]);
+export async function startAppDoor(mode: DoorMode, agentLine: (line: string) => Promise<string | null>) {
+  const [{ invoke }, { listen }, T, { commandLine }] = await Promise.all([import('@tauri-apps/api/core'), import('@tauri-apps/api/event'), import('../terminal/terminal'), import('mindbot/door')]);
+  const lineOf = (c: Entry, args: Record<string, unknown>) => commandLine(c as Parameters<typeof commandLine>[0], Object.fromEntries(Object.entries(args).filter(([, v]) => v !== null && v !== undefined).map(([k, v]) => [k, Array.isArray(v) ? v.map(String) : String(v)])));
   catalog = await T.shellCatalog({ window: false });
   await invoke('appdoor_open', { manifest: JSON.stringify(abilitiesOf(catalog, __APP_VERSION__)) });
   await invoke('appdoor_set', { change: settingsFor(mode) });
@@ -71,7 +56,7 @@ export async function startAppDoor(mode: DoorMode, door: () => Promise<{ handle(
     /* (a dry run or a check: the line it would run, nothing run) */
     if (e.payload.preview || e.payload.checking) return answer(true, { would_run: lineOf(c, args) });
     try {
-      const out = await (await door()).handle(JSON.stringify({ jsonrpc: '2.0', id: n, method: 'tools/call', params: { name: 'shell', arguments: { command: lineOf(c, args) } } }));
+      const out = await agentLine(JSON.stringify({ jsonrpc: '2.0', id: n, method: 'tools/call', params: { name: 'shell', arguments: { command: lineOf(c, args) } } }));
       const r = out ? JSON.parse(out) as { result?: { isError?: boolean; content?: { text?: string }[]; structuredContent?: unknown }; error?: { message: string } } : null;
       if (!r || r.error) return answer(false, r?.error?.message ?? 'no answer');
       const text = (r.result?.content ?? []).map(x => x.text ?? '').join('\n');

@@ -1,7 +1,8 @@
-// AppDoor's door for PDFBrick (vendor/appdoor-native): the pipe, the switches, the approvals, the limits and the record
-// of what agents did, for agents on this PC and, when the person turns it on, remote ones. What PDFBrick can do comes
-// from the page: the Terminal's catalog as abilities (ai/appdoor.ts), and each call is run by MindBot's door in the page
-// as the Terminal line it is. `pdfbrick --mcp` (main.rs) is what an agent starts; it passes messages to this door.
+// AppDoor's door for PDFBrick (vendor/appdoor-native), for remote agents: its pipe, its switch (off until the person
+// turns it on), approvals, limits and the record of what they did. What they may do is the Terminal's catalog as
+// abilities, never the shell (ai/appdoor.ts); each call is run by MindBot's door in the page as the Terminal line it
+// is. `pdfbrick --mcp --remote` (main.rs) passes a remote controller's messages here; agents on this PC keep
+// `pdfbrick mcp`, the relay to MindBot's door (door.rs).
 use serde_json::{json, Value};
 use std::collections::HashMap;
 use std::sync::{mpsc, Mutex, OnceLock};

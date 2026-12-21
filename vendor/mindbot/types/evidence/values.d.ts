@@ -21,3 +21,6 @@ export declare function answers(want: Want, unit: string | undefined, said: stri
 /** Whether a line holds a value of the kind asked (or the words that give a place or a reason). */
 export declare function holdsKind(want: Want, unit: string | undefined): (text: string) => boolean;
 export declare const KIND_SAID: Partial<Record<Want, string>>;
+/** A row's own amount: "Labour hours 3 $65.00 $195.00" is $195.00, its last money value, when a count times an
+ *  earlier money value gives it (the row's quantity and rate). Undefined for a line that is no such row. */
+export declare function rowAmount(vs: Val[]): Val | undefined;

@@ -64,7 +64,7 @@ it('Act: a tool runs with its files held, the yes names them; Not now writes not
   const asked = say(7, 'tools/call', { name: 'run_tool', arguments: { tool: 'compress', files: ['C:\\Users\\me\\Documents\\bill.pdf'] } });
   await new Promise(r => setTimeout(r, 30));
   const bar = document.querySelector('.doorask')!;
-  expect(bar.textContent).toMatch(/An AI agent asks PDFBrick to run compress: bill\.pdf[\s\S]*It writes bill \(2\)\.pdf\./);
+  expect(bar.textContent).toMatch(/An AI agent asks PDFBrick to run compress: bill\.pdf[\s\S]*It writes bill \(2\)\.pdf/);
   bar.querySelector<HTMLButtonElement>('[data-no]')!.click();
   expect((await asked).result.content[0].text).toMatch(/did not allow/);
   expect(committed).toBe(0);

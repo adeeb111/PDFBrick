@@ -49,3 +49,5 @@ export declare const USE_TOTAL: RegExp;
 /** The kind of record a question names ("the invoice", "my receipts"), and the kinds (book/events.ts docOf) it means. */
 export declare const KIND_ASKED: RegExp;
 export declare const KIND_MEANS: Record<string, string[]>;
+/** The price of one asked, not a line's amount: "each", "per hour", "the rate", "unit price", "hourly". */
+export declare const ONE_PRICE_ASKED: RegExp;

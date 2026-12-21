@@ -694,13 +694,25 @@ function inputsOf(usage: string): NonNullable<CatalogEntry['inputs']> {
 }
 /** The shell's features as data, one list for Ask and the agents: every tool (toolCatalog, with its settings) and the
  *  Terminal's own feature commands. `window`: the person's Terminal (with its window commands); else an agent's. */
-export async function shellCatalog(o: { window: boolean }): Promise<CatalogEntry[]> {
+export function shellCatalog(o: { window: boolean }): Promise<CatalogEntry[]> {
+  const k = o.window ? 1 : 0, was = catalogs[k];
+  if (was && Date.now() - was.at < 10 * 60_000) return was.list;
+  const list = makeCatalog(o);
+  catalogs[k] = { at: Date.now(), list };
+  /* (a failure is not kept: the next ask tries again, and this one hears the error) */
+  list.catch(() => { if (catalogs[k]?.list === list) catalogs[k] = null; });
+  return list;
+}
+/** Made once and kept for 10 minutes for each kind (each tool's settings are read by starting it: too slow for every
+ *  question or call). */
+const catalogs: ({ at: number; list: Promise<CatalogEntry[]> } | null)[] = [null, null];
+async function makeCatalog(o: { window: boolean }): Promise<CatalogEntry[]> {
   const { toolCatalog } = await import('./toolcmds'), choices = o.window ? await configChoices() : {};
   const tools = (await toolCatalog()) as { id: string; label: string; group?: string; what?: string; needs: string; output?: string[]; settings: { flag: string; label: string; kind: string; choices?: { value: string }[] }[] }[];
   const out: CatalogEntry[] = [];
   for (const x of tools) {
     if (x.needs === 'window' && !o.window) continue;
-    out.push({ name: x.id, group: x.group, what: `${x.label}: ${x.what ?? ''}`.trim(), needs: x.needs === 'look' ? 'look' : 'act', outputs: x.output,
+    out.push({ name: x.id, group: x.group, what: `${x.label}: ${x.what ?? ''}`.trim(), needs: x.needs === 'act' ? 'act' : 'look', outputs: x.output,
       inputs: [{ name: 'files', type: 'files', positional: true, required: true }, ...x.settings.map(s => ({ name: s.flag.replace(/^--/, ''), what: s.label, ...(s.choices?.length ? { type: 'choice' as const, choices: s.choices.map(c => c.value).filter(Boolean) } : { type: s.kind === 'check' ? 'bool' as const : s.kind === 'number' ? 'number' as const : 'text' as const }) }))] });
   }
   for (const [name, needs] of Object.entries(FEATURES)) {
