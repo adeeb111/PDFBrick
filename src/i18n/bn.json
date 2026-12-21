@@ -9942,5 +9942,14 @@
   "Sources changed since the last fuse": "শেষ ফিউজের পর উৎস বদলেছে",
   "The fused values may be out of date. Rebuild everything reads them again; nothing changes until you approve it.": "ফিউজ করা মান পুরোনো হতে পারে। সব আবার তৈরি করলে আবার পড়া হয়; আপনি অনুমোদন না দেওয়া পর্যন্ত কিছু বদলায় না।",
   "closed or removed": "বন্ধ বা সরানো",
-  "Already sources of {book}.": "এগুলো আগে থেকেই {book}-এর উৎস।"
+  "Already sources of {book}.": "এগুলো আগে থেকেই {book}-এর উৎস।",
+  "Fix the sender": "প্রেরক ঠিক করুন",
+  "Go back to what PDFBrick read": "PDFBrick যা পড়েছিল সেটিতে ফিরুন",
+  "PDFBrick reads the sender of {name} again.": "PDFBrick আবার {name}-এর প্রেরক পড়বে।",
+  "Saved. Files that name {who} will use it.": "সংরক্ষিত। যে ফাইলে {who} আছে সেগুলো এটি ব্যবহার করবে।",
+  "Saved: {name} has no sender.": "সংরক্ষিত: {name}-এর কোনো প্রেরক নেই।",
+  "Sender": "প্রেরক",
+  "Who is {name} from?": "{name} কার কাছ থেকে?",
+  "set by you": "আপনি ঠিক করেছেন",
+  "Other files that name this sender, or were read the same wrong way, will use it too.": "যে ফাইলে এই প্রেরকের নাম আছে, বা একইভাবে ভুল পড়া হয়েছিল, সেগুলোও এটি ব্যবহার করবে।"
 }

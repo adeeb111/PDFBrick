@@ -12434,5 +12434,14 @@
   "Sources changed since the last fuse": "مصادر تغيّرت منذ آخر دمج",
   "The fused values may be out of date. Rebuild everything reads them again; nothing changes until you approve it.": "قد تكون القيم المدمجة قديمة. إعادة بناء الكل تقرؤها من جديد، ولا يتغيّر شيء حتى توافق.",
   "closed or removed": "مُغلق أو محذوف",
-  "Already sources of {book}.": "هي مصادر لـ {book} بالفعل."
+  "Already sources of {book}.": "هي مصادر لـ {book} بالفعل.",
+  "Fix the sender": "تصحيح المرسِل",
+  "Go back to what PDFBrick read": "الرجوع إلى ما قرأه PDFBrick",
+  "PDFBrick reads the sender of {name} again.": "يقرأ PDFBrick مرسِل {name} من جديد.",
+  "Saved. Files that name {who} will use it.": "تم الحفظ. ستستخدمه الملفات التي تذكر {who}.",
+  "Saved: {name} has no sender.": "تم الحفظ: لا مرسِل لـ {name}.",
+  "Sender": "المرسِل",
+  "Who is {name} from?": "ممن جاء {name}؟",
+  "set by you": "حدّدته أنت",
+  "Other files that name this sender, or were read the same wrong way, will use it too.": "ستستخدمه أيضًا الملفات الأخرى التي تذكر هذا المرسِل أو التي قُرئت بالخطأ نفسه."
 }

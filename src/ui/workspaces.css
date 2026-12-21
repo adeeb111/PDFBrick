@@ -3029,6 +3029,8 @@ img.devico, img.myic { object-fit: contain; }
 .yfinfo { width: min(520px, 100% - 32px); }
 .yfinfo h2 { margin: 0; overflow-wrap: anywhere; }
 .yfinfo h3 { margin: 14px 0 4px; font-size: 12px; font-weight: 600; color: var(--muted); }
+.yfinfo .yffrom { display: flex; align-items: center; gap: 6px; }
+:root:not([data-touch="true"]) .yfinfo .yffrom .iconbtn { width: 26px; height: 26px; }
 .yfpath { margin: 2px 0 8px; overflow-wrap: anywhere; }
 .yflinks { display: flex; flex-wrap: wrap; gap: 4px 14px; margin: 0; }
 .yflinks .lnk, .yfsaved .lnk { display: inline; width: auto; height: auto; padding: 2px 0; color: var(--accent-text); }

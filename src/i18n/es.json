@@ -10565,5 +10565,14 @@
   "Sources changed since the last fuse": "Fuentes cambiadas desde la última fusión",
   "The fused values may be out of date. Rebuild everything reads them again; nothing changes until you approve it.": "Los valores fusionados pueden estar desactualizados. Reconstruir todo los vuelve a leer; nada cambia hasta que lo apruebes.",
   "closed or removed": "cerrado o quitado",
-  "Already sources of {book}.": "Ya son fuentes de {book}."
+  "Already sources of {book}.": "Ya son fuentes de {book}.",
+  "Fix the sender": "Corregir el remitente",
+  "Go back to what PDFBrick read": "Volver a lo que leyó PDFBrick",
+  "PDFBrick reads the sender of {name} again.": "PDFBrick vuelve a leer el remitente de {name}.",
+  "Saved. Files that name {who} will use it.": "Guardado. Los archivos que nombren a {who} lo usarán.",
+  "Saved: {name} has no sender.": "Guardado: {name} no tiene remitente.",
+  "Sender": "Remitente",
+  "Who is {name} from?": "¿De quién es {name}?",
+  "set by you": "puesto por usted",
+  "Other files that name this sender, or were read the same wrong way, will use it too.": "Los demás archivos que nombren a este remitente, o que se leyeron mal de la misma forma, también lo usarán."
 }

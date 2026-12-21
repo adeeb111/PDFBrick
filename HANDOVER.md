@@ -34,8 +34,13 @@ Last rewritten 20 December 2026. The only handover and the only list of what is 
   An answer saved in a notebook page keeps one; the page says when a source changed or went ("Ask again", "Mark
   checked"). Fusion keeps one per fuse (this session only: open documents' ids last while PDFBrick is open) and its tab
   lists the sources changed since. Seen working in a browser for the notebook; the Fusion tab was not seen, only tested.
-- Found, not fixed: the sorter reads a sender from the first line, often with the line after it ("Nokia Canada Inc.
-  Employment Agreement", "Dated 2024-01-02"); lineage copes (`partyMatch`), but Your files shows those names.
+- **Sender corrections (21 December):** Details ▸ pencil by "From" sets who
+  a file is from. Kept in the sorter's learned store (`sort.ts` `fixSender`): this file's fix, the wrong read (without
+  its numbers, so one fix covers every bill of that layout), and the name as a known sender, so files that name it near
+  their top get it. "Go back to what PDFBrick read" undoes it; a rename keeps it. Seen working in a browser (two bills
+  fixed by one). Date and total corrections not built yet. Tests: `tests/sort-senders.test.ts`.
+- Found, not fixed: the sorter still reads a sender from the first line, often with the line after it; the corrections
+  above fix it per layout once the person corrects one file.
 - Found, not fixed (shared Ask code): `stem()` in `src/search/terms.ts` leaves words of 4 letters alone, so "end" never
   finds "ends" (also fee/fees, day/days).
 - 1.2.1 can be released only after the Windows checks.
