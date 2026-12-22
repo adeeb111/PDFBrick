@@ -7533,7 +7533,6 @@
   "{name}: a link to somewhere else, so it is left where it is",
   "{name}: changed since the dry run; checked again: {result}",
   "{name}: click any text to change it; paste a picture onto a photo spot.",
-  "{name}: could not be read: {why}",
   "{name}: damaged, or not really an Office file (its list of parts cannot be read)",
   "{name}: it opens in PDF readers, but PDFBrick cannot edit it.",
   "{name}: larger than {mb}, the limit",

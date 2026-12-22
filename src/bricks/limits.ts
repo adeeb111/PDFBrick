@@ -70,6 +70,9 @@ export function unpackedSize(b: Uint8Array): number {
 }
 
 const mb = (n: number) => `${Math.round(n / 1024 / 1024)} MB`;
+/** A problem without the file's name in front: what lists it names the file beside it, and two files with the same
+ *  problem are then one reason, not two. */
+export const unnamed = (name: string, why: string) => (why.startsWith(name) ? why.slice(name.length).replace(/^\s*[:：]\s*/, '') : why);
 /** Why this file is over a limit, or ''. Reads it only where its contents decide (`b`: its bytes, when they are here). */
 export async function limitProblem(it: Item, b?: Uint8Array): Promise<string> {
   const big = t('{name}: larger than {mb}, the limit', { name: it.name, mb: mb(LIMITS.fileBytes) });

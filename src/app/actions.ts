@@ -1006,5 +1006,6 @@ export async function fromExplorer(mode: 'open' | 'combine' | 'convert' | 'studi
   if (!got.length) return;
   const [{ needsLook }, { showReceipts }] = await Promise.all([import('../inspect/receipt'), import('../inspect/receipt-view')]);
   if (got.some(needsLook)) showReceipts(got);
-  else toast(t('Checked: every word and number of the original is in the PDF.'), 'ok', { label: t('Receipt'), run: () => showReceipts(got) });
+  /* (said only when it is so: every file was checked and not one word is missing) */
+  else toast(got.length === checks.length && got.every(r => r.checks.every(c => c.every !== false)) ? t('Checked: every word and number of the original is in the PDF.') : t('Conversion check'), 'ok', { label: t('Receipt'), run: () => showReceipts(got) });
 }
