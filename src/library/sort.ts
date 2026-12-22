@@ -258,6 +258,8 @@ const NOT_A_NAME = new Set('invoice receipt statement page date total subtotal g
 const TITLE = /\b(agreement|lease|contract|report|statement|abstract|curriculum|vitae|manual|guide|letter|form|application|policy|invoice|receipt|contrat|rapport|contrato|informe)\b/i;
 const COMPANY = /\b(Ltd|Limited|Inc|Incorporated|Corp|Corporation|LLC|LLP|GmbH|AG|plc|PLC|Co|Company|Group|Pvt|Services|Associates|Partners|S\.?A|S\.?L|B\.?V|N\.?V|SARL|SAS|Srl|S\.?p\.?A)\b\.?/;
 const LEGAL = /^(Ltd|Limited|Inc|Incorporated|Corp|Corporation|LLC|LLP|GmbH|plc|PLC|Pvt|SARL|SAS|Srl|S\.p\.A|B\.V|N\.V)\.?,?$/;
+/* the words of a street, after its number ("45 Queen Street") or right behind it ("12 rue de la Paix") */
+const STREET = /(?<!\p{L})(?:streets?|st|roads?|rd|avenue|ave|av|boulevard|blvd|bd|lane|ln|drive|dr|way|court|ct|place|pl|square|sq|crescent|cres|terrace|parkway|pkwy|highway|hwy|broadway|quay|rue|chemin|allée|route|calle|avenida|plaza|via|rua)(?!\p{L})/iu;
 /** A name read at a place in the text: its words up to the line's end, without lowercase words at the end ("Acme for the
  *  period" is Acme) or a document word after it ("ACME Supplies Inc. Invoice 0412" is ACME Supplies Inc.). */
 function nameAt(s: string, at: number): string | undefined {
@@ -269,7 +271,9 @@ function nameAt(s: string, at: number): string | undefined {
   const legal = words.findIndex((w, i) => i > 0 && LEGAL.test(w) && !LEGAL.test(words[i + 1] ?? ''));
   if (legal > 0) words.length = legal + 1;
   const goesOn = /^[ \t]+\p{L}/u.test(s.slice(at + m[0].length, at + m[0].length + 8)) && words.length === m[0].split(/[ \t]+/).length;
-  const house = words.findIndex((w, i) => i > 0 && /^\d[\d-]*[A-Za-z]?,?$/.test(w) && (/^\p{L}/u.test(words[i + 1] ?? '') || (i === words.length - 1 && goesOn)));
+  /* (a short number may be the name's own, "Forever 21 Inc.", "Pier 1 Imports": it is a house's only with a street after it) */
+  const street = (w: string) => /\d{3}/.test(w) || STREET.test(s.slice(at + m[0].indexOf(` ${w}`) + w.length + 1).split(/[\n\r]|[ \t]\d/)[0].trim().split(/[ \t]+/).slice(0, 4).join(' '));
+  const house = legal > 0 ? -1 : words.findIndex((w, i) => i > 0 && /^\d[\d-]*[A-Za-z]?,?$/.test(w) && street(w) && (/^\p{L}/u.test(words[i + 1] ?? '') || (i === words.length - 1 && goesOn)));
   if (house > 0) words.length = house;
   while (words.length > 1 && (/^\p{Ll}/u.test(words.at(-1)!) || /^(&|and|of|und|et|y)$/i.test(words.at(-1)!))) words.pop();
   const name = words.join(' ').replace(/[,;:]+$/, '').trim();
