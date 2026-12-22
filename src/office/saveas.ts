@@ -256,7 +256,7 @@ export async function saveBack(id: string): Promise<boolean> {
   if (!o) return false;
   if (!(await canSaveBack(id))) return false;
   if (o.kind === 'docx') await layOutFirst(id);
-  const version = drawings.version(id), rev = controller.current(id);
+  const version = drawings.version(id), rev = controller.current(id), turn = nextTurn();
   let bytes: Uint8Array, notes: string[] = [];
   /* (a file PDFBrick could not write back is said, never left to fail without a word) */
   try {
@@ -266,7 +266,7 @@ export async function saveBack(id: string): Promise<boolean> {
       const pg = (await import('../app/progress')).progress(t('Saving {name}…', { name: o.shown }), false);
       try { ({ bytes, notes } = await pptBytes(id)); } finally { pg.done(); }
     }
-    if (!(await saveOffice(o, bytes, docLosses(id), (await import('./origin')).packageOf(id)))) return false;
+    if (!(await saveOffice(o, bytes, docLosses(id), (await import('./origin')).packageOf(id), turn))) return false;
   } catch (e) { toast(notSaved(e), 'bad'); return false; }
   /* saved as it was when the bytes were made: a change typed while it was writing stays unsaved */
   drawings.markSaved(id, version);

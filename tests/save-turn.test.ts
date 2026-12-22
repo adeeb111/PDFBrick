@@ -44,6 +44,12 @@ describe('every write names its turn', () => {
     expect(new Set(turns.map(t => t.split('.')[0])).size).toBe(1);
     for (const t of turns) expect(t).toMatch(/^[a-z0-9]{1,32}\.\d+$/);
   });
+  it('a Word, PowerPoint or Excel file saved back too: the turn its content was taken in', async () => {
+    const { writeBack } = await import('../src/office/origin');
+    const early = nextTurn(); nextTurn(); H.sent.length = 0;
+    expect(await writeBack({ path: 'C:\\a.docx', kind: 'docx', shown: 'a.docx' }, new Uint8Array(1), early)).toBe(true);
+    expect(H.sent.map(s => s.headers['x-turn'])).toEqual([early]);
+  });
   it('knows the app\'s answer to one that came too late', async () => {
     const { readFileSync } = await import('fs');
     const said = /const OLDER: &str = "([^"]+)"/.exec(readFileSync('src-tauri/src/files.rs', 'utf8'))![1];
