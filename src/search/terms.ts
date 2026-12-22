@@ -29,7 +29,10 @@ export function terms(text: string): string[] {
 }
 /** A word without its ending, so "invoices", "invoiced" and "invoicing" are found as one. */
 export function stem(w: string): string {
-  if (w.length <= 4 || /\d/.test(w)) return w;
+  if (/\d/.test(w)) return w;
+  /* a short plural is its own word without the s (fees, days, ends); not bus, gas, less, this, nor news and lens */
+  if (w.length === 4 && /[^suia]s$/.test(w) && w !== 'news' && w !== 'lens') return w.slice(0, 3);
+  if (w.length <= 4) return w;
   /* expire, expires, expired → expir: a final e goes too, so every form is one word (agree, agreed → agre; close,
      closed → clos: the s left once "ed" goes is the word's own, not a plural) */
   const r0 = w.replace(/(?:ies)$/, 'y').replace(/(?:sses)$/, 'ss');
