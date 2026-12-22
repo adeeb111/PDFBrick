@@ -101,7 +101,7 @@ const corner = (page: PDFPage) => { const c = page.getCropBox(), m = page.getMed
 export function withSigns(words: Word[]): Word[] {
   const dashes = words.filter(w => /^[-−–]$/.test(w.text)), used = new Set<Word>();
   if (!dashes.length) return words;
-  const signs = dashes.filter(q => !words.some(w => w !== q && Math.abs(q.x - (w.x + w.w)) < w.h * 0.6 && q.y > w.y && q.y + q.h < w.y + w.h));
+  const signs = dashes.filter(q => !words.some(w => w !== q && Math.abs(q.x - (w.x + w.w)) < w.h && q.y > w.y && q.y + q.h < w.y + w.h));
   if (!signs.length) return words;
   const out = words.map(w => {
     if (!/^[$€£¥₹]?\d/.test(w.text)) return w;
@@ -273,7 +273,7 @@ function barsOf(groups: [string, Box[]][], words: Word[], legend: Map<string, st
   const under = zero === undefined ? ws.filter(w => w.y + w.h <= base + 2 && w.y + w.h >= base - 40 && w.x + w.w / 2 >= lo[0] - wide && w.x + w.w / 2 <= hi.at(-1)! + wide) : beside.length * 2 >= clusters.length ? beside : rowUnder(foot, 120);
   const named: Word[][] = clusters.map(() => []);
   for (const w of under) { const c = w.x + w.w / 2; let k = 0; for (let i = 1; i < mid.length; i++) if (Math.abs(mid[i] - c) < Math.abs(mid[k] - c)) k = i; named[k].push(w); }
-  const cats = named.map(l => l.sort((a, b) => b.y - a.y || a.x - b.x).map(w => w.text).join(' '));
+  const cats = named.map(l => l.sort((a, b) => { const down = b.y + b.h / 2 - a.y - a.h / 2; /* (a dash, lower than the digits beside it, is on their line) */ return Math.abs(down) > Math.max(a.h, b.h) / 2 ? down : a.x - b.x; }).map(w => w.text).join(' '));
   /* the value axis's numbers: beside the first bar (below the bars, for bars lying down), at or above their line */
   const ticks = ws.map(w => ({ w, n: axisNumber(w.text) })).filter((t): t is { w: Word; n: number } => t.n !== undefined)
     .filter(t => t.w.x + t.w.w <= lo[0] + 2 && t.w.y + t.w.h / 2 >= (zero === undefined ? base : foot - (base - foot)) - t.w.h).map(t => ({ pos: t.w.y + t.w.h / 2, v: t.n }));
