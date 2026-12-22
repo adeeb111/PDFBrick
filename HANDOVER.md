@@ -1,6 +1,35 @@
 # Handover: what is true now
 
 Last rewritten 22 December 2026. The only handover. Rewrite it at the end of your session.
+## Start here (22 December, evening)
+
+- **1.3.0 is not ready to hand out: build 51129873213 is out of date.** It tells AI apps wrong things about four tools (below), and that list is
+  built into `pdfbrick.exe`. A new build is needed.
+- **The newest code is on `claude/vigilant-curie-d7597p`** (`dev-1.3` plus the fixes below). `dev-1.3` doesn't have them yet.
+- **Fixed there:** Split and Table of contents were listed for AI apps as having no settings, Poster as having one page, Page labels as allowing
+  no front pages. `web-studio` and `collect` were offered though they only open a window (68 tools can be called now, not 70). The settings
+  are read from a three-page sample (`unattended.ts` `samplePdf`); test: `tests/agent-tool-list.test.ts`.
+- **Checked after those fixes:** types, comments, the website check of `npm run seo:check` and the tests near the change. **Not yet:** the whole
+  test suite, the Rust tests, any Windows build.
+- **Still open: five independent testers** (Office and Sheets; PDF tools; security; the AI door; website, docs and app) are running in the cloud session
+  that wrote this. None has reported. That session checks what they find, fixes it on the same branch and rewrites this part.
+  So `git pull` before you build, and don't fix the same areas from two sessions at once.
+
+**To build on his PC** (a local session in `C:\Users\you\PDFBrick-dev`; the cloud can't reach this PC). Look at `git status` first: work of his that isn't
+committed stays as it is. In PowerShell, stopping at the first one that fails:
+
+1. `git fetch origin claude/vigilant-curie-d7597p`, `git checkout claude/vigilant-curie-d7597p`, `git pull --ff-only`
+2. `npm ci`, `npm run typecheck`, `npm run check:comments`, `npm test`, `cargo test --manifest-path src-tauri/Cargo.toml`
+3. `python -m pip install pillow==12.3.0`, then `python src-tauri/windows/make_card.py src-tauri/windows/card 1.3.0` (the setup's pictures)
+4. `npm run bundle:fetch`, then `npx tauri build`. The installer: `src-tauri\target\release\bundle\nsis\*-setup.exe`
+
+**Never run `tools/e2e/windows/check.py` on his PC:** it installs, removes and writes into Documents. It is for GitHub's throwaway Windows.
+Start the setup by double-click, not only with `/S`. Then do "Left for his PC" below.
+
+**The build to publish is GitHub's, from the tag, not the one made on his PC** (the statement of which commit made it comes from there). Before the
+release steps, with his yes: `git checkout dev-1.3`, `git pull --ff-only`, `git merge --ff-only origin/claude/vigilant-curie-d7597p`,
+`git push origin dev-1.3`. That push builds on GitHub; run the Windows check on that build and put its number below.
+
 ## In one minute
 
 - Branch `dev-1.3`: **1.3.0 is the next release. 1.2.1 is skipped** (his decision, 22 December); all of it is in here. Live release: **1.2.0**
@@ -11,9 +40,8 @@ Last rewritten 22 December 2026. The only handover. Rewrite it at the end of you
 - **Seen on real Windows** (GitHub's, the installed program clicked through): `tools/e2e/windows/check.py`. To run it for a build: put the number
   of its "Windows build" run in `tools/e2e/windows/run.txt` and push a branch `check/<name>`; pictures are in the run's artifact `pc-check`.
   It sets WebView2's debugging port in HKLM of that throwaway PC only.
-- **The build to hand out: run 51129873213** (commit 86de59af, 22 December; Actions > the run > Artifacts > `pdfbrick-windows`). All tests
-  green, and on real Windows 94 of 94 checks passed. Commits after it change only this note. Not signed yet. **Nothing is left to build
-  for 1.3.0: it waits for his PC round.**
+- **The last full build: run 51129873213** (commit 86de59af, 22 December). All tests green, and on real Windows 94 of 94 checks passed, but it
+  lacks the fixes under "Start here": don't sign or publish it. The next build's number goes here.
 - Last fixed on 22 December: two PDFBrick programs saving one file at the same moment take turns (`files.rs` `Between`); PDFBrick Web saves
   a presentation as PowerPoint (`office/saveas.ts` `downloadOffice`); a change made just as a deck opens is saved (`office/newfile.ts` `keep`).
 - Formulas have one implementation each (`src/office/formula.ts`), checked against LibreOffice, not against Excel itself.
