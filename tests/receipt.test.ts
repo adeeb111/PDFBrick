@@ -1,3 +1,4 @@
+// @vitest-environment happy-dom
 import { describe, it, expect } from 'vitest';
 import { compareText, wordCounts, numberCounts, exactNumber, receiptText, needsLook, NOT_CHECKED } from '../src/inspect/receipt';
 
@@ -59,5 +60,33 @@ describe('numbers as written (review PB-01 to PB-04, PB-09, PB-11)', () => {
     const c = nums('Total 100', 'Total 100 and 999');
     expect(c.find(x => x.id === 'added')).toMatchObject({ ok: false, detail: ['999'] });
     expect(nums('Total 100', 'Total 100 12', 12).some(x => x.id === 'added')).toBe(false);
+  });
+});
+
+describe('the original as a PDF prints it', () => {
+  it('an Excel date, share and rounded amount are read as shown, a comment is not', async () => {
+    const { writeXlsx, newSheet, key } = await import('../src/office/sheet-io'), { printedUnits } = await import('../src/inspect/receipt');
+    const s = newSheet('Main');
+    s.cells.set(key(0, 0), '46082'); s.styles.set(key(0, 0), { fmt: 'date' });
+    s.cells.set(key(1, 0), '0.256'); s.styles.set(key(1, 0), { fmt: 'percent' });
+    s.cells.set(key(2, 0), '00123'); s.styles.set(key(2, 0), { fmt: 'text' });
+    const text = (await printedUnits('a.xlsx', writeXlsx([s], 'Main'))).map(u => u.text);
+    expect(text.join(' ')).not.toMatch(/46082|0\.256/);
+    expect(text[0]).toContain('2026'); expect(text[1]).toMatch(/^2[56](\.\d+)?%$/); expect(text[2]).toBe('00123');
+  });
+  it('a CSV\'s numbers are its cells', async () => {
+    const { printedUnits } = await import('../src/inspect/receipt');
+    const units = await printedUnits('c.csv', new TextEncoder().encode('name,code,price\nPen,12,1.50\nBox,34,"1,250.75"\n'));
+    expect([...numberCounts(units.map(u => u.text).join('\n')).keys()]).toEqual(['12', '1.5', '34', '1250.75']);
+  });
+  it('a header that comes on every page is not a number added; one more than the pages is', () => {
+    const pages = (n: number) => [1, 2, 3].map(p => u(`Report 2026 page text ${'2026 '.repeat(n - 1)}`, `Page ${p}`, p));
+    const added = (n: number) => compareText([u('Report 2026', 'Header'), u('page text')], pages(n), 3).some(c => c.id === 'added');
+    expect(added(1)).toBe(false); expect(added(2)).toBe(true);
+  });
+  it('a word missing from a long file passes, but is not said to be every word', () => {
+    const long = Array.from({ length: 400 }, () => 'word').join(' ');
+    const w = compareText([u(`${long} gone`)], [u(long, 'Page 1', 1)], 1).find(c => c.id === 'words')!;
+    expect(w).toMatchObject({ ok: true, every: false });
   });
 });

@@ -186,3 +186,11 @@ describe('what a result may not carry', () => {
     expect(out).toContain('href="https://ok.example"');
   });
 });
+
+it('two broken files with one problem are one reason in a run\'s numbers, without a file\'s name in it', async () => {
+  const { batchOf } = await import('../src/workflow/bricks-ui');
+  const r = await runFlow(flow([{ brick: 'cover-copy' }]), ['one.pdf', 'two.pdf'].map(n => file(n, enc('not a pdf'))), ctx());
+  expect(r.review.map(x => x.files)).toEqual([['one.pdf'], ['two.pdf']]);
+  const b = batchOf({ total: 2, review: r.review, idle: [], done: 0, bytesIn: 0, bytesOut: 0 });
+  expect(b.reasons).toEqual([{ why: 'the PDF is damaged, or not really a PDF', n: 2 }]);
+});

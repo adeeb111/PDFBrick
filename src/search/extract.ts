@@ -56,7 +56,8 @@ function rels(z: Record<string, Uint8Array>, relsPart: string, base: string): Ma
   return out;
 }
 
-export function textUnits(name: string, bytes: Uint8Array): Unit[] {
+/** `printed`: only what a slide shows, without its speaker notes. */
+export function textUnits(name: string, bytes: Uint8Array, printed = false): Unit[] {
   const ext = name.toLowerCase().split('.').pop() ?? '';
   let total = 0;
   const keep = (u: Unit) => { if (total > MAX_TEXT || !u.text.trim()) return false; total += u.text.length; return true; };
@@ -83,7 +84,7 @@ export function textUnits(name: string, bytes: Uint8Array): Unit[] {
     const order: [string, number][] = listed.length ? [...new Set(listed)].map((k, i) => [k, i + 1]) : parts.sort((a, b) => partNo(a) - partNo(b)).map(k => [k, partNo(k)]);
     /* a slide's speaker notes are part of its words (its slide-number field left out; round 3, T1-2) */
     const notes = (k: string) => linked(z, k, 'notesSlide').map(n => xmlText(str(z, n).replace(/<a:fld\b[^>]*type="slidenum"[\s\S]*?<\/a:fld>/g, ''))).join(' ');
-    return order.map(([k, n]) => ({ where: `Slide ${n}`, page: n, text: `${xmlText(str(z, k))} ${notes(k)}`.replace(/\s*\n+\s*/g, ' ').trim() })).filter(keep);
+    return order.map(([k, n]) => ({ where: `Slide ${n}`, page: n, text: `${xmlText(str(z, k))} ${printed ? '' : notes(k)}`.replace(/\s*\n+\s*/g, ' ').trim() })).filter(keep);
   }
   if (ext === 'xlsx' || ext === 'xlsm') {
     const z = unzipParts(bytes, n => n === 'xl/sharedStrings.xml' || n === 'xl/workbook.xml' || n === 'xl/_rels/workbook.xml.rels' || /^xl\/(?:worksheets\/(?:_rels\/)?sheet\d+\.xml(?:\.rels)?|comments\d*\.xml)$/.test(n));

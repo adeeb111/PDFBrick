@@ -4,12 +4,13 @@
 import { t, tn } from '../i18n/i18n';
 import type { Unit } from '../search/extract';
 
-export interface Check { id: 'words' | 'numbers' | 'added' | 'pages' | 'fonts'; ok: boolean; text: string; /** what is missing or odd, at most a few */ detail?: string[] }
+export interface Check { id: 'words' | 'numbers' | 'added' | 'pages' | 'fonts'; ok: boolean; text: string; /** what is missing or odd, at most a few */ detail?: string[]; /** words: not one is missing (a pass allows 1 in 200) */ every?: boolean }
 export interface Receipt { from: string; to: string; at: number; /** who laid it out */ engine?: 'office' | 'pdfbrick'; checks: Check[]; notChecked: string[]; /** what the conversion itself said it left out */ notes: string[] }
 
 const MOST_SHOWN = 12;
-/* places in the original that a PDF does not print: a slide's speaker notes, the file's own name */
-const NOT_PRINTED = /^(Note|Notes|File name)\b/;
+/* places in the original that a PDF does not print: comments, the file's own name (a slide's speaker notes and a cell's
+   comment are left out by printedUnits) */
+const NOT_PRINTED = /^(Note|Notes|Comments|File name)\b/;
 /* words split at a line's end in a PDF ("conver-\nsion") are one word */
 const joinBroken = (s: string) => s.replace(/(\p{L})[-\u00AD]\s*\n\s*(\p{Ll})/gu, '$1$2');
 const norm = (s: string) => s.normalize('NFKC').replace(/[’‘]/g, "'");
@@ -72,19 +73,39 @@ export function compareText(from: Unit[], to: Unit[], pages: number): Check[] {
     const share = found / all, ok = share >= 0.995;
     /* telling words first ("northwind" says more than "the"), then the most missed */
     gone.sort((x, y) => Number(y[0].length > 3) - Number(x[0].length > 3) || y[1] - x[1]);
-    out.push({ id: 'words', ok, text: ok ? t('{share} of the words are in the PDF.', { share: pct(share) }) : t('{share} of the words are in the PDF; {n} are not.', { share: pct(share), n: all - found }), detail: ok ? undefined : gone.slice(0, MOST_SHOWN).map(([w, n]) => (n > 1 ? `${w} ×${n}` : w)) });
+    out.push({ id: 'words', ok, every: found === all, text: ok ? t('{share} of the words are in the PDF.', { share: pct(share) }) : t('{share} of the words are in the PDF; {n} are not.', { share: pct(share), n: all - found }), detail: ok ? undefined : gone.slice(0, MOST_SHOWN).map(([w, n]) => (n > 1 ? `${w} ×${n}` : w)) });
   }
   const na = numberCounts(a), nb = numberCounts(b), lost: string[] = [], added: string[] = [];
   let nums = 0;
   for (const [v, n] of na) { nums += n; const got = nb.get(v) ?? 0; if (got < n) lost.push(n - got > 1 ? `${v} ×${n - got}` : v); }
-  /* (a PDF numbers its pages: page numbers the original does not have are not counted as added) */
-  for (const [v, n] of nb) { const had = na.get(v) ?? 0; if (n > had && !(/^\d+$/.test(v) && Number(v) <= pages)) added.push(n - had > 1 ? `${v} ×${n - had}` : v); }
+  /* (a PDF numbers its pages: page numbers the original does not have are not counted as added. A header, a footer or a
+     table's first row comes again on every page: as many times as there are pages is not added either) */
+  for (const [v, n] of nb) { const had = na.get(v) ?? 0; if (n > had * Math.max(1, pages) && !(/^\d+$/.test(v) && Number(v) <= pages)) added.push(n - had > 1 ? `${v} ×${n - had}` : v); }
   if (nums) out.push({ id: 'numbers', ok: !lost.length, text: lost.length ? tn(lost.length, '{n} number from the original is not in the PDF.', '{n} numbers from the original are not in the PDF.') : tn(nums, 'The {n} number in the original is in the PDF.', 'All {n} numbers in the original are in the PDF.'), detail: lost.length ? lost.slice(0, MOST_SHOWN) : undefined });
   if (added.length) out.push({ id: 'added', ok: false, text: tn(added.length, '{n} number in the PDF is not in the original.', '{n} numbers in the PDF are not in the original.'), detail: added.slice(0, MOST_SHOWN) });
   const worded = new Set(to.filter(u => u.text.trim() && u.page).map(u => u.page!));
   const bare = Array.from({ length: pages }, (_, i) => i + 1).filter(p => !worded.has(p));
   out.push({ id: 'pages', ok: !bare.length || !all, text: bare.length ? tn(bare.length, '{n} of {pages} pages has no words (blank, or only a picture).', '{n} of {pages} pages have no words (blank, or only pictures).', { pages }) : tn(pages, '{n} page, each with words.', '{n} pages, each with words.'), detail: bare.length ? bare.slice(0, MOST_SHOWN).map(p => t('Page {n}', { n: p })) : undefined });
   return out;
+}
+
+/** The original's words as a PDF prints them: slides without their speaker notes; a sheet's cells without their
+ *  comments, each number as its format shows it (46082 as a date, 0.256 as 25.6%), as long as it is the number the file
+ *  holds; a CSV cell by cell (in "Pen,12,1.50" the commas are not part of the numbers). */
+export async function printedUnits(name: string, bytes: Uint8Array): Promise<Unit[]> {
+  const { textUnits } = await import('../search/extract'), { wordsOfBytes } = await import('../search/folders');
+  if (/\.(pptx|ppsx)$/i.test(name)) return textUnits(name.replace(/\.ppsx$/i, '.pptx'), bytes, true);
+  if (/\.(csv|tsv)$/i.test(name)) return (await import('../office/delimited')).readTable(bytes, name).rows.map((r, i) => ({ where: `Line ${i + 1}`, text: r.join('\n') }));
+  const units = await wordsOfBytes(name, bytes);
+  if (!/\.(xlsx|xlsm)$/i.test(name)) return units;
+  const { readXlsx } = await import('../office/sheet-io'), { bookCalc, shownText } = await import('../office/book-calc');
+  const book = readXlsx(bytes), calc = bookCalc(() => book), sheets = new Map(book.map(b => [b.name, b])), seen = new Set<string>();
+  return units.filter(u => !seen.has(u.where) && !!seen.add(u.where)).map(u => {
+    const m = /^(.*) · ([A-Z]+)(\d+)$/s.exec(u.where), sheet = m && sheets.get(m[1]), n = Number(u.text);
+    if (!sheet || !u.text.trim() || !Number.isFinite(n)) return u;
+    const r = Number(m[3]) - 1, c = [...m[2]].reduce((x, ch) => x * 26 + ch.charCodeAt(0) - 64, 0) - 1, v = calc.value(sheet.name, r, c);
+    return typeof v === 'number' && Math.abs(v - n) <= Math.abs(n) * 1e-9 ? { ...u, text: shownText(calc, sheet, r, c) } : u;
+  });
 }
 
 /** What a receipt does not look at, said every time. */
@@ -94,7 +115,7 @@ export const NOT_CHECKED = () => [t('how the pages look (layout, colours, spacin
 export async function checkConversion(from: { name: string; bytes: Uint8Array }, pdf: { name: string; bytes: Uint8Array }, o: { engine?: 'office' | 'pdfbrick'; notes?: string[] } = {}): Promise<Receipt> {
   const { wordsOfBytes } = await import('../search/folders');
   const { PDFDocument } = await import('pdf-lib');
-  const [src, out, doc] = await Promise.all([wordsOfBytes(from.name, from.bytes), wordsOfBytes(pdf.name, pdf.bytes), PDFDocument.load(pdf.bytes, { updateMetadata: false, ignoreEncryption: true })]);
+  const [src, out, doc] = await Promise.all([printedUnits(from.name, from.bytes), wordsOfBytes(pdf.name, pdf.bytes), PDFDocument.load(pdf.bytes, { updateMetadata: false, ignoreEncryption: true })]);
   const checks = compareText(src, out, doc.getPageCount());
   try {
     const { fontsOf } = await import('./font-doctor');

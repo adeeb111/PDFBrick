@@ -104,11 +104,11 @@ function answerCard(a: Shown, i: number): string {
   const seen = new Set<string>();
   const cites = a.cites.filter(c => { const k = `${c.path}|${c.page ?? ''}`; if (seen.has(k)) return false; seen.add(k); return true; });
   const body = a.found
-    ? `${a.text.split('\n').filter(Boolean).map(l => `<p>${esc(l)}</p>`).join('')}
+    ? `${a.text.split('\n').filter(Boolean).map(l => `<p dir="auto">${esc(l)}</p>`).join('')}
        <div class="nb-cites">${cites.map(c => `<button class="nb-cite press" data-q="cite" data-path="${esc(c.path)}"${c.page ? ` data-page="${c.page}"` : ''} title="${esc(t('Open where this came from'))}">${ic(c.path.startsWith(NOTE) ? '<path d="M5 4h14v16H5z"/><path d="M9 9h6M9 13h6"/>' : '<path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/>')}<span>${esc(citeName(c))}${c.page ? ` · ${esc(t('page {n}', { n: c.page }))}` : ''}</span></button>`).join('')}</div>
        <button class="lnk nb-save" data-q="save" data-i="${i}">${esc(t('Save to page'))}</button>`
     : `<p class="hint">${esc(t('This notebook and its sources don\'t say. Add a file that holds the answer, or ask in other words.'))}</p>`;
-  return `<article class="nb-ans"><p class="nb-askedq">${esc(a.q)}</p>${body}${a.skipped.length ? `<p class="hint">${esc(tn(a.skipped.length, '{n} source could not be read: {names}', '{n} sources could not be read: {names}', { names: a.skipped.slice(0, 3).join(', ') }))}</p>` : ''}</article>`;
+  return `<article class="nb-ans"><p class="nb-askedq" dir="auto">${esc(a.q)}</p>${body}${a.skipped.length ? `<p class="hint">${esc(tn(a.skipped.length, '{n} source could not be read: {names}', '{n} sources could not be read: {names}', { names: a.skipped.slice(0, 3).join(', ') + (a.skipped.length > 3 ? ` ${t('and {n} more', { n: a.skipped.length - 3 })}` : '') }))}</p>` : ''}</article>`;
 }
 
 /** Clicks and the question form in the panel. */
@@ -172,8 +172,7 @@ async function openCite(path: string, page?: number) {
   const bytes = s.fileId ? await h.be().file(s.fileId) : null;
   if (!bytes) { toast(t('{name} is no longer in the notebook.', { name: s.name }), 'bad'); return; }
   h.close();
-  await (await import('../app/actions')).openFiles([{ name: s.name, bytes }]);
-  if (page) toast(t('From page {n}.', { n: page }));
+  await (await import('../search/folders')).openAtPage({ name: s.name, bytes }, page);
 }
 
 async function removeSource(id: string) {

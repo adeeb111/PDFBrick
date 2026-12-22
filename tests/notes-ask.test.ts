@@ -116,8 +116,29 @@ describe('Ask this notebook: what changed', () => {
     expect(a.text).toContain('Raise.pdf (2026-04-01): Your pay rises 3% to $107,120.');
     expect(a.text).not.toContain('Lease.pdf');
   });
+  it('cites the page each changed line is on, not the first page of the file', async () => {
+    const { whatChanged } = await import('../src/notes/ask');
+    const lease = (name: string, date: string, rent: string, notice: string) => ({ path: `src:${name}`, name, modified: Date.parse(date), units: [{ where: 'Page 1', page: 1, text: `Residential lease. Dated ${date}. The tenant is Sample Person One.` }, { where: 'Page 2', page: 2, text: `The monthly rent is ${rent} due on the first day.` }, { where: 'Page 3', page: 3, text: `Either party may end this lease with ${notice} days written notice.` }] });
+    const a = (await whatChanged([lease('Lease.pdf', '2026-03-01', '$1,450.00', '60'), lease('Lease 2.pdf', '2027-03-01', '$1,525.00', '60')], 'How did the rent change?'))!;
+    expect(a.text).toContain('$1,450.00 → $1,525.00');
+    expect(a.cites.filter(c => c.path === 'src:Lease 2.pdf').map(c => c.page)).toContain(2);
+    expect(a.cites.map(c => c.page)).not.toContain(3);
+  });
   it('gives way to the usual answer when nothing here has two versions', async () => {
     const { whatChanged } = await import('../src/notes/ask');
     expect(await whatChanged([docs[2]], 'What changed in the lease?')).toBeNull();
+  });
+});
+
+describe('an answer saved in a page', () => {
+  it('is not quoted as a source of its own while the file it came from is here', async () => {
+    const nb = book(), pg = nb.sections[0].pages[0], q = 'What is the monthly rent?';
+    pg.html += answerHtml(q, { text: 'The monthly rent is $1,900.', cites: [] }, { q: 'Asked:', from: 'From:', page: n => `page ${n}` }, c => c.name);
+    pg.made = [{ q, at: 1, from: [{ key: 'file:C:\\Docs\\Lease.pdf', name: 'Lease.pdf', ver: '5' }] }];
+    const a = await askDocs((await notebookDocs(nb, readers)).docs, q);
+    expect(a.text).toContain('$2,150'); expect(a.text).not.toContain('$1,900');
+    /* the file taken out of the notebook: the saved answer is all that is left, and is read */
+    nb.sources = [];
+    expect((await notebookDocs(nb, readers)).docs[0].units[0].text).toContain('$1,900');
   });
 });

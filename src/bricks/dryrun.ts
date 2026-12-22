@@ -5,7 +5,7 @@ import { READABLE, byName } from './kinds';
 import { expand } from './flowfile';
 import { brick } from './registry';
 import { brickLabel, takes } from './run';
-import { limitProblem } from './limits';
+import { limitProblem, unnamed } from './limits';
 import { hash } from './safe';
 import { plainWhy } from '../workflow/steps';
 import { t, tn } from '../i18n/i18n';
@@ -38,7 +38,7 @@ export async function checkFile(it: Item, probe: Probe, first?: BrickStep): Prom
   const why: string[] = [], as = (mark: Mark, ...w: string[]): FileCheck => ({ name: it.name, kind: it.kind, mark, why: [...w, ...why] });
   if (!READABLE.includes(it.kind)) return as('none', t('PDFBrick cannot read this kind of file: convert it to PDF, Word, Excel or a picture'));
   let bytes: Uint8Array, over: string;
-  try { over = await limitProblem(it, it.size < 0 ? await it.read() : undefined); if (over) return as('none', t('{why}: it will go to Review', { why: over.replace(`${it.name}: `, '') })); bytes = await it.read(); }
+  try { over = await limitProblem(it, it.size < 0 ? await it.read() : undefined); if (over) return as('none', t('{why}: it will go to Review', { why: unnamed(it.name, over) })); bytes = await it.read(); }
   catch (e) { return as('none', t('could not be read: {why}', { why: plainWhy(e) })); }
   const ole = bytes[0] === 0xd0 && bytes[1] === 0xcf && bytes[2] === 0x11 && bytes[3] === 0xe0;
   const desktop = '__TAURI_INTERNALS__' in globalThis, office = ['word', 'sheet', 'slides'].includes(it.kind);

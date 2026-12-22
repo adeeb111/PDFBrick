@@ -43,8 +43,10 @@ export type Params = Record<string, string | number | boolean>;
 /** An error as the person reads it, not the library's own words for programmers. */
 export function plainWhy(e: unknown): string {
   const m = String((e as Error)?.message ?? e);
-  if (/is encrypted|encrypted document/i.test(m)) return t('needs a password: remove it in PDFBrick first');
-  if (/No PDF header|Failed to parse|Invalid PDF|Expected instance of PDF|Pages? tree|missing catalog|FormatErrorCode|invalid zip|unexpected EOF|invalid (block|length|distance)/i.test(m)) return t('the file is damaged, or not what its name says');
+  /* (PDFium's own words for a file it could not open: code 4 is the password, 3 not a PDF it can read) */
+  const pdfium = /"code":(\d+),"message":"FPDF_Load/.exec(m)?.[1];
+  if (pdfium === '4' || /is encrypted|encrypted document/i.test(m)) return t('needs a password: remove it in PDFBrick first');
+  if (pdfium === '3' || /No PDF header|Failed to parse|Invalid PDF|Expected instance of PDF|Pages? tree|missing catalog|FormatErrorCode|invalid zip|unexpected EOF|invalid (block|length|distance)/i.test(m)) return t('the file is damaged, or not what its name says');
   if (/Invalid array length|Array buffer allocation|out of memory|Invalid typed array length/i.test(m)) return t('too large for the memory of this PC');
   if (e instanceof TypeError || e instanceof RangeError || /Cannot read prop|is not a function|undefined/i.test(m)) return t('something in the file PDFBrick did not expect ({detail})', { detail: m.slice(0, 200) });
   return m;

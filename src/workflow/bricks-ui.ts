@@ -103,11 +103,14 @@ export function verdict(r: Pick<RunResult, 'review' | 'stopped'>, notDone: numbe
 /** A run over many files in a few numbers: how many went in, were done, were not (grouped by the reason each was given,
  *  the most first) and had nothing done to them, and the size before and after. */
 export interface Batch { total: number; done: number; notDone: number; idle: number; reasons: { why: string; n: number }[]; bytesIn: number; bytesOut: number }
-export function batchOf(o: { total: number; review: { files: string[]; why: string }[]; idle: string[]; done: number; bytesIn: number; bytesOut: number }): Batch {
+/** `cut`: why the run ended before it was through (stopped, or all or nothing): the files left over were then not done, for
+ *  that reason, rather than files with nothing to do. */
+export function batchOf(o: { total: number; review: { files: string[]; why: string }[]; idle: string[]; done: number; bytesIn: number; bytesOut: number; cut?: string }): Batch {
+  const left = o.cut && o.idle.length ? [{ files: o.idle, why: o.cut }] : [], review = [...o.review, ...left];
   const by = new Map<string, Set<string>>();
-  for (const v of o.review) { const k = v.why.trim(); if (!by.has(k)) by.set(k, new Set()); v.files.forEach(f => by.get(k)!.add(f)); }
+  for (const v of review) { const k = v.why.trim(); if (!by.has(k)) by.set(k, new Set()); v.files.forEach(f => by.get(k)!.add(f)); }
   const reasons = [...by].map(([why, f]) => ({ why, n: f.size })).sort((a, b) => b.n - a.n);
-  return { total: o.total, done: o.done, notDone: new Set(o.review.flatMap(v => v.files)).size, idle: o.idle.length, reasons, bytesIn: o.bytesIn, bytesOut: o.bytesOut };
+  return { total: o.total, done: o.done, notDone: new Set(review.flatMap(v => v.files)).size, idle: left.length ? 0 : o.idle.length, reasons, bytesIn: o.bytesIn, bytesOut: o.bytesOut };
 }
 const mb = (b: number) => (b >= 1e9 ? `${(b / 1e9).toFixed(2)} GB` : b >= 1e6 ? `${(b / 1e6).toFixed(1)} MB` : `${Math.max(1, Math.round(b / 1e3))} KB`);
 /** The batch as one line, for the run's log. */

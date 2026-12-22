@@ -5,7 +5,7 @@
 import { byName } from './kinds';
 import { expand } from './flowfile';
 import { brick, type BrickCtx } from './registry';
-import { limitProblem } from './limits';
+import { limitProblem, unnamed } from './limits';
 import { LIMITS } from './safe';
 import { plainWhy } from '../workflow/steps';
 import { t } from '../i18n/i18n';
@@ -67,7 +67,7 @@ export async function runFlow(flow: Flow, input: Item[], ctx: BrickCtx, modules:
     for (const it of [...input].sort(byName)) {
       check();
       let why = '';
-      try { why = await limitProblem(it); } catch (e) { why = t('{name}: could not be read: {why}', { name: it.name, why: plainWhy(e) }); }
+      try { why = unnamed(it.name, await limitProblem(it)); } catch (e) { why = t('could not be read: {why}', { why: plainWhy(e) }); }
       if (why) review.push({ files: origin(it), why }); else basket.push(it);
     }
     for (let i = 0; i < steps.length; i++) {
