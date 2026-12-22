@@ -1,6 +1,7 @@
 // Changes to a website kept as one file, held beside it until the person keeps them: every tool writes here, so each can
 // be looked at next to what the file has, taken back a step, kept as a new version, or thrown away.
-import { asUtf8, type Files } from './page';
+import type { Files } from './page';
+import { asUtf8 } from '../charset';
 import { isPage, type Archive, type Missing, type Now } from './archive';
 import { typeOf } from './types';
 import { titleOf } from '../site';
@@ -22,7 +23,7 @@ export class Draft implements Files {
   async read(p: string): Promise<Uint8Array> { const f = this.entry(p); if (!f) throw new Error(p); return 'bytes' in f ? f.bytes : this.a.read(f); }
   film = async (p: string, type: string): Promise<Blob> => { const f = this.entry(p); if (!f) throw new Error(p); return 'bytes' in f ? new Blob([f.bytes as Uint8Array<ArrayBuffer>], { type }) : this.a.film(f, type); };
   /** A page or style sheet as text, saying it is UTF-8 (which it is once it is put back). */
-  async text(p: string): Promise<string> { return asUtf8(await this.read(p), isPage(p, this.info(p))); }
+  async text(p: string): Promise<string> { return asUtf8(await this.read(p), isPage(p, this.info(p)) ? 'page.html' : p); }
   put(p: string, x: string | Uint8Array, type?: string) {
     const was = this.info(p), bytes = typeof x === 'string' ? new TextEncoder().encode(x) : x, kind = type ?? was?.type ?? typeOf(p);
     this.changes.set(p, { bytes, type: kind, ...(isPage(p, { type: kind }) && typeof x === 'string' ? { title: titleOf(x, p) } : was?.title ? { title: was.title } : {}), ...(was?.url ? { url: was.url } : {}) });

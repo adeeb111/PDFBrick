@@ -517,9 +517,22 @@ export class Shell {
       // split unquoted pieces on whitespace, keep quoted pieces whole
       let cur: string[] = [], has = false, glob = false;
       const words: { w: string; glob: boolean }[] = [];
+      /* (IFS as set: its spaces part words, any other sign of it ends a word, an empty one too) */
+      const ifs = this.vars.get('IFS');
+      const own = (s: string) => {
+        const at = (x: string) => { if (x) { cur.push(x); has = true; if (/[*?[]/.test(x)) glob = true; } }, soft = (c: string) => ' \t\n'.includes(c) && ifs!.includes(c);
+        for (let k = 0; k < s.length;) {
+          let e = k; while (e < s.length && !ifs!.includes(s[e])) e++;
+          at(s.slice(k, e)); if (e >= s.length) return;
+          k = e; while (k < s.length && soft(s[k])) k++;
+          const hard = k < s.length && ifs!.includes(s[k]); if (hard) { k++; while (k < s.length && soft(s[k])) k++; }
+          if (has || hard) words.push({ w: cur.join(''), glob }); cur = []; has = false; glob = false;
+        }
+      };
       for (const p of parts) {
         if (p.q) { cur.push(p.s); has = true; continue; }
         if (!p.exp) { cur.push(p.s); has = true; if (/[*?[]/.test(p.s)) glob = true; continue; }
+        if (ifs !== undefined && ifs !== ' \t\n') { own(p.s); continue; }
         const bits = p.s.split(/[ \t\n]+/);
         bits.forEach((b, k) => { if (k > 0) { if (has) words.push({ w: cur.join(''), glob }); cur = []; has = false; glob = false; } if (b) { cur.push(b); has = true; if (/[*?[]/.test(b)) glob = true; } });
       }
@@ -653,53 +666,56 @@ export class Shell {
   private restore(k: ReturnType<Shell['keep']>) { this.vars = k.vars; this.funcs = k.funcs; this.aliases = k.aliases; this.exported = k.exported; this.cwd = k.cwd; this.oldpwd = k.oldpwd; }
 
   // ---------------------------------------------------------------- arithmetic
-  async arith(src: string): Promise<number> {
+  async arith(src: string): Promise<bigint> {
     const text = await this.dq(src);
-    return arith(text, n => Number(this.vars.get(n) ?? 0) || 0, (n, v) => this.vars.set(n, String(v)));
+    return arith(text, n => intOf(this.vars.get(n)), (n, v) => this.vars.set(n, String(v)));
   }
 }
 
-/** Integer arithmetic as in $(( )): + - * / % **, comparisons, && || !, ?:, = += -= *= /=, ++ --, ( ). */
-export function arith(src: string, get: (n: string) => number, set: (n: string, v: number) => void): number {
+/** A variable's value in a sum: a whole number to its last digit; anything that is no number is 0. */
+export const intOf = (v: string | undefined): bigint => (/^\s*[-+]?\d+\s*$/.test(v ?? '') ? BigInt.asIntN(64, BigInt(v!)) : Number.isFinite(Number(v ?? 0)) ? BigInt(Math.trunc(Number(v ?? 0))) : 0n);
+/** Integer arithmetic as in $(( )), in 64 bits as bash has it: + - * / % **, comparisons, && || !, ?:, = += -= *= /=, ++ --, ( ). */
+export function arith(src: string, get: (n: string) => bigint, set: (n: string, v: bigint) => void): bigint {
   const t = src.match(/0[xX][0-9a-fA-F]+|\d+|[A-Za-z_]\w*|\*\*|<<|>>|<=|>=|==|!=|&&|\|\||\+\+|--|[+\-*/%]=|[-+*/%()<>!?:=&|^~,]/g) ?? [];
   let i = 0;
   const peek = () => t[i], eat = (v: string) => { if (t[i] === v) { i++; return true; } return false; };
   const P: Record<string, number> = { '||': 1, '&&': 2, '|': 3, '^': 4, '&': 5, '==': 6, '!=': 6, '<': 7, '>': 7, '<=': 7, '>=': 7, '<<': 8, '>>': 8, '+': 9, '-': 9, '*': 10, '/': 10, '%': 10, '**': 11 };
-  const int = (x: number) => (Number.isFinite(x) ? Math.trunc(x) : 0);
+  const wrap = (x: bigint) => BigInt.asIntN(64, x), yes = (x: boolean) => (x ? 1n : 0n);
+  const power = (a: bigint, b: bigint) => { if (b < 0n) { if (dead) return 0n; throw new ShError('a power below 0'); } let v = 1n; for (; b > 0n; b >>= 1n) { if (b & 1n) v = wrap(v * a); a = wrap(a * a); } return v; };
   // inside the side of && || ?: that is not taken: read for its shape, but nothing is set and nothing fails
   let dead = 0;
-  const put = (n: string, v: number) => { if (!dead) set(n, v); };
-  const bin = (op: string, a: number, b: number): number => {
+  const put = (n: string, v: bigint) => { if (!dead) set(n, v); };
+  const bin = (op: string, a: bigint, b: bigint): bigint => {
     switch (op) {
-      case '+': return a + b; case '-': return a - b; case '*': return a * b;
-      case '/': if (!b) { if (dead) return 0; throw new ShError('division by 0'); } return int(a / b);
-      case '%': if (!b) { if (dead) return 0; throw new ShError('division by 0'); } return a % b;
-      case '**': return a ** b; case '<<': return a << b; case '>>': return a >> b;
-      case '<': return +(a < b); case '>': return +(a > b); case '<=': return +(a <= b); case '>=': return +(a >= b);
-      case '==': return +(a === b); case '!=': return +(a !== b); case '&': return a & b; case '|': return a | b; case '^': return a ^ b;
-      case '&&': return +(!!a && !!b); case '||': return +(!!a || !!b);
+      case '+': return wrap(a + b); case '-': return wrap(a - b); case '*': return wrap(a * b);
+      case '/': if (!b) { if (dead) return 0n; throw new ShError('division by 0'); } return wrap(a / b);
+      case '%': if (!b) { if (dead) return 0n; throw new ShError('division by 0'); } return a % b;
+      case '**': return power(a, b); case '<<': return wrap(a << (b & 63n)); case '>>': return a >> (b & 63n);
+      case '<': return yes(a < b); case '>': return yes(a > b); case '<=': return yes(a <= b); case '>=': return yes(a >= b);
+      case '==': return yes(a === b); case '!=': return yes(a !== b); case '&': return a & b; case '|': return a | b; case '^': return a ^ b;
+      case '&&': return yes(!!a && !!b); case '||': return yes(!!a || !!b);
     }
-    return 0;
+    return 0n;
   };
-  const unary = (): number => {
-    if (eat('-')) return -unary(); if (eat('+')) return unary(); if (eat('!')) return +!unary(); if (eat('~')) return ~unary();
-    if (peek() === '++' || peek() === '--') { const op = t[i++], n = t[i++]; const v = get(n) + (op === '++' ? 1 : -1); put(n, v); return v; }
+  const unary = (): bigint => {
+    if (eat('-')) return wrap(-unary()); if (eat('+')) return unary(); if (eat('!')) return yes(!unary()); if (eat('~')) return ~unary();
+    if (peek() === '++' || peek() === '--') { const op = t[i++], n = t[i++]; const v = get(n) + (op === '++' ? 1n : -1n); put(n, v); return v; }
     if (eat('(')) { const v = expr(); if (!eat(')')) throw new ShError('a ( is not closed'); return v; }
     const x = t[i++];
     if (x === undefined) throw new ShError('a number is missing');
     // 0x10 is hex and 010 octal, as in bash
-    if (/^0[xX]/.test(x)) return parseInt(x.slice(2), 16);
-    if (/^0\d+$/.test(x)) { if (/[89]/.test(x)) throw new ShError(`${x}: not an octal number`); return parseInt(x, 8); }
-    if (/^\d+$/.test(x)) return Number(x);
+    if (/^0[xX]/.test(x)) return wrap(BigInt(x));
+    if (/^0\d+$/.test(x)) { if (/[89]/.test(x)) throw new ShError(`${x}: not an octal number`); return wrap(BigInt(`0o${x.slice(1)}`)); }
+    if (/^\d+$/.test(x)) return wrap(BigInt(x));
     if (/^[A-Za-z_]/.test(x)) {
-      if (peek() === '++' || peek() === '--') { const op = t[i++], v = get(x); put(x, v + (op === '++' ? 1 : -1)); return v; }
+      if (peek() === '++' || peek() === '--') { const op = t[i++], v = get(x); put(x, v + (op === '++' ? 1n : -1n)); return v; }
       if (peek() === '=' ) { i++; const v = expr(); put(x, v); return v; }
       if (/^[+\-*/%]=$/.test(peek() ?? '')) { const op = t[i++][0], v = bin(op, get(x), expr()); put(x, v); return v; }
       return get(x);
     }
     throw new ShError(`"${x}" is not a number`);
   };
-  const binary = (min: number): number => {
+  const binary = (min: number): bigint => {
     let a = unary();
     for (;;) {
       const op = peek();
@@ -709,11 +725,11 @@ export function arith(src: string, get: (n: string) => number, set: (n: string, 
       const skip = (op === '&&' && !a) || (op === '||' && !!a);
       if (skip) dead++;
       const b = binary(op === '**' ? P[op] : P[op] + 1);
-      if (skip) { dead--; a = op === '||' ? 1 : 0; continue; }
+      if (skip) { dead--; a = op === '||' ? 1n : 0n; continue; }
       a = bin(op, a, b);
     }
   };
-  const expr = (): number => {
+  const expr = (): bigint => {
     const c = binary(1);
     if (eat('?')) {
       // only the side chosen is worked out
@@ -724,7 +740,7 @@ export function arith(src: string, get: (n: string) => number, set: (n: string, 
     }
     return c;
   };
-  if (!t.length) return 0;
+  if (!t.length) return 0n;
   let v = expr();
   while (eat(',')) v = expr();
   if (i < t.length) throw new ShError(`"${t[i]}" was not expected`);

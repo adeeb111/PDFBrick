@@ -8,19 +8,33 @@ export const TEXT_EXTS = ['txt', 'text', 'log', 'cfg', 'conf', 'config', 'ini', 
 
 // ---------------------------------------------------------------- RTF
 /** What a file had that did not come in, for its import note. */
-export interface LeftOut { pictures?: number; tables?: number; notes?: number; comments?: number; cut?: boolean }
+export interface LeftOut { pictures?: number; tables?: number; notes?: number; comments?: number; hidden?: number; cut?: boolean }
+const PAGE: Record<string, string> = { 874: 'windows-874', 932: 'shift_jis', 936: 'gbk', 949: 'euc-kr', 950: 'big5', 1250: 'windows-1250', 1251: 'windows-1251', 1252: 'windows-1252', 1253: 'windows-1253', 1254: 'windows-1254', 1255: 'windows-1255', 1256: 'windows-1256', 1257: 'windows-1257', 1258: 'windows-1258' };
+/* the encoding of a font's letters, by its \fcharset; 0, 1 and the symbols go by the file */
+const CHARSET: Record<number, string> = { 128: 'shift_jis', 129: 'euc-kr', 134: 'gbk', 136: 'big5', 161: 'windows-1253', 162: 'windows-1254', 163: 'windows-1258', 177: 'windows-1255', 178: 'windows-1256', 186: 'windows-1257', 204: 'windows-1251', 222: 'windows-874', 238: 'windows-1250' };
+const WIDE = /^(shift_jis|gbk|euc-kr|big5)$/;
 /** RTF as HTML: paragraphs, bold, italic, underline, line breaks, tabs and the usual escapes and Unicode characters.
  *  Pictures, tables and fonts are not read; a table's text comes in, a row a line (`left` counts them). */
 export function rtfToHtml(rtf: string, left: LeftOut = {}): string {
   if (!/^\s*\{\\rtf/.test(rtf)) throw new Error('this is not an RTF file');
   const out: string[] = []; let para = '', i = 0;
-  /* the code page its \'xx letters are in (Western unless it says: 1250 to 1258 are one byte a letter) */
-  const page = /\\ansicpg(125[0-8]|874)\b/.exec(rtf.slice(0, 2000))?.[1], letters = new TextDecoder(page ? `windows-${page}` : 'windows-1252');
-  const st = [{ b: false, i: false, u: false, skip: false, uc: 1 }];
+  /* the encoding its \'xx letters are in: the one of the font they are set in, else the file's own (Western unless it
+     says). In Japanese, Chinese and Korean a letter can take two of them */
+  const own = PAGE[/\\ansicpg(\d+)/.exec(rtf.slice(0, 2000))?.[1] ?? ''] ?? 'windows-1252', fonts = new Map<number, string>();
+  const table = rtf.indexOf('{\\fonttbl');
+  if (table >= 0) {
+    let end = table, deep = 0; for (; end < rtf.length; end++) { if (rtf[end] === '\\') end++; else if (rtf[end] === '{') deep++; else if (rtf[end] === '}' && !--deep) break; }
+    for (const m of rtf.slice(table, end).matchAll(/\\f(\d+)(?:\s*\\(?!f\d)[a-z]+-?\d*)*?\s*\\fcharset(\d+)/g)) { const p = CHARSET[Number(m[2])]; if (p) fonts.set(Number(m[1]), p); }
+  }
+  const deff = Number(/\\deff(\d+)/.exec(rtf.slice(0, 2000))?.[1] ?? -1);
+  const decoders = new Map<string, TextDecoder>(), decoderOf = (enc: string) => { let d = decoders.get(enc); if (!d) decoders.set(enc, d = new TextDecoder(enc)); return d; };
+  const st = [{ b: false, i: false, u: false, skip: false, uc: 1, f: deff, hide: false, gone: false }];
   const cur = () => st[st.length - 1];
   let open = { b: false, i: false, u: false };
   const put = (s: string) => {
     if (cur().skip || !s) return;
+    /* (words hidden in the file, and those taken out with changes tracked, are not words of the document) */
+    if (cur().gone) return; if (cur().hide) { left.hidden = (left.hidden ?? 0) + s.length; return; }
     const want = cur();
     if (want.b !== open.b || want.i !== open.i || want.u !== open.u) {
       para += (open.u ? '</u>' : '') + (open.i ? '</i>' : '') + (open.b ? '</b>' : '');
@@ -30,7 +44,7 @@ export function rtfToHtml(rtf: string, left: LeftOut = {}): string {
     para += s;
   };
   const end = () => { para += (open.u ? '</u>' : '') + (open.i ? '</i>' : '') + (open.b ? '</b>' : ''); open = { b: false, i: false, u: false }; out.push(`<p>${para || '<br>'}</p>`); para = ''; };
-  const SKIP = /^(fonttbl|colortbl|stylesheet|info|pict|object|header|footer|headerl|headerr|footerl|footerr|listtable|listoverridetable|themedata|colorschememapping|datastore|latentstyles|rsidtbl|generator|xmlnstbl|mmathPr|fldinst)$/;
+  const SKIP = /^(fonttbl|colortbl|stylesheet|info|pict|object|header|footer|headerl|headerr|headerf|footerl|footerr|footerf|ftnsep|ftnsepc|ftncn|aftnsep|aftnsepc|aftncn|footnote|annotation|listtable|listoverridetable|themedata|colorschememapping|datastore|latentstyles|rsidtbl|generator|xmlnstbl|mmathPr|fldinst)$/;
   while (i < rtf.length && out.length < 200_000) {
     const c = rtf[i];
     if (c === '{') { st.push({ ...cur() }); i++; continue; }
@@ -39,8 +53,12 @@ export function rtfToHtml(rtf: string, left: LeftOut = {}): string {
     if (c !== '\\') { put(esc(c)); i++; continue; }
     const nx = rtf[i + 1];
     if (nx === '\\' || nx === '{' || nx === '}') { put(esc(nx)); i += 2; continue; }
-    if (nx === '*') { cur().skip = true; i += 2; continue; }
-    if (nx === "'") { const code = parseInt(rtf.substr(i + 2, 2), 16); if (code >= 0) put(esc(letters.decode(new Uint8Array([code])))); i += 4; continue; }
+    if (nx === '*') { if (!cur().skip && /^\\\*\s*\\annotation\b/.test(rtf.slice(i, i + 20))) left.comments = (left.comments ?? 0) + 1; cur().skip = true; i += 2; continue; }
+    if (nx === "'") { const code = parseInt(rtf.substr(i + 2, 2), 16); i += 4; if (!(code >= 0)) continue;
+      const enc = fonts.get(cur().f) ?? own, pair = [code];
+      /* (the second half of a letter: another \'xx, or a plain letter) */
+      if (WIDE.test(enc) && code > 0x80 && code < 0xff && !(enc === 'shift_jis' && code >= 0xa0 && code < 0xe0)) { const two = /^\\'([0-9a-f]{2})/i.exec(rtf.slice(i, i + 4)); if (two) { pair.push(parseInt(two[1], 16)); i += 4; } else if (/^\\[\\{}]/.test(rtf.slice(i, i + 2))) { pair.push(rtf.charCodeAt(i + 1)); i += 2; } else if (/^[@-~]$/.test(rtf[i] ?? '') && !'\\{}'.includes(rtf[i])) pair.push(rtf.charCodeAt(i++)); }
+      put(esc(decoderOf(enc).decode(new Uint8Array(pair)))); continue; }
     if (nx === '~') { put('&nbsp;'); i += 2; continue; }
     const m = /^\\([a-zA-Z]+)(-?\d+)? ?/.exec(rtf.slice(i, i + 40));
     if (!m) { i += 2; continue; }
@@ -49,18 +67,24 @@ export function rtfToHtml(rtf: string, left: LeftOut = {}): string {
     /* the next n bytes are a picture's or an object's own, not text */
     if (word === 'bin') { i += Math.max(0, n ?? 0); continue; }
     if (word === 'pict' && !cur().skip) left.pictures = (left.pictures ?? 0) + 1;
+    /* (a note stands in its own group in the middle of the sentence it belongs to) */
+    if (word === 'footnote' && !cur().skip) left.notes = (left.notes ?? 0) + 1;
     if (SKIP.test(word)) cur().skip = true;
     else if (word === 'trowd') { if (!cur().skip) left.tables = (left.tables ?? 0) + 1; }
     else if (word === 'cell' || word === 'nestcell') put('&emsp;');
     else if (word === 'row' || word === 'nestrow') { if (!cur().skip) end(); }
     else if (word === 'par') { if (!cur().skip) end(); }
+    else if (word === 'page' || word === 'sect' || word === 'column') { if (!cur().skip && para) end(); }
     else if (word === 'line') put('<br>');
     else if (word === 'tab') put('&emsp;');
     else if (word === 'b') cur().b = n !== 0;
     else if (word === 'i') cur().i = n !== 0;
     else if (word === 'ul') cur().u = n !== 0;
     else if (word === 'ulnone') cur().u = false;
-    else if (word === 'plain') { cur().b = false; cur().i = false; cur().u = false; }
+    else if (word === 'v') cur().hide = n !== 0;
+    else if (word === 'deleted') cur().gone = n !== 0;
+    else if (word === 'f' && n !== undefined) cur().f = n;
+    else if (word === 'plain') { const c = cur(); c.b = c.i = c.u = c.hide = c.gone = false; c.f = deff; }
     else if (word === 'uc') cur().uc = n ?? 1;
     else if (word === 'u' && n !== undefined) { put(esc(String.fromCharCode(n < 0 ? n + 65536 : n))); i = past(rtf, i, cur().uc); }
     else if (word === 'emdash') put('—'); else if (word === 'endash') put('–'); else if (word === 'bullet') put('•');

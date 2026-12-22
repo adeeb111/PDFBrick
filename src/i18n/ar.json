@@ -12728,5 +12728,7 @@
     "many": "{amount} حسب الشهر (استُبعد {n} صفًا بلا تاريخ)",
     "other": "{amount} حسب الشهر (استُبعد {n} صف بلا تاريخ)"
   },
-  "{tool} was not started: another file is in front now. Start it again on the file you want.": "لم يبدأ {tool}: هناك ملف آخر في المقدمة الآن. ابدأه من جديد على الملف الذي تريده."
+  "{tool} was not started: another file is in front now. Start it again on the file you want.": "لم يبدأ {tool}: هناك ملف آخر في المقدمة الآن. ابدأه من جديد على الملف الذي تريده.",
+  "Text outside the tables was left out: check that no row is missing.": "تُرك النص الواقع خارج الجداول: تحقق من عدم نقص أي صف.",
+  "Hidden text": "النص المخفي"
 }

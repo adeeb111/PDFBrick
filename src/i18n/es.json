@@ -10784,5 +10784,7 @@
     "many": "{amount} por mes ({n} filas sin fecha no incluidas)",
     "other": "{amount} por mes ({n} filas sin fecha no incluidas)"
   },
-  "{tool} was not started: another file is in front now. Start it again on the file you want.": "{tool} no se ha iniciado: ahora hay otro archivo delante. Vuelve a iniciarlo en el archivo que quieras."
+  "{tool} was not started: another file is in front now. Start it again on the file you want.": "{tool} no se ha iniciado: ahora hay otro archivo delante. Vuelve a iniciarlo en el archivo que quieras.",
+  "Text outside the tables was left out: check that no row is missing.": "El texto fuera de las tablas no se incluyó: comprueba que no falte ninguna fila.",
+  "Hidden text": "Texto oculto"
 }

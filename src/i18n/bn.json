@@ -10146,5 +10146,7 @@
     "one": "মাস অনুযায়ী {amount} (তারিখ ছাড়া {n}টি সারি বাদ)",
     "other": "মাস অনুযায়ী {amount} (তারিখ ছাড়া {n}টি সারি বাদ)"
   },
-  "{tool} was not started: another file is in front now. Start it again on the file you want.": "{tool} শুরু হয়নি: এখন অন্য একটি ফাইল সামনে আছে। আপনি যে ফাইলে চান সেখানে আবার শুরু করুন।"
+  "{tool} was not started: another file is in front now. Start it again on the file you want.": "{tool} শুরু হয়নি: এখন অন্য একটি ফাইল সামনে আছে। আপনি যে ফাইলে চান সেখানে আবার শুরু করুন।",
+  "Text outside the tables was left out: check that no row is missing.": "সারণির বাইরের লেখা বাদ গেছে: কোনো সারি বাদ পড়েছে কি না দেখে নিন।",
+  "Hidden text": "লুকানো লেখা"
 }

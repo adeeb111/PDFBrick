@@ -240,7 +240,16 @@ export function findTables(lines: Line[], pageRules?: typeof rules, pageFlats?: 
     /* (rows far apart are still one table when the same column rule runs down past both) */
     /* (and not across a change in the column lines drawn: two ruled tables one under the other are two) */
     const sameRules = (a: Line, b: Line) => { const p = ruleXs(a), q = ruleXs(b); return !p.length || !q.length || (p.length === q.length && p.every((x, k) => Math.abs(x - q[k]) < 2)); };
-    const near = (l: Line) => { const p = group[group.length - 1]; return !p || (l.rank === group[0].rank && sameRules(p, l) && (l.y - (p.y + p.h) < p.h * 2.2 || rules.some(r => r.top <= p.y && r.bottom >= l.y + l.h && r.x > Math.min(p.x, l.x) + 4 && r.x < Math.max(p.x2, l.x2) - 4))); };
+    /* (rows set far apart, as Word and web pages space them: one table when they come at an even step, each with its
+       cells where the row above has them) */
+    const step = (a: Line, b: Line) => (a.bl !== undefined && b.bl !== undefined ? Math.abs(b.bl - a.bl) : b.base - a.base);
+    const even = (a: number, b: number) => Math.abs(a - b) < Math.max(a, b) * 0.12;
+    const spaced = (p: Line, l: Line) => {
+      const d = step(p, l); if (d > l.size * 5 || Math.abs(p.size - l.size) > 0.6 || wraps.has(p) || !stand(group, l)) return false;
+      if (group.some((g, k) => k > 0 && !wraps.has(g) && even(step(group[k - 1], g), d))) return true;
+      const next = lines[lines.indexOf(l) + 1]; return !!next && next.rank === l.rank && Math.abs(next.size - l.size) < 0.6 && even(step(l, next), d) && stand([...group, l], next);
+    };
+    const near = (l: Line) => { const p = group[group.length - 1]; return !p || (l.rank === group[0].rank && sameRules(p, l) && (l.y - (p.y + p.h) < p.h * 2.2 || spaced(p, l) || rules.some(r => r.top <= p.y && r.bottom >= l.y + l.h && r.x > Math.min(p.x, l.x) + 4 && r.x < Math.max(p.x2, l.x2) - 4))); };
     while (j < lines.length && near(lines[j])) {
       const n = cells(lines[j]).length;
       if (n >= 2) { group.push(lines[j]); j++; continue; }
@@ -333,6 +342,15 @@ export function findTables(lines: Line[], pageRules?: typeof rules, pageFlats?: 
     i++;
   }
   return { tables, used };
+}
+
+/** Whether a line's cells stand where the rows above it have theirs: each shares its left edge, its right edge or its
+ *  middle with a cell of one of them, or (a row above with fewer) each of the last row's does with one of the line's;
+ *  two of them at least. */
+function stand(above: Line[], l: Line): boolean {
+  const under = (p: { x: number; x2: number }, q: { x: number; x2: number }) => Math.abs(p.x - q.x) < 4 || Math.abs(p.x2 - q.x2) < 4 || Math.abs(p.x + p.x2 - q.x - q.x2) < 8;
+  const mine = cells(l), last = cells(above[above.length - 1]), all = above.flatMap(cells), n = last.filter(c => mine.some(m => under(c, m))).length;
+  return n >= 2 && (n === last.length || mine.every(c => all.some(m => under(c, m))));
 }
 
 /** Which row each line of a table is in, by the rules drawn right across it between its rows: a cell of several lines

@@ -9488,5 +9488,7 @@
   "{amount} by month ({n} row without a date left out)|{amount} by month ({n} rows without a date left out)": {
     "other": "按月的 {amount}（已略去 {n} 行无日期的数据）"
   },
-  "{tool} was not started: another file is in front now. Start it again on the file you want.": "{tool} 未启动：现在前面是另一个文件。请在你想处理的文件上重新启动。"
+  "{tool} was not started: another file is in front now. Start it again on the file you want.": "{tool} 未启动：现在前面是另一个文件。请在你想处理的文件上重新启动。",
+  "Text outside the tables was left out: check that no row is missing.": "表格以外的文字未包含在内：请检查是否缺少行。",
+  "Hidden text": "隐藏文字"
 }

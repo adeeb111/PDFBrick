@@ -3,7 +3,7 @@
 // join tee xargs seq shuf), checks (test [ ] true false), the shell's own (export set unset env alias type which
 // history source read exit return break continue sleep date time) and hashes (sha256sum sha1sum md5sum base64).
 // Each reads its files, or what is piped in, and writes to its output; nothing touches a page or the app.
-import { builtin, HELP, BUILTINS, Exit, Flow, ShError, arith, globRe, timeTaken, type Io, type Shell } from './sh';
+import { builtin, HELP, BUILTINS, Exit, Flow, ShError, arith, intOf, globRe, timeTaken, type Io, type Shell } from './sh';
 import { runAwk, sprintf } from './awk';
 import { fileBytes } from './more';
 import { posixRe } from './parse';
@@ -96,11 +96,12 @@ builtin('echo', 'echo [-n] [-e] words', 'Writes the words.', (a, io) => {
 });
 const unescape = (s: string) => s.replace(/\\(n|t|r|\\|e|a|b|f|v|0[0-7]{0,3}|x[0-9a-fA-F]{1,2})/g, (_m, c: string) => c === 'n' ? '\n' : c === 't' ? '\t' : c === 'r' ? '\r' : c === '\\' ? '\\' : c === 'e' ? '\x1b' : c === 'a' ? '\x07' : c === 'b' ? '\b' : c === 'f' ? '\f' : c === 'v' ? '\v' : c[0] === 'x' ? String.fromCharCode(parseInt(c.slice(1), 16)) : String.fromCharCode(parseInt(c, 8)));
 builtin('printf', 'printf format [args]', 'Writes formatted text: %s %d %5.2f %x, \\n for a new line.', (a, io) => {
+  if (a[0] === '--') a = a.slice(1);
   need(a.length, 'give a format, for example printf "%s=%d\\n" a 1');
-  const fmt = unescape(a[0]), rest = a.slice(1);
-  const per = (fmt.match(/%[^%]/g) ?? []).length;
+  /* (each turn of the format takes the arguments its parts ask for, a width given as * among them; %% asks for none) */
+  const fmt = unescape(a[0]), rest = a.slice(1), per = (fmt.replace(/%%/g, '').match(/%[-+ 0#]*(?:\*|\d+)?(?:\.(?:\*|\d+))?[a-zA-Z]/g) ?? []).reduce((n, x) => n + 1 + (x.match(/\*/g) ?? []).length, 0);
   let k = 0;
-  do { io.out(sprintf(fmt, rest.slice(k, k + Math.max(1, per)).map(x => (/^-?\d+(\.\d+)?$/.test(x) ? Number(x) : x)), true)); k += per; } while (per && k < rest.length);
+  do { io.out(sprintf(fmt, rest.slice(k, k + per), true)); k += per; } while (per && k < rest.length);
   return 0;
 });
 builtin('true', 'true', 'Succeeds.', () => 0);
@@ -168,15 +169,17 @@ builtin('read', 'read [-r] NAME…', 'Reads a line of piped input into variables
   if (io.feed) io.feed.rest = src;
   const ch: { c: string; lit: boolean }[] = [];
   for (let k = 0; k < line.length; k++) { if (!raw && line[k] === '\\') { if (k + 1 < line.length) ch.push({ c: line[++k], lit: true }); continue; } ch.push({ c: line[k], lit: false }); }
-  const blank = (k: number) => !ch[k].lit && (ch[k].c === ' ' || ch[k].c === '\t');
+  /* (parted by IFS: its spaces run together, any other sign of it ends one word, an empty one too) */
+  const ifs = sh.vars.get('IFS') ?? ' \t\n', cut = (k: number) => k < ch.length && !ch[k].lit && ifs.includes(ch[k].c), blank = (k: number) => cut(k) && ' \t\n'.includes(ch[k].c);
+  const word = (k: number) => { let end = k; while (end < ch.length && !cut(end)) end++; let next = end; while (blank(next)) next++; if (cut(next)) { next++; while (blank(next)) next++; } return { end, next }; };
   const all = names.length ? names : ['REPLY'];
   let k = 0;
   all.forEach((n, i) => {
-    while (k < ch.length && blank(k)) k++;
-    let end = k;
+    while (blank(k)) k++;
+    let { end, next } = word(k);
     // the last name takes the rest of the line
-    if (i === all.length - 1) { end = ch.length; while (end > k && blank(end - 1)) end--; } else while (end < ch.length && !blank(end)) end++;
-    sh.vars.set(n, ch.slice(k, end).map(x => x.c).join('')); k = end;
+    if (i === all.length - 1 && next < ch.length) { end = next = ch.length; while (end > k && blank(end - 1)) end--; }
+    sh.vars.set(n, ch.slice(k, end).map(x => x.c).join('')); k = next;
   });
   return 0;
 });
@@ -200,7 +203,8 @@ builtin('sleep', 'sleep seconds', 'Waits (up to 30 s; Ctrl+C stops it): sleep 2,
   return 0;
 });
 builtin('date', 'date [+format] [-u]', 'Today\'s date and time; +%Y-%m-%d %H:%M:%S picks the parts.', (a, io) => {
-  const utc = a.includes('-u'), f = a.find(x => x.startsWith('+')), d = new Date();
+  const no = a.find(x => !/^(\+|-u$|--utc$)/.test(x)); if (no !== undefined) throw new ShError(`${no} is not known here: it shows today's date only, with -u and +format`);
+  const utc = a.includes('-u') || a.includes('--utc'), f = a.find(x => x.startsWith('+')), d = new Date();
   const g = (k: 'FullYear' | 'Month' | 'Date' | 'Hours' | 'Minutes' | 'Seconds' | 'Day') => (d[`get${utc ? 'UTC' : ''}${k}` as 'getFullYear'])();
   const p = (n: number, w = 2) => String(n).padStart(w, '0');
   const days = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'], months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
@@ -257,9 +261,9 @@ async function testExpr(a: string[], sh: Shell, ext = false): Promise<number> {
   if (i < a.length) throw new ShError(`too many arguments ("${a[i]}" is left over)`);
   return v ? 0 : 1;
 }
-builtin('let', 'let "x = x + 1"', 'Works out arithmetic and sets variables.', async (a, _io, sh) => { let v = 0; for (const e of a) v = await sh.arith(e); return v ? 0 : 1; });
+builtin('let', 'let "x = x + 1"', 'Works out arithmetic and sets variables.', async (a, _io, sh) => { let v = 0n; for (const e of a) v = await sh.arith(e); return v ? 0 : 1; });
 builtin('expr', 'expr 1 + 2', 'Works out a sum (spaces between the parts).', (a, io, sh) => {
-  const v = arith(a.map(x => (x === '\\*' ? '*' : x)).join(' '), n => Number(sh.vars.get(n) ?? 0) || 0, () => undefined);
+  const v = arith(a.map(x => (x === '\\*' ? '*' : x)).join(' '), n => intOf(sh.vars.get(n)), () => undefined);
   io.out(`${v}\n`); return v ? 0 : 1;
 });
 
@@ -360,22 +364,33 @@ builtin('mv', 'mv from to', 'Moves or renames a file or a folder in ~.', async (
 });
 /** Whether a path names a folder or a file that is there (find, tree and du say so when it does not). */
 const there = async (sh: Shell, p: string) => (await sh.fs.isDir(p)) || (await sh.fs.info(p)) !== null;
-builtin('find', 'find [folder] [-name pat] [-iname pat] [-type f|d]', 'Lists files under a folder, by name.', async (a, io, sh) => {
-  const start = a[0] && !a[0].startsWith('-') ? a[0] : '.', rest = a[0] && !a[0].startsWith('-') ? a.slice(1) : a;
-  let name: RegExp | null = null, type = '';
-  for (let i = 0; i < rest.length; i++) { if (rest[i] === '-name') name = globRe(rest[++i]); else if (rest[i] === '-iname') name = new RegExp(globRe(rest[++i]).source, 'is'); else if (rest[i] === '-type') type = rest[++i]; }
+builtin('find', 'find [folder…] [-name pat] [-iname pat] [-type f|d] [-empty] [-maxdepth N] [-not …]', 'Lists files under a folder, by name; -empty: only files and folders with nothing in them.', async (a, io, sh) => {
+  let at = a.findIndex(x => /^[-!(]/.test(x)); if (at < 0) at = a.length;
+  const starts = at ? a.slice(0, at) : ['.'], tests: ((base: string, isD: boolean, p: string, names: string[] | null) => boolean | Promise<boolean>)[] = [];
+  let most = 30, not = false;
+  for (let i = at; i < a.length; i++) {
+    const o = a[i], value = () => { need(a[i + 1] !== undefined, `${o} needs a value`); return a[++i]; };
+    const test = (f: typeof tests[number]) => { const no = not; not = false; tests.push(no ? async (...x) => !(await f(...x)) : f); };
+    if (o === '!' || o === '-not') not = !not;
+    else if (o === '-name') { const re = globRe(value()); test(b => re.test(b)); }
+    else if (o === '-iname') { const re = new RegExp(globRe(value()).source, 'is'); test(b => re.test(b)); }
+    else if (o === '-type') { const v = value(); need(v === 'f' || v === 'd', `-type takes f (files) or d (folders), not "${v}"`); test((_b, isD) => (v === 'd') === isD); }
+    else if (o === '-empty') test(async (_b, _isD, p, names) => (names ? !names.length : (await sh.fs.info(p))?.size === 0));
+    else if (o === '-maxdepth') most = Math.min(30, whole(value(), 'maxdepth'));
+    else if (o !== '-print' || not) throw new ShError(`${o} is not known here (-name, -iname, -type, -empty, -maxdepth and -not are), so nothing was looked for`);
+  }
+  need(!not, '-not needs a test after it');
+  let deep = false, r = 0;
   const walk = async (p: string, shown: string, depth: number) => {
-    sh.tick(); if (depth > 30) { deep = true; return; }
-    const names = await sh.fs.list(p);
-    const isD = !!names, base = shown.split('/').pop() ?? shown;
-    if ((!name || name.test(base)) && (!type || (type === 'd') === isD)) io.out(shown + '\n');
+    sh.tick(); if (depth > most) { if (most === 30) deep = true; return; }
+    const names = await sh.fs.list(p), base = shown.split('/').pop() ?? shown;
+    let ok = true; for (const f of tests) if (!(await f(base, !!names, p, names))) { ok = false; break; }
+    if (ok) io.out(shown + '\n');
     if (names) for (const n of names.sort()) await walk(`${p === '/' ? '' : p}/${n.replace(/\/$/, '')}`, `${shown === '/' ? '' : shown}/${n.replace(/\/$/, '')}`, depth + 1);
   };
-  let deep = false;
-  if (!(await there(sh, sh.path(start)))) { io.err(`find: ${start}: no such file or folder\n`); return 1; }
-  await walk(sh.path(start), start, 0);
+  for (const start of starts) { if (!(await there(sh, sh.path(start)))) { io.err(`find: ${start}: no such file or folder\n`); r = 1; continue; } await walk(sh.path(start), start, 0); }
   if (deep) { io.err('find: folders more than 30 deep were not looked in\n'); return 1; }
-  return 0;
+  return r;
 });
 builtin('tree', 'tree [folder]', 'Shows the folders and files below as a tree.', async (a, io, sh) => {
   let dirs = 0, files = 0;
@@ -445,19 +460,20 @@ builtin(['wc'], 'wc [-l] [-w] [-c] file…', 'Counts lines, words and characters
 // egrep is grep -E and fgrep is grep -F
 builtin('egrep', 'egrep pattern [files]', 'grep -E: ( ) | + ? are pattern operators.', (a, io, sh) => sh.call('grep', ['-E', ...a], io));
 builtin('fgrep', 'fgrep text [files]', 'grep -F: looks for the text exactly as typed.', (a, io, sh) => sh.call('grep', ['-F', ...a], io));
-builtin('grep', 'grep [-i -v -n -c -l -o -w -x -E -F -r -h -A n -B n -C n] pattern [files]', 'Finds lines. With no file and nothing piped in, it looks in every open file and says the page.', async (a, io, sh) => {
-  const { f, rest } = opts(a, 'ABCefm', { 'ignore-case': 'i', 'invert-match': 'v', 'line-number': 'n', count: 'c', 'files-with-matches': 'l', 'only-matching': 'o', 'word-regexp': 'w', 'line-regexp': 'x', 'extended-regexp': 'E', 'fixed-strings': 'F', recursive: 'r', 'no-filename': 'h', 'with-filename': 'H', regexp: 'e', 'max-count': 'm' }, 'e');
+builtin('grep', 'grep [-i -v -n -c -l -L -o -w -x -E -F -r -h -A n -B n -C n] pattern [files]', 'Finds lines. With no file and nothing piped in, it looks in every open file and says the page.', async (a, io, sh) => {
+  const { f, rest } = opts(a, 'ABCefm', { 'ignore-case': 'i', 'invert-match': 'v', 'line-number': 'n', count: 'c', 'files-with-matches': 'l', 'only-matching': 'o', 'word-regexp': 'w', 'line-regexp': 'x', 'extended-regexp': 'E', 'fixed-strings': 'F', recursive: 'r', 'no-filename': 'h', 'with-filename': 'H', 'files-without-match': 'L', 'perl-regexp': 'P', regexp: 'e', 'max-count': 'm' }, 'e');
   const pat = f.get('e') ?? rest.shift();
   need(pat !== undefined, 'say what to find, for example: grep -i invoice notes.txt');
   // -F plain text; -E (egrep) as JavaScript reads it; otherwise a basic pattern, where (total) is the text (total)
   // each -e (or each line of the pattern) is a pattern of its own: a line matching any of them is found
-  const one = (p: string) => (f.has('F') ? p.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') : posixRe(f.has('E') ? p : bre(p)));
+  const one = (p: string) => (f.has('F') ? p.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') : posixRe(f.has('E') || f.has('P') ? p : bre(p)));
   const pats = pat!.split('\n');
   let src = pats.length > 1 ? pats.map(p => `(?:${one(p)})`).join('|') : one(pat!);
   if (f.has('w')) src = `\\b(?:${src})\\b`; if (f.has('x')) src = `^(?:${src})$`;
   let re: RegExp; try { re = new RegExp(src, f.has('i') ? 'i' : ''); } catch { io.err(`${pat} is not a pattern grep reads; grep -F looks for it as plain text\n`); return 2; }
   // no file and nothing piped in: the open documents, page by page, with the same pattern and options
   if (!rest.length && io.stdin === null && !f.has('r') && !f.has('R') && sh.app['grepdocs']) {
+    if (f.has('L')) throw new ShError('-L needs files to look in, for example: grep -L total *.txt');
     if (f.has('A') || f.has('B') || f.has('C')) io.err('grep: -A, -B and -C are not used when looking in the open files\n');
     return sh.app['grepdocs'].cmd([re.source, re.flags, [...'vnclo q'].filter(c => f.has(c)).join('')], io, sh);
   }
@@ -485,7 +501,7 @@ builtin('grep', 'grep [-i -v -n -c -l -o -w -x -E -F -r -h -A n -B n -C n] patte
       const hit = re.test(ls[k]) !== f.has('v');
       if (!hit) continue;
       count++; any = true;
-      if (f.has('l') || f.has('c') || f.has('q')) continue;
+      if (f.has('l') || f.has('L') || f.has('c') || f.has('q')) continue;
       const pre = (n: number, sep: string) => `${showName ? `${x.name}${sep}` : ''}${f.has('n') ? `${n + 1}${sep}` : ''}`;
       // -o prints each match; an empty one (x* on a line with no x) prints nothing, as GNU grep does
       if (f.has('o')) { for (const m of ls[k].matchAll(new RegExp(re.source, re.flags + 'g'))) if (m[0]) io.out(pre(k, ':') + m[0] + '\n'); continue; }
@@ -494,7 +510,7 @@ builtin('grep', 'grep [-i -v -n -c -l -o -w -x -E -F -r -h -A n -B n -C n] patte
       io.out(pre(k, ':') + ls[k] + '\n'); lastShown = k;
       for (let b = k + 1; b <= Math.min(ls.length - 1, k + A); b++) { if (re.test(ls[b]) !== f.has('v')) break; io.out(pre(b, '-') + ls[b] + '\n'); lastShown = b; }
     }
-    if (f.has('l') && count) io.out(x.name + '\n');
+    if (f.has('L') ? !count : f.has('l') && count) io.out(x.name + '\n');
     if (f.has('c')) io.out(`${showName ? `${x.name}:` : ''}${count}\n`);
   }
   return deep ? 2 : any ? 0 : 1;
@@ -629,18 +645,21 @@ builtin(['awk', 'gawk'], 'awk [-F sep] [-v name=value] \'program\' [files]', 'Th
   return code;
 });
 builtin('sort', 'sort [-r] [-n] [-u] [-f] [-h] [-k N] [-t sep] file…', 'Sorts lines: -n by number, -r the other way, -u once each, -k by a column.', async (a, io, sh) => {
-  const { f, rest } = opts(a, 'kto', { 'general-numeric-sort': 'g', 'ignore-leading-blanks': 'b', check: 'c', 'ignore-case': 'f', 'numeric-sort': 'n', reverse: 'r', unique: 'u' });
+  const { f, rest } = opts(a, 'kto', { key: 'k', 'field-separator': 't', 'general-numeric-sort': 'g', 'ignore-leading-blanks': 'b', check: 'c', 'ignore-case': 'f', 'numeric-sort': 'n', reverse: 'r', unique: 'u' }, 'k');
   const before = unread, ins = await inputs(sh, rest, io); if (!ins) throw new ShError(noInput);
   // an input that could not be read: nothing is sorted and -o's file is left as it was
   if (unread > before) return 2;
   let ls = ins.flatMap(x => lines(x.text));
   // -k 2 (field 2 to the end), -k 2,3 (fields 2 to 3), -k 2.3 (field 2 from its third character); n, r after a field
-  const sep = f.get('t'), kspec = f.get('k') ?? '', [k, kEnd] = kspec.split(',');
-  const pos = (x?: string) => { const m = /^(\d+)(?:\.(\d+))?/.exec(x ?? ''); return m ? { f: Number(m[1]), ch: Number(m[2] ?? 0) } : null; };
-  const ks = pos(k), ke = pos(kEnd);
-  const keyOf = (l: string) => {
+  // -k more than once: the first decides, the next where those are the same. A key's own letters stand for it alone; one
+  // with none goes by the options
+  const sep = f.get('t'), pos = (x?: string) => { const m = /^(\d+)(?:\.(\d+))?/.exec(x ?? ''); return m ? { f: Number(m[1]), ch: Number(m[2] ?? 0) } : null; };
+  const all = [...'bfghnrV'].filter(c => f.has(c)).join('');
+  const keys = (f.get('k') ?? '').split('\n').map(spec => { const [k, kEnd] = spec.split(','), own = spec.replace(/[^a-zA-Z]/g, ''); if (f.has('k') && !pos(k)?.f) throw new ShError(`-k takes a column's number, not "${spec}"`); return { ks: pos(k), ke: pos(kEnd), how: own || all }; });
+  type Key = typeof keys[number];
+  const keyOf = (l: string, { ks, ke, how }: Key) => {
     // -b: blanks at the start do not count
-    if (!ks) return f.has('b') ? l.replace(/^[ \t]+/, '') : l;
+    if (!ks) return how.includes('b') ? l.replace(/^[ \t]+/, '') : l;
     const parts = sep ? l.split(sep) : l.trim().split(/\s+/), last = ke ? ke.f : parts.length;
     const sel = parts.slice(ks.f - 1, last);
     if (sel.length && ks.ch > 1) sel[0] = sel[0].slice(ks.ch - 1);
@@ -649,16 +668,22 @@ builtin('sort', 'sort [-r] [-n] [-u] [-f] [-h] [-k N] [-t sep] file…', 'Sorts 
   };
   // 1.5K, 20M, 3G; anything that is not a size sorts first, as 0 (never as "not a number", which sorts at random)
   const human = (s: string) => { const m = /^\s*(\d+(?:\.\d+)?)\s*([KMGTP]?)/i.exec(s); return m ? Number(m[1]) * 1024 ** ' KMGTP'.indexOf((m[2] || ' ').toUpperCase()) : 0; };
+  const plain = (x: string, y: string) => (x < y ? -1 : x > y ? 1 : 0);
   // -g (numbers such as 1e3 too) sorts by number as -n does
-  const numeric = f.has('n') || f.has('g') || /[ng]/.test(kspec), rev = f.has('r') || kspec.includes('r');
-  const cmp = (x: string, y: string) => { const a1 = keyOf(x), b1 = keyOf(y); if (f.has('h')) return human(a1) - human(b1); if (numeric) return (parseFloat(a1) || 0) - (parseFloat(b1) || 0) || a1.localeCompare(b1); if (f.has('V')) return a1.localeCompare(b1, undefined, { numeric: true }); if (f.has('f')) { const x1 = a1.toUpperCase(), y1 = b1.toUpperCase(); if (x1 !== y1 || f.has('u') || f.has('s')) return x1 < y1 ? -1 : x1 > y1 ? 1 : 0; } return a1 < b1 ? -1 : a1 > b1 ? 1 : 0; };
-  // (-f: lines the same but for case go A before a, as sort's last comparison has them; with -u or -s there is no
-  // last comparison, so they keep the order they came in and -u keeps the first)
+  const byKey = (x: string, y: string, key: Key) => {
+    const a1 = keyOf(x, key), b1 = keyOf(y, key), how = key.how;
+    const c = how.includes('h') ? human(a1) - human(b1) : /[ng]/.test(how) ? (parseFloat(a1) || 0) - (parseFloat(b1) || 0) : how.includes('V') ? a1.localeCompare(b1, undefined, { numeric: true }) : how.includes('f') ? plain(a1.toUpperCase(), b1.toUpperCase()) : plain(a1, b1);
+    return how.includes('r') ? -c : c;
+  };
+  const byKeys = (x: string, y: string) => { for (const key of keys) { const c = byKey(x, y, key); if (c) return c; } return 0; };
+  // lines whose keys are the same go by the whole line (as sort's last comparison); with -u or -s there is none, so they
+  // keep the order they came in and -u keeps the first
+  const cmp = (x: string, y: string) => byKeys(x, y) || (f.has('u') || f.has('s') ? 0 : f.has('r') ? plain(y, x) : plain(x, y));
   // -c: only checks the order, says the first line out of it, and sorts nothing
-  if (f.has('c')) { for (let k = 1; k < ls.length; k++) { const c = rev ? -cmp(ls[k - 1], ls[k]) : cmp(ls[k - 1], ls[k]); if (c > 0 || (c === 0 && f.has('u'))) { io.err(`sort: ${ins.length === 1 ? ins[0].name : '-'}:${k + 1}: disorder: ${ls[k]}\n`); return 1; } } return 0; }
-  ls.sort((x, y) => (rev ? -cmp(x, y) : cmp(x, y)));
-  // -u keeps one line per key: with -n, 01 and 1 are the same number (no text tie-break here)
-  const same = (x: string, y: string) => { const a1 = keyOf(x), b1 = keyOf(y); if (f.has('h')) return human(a1) === human(b1); if (numeric) return (parseFloat(a1) || 0) === (parseFloat(b1) || 0); return f.has('f') ? a1.toLowerCase() === b1.toLowerCase() : a1 === b1; };
+  if (f.has('c')) { for (let k = 1; k < ls.length; k++) { const c = cmp(ls[k - 1], ls[k]); if (c > 0 || (c === 0 && f.has('u'))) { io.err(`sort: ${ins.length === 1 ? ins[0].name : '-'}:${k + 1}: disorder: ${ls[k]}\n`); return 1; } } return 0; }
+  ls.sort(cmp);
+  // -u keeps one line per key: with -n, 01 and 1 are the same number
+  const same = (x: string, y: string) => !byKeys(x, y);
   if (f.has('u')) ls = ls.filter((l, i) => i === 0 || !same(l, ls[i - 1]));
   const text = join(ls);
   if (f.has('o')) { if (!(await sh.fs.write(sh.path(f.get('o')!), text))) { io.err(notWritten(sh, f.get('o')!, sh.path(f.get('o')!))); return 2; } return 0; }
