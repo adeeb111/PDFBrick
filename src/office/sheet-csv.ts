@@ -2,7 +2,8 @@
 // one sheet and nothing else, so what else the workbook has is named before it is left out, and the file keeps its own
 // separator, decimal mark and byte order mark, so the program that reads it next sees the same kind of file.
 
-import type { Sheet } from './sheet-io';
+import { key, type Sheet } from './sheet-io';
+import { show, type NumFmt, type Val } from './formula';
 import { readText } from '../formats/registry';
 import { guessSeparator, toDelimited } from './delimited';
 import { t, currentLang } from '../i18n/i18n';
@@ -41,4 +42,19 @@ export function csvShape(bytes: Uint8Array, name: string): { sep: string; bom: b
 export function csvFileBytes(rows: string[][], shape: { sep: string; bom: boolean }): Uint8Array {
   const out = shape.sep === ';' ? rows.map(r => r.map(v => (/^-?\d+\.\d+$/.test(v) ? v.replace('.', ',') : v))) : rows;
   return new TextEncoder().encode((shape.bom ? '﻿' : '') + toDelimited(out, shape.sep));
+}
+
+/** A value as text for another program: a date or a time of day as one, any other number with all its digits (an id of
+ *  16, or 0.123456789012), never the shortened form a cell shows. */
+export function plainText(v: Val, f?: NumFmt): string {
+  if (typeof v !== 'number') return show(v);
+  if (f === 'date' || (f === 'time' && v >= 0 && v < 1)) return show(v, f);
+  return Number.isSafeInteger(v) ? String(v) : String(Number(v.toPrecision(15)));
+}
+
+/** A number, date or amount typed in a cell with no format of its own, as it is written there: saved back into its CSV,
+ *  12.50 stays 12.50 and 01/02/2024 is not turned into another date's spelling. Undefined for all else. */
+export function asWritten(s: Sheet, r: number, c: number, v: Val): string | undefined {
+  const raw = s.cells.get(key(r, c)), fmt = s.styles.get(key(r, c))?.fmt;
+  return typeof v === 'number' && raw && !/^[=']/.test(raw) && (!fmt || fmt === 'general') ? raw : undefined;
 }
