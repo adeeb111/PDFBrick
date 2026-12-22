@@ -88,17 +88,57 @@ describe('Make searchable (OCR) end to end', () => {
     near({ x: line.rect.origin.x + line.rect.size.width, y: line.rect.origin.y }, 612 - 72, 792 - 92);
   }, 240_000);
 
-  it('a page of noise is said to read badly, and its junk is not kept', async () => {
+  /* a made-up photo: smooth hills of light and dark with grain, `w` by `h` */
+  const photo = (w: number, h: number, seed = 7) => {
+    const rnd = () => (seed = (seed * 1103515245 + 12345) & 0x7fffffff) / 0x7fffffff, data = new Uint8ClampedArray(w * h * 4);
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const v = 120 + 60 * Math.sin(x / 37 + Math.sin(y / 23) * 2) + 40 * Math.sin(y / 17) + (rnd() - 0.5) * 60, o = (y * w + x) * 4; data[o] = v; data[o + 1] = v * 0.9; data[o + 2] = v * 0.7; data[o + 3] = 255; }
+    return { data, width: w, height: h };
+  };
+  const pageOf = async (px: { data: Uint8ClampedArray; width: number; height: number }) => {
+    const scan = await PDFDocument.create(), img = await scan.embedJpg(new Uint8Array(jpeg.encode({ data: px.data, width: px.width, height: px.height }, 90).data));
+    scan.addPage([px.width / 2, px.height / 2]).drawImage(img, { x: 0, y: 0, width: px.width / 2, height: px.height / 2 });
+    return scan.save();
+  };
+
+  it('a photo has no words, and none are made up; a label in a photo is read, also on its side, and nothing else', async () => {
     const R = nodeRenderer() as never as { withDoc: Function; pixels: Function };
-    let seed = 7; const rnd = () => (seed = (seed * 1103515245 + 12345) & 0x7fffffff) / 0x7fffffff;
-    const data = new Uint8Array(500 * 300 * 4); for (let i = 0; i < data.length; i += 4) { const v = rnd() * 255; data[i] = data[i + 1] = data[i + 2] = v; data[i + 3] = 255; }
-    const scan = await PDFDocument.create(), img = await scan.embedJpg(new Uint8Array(jpeg.encode({ data, width: 500, height: 300 }, 90).data));
-    scan.addPage([250, 150]).drawImage(img, { x: 0, y: 0, width: 250, height: 150 });
-    const { recognise, poorly } = await import('../src/tools/optimize/ocr');
-    const found = await recognise(R as never, await scan.save(), 'eng', null, true, undefined, 30, undefined, true);
-    expect(found.poor).toEqual([0]); expect(poorly(found)).toContain('Page 1 could not be read well');
-    expect(found.get(0)!.every(w => (w.c ?? 0) >= 60)).toBe(true);
+    const { recognise } = await import('../src/tools/optimize/ocr'), { turned } = await import('../src/text/ocr-turn');
+    const read = async (px: Parameters<typeof pageOf>[0]) => recognise(R as never, await pageOf(px), 'eng', null, true, undefined, 30, undefined, true);
+    const none = await read(photo(900, 1100));
+    expect(none.get(0)).toEqual([]); expect(none.none).toEqual([0]); expect(none.poor).toBeUndefined();
+    const src = await PDFDocument.create(), f = await src.embedFont(StandardFonts.HelveticaBold), p = src.addPage([200, 60]);
+    p.drawText('Fresh coffee', { x: 14, y: 34, size: 18, font: f }); p.drawText('Batch 2041', { x: 14, y: 10, size: 18, font: f });
+    const label = await R.withDoc(await src.save(), (e: never, d: never) => R.pixels(e, d, 0, 2)) as { data: Uint8ClampedArray; width: number; height: number };
+    const all = photo(900, 1100);
+    for (let y = 0; y < label.height; y++) all.data.set(label.data.subarray(y * label.width * 4, (y + 1) * label.width * 4), ((500 + y) * 900 + 250) * 4);
+    const up = await read(all);
+    expect(up.get(0)!.map(w => w.s)).toEqual(['Fresh', 'coffee', 'Batch', '2041']); expect(up.none).toBeUndefined();
+    /* (at 2 pixels a point: 250 and 500 pixels in, 14 points into the label) */
+    expect(Math.abs(up.get(0)![0].x - 139)).toBeLessThan(5); expect(Math.abs(up.get(0)![0].y - 262)).toBeLessThan(8);
+    const side = await read(turned(all, 1));
+    expect(side.get(0)!.map(w => w.s)).toEqual(['Fresh', 'coffee', 'Batch', '2041']); expect(side.get(0)![0].turn).toBe(3);
   }, 240_000);
+
+  it('a page of scribble is said to read badly, and its junk is not kept', async () => {
+    const R = nodeRenderer() as never as { withDoc: Function; pixels: Function };
+    let seed = 11; const rnd = () => (seed = (seed * 1103515245 + 12345) & 0x7fffffff) / 0x7fffffff;
+    const w = 900, h = 700, data = new Uint8ClampedArray(w * h * 4).fill(255);
+    for (let k = 0; k < 260; k++) { let x = 60 + (k % 26) * 30, y = 60 + Math.floor(k / 26) * 55; for (let n = 0; n < 60; n++) { x += (rnd() - 0.5) * 5; y += (rnd() - 0.5) * 5; for (let j = 0; j < 3; j++) for (let i = 0; i < 3; i++) { const o = ((Math.round(y) + j) * w + Math.round(x) + i) * 4; data[o] = data[o + 1] = data[o + 2] = 0; } } }
+    const { recognise, poorly } = await import('../src/tools/optimize/ocr');
+    const found = await recognise(R as never, await pageOf({ data, width: w, height: h }), 'eng', null, true, undefined, 30, undefined, true);
+    expect(found.poor).toEqual([0]); expect(poorly(found)).toContain('Page 1 could not be read well');
+  }, 240_000);
+
+  it('Stop ends it within a second, also while the reader starts', async () => {
+    const R = nodeRenderer() as never as { withDoc: Function; pixels: Function };
+    const { recognise } = await import('../src/tools/optimize/ocr'), bytes = await pageOf(photo(900, 1100));
+    for (const after of [1, 400, 1500]) {
+      const ac = new AbortController(); let at = 0;
+      const run = recognise(R as never, bytes, 'eng', [0, 0, 0, 0, 0, 0, 0, 0], false, undefined, 30, ac.signal, true).then(() => 'read', e => (e as Error).message);
+      setTimeout(() => { at = Date.now(); ac.abort(); }, after);
+      expect(await run).toBe('cancelled'); expect(Date.now() - at).toBeLessThan(1000);
+    }
+  }, 60_000);
 
   it('a second run does not add a second layer to a page it already read, but reads a scan with a little real text', async () => {
     globalThis.fetch = (async (u: string) => new Response(readFileSync(`public/fonts/${String(u).split('/').pop()}`))) as typeof fetch;

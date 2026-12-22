@@ -6,6 +6,10 @@ import { t } from '../i18n/i18n';
 
 export interface Progress { set(fraction: number | null, text?: string): void; done(): void; signal: AbortSignal }
 const SHOW_AFTER = 500;
+/** The panels of work going on now. */
+const going = new Set<Progress>();
+/** Whether work with a panel of its own is going on, besides `but`. */
+export const panelsOpen = (but: Progress | null): boolean => [...going].some(p => p !== but);
 
 export function progress(label: string, cancellable = true): Progress {
   const ctl = new AbortController();
@@ -39,11 +43,13 @@ export function progress(label: string, cancellable = true): Progress {
   }, SHOW_AFTER);
   const began = Date.now();
   let asking = 0;
-  return {
+  const it: Progress = {
     signal: ctl.signal,
     set(f, t) { frac = f; if (t !== undefined) text = t; draw(); },
-    done() { finished = true; clearTimeout(timer); clearInterval(asking); el?.remove(); el = null; },
+    done() { finished = true; clearTimeout(timer); clearInterval(asking); el?.remove(); el = null; going.delete(it); },
   };
+  going.add(it);
+  return it;
 }
 
 /** Thrown when the person pressed Cancel; callers say "Stopped" rather than reporting an error. */

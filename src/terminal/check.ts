@@ -37,13 +37,13 @@ function bytesOf(v: string) {
 const size = (n: number) => (n >= 1048576 ? `${(n / 1048576).toFixed(1)} MB` : `${Math.ceil(n / 1024)} KB`);
 
 /** Checks one PDF against the conditions. */
-export async function checkPdf(bytes: Uint8Array, want: Map<string, string[]>, renderer: Renderer): Promise<CheckResult[]> {
+export async function checkPdf(bytes: Uint8Array, want: Map<string, string[]>, renderer: Renderer, /** the file without its locks, to read (its size is the file's own) */ plain = bytes): Promise<CheckResult[]> {
   const out: CheckResult[] = [];
   const add = (check: string, ok: boolean, detail: string) => out.push({ check, ok, detail });
   /* What stands in a locked file (its fonts, scripts, properties, fields) is encrypted, and much of it cannot even be
      found: nothing found there is not "none", so such a check fails and says why. */
   const sealed = (check: string) => { if (doc.isEncrypted) add(check, false, 'could not be looked at: the file is locked with a password'); return doc.isEncrypted; };
-  const doc = await PDFDocument.load(bytes, { updateMetadata: false, ignoreEncryption: true });
+  const doc = await PDFDocument.load(plain, { updateMetadata: false, ignoreEncryption: true });
   const pages = doc.getPageCount();
   /* "1 page", never "1 pages" */
   const pg = (n: number) => `${n} ${n === 1 ? 'page' : 'pages'}`;
@@ -55,7 +55,7 @@ export async function checkPdf(bytes: Uint8Array, want: Map<string, string[]>, r
     /* the runs, and the page's text as the engine joins it: letters placed one by one (kerned) are a run each, so a word
        on the page came out as "S E C O N D" and was said to be missing (\0 keeps a match from spanning the two) */
     let unread = '';
-    const text: string[] = await renderer.withDoc(bytes, async (e, d) => {
+    const text: string[] = await renderer.withDoc(plain, async (e, d) => {
       const t: string[] = [];
       for (const [i, p] of d.pages.entries()) t.push(`${(await e.getPageTextRuns(d, p).toPromise()).runs.map(r => r.text).join(' ')}\0${await e.extractText(d, [i]).toPromise()}`);
       return t;

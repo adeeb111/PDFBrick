@@ -14,7 +14,8 @@ export async function run(ctx: ToolContext) {
   const pages = parsePages(String(v.pages), rev.pageCount), scale = Number(v.dpi) / 72, fmt = String(v.fmt);
   const files: { name: string; bytes: Uint8Array }[] = [];
   await ctx.renderer.withDoc(rev.bytes, async (e, doc) => {
-    for (const i of pages) {
+    for (const [k, i] of pages.entries()) {
+      ctx.step?.(k / pages.length, t('Page {page} of {pages}', { page: k + 1, pages: pages.length }));
       const px = await ctx.renderer.pixels(e, doc, i, scale);
       const c = document.createElement('canvas'); c.width = px.width; c.height = px.height;
       const g = c.getContext('2d')!;

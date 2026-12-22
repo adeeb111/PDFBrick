@@ -694,7 +694,13 @@ export async function runTool(id: string, op?: Operation) {
       const { commitDrawings } = await import('../draw/commit');
       if (!(await commitDrawings(state.activeDoc, 'editable', true))) return;
     }
-    if (op) { if (!state.activeDoc) throw new Error(t('Open a PDF first.')); await controller.apply(state.activeDoc, op); return; }
+    const { cancellable } = await import('./tool-run');
+    if (op) {
+      const doc = state.activeDoc; if (!doc) throw new Error(t('Open a PDF first.'));
+      const r = cancellable(context(), op.label);
+      if (await r.run(() => r.ctx.controller.apply(doc, op))) toast(t('Stopped. Nothing was changed.'));
+      return;
+    }
     const def = toolById(id);
     if (!def) return;
     if (!def.load) { toast(t('{tool} arrives in milestone {milestone}.', { tool: def.label, milestone: def.milestone ?? '' })); return; }
@@ -704,7 +710,8 @@ export async function runTool(id: string, op?: Operation) {
     const mod = await def.load();
     setFormTool(id);
     const ctx = context(id);
-    await mod.run(ctx);
+    const r = cancellable(ctx, `${def.label}…`);
+    if (await r.run(() => mod.run(r.ctx))) { toast(t('Stopped. Nothing was changed.')); return; }
     await ctx.finish();
     /* your own words for "a file is done", if you gave Ask some */
     const own = (await import('../agent/talk')).moment('done.file', def.label);

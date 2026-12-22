@@ -45,6 +45,15 @@ export const BIDI = /[؜‎‏‪-‮⁦-⁩]/g;
 export const fileName = (n: string) => n.replace(/[\x00-\x1f]+/g, '').replace(BIDI, '').replace(/\s*[\\/:*?"<>|]+\s*/g, ' - ').replace(/^[\s.-]+/, '').trim() || 'result';
 /** A PDF starts with %PDF- in its first kilobyte; anything else (a photo, a Word file) is a file for the tool to use. */
 const isPdf = (b: Uint8Array) => new TextDecoder('latin1').decode(b.subarray(0, 1024)).includes('%PDF-');
+/** A PDF as the window opens it: one that opens without a password but is locked against changes, as a working copy without
+ *  its locks, said in the window's words. One that needs a password is given back as it is, and refused where it is read. */
+export async function opened(f: File, warn: (s: string) => void): Promise<File> {
+  if (!isPdf(f.bytes)) return f;
+  const { withoutLocks, lockedSaid } = await import('./unlock'), bytes = await withoutLocks(f.bytes);
+  if (!bytes) return f;
+  warn(lockedSaid(f.name));
+  return { name: f.name, bytes };
+}
 /** The tool named exactly: its id, or its name. A near miss is said, never run (a script must not run another tool). */
 export function toolNamed(name: string) {
   const def = toolById(name) ?? TOOLS.find(t => t.load && t.label.toLowerCase() === name.toLowerCase());
@@ -98,9 +107,11 @@ export async function runCli(job: CliJob) {
       for (let i = 0; i < job.inputs.length; i++) {
         // a file that cannot be read or checked fails on its own; the others are still checked
         try {
-          const f = await read('in', i, job.inputs[i]), r = await C.checkPdf(f.bytes, want, renderer);
+          const f = await read('in', i, job.inputs[i]), said: string[] = [], plain = await opened(f, s => said.push(s));
+          const r = await C.checkPdf(f.bytes, want, renderer, plain.bytes).catch(async e => { throw plain === f && await (await import('./unlock')).withoutLocks(f.bytes) === null ? new Error('it is locked with a password PDFBrick could not use.') : e; });
           if (r.some(x => !x.ok)) fail();
-          say(json ? JSON.stringify({ file: f.name, passed: r.filter(x => x.ok).length, total: r.length, results: r }) : C.report(f.name, r).trimEnd());
+          say(json ? JSON.stringify({ file: f.name, passed: r.filter(x => x.ok).length, total: r.length, results: r, ...(said.length ? { warnings: said } : {}) }) : C.report(f.name, r).trimEnd());
+          if (!json) said.forEach(warn);
         } catch (e) {
           fail();
           if (json) say(JSON.stringify({ file: job.inputs[i], passed: 0, total: 0, results: [], error: text(e) })); else warn(`${job.inputs[i]}: ${text(e)}`);
@@ -122,9 +133,10 @@ export async function runCli(job: CliJob) {
             if (json) await tell(JSON.stringify({ index: i, file: f.name, ...r })); else { for (const h of r.hits) say(`${f.name}  ${h.where}: ${h.text}`); if (r.noText) say(`${f.name}: no text in it (a scan needs ocr first)`); if (r.partly) warn(`${f.name}: ${r.partly}`); }
           } else {
             if (!isPdf(f.bytes)) throw new Error('not a PDF');
-            const r = await R.readPages(f, want);
-            if (job.forAi) { const { noteForAi } = await import('../agent/hidden'); const n = await noteForAi(f.bytes, r.text, r.read).catch(() => 'This file could not be checked for hidden text.'); if (n) say(`PDFBrick-note: ${n}`); }
-            say(json ? JSON.stringify({ index: i, ...r }) : `${r.text}${r.next ? `\n\n[Pages ${r.next} and on were left out: --pages ${r.next}-]` : ''}`);
+            const locks: string[] = [], plain = await opened(f, s => locks.push(s)), r = await R.readPages(plain, want);
+            for (const s of locks) if (job.forAi) say(`PDFBrick-note: ${s}`); else if (!json) warn(s);
+            if (job.forAi) { const { noteForAi } = await import('../agent/hidden'); const n = await noteForAi(plain.bytes, r.text, r.read).catch(() => 'This file could not be checked for hidden text.'); if (n) say(`PDFBrick-note: ${n}`); }
+            say(json ? JSON.stringify({ index: i, ...r, ...(locks.length ? { warnings: locks } : {}) }) : `${r.text}${r.next ? `\n\n[Pages ${r.next} and on were left out: --pages ${r.next}-]` : ''}`);
           }
         } catch (e) { fail(); if (json) await tell(JSON.stringify({ index: i, file: job.inputs[i], error: text(e) })); else warn(`${job.inputs[i]}: ${text(e)}`); }
       }
@@ -160,7 +172,7 @@ export async function runCli(job: CliJob) {
       if (job.mode === 'help' && job.flags.includes('--json')) {
         /* as data, read from the file given (what a form asks for, say) */
         if (U.INTERACTIVE.has(def.id)) throw new Error(`${def.label} is a window to work in; open it in the app`);
-        const f = job.inputs.length ? await read('in', 0, job.inputs[0]) : def.needsDocument ? { name: 'blank.pdf', bytes: await blank() } : null;
+        const f = job.inputs.length ? await read('in', 0, job.inputs[0]).then(x => (TAKES_LOCKED.has(def.id) ? x : opened(x, () => {}))) : def.needsDocument ? { name: 'blank.pdf', bytes: await blank() } : null;
         const asFile = f && !def.needsDocument && (TAKES_LOCKED.has(def.id) || !isPdf(f.bytes));
         const id = f && !asFile ? await controller.open(f.name, f.bytes) : null;
         const settings = (await U.settingsOf(def.id, id, asFile ? [f] : [])).flatMap(U.schemaOf);
@@ -173,7 +185,7 @@ export async function runCli(job: CliJob) {
           // the settings are found by starting the tool on a file: the one given, or a blank page
           let id: string | null = null;
           if (def.needsDocument) {
-            const f = job.inputs.length ? await read('in', 0, job.inputs[0]) : { name: 'blank.pdf', bytes: await blank() };
+            const f = job.inputs.length ? await opened(await read('in', 0, job.inputs[0]), warn) : { name: 'blank.pdf', bytes: await blank() };
             id = await controller.open(f.name, f.bytes);
             if (job.inputs.length > 1) say(`  (the settings were read from ${job.inputs[0]}; the other files are not used for --help)`);
           }
@@ -208,23 +220,24 @@ export async function runCli(job: CliJob) {
           const said: string[] = [], warned: string[] = [], wrote: string[] = [];
           /* what the tool says is held until its files are written: "Made a copy" is not said of one that could not be */
           const tell = () => { if (!json) for (const s of said.splice(0)) say(s); };
-          let ok = false, done = false, changed = false, id: string | null = null, given: Uint8Array | null = null;
+          let ok = false, done = false, changed = false, id: string | null = null, given: Uint8Array | null = null, locked = false;
           // each file on its own: one that cannot be read, opened or written fails, and the next one still runs
           try {
             if (t) {
               const f = t.bytes ? { name: t.name, bytes: t.bytes } : await read('in', t.index, t.name);
               if (!isPdf(f.bytes)) throw new Error(`${t.name} is not a PDF`);
-              id = await controller.open(f.name, f.bytes);
-              given = f.bytes;
+              const plain = await opened(f, s => { if (json) warned.push(s); else warn(s); });
+              id = await controller.open(plain.name, plain.bytes);
+              given = f.bytes; locked = plain !== f;
             }
             const r = await U.runUnattended(def.id, id, { flags, extra, yes: flags.get('yes') === 'true', say: s => { const x = tidy(s); if (x) said.push(x); }, warn: s => { if (json) warned.push(s); else warn(s); } });
             changed = r.changed; done = !r.failed;
             if (unlike) { const s = `${unlike === 1 ? '1 page' : `${unlike} pages`} could not be compared with the original: look through the file before you rely on it`; if (json) warned.push(s); else warn(s); }
             /* an AI app reading a file is told what a person looking at it would not see (mcp.rs hands this on apart from the text) */
-            if (job.forAi && !r.failed && given && def.id === 'pdf-to-markdown') { const { noteForAi } = await import('../agent/hidden'); const n = await noteForAi(given, r.outputs.map(x => new TextDecoder().decode(x.bytes)).join('\n')).catch(() => 'This file could not be checked for hidden text.'); if (n) said.push(`PDFBrick-note: ${n}`); }
+            if (job.forAi && !r.failed && given && def.id === 'pdf-to-markdown') { const { noteForAi } = await import('../agent/hidden'); const n = await noteForAi(locked && id ? controller.current(id).bytes : given, r.outputs.map(x => new TextDecoder().decode(x.bytes)).join('\n')).catch(() => 'This file could not be checked for hidden text.'); if (n) said.push(`PDFBrick-note: ${n}`); }
             if (r.failed) { fail(); tell(); }
             /* unchanged, the file read in is what goes out, byte for byte (never a working copy of it: final review P3-1) */
-            const { files: made, unchanged } = toWrite(r.outputs, id ? { name: controller.get(id).name, bytes: r.changed || !given ? controller.current(id).bytes : given } : null, r.changed, r.failed, !!job.outFile);
+            const { files: made, unchanged } = toWrite(r.outputs, id ? { name: controller.get(id).name, /* (a locked file goes out as its working copy, as the window saves it) */ bytes: r.changed || locked || !given ? controller.current(id).bytes : given } : null, r.changed, r.failed, !!job.outFile);
             // -o naming one file takes one result: with more, none is written, so the file -o names is not replaced
             // by the first and then left half done
             if (job.outFile && made.length > 1) throw new Error(`${def.label} made ${made.length} files (${made.map(f => f.name).join(', ')}); give -o a folder (end it with \\)`);
@@ -233,7 +246,7 @@ export async function runCli(job: CliJob) {
             try { for (const f of made) wrote.push(await write(f, t?.index ?? 0)); tell(); }
             /* (the files that were written are named even when a later one could not be) */
             finally { if (!json) for (const at of wrote) say(`wrote ${at}`); }
-            if (unchanged && !json) say('the file did not change; it was written unchanged');
+            if (unchanged && !locked && !json) say('the file did not change; it was written unchanged');
             if (!made.length && !r.failed && !json) say('nothing to write: the file did not change');
             ok = !r.failed;
           } catch (e) { if (done) said.length = 0; tell(); if (json) warned.push(text(e)); else warn(text(e)); fail(); if (e instanceof U.UnknownSetting) code = 2; }
