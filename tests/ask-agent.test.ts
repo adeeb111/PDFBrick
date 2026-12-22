@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 // Your agent (an AI app over MCP) is chosen inside Ask, beside Offline and the models. Ask stays open and answers offline
 // while it is chosen, nothing goes to a model, and any other choice ends the agent's use of PDFBrick.
-import { it, expect, beforeEach, vi } from 'vitest';
+import { it, expect, beforeEach, afterAll, vi } from 'vitest';
 const prefs = { aiMode: 'offline', aiProvider: 'anthropic', aiModel: 'a-model', aiLocalUrl: '', aiLocalModel: 'small', aiCustomUrl: '' };
 vi.mock('../src/app/state', () => ({ renderer: {}, state: { activeDoc: null, workspace: 'home', prefs, search: {} }, controller: { list: () => [], current: () => ({ bytes: new Uint8Array() }), get: () => ({}), setLowMemory: () => {} }, refresh: () => {}, onRefresh: () => {} }));
 const kept: string[] = [];
@@ -9,6 +9,9 @@ const kept: string[] = [];
 const S = await import('../src/ai/switch');
 S.muteAsk(false);
 const C = await import('../src/agent/chat-ui'), M = await import('../src/ai/client'), W = await import('../src/ai/settings-ui');
+/* (the open panel reads these while the test runs: loaded first, so nothing is still loading when it ends) */
+await Promise.all([import('../src/search/folders'), import('../src/agent/ask-docs'), import('../src/agent/packs'), import('../src/agent/find'), import('../src/agent/meaning'), import('../src/agent/talk'), import('../src/agent/voice'), import('../src/agent/ask-settings'), import('../src/ai/assistant'), import('../src/mindbot/client')]);
+afterAll(async () => { await new Promise(r => setTimeout(r, 500)); });
 const wait = () => new Promise(r => setTimeout(r, 40));
 const pick = async (mode: string) => {
   document.querySelector<HTMLElement>('.askpanel [data-model]')!.click(); await vi.waitFor(() => expect(document.querySelector('[data-menu] [data-mode="agent"]')).not.toBeNull());
