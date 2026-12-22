@@ -1,7 +1,7 @@
 import { ask, askText, askForm, askUnsaved } from '../app/form';
 // Spreadsheet: a grid with formulas, formatting and several sheets. Opens and saves .xlsx and
 // CSV, and saves as PDF. Only the visible rows are drawn, so big sheets stay fast.
-import { chartSvg, chartData, chartPng, chartFromXml, chartName, CHART_TYPES, type Chart, type ChartType, type ChartOpts } from './chart';
+import { chartSvg, chartData, chartPng, chartFromXml, chartRefs, chartName, CHART_TYPES, type Chart, type ChartType, type ChartOpts } from './chart';
 import { PDFDocument, rgb, pushGraphicsState, popGraphicsState, rectangle, clip, endPath, type PDFImage } from 'pdf-lib';
 import { esc, toast, replaceMenu } from '../app/dom';
 import { state, unsavedElsewhere, studioUnsaved } from '../app/state';
@@ -101,6 +101,19 @@ function refCells(book: Sheet[], calc: Calc, f: string, here: string): string[] 
   const ci = (l: string) => [...l].reduce((a, ch) => a * 26 + ch.charCodeAt(0) - 64, 0) - 1;
   const r1 = Number(m[4]) - 1, c1 = ci(m[3]), r2 = m[6] ? Number(m[6]) - 1 : r1, c2 = m[5] ? ci(m[5]) : c1, out: string[] = [];
   for (let r = r1; r <= Math.min(r2, r1 + 9999); r++) for (let c = c1; c <= Math.min(c2, c1 + 9999); c++) { const v = sh.cells.has(key(r, c)) || calc.spilled(sh.name, r, c) ? calc.value(sh.name, r, c) : ''; out.push(v instanceof Err ? '' : String(v ?? '')); }
+  return out;
+}
+
+/** The cells a chart of the file is drawn from as they are now, hidden rows and columns left out as Excel does; nothing
+ *  when they cannot be told here (another workbook, a function not known here), so the chart's own values show. */
+export function artCells(book: Sheet[], calc: Calc, f: string, here: string): string[] | undefined {
+  const m = /^(?:(?:'((?:[^']|'')+)'|([^!]+))!)?\$?([A-Z]{1,3})\$?(\d+)(?::\$?([A-Z]{1,3})\$?(\d+))?$/.exec(f.trim()), name = m?.[1]?.replace(/''/g, "'") ?? m?.[2] ?? here, sh = m && book.find(x => x.name === name); if (!m || !sh) return undefined;
+  const a = parseRef(`${m[3]}${m[4]}`), b = m[5] ? parseRef(`${m[5]}${m[6]}`) : a, out: string[] = []; if (!a || !b) return undefined;
+  const rows = new Set(sh.hiddenRows ?? []), cols = new Set(sh.hiddenCols ?? []);
+  for (let r = a.r; r <= Math.min(b.r, a.r + 9999); r++) if (!rows.has(r)) for (let c = a.c; c <= Math.min(b.c, a.c + 9999); c++) if (!cols.has(c)) {
+    const v = sh.cells.has(key(r, c)) || calc.spilled(sh.name, r, c) ? calc.value(sh.name, r, c) : null; if (v instanceof Err && v.code === '#NAME?') return undefined;
+    out.push(v instanceof Err ? '' : String(v ?? ''));
+  }
   return out;
 }
 
@@ -761,14 +774,14 @@ export function openSheet(file?: { name: string; bytes: Uint8Array }, wb?: Workb
     const x = colX(a.c) + a.dx / 0.75, y = rowY(a.r) + a.dy / 0.75;
     const w = a.to ? colX(a.to.c) + a.to.dx / 0.75 - x : (a.w ?? 0) / 0.75, h = a.to ? rowY(a.to.r) + a.to.dy / 0.75 - y : (a.h ?? 0) / 0.75;
     if (w < 4 || h < 4) return '';
-    const body = a.chart ? chartFromXml(a.chart, w, h, f => refCells(book, calc, f, sheet().name)) ?? '' : a.img ? `<img src="${esc(a.img)}" alt="" style="width:100%;height:100%;object-fit:fill">` : '';
+    const body = a.chart ? chartFromXml(a.chart, w, h, f => artCells(book, calc, f, sheet().name)) ?? '' : a.img ? `<img src="${esc(a.img)}" alt="" style="width:100%;height:100%;object-fit:fill">` : '';
     return body ? `<div class="chart art" title="${esc(t('From the file: kept as Excel has it'))}" style="inset-inline-start:${HEAD_W + x}px;top:${ROW_H + y}px;width:${w}px;height:${h}px">${body}</div>` : '';
   }).join('');
   function drawCharts() {
     const list = sheet().charts ?? [];
     // the charts and the cells they show decide what is drawn, so they are compared first, and the pictures are made
     // again only when one of them changed: making every chart's picture on each draw cost more than the check saved
-    const cells = list.map(chartCells), sig = JSON.stringify([cur, list, cells, (sheet().art ?? []).map(a => [a.r, a.c, a.dx, a.dy, a.to]), sheet().hiddenRows?.length ?? 0]);
+    const cells = list.map(chartCells), sig = JSON.stringify([cur, list, cells, (sheet().art ?? []).map(a => [a.r, a.c, a.dx, a.dy, a.to, a.chart && chartRefs(a.chart).map(f => artCells(book, calc, f, sheet().name))]), sheet().hiddenRows?.length ?? 0]);
     if (sig === chartSig) return;
     chartSig = sig;
     const svgs = list.map((ch, i) => chartSvg(ch.type, chartData(cells[i], chartNum), ch.title, ch.w, ch.h, ch.opts));
@@ -2157,7 +2170,7 @@ async function sheetsToPdf(book: Sheet[], calc: Calc, file = ''): Promise<Uint8A
       const x = X(a.c) + a.dx, y = Y(a.r) + a.dy, w = a.to ? X(a.to.c) + a.to.dx - x : a.w ?? 0, h = a.to ? Y(a.to.r) + a.to.dy - y : a.h ?? 0;
       if (w < 4 || h < 4) continue;
       over.push({ x, y, w, h, make: async () => {
-        if (a.chart) { const svg = chartFromXml(a.chart, w, h, f => refCells(book, calc, f, s.name)); return svg ? doc.embedPng((await chartPng(svg, 3)).src) : null; }
+        if (a.chart) { const svg = chartFromXml(a.chart, w, h, f => artCells(book, calc, f, s.name)); return svg ? doc.embedPng((await chartPng(svg, 3)).src) : null; }
         if (!a.img) return null;
         const bin = fromBase64(a.img.split(',')[1]); if (!bin) return null;
         return a.img.startsWith('data:image/png') ? doc.embedPng(bin) : doc.embedJpg(bin);

@@ -288,13 +288,16 @@ export interface ChartSpec { type: ChartType; title: string; data: ChartData; op
 
 /** An Office chart (a PowerPoint slide's or an Excel sheet's chart part) drawn by this chart engine: bar, line or pie, from the categories and
  *  numbers saved in it. Null when it holds nothing to draw. */
-export function chartFromXml(src: string, W: number, H: number, cellsOf?: (ref: string) => string[]): string | null {
+export function chartFromXml(src: string, W: number, H: number, cellsOf?: (ref: string) => string[] | undefined): string | null {
   const c = chartSpecFromXml(src, cellsOf);
   return c ? chartSvg(c.type, c.data, c.title, Math.max(80, W), Math.max(60, H), c.opts) : null;
 }
 
+/** The cells a chart's formulas name, each once. */
+export const chartRefs = (src: string): string[] => [...new Set([...src.matchAll(/<(?:\w+:)?f>([^<]*)<\//g)].map(m => m[1].replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&(?:apos|#39);/g, "'").replace(/&amp;/g, '&')))];
+const oneLine = (f: string) => { const m = /\$?([A-Z]+)\$?(\d+)(?::\$?([A-Z]+)\$?(\d+))?$/.exec(f.trim()); return !!m && (!m[3] || m[1] === m[3] || m[2] === m[4]); };
 /** An Office chart's kind, title, numbers and look (null when it holds nothing to draw). */
-export function chartSpecFromXml(src: string, cellsOf?: (ref: string) => string[]): ChartSpec | null {
+export function chartSpecFromXml(src: string, cellsOf?: (ref: string) => string[] | undefined): ChartSpec | null {
   let d: Document; try { d = parseSafeXml(src); } catch { return null; }
   const plot = byLocal(d, 'plotArea')[0]; if (!plot) return null;
   const kids = (e: Element | undefined, n: string) => (e ? [...e.children].filter(c => c.localName === n) : []);
@@ -304,16 +307,20 @@ export function chartSpecFromXml(src: string, cellsOf?: (ref: string) => string[
   const type: ChartType = /^(pie|doughnut|pie3D|ofPie)Chart$/.test(kn) ? 'pie' : /^area(3D)?Chart$/.test(kn) ? 'area' : /^(scatter|bubble)Chart$/.test(kn) ? 'scatter' : /^(line|line3D|radar|stock)Chart$/.test(kn) ? 'line'
     : dir === 'bar' ? 'hbar' : /stacked/i.test(grouping ?? '') ? 'stacked' : 'bar';
   const was: ChartSpec['was'] = kindEls.length > 1 ? 'other' : kn === 'doughnutChart' ? 'doughnut' : kn === 'radarChart' ? 'radar' : /^(pie|line|scatter)Chart$/.test(kn) || (kn === 'areaChart' && !/stacked/i.test(grouping ?? '')) || (kn === 'barChart' && !(dir === 'bar' && /stacked/i.test(grouping ?? '')) && grouping !== 'percentStacked') ? undefined : 'other';
-  /* (a chart with no values kept in it, as some programs save them, reads them from the cells its formula names) */
+  /* (in a workbook a chart follows its cells: the values kept in it are those of the last save, or none at all as some
+     programs save them) */
   const pts = (e: Element | undefined) => { const out: string[] = []; if (!e) return out;
-    if (!byLocal(e, 'pt').length && cellsOf) { const f = byLocal(e, 'f')[0]?.textContent; return f ? cellsOf(f).slice(0, 10000) : out; } /* an index past what a chart can show (a damaged or hostile file) is left out, never an array that size */
+    const f = cellsOf ? byLocal(e, 'f')[0]?.textContent : undefined, n = byLocal(e, 'pt').length;
+    /* (one row or column of cells: categories in several levels stay as the file has them) */
+    if (f) { const now = cellsOf!(f); if (now && (!n || oneLine(f))) { if (n) while (now.length && now[now.length - 1] === '') now.pop(); return now.slice(0, 10000); } if (!n) return out; }
+    /* an index past what a chart can show (a damaged or hostile file) is left out, never an array that size */
     for (const p of byLocal(e, 'pt')) { const i = Number(p.getAttribute('idx') ?? out.length); if (Number.isInteger(i) && i >= 0 && i < 10000) out[i] = byLocal(p, 'v')[0]?.textContent ?? ''; } return out; };
   const toNum = (v: string | undefined) => (v === '' || v === undefined || !Number.isFinite(Number(v)) ? null : Number(v));
   const sers = kindEls.flatMap(k => byLocal(k, 'ser'));
   const catOf = (sr: Element) => pts(kids(sr, 'cat')[0] ?? kids(sr, 'xVal')[0]);
   /* (the categories are the first series' that has any) */
   let labels: string[] = []; for (const sr of sers) { labels = catOf(sr); if (labels.length) break; }
-  const nameOf = (sr: Element, i: number) => { const tx = kids(sr, 'tx')[0]; const v = tx ? byLocal(tx, 'v')[0]?.textContent : undefined; if (v) return v; const f = tx && cellsOf ? byLocal(tx, 'f')[0]?.textContent : undefined; return (f ? cellsOf!(f)[0] : '') || `Series ${i + 1}`; };
+  const nameOf = (sr: Element, i: number) => { const tx = kids(sr, 'tx')[0]; const f = tx && cellsOf ? byLocal(tx, 'f')[0]?.textContent : undefined; return (f && cellsOf!(f)?.[0]) || (tx && byLocal(tx, 'v')[0]?.textContent) || `Series ${i + 1}`; };
   let series = sers.map((sr, i) => ({ name: nameOf(sr, i), values: Array.from(pts(kids(sr, 'val')[0] ?? kids(sr, 'yVal')[0]), toNum) }));
   if (!series.some(x => x.values.some(v => v !== null))) return null;
   if (type === 'scatter' && series.length > 1) {
