@@ -93,9 +93,8 @@ export async function runsFrom(read: NonNullable<PageChars>, fonts: FontRef[], k
   const fixed = doubtful(read) ? await byFonts(key, bytes, page, read).catch(() => null) : null;
   /* (a turned page is read in its own space, where its words stand upright: its size there, unturned) */
   const pc = fixed ?? read, rot = ((pc.rot % 4) + 4) % 4;
-  /* (text that stands upright as the page shows is put there by its reader: standsShown) */
   const lie = stand ? lies(pc.chars) : 0;
-  if (lie && lie !== rot) {
+  if (lie) {
     const w = rot % 2 ? pc.h : pc.w, h = rot % 2 ? pc.w : pc.h, size = lie % 2 ? { w: h, h: w } : { w, h };
     return Object.assign(buildRuns({ ...pc, ...size, chars: standing(pc.chars, lie, w, h) }, fonts), { rules: [], across: [], size, stood: { rot: lie, w, h } });
   }

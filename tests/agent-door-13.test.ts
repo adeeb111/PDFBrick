@@ -181,6 +181,12 @@ describe('what a search looked at is what it says', () => {
 describe('a page whose text lies on its side', () => {
   /* (as a sideways scan is after OCR: each line a text of its own, turned) */
   const lines = ['Rental agreement between two people', 'The rent is due every month', 'Heating and water are included'];
+  it('a word read a little higher than its line stays in its place', async () => {
+    const { renderer: app } = await import('../src/app/state'); Object.assign(app, nodeRenderer());
+    /* (OCR gives each word a place and size of its own) */
+    const b = await pdf((p, f) => { p.setRotation(degrees(90)); let y = 80; for (const [s, x, size] of [['Rental', 200, 9], ['agreement', 202.5, 12], ['between', 200, 9], ['people', 202, 12]] as const) { p.drawText(s, { x, y, size, font: f, rotate: degrees(90) }); y += f.widthOfTextAtSize(s, size) + 4; } });
+    expect((await readPages({ name: 'a.pdf', bytes: b }, { pages: '', find: '', most: 9999, seconds: 9 })).text).toContain('Rental agreement between people');
+  });
   it.each([[0, 1], [0, 2], [0, 3], [90, 1], [90, 2], [90, 3], [90, 0], [180, 1]])('page turned %i, text lying %i quarter turns', async (page, lie) => {
     const { renderer: app } = await import('../src/app/state'); Object.assign(app, nodeRenderer());
     const b = await pdf((p, f) => {

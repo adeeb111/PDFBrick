@@ -488,7 +488,7 @@ export async function extract(r: Renderer, bytes: Uint8Array, opts: { pictures: 
     const pages: RPage[] = [];
     // body text size = the size with the most characters in the whole document (every character counts)
     const freq = new Map<number, number>();
-    const perPage: { lines: Line[]; stood?: { rot: number; w: number; h: number }; w: number; h: number; rules: typeof rules; flats: typeof flats }[] = [];
+    const perPage: { lines: Line[]; stood?: { rot: number; w: number; h: number }; by: number; w: number; h: number; rules: typeof rules; flats: typeof flats }[] = [];
     const readers = new Map<string, Promise<import('../text/indic-ocr').Reader>>();
     const fileKey = `rebuild:${keyOf(bytes)}`;
     const which = opts.only ?? doc.pages.map((_, i) => i);
@@ -506,17 +506,19 @@ export async function extract(r: Renderer, bytes: Uint8Array, opts: { pictures: 
       runs.forEach(q => { const n = q.text.trim().length; if (n) { const k = Math.round(q.fontSize * 2) / 2; freq.set(k, (freq.get(k) ?? 0) + n); } });
       const lines = toLines(runs);
       progress?.(perPage.length, which.length * 2);
+      /* how far the page as it shows was turned to stand its text up */
+      const by = stood ? (((stood.rot - pdf.getPage(i).getRotation().angle / 90) % 4) + 4) % 4 : 0;
       /* (it looks at the page's picture where the lines are: not where a lying page's were put) */
-      if (!stood) await readBrokenIndic(r, e, doc, i, lines, readers);
+      if (!by) await readBrokenIndic(r, e, doc, i, lines, readers);
       const up = stood && stood.rot % 2 === 1 ? { w: stood.h, h: stood.w } : stood;
-      perPage.push({ lines, stood, w: up?.w ?? pg.size.width, h: up?.h ?? pg.size.height, rules: (runs as { rules?: typeof rules }).rules ?? [], flats: runs.across ?? [] });
+      perPage.push({ lines, stood, by, w: up?.w ?? pg.size.width, h: up?.h ?? pg.size.height, rules: (runs as { rules?: typeof rules }).rules ?? [], flats: runs.across ?? [] });
     }
     for (const rd of readers.values()) void rd.then(x => x.done()).catch(() => {});
     closeChars(fileKey);
     const body = [...freq].sort((a, b) => b[1] - a[1])[0]?.[0] ?? 11;
     for (let k = 0; k < perPage.length; k++) {
       progress?.(perPage.length + k, perPage.length * 2);
-      const i = which[k], { lines, stood, w, h } = perPage[k];
+      const i = which[k], { lines, stood, by, w, h } = perPage[k];
       rules = perPage[k].rules; flats = perPage[k].flats;
       const { tables, used } = findTables(lines);
       rules = []; flats = [];
@@ -525,7 +527,7 @@ export async function extract(r: Renderer, bytes: Uint8Array, opts: { pictures: 
       if (opts.pictures) {
         const scan = scanPage(pdf, pdf.getPage(i));
         /* (on a page whose lying text was read standing, a picture goes where that puts it; listed as the page shows) */
-        const by = stood ? (((stood.rot - pdf.getPage(i).getRotation().angle / 90) % 4) + 4) % 4 : 0, side = stood && (stood.rot - by) % 2 ? { w: stood.h, h: stood.w } : stood;
+        const side = stood && (stood.rot - by) % 2 ? { w: stood.h, h: stood.w } : stood;
         // the page is rendered only when a picture has to be cut from it (plain JPEGs are taken as they are), and once
         let full: OffscreenCanvas | null = null;
         const page = async () => { if (!full) { const px = await r.pixels(e2, artDoc, i, scale); full = new OffscreenCanvas(px.width, px.height); full.getContext('2d')!.putImageData(new ImageData(new Uint8ClampedArray(px.data), px.width, px.height), 0, 0); } return full; };
