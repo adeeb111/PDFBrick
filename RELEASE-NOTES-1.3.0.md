@@ -9,7 +9,8 @@ new, Windows may still ask once: choose More info, then Run anyway.
 - Redact: words could stay in hidden parts of a file, or in a kept copy
 - CSV files keep codes such as 00012 and 16-digit numbers as written
 - Tables to Excel: amounts stay in their own column, with their minus sign
-- Memory is given back when files are closed
+- Memory is given back when files are closed, and while a small one stays open
+- An older save can no longer replace a newer one
 - Long Word files open and save 2 to 4 times as fast. A PDF is read once when it opens, not four times
 - Security: hostile PDFs, projects and web pages, and what an AI app connected to PDFBrick can do. The list is in
   CHANGELOG.md
@@ -30,7 +31,10 @@ new, Windows may still ask once: choose More info, then Run anyway.
 - Long PDFs are read a few pages at a time
 
 ## Also new
-- OCR reads scans that lie sideways or upside down
+- OCR reads scans that lie sideways or upside down, and passes quickly over photos without words
+- Cancel for PDF to images, PDF to Word, Compress and about 20 more long tools
+- Sheets knows bond, depreciation and matrix functions such as PRICE, YIELD, VDB and MDETERM
+- Draw: Mermaid diagrams keep their parts (subgraph), each in its own direction
 - Search finds short plurals: fee finds fees
 - Ask a notebook: answers quoted from its pages and sources, each with a link to where it came from
 - Convert reads the PDF back and says if words or numbers are missing

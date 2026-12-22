@@ -25,7 +25,11 @@ Holds everything made for 1.2.1, which was not released.
 - Your files: a redacted file stays listed; Windows' hidden files are not; renaming many files is quick
 - Word: a contents list stays as Word wrote it while its headings are unchanged. Long files open and save 2 to 4 times
   as fast
-- The PDF engine is started afresh when the last file is closed, so its memory goes back to Windows
+- The PDF engine is started afresh when the last file is closed, and in a quiet moment while files stay open, so its
+  memory goes back to Windows
+- Saving: every write is numbered, and an older one never replaces a newer one, also with PDFBrick open twice
+- AND, OR and XOR with typed text answer as Excel does. YEARFRAC, DB, DDB, SYD, CUMIPMT and CUMPRINC corrected
+- `pdfbrick check`: a locked file no longer passes checks nobody could make
 - Security: node-forge 1.4.5, parse5 8.1.1, Tauri 2.13; the unmaintained font reader replaced by skrifa
 
 ### Safer with AI apps (MCP) and hostile files
@@ -67,7 +71,16 @@ Holds everything made for 1.2.1, which was not released.
 - Ask and Your files say how many files a search covered, and why others were not
 - Workflow runs show done and not done, with the reasons grouped
 - Chart to table (experimental): the numbers of a bar or line chart drawn as shapes, bars below zero too
-- OCR turns a scan that lies sideways or upside down, and names the pages it could not read well
+- OCR turns a scan that lies sideways or upside down, and names the pages it could not read well. A page that is only a
+  photo is passed over in seconds, not read for minutes
+- One Cancel for long tools: PDF to images, Word, PowerPoint, Excel and Markdown, Compress, Grayscale, Watermark and more.
+  The document stays as it was
+- Sheets: PRICE, YIELD, DURATION, the COUP and ODD functions, RECEIVED, VDB, MDETERM, MINVERSE, CELL (in part), AREAS, SHEET,
+  unions of ranges, ENCODEURL, TRIMRANGE, PERCENTOF and others. Functions that need the internet or another program say so
+- Mermaid: parts of a diagram (subgraph) are drawn, each in its own direction, parts in parts too. In every drawing, lines
+  go round boxes and their words are not cut
+- The command line and AI apps open PDFs locked only against changes, as the window does, and say so. A changed signed PDF
+  is said to have lost its signature
 - Opening a PDF reads the file once, not four times
 - "1.234 €" is one thousand and more in a database column and on a chart's axis
 - Search and Ask: fee finds fees, day finds days. The list of words is made again once after the update

@@ -51,14 +51,13 @@ Last rewritten 22 December 2026. The only handover. Rewrite it at the end of you
 
 ## Known and left, only when he asks
 
-- Sheets has no PRICE, YIELD, DURATION, VDB, MDETERM, CELL (they show #NAME?); AND and OR ignore typed text such as "FALSE".
+- Sheets still shows #NAME? for ASC, BAHTTEXT, DBCS, PHONETIC, INFO, FILTERXML, GETPIVOTDATA, GROUPBY, PIVOTBY, REGEX*, FORECAST.ETS* and seven kinds
+  of CELL. Euro columns where every price has three decimals (1.659 €) are read as thousands.
 - PDFBrick Web: Save on a PowerPoint file gives a PDF. Ask him.
-- The command line refuses a PDF locked against changes (the window opens it). Ask him.
-- A page that is only a photo takes about 2 minutes in OCR. PDF to images has no Cancel.
-- A project save that ends after a newer one replaces the file; the app says so and keeps the project unsaved.
+- Mermaid: in dense diagrams a line can cross a part's title; sequence, class and state diagrams are not read. OCR: a form drawn all in boxes reads 0 words.
+- Workflows refuse a PDF locked against changes, in the window and the command line.
+- "Looks like the PDF" (PowerPoint) of a sideways scan after OCR is jumbled.
 - Write, Sheets and Slides on a phone don't have their own layouts like Draw does.
-- The direction of a part of a Mermaid diagram is ignored (T1-20): a redesign.
-- With one file always open, the PDF engine keeps its highest memory. After closing it goes back (917 to about 400 MB with a 94 MB file).
 
 ## Finished, don't check again
 
