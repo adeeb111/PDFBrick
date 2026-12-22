@@ -367,11 +367,49 @@ def tray(a, W, f, first):
 
 STEPS = [beginning, printing, saving_twice, your_files, kept_copies, renaming, picking, redacting, clearing, notebook, converting, workflow, put_back_while_open, tray]
 
+def dialog(answer, shot):
+    """Answers PDFBrick's own yes/no window as a person would: a key pressed, or its button clicked. Its buttons' words."""
+    import ctypes, ctypes.wintypes as w
+    from PIL import ImageGrab
+    u = ctypes.windll.user32; found = []
+    def text(h): b = ctypes.create_unicode_buffer(300); u.GetWindowTextW(h, b, 300); return b.value
+    kind = ctypes.WINFUNCTYPE(ctypes.c_bool, w.HWND, w.LPARAM)
+    def look():
+        found.clear()
+        def each(h, _):
+            c = ctypes.create_unicode_buffer(60); u.GetClassNameW(h, c, 60)
+            if c.value == '#32770' and u.IsWindowVisible(h) and text(h) == 'PDFBrick': found.append(h)
+            return True
+        u.EnumWindows(kind(each), 0); return bool(found)
+    if not until(look, 40): return None
+    time.sleep(1.5); h = found[0]; buttons = {}
+    u.EnumChildWindows(h, kind(lambda c, _: (buttons.__setitem__(text(c).replace('&', ''), c), True)[1]), 0)
+    front = u.GetForegroundWindow() == h; SHOTS.mkdir(exist_ok=True); ImageGrab.grab().save(SHOTS / f'{shot}.png')
+    if isinstance(answer, int): u.keybd_event(answer, 0, 0, 0); u.keybd_event(answer, 0, 2, 0)
+    else: u.PostMessageW(buttons[answer], 0x00F5, 0, 0)
+    return {'front': front, 'buttons': [b for b in buttons if b]}
+
+def door_of_1_3():
+    W = DOCS / 'Work'; switch('mcp'); m = Mcp()
+    at = time.time(); t, ok = m.call('list_tools', words='redact'); check('list_tools answers at once', ok and 'redact' in t[-1] and time.time() - at < 1, f'{time.time() - at:.2f} s')
+    pdf(W / 'people.pdf', [['Letter to Zorblat Example', 'Rent 1,500.00'], ['Nothing here']])
+    t, ok = m.call('search_files', words='Zorblat', folder=str(W)); check('search_files names the file and the page', ok and 'people.pdf' in t[-1] and 'Page 1' in t[-1], t[-1][:600])
+    t, ok = m.call('redact', file=str(W / 'people.pdf'), words=['Zorblat']); out = W / 'people - redacted.pdf'
+    check('redact writes a new file without the word', ok and out.exists() and 'Zorblat' not in ''.join(p.extract_text() for p in PdfReader(out).pages) and 'Zorblat' in PdfReader(W / 'people.pdf').pages[0].extract_text(), t[-1])
+    (W / 'mark.flow.json').write_text(json.dumps({'pdfbrick': 'workflow', 'v': 1, 'name': 'Mark drafts', 'steps': [{'step': 'watermark', 'params': {'text': 'DRAFT'}}]}))
+    made = lambda: sorted(p.name for p in W.glob('people*.pdf'))
+    for name, answer, runs in (('Enter', 0x0D, False), ('Escape', 0x1B, False), ('Run it', 'Run it', True)):
+        before = made(); m.send('run_workflow', {'workflow': str(W / 'mark.flow.json'), 'files': [str(W / 'people.pdf')]})
+        seen = dialog(answer, f'50-ask-{name.replace(" ", "-")}'); r = m.read().get('result', {})
+        check(f'run_workflow asks; {name} {"runs it" if runs else "is no"}', bool(seen) and (made() != before) == runs and bool(r.get('isError')) != runs, [seen, made(), str(r)[:500]])
+        if name == 'Enter': check('its window comes to the front', bool(seen) and seen['front'], seen)
+    m.p.stdin.close()
+
 def removal():
     KEPT.mkdir(parents=True, exist_ok=True); (KEPT / 'left.txt').write_text('x'); un = LOCAL / 'PDFBrick' / 'uninstall.exe'; run(un, '/S'); until(lambda: not EXE.exists(), 90); time.sleep(4)
     check('the uninstaller removes the program', not EXE.exists()); check('and the kept copies', not KEPT.exists()); check('and leaves the documents', (DOCS / 'Work' / 'lease.pdf').exists())
 
 if __name__ == '__main__':
-    for f in (setup, command_line, ai_apps, libreoffice, the_window, removal):
+    for f in (setup, command_line, ai_apps, door_of_1_3, libreoffice, the_window, removal):
         if len(sys.argv) < 4 or f.__name__ in sys.argv[3].split(',') : part(f)
     bad = [n for ok, n in results if not ok]; print(f'\n{len(results) - len(bad)} passed, {len(bad)} failed'); [print('  FAIL ', n) for n in bad]; sys.exit(1 if bad else 0)
