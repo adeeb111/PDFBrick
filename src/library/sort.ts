@@ -269,7 +269,8 @@ function nameAt(s: string, at: number): string | undefined {
   const legal = words.findIndex((w, i) => i > 0 && LEGAL.test(w) && !LEGAL.test(words[i + 1] ?? ''));
   if (legal > 0) words.length = legal + 1;
   const goesOn = /^[ \t]+\p{L}/u.test(s.slice(at + m[0].length, at + m[0].length + 8)) && words.length === m[0].split(/[ \t]+/).length;
-  const house = words.findIndex((w, i) => i > 0 && /^\d[\d-]*[A-Za-z]?,?$/.test(w) && (/^\p{L}/u.test(words[i + 1] ?? '') || (i === words.length - 1 && goesOn)));
+  /* (a number inside a name that goes on to its Ltd or Inc is the name's own: "Studio 54 Ltd") */
+  const house = legal > 0 ? -1 : words.findIndex((w, i) => i > 0 && /^\d[\d-]*[A-Za-z]?,?$/.test(w) && (/^\p{L}/u.test(words[i + 1] ?? '') || (i === words.length - 1 && goesOn)));
   if (house > 0) words.length = house;
   while (words.length > 1 && (/^\p{Ll}/u.test(words.at(-1)!) || /^(&|and|of|und|et|y)$/i.test(words.at(-1)!))) words.pop();
   const name = words.join(' ').replace(/[,;:]+$/, '').trim();
