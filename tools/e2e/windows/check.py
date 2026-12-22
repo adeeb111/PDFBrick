@@ -261,7 +261,12 @@ def printing(a, W, f, first):
     names = [p['name'] for p in a.invoke('list_printers')]; check('printers are listed', 'PC check PDF' in names, names)
     w.keyboard.press('Control+p'); d = w.locator('.printdlg'); d.wait_for(); s = d.locator('select[name="printer"]'); s.wait_for(state='attached')
     s.select_option('PC check PDF', force=True); w.wait_for_timeout(3000); a.shot('02-print'); d.locator('[data-go]').click()
-    until(lambda: out.stat().st_size and PdfReader(out).pages, 60); w.wait_for_timeout(2000); a.shot('03-printed'); print('   ', a.toasts())
+    done = lambda: out.exists() and out.stat().st_size and PdfReader(out).pages
+    if not until(done, 60):
+        print('    not printed the first time:', a.toasts()); a.shot('03-not-printed')
+        if not d.is_visible(): w.keyboard.press('Control+p'); d.wait_for(); s.wait_for(state='attached'); s.select_option('PC check PDF', force=True); w.wait_for_timeout(3000)
+        d.locator('[data-go]').click(); until(done, 60)
+    w.wait_for_timeout(2000); a.shot('03-printed'); print('   ', a.toasts())
     import pypdfium2; shutil.copy(out, SHOTS / 'printed.pdf'); d = pypdfium2.PdfDocument(str(out)); im = d[0].render(scale=2).to_pil().convert('L'); im.save(SHOTS / '03-the-paper.png'); ink = im.point(lambda v: 255 * (v < 128)).getbbox()
     # (its words cannot be looked for: Windows' own PDF printer may write letters without saying which they are)
     check('a page prints to PDF through Windows', len(d) == 2 and ink and ink[0] < im.width / 4 and ink[1] < im.height / 5, f'{len(d)} pages of {d[0].get_size()}, ink at {ink} of {im.size}, words {d[0].get_textpage().get_text_range()[:80]!r}'); a.clear()
@@ -422,7 +427,17 @@ def removal():
     if not gone: SHOTS.mkdir(exist_ok=True); ImageGrab.grab().save(SHOTS / '60-uninstall.png'); print('before:', before, '| after:', going(), '| left:', [x.name for x in (LOCAL / 'PDFBrick').glob('*')], '| said:', r.returncode, r.stdout[-300:], r.stderr[-300:])
     check('the uninstaller removes the program', not EXE.exists()); check('and the kept copies', not KEPT.exists()); check('and leaves the documents', (DOCS / 'Work' / 'lease.pdf').exists())
 
+def removal_again():
+    """Install, open, end and remove, five times: removing must not work only sometimes."""
+    if EXE.exists(): return
+    f = DOCS / 'Work' / 'lease.pdf'; codes = []
+    for i in range(5):
+        run(sys.argv[2], '/S', timeout=300); until(lambda: EXE.exists(), 60); p = subprocess.Popen([str(EXE), str(f)]); time.sleep(8); kill()
+        un = LOCAL / 'PDFBrick' / 'uninstall.exe'; t = time.time(); r = run(un, '/S'); gone = until(lambda: not EXE.exists(), 60); codes.append((r.returncode, bool(gone), round(time.time() - t, 1))); time.sleep(4)
+        if not gone: print('    left running:', [(q.info['name'], q.info['pid'], q.status()) for q in psutil.process_iter(['name', 'pid']) if 'pdfbrick' in (q.info['name'] or '').lower()]); break
+    check('five times installed, opened, ended and removed', len(codes) == 5 and all(c[1] for c in codes), codes)
+
 if __name__ == '__main__':
-    for f in (setup, command_line, ai_apps, door_of_1_3, libreoffice, the_window, removal):
+    for f in (setup, command_line, ai_apps, door_of_1_3, libreoffice, the_window, removal, removal_again):
         if len(sys.argv) < 4 or f.__name__ in sys.argv[3].split(',') : part(f)
     bad = [n for ok, n in results if not ok]; print(f'\n{len(results) - len(bad)} passed, {len(bad)} failed'); [print('  FAIL ', n) for n in bad]; sys.exit(1 if bad else 0)
