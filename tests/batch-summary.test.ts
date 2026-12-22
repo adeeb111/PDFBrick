@@ -22,4 +22,13 @@ describe('a run over many files', () => {
     expect(html).toContain('Size: 40.0 MB in, 12.0 MB out');
     expect(runPanel(r, [], [], '', { ...b, total: 1 })).not.toContain('bbatch');
   });
+  it('files a stopped run did not reach are not done, not files with nothing to do', () => {
+    const c = batchOf({ total: 4, done: 1, idle: ['b.pdf', 'c.pdf'], cut: 'stopped by you', bytesIn: 1, bytesOut: 1, review: [{ files: ['d.pdf'], why: 'damaged' }] });
+    expect(c).toMatchObject({ done: 1, notDone: 3, idle: 0 });
+    expect(c.reasons[0]).toEqual({ why: 'stopped by you', n: 2 });
+  });
+  it('a locked file says it needs its password, not what PDFium answered', async () => {
+    const { plainWhy } = await import('../src/workflow/steps');
+    expect(plainWhy(new Error('Task rejected: {"code":4,"message":"FPDF_LoadMemDocument failed"}'))).toBe('needs a password: remove it in PDFBrick first');
+  });
 });

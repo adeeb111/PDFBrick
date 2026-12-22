@@ -85,7 +85,7 @@ export async function runOnFiles(f: Workflow, inputs: Input[], s: Screen, openRe
   const at = Date.now(), idle = label.filter(n => !bad.has(n) && !from.has(n)), why = r.stopped ?? (none ? t('not written: another file failed, and this flow is all or nothing') : t('no brick in this flow works on this kind of file'));
   logRun(...label.map(n => ({ at, run, flow: f.name, file: n, ok: from.has(n), result: from.has(n) ? t('Done') : bad.get(n) ?? why, outputs: from.get(n) ?? [], ms: Math.round(r.ms[n] ?? 0), source: 'manual' as const })));
   const again = inputs.filter((_x, k) => bad.has(label[k]) || (idle.includes(label[k]) && (none || r.byYou)));
-  const batch = batchOf({ total: label.length, review: r.review, idle, done: label.filter(n => from.has(n)).length, bytesIn: inputs.reduce((n, x) => n + x.bytes.length, 0), bytesOut: files.reduce((n, x) => n + x.bytes.length, 0) });
+  const batch = batchOf({ total: label.length, cut: r.stopped || none ? why : undefined, review: r.review, idle, done: label.filter(n => from.has(n)).length, bytesIn: inputs.reduce((n, x) => n + x.bytes.length, 0), bytesOut: files.reduce((n, x) => n + x.bytes.length, 0) });
   if (label.length > 1) s.log(batchLine(batch));
   s.panel(runPanel(r, files.map(x => x.name), idle, again.length ? t('Change the workflow, or the file open here, then run only the files not done. A file you mended in another program has to be chosen again.') : '', batch));
   const end = verdict(r, idle.length);
@@ -130,7 +130,7 @@ export async function runOnFolder(f: Workflow, s: Screen, last: Checked | null, 
     r.wrote.forEach(w => s.log(t('Wrote {file}', { file: w })));
     r.review.forEach(v => s.log(t('Not done: {files}: {why}', { files: v.files.join(', '), why: v.why })));
     logFolder(r, { flow: f.name, source: 'manual', from: W.shown(inDir), to: W.shown(outDir) });
-    const all = [...new Set([...r.taken, ...r.back])], batch = batchOf({ total: all.length, review: r.review, idle: r.back, done: all.filter(n => (r.made[n]?.length ?? 0) > 0).length, bytesIn: 0, bytesOut: 0 });
+    const all = [...new Set([...r.taken, ...r.back])], batch = batchOf({ total: all.length, cut: r.stopped, review: r.review, idle: r.back, done: all.filter(n => (r.made[n]?.length ?? 0) > 0).length, bytesIn: 0, bytesOut: 0 });
     if (all.length > 1) s.log(batchLine(batch));
     s.panel(runPanel(r, r.wrote, r.back, r.review.length ? t('They are in Review, each with its reason. Fix them, then:') : '', batch));
     s.log(r.taken.length || r.back.length ? verdict(r, r.back.length) : t('No file was taken.'));
