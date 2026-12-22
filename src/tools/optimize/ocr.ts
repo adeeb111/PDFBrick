@@ -6,6 +6,7 @@ import { requireDoc } from '../organize/_shared';
 import { parsePages } from '../../app/form';
 import { Stamper } from '../_text';
 import { quality, unsure, better, turned, pieceOf, putBack, SURE, JUNK, type OcrBox, type Pixels } from '../../text/ocr-turn';
+import { greyOf, paperShare, photoWords, PAPER } from '../../text/photo-text';
 import { stopIfAborted } from '../../core/controller';
 import { scanPage } from '../../core/content';
 import type { Renderer } from '../../engine/pdfium';
@@ -42,7 +43,7 @@ export async function run(ctx: ToolContext) {
 }
 
 /** The words of each page read; `poor`: the pages that read badly in every direction (only their sure words are kept). */
-export type Words = Map<number, OcrBox[]> & { poor?: number[] };
+export type Words = Map<number, OcrBox[]> & { poor?: number[]; /** photos with no words in them */ none?: number[] };
 /** The pages that read badly, in one line ('' when none did). */
 export const poorly = (w: Words): string => (w.poor?.length ? tn(w.poor.length, 'Page {pages} could not be read well: a sharper scan or another language may help.', 'Pages {pages} could not be read well: a sharper scan or another language may help.', { pages: w.poor.slice(0, 20).map(i => i + 1).join(', ') + (w.poor.length > 20 ? '…' : '') }) : '');
 
@@ -91,6 +92,16 @@ export function joinCjk(words: OcrWord[]): OcrWord[] {
   return out;
 }
 
+/** Waits for `work`, or ends at once when Stop is pressed (what it was waiting for is shut down when it comes). */
+async function untilStop<T extends { terminate: () => Promise<unknown> }>(work: Promise<T>, signal?: AbortSignal): Promise<T> {
+  if (!signal) return work;
+  let onStop = () => {};
+  const stop = new Promise<never>((_, no) => { onStop = () => no(new Error('stopped')); if (signal.aborted) onStop(); else signal.addEventListener('abort', onStop, { once: true }); });
+  try { return await Promise.race([work, stop]); }
+  catch (e) { if (!signal.aborted) throw e; void work.then(w => w.terminate()).catch(() => undefined); const { Cancelled } = await import('../../app/progress'); throw new Cancelled(); }
+  finally { signal.removeEventListener('abort', onStop); }
+}
+
 /** Reads pages with Tesseract (offline). Used by the tool and by Workflow Studio. */
 /* (the words of three models are kept however unsure, or read in two passes: how sure they are says nothing) */
 const UNTOLD = /\b(lao|mya|pan)\b/;
@@ -98,7 +109,7 @@ export async function recognise(renderer: Renderer, bytes: Uint8Array, lang: str
   const base = new URL('./ocr/', location.href).href;
   const { createWorker } = await import('tesseract.js');
   const { startLimited, readLimited } = await import('../../text/ocr-limits');
-  const worker = await startLimited(createWorker(lang.split('+'), 1, { workerPath: `${base}worker.min.js`, corePath: base, langPath: base, gzip: true, workerBlobURL: false, cacheMethod: 'none' } as never));
+  const worker = await untilStop(startLimited(createWorker(lang.split('+'), 1, { workerPath: `${base}worker.min.js`, corePath: base, langPath: base, gzip: true, workerBlobURL: false, cacheMethod: 'none' } as never)), signal);
   /* (Punjabi: the page's layout reader drops whole lines of it; read a second time as scattered words, the words it
      dropped are added, the page's columns kept in their order from the first reading) */
   const sparse = /\bpan\b/.test(lang);
@@ -155,9 +166,15 @@ export async function recognise(renderer: Renderer, bytes: Uint8Array, lang: str
             if (w.text.trim()) out.push({ s: tidyOcr(w.text, lang), x: w.bbox.x0 / at, y: w.bbox.y0 / at, w: (w.bbox.x1 - w.bbox.x0) / at, h: (w.bbox.y1 - w.bbox.y0) / at, c: w.confidence });
           return out;
         };
-        show(await pixels(scale));
-        let all = await read(scale), q = quality(all);
-        if (turn && !UNTOLD.test(lang) && unsure(q)) {
+        const full = await pixels(scale), told = turn && !UNTOLD.test(lang), grey = told ? greyOf(full) : null;
+        const photo = !!grey && paperShare(grey) < PAPER;
+        /* (a photo: only the pieces of it that may hold words are read. Nearly all of it print, a page photographed under
+           uneven light say: read whole as any page) */
+        const seen = photo ? await photoWords(full, scale, grey!, async (px, at) => { show(px); return read(at); }, () => new Promise<void>(r => setTimeout(r, 0)).then(halt)) : null;
+        if (!seen) show(full);
+        let all = seen ?? await read(scale), q = quality(all);
+        if (seen) { if (!seen.length) (found.none ??= []).push(i); }
+        else if (told && unsure(q)) {
           /* the piece with the words, at half the size, in the other three directions; then the whole page in the one that
              reads clearly better */
           const small = await pixels(scale / 2), piece = pieceOf(all, small, scale / 2);
