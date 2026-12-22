@@ -205,9 +205,8 @@ export async function moveTo(f: Filed, to: CatId) {
 /** Sets who a file is from by hand ('' for no one; undefined forgets it, back to the rules). Remembered for this file, and
  *  learned: files that name the sender, or that the rules read the same wrong way, are from it too. */
 export async function fixFrom(f: Filed, to: string | undefined) {
-  if (to === undefined) { keepLearned(forgetSender(learned(), f.e.path)); return; }
-  const units = await (await import('../search/folders')).wordsOfFile(f.e.path);
-  keepLearned(fixSender(learned(), { path: f.e.path, read: factsOf(textOf({ units })).party }, to));
+  const units = await (await import('../search/folders')).wordsOfFile(f.e.path), read = factsOf(textOf({ units })).party;
+  keepLearned(to === undefined ? forgetSender(learned(), f.e.path, { read, who: f.s.facts.party }) : fixSender(learned(), { path: f.e.path, read }, to));
 }
 
 /* ---------------------------------------------------------------- the page */
@@ -227,7 +226,9 @@ export async function showFiles(el: HTMLElement, back: () => void, opts: { cat?:
   const { onIndexChange } = await import('../search/folders');
   /* (while files are still being read, the page is drawn again only when nobody is in the middle of something on it) */
   const inUse = () => { if (page.querySelector('.yfmenu') || document.querySelector('.yfprevbody') || page.querySelector('input:focus, select:focus, textarea:focus')) return true; for (let p: HTMLElement | null = page; p; p = p.parentElement) if (p.scrollTop > 0) return true; return false; };
-  const off = onIndexChange(reading => { if (!page.isConnected) off(); else if (!reading || !inUse()) void draw(page); });
+  /* (one drawing for many changes in a row: renaming 200 files once drew the list 200 times) */
+  let soon = 0;
+  const off = onIndexChange(reading => { if (!page.isConnected) { off(); return; } if (reading && inUse()) return; clearTimeout(soon); soon = window.setTimeout(() => { if (page.isConnected) void redrawn(page); }, 60); });
   page.addEventListener('click', e => void onPickClick(e, page).then(done => (done ? undefined : onClick(e, page, () => { off(); back(); }))));
   let timer = 0;
   page.addEventListener('change', async e => {
@@ -254,8 +255,9 @@ export async function showFiles(el: HTMLElement, back: () => void, opts: { cat?:
   });
   page.addEventListener('keydown', e => {
     if (onTileKey(e, page)) return;
+    if (e.key === 'Escape' && page.querySelector('.yfmenu')) { closeMenu(page); return; }
     if (e.key === 'Escape' && sel.size) { sel.clear(); lastPick = -1; void drawList(page); return; }
-    if (e.key === 'Escape') { if (page.querySelector('.yfmenu')) { closeMenu(page); return; } off(); back(); return; }
+    if (e.key === 'Escape') { off(); back(); return; }
     /* arrow keys move between categories (up and down in the list at the side, left and right in the row on a phone) */
     const chip = (e.target as HTMLElement).closest<HTMLElement>('[data-yfcat]');
     if (chip && ['ArrowRight', 'ArrowLeft', 'ArrowUp', 'ArrowDown'].includes(e.key)) {
@@ -309,6 +311,17 @@ const ICONS = {
   more: '<circle cx="5" cy="12" r="1.3"/><circle cx="12" cy="12" r="1.3"/><circle cx="19" cy="12" r="1.3"/>', all: '<rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/>',
   dups: '<rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/>',
 };
+/** The page after the index changed: only the list and when it was checked, so a search being typed, the preview pane and
+ *  the open Folders stay as they are; all of it when the folders are others. */
+async function redrawn(page: HTMLElement) {
+  const { folders, when } = await (await import('../search/folders')).indexFolders();
+  const st = page.querySelector<HTMLElement>('.yfstatus'), shows = [...page.querySelectorAll<HTMLElement>('[data-yfrm]')].map(x => x.dataset.yfrm);
+  if (!st || !folders.length || folders.join('\n') !== shows.join('\n')) { await draw(page); return; }
+  st.textContent = checkedText(when); st.title = checkedAt(when);
+  await drawList(page);
+}
+const checkedText = (when: number) => (busy ? status : when ? t('Last checked {when}.', { when: ago(when) }) : '');
+const checkedAt = (when: number) => (when ? new Date(when).toLocaleString(locale(), { dateStyle: 'medium', timeStyle: 'short' }) : '');
 async function draw(page: HTMLElement) {
   const F = await import('../search/folders');
   const head = `${back}<div class="yfhead"><h2>${esc(t('Your files'))}${hintBtn(t('The files in the folders you choose, sorted into categories on this PC. Nothing is sent anywhere. Move a file to another category and files like it follow.'), t('Your files'))}</h2>`;
@@ -334,7 +347,7 @@ async function draw(page: HTMLElement) {
       <button class="secondary press yfbtn" data-yfup title="${esc(t('Read new and changed files, and sort them again'))}">${svg(ICONS.refresh, 'ico sm')}<span>${esc(t('Recheck'))}</span></button>
       <button class="secondary press yfbtn" data-yffold aria-expanded="false">${svg(ICONS.folder, 'ico sm')}<span>${esc(t('Folders'))}</span></button></div>
     <div class="yffolders" hidden>${folders.map(f => `<span class="fs-chip" title="${esc(f)}">${esc(f.split(/[\\/]/).pop() || f)}<button class="iconbtn" data-yfrm="${esc(f)}" aria-label="${esc(t('Stop sorting {name}', { name: f.split(/[\\/]/).pop() || f }))}">×</button></span>`).join('')}<button class="secondary press" data-yfadd>${esc(t('Add folder'))}</button><label class="chk" title="${esc(t('Scanned PDFs have no words of their own: their first two pages are read from the picture, on this PC. Slower.'))}"><input type="checkbox" data-yfocr${F.ocrOn() ? ' checked' : ''}> ${esc(t('Read scanned pages'))}</label><label class="chk" title="${esc(t('Files kept only in the cloud (OneDrive, Google Drive, Dropbox) are listed by name. On: each is downloaded once to read its words, one at a time, then freed up again. Not on battery or with less than 5 GB free, at most 25 MB a file and 2 GB a day.'))}"><input type="checkbox" data-yfcloud${F.cloudOn() ? ' checked' : ''}> ${esc(t('Read files kept in the cloud'))}</label><label class="chk" title="${esc(t('PDFBrick looks for new or changed files in these folders by itself this often, slowly, while it is open. Recheck looks at once.'))}">${esc(t('Look for changes'))} <select data-yfevery><option value="3days"${F.recheckEvery() === '3days' ? ' selected' : ''}>${esc(t('Every 3 days'))}</option><option value="week"${F.recheckEvery() === 'week' ? ' selected' : ''}>${esc(t('Every week'))}</option></select></label></div>
-    <p class="hint yfstatus" role="status" title="${esc(when ? new Date(when).toLocaleString(locale(), { dateStyle: 'medium', timeStyle: 'short' }) : '')}">${esc(busy ? status : when ? t('Last checked {when}.', { when: ago(when) }) : '')}</p>
+    <p class="hint yfstatus" role="status" title="${esc(checkedAt(when))}">${esc(checkedText(when))}</p>
     <div class="yfbody">
       <nav class="yfside" aria-label="${esc(t('Categories'))}"><div class="yfcats" role="tablist" aria-orientation="vertical" aria-label="${esc(t('Categories'))}"></div></nav>
       <div class="yfmain">
@@ -358,6 +371,18 @@ async function draw(page: HTMLElement) {
 /** What PDFBrick opens itself (the rest is shown in its folder). */
 const OPENS = /\.(pdf|docx|pptx|xlsx|xlsm|csv|tsv|png|jpe?g|webp|epub|md|json|html?|xhtml)$/i;
 let shown: Filed[] = [];
+/** The control with the keyboard focus in the list or at its side, to be given it again once they are drawn anew: the same
+ *  button of the same file (which may be at another place now), or the same category. */
+function focusKept(page: HTMLElement): () => void {
+  const had = document.activeElement as HTMLElement | null;
+  const attr = had && page.contains(had) ? had.getAttributeNames().find(a => a.startsWith('data-yf')) : undefined;
+  if (!had || !attr) return () => undefined;
+  const tile = had.closest<HTMLElement>('[data-yftile]'), path = tile ? shown[Number(tile.dataset.yftile)]?.e.path : undefined, value = had.getAttribute(attr) ?? '', thumb = had.matches('.yfthumb') ? '.yfthumb' : ':not(.yfthumb)';
+  return () => {
+    if (had.isConnected || (document.activeElement && document.activeElement !== document.body)) return;
+    page.querySelector<HTMLElement>(tile ? `[data-yftile="${shown.findIndex(f => f.e.path === path)}"] [${attr}]${thumb}` : `[${attr}="${CSS.escape(value)}"]`)?.focus({ preventScroll: true });
+  };
+}
 async function drawList(page: HTMLElement) {
   const all = await sortedFiles();
   everyFile = all;
@@ -372,6 +397,7 @@ async function drawList(page: HTMLElement) {
   const own = customs.map(c => c.id as string), builtIn = (CAT_IDS as string[]).filter(c => n(c)), groups = Object.keys(GROUPS).filter(g => n(g)), types = Object.keys(TYPES).filter(x => n(x));
   const pinned = stars.filter(id => known(id) && (id.startsWith('u_') || n(id))), colls = Object.keys(COLL).filter(c => n(c));
   const head = (label: string) => `<p class="yfsec" role="presentation">${esc(label)}</p>`;
+  const refocus = focusKept(page);
   cats.innerHTML = item('all', all.length, { star: false }) + (all.some(f => f.dup) ? item('dups', n('dups'), { star: false }) : '')
     + (pinned.length ? head(t('Starred')) + pinned.map(id => item(id, n(id), { del: id.startsWith('u_') })).join('') : '')
     + (colls.some(id => !pinned.includes(id)) ? head(t('Collections')) + colls.filter(id => !pinned.includes(id)).map(id => item(id, n(id))).join('') : '')
@@ -435,6 +461,7 @@ async function drawList(page: HTMLElement) {
   drawShelf(page);
   /* (the pane keeps the file it shows; its tile is marked again) */
   if (paneFile) page.querySelector(`[data-yftile="${shown.findIndex(f => f.e.path === paneFile)}"]`)?.classList.add('seen');
+  refocus();
   thumbnails(page);
 }
 
@@ -503,18 +530,20 @@ async function preview(page: HTMLElement, i: number, quick = false) {
   wrap.className = 'dialog-wrap yfprevwrap';
   wrap.innerHTML = `<div class="dialog yfprev" role="dialog" aria-modal="true" aria-label="${esc(t('Preview {name}', { name: f.e.name }))}">
     <div class="yfprevhead"><span class="yfth">${svg(tileIcon(f))}</span><div><h2>${esc(f.e.name)}</h2><small class="hint">${esc([catName(f.s.cat), pagesText(f.e.pages), readTime(f.e.words), sizeText(f.e.size), plainPath(f.e.path)].filter(Boolean).join(' · '))}</small></div><span class="spacer"></span>
-      <button class="iconbtn press" data-pv="prev" aria-label="${esc(t('Previous file'))}"${i ? '' : ' disabled'}>${svg('<path d="M15 6l-6 6 6 6"/>')}</button><button class="iconbtn press" data-pv="next" aria-label="${esc(t('Next file'))}"${i < shown.length - 1 ? '' : ' disabled'}>${svg('<path d="m9 6 6 6-6 6"/>')}</button>
+      <button class="iconbtn press" data-pv="prev" aria-label="${esc(t('Previous file'))}"${i ? '' : ' disabled'}>${svg('<path d="M15 6l-6 6 6 6"/>', 'ico dirarrow')}</button><button class="iconbtn press" data-pv="next" aria-label="${esc(t('Next file'))}"${i < shown.length - 1 ? '' : ' disabled'}>${svg('<path d="m9 6 6 6-6 6"/>', 'ico dirarrow')}</button>
       <button class="iconbtn press" data-pv="del" aria-label="${esc(t('Delete'))}" title="${esc(t('Delete'))}">${svg(ICONS.trash)}</button>${OPENS.test(f.e.name) ? `<button class="primary press" data-pv="open">${esc(t('Open'))}</button>` : `<button class="primary press" data-pv="show">${esc(t('Show in folder'))}</button>`}<button class="iconbtn press" data-pv="x" aria-label="${esc(t('Close (Esc)'))}">${svg('<path d="M6 6l12 12M18 6 6 18"/>')}</button></div>
     <div class="yfprevbody" tabindex="0"><p class="hint" role="status">${esc(t('Loading the preview…'))}</p></div></div>`;
   document.body.append(wrap);
   /* its page pictures are let go with it (the tiles' thumbnails are kept) */
   const close = () => { const kept = new Set(thumbs.values()); wrap.querySelectorAll('img').forEach(im => { if (im.src.startsWith('blob:') && !kept.has(im.src)) URL.revokeObjectURL(im.src); }); wrap.remove(); };
-  const backToTile = () => page.querySelector<HTMLElement>(`[data-yftile="${i}"] .yfthumb`)?.focus();
+  /* (once the page behind can take the focus again: app/layers.ts gives it back just after the window is gone) */
+  const backToTile = () => setTimeout(() => page.querySelector<HTMLElement>(`[data-yftile="${i}"] .yfthumb`)?.focus());
   wrap.addEventListener('keydown', e => {
     if (e.key === 'Escape') { e.stopPropagation(); close(); if (quick) backToTile(); }
     if (e.key === ' ' && !(e.target as HTMLElement).closest('button, input, a, select, textarea')) { e.preventDefault(); close(); backToTile(); return; }
-    if (e.key === 'ArrowRight' && i < shown.length - 1) { e.preventDefault(); close(); void preview(page, i + 1, quick); }
-    if (e.key === 'ArrowLeft' && i > 0) { e.preventDefault(); close(); void preview(page, i - 1, quick); }
+    /* (the arrow that points to the next file, which is on the left where words run from right to left) */
+    const rtl = document.documentElement.dir === 'rtl', to = e.key === (rtl ? 'ArrowLeft' : 'ArrowRight') ? i + 1 : e.key === (rtl ? 'ArrowRight' : 'ArrowLeft') ? i - 1 : -1;
+    if (to >= 0 && to < shown.length) { e.preventDefault(); close(); void preview(page, to, quick); }
   });
   wrap.addEventListener('click', async e => {
     const el = e.target as HTMLElement, a = el.closest<HTMLElement>('[data-pv]')?.dataset.pv;
@@ -577,7 +606,13 @@ async function remove(page: HTMLElement, f: Filed): Promise<boolean> {
 }
 
 /* the ⋯ menu on a tile: Move to another category, Details */
-function closeMenu(page: HTMLElement) { page.querySelector('.yfmenu')?.remove(); }
+/** Closes it; the focus, when it was in it, goes back to its ⋯ button (from there Escape, and a window opened from the
+ *  menu as it closes, know where to go back to). */
+function closeMenu(page: HTMLElement) {
+  const m = page.querySelector('.yfmenu'); if (!m) return;
+  const btn = m.contains(document.activeElement) ? m.parentElement?.querySelector<HTMLElement>('[data-yfmore]') : null;
+  m.remove(); btn?.focus();
+}
 function menu(page: HTMLElement, btn: HTMLElement, i: number) {
   const had = page.querySelector('.yfmenu'); closeMenu(page); if (had?.parentElement === btn.parentElement) return;
   const m = document.createElement('div');
@@ -651,7 +686,7 @@ async function details(f: Filed, all: Filed[], changed: () => Promise<void>) {
   const wrap = document.createElement('div');
   wrap.className = 'dialog-wrap';
   wrap.innerHTML = `<div class="dialog wide yfinfo" role="dialog" aria-modal="true" aria-label="${esc(f.e.name)}">
-    <h2>${esc(f.e.name)}</h2><p class="hint yfpath">${esc(f.e.path)}</p>
+    <h2>${esc(f.e.name)}</h2><p class="hint yfpath">${esc(plainPath(f.e.path))}</p>
     <dl class="rsmeta">${row(t('Category'), catName(f.s.cat) + (f.s.manual ? ` · ${t('moved by hand')}` : ''))}<dt>${esc(t('From'))}</dt><dd class="yffrom"><span>${esc(fx.party ?? t('Not read'))}${f.s.fromFixed ? ` · ${esc(t('set by you'))}` : ''}</span><button class="iconbtn sm press" data-yffix title="${esc(t('Fix the sender'))}" aria-label="${esc(t('Fix the sender'))}">${svg('<path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M14 6l4 4"/>', 'ico sm')}</button></dd>${row(t('Amount'), fx.amount !== undefined ? `${fx.currency ?? ''}${fx.amount.toLocaleString(locale(), { minimumFractionDigits: 2 })}` : undefined)}${row(t('Date'), fx.date)}${row(t('Due'), fx.due)}${f.e.ocr ? row(t('Words'), t('Read from the scanned pages')) : ''}</dl>
     ${r.sameFrom.length ? `<h3>${esc(t('More from {who}', { who: fx.party ?? '' }))}</h3><p class="yflinks">${r.sameFrom.map(link).join('')}</p>` : ''}
     ${r.mentions.length ? `<h3>${esc(t('Files that mention it'))}</h3><p class="yflinks">${r.mentions.map(link).join('')}</p>` : ''}
@@ -1035,8 +1070,8 @@ async function renameFiles(page: HTMLElement, list: Filed[]) {
     <h2>${esc(t('Rename files'))}</h2>
     <p class="hint">${esc(t('Names made from what was read in each file. Change any of them; unknown parts are left out.'))}</p>
     <div class="yfrenrows">${rows.map((r, k) => `<div class="yfrenrow"><input type="checkbox" data-k="${k}"${r.on ? ' checked' : ''}${r.busy ? ' disabled' : ''} aria-label="${esc(t('Rename {name}', { name: r.f.e.name }))}">
-      <span class="yfrenold" title="${esc(plainPath(r.f.e.path))}">${esc(r.f.e.name)}</span>${svg('<path d="M5 12h14M13 6l6 6-6 6"/>', 'ico sm')}
-      <input type="text" data-n="${k}" value="${esc(r.name)}" spellcheck="false" aria-label="${esc(t('New name for {name}', { name: r.f.e.name }))}"${r.busy ? ' disabled' : ''}>
+      <span class="yfrenold" title="${esc(plainPath(r.f.e.path))}">${esc(r.f.e.name)}</span>${svg('<path d="M5 12h14M13 6l6 6-6 6"/>', 'ico sm dirarrow')}
+      <input type="text" dir="auto" data-n="${k}" value="${esc(r.name)}" spellcheck="false" aria-label="${esc(t('New name for {name}', { name: r.f.e.name }))}"${r.busy ? ' disabled' : ''}>
       <small class="yfrenwhy" data-w="${k}">${r.busy ? esc(t('Open in PDFBrick: close it first')) : ''}</small></div>`).join('')}</div>
     ${list.length > 500 ? `<p class="hint">${esc(t('The first 500 are shown.'))}</p>` : ''}
     <div class="dialog-actions"><button type="button" class="secondary press" data-x>${esc(t('Cancel'))}</button><button type="submit" class="primary press" data-go></button></div></form>`;

@@ -1,0 +1,50 @@
+// @vitest-environment happy-dom
+// The page of Your files (library/files.ts): what stays as it is when the index changes under it, and where the keyboard goes.
+import { describe, it, expect, vi, beforeEach } from 'vitest';
+const H = vi.hoisted(() => ({ list: [] as Record<string, unknown>[], changed: null as null | (() => void), asked: 0 }));
+vi.stubGlobal('IntersectionObserver', class { observe() {} unobserve() {} disconnect() {} });
+vi.mock('../src/app/native', () => ({ isTauri: () => true }));
+vi.mock('../src/search/folders', () => ({
+  onIndexChange: (f: () => void) => { H.changed = f; return () => undefined; }, indexFolders: async () => ({ folders: ['C:\\d'], when: 1 }),
+  summarizeWith: () => undefined, fillSums: async () => 0, indexed: async () => { H.asked++; return H.list; }, refreshIfDue: async () => undefined, fillMarks: async () => 0,
+  ocrOn: () => false, cloudOn: () => false, recheckEvery: () => '3days', filesWords: async () => new Map(), wordsOfFile: async () => [],
+}));
+import { showFiles } from '../src/library/files';
+
+const file = (name: string, modified: number) => ({ path: `C:\\d\\${name}`, name, folder: 'C:\\d', size: modified, modified, fp: name });
+const wait = (ms = 120) => new Promise(r => setTimeout(r, ms));
+const key = (k: string) => document.activeElement!.dispatchEvent(new KeyboardEvent('keydown', { key: k, bubbles: true }));
+let el: HTMLElement;
+beforeEach(async () => {
+  document.body.innerHTML = '<div id="app"></div>'; el = document.querySelector('#app')!;
+  H.list = [file('b.txt', 2), file('a.txt', 1)];
+  await showFiles(el, () => undefined); await wait();
+});
+
+describe('Your files when the index changes', () => {
+  it('draws once for many changes in a row, and leaves a search being typed alone', async () => {
+    const q = el.querySelector<HTMLInputElement>('[data-yfq]')!; q.focus();
+    H.asked = 0;
+    for (let i = 0; i < 50; i++) H.changed!();
+    await wait();
+    expect(H.asked).toBe(1);
+    expect(document.activeElement).toBe(q);
+  });
+  it('keeps the focus on the same button of the same file, wherever it is now', async () => {
+    el.querySelector<HTMLElement>('[data-yftile="1"] [data-yfmore]')!.focus();
+    H.list = [file('c.txt', 3), ...H.list];
+    H.changed!(); await wait();
+    const now = document.activeElement as HTMLElement;
+    expect(now.dataset.yfmore).toBe('2');
+    expect(now.closest('.yftile')!.querySelector('b')!.textContent).toBe('a.txt');
+  });
+  it('Escape closes the ⋯ menu first, back to its button, and leaves the files picked', async () => {
+    el.querySelector<HTMLElement>('[data-yfsel="0"]')!.click(); await wait(20);
+    const more = el.querySelector<HTMLElement>('[data-yfmore="1"]')!; more.click(); await wait(20);
+    expect(el.querySelector('.yfmenu')!.contains(document.activeElement)).toBe(true);
+    key('Escape'); await wait(20);
+    expect(el.querySelector('.yfmenu')).toBeNull();
+    expect(document.activeElement).toBe(more);
+    expect(el.querySelector<HTMLElement>('.yfselbar')!.hidden).toBe(false);
+  });
+});

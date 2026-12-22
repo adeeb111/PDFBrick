@@ -169,4 +169,5 @@ export function showChecks(rows: string[][], passed: boolean, attached = false, 
     <div class="row"><button class="primary press" data-x>${esc(t('Close'))}</button></div></div>`;
   document.body.append(wrap);
   wrap.querySelector('[data-x]')!.addEventListener('click', () => wrap.remove());
+  wrap.addEventListener('keydown', e => { if (e.key === 'Escape') { e.stopPropagation(); wrap.remove(); } });
 }

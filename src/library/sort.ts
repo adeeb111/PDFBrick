@@ -127,11 +127,16 @@ export function fixSender(l: Learned, f: { path: string; read?: string }, to: st
   const keep = (o: Record<string, string>) => Object.fromEntries(Object.entries(o).slice(-MOST_SENDERS * 4));
   return { ...l, from: keep(from), senders, misread: keep(misread) };
 }
-/** Forgets a file's sender set by hand: the rules (and the rest it taught) read it again. */
-export function forgetSender(l: Learned, path: string): Learned {
-  if (!l.from || !(path in l.from)) return l;
-  const from = { ...l.from }; delete from[path];
-  return { ...l, from };
+/** Forgets a file's sender set by hand: the rules (and the rest it taught) read it again. `back`: to what the rules
+ *  read (`read`), from `who` it is now: what taught that name goes too, or the file would be given it again; while other
+ *  files still have the name by hand, this one keeps what was read. */
+export function forgetSender(l: Learned, path: string, back?: { read?: string; who?: string }): Learned {
+  const from = { ...(l.from ?? {}) }; delete from[path];
+  if (!back) return { ...l, from };
+  const misread = { ...(l.misread ?? {}) }; if (back.read) delete misread[readKey(back.read)];
+  const who = lower(back.who ?? ''), others = !!who && Object.values(from).some(x => lower(x) === who);
+  if (others) from[path] = back.read ?? '';
+  return { ...l, from, misread, senders: others ? l.senders : (l.senders ?? []).filter(x => lower(x) !== who) };
 }
 /** Moves what was taught about a file to its new path (after a rename). */
 export function renameLearned(l: Learned, was: string, now: string): Learned {

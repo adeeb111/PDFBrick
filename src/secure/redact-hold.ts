@@ -64,32 +64,37 @@ function letGo(docId: string, path: string) {
 /* set while savedTo lets a hold go: MindBot reads the file again only after its check (forgetRedacted) */
 let saving = false;
 
-/** Whether the document as it is now has every change that took words out of the file at `path` (none undone). */
+/** Where the changes that took words out are in the document's history. One no longer there does not count: it was undone
+ *  and another change made in its place (its words are back by choice), or a redaction that keeps no older version let
+ *  the versions before it go (its words are out of that one too). */
+const places = (o: { revs: { id: number }[] }, d: { revisions: { id: number }[] }) => o.revs.map(r => d.revisions.findIndex(x => x.id === r.id)).filter(i => i >= 0);
+
+/** Whether the document as it is now has a change that took words out of the file at `path`: the version on disk has
+ *  words this one must not leave behind. */
 export function takesOut(docId: string, path: string): boolean {
   const o = owners.get(docId);
   if (!o || norm(o.path) !== norm(path)) return false;
-  try { const d = controller.get(docId); return o.revs.every(r => { const i = d.revisions.findIndex(x => x.id === r.id); return i >= 0 && i <= d.cursor; }); } catch { return false; }
+  try { const d = controller.get(docId); return places(o, d).some(i => i <= d.cursor); } catch { return false; }
 }
 
-/** After a document was saved to `path`: the hold goes when what was saved has every change that took words out (the
- *  saved version comes after each of them in the document's history, none undone and replaced). */
+/** After a document was saved to `path`: when what was saved has a change that took words out, the copies kept of the
+ *  file go; when it has all of them (none undone), the hold goes too. */
 export function savedTo(docId: string, path: string) {
   const o = owners.get(docId);
   if (!o || norm(o.path) !== norm(path)) return;
   let d;
   try { d = controller.get(docId); } catch { return; }
-  const at = (id: number | null) => d.revisions.findIndex(r => r.id === id), saved = at(d.savedRevisionId);
-  if (saved >= 0 && o.revs.every(r => { const i = at(r.id); return i >= 0 && i <= saved; })) {
-    saving = true;
-    try { letGo(docId, o.path); } finally { saving = false; }
-    /* MindBot forgets the file again and is checked to have nothing of it left, then may read the saved version */
-    const file = o.path;
-    /* the version with the words was kept as this save wrote over it (kept.rs), and earlier ones may hold them too: a
-       save with words taken out leaves none of them on this PC */
-    if ('__TAURI_INTERNALS__' in globalThis) void import('@tauri-apps/api/core').then(m => m.invoke('kept_forget', { path: file }))
-      .catch(async () => (await import('../app/dom')).toast(t('An earlier version, with the words still in it, could not be removed from Kept copies. Clear them in Settings › Privacy and data.'), 'bad')).catch(() => undefined);
-    void mindbotForgets(file, { saved: true }).then(async ok => { if (!ok) (await import('../app/dom')).toast(`${t('Ask notes')}: ${t('NOT CLEARED: the words may still be found there')}`, 'bad'); }).catch(() => undefined);
-  }
+  const saved = d.revisions.findIndex(r => r.id === d.savedRevisionId), at = places(o, d), file = o.path;
+  if (!at.some(i => i <= saved)) return;
+  /* the version with the words was kept as this save wrote over it (kept.rs), and earlier ones may hold them too: a
+     save with words taken out leaves none of them on this PC */
+  if ('__TAURI_INTERNALS__' in globalThis) void import('@tauri-apps/api/core').then(m => m.invoke('kept_forget', { path: file }))
+    .catch(async () => (await import('../app/dom')).toast(t('An earlier version, with the words still in it, could not be removed from Kept copies. Clear them in Settings › Privacy and data.'), 'bad')).catch(() => undefined);
+  if (!at.every(i => i <= saved)) return;
+  saving = true;
+  try { letGo(docId, file); } finally { saving = false; }
+  /* MindBot forgets the file again and is checked to have nothing of it left, then may read the saved version */
+  void mindbotForgets(file, { saved: true }).then(async ok => { if (!ok) (await import('../app/dom')).toast(`${t('Ask notes')}: ${t('NOT CLEARED: the words may still be found there')}`, 'bad'); }).catch(() => undefined);
 }
 
 /** A document closed (`file`: the file it was opened from, or its crash copy came from). Closed without the version

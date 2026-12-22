@@ -11,6 +11,8 @@ const MOST_READ = 120;
 
 type HDoc = LDoc & { f: Filed };
 
+/** From one to the other: it points the way the words run. */
+const TO = '<i class="dirarrow lg-to">→</i>';
 const svg = (d: string) => `<svg class="ico sm" viewBox="0 0 24 24" aria-hidden="true">${d}</svg>`;
 const dateOf = (d: LDoc) => new Date(whenOf(d)).toLocaleDateString(locale(), { year: 'numeric', month: 'short', day: 'numeric' });
 
@@ -32,9 +34,16 @@ async function candidates(me: Filed, all: Filed[]): Promise<HDoc[]> {
 /** A change as shown: a line changed (was struck through, now beside it, the moved numbers on their own), added or
  *  taken out. */
 function changeHtml(c: Change): string {
-  if (c.kind === 'added') return `<li class="lg-add"><span class="lg-sign" aria-label="${esc(t('Added'))}">+</span><span>${esc(c.to ?? '')}</span></li>`;
-  if (c.kind === 'removed') return `<li class="lg-del"><span class="lg-sign" aria-label="${esc(t('Taken out'))}">−</span><s>${esc(c.from ?? '')}</s></li>`;
-  return `<li class="lg-chg"><span class="lg-sign" aria-label="${esc(t('Changed'))}">~</span><span>${c.nums?.length ? `<span class="lg-nums">${c.nums.map(([a, b]) => `<b class="lg-num"><s>${esc(a)}</s> → ${esc(b)}</b>`).join('')}</span>` : ''}<s class="lg-was">${esc(c.from ?? '')}</s><span class="lg-now">${esc(c.to ?? '')}</span></span></li>`;
+  if (c.kind === 'added') return `<li class="lg-add"><span class="lg-sign" aria-label="${esc(t('Added'))}">+</span><span dir="auto">${esc(c.to ?? '')}</span></li>`;
+  if (c.kind === 'removed') return `<li class="lg-del"><span class="lg-sign" aria-label="${esc(t('Taken out'))}">−</span><s dir="auto">${esc(c.from ?? '')}</s></li>`;
+  return `<li class="lg-chg"><span class="lg-sign" aria-label="${esc(t('Changed'))}">~</span><span>${c.nums?.length ? `<span class="lg-nums">${c.nums.map(([a, b]) => `<b class="lg-num"><s>${esc(a)}</s> ${TO} ${esc(b)}</b>`).join('')}</span>` : ''}<s class="lg-was" dir="auto">${esc(c.from ?? '')}</s><span class="lg-now" dir="auto">${esc(c.to ?? '')}</span></span></li>`;
+}
+
+/** The name a kept copy opens under: its file's, with the day it was kept as 2026-12-21 (a day written 12/21/2026 has
+ *  signs no file name can have, so Save as could not keep it). */
+export function keptName(name: string, at: number): string {
+  const d = new Date(at), two = (n: number) => String(n).padStart(2, '0');
+  return name.replace(/(\.[^.]+)?$/, ext => ` (${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())})${ext}`);
 }
 
 /** Shows a file's history. `open` opens a file; `again` redraws Your files after a link was changed. */
@@ -70,8 +79,8 @@ export async function showHistory(me: Filed, all: Filed[], open: (path: string) 
         <section aria-label="${esc(t('Versions'))}"><h3>${svg('<circle cx="6" cy="6" r="2.5"/><circle cx="6" cy="18" r="2.5"/><circle cx="18" cy="12" r="2.5"/><path d="M6 8.5v7M8.3 7l7.4 4M8.3 17l7.4-4"/>')} ${esc(tn(versions.length, '{n} version', '{n} versions'))}</h3>
           <ol class="lg-versions">${versions.map(vRow).join('')}</ol>
           ${versions.length < 2 ? `<p class="hint">${esc(t('No other version found. Link one from the list below if PDFBrick missed it.'))}</p>` : ''}
-          ${moved.length ? `<div class="lg-moved"><h4>${esc(t('Numbers that changed'))}</h4>${moved.slice(0, 12).map(({ n, s }) => `<span class="lg-num"><s>${esc(n[0])}</s> → <b>${esc(n[1])}</b><small>${esc(dateOf(s.now))}</small></span>`).join('')}</div>` : ''}
-          ${steps.map(s => `<details class="lg-step"${s === steps[0] ? ' open' : ''}><summary><span>${esc(dateOf(s.was))} → ${esc(dateOf(s.now))}</span><small>${esc(s.now.name)}</small><span class="lg-count">${esc(s.c.length ? tn(s.c.length, '{n} change', '{n} changes') : t('No change in the words'))}</span></summary>
+          ${moved.length ? `<div class="lg-moved"><h4>${esc(t('Numbers that changed'))}</h4>${moved.slice(0, 12).map(({ n, s }) => `<span class="lg-num"><s>${esc(n[0])}</s> ${TO} <b>${esc(n[1])}</b><small>${esc(dateOf(s.now))}</small></span>`).join('')}</div>` : ''}
+          ${steps.map(s => `<details class="lg-step"${s === steps[0] ? ' open' : ''}><summary><span>${esc(dateOf(s.was))} ${TO} ${esc(dateOf(s.now))}</span><small>${esc(s.now.name)}</small><span class="lg-count">${esc(s.c.length ? tn(s.c.length, '{n} change', '{n} changes') : t('No change in the words'))}</span></summary>
             <ul class="lg-changes">${s.c.map(changeHtml).join('')}</ul></details>`).join('')}
         </section>
         ${family.length ? `<section aria-label="${esc(t('Also from this sender'))}"><h3>${svg('<circle cx="12" cy="8" r="3.5"/><path d="M5 20a7 7 0 0 1 14 0"/>')} ${esc(t('Also from {who}', { who: [me.s.facts.party ?? '', ...family.map(d => d.party ?? '')].filter(Boolean).sort((a, b) => a.length - b.length)[0] ?? '' }))}</h3>
@@ -105,8 +114,9 @@ export async function showHistory(me: Filed, all: Filed[], open: (path: string) 
       if (b.dataset.lg === 'kopen') {
         try {
           const bytes = new Uint8Array(await invoke<ArrayBuffer>('kept_read', { id: k.id }));
-          const name = me.e.name.replace(/(\.[^.]+)?$/, m => ` (${new Date(k.at).toLocaleDateString(locale())})${m}`);
-          close(); await (await import('../app/actions')).openFiles([{ name, bytes }]);
+          /* (clicked twice, or closed meanwhile: opened once, or not at all) */
+          if (!wrap.isConnected) return;
+          close(); await (await import('../app/actions')).openFiles([{ name: keptName(me.e.name, k.at), bytes }]);
         } catch (err) { toast(String((err as Error)?.message ?? err), 'bad'); }
         return;
       }
