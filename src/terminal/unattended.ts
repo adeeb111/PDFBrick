@@ -11,7 +11,23 @@ import { toolById } from '../tools/registry';
 import { PAGE_SHAPE_TOOLS as PAGE_SHAPE } from '../app/pageshape';
 
 /** Tools that are a window to work in (drag, place, compare side by side), not a step to script. */
-export const INTERACTIVE = new Set(['form-studio', 'organize', 'screenshots', 'workflow', 'compare', 'annotate', 'sign', 'compare-forms', 'fill-many', 'factory', 'print-files', 'photo-map', 'crop']);
+export const INTERACTIVE = new Set(['form-studio', 'organize', 'screenshots', 'workflow', 'compare', 'annotate', 'sign', 'compare-forms', 'fill-many', 'factory', 'print-files', 'photo-map', 'crop', 'web-studio', 'collect']);
+
+/** Tools that look at the file before they ask: on a file with nothing for them (one page to split, no bookmarks, no
+ *  fields) they stop before their settings, which must not read as a tool without settings. */
+const ASKS_AFTER_LOOKING = new Set(['split', 'split-bookmarks', 'toc', 'form-data', 'fill-form']);
+
+/** A PDF to find a tool's settings on when none is given: three pages, a heading on each, so that Split and Table of
+ *  contents reach their settings. */
+export async function samplePdf(): Promise<Uint8Array> {
+  const { PDFDocument } = await import('pdf-lib'), d = await PDFDocument.create();
+  for (let i = 1; i <= 3; i++) {
+    const p = d.addPage([612, 792]);
+    p.drawText(`Part ${i}`, { x: 72, y: 700, size: 24 });
+    for (let k = 0; k < 4; k++) p.drawText('A line of ordinary text on this page, so the heading stands out.', { x: 72, y: 660 - k * 16, size: 11 });
+  }
+  return d.save();
+}
 
 /** Tools that are a window in the app and have a run of their own without it. */
 const WITHOUT_WINDOW: Record<string, () => Promise<{ run(ctx: ToolContext): Promise<void> }>> = { redact: () => import('../tools/protect/redact-run') };
@@ -133,13 +149,14 @@ export function commandFor(toolId: string, fields: Field[], v: FormValues): stri
 /** Flags the runner reads itself, never a tool's setting. */
 const RESERVED = ['yes', 'with', 'number', 'json', 'help'];
 
-/** A tool's settings as data (pdfbrick tools --json): flag, label, kind, choices or range, default. */
-export function schemaOf(fields: Field[]) {
+/** A tool's settings as data (pdfbrick tools --json): flag, label, kind, choices or range, default. `sample`: they were
+ *  read from the sample PDF, so a limit that comes from the file is left open. */
+export function schemaOf(fields: Field[], sample = false) {
   return fields.filter((f): f is Exclude<Field, { k: 'note' }> => f.k !== 'note').map(f => ({
     flag: `--${f.id.toLowerCase()}`, also: keysOf(f).slice(1).map(k => `--${k}`), label: f.label, kind: f.k,
     ...(f.k === 'select' ? { choices: f.options.map(([value, label]) => ({ value, label })) } : {}),
     // a range with only one end still has that end (null for the open one), as the flag is checked against it
-    ...((f.k === 'number' || f.k === 'range') && (f.min !== undefined || f.max !== undefined) ? { min: f.min ?? null, max: f.max ?? null } : {}),
+    ...((f.k === 'number' || f.k === 'range') && (f.min !== undefined || f.max !== undefined) ? { min: f.min ?? null, max: sample && f.k === 'number' && f.maxOfFile ? null : f.max ?? null } : {}),
     default: 'value' in f ? f.value ?? null : null,
   }));
 }
@@ -162,8 +179,9 @@ async function lookUp(toolId: string, docId: string | null, /** files for a tool
   parse ??= await import('../app/form');
   const tool = await (WITHOUT_WINDOW[toolId] ?? def.load)();
   const seen: Field[][] = [], gate = { over: false };
+  let why = '';
   const copy = docId ? await controller.open(controller.get(docId).name, controller.current(docId).bytes) : null;
-  const ctx = context(copy, { flags: new Map(), extra, yes: false, say() {}, warn() {} }, { outputs: [], changed: false, failed: false }, f => { seen.push(f); throw new Described(seen); }, gate);
+  const ctx = context(copy, { flags: new Map(), extra, yes: false, say() {}, warn(s) { why = s; } }, { outputs: [], changed: false, failed: false }, f => { seen.push(f); throw new Described(seen); }, gate);
   // a question before the settings (Remove pages asks first) is answered yes on the copy, so the tool goes on to
   // them; with no document it is answered no. Either way no window waits for a person.
   parse.unattendedAnswers({ yes: !!copy, say() {}, no() {} });
@@ -174,6 +192,7 @@ async function lookUp(toolId: string, docId: string | null, /** files for a tool
     running.catch(() => undefined); /* a tool left running fails quietly once the gate is shut */
     const late = new Promise<'late'>(res => { timer = setTimeout(() => res('late'), SETTINGS.wait); });
     if ((await Promise.race([running.then(() => 'done' as const), late])) === 'late') throw new Error(`${def.label} did not reach its settings within ${SETTINGS.wait / 1000} seconds`);
+    if (!seen.length && why && ASKS_AFTER_LOOKING.has(toolId)) throw new Error(why);
     return seen;
   } catch (e) {
     if (e instanceof Described) return seen;

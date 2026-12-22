@@ -172,20 +172,20 @@ export async function runCli(job: CliJob) {
       if (job.mode === 'help' && job.flags.includes('--json')) {
         /* as data, read from the file given (what a form asks for, say) */
         if (U.INTERACTIVE.has(def.id)) throw new Error(`${def.label} is a window to work in; open it in the app`);
-        const f = job.inputs.length ? await read('in', 0, job.inputs[0]).then(x => (TAKES_LOCKED.has(def.id) ? x : opened(x, () => {}))) : def.needsDocument ? { name: 'blank.pdf', bytes: await blank() } : null;
+        const f = job.inputs.length ? await read('in', 0, job.inputs[0]).then(x => (TAKES_LOCKED.has(def.id) ? x : opened(x, () => {}))) : def.needsDocument ? { name: 'blank.pdf', bytes: await U.samplePdf() } : null;
         const asFile = f && !def.needsDocument && (TAKES_LOCKED.has(def.id) || !isPdf(f.bytes));
         const id = f && !asFile ? await controller.open(f.name, f.bytes) : null;
-        const settings = (await U.settingsOf(def.id, id, asFile ? [f] : [])).flatMap(U.schemaOf);
+        const settings = (await U.settingsOf(def.id, id, asFile ? [f] : [])).flatMap(x => U.schemaOf(x, !job.inputs.length));
         const fields = def.id === 'form-data' && f && job.inputs.length ? await import('../forms/model').then(async M => M.fieldsOf(await M.load(f.bytes)).map(({ name, kind, options, value, required, readOnly, page }) => ({ name, kind, ...(options.length ? { options } : {}), value, required, readOnly, page: page + 1 }))) : undefined;
         say(JSON.stringify({ tool: def.id, settings, ...(fields ? { fields } : {}) }));
       } else if (job.mode === 'help') {
         say(`${def.label}\npdfbrick run ${def.id} FILE.pdf [settings] [-o OUT] [--with FILE] [--yes]`);
         if (U.INTERACTIVE.has(def.id)) say('  a window to work in, in the app; it does not run from the command line');
         else {
-          // the settings are found by starting the tool on a file: the one given, or a blank page
+          // the settings are found by starting the tool on a file: the one given, or a small sample
           let id: string | null = null;
           if (def.needsDocument) {
-            const f = job.inputs.length ? await opened(await read('in', 0, job.inputs[0]), warn) : { name: 'blank.pdf', bytes: await blank() };
+            const f = job.inputs.length ? await opened(await read('in', 0, job.inputs[0]), warn) : { name: 'blank.pdf', bytes: await U.samplePdf() };
             id = await controller.open(f.name, f.bytes);
             if (job.inputs.length > 1) say(`  (the settings were read from ${job.inputs[0]}; the other files are not used for --help)`);
           }
@@ -259,11 +259,4 @@ export async function runCli(job: CliJob) {
     }
   } catch (e) { warn(text(e)); code = 2; }
   await invoke('cli_done', { code, out, err });
-}
-
-/** One blank Letter page, to find the settings of a tool that needs a PDF when none was given. */
-async function blank() {
-  const { PDFDocument } = await import('pdf-lib');
-  const d = await PDFDocument.create(); d.addPage([612, 792]);
-  return d.save();
 }

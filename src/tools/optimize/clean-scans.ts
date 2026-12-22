@@ -35,7 +35,7 @@ export async function run(ctx: ToolContext) {
     for (let i = 0; i < rev.pageCount; i++) if (String(await e.extractText(doc, [i]).toPromise()).trim()) texted.add(i);
   });
   const v = await ctx.form('Clean up scans', [
-    ...(texted.size ? [{ k: 'check' as const, id: 'skipText', label: texted.size === rev.pageCount ? t('Leave pages that have text as they are (every page here has text, so it may not be a scan)') : tn(texted.size, 'Leave the {n} page that have text as they are', 'Leave the {n} pages that have text as they are'), value: true }] : []),
+    ...(texted.size ? [{ k: 'check' as const, id: 'skipText', label: ctx.unattended ? 'Leave pages that have text as they are' : texted.size === rev.pageCount ? t('Leave pages that have text as they are (every page here has text, so it may not be a scan)') : tn(texted.size, 'Leave the {n} page that have text as they are', 'Leave the {n} pages that have text as they are'), value: true }] : []),
     { k: 'check', id: 'deskew', label: 'Straighten crooked pages', value: true },
     { k: 'check', id: 'whiten', label: 'Whiten the paper and remove shadows', value: true },
     { k: 'check', id: 'gray', label: 'Make black and white (smaller, sharper text)', value: false },

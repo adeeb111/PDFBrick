@@ -7,7 +7,8 @@ import * as Usual from '../agent/usual';
 export type Field =
   | { k: 'text'; id: string; label: string; value?: string; placeholder?: string; required?: boolean; password?: boolean; raw?: boolean }
   /* when: shown only while the choice `id` (a select) is one of `is` (Split: pages per file only when splitting by pages) */
-  | { k: 'number'; id: string; label: string; value: number; min?: number; max?: number; step?: number; unit?: string; when?: { id: string; is: string[] } }
+  /* maxOfFile: max comes from the file (its number of pages), so it is not a limit of the tool */
+  | { k: 'number'; id: string; label: string; value: number; min?: number; max?: number; maxOfFile?: boolean; step?: number; unit?: string; when?: { id: string; is: string[] } }
   /* raw: the labels (and the options' labels) are the file's own words (a PDF form's field names and choices), shown
      as they are and never translated */
   | { k: 'select'; id: string; label: string; value: string; options: [string, string][]; raw?: boolean }

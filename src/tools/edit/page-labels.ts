@@ -7,7 +7,7 @@ export async function run(ctx: ToolContext) {
   const id = requireDoc(ctx), n = ctx.controller.current(id).pageCount;
   const styles: [string, string][] = [['r', 'i, ii, iii'], ['R', 'I, II, III'], ['D', '1, 2, 3'], ['a', 'a, b, c'], ['A', 'A, B, C'], ['', t('No number (prefix only)')]];
   const v = await ctx.form('Page labels', [
-    { k: 'number', id: 'front', label: 'Pages in the front section (cover, contents)', value: 0, min: 0, max: n - 1 },
+    { k: 'number', id: 'front', label: 'Pages in the front section (cover, contents)', value: 0, min: 0, max: n - 1, maxOfFile: true },
     { k: 'select', id: 'fs', label: 'Front section numbers', value: 'r', options: styles },
     { k: 'select', id: 'bs', label: 'Main section numbers', value: 'D', options: styles },
     { k: 'text', id: 'prefix', label: 'Prefix for the main section (optional)', value: '', placeholder: 'A-' },

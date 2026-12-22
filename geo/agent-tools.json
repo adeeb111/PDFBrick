@@ -5,7 +5,7 @@
   "description": "Make or change a web page the way it looks, or as code: drag in sections, set colours and type for computer, tablet and phone. Start from a template or open your own page; saving changes only what you changed.",
   "group": "edit",
   "needsPdf": false,
-  "scriptable": true,
+  "scriptable": false,
   "settings": []
  },
  {
@@ -14,7 +14,7 @@
   "description": "Gather the values in your files (invoices, forms, quotes, lists) into one table: one row a file, or a row for each line of a list. Open it as a spreadsheet or make a document of it; AI can fill gaps if you ask.",
   "group": "automate",
   "needsPdf": false,
-  "scriptable": true,
+  "scriptable": false,
   "settings": []
  },
  {
@@ -51,7 +51,8 @@
   "group": "edit",
   "needsPdf": true,
   "scriptable": true,
-  "settings": []
+  "settings": null,
+  "settingsNote": "Its settings depend on the file, and cannot be listed ahead."
  },
  {
   "id": "compare-forms",
@@ -116,7 +117,53 @@
   "group": "organize",
   "needsPdf": true,
   "scriptable": true,
-  "settings": []
+  "settings": [
+   {
+    "flag": "--how",
+    "also": [
+     "--split"
+    ],
+    "label": "Split",
+    "kind": "select",
+    "choices": [
+     {
+      "value": "count",
+      "label": "Every few pages"
+     },
+     {
+      "value": "size",
+      "label": "Into files under a size"
+     },
+     {
+      "value": "blank",
+      "label": "At blank separator pages (left out)"
+     }
+    ],
+    "default": "count"
+   },
+   {
+    "flag": "--every",
+    "also": [
+     "--pages-per-file-every-few-pages"
+    ],
+    "label": "Pages per file (every few pages)",
+    "kind": "number",
+    "min": 1,
+    "max": null,
+    "default": 1
+   },
+   {
+    "flag": "--mb",
+    "also": [
+     "--largest-file-under-a-size"
+    ],
+    "label": "Largest file (under a size)",
+    "kind": "number",
+    "min": 0.5,
+    "max": 500,
+    "default": 10
+   }
+  ]
  },
  {
   "id": "rotate",
@@ -131,7 +178,7 @@
     "also": [],
     "label": "Pages",
     "kind": "pages",
-    "default": ""
+    "default": "1"
    },
    {
     "flag": "--deg",
@@ -188,7 +235,7 @@
     "also": [],
     "label": "Pages",
     "kind": "pages",
-    "default": ""
+    "default": "1"
    }
   ]
  },
@@ -348,7 +395,8 @@
   "group": "organize",
   "needsPdf": true,
   "scriptable": true,
-  "settings": []
+  "settings": null,
+  "settingsNote": "Its settings depend on the file, and cannot be listed ahead."
  },
  {
   "id": "print-files",
@@ -552,7 +600,7 @@
     "label": "Page",
     "kind": "number",
     "min": 1,
-    "max": 1,
+    "max": null,
     "default": 1
    },
    {
@@ -607,7 +655,8 @@
   "group": "edit",
   "needsPdf": true,
   "scriptable": true,
-  "settings": []
+  "settings": null,
+  "settingsNote": "Its settings depend on the file, and cannot be listed ahead."
  },
  {
   "id": "make-fillable",
@@ -1097,7 +1146,7 @@
     "label": "Pages in the front section (cover, contents)",
     "kind": "number",
     "min": 0,
-    "max": 0,
+    "max": null,
     "default": 0
    },
    {
@@ -1199,7 +1248,38 @@
   "group": "edit",
   "needsPdf": true,
   "scriptable": true,
-  "settings": []
+  "settings": [
+   {
+    "flag": "--title",
+    "also": [],
+    "label": "Title",
+    "kind": "text",
+    "default": "Contents"
+   },
+   {
+    "flag": "--depth",
+    "also": [
+     "--levels"
+    ],
+    "label": "Levels",
+    "kind": "select",
+    "choices": [
+     {
+      "value": "1",
+      "label": "Main headings only"
+     },
+     {
+      "value": "2",
+      "label": "Two levels"
+     },
+     {
+      "value": "3",
+      "label": "Three levels"
+     }
+    ],
+    "default": "2"
+   }
+  ]
  },
  {
   "id": "auto-crop",
@@ -2673,6 +2753,15 @@
   "needsPdf": true,
   "scriptable": true,
   "settings": [
+   {
+    "flag": "--skiptext",
+    "also": [
+     "--leave-pages-that-have-text-as-they-are"
+    ],
+    "label": "Leave pages that have text as they are",
+    "kind": "check",
+    "default": true
+   },
    {
     "flag": "--deskew",
     "also": [

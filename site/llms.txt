@@ -16,7 +16,7 @@ Publisher-provided reference links. Version: 1.3.0 (stable release). Reviewed: 2
 
 ## For AI agents
 
-The Windows app is a local MCP server (stdio) and a command line with 70 tools: OCR, tables to Excel, compress, convert, merge, split, clean and check PDFs. Over MCP it also reads a PDF page by page, finds words in a folder of files, fills in a form, redacts words for good, and runs a saved workflow once the person says yes in PDFBrick's own window. Answers come as text and as data. No key or account. The person turns it on in Settings > Intelligence.
+The Windows app is a local MCP server (stdio) and a command line with 68 tools: OCR, tables to Excel, compress, convert, merge, split, clean and check PDFs. Over MCP it also reads a PDF page by page, finds words in a folder of files, fills in a form, redacts words for good, and runs a saved workflow once the person says yes in PDFBrick's own window. Answers come as text and as data. No key or account. The person turns it on in Settings > Intelligence.
 
 - [How to connect, what it can do, its limits](https://pdfbrick.com/agents/)
 - [Short guide for an agent (Markdown)](https://pdfbrick.com/agents/guide.md)
