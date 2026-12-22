@@ -6,6 +6,7 @@ import { Stamper } from '../_text';
 import { shownMatrix } from '../../draw/pdf';
 import { userUnit } from '../../core/page-size';
 import { t, tn } from '../../i18n/i18n';
+import { watermarkPlaces } from '../choices';
 
 export async function run(ctx: ToolContext) {
   const id = requireDoc(ctx), total = ctx.controller.current(id).pageCount;
@@ -15,7 +16,7 @@ export async function run(ctx: ToolContext) {
     { k: 'number', id: 'size', label: 'Text size', value: 60, min: 6, max: 300, unit: 'pt' },
     { k: 'color', id: 'color', label: 'Colour', value: '#E5484D' },
     { k: 'range', id: 'opacity', label: 'Opacity', value: 25, min: 5, max: 100, unit: '%' },
-    { k: 'select', id: 'layout', label: 'Placement', value: 'diagonal', options: [['diagonal', 'Diagonal, centre'], ['center', 'Centre'], ['tile', 'Tiled across the page'], ['top', 'Top'], ['bottom', 'Bottom']] },
+    { k: 'select', id: 'layout', label: 'Placement', value: 'diagonal', options: watermarkPlaces() },
     { k: 'pages', id: 'pages', label: 'Pages', value: '', total },
   ], 'Add watermark');
   if (!v) return;

@@ -40,6 +40,8 @@ try {
   }
   /* a tool that works on files given beside the PDF asks for them before it shows its settings: said as that */
   const tools = lines.map(({ id, label, description, group, needsPdf, scriptable, settings, error }) => ({ id, label, description, group, needsPdf, scriptable, settings, ...(settings === null ? { settingsNote: /--with FILE/.test(error) ? 'Works on other files too: give them with --with (over MCP: the with list). Its settings cannot be listed ahead; without any, its defaults are used.' : 'Its settings depend on the file, and cannot be listed ahead.' } : {}) }));
+  /* defaults that come from the blank page they were read from, or from today, are not a tool's own */
+  for (const x of tools) for (const s of x.settings ?? []) if (/^pdf-lib \(|^[A-Z][a-z]{2} \d{1,2}, 20\d\d$/.test(String(s.default))) s.default = null;
   writeFileSync('geo/agent-tools.json', `${JSON.stringify(tools, null, 1)}\n`);
   console.log(`${tools.length} tools, ${tools.filter(t => t.scriptable).length} for scripts and AI apps, written to geo/agent-tools.json`);
   code = 0;

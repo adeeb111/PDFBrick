@@ -1,12 +1,13 @@
 import type { ToolContext } from '../types';
 import { requireDoc, untaggedNote } from './_shared';
 import { t } from '../../i18n/i18n';
+import { paperSizes } from '../choices';
 
 /** Every page fitted to one paper size, for printing a mix of sizes or a US file on A4. */
 export async function run(ctx: ToolContext) {
   const id = requireDoc(ctx);
   const v = await ctx.form('Fit pages to paper', [
-    { k: 'select', id: 'paper', label: 'Paper size', value: 'a4', options: [['a4', 'A4'], ['letter', 'Letter'], ['legal', 'Legal'], ['a3', 'A3'], ['a5', 'A5']] },
+    { k: 'select', id: 'paper', label: 'Paper size', value: 'a4', options: paperSizes() },
     { k: 'number', id: 'margin', label: 'Margin', value: 0, min: 0, max: 72, unit: 'pt' },
     { k: 'note', text: 'Pages keep their proportions and turn to match. Comments are printed into the pages; links, bookmarks and form fields stay.' },
   ], 'Resize');

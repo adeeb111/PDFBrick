@@ -3,7 +3,8 @@ import { PDFDocument, degrees } from 'pdf-lib';
 import { langFields, langOf, langName } from '../tools/optimize/ocr-langs';
 import type { Renderer } from '../engine/pdfium';
 import type { Field } from '../app/form';
-import { compress } from '../tools/optimize/compress';
+import { compress, levels } from '../tools/optimize/compress';
+import { turns, watermarkPlaces, blankPlaces, bookletPapers, paperSizes } from '../tools/choices';
 import { secureClean, CLEAN_DEFAULTS } from '../secure/clean';
 import { makePdfa } from '../tools/convert/pdfa';
 import { applyWatermark } from '../tools/edit/watermark';
@@ -66,10 +67,10 @@ export const STEPS: StepDef[] = [
     fields: p => langFields([p.lang, p.lang2].filter(Boolean).join('+') || 'eng'),
     run: async (b, p, c) => addTextLayer(b, await recognise(c.renderer, b, langOf(p), null, true, (_i, k, n) => { c.check?.(); c.log(t('{name}: reading page {page} of {count}', { name: c.name, page: k + 1, count: n })); })) },
   { id: 'rotate', label: 'Rotate pages', defaults: { by: 90, which: 'all' }, summary: p => (p.which === 'landscape' ? t('Turn landscape pages {deg}°', { deg: String(p.by) }) : p.which === 'portrait' ? t('Turn portrait pages {deg}°', { deg: String(p.by) }) : t('Turn all pages {deg}°', { deg: String(p.by) })),
-    fields: p => [{ k: 'select', id: 'by', label: 'Turn by', value: String(p.by), options: [['90', '90° right'], ['180', '180°'], ['270', '90° left']] }, { k: 'select', id: 'which', label: 'Pages', value: String(p.which), options: [['all', 'All pages'], ['landscape', 'Only landscape pages'], ['portrait', 'Only portrait pages']] }],
+    fields: p => [{ k: 'select', id: 'by', label: 'Turn by', value: String(p.by), options: turns() }, { k: 'select', id: 'which', label: 'Pages', value: String(p.which), options: [['all', 'All pages'], ['landscape', 'Only landscape pages'], ['portrait', 'Only portrait pages']] }],
     run: async (b, p) => { const d = await PDFDocument.load(b, { updateMetadata: false }); for (const pg of d.getPages()) { const { width, height } = pg.getCropBox(), land = (pg.getRotation().angle % 180 ? height > width : width > height); if (p.which === 'all' || (p.which === 'landscape') === land) pg.setRotation(degrees((pg.getRotation().angle + Number(p.by)) % 360)); } return d.save(); } },
   { id: 'watermark', label: 'Watermark', defaults: { text: 'CONFIDENTIAL', size: 60, color: '#E5484D', opacity: 25, layout: 'diagonal', kind: 'text' }, summary: p => t('Watermark “{text}”', { text: String(p.text) }),
-    fields: p => [{ k: 'text', id: 'text', label: 'Text', value: String(p.text) }, { k: 'number', id: 'size', label: 'Size', value: Number(p.size), min: 6, max: 300, unit: 'pt' }, { k: 'color', id: 'color', label: 'Colour', value: String(p.color) }, { k: 'range', id: 'opacity', label: 'Opacity', value: Number(p.opacity), min: 5, max: 100, unit: '%' }, { k: 'select', id: 'layout', label: 'Placement', value: String(p.layout), options: [['diagonal', 'Diagonal'], ['center', 'Centre'], ['tile', 'Tiled'], ['top', 'Top'], ['bottom', 'Bottom']] }],
+    fields: p => [{ k: 'text', id: 'text', label: 'Text', value: String(p.text) }, { k: 'number', id: 'size', label: 'Size', value: Number(p.size), min: 6, max: 300, unit: 'pt' }, { k: 'color', id: 'color', label: 'Colour', value: String(p.color) }, { k: 'range', id: 'opacity', label: 'Opacity', value: Number(p.opacity), min: 5, max: 100, unit: '%' }, { k: 'select', id: 'layout', label: 'Placement', value: String(p.layout), options: watermarkPlaces() }],
     run: (b, p) => applyWatermark(b, { ...p, kind: 'text' }, null) },
   { id: 'numbers', label: 'Page numbers', defaults: { fmt: 'Page {n} of {total}', pos: 'bc', start: 1, size: 10, margin: 28, color: '#16181D' }, summary: p => t('Number pages “{format}”', { format: String(p.fmt) }),
     fields: p => [{ k: 'text', id: 'fmt', label: 'Format ({n}, {total})', value: String(p.fmt) }, { k: 'select', id: 'pos', label: 'Position', value: String(p.pos), options: positions() }, { k: 'number', id: 'start', label: 'First number', value: Number(p.start), min: 0, step: 1 }, { k: 'number', id: 'size', label: 'Size', value: Number(p.size), min: 5, max: 72, unit: 'pt' }],
@@ -78,7 +79,7 @@ export const STEPS: StepDef[] = [
     fields: p => [{ k: 'text', id: 'title', label: 'Title ({name} = file name)', value: String(p.title) }, { k: 'text', id: 'author', label: 'Author', value: String(p.author) }, { k: 'text', id: 'subject', label: 'Subject', value: String(p.subject) }],
     run: async (b, p, c) => { const d = await PDFDocument.load(b, { updateMetadata: false }); const base = c.name.replace(/\.pdf$/i, ''), f = (s: unknown) => String(s).replace(/\{name\}/g, () => base); /* (a function: a $ in a file name is kept as it is) */ d.setTitle(f(p.title)); if (p.author) d.setAuthor(f(p.author)); if (p.subject) d.setSubject(f(p.subject)); d.setModificationDate(new Date()); return d.save(); } },
   { id: 'compress', label: 'Compress', defaults: { level: 'medium' }, summary: p => t('Compress ({level})', { level: p.level === 'low' ? t('low') : p.level === 'high' ? t('high') : p.level === 'medium' ? t('medium') : String(p.level) }),
-    fields: p => [{ k: 'select', id: 'level', label: 'How much', value: String(p.level), options: [['low', 'Light'], ['medium', 'Recommended'], ['high', 'Strong']] }],
+    fields: p => [{ k: 'select', id: 'level', label: 'How much', value: String(p.level), options: levels() }],
     run: async (b, p) => { const r = await compress(b, String(p.level)); return r.out.length < b.length ? r.out : b; } },
   { id: 'secure', label: 'Secure Export clean-up', defaults: { ...CLEAN_DEFAULTS }, summary: p => t('Clean for sharing ({n} kinds removed)', { n: Object.entries(p).filter(([, v]) => v === true).length }),
     fields: p => Object.entries({ metadata: t('Properties and metadata'), scripts: t('Scripts and actions'), attachments: t('Attached files'), layers: t('Hidden layers'), hiddenText: t('Invisible text'), comments: t('Comments'), forms: t('Form fields (what is filled in stays on the page)'), bookmarks: t('Bookmarks and alternate text'), pdfbrick: t('PDFBrick editing data') }).map(([id, label]) => ({ k: 'check' as const, id, label, value: !!p[id] })),
@@ -109,13 +110,13 @@ export const STEPS: StepDef[] = [
   { id: 'nocomments', label: 'Remove comments', defaults: { links: true }, summary: p => (p.links ? t('Remove comments and markup, keep links') : t('Remove comments and markup')), fields: p => [{ k: 'check', id: 'links', label: 'Keep links', value: !!p.links }],
     run: async (b, p) => (await (await import('../core/pages-more')).removeAnnotations(b, !!p.links)).bytes },
   { id: 'paper', label: 'Fit to paper size', defaults: { paper: 'a4', margin: 0 }, summary: p => t('Fit every page to {paper}', { paper: String(p.paper).toUpperCase() }),
-    fields: p => [{ k: 'select', id: 'paper', label: 'Paper', value: String(p.paper), options: [['a4', 'A4'], ['letter', 'Letter'], ['legal', 'Legal'], ['a3', 'A3'], ['a5', 'A5']] }, { k: 'number', id: 'margin', label: 'Margin', value: Number(p.margin), min: 0, max: 72, unit: 'pt' }],
+    fields: p => [{ k: 'select', id: 'paper', label: 'Paper', value: String(p.paper), options: paperSizes() }, { k: 'number', id: 'margin', label: 'Margin', value: Number(p.margin), min: 0, max: 72, unit: 'pt' }],
     run: async (b, p) => (await import('../core/pages-more')).scaleTo(b, String(p.paper), Number(p.margin) || 0) },
   { id: 'blank', label: 'Add blank pages', defaults: { where: 'end' }, summary: p => (p.where === 'start' ? t('Add a blank page at the start') : p.where === 'end' ? t('Add a blank page at the end') : t('Add a blank page after each page')),
-    fields: p => [{ k: 'select', id: 'where', label: 'Where', value: String(p.where), options: [['start', 'At the start'], ['end', 'At the end'], ['each', 'After each page']] }],
+    fields: p => [{ k: 'select', id: 'where', label: 'Where', value: String(p.where), options: blankPlaces() }],
     run: async (b, p) => (await import('../core/pages-more')).addBlank(b, String(p.where) as 'end') },
   { id: 'booklet', label: 'Booklet', defaults: { paper: 'a4' }, summary: p => t('Booklet on {paper} (fold in half)', { paper: String(p.paper).toUpperCase() }),
-    fields: p => [{ k: 'select', id: 'paper', label: 'Paper', value: String(p.paper), options: [['a4', 'A4'], ['letter', 'Letter'], ['a3', 'A3']] }],
+    fields: p => [{ k: 'select', id: 'paper', label: 'Paper', value: String(p.paper), options: bookletPapers() }],
     run: async (b, p) => (await import('../core/pages-more')).booklet(b, String(p.paper)) },
   { id: 'reverse', label: 'Reverse page order', defaults: {}, summary: () => t('Last page first'), fields: () => [],
     run: async b => { const { reverse } = await import('../core/ops'); return reverse((await PDFDocument.load(b, { updateMetadata: false })).getPageCount()).run(b); } },

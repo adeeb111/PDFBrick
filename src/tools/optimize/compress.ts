@@ -13,6 +13,7 @@ const LEVELS: Record<string, { max: number; q: number; label: string }> = {
   medium: { max: MEDIUM_MAX, q: 0.72, get label() { return t('Recommended: good for screen and printing'); } },
   high: { max: 1300, q: 0.55, get label() { return t('Strong: smallest file, pictures get softer'); } },
 };
+export const levels = (): [string, string][] => Object.entries(LEVELS).map(([k, l]) => [k, l.label]);
 /** A size in the chosen language, its unit on the side that language puts it (Arabic: the number, then the unit). */
 const kb = (n: number) => { const mb = n > 1048576; return new Intl.NumberFormat(locale(), { style: 'unit', unit: mb ? 'megabyte' : 'kilobyte', unitDisplay: 'short', maximumFractionDigits: mb ? 1 : 0 }).format(mb ? n / 1048576 : n / 1024); };
 
@@ -76,7 +77,7 @@ export async function compress(bytes: Uint8Array, level: string, onImage?: (n: n
 
 export async function run(ctx: ToolContext) {
   const id = requireDoc(ctx), before = ctx.controller.current(id).bytes.length;
-  const v = await ctx.form('Compress PDF', [{ k: 'select', id: 'level', label: 'How much', value: 'medium', options: Object.entries(LEVELS).map(([k, l]) => [k, l.label]) }], 'Compress');
+  const v = await ctx.form('Compress PDF', [{ k: 'select', id: 'level', label: 'How much', value: 'medium', options: levels() }], 'Compress');
   if (!v) return;
   let images = 0;
   await ctx.controller.apply(id, { kind: 'compress', label: t('Compressed'), async run(bytes, signal) { const r = await compress(bytes, String(v.level), undefined, signal); images = r.images; return r.out.length < bytes.length ? r.out : bytes; } });

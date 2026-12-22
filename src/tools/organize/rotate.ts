@@ -1,6 +1,7 @@
 import { rotate } from '../../core/ops';
 import type { ToolContext } from '../types';
 import { requireDoc, targetPages, pageList } from './_shared';
+import { turns } from '../choices';
 import { tn } from '../../i18n/i18n';
 
 const LAST = 'pdfbrick.rotate';
@@ -12,7 +13,7 @@ export async function run(ctx: ToolContext) {
   let last = '90'; try { last = localStorage.getItem(LAST) ?? '90'; } catch { /* default */ }
   const v = await ctx.form('Rotate pages', [
     { k: 'pages', id: 'pages', label: 'Pages', value: pageList(targetPages(ctx), total), total },
-    { k: 'select', id: 'deg', label: 'Turn', value: last, options: [['90', 'Clockwise, a quarter turn'], ['270', 'Anticlockwise, a quarter turn'], ['180', 'Upside down, a half turn']] },
+    { k: 'select', id: 'deg', label: 'Turn', value: last, options: turns() },
   ], 'Rotate');
   if (!v) return;
   try { localStorage.setItem(LAST, String(v.deg)); } catch { /* not kept */ }
