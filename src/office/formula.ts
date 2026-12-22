@@ -108,7 +108,7 @@ function lex(s: string): Tok[] {
     m = NAME_START.exec(rest);
     // Excel writes functions newer than 2007 with a prefix in the file (_xlfn.CONCAT, _xlfn._xlws.SORT): the
     // function is the same one
-    if (m) { const u = m[0].toUpperCase().replace(/^(?:_XLFN\.|_XLWS\.|_XLPM\.)+/, ''); push(u === 'TRUE' || u === 'FALSE' ? { t: 'bool', v: u === 'TRUE' } : { t: 'name', v: u }); i += m[0].length; continue; }
+    if (m) { const u = m[0].toUpperCase().replace(/^(?:_XLFN\.|_XLWS\.|_XLPM\.)+/, ''); const bool = u === 'TRUE' || u === 'FALSE'; push(bool ? { t: 'bool', v: u === 'TRUE' } : { t: 'name', v: u }); i += m[0].length; /* (TRUE() too: LibreOffice writes every TRUE so) */ if (bool) i += /^\s*\(\s*\)/.exec(s.slice(i))?.[0].length ?? 0; continue; }
     throw ERR.val;
   }
   return out;
