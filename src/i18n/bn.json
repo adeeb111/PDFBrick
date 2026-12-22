@@ -9054,7 +9054,6 @@
   "{name} now uses the newest version. Its Settings can go back to an older one.": "{name} এখন নতুনতম সংস্করণ ব্যবহার করে। সেটিংস থেকে পুরোনোটিতে ফেরা যায়।",
   "{name} was not opened: {why}": "{name} খোলা হয়নি: {why}",
   "{name}: a link to somewhere else, so it is left where it is": "{name}: অন্য জায়গার লিংক, তাই যেখানে আছে সেখানেই থাকল",
-  "{name}: could not be read: {why}": "{name}: পড়া যায়নি: {why}",
   "{name}: damaged, or not really an Office file (its list of parts cannot be read)": "{name}: নষ্ট, বা আসলে Office ফাইল নয় (অংশের তালিকা পড়া যায় না)",
   "{name}: larger than {mb}, the limit": "{name}: {mb} সীমার চেয়ে বড়",
   "{name}: no text found (a scan? add Make searchable (OCR) above)": "{name}: কোনো টেক্সট পাওয়া যায়নি (স্ক্যান? উপরে খোঁজার উপযোগী করুন (OCR) যোগ করুন)",

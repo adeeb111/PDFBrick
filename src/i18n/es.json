@@ -9611,7 +9611,6 @@
   "{name} now uses the newest version. Its Settings can go back to an older one.": "{name} usa ahora la versión más nueva. En sus ajustes puedes volver a una anterior.",
   "{name} was not opened: {why}": "{name} no se abrió: {why}",
   "{name}: a link to somewhere else, so it is left where it is": "{name}: un enlace a otro sitio, así que se deja donde está",
-  "{name}: could not be read: {why}": "{name}: no se pudo leer: {why}",
   "{name}: damaged, or not really an Office file (its list of parts cannot be read)": "{name}: dañado, o no es realmente un archivo de Office (no se puede leer su lista de partes)",
   "{name}: larger than {mb}, the limit": "{name}: más de {mb}, el límite",
   "{name}: no text found (a scan? add Make searchable (OCR) above)": "{name}: no se encontró texto (¿un escaneo? añade Hacer buscable (OCR) encima)",

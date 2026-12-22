@@ -11282,7 +11282,6 @@
   "{name} now uses the newest version. Its Settings can go back to an older one.": "تستخدم {name} الآن أحدث نسخة. يمكن العودة إلى نسخة أقدم من إعداداتها.",
   "{name} was not opened: {why}": "لم يُفتح {name}: {why}",
   "{name}: a link to somewhere else, so it is left where it is": "{name}: رابط إلى مكان آخر، فيُترك في مكانه",
-  "{name}: could not be read: {why}": "{name}: تعذّرت قراءته: {why}",
   "{name}: damaged, or not really an Office file (its list of parts cannot be read)": "{name}: تالف أو ليس ملف Office حقًا (تعذّرت قراءة قائمة أجزائه)",
   "{name}: larger than {mb}, the limit": "{name}: أكبر من {mb}، وهو الحد",
   "{name}: no text found (a scan? add Make searchable (OCR) above)": "{name}: لم يُعثر على نص (مسح ضوئي؟ أضف «جعل النص قابلاً للبحث (OCR)» أعلاه)",

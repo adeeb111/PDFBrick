@@ -8497,7 +8497,6 @@
   "{name} now uses the newest version. Its Settings can go back to an older one.": "{name} 现在使用最新版本。可在其设置中退回旧版本。",
   "{name} was not opened: {why}": "未打开 {name}：{why}",
   "{name}: a link to somewhere else, so it is left where it is": "{name}：指向别处的链接，因此保持原位",
-  "{name}: could not be read: {why}": "{name}：无法读取：{why}",
   "{name}: damaged, or not really an Office file (its list of parts cannot be read)": "{name}：已损坏，或并非真正的 Office 文件（无法读取其部件列表）",
   "{name}: larger than {mb}, the limit": "{name}：超过 {mb} 的上限",
   "{name}: no text found (a scan? add Make searchable (OCR) above)": "{name}：未找到文字（是扫描件吗？请在上方添加“转为可搜索（OCR）”）",
