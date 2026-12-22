@@ -4,7 +4,7 @@ import { pathKey, plainPath } from '../core/paths';
 import { esc, toast } from '../app/dom';
 import { isTauri, readPaths } from '../app/native';
 import { state, refresh, controller } from '../app/state';
-import { textUnits, whereLabel, type Unit } from './extract';
+import { textUnits, whereLabel, MAX_TEXT, type Unit } from './extract';
 import { t, tn, locale } from '../i18n/i18n';
 import { joinSplitWords } from './split-words';
 import { pageTextRead } from '../text/page-text';
@@ -343,6 +343,11 @@ export async function wordsOfBytes(name: string, bytes: Uint8Array): Promise<Uni
 /** The same for a search that has other files to look at: `ms` for this one. A long PDF gives the pages read by then,
  *  with a note; a page that takes longer than all of it ends the reader, and the file is said to be too slow. */
 export async function wordsWithin(name: string, bytes: Uint8Array, ms: number): Promise<Unit[]> {
+  /* (a book's words are in the chapters packed in it: read as it is, it is a zip file's bytes, and never held any) */
+  if (/\.epub$/i.test(name)) {
+    const b = (await import('../formats/epub')).epubToHtml(bytes), units = textUnits('book.html', new TextEncoder().encode(b.html));
+    return b.cut || b.missing || units.reduce((n, u) => n + u.text.length, 0) > MAX_TEXT ? [...units, { where: 'Note', text: 'Not all of the book was read.' }] : units;
+  }
   if (!/\.pdf$/i.test(name)) return unitsOf(name, bytes, ms);
   const end = Date.now() + ms * 0.8; let timer: ReturnType<typeof setTimeout> | undefined;
   const late = new Promise<never>((_, no) => { timer = setTimeout(() => { freeIndexReader(); no(new Error(`it took longer than ${Math.round(ms / 1000)} seconds, so it was left out`)); }, ms); });

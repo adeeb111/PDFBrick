@@ -61,6 +61,8 @@ export async function run(ctx: ToolContext) {
   if (left.length) { stop(t('Some of it can still be read on page {pages} of the new file.', { pages: some(left) })); return; }
   ctx.download(`${baseName(ctx.docName())} - redacted.pdf`, res.out, 'application/pdf');
   ctx.toast([f.boxes.length ? tn(f.boxes.length, 'Removed {n} place and checked the new file.', 'Removed {n} places and checked the new file.') : t('Not on the pages. Taken out of the rest of the file, and the new file was checked.'), f.cleaned.length ? t('Also taken out of: {places}.', { places: f.cleaned.join(', ') }) : ''].filter(Boolean).join(' '));
-  if (f.absent.length) ctx.toast(t('Not found on the pages: {words}.', { words: f.absent.join(', ') }), 'warn');
+  /* (a kind of detail with no match is said like a word with none: else it reads as taken out) */
+  const kind = PATTERNS.find(p => p[0] === pat && pat), absent = [...f.absent, ...(kind && !f.texts.some(x => new RegExp(kind[2]).test(x)) ? [t(kind[1])] : [])];
+  if (absent.length) ctx.toast(t('Not found on the pages: {words}.', { words: absent.join(', ') }), 'warn');
   ctx.toast(t('Words inside pictures are not found: look at the pages before you send the file.'), 'warn');
 }

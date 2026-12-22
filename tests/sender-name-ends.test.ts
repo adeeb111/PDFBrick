@@ -16,6 +16,11 @@ it.each([
   ['Century 21 Realty 45 Queen Street', 'Century 21 Realty'],
   ['From: Formula 1 Autocentres\nInvoice 4', 'Formula 1 Autocentres'],
   ['Smith Ltd & Sons\nInvoice 4', 'Smith Ltd & Sons'],
+  ['From: Forever 21 Inc. Toronto', 'Forever 21 Inc.'],
+  ['From: Pier 1 Imports Toronto', 'Pier 1 Imports Toronto'],
+  ['From: Pier 1 Imports 12 Mill Lane', 'Pier 1 Imports'],
+  ['From: Durand Papiers 12 rue de la Paix', 'Durand Papiers'],
+  ['From: Acme Supplies 1200 Broadhurst', 'Acme Supplies'],
   ['3M Example Invoice 12', undefined],
   ['Acme Supplies\n12 Harbour Road', 'Acme Supplies'],
   /* (a number that is the name's own) */

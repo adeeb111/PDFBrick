@@ -476,7 +476,7 @@ function letterItem(text: string): number | null {
 }
 
 
-export async function extract(r: Renderer, bytes: Uint8Array, opts: { pictures: boolean; pageImages: boolean; dpi?: number; /** only these pages, from 0, in order; none: all */ only?: number[] }, progress?: (i: number, n: number) => void): Promise<RDoc> {
+export async function extract(r: Renderer, bytes: Uint8Array, opts: { pictures: boolean; pageImages: boolean; dpi?: number; /** the text is laid over a picture of its page, so it stays where it shows, lying or not */ asShown?: boolean; /** only these pages, from 0, in order; none: all */ only?: number[] }, progress?: (i: number, n: number) => void): Promise<RDoc> {
   const pdf = await PDFDocument.load(bytes, { updateMetadata: false });
   // pictures are cut from a rendering of the page without its text, so words over a picture aren't doubled
   const art = opts.pictures ? await stripText(bytes) : bytes;
@@ -488,7 +488,7 @@ export async function extract(r: Renderer, bytes: Uint8Array, opts: { pictures: 
     const pages: RPage[] = [];
     // body text size = the size with the most characters in the whole document (every character counts)
     const freq = new Map<number, number>();
-    const perPage: { lines: Line[]; w: number; h: number; rules: typeof rules; flats: typeof flats }[] = [];
+    const perPage: { lines: Line[]; stood?: { rot: number; w: number; h: number }; by: number; w: number; h: number; rules: typeof rules; flats: typeof flats }[] = [];
     const readers = new Map<string, Promise<import('../text/indic-ocr').Reader>>();
     const fileKey = `rebuild:${keyOf(bytes)}`;
     const which = opts.only ?? doc.pages.map((_, i) => i);
@@ -496,28 +496,29 @@ export async function extract(r: Renderer, bytes: Uint8Array, opts: { pictures: 
       const pg = doc.pages[i];
       /* the letters read one by one (text-chars.ts: the file's own spaces, true sizes, no doubled pieces); else the
          page engine's runs */
-      let runs: PdfTextRun[] & { rules?: typeof rules; across?: typeof flats } = (await charRunsOf(fileKey, bytes, i)) ?? (await e.getPageTextRuns(doc, pg).toPromise()).runs;
+      /* (lying text is read standing, but where the page's picture goes under it) */
+      let runs: PdfTextRun[] & { rules?: typeof rules; across?: typeof flats; stood?: { rot: number; w: number; h: number } } = (await charRunsOf(fileKey, bytes, i, !opts.pageImages && !opts.asShown)) ?? (await e.getPageTextRuns(doc, pg).toPromise()).runs;
       const read = runs;
-      /* (for its words alone, a page whose words lie turned is read the way they lie; where pictures count too it is read
-         as it shows) */
-      const way = read as { turn?: { rot: number; w: number; h: number }; lies?: number; size?: { w: number; h: number } }, lies = !opts.pictures && !opts.pageImages && way.lies && way.size && way.lies !== way.turn?.rot ? { rot: way.lies, ...way.size } : undefined;
-      runs = lies ? asTurned(runs, lies) : upright(runs);
+      runs = upright(runs);
       /* (the links where the runs are: from the shown box's corner, and turned as the runs were) */
-      const turn = runs !== read ? lies ?? way.turn : undefined;
+      const stood = runs.stood, turn = stood ?? (runs !== read ? (read as { turn?: { rot: number; w: number; h: number } }).turn : undefined);
       linkRuns(runs, uriLinks(pdf, i, turn));
       runs.forEach(q => { const n = q.text.trim().length; if (n) { const k = Math.round(q.fontSize * 2) / 2; freq.set(k, (freq.get(k) ?? 0) + n); } });
       const lines = toLines(runs);
       progress?.(perPage.length, which.length * 2);
-      await readBrokenIndic(r, e, doc, i, lines, readers);
-      const flip = lies && (lies.rot + (way.turn?.rot ?? 0)) % 2;
-      perPage.push({ lines, w: flip ? pg.size.height : pg.size.width, h: flip ? pg.size.width : pg.size.height, rules: (runs as { rules?: typeof rules }).rules ?? [], flats: runs.across ?? [] });
+      /* how far the page as it shows was turned to stand its text up */
+      const by = stood ? (((stood.rot - pdf.getPage(i).getRotation().angle / 90) % 4) + 4) % 4 : 0;
+      /* (it looks at the page's picture where the lines are: not where a lying page's were put) */
+      if (!by) await readBrokenIndic(r, e, doc, i, lines, readers);
+      const up = stood && stood.rot % 2 === 1 ? { w: stood.h, h: stood.w } : stood;
+      perPage.push({ lines, stood, by, w: up?.w ?? pg.size.width, h: up?.h ?? pg.size.height, rules: (runs as { rules?: typeof rules }).rules ?? [], flats: runs.across ?? [] });
     }
     for (const rd of readers.values()) void rd.then(x => x.done()).catch(() => {});
     closeChars(fileKey);
     const body = [...freq].sort((a, b) => b[1] - a[1])[0]?.[0] ?? 11;
     for (let k = 0; k < perPage.length; k++) {
       progress?.(perPage.length + k, perPage.length * 2);
-      const i = which[k], { lines, w, h } = perPage[k];
+      const i = which[k], { lines, stood, by, w, h } = perPage[k];
       rules = perPage[k].rules; flats = perPage[k].flats;
       const { tables, used } = findTables(lines);
       rules = []; flats = [];
@@ -525,6 +526,8 @@ export async function extract(r: Renderer, bytes: Uint8Array, opts: { pictures: 
       const scale = (opts.dpi ?? 150) / 72;
       if (opts.pictures) {
         const scan = scanPage(pdf, pdf.getPage(i));
+        /* (on a page whose lying text was read standing, a picture goes where that puts it; listed as the page shows) */
+        const side = stood && (stood.rot - by) % 2 ? { w: stood.h, h: stood.w } : stood;
         // the page is rendered only when a picture has to be cut from it (plain JPEGs are taken as they are), and once
         let full: OffscreenCanvas | null = null;
         const page = async () => { if (!full) { const px = await r.pixels(e2, artDoc, i, scale); full = new OffscreenCanvas(px.width, px.height); full.getContext('2d')!.putImageData(new ImageData(new Uint8ClampedArray(px.data), px.width, px.height), 0, 0); } return full; };
@@ -538,8 +541,8 @@ export async function extract(r: Renderer, bytes: Uint8Array, opts: { pictures: 
           if (upright && im.filter === 'DCTDecode' && obj instanceof PDFRawStream && jpegAsIs(obj)) jpg = obj.contents;
           else png = await crop(await page(), im.x * scale, im.y * scale, im.w * scale, im.h * scale);
           // in a two-column page a picture belongs to the column of the text nearest to it
-          const mid = im.x + im.w / 2, near = lines.filter(l => l.rank !== undefined && mid >= l.x && mid <= l.x2).sort((a, b) => Math.abs(a.y - im.y) - Math.abs(b.y - im.y))[0];
-          blocks.push({ kind: 'pic', rank: near?.rank, x: im.x, y: im.y, w: im.w, h: im.h, jpg, png });
+          const at = by ? shownBox(im, { rot: by, ...side! }) : im, mid = at.x + at.w / 2, near = lines.filter(l => l.rank !== undefined && mid >= l.x && mid <= l.x2).sort((a, b) => Math.abs(a.y - at.y) - Math.abs(b.y - at.y))[0];
+          blocks.push({ kind: 'pic', rank: near?.rank, x: at.x, y: at.y, w: im.w, h: im.h, jpg, png });
         }
       }
       // reading order: by column first when the page has two, then top to bottom
@@ -557,9 +560,7 @@ export async function extract(r: Renderer, bytes: Uint8Array, opts: { pictures: 
  *  columns' lines there. Words that stand upright unturned (a page turned in a viewer) are read as they are. */
 function upright<T extends PdfTextRun[] & { rules?: typeof rules; turn?: { rot: number; w: number; h: number } }>(runs: T): T {
   const turn = runs.turn;
-  return turn && standsShown(runs) ? asTurned(runs, turn) : runs;
-}
-function asTurned<T extends PdfTextRun[]>(runs: T, turn: { rot: number; w: number; h: number }): T {
+  if (!turn || !standsShown(runs)) return runs;
   return Object.assign(runs.map(r => { const b = shownBox({ x: r.rect.origin.x, y: r.rect.origin.y, w: r.rect.size.width, h: r.rect.size.height }, turn); return { ...r, base: undefined, rect: { origin: { x: b.x, y: b.y }, size: { width: b.w, height: b.h } } }; }), { rules: [] }) as unknown as T;
 }
 
