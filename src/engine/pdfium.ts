@@ -263,7 +263,8 @@ export class Renderer {
     if (have && have.revId === revId) return have;
     const key = `${docId}@${revId}`;
     const inflight = this.pending.get(key);
-    if (inflight) return inflight;
+    /* (closed while it was opened again in a renewed engine, and now wanted once more: that opening came to nothing) */
+    if (inflight) { const l = await inflight; return this.loaded.has(docId) || this.wanted.get(docId) !== revId ? l : this.sync(docId, revId, bytes); }
     const p = (async (): Promise<Loaded> => {
       const buf = bufferOf(bytes), engine = this.engine;
       this.noteHigh(bytes.byteLength);
