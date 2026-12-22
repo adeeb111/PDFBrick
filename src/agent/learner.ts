@@ -49,7 +49,7 @@ export async function forgetFiles(only?: string[]): Promise<number> {
  *  accord and asks for none: with no folders added, it does nothing. */
 export function startLearner() {
   if (started) return;
-  /* (each round asks the AI switch first: off, or on AI apps, nothing is read; ../ai/switch.ts) */
+  /* (each round asks the AI switch first: off, nothing is read; ../ai/switch.ts) */
   started = true;
   /* (a few seconds after opening, so starting the app is never slower) */
   window.setTimeout(() => {

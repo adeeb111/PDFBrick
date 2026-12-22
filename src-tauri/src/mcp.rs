@@ -252,7 +252,7 @@ fn pdfbrick_with(args: &[String], settings: &[String], limit: Duration) -> (Stri
     let (text, err) = (read(&out_path), read(&err_path));
     let ok = status.map(|s| s.success()).unwrap_or(false);
     let mut text = text;
-    if off && status.is_none() { text.push_str("\nStopped: AI apps (MCP) were switched off in PDFBrick."); }
+    if off && status.is_none() { text.push_str("\nStopped: your agent (MCP) was switched off in PDFBrick."); }
     else if status.is_none() { text.push_str(&format!("\nStopped: it ran longer than {} minutes.", limit.as_secs() / 60)); }
     if !ok {
         let err: Vec<&str> = err.lines().filter(|l| !l.trim().is_empty() && !l.contains("libEGL") && !l.contains("Gtk-") && !l.contains("GLib")).collect();
@@ -836,8 +836,8 @@ pub fn serve(args: &[String]) -> ! {
            and the moment it is switched while an AI app is connected */
         if crate::aiswitch::mode() != "mcp" {
             let id = line.as_deref().and_then(|l| serde_json::from_str::<Value>(l).ok()).and_then(|m| m.get("id").cloned());
-            if let Some(id) = id { say(&out, error(id, -32000, "PDFBrick's AI apps (MCP) are switched off. Turn them on in PDFBrick: Settings, Intelligence.")); }
-            eprintln!("PDFBrick: AI apps (MCP) are switched off in Settings, Intelligence. Stopping.");
+            if let Some(id) = id { say(&out, error(id, -32000, "PDFBrick's AI apps (MCP) are switched off. In PDFBrick, choose Your agent at the top of Ask, or in Settings, Intelligence.")); }
+            eprintln!("PDFBrick: AI apps (MCP) are switched off (Your agent, at the top of Ask). Stopping.");
             stop(0);
         }
         // an AI app keeps this running for days

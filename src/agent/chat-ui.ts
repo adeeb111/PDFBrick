@@ -1,7 +1,7 @@
 // Ask PDFBrick, the window: a thread of messages like a phone's, your messages on the right and PDFBrick's on the left.
 // Answers carry the file and page they came from (press one to open it there); a request to do something comes back
 // as a flow card with Run and Change it; what is not in your files is said plainly.
-import { askOn, askMuted, aiSwitch } from '../ai/switch';
+import { askOn, askMuted, agentOn, setAiSwitch } from '../ai/switch';
 import { esc, toast } from '../app/dom';
 import { state, refresh, onRefresh } from '../app/state';
 import { en, enN } from './en';
@@ -30,6 +30,8 @@ onRefresh(parts => {
   if (parts.has('chrome') || parts.has('workspace')) modelChanged?.();
   if (parts.has('status') || parts.has('doc') || parts.has('workspace')) whereChanged?.();
 });
+/* the switch moved, here or in Settings: the line under the title says so at once */
+addEventListener('pdfbrick:ai-switch', () => modelChanged?.());
 
 import { indexDocs } from './ask-docs';
 import { openTabDocs, tabOf, TAB } from './open-tabs';
@@ -439,12 +441,12 @@ let panel: HTMLElement | null = null;
 /** The Ask button and Ctrl+.: open the panel, or close it when it is open. */
 /** Closes Ask's panel (the AI switch turned off). */
 export function closeChat() { if (panel?.isConnected && panel.classList.contains('open')) panel.querySelector<HTMLButtonElement>('[data-close]')?.click(); }
-/** When the AI switch is not on Ask, Ask does not open: a short line says where to turn it on. */
+/** When the AI switch is Off, Ask does not open: a short line says where to turn it on. */
 function switchedOff(): boolean {
   if (askOn()) return false;
   /* Ask is muted for now: nothing to turn on, so no line */
   if (askMuted()) return true;
-  void import('../app/dom').then(m => m.toast(aiSwitch() === 'mcp' ? 'Ask is off while AI apps (MCP) are on. Change it in Settings, Intelligence.' : 'AI is off. Turn it on in Settings, Intelligence.'));
+  void import('../app/dom').then(m => m.toast('AI is off. Turn it on in Settings, Intelligence.'));
   return true;
 }
 export function toggleChat(o: { keyboard?: boolean } = {}) {
@@ -520,8 +522,8 @@ export function openChat(o: { keyboard?: boolean; write?: Write; /** the text in
   /* the line under the title says which model answers: none (fully offline), one on this PC, or one that text goes to */
   const showModel = async () => {
     chosen = await chosenModel().catch(() => null);
-    el.querySelector<HTMLElement>('[data-sub]')!.textContent = !chosen ? en('Fully offline chatbot') : chosen.leaves ? `${chosen.name} · ${chosen.model}` : en('{model} · on this PC', { model: chosen.model });
-    switcher.classList.toggle('on', !!chosen); switcher.classList.toggle('leaves', !!chosen?.leaves);
+    el.querySelector<HTMLElement>('[data-sub]')!.textContent = agentOn() ? en('Your agent · Ask answers offline') : !chosen ? en('Fully offline chatbot') : chosen.leaves ? `${chosen.name} · ${chosen.model}` : en('{model} · on this PC', { model: chosen.model });
+    switcher.classList.toggle('on', !!chosen || agentOn()); switcher.classList.toggle('leaves', !!chosen?.leaves);
   };
   modelChanged = () => { void showModel(); usesLine(); };
   void showModel();
@@ -530,11 +532,12 @@ export function openChat(o: { keyboard?: boolean; write?: Write; /** the text in
     const p = state.prefs, desk = C.desktopApp();
     const ready = (mode: typeof p.aiMode) => desk && !C.notReady({ ...p, aiMode: mode });
     const L = C.target({ ...p, aiMode: 'local' })!, K = C.target({ ...p, aiMode: 'connected' })!;
-    const opt = (mode: typeof p.aiMode, icon: string, title: string, line: string) => `<button role="menuitemradio" class="askopt press" data-mode="${mode}" aria-checked="${p.aiMode === mode}"><svg viewBox="0 0 24 24" aria-hidden="true">${icon}</svg><span><b>${esc(title)}</b><small>${esc(line)}</small></span><svg class="askcheck" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 7 10 17l-5-5"/></svg></button>`;
+    const opt = (mode: typeof p.aiMode | 'agent', icon: string, title: string, line: string) => `<button role="menuitemradio" class="askopt press" data-mode="${mode}" aria-checked="${(agentOn() ? 'agent' : p.aiMode) === mode}"><svg viewBox="0 0 24 24" aria-hidden="true">${icon}</svg><span><b>${esc(title)}</b><small>${esc(line)}</small></span><svg class="askcheck" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 7 10 17l-5-5"/></svg></button>`;
     const later = (mode: typeof p.aiMode, line: string) => (!desk ? en('In the desktop app') : ready(mode) ? line : en('Set up in Settings'));
     return opt('offline', '<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>', en('Offline'), en('Nothing leaves this PC'))
       + opt('local', '<rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/>', en('Local AI'), later('local', `${L.model} · ${L.leaves ? en('on your network') : en('stays on this PC')}`))
       + opt('connected', '<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c3 3.5 3 14.5 0 18M12 3c-3 3.5-3 14.5 0 18"/>', K.name, later('connected', `${K.model} · ${en('you see each text before it is sent')}`))
+      + opt('agent', '<rect x="4" y="8" width="16" height="11" rx="3"/><path d="M12 8V4M9 13h.01M15 13h.01M2 13v2M22 13v2"/>', en('Your agent'), desk ? en('Claude or another AI app uses PDFBrick\'s tools. Ask answers offline.') : en('In the desktop app'))
       + (settingsRow ? `<button role="menuitem" class="askopt askset press" data-aisettings><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9 7 7M17 17l2.1 2.1M4.9 19.1 7 17M17 7l2.1-2.1"/></svg><span><b>${esc(en('Settings ▸ Intelligence'))}</b></span></button>` : '');
   };
   const drawMenu = async () => { menu.innerHTML = await modelOptions(); };
@@ -575,7 +578,7 @@ export function openChat(o: { keyboard?: boolean; write?: Write; /** the text in
         ${desk ? `<button class="secondary press" data-folders>${esc(en('Add folders…'))}</button>` : ''}
         <p class="asklbl">${esc(en('Sends'))}</p><p class="askline">${esc(sends)}</p>
         <p class="asklbl">${esc(en('Acts'))}</p><p class="askline">${esc(en('Flows run only when you press Run. Your text changes only when you press Replace or Insert below, and Undo takes it back.'))}</p>
-        <p class="asklbl">${esc(en('AI apps (MCP)'))}</p><p class="askline">${esc(en('Claude Desktop and other AI apps on this PC can use PDFBrick\'s tools, if you add PDFBrick in their settings.'))}</p><button class="secondary press" data-aisettings>${esc(en('Set up'))}</button></section>
+        <p class="asklbl">${esc(en('Your agent (MCP)'))}</p><p class="askline">${esc(agentOn() ? en('On. Talk to it in its own app: it can use PDFBrick\'s tools once PDFBrick is in its settings.') : en('Off. Choose Your agent above to let an AI app on this PC use PDFBrick\'s tools.'))}</p><button class="secondary press" data-aisettings>${esc(en('Set up'))}</button></section>
       <section><h4>${esc(en('Answers'))}</h4>
         <p class="askline">${esc(en('MindBot answers, on this PC. What it keeps and learns is in its Memory and Academy tabs.'))}</p></section>`;
   };
@@ -815,7 +818,17 @@ export function openChat(o: { keyboard?: boolean; write?: Write; /** the text in
       return;
     }
     if (ds.mode) {
-      const mode = ds.mode as typeof state.prefs.aiMode, C = await import('../ai/client');
+      const C = await import('../ai/client');
+      /* your agent: Ask stays open and answers offline; any other choice ends the agent's use of PDFBrick at once */
+      if (ds.mode === 'agent') {
+        if (!C.desktopApp()) return;
+        if (!agentOn()) { await setAiSwitch('mcp'); toast(en('Your agent can use PDFBrick now. Talk to it in its own app.')); }
+        refresh('chrome'); await toggleMenu(false);
+        if (!sheet.hidden) await drawSheet(); else switcher.focus();
+        return;
+      }
+      if (agentOn()) await setAiSwitch('ask');
+      const mode = ds.mode as typeof state.prefs.aiMode;
       if (mode !== 'offline' && (!C.desktopApp() || C.notReady({ ...state.prefs, aiMode: mode }))) { if (C.desktopApp()) { state.prefs.aiMode = mode; await saveMode(); toSettings(); } return; }
       state.prefs.aiMode = mode; await saveMode(); await toggleMenu(false);
       if (!sheet.hidden) await drawSheet(); else switcher.focus();

@@ -26,6 +26,7 @@ new, Windows may still ask once: choose More info, then Run anyway.
 - Redact leaves no kept copy behind. Clear them all in Settings › Privacy and data
 
 ## AI apps (off until you turn it on)
+- Choose Your agent at the top of Ask. Ask stays, and answers offline
 - An AI app can search a folder you choose, fill in a form and redact. New files only, yours stay as they are
 - It can run a workflow, but PDFBrick asks you first, in its own window. Enter and Escape mean no
 - Long PDFs are read a few pages at a time

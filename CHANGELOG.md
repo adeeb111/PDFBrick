@@ -55,6 +55,8 @@ Holds everything made for 1.2.1, which was not released.
 - A tool's settings can be read with its second file (`with`), and a wrong setting is answered with the right ones
 
 ### New for AI apps (MCP)
+- Your agent is chosen at the top of Ask, beside Offline and the models. Ask no longer goes away while an AI app may use
+  PDFBrick: it stays and answers offline
 - Nine tools, three of them new for whole jobs: `search_files` (the file, the page and the words around each place),
   `fill_form`, and `redact` (all or nothing: if a word cannot be taken out everywhere it looks, no file is written)
 - `run_workflow` runs a saved workflow only after a yes in a window of PDFBrick's own, which names the steps, the files

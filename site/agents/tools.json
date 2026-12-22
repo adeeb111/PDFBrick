@@ -15,7 +15,7 @@
    "--folder",
    "FOLDER"
   ],
-  "turnOn": "Settings > Intelligence > AI apps (MCP)",
+  "turnOn": "Ask > Your agent, or Settings > Intelligence > Your agent",
   "tools": [
    "list_tools",
    "tool_settings",

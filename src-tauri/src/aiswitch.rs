@@ -1,6 +1,6 @@
-// The AI switch (Settings ▸ Intelligence): Off, Ask (PDFBrick's own offline helper and Writing Assistant), or AI apps
-// (MCP: Claude Desktop, VS Code and others using PDFBrick's tools). One at a time: Off stops all of it; AI apps stops
-// Ask; Ask stops the AI apps. Kept in a small file in PDFBrick's settings folder, so the separate `pdfbrick mcp`
+// The AI switch (the top of Ask, and Settings ▸ Intelligence): Off, Ask (PDFBrick's own offline helper and Writing
+// Assistant), or the person's agent (MCP: Claude Desktop, VS Code and others using PDFBrick's tools). Off stops all of it.
+// With the agent chosen Ask stays and answers offline: no text goes to a model (ai.rs). Any other choice stops the agent. Kept in a small file in PDFBrick's settings folder, so the separate `pdfbrick mcp`
 // process an AI app starts reads it too, and stops at once when it is not "mcp".
 
 use std::path::PathBuf;

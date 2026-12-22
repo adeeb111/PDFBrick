@@ -1,6 +1,8 @@
 // The AI switch: Off, Ask (PDFBrick's own offline helper, learning from your files, notes it notices, the Writing
-// Assistant) or AI apps (MCP). One at a time. Off stops every kind of AI in PDFBrick; AI apps stops Ask, so only the AI
-// app you connected works with PDFBrick. The desktop app keeps it in a file the MCP server reads too (aiswitch.rs).
+// Assistant) or your agent ('mcp': an AI app you connected may use PDFBrick's tools). Ask is there in both: with your
+// agent chosen it answers offline and no text goes to a model (client.ts target, ai.rs). Only Off takes Ask away. Your
+// agent is chosen where a model is, at the top of Ask or in Settings. The desktop app keeps the switch in a file the MCP
+// server reads too (aiswitch.rs).
 
 export type AiSwitch = 'off' | 'ask' | 'mcp';
 const KEY = 'pdfbrick.ai.switch';
@@ -20,9 +22,11 @@ export function muteAsk(on: boolean) { muted = on; cur = allowed(stored()); mark
 /* (never set: Off, as the desktop side reads it, aiswitch.rs; review S-13) */
 function stored(): AiSwitch { try { const m = localStorage.getItem(KEY); return valid(m) ? m : 'off'; } catch { return 'off'; } }
 /** Ask (and everything it does in the background) may run. */
-export const askOn = () => cur === 'ask';
+export const askOn = () => cur === 'ask' || (cur === 'mcp' && !muted);
+/** Your agent (an AI app, over MCP) may use PDFBrick's tools now. */
+export const agentOn = () => cur === 'mcp';
 
-function mark() { if (typeof document !== 'undefined') document.documentElement.dataset.ai = cur; }
+function mark() { if (typeof document !== 'undefined') document.documentElement.dataset.ai = askOn() ? cur : 'off'; }
 mark();
 
 /** Reads the switch the desktop app keeps (the same one the MCP server reads), once at start. */
@@ -36,13 +40,13 @@ export async function loadAiSwitch(): Promise<AiSwitch> {
   return cur;
 }
 
-/** Moves the switch: Ask's panel closes and its background work stops at once when it is not on Ask. */
+/** Moves the switch: Off closes Ask's panel and stops its background work at once; your agent leaves Ask open. */
 export async function setAiSwitch(m: AiSwitch): Promise<void> {
   m = allowed(m);
   cur = m;
   try { localStorage.setItem(KEY, m); } catch { /* this session only */ }
   mark();
   if (desktop()) { try { await (await import('@tauri-apps/api/core')).invoke('ai_switch_set', { mode: m }); } catch { /* kept in this window */ } }
-  if (m !== 'ask') { (await import('../agent/chat-ui')).closeChat(); }
+  if (!askOn()) { (await import('../agent/chat-ui')).closeChat(); }
   dispatchEvent(new CustomEvent('pdfbrick:ai-switch', { detail: m }));
 }
