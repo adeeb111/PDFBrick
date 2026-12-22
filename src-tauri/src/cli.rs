@@ -432,7 +432,7 @@ pub fn setup(app: &mut tauri::App, job: Job) -> Result<(), Box<dyn std::error::E
     let name = |p: &PathBuf| p.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
     // outFile: -o names one file, so a run with several results writes none (the page checks before writing)
     let out_file = job.out.as_deref().is_some_and(|o| !is_dir_like(o));
-    let mut page = serde_json::json!({ "mode": job.mode, "tool": job.tool, "flags": job.flags, "inputs": job.inputs.iter().map(name).collect::<Vec<_>>(), "withs": job.withs.iter().map(name).collect::<Vec<_>>(), "outFile": out_file, "forAi": job.for_ai });
+    let mut page = serde_json::json!({ "mode": job.mode, "tool": job.tool, "flags": job.flags, "inputs": job.inputs.iter().map(name).collect::<Vec<_>>(), "withs": job.withs.iter().map(name).collect::<Vec<_>>(), "outFile": out_file, "outName": job.out.as_ref().filter(|_| out_file).map(name), "forAi": job.for_ai });
     // a flow works on folders through bricks.rs, which takes full paths (only inside the folders typed here)
     if job.mode == "bricks" {
         page["paths"] = serde_json::json!(job.inputs.iter().map(|p| p.to_string_lossy()).collect::<Vec<_>>());
