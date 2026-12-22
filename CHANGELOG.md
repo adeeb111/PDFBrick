@@ -53,6 +53,8 @@ Holds everything made for 1.2.1, which was not released.
   into its file, and says first what would go
 - Two windows: Notes keeps both versions, and a window doesn't offer the other's crash copies. A tool started on one file never lands on another
 - Dashboard, Database and Studio add up the real amounts, not the rounded ones shown; euros stay euros; a Total row at the end isn't counted twice
+- Paper to Data: amounts in several currencies are never added together, wherever the paper says the currency: a column of its own, before or
+  after the amounts, the end of the description, or $ beside €. Each currency gets its own sum, and the total is marked to check
 - Forms: 2^3^2 is 64 and PRODUCT skips empty fields, as in Excel. Ask reads 2 1/2. The Sheets status bar leaves hidden rows out
 - Charts from Excel: years as labels, stacked and 100 % charts, real dates. Pivots leave empty places empty. Name badges line up
 - Flattening a big PDF again and again no longer fills the memory, and one Undo after it takes back one change. Closed files leave memory whole
