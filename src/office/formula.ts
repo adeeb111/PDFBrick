@@ -1386,15 +1386,16 @@ export class Calc {
       }
     }
     const R = pairs[0][0].length, C = pairs[0][0][0].length;
-    let count = 0, sum = 0;
+    let count = 0, sum = 0, lo = Infinity, hi = -Infinity;
     for (let i = 0; i < R; i++) for (let j = 0; j < C; j++) {
       if (!pairs.every(([r, ok]) => ok(r[i][j]))) continue;
       if (counting) { count++; continue; }
       const v = target![i]?.[j] ?? null;
       if (v instanceof Err) return v;
-      if (typeof v === 'number') { sum += v; count++; }
+      if (typeof v === 'number') { sum += v; count++; lo = Math.min(lo, v); hi = Math.max(hi, v); }
     }
     if (counting) return count;
+    if (name === 'MAXIFS' || name === 'MINIFS') return count ? (name === 'MAXIFS' ? hi : lo) : 0;
     if (name.startsWith('SUM')) return sum;
     return count ? sum / count : ERR.div;
   }
@@ -1479,7 +1480,7 @@ const KIND: Record<string, (v: Val) => Val> = {
   TYPE: v => (v instanceof Err ? 16 : (v as unknown) instanceof Lambda ? 128 : typeof v === 'string' ? 2 : typeof v === 'boolean' ? 4 : 1),
 };
 /** The functions with Excel's criteria, worked out here (formula.js has no wildcards). */
-const CRIT_FNS = new Set(['COUNTIF', 'COUNTIFS', 'SUMIF', 'SUMIFS', 'AVERAGEIF', 'AVERAGEIFS']);
+const CRIT_FNS = new Set(['COUNTIF', 'COUNTIFS', 'SUMIF', 'SUMIFS', 'AVERAGEIF', 'AVERAGEIFS', 'MAXIFS', 'MINIFS']);
 /** Excel's text pattern as a test: * any text, ? any one character, ~ before either (or itself) for the sign. */
 /** Excel's wildcards (* any run, ? one character, ~ before either for itself), matched against the whole text, case
  *  aside. A plain step-by-step match: a pattern like *a*a*a*b never takes long (a regular expression could take
@@ -1561,7 +1562,7 @@ function critTest(c: Val): (v: Val) => boolean {
 /** The functions worked out by Calc.dyn. */
 const DYN: Record<string, true> = Object.fromEntries(['LET', 'LAMBDA', 'MAP', 'REDUCE', 'SCAN', 'BYROW', 'BYCOL', 'MAKEARRAY', 'ANCHORARRAY', 'SINGLE', 'FILTER', 'SORT', 'SORTBY', 'UNIQUE', 'SEQUENCE', 'RANDARRAY', 'TAKE', 'DROP', 'CHOOSEROWS', 'CHOOSECOLS', 'VSTACK', 'HSTACK', 'TOCOL', 'TOROW', 'EXPAND', 'WRAPROWS', 'WRAPCOLS', 'TRANSPOSE', 'TEXTSPLIT', 'TEXTBEFORE', 'TEXTAFTER', 'ISOMITTED', 'INDEX', 'ROW', 'COLUMN'].map(k => [k, true]));
 /** Functions taking one value at these places: a block there gives a block of answers, one per value. */
-const LIFT_AT: Record<string, number[]> = { VLOOKUP: [0], HLOOKUP: [0], MATCH: [0], XMATCH: [0], XLOOKUP: [0], LOOKUP: [0], COUNTIF: [1], SUMIF: [1], AVERAGEIF: [1], CHOOSE: [0], COUNTIFS: [1, 3, 5, 7, 9, 11], SUMIFS: [2, 4, 6, 8, 10, 12], AVERAGEIFS: [2, 4, 6, 8, 10, 12] };
+const LIFT_AT: Record<string, number[]> = { VLOOKUP: [0], HLOOKUP: [0], MATCH: [0], XMATCH: [0], XLOOKUP: [0], LOOKUP: [0], COUNTIF: [1], SUMIF: [1], AVERAGEIF: [1], CHOOSE: [0], COUNTIFS: [1, 3, 5, 7, 9, 11], SUMIFS: [2, 4, 6, 8, 10, 12], AVERAGEIFS: [2, 4, 6, 8, 10, 12], MAXIFS: [2, 4, 6, 8, 10, 12], MINIFS: [2, 4, 6, 8, 10, 12], LARGE: [1], SMALL: [1] };
 /** One value from what a lifted function gave: a block of one is its value; a bigger block cannot sit in one cell. */
 const nested1 = (v: Val): Val => (isArr(v) ? (v.length === 1 && v[0].length === 1 ? v[0][0] : ERR.calc) : v);
 /** A range in a formula with this many rows and columns, the first found: where a block worked out cell by cell
