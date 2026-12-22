@@ -223,6 +223,7 @@ def the_window():
     (W / 'batch-broken.pdf').write_bytes(b'%PDF-1.7\nthis file was cut off'); locked(W / 'locked.pdf'); signed(W / 'signed.pdf')
     from docx import Document
     d = Document(); d.add_heading('Quarter report', 1); d.add_paragraph('Total of 1,234.50 in March.'); d.save(W / 'quarter.docx')
+    switch('ask')
     try: a = App(f)
     except Exception: kill(); raise
     a.shot('01-open')
@@ -259,8 +260,9 @@ def printing(a, W, f, first):
     w.keyboard.press('Control+p'); d = w.locator('.printdlg'); d.wait_for(); s = d.locator('select[name="printer"]'); s.wait_for(state='attached')
     s.select_option('PC check PDF', force=True); w.wait_for_timeout(3000); a.shot('02-print'); d.locator('[data-go]').click()
     until(lambda: out.stat().st_size and PdfReader(out).pages, 60); w.wait_for_timeout(2000); a.shot('03-printed'); print('   ', a.toasts())
-    r = PdfReader(out) if out.exists() else None; words = ' '.join(p.extract_text() for p in r.pages) if r else ''
-    check('a page prints to PDF through Windows', r and len(r.pages) == 2 and 'ZELTRAX' in words, f'{len(r.pages) if r else 0} pages, {words[:200]!r}'); a.clear()
+    import pypdfium2; shutil.copy(out, SHOTS / 'printed.pdf'); d = pypdfium2.PdfDocument(str(out)); im = d[0].render(scale=2).to_pil().convert('L'); im.save(SHOTS / '03-the-paper.png'); ink = im.point(lambda v: 255 * (v < 128)).getbbox()
+    # (its words cannot be looked for: Windows' own PDF printer may write letters without saying which they are)
+    check('a page prints to PDF through Windows', len(d) == 2 and ink and ink[0] < im.width / 4 and ink[1] < im.height / 5, f'{len(d)} pages of {d[0].get_size()}, ink at {ink} of {im.size}, words {d[0].get_textpage().get_text_range()[:80]!r}'); a.clear()
 
 def saving_twice(a, W, f, first):
     w = a.w; a.edit('rotate 1 90'); a.save(f, first); second = f.read_bytes(); a.shot('04-saved')
@@ -273,6 +275,7 @@ def your_files(a, W, f, first):
     w.locator('[data-yffirst] input[value="documents"]').check(); w.locator('[data-yffirst] [type="submit"]').click()
     ok = until(lambda: a.js("document.querySelectorAll('.yftile').length") >= 9 and not w.locator('[data-yfup][aria-busy]').count(), 120, 1); w.wait_for_timeout(3000); a.shot('06-your-files')
     names = w.locator('.yftile .yfmeta b').all_inner_texts(); check('Your files lists Documents', ok and 'lease.pdf' in names and 'quarter.docx' in names, names)
+    print('   ', ps("Get-ChildItem -Force $HOME\\Documents\\desktop.ini | ForEach-Object { $_.Attributes }").stdout.strip()); check('a hidden file of Windows (desktop.ini) is not listed', 'desktop.ini' not in names, 'it is listed')
     marks = lambda n: a.tile(n).evaluate("e=>[...e.querySelectorAll('.yfmark')].map(x=>x.getAttribute('aria-label'))")
     check('the locked PDF has its icon', 'Locked with a password' in marks('locked.pdf'), marks('locked.pdf')); check('the signed PDF has its icon', 'Digitally signed' in marks('signed.pdf'), marks('signed.pdf')); check('an ordinary PDF has none', marks('terms.pdf') == [], marks('terms.pdf'))
 
@@ -302,14 +305,14 @@ def redacting(a, W, f, first):
     w = a.w; a.your_files(); a.open('lease.pdf'); a.edit('rotate 2 90'); a.save(f, first); check('a copy is kept again before Redact', len(copies()) == 1, copies()); was = f.read_bytes()
     a.shell('tool redact'); w.wait_for_timeout(1500)
     if not w.locator('.redact').count(): print('   ', w.locator('.terminal').first.inner_text()[-300:])
-    a.no_terminal(); r = w.locator('.redact'); r.wait_for(); r.locator('[data-q]').fill('ZELTRAX'); r.locator('[data-find]').click(); w.wait_for_timeout(1500); a.shot('19-redact'); r.locator('[data-apply]').click(); w.locator('.dialog .primary').last.click(); w.locator('.dialog.report').wait_for(timeout=60000); a.shot('20-redacted'); w.locator('.dialog.report [data-x]').click()
+    r = w.locator('.redact'); r.wait_for(); r.locator('[data-q]').fill('ZELTRAX'); r.locator('[data-find]').click(); w.wait_for_timeout(1500); a.shot('19-redact'); r.locator('[data-apply]').click(); w.locator('.dialog .primary').last.click(); w.locator('.dialog.report').wait_for(timeout=60000); a.shot('20-redacted'); w.locator('.dialog.report [data-x]').click(); a.no_terminal()
     a.save(f, was); a.shot('21-redacted-saved'); check('the redacted file is saved without the word', 'ZELTRAX' not in PdfReader(f).pages[0].extract_text() and 'Monthly rent' in PdfReader(f).pages[0].extract_text(), PdfReader(f).pages[0].extract_text())
     left = [p.name for p in KEPT.rglob('*') if p.is_file() and (b'ZELTRAX' in p.read_bytes() or p.suffix == '.pdf' and any('ZELTRAX' in q.extract_text() for q in PdfReader(p).pages))]; check('nothing of the word in the kept folder', not left and not copies(), f'{left} {copies()}')
     a.your_files(); a.history('lease.pdf'); w.wait_for_timeout(500); a.shot('22-history-redacted'); check('History shows no kept copies', not w.locator('[data-lg="kback"]').count()); w.locator('[data-lg="x"]').click()
 
 def clearing(a, W, f, first):
     w = a.w; g = W / 'batch-c.pdf'; was = g.read_bytes(); a.your_files(); a.open('batch-c.pdf'); a.edit('rotate 1 90'); a.save(g, was); n = len(copies())
-    w.keyboard.press('Control+Comma'); b = w.locator('[data-clear="kept"]'); b.wait_for(state='attached'); b.scroll_into_view_if_needed(); a.shot('23-settings'); b.click(); w.wait_for_timeout(700); a.shot('24-clear')
+    a.no_terminal(); w.locator('[data-act="settings"]').first.click(); b = w.locator('[data-clear="kept"]'); b.wait_for(state='attached'); b.scroll_into_view_if_needed(); a.shot('23-settings'); b.click(); w.wait_for_timeout(700); a.shot('24-clear')
     if w.locator('.dialog .primary').count(): w.locator('.dialog .primary').last.click()
     w.wait_for_timeout(1500); check('Settings, Kept copies, Clear: none left', n == 1 and not copies(), f'{n} before, {copies()} after')
 
@@ -320,10 +323,13 @@ def notebook(a, W, f, first):
     w.locator('.nb-cite', has_text='terms.pdf').first.click(); w.wait_for_timeout(4000); a.shot('27-cited'); t = a.text('.filetab[aria-selected="true"]'); n = a.js("[...document.querySelectorAll('input')].filter(i=>/page/i.test(i.getAttribute('aria-label')||'')&&i.offsetParent).map(i=>i.value)"); check('the citation opens the file at its page', 'terms.pdf' in t and '2' in n, f'{t} page {n}')
 
 def converting(a, W, f, first):
-    w = a.w; subprocess.Popen([str(EXE), '--convert', str(W / 'quarter.docx')]); box = w.locator('.rcptbox'); act = w.locator('.toast-act', has_text='Receipt')
+    w = a.w; office = []; stop = threading.Event()
+    def watch():
+        while not stop.is_set(): office.extend(q.info['name'] for q in psutil.process_iter(['name']) if (q.info['name'] or '').lower().startswith('soffice')); time.sleep(.2)
+    threading.Thread(target=watch, daemon=True).start(); subprocess.Popen([str(EXE), '--convert', str(W / 'quarter.docx')]); box = w.locator('.rcptbox'); act = w.locator('.toast-act', has_text='Receipt')
     until(lambda: box.count() or act.count(), 180); a.shot('28-converted')
     if not box.count() and act.count(): act.last.click(); w.wait_for_timeout(800)
-    a.shot('29-receipt'); t = a.text('.rcptbox'); check('a Word file converted: its receipt shows', 'quarter.docx' in t and 'words are in the PDF' in t, t or a.toasts()); a.clear()
+    a.shot('29-receipt'); t = a.text('.rcptbox'); check('a Word file converted: its receipt shows', 'quarter.docx' in t and 'words are in the PDF' in t, t or a.toasts()); stop.set(); check('LibreOffice made it', office, 'no soffice process seen'); a.clear()
 
 def workflow(a, W, f, first):
     w = a.w; a.start(); a.make('flow'); w.locator('[data-new]').wait_for(); w.locator('[data-new]').click(); w.locator('[data-add]').select_option('watermark'); w.locator('[data-openres]').check()
@@ -331,6 +337,14 @@ def workflow(a, W, f, first):
     c.value.set_files([str(W / f'batch-{n}.pdf') for n in ('a', 'b', 'c', 'd', 'broken')]); w.locator('.bbatch').first.wait_for(timeout=120000); w.wait_for_timeout(1500); w.locator('.bpanelhost').scroll_into_view_if_needed(); a.shot('30-workflow')
     t = w.locator('.bbatch').all_inner_texts(); print('   ', a.text('.log')[-600:]); check('a workflow on 5 files, one broken: 4 done, 1 not, and why', len(t) == 2 and re.search(r'Done\s*4', t[0]) and re.search(r'Not done\s*1', t[0]) and len(t[1]) > 5, t)
     n = w.locator('.filetab').all_inner_texts(); check('its 4 results are open', sum('batch-' in x for x in n) >= 4, n); a.clear()
+
+def put_back_while_open(a, W, f, first):
+    w = a.w; g = W / 'batch-b.pdf'; was = g.read_bytes(); a.your_files(); a.close_tabs(); a.your_files(); a.open('batch-b.pdf'); a.edit('rotate 1 90'); a.save(g, was); toast = a.toasts(); saved = g.read_bytes()
+    check('a save says the path as people write it', not any('?' in x for x in toast), toast)
+    a.your_files(); a.history('batch-b.pdf'); w.locator('[data-lg="kback"]').last.click(); w.locator('.dialog .primary').last.click(); w.wait_for_timeout(2500); w.locator('[data-lg="x"]').click(); back = g.read_bytes() == was
+    w.locator('.filetab', has_text='batch-b.pdf').click(); w.wait_for_timeout(2500); a.shot('33-tab-after-put-back'); turned = a.js("(()=>{const i=[...document.querySelectorAll('img,canvas')].filter(x=>x.offsetHeight>200)[0];return i?i.offsetWidth>i.offsetHeight:null})()"); print('   ', a.toasts())
+    a.edit('rotate 1 180'); w.keyboard.press('Control+s'); w.wait_for_timeout(4000); a.shot('34-saved-after-put-back'); asked = a.text('.dialog'); print('   ', 'asked:', asked[:300], '| toasts:', a.toasts(), '| tab showed the turned page:', turned, '| rotation in the file:', PdfReader(g).pages[0].rotation, '| kept:', len(copies()))
+    check('Put back with the file open: the open tab does not write its older pages over it unasked', back and (asked or PdfReader(g).pages[0].rotation == 180), f'put back {back}, the file is turned {PdfReader(g).pages[0].rotation}'); a.clear()
 
 def tray(a, W, f, first):
     from pywinauto import Desktop
@@ -347,7 +361,7 @@ def tray(a, W, f, first):
     h = hwnd(); print('   ', [(x.window_text(), x.is_visible()) for x in h]); h[0].close(); time.sleep(2); check('closing the window hides it and PDFBrick goes on', a.p.poll() is None and not hwnd()[0].is_visible())
     b = until(icon, 20, 1); b.click_input(); time.sleep(2); a.desktop('32-tray-clicked'); check('a click on the icon brings the window back', hwnd()[0].is_visible()); a.invoke('set_tray', on=False); time.sleep(1); check('off: the icon goes', not until(icon, 4, 1))
 
-STEPS = [beginning, printing, saving_twice, your_files, kept_copies, renaming, picking, redacting, clearing, notebook, converting, workflow, tray]
+STEPS = [beginning, printing, saving_twice, your_files, kept_copies, renaming, picking, redacting, clearing, notebook, converting, workflow, put_back_while_open, tray]
 
 def removal():
     KEPT.mkdir(parents=True, exist_ok=True); (KEPT / 'left.txt').write_text('x'); un = LOCAL / 'PDFBrick' / 'uninstall.exe'; run(un, '/S'); until(lambda: not EXE.exists(), 90); time.sleep(4)
