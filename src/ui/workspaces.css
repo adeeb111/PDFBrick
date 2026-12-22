@@ -3822,3 +3822,5 @@ html[data-ai="off"] :is([data-act="suggest"], [data-r="ask"], [data-c="ask"], [d
 .airlist { list-style: none; margin: 4px 0; padding: 0; } .airlist li { padding: 9px 0; border-top: 1px solid var(--line); }
 .airlist label { display: flex; gap: 9px; align-items: flex-start; } .airlist input { margin: 3px 0 0; flex: none; } .airwhat small { color: var(--muted); margin-inline-start: 4px; }
 .airdiff { margin: 4px 0 0; padding-inline-start: 26px; overflow-wrap: anywhere; white-space: pre-wrap; } .airdiff del { color: var(--muted); } .airdiff ins { text-decoration: underline; }
+.makedlg .mkinds { display: flex; flex-wrap: wrap; gap: 4px 16px; margin: 4px 0; } .makedlg .mkinds label { display: flex; align-items: center; gap: 6px; }
+.makedlg textarea { width: 100%; box-sizing: border-box; resize: vertical; font: inherit; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); color: inherit; }

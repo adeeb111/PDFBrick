@@ -61,7 +61,7 @@ fn fits(name: &str, a: &Map<String, Value>) -> Result<Map<String, Value>, String
         let named = |kind: &str| match kind { "array" if each == "object" => "a list of objects", "string" => "a text", "boolean" => "true or false", "integer" => "a whole number", "array" => "a list of texts", _ => "an object: name to value" };
         if !is(v, kind) { return Err(format!("{k} must be {}", named(kind))); }
         if v.as_array().is_some_and(|l| !l.iter().all(|x| is(x, each))) { return Err(format!("{k} must be {}", named("array"))); }
-        if let Some(m) = v.as_object() { if let Some((x, _)) = m.iter().find(|(_, v)| !v.is_string() && !v.is_number() && !v.is_boolean()) { return Err(format!("{k}: the value of {} must be a text, a number, true or false", clean(x))); } }
+        if let Some(m) = v.as_object().filter(|_| p.get("additionalProperties").is_some()) { if let Some((x, _)) = m.iter().find(|(_, v)| !v.is_string() && !v.is_number() && !v.is_boolean()) { return Err(format!("{k}: the value of {} must be a text, a number, true or false", clean(x))); } }
         if let Some(least) = p["minimum"].as_i64() { if v.as_i64().is_some_and(|n| n < least) || (!v.is_i64() && !v.is_u64()) { return Err(format!("{k} must be {least} or more")); } }
         if let Some(of) = p["enum"].as_array() { if !of.contains(v) { return Err(format!("{k} must be one of: {}", strings(p.get("enum")).join(", "))); } }
     }
@@ -94,6 +94,11 @@ fn run_result() -> Value {
 }
 const OUTPUT: &str = "A new file's full path, ending as the result does (.pdf for a PDF), or a folder that is there (optional; without it, beside the input). Never a file that is there already.";
 
+const CONTENT: &str = "Every text is plain text. Write real content; leave out what you do not know, and never invent figures, names or quotes.
+.docx: {title, blocks: [{kind, text | items | rows}]}. kind: heading 1, heading 2, heading 3, paragraph, quote, bullets (items), numbers (items), table (rows of texts, the first the headings).
+.xlsx: {title, sheets: [{name, rows, formats, total, chart}]}. rows: lists of values, the first the headings; a text starting with = is a formula, in English with commas, and the first row of data is row 2. formats: one a column, of text, number, currency, percent, date. total: true when the last row is a total. chart: {type, range (like A1:B6), title}. Write formulas, not worked-out numbers.
+.pptx: {title, look, slides: [{layout, title, notes, …}]}. look: Plain, Paper, Night, Forest or Harbour. layout and what it takes: cover, section and closing (text); points (text, lines); columns (text, columns: up to 3 of {title, lines}); numbers (numbers: up to 4 of {value, label}, text); table (rows); chart (chart: {type, labels, series: [{name, values}]}, lines); steps (lines, text); quote (text, lines: who said it). Short lines read best.
+Chart types: bar, hbar, stacked, line, area, pie.";
 const CHANGES: &str = "Each is an object with do and its own values.
 Word: {do:replace_text, find, with} | {do:set_text, block, text} (item for a list; row and column for a table) | {do:insert, after (a block, 0: the start), kind: paragraph, title, subtitle, heading 1, heading 2, heading 3, quote (with text), bullets, numbers (with items: [text]) or table (with rows: [[text]])} | {do:delete, block}.
 Excel: {do:set, sheet, cell, value} | {do:set_range, sheet, cell (top left), rows: [[value]]} | {do:clear, sheet, range} | {do:format, sheet, range, bold, italic, color, fill (#RRGGBB), align, number: general, number, currency, percent, date, time or text, wrap} | {do:add_sheet, name}. A value is a number, true, false, null or a text taken as typed: =SUM(A1:A9) is a formula (English names, commas), '007 stays text.
@@ -184,6 +189,14 @@ fn tools() -> Value {
               "trial": { "type": "boolean", "description": "Only say what would change; no file is written" },
               "output": { "type": "string", "description": OUTPUT } },
             "required": ["file", "changes"] },
+          "outputSchema": run_result(),
+          "annotations": { "destructiveHint": false, "idempotentHint": false } },
+        { "name": "create_office", "title": "Make a new Office file",
+          "description": "Makes a new Word, Excel or PowerPoint file (.docx, .xlsx, .pptx) from what goes in it. You give the words, the cells and their formulas; PDFBrick lays them out so that they fit and can be read, and long lists go on over the next slide. The answer lists what is still wrong with it. Look at it with page_pictures, then use change_office for the last touches.",
+          "inputSchema": { "type": "object", "properties": {
+              "output": { "type": "string", "description": "The new file's full path. Its ending says what is made. Never a file that is there already." },
+              "content": { "type": "object", "description": CONTENT } },
+            "required": ["output", "content"] },
           "outputSchema": run_result(),
           "annotations": { "destructiveHint": false, "idempotentHint": false } },
         { "name": "check_office", "title": "Check an Office file",
@@ -706,6 +719,14 @@ fn call(name: &str, a: &Map<String, Value>) -> (String, bool) {
             match ending(&a) { Ok(e) => args.extend(e), Err(e) => return (e, false) }
             run_files(&args, &[format!("--changes={}", Value::Array(list.clone()))], &[f])
         }
+        "create_office" => {
+            let Some(c) = a.get("content").filter(|c| c.is_object()) else { return ("content is needed: an object with what goes in the file".into(), false) };
+            let out = s("output"); if !path_ok(&out) { return ("output must be a full path".into(), false); }
+            if ![".docx", ".xlsx", ".pptx"].iter().any(|e| out.to_ascii_lowercase().ends_with(e)) { return ("output: a name that ends in .docx, .xlsx or .pptx".into(), false); }
+            let mut args = vec!["office".to_string(), "new".into()];
+            match ending(&a) { Ok(e) => args.extend(e), Err(e) => return (e, false) }
+            run_files(&args, &[format!("--content={c}")], &[])
+        }
         "check_pdf" => {
             let files = strings(a.get("files"));
             if !files.iter().all(|f| path_ok(f)) { return ("files is needed: full paths".into(), false); }
@@ -863,7 +884,7 @@ fn one(tool: &str, a: &Map<String, Value>, given: Vec<String>) -> (String, bool)
 fn pages_ok(p: &str) -> bool { p.len() <= 200 && (p.trim().is_empty() || p.contains(|c: char| c.is_ascii_digit())) && p.chars().all(|c| c.is_ascii_digit() || matches!(c, '-' | ',' | ' ')) }
 /// A tool id as PDFBrick writes them (compress, pdf-to-markdown).
 fn tool_ok(t: &str) -> bool { !t.is_empty() && t.len() < 64 && !t.starts_with('-') && t.chars().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-') }
-const NAMES: [&str; 13] = ["list_tools", "tool_settings", "read_text", "search_files", "check_pdf", "fill_form", "redact", "read_office", "change_office", "check_office", "page_pictures", "run_tool", "run_workflow"];
+const NAMES: [&str; 14] = ["list_tools", "tool_settings", "read_text", "search_files", "check_pdf", "fill_form", "redact", "read_office", "change_office", "create_office", "check_office", "page_pictures", "run_tool", "run_workflow"];
 
 fn error(id: Value, code: i32, message: &str) -> Value { json!({ "jsonrpc": "2.0", "id": id, "error": { "code": code, "message": message } }) }
 

@@ -10839,5 +10839,24 @@
     "one": "{n} masqué à l’IA.",
     "many": "{n} masqués à l’IA.",
     "other": "{n} masqués à l’IA."
-  }
+  },
+  "8 slides on moving to a new office, for the board": "8 diapositives sur le déménagement des bureaux, pour la direction",
+  "A monthly budget for a family of four, with totals and a chart": "Un budget mensuel pour une famille de quatre, avec totaux et graphique",
+  "A one-page policy on working from home": "Une politique d’une page sur le télétravail",
+  "A page for a small bakery: opening hours, prices, how to find it": "Une page pour une petite boulangerie : horaires, prix, accès",
+  "Choose a model": "Choisir un modèle",
+  "From a sentence": "À partir d’une phrase",
+  "From a sentence…": "À partir d’une phrase…",
+  "New file": "Nouveau fichier",
+  "Nothing was made.": "Rien n’a été créé.",
+  "Some formulas give an error. Look at the cells that start with #.": "Certaines formules donnent une erreur. Regardez les cellules qui commencent par #.",
+  "The model stopped before it was done. Ask for less, or choose a larger model.": "Le modèle s’est arrêté avant la fin. Demandez moins, ou choisissez un modèle plus grand.",
+  "The model’s answer could not be used: {why}": "La réponse du modèle n’a pas pu être utilisée : {why}",
+  "This needs an AI model, and AI is set to something else in Settings.": "Il faut un modèle d’IA, et l’IA est réglée autrement dans les Réglages.",
+  "What is it about?": "De quoi s’agit-il ?",
+  "Writing…": "Rédaction…",
+  "Writing… {n} s": "Rédaction… {n} s",
+  "Your AI model writes it": "Votre modèle d’IA l’écrit",
+  "Your model writes it, PDFBrick lays it out. Check the facts before you use it.": "Votre modèle l’écrit, PDFBrick le met en page. Vérifiez les faits avant de l’utiliser.",
+  "{title} (continued)": "{title} (suite)"
 }

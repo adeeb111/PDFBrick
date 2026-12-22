@@ -15,6 +15,12 @@ const MAX_BODY: usize = 4 * 1024 * 1024;
 const MAX_REPLY: u64 = 8 * 1024 * 1024;
 /// The most an answer may be, in tokens, for every provider (a model that would go on is cut off and says so).
 const MAX_OUT: u32 = 4096;
+/// A whole file written at once (New, From a sentence).
+const MAX_LONG: u32 = 16_384;
+fn longer(body: &mut Value) {
+    for k in ["max_tokens", "max_completion_tokens"] { if body.get(k).is_some() { body[k] = json!(MAX_LONG); } }
+    if let Some(g) = body.get_mut("generationConfig") { g["maxOutputTokens"] = json!(MAX_LONG); }
+}
 
 /// local: a model on this PC or this network (Ollama, LM Studio…); custom: another service with an OpenAI-style API.
 const PROVIDERS: [&str; 5] = ["openai", "anthropic", "gemini", "local", "custom"];
@@ -646,7 +652,7 @@ fn put_back(h: &crate::hidden::Hidden, reply: String) -> String {
 /// One instruction and one text to the chosen model; its whole reply, or None when the person chose not to send it.
 #[tauri::command]
 /// `id`: the page's number for this request, which `ai_cancel` stops it by.
-pub async fn ai_ask(app: tauri::AppHandle, provider: String, address: String, model: String, system: String, text: String, schema: Option<Value>, id: Option<u64>) -> Result<Option<String>, String> {
+pub async fn ai_ask(app: tauri::AppHandle, provider: String, address: String, model: String, system: String, text: String, schema: Option<Value>, id: Option<u64>, long: Option<bool>) -> Result<Option<String>, String> {
     /* (the AI switch, aiswitch.rs: nothing is sent to any model unless it is on Ask) */
     if crate::aiswitch::mode() != "ask" { return Err("AI is switched off in Settings, Intelligence.".into()); }
     let Some(base) = base(&provider, &address) else { return Err(no_address(&provider)) };
@@ -657,6 +663,7 @@ pub async fn ai_ask(app: tauri::AppHandle, provider: String, address: String, mo
     if model.is_empty() || model.len() > 200 || model.chars().any(char::is_control) { return Err("That is not a model's name.".into()); }
     let (target, mut body) = question(&provider, &base, &model, &system, &text).ok_or_else(|| no_address(&provider))?;
     shaped(&provider, &mut body, schema)?;
+    if long == Some(true) { longer(&mut body); }
     let ticket = id.map(|i| RUNNING.start(i));
     tauri::async_runtime::spawn_blocking(move || {
         let stop = ticket.as_ref().map(|t| t.flag.clone()).unwrap_or_default();
@@ -834,6 +841,7 @@ mod tests {
     fn every_answer_has_a_limit() {
         let b = url::Url::parse("https://api.openai.com/v1").unwrap();
         assert_eq!(question("openai", &b, "m", "s", "t").unwrap().1["max_completion_tokens"], json!(MAX_OUT));
+        for (p, at) in [("openai", "/max_completion_tokens"), ("anthropic", "/max_tokens"), ("gemini", "/generationConfig/maxOutputTokens")] { let mut q = question(p, &b, "m", "s", "t").unwrap().1; longer(&mut q); assert_eq!(q.pointer(at), Some(&json!(MAX_LONG))); }
         assert_eq!(question("local", &url::Url::parse("http://localhost:11434/v1").unwrap(), "m", "s", "t").unwrap().1["max_tokens"], json!(MAX_OUT));
         assert_eq!(question("gemini", &url::Url::parse("https://generativelanguage.googleapis.com/v1beta").unwrap(), "m", "s", "t").unwrap().1["generationConfig"]["maxOutputTokens"], json!(MAX_OUT));
     }

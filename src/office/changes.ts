@@ -464,7 +464,7 @@ const words = (b: Block) => (b.text ?? b.items?.join('\n') ?? b.rows?.map(r => r
 const same = (a: string[], b: string[], what: string) => { const x = a.filter(Boolean), y = b.filter(Boolean), i = x.findIndex((s, k) => s.trim() !== (y[k] ?? '').trim()); return i >= 0 || x.length !== y.length ? `${what} ${(i < 0 ? x.length : i) + 1}` : null; };
 
 // ---------------------------------------------------------------- what a person would trip over
-function bookProblems(book: Sheet[], calc: Calc): Problem[] {
+export function bookProblems(book: Sheet[], calc: Calc): Problem[] {
   const out: Problem[] = [];
   for (const s of book) for (const [k, raw] of s.cells) if (raw.startsWith('=') && s.styles.get(k)?.fmt !== 'text') { const [r, c] = k.split(',').map(Number), v = calc.value(s.name, r, c); if (v instanceof Err) out.push({ where: `${s.name}!${addr(r, c)}`, problem: `${raw} gives ${v.code}` }); }
   return out;
@@ -475,7 +475,9 @@ async function deckProblems(d: Deck): Promise<Problem[]> {
   for (const i of checkSlides(d.pages, () => d.size)) if (i.kind !== 'align') out.push({ where: `slide ${i.page + 1}, item ${on[i.page].get(i.id) ?? '?'}`, problem: SAY[i.kind] + (i.kind === 'small' ? ` (${i.detail} pt)` : i.kind === 'contrast' ? ` (${i.detail} to 1)` : '') });
   d.pages.forEach((p, i) => {
     const l = [...thingsOn(p)].flatMap(([n, t]) => (t.frame && !kept(t) && frameText(t.frame).trim() ? [{ n, f: t.frame, need: height(t.frame) }] : []));
-    for (const { n, f, need } of l) if (need > f.h * 1.08 + 4) out.push({ where: `slide ${i + 1}, item ${n}`, problem: `its text needs about ${Math.round(need)} points of height and its box has ${Math.round(f.h)}` });
+    /* (a table grows with its words: it is wrong only when it then runs off the slide) */
+    for (const { n, f, need } of l) if (/<table\b/i.test(f.html)) { if (f.y + Math.max(f.h, need * 0.92) > d.size.h + 2 && f.y + f.h <= d.size.h + 2) out.push({ where: `slide ${i + 1}, item ${n}`, problem: 'its rows run off the slide' }); }
+      else if (need > f.h * 1.08 + 4) out.push({ where: `slide ${i + 1}, item ${n}`, problem: `its text needs about ${Math.round(need)} points of height and its box has ${Math.round(f.h)}` });
     for (let a = 0; a < l.length; a++) for (let b = a + 1; b < l.length; b++) {
       const A = { ...l[a].f, h: Math.min(l[a].f.h, l[a].need) }, B = { ...l[b].f, h: Math.min(l[b].f.h, l[b].need) }, w = Math.min(A.x + A.w, B.x + B.w) - Math.max(A.x, B.x), h = Math.min(A.y + A.h, B.y + B.h) - Math.max(A.y, B.y);
       if (w > 4 && h > 6) out.push({ where: `slide ${i + 1}, items ${l[a].n} and ${l[b].n}`, problem: 'their texts lie over each other' });
@@ -485,7 +487,12 @@ async function deckProblems(d: Deck): Promise<Problem[]> {
 }
 /** About how high a box's words are when they wrap in its width (half a letter's size a letter: a guess, so it is said as one). */
 function height(f: DFrame): number {
-  return parasOf(f.html).l.reduce((n, e) => { const all = e.outerHTML, s = Number(/font-size:\s*([\d.]+)px/.exec(all)?.[1] ?? 18), lh = Number(/line-height:\s*([\d.]+)/.exec(all)?.[1] ?? 1.1); return n + Math.max(1, Math.ceil((wordsIn(e).length * s * 0.5) / Math.max(20, f.w - 14))) * s * lh * 1.1; }, 0);
+  const of = (l: Element[], w: number) => l.reduce((n, e) => { const all = e.outerHTML, s = Number(/font-size:\s*([\d.]+)px/.exec(all)?.[1] ?? 18), lh = Number(/line-height:\s*([\d.]+)/.exec(all)?.[1] ?? 1.1); return n + Math.max(1, Math.ceil((wordsIn(e).length * s * 0.5) / Math.max(20, w - 14))) * s * lh * 1.1; }, 0);
+  const { b, l } = parasOf(f.html), rows = own(b, 'tr'); if (!rows.length) return of(l, f.w);
+  /* (a table is as high as its rows, each as its highest cell; its columns' widths stand in the first row) */
+  const cells = (tr: Element) => [...tr.querySelectorAll<HTMLElement>(':scope > td, :scope > th')], given = cells(rows[0]).map(c => parseFloat(c.style.width)), all = given.reduce((x, y) => x + y, 0);
+  const row = (tr: Element) => { const l = cells(tr); return Math.max(0, ...l.map((c, i) => { const ps = own(c, 'p,li,h1,h2,h3,h4,h5,h6'); return of(ps.length ? ps : [c], all > 0 && l.length === given.length ? (f.w * given[i]) / all : (f.w * (Number(c.getAttribute('colspan')) || 1)) / l.length); })); };
+  return of(l.filter(e => !e.closest('table')), f.w) + rows.reduce((n, tr) => n + row(tr), 0);
 }
 /** What is wrong in the file as it stands: formulas that give an error; slides with text off the edge, over other text, too
  *  long for its box, too small or too pale. */

@@ -4,7 +4,7 @@ import type { CliJob } from './cli';
 
 type File = { name: string; bytes: Uint8Array };
 interface Io { file(): Promise<File>; /** the list of changes given as a file */ list(): Promise<Uint8Array | null>; write(f: File): Promise<string>; say(s: string): void; warn(s: string): void }
-const TAKES: Record<string, string[]> = { read: ['sheet', 'range', 'from', 'json'], change: ['changes', 'track', 'dry-run', 'json'], check: ['json'], pictures: ['pages', 'json'] };
+const TAKES: Record<string, string[]> = { read: ['sheet', 'range', 'from', 'json'], change: ['changes', 'track', 'dry-run', 'json'], check: ['json'], pictures: ['pages', 'json'], new: ['content', 'json'] };
 
 /** Runs it; false when it could not be done, or (check) when something was found. */
 export async function runOffice(job: CliJob, io: Io): Promise<boolean> {
@@ -14,7 +14,18 @@ export async function runOffice(job: CliJob, io: Io): Promise<boolean> {
     if (!m || !takes.includes(m[1])) throw new Error(`${job.flags[i]}: pdfbrick office ${job.tool} takes ${takes.map(k => `--${k}`).join(', ')}`);
     set.set(m[1], m[2] ?? (['json', 'dry-run', 'track'].includes(m[1]) ? 'true' : job.flags[++i] ?? ''));
   }
-  const json = set.has('json'), O = await import('../office/changes'), f = await io.file(), why = (e: unknown) => (e instanceof Error ? e.message : String(e));
+  const json = set.has('json'), why = (e: unknown) => (e instanceof Error ? e.message : String(e));
+  const real = async (s: string) => (job.forAi ? s : (await import('@tauri-apps/api/core')).invoke<string>('ai_hidden_show', { text: s }));
+  if (job.tool === 'new') {
+    const name = job.outName ?? '', wrote: string[] = [], warnings: string[] = []; let ok = false, problems: unknown[] = [];
+    try {
+      const given = set.get('content') ?? await io.list().then(b => (b ? new TextDecoder().decode(b).replace(/^\ufeff/, '') : undefined)); if (!given) throw new Error('give what goes in it: --content JSON, or --with FILE.json');
+      const r = await (await import('../office/make-file')).makeOffice(name, await real(given)); problems = r.problems; warnings.push(...r.problems.map(p => `${p.where}: ${p.problem}`)); wrote.push(await io.write({ name, bytes: r.bytes })); ok = true;
+    } catch (e) { warnings.push(why(e)); }
+    if (json) io.say(JSON.stringify({ file: name, ok, changed: ok, wrote, problems, messages: [], warnings })); else { wrote.forEach(w => io.say(`wrote ${w}`)); warnings.forEach(io.warn); }
+    return ok;
+  }
+  const O = await import('../office/changes'), f = await io.file();
   if (job.tool === 'read') {
     const from = set.get('from'); if (from !== undefined && !/^[1-9]\d{0,6}$/.test(from)) throw new Error('--from takes a whole number');
     try { const r = await O.readOffice(f, { sheet: set.get('sheet'), range: set.get('range'), from: from ? Number(from) : undefined }); io.say(json ? JSON.stringify(r) : JSON.stringify(r, null, 1)); return true; }
@@ -38,7 +49,7 @@ export async function runOffice(job: CliJob, io: Io): Promise<boolean> {
   }
   const given = set.get('changes') ?? await io.list().then(b => (b ? new TextDecoder().decode(b).replace(/^\ufeff/, '') : undefined)); if (!given) throw new Error('give the changes: --changes JSON, or --with FILE.json');
   /* (a mark for a word hidden from AI is that word again; mcp.rs has done so already) */
-  const list = job.forAi ? given : await (await import('@tauri-apps/api/core')).invoke<string>('ai_hidden_show', { text: given });
+  const list = await real(given);
   const trial = set.has('dry-run'), messages: string[] = [], warnings: string[] = [], wrote: string[] = []; let changes: unknown[] = [], problems: unknown[] = [], ok = false;
   try {
     const r = await O.changeOffice(f, list, { track: set.get('track') === 'true', trial }); changes = r.done; problems = r.problems; warnings.push(...r.warnings);

@@ -12795,5 +12795,24 @@
     "few": "{n} عناصر مخفية عن الذكاء الاصطناعي.",
     "many": "{n} عنصرًا مخفيًا عن الذكاء الاصطناعي.",
     "other": "{n} عنصر مخفي عن الذكاء الاصطناعي."
-  }
+  },
+  "8 slides on moving to a new office, for the board": "8 شرائح عن الانتقال إلى مكتب جديد، لمجلس الإدارة",
+  "A monthly budget for a family of four, with totals and a chart": "ميزانية شهرية لأسرة من أربعة أفراد، مع المجاميع ومخطط",
+  "A one-page policy on working from home": "سياسة من صفحة واحدة عن العمل من المنزل",
+  "A page for a small bakery: opening hours, prices, how to find it": "صفحة لمخبز صغير: ساعات العمل والأسعار وكيفية الوصول",
+  "Choose a model": "اختيار نموذج",
+  "From a sentence": "من جملة",
+  "From a sentence…": "من جملة…",
+  "New file": "ملف جديد",
+  "Nothing was made.": "لم يتم إنشاء شيء.",
+  "Some formulas give an error. Look at the cells that start with #.": "بعض الصيغ تعطي خطأ. انظر إلى الخلايا التي تبدأ بـ #.",
+  "The model stopped before it was done. Ask for less, or choose a larger model.": "توقف النموذج قبل أن ينتهي. اطلب أقل أو اختر نموذجًا أكبر.",
+  "The model’s answer could not be used: {why}": "تعذر استخدام إجابة النموذج: {why}",
+  "This needs an AI model, and AI is set to something else in Settings.": "يحتاج هذا إلى نموذج ذكاء اصطناعي، والإعدادات مضبوطة على خيار آخر.",
+  "What is it about?": "ما موضوعه؟",
+  "Writing…": "جارٍ الكتابة…",
+  "Writing… {n} s": "جارٍ الكتابة… {n} ث",
+  "Your AI model writes it": "يكتبه نموذج الذكاء الاصطناعي لديك",
+  "Your model writes it, PDFBrick lays it out. Check the facts before you use it.": "يكتبه نموذجك وينسقه PDFBrick. تحقق من المعلومات قبل استخدامه.",
+  "{title} (continued)": "{title} (تابع)"
 }

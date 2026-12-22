@@ -778,10 +778,12 @@ export function pptxToSlides(bytes: Uint8Array, /** only these slide parts (the 
               return st.join(';');
             };
             // merged cells: the first spans its columns and rows, the cells it covers (hMerge, vMerge) are left out
-            const rows = [...byLocal(tbl, 'tr')].map(tr => `<tr>${[...byLocal(tr, 'tc')].map(tc => {
+            /* (each column's width stands in the first row: left out, every deck's tables had columns of one width) */
+            const grid = [...byLocal(tbl, 'gridCol')].map(g => Number(g.getAttribute('w')) || 0), whole = grid.reduce((a, b) => a + b, 0);
+            const rows = [...byLocal(tbl, 'tr')].map((tr, ri) => `<tr>${[...byLocal(tr, 'tc')].map((tc, ci) => {
               if (/^(1|true)$/.test(tc.getAttribute('hMerge') ?? '') || /^(1|true)$/.test(tc.getAttribute('vMerge') ?? '')) return '';
               const cs = Number(tc.getAttribute('gridSpan') ?? 1), rs = Number(tc.getAttribute('rowSpan') ?? 1);
-              return `<td${cs > 1 ? ` colspan="${cs}"` : ''}${rs > 1 ? ` rowspan="${rs}"` : ''} style="${cellStyle(tc)}">${tc.textContent?.trim() ? txHtml(tc) : '<br>'}</td>`;
+              return `<td${cs > 1 ? ` colspan="${cs}"` : ''}${rs > 1 ? ` rowspan="${rs}"` : ''} style="${cellStyle(tc)}${!ri && cs === 1 && whole > 0 && grid[ci] > 0 ? `;width:${Math.round((grid[ci] / whole) * 1000) / 10}%` : ''}">${tc.textContent?.trim() ? txHtml(tc) : '<br>'}</td>`;
             }).join('')}</tr>`).join('');
             /* the table's PowerPoint style and which of its parts it marks (header row, banded rows…), kept for saving back */
             const tp = [...tbl.children].find(c => c.localName === 'tblPr'), sid = (tp ? first(tp, 'tableStyleId')?.textContent ?? '' : '').trim();

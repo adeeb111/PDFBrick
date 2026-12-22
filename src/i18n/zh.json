@@ -9535,5 +9535,24 @@
   },
   "{n} hidden from AI.|{n} hidden from AI.": {
     "other": "已对 AI 隐藏 {n} 项。"
-  }
+  },
+  "8 slides on moving to a new office, for the board": "8 张幻灯片，向董事会介绍搬迁新办公室",
+  "A monthly budget for a family of four, with totals and a chart": "四口之家的月度预算，含合计和图表",
+  "A one-page policy on working from home": "一页的居家办公制度",
+  "A page for a small bakery: opening hours, prices, how to find it": "一家小面包店的网页：营业时间、价格、怎么走",
+  "Choose a model": "选择模型",
+  "From a sentence": "用一句话生成",
+  "From a sentence…": "用一句话生成…",
+  "New file": "新文件",
+  "Nothing was made.": "未生成任何内容。",
+  "Some formulas give an error. Look at the cells that start with #.": "部分公式出错。请查看以 # 开头的单元格。",
+  "The model stopped before it was done. Ask for less, or choose a larger model.": "模型未写完就停止了。请减少内容，或选择更大的模型。",
+  "The model’s answer could not be used: {why}": "无法使用模型的回答：{why}",
+  "This needs an AI model, and AI is set to something else in Settings.": "此功能需要 AI 模型，而设置中 AI 选择了其他选项。",
+  "What is it about?": "主题是什么？",
+  "Writing…": "正在撰写…",
+  "Writing… {n} s": "正在撰写… {n} 秒",
+  "Your AI model writes it": "由您的 AI 模型撰写",
+  "Your model writes it, PDFBrick lays it out. Check the facts before you use it.": "由您的模型撰写，PDFBrick 负责排版。使用前请核对事实。",
+  "{title} (continued)": "{title}（续）"
 }

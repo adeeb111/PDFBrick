@@ -72,13 +72,14 @@ Example
   pdfbrick check invoice.pdf --pages 1 --contains \"Invoice\" --fonts-embedded --no-metadata
 ";
 
-pub const OFFICE_USAGE: &str = "pdfbrick office read|change|check|pictures FILE
+pub const OFFICE_USAGE: &str = "pdfbrick office read|change|check|pictures FILE, or office new -o FILE
 
-Reads, changes and checks a .docx, .xlsx or .pptx file. No Office is needed. What was not changed stays as Office wrote it.
+Reads, changes, checks and makes a .docx, .xlsx or .pptx file. No Office is needed. What was not changed stays as Office wrote it.
 
   office read FILE [--sheet NAME] [--range A1:D20] [--from N]   what it says, as JSON, with the numbers a change names
   office change FILE --changes JSON [-o OUT]                    makes a list of changes, all of them or none, in a new file
   office change FILE --with CHANGES.json [-o OUT]               the same, the list in a file
+  office new -o OUT --with CONTENT.json                         a new .docx, .xlsx or .pptx from what goes in it (below)
   office check FILE                                             what a reader would trip over
   office pictures FILE [--pages 1-3] [-o FOLDER]                its pages as JPEG pictures (a PDF's too)
 
@@ -92,6 +93,14 @@ Changes (numbers are those office read gave; earlier changes in the list do not 
               format [sheet] range [bold italic color fill align number wrap]
   PowerPoint  replace_text find with | set_text slide item text | place slide item [x y w h] | delete_item slide item
               set_notes slide text | add_slide after title [lines notes] | delete_slide slide
+
+What goes in a new file (or --content JSON). Every text is text; the layout is made to fit
+  Word        {\"title\", \"blocks\": [{\"kind\", \"text\" | \"items\" | \"rows\"}]}   kinds as for insert
+  Excel       {\"title\", \"sheets\": [{\"name\", \"rows\" (the first: headings), \"formats\" a column, \"total\": true, \"chart\": {\"type\", \"range\", \"title\"}}]}
+              formats: text, number, currency, percent, date
+  PowerPoint  {\"title\", \"look\": Plain, Paper, Night, Forest or Harbour, \"slides\": [{\"layout\", \"title\", \"notes\", …}]}
+              layout: cover, section, closing, points (text, lines), columns (columns: title, lines), numbers (numbers: value, label),
+              table (rows), chart (chart: type, labels, series: name, values; lines), steps (lines), quote (text, lines)
 
 Example
   pdfbrick office change offer.docx --track --changes [{\"do\":\"replace_text\",\"find\":\"2025\",\"with\":\"2026\"}]
@@ -207,11 +216,12 @@ pub fn parse(args: &[String]) -> Parsed {
         "office" => {
             let act = args.get(2).map(String::as_str).unwrap_or("");
             if args.iter().skip(2).any(|a| a == "--help") { return Parsed::Usage(OFFICE_USAGE.into(), 0); }
-            if !matches!(act, "read" | "change" | "check" | "pictures") { return Parsed::Usage(OFFICE_USAGE.into(), 2); }
+            if !matches!(act, "read" | "change" | "check" | "pictures" | "new") { return Parsed::Usage(OFFICE_USAGE.into(), 2); }
             let mut rest = vec![args[0].clone(), "run".into(), act.into()];
             rest.extend(args[3..].iter().map(|a| if a == "--track" { "--track=true".into() } else { a.clone() }));
             match parse(&rest) {
-                Parsed::Run(j) if j.inputs.len() != 1 => Parsed::Usage(format!("name one file: pdfbrick office {act} FILE"), 2),
+                Parsed::Run(j) if act == "new" && (!j.inputs.is_empty() || j.out.as_deref().is_none_or(is_dir_like)) => Parsed::Usage("name the new file: pdfbrick office new -o OUT.pptx --with CONTENT.json".into(), 2),
+                Parsed::Run(j) if act != "new" && j.inputs.len() != 1 => Parsed::Usage(format!("name one file: pdfbrick office {act} FILE"), 2),
                 Parsed::Run(j) if matches!(act, "read" | "check") && (j.out.is_some() || !j.withs.is_empty()) => Parsed::Usage(format!("pdfbrick office {act} only reads the file: it takes no -o or --with"), 2),
                 Parsed::Run(mut j) => { j.mode = "office"; Parsed::Run(j) }
                 other => other,

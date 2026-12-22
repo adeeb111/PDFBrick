@@ -237,7 +237,7 @@ export function newMenu(anchor: HTMLElement) {
   Object.assign(m.style, { position: 'fixed', top: `${r.bottom + 4}px` }, rtl ? { right: `${document.documentElement.clientWidth - r.right}px`, left: 'auto' } : { left: `${r.left}px` });
   m.innerHTML = ([['open', 'open', t('Open a file…'), t('PDF, Office, CSV, Markdown and more')], ['doc', 'doc', t('Blank document'), t('Saves as Word or PDF')],
     ['ppt', 'slides', t('Blank presentation'), t('Saves as PowerPoint or PDF')], ['xls', 'sheet', t('Blank spreadsheet'), t('Saves as Excel, CSV or PDF')],
-    ['draw', 'draw', t('Blank drawing'), t('Diagrams and network maps')], ['tpl', 'template', t('From a template…'), t('Reports, guides, dashboards')]] as const)
+    ['draw', 'draw', t('Blank drawing'), t('Diagrams and network maps')], ['tpl', 'template', t('From a template…'), t('Reports, guides, dashboards')], ...('__TAURI_INTERNALS__' in window ? [['make', 'template', t('From a sentence…'), t('Your AI model writes it')] as const] : [])] as const)
     .map(([k, i, l, h]) => `<button role="menuitem" data-n="${k}">${row(i, l, h)}</button>`).join('');
   document.body.append(m);
   (m.querySelector('button') as HTMLElement).focus();
@@ -253,6 +253,7 @@ export function newMenu(anchor: HTMLElement) {
     if (n === 'doc') void newDocument();
     if (n === 'ppt') void newPresentation();
     if (n === 'xls') void newSpreadsheet();
+    if (n === 'make') { void (await import('./make-ui')).openMake(); return; }
     if (n === 'tpl') { (await import('./templates')).pickTemplate(); return; }
     if (n === 'draw') { state.workspace = 'draw'; refresh('chrome', 'workspace'); const b = document.querySelector<HTMLElement>('[data-blank]'); b?.click(); }
   });

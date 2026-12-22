@@ -10197,5 +10197,24 @@
   "{n} hidden from AI.|{n} hidden from AI.": {
     "one": "এআই থেকে {n}টি লুকানো।",
     "other": "এআই থেকে {n}টি লুকানো।"
-  }
+  },
+  "8 slides on moving to a new office, for the board": "নতুন অফিসে যাওয়া নিয়ে ৮টি স্লাইড, পরিচালনা পর্ষদের জন্য",
+  "A monthly budget for a family of four, with totals and a chart": "চারজনের পরিবারের মাসিক বাজেট, মোট ও চার্টসহ",
+  "A one-page policy on working from home": "বাসা থেকে কাজের এক পৃষ্ঠার নীতিমালা",
+  "A page for a small bakery: opening hours, prices, how to find it": "ছোট বেকারির একটি পাতা: খোলার সময়, দাম, ঠিকানা",
+  "Choose a model": "মডেল বেছে নিন",
+  "From a sentence": "একটি বাক্য থেকে",
+  "From a sentence…": "একটি বাক্য থেকে…",
+  "New file": "নতুন ফাইল",
+  "Nothing was made.": "কিছুই তৈরি হয়নি।",
+  "Some formulas give an error. Look at the cells that start with #.": "কিছু সূত্রে ত্রুটি আছে। # দিয়ে শুরু সেলগুলো দেখুন।",
+  "The model stopped before it was done. Ask for less, or choose a larger model.": "মডেল শেষ করার আগেই থেমে গেছে। কম চান, অথবা বড় মডেল বেছে নিন।",
+  "The model’s answer could not be used: {why}": "মডেলের উত্তর ব্যবহার করা যায়নি: {why}",
+  "This needs an AI model, and AI is set to something else in Settings.": "এর জন্য একটি এআই মডেল লাগবে, আর সেটিংসে এআই অন্যভাবে সেট করা আছে।",
+  "What is it about?": "এটি কী নিয়ে?",
+  "Writing…": "লেখা হচ্ছে…",
+  "Writing… {n} s": "লেখা হচ্ছে… {n} সে.",
+  "Your AI model writes it": "আপনার এআই মডেল এটি লেখে",
+  "Your model writes it, PDFBrick lays it out. Check the facts before you use it.": "আপনার মডেল লেখে, PDFBrick সাজায়। ব্যবহারের আগে তথ্য যাচাই করুন।",
+  "{title} (continued)": "{title} (চলমান)"
 }
