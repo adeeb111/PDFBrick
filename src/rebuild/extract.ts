@@ -172,6 +172,8 @@ const placed = new WeakMap<PdfTextRun, { gap: number; start: boolean; text: stri
 /** Splits a line where the gap between runs is wide: those are table cells. */
 /* the page's upright rules, while its tables are found (read letter by letter) */
 let rules: { x: number; top: number; bottom: number }[] = [];
+/* and its rules drawn across, between the rows */
+let flats: { y: number; left: number; right: number }[] = [];
 /* the places a table's columns part, found from the space that runs clear down all its rows (a table set tight) */
 let cuts: number[] = [];
 function cells(l: Line): { x: number; x2: number; text: string; links?: CellLink[] }[] {
@@ -219,8 +221,9 @@ const ruleXs = (l: Line) => { const mid = l.y + l.h / 2; return [...new Set(rule
 
 /** The tables among a page's lines. pageRules: the page's upright rules, when given here (else those set while the
  *  page is read). */
-export function findTables(lines: Line[], pageRules?: typeof rules): { tables: Table[]; used: Set<Line> } {
+export function findTables(lines: Line[], pageRules?: typeof rules, pageFlats?: typeof flats): { tables: Table[]; used: Set<Line> } {
   if (pageRules) rules = pageRules;
+  if (pageFlats) flats = pageFlats;
   const used = new Set<Line>(), tables: Table[] = [];
   cuts = [];
   let i = 0;
@@ -280,9 +283,9 @@ export function findTables(lines: Line[], pageRules?: typeof rules): { tables: T
         // each cell goes to the column it overlaps most (a right-aligned number sits inside its column, wherever it starts)
         const edge = (q: number) => cols[q + 1] ?? Infinity;
         // a wrapped line's text goes on in its cell of the row above
-        const rows: string[][] = [], linked: CellLink[][][] = [];
-        for (const l of group) {
-          const r = wraps.has(l) && rows.length ? rows[rows.length - 1] : cols.map(() => ''), rl = r === rows[rows.length - 1] ? linked[linked.length - 1] : cols.map((): CellLink[] => []);
+        const rows: string[][] = [], linked: CellLink[][][] = [], row = group.every(l => ruleXs(l).length) ? rowsByRules(group, cols.length) : undefined;
+        for (const [n, l] of group.entries()) {
+          const r = (row ? n > 0 && row[n] === row[n - 1] : wraps.has(l)) && rows.length ? rows[rows.length - 1] : cols.map(() => ''), rl = r === rows[rows.length - 1] ? linked[linked.length - 1] : cols.map((): CellLink[] => []);
           for (const c of cells(l)) { let k = 0, best = -Infinity; for (let q = 0; q < cols.length; q++) { const ov = Math.min(c.x2, edge(q) - 1) - Math.max(c.x, cols[q] - 8); if (ov > best) { best = ov; k = q; } } r[k] = r[k] ? `${r[k]} ${c.text}` : c.text; if (c.links) rl[k].push(...c.links); }
           if (r !== rows[rows.length - 1]) { rows.push(r); linked.push(rl); }
         }
@@ -312,6 +315,33 @@ export function findTables(lines: Line[], pageRules?: typeof rules): { tables: T
     i++;
   }
   return { tables, used };
+}
+
+/** Which row each line of a table is in, by the rules drawn right across it between its rows: a cell of several lines
+ *  is one row wherever the row's other cells stand (Excel sets them at the bottom, level with its last line). Undefined
+ *  when no rules part the rows, or a space between two of them holds several rows (rules only under the heading and
+ *  over the total). */
+function rowsByRules(group: Line[], cols: number): number[] | undefined {
+  const x = Math.min(...group.map(l => l.x)), x2 = Math.max(...group.map(l => l.x2)), ys: number[] = [];
+  for (const y of [...new Set(flats.map(f => Math.round(f.y)))].sort((a, b) => a - b)) {
+    if (ys.length && y - ys[ys.length - 1] < 4) continue;
+    /* (drawn in one piece or cell by cell) */
+    let to = x;
+    for (const f of flats.filter(f => Math.abs(f.y - y) < 1.6).sort((a, b) => a.left - b.left)) if (f.left < to + 3) to = Math.max(to, f.right);
+    if (to > x2 - 3) ys.push(y);
+  }
+  const at = group.map(l => ys.filter(y => y < l.y + l.h / 2).length);
+  if (new Set(at).size < 2) return undefined;
+  for (const k of new Set(at)) {
+    const row = group.filter((_, n) => at[n] === k).map(cells);
+    if (row.length < 2) continue;
+    /* (more than one line with a cell in every column, or two numbers one above another: more than one row) */
+    const width = Math.min(cols, Math.max(...row.map(c => c.length)));
+    if (row.filter(c => c.length === width && width > 1).length > 1) return undefined;
+    const amounts = row.flat().filter(c => /^[-+(]?\s*\p{Sc}?\s*[-+(]?\d[\d.,\s]*%?\)?(\s*\p{Sc})?$/u.test(c.text));
+    if (amounts.some((a, i) => amounts.some((b, j) => j > i && a.x < b.x2 && b.x < a.x2))) return undefined;
+  }
+  return at;
 }
 
 /** The places between words where every row of a table is clear (no letters of any row there) and at least two rows
@@ -407,14 +437,14 @@ export async function extract(r: Renderer, bytes: Uint8Array, opts: { pictures: 
     const pages: RPage[] = [];
     // body text size = the size with the most characters in the whole document (every character counts)
     const freq = new Map<number, number>();
-    const perPage: { lines: Line[]; w: number; h: number; rules: typeof rules }[] = [];
+    const perPage: { lines: Line[]; w: number; h: number; rules: typeof rules; flats: typeof flats }[] = [];
     const readers = new Map<string, Promise<import('../text/indic-ocr').Reader>>();
     const fileKey = `rebuild:${keyOf(bytes)}`;
     for (let i = 0; i < doc.pages.length; i++) {
       const pg = doc.pages[i];
       /* the letters read one by one (text-chars.ts: the file's own spaces, true sizes, no doubled pieces); else the
          page engine's runs */
-      let runs: PdfTextRun[] & { rules?: typeof rules } = (await charRunsOf(fileKey, bytes, i)) ?? (await e.getPageTextRuns(doc, pg).toPromise()).runs;
+      let runs: PdfTextRun[] & { rules?: typeof rules; across?: typeof flats } = (await charRunsOf(fileKey, bytes, i)) ?? (await e.getPageTextRuns(doc, pg).toPromise()).runs;
       const read = runs;
       runs = upright(runs);
       /* (the links where the runs are: from the shown box's corner, and turned as the runs were) */
@@ -424,7 +454,7 @@ export async function extract(r: Renderer, bytes: Uint8Array, opts: { pictures: 
       const lines = toLines(runs);
       progress?.(i, doc.pages.length * 2);
       await readBrokenIndic(r, e, doc, i, lines, readers);
-      perPage.push({ lines, w: pg.size.width, h: pg.size.height, rules: (runs as { rules?: typeof rules }).rules ?? [] });
+      perPage.push({ lines, w: pg.size.width, h: pg.size.height, rules: (runs as { rules?: typeof rules }).rules ?? [], flats: runs.across ?? [] });
     }
     for (const rd of readers.values()) void rd.then(x => x.done()).catch(() => {});
     closeChars(fileKey);
@@ -432,9 +462,9 @@ export async function extract(r: Renderer, bytes: Uint8Array, opts: { pictures: 
     for (let i = 0; i < perPage.length; i++) {
       progress?.(perPage.length + i, perPage.length * 2);
       const { lines, w, h } = perPage[i];
-      rules = perPage[i].rules;
+      rules = perPage[i].rules; flats = perPage[i].flats;
       const { tables, used } = findTables(lines);
-      rules = [];
+      rules = []; flats = [];
       const blocks: Block[] = [...tables, ...toParas(lines.filter(l => !used.has(l)), w, body)];
       const scale = (opts.dpi ?? 150) / 72;
       if (opts.pictures) {
