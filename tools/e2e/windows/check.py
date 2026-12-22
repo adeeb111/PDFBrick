@@ -392,6 +392,14 @@ def dialog(answer, shot):
 def door_of_1_3():
     W = DOCS / 'Work'; switch('mcp'); m = Mcp()
     at = time.time(); t, ok = m.call('list_tools', words='redact'); check('list_tools answers at once', ok and 'redact' in t[-1] and time.time() - at < 1, f'{time.time() - at:.2f} s')
+    from PIL import Image, ImageDraw, ImageFont
+    big = ImageFont.truetype('arial.ttf', 42); lines = ['Letter from Example Supplies', 'The rent is nine hundred dollars', 'Paid by Zorblat on Monday', 'Please keep this page safe']
+    im = Image.new('RGB', (1240, 1754), 'white'); d = ImageDraw.Draw(im); [d.text((120, 150 + i * 110), x, font=big, fill='black') for i, x in enumerate(lines)]
+    for turn, name in ((90, 'left'), (270, 'right'), (180, 'upside-down')):
+        im.rotate(turn, expand=True).save(W / f'{name}.pdf', resolution=150)
+        t, ok = m.call('run_tool', tool='ocr', files=[str(W / f'{name}.pdf')], settings={'lang': 'eng'}, output=str(W / f'{name}-read.pdf'))
+        t, ok = m.call('read_text', file=str(W / f'{name}-read.pdf')); said = ' '.join(' '.join(t).split()); at = [said.find(x) for x in lines]
+        check(f'a scan lying {name} is read in order', ok and -1 not in at and at == sorted(at), said[:500])
     pdf(W / 'people.pdf', [['Letter to Zorblat Example', 'Rent 1,500.00'], ['Nothing here']])
     t, ok = m.call('search_files', words='Zorblat', folder=str(W)); check('search_files names the file and the page', ok and 'people.pdf' in t[-1] and 'Page 1' in t[-1], t[-1][:600])
     t, ok = m.call('redact', file=str(W / 'people.pdf'), words=['Zorblat']); out = W / 'people - redacted.pdf'
