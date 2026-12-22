@@ -78,6 +78,10 @@ describe('a ruled table with cells of several lines', () => {
     const { tables } = findTables(toLines(words as never), rules, across);
     expect(tables[0].rows).toEqual([['Ref', 'Description', 'Amount'], ['00037', 'A long description that wraps', '613.50'], ['00074', 'Bolt', '9.00']]);
   });
+  it('and when they stand at its middle, with a line of it above and one below', () => {
+    const w = [run('Ref', 14, 95), run('Description', 64, 95), run('Amount', 210, 95), run('A long description', 64, 112), run('00037', 14, 119), run('613.50', 210, 119), run('that wraps', 64, 127), run('00074', 14, 145), run('Bolt', 64, 145), run('9.00', 210, 145)];
+    expect(findTables(toLines(w as never), rules, across).tables.map(t => t.rows)).toEqual([[['Ref', 'Description', 'Amount'], ['00037', 'A long description that wraps', '613.50'], ['00074', 'Bolt', '9.00']]]);
+  });
   it('does not make one row of many when rules stand only under the heading and over the total', () => {
     const w = [['Ref', 'Item', 'Amount'], ['a', 'Bolt', '1.00'], ['b', 'Nut', '2.00'], ['c', 'Screw', '3.00'], ['Total', '', '6.00']].flatMap((r, i) => r.map((s, k) => run(s, xs[k] + 4, 95 + i * 14))).filter(q => q.text);
     const { tables } = findTables(toLines(w as never), xs.map(x => ({ x, top: 90, bottom: 170 })), [90, 107, 149, 170].map(y => ({ y, left: 10, right: 260 })));

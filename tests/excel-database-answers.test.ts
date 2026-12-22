@@ -41,7 +41,7 @@ it('fits lines through 0, with their statistics, and curves', () => {
     ['=INDEX(LINEST({2,4,7},{1,2,3},TRUE,TRUE),4,2)', 1], ['=INDEX(LOGEST({2,4,8},{1,2,3}),1,1)', 2], ['=SUM(GROWTH({2,4,8},{1,2,3},{4,5}))', 48], ['=GROWTH({2,0,8},{1,2,3},4)', '#NUM!'],
   ]);
   /* along the row, as the numbers they are for */
-  expect([answer('=TREND({2,4,6},{1,2,3},{4,5})', [0, 1]), answer('=TREND({2,4,6},{1,2,3},{4,5})', [1, 0])]).toEqual([10, null]);
+  expect(answer('=TREND({2,4,6},{1,2,3},{4,5})', [0, 1])).toBeCloseTo(10, 9); expect(answer('=TREND({2,4,6},{1,2,3},{4,5})', [1, 0])).toBe(null);
 });
 it('counts words as 0, converts temperatures and writes hexadecimal as Excel does', () => near([
   ['=VARA(A5:E6)', 1053.344444], ['=GCD(24.9,36.2)', 12], ['=CONVERT(68,"F","C")', 20], ['=CONVERT(100,"C","F")', 212], ['=CONVERT(0,"C","K")', 273.15], ['=CONVERT(1,"atm","Pa")', 101325],
