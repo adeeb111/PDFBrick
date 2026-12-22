@@ -124,7 +124,7 @@ def ai_apps():
     th = threading.Thread(target=watch); th.start()
     t, ok = m.call('run_tool', tool='protect', files=[str(W / 'contract.pdf')], settings={'user': 'S3cretPass', 'again': 'S3cretPass'}); stop.set(); th.join()
     made = re.search(r'wrote (.*\.pdf)', t[-1]); check('protect makes a locked file', ok and made and PdfReader(made[1]).is_encrypted, t)
-    check('the password is on no command line', any('--settings-stdin' in c for c in seen) and not any('S3cret' in c for c in seen), len(seen))
+    check('the password is on no command line', any('--settings-stdin' in c for c in seen) and not any('S3cret' in c for c in seen), sorted({re.sub(r'S3cret', '<<PASSWORD>>', c)[-260:] for c in seen}))
     t, ok = m.call('run_tool', tool='compress', files=[str(W / 'scan.pdf')], settings={'level': 'high'}); check('compress', ok and 'wrote' in t[-1], t[-1])
     m.send('run_tool', {'tool': 'ocr', 'files': [str(W / 'long.pdf')], 'output': str(W / 'long-text.pdf')}); time.sleep(6); at = time.time(); switch('off'); r = m.read()
     check('switching AI apps off stops a long OCR', time.time() - at < 8 and 'switched off' in json.dumps(r), f'{time.time() - at:.1f} s {json.dumps(r)[:300]}')
@@ -146,14 +146,18 @@ def libreoffice():
     from docx import Document
     d = Document(); d.add_heading('Quarter report', 1); d.add_paragraph('Total of 1,234.50 in March.'); d.save(W / 'report.docx')
     r = run(EXE, 'run', 'office-to-pdf', W / 'report.docx', '-o', W / 'report.pdf', timeout=400); check('a Word file to PDF', (W / 'report.pdf').exists() and '1,234.50' in PdfReader(W / 'report.pdf').pages[0].extract_text(), r.stdout + r.stderr)
-    (W / 'old.doc').write_bytes(bytes.fromhex('d0cf11e0a1b11ae1') + b'\0' * 2048); switch('mcp'); m = Mcp(); t, ok = m.call('run_tool', tool='office-to-pdf', files=[str(W / 'old.doc')]); check('an old Office file is not opened for an AI app', not ok and 'older Office' in t[-1], t[-1]); m.p.stdin.close()
+    run(r'C:\Program Files\LibreOffice\program\soffice.com', '--headless', '--convert-to', 'doc', '--outdir', W / 'old', W / 'report.docx'); shutil.copy(W / 'old' / 'report.doc', W / 'old.doc'); switch('mcp'); m = Mcp(); t, ok = m.call('run_tool', tool='office-to-pdf', files=[str(W / 'old.doc')]); check('an old Office file is not opened for an AI app', not ok and 'older Office' in t[-1], t[-1]); m.p.stdin.close()
 
 class App:
     """The installed app with a file, driven as a person would: clicks and keys."""
     def __init__(s, *files):
         from playwright.sync_api import sync_playwright
         env = dict(os.environ, WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS='--remote-debugging-port=9333')
+        ps(f"New-Item -Force 'HKCU:\\Software\\Policies\\Microsoft\\Edge\\WebView2\\AdditionalBrowserArguments' | New-ItemProperty -Force -Name 'pdfbrick.exe' -Value '--remote-debugging-port=9333' | Out-Null")
         s.p = subprocess.Popen([str(EXE), *map(str, files)], env=env); s.pw = sync_playwright().start()
+        if not until(lambda: __import__('urllib.request').request.urlopen('http://127.0.0.1:9333/json/version', timeout=2).read(), 60, 1):
+            print('exit code', s.p.poll()); [print('   ', q.info) for q in psutil.process_iter(['name', 'cmdline']) if (q.info['name'] or '').lower() in ('pdfbrick.exe', 'msedgewebview2.exe')]
+            from PIL import ImageGrab; SHOTS.mkdir(exist_ok=True); ImageGrab.grab().save(SHOTS / 'desktop.png'); s.close(); raise Exception('no debugging port')
         s.b = until(lambda: s.pw.chromium.connect_over_cdp('http://127.0.0.1:9333'), 60, 1); s.errors = []
         s.w = until(lambda: next((p for c in s.b.contexts for p in c.pages if 'tauri' in p.url), None), 30); s.w.set_default_timeout(20000)
         s.w.on('pageerror', lambda e: s.errors.append(str(e)[:300])); s.w.wait_for_timeout(4000)
@@ -164,7 +168,7 @@ class App:
         if not s.w.locator('.terminal .term-in input').count(): s.w.keyboard.press('Control+Backquote')
         i = s.w.locator('.term-in input').first; i.wait_for(); i.fill(cmd); i.press('Enter'); s.w.wait_for_timeout(1500)
     def close(s):
-        try: s.b.close(); s.pw.stop()
+        try: s.pw.stop()
         finally:
             for q in psutil.process_iter(['name']):
                 if (q.info['name'] or '').lower() == 'pdfbrick.exe': q.kill()
