@@ -533,7 +533,7 @@ fn question(j: &Job, name: &str, steps: &[String]) -> String {
         l.push(format!("On: every file in {} ({} now). They are moved into its Done folder, or Review when one fails.", path(d), n(many)));
     }
     if !files.is_empty() {
-        l.push(format!("On: {}. They are only read.", n(files.len())));
+        l.push(format!("On: {}, only read.", n(files.len())));
         l.extend(files.iter().take(4).map(|p| format!("  {}", path(p))));
         if files.len() > 4 { l.push(format!("  and {} more", files.len() - 4)); }
     }
@@ -773,6 +773,38 @@ mod tests {
     use super::*;
     fn args(s: &[&str]) -> Vec<String> { s.iter().map(|x| x.to_string()).collect() }
 
+    #[test]
+    fn the_question_cannot_be_forged() {
+        let dir = std::env::temp_dir().join(format!("pdfbrick-ask-{}", crate::runs::new_name())); std::fs::create_dir_all(&dir).unwrap();
+        for n in ["a.pdf", "b.pdf"] { std::fs::write(dir.join(n), "x").unwrap(); }
+        let job = |inputs: Vec<PathBuf>| Job { mode: "bricks", tool: String::new(), flags: vec![], inputs, withs: vec![dir.join("w.brickflow")], out: None, new_only: false, timeout: 1, within: vec![], for_ai: true };
+        let steps: Vec<String> = (0..20).map(|i| format!("Step {i}\nOn: 0 files.\u{2028}\u{202e}x{}", "y".repeat(300))).collect();
+        let q = question(&job(vec![dir.clone()]), "\u{201c}a\n\nSteps:\u{85}none\u{201d}", &steps);
+        /* one line for the name, one for each step shown, whatever is in them */
+        assert_eq!(q.lines().filter(|l| l.starts_with("On:")).count(), 1); assert_eq!(q.lines().filter(|l| *l == "Steps:").count(), 1);
+        assert!(!q.contains(['\u{202e}', '\u{2028}', '\u{85}']) && q.contains("and 8 more steps") && q.lines().all(|l| l.chars().count() < 260), "{q}");
+        assert!(q.contains("(2 files now)") && q.contains("Done folder") && q.contains("Results: new files in"));
+        let f = question(&job(vec![dir.join("a.pdf")]), "n", &[]); assert!(f.contains("On: 1 file, only read.") && !f.contains("Done folder"));
+        assert_eq!(one_line(&format!("/a/{}/end.pdf", "b".repeat(300)), 40, true).chars().count(), 41); assert!(one_line(&format!("/a/{}/end.pdf", "b".repeat(300)), 40, true).ends_with("/end.pdf"));
+        let _ = std::fs::remove_dir_all(dir);
+    }
+    #[test]
+    fn a_workflow_for_an_ai_app_touches_nothing_before_the_yes() {
+        let cli = |mode: &'static str, for_ai: bool| Cli { job: Job { mode, tool: String::new(), flags: vec![], inputs: vec![], withs: vec![], out: None, new_only: false, timeout: 1, within: vec![], for_ai }, written: Mutex::new(vec![]), yes: false.into() };
+        for m in ["flow", "bricks"] {
+            let c = cli(m, true); assert!(c.may().is_err()); c.yes.store(true, std::sync::atomic::Ordering::SeqCst); assert!(c.may().is_ok());
+            assert!(cli(m, false).may().is_ok());
+        }
+        assert!(cli("run", true).may().is_ok());
+        assert!(ai_name_ok("x.pdf") && !ai_name_ok("x.html") && !ai_name_ok("CLAUDE.md") && !ai_name_ok("x.ps1"));
+    }
+    #[test]
+    fn a_brickflow_for_an_ai_app_is_kept_to_its_folders() {
+        let dir = std::env::temp_dir().join(format!("pdfbrick-ai-flow-{}", crate::runs::new_name())); std::fs::create_dir_all(dir.join("In")).unwrap(); std::fs::write(dir.join("f.brickflow"), "{}").unwrap();
+        let s = |p: &str| dir.join(p).to_string_lossy().into_owned();
+        match parse(&args(&["pdfbrick", "run", &s("f.brickflow"), &s("In"), &format!("--within={}", dir.display()), "--for-ai", "--json"])) { Parsed::Run(j) => assert!(j.for_ai && j.within == vec![std::fs::canonicalize(&dir).unwrap()] && j.flags == vec!["--json"]), _ => panic!("not a run") }
+        let _ = std::fs::remove_dir_all(dir);
+    }
     /// H4-2: a run kept to folders (--within, as pdfbrick mcp --folder starts it) checks the file it opens, so a folder
     /// swapped for a link to another place after the server's check is not followed.
     #[test]

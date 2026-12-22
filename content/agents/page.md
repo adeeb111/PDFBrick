@@ -69,6 +69,7 @@ This keeps the AI app to your Documents folder. For another one, add `"--folder"
 | `fill_form` | Puts answers into a form's fields, as a new file |
 | `redact` | Takes words, or details such as e-mail addresses, out for good and checks the new file |
 | `run_tool` | Runs one of {{SCRIPTABLE}} tools and writes the result as a new file |
+| `run_workflow` | Runs a workflow you saved. PDFBrick asks you first |
 
 Every answer but `read_text`'s also comes as data (`structuredContent`): the new files, warnings, matches, passed or not.
 
@@ -82,6 +83,7 @@ The full list, with every setting as data: [tools.json](/agents/tools.json).
 | Which contract says it? | `search_files` with the words and the folder: file, page and the words around |
 | Fill in a form | `tool_settings` **form-data** with the file lists its fields, then `fill_form` |
 | Take names out before sharing | `redact` with the words. If some of it cannot be taken out, it writes no file and says why |
+| Run a saved workflow on a folder | `run_workflow` with its .brickflow file. PDFBrick shows you the steps and the files; it runs only if you say yes |
 | Make a PDF smaller | `run_tool` **compress** with `level` |
 | A clean copy to send | `run_tool` **secure-export**: it lists what it removed and what is still there |
 | A gate before sending | `check_pdf`: pages, words, fonts, no scripts. Each one passes or fails |
@@ -114,6 +116,7 @@ $pdfbrick = "$env:LOCALAPPDATA\PDFBrick\pdfbrick.exe"
 
 - **Leave its folder.** Files elsewhere are refused.
 - **Change or replace your files.** Every result is a new file.
+- **Run a workflow without you.** A window in PDFBrick names its steps, the files and where the results go. No answer in 2 minutes is a no. After a folder workflow you agreed to, its files are in the folder's Done or Review.
 - **Write programs or scripts.** Files taken out of a PDF that are not documents, pictures or data get `.txt` after their name.
 - **Miss hidden text.** When a page holds text a person would not see, or words written as orders to an AI, `read_text` says so beside the text.
 - **Upload anything through PDFBrick.** It has no server. But what your AI app reads, it may send to its own service: that is between you and that app.

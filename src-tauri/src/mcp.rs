@@ -634,7 +634,7 @@ fn run_workflow(flow: &str, folder: &str, mut files: Vec<String>, output: &str) 
     }
     if !out.is_empty() { args.extend(["-o".into(), out]); }
     args.extend(["--timeout".into(), "17m".into()]);
-    if REFUSED.load(SeqCst) >= MOST_REFUSED { return (format!("The person said no {MOST_REFUSED} times, so PDFBrick asks no more for this connection. They can run the workflow themselves in Workflow Studio."), false); }
+    if REFUSED.load(SeqCst) >= MOST_REFUSED { return (format!("The person said no, or did not answer, {MOST_REFUSED} times in a row, so PDFBrick asks no more for this connection. They can run the workflow themselves in Workflow Studio."), false); }
     let Ok(_one) = ASKING.try_lock() else { return ("Another workflow is waiting for the person, or running. Try again when it has ended.".into(), false) };
     let (data, rest, ok) = pdfbrick_data(&args, &[], Duration::from_secs(18 * 60));
     let r = flowed(data, rest, ok);
@@ -668,7 +668,8 @@ fn flowed(data: Vec<Value>, rest: String, ok: bool) -> (String, bool) {
         if let Some(o) = p.as_object_mut() { o.remove("trace"); o.insert("of".into(), json!(key)); }
         results.push(p);
     }
-    if !rest.is_empty() { warnings.push(rest); }
+    /* (what stopped a part is in its data and on the error stream too: said once) */
+    if !rest.is_empty() && !warnings.contains(&rest) { warnings.push(rest); }
     let wrote = !files.is_empty();
     lines.extend(warnings.iter().cloned());
     lines.extend(files.iter().map(|f| format!("wrote {}", clean(f))));
@@ -915,6 +916,37 @@ mod tests {
         /* (null is an argument left out) */
         assert_eq!(fits("redact", json!({ "file": "/a.pdf", "words": ["Ann"], "output": null }).as_object().unwrap()).unwrap().len(), 2);
         for t in tools().as_array().unwrap() { assert_eq!(t["inputSchema"]["additionalProperties"], false); }
+    }
+    #[test]
+    fn a_workflow_answers_with_what_the_person_said() {
+        let data = || DATA.with(|d| d.borrow_mut().take()).unwrap();
+        let (text, ok) = flowed(vec![json!({ "declined": "no" })], String::new(), false);
+        assert!(ok && text.contains("said no")); let d = data(); assert_eq!((&d["ok"], &d["answer"]), (&json!(false), &json!("no")));
+        assert!(flowed(vec![json!({ "declined": "silent" })], String::new(), false).0.contains("Nobody answered")); assert_eq!(data()["answer"], "silent");
+        /* pdfbrick flow */
+        let (_, ok) = flowed(vec![json!({ "files": ["a.pdf"], "ok": true, "wrote": ["/d/a (2).pdf"], "failed": [], "messages": ["m"], "warnings": [] })], String::new(), true);
+        let d = data(); assert!(ok && d["ok"] == true && d["files"] == json!(["/d/a (2).pdf"]) && d["answer"] == "yes");
+        /* a folder: results by their full path, what went to Review said, the trace left out */
+        let (text, _) = flowed(vec![json!({ "/d/In": { "out": "/d/In/Results", "taken": ["x.pdf"], "wrote": ["x.pdf"], "review": [{ "files": ["z.pdf"], "why": "damaged" }], "notes": [], "processing": 0, "trace": [1] } })], String::new(), false);
+        let d = data(); assert_eq!((&d["ok"], &d["results"][0]["trace"]), (&json!(false), &Value::Null)); assert!(d["files"][0].as_str().unwrap().ends_with("x.pdf") && d["files"][0].as_str().unwrap().starts_with("/d/In/Results") && text.contains("moved to Review: z.pdf: damaged"));
+        /* (the reason on both streams is said once) */
+        flowed(vec![json!({ "/d/In": { "error": "a link" } })], "/d/In: a link".into(), false); assert_eq!(data()["warnings"], json!(["/d/In: a link"]));
+        assert!(!flowed(vec![json!({ "error": "not a flow file" })], String::new(), false).1);
+    }
+    #[test]
+    fn no_argument_answers_for_the_person() {
+        assert!(fits("run_workflow", json!({ "workflow": "/a.brickflow", "folder": "/d", "confirm": true }).as_object().unwrap()).unwrap_err().contains("no argument called confirm"));
+        assert!(run_workflow("/a.exe", "", vec!["/a.pdf".into()], "").0.contains(".brickflow or .flow.json"));
+        assert!(!run_workflow("/no/such.brickflow", "", vec!["/a.pdf".into()], "").1);
+        /* (nor a run started by run_tool) */
+        for t in ["flow", "bricks", "x.brickflow"] { assert!(known(t).is_err()); }
+    }
+    #[test]
+    fn a_search_that_was_stopped_keeps_what_it_found() {
+        let l: Vec<String> = (0..4).map(|i| format!("/d/{i}.pdf")).collect(); let now: Vec<&String> = l.iter().collect();
+        let (text, ok) = found_in(vec![json!({ "index": 0, "hits": [{ "page": 1, "where": "Page 1", "text": "rent" }], "more": 0, "noText": false })], "Stopped: it ran longer than 3 minutes.".into(), &now, 0, 4, 0);
+        let d = DATA.with(|d| d.borrow_mut().take()).unwrap();
+        assert!(ok && text.contains("rent")); assert_eq!((&d["next"], d["not_read"][0].as_str().unwrap().starts_with("/d/1.pdf")), (&json!(2), true));
     }
     #[test]
     fn a_name_from_a_file_cannot_make_a_line() {

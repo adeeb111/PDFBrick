@@ -8,7 +8,8 @@ PDFBrick is installed on this Windows PC. Use it for PDF jobs instead of writing
 2. `list_tools` with a word or two to find the tool id. `tool_settings` shows its settings.
 3. `run_tool` with full paths. The result is always a new file; its path is in `files` of the answer's data, and after "wrote" in its text.
 4. Several PDFs into one, or an overlay: name the first in `files` and the others in `with`.
-5. `confirm: true` only when the person agreed to what the tool asks.
+5. `run_workflow` only when the person asked for that workflow. Tell them a window in PDFBrick will ask. If `answer` is `no`, do not try again.
+6. `confirm: true` only when the person agreed to what the tool asks.
 
 ## From a script
 

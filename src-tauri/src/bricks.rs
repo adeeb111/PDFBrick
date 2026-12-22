@@ -232,6 +232,20 @@ pub(crate) fn fits(len: usize) -> Result<(), String> {
 mod tests {
     use super::*;
     #[test]
+    fn an_ai_apps_run_stays_in_its_folders_and_names() {
+        let base = std::env::temp_dir().join(format!("pdfbrick-bricks-ai-{}", crate::runs::new_name())); for d in ["Docs/In", "Else"] { std::fs::create_dir_all(base.join(d)).unwrap(); }
+        std::fs::write(base.join("Docs/In/a.pdf"), "x").unwrap(); std::fs::write(base.join("Else/b.pdf"), "x").unwrap();
+        let within = vec![base.join("Docs").canonicalize().unwrap()];
+        let at = |d: &str, f: &str| inside(&[Root { path: base.join(d), only_here: false, within: within.clone() }], &base.join(d).join(f).to_string_lossy());
+        assert!(at("Docs/In", "a.pdf").is_ok() && at("Else", "b.pdf").is_err());
+        #[cfg(unix)] { std::fs::remove_dir_all(base.join("Docs/In")).unwrap(); std::os::unix::fs::symlink(base.join("Else"), base.join("Docs/In")).unwrap(); assert!(at("Docs/In", "b.pdf").is_err(), "a folder swapped for a link"); }
+        let run = base.join("Docs/.pdfbrick-run/1/0");
+        assert!(result_name(&run, &base.join("Docs/x.pdf")).is_ok() && result_name(&run, &base.join("Docs/x.bat")).is_err() && result_name(&run, &base.join("Docs/CLAUDE.md")).is_err());
+        /* (an original keeps its own name when it moves) */
+        assert!(result_name(&base.join("Docs/In/Processing/1/x.bat"), &base.join("Docs/In/Review/x.bat")).is_ok());
+        let _ = std::fs::remove_dir_all(base);
+    }
+    #[test]
     fn every_written_result_is_at_most_2_gb() {
         assert!(fits(MAX_BYTES as usize).is_ok());
         assert!(fits(MAX_BYTES as usize + 1).is_err());
