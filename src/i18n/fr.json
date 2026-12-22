@@ -10721,5 +10721,8 @@
   "The line has many points: one value is read above each name under it.": "La courbe a beaucoup de points : une valeur est lue au-dessus de chaque nom.",
   "{name} is in an older Office format (.doc, .xls or .ppt), which AI apps may not have opened. Open it in PDFBrick yourself, or save it as .docx, .xlsx or .pptx first.": "{name} est dans un ancien format Office (.doc, .xls ou .ppt), que les applications d’IA ne peuvent pas faire ouvrir. Ouvrez-le vous-même dans PDFBrick, ou enregistrez-le d’abord en .docx, .xlsx ou .pptx.",
   "Pick the {n} shown": "Choisir les {n} affichés",
-  "No other version found.": "Aucune autre version trouvée."
+  "No other version found.": "Aucune autre version trouvée.",
+  "{name} was put back to an earlier version": "{name} a été remis à une version antérieure",
+  "Overwrite the version put back": "Écraser la version remise",
+  "You put back an earlier version from History while this file was open here. Saving now would replace it with yours.": "Vous avez remis une version antérieure depuis l'historique alors que ce fichier était ouvert ici. Enregistrer maintenant la remplacerait par la vôtre."
 }

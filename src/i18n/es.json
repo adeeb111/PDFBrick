@@ -10721,5 +10721,8 @@
   "The line has many points: one value is read above each name under it.": "La línea tiene muchos puntos: se lee un valor sobre cada nombre que hay debajo.",
   "{name} is in an older Office format (.doc, .xls or .ppt), which AI apps may not have opened. Open it in PDFBrick yourself, or save it as .docx, .xlsx or .pptx first.": "{name} está en un formato antiguo de Office (.doc, .xls o .ppt), que las aplicaciones de IA no pueden hacer abrir. Ábrelo tú en PDFBrick o guárdalo antes como .docx, .xlsx o .pptx.",
   "Pick the {n} shown": "Elegir los {n} mostrados",
-  "No other version found.": "No se encontró otra versión."
+  "No other version found.": "No se encontró otra versión.",
+  "{name} was put back to an earlier version": "{name} se restauró a una versión anterior",
+  "Overwrite the version put back": "Sobrescribir la versión restaurada",
+  "You put back an earlier version from History while this file was open here. Saving now would replace it with yours.": "Restauraste una versión anterior desde el Historial mientras este archivo estaba abierto aquí. Guardar ahora la reemplazaría por la tuya."
 }

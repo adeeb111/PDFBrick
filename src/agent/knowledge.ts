@@ -3,6 +3,7 @@
 // means..."), who is whose ("Polonius, father of Ophelia"), the names that come up across your files and which go
 // together, and, from your books, lines worth keeping, by theme. No model: patterns a document plainly states, counted
 // and linked. Every answer points to the file and the place it came from. Nothing leaves this computer.
+import { pathKey } from '../core/paths';
 import type { Doc } from './find';
 import { kvGet, kvSet, kvDel } from './askdb';
 
@@ -215,7 +216,7 @@ function withoutFiles(k: Know, isIt: (path: string) => boolean): Know {
 /** Forgets what was learned from one file (after it is redacted): learned again from it as it is next time. Throws when
  *  the notes on this computer could not be written (forgotten for this session only), so that is said. */
 export async function forgetFileKnow(path: string) {
-  const k = await loadKnow(), isIt = (p: string) => p.replace(/\\/g, '/').toLowerCase() === path.replace(/\\/g, '/').toLowerCase();
+  const k = await loadKnow(), isIt = (p: string) => pathKey(p) === pathKey(path);
   if (!k) return;
   kept = withoutFiles(k, isIt);
   if (!(await kvSet(KEY, kept, 500_000))) throw new Error('not kept');

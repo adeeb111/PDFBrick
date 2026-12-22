@@ -10090,5 +10090,8 @@
   "The line has many points: one value is read above each name under it.": "রেখাটিতে অনেক বিন্দু আছে: নিচের প্রতিটি নামের ওপরে একটি করে মান পড়া হয়েছে।",
   "{name} is in an older Office format (.doc, .xls or .ppt), which AI apps may not have opened. Open it in PDFBrick yourself, or save it as .docx, .xlsx or .pptx first.": "{name} পুরোনো Office ফরম্যাটে (.doc, .xls বা .ppt) আছে, যা AI অ্যাপ খুলতে বলতে পারে না। PDFBrick-এ নিজে খুলুন, অথবা আগে .docx, .xlsx বা .pptx হিসেবে সংরক্ষণ করুন।",
   "Pick the {n} shown": "দেখানো {n}টি বাছুন",
-  "No other version found.": "অন্য কোনো সংস্করণ পাওয়া যায়নি।"
+  "No other version found.": "অন্য কোনো সংস্করণ পাওয়া যায়নি।",
+  "{name} was put back to an earlier version": "{name} আগের একটি সংস্করণে ফেরানো হয়েছে",
+  "Overwrite the version put back": "ফেরানো সংস্করণের ওপরে লিখুন",
+  "You put back an earlier version from History while this file was open here. Saving now would replace it with yours.": "এই ফাইলটি এখানে খোলা থাকা অবস্থায় আপনি ইতিহাস থেকে আগের একটি সংস্করণ ফিরিয়েছেন। এখন সেভ করলে সেটির জায়গায় আপনারটি বসবে।"
 }

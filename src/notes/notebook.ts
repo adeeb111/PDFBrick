@@ -2,6 +2,7 @@
 // lists, checklists, tables, pictures) with ink drawn over it and files kept with it. Everything is kept on this
 // computer as it is typed (store.ts), and moves as one .bricknote file. A page can go on to Write, and a file kept on
 // a page opens in PDFBrick to edit.
+import { plainPath } from '../core/paths';
 import { esc, toast, pickWith } from '../app/dom';
 import { backCrumb } from '../app/nav';
 import { icons as I } from '../ui/icons';
@@ -392,7 +393,7 @@ async function fileMenu(b: HTMLElement) {
     const bytes = await be!.file(f.id);
     if (k !== 'remove' && !bytes) { toast(t('{name} is no longer in the notebook.', { name: f.name }), 'bad'); return; }
     if (k === 'open') { close(); await (await import('../app/actions')).openFiles([{ name: f.name, bytes: bytes! }]); return; }
-    if (k === 'copy') { const where = await (await import('../app/native')).keepFile(f.name, bytes!, 'application/octet-stream'); if (where) toast(where === 'download' ? t('Saved to your downloads.') : t('Saved to {path}.', { path: where })); return; }
+    if (k === 'copy') { const where = await (await import('../app/native')).keepFile(f.name, bytes!, 'application/octet-stream'); if (where) toast(where === 'download' ? t('Saved to your downloads.') : t('Saved to {path}.', { path: plainPath(where) })); return; }
     const { ask } = await import('../app/form');
     if (!(await ask(t('Remove {name} from this page? It goes from the notebook too.', { name: f.name }), t('Remove')))) return;
     page.files = page.files!.filter(x => x !== f); if (!page.files.length) delete page.files;
@@ -427,7 +428,7 @@ async function bookAction(k: string) {
     const bytes = await packNotebook(nb, id => be!.file(id));
     const safe = nb.name.replace(/[\\/:*?"<>|\u0000-\u001f]/g, '_').trim() || 'Notebook';
     const where = await (await import('../app/native')).keepFile(`${safe}.bricknote`, bytes, 'application/zip');
-    if (where) toast(where === 'download' ? t('Saved to your downloads.') : t('Saved to {path}.', { path: where }));
+    if (where) toast(where === 'download' ? t('Saved to your downloads.') : t('Saved to {path}.', { path: plainPath(where) }));
     return;
   }
   if (k === 'md' || k === 'enex') {
@@ -435,7 +436,7 @@ async function bookAction(k: string) {
     const bytes = k === 'md' ? await X.exportMarkdown(nb, id => be!.file(id)) : await X.exportEnex(nb, id => be!.file(id));
     const safe = nb.name.replace(/[\\/:*?"<>|\u0000-\u001f]/g, '_').trim() || 'Notebook';
     const where = await (await import('../app/native')).keepFile(`${safe}.${k === 'md' ? 'zip' : 'enex'}`, bytes, k === 'md' ? 'application/zip' : 'application/xml');
-    if (where) toast(where === 'download' ? t('Saved to your downloads.') : t('Saved to {path}.', { path: where }));
+    if (where) toast(where === 'download' ? t('Saved to your downloads.') : t('Saved to {path}.', { path: plainPath(where) }));
     return;
   }
   if (k === 'import') { await importFromApps(); return; }

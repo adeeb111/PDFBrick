@@ -4,13 +4,13 @@
 // does not let it go. It is let go when the version with the words taken out is saved over that file (checked against
 // the document's undo history: Undo past the change, then Save, keeps it held), or when the file is closed without
 // that: the file on disk is then the original, as chosen.
+import { pathKey } from '../core/paths';
 import { controller } from '../app/state';
 import type { Revision } from '../core/controller';
 import { t } from '../i18n/i18n';
 
 const KEY = 'pdfbrick.redact.held';
-/* (one spelling: the index can hold a path with Windows' long-path start, a Save as dialog gives it without) */
-const norm = (p: string) => p.replace(/\\/g, '/').replace(/^\/\/\?\/(UNC\/)?/i, (_m, unc?: string) => (unc ? '//' : '')).toLowerCase();
+const norm = pathKey;
 let held: Set<string> | null = null;
 const paths = () => {
   if (!held) { held = new Set(); try { const v: unknown = JSON.parse(localStorage.getItem(KEY) || '[]'); if (Array.isArray(v)) for (const p of v) if (typeof p === 'string') held.add(norm(p)); } catch { /* none kept */ } }
@@ -34,7 +34,8 @@ const past = new Map<string, { path: string; revs: { id: number; was: boolean }[
  *  after found something. */
 const mindbotForgets = async (path: string, o: { saved: boolean; words?: string[] }): Promise<boolean> => {
   try {
-    const r = await (await import('../mindbot/client')).forgetRedacted(path, o) as { error?: string; left?: string[]; named?: string[]; forgot?: { failed?: unknown[] } } | null | undefined;
+    const F = await import('../search/folders'), file = await F.asIndexed(path).catch(() => path);
+    const r = await (await import('../mindbot/client')).forgetRedacted(file, o) as { error?: string; left?: string[]; named?: string[]; forgot?: { failed?: unknown[] } } | null | undefined;
     return !r || !(r.error !== undefined || r.left?.length || r.named?.length || r.forgot?.failed?.length);
   } catch { return false; }
 };
@@ -69,8 +70,15 @@ function free(path: string, saving: boolean) {
   paths().delete(norm(path)); keep();
   /* (let go without the version without the words saved: the file on disk is the original, by choice, and MindBot may
      read it again as the index does; after a save, forgetRedacted does this once nothing of the old version is left) */
-  if (!saving) void import('../mindbot/client').then(m => m.relearnFile(path)).catch(() => undefined);
+  /* (it left the index when it was held: read again now, or it is missing from Your files until the next look) */
+  const leaves = going;
+  void import('../search/folders').then(async F => {
+    if (!saving) void F.asIndexed(path).then(async p => (await import('../mindbot/client')).relearnFile(p)).catch(() => undefined);
+    if (!leaves) await F.readAgain(path);
+  }).catch(() => undefined);
 }
+/* set while PDFBrick closes: there is no time to read them, so the folders are looked at when Your files opens next */
+let going = false;
 /* set while savedTo lets a hold go: MindBot reads the file again only after its check (forgetRedacted) */
 let saving = false;
 
@@ -138,4 +146,10 @@ export function closed(docId: string, file?: string) {
 }
 
 /** PDFBrick closing with its files let go (saved, or Don't save): each open document's hold goes with it. */
-export function leaving() { for (const [docId, o] of [...owners]) letGo(docId, o.path); for (const id of [...past.keys()]) forgetPast(id); }
+export function leaving() {
+  if (!owners.size && !past.size) return;
+  going = true;
+  try { localStorage.removeItem('pdfbrick.index.updated'); } catch { /* looked at when it is due */ }
+  for (const [docId, o] of [...owners]) letGo(docId, o.path); for (const id of [...past.keys()]) forgetPast(id);
+  going = false;
+}

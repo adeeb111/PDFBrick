@@ -9439,5 +9439,8 @@
   "The line has many points: one value is read above each name under it.": "该线有很多点：在下方每个名称的位置各读取一个值。",
   "{name} is in an older Office format (.doc, .xls or .ppt), which AI apps may not have opened. Open it in PDFBrick yourself, or save it as .docx, .xlsx or .pptx first.": "{name} 是旧版 Office 格式（.doc、.xls 或 .ppt），AI 应用不能要求打开它。请自己在 PDFBrick 中打开，或先另存为 .docx、.xlsx 或 .pptx。",
   "Pick the {n} shown": "选择显示的 {n} 个",
-  "No other version found.": "未找到其他版本。"
+  "No other version found.": "未找到其他版本。",
+  "{name} was put back to an earlier version": "{name} 已恢复到较早的版本",
+  "Overwrite the version put back": "覆盖已恢复的版本",
+  "You put back an earlier version from History while this file was open here. Saving now would replace it with yours.": "此文件在这里打开时，您从历史记录中恢复了较早的版本。现在保存会用您的版本替换它。"
 }

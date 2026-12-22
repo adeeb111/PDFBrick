@@ -1,3 +1,4 @@
+import { plainPath } from '../core/paths';
 import { fieldsText, liveInHtml, readFields } from './live-text';
 import { ROLES, type Fields, type Kind } from '../viz/data';
 import { ask } from '../app/form';
@@ -474,7 +475,7 @@ export async function saveProject() {
     return;
   }
   if (at && !passed()) newest = { p: b.p, order, at };
-  if (at) await savedNote(b, at === true ? t('Project saved') : t('Project saved to {path}', { path: at }));
+  if (at) await savedNote(b, at === true ? t('Project saved') : t('Project saved to {path}', { path: plainPath(at) }));
 }
 
 /** The cover title as a picture drawn with this computer's fonts (any script, emoji), wrapped to the page width. */
@@ -517,7 +518,7 @@ export async function saveProjectPdf() {
   finally { pg.done(); }
   const at = await writeOut(`${b.name}.pdf`, made, 'pdf');
   if (typeof at === 'string') (await import('../secure/redact-hold')).copiedTo(at);
-  if (at) await savedNote(b, at === true ? t('Project saved inside a PDF') : t('Project saved inside a PDF at {path}', { path: at }));
+  if (at) await savedNote(b, at === true ? t('Project saved inside a PDF') : t('Project saved inside a PDF at {path}', { path: plainPath(at) }));
 }
 
 export { carriesProject, projectInPdf } from './manifest';

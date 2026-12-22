@@ -6,7 +6,7 @@ import './fake-idb';
 // Run in tests/ with Vitest. Tests run in order so the first refresh starts cold.
 const mock = vi.hoisted(() => ({
   folder: 'E:\\QA', path: 'E:\\QA\\sample.pdf', modified: 1, raw: 'orchidmarker',
-  read: async () => {}, fail: false, active: '', cloud:false, pair:false, calls: [] as string[]
+  read: async () => {}, fail: false, active: '', cloud:false, pair:false, gone:false, calls: [] as string[]
 }));
 vi.stubGlobal('localStorage', { getItem: (k:string) => mock.cloud && k==="pdfbrick.files.cloud" ? "1" : null, setItem: () => {}, removeItem: () => {} });
 vi.mock('../src/app/state', () => ({ state: {}, renderer: {}, refresh: () => {}, controller: {get:()=>({savedRevisionId:1,revisions:[{id:1}]})} }));
@@ -22,6 +22,7 @@ vi.mock('@tauri-apps/api/core',()=>({invoke:async(cmd:string,a:any)=>{
  if(cmd==='search_folders')return [mock.folder];
  if(cmd==='list_search_files' && mock.cloud)return [1,2,3].map(i=>({path:mock.folder+'\\cloud'+i+'.pdf',size:50,modified:4-i,cloud:true})); if(cmd==='list_search_files')return [...(mock.pair?[{path:mock.folder+'\\first.pdf',size:10,modified:9}]:[]),{path:mock.path,size:50,modified:mock.modified}];
  if(cmd==='trash_search_file'||cmd==='remove_search_folder')return;
+ if(cmd==='look_search_file')return mock.gone?null:{folder:mock.folder,file:{path:mock.path,size:10+mock.modified,modified:mock.modified}};
  if(cmd==='read_search_file'){
    mock.calls.push(a.path);
    if(mock.fail)throw Error('locked');
@@ -51,6 +52,26 @@ it('03 A read started before redaction must not restore removed terms after Save
  H.hold('doc',mock.path,{id:1} as any);await F.forgetIndexedFile(mock.path);
  expect(await S.unitsOf(mock.path)).toEqual([]);mock.raw='clean';mock.modified++;
  H.savedTo('doc',mock.path);expect(H.isHeld(mock.path)).toBe(false);g.resume();await run;
+ expect(await hits()).toEqual([]);
+});
+it('03b After Save the file is back at once with only its new words, whichever reading ends last',async()=>{
+ await F.refreshIndex();
+ /* (Windows: a dialog writes the path without the long-path start the index has) */
+ const g=barrier();mock.read=g.pause;const old=F.readAgain(mock.path);await g.entered;mock.read=async()=>{};
+ H.hold('doc2',mock.path.toLowerCase(),{id:1} as any);await F.forgetIndexedFile(mock.path.toLowerCase());
+ expect(await F.indexed()).toEqual([]);mock.raw='clean words';mock.modified++;
+ H.savedTo('doc2',mock.path);
+ await vi.waitFor(async()=>expect((await F.indexed()).map(e=>e.path)).toEqual([mock.path]));
+ await vi.waitFor(async()=>expect((await S.unitsOf(mock.path)).map(u=>u.text).join()).toContain('clean words'));
+ g.resume();await old;
+ expect(await hits()).toEqual([]);expect((await S.unitsOf(mock.path)).map(u=>u.text).join()).toBe('clean words');
+});
+it('03c Closed without saving: the original is back; one that cannot be read is listed by its name',async()=>{
+ await F.refreshIndex();
+ H.hold('doc3',mock.path,{id:1} as any);await F.forgetIndexedFile(mock.path);H.closed('doc3',mock.path);
+ await vi.waitFor(async()=>expect(await hits()).toEqual([mock.path]));
+ mock.fail=true;H.hold('doc3',mock.path,{id:1} as any);await F.forgetIndexedFile(mock.path);H.closed('doc3',mock.path);
+ await vi.waitFor(async()=>expect((await F.indexed()).map(e=>e.unread)).toEqual([true]));
  expect(await hits()).toEqual([]);
 });
 it('04 Changed file that cannot be read must not silently report stale content as current',async()=>{

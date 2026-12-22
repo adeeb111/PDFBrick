@@ -12644,5 +12644,8 @@
   "The line has many points: one value is read above each name under it.": "للخط نقاط كثيرة: تُقرأ قيمة واحدة فوق كل اسم تحته.",
   "{name} is in an older Office format (.doc, .xls or .ppt), which AI apps may not have opened. Open it in PDFBrick yourself, or save it as .docx, .xlsx or .pptx first.": "{name} بتنسيق Office قديم (.doc أو .xls أو .ppt) لا يُسمح لتطبيقات الذكاء الاصطناعي بطلب فتحه. افتحه بنفسك في PDFBrick أو احفظه أولًا بصيغة .docx أو .xlsx أو .pptx.",
   "Pick the {n} shown": "اختيار المعروض ({n})",
-  "No other version found.": "لم يُعثر على إصدار آخر."
+  "No other version found.": "لم يُعثر على إصدار آخر.",
+  "{name} was put back to an earlier version": "أُعيد {name} إلى إصدار سابق",
+  "Overwrite the version put back": "الكتابة فوق الإصدار المُعاد",
+  "You put back an earlier version from History while this file was open here. Saving now would replace it with yours.": "أعدت إصدارًا سابقًا من السجل بينما كان هذا الملف مفتوحًا هنا. الحفظ الآن يستبدله بإصدارك."
 }

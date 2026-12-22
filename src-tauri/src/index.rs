@@ -398,6 +398,13 @@ impl Keep {
     fn into_vec(self) -> Vec<Found> { self.0.into_vec().into_iter().map(|k| k.1).collect() }
 }
 
+/// Hidden in Windows (desktop.ini, a program's own files), as a leading dot hides a file elsewhere. A file kept in the
+/// cloud is not: it has other marks.
+#[cfg(windows)]
+pub(crate) fn hidden(m: &std::fs::Metadata) -> bool { use std::os::windows::fs::MetadataExt; m.file_attributes() & 0x2 != 0 }
+#[cfg(not(windows))]
+pub(crate) fn hidden(_m: &std::fs::Metadata) -> bool { false }
+
 fn walk(dir: &Path, depth: usize, out: &mut Keep, until: std::time::Instant) {
     if depth > MAX_DEPTH || std::time::Instant::now() > until {
         return;
@@ -413,19 +420,35 @@ fn walk(dir: &Path, depth: usize, out: &mut Keep, until: std::time::Instant) {
         if ft.is_dir() {
             if skipped_dir(&name.to_string_lossy()) { continue; }
             /* a folder kept only in the cloud is not opened: its listing would be fetched from the cloud */
-            if e.metadata().is_ok_and(|m| in_cloud(&m)) { continue; }
+            if e.metadata().is_ok_and(|m| in_cloud(&m) || hidden(&m)) { continue; }
             // a file in Workflow Studio's Processing\run-… is on its way to Done or Review: found there, not twice
             if name.to_string_lossy().starts_with("run-") && dir.file_name().is_some_and(|d| d == "Processing") { continue; }
             walk(&p, depth + 1, out, until);
         } else if ft.is_file() && ext_ok(&p) {
             if let Ok(m) = e.metadata() {
-                if m.len() <= MAX_BYTES {
-                    let modified = m.modified().ok().and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok()).map(|d| d.as_millis() as u64).unwrap_or(0);
-                    out.push(Found { path: p.to_string_lossy().to_string(), size: m.len(), modified, cloud: in_cloud(&m) });
-                }
+                if m.len() <= MAX_BYTES && !hidden(&m) { out.push(found(&p, &m)); }
             }
         }
     }
+}
+fn found(p: &Path, m: &std::fs::Metadata) -> Found {
+    let modified = m.modified().ok().and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok()).map(|d| d.as_millis() as u64).unwrap_or(0);
+    Found { path: p.to_string_lossy().to_string(), size: m.len(), modified, cloud: in_cloud(m) }
+}
+/// One file as `list_search_files` lists it, with its folder: read again at once after words were taken out of it. None
+/// when it is not in an added folder (or not one the index lists).
+#[derive(serde::Serialize)]
+pub struct Placed { folder: String, file: Found }
+#[tauri::command]
+pub async fn look_search_file(app: AppHandle, path: String) -> Result<Option<Placed>, String> {
+    crate::files::off_thread(move || Ok(allowed(&app, Path::new(&path)).and_then(|real| placed(&roots(&app), &real)))).await
+}
+fn placed(roots: &[PathBuf], real: &Path) -> Option<Placed> {
+    let m = std::fs::symlink_metadata(real).ok().filter(|m| m.is_file() && m.len() <= MAX_BYTES && !hidden(m) && ext_ok(real))?;
+    let folder = roots.iter().find(|r| r.canonicalize().is_ok_and(|r| real.starts_with(r)))?;
+    let mut file = found(real, &m);
+    if remote_drive(real) { file.cloud = true; }
+    Some(Placed { folder: folder.to_string_lossy().to_string(), file })
 }
 /// The files of one folder the index keeps (walk, then the best MAX_FILES).
 fn list(root: &Path, until: std::time::Instant) -> Vec<Found> {
@@ -519,6 +542,34 @@ pub async fn read_search_file(app: AppHandle, path: String, cloud: Option<bool>,
 mod tests {
     use super::*;
 
+    #[cfg(windows)]
+    #[test]
+    fn hidden_files_and_folders_are_not_listed() {
+        let d = std::env::temp_dir().join(format!("pb-hidden-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        for x in ["Seen", "Hid"] { std::fs::create_dir_all(d.join(x)).unwrap(); std::fs::write(d.join(x).join("in.pdf"), b"x").unwrap(); }
+        for x in ["a.pdf", "desktop.ini", "h.pdf"] { std::fs::write(d.join(x), b"x").unwrap(); }
+        for (x, marks) in [("desktop.ini", "+s"), ("h.pdf", "-s"), ("Hid", "-s"), ("Seen", "+r")] {
+            let hide = if x == "Seen" { "-h" } else { "+h" };
+            assert!(std::process::Command::new("attrib").args([marks, hide]).arg(d.join(x)).status().unwrap().success());
+        }
+        let mut got: Vec<String> = list(&d, std::time::Instant::now() + std::time::Duration::from_secs(20)).into_iter().map(|f| f.path).collect();
+        got.sort();
+        assert_eq!(got, [d.join("Seen").join("in.pdf"), d.join("a.pdf")].map(|p| p.to_string_lossy().to_string()));
+        assert!(placed(&[d.clone()], &d.canonicalize().unwrap().join("h.pdf")).is_none());
+        let _ = std::fs::remove_dir_all(&d);
+    }
+    #[test]
+    fn one_file_is_looked_up_as_the_list_has_it() {
+        let d = std::env::temp_dir().join(format!("pb-placed-{}", std::process::id()));
+        std::fs::create_dir_all(d.join("sub")).unwrap();
+        std::fs::write(d.join("sub").join("a.pdf"), b"%PDF").unwrap();
+        let real = d.canonicalize().unwrap();
+        let (one, all) = (placed(&[d.clone()], &real.join("sub").join("a.pdf")).unwrap(), list(&real, std::time::Instant::now() + std::time::Duration::from_secs(20)));
+        assert_eq!((one.folder, one.file.path, one.file.size, one.file.modified), (d.to_string_lossy().to_string(), all[0].path.clone(), all[0].size, all[0].modified));
+        assert!(placed(&[d.join("sub")], &real.join("b.pdf")).is_none());
+        let _ = std::fs::remove_dir_all(&d);
+    }
     #[cfg(windows)]
     #[test]
     fn only_the_pcs_own_drives_have_a_bin() {

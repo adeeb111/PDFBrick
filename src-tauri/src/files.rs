@@ -1356,10 +1356,11 @@ pub async fn save_to(request: Request<'_>) -> Result<String, String> {
         if let Some(word) = previous { keep_previous(&target, &word)?; }
         /* the version on disk is kept in PDFBrick's own folder first, so this save can be taken back (kept.rs) */
         /* (words were taken out of it: no copy with them in it is made, and the earlier ones go) */
+        crate::kept::follow(&target);
         if !clearing { crate::kept::keep(&target); }
         let known = seen.or_else(|| was.map(|w| token(Some(w)))).filter(|_| !force).map(|t| Known::of(&target, t));
         write_over(&target, &bytes, known.as_ref())?;
-        if clearing { crate::kept::forget(&target); }
+        if clearing { crate::kept::forget(&target); } else { crate::kept::saved(&target); }
         Ok(token(written(&target, &bytes)))
     }).await
 }
@@ -1474,7 +1475,10 @@ pub(crate) fn with_ending(mut path: PathBuf, ext: &str) -> Result<PathBuf, Strin
 async fn write_chosen(app: &tauri::AppHandle, path: PathBuf, ext: String, bytes: Vec<u8>, ticket: Option<String>) -> Result<String, String> {
     let path = off_thread(move || {
         let _lock = SaveLock::take(&path)?;
+        /* (written over a file renamed outside PDFBrick: its copies are found by what it holds until now) */
+        crate::kept::follow(&path);
         write_atomic(&path, &bytes)?;
+        crate::kept::saved(&path);
         if SAVES_IN_PLACE.contains(&ext.as_str()) { keep_ticket(ticket, written(&path, &bytes)); }
         Ok(path)
     }).await?;
