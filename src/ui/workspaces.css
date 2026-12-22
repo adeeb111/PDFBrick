@@ -1483,7 +1483,7 @@ html[data-reading] .viewer { gap: 28px; padding: 24px 0 72px; }
 .printdlg .pcount { min-width: 120px; text-align: center; font-size: 13px; color: var(--muted); font-variant-numeric: tabular-nums; }
 @media (max-width: 760px) { .printdlg .pcols { grid-template-columns: 1fr; } .printdlg .pstage { min-height: 260px; } }
 /* Print Studio: modes across the top, settings on the left, the sheet, Print Doctor and the estimate on the right */
-.printdlg.studio { width: min(1120px, calc(100vw - 32px)); height: min(860px, calc(100vh - 32px)); max-height: none; display: flex; flex-direction: column; overflow: hidden; }
+.printdlg.studio { position: relative; inset: auto; width: min(1120px, calc(100vw - 32px)); height: min(860px, calc(100vh - 32px)); max-height: none; display: flex; flex-direction: column; overflow: hidden; }
 .printdlg.studio > * { flex: none; }
 .printdlg.studio .pcols { flex: 1 1 auto; min-height: 0; grid-template-columns: minmax(340px, 1fr) minmax(360px, 1.1fr); }
 .printdlg.studio .popts, .printdlg.studio .pside { min-height: 0; overflow: auto; padding-inline-end: 8px; }

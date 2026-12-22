@@ -277,7 +277,9 @@ const SLASH_DATE = new RegExp(String.raw`^(\d{1,2})/(\d{1,2})/(\d{4}|\d{2})(?:\s
 const TIME_ONLY = new RegExp(`^${TIME}$`, 'i');
 const NAME_START = new RegExp(`^${SHEET_WORD}`, 'u');
 const MONEY = /^(-?)\s*([$€£¥])\s*(-?)(.*)$/;
-const PLAIN = /^-?(\d{1,3}(,\d{3})+|\d+)(\.\d+)?$|^-?\.\d+$/;
+/* (0,125 is no 125: a thousands group never starts with 0) */
+const PLAIN = /^-?((?!0+,)\d{1,3}(,\d{3})+|\d+)(\.\d+)?$|^-?\.\d+$/;
+const COMMA_MONEY = /^(-?)\s*([$€£¥]?)\s*(-?)((?!0+[. \u00a0\u202f])\d{1,3}(?:\.\d{3})+,\d{2}|(?!0+[. \u00a0\u202f])\d{1,3}(?:[ \u00a0\u202f]\d{3})+,\d{2}|\d+,\d{2})\s*([$€£¥]?)$/;
 
 /** Turns a cell's raw text into a value: numbers, booleans, percentages, money, dates and times as Excel takes them
  *  when typed, otherwise text. */
@@ -294,11 +296,17 @@ export function literal(raw: string): Val {
   // an error value as Excel writes it (a cell kept from an .xlsx: #DIV/0!) is that error, so formulas pass it on
   const err = Object.values(ERR).find(e => e.code === t.toUpperCase()); if (err) return err;
   // an accounting negative with its minus after it (1,234.50- or $5-), as Excel takes it typed
-  { const tm = /^([$€£¥]?)\s*((?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?|\.\d+)\s*-$/.exec(t); if (tm) return -Number(tm[2].replace(/,/g, '')); }
+  { const tm = /^([$€£¥]?)\s*((?:(?!0+,)\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?|\.\d+)\s*-$/.exec(t); if (tm) return -Number(tm[2].replace(/,/g, '')); }
   // money and accounting negatives: $1,234.50, -$5, €3.20, (100)
   { const par = /^\((.+)\)$/.exec(t), inner = par ? par[1].trim() : t, m = MONEY.exec(inner);
     const body = m ? `${m[1] || m[3]}${m[4].trim()}` : inner;
     if ((par || m) && !(m && m[1] && m[3]) && PLAIN.test(body)) { const n = Number(body.replace(/,/g, '')); return par ? -Math.abs(n) : n; } }
+  /* an amount with its sign and a decimal comma (€ 1.250,00, 1 250,00 €): the sign and two digits after the comma leave
+     no other reading */
+  if (/[$€£¥]/.test(t)) {
+    const m = COMMA_MONEY.exec(t);
+    if (m && !!m[2] !== !!m[5] && !(m[1] && m[3])) { const n = Number(m[4].replace(/[. \u00a0\u202f]/g, '').replace(',', '.')); return m[1] || m[3] ? -n : n; }
+  }
   // a typed date (2024-01-31, or with a time) is a date: a day number, as in Excel, so =A1+1 is the next day
   let d = ISO_DATE.exec(t);
   if (d) {
@@ -319,6 +327,11 @@ export function literal(raw: string): Val {
   if (d) { const time = timeOf(d[1], d[2], d[3], d[4]); if (time !== null) return time; }
   return raw;
 }
+
+const ISO_UTC = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?Z$/;
+/** A cell's value from its text and its format: 2024-01-31T10:00:00Z is that date and time in a cell formatted as a date
+ *  (the text itself stays as written), and text elsewhere. */
+export const literalAs = (raw: string, fmt?: string): Val => literal(fmt === 'date' && ISO_UTC.test(raw) ? raw.slice(0, -1) : raw);
 
 const WORD_DATE = new RegExp(String.raw`^(?:(\p{L}+)\.?,?\s+)?(?:(\d{1,2})(?:\s*[-/]\s*|\s+(?:de\s+)?|\.\s*)([\p{L}\p{M}]+)\.?|([\p{L}\p{M}]+)\.?(?:\s*[-/]\s*|\s+)(\d{1,4})(?!\d))(?:(?:\s*[-/]\s*|\s*,\s*|\s+(?:de[l]?\s+)?)(\d{4}|\d{2}))?(?:,?\s+${TIME})?$`, 'iu');
 const DASH_DATE = new RegExp(String.raw`^(?:(\d{4})/(\d{1,2})/(\d{1,2})|(\d{1,2})-(\d{1,2})-(\d{4}|\d{2}))(?:\s+${TIME})?$`, 'i');
@@ -612,7 +625,7 @@ export class Calc {
     // kept this way so it is never run as a formula
     const text = raw !== '' && !!this.book.text?.(sheet, r, c);
     /* a leading apostrophe only marks text, in a Text cell too: it is never shown */
-    if (text || !raw.startsWith('=') || raw.length < 2) { const v = text ? (raw.startsWith("'") ? raw.slice(1) : raw) : literal(raw); sc.set(ck, v); return v; }
+    if (text || !raw.startsWith('=') || raw.length < 2) { const v = text ? (raw.startsWith("'") ? raw.slice(1) : raw) : raw.endsWith('Z') ? literalAs(raw, this.book.fmt?.(sheet, r, c)) : literal(raw); sc.set(ck, v); return v; }
     const key = `${sheet}!${r},${c}`;
     if (this.busy.has(key) || this.pending.has(key)) {
       /* met while a formula is worked out only to learn where it spills: not settled, so it is worked out again */
@@ -1811,6 +1824,27 @@ export function typedHere(raw: string, loc = locale()): string {
   return `${m[1]}${m[2].replace(/\D/g, '')}${(m[3] ?? '').replace(',', '.')}${m[4].trim() === '%' ? '%' : m[4]}${m[5]}`;
 }
 
+/** Whether a formula can be read at all: an operator with nothing after it or a bracket too many cannot, and a file
+ *  holding one is damaged to Excel. References and functions not known here are not judged: they may be fine in Excel. */
+function readable(f: string): boolean {
+  let g = f.replace(/^=/, '').replace(/\[[^[\]]*\](?=[\p{L}_][\p{L}\p{N}_.]*!)/gu, '');
+  /* a table's columns ([@x], T[[#All],[x]]) stand as a number here: only the shape is looked at */
+  for (let k = 0; k < 10 && /\[[^[\]]*\]/.test(g); k++) g = g.replace(/\[[^[\]]*\]/g, '0');
+  /* Excel's own shapes not worked out here: A1.:.A9 (trimmed), INDIRECT(…)# (all a formula spilled), A1:B2:C3 */
+  g = g.replace(/\.?:\.?(?=[$\p{L}\d])/gu, ':').replace(/\)#/g, ')').replace(/(\$?[A-Z]{1,3}\$?\d+:\$?[A-Z]{1,3}\$?\d+)(?::\$?[A-Z]{1,3}\$?\d+)+/gi, '$1');
+  try { parse(g); return true; } catch (e) { return e !== ERR.val; }
+}
+/** A formula as it is taken when typed: brackets left open at its end are closed, as Excel does. Undefined when it
+ *  cannot be read even so. */
+export function takenFormula(f: string): string | undefined {
+  if (readable(f)) return f;
+  let open = 0;
+  for (const m of f.replace(/"(?:[^"]|"")*"|'(?:[^']|'')*'/g, '').matchAll(/[()]/g)) open += m[0] === '(' ? 1 : -1;
+  if (open <= 0) return undefined;
+  const closed = f.trimEnd() + ')'.repeat(open);
+  return readable(closed) ? closed : undefined;
+}
+
 /** A formula's parts in the order they are worked out, innermost first, ending with the whole formula: each
  *  function, operation and range (not the plain numbers and text typed in it). */
 export function formulaSteps(raw: string): string[] {
@@ -2836,6 +2870,8 @@ export function show(v: Val, fmt: NumFmt = 'general', cur?: string): string {
     // a day number before 1900 or after the year 9999 is no date: it shows #####, as in Excel, rather than breaking;
     // a date with a time of day shows the time too
     if (fmt === 'date') {
+      /* (to the whole second first: 24 steps of 1/24 come to a hair under midnight, which is the next day's 00:00) */
+      v = Math.round(v * 86400) / 86400;
       if (!(v >= 0 && v < 2_958_466)) return '#####';
       const day = Math.floor(v), time = Math.round((v - day) * 86400) ? ` ${clock(v).replace(/^(\d):/, '0$1:')}` : '';
       // Excel's day 60 is 29 February 1900, which the calendar never had
@@ -3180,7 +3216,22 @@ export const fromFileFormula = (f: string) => f
   .replace(/("(?:[^"]|"")*")|('(?:[^']|'')*')|_xl(?:fn|ws|pm)\./gi, (_m: string, s?: string, q?: string) => s ?? q ?? '');
 
 /** A cell as a chart takes it: the number itself, however the cell shows it; dates and words as shown. */
-export const chartText = (v: Val, f?: NumFmt) => (typeof v === 'number' && f !== 'date' && f !== 'time' ? String(v) : show(v, f));
+export const chartText = (v: Val, f?: NumFmt, cur?: string) => (typeof v === 'number' && f !== 'date' && f !== 'time' ? String(v) : show(v, f, cur));
+/** A cell as a table of data takes it (Database, Visualization Studio): its $ or % kept, all its decimals ($0.125, not
+ *  $0.13), and written one way in every language, so it reads back as the number it is. 15 digits at most, as in Excel. */
+export function dataText(v: Val, f?: NumFmt, cur?: string): string {
+  if (typeof v !== 'number' || (f !== 'number' && f !== 'currency' && f !== 'percent')) return show(v, f, cur);
+  const n = Number((f === 'percent' ? v * 100 : v).toPrecision(15)), whole = String(Math.trunc(Math.abs(n))).length;
+  const s = Math.abs(n).toLocaleString('en-US', { minimumFractionDigits: f === 'percent' ? 0 : 2, maximumFractionDigits: Math.max(2, Math.min(15, 15 - whole)) });
+  return `${n < 0 ? '-' : ''}${f === 'currency' ? signFor(cur) : ''}${s}${f === 'percent' ? '%' : ''}`;
+}
+/** The sign an amount is written with: € for EUR; the code where a currency has no sign of its own ("SEK 5"). */
+function signFor(cur?: string): string {
+  if (!cur) return '$';
+  let s = cur;
+  try { s = new Intl.NumberFormat('en', { style: 'currency', currency: cur, currencyDisplay: 'narrowSymbol' }).formatToParts(0).find(p => p.type === 'currency')?.value ?? cur; } catch { /* no such code */ }
+  return /^\p{Sc}$/u.test(s) ? s : `${cur} `;
+}
 /* currency codes a value may carry before or after it ("CAD 5", "1 200 EUR"): add any that is missing here */
 const CURRENCY_CODES = ['USD', 'CAD', 'AUD', 'NZD', 'EUR', 'GBP', 'CHF', 'JPY', 'CNY', 'RMB', 'HKD', 'SGD', 'INR', 'BDT', 'PKR', 'LKR', 'NPR', 'SEK', 'NOK', 'DKK', 'PLN', 'CZK', 'HUF', 'RON', 'TRY', 'RUB', 'UAH', 'ZAR', 'NGN', 'KES', 'EGP', 'MAD', 'AED', 'SAR', 'QAR', 'ILS', 'KRW', 'TWD', 'THB', 'MYR', 'IDR', 'PHP', 'VND', 'MXN', 'BRL', 'ARS', 'CLP', 'COP', 'PEN'];
 const CUR_HEAD = new RegExp(`^(?:(?:${CURRENCY_CODES.join('|')})\\s*|[A-Z]{0,2}\\p{Sc}\\s*)`, 'u');
@@ -3207,7 +3258,7 @@ export function numberIn(v: string, comma = false): number | null {
   if (!/^(\d[\d.,]*\d|\d|[.,]\d+)$/.test(s) || /[.,]{2}/.test(s)) return null;
   const dots = (s.match(/\./g) ?? []).length, commas = (s.match(/,/g) ?? []).length;
   /* thousands in threes (1,234,567), or the South Asian way (12,34,567) */
-  const grouped = (int: string, sep: string) => !int.includes(sep) || new RegExp(`^\\d{1,3}(\\${sep}\\d{3})+$`).test(int) || (sep === ',' && /^\d{1,2}(,\d{2})+,\d{3}$/.test(int));
+  const grouped = (int: string, sep: string) => !int.includes(sep) || (!/^0/.test(int) && new RegExp(`^\\d{1,3}(\\${sep}\\d{3})+$`).test(int)) || (sep === ',' && /^[1-9]\d?(,\d{2})+,\d{3}$/.test(int));
   let body = s;
   if (dots && commas) {
     const dec = s.lastIndexOf('.') > s.lastIndexOf(',') ? '.' : ',', group = dec === '.' ? ',' : '.';

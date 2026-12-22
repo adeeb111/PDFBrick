@@ -204,9 +204,9 @@ export function readCamt(src: string): Camt {
   const plainAmount = (s: string) => {
     const t = s.trim().replace(/[\s  ']/g, '');
     if (/^\d{1,3}(\.\d{3})+,\d+$/.test(t)) return t.replace(/\./g, '').replace(',', '.');
-    if (/^\d{1,3}(,\d{3})+(\.\d+)?$/.test(t)) return t.replace(/,/g, '');
+    if (/^(?!0+,)\d{1,3}(,\d{3})+(\.\d+)?$/.test(t)) return t.replace(/,/g, '');
     /* Indian grouping: 1,23,456.78 */
-    if (/^\d{1,2}(,\d{2})*,\d{3}(\.\d+)?$/.test(t)) return t.replace(/,/g, '');
+    if (/^(?!0+,)\d{1,2}(,\d{2})*,\d{3}(\.\d+)?$/.test(t)) return t.replace(/,/g, '');
     return t.replace(/^(\d+),(\d+)$/, '$1.$2');
   };
   const amount = (e: El | undefined) => { const t = plainAmount(text(e, 'Amt')), d = text(e, 'CdtDbtInd'); if (!/^\d+(\.\d+)?$/.test(t) || (d !== 'DBIT' && d !== 'CRDT')) return null; return d === 'DBIT' ? `-${t}` : t; };

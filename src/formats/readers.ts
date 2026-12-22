@@ -70,7 +70,7 @@ export const READERS = {
   capture: (b: Uint8Array, name: string) => readCapture(name, b),
   // the plain text formats: a 30 MB calendar or table takes seconds to read, and must not freeze the window meanwhile
   table: (b: Uint8Array, name: string) => readTable(b, name),
-  json: async (b: Uint8Array) => { const J = await import('../office/json-table'); const rows = J.jsonRows(txt(b)); return { rows, notes: [...J.jsonNotes] }; },
+  json: async (b: Uint8Array) => { const J = await import('../office/json-table'); const rows = J.jsonRows(txt(b)); return { rows, notes: [...J.jsonNotes], text: [...J.jsonText] }; },
   ics: (b: Uint8Array) => { const rows = P.icsRows(txt(P.unfoldBytes(b))); return { rows, cut: P.cutShort }; },
   vcf: (b: Uint8Array) => { const rows = P.vcfRows(txt(P.unfoldBytes(b))); return { rows, cut: P.cutShort }; },
   ofx: (b: Uint8Array) => P.ofxRows(ofxText(b)),

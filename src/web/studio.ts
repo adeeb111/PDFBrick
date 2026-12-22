@@ -77,7 +77,7 @@ function start(el: HTMLElement) {
     if (b.dataset.w === 'open') { const p = await pickPage(); if (p) await go(p); }
     if (b.dataset.w === 'openweb') { if (await (await import('./brickweb/view')).pickWeb()) el.remove(); }
     if (b.dataset.w === 'newsite') newSiteForm(el, go);
-    if (b.dataset.w === 'opensite') { const got = await openSiteFolder(); if (got) await go({ name: got.rel, src: new TextDecoder().decode(got.site.files.get(got.rel)!) }, got); }
+    if (b.dataset.w === 'opensite') { const got = await openSiteFolder(); if (got) await go({ name: got.rel, src: (await import('./site')).textOf(got.site, got.rel)! }, got); }
   };
 }
 
@@ -173,8 +173,7 @@ async function pickPage(): Promise<Page | null> {
 async function pageOf(f: { name: string; bytes: Uint8Array; path?: string; stamp?: string }): Promise<Page | null> {
   if (!/\.html?$/i.test(f.name)) { toast(t('Web Studio opens web pages (.html). Open other files from the start screen.'), 'bad'); return null; }
   if (f.bytes.length > 8_000_000) { toast(t('This page is too large to edit here (over 8 MB).'), 'bad'); return null; }
-  const { readText } = await import('../formats/registry');
-  const { text, enc } = readText(f.bytes);
+  const { text, enc } = (await import('./charset')).read(f.bytes);
   return { name: f.name, path: f.path, stamp: f.stamp, src: text, enc, bom: f.bytes[0] === 0xef && f.bytes[1] === 0xbb && f.bytes[2] === 0xbf };
 }
 
@@ -689,7 +688,8 @@ async function edit(el: HTMLElement, page: Page, ctx?: SiteCtx) {
     let html: string;
     try { html = editor.getHtml(); } finally { all.forEach((c: Component) => c.removeAttributes('data-ws-at', { silent: true })); }
     const tpl = document.createElement('template');
-    tpl.innerHTML = html.replace(/^<body[^>]*>|<\/body>\s*$/g, '');
+    /* (a line's end right behind <pre> is not read: one that is content is written twice) */
+    tpl.innerHTML = html.replace(/^<body[^>]*>|<\/body>\s*$/g, '').replace(/(<(?:pre|textarea|listing)\b(?:[^>"']|"[^"]*"|'[^']*')*>)\n/gi, '$1\n\n');
     const body = document.createElement('body'); body.append(tpl.content);
     const at = new Map<string, Element>(); for (const n of body.querySelectorAll('[data-ws-at]')) { at.set(n.getAttribute('data-ws-at')!, n); n.removeAttribute('data-ws-at'); }
     all.forEach((c: Component, i: number) => {
@@ -721,7 +721,7 @@ async function edit(el: HTMLElement, page: Page, ctx?: SiteCtx) {
     let out = rebuild(original, body, { managed, ...(cssTyped !== null && original.styles.length ? { all: cssTyped } : {}) });
     /* saved as UTF-8, so the page says so */
     out = putMotion(out, tracks);
-    if (page.enc && page.enc !== 'utf-8') out = out.replace(/(<meta\b[^>]*charset\s*=\s*["']?)[\w-]+/i, '$1utf-8');
+    if (page.enc && page.enc !== 'utf-8') out = (await import('./charset')).saysUtf8(out, page.name);
     return out;
   };
 

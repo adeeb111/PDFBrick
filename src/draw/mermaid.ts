@@ -25,6 +25,10 @@ const NODE = /\s*([\p{L}\p{N}_](?:[\p{L}\p{N}_.]|-(?![-.>=~]))*)\s*(@\{.*?\}|\(\
 // longer links (--->, ====>, -..->) are the same links drawn longer; ~~~ is an unseen link
 // (x--x and o--o, a mark at both ends, come in as links with both ends marked)
 const EDGE = /\s*(<?)(-{2,}>|-{3,}|={2,}>|={3,}|-\.+->|-\.+-|--+[xo]|[xo]--+[xo]|~{3,})\s*(?:\|([^|]*)\|)?\s*/y;
+// words written in a link (A -- words --> B, A--words---B, A ==words==> B, A -.words.-> B); tried where no plain link stands
+const WORDED = [/\s*([<xo]?)--\s*([^\s-].*?)\s*(-{2,}[>xo]|-{3,})\s*/uy, /\s*([<xo]?)-\.+\s*([^\s.>-].*?)\s*\.+(->|-)\s*/uy, /\s*([<xo]?)==\s*([^\s=>].*?)\s*(={2,}>|={3,})\s*/uy];
+// a link's own name (A e1@--> B), which says how it moves and is not drawn
+const NAMED = /\s*([\p{L}\p{N}_-]+)@(?=[<xo]?[-=~])/uy;
 const AMP = /\s*&\s*/y;
 
 /** A letter written as its name or number: Mermaid's own #quot; #35; #9829; and HTML's &lt; &#60; &#x3C; &copy;. A name
@@ -107,10 +111,12 @@ export function parseMermaid(src: string): MGraph {
     }
     return n;
   };
+  const names = new Set<string>();
   for (const raw of lines.slice(1)) {
-    // words written inside a link (A -- words --> B, A -- words --- B) become its label
-    const line = raw
-      .replace(/--\s+([^-|>][^|>]*?)\s+(-{2,}>|-{3,})/g, '$2|$1|').replace(/-\.\s+(.+?)\s+\.(->|-)/g, '-.$2|$1|').replace(/==\s+(.+?)\s+(={2,}>|={3,})/g, '$2|$1|');
+    /* (what a named link looks like: e1@{ animate: true }) */
+    if (names.has(/^([\p{L}\p{N}_-]+)@\{/u.exec(raw)?.[1] ?? '')) continue;
+    // quoted words are set aside while the line is read, so what looks like a link or a bracket in them is neither
+    const said: string[] = [], line = raw.replace(/"(?:\\.|[^"\\])*"/g, q => `\ue000${said.push(q) - 1}\ue001`), back = (x: string) => x.replace(/\ue000(\d+)\ue001/g, (_m, n: string) => said[Number(n)]);
     const sub = /^subgraph(?:\s+(.*))?$/.exec(raw), turn = /^direction\s+(TD|TB|LR|RL|BT)$/i.exec(raw);
     if (sub) {
       // subgraph id [title], subgraph id, subgraph words of a title, or no name at all
@@ -122,14 +128,14 @@ export function parseMermaid(src: string): MGraph {
     }
     if (raw === 'end') { if (open.length) close(); continue; }
     if (turn) { if (open.length) open[open.length - 1].part.dir = dirOf(turn[1]); continue; }
-    if (/^(direction\s|classDef\s|class\s|style\s|linkStyle\s|click\s|accTitle\s*:|accDescr\s*[:{])/i.test(line)) continue;
+    if (/^(direction\s|classDef\s|class\s|style\s|linkStyle\s|click\s|accTitle\s*:|accDescr\s*[:{])/i.test(raw)) continue;
     let pos = 0;
     const group = (): MNode[] | null => {
       const out: MNode[] = [];
       for (;;) {
         NODE.lastIndex = pos; const m = NODE.exec(line);
         if (!m) return out.length ? out : null;
-        pos = NODE.lastIndex; out.push(node(m[1], m[2]));
+        pos = NODE.lastIndex; out.push(node(m[1], m[2] && back(m[2])));
         AMP.lastIndex = pos; if (!AMP.exec(line)) return out;
         pos = AMP.lastIndex;
       }
@@ -137,13 +143,16 @@ export function parseMermaid(src: string): MGraph {
     let left = group();
     if (!left) throw new Error(t('This line could not be read: {line}', { line: raw }));
     for (;;) {
+      NAMED.lastIndex = pos; const called = NAMED.exec(line); if (called) { pos = NAMED.lastIndex; names.add(called[1]); }
       EDGE.lastIndex = pos; const e = EDGE.exec(line);
-      if (!e) break;
-      pos = EDGE.lastIndex;
+      let from = e?.[1] ?? '', op = e?.[2] ?? '', words = e?.[3];
+      if (e) pos = EDGE.lastIndex;
+      else for (const [k, W] of WORDED.entries()) { W.lastIndex = pos; const w = W.exec(line); if (w) { [, from, words] = w; op = (k === 1 ? '-.' : '') + w[3]; pos = W.lastIndex; break; } }
+      if (!op) break;
       const right = group();
       if (!right) throw new Error(t('A link has nothing at its end: {line}', { line: raw }));
-      const op = e[2], both = e[1] === '<' || /^[xo]/.test(op);
-      for (const a of left) for (const b of right) g.edges.push({ a: a.id, b: b.id, label: e[3] ? unquote(e[3]) : undefined, dash: op.startsWith('-.') ? 'dot' : '', arrow: />$|-[xo]$/.test(op) ? (both ? 'both' : 'to') : '', thick: op.startsWith('=='), ...(op.startsWith('~') ? { hidden: true } : {}) });
+      const both = !!from || /^[xo]/.test(op);
+      for (const a of left) for (const b of right) g.edges.push({ a: a.id, b: b.id, label: words ? unquote(back(words)) : undefined, dash: op.startsWith('-.') ? 'dot' : '', arrow: />$|-[xo]$/.test(op) ? (both ? 'both' : 'to') : '', thick: op.startsWith('=='), ...(op.startsWith('~') ? { hidden: true } : {}) });
       left = right;
     }
     if (pos < line.replace(/\s+$/, '').length) throw new Error(t('This line could not be read: {line}', { line: raw }));

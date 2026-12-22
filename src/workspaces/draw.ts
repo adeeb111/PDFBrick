@@ -387,7 +387,8 @@ function captureOn(svg: SVGSVGElement, id: number): void { try { svg.setPointerC
 function wirePointer() {
   // Keep focus where the tool put it (the text being typed), not on the canvas behind it.
   // (no text selection on the canvas; the canvas itself takes focus, so Tab and the arrows work after a click)
-  svg.addEventListener('mousedown', e => { e.preventDefault(); $('.drawstage', root)?.focus({ preventScroll: true }); });
+  // (not while words are being typed: the press that opened the text field would close it again)
+  svg.addEventListener('mousedown', e => { e.preventDefault(); if ($('.inplace', root)?.hidden !== false) $('.drawstage', root)?.focus({ preventScroll: true }); });
   // A pen near the screen hovers before it touches; remember when, for palm rejection.
   svg.addEventListener('pointermove', e => { if (e.pointerType === 'pen') penAt = e.timeStamp; }, { passive: true });
   svg.addEventListener('pointerdown', e => {
@@ -397,6 +398,8 @@ function wirePointer() {
     // The pen's eraser end, or its barrel button, erases.
     if (e.pointerType === 'pen' && (e.button === 5 || (e.buttons & 32) !== 0)) { captureOn(svg, e.pointerId); drag = { k: 'erase' }; eraseAt(toPage(e)); return; }
     if (e.button !== 0) return;
+    /* a press beside the words being typed ends them (they are kept), before this press does its own work */
+    const typed = $('.inplace', root); if (typed && !typed.hidden) $('.drawstage', root)?.focus({ preventScroll: true });
     const pt = toPage(e), p = page(), target = (e.target as Element).closest('[data-id], [data-handle]') as SVGElement | null;
     captureOn(svg, e.pointerId);
     const tl = ui.tool;
@@ -605,7 +608,8 @@ function wirePointer() {
   svg.addEventListener('pointerup', end);
   svg.addEventListener('pointercancel', end);
   svg.addEventListener('dblclick', e => {
-    const id = (e.target as Element).closest('[data-id]')?.getAttribute('data-id');
+    /* (the press is captured by the canvas, so the event names the canvas: what is under the pointer is looked up) */
+    const id = [e.target as Element, ...document.elementsFromPoint?.(e.clientX, e.clientY) ?? []].map(x => (svg.contains(x) ? x.closest('[data-id]')?.getAttribute('data-id') : null)).find(Boolean);
     if (!id) return;
     const tb = page().tables.find(t => t.id === id);
     if (tb) { const pt = toPage(e), c = cellAt(tb, pt); if (c) editCell(id, c.r, c.c); return; }
@@ -835,8 +839,9 @@ function editText(id: string, fresh = false) {
   ta.value = before;
   ta.hidden = false; ta.focus({ preventScroll: true }); ta.select();
   const done = (save: boolean) => {
-    ta.hidden = true;
+    /* (hiding the field takes the focus from it, which would end it a second time: Escape kept the words it lets go) */
     ta.onblur = null; ta.onkeydown = null;
+    ta.hidden = true;
     const v = ta.value;
     if (fresh && (!save || !v.trim())) { drawings.discard(docId()); ui.sel.delete(id); return; }
     if (!save) return;
@@ -873,7 +878,7 @@ function editCell(id: string, r: number, c: number) {
   Object.assign(ta.style, { left: `${box.x * f}px`, top: `${box.y * f}px`, width: `${Math.max(box.w, 60) * f}px` });
   ta.value = t.rows[r][c]; ta.hidden = false; ta.focus({ preventScroll: true }); ta.select();
   const done = (save: boolean, next?: { r: number; c: number }) => {
-    ta.hidden = true; ta.onblur = null; ta.onkeydown = null;
+    ta.onblur = null; ta.onkeydown = null; ta.hidden = true;
     const v = ta.value.replace(/\n/g, ' ');
     if (save && v !== t.rows[r][c]) change(q => { const x = q.tables.find(y => y.id === id); if (x) x.rows[r][c] = v; });
     if (next) editCell(id, next.r, next.c);
@@ -1675,6 +1680,18 @@ async function addBlankPage() {
   drawings.remap(id, map);
   state.currentPage = at;
   void loadBackground();
+}
+
+/** Picks an item just put on the page and brings it into view: a signature lands low on the page, often below the window. */
+export async function showItem(id: string) {
+  await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
+  const b = root?.isConnected && state.workspace === 'draw' && state.activeDoc ? arrangeMod.boundsOf(page(), id) : undefined;
+  if (!b) return;
+  setTool('select'); select(id);
+  await loadBackground();
+  const stage = $('.drawstage', root), pg = $('.drawpage', root); if (!stage || !pg) return;
+  const f = PT * state.zoom, top = pg.offsetTop + b[1] * f, low = pg.offsetTop + b[3] * f;
+  if (top < stage.scrollTop || low > stage.scrollTop + stage.clientHeight) stage.scrollTo({ top: (top + low) / 2 - stage.clientHeight / 2 });
 }
 
 /** Puts ready-made items (a packet drawn as boxes, for one) in the middle of the drawing in view, as one undo step;

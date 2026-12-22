@@ -591,8 +591,8 @@ export async function importFile(f: { name: string; bytes: Uint8Array }) {
     const io = await import('../office/sheet-io'), { MAX_ROWS, tooMany } = await import('../database/sqlite'), grids: { name: string; rows: string[][] }[] = [];
     if (/\.(xlsx|xlsm)$/i.test(f.name)) {
       /* (one row past the most a table holds, so a longer sheet is refused below, never cut) */
-      const { gridsOf } = await import('../office/book-calc');
-      for (const g of gridsOf(io.readXlsx(f.bytes), { rows: MAX_ROWS + 2, cols: 16_384 })) grids.push({ name: g.name, rows: g.rows });
+      const { gridsOf } = await import('../office/book-calc'), { dataText } = await import('../office/formula');
+      for (const g of gridsOf(io.readXlsx(f.bytes), { rows: MAX_ROWS + 2, cols: 16_384 }, dataText)) grids.push({ name: g.name, rows: g.rows });
     } else grids.push({ name: f.name.replace(/\.[^.]+$/, ''), rows: (await import('../office/delimited')).readTable(f.bytes, f.name).rows }); /* (read as Sheets reads it: 1.250 in a file with decimal commas is a thousand) */
     for (const g of grids) if (g.rows.length - 1 > MAX_ROWS) { toast(tooMany(g.name, g.rows.length - 1).message, 'bad'); return; }
     const order = await askOrder(grids.flatMap(g => M.doubtfulDates(g.rows))); if (order === null) return;

@@ -1,3 +1,4 @@
+import { keepTyping } from '../app/typing';
 import { plainPath } from '../core/paths';
 import { nextTurn, olderSave } from '../core/save-turn';
 import { fieldsText, liveInHtml, readFields } from './live-text';
@@ -201,9 +202,9 @@ async function readCells(ref: LiveRef, most = MAX_LIVE_CELLS): Promise<string[][
   // filled from another sheet
   const sheet = findSheet(wb, ref);
   if (!sheet) { broken.add(`${wb.name} › ${ref.sheet}`); return null; }
-  const [{ show, cellFmt, chartText }, { bookCalc, shownText }, { isViz }] = await Promise.all([import('../office/formula'), import('../office/book-calc'), import('../viz/data')]);
-  /* a chart made in Sheets is drawn from the numbers, as Sheets draws it; Visualization Studio reads the cells as shown */
-  const text = ref.chart && !ref.chart.fields && !isViz(ref.chart.type) ? chartText : show;
+  const [{ cellFmt, chartText, dataText }, { bookCalc, shownText }, { isViz }] = await Promise.all([import('../office/formula'), import('../office/book-calc'), import('../viz/data')]);
+  /* a chart made in Sheets is drawn from the numbers, as Sheets draws it; Visualization Studio reads them with their $ and % */
+  const text = ref.chart && !ref.chart.fields && !isViz(ref.chart.type) ? chartText : dataText;
   const calc = bookCalc(() => wb.book);
   const has = (r: number, c: number) => sheet.cells.has(key(r, c)) || calc.spilled(sheet.name, r, c);
   /* damaged stored bounds (not whole numbers, too many cells) are a broken link for one cell as for a range */
@@ -211,7 +212,7 @@ async function readCells(ref: LiveRef, most = MAX_LIVE_CELLS): Promise<string[][
   if (![R.r, R.r2, R.c, R.c2].every(Number.isInteger) || R.r < 0 || R.c < 0 || size <= 0 || size > most) { broken.add(liveWhere(ref)); return null; }
   if (!ref.chart && ref.range.r === ref.range.r2 && ref.range.c === ref.range.c2) { const { r, c } = ref.range; return [[has(r, c) ? shownText(calc, sheet, r, c) : '']]; }
   const cells: string[][] = [];
-  for (let r = R.r; r <= R.r2; r++) { const row: string[] = []; for (let c = R.c; c <= R.c2; c++) row.push(has(r, c) ? text(calc.value(sheet.name, r, c), calc.fmtAt(sheet.name, r, c, cellFmt(sheet.cells.get(key(r, c))))) : ''); cells.push(row); }
+  for (let r = R.r; r <= R.r2; r++) { const row: string[] = []; for (let c = R.c; c <= R.c2; c++) row.push(has(r, c) ? text(calc.value(sheet.name, r, c), calc.fmtAt(sheet.name, r, c, cellFmt(sheet.cells.get(key(r, c)))), sheet.styles.get(key(r, c))?.cur) : ''); cells.push(row); }
   return cells;
 }
 async function liveValueOf(ref: LiveRef): Promise<{ text?: string; src?: string } | null> {
@@ -400,7 +401,7 @@ async function pack(files: Record<string, Uint8Array>): Promise<{ zipped: Uint8A
  *  this step waits, so a save that packs slowly never holds up a newer one. */
 let placing: Promise<unknown> = Promise.resolve();
 const placeDrawings = (docId: string): Promise<boolean> => {
-  const next = placing.then(async () => !drawings.isDirty(docId) || !!(await (await import('../draw/commit')).commitDrawings(docId, 'editable', true)));
+  const next = placing.then(async () => { keepTyping(); return !drawings.isDirty(docId) || !!(await (await import('../draw/commit')).commitDrawings(docId, 'editable', true)); });
   placing = next.catch(() => undefined);
   return next;
 };

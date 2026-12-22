@@ -39,7 +39,8 @@ export interface Revision {
   at: number;
   bytes: Uint8Array;
   pageCount: number;
-  /** Kept in the undo history whatever the budgets (the version a flatten keeps editable drawings against). */
+  /** The version a flatten keeps editable drawings against: never taken out from between two others (Undo would then
+   *  jump past the flatten and leave the drawings behind); over the budgets it goes with every version before it. */
   keep?: boolean;
   /** The pages this version changed from the one before it, when the change knew them (Operation.touched). */
   touched?: number[];
@@ -368,31 +369,44 @@ export class DocumentController {
     const over = () => total() > this.limits.maxRevisionBytes || (this.limits.maxTotalBytes !== undefined && all() > this.limits.maxTotalBytes);
     const drop = (k: number) => { d.revisions.splice(k, 1); if (k < d.cursor) d.cursor--; };
     // Keep the original (index 0), the current one, the one that matches the file on disk (undo can go back to what
-    // was saved) and any marked to keep. The oldest before the current one go first, then the far end of the redo
-    // branch, so a document undone to its start still has a limit.
-    const keep = (r: Revision, i: number) => i === 0 || i === d.cursor || r.id === d.savedRevisionId || !!r.keep;
+    // was saved). The oldest before the current one go first, then the far end of the redo branch, so a document undone
+    // to its start still has a limit.
+    const keep = (r: Revision, i: number) => i === 0 || i === d.cursor || r.id === d.savedRevisionId;
+    // What goes next of the versions before the current one: the oldest, by itself. Where that is, or lies after, one a
+    // flatten keeps its drawings against, history is cut there instead: that one and all before it go, so the steps
+    // left are whole ones. The version just before the current one is not cut: the last flatten can always be undone.
+    const next = (o: OpenDocument): { from: number; n: number } | null => {
+      const k = o.revisions.findIndex((r, i) => i > 0 && i < o.cursor && r.id !== o.savedRevisionId && !(r.keep && i === o.cursor - 1));
+      const f = o.revisions.findIndex((r, i) => i < o.cursor - 1 && !!r.keep);
+      if (f >= 0 && (k < 0 || f <= k)) return { from: 0, n: f + 1 };
+      return k < 0 ? null : { from: k, n: 1 };
+    };
+    const cut = (o: OpenDocument, { from, n }: { from: number; n: number }) => { o.revisions.splice(from, n); o.cursor -= n; };
     // The all-documents budget is shared: over it, the oldest undo steps of any open document go first (by time, those
     // a document keeps aside), so the file being worked on keeps its undo while idle tabs give up their oldest steps.
     // Only this document was trimmed before, and it lost all its steps at once while the others kept theirs (R5C-07).
     const cap = this.limits.maxTotalBytes;
     while (cap !== undefined && all() > cap) {
-      let pick: { o: OpenDocument; k: number } | null = null;
+      let pick: { o: OpenDocument; go: { from: number; n: number }; at: number } | null = null;
       for (const o of this.docs.values()) {
-        const k = o.revisions.findIndex((r, i) => i > 0 && i < o.cursor && r.id !== o.savedRevisionId && !r.keep);
-        if (k >= 0 && (!pick || o.revisions[k].at < pick.o.revisions[pick.k].at)) pick = { o, k };
+        const go = next(o), at = go ? o.revisions[go.from + go.n - 1].at : 0;
+        if (go && (!pick || at < pick.at)) pick = { o, go, at };
       }
       if (!pick) break;
-      pick.o.revisions.splice(pick.k, 1);
-      if (pick.k < pick.o.cursor) pick.o.cursor--;
+      cut(pick.o, pick.go);
     }
     while (d.revisions.length > 2 && (d.revisions.length > this.limits.maxRevisions || over())) {
-      let k = d.revisions.findIndex((r, i) => i < d.cursor && !keep(r, i));
-      if (k < 0) { k = d.revisions.length - 1; while (k > d.cursor && keep(d.revisions[k], k)) k--; if (k <= d.cursor) break; }
+      const go = next(d);
+      if (go) { cut(d, go); continue; }
+      let k = d.revisions.length - 1;
+      /* (with a flatten still to redo, always the last one: none goes from between two others) */
+      if (!d.revisions.some((r, i) => i >= d.cursor && r.keep)) while (k > d.cursor && keep(d.revisions[k], k)) k--;
+      if (k <= d.cursor) break;
       drop(k);
     }
     // Each revision is a whole copy of the file, so with a large file the original and the saved copy alone can pass
     // the budget. Then the original goes, and then the saved copy (it is on disk; undo just cannot reach back to it):
-    // the budget holds, and only the current revision (and any marked to keep) is always there.
+    // the budget holds, and only the current revision (and the one before a flatten just made) is always there.
     while (over() && d.revisions.length > 1) {
       const free = (r: Revision, i: number) => i !== d.cursor && !r.keep;
       let k = d.revisions.findIndex((r, i) => free(r, i) && r.id !== d.savedRevisionId);

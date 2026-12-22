@@ -135,7 +135,7 @@ it('BG-06: the banner goes on counting a value inside text that is left',async()
 it('source changes after inline review',async()=>{
  await start();await pr.keepWorkbook(make('99'));const review=await spanReview();await pr.keepWorkbook(make('123'));expect((await applySpans(review.changes)).left).toBe(1)
 })
-import {sheetGrid} from '../src/viz/data'
+import {fieldData} from '../src/viz/data'
 import {liveAttr,liveChartHtml} from '../src/project/live-text'
 for(const op of ['before','insert','delete','deleteSeries'])it('chart series '+op,async()=>{
  const {wb,page,id}=await start('frame')
@@ -153,8 +153,8 @@ for(const op of ['before','insert','delete','deleteSeries'])it('chart series '+o
  const x=liveInHtml(page().frames[0].html)[0]
  const cells=await pr.liveCells(x.ref)
  if(!cells){expect(op).toBe('deleteSeries');return}
- const result=sheetGrid('bar',cells,x.ref.chart!.fields!)
- if(op==='deleteSeries')expect(cells).toBeNull();else expect(result).toEqual([['Team','Revenue'],['North','80']])
+ const result=fieldData('bar',cells,x.ref.chart!.fields!)
+ if(op==='deleteSeries')expect(cells).toBeNull();else expect(result).toEqual({labels:['North'],series:[{name:'Revenue',values:[80]}]})
 })
 for(const undo of [false,true])it('project roundtrip insert undo='+undo,async()=>{
  const {wb,id}=await start('text');openSheet(undefined,wb)

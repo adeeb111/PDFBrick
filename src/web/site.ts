@@ -6,7 +6,8 @@
 // in the PC's own browser, or (in the browser version) in a new tab, walled off from PDFBrick (its scripts do not run).
 import { BASE_CSS, LOOK, sectionsCss, sections, LAYOUTS, withLook, type Look } from './sections';
 import { parse, type DefaultTreeAdapterMap } from 'parse5';
-import { Assets, withFiles, join, local, joinSrcset, splitSrcset, viewOf } from './assets';
+import { Assets, withFiles, join, local, joinSrcset, splitSrcset, viewOf, sheetNeeds } from './assets';
+import { asUtf8, read, saysUtf8, forAnyPage } from './charset';
 import type { Web } from './brickweb/edit';
 
 export interface Site {
@@ -40,13 +41,30 @@ function setAttr(e: El, k: string, value: string): Edit[] { const l = e.sourceCo
 /** What is between an element's tags (null when it is not closed in the file). */
 function inner(e: El): [number, number] | null { const l = e.sourceCodeLocation; return l?.startTag && l.endTag ? [l.startTag.endOffset, l.endTag.startOffset] : null; }
 
-const enc = new TextEncoder(), dec = new TextDecoder();
-export const textOf = (s: Site, rel: string) => { const b = s.files.get(rel); return b ? dec.decode(b) : null; };
+const enc = new TextEncoder();
+/** A file's text as it is once saved (a page in an older encoding says UTF-8 then: charset.ts). */
+export const textOf = (s: Site, rel: string) => { const b = s.files.get(rel); return b ? asUtf8(b, rel) : null; };
 export const put = (s: Site, rel: string, text: string | Uint8Array) => {
-  const b = typeof text === 'string' ? enc.encode(text) : text, was = s.files.get(rel);
-  if (was && was.length === b.length && was.every((x, i) => x === b[i])) return;
+  const was = s.files.get(rel);
+  /* (what names a sheet's encoding counts only as its very first words, and the site's look is put at the top) */
+  if (typeof text === 'string' && was && /\.css$/i.test(rel) && read(was).enc !== 'utf-8') text = saysUtf8(text.replace(/@charset\s+["'][^"']*["'];?\r?\n?/i, ''), rel);
+  const b = typeof text === 'string' ? enc.encode(text) : text;
+  if (was && (typeof text === 'string' ? asUtf8(was, rel) === text : was.length === b.length && was.every((x, i) => x === b[i]))) return;
   s.files.set(rel, b); s.changed.add(rel);
+  /* (a page now in UTF-8 would read its scripts and sheets as UTF-8 too: those that are not, and name no encoding,
+     go with it) */
+  if (was && /\.html?$/i.test(rel) && read(was).enc !== 'utf-8') for (const p of beside(s, rel, b)) { const old = s.files.get(p)!, now = forAnyPage(old, p); if (now !== old) { s.files.set(p, now); s.changed.add(p); } }
 };
+/** The scripts and style sheets of the site a page uses, and the sheets those import. */
+function beside(s: Site, rel: string, page: Uint8Array): string[] {
+  const a = assetsOf(s), out = new Set<string>(), all = new Map([...s.files.keys()].map(p => [p.toLowerCase(), p]));
+  for (const e of elements(asUtf8(page, rel))) {
+    const u = e.tagName === 'script' ? attr(e, 'src') : e.tagName === 'link' && /stylesheet/i.test(attr(e, 'rel') ?? '') ? attr(e, 'href') : undefined; if (!u || !local(u)) continue;
+    const at = join(u.trim().startsWith('/') ? '' : rel, u);
+    for (const p of [at, ...(e.tagName === 'link' ? sheetNeeds(at, a).filter(q => /\.css$/i.test(q)) : [])]) { const have = all.get(p); if (have) out.add(have); }
+  }
+  return [...out];
+}
 /** The site's pages: its web pages in the folder itself (not in subfolders), the home page first. */
 export const pagesOf = (s: Site) => (s.web ? [...new Set([...s.web.a.index.files.keys(), ...s.files.keys()])].filter(p => /\.x?html?$/i.test(p) && !s.web!.gone.has(p)) : [...s.files.keys()].filter(p => /^[^/]+\.html?$/i.test(p))).sort((a, b) => (b === 'index.html' ? 1 : 0) - (a === 'index.html' ? 1 : 0) || a.localeCompare(b));
 /** A page's name for the list of pages: read from it, or (one still in its file) as the file says. */

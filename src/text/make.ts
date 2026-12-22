@@ -46,8 +46,8 @@ export function cellNumber(c: string, dots = false): number | null {
   if (neg && z0.startsWith('-')) return null;
   /* apostrophe thousands (1'234.56, as in Switzerland) and Indian grouping (1,23,456.78) */
   if (/^-?\d{1,3}(['’]\d{3})+([.,]\d+)?$/.test(z0)) z0 = z0.replace(/['’]/g, '').replace(',', '.');
-  else if (/^-?\d{1,2}(,\d{2})+,\d{3}(\.\d+)?$/.test(z0)) z0 = z0.replace(/,/g, '');
-  const z = dots && /^-?\d{1,3}(\.\d{3})+$/.test(z0) ? z0.replace(/\./g, '') : z0, v = Number(/^-?\d{1,3}(,\d{3})+(\.\d+)?$/.test(z) ? z.replace(/,/g, '') : /^-?(\d+|\d{1,3}(\.\d{3})+),\d+$/.test(z) ? z.replace(/\./g, '').replace(',', '.') : z);
+  else if (/^-?(?!0+,)\d{1,2}(,\d{2})+,\d{3}(\.\d+)?$/.test(z0)) z0 = z0.replace(/,/g, '');
+  const z = dots && /^-?\d{1,3}(\.\d{3})+$/.test(z0) ? z0.replace(/\./g, '') : z0, v = Number(/^-?(?!0+,)\d{1,3}(,\d{3})+(\.\d+)?$/.test(z) ? z.replace(/,/g, '') : /^-?(\d+|\d{1,3}(\.\d{3})+),\d+$/.test(z) ? z.replace(/\./g, '').replace(',', '.') : z);
   return z !== '' && Number.isFinite(v) ? (neg ? -v : v) : null;
 }
 

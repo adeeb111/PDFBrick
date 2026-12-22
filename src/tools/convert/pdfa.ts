@@ -331,11 +331,14 @@ export async function run(ctx: ToolContext) {
   const { out, problems, printed } = await makePdfa(ctx.controller.current(id).bytes, baseName(ctx.docName()));
   // a copy that fails its own checks is not named as a PDF/A file
   ctx.download(`${baseName(ctx.docName())}-${problems.length ? 'archive-draft' : 'PDFA'}.pdf`, out);
+  const short = t('The copy is saved, but these points stop it passing a strict PDF/A validator.');
+  /* (with no window to read, these are warnings: a script or an AI app looks there, not in a report) */
+  if (ctx.unattended && problems.length) for (const p of [short, ...problems]) ctx.toast(p, 'warn');
   await ctx.report(t('PDF/A-2b copy'), [t('Check'), t('Result')], [
     [t('Colour profile (sRGB output intent)'), t('Added')], [t('PDF/A identification metadata'), t('Added')], [t('File ID'), t('Present')],
     ...(printed ? [[t('Comments and links set to print'), t('Done')]] : []),
-    ...problems.map(p => [t('Needs attention'), p]),
-  ], problems.length ? t('The copy is saved, but these points stop it passing a strict PDF/A validator.') : t('The copy is saved. For legal archiving, confirm it with a validator such as veraPDF.'));
+    ...(ctx.unattended ? [] : problems.map(p => [t('Needs attention'), p])),
+  ], problems.length ? (ctx.unattended ? undefined : short) : t('The copy is saved. For legal archiving, confirm it with a validator such as veraPDF.'));
 }
 
 /** Comments, links and fields that are shown but not set to print get the Print flag (PDF/A asks it of every one but

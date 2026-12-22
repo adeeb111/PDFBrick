@@ -2,7 +2,7 @@
 // one sheet and nothing else, so what else the workbook has is named before it is left out, and the file keeps its own
 // separator, decimal mark and byte order mark, so the program that reads it next sees the same kind of file.
 
-import { key, type Sheet } from './sheet-io';
+import { CUR_SYMBOL, key, type Sheet } from './sheet-io';
 import { show, type NumFmt, type Val } from './formula';
 import { readText } from '../formats/registry';
 import { guessSeparator, parseDelimited, toDelimited } from './delimited';
@@ -59,5 +59,7 @@ export function plainText(v: Val, f?: NumFmt): string {
  *  12.50 stays 12.50 and 01/02/2024 is not turned into another date's spelling. Undefined for all else. */
 export function asWritten(s: Sheet, r: number, c: number, v: Val): string | undefined {
   const raw = s.cells.get(key(r, c)), fmt = s.styles.get(key(r, c))?.fmt;
-  return typeof v === 'number' && raw && !/^[=']/.test(raw) && (!fmt || fmt === 'general') ? raw : undefined;
+  /* (€ 1.250,00 shows as euros because it is written so: it goes back with its sign) */
+  const sign = fmt === 'currency' ? /[€£¥]/.exec(raw ?? '')?.[0] : undefined;
+  return typeof v === 'number' && raw && !/^[=']/.test(raw) && (!fmt || fmt === 'general' || (sign && s.styles.get(key(r, c))?.cur === CUR_SYMBOL[sign])) ? raw : undefined;
 }

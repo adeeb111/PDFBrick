@@ -3,7 +3,7 @@
 // move it on are taken out, its frame runs nothing, and its own rules let it load only what was put in here.
 import { parse, type DefaultTreeAdapterMap } from 'parse5';
 import { local, join, withFiles, Assets, mimeOf, cssAddresses, joinSrcset, splitSrcset, viewOf } from '../assets';
-import { readText } from '../../formats/registry';
+import { read, asUtf8 as utf8 } from '../charset';
 import type { FileInfo } from './archive';
 
 export type El = DefaultTreeAdapterMap['element'];
@@ -23,15 +23,10 @@ export const spanOf = (e: El, html: string): [number, number] | null => {
 };
 export const attr = (e: El, k: string) => e.attrs.find(a => a.name === k)?.value;
 export const words = (e: El): string => e.childNodes.map(n => ('value' in n ? n.value : 'tagName' in n ? words(n) : '')).join('');
-export const decode = (b: Uint8Array) => readText(b).text.replace(/^﻿/, '');
+export const decode = (b: Uint8Array) => read(b).text;
 
 /** The text of a page or style sheet that says it is UTF-8, as it will be once saved (an older encoding is named in it). */
-export function asUtf8(b: Uint8Array, page: boolean): string {
-  const { text: raw, enc } = readText(b), text = raw.replace(/^﻿/, ''); if (!enc || enc === 'utf-8') return text;
-  if (!page) return text.replace(/^@charset\s+["'][^"']*["'];?/i, '@charset "utf-8";');
-  const says = /(<meta\b[^>]*charset\s*=\s*["']?)[\w-]+/i;
-  return says.test(text) ? text.replace(says, '$1utf-8') : text.replace(/<head\b[^>]*>/i, m => `${m}<meta charset="utf-8">`);
-}
+export const asUtf8 = (b: Uint8Array, page: boolean): string => utf8(b, page ? 'page.html' : 'sheet.css');
 export const isSheet = (p: string, f?: { type: string }) => /\.css$/i.test(p) || /^text\/css/.test(f?.type ?? '');
 /** The website's files by the path a page gives: exactly, else whatever its letters' case (as Windows hosts do). */
 export interface Files { paths(): Iterable<string>; info(p: string): FileInfo | { size: number; type: string } | undefined; read(p: string): Promise<Uint8Array>; /** a film too large for `read` (archive.ts) */ film?(p: string, type: string): Promise<Blob> }

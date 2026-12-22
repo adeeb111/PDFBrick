@@ -63,7 +63,7 @@ export const PAPERS = {
 export const PHOTOS = {
   'passport-us': ['Passport, US (2 × 2 in)', 2 * IN, 2 * IN], 'passport-ca': ['Passport, Canada (50 × 70 mm)', 50 * MM, 70 * MM],
   'passport-eu': ['Passport, EU / UK / India (35 × 45 mm)', 35 * MM, 45 * MM], wallet: ['Wallet (2.5 × 3.5 in)', 2.5 * IN, 3.5 * IN],
-  '4x6': ['4 × 6 in', 4 * IN, 6 * IN], '5x7': ['5 × 7 in', 5 * IN, 7 * IN], contact: ['Contact sheet (20 a sheet)', 0, 0],
+  '4x6': ['4 × 6 in', 4 * IN, 6 * IN], '5x7': ['5 × 7 in', 5 * IN, 7 * IN], contact: ['Contact sheet (16 a sheet)', 0, 0],
 } as const satisfies Record<string, readonly [string, number, number]>;
 
 /** Label sheets: paper, columns × rows, label size, top-left corner of the first label, pitch (all points). */
@@ -75,7 +75,7 @@ export const LABELS = {
   'avery-5163': L('Shipping, 10 a sheet (4 × 2 in)', 'letter', 2, 5, 4 * IN, 2 * IN, 0.15625 * IN, 0.5 * IN, 4.1875 * IN, 2 * IN),
   'avery-5167': L('Return address, 80 a sheet (1.75 × 0.5 in)', 'letter', 4, 20, 1.75 * IN, 0.5 * IN, 0.28125 * IN, 0.5 * IN, 2.0625 * IN, 0.5 * IN),
   'avery-22805': L('Square, 24 a sheet (1.5 × 1.5 in)', 'letter', 4, 6, 1.5 * IN, 1.5 * IN, 0.625 * IN, 0.75 * IN, 1.875 * IN, 1.6667 * IN),
-  'avery-5395': L('Name badge, 8 a sheet (3.375 × 2.33 in)', 'letter', 2, 4, 3.375 * IN, 2.3333 * IN, 0.6875 * IN, 0.5833 * IN, 3.75 * IN, 2.6667 * IN),
+  'avery-5395': L('Name badge, 8 a sheet (3.375 × 2.33 in)', 'letter', 2, 4, 3.375 * IN, 2.3333 * IN, 0.6875 * IN, 0.5833 * IN, 3.75 * IN, 2.5 * IN),
   'avery-8371': L('Business card, 10 a sheet (3.5 × 2 in)', 'letter', 2, 5, 3.5 * IN, 2 * IN, 0.75 * IN, 0.5 * IN, 3.5 * IN, 2 * IN),
   'l7163': L('Address, 14 a sheet (L7163, A4)', 'a4', 2, 7, 99.1 * MM, 38.1 * MM, 4.65 * MM, 15.15 * MM, 101.6 * MM, 38.1 * MM),
   'l7160': L('Address, 21 a sheet (L7160, A4)', 'a4', 3, 7, 63.5 * MM, 38.1 * MM, 7.25 * MM, 15.15 * MM, 66 * MM, 38.1 * MM),
@@ -112,7 +112,11 @@ export function chosenPages(o: PrintOpts, total: number, current: number): numbe
   // part of one page prints the page it was chosen on, whichever page is open
   if (o.area && !o.areaAll) list = one(o.area.i ?? current);
   else if (o.which === 'current') list = one(current);
-  else if (o.which === 'custom') list = o.range.trim() ? parsePages(o.range, total) : [...Array(total).keys()];
+  else if (o.which === 'custom') {
+    /* (nothing typed is not every page: "All" is the choice for that) */
+    if (!o.range.trim()) throw new Error(t('Type the pages to print, such as 1-3, 5.'));
+    list = parsePages(o.range, total);
+  }
   else list = [...Array(total).keys()];
   // odd and even are the page numbers people see (page 1 is odd)
   if (o.which !== 'current' && !(o.area && !o.areaAll) && o.subset !== 'all') list = list.filter(i => (i % 2 === 0) === (o.subset === 'odd'));

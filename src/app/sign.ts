@@ -1,5 +1,6 @@
 // Sign: draw a signature with a finger, pen or mouse (or reuse the saved one) and place it on the
 // page in view. It lands as a picture in Draw, where it can be moved and resized.
+import { keepTyping } from './typing';
 import { toast, esc } from './dom';
 import { t } from '../i18n/i18n';
 import { state, controller, refresh, renderer } from './state';
@@ -62,9 +63,11 @@ export function openSign() {
     try { const sz = (await renderer.sync(id, rev.id, rev.bytes)).doc.pages[page]?.size; if (sz) { pw = sz.width; ph = sz.height; } } catch { /* A4 */ }
     const w = Math.min(150, pw * 0.4), h = (sig.h / sig.w) * w;
     const x = Math.max(8, pw / 2 - w / 2), y = Math.max(8, Math.min(ph - h - 24, ph * 0.76));
-    drawings.change(id, page, q => { q.pics.push({ id: `DI:${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`, x, y, w, h, src: sig.src }); });
+    const pic = `DI:${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
+    drawings.change(id, page, q => { q.pics.push({ id: pic, x, y, w, h, src: sig.src }); });
     close();
     state.workspace = 'draw'; refresh('chrome', 'workspace', 'doc');
+    void import('../workspaces/draw').then(m => m.showItem(pic));
     toast(t('Signature placed. Drag it where it belongs and pull a corner to size it, then save.'));
   };
   wrap.addEventListener('click', e => {
@@ -88,6 +91,7 @@ export const canShareFiles = () => { try { return !!navigator.canShare?.({ files
 export async function shareActive() {
   const id = state.activeDoc; if (!id) return;
   if (!(await (await import('./doc-tests')).mayPublish(id, 'share'))) return;
+  keepTyping();
   if (drawings.isDirty(id)) { const { commitDrawings } = await import('../draw/commit'); if (!(await commitDrawings(id, 'editable', true))) return; }
   const H = await import('../office/hidden-slides'), hid = H.hiddenSlides(id), out = hid.length ? await H.withoutHidden(id, hid) : controller.current(id).bytes.slice();
   const d = controller.get(id), file = new File([out as BlobPart], /\.pdf$/i.test(d.name) ? d.name : `${d.name}.pdf`, { type: 'application/pdf' });

@@ -1,8 +1,9 @@
 import { plainPath } from '../core/paths';
 import { nextTurn, SaveLine } from '../core/save-turn';
+import { keepTyping } from './typing';
 import { state, controller, renderer, refresh, saveUi, shownName, shownNames, decks, writes } from './state';
 import { csvSafe } from '../office/delimited';
-import { originOf, forgetOrigin } from '../office/origin';
+import { originOf, forgetOrigin, officeCopy, officeAgain } from '../office/origin';
 import { routeOf } from '../formats/registry';
 import { toast, askNumber, pickPdfs, pickWith, download, esc } from './dom';
 import { askForm, ask, askUnsaved, setFormTool } from './form';
@@ -25,6 +26,18 @@ import { hold, heldWithout } from '../secure/redact-hold';
 // Recovery entries are keyed per app session so a new session never overwrites an older one.
 const SESSION = Date.now().toString(36);
 const rkey = (docId: string) => `${SESSION}:${docId}`;
+/* Each open window holds a lock by its session's name for as long as it is open, so another window can tell its crash
+   copies (work being done there) from those of a window that is gone. Without the Locks API nothing is known, and every
+   other session's copies are offered. */
+const LOCK = 'pdfbrick-window:', locks = () => (typeof navigator === 'undefined' ? undefined : navigator.locks);
+const holdWindow = () => { try { void locks()?.request(LOCK + SESSION, () => new Promise<void>(() => {})).catch(() => undefined); } catch { /* not known, then */ } };
+/** Whether a crash copy belongs to a window that is open now. */
+async function inOpenWindow(): Promise<(key: string) => boolean> {
+  let names: string[] = [];
+  try { names = ((await locks()?.query())?.held ?? []).map(l => l.name ?? ''); } catch { /* not known */ }
+  const on = new Set(names.filter(n => n.startsWith(LOCK)).map(n => n.slice(LOCK.length)));
+  return key => on.has(key.split(':')[0]);
+}
 /** What each document's crash copy holds now (its revision, drawings, name and place): a copy of the same is not
  *  written again. Forgotten whenever the copy is removed. */
 const copied = new Map<string, string>();
@@ -249,6 +262,7 @@ export async function trueName(f: { name: string; bytes: Uint8Array; path?: stri
 }
 
 export function switchDoc(id: string) {
+  keepTyping();
   if (state.atStart) {
     state.atStart = false; state.workspace = 'home';
     if (state.activeDoc !== id) { state.activeDoc = id; state.currentPage = 0; state.selection = []; }
@@ -261,6 +275,7 @@ export function switchDoc(id: string) {
 
 /** force: no question (a copy the Terminal made for a moment, closed again). */
 export async function closeDoc(id: string, force = false) {
+  keepTyping();
   if (!force && (controller.isDirty(id) || drawings.isDirty(id))) {
     /* Save, Don't save or Cancel (PDFCORE-1): Save closes only when the save went through */
     const how = await askUnsaved(t('{name} has unsaved changes. Save before closing?', { name: shownName(controller.get(id)) }));
@@ -284,6 +299,7 @@ export async function closeDoc(id: string, force = false) {
   drawings.close(id);
   savedAt.delete(id); lines.delete(id); putBack.delete(id); shownNames.delete(id); decks.delete(id); fileKeys.delete(id); stamps.delete(id); recoveredFrom.delete(id); locked.delete(id); wasEncrypted.delete(id); writes.delete(id); openedPdf.delete(id);
   forgetOrigin(id);
+  void import('../office/losses').then(l => l.forgetLosses(id));
   void import('./aloud').then(m => m.closed(id));
   await renderer.close(id);
   await renderer.close(`${id}#base`);
@@ -432,6 +448,7 @@ function looksPdf(b: Uint8Array): boolean { return new TextDecoder('latin1').dec
 export async function saveActive(as = false): Promise<boolean> {
   const id = state.activeDoc;
   if (!id) return false;
+  keepTyping();
   /* (Ctrl+S again while it is being written: the next save begins once that one ended, with the work as it is then.
      Save as never waits, so a drive that stopped answering does not keep the work from being saved elsewhere) */
   if (as) return saveDoc(id, true);
@@ -676,6 +693,9 @@ function hasDrawings(docId: string | null) {
 }
 
 export async function runTool(id: string, op?: Operation) {
+  keepTyping();
+  /* the file it was started on: another one put in front while it was getting ready is not changed in its place */
+  const on = state.activeDoc, other = () => { if (state.activeDoc === on) return false; toast(t('{tool} was not started: another file is in front now. Start it again on the file you want.', { tool: op?.label ?? toolById(id)?.label ?? t('This tool') })); return true; };
   try {
     if (op?.pageMap && state.activeDoc && hasDrawings(state.activeDoc)) {
       /* pages only removed or reordered: the drawings go with their pages, still editable (a slide deck keeps its
@@ -691,6 +711,7 @@ export async function runTool(id: string, op?: Operation) {
         t('This file has drawings or text boxes you can still edit. {tool} moves pages around, so they are first flattened into the pages, where they can no longer be edited. Undo still brings them back until you close the file.', { tool: label }));
       if (!go || !state.activeDoc) return;
       const { commitDrawings } = await import('../draw/commit');
+      if (other()) return;
       if (!(await commitDrawings(state.activeDoc, 'flatten', true, true))) return;
     }
     else if (state.activeDoc && drawings.isDirty(state.activeDoc)) {
@@ -699,6 +720,7 @@ export async function runTool(id: string, op?: Operation) {
       if (!(await commitDrawings(state.activeDoc, 'editable', true))) return;
     }
     const { cancellable } = await import('./tool-run');
+    if (other()) return;
     if (op) {
       const doc = state.activeDoc; if (!doc) throw new Error(t('Open a PDF first.'));
       const r = cancellable(context(), op.label);
@@ -712,6 +734,7 @@ export async function runTool(id: string, op?: Operation) {
     state.recentTools = [id, ...state.recentTools.filter(x => x !== id)].slice(0, 5);
     saveUi();
     const mod = await def.load();
+    if (other()) return;
     setFormTool(id);
     const ctx = context(id);
     const r = cancellable(ctx, `${def.label}…`);
@@ -748,6 +771,7 @@ export async function dropCopies(ids: string[]) {
 /** Keeps the renderer and UI in step with the controller, and stores unsaved work. `copies` false: no crash copies
  *  (a command-line run, where nothing is offered back and the run's storage is a temporary folder). */
 export function wireController(copies = true) {
+  if (copies) holdWindow();
   const timers = new Map<string, ReturnType<typeof setTimeout>>();
   const firstChange = new Map<string, number>();
   const warned = new Set<string>();
@@ -773,12 +797,12 @@ export function wireController(copies = true) {
     }
     // drawings not yet put into the PDF are kept beside it, so work done only in Draw is copied too (with the drawing's
     // captured states, which are put into the PDF with the drawings)
-    const { drawn, states, path, sig } = workOf(docId), redacted = heldWithout(docId), stamp = savedAt.has(docId) ? stamps.get(docId) : undefined;
+    const { drawn, states, path, sig } = workOf(docId), redacted = heldWithout(docId), office = officeCopy(docId, shownNames.get(docId)), stamp = savedAt.has(docId) ? stamps.get(docId) : undefined;
     // the same work as the copy already kept (a change undone and redone, a drawing put back as it was): the whole
     // file is not written again
     if (copied.get(docId) === sig) return;
     copied.delete(docId);
-    void recovery.put({ key: rkey(docId), name: d.name, at: Date.now(), bytes: controller.current(docId).bytes, drawings: drawn, ...(states ? { states } : {}), ...(path ? { path } : {}), ...(stamp ? { stamp } : {}), ...(redacted ? { redacted } : {}) }).then(async ok => {
+    void recovery.put({ key: rkey(docId), name: d.name, at: Date.now(), bytes: controller.current(docId).bytes, drawings: drawn, ...(states ? { states } : {}), ...(path ? { path } : {}), ...(stamp ? { stamp } : {}), ...(redacted ? { redacted } : {}), ...(office ? { office } : {}) }).then(async ok => {
       // saved, closed or made confidential while the copy was being written: it is not needed
       if (ok && (!controller.list().some(x => x.id === docId) || !unsaved(docId) || noCopies.has(docId))) { await removeCopy(docId); return; }
       /* the work has moved on while this copy was being written (a box undone): what is kept is out of date, so another
@@ -806,7 +830,7 @@ export function wireController(copies = true) {
   };
   // on the way out (a reload, or the window going without the close question) the copies still waiting are written now
   flushCopies = () => { for (const id of new Set([...timers.keys(), ...failed])) { clearTimeout(timers.get(id)); snapshot(id); } };
-  if (copies && typeof addEventListener === 'function') addEventListener('pagehide', () => flushCopies());
+  if (copies && typeof addEventListener === 'function') addEventListener('pagehide', () => { keepTyping(); flushCopies(); });
   const searchTimers = new Map<string, number>();
   controller.on(e => {
     if (e.type === 'changed') {
@@ -850,15 +874,20 @@ export async function checkRecovery(tries = 0): Promise<void> {
   // copies older than two weeks are dropped. Every other copy is offered, even two with the same name: they can be
   // different files (two report.pdf from different folders), and each copy belongs to one open document. Copies this
   // session has made since it started (a check tried again later) are its own open documents', never offered
-  const old = Date.now() - 14 * 864e5, entries: RecoveryMeta[] = [];
+  const old = Date.now() - 14 * 864e5, entries: RecoveryMeta[] = [], open = await inOpenWindow();
+  let elsewhere = false;
   for (const e of all) {
     if (e.key.startsWith(`${SESSION}:`)) continue;
+    /* (another window's own work, not lost) */
+    if (open(e.key)) { elsewhere = true; continue; }
     if (e.at < old) await recovery.remove(e.key);
     else entries.push(e);
   }
   entries.sort((a, b) => a.at - b.at);
   state.recoveryOffer = entries.map(e => ({ key: e.key, name: e.name, at: e.at, size: e.size, ...(e.path ? { path: e.path } : {}) }));
   if (entries.length) refresh('chrome');
+  /* (a window that was just closing may still have held its lock) */
+  else if (elsewhere && !tries) setTimeout(() => void checkRecovery(1), 5000);
 }
 
 /** Restores the offered copies (only those in `keys`, when given; the others stay offered). Only what the banner
@@ -901,6 +930,7 @@ export async function restoreRecovered(keys?: string[]) {
         // the file it came from is saved back to by Ctrl+S, as before the crash, when the copy knows the file as it was
         // then: a file changed since by another program is not written over without asking (the stamp is the old one)
         if (e.path && !(e.stamp && await backTo(d.id, e.path, e.stamp))) recoveredFrom.set(d.id, e.path);
+        if (e.office) { if (e.office.shown) shownNames.set(d.id, e.office.shown); await officeAgain(d.id, e.office, () => controller.list().some(x => x.id === d.id)); }
         // the copy stays until the restored document is saved or closed, so a second crash before that still has it;
         // it moves to the restored document's own key
         /* (a copy part of which could not be read stays as it was, and so does one that could not be moved) */
@@ -941,7 +971,9 @@ export async function clearCrashCopies() {
   for (const d of controller.list()) if (!keep.has(rkey(d.id))) copied.delete(d.id);
   state.recoveryOffer = [];
   refresh('chrome');
-  for (const m of await recovery.list()) if (!keep.has(m.key)) await recovery.remove(m.key);
+  /* (nor those of another window open now) */
+  const open = await inOpenWindow();
+  for (const m of await recovery.list()) if (!keep.has(m.key) && !(open(m.key) && !m.key.startsWith(`${SESSION}:`))) await recovery.remove(m.key);
 }
 
 

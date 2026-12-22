@@ -65,7 +65,7 @@ export function readNumber(v, comma) {
 function tidy(x) { return isFinite(x) ? Number(x.toPrecision(15)) : x; }
 function text(v) { return v == null ? '' : Array.isArray(v) ? v.join(', ') : String(v); }
 function truth(v) { if (typeof v !== 'string') return !!num(v); if (v === '' || v.toUpperCase() === 'FALSE') return false; const n = num(v); return isNaN(n) || n !== 0; }
-function same(a, b) { if (typeof a !== 'string' && typeof b !== 'string') return num(a) === num(b); if (a === '' || b === '') return text(a) === text(b); const x = num(a), y = num(b); return isNaN(x) || isNaN(y) ? text(a).toLowerCase() === text(b).toLowerCase() : x === y; }
+function same(a, b) { if (typeof a !== 'string' && typeof b !== 'string') return tidy(num(a)) === tidy(num(b)); if (a === '' || b === '') return text(a) === text(b); const x = num(a), y = num(b); return isNaN(x) || isNaN(y) ? text(a).toLowerCase() === text(b).toLowerCase() : tidy(x) === tidy(y); }
 function round(x, d, f) { d = Math.trunc(d); const k = 10 ** Math.abs(d); return tidy(d < 0 ? f(tidy(x / k)) * k : f(tidy(x * k)) / k); }
 /** The functions a formula can use, for the builder's help. */
 export const FUNCTIONS = Object.keys(FN);
@@ -138,7 +138,8 @@ export function evaluate(tree, scope) {
           case '/': return num(b) === 0 ? ERR : num(a) / num(b); case '^': return num(a) ** num(b); case '&': return text(a) + text(b);
           case '=': case '==': return same(a, b);
           case '<>': case '!=': return !same(a, b);
-          case '<': return num(a) < num(b); case '>': return num(a) > num(b); case '<=': return num(a) <= num(b); case '>=': return num(a) >= num(b);
+          /* (to 15 digits, as Excel: 0.1 + 0.2 is not more than 0.3) */
+          case '<': return tidy(num(a)) < tidy(num(b)); case '>': return tidy(num(a)) > tidy(num(b)); case '<=': return tidy(num(a)) <= tidy(num(b)); case '>=': return tidy(num(a)) >= tidy(num(b));
         }
       }
     }

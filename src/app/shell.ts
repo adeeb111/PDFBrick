@@ -1,3 +1,4 @@
+import { keepTyping } from './typing';
 import { namesTests } from './names-tests';
 import { state, controller, refresh, onRefresh, unsavedElsewhere, studioUnsaved, shownName, decks, writes, type Workspace } from './state';
 import { esc, $, readFiles, toast, redrawStrip } from './dom';
@@ -194,7 +195,7 @@ export function mountShell(app: HTMLElement) {
       const open = controller.list().length;
       const go = () => { location.href = new URL('../', location.href).href; };
       if (!open) { go(); return; }
-      void import('./form').then(async f => { if (await f.ask(tn(open, 'Go back to the list of tools? {n} open file close here; unsaved changes are kept and offered next time you open PDFBrick Web.', 'Go back to the list of tools? {n} open files close here; unsaved changes are kept and offered next time you open PDFBrick Web.'), 'Go back')) go(); });
+      void import('./form').then(async f => { if (await f.ask(tn(open, 'Go back to the list of tools? {n} open file closes here; unsaved changes are kept and offered next time you open PDFBrick Web.', 'Go back to the list of tools? {n} open files close here; unsaved changes are kept and offered next time you open PDFBrick Web.'), 'Go back')) go(); });
       return;
     }
     if (act === 'newmenu') void import('../office/newfile').then(m => m.newMenu(e.target instanceof Element ? (e.target.closest('button') as HTMLElement) : document.body));
@@ -254,7 +255,16 @@ export function mountShell(app: HTMLElement) {
   app.addEventListener('dragenter', e => { if (e.dataTransfer?.types.includes('Files')) over(true); });
   app.addEventListener('dragleave', e => { if (!e.relatedTarget) over(false); });
   app.addEventListener('dragover', e => { if (e.dataTransfer?.types.includes('Files')) e.preventDefault(); });
-  app.addEventListener('drop', async e => {
+  /* a full window (Sheets, Story, a dialog) lies outside the app's own element: a file let go on it is said, not left to
+     the browser, which opened it in a tab of its own; Notes opens it over itself, as Open does */
+  document.addEventListener('dragover', e => { if (!e.defaultPrevented && !app.contains(e.target as Node) && e.dataTransfer?.types.includes('Files')) e.preventDefault(); });
+  document.addEventListener('drop', e => {
+    if (e.defaultPrevented || app.contains(e.target as Node) || !e.dataTransfer?.files.length) return;
+    const on = topLayer(); if (!on || on.matches('.noteapp')) { void takeDrop(e); return; }
+    e.preventDefault(); sayCloseFirst();
+  });
+  app.addEventListener('drop', e => void takeDrop(e));
+  const takeDrop = async (e: DragEvent) => {
     over(false);
     if (!e.dataTransfer?.files.length) return;
     e.preventDefault();
@@ -282,7 +292,7 @@ export function mountShell(app: HTMLElement) {
       toast(tn(left.length, '{files}: PDFBrick does not open this kind of file.', '{files}: PDFBrick does not open these kinds of files.', { files }), 'bad');
     }
     if (folders.length) toast(tn(folders.length, '{names}: a folder cannot be opened. Drop the files inside it instead.', '{names}: folders cannot be opened. Drop the files inside them instead.', { names: folders.slice(0, 3).map(f => f.name).join(', ') }), 'bad');
-  });
+  };
   // The desktop app: Windows hands a drop from Explorer to the app itself (the page never sees it), with the files'
   // paths, so they open as if chosen in Open: Recent remembers them and Save writes back to them.
   void listenForDrops(app);
@@ -344,7 +354,8 @@ export function mountShell(app: HTMLElement) {
   // but Sheets workbooks and Web Studio pages have none (reload.ts, R5C-02).
   // The open files with changes, and work kept elsewhere: a project's workbooks not yet in a project file, and sheet
   // windows with changes (both are lost when the window goes)
-  const unsaved = () => controller.list().filter(d => controller.isDirty(d.id) || drawings.isDirty(d.id));
+  /* (typing of the last moment is kept first, so it counts) */
+  const unsaved = () => { keepTyping(); return controller.list().filter(d => controller.isDirty(d.id) || drawings.isDirty(d.id)); };
   const elsewhere = () => [...unsavedElsewhere].flatMap(f => f());
   void import('./native').then(n => {
     if (!n.isTauri()) { window.addEventListener('beforeunload', e => { if (unsaved().length || elsewhere().length) e.preventDefault(); }); return; }
@@ -441,7 +452,7 @@ async function listenForDrops(app: HTMLElement) {
     if (p.type === 'enter' || p.type === 'over') { zone(true); return; }
     zone(false);
     /* (a file dropped on Notes opens over it, as one chosen in Open does) */
-    const on = topLayer(); if (p.type !== 'drop' || !p.paths.length || (on && !on.matches('.noteapp'))) return;
+    const on = topLayer(); if (p.type !== 'drop' || !p.paths.length || (on && !on.matches('.noteapp'))) { if (p.type === 'drop' && p.paths.length) sayCloseFirst(); return; }
     const files = await n.readPaths(p.paths, true);
     /* (pictures let go on a text box go into the text there: the drop's place is in the window's own pixels) */
     const k = window.devicePixelRatio || 1;
@@ -451,6 +462,8 @@ async function listenForDrops(app: HTMLElement) {
     if (files.length) await openFiles(files);
   });
 }
+
+const sayCloseFirst = () => toast(t('Not opened: close the window in front first, then drop the file again.'), 'bad');
 
 /** The house tab: the start screen, with the open files left in their tabs. Drawings go into the PDF first, as
  *  when leaving Edit or Draw any other way. */
@@ -697,6 +710,7 @@ function renderStatus(app: HTMLElement) {
  *  Tools and Inspect show it instead of blank pages. */
 /** Read (any workspace): what was edited is put into the PDF, then the file shows in the reading view. */
 async function readMode() {
+  keepTyping();
   const id = state.activeDoc;
   if (!id) return;
   if (drawings.isDirty(id)) { const { commitDrawings } = await import('../draw/commit'); if (!(await commitDrawings(id, 'editable', true))) return; }
@@ -705,6 +719,7 @@ async function readMode() {
 }
 
 async function goTo(next: Workspace) {
+  keepTyping();
   const id = state.activeDoc, from = state.workspace;
   if (id && next !== from && (from === 'edit' || from === 'draw') && drawings.isDirty(id)) {
     const { commitDrawings } = await import('../draw/commit');

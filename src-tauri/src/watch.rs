@@ -20,7 +20,8 @@ fn store(app: &AppHandle) -> Result<PathBuf, String> {
 static LIST: std::sync::Mutex<()> = std::sync::Mutex::new(());
 fn change(app: &AppHandle, with: impl FnOnce(&mut Vec<PathBuf>)) -> Result<(), String> {
     let _one = LIST.lock().unwrap_or_else(|e| e.into_inner());
-    let (file, mut list) = (store(app)?, roots(app));
+    let file = store(app)?;
+    let mut list = crate::files::saved_folders(&file)?;
     with(&mut list);
     let json = serde_json::to_string(&list.iter().map(|p| p.to_string_lossy().to_string()).collect::<Vec<_>>()).map_err(|e| e.to_string())?;
     crate::files::write_atomic(&file, json.as_bytes())

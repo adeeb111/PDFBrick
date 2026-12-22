@@ -41,7 +41,14 @@ async function load() {
   book = all.find(b => b.id === id) ?? all[0] ?? null;
   draw(); void preview();
 }
-async function save(next: Book, again = true) { book = next; await saveBook(next); all = await books(); draw(); if (again) void preview(); }
+/** Keeps a book; one that cannot be kept is said, once until it can. */
+let failed = false;
+async function kept(b: Book) {
+  const ok = await saveBook(b);
+  if (!ok && !failed) toast(t('{name} could not be saved. Leave this window open: it is tried again with your next change.', { name: b.title }), 'bad');
+  failed = !ok;
+}
+async function save(next: Book, again = true) { book = next; await kept(next); all = await books(); if (failed) all = [next, ...all.filter(b => b.id !== next.id)]; draw(); if (again) void preview(); }
 
 function draw() {
   if (!root?.isConnected) return;
@@ -191,8 +198,10 @@ async function preview() {
     const gone = () => { if (!root?.isConnected) { void renderer.close(id); return true; } return n !== previewing; };
     for (let i = 0; i < Math.min(built.pages, 60); i++) { if (gone()) return; urls.push(await renderer.page(id, i, 0.55)); }
     if (gone()) return;
+    /* (another book is shown now, or this one was deleted; else the book as it is now, changed while it was laid out) */
+    if (book?.id !== b.id) { previewNote = ''; drawMain(); return; }
     pages = urls; total = built.pages; previewNote = '';
-    if (Object.keys(built.index).length) { book = { ...b, index: built.index }; await saveBook(book); }
+    if (Object.keys(built.index).length) { book = { ...book, index: built.index }; await kept(book); }
     drawHead(); drawMain();
   } catch (e) { if (n === previewing) { previewNote = t('The pages could not be laid out: {reason}', { reason: (e as Error).message }); drawMain(); } }
 }
@@ -328,8 +337,9 @@ async function build() {
   busy = true; drawSide();
   try {
     const { makeBook } = await import('../publish/make');
-    const { made, book: b } = await makeBook(book);
-    if (book?.id === b.id) book = b;
+    const was: Book = book, { made, book: b } = await makeBook(was);
+    /* (changed while its files were made: the changes stay, with what the build recorded) */
+    if (book === was) book = b; else if (book?.id === b.id) { book = { ...book, built: b.built, index: b.index }; await kept(book); }
     all = await books();
     toast(tn(made, '{n} file made.', '{n} files made.'), 'ok');
   } catch (e) { toast(t('The book could not be built: {reason}', { reason: (e as Error).message }), 'bad'); }

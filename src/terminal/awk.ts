@@ -150,9 +150,14 @@ export function parseAwk(src: string): { rules: Rule[]; funcs: Map<string, { par
     if (eat('for')) {
       need('(');
       if (peek()?.t === 'name' && t[i + 1]?.v === 'in' && t[i + 3]?.v === ')') { const v = t[i].v, arr = t[i + 2].v; i += 4; nls(); return { k: 'forin', v, arr, body: looped(stmt) }; }
-      const init = is(';') ? undefined : simple(); need(';'); nls();
-      const c = is(';') ? undefined : expr(); need(';'); nls();
-      const step = is(')') ? undefined : simple(); need(')'); nls();
+      /* (the ; between its parts is read as an end of a line: lex) */
+      const part = () => { if (t[i]?.v !== ';' || t[i].t !== 'nl') need(';'); i++; while (t[i]?.t === 'nl' && t[i].v !== ';') i++; }, none = () => t[i]?.t === 'nl';
+      const init = none() ? undefined : simple(); part();
+      const c = none() ? undefined : expr(); part();
+      const step = is(')') ? undefined : simple(); need(')');
+      /* (for (…); with nothing after it: an empty turn) */
+      if (peek()?.t === 'nl' && peek()!.v === ';') { i++; return { k: 'for', init, c, step, body: { k: 'block', body: [] } }; }
+      nls();
       return { k: 'for', init, c, step, body: looped(stmt) };
     }
     if (is(';')) { i++; return { k: 'block', body: [] }; }
@@ -190,6 +195,8 @@ const looksNum = (s: string) => /^\s*[-+]?(\d+(?:\.\d*)?|\.\d+)(e[-+]?\d+)?\s*$/
 /** The shell's printf %b: backslash escapes in the argument itself. */
 const escapes = (s: string) => s.replace(/\\(n|t|r|\\|a|b|f|v|e|0[0-7]{0,3}|x[0-9a-fA-F]{1,2})/g, (_m, c: string) => ({ n: '\n', t: '\t', r: '\r', '\\': '\\', a: '\x07', b: '\b', f: '\f', v: '\v', e: '\x1b' } as Record<string, string>)[c] ?? (c[0] === 'x' ? String.fromCharCode(parseInt(c.slice(1), 16)) : String.fromCharCode(parseInt(c, 8))));
 /** printf's formats. `shell` adds the shell's own %b (escapes in the argument) and %q (quoted for the shell). */
+/** A whole number as the shell's printf reads it, to its last digit: 0x1f, 010 (octal). Undefined for anything else. */
+function shellInt(a: string): bigint | undefined { const m = /^\s*([-+]?)(0x[\da-f]+|\d+)$/i.exec(a); if (!m) return undefined; const v = BigInt(/^0[0-7]+$/.test(m[2]) ? `0o${m[2].slice(1)}` : m[2]); return m[1] === '-' ? -v : v; }
 export function sprintf(fmt: string, args: V[], shell = false): string {
   let k = 0;
   return fmt.replace(/%([-+ 0#]*)(\*|\d+)?(?:\.(\*|\d+))?([cdiouxXeEfgGsbq%])/g, (m: string, flags: string, w: string, p: string, c: string) => {
@@ -204,13 +211,13 @@ export function sprintf(fmt: string, args: V[], shell = false): string {
     const expo = (n: number, d: number) => (d <= 100 ? n.toExponential(d) : n.toExponential(100).replace('e', '0'.repeat(d - 100) + 'e'));
     let s: string;
     switch (c) {
-      case 'd': case 'i': { const n = Math.trunc(num(a)); s = String(Math.abs(n)); if (prec !== undefined) s = s.padStart(prec, '0'); s = (n < 0 ? '-' : fl.includes('+') ? '+' : fl.includes(' ') ? ' ' : '') + s; break; }
+      case 'd': case 'i': { const n = (shell && shellInt(str(a))) || Math.trunc(num(a)); s = String(n < 0 ? -n : n); if (prec !== undefined) s = s.padStart(prec, '0'); s = (n < 0 ? '-' : fl.includes('+') ? '+' : fl.includes(' ') ? ' ' : '') + s; break; }
       // unsigned, as C's 64-bit unsigned long: -1 is 18446744073709551615 (%u), ffffffffffffffff (%x)
       case 'o': case 'u': case 'x': case 'X': {
-        const n = Math.trunc(num(a)), base = c === 'o' ? 8 : c === 'u' ? 10 : 16;
-        s = n < 0 && Number.isFinite(n) ? BigInt.asUintN(64, BigInt(n)).toString(base) : n.toString(base);
+        const n = (shell && shellInt(str(a))) || Math.trunc(num(a)), base = c === 'o' ? 8 : c === 'u' ? 10 : 16;
+        s = n < 0 && Number.isFinite(Number(n)) ? BigInt.asUintN(64, BigInt(n)).toString(base) : n.toString(base);
         if (prec !== undefined) s = s.padStart(prec, '0');
-        if (fl.includes('#')) { if (c === 'o' && s[0] !== '0') s = '0' + s; else if (base === 16 && n !== 0) s = '0x' + s; }
+        if (fl.includes('#')) { if (c === 'o' && s[0] !== '0') s = '0' + s; else if (base === 16 && Number(n) !== 0) s = '0x' + s; }
         if (c === 'X') s = s.toUpperCase();
         break;
       }

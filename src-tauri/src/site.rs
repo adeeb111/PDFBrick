@@ -69,7 +69,7 @@ pub async fn pick_site_folder(app: AppHandle) -> Result<Option<String>, String> 
     let path = picked.into_path().map_err(|e| e.to_string())?.canonicalize().map_err(|e| e.to_string())?;
     /* one at a time, and the list swapped in whole (a kill mid-write keeps the old list) */
     let _one = LIST.lock().unwrap_or_else(|e| e.into_inner());
-    let mut list = roots(&app);
+    let mut list = crate::files::saved_folders(&store(&app)?)?;
     if !list.contains(&path) { list.push(path.clone()); }
     /* (one that cannot be reached now, on a drive not plugged in, is kept) */
     let json = serde_json::to_string(&list.iter().map(|p| p.to_string_lossy().to_string()).collect::<Vec<_>>()).map_err(|e| e.to_string())?;
@@ -208,8 +208,12 @@ fn finish(dir: &Path, rels: &[String], keep: bool) -> Result<(), String> {
     let note = dir.join(NOTE);
     let noted = serde_json::to_vec(&steps).map_err(|e| e.to_string()).and_then(|b| {
         use std::io::Write;
-        let mut f = fresh(&note).map_err(|e| e.to_string())?;
-        f.write_all(&b).and_then(|_| f.sync_all()).map_err(|e| e.to_string())
+        /* (whole under another name first: a note cut short by a power cut could not be read, and the folder never opened again) */
+        let part = beside(&note, "saving");
+        let mut f = fresh(&part).map_err(|e| e.to_string())?;
+        f.write_all(&b).and_then(|_| f.sync_all()).map_err(|e| e.to_string())?;
+        drop(f);
+        std::fs::rename(&part, &note).map_err(|e| { let _ = std::fs::remove_file(&part); e.to_string() })
     });
     if let Err(e) = noted { let _ = std::fs::remove_file(&note); clear("saving"); clear("before"); return Err(format!("Writing failed: {e}")); }
     for f in &files {
@@ -233,7 +237,7 @@ pub fn open_site_page(app: AppHandle, path: String, rel: String) -> Result<(), S
     let file = target(&folder(&app, &path)?, &rel, false)?;
     if !file.is_file() || !matches!(file.extension().and_then(|e| e.to_str()).map(|e| e.to_ascii_lowercase()).as_deref(), Some("html" | "htm")) { return Err("Only a page of the site can be opened.".into()); }
     #[cfg(windows)]
-    let opened = std::process::Command::new("explorer").arg(crate::mcp::usual(&file)).spawn();
+    let opened = crate::files::open_shell(&crate::mcp::usual(&file));
     #[cfg(target_os = "macos")]
     let opened = std::process::Command::new("open").arg(&file).spawn();
     #[cfg(all(unix, not(target_os = "macos")))]

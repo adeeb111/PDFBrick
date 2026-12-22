@@ -2,6 +2,7 @@
 // person chooses, so they are added by choosing them; then the editing view shows the page as it looks. They are put
 // into the editing view only: the page keeps pointing at its files, and nothing about them is saved into it.
 import type { Original } from './source';
+import { read } from './charset';
 
 /** A path the page gives that is a file beside it (not a web address, not inside the page). */
 export const local = (url: string) => !!url.trim() && !/^(?:[a-z][a-z0-9+.-]*:|\/\/|#)/i.test(url.trim());
@@ -110,7 +111,7 @@ export class Assets {
     if (!u) { let s = ''; for (let i = 0; i < f.bytes.length; i += 0x8000) s += String.fromCharCode(...f.bytes.subarray(i, i + 0x8000)); u = `data:${mimeOf(f.name)};base64,${btoa(s)}`; this.urls.set(f.path, u); }
     return u;
   }
-  text(p: string): string | null { const f = this.find(p); return f ? new TextDecoder().decode(f.bytes) : null; }
+  text(p: string): string | null { const f = this.find(p); return f ? read(f.bytes).text : null; }
 }
 
 /** The local files a style sheet needs, and those of the sheets it imports (as far as they were added). */

@@ -1251,7 +1251,7 @@
   "Git repo": "Git 仓库",
   "Give each field a tooltip where the form was made.": "请在制作表单的程序中为每个字段添加工具提示。",
   "Go back": "返回",
-  "Go back to the list of tools? {n} open file close here; unsaved changes are kept and offered next time you open PDFBrick Web.|Go back to the list of tools? {n} open files close here; unsaved changes are kept and offered next time you open PDFBrick Web.": {
+  "Go back to the list of tools? {n} open file closes here; unsaved changes are kept and offered next time you open PDFBrick Web.|Go back to the list of tools? {n} open files close here; unsaved changes are kept and offered next time you open PDFBrick Web.": {
     "other": "返回工具列表？此处打开的 {n} 个文件将关闭；未保存的更改会保留，下次打开 PDFBrick Web 时可恢复。"
   },
   "Go back to this": "回到此处",
@@ -2558,7 +2558,7 @@
   "Put another PDF behind the pages (letterhead, form background) or on top of them (a stamp).": "将另一个 PDF 放在页面后面（信笺抬头、表单背景）或上面（印章）。",
   "Put drawing into the PDF": "将绘图放入 PDF",
   "Put every page one under the other on a single long page.": "将所有页面上下依次排列在一个长页面上。",
-  "Put every setting back as PDFBrick starts? Your files, Recent and pinned files are kept.": "将每项设置恢复为 PDFBrick 初始状态？您的文件、最近使用和固定的文件会保留。",
+  "Put every setting back as PDFBrick starts? Your files, Recent and pinned files are kept.": "将每项设置恢复为 PDFBrick 初始状态？你的文件、最近使用和固定的文件会保留。",
   "Put in a drawing": "放入绘图",
   "Put into PDF": "放入 PDF",
   "Put into the PDF. Save the file to keep it.": "已放入 PDF。请保存文件以保留它。",
@@ -4467,9 +4467,6 @@
   "{n} blank page|{n} blank pages": {
     "other": "{n} 张空白页"
   },
-  "{n} bookmark opens another file or runs an action that cannot be kept ({titles}). Saving leaves it with no target. Save anyway?|{n} bookmarks open another file or run actions that cannot be kept ({titles}). Saving leaves them with no target. Save anyway?": {
-    "other": "{n} 个书签会打开另一个文件或运行无法保留的操作（{titles}）。保存后它们将没有目标。仍要保存吗？"
-  },
   "{n} bookmark that opens a link or action rather than a page was not used.|{n} bookmarks that open a link or action rather than a page were not used.": {
     "other": "{n} 个打开链接或操作（而非页面）的书签未被使用。"
   },
@@ -5229,11 +5226,11 @@
   "Check for updates": "检查更新",
   "Checking for updates…": "正在检查更新…",
   "PDFBrick {version} is the newest.": "PDFBrick {version} 已是最新版本。",
-  "Could not check for updates. Are you online?": "无法检查更新。您联网了吗？",
+  "Could not check for updates. Are you online?": "无法检查更新。你联网了吗？",
   "PDFBrick {version} is available.": "PDFBrick {version} 现已推出。",
   "Get it": "获取",
   "Read more": "阅读更多",
-  "On your device. Nothing uploaded.": "在您的设备上运行。不上传任何内容。",
+  "On your device. Nothing uploaded.": "在你的设备上运行。不上传任何内容。",
   "While it runs": "运行时",
   "If it fails": "如果失败",
   "Not saved.": "未保存。",
@@ -5273,7 +5270,7 @@
   "Edits are no longer tracked.": "不再跟踪编辑。",
   "Reject at the cursor": "拒绝光标处的修订",
   "Stop tracking my edits": "停止跟踪我的编辑",
-  "Your edits are tracked now: typing shows as an insertion, deleting as a deletion.": "现在会跟踪您的编辑：输入显示为插入，删除显示为删除。",
+  "Your edits are tracked now: typing shows as an insertion, deleting as a deletion.": "现在会跟踪你的编辑：输入显示为插入，删除显示为删除。",
   "The other way round": "反之",
   "Reject all": "全部拒绝",
   "Accept all": "全部接受",
@@ -6359,8 +6356,8 @@
     "other": "文件中还有 {n} 行答案：只使用了第一行。"
   },
   "That text has changed since you asked. Put the answer below it, or ask again.": "提问后这段文字已更改。请把回答放在其下方，或重新提问。",
-  "Addresses you allowed": "您允许的地址",
-  "Removed. PDFBrick asks again before it sends text there.": "已移除。PDFBrick 再次向该地址发送文字前会询问您。",
+  "Addresses you allowed": "你允许的地址",
+  "Removed. PDFBrick asks again before it sends text there.": "已移除。PDFBrick 再次向该地址发送文字前会询问你。",
   "Part of the form could not be read": "表单的一部分无法读取",
   "It may hold scripts. PDFBrick never runs them. Treat this file with care.": "其中可能包含脚本。PDFBrick 从不运行脚本。请谨慎对待此文件。",
   "Earlier saves were inside this PDF when you opened it. The file you saved from here no longer has them: open one as a copy to keep it.": "打开此 PDF 时，其中含有较早的保存版本。从这里保存的文件已不再包含它们：如需保留，请将其作为副本打开。",
@@ -6381,7 +6378,7 @@
   },
   "Show what is in it": "显示其内容",
   "… and more": "……还有更多",
-  "This file is large, so the version you opened is no longer kept, and saves inside it are not listed.": "此文件较大，因此不再保留您打开时的版本，其中的保存记录也不会列出。",
+  "This file is large, so the version you opened is no longer kept, and saves inside it are not listed.": "此文件较大，因此不再保留你打开时的版本，其中的保存记录也不会列出。",
   "{sheet}: {n} conditional formatting rule (such as an icon set) is not shown here. It stays when you save into the same file, and is left out of a new one.|{sheet}: {n} conditional formatting rules (such as icon sets) are not shown here. They stay when you save into the same file, and are left out of a new one.": {
     "other": "{sheet}：有 {n} 条条件格式规则（例如图标集）不在此处显示。保存到同一文件时会保留，另存为新文件时不包含。"
   },
@@ -8123,14 +8120,14 @@
   "They differ:": "它们不同：",
   "This cell holds a picture or file from the database. It is kept as it is.": "此单元格包含数据库中的图片或文件，将保持原样。",
   "This field has amounts in more than one currency or unit ({units}), so they were left as they are.": "此字段的金额使用了多种货币或单位（{units}），因此保持原样。",
-  "Your databases could not be read just now. They are still on this computer.": "暂时无法读取您的数据库。它们仍在这台电脑上。",
+  "Your databases could not be read just now. They are still on this computer.": "暂时无法读取你的数据库。它们仍在这台电脑上。",
   "the first {n} shown; all are in Sheets": "显示前 {n} 行；全部可在 Sheets 中查看",
   "{field}: {kept} would stay, {lost} would go": "{field}：保留 {kept}，丢弃 {lost}",
   "{name} (changed in this window)": "{name}（在此窗口中更改）",
   "{name} could not be saved. Leave this window open: it is tried again with your next change.": "无法保存 {name}。请保持此窗口打开：下次更改时会重试。",
   "{name} is saved, but the project did not get its new values.": "{name} 已保存，但项目未收到其新值。",
   "{name} opened. These tables need a part of SQLite that is not here, and were left out: {tables}": "{name} 已打开。以下表需要此处没有的 SQLite 组件，已略过：{tables}",
-  "{name} was also changed in another window. Both are kept: yours is now {copy}.": "{name} 也在另一个窗口中被更改。两者均已保留：您的版本现为 {copy}。",
+  "{name} was also changed in another window. Both are kept: yours is now {copy}.": "{name} 也在另一个窗口中被更改。两者均已保留：你的版本现为 {copy}。",
   "{text} is not a date. Write it like 2026-12-31.": "{text} 不是日期。请按 2026-12-31 的格式书写。",
   "{total} of {field}": "{field} 的{total}",
   "it is not a SQLite database": "它不是 SQLite 数据库",
@@ -8200,7 +8197,7 @@
   "Not reached now: {names}. What was read from there before is kept.": "目前无法访问：{names}。之前从中读取的内容已保留。",
   "There is no room left to keep these notes on this computer. Save them as a PDF or pictures, or delete old ones.": "此电脑上已没有空间保存这些笔记。请将其保存为 PDF 或图片，或删除旧笔记。",
   "There is no room left to keep this app on this computer. Export it, use a smaller logo, or delete old apps.": "此电脑上已没有空间保存此应用。请将其导出、使用更小的徽标，或删除旧应用。",
-  "Some formulas use what a web app does not have ({names}). They show a mistake in the app until you change them.": "部分公式使用了网页应用没有的内容（{names}）。在您修改之前，它们会在应用中显示错误。",
+  "Some formulas use what a web app does not have ({names}). They show a mistake in the app until you change them.": "部分公式使用了网页应用没有的内容（{names}）。在你修改之前，它们会在应用中显示错误。",
   "Made from the first {n} of {all} rows.": "根据 {all} 行中的前 {n} 行生成。",
   "A PDFBrick icon in the tray keeps the folders running while the window is closed": "托盘中的 PDFBrick 图标会在窗口关闭时让文件夹继续运行",
   "A brick with a password cannot be folded: its password is never saved.": "带密码的积木不能折叠：它的密码从不保存。",
@@ -8331,7 +8328,7 @@
   "Combined {n} file into {name}|Combined {n} files into {name}": {
     "other": "已将 {n} 个文件合并为 {name}"
   },
-  "Copy it and paste it into a Command Prompt. It runs every 5 minutes while you are signed in, also when PDFBrick is closed; no administrator rights needed.": "复制并粘贴到命令提示符中。只要您已登录，它每 5 分钟运行一次，PDFBrick 关闭时也会运行；无需管理员权限。",
+  "Copy it and paste it into a Command Prompt. It runs every 5 minutes while you are signed in, also when PDFBrick is closed; no administrator rights needed.": "复制并粘贴到命令提示符中。只要你已登录，它每 5 分钟运行一次，PDFBrick 关闭时也会运行；无需管理员权限。",
   "Dry run on a folder…": "对文件夹试运行…",
   "Dry run: {full} read fully, {partial} best effort, {none} can’t be read.": "试运行：{full} 个可完整读取，{partial} 个尽力读取，{none} 个无法读取。",
   "Each picture, document, sheet or text file becomes a PDF.": "每个图片、文档、表格或文本文件都会变成 PDF。",
@@ -8384,7 +8381,7 @@
   "The workflow changed since: run the dry run again.": "工作流已更改：请重新试运行。",
   "The workflow is still running. Stop it and close? What is not done stays as it was.": "工作流仍在运行。停止并关闭吗？未完成的内容保持原样。",
   "The workflow “{name}” is still running. Stop it and close PDFBrick? Files not done stay as they were.": "工作流“{name}”仍在运行。停止并关闭 PDFBrick 吗？未完成的文件保持原样。",
-  "There is already a folded brick called “{name}”. Save this as its newer version? Workflows that use it keep the one they have until you take the new one.": "已有名为“{name}”的折叠积木。将此保存为它的较新版本吗？使用它的工作流会保留现有版本，直到您采用新版本。",
+  "There is already a folded brick called “{name}”. Save this as its newer version? Workflows that use it keep the one they have until you take the new one.": "已有名为“{name}”的折叠积木。将此保存为它的较新版本吗？使用它的工作流会保留现有版本，直到你采用新版本。",
   "This PDFBrick does not have that brick: the workflow cannot run until it is removed": "此 PDFBrick 没有该积木：移除之前工作流无法运行",
   "This folded brick is not on this computer: open its .brickmodule file, or remove it.": "此折叠积木不在这台电脑上：请打开它的 .brickmodule 文件，或将其移除。",
   "Version": "版本",
@@ -8443,7 +8440,7 @@
   "scripts and active content are removed, never run": "脚本和活动内容会被移除，从不运行",
   "something in the file PDFBrick did not expect ({detail})": "文件中有 PDFBrick 未预料到的内容（{detail}）",
   "step {n}": "步骤 {n}",
-  "stopped by you": "由您停止",
+  "stopped by you": "由你停止",
   "text files": "文本文件",
   "the PDF has no pages": "PDF 没有页面",
   "the PDF is damaged": "PDF 已损坏",
@@ -8566,7 +8563,7 @@
   "{name} could not be deleted.": "无法删除 {name}。",
   "Delete saved settings…": "删除已保存的设置…",
   "Delete saved settings": "删除已保存的设置",
-  "You have not saved any settings yet.": "您还没有保存任何设置。",
+  "You have not saved any settings yet.": "你还没有保存任何设置。",
   "Only the first {rows} rows and {cols} columns of a sheet are read. Larger: {names}": "每个工作表只读取前 {rows} 行和前 {cols} 列。超出的有：{names}",
   "Ask PDFBrick": "询问 PDFBrick",
   "Files…": "文件…",
@@ -8835,9 +8832,9 @@
     "other": "已保留，但有 {n} 页未能比对。使用前请先通读文件。"
   },
   "No crash copy of {name} is kept (it is too large, or the space for copies is full), so save it now and then.": "没有保留 {name} 的崩溃副本（文件太大，或副本空间已满），请不时保存。",
-  "The saved file would have fewer of these than the one you opened: {things}. If you took them out yourself, save over it.": "保存后的文件中，以下内容会比您打开的文件少：{things}。如果是您自己删除的，请覆盖保存。",
+  "The saved file would have fewer of these than the one you opened: {things}. If you took them out yourself, save over it.": "保存后的文件中，以下内容会比你打开的文件少：{things}。如果是你自己删除的，请覆盖保存。",
   "Confidential: attached files go too, and no older version or crash copy is kept.": "机密：附件也会删除，且不保留旧版本和崩溃副本。",
-  "Redact for good and keep no older version? Attached files are removed too. The file on disk keeps the old content until you save. Backups, synced copies and traces on the drive itself are not erased.": "永久涂黑且不保留旧版本？附件也会删除。在您保存之前，磁盘上的文件仍保留旧内容。备份、同步副本以及驱动器本身残留的痕迹不会被清除。",
+  "Redact for good and keep no older version? Attached files are removed too. The file on disk keeps the old content until you save. Backups, synced copies and traces on the drive itself are not erased.": "永久涂黑且不保留旧版本？附件也会删除。在你保存之前，磁盘上的文件仍保留旧内容。备份、同步副本以及驱动器本身残留的痕迹不会被清除。",
   "A .brickweb file": "一个 .brickweb 文件",
   "A website is already open. Close it first.": "已经打开了一个网站。请先关闭它。",
   "As one file…": "存为一个文件…",
@@ -9115,7 +9112,7 @@
   "Wider than a phone": "宽于手机屏幕",
   "Without films and sound": "去掉视频和声音",
   "Words, title, link or element": "文字、标题、链接或元素",
-  "You see before and after. Nothing is saved until you keep it.": "您会看到前后对比。确认保留之前不会保存任何内容。",
+  "You see before and after. Nothing is saved until you keep it.": "你会看到前后对比。确认保留之前不会保存任何内容。",
   "font, center, bgcolor and the like": "font、center、bgcolor 等",
   "found: {what}": "实际为：{what}",
   "it is too large to open here": "文件太大，无法在此打开",
@@ -9150,7 +9147,7 @@
   "{n} test fails.|{n} tests fail.": {
     "other": "{n} 项测试未通过。"
   },
-  "This keeps the AI app to your Documents folder. Change the path for another folder.": "这会将 AI 应用限制在您的“文档”文件夹内。更改路径可使用其他文件夹。",
+  "This keeps the AI app to your Documents folder. Change the path for another folder.": "这会将 AI 应用限制在你的“文档”文件夹内。更改路径可使用其他文件夹。",
   "{n} of {m} pages compared.": "已比对 {m} 页中的 {n} 页。",
   "parts that could not be compared": "无法比对的部分",
   "Use {value} instead": "改用 {value}",
@@ -9316,7 +9313,7 @@
   "Saved: {name} has no sender.": "已保存：{name} 没有发件方。",
   "Sender": "发件方",
   "Who is {name} from?": "{name} 来自谁？",
-  "set by you": "由您设置",
+  "set by you": "由你设置",
   "Other files that name this sender, or were read the same wrong way, will use it too.": "提到此发件方或以同样方式读错的其他文件也会使用它。",
   "Checked: every word and number of the original is in the PDF.": "已检查：原文件的每个词和数字都在 PDF 中。",
   "Conversion check": "转换检查",
@@ -9353,7 +9350,7 @@
   "No files in the folders searched.": "所搜索的文件夹中没有文件。",
   "Not searched: {list}.": "未搜索：{list}。",
   "Searched the {n} file in your folders.|Searched all {n} files in your folders.": {
-    "other": "已搜索您文件夹中的全部 {n} 个文件。"
+    "other": "已搜索你文件夹中的全部 {n} 个文件。"
   },
   "Searched {n} of {all} files.": "已搜索 {all} 个文件中的 {n} 个。",
   "{n} file is in folders Ask leaves out.|{n} files are in folders Ask leaves out.": {
@@ -9408,7 +9405,7 @@
   "Read the numbers of a bar or line chart on the page in view, as a table to copy or save as CSV. Values are estimates from the drawing.": "读取当前页面上柱形图或折线图的数字，生成可复制或保存为 CSV 的表格。数值是根据图形估算的。",
   "Experimental: tried on charts drawn as shapes; look the table over before you use it.": "实验性：已在以图形绘制的图表上试用；使用前请检查表格。",
   "No legend was found, so the series are numbered: check which colour is which.": "未找到图例，因此系列以编号表示：请核对各颜色对应哪个系列。",
-  "Some categories had no name under them: check that each row is the bar you expect.": "有些类别下方没有名称：请核对每一行是否是您预期的柱。",
+  "Some categories had no name under them: check that each row is the bar you expect.": "有些类别下方没有名称：请核对每一行是否是你预期的柱。",
   "There seems to be more than one chart on this page, so none is read: their bars would be mixed.": "此页似乎有不止一个图表，因此都不读取：它们的柱会混在一起。",
   "This looks like a stacked chart, which this tool does not read yet: its parts cannot be told apart reliably.": "这看起来是堆积图，此工具暂不能读取：无法可靠地区分其各部分。",
   "This page has too many shapes to be a chart (a drawing or a map), so it is not read.": "此页的图形太多，不像图表（而是图纸或地图），因此不读取。",
@@ -9465,7 +9462,7 @@
   },
   "{name} was put back to an earlier version": "{name} 已恢复到较早的版本",
   "Overwrite the version put back": "覆盖已恢复的版本",
-  "You put back an earlier version from History while this file was open here. Saving now would replace it with yours.": "此文件在这里打开时，您从历史记录中恢复了较早的版本。现在保存会用您的版本替换它。",
+  "You put back an earlier version from History while this file was open here. Saving now would replace it with yours.": "此文件在这里打开时，你从历史记录中恢复了较早的版本。现在保存会用你的版本替换它。",
   "{name}: made a copy without the password.": "{name}：已生成不带密码的副本。",
   "{name}: {n} hidden row or column of {sheet} is left out|{name}: {n} hidden rows and columns of {sheet} are left out": {
     "other": "{name}：{sheet} 中 {n} 个隐藏的行和列被略去"
@@ -9481,5 +9478,23 @@
   "AI apps, when you turn them on": "AI 应用（由你开启）",
   "An AI app you connect can search a folder you choose, fill in a form and redact. It makes new files only, and PDFBrick asks you before it runs a workflow.": "你连接的 AI 应用可以搜索你选择的文件夹、填写表单和涂黑内容。它只创建新文件，运行工作流之前 PDFBrick 会先询问你。",
   "Long jobs can be stopped": "耗时任务可以停止",
-  "Cancel works for Compress, PDF to Word, PDF to images and about 20 more long tools.": "压缩、PDF 转 Word、PDF 转图片以及另外约 20 个耗时工具都可以取消。"
+  "Cancel works for Compress, PDF to Word, PDF to images and about 20 more long tools.": "压缩、PDF 转 Word、PDF 转图片以及另外约 20 个耗时工具都可以取消。",
+  "Details inside {n} JPEG 2000 picture that could not be read through (they may say who made it, where and when)|Details inside {n} JPEG 2000 pictures that could not be read through (they may say who made them, where and when)": {
+    "other": "{n} 张 JPEG 2000 图片内未能完整读取的信息（可能包含制作者、地点和时间）"
+  },
+  "Something chosen to be removed is still in the copy: PDFBrick could not follow it and left it as it was, so that nothing is damaged.": "您选择删除的某些内容仍在副本中：PDFBrick 无法读取它，为避免损坏文件而保留原样。",
+  "{name}: still in the copy: {what}": "{name}：仍在副本中：{what}",
+  " · the total row at the end is not counted": " · 末尾的汇总行不计入",
+  "The total row at the end is not counted.": "末尾的汇总行不计入。",
+  "The notes and links of these cells stay on {sheet}: only the cells themselves can be moved to another sheet.": "这些单元格的批注和链接仍留在 {sheet} 中:只有单元格本身可以移到另一个工作表。",
+  "{amount} by month ({n} row without a date left out)|{amount} by month ({n} rows without a date left out)": {
+    "other": "按月的 {amount}（已略去 {n} 行无日期的数据）"
+  },
+  "{tool} was not started: another file is in front now. Start it again on the file you want.": "{tool} 未启动：现在前面是另一个文件。请在你想处理的文件上重新启动。",
+  "Text outside the tables was left out: check that no row is missing.": "表格以外的文字未包含在内：请检查是否缺少行。",
+  "Hidden text": "隐藏文字",
+  "Not opened: close the window in front first, then drop the file again.": "未打开：请先关闭最前面的窗口，然后重新拖放文件。",
+  "Type the pages to print, such as 1-3, 5.": "请输入你要打印的页码，例如 1-3, 5。",
+  "This formula could not be read, so it is kept as text: {formula}": "无法读取此公式，已将其保留为文本：{formula}",
+  "Fill in: {field}": "填写：{field}"
 }

@@ -6,7 +6,9 @@ import { t, tn } from '../../i18n/i18n';
 export async function run(ctx: ToolContext) {
   const id = requireDoc(ctx), rev = ctx.controller.current(id);
   const { findHeadings, addToc, tocPages } = await import('../../core/pages-tools');
-  const { pages, body } = await ctx.renderer.withDoc(rev.bytes, async (e, doc) => {
+  // (text on a hidden layer is no heading: nobody sees it)
+  const { withoutHiddenLayers } = await import('../../secure/clean');
+  const { pages, body } = await ctx.renderer.withDoc(await withoutHiddenLayers(rev.bytes), async (e, doc) => {
     const pages: { size: number; text: string; y: number }[][] = [], sizes: number[] = [];
     for (const pg of doc.pages) {
       const runs = (await e.getPageTextRuns(doc, pg).toPromise()).runs.filter(r => r.text.trim()).sort((a, b) => a.rect.origin.y - b.rect.origin.y || a.rect.origin.x - b.rect.origin.x);

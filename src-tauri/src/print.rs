@@ -60,8 +60,6 @@ pub struct Settings {
 /// These three are async: a network printer's driver can take seconds to answer, which froze the window.
 #[tauri::command]
 pub async fn list_printers() -> Result<Vec<Printer>, String> {
-    /* each printer's driver is asked on a thread of its own, 30 s at most: an offline network printer never holds the
-       print window */
     #[cfg(windows)]
     return crate::limits::within(crate::limits::LIST, Err("The printers are not answering. Try again in a moment.".into()), win::printers).await;
     #[cfg(not(windows))]
@@ -282,22 +280,34 @@ mod win {
         if super::listed(name, &names()?) { Ok(()) } else { Err(super::NOT_LISTED.into()) }
     }
 
+    /// How long the printers' drivers may take, together (seconds).
+    const ANSWER: u64 = 10;
     pub fn printers() -> Result<Vec<Printer>, String> {
         let def = default_name();
-        let mut out = vec![];
+        /* each printer's driver is asked on a thread of its own, all for the same few seconds: one that does not answer (an
+           offline network printer) is listed as able to do everything, and took every other printer with it before */
+        let (tx, rx) = std::sync::mpsc::channel();
+        let mut out: Vec<Printer> = vec![];
         for name in names()? {
-            let w = wide(&name);
-            out.push(Printer {
-                is_default: name == def,
-                duplex: cap(&w, DC_DUPLEX) == 1,
-                colour: cap(&w, DC_COLORDEVICE) == 1,
-                collate: cap(&w, DC_COLLATE) == 1,
-                max_copies: cap(&w, DC_COPIES).max(1),
-                papers: papers(&w),
-                jobs: jobs_of(&name).map(|j| j.len() as u32).unwrap_or(0),
-                name,
+            let (tx, me) = (tx.clone(), out.len());
+            out.push(Printer { is_default: name == def, duplex: true, colour: true, collate: true, max_copies: 1, papers: vec![], jobs: 0, name: name.clone() });
+            std::thread::spawn(move || {
+                let w = wide(&name);
+                let _ = tx.send((me, Printer {
+                    is_default: false,
+                    duplex: cap(&w, DC_DUPLEX) == 1,
+                    colour: cap(&w, DC_COLORDEVICE) == 1,
+                    collate: cap(&w, DC_COLLATE) == 1,
+                    max_copies: cap(&w, DC_COPIES).max(1),
+                    papers: papers(&w),
+                    jobs: jobs_of(&name).map(|j| j.len() as u32).unwrap_or(0),
+                    name,
+                }));
             });
         }
+        drop(tx);
+        let until = std::time::Instant::now() + std::time::Duration::from_secs(ANSWER);
+        while let Ok((me, p)) = rx.recv_timeout(until.saturating_duration_since(std::time::Instant::now())) { out[me] = Printer { is_default: out[me].is_default, ..p }; }
         // the default printer first, then by name
         out.sort_by(|a, b| b.is_default.cmp(&a.is_default).then(a.name.to_lowercase().cmp(&b.name.to_lowercase())));
         Ok(out)

@@ -169,6 +169,8 @@ export async function okToSave(key: string, shownName: string): Promise<boolean>
   return true;
 }
 const agreed = new Map<string, string[]>();
+/** The document closed. */
+export function forgetLosses(key: string) { byDoc.delete(key); agreed.delete(key); }
 
 /** Where a Word file takes its template from when that is another computer or a web site: Word fetches it as the file
  *  opens. (A template on this computer is the usual case, and is not named.) */

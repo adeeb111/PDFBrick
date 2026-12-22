@@ -677,7 +677,7 @@ pub fn pdf_reader(settings: bool) -> Result<bool, String> {
         /* (the Store copy's file types are in its package) */
         if !crate::store::packaged() { reader::register()?; }
         if settings {
-            std::process::Command::new("explorer").arg(crate::store::default_apps_page()).spawn().map_err(|e| format!("Settings could not be opened: {e}"))?;
+            open_shell(&crate::store::default_apps_page()).map_err(|e| format!("Settings could not be opened: {e}"))?;
         }
         Ok(true)
     }
@@ -714,12 +714,33 @@ fn show_now(app: &tauri::AppHandle, path: &str) -> Result<(), String> {
     shown.map(|_| ()).map_err(|e| format!("The folder could not be shown: {e}"))
 }
 
+/// Opens an address or a file with the program Windows has for it. (Explorer was asked before: it reads some addresses with
+/// a "?", "=" or "," as arguments of its own, and shows the Documents folder.)
+#[cfg(windows)]
+pub(crate) fn open_shell(what: &str) -> std::io::Result<()> {
+    use windows::{core::{w, HSTRING, PCWSTR}, Win32::UI::{Shell::ShellExecuteW, WindowsAndMessaging::SW_SHOWNORMAL}};
+    let done = unsafe { ShellExecuteW(None, w!("open"), &HSTRING::from(what), PCWSTR::null(), PCWSTR::null(), SW_SHOWNORMAL) };
+    /* (an answer over 32 means it was opened) */
+    if done.0 as usize > 32 { Ok(()) } else { Err(std::io::Error::last_os_error()) }
+}
+
+/// A list of folders the app keeps (search, workflows, websites): empty when there is none yet or it is damaged. Err when
+/// it is there and cannot be read just now (held by another program): it was then taken for an empty one, and adding a
+/// folder wrote a list with that one alone.
+pub(crate) fn saved_folders(file: &Path) -> Result<Vec<PathBuf>, String> {
+    match std::fs::read(file) {
+        Ok(b) => Ok(serde_json::from_slice::<Vec<String>>(&b).unwrap_or_default().into_iter().map(PathBuf::from).collect()),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(Vec::new()),
+        Err(e) => Err(format!("The list of folders could not be read: {e}")),
+    }
+}
+
 /// Opens a web or mail link found in a PDF, after the person said yes to it. Only http, https and mailto.
 #[tauri::command]
 pub fn open_pdf_link(url: String) -> Result<(), String> {
     let url = pdf_link(&url).ok_or("Only web and email links can be opened.")?;
     #[cfg(windows)]
-    let opened = std::process::Command::new("explorer").arg(&url).spawn();
+    let opened = open_shell(&url);
     #[cfg(target_os = "macos")]
     let opened = std::process::Command::new("open").arg(&url).spawn();
     #[cfg(all(unix, not(target_os = "macos")))]
@@ -971,7 +992,7 @@ pub fn open_link(url: String) -> Result<(), String> {
         return Err("PDFBrick only opens its own web pages.".into());
     }
     #[cfg(windows)]
-    let opened = std::process::Command::new("explorer").arg(&url).spawn();
+    let opened = open_shell(&url);
     #[cfg(target_os = "macos")]
     let opened = std::process::Command::new("open").arg(&url).spawn();
     #[cfg(all(unix, not(target_os = "macos")))]

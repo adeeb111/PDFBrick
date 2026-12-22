@@ -3,10 +3,10 @@
 // saved after it. What was changed is in the file. A PDF that holds a deck's slides is still saved as a PDF.
 import { expect, it, vi } from 'vitest';
 vi.hoisted(() => { (globalThis as Record<string, unknown>).Worker ??= class { postMessage() {} addEventListener() {} removeEventListener() {} terminate() {} onmessage = null; }; });
-const H = vi.hoisted(() => ({ got: [] as { name: string; bytes: Uint8Array }[], said: [] as string[] }));
+const H = vi.hoisted(() => ({ got: [] as { name: string; bytes: Uint8Array }[], said: [] as string[], laid: [] as boolean[] }));
 vi.mock('../src/core/recovery', () => ({ MAX_RECOVERY_BYTES: 1e8, recovery: { put: async () => true, remove: async () => {}, list: async () => [], get: async () => null, clear: async () => {}, erase: async () => {} } }));
 vi.mock('../src/app/dom', async orig => ({ ...(await orig<typeof import('../src/app/dom')>()), toast: (s: string) => { H.said.push(s); }, download: (name: string, bytes: Uint8Array) => { H.got.push({ name, bytes }); } }));
-vi.mock('../src/draw/commit', () => ({ commitDrawings: async () => true }));
+vi.mock('../src/draw/commit', () => ({ commitDrawings: async (id: string) => { H.laid.push((await import('../src/draw/store')).drawings.isDirty(id)); return true; } }));
 import { unzipSync, strFromU8 } from 'fflate';
 import { PDFDocument } from 'pdf-lib';
 import { controller, state, renderer } from '../src/app/state';
@@ -26,6 +26,8 @@ it('a new deck, then the same one opened again from its file', async () => {
   expect(await saveActive()).toBe(true);
   expect(H.got.map(g => g.name)).toEqual(['Plan.pptx']);
   expect(words(H.got[0].bytes)).toContain('First words');
+  /* the slides are put into the pages before the save marks them saved: Read, Print and Save as PDF showed the old deck */
+  expect(H.laid).toEqual([true]);
   expect(H.said.at(-1)).toBe('PowerPoint file saved to your downloads.');
   expect(drawings.isDirty(id) || controller.isDirty(id)).toBe(false);
 

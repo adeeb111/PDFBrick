@@ -1,7 +1,7 @@
 // A workbook worked out outside its grid, for everything that reads one (PDF and Word output, mail merge, charts,
 // dashboards, live values, Collect, Database): one calculator with all that Sheets knows (Excel's tables and names,
 // answers that spill, merged cells, formats), and a cell's text as Sheets shows it.
-import { Calc, cellFmt, formatText, show, type Val } from './formula';
+import { Calc, cellFmt, dataText, formatText, show, type Val } from './formula';
 import { formulaCells, key, unkey, used, type Sheet, type Style } from './sheet-io';
 import { boxOf, structured } from './sheet-table';
 
@@ -66,18 +66,18 @@ export function filled(calc: Calc, s: Sheet): { rows: number; cols: number } {
 
 /** A workbook's sheets, each a table of values to work with: a formula worked out, a date or a percentage as it is
  *  shown, anything typed as it was typed (an invoice number 0042 stays 0042). `all`: a sheet's rows and columns, when
- *  it has more than `max`. */
-export function gridsOf(book: Sheet[], max = { rows: 20_000, cols: 200 }): { rows: string[][]; name: string; all?: { rows: number; cols: number } }[] {
+ *  it has more than `max`. `write`: how a worked-out cell is written; dataText for numbers that are worked on. */
+export function gridsOf(book: Sheet[], max = { rows: 20_000, cols: 200 }, write: typeof dataText = show): { rows: string[][]; name: string; all?: { rows: number; cols: number } }[] {
   const calc = bookCalc(() => book);
   return book.map(sh => {
     const u = filled(calc, sh), rows = Math.min(u.rows, max.rows), cols = Math.min(u.cols, max.cols), spills = new Set(calc.spillCells(sh.name).map(([r, c]) => key(r, c)));
     const cell = (r: number, c: number) => {
       const k = key(r, c), raw = sh.cells.get(k);
-      if (raw === undefined) return spills.has(k) ? show(calc.value(sh.name, r, c), calc.fmtAt(sh.name, r, c, sh.styles.get(k)?.fmt)) : '';
+      if (raw === undefined) return spills.has(k) ? write(calc.value(sh.name, r, c), calc.fmtAt(sh.name, r, c, sh.styles.get(k)?.fmt), sh.styles.get(k)?.cur) : '';
       const fmt = sh.styles.get(k)?.fmt;
       if (!raw.startsWith('=') && (!fmt || fmt === 'general' || fmt === 'text' || fmt === 'number')) return raw.replace(/^'/, '');
       const v = calc.value(sh.name, r, c);
-      return (fmt === 'time' ? xlShow(v, sh.styles.get(k)) : undefined) ?? show(v, cellFmt(raw, fmt));
+      return (fmt === 'time' ? xlShow(v, sh.styles.get(k)) : undefined) ?? write(v, cellFmt(raw, fmt), sh.styles.get(k)?.cur);
     };
     return { name: sh.name, rows: Array.from({ length: rows }, (_, r) => Array.from({ length: cols }, (_x, c) => cell(r, c))), ...(u.rows > rows || u.cols > cols ? { all: u } : {}) };
   });

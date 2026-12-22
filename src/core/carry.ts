@@ -7,7 +7,7 @@ import { collectGarbage } from './gc';
 import { tagsCarrier } from './tags-carry';
 
 /** One bookmark, read from a file: its title, the page it opens (by index in that file) and how. */
-export interface Mark { title: string; page?: number; view: PDFObject[]; uri?: string; color?: PDFObject; flags?: number; open: boolean; kids: Mark[]; /** another kind of action (another file, a menu command), with the file it was read from */ action?: { dict: PDFDict; doc: PDFDocument } }
+export interface Mark { title: string; page?: number; view: PDFObject[]; uri?: string; color?: PDFObject; flags?: number; open: boolean; kids: Mark[]; /** another kind of action (another file, a menu command), with the file it was read from */ action?: { dict: PDFDict; doc: PDFDocument }; /** the bookmark as the file has it */ item?: PDFDict; /** written back into the file it was read from as `item` has it (where it opens, colour, everything): only its title and place in the list are new */ own?: boolean }
 
 const text = (o: unknown) => (o instanceof PDFString || o instanceof PDFHexString ? o.decodeText() : '');
 
@@ -43,7 +43,7 @@ export function readOutline(doc: PDFDocument): Mark[] {
     let item = parent.lookup(PDFName.of('First'));
     while (item instanceof PDFDict && !seen.has(item) && depth < 50) {
       seen.add(item);
-      const m: Mark = { title: text(item.lookup(PDFName.of('Title'))), view: [], open: false, kids: [] };
+      const m: Mark = { title: text(item.lookup(PDFName.of('Title'))), view: [], open: false, kids: [], item };
       let dest: unknown = item.lookup(PDFName.of('Dest'));
       const act = item.lookup(PDFName.of('A'));
       if (dest === undefined && act instanceof PDFDict) {
@@ -97,10 +97,13 @@ export function writeOutline(doc: PDFDocument, marks: Mark[], pages: PDFPage[] =
   const put = (list: Mark[], parent: PDFRef) => {
     const refs = list.map(() => ctx.nextRef());
     list.forEach((m, k) => {
-      const d: Record<string, PDFObject> = { Title: PDFHexString.fromText(m.title), Parent: parent };
+      const d: Record<string, PDFObject> = {};
+      if (m.own && m.item) for (const [key, v] of m.item.entries()) if (!['Prev', 'Next', 'First', 'Last', 'Count'].includes(key.decodeText())) d[key.decodeText()] = v;
+      d.Title = PDFHexString.fromText(m.title); d.Parent = parent;
       if (k > 0) d.Prev = refs[k - 1];
       if (k < list.length - 1) d.Next = refs[k + 1];
-      if (m.page !== undefined && pages[m.page]) d.Dest = ctx.obj([pages[m.page].ref, ...(m.view.length ? m.view : [PDFName.of('Fit')])]);
+      if (m.own && m.item) { /* as it was */ }
+      else if (m.page !== undefined && pages[m.page]) d.Dest = ctx.obj([pages[m.page].ref, ...(m.view.length ? m.view : [PDFName.of('Fit')])]);
       else if (m.uri) d.A = ctx.obj({ S: 'URI', URI: uriString(m.uri) });
       else if (m.action) d.A = m.action.doc.context === ctx ? m.action.dict : PDFObjectCopier.for(m.action.doc.context, ctx).copy(m.action.dict);
       if (m.color) d.C = m.color;

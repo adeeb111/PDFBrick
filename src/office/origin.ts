@@ -5,6 +5,7 @@
 
 import { plainPath } from '../core/paths';
 import { nextTurn } from '../core/save-turn';
+import type { RecoveryEntry } from '../core/recovery';
 import { toast } from '../app/dom';
 import { t } from '../i18n/i18n';
 
@@ -23,7 +24,7 @@ const at = new Map<string, Origin>();
 export const kindOf = (name: string): OfficeKind | null => (/\.docx$/i.test(name) ? 'docx' : /\.pptx$/i.test(name) ? 'pptx' : /\.xlsx$/i.test(name) ? 'xlsx' : null);
 export function rememberOrigin(key: string, o: Origin) { at.set(key, o); share(key, o); }
 export const originOf = (key: string) => at.get(key);
-export function forgetOrigin(key: string) { const o = at.get(key); if (o) unshare(key, o); at.delete(key); packages.delete(key); slideSigs.delete(key); }
+export function forgetOrigin(key: string) { const o = at.get(key); if (o) unshare(key, o); at.delete(key); packages.delete(key); slideSigs.delete(key); without.delete(key); }
 
 // ---------------------------------------------------------------- shared through a cloud folder (OneDrive, Dropbox…)
 /* the files open here from disk, watched while they are open: `alive` says whether the window holding one is still
@@ -126,6 +127,23 @@ async function reopen(path: string) {
 const packages = new Map<string, Uint8Array>();
 export function rememberPackage(key: string, bytes: Uint8Array) { packages.set(key, bytes); }
 export const packageOf = (key: string) => packages.get(key);
+/* what a save without that original would leave out: a crash copy keeps this list, not the file */
+const without = new Map<string, string[]>();
+export function rememberWithout(key: string, lost: string[]) { without.set(key, lost); }
+/** What a crash copy keeps of the Office file a document is. */
+export function officeCopy(key: string, shown?: string): RecoveryEntry['office'] {
+  const o = at.get(key), lost = without.get(key);
+  return o || lost ? { ...(o ? { path: o.path, stamp: o.stamp, kind: o.kind } : {}), shown: o?.shown ?? shown, ...(lost ? { lost } : {}) } : undefined;
+}
+/** A document restored from a crash copy is its Office file again: Ctrl+S goes back into it, and says first what would go
+ *  from it, since the original's parts were not in the copy. */
+export async function officeAgain(key: string, c: NonNullable<RecoveryEntry['office']>, open: () => boolean): Promise<void> {
+  if (c.lost) { (await import('./losses')).rememberLosses(key, c.lost); rememberWithout(key, c.lost); }
+  const { path, stamp, kind } = c;
+  if (!path || !stamp || !kind || [...at.values()].some(o => o.path.toLowerCase() === path.toLowerCase())) return;
+  const n = await import('../app/native');
+  if (n.isTauri() && await n.allowAgain(path) !== null && open()) rememberOrigin(key, { path, stamp, kind: kind as OfficeKind, shown: c.shown ?? path });
+}
 /* each Word original's paragraph styles (docxToHtml's bases), kept from when it was opened: saving needs them, and
    reading the whole file again for them costs as much as opening it */
 const basesRead = new WeakMap<Uint8Array, Record<string, string> | undefined>();

@@ -5,6 +5,8 @@
 // vent, or when you said no more quotes. "A Stoic thought" asks for one; questions about them are answered from the
 // texts, with the place.
 
+import { todayHere } from '../core/today';
+
 export interface Passage { book: 'Meditations' | 'Enchiridion' | 'Discourses'; where: string; text: string }
 let pack: Promise<Passage[]> | null = null;
 export const stoicPassages = () => pack ??= import('./stoic.json').then(m => (m.default as unknown as { passages: Passage[] }).passages).catch(() => { pack = null; return []; });
@@ -19,7 +21,7 @@ export const LINES = {
 const FOR: Record<string, keyof typeof LINES> = { setback: 'events', receiving: 'views', frust: 'control', stress: 'control' };
 
 const KEY = 'pdfbrick.ask.stoic';
-const today = (now: Date) => now.toISOString().slice(0, 10);
+const today = todayHere;
 /** No more Stoic lines in conversation ("no more quotes"); asking for one still works. */
 export function quotesOff(off?: boolean): boolean {
   try { const s = JSON.parse(localStorage.getItem(KEY) || '{}') as { day?: string; off?: boolean }; if (off !== undefined) localStorage.setItem(KEY, JSON.stringify({ ...s, off })); return off ?? !!s.off; } catch { return false; }

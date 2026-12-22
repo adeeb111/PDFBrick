@@ -1,7 +1,7 @@
 // The work behind the newer tools, on PDF bytes in and out (no page, no app state), so each can be tested on its own:
 // filling a form and making one fillable, stamps, a dark reading copy, cropping to the ink, a table of contents, and
 // finding pages that repeat. Positions in the arguments are in displayed page space (points, y down), as tools see them.
-import { PDFDocument, PDFName, PDFArray, PDFNull, PDFBool, PDFDict, PDFNumber, PDFRef, PDFStream, PDFTextField, PDFCheckBox, PDFDropdown, PDFRadioGroup, PDFOptionList, PDFSignature, type PDFField, BlendMode, rgb, StandardFontEmbedder, StandardFonts, type PDFPage, type PDFFont } from 'pdf-lib';
+import { PDFDocument, PDFName, PDFArray, PDFNull, PDFBool, PDFDict, PDFNumber, PDFRef, PDFStream, PDFString, PDFTextField, PDFCheckBox, PDFDropdown, PDFRadioGroup, PDFOptionList, PDFSignature, type PDFField, BlendMode, rgb, StandardFontEmbedder, StandardFonts, type PDFPage, type PDFFont } from 'pdf-lib';
 import { Stamper } from '../tools/_text';
 import { OperationError } from './controller';
 import { displayMatrix } from '../draw/pdf';
@@ -11,6 +11,7 @@ import { readLabels, writeLabels } from './carry';
 import { collectGarbage } from './gc';
 import { dropWidgets } from './form-prune';
 import { flattenFields, refreshFields } from './form-flatten';
+import { keepFrame } from '../forms/frame';
 import { userUnit } from './page-size';
 import { radioOptions, radioValue, setRadio, choiceValue, choiceItems, keepAs } from '../forms/choices';
 import { t } from '../i18n/i18n';
@@ -100,6 +101,8 @@ export async function drawFields(doc: PDFDocument, fields: PDFField[], drop = tr
   /* (a list that keeps codes is drawn with the words shown for them) */
   const lists = fields.filter(f => f instanceof PDFDropdown || f instanceof PDFOptionList);
   for (const f of lists) keepAs(f, 'words');
+  const shownAgain = fields.filter(f => f instanceof PDFTextField && f.isPassword()).map(f => starred(f as PDFTextField));
+  const frames = fields.flatMap(f => f.acroField.getWidgets().map(w => keepFrame(doc, w)));
   for (const f of fields) {
     try { font ??= form.getDefaultFont(); if (!autoMultiline(f, font)) f.defaultUpdateAppearances(font); }
     catch {
@@ -119,8 +122,20 @@ export async function drawFields(doc: PDFDocument, fields: PDFField[], drop = tr
     /* every field is drawn now: a form that asks readers to draw them again would have them put dots for these */
     if (!undrawn.length) form.acroForm.dict.delete(PDFName.of('NeedAppearances'));
   }
+  for (const back of frames) back();
+  for (const back of shownAgain) back();
   for (const f of lists) keepAs(f, 'codes');
   return undrawn;
+}
+
+/** Has a password field hold a star for each letter while it is drawn, as PDF readers show it. Returns what puts the
+ *  password itself back. */
+function starred(f: PDFTextField): () => void {
+  const d = f.acroField.dict, V = PDFName.of('V'), own = d.get(V);
+  let text = ''; try { text = f.getText() ?? ''; } catch { return () => {}; }
+  if (!text) return () => {};
+  d.set(V, PDFString.of('*'.repeat([...text].length)));
+  return () => { if (own) d.set(V, own); else d.delete(V); };
 }
 
 /** Scripts whose letters change shape with their neighbours: pdf-lib draws letters one by one, so these are not
