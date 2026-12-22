@@ -98,3 +98,5 @@ describe('a heading and blank cells in a range are left out, not counted as 0', 
     ['=COVAR(A1:A20,B1:B20)', 10], ['=SUMX2MY2(A1:A6,B1:B6)', 1379], ['=SKEW.P(A1:A20)', 0],
   ])('%s', (f, want) => { expect(answer(f, N)).toBeCloseTo(want, 9); });
 });
+
+it.each([['=HYPERLINK("https://example.org","Open")', 'Open'], ['=HYPERLINK("https://example.org/"&A2)', 'https://example.org/Acme'], ['=ROWS(A:B)', 1048576], ['=COLUMNS(2:3)', 16384], ['=ROWS(A1:A7)', 7], ['=COLUMNS(A:C)', 3]])('%s', (f, want) => { expect(answer(f)).toBe(want); });

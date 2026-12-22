@@ -933,6 +933,8 @@ export class Calc {
       const i = Math.trunc(k); if (i < 1 || i >= n.args.length) return ERR.val;
       return this.eval(n.args[i], sheet);
     }
+    /* (a whole column has all the sheet's rows, however few are read) */
+    if ((name === 'ROWS' || name === 'COLUMNS') && n.args.length === 1 && n.args[0].k === 'range' && n.args[0].whole === (name === 'ROWS' ? 'col' : 'row')) return name === 'ROWS' ? 1_048_576 : 16_384;
     if (CRIT_FNS.has(name)) return this.criteria(name, n, sheet);
     if (name === 'VLOOKUP' || name === 'HLOOKUP') return this.tableLookup(name, n, sheet);
     if (name === 'MATCH') return this.match(n, sheet);
@@ -2317,6 +2319,8 @@ Object.assign(OWN, {
   TRUNC: ([a, d]: Val[]) => { const x = one(a), k = d === undefined || d === null ? 0 : one(d); if (x instanceof Err) return x; if (k instanceof Err) return k; return Math.trunc(k) === 0 ? Math.trunc(x) + 0 : roundTo(x, k, 'down'); },
   BASE: capitals('BASE'), BIN2HEX: capitals('BIN2HEX'), DEC2HEX: capitals('DEC2HEX'), OCT2HEX: capitals('OCT2HEX'),
   ARABIC: ([v]: Val[]) => { const s = str(v).trim().toUpperCase(), neg = s.startsWith('-'), r = viaF('ARABIC', neg ? s.slice(1) : s); return neg && typeof r === 'number' ? -r : r; },
+  /** HYPERLINK(link, [words]): the words, or the link itself */
+  HYPERLINK: ([link, words]: Val[]) => (words === undefined ? link : words ?? 0),
   /** NUMBERVALUE(text, [decimal sign], [grouping sign]): spaces do not count, a % at the end divides by 100 */
   NUMBERVALUE: ([v, dec, grp]: Val[]) => {
     if (typeof v === 'number') return v; if (typeof v === 'boolean') return ERR.val;
