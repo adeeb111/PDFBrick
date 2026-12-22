@@ -3,14 +3,14 @@
 // words (Bangla, Hindi, Thai…) are left out, a piece the file draws twice (Chrome's /ActualText) once, the true size
 // (Chrome draws at three quarters), boxes to a fraction of a point, and each run's font by its own weight and name.
 import type { PdfTextRun } from '@embedpdf/models';
-import type { Char, FontRef, PageChars, Rule } from './text.worker';
+import type { Char, Flat, FontRef, PageChars, Rule } from './text.worker';
 import { plainLetters, mendLines, misplaced, needsEye, drawnOrder, readingOrderOf, mendWord } from '../text/repair';
 
 /** A text run as the page engine gives it, built from the letters: its spaces are the file's (or a word's gap). */
 /** base: the baseline (from the top); spaced: the page writes its own spaces between words. */
 export type CharRun = PdfTextRun & { exact: true; unmapped: number; base: number; spaced: boolean };
 /** A page's runs, with the upright rules drawn on it. */
-export type PageRuns = CharRun[] & { rules?: Rule[];
+export type PageRuns = CharRun[] & { rules?: Rule[]; /** the rules drawn across it, between a table's rows */ across?: Flat[];
   /** a turned page (read in its own space): quarter turns clockwise, and its size unturned */
   turn?: { rot: number; w: number; h: number };
   /** the size of the space the runs are in: the page as it shows (its crop box, not the media box), unturned */
@@ -78,7 +78,7 @@ export async function runsFrom(read: NonNullable<PageChars>, fonts: FontRef[], k
   const runs = buildRuns(rot % 2 ? { ...pc, w: pc.h, h: pc.w } : pc, fonts);
   /* (with the page's upright rules, which part a table's cells; and how the page is turned when shown) */
   const size = { w: rot % 2 ? pc.h : pc.w, h: rot % 2 ? pc.w : pc.h };
-  return Object.assign(runs, { rules: pc.rules ?? [], turn: rot ? { rot, ...size } : undefined, size });
+  return Object.assign(runs, { rules: pc.rules ?? [], across: pc.across ?? [], turn: rot ? { rot, ...size } : undefined, size });
 }
 
 /** Whether a turned page's words stand upright only as it is shown (a landscape page made by turning a portrait one,
