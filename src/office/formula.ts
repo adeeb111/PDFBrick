@@ -322,7 +322,7 @@ export function typedFmt(raw: string): NumFmt | undefined {
 
 /** Functions that work on numbers: text, TRUE and FALSE in their ranges are left out, as in Excel (=SUM over
  *  "12 apples" and 5 is 5, never 17). */
-const NUMERIC = new Set(['SUM', 'PRODUCT', 'SUMPRODUCT', 'AVERAGE', 'MAX', 'MIN', 'MEDIAN', 'MODE', 'MODE.SNGL', 'STDEV', 'STDEV.S', 'STDEV.P', 'STDEVP', 'VAR', 'VAR.S', 'VAR.P', 'VARP', 'GEOMEAN', 'HARMEAN', 'AVEDEV', 'DEVSQ', 'LARGE', 'SMALL', 'KURT', 'SKEW', 'PERCENTILE', 'PERCENTILE.INC', 'PERCENTILE.EXC', 'QUARTILE', 'QUARTILE.INC', 'QUARTILE.EXC', 'SUMSQ', 'NPV', 'SKEW.P', 'RANK.AVG', 'Z.TEST', 'GCD', 'LCM', 'MULTINOMIAL']);
+const NUMERIC = new Set(['SUM', 'PRODUCT', 'SUMPRODUCT', 'AVERAGE', 'MAX', 'MIN', 'MEDIAN', 'MODE', 'MODE.SNGL', 'STDEV', 'STDEV.S', 'STDEV.P', 'STDEVP', 'VAR', 'VAR.S', 'VAR.P', 'VARP', 'GEOMEAN', 'HARMEAN', 'AVEDEV', 'DEVSQ', 'LARGE', 'SMALL', 'KURT', 'SKEW', 'PERCENTILE', 'PERCENTILE.INC', 'PERCENTILE.EXC', 'QUARTILE', 'QUARTILE.INC', 'QUARTILE.EXC', 'SUMSQ', 'NPV', 'Z.TEST', 'GCD', 'LCM', 'MULTINOMIAL']);
 /** Functions of two lists side by side: a pair with a blank, text or truth value in it is left out. */
 const PAIRED = new Set(['COVAR', 'COVARIANCE.P', 'COVARIANCE.S', 'SUMX2MY2', 'SUMX2PY2', 'SUMXMY2']);
 /** Functions that count text as 0 and TRUE as 1; blanks are left out. */
@@ -1878,6 +1878,7 @@ const OWN: Record<string, (a: Val[]) => Val> = {
   TEXT: ([v, fmt]) => {
     if (typeof v === 'boolean') return v ? 'TRUE' : 'FALSE';
     const f = str(fmt), x = typeof v === 'number' ? v : num(v);
+    if (typeof v === 'string' && f.trim() === '@') return v;
     if (x instanceof Err) return typeof v === 'string' ? (f.includes('@') ? f.replace(/@/g, v) : v) : x;
     /* a date or time before Excel's first day cannot be shown (Excel gives #VALUE!, not a year before 1900) */
     if (x < 0 && !f.includes(';')) { const bare = f.replace(/\[(?![hms]+\])[^\]]*\]/gi, '').replace(/"[^"]*"|\\./g, ''); if (/[ymdhs]/i.test(bare.replace(/[eE][+-]/g, '')) && !/[0#?]/.test(bare.replace(/\.0+/g, ''))) return ERR.val; }
@@ -1890,6 +1891,9 @@ const OWN: Record<string, (a: Val[]) => Val> = {
     /* a date written as 1901-02-29, a day that is not: not read on into March by the browser (Excel does not) */
     if (ISO_DATE.test(v.trim())) return ERR.val;
     // other forms (31 January 2024, Jan 31, 2024) are read by the browser, in local time, then made a whole day
+    /* (the browser also reads a date into "Room 12" and "12%": every word must belong to a date, or the numbers be apart) */
+    const words = v.match(/\p{L}+/gu) ?? [];
+    if (words.length ? !words.some(w => MONTH_WORD.test(w)) || !words.every(w => MONTH_WORD.test(w) || DATE_WORD.test(w)) : !/\d\s*[/.-]\s*\d/.test(v)) return ERR.val;
     const t = new Date(v);
     return Number.isNaN(t.getTime()) || /^\s*\d+(\.\d+)?\s*$/.test(v) ? ERR.val : Math.floor(excelDate(t));
   },
@@ -1912,6 +1916,9 @@ function timePart(v: Val, part: 0 | 1 | 2): Val {
   const secs = Math.round((n - Math.floor(n)) * 86400) % 86400;
   return part === 0 ? Math.floor(secs / 3600) : part === 1 ? Math.floor(secs / 60) % 60 : secs % 60;
 }
+
+const MONTH_WORD = /^(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|sept?(?:ember)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)$/i;
+const DATE_WORD = /^(?:(?:mon|tues?|wed(?:nes)?|thu(?:rs?)?|fri|sat(?:ur)?|sun)(?:day)?|am|pm|t|z|gmt|utc)$/i;
 
 function datePart(v: Val, part: 'y' | 'm' | 'd'): Val {
   const x = typeof v === 'string' ? OWN.DATEVALUE([v]) : v === null ? 0 : v;
@@ -1998,6 +2005,8 @@ Object.assign(OWN, {
   'MODE.SNGL': (args: Val[]) => { const xs = nums(args); const e = firstErr(xs); if (e) return e; const seen = new Map<number, number>(); let best: number | null = null, n = 1; for (const x of xs as number[]) { const c = (seen.get(x) ?? 0) + 1; seen.set(x, c); if (c > n) { n = c; best = x; } } return best === null ? ERR.na : best; },
   GEOMEAN: (args: Val[]) => { const xs = nums(args); const e = firstErr(xs); if (e) return e; if (!xs.length || (xs as number[]).some(x => x <= 0)) return ERR.num; return Math.exp((xs as number[]).reduce((s, x) => s + Math.log(x), 0) / xs.length); },
   HARMEAN: (args: Val[]) => { const xs = nums(args); const e = firstErr(xs); if (e) return e; if (!xs.length) return ERR.na; if ((xs as number[]).some(x => x <= 0)) return ERR.num; return xs.length / (xs as number[]).reduce((s, x) => s + 1 / x, 0); },
+  'SKEW.P': (args: Val[]) => { const m = moments(args); if (m instanceof Err) return m; return m.n < 3 || m.s2 === 0 ? ERR.div : m.s3 / m.n / (m.s2 / m.n) ** 1.5; },
+  'RANK.AVG': ([v, ref, order]: Val[]) => { const r = OWN['RANK.EQ']([v, ref, order ?? null]); return typeof r === 'number' ? r + ((nums([ref]) as number[]).filter(n => same15(n, num(v) as number)).length - 1) / 2 : r; },
   DEVSQ: (args: Val[]) => { const m = moments(args); return m instanceof Err ? m : m.n ? m.s2 : ERR.num; },
   SKEW: (args: Val[]) => { const m = moments(args); if (m instanceof Err) return m; const { n, s2, s3 } = m; if (n < 3 || s2 === 0) return ERR.div; const sd = Math.sqrt(s2 / (n - 1)); return n / ((n - 1) * (n - 2)) * s3 / sd ** 3; },
   KURT: (args: Val[]) => { const m = moments(args); if (m instanceof Err) return m; const { n, s2, s4 } = m; if (n < 4 || s2 === 0) return ERR.div; const v = s2 / (n - 1); return n * (n + 1) / ((n - 1) * (n - 2) * (n - 3)) * s4 / v ** 2 - 3 * (n - 1) ** 2 / ((n - 2) * (n - 3)); },
@@ -2027,6 +2036,11 @@ Object.assign(OWN, {
   TREND: ([ys, xs0, nx, cst]: Val[]) => { const L = OWN.LINEST([ys, xs0 ?? null, cst]); if (L instanceof Err || !isArr(L)) return L; const [m, b] = (L as number[][])[0]; let i = 0; const at = nx ?? xs0; const X = at === undefined || at === null ? asArr(ys).map(row => row.map(() => ++i)) : asArr(at); return X.map(row => row.map(x => (x instanceof Err ? x : typeof x === 'number' ? m * x + b : ERR.val))); },
   LOGEST: ([ys, xs, cst]: Val[]) => { const L = OWN.LINEST([logs(ys), xs, cst]); return isArr(L) ? (L as number[][]).map(row => row.map(Math.exp)) : L; },
   GROWTH: ([ys, xs, nx, cst]: Val[]) => { const T = OWN.TREND([logs(ys), xs, nx, cst]); return isArr(T) ? (T as Val[][]).map(row => row.map(v => (typeof v === 'number' ? Math.exp(v) : v))) : T; },
+  REPLACE: ([v, at, n, by]: Val[]) => { const a = num(at), k = num(n); if (a instanceof Err) return a; if (k instanceof Err) return k; if (a < 1 || k < 0) return ERR.val; const s = textArg(v), i = Math.trunc(a) - 1; return s.slice(0, i) + textArg(by) + s.slice(i + Math.trunc(k)); },
+  CLEAN: ([v]: Val[]) => textArg(v).replace(/[\0-\x1F]/g, ''),
+  /* Windows' own characters between 128 and 159 (149 is a bullet, 150 a dash), as Excel has them */
+  CHAR: ([v]: Val[]) => { const n = num(v); if (n instanceof Err) return n; const c = Math.trunc(n); return c < 1 || c > 255 ? ERR.val : c >= 128 && c < 160 ? CP1252[c - 128] : String.fromCharCode(c); },
+  CODE: ([v]: Val[]) => { const s = textArg(v); if (!s) return ERR.val; const i = CP1252.indexOf(s[0]); return i >= 0 ? 128 + i : s.charCodeAt(0); },
   LEN: ([v]: Val[]) => (v instanceof Err ? v : textArg(v).length),
   /* the first character's code point, an emoji's whole (128512, not half of it), and back */
   UNICODE: ([v]: Val[]) => { if (v instanceof Err) return v; const c = textArg(v).codePointAt(0); return c === undefined ? ERR.val : c; },
@@ -2135,8 +2149,10 @@ function spread(args: Val[], less: 0 | 1, root: boolean): Val {
  *  inverses, special functions such as GAMMA and BESSELJ, and the finance ones found by trying values over and over):
  *  its answer agrees with Excel's to about eight significant digits, not the last few. */
 export const inexactFormula = (f: string): boolean => /(?:^|[^\w.])(?:_xlfn\.)?(?:NORM|LOGNORM|LOGINV|CHI|F\.|FDIST|FINV|FTEST|T\.|TDIST|TINV|TTEST|BETA|GAMMA|EXPON|WEIBULL|POISSON|BINOM|CRITBINOM|NEGBINOM|HYPGEOM|CONFIDENCE|Z\.TEST|ZTEST|GAUSS|PHI|ERF|BESSEL|IRR|XIRR|MIRR|RATE|YIELD|PRICE|DURATION|MDURATION|ODDF|ODDL)[\w.]*\s*\(/i.test(f);
+/** Windows' characters 128 to 159 (the five it leaves empty stay as they are). */
+const CP1252 = '\u20AC\x81\u201A\u0192\u201E\u2026\u2020\u2021\u02C6\u2030\u0160\u2039\u0152\x8D\u017D\x8F\x90\u2018\u2019\u201C\u201D\u2022\u2013\u2014\u02DC\u2122\u0161\u203A\u0153\x9D\u017E\u0178';
 /** Older names Excel still opens (STDEV, VAR, RANK…) and those formula.js keeps a level deeper. */
-const ALIAS: Record<string, string> = { CHIDIST: 'CHISQ.DIST.RT', CHIINV: 'CHISQ.INV.RT', CHITEST: 'CHISQ.TEST', FDIST: 'F.DIST.RT', FINV: 'F.INV.RT', FTEST: 'F.TEST', TINV: 'T.INV.2T', TTEST: 'T.TEST', STDEV: 'STDEV.S', STDEVP: 'STDEV.P', VAR: 'VAR.S', VARP: 'VAR.P', MODE: 'MODE.SNGL', RANK: 'RANK.EQ', PERCENTILE: 'PERCENTILE.INC', QUARTILE: 'QUARTILE.INC', PERCENTRANK: 'PERCENTRANK.INC', 'CEILING.PRECISE': 'ISO.CEILING', 'FORECAST.LINEAR': 'FORECAST', PEARSON: 'CORREL' };
+const ALIAS: Record<string, string> = { CHIDIST: 'CHISQ.DIST.RT', CHIINV: 'CHISQ.INV.RT', CHITEST: 'CHISQ.TEST', FDIST: 'F.DIST.RT', FINV: 'F.INV.RT', FTEST: 'F.TEST', TINV: 'T.INV.2T', TTEST: 'T.TEST', STDEV: 'STDEV.S', STDEVP: 'STDEV.P', VAR: 'VAR.S', VARP: 'VAR.P', MODE: 'MODE.SNGL', RANK: 'RANK.EQ', PERCENTILE: 'PERCENTILE.INC', QUARTILE: 'QUARTILE.INC', PERCENTRANK: 'PERCENTRANK.INC', 'CEILING.PRECISE': 'ISO.CEILING', 'FORECAST.LINEAR': 'FORECAST', PEARSON: 'CORREL', POISSON: 'POISSON.DIST', WEIBULL: 'WEIBULL.DIST', CONFIDENCE: 'CONFIDENCE.NORM' };
 /** Older names that are always cumulative, for the newer function with its cumulative argument TRUE put in at this
  *  place: NORMSDIST(x) is NORM.S.DIST(x,TRUE), BETADIST(x,a,b,[A],[B]) is BETA.DIST(x,a,b,TRUE,[A],[B]). With the
  *  fewest and most arguments Excel takes. */
@@ -2522,6 +2538,8 @@ export function formatText(x: number, code: string, fill = false): string {
   const sections: string[] = []; let cur = '', q = false;
   for (let i = 0; i < code.length; i++) { const ch = code[i]; if (ch === '"') q = !q; if (ch === '\\' && !q) { cur += ch + (code[++i] ?? ''); continue; } if (ch === ';' && !q) { sections.push(cur); cur = ''; } else cur += ch; }
   sections.push(cur);
+  /* "@": the number as text */
+  if (sections.length === 1 && code.replace(/"[^"]*"|\\./g, '').includes('@')) return code.replace(/"([^"]*)"|\\(.)|@/g, (m, q2: string, e: string) => (m === '@' ? numText(x) : q2 ?? e));
   let sec = sections[0], sign = '';
   /* conditions in brackets ([>100]) say which part a number takes; a second part without one is for numbers under 0
      when a third follows, else for all the rest */
