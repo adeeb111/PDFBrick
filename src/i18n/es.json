@@ -10778,5 +10778,6 @@
   "{name}: still in the copy: {what}": "{name}: sigue en la copia: {what}",
   " · the total row at the end is not counted": " · la fila de totales del final no se cuenta",
   "The total row at the end is not counted.": "La fila de totales del final no se cuenta.",
-  "Text outside the tables was left out: check that no row is missing.": "El texto fuera de las tablas no se incluyó: comprueba que no falte ninguna fila."
+  "Text outside the tables was left out: check that no row is missing.": "El texto fuera de las tablas no se incluyó: comprueba que no falte ninguna fila.",
+  "Hidden text": "Texto oculto"
 }

@@ -11,7 +11,7 @@ afterEach(() => { document.body.innerHTML = ''; delete (document as { execComman
 describe('code editor: Enter and Tab', () => {
   it('go through the browser\'s own typing', async () => {
     const ta = await box('  one\n  two'), did: unknown[][] = [];
-    (document as { execCommand?: unknown }).execCommand = vi.fn((cmd: string, _u: boolean, text?: string) => { did.push([cmd, text, ta.selectionStart, ta.selectionEnd]); ta.setRangeText(text ?? '', ta.selectionStart, ta.selectionEnd, 'end'); return true; });
+    (document as { execCommand?: unknown }).execCommand = vi.fn((cmd: string, _u: boolean, text?: string) => { const a = ta.selectionStart, b = ta.selectionEnd, at = a + (text ?? '').length; did.push([cmd, text, a, b]); ta.value = ta.value.slice(0, a) + (text ?? '') + ta.value.slice(b); ta.setSelectionRange(at, at); return true; });
     ta.setSelectionRange(5, 5); key(ta, 'Enter'); expect(ta.value).toBe('  one\n  \n  two');
     key(ta, 'Tab'); key(ta, 'Tab', true); expect(ta.value).toBe('  one\n  \n  two');
     ta.setSelectionRange(0, ta.value.length); key(ta, 'Tab'); expect(ta.value).toBe('    one\n    \n    two');
