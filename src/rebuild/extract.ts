@@ -499,9 +499,9 @@ export async function extract(r: Renderer, bytes: Uint8Array, opts: { pictures: 
       let runs: PdfTextRun[] & { rules?: typeof rules; across?: typeof flats } = (await charRunsOf(fileKey, bytes, i)) ?? (await e.getPageTextRuns(doc, pg).toPromise()).runs;
       const read = runs;
       const turn = turnOf(runs, opts.pageImages);
-      if (turn) runs = upright(runs, turn);
       /* (words lying on their side on the page as it shows, or upside down: a scan read so) */
       const lying = !!turn && turn !== (read as { turn?: Turn }).turn;
+      if (turn) runs = upright(runs, turn, lying);
       /* (the links where the runs are: from the shown box's corner, and turned as the runs were) */
       linkRuns(runs, uriLinks(pdf, i, turn));
       runs.forEach(q => { const n = q.text.trim().length; if (n) { const k = Math.round(q.fontSize * 2) / 2; freq.set(k, (freq.get(k) ?? 0) + n); } });
@@ -554,8 +554,10 @@ export async function extract(r: Renderer, bytes: Uint8Array, opts: { pictures: 
  *  turning a portrait one, its text drawn turned: read unturned, each line stood on end and the lines came in the
  *  wrong order; or upside down, the last line first; text-chars.ts standsShown). The page's upright rules are not its
  *  columns' lines there. Words that stand upright unturned (a page turned in a viewer) are read as they are. */
-function upright<T extends PdfTextRun[] & { rules?: typeof rules }>(runs: T, turn: Turn): T {
-  return Object.assign(runs.map(r => { const b = shownBox({ x: r.rect.origin.x, y: r.rect.origin.y, w: r.rect.size.width, h: r.rect.size.height }, turn); return { ...r, base: undefined, rect: { origin: { x: b.x, y: b.y }, size: { width: b.w, height: b.h } } }; }), { rules: [] }) as unknown as T;
+function upright<T extends PdfTextRun[] & { rules?: typeof rules }>(runs: T, turn: Turn, lying: boolean): T {
+  /* (a scan's words read lying: the line they stand on, turned with them, so one with a tail below it stays in its line) */
+  const baseOf = (r: PdfTextRun) => { const { base, side } = r as { base?: number; side?: number }; return !lying || base === undefined || side === undefined ? undefined : turn.rot === 1 ? side : turn.rot === 2 ? turn.h - base : turn.w - side; };
+  return Object.assign(runs.map(r => { const b = shownBox({ x: r.rect.origin.x, y: r.rect.origin.y, w: r.rect.size.width, h: r.rect.size.height }, turn); return { ...r, base: baseOf(r), rect: { origin: { x: b.x, y: b.y }, size: { width: b.w, height: b.h } } }; }), { rules: [] }) as unknown as T;
 }
 type Turn = { rot: number; w: number; h: number };
 /** The turn that sets a page's words upright, or undefined when they stand so: the page's own, or, on a page that shows

@@ -155,7 +155,7 @@ describe('reading and searching', () => {
   /* (OCR writes a scan's words one by one, along the way they read: read as if upright, they came out as a heap) */
   it.each([[90, 0], [180, 0], [270, 0], [90, 180]])('words lying at %s degrees on a page turned %s are read in their order', async (a, rot) => {
     const { renderer: app } = await import('../src/app/state'); Object.assign(app, nodeRenderer());
-    const lines = ['Customer Marlowe ordered twelve chairs', 'The invoice total was 1482 dollars', 'Payment is due within thirty days'], turn = (a * Math.PI) / 180;
+    const lines = ['Customer Marlowe ordered twelve chairs', 'The invoice total was 1482 dollars', 'Thank you for your happy business'], turn = (a * Math.PI) / 180;
     const b = await pdf((p, f) => {
       p.setRotation(degrees(rot));
       lines.forEach((l, i) => { let along = 0; for (const w of l.split(' ')) { const x = along - 120, y = 100 - i * 40; p.drawText(w, { x: 306 + x * Math.cos(turn) - y * Math.sin(turn), y: 396 + x * Math.sin(turn) + y * Math.cos(turn), size: 12, font: f, rotate: degrees(a) }); along += f.widthOfTextAtSize(`${w} `, 12); } });
