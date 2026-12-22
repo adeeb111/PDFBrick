@@ -273,8 +273,12 @@ export function findTables(lines: Line[], pageRules?: typeof rules): { tables: T
         }
         cols.sort((a, b) => a - b);
       }
+      /* (cells that stand over one another are one column, wherever each starts: right-aligned amounts of 2 and of 6
+         digits. Only when no row has two cells in one, which a heading over several columns would give) */
+      const apart = byRules ? null : stacks(group.filter(l => !wraps.has(l)).map(cells));
+      if (apart && apart.length >= 2) cols.splice(0, cols.length, ...apart);
       /* (a table set tight: its columns are the spaces between the clear places, when those make as many or more) */
-      if (cuts.length && cuts.length + 1 >= cols.length) cols.splice(0, cols.length, Math.min(...all.map(c => c.x)), ...cuts.sort((a, b) => a - b));
+      else if (cuts.length && cuts.length + 1 >= cols.length) cols.splice(0, cols.length, Math.min(...all.map(c => c.x)), ...cuts.sort((a, b) => a - b));
       if (cols.length >= 2) {
 
         // each cell goes to the column it overlaps most (a right-aligned number sits inside its column, wherever it starts)
@@ -286,6 +290,9 @@ export function findTables(lines: Line[], pageRules?: typeof rules): { tables: T
           for (const c of cells(l)) { let k = 0, best = -Infinity; for (let q = 0; q < cols.length; q++) { const ov = Math.min(c.x2, edge(q) - 1) - Math.max(c.x, cols[q] - 8); if (ov > best) { best = ov; k = q; } } r[k] = r[k] ? `${r[k]} ${c.text}` : c.text; if (c.links) rl[k].push(...c.links); }
           if (r !== rows[rows.length - 1]) { rows.push(r); linked.push(rl); }
         }
+        /* (a start no cell ended up in is no column: right-aligned numbers of two lengths start at two places, and all
+           went to one of them, which then begins at the first) */
+        for (let k = cols.length - 1; k >= 0; k--) if (cols.length > 1 && rows.every(r => !r[k])) { if (k + 1 < cols.length) cols[k + 1] = cols[k]; cols.splice(k, 1); for (const r of rows) r.splice(k, 1); for (const r of linked) r.splice(k, 1); }
         /* (not a table when most of its rows end up with all their text in one cell, or its cells hold sentences:
            lines of running text with gaps, where words were taken out) */
         const filled = rows.flat().filter(Boolean), words = filled.reduce((n, c) => n + c.split(/\s+/).length, 0) / Math.max(1, filled.length);
@@ -312,6 +319,14 @@ export function findTables(lines: Line[], pageRules?: typeof rules): { tables: T
     i++;
   }
   return { tables, used };
+}
+
+/** Where the columns of these rows start, when their cells fall into stacks clear of each other with one cell of a row at
+ *  most in each; null when they do not. */
+function stacks(rows: { x: number; x2: number }[][]): number[] | null {
+  const out: { x: number; x2: number }[] = [];
+  for (const c of rows.flat().sort((a, b) => a.x - b.x)) { const last = out[out.length - 1]; if (last && c.x < last.x2 - 0.5) last.x2 = Math.max(last.x2, c.x2); else out.push({ x: c.x, x2: c.x2 }); }
+  return rows.every(r => r.every((c, k) => !k || !out.some(s => c.x >= s.x && r[k - 1].x >= s.x && c.x < s.x2 && r[k - 1].x < s.x2))) ? out.map(s => s.x) : null;
 }
 
 /** The places between words where every row of a table is clear (no letters of any row there) and at least two rows

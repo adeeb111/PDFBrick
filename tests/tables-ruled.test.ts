@@ -19,4 +19,17 @@ describe('tight tables', () => {
     const { tables } = findTables(toLines([run('A plain line of text here', 10, 100), run('and another line of it', 10, 114), run('and a third one too', 10, 128)] as never));
     expect(tables).toHaveLength(0);
   });
+  /* a statement: amounts of 4 to 9 characters set to the right, many cells empty */
+  const amounts = (rows: string[][], y = 100) => rows.flatMap((r, i) => r.flatMap((t, c) => (t ? [run(t, c ? 200 + c * 75 - t.length * 6 : 20, y + i * 14)] : [])));
+  const statement = [
+    ['Item', 'Debit', 'Credit', 'Total'], ['Card', '2286.20', '', '1086.20'], ['Fee', '1920.11', '', '3006.31'], ['Pay', '', '181394.20', '119.37'], ['Fee', '4.21', '', '1609.58'],
+    ['Card', '', '15600.33', '7.25'], ['Fee', '189803.44', '', '3507.61'], ['Pay', '', '3.90', '586714.20'], ['Card', '588.74', '', '175.45'], ['Fee', '', '12320.95', '380894.82'],
+  ];
+  it('keeps right-aligned amounts of any length in their own column, with no empty one between', () => {
+    expect(findTables(toLines(amounts(statement) as never)).tables.map(t => t.rows)).toEqual([statement]);
+  });
+  it('adds no empty column under a heading over two columns', () => {
+    const { tables } = findTables(toLines([run('Name', 20, 86), run('Amounts in the year', 235, 86), ...amounts(statement, 100)] as never));
+    expect(tables[0].rows.slice(1)).toEqual(statement);
+  });
 });
