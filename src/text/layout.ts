@@ -8,6 +8,15 @@ import { facesFor, faceFor, installFontFaces, defaultFamily, cssStack, type Load
 import { emptyLayout, textKey, type TextLayout, type TextRun } from '../draw/pdf';
 import { bidiRuns } from './embed';
 
+/** The lines under and through an element's words. They are not inherited, yet they show on everything inside: a tracked
+ *  deletion round words with a font of their own was struck through on screen and plain in the PDF. */
+export function decoOf(el: Element, box: Element, seen = new Map<Element, string>()): string {
+  const had = seen.get(el); if (had !== undefined) return had;
+  const cs = getComputedStyle(el), up = el === box || !el.parentElement || /^inline-(block|flex|grid|table)$/.test(cs.display) ? '' : decoOf(el.parentElement, box, seen);
+  const own = cs.textDecorationLine || cs.textDecoration || '', out = `${up} ${own}`.trim(); seen.set(el, out);
+  return out;
+}
+
 /** Lays out every text box on the given pages, and picks an embedded font for every drawing's text. */
 export async function layoutPages(pages: Map<number, DPage>): Promise<TextLayout> {
   installFontFaces();
@@ -105,6 +114,7 @@ export async function layoutFrame(f: DFrame, addFont: (f: LoadedFace) => string)
     const seg = new Intl.Segmenter(undefined, { granularity: 'word' });
     // links keep their address (a link annotation goes over their words) and headings make the bookmarks
     const headed = new Set<Element>();
+    const decos = new Map<Element, string>();
     const walker = document.createTreeWalker(box, NodeFilter.SHOW_TEXT);
     for (let n = walker.nextNode() as Text | null; n; n = walker.nextNode() as Text | null) {
       const el = n.parentElement!;
@@ -113,7 +123,7 @@ export async function layoutFrame(f: DFrame, addFont: (f: LoadedFace) => string)
       const size0 = parseFloat(cs.fontSize), bold = parseInt(cs.fontWeight) >= 600, italic = cs.fontStyle !== 'normal';
       const color = toHex(cs.color) || '#16181D', family = firstFamily(cs.fontFamily);
       const spacing = cs.letterSpacing === 'normal' ? 0 : parseFloat(cs.letterSpacing) || 0;
-      const deco = cs.textDecorationLine;
+      const deco = decoOf(el, box, decos);
       const upper = cs.textTransform === 'uppercase', lower = cs.textTransform === 'lowercase';
       // small capitals: the PDF gets capitals a size smaller, as the page shows them
       const small = cs.fontVariantCaps === 'small-caps' || cs.fontVariant === 'small-caps';

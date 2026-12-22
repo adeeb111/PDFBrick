@@ -1,10 +1,10 @@
-// pdfbrick office read|change|check FILE (and the AI door's read_office, change_office, check_office: mcp.rs): the page
+// pdfbrick office read|change|check|pictures FILE (and the AI door's read_office… and page_pictures: mcp.rs): the page
 // side. The work is in office/changes.ts; a change goes into a new file, "NAME (changed).docx".
 import type { CliJob } from './cli';
 
 type File = { name: string; bytes: Uint8Array };
 interface Io { file(): Promise<File>; /** the list of changes given as a file */ list(): Promise<Uint8Array | null>; write(f: File): Promise<string>; say(s: string): void; warn(s: string): void }
-const TAKES: Record<string, string[]> = { read: ['sheet', 'range', 'from', 'json'], change: ['changes', 'track', 'dry-run', 'json'], check: ['json'] };
+const TAKES: Record<string, string[]> = { read: ['sheet', 'range', 'from', 'json'], change: ['changes', 'track', 'dry-run', 'json'], check: ['json'], pictures: ['pages', 'json'] };
 
 /** Runs it; false when it could not be done, or (check) when something was found. */
 export async function runOffice(job: CliJob, io: Io): Promise<boolean> {
@@ -19,6 +19,16 @@ export async function runOffice(job: CliJob, io: Io): Promise<boolean> {
     const from = set.get('from'); if (from !== undefined && !/^[1-9]\d{0,6}$/.test(from)) throw new Error('--from takes a whole number');
     try { const r = await O.readOffice(f, { sheet: set.get('sheet'), range: set.get('range'), from: from ? Number(from) : undefined }); io.say(json ? JSON.stringify(r) : JSON.stringify(r, null, 1)); return true; }
     catch (e) { io.warn(`${f.name}: ${why(e)}`); return false; }
+  }
+  if (job.tool === 'pictures') {
+    /* (an AI app gets the pictures in the answer: a few at a time, or its app refuses the whole of it) */
+    try {
+      const r = await (await import('../office/page-pictures')).pagePictures(f, set.get('pages') ?? '', job.forAi ? 6 : 500, job.forAi ? 680_000 : Infinity), base = f.name.replace(/\.[^.]+$/, '');
+      if (job.forAi) { const b64 = (b: Uint8Array) => { let s = ''; for (let i = 0; i < b.length; i += 8190) s += btoa(String.fromCharCode(...b.subarray(i, i + 8190))); return s; }; io.say(JSON.stringify({ file: f.name, pages: r.pages, ...(r.next ? { next: r.next } : {}), notes: r.notes, pictures: r.pictures.map(p => ({ page: p.page, w: p.w, h: p.h, jpeg: b64(p.jpeg) })) })); return true; }
+      const wrote: string[] = []; for (const p of r.pictures) wrote.push(await io.write({ name: `${base} - page ${p.page}.jpg`, bytes: p.jpeg }));
+      if (json) io.say(JSON.stringify({ file: f.name, pages: r.pages, wrote, notes: r.notes })); else { wrote.forEach(w => io.say(`wrote ${w}`)); r.notes.forEach(io.warn); }
+      return true;
+    } catch (e) { io.warn(`${f.name}: ${why(e)}`); return false; }
   }
   if (job.tool === 'check') {
     let l; try { l = await O.checkOffice(f); } catch (e) { io.warn(`${f.name}: ${why(e)}`); return false; }

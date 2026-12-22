@@ -8,16 +8,19 @@ Last rewritten 22 December 2026. The only handover. Rewrite it at the end of you
 
 | Stage | State |
 | --- | --- |
-| 1. AI apps change real Office files | reading, changing, checking: done. Left: pictures of the pages in an answer; a skill file for AI apps, installed from Settings |
+| 1. AI apps change real Office files | **built.** Left: seen on Windows, the results opened in Microsoft Office, one real AI app using it |
 | 2. Every AI change can be reviewed | Word's changes from AI apps are marked already. Left: review in Write, Sheets and Slides; back to before an AI turn; words hidden from AI everywhere |
 | 3. Decks, sheets and web pages from a sentence | not started |
 | 4. Sequence diagrams, mind map of a document, Visio export | not started |
 | 5. .doc, .xls, .ppt as editable copies; Word file of two versions' differences; links between notes | not started |
 
 Stage 1: `office/changes.ts` (what can be changed, all or nothing, read again after), `office/write-file.ts` (the one writer, windows included),
-`app/cli-office.ts` (`pdfbrick office`), `mcp.rs` (`read_office`, `change_office`, `check_office`: 12 tools now). Tests:
-`tests/office-changes.test.ts`. Seen on Linux with the real program; **not checked on Windows, nor in Microsoft Office.** Website, README and
+`office/page-pictures.ts` (pages as pictures), `app/cli-office.ts` (`pdfbrick office`), `mcp.rs` (`read_office`, `change_office`, `check_office`,
+`page_pictures`: 13 tools now), `skills/pdfbrick/SKILL.md` and `skill.rs` (Settings > Intelligence puts it in place). A new change goes into
+`TAKES`, the door's `CHANGES` text and the skill file. Test: `tests/office-changes.test.ts`. Seen on Linux with the real program; **not checked on Windows, nor in Microsoft Office.** Website, README and
 the agents page still say 9 tools: they change with the release. Commits so far say [skip ci], so no Windows build was made.
+Found on the way, **also wrong in 1.3**: underline and strike-through round words with their own font were missing in PDFs and prints, so tracked
+changes ran together (`text/layout.ts` `decoOf`). On Linux, charts are missing in page pictures; in Chrome they are there.
 
 ## In one minute
 

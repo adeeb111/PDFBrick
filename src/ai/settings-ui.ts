@@ -50,8 +50,14 @@ export function intelligenceHtml(): string {
     ${sw === 'mcp' ? `<h1 class="packs-h">${esc(t('AI apps on this PC (MCP)'))}</h1>
     <p class="hint packs-hint">${esc(t('Claude Desktop, VS Code and other AI apps can use PDFBrick’s tools on your files, offline. Add this to the app’s MCP settings:'))}</p>
     <pre class="aimcp" dir="ltr" data-mcp>…</pre><div class="row"><button class="secondary press" data-mcpcopy>${esc(t('Copy'))}</button></div>
-    <p class="hint packs-hint">${esc(t('This keeps the AI app to your Documents folder. Change the path for another folder.'))}</p>` : ''}`;
+    <p class="hint packs-hint">${esc(t('This keeps the AI app to your Documents folder. Change the path for another folder.'))}</p>
+    <h1 class="packs-h">${esc(t('Teach your AI app'))}</h1>
+    <p class="hint packs-hint">${esc(t('A skill file shows it how to use PDFBrick. With it, the app uses PDFBrick’s command line, which isn’t kept to one folder.'))}</p>
+    <div class="kept airows">${SKILL_APPS.map(([id, name, where]) => `<div class="pack"><div><p class="lbl">${esc(name)}</p><p class="hint" dir="ltr">${esc(where)}</p></div><button class="secondary press" data-skill="${id}" disabled>${esc(t('Add'))}</button></div>`).join('')}</div>` : ''}`;
 }
+
+/** The apps that read skills: Claude Code from its own folder, the others from one they share (skill.rs). */
+const SKILL_APPS = [['claude', 'Claude Code', '~/.claude/skills'], ['agents', 'Codex, Cursor, Gemini CLI', '~/.agents/skills']] as const;
 
 export function wireIntelligence(root: HTMLElement, redraw: () => void) {
   /* the AI switch: one tap, and Ask, its learning, the Writing Assistant and the AI apps follow at once */
@@ -124,6 +130,13 @@ export function wireIntelligence(root: HTMLElement, redraw: () => void) {
     try { const a = await complete('Reply with the single word OK.', 'Test', undefined, undefined, undefined, { lane: 'test' }); if (a === null) { status(''); return; } status(a ? t('It works: the model answered.') : t('The model gave no answer.'), !a); void allowed(); }
     catch (e) { status(String((e as Error).message ?? e), true); }
   });
+  /* the skill file: Add, Update when it is an older one, Remove */
+  root.querySelectorAll<HTMLButtonElement>('[data-skill]').forEach(b => void (async () => {
+    const { invoke } = await import('@tauri-apps/api/core'), id = b.dataset.skill!; let now = 'none';
+    const look = async () => { now = await invoke<string>('skill_state', { id }).catch(() => 'other'); b.disabled = now === 'other'; b.textContent = now === 'here' ? t('Remove') : now === 'old' ? t('Update') : now === 'other' ? t('Not PDFBrick’s') : t('Add'); };
+    b.addEventListener('click', () => { const on = now !== 'here'; b.disabled = true; void invoke('skill_set', { id, on }).then(() => toast(on ? t('Added. Start a new chat in the app.') : t('Removed.')), e => toast(t(String(e)), 'bad')).then(look); });
+    await look();
+  })());
   void (async () => {
     const pre = root.querySelector<HTMLElement>('[data-mcp]'); if (!pre) return;
     const { invoke } = await import('@tauri-apps/api/core');

@@ -10128,5 +10128,10 @@
   "{name} asks another program, so Sheets cannot work it out. The answer Excel saved stays in the file.": "{name} অন্য প্রোগ্রাম থেকে তথ্য নেয়, তাই Sheets এটি হিসাব করতে পারে না। Excel যে উত্তর সংরক্ষণ করেছিল তা ফাইলে থাকে।",
   "Sheets does not work out {name} yet. The answer Excel saved stays in the file.": "Sheets এখনও {name} হিসাব করে না। Excel যে উত্তর সংরক্ষণ করেছিল তা ফাইলে থাকে।",
   "A newer save of this file is already in its place, so this older one was not written over it.": "এই ফাইলের আরও নতুন একটি সেভ আগেই জায়গায় আছে, তাই এই পুরোনোটি তার ওপরে লেখা হয়নি।",
-  "Another program saved this file while this save was being made, so it was not written over. Save again.": "এই সেভ চলার সময় অন্য একটি প্রোগ্রাম ফাইলটি সেভ করেছে, তাই তার ওপরে লেখা হয়নি। আবার সেভ করুন।"
+  "Another program saved this file while this save was being made, so it was not written over. Save again.": "এই সেভ চলার সময় অন্য একটি প্রোগ্রাম ফাইলটি সেভ করেছে, তাই তার ওপরে লেখা হয়নি। আবার সেভ করুন।",
+  "A skill file shows it how to use PDFBrick. With it, the app uses PDFBrick’s command line, which isn’t kept to one folder.": "একটি স্কিল ফাইল তাকে PDFBrick ব্যবহার করতে শেখায়। এটি থাকলে অ্যাপটি PDFBrick-এর কমান্ড লাইন ব্যবহার করে, যা একটি ফোল্ডারে সীমাবদ্ধ নয়।",
+  "Added. Start a new chat in the app.": "যোগ করা হয়েছে। অ্যাপে একটি নতুন চ্যাট শুরু করুন।",
+  "Not PDFBrick’s": "PDFBrick-এর নয়",
+  "Removed.": "সরানো হয়েছে।",
+  "Teach your AI app": "আপনার AI অ্যাপকে শেখান"
 }

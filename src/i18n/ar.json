@@ -12706,5 +12706,10 @@
   "{name} asks another program, so Sheets cannot work it out. The answer Excel saved stays in the file.": "تطلب {name} البيانات من برنامج آخر، لذلك لا يستطيع Sheets حسابها. تبقى النتيجة التي حفظها Excel في الملف.",
   "Sheets does not work out {name} yet. The answer Excel saved stays in the file.": "لا يحسب Sheets الدالة {name} بعد. تبقى النتيجة التي حفظها Excel في الملف.",
   "A newer save of this file is already in its place, so this older one was not written over it.": "يوجد حفظ أحدث لهذا الملف في مكانه، لذا لم يُكتب هذا الحفظ الأقدم فوقه.",
-  "Another program saved this file while this save was being made, so it was not written over. Save again.": "حفظ برنامج آخر هذا الملف أثناء هذا الحفظ، لذا لم يُكتب فوقه. احفظ مرة أخرى."
+  "Another program saved this file while this save was being made, so it was not written over. Save again.": "حفظ برنامج آخر هذا الملف أثناء هذا الحفظ، لذا لم يُكتب فوقه. احفظ مرة أخرى.",
+  "A skill file shows it how to use PDFBrick. With it, the app uses PDFBrick’s command line, which isn’t kept to one folder.": "ملف مهارة يعلّمه كيفية استخدام PDFBrick. وبه يستخدم التطبيق سطر أوامر PDFBrick، وهو غير محصور في مجلد واحد.",
+  "Added. Start a new chat in the app.": "تمت الإضافة. ابدأ محادثة جديدة في التطبيق.",
+  "Not PDFBrick’s": "ليس من PDFBrick",
+  "Removed.": "تمت الإزالة.",
+  "Teach your AI app": "علّم تطبيق الذكاء الاصطناعي لديك"
 }

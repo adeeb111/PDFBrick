@@ -10765,5 +10765,10 @@
   "{name} asks another program, so Sheets cannot work it out. The answer Excel saved stays in the file.": "{name} interroge un autre programme : Sheets ne peut pas la calculer. La réponse enregistrée par Excel reste dans le fichier.",
   "Sheets does not work out {name} yet. The answer Excel saved stays in the file.": "Sheets ne calcule pas encore {name}. La réponse enregistrée par Excel reste dans le fichier.",
   "A newer save of this file is already in its place, so this older one was not written over it.": "Un enregistrement plus récent de ce fichier est déjà en place : celui-ci, plus ancien, ne l'a pas remplacé.",
-  "Another program saved this file while this save was being made, so it was not written over. Save again.": "Un autre programme a enregistré ce fichier pendant cet enregistrement : il n'a pas été remplacé. Enregistrez à nouveau."
+  "Another program saved this file while this save was being made, so it was not written over. Save again.": "Un autre programme a enregistré ce fichier pendant cet enregistrement : il n'a pas été remplacé. Enregistrez à nouveau.",
+  "A skill file shows it how to use PDFBrick. With it, the app uses PDFBrick’s command line, which isn’t kept to one folder.": "Un fichier de compétence lui montre comment utiliser PDFBrick. Avec lui, l’application passe par la ligne de commande de PDFBrick, qui n’est pas limitée à un seul dossier.",
+  "Added. Start a new chat in the app.": "Ajouté. Commencez une nouvelle discussion dans l’application.",
+  "Not PDFBrick’s": "Pas de PDFBrick",
+  "Removed.": "Retiré.",
+  "Teach your AI app": "Apprendre PDFBrick à votre application d’IA"
 }

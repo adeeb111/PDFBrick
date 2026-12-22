@@ -28,6 +28,7 @@ pub const USAGE: &str = "PDFBrick on the command line
                                           originals into Done or Review); --dry-run says what it would do,
                                           --retry runs what is in Review again
   pdfbrick run TOOL FILE.pdf [FILE.pdf …] [--setting value …] [-o OUT]
+  pdfbrick skill                          prints the skill file that teaches AI apps these commands
   pdfbrick mcp [--folder DIR …]           serves PDFBrick's tools to AI apps (MCP, over stdin/stdout);
                                           with --folder, only files inside those folders
 
@@ -71,7 +72,7 @@ Example
   pdfbrick check invoice.pdf --pages 1 --contains \"Invoice\" --fonts-embedded --no-metadata
 ";
 
-pub const OFFICE_USAGE: &str = "pdfbrick office read|change|check FILE
+pub const OFFICE_USAGE: &str = "pdfbrick office read|change|check|pictures FILE
 
 Reads, changes and checks a .docx, .xlsx or .pptx file. No Office is needed. What was not changed stays as Office wrote it.
 
@@ -79,6 +80,7 @@ Reads, changes and checks a .docx, .xlsx or .pptx file. No Office is needed. Wha
   office change FILE --changes JSON [-o OUT]                    makes a list of changes, all of them or none, in a new file
   office change FILE --with CHANGES.json [-o OUT]               the same, the list in a file
   office check FILE                                             what a reader would trip over
+  office pictures FILE [--pages 1-3] [-o FOLDER]                its pages as JPEG pictures (a PDF's too)
 
   --track       Word: marks each change, to accept or reject one by one in Word or PDFBrick
   --dry-run     only says what would change
@@ -187,6 +189,8 @@ pub fn parse(args: &[String]) -> Parsed {
     let Some(verb) = args.get(1) else { return Parsed::App };
     match verb.as_str() {
         "help" | "--help" | "-h" | "/?" => Parsed::Usage(USAGE.into(), 0),
+        // the file that teaches an AI app these commands (skill.rs; Settings ▸ Intelligence puts it in place)
+        "skill" if args.len() == 2 => Parsed::Usage(crate::skill::text(), 0),
         // pdfbrick tools [word…] [--json]: words pick the tools that match them; anything else is a mistake, said
         "tools" => {
             let (mut flags, mut words) = (vec![], vec![]);
@@ -199,16 +203,16 @@ pub fn parse(args: &[String]) -> Parsed {
         }
         "check" if args.iter().skip(2).any(|a| a == "--help") => Parsed::Usage(CHECK_USAGE.into(), 0),
         "read" if args.iter().skip(2).any(|a| a == "--help") => Parsed::Usage(READ_USAGE.into(), 0),
-        // pdfbrick office read|change|check FILE: the action goes to the page as the tool, its settings as flags
+        // pdfbrick office read|change|check|pictures FILE: the action goes to the page as the tool, its settings as flags
         "office" => {
             let act = args.get(2).map(String::as_str).unwrap_or("");
             if args.iter().skip(2).any(|a| a == "--help") { return Parsed::Usage(OFFICE_USAGE.into(), 0); }
-            if !matches!(act, "read" | "change" | "check") { return Parsed::Usage(OFFICE_USAGE.into(), 2); }
+            if !matches!(act, "read" | "change" | "check" | "pictures") { return Parsed::Usage(OFFICE_USAGE.into(), 2); }
             let mut rest = vec![args[0].clone(), "run".into(), act.into()];
             rest.extend(args[3..].iter().map(|a| if a == "--track" { "--track=true".into() } else { a.clone() }));
             match parse(&rest) {
                 Parsed::Run(j) if j.inputs.len() != 1 => Parsed::Usage(format!("name one file: pdfbrick office {act} FILE"), 2),
-                Parsed::Run(j) if act != "change" && (j.out.is_some() || !j.withs.is_empty()) => Parsed::Usage(format!("pdfbrick office {act} only reads the file: it takes no -o or --with"), 2),
+                Parsed::Run(j) if matches!(act, "read" | "check") && (j.out.is_some() || !j.withs.is_empty()) => Parsed::Usage(format!("pdfbrick office {act} only reads the file: it takes no -o or --with"), 2),
                 Parsed::Run(mut j) => { j.mode = "office"; Parsed::Run(j) }
                 other => other,
             }

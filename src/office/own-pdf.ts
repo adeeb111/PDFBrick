@@ -11,7 +11,7 @@ export type Engine = 'office' | 'pdfbrick';
 
 /** A Word, PowerPoint or Excel file (or CSV) as a PDF, made by PDFBrick, with what it could not put in (`notes`, said
  *  to the person as opening the file says them). */
-export async function ownPdf(name: string, bytes: Uint8Array): Promise<{ bytes: Uint8Array; notes: string[] }> {
+export async function ownPdf(name: string, bytes: Uint8Array, /** hidden slides too */ hidden = false): Promise<{ bytes: Uint8Array; notes: string[] }> {
   // a file protected with a password is an encrypted container, not a zip: said plainly, never "damaged"
   if (!bytes.length) throw new Error(t('{name} could not be opened: the file is empty.', { name }));
   if (/\.(docx|pptx|ppsx|xlsx|xlsm)$/i.test(name) && bytes[0] === 0xd0 && bytes[1] === 0xcf && bytes[2] === 0x11 && bytes[3] === 0xe0) throw new Error(t('{name} is protected with a password. Open it in Office, remove the password, and convert it again.', { name }));
@@ -23,9 +23,9 @@ export async function ownPdf(name: string, bytes: Uint8Array): Promise<{ bytes: 
     const lost = officeLosses(name.replace(/\.ppsx$/i, '.pptx'), bytes).filter(l => !/\.(pptx|ppsx)$/i.test(name) || (l !== t('charts') && l !== 'SmartArt'));
     if (lost.length) notes.push(pdfLossNote(name, lost));
   }
-  return { bytes: await draw(name, bytes, notes), notes };
+  return { bytes: await draw(name, bytes, notes, hidden), notes };
 }
-async function draw(name: string, bytes: Uint8Array, notes: string[]): Promise<Uint8Array> {
+async function draw(name: string, bytes: Uint8Array, notes: string[], hidden: boolean): Promise<Uint8Array> {
   if (/\.docx$/i.test(name)) {
     const { docxToHtml } = await import('./docx-io');
     const { wordPages, layOut } = await import('./newfile');
@@ -46,7 +46,7 @@ async function draw(name: string, bytes: Uint8Array, notes: string[]): Promise<U
     if (p.unseen) notes.push(tn(p.unseen, '{n} chart or linked picture whose contents are not in the file', '{n} charts or linked pictures whose contents are not in the file'));
     if (p.missing) notes.push(tn(p.missing, '{n} slide is missing from {name} (it may be damaged); the PDF has the rest.', '{n} slides are missing from {name} (it may be damaged); the PDF has the rest.', { name }));
     // hidden slides are left out, as PowerPoint leaves them out of its PDF (unless every slide is hidden)
-    const shown = p.hiddenAt.length < p.slides.length ? p.slides.filter((_, i) => !p.hiddenAt.includes(i)) : p.slides;
+    const shown = !hidden && p.hiddenAt.length < p.slides.length ? p.slides.filter((_, i) => !p.hiddenAt.includes(i)) : p.slides;
     if (shown.length < p.slides.length) notes.push(tn(p.slides.length - shown.length, '{n} hidden slide was left out, as PowerPoint does.', '{n} hidden slides were left out, as PowerPoint does.'));
     const doc = await PDFDocument.create();
     shown.forEach(() => doc.addPage([p.size.w, p.size.h]));
