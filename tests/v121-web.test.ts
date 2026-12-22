@@ -28,12 +28,13 @@ for(const [k,html] of Object.entries({responsive:'<img srcset="a.png 1x,b.png 2x
 it('zip',async()=>{let s=site({'index.html':'hello','café/x.css':'ok','empty.txt':''});let z=unzipSync(await S.zipOf(s));check('zip',Object.values(z).map(b=>dec.decode(b)),['hello','ok',''])})
 it('save while typing',async()=>{
  const src=fs.readFileSync('src/web/studio.ts','utf8')
- let fn=src.slice(src.indexOf('const save = async (as: boolean)'),src.indexOf('const close = async (ask = true)')).replace("await import('../app/native')","bridge")
- const make=Function('bridge',stripTypeScriptTypes('function build(){let dirty=true,txt="first",site=null,path="page.html",page={},stamp=1,name="page",output=()=>txt,t=x=>x,toast=()=>{};'+fn+';return {save,edit(){txt="second";dirty=true},status(){return dirty}}}').concat(';return build()'))
- let saved='',release:any;const app=make({isTauri:()=>true,saveToPath:async(_p:any,b:any)=>{saved=dec.decode(b);await new Promise(r=>release=r);return 2}})
+ let fn=src.slice(src.indexOf('const line = new SaveLine()'),src.indexOf('const close = async (ask = true)')).replace("await import('../app/native')","bridge")
+ const make=Function('bridge','SaveLine',stripTypeScriptTypes('function build(){let dirty=true,txt="first",site=null,path="page.html",page={},stamp=1,name="page",output=()=>txt,t=x=>x,toast=()=>{};'+fn+';return {save,edit(){txt="second";dirty=true},status(){return dirty}}}').concat(';return build()'))
+ let saved='',release:any;const app=make({isTauri:()=>true,saveToPath:async(_p:any,b:any)=>{saved=dec.decode(b);await new Promise(r=>release=r);return 2}},SaveLine)
  const done=app.save(false);while(!release)await new Promise(r=>setTimeout(r,1));app.edit();release();await done;check('pendingEdit',[saved,app.status()],['first',true])
 })
 
+import {SaveLine} from '../src/core/save-turn'
 import {collect,publish} from '../src/web/brickweb/content'
 import {Finder} from '../src/web/brickweb/page'
 import {checkSite} from '../src/web/brickweb/check'
