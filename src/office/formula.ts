@@ -324,7 +324,7 @@ export function typedFmt(raw: string): NumFmt | undefined {
  *  "12 apples" and 5 is 5, never 17). */
 const NUMERIC = new Set(['SUM', 'PRODUCT', 'SUMPRODUCT', 'AVERAGE', 'MAX', 'MIN', 'MEDIAN', 'MODE', 'MODE.SNGL', 'STDEV', 'STDEV.S', 'STDEV.P', 'STDEVP', 'VAR', 'VAR.S', 'VAR.P', 'VARP', 'GEOMEAN', 'HARMEAN', 'AVEDEV', 'DEVSQ', 'LARGE', 'SMALL', 'KURT', 'SKEW', 'PERCENTILE', 'PERCENTILE.INC', 'PERCENTILE.EXC', 'QUARTILE', 'QUARTILE.INC', 'QUARTILE.EXC', 'SUMSQ', 'NPV']);
 /** Functions that pick cells out of a range: an error elsewhere in the range does not matter, only in what they use. */
-const LOOKUP = new Set(['VLOOKUP', 'HLOOKUP', 'LOOKUP', 'MATCH', 'INDEX', 'CHOOSE', 'ROWS', 'COLUMNS', 'XLOOKUP']);
+const LOOKUP = new Set(['VLOOKUP', 'HLOOKUP', 'LOOKUP', 'MATCH', 'INDEX', 'CHOOSE', 'ROWS', 'COLUMNS', 'XLOOKUP', 'DSUM', 'DCOUNT', 'DCOUNTA', 'DAVERAGE', 'DMAX', 'DMIN', 'DPRODUCT', 'DSTDEV', 'DSTDEVP', 'DVAR', 'DVARP', 'DGET']);
 /** Functions that count: errors are counted (COUNTA) or skipped (COUNT), never passed on. */
 const COUNTS = new Set(['COUNT', 'COUNTA', 'COUNTBLANK', 'COUNTIF', 'COUNTIFS', 'AGGREGATE']);
 const ERROR_TYPE: Record<string, number> = { '#NULL!': 1, '#DIV/0!': 2, '#VALUE!': 3, '#REF!': 4, '#NAME?': 5, '#NUM!': 6, '#N/A': 7, '#SPILL!': 9, '#CALC!': 14 };
@@ -1968,8 +1968,10 @@ Object.assign(OWN, {
   DISC: ([a, b, pr, red, basis]: Val[]) => { const t = held(a, b, basis), p = num(pr), q = num(red); if (p instanceof Err) return p; if (q instanceof Err) return q; if (t instanceof Err) return t; return p <= 0 || q <= 0 ? ERR.num : (q - p) / q / t; },
   INTRATE: ([a, b, inv, red, basis]: Val[]) => { const t = held(a, b, basis), p = num(inv), q = num(red); if (p instanceof Err) return p; if (q instanceof Err) return q; if (t instanceof Err) return t; return p <= 0 || q <= 0 ? ERR.num : (q - p) / p / t; },
   FREQUENCY: ([data, bins]: Val[]) => { const xs = nums([data]), bs = nums([bins]); const e = firstErr(xs) ?? firstErr(bs); if (e) return e; const b = [...(bs as number[])].sort((p, q) => p - q), out = new Array(b.length + 1).fill(0); for (const x of xs as number[]) { const i = b.findIndex(v => x <= v); out[i < 0 ? b.length : i]++; } return out.map(v => [v]); },
-  LINEST: ([ys, xs0]: Val[]) => { const Y = nums([ys]) as number[], X = xs0 === undefined || xs0 === null ? Y.map((_, i) => i + 1) : nums([xs0]) as number[]; if (firstErr(Y as never) || firstErr(X as never)) return ERR.val; if (X.length !== Y.length || X.length < 2) return ERR.ref; const mx = X.reduce((s, v) => s + v, 0) / X.length, my = Y.reduce((s, v) => s + v, 0) / Y.length; let sxy = 0, sxx = 0; for (let i = 0; i < X.length; i++) { sxy += (X[i] - mx) * (Y[i] - my); sxx += (X[i] - mx) ** 2; } if (sxx === 0) return ERR.div; const m = sxy / sxx; return [[m, my - m * mx]]; },
-  TREND: ([ys, xs0, nx]: Val[]) => { const L = OWN.LINEST([ys, xs0 ?? null]); if (L instanceof Err || !isArr(L)) return L; const [m, b] = (L as number[][])[0]; const X = nx === undefined || nx === null ? (xs0 === undefined || xs0 === null ? (nums([ys]) as number[]).map((_, i) => i + 1) : nums([xs0]) as number[]) : nums([nx]) as number[]; return X.map(x => [m * x + b]); },
+  LINEST: ([ys, xs, con, stats]: Val[]) => fitted(ys, xs, con, stats, false),
+  LOGEST: ([ys, xs, con, stats]: Val[]) => fitted(ys, xs, con, stats, true),
+  TREND: ([ys, xs, nx, con]: Val[]) => onLine(ys, xs, nx, con, false),
+  GROWTH: ([ys, xs, nx, con]: Val[]) => onLine(ys, xs, nx, con, true),
   LEN: ([v]: Val[]) => (v instanceof Err ? v : textArg(v).length),
   /* the first character's code point, an emoji's whole (128512, not half of it), and back */
   UNICODE: ([v]: Val[]) => { if (v instanceof Err) return v; const c = textArg(v).codePointAt(0); return c === undefined ? ERR.val : c; },
@@ -2067,6 +2069,72 @@ function line(ys: Val, xs: Val): { m: number; b: number; n: number; sxx: number;
   const n = p.length; if (!n) return ERR.div; const mx = p.reduce((a, q) => a + q[0], 0) / n, my = p.reduce((a, q) => a + q[1], 0) / n; let sxx = 0, syy = 0, sxy = 0;
   for (const [x, y] of p) { sxx += (x - mx) ** 2; syy += (y - my) ** 2; sxy += (x - mx) * (y - my); } return sxx === 0 ? ERR.div : { m: sxy / sxx, b: my - sxy / sxx * mx, n, sxx, syy, sxy };
 }
+/** The line y = m·x + b of LINEST and TREND, or the curve y = b·m^x of LOGEST and GROWTH (the line of ln y): x left out
+ *  is 1, 2, 3…; const FALSE makes the line go through 0. */
+function fit(ys: Val, xs: Val | undefined, con: Val | undefined, curve: boolean) {
+  const at = nums([ys]), X = xs === undefined || xs === null ? at.map((_, i) => i + 1) : nums([xs]), b0 = con === undefined || con === null ? true : truth(con);
+  if (firstErr(at) || firstErr(X)) return ERR.val; if (b0 instanceof Err) return b0;
+  if (X.length !== at.length || at.length < 2) return ERR.ref;
+  const x = X as number[], y = curve ? (at as number[]).map(v => Math.log(v)) : at as number[], n = x.length;
+  if (curve && (at as number[]).some(v => v <= 0)) return ERR.num;
+  const mx = b0 ? x.reduce((s, v) => s + v, 0) / n : 0, my = b0 ? y.reduce((s, v) => s + v, 0) / n : 0;
+  let sxy = 0, sxx = 0, syy = 0; for (let i = 0; i < n; i++) { sxy += (x[i] - mx) * (y[i] - my); sxx += (x[i] - mx) ** 2; syy += (y[i] - my) ** 2; }
+  if (sxx === 0) return ERR.div;
+  const m = sxy / sxx, b = my - m * mx;
+  return { m, b, x, y, n, mx, sxx, syy, b0 };
+}
+function fitted(ys: Val, xs: Val | undefined, con: Val | undefined, stats: Val | undefined, curve: boolean): Val {
+  const f = fit(ys, xs, con, curve), all = stats === undefined || stats === null ? false : truth(stats); if (f instanceof Err) return f; if (all instanceof Err) return all;
+  const out: Val[][] = [curve ? [Math.exp(f.m), Math.exp(f.b)] : [f.m, f.b]];
+  if (all) {
+    const df = f.n - (f.b0 ? 2 : 1), rest = f.y.reduce((s, y, i) => s + (y - f.m * f.x[i] - f.b) ** 2, 0), reg = f.syy - rest, se = Math.sqrt(rest / df), or = (v: number): Val => (Number.isFinite(v) ? v : ERR.num);
+    out.push([or(se / Math.sqrt(f.sxx)), f.b0 ? or(se * Math.sqrt(1 / f.n + f.mx ** 2 / f.sxx)) : ERR.na], [or(reg / f.syy), or(se)], [or(reg / (rest / df)), df], [reg, rest]);
+  }
+  return out as unknown as Val;
+}
+function onLine(ys: Val, xs: Val | undefined, nx: Val | undefined, con: Val | undefined, curve: boolean): Val {
+  const f = fit(ys, xs, con, curve); if (f instanceof Err) return f;
+  const y = (x: number) => (curve ? Math.exp(f.m * x + f.b) : f.m * x + f.b), given = nx ?? xs ?? null;
+  /* the answers lie as the x they are for */
+  const lie = given ?? ys; let i = 0;
+  return (isArr(lie) ? asArr(lie) : [[lie]]).map(row => row.map(v => (given === null ? y(++i) : typeof v === 'number' ? y(v) : ERR.val))) as unknown as Val;
+}
+/** The values of a database function: those in a field, of the records that meet the criteria (the conditions in one row
+ *  all hold, or those of another row do; text finds what begins with it). undefined for the field left out (DCOUNT). */
+function records(db: Val, field: Val | undefined, crit: Val): Val[] | Err {
+  if (!isArr(db) || !isArr(crit) || crit.length < 2) return ERR.val;
+  const word = (v: Val) => (typeof v === 'string' ? v.trim().toLowerCase() : typeof v === 'number' ? String(v) : ''), heads = db[0].map(word);
+  let at = -1;
+  if (field instanceof Err) return field;
+  if (typeof field === 'number') at = Math.trunc(field) - 1; else if (typeof field === 'string') at = heads.indexOf(word(field));
+  if (field !== undefined && field !== null && (at < 0 || at >= heads.length)) return ERR.val;
+  const cols = crit[0].map(h => (word(h) ? heads.indexOf(word(h)) : -1));
+  const rows: { c: number; ok: (v: Val) => boolean }[][] = [];
+  for (const row of crit.slice(1)) {
+    const tests: { c: number; ok: (v: Val) => boolean }[] = [];
+    for (let j = 0; j < row.length; j++) {
+      const w = row[j]; if (w === null || w === '') continue;
+      /* (a condition that is a formula of its own, under no field's name, is not worked out here) */
+      if (cols[j] < 0) return ERR.val;
+      tests.push({ c: cols[j], ok: critTest(typeof w === 'string' && !/^[<>=]/.test(w) && typeof literal(w.trim()) === 'string' ? `${w}*` : w) });
+    }
+    rows.push(tests);
+  }
+  return asArr(db).slice(1).filter(r => rows.some(tests => tests.every(k => k.ok(r[k.c] ?? null)))).map(r => (at < 0 ? 1 : r[at] ?? null));
+}
+/** A database function: `sum` works out the answer from the numbers found. */
+const database = (sum: (xs: number[]) => Val) => ([db, field, crit]: Val[]): Val => {
+  if (field === undefined || field === null) return ERR.val;
+  const vs = records(db, field, crit); if (vs instanceof Err) return vs;
+  const xs = nums(vs), e = firstErr(xs); return e ?? sum(xs as number[]);
+};
+/** The values STDEVA, VARA and their like count: numbers, TRUE as 1, FALSE and text in a range as 0; blanks are left out. */
+const valued = (args: Val[]): Val[] => args.flatMap(v => (isArr(v) ? (v as Val[][]).flat().map(x => (typeof x === 'string' ? 0 : typeof x === 'boolean' ? Number(x) : x)) : [v === null ? null : num(v)]));
+/** The days a Treasury bill is held, a year at most. */
+const billDays = (a: Val, b: Val): number | Err => {
+  const s = serialArg(a), e = serialArg(b); if (s instanceof Err) return s; if (e instanceof Err) return e;
+  const [y, m, d] = ymd(s); return e <= s || e > serialOf(y + 1, m, d) ? ERR.num : e - s;
+};
 /** Standard deviation or variance of the numbers given (sample: less one); fewer numbers than that is #DIV/0!. */
 function spread(args: Val[], less: 0 | 1, root: boolean): Val {
   const xs = nums(args); const e = firstErr(xs); if (e) return e;
@@ -2079,7 +2147,7 @@ function spread(args: Val[], less: 0 | 1, root: boolean): Val {
  *  its answer agrees with Excel's to about eight significant digits, not the last few. */
 export const inexactFormula = (f: string): boolean => /(?:^|[^\w.])(?:_xlfn\.)?(?:NORM|LOGNORM|LOGINV|CHI|F\.|FDIST|FINV|FTEST|T\.|TDIST|TINV|TTEST|BETA|GAMMA|EXPON|WEIBULL|POISSON|BINOM|CRITBINOM|NEGBINOM|HYPGEOM|CONFIDENCE|Z\.TEST|ZTEST|GAUSS|PHI|ERF|BESSEL|IRR|XIRR|MIRR|RATE|YIELD|PRICE|DURATION|MDURATION|ODDF|ODDL)[\w.]*\s*\(/i.test(f);
 /** Older names Excel still opens (STDEV, VAR, RANK…) and those formula.js keeps a level deeper. */
-const ALIAS: Record<string, string> = { CHIDIST: 'CHISQ.DIST.RT', CHIINV: 'CHISQ.INV.RT', CHITEST: 'CHISQ.TEST', FDIST: 'F.DIST.RT', FINV: 'F.INV.RT', FTEST: 'F.TEST', TINV: 'T.INV.2T', TTEST: 'T.TEST', STDEV: 'STDEV.S', STDEVP: 'STDEV.P', VAR: 'VAR.S', VARP: 'VAR.P', MODE: 'MODE.SNGL', RANK: 'RANK.EQ', PERCENTILE: 'PERCENTILE.INC', QUARTILE: 'QUARTILE.INC', PERCENTRANK: 'PERCENTRANK.INC', 'CEILING.PRECISE': 'ISO.CEILING', 'FORECAST.LINEAR': 'FORECAST', PEARSON: 'CORREL' };
+const ALIAS: Record<string, string> = { CHIDIST: 'CHISQ.DIST.RT', CHIINV: 'CHISQ.INV.RT', CHITEST: 'CHISQ.TEST', FDIST: 'F.DIST.RT', FINV: 'F.INV.RT', FTEST: 'F.TEST', TINV: 'T.INV.2T', TTEST: 'T.TEST', STDEV: 'STDEV.S', STDEVP: 'STDEV.P', VAR: 'VAR.S', VARP: 'VAR.P', MODE: 'MODE.SNGL', RANK: 'RANK.EQ', PERCENTILE: 'PERCENTILE.INC', QUARTILE: 'QUARTILE.INC', PERCENTRANK: 'PERCENTRANK.INC', 'CEILING.PRECISE': 'ISO.CEILING', 'FORECAST.LINEAR': 'FORECAST', PEARSON: 'CORREL', POISSON: 'POISSON.DIST', WEIBULL: 'WEIBULL.DIST', CONFIDENCE: 'CONFIDENCE.NORM' };
 /** Older names that are always cumulative, for the newer function with its cumulative argument TRUE put in at this
  *  place: NORMSDIST(x) is NORM.S.DIST(x,TRUE), BETADIST(x,a,b,[A],[B]) is BETA.DIST(x,a,b,TRUE,[A],[B]). With the
  *  fewest and most arguments Excel takes. */
@@ -2199,6 +2267,71 @@ Object.assign(OWN, {
     const n = Math.trunc(d); return a < 0 || n < 1 || n > 1e10 ? ERR.num : chiRight(a, n);
   },
 });
+/* Functions formula.js answers wrongly: with an error for any list (the database ones), or with another number than Excel. */
+const bill = (rate: (x: number, days: number) => Val) => ([a, b, v]: Val[]): Val => { const d = billDays(a, b), x = one(v ?? null); return d instanceof Err ? d : x instanceof Err ? x : x <= 0 ? ERR.num : rate(x, d); };
+/** Units CONVERT needs that formula.js does not have or has wrong, as so many of one it has. */
+const UNITS: Record<string, [string, number]> = { m2: ['ha', 1e-4], 'm^2': ['ha', 1e-4], atm: ['Pa', 101325], at: ['Pa', 101325], psi: ['Pa', 6894.757293168361], Torr: ['Pa', 101325 / 760], eV: ['J', 1.602176634e-19], ev: ['J', 1.602176634e-19], G: ['T', 1e-4], ga: ['T', 1e-4] };
+/** A temperature unit, as [kelvin for one degree, its zero in kelvin]. */
+const DEGREES: Record<string, [number, number]> = { C: [1, 273.15], cel: [1, 273.15], F: [5 / 9, 459.67 * 5 / 9], fah: [5 / 9, 459.67 * 5 / 9], K: [1, 0], kel: [1, 0], Rank: [5 / 9, 0], Reau: [1.25, 273.15] };
+Object.assign(OWN, {
+  DSUM: database(xs => xs.reduce((a, b) => a + b, 0)),
+  DAVERAGE: database(xs => (xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : ERR.div)),
+  DMAX: database(xs => xs.reduce((a, b) => Math.max(a, b), xs[0] ?? 0)),
+  DMIN: database(xs => xs.reduce((a, b) => Math.min(a, b), xs[0] ?? 0)),
+  DPRODUCT: database(xs => (xs.length ? xs.reduce((a, b) => a * b, 1) : 0)),
+  DSTDEV: database(xs => spread(xs, 1, true)),
+  DSTDEVP: database(xs => spread(xs, 0, true)),
+  DVAR: database(xs => spread(xs, 1, false)),
+  DVARP: database(xs => spread(xs, 0, false)),
+  DCOUNT: ([db, field, crit]: Val[]) => { const vs = records(db, field, crit); return vs instanceof Err ? vs : vs.filter(v => typeof v === 'number').length; },
+  DCOUNTA: ([db, field, crit]: Val[]) => { const vs = records(db, field, crit); return vs instanceof Err ? vs : vs.filter(v => v !== null).length; },
+  DGET: ([db, field, crit]: Val[]) => { if (field === undefined || field === null) return ERR.val; const vs = records(db, field, crit); return vs instanceof Err ? vs : !vs.length ? ERR.val : vs.length > 1 ? ERR.num : vs[0]; },
+  STDEVA: (args: Val[]) => spread(valued(args), 1, true),
+  STDEVPA: (args: Val[]) => spread(valued(args), 0, true),
+  VARA: (args: Val[]) => spread(valued(args), 1, false),
+  VARPA: (args: Val[]) => spread(valued(args), 0, false),
+  /** ACCRINT(issue, first interest, settlement, rate, par, frequency, [basis], [from the issue]) */
+  ACCRINT: ([iss, fst, set, rate, par, freq, basis, whole]: Val[]) => {
+    const i = serialArg(iss), f = serialArg(fst), s = serialArg(set), r = one(rate ?? null), p = par === undefined || par === null ? 1000 : one(par), q = one(freq ?? null), all = whole === undefined || whole === null ? true : truth(whole);
+    if (i instanceof Err) return i; if (f instanceof Err) return f; if (s instanceof Err) return s; if (r instanceof Err) return r; if (p instanceof Err) return p; if (q instanceof Err) return q; if (all instanceof Err) return all;
+    const k = Math.trunc(q); if (r <= 0 || p <= 0 || ![1, 2, 4].includes(k) || i >= s) return ERR.num;
+    const from = !all && s > f ? f : i, bs = basis === undefined || basis === null ? 0 : one(basis); if (bs instanceof Err) return bs;
+    if (Math.trunc(bs) !== 1) { const t = held(from, s, bs); return t instanceof Err ? t : p * r * t; }
+    /* actual days over the actual length of each interest period, counted from the first interest date */
+    const [y, m, d] = ymd(f), step = 12 / k, due = (n: number) => { const a = serialOf(y, m + n * step, 1); return a + Math.min(d, serialOf(y, m + n * step + 1, 1) - a) - 1; };
+    let n = Math.floor((from - f) / (365.25 / k)) - 1, t = 0;
+    for (; due(n) < s; n++) { const a = due(n), b = due(n + 1), days = Math.min(b, s) - Math.max(a, from); if (days > 0) t += days / (b - a); }
+    return p * r / k * t;
+  },
+  TBILLPRICE: bill((x, d) => { const p = 100 * (1 - x * d / 360); return p < 0 ? ERR.num : p; }),
+  TBILLYIELD: bill((x, d) => (100 - x) / x * 360 / d),
+  TBILLEQ: bill((x, d) => {
+    if (d <= 182) return 365 * x / (360 - x * d);
+    const p = 1 - x * d / 360, t = d / (d === 366 ? 366 : 365); return p <= 0 ? ERR.num : 2 * (Math.sqrt(t * t - (2 * t - 1) * (1 - 1 / p)) - t) / (2 * t - 1);
+  }),
+  PRICEDISC: ([a, b, disc, red, basis]: Val[]) => { const t = held(a, b, basis), p = one(disc ?? null), q = one(red ?? null); if (p instanceof Err) return p; if (q instanceof Err) return q; if (t instanceof Err) return t; return p <= 0 || q <= 0 ? ERR.num : q - p * q * t; },
+  /** DB(cost, salvage, life, period, [months in the first year]): a first year cut short leaves a last one after the life */
+  DB: (args: Val[]) => {
+    const v = args.map(one), e = v.find((x): x is Err => x instanceof Err); if (e) return e;
+    const [cost, salvage, life, period] = v as number[], month = args[4] === undefined || args[4] === null ? 12 : Math.trunc(v[4] as number);
+    if (cost < 0 || salvage < 0 || life <= 0 || period < 1 || month < 1 || month > 12 || period > life + (month < 12 ? 1 : 0)) return ERR.num;
+    if (cost === 0) return 0;
+    const rate = Math.round((1 - (salvage / cost) ** (1 / life)) * 1000) / 1000, n = Math.trunc(period), first = cost * rate * month / 12;
+    if (n === 1) return first;
+    const left = (cost - first) * (1 - rate) ** (n - 2); return n > life ? left * rate * (12 - month) / 12 : left * rate;
+  },
+  CONVERT: ([v, from, to]: Val[]) => {
+    const x = one(v), a = textArg(from ?? null), b = textArg(to ?? null); if (x instanceof Err) return x;
+    const p = DEGREES[a], q = DEGREES[b];
+    if (p && q) return a === b ? x : Math.round(((x * p[0] + p[1] - q[1]) / q[0]) * 1e12) / 1e12;
+    const [ua, ka] = UNITS[a] ?? [a, 1], [ub, kb] = UNITS[b] ?? [b, 1], r = viaF('CONVERT', 1, ua, ub);
+    return typeof r !== 'number' ? r : ka === 1 && kb === 1 ? viaF('CONVERT', x, a, b) : x * ka * r / kb;
+  },
+});
+/* whole numbers are asked for: the rest is cut off (formula.js works with 24.9 as it is) */
+for (const name of ['GCD', 'LCM']) OWN[name] = (args: Val[]) => { const xs = nums(args), e = firstErr(xs); return e ?? ((xs as number[]).some(x => x < 0) ? ERR.num : viaF(name, ...(xs as number[]).map(Math.trunc))); };
+/* the digits A to F and on are capital letters */
+for (const name of ['BIN2HEX', 'DEC2HEX', 'OCT2HEX', 'BASE']) OWN[name] = (args: Val[]) => { const r = viaF(name, ...args); return typeof r === 'string' ? r.toUpperCase() : r; };
 /* the right tail of Student's t for degrees of freedom that need not be whole (by the regularized incomplete beta:
    half of I(df/(df+t²); df/2, 1/2)) */
 const tailT = (t: number, df: number): Val => { const r = viaF('BETA.DIST', df / (df + t * t), df / 2, 0.5, true); return typeof r === 'number' ? r / 2 : r; };
