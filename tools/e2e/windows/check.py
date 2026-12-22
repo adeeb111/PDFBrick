@@ -401,7 +401,7 @@ def door_of_1_3():
     for name, answer, runs in (('Enter', 0x0D, False), ('Escape', 0x1B, False), ('Run it', 'Run it', True)):
         before = made(); m.send('run_workflow', {'workflow': str(W / 'mark.flow.json'), 'files': [str(W / 'people.pdf')]})
         seen = dialog(answer, f'50-ask-{name.replace(" ", "-")}'); r = m.read().get('result', {})
-        check(f'run_workflow asks; {name} {"runs it" if runs else "is no"}', bool(seen) and (made() != before) == runs and bool(r.get('isError')) != runs, [seen, made(), str(r)[:500]])
+        check(f'run_workflow asks; {name} {"runs it" if runs else "is no"}', bool(seen) and (made() != before) == runs and bool((r.get('structuredContent') or {}).get('ok')) == runs, [seen, made(), str(r)[:500]])
         if name == 'Enter': check('its window comes to the front', bool(seen) and seen['front'], seen)
     m.p.stdin.close()
 
