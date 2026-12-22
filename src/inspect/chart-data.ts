@@ -158,11 +158,12 @@ export function readChart(shapes: Shape[], words: Word[], page: { w: number; h: 
   const big = (b: Box) => b.w * b.h > page.w * page.h * 0.3;
   const white = (c: string) => /^#(f[a-f0-9]){3}$/i.test(c);
   const boxes = shapes.filter(s => s.kind === 'box' && s.box!.w > 0.5 && s.box!.h > 0.5 && !big(s.box!) && !white(s.color));
-  /* small boxes beside a word are a legend's keys: the word is the series' name */
+  /* small boxes beside a word are a legend's keys: the word is the series' name. A key can be wider than high, up to
+     three times the word's height (matplotlib's are 20 by 7 points) */
   const legend = new Map<string, string>(), keys = new Set<Box>();
   for (const s of boxes) {
-    const b = s.box!; if (b.w > 16 || b.h > 16) continue;
-    const w = words.filter(x => x.x >= b.x + b.w - 1 && x.x - (b.x + b.w) < 30 && Math.abs((x.y + x.h / 2) - (b.y + b.h / 2)) < Math.max(b.h, x.h)).sort((p, q) => p.x - q.x)[0];
+    const b = s.box!; if (b.w > 40 || b.h > 16) continue;
+    const w = words.filter(x => x.x >= b.x + b.w - 1 && x.x - (b.x + b.w) < 30 && Math.abs((x.y + x.h / 2) - (b.y + b.h / 2)) < Math.max(b.h, x.h) && b.w <= Math.max(16, 3 * x.h)).sort((p, q) => p.x - q.x)[0];
     if (w && axisNumber(w.text) === undefined) { legend.set(s.color, w.text); keys.add(b); }
   }
   const bars = boxes.filter(s => !keys.has(s.box!));

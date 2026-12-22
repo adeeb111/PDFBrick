@@ -105,6 +105,12 @@ describe('chart data, review cases (PB-05 to PB-08, PB-13, PB-14)', () => {
     expect(r.ok && r.categories).toEqual(['Top', 'Mid', 'Low']);
     expect(values(r)).toEqual([[30, 20, 10]]);
   });
+  it('a wide legend key (matplotlib draws 20 by 7) is a key, not a bar: two bars side by side are not a stacked chart', () => {
+    const key = (y: number, color: string): Shape => ({ kind: 'box', color, box: { x: 300, y, w: 20, h: 7 } });
+    const r = readChart([b(100, 10), b(160, 20), b(220, 30), b(130, 5, '#ed7d31'), b(190, 15, '#ed7d31'), b(250, 25, '#ed7d31'), key(480, '#4472c4'), key(466, '#ed7d31')], [...ax, word('North', 328, 479), word('South', 328, 465)], page);
+    expect(r.ok && r.series.map(s => s.name)).toEqual(['North', 'South']);
+    expect(values(r)).toEqual([[10, 20, 30], [5, 15, 25]]);
+  });
   it('says what it is less sure of', () => {
     const r = readChart([b(100, 10), b(160, 20), b(220, 30)], ax, page);
     expect(r.ok && r.unsure).toEqual(['names']);
