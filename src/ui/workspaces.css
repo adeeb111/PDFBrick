@@ -3755,6 +3755,8 @@ html[data-ai]:not([data-ai="ask"]) :is([data-act="suggest"], [data-r="ask"], [da
 .lg-versions, .lg-family { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
 .lg-v, .lg-family li { display: grid; grid-template-columns: auto 120px minmax(0, 1fr) auto auto; align-items: center; gap: 10px; min-height: 34px; padding: 0 6px; border-radius: 8px; }
 .lg-family li { grid-template-columns: 120px minmax(0, 1fr) auto auto; }
+/* (the time with its seconds fits on one line) */
+.lg-kept li { grid-template-columns: 190px minmax(0, 1fr) auto auto; }
 .lg-v.me { background: var(--track); }
 .lg-dot { width: 9px; height: 9px; border-radius: 50%; background: var(--line-strong); }
 .lg-v.me .lg-dot { background: var(--accent); }
