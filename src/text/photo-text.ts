@@ -89,9 +89,10 @@ function plain(a: Grey, b: Blob, dark: boolean): boolean {
 /** The same along a row, a few letters at a time: a page photographed with the light from one side, a sky or a
  *  slide's background is paler at one end of a line than at the other, and even at every word. */
 function plainRow(a: Grey, members: Blob[], dark: boolean): boolean {
-  const n = Math.max(1, Math.round(members.length / 8)); let even = 0;
-  for (let i = 0; i < n; i++) if (plain(a, boxOf(members.slice(Math.round(i * members.length / n), Math.round((i + 1) * members.length / n))), dark)) even++;
-  return even >= n * 0.75;
+  if (members.length < 10) return false;
+  let even = 0, n = 0;
+  for (let i = 0; i + 5 <= members.length; i += 5, n++) if (plain(a, boxOf(members.slice(i, i + 5)), dark)) even++;
+  return even >= n * 0.7;
 }
 /** Several shapes as one. */
 function boxOf(m: Blob[]): Blob {
