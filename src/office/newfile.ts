@@ -149,7 +149,7 @@ export async function openOffice(f: { name: string; bytes: Uint8Array; shown?: s
   /* the name the person picked: a .docm read as a Word file by its contents is still "x.docm" in every message and on
      its tab (SAFETY-5, OFFICE-3); f.name (as its format) only chooses the reader */
   const shown = f.shown ?? f.name;
-  const { officeLosses, lossNote, rememberLosses, keptOnSave, unseen, outsideTemplate } = await import('./losses');
+  const { officeLosses, lossNote, rememberLosses, keptOnSave, unseen, outsideTemplate, UNCHECKED } = await import('./losses');
   // a .docx that is really something else is said so, before any reader is tried
   try { (await import('../formats/open')).checkContents(f); } catch (e) { toast(t('{name} could not be opened: {why}.', { name: shown, why: (e as Error).message }), 'bad'); return false; }
   // an empty file is said to be empty, as every other kind is, rather than opening as a blank sheet or document
@@ -167,14 +167,14 @@ export async function openOffice(f: { name: string; bytes: Uint8Array; shown?: s
   if (kept.length) rep.left.push(...unseen(shown, kept).map(x => t('{what} (not shown here, kept when saved)', { what: x })));
   // the warning belongs to the document this file becomes (the newest open one), or to the spreadsheet's own file
   const { controller } = await import('../app/state');
-  const { kindOf, rememberOrigin, rememberPackage, rememberBases, rememberSlides } = await import('./origin'), { drawings } = await import('../draw/store');
+  const { kindOf, rememberOrigin, rememberPackage, rememberWithout, rememberBases, rememberSlides } = await import('./origin'), { drawings } = await import('../draw/store');
   const kind = kindOf(f.name);
   /* a .docx or .pptx opened from disk is saved back into it by Ctrl+S (a .docm read as Word keeps its own name, so it
      never matches here and is saved as a new file) */
   const origin = f.path && kind && kindOf(f.path) === kind ? { path: f.path, stamp: f.stamp, kind, shown } : undefined;
   /* (the slides as they were opened are noted before opening ends: a change made at once was taken for the original,
      and the save left it out) */
-  const keep = (id?: string) => { if (id && controller.list().some(d => d.id === id)) { rememberLosses(id, lost); if (origin && kind !== 'xlsx') rememberOrigin(id, origin); if (repack && (kind === 'docx' || kind === 'pptx')) rememberPackage(id, f.bytes); if (repack && kind === 'pptx') rememberSlides(id, Array.from({ length: controller.current(id).pageCount }, (_, i) => drawings.page(id, i))); } };
+  const keep = (id?: string) => { if (id && controller.list().some(d => d.id === id)) { rememberLosses(id, lost); if (origin && kind !== 'xlsx') rememberOrigin(id, origin); if (repack && (kind === 'docx' || kind === 'pptx')) { rememberPackage(id, f.bytes); rememberWithout(id, found.length ? found : [UNCHECKED]); } if (repack && kind === 'pptx') rememberSlides(id, Array.from({ length: controller.current(id).pageCount }, (_, i) => drawings.page(id, i))); } };
   try {
     if (/\.docx$/i.test(f.name)) {
       const { docxToHtml } = await import('./docx-io');

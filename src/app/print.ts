@@ -1,3 +1,4 @@
+import { keepTyping } from './typing';
 import { ask, askText } from './form';
 // Print Studio (Ctrl+P, the Print button). Choose what is being made (ordinary printing, several pages a sheet, a
 // booklet, a poster, handouts, photos, labels, an engineering drawing at scale), the pages and the paper, and the marks
@@ -31,6 +32,7 @@ let busy = false;
 
 /** The document as it looks now, unsaved drawings and text boxes included, without changing the file. */
 export async function snapshot(id: string): Promise<Uint8Array> {
+  keepTyping();
   const bytes = controller.current(id).bytes;
   if (!drawings.isDirty(id)) return bytes;
   const all = new Map(drawings.allPages(id));

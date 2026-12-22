@@ -1,6 +1,7 @@
 // Edit workspace: Word-style text on PDF pages. Text boxes with Word's Font, Paragraph and
 // Styles groups, Word tables, pictures, and replacing the PDF's own text. Text boxes are stored
 // with the drawing layer, so "Keep editable" reopens them and "Flatten" makes them page content.
+import { typing } from '../app/typing';
 import { state, controller, renderer, refresh, shownName, decks } from '../app/state';
 import { undoByWords } from '../text/undo-words';
 import { isAnimated } from '../text/animated';
@@ -34,6 +35,9 @@ const MODE_KEY = 'pdfbrick.edit.mode';
 let pageW = 595, pageH = 842, baseFamily = 'Noto Sans', mode: 'editable' | 'flatten' = (() => { try { return localStorage.getItem(MODE_KEY) === 'flatten' ? 'flatten' : 'editable'; } catch { return 'editable'; } })();
 let pickText = false, selBox: string | null = null, recentFonts: string[] = [];
 const commitTimers = new Map<string, number>();
+/** The file and page whose text boxes are on screen: what is typed in them goes there, also when another file or page is
+ *  already the one in front. */
+let shownFor: { doc: string; page: number } | null = null;
 /* each box's stored text and that text as the editor gives it back once shown (the browser writes styles and
    attributes its own way): leaving a box that was only clicked into is no change, so the file stays saved */
 const shownAs = new WeakMap<HTMLElement, { from: string; shown: string }>();
@@ -312,6 +316,7 @@ export function mountEdit(el: HTMLElement) {
   wirePhoneTop(root, ((d) => d ? shownName(d) : t('Document'))(controller.list().find(d => d.id === docId())), p => {
     if (p === 'undo' || p === 'redo') { run(p); return; }
     const k = p.slice(5);
+    flushEdits();
     void import('../office/saveas').then(x => x.saveAs(k as 'pdf'));
   }, () => docMode() ? [['nav', 'contents', t('Headings'), t('Go to a heading in this document'), () => void phoneHeadings()]] : [['slide', 'page', t('New slide'), t('A blank slide after this one'), () => void addSlide('blank')]]); wireStage();
   unsub?.();
@@ -325,7 +330,8 @@ export function mountEdit(el: HTMLElement) {
 }
 
 /** The text being typed kept now (before another file opens over it). */
-export function flushEdits() { for (const id of [...commitTimers.keys()]) flush(id); }
+export function flushEdits() { const at = shownFor; for (const id of [...commitTimers.keys()]) flush(id, at); saveNotes(); }
+typing.add(flushEdits);
 
 /** The citation the cursor is in, if it rests on a collected passage: its card shows the passage beside the page. */
 function citeUnderCaret() {
@@ -334,8 +340,8 @@ function citeUnderCaret() {
   void import('../research/write-cite').then(m => m.evidenceCard(el));
 }
 export function unmountEdit() {
-  for (const id of [...commitTimers.keys()]) flush(id);
-  saveNotes();
+  flushEdits();
+  shownFor = null;
   document.removeEventListener('selectionchange', updateRibbon);
   document.removeEventListener('selectionchange', citeUnderCaret);
   document.removeEventListener('dblclick', onEqDblClick);
@@ -467,6 +473,11 @@ const masterOn = () => !!masterEdit && masterEdit === state.activeDoc;
 
 // ---------------------------------------------------------------- text boxes
 function renderFrames() {
+  /* another file or page came in front while a box still had typing to keep: kept first, where it was typed (what that
+     change draws again waits for this one) */
+  if (leavingBoxes) return;
+  if (shownFor && (shownFor.doc !== docId() || shownFor.page !== state.currentPage)) { leavingBoxes = true; try { flushEdits(); } finally { leavingBoxes = false; } }
+  if (shownFor?.doc !== docId() || shownFor.page !== state.currentPage) shownFor = { doc: docId(), page: state.currentPage };
   const p = page(), seen = new Set<string>();
   for (const f of p.frames) {
     seen.add(f.id);
@@ -611,7 +622,7 @@ function wireFrame(box: HTMLElement, id: string) {
   ed.addEventListener('focusout', e => {
     if (box.contains(e.relatedTarget as Node)) return;
     // colour code blocks once typing is done here, so the cursor never jumps while typing
-    if (ed.querySelector('[data-code]')) void recolour(ed).then(() => flush(id)); else flush(id);
+    if (ed.querySelector('[data-code]')) { const at = shownFor; void recolour(ed, () => shownFor === at).then(() => { if (shownFor === at) flush(id); }); } else flush(id);
   });
   ed.addEventListener('focusin', () => {
     selBox = id; selMany.clear(); layer.querySelectorAll('.ork-box, .ork-item').forEach(b => b.classList.toggle('picked', b === box)); updateRibbon();
@@ -748,20 +759,23 @@ function schedule(id: string) {
   clearTimeout(commitTimers.get(id));
   commitTimers.set(id, window.setTimeout(() => flush(id), 700));
 }
-function flush(id: string) {
+let leavingBoxes = false;
+function flush(id: string, at = shownFor) {
   clearTimeout(commitTimers.get(id)); commitTimers.delete(id);
   const ed = layer?.querySelector<HTMLElement>(`.ork-box[data-id="${CSS.escape(id)}"] .ork-frame`);
-  if (!ed) return;
+  if (!ed || !at) return;
+  const { doc, page: n0 } = at, flowing = !!flowFrame(drawings.page(doc, 0));
   /* (a changed line of a PDF's own text is kept as wide as it grew, so it is saved on one line) */
-  const w = docMode() ? 0 : growLine(ed, pageW);
-  const html = sanitizeHtml(ed.innerHTML, true), h = ed.offsetHeight;
+  const w = flowing || !ed.isConnected ? 0 : growLine(ed, pageW);
+  const f = drawings.page(doc, n0).frames.find(x => x.id === id);
+  /* (a box already taken off the screen has no height to measure) */
+  const html = sanitizeHtml(ed.innerHTML, true), h = ed.isConnected || !f ? ed.offsetHeight : f.h;
   ed.dataset.src = html;
-  const f = page().frames.find(x => x.id === id);
   /* a master text: the same text on every slide that shows it (its box stays the master's) */
   if (f?.src && /^LY/.test(f.id)) {
     if (f.html === html) return;
-    const src = f.src, n = controller.current(docId()).pageCount;
-    drawings.changeMany(docId(), [...Array(n).keys()], q => { for (const x of q.frames) if (x.src === src) { x.html = html; x.mEdit = true; } });
+    const src = f.src, n = controller.current(doc).pageCount;
+    drawings.changeMany(doc, [...Array(n).keys()], q => { for (const x of q.frames) if (x.src === src) { x.html = html; x.mEdit = true; } });
     return;
   }
   /* (a document's body has no height of its own: its pages are laid out from the text, so its height alone is no
@@ -770,7 +784,7 @@ function flush(id: string) {
   if (!f || (same && (!!f.flow || Math.abs(f.h - h) < 0.5))) return;
   /* (a PowerPoint chart: changed only when what it holds changed, not because the text box was clicked into) */
   const chart = !!f.src?.startsWith('ppt/charts/') && sanitizeHtml(f.html, true) !== html;
-  change(q => { const x = q.frames.find(y => y.id === id); if (x) { x.html = html; x.h = h; if (w && Math.abs(x.w - w) > 0.5) x.w = w; if (chart) x.mEdit = true; } });
+  drawings.change(doc, n0, q => { const x = q.frames.find(y => y.id === id); if (x) { x.html = html; x.h = h; if (w && Math.abs(x.w - w) > 0.5) x.w = w; if (chart) x.mEdit = true; } });
 }
 function measure(id: string) {
   const ed = layer.querySelector<HTMLElement>(`.ork-box[data-id="${CSS.escape(id)}"] .ork-frame`);
@@ -1327,7 +1341,7 @@ function run(cmd: string) {
   if (cmd === 'print') { void import('../app/print').then(m => m.printActive()); return; }
   if (cmd === 'save') {
     // Save puts what is typed and drawn into the PDF, as Editable or Flatten says, then writes the file (Ctrl+S)
-    for (const id of [...commitTimers.keys()]) flush(id);
+    flushEdits();
     void (async () => {
       const id = docId();
       if (mode === 'flatten' && !docMode() && drawings.isDirty(id) && !(await commitDrawings(id, 'flatten', true))) return;
@@ -1949,7 +1963,7 @@ function applyPop(kind: string, v: string) {
     refresh('doc'); return;
   }
   if (kind === 'saveas' && v === 'commit') { run('commit'); return; }
-  if (kind === 'saveas') { for (const id of [...commitTimers.keys()]) flush(id); void import('../office/saveas').then(m => m.saveAs(v as 'pdf' | 'word' | 'ppt' | 'excel')); return; }
+  if (kind === 'saveas') { flushEdits(); void import('../office/saveas').then(m => m.saveAs(v as 'pdf' | 'word' | 'ppt' | 'excel')); return; }
   if (kind === 'paper' || kind === 'margins') {
     change(q => {
       const f = flowFrame(q); if (!f) return;
@@ -2010,12 +2024,13 @@ function applyPop(kind: string, v: string) {
 
 // ---------------------------------------------------------------- paste, pictures, keys
 // ---------------------------------------------------------------- code blocks
-async function recolour(ed: HTMLElement) {
+async function recolour(ed: HTMLElement, still: () => boolean) {
   const { codeHtml, codeText } = await import('../text/code');
   for (const b of [...ed.querySelectorAll<HTMLElement>('[data-code]')]) {
     // the language is re-guessed each time, since the text may have changed completely
     const { html } = await codeHtml(codeText(b), 'auto');
-    if (b.isConnected) b.outerHTML = html;
+    /* (another file's words are in the box by now: they are left alone) */
+    if (b.isConnected && still()) b.outerHTML = html;
   }
 }
 async function insertCode() {

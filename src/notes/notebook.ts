@@ -11,7 +11,7 @@ import { step, undoKeys } from '../text/undo-steps';
 import { liftLists } from '../text/word';
 import { isAnimated } from '../text/animated';
 import { putDraft, dropDraft, takeDrafts } from './draft';
-import { t, tn, locale } from '../i18n/i18n';
+import { t, tn, plain, locale } from '../i18n/i18n';
 import { idbBackend, newNotebook, newPage, newSection, packNotebook, unpackNotebook, searchNotebook, filesOf, uid, LIMITS, type Backend, type Notebook, type NSection, type NPage, type NInk } from './store';
 
 let el: HTMLElement | null = null;
@@ -43,11 +43,13 @@ const gone = () => toast(t('That notebook is no longer here, so another one is s
 async function openNow(id?: string): Promise<void> {
   if (el) { if (id && id !== nb.id) { flush(); const b = books.find(x => x.id === id); if (!b) gone(); else { nb = b; sec = nb.sections[0]; page = sec.pages[0]; fillBooks(); show(); askFollows(); } } Q<HTMLElement>('.nb-ed').focus(); return; }
   be ??= idbBackend();
-  try { books = await be.books(); } catch { toast(t('Notes could not be read on this computer (its storage for PDFBrick is not available).'), 'bad'); return; }
+  /* (what was typed before Notes closed is written first, or it would be read as it was before) */
+  await keeping;
+  try { books = await be.books(); for (const b of books) nowKept(b); } catch { toast(t('Notes could not be read on this computer (its storage for PDFBrick is not available).'), 'bad'); return; }
   /* what was typed just before the window closed last time, if it had not been written */
-  for (const b of takeDrafts(books)) await be.putBook(b).then(() => dropDraft(b.id), () => undefined);
+  for (const b of takeDrafts(books)) await be.putBook(b).then(() => { nowKept(b); dropDraft(b.id); }, () => undefined);
   books.sort((a, b) => b.at - a.at);
-  if (!books.length) { const first = newNotebook(t('My notebook'), t('Notes')); books = [first]; await be.putBook(first); }
+  if (!books.length) { const first = newNotebook(t('My notebook'), t('Notes')); books = [first]; await be.putBook(first); nowKept(first); }
   if (id && !books.some(b => b.id === id)) gone();
   nb = books.find(b => b.id === id) ?? books[0]; sec = nb.sections[0]; page = sec.pages[0];
   el = document.createElement('div');
@@ -127,14 +129,45 @@ function flush() {
   window.clearTimeout(saveTimer); saveTimer = 0;
   const ed = Q<HTMLElement>('.nb-ed'), title = Q<HTMLInputElement>('.nb-title').value;
   const html = sanitizeHtml(ed.innerHTML, true);
-  if (html !== page.html || title !== page.title) { const named = title !== page.title; page.html = html; page.title = title; page.at = Date.now(); if (named && !Q<HTMLInputElement>('[data-f="find"]').value) fillLists(); }
+  /* (a page only looked at is no change, though the browser writes its text back a little differently) */
+  if ((html !== page.html && html !== shownHtml) || title !== page.title) { shownHtml = html; const named = title !== page.title; page.html = html; page.title = title; page.at = Date.now(); if (named && !Q<HTMLInputElement>('[data-f="find"]').value) fillLists(); }
   void keep();
 }
-async function keep() {
-  nb.at = Date.now();
-  const s = el?.querySelector<HTMLElement>('.nb-saved');
-  try { await be!.putBook(nb); dropDraft(nb.id); if (s) s.textContent = t('Kept on this computer'); }
-  catch { if (s) s.textContent = ''; toast(t('The note could not be kept: this computer\'s storage for PDFBrick is full.'), 'bad'); }
+/** The notebooks as they were last read or kept here (`at`, and their words): one that is the same is not written again,
+ *  and one another window has kept since is not written over. */
+const asKept = new Map<string, { at: number; text: string }>();
+const textOf = (b: Notebook) => JSON.stringify({ ...b, at: 0 });
+const nowKept = (b: Notebook, text = textOf(b)) => { asKept.set(b.id, { at: b.at, text }); };
+let keeping: Promise<void> = Promise.resolve();
+/** One at a time, in the order they were asked for. */
+function keep(): Promise<void> { const b = nb; return keeping = keeping.then(() => keepBook(b)); }
+async function keepBook(b: Notebook) {
+  const s = el?.querySelector<HTMLElement>('.nb-saved'), was = asKept.get(b.id), text = textOf(b);
+  if (was?.text === text) { dropDraft(b.id); return; }
+  /* (always later than the one before, so a save by another window is told apart) */
+  const at = Math.max(Date.now(), (was?.at ?? 0) + 1), kept = { ...b, at };
+  try {
+    if (!(await be!.putBook(kept, was?.at))) { await apart(b); return; }
+    b.at = at; asKept.set(b.id, { at, text }); dropDraft(b.id);
+    if (s) s.textContent = t('Kept on this computer');
+  } catch { if (s) s.textContent = ''; toast(t('The note could not be kept: this computer\'s storage for PDFBrick is full.'), 'bad'); }
+}
+/** Another window kept this notebook after it was read here: both stay, the one here as a notebook of its own, with its
+ *  own copies of the files (deleting one never takes the other's). */
+async function apart(b: Notebook) {
+  const old = b.id, name = b.name, theirs = await be!.book(old);
+  for (const f of filesOf(b)) {
+    const bytes = await be!.file(f.id); if (!bytes) continue;
+    const id = uid('nf'); await be!.putFile(id, bytes);
+    for (const p of b.sections.flatMap(x => x.pages)) for (const g of p.files ?? []) if (g.id === f.id) g.id = id;
+    for (const g of b.sources ?? []) if (g.fileId === f.id) g.fileId = id;
+  }
+  b.id = uid('nb'); b.name = plain(t('{name} (changed in this window)', { name })).slice(0, LIMITS.name);
+  b.at = Date.now(); const text = textOf(b);
+  await be!.putBook({ ...b }); asKept.set(b.id, { at: b.at, text }); dropDraft(old);
+  if (theirs) { nowKept(theirs); if (!books.some(x => x.id === old)) books.push(theirs); } else asKept.delete(old);
+  if (el) { fillBooks(); if (b === nb) fillFiles(); }
+  toast(t('{name} was also changed in another window. Both are kept: yours is now {copy}.', { name, copy: b.name }), 'bad');
 }
 
 // ---------------------------------------------------------------- showing
@@ -155,9 +188,10 @@ function fillLists() {
   pagesH.textContent = t('Pages');
   Q<HTMLElement>('[data-list="pages"]').innerHTML = sec.pages.map(p => `<li><button data-page="${esc(p.id)}"${p === page ? ' aria-current="true"' : ''}><b>${esc(pageName(p))}</b><small>${esc(when(p.at))}</small></button>${p === page && sec.pages.length > 1 ? `<button class="nb-del" data-a="delpage" aria-label="${esc(t('Delete page'))}">${I.trash}</button>` : ''}</li>`).join('');
 }
+let shownHtml = '';
 function show() {
   const ed = Q<HTMLElement>('.nb-ed');
-  ed.innerHTML = page.html;
+  ed.innerHTML = page.html; shownHtml = sanitizeHtml(ed.innerHTML, true);
   Q<HTMLInputElement>('.nb-title').value = page.title;
   Q<HTMLElement>('.nb-meta').textContent = when(page.at);
   fillFiles(); drawInk(); fillLists(); void drawStale();
@@ -457,7 +491,7 @@ export async function importNotebook(name: string, bytes: Uint8Array, open = tru
   if (typeof got === 'string') { toast(t('{name} could not be opened as a notebook: {reason}.', { name, reason: got === 'not a notebook' ? t('it is not a notebook file') : got === 'damaged' ? t('it is damaged') : got.replace(/\.$/, '') }), 'bad'); return false; }
   try {
     for (const [id, b] of got.files) await be.putFile(id, b);
-    await be.putBook(got.notebook);
+    await be.putBook(got.notebook); nowKept(got.notebook);
   } catch { toast(t('The note could not be kept: this computer\'s storage for PDFBrick is full.'), 'bad'); return false; }
   if (got.cut.sections) toast(t('A notebook holds up to {n} sections; the rest were left out.', { n: LIMITS.sections }), 'bad');
   if (got.cut.pages) toast(t('A notebook holds up to {n} pages; the rest were left out.', { n: LIMITS.pages }), 'bad');
@@ -489,7 +523,7 @@ export async function importFromApps(given?: { name: string; bytes: Uint8Array }
   const name = rest.length === 1 ? rest[0].name.replace(/\.[^.]+$/, '') : t('Imported notes');
   const got = await X.importNotes(rest, name);
   if (typeof got === 'string') { toast(t('No notes came in: {reason}.', { reason: got.replace(/\.$/, '') }), 'bad'); return any; }
-  try { for (const [id, b] of got.files) await be.putFile(id, b); await be.putBook(got.notebook); }
+  try { for (const [id, b] of got.files) await be.putFile(id, b); await be.putBook(got.notebook); nowKept(got.notebook); }
   catch { toast(t('The note could not be kept: this computer\'s storage for PDFBrick is full.'), 'bad'); return any; }
   const n = got.notebook.sections.reduce((a, s2) => a + s2.pages.length, 0);
   if (el) { flush(); books = books.filter(b => b.id !== got.notebook.id); books.unshift(got.notebook); nb = got.notebook; sec = nb.sections[0]; page = sec.pages[0]; fillBooks(); show(); askFollows(); }

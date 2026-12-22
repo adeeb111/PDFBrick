@@ -35,7 +35,10 @@ export function newNotebook(name: string, section: string): Notebook { return { 
 /** Where notebooks and their files are kept: IndexedDB in the app, memory in tests. */
 export interface Backend {
   books(): Promise<Notebook[]>;
-  putBook(b: Notebook): Promise<void>;
+  /** Keeps a notebook. `seen`: the `at` of the one this was changed from; when another window has kept it since,
+   *  nothing is written and the answer is false. */
+  putBook(b: Notebook, seen?: number): Promise<boolean>;
+  book(id: string): Promise<Notebook | null>;
   delBook(id: string): Promise<void>;
   file(id: string): Promise<Uint8Array | null>;
   putFile(id: string, bytes: Uint8Array): Promise<void>;
@@ -46,7 +49,8 @@ export function memoryBackend(): Backend {
   const books = new Map<string, string>(), files = new Map<string, Uint8Array>();
   return {
     async books() { return [...books.values()].map(s => JSON.parse(s) as Notebook); },
-    async putBook(b) { books.set(b.id, JSON.stringify(b)); },
+    async putBook(b, seen) { const now = books.get(b.id); if (seen !== undefined && now && (JSON.parse(now) as Notebook).at !== seen) return false; books.set(b.id, JSON.stringify(b)); return true; },
+    async book(id) { const s = books.get(id); return s ? JSON.parse(s) as Notebook : null; },
     async delBook(id) { books.delete(id); },
     async file(id) { return files.get(id) ?? null; },
     async putFile(id, bytes) { files.set(id, bytes.slice()); },
@@ -65,9 +69,20 @@ export function idbBackend(): Backend {
     const d = await open();
     return new Promise((res, rej) => { const tx = d.transaction(store, mode), q = fn(tx.objectStore(store)); tx.oncomplete = () => res(q.result); tx.onerror = () => rej(tx.error); tx.onabort = () => rej(tx.error); });
   };
+  const read = (x: unknown) => (typeof x === 'string' ? JSON.parse(x) : x) as Notebook;
   return {
-    async books() { return ((await run('books', 'readonly', s => s.getAll())) as unknown[]).map(x => (typeof x === 'string' ? JSON.parse(x) : x) as Notebook); },
-    async putBook(b) { await run('books', 'readwrite', s => s.put(JSON.stringify(b), b.id)); },
+    async books() { return ((await run('books', 'readonly', s => s.getAll())) as unknown[]).map(read); },
+    async putBook(b, seen) {
+      const text = JSON.stringify(b), d = await open();
+      /* (looked at and written as one, so two windows never both think they were first) */
+      return new Promise((res, rej) => {
+        const tx = d.transaction('books', 'readwrite'), s = tx.objectStore('books'); let ok = true;
+        if (seen === undefined) s.put(text, b.id);
+        else { const g = s.get(b.id); g.onsuccess = () => { if (g.result && read(g.result).at !== seen) ok = false; else s.put(text, b.id); }; }
+        tx.oncomplete = () => res(ok); tx.onerror = () => rej(tx.error); tx.onabort = () => rej(tx.error);
+      });
+    },
+    async book(id) { const x = await run('books', 'readonly', s => s.get(id)); return x ? read(x) : null; },
     async delBook(id) { await run('books', 'readwrite', s => s.delete(id)); },
     async file(id) { const v = await run('files', 'readonly', s => s.get(id)); return v instanceof Uint8Array ? v : v instanceof ArrayBuffer ? new Uint8Array(v) : null; },
     async putFile(id, bytes) { await run('files', 'readwrite', s => s.put(bytes, id)); },

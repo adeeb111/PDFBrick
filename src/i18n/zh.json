@@ -9479,5 +9479,6 @@
   "AI apps, when you turn them on": "AI 应用（由你开启）",
   "An AI app you connect can search a folder you choose, fill in a form and redact. It makes new files only, and PDFBrick asks you before it runs a workflow.": "你连接的 AI 应用可以搜索你选择的文件夹、填写表单和涂黑内容。它只创建新文件，运行工作流之前 PDFBrick 会先询问你。",
   "Long jobs can be stopped": "耗时任务可以停止",
-  "Cancel works for Compress, PDF to Word, PDF to images and about 20 more long tools.": "压缩、PDF 转 Word、PDF 转图片以及另外约 20 个耗时工具都可以取消。"
+  "Cancel works for Compress, PDF to Word, PDF to images and about 20 more long tools.": "压缩、PDF 转 Word、PDF 转图片以及另外约 20 个耗时工具都可以取消。",
+  "{tool} was not started: another file is in front now. Start it again on the file you want.": "{tool} 未启动：现在前面是另一个文件。请在你想处理的文件上重新启动。"
 }

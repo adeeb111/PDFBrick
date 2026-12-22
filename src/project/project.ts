@@ -1,3 +1,4 @@
+import { keepTyping } from '../app/typing';
 import { plainPath } from '../core/paths';
 import { nextTurn, olderSave } from '../core/save-turn';
 import { fieldsText, liveInHtml, readFields } from './live-text';
@@ -400,7 +401,7 @@ async function pack(files: Record<string, Uint8Array>): Promise<{ zipped: Uint8A
  *  this step waits, so a save that packs slowly never holds up a newer one. */
 let placing: Promise<unknown> = Promise.resolve();
 const placeDrawings = (docId: string): Promise<boolean> => {
-  const next = placing.then(async () => !drawings.isDirty(docId) || !!(await (await import('../draw/commit')).commitDrawings(docId, 'editable', true)));
+  const next = placing.then(async () => { keepTyping(); return !drawings.isDirty(docId) || !!(await (await import('../draw/commit')).commitDrawings(docId, 'editable', true)); });
   placing = next.catch(() => undefined);
   return next;
 };

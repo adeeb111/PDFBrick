@@ -20,6 +20,9 @@ const flattened = new Map<number, string>(); /* revision id after flattening -> 
 const lateDrawn = new Map<number, Map<number, DPage>>();
 // An editable commit: undoing it takes the drawings out of the PDF, so they count as not put in again
 const putIn = new Map<number, string>(), notIn = new Map<number, string>();
+/** The drawings each of those commits put in, for Redo; and the drawings an Undo or Redo brought back, until they are
+ *  changed. */
+const putPages = new Map<number, Map<number, DPage>>(), broughtBack = new Map<string, number>();
 /* Pages moved or removed with their drawings kept (a slide deck): the drawings as they were before and after, by
    revision, so Undo and Redo bring back the drawings that belong to those pages */
 const moved = new Map<number, { docId: string; pages: Map<number, DPage>; history: { undo: string[]; redo: string[] }; dirty: boolean }>();
@@ -27,7 +30,8 @@ const moved = new Map<number, { docId: string; pages: Map<number, DPage>; histor
 export function forgetVersions(docId: string) {
   for (const [k, v] of beforeFlatten) if (v.docId === docId) { v.rev.keep = false; beforeFlatten.delete(k); }
   for (const [k, v] of moved) if (v.docId === docId) moved.delete(k);
-  for (const m of [flattened, putIn, notIn]) for (const [k, v] of m) if (v === docId) { m.delete(k); if (m === flattened) lateDrawn.delete(k); }
+  for (const m of [flattened, putIn, notIn]) for (const [k, v] of m) if (v === docId) { m.delete(k); if (m === flattened) lateDrawn.delete(k); if (m === putIn) putPages.delete(k); }
+  broughtBack.delete(docId);
 }
 let watching = false;
 function watchUndo() {
@@ -37,13 +41,38 @@ function watchUndo() {
     if (e.type === 'closed') { forgetVersions(e.docId); return; }
     if (e.type !== 'changed') return;
     const rev = controller.current(e.docId).id, back = beforeFlatten.get(rev);
-    const mv = moved.get(rev);
+    const mv = moved.get(rev), put = putPages.get(rev);
+    /* (still the ones the last step brought back: an older set, so Redo brings the ones put in here) */
+    const older = broughtBack.get(e.docId) === drawings.version(e.docId);
+    let loaded = true;
     if (mv?.docId === e.docId) { drawings.load(e.docId, new Map([...mv.pages].map(([i, p]) => [i, structuredClone(p)])), mv.history); if (mv.dirty) drawings.markUnsaved(e.docId); else drawings.markSaved(e.docId); }
     else if (back?.docId === e.docId) { drawings.load(e.docId, withLate(back.pages, back.late), back.history); if (back.dirty || back.late?.size) drawings.markUnsaved(e.docId); }
     else if (flattened.get(rev) === e.docId) { const late = lateDrawn.get(rev); drawings.load(e.docId, new Map(late ?? [])); if (late?.size) drawings.markUnsaved(e.docId); }
-    else if (notIn.get(rev) === e.docId) drawings.markUnsaved(e.docId);
-    else if (putIn.get(rev) === e.docId) drawings.markSaved(e.docId);
+    else if (older && put) drawings.load(e.docId, new Map(put), drawings.history(e.docId));
+    else {
+      loaded = older;
+      if (notIn.get(rev) === e.docId) drawings.markUnsaved(e.docId);
+      else if (putIn.get(rev) === e.docId) drawings.markSaved(e.docId);
+    }
+    if (loaded) broughtBack.set(e.docId, drawings.version(e.docId)); else broughtBack.delete(e.docId);
   });
+}
+
+/** Drawings made since the pages were moved or flattened go into the PDF from this version: it keeps them, so Undo back
+ *  to it does not bring back the ones it had before they were made. */
+function keepAt(rev: number, docId: string, pages: Map<number, DPage>) {
+  const mv = moved.get(rev);
+  if (mv?.docId === docId) moved.set(rev, { ...mv, pages, history: drawings.history(docId), dirty: true });
+  if (flattened.get(rev) === docId) lateDrawn.set(rev, pages);
+  const back = beforeFlatten.get(rev);
+  if (back?.docId === docId) beforeFlatten.set(rev, { ...back, pages, history: drawings.history(docId), dirty: true, late: undefined });
+}
+/** A commit that keeps the drawings editable went in as `after`. */
+function wasPutIn(before: number, docId: string, pages: Map<number, DPage>) {
+  watchUndo(); keepAt(before, docId, new Map(drawings.allPages(docId)));
+  const after = controller.current(docId).id;
+  notIn.set(before, docId); putIn.set(after, docId); putPages.set(after, pages);
+  while (putPages.size > 40) putPages.delete(putPages.keys().next().value as number);
 }
 
 /** The drawings from before a flatten with those drawn while it ran added (Undo of that flatten). */
@@ -133,7 +162,7 @@ export async function commitDrawings(docId: string, mode: 'editable' | 'flatten'
   if (flow) {
     // a Word-style document: lay the body out over as many pages as it needs
     const [w, h] = flowSize(flow.flow);
-    try { const before = controller.current(docId).id; await controller.apply(docId, await documentOp(all, mode, { w, h })); watchUndo(); notIn.set(before, docId); putIn.set(controller.current(docId).id, docId); drawings.markSaved(docId, version); if (!quiet) toast(t('Pages laid out. Save the file to keep it.')); return true; }
+    try { const before = controller.current(docId).id; await controller.apply(docId, await documentOp(all, mode, { w, h })); wasPutIn(before, docId, all); drawings.markSaved(docId, version); if (!quiet) toast(t('Pages laid out. Save the file to keep it.')); return true; }
     catch (e) { toast(t('The document could not be laid out: {why}', { why: (e as Error).message }), 'bad'); return false; }
   }
   if (mode === 'flatten' && !asked && !await ask(t('Flatten the drawings and text boxes into the pages? They can no longer be edited afterwards (Undo still works until you close the file).'))) return false;
@@ -145,7 +174,7 @@ export async function commitDrawings(docId: string, mode: 'editable' | 'flatten'
     /* (a deck's speaker notes stay with it, off its slides) */
     try { await controller.apply(docId, saveDrawingsOp(all, mode, layout, mode === 'editable' ? drawings.states(docId) : [], { slides: isDeck(docId) })); }
     catch (e) { if (mode === 'flatten') base.keep = kept; throw e; }
-    if (mode === 'flatten') { watchUndo(); beforeFlatten.set(before, { docId, pages: all, history: drawings.history(docId), dirty: wasDirty, rev: base });
+    if (mode === 'flatten') { watchUndo(); if (moved.get(before)?.docId === docId) moved.delete(before); beforeFlatten.set(before, { docId, pages: all, history: drawings.history(docId), dirty: wasDirty, rev: base });
       // only the flattens undo can still reach are kept (the controller keeps at most about 30 versions)
       while (beforeFlatten.size > 40) { const k = beforeFlatten.keys().next().value as number; beforeFlatten.get(k)!.rev.keep = false; beforeFlatten.delete(k); }
       while (flattened.size > 40) { const k = flattened.keys().next().value as number; flattened.delete(k); lateDrawn.delete(k); }
@@ -156,7 +185,7 @@ export async function commitDrawings(docId: string, mode: 'editable' | 'flatten'
       if (later.size) { lateDrawn.set(after, later); beforeFlatten.get(before)!.late = later; }
       drawings.load(docId, new Map(later));
       if (later.size) drawings.markUnsaved(docId); }
-    else { watchUndo(); notIn.set(before, docId); putIn.set(controller.current(docId).id, docId); drawings.markSaved(docId, version); }
+    else { wasPutIn(before, docId, all); drawings.markSaved(docId, version); }
     if (!quiet) toast(mode === 'flatten' ? t('Flattened into the pages. Save the file to keep it.') : t('Put into the PDF. Save the file to keep it.'));
     return true;
   } catch (e) { toast(t('It was not put into the PDF: {why}', { why: (e as Error).message }), 'bad'); return false; }

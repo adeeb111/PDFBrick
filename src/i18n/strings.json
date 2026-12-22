@@ -8136,6 +8136,7 @@
   "{tool} arrives in milestone {milestone}.",
   "{tool} is not in this version of PDFBrick yet.",
   "{tool} needs the drawings flattened",
+  "{tool} was not started: another file is in front now. Start it again on the file you want.",
   "{total} of {field}",
   "{type} chart",
   "{type}: draw lines between boxes. Esc goes back to Select.",

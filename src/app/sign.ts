@@ -1,5 +1,6 @@
 // Sign: draw a signature with a finger, pen or mouse (or reuse the saved one) and place it on the
 // page in view. It lands as a picture in Draw, where it can be moved and resized.
+import { keepTyping } from './typing';
 import { toast, esc } from './dom';
 import { t } from '../i18n/i18n';
 import { state, controller, refresh, renderer } from './state';
@@ -88,6 +89,7 @@ export const canShareFiles = () => { try { return !!navigator.canShare?.({ files
 export async function shareActive() {
   const id = state.activeDoc; if (!id) return;
   if (!(await (await import('./doc-tests')).mayPublish(id, 'share'))) return;
+  keepTyping();
   if (drawings.isDirty(id)) { const { commitDrawings } = await import('../draw/commit'); if (!(await commitDrawings(id, 'editable', true))) return; }
   const H = await import('../office/hidden-slides'), hid = H.hiddenSlides(id), out = hid.length ? await H.withoutHidden(id, hid) : controller.current(id).bytes.slice();
   const d = controller.get(id), file = new File([out as BlobPart], /\.pdf$/i.test(d.name) ? d.name : `${d.name}.pdf`, { type: 'application/pdf' });
