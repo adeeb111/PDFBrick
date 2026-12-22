@@ -270,6 +270,7 @@ pub async fn kept_list(path: String) -> Result<Vec<Kept>, String> {
 #[tauri::command]
 pub async fn kept_forget(path: Option<String>) -> Result<(), String> {
     let Some(d) = dir() else { return Ok(()) };
+    crate::review::forget(path.as_deref().map(Path::new));
     crate::files::off_thread(move || forget_in(&d, path.as_deref())).await
 }
 

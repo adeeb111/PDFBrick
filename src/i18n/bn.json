@@ -10159,5 +10159,43 @@
   "Added. Start a new chat in the app.": "যোগ করা হয়েছে। অ্যাপে একটি নতুন চ্যাট শুরু করুন।",
   "Not PDFBrick’s": "PDFBrick-এর নয়",
   "Removed.": "সরানো হয়েছে।",
-  "Teach your AI app": "আপনার AI অ্যাপকে শেখান"
+  "Teach your AI app": "আপনার AI অ্যাপকে শেখান",
+  "An AI app that opens a file by itself still sees them. Page pictures are off while this list has words.": "কোনো এআই অ্যাপ নিজে ফাইল খুললে শব্দগুলো তবু দেখতে পাবে। এই তালিকায় শব্দ থাকলে পৃষ্ঠার ছবি বন্ধ থাকে।",
+  "Back to the original": "মূল ফাইলে ফিরুন",
+  "Cell changed": "সেল বদলানো হয়েছে",
+  "Cells emptied": "সেল খালি করা হয়েছে",
+  "Cells filled": "সেল পূরণ করা হয়েছে",
+  "Changes by AI": "এআই-এর পরিবর্তন",
+  "Decide later": "পরে ঠিক করব",
+  "Deleted": "মুছে ফেলা হয়েছে",
+  "Format changed": "বিন্যাস বদলানো হয়েছে",
+  "Keep all": "সব রাখুন",
+  "Keep {n} change|Keep {n} changes": {
+    "one": "{n}টি পরিবর্তন রাখুন",
+    "other": "{n}টি পরিবর্তন রাখুন"
+  },
+  "Moved": "সরানো হয়েছে",
+  "Names, amounts or anything else, one per line. PDFBrick sends a mark in their place and puts the words back afterwards.": "নাম, টাকার অঙ্ক বা অন্য কিছু, প্রতি লাইনে একটি। PDFBrick তার জায়গায় একটি চিহ্ন পাঠায় এবং পরে শব্দগুলো ফিরিয়ে বসায়।",
+  "Notes changed": "নোট বদলানো হয়েছে",
+  "Nothing is hidden.": "কিছুই লুকানো নেই।",
+  "Nothing was taken back: {why}": "কিছুই ফেরানো হয়নি: {why}",
+  "Sheet added": "শিট যোগ হয়েছে",
+  "Slide added": "স্লাইড যোগ হয়েছে",
+  "Slide deleted": "স্লাইড মুছে ফেলা হয়েছে",
+  "Text changed": "লেখা বদলানো হয়েছে",
+  "The original has changed or is gone, so they can only be looked at.": "মূল ফাইল বদলে গেছে বা নেই, তাই এগুলো শুধু দেখা যাবে।",
+  "Words AI never sees": "যে শব্দ এআই কখনো দেখে না",
+  "Words replaced": "শব্দ বদলানো হয়েছে",
+  "{n} change in {name}, made from {from}.|{n} changes in {name}, made from {from}.": {
+    "one": "{from} থেকে তৈরি {name}-এ {n}টি পরিবর্তন।",
+    "other": "{from} থেকে তৈরি {name}-এ {n}টি পরিবর্তন।"
+  },
+  "{n} change was taken back.|{n} changes were taken back.": {
+    "one": "{n}টি পরিবর্তন ফেরানো হয়েছে।",
+    "other": "{n}টি পরিবর্তন ফেরানো হয়েছে।"
+  },
+  "{n} hidden from AI.|{n} hidden from AI.": {
+    "one": "এআই থেকে {n}টি লুকানো।",
+    "other": "এআই থেকে {n}টি লুকানো।"
+  }
 }

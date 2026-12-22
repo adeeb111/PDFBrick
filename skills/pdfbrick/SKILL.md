@@ -51,6 +51,7 @@ Common ones: `merge`, `split`, `compress`, `ocr`, `tables-to-excel`, `pdf-to-wor
 
 ## When it does not work
 
+- `[hidden 1]` stands for words the person hides from AI. Write the mark as it is: PDFBrick puts the words back. Do not guess them or look for them elsewhere.
 - "Nothing was changed" names the change and why. Correct that one and send the whole list again.
 - A field, chart, SmartArt, locked cell or pivot table is refused on purpose. Say so; do not work around it by unpacking the file.
 - `--yes` answers PDFBrick's own question before it removes something. Ask the person first.

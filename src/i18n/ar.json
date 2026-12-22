@@ -12741,5 +12741,59 @@
   "Added. Start a new chat in the app.": "تمت الإضافة. ابدأ محادثة جديدة في التطبيق.",
   "Not PDFBrick’s": "ليس من PDFBrick",
   "Removed.": "تمت الإزالة.",
-  "Teach your AI app": "علّم تطبيق الذكاء الاصطناعي لديك"
+  "Teach your AI app": "علّم تطبيق الذكاء الاصطناعي لديك",
+  "An AI app that opens a file by itself still sees them. Page pictures are off while this list has words.": "تطبيق الذكاء الاصطناعي الذي يفتح ملفًا بنفسه سيراها رغم ذلك. صور الصفحات متوقفة ما دامت في هذه القائمة كلمات.",
+  "Back to the original": "العودة إلى الأصل",
+  "Cell changed": "تم تغيير خلية",
+  "Cells emptied": "تم إفراغ خلايا",
+  "Cells filled": "تم ملء خلايا",
+  "Changes by AI": "تغييرات الذكاء الاصطناعي",
+  "Decide later": "القرار لاحقًا",
+  "Deleted": "تم الحذف",
+  "Format changed": "تم تغيير التنسيق",
+  "Keep all": "الاحتفاظ بالكل",
+  "Keep {n} change|Keep {n} changes": {
+    "zero": "الاحتفاظ بـ {n} تغيير",
+    "one": "الاحتفاظ بتغيير واحد",
+    "two": "الاحتفاظ بتغييرين",
+    "few": "الاحتفاظ بـ {n} تغييرات",
+    "many": "الاحتفاظ بـ {n} تغييرًا",
+    "other": "الاحتفاظ بـ {n} تغيير"
+  },
+  "Moved": "تم النقل",
+  "Names, amounts or anything else, one per line. PDFBrick sends a mark in their place and puts the words back afterwards.": "أسماء أو مبالغ أو أي شيء آخر، واحد في كل سطر. يرسل PDFBrick علامة مكانها ثم يعيد الكلمات بعد ذلك.",
+  "Notes changed": "تم تغيير الملاحظات",
+  "Nothing is hidden.": "لا شيء مخفي.",
+  "Nothing was taken back: {why}": "لم يتم التراجع عن شيء: {why}",
+  "Sheet added": "تمت إضافة ورقة",
+  "Slide added": "تمت إضافة شريحة",
+  "Slide deleted": "تم حذف شريحة",
+  "Text changed": "تم تغيير النص",
+  "The original has changed or is gone, so they can only be looked at.": "تغيّر الأصل أو لم يعد موجودًا، لذا يمكن الاطلاع عليها فقط.",
+  "Words AI never sees": "كلمات لا يراها الذكاء الاصطناعي أبدًا",
+  "Words replaced": "تم استبدال كلمات",
+  "{n} change in {name}, made from {from}.|{n} changes in {name}, made from {from}.": {
+    "zero": "{n} تغيير في {name}، المُنشأ من {from}.",
+    "one": "تغيير واحد في {name}، المُنشأ من {from}.",
+    "two": "تغييران في {name}، المُنشأ من {from}.",
+    "few": "{n} تغييرات في {name}، المُنشأ من {from}.",
+    "many": "{n} تغييرًا في {name}، المُنشأ من {from}.",
+    "other": "{n} تغيير في {name}، المُنشأ من {from}."
+  },
+  "{n} change was taken back.|{n} changes were taken back.": {
+    "zero": "تم التراجع عن {n} تغيير.",
+    "one": "تم التراجع عن تغيير واحد.",
+    "two": "تم التراجع عن تغييرين.",
+    "few": "تم التراجع عن {n} تغييرات.",
+    "many": "تم التراجع عن {n} تغييرًا.",
+    "other": "تم التراجع عن {n} تغيير."
+  },
+  "{n} hidden from AI.|{n} hidden from AI.": {
+    "zero": "{n} عنصر مخفي عن الذكاء الاصطناعي.",
+    "one": "عنصر واحد مخفي عن الذكاء الاصطناعي.",
+    "two": "عنصران مخفيان عن الذكاء الاصطناعي.",
+    "few": "{n} عناصر مخفية عن الذكاء الاصطناعي.",
+    "many": "{n} عنصرًا مخفيًا عن الذكاء الاصطناعي.",
+    "other": "{n} عنصر مخفي عن الذكاء الاصطناعي."
+  }
 }

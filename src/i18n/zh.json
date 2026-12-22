@@ -9501,5 +9501,39 @@
   "Added. Start a new chat in the app.": "已添加。请在该应用中开始新的对话。",
   "Not PDFBrick’s": "不是 PDFBrick 的",
   "Removed.": "已移除。",
-  "Teach your AI app": "教会您的 AI 应用"
+  "Teach your AI app": "教会您的 AI 应用",
+  "An AI app that opens a file by itself still sees them. Page pictures are off while this list has words.": "自行打开文件的 AI 应用仍能看到这些词。列表中有词时，页面图片会停用。",
+  "Back to the original": "恢复原文件",
+  "Cell changed": "单元格已更改",
+  "Cells emptied": "单元格已清空",
+  "Cells filled": "单元格已填充",
+  "Changes by AI": "AI 所做的更改",
+  "Decide later": "稍后决定",
+  "Deleted": "已删除",
+  "Format changed": "格式已更改",
+  "Keep all": "全部保留",
+  "Keep {n} change|Keep {n} changes": {
+    "other": "保留 {n} 处更改"
+  },
+  "Moved": "已移动",
+  "Names, amounts or anything else, one per line. PDFBrick sends a mark in their place and puts the words back afterwards.": "姓名、金额或其他内容，每行一个。PDFBrick 会发送标记代替它们，之后再把原词放回。",
+  "Notes changed": "备注已更改",
+  "Nothing is hidden.": "没有隐藏任何内容。",
+  "Nothing was taken back: {why}": "未撤回任何更改：{why}",
+  "Sheet added": "已添加工作表",
+  "Slide added": "已添加幻灯片",
+  "Slide deleted": "已删除幻灯片",
+  "Text changed": "文字已更改",
+  "The original has changed or is gone, so they can only be looked at.": "原文件已更改或不存在，因此只能查看这些更改。",
+  "Words AI never sees": "AI 永远看不到的词",
+  "Words replaced": "文字已替换",
+  "{n} change in {name}, made from {from}.|{n} changes in {name}, made from {from}.": {
+    "other": "{name} 中有 {n} 处更改，由 {from} 生成。"
+  },
+  "{n} change was taken back.|{n} changes were taken back.": {
+    "other": "已撤回 {n} 处更改。"
+  },
+  "{n} hidden from AI.|{n} hidden from AI.": {
+    "other": "已对 AI 隐藏 {n} 项。"
+  }
 }

@@ -547,7 +547,13 @@ pub(crate) fn ai_name_ok(name: &str) -> bool { for_ai_name(name, false) == name 
 pub fn cli_name(app: AppHandle, name: String) -> Result<String, String> { let s = job(&app)?; Ok(if s.job.for_ai { for_ai_name(&name, false) } else { name }) }
 /// Part of what a run says, printed at once: when the run is stopped, what was said before that is not lost.
 #[tauri::command]
-pub fn cli_part(app: AppHandle, text: String) -> Result<(), String> { job(&app)?; print(&text, ""); Ok(()) }
+pub fn cli_part(app: AppHandle, text: String) -> Result<(), String> { let (o, _) = for_ai_eyes(job(&app)?.job.for_ai, text, String::new()); print(&o, ""); Ok(()) }
+/// What is printed while an AI app is chosen in Settings, without the words the person hides from AI (an AI app with a
+/// skill reads the console). A run for mcp.rs is handed over whole: it hides them itself.
+fn for_ai_eyes(mcp: bool, out: String, err: String) -> (String, String) {
+    if mcp || crate::aiswitch::mode() != "mcp" { return (out, err); }
+    match crate::hidden::Hidden::now() { Ok(h) => (h.hide_lines(&out), h.hide_lines(&err)), Err(e) => (String::new(), format!("{e}\n")) }
+}
 
 /// How long the person has to answer.
 const ANSWER_SECONDS: u64 = 120;
@@ -659,6 +665,15 @@ pub fn cli_output(app: AppHandle, request: Request<'_>) -> Result<String, String
     if s.job.for_ai { mark_from(&s.job, &target); }
     written.push(target.clone());
     Ok(crate::mcp::usual(&target))
+}
+
+/// What an AI app changed in the file just written, for the person to look at as they open it (review.rs).
+#[tauri::command]
+pub fn cli_review(app: AppHandle, changes: serde_json::Value, done: serde_json::Value) -> Result<(), String> {
+    let s = job(&app)?;
+    let new = s.written.lock().map_err(|_| "Busy.".to_string())?.last().cloned();
+    if let (true, Some(new), Some(from)) = (s.job.for_ai, new, s.job.inputs.first()) { crate::review::keep_for(&new, from, changes, done); }
+    Ok(())
 }
 
 /// The most files one run for an AI app writes (a document may carry any number of attachments).
@@ -806,7 +821,7 @@ fn fit_stem(stem: &str, ext: &str) -> String {
 #[tauri::command]
 pub fn cli_done(app: AppHandle, code: i32, out: String, err: String) -> Result<(), String> {
     // the hidden window is closed properly (ending at once left WebView2 complaining in the console, and its data behind)
-    job(&app)?;
+    let (out, err) = for_ai_eyes(job(&app)?.job.for_ai, out, err);
     CLOSING.store(true, std::sync::atomic::Ordering::SeqCst);
     std::thread::spawn(move || { close_and_clear(&app); let printed = print(&out, &err); app.exit(code_after(printed, code)); });
     Ok(())

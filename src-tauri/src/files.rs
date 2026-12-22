@@ -109,7 +109,7 @@ impl Known {
         match self.hash { None => Ok(true), Some(UNSURE) => Ok(false), Some(h) => Ok(hash_file(p)? == h) }
     }
 }
-fn may_save(p: &Path) -> Option<(PathBuf, Option<Stamp>)> {
+pub(crate) fn may_save(p: &Path) -> Option<(PathBuf, Option<Stamp>)> {
     let c = std::fs::canonicalize(p).ok()?;
     let st = *SAVABLE.lock().unwrap_or_else(|e| e.into_inner()).as_ref()?.get(&c)?;
     Some((c, st))

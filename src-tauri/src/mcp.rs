@@ -883,7 +883,7 @@ pub fn answer(msg: &Value, free: bool) -> Option<Value> {
             let asked = msg.pointer("/params/protocolVersion").and_then(|v| v.as_str()).unwrap_or(PROTOCOL);
             json!({ "protocolVersion": version_for(asked), "capabilities": { "tools": {} },
                     "serverInfo": { "name": "pdfbrick", "title": "PDFBrick", "version": env!("CARGO_PKG_VERSION") },
-                    "instructions": "PDFBrick works on PDF and Office files on this PC, offline. Use full paths. Results are written as new files; read_text gives a PDF's text, search_files finds which file and page holds some words, redact and fill_form do those jobs, list_tools has the rest, read_office, change_office and check_office work on Word, Excel and PowerPoint files, page_pictures shows pages of any of them, run_workflow runs a workflow the person made once they say yes in PDFBrick's window. Ask the person before run_tool with confirm: true." })
+                    "instructions": "PDFBrick works on PDF and Office files on this PC, offline. Use full paths. Results are written as new files; read_text gives a PDF's text, search_files finds which file and page holds some words, redact and fill_form do those jobs, list_tools has the rest, read_office, change_office and check_office work on Word, Excel and PowerPoint files, page_pictures shows pages of any of them, run_workflow runs a workflow the person made once they say yes in PDFBrick's window. [hidden 1] stands for a word the person keeps from you: write it as it is where the word belongs, and never try to find it out. Ask the person before run_tool with confirm: true." })
         }
         "ping" => json!({}),
         "tools/list" => json!({ "tools": tools() }),
@@ -900,13 +900,19 @@ pub fn answer(msg: &Value, free: bool) -> Option<Value> {
             NOTES.with(|n| n.borrow_mut().take());
             DATA.with(|d| d.borrow_mut().take());
             PICTURES.with(|p| p.borrow_mut().clear());
-            let (text, ok) = call(name, args);
+            /* (words the person hides from AI: their marks in a call are the words again, and no answer holds one: hidden.rs) */
+            let hidden = match crate::hidden::Hidden::now() { Ok(h) => h, Err(e) => return Some(json!({ "jsonrpc": "2.0", "id": id, "result": { "content": [{ "type": "text", "text": e }], "isError": true } })) };
+            let mut asked = Value::Object(args.clone());
+            let (text, ok) = if let Err(e) = hidden.show_all(&mut asked) { (e, false) }
+                else if name == "page_pictures" && hidden.any() { ("The person hides some words from AI, and a picture could show them: pages are not shown. read_office and read_text give the words, the hidden ones as [hidden 1].".into(), false) }
+                else { call(name, asked.as_object().unwrap_or(&empty)) };
+            let text = hidden.hide_text(&text);
             let mut content = vec![];
-            if let Some(n) = NOTES.with(|n| n.borrow_mut().take()) { content.push(json!({ "type": "text", "text": n })); }
+            if let Some(n) = NOTES.with(|n| n.borrow_mut().take()) { content.push(json!({ "type": "text", "text": hidden.hide(&n) })); }
             content.push(json!({ "type": "text", "text": if text.is_empty() { if ok { "Done.".to_string() } else { "It did not work.".to_string() } } else { text } }));
             for p in PICTURES.with(|p| std::mem::take(&mut *p.borrow_mut())) { content.push(json!({ "type": "image", "data": p, "mimeType": "image/jpeg" })); }
             let mut r = json!({ "content": content, "isError": !ok });
-            if let Some(d) = DATA.with(|d| d.borrow_mut().take()) { r["structuredContent"] = d; }
+            if let Some(mut d) = DATA.with(|d| d.borrow_mut().take()) { hidden.hide_all(&mut d); r["structuredContent"] = d; }
             r
         }
         _ => return Some(error(id, -32601, &format!("PDFBrick does not know {method}"))),

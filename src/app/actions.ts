@@ -121,7 +121,7 @@ async function openEach(files: Opening | undefined, inProject: boolean, shown: s
     if (open) { shown.push(open); state.activeDoc = open; state.atStart = false; toast(t('{name} is already open.', { name: f.name })); refresh('chrome', 'doc', 'workspace', 'status'); continue; }
     const { isOfficeName, openOffice } = await import('../office/newfile');
     /* a Word, PowerPoint or Excel file from disk keeps its path, so Ctrl+S saves back into it (office/origin.ts) */
-    if (isOfficeName(f.name)) { if (!(await openOffice(f === given && givenPath ? { ...f, path: givenPath, stamp: (given as { stamp?: string }).stamp } : f))) failed.add(given); continue; }
+    if (isOfficeName(f.name)) { if (!(await openOffice(f === given && givenPath ? await (await import('../office/ai-review')).reviewFirst({ ...f, path: givenPath, stamp: (given as { stamp?: string }).stamp }) : f))) failed.add(given); continue; }
     /* diagrams from other tools, web pages, text and code, RTF, OpenDocument, more picture kinds (formats/open-more.ts) */
     const More = await import('../formats/open-more');
     if (More.isMore(f.name, f.bytes)) { if (!(await More.openMore(f === given && givenPath ? { ...f, path: givenPath, stamp: (given as { stamp?: string }).stamp } : f))) failed.add(given); continue; }

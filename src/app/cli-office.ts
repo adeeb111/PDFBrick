@@ -37,13 +37,17 @@ export async function runOffice(job: CliJob, io: Io): Promise<boolean> {
     return !l.length || !!job.forAi;
   }
   const given = set.get('changes') ?? await io.list().then(b => (b ? new TextDecoder().decode(b).replace(/^\ufeff/, '') : undefined)); if (!given) throw new Error('give the changes: --changes JSON, or --with FILE.json');
+  /* (a mark for a word hidden from AI is that word again; mcp.rs has done so already) */
+  const list = job.forAi ? given : await (await import('@tauri-apps/api/core')).invoke<string>('ai_hidden_show', { text: given });
   const trial = set.has('dry-run'), messages: string[] = [], warnings: string[] = [], wrote: string[] = []; let changes: unknown[] = [], problems: unknown[] = [], ok = false;
   try {
-    const r = await O.changeOffice(f, given, { track: set.get('track') === 'true', trial }); changes = r.done; problems = r.problems; warnings.push(...r.warnings);
+    const r = await O.changeOffice(f, list, { track: set.get('track') === 'true', trial }); changes = r.done; problems = r.problems; warnings.push(...r.warnings);
     for (const d of r.done) messages.push(`${d.change}. ${d.do}, ${d.where}${d.before !== undefined && d.after !== undefined ? `: ${d.before || '(empty)'} -> ${d.after || '(empty)'}` : d.after !== undefined ? `: ${d.after}` : ''}`);
     for (const p of r.problems) warnings.push(`${p.where}: ${p.problem}`);
     if (trial) messages.push('A trial: no file was written.');
     if (r.bytes) wrote.push(await io.write({ name: f.name.replace(/(\.[^.]+)$/, ' (changed)$1'), bytes: r.bytes }));
+    /* (marked changes in Word are decided in the document; the file is there whether or not its list could be kept) */
+    if (r.bytes && job.forAi && set.get('track') !== 'true') await (await import('@tauri-apps/api/core')).invoke('cli_review', { changes: O.readChanges(list, /\.xls/i.test(f.name) ? 'xlsx' : /\.ppt/i.test(f.name) ? 'pptx' : 'docx'), done: r.done }).catch(() => {});
     ok = true;
   } catch (e) { warnings.push(why(e)); messages.length = 0; }
   if (json) io.say(JSON.stringify({ file: f.name, ok, changed: !!wrote.length, ...(trial ? { trial } : {}), wrote, changes, problems, messages, warnings }));

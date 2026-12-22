@@ -4,7 +4,7 @@
 import { agentOn, aiSwitch, askMuted, setAiSwitch, type AiSwitch } from './switch';
 import { state, refresh } from '../app/state';
 import { esc, toast } from '../app/dom';
-import { t } from '../i18n/i18n';
+import { t, tn } from '../i18n/i18n';
 import { savePrefs, applyPrefs, type Prefs } from '../ui/settings';
 import { PROVIDERS, LOCAL_URL, target, desktopApp, hasKey, saveKey, listModels, complete, addressProblem, notReady, allowedAddresses, forgetAddress } from './client';
 
@@ -45,6 +45,11 @@ export function intelligenceHtml(): string {
     <h1 class="packs-h">${esc(t('Teach your AI app'))}</h1>
     <p class="hint packs-hint">${esc(t('A skill file shows it how to use PDFBrick. With it, the app uses PDFBrick’s command line, which isn’t kept to one folder.'))}</p>
     <div class="kept airows">${SKILL_APPS.map(([id, name, where]) => `<div class="pack"><div><p class="lbl">${esc(name)}</p><p class="hint" dir="ltr">${esc(where)}</p></div><button class="secondary press" data-skill="${id}" disabled>${esc(t('Add'))}</button></div>`).join('')}</div>`;
+  const hide = aiSwitch() === 'off' || !desktopApp() ? '' : `<h1 class="packs-h">${esc(t('Words AI never sees'))}</h1>
+    <p class="hint packs-hint">${esc(t('Names, amounts or anything else, one per line. PDFBrick sends a mark in their place and puts the words back afterwards.'))}</p>
+    <textarea class="aihide" data-aihide rows="4" spellcheck="false" dir="auto" aria-label="${esc(t('Words AI never sees'))}" disabled></textarea>
+    <div class="row"><button class="secondary press" data-aihidesave disabled>${esc(t('Save'))}</button><span class="hint" data-aihidden aria-live="polite"></span></div>
+    <p class="hint packs-hint">${esc(t('An AI app that opens a file by itself still sees them. Page pictures are off while this list has words.'))}</p>`;
   return `<h1 class="packs-h" id="set-intelligence">${esc(t('Intelligence'))}</h1>${aiSwitchHtml()}
     ${aiSwitch() !== 'off' && !askMuted() ? `<p class="hint packs-hint">${esc(t('Choose how much PDFBrick may use AI. Editing always works offline.'))}</p>
     <div class="aimodes" role="radiogroup" aria-label="${esc(t('Intelligence'))}">${MODES.map(m => `<button role="radio" class="aimode press" data-aimode="${m.id}" aria-checked="${now === m.id}" tabindex="${now === m.id ? 0 : -1}"><span class="aimh"><svg viewBox="0 0 24 24" aria-hidden="true">${m.icon}</svg><b>${esc(m.name())}</b><span class="pill">${esc(m.tag())}</span></span><span class="hint">${esc(m.line())}</span></button>`).join('')}</div>
@@ -58,7 +63,7 @@ export function intelligenceHtml(): string {
     ${agent ? mcp : ''}
     <div class="kept airows">${rows.map(([n, h, r]) => `<div class="pack"><div><p class="lbl">${esc(n)}</p><p class="hint">${esc(h)}</p></div>${r}</div>`).join('')}</div>
     <p class="hint ailock"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>${esc(t('Nothing leaves this computer until you see it and press Send. Keys stay in the system keychain.'))}</p>
-    ` : agent ? mcp : ''}`;
+    ` : agent ? mcp : ''}${hide}`;
 }
 
 /** The apps that read skills: Claude Code from its own folder, the others from one they share (skill.rs). */
@@ -138,6 +143,14 @@ export function wireIntelligence(root: HTMLElement, redraw: () => void) {
     try { const a = await complete('Reply with the single word OK.', 'Test', undefined, undefined, undefined, { lane: 'test' }); if (a === null) { status(''); return; } status(a ? t('It works: the model answered.') : t('The model gave no answer.'), !a); void allowed(); }
     catch (e) { status(String((e as Error).message ?? e), true); }
   });
+  const box = root.querySelector<HTMLTextAreaElement>('[data-aihide]'), keep = root.querySelector<HTMLButtonElement>('[data-aihidesave]');
+  if (box && keep) void (async () => {
+    const { invoke } = await import('@tauri-apps/api/core'), say = (s: string, bad = false) => { const e = root.querySelector<HTMLElement>('[data-aihidden]'); if (e) { e.textContent = s; e.classList.toggle('bad', bad); } };
+    try { box.value = (await invoke<string[]>('ai_hidden_get')).join('\n'); } catch (e) { say(String(e), true); }
+    box.disabled = keep.disabled = false;
+    /* (what was left out, one letter alone or the same twice, is seen to be gone) */
+    keep.addEventListener('click', () => void invoke<string[]>('ai_hidden_set', { words: box.value.split('\n') }).then(l => { box.value = l.join('\n'); say(l.length ? tn(l.length, '{n} hidden from AI.', '{n} hidden from AI.') : t('Nothing is hidden.')); }, e => say(String(e), true)));
+  })();
   /* the skill file: Add, Update when it is an older one, Remove */
   root.querySelectorAll<HTMLButtonElement>('[data-skill]').forEach(b => void (async () => {
     const { invoke } = await import('@tauri-apps/api/core'), id = b.dataset.skill!; let now = 'none';

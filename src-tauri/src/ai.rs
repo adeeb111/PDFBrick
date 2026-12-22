@@ -637,6 +637,12 @@ fn no_address(provider: &str) -> String { if provider == "local" { "Only a model
 const NOT_ALLOWED: &str = "Not sent: that address was not allowed.";
 fn typed(provider: &str) -> bool { matches!(provider, "local" | "custom") }
 
+/// The hidden words put back in a model's reply (its texts, inside the reply's JSON). A mark that stands for nothing stays.
+fn put_back(h: &crate::hidden::Hidden, reply: String) -> String {
+    fn all(h: &crate::hidden::Hidden, v: &mut Value) { match v { Value::String(s) => if let Ok(t) = h.show(s) { *s = t }, Value::Array(l) => l.iter_mut().for_each(|x| all(h, x)), Value::Object(m) => m.values_mut().for_each(|x| all(h, x)), _ => {} } }
+    match serde_json::from_str::<Value>(&reply) { Ok(mut v) => { all(h, &mut v); v.to_string() } Err(_) => h.show(&reply).unwrap_or(reply) }
+}
+
 /// One instruction and one text to the chosen model; its whole reply, or None when the person chose not to send it.
 #[tauri::command]
 /// `id`: the page's number for this request, which `ai_cancel` stops it by.
@@ -644,6 +650,9 @@ pub async fn ai_ask(app: tauri::AppHandle, provider: String, address: String, mo
     /* (the AI switch, aiswitch.rs: nothing is sent to any model unless it is on Ask) */
     if crate::aiswitch::mode() != "ask" { return Err("AI is switched off in Settings, Intelligence.".into()); }
     let Some(base) = base(&provider, &address) else { return Err(no_address(&provider)) };
+    /* (words the person hides from AI go as marks, also to a model on this PC, and are put back in the answer: hidden.rs) */
+    let hidden = crate::hidden::Hidden::now()?;
+    let (system, text) = (hidden.hide(&system), hidden.hide(&text));
     if system.len() + text.len() > MAX_BODY { return Err("The text is too long to send.".into()); }
     if model.is_empty() || model.len() > 200 || model.chars().any(char::is_control) { return Err("That is not a model's name.".into()); }
     let (target, mut body) = question(&provider, &base, &model, &system, &text).ok_or_else(|| no_address(&provider))?;
@@ -664,7 +673,7 @@ pub async fn ai_ask(app: tauri::AppHandle, provider: String, address: String, mo
         match wait_for(&stop, move || ask_model(&provider, &target, &body, &flag))? {
             None => Ok(None),
             Some(Err(_)) if stop.load(Ordering::SeqCst) => Ok(None),
-            Some(r) => r.map(Some),
+            Some(r) => r.map(|t| Some(if hidden.any() { put_back(&hidden, t) } else { t })),
         }
     }).await.map_err(|e| e.to_string())?
 }

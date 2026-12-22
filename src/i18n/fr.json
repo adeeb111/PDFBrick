@@ -10797,5 +10797,47 @@
   "Added. Start a new chat in the app.": "Ajouté. Commencez une nouvelle discussion dans l’application.",
   "Not PDFBrick’s": "Pas de PDFBrick",
   "Removed.": "Retiré.",
-  "Teach your AI app": "Apprendre PDFBrick à votre application d’IA"
+  "Teach your AI app": "Apprendre PDFBrick à votre application d’IA",
+  "An AI app that opens a file by itself still sees them. Page pictures are off while this list has words.": "Une application d’IA qui ouvre elle-même un fichier les voit quand même. Les images de pages sont désactivées tant que cette liste contient des mots.",
+  "Back to the original": "Revenir à l’original",
+  "Cell changed": "Cellule modifiée",
+  "Cells emptied": "Cellules vidées",
+  "Cells filled": "Cellules remplies",
+  "Changes by AI": "Modifications de l’IA",
+  "Decide later": "Décider plus tard",
+  "Deleted": "Supprimé",
+  "Format changed": "Format modifié",
+  "Keep all": "Tout garder",
+  "Keep {n} change|Keep {n} changes": {
+    "one": "Garder {n} modification",
+    "many": "Garder {n} modifications",
+    "other": "Garder {n} modifications"
+  },
+  "Moved": "Déplacé",
+  "Names, amounts or anything else, one per line. PDFBrick sends a mark in their place and puts the words back afterwards.": "Noms, montants ou autre, un par ligne. PDFBrick envoie un repère à leur place, puis remet les mots.",
+  "Notes changed": "Notes modifiées",
+  "Nothing is hidden.": "Rien n’est masqué.",
+  "Nothing was taken back: {why}": "Rien n’a été annulé : {why}",
+  "Sheet added": "Feuille ajoutée",
+  "Slide added": "Diapositive ajoutée",
+  "Slide deleted": "Diapositive supprimée",
+  "Text changed": "Texte modifié",
+  "The original has changed or is gone, so they can only be looked at.": "L’original a changé ou n’est plus là : on peut seulement les consulter.",
+  "Words AI never sees": "Mots que l’IA ne voit jamais",
+  "Words replaced": "Mots remplacés",
+  "{n} change in {name}, made from {from}.|{n} changes in {name}, made from {from}.": {
+    "one": "{n} modification dans {name}, créé à partir de {from}.",
+    "many": "{n} modifications dans {name}, créé à partir de {from}.",
+    "other": "{n} modifications dans {name}, créé à partir de {from}."
+  },
+  "{n} change was taken back.|{n} changes were taken back.": {
+    "one": "{n} modification annulée.",
+    "many": "{n} modifications annulées.",
+    "other": "{n} modifications annulées."
+  },
+  "{n} hidden from AI.|{n} hidden from AI.": {
+    "one": "{n} masqué à l’IA.",
+    "many": "{n} masqués à l’IA.",
+    "other": "{n} masqués à l’IA."
+  }
 }
