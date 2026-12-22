@@ -1421,7 +1421,7 @@
   "Git repo": "مستودع Git",
   "Give each field a tooltip where the form was made.": "أعطِ كل حقل تلميحًا حيث أُنشئ النموذج.",
   "Go back": "رجوع",
-  "Go back to the list of tools? {n} open file close here; unsaved changes are kept and offered next time you open PDFBrick Web.|Go back to the list of tools? {n} open files close here; unsaved changes are kept and offered next time you open PDFBrick Web.": {
+  "Go back to the list of tools? {n} open file closes here; unsaved changes are kept and offered next time you open PDFBrick Web.|Go back to the list of tools? {n} open files close here; unsaved changes are kept and offered next time you open PDFBrick Web.": {
     "zero": "العودة إلى قائمة الأدوات؟ لا توجد ملفات مفتوحة هنا؛ تُحفظ التغييرات غير المحفوظة وتُعرض عليك في المرة القادمة التي تفتح فيها PDFBrick Web.",
     "one": "العودة إلى قائمة الأدوات؟ سيُغلق هنا ملف مفتوح واحد؛ تُحفظ التغييرات غير المحفوظة وتُعرض عليك في المرة القادمة التي تفتح فيها PDFBrick Web.",
     "two": "العودة إلى قائمة الأدوات؟ سيُغلق هنا ملفان مفتوحان؛ تُحفظ التغييرات غير المحفوظة وتُعرض عليك في المرة القادمة التي تفتح فيها PDFBrick Web.",
@@ -12730,5 +12730,9 @@
   },
   "{tool} was not started: another file is in front now. Start it again on the file you want.": "لم يبدأ {tool}: هناك ملف آخر في المقدمة الآن. ابدأه من جديد على الملف الذي تريده.",
   "Text outside the tables was left out: check that no row is missing.": "تُرك النص الواقع خارج الجداول: تحقق من عدم نقص أي صف.",
-  "Hidden text": "النص المخفي"
+  "Hidden text": "النص المخفي",
+  "Not opened: close the window in front first, then drop the file again.": "لم يُفتح: أغلق النافذة الأمامية أولًا، ثم أفلت الملف مرة أخرى.",
+  "Type the pages to print, such as 1-3, 5.": "اكتب الصفحات المراد طباعتها، مثل 1-3, 5.",
+  "This formula could not be read, so it is kept as text: {formula}": "تعذّرت قراءة هذه الصيغة، لذلك حُفظت كنص: {formula}",
+  "Fill in: {field}": "تعبئة: {field}"
 }

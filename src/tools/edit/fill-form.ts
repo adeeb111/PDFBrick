@@ -3,6 +3,13 @@ import type { Field } from '../../app/form';
 import { requireDoc } from '../organize/_shared';
 import { t, tn } from '../../i18n/i18n';
 
+/** The field clicked on the page: the form opens with the cursor in it. */
+let clicked = '';
+export async function fillAt(name: string) {
+  clicked = name;
+  try { await (await import('../../app/actions')).runTool('fill-form'); } finally { clicked = ''; }
+}
+
 /** Fill in a PDF form: every field in one list, typed answers written into the form (it stays fillable). Form
  *  Studio's rules apply: worked-out fields are calculated, fields shown only in some cases are left out until they
  *  apply, and answers that do not fit (a number, an email, a needed answer) are pointed out before saving. */
@@ -49,7 +56,10 @@ export async function run(ctx: ToolContext) {
           ...(answers[f.name] && !f.options.includes(answers[f.name]) ? [[answers[f.name], answers[f.name].split('\n').join(', ')] as [string, string]] : [])] };
     });
     if (calcd.length) ui.push({ k: 'note', text: t('Worked out for you: {values}. Press Fill in to see them with your answers.', { values: calcd.map(f => `${f.name} = ${worked[f.name] || '0'}`).join(' · ') }) });
-    const v = await ctx.form('Fill in the form', ui, 'Fill in', 'Answers go into the form itself, so it stays fillable. Fields marked * need an answer.');
+    const asking = ctx.form('Fill in the form', ui, 'Fill in', 'Answers go into the form itself, so it stays fillable. Fields marked * need an answer.');
+    const at0 = clicked ? shown.findIndex(f => f.name === clicked) : -1; clicked = '';
+    if (at0 >= 0) requestAnimationFrame(() => { const el = document.getElementById(`fld-f${at0}`); el?.focus(); el?.scrollIntoView?.({ block: 'center' }); });
+    const v = await asking;
     if (!v) return;
     shown.forEach((f, i) => { const a = v[`f${i}`]; answers[f.name] = f.kind === 'check' ? (a ? 'yes' : '') : String(a ?? ''); asked.add(f.name); });
     // a change can make other fields apply: ask again until nothing new shows

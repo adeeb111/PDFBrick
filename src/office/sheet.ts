@@ -7,7 +7,7 @@ import { chartSvg, chartData, chartPng, chartFromXml, chartRefs, chartName, CHAR
 import { PDFDocument, rgb, pushGraphicsState, popGraphicsState, rectangle, clip, endPath, type PDFImage } from 'pdf-lib';
 import { esc, toast, replaceMenu } from '../app/dom';
 import { state, unsavedElsewhere, studioUnsaved } from '../app/state';
-import { Calc, show, FILL, typedCommas, typedHere, chartText, chartNum, addr, colName, colIndex, sheetRef, formulaSteps, dataText, Err, literal, parseRef, type Val } from './formula';
+import { Calc, show, FILL, typedCommas, typedHere, chartText, chartNum, addr, colName, colIndex, sheetRef, formulaSteps, takenFormula, dataText, Err, literal, parseRef, type Val } from './formula';
 import { newSheet, tableSheet, sheetName, key, unkey, isLive, lineMoves, type LineMove, type FilterCond, used, parseDelimited, shiftRefs, shiftFormula, moveRefs, renameSheet, sheetNameProblem, toDelimited, readXlsx, writeNotes, writeXlsx, bookToJson, bookFromJson, readNotes, MAX_SHEETS, type Sheet, type Style, type Edge } from './sheet-io';
 import { currentProject, keepWorkbook, noteShift, forgetShifts, type Workbook } from '../project/project';
 import { Stamper } from '../tools/_text';
@@ -675,12 +675,20 @@ export function openSheet(file?: { name: string; bytes: Uint8Array }, wb?: Workb
     if (save) { enter(v); return; }
     grid.focus({ preventScroll: true }); draw();
   }
+  /** A formula typed or pasted: its open brackets closed; one that still cannot be read is kept as text, and that is
+   *  said (written as a formula, it would make the saved file a damaged one to Excel). */
+  function taken(v: string): string {
+    if (!v.startsWith('=') || v === '=') return v;
+    const f = takenFormula(v);
+    if (f === undefined) toast(t('This formula could not be read, so it is kept as text: {formula}', { formula: v.length > 60 ? `${v.slice(0, 60)}…` : v }), 'bad');
+    return f ?? `'${v}`;
+  }
   /** A value typed for the selected cell, in the cell or in the formula bar. False when it was not taken. */
   function enter(v: string): boolean {
     /* a value opened and left as it was stays exactly as the workbook holds it (a text area gives a line break
      * held as \r\n back as \n, so that counts as left as it was too) */
     const shown = rawHere(sel.r, sel.c);
-    v = v === shown || v === shown.replace(/\r\n?/g, '\n') ? sheet().cells.get(key(sel.r, sel.c)) ?? '' : sheet().styles.get(key(sel.r, sel.c))?.fmt === 'text' ? typedCommas(v) : typedHere(v);
+    v = v === shown || v === shown.replace(/\r\n?/g, '\n') ? sheet().cells.get(key(sel.r, sel.c)) ?? '' : sheet().styles.get(key(sel.r, sel.c))?.fmt === 'text' ? typedCommas(v) : taken(typedHere(v));
     if (locked(sheet(), sel.r, sel.c) && v !== (sheet().cells.get(key(sel.r, sel.c)) ?? '')) { toast(PROTECTED(), 'bad'); grid.focus({ preventScroll: true }); draw(); return false; }
     if (spillGuard(sel.r, sel.c, v)) { grid.focus({ preventScroll: true }); draw(); return false; }
     // a value the cell's data validation does not allow: refused, asked about, or only said, as the rule says
@@ -785,7 +793,7 @@ export function openSheet(file?: { name: string; bytes: Uint8Array }, wb?: Workb
       return;
     }
     if (sheetClip && sheetClip.text === text) { const k = sheetClip; k.raw.forEach((row, i) => row.forEach((v, j) => { const txt = k.asText?.[i]?.[j]; look(k, i, j); setCell(sel.r + i, sel.c + j, v.startsWith('=') && !txt ? shiftFormula(v, sel.r - k.r, sel.c - k.c) : v); if (txt) keepText(sel.r + i, sel.c + j); })); draw(); return; }
-    parseDelimited(text.replace(/\n$/, ''), '\t', undefined, Infinity, true).forEach((row, i) => row.forEach((v, j) => setCell(sel.r + i, sel.c + j, v.startsWith('=') ? typedHere(v) : v))); draw();
+    parseDelimited(text.replace(/\n$/, ''), '\t', undefined, Infinity, true).forEach((row, i) => row.forEach((v, j) => setCell(sel.r + i, sel.c + j, v.startsWith('=') ? taken(typedHere(v)) : v))); draw();
   });
   finput.addEventListener('input', () => { if (!finput.readOnly) bar ??= { at: cur, sheet: sheet().name, r: sel.r, c: sel.c }; finput.dir = entryDir(finput.value); });
   finput.addEventListener('focus', () => { if (!finput.readOnly) aid.attach(finput); });
@@ -2090,13 +2098,15 @@ export function openSheet(file?: { name: string; bytes: Uint8Array }, wb?: Workb
       m.innerHTML = `<button data-k="xlsx"><b>Excel</b><span>${esc(t('.xlsx with formulas'))}</span></button><button data-k="csv"><b>CSV</b><span>${esc(t('this sheet\'s values'))}</span></button><button data-k="pdf"><b>PDF</b><span>${esc(t('all sheets, ready to print or share'))}</span></button><button data-k="open"><b>${esc(t('PDF, opened in PDFBrick'))}</b><span>${esc(t('to sign, stamp or merge it'))}</span></button><button data-k="project"><b>${esc(t('Keep in project'))}</b><span>${esc(currentProject() ? t('in {project}; live values and charts update', { project: currentProject()!.name }) : t('starts a project; live values and charts can then update'))}</span></button>`;
       document.body.append(m);
       let chosen = false;
-      const close = () => { m.remove(); removeEventListener('pointerdown', out, true); if (!chosen) settle(false); };
+      const close = () => { m.remove(); removeEventListener('pointerdown', out, true); if (!chosen) settle(false); if (el.isConnected && document.activeElement === document.body) grid.focus({ preventScroll: true }); };
       const out = (e: Event) => { if (!m.contains(e.target as Node)) close(); };
       replaceMenu('.newmenu', m, close);
       addEventListener('pointerdown', out, true);
       m.addEventListener('click', async e => {
         const k = (e.target as HTMLElement).closest<HTMLElement>('[data-k]')?.dataset.k; if (!k) return; chosen = true; close();
-        settle(await saveAs(k));
+        /* (the keys go back to the cells: left on the button or on nothing, typing, Undo and Ctrl+S did nothing) */
+        grid.focus({ preventScroll: true });
+        try { settle(await saveAs(k)); } finally { if (el.isConnected && document.activeElement === document.body) grid.focus({ preventScroll: true }); }
       });
     });
   }

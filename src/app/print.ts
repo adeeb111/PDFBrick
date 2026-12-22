@@ -287,7 +287,7 @@ async function studio(job: Job, start?: Partial<PrintOpts>) {
     o.marks = val('marks') === 'yes'; o.white = on('white'); o.cutGuides = on('cutGuides'); o.borders = on('borders');
     o.header = val('header'); o.footer = val('footer'); o.watermark = val('watermark');
     o.quality = val('quality') as PrintOpts['quality'];
-    o.copies = num('copies', 1, 1, 999); o.duplex = val('duplex') as PrintOpts['duplex']; o.collate = on('collate'); o.gray = on('gray');
+    o.copies = Math.round(num('copies', 1, 1, 999)); o.duplex = val('duplex') as PrintOpts['duplex']; o.collate = on('collate'); o.gray = on('gray');
     if (native) { o.printer = val('printer'); printerInfo = list!.find(p => p.name === o.printer); Object.assign(o, fitToPrinter(o, printerInfo)); }
     if (!on('part') || !['scale', 'engineering'].includes(o.handling)) o.area = null;
     o.areaAll = on('partAll');
@@ -706,6 +706,8 @@ async function studio(job: Job, start?: Partial<PrintOpts>) {
     if (['blackPrice', 'blackYield', 'colourPrice', 'colourYield', 'paperPrice', 'currency'].includes(n)) return;
     if (n === 'preset') return;
     update();
+    /* (a number of copies that cannot be printed, 0 or 1.5, becomes the one that will be, once the box is left) */
+    if (n === 'copies' && e.type === 'change') field('copies')!.value = String(o.copies);
     // what the checks depend on: the pages and how they sit on the paper (not copies, printer or text marks)
     if (!['copies', 'duplex', 'collate', 'printer', 'header', 'footer', 'watermark', 'quality'].includes(n)) { clearTimeout(checkTimer); checkTimer = window.setTimeout(() => void check(), 900); }
   };

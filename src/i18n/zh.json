@@ -1251,7 +1251,7 @@
   "Git repo": "Git 仓库",
   "Give each field a tooltip where the form was made.": "请在制作表单的程序中为每个字段添加工具提示。",
   "Go back": "返回",
-  "Go back to the list of tools? {n} open file close here; unsaved changes are kept and offered next time you open PDFBrick Web.|Go back to the list of tools? {n} open files close here; unsaved changes are kept and offered next time you open PDFBrick Web.": {
+  "Go back to the list of tools? {n} open file closes here; unsaved changes are kept and offered next time you open PDFBrick Web.|Go back to the list of tools? {n} open files close here; unsaved changes are kept and offered next time you open PDFBrick Web.": {
     "other": "返回工具列表？此处打开的 {n} 个文件将关闭；未保存的更改会保留，下次打开 PDFBrick Web 时可恢复。"
   },
   "Go back to this": "回到此处",
@@ -9490,5 +9490,9 @@
   },
   "{tool} was not started: another file is in front now. Start it again on the file you want.": "{tool} 未启动：现在前面是另一个文件。请在你想处理的文件上重新启动。",
   "Text outside the tables was left out: check that no row is missing.": "表格以外的文字未包含在内：请检查是否缺少行。",
-  "Hidden text": "隐藏文字"
+  "Hidden text": "隐藏文字",
+  "Not opened: close the window in front first, then drop the file again.": "未打开：请先关闭最前面的窗口，然后重新拖放文件。",
+  "Type the pages to print, such as 1-3, 5.": "请输入你要打印的页码，例如 1-3, 5。",
+  "This formula could not be read, so it is kept as text: {formula}": "无法读取此公式，已将其保留为文本：{formula}",
+  "Fill in: {field}": "填写：{field}"
 }

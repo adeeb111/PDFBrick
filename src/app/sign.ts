@@ -63,9 +63,11 @@ export function openSign() {
     try { const sz = (await renderer.sync(id, rev.id, rev.bytes)).doc.pages[page]?.size; if (sz) { pw = sz.width; ph = sz.height; } } catch { /* A4 */ }
     const w = Math.min(150, pw * 0.4), h = (sig.h / sig.w) * w;
     const x = Math.max(8, pw / 2 - w / 2), y = Math.max(8, Math.min(ph - h - 24, ph * 0.76));
-    drawings.change(id, page, q => { q.pics.push({ id: `DI:${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`, x, y, w, h, src: sig.src }); });
+    const pic = `DI:${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
+    drawings.change(id, page, q => { q.pics.push({ id: pic, x, y, w, h, src: sig.src }); });
     close();
     state.workspace = 'draw'; refresh('chrome', 'workspace', 'doc');
+    void import('../workspaces/draw').then(m => m.showItem(pic));
     toast(t('Signature placed. Drag it where it belongs and pull a corner to size it, then save.'));
   };
   wrap.addEventListener('click', e => {

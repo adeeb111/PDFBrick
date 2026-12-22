@@ -1319,7 +1319,7 @@
   "Git repo": "Repositorio Git",
   "Give each field a tooltip where the form was made.": "Pon una descripción emergente a cada campo donde se creó el formulario.",
   "Go back": "Volver",
-  "Go back to the list of tools? {n} open file close here; unsaved changes are kept and offered next time you open PDFBrick Web.|Go back to the list of tools? {n} open files close here; unsaved changes are kept and offered next time you open PDFBrick Web.": {
+  "Go back to the list of tools? {n} open file closes here; unsaved changes are kept and offered next time you open PDFBrick Web.|Go back to the list of tools? {n} open files close here; unsaved changes are kept and offered next time you open PDFBrick Web.": {
     "one": "¿Volver a la lista de herramientas? Se cerrará {n} archivo abierto aquí; los cambios sin guardar se conservan y se ofrecerán la próxima vez que abras PDFBrick Web.",
     "many": "¿Volver a la lista de herramientas? Se cerrarán {n} de archivos abiertos aquí; los cambios sin guardar se conservan y se ofrecerán la próxima vez que abras PDFBrick Web.",
     "other": "¿Volver a la lista de herramientas? Se cerrarán {n} archivos abiertos aquí; los cambios sin guardar se conservan y se ofrecerán la próxima vez que abras PDFBrick Web."
@@ -10786,5 +10786,9 @@
   },
   "{tool} was not started: another file is in front now. Start it again on the file you want.": "{tool} no se ha iniciado: ahora hay otro archivo delante. Vuelve a iniciarlo en el archivo que quieras.",
   "Text outside the tables was left out: check that no row is missing.": "El texto fuera de las tablas no se incluyó: comprueba que no falte ninguna fila.",
-  "Hidden text": "Texto oculto"
+  "Hidden text": "Texto oculto",
+  "Not opened: close the window in front first, then drop the file again.": "No se ha abierto: cierra primero la ventana de delante y vuelve a soltar el archivo.",
+  "Type the pages to print, such as 1-3, 5.": "Escribe las páginas que quieres imprimir, por ejemplo 1-3, 5.",
+  "This formula could not be read, so it is kept as text: {formula}": "No se ha podido leer esta fórmula, así que se guarda como texto: {formula}",
+  "Fill in: {field}": "Rellenar: {field}"
 }

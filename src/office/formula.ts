@@ -1824,6 +1824,27 @@ export function typedHere(raw: string, loc = locale()): string {
   return `${m[1]}${m[2].replace(/\D/g, '')}${(m[3] ?? '').replace(',', '.')}${m[4].trim() === '%' ? '%' : m[4]}${m[5]}`;
 }
 
+/** Whether a formula can be read at all: an operator with nothing after it or a bracket too many cannot, and a file
+ *  holding one is damaged to Excel. References and functions not known here are not judged: they may be fine in Excel. */
+function readable(f: string): boolean {
+  let g = f.replace(/^=/, '').replace(/\[[^[\]]*\](?=[\p{L}_][\p{L}\p{N}_.]*!)/gu, '');
+  /* a table's columns ([@x], T[[#All],[x]]) stand as a number here: only the shape is looked at */
+  for (let k = 0; k < 10 && /\[[^[\]]*\]/.test(g); k++) g = g.replace(/\[[^[\]]*\]/g, '0');
+  /* Excel's own shapes not worked out here: A1.:.A9 (trimmed), INDIRECT(…)# (all a formula spilled), A1:B2:C3 */
+  g = g.replace(/\.?:\.?(?=[$\p{L}\d])/gu, ':').replace(/\)#/g, ')').replace(/(\$?[A-Z]{1,3}\$?\d+:\$?[A-Z]{1,3}\$?\d+)(?::\$?[A-Z]{1,3}\$?\d+)+/gi, '$1');
+  try { parse(g); return true; } catch (e) { return e !== ERR.val; }
+}
+/** A formula as it is taken when typed: brackets left open at its end are closed, as Excel does. Undefined when it
+ *  cannot be read even so. */
+export function takenFormula(f: string): string | undefined {
+  if (readable(f)) return f;
+  let open = 0;
+  for (const m of f.replace(/"(?:[^"]|"")*"|'(?:[^']|'')*'/g, '').matchAll(/[()]/g)) open += m[0] === '(' ? 1 : -1;
+  if (open <= 0) return undefined;
+  const closed = f.trimEnd() + ')'.repeat(open);
+  return readable(closed) ? closed : undefined;
+}
+
 /** A formula's parts in the order they are worked out, innermost first, ending with the whole formula: each
  *  function, operation and range (not the plain numbers and text typed in it). */
 export function formulaSteps(raw: string): string[] {

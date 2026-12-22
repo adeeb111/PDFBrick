@@ -112,7 +112,11 @@ export function chosenPages(o: PrintOpts, total: number, current: number): numbe
   // part of one page prints the page it was chosen on, whichever page is open
   if (o.area && !o.areaAll) list = one(o.area.i ?? current);
   else if (o.which === 'current') list = one(current);
-  else if (o.which === 'custom') list = o.range.trim() ? parsePages(o.range, total) : [...Array(total).keys()];
+  else if (o.which === 'custom') {
+    /* (nothing typed is not every page: "All" is the choice for that) */
+    if (!o.range.trim()) throw new Error(t('Type the pages to print, such as 1-3, 5.'));
+    list = parsePages(o.range, total);
+  }
   else list = [...Array(total).keys()];
   // odd and even are the page numbers people see (page 1 is odd)
   if (o.which !== 'current' && !(o.area && !o.areaAll) && o.subset !== 'all') list = list.filter(i => (i % 2 === 0) === (o.subset === 'odd'));

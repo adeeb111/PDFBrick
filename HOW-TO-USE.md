@@ -219,4 +219,5 @@ without, PDFBrick lays the pages out itself.
 
 **I made a mistake.** Ctrl+Z. Your last 30 changes can be undone while the file is open (fewer for very large files).
 
-**The app closed unexpectedly.** Open it again and choose **Restore**.
+**The app closed unexpectedly.** Open it again and choose **Restore**. This brings back PDFs, documents, slides and
+drawings, but not a workbook open in Sheets: save that one now and then.

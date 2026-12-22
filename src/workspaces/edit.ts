@@ -884,15 +884,18 @@ async function showPickable() {
 let reading = false;
 async function replaceLine(l: Line, all: Line[] = [l]) {
   if (reading) return;
+  /* (one line at a time from the first moment: the second press of a double click made a second copy on top) */
+  reading = true;
+  try { await copyLine(l, all); } finally { reading = false; }
+}
+async function copyLine(l: Line, all: Line[]) {
   const fill = sampleBackground(l), pg = state.currentPage, doc = docId();
   /* text the PDF stores wrongly, that could not be mended (a Bangla page from Word, letters the file cannot name):
      the line is read by eye, as it shows */
   const lang = (await (await import('../text/line-eye')).linesForEye(all)).get(all.indexOf(l));
   if (lang) {
     toast(t('This PDF stores its text wrongly; reading the line as it shows…'));
-    reading = true;
-    let read = '';
-    try { read = await readLineByEye(l, lang, all).catch(() => ''); } finally { reading = false; }
+    const read = await readLineByEye(l, lang, all).catch(() => '');
     /* (another page or document opened meanwhile: nothing is put on it) */
     if (state.currentPage !== pg || docId() !== doc) return;
     if (read) l = { ...l, text: read };
