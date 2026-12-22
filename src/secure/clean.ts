@@ -255,6 +255,32 @@ function isHidden(o: unknown, off: Set<string>, ctx: PDFContext, depth = 0): boo
   }
 }
 
+/** Takes out of every list of a page's parts (/XObject) the pictures and reused parts whose name no content writes:
+ *  the original of a part whose hidden text was taken out, or a picture deleted from the page, would stay in the copy.
+ *  Nothing is taken out when some content cannot be read. */
+function dropUndrawn(doc: PDFDocument): void {
+  const drawn = new Set<string>(), read = (st: unknown) => { for (const m of latin(decodePDFRawStream(st as PDFRawStream).decode()).matchAll(/\/([^\s/<>[\](){}%]+)/g)) drawn.add(m[1].replace(/#([0-9a-fA-F]{2})/g, (_, h: string) => String.fromCharCode(parseInt(h, 16)))); };
+  const lists = new Set<PDFDict>(), list = (res: unknown) => { const xo = res instanceof PDFDict ? res.lookup(PDFName.of('XObject')) : undefined; if (xo instanceof PDFDict) lists.add(xo); };
+  try {
+    for (const p of doc.getPages()) {
+      list(p.node.Resources());
+      const c = p.node.lookup(PDFName.of('Contents'));
+      for (const st of c instanceof PDFArray ? c.asArray().map(r => doc.context.lookup(r)) : [c]) if (st) { if (!(st instanceof PDFRawStream)) return; read(st); }
+    }
+    for (const [, st] of doc.context.enumerateIndirectObjects()) {
+      if (!(st instanceof PDFRawStream) || st.dict.get(PDFName.of('Subtype'))?.toString() === '/Image') continue;
+      const type = st.dict.get(PDFName.of('Type'))?.toString();
+      if (type === '/ObjStm' || type === '/XRef' || type === '/Metadata' || type === '/EmbeddedFile') continue;
+      if (st.dict.get(PDFName.of('Subtype'))?.toString() === '/Form' || st.dict.get(PDFName.of('PatternType'))) { list(st.dict.lookup(PDFName.of('Resources'))); read(st); }
+    }
+    for (const [, f] of doc.context.enumerateIndirectObjects()) if (f instanceof PDFDict && f.get(PDFName.of('Subtype'))?.toString() === '/Type3') {
+      const cp = f.lookup(PDFName.of('CharProcs')); list(f.lookup(PDFName.of('Resources')));
+      if (cp instanceof PDFDict) for (const k of cp.keys()) { const g = cp.lookup(k); if (g instanceof PDFRawStream) read(g); }
+    }
+  } catch { return; }
+  for (const xo of lists) for (const k of xo.keys()) if (!drawn.has(k.decodeText())) xo.delete(k);
+}
+
 export async function secureClean(bytes: Uint8Array, o: CleanOptions, flattenForms?: (b: Uint8Array) => Promise<Uint8Array>): Promise<{ out: Uint8Array; removed: string[] }> {
   let input = bytes;
   const removed: string[] = [];
@@ -507,10 +533,13 @@ export async function secureClean(bytes: Uint8Array, o: CleanOptions, flattenFor
       if (cleaned.text) changed++;
     }
     changed += hiddenCopies.size;
+    /* (a removed layer's name can say what was on it) */
+    for (const [ref, d] of ctx.enumerateIndirectObjects()) if (offRefs.has(ref.toString()) && d instanceof PDFDict) d.set(PDFName.of('Name'), PDFString.of(''));
     if (offRefs.size) { cat.delete(PDFName.of('OCProperties')); removed.push(tn(offRefs.size, '{n} hidden layer', '{n} hidden layers')); }
     if (changed && o.hiddenText) removed.push(tn(changed, 'Invisible text in {n} page or reused part (note: this also removes OCR text layers)', 'Invisible text in {n} pages or reused parts (note: this also removes OCR text layers)'));
   }
   if (o.pdfbrick) { for (const k of DATA_KEYS) drop(cat, k, 'PDFBrick editable drawing data (the drawings stay on the pages)'); for (const k of ART_KEYS) cat.delete(PDFName.of(k)); }
+  dropUndrawn(doc);
   const gone = collectGarbage(doc);
   if (gone) removed.push(tn(gone, '{n} unused object, including earlier versions of changed content', '{n} unused objects, including earlier versions of changed content'));
   // the file is written fresh with a new document ID, so it cannot be matched to the original by its ID
