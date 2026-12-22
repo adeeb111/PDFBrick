@@ -9457,5 +9457,8 @@
   },
   "{n} match could not be marked on the page: mark it by hand in the Redact window.|{n} matches could not be marked on the pages: mark them by hand in the Redact window.": {
     "other": "有 {n} 处匹配无法在页面上标记：请在“涂黑”窗口中手动标记。"
+  },
+  "Page {pages} could not be read well: a sharper scan or another language may help.|Pages {pages} could not be read well: a sharper scan or another language may help.": {
+    "other": "第 {pages} 页未能很好地识别：更清晰的扫描件或换一种语言可能有帮助。"
   }
 }

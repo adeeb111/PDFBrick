@@ -10745,5 +10745,10 @@
     "one": "{n} coincidencia no se pudo marcar en la página: márcala a mano en la ventana Censurar.",
     "many": "{n} coincidencias no se pudieron marcar en las páginas: márcalas a mano en la ventana Censurar.",
     "other": "{n} coincidencias no se pudieron marcar en las páginas: márcalas a mano en la ventana Censurar."
+  },
+  "Page {pages} could not be read well: a sharper scan or another language may help.|Pages {pages} could not be read well: a sharper scan or another language may help.": {
+    "one": "La página {pages} no se pudo leer bien: un escaneo más nítido u otro idioma puede ayudar.",
+    "many": "Las páginas {pages} no se pudieron leer bien: un escaneo más nítido u otro idioma puede ayudar.",
+    "other": "Las páginas {pages} no se pudieron leer bien: un escaneo más nítido u otro idioma puede ayudar."
   }
 }

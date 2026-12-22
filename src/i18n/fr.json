@@ -10745,5 +10745,10 @@
     "one": "{n} résultat n'a pas pu être marqué sur la page : marquez-le à la main dans la fenêtre Caviarder.",
     "many": "{n} résultats n'ont pas pu être marqués sur les pages : marquez-les à la main dans la fenêtre Caviarder.",
     "other": "{n} résultats n'ont pas pu être marqués sur les pages : marquez-les à la main dans la fenêtre Caviarder."
+  },
+  "Page {pages} could not be read well: a sharper scan or another language may help.|Pages {pages} could not be read well: a sharper scan or another language may help.": {
+    "one": "La page {pages} n'a pas pu être bien lue : une numérisation plus nette ou une autre langue peut aider.",
+    "many": "Les pages {pages} n'ont pas pu être bien lues : une numérisation plus nette ou une autre langue peut aider.",
+    "other": "Les pages {pages} n'ont pas pu être bien lues : une numérisation plus nette ou une autre langue peut aider."
   }
 }

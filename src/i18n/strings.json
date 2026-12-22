@@ -3871,6 +3871,7 @@
   "Page {n}: text at {size} pt is hard to read from the back of a room (12 or more is better).",
   "Page {n}: text with too little contrast ({ratio} to 1; 4.5 or more reads well, 3 for large words).",
   "Page {pages} could not be drawn and was left out.|Pages {pages} could not be drawn and were left out.",
+  "Page {pages} could not be read well: a sharper scan or another language may help.|Pages {pages} could not be read well: a sharper scan or another language may help.",
   "Page {pages} covers most of the paper in ink: slow to print, costly, and the paper may curl.|Pages {pages} cover most of the paper in ink: slow to print, costly, and the paper may curl.",
   "Page {pages} has areas marked for redaction but not removed: what is under them will print. Apply them in Tools ▸ Redact first.|Pages {pages} have areas marked for redaction but not removed: what is under them will print. Apply them in Tools ▸ Redact first.",
   "Page {pages} has content within 4 mm of the paper's edge, where most printers cannot print.|Pages {pages} have content within 4 mm of the paper's edge, where most printers cannot print.",

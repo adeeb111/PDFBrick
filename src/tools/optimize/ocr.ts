@@ -5,6 +5,7 @@ import type { ToolContext } from '../types';
 import { requireDoc } from '../organize/_shared';
 import { parsePages } from '../../app/form';
 import { Stamper } from '../_text';
+import { quality, unsure, better, turned, pieceOf, putBack, SURE, JUNK, type OcrBox, type Pixels } from '../../text/ocr-turn';
 import { stopIfAborted } from '../../core/controller';
 import { scanPage } from '../../core/content';
 import type { Renderer } from '../../engine/pdfium';
@@ -24,13 +25,15 @@ export async function run(ctx: ToolContext) {
   const { progress, Cancelled } = await import('../../app/progress');
   const pg = progress(t('Reading pages…'));
   let found: Words;
-  try { found = await recognise(ctx.renderer, rev.bytes, langOf(v), pages, !!v.skip, (i, k, n) => pg.set(k / n, t('Reading page {page} ({k} of {n})…', { page: i + 1, k: k + 1, n })), 30, pg.signal); }
+  try { found = await recognise(ctx.renderer, rev.bytes, langOf(v), pages, !!v.skip, (i, k, n) => pg.set(k / n, t('Reading page {page} ({k} of {n})…', { page: i + 1, k: k + 1, n })), 30, pg.signal, true); }
   catch (e) { pg.done(); if (e instanceof Cancelled) { ctx.toast(t('Stopped. Nothing was changed.')); return; } throw e; }
   pg.done();
   const n = [...found.values()].reduce((a, w) => a + w.length, 0);
   // no page read at all: each already had text and was skipped (a scan app's own text layer, as Adobe Scan adds)
   if (!found.size && v.skip) { ctx.toast(ctx.unattended ? t('These pages already have text, so none was read again. To read them anyway, add --no-skip.') : t('These pages already have text, so none was read again. To read them anyway, untick "Skip pages that already have any text".')); return; }
-  if (!n) { ctx.toast(t('No text was found on those pages.')); return; }
+  /* (a page no direction reads well is said, never passed off as read) */
+  const badly = poorly(found); if (badly) ctx.toast(badly);
+  if (!n) { if (!badly) ctx.toast(t('No text was found on those pages.')); return; }
   // pages are counted where words were found; the rest are said apart
   const withWords = [...found.values()].filter(w => w.length).length, none = found.size - withWords;
   await ctx.controller.apply(id, { kind: 'ocr', label: tn(withWords, 'OCR on {n} page', 'OCR on {n} pages'), run: (bytes, signal) => addTextLayer(bytes, found, signal) });
@@ -38,7 +41,10 @@ export async function run(ctx: ToolContext) {
   showResult(tn(n, '{count} word found', '{count} words found', { count: n.toLocaleString(currentLang()) }), [{ label: t('With text'), value: withWords, text: tn(withWords, '{n} page', '{n} pages') }, ...(none ? [{ label: t('No text'), value: none, text: tn(none, '{n} page', '{n} pages'), tone: 'ghost' as const }] : [])], t('You can now search and copy them.'));
 }
 
-type Words = Map<number, { s: string; x: number; y: number; w: number; h: number; c?: number }[]>;
+/** The words of each page read; `poor`: the pages that read badly in every direction (only their sure words are kept). */
+export type Words = Map<number, OcrBox[]> & { poor?: number[] };
+/** The pages that read badly, in one line ('' when none did). */
+export const poorly = (w: Words): string => (w.poor?.length ? tn(w.poor.length, 'Page {pages} could not be read well: a sharper scan or another language may help.', 'Pages {pages} could not be read well: a sharper scan or another language may help.', { pages: w.poor.slice(0, 20).map(i => i + 1).join(', ') + (w.poor.length > 20 ? '…' : '') }) : '');
 
 export async function addTextLayer(bytes: Uint8Array, found: Words, signal?: AbortSignal) {
   const doc = await PDFDocument.load(bytes, { updateMetadata: false });
@@ -86,7 +92,9 @@ export function joinCjk(words: OcrWord[]): OcrWord[] {
 }
 
 /** Reads pages with Tesseract (offline). Used by the tool and by Workflow Studio. */
-export async function recognise(renderer: Renderer, bytes: Uint8Array, lang: string, pages: number[] | null, skip: boolean, progress?: (page: number, k: number, n: number) => void, minConf = 30, signal?: AbortSignal): Promise<Words> {
+/* (the words of three models are kept however unsure, or read in two passes: how sure they are says nothing) */
+const UNTOLD = /\b(lao|mya|pan)\b/;
+export async function recognise(renderer: Renderer, bytes: Uint8Array, lang: string, pages: number[] | null, skip: boolean, progress?: (page: number, k: number, n: number) => void, minConf = 30, signal?: AbortSignal, /** a page that reads badly is tried turned, as it may lie on its side */ turn = false): Promise<Words> {
   const base = new URL('./ocr/', location.href).href;
   const { createWorker } = await import('tesseract.js');
   const { startLimited, readLimited } = await import('../../text/ocr-limits');
@@ -100,6 +108,8 @@ export async function recognise(renderer: Renderer, bytes: Uint8Array, lang: str
   const found: Words = new Map();
   /* (asked after every step that takes a while: a Stop pressed while a page is drawn is not lost) */
   const halt = async () => { if (signal?.aborted) { const { Cancelled } = await import('../../app/progress'); throw new Cancelled(); } };
+  /* (the pages of a scan mostly lie the same way: the last one's turn is tried first) */
+  let lay = 1;
   // one canvas for every page
   const c = typeof document !== 'undefined' ? document.createElement('canvas') : (null as unknown as HTMLCanvasElement);
   try {
@@ -122,28 +132,53 @@ export async function recognise(renderer: Renderer, bytes: Uint8Array, lang: str
         progress?.(i, k, list.length);
         // 300 dpi (Punjabi 150: its model reads nothing from big letters), but a very large page (a poster) is read at most 12 megapixels, not hundreds
         const sz = doc.pages[i].size, scale = Math.min((sparse ? 150 : 300) / 72, Math.sqrt(12e6 / Math.max(1, sz.width * sz.height)));
-        {
-          const px = await renderer.pixels(e, doc, i, scale);
+        const pixels = async (at: number): Promise<Pixels> => {
+          const px = await renderer.pixels(e, doc, i, at);
           await halt();
-          c.width = px.width; c.height = px.height;
           // the rendered pixels are used where they are, not copied again
-          const raw = px.data as ArrayBufferView, data = raw instanceof Uint8ClampedArray ? raw : new Uint8ClampedArray(raw.buffer as ArrayBuffer, raw.byteOffset, raw.byteLength);
-          c.getContext('2d')!.putImageData(new ImageData(data as Uint8ClampedArray<ArrayBuffer>, px.width, px.height), 0, 0);
+          const raw = px.data as ArrayBufferView;
+          return { data: raw instanceof Uint8ClampedArray ? raw : new Uint8ClampedArray(raw.buffer as ArrayBuffer, raw.byteOffset, raw.byteLength), width: px.width, height: px.height };
+        };
+        const show = (px: Pixels) => { c.width = px.width; c.height = px.height; c.getContext('2d')!.putImageData(new ImageData(px.data as Uint8ClampedArray<ArrayBuffer>, px.width, px.height), 0, 0); };
+        /** What the canvas says: every word, in points at this scale. */
+        const read = async (at: number): Promise<OcrBox[]> => {
+          // Stop works during a page too: the reader is shut down and the page abandoned
+          let onStop = () => {};
+          const stopped = new Promise<never>((_, rej) => { onStop = () => rej(new Error('stopped')); signal?.addEventListener('abort', onStop, { once: true }); });
+          let r: Awaited<ReturnType<typeof worker.recognize>>;
+          try { r = await (signal ? Promise.race([readLimited(worker, worker.recognize(c, {}, { blocks: true } as never)), stopped]) : readLimited(worker, worker.recognize(c, {}, { blocks: true } as never))); }
+          catch (err) { if (signal?.aborted) { const { Cancelled } = await import('../../app/progress'); throw new Cancelled(); } throw err; }
+          /* the page is done: its Stop listener goes with it */
+          finally { signal?.removeEventListener('abort', onStop); }
+          const out: OcrBox[] = [], blocks = (r.data as unknown as { blocks?: { paragraphs: { lines: { words: OcrWord[] }[] }[] }[] }).blocks ?? [];
+          for (const b of blocks) for (const p of b.paragraphs) for (const l of p.lines) for (const w of joinCjk(l.words))
+            if (w.text.trim()) out.push({ s: tidyOcr(w.text, lang), x: w.bbox.x0 / at, y: w.bbox.y0 / at, w: (w.bbox.x1 - w.bbox.x0) / at, h: (w.bbox.y1 - w.bbox.y0) / at, c: w.confidence });
+          return out;
+        };
+        show(await pixels(scale));
+        let all = await read(scale), q = quality(all);
+        if (turn && !UNTOLD.test(lang) && unsure(q)) {
+          /* the piece with the words, at half the size, in the other three directions; then the whole page in the one that
+             reads clearly better */
+          const small = await pixels(scale / 2), piece = pieceOf(all, small, scale / 2);
+          let best = 0, bestQ = q;
+          for (const d of [lay, ...[1, 3, 2].filter(x => x !== lay)]) {
+            show(turned(small, d, piece));
+            const dq = quality(await read(scale / 2));
+            if (better(dq, { mean: q.mean, good: 0 }) && (!best || dq.mean > bestQ.mean)) { best = d; bestQ = dq; }
+            if (best && bestQ.mean >= 80) break;
+          }
+          if (best) {
+            const page = await pixels(scale);
+            show(turned(page, best));
+            const again = await read(scale), aq = quality(again);
+            if (better(aq, q)) { all = again.map(w => putBack(w, best, page.width / scale, page.height / scale)); q = aq; lay = best; }
+          }
+          if (unsure(q)) { (found.poor ??= []).push(i); if (q.mean < JUNK) all = all.filter(w => (w.c ?? 0) >= SURE); }
         }
-        // Stop works during a page too: the reader is shut down and the page abandoned
-        let onStop = () => {};
-        const stopped = new Promise<never>((_, rej) => { onStop = () => rej(new Error('stopped')); signal?.addEventListener('abort', onStop, { once: true }); });
-        let r: Awaited<ReturnType<typeof worker.recognize>>;
-        try { r = await (signal ? Promise.race([readLimited(worker, worker.recognize(c, {}, { blocks: true } as never)), stopped]) : readLimited(worker, worker.recognize(c, {}, { blocks: true } as never))); }
-        catch (err) { if (signal?.aborted) { const { Cancelled } = await import('../../app/progress'); throw new Cancelled(); } throw err; }
-        /* the page is done: its Stop listener goes with it */
-        finally { signal?.removeEventListener('abort', onStop); }
         // the window gets a moment between pages
         await new Promise(res => setTimeout(res, 0));
-        const words: { s: string; x: number; y: number; w: number; h: number; c?: number }[] = [];
-        const blocks = (r.data as unknown as { blocks?: { paragraphs: { lines: { words: OcrWord[] }[] }[] }[] }).blocks ?? [];
-        for (const b of blocks) for (const p of b.paragraphs) for (const l of p.lines) for (const w of joinCjk(l.words))
-          if (w.text.trim() && w.confidence >= minConf) words.push({ s: tidyOcr(w.text, lang), x: w.bbox.x0 / scale, y: w.bbox.y0 / scale, w: (w.bbox.x1 - w.bbox.x0) / scale, h: (w.bbox.y1 - w.bbox.y0) / scale, c: w.confidence });
+        const words = all.filter(w => (w.c ?? 0) >= minConf);
         if (sparse) {
           await worker.setParameters({ tessedit_pageseg_mode: '11' as never });
           try {

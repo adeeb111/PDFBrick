@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { readChart, shapesOfContent, axisNumber, type Shape, type Word } from '../src/inspect/chart-data';
+import { readChart, withSigns, shapesOfContent, axisNumber, type Shape, type Word } from '../src/inspect/chart-data';
 
 const page = { w: 612, h: 792 };
 const word = (text: string, x: number, y: number, w = 20, h = 8): Word => ({ text, x, y, w, h });
@@ -110,6 +110,20 @@ describe('chart data, review cases (PB-05 to PB-08, PB-13, PB-14)', () => {
     const r = readChart([b(100, 10), b(160, 20), b(220, 30), b(130, 5, '#ed7d31'), b(190, 15, '#ed7d31'), b(250, 25, '#ed7d31'), key(480, '#4472c4'), key(466, '#ed7d31')], [...ax, word('North', 328, 479), word('South', 328, 465)], page);
     expect(r.ok && r.series.map(s => s.name)).toEqual(['North', 'South']);
     expect(values(r)).toEqual([[10, 20, 30], [5, 15, 25]]);
+  });
+  it('bars below zero are negative values, with the names under the chart', () => {
+    /* an axis from -10 to 30, 5 points a unit, its zero at y=150 */
+    const neg = [-10, 0, 10, 20, 30].map(v => word(String(v), 40, 146 + v * 5)), names = ['Jan', 'Feb', 'Mar'].map((n, i) => word(n, 105 + i * 60, 80));
+    const z = (x: number, v: number, color = '#4472c4'): Shape => ({ kind: 'box', color, box: { x, y: 150 + Math.min(0, v) * 5, w: 30, h: Math.abs(v) * 5 } });
+    const one = readChart([z(100, 12), z(160, -8), z(220, 20)], [...neg, ...names], page);
+    expect(one.ok && one.categories).toEqual(['Jan', 'Feb', 'Mar']); expect(values(one)).toEqual([[12, -8, 20]]);
+    /* one series all above, the other not: neither is lost */
+    expect(values(readChart([z(100, 12), z(160, 8), z(220, 20), z(130, 5, '#ed7d31'), z(190, -5, '#ed7d31'), z(250, -10, '#ed7d31')], [...neg, ...names], page))).toEqual([[12, 8, 20], [5, -5, -10]]);
+    /* the common line is not the axis's zero (floating bars): not read as values below it */
+    expect(readChart([z(100, 12), z(160, -8), z(220, 20)], [...neg.map(w => ({ ...w, text: String(Number(w.text) + 50) })), ...names], page).ok).toBe(false);
+  });
+  it('a minus drawn apart from its number belongs to it', () => {
+    expect(withSigns([word('\u2212', 33, 103, 4.6, 0.8), word('5', 38, 100, 5), word('5', 38, 200, 5)]).map(w => w.text)).toEqual(['-5', '5']);
   });
   it('says what it is less sure of', () => {
     const r = readChart([b(100, 10), b(160, 20), b(220, 30)], ax, page);

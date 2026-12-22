@@ -10111,5 +10111,9 @@
   "{n} match could not be marked on the page: mark it by hand in the Redact window.|{n} matches could not be marked on the pages: mark them by hand in the Redact window.": {
     "one": "{n}টি মিল পৃষ্ঠায় চিহ্নিত করা যায়নি: রিড্যাক্ট উইন্ডোতে হাতে চিহ্নিত করুন।",
     "other": "{n}টি মিল পৃষ্ঠাগুলোতে চিহ্নিত করা যায়নি: রিড্যাক্ট উইন্ডোতে হাতে চিহ্নিত করুন।"
+  },
+  "Page {pages} could not be read well: a sharper scan or another language may help.|Pages {pages} could not be read well: a sharper scan or another language may help.": {
+    "one": "পাতা {pages} ভালোভাবে পড়া যায়নি: আরও পরিষ্কার স্ক্যান বা অন্য ভাষা কাজে লাগতে পারে।",
+    "other": "পাতা {pages} ভালোভাবে পড়া যায়নি: আরও পরিষ্কার স্ক্যান বা অন্য ভাষা কাজে লাগতে পারে।"
   }
 }

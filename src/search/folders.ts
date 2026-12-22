@@ -167,7 +167,7 @@ async function ocrUnits(bytes: Uint8Array, stop: () => boolean, status: (s: stri
     const { recognise } = await import('../tools/optimize/ocr');
     const lang = (await import('../tools/optimize/ocr-langs')).ownLangs();
     /* (a one-page scan has no second page to read) */
-    const words = await recognise(indexReader, bytes, lang, [0, 1], false).catch(() => recognise(indexReader, bytes, lang, [0], false));
+    const words = await recognise(indexReader, bytes, lang, [0, 1], false, undefined, 30, undefined, true).catch(() => recognise(indexReader, bytes, lang, [0], false, undefined, 30, undefined, true));
     return [...words].filter(([i]) => i < 2).sort((a, b) => a[0] - b[0]).map(([i, ws]) => ({ where: `Page ${i + 1}`, page: i + 1, text: ws.map(w => w.s).join(' ').slice(0, 20_000) })).filter(u => u.text.trim());
   } catch { return []; }
 }

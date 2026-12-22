@@ -282,7 +282,7 @@ export async function openScanner(given?: Blob[]) {
             btn.textContent = docs.length > 1 ? t('Reading text ({n} of {total})…', { n: n + 1, total: docs.length }) : t('Reading text…');
             const { recognise, addTextLayer } = await import('../tools/optimize/ocr');
             const { renderer } = await import('../app/state');
-            bytes = await addTextLayer(bytes, await recognise(renderer, bytes, (await import('../tools/optimize/ocr-langs')).ownLangs(), null, false));
+            bytes = await addTextLayer(bytes, await recognise(renderer, bytes, (await import('../tools/optimize/ocr-langs')).ownLangs(), null, false, undefined, 30, undefined, true));
           }
           files.push({ name: `Scan ${stamp}${docs.length > 1 ? ` (${n + 1})` : ''}.pdf`, bytes });
         }
