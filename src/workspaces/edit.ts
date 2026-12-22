@@ -312,8 +312,7 @@ export function mountEdit(el: HTMLElement) {
   wirePhoneTop(root, ((d) => d ? shownName(d) : t('Document'))(controller.list().find(d => d.id === docId())), p => {
     if (p === 'undo' || p === 'redo') { run(p); return; }
     const k = p.slice(5);
-    if (k === 'pdf') void import('../app/actions').then(m => m.saveActive());
-    else void import('../office/saveas').then(x => x.saveAs(k as 'pdf'));
+    void import('../office/saveas').then(x => x.saveAs(k as 'pdf'));
   }, () => docMode() ? [['nav', 'contents', t('Headings'), t('Go to a heading in this document'), () => void phoneHeadings()]] : [['slide', 'page', t('New slide'), t('A blank slide after this one'), () => void addSlide('blank')]]); wireStage();
   unsub?.();
   unsub = drawings.on(() => { if (root.isConnected) { renderFrames(); paintArt(); updateRibbon(); sizeDocument(); refresh('chrome', 'status'); } });

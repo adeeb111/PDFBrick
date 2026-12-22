@@ -179,7 +179,13 @@ export async function saveNewWord(id: string): Promise<boolean> {
   if (!isTauri()) {
     const { okToSave } = await import('./losses');
     if (!(await okToSave(id, (await import('./origin')).originOf(id)?.shown ?? controller.get(id).name))) return false;
-    said(await keepFile(`${nameOf(id)}.docx`, await wordBytes(id), 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'), t('Word file saved to your downloads.'));
+    await layOutFirst(id);
+    const version = drawings.version(id), rev = controller.current(id);
+    if (!said(await keepFile(`${nameOf(id)}.docx`, await wordBytes(id), 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'), t('Word file saved to your downloads.'))) return false;
+    /* saved as it was when the bytes were made, so closing the tab does not ask again */
+    drawings.markSaved(id, version);
+    if (controller.current(id).id === rev.id) controller.get(id).savedRevisionId = rev.id;
+    await (await import('../app/actions')).savedElsewhere(id);
     return true;
   }
   return saveChoosing(id, 'docx');

@@ -467,7 +467,7 @@ async function share() {
 function saveSheet() {
   sheet(t('Save'), choice('pdf', I.save, t('Download the PDF'), t('To this phone\'s Downloads')) + choice('share', I.share, t('Share'), t('Mail, messages, Files, Drive')), (s, close) => s.addEventListener('click', async e => {
     const k = (e.target as Element).closest<HTMLElement>('[data-k]')?.dataset.k; if (!k) return; close();
-    if (k === 'pdf') await (await import('../app/actions')).saveActive(); else await share();
+    if (k === 'pdf') await (await import('../app/actions')).saveActive(true); else await share();
   }));
 }
 
