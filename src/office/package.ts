@@ -1642,7 +1642,12 @@ export function mergePptx(original: Uint8Array, fresh: Uint8Array, pages: { slid
     // speaker notes: the original's notes part with its words as they are now, or the new file's when it had none
     const fNotes = fRels.find(r => ofType(r, 'notesSlide')), oNotes = finalRels.find(r => ofType(r, 'notesSlide'));
     /* (the notes are the body's text; some programs leave its type out, some write two bodies) */
-    const bodies = (x: string) => [...x.matchAll(/<((?:[\w-]+:)?)sp\b[\s\S]*?<\/\1sp>/g)].map(m => m[0]).filter(sp => { const ph = /<(?:[\w-]+:)?ph\b[^>]*>/.exec(sp)?.[0]; return !!ph && (attr(ph, 'type') ?? 'body') === 'body' && /<(?:[\w-]+:)?txBody\b/.test(sp); });
+    /* (with no body, the plain text boxes are the notes: LibreOffice can write them so; pptx-io.ts reads them alike) */
+    const bodies = (x: string) => {
+      const all = [...x.matchAll(/<((?:[\w-]+:)?)sp\b[\s\S]*?<\/\1sp>/g)].map(m => m[0]).filter(sp => /<(?:[\w-]+:)?txBody\b/.test(sp)), ph = (sp: string) => /<(?:[\w-]+:)?ph\b[^>]*>/.exec(sp)?.[0];
+      const placed = all.filter(sp => { const p = ph(sp); return !!p && (attr(p, 'type') ?? 'body') === 'body'; });
+      return placed.length ? placed : all.filter(sp => !ph(sp));
+    };
     const TX = /(<((?:[\w-]+:)?)txBody\b[^>]*>)([\s\S]*?)(<\/\2txBody>)/, P = /<((?:[\w-]+:)?)p\b(?:[^>]*\/>|[^>]*>[\s\S]*?<\/\1p>)/g;
     const list = (x: string) => bodies(x).flatMap(sp => TX.exec(sp)?.[3].match(P) ?? []);
     const said = (p: string) => [...p.matchAll(/<(?:[\w-]+:)?t>([^<]*)<\/(?:[\w-]+:)?t>/g)].map(m => unesc(m[1])).join('');
@@ -1665,6 +1670,8 @@ export function mergePptx(original: Uint8Array, fresh: Uint8Array, pages: { slid
           const keep = (/^\s*<(?:[\w-]+:)?bodyPr\b[^>]*?(?:\/>|>[\s\S]*?<\/(?:[\w-]+:)?bodyPr>)/.exec(inner)?.[0] ?? '<a:bodyPr/>') + (/<(?:[\w-]+:)?lstStyle\b[^>]*?(?:\/>|>[\s\S]*?<\/(?:[\w-]+:)?lstStyle>)/.exec(inner)?.[0] ?? '');
           return `${open}${keep}${k ? '<a:p/>' : fresh}${close}`;
         })); });
+        /* a notes page with nowhere for the words gets the new file's place for them, or they were lost without a word */
+        if (!bodies(nx).length && bodies(fnx).length) sx = nx.replace(/<\/(?:[\w-]+:)?spTree>/, m => `${bodies(fnx)[0].replace(/^<p:sp\b/, '<p:sp xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"').replace(/(<p:cNvPr id=")\d+"/, `$1${Math.max(1, ...[...nx.matchAll(/cNvPr\b[^>]*\sid="(\d{1,9})"/g)].map(q => Number(q[1]))) + 1}"`)}${m}`);
         set(out, np, sx);
       }
     } else if (fNotes && needMaster()) {

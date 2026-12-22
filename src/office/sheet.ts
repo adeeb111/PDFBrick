@@ -8,7 +8,7 @@ import { PDFDocument, rgb, pushGraphicsState, popGraphicsState, rectangle, clip,
 import { esc, toast, replaceMenu } from '../app/dom';
 import { state, unsavedElsewhere, studioUnsaved } from '../app/state';
 import { Calc, show, FILL, typedCommas, typedHere, chartText, chartNum, addr, colName, colIndex, sheetRef, formulaSteps, Err, literal, parseRef, type Val } from './formula';
-import { newSheet, tableSheet, sheetName, key, unkey, isLive, lineMoves, type LineMove, type FilterCond, used, parseDelimited, shiftRefs, shiftFormula, moveRefs, renameSheet, sheetNameProblem, toDelimited, readXlsx, writeNotes, writeXlsx, bookToJson, bookFromJson, readNotes, MAX_SHEETS, type Sheet, type Style, type Edge } from './sheet-io';
+import { newSheet, tableSheet, sheetName, key, unkey, isLive, lineMoves, type LineMove, type FilterCond, used, parseDelimited, shiftRefs, shiftFormula, moveRefs, renameSheet, sheetNameProblem, toDelimited, readXlsx, writeNotes, bookToJson, bookFromJson, readNotes, MAX_SHEETS, type Sheet, type Style, type Edge } from './sheet-io';
 import { currentProject, keepWorkbook, noteShift, forgetShifts, type Workbook } from '../project/project';
 import { Stamper } from '../tools/_text';
 import { missingSentence } from '../text/line';
@@ -20,7 +20,8 @@ import { asWritten, plainText } from './sheet-csv';
 import { friendly } from '../formats/open';
 import { sheetLosses, okToSaveSheet, officeLosses, UNCHECKED } from './losses';
 import type { Origin } from './origin';
-import { mergeXlsx, moveRef } from './package';
+import { moveRef } from './package';
+import { workbookFile } from './write-file';
 import { validAt, allowed, choices, type Valid } from './sheet-valid';
 import { pivotGrid, placeFor, fitsExcel, type Pivot, type PivotFn } from './sheet-pivot';
 import { bookCalc, shownText as shownIn, xlShow } from './book-calc';
@@ -1958,10 +1959,7 @@ export function openSheet(file?: { name: string; bytes: Uint8Array }, wb?: Workb
   /* a workbook opened from an .xlsx is laid back into that file: cells not changed keep their exact XML, and what
      PDFBrick does not edit (charts, pivot tables, comments, macros…) comes back as it was */
   const pkg = opts.repack && file ? file.bytes : undefined;
-  /* a table's headings are its columns' names in Excel: each heading cell gets its column's name (made one of its own,
-     a formula's place taken by the name), as Excel does when it saves */
-  const syncHeads = () => { for (const sh of book) for (const tb of sh.tables ?? []) { if (tb.noHeader) continue; const b = tBox(tb.ref); if (!b) continue; tCols(tb, (r, c) => sh.cells.get(key(r, c)) ?? '').forEach((n, k) => { const kk = key(b.r1, b.c1 + k); if (sh.cells.get(kk) !== n) sh.cells.set(kk, n); }); } };
-  const xlsxBytes = () => { syncHeads(); const fresh = writeXlsx(book, name, (s, r, c) => calc.value(s.name, r, c), (s, r, c) => { const sp = calc.spillAt(s.name, r, c); return sp ? { rows: sp.rows, cols: sp.cols, ...(sp.blocked ? { blocked: true } : {}) } : undefined; }); return pkg ? mergeXlsx(pkg, fresh, book) : fresh; };
+  const xlsxBytes = () => workbookFile(book, calc, name, pkg);
 
   /* the bytes last saved (or the file as opened): Ctrl+S with nothing changed since writes them again at once, instead
      of working out a large workbook again (seconds for 30,000 rows) */

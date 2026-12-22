@@ -1,0 +1,42 @@
+// pdfbrick office read|change|check FILE (and the AI door's read_office, change_office, check_office: mcp.rs): the page
+// side. The work is in office/changes.ts; a change goes into a new file, "NAME (changed).docx".
+import type { CliJob } from './cli';
+
+type File = { name: string; bytes: Uint8Array };
+interface Io { file(): Promise<File>; /** the list of changes given as a file */ list(): Promise<Uint8Array | null>; write(f: File): Promise<string>; say(s: string): void; warn(s: string): void }
+const TAKES: Record<string, string[]> = { read: ['sheet', 'range', 'from', 'json'], change: ['changes', 'track', 'dry-run', 'json'], check: ['json'] };
+
+/** Runs it; false when it could not be done, or (check) when something was found. */
+export async function runOffice(job: CliJob, io: Io): Promise<boolean> {
+  const set = new Map<string, string>(), takes = TAKES[job.tool];
+  for (let i = 0; i < job.flags.length; i++) {
+    const m = /^--([a-z-]+)(?:=([\s\S]*))?$/.exec(job.flags[i]);
+    if (!m || !takes.includes(m[1])) throw new Error(`${job.flags[i]}: pdfbrick office ${job.tool} takes ${takes.map(k => `--${k}`).join(', ')}`);
+    set.set(m[1], m[2] ?? (['json', 'dry-run', 'track'].includes(m[1]) ? 'true' : job.flags[++i] ?? ''));
+  }
+  const json = set.has('json'), O = await import('../office/changes'), f = await io.file(), why = (e: unknown) => (e instanceof Error ? e.message : String(e));
+  if (job.tool === 'read') {
+    const from = set.get('from'); if (from !== undefined && !/^[1-9]\d{0,6}$/.test(from)) throw new Error('--from takes a whole number');
+    try { const r = await O.readOffice(f, { sheet: set.get('sheet'), range: set.get('range'), from: from ? Number(from) : undefined }); io.say(json ? JSON.stringify(r) : JSON.stringify(r, null, 1)); return true; }
+    catch (e) { io.warn(`${f.name}: ${why(e)}`); return false; }
+  }
+  if (job.tool === 'check') {
+    let l; try { l = await O.checkOffice(f); } catch (e) { io.warn(`${f.name}: ${why(e)}`); return false; }
+    if (json) io.say(JSON.stringify({ file: f.name, problems: l })); else if (l.length) for (const p of l) io.say(`${p.where}: ${p.problem}`); else io.say(`${f.name}: nothing found`);
+    /* (for an AI app what was found is the answer, not a failure) */
+    return !l.length || !!job.forAi;
+  }
+  const given = set.get('changes') ?? await io.list().then(b => (b ? new TextDecoder().decode(b).replace(/^\ufeff/, '') : undefined)); if (!given) throw new Error('give the changes: --changes JSON, or --with FILE.json');
+  const trial = set.has('dry-run'), messages: string[] = [], warnings: string[] = [], wrote: string[] = []; let changes: unknown[] = [], problems: unknown[] = [], ok = false;
+  try {
+    const r = await O.changeOffice(f, given, { track: set.get('track') === 'true', trial }); changes = r.done; problems = r.problems; warnings.push(...r.warnings);
+    for (const d of r.done) messages.push(`${d.change}. ${d.do}, ${d.where}${d.before !== undefined && d.after !== undefined ? `: ${d.before || '(empty)'} -> ${d.after || '(empty)'}` : d.after !== undefined ? `: ${d.after}` : ''}`);
+    for (const p of r.problems) warnings.push(`${p.where}: ${p.problem}`);
+    if (trial) messages.push('A trial: no file was written.');
+    if (r.bytes) wrote.push(await io.write({ name: f.name.replace(/(\.[^.]+)$/, ' (changed)$1'), bytes: r.bytes }));
+    ok = true;
+  } catch (e) { warnings.push(why(e)); messages.length = 0; }
+  if (json) io.say(JSON.stringify({ file: f.name, ok, changed: !!wrote.length, ...(trial ? { trial } : {}), wrote, changes, problems, messages, warnings }));
+  else { messages.forEach(io.say); wrote.forEach(w => io.say(`wrote ${w}`)); warnings.forEach(io.warn); }
+  return ok;
+}

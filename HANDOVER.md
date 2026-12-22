@@ -1,6 +1,24 @@
 # Handover: what is true now
 
 Last rewritten 22 December 2026. The only handover. Rewrite it at the end of your session.
+## 1.4 (this branch, `dev-1.4`, for 2027)
+
+**1.3.0 goes out first, from `dev-1.3`.** A fix made there is merged in here. Everything below "In one minute" is about 1.3. His decisions of
+22 December: all five stages in one release, in this order, our own code only (nothing taken from another product's source).
+
+| Stage | State |
+| --- | --- |
+| 1. AI apps change real Office files | reading, changing, checking: done. Left: pictures of the pages in an answer; a skill file for AI apps, installed from Settings |
+| 2. Every AI change can be reviewed | Word's changes from AI apps are marked already. Left: review in Write, Sheets and Slides; back to before an AI turn; words hidden from AI everywhere |
+| 3. Decks, sheets and web pages from a sentence | not started |
+| 4. Sequence diagrams, mind map of a document, Visio export | not started |
+| 5. .doc, .xls, .ppt as editable copies; Word file of two versions' differences; links between notes | not started |
+
+Stage 1: `office/changes.ts` (what can be changed, all or nothing, read again after), `office/write-file.ts` (the one writer, windows included),
+`app/cli-office.ts` (`pdfbrick office`), `mcp.rs` (`read_office`, `change_office`, `check_office`: 12 tools now). Tests:
+`tests/office-changes.test.ts`. Seen on Linux with the real program; **not checked on Windows, nor in Microsoft Office.** Website, README and
+the agents page still say 9 tools: they change with the release. Commits so far say [skip ci], so no Windows build was made.
+
 ## In one minute
 
 - Branch `dev-1.3`: **1.3.0 is the next release. 1.2.1 is skipped** (his decision, 22 December); all of it is in here. Live release: **1.2.0**
@@ -39,16 +57,7 @@ If the PC round finds a fault: fix it on `dev-1.3`, wait for the build, run the 
 red until 1.3.0 is published. Still open and small: one page on a real printer, measured with a ruler (the PC has no printer).
 **Branches that can go** (a session may not delete them): `wip/1.2.1`, `wip/1.3`, `check/windows-1.2.1`, `check/windows-1.3` (after the release).
 
-## New in 1.3 beside the work for 1.2.1
-
-- **AI door:** 9 tools, answers as data, reading by page, `search_files`, `fill_form`, `redact`, `run_workflow` (asks him first in a window of its
-  own, `cli.rs` `flow_ask`). Tests: `tests/agent-door-13.test.ts`, `mcp.rs`.
-- **Else:** one list of choices for a tool and its brick (`tools/choices.ts`), one reading of a PDF when it opens (`core/reading.ts`), "1.234 €" is
-  a thousand in databases and charts, turned scans in OCR, bars below zero, fee finds fees (every PC's word list is made again once), the sender's
-  name ends where the address starts.
-- **Known:** `redact` leaves a typeface's own name and refuses words split over lines, rather than marking them. A dense turned page takes 24 to
-  30 s in OCR, white words straight on a busy photo are read in part. Not over MCP: Your files (`search_files` finds words in a folder and keeps no copy).
-- The dialog of `run_workflow` was seen on Windows: it comes to the front, Enter and Escape are no.
+What is new in 1.3 and its known limits: `HANDOVER.md` on `dev-1.3`.
 
 ## Decided, don't ask again
 

@@ -8,8 +8,8 @@ import { TOOLS, toolById, findTools } from '../tools/registry';
 
 export interface CliJob {
   /** 'run' a tool, list the 'tools', show a tool's settings ('help'), 'check' files against conditions,
-   *  or 'read' their words (cli-read.ts) */
-  mode: 'run' | 'tools' | 'help' | 'check' | 'read' | 'flow' | 'bricks';
+   *  'read' their words (cli-read.ts), or read, change or check an 'office' file (cli-office.ts) */
+  mode: 'run' | 'tools' | 'help' | 'check' | 'read' | 'office' | 'flow' | 'bricks';
   /** the tool's id as typed; for 'tools', the words that pick some of them */
   tool: string;
   /** the tool's own flags as typed (--level high, --yes…) */
@@ -141,6 +141,9 @@ export async function runCli(job: CliJob) {
         } catch (e) { fail(); if (json) await tell(JSON.stringify({ index: i, file: job.inputs[i], error: text(e) })); else warn(`${job.inputs[i]}: ${text(e)}`); }
       }
       if (left) { if (json) say(JSON.stringify({ left })); else warn(`${left} files were not looked at: the time was up`); fail(); }
+    } else if (job.mode === 'office') {
+      const { runOffice } = await import('./cli-office');
+      if (!(await runOffice(job, { file: () => read('in', 0, job.inputs[0]), list: async () => (job.withs.length ? (await read('with', 0, job.withs[0])).bytes : null), write: f => write(f, 0), say, warn }))) fail();
     } else if (job.mode === 'flow') {
       // the flow file is the first --with file; the inputs run through it together, as in Workflow Studio
       const json = job.flags.includes('--json'), stray = job.flags.filter(f => f !== '--json');

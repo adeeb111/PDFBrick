@@ -22,6 +22,7 @@ pub const USAGE: &str = "PDFBrick on the command line
   pdfbrick run TOOL --help                lists a tool's settings
   pdfbrick check FILE.pdf [conditions]    checks a document (pdfbrick check --help)
   pdfbrick read FILE.pdf [--pages 3-9]    prints its text; --find TEXT says where it is (pdfbrick read --help)
+  pdfbrick office read|change|check FILE  a Word, Excel or PowerPoint file (pdfbrick office --help)
   pdfbrick flow FILE.flow.json FILE.pdf   runs a workflow exported from Workflow Studio
   pdfbrick run FLOW.brickflow FOLDER      runs a flow on every file in a folder (results in FOLDER\\Results,
                                           originals into Done or Review); --dry-run says what it would do,
@@ -68,6 +69,30 @@ Checks what a document must be before it goes out. Each condition passes or fail
 
 Example
   pdfbrick check invoice.pdf --pages 1 --contains \"Invoice\" --fonts-embedded --no-metadata
+";
+
+pub const OFFICE_USAGE: &str = "pdfbrick office read|change|check FILE
+
+Reads, changes and checks a .docx, .xlsx or .pptx file. No Office is needed. What was not changed stays as Office wrote it.
+
+  office read FILE [--sheet NAME] [--range A1:D20] [--from N]   what it says, as JSON, with the numbers a change names
+  office change FILE --changes JSON [-o OUT]                    makes a list of changes, all of them or none, in a new file
+  office change FILE --with CHANGES.json [-o OUT]               the same, the list in a file
+  office check FILE                                             what a reader would trip over
+
+  --track       Word: marks each change, to accept or reject one by one in Word or PDFBrick
+  --dry-run     only says what would change
+
+Changes (numbers are those office read gave; earlier changes in the list do not move them)
+  Word        replace_text find with | set_text block [item | row column] text | delete block
+              insert after kind [text | items | rows]   kind: paragraph, heading 1 to 3, bullets, numbers, table, quote
+  Excel       set [sheet] cell value | set_range [sheet] cell rows | clear [sheet] range | add_sheet name
+              format [sheet] range [bold italic color fill align number wrap]
+  PowerPoint  replace_text find with | set_text slide item text | place slide item [x y w h] | delete_item slide item
+              set_notes slide text | add_slide after title [lines notes] | delete_slide slide
+
+Example
+  pdfbrick office change offer.docx --track --changes [{\"do\":\"replace_text\",\"find\":\"2025\",\"with\":\"2026\"}]
 ";
 
 /// `within`: the folders the input and --with files must be in when they are opened (resolved); none: anywhere.
@@ -174,6 +199,20 @@ pub fn parse(args: &[String]) -> Parsed {
         }
         "check" if args.iter().skip(2).any(|a| a == "--help") => Parsed::Usage(CHECK_USAGE.into(), 0),
         "read" if args.iter().skip(2).any(|a| a == "--help") => Parsed::Usage(READ_USAGE.into(), 0),
+        // pdfbrick office read|change|check FILE: the action goes to the page as the tool, its settings as flags
+        "office" => {
+            let act = args.get(2).map(String::as_str).unwrap_or("");
+            if args.iter().skip(2).any(|a| a == "--help") { return Parsed::Usage(OFFICE_USAGE.into(), 0); }
+            if !matches!(act, "read" | "change" | "check") { return Parsed::Usage(OFFICE_USAGE.into(), 2); }
+            let mut rest = vec![args[0].clone(), "run".into(), act.into()];
+            rest.extend(args[3..].iter().map(|a| if a == "--track" { "--track=true".into() } else { a.clone() }));
+            match parse(&rest) {
+                Parsed::Run(j) if j.inputs.len() != 1 => Parsed::Usage(format!("name one file: pdfbrick office {act} FILE"), 2),
+                Parsed::Run(j) if act != "change" && (j.out.is_some() || !j.withs.is_empty()) => Parsed::Usage(format!("pdfbrick office {act} only reads the file: it takes no -o or --with"), 2),
+                Parsed::Run(mut j) => { j.mode = "office"; Parsed::Run(j) }
+                other => other,
+            }
+        }
         // pdfbrick flow FILE.flow.json IN.pdf … [-o OUT]: the flow file goes to the page as the first --with file
         "flow" => {
             const FLOW_USAGE: &str = "pdfbrick flow FILE.flow.json FILE.pdf [FILE.pdf …] [-o OUT] (Workflow Studio's Export as script makes the flow file)";
