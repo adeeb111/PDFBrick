@@ -270,7 +270,8 @@ export class DocumentController {
       if (pairs) {
         let timer: ReturnType<typeof setTimeout> | undefined;
         const enough = new AbortController();
-        stop?.addEventListener('abort', () => enough.abort(), { once: true });
+        /* (cancelled: the change is not kept, so nothing is said of its pages) */
+        stop?.addEventListener('abort', () => enough.abort('cancelled'), { once: true });
         const why = await Promise.race([this.changeCheck!(base.bytes, out, pairs.count, pairs.pairs, enough.signal), new Promise<null>(r => { stop?.addEventListener('abort', () => r(null), { once: true }); timer = setTimeout(() => { enough.abort(); r(null); }, Math.min(60_000, this.limits.operationTimeoutMs)); })]).finally(() => clearTimeout(timer));
         if (why) throw new OperationError(t('{label}: checked before keeping it, and left as it was ({why}).', { label: op.label, why }));
       }
