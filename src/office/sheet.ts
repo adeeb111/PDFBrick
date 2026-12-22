@@ -70,7 +70,7 @@ if (typeof document !== 'undefined' && typeof MutationObserver !== 'undefined') 
 function switchMenu(from: HTMLElement) {
   const m = document.createElement('div'); m.className = 'menu newmenu';
   const a = from.getBoundingClientRect();
-  Object.assign(m.style, pageRtl() ? { position: 'fixed', right: `${innerWidth - a.right}px`, top: `${a.bottom + 4}px` } : { position: 'fixed', left: `${a.left}px`, top: `${a.bottom + 4}px` });
+  Object.assign(m.style, pageRtl() ? { position: 'fixed', left: 'auto', right: `${innerWidth - a.right}px`, top: `${a.bottom + 4}px` } : { position: 'fixed', left: `${a.left}px`, top: `${a.bottom + 4}px` });
   const all = shownSheets(), top = all[all.length - 1];
   const nameOf = (w: HTMLElement) => w.querySelector<HTMLInputElement>('.sname')?.value || t('Spreadsheet');
   m.setAttribute('role', 'menu');
@@ -1913,7 +1913,7 @@ export function openSheet(file?: { name: string; bytes: Uint8Array }, wb?: Workb
     const m = document.createElement('div'); m.className = 'menu newmenu usedin';
     const a = el.querySelector('[data-c="usedin"]')!.getBoundingClientRect();
     /* the menu opens from the button's start edge (its right edge in Arabic) */
-    Object.assign(m.style, pageRtl() ? { position: 'fixed', right: `${innerWidth - a.right}px`, top: `${a.bottom + 4}px` } : { position: 'fixed', left: `${a.left}px`, top: `${a.bottom + 4}px` });
+    Object.assign(m.style, pageRtl() ? { position: 'fixed', left: 'auto', right: `${innerWidth - a.right}px`, top: `${a.bottom + 4}px` } : { position: 'fixed', left: `${a.left}px`, top: `${a.bottom + 4}px` });
     const { usesOf } = await import('../project/project');
     const uses = inProject() ? usesOf(wbId) : [];
     m.innerHTML = !inProject() ? `<p class="hint usedin-note">${esc(t('Not in a project yet. Keep it in one (Save as ▸ Keep in project), then use Live or Chart ▸ Brick to put its values on pages.'))}</p>`
@@ -2038,7 +2038,7 @@ export function openSheet(file?: { name: string; bytes: Uint8Array }, wb?: Workb
       const m = document.createElement('div'); m.className = 'menu newmenu';
       const a = el.querySelector('[data-c="saveas"]')!.getBoundingClientRect();
       /* the menu opens from the button's end edge (its left edge in Arabic) */
-      Object.assign(m.style, pageRtl() ? { position: 'fixed', left: `${a.left}px`, top: `${a.bottom + 4}px` } : { position: 'fixed', right: `${innerWidth - a.right}px`, top: `${a.bottom + 4}px` });
+      Object.assign(m.style, pageRtl() ? { position: 'fixed', left: `${a.left}px`, top: `${a.bottom + 4}px` } : { position: 'fixed', left: 'auto', right: `${innerWidth - a.right}px`, top: `${a.bottom + 4}px` });
       m.innerHTML = `<button data-k="xlsx"><b>Excel</b><span>${esc(t('.xlsx with formulas'))}</span></button><button data-k="csv"><b>CSV</b><span>${esc(t('this sheet\'s values'))}</span></button><button data-k="pdf"><b>PDF</b><span>${esc(t('all sheets, ready to print or share'))}</span></button><button data-k="open"><b>${esc(t('PDF, opened in PDFBrick'))}</b><span>${esc(t('to sign, stamp or merge it'))}</span></button><button data-k="project"><b>${esc(t('Keep in project'))}</b><span>${esc(currentProject() ? t('in {project}; live values and charts update', { project: currentProject()!.name }) : t('starts a project; live values and charts can then update'))}</span></button>`;
       document.body.append(m);
       let chosen = false;
