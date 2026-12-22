@@ -36,12 +36,14 @@ export function bookCalc(book: () => Sheet[]): Calc {
 }
 
 /* Excel's own number format, kept from the file while the cell's format was not changed here: a number shown as
-   Excel shows it (#,##0 with no decimals, 0.0, 0% whole, accounting brackets). Dates and times keep the app's way. */
-const BUILTIN: Record<number, string> = { 1: '0', 2: '0.00', 3: '#,##0', 4: '#,##0.00', 9: '0%', 10: '0.00%', 11: '0.00E+00', 37: '#,##0 ;(#,##0)', 38: '#,##0 ;(#,##0)', 39: '#,##0.00;(#,##0.00)', 40: '#,##0.00;(#,##0.00)', 48: '##0.0E+0' };
+   Excel shows it (#,##0 with no decimals, 0.0, 0% whole, accounting brackets). Dates and times of day keep the app's way. */
+const BUILTIN: Record<number, string> = { 1: '0', 2: '0.00', 3: '#,##0', 4: '#,##0.00', 9: '0%', 10: '0.00%', 11: '0.00E+00', 37: '#,##0 ;(#,##0)', 38: '#,##0 ;(#,##0)', 39: '#,##0.00;(#,##0.00)', 40: '#,##0.00;(#,##0.00)', 46: '[h]:mm:ss', 48: '##0.0E+0' };
 export function xlShow(v: Val, st: Style | undefined, fill = false): string | undefined {
-  if (typeof v !== 'number' || !st?.xl || st.xl.fmt !== st.fmt || st.fmt === 'date' || st.fmt === 'time') return undefined;
+  if (typeof v !== 'number' || !st?.xl || st.xl.fmt !== st.fmt || st.fmt === 'date') return undefined;
   const b = /^builtin:(\d+)$/.exec(st.xl.code), code = b ? BUILTIN[Number(b[1])] : st.xl.code;
-  if (!code || /\[\$/.test(code) || /[dmyhs]/i.test(code.replace(/"[^"]*"|\[[^\]]*\]/g, '')) || /\?\/\?|#\/#/.test(code)) return undefined;
+  /* hours counted on past a day, a timesheet's total: [h]:mm shows 26:30, where the time of day would be 2:30 */
+  if (st.fmt === 'time') return v >= 0 && code && /\[(h+|m+|s+)\]/i.test(code.replace(/"[^"]*"|\\./g, '')) ? formatText(v, code) : undefined;
+  if (!code || /\[\$/.test(code) || /[dmyhs]/i.test(code.replace(/"[^"]*"|\\.|\[[^\]]*\]/g, '')) || /\?\/\?|#\/#/.test(code)) return undefined;
   try { return formatText(v, code, fill); } catch { return undefined; }
 }
 
@@ -74,7 +76,8 @@ export function gridsOf(book: Sheet[], max = { rows: 20_000, cols: 200 }): { row
       if (raw === undefined) return spills.has(k) ? show(calc.value(sh.name, r, c), calc.fmtAt(sh.name, r, c, sh.styles.get(k)?.fmt)) : '';
       const fmt = sh.styles.get(k)?.fmt;
       if (!raw.startsWith('=') && (!fmt || fmt === 'general' || fmt === 'text' || fmt === 'number')) return raw.replace(/^'/, '');
-      return show(calc.value(sh.name, r, c), cellFmt(raw, fmt));
+      const v = calc.value(sh.name, r, c);
+      return (fmt === 'time' ? xlShow(v, sh.styles.get(k)) : undefined) ?? show(v, cellFmt(raw, fmt));
     };
     return { name: sh.name, rows: Array.from({ length: rows }, (_, r) => Array.from({ length: cols }, (_x, c) => cell(r, c))), ...(u.rows > rows || u.cols > cols ? { all: u } : {}) };
   });
