@@ -39,7 +39,7 @@ const ROW_H = 24, HEAD_W = 46, DEF_W = 96;
 // the grid is at least 1000 rows by 52 columns, and grows past the data so every cell can be seen and edited
 let ROWS = 1000, COLS = 52;
 /** The last copy made inside Sheets: its cells as typed, for pasting formulas as formulas. */
-let sheetClip: { text: string; raw: string[][]; r: number; c: number; /** copied cells formatted as Text whose text starts with = (they stay text) */ asText?: boolean[][]; /** where cut cells came from: pasting them moves them */ cut?: { sheet: string; r1: number; c1: number; r2: number; c2: number } } | null = null;
+let sheetClip: { text: string; raw: string[][]; r: number; c: number; /** copied cells formatted as Text whose text starts with = (they stay text) */ asText?: boolean[][]; /** the cells' formats, which go with them */ looks: (Style | undefined)[][]; /** where cut cells came from: pasting them moves them */ cut?: { sheet: string; r1: number; c1: number; r2: number; c2: number } } | null = null;
 /** The open sheet windows, each with whether it has changes not saved or kept: closing PDFBrick asks about them. */
 const openWindows = new Set<{ el: HTMLElement; name: () => string; dirty: () => boolean; book: () => { sheets: Sheet[]; at: number } }>();
 /* the window title's unsaved dot asks by window, not by name (two sheets can share a name) */
@@ -734,12 +734,15 @@ export function openSheet(file?: { name: string; bytes: Uint8Array }, wb?: Workb
     // inside PDFBrick the cells themselves are kept too, so a pasted formula stays a formula and its references move
     const raw: string[][] = []; for (let r = g.r1; r <= g.r2; r++) { const row: string[] = []; for (let c = g.c1; c <= g.c2; c++) row.push(sheet().cells.get(key(r, c)) ?? (calc.spilled(sheet().name, r, c) ? spilledCopy(r, c, g) ?? rows[r - g.r1][c - g.c1] : '')); raw.push(row); }
     const asText = raw.map((row, i) => row.map((v, j) => v.startsWith('=') && !isLive(sheet(), key(g.r1 + i, g.c1 + j), v)));
-    sheetClip = { text, raw, r: g.r1, c: g.c1, asText }; });
+    const looks = raw.map((row, i) => row.map((_v, j) => sheet().styles.get(key(g.r1 + i, g.c1 + j))));
+    sheetClip = { text, raw, r: g.r1, c: g.c1, asText, looks }; });
   grid.addEventListener('cut', e => {
     if (editing) return; grid.dispatchEvent(new ClipboardEvent('copy', { clipboardData: e.clipboardData })); e.preventDefault();
     const g = workRange(); if (sheetClip) sheetClip.cut = { sheet: sheet().name, ...g };
-    commit(); forRange((r, c) => setCell(r, c, '')); draw();
+    commit(); forRange((r, c) => { setCell(r, c, ''); sheet().styles.delete(key(r, c)); }); draw();
   });
+  /* a copied cell's format comes with it, as in Excel: a code kept as text stays text, a price stays a price */
+  const look = (k: NonNullable<typeof sheetClip>, i: number, j: number) => { const st = k.looks[i]?.[j], at = key(sel.r + i, sel.c + j); if (st) sheet().styles.set(at, { ...st }); else sheet().styles.delete(at); };
   grid.addEventListener('paste', e => {
     if (editing) return; e.preventDefault();
     const text = e.clipboardData?.getData('text/plain') ?? ''; if (!text) return;
@@ -758,10 +761,10 @@ export function openSheet(file?: { name: string; bytes: Uint8Array }, wb?: Workb
           if (o.names) for (const [n, v] of Object.entries(o.names)) o.names[n] = moveRefs(`=${v}`, o.name, mv).slice(1);
         }
       }
-      k.raw.forEach((row, i) => row.forEach((v, j) => { const txt = k.asText?.[i]?.[j]; setCell(sel.r + i, sel.c + j, v.startsWith('=') && !txt && book.some(o => o.name === from.sheet) ? moveRefs(v, from.sheet, { ...mv, self: true }) : v); if (txt) keepText(sel.r + i, sel.c + j); }));
+      k.raw.forEach((row, i) => row.forEach((v, j) => { const txt = k.asText?.[i]?.[j]; look(k, i, j); setCell(sel.r + i, sel.c + j, v.startsWith('=') && !txt && book.some(o => o.name === from.sheet) ? moveRefs(v, from.sheet, { ...mv, self: true }) : v); if (txt) keepText(sel.r + i, sel.c + j); }));
       draw(); return;
     }
-    if (sheetClip && sheetClip.text === text) { const k = sheetClip; k.raw.forEach((row, i) => row.forEach((v, j) => { const txt = k.asText?.[i]?.[j]; setCell(sel.r + i, sel.c + j, v.startsWith('=') && !txt ? shiftFormula(v, sel.r - k.r, sel.c - k.c) : v); if (txt) keepText(sel.r + i, sel.c + j); })); draw(); return; }
+    if (sheetClip && sheetClip.text === text) { const k = sheetClip; k.raw.forEach((row, i) => row.forEach((v, j) => { const txt = k.asText?.[i]?.[j]; look(k, i, j); setCell(sel.r + i, sel.c + j, v.startsWith('=') && !txt ? shiftFormula(v, sel.r - k.r, sel.c - k.c) : v); if (txt) keepText(sel.r + i, sel.c + j); })); draw(); return; }
     parseDelimited(text.replace(/\n$/, ''), '\t', undefined, Infinity, true).forEach((row, i) => row.forEach((v, j) => setCell(sel.r + i, sel.c + j, v.startsWith('=') ? typedHere(v) : v))); draw();
   });
   finput.addEventListener('input', () => { finput.dir = entryDir(finput.value); });

@@ -35,9 +35,9 @@ export async function dashboardFromBook(got: { name: string; book: import('./she
   const calc = bookCalc(() => got.book);
   // the first 20,000 rows and 200 columns are read; the page says so when the sheet is bigger
   const MAX_R = 20000, MAX_C = 200, rows = Math.min(u.rows, MAX_R), cols = Math.min(u.cols, MAX_C);
-  const grid: string[][] = [];
-  for (let r = 0; r < rows; r++) { const row: string[] = []; for (let c = 0; c < cols; c++) row.push(sheet.cells.has(key(r, c)) || calc.spilled(sheet.name, r, c) ? show(calc.value(sheet.name, r, c), calc.fmtAt(sheet.name, r, c)) : ''); grid.push(row); }
-  const d = analyse(grid);
+  const grid: string[][] = [], num: (number | undefined)[][] = [];
+  for (let r = 0; r < rows; r++) { const row: string[] = [], own: (number | undefined)[] = []; for (let c = 0; c < cols; c++) { const v = sheet.cells.has(key(r, c)) || calc.spilled(sheet.name, r, c) ? calc.value(sheet.name, r, c) : ''; row.push(v === '' ? '' : show(v, calc.fmtAt(sheet.name, r, c))); own.push(typeof v === 'number' ? v : undefined); } grid.push(row); num.push(own); }
+  const d = analyse(grid, undefined, num);
   if ('error' in d) { toast(t('{name}: {problem} The first row should name the columns.', { name: got.name, problem: d.error }), 'bad'); return false; }
 
   const base = got.name.replace(/\.[^.]+$/, ''), p: DPage = emptyPage();

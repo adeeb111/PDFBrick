@@ -5,7 +5,7 @@
 import { key, type Sheet } from './sheet-io';
 import { show, type NumFmt, type Val } from './formula';
 import { readText } from '../formats/registry';
-import { guessSeparator, toDelimited } from './delimited';
+import { guessSeparator, parseDelimited, toDelimited } from './delimited';
 import { t, currentLang } from '../i18n/i18n';
 
 /** What saving sheet `at` of `book` as a CSV leaves out, in the chosen language: none is an empty list. */
@@ -31,16 +31,19 @@ export function joinList(l: string[]): string {
 /** How the file it came from is written: its separator, and whether it starts with a byte order mark. It is written
  *  back as UTF-8; one that was in another encoding (Windows text, UTF-16) gets the mark, so Excel reads its accented
  *  letters right. */
-export function csvShape(bytes: Uint8Array, name: string): { sep: string; bom: boolean } {
+export function csvShape(bytes: Uint8Array, name: string): { sep: string; bom: boolean; point?: boolean } {
   const { text, enc } = readText(bytes);
   const bom = (bytes[0] === 0xef && bytes[1] === 0xbb && bytes[2] === 0xbf) || enc !== 'utf-8';
-  return { sep: guessSeparator(text, name), bom };
+  const sep = guessSeparator(text, name);
+  /* (a ; file can use the decimal point: one with 1.25 and no 1,25 keeps it) */
+  const cells = sep === ';' ? parseDelimited(text, sep).flat() : [], point = cells.some(v => /^\s*-?\d*\.\d+\s*$/.test(v) && !/^\s*-?[1-9]\d{0,2}\.\d{3}\s*$/.test(v)) && !cells.some(v => /^\s*-?[\d. \u00a0\u202f]*\d,\d+\s*$/.test(v));
+  return { sep, bom, ...(point ? { point } : {}) };
 }
 
 /** The rows as the file's bytes, in its own shape. A file with ; between fields uses the decimal comma (Excel in much
  *  of Europe): the numbers read from it as 1.25 go back as 1,25. */
-export function csvFileBytes(rows: string[][], shape: { sep: string; bom: boolean }): Uint8Array {
-  const out = shape.sep === ';' ? rows.map(r => r.map(v => (/^-?\d+\.\d+$/.test(v) ? v.replace('.', ',') : v))) : rows;
+export function csvFileBytes(rows: string[][], shape: { sep: string; bom: boolean; point?: boolean }): Uint8Array {
+  const out = shape.sep === ';' && !shape.point ? rows.map(r => r.map(v => (/^-?\d+\.\d+$/.test(v) ? v.replace('.', ',') : v))) : rows;
   return new TextEncoder().encode((shape.bom ? '﻿' : '') + toDelimited(out, shape.sep));
 }
 

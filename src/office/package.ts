@@ -1087,7 +1087,7 @@ export function moveRef(ref: string, moves: LineMove[]): string {
 /** A cell after the moves, sorted rows included: what sits on it (a note, a link) goes with it. */
 function moveCell(r: number, c: number, moves: Move[]): [number, number] | null {
   for (const m of moves) {
-    if ('sort' in m) { if (c >= m.c1 && c <= m.c2) r = m.sort.find(x => x[0] === r)?.[1] ?? r; continue; }
+    if ('sort' in m) { if (c >= m.c1 && c <= m.c2) r = m.sort.find(x => x[0] === r)?.[1] ?? r; if (r < 0) return null; continue; }
     const n = moveLine(m.row ? r : c, m.row, [m]); if (n < 0) return null;
     if (m.row) r = n; else c = n;
   }
@@ -1100,6 +1100,7 @@ function followRef(ref: string, moves: Move[]): string {
     const x = /^([A-Z]{1,3})(\d+)(?::([A-Z]{1,3})(\d+))?$/.exec(ref);
     if (!x || (x[4] && x[4] !== x[2]) || colNum(x[1]) < m.c1 || colNum(x[3] ?? x[1]) > m.c2) continue;
     const to = m.sort.find(p => p[0] === Number(x[2]) - 1)?.[1];
+    if (to === -1) return '';
     if (to !== undefined) ref = `${x[1]}${to + 1}${x[3] ? `:${x[3]}${to + 1}` : ''}`;
   }
   return ref;

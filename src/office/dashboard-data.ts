@@ -43,11 +43,13 @@ function dayFirstIn(vals: string[]): boolean {
   return day > mon;
 }
 
-/** `comma`: the values are written with a decimal comma (they are shown as the person's language writes numbers). */
-export function analyse(grid: string[][], comma = (1.5).toLocaleString(locale()).includes(',')): Dash | { error: string } {
+/** `num`: a cell's own number where it has one (what is shown may be read as another: 0.125 where the comma is the decimal
+ *  mark). `comma`: the values are written with a decimal comma (they are shown as the person's language writes numbers). */
+export function analyse(shown: string[][], comma = (1.5).toLocaleString(locale()).includes(','), num?: (number | undefined)[][]): Dash | { error: string } {
   /* (a percentage is added up as the figure shown: 12% counts 12) */
   const toNum = (v: string) => numberIn(v.replace(/%\s*$/, ''), comma);
-  const rows = grid.map(r => r.map(c => (c ?? '').toString())).filter(r => r.some(c => c.trim()));
+  const own = new Map<string[], (number | undefined)[] | undefined>();
+  const rows = shown.map((r, i) => { const row = r.map(c => (c ?? '').toString()); own.set(row, num?.[i]); return row; }).filter(r => r.some(c => c.trim()));
   if (rows.length < 3) return { error: t('There need to be a heading row and at least two rows of data.') };
   const head = rows[0].map((h, i) => h.trim() || t('Column {n}', { n: i + 1 })), data = rows.slice(1);
   const col = (i: number) => data.map(r => r[i] ?? '');
@@ -65,7 +67,7 @@ export function analyse(grid: string[][], comma = (1.5).toLocaleString(locale())
   const distinct = (i: number) => new Set(filled(i).map(v => v.trim().toLowerCase())).size;
   // a category repeats: fewer kinds than rows, more than one kind
   const cats = texts.filter(i => { const d = distinct(i); return d >= 2 && d <= Math.max(2, Math.min(40, filled(i).length * 0.8)); }).sort((a, b) => distinct(a) - distinct(b));
-  const val = (r: string[], i: number) => toNum(r[i] ?? '') ?? 0;
+  const val = (r: string[], i: number) => (/%\s*$/.test(r[i] ?? '') ? undefined : own.get(r)?.[i]) ?? toNum(r[i] ?? '') ?? 0;
   // the currency sign the column uses most (a column in euros shows €, never $)
   const signOf = (i: number) => { const n = new Map<string, number>(); for (const v of filled(i)) { const m = /[$€£¥₹]/.exec(v); if (m) n.set(m[0], (n.get(m[0]) ?? 0) + 1); } return [...n].sort((a, b) => b[1] - a[1])[0]?.[0] ?? ''; };
   const cur = signOf(main), money = !!cur;

@@ -2166,7 +2166,7 @@ Object.assign(OWN, {
   UNICHAR: ([v]: Val[]) => { const n = num(v); if (n instanceof Err) return n; const c = Math.trunc(n); return c < 1 || c > 0x10ffff ? ERR.val : c >= 0xd800 && c <= 0xdfff ? ERR.na : String.fromCodePoint(c); },
   UPPER: ([v]: Val[]) => (v instanceof Err ? v : caseEach(textArg(v), true)),
   LOWER: ([v]: Val[]) => (v instanceof Err ? v : caseEach(textArg(v), false)),
-  TRIM: ([v]: Val[]) => (v instanceof Err ? v : textArg(v).replace(/ +/g, ' ').trim()),
+  TRIM: ([v]: Val[]) => (v instanceof Err ? v : textArg(v).replace(/ +/g, ' ').replace(/^ | $/g, '')),
   PROPER: ([v]: Val[]) => (v instanceof Err ? v : caseEach(textArg(v), false).replace(/(^|[^\p{L}])(\p{L})/gu, (_m, a: string, b: string) => a + caseEach(b, true))),
   CONCAT: (args: Val[]) => { let s = ''; for (const v of args) for (const x of asArr(v).flat()) { if (x instanceof Err) return x; s += textArg(x); } return s.length > 32767 ? ERR.val : s; },
   CONCATENATE: (args: Val[]) => { let s = ''; for (const v of args) { const x = isArr(v) ? asArr(v)[0][0] : v; if (x instanceof Err) return x; s += textArg(x); } return s; },

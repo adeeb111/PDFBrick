@@ -75,6 +75,8 @@ export function pivotGrid(p: Pivot, src: Val[][], labels: { total: string; blank
   const rowKeys = rf.length ? uniq(rf) : [[]], colKeys = cf.length ? uniq(cf) : [[]];
   const agg = (rows: Val[][], i: number, fn: PivotFn): Val => {
     const vals = rows.map(r => r[i]), nums = vals.filter((v): v is number => typeof v === 'number');
+    /* (an error in what is added up is the answer, as in Excel; only the counts go on) */
+    if (fn !== 'count' && fn !== 'countNums') { const bad = vals.find(v => v instanceof Err); if (bad) return bad; }
     switch (fn) {
       case 'count': return vals.filter(v => v instanceof Err || text(v) !== '').length;
       case 'countNums': return nums.length;
