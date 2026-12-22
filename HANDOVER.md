@@ -3,8 +3,8 @@
 Last rewritten 22 December 2026. The only handover. Rewrite it at the end of your session.
 ## In one minute
 
-- This is `dev-1.3`; 1.2.1 is on `dev-1.2.1`. Live release: **1.2.0** (16 December 2026), on `main`. Version numbers, `RELEASE-NOTES-1.2.1.md`, CHANGELOG, website
-  facts and tool pages (83 tools) of 1.2.1 are done.
+- Branch `dev-1.3`: **1.3.0 is the next release. 1.2.1 is skipped** (his decision, 22 December); all of it is in here. Live release: **1.2.0**
+  (16 December 2026), on `main`. Version numbers, `RELEASE-NOTES-1.3.0.md`, CHANGELOG, website facts and tool pages (83 tools) are done.
 - **21 and 22 December: a review team, then ten rounds by helpers, five of them independent testers.** Everything they proved is fixed here with
   a test, but for the list "Known and left". The worst: Sheets gave wrong numbers without a word (nearest lookups with blank rows, DSUM, MAXIFS),
   and Redact could leave words in hidden parts of a file or in a kept copy.
@@ -30,17 +30,16 @@ Last rewritten 22 December 2026. The only handover. Rewrite it at the end of you
 | 3 | Merge to `main`, sign, publish. He signs himself | his step |
 | 4 | One page on a real printer, measured with a ruler. The PC has no printer | open, small |
 
-## 1.3, on this branch (`dev-1.3`)
+## New in 1.3 beside the work for 1.2.1
 
 - **AI door:** 9 tools, answers as data, reading by page, `search_files`, `fill_form`, `redact`, `run_workflow` (asks him first in a window of its
-  own, `cli.rs` `flow_ask`). Tests: `tests/agent-door-13.test.ts`, `mcp.rs`. The agents pages of the website here describe 1.3, not 1.2.1.
+  own, `cli.rs` `flow_ask`). Tests: `tests/agent-door-13.test.ts`, `mcp.rs`.
 - **Else:** one list of choices for a tool and its brick (`tools/choices.ts`), one reading of a PDF when it opens (`core/reading.ts`), "1.234 €" is
   a thousand in databases and charts, turned scans in OCR, bars below zero, fee finds fees (every PC's word list is made again once), the sender's
   name ends where the address starts.
 - **Known:** `redact` leaves a typeface's own name and refuses words split over lines, rather than marking them. A dense turned page takes 24 to
   30 s in OCR. Not over MCP: Your files (`search_files` finds words in a folder and keeps no copy).
-- **Left:** version numbers, release notes and changelog of 1.3. The dialog of `run_workflow` was seen on Windows: it comes to the front, Enter and Escape are no.
-- Merge `dev-1.2.1` into this after every change there.
+- The dialog of `run_workflow` was seen on Windows: it comes to the front, Enter and Escape are no.
 
 ## Decided, don't ask again
 

@@ -2,7 +2,9 @@
 
 Facts only: what each version opens, makes and checks. Created by Adeeb Khan.
 
-## 1.2.1 (December 2026)
+## 1.3.0 (December 2026)
+
+Holds everything made for 1.2.1, which was not released.
 
 ### Fixed
 - 86 findings on 1.2.0: Excel, Paper to Data and OCR, Print Studio, PDF page tools, projects, Brick Graph, Word, Slides,
@@ -38,6 +40,15 @@ Facts only: what each version opens, makes and checks. Created by Adeeb Khan.
 - The window cannot be led to another page. Uninstalling removes the kept copies
 - Deleting pages writes the file once, not twice
 
+### New for AI apps (MCP)
+- Nine tools, three of them new for whole jobs: `search_files` (the file, the page and the words around each place),
+  `fill_form`, and `redact` (all or nothing: if a word cannot be taken out everywhere it looks, no file is written)
+- `run_workflow` runs a saved workflow only after a yes in a window of PDFBrick's own, which names the steps, the files
+  and where results go. Enter, Escape and no answer in 2 minutes are no
+- Answers come as data beside the text, with the paths of the new files. `read_text` gives a long PDF by page
+- Looking up a tool or its settings answers at once. A wrong or misspelt argument is said, not ignored
+- `pdfbrick read` prints a PDF's text by page, or where some words are
+
 ### Your files
 - Pick several files; a Shelf for files from any folder; Space previews; status icons; collections; Rename with Undo;
   no 300-file limit
@@ -55,7 +66,12 @@ Facts only: what each version opens, makes and checks. Created by Adeeb Khan.
 - Convert reads the PDF back and checks its words and numbers against the original
 - Ask and Your files say how many files a search covered, and why others were not
 - Workflow runs show done and not done, with the reasons grouped
-- Chart to table (experimental): the numbers of a bar or line chart drawn as shapes
+- Chart to table (experimental): the numbers of a bar or line chart drawn as shapes, bars below zero too
+- OCR turns a scan that lies sideways or upside down, and names the pages it could not read well
+- Opening a PDF reads the file once, not four times
+- "1.234 €" is one thousand and more in a database column and on a chart's axis
+- Search and Ask: fee finds fees, day finds days. The list of words is made again once after the update
+- A tool and its brick in Workflow Studio offer the same choices, in the same words
 
 ## 1.2.0 (16 December 2026)
 

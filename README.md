@@ -3,7 +3,7 @@
 PDFBrick is a free, open-source PDF editor and office workspace for Windows. It opens and changes your files on your own
 PC.
 
-Status: **1.2.1 stable release**.
+Status: **1.3.0 stable release**.
 
 [Download PDFBrick for Windows](https://github.com/adeeb111/PDFBrick/releases/latest). It needs 64-bit Windows 10 or 11
 and no admin rights. The installer is signed, and its SHA-256 checksum is next to it.

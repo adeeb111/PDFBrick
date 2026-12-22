@@ -1,4 +1,4 @@
-PDFBrick 1.2.1 for Windows 10 and 11. Installs per user, no admin rights needed. Replaces 1.2.
+PDFBrick 1.3 for Windows 10 and 11. Installs per user, no admin rights needed. Replaces 1.2.
 
 Download `PDFBrick-Setup.exe`. It is signed by Open Source Developer MdAhasanul Adeeb Khan. While PDFBrick is
 new, Windows may still ask once: choose More info, then Run anyway.
@@ -10,7 +10,7 @@ new, Windows may still ask once: choose More info, then Run anyway.
 - CSV files keep codes such as 00012 and 16-digit numbers as written
 - Tables to Excel: amounts stay in their own column, with their minus sign
 - Memory is given back when files are closed
-- Long Word files open and save 2 to 4 times as fast
+- Long Word files open and save 2 to 4 times as fast. A PDF is read once when it opens, not four times
 - Security: hostile PDFs, projects and web pages, and what an AI app connected to PDFBrick can do. The list is in
   CHANGELOG.md
 
@@ -24,11 +24,18 @@ new, Windows may still ask once: choose More info, then Run anyway.
 - Before Save writes over a file, the version there is kept. Put it back from History (2 GB at most, on your PC)
 - Redact leaves no kept copy behind. Clear them all in Settings › Privacy and data
 
+## AI apps (off until you turn it on)
+- An AI app can search a folder you choose, fill in a form and redact. New files only, yours stay as they are
+- It can run a workflow, but PDFBrick asks you first, in its own window. Enter and Escape mean no
+- Long PDFs are read a few pages at a time
+
 ## Also new
+- OCR reads scans that lie sideways or upside down
+- Search finds short plurals: fee finds fees
 - Ask a notebook: answers quoted from its pages and sources, each with a link to where it came from
 - Convert reads the PDF back and says if words or numbers are missing
 - Ask says how many files it searched when it finds nothing
-- Chart to table (experimental): the numbers of a bar or line chart
+- Chart to table (experimental): the numbers of a bar or line chart, below zero too
 
 The full list is in CHANGELOG.md.
 
