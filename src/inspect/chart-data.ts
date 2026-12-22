@@ -96,6 +96,21 @@ export function shapesOfContent(src: string, base: M = [1, 0, 0, 1, 0, 0]): { sh
  *  there, so its shapes must be too: counted from 0,0, a cropped page's bars were read against ticks beside them. */
 const corner = (page: PDFPage) => { const c = page.getCropBox(), m = page.getMediaBox(); return { x: Math.max(c.x, m.x), y: Math.max(c.y, m.y) }; };
 
+/** A minus drawn apart from its number (matplotlib writes "−" and "5" one after the other) goes back in front of it: read
+ *  without it, an axis going below zero had 5 twice. */
+export function withSigns(words: Word[]): Word[] {
+  const signs = words.filter(w => /^[-−–]$/.test(w.text)), used = new Set<Word>();
+  if (!signs.length) return words;
+  const out = words.map(w => {
+    if (!/^[$€£¥₹]?\d/.test(w.text)) return w;
+    const m = signs.find(q => !used.has(q) && w.x - (q.x + q.w) > -1 && w.x - (q.x + q.w) < w.h * 0.6 && q.y > w.y && q.y + q.h < w.y + w.h);
+    if (!m) return w;
+    used.add(m);
+    return { ...w, text: `-${w.text}`, x: m.x, w: w.x + w.w - m.x };
+  });
+  return out.filter(w => !used.has(w));
+}
+
 /** A page's words and shapes in one space, points up from the bottom of the page: unturned, or, when the words stand
  *  upright only as the page shows (a landscape page made by turning a portrait one), as it shows. */
 export function chartSpace(shapes: Shape[], runs: PageRuns): { shapes: Shape[]; words: Word[]; size: { w: number; h: number } } {
@@ -104,7 +119,7 @@ export function chartSpace(shapes: Shape[], runs: PageRuns): { shapes: Shape[]; 
   const up = (b: Box) => (turn ? put({ ...b, y: H - b.y - b.h }) : b);
   return {
     shapes: turn ? shapes.map(s => ({ ...s, box: s.box && up(s.box), pts: s.pts?.map(p => { const q = up({ ...p, w: 0, h: 0 }); return { x: q.x, y: q.y }; }) })) : shapes,
-    words: runs.filter(r => r.text.trim()).map(r => ({ text: r.text.trim(), ...put({ x: r.rect.origin.x, y: r.rect.origin.y, w: r.rect.size.width, h: r.rect.size.height }) })),
+    words: withSigns(runs.filter(r => r.text.trim()).map(r => ({ text: r.text.trim(), ...put({ x: r.rect.origin.x, y: r.rect.origin.y, w: r.rect.size.width, h: r.rect.size.height }) }))),
     size: { w: turn && turn.rot % 2 ? H : W, h: high },
   };
 }
@@ -179,6 +194,23 @@ export function readChart(shapes: Shape[], words: Word[], page: { w: number; h: 
   const standing = (l: Box[], v: boolean) => { const base = v ? l.map(b => b.y) : l.map(b => b.x); return base.every(x => Math.abs(x - base[0]) <= 1.5); };
   const pick = (v: boolean) => [...byColor].filter(([, l]) => l.length >= 2 && standing(l, v) && (v ? l.every(b => b.w < page.w * 0.25) : l.every(b => b.h < page.h * 0.25)));
   const enough = (g: [string, Box[]][]) => g.length > 0 && g.reduce((n, [, l]) => n + l.length, 0) >= 3;
+  /* bars on both sides of a line (some values below zero): every bar of the colour ends on it, some or all below. The
+     line must be the axis's own zero (barsOf reads that), so parts of a stack are never taken for it */
+  const acrossZero = (v: boolean): { zero: number; groups: [string, Box[]][]; n: number } | null => {
+    const lo = (b: Box) => (v ? b.y : b.x), hi = (b: Box) => (v ? b.y + b.h : b.x + b.w), near = (a: number, z: number) => Math.abs(a - z) <= 1.5;
+    const fit = [...byColor].filter(([, l]) => (v ? l.every(b => b.w < page.w * 0.25) : l.every(b => b.h < page.h * 0.25))).slice(0, 50);
+    let best: { zero: number; groups: [string, Box[]][]; n: number } | null = null;
+    for (const [, l] of fit) for (const zero of [lo(l[0]), hi(l[0])]) {
+      const groups = fit.filter(([, g]) => g.every(b => near(lo(b), zero) || near(hi(b), zero))), all = groups.flatMap(([, g]) => g);
+      if (all.length >= 3 && all.length > (best?.n ?? 0) && all.some(b => !near(lo(b), zero))) best = { zero, groups, n: all.length };
+    }
+    return best;
+  };
+  const standingBars = Math.max(...[true, false].map(v => pick(v).reduce((n, [, l]) => n + l.length, 0)));
+  for (const v of [true, false]) {
+    const z = acrossZero(v); if (!z || z.n <= standingBars || stackedIn(v)) continue;
+    const r = barsOf(z.groups, words, legend, v, z.zero); if (r.ok) return r;
+  }
   let v = true, groups = pick(true);
   if (!enough(groups)) { v = false; groups = pick(false); }
   if (enough(groups)) {
@@ -217,12 +249,12 @@ const unsure = (cats: string[], series: Series[]) => [...(cats.some(c => !c) ? [
 
 /** Bars standing on one line (`v`: upright; else lying down, read the same way with across and up swapped). Each bar
  *  belongs to one category: bars side by side make one while no colour comes twice and no gap opens between them. */
-function barsOf(groups: [string, Box[]][], words: Word[], legend: Map<string, string>, v: boolean): ChartResult {
+function barsOf(groups: [string, Box[]][], words: Word[], legend: Map<string, string>, v: boolean, /** the line they stand on and hang from, when some are below it */ zero?: number): ChartResult {
   /* lying down: x and y swapped, so the code below reads both the same way (categories then run bottom to top) */
   const sw = (b: Box): Box => (v ? b : { x: b.y, y: b.x, w: b.h, h: b.w });
   const ws = words.map(w => (v ? w : { text: w.text, x: w.y, y: w.x, w: w.h, h: w.w }));
   const all = groups.flatMap(([color, l]) => l.map(b => ({ color, b: sw(b) }))).sort((p, q) => p.b.x - q.b.x);
-  const base = all[0].b.y, wide = Math.min(...all.map(x => x.b.w));
+  const foot = Math.min(...all.map(x => x.b.y)), base = zero ?? all[0].b.y, wide = Math.min(...all.map(x => x.b.w));
   const clusters: (typeof all)[] = [];
   for (const x of all) {
     const c = clusters.at(-1), prev = c?.at(-1);
@@ -231,17 +263,24 @@ function barsOf(groups: [string, Box[]][], words: Word[], legend: Map<string, st
   }
   const lo = clusters.map(c => c[0].b.x), hi = clusters.map(c => c.at(-1)!.b.x + c.at(-1)!.b.w), mid = lo.map((l, i) => (l + hi[i]) / 2);
   /* each word under the bars (within three lines of them) goes to the nearest category */
-  const under = ws.filter(w => w.y + w.h <= base + 2 && w.y + w.h >= base - 40 && w.x + w.w / 2 >= lo[0] - wide && w.x + w.w / 2 <= hi.at(-1)! + wide);
+  const across = (w: Word) => w.x + w.w / 2 >= lo[0] - wide && w.x + w.w / 2 <= hi.at(-1)! + wide;
+  /* (with bars below the line the names stand right under it, as Excel puts them, or under the whole chart: the first row
+     of words below the lowest bar) */
+  const rowUnder = (top: number, deep: number) => { const l = ws.filter(w => across(w) && !(axisNumber(w.text) !== undefined && w.x + w.w <= lo[0] + 2) && w.y + w.h <= top + 2 && w.y + w.h >= top - deep), first = Math.max(...l.map(w => w.y + w.h)); return l.filter(w => w.y + w.h >= first - 24); };
+  const beside = zero === undefined ? [] : rowUnder(base, 16).filter(w => axisNumber(w.text) === undefined);
+  const under = zero === undefined ? ws.filter(w => w.y + w.h <= base + 2 && w.y + w.h >= base - 40 && w.x + w.w / 2 >= lo[0] - wide && w.x + w.w / 2 <= hi.at(-1)! + wide) : beside.length * 2 >= clusters.length ? beside : rowUnder(foot, 120);
   const named: Word[][] = clusters.map(() => []);
   for (const w of under) { const c = w.x + w.w / 2; let k = 0; for (let i = 1; i < mid.length; i++) if (Math.abs(mid[i] - c) < Math.abs(mid[k] - c)) k = i; named[k].push(w); }
   const cats = named.map(l => l.sort((a, b) => b.y - a.y || a.x - b.x).map(w => w.text).join(' '));
   /* the value axis's numbers: beside the first bar (below the bars, for bars lying down), at or above their line */
   const ticks = ws.map(w => ({ w, n: axisNumber(w.text) })).filter((t): t is { w: Word; n: number } => t.n !== undefined)
-    .filter(t => t.w.x + t.w.w <= lo[0] + 2 && t.w.y + t.w.h / 2 >= base - t.w.h).map(t => ({ pos: t.w.y + t.w.h / 2, v: t.n }));
+    .filter(t => t.w.x + t.w.w <= lo[0] + 2 && t.w.y + t.w.h / 2 >= (zero === undefined ? base : foot - (base - foot)) - t.w.h).map(t => ({ pos: t.w.y + t.w.h / 2, v: t.n }));
   const f = fit(ticks), tallest = Math.max(...all.map(x => x.b.h));
+  /* (the line has to be the axis's zero: anything else that ends on a common line is not read as values below it) */
+  if (zero !== undefined) { const v0 = f ? Math.abs(f.a * zero + f.b) : Infinity; if (v0 > Math.max(Math.abs((f?.a ?? 0) * 2.5), 1e-9)) return { ok: false, why: 'none' }; }
   const series = groups.map(([color], i) => ({
     name: legend.get(color) ?? `Series ${i + 1}`, color,
-    values: clusters.map(c => { const x = c.find(y => y.color === color); if (!x) return null; return f ? f.a * (x.b.y + x.b.h) + f.b : (x.b.h / tallest) * 100; }),
+    values: clusters.map(c => { const x = c.find(y => y.color === color); if (!x) return null; return f ? f.a * (zero !== undefined && x.b.y < zero - 1.5 ? x.b.y : x.b.y + x.b.h) + f.b : (x.b.h / tallest) * 100; }),
   }));
   return finish({ kind: v ? 'bars' : 'hbars', categories: v ? cats : [...cats].reverse(), series: v ? series : series.map(s => ({ ...s, values: [...s.values].reverse() })), f, ticks, unsure: unsure(cats, series) });
 }
