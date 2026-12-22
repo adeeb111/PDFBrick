@@ -61,7 +61,7 @@ export function answerHtml(question: string, a: { text: string; cites: Passage[]
   const e = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
   const seen = new Set<string>(), from: string[] = [];
   for (const c of a.cites) { const k = `${nameOf(c)}|${c.page ?? ''}`; if (seen.has(k)) continue; seen.add(k); from.push(`${nameOf(c)}${c.page ? `, ${labels.page(c.page)}` : ''}`); }
-  return `<blockquote><p><b>${e(labels.q)}</b> ${e(question)}</p>${a.text.split('\n').filter(Boolean).map(l => `<p>${e(l)}</p>`).join('')}<p><small>${e(labels.from)} ${e(from.join('; '))}</small></p></blockquote><p><br></p>`;
+  return `<blockquote><p dir="auto"><b>${e(labels.q)}</b> ${e(question)}</p>${a.text.split('\n').filter(Boolean).map(l => `<p dir="auto">${e(l)}</p>`).join('')}<p dir="auto"><small>${e(labels.from)} ${e(from.join('; '))}</small></p></blockquote><p><br></p>`;
 }
 
 /* ---------------------------------------------------------------- what changed */
