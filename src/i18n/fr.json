@@ -10783,5 +10783,6 @@
     "one": "{amount} par mois ({n} ligne sans date laissée de côté)",
     "many": "{amount} par mois ({n} lignes sans date laissées de côté)",
     "other": "{amount} par mois ({n} lignes sans date laissées de côté)"
-  }
+  },
+  "{tool} was not started: another file is in front now. Start it again on the file you want.": "{tool} n’a pas démarré : un autre fichier est maintenant au premier plan. Relancez-le sur le fichier voulu."
 }

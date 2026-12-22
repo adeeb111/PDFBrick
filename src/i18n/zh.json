@@ -9487,5 +9487,6 @@
   "The notes and links of these cells stay on {sheet}: only the cells themselves can be moved to another sheet.": "这些单元格的批注和链接仍留在 {sheet} 中:只有单元格本身可以移到另一个工作表。",
   "{amount} by month ({n} row without a date left out)|{amount} by month ({n} rows without a date left out)": {
     "other": "按月的 {amount}（已略去 {n} 行无日期的数据）"
-  }
+  },
+  "{tool} was not started: another file is in front now. Start it again on the file you want.": "{tool} 未启动：现在前面是另一个文件。请在你想处理的文件上重新启动。"
 }

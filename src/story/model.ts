@@ -119,13 +119,21 @@ export async function loadStory(): Promise<Story | null> {
 }
 /** When the story was last changed in this session (a project opened without one includes it only after that). */
 export let storyChangedAt = 0;
+let failed = false;
 export async function keepStory(s: Story) {
   storyChangedAt = Date.now();
   // resolves once the write has landed, so a project saved straight after reads what was just kept
   try {
     const d = await db();
-    await new Promise<void>(res => { const t = d.transaction(STORE, 'readwrite'); t.objectStore(STORE).put(s, 'current'); t.oncomplete = t.onerror = t.onabort = () => res(); });
-  } catch { /* not fatal */ }
+    await new Promise<void>((res, rej) => { const t = d.transaction(STORE, 'readwrite'); t.objectStore(STORE).put(s, 'current'); t.oncomplete = () => res(); t.onerror = t.onabort = () => rej(t.error); });
+    failed = false;
+  } catch {
+    /* (said once until it can be kept: it is written again with every change) */
+    if (failed) return;
+    failed = true;
+    const [{ toast }, { t }] = await Promise.all([import('../app/dom'), import('../i18n/i18n')]);
+    toast(t('{name} could not be saved. Leave this window open: it is tried again with your next change.', { name: s.title.trim() || t('Story') }), 'bad');
+  }
 }
 /** The story open in the editor, kept now rather than after its short typing pause (set by the editor while open). */
 let flushing: (() => Promise<Story | null>) | null = null;

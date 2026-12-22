@@ -1,6 +1,7 @@
 // Finishing a document made from a template (Adeeb 2026-11-29), from the "Next with" strip: put your logo in the top
 // corner of the first page, or one of your saved drawings (bricks: a signature block, a network diagram, a letterhead
 // you drew once). The logo is remembered on this computer so the next template takes one click.
+import { keepTyping } from '../app/typing';
 import { state, renderer, controller, refresh } from '../app/state';
 import { drawings } from '../draw/store';
 import { toast, esc, replaceMenu } from '../app/dom';
@@ -114,6 +115,7 @@ export function addMark(anchor: HTMLElement) {
     <button role="menuitem" data-k="t:header-footer">${row('header', t('In the header or footer…'), t('On every page'))}</button>`,
   async k => {
     const id = state.activeDoc; if (!id) return;
+    keepTyping();
     if (drawings.isDirty(id)) { const { commitDrawings } = await import('../draw/commit'); if (!(await commitDrawings(id, 'editable', true))) return; }
     if (k.startsWith('t:')) { await (await import('../app/actions')).runTool(k.slice(2)); return; }
     const [text, color] = MARKS.find(m => `m:${m[0]}` === k)!;
@@ -133,6 +135,7 @@ export async function addPageColor(anchor: HTMLElement) {
   const opts: [string, string][] = [['', 'White'], ...PAGE_COLORS];
   menu(anchor, opts.map(([c, l]) => `<button role="menuitem" data-k="c:${c}" class="logoitem"><i class="swatch" style="background:${c || '#fff'}"></i><span><b>${l === 'White' ? esc(t('White')) : l}</b><span>${esc(c ? t('Prints as well; Print can leave it out') : t('No colour'))}</span></span></button>`).join(''), async k => {
     const id = state.activeDoc; if (!id) return;
+    keepTyping();
     const color = k.slice(2) || null, label = opts.find(o => o[0] === (color ?? ''))![1];
     const flow = drawings.page(id, 0).frames.find(f => f.flow);
     if (flow) {

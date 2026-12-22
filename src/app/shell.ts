@@ -1,3 +1,4 @@
+import { keepTyping } from './typing';
 import { namesTests } from './names-tests';
 import { state, controller, refresh, onRefresh, unsavedElsewhere, studioUnsaved, shownName, decks, writes, type Workspace } from './state';
 import { esc, $, readFiles, toast, redrawStrip } from './dom';
@@ -344,7 +345,8 @@ export function mountShell(app: HTMLElement) {
   // but Sheets workbooks and Web Studio pages have none (reload.ts, R5C-02).
   // The open files with changes, and work kept elsewhere: a project's workbooks not yet in a project file, and sheet
   // windows with changes (both are lost when the window goes)
-  const unsaved = () => controller.list().filter(d => controller.isDirty(d.id) || drawings.isDirty(d.id));
+  /* (typing of the last moment is kept first, so it counts) */
+  const unsaved = () => { keepTyping(); return controller.list().filter(d => controller.isDirty(d.id) || drawings.isDirty(d.id)); };
   const elsewhere = () => [...unsavedElsewhere].flatMap(f => f());
   void import('./native').then(n => {
     if (!n.isTauri()) { window.addEventListener('beforeunload', e => { if (unsaved().length || elsewhere().length) e.preventDefault(); }); return; }
@@ -697,6 +699,7 @@ function renderStatus(app: HTMLElement) {
  *  Tools and Inspect show it instead of blank pages. */
 /** Read (any workspace): what was edited is put into the PDF, then the file shows in the reading view. */
 async function readMode() {
+  keepTyping();
   const id = state.activeDoc;
   if (!id) return;
   if (drawings.isDirty(id)) { const { commitDrawings } = await import('../draw/commit'); if (!(await commitDrawings(id, 'editable', true))) return; }
@@ -705,6 +708,7 @@ async function readMode() {
 }
 
 async function goTo(next: Workspace) {
+  keepTyping();
   const id = state.activeDoc, from = state.workspace;
   if (id && next !== from && (from === 'edit' || from === 'draw') && drawings.isDirty(id)) {
     const { commitDrawings } = await import('../draw/commit');
