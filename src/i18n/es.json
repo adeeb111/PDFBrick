@@ -10739,5 +10739,10 @@
   },
   "{name} was put back to an earlier version": "{name} se restauró a una versión anterior",
   "Overwrite the version put back": "Sobrescribir la versión restaurada",
-  "You put back an earlier version from History while this file was open here. Saving now would replace it with yours.": "Restauraste una versión anterior desde el Historial mientras este archivo estaba abierto aquí. Guardar ahora la reemplazaría por la tuya."
+  "You put back an earlier version from History while this file was open here. Saving now would replace it with yours.": "Restauraste una versión anterior desde el Historial mientras este archivo estaba abierto aquí. Guardar ahora la reemplazaría por la tuya.",
+  "{name}: {n} hidden row or column of {sheet} is left out|{name}: {n} hidden rows and columns of {sheet} are left out": {
+    "one": "{name}: se omite {n} fila o columna oculta de {sheet}",
+    "many": "{name}: se omiten {n} filas y columnas ocultas de {sheet}",
+    "other": "{name}: se omiten {n} filas y columnas ocultas de {sheet}"
+  }
 }

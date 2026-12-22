@@ -37,6 +37,22 @@ describe('ODS repeat counts', () => {
   });
 });
 
+describe('ODS comments and hidden parts', () => {
+  const cell = (v: string, note = '') => `<table:table-cell>${note && `<office:annotation><text:p>${note}</text:p></office:annotation>`}<text:p>${v}</text:p></table:table-cell>`;
+  const file = ods(`<table:table table:name="S"><table:table-column/><table:table-column table:visibility="collapse"/><table:table-column/>
+    <table:table-row>${cell('Client', 'pays late')}${cell('Cost')}${cell('Price')}</table:table-row><table:table-row table:visibility="filter">${cell('Old')}${cell('1')}${cell('2')}</table:table-row><table:table-row>${cell('Acme')}${cell('5')}${cell('9')}</table:table-row></table:table>`);
+  it('a comment is counted, not written into its cell', async () => {
+    const left: LeftOut = {}, [s] = await odsToRows(file, left);
+    expect(s.rows).toEqual([['Client', 'Cost', 'Price'], ['Old', '1', '2'], ['Acme', '5', '9']]);
+    expect(left.comments).toBe(1); expect(s.hiddenRows).toEqual([1]); expect(s.hiddenCols).toEqual([1]);
+  });
+  it('hidden rows and columns stay out of what Combine makes, and that is said', async () => {
+    const { sheetRows } = await import('../src/bricks/builders'), losses: string[] = [];
+    expect(await sheetRows('a.ods', file, losses)).toEqual([{ name: 'S', rows: [['Client', 'Price'], ['Acme', '9']] }]);
+    expect(losses).toEqual(['a.ods: 2 hidden rows and columns of S are left out']);
+  });
+});
+
 describe('ODT', () => {
   it('a heading level that is not a number makes h1, not hNaN (T117-2)', async () => {
     const h = await odtToHtml(odt('<text:h text:outline-level="abc">Title</text:h>'));

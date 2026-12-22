@@ -323,10 +323,6 @@ export function typedFmt(raw: string): NumFmt | undefined {
 /** Functions that work on numbers: text, TRUE and FALSE in their ranges are left out, as in Excel (=SUM over
  *  "12 apples" and 5 is 5, never 17). */
 const NUMERIC = new Set(['SUM', 'PRODUCT', 'SUMPRODUCT', 'AVERAGE', 'MAX', 'MIN', 'MEDIAN', 'MODE', 'MODE.SNGL', 'STDEV', 'STDEV.S', 'STDEV.P', 'STDEVP', 'VAR', 'VAR.S', 'VAR.P', 'VARP', 'GEOMEAN', 'HARMEAN', 'AVEDEV', 'DEVSQ', 'LARGE', 'SMALL', 'KURT', 'SKEW', 'PERCENTILE', 'PERCENTILE.INC', 'PERCENTILE.EXC', 'QUARTILE', 'QUARTILE.INC', 'QUARTILE.EXC', 'SUMSQ', 'NPV', 'Z.TEST', 'GCD', 'LCM', 'MULTINOMIAL']);
-/** Functions of two lists side by side: a pair with a blank, text or truth value in it is left out. */
-const PAIRED = new Set(['COVAR', 'COVARIANCE.P', 'COVARIANCE.S', 'SUMX2MY2', 'SUMX2PY2', 'SUMXMY2']);
-/** Functions that count text as 0 and TRUE as 1; blanks are left out. */
-const ANY_KIND = new Set(['STDEVA', 'STDEVPA', 'VARA', 'VARPA']);
 /** Functions that pick cells out of a range: an error elsewhere in the range does not matter, only in what they use. */
 const LOOKUP = new Set(['VLOOKUP', 'HLOOKUP', 'LOOKUP', 'MATCH', 'INDEX', 'CHOOSE', 'ROWS', 'COLUMNS', 'XLOOKUP', 'DSUM', 'DCOUNT', 'DCOUNTA', 'DAVERAGE', 'DMAX', 'DMIN', 'DGET', 'DPRODUCT', 'DSTDEV', 'DSTDEVP', 'DVAR', 'DVARP']);
 /** Functions that count: errors are counted (COUNTA) or skipped (COUNT), never passed on. */
@@ -966,12 +962,6 @@ export class Calc {
       const block = (v: Val[][]) => (name in OWN ? v.map(row => row.map(keep)) : [v.flat().filter(x => keep(x) !== null)]);
       args = args.map((v, i) => Array.isArray(v) ? block(v as Val[][]) as unknown as Val : n.args[i].k === 'ref' ? keep(v) : v === null || v instanceof Err ? v : num(v));
     }
-    if (PAIRED.has(name) && args.length === 2 && args.every(isArr)) {
-      const [a, b] = args.map(v => (v as unknown as Val[][]).flat()); if (a.length !== b.length) return ERR.na;
-      const both = a.map((x, i) => [x, b[i]]).filter(p => p.every(x => typeof x === 'number' || x instanceof Err));
-      args = [0, 1].map(k => [both.map(p => p[k])] as unknown as Val);
-    }
-    if (ANY_KIND.has(name)) args = args.map(v => (isArr(v) ? [(v as Val[][]).flat().filter(x => x !== null).map(x => (typeof x === 'string' ? 0 : typeof x === 'boolean' ? Number(x) : x))] as unknown as Val : v));
     // an error inside a range counts too (=SUM over a #DIV/0! cell is #DIV/0!, and a sum over itself is circular),
     // except for the functions that pick cells out of a range (only the cell they use matters) and those that count
     const ranged = !LOOKUP.has(name) && !COUNTS.has(name) && args.some(a => Array.isArray(a)) ? (args.filter(a => Array.isArray(a)).flat(2) as unknown[]).find(v => v instanceof Err) as Err | undefined : undefined;
@@ -2152,7 +2142,7 @@ export const inexactFormula = (f: string): boolean => /(?:^|[^\w.])(?:_xlfn\.)?(
 /** Windows' characters 128 to 159 (the five it leaves empty stay as they are). */
 const CP1252 = '\u20AC\x81\u201A\u0192\u201E\u2026\u2020\u2021\u02C6\u2030\u0160\u2039\u0152\x8D\u017D\x8F\x90\u2018\u2019\u201C\u201D\u2022\u2013\u2014\u02DC\u2122\u0161\u203A\u0153\x9D\u017E\u0178';
 /** Older names Excel still opens (STDEV, VAR, RANK…) and those formula.js keeps a level deeper. */
-const ALIAS: Record<string, string> = { CHIDIST: 'CHISQ.DIST.RT', CHIINV: 'CHISQ.INV.RT', CHITEST: 'CHISQ.TEST', FDIST: 'F.DIST.RT', FINV: 'F.INV.RT', FTEST: 'F.TEST', TINV: 'T.INV.2T', TTEST: 'T.TEST', STDEV: 'STDEV.S', STDEVP: 'STDEV.P', VAR: 'VAR.S', VARP: 'VAR.P', MODE: 'MODE.SNGL', RANK: 'RANK.EQ', PERCENTILE: 'PERCENTILE.INC', QUARTILE: 'QUARTILE.INC', PERCENTRANK: 'PERCENTRANK.INC', 'CEILING.PRECISE': 'ISO.CEILING', 'FORECAST.LINEAR': 'FORECAST', PEARSON: 'CORREL', POISSON: 'POISSON.DIST', WEIBULL: 'WEIBULL.DIST', CONFIDENCE: 'CONFIDENCE.NORM' };
+const ALIAS: Record<string, string> = { CHIDIST: 'CHISQ.DIST.RT', CHIINV: 'CHISQ.INV.RT', CHITEST: 'CHISQ.TEST', FDIST: 'F.DIST.RT', FINV: 'F.INV.RT', FTEST: 'F.TEST', TINV: 'T.INV.2T', TTEST: 'T.TEST', STDEV: 'STDEV.S', STDEVP: 'STDEV.P', VAR: 'VAR.S', VARP: 'VAR.P', MODE: 'MODE.SNGL', RANK: 'RANK.EQ', PERCENTILE: 'PERCENTILE.INC', QUARTILE: 'QUARTILE.INC', PERCENTRANK: 'PERCENTRANK.INC', 'CEILING.PRECISE': 'ISO.CEILING', 'FORECAST.LINEAR': 'FORECAST', PEARSON: 'CORREL', COVAR: 'COVARIANCE.P', POISSON: 'POISSON.DIST', WEIBULL: 'WEIBULL.DIST', CONFIDENCE: 'CONFIDENCE.NORM' };
 /** Older names that are always cumulative, for the newer function with its cumulative argument TRUE put in at this
  *  place: NORMSDIST(x) is NORM.S.DIST(x,TRUE), BETADIST(x,a,b,[A],[B]) is BETA.DIST(x,a,b,TRUE,[A],[B]). With the
  *  fewest and most arguments Excel takes. */
@@ -2295,12 +2285,13 @@ const mathStep = (to: (n: number) => number, back: (n: number) => number) => ([a
 const capitals = (name: string) => (args: Val[]): Val => { const v = viaF(name, ...args.map(a => a ?? undefined)); return typeof v === 'string' ? v.toUpperCase() : v; };
 /** DSUM and the like: the field's values in the rows of a table that meet the criteria (its first row names columns;
  *  the conditions in one row all hold, and one row of them is enough). Text there is met by what begins with it. */
-const pickedBy = (f: (vals: Val[]) => Val) => ([db, field, crit]: Val[]): Val => {
+const pickedBy = (f: (vals: Val[]) => Val, counts = false) => ([db, field, crit]: Val[]): Val => {
   if (!isArr(db) || !isArr(crit) || crit.length < 2) return ERR.val;
   const [heads, ...rows] = db as Val[][], [names, ...conds] = crit as Val[][];
   const column = (v: Val) => { const w = str(v).trim().toLowerCase(); return w ? heads.findIndex(h => str(h).trim().toLowerCase() === w) : -1; };
   let at = -1;
-  if (field !== null && field !== undefined) {
+  /* (the field left out: DCOUNT and DCOUNTA count the rows) */
+  if (field === null || field === undefined) { if (!counts) return ERR.val; } else {
     if (field instanceof Err) return field;
     at = typeof field === 'number' ? Math.trunc(field) - 1 : column(field);
     if (at < 0 || at >= heads.length) return ERR.val;
@@ -2309,14 +2300,14 @@ const pickedBy = (f: (vals: Val[]) => Val) => ([db, field, crit]: Val[]): Val =>
   for (const row of conds) {
     const all: [number, (v: Val) => boolean][] = [];
     for (let j = 0; j < row.length; j++) {
-      const c = row[j]; if (c === null) continue;
+      const c = row[j]; if (c === null || c === '') continue;
+      if (c instanceof Err) return c;
       const k = column(names[j]); if (k < 0) return ERR.val;
-      const words = typeof c === 'string' && c !== '' && !/^[<>=]/.test(c) && typeof literal(c.trim()) === 'string';
+      const words = typeof c === 'string' && !/^[<>=]/.test(c) && typeof literal(c.trim()) === 'string';
       all.push([k, critTest(words ? `${c}*` : c)]);
     }
     tests.push(all);
   }
-  /* (no field: every row picked counts, for DCOUNT and DCOUNTA) */
   return f(rows.filter(row => tests.some(all => all.every(([k, ok]) => ok(row[k])))).map(row => (at < 0 ? 1 : row[at])));
 };
 const dbNumbers = (f: (xs: number[]) => Val) => pickedBy(vals => { const xs = nums(vals); return firstErr(xs) ?? f(xs as number[]); });
@@ -2328,6 +2319,8 @@ const TEMPS: Record<string, [toKelvin: (x: number) => number, from: (k: number) 
   F: [x => (x + 459.67) / 1.8, k => k * 1.8 - 459.67], Rank: [x => x / 1.8, k => k * 1.8], Reau: [x => x * 1.25 + 273.15, k => (k - 273.15) * 0.8],
 };
 for (const [a, b] of [['cel', 'C'], ['fah', 'F'], ['kel', 'K']]) TEMPS[a] = TEMPS[b];
+/** The values STDEVA, VARA and their like count: numbers, TRUE as 1, FALSE and text in a range as 0; blanks are left out. */
+const counted = (args: Val[]): Val[] => args.flatMap(v => (isArr(v) ? (v as Val[][]).flat().map(x => (typeof x === 'string' ? 0 : typeof x === 'boolean' ? Number(x) : x)) : [v === null ? null : num(v)]));
 /* more of formula.js that differs from Excel, found by working the same formulas out in both */
 Object.assign(OWN, {
   CEILING: toStep(Math.ceil, 0), FLOOR: toStep(Math.floor, ERR.div),
@@ -2402,13 +2395,28 @@ Object.assign(OWN, {
   /* a Treasury bill counts the days there are, not months of 30 */
   TBILLPRICE: ([a, b, d]: Val[]) => { const n = billDays(a, b), r = one(d); if (n instanceof Err) return n; if (r instanceof Err) return r; const p = 100 * (1 - r * n / 360); return r <= 0 || p < 0 ? ERR.num : p; },
   TBILLYIELD: ([a, b, p]: Val[]) => { const n = billDays(a, b), x = one(p); if (n instanceof Err) return n; if (x instanceof Err) return x; return x <= 0 ? ERR.num : (100 - x) / x * 360 / n; },
-  TBILLEQ: ([a, b, d]: Val[]) => { const n = billDays(a, b), r = one(d); if (n instanceof Err) return n; if (r instanceof Err) return r; return r <= 0 || 360 - r * n <= 0 ? ERR.num : 365 * r / (360 - r * n); },
-  DSUM: dbNumbers(xs => xs.reduce((s, x) => s + x, 0)), DCOUNT: dbNumbers(xs => xs.length), DCOUNTA: pickedBy(vals => vals.filter(v => v !== null).length),
+  TBILLEQ: ([a, b, d]: Val[]) => {
+    const n = billDays(a, b), r = one(d); if (n instanceof Err) return n; if (r instanceof Err) return r;
+    const p = 1 - r * n / 360; if (r <= 0 || p <= 0) return ERR.num;
+    if (n <= 182) return 365 * r / (360 - r * n);
+    /* (more than half a year: worked out as a bond that pays every six months) */
+    const t = n / (n === 366 ? 366 : 365); return 2 * (Math.sqrt(t * t - (2 * t - 1) * (1 - 1 / p)) - t) / (2 * t - 1);
+  },
+  PRICEDISC: ([a, b, d, red, basis]: Val[]) => { const t = held(a, b, basis), p = one(d), q = one(red); if (p instanceof Err) return p; if (q instanceof Err) return q; if (t instanceof Err) return t; return p <= 0 || q <= 0 ? ERR.num : q * (1 - p * t); },
+  IRR: ([v, guess]: Val[]) => { const xs = numsOf(v), g = guess === undefined || guess === null ? 0.1 : one(guess); return xs instanceof Err ? xs : g instanceof Err ? g : xs.length < 2 ? ERR.num : viaF('IRR', xs, g); },
+  STDEVA: (a: Val[]) => spread(counted(a), 1, true), STDEVPA: (a: Val[]) => spread(counted(a), 0, true), VARA: (a: Val[]) => spread(counted(a), 1, false), VARPA: (a: Val[]) => spread(counted(a), 0, false),
+  DSUM: dbNumbers(xs => xs.reduce((s, x) => s + x, 0)), DCOUNT: pickedBy(vals => vals.filter(v => typeof v === 'number').length, true), DCOUNTA: pickedBy(vals => vals.filter(v => v !== null).length, true),
   DAVERAGE: dbNumbers(xs => (xs.length ? xs.reduce((s, x) => s + x, 0) / xs.length : ERR.div)),
   DMAX: dbNumbers(xs => xs.reduce((m, x) => Math.max(m, x), xs[0] ?? 0)), DMIN: dbNumbers(xs => xs.reduce((m, x) => Math.min(m, x), xs[0] ?? 0)),
   DPRODUCT: dbNumbers(xs => (xs.length ? xs.reduce((s, x) => s * x, 1) : 0)), DGET: pickedBy(vals => (vals.length === 1 ? vals[0] : vals.length ? ERR.num : ERR.val)),
   DSTDEV: dbSpread(true, true), DSTDEVP: dbSpread(false, true), DVAR: dbSpread(true, false), DVARP: dbSpread(false, false),
 });
+/* two lists side by side: a pair with a blank, text or a truth value in it is left out */
+for (const name of ['SUMX2MY2', 'SUMX2PY2', 'SUMXMY2', 'COVARIANCE.P', 'COVARIANCE.S']) OWN[name] = ([a, b]: Val[]) => {
+  const X = asArr(a).flat(), Y = asArr(b).flat(); if (X.length !== Y.length) return ERR.na;
+  const at = X.map((_, i) => i).filter(i => typeof X[i] === 'number' && typeof Y[i] === 'number'); if (at.length < (name === 'COVARIANCE.S' ? 2 : 1)) return ERR.div;
+  return viaF(name, at.map(i => X[i]), at.map(i => Y[i]));
+};
 /* a value outside the list has no rank in it: #N/A */
 function rankIn(name: string, [a, v, d]: Val[]): Val {
   const xs = numsOf(a), x = one(v), k = d === undefined || d === null ? 3 : one(d); if (xs instanceof Err) return xs; if (x instanceof Err) return x; if (k instanceof Err) return k;

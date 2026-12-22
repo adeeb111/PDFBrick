@@ -12668,5 +12668,13 @@
   },
   "{name} was put back to an earlier version": "أُعيد {name} إلى إصدار سابق",
   "Overwrite the version put back": "الكتابة فوق الإصدار المُعاد",
-  "You put back an earlier version from History while this file was open here. Saving now would replace it with yours.": "أعدت إصدارًا سابقًا من السجل بينما كان هذا الملف مفتوحًا هنا. الحفظ الآن يستبدله بإصدارك."
+  "You put back an earlier version from History while this file was open here. Saving now would replace it with yours.": "أعدت إصدارًا سابقًا من السجل بينما كان هذا الملف مفتوحًا هنا. الحفظ الآن يستبدله بإصدارك.",
+  "{name}: {n} hidden row or column of {sheet} is left out|{name}: {n} hidden rows and columns of {sheet} are left out": {
+    "zero": "{name}: تُرك {n} صف وعمود مخفي من {sheet}",
+    "one": "{name}: تُرك صف أو عمود مخفي واحد من {sheet}",
+    "two": "{name}: تُرك صفان أو عمودان مخفيان من {sheet}",
+    "few": "{name}: تُركت {n} صفوف وأعمدة مخفية من {sheet}",
+    "many": "{name}: تُرك {n} صفًا وعمودًا مخفيًا من {sheet}",
+    "other": "{name}: تُرك {n} صف وعمود مخفي من {sheet}"
+  }
 }

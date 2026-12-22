@@ -184,12 +184,19 @@ function cells(l: Line): { x: number; x2: number; text: string; links?: CellLink
   const exact = l.runs.some(r => 'exact' in r);
   const runs = exact ? [...l.runs].sort((a, b) => a.rect.origin.x - b.rect.origin.x) : l.runs;
   const order = new Map(l.runs.map((r, k) => [r, k])), of = new Map<{ x: number; x2: number; text: string }, PdfTextRun[]>();
-  for (const r of runs) {
+  /* (a currency sign set apart at the left of its cell, with its minus or bracket, belongs to the amount after it and not
+     to the number just before it: Excel's accounting format) */
+  const leads = runs.map((r, k) => {
+    const next = runs[k + 1], m = /^\s*([-\u2212(]?)\s*\p{Sc}\s*$/u.exec(r.text);
+    if (!m || !next || !/^\s*[-\u2212(]?\s*(?:[.,]?\d|$)/.test(next.text)) return false;
+    const prev = runs[k - 1]; return !!m[1] || !prev || !/[\d)]\s*$/.test(prev.text) || r.rect.origin.x - (prev.rect.origin.x + prev.rect.size.width) > r.fontSize * 0.4;
+  });
+  for (const [i, r] of runs.entries()) {
     const last = out[out.length - 1], x = r.rect.origin.x;
     const joined = JOINED.test(last?.text.slice(-1) ?? '') && JOINED.test(r.text.charAt(0)) && (!('spaced' in r) || !!r.spaced);
     /* (read letter by letter, a cell's spaces are in its pieces already: a gap Chrome leaves between two letters'
        boxes ("Cou ntry") is none, unless wide) */
-    if (last && x - last.x2 < r.fontSize * 1.6 && !ruled(last.x2, x) && !cuts.some(c => c > last.x2 - 0.5 && c < x + 0.5)) { last.text += (x - last.x2 > r.fontSize * (exact ? (joined ? 9 : 0.5) : joined ? 0.4 : 0.15) && !last.text.endsWith(' ') && !r.text.startsWith(' ') ? ' ' : '') + r.text; last.x2 = x + r.rect.size.width; of.get(last)!.push(r); }
+    if (last && !leads[i] && !ruled(last.x2, x) && (leads[i - 1] || (x - last.x2 < r.fontSize * 1.6 && !cuts.some(c => c > last.x2 - 0.5 && c < x + 0.5)))) { last.text += (x - last.x2 > r.fontSize * (exact ? (joined ? 9 : 0.5) : joined ? 0.4 : 0.15) && !last.text.endsWith(' ') && !r.text.startsWith(' ') ? ' ' : '') + r.text; last.x2 = x + r.rect.size.width; of.get(last)!.push(r); }
     else { const c = { x, x2: x + r.rect.size.width, text: r.text }; out.push(c); of.set(c, [r]); }
   }
   /* (a cell's pieces as the line reads them, with the line's own spacing: a Hebrew cell in a left-to-right row too) */
@@ -237,6 +244,7 @@ export function findTables(lines: Line[], pageRules?: typeof rules, pageFlats?: 
     while (j < lines.length && near(lines[j])) {
       const n = cells(lines[j]).length;
       if (n >= 2) { group.push(lines[j]); j++; continue; }
+      if (n === 1 && group.length && between(group, lines, j, near, wraps)) { group.push(lines[j]); j++; continue; }
       // a cell's text wrapped onto a line of its own: one cell, starting where a cell of the row above starts, under a
       // column other than the first or with the table going on after it, in the table's size (a caption is not)
       const row = [...group].reverse().find(g => !wraps.has(g)), c = cells(lines[j])[0], next = lines[j + 1];
@@ -279,8 +287,12 @@ export function findTables(lines: Line[], pageRules?: typeof rules, pageFlats?: 
         }
         cols.sort((a, b) => a - b);
       }
+      /* (cells that stand over one another are one column, wherever each starts: right-aligned amounts of 2 and of 6
+         digits. Only when no row has two cells in one, which a heading over several columns would give) */
+      const apart = byRules ? null : stacks(group.filter(l => !wraps.has(l)).map(cells));
+      if (apart && apart.length >= 2) cols.splice(0, cols.length, ...apart);
       /* (a table set tight: its columns are the spaces between the clear places, when those make as many or more) */
-      if (cuts.length && cuts.length + 1 >= cols.length) cols.splice(0, cols.length, Math.min(...all.map(c => c.x)), ...cuts.sort((a, b) => a - b));
+      else if (cuts.length && cuts.length + 1 >= cols.length) cols.splice(0, cols.length, Math.min(...all.map(c => c.x)), ...cuts.sort((a, b) => a - b));
       if (cols.length >= 2) {
 
         // each cell goes to the column it overlaps most (a right-aligned number sits inside its column, wherever it starts)
@@ -292,6 +304,9 @@ export function findTables(lines: Line[], pageRules?: typeof rules, pageFlats?: 
           for (const c of cells(l)) { let k = 0, best = -Infinity; for (let q = 0; q < cols.length; q++) { const ov = Math.min(c.x2, edge(q) - 1) - Math.max(c.x, cols[q] - 8); if (ov > best) { best = ov; k = q; } } r[k] = r[k] ? `${r[k]} ${c.text}` : c.text; if (c.links) rl[k].push(...c.links); }
           if (r !== rows[rows.length - 1]) { rows.push(r); linked.push(rl); }
         }
+        /* (a start no cell ended up in is no column: right-aligned numbers of two lengths start at two places, and all
+           went to one of them, which then begins at the first) */
+        for (let k = cols.length - 1; k >= 0; k--) if (cols.length > 1 && rows.every(r => !r[k])) { if (k + 1 < cols.length) cols[k + 1] = cols[k]; cols.splice(k, 1); for (const r of rows) r.splice(k, 1); for (const r of linked) r.splice(k, 1); }
         /* (not a table when most of its rows end up with all their text in one cell, or its cells hold sentences:
            lines of running text with gaps, where words were taken out) */
         const filled = rows.flat().filter(Boolean), words = filled.reduce((n, c) => n + c.split(/\s+/).length, 0) / Math.max(1, filled.length);
@@ -341,10 +356,43 @@ function rowsByRules(group: Line[], cols: number): number[] | undefined {
     /* (more than one line with a cell in every column, or two numbers one above another: more than one row) */
     const width = Math.min(cols, Math.max(...row.map(c => c.length)));
     if (row.filter(c => c.length === width && width > 1).length > 1) return undefined;
-    const amounts = row.flat().filter(c => /^[-+(]?\s*\p{Sc}?\s*[-+(]?\d[\d.,\s]*%?\)?(\s*\p{Sc})?$/u.test(c.text));
+    const amounts = row.flat().filter(c => AMOUNT.test(c.text));
     if (amounts.some((a, i) => amounts.some((b, j) => j > i && a.x < b.x2 && b.x < a.x2))) return undefined;
   }
   return at;
+}
+
+/** Whether line j, of one cell, is a row of its own in the table: the name of a part ("Revenue", "Costs") at the left,
+ *  under a row and over another with the same columns, and not the rest of a cell that ran on. */
+function between(group: Line[], lines: Line[], j: number, near: (l: Line) => boolean, wraps: Set<Line>): boolean {
+  const l = lines[j], next = lines[j + 1], prev = group[group.length - 1], c = cells(l)[0]; if (!next || !c || wraps.has(prev)) return false;
+  const under = cells(next), row = cells(prev), d = next.y - l.y;
+  if (under.length < 2 || row.length < 2 || next.rank !== l.rank || Math.abs(l.size - prev.size) > 0.6 || Math.abs(l.size - next.size) > 0.6 || !near(l) || d > l.h * 3.2) return false;
+  if (c.x2 > under[1].x || Math.abs(c.x - under[0].x) > l.size * 2 || !row.every((q, k) => (!k && q.x < under[1].x && q.x2 <= under[1].x) || under.some((u, i) => i > 0 && q.x < u.x2 && q.x2 > u.x))) return false;
+  const over = row[0].x2 <= under[1].x && row[0].x < under[1].x && !under.slice(1).some(u => row[0].x < u.x2 && row[0].x2 > u.x) ? row[0] : null;
+  if (!over) return true;
+  /* (the row above has words there too: a cell that ran on is set closer than the rows are, or had no room for its next
+     word: as wide as the widest cell of that column) */
+  if (l.y - prev.y < d * 0.9) return false;
+  let room = 0; for (let k = Math.max(0, j - 60); k < Math.min(lines.length, j + 60); k++) { const q = cells(lines[k]); if (q.length > 1 && Math.abs(q[0].x - over.x) < l.size * 2 && q[0].x2 <= under[1].x) room = Math.max(room, q[0].x2); }
+  const word = (c.x2 - c.x) * (c.text.split(/\s/)[0].length / Math.max(1, c.text.length));
+  return over.x2 + l.size * 0.25 + word < room;
+}
+const AMOUNT = /^[-\u2212(]?\s*\p{Sc}?\s*[-\u2212(]?\d[\d.,\s\u00a0']*[%)-]?\s*\p{Sc}?$/u;
+/** Where the columns of these rows start, when their cells fall into stacks clear of each other with one cell of a row at
+ *  most in each; null when they do not. */
+function stacks(rows: { x: number; x2: number; text: string }[][]): number[] | null {
+  const out: { x: number; x2: number }[] = [];
+  for (const c of rows.flat().sort((a, b) => a.x - b.x)) { const last = out[out.length - 1]; if (last && c.x < last.x2 - 0.5) last.x2 = Math.max(last.x2, c.x2); else out.push({ x: c.x, x2: c.x2 }); }
+  const of = (r: typeof rows[number], s: { x: number; x2: number }) => r.filter(c => c.x >= s.x && c.x < s.x2);
+  if (!rows.every(r => out.every(s => of(r, s).length < 2))) return null;
+  /* (a heading at the left of its column, over amounts at the right of it that never reach under it, is that column's) */
+  for (let k = out.length - 2; k >= 0; k--) {
+    const head = of(rows[0], out[k])[0], below = rows.flatMap(r => of(r, out[k + 1]));
+    if (!head || /\d/.test(head.text) || rows.slice(1).some(r => of(r, out[k]).length) || of(rows[0], out[k + 1]).length || below.length < 2 || !below.every(c => AMOUNT.test(c.text))) continue;
+    out.splice(k, 2, { x: out[k].x, x2: out[k + 1].x2 });
+  }
+  return out.map(s => s.x);
 }
 
 /** The places between words where every row of a table is clear (no letters of any row there) and at least two rows

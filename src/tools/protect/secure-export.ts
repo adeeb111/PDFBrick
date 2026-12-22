@@ -20,10 +20,9 @@ export async function run(ctx: ToolContext) {
     { k: 'note', text: 'Earlier versions saved inside the file and unused objects are always removed.' },
   ], 'Make clean copy');
   if (!v) return;
-  const flatten = async (b: Uint8Array) => ctx.renderer.withDoc(b, async (e, doc) => {
-    for (const p of doc.pages) await e.flattenPage(doc, p).toPromise();
-    return new Uint8Array(await e.saveAsCopy(doc).toPromise());
-  });
+  /* the fields only: the page engine's own flattening draws every comment into the page too (one asked to be removed
+     would stay readable for good) and takes the links away */
+  const flatten = async (b: Uint8Array) => (await (await import('../../core/pages-more')).flattenForms(b)).bytes;
   const { out, removed } = await secureClean(ctx.controller.current(id).bytes, v as never, flatten);
   // check the copy like the PDF Detective would
   const left = (await investigate(out, ctx.renderer)).flatMap(s => s.findings.filter(f => f.level !== 'ok').map(f => [t('Still in the copy'), `${s.title}: ${f.title}`]));
