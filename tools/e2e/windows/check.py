@@ -202,16 +202,18 @@ class App:
         if s.w.locator('[data-files]').count(): s.w.locator('[data-files]').click()
         s.w.locator('.yftile').first.wait_for(); s.w.wait_for_timeout(1500)
     def tile(s, name): return s.w.locator('.yftile').filter(has=s.w.locator('.yfmeta b', has_text=re.compile(f'^{re.escape(name)}$')))
+    def pick(s, name): s.w.locator('.yfren').wait_for(state='detached'); s.tile(name).locator('[data-yfsel]').evaluate('e=>e.click()'); s.w.wait_for_timeout(300)   # (by script: the bar of picked files can lie over the box)
     def open(s, name): s.tile(name).locator('[data-yfopen]').click(); s.w.wait_for_timeout(3000)
     def history(s, name): s.tile(name).locator('[data-yfmore]').click(); s.tile(name).locator('[data-yfhist]').click(); s.w.locator('[data-lg="x"]').wait_for(); s.w.wait_for_timeout(500)
     def rename(s, name, to):
-        s.tile(name).locator('[data-yfsel]').check(force=True); s.w.locator('[data-yfsa="rename"]').click(); d = s.w.locator('.yfren'); d.wait_for(); d.locator('[data-k]').set_checked(True); d.locator('[data-n]').fill(to); s.shot(f'11-rename-{to}'); d.locator('[data-go]').click(); s.w.wait_for_timeout(2500)
+        s.pick(name); s.w.locator('[data-yfsa="rename"]').click(); d = s.w.locator('.yfren'); d.wait_for(); d.locator('[data-k]').set_checked(True); d.locator('[data-n]').fill(to); s.shot(f'11-rename-{to}'); d.locator('[data-go]').click(); s.w.wait_for_timeout(2500)
         if s.w.locator('[data-yfsa="none"]').count(): s.w.locator('[data-yfsa="none"]').click(); s.w.wait_for_timeout(500)
     def close_tabs(s):
         for _ in range(12):
             b = s.w.locator('[data-close-doc]')
             if not b.count(): return
-            b.first.click(force=True); s.w.wait_for_timeout(700)
+            b.first.click(); s.w.wait_for_timeout(700); no = s.w.locator('.dialog button', has_text="Don't save")
+            if no.count(): no.click(); s.w.wait_for_timeout(700)
     def close(s):
         try: s.pw.stop()
         finally: kill()
@@ -274,8 +276,8 @@ def your_files(a, W, f, first):
     w = a.w; a.start(); w.locator('[data-files]').click(); w.locator('[data-yffirst]').wait_for(); a.shot('05-folders')
     w.locator('[data-yffirst] input[value="documents"]').check(); w.locator('[data-yffirst] [type="submit"]').click()
     ok = until(lambda: a.js("document.querySelectorAll('.yftile').length") >= 9 and not w.locator('[data-yfup][aria-busy]').count(), 120, 1); w.wait_for_timeout(3000); a.shot('06-your-files')
-    names = w.locator('.yftile .yfmeta b').all_inner_texts(); check('Your files lists Documents', ok and 'lease.pdf' in names and 'quarter.docx' in names, names)
-    print('   ', ps("Get-ChildItem -Force $HOME\\Documents\\desktop.ini | ForEach-Object { $_.Attributes }").stdout.strip()); check('a hidden file of Windows (desktop.ini) is not listed', 'desktop.ini' not in names, 'it is listed')
+    names = w.locator('.yftile .yfmeta b').all_text_contents(); check('Your files lists Documents', ok and 'lease.pdf' in names and 'quarter.docx' in names, names)
+    print('   ', ps("Get-ChildItem -Force $HOME\\Documents\\desktop.ini | ForEach-Object { $_.Attributes }").stdout.strip()); check('a hidden file of Windows (desktop.ini) is not listed', 'desktop.ini' not in names, 'desktop.ini' in names)
     marks = lambda n: a.tile(n).evaluate("e=>[...e.querySelectorAll('.yfmark')].map(x=>x.getAttribute('aria-label'))")
     check('the locked PDF has its icon', 'Locked with a password' in marks('locked.pdf'), marks('locked.pdf')); check('the signed PDF has its icon', 'Digitally signed' in marks('signed.pdf'), marks('signed.pdf')); check('an ordinary PDF has none', marks('terms.pdf') == [], marks('terms.pdf'))
 
@@ -294,8 +296,8 @@ def renaming(a, W, f, first):
     check('Remove them: no copy left', not copies() and not w.locator('[data-lg="kback"]').count(), copies()); check('and the file stays', f.read_bytes() == first); w.locator('[data-lg="x"]').click()
 
 def picking(a, W, f, first):
-    w = a.w; a.your_files()
-    for n in ('batch-a.pdf', 'batch-b.pdf', 'terms.pdf'): a.tile(n).locator('[data-yfsel]').check(force=True)
+    w = a.w; a.clear(); a.your_files()
+    for n in ('batch-a.pdf', 'batch-b.pdf', 'terms.pdf'): a.pick(n)
     t = a.text('.yfselbar b'); check('3 files picked', t.startswith('3'), t); a.shot('16-picked'); w.locator('[data-yfsa="shelf"]').click(); w.wait_for_timeout(1000)
     n = w.locator('.yfshelf .fs-chip').all_inner_texts(); check('the Shelf holds them', len(n) == 3, n); a.shot('17-shelf')
     a.tile('terms.pdf').locator('.yfthumb').focus(); w.keyboard.press('Space'); p = w.locator('.yfprev'); p.wait_for(); w.wait_for_timeout(2500); a.shot('18-preview')
@@ -308,7 +310,9 @@ def redacting(a, W, f, first):
     r = w.locator('.redact'); r.wait_for(); r.locator('[data-q]').fill('ZELTRAX'); r.locator('[data-find]').click(); w.wait_for_timeout(1500); a.shot('19-redact'); r.locator('[data-apply]').click(); w.locator('.dialog .primary').last.click(); w.locator('.dialog.report').wait_for(timeout=60000); a.shot('20-redacted'); w.locator('.dialog.report [data-x]').click(); a.no_terminal()
     a.save(f, was); a.shot('21-redacted-saved'); check('the redacted file is saved without the word', 'ZELTRAX' not in PdfReader(f).pages[0].extract_text() and 'Monthly rent' in PdfReader(f).pages[0].extract_text(), PdfReader(f).pages[0].extract_text())
     left = [p.name for p in KEPT.rglob('*') if p.is_file() and (b'ZELTRAX' in p.read_bytes() or p.suffix == '.pdf' and any('ZELTRAX' in q.extract_text() for q in PdfReader(p).pages))]; check('nothing of the word in the kept folder', not left and not copies(), f'{left} {copies()}')
-    a.your_files(); a.history('lease.pdf'); w.wait_for_timeout(500); a.shot('22-history-redacted'); check('History shows no kept copies', not w.locator('[data-lg="kback"]').count()); w.locator('[data-lg="x"]').click()
+    a.your_files(); n = a.tile('lease.pdf').count(); a.shot('22-after-redact'); check('the redacted file is still in Your files', n, a.text('.yfcount'))
+    if not n: w.locator('[data-yfup]').click(); until(lambda: a.tile('lease.pdf').count(), 90, 1); w.wait_for_timeout(1500); print('    after Recheck:', a.tile('lease.pdf').count())
+    a.history('lease.pdf'); w.wait_for_timeout(500); a.shot('22-history-redacted'); check('History shows no kept copies', not w.locator('[data-lg="kback"]').count()); w.locator('[data-lg="x"]').click()
 
 def clearing(a, W, f, first):
     w = a.w; g = W / 'batch-c.pdf'; was = g.read_bytes(); a.your_files(); a.open('batch-c.pdf'); a.edit('rotate 1 90'); a.save(g, was); n = len(copies())
@@ -329,7 +333,7 @@ def converting(a, W, f, first):
     threading.Thread(target=watch, daemon=True).start(); subprocess.Popen([str(EXE), '--convert', str(W / 'quarter.docx')]); box = w.locator('.rcptbox'); act = w.locator('.toast-act', has_text='Receipt')
     until(lambda: box.count() or act.count(), 180); a.shot('28-converted')
     if not box.count() and act.count(): act.last.click(); w.wait_for_timeout(800)
-    a.shot('29-receipt'); t = a.text('.rcptbox'); check('a Word file converted: its receipt shows', 'quarter.docx' in t and 'words are in the PDF' in t, t or a.toasts()); stop.set(); check('LibreOffice made it', office, 'no soffice process seen'); a.clear()
+    a.shot('29-receipt'); t = a.text('.rcptbox'); check('a Word file converted: its receipt shows', 'quarter.docx' in t and 'words are in the PDF' in t, t or a.toasts()); stop.set(); check('LibreOffice made it', office, len(office)); a.clear()
 
 def workflow(a, W, f, first):
     w = a.w; a.start(); a.make('flow'); w.locator('[data-new]').wait_for(); w.locator('[data-new]').click(); w.locator('[data-add]').select_option('watermark'); w.locator('[data-openres]').check()
@@ -340,7 +344,7 @@ def workflow(a, W, f, first):
 
 def put_back_while_open(a, W, f, first):
     w = a.w; g = W / 'batch-b.pdf'; was = g.read_bytes(); a.your_files(); a.close_tabs(); a.your_files(); a.open('batch-b.pdf'); a.edit('rotate 1 90'); a.save(g, was); toast = a.toasts(); saved = g.read_bytes()
-    check('a save says the path as people write it', not any('?' in x for x in toast), toast)
+    check('a save says the path as people write it', toast and not any('?' in x for x in toast), toast)
     a.your_files(); a.history('batch-b.pdf'); w.locator('[data-lg="kback"]').last.click(); w.locator('.dialog .primary').last.click(); w.wait_for_timeout(2500); w.locator('[data-lg="x"]').click(); back = g.read_bytes() == was
     w.locator('.filetab', has_text='batch-b.pdf').click(); w.wait_for_timeout(2500); a.shot('33-tab-after-put-back'); turned = a.js("(()=>{const i=[...document.querySelectorAll('img,canvas')].filter(x=>x.offsetHeight>200)[0];return i?i.offsetWidth>i.offsetHeight:null})()"); print('   ', a.toasts())
     a.edit('rotate 1 180'); w.keyboard.press('Control+s'); w.wait_for_timeout(4000); a.shot('34-saved-after-put-back'); asked = a.text('.dialog'); print('   ', 'asked:', asked[:300], '| toasts:', a.toasts(), '| tab showed the turned page:', turned, '| rotation in the file:', PdfReader(g).pages[0].rotation, '| kept:', len(copies()))
