@@ -6,14 +6,14 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { readFileSync } from 'fs';
 vi.hoisted(() => { (globalThis as Record<string, unknown>).Worker ??= class { postMessage() {} addEventListener() {} removeEventListener() {} terminate() {} onmessage = null; }; });
-const H = vi.hoisted(() => ({ disk: new Map<string, Uint8Array>(), how: 'discard' as 'discard' | 'save' | null, saveAs: 'C:\\Docs\\copy.pdf' as string | null, text: 'Account Zeltrax-4471', gate: null as null | Promise<void>, reading: null as null | (() => void), forgot: [] as string[] }));
+const H = vi.hoisted(() => ({ disk: new Map<string, Uint8Array>(), how: 'discard' as 'discard' | 'save' | null, saveAs: 'C:\\Docs\\copy.pdf' as string | null, text: 'Account Zeltrax-4471', gate: null as null | Promise<void>, reading: null as null | (() => void), forgot: [] as string[], asked: [] as string[], answer: {} as Record<string, string> | null, changed: false }));
 vi.mock('../src/core/recovery', () => ({ MAX_RECOVERY_BYTES: 1 << 28, recovery: { put: async () => true, remove: async () => {}, list: async () => [], get: async () => null, clear: async () => {} } }));
 vi.mock('../src/app/dom', async orig => ({ ...(await orig<typeof import('../src/app/dom')>()), toast: () => {}, download: () => undefined }));
-vi.mock('../src/app/form', async orig => ({ ...(await orig<typeof import('../src/app/form')>()), ask: async () => true, askUnsaved: async () => H.how, askForm: async () => ({}) }));
+vi.mock('../src/app/form', async orig => ({ ...(await orig<typeof import('../src/app/form')>()), ask: async () => true, askUnsaved: async () => H.how, askForm: async (title: string) => { H.asked.push(title); return H.answer; } }));
 vi.mock('../src/app/native', async orig => ({
   ...(await orig<typeof import('../src/app/native')>()),
   isTauri: () => true, rememberRecent: () => undefined, fileKey: async () => null,
-  saveToPath: async (path: string, bytes: Uint8Array) => { H.disk.set(path.toLowerCase(), bytes.slice()); return 'stamp'; },
+  saveToPath: async (path: string, bytes: Uint8Array, over?: boolean) => { if (H.changed && !over) throw new Error('CHANGED: x'); H.changed = false; H.disk.set(path.toLowerCase(), bytes.slice()); return 'stamp'; },
   saveAsPath: async (_n: string, bytes: Uint8Array) => { const p = H.saveAs; if (p) H.disk.set(p.toLowerCase(), bytes.slice()); return p; },
 }));
 /* the folder index: one folder with one PDF, read through a stand-in for the page text */
@@ -29,7 +29,7 @@ vi.mock('@tauri-apps/api/core', () => ({ invoke: async (cmd: string, o?: { path?
 import { PDFDocument } from 'pdf-lib';
 import { controller, state, renderer } from '../src/app/state';
 import { rotate } from '../src/core/ops';
-import { openFiles, saveActive, closeDoc, wireController } from '../src/app/actions';
+import { openFiles, saveActive, closeDoc, wireController, wasPutBack } from '../src/app/actions';
 
 const P = 'C:\\Docs\\a.pdf';
 async function pdf() { const d = await PDFDocument.create(); d.addPage([200, 300]); return d.save(); }
@@ -278,5 +278,17 @@ describe('when the hold goes', () => {
     h.leaving();
     expect(h.isHeld(P)).toBe(false);
     expect(readFileSync('src/app/shell.ts', 'utf8')).toContain("await import('../secure/redact-hold').then(h => h.leaving())");
+  });
+});
+
+describe('saving over a file that is not the version opened', () => {
+  it('names what happened: put back from History here, or changed by another program', async () => {
+    const id = await openAt(P);
+    H.asked.length = 0; H.answer = { how: 'over' };
+    await controller.apply(id, rotate([0], 90)); await wasPutBack('c:/docs/a.pdf'); H.changed = true;
+    expect(await saveActive()).toBe(true);
+    await controller.apply(id, rotate([0], 90)); H.changed = true;
+    expect(await saveActive()).toBe(true);
+    expect(H.asked).toEqual(['a.pdf was put back to an earlier version', 'a.pdf was changed outside PDFBrick']);
   });
 });
