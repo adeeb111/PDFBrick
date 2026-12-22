@@ -97,9 +97,11 @@ export function shapesOfContent(src: string, base: M = [1, 0, 0, 1, 0, 0]): { sh
 const corner = (page: PDFPage) => { const c = page.getCropBox(), m = page.getMediaBox(); return { x: Math.max(c.x, m.x), y: Math.max(c.y, m.y) }; };
 
 /** A minus drawn apart from its number (matplotlib writes "−" and "5" one after the other) goes back in front of it: read
- *  without it, an axis going below zero had 5 twice. */
+ *  without it, an axis going below zero had 5 twice. A dash right after another word is no minus ("2019 – 2020"). */
 export function withSigns(words: Word[]): Word[] {
-  const signs = words.filter(w => /^[-−–]$/.test(w.text)), used = new Set<Word>();
+  const dashes = words.filter(w => /^[-−–]$/.test(w.text)), used = new Set<Word>();
+  if (!dashes.length) return words;
+  const signs = dashes.filter(q => !words.some(w => w !== q && Math.abs(q.x - (w.x + w.w)) < w.h * 0.6 && q.y > w.y && q.y + q.h < w.y + w.h));
   if (!signs.length) return words;
   const out = words.map(w => {
     if (!/^[$€£¥₹]?\d/.test(w.text)) return w;
@@ -133,12 +135,12 @@ export async function shapesOfPage(doc: PDFDocument, page: PDFPage): Promise<{ s
   return shapesOfContent(src, [1, 0, 0, 1, -at.x, -at.y]);
 }
 
-/** A number as a chart's axis writes it ("1,200", "$4.5", "20%", "3k", "(100)" and "100-" are -100), or undefined. */
+/** A number as a chart's axis writes it ("1,200", "$4.5", "20%", "3k", "1.000 €", "(100)" and "100-" are -100), or undefined. */
 export function axisNumber(s: string): number | undefined {
   /* (no axis writes a number this long, and the patterns below take ever longer on one made to be slow) */
   if (s.length > 40) return undefined;
   const neg = /^\s*\(.*\)\s*$/.test(s) || /^\s*[-−]/.test(s) || /\d\s*-\s*$/.test(s);
-  const m = /^\s*[-−]?\s*[$€£¥₹]?\s*([\d.,\u00A0\u202F']+)\s*([kKmMbB%]?)\s*-?\s*$/.exec(s.replace(/^\s*\((.*)\)\s*$/, '$1'));
+  const m = /^\s*[-−]?\s*[$€£¥₹]?\s*([\d.,\u00A0\u202F']+)\s*([kKmMbB%]?)\s*[$€£¥₹]?\s*-?\s*$/.exec(s.replace(/^\s*\((.*)\)\s*$/, '$1'));
   if (!m) return undefined;
   const v = readAmount(dotGroups(m[1].trim(), /€/.test(s) ? '€' : '') ? m[1].trim().replace('.', '') : m[1].trim()); if (v === undefined) return undefined;
   const mult = { k: 1e3, K: 1e3, m: 1e6, M: 1e6, b: 1e9, B: 1e9 }[m[2]] ?? 1;
