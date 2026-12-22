@@ -53,7 +53,7 @@ export async function openMore(f: F): Promise<boolean> {
     if (/\.(drawio|dio)$/i.test(f.name)) throw new Error(t('it holds no diagram'));
     if (e === 'excalidraw') return await asDrawing(D.readExcalidraw(new TextDecoder().decode(f.bytes)), t('Excalidraw drawing'));
     if (e === 'svg') return await asDrawing(D.readSvgShapes(new TextDecoder().decode(f.bytes)), t('SVG picture'));
-    if (e === 'mmd' || e === 'mermaid') return await asDrawing(await D.readMermaid(new TextDecoder().decode(f.bytes)), t('Mermaid flowchart'));
+    if (e === 'mmd' || e === 'mermaid') return await asDrawing(await D.readMermaid(new TextDecoder().decode(f.bytes)), t('Mermaid diagram'));
     /* a web page opens in Web Studio, to change as it looks or as code; Open as document there makes it a document */
     if (e === 'html' || e === 'htm' || e === 'xhtml') { await (await import('../web/studio')).editFile(f); return true; }
     const NF = await import('../office/newfile'), Doc = await import('./documents');

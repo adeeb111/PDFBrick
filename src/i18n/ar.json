@@ -12814,5 +12814,17 @@
   "Writing… {n} s": "جارٍ الكتابة… {n} ث",
   "Your AI model writes it": "يكتبه نموذج الذكاء الاصطناعي لديك",
   "Your model writes it, PDFBrick lays it out. Check the facts before you use it.": "يكتبه نموذجك وينسقه PDFBrick. تحقق من المعلومات قبل استخدامه.",
-  "{title} (continued)": "{title} (تابع)"
+  "{title} (continued)": "{title} (تابع)",
+  "Click a place to go there.": "انقر على موضع للانتقال إليه.",
+  "Diagram added: {boxes} boxes, {links} links. Everything is selected, so you can move it at once.": "تمت إضافة المخطط: {boxes} مربعات و{links} روابط. كل شيء محدد، فيمكنك نقله دفعة واحدة.",
+  "Diagram from Mermaid": "مخطط من Mermaid",
+  "Map of the document": "خريطة المستند",
+  "Mermaid diagram": "مخطط Mermaid",
+  "Not understood: {line}": "غير مفهوم: {line}",
+  "Paste a Mermaid flowchart or sequence diagram. Each box and link becomes a drawing item you can move and edit. Pasting Mermaid text straight onto the page works too.": "الصق مخططًا انسيابيًا أو مخطط تسلسل بصيغة Mermaid. يصبح كل مربع ورابط عنصرًا يمكنك نقله وتعديله. يمكنك أيضًا لصق نص Mermaid مباشرة على الصفحة.",
+  "Show as a map": "عرض كخريطة",
+  "This is not a Mermaid sequence diagram.": "هذا ليس مخطط تسلسل Mermaid.",
+  "This page, its lines still joined": "هذه الصفحة، وخطوطها لا تزال موصولة",
+  "This sequence diagram has nobody in it.": "لا يوجد أي مشارك في مخطط التسلسل هذا.",
+  "Visio file": "ملف Visio"
 }

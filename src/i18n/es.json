@@ -10858,5 +10858,17 @@
   "Writing… {n} s": "Escribiendo… {n} s",
   "Your AI model writes it": "Lo escribe tu modelo de IA",
   "Your model writes it, PDFBrick lays it out. Check the facts before you use it.": "Tu modelo lo escribe y PDFBrick lo maqueta. Comprueba los datos antes de usarlo.",
-  "{title} (continued)": "{title} (continuación)"
+  "{title} (continued)": "{title} (continuación)",
+  "Click a place to go there.": "Haz clic en un lugar para ir allí.",
+  "Diagram added: {boxes} boxes, {links} links. Everything is selected, so you can move it at once.": "Diagrama añadido: {boxes} cuadros, {links} enlaces. Todo está seleccionado, así que puedes moverlo de una vez.",
+  "Diagram from Mermaid": "Diagrama desde Mermaid",
+  "Map of the document": "Mapa del documento",
+  "Mermaid diagram": "Diagrama Mermaid",
+  "Not understood: {line}": "No se entiende: {line}",
+  "Paste a Mermaid flowchart or sequence diagram. Each box and link becomes a drawing item you can move and edit. Pasting Mermaid text straight onto the page works too.": "Pega un diagrama de flujo o de secuencia de Mermaid. Cada cuadro y cada enlace se convierte en un elemento que puedes mover y editar. También puedes pegar el texto de Mermaid directamente en la página.",
+  "Show as a map": "Mostrar como mapa",
+  "This is not a Mermaid sequence diagram.": "Esto no es un diagrama de secuencia de Mermaid.",
+  "This page, its lines still joined": "Esta página, con sus líneas aún unidas",
+  "This sequence diagram has nobody in it.": "Este diagrama de secuencia no tiene participantes.",
+  "Visio file": "Archivo de Visio"
 }

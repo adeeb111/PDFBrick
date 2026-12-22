@@ -9554,5 +9554,17 @@
   "Writing… {n} s": "正在撰写… {n} 秒",
   "Your AI model writes it": "由您的 AI 模型撰写",
   "Your model writes it, PDFBrick lays it out. Check the facts before you use it.": "由您的模型撰写，PDFBrick 负责排版。使用前请核对事实。",
-  "{title} (continued)": "{title}（续）"
+  "{title} (continued)": "{title}（续）",
+  "Click a place to go there.": "点击某处即可跳转。",
+  "Diagram added: {boxes} boxes, {links} links. Everything is selected, so you can move it at once.": "已添加图表：{boxes} 个方框，{links} 条连线。已全部选中，可一次移动。",
+  "Diagram from Mermaid": "从 Mermaid 生成图表",
+  "Map of the document": "文档导图",
+  "Mermaid diagram": "Mermaid 图表",
+  "Not understood: {line}": "无法识别：{line}",
+  "Paste a Mermaid flowchart or sequence diagram. Each box and link becomes a drawing item you can move and edit. Pasting Mermaid text straight onto the page works too.": "粘贴 Mermaid 流程图或时序图。每个方框和连线都会成为可移动、可编辑的图形。也可以把 Mermaid 文本直接粘贴到页面上。",
+  "Show as a map": "以导图显示",
+  "This is not a Mermaid sequence diagram.": "这不是 Mermaid 时序图。",
+  "This page, its lines still joined": "本页，连线保持相连",
+  "This sequence diagram has nobody in it.": "此时序图中没有参与者。",
+  "Visio file": "Visio 文件"
 }

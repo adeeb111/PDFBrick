@@ -3824,3 +3824,8 @@ html[data-ai="off"] :is([data-act="suggest"], [data-r="ask"], [data-c="ask"], [d
 .airdiff { margin: 4px 0 0; padding-inline-start: 26px; overflow-wrap: anywhere; white-space: pre-wrap; } .airdiff del { color: var(--muted); } .airdiff ins { text-decoration: underline; }
 .makedlg .mkinds { display: flex; flex-wrap: wrap; gap: 4px 16px; margin: 4px 0; } .makedlg .mkinds label { display: flex; align-items: center; gap: 6px; }
 .makedlg textarea { width: 100%; box-sizing: border-box; resize: vertical; font: inherit; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); color: inherit; }
+.docmap { position: fixed; inset: 0; z-index: 60; background: var(--bg, var(--surface)); display: flex; flex-direction: column; }
+.docmap header { display: flex; align-items: center; gap: 12px; padding: 10px 16px; border-bottom: 1px solid var(--line); } .docmap h2 { font-size: 15px; margin: 0; } .docmap header .hint { flex: 1; margin: 0; }
+.dmscroll { flex: 1; overflow: auto; padding: 12px; } .dmin { position: relative; margin: auto 0; } .dmin svg { position: absolute; inset: 0; } .dmin path { fill: none; stroke: var(--line); stroke-width: 1.5; }
+.dmnode { position: absolute; padding: 0 10px; font: inherit; font-size: 12.5px; line-height: 16px; text-align: start; color: var(--text); background: var(--surface); border: 1px solid var(--line); border-radius: 8px; cursor: pointer; } .dmnode:hover { border-color: var(--text-2); } .dmhas { font-weight: 600; } .dmroot { border-color: var(--text-2); }
+.wnav-map { font-size: 12px; margin: 4px 0 8px; }

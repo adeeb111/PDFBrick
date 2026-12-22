@@ -137,6 +137,7 @@ export function mountDraw(el: HTMLElement) {
           <button role="menuitem" data-export="svg">${row('picture', t('SVG picture'), t('Sharp at any size'))}</button>
           <button role="menuitem" data-export="png">${row('picture', t('PNG picture'), t('For chat and email'))}</button>
           <button role="menuitem" data-export="drawio">${row('project', t('draw.io file'), t('Opens in diagrams.net'))}</button>
+          <button role="menuitem" data-export="vsdx">${row('project', t('Visio file'), t('This page, its lines still joined'))}</button>
           <button role="menuitem" data-look>${row('draw', t('Picture in a look…'), t('Pencil, whiteboard, blueprint'))}</button></div></div>
       <button class="tool press" data-act="present" aria-haspopup="menu" title="${esc(t('Present: full screen, presenter view with notes and timer, rehearse, check slides'))}"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="12" rx="1.5"/><path d="M12 16v4M8 20h8"/><circle cx="14" cy="10" r="1.6" fill="currentColor"/></svg>${esc(t('Present'))}</button>
     </div>
@@ -202,7 +203,7 @@ export function mountDraw(el: HTMLElement) {
     if (b.dataset.kit) { closeMenus(); insertKit(b.dataset.kit); return; }
     if (b.hasAttribute('data-mermaid')) { closeMenus(); void askMermaid(); return; }
     if (b.hasAttribute('data-fromtext')) { closeMenus(); void askFromText(); return; }
-    if (b.dataset.export) { closeMenus(); void exportAs(b.dataset.export as 'svg' | 'png' | 'drawio'); return; }
+    if (b.dataset.export) { closeMenus(); void exportAs(b.dataset.export as 'svg' | 'png' | 'drawio' | 'vsdx'); return; }
     if (b.dataset.look !== undefined) { closeMenus(); void import('../draw/look-dialog').then(m => m.openLooks(page(), pageW, pageH, (controller.list().find(d => d.id === docId())?.name ?? 'drawing').replace(/\.pdf$/i, ''))); return; }
     if (b.dataset.brick) { closeMenus(); void insertBrick(b.dataset.brick); return; }
     if (b.dataset.brickDel) { void removeBrick(b.dataset.brickDel); return; }
@@ -1073,26 +1074,31 @@ async function askFromText() {
 }
 async function askMermaid() {
   const { askForm } = await import('../app/form');
-  const v = await askForm(t('Flowchart from Mermaid'), [{ k: 'area', id: 'src', label: t('Mermaid text'), rows: 10, mono: true, value: ui.lastMermaid, placeholder: 'graph TD\n  A[Start] --> B{Check}\n  B -->|yes| C[Done]' }], t('Add to page'),
-    t('Paste a Mermaid flowchart. Each box and link becomes a drawing item you can move and edit. Pasting Mermaid text straight onto the page works too.'));
+  const v = await askForm(t('Diagram from Mermaid'), [{ k: 'area', id: 'src', label: t('Mermaid text'), rows: 10, mono: true, value: ui.lastMermaid, placeholder: 'graph TD\n  A[Start] --> B{Check}\n  B -->|yes| C[Done]' }], t('Add to page'),
+    t('Paste a Mermaid flowchart or sequence diagram. Each box and link becomes a drawing item you can move and edit. Pasting Mermaid text straight onto the page works too.'));
   if (v) await insertMermaid(String(v.src));
 }
 async function insertMermaid(text: string) {
-  const { parseMermaid, mermaidClip } = await import('../draw/mermaid');
+  const { mermaidDrawing, looksLikeMermaid, parseMermaid } = await import('../draw/mermaid');
   ui.lastMermaid = text;
   let clip: Clip;
-  try { clip = mermaidClip(parseMermaid(text), pageW / 2, pageH / 2, ui.color); } catch (e) { toast((e as Error).message, 'bad'); return; }
+  try { if (!looksLikeMermaid(text)) parseMermaid(text); clip = mermaidDrawing(text, pageW / 2, pageH / 2, ui.color); } catch (e) { toast((e as Error).message, 'bad'); return; }
   let ids: string[] = [];
   change(q => { ids = pasteClip(q, clip, 0, 0); });
   setTool('select'); ui.sel = new Set(ids); paint(); panel();
-  toast(t('Flowchart added: {boxes} boxes, {links} links. Everything is selected, so you can move it at once.', { boxes: clip.page.boxes.length, links: clip.page.links.length }));
+  toast(t('Diagram added: {boxes} boxes, {links} links. Everything is selected, so you can move it at once.', { boxes: clip.page.boxes.length, links: clip.page.links.length }));
 }
 
-async function exportAs(kind: 'svg' | 'png' | 'drawio') {
+async function exportAs(kind: 'svg' | 'png' | 'drawio' | 'vsdx') {
   const p = page(), opts = { notes: ui.showNotes, drawing: ui.showDrawing };
   const base = (controller.list().find(d => d.id === docId())?.name ?? 'drawing').replace(/\.pdf$/i, '') + `-p${pageIndex() + 1}`;
   const enc = (s: string) => new TextEncoder().encode(s);
   if (kind === 'drawio') { download(`${base}.drawio`, enc(exportDrawio(p, opts, base)), 'application/xml'); return; }
+  if (kind === 'vsdx') {
+    if (!exportSvg(p, opts)) { toast(t('Nothing visible to export on this page.')); return; }
+    try { download(`${base}.vsdx`, await (await import('../draw/visio-out')).writeVsdx(p, opts, { w: pageW, h: pageH }, base), 'application/vnd.ms-visio.drawing'); } catch (e) { toast(t('That could not be made: {reason}', { reason: String((e as Error)?.message ?? e) }), 'bad'); }
+    return;
+  }
   let s = exportSvg(p, opts);
   if (!s) { toast(t('Nothing visible to export on this page.')); return; }
   if (kind === 'svg') { download(`${base}.svg`, enc(s), 'image/svg+xml'); return; }

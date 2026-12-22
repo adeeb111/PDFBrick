@@ -10216,5 +10216,17 @@
   "Writing… {n} s": "লেখা হচ্ছে… {n} সে.",
   "Your AI model writes it": "আপনার এআই মডেল এটি লেখে",
   "Your model writes it, PDFBrick lays it out. Check the facts before you use it.": "আপনার মডেল লেখে, PDFBrick সাজায়। ব্যবহারের আগে তথ্য যাচাই করুন।",
-  "{title} (continued)": "{title} (চলমান)"
+  "{title} (continued)": "{title} (চলমান)",
+  "Click a place to go there.": "সেখানে যেতে কোনো জায়গায় ক্লিক করুন।",
+  "Diagram added: {boxes} boxes, {links} links. Everything is selected, so you can move it at once.": "ডায়াগ্রাম যোগ হয়েছে: {boxes}টি বাক্স, {links}টি সংযোগ। সব নির্বাচিত আছে, তাই একসঙ্গে সরাতে পারবেন।",
+  "Diagram from Mermaid": "Mermaid থেকে ডায়াগ্রাম",
+  "Map of the document": "নথির মানচিত্র",
+  "Mermaid diagram": "Mermaid ডায়াগ্রাম",
+  "Not understood: {line}": "বোঝা যায়নি: {line}",
+  "Paste a Mermaid flowchart or sequence diagram. Each box and link becomes a drawing item you can move and edit. Pasting Mermaid text straight onto the page works too.": "একটি Mermaid ফ্লোচার্ট বা সিকোয়েন্স ডায়াগ্রাম পেস্ট করুন। প্রতিটি বাক্স ও সংযোগ আলাদা উপাদান হবে, যা সরানো ও সম্পাদনা করা যায়। Mermaid লেখা সরাসরি পৃষ্ঠাতেও পেস্ট করা যায়।",
+  "Show as a map": "মানচিত্র হিসেবে দেখান",
+  "This is not a Mermaid sequence diagram.": "এটি Mermaid সিকোয়েন্স ডায়াগ্রাম নয়।",
+  "This page, its lines still joined": "এই পৃষ্ঠা, রেখাগুলো যুক্তই থাকবে",
+  "This sequence diagram has nobody in it.": "এই সিকোয়েন্স ডায়াগ্রামে কোনো অংশগ্রহণকারী নেই।",
+  "Visio file": "Visio ফাইল"
 }
