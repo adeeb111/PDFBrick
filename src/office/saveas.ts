@@ -183,7 +183,7 @@ export async function saveNewWord(id: string): Promise<boolean> {
     await layOutFirst(id);
     const version = drawings.version(id), rev = controller.current(id);
     if (!said(await keepFile(`${nameOf(id)}.docx`, await wordBytes(id), 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'), t('Word file saved to your downloads.'))) return false;
-    /* saved as it was when the bytes were made, so closing the tab does not ask again */
+    /* (saved as it was when the bytes were made: closing the tab does not ask again; a change made meanwhile stays unsaved) */
     drawings.markSaved(id, version);
     if (controller.current(id).id === rev.id) controller.get(id).savedRevisionId = rev.id;
     await (await import('../app/actions')).savedElsewhere(id);

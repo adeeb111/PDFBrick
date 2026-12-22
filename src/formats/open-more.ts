@@ -64,8 +64,8 @@ export async function openMore(f: F): Promise<boolean> {
     if (e === 'ods') {
       const sheets = (await Doc.odsToRows(f.bytes, left)).filter(s => s.rows.length);
       if (!sheets.length) throw new Error(t('it has no cells'));
-      const { newSheet, key } = await import('../office/sheet-io');
-      const book = sheets.map(s => { const sh = newSheet(s.name.slice(0, 31)); if (s.hidden) sh.hidden = true; s.rows.forEach((r, i) => r.forEach((v, j) => { if (v) sh.cells.set(key(i, j), v); if (v.startsWith('=')) sh.styles.set(key(i, j), { fmt: 'text' }); })); return sh; });
+      const { tableSheet } = await import('../office/sheet-io');
+      const book = sheets.map(s => { const sh = tableSheet(s, s.name.slice(0, 31)); if (s.hidden) sh.hidden = true; return sh; });
       (await import('../office/sheet')).openSheet(undefined, { id: `W${Date.now().toString(36)}`, name: base(f.name), book });
       note(P, f, t('OpenDocument spreadsheet'), t('Sheets'), [t('Formulas (their results came in), formatting and charts'), ...(left.comments ? [t('Comments')] : []), ...(left.cut ? [t('rows, columns or sheets past the import limit')] : [])]);
       return true;
