@@ -29,6 +29,7 @@ jobs:
           Get-FileHash old/PDFBrick-Setup.exe, new/PDFBrick-Setup.exe | Format-List
       - name: LibreOffice
         run: choco install libreoffice-fresh -y --no-progress --limit-output
+        timeout-minutes: 5
         continue-on-error: true
       - name: Check
         env: { PYTHONUTF8: "1" }
