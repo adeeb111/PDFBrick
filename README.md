@@ -53,8 +53,8 @@ npm run formats    # after changing src/formats/registry.ts: updates the Windows
 npm run tauri build   # the Windows app (needs Rust)
 ```
 
-The Windows app is Tauri 2 on WebView2, and its installer is per user (`src-tauri/`). [docs/plan.md](docs/plan.md) has the
-plan and decisions, [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) explains how the parts fit together, and
+The Windows app is Tauri 2 on WebView2, and its installer is per user (`src-tauri/`).
+[docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) explains how the parts fit together, and
 [TESTING.md](TESTING.md) is for trying a build.
 
 ### Branches and tester builds
