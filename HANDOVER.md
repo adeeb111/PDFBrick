@@ -1,63 +1,46 @@
 # Handover: what is true now
 
-Last rewritten 21 December 2026. The only handover. Rewrite it at the end of your session.
+Last rewritten 22 December 2026. The only handover. Rewrite it at the end of your session.
 ## In one minute
 
-- Branch `dev-1.2.1`. Live release: **1.2.0** (16 December 2026), on `main`.
-- **Version 1.2.1 is ready but for the PC check below** (21 December): version numbers, `RELEASE-NOTES-1.2.1.md`, CHANGELOG, website facts and
-  tool pages (83 tools) are done.
-- **Team review (21 December: 2 security, agent AI, optimizer, architect).** Their security findings are fixed;
-  the attacks were run against the real `pdfbrick mcp` on Linux and fail. Tests: `tests/agent-door.test.ts`, `mcp.rs`, `cli.rs`.
+- This is `dev-1.3`; 1.2.1 is on `dev-1.2.1`. Live release: **1.2.0** (16 December 2026), on `main`. Version numbers, `RELEASE-NOTES-1.2.1.md`, CHANGELOG, website
+  facts and tool pages (83 tools) of 1.2.1 are done.
+- **21 and 22 December: a review team, then ten rounds by helpers, five of them independent testers.** Everything they proved is fixed here with
+  a test, but for the list "Known and left". The worst: Sheets gave wrong numbers without a word (nearest lookups with blank rows, DSUM, MAXIFS),
+  and Redact could leave words in hidden parts of a file or in a kept copy.
+- **Seen on real Windows** (GitHub's, the installed program clicked through): `tools/e2e/windows/check.py`. To run it for a build: put the number
+  of its "Windows build" run in `tools/e2e/windows/run.txt` and push a branch `check/<name>`; pictures are in the run's artifact `pc-check`.
+  It sets WebView2's debugging port in HKLM of that throwaway PC only.
+- Formulas have one implementation each (`src/office/formula.ts`), checked against LibreOffice, not against Excel itself.
 - **Website for AI agents:** `site/agents/` from `content/agents/` and `geo/agent-tools.json`. After changing a tool: `npm run agent-tools`.
-- **Kept copies** and **Chart to table** were wrong and are fixed (what and why: the commits of 21 December). Chart to table is right on
-  LibreOffice's and matplotlib's charts; not tried on Excel's.
-- New in 1.2.1, none of it seen on Windows yet: Your files (multi-select, Shelf, Space preview, status icons, Rename with Undo),
-  History and versions (`history.ts`, `lineage.ts`), sender corrections (`sort.ts` `fixSender`), BrickNote's sources and Ask this notebook
-  (`src/notes/ask.ts`, `askpanel.ts`), Made from (`core/madefrom.ts`), the conversion check (`inspect/receipt.ts`; Convert only, and it
-  does not check tables: numbers swapped between rows pass), search coverage (`search/coverage.ts`), a workflow run's numbers
-  (`bricks-ui.ts` `batchOf`), kept copies (`src-tauri/src/kept.rs`: 2 GB in all, files over 512 MB not kept, never stops a save).
-- Found, not fixed: the sorter still reads a sender from the first line, often with the line after it; the corrections
-  above fix it per layout once the person corrects one file.
-- Found, not fixed (shared Ask code): `stem()` in `src/search/terms.ts` leaves words of 4 letters alone, so "end" never
-  finds "ends" (also fee/fees, day/days). A fix makes every PC's word list again (`store.ts` fmt), so it waits for 1.3.
 
-## PC check for 1.2.1 (installer: the Windows build of this branch, artifact `pdfbrick-windows`)
+## Left for his PC (what GitHub's Windows cannot do)
 
-**Passed on GitHub's Windows, on the installed program (36 checks, run 50957979454, branch `check/windows-1.2.1`, `tools/e2e/windows/check.py`):**
-installing over 1.2.0 with settings kept, `--json` in PowerShell, OCR, scanned table to Excel, kept copy from the command line, the AI door
-(hostile file, network paths, other folders, password on no command line, switch-off stops a long OCR), the internet mark, web page and Word to
-PDF with LibreOffice, uninstalling (kept copies go, documents stay). The window opens a PDF and shows it (seen in one picture, not clicked).
-That script could not click in the window: the debugging port did not open in 2 tries. **Left for his PC:**
-
-1. The font list fills, the tray icon works, a page prints to PDF. Connect one real AI app with the snippets of `content/agents/page.md`.
-2. **Kept copies:** open a PDF from a folder in Your files, change it, Ctrl+S twice. Your files ▸ ⋯ ▸ History shows 2 kept copies.
-   Open one. Put one back: the file is the old one and there are 3. Rename the file in Your files: they are still there. Remove them.
-3. **Redact** a word in that file, Ctrl+S: History shows no kept copies, and `%LOCALAPPDATA%\io.github.adeeb111.pdfbrick\kept` holds none of it.
-4. Settings ▸ Privacy and data ▸ Kept copies ▸ Clear: the folder has no copies left.
-5. Your files: pick 3 files, Shelf, Space preview, Rename with Undo, status icons on a locked and a signed PDF.
-6. BrickNote: link a file, Ask this notebook, click the citation: the file opens at its page.
-7. Convert a Word file **with Word installed**: the receipt shows. Run a workflow on 5 files, one of them broken: the bars and reasons.
-8. Chart to table on a bar chart saved as PDF by Excel and by PowerPoint: compare with the sheet.
+1. Convert a Word file **with Microsoft Word installed**: the receipt shows. Print one page on paper.
+2. Connect one real AI app with the snippets of `content/agents/page.md` (fix the page if one is wrong) and read a PDF.
+3. Chart to table on a bar chart saved as PDF by Excel and by PowerPoint: compare with the sheet.
+4. Open one of your own workbooks in Sheets and compare its totals with Excel.
 
 ## Next
 
 | # | What | State |
 | --- | --- | --- |
-| 1 | The PC check above | **next**; on his PC |
+| 1 | The four checks above | on his PC, about 10 minutes |
 | 2 | `pages.yml` is two jobs now (npm without the write token). Its publish side ran by hand only: watch its first run on `main` | after the merge |
 | 3 | Merge to `main`, sign, publish. He signs himself | his step |
 | 4 | One page on a real printer, measured with a ruler. The PC has no printer | open, small |
 
-## 1.3, approved by him on 21 December: branch `dev-1.3`, not in 1.2.1
+## 1.3, on this branch (`dev-1.3`)
 
-Done on `door/1.3`, not seen on Windows: the AI door's 9 tools (`run_workflow` asks the person in a window of its own first, `cli.rs` `flow_ask`; answers as data, `search_files`, `fill_form`, `redact`, reading by page,
-lookups at once, arguments held against their schema). Tests: `tests/agent-door-13.test.ts`, `mcp.rs`. The website's agents pages there describe 1.3.
-Known: `redact` leaves a typeface's own name (a font called by the word), and refuses rather than marks words split over lines.
-Left, in order:
-5. One settings definition for a tool and its brick (19 pairs, two disagree: rotate). M
-6. Opening a PDF parses it 4 times (1.3 s of 2.0 s on 500 pages); 8 readers of amounts that disagree on "1.234 €". M, risky
-7. Not over MCP: Your files (`search_files` finds words in a folder and keeps no copy).
-Not: a warm shared engine first, or "verified" on what was not checked.
+- **AI door:** 9 tools, answers as data, reading by page, `search_files`, `fill_form`, `redact`, `run_workflow` (asks him first in a window of its
+  own, `cli.rs` `flow_ask`). Tests: `tests/agent-door-13.test.ts`, `mcp.rs`. The agents pages of the website here describe 1.3, not 1.2.1.
+- **Else:** one list of choices for a tool and its brick (`tools/choices.ts`), one reading of a PDF when it opens (`core/reading.ts`), "1.234 €" is
+  a thousand in databases and charts, turned scans in OCR, bars below zero, fee finds fees (every PC's word list is made again once), the sender's
+  name ends where the address starts.
+- **Known:** `redact` leaves a typeface's own name and refuses words split over lines, rather than marking them. A dense turned page takes 24 to
+  30 s in OCR. Not over MCP: Your files (`search_files` finds words in a folder and keeps no copy).
+- **Left:** version numbers, release notes and changelog of 1.3; the dialog of `run_workflow` seen on Windows (Enter and Escape are no).
+- Merge `dev-1.2.1` into this after every change there.
 
 ## Decided, don't ask again
 
@@ -69,6 +52,10 @@ Not: a warm shared engine first, or "verified" on what was not checked.
 
 ## Known and left, only when he asks
 
+- Sheets has no PRICE, YIELD, DURATION, VDB, MDETERM, CELL (they show #NAME?); AND and OR ignore typed text such as "FALSE".
+- PDFBrick Web: Save on a PowerPoint file gives a PDF. Ask him.
+- The command line refuses a PDF locked against changes (the window opens it). Ask him.
+- A page that is only a photo takes about 2 minutes in OCR. PDF to images has no Cancel.
 - A project save that ends after a newer one replaces the file; the app says so and keeps the project unsaved.
 - Write, Sheets and Slides on a phone don't have their own layouts like Draw does.
 - The direction of a part of a Mermaid diagram is ignored (T1-20): a redesign.

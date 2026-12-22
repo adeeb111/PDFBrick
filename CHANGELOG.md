@@ -8,6 +8,19 @@ Facts only: what each version opens, makes and checks. Created by Adeeb Khan.
 - 86 findings on 1.2.0: Excel, Paper to Data and OCR, Print Studio, PDF page tools, projects, Brick Graph, Word, Slides,
   Web Studio and the page reader
 - Excel answers match Excel 16 on 1,638 measured formulas; no NaN or Infinity reaches a file
+- Sheets: nearest VLOOKUP, HLOOKUP, MATCH and LOOKUP took blank rows for 0; MAXIFS and MINIFS ignored * and ?; DSUM and its
+  family, percentiles with blanks, ACCRINT, Treasury bills, GROWTH and LINEST were wrong; TRUE() in a file saved by
+  LibreOffice gave #VALUE!; a `[h]:mm` total showed a date. Checked against LibreOffice on 1,990 formulas
+- CSV: 00012 and 16-digit ids stay as written, also when saved back; 1.000 is a thousand where decimals have a comma
+- Tables to Excel and Word: amounts stay in their column and keep their minus; no empty columns between; a cell of several
+  lines stays in its row
+- Redact: words in an app's own data, names, comments in the page content, or split over lines and pages are taken out or
+  said; pages that cannot be read as text are named, cropped scans too; kept copies go after Undo, a crash or Save as too
+- Secure Export: a comment to be removed no longer stays on the page when the form is flattened
+- Combine leaves out a workbook's hidden rows and columns, and says so
+- Grayscale copy keeps the paper white; page numbers and stamps land right on pages that leave their drawing state open
+- PDFBrick Web: Save on a Word file gives a Word file. Print Studio prints PDFs locked against changes
+- Your files: a redacted file stays listed; Windows' hidden files are not; renaming many files is quick
 - Word: a contents list stays as Word wrote it while its headings are unchanged. Long files open and save 2 to 4 times
   as fast
 - The PDF engine is started afresh when the last file is closed, so its memory goes back to Windows

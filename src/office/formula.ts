@@ -167,6 +167,8 @@ export function parse(src: string): Node {
     const tk = next();
     if (!tk) throw ERR.val;
     if (tk.t === 'whole') return tk.kind === 'col' ? { k: 'range', a: { r: 0, c: tk.a }, b: { r: 0, c: tk.b }, whole: 'col', sheet: tk.sheet, sheet2: tk.sheet2 } : { k: 'range', a: { r: tk.a, c: 0 }, b: { r: tk.b, c: 0 }, whole: 'row', sheet: tk.sheet, sheet2: tk.sheet2 };
+    /* TRUE() is TRUE: LibreOffice saves every TRUE or FALSE typed in a cell that way */
+    if (tk.t === 'bool' && isOp('(')) { next(); if (!isOp(')')) throw ERR.val; next(); }
     if (tk.t === 'num' || tk.t === 'str' || tk.t === 'bool') return { k: 'lit', v: tk.v };
     if (tk.t === 'err') return { k: 'lit', v: new Err(tk.v) };
     if (tk.t === 'ref') {
@@ -322,9 +324,9 @@ export function typedFmt(raw: string): NumFmt | undefined {
 
 /** Functions that work on numbers: text, TRUE and FALSE in their ranges are left out, as in Excel (=SUM over
  *  "12 apples" and 5 is 5, never 17). */
-const NUMERIC = new Set(['SUM', 'PRODUCT', 'SUMPRODUCT', 'AVERAGE', 'MAX', 'MIN', 'MEDIAN', 'MODE', 'MODE.SNGL', 'STDEV', 'STDEV.S', 'STDEV.P', 'STDEVP', 'VAR', 'VAR.S', 'VAR.P', 'VARP', 'GEOMEAN', 'HARMEAN', 'AVEDEV', 'DEVSQ', 'LARGE', 'SMALL', 'KURT', 'SKEW', 'PERCENTILE', 'PERCENTILE.INC', 'PERCENTILE.EXC', 'QUARTILE', 'QUARTILE.INC', 'QUARTILE.EXC', 'SUMSQ', 'NPV']);
+const NUMERIC = new Set(['SUM', 'PRODUCT', 'SUMPRODUCT', 'AVERAGE', 'MAX', 'MIN', 'MEDIAN', 'MODE', 'MODE.SNGL', 'STDEV', 'STDEV.S', 'STDEV.P', 'STDEVP', 'VAR', 'VAR.S', 'VAR.P', 'VARP', 'GEOMEAN', 'HARMEAN', 'AVEDEV', 'DEVSQ', 'LARGE', 'SMALL', 'KURT', 'SKEW', 'PERCENTILE', 'PERCENTILE.INC', 'PERCENTILE.EXC', 'QUARTILE', 'QUARTILE.INC', 'QUARTILE.EXC', 'SUMSQ', 'NPV', 'Z.TEST', 'MULTINOMIAL']);
 /** Functions that pick cells out of a range: an error elsewhere in the range does not matter, only in what they use. */
-const LOOKUP = new Set(['VLOOKUP', 'HLOOKUP', 'LOOKUP', 'MATCH', 'INDEX', 'CHOOSE', 'ROWS', 'COLUMNS', 'XLOOKUP']);
+const LOOKUP = new Set(['VLOOKUP', 'HLOOKUP', 'LOOKUP', 'MATCH', 'INDEX', 'CHOOSE', 'ROWS', 'COLUMNS', 'XLOOKUP', 'DSUM', 'DCOUNT', 'DCOUNTA', 'DAVERAGE', 'DMAX', 'DMIN', 'DGET', 'DPRODUCT', 'DSTDEV', 'DSTDEVP', 'DVAR', 'DVARP']);
 /** Functions that count: errors are counted (COUNTA) or skipped (COUNT), never passed on. */
 const COUNTS = new Set(['COUNT', 'COUNTA', 'COUNTBLANK', 'COUNTIF', 'COUNTIFS', 'AGGREGATE']);
 const ERROR_TYPE: Record<string, number> = { '#NULL!': 1, '#DIV/0!': 2, '#VALUE!': 3, '#REF!': 4, '#NAME?': 5, '#NUM!': 6, '#N/A': 7, '#SPILL!': 9, '#CALC!': 14 };
@@ -900,6 +902,8 @@ export class Calc {
       const first = new Map<number, Val>(); for (const i of at) if (n.args[i] && this.mayBlock(n.args[i])) first.set(i, this.eval(n.args[i], sheet));
       if (![...first.values()].some(isArr)) return this.call({ ...n, args: n.args.map((a, i) => (first.has(i) ? { k: 'lit', v: first.get(i)! } as Node : a)) }, sheet);
       const vals = n.args.map((a, i) => (first.has(i) ? first.get(i)! : this.eval(a, sheet)));
+      /* CHOOSE({1,2},A1:A9,C1:C9): the columns picked, side by side */
+      if (name === 'CHOOSE') return lift(vals, ([k, ...xs]) => { const i = num(k); return i instanceof Err ? i : i < 1 || i >= vals.length ? ERR.val : xs[Math.trunc(i) - 1]; });
       {
         const lifted = at.filter(i => isArr(vals[i])), lits = (xs: Val[]): Node[] => vals.map((v, i) => { const k = lifted.indexOf(i); return k >= 0 ? { k: 'lit', v: xs[k] } : isArr(v) ? { k: 'arr', v } : { k: 'lit', v }; });
         return lift(lifted.map(i => vals[i]), xs => nested1(this.call({ k: 'fn', name, args: lits(xs) }, sheet)));
@@ -927,9 +931,12 @@ export class Calc {
       const i = Math.trunc(k); if (i < 1 || i >= n.args.length) return ERR.val;
       return this.eval(n.args[i], sheet);
     }
+    /* (a whole column has all the sheet's rows, however few are read) */
+    if ((name === 'ROWS' || name === 'COLUMNS') && n.args.length === 1 && n.args[0].k === 'range' && n.args[0].whole === (name === 'ROWS' ? 'col' : 'row')) return name === 'ROWS' ? 1_048_576 : 16_384;
     if (CRIT_FNS.has(name)) return this.criteria(name, n, sheet);
-    if ((name === 'VLOOKUP' || name === 'HLOOKUP') && n.args[3] && n.args.length === 4) { const v = this.exactLookup(name, n, sheet); if (v !== undefined) return v; }
-    if (name === 'MATCH' && n.args.length === 3) { const v = this.exactMatch(n, sheet); if (v !== undefined) return v; }
+    if (name === 'VLOOKUP' || name === 'HLOOKUP') return this.tableLookup(name, n, sheet);
+    if (name === 'MATCH') return this.match(n, sheet);
+    if (name === 'LOOKUP') return this.lookup(n, sheet);
     /* COUNT: numbers in ranges and cells; typed straight in, a number in text or a truth value counts too (Excel) */
     if (name === 'COUNT') { let c = 0; for (const a of n.args) { const v = this.eval(a, sheet); if (isArr(v)) c += (v as Val[][]).flat().filter(x => typeof x === 'number').length; else if (a.k === 'ref' || a.k === 'range') c += typeof v === 'number' ? 1 : 0; else if (v !== null && !(v instanceof Err) && !(num(v) instanceof Err)) c++; } return c; }
     if ((name === 'SUBTOTAL' || name === 'AGGREGATE') && n.args.length >= 2) return this.subtotal(name === 'AGGREGATE', n, sheet);
@@ -953,7 +960,9 @@ export class Calc {
     if (NUMERIC.has(name)) {
       // text and truth values in a range or a cell reference are left out; typed in the formula they count as numbers
       const keep = (x: Val) => (typeof x === 'number' || x instanceof Err ? x : null);
-      args = args.map((v, i) => Array.isArray(v) ? (v as Val[][]).map(row => row.map(keep)) as unknown as Val : n.args[i].k === 'ref' ? keep(v) : v === null || v instanceof Err ? v : num(v));
+      // (formula.js counts a blank it is given as 0, so it gets the numbers alone)
+      const block = (v: Val[][]) => (name in OWN ? v.map(row => row.map(keep)) : [v.flat().filter(x => keep(x) !== null)]);
+      args = args.map((v, i) => Array.isArray(v) ? block(v as Val[][]) as unknown as Val : n.args[i].k === 'ref' ? keep(v) : v === null || v instanceof Err ? v : num(v));
     }
     // an error inside a range counts too (=SUM over a #DIV/0! cell is #DIV/0!, and a sum over itself is circular),
     // except for the functions that pick cells out of a range (only the cell they use matters) and those that count
@@ -1386,25 +1395,26 @@ export class Calc {
       }
     }
     const R = pairs[0][0].length, C = pairs[0][0][0].length;
-    let count = 0, sum = 0;
+    let count = 0, sum = 0, lo = Infinity, hi = -Infinity;
     for (let i = 0; i < R; i++) for (let j = 0; j < C; j++) {
       if (!pairs.every(([r, ok]) => ok(r[i][j]))) continue;
       if (counting) { count++; continue; }
       const v = target![i]?.[j] ?? null;
       if (v instanceof Err) return v;
-      if (typeof v === 'number') { sum += v; count++; }
+      if (typeof v === 'number') { sum += v; count++; lo = Math.min(lo, v); hi = Math.max(hi, v); }
     }
     if (counting) return count;
+    if (name === 'MAXIFS' || name === 'MINIFS') return count ? (name === 'MAXIFS' ? hi : lo) : 0;
     if (name.startsWith('SUM')) return sum;
     return count ? sum / count : ERR.div;
   }
-  /** VLOOKUP and HLOOKUP finding an exact match (their last argument FALSE or 0): text with * ? and ~ as Excel's
-   *  wildcards. undefined for a nearest match, which formula.js works out. */
-  private exactLookup(name: string, n: Extract<Node, { k: 'fn' }>, sheet: string): Val | undefined {
-    const mode = this.first(this.eval(n.args[3], sheet));
+  /** VLOOKUP and HLOOKUP: an exact match when their last argument is FALSE or 0, text with * ? and ~ as Excel's
+   *  wildcards; else the nearest at or under it (findNear). */
+  private tableLookup(name: string, n: Extract<Node, { k: 'fn' }>, sheet: string): Val {
+    if (n.args.length < 3 || n.args.length > 4) return ERR.val;
+    const mode = n.args[3] ? this.first(this.eval(n.args[3], sheet)) : true;
     if (mode instanceof Err) return mode;
-    const exact = mode === false || mode === 0 || (typeof mode === 'string' && /^(false|0)$/i.test(mode));
-    if (!exact) return undefined;
+    const exact = mode === null || mode === false || mode === 0 || (typeof mode === 'string' && /^(false|0)$/i.test(mode));
     const want = this.first(this.eval(n.args[0], sheet)); if (want instanceof Err) return want;
     const tv = this.eval(n.args[1], sheet); if (tv instanceof Err) return tv;
     const k = num(this.first(this.eval(n.args[2], sheet))); if (k instanceof Err) return k;
@@ -1412,19 +1422,38 @@ export class Calc {
     if (idx < 1) return ERR.val;
     if (idx > (across ? T.length : T[0].length)) return ERR.ref;
     const list = across ? T[0] : T.map(r => r[0]);
-    const at = findExact(want, list);
+    const at = exact ? findExact(want, list) : findNear(want, list);
     if (at < 0) return ERR.na;
     return across ? T[idx - 1][at] : T[at][idx - 1];
   }
-  /** MATCH(what, where, 0): an exact match, text with Excel's wildcards. undefined for the other match types. */
-  private exactMatch(n: Extract<Node, { k: 'fn' }>, sheet: string): Val | undefined {
-    const t = num(this.first(this.eval(n.args[2], sheet)));
-    if (t instanceof Err || t !== 0) return undefined;
+  /** MATCH(what, where, [1 the nearest at or under it, 0 exact with Excel's wildcards, -1 the nearest at or over it in
+   *  a list from high to low]). */
+  private match(n: Extract<Node, { k: 'fn' }>, sheet: string): Val {
+    if (n.args.length < 2 || n.args.length > 3) return ERR.val;
+    const t = n.args[2] ? num(this.first(this.eval(n.args[2], sheet))) : 1; if (t instanceof Err) return t;
     const want = this.first(this.eval(n.args[0], sheet)); if (want instanceof Err) return want;
     const lv = this.eval(n.args[1], sheet); if (lv instanceof Err) return lv;
     const L = asArr(lv); if (L.length > 1 && L[0].length > 1) return ERR.na;
-    const at = findExact(want, L.length > 1 ? L.map(r => r[0]) : L[0]);
+    const list = L.length > 1 ? L.map(r => r[0]) : L[0], at = t === 0 ? findExact(want, list) : findNear(want, list, t < 0);
     return at < 0 ? ERR.na : at + 1;
+  }
+  /** LOOKUP(what, where, [results]): the nearest at or under it in a row or column, and what stands there in the
+   *  results. Given a block and no results, it looks in the first column and answers from the last (in the first and
+   *  last row when the block is wider than tall). */
+  private lookup(n: Extract<Node, { k: 'fn' }>, sheet: string): Val {
+    if (n.args.length < 2 || n.args.length > 3) return ERR.val;
+    const want = this.first(this.eval(n.args[0], sheet)); if (want instanceof Err) return want;
+    const lv = this.eval(n.args[1], sheet); if (lv instanceof Err) return lv;
+    const L = asArr(lv), across = L[0].length > L.length, line = (m: Val[][], k: 0 | -1) => (across ? m.at(k)! : m.map(r => r.at(k)!));
+    let res = line(L, -1);
+    if (n.args[2]) {
+      if (L.length > 1 && L[0].length > 1) return ERR.na;
+      const rv = this.eval(n.args[2], sheet); if (rv instanceof Err) return rv;
+      const R = asArr(rv); if (R.length > 1 && R[0].length > 1) return ERR.na;
+      res = R.length > 1 ? R.map(r => r[0]) : R[0];
+    }
+    const at = findNear(want, line(L, 0));
+    return at < 0 || at >= res.length ? ERR.na : res[at];
   }
   /** XMATCH(what, where, [match: 0 exact, -1 or next smaller, 1 or next larger, 2 wildcard], [search: 1, -1, 2, -2]):
    *  the position, as XLOOKUP finds it. */
@@ -1479,7 +1508,7 @@ const KIND: Record<string, (v: Val) => Val> = {
   TYPE: v => (v instanceof Err ? 16 : (v as unknown) instanceof Lambda ? 128 : typeof v === 'string' ? 2 : typeof v === 'boolean' ? 4 : 1),
 };
 /** The functions with Excel's criteria, worked out here (formula.js has no wildcards). */
-const CRIT_FNS = new Set(['COUNTIF', 'COUNTIFS', 'SUMIF', 'SUMIFS', 'AVERAGEIF', 'AVERAGEIFS']);
+const CRIT_FNS = new Set(['COUNTIF', 'COUNTIFS', 'SUMIF', 'SUMIFS', 'AVERAGEIF', 'AVERAGEIFS', 'MAXIFS', 'MINIFS']);
 /** Excel's text pattern as a test: * any text, ? any one character, ~ before either (or itself) for the sign. */
 /** Excel's wildcards (* any run, ? one character, ~ before either for itself), matched against the whole text, case
  *  aside. A plain step-by-step match: a pattern like *a*a*a*b never takes long (a regular expression could take
@@ -1517,6 +1546,23 @@ function findExact(want: Val, list: Val[]): number {
     return list.findIndex(v => typeof v === 'string' && (rx ? rx.test(v) : v.toLowerCase() === w));
   }
   return typeof want === 'number' ? list.findIndex(v => typeof v === 'number' && same15(v, want)) : list.findIndex(v => v === want);
+}
+/** Where the last value at or under one is in a list from low to high (`down`: at or over it, from high to low), or -1.
+ *  Halving the list as Excel does, so a list that is not in order gives Excel's answer too. Only values of the same
+ *  kind count: a heading, the blanks under a table and errors are passed over. */
+function findNear(want: Val, list: Val[], down = false): number {
+  const w = want ?? 0;
+  const ok = (v: Val) => {
+    const d = typeof v === 'number' && typeof w === 'number' ? (same15(v, w) ? 0 : v - w) : typeof v === 'string' && typeof w === 'string' ? compareWords(v, w) : Number(v) - Number(w);
+    return down ? d >= 0 : d <= 0;
+  };
+  let lo = 0, hi = list.length - 1, at = -1;
+  while (lo <= hi) {
+    const mid = (lo + hi) >> 1;
+    let i = mid; while (i <= hi && typeof list[i] !== typeof w) i++;
+    if (i > hi) hi = mid - 1; else if (ok(list[i])) { at = i; lo = i + 1; } else hi = mid - 1;
+  }
+  return at;
 }
 /** A criterion as a test of one cell (">5", "<>x", "a*", "", 5, TRUE, or a blank cell, read as 0). */
 function critTest(c: Val): (v: Val) => boolean {
@@ -1561,7 +1607,7 @@ function critTest(c: Val): (v: Val) => boolean {
 /** The functions worked out by Calc.dyn. */
 const DYN: Record<string, true> = Object.fromEntries(['LET', 'LAMBDA', 'MAP', 'REDUCE', 'SCAN', 'BYROW', 'BYCOL', 'MAKEARRAY', 'ANCHORARRAY', 'SINGLE', 'FILTER', 'SORT', 'SORTBY', 'UNIQUE', 'SEQUENCE', 'RANDARRAY', 'TAKE', 'DROP', 'CHOOSEROWS', 'CHOOSECOLS', 'VSTACK', 'HSTACK', 'TOCOL', 'TOROW', 'EXPAND', 'WRAPROWS', 'WRAPCOLS', 'TRANSPOSE', 'TEXTSPLIT', 'TEXTBEFORE', 'TEXTAFTER', 'ISOMITTED', 'INDEX', 'ROW', 'COLUMN'].map(k => [k, true]));
 /** Functions taking one value at these places: a block there gives a block of answers, one per value. */
-const LIFT_AT: Record<string, number[]> = { VLOOKUP: [0], HLOOKUP: [0], MATCH: [0], XMATCH: [0], XLOOKUP: [0], LOOKUP: [0], COUNTIF: [1], SUMIF: [1], AVERAGEIF: [1], CHOOSE: [0], COUNTIFS: [1, 3, 5, 7, 9, 11], SUMIFS: [2, 4, 6, 8, 10, 12], AVERAGEIFS: [2, 4, 6, 8, 10, 12] };
+const LIFT_AT: Record<string, number[]> = { VLOOKUP: [0], HLOOKUP: [0], MATCH: [0], XMATCH: [0], XLOOKUP: [0], LOOKUP: [0], COUNTIF: [1], SUMIF: [1], AVERAGEIF: [1], CHOOSE: [0], COUNTIFS: [1, 3, 5, 7, 9, 11], SUMIFS: [2, 4, 6, 8, 10, 12], AVERAGEIFS: [2, 4, 6, 8, 10, 12], MAXIFS: [2, 4, 6, 8, 10, 12], MINIFS: [2, 4, 6, 8, 10, 12], LARGE: [1], SMALL: [1] };
 /** One value from what a lifted function gave: a block of one is its value; a bigger block cannot sit in one cell. */
 const nested1 = (v: Val): Val => (isArr(v) ? (v.length === 1 && v[0].length === 1 ? v[0][0] : ERR.calc) : v);
 /** A range in a formula with this many rows and columns, the first found: where a block worked out cell by cell
@@ -1824,6 +1870,7 @@ const OWN: Record<string, (a: Val[]) => Val> = {
   TEXT: ([v, fmt]) => {
     if (typeof v === 'boolean') return v ? 'TRUE' : 'FALSE';
     const f = str(fmt), x = typeof v === 'number' ? v : num(v);
+    if (typeof v === 'string' && f.trim() === '@') return v;
     if (x instanceof Err) return typeof v === 'string' ? (f.includes('@') ? f.replace(/@/g, v) : v) : x;
     /* a date or time before Excel's first day cannot be shown (Excel gives #VALUE!, not a year before 1900) */
     if (x < 0 && !f.includes(';')) { const bare = f.replace(/\[(?![hms]+\])[^\]]*\]/gi, '').replace(/"[^"]*"|\\./g, ''); if (/[ymdhs]/i.test(bare.replace(/[eE][+-]/g, '')) && !/[0#?]/.test(bare.replace(/\.0+/g, ''))) return ERR.val; }
@@ -1836,6 +1883,9 @@ const OWN: Record<string, (a: Val[]) => Val> = {
     /* a date written as 1901-02-29, a day that is not: not read on into March by the browser (Excel does not) */
     if (ISO_DATE.test(v.trim())) return ERR.val;
     // other forms (31 January 2024, Jan 31, 2024) are read by the browser, in local time, then made a whole day
+    /* (the browser also reads a date into "Room 12" and "12%": every word must belong to a date, or the numbers be apart) */
+    const words = v.match(/\p{L}+/gu) ?? [];
+    if (words.length ? !words.some(w => MONTH_WORD.test(w)) || !words.every(w => MONTH_WORD.test(w) || DATE_WORD.test(w)) : !/\d\s*[/.-]\s*\d/.test(v)) return ERR.val;
     const t = new Date(v);
     return Number.isNaN(t.getTime()) || /^\s*\d+(\.\d+)?\s*$/.test(v) ? ERR.val : Math.floor(excelDate(t));
   },
@@ -1858,6 +1908,9 @@ function timePart(v: Val, part: 0 | 1 | 2): Val {
   const secs = Math.round((n - Math.floor(n)) * 86400) % 86400;
   return part === 0 ? Math.floor(secs / 3600) : part === 1 ? Math.floor(secs / 60) % 60 : secs % 60;
 }
+
+const MONTH_WORD = /^(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|sept?(?:ember)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)$/i;
+const DATE_WORD = /^(?:(?:mon|tues?|wed(?:nes)?|thu(?:rs?)?|fri|sat(?:ur)?|sun)(?:day)?|am|pm|t|z|gmt|utc)$/i;
 
 function datePart(v: Val, part: 'y' | 'm' | 'd'): Val {
   const x = typeof v === 'string' ? OWN.DATEVALUE([v]) : v === null ? 0 : v;
@@ -1944,6 +1997,8 @@ Object.assign(OWN, {
   'MODE.SNGL': (args: Val[]) => { const xs = nums(args); const e = firstErr(xs); if (e) return e; const seen = new Map<number, number>(); let best: number | null = null, n = 1; for (const x of xs as number[]) { const c = (seen.get(x) ?? 0) + 1; seen.set(x, c); if (c > n) { n = c; best = x; } } return best === null ? ERR.na : best; },
   GEOMEAN: (args: Val[]) => { const xs = nums(args); const e = firstErr(xs); if (e) return e; if (!xs.length || (xs as number[]).some(x => x <= 0)) return ERR.num; return Math.exp((xs as number[]).reduce((s, x) => s + Math.log(x), 0) / xs.length); },
   HARMEAN: (args: Val[]) => { const xs = nums(args); const e = firstErr(xs); if (e) return e; if (!xs.length) return ERR.na; if ((xs as number[]).some(x => x <= 0)) return ERR.num; return xs.length / (xs as number[]).reduce((s, x) => s + 1 / x, 0); },
+  'SKEW.P': (args: Val[]) => { const m = moments(args); if (m instanceof Err) return m; return m.n < 3 || m.s2 === 0 ? ERR.div : m.s3 / m.n / (m.s2 / m.n) ** 1.5; },
+  'RANK.AVG': ([v, ref, order]: Val[]) => { const r = OWN['RANK.EQ']([v, ref, order ?? null]); return typeof r === 'number' ? r + ((nums([ref]) as number[]).filter(n => same15(n, num(v) as number)).length - 1) / 2 : r; },
   DEVSQ: (args: Val[]) => { const m = moments(args); return m instanceof Err ? m : m.n ? m.s2 : ERR.num; },
   SKEW: (args: Val[]) => { const m = moments(args); if (m instanceof Err) return m; const { n, s2, s3 } = m; if (n < 3 || s2 === 0) return ERR.div; const sd = Math.sqrt(s2 / (n - 1)); return n / ((n - 1) * (n - 2)) * s3 / sd ** 3; },
   KURT: (args: Val[]) => { const m = moments(args); if (m instanceof Err) return m; const { n, s2, s4 } = m; if (n < 4 || s2 === 0) return ERR.div; const v = s2 / (n - 1); return n * (n + 1) / ((n - 1) * (n - 2) * (n - 3)) * s4 / v ** 2 - 3 * (n - 1) ** 2 / ((n - 2) * (n - 3)); },
@@ -1968,8 +2023,11 @@ Object.assign(OWN, {
   DISC: ([a, b, pr, red, basis]: Val[]) => { const t = held(a, b, basis), p = num(pr), q = num(red); if (p instanceof Err) return p; if (q instanceof Err) return q; if (t instanceof Err) return t; return p <= 0 || q <= 0 ? ERR.num : (q - p) / q / t; },
   INTRATE: ([a, b, inv, red, basis]: Val[]) => { const t = held(a, b, basis), p = num(inv), q = num(red); if (p instanceof Err) return p; if (q instanceof Err) return q; if (t instanceof Err) return t; return p <= 0 || q <= 0 ? ERR.num : (q - p) / p / t; },
   FREQUENCY: ([data, bins]: Val[]) => { const xs = nums([data]), bs = nums([bins]); const e = firstErr(xs) ?? firstErr(bs); if (e) return e; const b = [...(bs as number[])].sort((p, q) => p - q), out = new Array(b.length + 1).fill(0); for (const x of xs as number[]) { const i = b.findIndex(v => x <= v); out[i < 0 ? b.length : i]++; } return out.map(v => [v]); },
-  LINEST: ([ys, xs0]: Val[]) => { const Y = nums([ys]) as number[], X = xs0 === undefined || xs0 === null ? Y.map((_, i) => i + 1) : nums([xs0]) as number[]; if (firstErr(Y as never) || firstErr(X as never)) return ERR.val; if (X.length !== Y.length || X.length < 2) return ERR.ref; const mx = X.reduce((s, v) => s + v, 0) / X.length, my = Y.reduce((s, v) => s + v, 0) / Y.length; let sxy = 0, sxx = 0; for (let i = 0; i < X.length; i++) { sxy += (X[i] - mx) * (Y[i] - my); sxx += (X[i] - mx) ** 2; } if (sxx === 0) return ERR.div; const m = sxy / sxx; return [[m, my - m * mx]]; },
-  TREND: ([ys, xs0, nx]: Val[]) => { const L = OWN.LINEST([ys, xs0 ?? null]); if (L instanceof Err || !isArr(L)) return L; const [m, b] = (L as number[][])[0]; const X = nx === undefined || nx === null ? (xs0 === undefined || xs0 === null ? (nums([ys]) as number[]).map((_, i) => i + 1) : nums([xs0]) as number[]) : nums([nx]) as number[]; return X.map(x => [m * x + b]); },
+  REPLACE: ([v, at, n, by]: Val[]) => { const a = num(at), k = num(n); if (a instanceof Err) return a; if (k instanceof Err) return k; if (a < 1 || k < 0) return ERR.val; const s = textArg(v), i = Math.trunc(a) - 1; return s.slice(0, i) + textArg(by) + s.slice(i + Math.trunc(k)); },
+  CLEAN: ([v]: Val[]) => textArg(v).replace(/[\0-\x1F]/g, ''),
+  /* Windows' own characters between 128 and 159 (149 is a bullet, 150 a dash), as Excel has them */
+  CHAR: ([v]: Val[]) => { const n = num(v); if (n instanceof Err) return n; const c = Math.trunc(n); return c < 1 || c > 255 ? ERR.val : c >= 128 && c < 160 ? CP1252[c - 128] : String.fromCharCode(c); },
+  CODE: ([v]: Val[]) => { const s = textArg(v); if (!s) return ERR.val; const i = CP1252.indexOf(s[0]); return i >= 0 ? 128 + i : s.charCodeAt(0); },
   LEN: ([v]: Val[]) => (v instanceof Err ? v : textArg(v).length),
   /* the first character's code point, an emoji's whole (128512, not half of it), and back */
   UNICODE: ([v]: Val[]) => { if (v instanceof Err) return v; const c = textArg(v).codePointAt(0); return c === undefined ? ERR.val : c; },
@@ -2078,8 +2136,10 @@ function spread(args: Val[], less: 0 | 1, root: boolean): Val {
  *  inverses, special functions such as GAMMA and BESSELJ, and the finance ones found by trying values over and over):
  *  its answer agrees with Excel's to about eight significant digits, not the last few. */
 export const inexactFormula = (f: string): boolean => /(?:^|[^\w.])(?:_xlfn\.)?(?:NORM|LOGNORM|LOGINV|CHI|F\.|FDIST|FINV|FTEST|T\.|TDIST|TINV|TTEST|BETA|GAMMA|EXPON|WEIBULL|POISSON|BINOM|CRITBINOM|NEGBINOM|HYPGEOM|CONFIDENCE|Z\.TEST|ZTEST|GAUSS|PHI|ERF|BESSEL|IRR|XIRR|MIRR|RATE|YIELD|PRICE|DURATION|MDURATION|ODDF|ODDL)[\w.]*\s*\(/i.test(f);
+/** Windows' characters 128 to 159 (the five it leaves empty stay as they are). */
+const CP1252 = '\u20AC\x81\u201A\u0192\u201E\u2026\u2020\u2021\u02C6\u2030\u0160\u2039\u0152\x8D\u017D\x8F\x90\u2018\u2019\u201C\u201D\u2022\u2013\u2014\u02DC\u2122\u0161\u203A\u0153\x9D\u017E\u0178';
 /** Older names Excel still opens (STDEV, VAR, RANK…) and those formula.js keeps a level deeper. */
-const ALIAS: Record<string, string> = { CHIDIST: 'CHISQ.DIST.RT', CHIINV: 'CHISQ.INV.RT', CHITEST: 'CHISQ.TEST', FDIST: 'F.DIST.RT', FINV: 'F.INV.RT', FTEST: 'F.TEST', TINV: 'T.INV.2T', TTEST: 'T.TEST', STDEV: 'STDEV.S', STDEVP: 'STDEV.P', VAR: 'VAR.S', VARP: 'VAR.P', MODE: 'MODE.SNGL', RANK: 'RANK.EQ', PERCENTILE: 'PERCENTILE.INC', QUARTILE: 'QUARTILE.INC', PERCENTRANK: 'PERCENTRANK.INC', 'CEILING.PRECISE': 'ISO.CEILING', 'FORECAST.LINEAR': 'FORECAST', PEARSON: 'CORREL' };
+const ALIAS: Record<string, string> = { CHIDIST: 'CHISQ.DIST.RT', CHIINV: 'CHISQ.INV.RT', CHITEST: 'CHISQ.TEST', FDIST: 'F.DIST.RT', FINV: 'F.INV.RT', FTEST: 'F.TEST', TINV: 'T.INV.2T', TTEST: 'T.TEST', STDEV: 'STDEV.S', STDEVP: 'STDEV.P', VAR: 'VAR.S', VARP: 'VAR.P', MODE: 'MODE.SNGL', RANK: 'RANK.EQ', PERCENTILE: 'PERCENTILE.INC', QUARTILE: 'QUARTILE.INC', PERCENTRANK: 'PERCENTRANK.INC', 'CEILING.PRECISE': 'ISO.CEILING', 'FORECAST.LINEAR': 'FORECAST', PEARSON: 'CORREL', COVAR: 'COVARIANCE.P', POISSON: 'POISSON.DIST', WEIBULL: 'WEIBULL.DIST', CONFIDENCE: 'CONFIDENCE.NORM' };
 /** Older names that are always cumulative, for the newer function with its cumulative argument TRUE put in at this
  *  place: NORMSDIST(x) is NORM.S.DIST(x,TRUE), BETADIST(x,a,b,[A],[B]) is BETA.DIST(x,a,b,TRUE,[A],[B]). With the
  *  fewest and most arguments Excel takes. */
@@ -2203,6 +2263,271 @@ Object.assign(OWN, {
    half of I(df/(df+t²); df/2, 1/2)) */
 const tailT = (t: number, df: number): Val => { const r = viaF('BETA.DIST', df / (df + t * t), df / 2, 0.5, true); return typeof r === 'number' ? r / 2 : r; };
 
+/** A multiple of a step, the count of steps taken without binary fractions in the way (0.3/0.1 is 3, not 2.99…). */
+const stepped = (x: number, s: number, to: (n: number) => number) => Number((to(Number((x / s).toPrecision(15))) * s).toPrecision(15)) + 0;
+/** CEILING and FLOOR: a step under 0 is for numbers under 0 only. */
+const toStep = (to: (n: number) => number, zero: Val) => ([a, b]: Val[]): Val => {
+  const x = one(a), s = one(b); if (x instanceof Err) return x; if (s instanceof Err) return s;
+  return x === 0 ? 0 : s === 0 ? zero : x > 0 && s < 0 ? ERR.num : stepped(x, s, to);
+};
+/** CEILING.MATH and FLOOR.MATH: the step's sign does not count; with a mode, numbers under 0 go the other way. */
+const mathStep = (to: (n: number) => number, back: (n: number) => number) => ([a, b, mode]: Val[]): Val => {
+  const x = one(a), s = b === undefined || b === null ? 1 : one(b), m = mode === undefined ? 0 : one(mode);
+  if (x instanceof Err) return x; if (s instanceof Err) return s; if (m instanceof Err) return m;
+  return s === 0 ? 0 : stepped(x, Math.abs(s), x < 0 && m !== 0 ? back : to);
+};
+/** Digits above 9 in capitals, as Excel writes them (FF). */
+const capitals = (name: string) => (args: Val[]): Val => { const v = viaF(name, ...args.map(a => a ?? undefined)); return typeof v === 'string' ? v.toUpperCase() : v; };
+/** DSUM and the like: the field's values in the rows of a table that meet the criteria (its first row names columns;
+ *  the conditions in one row all hold, and one row of them is enough). Text there is met by what begins with it. */
+const pickedBy = (f: (vals: Val[]) => Val, counts = false) => ([db, field, crit]: Val[]): Val => {
+  if (!isArr(db) || !isArr(crit) || crit.length < 2) return ERR.val;
+  const [heads, ...rows] = db as Val[][], [names, ...conds] = crit as Val[][];
+  const column = (v: Val) => { const w = str(v).trim().toLowerCase(); return w ? heads.findIndex(h => str(h).trim().toLowerCase() === w) : -1; };
+  let at = -1;
+  /* (the field left out: DCOUNT and DCOUNTA count the rows) */
+  if (field === null || field === undefined) { if (!counts) return ERR.val; } else {
+    if (field instanceof Err) return field;
+    at = typeof field === 'number' ? Math.trunc(field) - 1 : column(field);
+    if (at < 0 || at >= heads.length) return ERR.val;
+  }
+  const tests: [number, (v: Val) => boolean][][] = [];
+  for (const row of conds) {
+    const all: [number, (v: Val) => boolean][] = [];
+    for (let j = 0; j < row.length; j++) {
+      const c = row[j]; if (c === null || c === '') continue;
+      if (c instanceof Err) return c;
+      const k = column(names[j]); if (k < 0) return ERR.val;
+      const words = typeof c === 'string' && !/^[<>=]/.test(c) && typeof literal(c.trim()) === 'string';
+      all.push([k, critTest(words ? `${c}*` : c)]);
+    }
+    tests.push(all);
+  }
+  return f(rows.filter(row => tests.some(all => all.every(([k, ok]) => ok(row[k])))).map(row => (at < 0 ? 1 : row[at])));
+};
+const dbNumbers = (f: (xs: number[]) => Val) => pickedBy(vals => { const xs = nums(vals); return firstErr(xs) ?? f(xs as number[]); });
+const dbSpread = (sample: boolean, root: boolean) => dbNumbers(xs => { const d = xs.length - (sample ? 1 : 0); if (d < 1) return ERR.div; const m = moments(xs); if (m instanceof Err) return m; return root ? Math.sqrt(m.s2 / d) : m.s2 / d; });
+/** Days from the settlement of a Treasury bill to its end, which is at most a year on. */
+const billDays = (a: Val, b: Val): number | Err => { const s = serialArg(a), e = serialArg(b); if (s instanceof Err) return s; if (e instanceof Err) return e; const y = OWN.EDATE([s, 12]); return y instanceof Err ? y : e <= s || e > (y as number) ? ERR.num : e - s; };
+const total = (xs: number[]) => xs.reduce((a, b) => a + b, 0);
+/** Least squares for LINEST, TREND, LOGEST and GROWTH: one row or column of y, and x as one block of the same shape or
+ *  a column (row) for each variable. `log`: y is fitted as b·m^x. */
+interface Fit { m: number[]; b: number; se: number[]; seb: number; n: number; df: number; res: number; reg: number; mean: boolean; tall: boolean }
+function fitted(ys: Val, xs: Val | undefined, konst: Val | undefined, log: boolean): Fit | Err {
+  const Y = asArr(ys), tall = (Y[0]?.length ?? 0) === 1 || Y.length > 1, y: number[] = [];
+  const X = xs === undefined || xs === null ? undefined : variables(xs, Y.length, Y[0].length); if (X instanceof Err) return X;
+  /* (a row blank in y and in every x is left out; a gap on one side only is an error) */
+  const all = Y.flat(), kept = all.map((_, r) => r).filter(r => !X || all[r] !== null || X.some(x => x[r] !== null));
+  for (const r of kept) { const v = all[r]; if (v instanceof Err) return v; if (typeof v !== 'number') return ERR.val; if (log && v <= 0) return ERR.num; y.push(log ? Math.log(v) : v); }
+  const k0 = konst === undefined || konst === null ? 1 : num(konst); if (k0 instanceof Err) return k0;
+  const vars = X?.map(x => kept.map(r => x[r])) as number[][] | undefined ?? [y.map((_, i) => i + 1)], bad = vars.flat().find(v => typeof v !== 'number') as Val | undefined;
+  if (bad !== undefined) return bad instanceof Err ? bad : ERR.val;
+  const n = y.length, mean = k0 !== 0, k = vars.length;
+  const at = (a: number[]) => (mean ? total(a) / n : 0), my = at(y), mx = vars.map(at);
+  /* each variable made square to those before it (Gram-Schmidt, twice), then solved from the last one back */
+  const q: number[][] = [], R = vars.map(() => new Array<number>(k).fill(0)), used: boolean[] = [];
+  for (let j = 0; j < k; j++) {
+    const v = vars[j].map(x => x - mx[j]), size = Math.sqrt(total(v.map(x => x * x)));
+    for (let pass = 0; pass < 2; pass++) for (let i = 0; i < j; i++) if (used[i]) { const d = total(v.map((x, r) => x * q[i][r])); R[i][j] += d; v.forEach((x, r) => { v[r] = x - d * q[i][r]; }); }
+    const len = Math.sqrt(total(v.map(x => x * x)));
+    /* (a variable that says nothing new gets 0, as in Excel) */
+    used[j] = len > 1e-10 * size && len > 0; R[j][j] = len; q.push(used[j] ? v.map(x => x / len) : v);
+  }
+  if (!n || !used.some(Boolean)) return ERR.div;
+  const dy = y.map(v => v - my), solve = (rhs: number[]) => { const c = new Array<number>(k).fill(0); for (let i = k - 1; i >= 0; i--) if (used[i]) { let t = rhs[i]; for (let j = i + 1; j < k; j++) t -= R[i][j] * c[j]; c[i] = t / R[i][i]; } return c; };
+  const m = solve(q.map((e, i) => (used[i] ? total(e.map((x, r) => x * dy[r])) : 0))), b = mean ? my - total(m.map((c, j) => c * mx[j])) : 0;
+  const res = total(y.map((v, r) => (v - b - total(m.map((c, j) => c * vars[j][r]))) ** 2)), reg = total(dy.map(v => v * v)) - res;
+  const df = n - used.filter(Boolean).length - (mean ? 1 : 0), s2 = df > 0 ? res / df : 0;
+  /* the inverse of R, a column at a time: its rows give how sure each number is */
+  const inv = vars.map((_, j) => solve(vars.map((_x, i) => (i === j ? 1 : 0))));
+  const se = vars.map((_, i) => Math.sqrt(s2 * total(inv.map((c, j) => (used[j] ? c[i] ** 2 : 0))))), seb = Math.sqrt(s2 * (1 / n + total(inv.map((c, j) => (used[j] ? total(c.map((x, i) => x * mx[i])) ** 2 : 0)))));
+  return { m, b, se, seb, n, df, res, reg, mean, tall };
+}
+/** A block of x as one list of numbers for each variable, for y of these rows and columns. */
+function variables(xs: Val, rows: number, cols: number): Val[][] | Err {
+  const X = asArr(xs), flat = X.flat();
+  if (X.length === rows && X[0].length === cols) return [flat];
+  if (cols === 1 && X.length === rows) return X[0].map((_, j) => X.map(r => r[j]));
+  if (rows === 1 && X[0].length === cols) return X;
+  return rows * cols === flat.length && (X.length === 1 || X[0].length === 1) ? [flat] : ERR.ref;
+}
+function lineStats(ys: Val, xs: Val, konst: Val, stats: Val, log: boolean): Val {
+  const f = fitted(ys, xs, konst, log); if (f instanceof Err) return f;
+  const s = stats === undefined || stats === null ? 0 : num(stats); if (s instanceof Err) return s;
+  const out = (v: number) => (log ? Math.exp(v) : v), pad = (a: Val[]): Val[] => [...a, ...new Array<Val>(Math.max(0, f.m.length + 1 - a.length)).fill(ERR.na)];
+  const top: Val[] = [...f.m.map(out).reverse(), out(f.b)]; if (!s) return [top] as unknown as Val;
+  const k = f.n - f.df - (f.mean ? 1 : 0), sure = f.df > 0;
+  return [top, [...[...f.se].reverse(), f.mean ? f.seb : ERR.na], pad([f.res + f.reg > 0 ? f.reg / (f.res + f.reg) : 1, sure ? Math.sqrt(f.res / f.df) : 0]), pad([sure && f.res > 0 ? f.reg / k / (f.res / f.df) : ERR.num, f.df]), pad([f.reg, f.res])] as unknown as Val;
+}
+function along(ys: Val, xs: Val, nx: Val, konst: Val, log: boolean): Val {
+  const f = fitted(ys, xs, konst, log); if (f instanceof Err) return f;
+  const given = nx ?? xs, at = (vs: number[]) => { const v = f.b + total(f.m.map((c, j) => c * vs[j])); return log ? Math.exp(v) : v; };
+  if (given === undefined || given === null) return asArr(ys).map((r, i) => r.map((_, j) => at([i * r.length + j + 1]))) as unknown as Val;
+  const N = asArr(given), bad = N.flat().find(v => typeof v !== 'number'); if (bad instanceof Err) return bad; if (bad !== undefined) return ERR.val;
+  if (f.m.length === 1) return N.map(r => r.map(v => at([v as number]))) as unknown as Val;
+  if (f.tall) return N[0].length === f.m.length ? N.map(r => [at(r as number[])]) as unknown as Val : ERR.ref;
+  return N.length === f.m.length ? [N[0].map((_, j) => at(N.map(r => r[j] as number)))] as unknown as Val : ERR.ref;
+}
+
+/** CONVERT's units, a line for each kind of measure: how many of the first unit one is. Units that take a prefix (km,
+ *  mg, kPa) start with a dot. */
+const UNITS: [string, number][][] = `.g 1 sg 14593.902937206364 lbm 453.59237 .u 1.66053886282828e-24 ozm 28.349523125 grain 0.06479891 cwt 45359.237 shweight 45359.237 lcwt 50802.34544 uk_cwt 50802.34544 hweight 50802.34544 stone 6350.29318 ton 907184.74 uk_ton 1016046.9088 LTON 1016046.9088 brton 1016046.9088
+.m 1 mi 1609.344 Nmi 1852 in 0.0254 ft 0.3048 yd 0.9144 .ang 1e-10 ell 1.143 .ly 9460730472580800 .parsec 30856775814913673 .pc 30856775814913673 Picapt ${0.0254 / 72} Pica ${0.0254 / 72} pica ${0.0254 / 6} survey_mi ${6336000 / 3937}
+.sec 1 .s 1 mn 60 min 60 hr 3600 day 86400 d 86400 yr 31557600
+.Pa 1 .p 1 .atm 101325 .at 101325 .mmHg 133.322 psi 6894.757293168362 .bar 100000 Torr ${101325 / 760}
+.N 1 .dyn 1e-5 .dy 1e-5 lbf 4.4482216152605 .pond 0.00980665
+.J 1 .e 1e-7 .c 4.184 .cal 4.1868 .eV 1.602176634e-19 .ev 1.602176634e-19 HPh 2684519.537696173 hh 2684519.537696173 .Wh 3600 .wh 3600 flb 1.3558179483314004 BTU 1055.05585262 btu 1055.05585262
+.W 1 .w 1 HP 745.6998715822702 h 745.6998715822702 PS 735.49875
+.T 1 .ga 1e-4
+.l 1 .L 1 .lt 1 tsp 0.00492892159375 tspm 0.005 tbs 0.01478676478125 oz 0.0295735295625 cup 0.2365882365 pt 0.473176473 us_pt 0.473176473 uk_pt 0.56826125 qt 0.946352946 uk_qt 1.1365225 gal 3.785411784 uk_gal 4.54609 barrel 158.987294928 bushel 35.23907016688 ft3 28.316846592 in3 0.016387064 yd3 764.554857984 m3 1000 mi3 4168181825440.579584 Nmi3 6352182208000 ang3 1e-27 GRT 2831.6846592 regton 2831.6846592 MTON 1132.67386368
+m2 1 uk_acre 4046.8564224 us_acre 4046.872609874252 .ar 100 ha 10000 ft2 0.09290304 in2 0.00064516 yd2 0.83612736 mi2 2589988.110336 Nmi2 3429904 ang2 1e-20 Morgen 2500
+.bit 1 .byte 8
+.m/s 1 .m/sec 1 .m/h ${1 / 3600} .m/hr ${1 / 3600} mph 0.44704 kn ${1852 / 3600} admkn ${1853.184 / 3600}`.split('\n').map(l => { const w = l.split(' '); return w.flatMap((u, i) => (i % 2 ? [] : [[u, Number(w[i + 1])] as [string, number]])); });
+const PREFIX: Record<string, number> = { Y: 24, Z: 21, E: 18, P: 15, T: 12, G: 9, M: 6, k: 3, h: 2, da: 1, e: 1, d: -1, c: -2, m: -3, u: -6, n: -9, p: -12, f: -15, a: -18, z: -21, y: -24 };
+const BINARY = ['ki', 'Mi', 'Gi', 'Ti', 'Pi', 'Ei', 'Zi', 'Yi'];
+/** The kind of measure of a unit and how many of that kind's first unit it is. */
+function unitOf(u: string): [number, number] | undefined {
+  const name = u.replace('^', '');
+  for (let k = 0; k < UNITS.length; k++) { const f = UNITS[k].find(([n]) => n === name || n === `.${name}`); if (f) return [k, f[1]]; }
+  /* (km2 is a square kilometre: the prefix is squared or cubed with the metre) */
+  const metre = /^(da|[YZEPTGMkhedcmunpfazy])m([23])$/.exec(name); if (metre) { const [k, f] = unitOf(`m${metre[2]}`)!; return [k, f * 10 ** (PREFIX[metre[1]] * Number(metre[2]))]; }
+  for (const len of [1, 2]) for (let k = 0; k < UNITS.length; k++) {
+    const f = UNITS[k].find(([n]) => n === `.${name.slice(len)}`), pre = name.slice(0, len); if (!f) continue;
+    if (pre in PREFIX) return [k, f[1] * 10 ** PREFIX[pre]];
+    if (BINARY.includes(pre) && /^\.(bit|byte)$/.test(f[0])) return [k, f[1] * 1024 ** (BINARY.indexOf(pre) + 1)];
+  }
+  return undefined;
+}
+/* a temperature to degrees Celsius and back */
+const TEMPS: Record<string, [(x: number) => number, (c: number) => number]> = {
+  C: [x => x, c => c], F: [x => (x - 32) * 5 / 9, c => c * 9 / 5 + 32], K: [x => x - 273.15, c => c + 273.15], Rank: [x => x * 5 / 9 - 273.15, c => (c + 273.15) * 9 / 5], Reau: [x => x * 1.25, c => c / 1.25],
+};
+const TEMP_NAMES: Record<string, string> = { cel: 'C', fah: 'F', kel: 'K' };
+
+/* whole numbers of 0 or more, for GCD and LCM */
+const wholes = (a: Val[]): number[] | Err => {
+  const out: number[] = [];
+  for (const x of a.flatMap(v => asArr(v).flat())) { if (x === null || x === undefined) continue; const n = num(x); if (n instanceof Err) return n; if (n < 0) return ERR.num; out.push(Math.trunc(n)); }
+  return out;
+};
+const gcd = (a: number, b: number): number => { while (b) [a, b] = [b, a % b]; return a; };
+/** The values STDEVA, VARA and their like count: numbers, TRUE as 1, FALSE and text in a range as 0; blanks are left out. */
+const counted = (args: Val[]): Val[] => args.flatMap(v => (isArr(v) ? (v as Val[][]).flat().map(x => (typeof x === 'string' ? 0 : typeof x === 'boolean' ? Number(x) : x)) : [v === null ? null : num(v)]));
+/* more of formula.js that differs from Excel, found by working the same formulas out in both */
+Object.assign(OWN, {
+  CEILING: toStep(Math.ceil, 0), FLOOR: toStep(Math.floor, ERR.div),
+  'CEILING.MATH': mathStep(Math.ceil, Math.floor), 'FLOOR.MATH': mathStep(Math.floor, Math.ceil),
+  TRUNC: ([a, d]: Val[]) => { const x = one(a), k = d === undefined || d === null ? 0 : one(d); if (x instanceof Err) return x; if (k instanceof Err) return k; return Math.trunc(k) === 0 ? Math.trunc(x) + 0 : roundTo(x, k, 'down'); },
+  BASE: capitals('BASE'), BIN2HEX: capitals('BIN2HEX'), DEC2HEX: capitals('DEC2HEX'), OCT2HEX: capitals('OCT2HEX'),
+  ARABIC: ([v]: Val[]) => { const s = str(v).trim().toUpperCase(), neg = s.startsWith('-'), r = viaF('ARABIC', neg ? s.slice(1) : s); return neg && typeof r === 'number' ? -r : r; },
+  /* the words of a link, or its address when it has none */
+  HYPERLINK: (a: Val[]) => (a.length < 1 || a.length > 2 ? ERR.val : a.length < 2 ? a[0] : a[1] ?? 0),
+  /** NUMBERVALUE(text, [decimal sign], [grouping sign]): spaces do not count, a % at the end divides by 100 */
+  NUMBERVALUE: ([v, dec, grp]: Val[]) => {
+    if (typeof v === 'number') return v; if (typeof v === 'boolean') return ERR.val;
+    const d = dec === undefined || dec === null ? '.' : str(dec)[0], g = grp === undefined || grp === null ? ',' : str(grp)[0];
+    let s = str(v).replace(/\s/g, ''); if (!s) return 0; if (!d || !g || (d === g && grp)) return ERR.val;
+    const pct = /%*$/.exec(s)![0].length; s = s.slice(0, s.length - pct);
+    const [whole, frac, more] = s.split(d); if (more !== undefined || frac?.includes(g)) return ERR.val;
+    const n = whole.split(g).join('') + (frac === undefined ? '' : `.${frac}`);
+    return /^[-+]?(\d+\.?\d*|\.\d+)(e[-+]?\d+)?$/i.test(n) ? Number(n) / 100 ** pct : ERR.val;
+  },
+  CONVERT: ([x, from, to]: Val[]) => {
+    const n = num(x); if (n instanceof Err) return n; if (from instanceof Err) return from; if (to instanceof Err) return to;
+    const a = String(from ?? ''), b = String(to ?? ''), ta = TEMPS[TEMP_NAMES[a] ?? a], tb = TEMPS[TEMP_NAMES[b] ?? b];
+    if (ta && tb) return a === b ? n : tb[1](ta[0](n));
+    const u = unitOf(a), v = unitOf(b); if (u && v) return u[0] === v[0] ? n * (u[1] / v[1]) : ERR.na;
+    /* (units Excel has not, which Ask converts too: volts, henries, degrees of angle) */
+    return viaF('CONVERT', n, a, b);
+  },
+  LINEST: ([y, x, c, s]: Val[]) => lineStats(y, x, c, s, false), LOGEST: ([y, x, c, s]: Val[]) => lineStats(y, x, c, s, true),
+  TREND: ([y, x, n, c]: Val[]) => along(y, x, n, c, false), GROWTH: ([y, x, n, c]: Val[]) => along(y, x, n, c, true),
+  /* (the density over A to B is thinner the wider they are apart) */
+  'BETA.DIST': ([x, a, b, cum, lo, hi]: Val[]) => {
+    const c = num(cum ?? null), l = lo === undefined || lo === null ? 0 : num(lo), h = hi === undefined || hi === null ? 1 : num(hi); if (c instanceof Err) return c; if (l instanceof Err) return l; if (h instanceof Err) return h;
+    const r = viaF('BETA.DIST', x, a, b, c !== 0, l, h); return typeof r === 'number' && c === 0 ? r / (h - l) : r;
+  },
+  'QUARTILE.INC': ([a, q]: Val[]) => { const k = one(q); if (k instanceof Err) return k; const i = Math.trunc(k); return i < 0 || i > 4 ? ERR.num : viaF('PERCENTILE.INC', numsOf(a), i / 4); },
+  'PERCENTRANK.INC': (a: Val[]) => rankIn('PERCENTRANK.INC', a), 'PERCENTRANK.EXC': (a: Val[]) => rankIn('PERCENTRANK.EXC', a),
+  TRIMMEAN: ([a, p]: Val[]) => {
+    const xs = numsOf(a), q = one(p); if (xs instanceof Err) return xs; if (q instanceof Err) return q;
+    if (q < 0 || q >= 1 || !xs.length) return ERR.num;
+    const cut = Math.floor(Number((xs.length * q / 2).toPrecision(15))), rest = xs.sort((i, j) => i - j).slice(cut, xs.length - cut);
+    return rest.reduce((s, x) => s + x, 0) / rest.length;
+  },
+  'MODE.MULT': (args: Val[]) => {
+    const xs = nums(args), e = firstErr(xs); if (e) return e;
+    const seen = new Map<number, number>(); for (const x of xs as number[]) seen.set(x, (seen.get(x) ?? 0) + 1);
+    let most = 1; for (const k of seen.values()) most = Math.max(most, k);
+    return most < 2 ? ERR.na : [...seen].filter(([, k]) => k === most).map(([x]) => [x]);
+  },
+  SUMSQ: (args: Val[]) => { const xs = nums(args); return firstErr(xs) ?? (xs as number[]).reduce((s, x) => s + x * x, 0); },
+  GCD: (a: Val[]) => { const w = wholes(a); return w instanceof Err ? w : w.reduce(gcd, 0); },
+  LCM: (a: Val[]) => { const w = wholes(a); return w instanceof Err ? w : w.includes(0) ? 0 : w.reduce((x, y) => x / gcd(x, y) * y, 1); },
+  SERIESSUM: ([x, n, m, a]: Val[]) => { const X = one(x), N = one(n), M = one(m), A = numsOf(a); if (X instanceof Err) return X; if (N instanceof Err) return N; if (M instanceof Err) return M; if (A instanceof Err) return A; const r = A.reduce((s, k, i) => s + k * X ** (N + i * M), 0); return Number.isFinite(r) ? r : ERR.num; },
+  /** MIRR(values, finance rate, reinvest rate): each payment and income keeps its own period */
+  MIRR: ([v, fin, re]: Val[]) => {
+    const xs = numsOf(v), f = one(fin), r = one(re); if (xs instanceof Err) return xs; if (f instanceof Err) return f; if (r instanceof Err) return r;
+    const n = xs.length; if (!xs.some(x => x > 0) || !xs.some(x => x < 0) || f <= -1 || r <= -1) return ERR.div;
+    let paid = 0, got = 0; xs.forEach((x, i) => { if (x < 0) paid -= x / (1 + f) ** i; else got += x * (1 + r) ** (n - 1 - i); });
+    return (got / paid) ** (1 / (n - 1)) - 1;
+  },
+  /** DB(cost, salvage, life, period, [months in the first year]): with a first year cut short, one more year takes the rest */
+  DB: (args: Val[]) => {
+    const [cost, salvage, life, per, m0] = args.map(a => (a === null ? 0 : one(a))), month = m0 === undefined ? 12 : m0 instanceof Err ? m0 : Math.trunc(m0);
+    if (cost instanceof Err) return cost; if (salvage instanceof Err) return salvage; if (life instanceof Err) return life; if (per instanceof Err) return per; if (month instanceof Err) return month;
+    if (cost < 0 || salvage < 0 || life <= 0 || per < 1 || month < 1 || month > 12 || per > (month < 12 ? life + 1 : life)) return ERR.num;
+    if (salvage >= cost) return 0;
+    const rate = roundTo(1 - (salvage / cost) ** (1 / life), 3); let gone = cost * rate * month / 12, now = gone;
+    for (let i = 2; i <= per; i++) { now = (cost - gone) * rate * (i > life ? (12 - month) / 12 : 1); gone += now; }
+    return now;
+  },
+  /** ACCRINT(issue, first interest, settlement, rate, [par 1000], frequency, [basis], [from issue]) */
+  ACCRINT: ([issue, first, settle, rate, par, freq, basis, all]: Val[]) => {
+    const a = serialArg(issue), f = serialArg(first), s = serialArg(settle), r = one(rate), p = par === undefined || par === null ? 1000 : one(par), k = one(freq), b = basis === undefined || basis === null ? 0 : one(basis), whole = all === undefined || all === null ? true : truth(all);
+    for (const x of [a, f, s, r, p, k, b, whole]) if (x instanceof Err) return x;
+    const [A, F, S, R, P, K, B] = [a, f, s, r, p, k, b].map(Number);
+    if (R <= 0 || P <= 0 || ![1, 2, 4].includes(Math.trunc(K)) || B < 0 || B >= 5 || A >= S) return ERR.num;
+    const from = !whole && S > F ? F : A;
+    if (Math.trunc(B) !== 1) { const t = held(from, S, B); return t instanceof Err ? t : P * R * t; }
+    /* actual days over actual days: each coupon period counts by its own length */
+    const every = 12 / Math.trunc(K), edge = (i: number) => Number(OWN.EDATE([F, i * every]));
+    let i = 0, t = 0; while (edge(i) > from) i--;
+    for (; edge(i) < S; i++) t += (Math.min(S, edge(i + 1)) - Math.max(from, edge(i))) / (edge(i + 1) - edge(i));
+    return P * R / Math.trunc(K) * t;
+  },
+  /* a Treasury bill counts the days there are, not months of 30 */
+  TBILLPRICE: ([a, b, d]: Val[]) => { const n = billDays(a, b), r = one(d); if (n instanceof Err) return n; if (r instanceof Err) return r; const p = 100 * (1 - r * n / 360); return r <= 0 || p < 0 ? ERR.num : p; },
+  TBILLYIELD: ([a, b, p]: Val[]) => { const n = billDays(a, b), x = one(p); if (n instanceof Err) return n; if (x instanceof Err) return x; return x <= 0 ? ERR.num : (100 - x) / x * 360 / n; },
+  TBILLEQ: ([a, b, d]: Val[]) => {
+    const n = billDays(a, b), r = one(d); if (n instanceof Err) return n; if (r instanceof Err) return r;
+    const p = 1 - r * n / 360; if (r <= 0 || p <= 0) return ERR.num;
+    if (n <= 182) return 365 * r / (360 - r * n);
+    /* (more than half a year: worked out as a bond that pays every six months, which Excel does and its help does not say) */
+    const t = n / (n === 366 ? 366 : 365); return 2 * (Math.sqrt(t * t - (2 * t - 1) * (1 - 1 / p)) - t) / (2 * t - 1);
+  },
+  PRICEDISC: ([a, b, d, red, basis]: Val[]) => { const t = held(a, b, basis), p = one(d), q = one(red); if (p instanceof Err) return p; if (q instanceof Err) return q; if (t instanceof Err) return t; return p <= 0 || q <= 0 ? ERR.num : q * (1 - p * t); },
+  IRR: ([v, guess]: Val[]) => { const xs = numsOf(v), g = guess === undefined || guess === null ? 0.1 : one(guess); return xs instanceof Err ? xs : g instanceof Err ? g : xs.length < 2 ? ERR.num : viaF('IRR', xs, g); },
+  STDEVA: (a: Val[]) => spread(counted(a), 1, true), STDEVPA: (a: Val[]) => spread(counted(a), 0, true), VARA: (a: Val[]) => spread(counted(a), 1, false), VARPA: (a: Val[]) => spread(counted(a), 0, false),
+  DSUM: dbNumbers(xs => xs.reduce((s, x) => s + x, 0)), DCOUNT: pickedBy(vals => vals.filter(v => typeof v === 'number').length, true), DCOUNTA: pickedBy(vals => vals.filter(v => v !== null).length, true),
+  DAVERAGE: dbNumbers(xs => (xs.length ? xs.reduce((s, x) => s + x, 0) / xs.length : ERR.div)),
+  DMAX: dbNumbers(xs => xs.reduce((m, x) => Math.max(m, x), xs[0] ?? 0)), DMIN: dbNumbers(xs => xs.reduce((m, x) => Math.min(m, x), xs[0] ?? 0)),
+  DPRODUCT: dbNumbers(xs => (xs.length ? xs.reduce((s, x) => s * x, 1) : 0)), DGET: pickedBy(vals => (vals.length === 1 ? vals[0] : vals.length ? ERR.num : ERR.val)),
+  DSTDEV: dbSpread(true, true), DSTDEVP: dbSpread(false, true), DVAR: dbSpread(true, false), DVARP: dbSpread(false, false),
+});
+/* two lists side by side: a pair with a blank, text or a truth value in it is left out */
+for (const name of ['SUMX2MY2', 'SUMX2PY2', 'SUMXMY2', 'COVARIANCE.P', 'COVARIANCE.S']) OWN[name] = ([a, b]: Val[]) => {
+  const X = asArr(a).flat(), Y = asArr(b).flat(); if (X.length !== Y.length) return ERR.na;
+  const at = X.map((_, i) => i).filter(i => typeof X[i] === 'number' && typeof Y[i] === 'number'); if (at.length < (name === 'COVARIANCE.S' ? 2 : 1)) return ERR.div;
+  return viaF(name, at.map(i => X[i]), at.map(i => Y[i]));
+};
+/* a value outside the list has no rank in it: #N/A */
+function rankIn(name: string, [a, v, d]: Val[]): Val {
+  const xs = numsOf(a), x = one(v), k = d === undefined || d === null ? 3 : one(d); if (xs instanceof Err) return xs; if (x instanceof Err) return x; if (k instanceof Err) return k;
+  if (!xs.length || k < 1) return ERR.num;
+  return xs.every(n => n > x) || xs.every(n => n < x) ? ERR.na : viaF(name, xs, x, Math.trunc(k));
+}
+
 /** Functions whose answer is a date. */
 /** The weekend of WORKDAY.INTL and NETWORKDAYS.INTL, by day of the week (0 Sunday … 6 Saturday): Excel's codes (1 Saturday
  *  and Sunday … 7 Friday and Saturday, 11 Sunday only … 17 Saturday only) or seven 0s and 1s from Monday. */
@@ -2325,6 +2650,8 @@ export function formatText(x: number, code: string, fill = false): string {
   const sections: string[] = []; let cur = '', q = false;
   for (let i = 0; i < code.length; i++) { const ch = code[i]; if (ch === '"') q = !q; if (ch === '\\' && !q) { cur += ch + (code[++i] ?? ''); continue; } if (ch === ';' && !q) { sections.push(cur); cur = ''; } else cur += ch; }
   sections.push(cur);
+  /* "@": the number as text */
+  if (sections.length === 1 && code.replace(/"[^"]*"|\\./g, '').includes('@')) return code.replace(/"([^"]*)"|\\(.)|@/g, (m, q2: string, e: string) => (m === '@' ? numText(x) : q2 ?? e));
   let sec = sections[0], sign = '';
   /* conditions in brackets ([>100]) say which part a number takes; a second part without one is for numbers under 0
      when a third follows, else for all the rest */
@@ -2336,7 +2663,8 @@ export function formatText(x: number, code: string, fill = false): string {
     if (i < 0) i = Math.min(sections.length, 3) - 1;
     sec = sections[i]; if (x < 0) { if (!second(i)) sign = '-'; x = -x; }
   }
-  else if (x < 0 && sections.length > 1 && sections[1] !== '') { sec = sections[1]; x = -x; }
+  /* (an empty second part before a third hides numbers under 0: 0;;) */
+  else if (x < 0 && (sections.length > 2 || sections[1])) { sec = sections[1]; x = -x; }
   else if (x === 0 && sections.length > 2) sec = sections[2];
   else if (x < 0) { sign = '-'; x = -x; }
   const asked = /\[\$-([0-9a-f]+)/i.exec(sec);
@@ -2455,9 +2783,9 @@ function formatDate(v: number, sec: string, lang: string): string {
     if (/^d+$/.test(lk)) return lk.length === 1 ? String(D) : lk.length === 2 ? pad2(D) : lk.length === 3 ? names.day[W] : names.days[W];
     if (/^h+$/.test(lk)) { const h = ampm ? (H % 12 || 12) : H; return lk.length >= 2 ? pad2(h) : String(h); }
     if (/^s+$/.test(lk)) return lk.length >= 2 ? pad2(S) : String(S);
-    if (/^\[h+\]$/.test(lk)) return String(day * 24 + H);
-    if (/^\[m+\]$/.test(lk)) return String((day * 24 + H) * 60 + MI);
-    if (/^\[s+\]$/.test(lk)) return String(Math.round(v * 86400));
+    if (/^\[h+\]$/.test(lk)) return String(day * 24 + H).padStart(lk.length - 2, '0');
+    if (/^\[m+\]$/.test(lk)) return String((day * 24 + H) * 60 + MI).padStart(lk.length - 2, '0');
+    if (/^\[s+\]$/.test(lk)) return String(Math.round(v * 86400)).padStart(lk.length - 2, '0');
     if (lk === 'am/pm') return H < 12 ? 'AM' : 'PM';
     if (lk === 'a/p') return H < 12 ? 'A' : 'P';
     if (/^\.0+$/.test(lk)) return `.${(dec ? part : '').padEnd(lk.length - 1, '0').slice(0, lk.length - 1)}`;

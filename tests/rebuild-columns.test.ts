@@ -32,6 +32,13 @@ describe('sparse table columns and lettered lists', () => {
     expect(rows[3]).toEqual(['Item3', 'late', '3']);
     expect(rows[0]).toEqual(['Item0', '', '0']);
   });
+  it('leaves no empty column where right-aligned amounts of two lengths start in two places', async () => {
+    const { toLines, findTables } = await import('../src/rebuild/extract');
+    const runs = [], money = ['714.66', '1,714.66'];
+    for (let r = 0; r < 12; r++) { const v = money[r % 2]; runs.push(run(`Item${r}`, 10, 10 + r * 20), run(v, 200 - v.length * 6, 10 + r * 20), run(money[(r >> 1) % 2], 300 - money[(r >> 1) % 2].length * 6, 10 + r * 20)); }
+    const t = findTables(toLines(runs as never)).tables[0] as { rows: string[][]; cols: number[] };
+    expect(t.rows[1]).toEqual(['Item1', '1,714.66', '714.66']); expect(t.cols.length).toBe(3); expect(t.rows.every(r => r.length === 3 && r.every(Boolean))).toBe(true);
+  });
   it('does not make a column of a right-aligned number that starts a little to the left', async () => {
     const { toLines, findTables } = await import('../src/rebuild/extract');
     const runs = [];

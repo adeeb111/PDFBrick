@@ -9464,5 +9464,8 @@
   "{name} was put back to an earlier version": "{name} 已恢复到较早的版本",
   "Overwrite the version put back": "覆盖已恢复的版本",
   "You put back an earlier version from History while this file was open here. Saving now would replace it with yours.": "此文件在这里打开时，您从历史记录中恢复了较早的版本。现在保存会用您的版本替换它。",
-  "{name}: made a copy without the password.": "{name}：已生成不带密码的副本。"
+  "{name}: made a copy without the password.": "{name}：已生成不带密码的副本。",
+  "{name}: {n} hidden row or column of {sheet} is left out|{name}: {n} hidden rows and columns of {sheet} are left out": {
+    "other": "{name}：{sheet} 中 {n} 个隐藏的行和列被略去"
+  }
 }

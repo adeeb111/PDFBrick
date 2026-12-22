@@ -198,8 +198,9 @@ const oneLine = (s: string) => s.replace(/[\u0000-\u001f\u007f-\u009f\u2028\u202
 
 /** The tool context a window would get, with every question answered from the flags. With a gate, everything in it
  *  (the controller and renderer too) fails once the gate is shut. */
-function context(docId: string | null, o: Options, r: Result, onForm?: (f: Field[]) => void, gate?: { over: boolean }): ToolContext {
+function context(docId: string | null, o: Options, r: Result, onForm?: (f: Field[]) => void, gate?: { over: boolean }, files = false): ToolContext {
   const used = new Set<string>();
+  let picked = 0;
   const need = (what: string) => { throw new Error(`this tool needs ${what}: add --with FILE`); };
   const shut = <T extends object>(x: T): T => (!gate ? x : new Proxy(x, {
     get(t, k) { const v = Reflect.get(t, k); return typeof v === 'function' ? (...a: unknown[]) => { if (gate.over) throw new Over(); return (v as (...a: unknown[]) => unknown).apply(t, a); } : v; },
@@ -231,7 +232,14 @@ function context(docId: string | null, o: Options, r: Result, onForm?: (f: Field
       const n = Number(raw); if (!Number.isFinite(n) || n < min || n > max) throw new Error(`--number goes from ${min} to ${max}`);
       return n;
     },
-    async pickPdfs(multiple) { const p = o.extra.filter(f => /\.pdf$/i.test(f.name)); if (!p.length) need('another PDF'); return multiple ? p : p.slice(0, 1); },
+    async pickPdfs(multiple) {
+      /* a tool that works on picked files alone (Mix fronts and backs) takes the file it was run on as the first */
+      const p = [...(docId && files ? [{ name: controller.get(docId).name, bytes: controller.current(docId).bytes }] : []), ...o.extra.filter(f => /\.pdf$/i.test(f.name))];
+      if (multiple) { if (!p.length) need('another PDF'); return p; }
+      /* one at a time: a second pick is the next file, not the first again */
+      if (picked >= p.length) need('another PDF');
+      return [p[picked++]];
+    },
     async pickFiles(_accept, multiple) { if (!o.extra.length) need('files to work with'); return multiple ? o.extra : o.extra.slice(0, 1); },
     download(name, bytes, type) { r.outputs.push({ name, bytes, type }); },
     async saveFiles(files) { r.outputs.push(...files); },
@@ -277,7 +285,7 @@ async function runNow(toolId: string, docId: string | null, o: Options): Promise
   const before = docId ? controller.current(docId).id : null;
   parse.unattendedAnswers({ yes: o.yes, say: q => o.say(`asked: ${q.replace(/\s+/g, ' ')} Answered ${o.yes ? 'yes' : 'no (add --yes to go ahead)'}.`), no: () => { r.failed = !o.yes; } });
   let asked = false;
-  try { await (await (WITHOUT_WINDOW[toolId] ?? def.load)()).run(context(docId, o, r, () => { asked = true; })); }
+  try { await (await (WITHOUT_WINDOW[toolId] ?? def.load)()).run(context(docId, o, r, () => { asked = true; }, undefined, !def.needsDocument)); }
   finally { parse.unattendedAnswers(null); }
   const stray = [...o.flags.keys()].filter(k => !RESERVED.includes(k));
   if (!asked && stray.length) { r.failed = true; o.warn(`${stray.map(k => `--${k}`).join(', ')}: ${def.label} has no settings, so this was not used`); }

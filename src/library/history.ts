@@ -91,7 +91,7 @@ export async function showHistory(me: Filed, all: Filed[], open: (path: string) 
             <button class="lnk" data-lg="open" data-p="${esc(d.path)}">${esc(t('Open'))}</button><button class="lnk" data-lg="yes" data-p="${esc(d.path)}" title="${esc(t('Show it as a version of this document'))}">${esc(t('Is a version'))}</button></li>`).join('')}</ol></section>` : ''}
         ${kept.length ? `<section aria-label="${esc(t('Kept copies'))}"><h3>${svg('<path d="M4 7h16v13H4z"/><path d="M8 7V4h8v3M9 12h6"/>')} ${esc(tn(kept.length, '{n} kept copy', '{n} kept copies'))}</h3>
           <p class="hint">${esc(t('Before PDFBrick saves over this file, it keeps the version that was there. Put one back, or open it to look.'))} <button class="lnk" data-lg="kgone">${esc(t('Remove them'))}</button></p>
-          <ol class="lg-family">${kept.map(k => `<li><span class="lg-when">${esc(when(k.at))}</span><span class="lg-name">${esc(kb(k.size))}</span>
+          <ol class="lg-family lg-kept">${kept.map(k => `<li><span class="lg-when">${esc(when(k.at))}</span><span class="lg-name">${esc(kb(k.size))}</span>
             <button class="lnk" data-lg="kopen" data-p="${esc(k.id)}">${esc(t('Open'))}</button><button class="lnk" data-lg="kback" data-p="${esc(k.id)}">${esc(t('Put back'))}</button></li>`).join('')}</ol></section>` : ''}
       </div>`;
     box.querySelector<HTMLElement>('[data-lg="x"]')?.focus();

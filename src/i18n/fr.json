@@ -10756,5 +10756,10 @@
   "{name} was put back to an earlier version": "{name} a été remis à une version antérieure",
   "Overwrite the version put back": "Écraser la version remise",
   "You put back an earlier version from History while this file was open here. Saving now would replace it with yours.": "Vous avez remis une version antérieure depuis l'historique alors que ce fichier était ouvert ici. Enregistrer maintenant la remplacerait par la vôtre.",
-  "{name}: made a copy without the password.": "{name} : copie créée sans le mot de passe."
+  "{name}: made a copy without the password.": "{name} : copie créée sans le mot de passe.",
+  "{name}: {n} hidden row or column of {sheet} is left out|{name}: {n} hidden rows and columns of {sheet} are left out": {
+    "one": "{name} : {n} ligne ou colonne masquée de {sheet} est omise",
+    "many": "{name} : {n} lignes et colonnes masquées de {sheet} sont omises",
+    "other": "{name} : {n} lignes et colonnes masquées de {sheet} sont omises"
+  }
 }

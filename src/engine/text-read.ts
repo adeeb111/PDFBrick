@@ -6,7 +6,9 @@ export type Req = { id: number; key: string; bytes?: Uint8Array; page: number; c
 /** A rule drawn up the page (a table's column line, a cell's side): where across, and from where to where down (from
  *  the top). */
 export type Rule = { x: number; top: number; bottom: number };
-export type PageChars = { w: number; h: number; rot: number; chars: Char[]; rules?: Rule[] } | null;
+/** A rule drawn across the page (the line between two rows of a table, a cell's top and bottom). */
+export type Flat = { y: number; left: number; right: number };
+export type PageChars = { w: number; h: number; rot: number; chars: Char[]; rules?: Rule[]; across?: Flat[] } | null;
 export type Char = { u: number; gen: 0 | 1; err: 0 | 1; obj: number; l: number; r: number; b: number; t: number; ox: number; oy: number; size: number; angle: number; font: number; /** a letter of a word settled by its shapes: the page's glyph after that word */ set?: number };
 export type FontRef = { name: string; weight: number; italic: boolean; mono: boolean; color: [number, number, number] };
 
@@ -77,13 +79,13 @@ export async function readPage(req: Req): Promise<{ page: PageChars; fonts: Font
     }
     /* (the size as shown, turned) */
     const h = ph, uh = rot % 2 ? pw : ph;
-    return { page: { w: pw, h, rot, chars: out, rules: rulesOf(M, page, x0, y0, uh) }, fonts };
+    return { page: { w: pw, h, rot, chars: out, ...rulesOf(M, page, x0, y0, uh) }, fonts };
   } finally { free(r); free(nameBuf); M.FPDFText_ClosePage(tp); if (rot) M.FPDFPage_SetRotation(page, rot); M.FPDF_ClosePage(page); }
 }
 
-/* the rules drawn up a page: a thin upright line or bar, or the sides of a box drawn as lines (a cell's) */
-function rulesOf(M: Pdfium, page: number, x0: number, y0: number, h: number): Rule[] {
-  const P = M.pdfium, b = P.wasmExports.malloc(16) as number, out: Rule[] = [], dashes: Rule[] = [];
+/* the rules drawn up a page and across it: a thin line or bar, or the sides of a box drawn as lines (a cell's) */
+function rulesOf(M: Pdfium, page: number, x0: number, y0: number, h: number): { rules: Rule[]; across: Flat[] } {
+  const P = M.pdfium, b = P.wasmExports.malloc(16) as number, out: Rule[] = [], dashes: Rule[] = [], flat: Flat[] = [];
   try {
     const n = Math.min(M.FPDFPage_CountObjects(page), 20000);
     for (let i = 0; i < n; i++) {
@@ -93,10 +95,11 @@ function rulesOf(M: Pdfium, page: number, x0: number, y0: number, h: number): Ru
       const l = (P.getValue(b, 'float') as number) - x0, bt = (P.getValue(b + 4, 'float') as number) - y0, r = (P.getValue(b + 8, 'float') as number) - x0, t = (P.getValue(b + 12, 'float') as number) - y0;
       const top = h - t, bottom = h - bt;
       /* (a dash of a dashed line: kept to join with the others) */
+      if (t - bt < 2.5 && r - l > 4) flat.push({ y: (top + bottom) / 2, left: l, right: r });
       if (t - bt < 4) { if (r - l < 2.5 && t - bt > 0.3) dashes.push({ x: (l + r) / 2, top, bottom }); continue; }
       if (r - l < 2.5) out.push({ x: (l + r) / 2, top, bottom });
       /* (a box's sides only when it is drawn as lines: a filled box behind words is a highlight or shading) */
-      else if (M.FPDFPath_CountSegments(o) <= 6 && M.FPDFPath_GetDrawMode(o, b, b + 4) && P.getValue(b + 4, 'i32')) out.push({ x: l, top, bottom }, { x: r, top, bottom });
+      else if (M.FPDFPath_CountSegments(o) <= 6 && M.FPDFPath_GetDrawMode(o, b, b + 4) && P.getValue(b + 4, 'i32')) { out.push({ x: l, top, bottom }, { x: r, top, bottom }); flat.push({ y: top, left: l, right: r }, { y: bottom, left: l, right: r }); }
     }
   } finally { P.wasmExports.free(b); }
   /* dashes one above another at the same place, a few points apart: one rule (a table drawn with dashed lines) */
@@ -108,7 +111,7 @@ function rulesOf(M: Pdfium, page: number, x0: number, y0: number, h: number): Ru
     run = { ...d }; n = 1;
   }
   if (run && n >= 3) out.push(run);
-  return out;
+  return { rules: out, across: flat };
 }
 
 /** Lets go of the files open whose keys start so. */

@@ -5,6 +5,10 @@ new, Windows may still ask once: choose More info, then Run anyway.
 
 ## Fixed
 - 86 problems found in 1.2 by a tester, in Excel files, OCR, printing, PDF tools, projects, Word, Slides and Web Studio
+- Sheets: VLOOKUP and MATCH with blank rows below the table, MAXIFS, DSUM, percentiles and time totals gave wrong numbers
+- Redact: words could stay in hidden parts of a file, or in a kept copy
+- CSV files keep codes such as 00012 and 16-digit numbers as written
+- Tables to Excel: amounts stay in their own column, with their minus sign
 - Memory is given back when files are closed
 - Long Word files open and save 2 to 4 times as fast
 - Security: hostile PDFs, projects and web pages, and what an AI app connected to PDFBrick can do. The list is in
