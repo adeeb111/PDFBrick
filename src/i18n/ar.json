@@ -12642,5 +12642,26 @@
   "What Your files learned is cleared.": "مُسح ما تعلّمه قسم ملفاتك.",
   "Updated 21 December 2026.": "حُدِّث في 21 ديسمبر 2026.",
   "The line has many points: one value is read above each name under it.": "للخط نقاط كثيرة: تُقرأ قيمة واحدة فوق كل اسم تحته.",
-  "{name} is in an older Office format (.doc, .xls or .ppt), which AI apps may not have opened. Open it in PDFBrick yourself, or save it as .docx, .xlsx or .pptx first.": "{name} بتنسيق Office قديم (.doc أو .xls أو .ppt) لا يُسمح لتطبيقات الذكاء الاصطناعي بطلب فتحه. افتحه بنفسك في PDFBrick أو احفظه أولًا بصيغة .docx أو .xlsx أو .pptx."
+  "{name} is in an older Office format (.doc, .xls or .ppt), which AI apps may not have opened. Open it in PDFBrick yourself, or save it as .docx, .xlsx or .pptx first.": "{name} بتنسيق Office قديم (.doc أو .xls أو .ppt) لا يُسمح لتطبيقات الذكاء الاصطناعي بطلب فتحه. افتحه بنفسك في PDFBrick أو احفظه أولًا بصيغة .docx أو .xlsx أو .pptx.",
+  "Marks redacted. The words are still on some pages": "حُجبت العلامات. لا تزال الكلمات في بعض الصفحات",
+  "Not checked: look at it for the words": "لم يُفحص: ابحث فيه عن الكلمات بنفسك",
+  "STILL THERE: not marked": "لا يزال موجودًا: غير معلَّم",
+  "Something that could not be read as text (a scan, say)": "شيء تعذّرت قراءته كنص (مسح ضوئي مثلًا)",
+  "The words you looked for": "الكلمات التي بحثت عنها",
+  "Page {pages} shows something that could not be read as text (a scan, say): look for the words there yourself.|Pages {pages} show something that could not be read as text (scans, say): look for the words there yourself.": {
+    "zero": "تعرض الصفحات {pages} شيئًا تعذّرت قراءته كنص (مسحًا ضوئيًا مثلًا): ابحث فيها عن الكلمات بنفسك.",
+    "one": "تعرض الصفحة {pages} شيئًا تعذّرت قراءته كنص (مسحًا ضوئيًا مثلًا): ابحث فيها عن الكلمات بنفسك.",
+    "two": "تعرض الصفحات {pages} شيئًا تعذّرت قراءته كنص (مسحًا ضوئيًا مثلًا): ابحث فيها عن الكلمات بنفسك.",
+    "few": "تعرض الصفحات {pages} شيئًا تعذّرت قراءته كنص (مسحًا ضوئيًا مثلًا): ابحث فيها عن الكلمات بنفسك.",
+    "many": "تعرض الصفحات {pages} شيئًا تعذّرت قراءته كنص (مسحًا ضوئيًا مثلًا): ابحث فيها عن الكلمات بنفسك.",
+    "other": "تعرض الصفحات {pages} شيئًا تعذّرت قراءته كنص (مسحًا ضوئيًا مثلًا): ابحث فيها عن الكلمات بنفسك."
+  },
+  "{n} match could not be marked on the page: mark it by hand in the Redact window.|{n} matches could not be marked on the pages: mark them by hand in the Redact window.": {
+    "zero": "لا توجد نتائج تعذّر تعليمها.",
+    "one": "تعذّر تعليم نتيجة واحدة على الصفحة: علّمها يدويًا في نافذة الحجب.",
+    "two": "تعذّر تعليم نتيجتين على الصفحات: علّمهما يدويًا في نافذة الحجب.",
+    "few": "تعذّر تعليم {n} نتائج على الصفحات: علّمها يدويًا في نافذة الحجب.",
+    "many": "تعذّر تعليم {n} نتيجة على الصفحات: علّمها يدويًا في نافذة الحجب.",
+    "other": "تعذّر تعليم {n} نتيجة على الصفحات: علّمها يدويًا في نافذة الحجب."
+  }
 }

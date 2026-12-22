@@ -258,7 +258,7 @@ describe('the words taken out, looked for in the rest of the file (S-03)', () =>
   }, 120_000);
 
   it('fails when the words are still in the file where no one sees them', async () => {
-    const { res, text } = await marked(doc => { doc.catalog.set(PDFName.of('PieceInfo'), doc.context.obj({ Note: PDFString.of('call Jane Roe') })); });
+    const { res, text } = await marked(doc => { doc.catalog.set(PDFName.of('AppNotes'), doc.context.obj({ Note: PDFString.of('call Jane Roe') })); });
     expect(res.passed).toBe(false);
     expect(text).toMatch(/Rest of the file \| Jane Roe \| FAILED/);
   }, 120_000);

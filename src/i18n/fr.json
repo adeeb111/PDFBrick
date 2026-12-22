@@ -10719,5 +10719,20 @@
   "What Your files learned is cleared.": "Ce que Tes fichiers a appris est effacé.",
   "Updated 21 December 2026.": "Mis à jour le 21 décembre 2026.",
   "The line has many points: one value is read above each name under it.": "La courbe a beaucoup de points : une valeur est lue au-dessus de chaque nom.",
-  "{name} is in an older Office format (.doc, .xls or .ppt), which AI apps may not have opened. Open it in PDFBrick yourself, or save it as .docx, .xlsx or .pptx first.": "{name} est dans un ancien format Office (.doc, .xls ou .ppt), que les applications d’IA ne peuvent pas faire ouvrir. Ouvrez-le vous-même dans PDFBrick, ou enregistrez-le d’abord en .docx, .xlsx ou .pptx."
+  "{name} is in an older Office format (.doc, .xls or .ppt), which AI apps may not have opened. Open it in PDFBrick yourself, or save it as .docx, .xlsx or .pptx first.": "{name} est dans un ancien format Office (.doc, .xls ou .ppt), que les applications d’IA ne peuvent pas faire ouvrir. Ouvrez-le vous-même dans PDFBrick, ou enregistrez-le d’abord en .docx, .xlsx ou .pptx.",
+  "Marks redacted. The words are still on some pages": "Marques caviardées. Les mots sont encore sur certaines pages",
+  "Not checked: look at it for the words": "Non vérifié : cherchez-y les mots vous-même",
+  "STILL THERE: not marked": "TOUJOURS LÀ : non marqué",
+  "Something that could not be read as text (a scan, say)": "Quelque chose qui n'a pas pu être lu comme du texte (un scan, par exemple)",
+  "The words you looked for": "Les mots recherchés",
+  "Page {pages} shows something that could not be read as text (a scan, say): look for the words there yourself.|Pages {pages} show something that could not be read as text (scans, say): look for the words there yourself.": {
+    "one": "La page {pages} montre quelque chose qui n'a pas pu être lu comme du texte (un scan, par exemple) : cherchez-y les mots vous-même.",
+    "many": "Les pages {pages} montrent quelque chose qui n'a pas pu être lu comme du texte (des scans, par exemple) : cherchez-y les mots vous-même.",
+    "other": "Les pages {pages} montrent quelque chose qui n'a pas pu être lu comme du texte (des scans, par exemple) : cherchez-y les mots vous-même."
+  },
+  "{n} match could not be marked on the page: mark it by hand in the Redact window.|{n} matches could not be marked on the pages: mark them by hand in the Redact window.": {
+    "one": "{n} résultat n'a pas pu être marqué sur la page : marquez-le à la main dans la fenêtre Caviarder.",
+    "many": "{n} résultats n'ont pas pu être marqués sur les pages : marquez-les à la main dans la fenêtre Caviarder.",
+    "other": "{n} résultats n'ont pas pu être marqués sur les pages : marquez-les à la main dans la fenêtre Caviarder."
+  }
 }

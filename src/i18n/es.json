@@ -10719,5 +10719,20 @@
   "What Your files learned is cleared.": "Se borró lo que aprendió Tus archivos.",
   "Updated 21 December 2026.": "Actualizado el 21 de diciembre de 2026.",
   "The line has many points: one value is read above each name under it.": "La línea tiene muchos puntos: se lee un valor sobre cada nombre que hay debajo.",
-  "{name} is in an older Office format (.doc, .xls or .ppt), which AI apps may not have opened. Open it in PDFBrick yourself, or save it as .docx, .xlsx or .pptx first.": "{name} está en un formato antiguo de Office (.doc, .xls o .ppt), que las aplicaciones de IA no pueden hacer abrir. Ábrelo tú en PDFBrick o guárdalo antes como .docx, .xlsx o .pptx."
+  "{name} is in an older Office format (.doc, .xls or .ppt), which AI apps may not have opened. Open it in PDFBrick yourself, or save it as .docx, .xlsx or .pptx first.": "{name} está en un formato antiguo de Office (.doc, .xls o .ppt), que las aplicaciones de IA no pueden hacer abrir. Ábrelo tú en PDFBrick o guárdalo antes como .docx, .xlsx o .pptx.",
+  "Marks redacted. The words are still on some pages": "Marcas censuradas. Las palabras siguen en algunas páginas",
+  "Not checked: look at it for the words": "Sin comprobar: busca ahí las palabras",
+  "STILL THERE: not marked": "SIGUE AHÍ: sin marcar",
+  "Something that could not be read as text (a scan, say)": "Algo que no se pudo leer como texto (un escaneo, por ejemplo)",
+  "The words you looked for": "Las palabras que buscaste",
+  "Page {pages} shows something that could not be read as text (a scan, say): look for the words there yourself.|Pages {pages} show something that could not be read as text (scans, say): look for the words there yourself.": {
+    "one": "La página {pages} muestra algo que no se pudo leer como texto (un escaneo, por ejemplo): busca ahí las palabras tú mismo.",
+    "many": "Las páginas {pages} muestran algo que no se pudo leer como texto (escaneos, por ejemplo): busca ahí las palabras tú mismo.",
+    "other": "Las páginas {pages} muestran algo que no se pudo leer como texto (escaneos, por ejemplo): busca ahí las palabras tú mismo."
+  },
+  "{n} match could not be marked on the page: mark it by hand in the Redact window.|{n} matches could not be marked on the pages: mark them by hand in the Redact window.": {
+    "one": "{n} coincidencia no se pudo marcar en la página: márcala a mano en la ventana Censurar.",
+    "many": "{n} coincidencias no se pudieron marcar en las páginas: márcalas a mano en la ventana Censurar.",
+    "other": "{n} coincidencias no se pudieron marcar en las páginas: márcalas a mano en la ventana Censurar."
+  }
 }

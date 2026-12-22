@@ -9437,5 +9437,16 @@
   "What Your files learned is cleared.": "“你的文件”学到的内容已清除。",
   "Updated 21 December 2026.": "更新于 2026 年 12 月 21 日。",
   "The line has many points: one value is read above each name under it.": "该线有很多点：在下方每个名称的位置各读取一个值。",
-  "{name} is in an older Office format (.doc, .xls or .ppt), which AI apps may not have opened. Open it in PDFBrick yourself, or save it as .docx, .xlsx or .pptx first.": "{name} 是旧版 Office 格式（.doc、.xls 或 .ppt），AI 应用不能要求打开它。请自己在 PDFBrick 中打开，或先另存为 .docx、.xlsx 或 .pptx。"
+  "{name} is in an older Office format (.doc, .xls or .ppt), which AI apps may not have opened. Open it in PDFBrick yourself, or save it as .docx, .xlsx or .pptx first.": "{name} 是旧版 Office 格式（.doc、.xls 或 .ppt），AI 应用不能要求打开它。请自己在 PDFBrick 中打开，或先另存为 .docx、.xlsx 或 .pptx。",
+  "Marks redacted. The words are still on some pages": "标记处已涂黑。这些词仍在某些页面上",
+  "Not checked: look at it for the words": "未检查：请自行查看其中是否有这些词",
+  "STILL THERE: not marked": "仍然存在：未标记",
+  "Something that could not be read as text (a scan, say)": "无法作为文字读取的内容（例如扫描件）",
+  "The words you looked for": "你查找的词",
+  "Page {pages} shows something that could not be read as text (a scan, say): look for the words there yourself.|Pages {pages} show something that could not be read as text (scans, say): look for the words there yourself.": {
+    "other": "第 {pages} 页上有无法作为文字读取的内容（例如扫描件）：请自行在其中查找这些词。"
+  },
+  "{n} match could not be marked on the page: mark it by hand in the Redact window.|{n} matches could not be marked on the pages: mark them by hand in the Redact window.": {
+    "other": "有 {n} 处匹配无法在页面上标记：请在“涂黑”窗口中手动标记。"
+  }
 }

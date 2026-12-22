@@ -66,5 +66,5 @@ it('Redact waits for the cleaning before it shows the check, and passes what was
   expect(src).not.toMatch(/void Promise\.all\(\[import\('\.\.\/app\/actions'\), import\('\.\.\/secure\/redact-forget'\)\]\)/);
   const wait = src.indexOf("const left = await Promise.all([import('../app/actions'), import('../secure/redact-forget')");
   expect(wait).toBeGreaterThan(0);
-  expect(src.indexOf('showChecks(res.checks, true, !!res.attached, left)')).toBeGreaterThan(wait);
+  expect(src.indexOf('showChecks(res.checks, true, !!res.attached, left, still.length > 0)')).toBeGreaterThan(wait);
 });
