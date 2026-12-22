@@ -19,7 +19,7 @@ export function whereLabel(where: string): string {
   const other: Record<string, () => string> = { 'Note': () => t('Note'), 'File name': () => t('File name'), 'Header': () => t('Header'), 'Footer': () => t('Footer'), 'Footnotes': () => t('Footnotes'), 'Comments': () => t('Comments') };
   return other[where]?.() ?? where;
 }
-const MAX_TEXT = 2_000_000;
+export const MAX_TEXT = 2_000_000;
 // a file in a searched folder may be anyone's: the parts read are unpacked only when their declared size is sane, so a
 // small Office file that claims gigabytes is skipped instead of filling memory while the index is built
 const MB = 1024 * 1024;

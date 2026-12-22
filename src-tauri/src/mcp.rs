@@ -120,6 +120,7 @@ fn tools() -> Value {
               "no_text": { "type": "array", "items": { "type": "string" } }, "not_read": { "type": "array", "items": { "type": "string" } }, "partly_read": { "type": "array", "items": { "type": "string" }, "description": "Long files, and how far they were looked at" },
               "more": { "type": "integer", "description": "Places found but not listed here" },
               "in_cloud": { "type": "integer", "description": "Files only in the cloud, not looked at" },
+              "part": { "type": "boolean", "description": "The folder has files that a search of it does not look at: name a folder inside it for them" },
               "next": { "type": "integer", "description": "Files are left: call again with this as start" } }, "required": ["matches", "looked_at", "files", "no_text", "not_read"] },
           "annotations": { "readOnlyHint": true } },
         { "name": "check_pdf", "title": "Check a PDF",
@@ -427,8 +428,9 @@ fn ran(mut results: Vec<Value>, rest: String, ok: bool) -> (String, bool) {
 const SEARCHED: [&str; 12] = ["pdf", "docx", "xlsx", "xlsm", "pptx", "csv", "tsv", "txt", "md", "json", "epub", "html"];
 /// The files of a folder and the folders in it, newest first: no links, nothing hidden, at most MOST_SEARCHED.
 const MOST_SEARCHED: usize = 5000;
+const DEEPEST: usize = 12;
 /// With how many were left out because they are only in the cloud: reading one would download it.
-/// and whether there are more than are looked at.
+/// and whether there are more than are looked at (too many, or too deep).
 fn files_in(folder: &std::path::Path) -> (Vec<String>, usize, bool) {
     let (mut todo, mut found, mut looked, mut cloud) = (vec![(folder.to_path_buf(), 0)], vec![], 0, 0);
     let mut over = false;
@@ -439,7 +441,7 @@ fn files_in(folder: &std::path::Path) -> (Vec<String>, usize, bool) {
             let name = e.file_name().to_string_lossy().into_owned();
             let Ok(m) = e.metadata() else { continue };
             if name.starts_with(['.', '~', '$']) || m.file_type().is_symlink() || hidden(&m) { continue; }
-            if m.is_dir() { if depth < 12 { todo.push((e.path(), depth + 1)); } }
+            if m.is_dir() { if depth < DEEPEST { todo.push((e.path(), depth + 1)); } else { over = true; } }
             else if e.path().extension().is_some_and(|x| SEARCHED.contains(&x.to_string_lossy().to_lowercase().as_str())) { if in_cloud(&m) { cloud += 1; } else { found.push((std::cmp::Reverse(m.modified().ok()), usual(&e.path()))); } }
         }
     }
@@ -467,13 +469,15 @@ fn search_files(words: &str, folder: &str, named: Vec<String>, start: usize) -> 
     let (all, cloud, over) = if folder.is_empty() { (named, 0, false) } else { files_in(std::path::Path::new(folder)) };
     if start > 0 && start >= all.len() { return (format!("start is past the last file: there are {} files", all.len()), false); }
     let now: Vec<&String> = all.iter().skip(start).take(AT_ONCE).collect();
-    if now.is_empty() { return told(json!({ "matches": [], "looked_at": 0, "files": all.len(), "no_text": [], "not_read": [], "partly_read": [], "in_cloud": cloud }), format!("No files to look in.{}", cloud_said(cloud)), true); }
+    /* (never a search of a part that reads as one of the whole) */
+    let part = if over { format!("\nNot every file of the folder is looked at (the newest {MOST_SEARCHED}, in folders up to {DEEPEST} deep): name a folder inside it for the others.") } else { String::new() };
+    if now.is_empty() { return told(json!({ "matches": [], "looked_at": 0, "files": all.len(), "no_text": [], "not_read": [], "partly_read": [], "in_cloud": cloud, "part": over }), format!("No files to look in.{}{part}", cloud_said(cloud)), true); }
     let mut given = vec![format!("--find={}", words.trim()), format!("--seconds={SEARCH_SECONDS}")];
     given.extend(now.iter().map(|p| format!("--in={p}")));
     let (data, rest, _) = pdfbrick_data(&["read".into()], &given, Duration::from_secs(180));
     let (text, ok) = found_in(data, rest, &now, start, all.len(), cloud);
-    /* (never a search of a part that reads as one of the whole) */
-    (if ok && over { format!("{text}\nThe folder has more files than are looked at: these are the newest {}. Name a folder inside it for the others.", all.len()) } else { text }, ok)
+    DATA.with(|d| if let Some(d) = d.borrow_mut().as_mut().filter(|_| ok) { d["part"] = json!(over); });
+    (if ok { text + &part } else { text }, ok)
 }
 fn cloud_said(n: usize) -> String { if n == 0 { String::new() } else { format!(" {n} files are only in the cloud and were not looked at (open them once, or keep them on this PC).") } }
 fn found_in(data: Vec<Value>, rest: String, now: &[&String], start: usize, all: usize, cloud: usize) -> (String, bool) {
@@ -531,7 +535,7 @@ fn call(name: &str, a: &Map<String, Value>) -> (String, bool) {
             let (f, pages) = (s("file"), s("pages"));
             if !path_ok(&f) { return ("file must be a full path".into(), false); }
             if !std::path::Path::new(&f).is_file() { return (format!("{f} is not a file on this PC"), false); }
-            if pages.len() > 200 || !pages.chars().all(|c| c.is_ascii_digit() || matches!(c, '-' | ',' | ' ')) { return ("pages: like 3-9 or 1,4,12-".into(), false); }
+            if pages.len() > 200 || (!pages.trim().is_empty() && !pages.contains(|c: char| c.is_ascii_digit())) || !pages.chars().all(|c| c.is_ascii_digit() || matches!(c, '-' | ',' | ' ')) { return ("pages: like 3-9 or 1,4,12-".into(), false); }
             let mut args = vec!["read".to_string(), f];
             if !pages.trim().is_empty() { args.push(format!("--pages={}", pages.trim())); }
             let (data, rest, ok) = pdfbrick_data(&args, &[], Duration::from_secs(11 * 60));
@@ -857,6 +861,24 @@ pub fn serve(args: &[String]) -> ! {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn a_search_says_when_folders_are_too_deep_for_it() {
+        let base = std::env::temp_dir().join(format!("pdfbrick-deep-{}", crate::runs::new_name()));
+        let mut deep = base.clone(); for i in 0..DEEPEST { deep.push(i.to_string()); }
+        std::fs::create_dir_all(&deep).unwrap(); std::fs::write(deep.join("a.txt"), "x").unwrap();
+        let (l, _, over) = files_in(&base); assert!(l.len() == 1 && !over);
+        std::fs::remove_file(deep.join("a.txt")).unwrap(); std::fs::create_dir(deep.join("more")).unwrap(); std::fs::write(deep.join("more/b.txt"), "x").unwrap();
+        let (text, ok) = search_files("x", &base.to_string_lossy(), vec![], 0);
+        assert!(ok && text.contains("Not every file of the folder"), "{text}");
+        assert_eq!(DATA.with(|d| d.borrow_mut().take()).unwrap()["part"], true);
+        let _ = std::fs::remove_dir_all(base);
+    }
+    #[test]
+    fn pages_without_a_number_are_refused() {
+        let f = std::env::temp_dir().join(format!("pdfbrick-pages-{}.pdf", crate::runs::new_name())); std::fs::write(&f, "x").unwrap();
+        for p in [",", "-", " , "] { let (text, ok) = call("read_text", json!({ "file": f.to_string_lossy(), "pages": p }).as_object().unwrap()); assert!(!ok && text.starts_with("pages: like"), "{p}: {text}"); }
+        let _ = std::fs::remove_file(f);
+    }
     #[test]
     fn a_path_to_another_computer_is_refused_before_it_is_looked_up() {
         for p in [r"\\evil.example\x\a.pdf", "//evil.example/x/a.pdf", r"\/evil.example\x", r"\\evil@SSL\DavWWWRoot\a.pdf", r"\\?\UNC\evil\x\a.pdf", r"\\.\pipe\x", r"\\?\GLOBALROOT\Device\x", "//?/unc/evil/x"] { assert!(network(p), "{p}"); }

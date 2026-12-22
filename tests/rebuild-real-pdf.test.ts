@@ -6,7 +6,7 @@ vi.mock('../src/engine/text-chars', async orig => {
   const m = await orig<typeof import('../src/engine/text-chars')>();
   const { readPage, useWasm } = await import('../src/engine/text-read');
   useWasm(async () => new Uint8Array(readFileSync('node_modules/@embedpdf/pdfium/dist/pdfium.wasm')));
-  return { ...m, charRunsOf: async (key: string, bytes: Uint8Array, page: number) => { const r = await readPage({ id: 1, key, bytes, page } as never); return r.page ? m.runsFrom(r.page, r.fonts, key, bytes, page) : null; } };
+  return { ...m, charRunsOf: async (key: string, bytes: Uint8Array, page: number, stand?: boolean) => { const r = await readPage({ id: 1, key, bytes, page } as never); return r.page ? m.runsFrom(r.page, r.fonts, key, bytes, page, stand) : null; } };
 });
 import { PDFDocument, StandardFonts, degrees, PDFName, PDFString } from 'pdf-lib';
 import { nodeRenderer } from './helpers/node-pdfium';
@@ -72,6 +72,20 @@ describe('Rebuild on real PDFs', () => {
     expect(b.map(q => q.spans.map(s => s.text).join(''))).toEqual(['First line here', 'Second line here']);
     expect(Math.round(b[0].x)).toBe(73);
     expect(b[0].y).toBeLessThan(100);
+  });
+
+  it.each([0, 90, 180, 270].flatMap(lie => [0, 90, 180, 270].map(rot => [lie, rot])))('words drawn turned by %i on a page with /Rotate %i (a scan on its side that OCR read) are read in order', async (lie, rot) => {
+    const pdf = await PDFDocument.create(), f = await pdf.embedFont(StandardFonts.Helvetica), p = pdf.addPage([612, 792]), a = lie * Math.PI / 180;
+    /* (a word at a time, as OCR writes them, from the top left as the words read) */
+    const put = (s: string, x: number, y: number) => { for (const w of s.split(' ')) { const u = x - 200, v = -y; p.drawText(w, { x: 306 + u * Math.cos(a) - v * Math.sin(a), y: 396 + u * Math.sin(a) + v * Math.cos(a), size: 12, font: f, rotate: degrees(lie) }); x += f.widthOfTextAtSize(`${w} `, 12); } };
+    put('The first paragraph explains the terms', 60, -100); put('Goods were received in good order', 60, -60); put('Payment is expected within thirty days', 60, -20);
+    /* (the words of a line are not equally high: OCR writes "by" larger and lower than "the") */
+    const line = ['Signed', 'by', 'the', 'warehouse', 'manager']; line.forEach((w, i) => { const s = /[gy]/.test(w) ? 15 : 10, u = 60 + i * 62 - 200, v = -40 - (s === 15 ? 1.2 : 0); p.drawText(w, { x: 306 + u * Math.cos(a) - v * Math.sin(a), y: 396 + u * Math.sin(a) + v * Math.cos(a), size: s, font: f, rotate: degrees(lie) }); });
+    p.setRotation(degrees(rot));
+    const d = await read(await pdf.save());
+    expect(toMarkdown(d).trim().split('\n\n')).toEqual(['The first paragraph explains the terms', 'Goods were received in good order', 'Payment is expected within thirty days', 'Signed by the warehouse manager']);
+    /* (a page as wide as its words read; one that was only turned in a viewer keeps the size it shows at) */
+    if (lie) expect([d.pages[0].w, d.pages[0].h]).toEqual(lie % 180 ? [792, 612] : [612, 792]);
   });
 
   /* a web link over a stretch of a page, in the file's own space (bottom-left origin, unturned, the MediaBox's) */

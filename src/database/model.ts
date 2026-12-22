@@ -3,7 +3,7 @@
    another table (an invoice to its customer). Everything here is plain data and pure functions (the screen is in
    workspaces/database.ts, the SQLite file in database/sqlite.ts), so it can be checked without a window. */
 
-import { dotGroups } from '../inspect/amount';
+import { dotDecimals, dotGroups } from '../inspect/amount';
 export type FieldType = 'text' | 'long' | 'number' | 'money' | 'date' | 'check' | 'select' | 'tags' | 'link' | 'email' | 'url';
 export const FIELD_TYPES: FieldType[] = ['text', 'long', 'number', 'money', 'date', 'check', 'select', 'tags', 'link', 'email', 'url'];
 export type Value = string | number | boolean | string[] | null;
@@ -144,8 +144,9 @@ export function toText(f: Field, v: Value, base?: Base, deep = 0): string {
   }
   return String(v);
 }
-/** A value as text that reads back the same (a number in full, with its unit). */
-export const rawText = (f: Field, v: Value, base?: Base) => (typeof v === 'number' && f.type !== 'check' ? `${v}${f.unit ? (f.unit === '%' ? '%' : ` ${f.unit}`) : ''}` : toText(f, v, base));
+/** A value as text that reads back the same (a number in full, with its unit; 1.659 EUR as 1.6590, or it would be read as
+ *  a thousand and more). */
+export const rawText = (f: Field, v: Value, base?: Base) => (typeof v === 'number' && f.type !== 'check' ? `${v}${dotGroups(String(v), f.unit ?? '') ? '0' : ''}${f.unit ? (f.unit === '%' ? '%' : ` ${f.unit}`) : ''}` : toText(f, v, base));
 /** The kind of field a column of written values looks like (for a table read from CSV, Excel or SQLite). */
 export function guessType(values: string[], name = ''): FieldType {
   const xs = values.map(v => v.trim()).filter(Boolean);
@@ -317,6 +318,7 @@ export function clean(base: Base, tableId: string, fieldId: string, how: Clean, 
   const xs = t.rows.map(r => r.v[f.id]).filter((v): v is string => typeof v === 'string' && !isBlob(v)), order = orderFor(xs, given), units = how === 'numbers' ? [...new Set([...unitsOf(xs), ...(f.unit ? [f.unit] : [])])] : [];
   /* (percents beside plain numbers are two units) */
   const unit = units.length === 1 && (units[0] !== '%' || f.unit === '%' || (xs.every(x => amount(x)?.unit !== '') && t.rows.every(r => typeof r.v[f.id] !== 'number'))) ? units[0] : undefined;
+  const one = how === 'numbers' ? new Map(dotDecimals(xs).map((x, i) => [xs[i], x])) : undefined;
   let changed = 0;
   for (const r of t.rows) {
     const v = r.v[f.id]; if (typeof v !== 'string' || isBlob(v)) continue;
@@ -326,7 +328,7 @@ export function clean(base: Base, tableId: string, fieldId: string, how: Clean, 
     if (how === 'lower') w = v.toLowerCase();
     if (how === 'title') w = v.toLowerCase().replace(/(^|[\s'-])(\p{L})/gu, (_, a: string, c: string) => a + c.toUpperCase());
     if (how === 'dates') w = isoDate(v.trim(), order) ?? v;
-    if (how === 'numbers' && (!units.length || unit)) w = num(v) ?? v;
+    if (how === 'numbers' && (!units.length || unit)) w = num(one?.get(v) ?? v) ?? v;
     if (w !== v) { r.v[f.id] = w; changed++; }
   }
   if (changed && unit) f.unit = unit;
@@ -343,6 +345,7 @@ export function retype(b: Base, t: Table, f: Field, nf: Field) {
   const to = nf.type === 'link' ? b.tables.find(x => x.id === nf.link) : undefined, names = new Map<string, string>();
   for (const r of [...(to?.rows ?? [])].reverse()) names.set(rowName(to!, r, b).trim().toLowerCase(), r.id);
   const find = (x: string) => names.get(x.trim().toLowerCase());
+  if (isNum(nf)) { const all = said.map(x => x.trim()), one = dotDecimals(all); one.forEach((x, i) => { if (x !== all[i] && typeof fromText(nf, x) === 'number') said[i] = x; }); }
   t.rows.forEach((r, i) => {
     if (isBlob(r.v[f.id])) return;
     r.v[nf.id] = nf.type !== 'link' ? fromText(nf, said[i], order) : said[i] && find(said[i]) ? [find(said[i])!] : (fromText(nf, said[i]) as string[]).map(x => find(x) ?? x);
@@ -377,7 +380,8 @@ export function tableFrom(name: string, grid: string[][], given?: Order): Table 
     if (type === 'tags') f.options = [...new Set(col.flatMap(x => x.split(/[,;]/)).map(x => x.trim()).filter(Boolean))];
     return f;
   });
-  const rows = body.filter(r => r.some(x => x.trim())).map(r => ({ id: uid('r'), v: Object.fromEntries(fields.map((f, c) => [f.id, fromText(f, r[c] ?? '', orders[c])])) }));
+  const kept = body.filter(r => r.some(x => x.trim())), cols = fields.map((f, c) => { const col = kept.map(r => r[c] ?? ''); return isNum(f) ? dotDecimals(col) : col; });
+  const rows = kept.map((_, i) => ({ id: uid('r'), v: Object.fromEntries(fields.map((f, c) => [f.id, fromText(f, cols[c][i], orders[c])])) }));
   return { id: uid('t'), name: name.slice(0, 80) || 'Table', fields, rows, views: [{ id: uid('v'), name: 'Grid', kind: 'grid' }] };
 }
 /** A table as rows of text (names first), as Sheets and the project's workbooks take it. */

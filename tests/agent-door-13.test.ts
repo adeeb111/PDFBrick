@@ -7,7 +7,7 @@ vi.hoisted(() => { (globalThis as Record<string, unknown>).Worker ??= class { po
 vi.mock('../src/engine/text-chars', async orig => {
   const m = await orig<typeof import('../src/engine/text-chars')>(), { readPage, useWasm } = await import('../src/engine/text-read');
   useWasm(async () => new Uint8Array(readFileSync('node_modules/@embedpdf/pdfium/dist/pdfium.wasm')));
-  return { ...m, closeChars: () => {}, charRunsOf: async (key: string, bytes: Uint8Array, page: number) => { const r = await readPage({ id: 1, key, bytes, page } as never); return r.page ? m.runsFrom(r.page, r.fonts, key, bytes, page) : null; } };
+  return { ...m, closeChars: () => {}, charRunsOf: async (key: string, bytes: Uint8Array, page: number, stand?: boolean) => { const r = await readPage({ id: 1, key, bytes, page } as never); return r.page ? m.runsFrom(r.page, r.fonts, key, bytes, page, stand) : null; } };
 });
 vi.mock('../src/tools/optimize/ocr', () => ({ recognise: async () => new Map([[0, [['Coffee', 10, 10, 95], ['3.50', 200, 10, 95], ['Bagel', 10, 30, 95], ['2.25', 200, 30, 40]].map(([s, x, y, c]) => ({ s, x, y, w: String(s).length * 6, h: 12, c }))]]) }));
 import { PDFDocument, PDFName, PDFString, PDFRawStream, StandardFonts, degrees, decodePDFRawStream, type PDFFont, type PDFPage } from 'pdf-lib';
@@ -97,6 +97,11 @@ describe('redact with no window: gone everywhere, or no file', { timeout: 60_000
     expect(await all(r.out[0].bytes)).not.toContain('Zorblat');
     expect((await take(await pdf(say('Dear nobody')), ['Zorblat'])).bad).toContain('Nothing found');
   });
+  it('a scan where nothing is found is said to be one: the words may be in the picture', async () => {
+    const dot = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
+    const r = await take(await pdf(async (p, _f, d) => { p.drawImage(await d.embedPng(dot), { x: 0, y: 0, width: 612, height: 792 }); }, say('Dear nobody')), ['Zorblat']);
+    expect(r.out).toEqual([]); expect(r.bad).toMatch(/Nothing found.*Page 1 shows something that could not be read/);
+  });
   it('an attached file that holds the words stops it, unless attached files go too', async () => {
     const b = await pdf(async (p, f, d) => { say('Dear Zorblat')(p, f, d); await d.attach(new TextEncoder().encode('holds Zorblat'), 'n.txt'); });
     expect((await take(b, ['Zorblat'])).bad).toContain('attached');
@@ -107,7 +112,13 @@ describe('redact with no window: gone everywhere, or no file', { timeout: 60_000
     const r = await take(await pdf(say('To O\u2019Brien and \u201chi\u201d')), ['O\'Brien', '"hi"']);
     expect(r.warned).not.toContain('Not found'); expect(await all(r.out[0].bytes)).not.toMatch(/Brien/);
   });
-  it('nothing to look for is said', async () => { expect((await take(await pdf(say('x')), ['', ' '])).out).toEqual([]); expect(wordsOf('["Ann Lee"," ","Ann Lee"]')).toEqual(['Ann Lee']); expect(wordsOf('[draft')).toEqual(['[draft']); });
+  it('nothing to look for is said', async () => { expect((await take(await pdf(say('x')), ['', ' '])).out).toEqual([]); expect(wordsOf('["Ann Lee"," ","Ann Lee"]')).toEqual(['Ann Lee']); expect(wordsOf('[draft')).toEqual(['[draft']); expect(wordsOf('[12]')).toEqual(['[12]']); expect(wordsOf('["Ann",12]')).toEqual(['Ann', '12']); });
+  it('a pattern with no match is said, and a number in brackets is a text, not a list', async () => {
+    const r = await take(await pdf(say('Dear Zorblat')), ['Zorblat'], { pattern: 'phone' });
+    expect(r.out).toHaveLength(1); expect(r.warned).toContain('Phone numbers');
+    expect((await take(await pdf(say('Dear Zorblat, 613-555-0142')), ['Zorblat'], { pattern: 'phone' })).warned).not.toContain('Not found');
+    expect(wordsOf('[1]')).toEqual(['[1]']);
+  });
 });
 
 describe('what the page search cannot mark is counted', () => {
@@ -144,9 +155,65 @@ describe('reading and searching', () => {
     expect(rest.read).toEqual([2, 3]); expect(rest.text.match(/^\[Page/gm)).toHaveLength(2); expect(rest.text).toContain('[Page 3 of 3]');
     await expect(readPages({ name: 'a.pdf', bytes: b }, { pages: '1-999999999', find: '', most: 99, seconds: 9 })).rejects.toThrow(/1 to 3/);
   });
+  it('a file cut short is said to be damaged', async () => {
+    await expect(readPages({ name: 'a.pdf', bytes: new TextEncoder().encode('%PDF-1.4 cut') }, { pages: '', find: '', most: 99, seconds: 9 })).rejects.toThrow('damaged or cut short');
+  });
+  /* (OCR writes a scan's words one by one, along the way they read: read as if upright, they came out as a heap) */
+  it.each([[90, 0], [180, 0], [270, 0], [90, 180]])('words lying at %s degrees on a page turned %s are read in their order', async (a, rot) => {
+    const { renderer: app } = await import('../src/app/state'); Object.assign(app, nodeRenderer());
+    const lines = ['Customer Marlowe ordered twelve chairs', 'The invoice total was 1482 dollars', 'Thank you for your happy business'], turn = (a * Math.PI) / 180;
+    const b = await pdf((p, f) => {
+      p.setRotation(degrees(rot));
+      lines.forEach((l, i) => { let along = 0; for (const w of l.split(' ')) { const x = along - 120, y = 100 - i * 40; p.drawText(w, { x: 306 + x * Math.cos(turn) - y * Math.sin(turn), y: 396 + x * Math.sin(turn) + y * Math.cos(turn), size: 12, font: f, rotate: degrees(a) }); along += f.widthOfTextAtSize(`${w} `, 12); } });
+    });
+    const r = await readPages({ name: 'a.pdf', bytes: b }, { pages: '', find: '', most: 9999, seconds: 9 });
+    expect(r.text.replace(/\s+/g, ' ')).toContain(lines.join(' '));
+  });
   it('quotes a place on one line, with nothing that turns the text round', async () => {
     const r = await findWords({ name: 'a.txt', bytes: new TextEncoder().encode('rent\u202e is 5\u0007 now') }, 'rent');
     expect(r.hits).toHaveLength(1); expect(r.hits[0].text).not.toMatch(/[\u0000-\u001f\u202e]/); expect(r.partly).toBeUndefined();
+  });
+});
+
+describe('what a search looked at is what it says', () => {
+  const enc = (s: string) => new TextEncoder().encode(s);
+  it('finds words that go on on the next line of a text file, once', async () => {
+    const f = { name: 'a.txt', bytes: enc('We met Ann\nLee there\n\nAnn\n\nLee') };
+    expect((await findWords(f, 'ann lee')).hits.map(h => h.where)).toEqual(['Line 1']);
+    expect((await findWords({ name: 'a.txt', bytes: enc('x\nAnn Lee\ny') }, 'ann lee')).hits.map(h => h.where)).toEqual(['Line 2']);
+  });
+  it('a text file longer than is read says so', async () => {
+    /* (a large file is read in a worker, which there is none of here) */
+    vi.stubGlobal('Worker', undefined);
+    const r = await findWords({ name: 'a.csv', bytes: enc(`${'some,row,of,words\n'.repeat(120_000)}lighthouse`) }, 'lighthouse');
+    expect(r.hits).toEqual([]); expect(r.partly).toMatch(/as far as Line \d+/);
+    vi.unstubAllGlobals();
+  });
+  it('reads the chapters of a book', async () => {
+    const { zipSync } = await import('fflate');
+    const bytes = zipSync({ 'META-INF/container.xml': enc('<container><rootfiles><rootfile full-path="c.opf"/></rootfiles></container>'), 'c.opf': enc('<package><manifest><item id="a" href="a.xhtml"/></manifest><spine><itemref idref="a"/></spine></package>'), 'a.xhtml': enc('<html><body><p>The lighthouse keeper slept.</p></body></html>') });
+    const r = await findWords({ name: 'a.epub', bytes }, 'lighthouse keeper');
+    expect(r.hits.map(h => h.text)).toEqual(['The lighthouse keeper slept.']); expect(r.partly).toBeUndefined();
+  });
+});
+
+describe('a page whose text lies on its side', () => {
+  /* (as a sideways scan is after OCR: each line a text of its own, turned) */
+  const lines = ['Rental agreement between two people', 'The rent is due every month', 'Heating and water are included'];
+  it('a word read a little higher than its line stays in its place', async () => {
+    const { renderer: app } = await import('../src/app/state'); Object.assign(app, nodeRenderer());
+    /* (OCR gives each word a place and size of its own) */
+    const b = await pdf((p, f) => { p.setRotation(degrees(90)); let y = 80; for (const [s, x, size] of [['Rental', 200, 9], ['agreement', 202.5, 12], ['between', 200, 9], ['people', 202, 12]] as const) { p.drawText(s, { x, y, size, font: f, rotate: degrees(90) }); y += f.widthOfTextAtSize(s, size) + 4; } });
+    expect((await readPages({ name: 'a.pdf', bytes: b }, { pages: '', find: '', most: 9999, seconds: 9 })).text).toContain('Rental agreement between people');
+  });
+  it.each([[0, 1], [0, 2], [0, 3], [90, 1], [90, 2], [90, 3], [90, 0], [180, 1]])('page turned %i, text lying %i quarter turns', async (page, lie) => {
+    const { renderer: app } = await import('../src/app/state'); Object.assign(app, nodeRenderer());
+    const b = await pdf((p, f) => {
+      p.setRotation(degrees(page));
+      for (const [k, s] of lines.entries()) { const u = 80, v = 100 + k * 30, at = [{ x: u, y: 792 - v }, { x: 612 - v, y: 792 - u }, { x: 612 - u, y: v }, { x: v, y: u }][lie]; p.drawText(s, { ...at, size: 12, font: f, rotate: degrees([0, 270, 180, 90][lie]) }); }
+    });
+    const text = (await readPages({ name: 'a.pdf', bytes: b }, { pages: '', find: '', most: 9999, seconds: 9 })).text;
+    expect(text.replace(/\s+/g, ' ')).toBe(`[Page 1 of 1] ${lines.join(' ')}`);
   });
 });
 
@@ -158,7 +225,7 @@ describe('a form and a scan with nobody there', { timeout: 60_000 }, () => {
     expect(f.getTextField('Name').getText()).toBe('Ann Lee'); expect(f.getCheckBox('Agree').isChecked()).toBe(true);
     expect(r.warned).toContain('Nmae'); expect(r.warned).toContain('Name, Agree');
   });
-  it('an answer a tick box cannot take is said, never read as no', async () => { expect((await fill({ Agree: 'maybe' })).bad).toContain('Agree'); expect((await fill({ Agree: 'no' })).bad).toBe(''); });
+  it('an answer a tick box cannot take is said, never read as no', async () => { expect((await fill({ Agree: 'maybe' })).bad).toContain('Agree'); expect((await fill({ Agree: 'no' })).bad).toBe(''); expect((await fill({ Agree: 'Y' })).bad).toBe(''); });
   it('paper to data writes its workbook and waits for no window', async () => {
     const r = await go((await import('../src/tools/convert/paper-to-data')).run, await pdf(say('scan')), { pages: '1' });
     expect(r.out.map(o => o.name)).toEqual(['a data.xlsx']); expect(new TextDecoder('latin1').decode(r.out[0].bytes.subarray(0, 2))).toBe('PK');

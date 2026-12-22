@@ -120,6 +120,15 @@ describe('pdfbrick run FLOW.brickflow', () => {
     const code = await runBricksCli({ flags, paths, withs: ['x.brickflow'], out }, async () => new TextEncoder().encode(flow), s => said.push(s), s => warned.push(s));
     return { code, said, warned, json: () => JSON.parse(said[said.length - 1]) };
   };
+  it('a result that lost the signature of the PDF it was made from says so, from a folder or a file', async () => {
+    const [{ readIdentity }, { signPdf }, { PDFDocument }] = await Promise.all([import('../src/secure/certs'), import('../src/secure/sign-pdf'), import('pdf-lib')]);
+    const d = await PDFDocument.create(); d.addPage([300, 400]);
+    const b = await signPdf(await d.save(), readIdentity(new Uint8Array(await fs.readFile('tests/fixtures/sign/signer-aes.p12')), 'test-only'), { visible: 'none' }), A = join(root, 'S');
+    await fs.mkdir(A); await fs.writeFile(join(A, 's.pdf'), b); await fs.writeFile(join(root, 's.pdf'), b);
+    const flow = JSON.stringify({ pdfbrick: 'brickflow', schema: 1, name: 'R', steps: [{ brick: 'rotate', params: { by: 90 } }] }), GONE = [expect.stringMatching(/^s.*\.pdf: .*its signatures no longer match it/)];
+    const r = await run(['--json'], [A, join(root, 's.pdf')], flow);
+    expect(r.json()[A].warnings).toEqual(GONE); expect(r.json().files.warnings).toEqual(GONE);
+  });
   it('a run that fails ends with 1 and still prints its JSON; the next folder runs', async () => {
     const A = join(root, 'A'), B = join(root, 'B');
     for (const d of [A, B]) { await fs.mkdir(d); await fs.writeFile(join(d, 'a.md'), '# A'); }

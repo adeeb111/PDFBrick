@@ -7,7 +7,7 @@ vi.mock('../src/engine/text-chars', async orig => {
   const m = await orig<typeof import('../src/engine/text-chars')>();
   const { readPage, useWasm } = await import('../src/engine/text-read');
   useWasm(async () => new Uint8Array(readFileSync('node_modules/@embedpdf/pdfium/dist/pdfium.wasm')));
-  return { ...m, closeChars: () => {}, charRunsOf: async (key: string, bytes: Uint8Array, page: number) => { const r = await readPage({ id: 1, key, bytes, page } as never); return r.page ? m.runsFrom(r.page, r.fonts, key, bytes, page) : null; } };
+  return { ...m, closeChars: () => {}, charRunsOf: async (key: string, bytes: Uint8Array, page: number, stand?: boolean) => { const r = await readPage({ id: 1, key, bytes, page } as never); return r.page ? m.runsFrom(r.page, r.fonts, key, bytes, page, stand) : null; } };
 });
 import { PDFDocument, StandardFonts, degrees, rgb, type PDFPage } from 'pdf-lib';
 import { run } from '../src/tools/optimize/chart-data';
@@ -38,6 +38,12 @@ async function table(bytes: Uint8Array, id: string) {
 const WANT = NAMES.map((n, i) => [n, String(VALUES[i])]);
 
 describe('chart to table on the page as it shows', () => {
+  it('a category drawn in pieces, a dash between two years, keeps their order', async () => {
+    const pdf = await PDFDocument.create(), f = await pdf.embedFont(StandardFonts.Helvetica), p = pdf.addPage([612, 792]);
+    for (const v of [0, 10, 20, 30]) p.drawText(String(v), { x: 150, y: 200 + v * 10 - 3, size: 9, font: f });
+    VALUES.forEach((v, i) => { const x = 200 + i * 90; p.drawRectangle({ x, y: 200, width: 50, height: v * 10, color: rgb(0.2, 0.4, 0.8) }); p.drawText(String(2019 + i), { x, y: 184, size: 9, font: f }); p.drawText('\u2013', { x: x + 23, y: 184, size: 9, font: f }); p.drawText(String(2020 + i), { x: x + 31, y: 184, size: 9, font: f }); });
+    expect((await table(await pdf.save(), 'range') as string[][]).map(r => r[0].replace(/\s/g, ''))).toEqual(['2019\u20132020', '2020\u20132021', '2021\u20132022']);
+  });
   it('a plain page', async () => { expect(await table(await chart(() => {}), 'a')).toEqual(WANT); });
   it('a cropped page', async () => { expect(await table(await chart(p => p.setCropBox(100, 150, 400, 420)), 'b')).toEqual(WANT); });
   it('a crop box past the page itself', async () => { expect(await table(await chart(p => p.setCropBox(-50, -80, 700, 900)), 'c')).toEqual(WANT); });

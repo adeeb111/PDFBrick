@@ -3,7 +3,7 @@
    scale) and the category names under them. Every value is an estimate from the drawing, and said to be one. Only
    charts drawn as shapes: a scanned chart, a pie, a log scale, stacked bars and drawings inside reused parts (form
    XObjects) are not read, and the reason is said. Rules only, on this PC. */
-import { dotGroups } from './amount';
+import { dotDecimals, dotGroups } from './amount';
 import type { PDFDocument, PDFPage } from 'pdf-lib';
 import { tokens, type M } from '../core/content';
 import { readAmount } from '../library/money';
@@ -97,9 +97,20 @@ export function shapesOfContent(src: string, base: M = [1, 0, 0, 1, 0, 0]): { sh
 const corner = (page: PDFPage) => { const c = page.getCropBox(), m = page.getMediaBox(); return { x: Math.max(c.x, m.x), y: Math.max(c.y, m.y) }; };
 
 /** A minus drawn apart from its number (matplotlib writes "−" and "5" one after the other) goes back in front of it: read
- *  without it, an axis going below zero had 5 twice. */
-export function withSigns(words: Word[]): Word[] {
-  const signs = words.filter(w => /^[-−–]$/.test(w.text)), used = new Set<Word>();
+ *  without it, an axis going below zero had 5 twice. So does a currency sign drawn after its number ("1.000" and "€"): read
+ *  without it, 1.000 € was 1. */
+export function withSigns(all: Word[]): Word[] {
+  const money = all.filter(w => /^[$€£¥₹]$/.test(w.text)), taken = new Set<Word>();
+  const words = !money.length ? all : all.map(w => {
+    if (!/^[-−]?\d[\d.,\s']*$/.test(w.text)) return w;
+    const c = money.find(q => !taken.has(q) && q.x - (w.x + w.w) > -1 && q.x - (w.x + w.w) < w.h * 0.6 && Math.abs(q.y - w.y) < w.h * 0.5);
+    if (!c) return w;
+    taken.add(c);
+    return { ...w, text: `${w.text} ${c.text}`, w: c.x + c.w - w.x };
+  }).filter(w => !taken.has(w));
+  /* (with a number right before it too it is a span, "18 – 24", "2019 – 2020": the name of a bar, not a number below zero) */
+  const span = (q: Word) => words.some(w => /\d\s?[$€£¥₹%]?$/.test(w.text) && q.x - (w.x + w.w) > -1 && q.x - (w.x + w.w) < w.h && q.y > w.y && q.y + q.h < w.y + w.h);
+  const signs = words.filter(w => /^[-−–]$/.test(w.text) && !span(w)), used = new Set<Word>();
   if (!signs.length) return words;
   const out = words.map(w => {
     if (!/^[$€£¥₹]?\d/.test(w.text)) return w;
@@ -133,17 +144,19 @@ export async function shapesOfPage(doc: PDFDocument, page: PDFPage): Promise<{ s
   return shapesOfContent(src, [1, 0, 0, 1, -at.x, -at.y]);
 }
 
-/** A number as a chart's axis writes it ("1,200", "$4.5", "20%", "3k", "(100)" and "100-" are -100), or undefined. */
+/** A number as a chart's axis writes it ("1,200", "$4.5", "1.200 €", "20%", "3k", "(100)" and "100-" are -100), or undefined. */
 export function axisNumber(s: string): number | undefined {
   /* (no axis writes a number this long, and the patterns below take ever longer on one made to be slow) */
   if (s.length > 40) return undefined;
-  const neg = /^\s*\(.*\)\s*$/.test(s) || /^\s*[-−]/.test(s) || /\d\s*-\s*$/.test(s);
-  const m = /^\s*[-−]?\s*[$€£¥₹]?\s*([\d.,\u00A0\u202F']+)\s*([kKmMbB%]?)\s*-?\s*$/.exec(s.replace(/^\s*\((.*)\)\s*$/, '$1'));
+  const neg = /^\s*\(.*\)\s*$/.test(s) || /^\s*[-−]/.test(s) || /\d\s*[$€£¥₹]?\s*-\s*$/.test(s);
+  const m = /^\s*[-−]?\s*[$€£¥₹]?\s*([\d.,\u00A0\u202F']+)\s*([kKmMbB%]?)\s*[$€£¥₹]?\s*-?\s*$/.exec(s.replace(/^\s*\((.*)\)\s*$/, '$1'));
   if (!m) return undefined;
   const v = readAmount(dotGroups(m[1].trim(), /€/.test(s) ? '€' : '') ? m[1].trim().replace('.', '') : m[1].trim()); if (v === undefined) return undefined;
   const mult = { k: 1e3, K: 1e3, m: 1e6, M: 1e6, b: 1e9, B: 1e9 }[m[2]] ?? 1;
   return (neg ? -1 : 1) * v * mult;
 }
+/** The words beside an axis that are its numbers, read together ("€0.500" beside "€1.000" says that is one, not a thousand). */
+const axisNumbers = (ws: Word[]) => { const one = dotDecimals(ws.map(w => w.text)); return ws.map((w, i) => ({ w, n: axisNumber(one[i]) })).filter((t): t is { w: Word; n: number } => t.n !== undefined); };
 /** value = a·pos + b through the ticks, when they lie on a straight scale (each tick within 2% of the axis' span). */
 function fit(ticks: { pos: number; v: number }[]): { a: number; b: number } | null {
   const pts = [...new Map(ticks.map(t => [Math.round(t.pos), t])).values()];
@@ -237,7 +250,7 @@ export function readChart(shapes: Shape[], words: Word[], page: { w: number; h: 
     return b.x <= x || a === b ? b.y : a.y + (b.y - a.y) * (x - a.x) / (b.x - a.x);
   };
   const cats = curve ? row.map(w => w.text) : xs.map(x => words.filter(w => w.y + w.h <= bottom + 2 && Math.abs(w.x + w.w / 2 - x) < 20).sort((a, b) => b.y - a.y)[0]?.text ?? '');
-  const ticks = words.filter(w => w.x + w.w <= left + 2 && w.y + w.h / 2 >= bottom - w.h).map(w => ({ pos: w.y + w.h / 2, v: axisNumber(w.text) })).filter((t): t is { pos: number; v: number } => t.v !== undefined);
+  const ticks = axisNumbers(words.filter(w => w.x + w.w <= left + 2 && w.y + w.h / 2 >= bottom - w.h)).map(({ w, n }) => ({ pos: w.y + w.h / 2, v: n }));
   const f = fit(ticks);
   const top = Math.max(...lines.flatMap(l => l.pts!.map(p => p.y)));
   const series = lines.map((l, i) => ({ name: legend.get(l.color) ?? `Series ${i + 1}`, color: l.color, values: at.map(x => { const y = height(l.pts!, x); return y === null ? null : f ? f.a * y + f.b : ((y - bottom) / ((top - bottom) || 1)) * 100; }) }));
@@ -271,10 +284,9 @@ function barsOf(groups: [string, Box[]][], words: Word[], legend: Map<string, st
   const under = zero === undefined ? ws.filter(w => w.y + w.h <= base + 2 && w.y + w.h >= base - 40 && w.x + w.w / 2 >= lo[0] - wide && w.x + w.w / 2 <= hi.at(-1)! + wide) : beside.length * 2 >= clusters.length ? beside : rowUnder(foot, 120);
   const named: Word[][] = clusters.map(() => []);
   for (const w of under) { const c = w.x + w.w / 2; let k = 0; for (let i = 1; i < mid.length; i++) if (Math.abs(mid[i] - c) < Math.abs(mid[k] - c)) k = i; named[k].push(w); }
-  const cats = named.map(l => l.sort((a, b) => b.y - a.y || a.x - b.x).map(w => w.text).join(' '));
+  const cats = named.map(l => l.sort((a, b) => { const down = b.y + b.h / 2 - a.y - a.h / 2; /* (a dash, lower than the digits beside it, is on their line) */ return Math.abs(down) > Math.max(a.h, b.h) / 2 ? down : a.x - b.x; }).map(w => w.text).join(' '));
   /* the value axis's numbers: beside the first bar (below the bars, for bars lying down), at or above their line */
-  const ticks = ws.map(w => ({ w, n: axisNumber(w.text) })).filter((t): t is { w: Word; n: number } => t.n !== undefined)
-    .filter(t => t.w.x + t.w.w <= lo[0] + 2 && t.w.y + t.w.h / 2 >= (zero === undefined ? base : foot - (base - foot)) - t.w.h).map(t => ({ pos: t.w.y + t.w.h / 2, v: t.n }));
+  const ticks = axisNumbers(ws.filter(w => w.x + w.w <= lo[0] + 2 && w.y + w.h / 2 >= (zero === undefined ? base : foot - (base - foot)) - w.h)).map(t => ({ pos: t.w.y + t.w.h / 2, v: t.n }));
   const f = fit(ticks), tallest = Math.max(...all.map(x => x.b.h));
   /* (the line has to be the axis's zero: anything else that ends on a common line is not read as values below it) */
   if (zero !== undefined) { const v0 = f ? Math.abs(f.a * zero + f.b) : Infinity; if (v0 > Math.max(Math.abs((f?.a ?? 0) * 2.5), 1e-9)) return { ok: false, why: 'none' }; }

@@ -7,14 +7,14 @@ import { requireDoc, baseName } from '../organize/_shared';
 import { ask } from '../../app/form';
 import { redact, type Marks } from '../../secure/redact';
 import { PATTERNS, placesOf, stillOn } from '../../secure/mark-words';
-import { maybeUnread } from '../../secure/unread-pages';
+import { maybeUnread, unreadSaid } from '../../secure/unread-pages';
 import { t, tn } from '../../i18n/i18n';
 
-/** One or more texts: a JSON list (["Ann Lee","4417"]), or one text as it is. */
+/** One or more texts: a JSON list (["Ann Lee","4417"]), or one text as it is ([2024] is the text "[2024]"). */
 export function wordsOf(raw: string): string[] {
   const s = raw.trim(); let list: unknown = null;
   if (s.startsWith('[')) { try { list = JSON.parse(s); } catch { /* one text that starts with [ */ } }
-  return [...new Set((Array.isArray(list) ? list.map(String) : [s]).map(w => w.trim()).filter(Boolean))];
+  return [...new Set((Array.isArray(list) && list.some(w => typeof w === 'string') ? list.map(String) : [s]).map(w => w.trim()).filter(Boolean))];
 }
 
 export async function run(ctx: ToolContext) {
@@ -44,7 +44,10 @@ export async function run(ctx: ToolContext) {
   const elsewhere = v.attachments ? f.elsewhere.filter(p => p !== t('attached files')) : f.elsewhere;
   if (elsewhere.length && elsewhere.every(p => p === t('attached files'))) { stop(t('An attached file has the words or could not be read. Remove attached files too, or look into them first.')); return; }
   if (elsewhere.length) { stop(t('They are also in {places}, which Redact does not change: edit them there. Secure Export can remove comments and document properties.', { places: elsewhere.join(', ') })); return; }
-  if (!f.boxes.length && !f.cleaned.length && !(v.attachments && f.elsewhere.length)) { stop(t('Nothing found on the pages.')); return; }
+  if (!f.boxes.length && !f.cleaned.length && !(v.attachments && f.elsewhere.length)) {
+    /* (not found is not the same as not there: a scan has no words to look in) */
+    stop([t('Nothing found on the pages.'), bare.length ? unreadSaid(bare) : ''].filter(Boolean).join(' ')); return;
+  }
   /* (nobody is looking: the person has to know of the pages that could not be read) */
   if (bare.length && !(await ask(tn(bare.length, 'Page {pages} shows something that could not be read as text (a scan, say), so the words may be there unseen. Redact what was found?', 'Pages {pages} show something that could not be read as text (scans, say), so the words may be there unseen. Redact what was found?', { pages: some(bare) })))) return;
   const marks: Marks = new Map();
@@ -58,6 +61,8 @@ export async function run(ctx: ToolContext) {
   if (left.length) { stop(t('Some of it can still be read on page {pages} of the new file.', { pages: some(left) })); return; }
   ctx.download(`${baseName(ctx.docName())} - redacted.pdf`, res.out, 'application/pdf');
   ctx.toast([f.boxes.length ? tn(f.boxes.length, 'Removed {n} place and checked the new file.', 'Removed {n} places and checked the new file.') : t('Not on the pages. Taken out of the rest of the file, and the new file was checked.'), f.cleaned.length ? t('Also taken out of: {places}.', { places: f.cleaned.join(', ') }) : ''].filter(Boolean).join(' '));
-  if (f.absent.length) ctx.toast(t('Not found on the pages: {words}.', { words: f.absent.join(', ') }), 'warn');
+  /* (a kind of detail with no match is said like a word with none: else it reads as taken out) */
+  const kind = PATTERNS.find(p => p[0] === pat && pat), absent = [...f.absent, ...(kind && !f.texts.some(x => new RegExp(kind[2]).test(x)) ? [t(kind[1])] : [])];
+  if (absent.length) ctx.toast(t('Not found on the pages: {words}.', { words: absent.join(', ') }), 'warn');
   ctx.toast(t('Words inside pictures are not found: look at the pages before you send the file.'), 'warn');
 }

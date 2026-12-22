@@ -14,7 +14,7 @@ import { applyEdits, fieldsOf, load } from '../src/forms/model';
 vi.mock('../src/app/state', () => ({ renderer: {} }));
 vi.mock('../src/engine/text-chars', async orig => {
   const m = await orig<typeof import('../src/engine/text-chars')>();
-  return { ...m, charRunsOf: async (key: string, bytes: Uint8Array, page: number) => { const r = await readPage({ id: 1, key, bytes, page } as never); return r.page ? m.runsFrom(r.page, r.fonts, key, bytes, page) : null; } };
+  return { ...m, charRunsOf: async (key: string, bytes: Uint8Array, page: number, stand?: boolean) => { const r = await readPage({ id: 1, key, bytes, page } as never); return r.page ? m.runsFrom(r.page, r.fonts, key, bytes, page, stand) : null; } };
 });
 useWasm(async () => new Uint8Array(readFileSync('node_modules/@embedpdf/pdfium/dist/pdfium.wasm')));
 

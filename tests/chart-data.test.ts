@@ -124,6 +124,11 @@ describe('chart data, review cases (PB-05 to PB-08, PB-13, PB-14)', () => {
   });
   it('a minus drawn apart from its number belongs to it', () => {
     expect(withSigns([word('\u2212', 33, 103, 4.6, 0.8), word('5', 38, 100, 5), word('5', 38, 200, 5)]).map(w => w.text)).toEqual(['-5', '5']);
+    /* a span of numbers is a bar's name: its dash is no minus */
+    expect(withSigns([word('18', 30, 100, 11), word('\u2013', 43, 103, 5, 0.8), word('24', 50, 100, 11)]).map(w => w.text)).toEqual(['18', '\u2013', '24']);
+  });
+  it('the dash of a range of years is no minus', () => {
+    expect(withSigns([word('2019', 20, 100, 20), word('\u2013', 42, 103, 5, 0.8), word('2020', 49, 100, 20)]).map(w => w.text)).toEqual(['2019', '\u2013', '2020']);
   });
   it('says what it is less sure of', () => {
     const r = readChart([b(100, 10), b(160, 20), b(220, 30)], ax, page);

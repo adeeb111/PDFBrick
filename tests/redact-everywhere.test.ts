@@ -71,7 +71,7 @@ describe('Mark all', { timeout: 60_000 }, () => {
   });
   it('the window says all of it', () => {
     const src = readFileSync('src/workspaces/redact.ts', 'utf8');
-    for (const x of ['f.missed.length', 'f.unmarked.length', 'UNREAD(unread)', 'await stillOn(', 'still.length > 0', '!n && !outside']) expect(src, x).toContain(x);
+    for (const x of ['f.missed.length', 'f.unmarked.length', 'unreadSaid(unread)', 'await stillOn(', 'still.length > 0', '!n && !outside']) expect(src, x).toContain(x);
   });
 });
 

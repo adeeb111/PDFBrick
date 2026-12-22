@@ -2,7 +2,7 @@
 // fonts embedded as subsets and shaped by HarfBuzz, drawn in the page's displayed orientation.
 import {
   PDFDocument, pushGraphicsState, popGraphicsState, concatTransformationMatrix, beginText, endText, setFontAndSize,
-  setTextMatrix, showText, setFillingRgbColor, setGraphicsState, rgb, setTextRenderingMode, TextRenderingMode, PDFOperator, PDFOperatorNames, PDFNumber, PDFHexString, PDFString, type PDFPage, type PDFRef,
+  setTextMatrix, showText, setFillingRgbColor, setGraphicsState, rgb, setTextRenderingMode, TextRenderingMode, PDFOperator, PDFOperatorNames, PDFNumber, PDFHexString, PDFString, PDFArray, type PDFPage, type PDFRef,
 } from 'pdf-lib';
 import { EmbeddedFont, gidHex, withSpans } from '../text/embed';
 import { faceFor, type LoadedFace } from '../text/fonts';
@@ -15,6 +15,12 @@ export interface Stamp { s: string; x: number; y: number; size: number; color: s
 const hexRgb = (c: string) => { const n = parseInt(c.replace('#', ''), 16) || 0; return rgb(((n >> 16) & 255) / 255, ((n >> 8) & 255) / 255, (n & 255) / 255); };
 
 const setHorizontalScaling = (pct: number) => PDFOperator.of(PDFOperatorNames.SetTextHorizontalScaling, [PDFNumber.of(pct)]);
+
+/** A word for an invisible layer: its box as shown. `turn`: quarter turns clockwise that set the word upright; it is
+ *  written along the way it reads. */
+export interface Unseen { s: string; x: number; y: number; w: number; h: number; turn?: number }
+/** Whether an upside-down word goes on on the line of the one before it (to its left, as shown). */
+const sameLine = (a: Unseen, b: Unseen) => b.turn === 2 && b.x + b.w / 2 < a.x && Math.abs(a.y + a.h / 2 - b.y - b.h / 2) < Math.min(a.h, b.h) / 2 && Math.max(a.h, b.h) < Math.min(a.h, b.h) * 2.5;
 
 export class Stamper {
   private fonts = new Map<string, EmbeddedFont>();
@@ -86,33 +92,56 @@ export class Stamper {
     return this.unicodeFont;
   }
 
-  async invisible(page: PDFPage, words: { s: string; x: number; y: number; w: number; h: number; /** quarter turns clockwise that set the word upright: it is written along the way it reads */ turn?: number }[]) {
+  /** A word's letters as an invisible layer writes them: the font, a code for each and how far it reaches, in ems. */
+  private async letters(s: string): Promise<{ key: string; ref: PDFRef; codes: string[]; adv: number[] }> {
+    const face = await faceFor(s, 'Noto Sans', false, false);
+    const cps = [...s].map(c => c.codePointAt(0)!).filter(c => c > 32);
+    // shaped glyphs map back to text one glyph at a time, which cannot say what Arabic joined forms and dots, Indic
+    // conjuncts and vowel signs (several glyphs to one letter, one to several, reordered) stand for: the layer read
+    // back garbled. Only Latin, Greek and Cyrillic words, whose glyphs are their letters, use the real font.
+    const shaped = /^[\p{Script=Latin}\p{Script=Greek}\p{Script=Cyrillic}\p{N}\p{P}\p{S}\s]*$/u.test(s);
+    if (!face || !shaped || !cps.every(c => face.fk.hasGlyphForCodePoint(c))) {
+      // the shapeless Unicode font carries the words, one code per UTF-16 unit; a right-to-left word is written in
+      // the order it is seen (last letter first), as every PDF stores such text, so readers turn it back the right way
+      const chars = /[\p{Script=Arabic}\p{Script=Hebrew}\p{Script=Syriac}\p{Script=Thaana}]/u.test(s) ? [...s].reverse() : [...s];
+      const units = chars.flatMap(ch => { const c = ch.charCodeAt(0); return ch.length > 1 ? [c, ch.charCodeAt(1)] : [c]; });
+      return { key: 'OrkU', ref: this.plainFont(), codes: units.map(u => u.toString(16).padStart(4, '0')), adv: units.map(() => 1) };
+    }
+    let ef = this.fonts.get(face.key);
+    if (!ef) { ef = await EmbeddedFont.create(this.doc, face.bytes, false, false); this.fonts.set(face.key, ef); }
+    const sh = ef.shape(s);
+    return { key: 'OrkO', ref: ef.ref, codes: sh.gids.map(g => gidHex([g]).asString()), adv: sh.adv.map(a => a / ef!.upem) };
+  }
+
+  async invisible(page: PDFPage, words: Unseen[]) {
     const ops: PDFOperator[] = [pushGraphicsState(), concatTransformationMatrix(...displayMatrix(page)), beginText(), setTextRenderingMode(TextRenderingMode.Invisible)];
-    for (const wd of words) {
-      const { x, y, w, h, turn = 0 } = wd, long = turn % 2 ? h : w, high = turn % 2 ? w : h;
-      const place = turn === 1 ? setTextMatrix(0, -1, -1, 0, x + w * 0.8, y + h) : turn === 2 ? setTextMatrix(-1, 0, 0, 1, x + w, y + h * 0.2)
-        : turn === 3 ? setTextMatrix(0, 1, 1, 0, x + w * 0.2, y) : setTextMatrix(1, 0, 0, -1, x, y + h * 0.8);
-      const face = await faceFor(wd.s, 'Noto Sans', false, false);
-      const cps = [...wd.s].map(c => c.codePointAt(0)!).filter(c => c > 32);
-      // shaped glyphs map back to text one glyph at a time, which cannot say what Arabic joined forms and dots, Indic
-      // conjuncts and vowel signs (several glyphs to one letter, one to several, reordered) stand for: the layer read
-      // back garbled. Only Latin, Greek and Cyrillic words, whose glyphs are their letters, use the real font.
-      const shaped = /^[\p{Script=Latin}\p{Script=Greek}\p{Script=Cyrillic}\p{N}\p{P}\p{S}\s]*$/u.test(wd.s);
-      if (!face || !shaped || !cps.every(c => face.fk.hasGlyphForCodePoint(c))) {
-        // the shapeless Unicode font carries the words, one code per UTF-16 unit; a right-to-left word is written in
-        // the order it is seen (last letter first), as every PDF stores such text, so readers turn it back the right way
-        const name = page.node.newFontDictionary('OrkU', this.plainFont()), size = Math.max(2, high * 0.85);
-        const chars = /[\p{Script=Arabic}\p{Script=Hebrew}\p{Script=Syriac}\p{Script=Thaana}]/u.test(wd.s) ? [...wd.s].reverse() : [...wd.s];
-        const units = chars.flatMap(ch => { const c = ch.charCodeAt(0); return ch.length > 1 ? [c, ch.charCodeAt(1)] : [c]; });
-        const natural = units.length * size;
-        ops.push(setFontAndSize(name, size), setHorizontalScaling(natural > 0 ? (long / natural) * 100 : 100), place, showText(PDFHexString.of(units.map(u => u.toString(16).padStart(4, '0')).join(''))));
+    const sum = (l: number[]) => l.reduce((a, b) => a + b, 0);
+    for (let i = 0; i < words.length;) {
+      const wd = words[i], { x, y, w, h, turn = 0 } = wd, long = turn % 2 ? h : w, high = turn % 2 ? w : h, first = await this.letters(wd.s);
+      const name = page.node.newFontDictionary(first.key, first.ref);
+      i++;
+      if (turn === 2) {
+        /* (readers put pieces of text on one line in their order from the left: an upside-down line's words, a piece each,
+           came back last word first. Such a line is one piece, with every letter still at its own word's place) */
+        const line = [{ wd, l: first }];
+        for (; i < words.length && sameLine(words[i - 1], words[i]); i++) { const l = await this.letters(words[i].s); if (l.ref !== first.ref) break; line.push({ wd: words[i], l }); }
+        /* (as wide as the line's widest word needs, bar an odd one: a letter drawn narrower than its place would leave a
+           gap, which readers take for a space) */
+        const size = Math.max(2, Math.max(...line.map(q => q.wd.h)) * 0.85), wides = line.map(q => q.wd.w / size / (sum(q.l.adv) || 1)), wide = Math.min(Math.max(...wides), (sum(wides) / wides.length) * 1.6) || 1, em = size * wide;
+        const gap = await this.letters(' '), said = PDFArray.withContext(this.doc.context), put = (code: string, back: number) => { said.push(PDFHexString.of(code)); said.push(PDFNumber.of(Math.round(back * 1e6) / 1e3)); };
+        let at = x + w;
+        for (const q of line) {
+          const from = q.wd.x + q.wd.w, own = q.wd.w / (sum(q.l.adv) || 1);
+          if (q !== line[0] && gap.ref === first.ref) put(gap.codes[0], gap.adv[0] - (at - from) / em); else if (q !== line[0]) said.push(PDFNumber.of(Math.round((from - at) / em * 1e6) / 1e3));
+          q.l.codes.forEach((c, k) => put(c, q.l.adv[k] * (1 - own / em)));
+          at = q.wd.x;
+        }
+        ops.push(setFontAndSize(name, size), setHorizontalScaling(wide * 100), setTextMatrix(-1, 0, 0, 1, x + w, sum(line.map(q => q.wd.y + q.wd.h * 0.2)) / line.length), PDFOperator.of(PDFOperatorNames.ShowTextAdjusted, [said]));
         continue;
       }
-      let ef = this.fonts.get(face.key);
-      if (!ef) { ef = await EmbeddedFont.create(this.doc, face.bytes, false, false); this.fonts.set(face.key, ef); }
-      const name = page.node.newFontDictionary('OrkO', ef.ref);
-      const size = Math.max(2, high * 0.85), sh = ef.shape(wd.s), natural = (sh.width * size) / ef.upem;
-      ops.push(setFontAndSize(name, size), setHorizontalScaling(natural > 0 ? (long / natural) * 100 : 100), place, showText(gidHex(sh.gids)));
+      const place = turn === 1 ? setTextMatrix(0, -1, -1, 0, x + w * 0.8, y + h) : turn === 3 ? setTextMatrix(0, 1, 1, 0, x + w * 0.2, y) : setTextMatrix(1, 0, 0, -1, x, y + h * 0.8);
+      const size = Math.max(2, high * 0.85), natural = sum(first.adv) * size;
+      ops.push(setFontAndSize(name, size), setHorizontalScaling(natural > 0 ? (long / natural) * 100 : 100), place, showText(PDFHexString.of(first.codes.join(''))));
     }
     ops.push(endText(), popGraphicsState());
     page.pushOperators(...ops);

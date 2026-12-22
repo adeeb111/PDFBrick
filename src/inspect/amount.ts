@@ -96,6 +96,9 @@ const DOTTED = new Set(['€', 'EUR', 'DKK', 'BRL', 'R$', 'TRY', '₺', 'IDR', '
 /** "1.234 €" is one thousand and more: a dot and three digits beside one of those currencies. "$1.234", "1.234 KWD"
  *  (which has thousandths), "€0.234" and a bare "1.234" are not. */
 export const dotGroups = (digits: string, unit: string) => DOTTED.has(unit) && /^-?[1-9]\d{0,2}\.\d{3}$/.test(digits);
+/** Amounts written together (a column, an axis): when some show that the dot is their decimal sign ("0.899 €", "12.50 €"),
+ *  the others' is too, and "1.659 €" is given as "1.6590 €", which reads one way only. */
+export const dotDecimals = (xs: string[]): string[] => (xs.some(x => /(?<![\d.,])(?:0\.\d+|\d+\.(?:\d{1,2}|\d{4,}))(?![\d.,])/.test(x)) ? xs.map(x => x.replace(/(?<![\d.,])[1-9]\d{0,2}\.\d{3}(?![\d.,])/, m => `${m}0`)) : xs);
 /** Thousands groups: every group after the first three digits, the first one to three; or grouped the South Asian
  *  way (1,23,45,678: the last group three digits, those before it two). */
 const grouped = (s: string, sep: string) => {

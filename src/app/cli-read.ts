@@ -22,7 +22,10 @@ export interface Read { file: string; /** pages in the file */ pages: number; /*
 /** Pages of a PDF as Markdown, each after a line with its number, up to `most` letters: whole pages, and where to go on. */
 export async function readPages(f: File, want: Want): Promise<Read> {
   const [{ extract }, { toMarkdown }, { parsePages }, { PDFDocument }] = await Promise.all([import('../rebuild/extract'), import('../rebuild/markdown'), import('./form'), import('pdf-lib')]);
-  const total = (await PDFDocument.load(f.bytes, { updateMetadata: false })).getPageCount();
+  /* (a file cut short fails inside the reader, in words of its own; a locked one is told by its words: cli.ts) */
+  let total = 0;
+  try { total = (await PDFDocument.load(f.bytes, { updateMetadata: false })).getPageCount(); }
+  catch (e) { throw /encrypted/.test(String(e)) ? e : new Error('the PDF is damaged or cut short.'); }
   const asked = want.pages ? [...new Set(parsePages(want.pages, total))] : Array.from({ length: total }, (_, i) => i);
   const out: Read = { file: f.name, pages: total, read: [], noText: [], text: '' };
   /* read some pages at a time, so page 1 of a long file does not wait for all of it */
@@ -48,11 +51,19 @@ const CONTROL = /[\u0000-\u001f\u007f-\u009f\u061c\u200e\u200f\u202a-\u202e\u206
 export interface Hit { page?: number; where: string; text: string }
 /** The places in one file that hold the words, one a page (or sheet, slide), each with the words around it. */
 export async function findWords(f: File, words: string, most = 200, /** the time this file may take, in ms */ ms = 150_000): Promise<{ hits: Hit[]; more: number; noText: boolean; /** a long file: how far it was looked at */ partly?: string }> {
-  const { wordsWithin, findIn } = await import('../search/folders');
+  const [{ wordsWithin, findIn }, { MAX_TEXT }] = await Promise.all([import('../search/folders'), import('../search/extract')]);
   const all = await wordsWithin(f.name, f.bytes, ms), units = all.filter(u => u.where !== 'File name' && u.where !== 'Note'), hits: Hit[] = [];
   let more = 0;
-  for (const u of units) {
-    const h = findIn([{ name: '', units: [u] }], words, false, false)[0]?.hits[0];
+  const first = (u: (typeof units)[number]) => findIn([{ name: '', units: [u] }], words, false, false)[0]?.hits[0];
+  /* (a text file is read a line at a time: words that go on on the next line are found where they start) */
+  const line = (u?: { where: string }) => Number(/^Line (\d+)$/.exec(u?.where ?? '')?.[1] ?? NaN), several = /\S\s+\S/.test(words);
+  /* (a long text file has 100,000 lines: 300 are looked at as one first, and one by one only when they hold it) */
+  let held = false;
+  for (const [k, u] of units.entries()) {
+    if (k % 300 === 0) held = !!first({ where: '', text: units.slice(k, k + 301).map(x => x.text).join('\n') });
+    if (!held) continue;
+    const n = units[k + 1], on = several && n && line(n) === line(u) + 1;
+    const h = first(u) ?? (on && !first(n) ? first({ ...u, text: [u.text, n.text].join(' ') }) : undefined);
     if (!h) continue;
     if (hits.length >= most) { more++; continue; }
     const from = Math.max(0, h.at - 90), to = Math.min(h.u.text.length, h.at + h.len + 90);
@@ -60,6 +71,7 @@ export async function findWords(f: File, words: string, most = 200, /** the time
     hits.push({ ...(u.page ? { page: u.page } : {}), where: u.where, text: quote });
   }
   /* (the reader stops at 1,000 pages or 2 million letters, and says so in a note of its own: a search says it too) */
-  const cut = all.some(u => u.where === 'Note'), last = units[units.length - 1];
+  const plain = !/\.(pdf|docx|xlsx|xlsm|pptx|epub)$/i.test(f.name), long = !/\.pdf$/i.test(f.name) && (plain && f.bytes.length > MAX_TEXT || units.reduce((n, u) => n + u.text.length, 0) > MAX_TEXT);
+  const cut = long || all.some(u => u.where === 'Note'), last = units[units.length - 1];
   return { hits, more, noText: !units.some(u => u.text.trim()), ...(cut ? { partly: last ? `looked at as far as ${last.where}` : 'not looked at to its end' } : {}) };
 }

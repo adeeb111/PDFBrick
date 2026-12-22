@@ -76,6 +76,14 @@ export async function runBricksCli(job: BricksJob, readWith: (i: number) => Prom
   };
   const recovered = (r: Committed[]) => { if (!json) for (const c of r) if (c.made.length) say(`finished from a run that had stopped${c.flow ? ` (${c.flow})` : ''}: ${c.made.join(', ')}`); };
   const { folders, single } = await sorted(d, job.paths);
+  /** The signed PDFs among the files a run is given, and, after it, the results that no longer carry their signatures. */
+  const signedOf = async (paths: string[]) => { const { looksSigned } = await import('../inspect/looks-signed'), m = new Map<string, Uint8Array>(); for (const p of paths) if (/\.pdf$/i.test(p)) { const b = await d.read(p).catch(() => null); if (b && looksSigned(b)) m.set(p.replace(/^.*[\\/]/, ''), b); } return m; };
+  const lost = async (signed: Map<string, Uint8Array>, made: Record<string, string[]>, out: string) => {
+    const said: string[] = [];
+    if (signed.size) for (const [n, from] of Object.entries(made)) { const was = from.flatMap(f => signed.get(f) ?? []), now = was.length ? await d.read(join(d, out, n)).catch(() => null) : null; const why = now && await (await import('../inspect/doc-tests')).signatureLost(was, now); if (why) said.push(`${n}: ${why}`); }
+    if (!json) said.forEach(warn);
+    return said;
+  };
 
   for (const dir of folders) await part(dir, async () => {
     const out = job.out ?? join(d, dir, 'Results');
@@ -92,6 +100,7 @@ export async function runBricksCli(job: BricksJob, readWith: (i: number) => Prom
     const back = retry ? await retryReview(d, dir) : [];
     if (back.length && !json) say(`back from Review: ${back.join(', ')}`);
     const go = () => runFolder(d, { inDir: dir, outDir: out, flow, modules: mods, ctx, allOrNothing, probe: appProbe });
+    const signed = await signedOf((await d.files(dir)).filter(isInput).map(n => join(d, dir, n)));
     let r = await go(), held = await inProcessing(d, dir);
     /* a run that was ended (the PC turned off, the program closed) left files: once it is sure, they are run now */
     if (!r.taken.length && held.quiet) {
@@ -99,7 +108,10 @@ export async function runBricksCli(job: BricksJob, readWith: (i: number) => Prom
       await new Promise(done => setTimeout(done, GRACE_MS + 500));
       r = await go(); held = await inProcessing(d, dir);
     }
-    if (json) report[dir] = { out, taken: r.taken, processing: held.files, wrote: r.wrote, made: r.made, back: r.back, review: r.review, notes: r.notes, stopped: r.stopped ?? null, recovered: r.recovered, trace: r.trace };
+    /* (named here by each file, with what it became) */
+    const from: Record<string, string[]> = {}; for (const [n, made] of Object.entries(r.made)) for (const x of made) (from[x] ??= []).push(n);
+    const warnings = await lost(signed, from, out);
+    if (json) report[dir] = { out, warnings, taken: r.taken, processing: held.files, wrote: r.wrote, made: r.made, back: r.back, review: r.review, notes: r.notes, stopped: r.stopped ?? null, recovered: r.recovered, trace: r.trace };
     else {
       const review = new Set(r.review.flatMap(v => v.files)).size, done = r.taken.length - review - r.back.length;
       say(`— ${dir}: ${files(Math.max(0, done))} done${review ? `, ${review} to Review` : ''}`);
@@ -123,8 +135,9 @@ export async function runBricksCli(job: BricksJob, readWith: (i: number) => Prom
     const r = await runFlow(flow, list, ctx, mods), failed = r.review.length > 0 || !!r.stopped || !r.outputs.length;
     // all or none: a full disk or an unplugged drive leaves no half of the results
     const c = r.stopped || (allOrNothing && failed) ? null : await commit(d, out, newRun(), r.outputs.map(o => ({ name: o.name, read: o.read, from: origin(o) })), { flow: flow.name });
+    const warnings = await lost(await signedOf(single), c?.from ?? {}, out);
     const wrote = c?.made ?? [], idle = r.untouched.map(u => u.name);
-    if (json) report.files = { wrote: wrote.map(w => join(d, out, w)), made: c?.from ?? {}, review: r.review, untouched: idle, notes: [...r.notes, ...c?.problems ?? []], stopped: r.stopped ?? null, recovered: before, trace: r.trace };
+    if (json) report.files = { warnings, wrote: wrote.map(w => join(d, out, w)), made: c?.from ?? {}, review: r.review, untouched: idle, notes: [...r.notes, ...c?.problems ?? []], stopped: r.stopped ?? null, recovered: before, trace: r.trace };
     else {
       [...r.notes, ...c?.problems ?? []].forEach(say);
       wrote.forEach(w => say(`wrote ${join(d, out, w)}`));
