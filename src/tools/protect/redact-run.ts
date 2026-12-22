@@ -7,7 +7,7 @@ import { requireDoc, baseName } from '../organize/_shared';
 import { ask } from '../../app/form';
 import { redact, type Marks } from '../../secure/redact';
 import { PATTERNS, placesOf, stillOn } from '../../secure/mark-words';
-import { maybeUnread } from '../../secure/unread-pages';
+import { maybeUnread, unreadSaid } from '../../secure/unread-pages';
 import { t, tn } from '../../i18n/i18n';
 
 /** One or more texts: a JSON list (["Ann Lee","4417"]), or one text as it is ([2024] is the text "[2024]"). */
@@ -44,7 +44,10 @@ export async function run(ctx: ToolContext) {
   const elsewhere = v.attachments ? f.elsewhere.filter(p => p !== t('attached files')) : f.elsewhere;
   if (elsewhere.length && elsewhere.every(p => p === t('attached files'))) { stop(t('An attached file has the words or could not be read. Remove attached files too, or look into them first.')); return; }
   if (elsewhere.length) { stop(t('They are also in {places}, which Redact does not change: edit them there. Secure Export can remove comments and document properties.', { places: elsewhere.join(', ') })); return; }
-  if (!f.boxes.length && !f.cleaned.length && !(v.attachments && f.elsewhere.length)) { stop(t('Nothing found on the pages.')); return; }
+  if (!f.boxes.length && !f.cleaned.length && !(v.attachments && f.elsewhere.length)) {
+    /* (not found is not the same as not there: a scan has no words to look in) */
+    stop([t('Nothing found on the pages.'), bare.length ? unreadSaid(bare) : ''].filter(Boolean).join(' ')); return;
+  }
   /* (nobody is looking: the person has to know of the pages that could not be read) */
   if (bare.length && !(await ask(tn(bare.length, 'Page {pages} shows something that could not be read as text (a scan, say), so the words may be there unseen. Redact what was found?', 'Pages {pages} show something that could not be read as text (scans, say), so the words may be there unseen. Redact what was found?', { pages: some(bare) })))) return;
   const marks: Marks = new Map();

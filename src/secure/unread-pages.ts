@@ -2,6 +2,7 @@
 // what they are, stamps. Redact names them (the window) or asks first (a redaction with no window).
 import { PDFArray, PDFDict, PDFDocument, PDFHexString, PDFName, PDFStream, PDFString, type PDFPage } from 'pdf-lib';
 import { shownSize, userUnit } from '../core/page-size';
+import { tn } from '../i18n/i18n';
 
 const N = (k: string) => PDFName.of(k), dict = (o: unknown) => (o instanceof PDFDict ? o : o instanceof PDFStream ? o.dict : undefined);
 /** A font whose letters cannot be told: only glyph numbers, or names like /g12, with no list of what they stand for. */
@@ -49,3 +50,5 @@ export async function maybeUnread(texts: string[], bytes: Uint8Array): Promise<n
     } catch { return [i + 1]; }
   });
 }
+/** Those pages in one line, for whoever has to look at them. */
+export const unreadSaid = (l: number[]) => tn(l.length, 'Page {pages} shows something that could not be read as text (a scan, say): look for the words there yourself.', 'Pages {pages} show something that could not be read as text (scans, say): look for the words there yourself.', { pages: `${l.slice(0, 8).join(', ')}${l.length > 8 ? '…' : ''}` });

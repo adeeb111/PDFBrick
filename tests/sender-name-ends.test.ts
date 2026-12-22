@@ -11,6 +11,11 @@ it.each([
   ['From: Studio 54 Ltd', 'Studio 54 Ltd'],
   ['Phase 2 Electrical Ltd 9 Oak Avenue', 'Phase 2 Electrical Ltd'],
   ['Level 3 Communications LLC', 'Level 3 Communications LLC'],
+  /* (a number, or Ltd, inside a name does not end it) */
+  ['Century 21 Realty\nInvoice 12', 'Century 21 Realty'],
+  ['Century 21 Realty 45 Queen Street', 'Century 21 Realty'],
+  ['From: Formula 1 Autocentres\nInvoice 4', 'Formula 1 Autocentres'],
+  ['Smith Ltd & Sons\nInvoice 4', 'Smith Ltd & Sons'],
   ['3M Example Invoice 12', undefined],
   ['Acme Supplies\n12 Harbour Road', 'Acme Supplies'],
   /* (a number that is the name's own) */
@@ -18,5 +23,8 @@ it.each([
   ['Pier 1 Imports\nReceipt', 'Pier 1 Imports'],
   ['Route 66 Diner 12 King Street Example Town', 'Route 66 Diner'],
   ['Level 3 Example LLC 9 Hill Road', 'Level 3 Example LLC'],
+  ['Studio 54 Ltd 12 Queen Street', 'Studio 54 Ltd'],
+  ['Motel 6 Ottawa\nReceipt', 'Motel 6 Ottawa'],
+  ['From: Forever 21 Inc. 7 Mill Road', 'Forever 21 Inc.'],
   ['Boulangerie Exemple 12, rue Principale', 'Boulangerie Exemple'],
 ] as [string, string | undefined][])('%s', (text, who) => { expect(factsOf(text).party).toBe(who); });
