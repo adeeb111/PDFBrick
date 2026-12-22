@@ -900,6 +900,8 @@ export class Calc {
       const first = new Map<number, Val>(); for (const i of at) if (n.args[i] && this.mayBlock(n.args[i])) first.set(i, this.eval(n.args[i], sheet));
       if (![...first.values()].some(isArr)) return this.call({ ...n, args: n.args.map((a, i) => (first.has(i) ? { k: 'lit', v: first.get(i)! } as Node : a)) }, sheet);
       const vals = n.args.map((a, i) => (first.has(i) ? first.get(i)! : this.eval(a, sheet)));
+      /* CHOOSE({1,2},A1:A9,C1:C9): the columns picked, side by side */
+      if (name === 'CHOOSE') return lift(vals, ([k, ...xs]) => { const i = num(k); return i instanceof Err ? i : i < 1 || i >= vals.length ? ERR.val : xs[Math.trunc(i) - 1]; });
       {
         const lifted = at.filter(i => isArr(vals[i])), lits = (xs: Val[]): Node[] => vals.map((v, i) => { const k = lifted.indexOf(i); return k >= 0 ? { k: 'lit', v: xs[k] } : isArr(v) ? { k: 'arr', v } : { k: 'lit', v }; });
         return lift(lifted.map(i => vals[i]), xs => nested1(this.call({ k: 'fn', name, args: lits(xs) }, sheet)));
@@ -928,8 +930,9 @@ export class Calc {
       return this.eval(n.args[i], sheet);
     }
     if (CRIT_FNS.has(name)) return this.criteria(name, n, sheet);
-    if ((name === 'VLOOKUP' || name === 'HLOOKUP') && n.args[3] && n.args.length === 4) { const v = this.exactLookup(name, n, sheet); if (v !== undefined) return v; }
-    if (name === 'MATCH' && n.args.length === 3) { const v = this.exactMatch(n, sheet); if (v !== undefined) return v; }
+    if (name === 'VLOOKUP' || name === 'HLOOKUP') return this.tableLookup(name, n, sheet);
+    if (name === 'MATCH') return this.match(n, sheet);
+    if (name === 'LOOKUP') return this.lookup(n, sheet);
     /* COUNT: numbers in ranges and cells; typed straight in, a number in text or a truth value counts too (Excel) */
     if (name === 'COUNT') { let c = 0; for (const a of n.args) { const v = this.eval(a, sheet); if (isArr(v)) c += (v as Val[][]).flat().filter(x => typeof x === 'number').length; else if (a.k === 'ref' || a.k === 'range') c += typeof v === 'number' ? 1 : 0; else if (v !== null && !(v instanceof Err) && !(num(v) instanceof Err)) c++; } return c; }
     if ((name === 'SUBTOTAL' || name === 'AGGREGATE') && n.args.length >= 2) return this.subtotal(name === 'AGGREGATE', n, sheet);
@@ -1399,13 +1402,13 @@ export class Calc {
     if (name.startsWith('SUM')) return sum;
     return count ? sum / count : ERR.div;
   }
-  /** VLOOKUP and HLOOKUP finding an exact match (their last argument FALSE or 0): text with * ? and ~ as Excel's
-   *  wildcards. undefined for a nearest match, which formula.js works out. */
-  private exactLookup(name: string, n: Extract<Node, { k: 'fn' }>, sheet: string): Val | undefined {
-    const mode = this.first(this.eval(n.args[3], sheet));
+  /** VLOOKUP and HLOOKUP: an exact match when their last argument is FALSE or 0, text with * ? and ~ as Excel's
+   *  wildcards; else the nearest at or under it (findNear). */
+  private tableLookup(name: string, n: Extract<Node, { k: 'fn' }>, sheet: string): Val {
+    if (n.args.length < 3 || n.args.length > 4) return ERR.val;
+    const mode = n.args[3] ? this.first(this.eval(n.args[3], sheet)) : true;
     if (mode instanceof Err) return mode;
-    const exact = mode === false || mode === 0 || (typeof mode === 'string' && /^(false|0)$/i.test(mode));
-    if (!exact) return undefined;
+    const exact = mode === null || mode === false || mode === 0 || (typeof mode === 'string' && /^(false|0)$/i.test(mode));
     const want = this.first(this.eval(n.args[0], sheet)); if (want instanceof Err) return want;
     const tv = this.eval(n.args[1], sheet); if (tv instanceof Err) return tv;
     const k = num(this.first(this.eval(n.args[2], sheet))); if (k instanceof Err) return k;
@@ -1413,19 +1416,38 @@ export class Calc {
     if (idx < 1) return ERR.val;
     if (idx > (across ? T.length : T[0].length)) return ERR.ref;
     const list = across ? T[0] : T.map(r => r[0]);
-    const at = findExact(want, list);
+    const at = exact ? findExact(want, list) : findNear(want, list);
     if (at < 0) return ERR.na;
     return across ? T[idx - 1][at] : T[at][idx - 1];
   }
-  /** MATCH(what, where, 0): an exact match, text with Excel's wildcards. undefined for the other match types. */
-  private exactMatch(n: Extract<Node, { k: 'fn' }>, sheet: string): Val | undefined {
-    const t = num(this.first(this.eval(n.args[2], sheet)));
-    if (t instanceof Err || t !== 0) return undefined;
+  /** MATCH(what, where, [1 the nearest at or under it, 0 exact with Excel's wildcards, -1 the nearest at or over it in
+   *  a list from high to low]). */
+  private match(n: Extract<Node, { k: 'fn' }>, sheet: string): Val {
+    if (n.args.length < 2 || n.args.length > 3) return ERR.val;
+    const t = n.args[2] ? num(this.first(this.eval(n.args[2], sheet))) : 1; if (t instanceof Err) return t;
     const want = this.first(this.eval(n.args[0], sheet)); if (want instanceof Err) return want;
     const lv = this.eval(n.args[1], sheet); if (lv instanceof Err) return lv;
     const L = asArr(lv); if (L.length > 1 && L[0].length > 1) return ERR.na;
-    const at = findExact(want, L.length > 1 ? L.map(r => r[0]) : L[0]);
+    const list = L.length > 1 ? L.map(r => r[0]) : L[0], at = t === 0 ? findExact(want, list) : findNear(want, list, t < 0);
     return at < 0 ? ERR.na : at + 1;
+  }
+  /** LOOKUP(what, where, [results]): the nearest at or under it in a row or column, and what stands there in the
+   *  results. Given a block and no results, it looks in the first column and answers from the last (in the first and
+   *  last row when the block is wider than tall). */
+  private lookup(n: Extract<Node, { k: 'fn' }>, sheet: string): Val {
+    if (n.args.length < 2 || n.args.length > 3) return ERR.val;
+    const want = this.first(this.eval(n.args[0], sheet)); if (want instanceof Err) return want;
+    const lv = this.eval(n.args[1], sheet); if (lv instanceof Err) return lv;
+    const L = asArr(lv), across = L[0].length > L.length, line = (m: Val[][], k: 0 | -1) => (across ? m.at(k)! : m.map(r => r.at(k)!));
+    let res = line(L, -1);
+    if (n.args[2]) {
+      if (L.length > 1 && L[0].length > 1) return ERR.na;
+      const rv = this.eval(n.args[2], sheet); if (rv instanceof Err) return rv;
+      const R = asArr(rv); if (R.length > 1 && R[0].length > 1) return ERR.na;
+      res = R.length > 1 ? R.map(r => r[0]) : R[0];
+    }
+    const at = findNear(want, line(L, 0));
+    return at < 0 || at >= res.length ? ERR.na : res[at];
   }
   /** XMATCH(what, where, [match: 0 exact, -1 or next smaller, 1 or next larger, 2 wildcard], [search: 1, -1, 2, -2]):
    *  the position, as XLOOKUP finds it. */
@@ -1518,6 +1540,23 @@ function findExact(want: Val, list: Val[]): number {
     return list.findIndex(v => typeof v === 'string' && (rx ? rx.test(v) : v.toLowerCase() === w));
   }
   return typeof want === 'number' ? list.findIndex(v => typeof v === 'number' && same15(v, want)) : list.findIndex(v => v === want);
+}
+/** Where the last value at or under one is in a list from low to high (`down`: at or over it, from high to low), or -1.
+ *  Halving the list as Excel does, so a list that is not in order gives Excel's answer too. Only values of the same
+ *  kind count: a heading, the blanks under a table and errors are passed over. */
+function findNear(want: Val, list: Val[], down = false): number {
+  const w = want ?? 0;
+  const ok = (v: Val) => {
+    const d = typeof v === 'number' && typeof w === 'number' ? (same15(v, w) ? 0 : v - w) : typeof v === 'string' && typeof w === 'string' ? compareWords(v, w) : Number(v) - Number(w);
+    return down ? d >= 0 : d <= 0;
+  };
+  let lo = 0, hi = list.length - 1, at = -1;
+  while (lo <= hi) {
+    const mid = (lo + hi) >> 1;
+    let i = mid; while (i <= hi && typeof list[i] !== typeof w) i++;
+    if (i > hi) hi = mid - 1; else if (ok(list[i])) { at = i; lo = i + 1; } else hi = mid - 1;
+  }
+  return at;
 }
 /** A criterion as a test of one cell (">5", "<>x", "a*", "", 5, TRUE, or a blank cell, read as 0). */
 function critTest(c: Val): (v: Val) => boolean {

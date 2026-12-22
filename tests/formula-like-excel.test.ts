@@ -31,3 +31,25 @@ describe('MAXIFS and MINIFS take criteria as SUMIFS does', () => {
     ['=SUM(LARGE(D2:D6,{1,2,3}))', 1250],
   ])('%s', (f, want) => { expect(answer(f)).toBe(want); });
 });
+
+describe('nearest lookups pass over the heading, the blanks under a table and text among numbers', () => {
+  const G: unknown[][] = [['Score', 'Grade', null, 'n'], [0, 'F', null, 1], [50, 'D', null, 3], [70, 'B', null, 3], [90, 'A', null, 4], ['See note', null, null, 5]];
+  it.each([
+    ['=VLOOKUP(95,A:B,2)', 'A'],
+    ['=VLOOKUP(95,A1:B30,2,TRUE)', 'A'],
+    ['=VLOOKUP(70,A2:B5,2,TRUE)', 'B'],
+    ['=VLOOKUP(-1,A2:B5,2)', '#N/A'],
+    ['=VLOOKUP(50,A2:B5,2,)', 'D'],
+    ['=HLOOKUP(5,{1,2,9;"x","y","z"},2)', 'y'],
+    ['=MATCH(95,A1:A30)', 5],
+    ['=MATCH(3,D2:D6,1)', 3],
+    ['=MATCH("bb",{"A","B","C"},1)', 2],
+    ['=MATCH(4,{7,5,3},-1)', 2],
+    ['=LOOKUP(60,A1:A30,B1:B30)', 'D'],
+    ['=LOOKUP(60,A2:B5)', 'D'],
+    ['=LOOKUP(3,{1,2,3,4;"a","b","c","d"})', 'c'],
+    ['=LOOKUP(1,0/(A2:A5>10),B2:B5)', 'A'],
+    ['=LOOKUP(9.9E+307,A:A)', 90],
+    ['=VLOOKUP("D",CHOOSE({1,2},B2:B5,A2:A5),2,FALSE)', 50],
+  ])('%s', (f, want) => { expect(answer(f, G)).toBe(want); });
+});
