@@ -86,6 +86,18 @@ function plain(a: Grey, b: Blob, dark: boolean): boolean {
   return near >= n * 0.45 && Math.abs(p - b.v) >= 32;
 }
 
+/** A longer row over a shade that changes slowly from one end to the other (a sky, a slide's background): even in most of
+ *  its stretches of five letters. */
+function stretches(a: Grey, r: { b: Blob; members: Blob[] }, dark: boolean): boolean {
+  const m = r.members; if (m.length < 10) return false;
+  let even = 0, all = 0;
+  for (let i = 0; i + 5 <= m.length; i += 5, all++) {
+    const s = m.slice(i, i + 5), x = Math.min(...s.map(q => q.x)), y = Math.min(...s.map(q => q.y));
+    if (plain(a, { ...r.b, x, y, w: Math.max(...s.map(q => q.x + q.w)) - x, h: Math.max(...s.map(q => q.y + q.h)) - y, v: s.reduce((n, q) => n + q.v, 0) / 5 }, dark)) even++;
+  }
+  return even >= all * 0.7;
+}
+
 /** Rows of three or more letter-like shapes of one height, on one line and of one shade, near each other. */
 function rows(list: Blob[], up: boolean): { b: Blob; members: Blob[] }[] {
   const l = list.map(b => ({ b, x: up ? b.y : b.x, y: up ? b.x : b.y, w: up ? b.h : b.w, h: up ? b.w : b.h })).filter(q => q.h >= 5 && q.h <= 60 && q.w <= q.h * 9).sort((p, q) => p.x - q.x);
@@ -112,7 +124,7 @@ function rows(list: Blob[], up: boolean): { b: Blob; members: Blob[] }[] {
 /** Rows that look like print: on an even shade; or a caption written straight on the photo, a longer row with every letter
  *  of one shade. A photo with many of those is a texture (grass, noise), and none of them counts. */
 function likely(a: Grey, list: { b: Blob; members: Blob[] }[], dark: boolean) {
-  const even = list.filter(r => plain(a, r.b, dark)), shades = (m: Blob[]) => Math.max(...m.map(q => q.v)) - Math.min(...m.map(q => q.v));
+  const even = list.filter(r => plain(a, r.b, dark) || stretches(a, r, dark)), shades = (m: Blob[]) => Math.max(...m.map(q => q.v)) - Math.min(...m.map(q => q.v));
   const bare = list.filter(r => r.members.length >= 7 && shades(r.members) <= 22 && (dark ? r.b.v <= 60 : r.b.v >= 200) && !even.includes(r));
   return bare.length <= 6 ? [...even, ...bare] : even;
 }
@@ -149,6 +161,9 @@ export function piecesOf(page: Grey, most = 8): Piece[] {
   return out;
 }
 
+/** From this many marks in rows a piece is taken to hold a line of print (most stray shapes in a photo measured up to 7). */
+const PRINT = 10;
+const shared = (a: Piece, b: Piece) => Math.max(0, Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x)) * Math.max(0, Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y));
 /** The words in a photo, on the page: [] when there are none, null when nearly all of it is print (then it is read whole).
  *  `read`: the reader, given a picture and its pixels to a point. `rest`: a moment for the window, and for Stop. */
 export async function photoWords(px: Pixels, scale: number, grey: Grey, read: (px: Pixels, scale: number) => Promise<OcrBox[]>, rest: () => Promise<void>): Promise<OcrBox[] | null> {
@@ -164,7 +179,11 @@ export async function photoWords(px: Pixels, scale: number, grey: Grey, read: (p
   };
   const got: { p: Piece; d: number; words: OcrBox[]; good: number }[] = [];
   for (const p of pieces) {
-    if (Date.now() > until) break;
+    /* (a time limit for guesses only: where words were found, every other piece with a line of print in it is read too,
+       however slow the PC, or its words were lost without a word: the second column under a photo) */
+    if (Date.now() > until && !(got.length && p.marks >= PRINT)) continue;
+    /* (print read already, taken for rows running the other way: its letters stand in line up and down too) */
+    if (got.reduce((n, g) => n + shared(g.p, p), 0) > p.w * p.h * 0.5) continue;
     for (const d of p.up ? [1, 3] : [0, 2]) {
       const words = await at(p, d), q = quality(words);
       if (real(q)) { got.push({ p, d, words, good: q.good }); break; }
