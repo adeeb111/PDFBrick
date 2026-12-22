@@ -2022,8 +2022,72 @@
   "group": "convert",
   "needsPdf": false,
   "scriptable": true,
-  "settings": null,
-  "settingsNote": "Works on other files too: give them with --with (over MCP: the with list). Its settings cannot be listed ahead; without any, its defaults are used."
+  "settings": [
+   {
+    "flag": "--paper",
+    "also": [
+     "--page-size"
+    ],
+    "label": "Page size",
+    "kind": "select",
+    "choices": [
+     {
+      "value": "fit",
+      "label": "Same as each picture"
+     },
+     {
+      "value": "a4",
+      "label": "A4"
+     },
+     {
+      "value": "letter",
+      "label": "Letter"
+     }
+    ],
+    "default": "fit"
+   },
+   {
+    "flag": "--orient",
+    "also": [
+     "--orientation"
+    ],
+    "label": "Orientation",
+    "kind": "select",
+    "choices": [
+     {
+      "value": "auto",
+      "label": "Turn to fit each picture"
+     },
+     {
+      "value": "portrait",
+      "label": "Portrait"
+     },
+     {
+      "value": "landscape",
+      "label": "Landscape"
+     }
+    ],
+    "default": "auto"
+   },
+   {
+    "flag": "--margin",
+    "also": [],
+    "label": "Margin",
+    "kind": "number",
+    "min": 0,
+    "max": 100,
+    "default": 0
+   },
+   {
+    "flag": "--sort",
+    "also": [
+     "--sort-by-file-name"
+    ],
+    "label": "Sort by file name",
+    "kind": "check",
+    "default": true
+   }
+  ]
  },
  {
   "id": "pdf-to-images",
@@ -2963,8 +3027,17 @@
   "group": "protect",
   "needsPdf": false,
   "scriptable": true,
-  "settings": null,
-  "settingsNote": "Works on other files too: give them with --with (over MCP: the with list). Its settings cannot be listed ahead; without any, its defaults are used."
+  "settings": [
+   {
+    "flag": "--pw",
+    "also": [
+     "--password"
+    ],
+    "label": "Password",
+    "kind": "text",
+    "default": ""
+   }
+  ]
  },
  {
   "id": "secure-export",

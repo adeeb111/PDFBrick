@@ -10090,5 +10090,28 @@
   "What Your files learned is cleared.": "তোমার ফাইল যা শিখেছিল তা মুছে ফেলা হয়েছে।",
   "Updated 21 December 2026.": "হালনাগাদ: ২১ ডিসেম্বর ২০২৬।",
   "The line has many points: one value is read above each name under it.": "রেখাটিতে অনেক বিন্দু আছে: নিচের প্রতিটি নামের ওপরে একটি করে মান পড়া হয়েছে।",
-  "{name} is in an older Office format (.doc, .xls or .ppt), which AI apps may not have opened. Open it in PDFBrick yourself, or save it as .docx, .xlsx or .pptx first.": "{name} পুরোনো Office ফরম্যাটে (.doc, .xls বা .ppt) আছে, যা AI অ্যাপ খুলতে বলতে পারে না। PDFBrick-এ নিজে খুলুন, অথবা আগে .docx, .xlsx বা .pptx হিসেবে সংরক্ষণ করুন।"
+  "{name} is in an older Office format (.doc, .xls or .ppt), which AI apps may not have opened. Open it in PDFBrick yourself, or save it as .docx, .xlsx or .pptx first.": "{name} পুরোনো Office ফরম্যাটে (.doc, .xls বা .ppt) আছে, যা AI অ্যাপ খুলতে বলতে পারে না। PDFBrick-এ নিজে খুলুন, অথবা আগে .docx, .xlsx বা .pptx হিসেবে সংরক্ষণ করুন।",
+  "Also taken out of: {places}.": "আরও সরানো হয়েছে এখান থেকে: {places}।",
+  "An attached file has the words or could not be read. Remove attached files too, or look into them first.": "একটি সংযুক্ত ফাইলে শব্দগুলো আছে, অথবা সেটি পড়া যায়নি। সংযুক্ত ফাইলও সরান, অথবা আগে সেগুলো দেখে নিন।",
+  "Answers to put in, as JSON: {example}": "যে উত্তরগুলো বসবে, JSON হিসেবে: {example}",
+  "No field is called: {names}. Field names here: {fields}.": "এই নামে কোনো ঘর নেই: {names}। এখানে ঘরের নাম: {fields}।",
+  "No file was written.": "কোনো ফাইল লেখা হয়নি।",
+  "Not found on the pages: {words}.": "পৃষ্ঠাগুলোতে পাওয়া যায়নি: {words}।",
+  "Not on the pages. Taken out of the rest of the file, and the new file was checked.": "পৃষ্ঠাগুলোতে নেই। ফাইলের বাকি অংশ থেকে সরানো হয়েছে, এবং নতুন ফাইলটি যাচাই করা হয়েছে।",
+  "Remove attached files too": "সংযুক্ত ফাইলও সরান",
+  "Some of it can still be read on page {pages} of the new file.": "নতুন ফাইলের পৃষ্ঠা {pages}-এ এর কিছু অংশ এখনও পড়া যায়।",
+  "Words inside pictures are not found: look at the pages before you send the file.": "ছবির ভেতরের শব্দ খুঁজে পাওয়া যায় না: ফাইল পাঠানোর আগে পৃষ্ঠাগুলো দেখে নিন।",
+  "Words to remove": "যে শব্দগুলো সরাতে হবে",
+  "Page {pages} shows something that could not be read as text (a scan, say), so the words may be there unseen. Redact what was found?|Pages {pages} show something that could not be read as text (scans, say), so the words may be there unseen. Redact what was found?": {
+    "one": "পৃষ্ঠা {pages}-এ এমন কিছু আছে যা টেক্সট হিসেবে পড়া যায়নি (যেমন স্ক্যান), তাই শব্দগুলো সেখানে অজান্তে থেকে যেতে পারে। যা পাওয়া গেছে তা রিড্যাক্ট করবেন?",
+    "other": "পৃষ্ঠা {pages}-এ এমন কিছু আছে যা টেক্সট হিসেবে পড়া যায়নি (যেমন স্ক্যান), তাই শব্দগুলো সেখানে অজান্তে থেকে যেতে পারে। যা পাওয়া গেছে তা রিড্যাক্ট করবেন?"
+  },
+  "Removed {n} place and checked the new file.|Removed {n} places and checked the new file.": {
+    "one": "{n}টি জায়গা সরানো হয়েছে এবং নতুন ফাইলটি যাচাই করা হয়েছে।",
+    "other": "{n}টি জায়গা সরানো হয়েছে এবং নতুন ফাইলটি যাচাই করা হয়েছে।"
+  },
+  "{n} match could not be marked on the page: mark it by hand in the Redact window.|{n} matches could not be marked on the pages: mark them by hand in the Redact window.": {
+    "one": "{n}টি মিল পৃষ্ঠায় চিহ্নিত করা যায়নি: রিড্যাক্ট উইন্ডোতে হাতে চিহ্নিত করুন।",
+    "other": "{n}টি মিল পৃষ্ঠাগুলোতে চিহ্নিত করা যায়নি: রিড্যাক্ট উইন্ডোতে হাতে চিহ্নিত করুন।"
+  }
 }

@@ -10721,5 +10721,31 @@
   "What Your files learned is cleared.": "Ce que Tes fichiers a appris est effacé.",
   "Updated 21 December 2026.": "Mis à jour le 21 décembre 2026.",
   "The line has many points: one value is read above each name under it.": "La courbe a beaucoup de points : une valeur est lue au-dessus de chaque nom.",
-  "{name} is in an older Office format (.doc, .xls or .ppt), which AI apps may not have opened. Open it in PDFBrick yourself, or save it as .docx, .xlsx or .pptx first.": "{name} est dans un ancien format Office (.doc, .xls ou .ppt), que les applications d’IA ne peuvent pas faire ouvrir. Ouvrez-le vous-même dans PDFBrick, ou enregistrez-le d’abord en .docx, .xlsx ou .pptx."
+  "{name} is in an older Office format (.doc, .xls or .ppt), which AI apps may not have opened. Open it in PDFBrick yourself, or save it as .docx, .xlsx or .pptx first.": "{name} est dans un ancien format Office (.doc, .xls ou .ppt), que les applications d’IA ne peuvent pas faire ouvrir. Ouvrez-le vous-même dans PDFBrick, ou enregistrez-le d’abord en .docx, .xlsx ou .pptx.",
+  "Also taken out of: {places}.": "Également retiré de : {places}.",
+  "An attached file has the words or could not be read. Remove attached files too, or look into them first.": "Un fichier joint contient les mots ou n'a pas pu être lu. Supprimez aussi les fichiers joints, ou examinez-les d'abord.",
+  "Answers to put in, as JSON: {example}": "Réponses à saisir, en JSON : {example}",
+  "No field is called: {names}. Field names here: {fields}.": "Aucun champ ne s'appelle : {names}. Noms des champs ici : {fields}.",
+  "No file was written.": "Aucun fichier n'a été écrit.",
+  "Not found on the pages: {words}.": "Introuvable sur les pages : {words}.",
+  "Not on the pages. Taken out of the rest of the file, and the new file was checked.": "Absent des pages. Retiré du reste du fichier, et le nouveau fichier a été vérifié.",
+  "Remove attached files too": "Supprimer aussi les fichiers joints",
+  "Some of it can still be read on page {pages} of the new file.": "Une partie est encore lisible à la page {pages} du nouveau fichier.",
+  "Words inside pictures are not found: look at the pages before you send the file.": "Les mots contenus dans des images ne sont pas trouvés : regardez les pages avant d'envoyer le fichier.",
+  "Words to remove": "Mots à supprimer",
+  "Page {pages} shows something that could not be read as text (a scan, say), so the words may be there unseen. Redact what was found?|Pages {pages} show something that could not be read as text (scans, say), so the words may be there unseen. Redact what was found?": {
+    "one": "La page {pages} montre quelque chose qui n'a pas pu être lu comme du texte (un scan, par exemple) : les mots peuvent s'y trouver sans être vus. Caviarder ce qui a été trouvé ?",
+    "many": "Les pages {pages} montrent quelque chose qui n'a pas pu être lu comme du texte (des scans, par exemple) : les mots peuvent s'y trouver sans être vus. Caviarder ce qui a été trouvé ?",
+    "other": "Les pages {pages} montrent quelque chose qui n'a pas pu être lu comme du texte (des scans, par exemple) : les mots peuvent s'y trouver sans être vus. Caviarder ce qui a été trouvé ?"
+  },
+  "Removed {n} place and checked the new file.|Removed {n} places and checked the new file.": {
+    "one": "{n} endroit supprimé, et le nouveau fichier a été vérifié.",
+    "many": "{n} endroits supprimés, et le nouveau fichier a été vérifié.",
+    "other": "{n} endroits supprimés, et le nouveau fichier a été vérifié."
+  },
+  "{n} match could not be marked on the page: mark it by hand in the Redact window.|{n} matches could not be marked on the pages: mark them by hand in the Redact window.": {
+    "one": "{n} résultat n'a pas pu être marqué sur la page : marquez-le à la main dans la fenêtre Caviarder.",
+    "many": "{n} résultats n'ont pas pu être marqués sur les pages : marquez-les à la main dans la fenêtre Caviarder.",
+    "other": "{n} résultats n'ont pas pu être marqués sur les pages : marquez-les à la main dans la fenêtre Caviarder."
+  }
 }

@@ -343,7 +343,7 @@ const canRun = agentTools.filter(t => t.scriptable), forPeople = agentTools.filt
 const fill = (s: string) => s.replace(/\{\{SCRIPTABLE\}\}/g, String(canRun.length)).replace(/\{\{WINDOWS\}\}/g, String(forPeople.length)).replace(/\{\{INTERACTIVE\}\}/g, forPeople.map(t => t.label).join(', '));
 files.set('site/agents/tools.json', `${JSON.stringify({
   name: 'pdfbrick', title: 'PDFBrick', version: F.released_version, about: SITE + 'agents/', guide: SITE + 'agents/guide.md', os: 'Windows 10, Windows 11', price: 'free', license: F.license,
-  mcp: { transport: 'stdio', command: '%LOCALAPPDATA%\\PDFBrick\\pdfbrick.exe', args: ['mcp', '--folder', 'FOLDER'], turnOn: 'Settings > Intelligence > AI apps (MCP)', tools: ['list_tools', 'tool_settings', 'read_text', 'check_pdf', 'run_tool'] },
+  mcp: { transport: 'stdio', command: '%LOCALAPPDATA%\\PDFBrick\\pdfbrick.exe', args: ['mcp', '--folder', 'FOLDER'], turnOn: 'Settings > Intelligence > AI apps (MCP)', tools: ['list_tools', 'tool_settings', 'read_text', 'search_files', 'check_pdf', 'fill_form', 'redact', 'run_tool'] },
   commandLine: { run: 'pdfbrick.exe run TOOL FILE.pdf [--setting value] [--with FILE] -o OUT --json', check: 'pdfbrick.exe check FILE.pdf [conditions] --json', exitCodes: { 0: 'done', 1: 'a file could not be done, or a check failed', 2: 'the command was wrong', 3: 'stopped by the time limit' } },
   tools: agentTools,
 }, null, 1)}\n`);
@@ -359,7 +359,7 @@ const DOT = [['shield', 'Your PC only', 'No server, no key, no account.'], ['fil
 const DOT_ICON: Record<string, string> = { shield: '<path d="M12 3 5 6v6c0 4 3 7 7 9 4-2 7-5 7-9V6z"/><path d="m9 12 2 2 4-4"/>', file: '<path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M12 11v6M9 14h6"/>', check: '<circle cx="12" cy="12" r="9"/><path d="m8 12 3 3 5-6"/>' };
 add({
   path: 'agents/index.html', title: 'PDF tools for AI agents: MCP server and command line | PDFBrick', nav: '/agents/', lastmod: F.reviewed,
-  description: `Give your AI agent ${canRun.length} PDF tools that run on your own PC: OCR, tables to Excel, compress, convert, check. Free MCP server and command line for Windows.`,
+  description: `Give your AI agent ${canRun.length} PDF tools that run on your own PC: OCR, tables to Excel, forms, redaction, convert, check. Free MCP server and command line for Windows.`,
   jsonld: [crumbLd([['PDFBrick', SITE], ['For AI agents', SITE + 'agents/']]), faqLd(AGENT_QA), { '@context': 'https://schema.org', '@type': 'TechArticle', headline: 'PDF tools for AI agents', description: 'How to connect an AI app to PDFBrick over MCP or the command line, what it can call, and what it cannot do.', url: SITE + 'agents/', dateModified: F.reviewed, inLanguage: 'en', author: { '@type': 'Person', name: 'Adeeb Khan' }, about: { '@id': SITE + '#software' } }],
   body: `${crumbs([['PDFBrick', '/'], ['For AI agents']])}
 <div class="doc">
@@ -423,7 +423,7 @@ Publisher-provided reference links. Version: ${F.released_version} (${F.release_
 
 ## For AI agents
 
-The Windows app is a local MCP server (stdio) and a command line with ${canRun.length} tools: OCR, tables to Excel, compress, convert, merge, split, clean and check PDFs. No key or account. The person turns it on in Settings > Intelligence.
+The Windows app is a local MCP server (stdio) and a command line with ${canRun.length} tools: OCR, tables to Excel, compress, convert, merge, split, clean and check PDFs. Over MCP it also reads a PDF page by page, finds words in a folder of files, fills in a form and redacts words for good. Answers come as text and as data. No key or account. The person turns it on in Settings > Intelligence.
 
 - [How to connect, what it can do, its limits](${SITE}agents/)
 - [Short guide for an agent (Markdown)](${SITE}agents/guide.md)

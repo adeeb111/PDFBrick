@@ -30,7 +30,14 @@ const invoke = async <T>(cmd: string, args?: Record<string, unknown> | Uint8Arra
   const { invoke } = await import('@tauri-apps/api/core');
   return headers ? invoke<T>(cmd, args as Uint8Array, { headers }) : invoke<T>(cmd, args as Record<string, unknown>);
 };
-const text = (e: unknown) => (e instanceof Error ? e.message : String(e));
+/** Why something failed, in words; a locked or broken file said the same way whichever reader met it. */
+const text = (e: unknown) => {
+  const s = e instanceof Error ? e.message : String((e as { message?: unknown } | null)?.message ?? e);
+  if (/PDFDocument\.load.*encrypted|"code"\s*:\s*4\b/.test(s)) return 'it is locked with a password PDFBrick could not use.';
+  return /"code"\s*:\s*3\b/.test(s) ? 'the PDF is damaged or cut short.' : s;
+};
+/** Tools whose input is a PDF that cannot be opened yet: it is handed to them as a file, not as a document. */
+const TAKES_LOCKED = new Set(['unlock']);
 /** Characters that change the direction text is shown in: in a file name they hide the real type ("run<RLO>txt.exe"
  *  shows as "runexe.txt"), so names written to disk never keep them. */
 export const BIDI = /[؜‎‏‪-‮⁦-⁩]/g;
@@ -110,7 +117,7 @@ export async function runCli(job: CliJob) {
           const f = await read('in', i, job.inputs[i]);
           if (want.find) {
             const r = await R.findWords(f, want.find);
-            if (json) say(JSON.stringify({ index: i, file: f.name, ...r })); else { for (const h of r.hits) say(`${f.name}  ${h.where}: ${h.text}`); if (r.noText) say(`${f.name}: no text in it (a scan needs ocr first)`); }
+            if (json) say(JSON.stringify({ index: i, file: f.name, ...r })); else { for (const h of r.hits) say(`${f.name}  ${h.where}: ${h.text}`); if (r.noText) say(`${f.name}: no text in it (a scan needs ocr first)`); if (r.partly) warn(`${f.name}: ${r.partly}`); }
           } else {
             if (!isPdf(f.bytes)) throw new Error('not a PDF');
             const r = await R.readPages(f, want);
@@ -147,8 +154,9 @@ export async function runCli(job: CliJob) {
         /* as data, read from the file given (what a form asks for, say) */
         if (U.INTERACTIVE.has(def.id)) throw new Error(`${def.label} is a window to work in; open it in the app`);
         const f = job.inputs.length ? await read('in', 0, job.inputs[0]) : def.needsDocument ? { name: 'blank.pdf', bytes: await blank() } : null;
-        const id = f ? await controller.open(f.name, f.bytes) : null;
-        const settings = (await U.settingsOf(def.id, id)).flatMap(U.schemaOf);
+        const asFile = f && !def.needsDocument && (TAKES_LOCKED.has(def.id) || !isPdf(f.bytes));
+        const id = f && !asFile ? await controller.open(f.name, f.bytes) : null;
+        const settings = (await U.settingsOf(def.id, id, asFile ? [f] : [])).flatMap(U.schemaOf);
         const fields = def.id === 'form-data' && f && job.inputs.length ? await import('../forms/model').then(async M => M.fieldsOf(await M.load(f.bytes)).map(({ name, kind, options, value, required, readOnly, page }) => ({ name, kind, ...(options.length ? { options } : {}), value, required, readOnly, page: page + 1 }))) : undefined;
         say(JSON.stringify({ tool: def.id, settings, ...(fields ? { fields } : {}) }));
       } else if (job.mode === 'help') {
@@ -178,8 +186,9 @@ export async function runCli(job: CliJob) {
           // a tool that makes a PDF from other files (images to PDF, a Word file): the files that are not PDFs are
           // what it works with, as --with files; it runs once on them, or on each PDF given beside them
           const all = await Promise.all(job.inputs.map(async (name, index) => ({ name, index, bytes: (await read('in', index, name)).bytes })));
-          extra.push(...all.filter(f => !isPdf(f.bytes)));
-          targets = all.filter(f => isPdf(f.bytes));
+          const asFile = (f: File) => TAKES_LOCKED.has(def.id) || !isPdf(f.bytes);
+          extra.push(...all.filter(asFile));
+          targets = all.filter(f => !asFile(f));
           if (!targets.length) targets = [null];
         }
         if (!targets.length) targets = def.needsDocument ? [] : [null];

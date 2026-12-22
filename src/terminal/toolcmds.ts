@@ -238,7 +238,12 @@ export async function toolSchemas(docId: string | null, emit?: (line: string) =>
       if (!t.load || (only && !only.includes(t.id))) continue;
       const base = { id: t.id, label: t.label, group: t.group, needsPdf: !!t.needsDocument };
       if (INTERACTIVE.has(t.id)) { put({ ...base, scriptable: false, settings: [] }); continue; }
-      try { put({ ...base, scriptable: true, settings: (await settingsOf(t.id, t.needsDocument ? id : null)).flatMap(schemaOf) }); }
+      try {
+        /* (one that asks for a file before its settings is given a blank one: Remove password and its password; none seen
+           that way may only mean that it did not take that file) */
+        const forms = await settingsOf(t.id, t.needsDocument ? id : null).catch(async e => { if (t.needsDocument || !/--with FILE/.test(String(e))) throw e; return settingsOf(t.id, null, [{ name: 'blank.pdf', bytes: controller.current(id!).bytes }]).catch(() => []).then(f => { if (!f.length) throw e; return f; }); });
+        put({ ...base, scriptable: true, settings: forms.flatMap(schemaOf) });
+      }
       catch (e) { put({ ...base, scriptable: true, settings: null, error: e instanceof Error ? e.message : String(e) }); }
     }
   } finally { if (temp && id) { const { closeDoc } = await import('../app/actions'); await closeDoc(id, true); } }

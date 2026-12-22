@@ -12644,5 +12644,40 @@
   "What Your files learned is cleared.": "مُسح ما تعلّمه قسم ملفاتك.",
   "Updated 21 December 2026.": "حُدِّث في 21 ديسمبر 2026.",
   "The line has many points: one value is read above each name under it.": "للخط نقاط كثيرة: تُقرأ قيمة واحدة فوق كل اسم تحته.",
-  "{name} is in an older Office format (.doc, .xls or .ppt), which AI apps may not have opened. Open it in PDFBrick yourself, or save it as .docx, .xlsx or .pptx first.": "{name} بتنسيق Office قديم (.doc أو .xls أو .ppt) لا يُسمح لتطبيقات الذكاء الاصطناعي بطلب فتحه. افتحه بنفسك في PDFBrick أو احفظه أولًا بصيغة .docx أو .xlsx أو .pptx."
+  "{name} is in an older Office format (.doc, .xls or .ppt), which AI apps may not have opened. Open it in PDFBrick yourself, or save it as .docx, .xlsx or .pptx first.": "{name} بتنسيق Office قديم (.doc أو .xls أو .ppt) لا يُسمح لتطبيقات الذكاء الاصطناعي بطلب فتحه. افتحه بنفسك في PDFBrick أو احفظه أولًا بصيغة .docx أو .xlsx أو .pptx.",
+  "Also taken out of: {places}.": "أُزيلت أيضًا من: {places}.",
+  "An attached file has the words or could not be read. Remove attached files too, or look into them first.": "يحتوي ملف مرفق على الكلمات أو تعذّرت قراءته. أزل الملفات المرفقة أيضًا، أو افحصها أولًا.",
+  "Answers to put in, as JSON: {example}": "الإجابات المراد إدخالها، بصيغة JSON: {example}",
+  "No field is called: {names}. Field names here: {fields}.": "لا يوجد حقل باسم: {names}. أسماء الحقول هنا: {fields}.",
+  "No file was written.": "لم يُكتب أي ملف.",
+  "Not found on the pages: {words}.": "غير موجود في الصفحات: {words}.",
+  "Not on the pages. Taken out of the rest of the file, and the new file was checked.": "ليست في الصفحات. أُزيلت من بقية الملف، وفُحص الملف الجديد.",
+  "Remove attached files too": "إزالة الملفات المرفقة أيضًا",
+  "Some of it can still be read on page {pages} of the new file.": "لا يزال جزء منها مقروءًا في الصفحة {pages} من الملف الجديد.",
+  "Words inside pictures are not found: look at the pages before you send the file.": "لا يُعثر على الكلمات داخل الصور: انظر إلى الصفحات قبل إرسال الملف.",
+  "Words to remove": "الكلمات المراد إزالتها",
+  "Page {pages} shows something that could not be read as text (a scan, say), so the words may be there unseen. Redact what was found?|Pages {pages} show something that could not be read as text (scans, say), so the words may be there unseen. Redact what was found?": {
+    "zero": "تعرض الصفحات {pages} شيئًا تعذّرت قراءته كنص (مسحًا ضوئيًا مثلًا)، فقد تكون الكلمات فيها دون أن تُكتشف. هل تريد حجب ما عُثر عليه؟",
+    "one": "تعرض الصفحة {pages} شيئًا تعذّرت قراءته كنص (مسحًا ضوئيًا مثلًا)، فقد تكون الكلمات فيها دون أن تُكتشف. هل تريد حجب ما عُثر عليه؟",
+    "two": "تعرض الصفحات {pages} شيئًا تعذّرت قراءته كنص (مسحًا ضوئيًا مثلًا)، فقد تكون الكلمات فيها دون أن تُكتشف. هل تريد حجب ما عُثر عليه؟",
+    "few": "تعرض الصفحات {pages} شيئًا تعذّرت قراءته كنص (مسحًا ضوئيًا مثلًا)، فقد تكون الكلمات فيها دون أن تُكتشف. هل تريد حجب ما عُثر عليه؟",
+    "many": "تعرض الصفحات {pages} شيئًا تعذّرت قراءته كنص (مسحًا ضوئيًا مثلًا)، فقد تكون الكلمات فيها دون أن تُكتشف. هل تريد حجب ما عُثر عليه؟",
+    "other": "تعرض الصفحات {pages} شيئًا تعذّرت قراءته كنص (مسحًا ضوئيًا مثلًا)، فقد تكون الكلمات فيها دون أن تُكتشف. هل تريد حجب ما عُثر عليه؟"
+  },
+  "Removed {n} place and checked the new file.|Removed {n} places and checked the new file.": {
+    "zero": "لم يُزل أي موضع، وفُحص الملف الجديد.",
+    "one": "أُزيل موضع واحد وفُحص الملف الجديد.",
+    "two": "أُزيل موضعان وفُحص الملف الجديد.",
+    "few": "أُزيلت {n} مواضع وفُحص الملف الجديد.",
+    "many": "أُزيل {n} موضعًا وفُحص الملف الجديد.",
+    "other": "أُزيل {n} موضع وفُحص الملف الجديد."
+  },
+  "{n} match could not be marked on the page: mark it by hand in the Redact window.|{n} matches could not be marked on the pages: mark them by hand in the Redact window.": {
+    "zero": "لا توجد نتائج تعذّر تعليمها.",
+    "one": "تعذّر تعليم نتيجة واحدة على الصفحة: علّمها يدويًا في نافذة الحجب.",
+    "two": "تعذّر تعليم نتيجتين على الصفحات: علّمهما يدويًا في نافذة الحجب.",
+    "few": "تعذّر تعليم {n} نتائج على الصفحات: علّمها يدويًا في نافذة الحجب.",
+    "many": "تعذّر تعليم {n} نتيجة على الصفحات: علّمها يدويًا في نافذة الحجب.",
+    "other": "تعذّر تعليم {n} نتيجة على الصفحات: علّمها يدويًا في نافذة الحجب."
+  }
 }

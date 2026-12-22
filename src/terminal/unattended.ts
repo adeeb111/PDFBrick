@@ -157,13 +157,13 @@ export const SETTINGS = { wait: 8000 };
  *  tool still does through its context fails, so a slow tool left running changes, opens or keeps nothing. Throws
  *  when the settings could not be found (a slow tool, or one that cannot start on this file), which is not the same
  *  as a tool with no settings (an empty list). */
-async function lookUp(toolId: string, docId: string | null): Promise<Field[][]> {
+async function lookUp(toolId: string, docId: string | null, /** files for a tool that asks for them before its settings */ extra: Output[] = []): Promise<Field[][]> {
   const def = toolById(toolId); if (!def?.load) throw new Error(`no tool called ${toolId}`);
   parse ??= await import('../app/form');
   const tool = await (WITHOUT_WINDOW[toolId] ?? def.load)();
   const seen: Field[][] = [], gate = { over: false };
   const copy = docId ? await controller.open(controller.get(docId).name, controller.current(docId).bytes) : null;
-  const ctx = context(copy, { flags: new Map(), extra: [], yes: false, say() {}, warn() {} }, { outputs: [], changed: false, failed: false }, f => { seen.push(f); throw new Described(seen); }, gate);
+  const ctx = context(copy, { flags: new Map(), extra, yes: false, say() {}, warn() {} }, { outputs: [], changed: false, failed: false }, f => { seen.push(f); throw new Described(seen); }, gate);
   // a question before the settings (Remove pages asks first) is answered yes on the copy, so the tool goes on to
   // them; with no document it is answered no. Either way no window waits for a person.
   parse.unattendedAnswers({ yes: !!copy, say() {}, no() {} });
@@ -192,6 +192,9 @@ async function lookUp(toolId: string, docId: string | null): Promise<Field[][]> 
     if (copy) { controller.close(copy); void renderer.close(copy); void import('../draw/store').then(m => m.drawings.close(copy)); }
   }
 }
+
+/** Text with names or words from a file in it, on one line: no line break, control or direction character. */
+const oneLine = (s: string) => s.replace(/[\u0000-\u001f\u007f-\u009f\u2028\u2029\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069]+/g, ' ');
 
 /** The tool context a window would get, with every question answered from the flags. With a gate, everything in it
  *  (the controller and renderer too) fails once the gate is shut. */
@@ -233,10 +236,10 @@ function context(docId: string | null, o: Options, r: Result, onForm?: (f: Field
     download(name, bytes, type) { r.outputs.push({ name, bytes, type }); },
     async saveFiles(files) { r.outputs.push(...files); },
     async openAsNew(name, bytes) { r.outputs.push({ name, bytes }); },
-    toast(msg, kind) { if (kind === 'bad') { r.failed = true; o.warn(msg); } else o.say(msg); },
+    /* (one line: a field's or file's name in it cannot add a line of its own that looks like PDFBrick's) */
+    toast(raw, kind) { const msg = oneLine(raw); if (kind === 'bad') { r.failed = true; o.warn(msg); } else if (kind === 'warn') o.warn(msg); else o.say(msg); },
     async report(title, columns, rows, note) {
-      /* (a cell is one line: text from a file cannot add lines of its own that look like PDFBrick's) */
-      const cell = (c: unknown) => String(c).replace(/[\u0000-\u001f\u007f-\u009f\u2028\u2029]+/g, ' ');
+      const cell = (c: unknown) => oneLine(String(c));
       o.say(`${title}\n${[columns, ...rows].map(c => c.map(cell).join('\t')).join('\n')}${note ? `\n${note}` : ''}`);
     },
     // a view in the app cannot be shown here: the run stops, so the tool does nothing more after it
@@ -248,7 +251,7 @@ function context(docId: string | null, o: Options, r: Result, onForm?: (f: Field
    one, and neither answers the other's questions. */
 let turn: Promise<unknown> = Promise.resolve();
 function inTurn<T>(f: () => Promise<T>): Promise<T> { const p = turn.then(f); turn = p.catch(() => undefined); return p; }
-export const settingsOf = (toolId: string, docId: string | null) => inTurn(() => lookUp(toolId, docId));
+export const settingsOf = (toolId: string, docId: string | null, extra?: Output[]) => inTurn(() => lookUp(toolId, docId, extra));
 export const runUnattended = (toolId: string, docId: string | null, o: Options) => inTurn(() => runNow(toolId, docId, o));
 
 /** Runs a tool on an open document (or none), with settings from flags. The document keeps any change, as in the

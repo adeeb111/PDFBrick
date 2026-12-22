@@ -28,7 +28,8 @@ export interface ToolContext {
   askNumber(question: string, initial: number, min: number, max: number): Promise<number | null>;
   openAsNew(name: string, bytes: Uint8Array): Promise<void>;
   download(name: string, bytes: Uint8Array, type?: string): void;
-  toast(message: string, kind?: 'ok' | 'bad'): void;
+  /** `warn`: it was done, but something about it should be known. */
+  toast(message: string, kind?: 'ok' | 'bad' | 'warn'): void;
   /** Run from the command line (no window): hints name settings as flags. */
   unattended?: boolean;
   /** Asks for a tool's options; null when cancelled. */

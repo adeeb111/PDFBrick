@@ -623,8 +623,8 @@ export function context(toolId?: string): ToolContext & { finish(): Promise<void
     },
     /* the tool's message after a file was saved gets where it went and an Open button (a failure: where it went, no Open); an empty message says only where */
     toast(message, kind) {
-      if (!pending && !made) { if (message) toast(message, kind); return; }
-      saying = said(message, kind);
+      if (!pending && !made) { if (message) toast(message, kind === 'warn' ? 'ok' : kind); return; }
+      saying = said(message, kind === 'warn' ? 'ok' : kind);
     },
     /** After the tool: a file it saved without saying so (a report shown instead) is still said, with where it went. */
     /* (a message still being said is waited for first: it once ran beside this one, and a cancelled save showed both
