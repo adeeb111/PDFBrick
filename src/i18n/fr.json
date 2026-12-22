@@ -10761,5 +10761,8 @@
     "one": "{name} : {n} ligne ou colonne masquée de {sheet} est omise",
     "many": "{name} : {n} lignes et colonnes masquées de {sheet} sont omises",
     "other": "{name} : {n} lignes et colonnes masquées de {sheet} sont omises"
-  }
+  },
+  "{name} needs the internet, and Sheets works offline. The answer Excel saved stays in the file.": "{name} a besoin d'Internet, et Sheets fonctionne hors ligne. La réponse enregistrée par Excel reste dans le fichier.",
+  "{name} asks another program, so Sheets cannot work it out. The answer Excel saved stays in the file.": "{name} interroge un autre programme : Sheets ne peut pas la calculer. La réponse enregistrée par Excel reste dans le fichier.",
+  "Sheets does not work out {name} yet. The answer Excel saved stays in the file.": "Sheets ne calcule pas encore {name}. La réponse enregistrée par Excel reste dans le fichier."
 }

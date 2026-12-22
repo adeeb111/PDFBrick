@@ -12702,5 +12702,8 @@
     "few": "{name}: تُركت {n} صفوف وأعمدة مخفية من {sheet}",
     "many": "{name}: تُرك {n} صفًا وعمودًا مخفيًا من {sheet}",
     "other": "{name}: تُرك {n} صف وعمود مخفي من {sheet}"
-  }
+  },
+  "{name} needs the internet, and Sheets works offline. The answer Excel saved stays in the file.": "تحتاج {name} إلى الإنترنت، وSheets يعمل دون اتصال. تبقى النتيجة التي حفظها Excel في الملف.",
+  "{name} asks another program, so Sheets cannot work it out. The answer Excel saved stays in the file.": "تطلب {name} البيانات من برنامج آخر، لذلك لا يستطيع Sheets حسابها. تبقى النتيجة التي حفظها Excel في الملف.",
+  "Sheets does not work out {name} yet. The answer Excel saved stays in the file.": "لا يحسب Sheets الدالة {name} بعد. تبقى النتيجة التي حفظها Excel في الملف."
 }

@@ -10124,5 +10124,8 @@
   "{name}: {n} hidden row or column of {sheet} is left out|{name}: {n} hidden rows and columns of {sheet} are left out": {
     "one": "{name}: {sheet}-এর {n}টি লুকানো সারি বা কলাম বাদ গেছে",
     "other": "{name}: {sheet}-এর {n}টি লুকানো সারি ও কলাম বাদ গেছে"
-  }
+  },
+  "{name} needs the internet, and Sheets works offline. The answer Excel saved stays in the file.": "{name}-এর জন্য ইন্টারনেট লাগে, আর Sheets অফলাইনে চলে। Excel যে উত্তর সংরক্ষণ করেছিল তা ফাইলে থাকে।",
+  "{name} asks another program, so Sheets cannot work it out. The answer Excel saved stays in the file.": "{name} অন্য প্রোগ্রাম থেকে তথ্য নেয়, তাই Sheets এটি হিসাব করতে পারে না। Excel যে উত্তর সংরক্ষণ করেছিল তা ফাইলে থাকে।",
+  "Sheets does not work out {name} yet. The answer Excel saved stays in the file.": "Sheets এখনও {name} হিসাব করে না। Excel যে উত্তর সংরক্ষণ করেছিল তা ফাইলে থাকে।"
 }

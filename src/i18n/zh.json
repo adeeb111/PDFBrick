@@ -9467,5 +9467,8 @@
   "{name}: made a copy without the password.": "{name}：已生成不带密码的副本。",
   "{name}: {n} hidden row or column of {sheet} is left out|{name}: {n} hidden rows and columns of {sheet} are left out": {
     "other": "{name}：{sheet} 中 {n} 个隐藏的行和列被略去"
-  }
+  },
+  "{name} needs the internet, and Sheets works offline. The answer Excel saved stays in the file.": "{name} 需要互联网，而 Sheets 离线工作。Excel 保存的结果仍保留在文件中。",
+  "{name} asks another program, so Sheets cannot work it out. The answer Excel saved stays in the file.": "{name} 要向其他程序取数据，因此 Sheets 无法计算。Excel 保存的结果仍保留在文件中。",
+  "Sheets does not work out {name} yet. The answer Excel saved stays in the file.": "Sheets 暂不能计算 {name}。Excel 保存的结果仍保留在文件中。"
 }
