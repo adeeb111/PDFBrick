@@ -22,7 +22,10 @@ export interface Read { file: string; /** pages in the file */ pages: number; /*
 /** Pages of a PDF as Markdown, each after a line with its number, up to `most` letters: whole pages, and where to go on. */
 export async function readPages(f: File, want: Want): Promise<Read> {
   const [{ extract }, { toMarkdown }, { parsePages }, { PDFDocument }] = await Promise.all([import('../rebuild/extract'), import('../rebuild/markdown'), import('./form'), import('pdf-lib')]);
-  const total = (await PDFDocument.load(f.bytes, { updateMetadata: false })).getPageCount();
+  /* (a file cut short fails inside the reader, in words of its own; a locked one is told by its words: cli.ts) */
+  let total = 0;
+  try { total = (await PDFDocument.load(f.bytes, { updateMetadata: false })).getPageCount(); }
+  catch (e) { throw /encrypted/.test(String(e)) ? e : new Error('the PDF is damaged or cut short.'); }
   const asked = want.pages ? [...new Set(parsePages(want.pages, total))] : Array.from({ length: total }, (_, i) => i);
   const out: Read = { file: f.name, pages: total, read: [], noText: [], text: '' };
   /* read some pages at a time, so page 1 of a long file does not wait for all of it */
