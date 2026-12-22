@@ -39,7 +39,7 @@ Last rewritten 22 December 2026. The only handover. Rewrite it at the end of you
   name ends where the address starts.
 - **Known:** `redact` leaves a typeface's own name and refuses words split over lines, rather than marking them. A dense turned page takes 24 to
   30 s in OCR. Not over MCP: Your files (`search_files` finds words in a folder and keeps no copy).
-- **Left:** version numbers, release notes and changelog of 1.3; the dialog of `run_workflow` seen on Windows (Enter and Escape are no).
+- **Left:** version numbers, release notes and changelog of 1.3. The dialog of `run_workflow` was seen on Windows: it comes to the front, Enter and Escape are no.
 - Merge `dev-1.2.1` into this after every change there.
 
 ## Decided, don't ask again
