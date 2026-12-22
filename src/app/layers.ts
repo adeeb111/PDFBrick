@@ -58,8 +58,23 @@ function sync(app: HTMLElement) {
   }
 }
 
+/** The second press of a double click on a dialog's button: the first one closed the dialog, so the second landed on
+ *  whatever was under it (a line of the page became an editable copy). It is taken as meant for the dialog, and dropped. */
+export function dropStrayPress(win: Window = window) {
+  /* (a click made by a key or by the app itself has no count, and is never one) */
+  let on: Element | null = null, at = 0, x = 0, y = 0, stray = false;
+  const stop = (e: Event) => { e.preventDefault(); e.stopImmediatePropagation(); };
+  win.addEventListener('pointerdown', e => {
+    stray = !!on && !on.isConnected && e.timeStamp - at < 500 && Math.hypot(e.clientX - x, e.clientY - y) < 8;
+    if (stray) { stop(e); return; }
+    on = (e.target as Element | null)?.closest?.(LAYERS) ?? null; at = e.timeStamp; x = e.clientX; y = e.clientY;
+  }, true);
+  for (const k of ['mousedown', 'pointerup', 'mouseup', 'click', 'dblclick'] as const) win.addEventListener(k, e => { if (stray && (k === 'pointerup' || (e as MouseEvent).detail)) stop(e); }, true);
+}
+
 /** Starts watching the page body for layers opening and closing. `app` is the window's own root. */
 export function wireLayers(app: HTMLElement) {
+  dropStrayPress();
   document.addEventListener('focusin', e => { const t = e.target as HTMLElement; if (t !== cur) { prev = cur; cur = t; } }, true);
   /* (a focused element of a window that has closed is let go: kept, it would keep that whole window in memory) */
   new MutationObserver(() => { if (cur && !cur.isConnected) cur = null; if (prev && !prev.isConnected) prev = null; sync(app); }).observe(document.body, { childList: true });

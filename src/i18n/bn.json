@@ -1285,7 +1285,7 @@
   "Git repo": "Git রিপো",
   "Give each field a tooltip where the form was made.": "যেখানে ফর্মটি তৈরি হয়েছিল সেখানে প্রতিটি ঘরে একটি টুলটিপ দিন।",
   "Go back": "ফিরে যান",
-  "Go back to the list of tools? {n} open file close here; unsaved changes are kept and offered next time you open PDFBrick Web.|Go back to the list of tools? {n} open files close here; unsaved changes are kept and offered next time you open PDFBrick Web.": {
+  "Go back to the list of tools? {n} open file closes here; unsaved changes are kept and offered next time you open PDFBrick Web.|Go back to the list of tools? {n} open files close here; unsaved changes are kept and offered next time you open PDFBrick Web.": {
     "one": "টুলের তালিকায় ফিরে যাবেন? এখানে খোলা {n}টি ফাইল বন্ধ হবে; সংরক্ষণ না করা পরিবর্তন রাখা হবে এবং পরের বার PDFBrick Web খুললে দেওয়া হবে।",
     "other": "টুলের তালিকায় ফিরে যাবেন? এখানে খোলা {n}টি ফাইল বন্ধ হবে; সংরক্ষণ না করা পরিবর্তন রাখা হবে এবং পরের বার PDFBrick Web খুললে দেওয়া হবে।"
   },
@@ -10145,5 +10145,9 @@
   "{amount} by month ({n} row without a date left out)|{amount} by month ({n} rows without a date left out)": {
     "one": "মাস অনুযায়ী {amount} (তারিখ ছাড়া {n}টি সারি বাদ)",
     "other": "মাস অনুযায়ী {amount} (তারিখ ছাড়া {n}টি সারি বাদ)"
-  }
+  },
+  "Not opened: close the window in front first, then drop the file again.": "খোলা হয়নি: আগে সামনের উইন্ডোটি বন্ধ করুন, তারপর ফাইলটি আবার ছাড়ুন।",
+  "Type the pages to print, such as 1-3, 5.": "যে পৃষ্ঠাগুলি ছাপবেন তা লিখুন, যেমন 1-3, 5।",
+  "This formula could not be read, so it is kept as text: {formula}": "এই সূত্রটি পড়া যায়নি, তাই এটি লেখা হিসেবে রাখা হয়েছে: {formula}",
+  "Fill in: {field}": "পূরণ করুন: {field}"
 }

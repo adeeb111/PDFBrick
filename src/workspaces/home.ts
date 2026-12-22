@@ -753,7 +753,8 @@ function markCurrentSection() {
   nav.querySelectorAll('.mark').forEach(b => b.setAttribute('aria-current', String(Number((b as HTMLElement).dataset.k) === cur)));
 }
 
-/** The PDF's own links, clickable: a page of this file jumps there, a web or mail address asks first. */
+/** The PDF's own links, clickable: a page of this file jumps there, a web or mail address asks first; and its form
+ *  fields. */
 async function linkLayer(pg: HTMLElement, docId: string, revId: number, i: number) {
   const l = await renderer.sync(docId, revId, controller.current(docId).bytes).catch(() => null);
   const p = l?.doc.pages[i];
@@ -763,11 +764,14 @@ async function linkLayer(pg: HTMLElement, docId: string, revId: number, i: numbe
   const k = PT * state.zoom;
   const layer = document.createElement('div');
   layer.className = 'llayer';
-  layer.innerHTML = links.map((a, n) => `<a href="#" class="plink" data-n="${n}" style="left:${a.x * k}px;top:${a.y * k}px;width:${a.w * k}px;height:${a.h * k}px" title="${a.page !== undefined ? t('Go to page {n}', { n: a.page + 1 }) : esc(a.uri ?? '')}" aria-label="${a.page !== undefined ? t('Go to page {n}', { n: a.page + 1 }) : t('Link: {address}', { address: esc(a.uri ?? '') })}"></a>`).join('');
+  /* (a form field: a click opens Fill in a form at it, or nothing said how to fill the blue boxes) */
+  const says = (a: typeof links[number]) => (a.field !== undefined ? t('Fill in: {field}', { field: a.field }) : a.page !== undefined ? t('Go to page {n}', { n: a.page + 1 }) : '');
+  layer.innerHTML = links.map((a, n) => `<a href="#" class="plink" data-n="${n}" style="left:${a.x * k}px;top:${a.y * k}px;width:${a.w * k}px;height:${a.h * k}px" title="${esc(says(a) || (a.uri ?? ''))}" aria-label="${esc(says(a) || t('Link: {address}', { address: a.uri ?? '' }))}"></a>`).join('');
   layer.addEventListener('click', e => {
     const a = (e.target as HTMLElement).closest<HTMLElement>('.plink'); if (!a) return;
     e.preventDefault();
     const link = links[Number(a.dataset.n)];
+    if (link.field !== undefined) { const name = link.field; void import('../tools/edit/fill-form').then(m => m.fillAt(name)); return; }
     if (link.page !== undefined) { scrollToPage(link.page); return; }
     const uri = link.uri ?? '';
     if (!/^(https?:|mailto:)/i.test(uri)) { toast(t('This link opens something other than a web page or email, so PDFBrick does not open it.'), 'bad'); return; }

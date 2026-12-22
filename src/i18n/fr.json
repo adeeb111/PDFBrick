@@ -1319,7 +1319,7 @@
   "Git repo": "Dépôt Git",
   "Give each field a tooltip where the form was made.": "Ajoutez une info-bulle à chaque champ là où le formulaire a été créé.",
   "Go back": "Revenir",
-  "Go back to the list of tools? {n} open file close here; unsaved changes are kept and offered next time you open PDFBrick Web.|Go back to the list of tools? {n} open files close here; unsaved changes are kept and offered next time you open PDFBrick Web.": {
+  "Go back to the list of tools? {n} open file closes here; unsaved changes are kept and offered next time you open PDFBrick Web.|Go back to the list of tools? {n} open files close here; unsaved changes are kept and offered next time you open PDFBrick Web.": {
     "one": "Revenir à la liste des outils ? {n} fichier ouvert sera fermé ici ; les modifications non enregistrées sont conservées et proposées à la prochaine ouverture de PDFBrick Web.",
     "many": "Revenir à la liste des outils ? {n} fichiers ouverts seront fermés ici ; les modifications non enregistrées sont conservées et proposées à la prochaine ouverture de PDFBrick Web.",
     "other": "Revenir à la liste des outils ? {n} fichiers ouverts seront fermés ici ; les modifications non enregistrées sont conservées et proposées à la prochaine ouverture de PDFBrick Web."
@@ -10783,5 +10783,9 @@
     "one": "{amount} par mois ({n} ligne sans date laissée de côté)",
     "many": "{amount} par mois ({n} lignes sans date laissées de côté)",
     "other": "{amount} par mois ({n} lignes sans date laissées de côté)"
-  }
+  },
+  "Not opened: close the window in front first, then drop the file again.": "Non ouvert : fermez d’abord la fenêtre au premier plan, puis déposez à nouveau le fichier.",
+  "Type the pages to print, such as 1-3, 5.": "Saisissez les pages à imprimer, par exemple 1-3, 5.",
+  "This formula could not be read, so it is kept as text: {formula}": "Cette formule n’a pas pu être lue ; elle est conservée comme texte : {formula}",
+  "Fill in: {field}": "Remplir : {field}"
 }

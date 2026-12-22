@@ -3,13 +3,13 @@
 
 import { t } from '../i18n/i18n';
 import { createPdfiumEngine } from '@embedpdf/engines/pdfium-worker-engine';
-import { MatchFlag, PdfAnnotationSubtype, PdfActionType, Task, PdfErrorCode, type PdfErrorReason, type PdfDocumentObject, type SearchResult, type PdfLinkAnnoObject } from '@embedpdf/models';
+import { MatchFlag, PdfAnnotationSubtype, PdfActionType, Task, PdfErrorCode, type PdfErrorReason, type PdfDocumentObject, type SearchResult, PDF_FORM_FIELD_TYPE, type PdfLinkAnnoObject, type PdfWidgetAnnoObject } from '@embedpdf/models';
 import wasmUrl from '@embedpdf/pdfium/pdfium.wasm?url';
 import { closeChars } from './text-chars';
 import { within, TimeLimit } from '../core/time-limit';
 
 /** A link on a page, in page points: a page of this file, or a web or mail address. */
-export interface PageLink { x: number; y: number; w: number; h: number; page?: number; uri?: string }
+export interface PageLink { x: number; y: number; w: number; h: number; page?: number; uri?: string; /** a form field to fill in, by its name */ field?: string }
 
 export type Engine = ReturnType<typeof createPdfiumEngine>;
 
@@ -415,7 +415,10 @@ export class Renderer {
   async links(docId: string, index: number): Promise<PageLink[]> {
     const at = this.ready(docId), l = at instanceof Promise ? await at : at;
     const all = await this.use(l.doc, this.engine.getPageAnnotations(l.doc, this.pageAt(l.doc, index)).toPromise());
-    return (all.filter(a => a.type === PdfAnnotationSubtype.LINK) as PdfLinkAnnoObject[]).flatMap((a): PageLink[] => {
+    /* (a button does something else, and a signature field is signed, not filled in) */
+    const F = PDF_FORM_FIELD_TYPE, fill: number[] = [F.TEXTFIELD, F.CHECKBOX, F.RADIOBUTTON, F.COMBOBOX, F.LISTBOX];
+    const fields = (all.filter(a => a.type === PdfAnnotationSubtype.WIDGET) as PdfWidgetAnnoObject[]).filter(a => fill.includes(a.field?.type)).map((a): PageLink => ({ x: a.rect.origin.x, y: a.rect.origin.y, w: a.rect.size.width, h: a.rect.size.height, field: a.field.name }));
+    return fields.concat((all.filter(a => a.type === PdfAnnotationSubtype.LINK) as PdfLinkAnnoObject[]).flatMap((a): PageLink[] => {
       const t = a.target, r = a.rect;
       const at = { x: r.origin.x, y: r.origin.y, w: r.size.width, h: r.size.height };
       if (!t) return [];
@@ -423,7 +426,7 @@ export class Renderer {
       if (t.action.type === PdfActionType.Goto) return [{ ...at, page: t.action.destination.pageIndex }];
       if (t.action.type === PdfActionType.URI) return [{ ...at, uri: t.action.uri }];
       return [];
-    });
+    }));
   }
 
   /** Takes one picture out of the cache. Its address is let go a little later, not at once: a page that was just
