@@ -5,6 +5,7 @@
 // together, and a run PDFBrick stopped part way is finished or taken back later, never run twice.
 // Each watch is looked at on its own, so a slow network folder or a long run does not hold up the others. What goes
 // wrong is kept for the watch's row in Studio, and tried again after a pause that grows.
+import { pathKey, plainPath } from '../core/paths';
 import { sessionPasswords, type Workflow } from './steps';
 import type { Entry } from '../bricks/safe';
 import { during } from './active';
@@ -24,9 +25,9 @@ const invoke = async <T>(cmd: string, args?: Record<string, unknown>) => (await 
 export const pickFolder = () => invoke<string | null>('pick_watch_folder');
 
 /** A path to compare: without Windows' \\?\ in front (its folder window gives that), slashes and case aside. */
-export const norm = (p: string) => p.replace(/^[\\/]{2}\?[\\/](UNC[\\/])?/i, (_m, unc: string) => (unc ? '//' : '')).replace(/[\\/]+$/, '').replace(/\\/g, '/').toLowerCase();
+export const norm = (p: string) => pathKey(p.replace(/[\\/]+$/, ''));
 /** A folder as it is shown. */
-export const shown = (p: string) => p.replace(/^\\\\\?\\(UNC\\)?/i, (_m, unc: string) => (unc ? '\\\\' : ''));
+export const shown = plainPath;
 const inside = (child: string, parent: string) => norm(child).startsWith(`${norm(parent)}/`);
 const overlap = (a: string, b: string) => norm(a) === norm(b) || inside(a, b) || inside(b, a);
 

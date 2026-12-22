@@ -1,9 +1,10 @@
 // @vitest-environment happy-dom
 // History of a file in Your files: a kept copy opened from it (library/history.ts).
 import { describe, it, expect, vi } from 'vitest';
-const H = vi.hoisted(() => ({ opened: [] as string[], copies: [] as { id: string; path: string; at: number; size: number }[] }));
+const H = vi.hoisted(() => ({ opened: [] as string[], back: [] as string[], copies: [] as { id: string; path: string; at: number; size: number }[] }));
 vi.mock('../src/search/folders', () => ({ filesWords: async () => new Map() }));
-vi.mock('../src/app/actions', () => ({ openFiles: async (l: { name: string }[]) => { H.opened.push(...l.map(f => f.name)); } }));
+vi.mock('../src/app/actions', () => ({ openFiles: async (l: { name: string }[]) => { H.opened.push(...l.map(f => f.name)); }, wasPutBack: async (p: string) => { H.back.push(p); } }));
+vi.mock('../src/app/form', () => ({ ask: async () => true }));
 vi.mock('@tauri-apps/api/core', () => ({ invoke: async (cmd: string) => (cmd === 'kept_list' ? H.copies : new ArrayBuffer(4)) }));
 import { showHistory, keptName } from '../src/library/history';
 import { nameProblem } from '../src/library/shelf';
@@ -31,5 +32,15 @@ describe('a kept copy opened from History', () => {
     open().click(); document.querySelector<HTMLElement>('[data-lg="x"]')!.click();
     await new Promise(r => setTimeout(r, 30));
     expect(H.opened).toHaveLength(1);
+  });
+  it('tells two kept in one minute apart by their seconds, and says to an open tab what was put back', async () => {
+    H.copies = [at + 30_000, at + 5000, at - 600_000].map((a, i) => ({ id: `1-${i}.pdf`, path: 'C:\\d\\a.pdf', at: a, size: 4 }));
+    const f = filed('a.pdf');
+    await showHistory(f, [f], () => undefined);
+    const rows = [...document.querySelectorAll('.lg:last-child [data-lg="kopen"]')].map(b => b.closest('li')!.querySelector('.lg-when')!.textContent!);
+    expect(new Set(rows).size).toBe(3);
+    expect(rows[0]).toMatch(/:30/); expect(rows[1]).toMatch(/:05/); expect(rows[2]).not.toMatch(/:\d\d:/);
+    document.querySelector<HTMLElement>('[data-lg="kback"]')!.click();
+    await vi.waitFor(() => expect(H.back).toEqual(['C:\\d\\a.pdf']));
   });
 });

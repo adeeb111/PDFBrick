@@ -10116,5 +10116,8 @@
   "Page {pages} shows something that could not be read as text (a scan, say): look for the words there yourself.|Pages {pages} show something that could not be read as text (scans, say): look for the words there yourself.": {
     "one": "পৃষ্ঠা {pages}-এ এমন কিছু আছে যা টেক্সট হিসেবে পড়া যায়নি (যেমন স্ক্যান): সেখানে শব্দগুলো নিজে খুঁজে দেখুন।",
     "other": "পৃষ্ঠা {pages}-এ এমন কিছু আছে যা টেক্সট হিসেবে পড়া যায়নি (যেমন স্ক্যান): সেখানে শব্দগুলো নিজে খুঁজে দেখুন।"
-  }
+  },
+  "{name} was put back to an earlier version": "{name} আগের একটি সংস্করণে ফেরানো হয়েছে",
+  "Overwrite the version put back": "ফেরানো সংস্করণের ওপরে লিখুন",
+  "You put back an earlier version from History while this file was open here. Saving now would replace it with yours.": "এই ফাইলটি এখানে খোলা থাকা অবস্থায় আপনি ইতিহাস থেকে আগের একটি সংস্করণ ফিরিয়েছেন। এখন সেভ করলে সেটির জায়গায় আপনারটি বসবে।"
 }

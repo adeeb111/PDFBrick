@@ -1,6 +1,7 @@
 /* Your files' History window: a document's versions in date order, what changed at each step (the numbers that moved
    first), and the other documents from the same sender as a timeline. Links between versions can be made or broken by
    hand. Built on library/lineage.ts; the words come from the index, nothing is read again. */
+import { plainPath } from '../core/paths';
 import { esc, toast } from '../app/dom';
 import { t, tn, locale } from '../i18n/i18n';
 import { lineageOf, changes, markVersion, whenOf, partyMatch, type LDoc, type Change } from './lineage';
@@ -63,7 +64,9 @@ export async function showHistory(me: Filed, all: Filed[], open: (path: string) 
   const keptOf = async (): Promise<Kept[]> => { if (!('__TAURI_INTERNALS__' in window)) return []; try { const { invoke } = await import('@tauri-apps/api/core'); return await invoke<Kept[]>('kept_list', { path: me.e.path }); } catch { return []; } };
   let kept = await keptOf();
   const kb = (b: number) => (b > 1e6 ? `${(b / 1e6).toFixed(1)} MB` : `${Math.max(1, Math.round(b / 1e3))} KB`);
-  const when = (ms: number) => new Date(ms).toLocaleString(locale(), { dateStyle: 'medium', timeStyle: 'short' });
+  /* (two kept in one minute are told apart by their seconds) */
+  const at = (ms: number, timeStyle: 'short' | 'medium') => new Date(ms).toLocaleString(locale(), { dateStyle: 'medium', timeStyle });
+  const when = (ms: number) => at(ms, kept.filter(k => at(k.at, 'short') === at(ms, 'short')).length > 1 ? 'medium' : 'short');
 
   const draw = () => {
     const { versions, family } = lineageOf(meDoc, docs);
@@ -71,7 +74,7 @@ export async function showHistory(me: Filed, all: Filed[], open: (path: string) 
     const steps = versions.slice(1).map((v, i) => ({ was: versions[i], now: v, c: changes(versions[i].text, v.text) })).reverse();
     /* the numbers that moved, money first, a document's own dates left out (they move in every version) */
     const moved = steps.flatMap(s => s.c.flatMap(c => c.nums ?? []).filter(([a]) => !/^\d{4}-\d{1,2}-\d{1,2}$|^\d{1,2}[/.]\d{1,2}[/.]\d{2,4}$/.test(a)).map(n => ({ n, s }))).sort((a, b) => Number(/[$€£¥₹%]/.test(b.n[0])) - Number(/[$€£¥₹%]/.test(a.n[0])));
-    const vRow = (v: HDoc) => `<li class="lg-v${v === meDoc ? ' me' : ''}"><span class="lg-dot" aria-hidden="true"></span><span class="lg-when">${esc(dateOf(v))}</span><span class="lg-name" title="${esc(v.path)}">${esc(v.name)}</span>
+    const vRow = (v: HDoc) => `<li class="lg-v${v === meDoc ? ' me' : ''}"><span class="lg-dot" aria-hidden="true"></span><span class="lg-when">${esc(dateOf(v))}</span><span class="lg-name" title="${esc(plainPath(v.path))}">${esc(v.name)}</span>
         <button class="lnk" data-lg="open" data-p="${esc(v.path)}">${esc(t('Open'))}</button>${v === meDoc ? '' : `<button class="iconbtn" data-lg="no" data-p="${esc(v.path)}" aria-label="${esc(t('{name} is not a version of this', { name: v.name }))}" title="${esc(t('Not a version'))}">${svg('<path d="M6 6l12 12M18 6 6 18"/>')}</button>`}</li>`;
     const says = (d: HDoc) => d.text.split('\n').map(l => l.trim()).find(l => /\d/.test(l) && l.length > 8 && l.length < 200) ?? '';
     box.innerHTML = `<header class="lg-head"><h2>${esc(t('History'))}</h2><span class="hint">${esc(me.e.name)}</span><span class="spacer"></span><button class="iconbtn press" data-lg="x" aria-label="${esc(t('Close'))}">${svg('<path d="M6 6l12 12M18 6 6 18"/>')}</button></header>
@@ -84,7 +87,7 @@ export async function showHistory(me: Filed, all: Filed[], open: (path: string) 
             <ul class="lg-changes">${s.c.map(changeHtml).join('')}</ul></details>`).join('')}
         </section>
         ${family.length ? `<section aria-label="${esc(t('Also from this sender'))}"><h3>${svg('<circle cx="12" cy="8" r="3.5"/><path d="M5 20a7 7 0 0 1 14 0"/>')} ${esc(t('Also from {who}', { who: [me.s.facts.party ?? '', ...family.map(d => d.party ?? '')].filter(Boolean).sort((a, b) => a.length - b.length)[0] ?? '' }))}</h3>
-          <ol class="lg-family">${family.map(d => `<li><span class="lg-when">${esc(dateOf(d))}</span><span class="lg-name" title="${esc(d.path)}">${esc(d.name)}<small>${esc(says(d))}</small></span>
+          <ol class="lg-family">${family.map(d => `<li><span class="lg-when">${esc(dateOf(d))}</span><span class="lg-name" title="${esc(plainPath(d.path))}">${esc(d.name)}<small>${esc(says(d))}</small></span>
             <button class="lnk" data-lg="open" data-p="${esc(d.path)}">${esc(t('Open'))}</button><button class="lnk" data-lg="yes" data-p="${esc(d.path)}" title="${esc(t('Show it as a version of this document'))}">${esc(t('Is a version'))}</button></li>`).join('')}</ol></section>` : ''}
         ${kept.length ? `<section aria-label="${esc(t('Kept copies'))}"><h3>${svg('<path d="M4 7h16v13H4z"/><path d="M8 7V4h8v3M9 12h6"/>')} ${esc(tn(kept.length, '{n} kept copy', '{n} kept copies'))}</h3>
           <p class="hint">${esc(t('Before PDFBrick saves over this file, it keeps the version that was there. Put one back, or open it to look.'))} <button class="lnk" data-lg="kgone">${esc(t('Remove them'))}</button></p>
@@ -122,7 +125,7 @@ export async function showHistory(me: Filed, all: Filed[], open: (path: string) 
       }
       const { ask } = await import('../app/form');
       if (!await ask(t('Put back the version of {name} kept on {date}? The version there now is kept too, so this can be taken back.', { name: me.e.name, date: when(k.at) }), t('Put back'))) return;
-      try { await invoke<string>('kept_restore', { id: k.id }); toast(t('{name} is back as it was on {date}.', { name: me.e.name, date: when(k.at) }), 'ok'); kept = await keptOf(); draw(); }
+      try { await invoke<string>('kept_restore', { id: k.id }); await (await import('../app/actions')).wasPutBack(me.e.path); toast(t('{name} is back as it was on {date}.', { name: me.e.name, date: when(k.at) }), 'ok'); kept = await keptOf(); draw(); }
       catch (err) { toast(String((err as Error)?.message ?? err), 'bad'); }
       return;
     }

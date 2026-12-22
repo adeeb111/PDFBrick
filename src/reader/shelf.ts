@@ -1,3 +1,4 @@
+import { plainPath } from '../core/paths';
 import { ask, askText } from '../app/form';
 // The library shelf: books read in PDFBrick with their covers and how far each got, a short "continue reading" row on
 // the start screen, and the whole library in a window (search, collections, favourites). Opening a book finds the
@@ -23,7 +24,7 @@ export async function openBook(b: Book) {
     const { readPaths } = await import('../app/native');
     const files = await readPaths([b.path]).catch(() => []);
     if (files.length) { await A.openFiles(files); return; }
-    toast(t('{name} is no longer at {path}. Choose it again.', { name: b.name, path: b.path }), 'bad');
+    toast(t('{name} is no longer at {path}. Choose it again.', { name: b.name, path: plainPath(b.path) }), 'bad');
   }
   await A.openFiles();
 }

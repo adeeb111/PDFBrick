@@ -1,3 +1,4 @@
+import { plainPath } from '../core/paths';
 import { state, controller, renderer, refresh, saveUi, shownName, shownNames, decks, writes } from './state';
 import { originOf, forgetOrigin } from '../office/origin';
 import { routeOf } from '../formats/registry';
@@ -278,7 +279,7 @@ export async function closeDoc(id: string, force = false) {
   // read the closed document and threw "That document is no longer open" on the page
   if (state.activeDoc === id) { state.activeDoc = controller.list().at(-1)?.id ?? null; state.currentPage = 0; state.selection = []; }
   drawings.close(id);
-  savedAt.delete(id); shownNames.delete(id); decks.delete(id); fileKeys.delete(id); stamps.delete(id); recoveredFrom.delete(id); locked.delete(id); wasEncrypted.delete(id); writes.delete(id); openedPdf.delete(id);
+  savedAt.delete(id); putBack.delete(id); shownNames.delete(id); decks.delete(id); fileKeys.delete(id); stamps.delete(id); recoveredFrom.delete(id); locked.delete(id); wasEncrypted.delete(id); writes.delete(id); openedPdf.delete(id);
   forgetOrigin(id);
   void import('./aloud').then(m => m.closed(id));
   await renderer.close(id);
@@ -333,12 +334,17 @@ export const pathOf = (id: string) => savedAt.get(id);
 
 class SaveCancelled extends Error {}
 /** After a write: the tab now knows its file as written (an app without stamps keeps the path's own check). */
-function keepStamp(id: string, stamp: string | undefined) { if (stamp) stamps.set(id, stamp); else stamps.delete(id); }
+function keepStamp(id: string, stamp: string | undefined) { putBack.delete(id); if (stamp) stamps.set(id, stamp); else stamps.delete(id); }
 
 /** Browser preview writer: validates, then hands the file to the browser's download. */
 const downloadWriter: AtomicWriter = {
   async writeAtomic(name, bytes, check) { await check(bytes); download(name, bytes); },
 };
+
+/** Tabs whose file was put back to an earlier version from History while it was open here: Save says so, not that another
+ *  program changed it. */
+const putBack = new Set<string>();
+export async function wasPutBack(path: string) { const id = openAt(await keyOf(path)); if (id) putBack.add(id); }
 
 /** Whether saving this tab over its file takes words out of it (Redact, not undone). */
 const takesOut = (docId: string, path: string) => import('../secure/redact-hold').then(h => h.takesOut(docId, path));
@@ -357,13 +363,15 @@ function desktopWriter(docId: string, as: boolean, wrote: { path?: string }, pla
         catch (e) {
           if (missingFile(e)) {
             // moved, renamed or deleted since it was opened: nothing is written there, the person picks a place
-            if (!await ask(t('{name} is no longer at {path}. It may have been moved, renamed or deleted.\n\nSave it somewhere else?', { name: baseName(path), path }), t('Save as'))) throw new SaveCancelled();
+            if (!await ask(t('{name} is no longer at {path}. It may have been moved, renamed or deleted.\n\nSave it somewhere else?', { name: baseName(path), path: plainPath(path) }), t('Save as'))) throw new SaveCancelled();
           } else {
             if (!changedElsewhere(e)) throw e;
-            // another program saved over it since it was opened here: never overwrite that without asking
-            const v = await askForm(t('{name} was changed outside PDFBrick', { name: baseName(path) }), [
-              { k: 'select', id: 'how', label: t('What to do'), value: 'copy', options: [['copy', t('Save my version as a new file (recommended)')], ['over', t('Overwrite: the other changes are lost')]] },
-            ], t('Save'), t('Another program saved this file after you opened it here. Saving now would replace those changes with yours.'));
+            // another program saved over it since it was opened here (or an earlier version was put back): never overwrite
+            // that without asking
+            const back = putBack.has(docId);
+            const v = await askForm(back ? t('{name} was put back to an earlier version', { name: baseName(path) }) : t('{name} was changed outside PDFBrick', { name: baseName(path) }), [
+              { k: 'select', id: 'how', label: t('What to do'), value: 'copy', options: [['copy', t('Save my version as a new file (recommended)')], ['over', back ? t('Overwrite the version put back') : t('Overwrite: the other changes are lost')]] },
+            ], t('Save'), back ? t('You put back an earlier version from History while this file was open here. Saving now would replace it with yours.') : t('Another program saved this file after you opened it here. Saving now would replace those changes with yours.'));
             if (!v) throw new SaveCancelled();
             if (v.how === 'over') { const st = await saveToPath(path, copy, true, undefined, undefined, await takesOut(docId, path)); if (controller.list().some(d => d.id === docId)) keepStamp(docId, st); wrote.path = path; return; }
             /* a new file: the suggested name is not the one the other program saved, so one Enter never replaces it */
@@ -396,7 +404,7 @@ function desktopWriter(docId: string, as: boolean, wrote: { path?: string }, pla
 /** A save failure in plain words: no system error codes, a full stop, and "The original file is unchanged." only when
  *  there was an original file it was being saved over (a failed save never touches it). */
 function saveFailed(e: unknown, original: boolean) {
-  let m = String((e as Error)?.message ?? e).replace(/\s*\(os error \d+\)/gi, '').trim();
+  let m = plainPath(String((e as Error)?.message ?? e)).replace(/\s*\(os error \d+\)/gi, '').trim();
   const noRight = /^The folder could not be written to\b.*(access is denied|permission denied)/i.test(m);
   if (noRight) m = t("You can't save in this folder (no permission). Use Save as to put it somewhere else.");
   else { m = t(m); if (!/[.?!。।][\u200e\u200f\u2066-\u2069]*$/.test(m)) m += '.'; }
@@ -488,7 +496,7 @@ export async function savePdf(id: string, as: boolean, place?: Place): Promise<b
     if (wrote.path) shownNames.delete(id);
     /* a Word or PowerPoint file saved as a PDF in Save as: the tab is now that PDF, and Ctrl+S saves into it */
     if (wrote.path && originOf(id) && (place || !(await (await import('../office/saveas')).canSaveBack(id)))) forgetOrigin(id);
-    toast(wrote.path ? t('Saved to {path}.', { path: wrote.path }) : t('Saved.'));
+    toast(wrote.path ? t('Saved to {path}.', { path: plainPath(wrote.path) }) : t('Saved.'));
     refresh('chrome', 'status');
     return true;
   } catch (e) {
@@ -512,7 +520,7 @@ async function saveShown(id: string, hid: number[], place?: Place): Promise<bool
     h.copiedTo(held && await keyOf(held) === await keyOf(path) ? held : path);
     const over = openAt(await keyOf(path));
     if (over) { savedAt.delete(over); fileKeys.delete(over); stamps.delete(over); controller.get(over).savedRevisionId = null; copySoon(over); refresh('chrome', 'status'); }
-    toast(`${t('Saved to {path}.', { path })} ${note}`);
+    toast(`${t('Saved to {path}.', { path: plainPath(path) })} ${note}`);
     return true;
   } catch (e) { if (place) void forgetPlace(place); toast(saveFailed(e, false), 'bad'); return false; }
 }
@@ -612,7 +620,7 @@ export function context(toolId?: string): ToolContext & { finish(): Promise<void
     /* said once: a failure says where the file went, without Open, and nothing is said again after the tool */
     const f = kind === 'bad' ? null : made;
     made = null;
-    const where = at ? t('Saved to {path}.', { path: at }) : !message && saved ? t('Saved to your downloads.') : '';
+    const where = at ? t('Saved to {path}.', { path: plainPath(at) }) : !message && saved ? t('Saved to your downloads.') : '';
     const text = [where, message].filter(Boolean).join(' ');
     /* opened from where it was saved, so Ctrl+S saves back into that file */
     if (text) toast(text, kind, f ? { label: t('Open'), run: () => void openFiles([f.path ? { name: f.name, bytes: f.bytes, path: f.path } : f]) } : undefined);

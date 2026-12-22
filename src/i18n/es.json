@@ -10752,5 +10752,8 @@
     "one": "La página {pages} muestra algo que no se pudo leer como texto (un escaneo, por ejemplo): busca ahí las palabras tú mismo.",
     "many": "Las páginas {pages} muestran algo que no se pudo leer como texto (escaneos, por ejemplo): busca ahí las palabras tú mismo.",
     "other": "Las páginas {pages} muestran algo que no se pudo leer como texto (escaneos, por ejemplo): busca ahí las palabras tú mismo."
-  }
+  },
+  "{name} was put back to an earlier version": "{name} se restauró a una versión anterior",
+  "Overwrite the version put back": "Sobrescribir la versión restaurada",
+  "You put back an earlier version from History while this file was open here. Saving now would replace it with yours.": "Restauraste una versión anterior desde el Historial mientras este archivo estaba abierto aquí. Guardar ahora la reemplazaría por la tuya."
 }

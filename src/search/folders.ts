@@ -1,5 +1,6 @@
 // Search across folders: an index on this PC of the folders you add (PDF, Word, PowerPoint,
 // Excel and text files), searched by words or a pattern, opening the file at the right page.
+import { pathKey, plainPath } from '../core/paths';
 import { esc, toast } from '../app/dom';
 import { isTauri, readPaths } from '../app/native';
 import { state, refresh, controller } from '../app/state';
@@ -40,9 +41,39 @@ async function drop(path: string) { await store.remove([path]); }
    before then is not kept, even once the file is free again (GPT check 2026-12-14: a read that began before a
    redaction put the redacted words back after Save). */
 const forgot = new Map<string, number>();
-const pathKey = (p: string) => p.replace(/\\/g, '/').toLowerCase();
 const forgetReads = (p: string) => { const k = pathKey(p); forgot.set(k, (forgot.get(k) ?? 0) + 1); };
 const readNo = (p: string) => forgot.get(pathKey(p)) ?? 0;
+
+/** A file's path as the index writes it (MindBot knows the files by it), also once the file was forgotten here. */
+const spelt = new Map<string, string>();
+export async function asIndexed(path: string): Promise<string> {
+  const k = pathKey(path);
+  return spelt.get(k) ?? [...(await store.listed()).keys()].find(p => pathKey(p) === k) ?? path;
+}
+/** Reads one file again now, as it is on the disk (its version without the words taken out was saved, or it was closed
+ *  without that): the file is back in Your files and the search at once. What a reading begun before this got is not
+ *  kept. A file not in the folders is left; one that cannot be read now is listed by its name until the next look. */
+export async function readAgain(path: string): Promise<void> {
+  forgetReads(path);
+  const gen = store.generation(), no = readNo(path);
+  const at = await invoke<{ folder: string; file: Found } | null>('look_search_file', { path }).catch(() => null);
+  if (!at) return;
+  const { folder, file: f } = at, still = () => store.generation() === gen && !isHeld(f.path) && !removedFolders.has(folder) && readNo(f.path) === no;
+  const base = { path: f.path, name: baseName(f.path), folder, modified: f.modified, size: f.size };
+  const put = async (e: Entry) => { await store.save(e, await sumsOf(e), still); };
+  await summariesReady();
+  /* (a reader of its own: the folders' reader is ended whenever a reading of them ends) */
+  const own = new Renderer();
+  try {
+    if (f.cloud || NAMED_ONLY.test(f.path)) { await put({ ...base, units: [], ...(f.cloud ? { cloud: true } : {}) }); return; }
+    const pdf = /\.pdf$/i.test(f.path), buf = new Uint8Array(await invoke<ArrayBuffer>('read_search_file', { path: f.path }));
+    const marks = pdf ? pdfMarks(buf) : undefined, until = Date.now() + FILE_LIMIT;
+    const units = pdf ? await pdfUnits(f.path, buf, () => !still() || Date.now() > until, () => {}, own) : await unitsOf(f.path, buf, FILE_LIMIT), pages = (units as { pages?: number }).pages;
+    await put({ ...base, units: [...units], ...(pages ? { pages } : {}) });
+    if (marks !== undefined && still()) await store.setSums('marks', [[f.path, { v: MARKS_V, x: marks }]]);
+  } catch { await put({ ...base, units: [], unread: true }); }
+  finally { own.dispose(); indexChanged(); }
+}
 
 /** Forgets one file's words (after it is redacted): they are read again from the file as it is when the folders are
  *  next checked. Throws when they could not be deleted (the database could not be opened or written), so that is said. */
@@ -51,6 +82,7 @@ export async function forgetIndexedFile(path: string) {
   forgetReads(path);
   const gone = [...(await store.listed()).values()].filter(e => pathKey(e.path) === pathKey(path)).map(e => e.path);
   if (!gone.length) return;
+  spelt.set(pathKey(path), gone[0]);
   /* (its words leave the word list now too: store.purge) */
   await store.purge(gone);
   indexChanged();
@@ -646,7 +678,7 @@ export async function openFolderSearch() {
 
   const folders = async () => {
     const list = await invoke<string[]>('search_folders'), when = Number(localStorage.getItem(META) || 0);
-    p.querySelector('.fs-folders')!.innerHTML = `${list.map(f => `<span class="fs-chip" title="${esc(f)}">${esc(baseName(f))}<button class="iconbtn" data-rm="${esc(f)}" aria-label="${esc(t('Stop searching {name}', { name: baseName(f) }))}">×</button></span>`).join('')}
+    p.querySelector('.fs-folders')!.innerHTML = `${list.map(f => `<span class="fs-chip" title="${esc(plainPath(f))}">${esc(baseName(f))}<button class="iconbtn" data-rm="${esc(f)}" aria-label="${esc(t('Stop searching {name}', { name: baseName(f) }))}">×</button></span>`).join('')}
       <button class="secondary press" data-add>${esc(t('Add folder'))}</button>${list.length ? `<button class="secondary press" data-up>${esc(t('Update index'))}</button><button class="secondary press" data-all title="${esc(t('Reads every file again, even ones that look unchanged'))}">${esc(t('Read all again'))}</button>` : ''}`;
     if (!list.length) status(t('Add a folder to search the files in it. Its text is kept on this PC only.'));
     else if (!busy) status(when ? t('Indexed {when}.', { when: new Date(when).toLocaleString(locale()) }) : t('Not indexed yet.'));
@@ -682,7 +714,7 @@ export async function openFolderSearch() {
           ? tn(more, '{files} files; {n} more place in them not shown (open a file to see all); stopped at 400 places, so some files are not listed: search for something narrower', '{files} files; {n} more places in them not shown (open a file to see all); stopped at 400 places, so some files are not listed: search for something narrower', vars)
           : files === 1 ? tn(more, '1 file; {n} more place in them not shown (open a file to see all)', '1 file; {n} more places in them not shown (open a file to see all)')
           : tn(more, '{files} files; {n} more place in them not shown (open a file to see all)', '{files} files; {n} more places in them not shown (open a file to see all)', vars));
-      box.innerHTML = res.map(({ e, hits }) => `<div class="fs-file" role="listitem"><b title="${esc(e.path)}">${esc(e.name)}</b>${hits.map(h => `<button class="fs-hit" data-path="${esc(e.path)}" data-page="${h.u.page ?? ''}"><span class="fs-where">${esc(whereLabel(h.u.where))}</span><span>${snippet(h.u.text, h.at, h.len)}</span></button>`).join('')}</div>`).join('');
+      box.innerHTML = res.map(({ e, hits }) => `<div class="fs-file" role="listitem"><b title="${esc(plainPath(e.path))}">${esc(e.name)}</b>${hits.map(h => `<button class="fs-hit" data-path="${esc(e.path)}" data-page="${h.u.page ?? ''}"><span class="fs-where">${esc(whereLabel(h.u.where))}</span><span>${snippet(h.u.text, h.at, h.len)}</span></button>`).join('')}</div>`).join('');
     } catch (err) { status((err as Error).message); }
   };
   let timer = 0;

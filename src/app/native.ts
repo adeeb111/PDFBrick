@@ -1,6 +1,7 @@
 // The desktop app's file plumbing: the native open dialog (it gives paths, so Recent can reopen
 // files), files handed over by Explorer's right-click menu, and the Recent list. In the browser
 // preview none of this exists and the app falls back to the browser's file picker.
+import { pathKey, plainPath } from '../core/paths';
 import { toast } from './dom';
 import { t } from '../i18n/i18n';
 
@@ -180,7 +181,7 @@ export function recentFiles(): RecentFile[] {
   } catch { return []; }
 }
 /** Windows paths are one file whatever the case of their letters and the way of their slashes. */
-const samePath = (p: string) => p.replace(/\//g, '\\').toLowerCase();
+const samePath = pathKey;
 function storeRecent(list: RecentFile[]) { try { localStorage.setItem(RKEY, JSON.stringify(list.slice(0, 8))); } catch { /* not fatal */ } }
 export function rememberRecent(files: Picked[]) {
   const withPath = files.filter(f => f.path);
@@ -259,5 +260,5 @@ export const DESKTOP_SAYS = () => [
 
 /** A desktop error in plain words, in the chosen language when it is one of the listed sentences. */
 export function fromDesktop(e: unknown): string {
-  return t(String((e as Error)?.message ?? e).replace(/\s*\(os error \d+\)/gi, '').trim());
+  return t(plainPath(String((e as Error)?.message ?? e)).replace(/\s*\(os error \d+\)/gi, '').trim());
 }

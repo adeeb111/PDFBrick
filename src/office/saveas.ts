@@ -1,5 +1,6 @@
 // Save as: PDF, Word, PowerPoint or Excel from whatever is open. Documents and presentations
 // made in PDFBrick export natively (fully editable); other PDFs go through Rebuild.
+import { plainPath } from '../core/paths';
 import { state, controller, renderer, refresh } from '../app/state';
 import { toast } from '../app/dom';
 import { keepFile, type Place } from '../app/native';
@@ -13,7 +14,7 @@ import { t, tn } from '../i18n/i18n';
  *  the person cancelled the Save as. */
 function said(where: string | null, browser: string, extra: string[] = []): boolean {
   if (!where) return false;
-  toast([where === 'download' ? browser : t('Saved to {path}.', { path: where }), ...extra].join(' '), extra.length ? 'bad' : undefined);
+  toast([where === 'download' ? browser : t('Saved to {path}.', { path: plainPath(where) }), ...extra].join(' '), extra.length ? 'bad' : undefined);
   return true;
 }
 
@@ -228,7 +229,7 @@ export async function saveOfficeAt(id: string, place: Place): Promise<boolean> {
   if (controller.current(id).id === rev.id) controller.get(id).savedRevisionId = rev.id;
   await A.savedElsewhere(id);
   rememberRecent([{ name: shown, bytes: new Uint8Array(), path }]);
-  toast([t('Saved to {path}.', { path }), ...notes].join(' '), notes.length ? 'bad' : undefined);
+  toast([t('Saved to {path}.', { path: plainPath(path) }), ...notes].join(' '), notes.length ? 'bad' : undefined);
   return true;
 }
 

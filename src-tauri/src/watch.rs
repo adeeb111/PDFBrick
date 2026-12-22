@@ -84,7 +84,7 @@ pub(crate) fn entries(dir: &Path, ask_busy: bool) -> Result<Vec<Entry>, String> 
         let e = e.map_err(|e| e.to_string())?;
         let name = e.file_name().to_string_lossy().to_string();
         match e.metadata() { /* does not follow links */
-            Ok(m) if is_link(&m) || !m.is_file() => {}
+            Ok(m) if is_link(&m) || !m.is_file() || crate::index::hidden(&m) => {}
             Ok(m) => {
                 let modified = m.modified().ok().and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok()).map(|d| d.as_millis() as u64).unwrap_or(0);
                 out.push(Entry { busy: ask_busy && busy(&e.path()), name, size: m.len(), modified });

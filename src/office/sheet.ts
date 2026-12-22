@@ -1,3 +1,4 @@
+import { plainPath } from '../core/paths';
 import { ask, askText, askForm, askUnsaved } from '../app/form';
 // Spreadsheet: a grid with formulas, formatting and several sheets. Opens and saves .xlsx and
 // CSV, and saves as PDF. Only the visible rows are drawn, so big sheets stay fast.
@@ -2007,7 +2008,7 @@ export function openSheet(file?: { name: string; bytes: Uint8Array }, wb?: Workb
       return saveMenu();
     }
     savedBytes = null; markSaved();
-    toast(t('Saved to {path}.', { path: at.path }));
+    toast(t('Saved to {path}.', { path: plainPath(at.path) }));
     return true;
   }
 
@@ -2097,7 +2098,7 @@ export function openSheet(file?: { name: string; bytes: Uint8Array }, wb?: Workb
     if (k === 'open' || !where) return false;
     if (savedKind === 'xlsx') inFile = true;
     savedBytes = null; markSaved();
-    toast(where === 'download' ? t('Saved to your downloads.') : t('Saved to {path}.', { path: where }));
+    toast(where === 'download' ? t('Saved to your downloads.') : t('Saved to {path}.', { path: plainPath(where) }));
     return savedKind === 'xlsx';
   }
   draw(); grid.focus();

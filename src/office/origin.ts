@@ -3,6 +3,7 @@
 // PC without Office: open the file, change it, save, and it is still the same .docx. Kept light (the app's start
 // imports it): the dialog and the loss notes load only when a save needs them.
 
+import { plainPath } from '../core/paths';
 import { toast } from '../app/dom';
 import { t } from '../i18n/i18n';
 
@@ -182,7 +183,7 @@ export async function writeBack(o: Origin, bytes: Uint8Array): Promise<boolean> 
   try {
     o.saving = true;
     try { o.stamp = await n.saveToPath(o.path, bytes, false, o.stamp) ?? o.stamp; } finally { o.saving = false; }
-    toast(t('Saved to {path}.', { path: o.path }));
+    toast(t('Saved to {path}.', { path: plainPath(o.path) }));
     return true;
   } catch (e) {
     // both kept: someone's save is left as it is, this work goes beside it under the person's name, and Save goes on
@@ -238,7 +239,7 @@ export async function saveOffice(o: Origin, bytes: Uint8Array, lost: string[] | 
     if (!chosen) return false;
     /* from now on Ctrl+S saves into the copy: it was written by PDFBrick, so nothing more is lost by saving over it */
     moveOrigin(o, { path: chosen, stamp: got.stamp, shown: chosen.split(/[\\/]/).pop() ?? o.shown, over: true });
-    toast(t('Saved to {path}.', { path: chosen }));
+    toast(t('Saved to {path}.', { path: plainPath(chosen) }));
     return true;
   } catch (e) { toast(t('Not saved: {reason}', { reason: String((e as Error)?.message ?? e) }), 'bad'); return false; }
 }

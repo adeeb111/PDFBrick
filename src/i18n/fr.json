@@ -10752,5 +10752,8 @@
     "one": "La page {pages} montre quelque chose qui n'a pas pu être lu comme du texte (un scan, par exemple) : cherchez-y les mots vous-même.",
     "many": "Les pages {pages} montrent quelque chose qui n'a pas pu être lu comme du texte (des scans, par exemple) : cherchez-y les mots vous-même.",
     "other": "Les pages {pages} montrent quelque chose qui n'a pas pu être lu comme du texte (des scans, par exemple) : cherchez-y les mots vous-même."
-  }
+  },
+  "{name} was put back to an earlier version": "{name} a été remis à une version antérieure",
+  "Overwrite the version put back": "Écraser la version remise",
+  "You put back an earlier version from History while this file was open here. Saving now would replace it with yours.": "Vous avez remis une version antérieure depuis l'historique alors que ce fichier était ouvert ici. Enregistrer maintenant la remplacerait par la vôtre."
 }

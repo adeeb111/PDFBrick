@@ -9460,5 +9460,8 @@
   "The words you looked for": "你查找的词",
   "Page {pages} shows something that could not be read as text (a scan, say): look for the words there yourself.|Pages {pages} show something that could not be read as text (scans, say): look for the words there yourself.": {
     "other": "第 {pages} 页上有无法作为文字读取的内容（例如扫描件）：请自行在其中查找这些词。"
-  }
+  },
+  "{name} was put back to an earlier version": "{name} 已恢复到较早的版本",
+  "Overwrite the version put back": "覆盖已恢复的版本",
+  "You put back an earlier version from History while this file was open here. Saving now would replace it with yours.": "此文件在这里打开时，您从历史记录中恢复了较早的版本。现在保存会用您的版本替换它。"
 }
