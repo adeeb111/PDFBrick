@@ -31,6 +31,9 @@ const DRAW_LIMIT_MS = 180_000;
 const OPEN_LIMIT_MS = 300_000;
 /** How long the app's own engine waits, with no file open and nothing reading one, before it is ended. */
 const REST_MS = 15_000;
+/** With files still open it is started afresh once it once held this much more than they need (its memory never shrinks:
+ *  after a large file was closed, or a page drawn very large, it stayed at that until the last file was closed). */
+const SPARE_BYTES = 64 * 1024 * 1024;
 /** How long a picture's address stays valid after it is let go: an image that was just handed it may still be
  *  loading, and revoking the address at once would leave that page blank. */
 const REVOKE_DELAY_MS = 10_000;
@@ -81,19 +84,69 @@ export class Renderer {
      shown (warm): it was started before the first window, even for the start screen, Tools or Settings */
   private made: Engine | null = null;
   /** `rests`: with the last file closed the engine is ended, and a fresh one started in its place, for its memory never
-   *  shrinks: it stayed at the most any file had taken (about 460 MB after one of 120 MB) until PDFBrick was closed. */
+   *  shrinks: it stayed at the most any file had taken (about 460 MB after one of 120 MB) until PDFBrick was closed. With
+   *  files open it is renewed the same way when it holds far more than they need (renew). */
   constructor(private rests = false) {}
   private resting: ReturnType<typeof setTimeout> | undefined;
-  /** Files open in a private document of a tool's (withDoc). */
-  private lent = 0;
+  /** Files open in a private document of a tool's (withDoc), and their bytes. */
+  private lent = 0; private lentBytes = 0;
   private restSoon() {
     clearTimeout(this.resting); if (!this.rests || !this.made) return;
     this.resting = setTimeout(() => {
-      if (!this.made || this.lent || this.loaded.size || this.pending.size || this.restarting) return;
-      this.dispose(); this.warm();
+      if (!this.made || this.lent || this.pending.size || this.inUse.size || this.drawing.size || this.restarting) return;
+      if (!this.loaded.size) { this.dispose(); this.warm(); }
+      else if (this.high - this.held() > Math.max(SPARE_BYTES, this.held() * 0.75)) this.renew();
     }, REST_MS);
   }
-  private get engine(): Engine { return this.made ??= Renderer.make(); }
+  /** What the engine was given to hold at once, at its most, since it started: files, and the picture being drawn. Its own
+   *  size cannot be asked for; this is what it grew for. */
+  private high = 0;
+  /** The bytes of the files it holds now. */
+  private held() { let n = this.lentBytes; for (const [id, f] of this.files) { const l = this.loaded.get(id); if (l && this.owner.get(l.doc) === this.made) n += f.bytes.byteLength; } return n; }
+  private noteHigh(more = 0) { this.high = Math.max(this.high, this.held() + more); }
+  /** A fresh engine in the place of one that holds far more than the open files need. Nothing is running in it (restSoon
+   *  looked), and nobody notices: the files stay loaded as they are known here (their pages' sizes, their pictures), and
+   *  each is opened in the new engine when something is next asked of it (awake). */
+  private renew() {
+    const old = this.made; this.made = null; this.high = 0;
+    try { (old as unknown as { destroy?: () => unknown } | null)?.destroy?.(); } catch { /* already gone */ }
+    this.warm();
+  }
+  /** The document as the engine of now has it, at once when it does (a call then begins before anything else can happen). */
+  private ready(docId: string): Loaded | Promise<Loaded> { const l = this.loaded.get(docId); return l && this.owner.get(l.doc) === this.made ? l : this.awake(docId); }
+  /** The document as the engine of now has it: opened again first when the engine it was opened in was renewed. */
+  private async awake(docId: string): Promise<Loaded> {
+    for (;;) {
+      const l = this.loaded.get(docId), f = this.files.get(docId);
+      if (!l) throw new Error(t('Document is not loaded'));
+      if (!f || f.revId !== l.revId || this.owner.get(l.doc) === this.made) return l;
+      const key = `${docId}@${l.revId}`;
+      let p = this.pending.get(key);
+      if (!p) {
+        p = this.reopen(docId, l, f.bytes, key);
+        this.pending.set(key, p);
+        const mine = p, done = () => { if (this.pending.get(key) === mine) this.pending.delete(key); };
+        p.then(done, done);
+      }
+      await p;
+    }
+  }
+  private async reopen(docId: string, was: Loaded, bytes: Uint8Array, key: string): Promise<Loaded> {
+    const engine = this.engine;
+    let doc: PdfDocumentObject;
+    this.noteHigh(bytes.byteLength);
+    try { doc = await within(engine.openDocumentBuffer({ id: key, content: bufferOf(bytes) }).toPromise(), OPEN_LIMIT_MS, t('Opening the file'), () => this.stuck(engine)); }
+    /* (replaced while it opened: awake looks again, and asks the new one) */
+    catch (e) { if (engine !== this.made) return was; throw e; }
+    if (engine !== this.made) return was;
+    this.owner.set(doc, engine);
+    /* (closed, or changed, meanwhile) */
+    if (this.loaded.get(docId) !== was) { void this.retire(doc); return was; }
+    const me = { revId: was.revId, doc };
+    this.loaded.set(docId, me);
+    return me;
+  }
+  private get engine(): Engine { return this.made ??= this.make(); }
   private set engine(e: Engine) { this.made = e; }
   private loaded = new Map<string, Loaded>();
   private pending = new Map<string, Promise<Loaded>>();
@@ -106,19 +159,25 @@ export class Renderer {
    *  call starts a new one. For a reader of its own, such as the folder index's, let go when its work is done. */
   dispose() {
     clearTimeout(this.resting);
-    const e = this.made; this.made = null;
+    const e = this.made; this.made = null; this.high = 0;
     for (const id of [...this.loaded.keys()]) this.dropUrls(id);
     this.loaded.clear(); this.pending.clear(); this.inUse.clear(); this.drawing.clear(); this.files.clear(); this.wanted.clear();
     try { (e as unknown as { destroy?: () => unknown } | null)?.destroy?.(); } catch { /* already gone */ }
   }
   /** Starts the engine now, so the first file opens at once (called when the app is idle after starting). */
   warm() { void this.engine; }
-  private static make(): Engine {
+  private make(): Engine {
     // the engine's worker is made from a blob, where a relative address means nothing: in dev mode the wasm's address
     // is /node_modules/..., and without a full address the engine never starts and no page is drawn
     const engine = createPdfiumEngine(new URL(wasmUrl, location.href).href, { fontFallback: null });
     // the engine itself is left as it is; this one answers extractText safely and passes everything else on
-    return Object.assign(Object.create(engine) as Engine, { extractText: safeExtractText(engine) });
+    /* (a picture drawn takes four bytes a dot in the engine while it is made: whoever draws it, a tool too) */
+    const drawn = (_doc: unknown, p?: { size?: { width: number; height: number } }, o?: { scaleFactor?: number }) => { const k = o?.scaleFactor ?? 1; this.noteHigh((p?.size?.width ?? 0) * (p?.size?.height ?? 0) * k * k * 4); };
+    return Object.assign(Object.create(engine) as Engine, {
+      extractText: safeExtractText(engine),
+      renderPage: ((...a: Parameters<Engine['renderPage']>) => { drawn(...a); return engine.renderPage(...a); }) as Engine['renderPage'],
+      renderPageRaw: ((...a: Parameters<Engine['renderPageRaw']>) => { drawn(...a); return engine.renderPageRaw(...a); }) as Engine['renderPageRaw'],
+    });
   }
 
   /** The engine's worker has failed (out of memory on a huge page, a crash in PDFium): a new engine, every open
@@ -131,7 +190,7 @@ export class Renderer {
     return this.restarting ??= (async () => {
       const old = this.engine, open = [...this.files.entries()];
       try { (old as unknown as { destroy?: () => unknown }).destroy?.(); } catch { /* already gone */ }
-      this.engine = Renderer.make();
+      this.engine = this.make(); this.high = 0;
       for (const id of [...this.loaded.keys()]) this.dropUrls(id);
       this.loaded.clear(); this.pending.clear(); this.inUse.clear(); this.drawing.clear();
       const lost: string[] = [];
@@ -163,7 +222,7 @@ export class Renderer {
     let set = this.inUse.get(doc);
     if (!set) this.inUse.set(doc, set = new Set());
     set.add(p);
-    const done = () => { set!.delete(p); if (!set!.size) this.inUse.delete(doc); };
+    const done = () => { set!.delete(p); if (!set!.size) { this.inUse.delete(doc); this.restSoon(); } };
     p.then(done, done);
     return p;
   }
@@ -203,6 +262,7 @@ export class Renderer {
     if (inflight) return inflight;
     const p = (async (): Promise<Loaded> => {
       const buf = bufferOf(bytes), engine = this.engine;
+      this.noteHigh(bytes.byteLength);
       /* (the reader was let go, or the document closed, while it opened: nothing is started again for it) */
       const again = () => { if (!this.made || this.wanted.get(docId) !== revId) throw new Error(t('Document is not loaded')); return this.loaded.get(docId) ?? this.sync(docId, revId, bytes); };
       let doc: PdfDocumentObject;
@@ -234,7 +294,7 @@ export class Renderer {
       return me;
     })();
     this.pending.set(key, p);
-    try { return await p; } finally { if (this.pending.get(key) === p) this.pending.delete(key); }
+    try { return await p; } finally { if (this.pending.get(key) === p) this.pending.delete(key); this.restSoon(); }
   }
 
   /** The file of the revision loaded for a document (its text is read letter by letter from it: text-chars.ts). */
@@ -263,12 +323,12 @@ export class Renderer {
    */
   async withDoc<T>(bytes: Uint8Array, fn: (e: Engine, doc: PdfDocumentObject) => Promise<T>, password?: string): Promise<T> {
     const id = `tmp-${Math.random().toString(36).slice(2)}`, engine = this.engine;
-    this.lent++;
+    this.lent++; this.lentBytes += bytes.byteLength; this.noteHigh();
     try {
       const doc = await within(engine.openDocumentBuffer({ id, content: bufferOf(bytes) }, password ? { password } : undefined).toPromise(), OPEN_LIMIT_MS, t('Opening the file'), () => this.stuck(engine));
       try { return await fn(engine, doc); }
       finally { if (engine === this.made) await engine.closeDocument(doc).toPromise().catch(() => {}); }
-    } finally { this.lent--; this.restSoon(); }
+    } finally { this.lent--; this.lentBytes -= bytes.byteLength; this.restSoon(); }
   }
 
   /** RGBA pixels of a page (for blank-page checks, OCR, scan clean-up, compression previews). The engine gives them
@@ -290,11 +350,11 @@ export class Renderer {
     }
   }
   private async drawPage(docId: string, index: number, scale: number): Promise<string> {
-    const l = this.loaded.get(docId);
-    if (!l) throw new Error(t('Document is not loaded'));
-    const pg = this.pageAt(l.doc, index);
+    const known = this.loaded.get(docId);
+    if (!known) throw new Error(t('Document is not loaded'));
+    const pg = this.pageAt(known.doc, index);
     scale = fitScale(pg.size?.width ?? 0, pg.size?.height ?? 0, scale);
-    const key = `${docId}@${l.revId}#${index}x${scale.toPrecision(6)}`;
+    const key = `${docId}@${known.revId}#${index}x${scale.toPrecision(6)}`;
     const hit = this.urls.get(key);
     // the most recently used pictures are kept (a picture shown again moves to the back of the queue)
     if (hit) { this.urls.delete(key); this.urls.set(key, hit); return hit; }
@@ -304,8 +364,9 @@ export class Renderer {
     const p = (async () => {
       // withForms: PDFium's page drawing leaves out form fields (their boxes and the answers typed in them); they are
       // drawn by the form layer, as other readers show them
-      const engine = this.engine;
-      const blob = await this.use(l.doc, within(engine.renderPage(l.doc, pg, { scaleFactor: scale, withAnnotations: true, withForms: true }).toPromise(), DRAW_LIMIT_MS, t('Drawing a page'), () => this.stuck(engine)));
+      const at = this.ready(docId), l = at instanceof Promise ? await at : at, engine = this.engine;
+      if (l.revId !== known.revId) throw new Error(t('Document is not loaded'));
+      const blob = await this.use(l.doc, within(engine.renderPage(l.doc, this.pageAt(l.doc, index), { scaleFactor: scale, withAnnotations: true, withForms: true }).toPromise(), DRAW_LIMIT_MS, t('Drawing a page'), () => this.stuck(engine)));
       const url = URL.createObjectURL(blob);
       // a newer revision may have replaced this one while it drew; only the current one is cached
       if (this.loaded.get(docId) === l) {
@@ -323,8 +384,7 @@ export class Renderer {
   }
 
   async search(docId: string, text: string, opts: { matchCase: boolean; wholeWord: boolean }): Promise<SearchResult[]> {
-    const l = this.loaded.get(docId);
-    if (!l) throw new Error(t('Document is not loaded'));
+    const at = this.ready(docId), l = at instanceof Promise ? await at : at;
     if (!text) return [];
     const flags: MatchFlag[] = [];
     if (opts.matchCase) flags.push(MatchFlag.MatchCase);
@@ -334,24 +394,21 @@ export class Renderer {
   }
 
   async pageText(docId: string, index: number): Promise<string> {
-    const l = this.loaded.get(docId);
-    if (!l) throw new Error(t('Document is not loaded')); /* not the same as a page with no text */
+    const at = this.ready(docId), l = at instanceof Promise ? await at : at;
     this.pageAt(l.doc, index);
     return this.use(l.doc, this.engine.extractText(l.doc, [index]).toPromise());
   }
 
   /** Text runs (words with font, size, colour and box) on one page, in page points. */
   async textRuns(docId: string, index: number) {
-    const l = this.loaded.get(docId);
-    if (!l) throw new Error(t('Document is not loaded'));
+    const at = this.ready(docId), l = at instanceof Promise ? await at : at;
     const r = await this.use(l.doc, this.engine.getPageTextRuns(l.doc, this.pageAt(l.doc, index)).toPromise());
     return r.runs;
   }
 
   /** Links on one page, in page points: a page in this file to go to, or a web or mail address. */
   async links(docId: string, index: number): Promise<PageLink[]> {
-    const l = this.loaded.get(docId);
-    if (!l) throw new Error(t('Document is not loaded')); /* not the same as a page with no links */
+    const at = this.ready(docId), l = at instanceof Promise ? await at : at;
     const all = await this.use(l.doc, this.engine.getPageAnnotations(l.doc, this.pageAt(l.doc, index)).toPromise());
     return (all.filter(a => a.type === PdfAnnotationSubtype.LINK) as PdfLinkAnnoObject[]).flatMap((a): PageLink[] => {
       const t = a.target, r = a.rect;
