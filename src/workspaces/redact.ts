@@ -5,7 +5,8 @@ import { backCrumb } from '../app/nav';
 import { controller, renderer, state, refresh } from '../app/state';
 import { esc, toast } from '../app/dom';
 import { redact, type Marks, type Box } from '../secure/redact';
-import { PATTERNS, placesOf } from '../secure/mark-words';
+import { PATTERNS, placesOf, stillOn } from '../secure/mark-words';
+import { maybeUnread } from '../secure/unread-pages';
 import type { Store } from '../secure/redact-forget';
 import { drawings } from '../draw/store';
 import { isEmpty } from '../draw/model';
@@ -23,6 +24,10 @@ export async function openRedact() {
   const marks: Marks = new Map();
   // what Mark all looked for: Redact also takes it out of bookmark titles and alternate text
   const wanted: (string | RegExp)[] = [];
+  /* each Mark all as it was asked, to look for once more in the new file; the pages it could not read; and whether any
+     of it is outside the pages, where Redact takes it out with no mark drawn */
+  const asked: { words: string[]; pat: string }[] = [];
+  let unread: number[] = [], outside = false;
   let page = state.currentPage, scale = 1.5;
   const el = document.createElement('div');
   el.className = 'redact';
@@ -40,7 +45,7 @@ export async function openRedact() {
     <footer class="hint"><span data-count></span><span data-confsaid hidden> · ${esc(t('Confidential: attached files go too, and no older version or crash copy is kept.'))}</span></footer>`;
   document.body.append(el);
   const img = el.querySelector('img')!, layer = el.querySelector<HTMLElement>('.rmarks')!, rp = el.querySelector<HTMLElement>('.rpage')!;
-  const count = () => { const n = [...marks.values()].reduce((a, b) => a + b.length, 0); el.querySelector('[data-count]')!.textContent = `${t('Page {page} of {pages}', { page: page + 1, pages: rev.pageCount })} · ${tn(n, '{n} mark on {pages}', '{n} marks on {pages}', { pages: tn([...marks.values()].filter(b => b.length).length, '{n} page', '{n} pages') })}`; (el.querySelector('[data-apply]') as HTMLButtonElement).disabled = !n; };
+  const count = () => { const n = [...marks.values()].reduce((a, b) => a + b.length, 0); el.querySelector('[data-count]')!.textContent = `${t('Page {page} of {pages}', { page: page + 1, pages: rev.pageCount })} · ${tn(n, '{n} mark on {pages}', '{n} marks on {pages}', { pages: tn([...marks.values()].filter(b => b.length).length, '{n} page', '{n} pages') })}`; (el.querySelector('[data-apply]') as HTMLButtonElement).disabled = !n && !outside; };
   const drawMarks = () => { layer.innerHTML = (marks.get(page) ?? []).map((b, i) => `<button class="rmark" data-m="${i}" style="left:${b.x * scale}px;top:${b.y * scale}px;width:${b.w * scale}px;height:${b.h * scale}px" aria-label="${esc(t('Remove this mark'))}"></button>`).join(''); count(); };
   const show = async () => {
     const l = renderer.get(key)!, pg = l.doc.pages[page];
@@ -82,16 +87,20 @@ export async function openRedact() {
     if (b.dataset.find !== undefined) {
       const pat = (el.querySelector('[data-pat]') as HTMLSelectElement).value, q = (el.querySelector('[data-q]') as HTMLInputElement).value.trim();
       if (!pat && !q) { toast(t('Type the words to find, or pick a pattern.')); return; }
-      const f = await placesOf(renderer, key, rev, { pat, words: q ? [q] : [] });
-      wanted.push(...f.wanted);
+      const f = await placesOf(renderer, key, rev, { pat, words: q ? [q] : [] }), n = f.boxes.length;
+      wanted.push(...f.wanted); asked.push({ words: q ? [q] : [], pat }); outside ||= f.cleaned.length > 0;
       for (const m of f.boxes) add(m.page, m.box);
-      const { missed, cleaned, elsewhere } = f, n = f.boxes.length;
+      unread = await maybeUnread(f.texts, rev.bytes).catch(() => []);
+      // what the search cannot mark is said: the words split over lines or pages, hyphenated or with joined letters, the
+      // pages it cannot read, and the words in bookmarks, comments, form answers, alternate text or properties
       const more = [
-        missed.length ? tn(missed.length, 'On page {pages} the words also appear split over two lines or with joined letters, which could not be marked: mark those by hand.', 'On pages {pages} the words also appear split over two lines or with joined letters, which could not be marked: mark those by hand.', { pages: missed.slice(0, 8).join(', ') }) : '',
-        cleaned.length ? t('They are also in {places}: Redact takes them out of there too.', { places: cleaned.join(', ') }) : '',
-        elsewhere.length ? t('They are also in {places}, which Redact does not change: edit them there. Secure Export can remove comments and document properties.', { places: elsewhere.join(', ') }) : '',
+        f.missed.length ? tn(f.missed.length, 'On page {pages} the words also appear split over two lines or with joined letters, which could not be marked: mark those by hand.', 'On pages {pages} the words also appear split over two lines or with joined letters, which could not be marked: mark those by hand.', { pages: some(f.missed) }) : '',
+        f.unmarked.length ? tn(f.unmarked.length, '{n} match could not be marked on the page: mark it by hand in the Redact window.', '{n} matches could not be marked on the pages: mark them by hand in the Redact window.') : '',
+        unread.length ? UNREAD(unread) : '',
+        f.cleaned.length ? t('They are also in {places}: Redact takes them out of there too.', { places: f.cleaned.join(', ') }) : '',
+        f.elsewhere.length ? t('They are also in {places}, which Redact does not change: edit them there. Secure Export can remove comments and document properties.', { places: f.elsewhere.join(', ') }) : '',
       ].filter(Boolean).join(' ');
-      toast(`${n ? tn(n, 'Marked {n} place. Check each page before you redact.', 'Marked {n} places. Check each page before you redact.') : t('Nothing found on the pages.')}${more ? ` ${more}` : ''}`, missed.length || elsewhere.length ? 'bad' : undefined);
+      toast(`${n ? tn(n, 'Marked {n} place. Check each page before you redact.', 'Marked {n} places. Check each page before you redact.') : t('Nothing found on the pages.')}${more ? ` ${more}` : ''}`, f.missed.length || f.unmarked.length || unread.length || f.elsewhere.length ? 'bad' : undefined);
       drawMarks();
     }
     if (b.dataset.apply !== undefined) {
@@ -113,6 +122,10 @@ export async function openRedact() {
           toast(res.attached === 'holding' ? IN_ATTACHED() : t('The check found something left, so the file was not changed. The check shows where.'), 'bad');
           b.textContent = t('Redact'); (b as HTMLButtonElement).disabled = false; showChecks(res.checks, false, res.attached === 'holding'); return;
         }
+        /* (what Mark all looked for and the person left, or could not mark, is named in the check: never passed in silence) */
+        const still = await stillOn(renderer, `${id}#redact-check`, res.out, rev.pageCount, asked);
+        if (still.length) res.checks.push([t('Page {n}', { n: some(still) }), t('The words you looked for'), t('STILL THERE: not marked')]);
+        if (asked.length && unread.length) res.checks.push([t('Page {n}', { n: some(unread) }), t('Something that could not be read as text (a scan, say)'), t('Not checked: look at it for the words')]);
         const done = await controller.apply(id, { kind: 'redact', label: t('Redacted'), run: async () => res.out });
         /* the search index of your folders, Ask's notes from the file and your lines to Ask let go of the removed words
            before the check is shown, and it says which could not (the redaction stands either way). The file on disk
@@ -122,7 +135,7 @@ export async function openRedact() {
            undo history too */
         await import('../app/actions').then(a => a.forgetEarlier(id, confidential)).catch(() => { left.push('copy'); });
         close();
-        showChecks(res.checks, true, !!res.attached, left);
+        showChecks(res.checks, true, !!res.attached, left, still.length > 0);
         refresh('workspace');
       } catch (err) { toast(t('Redaction failed: {reason}', { reason: (err as Error).message }), 'bad'); b.textContent = t('Redact'); (b as HTMLButtonElement).disabled = false; }
     }
@@ -130,14 +143,16 @@ export async function openRedact() {
   void show();
 }
 
+const some = (l: number[]) => `${l.slice(0, 8).join(', ')}${l.length > 8 ? '…' : ''}`;
+const UNREAD = (l: number[]) => tn(l.length, 'Page {pages} shows something that could not be read as text (a scan, say): look for the words there yourself.', 'Pages {pages} show something that could not be read as text (scans, say): look for the words there yourself.', { pages: some(l) });
 const IN_ATTACHED = () => t('An attached file still has the words, so the file was not changed. Make a copy without attached files with Secure Export, then redact that copy.');
 /** The check's row for the app's own stores that still have the words (none when all were cleared). */
 export const notClearedRow = (left: Store[]): string[][] => (left.length ? [[t('PDFBrick on this PC'), left.map(s => (s === 'index' ? t('Folder search index') : s === 'copy' ? t('Crash copies') : t('Ask notes'))).join(', '), t('NOT CLEARED: the words may still be found there')]] : []);
-export function showChecks(rows: string[][], passed: boolean, attached = false, left: Store[] = []) {
+export function showChecks(rows: string[][], passed: boolean, attached = false, left: Store[] = [], /** words looked for were left on some pages */ still = false) {
   rows = [...rows, ...notClearedRow(left)];
   const wrap = document.createElement('div');
   wrap.className = 'dialog-wrap';
-  wrap.innerHTML = `<div class="dialog report" role="dialog" aria-modal="true" aria-label="${esc(t('Redaction check'))}"><h2>${passed ? esc(attached ? t('Pages redacted. Look at the attached files') : t('Redacted and checked')) : esc(t('Redaction check failed'))}</h2>
+  wrap.innerHTML = `<div class="dialog report" role="dialog" aria-modal="true" aria-label="${esc(t('Redaction check'))}"><h2>${passed ? esc(attached ? t('Pages redacted. Look at the attached files') : still ? t('Marks redacted. The words are still on some pages') : t('Redacted and checked')) : esc(t('Redaction check failed'))}</h2>
     <p class="hint">${passed ? esc(t('PDFBrick read the new file back and found nothing left of what was removed. Save the file to keep it. Before sharing, Secure Export can also remove properties and comments.')) + (attached ? ` <b>${esc(t('Secure Export also removes attached files.'))}</b>` : '') : esc(attached ? IN_ATTACHED() : t('Nothing was changed.'))}</p>
     <table><thead><tr><th>${esc(t('Where'))}</th><th>${esc(t('Before'))}</th><th>${esc(t('Result'))}</th></tr></thead><tbody>${rows.map(r => `<tr>${r.map(c => `<td>${esc(c)}</td>`).join('')}</tr>`).join('')}</tbody></table>
     <div class="row"><button class="primary press" data-x>${esc(t('Close'))}</button></div></div>`;

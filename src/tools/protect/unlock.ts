@@ -20,7 +20,7 @@ export async function run(ctx: ToolContext) {
         /* as typed, then in each Unicode form (an accent typed on a Mac is two code points) */
         const out = await tryForms(String(v.pw), open);
         await ctx.openAsNew(f.name.replace(/(\.pdf)?$/i, '-unlocked.pdf'), out);
-        ctx.toast(t('{name}: unlocked copy opened as a new tab.', { name: f.name }));
+        ctx.toast(ctx.unattended ? t('{name}: made a copy without the password.', { name: f.name }) : t('{name}: unlocked copy opened as a new tab.', { name: f.name }));
         break;
       } catch (e) {
         // only a password problem is blamed on the password, and an empty box is told it needs one

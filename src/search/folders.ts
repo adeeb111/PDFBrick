@@ -308,6 +308,16 @@ export async function fillMarks(stop: () => boolean, got: () => void = () => {})
 export async function wordsOfBytes(name: string, bytes: Uint8Array): Promise<Unit[]> {
   return /\.pdf$/i.test(name) ? pdfUnits(`bytes:${name}`, bytes) : unitsOf(name, bytes, FILE_LIMIT);
 }
+/** The same for a search that has other files to look at: `ms` for this one. A long PDF gives the pages read by then,
+ *  with a note; a page that takes longer than all of it ends the reader, and the file is said to be too slow. */
+export async function wordsWithin(name: string, bytes: Uint8Array, ms: number): Promise<Unit[]> {
+  if (!/\.pdf$/i.test(name)) return unitsOf(name, bytes, ms);
+  const end = Date.now() + ms * 0.8; let timer: ReturnType<typeof setTimeout> | undefined;
+  const late = new Promise<never>((_, no) => { timer = setTimeout(() => { freeIndexReader(); no(new Error(`it took longer than ${Math.round(ms / 1000)} seconds, so it was left out`)); }, ms); });
+  const work = pdfUnits(`bytes:${name}`, bytes, undefined, undefined, indexReader, () => Date.now() > end);
+  work.catch(() => undefined);
+  try { return await Promise.race([work, late]); } finally { clearTimeout(timer); }
+}
 /** Opens a file found in the index (at a page, for a PDF). */
 export const openIndexed = (path: string, page?: number) => openHit(path, page);
 /* The index reads PDFs with a reader of its own, not the one that shows your pages: WebAssembly memory only grows while
@@ -322,7 +332,7 @@ const BIG_PDF = 20 * 1024 * 1024, READER_BYTES = 150 * 1024 * 1024;
 export function freeIndexReader() { readSince = 0; bytesSince = 0; indexReader.dispose(); }
 /** A long PDF says how far it has got, and Stop works between its pages (a half-read file is not kept, so it is read
  *  again next time). The units come with how many pages the file has (`pages`), words or not. */
-export async function pdfUnits(path: string, bytes: Uint8Array, stop: () => boolean = () => false, status: (s: string) => void = () => {}, r: Renderer = indexReader): Promise<Unit[] & { pages?: number }> {
+export async function pdfUnits(path: string, bytes: Uint8Array, stop: () => boolean = () => false, status: (s: string) => void = () => {}, r: Renderer = indexReader, /** asked between pages: the ones read so far are enough */ enough: () => boolean = () => false): Promise<Unit[] & { pages?: number }> {
   const id = `index:${path}`;
   if (r === indexReader && (++readSince > 150 || bytesSince > READER_BYTES)) freeIndexReader();
   if (r === indexReader) bytesSince += bytes.length;
@@ -331,6 +341,7 @@ export async function pdfUnits(path: string, bytes: Uint8Array, stop: () => bool
     let total = 0;
     for (let i = 0; i < n; i++) {
       if (stop()) throw new Stopped();
+      if (enough()) { out.push({ where: 'Note', text: `Only the first ${i} pages were read in the time there was.` }); return out; }
       if (n > 50 && i % 25 === 0) status(t('Reading {name}… page {page} of {n}', { name: baseName(path), page: i + 1, n }));
       const text = joinSplitWords(await pageTextRead(id, i, false, undefined, r));
       if (!text.trim()) continue;

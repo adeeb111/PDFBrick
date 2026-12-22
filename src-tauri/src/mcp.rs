@@ -166,6 +166,22 @@ fn tools() -> Value {
               "confirm": { "type": "boolean", "description": "Answer yes when the tool asks before it acts (removing the blank or repeated pages it found, say). Only with the person's agreement." } },
             "required": ["tool", "files"] },
           "outputSchema": run_result(),
+          "annotations": { "destructiveHint": true, "idempotentHint": false } },
+        { "name": "run_workflow", "title": "Run a workflow",
+          "description": "Runs a workflow the person made in PDFBrick (a .brickflow or .flow.json file) on files. PDFBrick first shows the person a window with its steps and files, and runs only if they say yes there; no answer in 2 minutes is a no. Use it only when the person asked for the workflow, and tell them the window is coming. Files are only read. A folder's files are moved into its Done or Review folder after a .brickflow, with the results in Results.",
+          "inputSchema": { "type": "object", "properties": {
+              "workflow": { "type": "string", "description": "Full path of the .brickflow or .flow.json file" },
+              "files": { "type": "array", "items": { "type": "string" }, "description": "Full paths of the files to run it on" },
+              "folder": { "type": "string", "description": "Full path of a folder, instead of files: every file directly in it" },
+              "output": { "type": "string", "description": "A folder that is there, for the results (optional)" } },
+            "required": ["workflow"] },
+          "outputSchema": { "type": "object", "properties": {
+              "ok": { "type": "boolean", "description": "Every file was done" },
+              "answer": { "type": "string", "enum": ["yes", "no", "silent"], "description": "What the person said; silent: nobody answered" },
+              "files": { "type": "array", "items": { "type": "string" }, "description": "Full paths of the new files" },
+              "warnings": { "type": "array", "items": { "type": "string" } },
+              "results": { "type": "array", "items": { "type": "object" } } },
+            "required": ["ok", "answer", "files", "warnings", "results"] },
           "annotations": { "destructiveHint": true, "idempotentHint": false } }
     ]);
     /* (said to the AI app too: an argument it does not have is refused, see fits) */
@@ -207,7 +223,7 @@ fn pdfbrick_with(args: &[String], settings: &[String], limit: Duration) -> (Stri
     /* kept to folders: the run checks each file again as it opens it (--within), so a link swapped in after within()
        cannot take it outside them */
     let mut args = args.to_vec();
-    if matches!(args.first().map(String::as_str), Some("run" | "check" | "read")) { args.extend(folders().iter().map(|f| format!("--within={}", f.to_string_lossy()))); args.push("--for-ai".into()); }
+    if matches!(args.first().map(String::as_str), Some("run" | "check" | "read" | "flow")) { args.extend(folders().iter().map(|f| format!("--within={}", f.to_string_lossy()))); args.push("--for-ai".into()); }
     if !settings.is_empty() { args.push("--settings-stdin".into()); }
     let exe = match std::env::current_exe() { Ok(e) => e, Err(e) => return (format!("PDFBrick could not be found: {e}"), false) };
     let Some(dir) = Temp::new() else { return ("no room to run PDFBrick".into(), false) };
@@ -481,6 +497,10 @@ fn found_in(data: Vec<Value>, rest: String, now: &[&String], start: usize, all: 
         }
         if left > 0 { more += left; lines.push(format!("{}: on {left} more pages or parts, not listed ({})", clean(path), if now.len() > 1 { "search this file alone to see more" } else { "more words find fewer" })); }
     }
+    /* (each file is told of as it is done: a run that was stopped has the next one to thank for it, which is named and
+       passed over, so the search goes on after it) */
+    let ended = data.iter().any(|d| d["left"].is_u64());
+    if looked < now.len() && !ended && (looked > 0 || rest.contains("ran longer")) { not_read.push(format!("{}: it took too long, so it was left out", clean(now[looked]))); looked += 1; }
     if looked == 0 { return (cap(if rest.is_empty() { "the files could not be searched".into() } else { rest }), false); }
     if matches.is_empty() { lines.push("Not found.".into()); }
     if !no_text.is_empty() { lines.push(format!("No text in them (run_tool ocr first): {}", no_text.iter().map(|p: &String| clean(p)).collect::<Vec<_>>().join(", "))); }
@@ -495,7 +515,7 @@ fn found_in(data: Vec<Value>, rest: String, now: &[&String], start: usize, all: 
 fn call(name: &str, a: &Map<String, Value>) -> (String, bool) {
     let mut a = match fits(name, a) { Ok(a) => a, Err(e) => return (e, false) };
     /* every path is checked here, once, whatever the tool */
-    for (k, new) in [("file", false), ("folder", false), ("output", true)] {
+    for (k, new) in [("file", false), ("workflow", false), ("folder", false), ("output", true)] {
         let Some(p) = a.get(k).and_then(|v| v.as_str()).filter(|p| !p.trim().is_empty()) else { continue };
         match within(p, new, folders()) { Ok(p) => { a.insert(k.into(), p.into()); } Err(e) => return (format!("{k}: {e}"), false) }
     }
@@ -578,8 +598,82 @@ fn call(name: &str, a: &Map<String, Value>) -> (String, bool) {
             match ending(&a) { Ok(e) => args.extend(e), Err(e) => return (e, false) }
             run_files(&args, &given, &files)
         }
+        "run_workflow" => run_workflow(&s("workflow"), &s("folder"), strings(a.get("files")), &s("output")),
         _ => (format!("no tool called {name}"), false),
     }
+}
+
+/// How often the person has said no (or not answered) since they last said yes: an AI app that goes on asking is told to
+/// stop, and no more windows are shown. And whether a window is up: one question at a time.
+static REFUSED: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+const MOST_REFUSED: usize = 3;
+static ASKING: Mutex<()> = Mutex::new(());
+/// The kinds of file a workflow made of PDF steps is given from a folder.
+const FLOW_TAKES: [&str; 18] = ["pdf", "docx", "xlsx", "xlsm", "pptx", "csv", "tsv", "txt", "md", "html", "htm", "png", "jpg", "jpeg", "webp", "bmp", "gif", "tif"];
+fn run_workflow(flow: &str, folder: &str, mut files: Vec<String>, output: &str) -> (String, bool) {
+    use std::sync::atomic::Ordering::SeqCst;
+    let kind = flow.to_lowercase();
+    let bricks = kind.ends_with(".brickflow");
+    if !bricks && !kind.ends_with(".flow.json") { return ("workflow must be a .brickflow or .flow.json file".into(), false); }
+    if !std::path::Path::new(flow).is_file() { return (format!("workflow: {} is not a file on this PC", clean(flow)), false); }
+    if folder.is_empty() == files.is_empty() { return ("give files, or a folder".into(), false); }
+    if !folder.is_empty() && !std::path::Path::new(folder).is_dir() { return (format!("folder: {} is not a folder", clean(folder)), false); }
+    if let Some(f) = files.iter().find(|f| !path_ok(f) || !std::path::Path::new(f).is_file()) { return (format!("files: {} is not a file on this PC", clean(f)), false); }
+    if !output.is_empty() && !std::path::Path::new(output).is_dir() { return ("output must be a folder that is there".into(), false); }
+    let mut args: Vec<String> = vec![if bricks { "run" } else { "flow" }.into(), flow.into()];
+    let mut out = output.to_string();
+    if bricks { args.extend(if folder.is_empty() { files.clone() } else { vec![folder.to_string()] }); } else {
+        if !folder.is_empty() {
+            files = crate::watch::entries(std::path::Path::new(folder), false).unwrap_or_default().into_iter().map(|e| e.name).filter(|n| !n.starts_with(['.', '~']) && std::path::Path::new(n).extension().is_some_and(|x| FLOW_TAKES.contains(&x.to_string_lossy().to_lowercase().as_str()))).map(|n| std::path::Path::new(folder).join(n).to_string_lossy().into_owned()).collect();
+            if files.is_empty() { return ("no files in that folder that a workflow works on".into(), false); }
+            if files.len() > AT_ONCE { return (format!("that folder has {} files; at most {AT_ONCE} at once: name some of them in files", files.len()), false); }
+        }
+        args.extend(files.clone());
+        /* (a folder is told from a file by its ending: cli.rs is_dir_like) */
+        if !out.is_empty() { if !out.ends_with(std::path::MAIN_SEPARATOR) { out.push(std::path::MAIN_SEPARATOR); } }
+    }
+    if !out.is_empty() { args.extend(["-o".into(), out]); }
+    args.extend(["--timeout".into(), "17m".into()]);
+    if REFUSED.load(SeqCst) >= MOST_REFUSED { return (format!("The person said no {MOST_REFUSED} times, so PDFBrick asks no more for this connection. They can run the workflow themselves in Workflow Studio."), false); }
+    let Ok(_one) = ASKING.try_lock() else { return ("Another workflow is waiting for the person, or running. Try again when it has ended.".into(), false) };
+    let (data, rest, ok) = pdfbrick_data(&args, &[], Duration::from_secs(18 * 60));
+    let r = flowed(data, rest, ok);
+    match DATA.with(|d| d.borrow().as_ref().map(|d| word(d, "answer").to_string())).as_deref() { Some("yes") => REFUSED.store(0, SeqCst), Some("no" | "silent") => { REFUSED.fetch_add(1, SeqCst); } _ => {} }
+    r
+}
+/// What a workflow answers: one line of JSON, in the shape of pdfbrick flow or of a .brickflow run (bricks/cli.ts).
+fn flowed(data: Vec<Value>, rest: String, ok: bool) -> (String, bool) {
+    let rest = said(&rest, MOST_MESSAGE);
+    let Some(d) = data.into_iter().next_back() else { return (if rest.is_empty() { "the workflow could not be run".into() } else { rest }, false) };
+    if let Some(a) = d["declined"].as_str() {
+        let text = if a == "silent" { "Nobody answered PDFBrick's question in 2 minutes, so the workflow was not run. Nothing was changed. Ask the person before you try again." } else { "The person said no in PDFBrick's window, so the workflow was not run. Nothing was changed. Do not try again unless they ask for it." };
+        return told(json!({ "ok": false, "answer": if a == "silent" { "silent" } else { "no" }, "files": [], "warnings": [text], "results": [] }), text.into(), true);
+    }
+    if let Some(e) = d["error"].as_str().filter(|_| d.get("wrote").is_none()) { return (format!("the workflow was not run: {}", said(e, 2000)), false); }
+    let (mut files, mut warnings, mut lines, mut results) = (vec![], vec![], vec![], vec![]);
+    /* (a .brickflow run: one part for each folder, and one, "files", for the files named) */
+    let parts: Vec<(String, Value)> = if d.get("wrote").is_some() { vec![("files".into(), d.clone())] } else { d.as_object().into_iter().flatten().map(|(k, v)| (k.clone(), v.clone())).collect() };
+    for (key, p) in &parts {
+        if let Some(e) = p["error"].as_str() { warnings.push(format!("{}: {}", clean(key), said(e, 2000))); }
+        for m in strings(p.get("messages")).into_iter().chain(strings(p.get("notes"))) { lines.push(said(&m, MOST_MESSAGE)); }
+        for w in strings(p.get("wrote")) { files.push(match p["out"].as_str() { Some(o) => std::path::Path::new(o).join(&w).to_string_lossy().into_owned(), None => w }); }
+        for r in p["review"].as_array().into_iter().flatten() { warnings.push(format!("{}{}: {}", if p.get("out").is_some() { "moved to Review: " } else { "not done: " }, clean(&strings(r.get("files")).join(", ")), said(word(r, "why"), 2000))); }
+        for w in strings(p.get("warnings")) { warnings.push(said(&w, MOST_MESSAGE)); }
+        for u in strings(p.get("untouched")) { warnings.push(format!("no step works on {}", clean(&u))); }
+        if let Some(x) = p["stopped"].as_str() { warnings.push(format!("stopped: {}", said(x, 2000))); }
+        if let Some(n) = p["processing"].as_u64().filter(|n| *n > 0) { warnings.push(format!("{n} files are in Processing: another run has them")); }
+        if p["taken"].as_array().is_some_and(Vec::is_empty) { warnings.push("no files in the folder to run it on".into()); }
+        /* (the trace names every file at every step: long, and of no use to an AI app) */
+        let mut p = p.clone();
+        if let Some(o) = p.as_object_mut() { o.remove("trace"); o.insert("of".into(), json!(key)); }
+        results.push(p);
+    }
+    if !rest.is_empty() { warnings.push(rest); }
+    let wrote = !files.is_empty();
+    lines.extend(warnings.iter().cloned());
+    lines.extend(files.iter().map(|f| format!("wrote {}", clean(f))));
+    if lines.is_empty() { lines.push("The workflow ran and made nothing.".into()); }
+    told(json!({ "ok": ok, "answer": "yes", "files": files, "warnings": warnings, "results": results }), lines.join("\n"), ok || wrote)
 }
 
 /// What check_pdf answers: a file that does not pass is an answer; only a check that could not be made at all is an error.
@@ -620,7 +714,7 @@ fn one(tool: &str, a: &Map<String, Value>, given: Vec<String>) -> (String, bool)
 
 /// A tool id as PDFBrick writes them (compress, pdf-to-markdown).
 fn tool_ok(t: &str) -> bool { !t.is_empty() && t.len() < 64 && !t.starts_with('-') && t.chars().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-') }
-const NAMES: [&str; 8] = ["list_tools", "tool_settings", "read_text", "search_files", "check_pdf", "fill_form", "redact", "run_tool"];
+const NAMES: [&str; 9] = ["list_tools", "tool_settings", "read_text", "search_files", "check_pdf", "fill_form", "redact", "run_tool", "run_workflow"];
 
 fn error(id: Value, code: i32, message: &str) -> Value { json!({ "jsonrpc": "2.0", "id": id, "error": { "code": code, "message": message } }) }
 
@@ -641,7 +735,7 @@ pub fn answer(msg: &Value, free: bool) -> Option<Value> {
             let v = if VERSIONS.contains(&asked) { asked } else { PROTOCOL };
             json!({ "protocolVersion": v, "capabilities": { "tools": {} },
                     "serverInfo": { "name": "pdfbrick", "title": "PDFBrick", "version": env!("CARGO_PKG_VERSION") },
-                    "instructions": "PDFBrick works on PDF files on this PC, offline. Use full paths. Results are written as new files; read_text gives a PDF's text, search_files finds which file and page holds some words, redact and fill_form do those jobs, list_tools has the rest. Ask the person before run_tool with confirm: true." })
+                    "instructions": "PDFBrick works on PDF files on this PC, offline. Use full paths. Results are written as new files; read_text gives a PDF's text, search_files finds which file and page holds some words, redact and fill_form do those jobs, list_tools has the rest, run_workflow runs a workflow the person made once they say yes in PDFBrick's window. Ask the person before run_tool with confirm: true." })
         }
         "ping" => json!({}),
         "tools/list" => json!({ "tools": tools() }),

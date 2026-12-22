@@ -93,8 +93,6 @@
   "5G core captures (SBI)": "Capturas del núcleo 5G (SBI)",
   "600 dpi": "600 dpi",
   "72 dpi (screen)": "72 dpi (pantalla)",
-  "90° left": "90° a la izquierda",
-  "90° right": "90° a la derecha",
   "<b>Added</b> page {n}": "<b>Añadida</b> la página {n}",
   "<b>Removed</b> page {n}": "<b>Quitada</b> la página {n}",
   "<b>{n}</b> book|<b>{n}</b> books": {
@@ -182,7 +180,6 @@
   "A3": "A3",
   "A3 (makes A4 pages)": "A3 (crea páginas A4)",
   "A4": "A4",
-  "A5": "A5",
   "AES-128 or RC4-128": "AES-128 o RC4-128",
   "API": "API",
   "About and licences": "Acerca de y licencias",
@@ -287,7 +284,6 @@
   "Adds the standard calculation other readers (like Acrobat) understand, for totals made with SUM, AVG, MIN, MAX or PRODUCT. Other formulas are worked out when the form is filled in PDFBrick.": "Añade el cálculo estándar que entienden otros lectores (como Acrobat), para totales hechos con SUM, AVG, MIN, MAX o PRODUCT. Las demás fórmulas se calculan al rellenar el formulario en PDFBrick.",
   "After": "Después",
   "After a file opens, the most useful next actions for it, under the toolbar.": "Al abrir un archivo, las acciones siguientes más útiles para él, bajo la barra de herramientas.",
-  "After each page": "Después de cada página",
   "After {n} second|After {n} seconds": {
     "one": "Después de {n} segundo",
     "many": "Después de {n} de segundos",
@@ -383,8 +379,6 @@
   "At least {n}.": "Al menos {n}.",
   "At most {n} characters.": "Como máximo {n} caracteres.",
   "At most {n}.": "Como máximo {n}.",
-  "At the end": "Al final",
-  "At the start": "Al principio",
   "Attached files": "Archivos adjuntos",
   "Attached {names}. Undo takes it out.": "{names} adjuntado. Deshacer lo quita.",
   "Attached {names}. Undo takes them out.": "{names} adjuntados. Deshacer los quita.",
@@ -914,7 +908,6 @@
   "Device icons": "Iconos de dispositivos",
   "Device, model, serial, software and site; flags support that ends soon": "Dispositivo, modelo, número de serie, software y sede; avisa del soporte que termina pronto",
   "Devices": "Dispositivos",
-  "Diagonal": "Diagonal",
   "Diagonal, centre": "Diagonal, centro",
   "Diagrams": "Diagramas",
   "Diagrams and network maps": "Diagramas y mapas de red",
@@ -2814,7 +2807,6 @@
   "Recent files": "Archivos recientes",
   "Recent files cleared.": "Archivos recientes borrados.",
   "Recently used": "Usados recientemente",
-  "Recommended": "Recomendado",
   "Recommended: good for screen and printing": "Recomendado: bueno para pantalla e impresión",
   "Recorded by": "Registrado por",
   "Redact": "Censurar",
@@ -3436,7 +3428,6 @@
   "Straighten pages and remove shadows": "Enderezar páginas y quitar sombras",
   "Strengths, weaknesses, opportunities and threats": "Fortalezas, debilidades, oportunidades y amenazas",
   "Strikethrough": "Tachado",
-  "Strong": "Fuerte",
   "Strong: smallest file, pictures get softer": "Fuerte: archivo mínimo, imágenes menos nítidas",
   "Strongest (marked pages become pictures)": "El más fuerte (las páginas marcadas pasan a ser imágenes)",
   "Student and research": "Estudios e investigación",
@@ -3791,7 +3782,6 @@
   "Tick box field": "Campo de casilla",
   "Tick the files to open again. The others stay offered here until you discard them.": "Marque los archivos que quiere volver a abrir. Los demás siguen ofrecidos aquí hasta que los descarte.",
   "Tidy the code block the cursor is in (JSON, XML, HTML, JavaScript, CSS…)": "Ordenar el bloque de código en el que está el cursor (JSON, XML, HTML, JavaScript, CSS…)",
-  "Tiled": "En mosaico",
   "Tiled across the page": "En mosaico por la página",
   "Time": "Hora",
   "Time Machine": "Máquina del tiempo",
@@ -10745,5 +10735,16 @@
     "one": "{n} coincidencia no se pudo marcar en la página: márcala a mano en la ventana Censurar.",
     "many": "{n} coincidencias no se pudieron marcar en las páginas: márcalas a mano en la ventana Censurar.",
     "other": "{n} coincidencias no se pudieron marcar en las páginas: márcalas a mano en la ventana Censurar."
-  }
+  },
+  "Marks redacted. The words are still on some pages": "Marcas censuradas. Las palabras siguen en algunas páginas",
+  "Not checked: look at it for the words": "Sin comprobar: busca ahí las palabras",
+  "STILL THERE: not marked": "SIGUE AHÍ: sin marcar",
+  "Something that could not be read as text (a scan, say)": "Algo que no se pudo leer como texto (un escaneo, por ejemplo)",
+  "The words you looked for": "Las palabras que buscaste",
+  "Page {pages} shows something that could not be read as text (a scan, say): look for the words there yourself.|Pages {pages} show something that could not be read as text (scans, say): look for the words there yourself.": {
+    "one": "La página {pages} muestra algo que no se pudo leer como texto (un escaneo, por ejemplo): busca ahí las palabras tú mismo.",
+    "many": "Las páginas {pages} muestran algo que no se pudo leer como texto (escaneos, por ejemplo): busca ahí las palabras tú mismo.",
+    "other": "Las páginas {pages} muestran algo que no se pudo leer como texto (escaneos, por ejemplo): busca ahí las palabras tú mismo."
+  },
+  "{name}: made a copy without the password.": "{name}: se hizo una copia sin la contraseña."
 }

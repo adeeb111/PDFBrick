@@ -47,9 +47,9 @@ export async function readPages(f: File, want: Want): Promise<Read> {
 const CONTROL = /[\u0000-\u001f\u007f-\u009f\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069]+/g;
 export interface Hit { page?: number; where: string; text: string }
 /** The places in one file that hold the words, one a page (or sheet, slide), each with the words around it. */
-export async function findWords(f: File, words: string, most = 200): Promise<{ hits: Hit[]; more: number; noText: boolean; /** a long file: how far it was looked at */ partly?: string }> {
-  const { wordsOfBytes, findIn } = await import('../search/folders');
-  const all = await wordsOfBytes(f.name, f.bytes), units = all.filter(u => u.where !== 'File name' && u.where !== 'Note'), hits: Hit[] = [];
+export async function findWords(f: File, words: string, most = 200, /** the time this file may take, in ms */ ms = 150_000): Promise<{ hits: Hit[]; more: number; noText: boolean; /** a long file: how far it was looked at */ partly?: string }> {
+  const { wordsWithin, findIn } = await import('../search/folders');
+  const all = await wordsWithin(f.name, f.bytes, ms), units = all.filter(u => u.where !== 'File name' && u.where !== 'Note'), hits: Hit[] = [];
   let more = 0;
   for (const u of units) {
     const h = findIn([{ name: '', units: [u] }], words, false, false)[0]?.hits[0];

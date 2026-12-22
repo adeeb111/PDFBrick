@@ -89,8 +89,6 @@
   "5G core captures (SBI)": "5G কোর ক্যাপচার (SBI)",
   "600 dpi": "600 dpi",
   "72 dpi (screen)": "72 dpi (স্ক্রিন)",
-  "90° left": "90° বাঁয়ে",
-  "90° right": "90° ডানে",
   "<b>Added</b> page {n}": "<b>যোগ করা হয়েছে</b> পৃষ্ঠা {n}",
   "<b>Removed</b> page {n}": "<b>সরানো হয়েছে</b> পৃষ্ঠা {n}",
   "<b>{n}</b> book|<b>{n}</b> books": {
@@ -174,7 +172,6 @@
   "A3": "A3",
   "A3 (makes A4 pages)": "A3 (A4 পৃষ্ঠা তৈরি করে)",
   "A4": "A4",
-  "A5": "A5",
   "AES-128 or RC4-128": "AES-128 বা RC4-128",
   "API": "API",
   "About and licences": "পরিচিতি ও লাইসেন্স",
@@ -275,7 +272,6 @@
   "Adds the standard calculation other readers (like Acrobat) understand, for totals made with SUM, AVG, MIN, MAX or PRODUCT. Other formulas are worked out when the form is filled in PDFBrick.": "অন্য রিডার (যেমন Acrobat) বোঝে এমন মানক হিসাব যোগ করে, SUM, AVG, MIN, MAX বা PRODUCT দিয়ে তৈরি মোটের জন্য। অন্য সূত্রগুলো PDFBrick-এ ফর্ম পূরণের সময় হিসাব করা হয়।",
   "After": "পরে",
   "After a file opens, the most useful next actions for it, under the toolbar.": "ফাইল খোলার পর টুলবারের নিচে তার জন্য সবচেয়ে কাজের পরবর্তী অ্যাকশনগুলো।",
-  "After each page": "প্রতিটি পৃষ্ঠার পরে",
   "After {n} second|After {n} seconds": {
     "one": "{n} সেকেন্ড পরে",
     "other": "{n} সেকেন্ড পরে"
@@ -367,8 +363,6 @@
   "At least {n}.": "অন্তত {n}।",
   "At most {n} characters.": "সর্বোচ্চ {n}টি অক্ষর।",
   "At most {n}.": "সর্বোচ্চ {n}।",
-  "At the end": "শেষে",
-  "At the start": "শুরুতে",
   "Attached files": "সংযুক্ত ফাইল",
   "Attached {names}. Undo takes it out.": "{names} সংযুক্ত করা হয়েছে। আনডু করলে এটি সরে যাবে।",
   "Attached {names}. Undo takes them out.": "{names} সংযুক্ত করা হয়েছে। আনডু করলে সেগুলো সরে যাবে।",
@@ -887,7 +881,6 @@
   "Device icons": "ডিভাইস আইকন",
   "Device, model, serial, software and site; flags support that ends soon": "ডিভাইস, মডেল, সিরিয়াল, সফটওয়্যার ও সাইট; সাপোর্ট শিগগির শেষ হলে চিহ্নিত করে",
   "Devices": "ডিভাইস",
-  "Diagonal": "কোনাকুনি",
   "Diagonal, centre": "কোনাকুনি, মাঝে",
   "Diagrams": "ডায়াগ্রাম",
   "Diagrams and network maps": "ডায়াগ্রাম ও নেটওয়ার্ক ম্যাপ",
@@ -2736,7 +2729,6 @@
   "Recent files": "সাম্প্রতিক ফাইল",
   "Recent files cleared.": "সাম্প্রতিক ফাইল মুছে ফেলা হয়েছে।",
   "Recently used": "সম্প্রতি ব্যবহৃত",
-  "Recommended": "প্রস্তাবিত",
   "Recommended: good for screen and printing": "প্রস্তাবিত: স্ক্রিন ও প্রিন্টের জন্য ভালো",
   "Recorded by": "রেকর্ড করেছেন",
   "Redact": "রিড্যাক্ট করুন",
@@ -3336,7 +3328,6 @@
   "Straighten pages and remove shadows": "পৃষ্ঠা সোজা করুন ও ছায়া সরান",
   "Strengths, weaknesses, opportunities and threats": "শক্তি, দুর্বলতা, সুযোগ ও ঝুঁকি",
   "Strikethrough": "কাটা দাগ",
-  "Strong": "জোরালো",
   "Strong: smallest file, pictures get softer": "জোরালো: সবচেয়ে ছোট ফাইল, ছবি কিছুটা ঝাপসা হয়",
   "Strongest (marked pages become pictures)": "সবচেয়ে জোরালো (চিহ্নিত পৃষ্ঠাগুলো ছবি হয়ে যায়)",
   "Student and research": "শিক্ষার্থী ও গবেষণা",
@@ -3684,7 +3675,6 @@
   "Tick box field": "টিক বক্সের ঘর",
   "Tick the files to open again. The others stay offered here until you discard them.": "যে ফাইলগুলো আবার খুলতে চান সেগুলোতে টিক দিন। বাকিগুলো বাতিল না করা পর্যন্ত এখানে দেখানো থাকবে।",
   "Tidy the code block the cursor is in (JSON, XML, HTML, JavaScript, CSS…)": "কার্সর যে কোড ব্লকে আছে সেটি গুছিয়ে দিন (JSON, XML, HTML, JavaScript, CSS…)",
-  "Tiled": "টাইল করা",
   "Tiled across the page": "পুরো পৃষ্ঠা জুড়ে টাইল করা",
   "Time": "সময়",
   "Time Machine": "টাইম মেশিন",
@@ -10111,5 +10101,15 @@
   "{n} match could not be marked on the page: mark it by hand in the Redact window.|{n} matches could not be marked on the pages: mark them by hand in the Redact window.": {
     "one": "{n}টি মিল পৃষ্ঠায় চিহ্নিত করা যায়নি: রিড্যাক্ট উইন্ডোতে হাতে চিহ্নিত করুন।",
     "other": "{n}টি মিল পৃষ্ঠাগুলোতে চিহ্নিত করা যায়নি: রিড্যাক্ট উইন্ডোতে হাতে চিহ্নিত করুন।"
-  }
+  },
+  "Marks redacted. The words are still on some pages": "চিহ্নগুলো রিড্যাক্ট হয়েছে। কিছু পৃষ্ঠায় শব্দগুলো এখনও আছে",
+  "Not checked: look at it for the words": "যাচাই করা হয়নি: সেখানে শব্দগুলো আছে কি না দেখুন",
+  "STILL THERE: not marked": "এখনও আছে: চিহ্নিত করা হয়নি",
+  "Something that could not be read as text (a scan, say)": "এমন কিছু যা টেক্সট হিসেবে পড়া যায়নি (যেমন স্ক্যান)",
+  "The words you looked for": "আপনি যে শব্দগুলো খুঁজেছেন",
+  "Page {pages} shows something that could not be read as text (a scan, say): look for the words there yourself.|Pages {pages} show something that could not be read as text (scans, say): look for the words there yourself.": {
+    "one": "পৃষ্ঠা {pages}-এ এমন কিছু আছে যা টেক্সট হিসেবে পড়া যায়নি (যেমন স্ক্যান): সেখানে শব্দগুলো নিজে খুঁজে দেখুন।",
+    "other": "পৃষ্ঠা {pages}-এ এমন কিছু আছে যা টেক্সট হিসেবে পড়া যায়নি (যেমন স্ক্যান): সেখানে শব্দগুলো নিজে খুঁজে দেখুন।"
+  },
+  "{name}: made a copy without the password.": "{name}: পাসওয়ার্ড ছাড়া একটি কপি তৈরি হয়েছে।"
 }

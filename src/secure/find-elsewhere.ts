@@ -480,6 +480,7 @@ export function hiddenCopies(doc: PDFDocument, words: string[]): { drawn: Set<st
   eachAppearance(doc, o => { const ap = o.lookup(PDFName.of('AP')); if (ap instanceof PDFDict) for (const [, v] of ap.entries()) { const s = v instanceof PDFRef ? ctx.lookup(v) : v; shown.add(s); if (s instanceof PDFDict) for (const [, x] of s.entries()) shown.add(x instanceof PDFRef ? ctx.lookup(x) : x); } });
   /* (the places looked at one by one elsewhere: their texts are not counted again here) */
   const known = new Set<unknown>(); eachPlace(doc, s => { known.add(read(s)); });
+  for (const w of appData(doc, words)) out.data.add(w);
   for (const [ref, o] of ctx.enumerateIndirectObjects()) {
     const todo: unknown[] = [o instanceof PDFStream ? o.dict : o];
     for (let n = 0; todo.length && n < 1e6; n++) {
@@ -517,51 +518,71 @@ function commentsIn(src: string): string[] {
   return out;
 }
 
+/** A picture, a font program, an attached file or the XMP: looked at elsewhere, or not text. */
+function notText(o: PDFRawStream): boolean {
+  const d = o.dict, sub = d.get(PDFName.of('Subtype'))?.toString() ?? '', type = d.get(PDFName.of('Type'))?.toString();
+  return sub === '/Image' || type === '/EmbeddedFile' || type === '/Metadata' || ['Length1', 'Length2', 'Length3'].some(k => d.has(PDFName.of(k))) || ['/Type1C', '/CIDFontType0C', '/OpenType'].includes(sub);
+}
+/** The words (three letters or more; three only as a whole word) in what the file holds and no page draws as text: data an
+ *  app kept for itself in a stream of its own, a comment in the page content, a name (/Ann#20Lee). */
+function appData(doc: PDFDocument, words: string[]): Set<string> {
+  const found = new Set<string>(), real = words.filter(w => skeleton(w).length >= 3).map(w => ({ w, k: skeleton(w), whole: wholeWord(w) }));
+  if (!real.length) return found;
+  const look = (text: string) => { const s = skeleton(text); for (const { w, k, whole } of real) if (!found.has(w) && s.includes(k) && (k.length > 3 || whole.test(text))) found.add(w); };
+  const names = new Set<string>(), content = new Set<unknown>();
+  for (const p of doc.getPages()) { const c = p.node.lookup(PDFName.of('Contents')); content.add(c); if (c instanceof PDFArray) for (let i = 0; i < c.size(); i++) content.add(c.lookup(i)); }
+  /* (a form's XFA is looked in by foundElsewhere, as its answers are) */
+  const af = doc.catalog.lookup(PDFName.of('AcroForm')), xfa = af instanceof PDFDict ? af.lookup(PDFName.of('XFA')) : undefined, known = new Set<unknown>(xfa instanceof PDFArray ? xfa.asArray().map(x => doc.context.lookup(x)) : [xfa]);
+  for (const [, o] of doc.context.enumerateIndirectObjects()) {
+    const todo: unknown[] = [o instanceof PDFStream ? o.dict : o];
+    for (let n = 0; todo.length && n < 1e6; n++) {
+      const x = todo.pop();
+      if (x instanceof PDFName) names.add(x.decodeText());
+      else if (x instanceof PDFDict) for (const [k, v] of x.entries()) { names.add(k.decodeText()); if (!FONT_NAMES.has(k.decodeText())) todo.push(v); }
+      else if (x instanceof PDFArray) todo.push(...x.asArray());
+    }
+    if (!(o instanceof PDFRawStream) || notText(o)) continue;
+    const d = o.dict, sub = d.get(PDFName.of('Subtype'))?.toString(), type = d.get(PDFName.of('Type'))?.toString();
+    let src: string; try { src = latin(decodeWhole(o)); } catch { continue; }
+    if (content.has(o) || sub === '/Form' || d.has(PDFName.of('PatternType')) || sub === '/Type3') { for (const c of commentsIn(src)) look(c); continue; }
+    /* (a font's own tables and a colour profile hold names of their makers, never the document's words) */
+    if (known.has(o) || src.includes('begincmap') || src.slice(36, 40) === 'acsp' || type === '/XRef' || type === '/ObjStm') continue;
+    const b = enc(src);
+    for (const as of ['utf-8', 'utf-16be', 'utf-16le']) look(new TextDecoder(as).decode(b));
+    look(src);
+  }
+  for (const n of names) { const ws = nameWords(n).filter(x => !USUAL_NAMES.has(x.toLowerCase())), whole = skeleton(ws.join('')); for (const { w, k } of real) if (k.length > 3 && (whole === k || ws.some(x => skeleton(x) === k))) found.add(w); }
+  return found;
+}
+
 /** Past this size the file's raw bytes are not read as one text (its streams and strings still are). */
 const RAW_MAX = 64 << 20;
 
 /** The words (of those given) still written in the file's data: drawn by any stream (the strings it draws, as written),
- *  held in any string of any object, or, for words of four letters or more, in a name (/Ann#20Lee), in a comment in the
- *  page content or in any other stream there is (data an app kept for itself), or, for words of six letters or more with a letter in them, in the file's raw
- *  bytes (as text, or as the UTF-16 a PDF string may hold; shorter ones, or numbers, would be found by chance in packed
+ *  held in any string of any object or in an app's own data (appData), or, for words of six letters or more with a letter in
+ *  them, in the file's raw bytes (as text, or as the UTF-16 a PDF string may hold; shorter ones, or numbers, would be found by chance in packed
  *  data and in the file's own numbers). Pictures, font programs, attached files and XMP are not read here (the last two
  *  are looked at by inAttached and foundElsewhere). */
 export async function inFileData(bytes: Uint8Array, words: string[]): Promise<string[]> {
   const wanted = words.filter(w => skeleton(w));
   if (!wanted.length) return [];
   const doc = await PDFDocument.load(bytes, { updateMetadata: false, ignoreEncryption: true, throwOnInvalidObject: false });
-  const found = new Set<string>(), xmp: string[] = [], real = wanted.filter(w => skeleton(w).length >= 4);
-  const look = (text: string, words = wanted) => { const k = skeleton(text); for (const w of words) if (k.includes(skeleton(w))) found.add(w); };
-  const names = new Set<string>(), content = new Set<unknown>();
-  for (const p of doc.getPages()) { const c = p.node.lookup(PDFName.of('Contents')); content.add(c); if (c instanceof PDFArray) for (let i = 0; i < c.size(); i++) content.add(c.lookup(i)); }
-  /* (a form's XFA is looked in by foundElsewhere, as its answers are) */
-  const af = doc.catalog.lookup(PDFName.of('AcroForm')), xfa = af instanceof PDFDict ? af.lookup(PDFName.of('XFA')) : undefined, known = new Set<unknown>(xfa instanceof PDFArray ? xfa.asArray().map(x => doc.context.lookup(x)) : [xfa]);
+  const found = appData(doc, wanted), xmp: string[] = [];
+  const look = (text: string) => { const k = skeleton(text); for (const w of wanted) if (k.includes(skeleton(w))) found.add(w); };
   for (const [, o] of doc.context.enumerateIndirectObjects()) {
-    if (found.size === wanted.length) break;
     /* (strings anywhere: in the object, in a stream's dictionary, in lists and dictionaries inside them) */
     const todo: unknown[] = [o instanceof PDFStream ? o.dict : o];
     for (let n = 0; todo.length && n < 1e6; n++) {
       const x = todo.pop();
       if (isText(x)) look(x.decodeText());
-      else if (x instanceof PDFName) names.add(x.decodeText());
-      else if (x instanceof PDFDict) for (const [k, v] of x.entries()) { names.add(k.decodeText()); if (!FONT_NAMES.has(k.decodeText())) todo.push(v); }
+      else if (x instanceof PDFDict) for (const [, v] of x.entries()) todo.push(v);
       else if (x instanceof PDFArray) todo.push(...x.asArray());
     }
     if (!(o instanceof PDFRawStream)) continue;
-    const d = o.dict, sub = d.get(PDFName.of('Subtype'))?.toString(), type = d.get(PDFName.of('Type'))?.toString();
-    if (type === '/Metadata') xmp.push(latin(o.contents));
-    if (sub === '/Image' || type === '/EmbeddedFile' || type === '/Metadata' || ['Length1', 'Length2', 'Length3'].some(k => d.has(PDFName.of(k))) || ['/Type1C', '/CIDFontType0C', '/OpenType'].includes(sub ?? '')) continue;
-    let src: string; try { src = latin(decodeWhole(o)); } catch { continue; }
-    look(drawnText(src));
-    if (!real.length) continue;
-    if (content.has(o) || sub === '/Form' || d.has(PDFName.of('PatternType')) || sub === '/Type3') { for (const c of commentsIn(src)) look(c, real); continue; }
-    /* (a font's own tables and a colour profile hold names of their makers, never the document's words) */
-    if (known.has(o) || src.includes('begincmap') || src.slice(36, 40) === 'acsp' || type === '/XRef' || type === '/ObjStm') continue;
-    const b = enc(src);
-    for (const as of ['utf-8', 'utf-16be', 'utf-16le']) look(new TextDecoder(as).decode(b), real);
-    look(src, real);
+    if (o.dict.get(PDFName.of('Type'))?.toString() === '/Metadata') xmp.push(latin(o.contents));
+    if (notText(o)) continue;
+    try { look(drawnText(latin(decodeWhole(o)))); } catch { /* not a stream that can be read */ }
   }
-  for (const n of names) { const ws = nameWords(n).filter(x => !USUAL_NAMES.has(x.toLowerCase())), whole = skeleton(ws.join('')); for (const w of real) { const k = skeleton(w); if (whole === k || ws.some(x => skeleton(x) === k)) found.add(w); } }
   const long = wanted.filter(w => skeleton(w).length >= 6 && /\p{L}/u.test(w) && !found.has(w));
   if (long.length && bytes.length <= RAW_MAX) {
     /* (the XMP is looked at, as words, by foundElsewhere: its own element names are not looked for here) */

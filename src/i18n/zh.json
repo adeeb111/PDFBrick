@@ -85,8 +85,6 @@
   "5G core captures (SBI)": "5G 核心网捕获（SBI）",
   "600 dpi": "600 dpi",
   "72 dpi (screen)": "72 dpi（屏幕）",
-  "90° left": "向左 90°",
-  "90° right": "向右 90°",
   "<b>Added</b> page {n}": "<b>添加了</b>第 {n} 页",
   "<b>Removed</b> page {n}": "<b>删除了</b>第 {n} 页",
   "<b>{n}</b> book|<b>{n}</b> books": {
@@ -166,7 +164,6 @@
   "A3": "A3",
   "A3 (makes A4 pages)": "A3（拼成 A4 页面）",
   "A4": "A4",
-  "A5": "A5",
   "AES-128 or RC4-128": "AES-128 或 RC4-128",
   "API": "API",
   "About and licences": "关于和许可证",
@@ -263,7 +260,6 @@
   "Adds the standard calculation other readers (like Acrobat) understand, for totals made with SUM, AVG, MIN, MAX or PRODUCT. Other formulas are worked out when the form is filled in PDFBrick.": "为用 SUM、AVG、MIN、MAX 或 PRODUCT 计算的合计添加其他阅读器（如 Acrobat）能识别的标准计算。其他公式在 PDFBrick 中填写表单时计算。",
   "After": "之后",
   "After a file opens, the most useful next actions for it, under the toolbar.": "文件打开后，在工具栏下方显示最常用的后续操作。",
-  "After each page": "每页之后",
   "After {n} second|After {n} seconds": {
     "other": "{n} 秒后"
   },
@@ -351,8 +347,6 @@
   "At least {n}.": "至少为 {n}。",
   "At most {n} characters.": "最多 {n} 个字符。",
   "At most {n}.": "最多为 {n}。",
-  "At the end": "在末尾",
-  "At the start": "在开头",
   "Attached files": "附加的文件",
   "Attached {names}. Undo takes it out.": "已附加 {names}。撤消可将其删除。",
   "Attached {names}. Undo takes them out.": "已附加 {names}。撤消可将它们删除。",
@@ -860,7 +854,6 @@
   "Device icons": "设备图标",
   "Device, model, serial, software and site; flags support that ends soon": "设备、型号、序列号、软件和站点；标记即将停止支持的设备",
   "Devices": "设备",
-  "Diagonal": "对角线",
   "Diagonal, centre": "对角线，居中",
   "Diagrams": "图表",
   "Diagrams and network maps": "图表和网络拓扑图",
@@ -2658,7 +2651,6 @@
   "Recent files": "最近的文件",
   "Recent files cleared.": "最近的文件已清除。",
   "Recently used": "最近使用",
-  "Recommended": "推荐",
   "Recommended: good for screen and printing": "推荐：适合屏幕显示和打印",
   "Recorded by": "记录人",
   "Redact": "涂黑",
@@ -3236,7 +3228,6 @@
   "Straighten pages and remove shadows": "拉直页面并去除阴影",
   "Strengths, weaknesses, opportunities and threats": "优势、劣势、机会和威胁",
   "Strikethrough": "删除线",
-  "Strong": "强",
   "Strong: smallest file, pictures get softer": "强力：文件最小，图片会变模糊",
   "Strongest (marked pages become pictures)": "最强（标记的页面会变成图片）",
   "Student and research": "学生和研究",
@@ -3577,7 +3568,6 @@
   "Tick box field": "复选框字段",
   "Tick the files to open again. The others stay offered here until you discard them.": "勾选要重新打开的文件。其他文件会一直留在这里，直到你放弃它们。",
   "Tidy the code block the cursor is in (JSON, XML, HTML, JavaScript, CSS…)": "整理光标所在的代码块（JSON、XML、HTML、JavaScript、CSS…）",
-  "Tiled": "平铺",
   "Tiled across the page": "在页面上平铺",
   "Time": "时间",
   "Time Machine": "时光机",
@@ -9457,5 +9447,14 @@
   },
   "{n} match could not be marked on the page: mark it by hand in the Redact window.|{n} matches could not be marked on the pages: mark them by hand in the Redact window.": {
     "other": "有 {n} 处匹配无法在页面上标记：请在“涂黑”窗口中手动标记。"
-  }
+  },
+  "Marks redacted. The words are still on some pages": "标记处已涂黑。这些词仍在某些页面上",
+  "Not checked: look at it for the words": "未检查：请自行查看其中是否有这些词",
+  "STILL THERE: not marked": "仍然存在：未标记",
+  "Something that could not be read as text (a scan, say)": "无法作为文字读取的内容（例如扫描件）",
+  "The words you looked for": "你查找的词",
+  "Page {pages} shows something that could not be read as text (a scan, say): look for the words there yourself.|Pages {pages} show something that could not be read as text (scans, say): look for the words there yourself.": {
+    "other": "第 {pages} 页上有无法作为文字读取的内容（例如扫描件）：请自行在其中查找这些词。"
+  },
+  "{name}: made a copy without the password.": "{name}：已生成不带密码的副本。"
 }

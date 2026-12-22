@@ -77,7 +77,7 @@ export async function runCli(job: CliJob) {
     const read = async (kind: 'in' | 'with', i: number, name: string) => ({ name, bytes: new Uint8Array(await invoke<ArrayBuffer>('cli_input', { kind, index: i })) });
     if (job.mode === 'bricks') {
       const [{ runBricksCli }, { renderer }] = await Promise.all([import('../bricks/cli'), import('./state')]);
-      code = await runBricksCli({ flags: job.flags, paths: job.paths ?? [], withs: job.withs, out: job.out }, async i => (await read('with', i, job.withs[i])).bytes, say, warn, { renderer });
+      code = await runBricksCli({ flags: job.flags, paths: job.paths ?? [], withs: job.withs, out: job.out }, async i => (await read('with', i, job.withs[i])).bytes, say, warn, { renderer }, job.forAi ? { ask: async (name, steps) => (await import('./flow-ask')).askPerson(name, steps), name: n => invoke<string>('cli_name', { name: n }) } : undefined);
     } else if (job.mode === 'tools') {
       // words after tools pick the tools that match them, as in the Terminal
       const only = job.tool ? findTools(job.tool).filter(t => t.load) : null;
@@ -110,21 +110,23 @@ export async function runCli(job: CliJob) {
       const R = await import('./cli-read'), want = R.readWant(job.flags), json = job.flags.includes('--json'), until = Date.now() + want.seconds * 1000;
       if (!job.inputs.length) throw new Error('name the file to read, for example pdfbrick read report.pdf --pages 1-5');
       let left = 0;
+      /* (an AI app's search is told of each file as it is done: one that hangs the program loses only itself) */
+      const tell = async (s: string) => { if (job.forAi && want.find) await invoke('cli_part', { text: `${s}\n` }); else say(s); };
       for (let i = 0; i < job.inputs.length; i++) {
         /* (one that cannot be read fails on its own; with the time up, the files not looked at are said, never left out unsaid) */
         if (i && Date.now() > until) { left = job.inputs.length - i; break; }
         try {
           const f = await read('in', i, job.inputs[i]);
           if (want.find) {
-            const r = await R.findWords(f, want.find);
-            if (json) say(JSON.stringify({ index: i, file: f.name, ...r })); else { for (const h of r.hits) say(`${f.name}  ${h.where}: ${h.text}`); if (r.noText) say(`${f.name}: no text in it (a scan needs ocr first)`); if (r.partly) warn(`${f.name}: ${r.partly}`); }
+            const r = await R.findWords(f, want.find, undefined, job.inputs.length > 1 ? 15_000 : 150_000);
+            if (json) await tell(JSON.stringify({ index: i, file: f.name, ...r })); else { for (const h of r.hits) say(`${f.name}  ${h.where}: ${h.text}`); if (r.noText) say(`${f.name}: no text in it (a scan needs ocr first)`); if (r.partly) warn(`${f.name}: ${r.partly}`); }
           } else {
             if (!isPdf(f.bytes)) throw new Error('not a PDF');
             const r = await R.readPages(f, want);
             if (job.forAi) { const { noteForAi } = await import('../agent/hidden'); const n = await noteForAi(f.bytes, r.text, r.read).catch(() => 'This file could not be checked for hidden text.'); if (n) say(`PDFBrick-note: ${n}`); }
             say(json ? JSON.stringify({ index: i, ...r }) : `${r.text}${r.next ? `\n\n[Pages ${r.next} and on were left out: --pages ${r.next}-]` : ''}`);
           }
-        } catch (e) { fail(); if (json) say(JSON.stringify({ index: i, file: job.inputs[i], error: text(e) })); else warn(`${job.inputs[i]}: ${text(e)}`); }
+        } catch (e) { fail(); if (json) await tell(JSON.stringify({ index: i, file: job.inputs[i], error: text(e) })); else warn(`${job.inputs[i]}: ${text(e)}`); }
       }
       if (left) { if (json) say(JSON.stringify({ left })); else warn(`${left} files were not looked at: the time was up`); fail(); }
     } else if (job.mode === 'flow') {
@@ -134,6 +136,7 @@ export async function runCli(job: CliJob) {
       const { flowFromFile } = await import('../workflow/flowfile'), { runSteps } = await import('../workflow/run-steps');
       const flow = flowFromFile(new TextDecoder().decode((await read('with', 0, job.withs[0])).bytes));
       if (!job.inputs.length) throw new Error('name the files to run it on');
+      if (job.forAi) { const { askPerson } = await import('./flow-ask'), a = await askPerson(flow.name, flow.steps.map(s => ({ brick: s.step, params: s.params }))); if (a !== 'yes') { say(JSON.stringify({ declined: a })); await invoke('cli_done', { code: 1, out, err }); return; } }
       const said: string[] = [], warned: string[] = [], wrote: string[] = [], failed = new Map<number, string>();
       let ok = false;
       try {

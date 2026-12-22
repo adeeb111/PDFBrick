@@ -169,7 +169,12 @@ async function textUnder(r: Renderer, bytes: Uint8Array, marks: Marks) {
         if (run.text.length === run.charCount) for (const sl of mine) words.add(run.text.slice(sl.charIndex - run.charIndex, sl.charIndex - run.charIndex + sl.charCount));
         else slices.push(...mine);
       }
-      if (slices.length) { try { for (const w of await e.getTextSlices(doc, slices).toPromise()) words.add(w); } catch { /* not read: the words are looked for where the runs give them */ } }
+      /* (a word drawn in pieces, "Zor" "blat", is one word: letters that follow one another under the marks are read
+         together too, over a space or a line end, so its copies outside the page are found) */
+      const under: number[] = [];
+      for (let k = 0; k < glyphs.length; k++) if (glyphUnder(glyphs, boxes, k)) under.push(k);
+      for (let a = 0, b = 1; b <= under.length; b++) if (b === under.length || under[b] - under[b - 1] > 3) { slices.push({ pageIndex: i, charIndex: under[a], charCount: under[b - 1] - under[a] + 1 }); a = b; }
+      if (slices.length) { try { for (const w of await e.getTextSlices(doc, slices).toPromise()) for (const x of [w, ...w.split(/[\r\n]+/)]) words.add(x); } catch { /* not read: the words are looked for where the runs give them */ } }
     }
     return { found, words: [...words].map(w => w.trim()).filter(Boolean) };
   });
@@ -476,6 +481,11 @@ export async function redact(r: Renderer, bytes: Uint8Array, marks: Marks, stron
     + (xfaAnswers(doc, answers) ? (cleaned.add(t('form answers')), 1) : 0);
   // page thumbnails are pictures of the pages as they were before this redaction
   for (const p of doc.getPages()) p.node.delete(PDFName.of('Thumb'));
+  /* (what a drawing or layout program keeps for itself, often the whole document once more and packed its own way: as it
+     was before this redaction, and not to be read here) */
+  let priv = 0;
+  for (const [, o] of doc.context.enumerateIndirectObjects()) { const d = o instanceof PDFDict ? o : o instanceof PDFRawStream ? o.dict : undefined; if (d?.has(PDFName.of('PieceInfo'))) { d.delete(PDFName.of('PieceInfo')); priv++; } }
+  if (priv) notes.push([t('Private application data'), '', t('Done')]);
   // PDFBrick's editable drawings keep their words outside the page (and the list of what they drew, which a later save
   // would draw again from them): what they drew stays on the pages, redacted like the rest
   for (const k of [...DATA_KEYS, ...ART_KEYS]) doc.catalog.delete(PDFName.of(k));

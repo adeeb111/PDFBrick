@@ -28,6 +28,8 @@ export interface Places {
   missed: number[];
   /** other places that hold them: the ones Redact cleans too, and the ones it does not change */
   cleaned: string[]; elsewhere: string[];
+  /** each page's text, as it was looked in */
+  texts: string[];
 }
 const SAME: [RegExp, string][] = [[/['\u2018\u2019\u201b\u02bc]/, "['\u2018\u2019\u201b\u02bc]"], [/["\u201c\u201d\u201f]/, '["\u201c\u201d\u201f]'], [/[-\u2010-\u2015\u2212]/, '[-\u2010-\u2015\u2212]']];
 /** The other ways the pages write a word: with curly quotes or a long dash, and, for Arabic and Hebrew, letter by letter
@@ -58,13 +60,13 @@ export function splitOver(text: string, pat: string): boolean {
   return false;
 }
 
-/** Pages (from 1) whose last words go on at the top of the next page and only there make one of the words, or a match. */
+/** Pages (from 1) where one of the words, or a match, starts at the end of one and goes on at the top of the next: both. */
 export function overPages(texts: string[], words: string[], pat: string): number[] {
   return texts.flatMap((x, i) => {
     if (i + 1 >= texts.length) return [];
     /* (no further than the longest of the words, so a page is not read twice) */
     const n = Math.max(80, ...words.map(w => w.length * 2)), a = x.trimEnd().slice(-n), b = texts[i + 1].trimStart().slice(0, n);
-    return words.some(w => looseCount(`${a}\n${b}`, w) > looseCount(a, w) + looseCount(b, w)) || splitOver(`${a.split(/\r?\n/).pop()}\n${b.split(/\r?\n/)[0]}`, pat) ? [i + 1] : [];
+    return words.some(w => looseCount(`${a}\n${b}`, w) > looseCount(a, w) + looseCount(b, w)) || splitOver(`${a.split(/\r?\n/).pop()}\n${b.split(/\r?\n/)[0]}`, pat) ? [i + 1, i + 2] : [];
   });
 }
 
@@ -97,5 +99,22 @@ export async function placesOf(renderer: Renderer, key: string, rev: { bytes: Ui
   const wanted: Wanted[] = [...(re ? [re] : []), ...o.words];
   /* (the pattern chosen too: Redact takes its matches out of those places as well) */
   const found = await foundElsewhere(rev.bytes, wanted).catch(() => []), ours = cleanedByRedact();
-  return { boxes, wanted, absent, unmarked: [...strings].filter(x => !hitsOn.get(x)!.size && !o.words.includes(x)), missed: [...missed].sort((a, b) => a - b), cleaned: found.filter(p => ours.includes(p)), elsewhere: found.filter(p => !ours.includes(p)) };
+  return { boxes, wanted, absent, texts, unmarked: [...strings].filter(x => !hitsOn.get(x)!.size && !o.words.includes(x)), missed: [...missed].sort((a, b) => a - b), cleaned: found.filter(p => ours.includes(p)), elsewhere: found.filter(p => !ours.includes(p)) };
+}
+
+/** The pages (from 1) of a file where words or matches looked for can still be read, whole or split: the last look after a
+ *  redaction. `asked`: each Mark all, its words and its pattern. */
+export async function stillOn(renderer: Renderer, key: string, out: Uint8Array, pages: number, asked: { words: string[]; pat: string }[]): Promise<number[]> {
+  if (!asked.length) return [];
+  const texts: string[] = [];
+  await renderer.sync(key, -1, out);
+  try { for (let i = 0; i < pages; i++) texts.push(await renderer.pageText(key, i)); }
+  finally { void renderer.close(key); }
+  const on = new Set<number>();
+  for (const { words, pat } of asked) {
+    const re = pat ? new RegExp(PATTERNS.find(p => p[0] === pat)![2]) : null;
+    for (const n of overPages(texts, words, pat)) on.add(n);
+    texts.forEach((x, i) => { if (words.some(w => looseCount(x, w)) || re?.test(x) || splitOver(x, pat)) on.add(i + 1); });
+  }
+  return [...on].sort((a, b) => a - b);
 }

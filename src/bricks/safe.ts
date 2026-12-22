@@ -33,6 +33,8 @@ export interface Disk {
   mkdir(path: string): Promise<void>;
   /** True for a symlink or junction. */
   isLink(path: string): Promise<boolean>;
+  /** The name a result may have, when a run is held to some (one an AI app asked for). */
+  resultName?(name: string): Promise<string>;
   /** How long to wait before trying a move again when a file is in use (a virus scanner, a preview); none in tests. */
   waits?: number[];
 }
@@ -207,7 +209,8 @@ export async function commit(d: Disk, outDir: string, run: string, outputs: Outp
         continue;
       }
       await d.write(join(d, tmp, `${parts.length}`), b);
-      parts.push({ name: safeName(x.name), size: b.length, hash: await hash(b), from: x.from ?? [] });
+      const name = safeName(x.name);
+      parts.push({ name: d.resultName ? await d.resultName(name) : name, size: b.length, hash: await hash(b), from: x.from ?? [] });
     }
     const m: Marker = { v: 2, flow: o.flow ?? '', inDir: o.inDir ?? '', outputs: parts, moves };
     await d.write(join(d, tmp, DRAFT), enc(JSON.stringify(m)));
