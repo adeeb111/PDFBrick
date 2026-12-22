@@ -3,7 +3,7 @@
 import { StandardFontEmbedder, StandardFonts } from 'pdf-lib';
 import { styled, bow, usedTypes } from './linktypes';
 import { bbOf, type BB, type DPage, type DBox, type DInk, type DLink, type DTable } from './model';
-import { elbowRoute, straightRoute, type Pt, type Route } from './geometry';
+import { elbowRoute, slantOf, straightRoute, type Pt, type Route } from './geometry';
 import { locale } from '../i18n/i18n';
 import { GLYPH, GFILL, GHOLE, GTOP } from './glyphs';
 import './device-sets'; /* the Developer pack's icons join GLYPH */
@@ -46,7 +46,7 @@ export function crosses(a: Pt, b: Pt, o: { left: number; right: number; top: num
 /** What linkRoute needs from a page, worked out once when many links are routed (toPrims). */
 export interface RouteCtx { byId: Map<string, DBox>; rects: (BB & { id?: string })[]; grid: Map<string, number[]> }
 const CELL = 200;
-function routeCtx(p: DPage): RouteCtx {
+export function routeCtx(p: DPage): RouteCtx {
   const rect = (x: number, y: number, w: number, h: number) => ({ left: x, right: x + w, top: y, bottom: y + h });
   const rects = [...p.boxes.map(b => ({ ...bbOf(b), id: b.id })),
     ...p.tables.map(t => rect(t.x, t.y, t.cols.reduce((a, c) => a + c, 0), ROW_H(t) * t.rows.length)),
@@ -76,9 +76,11 @@ export function linkRoute(p: DPage, l: DLink, ctx?: RouteCtx): Route | null {
     const x = A.x + A.w / 2, y = A.y - A.h / 2, r = Math.max(8, Math.min(18, A.h / 2));
     return { pts: [{ x: x - r, y }, { x: x - r, y: y - r * 1.6 }, { x: x + r * 1.6, y: y - r * 1.6 }, { x: x + r * 1.6, y: y + r }, { x, y: y + r }], mid: { x: x + r * 1.6, y: y - r * 1.6 }, axis: null };
   }
+  // a box round one of the two (a frame drawn round a part of the drawing) is no obstacle: the line has to cross it
+  const holds = (o: BB) => [A, B].some(b => o.left <= b.x - b.w / 2 && o.right >= b.x + b.w / 2 && o.top <= b.y - b.h / 2 && o.bottom >= b.y + b.h / 2);
   if (l.curve === 'elbow') {
     // routed round boxes, and round tables, pictures and text frames on the page too
-    const c = ctx ?? routeCtx(p), not = (o: { id?: string }) => o.id !== A.id && o.id !== B.id;
+    const c = ctx ?? routeCtx(p), not = (o: BB & { id?: string }) => o.id !== A.id && o.id !== B.id && !holds(o);
     // only what lies near the two boxes is routed round (a page of thousands of boxes took seconds per redraw); a route
     // that still reaches past that area is worked out again with everything
     const a = bbOf(A), b = bbOf(B), m = ROUTE_NEAR + Math.abs(l.em || 0);
@@ -95,7 +97,7 @@ export function linkRoute(p: DPage, l: DLink, ctx?: RouteCtx): Route | null {
   if (l.ja || l.jb || l.radio || styled(l).curved) return r;
   const c = ctx ?? routeCtx(p), a = r.pts[0], z = r.pts[1];
   const area = { left: Math.min(a.x, z.x) - 4, right: Math.max(a.x, z.x) + 4, top: Math.min(a.y, z.y) - 4, bottom: Math.max(a.y, z.y) + 4 };
-  const others = nearRects(c, area).filter(o => o.id !== A.id && o.id !== B.id && o.right > area.left && o.left < area.right && o.bottom > area.top && o.top < area.bottom);
+  const others = nearRects(c, area).filter(o => o.id !== A.id && o.id !== B.id && !holds(o) && o.right > area.left && o.left < area.right && o.bottom > area.top && o.top < area.bottom);
   if (!others.length) return r;
   const hits = (pts: Pt[]) => others.filter(o => pts.some((q, i) => i > 0 && crosses(pts[i - 1], q, o))).length;
   const line = Array.from({ length: 31 }, (_, i) => ({ x: a.x + (z.x - a.x) * i / 30, y: a.y + (z.y - a.y) * i / 30 }));
@@ -149,7 +151,7 @@ function boxPrims(b: DBox, ink: string): Prim[] {
   if (b.shape === 'circle') out.push({ t: 'ellipse', id: b.id, cx: b.x, cy: b.y, rx: b.w / 2, ry: b.h / 2, stroke, fill, sw, ...op });
   else if (b.shape === 'stamp') out.push({ t: 'ellipse', id: b.id, cx: b.x, cy: b.y, rx: b.w / 2, ry: b.h / 2, stroke, fill, sw: 2, ...op });
   else if (b.shape === 'diamond' || b.shape === 'slant') {
-    const l = b.x - b.w / 2, r = b.x + b.w / 2, t = b.y - b.h / 2, d = b.y + b.h / 2, k = Math.min(b.w * 0.18, b.h * 0.6);
+    const l = b.x - b.w / 2, r = b.x + b.w / 2, t = b.y - b.h / 2, d = b.y + b.h / 2, k = slantOf(b);
     const pts = b.shape === 'diamond' ? [{ x: b.x, y: t }, { x: r, y: b.y }, { x: b.x, y: d }, { x: l, y: b.y }, { x: b.x, y: t }] : [{ x: l + k, y: t }, { x: r, y: t }, { x: r - k, y: d }, { x: l, y: d }, { x: l + k, y: t }];
     out.push({ t: 'poly', id: b.id, pts, stroke, sw, fill: fill ?? undefined, ...op });
   }
@@ -160,11 +162,20 @@ function boxPrims(b: DBox, ink: string): Prim[] {
   // outline onto its neighbours). Lines are measured in the font the PDF draws them in; a word longer than the box is
   // broken where it reaches the edge
   const em = (t: string) => textWidth(t, size, bold);
-  const room = Math.max(size * 3, b.w - 10);
+  let room = Math.max(size * 3, b.w - 10);
   const pieces = (w: string) => { if (em(w) <= room) return [w]; const out: string[] = []; let cur = ''; for (const ch of w) { if (cur && em(cur + ch) > room) { out.push(cur); cur = ch; } else cur += ch; } if (cur) out.push(cur); return out; };
-  const wrap = (t: string) => { const out: string[] = []; let cur = ''; for (const w of t.split(' ').flatMap(pieces)) { const next = cur ? `${cur} ${w}` : w; if (em(next) <= room || !cur) cur = next; else { out.push(cur); cur = w; } } out.push(cur); return out; };
+  const wrap = (t: string): string[] => { const out: string[] = []; let cur = ''; for (const w of t.split(' ').flatMap(pieces)) { const next = cur ? `${cur} ${w}` : w; if (em(next) <= room || !cur) cur = next; else { out.push(cur); cur = w; } } out.push(cur); return out; };
   const props = Object.entries(b.props || {}).filter(([, v]) => v).slice(0, 3).map(([k, v]) => `${k}: ${v}`);
-  let lines = (b.text || '').split('\n').filter((s, _i, a) => s || a.length === 1).flatMap(wrap);
+  const words = (b.text || '').split('\n').filter((s, _i, a) => s || a.length === 1);
+  let lines = words.flatMap(wrap);
+  // words that would run over the slanting sides of a diamond or a parallelogram are wrapped narrower, when that fits
+  if ((b.shape === 'diamond' || b.shape === 'slant') && !props.length) {
+    const inside = (ls: string[]) => ls.every((s, i) => {
+      const y = Math.max(Math.abs((i - ls.length / 2) * size * 1.3), Math.abs((i + 1 - ls.length / 2) * size * 1.3)) - size * 0.25;
+      return y <= b.h / 2 && em(s) * 1.06 <= (b.shape === 'diamond' ? b.w * (1 - y / (b.h / 2)) : b.w - slantOf(b) * (1 + y / (b.h / 2)));
+    });
+    if (!inside(lines)) for (const k of [0.85, 0.75, 0.65, 0.55, 0.45]) { room = Math.max(size * 3, b.w * k); const narrow = words.flatMap(wrap); if (inside(narrow)) { lines = narrow; break; } }
+  }
   const fit = Math.max(1, Math.floor((b.h - 4) / (size * 1.3)) - props.length);
   if (lines.length > fit) { lines = lines.slice(0, fit); lines[fit - 1] = `${lines[fit - 1].replace(/.$/u, '')}…`; }
   const all = [...lines, ...props];
@@ -212,21 +223,50 @@ function legendPrims(p: DPage, at: { x: number; y: number }): Prim[] {
   return out;
 }
 
-/** A line's words centred on its middle: no wider than the gap between its two ends (shortened with … when the gap is
- *  narrower), above the line, or under it when a box or another line's words are in the way. */
-function labelPrim(p: DPage, l: DLink, pts: Pt[], mid: Pt, placed: { x1: number; y1: number; x2: number; y2: number }[], color: string): Prim {
-  const room = Math.max(40, Math.abs(pts[pts.length - 1].x - pts[0].x) - 8);
+interface Spot { x1: number; y1: number; x2: number; y2: number }
+/** A line's words: over the middle of a level line (no wider than the gap between its two ends: shortened with … when
+ *  the gap is narrower), beside a slanted or upright one. When a box, another line or another line's words are there
+ *  already, the other side or a place further along the line is taken, the first that is free or else the least bad. */
+function labelPrim(p: DPage, l: DLink, r: Route, pts: Pt[], mid: Pt, placed: Spot[], lines: (a: Spot) => number, color: string): Prim {
   let s = l.label!;
-  if (textWidth(s, 10, false) > room) { while (s.length > 1 && textWidth(`${s}…`, 10, false) > room) s = s.slice(0, -1).trimEnd(); s = `${s}…`; }
+  const at = (x: number, y: number, side: 0 | 1 | -1) => ({ x, y, side });
+  const spots: { x: number; y: number; side: 0 | 1 | -1 }[] = [], self = l.a === l.b;
+  let u = mid, v = mid;
+  /* the straight piece of the line its words stand at */
+  if (pts.length < 20) for (let i = 1; i < pts.length; i++) { const a = pts[i - 1], b = pts[i]; if (Math.abs(Math.hypot(a.x - mid.x, a.y - mid.y) + Math.hypot(b.x - mid.x, b.y - mid.y) - Math.hypot(a.x - b.x, a.y - b.y)) < 0.5) { u = a; v = b; break; } }
+  const dx = v.x - u.x, dy = v.y - u.y, along = [0.5, 0.35, 0.65, 0.22, 0.78];
+  if (!self && Math.abs(dy) > 8) {
+    // slanted or upright: beside it, on its upper side first
+    const up = Math.abs(dx) <= 8 || dx * dy > 0, lift = Math.abs(dx) <= 8 ? 3 : -6, drop = Math.abs(dx) <= 8 ? 3 : 12;
+    for (const k of along) { const x = u.x + dx * k, y = u.y + dy * k; spots.push(at(x + (up ? 6 : -6), y + lift, up ? 1 : -1), at(x + (up ? -6 : 6), y + drop, up ? -1 : 1)); }
+    /* a gently slanted one: over or under it, clear of its slope */
+    const rise = Math.abs(dy / (dx || 1)) * textWidth(s, 10, false) / 2;
+    if (rise < 20) for (const k of along) { const x = u.x + dx * k, y = u.y + dy * k; spots.push(at(x, y - rise - 5, 0), at(x, y + rise + 12, 0)); }
+  } else {
+    const room = Math.max(40, Math.abs(pts[pts.length - 1].x - pts[0].x) - 8);
+    if (!self && textWidth(s, 10, false) > room) { while (s.length > 1 && textWidth(`${s}…`, 10, false) > room) s = s.slice(0, -1).trimEnd(); s = `${s}…`; }
+    /* a line bowed downwards keeps its words under the bow, so two bowed lines between the same boxes never share a spot */
+    const cy = (pts[0].y + pts[pts.length - 1].y) / 2, down = mid.y > cy + 1;
+    if (r.axis === 'x') spots.push(at(mid.x + 6, mid.y - 5, 1));
+    for (const y of down ? [13, 25, -5, -17] : [-5, -17, 13, 25]) spots.push(at(mid.x, mid.y + y, 0));
+  }
   const w = textWidth(s, 10, false);
-  const hit = (q: { x1: number; y1: number; x2: number; y2: number }) => placed.some(o => o.x1 < q.x2 && o.x2 > q.x1 && o.y1 < q.y2 && o.y2 > q.y1) ||
-    p.boxes.some(b => b.x - b.w / 2 < q.x2 && b.x + b.w / 2 > q.x1 && b.y - b.h / 2 < q.y2 && b.y + b.h / 2 + (b.icon ? (b.fs || 10) * 1.4 : 0) > q.y1);
-  /* a line bowed downwards keeps its words under the bow, so two bowed lines between the same boxes never share a spot */
-  const cy = (pts[0].y + pts[pts.length - 1].y) / 2, down = mid.y > cy + 1;
-  const spots = (down ? [mid.y + 13, mid.y + 25, mid.y - 5, mid.y - 17] : [mid.y - 5, mid.y - 17, mid.y + 13, mid.y + 25]).map(y => ({ y, r: { x1: mid.x - w / 2, y1: y - 8, x2: mid.x + w / 2, y2: y + 2 } }));
-  const at = spots.find(c => !hit(c.r)) ?? spots[0];
-  placed.push(at.r);
-  return { t: 'text', id: l.id, x: mid.x, y: at.y, s, size: 10, color, anchor: 'middle' };
+  let best = spots[0], area: Spot | null = null, least = Infinity;
+  for (const c of spots) {
+    const x1 = c.side > 0 ? c.x : c.side < 0 ? c.x - w : c.x - w / 2, q = { x1, y1: c.y - 8, x2: x1 + w, y2: c.y + 2 };
+    let n = placed.filter(o => o.x1 < q.x2 && o.x2 > q.x1 && o.y1 < q.y2 && o.y2 > q.y1).length * 3;
+    for (const b of p.boxes) {
+      const L = b.x - b.w / 2, R = b.x + b.w / 2, T = b.y - b.h / 2, D = b.y + b.h / 2 + (b.icon ? (b.fs || 10) * 1.4 : 0);
+      if (!(L < q.x2 && R > q.x1 && T < q.y2 && D > q.y1)) continue;
+      /* a frame drawn round a part: only its outline is in the way */
+      if (b.fill !== 'none' || b.text) n += 4; else if (!(L < q.x1 && R > q.x2 && T < q.y1 && D > q.y2)) n += 1;
+    }
+    if (n < least) n += lines(q);
+    if (n < least) { best = c; area = q; least = n; }
+    if (!n) break;
+  }
+  placed.push(area!);
+  return { t: 'text', id: l.id, x: best.side < 0 ? best.x - w : best.x, y: best.y, s, size: 10, color, anchor: best.side ? 'start' : 'middle' };
 }
 
 /** A footer's date kept up to date. */
@@ -253,11 +293,17 @@ export function toPrims(p: DPage, opts: { notes?: boolean; drawing?: boolean } =
   for (const k of p.ink) if (k.kind === 'hl' && on(k.layer)) out.push({ t: 'poly', id: k.id, pts: k.pts.map(q => ({ x: q[0], y: q[1] })), stroke: k.col, sw: k.pts[0]?.[2] ?? 12, alpha: 0.35 * inkOp(k), smooth: true });
   const rc = routeCtx(p);
   // where line labels went, so a later one does not land on an earlier one
-  const placed: { x1: number; y1: number; x2: number; y2: number }[] = [];
+  const placed: Spot[] = [];
+  /* how many lines run through a place (their own bows left out); a page of thousands of lines doesn't ask */
+  const routes = showDrawing ? new Map(p.links.map(l => [l.id, linkRoute(p, l, rc)])) : new Map<string, Route | null>();
+  const labelled = p.links.filter(l => l.label && !l.radio).length;
+  const reach = [...routes.values()].filter((r): r is Route => !!r).map(({ pts }) => ({ pts, x1: Math.min(...pts.map(q => q.x)), x2: Math.max(...pts.map(q => q.x)), y1: Math.min(...pts.map(q => q.y)), y2: Math.max(...pts.map(q => q.y)) }));
+  const lines = (q: Spot) => reach.filter(r => r.x2 > q.x1 && r.x1 < q.x2 && r.y2 > q.y1 && r.y1 < q.y2 && r.pts.some((b, i) => i > 0 && crosses(r.pts[i - 1], b, { left: q.x1, right: q.x2, top: q.y1, bottom: q.y2 }))).length;
+  const linesAt = labelled * p.links.length > 200000 ? () => 0 : lines;
   const curvedBetween = new Map<string, DLink[]>();
   for (const x of p.links) if (styled(x).curved) { const k = [x.a, x.b].sort().join(' '); const g = curvedBetween.get(k); if (g) g.push(x); else curvedBetween.set(k, [x]); }
   if (showDrawing) for (const l of p.links) {
-    const r = linkRoute(p, l, rc);
+    const r = routes.get(l.id);
     if (!r) continue;
     /* a see-through line: the line and its arrow heads fade, its words stay solid */
     const lop = l.op !== undefined && l.op < 1 ? { op: Math.max(0, l.op) } : {};
@@ -295,13 +341,7 @@ export function toPrims(p: DPage, opts: { notes?: boolean; drawing?: boolean } =
       out.push({ t: 'poly', id: l.id, pts, stroke: '#FFFFFF', sw: 2, ...lop });
     } else out.push({ t: 'poly', id: l.id, pts, stroke: st.color || ink, sw: st.width || 1.5, dash: st.dash || undefined, ...arrows, ...lop });
     const mid = pts !== r.pts ? pts[8] : r.mid;   /* a curved line's words sit on its curve */
-    // a slanted straight line: its words beside it, on its upper side, not across it
-    const slant = pts.length === 2 && Math.abs(pts[1].x - pts[0].x) > 8 && Math.abs(pts[1].y - pts[0].y) > 8;
-    if (l.label && slant) {
-      const a = pts[0], b = pts[1], up = (b.x - a.x) * (b.y - a.y) > 0;   /* falling to the right: words to its upper right */
-      out.push({ t: 'text', id: l.id, x: mid.x + (up ? 6 : -6 - l.label.length * 5.2), y: mid.y - 6, s: l.label, size: 10, color: soft, anchor: 'start' });
-    } else if (l.label && r.axis === 'x') out.push({ t: 'text', id: l.id, x: mid.x + 6, y: mid.y - 5, s: l.label, size: 10, color: soft, anchor: 'start' });
-    else if (l.label) out.push(labelPrim(p, l, pts, mid, placed, soft));
+    if (l.label) out.push(labelPrim(p, l, r, pts, mid, placed, linesAt, soft));
   }
   for (const b of p.boxes) if (on(b.layer)) out.push(...boxPrims(b, ink));
   for (const tb of p.tables || []) if (on(tb.layer)) out.push(...tablePrims(tb));
