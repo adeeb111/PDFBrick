@@ -1,6 +1,8 @@
-// Bookmarks through PDFium (pdf-lib has no outline API).
+// Bookmarks as a flat list: read through PDFium to show them and to split by them, and read and written in the file
+// itself (core/carry.ts) to edit them, so what a bookmark has besides its title and page is kept.
 import { PdfZoomMode, PdfActionType, type PdfBookmarkObject, type PdfLinkTarget, type PdfDestinationObject } from '@embedpdf/models';
 import type { Renderer } from '../engine/pdfium';
+import type { Mark } from '../core/carry';
 
 /** A bookmark in a flat list. `target` is its own target when it opens no page here (a web address, a file to open,
  *  an action): kept, so saving an edit does not strip it. `dest` is where on its page it opens (view and zoom), kept
@@ -10,14 +12,6 @@ export interface FlatMark { title: string; page: number; level: number; target?:
 /** A target the engine can write back: a web address or a file to open (pages are written from `page`). */
 export const keepable = (t?: PdfLinkTarget): boolean =>
   !!t && t.type === 'action' && (t.action.type === PdfActionType.URI || t.action.type === PdfActionType.LaunchAppOrOpenFile);
-
-/** Bookmarks whose target (another file's page, an action the engine cannot write) would be lost on saving. */
-export const unkeepable = (flat: FlatMark[]) => flat.filter(m => m.page < 0 && m.target && !keepable(m.target));
-
-/** What a bookmark with no page here opens, in a few words. */
-export const targetText = (t?: PdfLinkTarget): string =>
-  t?.type === 'action' && t.action.type === PdfActionType.URI ? t.action.uri
-    : t?.type === 'action' && t.action.type === PdfActionType.LaunchAppOrOpenFile ? t.action.path : 'An action';
 
 /** The place in this file a target opens: a destination, or a go-to action's destination. */
 const destOf = (t?: PdfLinkTarget): PdfDestinationObject | undefined =>
@@ -44,7 +38,7 @@ export function nest(flat: FlatMark[]): PdfBookmarkObject[] {
   for (const m of flat) {
     // a page here (where on it the bookmark opened, kept while its page is the same; a new or moved one shows the whole
     // page), or the bookmark's own link kept as it was; a target the engine cannot write is left off rather than
-    // failing the whole save (the editor asks first)
+    // failing the whole save
     const target: PdfLinkTarget | undefined = m.page >= 0
       ? { type: 'destination', destination: m.dest && m.dest.pageIndex === m.page ? m.dest : { pageIndex: m.page, zoom: { mode: PdfZoomMode.FitPage }, view: [] } as never }
       : keepable(m.target) ? m.target : undefined;
@@ -102,4 +96,44 @@ export async function writeMarks(r: Renderer, bytes: Uint8Array, flat: FlatMark[
     if (flat.length) await e.setBookmarks(doc, nest(flat)).toPromise();
     return new Uint8Array(await e.saveAsCopy(doc).toPromise());
   });
+}
+
+/** A bookmark in the editor's list. `at`: its place in the file's own outline and the page it opened there (none: a new
+ *  one). `opens`: what it opens when that is no page here (a web address, or 'An action'). */
+export interface EditMark { title: string; page: number; level: number; opens?: string; at?: { n: number; page: number } }
+
+/** The file's own bookmarks in reading order, each with its level. */
+async function ownMarks(bytes: Uint8Array) {
+  const [{ PDFDocument }, carry] = await Promise.all([import('pdf-lib'), import('../core/carry')]);
+  const doc = await PDFDocument.load(bytes, { updateMetadata: false });
+  const list: { m: Mark; level: number }[] = [], walk = (ms: Mark[], level: number) => { for (const m of ms) { list.push({ m, level }); walk(m.kids, level + 1); } };
+  walk(carry.readOutline(doc), 0);
+  return { doc, list, writeOutline: carry.writeOutline };
+}
+
+/** The bookmarks for the editor. */
+export async function editableMarks(bytes: Uint8Array): Promise<EditMark[]> {
+  return (await ownMarks(bytes)).list.map(({ m, level }, n) => {
+    const page = m.page ?? -1;
+    return { title: m.title, page, level, at: { n, page }, ...(page < 0 && (m.uri || m.action) ? { opens: m.uri || 'An action' } : {}) };
+  });
+}
+
+/** The file with the bookmarks as edited. One kept from the file keeps its colour, style, whether it is open, and where
+ *  it opens as they were; given another page it shows that whole page. */
+export async function saveMarks(bytes: Uint8Array, flat: EditMark[]): Promise<Uint8Array> {
+  const { doc, list, writeOutline } = await ownMarks(bytes);
+  const root: Mark[] = [], stack: { level: number; kids: Mark[] }[] = [{ level: -1, kids: root }];
+  for (const e of flat) {
+    const was = e.at && list[e.at.n]?.m, own = !!was && e.page === e.at!.page;
+    const m: Mark = was ? { ...was, title: e.title, kids: [], own } : { title: e.title, view: [], open: false, kids: [] };
+    if (!own) { m.page = e.page; m.view = []; }
+    while (stack.length > 1 && stack[stack.length - 1].level >= e.level) stack.pop();
+    stack[stack.length - 1].kids.push(m);
+    stack.push({ level: e.level, kids: m.kids });
+  }
+  writeOutline(doc, root);
+  const { collectGarbage } = await import('../core/gc');
+  collectGarbage(doc);
+  return doc.save({ updateFieldAppearances: false });
 }

@@ -27,13 +27,14 @@ const answer = (f: PDFField): string | null => {
 };
 
 /** Draws again the fields with no drawing, and in a form that asks readers to draw its answers (NeedAppearances) those
- *  whose drawing says something else. Returns the names of fields no font here can write. */
+ *  whose drawing says something else, and a password drawn in clear. Returns the names of fields no font here can write. */
 export async function refreshFields(doc: PDFDocument): Promise<string[]> {
   let form; try { form = doc.getForm(); if (!form.getFields().length) return []; } catch { return []; }
   const asks = form.acroForm.dict.lookup(PDFName.of('NeedAppearances')) === PDFBool.True;
   const stale = form.getFields().filter(f => {
     try { if (f.needsAppearancesUpdate()) return true; } catch { return false; }
-    const v = asks ? answer(f) : null;
+    /* a password is drawn as stars, whatever the form asks: letters in its drawing are the password */
+    const v = f instanceof PDFTextField && f.isPassword() ? '' : asks ? answer(f) : null;
     /* (1000 shown as $1,000.00 by the form's own format is the same answer) */
     return v !== null && !f.acroField.getWidgets().every(w => { const d = letters(drawn(doc, w.dict)), a = letters(v); return a ? d.includes(a) : !d; });
   });

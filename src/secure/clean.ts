@@ -5,7 +5,7 @@ import { PDFDocument, PDFName, PDFDict, PDFArray, PDFRef, PDFRawStream, PDFStrea
 import { collectGarbage } from '../core/gc';
 import { tokens } from '../core/content';
 import { inlineImageEnd } from '../core/inline-image';
-import { stripJpegMeta } from '../formats/photo-meta';
+import { stripJpegMeta, stripJp2Meta } from '../formats/photo-meta';
 import { t, tn } from '../i18n/i18n';
 
 export interface CleanOptions {
@@ -255,6 +255,13 @@ function isHidden(o: unknown, off: Set<string>, ctx: PDFContext, depth = 0): boo
   }
 }
 
+/** The file without what is on its hidden layers, for reading the words a person sees; the same bytes when it has none. */
+export async function withoutHiddenLayers(bytes: Uint8Array): Promise<Uint8Array> {
+  const doc = await PDFDocument.load(bytes, { updateMetadata: false }), oc = doc.catalog.lookup(PDFName.of('OCProperties'));
+  if (!(oc instanceof PDFDict) || !hiddenLayers(oc, doc.context).size) return bytes;
+  return (await secureClean(bytes, { metadata: false, scripts: false, attachments: false, comments: false, layers: true, hiddenText: false, pdfbrick: false, forms: false })).out;
+}
+
 /** Takes out of every list of a page's parts (/XObject) the pictures and reused parts whose name no content writes:
  *  the original of a part whose hidden text was taken out, or a picture deleted from the page, would stay in the copy.
  *  Nothing is taken out when some content cannot be read. */
@@ -281,9 +288,9 @@ function dropUndrawn(doc: PDFDocument): void {
   for (const xo of lists) for (const k of xo.keys()) if (!drawn.has(k.decodeText())) xo.delete(k);
 }
 
-export async function secureClean(bytes: Uint8Array, o: CleanOptions, flattenForms?: (b: Uint8Array) => Promise<Uint8Array>): Promise<{ out: Uint8Array; removed: string[] }> {
+export async function secureClean(bytes: Uint8Array, o: CleanOptions, flattenForms?: (b: Uint8Array) => Promise<Uint8Array>): Promise<{ out: Uint8Array; removed: string[]; /** what was to be removed but could not be followed: still in the copy */ left: string[] }> {
   let input = bytes;
-  const removed: string[] = [];
+  const removed: string[] = [], left: string[] = [];
   if (o.forms && flattenForms) { input = await flattenForms(bytes); removed.push(t('Form fields flattened into the pages')); }
   const doc = await PDFDocument.load(input, { updateMetadata: false });
   const ctx = doc.context, cat = doc.catalog;
@@ -312,34 +319,38 @@ export async function secureClean(bytes: Uint8Array, o: CleanOptions, flattenFor
       if (hit && !(d.get(PDFName.of('Type'))?.toString() === '/Page')) parts++;
     }
     if (parts) removed.push(tn(parts, 'Metadata or private data in {n} picture or other part', 'Metadata or private data in {n} pictures or other parts'));
-    // a JPEG photo keeps its own camera details inside the picture data (place, camera serial number, date, a small
+    // a JPEG or JPEG 2000 photo keeps its own camera details inside the picture data (place, camera serial number, date, a small
     // copy of the photo): taken out without decoding the picture, which stays exactly as it was
-    let photos = 0;
+    let photos = 0, unsure = 0;
+    const DCT = PDFName.of('DCTDecode'), JPX = PDFName.of('JPXDecode');
+    const strip = (kind: unknown, b: Uint8Array) => { if (kind === DCT) return stripJpegMeta(b); const r = stripJp2Meta(b); if (!r.sure) unsure++; return r.out; };
     for (const [ref, obj] of ctx.enumerateIndirectObjects()) {
       if (!(obj instanceof PDFRawStream)) continue;
       const f = obj.dict.get(PDFName.of('Filter')), only = f instanceof PDFArray && f.size() === 1 ? f.get(0) : f;
-      if (only !== PDFName.of('DCTDecode')) {
-        // a JPEG wrapped in other filters (ASCII85, Flate …): unwrapped, cleaned and kept as a plain JPEG
-        if (!(f instanceof PDFArray) || f.get(f.size() - 1) !== PDFName.of('DCTDecode')) continue;
+      if (only !== DCT && only !== JPX) {
+        // one wrapped in other filters (ASCII85, Flate …): unwrapped, cleaned and kept as a plain picture
+        const kind = f instanceof PDFArray && f.size() ? f.get(f.size() - 1) : undefined;
+        if (!(f instanceof PDFArray) || (kind !== DCT && kind !== JPX)) continue;
         const parms = obj.dict.lookup(PDFName.of('DecodeParms')), outer = obj.dict.clone(ctx);
         outer.set(PDFName.of('Filter'), ctx.obj(f.asArray().slice(0, -1)));
         if (parms instanceof PDFArray) outer.set(PDFName.of('DecodeParms'), ctx.obj(parms.asArray().slice(0, -1)));
         let jpeg: Uint8Array;
-        try { jpeg = decodePDFRawStream(PDFRawStream.of(outer, obj.contents)).decode(); } catch { continue; }
-        const clean = stripJpegMeta(jpeg);
+        try { jpeg = decodePDFRawStream(PDFRawStream.of(outer, obj.contents)).decode(); } catch { if (kind === JPX) unsure++; continue; }
+        const clean = strip(kind, jpeg);
         if (clean === jpeg) continue;
         const dict = obj.dict.clone(ctx);
-        dict.set(PDFName.of('Filter'), PDFName.of('DCTDecode'));
+        dict.set(PDFName.of('Filter'), kind);
         if (parms instanceof PDFArray) { const last = parms.get(parms.size() - 1); if (last && last !== PDFNull) dict.set(PDFName.of('DecodeParms'), last); else dict.delete(PDFName.of('DecodeParms')); }
         else dict.delete(PDFName.of('DecodeParms'));
         dict.set(PDFName.of('Length'), PDFNumber.of(clean.length));
         ctx.assign(ref, PDFRawStream.of(dict, clean)); photos++;
         continue;
       }
-      const clean = stripJpegMeta(obj.contents);
+      const clean = strip(only, obj.contents);
       if (clean !== obj.contents) { ctx.assign(ref, PDFRawStream.of(obj.dict, clean)); photos++; }
     }
     if (photos) removed.push(tn(photos, 'Camera details in {n} photo (place, camera, serial number, date)', 'Camera details in {n} photos (place, camera, serial number, date)'));
+    if (unsure) left.push(tn(unsure, 'Details inside {n} JPEG 2000 picture that could not be read through (they may say who made it, where and when)', 'Details inside {n} JPEG 2000 pictures that could not be read through (they may say who made them, where and when)'));
   }
   // page thumbnails are pictures of the pages as they were when the thumbnail was made, before any redaction
   let thumbs = 0;
@@ -555,5 +566,5 @@ export async function secureClean(bytes: Uint8Array, o: CleanOptions, flattenFor
   removed.push(saves > 1 ? tn(saves - 1, '{n} earlier saved version and the document ID (the file is written fresh, in one piece, with a new ID)', '{n} earlier saved versions and the document ID (the file is written fresh, in one piece, with a new ID)') : t('The document ID (the file is written fresh with a new ID)'));
   // the programs named in the properties are left as they were unless properties are removed
   if (o.metadata) { doc.setProducer(''); doc.setCreator(''); }
-  return { out: await doc.save({ useObjectStreams: true, updateFieldAppearances: false }), removed };
+  return { out: await doc.save({ useObjectStreams: true, updateFieldAppearances: false }), removed, left };
 }

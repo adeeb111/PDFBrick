@@ -4467,9 +4467,6 @@
   "{n} blank page|{n} blank pages": {
     "other": "{n} 张空白页"
   },
-  "{n} bookmark opens another file or runs an action that cannot be kept ({titles}). Saving leaves it with no target. Save anyway?|{n} bookmarks open another file or run actions that cannot be kept ({titles}). Saving leaves them with no target. Save anyway?": {
-    "other": "{n} 个书签会打开另一个文件或运行无法保留的操作（{titles}）。保存后它们将没有目标。仍要保存吗？"
-  },
   "{n} bookmark that opens a link or action rather than a page was not used.|{n} bookmarks that open a link or action rather than a page were not used.": {
     "other": "{n} 个打开链接或操作（而非页面）的书签未被使用。"
   },
@@ -9479,5 +9476,10 @@
   "AI apps, when you turn them on": "AI 应用（由你开启）",
   "An AI app you connect can search a folder you choose, fill in a form and redact. It makes new files only, and PDFBrick asks you before it runs a workflow.": "你连接的 AI 应用可以搜索你选择的文件夹、填写表单和涂黑内容。它只创建新文件，运行工作流之前 PDFBrick 会先询问你。",
   "Long jobs can be stopped": "耗时任务可以停止",
-  "Cancel works for Compress, PDF to Word, PDF to images and about 20 more long tools.": "压缩、PDF 转 Word、PDF 转图片以及另外约 20 个耗时工具都可以取消。"
+  "Cancel works for Compress, PDF to Word, PDF to images and about 20 more long tools.": "压缩、PDF 转 Word、PDF 转图片以及另外约 20 个耗时工具都可以取消。",
+  "Details inside {n} JPEG 2000 picture that could not be read through (they may say who made it, where and when)|Details inside {n} JPEG 2000 pictures that could not be read through (they may say who made them, where and when)": {
+    "other": "{n} 张 JPEG 2000 图片内未能完整读取的信息（可能包含制作者、地点和时间）"
+  },
+  "Something chosen to be removed is still in the copy: PDFBrick could not follow it and left it as it was, so that nothing is damaged.": "您选择删除的某些内容仍在副本中：PDFBrick 无法读取它，为避免损坏文件而保留原样。",
+  "{name}: still in the copy: {what}": "{name}：仍在副本中：{what}"
 }

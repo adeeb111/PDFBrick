@@ -4619,10 +4619,6 @@
     "one": "{n}টি ফাঁকা পৃষ্ঠা",
     "other": "{n}টি ফাঁকা পৃষ্ঠা"
   },
-  "{n} bookmark opens another file or runs an action that cannot be kept ({titles}). Saving leaves it with no target. Save anyway?|{n} bookmarks open another file or run actions that cannot be kept ({titles}). Saving leaves them with no target. Save anyway?": {
-    "one": "{n}টি বুকমার্ক অন্য ফাইল খোলে বা এমন অ্যাকশন চালায় যা রাখা যায় না ({titles})। সংরক্ষণ করলে এর কোনো লক্ষ্য থাকবে না। তবুও সংরক্ষণ করবেন?",
-    "other": "{n}টি বুকমার্ক অন্য ফাইল খোলে বা এমন অ্যাকশন চালায় যা রাখা যায় না ({titles})। সংরক্ষণ করলে এগুলোর কোনো লক্ষ্য থাকবে না। তবুও সংরক্ষণ করবেন?"
-  },
   "{n} bookmark that opens a link or action rather than a page was not used.|{n} bookmarks that open a link or action rather than a page were not used.": {
     "one": "পৃষ্ঠার বদলে লিংক বা অ্যাকশন খোলে এমন {n}টি বুকমার্ক ব্যবহার করা হয়নি।",
     "other": "পৃষ্ঠার বদলে লিংক বা অ্যাকশন খোলে এমন {n}টি বুকমার্ক ব্যবহার করা হয়নি।"
@@ -10136,5 +10132,11 @@
   "AI apps, when you turn them on": "এআই অ্যাপ, আপনি চালু করলে",
   "An AI app you connect can search a folder you choose, fill in a form and redact. It makes new files only, and PDFBrick asks you before it runs a workflow.": "সংযুক্ত এআই অ্যাপ আপনার বেছে নেওয়া ফোল্ডারে খুঁজতে, ফর্ম পূরণ করতে ও লেখা ঢেকে দিতে পারে। এটি শুধু নতুন ফাইল বানায়, আর ওয়ার্কফ্লো চালানোর আগে PDFBrick আপনাকে জিজ্ঞেস করে।",
   "Long jobs can be stopped": "লম্বা কাজ থামানো যায়",
-  "Cancel works for Compress, PDF to Word, PDF to images and about 20 more long tools.": "ছোট করা, PDF থেকে Word, PDF থেকে ছবি এবং আরও প্রায় ২০টি লম্বা টুলে বাতিল কাজ করে।"
+  "Cancel works for Compress, PDF to Word, PDF to images and about 20 more long tools.": "ছোট করা, PDF থেকে Word, PDF থেকে ছবি এবং আরও প্রায় ২০টি লম্বা টুলে বাতিল কাজ করে।",
+  "Details inside {n} JPEG 2000 picture that could not be read through (they may say who made it, where and when)|Details inside {n} JPEG 2000 pictures that could not be read through (they may say who made them, where and when)": {
+    "one": "{n}টি JPEG 2000 ছবির ভেতরের তথ্য, যা পুরোটা পড়া যায়নি (কে, কোথায় ও কখন বানিয়েছে তা থাকতে পারে)",
+    "other": "{n}টি JPEG 2000 ছবির ভেতরের তথ্য, যা পুরোটা পড়া যায়নি (কে, কোথায় ও কখন বানিয়েছে তা থাকতে পারে)"
+  },
+  "Something chosen to be removed is still in the copy: PDFBrick could not follow it and left it as it was, so that nothing is damaged.": "সরাতে বলা কিছু তথ্য এখনও কপিতে আছে: PDFBrick তা পড়তে পারেনি, তাই কিছু যাতে নষ্ট না হয় সেজন্য যেমন ছিল তেমনই রেখেছে।",
+  "{name}: still in the copy: {what}": "{name}: এখনও কপিতে আছে: {what}"
 }
