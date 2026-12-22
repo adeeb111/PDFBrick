@@ -11,6 +11,8 @@ Last rewritten 22 December 2026. The only handover. Rewrite it at the end of you
 - **Seen on real Windows** (GitHub's, the installed program clicked through): `tools/e2e/windows/check.py`. To run it for a build: put the number
   of its "Windows build" run in `tools/e2e/windows/run.txt` and push a branch `check/<name>`; pictures are in the run's artifact `pc-check`.
   It sets WebView2's debugging port in HKLM of that throwaway PC only.
+- **The build to hand out: run 51119058867** (commit 582b4a24, 22 December): all tests green, and on real Windows 94 of 94 checks passed.
+  The last fault found there: two PDFBrick programs saving one file at the same moment now take turns (`files.rs` `Between`).
 - Formulas have one implementation each (`src/office/formula.ts`), checked against LibreOffice, not against Excel itself.
 - **Website for AI agents:** `site/agents/` from `content/agents/` and `geo/agent-tools.json`. After changing a tool: `npm run agent-tools`.
 
@@ -38,7 +40,7 @@ Last rewritten 22 December 2026. The only handover. Rewrite it at the end of you
   a thousand in databases and charts, turned scans in OCR, bars below zero, fee finds fees (every PC's word list is made again once), the sender's
   name ends where the address starts.
 - **Known:** `redact` leaves a typeface's own name and refuses words split over lines, rather than marking them. A dense turned page takes 24 to
-  30 s in OCR. Not over MCP: Your files (`search_files` finds words in a folder and keeps no copy).
+  30 s in OCR, white words straight on a busy photo are read in part. Not over MCP: Your files (`search_files` finds words in a folder and keeps no copy).
 - The dialog of `run_workflow` was seen on Windows: it comes to the front, Enter and Escape are no.
 
 ## Decided, don't ask again
