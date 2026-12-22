@@ -9481,5 +9481,7 @@
     "other": "{n} 张 JPEG 2000 图片内未能完整读取的信息（可能包含制作者、地点和时间）"
   },
   "Something chosen to be removed is still in the copy: PDFBrick could not follow it and left it as it was, so that nothing is damaged.": "您选择删除的某些内容仍在副本中：PDFBrick 无法读取它，为避免损坏文件而保留原样。",
-  "{name}: still in the copy: {what}": "{name}：仍在副本中：{what}"
+  "{name}: still in the copy: {what}": "{name}：仍在副本中：{what}",
+  " · the total row at the end is not counted": " · 末尾的汇总行不计入",
+  "The total row at the end is not counted.": "末尾的汇总行不计入。"
 }

@@ -39,7 +39,7 @@ const ROW_H = 24, HEAD_W = 46, DEF_W = 96;
 // the grid is at least 1000 rows by 52 columns, and grows past the data so every cell can be seen and edited
 let ROWS = 1000, COLS = 52;
 /** The last copy made inside Sheets: its cells as typed, for pasting formulas as formulas. */
-let sheetClip: { text: string; raw: string[][]; r: number; c: number; /** copied cells formatted as Text whose text starts with = (they stay text) */ asText?: boolean[][]; /** the cells' formats, which go with them */ looks: (Style | undefined)[][]; /** where cut cells came from: pasting them moves them */ cut?: { sheet: string; r1: number; c1: number; r2: number; c2: number } } | null = null;
+let sheetClip: { text: string; raw: string[][]; r: number; c: number; /** copied cells formatted as Text whose text starts with = (they stay text) */ asText?: boolean[][]; /** the cells' formats, which go with them */ looks: (Style | undefined)[][]; /** where cut cells came from: pasting them moves them */ cut?: { /** the sheet's id and how many moves it had: cells that moved since are no longer these */ id?: string; moves: number; sheet: string; r1: number; c1: number; r2: number; c2: number } } | null = null;
 /** The open sheet windows, each with whether it has changes not saved or kept: closing PDFBrick asks about them. */
 const openWindows = new Set<{ el: HTMLElement; name: () => string; dirty: () => boolean; book: () => { sheets: Sheet[]; at: number } }>();
 /* the window title's unsaved dot asks by window, not by name (two sheets can share a name) */
@@ -307,7 +307,7 @@ export function openSheet(file?: { name: string; bytes: Uint8Array }, wb?: Workb
     if (/^\s*\d{4}-\d{2}-\d{2}([ T]\d{1,2}:\d{2}(:\d{2})?)?\s*$/.test(v) && (!st?.fmt || st.fmt === 'general')) sheet().styles.set(key(r, c), { ...st, fmt: 'date' });
     // money typed in euros, pounds or yen shows in that currency (dollars, percentages and times show as typed by
     // themselves)
-    const money = /^\s*\(?\s*-?\s*([€£¥])/.exec(v);
+    const money = /^\s*\(?\s*-?\s*([€£¥])/.exec(v) ?? /([€£¥])\s*$/.exec(v);
     if (money && typeof literal(v) === 'number' && (!st?.fmt || st.fmt === 'general')) sheet().styles.set(key(r, c), { ...st, fmt: 'currency', cur: money[1] === '€' ? 'EUR' : money[1] === '£' ? 'GBP' : 'JPY' });
   };
 
@@ -738,7 +738,7 @@ export function openSheet(file?: { name: string; bytes: Uint8Array }, wb?: Workb
     sheetClip = { text, raw, r: g.r1, c: g.c1, asText, looks }; });
   grid.addEventListener('cut', e => {
     if (editing) return; grid.dispatchEvent(new ClipboardEvent('copy', { clipboardData: e.clipboardData })); e.preventDefault();
-    const g = workRange(); if (sheetClip) sheetClip.cut = { sheet: sheet().name, ...g };
+    const g = workRange(); if (sheetClip) sheetClip.cut = { id: sheet().id, moves: sheet().moves?.length ?? 0, sheet: sheet().name, ...g };
     commit(); forRange((r, c) => { setCell(r, c, ''); sheet().styles.delete(key(r, c)); }); draw();
   });
   /* a copied cell's format comes with it, as in Excel: a code kept as text stays text, a price stays a price */
@@ -761,6 +761,9 @@ export function openSheet(file?: { name: string; bytes: Uint8Array }, wb?: Workb
           if (o.names) for (const [n, v] of Object.entries(o.names)) o.names[n] = moveRefs(`=${v}`, o.name, mv).slice(1);
         }
       }
+      /* the file's own notes and links on them go along when it is saved (not after an Undo put the cut cells back) */
+      { const s = sheet(), { r1, c1, r2, c2 } = from;
+        if (from.id && from.id === s.id && from.moves === (s.moves?.length ?? 0) && (mv.dr || mv.dc) && k.raw.every((row, i) => row.every((_v, j) => !s.cells.has(key(r1 + i, c1 + j))))) s.moves = [...(s.moves ?? []), { cut: { r1, c1, r2, c2 }, dr: mv.dr, dc: mv.dc }]; }
       k.raw.forEach((row, i) => row.forEach((v, j) => { const txt = k.asText?.[i]?.[j]; look(k, i, j); setCell(sel.r + i, sel.c + j, v.startsWith('=') && !txt && book.some(o => o.name === from.sheet) ? moveRefs(v, from.sheet, { ...mv, self: true }) : v); if (txt) keepText(sel.r + i, sel.c + j); }));
       draw(); return;
     }

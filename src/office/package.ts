@@ -14,7 +14,7 @@ import { readSources } from './sources';
 import { strFromU8, strToU8 } from 'fflate';
 import { safeUnzip } from '../formats/zip';
 import { zip } from '../rebuild/ooxml';
-import { readXlsx, key, shiftFormula, shiftRefs, typedLook, lineMoves, type LineMove, type Move, type Sheet } from './sheet-io';
+import { readXlsx, key, shiftFormula, shiftRefs, typedLook, lineMoves, type CutMove, type LineMove, type Move, type Sheet } from './sheet-io';
 import { moveRules, type CfRule } from './sheet-cf';
 import { replaceSparks, sparksExt } from './sheet-spark';
 import { Err, mapRefs, renameRefs, parseRef, inexactFormula } from './formula';
@@ -1084,10 +1084,17 @@ export function moveRef(ref: string, moves: LineMove[]): string {
   const one = `${m[1]}${colName(cols[0])}${m[3]}${rows[0] + 1}`;
   return rows[0] === rows[1] && cols[0] === cols[1] ? one : `${one}:${m[5] ?? ''}${colName(cols[1])}${m[7] ?? ''}${rows[1] + 1}`;
 }
+/** Where a cell of a sheet goes when a block of it is cut and pasted: with the block; null when it lay under the paste. */
+function cutCell(r: number, c: number, m: CutMove): [number, number] | null {
+  const inside = (y: number, x: number) => y >= m.cut.r1 && y <= m.cut.r2 && x >= m.cut.c1 && x <= m.cut.c2;
+  if (inside(r, c)) return r + m.dr <= LAST(true) && c + m.dc <= LAST(false) ? [r + m.dr, c + m.dc] : null;
+  return inside(r - m.dr, c - m.dc) ? null : [r, c];
+}
 /** A cell after the moves, sorted rows included: what sits on it (a note, a link) goes with it. */
 function moveCell(r: number, c: number, moves: Move[]): [number, number] | null {
   for (const m of moves) {
     if ('sort' in m) { if (c >= m.c1 && c <= m.c2) r = m.sort.find(x => x[0] === r)?.[1] ?? r; if (r < 0) return null; continue; }
+    if ('cut' in m) { const to = cutCell(r, c, m); if (!to) return null; [r, c] = to; continue; }
     const n = moveLine(m.row ? r : c, m.row, [m]); if (n < 0) return null;
     if (m.row) r = n; else c = n;
   }
@@ -1096,8 +1103,16 @@ function moveCell(r: number, c: number, moves: Move[]): [number, number] | null 
 /** The reference of a note or a link after the moves: cells of one row follow their row when it is sorted. */
 function followRef(ref: string, moves: Move[]): string {
   for (const m of moves) {
-    if (!('sort' in m)) { ref = moveRef(ref, [m]); if (!ref) return ''; continue; }
+    if ('row' in m) { ref = moveRef(ref, [m]); if (!ref) return ''; continue; }
     const x = /^([A-Z]{1,3})(\d+)(?::([A-Z]{1,3})(\d+))?$/.exec(ref);
+    if ('cut' in m) {
+      /* (a link over several cells goes when all of them do; one only partly cut or pasted over stays) */
+      if (!x) continue;
+      const a = cutCell(Number(x[2]) - 1, colNum(x[1]), m), b = x[3] ? cutCell(Number(x[4]) - 1, colNum(x[3]), m) : a;
+      if (!a && !b) return '';
+      if (a && b && b[0] - a[0] === Number(x[4] ?? x[2]) - Number(x[2]) && b[1] - a[1] === colNum(x[3] ?? x[1]) - colNum(x[1])) ref = `${colName(a[1])}${a[0] + 1}${x[3] ? `:${colName(b[1])}${b[0] + 1}` : ''}`;
+      continue;
+    }
     if (!x || (x[4] && x[4] !== x[2]) || colNum(x[1]) < m.c1 || colNum(x[3] ?? x[1]) > m.c2) continue;
     const to = m.sort.find(p => p[0] === Number(x[2]) - 1)?.[1];
     if (to === -1) return '';
@@ -1168,9 +1183,9 @@ function moveAround(out: Parts, sheetPart: string, all: Move[], ch: Changes, hom
         if (!row || !col) return shape;
         const to = moveCell(Number(row[2]), Number(col[2]), all);
         if (!to) return '';
-        const [nr, nc] = to, moves = lineMoves(all), sorted = nr - moveLine(Number(row[2]), true, moves);
+        const [nr, nc] = to, moves = lineMoves(all), sorted = nr - moveLine(Number(row[2]), true, moves), across = nc - moveLine(Number(col[2]), false, moves);
         return shape.replace(row[0], `<${row[1] ?? ''}Row>${nr}</${row[1] ?? ''}Row>`).replace(col[0], `<${col[1] ?? ''}Column>${nc}</${col[1] ?? ''}Column>`)
-          .replace(/(<([\w-]+:)?Anchor>)([^<]*)(<\/\2Anchor>)/, (_w, open: string, _p, a: string, close: string) => `${open}${a.split(',').map((v, i) => (i % 2 ? v : String(Math.max(0, moveLine(Number(v.trim()), i % 4 === 2, moves, true) + (i % 4 === 2 ? sorted : 0))))).join(', ')}${close}`);
+          .replace(/(<([\w-]+:)?Anchor>)([^<]*)(<\/\2Anchor>)/, (_w, open: string, _p, a: string, close: string) => `${open}${a.split(',').map((v, i) => (i % 2 ? v : String(Math.max(0, moveLine(Number(v.trim()), i % 4 === 2, moves, true) + (i % 4 === 2 ? sorted : across))))).join(', ')}${close}`);
       });
     } else if (ofType(r, 'pivotTable')) {
       x = x.replace(/(<location\b[^>]*\sref=")([^"]*)(")/, (w, a, ref, b) => { const n = moveRef(ref, lineMoves(all)); return n ? `${a}${n}${b}` : w; });

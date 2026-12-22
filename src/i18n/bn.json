@@ -10138,5 +10138,7 @@
     "other": "{n}টি JPEG 2000 ছবির ভেতরের তথ্য, যা পুরোটা পড়া যায়নি (কে, কোথায় ও কখন বানিয়েছে তা থাকতে পারে)"
   },
   "Something chosen to be removed is still in the copy: PDFBrick could not follow it and left it as it was, so that nothing is damaged.": "সরাতে বলা কিছু তথ্য এখনও কপিতে আছে: PDFBrick তা পড়তে পারেনি, তাই কিছু যাতে নষ্ট না হয় সেজন্য যেমন ছিল তেমনই রেখেছে।",
-  "{name}: still in the copy: {what}": "{name}: এখনও কপিতে আছে: {what}"
+  "{name}: still in the copy: {what}": "{name}: এখনও কপিতে আছে: {what}",
+  " · the total row at the end is not counted": " · শেষের মোটের সারি গোনা হয়নি",
+  "The total row at the end is not counted.": "শেষের মোটের সারি গোনা হয়নি।"
 }
