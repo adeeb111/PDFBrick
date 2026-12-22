@@ -182,12 +182,19 @@ function cells(l: Line): { x: number; x2: number; text: string; links?: CellLink
   const exact = l.runs.some(r => 'exact' in r);
   const runs = exact ? [...l.runs].sort((a, b) => a.rect.origin.x - b.rect.origin.x) : l.runs;
   const order = new Map(l.runs.map((r, k) => [r, k])), of = new Map<{ x: number; x2: number; text: string }, PdfTextRun[]>();
-  for (const r of runs) {
+  /* (a currency sign set apart at the left of its cell, with its minus or bracket, belongs to the amount after it and not
+     to the number just before it: Excel's accounting format) */
+  const leads = runs.map((r, k) => {
+    const next = runs[k + 1], m = /^\s*([-\u2212(]?)\s*\p{Sc}\s*$/u.exec(r.text);
+    if (!m || !next || !/^\s*[-\u2212(]?\s*(?:[.,]?\d|$)/.test(next.text)) return false;
+    const prev = runs[k - 1]; return !!m[1] || !prev || !/\d\s*$/.test(prev.text) || r.rect.origin.x - (prev.rect.origin.x + prev.rect.size.width) > r.fontSize * 0.4;
+  });
+  for (const [i, r] of runs.entries()) {
     const last = out[out.length - 1], x = r.rect.origin.x;
     const joined = JOINED.test(last?.text.slice(-1) ?? '') && JOINED.test(r.text.charAt(0)) && (!('spaced' in r) || !!r.spaced);
     /* (read letter by letter, a cell's spaces are in its pieces already: a gap Chrome leaves between two letters'
        boxes ("Cou ntry") is none, unless wide) */
-    if (last && x - last.x2 < r.fontSize * 1.6 && !ruled(last.x2, x) && !cuts.some(c => c > last.x2 - 0.5 && c < x + 0.5)) { last.text += (x - last.x2 > r.fontSize * (exact ? (joined ? 9 : 0.5) : joined ? 0.4 : 0.15) && !last.text.endsWith(' ') && !r.text.startsWith(' ') ? ' ' : '') + r.text; last.x2 = x + r.rect.size.width; of.get(last)!.push(r); }
+    if (last && !leads[i] && !ruled(last.x2, x) && (leads[i - 1] || (x - last.x2 < r.fontSize * 1.6 && !cuts.some(c => c > last.x2 - 0.5 && c < x + 0.5)))) { last.text += (x - last.x2 > r.fontSize * (exact ? (joined ? 9 : 0.5) : joined ? 0.4 : 0.15) && !last.text.endsWith(' ') && !r.text.startsWith(' ') ? ' ' : '') + r.text; last.x2 = x + r.rect.size.width; of.get(last)!.push(r); }
     else { const c = { x, x2: x + r.rect.size.width, text: r.text }; out.push(c); of.set(c, [r]); }
   }
   /* (a cell's pieces as the line reads them, with the line's own spacing: a Hebrew cell in a left-to-right row too) */
@@ -321,12 +328,21 @@ export function findTables(lines: Line[], pageRules?: typeof rules): { tables: T
   return { tables, used };
 }
 
+const AMOUNT = /^[-\u2212(]?\s*\p{Sc}?\s*[-\u2212(]?\d[\d.,\s\u00a0']*[%)-]?\s*\p{Sc}?$/u;
 /** Where the columns of these rows start, when their cells fall into stacks clear of each other with one cell of a row at
  *  most in each; null when they do not. */
-function stacks(rows: { x: number; x2: number }[][]): number[] | null {
+function stacks(rows: { x: number; x2: number; text: string }[][]): number[] | null {
   const out: { x: number; x2: number }[] = [];
   for (const c of rows.flat().sort((a, b) => a.x - b.x)) { const last = out[out.length - 1]; if (last && c.x < last.x2 - 0.5) last.x2 = Math.max(last.x2, c.x2); else out.push({ x: c.x, x2: c.x2 }); }
-  return rows.every(r => r.every((c, k) => !k || !out.some(s => c.x >= s.x && r[k - 1].x >= s.x && c.x < s.x2 && r[k - 1].x < s.x2))) ? out.map(s => s.x) : null;
+  const of = (r: typeof rows[number], s: { x: number; x2: number }) => r.filter(c => c.x >= s.x && c.x < s.x2);
+  if (!rows.every(r => out.every(s => of(r, s).length < 2))) return null;
+  /* (a heading at the left of its column, over amounts at the right of it that never reach under it, is that column's) */
+  for (let k = out.length - 2; k >= 0; k--) {
+    const head = of(rows[0], out[k])[0], below = rows.flatMap(r => of(r, out[k + 1]));
+    if (!head || /\d/.test(head.text) || rows.slice(1).some(r => of(r, out[k]).length) || of(rows[0], out[k + 1]).length || below.length < 2 || !below.every(c => AMOUNT.test(c.text))) continue;
+    out.splice(k, 2, { x: out[k].x, x2: out[k + 1].x2 });
+  }
+  return out.map(s => s.x);
 }
 
 /** The places between words where every row of a table is clear (no letters of any row there) and at least two rows

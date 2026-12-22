@@ -1,6 +1,7 @@
 /* Rebuild's tables set tight (columns a few points apart), read letter by letter. */
 import { describe, it, expect } from 'vitest';
 import { toLines, findTables } from '../src/rebuild/extract';
+import { numberOf } from '../src/rebuild/xlsx';
 
 const run = (text: string, x: number, y: number) => ({ text, rect: { origin: { x, y }, size: { width: text.length * 6, height: 10 } }, fontSize: 10, font: { name: 'Helvetica', weight: 400, italic: false }, color: { red: 0, green: 0, blue: 0 }, exact: true, base: y + 8 });
 
@@ -31,5 +32,16 @@ describe('tight tables', () => {
   it('adds no empty column under a heading over two columns', () => {
     const { tables } = findTables(toLines([run('Name', 20, 86), run('Amounts in the year', 235, 86), ...amounts(statement, 100)] as never));
     expect(tables[0].rows.slice(1)).toEqual(statement);
+  });
+  it('takes a currency sign at the left of its cell with the amount after it, and its minus (Excel\'s accounting format)', () => {
+    const row = (y: number, qty: string, a: string, sa: string, b: string, sb: string) => [run('Bolt', 20, y), run(qty, 130 - qty.length * 6, y), run(sa, 136, y), run(a, 220 - a.length * 6, y), run(sb, 232 - sb.length * 6, y), run(b, 320 - b.length * 6, y)];
+    const { tables } = findTables(toLines([run('Item', 20, 100), run('Qty', 80, 100), run('Price', 136, 100), run('Amount', 226, 100),
+      ...row(114, '1', '214.93', '$', '214.93', '$'), ...row(128, '5', '1,059.91', '$', '1,250.50', '-$'), ...row(142, '12', '7.10', '$', '(85.20)', '$')] as never));
+    expect(tables.map(t => t.rows)).toEqual([[['Item', 'Qty', 'Price', 'Amount'], ['Bolt', '1', '$ 214.93', '$ 214.93'], ['Bolt', '5', '$ 1,059.91', '-$ 1,250.50'], ['Bolt', '12', '$ 7.10', '$ (85.20)']]]);
+    expect(['-$ 1,250.50', '$ (85.20)', '$ -', '($ 3.00)', '12,50 €'].map(s => numberOf(s)?.n)).toEqual([-1250.5, -85.2, 0, -3, 12.5]);
+  });
+  it('leaves a currency sign with the number before it when it is written after', () => {
+    const { tables } = findTables(toLines([100, 114, 128].flatMap((y, i) => [run('Vis', 20, y), run(`${i + 1}2,50`, 100, y), run('€', 133, y), run(`${i + 3}5,00`, 200, y), run('€', 233, y)]) as never));
+    expect(tables[0].rows).toEqual([['Vis', '12,50€', '35,00€'], ['Vis', '22,50€', '45,00€'], ['Vis', '32,50€', '55,00€']]);
   });
 });

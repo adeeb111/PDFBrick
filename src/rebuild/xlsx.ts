@@ -18,10 +18,14 @@ const CUR_AT = new RegExp(`^[${CURRENCIES.map(([c]) => c).join('')}]|[${CURRENCI
  */
 export function numberOf(text: string): { n: number; s?: number } | null {
   let t = text.trim(), neg = false;
+  /* ("$ -" is how Excel's accounting format shows 0) */
+  const nil = /^(\S+)\s*[-−–]$/.exec(t); if (nil && Object.hasOwn(CUR, nil[1])) return { n: 0, s: CUR[nil[1]] };
   if (/^\(.*\)$/.test(t)) { neg = true; t = t.slice(1, -1).trim(); }
   if (/^[-−]/.test(t)) { neg = !neg; t = t.slice(1).trim(); } else if (/-$/.test(t)) { neg = !neg; t = t.slice(0, -1).trim(); }
   const cur = CUR_AT.exec(t)?.[0];
   if (cur) t = (t.startsWith(cur) ? t.slice(cur.length) : t.slice(0, -cur.length)).trim();
+  /* (Excel's accounting format: "$ (1,250.50)" is a minus) */
+  if (cur && !neg && /^\(.*\)$/.test(t)) { neg = true; t = t.slice(1, -1).trim(); }
   if (cur && /^[-−]/.test(t)) { neg = !neg; t = t.slice(1).trim(); }
   const pct = !cur && t.endsWith('%'); if (pct) t = t.slice(0, -1).trim();
   let v: string;
