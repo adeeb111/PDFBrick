@@ -37,7 +37,7 @@ export const colour = (c: string | undefined) => (c && /^#[0-9a-f]{3,8}$/i.test(
 const LONGEST = 14400;
 /** Moves everything so the drawing starts at the margin, and sizes the page round it (at least A4 across; a drawing
  *  larger than any page is made smaller as a whole). */
-export function fit(p: DPage, name: string, skipped: number): DiagramPage {
+export function fit(p: DPage, name: string, skipped: number, reach: { x: number; y: number }[] = []): DiagramPage {
   let L = Infinity, T = Infinity, R = -Infinity, B = -Infinity;
   /* (and within a billion points: a drawing from -1e308 to 1e308 is infinitely wide, and scaling it by 0 gave a page
      NaN wide; found by tests/fuzz) */
@@ -47,6 +47,9 @@ export function fit(p: DPage, name: string, skipped: number): DiagramPage {
   for (const t of p.texts) { see(t.x, t.y - (t.size ?? 12)); see(t.x + t.text.length * (t.size ?? 12) * 0.55, t.y); }
   for (const k of p.ink) for (const [x, y] of k.pts) see(x, y);
   for (const pc of p.pics) { pc.w = ok(pc.w); pc.h = ok(pc.h); see(pc.x, pc.y); see(pc.x + pc.w, pc.y + pc.h); }
+  /* (a link that goes far round the boxes: up to 15 points into the margin, never off the page) */
+  const over = MARGIN - 15;
+  for (const q of reach) { L = Math.min(L, q.x + over); R = Math.max(R, q.x - over); T = Math.min(T, q.y + over); B = Math.max(B, q.y - over); }
   if (L > R) { L = 0; T = 0; R = 595; B = 842; }
   const k = Math.min(1, (LONGEST - 2 * MARGIN) / Math.max(R - L, B - T, 1));
   const X = (x: number) => (ok(x) - L) * k + MARGIN, Y = (y: number) => (ok(y) - T) * k + MARGIN;
@@ -254,5 +257,6 @@ export async function readMermaid(text: string): Promise<DiagramPage[]> {
   const M = await import('../draw/mermaid');
   if (!M.looksLikeMermaid(text)) throw new Error('only Mermaid flowcharts (graph or flowchart) open here');
   const clip = M.mermaidClip(M.parseMermaid(text), 300, 300);
-  return [fit(structuredClone(clip.page), 'Mermaid', 0)];
+  const { linkRoute, routeCtx } = await import('../draw/display'), ctx = routeCtx(clip.page);
+  return [fit(structuredClone(clip.page), 'Mermaid', 0, clip.page.links.flatMap(l => linkRoute(clip.page, l, ctx)?.pts ?? []))];
 }

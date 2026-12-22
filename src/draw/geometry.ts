@@ -9,8 +9,13 @@ const mid = (b: BB): Pt => ({ x: (b.left + b.right) / 2, y: (b.top + b.bottom) /
 export function portPoint(b: DBox, j: Port): Pt {
   // on a circle the spot is on the outline, not on its bounding square's corner
   if (b.shape === 'circle' && (j.u || j.v)) { const n = Math.hypot(j.u, j.v); return { x: b.x + (j.u / n * b.w) / 2, y: b.y + (j.v / n * b.h) / 2 }; }
+  /* on a diamond or a parallelogram too: on its slanting side, not beside it */
+  if ((b.shape === 'diamond' || b.shape === 'slant') && (j.u || j.v)) return edgePoint(b, { x: b.x + j.u * b.w, y: b.y + j.v * b.h });
   return { x: b.x + (j.u * b.w) / 2, y: b.y + (j.v * b.h) / 2 };
 }
+
+/** How far a parallelogram's top is shifted against its bottom. */
+export const slantOf = (b: DBox) => Math.min(b.w * 0.18, b.h * 0.6);
 
 /** Nearest edge spot to a point, as a port (so a dropped line end sticks to that spot). */
 export function portAt(b: DBox, p: Pt): Port {
@@ -20,12 +25,17 @@ export function portAt(b: DBox, p: Pt): Port {
   return { u: +u.toFixed(3), v: +v.toFixed(3) };
 }
 
-/** Where a straight line from the box centre towards `toward` leaves the box (ellipse for circles). */
+/** Where a straight line from the box centre towards `toward` leaves the box (the outline for circles, diamonds and parallelograms). */
 function edgePoint(b: DBox, toward: Pt): Pt {
   const dx = toward.x - b.x, dy = toward.y - b.y;
   if (!dx && !dy) return { x: b.x, y: b.y };
   if (b.shape === 'circle') {
     const t = 1 / Math.sqrt((dx * dx) / ((b.w / 2) ** 2) + (dy * dy) / ((b.h / 2) ** 2));
+    return { x: b.x + dx * t, y: b.y + dy * t };
+  }
+  if (b.shape === 'diamond') { const t = 1 / (Math.abs(dx) / (b.w / 2) + Math.abs(dy) / (b.h / 2)); return { x: b.x + dx * t, y: b.y + dy * t }; }
+  if (b.shape === 'slant') {
+    const k = slantOf(b), t = Math.min((b.w - k) / 2 / Math.abs(dx + (k * dy) / b.h), dy ? b.h / 2 / Math.abs(dy) : Infinity);
     return { x: b.x + dx * t, y: b.y + dy * t };
   }
   const t = Math.min(dx ? b.w / 2 / Math.abs(dx) : Infinity, dy ? b.h / 2 / Math.abs(dy) : Infinity);
@@ -53,7 +63,7 @@ export interface Route { pts: Pt[]; mid: Pt; axis: 'x' | 'y' | null }
 export function elbowRoute(A: DBox, B: DBox, link: Pick<DLink, 'em' | 'ja' | 'jb'>, obstacles: BB[]): Route {
   const a = bbOf(A), b = bbOf(B), SA = sides(a), SB = sides(b), em = link.em || 0, g = 24;
   const pick = (j: Port | undefined, box: DBox, S: Record<Side, SidePt>): SidePt[] =>
-    j ? [{ ...S[sideOf(j)], ...portPoint(box, j) }] : (['r', 'l', 't', 'b'] as Side[]).map(k => S[k]);
+    j ? [{ ...S[sideOf(j)], ...portPoint(box, j) }] : (['r', 'l', 't', 'b'] as Side[]).map(k => (box.shape === 'slant' ? { ...S[k], ...edgePoint(box, { x: box.x + S[k].d[0], y: box.y + S[k].d[1] }) } : S[k]));
   const starts = pick(link.ja, A, SA), ends = pick(link.jb, B, SB);
   const hits = (pts: Pt[]) => {
     let n = 0;
