@@ -48,3 +48,19 @@ it('counts words as 0, converts temperatures and writes hexadecimal as Excel doe
   ['=CONVERT(1,"m2","ft2")', 10.76391042], ['=CONVERT(1,"T","ga")', 10000], ['=CONVERT(1,"mi","km")', 1.609344], ['=CONVERT(1,"C","ft")', '#N/A'],
   ['=DEC2HEX(255)', 'FF'], ['=BASE(255,16,4)', '00FF'], ['=POISSON(2,5,TRUE)', 0.12465202], ['=WEIBULL(105,20,100,TRUE)', 0.92958139], ['=CONFIDENCE(0.05,2.5,50)', 0.69295191],
 ]));
+it('finds the nearest value past blank rows, headings and equal ones, as Excel does', () => {
+  /* a table of rates with rows kept free under it, a heading over it, and the same lying down */
+  const s = newSheet('S'), rates = [['From', 'Rate'], ['0', 'none'], ['10000', 'low'], ['50000', 'high']];
+  rates.forEach((r, i) => r.forEach((v, c) => { s.cells.set(key(i, c), v); s.cells.set(key(20 + c, i), v); }));
+  const list: [string, unknown][] = [
+    ['=VLOOKUP(60000,A2:B12,2)', 'high'], ['=VLOOKUP(60000,A1:B12,2,TRUE)', 'high'], ['=VLOOKUP(60000,A:B,2)', 'high'], ['=VLOOKUP(5,A1:B12,2)', 'none'], ['=VLOOKUP(-1,A1:B12,2)', '#N/A'], ['=VLOOKUP(5,A1:B12,3)', '#REF!'],
+    ['=HLOOKUP(60000,A21:J22,2)', 'high'], ['=LOOKUP(60000,A2:A12,B2:B12)', 'high'], ['=LOOKUP(12000,A2:B12)', 'low'], ['=LOOKUP(4,{1,3,5;"a","b","c"})', 'b'], ['=INDEX(B2:B12,MATCH(5,A2:A12,1))', 'none'],
+    ['=MATCH(1E+99,A1:A12)', 4], ['=MATCH(3,{1,3,3,5})', 3], ['=MATCH("B",{"a","b","c"})', 2], ['=MATCH(4,{5,3,1},-1)', 1], ['=MATCH(3,{5,3,1},-1)', 2], ['=MATCH(9,{5,3,1},-1)', '#N/A'], ['=LOOKUP(2,1/({1,0,1,0}=1),{"a","b","c","d"})', 'c'],
+  ];
+  list.forEach(([f], i) => s.cells.set(key(i, 15), f));
+  const calc = bookCalc(() => [s]);
+  expect(list.map(([f], i) => { const v = calc.value('S', i, 15); return [f, v instanceof Err ? v.code : v]; })).toEqual(list);
+});
+it('passes over a heading and blank cells in a range of numbers', () => near([
+  ['=TRIMMEAN(E5:E12,0.4)', (96 + 105 + 75 + 76.8) / 4], ['=SUMXMY2(C5:C12,D5:D12)', 36 + 4 + 25 + 25 + 0 + 9], ['=COVAR(C5:C12,D5:D12)', 8.833333333], ['=IRR(P1:P9)', '#NUM!'], ['=IRR(D5:D12)', '#NUM!'],
+]));

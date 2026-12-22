@@ -2147,7 +2147,7 @@ function spread(args: Val[], less: 0 | 1, root: boolean): Val {
  *  its answer agrees with Excel's to about eight significant digits, not the last few. */
 export const inexactFormula = (f: string): boolean => /(?:^|[^\w.])(?:_xlfn\.)?(?:NORM|LOGNORM|LOGINV|CHI|F\.|FDIST|FINV|FTEST|T\.|TDIST|TINV|TTEST|BETA|GAMMA|EXPON|WEIBULL|POISSON|BINOM|CRITBINOM|NEGBINOM|HYPGEOM|CONFIDENCE|Z\.TEST|ZTEST|GAUSS|PHI|ERF|BESSEL|IRR|XIRR|MIRR|RATE|YIELD|PRICE|DURATION|MDURATION|ODDF|ODDL)[\w.]*\s*\(/i.test(f);
 /** Older names Excel still opens (STDEV, VAR, RANK…) and those formula.js keeps a level deeper. */
-const ALIAS: Record<string, string> = { CHIDIST: 'CHISQ.DIST.RT', CHIINV: 'CHISQ.INV.RT', CHITEST: 'CHISQ.TEST', FDIST: 'F.DIST.RT', FINV: 'F.INV.RT', FTEST: 'F.TEST', TINV: 'T.INV.2T', TTEST: 'T.TEST', STDEV: 'STDEV.S', STDEVP: 'STDEV.P', VAR: 'VAR.S', VARP: 'VAR.P', MODE: 'MODE.SNGL', RANK: 'RANK.EQ', PERCENTILE: 'PERCENTILE.INC', QUARTILE: 'QUARTILE.INC', PERCENTRANK: 'PERCENTRANK.INC', 'CEILING.PRECISE': 'ISO.CEILING', 'FORECAST.LINEAR': 'FORECAST', PEARSON: 'CORREL', POISSON: 'POISSON.DIST', WEIBULL: 'WEIBULL.DIST', CONFIDENCE: 'CONFIDENCE.NORM' };
+const ALIAS: Record<string, string> = { CHIDIST: 'CHISQ.DIST.RT', CHIINV: 'CHISQ.INV.RT', CHITEST: 'CHISQ.TEST', FDIST: 'F.DIST.RT', FINV: 'F.INV.RT', FTEST: 'F.TEST', TINV: 'T.INV.2T', TTEST: 'T.TEST', STDEV: 'STDEV.S', STDEVP: 'STDEV.P', VAR: 'VAR.S', VARP: 'VAR.P', MODE: 'MODE.SNGL', RANK: 'RANK.EQ', PERCENTILE: 'PERCENTILE.INC', QUARTILE: 'QUARTILE.INC', PERCENTRANK: 'PERCENTRANK.INC', 'CEILING.PRECISE': 'ISO.CEILING', 'FORECAST.LINEAR': 'FORECAST', PEARSON: 'CORREL', COVAR: 'COVARIANCE.P', POISSON: 'POISSON.DIST', WEIBULL: 'WEIBULL.DIST', CONFIDENCE: 'CONFIDENCE.NORM' };
 /** Older names that are always cumulative, for the newer function with its cumulative argument TRUE put in at this
  *  place: NORMSDIST(x) is NORM.S.DIST(x,TRUE), BETADIST(x,a,b,[A],[B]) is BETA.DIST(x,a,b,TRUE,[A],[B]). With the
  *  fewest and most arguments Excel takes. */
@@ -2273,7 +2273,49 @@ const bill = (rate: (x: number, days: number) => Val) => ([a, b, v]: Val[]): Val
 const UNITS: Record<string, [string, number]> = { m2: ['ha', 1e-4], 'm^2': ['ha', 1e-4], atm: ['Pa', 101325], at: ['Pa', 101325], psi: ['Pa', 6894.757293168361], Torr: ['Pa', 101325 / 760], eV: ['J', 1.602176634e-19], ev: ['J', 1.602176634e-19], G: ['T', 1e-4], ga: ['T', 1e-4] };
 /** A temperature unit, as [kelvin for one degree, its zero in kelvin]. */
 const DEGREES: Record<string, [number, number]> = { C: [1, 273.15], cel: [1, 273.15], F: [5 / 9, 459.67 * 5 / 9], fah: [5 / 9, 459.67 * 5 / 9], K: [1, 0], kel: [1, 0], Rank: [5 / 9, 0], Reau: [1.25, 273.15] };
+/** Where the nearest value not above the one looked for is in a sorted list, or -1: halved step by step as Excel does, so
+ *  of equal ones the last. Only cells of the same kind count: blank rows under a table, headings and errors are passed
+ *  over (formula.js took a blank for 0, and the rows kept free under a table of rates answered for its top rate). */
+function nearest(want: Val, list: Val[]): number {
+  if (want === null) want = 0;
+  const kind = typeof want, over = (v: Val) => (kind === 'string' ? compareWords(v as string, want as string) > 0 : kind === 'number' && same15(v as number, want as number) ? false : (v as number) > (want as number));
+  let lo = 0, hi = list.length - 1, best = -1;
+  while (lo <= hi) {
+    const mid = (lo + hi) >> 1; let k = mid;
+    while (k <= hi && (typeof list[k] !== kind || list[k] === null)) k++;
+    if (k > hi || over(list[k])) hi = mid - 1; else { best = k; lo = k + 1; }
+  }
+  return best;
+}
+/** VLOOKUP and HLOOKUP for the nearest value (the exact ones are worked out before). */
+const near = (across: boolean) => ([want, tv, at]: Val[]): Val => {
+  const T = asArr(tv ?? null), k = num(at ?? null); if (k instanceof Err) return k;
+  const idx = Math.trunc(k); if (idx < 1) return ERR.val; if (idx > (across ? T.length : T[0].length)) return ERR.ref;
+  const i = nearest(want, across ? T[0] : T.map(r => r[0])); return i < 0 ? ERR.na : across ? T[idx - 1][i] : T[i][idx - 1];
+};
 Object.assign(OWN, {
+  VLOOKUP: near(false),
+  HLOOKUP: near(true),
+  /** LOOKUP(what, where, [results]): without results a block is searched along its longer side, and answers from its end */
+  LOOKUP: ([want, where, res]: Val[]) => {
+    const T = asArr(where ?? null), wide = T[0].length > T.length;
+    const list = T.length > 1 && T[0].length > 1 ? (wide ? T[0] : T.map(r => r[0])) : T.flat();
+    const R = res === undefined || res === null ? (wide ? T[T.length - 1] : T.map(r => r[r.length - 1])) : asArr(res).flat();
+    const i = nearest(want, list); return i < 0 ? ERR.na : i < R.length ? R[i] : ERR.na;
+  },
+  /** MATCH for the nearest value: 1 the largest not above it in a rising list, -1 the smallest not under it in a falling one */
+  MATCH: ([want, where, type]: Val[]) => {
+    const T = asArr(where ?? null), way = type === undefined || type === null ? 1 : num(type); if (way instanceof Err) return way;
+    if (T.length > 1 && T[0].length > 1) return ERR.na;
+    const list = T.flat(); if (way > 0) { const i = nearest(want, list); return i < 0 ? ERR.na : i + 1; }
+    const w = want ?? 0; let best = -1;
+    for (let i = 0; i < list.length; i++) {
+      const v = list[i]; if (typeof v !== typeof w || v === null) continue;
+      const d = typeof v === 'string' ? compareWords(v, w as string) : typeof v === 'number' && same15(v, w as number) ? 0 : Number(v) - Number(w);
+      if (d === 0) return i + 1; if (d < 0) break; best = i;
+    }
+    return best < 0 ? ERR.na : best + 1;
+  },
   DSUM: database(xs => xs.reduce((a, b) => a + b, 0)),
   DAVERAGE: database(xs => (xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : ERR.div)),
   DMAX: database(xs => xs.reduce((a, b) => Math.max(a, b), xs[0] ?? 0)),
@@ -2328,6 +2370,17 @@ Object.assign(OWN, {
     return typeof r !== 'number' ? r : ka === 1 && kb === 1 ? viaF('CONVERT', x, a, b) : x * ka * r / kb;
   },
 });
+/* only the numbers of a range count: a heading or a blank cell in it is passed over, in a pair of ranges with its partner
+   (formula.js answers #VALUE!) */
+for (const name of ['TRIMMEAN', 'IRR', 'MIRR', 'PERCENTRANK.INC', 'PERCENTRANK.EXC']) OWN[name] = ([v, ...more]: Val[]) => {
+  const xs = nums([v]), e = firstErr(xs); if (e) return e; if (!xs.length) return ERR.num;
+  return viaF(name, ...(name === 'IRR' || name === 'MIRR' ? [xs] : [[xs]]), ...more.map(x => x ?? undefined));
+};
+for (const name of ['SUMX2MY2', 'SUMX2PY2', 'SUMXMY2', 'COVARIANCE.P', 'COVARIANCE.S']) OWN[name] = ([a, b]: Val[]) => {
+  const X = asArr(a ?? null).flat(), Y = asArr(b ?? null).flat(); if (X.length !== Y.length) return ERR.na;
+  const at = X.map((_, i) => i).filter(i => typeof X[i] === 'number' && typeof Y[i] === 'number'); if (at.length < (name === 'COVARIANCE.S' ? 2 : 1)) return ERR.div;
+  return viaF(name, at.map(i => X[i]), at.map(i => Y[i]));
+};
 /* whole numbers are asked for: the rest is cut off (formula.js works with 24.9 as it is) */
 for (const name of ['GCD', 'LCM']) OWN[name] = (args: Val[]) => { const xs = nums(args), e = firstErr(xs); return e ?? ((xs as number[]).some(x => x < 0) ? ERR.num : viaF(name, ...(xs as number[]).map(Math.trunc))); };
 /* the digits A to F and on are capital letters */
