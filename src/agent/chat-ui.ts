@@ -781,7 +781,9 @@ export function openChat(o: { keyboard?: boolean; write?: Write; /** the text in
     } catch (err) { toast((err as Error).message, 'bad'); }
     finally { go.disabled = false; await draw(); readOut(msgs.at(-1)); void where(); input.focus(); usesLine(); }
   };
-  const saveMode = async () => { const S = await import('../ui/settings'); S.savePrefs(state.prefs); S.applyPrefs(state.prefs); refresh('chrome'); await showModel(); };
+  /* (Settings open behind Ask shows the same choice: it is drawn again too) */
+  const shown = () => { if (state.workspace === 'settings') refresh('chrome', 'workspace'); else refresh('chrome'); };
+  const saveMode = async () => { const S = await import('../ui/settings'); S.savePrefs(state.prefs); S.applyPrefs(state.prefs); shown(); await showModel(); };
   if (o.write?.action) startWrite(o.write);
   el.addEventListener('submit', async e => {
     const f = (e.target as HTMLElement).closest<HTMLFormElement>('.askfix'); if (!f) return;
@@ -823,7 +825,7 @@ export function openChat(o: { keyboard?: boolean; write?: Write; /** the text in
       if (ds.mode === 'agent') {
         if (!C.desktopApp()) return;
         if (!agentOn()) { await setAiSwitch('mcp'); toast(en('Your agent can use PDFBrick now. Talk to it in its own app.')); }
-        refresh('chrome'); await toggleMenu(false);
+        shown(); await toggleMenu(false);
         if (!sheet.hidden) await drawSheet(); else switcher.focus();
         return;
       }

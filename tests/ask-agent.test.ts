@@ -2,9 +2,10 @@
 // Your agent (an AI app over MCP) is chosen inside Ask, beside Offline and the models. Ask stays open and answers offline
 // while it is chosen, nothing goes to a model, and any other choice ends the agent's use of PDFBrick.
 import { it, expect, beforeEach, afterAll, vi } from 'vitest';
+const state = { activeDoc: null, workspace: 'home', prefs: {} as Record<string, string>, search: {} };
 const prefs = { aiMode: 'offline', aiProvider: 'anthropic', aiModel: 'a-model', aiLocalUrl: '', aiLocalModel: 'small', aiCustomUrl: '' };
-vi.mock('../src/app/state', () => ({ renderer: {}, state: { activeDoc: null, workspace: 'home', prefs, search: {} }, controller: { list: () => [], current: () => ({ bytes: new Uint8Array() }), get: () => ({}), setLowMemory: () => {} }, refresh: () => {}, onRefresh: () => {} }));
-const kept: string[] = [];
+vi.mock('../src/app/state', () => ({ renderer: {}, state: Object.assign(state, { prefs }), controller: { list: () => [], current: () => ({ bytes: new Uint8Array() }), get: () => ({}), setLowMemory: () => {} }, refresh: (...p: string[]) => { drawn.push(p); }, onRefresh: () => {} }));
+const kept: string[] = [], drawn: string[][] = [];
 (window as unknown as { __TAURI_INTERNALS__: unknown }).__TAURI_INTERNALS__ = { invoke: async (cmd: string, a: { mode?: string }) => { if (cmd === 'ai_switch_set') kept.push(a.mode!); return null; }, transformCallback: () => 0 };
 const S = await import('../src/ai/switch');
 S.muteAsk(false);
@@ -75,4 +76,13 @@ it('Settings: choosing the agent and leaving it moves the same switch', async ()
   root.querySelector<HTMLElement>('[data-aimode="offline"]')!.click(); await wait();
   expect(kept).toEqual(['mcp', 'ask']);
   expect(prefs.aiMode).toBe('offline');
+});
+
+it('Settings open behind Ask is drawn again when the choice changes in Ask', async () => {
+  state.workspace = 'settings'; drawn.length = 0;
+  await pick('agent'); expect(drawn.some(p => p.includes('workspace'))).toBe(true);
+  drawn.length = 0;
+  await pick('offline'); expect(drawn.some(p => p.includes('workspace'))).toBe(true);
+  state.workspace = 'home'; drawn.length = 0;
+  await pick('agent'); expect(drawn.some(p => p.includes('workspace'))).toBe(false);
 });
