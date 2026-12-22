@@ -161,6 +161,7 @@ fn op(roots: &[Root], op: &str, path: &str, to: Option<&str>) -> Result<serde_js
             /* (a file keeps its own name, whatever it is, when it is moved) */
             if t.file_name() != from.file_name() { new_path(roots, to)?; }
             rename_new(&from, &t)?;
+            crate::kept::renamed(&from, &t);
             Ok(json!(true))
         }
         _ => Err("Unknown disk operation.".into()),

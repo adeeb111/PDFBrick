@@ -226,10 +226,14 @@ fn move_no_replace(from: &Path, to: &Path) -> std::io::Result<()> {
 }
 #[cfg(not(windows))]
 fn move_no_replace(from: &Path, to: &Path) -> std::io::Result<()> {
-    /* (checked just before; a hard link fails if the name was taken meanwhile, then the old name goes) */
-    if from.to_string_lossy().to_lowercase() == to.to_string_lossy().to_lowercase() { return std::fs::rename(from, to); }
-    std::fs::hard_link(from, to)?;
-    std::fs::remove_file(from)
+    use std::os::unix::fs::MetadataExt;
+    /* (only the case of its letters changes on a disk that does not tell them apart: the name "taken" is the file itself.
+       Where the disk does tell them apart, Case.pdf and case.pdf are two files) */
+    let same = |a: std::fs::Metadata, b: std::fs::Metadata| (a.dev(), a.ino()) == (b.dev(), b.ino());
+    let itself = from.to_string_lossy().to_lowercase() == to.to_string_lossy().to_lowercase() && std::fs::symlink_metadata(from).ok().zip(std::fs::symlink_metadata(to).ok()).is_some_and(|(a, b)| same(a, b));
+    if itself { return std::fs::rename(from, to); }
+    /* (in one step that fails when the name was taken meanwhile; also on a drive without hard links, a USB stick say) */
+    crate::bricks::rename_new(from, to).map_err(std::io::Error::other)
 }
 
 #[cfg(test)]
@@ -252,6 +256,17 @@ mod rename_tests {
         std::fs::write(&b, b"B").unwrap();
         assert!(move_no_replace(&a, &b).is_err());
         assert_eq!(std::fs::read(&b).unwrap(), b"B");
+        /* two files whose names differ in the case of their letters only, where the disk tells them apart */
+        let (up, low) = (d.join("Case.pdf"), d.join("case.pdf"));
+        std::fs::write(&up, b"UP").unwrap();
+        if !low.exists() {
+            std::fs::write(&low, b"LOW").unwrap();
+            assert!(move_no_replace(&up, &low).is_err());
+            assert_eq!((std::fs::read(&up).unwrap(), std::fs::read(&low).unwrap()), (b"UP".to_vec(), b"LOW".to_vec()));
+            std::fs::remove_file(&low).unwrap();
+        }
+        move_no_replace(&up, &low).unwrap();
+        assert!(std::fs::read_dir(&d).unwrap().flatten().any(|e| e.file_name() == "case.pdf"));
         let c = d.join("c.pdf");
         move_no_replace(&a, &c).unwrap();
         assert!(!a.exists() && std::fs::read(&c).unwrap() == b"A");

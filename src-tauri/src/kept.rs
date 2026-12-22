@@ -186,17 +186,26 @@ pub fn forget(target: &Path) {
     if cfg!(test) { return; }
     if let Some(d) = dir() { let _ = forget_in(&d, Some(&target.to_string_lossy())); }
 }
-/// A file renamed in Your files: its copies go with it. Best effort.
+/// A file renamed in Your files, or it or its folder moved by a flow or the Terminal (bricks.rs): its copies go with it.
+/// Left under the old path, a redaction of the file would not find them. Best effort.
 pub fn renamed(from: &Path, to: &Path) {
     if cfg!(test) { return; }
     if let Some(d) = dir() { let _ = renamed_in(&d, from, to); }
 }
 pub(crate) fn renamed_in(d: &Path, from: &Path, to: &Path) -> Result<(), String> {
     if !d.is_dir() { return Ok(()); }
+    let was = key(&from.to_string_lossy());
+    let under = format!("{}{}", was.trim_end_matches(std::path::MAIN_SEPARATOR), std::path::MAIN_SEPARATOR);
+    let moved = |k: &Kept| { let l = listed(k); l == was || l.starts_with(&under) };
+    /* (looked at first: a flow moves many files, most with no copies, and none of them waits for the list) */
+    if !load(d)?.iter().any(moved) { return Ok(()); }
     let _g = hold(d)?;
-    let (was, mut list) = (key(&from.to_string_lossy()), load(d)?);
-    let now = std::fs::canonicalize(to).unwrap_or_else(|_| to.to_path_buf()).to_string_lossy().into_owned();
-    for k in list.iter_mut().filter(|k| listed(k) == was) { k.path = now.clone(); }
+    let mut list = load(d)?;
+    let (now, deep) = (std::fs::canonicalize(to).unwrap_or_else(|_| to.to_path_buf()), Path::new(&was).components().count());
+    for k in list.iter_mut().filter(|k| moved(k)) {
+        let below: PathBuf = Path::new(&k.path).components().skip(deep).collect();
+        k.path = if below.as_os_str().is_empty() { now.clone() } else { now.join(below) }.to_string_lossy().into_owned();
+    }
     store(d, &list)
 }
 
@@ -306,6 +315,43 @@ mod tests {
         std::fs::rename(&a, &b).unwrap();
         renamed_in(&d, &a, &b).unwrap();
         assert_eq!((of(&d, &a.to_string_lossy()).len(), of(&d, &b.to_string_lossy()).len()), (0, 1));
+        /* the folder it is in moved (mv in the Terminal): it is still the same file's, one beside it with a longer name not */
+        let (old, new, like) = (root.join("Old"), root.join("New"), root.join("Old papers"));
+        for f in [&old, &like] { std::fs::create_dir(f).unwrap(); std::fs::write(f.join("c.pdf"), b"%PDF").unwrap(); keep_in(&d, &f.join("c.pdf")).unwrap().unwrap(); }
+        std::fs::rename(&old, &new).unwrap();
+        renamed_in(&d, &old, &new).unwrap();
+        assert_eq!((of(&d, &new.join("c.pdf").to_string_lossy()).len(), of(&d, &like.join("c.pdf").to_string_lossy()).len()), (1, 1));
+        let _ = std::fs::remove_dir_all(&root);
+    }
+    #[test]
+    fn a_drive_that_went_away_loses_nothing() {
+        let root = tmp("i");
+        let (d, usb) = (root.join("kept"), root.join("usb"));
+        let f = usb.join("a.pdf");
+        std::fs::create_dir(&usb).unwrap();
+        std::fs::write(&f, b"%PDF one").unwrap();
+        let k = keep_in(&d, &f).unwrap().unwrap();
+        std::fs::rename(&usb, root.join("away")).unwrap();
+        assert_eq!(of(&d, &f.to_string_lossy()).len(), 1);
+        assert!(keep_in(&d, &f).unwrap().is_none());
+        assert!(restore_in(&d, &k.id).unwrap_err().contains("folder"));
+        std::fs::rename(root.join("away"), &usb).unwrap();
+        std::fs::write(&f, b"%PDF two").unwrap();
+        restore_in(&d, &k.id).unwrap();
+        assert_eq!(std::fs::read(&f).unwrap(), b"%PDF one");
+        let _ = std::fs::remove_dir_all(&root);
+    }
+    #[test]
+    fn a_long_path_and_name() {
+        let root = tmp("j");
+        let deep = (0..8).fold(root.clone(), |p, _| p.join("a folder with quite a long name in it")).join("x");
+        std::fs::create_dir_all(&deep).unwrap();
+        let (d, f) = (root.join("kept"), deep.join(format!("{}.pdf", "é".repeat(120))));
+        std::fs::write(&f, b"%PDF one").unwrap();
+        let k = keep_in(&d, &f).unwrap().unwrap();
+        std::fs::write(&f, b"%PDF two").unwrap();
+        restore_in(&d, &k.id).unwrap();
+        assert_eq!(std::fs::read(&f).unwrap(), b"%PDF one");
         let _ = std::fs::remove_dir_all(&root);
     }
     #[test]
