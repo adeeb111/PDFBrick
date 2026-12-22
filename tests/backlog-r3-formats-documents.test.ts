@@ -19,6 +19,8 @@ const NS = ['office', 'text', 'table', 'style'].map(n => `xmlns:${n}="urn:oasis:
 const PFX: Record<string, string> = Object.fromEntries(['office', 'text', 'table', 'style'].map(n => [`urn:oasis:names:tc:opendocument:xmlns:${n}:1.0`, n]));
 const own = Element.prototype.getAttributeNS;
 Element.prototype.getAttributeNS = function (this: Element, ns: string | null, name: string) { return own.call(this, ns, name) ?? (ns && PFX[ns] ? this.getAttribute(`${PFX[ns]}:${name}`) : null); };
+/* (and it finds an element by namespace only under its name with the prefix) */
+Object.getPrototypeOf(new DOMParser().parseFromString('<x/>', 'application/xml')).getElementsByTagNameNS = function (this: Document, ns: string, name: string) { return [...this.getElementsByTagName('*')].filter(e => e.localName === name && e.namespaceURI === ns); } as never;
 const odt = (body: string) => zipSync({ 'content.xml': strToU8(`<office:document-content ${NS}><office:body><office:text>${body}</office:text></office:body></office:document-content>`) });
 const ods = (tables: string) => zipSync({ 'content.xml': strToU8(`<office:document-content ${NS}><office:body><office:spreadsheet>${tables}</office:spreadsheet></office:body></office:document-content>`) });
 
@@ -37,7 +39,32 @@ describe('ODS repeat counts', () => {
   });
 });
 
+describe('ODS cells', () => {
+  const read = async (cells: string) => (await odsToRows(ods(`<table:table table:name="S"><table:table-row>${cells}</table:table-row></table:table>`)))[0];
+  it('takes a date by its value, not as shown, so day and month never change places', async () => {
+    const s = await read('<table:table-cell office:value-type="date" office:date-value="2024-03-05"><text:p>05/03/2024</text:p></table:table-cell><table:table-cell office:value-type="date" office:date-value="2024-03-05T14:30:00"><text:p>05.03.24</text:p></table:table-cell>');
+    expect(s.rows).toEqual([['2024-03-05', '2024-03-05 14:30:00']]); expect(s.text).toEqual([]);
+  });
+  it('leaves a comment out of the cell it is on, and keeps its spaces', async () => {
+    const s = await read('<table:table-cell office:value-type="string"><office:annotation xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:creator>Someone</dc:creator><text:p>check this</text:p></office:annotation><text:p>a <text:s/>b<text:s text:c="2"/>c</text:p><text:p>second</text:p></table:table-cell>');
+    expect(s.rows).toEqual([['a  b  c\nsecond']]);
+  });
+  it('says which cells are text that reads as a number or a date', async () => {
+    const str = (v: string) => `<table:table-cell office:value-type="string"><text:p>${v}</text:p></table:table-cell>`;
+    const s = await read(str('007') + str('1/2/2024') + str('words') + '<table:table-cell office:value-type="float" office:value="7"><text:p>7</text:p></table:table-cell><table:table-cell office:value-type="boolean" office:boolean-value="true"><text:p>WAHR</text:p></table:table-cell>');
+    expect(s.rows).toEqual([['007', '1/2/2024', 'words', '7', 'TRUE']]); expect(s.text).toEqual([[0, 0], [0, 1]]);
+  });
+});
+
 describe('ODT', () => {
+  it('keeps numbered lists numbered, and merged table cells over the columns and rows they cover', async () => {
+    const list = '<text:list-style style:name="L1"><text:list-level-style-number text:level="1" style:num-format="1"/><text:list-level-style-bullet text:level="2"/></text:list-style>';
+    const li = (v: string, more = '') => `<text:list-item><text:p>${v}</text:p>${more}</text:list-item>`;
+    expect(await odtToHtml(odt(`${list}<text:list text:style-name="L1">${li('One', `<text:list>${li('dot')}</text:list>`)}${li('Two')}</text:list>`))).toBe('<ol><li>One</p><ul><li>dot</li></ul></li><li>Two</li></ol>');
+    const row = (c: string) => `<table:table-row>${c}</table:table-row>`, td = (v: string, a = '') => `<table:table-cell ${a}><text:p>${v}</text:p></table:table-cell>`;
+    expect(await odtToHtml(odt(`<table:table>${row(`${td('wide', 'table:number-columns-spanned="2"')}<table:covered-table-cell/>${td('x', 'table:number-rows-spanned="2"')}`)}${row(`${td('e', 'table:number-columns-repeated="2"')}<table:covered-table-cell/>`)}</table:table>`)))
+      .toBe('<table border="1" style="border-collapse:collapse"><tr><td colspan="2"><p>wide</p></td><td rowspan="2"><p>x</p></td></tr><tr><td><p>e</p></td><td><p>e</p></td></tr></table>');
+  });
   it('a heading level that is not a number makes h1, not hNaN (T117-2)', async () => {
     const h = await odtToHtml(odt('<text:h text:outline-level="abc">Title</text:h>'));
     expect(h).toBe('<h1>Title</h1>');
