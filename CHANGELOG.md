@@ -24,6 +24,8 @@ Holds everything made for 1.2.1, which was not released.
 - PDFBrick Web: Save on a Word file gives a Word file, on a presentation a PowerPoint file. Print Studio prints PDFs locked against changes
 - PowerPoint: speaker notes that LibreOffice keeps in a plain text box are shown, and notes typed there are saved
 - Your files: a redacted file stays listed; Windows' hidden files are not; renaming many files is quick
+- Word to PDF and printing by PDFBrick: underline and strike-through show on words with a font of their own; tracked changes
+  ran the old and the new words together
 - Word: a contents list stays as Word wrote it while its headings are unchanged. Long files open and save 2 to 4 times
   as fast
 - The PDF engine is started afresh when the last file is closed, and in a quiet moment while files stay open, so its
