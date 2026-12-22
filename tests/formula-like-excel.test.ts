@@ -53,3 +53,48 @@ describe('nearest lookups pass over the heading, the blanks under a table and te
     ['=VLOOKUP("D",CHOOSE({1,2},B2:B5,A2:A5),2,FALSE)', 50],
   ])('%s', (f, want) => { expect(answer(f, G)).toBe(want); });
 });
+
+/* the answers in Excel's own documentation where it gives one, the others worked out by a second spreadsheet */
+describe('functions formula.js works out otherwise than Excel', () => {
+  const D: unknown[][] = [...T, [], ['Region', 'Qty'], ['North', '>5'], ['South', null]];
+  it.each([
+    ['=DSUM(A1:E6,"Price",A8:B9)', 900],
+    ['=DSUM(A1:E6,4,A8:B10)', 1150],
+    ['=DCOUNT(A1:E6,"Qty",A8:A9)', 2],
+    ['=DCOUNTA(A1:E6,"Client",A8:A9)', 2],
+    ['=DMAX(A1:E6,"price",A8:A10)', 900],
+    ['=DGET(A1:E6,"Client",A8:B9)', 'Delta*'],
+    ['=DGET(A1:E6,"Client",A8:A9)', '#NUM!'],
+    ['=DSUM(A1:E6,"Nope",A8:B9)', '#VALUE!'],
+    ['=ROUND(MIRR({-120000,39000,30000,21000,37000,46000},10%,12%),4)', 0.1261],
+    ['=ROUND(DB(1000000,100000,6,7,7),2)', 15845.1],
+    ['=ROUND(DB(1000000,100000,6,1,7),2)', 186083.33],
+    ['=ROUND(ACCRINT(39508,39691,39569,0.1,1000,2,0),4)', 16.6667],
+    ['=ROUND(ACCRINT(DATE(2023,7,1),DATE(2024,1,1),DATE(2024,4,1),0.1,1000,2,1),4)', 75],
+    ['=ROUND(TBILLPRICE(DATE(2008,3,31),DATE(2008,6,1),0.09),2)', 98.45],
+    ['=ROUND(TBILLYIELD(DATE(2008,3,31),DATE(2008,6,1),98.45),6)', 0.091417],
+    ['=ROUND(TBILLEQ(DATE(2008,3,31),DATE(2008,6,1),0.0914),6)', 0.094151],
+    ['=QUARTILE(D2:D6,4)', 900], ['=QUARTILE(D2:D6,0)', 40], ['=PERCENTRANK(D2:D6,5000)', '#N/A'],
+    ['=TRIMMEAN(C1:D6,0.2)', 60],
+    ['=FLOOR(0.3,0.1)', 0.3], ['=FLOOR(0.7,0.1)', 0.7], ['=CEILING(1.1,0.1)', 1.1], ['=FLOOR(-4.1,2)', -6], ['=CEILING(2,-1)', '#NUM!'], ['=FLOOR.MATH(-5.5,2,1)', -4],
+    ['=TRUNC(4.35,2)', 4.35], ['=TRUNC(-8.9)', -8],
+    ['=DEC2HEX(255)', 'FF'], ['=BASE(48879,16)', 'BEEF'], ['=DEC2HEX(28,4)', '001C'], ['=ARABIC("mcmxii")', 1912],
+    ['=NUMBERVALUE("2 500,5",",",".")', 2500.5], ['=NUMBERVALUE("1.234.567,8",",",".")', 1234567.8], ['=NUMBERVALUE("5%")', 0.05], ['=NUMBERVALUE("1,2.3,4")', '#VALUE!'],
+    ['=CONVERT(68,"F","C")', 20], ['=CONVERT(100,"C","F")', 212], ['=CONVERT(1,"C","m")', '#N/A'], ['=CONVERT(1,"m","cm")', 100],
+    ['=SUM(MODE.MULT({1,2,2,3,3}))', 5], ['=ROUND(SUM(GROWTH({1;2;4;8},{1;2;3;4},{5;6})),6)', 48], ['=ROUND(SUM(LOGEST({1;2;4;8},{1;2;3;4})),6)', 2.5],
+    ['=SUM(LINEST({2;4;7},{1;2;3},FALSE))', 31 / 14], ['=COLUMNS(TREND({1,2,3},{1,2,3},{4,5}))', 2], ['=SERIESSUM(2,0,1,{1,1,1})', 7],
+  ])('%s', (f, want) => { const v = answer(f, D); if (typeof want === 'number') expect(v).toBeCloseTo(want, 9); else expect(v).toBe(want); });
+});
+
+it.each([['=TRUE()', true], ['=IF(FALSE( ),1,2)', 2], ['=VLOOKUP("acme",A2:D6,3,FALSE())', 3], ['=SUMIFS(D2:D6,E2:E6,TRUE())', 200], ['=TRUE()&"()"', 'TRUE()']])('TRUE and FALSE written as functions, as LibreOffice saves them: %s', (f, want) => { expect(answer(f)).toBe(want); });
+
+it.each([['=TEXT(-5,"0;;")', ''], ['=TEXT(0,"0;;")', ''], ['=TEXT(5,"0;;")', '5'], ['=TEXT(-5,"0;;;@")', ''], ['=TEXT(-5,"0;(0)")', '(5)'], ['=TEXT(-5,"0")', '-5']])('a format with an empty part shows nothing for it: %s', (f, want) => { expect(answer(f)).toBe(want); });
+
+describe('a heading and blank cells in a range are left out, not counted as 0', () => {
+  const N: unknown[][] = [['n', 'm'], [10, 1], [20, 2], [null, 9], [30, 4], [40, null]];
+  it.each([
+    ['=PERCENTILE(A1:A20,0.5)', 25], ['=PERCENTILE.EXC(A1:A20,0.2)', 10], ['=QUARTILE(A1:A20,1)', 17.5],
+    ['=STDEVA(A2:A20)', Math.sqrt(500 / 3)], ['=VARPA(A2:A20)', 125], ['=VARA({1,TRUE,"a"})', 1 / 3], ['=LCM(A2:A20)', 120], ['=RANK.AVG(20,A1:A20)', 3],
+    ['=COVAR(A1:A20,B1:B20)', 10], ['=SUMX2MY2(A1:A6,B1:B6)', 1379], ['=SKEW.P(A1:A20)', 0],
+  ])('%s', (f, want) => { expect(answer(f, N)).toBeCloseTo(want, 9); });
+});
