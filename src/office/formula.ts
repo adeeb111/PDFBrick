@@ -369,8 +369,9 @@ export function typedFmt(raw: string): NumFmt | undefined {
 const NUMERIC = new Set(['SUM', 'PRODUCT', 'SUMPRODUCT', 'AVERAGE', 'MAX', 'MIN', 'MEDIAN', 'MODE', 'MODE.SNGL', 'STDEV', 'STDEV.S', 'STDEV.P', 'STDEVP', 'VAR', 'VAR.S', 'VAR.P', 'VARP', 'GEOMEAN', 'HARMEAN', 'AVEDEV', 'DEVSQ', 'LARGE', 'SMALL', 'KURT', 'SKEW', 'PERCENTILE', 'PERCENTILE.INC', 'PERCENTILE.EXC', 'QUARTILE', 'QUARTILE.INC', 'QUARTILE.EXC', 'SUMSQ', 'NPV', 'Z.TEST', 'MULTINOMIAL']);
 /** Functions that pick cells out of a range: an error elsewhere in the range does not matter, only in what they use. */
 const LOOKUP = new Set(['VLOOKUP', 'HLOOKUP', 'LOOKUP', 'MATCH', 'INDEX', 'CHOOSE', 'ROWS', 'COLUMNS', 'XLOOKUP', 'DSUM', 'DCOUNT', 'DCOUNTA', 'DAVERAGE', 'DMAX', 'DMIN', 'DGET', 'DPRODUCT', 'DSTDEV', 'DSTDEVP', 'DVAR', 'DVARP']);
-/** Functions that count: errors are counted (COUNTA) or skipped (COUNT), never passed on. */
-const COUNTS = new Set(['COUNT', 'COUNTA', 'COUNTBLANK', 'COUNTIF', 'COUNTIFS', 'AGGREGATE']);
+/** Functions that count: errors are counted (COUNTA) or skipped (COUNT), never passed on; and those that show or hand
+ *  on whatever is there. */
+const COUNTS = new Set(['COUNT', 'COUNTA', 'COUNTBLANK', 'COUNTIF', 'COUNTIFS', 'AGGREGATE', 'ARRAYTOTEXT', 'VALUETOTEXT', 'TRIMRANGE']);
 const ERROR_TYPE: Record<string, number> = { '#NULL!': 1, '#DIV/0!': 2, '#VALUE!': 3, '#REF!': 4, '#NAME?': 5, '#NUM!': 6, '#N/A': 7, '#SPILL!': 9, '#CALC!': 14 };
 
 /** The most cells one range may cover. */
@@ -942,7 +943,7 @@ export class Calc {
       const v = this.eval(n.args[0], sheet), one = KIND[name];
       return !isArr(v) ? one(v) : name === 'TYPE' ? 64 : lift([v], ([x]) => one(x));
     }
-    if (name === 'ISREF' && n.args.length === 1) { const a = n.args[0]; return a.k !== 'lit' && !!this.refBox(a, sheet) && !(this.refBox(a, sheet) instanceof Err); }
+    if (name === 'ISREF') { if (n.args.length !== 1) return ERR.val; const a = n.args[0]; return a.k !== 'lit' && !!this.refBox(a, sheet) && !(this.refBox(a, sheet) instanceof Err); }
     if (name in DYN) return this.dyn(name, n, sheet);
     // a block where these functions take one value (what to look up, a criterion, CHOOSE's number) gives a block of
     // answers: =COUNTIF(A:A,{"a","b"}), =VLOOKUP(D1:D3,…)
@@ -1041,7 +1042,7 @@ export class Calc {
     let seen = 0, yes = 0;
     for (const a of args) {
       const v = this.eval(a, sheet);
-      if (v instanceof Err) return v; if (v instanceof Lambda) return ERR.calc;
+      if (v instanceof Err) return v; if ((v as unknown) instanceof Lambda) return ERR.calc;
       if (isArr(v)) { for (const row of v as Val[][]) for (const x of row) { if (x instanceof Err) return x; if (typeof x === 'boolean' || typeof x === 'number') { seen++; if (x) yes++; } } continue; }
       if (typeof v === 'string' || v === null) {
         if (a.k !== 'lit' && isPlace(a)) continue;
@@ -1840,6 +1841,10 @@ export function mayArray(raw: string, names?: Record<string, string>): boolean {
   if (raw.includes('[')) { raw = raw.replace(/[\p{L}_\\][\p{L}\p{N}_.]*\[\[#This Row\],\s*\[[^\]]*\]\]|\[@\[[^\]]*\]\]|\[@[^\]]*\]/giu, '0'); if (raw.includes('[')) return true; }
   let n: Node;
   try { n = parse(raw.replace(/^=/, '')); } catch { return false; }
+  return blocks(names)(n);
+}
+/** Whether a part of a formula may be a block of cells. */
+function blocks(names?: Record<string, string>): (x: Node) => boolean {
   /* a defined name may when what it stands for may (given the names); a name not defined is LET's or LAMBDA's */
   let depth = 0;
   const named = (name: string): boolean => {
@@ -1890,7 +1895,27 @@ export function mayArray(raw: string, names?: Record<string, string>): boolean {
         return false;
     }
   };
-  return may(n);
+  return may;
+}
+/** Whether a formula works on a block cell by cell on its way to one answer: =SUM((A1:A9>5)*1), =OR(B2:B5>8). Its file
+ *  has to say so (an array formula); a plain one takes only the cell of its own row there, in Excel and LibreOffice. */
+export function overBlocks(raw: string, names?: Record<string, string>): boolean {
+  if (!/[:{[]/.test(raw) && !names) return false;
+  let n: Node;
+  /* (a table's column is a block, its cell in this row one value) */
+  try { n = parse(raw.replace(/^=/, '').replace(/(?:[\p{L}_\\][\p{L}\p{N}_.]*)?\[(?:[^[\]]|\[[^\]]*\])*\]/gu, m => (/@|#This Row/i.test(m) ? 'A1' : 'A1:A2'))); } catch { return false; }
+  /* (a name of LET's or LAMBDA's may be a block) */
+  const may = blocks(/\b(LET|LAMBDA)\(/i.test(raw) ? undefined : names ?? {});
+  /* (SUMPRODUCT works its sums and comparisons out cell by cell by itself, but not an IF in them) */
+  const over = (x: Node, own: boolean): boolean => {
+    if (x.k === 'un') return x.op !== '@' && ((!own && may(x.a)) || over(x.a, own));
+    if (x.k === 'bin') return (!own && (may(x.a) || may(x.b))) || over(x.a, own) || over(x.b, own);
+    if (x.k !== 'fn') return false;
+    const at = LIFT_AT[x.name], self = x.name === 'SUMPRODUCT', cond = x.name === 'IF' || x.name === 'IFS' || x.name === 'IFERROR' || x.name === 'IFNA';
+    if (at ? !own && at.some(i => !!x.args[i] && may(x.args[i])) : (cond || (!own && (LIFT.has(x.name) || x.name === 'ROW' || x.name === 'COLUMN' || x.name.startsWith('IS')))) && x.args.some(may)) return true;
+    return x.args.some(y => over(y, self || (own && !cond)));
+  };
+  return over(n, false);
 }
 
 /** A block of answers from blocks and single values, cell by cell: a single value, row or column is used for every
@@ -2650,6 +2675,12 @@ Object.assign(OWN, {
   MDETERM: ([v]: Val[]) => { const m = square(v ?? null); return m instanceof Err ? m : solve(m).det; },
   MINVERSE: ([v]: Val[]) => { const m = square(v ?? null); if (m instanceof Err) return m; const { inverse } = solve(m); return inverse ? inverse as unknown as Val : ERR.num; },
   'ERF.PRECISE': ([x]: Val[]) => OWN.ERF([x]), 'ERFC.PRECISE': ([x]: Val[]) => viaF('ERFC', one(x ?? null)),
+  /* the B functions count bytes: a Chinese character is 2 where Chinese is the language, everything is 1 elsewhere */
+  LENB: ([v]: Val[]) => bytes(str(v ?? null)), LEFTB: ([v, n]: Val[]) => { const k = n === undefined || n === null ? 1 : one(n); return k instanceof Err ? k : k < 0 ? ERR.val : byBytes(str(v ?? null), 0, Math.trunc(k)); },
+  RIGHTB: ([v, n]: Val[]) => { const k = n === undefined || n === null ? 1 : one(n), s = str(v ?? null); return k instanceof Err ? k : k < 0 ? ERR.val : byBytes(s, Math.max(0, bytes(s) - Math.trunc(k)), Math.trunc(k)); },
+  MIDB: ([v, at, n]: Val[]) => { const a = one(at ?? null), k = one(n ?? null); return a instanceof Err ? a : k instanceof Err ? k : a < 1 || k < 0 ? ERR.val : byBytes(str(v ?? null), Math.trunc(a) - 1, Math.trunc(k)); },
+  REPLACEB: ([v, at, n, by]: Val[]) => { const a = one(at ?? null), k = one(n ?? null), s = str(v ?? null); return a instanceof Err ? a : k instanceof Err ? k : a < 1 || k < 0 ? ERR.val : byBytes(s, 0, Math.trunc(a) - 1) + str(by ?? null) + byBytes(s, Math.trunc(a) - 1 + Math.trunc(k), Infinity); },
+  FINDB: (a: Val[]) => inBytes('FIND', a), SEARCHB: (a: Val[]) => inBytes('SEARCH', a),
   /** ENCODEURL: the UTF-8 bytes of everything but letters, digits and - _ . ~ as %20 and the like */
   ENCODEURL: ([v]: Val[]) => { try { return encodeURIComponent(str(v ?? null)).replace(/[!'()*]/g, c => `%${c.charCodeAt(0).toString(16).toUpperCase()}`); } catch { return ERR.val; } },
   VALUETOTEXT: ([v, form]: Val[]) => { const f = strict(form); return f instanceof Err ? f : asText(v ?? null, f); },
@@ -2711,6 +2742,14 @@ function payments(name: 'IPMT' | 'PPMT', [rate, n, pv, from, to, due]: number[])
   if (rate <= 0 || n <= 0 || pv <= 0 || from < 1 || to < from || to > n || (due !== 0 && due !== 1)) return NaN;
   let sum = 0; for (let k = Math.ceil(from); k <= to; k++) { const v = OWN[name]([rate, k, n, pv, 0, due]); if (typeof v !== 'number') return NaN; sum += v; }
   return sum;
+}
+const byteOf = (ch: string) => (/^zh/i.test(locale()) && ch > '\u00ff' ? 2 : 1);
+const bytes = (s: string) => { let n = 0; for (let k = 0; k < s.length; k++) n += byteOf(s[k]); return n; };
+/** The characters that lie wholly in these bytes of a text. */
+const byBytes = (s: string, from: number, count: number) => { let at = 0, out = ''; for (const ch of s) { const w = bytes(ch); if (at >= from && at + w <= from + count) out += ch; at += w; } return out; };
+function inBytes(name: 'FIND' | 'SEARCH', [what, where, from]: Val[]): Val {
+  const s = str(where ?? null), a = from === undefined || from === null ? 1 : one(from); if (a instanceof Err) return a; if (a < 1) return ERR.val;
+  const at = OWN[name]([what ?? null, s, byBytes(s, 0, Math.trunc(a) - 1).length + 1]); return typeof at === 'number' ? bytes(s.slice(0, at - 1)) + 1 : at;
 }
 const strict = (form: Val | undefined): boolean | Err => { const f = form === undefined || form === null ? 0 : one(form); return f instanceof Err ? f : f === 0 || f === 1 ? f === 1 : ERR.val; };
 const asText = (v: Val, quoted: boolean): string => (v instanceof Err ? v.code : quoted && typeof v === 'string' ? `"${v.replace(/"/g, '""')}"` : str(v));
@@ -3042,7 +3081,10 @@ export function renameRefs(f: string, to: (name: string) => string | undefined):
 }
 
 /** Functions newer than Excel 2007: the file format writes them with a prefix (_xlfn.CONCAT), or Excel shows #NAME?. */
-const NEWER_FNS = new Set(['CONCAT', 'TEXTJOIN', 'IFS', 'SWITCH', 'MAXIFS', 'MINIFS', 'XLOOKUP', 'XMATCH', 'IFNA', 'XOR', 'DAYS', 'ISOWEEKNUM', 'NUMBERVALUE', 'UNICHAR', 'UNICODE', 'SHEET', 'SHEETS', 'FORMULATEXT', 'ISFORMULA', 'ARABIC', 'BASE', 'DECIMAL', 'COT', 'COTH', 'CSC', 'CSCH', 'SEC', 'SECH', 'ACOT', 'ACOTH', 'COMBINA', 'PERMUTATIONA', 'PHI', 'GAUSS', 'GAMMA', 'BITAND', 'BITOR', 'BITXOR', 'BITLSHIFT', 'BITRSHIFT', 'STDEV.S', 'STDEV.P', 'VAR.S', 'VAR.P', 'MODE.SNGL', 'MODE.MULT', 'PERCENTILE.INC', 'PERCENTILE.EXC', 'QUARTILE.INC', 'QUARTILE.EXC', 'RANK.EQ', 'RANK.AVG', 'NORM.DIST', 'NORM.INV', 'NORM.S.DIST', 'NORM.S.INV', 'T.DIST', 'T.DIST.2T', 'T.DIST.RT', 'T.INV', 'T.INV.2T', 'T.TEST', 'CEILING.MATH', 'CEILING.PRECISE', 'FLOOR.MATH', 'FLOOR.PRECISE', 'CONFIDENCE.NORM', 'CONFIDENCE.T', 'COVARIANCE.P', 'COVARIANCE.S', 'BINOM.DIST', 'BINOM.INV', 'EXPON.DIST', 'GAMMA.DIST', 'GAMMA.INV', 'GAMMALN.PRECISE', 'LOGNORM.DIST', 'LOGNORM.INV', 'POISSON.DIST', 'WEIBULL.DIST', 'CHISQ.DIST', 'CHISQ.DIST.RT', 'CHISQ.INV', 'CHISQ.INV.RT', 'CHISQ.TEST', 'F.DIST', 'F.DIST.RT', 'F.INV', 'F.INV.RT', 'F.TEST', 'SKEW.P', 'PERCENTRANK.INC', 'PERCENTRANK.EXC', 'AGGREGATE', 'ERF.PRECISE', 'ERFC.PRECISE', 'FILTER', 'SORT', 'SORTBY', 'UNIQUE', 'SEQUENCE', 'RANDARRAY', 'LET', 'TEXTBEFORE', 'TEXTAFTER', 'TEXTSPLIT', 'VSTACK', 'HSTACK', 'TOCOL', 'TOROW', 'CHOOSECOLS', 'CHOOSEROWS', 'TAKE', 'DROP', 'EXPAND', 'WRAPROWS', 'WRAPCOLS', 'LAMBDA', 'MAP', 'REDUCE', 'SCAN', 'BYROW', 'BYCOL', 'MAKEARRAY', 'ISOMITTED', 'ANCHORARRAY', 'SINGLE', 'RRI', 'PDURATION', 'BETA.DIST', 'BETA.INV', 'BINOM.DIST.RANGE', 'HYPGEOM.DIST', 'NEGBINOM.DIST', 'Z.TEST', 'IMCOSH', 'IMCOT', 'IMCSC', 'IMCSCH', 'IMSEC', 'IMSECH', 'IMSINH', 'IMTAN', 'FORECAST.LINEAR', 'MUNIT', 'ENCODEURL', 'ARRAYTOTEXT', 'VALUETOTEXT', 'PERCENTOF', 'TRIMRANGE']);
+const NEWER_FNS = new Set([
+  /* (not worked out here, but written as they were read, or Excel would not know them again) */
+  'WEBSERVICE', 'FILTERXML', 'FORECAST.ETS', 'FORECAST.ETS.CONFINT', 'FORECAST.ETS.SEASONALITY', 'FORECAST.ETS.STAT', 'FIELDVALUE', 'IMAGE', 'STOCKHISTORY', 'REGEXEXTRACT', 'REGEXREPLACE', 'REGEXTEST', 'GROUPBY', 'PIVOTBY', 'TRANSLATE', 'DETECTLANGUAGE',
+  'CONCAT', 'TEXTJOIN', 'IFS', 'SWITCH', 'MAXIFS', 'MINIFS', 'XLOOKUP', 'XMATCH', 'IFNA', 'XOR', 'DAYS', 'ISOWEEKNUM', 'NUMBERVALUE', 'UNICHAR', 'UNICODE', 'SHEET', 'SHEETS', 'FORMULATEXT', 'ISFORMULA', 'ARABIC', 'BASE', 'DECIMAL', 'COT', 'COTH', 'CSC', 'CSCH', 'SEC', 'SECH', 'ACOT', 'ACOTH', 'COMBINA', 'PERMUTATIONA', 'PHI', 'GAUSS', 'GAMMA', 'BITAND', 'BITOR', 'BITXOR', 'BITLSHIFT', 'BITRSHIFT', 'STDEV.S', 'STDEV.P', 'VAR.S', 'VAR.P', 'MODE.SNGL', 'MODE.MULT', 'PERCENTILE.INC', 'PERCENTILE.EXC', 'QUARTILE.INC', 'QUARTILE.EXC', 'RANK.EQ', 'RANK.AVG', 'NORM.DIST', 'NORM.INV', 'NORM.S.DIST', 'NORM.S.INV', 'T.DIST', 'T.DIST.2T', 'T.DIST.RT', 'T.INV', 'T.INV.2T', 'T.TEST', 'CEILING.MATH', 'CEILING.PRECISE', 'FLOOR.MATH', 'FLOOR.PRECISE', 'CONFIDENCE.NORM', 'CONFIDENCE.T', 'COVARIANCE.P', 'COVARIANCE.S', 'BINOM.DIST', 'BINOM.INV', 'EXPON.DIST', 'GAMMA.DIST', 'GAMMA.INV', 'GAMMALN.PRECISE', 'LOGNORM.DIST', 'LOGNORM.INV', 'POISSON.DIST', 'WEIBULL.DIST', 'CHISQ.DIST', 'CHISQ.DIST.RT', 'CHISQ.INV', 'CHISQ.INV.RT', 'CHISQ.TEST', 'F.DIST', 'F.DIST.RT', 'F.INV', 'F.INV.RT', 'F.TEST', 'SKEW.P', 'PERCENTRANK.INC', 'PERCENTRANK.EXC', 'AGGREGATE', 'ERF.PRECISE', 'ERFC.PRECISE', 'FILTER', 'SORT', 'SORTBY', 'UNIQUE', 'SEQUENCE', 'RANDARRAY', 'LET', 'TEXTBEFORE', 'TEXTAFTER', 'TEXTSPLIT', 'VSTACK', 'HSTACK', 'TOCOL', 'TOROW', 'CHOOSECOLS', 'CHOOSEROWS', 'TAKE', 'DROP', 'EXPAND', 'WRAPROWS', 'WRAPCOLS', 'LAMBDA', 'MAP', 'REDUCE', 'SCAN', 'BYROW', 'BYCOL', 'MAKEARRAY', 'ISOMITTED', 'ANCHORARRAY', 'SINGLE', 'RRI', 'PDURATION', 'BETA.DIST', 'BETA.INV', 'BINOM.DIST.RANGE', 'HYPGEOM.DIST', 'NEGBINOM.DIST', 'Z.TEST', 'IMCOSH', 'IMCOT', 'IMCSC', 'IMCSCH', 'IMSEC', 'IMSECH', 'IMSINH', 'IMTAN', 'FORECAST.LINEAR', 'MUNIT', 'ENCODEURL', 'ARRAYTOTEXT', 'VALUETOTEXT', 'PERCENTOF', 'TRIMRANGE']);
 /** Of those, the ones written with a second prefix (_xlfn._xlws.SORT). */
 const XLWS_FNS = new Set(['FILTER', 'SORT']);
 

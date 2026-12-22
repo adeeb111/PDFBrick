@@ -2,7 +2,7 @@
 import { strFromU8, type Unzipped } from 'fflate';
 import { safeUnzip } from '../formats/zip';
 import { x, XML, zip, coreProps, toBase64 } from '../rebuild/ooxml';
-import { colName, parseRef, literal, mapRefs, renameRefs, toFileFormula, fromFileFormula, typedFmt, mayArray, chartNum, type NumFmt, type RefEnd, type Val, Err, type RefText } from './formula';
+import { colName, parseRef, literal, mapRefs, renameRefs, toFileFormula, fromFileFormula, typedFmt, mayArray, overBlocks, chartNum, type NumFmt, type RefEnd, type Val, Err, type RefText } from './formula';
 import { parseXml, all, kids, type El } from '../formats/xmlite';
 import { MAX_ROWS, MAX_COLS } from './delimited';
 import { t, tn, currentLang } from '../i18n/i18n';
@@ -793,6 +793,10 @@ export function writeXlsx(sheets: Sheet[], title: string, values?: (s: Sheet, r:
             put(r + a, c + b, `<c r="${colName(c + b)}${r + a + 1}"${sid2 ? ` s="${sid2}"` : ''}${valueType(w)}>${valueXml(w)}</c>`);
             if (s.styles.has(key(r + a, c + b))) spilledStyled.add(key(r + a, c + b));
           }
+        } else if (!raw.startsWith('=@') && overBlocks(raw, s.names)) {
+          /* one answer worked out over a block cell by cell: a dynamic array of one cell, as Excel writes it */
+          dynamic = true;
+          cell = `<c r="${ref}"${sa} cm="1"${valueType(v)}><f t="array" ref="${ref}">${f}</f>${valueXml(v)}</c>`;
         } else cell = `<c r="${ref}"${sa}${valueType(v)}><f>${f}</f>${valueXml(v)}</c>`;
       }
       else if (typeof lv === 'number' && Number.isFinite(lv)) cell = `<c r="${ref}"${sa}><v>${lv}</v></c>`;
