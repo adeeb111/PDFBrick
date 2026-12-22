@@ -44,6 +44,13 @@ describe('Sheets (T51-4) and CSV files (T45-2)', () => {
     expect(literal('a-')).toBe('a-');
     expect(typedHere('1.234,56-', 'fr-FR')).toBe('1234.56-');
   });
+  it('reads 1.000 as a thousand beside numbers with a decimal comma, not as 1', () => {
+    expect(decimalCommas([['Betrag', 'Menge'], ['1.234,56', '12.500'], ['1.000', '-2.500.000'], ['7', '3']])).toEqual([['Betrag', 'Menge'], ['1234.56', '12500'], ['1000', '-2500000'], ['7', '3']]);
+    /* a column with a decimal point of its own keeps it, and so does a file with no decimal comma */
+    expect(decimalCommas([['1,5', '1.250', '0.125'], ['2,5', '3.5', '1.125']])).toEqual([['1.5', '1.250', '0.125'], ['2.5', '3.5', '1.125']]);
+    expect(decimalCommas([['1.000', 'x']])).toEqual([['1.000', 'x']]);
+    expect(decimalCommas([['1,5', '192.168.100.200'], ['2,5', '10.0.0.1']])).toEqual([['1.5', '192.168.100.200'], ['2.5', '10.0.0.1']]);
+  });
   it('reads space-grouped decimal commas and South Asian grouping in ; files', () => {
     expect(decimalCommas([['1 234,56', '1 234 567,89', '1,23,456.78', '12,34,567', 'x']])).toEqual([['1234.56', '1234567.89', '123456.78', '1234567', 'x']]);
   });

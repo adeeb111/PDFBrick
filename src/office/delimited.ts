@@ -76,9 +76,17 @@ export function toDelimited(rows: string[][], sep = ','): string {
 
 /** Numbers written with a decimal comma (1,25, 1.234,56 and 1 234,56), as Excel writes CSV files where the comma is
  *  the decimal mark (those files use ; between fields), made into the form the app reads: 1.25 and 1234.56; and an
- *  amount grouped the South Asian way (1,23,456.78), which no decimal comma can be, as 123456.78. */
+ *  amount grouped the South Asian way (1,23,456.78), which no decimal comma can be, as 123456.78. In a file with a number
+ *  written so, 1.000 is a thousand and not 1, unless its column has a number with a decimal point (1.5, 0.125)
+ *  or an address. */
 export function decimalCommas(rows: string[][]): string[][] {
-  return rows.map(r => r.map(v => (/^\s*-?(\d{1,3}(\.\d{3})+|\d{1,3}([ \u00a0\u202f]\d{3})+|\d+),\d+\s*$/.test(v) ? v.trim().replace(/[. \u00a0\u202f]/g, '').replace(',', '.')
+  const comma = /^\s*-?(\d{1,3}(\.\d{3})+|\d{1,3}([ \u00a0\u202f]\d{3})+|\d+),\d+\s*$/, thousands = /^\s*-?[1-9]\d{0,2}(\.\d{3})+\s*$/;
+  /* (192.168.100.200 is an address) */
+  const address = (v: string) => /^\s*\d{1,3}(\.\d{1,3}){3}\s*$/.test(v) && v.split('.').every(n => Number(n) < 256), grouped = (v: string) => thousands.test(v) && !address(v);
+  const some = rows.some(r => r.some(v => comma.test(v))), points = new Set<number>();
+  if (some) for (const r of rows) r.forEach((v, c) => { if (address(v) || (/^\s*-?\d*\.\d+\s*$/.test(v) && !grouped(v))) points.add(c); });
+  return rows.map(r => r.map((v, c) => (comma.test(v) ? v.trim().replace(/[. \u00a0\u202f]/g, '').replace(',', '.')
+    : some && grouped(v) && !points.has(c) ? v.trim().replace(/\./g, '')
     : /^\s*-?\d{1,2}(,\d{2})+,\d{3}(\.\d+)?\s*$/.test(v) ? v.trim().replace(/,/g, '') : v)));
 }
 
