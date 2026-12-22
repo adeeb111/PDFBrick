@@ -2,27 +2,28 @@
 
 Last rewritten 22 December 2026. The only handover. Rewrite it at the end of your session.
 
-## Start here (22 December, evening)
+## Start here (22 December, night)
 
-- **The build for the PC round is GitHub's run 51146408174** (commit 4bc038c2, artifact `pdfbrick-windows`, unsigned). All tests green there, Rust too, and
-  94 of 94 checks on real Windows (run 51152499196). Those checks are general: they have no steps for the fixes below, which rest on their own tests.
-- **The newest code is on `claude/vigilant-curie-d7597p`** (`dev-1.3` plus the fixes). `dev-1.3` doesn't have them yet.
-- **Five independent testers are done** (Office, PDF tools, security, AI door, website and app). No crash or damaged file. Fixed, each with a
-  test unless said: `tests/security-1-3`, `office-1-3-numbers`, `pdf-1-3-tools`, `cli-1-3-agents`, `agent-tool-list`. Seen in Chromium: Compress
-  on turned photos, deleting pages beside framed links, the reading bar at 1024 px, What's new, the hidden Assistant tab.
+- **The build for the PC round is GitHub's run 51169407254** (`dev-1.3`, commit a4ce86b1, artifact `pdfbrick-windows`, unsigned). Still running when this was written: look whether it is green, and the Windows check on it still has to run.
+- **Six independent hunters went through 1.3** (first day, lost work, calculations, memory, Windows code, untested parts). What they found is fixed;
+  the list is in CHANGELOG under "Fixed after independent testers". Tests: `lost-work-*`, `first-day`, `maths-1-3*`, `memory-hunt-1-3`,
+  `fix13-pdf`, `office-1-3-fixes`, `numbers-1-3-fixes`, `cli-aidoor-fixes`, `web-charset`, `tables-spaced-rows`, `terminal-as-bash` and others.
+- **Changed on purpose, he may notice:** form sums `2^3^2` = 64 and PRODUCT skips empty fields (as Excel); after Save as an Excel file, Ctrl+S goes
+  into that file; Notes opens the notebook last changed; a very big PDF flattened many times offers fewer Undo steps.
 - **Found and left (he chooses):**
-  - AI apps: cancelling a call doesn't stop the job, which keeps one of the two places until it ends. `pdfa` says what fails a strict
-    validator in `messages`, not `warnings`. An output named `x.xlsx` gets PDF bytes. MCP version 2025-03-26 is accepted, its batches aren't.
-  - Sheets: cut and paste leaves the file's own notes and links behind. `+5` in a CSV stays text (phone numbers). Database reads `0,125` in a
-    comma CSV as 125. Dashboard counts a "Total" row as data.
-  - PDF: Edit bookmarks drops colours and bold; an answer in a password field is drawn in clear; Pages per sheet drops attachments without a word;
-    Bengali and Arabic answers lose the field's frame.
-  - Security: JPEG 2000 pictures keep their own details after Secure Export. Attachments saved from the window: Windows' internet mark not checked. French and Bengali mix formal and informal address.
+  - A workbook open in Sheets isn't brought back after a crash (HOW-TO-USE says so). A restored Word or PowerPoint file saves back, without the parts
+    only the original had (it says which first).
+  - Attachments saved from the window don't get Windows' internet mark. A damaged `kept.json` loses the kept copies at the next save.
+  - In a file over the undo memory limit, the very last Undo can jump back to the original. Split by bookmarks loses bookmark colours.
+  - Sheets: cut to another sheet leaves notes and links (it says so). Subtotals in the middle of a table are still counted in Dashboard.
+  - AI apps: an output's ending is checked after the work, not before; `rotate` and `extract-pages` take page 1 when no page is given.
+  - Trim white margins ignores a page's own unit. draw.io: the web address on a shape isn't kept. Terminal: `set -e` and some of sed aren't done.
+  - Words he should choose: French Sheets/Feuilles/Tableur, and two Bengali words for "project". No native speaker has read the new texts.
 
 **To build on his PC** (a local session in `C:\Users\you\PDFBrick-dev`; the cloud can't reach this PC). Look at `git status` first: work of his that isn't
 committed stays as it is. In PowerShell, stopping at the first one that fails:
 
-1. `git fetch origin claude/vigilant-curie-d7597p`, `git checkout claude/vigilant-curie-d7597p`, `git pull --ff-only`
+1. `git fetch origin`, `git checkout dev-1.3`, `git pull --ff-only`
 2. `npm ci`, `npm run typecheck`, `npm run check:comments`, `npm test`, `cargo test --manifest-path src-tauri/Cargo.toml`
 3. `python -m pip install pillow==12.3.0`, then `python src-tauri/windows/make_card.py src-tauri/windows/card 1.3.0` (the setup's pictures)
 4. `npm run bundle:fetch`, then `npx tauri build`. The installer: `src-tauri\target\release\bundle\nsis\*-setup.exe`
@@ -30,9 +31,7 @@ committed stays as it is. In PowerShell, stopping at the first one that fails:
 **Never run `tools/e2e/windows/check.py` on his PC:** it installs, removes and writes into Documents. It is for GitHub's throwaway Windows.
 Start the setup by double-click, not only with `/S`. Then do "Left for his PC" below.
 
-**The build to publish is GitHub's, from the tag, not the one made on his PC** (the statement of which commit made it comes from there). Before the
-release steps, with his yes: `git checkout dev-1.3`, `git pull --ff-only`, `git merge --ff-only origin/claude/vigilant-curie-d7597p`,
-`git push origin dev-1.3`. That push builds on GitHub; run the Windows check on that build and put its number below.
+**The build to publish is GitHub's, from the tag, not the one made on his PC** (the statement of which commit made it comes from there).
 
 ## In one minute
 
@@ -41,7 +40,7 @@ release steps, with his yes: `git checkout dev-1.3`, `git pull --ff-only`, `git 
 - **Seen on real Windows** (GitHub's, the installed program clicked through): `tools/e2e/windows/check.py`. To run it for a build: put the number
   of its "Windows build" run in `tools/e2e/windows/run.txt` and push a branch `check/<name>`; pictures are in the run's artifact `pc-check`.
   It sets WebView2's debugging port in HKLM of that throwaway PC only.
-- **The last full build: run 51146408174** (22 December). 51129873213 is out of date: don't sign or publish it.
+- Older builds (51146408174, 51129873213, 51156308118) are out of date: don't sign or publish them.
 - **Website for AI agents:** `site/agents/` from `content/agents/` and `geo/agent-tools.json`. After changing a tool: `npm run agent-tools`.
 
 ## Left for his PC (what GitHub's Windows cannot do)
@@ -50,6 +49,7 @@ release steps, with his yes: `git checkout dev-1.3`, `git pull --ff-only`, `git 
 2. Connect one real AI app with the snippets of `content/agents/page.md` (fix the page if one is wrong) and read a PDF.
 3. Chart to table on a bar chart saved as PDF by Excel and by PowerPoint: compare with the sheet.
 4. Open one of your own workbooks in Sheets and compare its totals with Excel.
+5. Report a problem (Help) opens the browser. Convert a deck while PowerPoint has another one open: that one stays open.
 
 ## Then the release (his steps)
 
@@ -77,12 +77,13 @@ red until 1.3.0 is published. Still open and small: one page on a real printer, 
   of CELL. Euro columns where every price has three decimals (1.659 €) are read as thousands.
 - Mermaid: in dense diagrams a line can cross a part's title; sequence, class and state diagrams are not read. OCR: a form drawn all in boxes reads 0 words.
 - Workflows refuse a PDF locked against changes, in the window and the command line.
-- "Looks like the PDF" (PowerPoint) of a sideways scan after OCR is jumbled.
-- `redact` over MCP refuses words split over lines. OCR takes 24 to 30 s on a dense turned page.
+- "Looks like the PDF" (PowerPoint) of a sideways scan after OCR is jumbled. `redact` over MCP refuses words split over lines. OCR takes 24 to 30 s on a dense turned page.
 
 ## Traps that cost time before
 
 - `check/windows-1.3` has commits of its own: merge it (`-s ours`) before pushing to it again, or the push is refused and an old result looks new.
 - The test suite on a busy PC runs into time limits. Run those files alone once, don't hunt for a bug.
 - A push with code builds on Windows for 20 to 25 minutes; one with only `.md` files doesn't build.
+- The Windows code can be checked in the cloud: `apt install mingw-w64`, then `cargo check --tests --target x86_64-pc-windows-gnu`. On Linux,
+  `cargo test` fails at times in `two_programs_never_replace_each_others_save`: the lock it tests exists on Windows only.
 - Print and Office results can only be judged in the real programs on Windows.
