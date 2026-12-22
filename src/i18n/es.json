@@ -10755,5 +10755,6 @@
   },
   "{name} was put back to an earlier version": "{name} se restauró a una versión anterior",
   "Overwrite the version put back": "Sobrescribir la versión restaurada",
-  "You put back an earlier version from History while this file was open here. Saving now would replace it with yours.": "Restauraste una versión anterior desde el Historial mientras este archivo estaba abierto aquí. Guardar ahora la reemplazaría por la tuya."
+  "You put back an earlier version from History while this file was open here. Saving now would replace it with yours.": "Restauraste una versión anterior desde el Historial mientras este archivo estaba abierto aquí. Guardar ahora la reemplazaría por la tuya.",
+  "{name}: made a copy without the password.": "{name}: se hizo una copia sin la contraseña."
 }

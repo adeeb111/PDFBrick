@@ -15,10 +15,13 @@ const MAX_BYTES: u64 = 2 * 1024 * 1024 * 1024 - 1;
 const RUNS: &str = ".pdfbrick-run";
 
 /// A folder the engine may work in. `only_here`: not in the folders inside it (a file was typed, not its folder).
-pub(crate) struct Root { pub path: PathBuf, pub only_here: bool }
+/// `within`: the folders it must be in, wherever it leads when it is used (a run for an AI app); none: anywhere.
+pub(crate) struct Root { pub path: PathBuf, pub only_here: bool, pub within: Vec<PathBuf> }
 
 fn roots(app: &AppHandle) -> Vec<Root> {
-    crate::watch::picked(app).into_iter().map(|path| Root { path, only_here: false }).chain(crate::cli::job_folders(app)).collect()
+    let own = crate::cli::job_folders(app);
+    /* (an AI app's run: only the folders it was started with, not those the person picked for watching) */
+    match crate::cli::ai_run(app) { Ok(false) => crate::watch::picked(app).into_iter().map(|path| Root { path, only_here: false, within: vec![] }).chain(own).collect(), Ok(true) => own, Err(_) => vec![] }
 }
 
 /// A path's parts as they are written, without Windows' \\?\ in front. Both slashes part a path there, also after
@@ -52,6 +55,7 @@ pub(crate) fn inside(roots: &[Root], path: &str) -> Result<PathBuf, String> {
 /// The last `n` parts of `p` under the chosen folder, each one looked at.
 fn below(r: &Root, p: &Path, n: usize) -> Result<PathBuf, String> {
     let mut at = r.path.canonicalize().map_err(|e| format!("{} cannot be reached now ({e}).", r.path.display()))?;
+    if !r.within.is_empty() && !r.within.iter().any(|w| at.starts_with(w)) { return Err("That is not in a folder PDFBrick may use here.".into()); }
     if n == 0 { return Ok(at); }
     let all = written(p);
     let names = &all[all.len() - n..];
@@ -170,7 +174,17 @@ fn op(roots: &[Root], op: &str, path: &str, to: Option<&str>) -> Result<serde_js
 
 #[tauri::command]
 pub async fn brick_disk(app: AppHandle, op_name: String, path: String, to: Option<String>) -> Result<serde_json::Value, String> {
-    crate::files::off_thread(move || op(&roots(&app), &op_name, &path, to.as_deref())).await
+    crate::files::off_thread(move || {
+        if crate::cli::ai_run(&app)? && op_name == "rename" { result_name(Path::new(&path), Path::new(to.as_deref().unwrap_or_default()))?; }
+        op(&roots(&app), &op_name, &path, to.as_deref())
+    }).await
+}
+/// A result put in its place by an AI app's run has a name such a run may give (cli.rs for_ai_name): a run folder that was
+/// left in the person's folder by something else cannot name one either.
+fn result_name(from: &Path, to: &Path) -> Result<(), String> {
+    let name = to.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
+    if written(from).iter().any(|x| x == RUNS) && !written(to).iter().any(|x| x == RUNS) && !crate::cli::ai_name_ok(&name) { return Err(format!("an AI app may not write a file called {name}")); }
+    Ok(())
 }
 
 /// A file's bytes, or only its first `head`.
@@ -195,7 +209,14 @@ pub async fn brick_write(app: AppHandle, request: Request<'_>) -> Result<(), Str
     let raw = request.headers().get("x-path").and_then(|v| v.to_str().ok()).ok_or("No path was given.")?;
     let path = crate::files::percent_decode(raw)?;
     let bytes = crate::files::body_bytes(&request)?;
-    crate::files::off_thread(move || write(&roots(&app), &path, &bytes)).await
+    crate::files::off_thread(move || {
+        let ai = crate::cli::ai_run(&app)?;
+        /* (a result is written as a number in the run's folder, then renamed: safe.ts) */
+        let result = ai && Path::new(&path).file_name().is_some_and(|n| n.to_string_lossy().bytes().all(|b| b.is_ascii_digit()));
+        write(&roots(&app), &path, &bytes)?;
+        if result { crate::cli::result_for_ai(&app, Path::new(&path)).inspect_err(|_| { let _ = std::fs::remove_file(&path); })?; }
+        Ok(())
+    }).await
 }
 /// Whole or not at all: a crash never leaves half a file under its name.
 fn write(roots: &[Root], path: &str, bytes: &[u8]) -> Result<(), String> {
@@ -212,6 +233,20 @@ pub(crate) fn fits(len: usize) -> Result<(), String> {
 mod tests {
     use super::*;
     #[test]
+    fn an_ai_apps_run_stays_in_its_folders_and_names() {
+        let base = std::env::temp_dir().join(format!("pdfbrick-bricks-ai-{}", crate::runs::new_name())); for d in ["Docs/In", "Else"] { std::fs::create_dir_all(base.join(d)).unwrap(); }
+        std::fs::write(base.join("Docs/In/a.pdf"), "x").unwrap(); std::fs::write(base.join("Else/b.pdf"), "x").unwrap();
+        let within = vec![base.join("Docs").canonicalize().unwrap()];
+        let at = |d: &str, f: &str| inside(&[Root { path: base.join(d), only_here: false, within: within.clone() }], &base.join(d).join(f).to_string_lossy());
+        assert!(at("Docs/In", "a.pdf").is_ok() && at("Else", "b.pdf").is_err());
+        #[cfg(unix)] { std::fs::remove_dir_all(base.join("Docs/In")).unwrap(); std::os::unix::fs::symlink(base.join("Else"), base.join("Docs/In")).unwrap(); assert!(at("Docs/In", "b.pdf").is_err(), "a folder swapped for a link"); }
+        let run = base.join("Docs/.pdfbrick-run/1/0");
+        assert!(result_name(&run, &base.join("Docs/x.pdf")).is_ok() && result_name(&run, &base.join("Docs/x.bat")).is_err() && result_name(&run, &base.join("Docs/CLAUDE.md")).is_err());
+        /* (an original keeps its own name when it moves) */
+        assert!(result_name(&base.join("Docs/In/Processing/1/x.bat"), &base.join("Docs/In/Review/x.bat")).is_ok());
+        let _ = std::fs::remove_dir_all(base);
+    }
+    #[test]
     fn every_written_result_is_at_most_2_gb() {
         assert!(fits(MAX_BYTES as usize).is_ok());
         assert!(fits(MAX_BYTES as usize + 1).is_err());
@@ -226,7 +261,7 @@ mod tests {
         let _ = std::fs::remove_dir_all(&base);
         std::fs::create_dir_all(base.join("In/Processing")).unwrap();
         let base = base.canonicalize().unwrap();
-        let roots = vec![Root { path: base.join("In"), only_here: false }];
+        let roots = vec![Root { path: base.join("In"), only_here: false, within: vec![] }];
         let s = |p: PathBuf| p.to_string_lossy().to_string();
         assert!(inside(&roots, &s(base.join("In/a.pdf"))).is_ok(), "a new file inside");
         assert!(inside(&roots, &s(base.join("In/Processing/run-1/a.pdf"))).is_ok(), "a file in a folder about to be made");
@@ -256,11 +291,11 @@ mod tests {
         assert_eq!(op(&roots, "files", &s(base.join("In")), None).unwrap(), serde_json::json!(["b.pdf", "new.pdf"]));
         assert_eq!(op(&roots, "exists", &s(base.join("In/none.pdf")), None).unwrap(), false);
         // a file was typed, not its folder: only there, and where the results are put together
-        let one = vec![Root { path: base.join("In"), only_here: true }];
+        let one = vec![Root { path: base.join("In"), only_here: true, within: vec![] }];
         assert!(inside(&one, &s(base.join("In/b.pdf"))).is_ok() && inside(&one, &s(base.join("In/.pdfbrick-run/run-1/0"))).is_ok());
         assert!(inside(&one, &s(base.join("In/Processing/keep.pdf"))).is_err());
         // a chosen folder that is not there now is said to be that, not "outside"
-        let gone = vec![Root { path: base.join("Gone"), only_here: false }];
+        let gone = vec![Root { path: base.join("Gone"), only_here: false, within: vec![] }];
         assert!(inside(&gone, &s(base.join("Gone/a.pdf"))).unwrap_err().contains("cannot be reached"));
         let _ = std::fs::remove_dir_all(&base);
     }
@@ -300,7 +335,7 @@ mod tests {
         let base = base.canonicalize().unwrap();
         std::os::unix::fs::symlink(base.join("In"), base.join("Picked")).unwrap();
         std::fs::write(base.join("In/a.pdf"), b"1").unwrap();
-        let roots = vec![Root { path: base.join("Picked"), only_here: false }];
+        let roots = vec![Root { path: base.join("Picked"), only_here: false, within: vec![] }];
         let s = |p: PathBuf| p.to_string_lossy().to_string();
         /* the folder chosen through a link, asked for by where it leads: the same folder */
         assert_eq!(inside(&roots, &s(base.join("In/a.pdf"))).unwrap(), base.join("In/a.pdf"));
@@ -327,11 +362,11 @@ mod tests {
         assert_eq!(parts(&long), parts(&short));
         assert_eq!(parts(Path::new(r"\\?\UNC\server\share\In")), parts(Path::new(r"\\server\share\In")));
         for root in [&long, &short] {
-            let roots = vec![Root { path: root.join("In"), only_here: false }];
+            let roots = vec![Root { path: root.join("In"), only_here: false, within: vec![] }];
             for p in [short.join(r"In\a.pdf"), long.join(r"In\a.pdf"), short.join(r"IN\A.pdf")] { assert_eq!(read(&roots, &s(&p), None).unwrap(), b"1", "{p:?} in {root:?}"); }
         }
         // a junction inside the folder, to another folder or to one of its own, is never gone through
-        let roots = vec![Root { path: base.join("In"), only_here: false }];
+        let roots = vec![Root { path: base.join("In"), only_here: false, within: vec![] }];
         std::fs::create_dir(base.join(r"In\Real")).unwrap();
         for (link, to) in [(r"In\Done", "Other"), (r"In\Review", r"In\Real")] {
             assert!(std::process::Command::new("cmd").args(["/c", "mklink", "/J"]).arg(base.join(link)).arg(base.join(to)).output().unwrap().status.success());

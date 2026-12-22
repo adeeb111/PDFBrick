@@ -7551,6 +7551,7 @@
   "{name}: damaged, or not really an Office file (its list of parts cannot be read)",
   "{name}: it opens in PDF readers, but PDFBrick cannot edit it.",
   "{name}: larger than {mb}, the limit",
+  "{name}: made a copy without the password.",
   "{name}: no text found (a scan? add Make searchable (OCR) above)",
   "{name}: not everything came in ({notes}).",
   "{name}: not found in the results folder",

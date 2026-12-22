@@ -343,7 +343,7 @@ const canRun = agentTools.filter(t => t.scriptable), forPeople = agentTools.filt
 const fill = (s: string) => s.replace(/\{\{SCRIPTABLE\}\}/g, String(canRun.length)).replace(/\{\{WINDOWS\}\}/g, String(forPeople.length)).replace(/\{\{INTERACTIVE\}\}/g, forPeople.map(t => t.label).join(', '));
 files.set('site/agents/tools.json', `${JSON.stringify({
   name: 'pdfbrick', title: 'PDFBrick', version: F.released_version, about: SITE + 'agents/', guide: SITE + 'agents/guide.md', os: 'Windows 10, Windows 11', price: 'free', license: F.license,
-  mcp: { transport: 'stdio', command: '%LOCALAPPDATA%\\PDFBrick\\pdfbrick.exe', args: ['mcp', '--folder', 'FOLDER'], turnOn: 'Settings > Intelligence > AI apps (MCP)', tools: ['list_tools', 'tool_settings', 'read_text', 'search_files', 'check_pdf', 'fill_form', 'redact', 'run_tool'] },
+  mcp: { transport: 'stdio', command: '%LOCALAPPDATA%\\PDFBrick\\pdfbrick.exe', args: ['mcp', '--folder', 'FOLDER'], turnOn: 'Settings > Intelligence > AI apps (MCP)', tools: ['list_tools', 'tool_settings', 'read_text', 'search_files', 'check_pdf', 'fill_form', 'redact', 'run_tool', 'run_workflow'] },
   commandLine: { run: 'pdfbrick.exe run TOOL FILE.pdf [--setting value] [--with FILE] -o OUT --json', check: 'pdfbrick.exe check FILE.pdf [conditions] --json', exitCodes: { 0: 'done', 1: 'a file could not be done, or a check failed', 2: 'the command was wrong', 3: 'stopped by the time limit' } },
   tools: agentTools,
 }, null, 1)}\n`);
@@ -423,7 +423,7 @@ Publisher-provided reference links. Version: ${F.released_version} (${F.release_
 
 ## For AI agents
 
-The Windows app is a local MCP server (stdio) and a command line with ${canRun.length} tools: OCR, tables to Excel, compress, convert, merge, split, clean and check PDFs. Over MCP it also reads a PDF page by page, finds words in a folder of files, fills in a form and redacts words for good. Answers come as text and as data. No key or account. The person turns it on in Settings > Intelligence.
+The Windows app is a local MCP server (stdio) and a command line with ${canRun.length} tools: OCR, tables to Excel, compress, convert, merge, split, clean and check PDFs. Over MCP it also reads a PDF page by page, finds words in a folder of files, fills in a form, redacts words for good, and runs a saved workflow once the person says yes in PDFBrick's own window. Answers come as text and as data. No key or account. The person turns it on in Settings > Intelligence.
 
 - [How to connect, what it can do, its limits](${SITE}agents/)
 - [Short guide for an agent (Markdown)](${SITE}agents/guide.md)

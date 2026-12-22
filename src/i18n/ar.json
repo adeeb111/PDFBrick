@@ -12693,5 +12693,6 @@
   },
   "{name} was put back to an earlier version": "أُعيد {name} إلى إصدار سابق",
   "Overwrite the version put back": "الكتابة فوق الإصدار المُعاد",
-  "You put back an earlier version from History while this file was open here. Saving now would replace it with yours.": "أعدت إصدارًا سابقًا من السجل بينما كان هذا الملف مفتوحًا هنا. الحفظ الآن يستبدله بإصدارك."
+  "You put back an earlier version from History while this file was open here. Saving now would replace it with yours.": "أعدت إصدارًا سابقًا من السجل بينما كان هذا الملف مفتوحًا هنا. الحفظ الآن يستبدله بإصدارك.",
+  "{name}: made a copy without the password.": "{name}: أُنشئت نسخة بلا كلمة المرور."
 }

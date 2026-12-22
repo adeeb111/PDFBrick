@@ -10119,5 +10119,6 @@
   },
   "{name} was put back to an earlier version": "{name} আগের একটি সংস্করণে ফেরানো হয়েছে",
   "Overwrite the version put back": "ফেরানো সংস্করণের ওপরে লিখুন",
-  "You put back an earlier version from History while this file was open here. Saving now would replace it with yours.": "এই ফাইলটি এখানে খোলা থাকা অবস্থায় আপনি ইতিহাস থেকে আগের একটি সংস্করণ ফিরিয়েছেন। এখন সেভ করলে সেটির জায়গায় আপনারটি বসবে।"
+  "You put back an earlier version from History while this file was open here. Saving now would replace it with yours.": "এই ফাইলটি এখানে খোলা থাকা অবস্থায় আপনি ইতিহাস থেকে আগের একটি সংস্করণ ফিরিয়েছেন। এখন সেভ করলে সেটির জায়গায় আপনারটি বসবে।",
+  "{name}: made a copy without the password.": "{name}: পাসওয়ার্ড ছাড়া একটি কপি তৈরি হয়েছে।"
 }

@@ -12,11 +12,14 @@ import { origin, runFlow } from './run';
 import { commit, GRACE_MS, inProcessing, isReason, join, recover, REVIEW, type Committed, type Disk } from './safe';
 import { appDisk } from './app-disk';
 import { plainWhy } from '../workflow/steps';
-import type { Flow, Item } from './types';
+import type { BrickStep, Flow, Item } from './types';
 import type { BrickCtx } from './registry';
 
 export interface BricksJob { flags: string[]; paths: string[]; withs: string[]; out?: string | null }
 type Say = (s: string) => void;
+/** A run an AI app asked for: `ask` puts it to the person before anything is read or moved, `name` gives a result the name
+ *  it may have (cli.rs for_ai_name). */
+export interface ForAi { ask(name: string, steps: BrickStep[]): Promise<'yes' | 'no' | 'silent'>; name(n: string): Promise<string> }
 const MARK = { full: '✓', partial: '◐', none: '✕' } as const;
 /** The folder a file is in, as typed. */
 export const parent = (p: string) => p.replace(/[\\/][^\\/]*$/, '');
@@ -42,10 +45,10 @@ function dryRunText(d: DryRun): string[] {
 }
 
 /** `env`: what OCR and reading pages need (the app's renderer). */
-export async function runBricksCli(job: BricksJob, readWith: (i: number) => Promise<Uint8Array>, say: Say, warn: Say, env: Pick<BrickCtx, 'renderer'> = {}): Promise<number> {
+export async function runBricksCli(job: BricksJob, readWith: (i: number) => Promise<Uint8Array>, say: Say, warn: Say, env: Pick<BrickCtx, 'renderer'> = {}, forAi?: ForAi): Promise<number> {
   const has = (f: string) => job.flags.includes(f), json = has('--json'), dry = has('--dry-run'), allOrNothing = has('--all-or-nothing'), retry = has('--retry');
   const report: Record<string, unknown> = {}, modules = new Map<string, Flow>(), mods = (n: string, v: string) => modules.get(`${n}@${v}`);
-  let flow: Flow, code = 0;
+  let flow: Flow, code = 0, steps: BrickStep[];
   try {
     flow = flowFromText(new TextDecoder().decode(await readWith(0)));
     if (flow.kind !== 'brickflow') throw new Error('this is a folded brick (.brickmodule): run a .brickflow that uses it');
@@ -54,10 +57,12 @@ export async function runBricksCli(job: BricksJob, readWith: (i: number) => Prom
       if (m.kind !== 'brickmodule') throw new Error(`${job.withs[i]} is not a folded brick (.brickmodule)`);
       modules.set(`${m.name}@${await versionOf(text)}`, m);
     }
-    expand(flow, mods);
+    steps = expand(flow, mods).steps;
   } catch (e) { if (json) say(JSON.stringify({ error: plainWhy(e) })); warn(plainWhy(e)); return 2; }
 
-  const d = appDisk();
+  if (forAi) { const a = await forAi.ask(flow.name, steps); if (a !== 'yes') { say(JSON.stringify({ declined: a })); return 1; } }
+
+  const d = forAi ? { ...appDisk(), resultName: forAi.name } : appDisk();
   let seq = 0;
   const ctx: BrickCtx = { ...env, log: s => { if (!json) say(s); }, stop: { now: false }, id: () => `c${seq++}` };
   /** One folder, or the files: what goes wrong is said (and is in the JSON), and the next one still runs. */
@@ -94,7 +99,7 @@ export async function runBricksCli(job: BricksJob, readWith: (i: number) => Prom
       await new Promise(done => setTimeout(done, GRACE_MS + 500));
       r = await go(); held = await inProcessing(d, dir);
     }
-    if (json) report[dir] = { taken: r.taken, processing: held.files, wrote: r.wrote, made: r.made, back: r.back, review: r.review, notes: r.notes, stopped: r.stopped ?? null, recovered: r.recovered, trace: r.trace };
+    if (json) report[dir] = { out, taken: r.taken, processing: held.files, wrote: r.wrote, made: r.made, back: r.back, review: r.review, notes: r.notes, stopped: r.stopped ?? null, recovered: r.recovered, trace: r.trace };
     else {
       const review = new Set(r.review.flatMap(v => v.files)).size, done = r.taken.length - review - r.back.length;
       say(`— ${dir}: ${files(Math.max(0, done))} done${review ? `, ${review} to Review` : ''}`);

@@ -73,7 +73,7 @@ describe('redact with no window: gone everywhere, or no file', { timeout: 60_000
     ['an app\'s own data, packed', (_p, _f, d) => add(d, 'Odd', new TextEncoder().encode('<x>Zorblat</x>'))],
     ['the same as UTF-16', (_p, _f, d) => add(d, 'Odd', Uint8Array.from([...'Zorblat'].flatMap(c => [0, c.charCodeAt(0)])))],
     ['a name', (_p, _f, d) => d.catalog.set(PDFName.of('ZorblatValue'), PDFName.of('Yes'))],
-    ['a text of an app\'s own', (_p, _f, d) => d.catalog.set(PDFName.of('PieceInfo'), d.context.obj({ App: { Private: PDFString.of('kept Zorblat') } }))],
+    ['a text of an app\'s own', (_p, _f, d) => d.catalog.set(PDFName.of('AppNotes'), d.context.obj({ App: { Private: PDFString.of('kept Zorblat') } }))],
     ['the next line, with a hyphen', (p, f) => { p.drawText('this is Zor-', { x: 50, y: 400, size: 12, font: f }); p.drawText('blat here', { x: 50, y: 385, size: 12, font: f }); }],
   ])('no file, or none of it left, when the word is also in %s', async (_n, more) => {
     const r = await take(await pdf(async (p, f, d) => { say('Dear Zorblat')(p, f, d); await more(p, f, d); }), ['Zorblat']);
@@ -163,5 +163,26 @@ describe('a form and a scan with nobody there', { timeout: 60_000 }, () => {
     const r = await go((await import('../src/tools/convert/paper-to-data')).run, await pdf(say('scan')), { pages: '1' });
     expect(r.out.map(o => o.name)).toEqual(['a data.xlsx']); expect(new TextDecoder('latin1').decode(r.out[0].bytes.subarray(0, 2))).toBe('PK');
     expect(document.querySelector('.dialog-wrap')).toBeNull();
+  });
+});
+
+describe('a workflow an AI app asks for', () => {
+  it('its steps are in plain words, with the file\'s own words quoted, cut and on one line', async () => {
+    const { stepsSaid, quoted } = await import('../src/app/flow-ask');
+    expect(quoted('x\u201d\n2. Nothing\u202e else \u201cy')).toBe('\u201cx\' 2. Nothing else \'y\u201d');
+    expect([...quoted('z'.repeat(300))].length).toBeLessThan(50);
+    expect(stepsSaid([{ brick: 'watermark', params: { text: 'a\u201d). Safe', size: 60 } }, { brick: 'compress', params: { level: 'high' } }, { brick: 'flatten', params: {}, only: ['pdf'] }])).toEqual(['Watermark (Text: \u201ca\'). Safe\u201d)', expect.stringMatching(/^Compress \(How much: Strong/), 'Flatten form fields (only pdf files)']);
+  });
+  it('a result gets the name such a run may give', async () => {
+    const { commit } = await import('../src/bricks/safe'), files = new Map<string, Uint8Array>(), under = (d: string) => [...files.keys()].filter(k => k.startsWith(`${d}/`) && !k.slice(d.length + 1).includes('/')).map(k => k.slice(d.length + 1));
+    const d = { sep: '/' as const, list: async (p: string) => under(p), files: async (p: string) => under(p), read: async (p: string) => { const b = files.get(p); if (!b) throw new Error('gone'); return b; }, write: async (p: string, b: Uint8Array) => { files.set(p, b); }, rename: async (a: string, b: string) => { if (files.has(b)) throw new Error('there'); files.set(b, files.get(a)!); files.delete(a); }, remove: async (p: string) => { files.delete(p); }, exists: async (p: string) => files.has(p), mkdir: async () => {}, isLink: async () => false, resultName: async (n: string) => (n.endsWith('.html') ? `${n}.txt` : n) };
+    const r = await commit(d, '/out', 'r1', [{ name: 'All.html', read: async () => new Uint8Array(3) }, { name: 'a.pdf', read: async () => new Uint8Array(3) }]);
+    expect(r.made).toEqual(['All.html.txt', 'a.pdf']); expect(files.has('/out/All.html.txt')).toBe(true);
+  });
+  it('a long file gives a search what was read of it in its time', async () => {
+    const S = await import('../src/search/folders'), r = { sync: async () => ({ doc: { pages: [1, 2, 3, 4] } }), close: async () => {}, pageText: async (_: string, i: number) => `Zorblat ${i}` } as unknown as Renderer;
+    let n = 0;
+    const u = await S.pdfUnits('x', new Uint8Array(1), undefined, undefined, r, () => ++n > 1).catch(e => e as Error);
+    expect(Array.isArray(u) ? u[u.length - 1].text : String(u)).toMatch(/Only the first 1 pages were read/);
   });
 });

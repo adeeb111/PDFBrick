@@ -8,7 +8,7 @@ const invoke = async <T>(cmd: string, args?: Record<string, unknown> | Uint8Arra
 };
 const op = <T>(opName: string, path: string, to?: string) => invoke<T>('brick_disk', { opName, path, to });
 
-export function appDisk(): Required<Disk> {
+export function appDisk(): Required<Omit<Disk, 'resultName'>> {
   const sep = navigator.userAgent.includes('Windows') ? '\\' : '/';
   return {
     sep,

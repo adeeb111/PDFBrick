@@ -135,7 +135,15 @@ fn expand(a: &str, links: bool) -> Result<Vec<PathBuf>, String> {
     found.sort();
     Ok(found)
 }
-pub struct Cli { job: Job, written: Mutex<Vec<PathBuf>> }
+pub struct Cli { job: Job, written: Mutex<Vec<PathBuf>>, /** a workflow an AI app asked for: whether the person said yes (flow_ask) */ yes: std::sync::atomic::AtomicBool }
+impl Cli {
+    /// A workflow an AI app asked for touches no file until the person has said yes.
+    fn may(&self) -> Result<(), String> {
+        let ask = self.job.for_ai && matches!(self.job.mode, "flow" | "bricks");
+        if ask && !self.yes.load(std::sync::atomic::Ordering::SeqCst) { return Err("The person has not said yes to this workflow.".into()); }
+        Ok(())
+    }
+}
 
 pub enum Parsed { App, Usage(String, i32), Run(Job) }
 
@@ -184,6 +192,7 @@ pub fn parse(args: &[String]) -> Parsed {
             let flow = typed_path(&args[2]);
             if !flow.is_file() { return Parsed::Usage(format!("{} is not a file that is there", flow.display()), 2); }
             let (mut flags, mut inputs, mut withs, mut out, mut timeout) = (vec![], vec![], vec![flow], None, LIMIT_SECONDS * 12);
+            let (mut within, mut for_ai): (Vec<PathBuf>, bool) = (vec![], false);
             let mut i = 3;
             while i < args.len() {
                 let (a, next) = (&args[i], args.get(i + 1));
@@ -192,6 +201,8 @@ pub fn parse(args: &[String]) -> Parsed {
                     "--with" => { let Some(w) = value(next).filter(|w| w.to_lowercase().ends_with(".brickmodule")) else { return Parsed::Usage("--with needs a .brickmodule file".into(), 2) }; withs.push(typed_path(w)); i += 1; }
                     "--timeout" => { let Some(t) = next.and_then(|t| seconds(t)) else { return Parsed::Usage(TIMEOUT_HELP.into(), 2) }; timeout = t; i += 1; }
                     "--dry-run" | "--json" | "--all-or-nothing" | "--retry" => flags.push(a.clone()),
+                    "--for-ai" => for_ai = true,
+                    _ if a.starts_with("--within=") => { let Some(d) = std::fs::canonicalize(&a[9..]).ok().filter(|d| d.is_dir()) else { return Parsed::Usage("--within needs a folder that is there".into(), 2) }; within.push(d); }
                     _ if a.starts_with('-') => return Parsed::Usage(format!("{a}: a flow takes -o, --with, --dry-run, --json, --all-or-nothing, --retry and --timeout"), 2),
                     _ => match expand(a, false) { Ok(found) => inputs.extend(found), Err(e) => return Parsed::Usage(e, 2) },
                 }
@@ -209,7 +220,7 @@ pub fn parse(args: &[String]) -> Parsed {
             if let Some(o) = out.as_deref() { if !o.is_dir() { return Parsed::Usage(format!("-o is a folder that is there ({} is not)", o.display()), 2); } }
             // a path given to the engine is a full one without ".."
             let (inputs, out) = (inputs.iter().map(|p| full(p)).collect(), out.map(|o| full(&o)));
-            Parsed::Run(Job { mode: "bricks", tool: String::new(), flags, inputs, withs, out, new_only: false, timeout, within: vec![], for_ai: false })
+            Parsed::Run(Job { mode: "bricks", tool: String::new(), flags, inputs, withs, out, new_only: false, timeout, within, for_ai })
         }
         "run" | "check" | "read" => {
             /* (check and read only look at files: no -o, no --with, and their settings are known here) */
@@ -430,7 +441,7 @@ pub fn setup(app: &mut tauri::App, job: Job) -> Result<(), Box<dyn std::error::E
     let script = format!("window.__PDFBRICK_CLI__ = {page};");
     mute_children_stderr();
     let limit = job.timeout;
-    app.manage(Cli { job, written: Mutex::new(vec![]) });
+    app.manage(Cli { job, written: Mutex::new(vec![]), yes: false.into() });
     // each run its own browser data: two runs at once would otherwise share (and lock) one folder. A run removes its
     // own at the end (close_and_clear); one that was stopped (the time limit, a crash) leaves it, and the next run
     // clears it: its process has ended, or it is older than the longest run allowed.
@@ -461,9 +472,92 @@ pub(crate) fn job_folders(app: &AppHandle) -> Vec<crate::bricks::Root> {
     let Some(s) = app.try_state::<Cli>() else { return vec![] };
     if s.job.mode != "bricks" { return vec![]; }
     use crate::bricks::Root;
-    let mut v: Vec<Root> = s.job.inputs.iter().map(|p| if p.is_dir() { Root { path: p.clone(), only_here: false } } else { Root { path: p.parent().unwrap_or(p).to_path_buf(), only_here: true } }).collect();
-    v.extend(s.job.out.clone().map(|path| Root { path, only_here: false }));
+    let within = &s.job.within;
+    let mut v: Vec<Root> = s.job.inputs.iter().map(|p| if p.is_dir() { Root { path: p.clone(), only_here: false, within: within.clone() } } else { Root { path: p.parent().unwrap_or(p).to_path_buf(), only_here: true, within: within.clone() } }).collect();
+    v.extend(s.job.out.clone().map(|path| Root { path, only_here: false, within: within.clone() }));
     v
+}
+/// Whether this run works for an AI app, and may work at all yet (Cli::may).
+pub(crate) fn ai_run(app: &AppHandle) -> Result<bool, String> { match app.try_state::<Cli>() { Some(s) => s.may().map(|_| s.job.for_ai), None => Ok(false) } }
+/// The most files such a run writes, and the mark of the internet on what it was given: put on each result (keep_mark).
+pub(crate) fn result_for_ai(app: &AppHandle, to: &Path) -> Result<(), String> {
+    let s = job(app)?;
+    let mut n = s.written.lock().map_err(|_| "Busy.".to_string())?;
+    if n.len() >= MOST_FOR_AI { return Err(format!("more than {MOST_FOR_AI} files: nothing was written")); }
+    n.push(to.to_path_buf());
+    mark_from(&s.job, to);
+    Ok(())
+}
+/// The first file the run was given that carries the mark gives it to the result: one page from the internet among ten of
+/// the person's own is enough. (A folder: the files in it, and those this run has taken into Processing.)
+fn mark_from(j: &Job, to: &Path) {
+    for p in &j.inputs {
+        if !p.is_dir() { if keep_mark(p, to) { return; } continue; }
+        let taken = std::fs::read_dir(p.join("Processing")).into_iter().flatten().flatten().map(|e| e.path());
+        for d in std::iter::once(p.clone()).chain(taken) { for e in std::fs::read_dir(d).into_iter().flatten().flatten() { if keep_mark(&e.path(), to) { return; } } }
+    }
+}
+/// Whether an AI app's run may give a file this name (a result, moved to its place).
+pub(crate) fn ai_name_ok(name: &str) -> bool { for_ai_name(name, false) == name }
+/// The name a result gets: as it is, or for an AI app's run as for_ai_name has it.
+#[tauri::command]
+pub fn cli_name(app: AppHandle, name: String) -> Result<String, String> { let s = job(&app)?; Ok(if s.job.for_ai { for_ai_name(&name, false) } else { name }) }
+/// Part of what a run says, printed at once: when the run is stopped, what was said before that is not lost.
+#[tauri::command]
+pub fn cli_part(app: AppHandle, text: String) -> Result<(), String> { job(&app)?; print(&text, ""); Ok(()) }
+
+/// How long the person has to answer.
+const ANSWER_SECONDS: u64 = 120;
+/// One line of the question: no line break, control or direction character, at most `most` letters, cut in the middle
+/// when both ends say something (a path).
+fn one_line(s: &str, most: usize, middle: bool) -> String {
+    let odd = |c: char| c.is_control() || is_bidi(c) || matches!(c, '\u{ad}' | '\u{200b}'..='\u{200f}' | '\u{2028}'..='\u{202e}' | '\u{2060}'..='\u{2069}' | '\u{feff}');
+    let t = s.chars().map(|c| if odd(c) { ' ' } else { c }).collect::<String>().split_whitespace().collect::<Vec<_>>().join(" ");
+    let l: Vec<char> = t.chars().collect();
+    if l.len() <= most { return t; }
+    let end = if middle { most / 2 } else { 0 };
+    format!("{}…{}", l[..most - end].iter().collect::<String>(), l[l.len() - end..].iter().collect::<String>())
+}
+/// What the person is asked. The name and the steps are the page's words (flow-ask.ts), each on a line of its own here
+/// whatever is in them; the files and where the results go are what this run was started with.
+fn question(j: &Job, name: &str, steps: &[String]) -> String {
+    const SHOWN: usize = 12;
+    let n = |n: usize| if n == 1 { "1 file".to_string() } else { format!("{n} files") };
+    let path = |p: &Path| one_line(&crate::mcp::usual(p), 90, true);
+    let mut l = vec!["An AI app asks to run a workflow on your files.".to_string(), String::new(), format!("Workflow: {}", one_line(name, 70, false)), format!("File: {}", j.withs.first().map(|p| path(p)).unwrap_or_default()), String::new(), "Steps:".into()];
+    l.extend(steps.iter().take(SHOWN).enumerate().map(|(i, s)| format!("  {}. {}", i + 1, one_line(s, 110, false))));
+    if steps.len() > SHOWN { l.push(format!("  and {} more steps", steps.len() - SHOWN)); }
+    l.push(String::new());
+    let (folders, files): (Vec<&PathBuf>, Vec<&PathBuf>) = j.inputs.iter().partition(|p| p.is_dir());
+    for d in &folders {
+        let many = crate::watch::entries(d, false).map(|e| e.len()).unwrap_or(0);
+        l.push(format!("On: every file in {} ({} now). They are moved into its Done folder, or Review when one fails.", path(d), n(many)));
+    }
+    if !files.is_empty() {
+        l.push(format!("On: {}, only read.", n(files.len())));
+        l.extend(files.iter().take(4).map(|p| format!("  {}", path(p))));
+        if files.len() > 4 { l.push(format!("  and {} more", files.len() - 4)); }
+    }
+    let to = match (&j.out, folders.first(), files.first()) { (Some(o), ..) => path(o), (None, Some(d), _) => path(&d.join("Results")), (None, None, Some(f)) => path(f.parent().unwrap_or(f)), _ => String::new() };
+    l.push(format!("Results: new files in {to}. Nothing is written over."));
+    l.push(String::new());
+    l.push("Run it only if you asked for this. No answer in 2 minutes means no.".into());
+    l.join("\n")
+}
+/// Asks the person, in a window of PDFBrick's own, whether a workflow an AI app asked for may run: "yes", "no" or, after
+/// two minutes, "silent". The first button, which Enter presses, says no; so do Escape and closing the window. (Three
+/// buttons: with two, the dialog library reports Escape as the second one.)
+#[tauri::command]
+pub async fn flow_ask(app: AppHandle, name: String, steps: Vec<String>) -> Result<String, String> {
+    use tauri_plugin_dialog::{DialogExt, MessageDialogButtons, MessageDialogKind, MessageDialogResult};
+    const RUN: &str = "Run it";
+    let text = { let s = job(&app)?; if !s.job.for_ai || s.yes.load(std::sync::atomic::Ordering::SeqCst) { return Err("Nothing to ask.".into()); } question(&s.job, &name, &steps) };
+    let (tx, rx) = std::sync::mpsc::channel();
+    app.dialog().message(text).title("PDFBrick").kind(MessageDialogKind::Warning)
+        .buttons(MessageDialogButtons::YesNoCancelCustom("Don't run it".into(), RUN.into(), "Cancel".into()))
+        .show_with_result(move |r| { let _ = tx.send(matches!(r, MessageDialogResult::No) || matches!(r, MessageDialogResult::Custom(x) if x == RUN)); });
+    let answer = tauri::async_runtime::spawn_blocking(move || rx.recv_timeout(std::time::Duration::from_secs(ANSWER_SECONDS))).await.map_err(|e| e.to_string())?;
+    Ok(match answer { Ok(true) => { job(&app)?.yes.store(true, std::sync::atomic::Ordering::SeqCst); "yes" } Ok(false) => "no", Err(_) => "silent" }.into())
 }
 
 fn job(app: &AppHandle) -> Result<tauri::State<'_, Cli>, String> { app.try_state::<Cli>().ok_or_else(|| "Only for pdfbrick run.".to_string()) }
@@ -472,6 +566,7 @@ fn job(app: &AppHandle) -> Result<tauri::State<'_, Cli>, String> { app.try_state
 #[tauri::command]
 pub fn cli_input(app: AppHandle, kind: String, index: usize) -> Result<Response, String> {
     let s = job(&app)?;
+    if kind == "in" { s.may()?; }
     let list = match kind.as_str() { "with" => &s.job.withs, "in" => &s.job.inputs, _ => return Err("No such list of files.".into()) };
     let p = list.get(index).ok_or("No such file on the command line.")?;
     // the size again: the file may have been swapped for a larger one since the command line was read; and, kept to
@@ -485,6 +580,7 @@ pub fn cli_input(app: AppHandle, kind: String, index: usize) -> Result<Response,
 #[tauri::command]
 pub fn cli_output(app: AppHandle, request: Request<'_>) -> Result<String, String> {
     let s = job(&app)?;
+    s.may()?;
     let raw = request.headers().get("x-name").and_then(|v| v.to_str().ok()).ok_or("No file name was given.")?;
     // direction marks would show a false type ("run<RLO>txt.exe" shows as "runexe.txt"), so they are dropped
     let name: String = crate::files::percent_decode(raw)?.chars().filter(|c| !is_bidi(*c)).collect();
@@ -517,7 +613,7 @@ pub fn cli_output(app: AppHandle, request: Request<'_>) -> Result<String, String
     let target = if exact && s.job.new_only { write_only_new(&target, &bytes)?; target }
         else if exact { crate::kept::follow(&target); crate::kept::keep(&target); crate::files::write_atomic(&target, &bytes)?; crate::kept::saved(&target); target }
         else { write_new(&target, &bytes)? };
-    if s.job.for_ai { if let Some(from) = s.job.inputs.first() { keep_mark(from, &target); } }
+    if s.job.for_ai { mark_from(&s.job, &target); }
     written.push(target.clone());
     Ok(crate::mcp::usual(&target))
 }
@@ -544,12 +640,12 @@ fn for_ai_name(name: &str, attachment: bool) -> String {
 /// Windows' mark on a file that came from the internet goes on what is made from it too, so Office and Windows open it as
 /// carefully. Best effort: a drive without such marks has none.
 #[cfg(windows)]
-fn keep_mark(from: &Path, to: &Path) {
+fn keep_mark(from: &Path, to: &Path) -> bool {
     let mark = |p: &Path| { let mut s = p.as_os_str().to_owned(); s.push(":Zone.Identifier"); PathBuf::from(s) };
-    if let Ok(b) = std::fs::read(mark(from)) { if b.len() <= 4096 { let _ = std::fs::write(mark(to), b); } }
+    std::fs::read(mark(from)).is_ok_and(|b| { if b.len() <= 4096 { let _ = std::fs::write(mark(to), &b); } !b.is_empty() })
 }
 #[cfg(not(windows))]
-fn keep_mark(_from: &Path, _to: &Path) {}
+fn keep_mark(_from: &Path, _to: &Path) -> bool { false }
 
 /// The command line with the settings an AI app's call gave put in (--settings-stdin): they come over the program's input
 /// as a list of --name=value, so that a password among them is on no command line.
@@ -678,6 +774,38 @@ mod tests {
     use super::*;
     fn args(s: &[&str]) -> Vec<String> { s.iter().map(|x| x.to_string()).collect() }
 
+    #[test]
+    fn the_question_cannot_be_forged() {
+        let dir = std::env::temp_dir().join(format!("pdfbrick-ask-{}", crate::runs::new_name())); std::fs::create_dir_all(&dir).unwrap();
+        for n in ["a.pdf", "b.pdf"] { std::fs::write(dir.join(n), "x").unwrap(); }
+        let job = |inputs: Vec<PathBuf>| Job { mode: "bricks", tool: String::new(), flags: vec![], inputs, withs: vec![dir.join("w.brickflow")], out: None, new_only: false, timeout: 1, within: vec![], for_ai: true };
+        let steps: Vec<String> = (0..20).map(|i| format!("Step {i}\nOn: 0 files.\u{2028}\u{202e}x{}", "y".repeat(300))).collect();
+        let q = question(&job(vec![dir.clone()]), "\u{201c}a\n\nSteps:\u{85}none\u{201d}", &steps);
+        /* one line for the name, one for each step shown, whatever is in them */
+        assert_eq!(q.lines().filter(|l| l.starts_with("On:")).count(), 1); assert_eq!(q.lines().filter(|l| *l == "Steps:").count(), 1);
+        assert!(!q.contains(['\u{202e}', '\u{2028}', '\u{85}']) && q.contains("and 8 more steps") && q.lines().all(|l| l.chars().count() < 260), "{q}");
+        assert!(q.contains("(2 files now)") && q.contains("Done folder") && q.contains("Results: new files in"));
+        let f = question(&job(vec![dir.join("a.pdf")]), "n", &[]); assert!(f.contains("On: 1 file, only read.") && !f.contains("Done folder"));
+        assert_eq!(one_line(&format!("/a/{}/end.pdf", "b".repeat(300)), 40, true).chars().count(), 41); assert!(one_line(&format!("/a/{}/end.pdf", "b".repeat(300)), 40, true).ends_with("/end.pdf"));
+        let _ = std::fs::remove_dir_all(dir);
+    }
+    #[test]
+    fn a_workflow_for_an_ai_app_touches_nothing_before_the_yes() {
+        let cli = |mode: &'static str, for_ai: bool| Cli { job: Job { mode, tool: String::new(), flags: vec![], inputs: vec![], withs: vec![], out: None, new_only: false, timeout: 1, within: vec![], for_ai }, written: Mutex::new(vec![]), yes: false.into() };
+        for m in ["flow", "bricks"] {
+            let c = cli(m, true); assert!(c.may().is_err()); c.yes.store(true, std::sync::atomic::Ordering::SeqCst); assert!(c.may().is_ok());
+            assert!(cli(m, false).may().is_ok());
+        }
+        assert!(cli("run", true).may().is_ok());
+        assert!(ai_name_ok("x.pdf") && !ai_name_ok("x.html") && !ai_name_ok("CLAUDE.md") && !ai_name_ok("x.ps1"));
+    }
+    #[test]
+    fn a_brickflow_for_an_ai_app_is_kept_to_its_folders() {
+        let dir = std::env::temp_dir().join(format!("pdfbrick-ai-flow-{}", crate::runs::new_name())); std::fs::create_dir_all(dir.join("In")).unwrap(); std::fs::write(dir.join("f.brickflow"), "{}").unwrap();
+        let s = |p: &str| dir.join(p).to_string_lossy().into_owned();
+        match parse(&args(&["pdfbrick", "run", &s("f.brickflow"), &s("In"), &format!("--within={}", dir.display()), "--for-ai", "--json"])) { Parsed::Run(j) => assert!(j.for_ai && j.within == vec![std::fs::canonicalize(&dir).unwrap()] && j.flags == vec!["--json"]), _ => panic!("not a run") }
+        let _ = std::fs::remove_dir_all(dir);
+    }
     /// H4-2: a run kept to folders (--within, as pdfbrick mcp --folder starts it) checks the file it opens, so a folder
     /// swapped for a link to another place after the server's check is not followed.
     #[test]
