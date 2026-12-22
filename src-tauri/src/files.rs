@@ -150,6 +150,33 @@ impl Drop for SaveLock {
     }
 }
 
+/// Windows: held while a file is swapped in, by one PDFBrick program at a time (the window, the command line, the AI door).
+/// ReplaceFile is several steps: two programs in it at once find the file gone for a moment, or put the old one back over
+/// the new one. Where it cannot be had, the looks before and after the swap still stand.
+struct Between(#[cfg(windows)] Option<windows::Win32::Foundation::HANDLE>);
+impl Between {
+    #[cfg(not(windows))]
+    fn take(_p: &Path) -> Self { Between() }
+    #[cfg(windows)]
+    fn take(p: &Path) -> Self {
+        use windows::Win32::Foundation::{CloseHandle, WAIT_ABANDONED, WAIT_OBJECT_0};
+        use windows::Win32::System::Threading::{CreateMutexW, WaitForSingleObject};
+        let name: Vec<u16> = format!("Local\\PDFBrick-save-{:x}", hash_bytes(lock_key(p).to_lowercase().as_bytes())).encode_utf16().chain([0]).collect();
+        let Ok(h) = (unsafe { CreateMutexW(None, false, windows::core::PCWSTR(name.as_ptr())) }) else { return Between(None) };
+        /* (a program that ended while it held this leaves it to the next one: abandoned) */
+        let got = unsafe { WaitForSingleObject(h, 30_000) };
+        if got == WAIT_OBJECT_0 || got == WAIT_ABANDONED { return Between(Some(h)); }
+        let _ = unsafe { CloseHandle(h) };
+        Between(None)
+    }
+}
+#[cfg(windows)]
+impl Drop for Between {
+    fn drop(&mut self) {
+        if let Some(h) = self.0.take() { unsafe { let _ = windows::Win32::System::Threading::ReleaseMutex(h); let _ = windows::Win32::Foundation::CloseHandle(h); } }
+    }
+}
+
 /// Which save is the newer: the page numbers each as it takes the content (x-turn: its session, a dot, the number). The
 /// order they arrive or end in says nothing (a large project, a slow disk, a dialog left open). A page loaded again
 /// numbers from one: a session heard of later is newer than any before it.
@@ -1148,6 +1175,7 @@ fn place(target: &Path, known: Option<&Known>, fill: impl Fn(&mut std::fs::File)
         let aside = temp.with_extension("was.pdfbrick-saving");
         let is_file = std::fs::symlink_metadata(target).is_ok_and(|m| m.is_file());
         let mut replaced = None;
+        let _between = Between::take(target);
         rename_retrying(&temp, target, |a, b| {
             if known.is_some_and(|k| !k.same_stamp(b)) { return Err(std::io::Error::other(CHANGED)); }
             /* (nothing was there: a file another program put there in this moment is not replaced) */
@@ -1259,8 +1287,11 @@ fn swap_in(new: &Path, target: &Path, aside: &Path) -> std::io::Result<Option<Pa
     /* (a Win32 error number is the low half of its HRESULT) */
     let e = std::io::Error::from_raw_os_error(e.code().0 & 0xffff);
     /* stopped half way (ERROR_UNABLE_TO_MOVE_REPLACEMENT_2): the old file is set aside and nothing is in its place */
-    if !target.exists() && aside.exists() { std::fs::rename(aside, target)?; }
+    /* (never over a file another program has put there since) */
+    if !target.exists() && aside.exists() { rename_free(aside, target)?; }
     if held(&e) { return Err(e); }
+    /* gone for a moment: another program is replacing it too. Tried again, and then seen to be changed */
+    if !target.exists() { return Err(std::io::Error::from_raw_os_error(32)); }
     /* a drive that does not do this (some network ones and USB sticks): replaced outright, as before, but only when
        the new file is as protected as the old one already */
     if same_protection(new, target) { std::fs::rename(new, target).map(|()| None) } else { Err(std::io::Error::other(NOT_KEPT)) }
@@ -2165,7 +2196,7 @@ mod save_tests {
     #[test]
     fn two_programs_never_replace_each_others_save() {
         let d = turn_dir("two");
-        for round in 0..6 {
+        for round in 0..30 {
             let f = d.join(format!("plan{round}.brick"));
             if round % 2 == 0 { std::fs::write(&f, b"before").unwrap(); }
             let mut kids: Vec<_> = (0..3).map(|n| std::process::Command::new(std::env::current_exe().unwrap()).args(["--exact", "files::save_tests::another_pdfbrick"])
