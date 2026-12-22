@@ -6,7 +6,7 @@ import { toast } from '../app/dom';
 import { analyse, compact, type Series } from './dashboard-data';
 import type { DPage } from '../draw/model';
 import { emptyPage } from '../draw/model';
-import { t, currentLang } from '../i18n/i18n';
+import { t, tn, currentLang } from '../i18n/i18n';
 
 const W = 842, H = 595, M = 32, INK = '#16181D', SOFT = '#5B6270';
 const uid = (p: string) => `${p}${Date.now().toString(36)}${Math.random().toString(36).slice(2, 7)}`;
@@ -55,7 +55,7 @@ export async function dashboardFromBook(got: { name: string; book: import('./she
   // charts: the amount over time (or by its main category), then a breakdown
   const top = 158, ch = 220, leftW = 470, rightW = W - 2 * M - leftW - 14;
   const by = (n?: string) => t('{amount} by {group}', { amount: d.amount, group: (n ?? t('group')).toLowerCase() });
-  const first: [('bar' | 'line'), Series, string] | null = d.byMonth ? ['line', d.byMonth, t('{amount} by month', { amount: d.amount })] : d.byCat ? ['bar', d.byCat, by(d.catName)] : null;
+  const first: [('bar' | 'line'), Series, string] | null = d.byMonth ? ['line', d.byMonth, d.noDate ? tn(d.noDate, '{amount} by month ({n} row without a date left out)', '{amount} by month ({n} rows without a date left out)', { amount: d.amount }) : t('{amount} by month', { amount: d.amount })] : d.byCat ? ['bar', d.byCat, by(d.catName)] : null;
   const second = d.byMonth ? d.byCat : d.byCat2, secondName = d.byMonth ? d.catName : d.cat2Name;
   const pic = async (type: 'bar' | 'line' | 'pie', s: Series, title: string, x: number, y: number, w: number, h: number) =>
     p.pics.push({ id: uid('DP:'), x, y, w, h, src: await chart(type, s, title, w, h), origin: { file: got.name, where: title, at: Date.now() } });

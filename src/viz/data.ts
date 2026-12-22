@@ -1,7 +1,7 @@
 /* Visualization Studio's reading of data: what each column holds (numbers, dates, words, places), the fields each kind
    of chart asks for, and which kinds fit a table (the ones offered first). Plain functions: no page, no drawing. */
 import { num, isoDate } from '../database/model';
-import type { ChartType } from '../office/chart';
+import type { ChartData, ChartType } from '../office/chart';
 
 /** The kinds drawn here, beside Sheets' own (bar, line, pie…). */
 export type VizKind = 'sankey' | 'network' | 'treemap' | 'timeline' | 'gantt' | 'calendar' | 'heatmap' | MapKind | 'box' | 'errorbar';
@@ -108,10 +108,14 @@ export function rowsOf(grid: string[][], f: Fields, id: string): string[] {
   const c = f[id]; if (typeof c !== 'number' || c < 0) return [];
   return grid.slice(1).map(r => (r[c] ?? '').trim());
 }
-/** The block of cells Sheets' own charts read, made from the chosen columns: labels first, then the series. */
-export function sheetGrid(kind: ChartType, grid: string[][], f: Fields): string[][] {
-  const first = typeof f.label === 'number' ? f.label : typeof f.x === 'number' ? f.x : -1;
-  const series = Array.isArray(f.values) ? f.values : typeof f.value === 'number' && f.value >= 0 ? [f.value] : [];
-  const pick = [...(first >= 0 && kind !== 'histogram' ? [first] : []), ...series];
-  return grid.map(r => pick.map(i => r[i] ?? ''));
+/** What Sheets' own charts draw, from the chosen columns and never a guess: the first row is the names, the label column
+ *  is labels even when it holds years or numbers. */
+export function fieldData(kind: ChartType, grid: string[][], f: Fields): ChartData {
+  const at = (i: unknown) => (typeof i === 'number' && i >= 0 ? [i] : []), series = Array.isArray(f.values) ? f.values : at(f.value);
+  const label = kind === 'histogram' ? [] : at(f.label).length ? at(f.label) : at(f.x), points = kind === 'scatter';
+  const pick = [...(points ? label : []), ...series];
+  let end = grid.length; while (end > 1 && [...label, ...pick].every(i => !(grid[end - 1][i] ?? '').trim())) end--;
+  const rows = grid.slice(1, end), values = pick.map(i => rows.map(r => num(r[i] ?? '')));
+  if (!values.some(v => v.some(x => x !== null))) return { labels: [], series: [] };
+  return { labels: rows.map((r, i) => (label.length && !points ? r[label[0]] ?? '' : String(i + 1))), series: pick.map((i, k) => ({ name: (grid[0]?.[i] ?? '').trim() || String(i + 1), values: values[k] })) };
 }

@@ -12714,5 +12714,13 @@
   "AI apps, when you turn them on": "تطبيقات الذكاء الاصطناعي، عند تشغيلها",
   "An AI app you connect can search a folder you choose, fill in a form and redact. It makes new files only, and PDFBrick asks you before it runs a workflow.": "يمكن لتطبيق ذكاء اصطناعي متصل أن يبحث في مجلد تختاره، وأن يملأ نموذجًا، وأن يحجب النصوص. ينشئ ملفات جديدة فقط، ويسألك PDFBrick قبل أن يشغّل سير عمل.",
   "Long jobs can be stopped": "يمكن إيقاف المهام الطويلة",
-  "Cancel works for Compress, PDF to Word, PDF to images and about 20 more long tools.": "يعمل الإلغاء مع الضغط وتحويل PDF إلى Word وإلى صور ونحو 20 أداة طويلة أخرى."
+  "Cancel works for Compress, PDF to Word, PDF to images and about 20 more long tools.": "يعمل الإلغاء مع الضغط وتحويل PDF إلى Word وإلى صور ونحو 20 أداة طويلة أخرى.",
+  "{amount} by month ({n} row without a date left out)|{amount} by month ({n} rows without a date left out)": {
+    "zero": "{amount} حسب الشهر (استُبعدت {n} صفوف بلا تاريخ)",
+    "one": "{amount} حسب الشهر (استُبعد صف واحد بلا تاريخ)",
+    "two": "{amount} حسب الشهر (استُبعد صفان بلا تاريخ)",
+    "few": "{amount} حسب الشهر (استُبعدت {n} صفوف بلا تاريخ)",
+    "many": "{amount} حسب الشهر (استُبعد {n} صفًا بلا تاريخ)",
+    "other": "{amount} حسب الشهر (استُبعد {n} صف بلا تاريخ)"
+  }
 }

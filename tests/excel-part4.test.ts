@@ -312,7 +312,7 @@ describe('4g pivot tables', () => {
       .toEqual([['Region', 'Sum of Amount'], ['East', 450], ['North', 50], ['West', 290], ['Grand Total', 790]]);
     const g = pivotGrid({ name: 'P', ref: 'A3', rows: ['Region'], cols: ['Rep'], values: [{ field: 'Amount', fn: 'count', name: 'Count' }] }, src, L) as unknown[][];
     expect(g[0]).toEqual(['Region', 'Ann', 'Bob', 'Cy', 'Di', 'Ed', 'Grand Total']);
-    expect(g[1]).toEqual(['East', 2, 0, 1, 0, 0, 3]);
+    expect(g[1]).toEqual(['East', 2, null, 1, null, null, 3]);
     expect(g.at(-1)).toEqual(['Grand Total', 2, 1, 1, 1, 1, 6]);
     expect(pivotGrid({ name: 'P', ref: 'A3', rows: ['Zone'], cols: [], values: [] }, src, L)).toBe('Zone');
   });

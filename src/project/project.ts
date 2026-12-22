@@ -201,9 +201,9 @@ async function readCells(ref: LiveRef, most = MAX_LIVE_CELLS): Promise<string[][
   // filled from another sheet
   const sheet = findSheet(wb, ref);
   if (!sheet) { broken.add(`${wb.name} › ${ref.sheet}`); return null; }
-  const [{ show, cellFmt, chartText }, { bookCalc, shownText }, { isViz }] = await Promise.all([import('../office/formula'), import('../office/book-calc'), import('../viz/data')]);
-  /* a chart made in Sheets is drawn from the numbers, as Sheets draws it; Visualization Studio reads the cells as shown */
-  const text = ref.chart && !ref.chart.fields && !isViz(ref.chart.type) ? chartText : show;
+  const [{ cellFmt, chartText, dataText }, { bookCalc, shownText }, { isViz }] = await Promise.all([import('../office/formula'), import('../office/book-calc'), import('../viz/data')]);
+  /* a chart made in Sheets is drawn from the numbers, as Sheets draws it; Visualization Studio reads them with their $ and % */
+  const text = ref.chart && !ref.chart.fields && !isViz(ref.chart.type) ? chartText : dataText;
   const calc = bookCalc(() => wb.book);
   const has = (r: number, c: number) => sheet.cells.has(key(r, c)) || calc.spilled(sheet.name, r, c);
   /* damaged stored bounds (not whole numbers, too many cells) are a broken link for one cell as for a range */

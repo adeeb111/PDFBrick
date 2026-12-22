@@ -10136,5 +10136,9 @@
   "AI apps, when you turn them on": "এআই অ্যাপ, আপনি চালু করলে",
   "An AI app you connect can search a folder you choose, fill in a form and redact. It makes new files only, and PDFBrick asks you before it runs a workflow.": "সংযুক্ত এআই অ্যাপ আপনার বেছে নেওয়া ফোল্ডারে খুঁজতে, ফর্ম পূরণ করতে ও লেখা ঢেকে দিতে পারে। এটি শুধু নতুন ফাইল বানায়, আর ওয়ার্কফ্লো চালানোর আগে PDFBrick আপনাকে জিজ্ঞেস করে।",
   "Long jobs can be stopped": "লম্বা কাজ থামানো যায়",
-  "Cancel works for Compress, PDF to Word, PDF to images and about 20 more long tools.": "ছোট করা, PDF থেকে Word, PDF থেকে ছবি এবং আরও প্রায় ২০টি লম্বা টুলে বাতিল কাজ করে।"
+  "Cancel works for Compress, PDF to Word, PDF to images and about 20 more long tools.": "ছোট করা, PDF থেকে Word, PDF থেকে ছবি এবং আরও প্রায় ২০টি লম্বা টুলে বাতিল কাজ করে।",
+  "{amount} by month ({n} row without a date left out)|{amount} by month ({n} rows without a date left out)": {
+    "one": "মাস অনুযায়ী {amount} (তারিখ ছাড়া {n}টি সারি বাদ)",
+    "other": "মাস অনুযায়ী {amount} (তারিখ ছাড়া {n}টি সারি বাদ)"
+  }
 }

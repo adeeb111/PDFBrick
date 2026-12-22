@@ -10773,5 +10773,10 @@
   "AI apps, when you turn them on": "Applications d'IA, si vous les activez",
   "An AI app you connect can search a folder you choose, fill in a form and redact. It makes new files only, and PDFBrick asks you before it runs a workflow.": "Une application d'IA connectée peut chercher dans un dossier choisi, remplir un formulaire et caviarder. Elle crée seulement de nouveaux fichiers, et PDFBrick demande votre accord avant qu'elle lance un flux.",
   "Long jobs can be stopped": "Les longues tâches s'arrêtent",
-  "Cancel works for Compress, PDF to Word, PDF to images and about 20 more long tools.": "Annuler fonctionne pour Compresser, PDF en Word, PDF en images et une vingtaine d'autres outils longs."
+  "Cancel works for Compress, PDF to Word, PDF to images and about 20 more long tools.": "Annuler fonctionne pour Compresser, PDF en Word, PDF en images et une vingtaine d'autres outils longs.",
+  "{amount} by month ({n} row without a date left out)|{amount} by month ({n} rows without a date left out)": {
+    "one": "{amount} par mois ({n} ligne sans date laissée de côté)",
+    "many": "{amount} par mois ({n} lignes sans date laissées de côté)",
+    "other": "{amount} par mois ({n} lignes sans date laissées de côté)"
+  }
 }

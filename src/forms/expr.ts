@@ -61,7 +61,8 @@ export function parse(src: string): Node {
   const concat = (): Node => { let a = add(); while (isOp('&')) { eat(); a = { t: 'bin', op: '&', a, b: add() }; } return a; };
   const add = (): Node => { let a = mul(); while (isOp('+') || isOp('-')) { const op = (eat() as { v: string }).v; a = { t: 'bin', op, a, b: mul() }; } return a; };
   const mul = (): Node => { let a = pow(); while (isOp('*') || isOp('/')) { const op = (eat() as { v: string }).v; a = { t: 'bin', op, a, b: pow() }; } return a; };
-  const pow = (): Node => { const a = unary(); if (isOp('^')) { eat(); return { t: 'bin', op: '^', a, b: pow() }; } return a; };
+  /* (left to right, as in spreadsheets: 2^3^2 is 64) */
+  const pow = (): Node => { let a = unary(); while (isOp('^')) { eat(); a = { t: 'bin', op: '^', a, b: unary() }; } return a; };
   const unary = (): Node => { if (isOp('-') || isOp('+')) { const op = (eat() as { v: string }).v as '-' | '+'; return { t: 'un', op, a: unary() }; } return postfix(); };
   const postfix = (): Node => { const a = atom(); if (isOp('%')) { eat(); return { t: 'bin', op: '/', a, b: { t: 'num', v: 100 } }; } return a; };
   const atom = (): Node => {
@@ -153,6 +154,8 @@ export const truthy = (v: string | number) => {
 /** A division by zero is an error for that field (shown as such), not a quiet 0 that looks like a real answer. */
 const divZero = (): never => { throw new FormulaError(t('Divides by zero.')); };
 
+/** To 15 digits, as Excel compares: 0.1 + 0.2 is 0.3. */
+const tidy = (x: number) => (Number.isFinite(x) ? Number(x.toPrecision(15)) : x);
 export function evaluate(n: Node, get: (name: string) => string): number | string {
   const num = (x: Node) => toNum(evaluate(x, get));
   switch (n.t) {
@@ -168,7 +171,7 @@ export function evaluate(n: Node, get: (name: string) => string): number | strin
         // ignoring case
         const isNum = (x: string | number) => parseNum(x) !== null, empty = (x: string | number) => String(x).trim() === '';
         const numeric = [a, b].every(x => isNum(x) || empty(x)) && [a, b].some(isNum);
-        const [x, y] = numeric ? [toNum(a), toNum(b)] : [String(a).trim().toLowerCase(), String(b).trim().toLowerCase()];
+        const [x, y] = numeric ? [tidy(toNum(a)), tidy(toNum(b))] : [String(a).trim().toLowerCase(), String(b).trim().toLowerCase()];
         const r = n.op === '=' ? x === y : n.op === '<>' ? x !== y : n.op === '<' ? x < y : n.op === '>' ? x > y : n.op === '<=' ? x <= y : x >= y;
         return r ? 1 : 0;
       }
@@ -182,7 +185,7 @@ export function evaluate(n: Node, get: (name: string) => string): number | strin
       const nums = () => n.args.map(a => parseNum(evaluate(a, get))).filter((x): x is number => x !== null);
       switch (n.fn) {
         case 'SUM': return vs().reduce((s, x) => s + x, 0);
-        case 'PRODUCT': return vs().reduce((s, x) => s * x, 1);
+        case 'PRODUCT': { const v = nums(); return v.length ? v.reduce((s, x) => s * x, 1) : 0; }
         case 'AVG': case 'AVERAGE': { const v = nums(); return v.length ? v.reduce((s, x) => s + x, 0) / v.length : 0; }
         /* of nothing (no values given) the answer is 0, not Infinity */
         case 'MIN': { const v = nums(); return v.length ? Math.min(...v) : 0; }

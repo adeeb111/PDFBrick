@@ -2836,6 +2836,8 @@ export function show(v: Val, fmt: NumFmt = 'general', cur?: string): string {
     // a day number before 1900 or after the year 9999 is no date: it shows #####, as in Excel, rather than breaking;
     // a date with a time of day shows the time too
     if (fmt === 'date') {
+      /* (to the whole second first: 24 steps of 1/24 come to a hair under midnight, which is the next day's 00:00) */
+      v = Math.round(v * 86400) / 86400;
       if (!(v >= 0 && v < 2_958_466)) return '#####';
       const day = Math.floor(v), time = Math.round((v - day) * 86400) ? ` ${clock(v).replace(/^(\d):/, '0$1:')}` : '';
       // Excel's day 60 is 29 February 1900, which the calendar never had
@@ -3181,6 +3183,14 @@ export const fromFileFormula = (f: string) => f
 
 /** A cell as a chart takes it: the number itself, however the cell shows it; dates and words as shown. */
 export const chartText = (v: Val, f?: NumFmt) => (typeof v === 'number' && f !== 'date' && f !== 'time' ? String(v) : show(v, f));
+/** A cell as a table of data takes it (Database, Visualization Studio): its $ or % kept, all its decimals ($0.125, not
+ *  $0.13), and written one way in every language, so it reads back as the number it is. 15 digits at most, as in Excel. */
+export function dataText(v: Val, f?: NumFmt): string {
+  if (typeof v !== 'number' || (f !== 'number' && f !== 'currency' && f !== 'percent')) return show(v, f);
+  const n = Number((f === 'percent' ? v * 100 : v).toPrecision(15)), whole = String(Math.trunc(Math.abs(n))).length;
+  const s = Math.abs(n).toLocaleString('en-US', { minimumFractionDigits: f === 'percent' ? 0 : 2, maximumFractionDigits: Math.max(2, Math.min(15, 15 - whole)) });
+  return `${n < 0 ? '-' : ''}${f === 'currency' ? '$' : ''}${s}${f === 'percent' ? '%' : ''}`;
+}
 /* currency codes a value may carry before or after it ("CAD 5", "1 200 EUR"): add any that is missing here */
 const CURRENCY_CODES = ['USD', 'CAD', 'AUD', 'NZD', 'EUR', 'GBP', 'CHF', 'JPY', 'CNY', 'RMB', 'HKD', 'SGD', 'INR', 'BDT', 'PKR', 'LKR', 'NPR', 'SEK', 'NOK', 'DKK', 'PLN', 'CZK', 'HUF', 'RON', 'TRY', 'RUB', 'UAH', 'ZAR', 'NGN', 'KES', 'EGP', 'MAD', 'AED', 'SAR', 'QAR', 'ILS', 'KRW', 'TWD', 'THB', 'MYR', 'IDR', 'PHP', 'VND', 'MXN', 'BRL', 'ARS', 'CLP', 'COP', 'PEN'];
 const CUR_HEAD = new RegExp(`^(?:(?:${CURRENCY_CODES.join('|')})\\s*|[A-Z]{0,2}\\p{Sc}\\s*)`, 'u');

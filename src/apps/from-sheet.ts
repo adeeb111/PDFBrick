@@ -42,7 +42,24 @@ export function appFromCells(s: SheetCells, newId: () => string): { app: App; un
   const translate = (f: string): string => {
     /* what is on another sheet is not here: it is said, and the formula shows a mistake instead of another cell's number */
     const body = f.replace(/^=/, '').replace(/("[^"]*")|(?:'(?:[^']|'')*'|[\p{L}\p{N}_.]+)!\$?[A-Z]{1,3}\$?\d*(?::\$?[A-Z]{1,3}\$?\d*)?/gu, (m, str) => { if (str) return str; said(m); return 'not_in_this_app'; });
-    const out = body.replace(/("[^"]*")|\$?([A-Z]{1,3})\$?(\d{1,7})(?::\$?([A-Z]{1,3})\$?(\d{1,7}))?(?![\w(])/g, (_m, str, a, b, c, d) => {
+    /* (a range becomes a list of its cells, so what goes through ranges side by side is written out cell by cell; cells
+       that are empty or words count as 0 there, as in a sheet) */
+    const paired = body.replace(/("[^"]*")|\bSUMPRODUCT\(\s*([^()"]*?)\s*\)/gi, (m, str, args) => {
+      if (str) return str;
+      const boxes = String(args).split(',').map(x => /^\s*\$?([A-Z]{1,3})\$?(\d{1,7})(?::\$?([A-Z]{1,3})\$?(\d{1,7}))?\s*$/i.exec(x)).map(x => x && { r: Math.min(Number(x[2]), Number(x[4] ?? x[2])) - 1, c: Math.min(colNum(x[1]), colNum(x[3] ?? x[1])), h: Math.abs(Number(x[2]) - Number(x[4] ?? x[2])) + 1, w: Math.abs(colNum(x[1]) - colNum(x[3] ?? x[1])) + 1 });
+      const b0 = boxes[0];
+      if (!b0 || !boxes.every(b => b && b.h === b0.h && b.w === b0.w) || b0.h * b0.w * boxes.length > 5000) return m;
+      const terms: string[] = [];
+      for (let i = 0; i < b0.h; i++) for (let j = 0; j < b0.w; j++) {
+        const raws = boxes.map(b => s.raw(b!.r + i, b!.c + j).trim());
+        if (raws.every(v => v.startsWith('=') || isNum(v))) terms.push(boxes.map(b => nameAt(b!.r + i, b!.c + j)).join('*'));
+      }
+      return terms.length ? `SUM(${terms.join(', ')})` : '0';
+    });
+    /* (a sum worked cell by cell over whole ranges in another way, (A1:A3>1)*B1:B3, is not one the app has: said, never a wrong number) */
+    const bare = paired.replace(/"[^"]*"/g, '""'), R = String.raw`\$?[A-Z]{1,3}\$?\d{1,7}:\$?[A-Z]{1,3}\$?\d{1,7}`;
+    if (new RegExp(`SUMPRODUCT\\(.*${R}|[-+*/^&=<>]\\s*${R}|${R}\\s*[-+*/^&=<>%]`, 'i').test(bare)) { said(f); return '=not_in_this_app'; }
+    const out = paired.replace(/("[^"]*")|\$?([A-Z]{1,3})\$?(\d{1,7})(?::\$?([A-Z]{1,3})\$?(\d{1,7}))?(?![\w(])/g, (_m, str, a, b, c, d) => {
       if (str) return str;
       const ra = Number(b) - 1, ca = colNum(a);
       if (!c) return nameAt(ra, ca);

@@ -7336,6 +7336,7 @@
   "{added}, {known}.",
   "{address} is outside this website, so it was not opened.",
   "{amount} by month",
+  "{amount} by month ({n} row without a date left out)|{amount} by month ({n} rows without a date left out)",
   "{amount} by {group}",
   "{at} of {n}",
   "{at} of {n} hit|{at} of {n} hits",
