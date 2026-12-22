@@ -86,9 +86,12 @@ export class Stamper {
     return this.unicodeFont;
   }
 
-  async invisible(page: PDFPage, words: { s: string; x: number; y: number; w: number; h: number }[]) {
+  async invisible(page: PDFPage, words: { s: string; x: number; y: number; w: number; h: number; /** quarter turns clockwise that set the word upright: it is written along the way it reads */ turn?: number }[]) {
     const ops: PDFOperator[] = [pushGraphicsState(), concatTransformationMatrix(...displayMatrix(page)), beginText(), setTextRenderingMode(TextRenderingMode.Invisible)];
     for (const wd of words) {
+      const { x, y, w, h, turn = 0 } = wd, long = turn % 2 ? h : w, high = turn % 2 ? w : h;
+      const place = turn === 1 ? setTextMatrix(0, -1, -1, 0, x + w * 0.8, y + h) : turn === 2 ? setTextMatrix(-1, 0, 0, 1, x + w, y + h * 0.2)
+        : turn === 3 ? setTextMatrix(0, 1, 1, 0, x + w * 0.2, y) : setTextMatrix(1, 0, 0, -1, x, y + h * 0.8);
       const face = await faceFor(wd.s, 'Noto Sans', false, false);
       const cps = [...wd.s].map(c => c.codePointAt(0)!).filter(c => c > 32);
       // shaped glyphs map back to text one glyph at a time, which cannot say what Arabic joined forms and dots, Indic
@@ -98,18 +101,18 @@ export class Stamper {
       if (!face || !shaped || !cps.every(c => face.fk.hasGlyphForCodePoint(c))) {
         // the shapeless Unicode font carries the words, one code per UTF-16 unit; a right-to-left word is written in
         // the order it is seen (last letter first), as every PDF stores such text, so readers turn it back the right way
-        const name = page.node.newFontDictionary('OrkU', this.plainFont()), size = Math.max(2, wd.h * 0.85);
+        const name = page.node.newFontDictionary('OrkU', this.plainFont()), size = Math.max(2, high * 0.85);
         const chars = /[\p{Script=Arabic}\p{Script=Hebrew}\p{Script=Syriac}\p{Script=Thaana}]/u.test(wd.s) ? [...wd.s].reverse() : [...wd.s];
         const units = chars.flatMap(ch => { const c = ch.charCodeAt(0); return ch.length > 1 ? [c, ch.charCodeAt(1)] : [c]; });
         const natural = units.length * size;
-        ops.push(setFontAndSize(name, size), setHorizontalScaling(natural > 0 ? (wd.w / natural) * 100 : 100), setTextMatrix(1, 0, 0, -1, wd.x, wd.y + wd.h * 0.8), showText(PDFHexString.of(units.map(u => u.toString(16).padStart(4, '0')).join(''))));
+        ops.push(setFontAndSize(name, size), setHorizontalScaling(natural > 0 ? (long / natural) * 100 : 100), place, showText(PDFHexString.of(units.map(u => u.toString(16).padStart(4, '0')).join(''))));
         continue;
       }
       let ef = this.fonts.get(face.key);
       if (!ef) { ef = await EmbeddedFont.create(this.doc, face.bytes, false, false); this.fonts.set(face.key, ef); }
       const name = page.node.newFontDictionary('OrkO', ef.ref);
-      const size = Math.max(2, wd.h * 0.85), sh = ef.shape(wd.s), natural = (sh.width * size) / ef.upem;
-      ops.push(setFontAndSize(name, size), setHorizontalScaling(natural > 0 ? (wd.w / natural) * 100 : 100), setTextMatrix(1, 0, 0, -1, wd.x, wd.y + wd.h * 0.8), showText(gidHex(sh.gids)));
+      const size = Math.max(2, high * 0.85), sh = ef.shape(wd.s), natural = (sh.width * size) / ef.upem;
+      ops.push(setFontAndSize(name, size), setHorizontalScaling(natural > 0 ? (long / natural) * 100 : 100), place, showText(gidHex(sh.gids)));
     }
     ops.push(endText(), popGraphicsState());
     page.pushOperators(...ops);

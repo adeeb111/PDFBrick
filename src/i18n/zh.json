@@ -9437,5 +9437,6 @@
   "What Your files learned is cleared.": "“你的文件”学到的内容已清除。",
   "Updated 21 December 2026.": "更新于 2026 年 12 月 21 日。",
   "The line has many points: one value is read above each name under it.": "该线有很多点：在下方每个名称的位置各读取一个值。",
-  "{name} is in an older Office format (.doc, .xls or .ppt), which AI apps may not have opened. Open it in PDFBrick yourself, or save it as .docx, .xlsx or .pptx first.": "{name} 是旧版 Office 格式（.doc、.xls 或 .ppt），AI 应用不能要求打开它。请自己在 PDFBrick 中打开，或先另存为 .docx、.xlsx 或 .pptx。"
+  "{name} is in an older Office format (.doc, .xls or .ppt), which AI apps may not have opened. Open it in PDFBrick yourself, or save it as .docx, .xlsx or .pptx first.": "{name} 是旧版 Office 格式（.doc、.xls 或 .ppt），AI 应用不能要求打开它。请自己在 PDFBrick 中打开，或先另存为 .docx、.xlsx 或 .pptx。",
+  "Page {pages} could not be read well: a sharper scan or another language may help.|Pages {pages} could not be read well: a sharper scan or another language may help.": {"other": "第 {pages} 页未能很好地识别：更清晰的扫描件或换一种语言可能有帮助。"}
 }

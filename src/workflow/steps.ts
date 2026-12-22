@@ -9,7 +9,7 @@ import { secureClean, CLEAN_DEFAULTS } from '../secure/clean';
 import { makePdfa } from '../tools/convert/pdfa';
 import { applyWatermark } from '../tools/edit/watermark';
 import { applyPageNumbers, positions } from '../tools/edit/page-numbers';
-import { recognise, addTextLayer } from '../tools/optimize/ocr';
+import { recognise, poorly, addTextLayer } from '../tools/optimize/ocr';
 import { PdfPermissionFlag as P } from '@embedpdf/models';
 import { t, currentLang } from '../i18n/i18n';
 
@@ -64,10 +64,17 @@ export const said = (name: string, why: string) => (why === t('needs a password 
  *  "Q3 - Q4 report", so a watched folder does not refuse every result. */
 export const mergeName = (p: Params) => String(p.name || 'Combined').replace(/[\x00-\x1f\x7f-\x9f\u200e\u200f\u202a-\u202e\u2066-\u2069]+/g, '').replace(/\s*[\\/:*?"<>|]+\s*/g, ' - ').replace(/^[\s.-]+/, '').replace(/[\s.]+$/, '').trim().slice(0, 120) || 'Combined';
 
+/** Make searchable: the pages read (a scan on its side too), and those that read badly said in the log. */
+async function searchable(b: Uint8Array, p: Params, c: StepCtx): Promise<Uint8Array> {
+  const found = await recognise(c.renderer, b, langOf(p), null, true, (_i, k, n) => { c.check?.(); c.log(t('{name}: reading page {page} of {count}', { name: c.name, page: k + 1, count: n })); }, 30, undefined, true), badly = poorly(found);
+  if (badly) c.log(t('{name}: {why}', { name: c.name, why: badly }));
+  return addTextLayer(b, found);
+}
+
 export const STEPS: StepDef[] = [
   { id: 'ocr', label: 'Make searchable (OCR)', defaults: { lang: 'eng' }, summary: p => t('Read text ({lang})', { lang: langName(langOf(p)) }),
     fields: p => langFields([p.lang, p.lang2].filter(Boolean).join('+') || 'eng'),
-    run: async (b, p, c) => addTextLayer(b, await recognise(c.renderer, b, langOf(p), null, true, (_i, k, n) => { c.check?.(); c.log(t('{name}: reading page {page} of {count}', { name: c.name, page: k + 1, count: n })); })) },
+    run: (b, p, c) => searchable(b, p, c) },
   { id: 'rotate', label: 'Rotate pages', defaults: { by: 90, which: 'all' }, summary: p => (p.which === 'landscape' ? t('Turn landscape pages {deg}°', { deg: String(p.by) }) : p.which === 'portrait' ? t('Turn portrait pages {deg}°', { deg: String(p.by) }) : t('Turn all pages {deg}°', { deg: String(p.by) })),
     fields: p => [{ k: 'select', id: 'by', label: 'Turn by', value: String(p.by), options: turns() }, { k: 'select', id: 'which', label: 'Pages', value: String(p.which), options: [['all', 'All pages'], ['landscape', 'Only landscape pages'], ['portrait', 'Only portrait pages']] }],
     run: async (b, p) => { const d = await PDFDocument.load(b, { updateMetadata: false }); for (const pg of d.getPages()) { const { width, height } = pg.getCropBox(), land = (pg.getRotation().angle % 180 ? height > width : width > height); if (p.which === 'all' || (p.which === 'landscape') === land) pg.setRotation(degrees((pg.getRotation().angle + Number(p.by)) % 360)); } return d.save(); } },
