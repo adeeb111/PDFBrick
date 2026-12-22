@@ -6,7 +6,7 @@ import { controller, renderer, state, refresh } from '../app/state';
 import { esc, toast } from '../app/dom';
 import { redact, type Marks, type Box } from '../secure/redact';
 import { PATTERNS, placesOf, stillOn } from '../secure/mark-words';
-import { maybeUnread } from '../secure/unread-pages';
+import { maybeUnread, unreadSaid } from '../secure/unread-pages';
 import type { Store } from '../secure/redact-forget';
 import { drawings } from '../draw/store';
 import { isEmpty } from '../draw/model';
@@ -96,7 +96,7 @@ export async function openRedact() {
       const more = [
         f.missed.length ? tn(f.missed.length, 'On page {pages} the words also appear split over two lines or with joined letters, which could not be marked: mark those by hand.', 'On pages {pages} the words also appear split over two lines or with joined letters, which could not be marked: mark those by hand.', { pages: some(f.missed) }) : '',
         f.unmarked.length ? tn(f.unmarked.length, '{n} match could not be marked on the page: mark it by hand in the Redact window.', '{n} matches could not be marked on the pages: mark them by hand in the Redact window.') : '',
-        unread.length ? UNREAD(unread) : '',
+        unread.length ? unreadSaid(unread) : '',
         f.cleaned.length ? t('They are also in {places}: Redact takes them out of there too.', { places: f.cleaned.join(', ') }) : '',
         f.elsewhere.length ? t('They are also in {places}, which Redact does not change: edit them there. Secure Export can remove comments and document properties.', { places: f.elsewhere.join(', ') }) : '',
       ].filter(Boolean).join(' ');
@@ -144,7 +144,6 @@ export async function openRedact() {
 }
 
 const some = (l: number[]) => `${l.slice(0, 8).join(', ')}${l.length > 8 ? '…' : ''}`;
-const UNREAD = (l: number[]) => tn(l.length, 'Page {pages} shows something that could not be read as text (a scan, say): look for the words there yourself.', 'Pages {pages} show something that could not be read as text (scans, say): look for the words there yourself.', { pages: some(l) });
 const IN_ATTACHED = () => t('An attached file still has the words, so the file was not changed. Make a copy without attached files with Secure Export, then redact that copy.');
 /** The check's row for the app's own stores that still have the words (none when all were cleared). */
 export const notClearedRow = (left: Store[]): string[][] => (left.length ? [[t('PDFBrick on this PC'), left.map(s => (s === 'index' ? t('Folder search index') : s === 'copy' ? t('Crash copies') : t('Ask notes'))).join(', '), t('NOT CLEARED: the words may still be found there')]] : []);
