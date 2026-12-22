@@ -4,6 +4,7 @@
 import * as F from '@formulajs/formulajs';
 import { locale } from '../i18n/i18n';
 import { formulaIn } from './fn-names';
+import * as Bonds from './fn-bonds';
 
 export type Val = number | string | boolean | null | Err;
 export class Err { constructor(public code: string) {} toString() { return this.code; } }
@@ -115,8 +116,11 @@ function lex(s: string): Tok[] {
 }
 
 type RangeNode = { k: 'range'; a: { r: number; c: number }; b: { r: number; c: number }; sheet?: string; sheet2?: string; whole?: 'col' | 'row' };
-type Node = { k: 'lit'; v: Val } | { k: 'arr'; v: Val[][] } | { k: 'ref'; r: number; c: number; sheet?: string } | RangeNode | { k: 'isect'; a: Node; b: Node } | { k: 'nm'; name: string } | { k: 'fn'; name: string; args: Node[] } | { k: 'bin'; op: string; a: Node; b: Node; pct?: boolean } | { k: 'un'; op: string; a: Node } | { k: 'call'; f: Node; args: Node[] } | { k: 'span'; a: Node; b: Node };
+type Node = { k: 'lit'; v: Val } | { k: 'arr'; v: Val[][] } | { k: 'ref'; r: number; c: number; sheet?: string } | RangeNode | { k: 'isect'; a: Node; b: Node } | { k: 'union'; of: Node[] } | { k: 'nm'; name: string } | { k: 'fn'; name: string; args: Node[] } | { k: 'bin'; op: string; a: Node; b: Node; pct?: boolean } | { k: 'un'; op: string; a: Node } | { k: 'call'; f: Node; args: Node[] } | { k: 'span'; a: Node; b: Node };
 
+/** The functions that take a list of references as long as one likes. */
+const MANY = new Set(['SUM', 'AVERAGE', 'COUNT', 'COUNTA', 'MAX', 'MIN', 'PRODUCT', 'SUMSQ', 'STDEV', 'STDEV.S', 'STDEV.P', 'STDEVP', 'STDEVA', 'STDEVPA', 'VAR', 'VAR.S', 'VAR.P', 'VARP', 'VARA', 'VARPA', 'MAXA', 'MINA', 'AVERAGEA', 'MEDIAN', 'MODE', 'MODE.SNGL', 'MODE.MULT', 'GEOMEAN', 'HARMEAN', 'AVEDEV', 'DEVSQ', 'KURT', 'SKEW', 'SKEW.P', 'GCD', 'LCM', 'AND', 'OR', 'XOR']);
+const isPlace = (n: Node): boolean => ['ref', 'range', 'nm', 'span', 'isect', 'union'].includes(n.k) || (n.k === 'fn' && ['OFFSET', 'INDIRECT', 'INDEX', 'ANCHORARRAY'].includes(n.name));
 export function parse(src: string): Node {
   const t = lex(src); let i = 0;
   const peek = () => t[i], next = () => t[i++];
@@ -206,9 +210,16 @@ export function parse(src: string): Node {
       // a name with no brackets after it is one of the workbook's defined names, worked out when the formula runs
       if (!isOp('(')) return { k: 'nm', name: tk.v };
       next();
-      return { k: 'fn', name: tk.v, args: argList() };
+      const args = argList();
+      /* (functions that take any number of references take a union as so many of them) */
+      return { k: 'fn', name: tk.v, args: args.some(a => a.k === 'union') && MANY.has(tk.v) ? args.flatMap(a => (a.k === 'union' ? a.of : [a])) : args };
     }
-    if (tk.t === 'op' && tk.v === '(') { const e = expr(); if (!isOp(')')) throw ERR.val; next(); return isOp('(') ? { k: 'call', f: e, args: (next(), argList()) } : e; }
+    if (tk.t === 'op' && tk.v === '(') {
+      let e = expr();
+      /* (A1:A3,C1:C3): several references as one, Excel's union */
+      if (isOp(',')) { const of = [e]; while (isOp(',')) { next(); of.push(expr()); } if (!of.every(isPlace)) throw ERR.val; e = { k: 'union', of: of.flatMap(x => (x.k === 'union' ? x.of : [x])) }; }
+      if (!isOp(')')) throw ERR.val; next(); return isOp('(') ? { k: 'call', f: e, args: (next(), argList()) } : e;
+    }
     throw ERR.val;
   };
   const n = expr();
@@ -225,7 +236,7 @@ const num = (v: Val): number | Err => {
   if (typeof v === 'boolean') return v ? 1 : 0;
   if (typeof v === 'number') return v;
   const n = v.trim() === '' ? null : literal(v);
-  return typeof n === 'number' ? n : ERR.val;
+  return typeof n === 'number' ? n : (typeof n === 'string' ? wordDate(v) : null) ?? ERR.val;
 };
 /** A number as text, as Excel turns one into text: at most 15 significant digits (0.1+0.2 is "0.3"). */
 export const numText = (n: number): string => {
@@ -309,6 +320,37 @@ export function literal(raw: string): Val {
   return raw;
 }
 
+const WORD_DATE = new RegExp(String.raw`^(?:(\p{L}+)\.?,?\s+)?(?:(\d{1,2})(?:\s*[-/]\s*|\s+(?:de\s+)?|\.\s*)([\p{L}\p{M}]+)\.?|([\p{L}\p{M}]+)\.?(?:\s*[-/]\s*|\s+)(\d{1,4})(?!\d))(?:(?:\s*[-/]\s*|\s*,\s*|\s+(?:de[l]?\s+)?)(\d{4}|\d{2}))?(?:,?\s+${TIME})?$`, 'iu');
+const DASH_DATE = new RegExp(String.raw`^(?:(\d{4})/(\d{1,2})/(\d{1,2})|(\d{1,2})-(\d{1,2})-(\d{4}|\d{2}))(?:\s+${TIME})?$`, 'i');
+const bareWord = (s: string) => s.normalize('NFD').replace(/[\p{M}.]/gu, '').toLowerCase();
+const wordsOf = new Map<string, { months: Map<string, number>; days: Set<string> }>();
+/** The month and weekday names a language's dates are written with, long and short. */
+function dateWords(lang: string) {
+  let w = wordsOf.get(lang);
+  if (!w) { const n = namesIn(lang); w = { months: new Map(), days: new Set([...n.days, ...n.day].map(bareWord)) }; [n.months, n.mon].forEach(l => l.forEach((m, i) => w!.months.set(bareWord(m), i + 1))); wordsOf.set(lang, w); }
+  return w;
+}
+/** Text that is a date with its month in words, in English or the chosen language (3-Jan-2024, Jan 5, 2024, 3 janvier
+ *  2024, Jan 2024), or one with dashes in the system's order, as a day number: what Excel makes of it in =A1+1. Without
+ *  a year it is this year's. Null for all else. */
+function wordDate(text: string): number | null {
+  const t = text.trim(); if (t.length < 5 || t.length > 60 || !/\d/.test(t)) return null;
+  const year = (y: string) => (y.length === 2 ? (Number(y) < 30 ? 2000 : 1900) + Number(y) : Number(y));
+  const whole = (day: number | null, at: (string | undefined)[]) => { const time = at[0] ? timeOf(at[0], at[1]!, at[2], at[3]) : 0; return day === null || time === null ? null : day + time; };
+  const n = DASH_DATE.exec(t);
+  if (n) { const [a, b] = isMonthFirst() ? [n[4], n[5]] : [n[5], n[4]]; return whole(n[1] ? dayNumber(+n[1], +n[2], +n[3]) : dayNumber(year(n[6]), +a, +b), n.slice(7)); }
+  if (!/\p{L}{3}/u.test(t)) return null;
+  const m = WORD_DATE.exec(t); if (!m) return null;
+  for (const lang of new Set(['en', locale().split('-')[0]])) {
+    const w = dateWords(lang), mon = w.months.get(bareWord(m[3] ?? m[4])); if (!mon || (m[1] && !w.days.has(bareWord(m[1])))) continue;
+    const now = new Date().getFullYear(); let y = m[6] ? year(m[6]) : now, d = Number(m[2] ?? m[5]);
+    /* (Jan 2024 is its first day; Jan 24 the 24th of this year; Jan 32, no day of it, January 1932) */
+    if (m[5] && !m[6] && (m[5].length === 4 || dayNumber(now, mon, d) === null)) { if (m[5].length === 3) return null; y = year(m[5].padStart(2, '0')); d = 1; } else if (m[5] && m[5].length > 2) return null;
+    return whole(dayNumber(y, mon, d), m.slice(7));
+  }
+  return null;
+}
+
 /** The format typed text shows in when the cell has none of its own: 12.5% as a percentage, $5 as money, a typed date
  *  or time as one (Excel keeps what was typed this way). */
 export function typedFmt(raw: string): NumFmt | undefined {
@@ -327,8 +369,9 @@ export function typedFmt(raw: string): NumFmt | undefined {
 const NUMERIC = new Set(['SUM', 'PRODUCT', 'SUMPRODUCT', 'AVERAGE', 'MAX', 'MIN', 'MEDIAN', 'MODE', 'MODE.SNGL', 'STDEV', 'STDEV.S', 'STDEV.P', 'STDEVP', 'VAR', 'VAR.S', 'VAR.P', 'VARP', 'GEOMEAN', 'HARMEAN', 'AVEDEV', 'DEVSQ', 'LARGE', 'SMALL', 'KURT', 'SKEW', 'PERCENTILE', 'PERCENTILE.INC', 'PERCENTILE.EXC', 'QUARTILE', 'QUARTILE.INC', 'QUARTILE.EXC', 'SUMSQ', 'NPV', 'Z.TEST', 'MULTINOMIAL']);
 /** Functions that pick cells out of a range: an error elsewhere in the range does not matter, only in what they use. */
 const LOOKUP = new Set(['VLOOKUP', 'HLOOKUP', 'LOOKUP', 'MATCH', 'INDEX', 'CHOOSE', 'ROWS', 'COLUMNS', 'XLOOKUP', 'DSUM', 'DCOUNT', 'DCOUNTA', 'DAVERAGE', 'DMAX', 'DMIN', 'DGET', 'DPRODUCT', 'DSTDEV', 'DSTDEVP', 'DVAR', 'DVARP']);
-/** Functions that count: errors are counted (COUNTA) or skipped (COUNT), never passed on. */
-const COUNTS = new Set(['COUNT', 'COUNTA', 'COUNTBLANK', 'COUNTIF', 'COUNTIFS', 'AGGREGATE']);
+/** Functions that count: errors are counted (COUNTA) or skipped (COUNT), never passed on; and those that show or hand
+ *  on whatever is there. */
+const COUNTS = new Set(['COUNT', 'COUNTA', 'COUNTBLANK', 'COUNTIF', 'COUNTIFS', 'AGGREGATE', 'ARRAYTOTEXT', 'VALUETOTEXT', 'TRIMRANGE']);
 const ERROR_TYPE: Record<string, number> = { '#NULL!': 1, '#DIV/0!': 2, '#VALUE!': 3, '#REF!': 4, '#NAME?': 5, '#NUM!': 6, '#N/A': 7, '#SPILL!': 9, '#CALC!': 14 };
 
 /** The most cells one range may cover. */
@@ -725,7 +768,7 @@ export class Calc {
       }
       case 'nm': {
         for (const sc of this.scopes) if (sc.has(x.name)) return null;
-        const to = this.book.names?.(sheet)?.[x.name]; if (to === undefined) return null;
+        const to = this.nameOf(x.name, sheet); if (to === undefined) return null;
         let p: Node; try { p = parse(to.replace(/^=/, '')); } catch { return null; }
         return this.refBox(p, sheet, depth + 1);
       }
@@ -788,6 +831,11 @@ export class Calc {
       default: return null;
     }
   }
+  /** What a name stands for: a defined name's formula, or the data rows of the table so called. */
+  private nameOf(name: string, sheet: string): string | undefined {
+    const to = this.book.names?.(sheet)?.[name]; if (to !== undefined || !this.book.plain) return to;
+    const h = this.here, f = this.book.plain(`=${name}`, sheet, h?.r ?? 0, h?.c ?? 0); return f === `=${name}` ? undefined : f;
+  }
   /** What a reference holds: one cell's value, or its block. */
   private boxValue(b: Box | Err | null, sheet: string): Val {
     if (b instanceof Err) return b; if (!b) return ERR.val;
@@ -803,10 +851,12 @@ export class Calc {
       case 'range': return this.range(n, sheet) as unknown as Val;
       case 'isect': return this.intersect(n, sheet);
       case 'span': return this.boxValue(this.refBox(n, sheet), sheet);
+      /* where one list is wanted (LARGE, RANK), its cells one below another */
+      case 'union': return n.of.flatMap(x => asArr(this.eval(x, sheet)).flat().map(v => [v])) as unknown as Val;
       case 'nm': {
         // a name LET or LAMBDA gave comes first
         for (let i = this.scopes.length - 1; i >= 0; i--) if (this.scopes[i].has(n.name)) return this.scopes[i].get(n.name)!;
-        const to = this.book.names?.(sheet)?.[n.name];
+        const to = this.nameOf(n.name, sheet);
         // a name that leads back to itself is an error; a long chain of names that each stand for the next is fine
         if (to === undefined || this.naming.has(n.name)) return ERR.name;
         if (this.naming.size > 500) return ERR.num;
@@ -874,6 +924,7 @@ export class Calc {
       const t = truth(c); if (t instanceof Err) return t;
       return this.eval(n.args[t ? 1 : 2] ?? { k: 'lit', v: false }, sheet);
     }
+    if (name === 'AND' || name === 'OR' || name === 'XOR') return this.logic(name, n.args, sheet);
     if (name === 'IFERROR' || name === 'IFNA') {
       const v = this.eval(n.args[0], sheet), fails = (x: Val) => x instanceof Err && (name === 'IFERROR' || x.code === '#N/A');
       if (isArr(v)) return lift([v, this.eval(n.args[1] ?? { k: 'lit', v: '' }, sheet)], ([x, y]) => (fails(x) ? y : x));
@@ -892,7 +943,7 @@ export class Calc {
       const v = this.eval(n.args[0], sheet), one = KIND[name];
       return !isArr(v) ? one(v) : name === 'TYPE' ? 64 : lift([v], ([x]) => one(x));
     }
-    if (name === 'ISREF' && n.args.length === 1) { const a = n.args[0]; return a.k !== 'lit' && !!this.refBox(a, sheet) && !(this.refBox(a, sheet) instanceof Err); }
+    if (name === 'ISREF') { if (n.args.length !== 1) return ERR.val; const a = n.args[0]; return a.k !== 'lit' && !!this.refBox(a, sheet) && !(this.refBox(a, sheet) instanceof Err); }
     if (name in DYN) return this.dyn(name, n, sheet);
     // a block where these functions take one value (what to look up, a criterion, CHOOSE's number) gives a block of
     // answers: =COUNTIF(A:A,{"a","b"}), =VLOOKUP(D1:D3,…)
@@ -947,8 +998,14 @@ export class Calc {
       const [to, lo, hi] = CUMULATIVE[name]; if (n.args.length < lo || n.args.length > hi) return ERR.val;
       return this.call({ ...n, name: to, args: [...n.args.slice(0, lo), { k: 'lit', v: true }, ...n.args.slice(lo)] }, sheet);
     }
+    if (name in OWN) return this.apply1(name, undefined, n, sheet);
+    if (PLACE_FNS.has(name)) return this.place(name, n.args, sheet);
     const fn = name.split('.').reduce<unknown>((o, k) => (o && typeof o === 'object' || typeof o === 'function' ? (o as Record<string, unknown>)[k] : undefined), F as unknown);
-    if (typeof fn !== 'function' && !(name in OWN)) return ERR.name;
+    return typeof fn === 'function' ? this.apply1(name, fn, n, sheet) : ERR.name;
+  }
+
+  /** A function of values given its arguments' values. */
+  private apply1(name: string, fn: unknown, n: Extract<Node, { k: 'fn' }>, sheet: string): Val {
     const args = n.args.map(a => this.eval(a, sheet));
     if (args.some(a => a instanceof Lambda)) return ERR.calc;
     // a function of one value given a block works cell by cell (=LEN(A1:A9) gives nine lengths), as in Excel
@@ -977,6 +1034,60 @@ export class Calc {
       if (typeof r === 'number' && !Number.isFinite(r)) return ERR.num;
       return (r as Val) ?? null;
     } catch { return ERR.val; }
+  }
+
+  /** AND, OR and XOR. In a cell or a range, words and blanks do not count; what is typed in the formula or worked out
+   *  must be a truth value or a number ("TRUE" and "FALSE" are). With nothing that counts: #VALUE!. */
+  private logic(name: string, args: Node[], sheet: string): Val {
+    let seen = 0, yes = 0;
+    for (const a of args) {
+      const v = this.eval(a, sheet);
+      if (v instanceof Err) return v; if ((v as unknown) instanceof Lambda) return ERR.calc;
+      if (isArr(v)) { for (const row of v as Val[][]) for (const x of row) { if (x instanceof Err) return x; if (typeof x === 'boolean' || typeof x === 'number') { seen++; if (x) yes++; } } continue; }
+      if (typeof v === 'string' || v === null) {
+        if (a.k !== 'lit' && isPlace(a)) continue;
+        const t = truth(v); if (t instanceof Err) return t; seen++; if (t) yes++; continue;
+      }
+      seen++; if (v) yes++;
+    }
+    return !seen ? ERR.val : name === 'AND' ? yes === seen : name === 'OR' ? yes > 0 : yes % 2 === 1;
+  }
+
+  /** The functions that ask about a reference itself, not what its cells hold: AREAS, CELL, ISFORMULA, FORMULATEXT,
+   *  SHEET and SHEETS. */
+  private place(name: string, args: Node[], sheet: string): Val {
+    const all = this.book.sheets(), here = this.here;
+    if (name === 'AREAS') { if (args.length !== 1) return ERR.val; const a = args[0], bs = (a.k === 'union' ? a.of : [a]).map(x => this.refBox(x, sheet)); return bs.find((b): b is Err => b instanceof Err) ?? (bs.includes(null) ? ERR.val : bs.length); }
+    if (name === 'SHEETS' && !args.length) return all.length;
+    if (name === 'SHEET' && !args.length) return all.indexOf(here?.sheet ?? sheet) + 1;
+    const a = name === 'CELL' ? args[1] : args[0]; if (args.length > (name === 'CELL' ? 2 : 1) || (!a && name !== 'CELL')) return ERR.val;
+    if (a?.k === 'range' && a.sheet2 !== undefined && name.startsWith('SHEET')) {
+      const p = this.sheetName(a.sheet, sheet), q = this.sheetName(a.sheet2, sheet); if (p === null || q === null) return ERR.ref;
+      return name === 'SHEETS' ? Math.abs(all.indexOf(p) - all.indexOf(q)) + 1 : Math.min(all.indexOf(p), all.indexOf(q)) + 1;
+    }
+    const b = a ? this.refBox(a, sheet) : here ? { sheet: here.sheet, r1: here.r, c1: here.c, r2: here.r, c2: here.c } : null;
+    if (b instanceof Err) return b;
+    if (name === 'SHEET' && !b) { const v = this.first(this.eval(a, sheet)); if (v instanceof Err) return v; const s = typeof v === 'string' ? this.sheetName(v, sheet) : null; return s === null ? ERR.na : all.indexOf(s) + 1; }
+    if (!b) return ERR.val;
+    if (name === 'SHEET') return all.indexOf(b.sheet) + 1; if (name === 'SHEETS') return 1;
+    if (name === 'CELL') {
+      const what = args[0] ? this.first(this.eval(args[0], sheet)) : null; if (what instanceof Err) return what;
+      const raw = this.book.raw(b.sheet, b.r1, b.c1), value = () => this.cell(b.sheet, b.r1, b.c1);
+      switch (str(what).trim().toLowerCase()) {
+        case 'address': return `${b.sheet === (here?.sheet ?? sheet) ? '' : sheetPrefix(b.sheet)}$${colName(b.c1)}$${b.r1 + 1}`;
+        case 'row': return b.r1 + 1; case 'col': return b.c1 + 1;
+        case 'contents': { const v = raw === '' ? null : value(); return v === null ? 0 : v; }
+        case 'type': { if (raw === '') return this.spilled(b.sheet, b.r1, b.c1) ? (typeof value() === 'string' ? 'l' : 'v') : 'b'; return typeof value() === 'string' ? 'l' : 'v'; }
+        /* what else CELL tells (the file's name, a colour, a width) is not known here: said, not guessed */
+        case 'filename': case 'format': case 'color': case 'parentheses': case 'prefix': case 'protect': case 'width': return ERR.name;
+        default: return ERR.val;
+      }
+    }
+    /* ISFORMULA and FORMULATEXT, a cell at a time */
+    if ((b.r2 - b.r1 + 1) * (b.c2 - b.c1 + 1) > MAX_RANGE_CELLS) return ERR.num;
+    const one = (r: number, c: number): Val => { const raw = this.book.raw(b.sheet, r, c), is = raw.length > 1 && raw.startsWith('=') && !this.book.text?.(b.sheet, r, c); return name === 'ISFORMULA' ? is : is ? raw : ERR.na; };
+    if (b.r1 === b.r2 && b.c1 === b.c2) return one(b.r1, b.c1);
+    return Array.from({ length: b.r2 - b.r1 + 1 }, (_, i) => Array.from({ length: b.c2 - b.c1 + 1 }, (_c, j) => one(b.r1 + i, b.c1 + j))) as unknown as Val;
   }
 
   /** @ on a value: one cell where a block would be. A range gives the cell in this cell's row or column, as Excel's
@@ -1507,6 +1618,8 @@ const KIND: Record<string, (v: Val) => Val> = {
   ISNUMBER: v => typeof v === 'number', ISTEXT: v => typeof v === 'string', ISNONTEXT: v => typeof v !== 'string', ISBLANK: v => v === null, ISLOGICAL: v => typeof v === 'boolean',
   TYPE: v => (v instanceof Err ? 16 : (v as unknown) instanceof Lambda ? 128 : typeof v === 'string' ? 2 : typeof v === 'boolean' ? 4 : 1),
 };
+/** The functions Calc.place works out. */
+const PLACE_FNS = new Set(['AREAS', 'CELL', 'ISFORMULA', 'FORMULATEXT', 'SHEET', 'SHEETS']);
 /** The functions with Excel's criteria, worked out here (formula.js has no wildcards). */
 const CRIT_FNS = new Set(['COUNTIF', 'COUNTIFS', 'SUMIF', 'SUMIFS', 'AVERAGEIF', 'AVERAGEIFS', 'MAXIFS', 'MINIFS']);
 /** Excel's text pattern as a test: * any text, ? any one character, ~ before either (or itself) for the sign. */
@@ -1637,7 +1750,7 @@ const caseEach = (s: string, up: boolean): string => {
 };
 const LIFT = new Set(['PMT', 'IPMT', 'PPMT', 'FV', 'PV', 'NPER', 'ISPMT', 'EFFECT', 'NOMINAL', 'ABS', 'INT', 'ROUND', 'ROUNDUP', 'ROUNDDOWN', 'TRUNC', 'SIGN', 'SQRT', 'EXP', 'LN', 'LOG', 'LOG10', 'MOD', 'POWER', 'CEILING', 'FLOOR', 'CEILING.MATH', 'FLOOR.MATH', 'EVEN', 'ODD', 'FACT', 'SIN', 'COS', 'TAN', 'DEGREES', 'RADIANS', 'LEN', 'UPPER', 'LOWER', 'PROPER', 'TRIM', 'CLEAN', 'LEFT', 'RIGHT', 'MID', 'REPT', 'SUBSTITUTE', 'REPLACE', 'FIND', 'SEARCH', 'EXACT', 'VALUE', 'NUMBERVALUE', 'TEXT', 'FIXED', 'DOLLAR', 'CHAR', 'CODE', 'UNICHAR', 'UNICODE', 'N', 'T', 'NOT', 'ISNUMBER', 'ISTEXT', 'ISNONTEXT', 'ISBLANK', 'ISLOGICAL', 'ISEVEN', 'ISODD', 'DATE', 'TIME', 'YEAR', 'MONTH', 'DAY', 'HOUR', 'MINUTE', 'SECOND', 'WEEKDAY', 'WEEKNUM', 'ISOWEEKNUM', 'EDATE', 'EOMONTH', 'DATEVALUE', 'TIMEVALUE', 'DAYS']);
 /** Functions whose answer may be a block of cells even when given single values. */
-const BLOCK_FNS = new Set(['FILTER', 'SORT', 'SORTBY', 'UNIQUE', 'SEQUENCE', 'RANDARRAY', 'TAKE', 'DROP', 'CHOOSEROWS', 'CHOOSECOLS', 'VSTACK', 'HSTACK', 'TOCOL', 'TOROW', 'EXPAND', 'WRAPROWS', 'WRAPCOLS', 'TRANSPOSE', 'TEXTSPLIT', 'MAP', 'SCAN', 'BYROW', 'BYCOL', 'MAKEARRAY', 'ANCHORARRAY', 'MMULT', 'MINVERSE', 'MUNIT', 'FREQUENCY', 'LINEST', 'LOGEST', 'TREND', 'GROWTH', 'MODE.MULT', 'REDUCE']);
+const BLOCK_FNS = new Set(['FILTER', 'SORT', 'SORTBY', 'UNIQUE', 'SEQUENCE', 'RANDARRAY', 'TAKE', 'DROP', 'CHOOSEROWS', 'CHOOSECOLS', 'VSTACK', 'HSTACK', 'TOCOL', 'TOROW', 'EXPAND', 'WRAPROWS', 'WRAPCOLS', 'TRANSPOSE', 'TEXTSPLIT', 'MAP', 'SCAN', 'BYROW', 'BYCOL', 'MAKEARRAY', 'ANCHORARRAY', 'MMULT', 'MINVERSE', 'MUNIT', 'FREQUENCY', 'LINEST', 'LOGEST', 'TREND', 'GROWTH', 'MODE.MULT', 'REDUCE', 'TRIMRANGE']);
 /** Functions whose answer is one of their arguments: a block when that argument is one. */
 const PASS_FNS = new Set(['IF', 'IFS', 'IFERROR', 'IFNA', 'CHOOSE', 'SWITCH', 'LET', 'XLOOKUP', 'SINGLE', 'TEXTBEFORE', 'TEXTAFTER', 'VLOOKUP', 'HLOOKUP', 'MATCH', 'XMATCH', 'LOOKUP', 'COUNTIF', 'SUMIF', 'AVERAGEIF']);
 
@@ -1655,6 +1768,7 @@ function nodeText(n: Node): string {
     case 'nm': return n.name;
     case 'fn': return n.name === 'ANCHORARRAY' && n.args[0]?.k === 'ref' ? `${nodeText(n.args[0])}#` : `${n.name}(${n.args.map(nodeText).join(',')})`;
     case 'call': return `${nodeText(n.f)}(${n.args.map(nodeText).join(',')})`;
+    case 'union': return `(${n.of.map(nodeText).join(',')})`;
     case 'un': return `${n.op}${n.a.k === 'bin' && !n.a.pct ? `(${nodeText(n.a)})` : nodeText(n.a)}`;
     case 'bin': {
       /* an operation inside another keeps its brackets, so -(A1+B1) never reads as -A1+B1 */
@@ -1709,6 +1823,7 @@ export function formulaSteps(raw: string): string[] {
     else if (x.k === 'bin') { walk(x.a); walk(x.b); out.push(nodeText(x)); }
     else if (x.k === 'un') { walk(x.a); out.push(nodeText(x)); }
     else if (x.k === 'span') { walk(x.a); walk(x.b); out.push(nodeText(x)); }
+    else if (x.k === 'union') { x.of.forEach(walk); out.push(nodeText(x)); }
     else if (x.k === 'ref' || x.k === 'range' || x.k === 'nm' || x.k === 'isect' || x.k === 'arr') out.push(nodeText(x));
   };
   walk(n);
@@ -1716,7 +1831,7 @@ export function formulaSteps(raw: string): string[] {
 }
 
 /** Whether a function is one of Excel's that PDFBrick works out. */
-const knownFn = (name: string) => name in DYN || name in OWN || name in AGG || ['IF', 'IFERROR', 'IFNA', 'ISERROR', 'ISERR', 'ISNA', 'ERROR.TYPE', 'XLOOKUP', 'XMATCH', 'OFFSET', 'INDIRECT', 'CHOOSE'].includes(name) || typeof (F as unknown as Record<string, unknown>)[name] === 'function' || typeof (F as unknown as Record<string, Record<string, unknown>>)[name.split('.')[0]]?.[name.split('.')[1]] === 'function';
+const knownFn = (name: string) => name in DYN || name in OWN || name in AGG || PLACE_FNS.has(name) || name === 'AND' || name === 'OR' || name === 'XOR' || ['IF', 'IFERROR', 'IFNA', 'ISERROR', 'ISERR', 'ISNA', 'ERROR.TYPE', 'XLOOKUP', 'XMATCH', 'OFFSET', 'INDIRECT', 'CHOOSE'].includes(name) || typeof (F as unknown as Record<string, unknown>)[name] === 'function' || typeof (F as unknown as Record<string, Record<string, unknown>>)[name.split('.')[0]]?.[name.split('.')[1]] === 'function';
 
 /** Whether a formula's answer may be a block of cells (so it may spill). Formulas of single values (=A1*2,
  *  =SUM(A1:A9), =VLOOKUP(…)) never do; ranges, arrays and the functions above may. */
@@ -1726,6 +1841,10 @@ export function mayArray(raw: string, names?: Record<string, string>): boolean {
   if (raw.includes('[')) { raw = raw.replace(/[\p{L}_\\][\p{L}\p{N}_.]*\[\[#This Row\],\s*\[[^\]]*\]\]|\[@\[[^\]]*\]\]|\[@[^\]]*\]/giu, '0'); if (raw.includes('[')) return true; }
   let n: Node;
   try { n = parse(raw.replace(/^=/, '')); } catch { return false; }
+  return blocks(names)(n);
+}
+/** Whether a part of a formula may be a block of cells. */
+function blocks(names?: Record<string, string>): (x: Node) => boolean {
   /* a defined name may when what it stands for may (given the names); a name not defined is LET's or LAMBDA's */
   let depth = 0;
   const named = (name: string): boolean => {
@@ -1740,7 +1859,7 @@ export function mayArray(raw: string, names?: Record<string, string>): boolean {
       case 'lit': case 'ref': return false;
       case 'arr': return x.v.length * (x.v[0]?.length ?? 0) > 1;
       case 'range': return !(x.a.r === x.b.r && x.a.c === x.b.c && !x.whole && x.sheet2 === undefined);
-      case 'isect': case 'call': case 'span': return true;
+      case 'isect': case 'call': case 'span': case 'union': return true;
       case 'nm': return named(x.name);
       case 'un': return x.op !== '@' && may(x.a);
       case 'bin': return may(x.a) || may(x.b);
@@ -1755,6 +1874,7 @@ export function mayArray(raw: string, names?: Record<string, string>): boolean {
           return wide;
         }
         if (LIFT_AT[x.name]) return LIFT_AT[x.name].some(i => !!x.args[i] && may(x.args[i])) || (x.name === 'CHOOSE' && x.args.slice(1).some(may));
+        if (x.name === 'ISFORMULA' || x.name === 'FORMULATEXT') return x.args.some(a => a.k !== 'ref' && may(a));
         if (PASS_FNS.has(x.name) || LIFT.has(x.name) || x.name.startsWith('IS')) return x.args.some(may);
         if (x.name === 'INDEX') {
           // a row or column number of 0 (or one worked out, which may be 0) gives a whole column or row; one number for
@@ -1775,7 +1895,27 @@ export function mayArray(raw: string, names?: Record<string, string>): boolean {
         return false;
     }
   };
-  return may(n);
+  return may;
+}
+/** Whether a formula works on a block cell by cell on its way to one answer: =SUM((A1:A9>5)*1), =OR(B2:B5>8). Its file
+ *  has to say so (an array formula); a plain one takes only the cell of its own row there, in Excel and LibreOffice. */
+export function overBlocks(raw: string, names?: Record<string, string>): boolean {
+  if (!/[:{[]/.test(raw) && !names) return false;
+  let n: Node;
+  /* (a table's column is a block, its cell in this row one value) */
+  try { n = parse(raw.replace(/^=/, '').replace(/(?:[\p{L}_\\][\p{L}\p{N}_.]*)?\[(?:[^[\]]|\[[^\]]*\])*\]/gu, m => (/@|#This Row/i.test(m) ? 'A1' : 'A1:A2'))); } catch { return false; }
+  /* (a name of LET's or LAMBDA's may be a block) */
+  const may = blocks(/\b(LET|LAMBDA)\(/i.test(raw) ? undefined : names ?? {});
+  /* (SUMPRODUCT works its sums and comparisons out cell by cell by itself, but not an IF in them) */
+  const over = (x: Node, own: boolean): boolean => {
+    if (x.k === 'un') return x.op !== '@' && ((!own && may(x.a)) || over(x.a, own));
+    if (x.k === 'bin') return (!own && (may(x.a) || may(x.b))) || over(x.a, own) || over(x.b, own);
+    if (x.k !== 'fn') return false;
+    const at = LIFT_AT[x.name], self = x.name === 'SUMPRODUCT', cond = x.name === 'IF' || x.name === 'IFS' || x.name === 'IFERROR' || x.name === 'IFNA';
+    if (at ? !own && at.some(i => !!x.args[i] && may(x.args[i])) : (cond || (!own && (LIFT.has(x.name) || x.name === 'ROW' || x.name === 'COLUMN' || x.name.startsWith('IS')))) && x.args.some(may)) return true;
+    return x.args.some(y => over(y, self || (own && !cond)));
+  };
+  return over(n, false);
 }
 
 /** A block of answers from blocks and single values, cell by cell: a single value, row or column is used for every
@@ -1882,12 +2022,7 @@ const OWN: Record<string, (a: Val[]) => Val> = {
     if (typeof d === 'number' && typedFmt(v) === 'date') return Math.floor(d);
     /* a date written as 1901-02-29, a day that is not: not read on into March by the browser (Excel does not) */
     if (ISO_DATE.test(v.trim())) return ERR.val;
-    // other forms (31 January 2024, Jan 31, 2024) are read by the browser, in local time, then made a whole day
-    /* (the browser also reads a date into "Room 12" and "12%": every word must belong to a date, or the numbers be apart) */
-    const words = v.match(/\p{L}+/gu) ?? [];
-    if (words.length ? !words.some(w => MONTH_WORD.test(w)) || !words.every(w => MONTH_WORD.test(w) || DATE_WORD.test(w)) : !/\d\s*[/.-]\s*\d/.test(v)) return ERR.val;
-    const t = new Date(v);
-    return Number.isNaN(t.getTime()) || /^\s*\d+(\.\d+)?\s*$/.test(v) ? ERR.val : Math.floor(excelDate(t));
+    const t = wordDate(v); return t === null ? ERR.val : Math.floor(t);
   },
   // Excel's day 60 is 29 February 1900, a day that never was; formula.js gives 1 March for it
   DAY: ([v]) => datePart(v, 'd'),
@@ -1908,9 +2043,6 @@ function timePart(v: Val, part: 0 | 1 | 2): Val {
   const secs = Math.round((n - Math.floor(n)) * 86400) % 86400;
   return part === 0 ? Math.floor(secs / 3600) : part === 1 ? Math.floor(secs / 60) % 60 : secs % 60;
 }
-
-const MONTH_WORD = /^(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|sept?(?:ember)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)$/i;
-const DATE_WORD = /^(?:(?:mon|tues?|wed(?:nes)?|thu(?:rs?)?|fri|sat(?:ur)?|sun)(?:day)?|am|pm|t|z|gmt|utc)$/i;
 
 function datePart(v: Val, part: 'y' | 'm' | 'd'): Val {
   const x = typeof v === 'string' ? OWN.DATEVALUE([v]) : v === null ? 0 : v;
@@ -2050,7 +2182,7 @@ Object.assign(OWN, {
     let s = v.trim(), neg = false; const paren = /^\((.*)\)$/.exec(s); if (paren) { s = paren[1]; neg = true; }
     const tm = /^(\d{1,2}):(\d{2})(?::(\d{2}(?:\.\d+)?))?\s*(am|pm)?$/i.exec(s);
     if (tm) { let h = Number(tm[1]); if (tm[4]) { if (h > 12) return ERR.val; h = h % 12 + (/pm/i.test(tm[4]) ? 12 : 0); } return (h * 3600 + Number(tm[2]) * 60 + Number(tm[3] ?? 0)) / 86400; }
-    const x = literal(s); return typeof x === 'number' ? (neg ? -x : x) : ERR.val;
+    const x = literal(s); return typeof x === 'number' ? (neg ? -x : x) : (neg ? null : wordDate(s)) ?? ERR.val;
   },
   TIMEVALUE: ([v]: Val[]) => { if (typeof v !== 'string') return ERR.val; const s = v.trim().replace(/^.*?\s(?=\d{1,2}:)/, ''); const x = OWN.VALUE([s]); return typeof x === 'number' && /:/.test(s) ? x - Math.floor(x) : ERR.val; },
   FIXED: ([v, d, nc]: Val[]) => { const x = num(v), k = d === undefined || d === null ? 2 : num(d); if (x instanceof Err) return x; if (k instanceof Err) return k; const off = nc === undefined || nc === null ? false : truth(nc); if (off instanceof Err) return off; const t = fixedText(x, k, !off); return roundTo(x, k, 'near') < 0 ? `-${t}` : t; },
@@ -2088,25 +2220,9 @@ Object.assign(OWN, {
   NPV: ([rate, ...vs]: Val[]) => { const r = num(rate); if (r instanceof Err) return r; const xs = nums(vs); const e = firstErr(xs); if (e) return e; if (r === -1) return ERR.div; return (xs as number[]).reduce((s, x, i) => s + x / (1 + r) ** (i + 1), 0); },
   'STDEV.S': (args: Val[]) => spread(args, 1, true), 'STDEV.P': (args: Val[]) => spread(args, 0, true), 'VAR.S': (args: Val[]) => spread(args, 1, false), 'VAR.P': (args: Val[]) => spread(args, 0, false),
   YEARFRAC: ([a, b, basis]: Val[]) => {
-    const s0 = serialArg(a), e0 = serialArg(b), k = basis === undefined || basis === null ? 0 : num(basis);
-    if (s0 instanceof Err) return s0; if (e0 instanceof Err) return e0; if (k instanceof Err) return k;
-    const [s, e] = s0 <= e0 ? [s0, e0] : [e0, s0], kind = Math.trunc(k); if (s < 0 || kind < 0 || kind > 4) return ERR.num;
-    if (kind === 2) return (e - s) / 360; if (kind === 3) return (e - s) / 365;
-    if (kind === 1) {
-      /* actual days over the year's length: up to a year apart, 366 when a 29 February is in between; longer, the mean
-         length of the years touched */
-      const [Y1, M1, D1] = ymd(s), [Y2, M2, D2] = ymd(e), leap = (y: number) => serialOf(y + 1, 1, 1) - serialOf(y, 1, 1) === 366;
-      if (Y1 === Y2) return (e - s) / (leap(Y1) ? 366 : 365);
-      if (Y2 === Y1 + 1 && (M1 > M2 || M1 === M2 && D1 >= D2)) { const f = leap(Y1) ? serialOf(Y1, 2, 29) : leap(Y2) ? serialOf(Y2, 2, 29) : -1; return (e - s) / (f >= s && f <= e ? 366 : 365); }
-      return (e - s) / ((serialOf(Y2 + 1, 1, 1) - serialOf(Y1, 1, 1)) / (Y2 - Y1 + 1));
-    }
-    if (kind === 4) { const [Y1, M1, D1] = ymd(s), [Y2, M2, D2] = ymd(e); return ((Y2 - Y1) * 360 + (M2 - M1) * 30 + Math.min(30, D2) - Math.min(30, D1)) / 360; }
-    /* US (NASD) 30/360, with its end-of-February rule */
-    let [y1, m1, d1] = ymd(s); let [y2, m2, d2] = ymd(e);
-    const lastFeb = (y: number, m: number, d: number) => m === 2 && ymd(serialOf(y, 3, 1) - 1)[2] === d;
-    const f1 = lastFeb(y1, m1, d1), f2 = lastFeb(y2, m2, d2);
-    if (f1 && f2) d2 = 30; if (f1) d1 = 30; if (d2 === 31 && d1 >= 30) d2 = 30; if (d1 === 31) d1 = 30;
-    return ((y2 - y1) * 360 + (m2 - m1) * 30 + (d2 - d1)) / 360;
+    const s = serialArg(a), e = serialArg(b), k = basis === undefined || basis === null ? 0 : num(basis);
+    if (s instanceof Err) return s; if (e instanceof Err) return e; if (k instanceof Err) return k;
+    const kind = Math.trunc(k); return s < 0 || e < 0 || kind < 0 || kind > 4 ? ERR.num : Bonds.yearPart(s, e, kind);
   },
   IPMT: (args: Val[]) => { const per = num(args[1]), n = num(args[2]); if (per instanceof Err) return per; if (n instanceof Err) return n; if (per < 1 || per > n) return ERR.num; const r = (F as unknown as { IPMT: (...x: unknown[]) => unknown }).IPMT(...args.map(v => v ?? undefined)); return typeof r === 'number' && Number.isFinite(r) ? r : ERR.num; },
   PPMT: (args: Val[]) => { const per = num(args[1]), n = num(args[2]); if (per instanceof Err) return per; if (n instanceof Err) return n; if (per < 1 || per > n) return ERR.num; const r = (F as unknown as { PPMT: (...x: unknown[]) => unknown }).PPMT(...args.map(v => v ?? undefined)); return typeof r === 'number' && Number.isFinite(r) ? r : ERR.num; },
@@ -2419,7 +2535,6 @@ Object.assign(OWN, {
   'CEILING.MATH': mathStep(Math.ceil, Math.floor), 'FLOOR.MATH': mathStep(Math.floor, Math.ceil),
   TRUNC: ([a, d]: Val[]) => { const x = one(a), k = d === undefined || d === null ? 0 : one(d); if (x instanceof Err) return x; if (k instanceof Err) return k; return Math.trunc(k) === 0 ? Math.trunc(x) + 0 : roundTo(x, k, 'down'); },
   BASE: capitals('BASE'), BIN2HEX: capitals('BIN2HEX'), DEC2HEX: capitals('DEC2HEX'), OCT2HEX: capitals('OCT2HEX'),
-  ARABIC: ([v]: Val[]) => { const s = str(v).trim().toUpperCase(), neg = s.startsWith('-'), r = viaF('ARABIC', neg ? s.slice(1) : s); return neg && typeof r === 'number' ? -r : r; },
   /* the words of a link, or its address when it has none */
   HYPERLINK: (a: Val[]) => (a.length < 1 || a.length > 2 ? ERR.val : a.length < 2 ? a[0] : a[1] ?? 0),
   /** NUMBERVALUE(text, [decimal sign], [grouping sign]): spaces do not count, a % at the end divides by 100 */
@@ -2476,25 +2591,11 @@ Object.assign(OWN, {
   DB: (args: Val[]) => {
     const [cost, salvage, life, per, m0] = args.map(a => (a === null ? 0 : one(a))), month = m0 === undefined ? 12 : m0 instanceof Err ? m0 : Math.trunc(m0);
     if (cost instanceof Err) return cost; if (salvage instanceof Err) return salvage; if (life instanceof Err) return life; if (per instanceof Err) return per; if (month instanceof Err) return month;
-    if (cost < 0 || salvage < 0 || life <= 0 || per < 1 || month < 1 || month > 12 || per > (month < 12 ? life + 1 : life)) return ERR.num;
+    if (cost < 0 || salvage < 0 || life <= 0 || per <= 0 || month < 1 || month > 12 || per > (month < 12 ? life + 1 : life)) return ERR.num;
     if (salvage >= cost) return 0;
     const rate = roundTo(1 - (salvage / cost) ** (1 / life), 3); let gone = cost * rate * month / 12, now = gone;
     for (let i = 2; i <= per; i++) { now = (cost - gone) * rate * (i > life ? (12 - month) / 12 : 1); gone += now; }
     return now;
-  },
-  /** ACCRINT(issue, first interest, settlement, rate, [par 1000], frequency, [basis], [from issue]) */
-  ACCRINT: ([issue, first, settle, rate, par, freq, basis, all]: Val[]) => {
-    const a = serialArg(issue), f = serialArg(first), s = serialArg(settle), r = one(rate), p = par === undefined || par === null ? 1000 : one(par), k = one(freq), b = basis === undefined || basis === null ? 0 : one(basis), whole = all === undefined || all === null ? true : truth(all);
-    for (const x of [a, f, s, r, p, k, b, whole]) if (x instanceof Err) return x;
-    const [A, F, S, R, P, K, B] = [a, f, s, r, p, k, b].map(Number);
-    if (R <= 0 || P <= 0 || ![1, 2, 4].includes(Math.trunc(K)) || B < 0 || B >= 5 || A >= S) return ERR.num;
-    const from = !whole && S > F ? F : A;
-    if (Math.trunc(B) !== 1) { const t = held(from, S, B); return t instanceof Err ? t : P * R * t; }
-    /* actual days over actual days: each coupon period counts by its own length */
-    const every = 12 / Math.trunc(K), edge = (i: number) => Number(OWN.EDATE([F, i * every]));
-    let i = 0, t = 0; while (edge(i) > from) i--;
-    for (; edge(i) < S; i++) t += (Math.min(S, edge(i + 1)) - Math.max(from, edge(i))) / (edge(i + 1) - edge(i));
-    return P * R / Math.trunc(K) * t;
   },
   /* a Treasury bill counts the days there are, not months of 30 */
   TBILLPRICE: ([a, b, d]: Val[]) => { const n = billDays(a, b), r = one(d); if (n instanceof Err) return n; if (r instanceof Err) return r; const p = 100 * (1 - r * n / 360); return r <= 0 || p < 0 ? ERR.num : p; },
@@ -2527,6 +2628,131 @@ function rankIn(name: string, [a, v, d]: Val[]): Val {
   if (!xs.length || k < 1) return ERR.num;
   return xs.every(n => n > x) || xs.every(n => n < x) ? ERR.na : viaF(name, xs, x, Math.trunc(k));
 }
+
+/** A function of plain numbers and dates (`d` at a place: a date; a number: what an argument left out is; `i`: a number cut
+ *  to a whole one). An answer that is no number is #NUM!. */
+type Arg = 'd' | 'n' | 'i' | number | [number, 'i'];
+const plainFn = (args: Arg[], f: (...x: number[]) => number) => (given: Val[]): Val => {
+  if (given.length > args.length) return ERR.val;
+  const xs: number[] = [];
+  for (let k = 0; k < args.length; k++) {
+    const a = args[k], v = given[k], out = v === undefined || v === null;
+    if (out && (typeof a === 'number' || Array.isArray(a))) { xs.push(Array.isArray(a) ? a[0] : a); continue; }
+    if (v === undefined || isArr(v)) return ERR.val;
+    const x = a === 'd' ? serialArg(v) : num(v); if (x instanceof Err) return x;
+    xs.push(a === 'i' || Array.isArray(a) ? Math.trunc(x) : x);
+  }
+  const r = f(...xs); return Number.isFinite(r) ? r + 0 : ERR.num;
+};
+const BASIS: Arg = [0, 'i'];
+Object.assign(OWN, {
+  ...Object.fromEntries(Object.entries(Bonds.COUP).map(([name, f]) => [name, plainFn(['d', 'd', 'i', BASIS], f)])),
+  PRICE: plainFn(['d', 'd', 'n', 'n', 'n', 'i', BASIS], Bonds.price), YIELD: plainFn(['d', 'd', 'n', 'n', 'n', 'i', BASIS], Bonds.yieldFor),
+  DURATION: plainFn(['d', 'd', 'n', 'n', 'i', BASIS], (...a) => Bonds.duration(a[0], a[1], a[2], a[3], a[4], a[5], false)),
+  MDURATION: plainFn(['d', 'd', 'n', 'n', 'i', BASIS], (...a) => Bonds.duration(a[0], a[1], a[2], a[3], a[4], a[5], true)),
+  RECEIVED: plainFn(['d', 'd', 'n', 'n', BASIS], Bonds.received), YIELDDISC: plainFn(['d', 'd', 'n', 'n', BASIS], Bonds.yieldDisc),
+  PRICEMAT: plainFn(['d', 'd', 'd', 'n', 'n', BASIS], Bonds.priceMat), YIELDMAT: plainFn(['d', 'd', 'd', 'n', 'n', BASIS], Bonds.yieldMat),
+  ACCRINTM: plainFn(['d', 'd', 'n', 1000, BASIS], Bonds.accrIntM),
+  ACCRINT: plainFn(['d', 'd', 'd', 'n', 1000, 'i', BASIS, 1], (...a) => Bonds.accrInt(a[0], a[1], a[2], a[3], a[4], a[5], a[6], a[7] !== 0)),
+  ODDFPRICE: plainFn(['d', 'd', 'd', 'd', 'n', 'n', 'n', 'i', BASIS], Bonds.oddFPrice), ODDFYIELD: plainFn(['d', 'd', 'd', 'd', 'n', 'n', 'n', 'i', BASIS], Bonds.oddFYield),
+  ODDLPRICE: plainFn(['d', 'd', 'd', 'n', 'n', 'n', 'i', BASIS], (...a) => Bonds.oddLast(a[0], a[1], a[2], a[3], a[4], a[5], a[6], a[7], true)),
+  ODDLYIELD: plainFn(['d', 'd', 'd', 'n', 'n', 'n', 'i', BASIS], (...a) => Bonds.oddLast(a[0], a[1], a[2], a[3], a[4], a[5], a[6], a[7], false)),
+  VDB: plainFn(['n', 'n', 'n', 'n', 'n', 2, 0], (...a) => Bonds.vdb(a[0], a[1], a[2], a[3], a[4], a[5], a[6] !== 0)), DDB: plainFn(['n', 'n', 'n', 'n', 2], Bonds.ddb),
+  SYD: plainFn(['n', 'n', 'n', 'n'], (cost, salvage, life, per) => (salvage < 0 || life <= 0 || per <= 0 || per > life ? NaN : (cost - salvage) * (life - per + 1) * 2 / (life * (life + 1)))),
+  AMORLINC: plainFn(['n', 'd', 'd', 'n', 'n', 'n', BASIS], Bonds.amorLinc), AMORDEGRC: plainFn(['n', 'd', 'd', 'n', 'n', 'n', BASIS], Bonds.amorDegrc),
+  CUMIPMT: plainFn(['n', 'n', 'n', 'n', 'n', 'i'], (...a) => payments('IPMT', a)), CUMPRINC: plainFn(['n', 'n', 'n', 'n', 'n', 'i'], (...a) => payments('PPMT', a)),
+  /** DOLLARDE(1.02, 16): 1 and 02/16 */
+  DOLLARDE: ([v, by]: Val[]) => { const x = one(v ?? null), k = one(by ?? null); if (x instanceof Err) return x; if (k instanceof Err) return k; const n = Math.trunc(k); return n < 0 ? ERR.num : n === 0 ? ERR.div : Math.trunc(x) + (x - Math.trunc(x)) * 10 ** Math.ceil(Math.log10(n)) / n; },
+  /** COMPLEX(real, imaginary, [i or j]) */
+  COMPLEX: ([a, b, unit]: Val[]) => { const x = one(a ?? null), y = one(b ?? null), u = unit === undefined || unit === null ? 'i' : str(unit); if (x instanceof Err) return x; if (y instanceof Err) return y; return u === 'i' || u === 'j' ? complexText(x, y, u) : ERR.val; },
+  ROMAN: ([v, form]: Val[]) => { const x = one(v ?? null), f = form === undefined || form === null || form === true ? 0 : form === false ? 4 : one(form); if (x instanceof Err) return x; if (f instanceof Err) return f; const n = Math.trunc(x), k = Math.trunc(f); return n < 0 || n > 3999 || k < 0 || k > 4 ? ERR.val : roman(n, k); },
+  /** ARABIC reads every form ROMAN writes: a sign before a greater one is taken away */
+  ARABIC: ([v]: Val[]) => {
+    const s = str(v ?? null).trim().toUpperCase(), neg = s.startsWith('-'), worth = [...(neg ? s.slice(1) : s)].map(c => ROMAN_WORTH['MDCLXVI'.indexOf(c)]);
+    if (worth.length > 255 || worth.includes(undefined as never)) return ERR.val;
+    const n = worth.reduce((sum, w, k) => sum + (w < (worth[k + 1] ?? 0) ? -w : w), 0); return neg ? -n + 0 : n;
+  },
+  MDETERM: ([v]: Val[]) => { const m = square(v ?? null); return m instanceof Err ? m : solve(m).det; },
+  MINVERSE: ([v]: Val[]) => { const m = square(v ?? null); if (m instanceof Err) return m; const { inverse } = solve(m); return inverse ? inverse as unknown as Val : ERR.num; },
+  'ERF.PRECISE': ([x]: Val[]) => OWN.ERF([x]), 'ERFC.PRECISE': ([x]: Val[]) => viaF('ERFC', one(x ?? null)),
+  /* the B functions count bytes: a Chinese character is 2 where Chinese is the language, everything is 1 elsewhere */
+  LENB: ([v]: Val[]) => bytes(str(v ?? null)), LEFTB: ([v, n]: Val[]) => { const k = n === undefined || n === null ? 1 : one(n); return k instanceof Err ? k : k < 0 ? ERR.val : byBytes(str(v ?? null), 0, Math.trunc(k)); },
+  RIGHTB: ([v, n]: Val[]) => { const k = n === undefined || n === null ? 1 : one(n), s = str(v ?? null); return k instanceof Err ? k : k < 0 ? ERR.val : byBytes(s, Math.max(0, bytes(s) - Math.trunc(k)), Math.trunc(k)); },
+  MIDB: ([v, at, n]: Val[]) => { const a = one(at ?? null), k = one(n ?? null); return a instanceof Err ? a : k instanceof Err ? k : a < 1 || k < 0 ? ERR.val : byBytes(str(v ?? null), Math.trunc(a) - 1, Math.trunc(k)); },
+  REPLACEB: ([v, at, n, by]: Val[]) => { const a = one(at ?? null), k = one(n ?? null), s = str(v ?? null); return a instanceof Err ? a : k instanceof Err ? k : a < 1 || k < 0 ? ERR.val : byBytes(s, 0, Math.trunc(a) - 1) + str(by ?? null) + byBytes(s, Math.trunc(a) - 1 + Math.trunc(k), Infinity); },
+  FINDB: (a: Val[]) => inBytes('FIND', a), SEARCHB: (a: Val[]) => inBytes('SEARCH', a),
+  /** ENCODEURL: the UTF-8 bytes of everything but letters, digits and - _ . ~ as %20 and the like */
+  ENCODEURL: ([v]: Val[]) => { try { return encodeURIComponent(str(v ?? null)).replace(/[!'()*]/g, c => `%${c.charCodeAt(0).toString(16).toUpperCase()}`); } catch { return ERR.val; } },
+  VALUETOTEXT: ([v, form]: Val[]) => { const f = strict(form); return f instanceof Err ? f : asText(v ?? null, f); },
+  ARRAYTOTEXT: ([v, form]: Val[]) => { const f = strict(form); if (f instanceof Err) return f; const rows = asArr(v ?? null).map(r => r.map(x => asText(x, f))); return f ? `{${rows.map(r => r.join(',')).join(';')}}` : rows.flat().join(', '); },
+  PERCENTOF: ([part, all]: Val[]) => { const a = nums([part ?? null]), b = nums([all ?? null]), e = firstErr(a) ?? firstErr(b); if (e) return e; const whole = total(b as number[]); return whole ? total(a as number[]) / whole : ERR.div; },
+  /** TRIMRANGE(range, [rows], [columns]): without the empty rows and columns at its edges (0 none, 1 before, 2 after, 3 both) */
+  TRIMRANGE: ([v, rows, cols]: Val[]) => {
+    const how = [rows, cols].map(x => (x === undefined || x === null ? 3 : one(x))), e = how.find((x): x is Err => x instanceof Err); if (e) return e;
+    const [R, C] = (how as number[]).map(Math.trunc); if (R < 0 || R > 3 || C < 0 || C > 3) return ERR.val;
+    const edges = (full: boolean[], k: number): [number, number] => { let a = 0, b = full.length; if (k & 1) while (a < b && !full[a]) a++; if (k & 2) while (b > a && !full[b - 1]) b--; return [a, b]; };
+    const m = asArr(v ?? null), [r1, r2] = edges(m.map(r => r.some(x => x !== null)), R), [c1, c2] = edges(m[0].map((_, j) => m.some(r => r[j] !== null)), C);
+    return r2 > r1 && c2 > c1 ? m.slice(r1, r2).map(r => r.slice(c1, c2)) as unknown as Val : ERR.ref;
+  },
+});
+/* the functions of complex numbers write them as Excel does: -i, not -1i, and 15 digits */
+for (const name of ['IMCONJUGATE', 'IMCOS', 'IMCOSH', 'IMCOT', 'IMCSC', 'IMCSCH', 'IMDIV', 'IMEXP', 'IMLN', 'IMLOG10', 'IMLOG2', 'IMPOWER', 'IMPRODUCT', 'IMSEC', 'IMSECH', 'IMSIN', 'IMSINH', 'IMSQRT', 'IMSUB', 'IMSUM', 'IMTAN']) OWN[name] = (args: Val[]) => {
+  const v = viaF(name, ...args.map(a => (isArr(a) ? (a as Val[][]).flat().filter(x => x !== null) : typeof a === 'number' ? numText(a) : a))); if (v instanceof Err) return v;
+  const m = /^([+-]?[\d.]+(?:e[+-]?\d+)?)??(?:([+-]?(?:[\d.]+(?:e[+-]?\d+)?)?)([ij]))?$/i.exec(String(v)); if (!m) return v;
+  return complexText(Number(m[1] ?? 0), m[3] ? (/\d/.test(m[2]) ? Number(m[2]) : Number(`${m[2]}1`)) : 0, m[3] ?? 'i');
+};
+function complexText(x: number, y: number, unit: string): string {
+  const b = numText(Math.abs(y)), im = b === '0' ? '' : `${b === '1' ? '' : b}${unit}`, re = numText(x);
+  return !im ? re : `${re === '0' ? '' : re}${y < 0 ? '-' : re === '0' ? '' : '+'}${im}`;
+}
+const ROMAN_WORTH = [1000, 500, 100, 50, 10, 5, 1];
+/** A number in Roman numerals: form 0 the classic one, 1 to 4 shorter and shorter (499: CDXCIX, LDVLIV, XDIX, VDIV, ID). */
+function roman(n: number, form: number): string {
+  const S = 'MDCLXVI'; let out = '';
+  for (let i = 0; i < 7; i += 2) {
+    const digit = Math.floor(n / ROMAN_WORTH[i]);
+    if (digit % 5 !== 4) { out += (digit > 4 ? S[i - 1] : '') + S[i].repeat(digit % 5); n %= ROMAN_WORTH[i]; continue; }
+    /* 4 and 9 are one sign before a greater one: a lesser sign still, as far as the form lets it */
+    const big = digit === 4 ? i - 1 : i - 2; let small = i;
+    for (let k = 0; k < form && small < 6 && ROMAN_WORTH[big] - ROMAN_WORTH[small + 1] <= n; k++) small++;
+    out += S[small] + S[big]; n += ROMAN_WORTH[small] - ROMAN_WORTH[big];
+  }
+  return out;
+}
+/** A square block of numbers, for MDETERM and MINVERSE; blanks, text and any other shape are #VALUE!. */
+function square(v: Val): number[][] | Err {
+  const m = asArr(v); if (!m.length || m.length > 512 || m.some(r => r.length !== m.length)) return ERR.val;
+  for (const x of m.flat()) if (x instanceof Err) return x; else if (typeof x !== 'number') return ERR.val;
+  return m.map(r => [...r]) as number[][];
+}
+/** The determinant and the inverse (none: a determinant of 0), by elimination with the largest pivot first. */
+function solve(m: number[][]): { det: number; inverse?: number[][] } {
+  const n = m.length, inv = m.map((_, i) => m.map((_r, j) => (i === j ? 1 : 0))); let det = 1;
+  for (let k = 0; k < n; k++) {
+    let p = k; for (let i = k + 1; i < n; i++) if (Math.abs(m[i][k]) > Math.abs(m[p][k])) p = i;
+    if (!m[p][k]) return { det: 0 };
+    if (p !== k) { [m[p], m[k]] = [m[k], m[p]]; [inv[p], inv[k]] = [inv[k], inv[p]]; det = -det; }
+    det *= m[k][k];
+    for (let i = 0; i < n; i++) if (i !== k && m[i][k]) { const f = m[i][k] / m[k][k]; for (let j = k; j < n; j++) m[i][j] -= f * m[k][j]; for (let j = 0; j < n; j++) inv[i][j] -= f * inv[k][j]; }
+  }
+  return { det, inverse: inv.map((r, i) => r.map(x => x / m[i][i] + 0)) };
+}
+/** What the payments from one period to another hold of interest (IPMT) or of the loan (PPMT). */
+function payments(name: 'IPMT' | 'PPMT', [rate, n, pv, from, to, due]: number[]): number {
+  if (rate <= 0 || n <= 0 || pv <= 0 || from < 1 || to < from || to > n || (due !== 0 && due !== 1)) return NaN;
+  let sum = 0; for (let k = Math.ceil(from); k <= to; k++) { const v = OWN[name]([rate, k, n, pv, 0, due]); if (typeof v !== 'number') return NaN; sum += v; }
+  return sum;
+}
+const byteOf = (ch: string) => (/^zh/i.test(locale()) && ch > '\u00ff' ? 2 : 1);
+const bytes = (s: string) => { let n = 0; for (let k = 0; k < s.length; k++) n += byteOf(s[k]); return n; };
+/** The characters that lie wholly in these bytes of a text. */
+const byBytes = (s: string, from: number, count: number) => { let at = 0, out = ''; for (const ch of s) { const w = bytes(ch); if (at >= from && at + w <= from + count) out += ch; at += w; } return out; };
+function inBytes(name: 'FIND' | 'SEARCH', [what, where, from]: Val[]): Val {
+  const s = str(where ?? null), a = from === undefined || from === null ? 1 : one(from); if (a instanceof Err) return a; if (a < 1) return ERR.val;
+  const at = OWN[name]([what ?? null, s, byBytes(s, 0, Math.trunc(a) - 1).length + 1]); return typeof at === 'number' ? bytes(s.slice(0, at - 1)) + 1 : at;
+}
+const strict = (form: Val | undefined): boolean | Err => { const f = form === undefined || form === null ? 0 : one(form); return f instanceof Err ? f : f === 0 || f === 1 ? f === 1 : ERR.val; };
+const asText = (v: Val, quoted: boolean): string => (v instanceof Err ? v.code : quoted && typeof v === 'string' ? `"${v.replace(/"/g, '""')}"` : str(v));
 
 /** Functions whose answer is a date. */
 /** The weekend of WORKDAY.INTL and NETWORKDAYS.INTL, by day of the week (0 Sunday … 6 Saturday): Excel's codes (1 Saturday
@@ -2579,7 +2805,7 @@ const workday = (a: Val, k: Val, we: Val, hol: Val): Val => {
   for (let left = Math.abs(Math.trunc(n)); left > 0;) { d += step; if (d < 0 || d >= 2_958_466) return ERR.num; if (!off[dow(d)] && !hs.has(d)) left--; }
   return d;
 };
-const DATE_FNS = new Set(['DATE', 'TODAY', 'NOW', 'EDATE', 'EOMONTH', 'DATEVALUE', 'WORKDAY', 'WORKDAY.INTL']);
+const DATE_FNS = new Set(['DATE', 'TODAY', 'NOW', 'EDATE', 'EOMONTH', 'DATEVALUE', 'WORKDAY', 'WORKDAY.INTL', 'COUPPCD', 'COUPNCD']);
 
 /** Dates are numbers of days as in Excel: 1 is 1900-01-01. Excel counts a 29 February 1900 that never was (serial 60),
  *  so serials before 1 March 1900 sit one day later than a plain day count from 1899-12-30. A date from formula.js is
@@ -2702,7 +2928,11 @@ export function formatText(x: number, code: string, fill = false): string {
   const [ip, dp = ''] = mant.split('.');
   const decMax = (dp.match(/[0#?]/g) ?? []).length, decMin = (dp.match(/0/g) ?? []).length, intMin = (ip.match(/0/g) ?? []).length;
   let e = 0;
-  if (expo !== undefined && x !== 0) { e = Math.floor(Math.log10(x)); x /= 10 ** e; if (roundTo(x, decMax) >= 10) { x /= 10; e++; } }
+  if (expo !== undefined && x !== 0) {
+    /* (##0.0E+0: with several places before the point the power goes up by as many: 12.3E+3) */
+    const by = Math.max(1, (ip.match(/[0#?]/g) ?? []).length), all = Number(x.toExponential().split('e')[1]);
+    e = Math.floor(all / by) * by; x = shift(x, -e); if (roundTo(x, decMax) >= 10 ** by) { x = shift(x, -by); e += by; }
+  }
   let [is, ds = ''] = roundTo(x, decMax).toFixed(decMax).split('.');
   /* (a number under 0 that rounds to nothing has no sign) */
   if (sign && expo === undefined && !/[1-9]/.test(is + ds)) sign = '';
@@ -2851,7 +3081,10 @@ export function renameRefs(f: string, to: (name: string) => string | undefined):
 }
 
 /** Functions newer than Excel 2007: the file format writes them with a prefix (_xlfn.CONCAT), or Excel shows #NAME?. */
-const NEWER_FNS = new Set(['CONCAT', 'TEXTJOIN', 'IFS', 'SWITCH', 'MAXIFS', 'MINIFS', 'XLOOKUP', 'XMATCH', 'IFNA', 'XOR', 'DAYS', 'ISOWEEKNUM', 'NUMBERVALUE', 'UNICHAR', 'UNICODE', 'SHEET', 'SHEETS', 'FORMULATEXT', 'ISFORMULA', 'ARABIC', 'BASE', 'DECIMAL', 'COT', 'COTH', 'CSC', 'CSCH', 'SEC', 'SECH', 'ACOT', 'ACOTH', 'COMBINA', 'PERMUTATIONA', 'PHI', 'GAUSS', 'GAMMA', 'BITAND', 'BITOR', 'BITXOR', 'BITLSHIFT', 'BITRSHIFT', 'STDEV.S', 'STDEV.P', 'VAR.S', 'VAR.P', 'MODE.SNGL', 'MODE.MULT', 'PERCENTILE.INC', 'PERCENTILE.EXC', 'QUARTILE.INC', 'QUARTILE.EXC', 'RANK.EQ', 'RANK.AVG', 'NORM.DIST', 'NORM.INV', 'NORM.S.DIST', 'NORM.S.INV', 'T.DIST', 'T.DIST.2T', 'T.DIST.RT', 'T.INV', 'T.INV.2T', 'T.TEST', 'CEILING.MATH', 'CEILING.PRECISE', 'FLOOR.MATH', 'FLOOR.PRECISE', 'CONFIDENCE.NORM', 'CONFIDENCE.T', 'COVARIANCE.P', 'COVARIANCE.S', 'BINOM.DIST', 'BINOM.INV', 'EXPON.DIST', 'GAMMA.DIST', 'GAMMA.INV', 'GAMMALN.PRECISE', 'LOGNORM.DIST', 'LOGNORM.INV', 'POISSON.DIST', 'WEIBULL.DIST', 'CHISQ.DIST', 'CHISQ.DIST.RT', 'CHISQ.INV', 'CHISQ.INV.RT', 'CHISQ.TEST', 'F.DIST', 'F.DIST.RT', 'F.INV', 'F.INV.RT', 'F.TEST', 'SKEW.P', 'PERCENTRANK.INC', 'PERCENTRANK.EXC', 'NETWORKDAYS.INTL', 'WORKDAY.INTL', 'AGGREGATE', 'ERF.PRECISE', 'ERFC.PRECISE', 'FILTER', 'SORT', 'SORTBY', 'UNIQUE', 'SEQUENCE', 'RANDARRAY', 'LET', 'TEXTBEFORE', 'TEXTAFTER', 'TEXTSPLIT', 'VSTACK', 'HSTACK', 'TOCOL', 'TOROW', 'CHOOSECOLS', 'CHOOSEROWS', 'TAKE', 'DROP', 'EXPAND', 'WRAPROWS', 'WRAPCOLS', 'LAMBDA', 'MAP', 'REDUCE', 'SCAN', 'BYROW', 'BYCOL', 'MAKEARRAY', 'ISOMITTED', 'ANCHORARRAY', 'SINGLE', 'RRI', 'PDURATION', 'BETA.DIST', 'BETA.INV', 'BINOM.DIST.RANGE', 'HYPGEOM.DIST', 'NEGBINOM.DIST', 'Z.TEST', 'IMCOSH', 'IMCOT', 'IMCSC', 'IMCSCH', 'IMSEC', 'IMSECH', 'IMSINH', 'IMTAN', 'FORECAST.LINEAR', 'ISO.CEILING', 'GAMMALN.PRECISE', 'STDEV.S']);
+const NEWER_FNS = new Set([
+  /* (not worked out here, but written as they were read, or Excel would not know them again) */
+  'WEBSERVICE', 'FILTERXML', 'FORECAST.ETS', 'FORECAST.ETS.CONFINT', 'FORECAST.ETS.SEASONALITY', 'FORECAST.ETS.STAT', 'FIELDVALUE', 'IMAGE', 'STOCKHISTORY', 'REGEXEXTRACT', 'REGEXREPLACE', 'REGEXTEST', 'GROUPBY', 'PIVOTBY', 'TRANSLATE', 'DETECTLANGUAGE',
+  'CONCAT', 'TEXTJOIN', 'IFS', 'SWITCH', 'MAXIFS', 'MINIFS', 'XLOOKUP', 'XMATCH', 'IFNA', 'XOR', 'DAYS', 'ISOWEEKNUM', 'NUMBERVALUE', 'UNICHAR', 'UNICODE', 'SHEET', 'SHEETS', 'FORMULATEXT', 'ISFORMULA', 'ARABIC', 'BASE', 'DECIMAL', 'COT', 'COTH', 'CSC', 'CSCH', 'SEC', 'SECH', 'ACOT', 'ACOTH', 'COMBINA', 'PERMUTATIONA', 'PHI', 'GAUSS', 'GAMMA', 'BITAND', 'BITOR', 'BITXOR', 'BITLSHIFT', 'BITRSHIFT', 'STDEV.S', 'STDEV.P', 'VAR.S', 'VAR.P', 'MODE.SNGL', 'MODE.MULT', 'PERCENTILE.INC', 'PERCENTILE.EXC', 'QUARTILE.INC', 'QUARTILE.EXC', 'RANK.EQ', 'RANK.AVG', 'NORM.DIST', 'NORM.INV', 'NORM.S.DIST', 'NORM.S.INV', 'T.DIST', 'T.DIST.2T', 'T.DIST.RT', 'T.INV', 'T.INV.2T', 'T.TEST', 'CEILING.MATH', 'CEILING.PRECISE', 'FLOOR.MATH', 'FLOOR.PRECISE', 'CONFIDENCE.NORM', 'CONFIDENCE.T', 'COVARIANCE.P', 'COVARIANCE.S', 'BINOM.DIST', 'BINOM.INV', 'EXPON.DIST', 'GAMMA.DIST', 'GAMMA.INV', 'GAMMALN.PRECISE', 'LOGNORM.DIST', 'LOGNORM.INV', 'POISSON.DIST', 'WEIBULL.DIST', 'CHISQ.DIST', 'CHISQ.DIST.RT', 'CHISQ.INV', 'CHISQ.INV.RT', 'CHISQ.TEST', 'F.DIST', 'F.DIST.RT', 'F.INV', 'F.INV.RT', 'F.TEST', 'SKEW.P', 'PERCENTRANK.INC', 'PERCENTRANK.EXC', 'AGGREGATE', 'ERF.PRECISE', 'ERFC.PRECISE', 'FILTER', 'SORT', 'SORTBY', 'UNIQUE', 'SEQUENCE', 'RANDARRAY', 'LET', 'TEXTBEFORE', 'TEXTAFTER', 'TEXTSPLIT', 'VSTACK', 'HSTACK', 'TOCOL', 'TOROW', 'CHOOSECOLS', 'CHOOSEROWS', 'TAKE', 'DROP', 'EXPAND', 'WRAPROWS', 'WRAPCOLS', 'LAMBDA', 'MAP', 'REDUCE', 'SCAN', 'BYROW', 'BYCOL', 'MAKEARRAY', 'ISOMITTED', 'ANCHORARRAY', 'SINGLE', 'RRI', 'PDURATION', 'BETA.DIST', 'BETA.INV', 'BINOM.DIST.RANGE', 'HYPGEOM.DIST', 'NEGBINOM.DIST', 'Z.TEST', 'IMCOSH', 'IMCOT', 'IMCSC', 'IMCSCH', 'IMSEC', 'IMSECH', 'IMSINH', 'IMTAN', 'FORECAST.LINEAR', 'MUNIT', 'ENCODEURL', 'ARRAYTOTEXT', 'VALUETOTEXT', 'PERCENTOF', 'TRIMRANGE']);
 /** Of those, the ones written with a second prefix (_xlfn._xlws.SORT). */
 const XLWS_FNS = new Set(['FILTER', 'SORT']);
 
@@ -2868,7 +3101,7 @@ export function toFileFormula(f: string): string {
         if (n.name === 'LET') n.args.forEach((a, i) => { if (i % 2 === 0 && i < n.args.length - 1 && a.k === 'nm') params.add(a.name); });
         if (n.name === 'LAMBDA') n.args.slice(0, -1).forEach(a => { if (a.k === 'nm') params.add(a.name); });
         n.args.forEach(walk);
-      } else if (n.k === 'bin') { walk(n.a); walk(n.b); } else if (n.k === 'un') walk(n.a); else if (n.k === 'isect' || n.k === 'span') { walk(n.a); walk(n.b); } else if (n.k === 'call') { walk(n.f); n.args.forEach(walk); }
+      } else if (n.k === 'bin') { walk(n.a); walk(n.b); } else if (n.k === 'un') walk(n.a); else if (n.k === 'isect' || n.k === 'span') { walk(n.a); walk(n.b); } else if (n.k === 'union') n.of.forEach(walk); else if (n.k === 'call') { walk(n.f); n.args.forEach(walk); }
     };
     if (/LET|LAMBDA/i.test(f)) { let g = f; for (let k = 0; k < 10 && /\[[^[\]]*\]/.test(g); k++) g = g.replace(/\[[^[\]]*\]/g, '0'); walk(parse(g)); }
   } catch { /* not a formula that reads: written as it is */ }

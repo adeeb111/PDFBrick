@@ -27,7 +27,7 @@ import { structured, renameColumn, boxOf as tBox, columns as tCols, type Table a
 import { cfLooks, moveRules, boxesOf, refOf, type CfRule, type CfShown } from './sheet-cf';
 import { removeDuplicates, followRow, changeText, splitPlan, splitColumn, joinColumns, combineTables, goalSeek, readsOf, plainRefs, readersOf, sameSheet, type TextChange } from './sheet-clean';
 import { sparkSvg, type Spark } from './sheet-spark';
-import { FN_ARGS, fnMatches, formulaContext } from './fn-catalog';
+import { FN_ARGS, fnMatches, formulaContext, whyNot } from './fn-catalog';
 import { fnEnglish, fnHere, formulaOut } from './fn-names';
 import { isOn, locked, forbids, broken as breaks, hasPassword, passwordOk } from './sheet-protect';
 import { currentRegion, hasHeader, sortRows, refBox, boxRef, columnValues, applyFilter, type Box } from './sheet-data';
@@ -602,7 +602,8 @@ export function openSheet(file?: { name: string; bytes: Uint8Array }, wb?: Workb
         const parts = FN_ARGS[fnEnglish(ctx.fn)].split(', '), rep2 = parts.findIndex(p => p === '…');
         const cur = rep2 >= 0 && ctx.arg >= rep2 ? rep2 - 1 : Math.min(ctx.arg, parts.length - 1);
         box.innerHTML = `<div class="fsig"><b>${ctx.fn}</b>(${parts.map((p, i) => (i === cur ? `<u>${esc(p)}</u>` : esc(p))).join(', ')})</div>`;
-      } else { box.hidden = true; return; }
+      } else if (ctx.fn && whyNot(ctx.fn)) box.innerHTML = `<p>${esc(whyNot(ctx.fn)!)}</p>`;
+      else { box.hidden = true; return; }
       box.hidden = false; place();
     };
     const take = (fn: string) => {

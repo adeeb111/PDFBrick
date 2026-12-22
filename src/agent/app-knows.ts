@@ -77,10 +77,10 @@ async function counted(q: string, k: Knows): Promise<Said | null> {
   if (/\bhow (big|large) is the (code|codebase)|how many (source )?(files|modules|functions)\b.*\b(code|codebase|source|pdfbrick)\b/i.test(q) && !/\bsheets\b/i.test(q)) return own(`PDFBrick's code has ${k.code.length} source files: ${k.code.filter(c => !c.path.endsWith('.rs')).length} in TypeScript (src) and ${k.code.filter(c => c.path.endsWith('.rs')).length} in Rust (src-tauri). They export ${k.code.reduce((n, c) => n + c.has.length, 0).toLocaleString('en-US')} functions, classes and types.`, 'Source');
   const fn = /\b([A-Z][A-Z0-9.]{1,})\b/g, sheets = /\b(sheets|formulas?|functions?|spreadsheet|excel)\b/i.test(q);
   if (sheets) {
-    const { FN_ARGS } = await import('../office/fn-catalog'), names = Object.keys(FN_ARGS);
+    const { FN_ARGS, whyNot } = await import('../office/fn-catalog'), names = Object.keys(FN_ARGS);
     /* (a two-letter name, IF, OR, PI, counts only when Sheets has it: "IT" or "OK" is a word) */
     const asked = [...q.matchAll(fn)].map(m => m[1]).filter(w => !/^(PDF|CSV|XLSX|PDFBRICK)$/.test(w) && (w.length > 2 || FN_ARGS[w] !== undefined));
-    if (asked.length) return own(asked.map(w => (FN_ARGS[w] !== undefined ? `Yes, Sheets has ${w}: =${w}(${FN_ARGS[w]})` : `${w} is not among the ${names.length} functions Sheets lists.`)).join('\n'), 'Sheets functions');
+    if (asked.length) return own(asked.map(w => (FN_ARGS[w] !== undefined ? `Yes, Sheets has ${w}: =${w}(${FN_ARGS[w]})` : whyNot(w) ?? `${w} is not among the ${names.length} functions Sheets lists.`)).join('\n'), 'Sheets functions');
     if (/\b(how many|which|what|list|all)\b.*\b(functions?|formulas?)\b/i.test(q) && !terms(q).some(w => !META.has(w) && !/^(sheet|formula|excel|spreadsheet|have|know|list|there)$/.test(w))) return own(`Sheets lists ${names.length} functions while you type a formula. Some of them: ${['SUM', 'IF', 'SUMIFS', 'XLOOKUP', 'VLOOKUP', 'INDEX', 'MATCH', 'FILTER', 'SORT', 'UNIQUE', 'LET', 'LAMBDA', 'TEXT', 'EDATE', 'PMT'].filter(n => FN_ARGS[n] !== undefined).join(', ')}. Ask for one by its name in capitals to see its arguments.`, 'Sheets functions');
   }
   if (/\b(how many|which|what|list|all)\b.*\btools\b/i.test(q) && !terms(q).some(w => !META.has(w) && !/^(tool|have|there|available|availabl|list|includ|offer|come|group|kind|total)$/.test(w))) {

@@ -61,7 +61,8 @@ describe('dates and times', () => {
     ['=DATEDIF(DATE(2024,1,2),DATE(2024,1,1),"D")', '#NUM!'], ['=DATEDIF(1,2,"Q")', '#NUM!'],
     ['=TIME(25,0,0)', 1 / 24], ['=TIME(1,-30,0)', 0.5 / 24],
     ['=DATE(1900,2,29)', 60], ['=DATE(1900,1,61)', 61], ['=DATE(1900,3,1)', 61], ['=DATE(2024,14,1)', 45689], ['=DATE(2024,1,1)', 45292], ['=DATE(10000,1,1)', '#NUM!'], ['=WEEKDAY(1)', 1], ['=WEEKDAY(DATE(2024,3,15))', 6], ['=WEEKDAY(DATE(2024,3,15),2)', 5], ['=WEEKDAY(DATE(2024,3,15),3)', 4], ['=WEEKDAY(45000,4)', '#NUM!'],
-    ['=YEARFRAC(DATE(2024,2,29),DATE(2024,3,31),0)', 30 / 360],
+    /* (from the last day of February, the 31st stays the 31st: Excel 2010 gives 1 + 31/360 for the first of these) */
+    ['=YEARFRAC(DATE(1995,2,28),DATE(1996,3,31),0)', 391 / 360], ['=YEARFRAC(DATE(2024,2,29),DATE(2024,3,31),0)', 31 / 360],
   ])('%s', (f, want) => { const x = ev(f); if (typeof want === 'number' && !Number.isInteger(want)) close(x, want); else expect(x).toBe(want); });
 });
 

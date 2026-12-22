@@ -1232,7 +1232,7 @@ function mergeSheet(oXml: string, fXml: string, before: Sheet, now: Sheet, resty
     if (nk !== k && si !== undefined) broken.add(si);
     let x = nk === k ? c.xml : c.xml.replace(/\sr="[A-Z]+\d+"/, ` r="${colName(col)}${r + 1}"`);
     // a formula kept as it was (one PDFBrick shows only the value of) follows moved cells and renamed sheets
-    if (ch.any && si === undefined) x = x.replace(/(<f\b[^>]*?)(?:\sref="([^"]*)")?([^>]*>)([^<]*)(<\/f>)/, (_w, a, ref, b, f, e) => `${a}${ref ? ` ref="${moveRef(ref, moves) || ref}"` : ''}${b}${fixXml(f, home, ch)}${e}`);
+    if (ch.any && si === undefined) x = x.replace(/(<f\b(?:(?!\sref=)[^>])*)(?:\sref="([^"]*)")?([^>]*>)([^<]*)(<\/f>)/, (_w, a, ref, b, f, e) => `${a}${ref ? ` ref="${moveRef(ref, moves) || ref}"` : ''}${b}${fixXml(f, home, ch)}${e}`);
     was.set(nk, x); origAt.set(nk, [c.row - 1, c.col]);
     if (si !== undefined) { const g = groups.get(si); if (g) g.push(nk); else groups.set(si, [nk]); }
   }
@@ -1252,12 +1252,20 @@ function mergeSheet(oXml: string, fXml: string, before: Sheet, now: Sheet, resty
     const put = s === undefined ? bare : /\sr="[^"]*"/.test(bare) ? bare.replace(/(\sr="[^"]*")/, `$1 s="${s}"`) : bare.replace(/^<c\b/, `<c s="${s}"`);
     return put + x.slice(open.length);
   };
+  /* a formula PDFBrick cannot work out (REGEXEXTRACT, GROUPBY) that was only moved, or its references with it, keeps
+     Excel's answer */
+  const kept = (k: string): boolean => {
+    const o = was.get(k), f = F.cells.get(k)?.xml, b = before2.get(k), at = origAt.get(k), error = /^<c\b[^>]*\st="e"/;
+    if (!o || !f || !at || !b?.startsWith('=') || !error.test(f) || error.test(o)) return false;
+    return (sameAt.has(k) || (siOf(k) === undefined && `=${fixRefs(b.slice(1), home, ch)}` === now.cells.get(k))) && unknown(...at);
+  };
   const pick = new Map<string, string>(), sameAt = new Set<string>();
   for (const k of new Set([...was.keys(), ...F.cells.keys(), ...now.cells.keys(), ...before2.keys()])) {
     const same = (before2.get(k) ?? '') === (now.cells.get(k) ?? '') && stable(wasStyle.get(k)) === stable(now.styles.get(k));
     if (same) sameAt.add(k);
     if (same && was.has(k)) { const fc = F.cells.get(k)?.xml; pick.set(k, answers ? newAnswer(was.get(k)!, fc && restyle(fc), inexactFormula(now.cells.get(k) ?? ''), () => unknown(...origAt.get(k)!)) : was.get(k)!); continue; }
     if (same && !F.cells.has(k)) continue;
+    if (kept(k)) { pick.set(k, was.get(k)!); continue; }
     const si = siOf(k); if (si !== undefined) broken.add(si);
     const f = F.cells.get(k); if (f) pick.set(k, ownStyle(k, restyle(f.xml))); else pick.delete(k);
   }
@@ -1268,9 +1276,11 @@ function mergeSheet(oXml: string, fXml: string, before: Sheet, now: Sheet, resty
     const m = /<f\b(?=[^>]*\bt="array")[^>]*\bref="([A-Z]+\d+)(?::([A-Z]+\d+))?"/.exec(c.xml);
     if (!m || !/^<c\b[^>]*\scm="/.test(c.xml)) continue;
     const a = parseRef(m[1]), b = parseRef(m[2] ?? m[1]); if (!a || !b) continue;
+    const top = `${moveLine(a.r, true, moves)},${moveLine(a.c, false, moves)}`, whole = kept(top);
     for (let r = a.r; r <= Math.min(b.r, a.r + 1_000_000); r++) for (let cc = a.c; cc <= b.c; cc++) {
       const nr = moveLine(r, true, moves), nc = moveLine(cc, false, moves); if (nr < 0 || nc < 0) continue;
       const k = `${nr},${nc}`, f = F.cells.get(k);
+      if (whole) { const o = was.get(k); if (o && (k === top || !now.cells.has(k))) pick.set(k, o); continue; }
       if (f) pick.set(k, restyle(f.xml)); else pick.delete(k);
     }
   }

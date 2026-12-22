@@ -10761,5 +10761,8 @@
     "one": "{name}: se omite {n} fila o columna oculta de {sheet}",
     "many": "{name}: se omiten {n} filas y columnas ocultas de {sheet}",
     "other": "{name}: se omiten {n} filas y columnas ocultas de {sheet}"
-  }
+  },
+  "{name} needs the internet, and Sheets works offline. The answer Excel saved stays in the file.": "{name} necesita Internet y Sheets funciona sin conexión. La respuesta que guardó Excel se queda en el archivo.",
+  "{name} asks another program, so Sheets cannot work it out. The answer Excel saved stays in the file.": "{name} consulta otro programa, así que Sheets no puede calcularla. La respuesta que guardó Excel se queda en el archivo.",
+  "Sheets does not work out {name} yet. The answer Excel saved stays in the file.": "Sheets todavía no calcula {name}. La respuesta que guardó Excel se queda en el archivo."
 }
