@@ -12719,5 +12719,13 @@
   "{name}: still in the copy: {what}": "{name}: ما زال في النسخة: {what}",
   " · the total row at the end is not counted": " · لا يُحتسب صف الإجمالي في النهاية",
   "The total row at the end is not counted.": "لا يُحتسب صف الإجمالي في النهاية.",
-  "The notes and links of these cells stay on {sheet}: only the cells themselves can be moved to another sheet.": "تبقى ملاحظات هذه الخلايا وروابطها في {sheet}: لا يمكن نقل سوى الخلايا نفسها إلى ورقة أخرى."
+  "The notes and links of these cells stay on {sheet}: only the cells themselves can be moved to another sheet.": "تبقى ملاحظات هذه الخلايا وروابطها في {sheet}: لا يمكن نقل سوى الخلايا نفسها إلى ورقة أخرى.",
+  "{amount} by month ({n} row without a date left out)|{amount} by month ({n} rows without a date left out)": {
+    "zero": "{amount} حسب الشهر (استُبعدت {n} صفوف بلا تاريخ)",
+    "one": "{amount} حسب الشهر (استُبعد صف واحد بلا تاريخ)",
+    "two": "{amount} حسب الشهر (استُبعد صفان بلا تاريخ)",
+    "few": "{amount} حسب الشهر (استُبعدت {n} صفوف بلا تاريخ)",
+    "many": "{amount} حسب الشهر (استُبعد {n} صفًا بلا تاريخ)",
+    "other": "{amount} حسب الشهر (استُبعد {n} صف بلا تاريخ)"
+  }
 }

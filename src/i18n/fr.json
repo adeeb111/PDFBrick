@@ -10778,5 +10778,10 @@
   "{name}: still in the copy: {what}": "{name} : encore dans la copie : {what}",
   " · the total row at the end is not counted": " · la ligne de total à la fin n'est pas comptée",
   "The total row at the end is not counted.": "La ligne de total à la fin n'est pas comptée.",
-  "The notes and links of these cells stay on {sheet}: only the cells themselves can be moved to another sheet.": "Les notes et les liens de ces cellules restent sur {sheet} : seules les cellules elles-mêmes peuvent passer sur une autre feuille."
+  "The notes and links of these cells stay on {sheet}: only the cells themselves can be moved to another sheet.": "Les notes et les liens de ces cellules restent sur {sheet} : seules les cellules elles-mêmes peuvent passer sur une autre feuille.",
+  "{amount} by month ({n} row without a date left out)|{amount} by month ({n} rows without a date left out)": {
+    "one": "{amount} par mois ({n} ligne sans date laissée de côté)",
+    "many": "{amount} par mois ({n} lignes sans date laissées de côté)",
+    "other": "{amount} par mois ({n} lignes sans date laissées de côté)"
+  }
 }

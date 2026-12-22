@@ -3,8 +3,9 @@
    spread (box plots, error bars). Sheets' own kinds (bar, line, pie…) are drawn by office/chart.ts. One look for all:
    white ground, brick first, short labels, no animation. */
 import { t, tn, locale } from '../i18n/i18n';
-import { chartSvg, chartData, niceStep, ticks, PALETTE, type ChartType, type ChartOpts } from '../office/chart';
-import { isViz, rowsOf, sheetGrid, dayOf, num, MAP_KINDS, type Kind, type Fields, type MapKind } from './data';
+import { todayHere } from '../core/today';
+import { chartSvg, niceStep, ticks, PALETTE, type ChartType, type ChartOpts } from '../office/chart';
+import { isViz, rowsOf, fieldData, dayOf, num, MAP_KINDS, type Kind, type Fields, type MapKind } from './data';
 
 export interface VizOpts { log?: boolean; labels?: boolean; /** today, as YYYY-MM-DD (the gantt's line; tests set it) */ today?: string; chart?: ChartOpts }
 export interface Drawn { svg: string; /** what was left out, said in words (places not found, rows without a date…) */ notes: string[] }
@@ -19,6 +20,8 @@ export function short(n: number): string {
   if (a >= 1e9) return `${+(n / 1e9).toFixed(1)}B`;
   if (a >= 1e6) return `${+(n / 1e6).toFixed(1)}M`;
   if (a >= 1e4) return `${+(n / 1e3).toFixed(1)}k`;
+  /* (small ones keep two digits that count: 0.004, not 0) */
+  if (a < 0.1) return n.toLocaleString(locale(), { maximumSignificantDigits: 2 });
   return n.toLocaleString(locale(), { maximumFractionDigits: a < 10 ? 2 : a < 100 ? 1 : 0 });
 }
 /** A label cut to fit about w pixels at 11 px. */
@@ -37,7 +40,7 @@ const scaleKey = (x: number, y: number, lo: number, hi: number, id = `vk${(keys 
 
 /** Draws a kind of chart from a table (names in the first row) and the columns its fields read. */
 export async function vizSvg(kind: Kind, grid: string[][], f: Fields, title: string, W: number, H: number, o: VizOpts = {}): Promise<Drawn> {
-  if (!isViz(kind)) return { svg: chartSvg(kind as ChartType, chartData(sheetGrid(kind as ChartType, grid, f), num), title, W, H, o.chart), notes: [] };
+  if (!isViz(kind)) return { svg: chartSvg(kind as ChartType, fieldData(kind as ChartType, grid, f), title, W, H, o.chart), notes: [] };
   const top = title ? 36 : 12, notes: string[] = [];
   const body = await DRAW[kind]({ grid, f, W, H, top, o, notes });
   return { svg: frame(W, H, title, body), notes };
@@ -263,7 +266,7 @@ function gantt(c: Ctx): string {
     if (x.e === null || x.e <= x.s) { const cx = X(x.s + 0.5), cy = y + rowH / 2, s = bh / 2 + 1; out += `<path d="M${r1(cx)},${r1(cy - s)}L${r1(cx + s)},${r1(cy)}L${r1(cx)},${r1(cy + s)}L${r1(cx - s)},${r1(cy)}Z" fill="${col}"><title>${esc(x.l)}</title></path>`; }
     else out += `<rect x="${r1(X(x.s))}" y="${r1(y + (rowH - bh) / 2)}" width="${r1(Math.max(2, X(x.e + 1) - X(x.s)))}" height="${r1(bh)}" rx="3" fill="${col}"><title>${esc(`${x.l}: ${x.e - x.s + 1} d`)}</title></rect>`;
   });
-  const today = dayOf(c.o.today ?? new Date().toISOString().slice(0, 10));
+  const today = dayOf(c.o.today ?? todayHere());
   if (today !== null && today >= d0 && today <= d1) out += `<line x1="${r1(X(today))}" y1="${axisY + 4}" x2="${r1(X(today))}" y2="${r1(axisY + 8 + rowH * tasks.length)}" stroke="${PALETTE[0]}" stroke-dasharray="4 3"/>${text(X(today) + 3, axisY + 16, t('Today'), { size: 10, fill: PALETTE[0] })}`;
   return out;
 }

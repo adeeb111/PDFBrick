@@ -10141,5 +10141,9 @@
   "{name}: still in the copy: {what}": "{name}: এখনও কপিতে আছে: {what}",
   " · the total row at the end is not counted": " · শেষের মোটের সারি গোনা হয়নি",
   "The total row at the end is not counted.": "শেষের মোটের সারি গোনা হয়নি।",
-  "The notes and links of these cells stay on {sheet}: only the cells themselves can be moved to another sheet.": "এই ঘরগুলোর নোট ও লিঙ্ক {sheet}-এ থেকে যায়: শুধু ঘরগুলোই অন্য শিটে সরানো যায়।"
+  "The notes and links of these cells stay on {sheet}: only the cells themselves can be moved to another sheet.": "এই ঘরগুলোর নোট ও লিঙ্ক {sheet}-এ থেকে যায়: শুধু ঘরগুলোই অন্য শিটে সরানো যায়।",
+  "{amount} by month ({n} row without a date left out)|{amount} by month ({n} rows without a date left out)": {
+    "one": "মাস অনুযায়ী {amount} (তারিখ ছাড়া {n}টি সারি বাদ)",
+    "other": "মাস অনুযায়ী {amount} (তারিখ ছাড়া {n}টি সারি বাদ)"
+  }
 }

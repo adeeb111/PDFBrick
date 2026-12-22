@@ -76,7 +76,7 @@ const FONT = 'font-family="Inter, Segoe UI, Noto Sans, sans-serif"';
 
 /** How a chart looks beyond its kind: axis titles, where its key goes, values on the points, a trend line and how its
  *  numbers read. */
-export interface ChartOpts { xTitle?: string; yTitle?: string; legend?: 'bottom' | 'top' | 'right' | 'none'; labels?: boolean; trend?: boolean; fmt?: 'general' | 'number' | 'percent' | 'currency' }
+export interface ChartOpts { xTitle?: string; yTitle?: string; legend?: 'bottom' | 'top' | 'right' | 'none'; labels?: boolean; trend?: boolean; fmt?: 'general' | 'number' | 'percent' | 'currency'; /** read from an Office file: its bars, lines or areas on top of one another, or as shares of 100% */ stack?: 'sum' | 'share' }
 
 /** A number as the chart's format shows it. */
 function fmtAs(n: number, step: number, f: ChartOpts['fmt']): string {
@@ -115,6 +115,14 @@ export function chartSvg(type: ChartType, d: ChartData, title: string, W: number
   // numbers near the largest there are drawn at a size whose sums stay finite (no axis can tell them apart anyway)
   if (d.series.some(s => s.values.some(v => v !== null && Math.abs(v) > 1e300))) d = { ...d, series: d.series.map(s => ({ ...s, values: s.values.map(v => (v === null ? v : Math.max(-1e300, Math.min(1e300, v)))) })) };
   if (type === 'histogram') d = histogram(d);
+  /* an Office chart stacked in a kind Sheets has no stacked form of: shares of each category's total, and lines and
+     areas each on top of the one before */
+  if (o.stack === 'share') {
+    const all = d.labels.map((_, i) => d.series.reduce((a, s) => a + Math.abs(s.values[i] ?? 0), 0));
+    d = { ...d, series: d.series.map(s => ({ ...s, values: s.values.map((v, i) => (v === null ? v : all[i] ? v / all[i] : 0)) })) }; o = { ...o, fmt: 'percent', labels: false };
+  }
+  const piled = !!o.stack && (type === 'line' || type === 'area');
+  if (piled) { const sum = d.labels.map(() => 0); d = { ...d, series: d.series.map(s => ({ ...s, values: sum.map((_, i) => (sum[i] += s.values[i] ?? 0)) })) }; }
   /* a scatter plots numbers against numbers: the labels when they are numbers, otherwise the first series */
   let xs: number[] | null = null;
   if (type === 'scatter') {
@@ -158,7 +166,7 @@ export function chartSvg(type: ChartType, d: ChartData, title: string, W: number
       a = a2; return path + lab;
     }).join('');
   } else {
-    const flip = type === 'hbar', stacked = type === 'stacked', n = d.labels.length;
+    const flip = type === 'hbar', stacked = type === 'stacked' || (flip && !!o.stack), n = d.labels.length;
     const longest = d.labels.reduce((m, l) => Math.max(m, Math.min(16, String(l).length)), 0);
     const L = (flip ? Math.min(W * 0.35, 12 + longest * 6) : 44) + (o.yTitle ? 16 : 0), R = 12 + keyW;
     const B = 26 + (where === 'bottom' ? keyH : 0) + (o.xTitle ? 16 : 0), T = top + 6 + (o.labels ? 8 : 0);
@@ -221,7 +229,7 @@ export function chartSvg(type: ChartType, d: ChartData, title: string, W: number
         for (let i = 0; i < n; i++) {
           let up = 0, dn = 0;
           d.series.forEach((s, si) => { const v = s.values[i]; if (v === null || v === undefined || !v) return; const a = v > 0 ? up : dn, b = a + v; if (v > 0) up = b; else dn = b; body += bar(i, a, b, 0, 1, si, 0.28); });
-          if (o.labels && (up || dn)) body += label(mid(i), vPos(up) - 3, up + dn);
+          if (o.labels && (up || dn)) body += flip ? label(vPos(up) + 4, mid(i) + 3, up + dn, 'start') : label(mid(i), vPos(up) - 3, up + dn);
         }
       } else {
         d.series.forEach((s, si) => {
@@ -229,7 +237,9 @@ export function chartSvg(type: ChartType, d: ChartData, title: string, W: number
           const pts: string[] = [], runs: [number, number][][] = [[]];
           s.values.forEach((v, i) => { if (v === null) { if (runs[runs.length - 1].length) runs.push([]); return; } pts.push(`${mid(i).toFixed(1)},${vPos(v).toFixed(1)}`); runs[runs.length - 1].push([mid(i), vPos(v)]); });
           for (const run of runs) {
-            if (type === 'area' && run.length > 1) body += `<polygon points="${run[0][0].toFixed(1)},${vPos(Math.max(lo, Math.min(0, hi))).toFixed(1)} ${run.map(q => `${q[0].toFixed(1)},${q[1].toFixed(1)}`).join(' ')} ${run[run.length - 1][0].toFixed(1)},${vPos(Math.max(lo, Math.min(0, hi))).toFixed(1)}" fill="${color(si)}" fill-opacity="0.28"/>`;
+            const under = piled && si ? d.series[si - 1].values : null;
+            if (under && type === 'area' && run.length > 1) body += `<polygon points="${[...run.map(q => `${q[0].toFixed(1)},${q[1].toFixed(1)}`), ...under.map((v, i) => `${mid(i).toFixed(1)},${vPos(v ?? 0).toFixed(1)}`).reverse()].join(' ')}" fill="${color(si)}" fill-opacity="0.28"/>`;
+            else if (type === 'area' && run.length > 1) body += `<polygon points="${run[0][0].toFixed(1)},${vPos(Math.max(lo, Math.min(0, hi))).toFixed(1)} ${run.map(q => `${q[0].toFixed(1)},${q[1].toFixed(1)}`).join(' ')} ${run[run.length - 1][0].toFixed(1)},${vPos(Math.max(lo, Math.min(0, hi))).toFixed(1)}" fill="${color(si)}" fill-opacity="0.28"/>`;
             if (run.length > 1) body += `<polyline points="${run.map(q => `${q[0].toFixed(1)},${q[1].toFixed(1)}`).join(' ')}" fill="none" stroke="${color(si)}" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round"/>`;
           }
           if ((type === 'line' && n <= 40) || runs.some(r => r.length === 1)) body += pts.map(p => `<circle cx="${p.split(',')[0]}" cy="${p.split(',')[1]}" r="2.6" fill="${color(si)}"/>`).join('');
@@ -288,7 +298,7 @@ export interface ChartSpec { type: ChartType; title: string; data: ChartData; op
 
 /** An Office chart (a PowerPoint slide's or an Excel sheet's chart part) drawn by this chart engine: bar, line or pie, from the categories and
  *  numbers saved in it. Null when it holds nothing to draw. */
-export function chartFromXml(src: string, W: number, H: number, cellsOf?: (ref: string) => string[] | undefined): string | null {
+export function chartFromXml(src: string, W: number, H: number, cellsOf?: (ref: string, names?: boolean) => string[] | undefined): string | null {
   const c = chartSpecFromXml(src, cellsOf);
   return c ? chartSvg(c.type, c.data, c.title, Math.max(80, W), Math.max(60, H), c.opts) : null;
 }
@@ -297,7 +307,7 @@ export function chartFromXml(src: string, W: number, H: number, cellsOf?: (ref: 
 export const chartRefs = (src: string): string[] => [...new Set([...src.matchAll(/<(?:\w+:)?f>([^<]*)<\//g)].map(m => m[1].replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&(?:apos|#39);/g, "'").replace(/&amp;/g, '&')))];
 const oneLine = (f: string) => { const m = /\$?([A-Z]+)\$?(\d+)(?::\$?([A-Z]+)\$?(\d+))?$/.exec(f.trim()); return !!m && (!m[3] || m[1] === m[3] || m[2] === m[4]); };
 /** An Office chart's kind, title, numbers and look (null when it holds nothing to draw). */
-export function chartSpecFromXml(src: string, cellsOf?: (ref: string) => string[] | undefined): ChartSpec | null {
+export function chartSpecFromXml(src: string, cellsOf?: (ref: string, names?: boolean) => string[] | undefined): ChartSpec | null {
   let d: Document; try { d = parseSafeXml(src); } catch { return null; }
   const plot = byLocal(d, 'plotArea')[0]; if (!plot) return null;
   const kids = (e: Element | undefined, n: string) => (e ? [...e.children].filter(c => c.localName === n) : []);
@@ -306,18 +316,23 @@ export function chartSpecFromXml(src: string, cellsOf?: (ref: string) => string[
   const kn = kindEl.localName, grouping = byLocal(kindEl, 'grouping')[0]?.getAttribute('val'), dir = byLocal(kindEl, 'barDir')[0]?.getAttribute('val');
   const type: ChartType = /^(pie|doughnut|pie3D|ofPie)Chart$/.test(kn) ? 'pie' : /^area(3D)?Chart$/.test(kn) ? 'area' : /^(scatter|bubble)Chart$/.test(kn) ? 'scatter' : /^(line|line3D|radar|stock)Chart$/.test(kn) ? 'line'
     : dir === 'bar' ? 'hbar' : /stacked/i.test(grouping ?? '') ? 'stacked' : 'bar';
-  const was: ChartSpec['was'] = kindEls.length > 1 ? 'other' : kn === 'doughnutChart' ? 'doughnut' : kn === 'radarChart' ? 'radar' : /^(pie|line|scatter)Chart$/.test(kn) || (kn === 'areaChart' && !/stacked/i.test(grouping ?? '')) || (kn === 'barChart' && !(dir === 'bar' && /stacked/i.test(grouping ?? '')) && grouping !== 'percentStacked') ? undefined : 'other';
+  const stack: ChartOpts['stack'] = kindEls.length > 1 || type === 'pie' || type === 'scatter' ? undefined : grouping === 'percentStacked' ? 'share' : grouping === 'stacked' && type !== 'stacked' ? 'sum' : undefined;
+  const was: ChartSpec['was'] = kindEls.length > 1 || stack ? 'other' : kn === 'doughnutChart' ? 'doughnut' : kn === 'radarChart' ? 'radar' : /^(pie|line|scatter)Chart$/.test(kn) || (kn === 'areaChart' && !/stacked/i.test(grouping ?? '')) || (kn === 'barChart' && !(dir === 'bar' && /stacked/i.test(grouping ?? '')) && grouping !== 'percentStacked') ? undefined : 'other';
   /* (in a workbook a chart follows its cells: the values kept in it are those of the last save, or none at all as some
      programs save them) */
-  const pts = (e: Element | undefined) => { const out: string[] = []; if (!e) return out;
+  const pts = (e: Element | undefined, names = false) => { const out: string[] = []; if (!e) return out;
     const f = cellsOf ? byLocal(e, 'f')[0]?.textContent : undefined, n = byLocal(e, 'pt').length;
     /* (one row or column of cells: categories in several levels stay as the file has them) */
-    if (f) { const now = cellsOf!(f); if (now && (!n || oneLine(f))) { if (n) while (now.length && now[now.length - 1] === '') now.pop(); return now.slice(0, 10000); } if (!n) return out; }
+    if (f) { const now = cellsOf!(f, names); if (now && (!n || oneLine(f))) { if (n) while (now.length && now[now.length - 1] === '') now.pop(); return now.slice(0, 10000); } if (!n) return out; }
     /* an index past what a chart can show (a damaged or hostile file) is left out, never an array that size */
-    for (const p of byLocal(e, 'pt')) { const i = Number(p.getAttribute('idx') ?? out.length); if (Number.isInteger(i) && i >= 0 && i < 10000) out[i] = byLocal(p, 'v')[0]?.textContent ?? ''; } return out; };
+    for (const p of byLocal(e, 'pt')) { const i = Number(p.getAttribute('idx') ?? out.length); if (Number.isInteger(i) && i >= 0 && i < 10000) out[i] = byLocal(p, 'v')[0]?.textContent ?? ''; }
+    /* (dates are kept as day numbers, 46023, with the format they show in) */
+    const code = names && kids(e, 'numRef').length ? (byLocal(e, 'formatCode')[0]?.textContent ?? '').replace(/"[^"]*"|\\.|\[[^\]]*\]/g, '') : '';
+    const day0 = Date.UTC(1899, 11, 30) + (/^(1|true)$/.test(byLocal(d, 'date1904')[0]?.getAttribute('val') ?? '') ? 1462 * 864e5 : 0);
+    return /[dy]/i.test(code) ? out.map(v => { const n = Number(v); return v !== '' && n >= 1 && n < 2_950_000 ? new Date(day0 + Math.floor(n) * 864e5).toISOString().slice(0, 10) : v; }) : out; };
   const toNum = (v: string | undefined) => (v === '' || v === undefined || !Number.isFinite(Number(v)) ? null : Number(v));
   const sers = kindEls.flatMap(k => byLocal(k, 'ser'));
-  const catOf = (sr: Element) => pts(kids(sr, 'cat')[0] ?? kids(sr, 'xVal')[0]);
+  const catOf = (sr: Element) => (kids(sr, 'cat')[0] ? pts(kids(sr, 'cat')[0], true) : pts(kids(sr, 'xVal')[0]));
   /* (the categories are the first series' that has any) */
   let labels: string[] = []; for (const sr of sers) { labels = catOf(sr); if (labels.length) break; }
   const nameOf = (sr: Element, i: number) => { const tx = kids(sr, 'tx')[0]; const f = tx && cellsOf ? byLocal(tx, 'f')[0]?.textContent : undefined; return (f && cellsOf!(f)?.[0]) || (tx && byLocal(tx, 'v')[0]?.textContent) || `Series ${i + 1}`; };
@@ -349,7 +364,7 @@ export function chartSpecFromXml(src: string, cellsOf?: (ref: string) => string[
   const key = byLocal(d, 'legend')[0], at = key ? kids(key, 'legendPos')[0]?.getAttribute('val') ?? 'r' : '';
   opts.legend = !key ? 'none' : at === 'b' ? 'bottom' : at === 't' ? 'top' : 'right';
   if (kindEls.some(k => byLocal(k, 'showVal').some(e => /^(1|true)$/.test(e.getAttribute('val') ?? '')))) opts.labels = true;
-  if (byLocal(kindEl, 'trendline').length) opts.trend = true;
+  if (stack) opts.stack = stack; else if (byLocal(kindEl, 'trendline').length) opts.trend = true;
   const code = kids(axes.filter(e => e.localName === 'valAx').at(-1), 'numFmt')[0]?.getAttribute('formatCode') ?? '';
   if (code.includes('%')) opts.fmt = 'percent'; else if (code.includes('$') && !/\[\$(?!\$)/.test(code)) opts.fmt = 'currency'; else if (/0\.0/.test(code)) opts.fmt = 'number';
   return { type, title, data: { labels: Array.from({ length: n }, (_, i) => labels[i] ?? String(i + 1)), series: series.map(x => ({ ...x, values: Array.from({ length: n }, (_, i) => x.values[i] ?? null) })) }, opts, ...(was ? { was } : {}) };

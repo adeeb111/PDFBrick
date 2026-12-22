@@ -25,6 +25,7 @@ import { phoneTop, wirePhoneTop } from '../ui/phonetop';
 import { rowEnds, ribbonPlain, syncRow } from '../app/onerow';
 import { topLayer } from '../app/layers';
 import { t, tn, currentLang, locale } from '../i18n/i18n';
+import { todayHere } from '../core/today';
 import { emptyDrop } from '../ui/drop';
 
 const PT = 96 / 72;
@@ -1468,7 +1469,7 @@ async function insertField(kind: 'text' | 'drop' | 'date' | 'check') {
   let html = '';
   if (kind === 'text') html = `<span data-cc="text" style="${CC_BG}">${esc(t('Type here'))}</span>`;
   else if (kind === 'check') html = `<span data-cc="check" data-cc-on="0" style="${CC_BG}">\u2610</span>`;
-  else if (kind === 'date') { const d = new Date().toISOString().slice(0, 10); html = `<span data-cc="date" data-cc-on="${d}" data-cc-fmt="yyyy-MM-dd" style="${CC_BG}">${d}</span>`; }
+  else if (kind === 'date') { const d = todayHere(); html = `<span data-cc="date" data-cc-on="${d}" data-cc-fmt="yyyy-MM-dd" style="${CC_BG}">${d}</span>`; }
   else {
     const { askForm } = await import('../app/form');
     const v = await askForm(t('List to choose from'), [{ k: 'text', id: 'items', label: t('Choices (separated by commas)'), value: '', raw: true }], t('Insert'));
@@ -1508,7 +1509,7 @@ async function fillField(cc: HTMLElement) {
     return;
   }
   if (cc.dataset.cc === 'date') {
-    const v = await askForm(cc.dataset.ccTitle || t('Date'), [{ k: 'text', id: 'd', label: t('Date (year-month-day)'), value: D.realDate(D.fieldText(cc).trim()) ? D.fieldText(cc).trim() : cc.dataset.ccOn ?? new Date().toISOString().slice(0, 10), raw: true }], t('Apply'));
+    const v = await askForm(cc.dataset.ccTitle || t('Date'), [{ k: 'text', id: 'd', label: t('Date (year-month-day)'), value: D.realDate(D.fieldText(cc).trim()) ? D.fieldText(cc).trim() : cc.dataset.ccOn ?? todayHere(), raw: true }], t('Apply'));
     const d = String(v?.d ?? '').trim(); if (!v) return;
     const [yy, mm, dd] = d.split('-').map(Number), real = new Date(Date.UTC(yy, mm - 1, dd));
     if (!/^\d{4}-\d\d-\d\d$/.test(d) || real.getUTCFullYear() !== yy || real.getUTCMonth() !== mm - 1 || real.getUTCDate() !== dd) { toast(t('Type the date as year-month-day, such as 2026-03-31.')); return; }

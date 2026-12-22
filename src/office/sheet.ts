@@ -7,7 +7,7 @@ import { chartSvg, chartData, chartPng, chartFromXml, chartRefs, chartName, CHAR
 import { PDFDocument, rgb, pushGraphicsState, popGraphicsState, rectangle, clip, endPath, type PDFImage } from 'pdf-lib';
 import { esc, toast, replaceMenu } from '../app/dom';
 import { state, unsavedElsewhere, studioUnsaved } from '../app/state';
-import { Calc, show, FILL, typedCommas, typedHere, chartText, chartNum, addr, colName, colIndex, sheetRef, formulaSteps, Err, literal, parseRef, type Val } from './formula';
+import { Calc, show, FILL, typedCommas, typedHere, chartText, chartNum, addr, colName, colIndex, sheetRef, formulaSteps, dataText, Err, literal, parseRef, type Val } from './formula';
 import { newSheet, tableSheet, sheetName, key, unkey, isLive, lineMoves, type LineMove, type FilterCond, used, parseDelimited, shiftRefs, shiftFormula, moveRefs, renameSheet, sheetNameProblem, toDelimited, readXlsx, writeNotes, writeXlsx, bookToJson, bookFromJson, readNotes, MAX_SHEETS, type Sheet, type Style, type Edge } from './sheet-io';
 import { currentProject, keepWorkbook, noteShift, forgetShifts, type Workbook } from '../project/project';
 import { Stamper } from '../tools/_text';
@@ -109,13 +109,14 @@ function refCells(book: Sheet[], calc: Calc, f: string, here: string): string[] 
 
 /** The cells a chart of the file is drawn from as they are now, hidden rows and columns left out as Excel does; nothing
  *  when they cannot be told here (another workbook, a function not known here), so the chart's own values show. */
-export function artCells(book: Sheet[], calc: Calc, f: string, here: string): string[] | undefined {
+export function artCells(book: Sheet[], calc: Calc, f: string, here: string, names = false): string[] | undefined {
   const m = /^(?:(?:'((?:[^']|'')+)'|([^!]+))!)?\$?([A-Z]{1,3})\$?(\d+)(?::\$?([A-Z]{1,3})\$?(\d+))?$/.exec(f.trim()), name = m?.[1]?.replace(/''/g, "'") ?? m?.[2] ?? here, sh = m && book.find(x => x.name === name); if (!m || !sh) return undefined;
   const a = parseRef(`${m[3]}${m[4]}`), b = m[5] ? parseRef(`${m[5]}${m[6]}`) : a, out: string[] = []; if (!a || !b) return undefined;
   const rows = new Set(sh.hiddenRows ?? []), cols = new Set(sh.hiddenCols ?? []);
   for (let r = a.r; r <= Math.min(b.r, a.r + 9999); r++) if (!rows.has(r)) for (let c = a.c; c <= Math.min(b.c, a.c + 9999); c++) if (!cols.has(c)) {
     const v = sh.cells.has(key(r, c)) || calc.spilled(sh.name, r, c) ? calc.value(sh.name, r, c) : null; if (v instanceof Err && v.code === '#NAME?') return undefined;
-    out.push(v instanceof Err ? '' : String(v ?? ''));
+    /* (a chart's names read as their cells show: 2026-01-05, not 46027; its values stay the numbers they are) */
+    out.push(v instanceof Err ? '' : names && typeof v === 'number' ? shownIn(calc, sh, r, c) : String(v ?? ''));
   }
   return out;
 }
@@ -451,8 +452,8 @@ export function openSheet(file?: { name: string; bytes: Uint8Array }, wb?: Workb
     el.querySelector('[data-c="freeze"]')!.setAttribute('aria-pressed', String(!!(panes(s).rows || panes(s).cols)));
     el.querySelector('.stabs')!.innerHTML = book.map((b, i) => `<button class="stab${b.hidden ? ' hid' : ''}" data-sheet="${i}" aria-current="${i === cur}"${b.hidden ? ` title="${esc(t('Hidden in Excel; it stays hidden when saved'))}"` : ''}>${esc(b.name)}</button>`).join('');
     // status: sum / average / count of the selection, like Excel's status bar
-    const nums: number[] = []; let count = 0;
-    if ((g.r2 - g.r1 + 1) * (g.c2 - g.c1 + 1) > 1 && (g.r2 - g.r1 + 1) * (g.c2 - g.c1 + 1) < 50000) forRange((r, c) => { if (!s.cells.get(key(r, c))) return; count++; const v = calc.value(s.name, r, c); if (typeof v === 'number') nums.push(v); });
+    const nums: number[] = [], noRow = new Set(s.hiddenRows), noCol = new Set(s.hiddenCols); let count = 0;
+    if ((g.r2 - g.r1 + 1) * (g.c2 - g.c1 + 1) > 1 && (g.r2 - g.r1 + 1) * (g.c2 - g.c1 + 1) < 50000) forRange((r, c) => { if (noRow.has(r) || noCol.has(c) || (!s.cells.get(key(r, c)) && !calc.spilled(s.name, r, c))) return; count++; const v = calc.value(s.name, r, c); if (typeof v === 'number') nums.push(v); });
     el.querySelector('.sstat')!.textContent = count > 1 ? (nums.length ? t('Count {count} · Sum {sum} · Average {average}', { count, sum: show(nums.reduce((a, b) => a + b, 0)), average: show(nums.reduce((a, b) => a + b, 0) / nums.length) }) : t('Count {count}', { count })) : '';
   }
   // one redraw a frame however many scroll events arrive in it
@@ -788,14 +789,14 @@ export function openSheet(file?: { name: string; bytes: Uint8Array }, wb?: Workb
     const x = colX(a.c) + a.dx / 0.75, y = rowY(a.r) + a.dy / 0.75;
     const w = a.to ? colX(a.to.c) + a.to.dx / 0.75 - x : (a.w ?? 0) / 0.75, h = a.to ? rowY(a.to.r) + a.to.dy / 0.75 - y : (a.h ?? 0) / 0.75;
     if (w < 4 || h < 4) return '';
-    const body = a.chart ? chartFromXml(a.chart, w, h, f => artCells(book, calc, f, sheet().name)) ?? '' : a.img ? `<img src="${esc(a.img)}" alt="" style="width:100%;height:100%;object-fit:fill">` : '';
+    const body = a.chart ? chartFromXml(a.chart, w, h, (f, names) => artCells(book, calc, f, sheet().name, names)) ?? '' : a.img ? `<img src="${esc(a.img)}" alt="" style="width:100%;height:100%;object-fit:fill">` : '';
     return body ? `<div class="chart art" title="${esc(t('From the file: kept as Excel has it'))}" style="inset-inline-start:${HEAD_W + x}px;top:${ROW_H + y}px;width:${w}px;height:${h}px">${body}</div>` : '';
   }).join('');
   function drawCharts() {
     const list = sheet().charts ?? [];
     // the charts and the cells they show decide what is drawn, so they are compared first, and the pictures are made
     // again only when one of them changed: making every chart's picture on each draw cost more than the check saved
-    const cells = list.map(chartCells), sig = JSON.stringify([cur, list, cells, (sheet().art ?? []).map(a => [a.r, a.c, a.dx, a.dy, a.to, a.chart && chartRefs(a.chart).map(f => artCells(book, calc, f, sheet().name))]), sheet().hiddenRows?.length ?? 0]);
+    const cells = list.map(chartCells), sig = JSON.stringify([cur, list, cells, (sheet().art ?? []).map(a => [a.r, a.c, a.dx, a.dy, a.to, a.chart && chartRefs(a.chart).map(f => [artCells(book, calc, f, sheet().name), artCells(book, calc, f, sheet().name, true)])]), sheet().hiddenRows?.length ?? 0]);
     if (sig === chartSig) return;
     chartSig = sig;
     const svgs = list.map((ch, i) => chartSvg(ch.type, chartData(cells[i], chartNum), ch.title, ch.w, ch.h, ch.opts));
@@ -1797,7 +1798,7 @@ export function openSheet(file?: { name: string; bytes: Uint8Array }, wb?: Workb
       if (g.r1 === g.r2) { toast(t('Select the cells to chart first, with their headings.')); return; }
       commit();
       const grid: string[][] = [];
-      for (let r = g.r1; r <= Math.min(g.r2, g.r1 + 4999); r++) { const row: string[] = []; for (let cc = g.c1; cc <= g.c2; cc++) row.push(sheet().cells.has(key(r, cc)) || calc.spilled(sheet().name, r, cc) ? show(calc.value(sheet().name, r, cc), calc.fmtAt(sheet().name, r, cc, sheet().styles.get(key(r, cc))?.fmt)) : ''); grid.push(row); }
+      for (let r = g.r1; r <= Math.min(g.r2, g.r1 + 4999); r++) { const row: string[] = []; for (let cc = g.c1; cc <= g.c2; cc++) row.push(sheet().cells.has(key(r, cc)) || calc.spilled(sheet().name, r, cc) ? dataText(calc.value(sheet().name, r, cc), calc.fmtAt(sheet().name, r, cc, sheet().styles.get(key(r, cc))?.fmt), sheet().styles.get(key(r, cc))?.cur) : ''); grid.push(row); }
       const live = { book: wbId, sheet: sheet().name, sheetId: sheet().id, range: { r: g.r1, c: g.c1, r2: g.r2, c2: g.c2 } };
       void import('../viz/studio').then(m => m.openViz({ source: { id: `s:${wbId}`, name: `${name} › ${sheet().name}`, grid, live }, insert: { label: t('Save as a brick'), run: async v => {
         const { saveBrick } = await import('../draw/bricks');
@@ -2185,7 +2186,7 @@ async function sheetsToPdf(book: Sheet[], calc: Calc, file = ''): Promise<Uint8A
       const x = X(a.c) + a.dx, y = Y(a.r) + a.dy, w = a.to ? X(a.to.c) + a.to.dx - x : a.w ?? 0, h = a.to ? Y(a.to.r) + a.to.dy - y : a.h ?? 0;
       if (w < 4 || h < 4) continue;
       over.push({ x, y, w, h, make: async () => {
-        if (a.chart) { const svg = chartFromXml(a.chart, w, h, f => artCells(book, calc, f, s.name)); return svg ? doc.embedPng((await chartPng(svg, 3)).src) : null; }
+        if (a.chart) { const svg = chartFromXml(a.chart, w, h, (f, names) => artCells(book, calc, f, s.name, names)); return svg ? doc.embedPng((await chartPng(svg, 3)).src) : null; }
         if (!a.img) return null;
         const bin = fromBase64(a.img.split(',')[1]); if (!bin) return null;
         return a.img.startsWith('data:image/png') ? doc.embedPng(bin) : doc.embedJpg(bin);
