@@ -4,10 +4,9 @@ Last rewritten 21 December 2026. The only handover. Rewrite it at the end of you
 ## In one minute
 
 - Branch `dev-1.2.1`. Live release: **1.2.0** (16 December 2026), on `main`.
-- All 86 findings on 1.2.0 are fixed; the Windows PC check of 19 December is done.
 - **Version 1.2.1 is ready but for the PC check below** (21 December): version numbers, `RELEASE-NOTES-1.2.1.md`, CHANGELOG, website facts and
   tool pages (83 tools) are done.
-- **Team review (21 December: 2 security, agent AI, optimizer, architect).** Their security findings are fixed but for the two below;
+- **Team review (21 December: 2 security, agent AI, optimizer, architect).** Their security findings are fixed;
   the attacks were run against the real `pdfbrick mcp` on Linux and fail. Tests: `tests/agent-door.test.ts`, `mcp.rs`, `cli.rs`.
 - **Website for AI agents:** `site/agents/` from `content/agents/` and `geo/agent-tools.json`. After changing a tool: `npm run agent-tools`.
 - **Kept copies** and **Chart to table** were wrong and are fixed (what and why: the commits of 21 December). Chart to table is right on
@@ -21,35 +20,35 @@ Last rewritten 21 December 2026. The only handover. Rewrite it at the end of you
   above fix it per layout once the person corrects one file.
 - Found, not fixed (shared Ask code): `stem()` in `src/search/terms.ts` leaves words of 4 letters alone, so "end" never
   finds "ends" (also fee/fees, day/days). A fix makes every PC's word list again (`store.ts` fmt), so it waits for 1.3.
-- 1.2.1 can be released only after the Windows checks.
 
 ## PC check for 1.2.1 (installer: the Windows build of this branch, artifact `pdfbrick-windows`)
 
-1. Install over 1.2.0. The app opens, settings are kept, the font list fills, the tray icon works, a page prints to PDF.
+**Passed on GitHub's Windows, on the installed program (36 checks, run 50957979454, branch `check/windows-1.2.1`, `tools/e2e/windows/check.py`):**
+installing over 1.2.0 with settings kept, `--json` in PowerShell, OCR, scanned table to Excel, kept copy from the command line, the AI door
+(hostile file, network paths, other folders, password on no command line, switch-off stops a long OCR), the internet mark, web page and Word to
+PDF with LibreOffice, uninstalling (kept copies go, documents stay). The window opens a PDF and shows it (seen in one picture, not clicked).
+That script could not click in the window: the debugging port did not open in 2 tries. **Left for his PC:**
+
+1. The font list fills, the tray icon works, a page prints to PDF. Connect one real AI app with the snippets of `content/agents/page.md`.
 2. **Kept copies:** open a PDF from a folder in Your files, change it, Ctrl+S twice. Your files ▸ ⋯ ▸ History shows 2 kept copies.
    Open one. Put one back: the file is the old one and there are 3. Rename the file in Your files: they are still there. Remove them.
 3. **Redact** a word in that file, Ctrl+S: History shows no kept copies, and `%LOCALAPPDATA%\io.github.adeeb111.pdfbrick\kept` holds none of it.
 4. Settings ▸ Privacy and data ▸ Kept copies ▸ Clear: the folder has no copies left.
 5. Your files: pick 3 files, Shelf, Space preview, Rename with Undo, status icons on a locked and a signed PDF.
 6. BrickNote: link a file, Ask this notebook, click the citation: the file opens at its page.
-7. Convert a Word file with Word installed: the receipt shows. Run a workflow on 5 files, one of them broken: the bars and reasons.
-8. **AI apps:** Settings ▸ Intelligence ▸ AI apps (MCP). Connect one with the snippets of `content/agents/page.md` (fix the page if one is
-   wrong). Read a PDF, OCR a scan, turn the switch off during a long OCR: it stops. The `--json` commands print in PowerShell.
-9. `pdfbrick mcp`: `read_text` of `\\some-pc\x\a.pdf` is refused at once. Extract attachments of a downloaded PDF: the results keep
-   Windows' "from the internet" mark. A web page and a Word file to PDF, with Word and with LibreOffice.
-10. Chart to table on a bar chart saved as PDF by Excel and by PowerPoint: compare with the sheet.
+7. Convert a Word file **with Word installed**: the receipt shows. Run a workflow on 5 files, one of them broken: the bars and reasons.
+8. Chart to table on a bar chart saved as PDF by Excel and by PowerPoint: compare with the sheet.
 
 ## Next
 
 | # | What | State |
 | --- | --- | --- |
 | 1 | The PC check above | **next**; on his PC |
-| 2 | **His decision:** the visitor counter's script (Cloudflare) runs on the same address as the web editor, so if it were ever hacked it could read notebooks kept in the browser. Move the editor to its own address, or drop the counter | ask him |
-| 3 | `pages.yml`: build and publish in two jobs, so no npm package runs beside the write token | after 1.2.1 |
-| 4 | Merge to `main`, sign, publish. He signs himself | his step |
-| 5 | One page on a real printer, measured with a ruler. The PC has no printer | open, small |
+| 2 | `pages.yml` is two jobs now (npm without the write token). Its publish side ran by hand only: watch its first run on `main` | after the merge |
+| 3 | Merge to `main`, sign, publish. He signs himself | his step |
+| 4 | One page on a real printer, measured with a ruler. The PC has no printer | open, small |
 
-## 1.3, proposed by the team (he has not said yes)
+## 1.3, approved by him on 21 December: branch `dev-1.3`, not in 1.2.1
 
 An agent finishes 1 of 5 real jobs cleanly today. In order, the first four matter most:
 1. Answers as data over MCP (`structuredContent`: ok, files, warnings; a failed check is not an error), one result type for every check
@@ -68,6 +67,7 @@ Not: a warm shared engine first, or "verified" on what was not checked.
 - Ask has one engine, MindBot. The old one is gone.
 - "Update all" in Brick Graph also changes live values inside text.
 - The website never names or compares other products. No analytics in the app or the editor.
+- The visitor counter (Cloudflare) stays on the website.
 - The installer stays signed by Adeeb on his PC, never in GitHub.
 
 ## Known and left, only when he asks

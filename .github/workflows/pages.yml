@@ -13,31 +13,55 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: write
+  contents: read
 
-
+# Two jobs, so no npm package ever runs beside the token that can write to the repository: `build` runs npm and can only
+# read; `publish` runs no npm, only this repository's own scripts, and takes nothing from `build` but the app's files.
 jobs:
-  publish:
+  build:
     # after a Windows build, only one that can have attached an installer: a release, or a rebuild started by hand
     # with a tag (dev and main builds change nothing on the site)
     # that succeeded
     if: github.event_name != 'workflow_run' || (github.event.workflow_run.conclusion == 'success' && (github.event.workflow_run.event == 'release' || github.event.workflow_run.event == 'workflow_dispatch'))
-    # one publish at a time; a publish that has started is never cancelled (a later one waits, and the newest waiting
-    # one replaces any other waiting), so a push cannot stop the publish that moves Download to a new installer
-    concurrency:
-      group: pages
-      cancel-in-progress: false
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    outputs:
+      sha: ${{ steps.at.outputs.sha }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262   # v4.4.0
-        with: { ref: main, fetch-depth: 0, persist-credentials: false }
+        with: { ref: main, persist-credentials: false }
+      - id: at
+        run: echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020   # v4.4.0
         with: { node-version: 22, cache: npm }
       - run: npm ci
       - run: npm run build
       # the tool pages, blog, fact sheet, llms.txt and sitemap must match their sources (npm run seo writes them)
       - run: npm run seo:check
+      - name: Hand over the app (without source maps)
+        run: find dist -name '*.map' -delete
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02   # v4.6.2
+        with: { name: web-app, path: dist, if-no-files-found: error, include-hidden-files: true, retention-days: 1 }
+
+  publish:
+    needs: build
+    permissions:
+      contents: write
+    # one publish at a time; a publish that has started is never cancelled (a later one waits, and the newest waiting
+    # one replaces any other waiting), so a push cannot stop the publish that moves Download to a new installer
+    concurrency:
+      group: pages
+      cancel-in-progress: false
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      # the very commit the app was built from
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262   # v4.4.0
+        with: { ref: "${{ needs.build.outputs.sha }}", persist-credentials: false }
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020   # v4.4.0
+        with: { node-version: 22 }
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093   # v4.3.0
+        with: { name: web-app, path: "${{ runner.temp }}/web-app" }
       - name: Point Download at the newest installer that is there
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -84,11 +108,11 @@ jobs:
           # each published version of the site gets its own offline cache, so the visitors' copy is replaced
           sed -i "s/'pdfbrick-site-dev'/'pdfbrick-site-${GITHUB_SHA::7}'/" site/sw.js
           grep -q "pdfbrick-site-${GITHUB_SHA::7}" site/sw.js || { echo "site/sw.js cache name not stamped"; exit 1; }
-      - name: Put the app under site/app (without source maps)
+      - name: Put the app under site/app
         run: |
+          test -f "$RUNNER_TEMP/web-app/index.html"
           rm -rf site/app
-          cp -r dist site/app
-          find site/app -name '*.map' -delete
+          cp -r "$RUNNER_TEMP/web-app" site/app
       - name: Connect public website analytics (editor excluded)
         run: |
           node scripts/site-analytics.mjs --dir site
@@ -97,7 +121,12 @@ jobs:
         env:
           TOKEN: ${{ secrets.GITHUB_TOKEN }}
           REPO: ${{ github.repository }}
+          BUILT: ${{ needs.build.outputs.sha }}
         run: |
+          # main moved on while this one was building: its own run publishes the newer site, this one must not go over it
+          now=$(git ls-remote "https://x-access-token:${TOKEN}@github.com/${REPO}.git" refs/heads/main | cut -f1)
+          if [ -z "$now" ]; then echo "main could not be read, so nothing was published"; exit 1; fi
+          if [ "$now" != "$BUILT" ]; then echo "::warning::main is at ${now::7}, this built ${BUILT::7}: not published, the newer run does it"; exit 0; fi
           cd site
           touch .nojekyll
           git init -q -b gh-pages
