@@ -10,11 +10,11 @@ import { PATTERNS, placesOf, stillOn } from '../../secure/mark-words';
 import { maybeUnread } from '../../secure/unread-pages';
 import { t, tn } from '../../i18n/i18n';
 
-/** One or more texts: a JSON list (["Ann Lee","4417"]), or one text as it is. */
+/** One or more texts: a JSON list (["Ann Lee","4417"]), or one text as it is ([2024] is the text "[2024]"). */
 export function wordsOf(raw: string): string[] {
   const s = raw.trim(); let list: unknown = null;
   if (s.startsWith('[')) { try { list = JSON.parse(s); } catch { /* one text that starts with [ */ } }
-  return [...new Set((Array.isArray(list) ? list.map(String) : [s]).map(w => w.trim()).filter(Boolean))];
+  return [...new Set((Array.isArray(list) && list.some(w => typeof w === 'string') ? list.map(String) : [s]).map(w => w.trim()).filter(Boolean))];
 }
 
 export async function run(ctx: ToolContext) {

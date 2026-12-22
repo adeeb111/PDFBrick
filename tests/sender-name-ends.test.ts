@@ -8,6 +8,9 @@ it.each([
   ['Blue Heron Dental Clinic 45 Queen Street', 'Blue Heron Dental Clinic'],
   ['From: Maple Print Inc 7B Mill Lane', 'Maple Print Inc'],
   ['Studio 54\nInvoice 12', 'Studio 54'],
+  ['From: Studio 54 Ltd', 'Studio 54 Ltd'],
+  ['Phase 2 Electrical Ltd 9 Oak Avenue', 'Phase 2 Electrical Ltd'],
+  ['Level 3 Communications LLC', 'Level 3 Communications LLC'],
   ['3M Example Invoice 12', undefined],
   ['Acme Supplies\n12 Harbour Road', 'Acme Supplies'],
   /* (a number that is the name's own) */

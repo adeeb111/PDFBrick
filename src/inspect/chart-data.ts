@@ -97,9 +97,11 @@ export function shapesOfContent(src: string, base: M = [1, 0, 0, 1, 0, 0]): { sh
 const corner = (page: PDFPage) => { const c = page.getCropBox(), m = page.getMediaBox(); return { x: Math.max(c.x, m.x), y: Math.max(c.y, m.y) }; };
 
 /** A minus drawn apart from its number (matplotlib writes "−" and "5" one after the other) goes back in front of it: read
- *  without it, an axis going below zero had 5 twice. */
+ *  without it, an axis going below zero had 5 twice. A dash right after another word is no minus ("2019 – 2020"). */
 export function withSigns(words: Word[]): Word[] {
-  const signs = words.filter(w => /^[-−–]$/.test(w.text)), used = new Set<Word>();
+  const dashes = words.filter(w => /^[-−–]$/.test(w.text)), used = new Set<Word>();
+  if (!dashes.length) return words;
+  const signs = dashes.filter(q => !words.some(w => w !== q && Math.abs(q.x - (w.x + w.w)) < w.h && q.y > w.y && q.y + q.h < w.y + w.h));
   if (!signs.length) return words;
   const out = words.map(w => {
     if (!/^[$€£¥₹]?\d/.test(w.text)) return w;
@@ -133,12 +135,12 @@ export async function shapesOfPage(doc: PDFDocument, page: PDFPage): Promise<{ s
   return shapesOfContent(src, [1, 0, 0, 1, -at.x, -at.y]);
 }
 
-/** A number as a chart's axis writes it ("1,200", "$4.5", "20%", "3k", "(100)" and "100-" are -100), or undefined. */
+/** A number as a chart's axis writes it ("1,200", "$4.5", "20%", "3k", "1.000 €", "(100)" and "100-" are -100), or undefined. */
 export function axisNumber(s: string): number | undefined {
   /* (no axis writes a number this long, and the patterns below take ever longer on one made to be slow) */
   if (s.length > 40) return undefined;
   const neg = /^\s*\(.*\)\s*$/.test(s) || /^\s*[-−]/.test(s) || /\d\s*-\s*$/.test(s);
-  const m = /^\s*[-−]?\s*[$€£¥₹]?\s*([\d.,\u00A0\u202F']+)\s*([kKmMbB%]?)\s*-?\s*$/.exec(s.replace(/^\s*\((.*)\)\s*$/, '$1'));
+  const m = /^\s*[-−]?\s*[$€£¥₹]?\s*([\d.,\u00A0\u202F']+)\s*([kKmMbB%]?)\s*[$€£¥₹]?\s*-?\s*$/.exec(s.replace(/^\s*\((.*)\)\s*$/, '$1'));
   if (!m) return undefined;
   const v = readAmount(dotGroups(m[1].trim(), /€/.test(s) ? '€' : '') ? m[1].trim().replace('.', '') : m[1].trim()); if (v === undefined) return undefined;
   const mult = { k: 1e3, K: 1e3, m: 1e6, M: 1e6, b: 1e9, B: 1e9 }[m[2]] ?? 1;
@@ -273,7 +275,7 @@ function barsOf(groups: [string, Box[]][], words: Word[], legend: Map<string, st
   const under = zero === undefined ? ws.filter(w => w.y + w.h <= base + 2 && w.y + w.h >= base - 40 && w.x + w.w / 2 >= lo[0] - wide && w.x + w.w / 2 <= hi.at(-1)! + wide) : beside.length * 2 >= clusters.length ? beside : rowUnder(foot, 120);
   const named: Word[][] = clusters.map(() => []);
   for (const w of under) { const c = w.x + w.w / 2; let k = 0; for (let i = 1; i < mid.length; i++) if (Math.abs(mid[i] - c) < Math.abs(mid[k] - c)) k = i; named[k].push(w); }
-  const cats = named.map(l => l.sort((a, b) => b.y - a.y || a.x - b.x).map(w => w.text).join(' '));
+  const cats = named.map(l => l.sort((a, b) => { const down = b.y + b.h / 2 - a.y - a.h / 2; /* (a dash, lower than the digits beside it, is on their line) */ return Math.abs(down) > Math.max(a.h, b.h) / 2 ? down : a.x - b.x; }).map(w => w.text).join(' '));
   /* the value axis's numbers: beside the first bar (below the bars, for bars lying down), at or above their line */
   const ticks = axisNumbers(ws.filter(w => w.x + w.w <= lo[0] + 2 && w.y + w.h / 2 >= (zero === undefined ? base : foot - (base - foot)) - w.h)).map(t => ({ pos: t.w.y + t.w.h / 2, v: t.n }));
   const f = fit(ticks), tallest = Math.max(...all.map(x => x.b.h));

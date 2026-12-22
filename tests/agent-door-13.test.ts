@@ -107,7 +107,7 @@ describe('redact with no window: gone everywhere, or no file', { timeout: 60_000
     const r = await take(await pdf(say('To O\u2019Brien and \u201chi\u201d')), ['O\'Brien', '"hi"']);
     expect(r.warned).not.toContain('Not found'); expect(await all(r.out[0].bytes)).not.toMatch(/Brien/);
   });
-  it('nothing to look for is said', async () => { expect((await take(await pdf(say('x')), ['', ' '])).out).toEqual([]); expect(wordsOf('["Ann Lee"," ","Ann Lee"]')).toEqual(['Ann Lee']); expect(wordsOf('[draft')).toEqual(['[draft']); });
+  it('nothing to look for is said', async () => { expect((await take(await pdf(say('x')), ['', ' '])).out).toEqual([]); expect(wordsOf('["Ann Lee"," ","Ann Lee"]')).toEqual(['Ann Lee']); expect(wordsOf('[draft')).toEqual(['[draft']); expect(wordsOf('[12]')).toEqual(['[12]']); expect(wordsOf('["Ann",12]')).toEqual(['Ann', '12']); });
 });
 
 describe('what the page search cannot mark is counted', () => {
