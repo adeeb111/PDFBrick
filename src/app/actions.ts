@@ -1,4 +1,5 @@
 import { plainPath } from '../core/paths';
+import { nextTurn, SaveLine } from '../core/save-turn';
 import { state, controller, renderer, refresh, saveUi, shownName, shownNames, decks, writes } from './state';
 import { originOf, forgetOrigin } from '../office/origin';
 import { routeOf } from '../formats/registry';
@@ -280,7 +281,7 @@ export async function closeDoc(id: string, force = false) {
   // read the closed document and threw "That document is no longer open" on the page
   if (state.activeDoc === id) { state.activeDoc = controller.list().at(-1)?.id ?? null; state.currentPage = 0; state.selection = []; }
   drawings.close(id);
-  savedAt.delete(id); putBack.delete(id); shownNames.delete(id); decks.delete(id); fileKeys.delete(id); stamps.delete(id); recoveredFrom.delete(id); locked.delete(id); wasEncrypted.delete(id); writes.delete(id); openedPdf.delete(id);
+  savedAt.delete(id); lines.delete(id); putBack.delete(id); shownNames.delete(id); decks.delete(id); fileKeys.delete(id); stamps.delete(id); recoveredFrom.delete(id); locked.delete(id); wasEncrypted.delete(id); writes.delete(id); openedPdf.delete(id);
   forgetOrigin(id);
   void import('./aloud').then(m => m.closed(id));
   await renderer.close(id);
@@ -355,12 +356,12 @@ const takesOut = (docId: string, path: string) => import('../secure/redact-hold'
 function desktopWriter(docId: string, as: boolean, wrote: { path?: string }, place?: Place): AtomicWriter {
   return {
     async writeAtomic(name, bytes, check) {
-      const copy = bytes.slice();
+      const copy = bytes.slice(), turn = nextTurn();
       await check(copy);
       const path = as || place ? undefined : savedAt.get(docId);
       let mine: string | undefined;
       if (path) {
-        try { const st = await saveToPath(path, copy, false, stamps.get(docId), undefined, await takesOut(docId, path)); if (controller.list().some(d => d.id === docId)) keepStamp(docId, st); wrote.path = path; return; }
+        try { const st = await saveToPath(path, copy, false, stamps.get(docId), undefined, await takesOut(docId, path), turn); if (controller.list().some(d => d.id === docId)) keepStamp(docId, st); wrote.path = path; return; }
         catch (e) {
           if (missingFile(e)) {
             // moved, renamed or deleted since it was opened: nothing is written there, the person picks a place
@@ -374,7 +375,7 @@ function desktopWriter(docId: string, as: boolean, wrote: { path?: string }, pla
               { k: 'select', id: 'how', label: t('What to do'), value: 'copy', options: [['copy', t('Save my version as a new file (recommended)')], ['over', back ? t('Overwrite the version put back') : t('Overwrite: the other changes are lost')]] },
             ], t('Save'), back ? t('You put back an earlier version from History while this file was open here. Saving now would replace it with yours.') : t('Another program saved this file after you opened it here. Saving now would replace those changes with yours.'));
             if (!v) throw new SaveCancelled();
-            if (v.how === 'over') { const st = await saveToPath(path, copy, true, undefined, undefined, await takesOut(docId, path)); if (controller.list().some(d => d.id === docId)) keepStamp(docId, st); wrote.path = path; return; }
+            if (v.how === 'over') { const st = await saveToPath(path, copy, true, undefined, undefined, await takesOut(docId, path), turn); if (controller.list().some(d => d.id === docId)) keepStamp(docId, st); wrote.path = path; return; }
             /* a new file: the suggested name is not the one the other program saved, so one Enter never replaces it */
             mine = plain(t('{name} (my version)', { name: name.replace(/\.pdf$/i, '') })) + '.pdf';
           }
@@ -383,7 +384,7 @@ function desktopWriter(docId: string, as: boolean, wrote: { path?: string }, pla
       const from = path ?? recoveredFrom.get(docId);
       const got: { stamp?: string } = {};
       /* the place was picked already when the Save as offered other types too (saveActive) */
-      const chosen = place ? await writePlace(place, copy, got) : await saveAsPath(mine ?? name, copy, from ? from.replace(/[\\/][^\\/]*$/, '') : undefined, 'pdf', got);
+      const chosen = place ? await writePlace(place, copy, got, turn) : await saveAsPath(mine ?? name, copy, from ? from.replace(/[\\/][^\\/]*$/, '') : undefined, 'pdf', got, turn);
       if (!chosen) throw new SaveCancelled();
       wrote.path = chosen;
       // the file is written; the tab may have been closed while the dialog was open
@@ -430,6 +431,14 @@ function looksPdf(b: Uint8Array): boolean { return new TextDecoder('latin1').dec
 export async function saveActive(as = false): Promise<boolean> {
   const id = state.activeDoc;
   if (!id) return false;
+  /* (Ctrl+S again while it is being written: the next save begins once that one ended, with the work as it is then.
+     Save as never waits, so a drive that stopped answering does not keep the work from being saved elsewhere) */
+  if (as) return saveDoc(id, true);
+  let line = lines.get(id); if (!line) lines.set(id, line = new SaveLine());
+  return line.run(() => (controller.list().some(d => d.id === id) ? saveDoc(id, false) : Promise.resolve(false)));
+}
+const lines = new Map<string, SaveLine>();
+async function saveDoc(id: string, as: boolean): Promise<boolean> {
   /* Save as makes the copy that goes out: the file's own tests run first (Ctrl+S on the file being worked on does not:
      a draft can always be kept) */
   if (as && !(await (await import('./doc-tests')).mayPublish(id, 'saveas'))) return false;
@@ -510,11 +519,12 @@ export async function savePdf(id: string, as: boolean, place?: Place): Promise<b
 
 /** A deck as a PDF without its hidden slides: a copy to send. The tab stays the deck (and unsaved, if it was). */
 async function saveShown(id: string, hid: number[], place?: Place): Promise<boolean> {
+  const turn = nextTurn();
   try {
     const bytes = await (await import('../office/hidden-slides')).withoutHidden(id, hid), name = `${controller.get(id).name.replace(/\.[^.]+$/, '')}.pdf`;
     const note = tn(hid.length, '{n} hidden slide was left out of the PDF. Save the deck as PowerPoint to keep it.', '{n} hidden slides were left out of the PDF. Save the deck as PowerPoint to keep them.');
     if (!isTauri()) { download(name, bytes); toast(note); return true; }
-    const path = place ? await writePlace(place, bytes) : await saveAsPath(name, bytes, undefined, 'pdf');
+    const path = place ? await writePlace(place, bytes, undefined, turn) : await saveAsPath(name, bytes, undefined, 'pdf', undefined, turn);
     if (!path) return false;
     /* (written over the PDF of an open tab, this one's among them: that tab's work is no longer in a file) */
     const h = await import('../secure/redact-hold'), held = h.heldBy(id);

@@ -1,5 +1,6 @@
 // Save as: PDF, Word, PowerPoint or Excel from whatever is open. Documents and presentations
 // made in PDFBrick export natively (fully editable); other PDFs go through Rebuild.
+import { nextTurn } from '../core/save-turn';
 import { plainPath } from '../core/paths';
 import { state, controller, renderer, refresh } from '../app/state';
 import { toast } from '../app/dom';
@@ -213,7 +214,7 @@ export async function saveOfficeAt(id: string, place: Place): Promise<boolean> {
   const { writePlace, forgetPlace, rememberRecent } = await import('../app/native');
   if (!(await okToSave(id, (await import('./origin')).originOf(id)?.shown ?? controller.get(id).name))) { void forgetPlace(place); return false; }
   if (kind === 'docx') await layOutFirst(id);
-  const version = drawings.version(id), rev = controller.current(id);
+  const version = drawings.version(id), rev = controller.current(id), turn = nextTurn();
   let bytes: Uint8Array, notes: string[] = [];
   const got: { stamp?: string } = {};
   let path: string;
@@ -221,7 +222,7 @@ export async function saveOfficeAt(id: string, place: Place): Promise<boolean> {
     if (kind === 'docx') bytes = await wordBytes(id); else ({ bytes, notes } = await pptBytes(id));
     const bad = (await import('./check-package')).brokenPart(bytes, kind, (await import('./origin')).packageOf(id));
     if (bad) throw new Error(t('it was checked before saving and kept as it was ({why})', { why: bad }));
-    path = await writePlace(place, bytes, got);
+    path = await writePlace(place, bytes, got, turn);
   } catch (e) { void forgetPlace(place); toast(notSaved(e), 'bad'); return false; }
   const shown = path.split(/[\\/]/).pop() ?? path;
   const O = await import('./origin'), o = O.originOf(id), A = await import('../app/actions');

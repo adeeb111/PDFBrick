@@ -639,4 +639,21 @@ describe('R1 project and drawing save retests (0.7.0 QA blockers, rerun at 0.8.0
     expect(JSON.stringify([...drawings.allPages(id)])).toBe(flat);
     await closeDoc(id, true);
   });
+
+  it('Save again while a save is being written: the file ends as the work is, and nothing is asked', async () => {
+    const id = await openAt('C:\\Docs\\twice.pdf');
+    state.activeDoc = id; H.stamps.length = 0; H.asked.length = 0;
+    let letGo!: () => void; H.gate = new Promise<void>(r => { letGo = r; });
+    await controller.apply(id, rotate([0], 90)); const first = saveActive(); await wait(30);
+    await controller.apply(id, rotate([0], 90)); const second = saveActive();
+    await controller.apply(id, rotate([0], 90)); const third = saveActive(); await wait(30);
+    expect(H.stamps).toHaveLength(1);
+    letGo(); H.gate = null;
+    expect(await Promise.all([first, second, third])).toEqual([true, true, true]);
+    /* (the second began with the stamp the first left, and has all three turns) */
+    expect(H.stamps).toEqual([undefined, 'written-1']);
+    expect(await angle(H.disk.get('c:\\docs\\twice.pdf'))).toBe(270);
+    expect(controller.isDirty(id)).toBe(false); expect(H.asked).toEqual([]);
+    await closeDoc(id, true);
+  });
 });

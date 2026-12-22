@@ -2,6 +2,7 @@
 // files), files handed over by Explorer's right-click menu, and the Recent list. In the browser
 // preview none of this exists and the app falls back to the browser's file picker.
 import { pathKey, plainPath } from '../core/paths';
+import { nextTurn } from '../core/save-turn';
 import { toast } from './dom';
 import { t } from '../i18n/i18n';
 
@@ -76,12 +77,12 @@ const enc = (s: string) => encodeURIComponent(s);
 /** Writes back to a PDF opened from that path. The app writes beside it, reads it back, then swaps it in. `stamp`:
  *  the file as this tab last read or wrote it; when the file is no longer that, nothing is written (CHANGED). Returns
  *  the stamp of the file now written. */
-export async function saveToPath(path: string, bytes: Uint8Array, overwrite = false, stamp?: string, previous?: string, /** words were taken out of the file: no earlier version is kept */ clearing = false): Promise<string | undefined> {
+export async function saveToPath(path: string, bytes: Uint8Array, overwrite = false, stamp?: string, previous?: string, /** words were taken out of the file: no earlier version is kept */ clearing = false, turn = nextTurn()): Promise<string | undefined> {
   const { invoke } = await import('@tauri-apps/api/core');
   const { within, TimeLimit } = await import('../core/time-limit');
   /* (the save is not stopped, it cannot be: the person is told it has not finished, and may save again or elsewhere.
      One that still ends well is whole, and only over the version it was made from: files.rs write_over) */
-  const now = await within(invoke<string | null>('save_to', bytes, { headers: { 'x-path': enc(path), ...(overwrite ? { 'x-force': '1' } : {}), ...(stamp ? { 'x-stamp': stamp } : {}), ...(previous ? { 'x-previous': enc(previous) } : {}), ...(clearing ? { 'x-clearing': '1' } : {}) } }), SAVE_LIMIT_MS, 'Saving', 'dropped')
+  const now = await within(invoke<string | null>('save_to', bytes, { headers: { 'x-path': enc(path), 'x-turn': turn, ...(overwrite ? { 'x-force': '1' } : {}), ...(stamp ? { 'x-stamp': stamp } : {}), ...(previous ? { 'x-previous': enc(previous) } : {}), ...(clearing ? { 'x-clearing': '1' } : {}) } }), SAVE_LIMIT_MS, 'Saving', 'dropped')
     .catch(e => { throw e instanceof TimeLimit ? new Error(t('The save has not finished after 10 minutes: {reason} Save as to keep the work somewhere else.', { reason: notAnswering() })) : e; });
   return now ?? undefined;
 }
@@ -98,11 +99,12 @@ export const missingFile = (e: unknown) => String((e as Error)?.message ?? e).st
 
 /** The native Save as dialog, opening in `dir` when given. Returns the chosen path, or null when the person cancelled.
  *  `kind` 'brick' saves a project file instead of a PDF. */
+/* (`turn`, here and below: which save it is, core/save-turn.ts; taken with the content, when that was before the call) */
 export type SaveKind = 'pdf' | 'brick' | 'docx' | 'pptx' | 'xlsx' | 'csv' | 'zip' | 'file';
-export async function saveAsPath(name: string, bytes: Uint8Array, dir?: string, kind: SaveKind = 'pdf', got?: { stamp?: string }): Promise<string | null> {
+export async function saveAsPath(name: string, bytes: Uint8Array, dir?: string, kind: SaveKind = 'pdf', got?: { stamp?: string }, turn = nextTurn()): Promise<string | null> {
   const { invoke } = await import('@tauri-apps/api/core');
   const tk = got ? ticket() : '';
-  const chosen = await invoke<string | null>('save_as', bytes, { headers: { 'x-name': enc(name), ...(tk ? { 'x-ticket': tk } : {}), ...(dir ? { 'x-dir': enc(dir) } : {}), ...(kind !== 'pdf' ? { 'x-kind': kind } : {}) } });
+  const chosen = await invoke<string | null>('save_as', bytes, { headers: { 'x-name': enc(name), 'x-turn': turn, ...(tk ? { 'x-ticket': tk } : {}), ...(dir ? { 'x-dir': enc(dir) } : {}), ...(kind !== 'pdf' ? { 'x-kind': kind } : {}) } });
   if (chosen && got) got.stamp = await takeStamp(tk);
   return chosen;
 }
@@ -120,10 +122,10 @@ export async function forgetPlace(place: Place): Promise<void> {
   try { const { invoke } = await import('@tauri-apps/api/core'); await invoke('forget_pick', { token: place.token }); } catch { /* it expires anyway */ }
 }
 /** Writes the file for a place from pickSave (each place is used once). Returns the path written. */
-export async function writePlace(place: Place, bytes: Uint8Array, got?: { stamp?: string }): Promise<string> {
+export async function writePlace(place: Place, bytes: Uint8Array, got?: { stamp?: string }, turn = nextTurn()): Promise<string> {
   const { invoke } = await import('@tauri-apps/api/core');
   const tk = got ? ticket() : '';
-  const path = await invoke<string>('save_picked', bytes, { headers: { 'x-pick': place.token, ...(tk ? { 'x-ticket': tk } : {}) } });
+  const path = await invoke<string>('save_picked', bytes, { headers: { 'x-pick': place.token, 'x-turn': turn, ...(tk ? { 'x-ticket': tk } : {}) } });
   if (got) got.stamp = await takeStamp(tk);
   return path;
 }
@@ -256,6 +258,8 @@ export const DESKTOP_SAYS = () => [
   t('What would be written is not a complete file, so nothing was saved.'),
   t('What would be written is not a complete PDF, so nothing was saved.'),
   t('PDFBrick opens only files you choose. Open it with Open, or drag it onto the window.'),
+  t('A newer save of this file is already in its place, so this older one was not written over it.'),
+  t('Another program saved this file while this save was being made, so it was not written over. Save again.'),
 ];
 
 /** A desktop error in plain words, in the chosen language when it is one of the listed sentences. */

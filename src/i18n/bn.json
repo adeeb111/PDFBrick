@@ -9767,7 +9767,6 @@
   },
   "The header or footer is too long for this paper, so it prints very small. Shorten it to read it.": "হেডার বা ফুটার এই কাগজের জন্য বেশি লম্বা, তাই খুব ছোট ছাপা হবে। পড়ার মতো করতে ছোট করুন।",
   "The header or footer prints over the page. Choose Fit, or larger paper, to keep them apart.": "হেডার বা ফুটার পৃষ্ঠার ওপরে ছাপা হবে। আলাদা রাখতে মাপমতো বা বড় কাগজ বেছে নিন।",
-  "An earlier save ended after the newer one, so the project file may hold older values. Save the project again.": "আগের একটি সেভ নতুনটির পরে শেষ হয়েছে, তাই প্রজেক্ট ফাইলে পুরোনো মান থাকতে পারে। প্রজেক্টটি আবার সেভ করুন।",
   "The copy of {name} is no longer there.": "{name}-এর কপিটি আর নেই।",
   "{n} document was restored only in part: some of its drawings could not be read. Its copy is kept until you save or close it.|{n} documents were restored only in part: some of their drawings could not be read. Their copies are kept until you save or close them.": {
     "one": "{n}টি ডকুমেন্ট শুধু আংশিক ফেরানো গেছে: কিছু ড্রয়িং পড়া যায়নি। সেভ বা বন্ধ না করা পর্যন্ত কপি রাখা থাকবে।",
@@ -10124,5 +10123,7 @@
   "{name}: {n} hidden row or column of {sheet} is left out|{name}: {n} hidden rows and columns of {sheet} are left out": {
     "one": "{name}: {sheet}-এর {n}টি লুকানো সারি বা কলাম বাদ গেছে",
     "other": "{name}: {sheet}-এর {n}টি লুকানো সারি ও কলাম বাদ গেছে"
-  }
+  },
+  "A newer save of this file is already in its place, so this older one was not written over it.": "এই ফাইলের আরও নতুন একটি সেভ আগেই জায়গায় আছে, তাই এই পুরোনোটি তার ওপরে লেখা হয়নি।",
+  "Another program saved this file while this save was being made, so it was not written over. Save again.": "এই সেভ চলার সময় অন্য একটি প্রোগ্রাম ফাইলটি সেভ করেছে, তাই তার ওপরে লেখা হয়নি। আবার সেভ করুন।"
 }

@@ -1,4 +1,5 @@
 import { plainPath } from '../core/paths';
+import { nextTurn, olderSave } from '../core/save-turn';
 import { fieldsText, liveInHtml, readFields } from './live-text';
 import { ROLES, type Fields, type Kind } from '../viz/data';
 import { ask } from '../app/form';
@@ -404,7 +405,7 @@ const placeDrawings = (docId: string): Promise<boolean> => {
   return next;
 };
 /** The project packed as a .brick (zip), checked as it will be opened; null when there is nothing to save. */
-async function buildBrick(): Promise<{ p: Project; gen: number; name: string; zipped: Uint8Array; docs: number; books: number; story: boolean; files: Record<string, Uint8Array>; order: string[] } | null> {
+async function buildBrick(): Promise<{ p: Project; gen: number; turn: string; name: string; zipped: Uint8Array; docs: number; books: number; story: boolean; files: Record<string, Uint8Array>; order: string[] } | null> {
   const docs = projectDocs();
   const S = await import('../story/model');
   // the story as it is on screen now (an edit made a moment ago included)
@@ -412,7 +413,7 @@ async function buildBrick(): Promise<{ p: Project; gen: number; name: string; zi
   const hasStory = !!now && !S.isBlankStory(now) && !(project?.storyFrom !== undefined && S.storyChangedAt < project.storyFrom);
   if (!docs.length && !project?.books.length && !hasStory) { toast(t('Open or make something first; a project holds your open files, workbooks and story.')); return null; }
   const p = ensureProject(project?.name ?? docs[0]?.name ?? 'Project');
-  const gen = p.gen ?? 0;
+  const gen = p.gen ?? 0, turn = nextTurn();
   const files: Record<string, Uint8Array> = {};
   const manifest = { app: 'PDFBrick', kind: 'project', v: 1, name: p.name, saved: new Date().toISOString(), docs: [] as { file: string; name: string }[], books: [] as { id: string; name: string; file: string }[], story: '' };
   for (const [i, d] of docs.entries()) {
@@ -434,16 +435,20 @@ async function buildBrick(): Promise<{ p: Project; gen: number; name: string; zi
   const pg = progress(t('Packing {name}…', { name: `${p.name}.brick` }), false);
   const packed = await pack(files).finally(() => pg.done());
   if ('error' in packed) { toast(t('The project was not saved: {why}. Your open files are unchanged.', { why: packed.error }), 'bad'); return null; }
-  return { p, gen, name: p.name, zipped: packed.zipped, docs: manifest.docs.length, books: manifest.books.length, story: !!manifest.story, files, order: manifest.docs.map(d => d.file) };
+  return { p, gen, turn, name: p.name, zipped: packed.zipped, docs: manifest.docs.length, books: manifest.books.length, story: !!manifest.story, files, order: manifest.docs.map(d => d.file) };
 }
 
 /** The desktop app writes the project file itself (a save dialog), so it counts as saved only once it is on disk; in a
  *  browser the file is handed to the download, as a PDF is. False when nothing was written (cancelled or failed). */
-async function writeOut(name: string, bytes: Uint8Array, kind: 'brick' | 'pdf'): Promise<string | true | false> {
-  const { isTauri, saveAsPath } = await import('../app/native');
+async function writeOut(name: string, bytes: Uint8Array, kind: 'brick' | 'pdf', turn: string, /** a newer save of this project was made */ passed: () => boolean = () => false): Promise<string | true | false> {
+  const { isTauri, saveAsPath, fromDesktop } = await import('../app/native');
   if (!isTauri()) { download(name, bytes, kind === 'brick' ? 'application/zip' : 'application/pdf'); return true; }
-  try { return (await saveAsPath(name, bytes, undefined, kind)) ?? false; }
-  catch (e) { toast(t('The project was not saved: {why} Your open files are unchanged.', { why: String((e as Error)?.message ?? e).replace(/\s*\(os error \d+\)/gi, '') }), 'bad'); return false; }
+  try { return (await saveAsPath(name, bytes, undefined, kind, undefined, turn)) ?? false; }
+  catch (e) {
+    /* (the newer one is in the file, with all this one had: nothing is lost, and nothing to say) */
+    if (olderSave(e) && passed()) return false;
+    toast(t('The project was not saved: {why} Your open files are unchanged.', { why: fromDesktop(e) }), 'bad'); return false;
+  }
 }
 
 async function savedNote(b: { p: Project; gen: number; docs: number; books: number; story: boolean; files: Record<string, Uint8Array> }, what: string) {
@@ -461,21 +466,19 @@ async function savedNote(b: { p: Project; gen: number; docs: number; books: numb
   toast(unsaved ? `${said}${asPdf} ${tn(unsaved, '{n} open file has changes not saved to its own PDF yet.', '{n} open files have changes not saved to their own PDF yet.')}` : said + asPdf);
 }
 
-/** The newest state of the project written so far. Two saves can overlap (a large project, a slow disk): an older one
- *  still being packed when a newer one is written is dropped, and one that ends after it leaves the project unsaved. */
-let newest: { p: Project; order: number; at: string | true } | null = null, saves = 0;
+/** The newest state of the project written so far. Saves can overlap (a large project, a slow disk): an older one still
+ *  being packed when a newer one is written is dropped, and one already on its way to the same file is refused by the app
+ *  as it would take the newer one's place (core/save-turn.ts, files.rs not_older). */
+let newest: { p: Project; order: number } | null = null, made: { p: Project; order: number } | null = null, saves = 0;
 export async function saveProject() {
   const order = ++saves, b = await buildBrick(); if (!b) return;
   const passed = () => newest?.p === b.p && newest.order > order;
   if (passed()) return;
-  const at = await writeOut(`${b.name}.brick`, b.zipped, 'brick');
-  if (at && passed() && newest!.at === at) {
-    b.p.dirty = true; b.p.gen = (b.p.gen ?? 0) + 1; changed(); refresh('chrome', 'status');
-    toast(t('An earlier save ended after the newer one, so the project file may hold older values. Save the project again.'), 'bad');
-    return;
-  }
-  if (at && !passed()) newest = { p: b.p, order, at };
-  if (at) await savedNote(b, at === true ? t('Project saved') : t('Project saved to {path}', { path: plainPath(at) }));
+  if (made?.p !== b.p || made.order < order) made = { p: b.p, order };
+  const at = await writeOut(`${b.name}.brick`, b.zipped, 'brick', b.turn, () => made?.p === b.p && made.order > order);
+  if (!at) return;
+  if (!passed()) newest = { p: b.p, order };
+  await savedNote(b, at === true ? t('Project saved') : t('Project saved to {path}', { path: plainPath(at) }));
 }
 
 /** The cover title as a picture drawn with this computer's fonts (any script, emoji), wrapped to the page width. */
@@ -516,7 +519,7 @@ export async function saveProjectPdf() {
     made = await projectPdf(b.name, b.zipped, b.order.map(f => b.files[f]), `${b.books} workbook${b.books === 1 ? '' : 's'}${b.story ? ' and a story' : ''}`, coverTitle, b.order);
   } catch (e) { toast(t('The project PDF was not made: {why}. Your open files are unchanged.', { why: (e as Error).message }), 'bad'); return; }
   finally { pg.done(); }
-  const at = await writeOut(`${b.name}.pdf`, made, 'pdf');
+  const at = await writeOut(`${b.name}.pdf`, made, 'pdf', b.turn);
   if (typeof at === 'string') (await import('../secure/redact-hold')).copiedTo(at);
   if (at) await savedNote(b, at === true ? t('Project saved inside a PDF') : t('Project saved inside a PDF at {path}', { path: plainPath(at) }));
 }

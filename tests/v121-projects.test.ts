@@ -11,7 +11,7 @@ const H = vi.hoisted(() => ({
   answer: true,
   asked: [] as string[],
   saveAsAnswer: 'C:\\Docs\\chosen.pdf' as string | null,
-  saveAsCalls: [] as { name: string; dir?: string; kind?: string }[],
+  turns: new Map<string, number>(), saveAsCalls: [] as { name: string; dir?: string; kind?: string }[],
   listFails: 0,
   saveError: null as null | string,
   stamps: [] as (string | undefined)[],
@@ -36,7 +36,8 @@ vi.mock('../src/app/native', async orig => ({
   rememberRecent: () => undefined,
   fileKey: async () => null,
   saveToPath: async (path: string, bytes: Uint8Array, _over?: boolean, stamp?: string) => { H.stamps.push(stamp); if (H.gate) await H.gate; if (H.saveError) throw new Error(H.saveError); H.disk.set(path.toLowerCase(), bytes.slice()); return `written-${H.stamps.length}`; },
-  saveAsPath: async (name: string, bytes: Uint8Array, dir?: string, kind?: string) => { H.saveAsCalls.push({ name, dir, kind }); if (H.gate) await H.gate; if (H.saveError) throw new Error(H.saveError); const p = H.saveAsAnswer; if (p) H.disk.set(p.toLowerCase(), bytes.slice()); return p; },
+  /* (the app's own rule, files.rs not_older: a save older than the one in the file is not written) */
+  saveAsPath: async (name: string, bytes: Uint8Array, dir?: string, kind?: string, _got?: unknown, turn = '') => { H.saveAsCalls.push({ name, dir, kind }); if (H.gate) await H.gate; if (H.saveError) throw new Error(H.saveError); const p = H.saveAsAnswer; if (p && turn) { const n = Number(turn.split('.')[1]); if (n < (H.turns.get(p) ?? 0)) throw new Error('A newer save of this file is already in its place, so this older one was not written over it.'); H.turns.set(p, n); } if (p) H.disk.set(p.toLowerCase(), bytes.slice()); return p; },
   /* the dialog that offers more than one type: the type is the chosen name's ending */
   pickSave: async (name: string, kinds: string[]) => { H.picks.push({ name, kinds }); const p = H.pickAnswer; return p ? { token: 't', path: p, kind: p.split('.').pop()!.toLowerCase() } : null; },
   writePlace: async (place: { path: string }, bytes: Uint8Array) => { H.disk.set(place.path.toLowerCase(), bytes.slice()); return place.path; },
@@ -64,7 +65,7 @@ state.prefs.openPdf = 'edit' as never;
 /* happy-dom has no font loading: laying out a Write document waits on it */
 (document as unknown as { fonts?: unknown }).fonts ??= { ready: Promise.resolve(), load: async () => [], check: () => true, add() {}, addEventListener() {}, [Symbol.iterator]: function* () {} };
 wireController();
-beforeEach(() => { H.toasts.length = 0; H.asked.length = 0; H.gate = null; H.answer = true; H.saveAsAnswer = 'C:\\Docs\\chosen.pdf'; H.saveAsCalls.length = 0; H.saveError = null; H.listFails = 0; H.picks.length = 0; H.pickAnswer = null; });
+beforeEach(() => { H.toasts.length = 0; H.asked.length = 0; H.gate = null; H.answer = true; H.saveAsAnswer = 'C:\\Docs\\chosen.pdf'; H.saveAsCalls.length = 0; H.turns.clear(); H.saveError = null; H.listFails = 0; H.picks.length = 0; H.pickAnswer = null; });
 
 
 import {flushCopies} from '../src/app/actions'
@@ -116,6 +117,8 @@ for(const overlap of [false,true])it('newer edits remain safe overlap='+overlap,
  release();await first
  const stored=strFromU8(unzipSync(H.disk.get('plan.brick')!)['books/W.json'])
  expect(stored.includes('NEW')||pr.currentProject()?.dirty).toBeTruthy()
+ /* the older save ended last: the file has the newer work, whole, and nothing is left to warn about */
+ if(overlap){expect(stored).toContain('NEW');expect(pr.currentProject()?.dirty).toBe(false);expect(H.toasts.filter(x=>x.startsWith('BAD'))).toEqual([])}
  }finally{globalThis.Worker=W}
 })
 for(const raw of [[null],[{name:'Data',cells:'broken'}],[]])it('invalid workbook '+JSON.stringify(raw),async()=>{

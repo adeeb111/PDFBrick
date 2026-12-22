@@ -12191,7 +12191,6 @@
   },
   "The header or footer is too long for this paper, so it prints very small. Shorten it to read it.": "الترويسة أو التذييل أطول من أن يتسع له هذا الورق، لذلك يُطبع صغيراً جداً. اختصره ليصبح مقروءاً.",
   "The header or footer prints over the page. Choose Fit, or larger paper, to keep them apart.": "تُطبع الترويسة أو التذييل فوق الصفحة. اختر الملاءمة أو ورقاً أكبر للفصل بينهما.",
-  "An earlier save ended after the newer one, so the project file may hold older values. Save the project again.": "انتهى حفظ أقدم بعد الحفظ الأحدث، لذا قد يحتوي ملف المشروع على قيم أقدم. احفظ المشروع مرة أخرى.",
   "The copy of {name} is no longer there.": "نسخة {name} لم تعد موجودة.",
   "{n} document was restored only in part: some of its drawings could not be read. Its copy is kept until you save or close it.|{n} documents were restored only in part: some of their drawings could not be read. Their copies are kept until you save or close them.": {
     "zero": "استُعيد {n} مستند جزئيًا فقط: تعذّرت قراءة بعض الرسومات. تبقى النسخ محفوظة حتى الحفظ أو الإغلاق.",
@@ -12702,5 +12701,7 @@
     "few": "{name}: تُركت {n} صفوف وأعمدة مخفية من {sheet}",
     "many": "{name}: تُرك {n} صفًا وعمودًا مخفيًا من {sheet}",
     "other": "{name}: تُرك {n} صف وعمود مخفي من {sheet}"
-  }
+  },
+  "A newer save of this file is already in its place, so this older one was not written over it.": "يوجد حفظ أحدث لهذا الملف في مكانه، لذا لم يُكتب هذا الحفظ الأقدم فوقه.",
+  "Another program saved this file while this save was being made, so it was not written over. Save again.": "حفظ برنامج آخر هذا الملف أثناء هذا الحفظ، لذا لم يُكتب فوقه. احفظ مرة أخرى."
 }

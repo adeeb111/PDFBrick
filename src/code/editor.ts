@@ -2,6 +2,7 @@
 // a fixed-width face, line numbers, colours by language, and the text exactly as written. Saving writes the same
 // kind of file back, with its own line endings, encoding mark and indentation; nothing is reflowed or styled. A copy
 // can still be made into a document or a PDF (Make a document), as a coloured code block.
+import { SaveLine } from '../core/save-turn';
 import { esc, toast } from '../app/dom';
 import { t } from '../i18n/i18n';
 
@@ -139,7 +140,9 @@ export async function openCode(f: CodeFile) {
     if (r.enc !== read.enc) { read.enc = r.enc; el.querySelector('.cvstatus span:last-child')!.textContent = `${eol === '\n' ? 'LF' : eol === '\r' ? 'CR' : 'CRLF'} · ${mark ? 'UTF-8 BOM' : 'UTF-8'} · ${tabs ? t('Tabs') : t('Spaces')}`; }
     return r.bytes;
   };
-  const save = async (as: boolean) => {
+  const line = new SaveLine();
+  const save = (as: boolean) => (as ? write(true) : line.run(() => write(false)));
+  const write = async (as: boolean) => {
     const native = await import('../app/native');
     try {
       if (!as && path && native.isTauri()) {

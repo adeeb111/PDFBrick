@@ -1,3 +1,4 @@
+import { nextTurn, SaveLine } from '../core/save-turn';
 import { plainPath } from '../core/paths';
 import { ask, askText, askForm, askUnsaved } from '../app/form';
 // Spreadsheet: a grid with formulas, formatting and several sheets. Opens and saves .xlsx and
@@ -2028,11 +2029,12 @@ export function openSheet(file?: { name: string; bytes: Uint8Array }, wb?: Workb
 
   /** Save (the button and Ctrl+S): into the file the workbook came from; one with no file to save back into opens the
    *  Save as menu. True when saved. */
+  const line = new SaveLine();
   async function save(): Promise<boolean> {
     finishEdit(true);
     if (!opts.origin && !(opts.csv && file)) return saveMenu();
     writing++;
-    try { return await (opts.origin ? saveBackXlsx() : saveBackCsv()); } finally { writing--; }
+    try { return await line.run(() => (opts.origin ? saveBackXlsx() : saveBackCsv())); } finally { writing--; }
   }
   /** A save that did not go through: what was unsaved before it still is. */
   const notSaved = (was: boolean) => { dirty = dirty || was; if (dirty) savedSnap = null; };
@@ -2096,10 +2098,10 @@ export function openSheet(file?: { name: string; bytes: Uint8Array }, wb?: Workb
       try { place = await N.pickSave(nameFor(k), kinds); } catch (e) { toast(why(e), 'bad'); return false; }
       if (!place) return false;
       if (place.kind === 'xlsx' && k !== 'xlsx' && !(await okToSaveSheet(book.find(s => s.lost?.length)?.lost, file?.name ?? `${name}.xlsx`))) { void N.forgetPlace(place); return false; }
-      const bytes = place.kind === 'xlsx' ? xlsxBytes() : place.kind === 'csv' ? csvBytes() : await sheetsToPdf(book, calc, name);
+      const turn = nextTurn(), bytes = place.kind === 'xlsx' ? xlsxBytes() : place.kind === 'csv' ? csvBytes() : await sheetsToPdf(book, calc, name);
       savedKind = place.kind;
       const was = dirty; if (place.kind === 'xlsx') dirty = false;
-      try { where = await N.writePlace(place, bytes); } catch (e) { notSaved(was); void N.forgetPlace(place); toast(why(e), 'bad'); return false; }
+      try { where = await N.writePlace(place, bytes, undefined, turn); } catch (e) { notSaved(was); void N.forgetPlace(place); toast(why(e), 'bad'); return false; }
       if (place.kind === 'xlsx' && writeNotes.length) toast(writeNotes.join(' '), 'bad');
     } else {
       const keep = async (n: string, b: Uint8Array, mime: string) => { where = await N.keepFile(n, b, mime); };

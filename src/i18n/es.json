@@ -10373,7 +10373,6 @@
   },
   "The header or footer is too long for this paper, so it prints very small. Shorten it to read it.": "El encabezado o el pie es demasiado largo para este papel y se imprime muy pequeño. Acórtelo para poder leerlo.",
   "The header or footer prints over the page. Choose Fit, or larger paper, to keep them apart.": "El encabezado o el pie se imprime encima de la página. Elija Ajustar o un papel más grande para separarlos.",
-  "An earlier save ended after the newer one, so the project file may hold older values. Save the project again.": "Un guardado anterior terminó después del más reciente, así que el archivo del proyecto puede tener valores antiguos. Guarda el proyecto otra vez.",
   "The copy of {name} is no longer there.": "La copia de {name} ya no está.",
   "{n} document was restored only in part: some of its drawings could not be read. Its copy is kept until you save or close it.|{n} documents were restored only in part: some of their drawings could not be read. Their copies are kept until you save or close them.": {
     "one": "{n} documento se restauró solo en parte: algunos de sus dibujos no se pudieron leer. Su copia se conserva hasta que lo guardes o lo cierres.",
@@ -10761,5 +10760,7 @@
     "one": "{name}: se omite {n} fila o columna oculta de {sheet}",
     "many": "{name}: se omiten {n} filas y columnas ocultas de {sheet}",
     "other": "{name}: se omiten {n} filas y columnas ocultas de {sheet}"
-  }
+  },
+  "A newer save of this file is already in its place, so this older one was not written over it.": "Ya hay un guardado más reciente de este archivo, así que este, más antiguo, no se escribió encima.",
+  "Another program saved this file while this save was being made, so it was not written over. Save again.": "Otro programa guardó este archivo mientras se hacía este guardado, así que no se sobrescribió. Vuelve a guardar."
 }

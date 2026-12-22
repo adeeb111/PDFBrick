@@ -2,6 +2,7 @@
    back changing only what was changed (source.ts). Pages open from a file, from a template, or blank. Nothing on the
    page runs while it is edited: scripts, frames and handlers stay out of the editor and go back into the file as they
    were. Nothing is fetched: pictures added here are put into the page itself. */
+import { SaveLine } from '../core/save-turn';
 import { keepVarShorthands } from './css-vars';
 import { esc, toast } from '../app/dom';
 import { t, tn, currentLang } from '../i18n/i18n';
@@ -724,7 +725,9 @@ async function edit(el: HTMLElement, page: Page, ctx?: SiteCtx) {
     return out;
   };
 
-  const save = async (as: boolean) => {
+  const line = new SaveLine();
+  const save = (as: boolean) => (as ? write(true) : line.run(() => write(false)));
+  const write = async (as: boolean) => {
     let src: string;
     try { src = await output(); } catch (e) { toast(t('The page could not be put together: {reason}', { reason: (e as Error).message }), 'bad'); return false; }
     if (site) return saveSite(src);

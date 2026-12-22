@@ -18,8 +18,11 @@ pub(crate) fn stamp(p: &Path) -> Option<Stamp> {
 }
 pub(crate) fn stamp_of(m: &std::fs::Metadata) -> Stamp { Stamp { len: m.len(), modified: m.modified().ok() } }
 static SAVABLE: Mutex<Option<HashMap<PathBuf, Option<Stamp>>>> = Mutex::new(None);
-/// Files being saved right now: a second save of the same file waits its turn by being refused.
+/// Files being saved right now: a second save of the same file waits until the first has ended.
 static SAVING: Mutex<Option<HashSet<String>>> = Mutex::new(None);
+static SAVED: std::sync::Condvar = std::sync::Condvar::new();
+/// How long it waits: a file on a share that stopped answering would hold every later save of it for ever.
+const SAVE_WAIT: std::time::Duration = std::time::Duration::from_secs(if cfg!(test) { 1 } else { 120 });
 fn allow_save(p: &Path) {
     if let Ok(c) = std::fs::canonicalize(p) {
         let st = stamp(&c);
@@ -132,7 +135,8 @@ struct SaveLock(String);
 impl SaveLock {
     fn take(p: &Path) -> Result<Self, String> {
         let key = lock_key(p);
-        let mut g = SAVING.lock().unwrap_or_else(|e| e.into_inner());
+        let g = SAVING.lock().unwrap_or_else(|e| e.into_inner());
+        let (mut g, _) = SAVED.wait_timeout_while(g, SAVE_WAIT, |g| g.as_ref().is_some_and(|s| s.contains(&key))).unwrap_or_else(|e| e.into_inner());
         if !g.get_or_insert_with(HashSet::new).insert(key.clone()) {
             return Err("This file is already being saved. Try again in a moment.".into());
         }
@@ -142,8 +146,43 @@ impl SaveLock {
 impl Drop for SaveLock {
     fn drop(&mut self) {
         if let Some(g) = SAVING.lock().unwrap_or_else(|e| e.into_inner()).as_mut() { g.remove(&self.0); }
+        SAVED.notify_all();
     }
 }
+
+/// Which save is the newer: the page numbers each as it takes the content (x-turn: its session, a dot, the number). The
+/// order they arrive or end in says nothing (a large project, a slow disk, a dialog left open). A page loaded again
+/// numbers from one: a session heard of later is newer than any before it.
+#[derive(Clone, Copy, PartialEq, PartialOrd, Debug)]
+struct Turn { session: u64, n: u64 }
+#[derive(Default)]
+struct Turns { sessions: HashMap<String, u64>, last: HashMap<String, (Turn, String)> }
+static TURNS: Mutex<Option<Turns>> = Mutex::new(None);
+fn turns<R>(f: impl FnOnce(&mut Turns) -> R) -> R { f(TURNS.lock().unwrap_or_else(|e| e.into_inner()).get_or_insert_with(Turns::default)) }
+/// The turn a request names, noted as it arrives.
+fn turn_of(request: &Request<'_>) -> Option<Turn> { header(request, "x-turn").and_then(parse_turn) }
+fn parse_turn(s: &str) -> Option<Turn> {
+    let (session, n) = s.split_once('.')?;
+    if session.is_empty() || session.len() > 32 { return None; }
+    let n = n.parse().ok()?;
+    turns(|t| { let next = t.sessions.len() as u64; Some(Turn { session: *t.sessions.entry(session.to_string()).or_insert(next), n }) })
+}
+/// Said when a newer save of the file is already in its place. Only with the file's SaveLock held.
+const OLDER: &str = "A newer save of this file is already in its place, so this older one was not written over it.";
+fn not_older(target: &Path, turn: Option<Turn>) -> Result<(), String> {
+    let key = lock_key(target);
+    if turn.is_some_and(|x| turns(|t| t.last.get(&key).is_some_and(|(last, _)| x < *last))) { Err(OLDER.into()) } else { Ok(()) }
+}
+/// A save that is in its place: the newest of its file, and how it left it.
+fn landed(target: &Path, turn: Option<Turn>) {
+    let (key, now) = (lock_key(target), token(stamp(target)));
+    turns(|t| {
+        if t.last.len() > 4096 { t.last.clear(); }
+        if let Some(x) = turn { t.last.insert(key, (x, now)); } else if let Some(l) = t.last.get_mut(&key) { l.1 = now; }
+    });
+}
+/// Whether what a file holds now is what a save from here left in it.
+fn ours(target: &Path) -> bool { let key = lock_key(target); let now = token(stamp(target)); turns(|t| t.last.get(&key).is_some_and(|(_, left)| *left == now)) }
 
 /// File types PDFBrick opens. The right-click menu is added for these only.
 pub const OPENS: &[&str] = &["pdf", "docx", "pptx", "xlsx", "xlsm", "csv", "tsv", "md", "markdown", "json", "png", "jpg", "jpeg", "vsdx", "drawio", "dio", "excalidraw", "svg", "mmd", "mermaid", "webp", "gif", "bmp", "avif", "ico", "rtf", "odt", "ods", "pcap", "pcapng", "cap", "brick", "brickweb", "wacz", "warc", "ics", "vcf", "epub", "mobi", "azw", "azw3", "prc", "eml", "mbox", "html", "htm", "xhtml", "mhtml", "mht", "opml", "ged", "cbz", "ofx", "qfx", "qif", "camt", "camt053", "gpx", "kml", "geojson", "bib", "ris", "fasta", "fa", "fna", "faa", "ffn", "sav", "zsav", "dta", "srt", "vtt", "stl", "obj", "glb", "dxf", "dcm", "dicom", "psd", "psb", "cr2", "cr3", "nef", "nrw", "arw", "srf", "sr2", "dng", "orf", "rw2", "raf", "pef", "srw", "3fr", "iiq", "erf", "kdc", "mrw", "x3f", "ipynb", "parquet", "sqlite", "sqlite3", "db3", "har", "graphml", "gexf"];
@@ -1111,7 +1150,8 @@ fn place(target: &Path, known: Option<&Known>, fill: impl Fn(&mut std::fs::File)
         let mut replaced = None;
         rename_retrying(&temp, target, |a, b| {
             if known.is_some_and(|k| !k.same_stamp(b)) { return Err(std::io::Error::other(CHANGED)); }
-            replaced = if is_file { swap_in(a, b, &aside)? } else { std::fs::rename(a, b)?; None };
+            /* (nothing was there: a file another program put there in this moment is not replaced) */
+            replaced = if is_file { swap_in(a, b, &aside)? } else if known.is_some_and(|k| k.token == token(None)) { rename_free(a, b)?; None } else { std::fs::rename(a, b)?; None };
             Ok(())
         }, std::thread::sleep).map_err(|e| {
             if held(&e) {
@@ -1158,6 +1198,21 @@ fn place(target: &Path, known: Option<&Known>, fill: impl Fn(&mut std::fs::File)
         clear_old_temps(dir, &short);
     }
     result
+}
+
+/// Renames to a name that is free, in one step: CHANGED when it was taken meanwhile.
+fn rename_free(from: &Path, to: &Path) -> std::io::Result<()> {
+    #[cfg(windows)]
+    let done = {
+        use windows::core::PCWSTR;
+        use windows::Win32::Storage::FileSystem::{MoveFileExW, MOVE_FILE_FLAGS};
+        let (a, b) = (wide(from)?, wide(to)?);
+        unsafe { MoveFileExW(PCWSTR(a.as_ptr()), PCWSTR(b.as_ptr()), MOVE_FILE_FLAGS(0)) }.map_err(|e| std::io::Error::from_raw_os_error(e.code().0 & 0xffff))
+    };
+    #[cfg(not(windows))]
+    let done = crate::bricks::rename_new(from, to).map_err(std::io::Error::other);
+    if done.is_err() && std::fs::symlink_metadata(to).is_ok() { return Err(std::io::Error::other(CHANGED)); }
+    done
 }
 
 const NOT_KEPT: &str = "Who may open this file could not be kept on the new version, so nothing was saved over it. Use Save as.";
@@ -1346,8 +1401,10 @@ pub async fn save_to(request: Request<'_>) -> Result<String, String> {
     let force = request.headers().get("x-force").is_some_and(|v| v == "1");
     let seen = request.headers().get("x-stamp").and_then(|v| v.to_str().ok()).map(str::to_string);
     let previous = header(&request, "x-previous").map(percent_decode).transpose()?.filter(|w| previous_word_ok(w));
+    let turn = turn_of(&request);
     off_thread(move || {
         let _lock = SaveLock::take(&target)?;
+        not_older(&target, turn)?;
         // changed since this tab read or saved it (another program, or this file saved from another tab): the page asks
         // before overwriting ("CHANGED:" marks this)
         if !force && stale(&target, seen.as_deref(), was) {
@@ -1360,6 +1417,7 @@ pub async fn save_to(request: Request<'_>) -> Result<String, String> {
         if !clearing { crate::kept::keep(&target); }
         let known = seen.or_else(|| was.map(|w| token(Some(w)))).filter(|_| !force).map(|t| Known::of(&target, t));
         write_over(&target, &bytes, known.as_ref())?;
+        landed(&target, turn);
         if clearing { crate::kept::forget(&target); } else { crate::kept::saved(&target); }
         Ok(token(written(&target, &bytes)))
     }).await
@@ -1471,20 +1529,33 @@ pub(crate) fn with_ending(mut path: PathBuf, ext: &str) -> Result<PathBuf, Strin
     Ok(path)
 }
 
-/// Writes a file to a path the person chose in the dialog, then lets the app read and save it later.
-async fn write_chosen(app: &tauri::AppHandle, path: PathBuf, ext: String, bytes: Vec<u8>, ticket: Option<String>) -> Result<String, String> {
-    let path = off_thread(move || {
-        let _lock = SaveLock::take(&path)?;
-        /* (written over a file renamed outside PDFBrick: its copies are found by what it holds until now) */
-        crate::kept::follow(&path);
-        write_atomic(&path, &bytes)?;
-        crate::kept::saved(&path);
-        if SAVES_IN_PLACE.contains(&ext.as_str()) { keep_ticket(ticket, written(&path, &bytes)); }
-        Ok(path)
-    }).await?;
+/// A file as it was when the person picked it in a dialog (they said yes to replacing that version, or there was none).
+fn picked(path: &Path) -> String { token(stamp(path)) }
+
+/// Writes a file to a path the person chose in the dialog, then lets the app read and save it later. `was`: the file as
+/// it was when it was picked.
+async fn write_chosen(app: &tauri::AppHandle, path: PathBuf, ext: String, bytes: Vec<u8>, ticket: Option<String>, was: String, turn: Option<Turn>) -> Result<String, String> {
+    let path = off_thread(move || { write_picked(&path, &ext, &bytes, ticket, &was, turn)?; Ok(path) }).await?;
     grant(app, [path.clone()]);
     Ok(path.to_string_lossy().to_string())
 }
+/// Only over the version picked, or one saved from here since by an older save: another program's (a second PDFBrick's
+/// too), saved while this one was being made, is not what the person agreed to replace. Looked at as the file is swapped in.
+fn write_picked(path: &Path, ext: &str, bytes: &[u8], ticket: Option<String>, was: &str, turn: Option<Turn>) -> Result<(), String> {
+    let _lock = SaveLock::take(path)?;
+    not_older(path, turn)?;
+    let now = token(stamp(path));
+    if now != was && !ours(path) { return Err(MEANWHILE.into()); }
+    /* (written over a file renamed outside PDFBrick: its copies are found by what it holds until now) */
+    crate::kept::follow(path);
+    let real = std::fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf());
+    write_over(path, bytes, Some(&Known::of(&real, now))).map_err(|e| if e == CHANGED { MEANWHILE.into() } else { e })?;
+    landed(path, turn);
+    crate::kept::saved(path);
+    if SAVES_IN_PLACE.contains(&ext) { keep_ticket(ticket, written(path, bytes)); }
+    Ok(())
+}
+const MEANWHILE: &str = "Another program saved this file while this save was being made, so it was not written over. Save again.";
 
 fn header<'a>(request: &'a Request<'_>, name: &str) -> Option<&'a str> {
     request.headers().get(name).and_then(|v| v.to_str().ok())
@@ -1506,19 +1577,19 @@ pub async fn save_as(app: tauri::AppHandle, request: Request<'_>) -> Result<Opti
         if own.is_empty() || own.len() > 10 || !own.chars().all(|c| c.is_ascii_alphanumeric()) { return Err("That file has no usable ending, so nothing was saved.".into()); }
         own
     } else { ext.to_string() };
-    let bytes = body_for(&ext, &request)?;
+    let (bytes, turn) = (body_for(&ext, &request)?, turn_of(&request));
     let dir = header(&request, "x-dir").map(percent_decode).transpose()?.map(PathBuf::from).filter(|d| d.is_dir());
     let mut dialog = app.dialog().file().set_file_name(safe_name(&name)).add_filter(label, &[ext.as_str()]);
     if let Some(d) = dir { dialog = dialog.set_directory(d); }
     let Some(chosen) = dialog.blocking_save_file() else { return Ok(None) };
     let path = with_ending(chosen.into_path().map_err(|e| e.to_string())?, &ext)?;
-    let ticket = header(&request, "x-ticket").map(str::to_string);
-    write_chosen(&app, path, ext, bytes, ticket).await.map(Some)
+    let (ticket, was) = (header(&request, "x-ticket").map(str::to_string), picked(&path));
+    write_chosen(&app, path, ext, bytes, ticket, was, turn).await.map(Some)
 }
 
 /// Places picked in a Save as dialog that offered more than one type, waiting for their file: by the one-time token
 /// handed to the page. The page never names a path; it can only fill the place the person chose.
-struct Pick { path: PathBuf, ext: String, at: std::time::Instant }
+struct Pick { path: PathBuf, was: String, ext: String, at: std::time::Instant }
 /// How long a picked place waits for its file.
 const PICK_LIFE: std::time::Duration = std::time::Duration::from_secs(600);
 static PICKS: Mutex<Option<HashMap<String, Pick>>> = Mutex::new(None);
@@ -1561,7 +1632,7 @@ pub async fn pick_save(app: tauri::AppHandle, request: Request<'_>) -> Result<Op
         let m = g.get_or_insert_with(HashMap::new);
         /* a place picked and never filled (the file could not be made) is forgotten after ten minutes */
         m.retain(|_, p| p.at.elapsed() < PICK_LIFE);
-        m.insert(tok.clone(), Pick { path: path.clone(), ext, at: std::time::Instant::now() });
+        m.insert(tok.clone(), Pick { was: picked(&path), path: path.clone(), ext, at: std::time::Instant::now() });
     }
     Ok(Some(serde_json::json!({ "token": tok, "kind": kind, "path": path.to_string_lossy() })))
 }
@@ -1581,7 +1652,7 @@ pub async fn save_picked(app: tauri::AppHandle, request: Request<'_>) -> Result<
         .ok_or("That place was already used or has expired. Use Save as again.")?;
     let bytes = body_for(&pick.ext, &request)?;
     let ticket = header(&request, "x-ticket").map(str::to_string);
-    write_chosen(&app, pick.path, pick.ext, bytes, ticket).await
+    write_chosen(&app, pick.path, pick.ext, bytes, ticket, pick.was, turn_of(&request)).await
 }
 
 /// A web page written back (Web Studio): text in UTF-8 that starts with a tag, never a binary file in its place.
@@ -1991,7 +2062,7 @@ mod save_tests {
         let (_, was) = may_save(&a).unwrap();
         std::fs::write(&a, b"changed elsewhere").unwrap();
         assert_ne!(stamp(&a), was);
-        // one save at a time per file
+        // one save at a time per file: the next waits for it (a moment here, two minutes in the app)
         let l = SaveLock::take(&a).unwrap();
         assert!(SaveLock::take(&a).is_err());
         drop(l);
@@ -2008,6 +2079,94 @@ mod save_tests {
         assert!(SaveLock::take(&dir.join(".").join("new.pdf")).is_err());
         drop(fresh);
         std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    fn turn_dir(name: &str) -> PathBuf {
+        let d = std::env::temp_dir().join(format!("pdfbrick-turn-{name}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        std::fs::create_dir_all(&d).unwrap();
+        d.canonicalize().unwrap()
+    }
+    #[test]
+    fn an_older_save_never_takes_the_place_of_a_newer_one() {
+        let d = turn_dir("order");
+        let f = d.join("plan.brick");
+        let t = |s: &str| parse_turn(s);
+        let (one, two, three) = (t("p1.1"), t("p1.2"), t("p1.3"));
+        /* both picked the place before either was written; the newer ends first */
+        let was = picked(&f);
+        write_picked(&f, "brick", b"NEW", None, &was, two).unwrap();
+        assert_eq!(write_picked(&f, "brick", b"OLD", None, &was, one).unwrap_err(), OLDER);
+        assert_eq!(std::fs::read(&f).unwrap(), b"NEW");
+        /* in order: the newer goes over the older, though it was picked before that was there */
+        write_picked(&f, "brick", b"NEWER", None, &was, three).unwrap();
+        assert_eq!(std::fs::read(&f).unwrap(), b"NEWER");
+        /* a page loaded again numbers from one, and is newer than all before it */
+        let again = t("p2.1");
+        write_picked(&f, "brick", b"AGAIN", None, &picked(&f), again).unwrap();
+        assert_eq!(write_picked(&f, "brick", b"LATE", None, &picked(&f), t("p1.9")).unwrap_err(), OLDER);
+        assert_eq!(std::fs::read(&f).unwrap(), b"AGAIN");
+        /* a newer save that fails leaves the older one's file whole, and does not count as the newest */
+        let gone = d.join("gone.brick");
+        std::fs::write(&gone, b"FIRST").unwrap();
+        let was = picked(&gone);
+        let mut ro = std::fs::metadata(&gone).unwrap().permissions();
+        ro.set_readonly(true); std::fs::set_permissions(&gone, ro.clone()).unwrap();
+        assert!(write_picked(&gone, "brick", b"SECOND", None, &was, t("p2.5")).is_err());
+        assert_eq!(std::fs::read(&gone).unwrap(), b"FIRST");
+        #[allow(clippy::permissions_set_readonly_false)]
+        ro.set_readonly(false); std::fs::set_permissions(&gone, ro).unwrap();
+        write_picked(&gone, "brick", b"EARLIER", None, &picked(&gone), t("p2.4")).unwrap();
+        assert_eq!(std::fs::read(&gone).unwrap(), b"EARLIER");
+        std::fs::remove_dir_all(&d).unwrap();
+    }
+    #[test]
+    fn many_saves_crossing_end_as_the_newest() {
+        let d = turn_dir("cross");
+        let f = d.join("plan.brick");
+        let was = picked(&f);
+        for round in 0..10u64 {
+            std::thread::scope(|s| for n in 0..8u64 {
+                let (f, was) = (&f, &was);
+                let turn = parse_turn(&format!("x1.{}", round * 8 + n));
+                s.spawn(move || { std::thread::sleep(std::time::Duration::from_millis((n * 7 + round) % 5)); let _ = write_picked(f, "brick", format!("{}", round * 8 + n).repeat(5000).as_bytes(), None, was, turn); });
+            });
+            assert_eq!(std::fs::read(&f).unwrap(), format!("{}", round * 8 + 7).repeat(5000).as_bytes());
+        }
+        assert_eq!(std::fs::read_dir(&d).unwrap().count(), 1, "no temporary file is left");
+        std::fs::remove_dir_all(&d).unwrap();
+    }
+    /// Not a test of its own: the second PDFBrick of the one below, started with these set.
+    #[test]
+    fn another_pdfbrick() {
+        let (Some(f), Some(n)) = (std::env::var_os("PB_TURN_FILE"), std::env::var("PB_TURN_N").ok()) else { return };
+        let f = PathBuf::from(f);
+        let was = picked(&f);
+        std::fs::write(f.with_extension(format!("ready{n}")), b"").unwrap();
+        while !f.with_extension("go").exists() { std::thread::sleep(std::time::Duration::from_millis(1)); }
+        let said = write_picked(&f, "brick", format!("from {n} ").repeat(200_000).as_bytes(), None, &was, parse_turn("p.1"));
+        std::fs::write(f.with_extension(format!("said{n}")), said.err().unwrap_or("saved".into())).unwrap();
+    }
+    #[test]
+    fn two_programs_never_replace_each_others_save() {
+        let d = turn_dir("two");
+        for round in 0..6 {
+            let f = d.join(format!("plan{round}.brick"));
+            if round % 2 == 0 { std::fs::write(&f, b"before").unwrap(); }
+            let mut kids: Vec<_> = (0..3).map(|n| std::process::Command::new(std::env::current_exe().unwrap()).args(["--exact", "files::save_tests::another_pdfbrick"])
+                .env("PB_TURN_FILE", &f).env("PB_TURN_N", n.to_string()).stdout(std::process::Stdio::null()).stderr(std::process::Stdio::null()).spawn().unwrap()).collect();
+            let until = std::time::Instant::now() + std::time::Duration::from_secs(30);
+            while !(0..3).all(|n| f.with_extension(format!("ready{n}")).exists()) { assert!(std::time::Instant::now() < until); std::thread::sleep(std::time::Duration::from_millis(2)); }
+            std::fs::write(f.with_extension("go"), b"").unwrap();
+            for k in &mut kids { assert!(k.wait().unwrap().success()); }
+            let said: Vec<String> = (0..3).map(|n| std::fs::read_to_string(f.with_extension(format!("said{n}"))).unwrap()).collect();
+            let won: Vec<usize> = (0..3).filter(|n| said[*n] == "saved").collect();
+            /* one was saved, the others were told, and the file is that one's, whole */
+            assert_eq!(won.len(), 1, "{said:?}");
+            assert!(said.iter().enumerate().all(|(n, s)| n == won[0] || s.contains("not written over") || s.contains("at the same moment")), "{said:?}");
+            assert!(std::fs::read(&f).unwrap() == format!("from {} ", won[0]).repeat(200_000).as_bytes());
+        }
+        std::fs::remove_dir_all(&d).unwrap();
     }
 }
 

@@ -128,6 +128,10 @@ fn copy_range(to: &mut std::fs::File, p: &Path, at: u64, len: u64, seen: &str) -
 #[tauri::command]
 pub async fn archive_drop(token: String) { let _ = files::off_thread(move || take(&token).map(drop)).await; }
 
+/// The version a finished file may take the place of: the one the page made it from, or the one there when the person
+/// picked the place (none, for a new name).
+enum Seen { Opened(String), Picked(String) }
+
 #[derive(serde::Serialize)]
 pub struct Done { path: String, stamp: String }
 /// Puts the finished file in its place: over the one it was made from (`over`, only while that is still the version the
@@ -138,10 +142,10 @@ pub async fn archive_done(app: tauri::AppHandle, token: String, over: Option<Str
     let mut m = take(&token)?;
     let (ext, label) = if zip { ("zip", "Zip archive") } else { ("brickweb", "WebBrick website") };
     let (target, seen) = match over {
-        Some(p) => (allowed(&app, &p)?, Some(stamp.ok_or("No version was given.")?)),
+        Some(p) => (allowed(&app, &p)?, Seen::Opened(stamp.ok_or("No version was given.")?)),
         None => {
             let Some(chosen) = app.dialog().file().set_file_name(files::safe_name(&name)).add_filter(label, &[ext]).blocking_save_file() else { return Ok(None) };
-            (files::with_ending(chosen.into_path().map_err(|e| e.to_string())?, ext)?, None)
+            { let to = files::with_ending(chosen.into_path().map_err(|e| e.to_string())?, ext)?; let was = files::token(files::stamp(&to)); (to, Seen::Picked(was)) }
         }
     };
     let app2 = app.clone();
@@ -149,7 +153,7 @@ pub async fn archive_done(app: tauri::AppHandle, token: String, over: Option<Str
         m.out()?.sync_all().map_err(|e| format!("{FULL}: {e}"))?;
         /* still the version the page knows, to the checksums in its directory; place_file looks at its size and time
            once more as it swaps */
-        let seen = match seen { Some(s) => { open_as(&target, &s)?; s.split(':').next().map(String::from) } None => None };
+        let seen = match seen { Seen::Opened(s) => { open_as(&target, &s)?; s.split(':').next().map(String::from) } Seen::Picked(s) => Some(s) };
         files::place_file(&target, &m.dir.join("new"), seen)?;
         files::grant(&app2, [target.clone()]);
         let real = std::fs::canonicalize(&target).unwrap_or(target);
