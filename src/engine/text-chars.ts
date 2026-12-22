@@ -14,7 +14,10 @@ export type PageRuns = CharRun[] & { rules?: Rule[]; /** the rules drawn across 
   /** a turned page (read in its own space): quarter turns clockwise, and its size unturned */
   turn?: { rot: number; w: number; h: number };
   /** the size of the space the runs are in: the page as it shows (its crop box, not the media box), unturned */
-  size?: { w: number; h: number } };
+  size?: { w: number; h: number };
+  /** a page whose text lies on its side or upside down however the page is turned, read standing: how far it was turned
+   *  for that (clockwise), and its size before */
+  stood?: { rot: number; w: number; h: number } };
 
 let worker: Worker | null = null, seq = 0, idle: ReturnType<typeof setTimeout> | undefined;
 /* the reader holds its own PDFium (4.6 MB of code, and a heap that never shrinks after a large file): stopped after a
@@ -48,13 +51,13 @@ export function closeChars(key: string) { worker?.postMessage({ id: 0, key, page
 
 /** The runs of one page of a file (by a key naming that file's revision), or null when they cannot be read this way
  *  (the page engine's own runs are used then). */
-export async function charRunsOf(key: string, bytes: Uint8Array, page: number): Promise<PageRuns | null> {
+export async function charRunsOf(key: string, bytes: Uint8Array, page: number, /** lying text is read standing (see standing) */ stand = false): Promise<PageRuns | null> {
   if (typeof Worker === 'undefined') return null;
   try {
     let r = await ask(key, page);
     if (r.error === 'need the file') r = await ask(key, page, bytes);
     if (r.error || !r.page) return null;
-    return await runsFrom(r.page, r.fonts ?? [], key, bytes, page);
+    return await runsFrom(r.page, r.fonts ?? [], key, bytes, page, stand);
   } catch { return null; }
 }
 
@@ -68,13 +71,34 @@ export async function pageLetters(key: string, bytes: Uint8Array, page: number):
   return { read: r.page, fonts: r.fonts ?? [], fixed };
 }
 
+/** How far most of a page's letters have to be turned (quarter turns clockwise) to stand upright: 0 when they do, or when
+ *  no way has most of them. A letter's angle is counted the same way. */
+export function lies(chars: Char[]): number {
+  const n = [0, 0, 0, 0]; let all = 0;
+  for (const c of chars) { if (c.gen || isSpace(c.u)) continue; all++; const q = c.angle / (Math.PI / 2); if (Math.abs(q - Math.round(q)) < 0.05) n[((Math.round(q) % 4) + 4) % 4]++; }
+  const k = n.indexOf(Math.max(...n));
+  return n[k] * 2 > all ? (4 - k) % 4 : 0;
+}
+/** Letters on a page of w by h (from the bottom left), the page turned clockwise by quarter turns. */
+function standing(chars: Char[], rot: number, w: number, h: number): Char[] {
+  const at = (x: number, y: number) => (rot === 1 ? [y, w - x] : rot === 2 ? [w - x, h - y] : [h - y, x]);
+  return chars.map(c => { const [x1, y1] = at(c.l, c.b), [x2, y2] = at(c.r, c.t), [ox, oy] = at(c.ox, c.oy), a = c.angle + rot * Math.PI / 2;
+    return { ...c, l: Math.min(x1, x2), r: Math.max(x1, x2), b: Math.min(y1, y2), t: Math.max(y1, y2), ox, oy, angle: Math.abs(a - Math.round(a / (2 * Math.PI)) * 2 * Math.PI) < 0.02 ? 0 : a }; });
+}
+
 /** A page's runs from its letters as read (text-read.ts): the letters named from the fonts where the file names them
  *  wrongly, the page turned upright. */
-export async function runsFrom(read: NonNullable<PageChars>, fonts: FontRef[], key: string, bytes: Uint8Array, page: number): Promise<PageRuns> {
+export async function runsFrom(read: NonNullable<PageChars>, fonts: FontRef[], key: string, bytes: Uint8Array, page: number, stand = false): Promise<PageRuns> {
   /* (letters the file names wrongly or not at all: named from the fonts themselves, when that reads better) */
   const fixed = doubtful(read) ? await byFonts(key, bytes, page, read).catch(() => null) : null;
   /* (a turned page is read in its own space, where its words stand upright: its size there, unturned) */
   const pc = fixed ?? read, rot = ((pc.rot % 4) + 4) % 4;
+  /* (text that stands upright as the page shows is put there by its reader: standsShown) */
+  const lie = stand ? lies(pc.chars) : 0;
+  if (lie && lie !== rot) {
+    const w = rot % 2 ? pc.h : pc.w, h = rot % 2 ? pc.w : pc.h, size = lie % 2 ? { w: h, h: w } : { w, h };
+    return Object.assign(buildRuns({ ...pc, ...size, chars: standing(pc.chars, lie, w, h) }, fonts), { rules: [], across: [], size, stood: { rot: lie, w, h } });
+  }
   const runs = buildRuns(rot % 2 ? { ...pc, w: pc.h, h: pc.w } : pc, fonts);
   /* (with the page's upright rules, which part a table's cells; and how the page is turned when shown) */
   const size = { w: rot % 2 ? pc.h : pc.w, h: rot % 2 ? pc.w : pc.h };

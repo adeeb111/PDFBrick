@@ -178,6 +178,20 @@ describe('what a search looked at is what it says', () => {
   });
 });
 
+describe('a page whose text lies on its side', () => {
+  /* (as a sideways scan is after OCR: each line a text of its own, turned) */
+  const lines = ['Rental agreement between two people', 'The rent is due every month', 'Heating and water are included'];
+  it.each([[0, 1], [0, 2], [0, 3], [90, 1], [90, 2], [90, 3], [90, 0], [180, 1]])('page turned %i, text lying %i quarter turns', async (page, lie) => {
+    const { renderer: app } = await import('../src/app/state'); Object.assign(app, nodeRenderer());
+    const b = await pdf((p, f) => {
+      p.setRotation(degrees(page));
+      for (const [k, s] of lines.entries()) { const u = 80, v = 100 + k * 30, at = [{ x: u, y: 792 - v }, { x: 612 - v, y: 792 - u }, { x: 612 - u, y: v }, { x: v, y: u }][lie]; p.drawText(s, { ...at, size: 12, font: f, rotate: degrees([0, 270, 180, 90][lie]) }); }
+    });
+    const text = (await readPages({ name: 'a.pdf', bytes: b }, { pages: '', find: '', most: 9999, seconds: 9 })).text;
+    expect(text.replace(/\s+/g, ' ')).toBe(`[Page 1 of 1] ${lines.join(' ')}`);
+  });
+});
+
 describe('a form and a scan with nobody there', { timeout: 60_000 }, () => {
   const form = () => pdf((p, _f, d) => { const x = d.getForm(); x.createTextField('Name').addToPage(p, { x: 50, y: 600, width: 200, height: 20 }); x.createCheckBox('Agree').addToPage(p, { x: 50, y: 500, width: 20, height: 20 }); });
   const fill = async (answers: object) => go((await import('../src/tools/forms/form-data')).run, await form(), { what: 'load', answers: JSON.stringify(answers) });
