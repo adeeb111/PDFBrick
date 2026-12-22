@@ -112,6 +112,11 @@ fn note_started(ext: &str, pids: &Path) -> (String, String) {
 /// also inside a placeholder (14) or a group (6), from the masters, layouts, slides and notes pages.
 const PPT_UNLINK: &str = "$L={param($ss) for($k=$ss.Count;$k -ge 1;$k--){$h=$ss.Item($k); $t=$h.Type; if($t -eq 14){$t=$h.PlaceholderFormat.ContainedType}; if($t -eq 10 -or $t -eq 11 -or ($h.Type -eq 6 -and @($h.GroupItems | Where-Object {$_.Type -eq 10 -or $_.Type -eq 11}).Count)){$h.Delete()}}}; foreach($d in $p.Designs){& $L $d.SlideMaster.Shapes; foreach($c in $d.SlideMaster.CustomLayouts){& $L $c.Shapes}}; foreach($x in $p.Slides){& $L $x.Shapes; if($x.HasNotesPage){& $L $x.NotesPage.Shapes}};";
 
+/// PowerShell run at the end of a PowerPoint conversion. PowerPoint runs only once: with a presentation of the person's
+/// open, `$a` is their own PowerPoint, and Quit closed it with their unsaved work. So only the converted one is closed,
+/// their macro setting is put back, and PowerPoint is ended only when it was started here and nothing else is open in it.
+const PPT_LEAVE: &str = "if($p){try{$p.Close()}catch{}}; $a.AutomationSecurity=$sec; if($pre.Count -eq 0 -and $a.Presentations.Count -eq 0){$a.Quit()}";
+
 fn ms_office(input: &Path, output: &Path, ext: &str) -> Result<(), String> {
     let (i, o) = (ps_quote(input), ps_quote(output));
     let pids = output.with_file_name("input.pid");
@@ -124,7 +129,7 @@ fn ms_office(input: &Path, output: &Path, ext: &str) -> Result<(), String> {
     // when it draws the slide (a .ppt cannot be cleaned before, as the newer files are): linked pictures and objects,
     // on their own, in a group, in a placeholder, or on a master, layout or notes page, are taken out before saving
     let script = match ext {
-        "ppt" | "pptx" | "pps" | "ppsx" | "odp" => format!("{before}$a=New-Object -ComObject PowerPoint.Application; {after}$a.AutomationSecurity=3; try {{ $p=$a.Presentations.Open({i}, -1, 0, 0); {PPT_UNLINK} $p.SaveAs({o}, 32); $p.Close() }} finally {{ $a.Quit() }}"),
+        "ppt" | "pptx" | "pps" | "ppsx" | "odp" => format!("{before}$a=New-Object -ComObject PowerPoint.Application; {after}$sec=$a.AutomationSecurity; $p=$null; $a.AutomationSecurity=3; try {{ $p=$a.Presentations.Open({i}, -1, 0, 0); {PPT_UNLINK} $p.SaveAs({o}, 32) }} finally {{ {PPT_LEAVE} }}"),
         "xls" | "xlsx" | "xlsm" | "ods" | "csv" => format!("{before}$a=New-Object -ComObject Excel.Application; {after}$a.DisplayAlerts=$false; $a.AskToUpdateLinks=$false; $a.AutomationSecurity=3; $a.EnableEvents=$false; try {{ $b=$a.Workbooks.Add(); $a.Calculation=-4135; $a.CalculateBeforeSave=$false; $w=$a.Workbooks.Open({i}, 0, $true); $w.ExportAsFixedFormat(0, {o}); $w.Close($false); $b.Close($false) }} finally {{ $a.Quit() }}"),
         _ => format!("{before}$a=New-Object -ComObject Word.Application; {after}$a.Visible=$false; $a.DisplayAlerts=0; $a.AutomationSecurity=3; $a.Options.UpdateLinksAtOpen=$false; $a.Options.UpdateLinksAtPrint=$false; $a.Options.UpdateFieldsAtPrint=$false; try {{ $d=$a.Documents.Open({i}, $false, $true, $false); $d.ExportAsFixedFormat({o}, 17); $d.Close(0) }} finally {{ $a.Quit() }}"),
     };
@@ -291,6 +296,12 @@ fn sweep(tmp: &Path) {
     }
 }
 
+/// Whether a PDF was written to its end. (Office stopped while it writes leaves a part of one, which was given back as the
+/// conversion, and LibreOffice was not asked.)
+fn whole_pdf(p: &Path) -> bool {
+    std::fs::read(p).is_ok_and(|b| b.starts_with(b"%PDF-") && b[b.len().saturating_sub(1024)..].windows(5).any(|w| w == b"%%EOF"))
+}
+
 /// The file comes as a raw body with its name in the x-name header (percent-encoded), not as a list of numbers, which
 /// was slow for a large file.
 #[tauri::command]
@@ -310,7 +321,7 @@ pub async fn office_to_pdf(request: tauri::ipc::Request<'_>) -> Result<tauri::ip
         let output = dir.0.join("input.pdf");
         std::fs::write(&input, &bytes).map_err(|e| e.to_string())?;
         let mut why = String::new();
-        if cfg!(windows) { if let Err(e) = ms_office(&input, &output, &ext) { why = e; } }
+        if cfg!(windows) { if let Err(e) = ms_office(&input, &output, &ext) { why = e; if !whole_pdf(&output) { let _ = std::fs::remove_file(&output); } } }
         if !output.exists() { if let Err(e) = libreoffice(&input, &dir.0) { if why.is_empty() { why = e } else { why = format!("{why}; {e}") } } }
         let res = std::fs::read(&output).map_err(|_| if why.is_empty() { "the converter made no PDF".to_string() } else { why });
         drop(dir);
@@ -321,6 +332,21 @@ pub async fn office_to_pdf(request: tauri::ipc::Request<'_>) -> Result<tauri::ip
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_powerpoint_the_person_has_open_is_not_ended() {
+        let src = include_str!("office.rs");
+        let line = src.lines().find(|l| l.contains("-ComObject PowerPoint.Application")).unwrap();
+        assert!(line.contains("{PPT_LEAVE}") && !line.contains("Quit()"));
+        assert!(PPT_LEAVE.contains("if($pre.Count -eq 0 -and $a.Presentations.Count -eq 0){$a.Quit()}"));
+    }
+    #[test]
+    fn a_pdf_cut_short_is_not_a_whole_one() {
+        let p = std::env::temp_dir().join(format!("pdfbrick-whole-{}.pdf", std::process::id()));
+        for (b, ok) in [(&b"%PDF-1.7\n1 0 obj\n%%EOF\n"[..], true), (b"%PDF-1.7\n1 0 obj\n<<", false), (b"", false)] { std::fs::write(&p, b).unwrap(); assert_eq!(whole_pdf(&p), ok); }
+        let _ = std::fs::remove_file(&p);
+        assert!(!whole_pdf(&p));
+    }
 
     #[test]
     fn quotes_paths_for_powershell_including_curly_quotes() {

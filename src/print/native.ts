@@ -19,7 +19,7 @@ let cache: Promise<NativePrinter[] | null> | null = null;
  *  refresh asks again (a printer was just connected). */
 export function printers(refresh = false): Promise<NativePrinter[] | null> {
   if (!isTauri()) return Promise.resolve(null);
-  if (!cache || refresh) cache = invoke<NativePrinter[]>('list_printers').catch(() => null);
+  if (!cache || refresh) cache = invoke<NativePrinter[]>('list_printers').catch(() => { /* (asked again next time) */ cache = null; return null; });
   return cache;
 }
 
