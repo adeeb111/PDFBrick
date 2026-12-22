@@ -9,6 +9,6 @@ it('on an axis', () => { expect([axisNumber('€1.000'), axisNumber('€1.50'), 
 it('on an axis with the sign after the number, in one piece or drawn apart', () => {
   expect(['1.000 €', '-1.500 €', '1.000 €-', '2,50 €', '12 $'].map(axisNumber)).toEqual([1000, -1500, -1000, 2.5, 12]);
   const at = (text: string, x: number, w: number) => ({ text, x, y: 100, w, h: 7.5 });
-  expect(withSigns([at('\u2212', 12, 5), at('1.000', 17, 29), at('€', 49.5, 6), at('0', 200, 5)]).map(w => w.text)).toEqual(['-1.000 €', '0']);
+  expect(withSigns([{ ...at('\u2212', 12, 5), y: 103, h: 0.8 }, at('1.000', 17, 29), at('€', 49.5, 6), at('0', 200, 5)]).map(w => w.text)).toEqual(['-1.000 €', '0']);
 });
 it('as Ask reads it', () => { expect(money('1.234 €')[0].n).toBe(1234); });
