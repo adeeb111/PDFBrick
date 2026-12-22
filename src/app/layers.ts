@@ -41,16 +41,18 @@ function sync(app: HTMLElement) {
   for (const el of ours) if (!want.has(el)) { el.removeAttribute('inert'); ours.delete(el); }
   for (const el of want) if (!el.hasAttribute('inert')) { el.setAttribute('inert', ''); ours.add(el); }
   // closed layers: the focus goes back to their opener when it fell to the page
+  let left: HTMLElement | null = null;
   for (const [l, opener] of openers) {
     if (l.isConnected && !l.hidden) continue;
     openers.delete(l);
+    left = opener ?? left;
     const lost = !document.activeElement || document.activeElement === document.body || !document.activeElement.isConnected;
     if (lost && opener?.isConnected && !opener.closest('[inert]')) opener.focus();
   }
-  // new layers: remember the opener, and move the focus in when the layer's own code did not
+  // new layers: remember the opener (one that took the place of a layer just closed has that one's), and move the focus in when the layer's own code did not
   for (const l of ls) {
     if (openers.has(l)) continue;
-    const before = [cur, prev].find(x => x && x.isConnected && !l.contains(x) && x !== document.body) ?? null;
+    const before = [cur, prev].find(x => x && x.isConnected && !l.contains(x) && x !== document.body) ?? (left?.isConnected ? left : null);
     openers.set(l, before);
     if (l === ls[ls.length - 1] && !l.contains(document.activeElement)) focusInto(l);
   }
