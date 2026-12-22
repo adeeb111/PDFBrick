@@ -146,8 +146,9 @@ export const sheetName = (n: number) => t('Sheet{n}', { n });
  *  and never rewritten when cells move. */
 export const isLive = (s: Sheet, k: string, raw = s.cells.get(k)): boolean => !!raw && raw.startsWith('=') && s.styles.get(k)?.fmt !== 'text';
 export const newSheet = (name: string): Sheet =>({ id: sheetId(), name, cells: new Map(), styles: new Map(), colW: new Map(), freeze: false });
-/** Digits that are a code, not an amount: with zeros in front (00123), or more of them than a number keeps exactly. */
-export const isCode = (v: string) => /^0\d+$/.test(v) || (/^-?\d{16,}$/.test(v) && !Number.isSafeInteger(Number(v)));
+/** Digits that are a code, not an amount: with zeros in front (00123), or 16 or more of them. Numbers are compared by
+ *  15 digits, as in Excel: as numbers, two card or account numbers would be one, and a lookup would find the wrong row. */
+export const isCode = (v: string) => /^0\d+$/.test(v) || /^-?\d{16,}$/.test(v);
 /** The rows of a CSV or TSV file as a sheet (see readTable: a file with ; between fields is one saved where the comma
  *  is the decimal mark, so its 1,25 and 1.234,56 are numbers 1.25 and 1234.56). */
 export function tableSheet(t: Pick<Delimited, 'rows' | 'text'>, name: string): Sheet {

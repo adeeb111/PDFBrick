@@ -23,3 +23,8 @@ it('gives another program every digit, never the short form a cell shows', () =>
   expect(plainText(1.10416666666667, 'time')).toBe('1.10416666666667');
   expect(plainText(0.5, 'time')).toBe('12:00');
 });
+it('tells two 16-digit ids apart in a comparison, a count and a lookup', () => {
+  const { s } = open('4111111111111111,Ann\n4111111111111112,Ben\n4111111111111113,Cy\n'), calc = bookCalc(() => [s]);
+  ['=A1=A2', '=MATCH(A2,A1:A3,0)', '=VLOOKUP(A3,A1:B3,2,FALSE)', '=A2&""'].forEach((f, r) => s.cells.set(key(r, 5), f));
+  expect([0, 1, 2, 3].map(r => calc.value('a', r, 5))).toEqual([false, 2, 'Cy', '4111111111111112']);
+});
