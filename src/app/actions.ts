@@ -17,6 +17,7 @@ import { isEmpty } from '../draw/model';
 import { pickNative, readPaths, rememberRecent, isTauri, allowAgain, saveToPath, saveAsPath, pickSave, writePlace, forgetPlace, type Place, baseName, changedElsewhere, missingFile, fileKey, keepFile } from './native';
 import { topLayer } from './layers';
 import { t, tn, plain } from '../i18n/i18n';
+import { hold, heldWithout } from '../secure/redact-hold';
 
 // Recovery entries are keyed per app session so a new session never overwrites an older one.
 const SESSION = Date.now().toString(36);
@@ -62,7 +63,7 @@ const PICTURE = /\.(png|jpe?g)$/i;
  *  never replaces the project mid-open). */
 /** Opens files; gives the ids of the documents it opened, in order, so a caller works on exactly those (never "the last
  *  one in the list", which another opening at the same time could change: review PB-01). */
-type Opening = { name: string; bytes: Uint8Array; path?: string; stamp?: string }[];
+type Opening = { name: string; bytes: Uint8Array; path?: string; stamp?: string; /** opened from a copy kept of this file: Save asks where, starting there */ copyOf?: string }[];
 /** `shown`: filled with every PDF this put in front, one that was open already included (a tool page works on that one). */
 export async function openFiles(files?: Opening, inProject = false, shown: string[] = []): Promise<string[]> {
   const turn = { done: () => {} };
@@ -185,6 +186,7 @@ async function openEach(files: Opening | undefined, inProject: boolean, shown: s
       const from = (given as { path?: string }).path;
       /* never for a file opened as a repaired or recounted copy: Save asks where, and the original is never written over (round 2, CODE-1) */
       if (!unlocked && !repairedCopy && from && f === given && /\.pdf$/i.test(from)) { savedAt.set(id, from); if (key) fileKeys.set(id, key); const st = (given as { stamp?: string }).stamp; if (st) stamps.set(id, st); }
+      const copyOf = (given as Opening[number]).copyOf; if (copyOf) recoveredFrom.set(id, copyOf);
       // a file that needs a password to open is never copied in plain form to the crash copies
       if (unlocked && passwordOpened.has(unlocked)) locked.add(id);
       if (unlocked) wasEncrypted.add(id);
@@ -477,7 +479,7 @@ export async function savePdf(id: string, as: boolean, place?: Place): Promise<b
   try {
     await controller.save(id, writer);
     /* (saved over the file it holds, with the words taken out: the index and Ask may read that file again) */
-    if (wrote.path) { const written = wrote.path; await import('../secure/redact-hold').then(h => h.savedTo(id, written)).catch(() => undefined); }
+    if (wrote.path) { const written = wrote.path; await import('../secure/redact-hold').then(async h => { const held = h.heldBy(id); h.savedTo(id, held && held !== written && await keyOf(held) === await keyOf(written) ? held : written); }).catch(() => undefined); }
     // the crash copy goes only when nothing is left unsaved: a change made while this was saving keeps its copy. The
     // tab may have been closed while it was written (its copy went with it)
     const open = controller.list().some(d => d.id === id);
@@ -506,6 +508,8 @@ async function saveShown(id: string, hid: number[], place?: Place): Promise<bool
     const path = place ? await writePlace(place, bytes) : await saveAsPath(name, bytes, undefined, 'pdf');
     if (!path) return false;
     /* (written over the PDF of an open tab, this one's among them: that tab's work is no longer in a file) */
+    const h = await import('../secure/redact-hold'), held = h.heldBy(id);
+    h.copiedTo(held && await keyOf(held) === await keyOf(path) ? held : path);
     const over = openAt(await keyOf(path));
     if (over) { savedAt.delete(over); fileKeys.delete(over); stamps.delete(over); controller.get(over).savedRevisionId = null; copySoon(over); refresh('chrome', 'status'); }
     toast(`${t('Saved to {path}.', { path })} ${note}`);
@@ -739,12 +743,12 @@ export function wireController(copies = true) {
     }
     // drawings not yet put into the PDF are kept beside it, so work done only in Draw is copied too (with the drawing's
     // captured states, which are put into the PDF with the drawings)
-    const { drawn, states, path, sig } = workOf(docId), stamp = savedAt.has(docId) ? stamps.get(docId) : undefined;
+    const { drawn, states, path, sig } = workOf(docId), redacted = heldWithout(docId), stamp = savedAt.has(docId) ? stamps.get(docId) : undefined;
     // the same work as the copy already kept (a change undone and redone, a drawing put back as it was): the whole
     // file is not written again
     if (copied.get(docId) === sig) return;
     copied.delete(docId);
-    void recovery.put({ key: rkey(docId), name: d.name, at: Date.now(), bytes: controller.current(docId).bytes, drawings: drawn, ...(states ? { states } : {}), ...(path ? { path } : {}), ...(stamp ? { stamp } : {}) }).then(async ok => {
+    void recovery.put({ key: rkey(docId), name: d.name, at: Date.now(), bytes: controller.current(docId).bytes, drawings: drawn, ...(states ? { states } : {}), ...(path ? { path } : {}), ...(stamp ? { stamp } : {}), ...(redacted ? { redacted } : {}) }).then(async ok => {
       // saved, closed or made confidential while the copy was being written: it is not needed
       if (ok && (!controller.list().some(x => x.id === docId) || !unsaved(docId) || noCopies.has(docId))) { await removeCopy(docId); return; }
       /* the work has moved on while this copy was being written (a box undone): what is kept is out of date, so another
@@ -851,6 +855,8 @@ export async function restoreRecovered(keys?: string[]) {
       const d = controller.get(ids[0]);
       if (d) {
         d.savedRevisionId = null;
+        /* (words were taken out before the crash: the file still has them until this is saved over it) */
+        if (e.redacted) void hold(d.id, e.redacted, controller.current(d.id));
         let broken = false;
         if (e.drawings) { try { drawings.load(d.id, new Map(JSON.parse(e.drawings))); drawings.markUnsaved(d.id); } catch { /* the PDF itself is still restored */ broken = true; } }
         if (e.states) { try { drawings.loadStates(d.id, JSON.parse(e.states)); drawings.markUnsaved(d.id); } catch { /* the drawing itself is still restored */ broken = true; } }

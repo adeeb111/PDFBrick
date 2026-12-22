@@ -1,4 +1,4 @@
-import { newSheet, key } from './sheet-io';
+import { isCode, newSheet, key } from './sheet-io';
 import { t, currentLang } from '../i18n/i18n';
 // JSON into rows and columns for Sheets: a list of records becomes one row each, with nested
 // fields as dotted column names (interfaces.0.name). Anything else becomes key / value rows.
@@ -32,7 +32,7 @@ export function jsonSheet(rows: string[][], name: string) {
   rows.forEach((r, ri) => r.forEach((v, ci) => {
     if (v === '') return;
     s.cells.set(key(ri, ci), v);
-    if (/^=/.test(v) || (/^-?\d{16,}$/.test(v) && !Number.isSafeInteger(Number(v))) || /^0\d+$/.test(v)) s.styles.set(key(ri, ci), { fmt: 'text' });
+    if (/^=/.test(v) || isCode(v)) s.styles.set(key(ri, ci), { fmt: 'text' });
     if (ri === 0) s.styles.set(key(0, ci), { ...s.styles.get(key(0, ci)), b: true });
   }));
   s.freeze = true;

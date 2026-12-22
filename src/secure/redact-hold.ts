@@ -9,10 +9,11 @@ import type { Revision } from '../core/controller';
 import { t } from '../i18n/i18n';
 
 const KEY = 'pdfbrick.redact.held';
-const norm = (p: string) => p.replace(/\\/g, '/').toLowerCase();
+/* (one spelling: the index can hold a path with Windows' long-path start, a Save as dialog gives it without) */
+const norm = (p: string) => p.replace(/\\/g, '/').replace(/^\/\/\?\/(UNC\/)?/i, (_m, unc?: string) => (unc ? '//' : '')).toLowerCase();
 let held: Set<string> | null = null;
 const paths = () => {
-  if (!held) { held = new Set(); try { const v: unknown = JSON.parse(localStorage.getItem(KEY) || '[]'); if (Array.isArray(v)) for (const p of v) if (typeof p === 'string') held.add(p); } catch { /* none kept */ } }
+  if (!held) { held = new Set(); try { const v: unknown = JSON.parse(localStorage.getItem(KEY) || '[]'); if (Array.isArray(v)) for (const p of v) if (typeof p === 'string') held.add(norm(p)); } catch { /* none kept */ } }
   return held;
 };
 const keep = () => { try { if (paths().size) localStorage.setItem(KEY, JSON.stringify([...paths()])); else localStorage.removeItem(KEY); } catch { /* held for this session */ } };
@@ -22,8 +23,12 @@ const keep = () => { try { if (paths().size) localStorage.setItem(KEY, JSON.stri
 export const isHeld = (path: string) => paths().has(norm(path));
 
 /** The open documents that hold a path: the path, and the changes that took the words out (kept in the undo history
- *  until then, so a save can be checked against them; `was`: kept already for another reason). */
-const owners = new Map<string, { path: string; revs: { id: number; was: boolean }[] }>();
+ *  until then, so a save can be checked against them; `was`: kept already for another reason). `also`: files it held
+ *  before it was saved as another one and had words taken out again. */
+const owners = new Map<string, { path: string; revs: { id: number; was: boolean }[]; also?: string[] }>();
+/** What a document held when it was saved without the words: undone and saved again, the file has them back, and the save
+ *  after a Redo must clear the copies as the first one did. (`also`, as above, until it is closed.) */
+const past = new Map<string, { path: string; revs: { id: number; was: boolean }[]; also?: string[] }>();
 
 /** MindBot told to forget a file, and whether it has nothing of it left: false when it could not be reached or the look
  *  after found something. */
@@ -44,7 +49,7 @@ export function hold(docId: string, path: string, rev: Revision, words: string[]
   const o = owners.get(docId);
   const r = { id: rev.id, was: !!rev.keep };
   rev.keep = true;
-  if (o && norm(o.path) === norm(path)) o.revs.push(r); else owners.set(docId, { path, revs: [...(o?.revs ?? []), r] });
+  if (o && norm(o.path) === norm(path)) o.revs.push(r); else owners.set(docId, { path, revs: [...(o?.revs ?? []), r], ...(o ? { also: [...(o.also ?? []), o.path] } : {}) });
   return cleared;
 }
 
@@ -52,8 +57,13 @@ function letGo(docId: string, path: string) {
   const o = owners.get(docId);
   if (o) {
     owners.delete(docId);
+    if (saving) past.set(docId, { ...o, also: [...(o.also ?? []), ...(past.get(docId)?.also ?? [])] });
     try { const d = controller.get(docId); for (const r of o.revs) if (!r.was) { const v = d.revisions.find(x => x.id === r.id); if (v) v.keep = false; } } catch { /* closed */ }
   }
+  if (!saving) for (const p of o?.also ?? []) if (norm(p) !== norm(path)) free(p, false);
+  free(path, saving);
+}
+function free(path: string, saving: boolean) {
   /* (another open document holding the same file keeps it held) */
   if ([...owners.values()].some(x => norm(x.path) === norm(path))) return;
   paths().delete(norm(path)); keep();
@@ -77,19 +87,37 @@ export function takesOut(docId: string, path: string): boolean {
   try { const d = controller.get(docId); return places(o, d).some(i => i <= d.cursor); } catch { return false; }
 }
 
+/** The file a document holds, or undefined. */
+export const heldBy = (docId: string): string | undefined => owners.get(docId)?.path;
+/** What a crash copy of the document must say: the file that still has the words this version is without. Restored, the
+ *  copy holds that file again (hold, with the version restored), or its Save would keep a copy with the words in it. */
+export const heldWithout = (docId: string): string | undefined => { const p = heldBy(docId); return p !== undefined && takesOut(docId, p) ? p : undefined; };
+
+/** The copies kept of a file go: a version with words taken out was written over it, and they may still have them. */
+function forgetKept(file: string) {
+  if ('__TAURI_INTERNALS__' in globalThis) void import('@tauri-apps/api/core').then(m => m.invoke('kept_forget', { path: file }))
+    .catch(async () => (await import('../app/dom')).toast(t('An earlier version, with the words still in it, could not be removed from Kept copies. Clear them in Settings › Privacy and data.'), 'bad')).catch(() => undefined);
+}
+/** A copy of the open documents written over `path`, which stays none of theirs (a project inside a PDF, a deck without
+ *  its hidden slides). */
+export function copiedTo(path: string) { for (const [id, o] of owners) if (norm(o.path) === norm(path) && takesOut(id, o.path)) { forgetKept(o.path); return; } }
+
 /** After a document was saved to `path`: when what was saved has a change that took words out, the copies kept of the
  *  file go; when it has all of them (none undone), the hold goes too. */
 export function savedTo(docId: string, path: string) {
-  const o = owners.get(docId);
+  const o = owners.get(docId) ?? past.get(docId);
   if (!o || norm(o.path) !== norm(path)) return;
   let d;
   try { d = controller.get(docId); } catch { return; }
   const saved = d.revisions.findIndex(r => r.id === d.savedRevisionId), at = places(o, d), file = o.path;
+  if (!owners.has(docId)) {
+    if (at.some(i => i > saved)) { past.delete(docId); owners.set(docId, o); paths().add(norm(file)); keep(); }
+    return;
+  }
   if (!at.some(i => i <= saved)) return;
   /* the version with the words was kept as this save wrote over it (kept.rs), and earlier ones may hold them too: a
      save with words taken out leaves none of them on this PC */
-  if ('__TAURI_INTERNALS__' in globalThis) void import('@tauri-apps/api/core').then(m => m.invoke('kept_forget', { path: file }))
-    .catch(async () => (await import('../app/dom')).toast(t('An earlier version, with the words still in it, could not be removed from Kept copies. Clear them in Settings › Privacy and data.'), 'bad')).catch(() => undefined);
+  forgetKept(file);
   if (!at.every(i => i <= saved)) return;
   saving = true;
   try { letGo(docId, file); } finally { saving = false; }
@@ -97,14 +125,17 @@ export function savedTo(docId: string, path: string) {
   void mindbotForgets(file, { saved: true }).then(async ok => { if (!ok) (await import('../app/dom')).toast(`${t('Ask notes')}: ${t('NOT CLEARED: the words may still be found there')}`, 'bad'); }).catch(() => undefined);
 }
 
+const forgetPast = (docId: string) => { const also = past.get(docId)?.also ?? []; past.delete(docId); for (const p of also) free(p, false); };
+
 /** A document closed (`file`: the file it was opened from, or its crash copy came from). Closed without the version
  *  with the words taken out saved there, the file on disk is the original, by choice: the hold goes. A hold left from
  *  before the app last closed goes the same way when that file is opened and closed again. */
 export function closed(docId: string, file?: string) {
   const o = owners.get(docId);
   if (o) letGo(docId, o.path);
+  forgetPast(docId);
   if (file && isHeld(file) && ![...owners.values()].some(x => norm(x.path) === norm(file))) letGo(docId, file);
 }
 
 /** PDFBrick closing with its files let go (saved, or Don't save): each open document's hold goes with it. */
-export function leaving() { for (const [docId, o] of [...owners]) letGo(docId, o.path); }
+export function leaving() { for (const [docId, o] of [...owners]) letGo(docId, o.path); for (const id of [...past.keys()]) forgetPast(id); }

@@ -93,8 +93,6 @@
   "5G core captures (SBI)": "Captures du cœur 5G (SBI)",
   "600 dpi": "600 dpi",
   "72 dpi (screen)": "72 dpi (écran)",
-  "90° left": "90° à gauche",
-  "90° right": "90° à droite",
   "<b>Added</b> page {n}": "Page {n} <b>ajoutée</b>",
   "<b>Removed</b> page {n}": "Page {n} <b>supprimée</b>",
   "<b>{n}</b> book|<b>{n}</b> books": {
@@ -182,7 +180,6 @@
   "A3": "A3",
   "A3 (makes A4 pages)": "A3 (donne des pages A4)",
   "A4": "A4",
-  "A5": "A5",
   "AES-128 or RC4-128": "AES-128 ou RC4-128",
   "API": "API",
   "About and licences": "À propos et licences",
@@ -287,7 +284,6 @@
   "Adds the standard calculation other readers (like Acrobat) understand, for totals made with SUM, AVG, MIN, MAX or PRODUCT. Other formulas are worked out when the form is filled in PDFBrick.": "Ajoute le calcul standard que les autres lecteurs (comme Acrobat) comprennent, pour les totaux faits avec SUM, AVG, MIN, MAX ou PRODUCT. Les autres formules sont calculées quand le formulaire est rempli dans PDFBrick.",
   "After": "Après",
   "After a file opens, the most useful next actions for it, under the toolbar.": "Après l'ouverture d'un fichier, les actions suivantes les plus utiles, sous la barre d'outils.",
-  "After each page": "Après chaque page",
   "After {n} second|After {n} seconds": {
     "one": "Après {n} seconde",
     "many": "Après {n} secondes",
@@ -383,8 +379,6 @@
   "At least {n}.": "Au moins {n}.",
   "At most {n} characters.": "Au plus {n} caractères.",
   "At most {n}.": "Au plus {n}.",
-  "At the end": "À la fin",
-  "At the start": "Au début",
   "Attached files": "Fichiers joints",
   "Attached {names}. Undo takes it out.": "{names} joint. Annuler le retire.",
   "Attached {names}. Undo takes them out.": "{names} joints. Annuler les retire.",
@@ -914,7 +908,6 @@
   "Device icons": "Icônes d'appareils",
   "Device, model, serial, software and site; flags support that ends soon": "Appareil, modèle, numéro de série, logiciel et site ; signale les fins de support proches",
   "Devices": "Appareils",
-  "Diagonal": "Diagonale",
   "Diagonal, centre": "En diagonale, au centre",
   "Diagrams": "Diagrammes",
   "Diagrams and network maps": "Diagrammes et plans de réseau",
@@ -2814,7 +2807,6 @@
   "Recent files": "Fichiers récents",
   "Recent files cleared.": "Fichiers récents effacés.",
   "Recently used": "Utilisés récemment",
-  "Recommended": "Recommandé",
   "Recommended: good for screen and printing": "Recommandé : adapté à l'écran et à l'impression",
   "Recorded by": "Enregistré par",
   "Redact": "Caviarder",
@@ -3436,7 +3428,6 @@
   "Straighten pages and remove shadows": "Redresser les pages et supprimer les ombres",
   "Strengths, weaknesses, opportunities and threats": "Forces, faiblesses, opportunités et menaces",
   "Strikethrough": "Barré",
-  "Strong": "Fort",
   "Strong: smallest file, pictures get softer": "Forte : fichier le plus léger, images moins nettes",
   "Strongest (marked pages become pictures)": "Le plus fort (les pages marquées deviennent des images)",
   "Student and research": "Études et recherche",
@@ -3791,7 +3782,6 @@
   "Tick box field": "Champ de case à cocher",
   "Tick the files to open again. The others stay offered here until you discard them.": "Cochez les fichiers à rouvrir. Les autres restent proposés ici jusqu'à ce que vous les abandonniez.",
   "Tidy the code block the cursor is in (JSON, XML, HTML, JavaScript, CSS…)": "Mettre en ordre le bloc de code où se trouve le curseur (JSON, XML, HTML, JavaScript, CSS…)",
-  "Tiled": "En mosaïque",
   "Tiled across the page": "En mosaïque sur la page",
   "Time": "Heure",
   "Time Machine": "Machine à remonter le temps",
@@ -10750,5 +10740,17 @@
     "one": "La page {pages} n'a pas pu être bien lue : une numérisation plus nette ou une autre langue peut aider.",
     "many": "Les pages {pages} n'ont pas pu être bien lues : une numérisation plus nette ou une autre langue peut aider.",
     "other": "Les pages {pages} n'ont pas pu être bien lues : une numérisation plus nette ou une autre langue peut aider."
+  },
+  "Pick the {n} shown": "Choisir les {n} affichés",
+  "No other version found.": "Aucune autre version trouvée.",
+  "Marks redacted. The words are still on some pages": "Marques caviardées. Les mots sont encore sur certaines pages",
+  "Not checked: look at it for the words": "Non vérifié : cherchez-y les mots vous-même",
+  "STILL THERE: not marked": "TOUJOURS LÀ : non marqué",
+  "Something that could not be read as text (a scan, say)": "Quelque chose qui n'a pas pu être lu comme du texte (un scan, par exemple)",
+  "The words you looked for": "Les mots recherchés",
+  "Page {pages} shows something that could not be read as text (a scan, say): look for the words there yourself.|Pages {pages} show something that could not be read as text (scans, say): look for the words there yourself.": {
+    "one": "La page {pages} montre quelque chose qui n'a pas pu être lu comme du texte (un scan, par exemple) : cherchez-y les mots vous-même.",
+    "many": "Les pages {pages} montrent quelque chose qui n'a pas pu être lu comme du texte (des scans, par exemple) : cherchez-y les mots vous-même.",
+    "other": "Les pages {pages} montrent quelque chose qui n'a pas pu être lu comme du texte (des scans, par exemple) : cherchez-y les mots vous-même."
   }
 }

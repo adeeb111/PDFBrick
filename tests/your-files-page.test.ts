@@ -1,13 +1,14 @@
 // @vitest-environment happy-dom
 // The page of Your files (library/files.ts): what stays as it is when the index changes under it, and where the keyboard goes.
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-const H = vi.hoisted(() => ({ list: [] as Record<string, unknown>[], changed: null as null | (() => void), asked: 0 }));
+const H = vi.hoisted(() => ({ list: [] as Record<string, unknown>[], changed: null as null | (() => void), asked: 0, words: ((_p: string) => '') as (p: string) => string, slow: 0 }));
 vi.stubGlobal('IntersectionObserver', class { observe() {} unobserve() {} disconnect() {} });
 vi.mock('../src/app/native', () => ({ isTauri: () => true }));
 vi.mock('../src/search/folders', () => ({
   onIndexChange: (f: () => void) => { H.changed = f; return () => undefined; }, indexFolders: async () => ({ folders: ['C:\\d'], when: 1 }),
   summarizeWith: () => undefined, fillSums: async () => 0, indexed: async () => { H.asked++; return H.list; }, refreshIfDue: async () => undefined, fillMarks: async () => 0,
-  ocrOn: () => false, cloudOn: () => false, recheckEvery: () => '3days', filesWords: async () => new Map(), wordsOfFile: async () => [],
+  ocrOn: () => false, cloudOn: () => false, recheckEvery: () => '3days', filesWords: async (ps: string[]) => { const w = H.words; if (H.slow) await new Promise(r => setTimeout(r, H.slow)); return new Map(ps.map(p => [p, { units: [{ text: w(p) }] }])); },
+  wordsFrom: async (w: string) => [w], filesWith: async () => H.list.map(l => ({ l })), wordsOfFile: async () => [],
 }));
 import { showFiles } from '../src/library/files';
 
@@ -46,5 +47,28 @@ describe('Your files when the index changes', () => {
     expect(el.querySelector('.yfmenu')).toBeNull();
     expect(document.activeElement).toBe(more);
     expect(el.querySelector<HTMLElement>('.yfselbar')!.hidden).toBe(false);
+    key('Escape'); await wait(60);
+  });
+});
+
+describe('a search that finds more than it shows', () => {
+  it('says so, and offers to pick only the ones shown', async () => {
+    H.list = Array.from({ length: 700 }, (_, i) => file(`f${i}.txt`, 1000 - i));
+    H.words = () => 'the harbour plan';
+    const q = el.querySelector<HTMLInputElement>('[data-yfq]')!; q.value = 'harbour'; q.dispatchEvent(new Event('input', { bubbles: true }));
+    await vi.waitFor(() => expect(el.querySelector('.yfcover')!.textContent).toContain('Only the first 300 matches'), { timeout: 3000 });
+    el.querySelector<HTMLElement>('[data-yfsel="0"]')!.click(); await wait(20);
+    expect(el.querySelector('[data-yfsa="all"]')!.textContent).toBe('Pick the 300 shown');
+    q.value = ''; q.dispatchEvent(new Event('input', { bubbles: true }));
+    await vi.waitFor(() => expect(el.querySelector('[data-yfsa="all"]')!.textContent).toBe('Pick all 700'), { timeout: 3000 });
+  });
+  it('drops one that ends after a newer one began', async () => {
+    H.list = [file('one.txt', 1), file('two.txt', 2)];
+    H.words = p => (/one/.test(p) ? 'harbour' : 'budget');
+    const q = el.querySelector<HTMLInputElement>('[data-yfq]')!, type = (v: string) => { q.value = v; q.dispatchEvent(new Event('input', { bubbles: true })); };
+    H.slow = 500; type('harbour'); await wait(250);
+    H.slow = 0; type('budget'); await wait(700);
+    expect([...el.querySelectorAll('.yftile b')].map(x => x.textContent)).toEqual(['two.txt']);
+    type(''); await wait(250);
   });
 });

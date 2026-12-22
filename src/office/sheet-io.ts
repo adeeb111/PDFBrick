@@ -146,6 +146,8 @@ export const sheetName = (n: number) => t('Sheet{n}', { n });
  *  and never rewritten when cells move. */
 export const isLive = (s: Sheet, k: string, raw = s.cells.get(k)): boolean => !!raw && raw.startsWith('=') && s.styles.get(k)?.fmt !== 'text';
 export const newSheet = (name: string): Sheet =>({ id: sheetId(), name, cells: new Map(), styles: new Map(), colW: new Map(), freeze: false });
+/** Digits that are a code, not an amount: with zeros in front (00123), or more of them than a number keeps exactly. */
+export const isCode = (v: string) => /^0\d+$/.test(v) || (/^-?\d{16,}$/.test(v) && !Number.isSafeInteger(Number(v)));
 /** The rows of a CSV or TSV file as a sheet (see readTable: a file with ; between fields is one saved where the comma
  *  is the decimal mark, so its 1,25 and 1.234,56 are numbers 1.25 and 1234.56). */
 export function tableSheet(t: Pick<Delimited, 'rows' | 'text'>, name: string): Sheet {
@@ -155,8 +157,9 @@ export function tableSheet(t: Pick<Delimited, 'rows' | 'text'>, name: string): S
   /* an amount in euros, pounds or yen keeps its sign on screen, as one typed into a cell does */
   t.rows.forEach((r, ri) => r.forEach((v, ci) => { const m = /^[-(]? ?([€£¥])/.exec(v); if (m && typeof literal(v) === 'number') s.styles.set(key(ri, ci), { fmt: 'currency', cur: CUR_SYMBOL[m[1]] }); }));
   for (const [r, c] of t.text) s.styles.set(key(r, c), { fmt: 'text' });
-  /* text from a file that starts with = is text, never a live formula (any program's, not only PDFBrick's '=) */
-  t.rows.forEach((r, ri) => r.forEach((v, ci) => { if (v.startsWith('=')) s.styles.set(key(ri, ci), { fmt: 'text' }); }));
+  /* text from a file that starts with = is text, never a live formula (any program's, not only PDFBrick's '=); so is a
+     code: its zeros in front, and every digit of a long one, stay as written */
+  t.rows.forEach((r, ri) => r.forEach((v, ci) => { if (v.startsWith('=') || isCode(v)) s.styles.set(key(ri, ci), { fmt: 'text' }); }));
   return s;
 }
 /** Excel's own limits: a workbook may hold more sheets, but nobody needs more than this many tabs */

@@ -23,6 +23,7 @@ describe('a kept copy opened from History', () => {
     H.copies = [{ id: '1-1.pdf', path: 'C:\\d\\a.pdf', at, size: 4 }];
     const f = filed('a.pdf');
     await showHistory(f, [f], () => undefined);
+    expect(document.querySelector('.lg')!.textContent).not.toContain('from the list below');
     const open = () => document.querySelector<HTMLElement>('[data-lg="kopen"]')!;
     const b = open(); b.click(); b.click();
     await vi.waitFor(() => expect(H.opened).toEqual(['a (2026-12-05).pdf']));

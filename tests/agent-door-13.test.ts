@@ -75,9 +75,10 @@ describe('redact with no window: gone everywhere, or no file', { timeout: 60_000
     ['a name', (_p, _f, d) => d.catalog.set(PDFName.of('ZorblatValue'), PDFName.of('Yes'))],
     ['a text of an app\'s own', (_p, _f, d) => d.catalog.set(PDFName.of('PieceInfo'), d.context.obj({ App: { Private: PDFString.of('kept Zorblat') } }))],
     ['the next line, with a hyphen', (p, f) => { p.drawText('this is Zor-', { x: 50, y: 400, size: 12, font: f }); p.drawText('blat here', { x: 50, y: 385, size: 12, font: f }); }],
-  ])('no file when the word is also in %s', async (_n, more) => {
+  ])('no file, or none of it left, when the word is also in %s', async (_n, more) => {
     const r = await take(await pdf(async (p, f, d) => { say('Dear Zorblat')(p, f, d); await more(p, f, d); }), ['Zorblat']);
-    expect(r.out).toEqual([]); expect(r.bad).toContain('No file was written');
+    /* (or it is taken out there too, and the file holds it nowhere) */
+    if (r.out.length) expect(await all(r.out[0].bytes)).not.toMatch(/Zorblat|Z\0o\0r/i); else expect(r.bad).toContain('No file was written');
   });
   it('no file when a word or an address goes on on the next page or line', async () => {
     expect((await take(await pdf(say('Zorblat and Zor-'), say('blat ends')), ['Zorblat'])).out).toEqual([]);
@@ -119,7 +120,7 @@ describe('what the page search cannot mark is counted', () => {
     expect(splitOver('bob@exam\ufffeple.com now', 'email')).toBe(true);
     expect(splitOver('or 613 555\r\n0177 at once', 'phone')).toBe(true); expect(splitOver('123\r\n456\r\n7890', 'phone')).toBe(false);
     expect(splitOver('4111 1111\r\n1111 1111', 'card')).toBe(true);
-    expect(overPages(['to Zorblat', 'Lee ends'], ['Zorblat Lee'], '')).toEqual([1]); expect(overPages(['Zorblat', 'Zorblat'], ['Zorblat'], '')).toEqual([]);
+    expect(overPages(['to Zorblat', 'Lee ends'], ['Zorblat Lee'], '')).toEqual([1, 2]); expect(overPages(['Zorblat', 'Zorblat'], ['Zorblat'], '')).toEqual([]);
   });
   it('a comment in the page\'s content is the file\'s data; the PDF\'s own names and a typeface are not', async () => {
     const d = await PDFDocument.create(), p = d.addPage();

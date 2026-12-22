@@ -516,6 +516,7 @@ export async function saveProjectPdf() {
   } catch (e) { toast(t('The project PDF was not made: {why}. Your open files are unchanged.', { why: (e as Error).message }), 'bad'); return; }
   finally { pg.done(); }
   const at = await writeOut(`${b.name}.pdf`, made, 'pdf');
+  if (typeof at === 'string') (await import('../secure/redact-hold')).copiedTo(at);
   if (at) await savedNote(b, at === true ? t('Project saved inside a PDF') : t('Project saved inside a PDF at {path}', { path: at }));
 }
 
