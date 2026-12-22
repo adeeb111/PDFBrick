@@ -37,7 +37,7 @@ export async function maybeUnread(texts: string[], bytes: Uint8Array): Promise<n
   return texts.flatMap((x, i) => {
     if (!x.trim()) return [i + 1];
     try {
-      const page = doc.getPage(i), { width, height } = page.getSize();
+      const page = doc.getPage(i), { width, height } = page.getCropBox();
       if (anyFont(page.node.Resources(), unread) || drawnOnly(page)) return [i + 1];
       if (x.trim().length >= 200) return [];
       const s = scanPage(doc, page);
