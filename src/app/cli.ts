@@ -111,7 +111,7 @@ export async function runCli(job: CliJob) {
       if (!job.inputs.length) throw new Error('name the file to read, for example pdfbrick read report.pdf --pages 1-5');
       let left = 0;
       /* (an AI app's search is told of each file as it is done: one that hangs the program loses only itself) */
-      const tell = async (s: string) => { if (job.forAi && want.find) await invoke('cli_part', { text: `${s}\n` }); else say(s); };
+      const tell = async (s: string) => { if (job.forAi && want.find) { const line = `${s}\n`; await invoke('cli_part', { text: line }); } else say(s); };
       for (let i = 0; i < job.inputs.length; i++) {
         /* (one that cannot be read fails on its own; with the time up, the files not looked at are said, never left out unsaid) */
         if (i && Date.now() > until) { left = job.inputs.length - i; break; }

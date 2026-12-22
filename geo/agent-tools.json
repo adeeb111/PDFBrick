@@ -698,7 +698,7 @@
     ],
     "label": "Under it",
     "kind": "text",
-    "default": "Dec 21, 2026"
+    "default": null
    },
    {
     "flag": "--spot",
@@ -1286,14 +1286,14 @@
     ],
     "label": "Created with",
     "kind": "text",
-    "default": "pdf-lib (https://github.com/Hopding/pdf-lib)"
+    "default": null
    },
    {
     "flag": "--producer",
     "also": [],
     "label": "Producer",
     "kind": "text",
-    "default": "pdf-lib (https://github.com/Hopding/pdf-lib)"
+    "default": null
    }
   ]
  },

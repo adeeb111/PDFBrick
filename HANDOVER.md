@@ -50,13 +50,13 @@ That script could not click in the window: the debugging port did not open in 2 
 
 ## 1.3, approved by him on 21 December: branch `dev-1.3`, not in 1.2.1
 
-Done on `door/1.3`, not seen on Windows: the AI door's 8 tools (answers as data, `search_files`, `fill_form`, `redact`, reading by page,
+Done on `door/1.3`, not seen on Windows: the AI door's 9 tools (`run_workflow` asks the person in a window of its own first, `cli.rs` `flow_ask`; answers as data, `search_files`, `fill_form`, `redact`, reading by page,
 lookups at once, arguments held against their schema). Tests: `tests/agent-door-13.test.ts`, `mcp.rs`. The website's agents pages there describe 1.3.
 Known: `redact` leaves a typeface's own name (a font called by the word), and refuses rather than marks words split over lines.
 Left, in order:
 5. One settings definition for a tool and its brick (19 pairs, two disagree: rotate). M
 6. Opening a PDF parses it 4 times (1.3 s of 2.0 s on 500 pages); 8 readers of amounts that disagree on "1.234 €". M, risky
-7. A yes from the person in PDFBrick's own window for a workflow an agent runs; Your files for agents only if he agrees to a text copy. L
+7. Not over MCP: Your files (`search_files` finds words in a folder and keeps no copy).
 Not: a warm shared engine first, or "verified" on what was not checked.
 
 ## Decided, don't ask again
