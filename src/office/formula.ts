@@ -2671,9 +2671,9 @@ function formatDate(v: number, sec: string, lang: string): string {
     if (/^d+$/.test(lk)) return lk.length === 1 ? String(D) : lk.length === 2 ? pad2(D) : lk.length === 3 ? names.day[W] : names.days[W];
     if (/^h+$/.test(lk)) { const h = ampm ? (H % 12 || 12) : H; return lk.length >= 2 ? pad2(h) : String(h); }
     if (/^s+$/.test(lk)) return lk.length >= 2 ? pad2(S) : String(S);
-    if (/^\[h+\]$/.test(lk)) return String(day * 24 + H);
-    if (/^\[m+\]$/.test(lk)) return String((day * 24 + H) * 60 + MI);
-    if (/^\[s+\]$/.test(lk)) return String(Math.round(v * 86400));
+    if (/^\[h+\]$/.test(lk)) return String(day * 24 + H).padStart(lk.length - 2, '0');
+    if (/^\[m+\]$/.test(lk)) return String((day * 24 + H) * 60 + MI).padStart(lk.length - 2, '0');
+    if (/^\[s+\]$/.test(lk)) return String(Math.round(v * 86400)).padStart(lk.length - 2, '0');
     if (lk === 'am/pm') return H < 12 ? 'AM' : 'PM';
     if (lk === 'a/p') return H < 12 ? 'A' : 'P';
     if (/^\.0+$/.test(lk)) return `.${(dec ? part : '').padEnd(lk.length - 1, '0').slice(0, lk.length - 1)}`;

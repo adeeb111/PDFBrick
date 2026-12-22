@@ -15,6 +15,7 @@ import { paperSize } from './paper';
 import { fromBase64 } from '../rebuild/ooxml';
 import { backCrumb } from '../app/nav';
 import { readTable, csvSafe, type Table } from './delimited';
+import { asWritten, plainText } from './sheet-csv';
 import { friendly } from '../formats/open';
 import { sheetLosses, okToSaveSheet, officeLosses, UNCHECKED } from './losses';
 import type { Origin } from './origin';
@@ -711,7 +712,7 @@ export function openSheet(file?: { name: string; bytes: Uint8Array }, wb?: Workb
   grid.addEventListener('copy', e => { if (editing) return; e.preventDefault(); const g = workRange(); const rows: string[][] = []; for (let r = g.r1; r <= g.r2; r++) { const row: string[] = []; for (let c = g.c1; c <= g.c2; c++) { const v = calc.value(sheet().name, r, c), fmt = sheet().styles.get(key(r, c))?.fmt;
         // the value, not its look ($1.00 or 12.5% would come back as text), dates as dates; text that Excel would run
         // as a formula (=, +, -, @ at the start) gets a leading ' so opening the CSV never runs anything
-        const f = calc.fmtAt(sheet().name, r, c, fmt); let t = show(v, f === 'date' || (f === 'time' && typeof v === 'number' && v >= 0 && v < 1) ? f : 'general');
+        const f = calc.fmtAt(sheet().name, r, c, fmt); let t = plainText(v, f);
         if (typeof v === 'string') t = csvSafe(t);
         row.push(t); } rows.push(row); }
     const text = toDelimited(rows, '\t'); e.clipboardData?.setData('text/plain', text);
@@ -1968,14 +1969,14 @@ export function openSheet(file?: { name: string; bytes: Uint8Array }, wb?: Workb
 
   /* this sheet's values as the rows of a CSV: the value, not its look ($1.00 or 12.5% would come back as text), dates as
      dates; text that Excel would run as a formula (=, +, -, @ at the start) gets a leading ' so opening the CSV never
-     runs anything */
-  const csvRows = (): string[][] => {
+     runs anything. back: into the CSV it came from, where what was written there stays as it was */
+  const csvRows = (back = false): string[][] => {
     const u = used(sheet()), e = calc.spillEnd(sheet().name), rows = Math.max(u.rows, e.rows), cols = Math.max(u.cols, e.cols), out: string[][] = [];
     for (let r = 0; r < rows; r++) {
       const row: string[] = [];
       for (let c = 0; c < cols; c++) {
         const v = calc.value(sheet().name, r, c), f = calc.fmtAt(sheet().name, r, c, sheet().styles.get(key(r, c))?.fmt);
-        const tx = show(v, f === 'date' || (f === 'time' && typeof v === 'number' && v >= 0 && v < 1) ? f : 'general');
+        const tx = (back ? asWritten(sheet(), r, c, v) : undefined) ?? plainText(v, f);
         row.push(typeof v === 'string' ? csvSafe(tx) : tx);
       }
       out.push(row);
@@ -1998,7 +1999,7 @@ export function openSheet(file?: { name: string; bytes: Uint8Array }, wb?: Workb
     const n = await import('../app/native');
     const was = dirty; dirty = false;
     try {
-      at.stamp = await n.saveToPath(at.path, C.csvFileBytes(csvRows(), C.csvShape(file!.bytes, shown)), false, at.stamp) ?? at.stamp;
+      at.stamp = await n.saveToPath(at.path, C.csvFileBytes(csvRows(true), C.csvShape(file!.bytes, shown)), false, at.stamp) ?? at.stamp;
     } catch (e) {
       /* changed or moved since it was opened, or not writable: said, and Save as offered instead */
       notSaved(was);

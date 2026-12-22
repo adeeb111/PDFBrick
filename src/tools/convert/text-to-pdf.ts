@@ -6,6 +6,7 @@ import { t, tn } from '../../i18n/i18n';
 export async function run(ctx: ToolContext) {
   const files = await ctx.pickFiles('.txt,.text,.log,.md,.markdown,.cfg,.conf,.ini,.csv,.json,.xml,.yaml,.yml', true);
   const { decodeText } = await import('../../formats/registry');
+  const { paperSize } = await import('../../office/paper');
   const { takeMissing, missingSentence } = await import('../../text/line');
   takeMissing();
   for (const f of files) {
@@ -14,11 +15,16 @@ export async function run(ctx: ToolContext) {
     try {
       if (/\.(md|markdown)$/i.test(f.name)) {
         const { markdownToHtml } = await import('../../office/markdown');
-        await (await import('../../office/newfile')).newDocument(undefined, await markdownToHtml(text), `${base}.pdf`);
+        const { newDocument, wordPages, layOut } = await import('../../office/newfile'), html = await markdownToHtml(text);
+        if (ctx.unattended) {
+          /* (no window to go on editing in: the finished PDF, as Export makes it) */
+          const [w, h] = paperSize(), p = await wordPages(html, { w, h, margin: 72 });
+          await ctx.openAsNew(`${base}.pdf`, await layOut(new Map([[0, p.page]]), p.pdf, 'flatten'));
+        } else await newDocument(undefined, html, `${base}.pdf`);
       } else await ctx.openAsNew(`${base}.pdf`, await (await import('../../workflow/inputs')).textToPdf(f.name, text));
     } catch (e) { ctx.toast(t('{name}: {why}', { name: f.name, why: (e as Error).message }), 'bad'); }
   }
-  const md = files.filter(f => /\.(md|markdown)$/i.test(f.name)).length;
+  const md = ctx.unattended ? 0 : files.filter(f => /\.(md|markdown)$/i.test(f.name)).length;
   const boxes = missingSentence(takeMissing());
   if (files.length) ctx.toast(`${tn(files.length, '{n} file opened as PDF.', '{n} files opened as PDFs.')}${md ? ` ${t('Markdown opens as a document you can still edit; Save or Export makes the PDF.')}` : ''}${boxes ? ` ${boxes}` : ''}`, boxes ? 'bad' : undefined);
 }
