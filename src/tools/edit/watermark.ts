@@ -1,4 +1,6 @@
-import { PDFDocument, degrees } from 'pdf-lib';
+import { drawPhoto } from '../../core/pages-more';
+import { jpegOrientation, stripJpegMeta, turnsSideways } from '../../formats/photo-meta';
+import { PDFDocument } from 'pdf-lib';
 import type { ToolContext } from '../types';
 import { requireDoc } from '../organize/_shared';
 import { parsePages } from '../../app/form';
@@ -40,20 +42,22 @@ export async function applyWatermark(bytes: Uint8Array, v: Record<string, unknow
       const doc = await PDFDocument.load(bytes, { updateMetadata: false });
       pages ??= doc.getPageIndices();
       const st = new Stamper(doc), op = Number(v.opacity) / 100, size = Number(v.size);
-      const img = pic ? (isPng(pic, picName) ? await doc.embedPng(pic) : await doc.embedJpg(pic)) : null;
+      const img = pic ? (isPng(pic, picName) ? await doc.embedPng(pic) : await doc.embedJpg(stripJpegMeta(pic))) : null;
+      /* (a photo stands as its orientation says) */
+      const way = pic && img && !isPng(pic, picName) ? jpegOrientation(pic) : 1, iwide = img ? (turnsSideways(way) ? img.height : img.width) : 0, ihigh = img ? (turnsSideways(way) ? img.width : img.height) : 0;
       for (const i of pages) {
         const page = doc.getPage(i), { w, h } = Stamper.size(page);
         if (img) {
-          const k = Math.min((w * 0.5) / img.width, (h * 0.5) / img.height), iw = img.width * k, ih = img.height * k;
+          const k = Math.min((w * 0.5) / iwide, (h * 0.5) / ihigh), iw = iwide * k, ih = ihigh * k;
           // placed on the page as it is shown (y down from the top, turned pages included): the picture's bottom-left
           // corner is taken to PDF space and the picture turned with the page, so it stands upright on screen; `turn`
           // turns it further, anticlockwise as seen (pdf-lib turns about that corner)
           const angle = ((page.getRotation().angle % 360) + 360) % 360, [ma, mb, mc, md, me, mf] = shownMatrix(page), u = userUnit(page);
           const put = (x: number, bottom: number, width: number, height: number, turn = 0) =>
-            page.drawImage(img, { x: x * ma + bottom * mc + me, y: x * mb + bottom * md + mf, width: width / u, height: height / u, opacity: op, rotate: degrees(angle + turn) });
+            drawPhoto(page, img, way, { x: x * ma + bottom * mc + me, y: x * mb + bottom * md + mf, width: width / u, height: height / u, opacity: op, angle: angle + turn });
           if (v.layout === 'tile') {
             // smaller copies in rows across the page
-            const t = Math.min((w * 0.22) / img.width, (h * 0.22) / img.height), tw = img.width * t, th = img.height * t, gx = tw * 0.6, gy = th * 0.8;
+            const t = Math.min((w * 0.22) / iwide, (h * 0.22) / ihigh), tw = iwide * t, th = ihigh * t, gx = tw * 0.6, gy = th * 0.8;
             for (let y = gy / 2; y < h; y += th + gy) for (let x = gx / 2; x < w; x += tw + gx) put(x, y + th, tw, th);
           } else if (v.layout === 'diagonal') {
             // along the shown page's diagonal, about its centre

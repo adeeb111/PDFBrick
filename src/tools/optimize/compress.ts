@@ -1,3 +1,4 @@
+import { stripJpegMeta } from '../../formats/photo-meta';
 import { PDFDocument, PDFName, PDFRawStream, PDFRef, PDFArray } from 'pdf-lib';
 import { pictureSamples } from '../../inspect/stream';
 import type { ToolContext } from '../types';
@@ -43,7 +44,8 @@ export async function compress(bytes: Uint8Array, level: string, onImage?: (n: n
     const k = Math.min(1, L.max / Math.max(W, H)), w = Math.max(1, Math.round(W * k)), h = Math.max(1, Math.round(H * k));
     const size: ImageBitmapOptions = k < 1 ? { resizeWidth: w, resizeHeight: h, resizeQuality: 'high' } : {};
     try {
-      if (jpeg) bitmap = await createImageBitmap(new Blob([obj.contents as Uint8Array<ArrayBuffer>], { type: 'image/jpeg' }), size);
+      /* (without its EXIF: a PDF shows a photo as stored, and the browser would turn it by its orientation) */
+      if (jpeg) bitmap = await createImageBitmap(new Blob([stripJpegMeta(obj.contents) as Uint8Array<ArrayBuffer>], { type: 'image/jpeg' }), size);
       else {
         /* (a predictor, which pdf-lib leaves in, is undone first: else every pixel is shifted and the colours garbled) */
         const raw = pictureSamples(obj);

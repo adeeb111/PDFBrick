@@ -1,3 +1,4 @@
+import { stripJpegMeta } from '../../formats/photo-meta';
 import { PDFDocument, PDFName, PDFRawStream, PDFNumber, PDFRef, PDFArray, PDFString, PDFHexString, decodePDFRawStream, type PDFContext, type PDFObject, type PDFDict } from 'pdf-lib';
 import type { ToolContext } from '../types';
 import { requireDoc, baseName } from '../organize/_shared';
@@ -90,7 +91,7 @@ export async function exportPicture(obj: PDFRawStream, ctx: PDFContext, name: st
        shows in the PDF); where it cannot be drawn here, or is CMYK, it is saved as it is */
     if (last === '/DCTDecode' && (d.get(PDFName.of('SMask')) || key || decode) && model && !model.palette && model.comps !== 4 && typeof createImageBitmap === 'function') {
       try {
-        const bmp = await createImageBitmap(new Blob([bytes as Uint8Array<ArrayBuffer>], { type: 'image/jpeg' })), c = new OffscreenCanvas(W, H), g = c.getContext('2d')!;
+        const bmp = await createImageBitmap(new Blob([stripJpegMeta(bytes) as Uint8Array<ArrayBuffer>], { type: 'image/jpeg' })), c = new OffscreenCanvas(W, H), g = c.getContext('2d')!;
         g.drawImage(bmp, 0, 0, W, H); bmp.close?.();
         const px = g.getImageData(0, 0, W, H).data, raw = new Uint8Array(W * H * model.comps);
         for (let i = 0; i < W * H; i++) for (let k = 0; k < model.comps; k++) raw[i * model.comps + k] = px[i * 4 + k];

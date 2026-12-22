@@ -82,7 +82,7 @@ export async function limitProblem(it: Item, b?: Uint8Array): Promise<string> {
   if (b.length > LIMITS.fileBytes) return big;
   if (it.kind === 'pdf') {
     let p: number;
-    try { p = await pdfPages(b); } catch { return t('{name}: the PDF is damaged, or not really a PDF', { name: it.name }); }
+    try { p = await pdfPages(b); } catch (e) { if (/encrypt|password/i.test(String((e as Error)?.message ?? e))) return `${it.name}: ${t('it needs its password to open')}`; return t('{name}: the PDF is damaged, or not really a PDF', { name: it.name }); }
     if (p > LIMITS.pages) return t('{name}: {n} pages, more than the limit of {max}', { name: it.name, n: p, max: LIMITS.pages });
   }
   if (it.kind === 'image') { const s = pictureSize(b); if (s && s.w * s.h > LIMITS.pixels) return t('{name}: {w} × {h} pixels, more than the limit of {max} million', { name: it.name, w: s.w, h: s.h, max: LIMITS.pixels / 1_000_000 }); }

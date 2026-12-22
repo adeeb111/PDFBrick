@@ -1,6 +1,6 @@
 // Page tools that make a new layout or clean a file: booklet, scale to paper, overlay, flatten forms, remove
 // annotations, add a picture, split by size. Pure: bytes in, bytes out, so they are tested without the app.
-import { PDFDocument, PDFName, PDFArray, PDFDict, PDFHexString, PDFPage, type PDFObject, degrees } from 'pdf-lib';
+import { PDFDocument, PDFName, PDFArray, PDFDict, PDFHexString, PDFPage, type PDFObject, degrees, pushGraphicsState, popGraphicsState, concatTransformationMatrix, drawObject, setGraphicsState, type PDFImage } from 'pdf-lib';
 import { OperationError } from './controller';
 import { collectGarbage } from './gc';
 import { dropPageScripts } from './page-scripts';
@@ -10,6 +10,7 @@ import { shownSizeSafe } from './page-size';
 import { readyToPlace, embedShown, drawShown, placeLinks, placeFields, type Shown } from './place';
 import { readOutline, moveOutline, writeOutline, readLabels, writeLabels, fixLinks, carryAlong, carryFiles, carryLayers, carryForm } from './carry';
 import { displayMatrix } from '../draw/pdf';
+import { jpegOrientation, orientMatrix, stripJpegMeta, turnsSideways } from '../formats/photo-meta';
 import { t } from '../i18n/i18n';
 
 /** pdf-lib cannot embed a page with no content (an empty page); such pages get an empty content stream first. */
@@ -121,12 +122,15 @@ export async function overlay(bytes: Uint8Array, over: Uint8Array, opt: { behind
     const ep = opt.matchPages ? emb[i] : emb[0];
     if (!ep) return;
     /* fitted to the part of the page that shows (its crop box) */
-    const box = p.getCropBox(), { width, height } = box, sc = Math.min(width / ep.w, height / ep.h);
-    const x = box.x + (width - ep.w * sc) / 2, y = box.y + (height - ep.h * sc) / 2, W = ep.w * sc, H = ep.h * sc, r = ep.turn;
+    const box = p.getCropBox(), at = ((p.getRotation().angle % 360) + 360) % 360, side = at % 180 !== 0;
+    /* (a page shown turned is laid out as it is shown, so the overlay is upright on it: ep turned back by the page's turn) */
+    const lie: Shown = at ? { ...ep, turn: (ep.turn - at + 360) % 360, w: side ? ep.h : ep.w, h: side ? ep.w : ep.h } : ep;
+    const { width, height } = box, sc = Math.min(width / lie.w, height / lie.h);
+    const x = box.x + (width - lie.w * sc) / 2, y = box.y + (height - lie.h * sc) / 2, W = lie.w * sc, H = lie.h * sc, r = lie.turn;
     const [ox, oy] = r === 90 ? [x, y + H] : r === 180 ? [x + W, y + H] : r === 270 ? [x + W, y] : [x, y];
     const draw = { x: ox, y: oy, xScale: sc * ep.u, yScale: sc * ep.u, rotate: degrees(-r), opacity: opacityOf(opt.opacity) };
     // the overlay's web links come with it (a link to one of its own pages has nowhere to go here)
-    placeLinks(doc, p, ep, x, y, sc, () => undefined, o.getPages());
+    placeLinks(doc, p, lie, x, y, sc, () => undefined, o.getPages());
     if (!opt.behind) { p.drawPage(ep.e, draw); return; }
     // behind: the overlay goes first in the page's content, so the page draws over it. pdf-lib appends the overlay
     // as the last stream of the page's content list (a single stream becomes a list first); that list may also be
@@ -189,6 +193,15 @@ export async function removeAnnotations(bytes: Uint8Array, keepLinks: boolean): 
 
 export type Spot = 'top-left' | 'top-right' | 'bottom-left' | 'bottom-right' | 'center';
 
+/** Draws a picture as pdf-lib does (its bottom-left corner at x, y, turned about it), a photo the way up its EXIF
+ *  orientation (`turn`) says; width and height are as shown. */
+export function drawPhoto(page: PDFPage, img: PDFImage, turn: number, at: { x: number; y: number; width: number; height: number; opacity?: number; angle: number }) {
+  if (turn === 1) { page.drawImage(img, { x: at.x, y: at.y, width: at.width, height: at.height, opacity: at.opacity, rotate: degrees(at.angle) }); return; }
+  const a = at.angle * Math.PI / 180, c = Math.cos(a), s = Math.sin(a), name = page.node.newXObject('Image', img.ref);
+  const gs = at.opacity !== undefined && at.opacity < 1 ? page.node.newExtGState('GS', page.doc.context.obj({ Type: 'ExtGState', ca: at.opacity, CA: at.opacity })) : undefined;
+  page.pushOperators(pushGraphicsState(), ...(gs ? [setGraphicsState(gs)] : []), concatTransformationMatrix(c, s, -s, c, at.x, at.y), concatTransformationMatrix(...orientMatrix(turn, 0, 0, at.width, at.height)), drawObject(name), popGraphicsState());
+}
+
 /** A picture (logo, stamp, scanned signature) on the chosen pages. Width is a share of the page width. */
 export async function addPicture(bytes: Uint8Array, img: Uint8Array, kind: 'png' | 'jpg', opt: { pages: number[]; spot: Spot; widthShare: number; opacity: number; margin: number; rotate?: number }): Promise<Uint8Array> {
   const doc = await PDFDocument.load(bytes, { updateMetadata: false });
@@ -196,18 +209,19 @@ export async function addPicture(bytes: Uint8Array, img: Uint8Array, kind: 'png'
   if (!pages.length) throw new OperationError(t('None of those pages are in this file.'));
   if (!(opt.widthShare > 0 && opt.widthShare <= 1)) throw new OperationError(t('The picture width must be more than 0% and at most 100% of the page.'));
   opt = { ...opt, margin: Math.max(0, Number.isFinite(opt.margin) ? opt.margin : 0) };
-  const pic = kind === 'png' ? await doc.embedPng(img) : await doc.embedJpg(img);
+  /* (a photo goes in without where and with what it was taken, and the way up it is meant to be shown) */
+  const turn = kind === 'jpg' ? jpegOrientation(img) : 1, pic = kind === 'png' ? await doc.embedPng(img) : await doc.embedJpg(stripJpegMeta(img)), side = turnsSideways(turn), pw = side ? pic.height : pic.width, ph = side ? pic.width : pic.height;
   for (const i of pages) {
     // placed on the page as it is shown (turned pages included), never taller than the page
     const p = doc.getPage(i), angle = ((p.getRotation().angle % 360) + 360) % 360, { width: W0, height: H0 } = p.getCropBox();
     const [width, height] = angle % 180 ? [H0, W0] : [W0, H0], m = opt.margin;
-    let w = width * opt.widthShare, h = w * pic.height / pic.width;
-    if (h > height - 2 * m) { h = Math.max(1, height - 2 * m); w = h * pic.width / pic.height; }
+    let w = width * opt.widthShare, h = w * ph / pw;
+    if (h > height - 2 * m) { h = Math.max(1, height - 2 * m); w = h * pw / ph; }
     const x = opt.spot.endsWith('left') ? m : opt.spot.endsWith('right') ? width - w - m : (width - w) / 2;
     const top = opt.spot.startsWith('top') ? m : opt.spot.startsWith('bottom') ? height - h - m : (height - h) / 2;
     // the picture's bottom-left corner, from shown space to PDF space; turned with the page so it stands upright
     const [a, b, c, d, e, f] = displayMatrix(p), u = x, v = top + h;
-    p.drawImage(pic, { x: u * a + v * c + e, y: u * b + v * d + f, width: w, height: h, opacity: opacityOf(opt.opacity), rotate: degrees(angle + (opt.rotate ?? 0)) });
+    drawPhoto(p, pic, turn, { x: u * a + v * c + e, y: u * b + v * d + f, width: w, height: h, opacity: opacityOf(opt.opacity), angle: angle + (opt.rotate ?? 0) });
   }
   return doc.save();
 }

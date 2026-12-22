@@ -65,7 +65,7 @@ const readers: Readers = {
 /** Shows the panel in `el` for this notebook. */
 export async function mountAsk(el: HTMLElement, h: Host) {
   host = h; panel = el;
-  await readVersions();
+  await Promise.all([readVersions(), switchRead]);
   draw();
 }
 /** The notebook shown changed: its own sources and no answers of another notebook. */
@@ -93,8 +93,9 @@ function draw() {
     <div class="nb-answers" aria-live="polite">${shown.map(answerCard).join('')}</div>`;
 }
 
-const aiSwitch = { askOn: () => true };
-void import('../ai/switch').then(m => { aiSwitch.askOn = m.askOn; }).catch(() => undefined);
+/* (off until the switch has been read: Off means no answers) */
+const aiSwitch = { askOn: () => false };
+const switchRead = import('../ai/switch').then(m => { aiSwitch.askOn = m.askOn; }).catch(() => undefined);
 
 function citeName(c: Passage): string {
   if (c.path.startsWith(NOTE)) return c.name;

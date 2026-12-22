@@ -86,7 +86,7 @@ describe('links keep the page they open when pages are copied', () => {
 
 describe('deleting pages', () => {
   it('drops links, named places, the opening view and the print range of deleted pages, and their objects (T16-2, T16-3, T20-12)', async () => {
-    const src = await make(4, d => ({ Dest: d.context.obj([d.getPage(1).ref, PDFName.of('Fit')]) }));
+    const src = await make(4, d => ({ Border: d.context.obj([0, 0, 0]) /* (a link with a frame keeps the frame: tests/pdf-1-3-tools) */, Dest: d.context.obj([d.getPage(1).ref, PDFName.of('Fit')]) }));
     const ctx = src.context;
     /* a second link on page 0, to page 3 by number: it must follow its page */
     const keep = ctx.register(ctx.obj({ Type: 'Annot', Subtype: 'Link', Rect: [70, 10, 90, 30], Dest: [3, PDFName.of('Fit')] } as never));

@@ -3,6 +3,7 @@
 // unseen, and a field whose stored drawing is older than its answer is drawn again first.
 import { PDFDict, PDFDropdown, PDFName, PDFBool, PDFNumber, PDFOptionList, PDFRef, PDFStream, PDFTextField, type PDFDocument, type PDFField } from 'pdf-lib';
 import { streamText } from './content';
+import { choiceValue } from '../forms/choices';
 
 const HIDDEN = 2, PRINT = 4, NO_VIEW = 32;
 const N = PDFName.of('N'), AP = PDFName.of('AP');
@@ -22,7 +23,7 @@ function drawn(doc: PDFDocument, w: PDFDict): string {
   return out;
 }
 const answer = (f: PDFField): string | null => {
-  try { return f instanceof PDFTextField ? f.getText() ?? '' : f instanceof PDFDropdown || f instanceof PDFOptionList ? f.getSelected().join('') : null; } catch { return null; /* rich text: as it is drawn */ }
+  try { return f instanceof PDFTextField ? f.getText() ?? '' : f instanceof PDFDropdown || f instanceof PDFOptionList ? choiceValue(f).replace(/\n/g, '') : null; } catch { return null; /* rich text: as it is drawn */ }
 };
 
 /** Draws again the fields with no drawing, and in a form that asks readers to draw its answers (NeedAppearances) those

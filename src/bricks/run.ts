@@ -64,7 +64,8 @@ export async function runFlow(flow: Flow, input: Item[], ctx: BrickCtx, modules:
   };
   try {
     // limits first: a file too large, with too many pages or pixels, or unpacking too big goes to Review, named
-    for (const it of [...input].sort(byName)) {
+    /* (by name, unless a step is to take them as they were put in) */
+    for (const it of steps.some(s => s.params.order === 'as-is') ? input : [...input].sort(byName)) {
       check();
       let why = '';
       try { why = unnamed(it.name, await limitProblem(it)); } catch (e) { why = t('could not be read: {why}', { why: plainWhy(e) }); }

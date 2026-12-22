@@ -74,5 +74,5 @@ export async function run(ctx: ToolContext) {
   // nothing was cropped (blank pages, margins too large): the controller kept no change, and the toast says so
   const small = `${tooSmall.slice(0, 8).join(', ')}${tooSmall.length > 8 ? '…' : ''}`;
   if (!cropped) { ctx.toast(`${t('No page was cropped.')} ${tooSmall.length ? tn(tooSmall.length, 'The margins would leave nothing on page {pages}.', 'The margins would leave nothing on pages {pages}.', { pages: small }) : t('Automatic crop found nothing printed on the pages.')}`, 'bad'); return; }
-  ctx.toast(`${t('Pages cropped. Nothing is deleted: Undo or a crop of 0 brings the margins back.')}${tooSmall.length ? ` ${tn(tooSmall.length, 'Not cropped, the margins would leave nothing: page {pages}.', 'Not cropped, the margins would leave nothing: pages {pages}.', { pages: small })}` : ''}`, tooSmall.length ? 'bad' : undefined);
+  ctx.toast(`${t('Pages cropped. Nothing is deleted: Undo brings the margins back.')}${tooSmall.length ? ` ${tn(tooSmall.length, 'Not cropped, the margins would leave nothing: page {pages}.', 'Not cropped, the margins would leave nothing: pages {pages}.', { pages: small })}` : ''}`, tooSmall.length ? 'bad' : undefined);
 }

@@ -204,6 +204,15 @@ export function fixLinks(src: PDFDocument, out: PDFDocument, from: number[], pag
     set(ctx.obj([ref, ...where.view]) as PDFArray);
     return true;
   };
+  /* pages of this same file: a link that opens nothing now but has a frame round it (as LaTeX draws them, and any link
+     that does not say) keeps the frame, so the page looks as it did; without one it goes */
+  const framed = (a: PDFDict): boolean => {
+    if (src !== out || a.get(PDFName.of('Subtype'))?.toString() !== '/Link') return false;
+    const bs = a.lookup(PDFName.of('BS')), b = a.lookup(PDFName.of('Border')), wide = bs instanceof PDFDict ? bs.lookup(PDFName.of('W')) : b instanceof PDFArray ? b.lookup(2) : undefined;
+    if (!a.has(PDFName.of('AP')) && wide instanceof PDFNumber && wide.asNumber() <= 0) return false;
+    for (const k of ['Dest', 'A', 'AA', 'PA']) a.delete(PDFName.of(k));
+    return true;
+  };
   pages.forEach((p, k) => {
     const annots = p.node.lookup(PDFName.of('Annots')), sAnnots = src.getPage(from[k]).node.lookup(PDFName.of('Annots'));
     if (!(annots instanceof PDFArray)) return;
@@ -214,8 +223,8 @@ export function fixLinks(src: PDFDocument, out: PDFDocument, from: number[], pag
       if (a.has(PDFName.of('P'))) a.set(PDFName.of('P'), p.ref);
       if (!(s instanceof PDFDict)) return true;
       const sAct = s.lookup(PDFName.of('A')), act = a.lookup(PDFName.of('A'));
-      if (s.has(PDFName.of('Dest')) && !remap(s.lookup(PDFName.of('Dest')), d => a.set(PDFName.of('Dest'), d))) return false;
-      if (goTo(sAct) && act instanceof PDFDict && !remap(sAct instanceof PDFDict ? sAct.lookup(PDFName.of('D')) : undefined, d => act.set(PDFName.of('D'), d))) return false;
+      if (s.has(PDFName.of('Dest')) && !remap(s.lookup(PDFName.of('Dest')), d => a.set(PDFName.of('Dest'), d))) return framed(a);
+      if (goTo(sAct) && act instanceof PDFDict && !remap(sAct instanceof PDFDict ? sAct.lookup(PDFName.of('D')) : undefined, d => act.set(PDFName.of('D'), d))) return framed(a);
       const sAA = s.lookup(PDFName.of('AA')), aa = a.lookup(PDFName.of('AA'));
       if (sAA instanceof PDFDict && aa instanceof PDFDict) for (const [key, v] of sAA.entries()) {
         const sv = sAA.lookup(key), av = aa.lookup(key);

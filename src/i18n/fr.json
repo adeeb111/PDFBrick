@@ -2493,7 +2493,7 @@
   "Pages are white again.": "Les pages sont de nouveau blanches.",
   "Pages are {colour} now. Pick White to take it off.": "Les pages sont maintenant {colour}. Choisissez Blanc pour l'enlever.",
   "Pages arranged two to a side in folding order: print on both sides, fold in the middle, and it reads like a booklet.": "Pages disposées deux par face dans l'ordre de pliage : imprimez recto verso, pliez au milieu, et cela se lit comme un livret.",
-  "Pages cropped. Nothing is deleted: Undo or a crop of 0 brings the margins back.": "Pages rognées. Rien n'est supprimé : Annuler ou un rognage de 0 rétablit les marges.",
+  "Pages cropped. Nothing is deleted: Undo brings the margins back.": "Pages rognées. Rien n'est supprimé : Annuler rétablit les marges.",
   "Pages divided. Undo puts them back together.": "Pages divisées. Annuler les réassemble.",
   "Pages from a PDF": "Pages d'un PDF",
   "Pages go from 1 to {total}.": "Les pages vont de 1 à {total}.",
@@ -10766,5 +10766,12 @@
   "{name} asks another program, so Sheets cannot work it out. The answer Excel saved stays in the file.": "{name} interroge un autre programme : Sheets ne peut pas la calculer. La réponse enregistrée par Excel reste dans le fichier.",
   "Sheets does not work out {name} yet. The answer Excel saved stays in the file.": "Sheets ne calcule pas encore {name}. La réponse enregistrée par Excel reste dans le fichier.",
   "A newer save of this file is already in its place, so this older one was not written over it.": "Un enregistrement plus récent de ce fichier est déjà en place : celui-ci, plus ancien, ne l'a pas remplacé.",
-  "Another program saved this file while this save was being made, so it was not written over. Save again.": "Un autre programme a enregistré ce fichier pendant cet enregistrement : il n'a pas été remplacé. Enregistrez à nouveau."
+  "Another program saved this file while this save was being made, so it was not written over. Save again.": "Un autre programme a enregistré ce fichier pendant cet enregistrement : il n'a pas été remplacé. Enregistrez à nouveau.",
+  "Gather files on a Shelf, preview one with Space, and rename many at once with Undo. History shows a document's versions and what changed.": "Rassemble des fichiers sur une étagère, prévisualise-les avec Espace et renomme-les en une fois, avec Annuler. L'historique montre les versions d'un document et ce qui a changé.",
+  "Safer saving": "Enregistrement plus sûr",
+  "Before Save writes over a file, the version there is kept on this PC. Put it back from History.": "Avant qu'un enregistrement remplace un fichier, la version en place est gardée sur ce PC. Elle se rétablit depuis l'historique.",
+  "AI apps, when you turn them on": "Applications d'IA, si tu les actives",
+  "An AI app you connect can search a folder you choose, fill in a form and redact. It makes new files only, and PDFBrick asks you before it runs a workflow.": "Une application d'IA connectée peut chercher dans un dossier choisi, remplir un formulaire et caviarder. Elle crée seulement de nouveaux fichiers, et PDFBrick demande ton accord avant qu'elle lance un flux.",
+  "Long jobs can be stopped": "Les longues tâches s'arrêtent",
+  "Cancel works for Compress, PDF to Word, PDF to images and about 20 more long tools.": "Annuler fonctionne pour Compresser, PDF en Word, PDF en images et une vingtaine d'autres outils longs."
 }

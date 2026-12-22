@@ -1,6 +1,6 @@
 # PDFBrick: The Theory of Everything
 
-*How every part of PDFBrick works, in plain words, with where to find it in the code. Version 1.0.0.*
+*How every part of PDFBrick works, in plain words, with where to find it in the code. For version 1.3.*
 
 ## 1. The idea in one breath
 
@@ -33,7 +33,7 @@ A file goes down this path, top to bottom:
    or a drawing.
 3. **Document Controller** (`src/core`): the only code that changes a document. Each change is a new revision;
    Undo steps back.
-4. **Tools (79)** (`src/tools`) ask the controller for changes. The **PDFium renderer** (`src/engine`, WebAssembly)
+4. **Tools (83)** (`src/tools`) ask the controller for changes. The **PDFium renderer** (`src/engine`, WebAssembly)
    only reads, to draw the pages you see.
 5. **Workspaces**: Read, Edit, Draw, Tools, Inspect · Write, Sheets, Slides · Story · Terminal.
 6. **Save / Save as** (PDF, Word, Excel, PowerPoint, pictures) → your device.

@@ -175,7 +175,8 @@ export async function runCli(job: CliJob) {
         const f = job.inputs.length ? await read('in', 0, job.inputs[0]).then(x => (TAKES_LOCKED.has(def.id) ? x : opened(x, () => {}))) : def.needsDocument ? { name: 'blank.pdf', bytes: await U.samplePdf() } : null;
         const asFile = f && !def.needsDocument && (TAKES_LOCKED.has(def.id) || !isPdf(f.bytes));
         const id = f && !asFile ? await controller.open(f.name, f.bytes) : null;
-        const settings = (await U.settingsOf(def.id, id, asFile ? [f] : [])).flatMap(x => U.schemaOf(x, !job.inputs.length));
+        const withs = await Promise.all(job.withs.map((n, i) => read('with', i, n)));
+        const settings = (await U.settingsOf(def.id, id, asFile ? [f, ...withs] : withs)).flatMap(x => U.schemaOf(x, !job.inputs.length));
         const fields = def.id === 'form-data' && f && job.inputs.length ? await import('../forms/model').then(async M => M.fieldsOf(await M.load(f.bytes)).map(({ name, kind, options, value, required, readOnly, page }) => ({ name, kind, ...(options.length ? { options } : {}), value, required, readOnly, page: page + 1 }))) : undefined;
         say(JSON.stringify({ tool: def.id, settings, ...(fields ? { fields } : {}) }));
       } else if (job.mode === 'help') {
@@ -190,7 +191,7 @@ export async function runCli(job: CliJob) {
             if (job.inputs.length > 1) say(`  (the settings were read from ${job.inputs[0]}; the other files are not used for --help)`);
           }
           try {
-            const forms = await U.settingsOf(def.id, id);
+            const forms = await U.settingsOf(def.id, id, await Promise.all(job.withs.map((n, i) => read('with', i, n))));
             say(forms.length ? `settings:\n${forms.flatMap(U.describe).join('\n')}` : '  no settings: it runs as it is');
           } catch (e) { warn(text(e)); fail(); }
         }
@@ -205,7 +206,8 @@ export async function runCli(job: CliJob) {
           // a tool that makes a PDF from other files (images to PDF, a Word file): the files that are not PDFs are
           // what it works with, as --with files; it runs once on them, or on each PDF given beside them
           const all = await Promise.all(job.inputs.map(async (name, index) => ({ name, index, bytes: (await read('in', index, name)).bytes })));
-          const asFile = (f: File) => TAKES_LOCKED.has(def.id) || !isPdf(f.bytes);
+          /* (Bates numbering works on PDFs alone: another file is said to be none, never left out unsaid) */
+          const asFile = (f: File) => def.id !== 'bates' && (TAKES_LOCKED.has(def.id) || !isPdf(f.bytes));
           extra.push(...all.filter(asFile));
           targets = all.filter(f => !asFile(f));
           if (!targets.length) targets = [null];
@@ -214,6 +216,8 @@ export async function runCli(job: CliJob) {
         if (!targets.length) throw new Error(`${def.label} works on a PDF: name one, for example pdfbrick run ${def.id} file.pdf`);
         /* pages the check on a change could not compare (core/verify.ts): said in the app's window, so said here too */
         let unlike = 0; (await import('../core/verify')).onUnchecked(n => { unlike += n; });
+        /* Bates numbers run on from file to file: each run starts where the one before ended */
+        const inOrder = def.id === 'bates' && targets.length > 1, first = flags.has('first-number') ? 'first-number' : 'start'; let broken = '';
         for (const t of targets) {
           unlike = 0;
           if (targets.length > 1 && t && !json) say(`${t.name}:`);
@@ -223,6 +227,7 @@ export async function runCli(job: CliJob) {
           let ok = false, done = false, changed = false, id: string | null = null, given: Uint8Array | null = null, locked = false;
           // each file on its own: one that cannot be read, opened or written fails, and the next one still runs
           try {
+            if (broken) throw new Error(`not numbered: the numbers run on from file to file, and ${broken} was not done`);
             if (t) {
               const f = t.bytes ? { name: t.name, bytes: t.bytes } : await read('in', t.index, t.name);
               if (!isPdf(f.bytes)) throw new Error(`${t.name} is not a PDF`);
@@ -249,9 +254,10 @@ export async function runCli(job: CliJob) {
             if (unchanged && !locked && !json) say('the file did not change; it was written unchanged');
             if (!made.length && !r.failed && !json) say('nothing to write: the file did not change');
             ok = !r.failed;
+            if (inOrder && id && ok) flags.set(first, String(Number(flags.get(first) ?? 1) + controller.current(id).pageCount));
           } catch (e) { if (done) said.length = 0; tell(); if (json) warned.push(text(e)); else warn(text(e)); fail(); if (e instanceof U.UnknownSetting) code = 2; }
           // each file is let go once its results are written, so a long batch does not keep them all in memory
-          finally { if (id) { const { closeDoc } = await import('./actions'); await closeDoc(id, true); } }
+          finally { if (inOrder && !ok && t && !broken) broken = t.name; if (id) { const { closeDoc } = await import('./actions'); await closeDoc(id, true); } }
           // ok only when the tool did it and every result was written
           if (json) say(JSON.stringify({ file: t?.name ?? null, ok, changed, wrote, messages: said, warnings: warned }));
         }

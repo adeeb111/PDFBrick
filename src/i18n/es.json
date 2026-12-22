@@ -2493,7 +2493,7 @@
   "Pages are white again.": "Las páginas vuelven a ser blancas.",
   "Pages are {colour} now. Pick White to take it off.": "Las páginas son ahora de color {colour}. Elige Blanco para quitarlo.",
   "Pages arranged two to a side in folding order: print on both sides, fold in the middle, and it reads like a booklet.": "Páginas colocadas de dos en dos por cara en orden de plegado: imprime a doble cara, dobla por la mitad y se lee como un folleto.",
-  "Pages cropped. Nothing is deleted: Undo or a crop of 0 brings the margins back.": "Páginas recortadas. No se elimina nada: Deshacer o un recorte de 0 recupera los márgenes.",
+  "Pages cropped. Nothing is deleted: Undo brings the margins back.": "Páginas recortadas. No se elimina nada: Deshacer recupera los márgenes.",
   "Pages divided. Undo puts them back together.": "Páginas divididas. Deshacer las vuelve a unir.",
   "Pages from a PDF": "Páginas de un PDF",
   "Pages go from 1 to {total}.": "Las páginas van de 1 a {total}.",
@@ -10766,5 +10766,12 @@
   "{name} asks another program, so Sheets cannot work it out. The answer Excel saved stays in the file.": "{name} consulta otro programa, así que Sheets no puede calcularla. La respuesta que guardó Excel se queda en el archivo.",
   "Sheets does not work out {name} yet. The answer Excel saved stays in the file.": "Sheets todavía no calcula {name}. La respuesta que guardó Excel se queda en el archivo.",
   "A newer save of this file is already in its place, so this older one was not written over it.": "Ya hay un guardado más reciente de este archivo, así que este, más antiguo, no se escribió encima.",
-  "Another program saved this file while this save was being made, so it was not written over. Save again.": "Otro programa guardó este archivo mientras se hacía este guardado, así que no se sobrescribió. Vuelve a guardar."
+  "Another program saved this file while this save was being made, so it was not written over. Save again.": "Otro programa guardó este archivo mientras se hacía este guardado, así que no se sobrescribió. Vuelve a guardar.",
+  "Gather files on a Shelf, preview one with Space, and rename many at once with Undo. History shows a document's versions and what changed.": "Reúne archivos en una estantería, previsualiza uno con Espacio y cambia el nombre de muchos a la vez, con Deshacer. El historial muestra las versiones de un documento y lo que cambió.",
+  "Safer saving": "Guardado más seguro",
+  "Before Save writes over a file, the version there is kept on this PC. Put it back from History.": "Antes de que Guardar reemplace un archivo, la versión que había se conserva en este PC. Se recupera desde el historial.",
+  "AI apps, when you turn them on": "Aplicaciones de IA, si las activas",
+  "An AI app you connect can search a folder you choose, fill in a form and redact. It makes new files only, and PDFBrick asks you before it runs a workflow.": "Una aplicación de IA conectada puede buscar en la carpeta que elijas, rellenar un formulario y censurar. Solo crea archivos nuevos, y PDFBrick te pregunta antes de que ejecute un flujo de trabajo.",
+  "Long jobs can be stopped": "Las tareas largas se pueden parar",
+  "Cancel works for Compress, PDF to Word, PDF to images and about 20 more long tools.": "Cancelar funciona en Comprimir, PDF a Word, PDF a imágenes y unas 20 herramientas largas más."
 }

@@ -9,6 +9,12 @@ const tile = (id: string) => async () => (await import('../app/start')).runTile(
 const tab = (to: 'files' | 'sources') => async () => (await import('../workspaces/inspect')).openTab(to as never);
 
 export const NEWS: Record<string, Item[]> = {
+  '1.3.0': [
+    { get title() { return t('Your files'); }, get text() { return t('Gather files on a Shelf, preview one with Space, and rename many at once with Undo. History shows a document\'s versions and what changed.'); } },
+    { get title() { return t('Safer saving'); }, get text() { return t('Before Save writes over a file, the version there is kept on this PC. Put it back from History.'); } },
+    { get title() { return t('AI apps, when you turn them on'); }, get text() { return t('An AI app you connect can search a folder you choose, fill in a form and redact. It makes new files only, and PDFBrick asks you before it runs a workflow.'); } },
+    { get title() { return t('Long jobs can be stopped'); }, get text() { return t('Cancel works for Compress, PDF to Word, PDF to images and about 20 more long tools.'); } },
+  ],
   '0.8.0': [
     { get title() { return t('Your language'); }, get text() { return t('PDFBrick in French, Spanish, Arabic, Bengali and Simplified Chinese. Choose it from the language menu at the top of the window; Arabic reads right to left everywhere.'); } },
     { get title() { return t('Safer by default'); }, get text() { return t('PDFBrick reads only the files you choose. Redact also cleans bookmarks, comments, form fields, document properties and alternate text, and Secure Export removes hidden layers and media.'); } },
@@ -46,7 +52,7 @@ export function maybeShowNews() {
   openNews(__APP_VERSION__);
 }
 
-export function openNews(version = Object.keys(NEWS).sort().at(-1)!) {
+export function openNews(version = Object.keys(NEWS).sort((a, b) => a.localeCompare(b, 'en', { numeric: true })).at(-1)!) {
   const items = NEWS[version]; if (!items) return;
   document.querySelector('.news-wrap')?.remove();
   const wrap = document.createElement('div');

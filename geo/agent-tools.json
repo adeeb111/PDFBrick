@@ -96,9 +96,8 @@
   "description": "Camera, lens, exposure, and when and where each photo was taken, as rows in a sheet. Photos are only read. Part of the Media pack.",
   "group": "convert",
   "needsPdf": false,
-  "scriptable": true,
-  "settings": null,
-  "settingsNote": "Its settings depend on the file, and cannot be listed ahead."
+  "scriptable": false,
+  "settings": []
  },
  {
   "id": "merge",
@@ -1317,9 +1316,8 @@
   "description": "Add, rename and reorder the bookmarks that make a contents list.",
   "group": "edit",
   "needsPdf": true,
-  "scriptable": true,
-  "settings": null,
-  "settingsNote": "Its settings depend on the file, and cannot be listed ahead."
+  "scriptable": false,
+  "settings": []
  },
  {
   "id": "metadata",
@@ -2828,7 +2826,17 @@
   "group": "optimize",
   "needsPdf": true,
   "scriptable": true,
-  "settings": []
+  "settings": [
+   {
+    "flag": "--page",
+    "also": [],
+    "label": "Page",
+    "kind": "number",
+    "min": 1,
+    "max": null,
+    "default": 1
+   }
+  ]
  },
  {
   "id": "tables-to-excel",

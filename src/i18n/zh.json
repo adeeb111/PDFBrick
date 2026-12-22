@@ -2343,7 +2343,7 @@
   "Pages are white again.": "页面已恢复为白色。",
   "Pages are {colour} now. Pick White to take it off.": "页面现在为{colour}。选择“白色”可去除。",
   "Pages arranged two to a side in folding order: print on both sides, fold in the middle, and it reads like a booklet.": "页面按折叠顺序每面排两页：双面打印，从中间对折，就能像小册子一样阅读。",
-  "Pages cropped. Nothing is deleted: Undo or a crop of 0 brings the margins back.": "页面已裁剪。没有删除任何内容：撤消或裁剪 0 可恢复页边距。",
+  "Pages cropped. Nothing is deleted: Undo brings the margins back.": "页面已裁剪。没有删除任何内容：撤消可恢复页边距。",
   "Pages divided. Undo puts them back together.": "页面已切分。撤消可将其恢复为整页。",
   "Pages from a PDF": "来自 PDF 的页面",
   "Pages go from 1 to {total}.": "页码范围为 1 到 {total}。",
@@ -9472,5 +9472,12 @@
   "{name} asks another program, so Sheets cannot work it out. The answer Excel saved stays in the file.": "{name} 要向其他程序取数据，因此 Sheets 无法计算。Excel 保存的结果仍保留在文件中。",
   "Sheets does not work out {name} yet. The answer Excel saved stays in the file.": "Sheets 暂不能计算 {name}。Excel 保存的结果仍保留在文件中。",
   "A newer save of this file is already in its place, so this older one was not written over it.": "此文件已有更新的保存版本，因此没有用这个较旧的版本覆盖它。",
-  "Another program saved this file while this save was being made, so it was not written over. Save again.": "在此次保存过程中，另一个程序保存了此文件，因此没有覆盖它。请再次保存。"
+  "Another program saved this file while this save was being made, so it was not written over. Save again.": "在此次保存过程中，另一个程序保存了此文件，因此没有覆盖它。请再次保存。",
+  "Gather files on a Shelf, preview one with Space, and rename many at once with Undo. History shows a document's versions and what changed.": "把文件收集到书架上，按空格键预览，并可一次重命名多个文件（可撤消）。历史会显示文档的各个版本以及更改内容。",
+  "Safer saving": "更安全的保存",
+  "Before Save writes over a file, the version there is kept on this PC. Put it back from History.": "保存覆盖文件之前，原有版本会保留在这台电脑上。可从历史中恢复。",
+  "AI apps, when you turn them on": "AI 应用（由你开启）",
+  "An AI app you connect can search a folder you choose, fill in a form and redact. It makes new files only, and PDFBrick asks you before it runs a workflow.": "你连接的 AI 应用可以搜索你选择的文件夹、填写表单和涂黑内容。它只创建新文件，运行工作流之前 PDFBrick 会先询问你。",
+  "Long jobs can be stopped": "耗时任务可以停止",
+  "Cancel works for Compress, PDF to Word, PDF to images and about 20 more long tools.": "压缩、PDF 转 Word、PDF 转图片以及另外约 20 个耗时工具都可以取消。"
 }

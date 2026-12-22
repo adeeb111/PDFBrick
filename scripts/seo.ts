@@ -63,6 +63,8 @@ const ROW_ICONS = Object.fromEntries([...readText('src/ui/rows.ts').matchAll(/^\
 // ---------------------------------------------------------------- a small Markdown reader (what our docs use, no more)
 function inline(s: string): string {
   return esc(s)
+    /* (`` a`b `` holds a backtick, as in Markdown) */
+    .replace(/``\s?(.+?)\s?``/g, (_m, c: string) => `<code>${c.replace(/`/g, '&#96;')}</code>`)
     .replace(/`([^`]+)`/g, '<code>$1</code>')
     .replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>')
     .replace(/(^|[^*])\*([^*\s][^*]*)\*/g, '$1<em>$2</em>')

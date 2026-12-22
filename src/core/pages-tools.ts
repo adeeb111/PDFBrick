@@ -12,7 +12,7 @@ import { collectGarbage } from './gc';
 import { dropWidgets } from './form-prune';
 import { flattenFields, refreshFields } from './form-flatten';
 import { userUnit } from './page-size';
-import { radioOptions, radioValue, setRadio, choiceValue, choiceItems } from '../forms/choices';
+import { radioOptions, radioValue, setRadio, choiceValue, choiceItems, keepAs } from '../forms/choices';
 import { t } from '../i18n/i18n';
 
 const load = (b: Uint8Array) => PDFDocument.load(b, { updateMetadata: false });
@@ -97,6 +97,9 @@ export async function drawFields(doc: PDFDocument, fields: PDFField[], drop = tr
   const form = doc.getForm();
   let font: ReturnType<typeof form.getDefaultFont> | undefined;
   const undrawn: string[] = [], shaped = new (await import('../forms/draw-shaped')).ShapedFields(doc);
+  /* (a list that keeps codes is drawn with the words shown for them) */
+  const lists = fields.filter(f => f instanceof PDFDropdown || f instanceof PDFOptionList);
+  for (const f of lists) keepAs(f, 'words');
   for (const f of fields) {
     try { font ??= form.getDefaultFont(); if (!autoMultiline(f, font)) f.defaultUpdateAppearances(font); }
     catch {
@@ -116,6 +119,7 @@ export async function drawFields(doc: PDFDocument, fields: PDFField[], drop = tr
     /* every field is drawn now: a form that asks readers to draw them again would have them put dots for these */
     if (!undrawn.length) form.acroForm.dict.delete(PDFName.of('NeedAppearances'));
   }
+  for (const f of lists) keepAs(f, 'codes');
   return undrawn;
 }
 

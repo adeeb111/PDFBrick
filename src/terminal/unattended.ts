@@ -11,7 +11,7 @@ import { toolById } from '../tools/registry';
 import { PAGE_SHAPE_TOOLS as PAGE_SHAPE } from '../app/pageshape';
 
 /** Tools that are a window to work in (drag, place, compare side by side), not a step to script. */
-export const INTERACTIVE = new Set(['form-studio', 'organize', 'screenshots', 'workflow', 'compare', 'annotate', 'sign', 'compare-forms', 'fill-many', 'factory', 'print-files', 'photo-map', 'crop', 'web-studio', 'collect']);
+export const INTERACTIVE = new Set(['form-studio', 'organize', 'screenshots', 'workflow', 'compare', 'annotate', 'sign', 'compare-forms', 'fill-many', 'factory', 'print-files', 'photo-map', 'crop', 'web-studio', 'collect', 'photo-details', 'bookmarks']);
 
 /** Tools that look at the file before they ask: on a file with nothing for them (one page to split, no bookmarks, no
  *  fields) they stop before their settings, which must not read as a tool without settings. */
@@ -147,7 +147,7 @@ export function commandFor(toolId: string, fields: Field[], v: FormValues): stri
 }
 
 /** Flags the runner reads itself, never a tool's setting. */
-const RESERVED = ['yes', 'with', 'number', 'json', 'help'];
+const RESERVED = ['yes', 'with', 'json', 'help'];
 
 /** A tool's settings as data (pdfbrick tools --json): flag, label, kind, choices or range, default. `sample`: they were
  *  read from the sample PDF, so a limit that comes from the file is left open. */
@@ -243,7 +243,7 @@ function context(docId: string | null, o: Options, r: Result, onForm?: (f: Field
       }
       // a flag no field takes is a typing mistake: said, not ignored
       const unknown = [...o.flags.keys()].filter(k => !used.has(k) && !RESERVED.includes(k));
-      if (unknown.length) throw new UnknownSetting(`${unknown.map(k => `--${k}`).join(', ')}: not a setting of this tool (--help lists them)`);
+      if (unknown.length) throw new UnknownSetting(`${unknown.map(k => `--${k}`).join(', ')}: not a setting of this tool (--help lists them). Its settings: ${fields.flatMap(f => (f.k === 'note' ? [] : [keysOf(f)[0]])).join(', ') || 'none'}`);
       return out;
     },
     async askNumber(_q, initial, min, max) {

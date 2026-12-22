@@ -2418,7 +2418,7 @@
   "Pages are white again.": "পৃষ্ঠাগুলো আবার সাদা।",
   "Pages are {colour} now. Pick White to take it off.": "পৃষ্ঠাগুলো এখন {colour}। সরাতে সাদা বেছে নিন।",
   "Pages arranged two to a side in folding order: print on both sides, fold in the middle, and it reads like a booklet.": "ভাঁজের ক্রমে প্রতি পিঠে দুটি করে পৃষ্ঠা সাজানো: দুই পিঠে প্রিন্ট করুন, মাঝখানে ভাঁজ করুন, আর এটি বুকলেটের মতো পড়া যায়।",
-  "Pages cropped. Nothing is deleted: Undo or a crop of 0 brings the margins back.": "পৃষ্ঠা ক্রপ করা হয়েছে। কিছুই মোছা হয়নি: আনডু বা 0-এর ক্রপ মার্জিন ফিরিয়ে আনে।",
+  "Pages cropped. Nothing is deleted: Undo brings the margins back.": "পৃষ্ঠা ক্রপ করা হয়েছে। কিছুই মোছা হয়নি: আনডু মার্জিন ফিরিয়ে আনে।",
   "Pages divided. Undo puts them back together.": "পৃষ্ঠা ভাগ করা হয়েছে। আনডু করলে আবার জোড়া লাগে।",
   "Pages from a PDF": "একটি PDF থেকে পৃষ্ঠা",
   "Pages go from 1 to {total}.": "পৃষ্ঠা 1 থেকে {total} পর্যন্ত।",
@@ -10129,5 +10129,12 @@
   "{name} asks another program, so Sheets cannot work it out. The answer Excel saved stays in the file.": "{name} অন্য প্রোগ্রাম থেকে তথ্য নেয়, তাই Sheets এটি হিসাব করতে পারে না। Excel যে উত্তর সংরক্ষণ করেছিল তা ফাইলে থাকে।",
   "Sheets does not work out {name} yet. The answer Excel saved stays in the file.": "Sheets এখনও {name} হিসাব করে না। Excel যে উত্তর সংরক্ষণ করেছিল তা ফাইলে থাকে।",
   "A newer save of this file is already in its place, so this older one was not written over it.": "এই ফাইলের আরও নতুন একটি সেভ আগেই জায়গায় আছে, তাই এই পুরোনোটি তার ওপরে লেখা হয়নি।",
-  "Another program saved this file while this save was being made, so it was not written over. Save again.": "এই সেভ চলার সময় অন্য একটি প্রোগ্রাম ফাইলটি সেভ করেছে, তাই তার ওপরে লেখা হয়নি। আবার সেভ করুন।"
+  "Another program saved this file while this save was being made, so it was not written over. Save again.": "এই সেভ চলার সময় অন্য একটি প্রোগ্রাম ফাইলটি সেভ করেছে, তাই তার ওপরে লেখা হয়নি। আবার সেভ করুন।",
+  "Gather files on a Shelf, preview one with Space, and rename many at once with Undo. History shows a document's versions and what changed.": "তাকে ফাইল জড়ো করো, Space চেপে ঝলক দেখো, আর একসঙ্গে অনেক ফাইলের নাম বদলাও; আনডু করা যায়। ইতিহাসে নথির সংস্করণ আর কী বদলেছে তা দেখা যায়।",
+  "Safer saving": "আরও নিরাপদ সেভ",
+  "Before Save writes over a file, the version there is kept on this PC. Put it back from History.": "সেভ কোনো ফাইলের ওপর লেখার আগে সেখানকার সংস্করণটি এই পিসিতে রেখে দেওয়া হয়। ইতিহাস থেকে সেটি ফিরিয়ে আনা যায়।",
+  "AI apps, when you turn them on": "এআই অ্যাপ, তুমি চালু করলে",
+  "An AI app you connect can search a folder you choose, fill in a form and redact. It makes new files only, and PDFBrick asks you before it runs a workflow.": "সংযুক্ত এআই অ্যাপ তোমার বেছে নেওয়া ফোল্ডারে খুঁজতে, ফর্ম পূরণ করতে ও লেখা ঢেকে দিতে পারে। এটি শুধু নতুন ফাইল বানায়, আর ওয়ার্কফ্লো চালানোর আগে PDFBrick তোমাকে জিজ্ঞেস করে।",
+  "Long jobs can be stopped": "লম্বা কাজ থামানো যায়",
+  "Cancel works for Compress, PDF to Word, PDF to images and about 20 more long tools.": "ছোট করা, PDF থেকে Word, PDF থেকে ছবি এবং আরও প্রায় ২০টি লম্বা টুলে বাতিল কাজ করে।"
 }

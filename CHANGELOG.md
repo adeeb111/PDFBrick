@@ -30,6 +30,12 @@ Holds everything made for 1.2.1, which was not released.
 - Saving: every write is numbered, and an older one never replaces a newer one, also with PDFBrick open twice
 - AND, OR and XOR with typed text answer as Excel does. YEARFRAC, DB, DDB, SYD, CUMIPMT and CUMPRINC corrected
 - `pdfbrick check`: a locked file no longer passes checks nobody could make
+- Compress no longer turns or stretches a photo that carries an EXIF orientation. Add picture and Watermark stand it upright
+- Pages can be deleted when a page kept has a framed link to them (as LaTeX makes)
+- Fill in a form: a list that keeps codes gets the code, not the words shown for it. Overlay is upright on turned pages
+- Database, Studio, charts from a file and Dashboard: 1.250 and 0,125 are read as the file means them, not 1000 times off
+- Sheets: paste brings the formats, so 00123 stays text; formulas on a table stay formulas when the file is opened again;
+  Remove duplicates takes notes and links along; a pivot shows an error in its source
 - Security: node-forge 1.4.5, parse5 8.1.1, Tauri 2.13; the unmaintained font reader replaced by skrifa
 
 ### Safer with AI apps (MCP) and hostile files
@@ -43,6 +49,9 @@ Holds everything made for 1.2.1, which was not released.
 - A project file could put its own form in the window, and small crafted files could freeze it. Neither works now
 - The window cannot be led to another page. Uninstalling removes the kept copies
 - Deleting pages writes the file once, not twice
+- Redact finds words written as glyph numbers and in page templates. A web page in the preview calls no server
+- Bates numbers run on over several files of one call. Tools that only open a window are not offered to AI apps
+- A tool's settings can be read with its second file (`with`), and a wrong setting is answered with the right ones
 
 ### New for AI apps (MCP)
 - Nine tools, three of them new for whole jobs: `search_files` (the file, the page and the words around each place),
