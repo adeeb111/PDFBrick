@@ -4771,11 +4771,6 @@
     "many": "{n} de páginas en blanco",
     "other": "{n} páginas en blanco"
   },
-  "{n} bookmark opens another file or runs an action that cannot be kept ({titles}). Saving leaves it with no target. Save anyway?|{n} bookmarks open another file or run actions that cannot be kept ({titles}). Saving leaves them with no target. Save anyway?": {
-    "one": "{n} marcador abre otro archivo o ejecuta una acción que no se puede conservar ({titles}). Al guardar se queda sin destino. ¿Guardar de todos modos?",
-    "many": "{n} de marcadores abren otro archivo o ejecutan acciones que no se pueden conservar ({titles}). Al guardar se quedan sin destino. ¿Guardar de todos modos?",
-    "other": "{n} marcadores abren otro archivo o ejecutan acciones que no se pueden conservar ({titles}). Al guardar se quedan sin destino. ¿Guardar de todos modos?"
-  },
   "{n} bookmark that opens a link or action rather than a page was not used.|{n} bookmarks that open a link or action rather than a page were not used.": {
     "one": "No se usó {n} marcador que abre un enlace o una acción en lugar de una página.",
     "many": "No se usaron {n} de marcadores que abren un enlace o una acción en lugar de una página.",
@@ -10773,5 +10768,12 @@
   "AI apps, when you turn them on": "Aplicaciones de IA, si las activas",
   "An AI app you connect can search a folder you choose, fill in a form and redact. It makes new files only, and PDFBrick asks you before it runs a workflow.": "Una aplicación de IA conectada puede buscar en la carpeta que elijas, rellenar un formulario y censurar. Solo crea archivos nuevos, y PDFBrick te pregunta antes de que ejecute un flujo de trabajo.",
   "Long jobs can be stopped": "Las tareas largas se pueden parar",
-  "Cancel works for Compress, PDF to Word, PDF to images and about 20 more long tools.": "Cancelar funciona en Comprimir, PDF a Word, PDF a imágenes y unas 20 herramientas largas más."
+  "Cancel works for Compress, PDF to Word, PDF to images and about 20 more long tools.": "Cancelar funciona en Comprimir, PDF a Word, PDF a imágenes y unas 20 herramientas largas más.",
+  "Details inside {n} JPEG 2000 picture that could not be read through (they may say who made it, where and when)|Details inside {n} JPEG 2000 pictures that could not be read through (they may say who made them, where and when)": {
+    "one": "Detalles dentro de {n} imagen JPEG 2000 que no se pudo leer entera (pueden decir quién la hizo, dónde y cuándo)",
+    "many": "Detalles dentro de {n} de imágenes JPEG 2000 que no se pudieron leer enteras (pueden decir quién las hizo, dónde y cuándo)",
+    "other": "Detalles dentro de {n} imágenes JPEG 2000 que no se pudieron leer enteras (pueden decir quién las hizo, dónde y cuándo)"
+  },
+  "Something chosen to be removed is still in the copy: PDFBrick could not follow it and left it as it was, so that nothing is damaged.": "Algo que elegiste quitar sigue en la copia: PDFBrick no pudo leerlo y lo dejó como estaba, para no dañar nada.",
+  "{name}: still in the copy: {what}": "{name}: sigue en la copia: {what}"
 }

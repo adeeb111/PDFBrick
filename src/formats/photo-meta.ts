@@ -82,6 +82,92 @@ export function stripJpegMeta(b: Uint8Array): Uint8Array {
   return out;
 }
 
+/** Where the comments (COM) of a JPEG 2000 codestream between `at` and `end` are, and whether all of it could be
+ *  followed. Only comments in a header that was read whole are given. */
+function j2kComments(b: Uint8Array, at: number, end: number): { found: [number, number][]; sure: boolean } {
+  const found: [number, number][] = [], u16 = (i: number) => (b[i] << 8) | b[i + 1];
+  /* one header, up to the marker that ends it; its place, or -1 when it cannot be followed */
+  const header = (i: number, stop: number): number => {
+    const mine: [number, number][] = [];
+    while (i + 4 <= end && b[i] === 0xff) {
+      if (b[i + 1] === stop) { found.push(...mine); return i; }
+      if (b[i + 1] >= 0x30 && b[i + 1] <= 0x3f) { i += 2; continue; }
+      const len = u16(i + 2);
+      if (b[i + 1] < 0x50 || b[i + 1] >= 0x90 || len < 2 || i + 2 + len > end) return -1;
+      if (b[i + 1] === 0x64 && len > 4) mine.push([i + 6, i + 2 + len]);
+      i += 2 + len;
+    }
+    return -1;
+  };
+  if (at + 4 > end || u16(at) !== 0xff4f || u16(at + 2) !== 0xff51) return { found, sure: false };
+  let i = header(at + 2, 0x90);
+  if (i < 0) return { found, sure: false };
+  while (i + 12 <= end && u16(i) === 0xff90) {
+    const len = ((b[i + 6] << 24) | (b[i + 7] << 16) | u16(i + 8)) >>> 0;
+    /* (0: the last part, to the end; one cut short has nothing after it) */
+    const next = len ? i + len : end;
+    if ((len && len < 14) || header(i + 12, 0x93) < 0) return { found, sure: false };
+    if (next >= end) return { found, sure: true };
+    i = next;
+  }
+  /* (a few bytes of filling after the end are nothing) */
+  return { found, sure: i + 2 <= end && u16(i) === 0xffd9 && end - i - 2 <= 8 };
+}
+
+/** A JPEG 2000 picture (a JP2 file or a bare codestream) without what it says about where, when and with what it was
+ *  made: its XMP, EXIF, IPTC and GeoTIFF boxes (uuid), xml boxes, links to such data (uinf), and its comments, which are
+ *  written over with spaces so that no length in the picture changes. The picture data stays byte for byte. `out` is the
+ *  same array when nothing was taken out; `sure` is false when a part could not be followed and was left as it was. */
+export function stripJp2Meta(b: Uint8Array): { out: Uint8Array; sure: boolean } {
+  const streams: [number, number][] = [], keep: [number, number][] = [];
+  let sure = true, cut = false;
+  if (b[0] === 0xff && b[1] === 0x4f) { streams.push([0, b.length]); keep.push([0, b.length]); }
+  else {
+    const v = new DataView(b.buffer, b.byteOffset, b.byteLength), type = (i: number) => String.fromCharCode(b[i], b[i + 1], b[i + 2], b[i + 3]);
+    /* the boxes of a file or of a box that holds boxes; null when they cannot be followed */
+    const boxes = (at: number, end: number): { type: string; at: number; body: number; end: number }[] | null => {
+      const list = [];
+      while (end - at >= 8) {
+        const l = v.getUint32(at), kind = type(at + 4), body = at + (l === 1 ? 16 : 8);
+        if (l === 1 && end - at < 16) return null;
+        const len = l === 1 ? v.getUint32(at + 8) * 2 ** 32 + v.getUint32(at + 12) : l;
+        /* (0: to the end; picture data cut short is still the picture) */
+        const to = l === 0 || (kind === 'jp2c' && at + len > end) ? end : at + len;
+        if (to < body || to > end || !/^[\x20-\x7e]{4}$/.test(kind)) return null;
+        list.push({ type: kind, at, body, end: to });
+        at = to;
+      }
+      return list;
+    };
+    const says = (x: { type: string; body: number; end: number }, depth = 0): boolean => ['uuid', 'xml ', 'uinf'].includes(x.type)
+      || (x.type === 'asoc' && depth < 20 && (boxes(x.body, x.end) ?? []).some(k => says(k, depth + 1)));
+    const all = boxes(0, b.length);
+    if (!all || all[0]?.type !== 'jP  ' || !all.some(x => x.type === 'jp2c')) return { out: b, sure: false };
+    /* a file that names places in itself by their distance from its start would lose them */
+    const fixed = all.some(x => ['ftbl', 'fidx', 'cidx', 'iptr', 'moov', 'moof'].includes(x.type) || (x.type === 'jpch' && (boxes(x.body, x.end) ?? []).some(k => k.type === 'cref')));
+    let last = 0;
+    for (const x of all) {
+      last = x.end;
+      if (says(x)) { if (!fixed) { cut = true; continue; } sure = false; }
+      /* (a box the picture is read with that holds such data itself) */
+      else if (['jp2h', 'jpch', 'jplh'].includes(x.type) && (boxes(x.body, x.end) ?? []).some(k => says(k))) sure = false;
+      /* (who holds the rights: kept, as the picture's header says that it is there) */
+      if (x.type === 'jp2i') sure = false;
+      if (x.type === 'jp2c') streams.push([x.body, x.end]);
+      keep.push([x.at, x.end]);
+    }
+    keep.push([last, b.length]);
+  }
+  const spans: [number, number][] = [];
+  for (const [at, end] of streams) { const r = j2kComments(b, at, end); if (!r.sure) sure = false; spans.push(...r.found.filter(([f, t]) => b.subarray(f, t).some(c => c !== 0x20))); }
+  if (!cut && !spans.length) return { out: b, sure };
+  const plain = b.slice();
+  for (const [f, t] of spans) plain.fill(0x20, f, t);
+  const out = new Uint8Array(keep.reduce((n, [f, t]) => n + t - f, 0));
+  let o = 0; for (const [f, t] of keep) { out.set(plain.subarray(f, t), o); o += t - f; }
+  return { out, sure };
+}
+
 /** The ICC colour profile a JPEG (APP2 ICC_PROFILE, possibly in several parts) or PNG (iCCP) carries, with the number
  *  of colour channels it is for (1 grey, 3 RGB, 4 CMYK); null when it has none or it cannot be read. */
 export function iccProfile(b: Uint8Array): { data: Uint8Array; n: number } | null {
