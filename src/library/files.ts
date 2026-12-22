@@ -4,6 +4,7 @@
    to do with them, which lead into the rest of PDFBrick (a totals table in Sheets, papers into Research). */
 import { plainPath } from '../core/paths';
 import { esc, toast } from '../app/dom';
+import { csvSafe } from '../office/delimited';
 import { isTauri } from '../app/native';
 import { t, tn, locale } from '../i18n/i18n';
 import { hintBtn } from '../ui/hint';
@@ -566,8 +567,6 @@ async function preview(page: HTMLElement, i: number, quick = false) {
   try { body.innerHTML = await previewHtml(f); }
   catch { body.innerHTML = `<p class="hint">${esc(t('This file could not be shown. Open it instead.'))}</p>`; }
 }
-/** A web page as the preview shows it: no scripts, and no refresh that would load another page by itself. */
-export const webPreview = (html: string) => html.replace(/<script\b[\s\S]*?<\/script\s*>/gi, '').replace(/<meta\b[^>]*http-equiv\s*=\s*["']?\s*refresh[^>]*>/gi, '');
 async function previewHtml(f: Filed): Promise<string> {
   const name = f.e.name;
   if (/\.(png|jpe?g|webp)$/i.test(name)) { const got = await thumbOf(f); return got ? `<img class="yfprevpic" src="${got.url}" alt="">` : ''; }
@@ -581,8 +580,9 @@ async function previewHtml(f: Filed): Promise<string> {
     } finally { await renderer.close(id); }
   }
   if (/\.(html?|xhtml)$/i.test(name)) {
-    /* its scripts are taken out first (the frame would refuse to run them anyway) */
-    const text = webPreview(new TextDecoder().decode(await readIndexed(f.e.path, { asked: true })));
+    /* its scripts, and frames that would call another server, are taken out first (web-preview.ts) */
+    const { webPreview } = await import('./web-preview');
+    const text = `<meta http-equiv="x-dns-prefetch-control" content="off">${webPreview(new TextDecoder().decode((await readIndexed(f.e.path, { asked: true })).subarray(0, 4_000_000)))}`;
     /* shown as the page looks, with nothing of it run (no scripts, no forms) */
     return `<iframe class="yfprevweb" sandbox="" referrerpolicy="no-referrer" title="${esc(name)}" srcdoc="${esc(text.slice(0, 2_000_000)).replace(/"/g, '&quot;')}"></iframe>`;
   }
@@ -812,7 +812,7 @@ async function totalsTable(list: Filed[], c: typeof cat) {
   if (cut) toast(t('Only the first {n} files with an amount are in the table.', { n: rows.length.toLocaleString(locale()) }));
   const cell = (s: string) => (/[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s);
   const lines = [[t('File'), t('From'), t('Date'), t('Amount'), t('Currency'), t('Due')].map(cell).join(',')];
-  for (const f of rows) lines.push([f.e.name, f.s.facts.party ?? '', f.s.facts.date ?? localDate(f.e.modified), String(f.s.facts.amount), f.s.facts.currency ?? '', f.s.facts.due ?? ''].map(cell).join(','));
+  for (const f of rows) lines.push([csvSafe(f.e.name), csvSafe(f.s.facts.party ?? ''), f.s.facts.date ?? localDate(f.e.modified), String(f.s.facts.amount), f.s.facts.currency ?? '', f.s.facts.due ?? ''].map(cell).join(','));
   lines.push([t('Total'), '', '', `=SUM(D2:D${rows.length + 1})`, '', ''].map(cell).join(','));
   const name = `${c === 'all' || c === 'dups' ? t('Your files') : selName(c)}.csv`;
   const { newSpreadsheet } = await import('../office/newfile');

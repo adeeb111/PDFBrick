@@ -344,6 +344,9 @@ export async function secureClean(bytes: Uint8Array, o: CleanOptions, flattenFor
   // page thumbnails are pictures of the pages as they were when the thumbnail was made, before any redaction
   let thumbs = 0;
   for (const p of doc.getPages()) if (p.node.get(PDFName.of('Thumb'))) { p.node.delete(PDFName.of('Thumb')); thumbs++; }
+  /* pages kept to one side: a form's templates for pages it can add, and pages listed by name only. No page shows them */
+  const kept = cat.lookup(PDFName.of('Names'));
+  if (kept instanceof PDFDict && ['Templates', 'Pages'].map(k => kept.delete(PDFName.of(k))).some(Boolean)) removed.push(t('Hidden page templates'));
   if (thumbs) removed.push(tn(thumbs, '{n} page thumbnail (small pictures of the pages as they once were)', '{n} page thumbnails (small pictures of the pages as they once were)'));
   if (o.scripts) {
     let n = 0;

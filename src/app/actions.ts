@@ -1,6 +1,7 @@
 import { plainPath } from '../core/paths';
 import { nextTurn, SaveLine } from '../core/save-turn';
 import { state, controller, renderer, refresh, saveUi, shownName, shownNames, decks, writes } from './state';
+import { csvSafe } from '../office/delimited';
 import { originOf, forgetOrigin } from '../office/origin';
 import { routeOf } from '../formats/registry';
 import { toast, askNumber, pickPdfs, pickWith, download, esc } from './dom';
@@ -596,8 +597,9 @@ function report(title: string, columns: string[], rows: string[][], note = ''): 
     wrap.querySelector('[data-x]')!.addEventListener('click', done);
     wrap.addEventListener('keydown', e => { if (e.key === 'Escape') done(); });
     wrap.querySelector('[data-csv]')?.addEventListener('click', () => {
-      const q = (v: string) => /[",\n]/.test(v) ? `"${v.replace(/"/g, '""')}"` : v;
-      const csv = [columns, ...rows].map(r => r.map(q).join(',')).join('\r\n');
+      /* (a cell can be the file's own words: never one a spreadsheet would run) */
+      const q = (x: string, v = csvSafe(x)) => /[",\n]/.test(v) ? `"${v.replace(/"/g, '""')}"` : v;
+      const csv = [columns, ...rows].map(r => r.map(c => q(c)).join(',')).join('\r\n');
       download(reportCsvName(title), new TextEncoder().encode('\uFEFF' + csv), 'text/csv');
     });
     (wrap.querySelector('[data-x]') as HTMLElement).focus();

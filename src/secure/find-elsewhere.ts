@@ -7,6 +7,7 @@ import { decodeWhole } from '../inspect/stream';
 import { withoutInlineAlt } from './clean';
 import { safeUnzip } from '../formats/zip';
 import { namedBy } from './redact-orphans';
+import { unicodeTable } from '../text/tounicode';
 import { t } from '../i18n/i18n';
 
 /** Text reduced to what a reader sees as the word: no line breaks or spaces, no hyphen at a line end, no accents
@@ -141,29 +142,88 @@ function eachScript(doc: PDFDocument, visit: (text: string, put: (s: string) => 
   else if (af instanceof PDFDict && xfa) at(af, PDFName.of('XFA'), true);
 }
 
-/** The strings drawn by a content stream, decoded as written (enough for the simple fonts stamps and buttons use),
- *  joined without spaces: a word drawn in pieces (kerned) is still found. */
-export function drawnText(src: string): string {
-  const out: string[] = [];
+/** How a font's codes read: one or two bytes each, and the letters its own table gives them. */
+type Letters = { two: boolean; map: Map<number, string> };
+/** The strings drawn by a content stream, joined without spaces: a word drawn in pieces (kerned) is still found. Each is
+ *  read with the letters its font gives (`fontOf`, asked with the name Tf sets; '' before any), else as written, which
+ *  is enough for simple fonts. */
+export function drawnText(src: string, fontOf: (name: string) => Letters | null = () => null): string {
+  const out: string[] = [], kept: (Letters | null)[] = [], alone = (i: number, n: number) => (i === 0 || DELIM.test(src[i - 1])) && (i + n >= src.length || DELIM.test(src[i + n]));
+  let font = fontOf(''), name = '';
+  const say = (s: string) => {
+    if (!font) { out.push(contentString(s)); return; }
+    const b = contentBytes(s), step = font.two ? 2 : 1;
+    let x = '';
+    for (let k = 0; k + step <= b.length; k += step) { const c = font.two ? (b[k] << 8) | b[k + 1] : b[k]; x += font.map.get(c) ?? (font.two ? '' : String.fromCharCode(c)); }
+    out.push(x);
+  };
   for (let i = 0; i < src.length; i++) {
     const c = src[i];
     if (c === '%') { while (i < src.length && src[i] !== '\n' && src[i] !== '\r') i++; continue; }
     if (c === '(') {
       let depth = 1, j = i + 1;
       for (; j < src.length && depth; j++) { if (src[j] === '\\') j++; else if (src[j] === '(') depth++; else if (src[j] === ')') depth--; }
-      out.push(contentString(src.slice(i, j))); i = j - 1;
+      say(src.slice(i, j)); i = j - 1;
     } else if (c === '<' && src[i + 1] !== '<') {
       const j = src.indexOf('>', i);
       if (j < 0) break;
-      out.push(contentString(src.slice(i, j + 1))); i = j;
+      say(src.slice(i, j + 1)); i = j;
     } else if (c === '<') i++;
+    else if (c === '/') { let j = i + 1; while (j < src.length && !DELIM.test(src[j])) j++; name = src.slice(i + 1, j).replace(/#([0-9a-fA-F]{2})/g, (_, h) => String.fromCharCode(parseInt(h, 16))); i = j - 1; }
+    else if (c === 'T' && src[i + 1] === 'f' && alone(i, 2)) { font = fontOf(name); i++; }
+    else if (c === 'q' && alone(i, 1)) { if (kept.length < 1000) kept.push(font); }
+    else if (c === 'Q' && alone(i, 1) && kept.length) font = kept.pop()!;
   }
   return out.join('');
 }
 
+/** What any stream of the file draws, read with the fonts of the list it draws from: its own, or that of the page (or the
+ *  hidden page template) whose content it is. Most Office and browser PDFs write glyph numbers, which say nothing as
+ *  written. A font name found in none of these is read as each font the file lists under it. */
+function drawnBy(doc: PDFDocument): (o: PDFRawStream) => string {
+  const ctx = doc.context, N = PDFName.of, look = (o: unknown) => (o instanceof PDFRef ? ctx.lookup(o) : o);
+  const dict = (o: unknown) => { const v = look(o); return v instanceof PDFDict ? v : v instanceof PDFStream ? v.dict : undefined; };
+  const lists = new Map<unknown, PDFDict>(), named = new Map<string, Set<PDFDict>>(), read = new Map<PDFDict, Letters | null>();
+  const letters = (f: PDFDict): Letters | null => {
+    if (read.has(f)) return read.get(f)!;
+    let l: Letters | null = null;
+    const u = look(f.get(N('ToUnicode')));
+    if (u instanceof PDFRawStream) { try { const map = unicodeTable(latin(decodeWhole(u, 64 << 20))); if (map.size) l = { two: f.get(N('Subtype'))?.toString() === '/Type0', map }; } catch { /* a table that cannot be read says nothing */ } }
+    read.set(f, l);
+    return l;
+  };
+  for (const d of everyDict(doc)) {
+    let res: PDFDict | undefined;
+    for (let up: PDFDict | undefined = d, n = 0; up && !res && n < 50; up = dict(up.get(N('Parent'))), n++) { res = dict(up.get(N('Resources'))); if (!d.has(N('Contents'))) break; }
+    const fonts = dict((res ?? d).get(N('Font')));
+    for (const [k, v] of fonts?.entries() ?? []) { const f = dict(v); if (f) named.set(k.decodeText(), (named.get(k.decodeText()) ?? new Set()).add(f)); }
+    if (!res) continue;
+    const c = look(d.get(N('Contents')));
+    for (const x of c instanceof PDFArray ? c.asArray().map(look) : [c]) if (x instanceof PDFStream) lists.set(x, res);
+    for (const [, v] of dict(d.get(N('CharProcs')))?.entries() ?? []) lists.set(look(v), res);
+  }
+  return o => {
+    const src = latin(decodeWhole(o)), own = dict((dict(o.dict.get(N('Resources'))) ?? lists.get(o))?.get(N('Font')));
+    let most = 1;
+    const once = (k: number) => drawnText(src, name => {
+      const mine = name ? dict(own?.get(N(name))) : undefined;
+      if (mine) return letters(mine);
+      /* (no font set yet, as in the later parts of a page's content: any of the list's) */
+      const l = (name ? [...(named.get(name) ?? [])] : (own?.entries() ?? []).map(([, v]) => dict(v)).filter((f): f is PDFDict => !!f)).map(letters).filter((x): x is Letters => !!x);
+      most = Math.max(most, Math.min(l.length, 40));
+      return l[Math.min(k, l.length - 1)] ?? null;
+    });
+    const out = [once(0)];
+    for (let k = 1; k < most; k++) out.push(once(k));
+    /* (and as written, for a table that says other letters than the codes are) */
+    if (own || most > 1) out.push(drawnText(src));
+    return out.join('\n');
+  };
+}
+
 /** What each comment, stamp or field box draws (its appearance streams, as drawnText reads them), with its owner. */
 function eachAppearance(doc: PDFDocument, visit: (owner: PDFDict, text: string) => void) {
-  const ctx = doc.context, read = (o: unknown) => { try { return o instanceof PDFRawStream ? drawnText(latin(decodeWhole(o))) : ''; } catch { return ''; } };
+  const ctx = doc.context, drawn = drawnBy(doc), read = (o: unknown) => { try { return o instanceof PDFRawStream ? drawn(o) : ''; } catch { return ''; } };
   for (const o of [...everyDict(doc)]) {
     const ap = o.lookup(PDFName.of('AP'));
     if (!(ap instanceof PDFDict)) continue;
@@ -216,8 +276,8 @@ function eachXmp(doc: PDFDocument, visit: (text: string, owner: PDFDict) => void
   }
 }
 
-/** Text written in a content stream: a (literal) or <hex> string, UTF-16 when it starts with its byte order mark. */
-export function contentString(s: string): string {
+/** The bytes a (literal) or <hex> string of a content stream stands for. */
+function contentBytes(s: string): Uint8Array {
   let bytes: number[];
   if (s.startsWith('<')) { const h = s.slice(1, -1).replace(/\s/g, ''); bytes = (h.length % 2 ? `${h}0` : h).match(/../g)?.map(x => parseInt(x, 16)) ?? []; }
   else {
@@ -233,7 +293,11 @@ export function contentString(s: string): string {
       else bytes.push(c.charCodeAt(0) & 255);
     }
   }
-  const u = Uint8Array.from(bytes);
+  return Uint8Array.from(bytes);
+}
+/** Text written in a content stream: a (literal) or <hex> string, UTF-16 when it starts with its byte order mark. */
+export function contentString(s: string): string {
+  const u = contentBytes(s);
   return u[0] === 0xfe && u[1] === 0xff ? new TextDecoder('utf-16be').decode(u.subarray(2)) : latin(u);
 }
 
@@ -475,7 +539,7 @@ function inRaw(raw: string, w: string): boolean {
 export function hiddenCopies(doc: PDFDocument, words: string[]): { drawn: Set<string>; data: Set<string>; undrawn: Set<PDFRef> } {
   const out = { drawn: new Set<string>(), data: new Set<string>(), undrawn: new Set<PDFRef>() };
   if (!words.length) return out;
-  const ctx = doc.context, whole = words.map(w => [w, wholeWord(w)] as const), shown = new Set<unknown>([...namedBy(doc).keys()].map(r => (r instanceof PDFRef ? ctx.lookup(r) : r)));
+  const ctx = doc.context, drawn = drawnBy(doc), whole = words.map(w => [w, wholeWord(w)] as const), shown = new Set<unknown>([...namedBy(doc).keys()].map(r => (r instanceof PDFRef ? ctx.lookup(r) : r)));
   for (const p of doc.getPages()) { const c = p.node.lookup(PDFName.of('Contents')); shown.add(c); if (c instanceof PDFArray) for (let i = 0; i < c.size(); i++) shown.add(c.lookup(i)); }
   eachAppearance(doc, o => { const ap = o.lookup(PDFName.of('AP')); if (ap instanceof PDFDict) for (const [, v] of ap.entries()) { const s = v instanceof PDFRef ? ctx.lookup(v) : v; shown.add(s); if (s instanceof PDFDict) for (const [, x] of s.entries()) shown.add(x instanceof PDFRef ? ctx.lookup(x) : x); } });
   /* (the places looked at one by one elsewhere: their texts are not counted again here) */
@@ -492,12 +556,34 @@ export function hiddenCopies(doc: PDFDocument, words: string[]): { drawn: Set<st
     if (!(o instanceof PDFRawStream) || shown.has(o)) continue;
     const form = o.dict.get(PDFName.of('Subtype'))?.toString() === '/Form' || o.dict.has(PDFName.of('PatternType'));
     if (!form) continue;
-    let src: string; try { src = latin(decodeWhole(o)); } catch { continue; }
     /* (a drawing's letters can be set one by one, with no spaces to tell whole words by) */
-    const text = drawnText(src);
+    let text: string; try { text = drawn(o); } catch { continue; }
     for (const w of words) if (hit(text, w)) { out.drawn.add(w); out.undrawn.add(ref); }
   }
   return out;
+}
+
+/** Takes a form's hidden page templates out when one holds any of the words: no page shows them, so what they hold cannot
+ *  be marked. Looked at before the save lets go of fonts no page uses, without which they could not be read. */
+export function dropTemplates(doc: PDFDocument, words: Wanted[]): boolean {
+  const names = doc.catalog.lookup(PDFName.of('Names')), look = (o: unknown) => (o instanceof PDFRef ? doc.context.lookup(o) : o);
+  if (!(names instanceof PDFDict) || !words.length) return false;
+  const drawn = drawnBy(doc);
+  let found = false;
+  const walk = (n: unknown, depth: number) => {
+    if (!(n instanceof PDFDict) || depth > 30 || found) return;
+    const own = n.lookup(PDFName.of('Names')), kids = n.lookup(PDFName.of('Kids'));
+    if (own instanceof PDFArray) for (let i = 1; i < own.size(); i += 2) {
+      const p = own.lookup(i), c = p instanceof PDFDict ? p.lookup(PDFName.of('Contents')) : undefined, parts: PDFRawStream[] = [];
+      for (const x of c instanceof PDFArray ? c.asArray().map(look) : [c]) if (x instanceof PDFRawStream) parts.push(x);
+      /* (one that cannot be read is not kept on trust) */
+      try { const text = parts.map(drawn).join(''); if (words.some(w => hit(text, w))) found = true; } catch { found = true; }
+    }
+    if (kids instanceof PDFArray) for (let i = 0; i < kids.size(); i++) walk(kids.lookup(i), depth + 1);
+  };
+  walk(names.lookup(PDFName.of('Templates')), 0);
+  if (found) names.delete(PDFName.of('Templates'));
+  return found;
 }
 
 /** The names a PDF is written with, and the ones Office apps give to their styles: a word that is one of these is not text left behind. */
@@ -567,7 +653,7 @@ export async function inFileData(bytes: Uint8Array, words: string[]): Promise<st
   const wanted = words.filter(w => skeleton(w));
   if (!wanted.length) return [];
   const doc = await PDFDocument.load(bytes, { updateMetadata: false, ignoreEncryption: true, throwOnInvalidObject: false });
-  const found = appData(doc, wanted), xmp: string[] = [];
+  const found = appData(doc, wanted), drawn = drawnBy(doc), xmp: string[] = [];
   const look = (text: string) => { const k = skeleton(text); for (const w of wanted) if (k.includes(skeleton(w))) found.add(w); };
   for (const [, o] of doc.context.enumerateIndirectObjects()) {
     /* (strings anywhere: in the object, in a stream's dictionary, in lists and dictionaries inside them) */
@@ -581,7 +667,7 @@ export async function inFileData(bytes: Uint8Array, words: string[]): Promise<st
     if (!(o instanceof PDFRawStream)) continue;
     if (o.dict.get(PDFName.of('Type'))?.toString() === '/Metadata') xmp.push(latin(o.contents));
     if (notText(o)) continue;
-    try { look(drawnText(latin(decodeWhole(o)))); } catch { /* not a stream that can be read */ }
+    try { look(drawn(o)); } catch { /* not a stream that can be read */ }
   }
   const long = wanted.filter(w => skeleton(w).length >= 6 && /\p{L}/u.test(w) && !found.has(w));
   if (long.length && bytes.length <= RAW_MAX) {

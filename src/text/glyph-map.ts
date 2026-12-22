@@ -9,6 +9,7 @@ import { Font as StdFont, Encodings } from '@pdf-lib/standard-fonts';
 import { PDFDocument, PDFDict, PDFName, PDFArray, PDFNumber, PDFRef, PDFRawStream, PDFStream } from 'pdf-lib';
 import fontkit from './fontkit';
 import { decodeWhole } from '../inspect/stream';
+import { unicodeTable } from './tounicode';
 
 /** A glyph drawn on a page: its origin in the page's space (points, from the shown box's bottom left), its font, and
  *  its code in that font. */
@@ -94,22 +95,8 @@ export function fontInfo(doc: PDFDocument, fd: PDFDict, simple = false): FontInf
   const desc = dict(doc, d.get(PDFName.of('FontDescriptor')));
   const program = desc ? bytesOf(doc, desc.get(PDFName.of('FontFile2'))) : null;
   const name = (look(doc, fd.get(PDFName.of('BaseFont')))?.toString() ?? '').replace(/^\/([A-Z]{6}\+)?/, '');
-  const told = toUnicode(byteText(bytesOf(doc, fd.get(PDFName.of('ToUnicode'))) ?? new Uint8Array()));
-  return { name, twoByte: true, gidOf, width: c => widths.get(c) ?? dw, program, widths, given: c => Math.max(1, told.get(c) ?? 1) };
-}
-
-/* a ToUnicode table: how many letters it gives each code */
-function toUnicode(src: string): Map<number, number> {
-  const out = new Map<number, number>(), hex = (h: string) => parseInt(h, 16), len = (h: string) => [...String.fromCharCode(...(h.slice(0, 400).match(/.{1,4}/g) ?? []).map(hex))].length;
-  /* (a font has at most 65,536 codes: a table that goes on past them many times over is made to hang) */
-  let left = 400_000;
-  for (const block of src.matchAll(/beginbfchar([\s\S]*?)endbfchar/g)) for (const m of block[1].matchAll(/<([0-9a-fA-F]+)>\s*<([0-9a-fA-F]*)>/g)) { if (left-- <= 0) return out; out.set(hex(m[1]), len(m[2])); }
-  for (const block of src.matchAll(/beginbfrange([\s\S]*?)endbfrange/g)) for (const m of block[1].matchAll(/<([0-9a-fA-F]+)>\s*<([0-9a-fA-F]+)>\s*(<[0-9a-fA-F]*>|\[[^\]]*\])/g)) {
-    const a = hex(m[1]), b = hex(m[2]);
-    if (m[3].startsWith('[')) { let k = 0; for (const d of m[3].matchAll(/<([0-9a-fA-F]*)>/g)) { if (left-- <= 0) return out; out.set(a + k++, len(d[1])); } }
-    else { const l = len(m[3].slice(1, -1)); for (let c = a; c <= b && c - a < 65536 && left-- > 0; c++) out.set(c, l); }
-  }
-  return out;
+  const told = unicodeTable(byteText(bytesOf(doc, fd.get(PDFName.of('ToUnicode'))) ?? new Uint8Array()));
+  return { name, twoByte: true, gidOf, width: c => widths.get(c) ?? dw, program, widths, given: c => Math.max(1, [...(told.get(c) ?? '')].length) };
 }
 
 /* a content stream's tokens, strings and arrays included */

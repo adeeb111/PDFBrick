@@ -8,13 +8,19 @@ import type { FileInfo } from './archive';
 
 export type El = DefaultTreeAdapterMap['element'];
 export const XHTML = 'http://www.w3.org/1999/xhtml';
-/** Every element of a page, with its place in the source. */
+/** Every element of a page, with its place in the source. Read as a frame that runs no scripts reads it: what stands in
+ *  <noscript> is part of the page. */
 export function elements(html: string): El[] {
-  const out: El[] = [], todo: DefaultTreeAdapterMap['node'][] = [parse(html, { sourceCodeLocationInfo: true })];
+  const out: El[] = [], todo: DefaultTreeAdapterMap['node'][] = [parse(html, { sourceCodeLocationInfo: true, scriptingEnabled: false })];
   /* (a list, not calls: a page can nest deeper than calls go) */
   while (todo.length) { const n = todo.pop()!; if ('tagName' in n) out.push(n); if ('childNodes' in n) for (let i = n.childNodes.length - 1; i >= 0; i--) todo.push(n.childNodes[i]); if ('content' in n) todo.push(n.content); }
   return out;
 }
+/** Where an element stands in the source, to take it out whole. A script or frame that is never closed holds all the rest. */
+export const spanOf = (e: El, html: string): [number, number] | null => {
+  const l = e.sourceCodeLocation; if (!l) return null;
+  return [l.startOffset, l.startTag && !l.endTag && /^(script|iframe)$/.test(e.tagName) ? html.length : l.endOffset];
+};
 export const attr = (e: El, k: string) => e.attrs.find(a => a.name === k)?.value;
 export const words = (e: El): string => e.childNodes.map(n => ('value' in n ? n.value : 'tagName' in n ? words(n) : '')).join('');
 export const decode = (b: Uint8Array) => readText(b).text.replace(/^﻿/, '');
@@ -78,9 +84,11 @@ export async function wholePage(f: Finder, rel: string, marks = false): Promise<
   const set = (e: El, k: string, v: string) => { const l = e.sourceCodeLocation?.attrs?.[k]; if (l) edits.push([l.startOffset, l.endOffset, `${k}="${esc(v)}"`]); };
   for (const [i, e] of els.entries()) {
     const l = e.sourceCodeLocation; if (!l) continue;
-    if (marks && l.startTag && !/^(html|head|script|style|link|meta|base|title)$/.test(e.tagName) || marks && e.tagName === 'img') { const at = (l.startTag ?? l).startOffset + 1 + e.tagName.length; edits.push([at, at, ` data-wb-n="${i}"`]); }
-    const gone = () => edits.push([l.startOffset, l.endOffset, '']), equiv = (attr(e, 'http-equiv') ?? '').trim().toLowerCase();
-    if (e.tagName === 'script' || e.tagName === 'base' || (e.tagName === 'meta' && equiv)) { gone(); continue; }
+    if (marks && l.startTag && !/^(html|head|script|style|link|meta|base|title|iframe|frame)$/.test(e.tagName) || marks && e.tagName === 'img') { const at = (l.startTag ?? l).startOffset + 1 + e.tagName.length; edits.push([at, at, ` data-wb-n="${i}"`]); }
+    /* (a comment in its place: with nothing there, what stood before and after could join into a tag) */
+    const gone = () => edits.push([...spanOf(e, html)!, '<!---->']), equiv = (attr(e, 'http-equiv') ?? '').trim().toLowerCase();
+    /* (a frame's rules stop it, but only after the browser has called its server) */
+    if (/^(script|base|iframe|frame)$/.test(e.tagName) || (e.tagName === 'meta' && equiv)) { gone(); continue; }
     if (e.tagName === 'link') {
       const kind = (attr(e, 'rel') ?? '').toLowerCase().split(/\s+/), href = attr(e, 'href');
       const p = kind.includes('stylesheet') && !kind.includes('alternate') && attr(e, 'disabled') === undefined && href ? f.find(rel, href) : null, b = p ? await bytesOf(p) : null;
