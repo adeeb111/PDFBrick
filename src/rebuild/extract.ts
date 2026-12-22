@@ -498,15 +498,19 @@ export async function extract(r: Renderer, bytes: Uint8Array, opts: { pictures: 
          page engine's runs */
       let runs: PdfTextRun[] & { rules?: typeof rules; across?: typeof flats } = (await charRunsOf(fileKey, bytes, i)) ?? (await e.getPageTextRuns(doc, pg).toPromise()).runs;
       const read = runs;
-      runs = upright(runs);
+      /* (for its words alone, a page whose words lie turned is read the way they lie; where pictures count too it is read
+         as it shows) */
+      const way = read as { turn?: { rot: number; w: number; h: number }; lies?: number; size?: { w: number; h: number } }, lies = !opts.pictures && !opts.pageImages && way.lies && way.size && way.lies !== way.turn?.rot ? { rot: way.lies, ...way.size } : undefined;
+      runs = lies ? asTurned(runs, lies) : upright(runs);
       /* (the links where the runs are: from the shown box's corner, and turned as the runs were) */
-      const turn = runs !== read ? (read as { turn?: { rot: number; w: number; h: number } }).turn : undefined;
+      const turn = runs !== read ? lies ?? way.turn : undefined;
       linkRuns(runs, uriLinks(pdf, i, turn));
       runs.forEach(q => { const n = q.text.trim().length; if (n) { const k = Math.round(q.fontSize * 2) / 2; freq.set(k, (freq.get(k) ?? 0) + n); } });
       const lines = toLines(runs);
       progress?.(perPage.length, which.length * 2);
       await readBrokenIndic(r, e, doc, i, lines, readers);
-      perPage.push({ lines, w: pg.size.width, h: pg.size.height, rules: (runs as { rules?: typeof rules }).rules ?? [], flats: runs.across ?? [] });
+      const flip = lies && (lies.rot + (way.turn?.rot ?? 0)) % 2;
+      perPage.push({ lines, w: flip ? pg.size.height : pg.size.width, h: flip ? pg.size.width : pg.size.height, rules: (runs as { rules?: typeof rules }).rules ?? [], flats: runs.across ?? [] });
     }
     for (const rd of readers.values()) void rd.then(x => x.done()).catch(() => {});
     closeChars(fileKey);
@@ -553,7 +557,9 @@ export async function extract(r: Renderer, bytes: Uint8Array, opts: { pictures: 
  *  columns' lines there. Words that stand upright unturned (a page turned in a viewer) are read as they are. */
 function upright<T extends PdfTextRun[] & { rules?: typeof rules; turn?: { rot: number; w: number; h: number } }>(runs: T): T {
   const turn = runs.turn;
-  if (!turn || !standsShown(runs)) return runs;
+  return turn && standsShown(runs) ? asTurned(runs, turn) : runs;
+}
+function asTurned<T extends PdfTextRun[]>(runs: T, turn: { rot: number; w: number; h: number }): T {
   return Object.assign(runs.map(r => { const b = shownBox({ x: r.rect.origin.x, y: r.rect.origin.y, w: r.rect.size.width, h: r.rect.size.height }, turn); return { ...r, base: undefined, rect: { origin: { x: b.x, y: b.y }, size: { width: b.w, height: b.h } } }; }), { rules: [] }) as unknown as T;
 }
 

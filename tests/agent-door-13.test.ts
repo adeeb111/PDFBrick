@@ -158,7 +158,7 @@ describe('a form and a scan with nobody there', { timeout: 60_000 }, () => {
     expect(f.getTextField('Name').getText()).toBe('Ann Lee'); expect(f.getCheckBox('Agree').isChecked()).toBe(true);
     expect(r.warned).toContain('Nmae'); expect(r.warned).toContain('Name, Agree');
   });
-  it('an answer a tick box cannot take is said, never read as no', async () => { expect((await fill({ Agree: 'maybe' })).bad).toContain('Agree'); expect((await fill({ Agree: 'no' })).bad).toBe(''); });
+  it('an answer a tick box cannot take is said, never read as no', async () => { expect((await fill({ Agree: 'maybe' })).bad).toContain('Agree'); expect((await fill({ Agree: 'no' })).bad).toBe(''); expect((await fill({ Agree: 'Y' })).bad).toBe(''); });
   it('paper to data writes its workbook and waits for no window', async () => {
     const r = await go((await import('../src/tools/convert/paper-to-data')).run, await pdf(say('scan')), { pages: '1' });
     expect(r.out.map(o => o.name)).toEqual(['a data.xlsx']); expect(new TextDecoder('latin1').decode(r.out[0].bytes.subarray(0, 2))).toBe('PK');

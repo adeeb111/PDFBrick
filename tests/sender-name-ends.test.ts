@@ -10,4 +10,10 @@ it.each([
   ['Studio 54\nInvoice 12', 'Studio 54'],
   ['3M Example Invoice 12', undefined],
   ['Acme Supplies\n12 Harbour Road', 'Acme Supplies'],
+  /* (a number that is the name's own) */
+  ['From: Phase 2 Electrical Ltd.\nTotal $5', 'Phase 2 Electrical Ltd.'],
+  ['Pier 1 Imports\nReceipt', 'Pier 1 Imports'],
+  ['Route 66 Diner 12 King Street Example Town', 'Route 66 Diner'],
+  ['Level 3 Example LLC 9 Hill Road', 'Level 3 Example LLC'],
+  ['Boulangerie Exemple 12, rue Principale', 'Boulangerie Exemple'],
 ] as [string, string | undefined][])('%s', (text, who) => { expect(factsOf(text).party).toBe(who); });
