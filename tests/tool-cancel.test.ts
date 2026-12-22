@@ -54,6 +54,27 @@ describe('Cancel for every tool', () => {
     });
     expect(seen()).toBe(0);
   });
+  it('pages removed or turned round: Cancel stops it, and they do not go later', async () => {
+    const { applyPages } = await import('../src/tools/organize/_shared');
+    const r = cancellable(ctx(), 'Remove pages'), before = controller.current(docId).id; let ran = false;
+    const end = r.run(() => applyPages(r.ctx, docId, { kind: 'x', label: 'x', pageMap: n => [...Array(n).keys()], run: async b => { await wait(2500); const d = await PDFDocument.load(b); d.addPage(); ran = true; return d.save(); } }));
+    await press();
+    expect(await end).toBe(true); await expect.poll(() => ran, { timeout: 5000 }).toBe(true); await wait(500);
+    expect(controller.current(docId).id).toBe(before);
+  }, 10_000);
+  it('cancelled while its pages are compared: nothing is said of pages kept', async () => {
+    const { checkPairs, onUnchecked } = await import('../src/core/verify'), told: number[] = [];
+    onUnchecked(n => told.push(n));
+    const drawer = { withDoc: () => new Promise<never>(() => {}), pixels: async () => ({}) }, b = controller.current(docId).bytes;
+    controller.useChangeCheck((x, y, n, pairs, stop) => checkPairs(drawer as never, x, y, n, pairs, undefined, stop));
+    try {
+      const r = cancellable(ctx(), 'Properties');
+      const end = r.run(() => r.ctx.controller.apply(docId, { kind: 'metadata', label: 'x', run: async x => { const d = await PDFDocument.load(x); d.setTitle('new'); return d.save(); } }));
+      await press();
+      expect(await end).toBe(true); await wait(50);
+      expect(told).toEqual([]); expect(controller.current(docId).bytes).toBe(b);
+    } finally { controller.useChangeCheck(async () => null); }
+  });
   it('an error of the tool is still its error', async () => {
     await expect(cancellable(ctx(), 'Bad').run(async () => { throw new Error('no good'); })).rejects.toThrow('no good');
   });

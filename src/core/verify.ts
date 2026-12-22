@@ -80,7 +80,8 @@ export async function checkPairs(renderer: Drawer, before: Uint8Array, after: Ui
   /* told to stop (its caller waits no longer): the pages not yet compared are said once, and no more are drawn */
   let todo = pick.length + rest.length;
   const left = (n: number) => { todo = n; return !!stop?.aborted; };
-  if (stop?.aborted) unchecked(todo); else stop?.addEventListener('abort', () => { if (todo) unchecked(todo); }, { once: true });
+  const tell = () => { if (todo && stop?.reason !== 'cancelled') unchecked(todo); };
+  if (stop?.aborted) tell(); else stop?.addEventListener('abort', tell, { once: true });
   let now: Px[] = [], was: Px[] = [];
   const said: (string | null)[] = [], says: (string | null)[] = [];
   const old = () => renderer.withDoc(before, async (e, doc) => { const out: Px[] = []; for (const [i] of pick) { out.push(await renderer.pixels(e, doc as never, i, 0.3)); said.push(await wordsOf(e, doc, i)); } return out; });

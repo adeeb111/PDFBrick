@@ -81,11 +81,11 @@ function notFlattened(was: Map<number, DPage>, now: Map<number, DPage>): Map<num
 
 /** Removes or reorders pages and keeps their drawings with them (`map(pageCount)[old] = new` or -1), instead of
  *  flattening them first; Undo and Redo bring back the drawings that went with each revision. */
-export async function movePages(docId: string, op: Operation, map: (count: number) => number[]): Promise<void> {
+export async function movePages(docId: string, op: Operation, map: (count: number) => number[], apply = (d: string, o: Operation): Promise<unknown> => controller.apply(d, o)): Promise<void> {
   watchUndo();
   const snap = () => ({ docId, pages: new Map([...drawings.allPages(docId)].map(([i, p]) => [i, structuredClone(p)])), history: drawings.history(docId), dirty: drawings.isDirty(docId) });
   const before = controller.current(docId), was = snap();
-  await controller.apply(docId, op);
+  await apply(docId, op);
   const after = controller.current(docId);
   if (after.id === before.id) return;
   drawings.remap(docId, map(before.pageCount));

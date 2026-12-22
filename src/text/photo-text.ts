@@ -86,16 +86,17 @@ function plain(a: Grey, b: Blob, dark: boolean): boolean {
   return near >= n * 0.45 && Math.abs(p - b.v) >= 32;
 }
 
-/** A longer row over a shade that changes slowly from one end to the other (a sky, a slide's background): even in most of
- *  its stretches of five letters. */
-function stretches(a: Grey, r: { b: Blob; members: Blob[] }, dark: boolean): boolean {
-  const m = r.members; if (m.length < 10) return false;
-  let even = 0, all = 0;
-  for (let i = 0; i + 5 <= m.length; i += 5, all++) {
-    const s = m.slice(i, i + 5), x = Math.min(...s.map(q => q.x)), y = Math.min(...s.map(q => q.y));
-    if (plain(a, { ...r.b, x, y, w: Math.max(...s.map(q => q.x + q.w)) - x, h: Math.max(...s.map(q => q.y + q.h)) - y, v: s.reduce((n, q) => n + q.v, 0) / 5 }, dark)) even++;
-  }
-  return even >= all * 0.7;
+/** The same along a row, a few letters at a time: a page photographed with the light from one side, a sky or a
+ *  slide's background is paler at one end of a line than at the other, and even at every word. */
+function plainRow(a: Grey, members: Blob[], dark: boolean): boolean {
+  const n = Math.max(1, Math.round(members.length / 8)); let even = 0;
+  for (let i = 0; i < n; i++) if (plain(a, boxOf(members.slice(Math.round(i * members.length / n), Math.round((i + 1) * members.length / n))), dark)) even++;
+  return even >= n * 0.75;
+}
+/** Several shapes as one. */
+function boxOf(m: Blob[]): Blob {
+  const x = Math.min(...m.map(q => q.x)), y = Math.min(...m.map(q => q.y));
+  return { x, y, w: Math.max(...m.map(q => q.x + q.w)) - x, h: Math.max(...m.map(q => q.y + q.h)) - y, n: m.reduce((s, q) => s + q.n, 0), v: m.reduce((s, q) => s + q.v, 0) / m.length };
 }
 
 /** Rows of three or more letter-like shapes of one height, on one line and of one shade, near each other. */
@@ -115,8 +116,8 @@ function rows(list: Blob[], up: boolean): { b: Blob; members: Blob[] }[] {
     }
     if (row.length < 3) continue;
     row.forEach(j => { used[j] = 1; });
-    const m = row.map(j => l[j].b), x0 = Math.min(...m.map(q => q.x)), y0 = Math.min(...m.map(q => q.y)), x1 = Math.max(...m.map(q => q.x + q.w)), y1 = Math.max(...m.map(q => q.y + q.h));
-    out.push({ b: { x: x0, y: y0, w: x1 - x0, h: y1 - y0, n: m.reduce((a, q) => a + q.n, 0), v: m.reduce((a, q) => a + q.v, 0) / m.length }, members: m });
+    const members = row.map(j => l[j].b);
+    out.push({ b: boxOf(members), members });
   }
   return out;
 }
@@ -124,7 +125,7 @@ function rows(list: Blob[], up: boolean): { b: Blob; members: Blob[] }[] {
 /** Rows that look like print: on an even shade; or a caption written straight on the photo, a longer row with every letter
  *  of one shade. A photo with many of those is a texture (grass, noise), and none of them counts. */
 function likely(a: Grey, list: { b: Blob; members: Blob[] }[], dark: boolean) {
-  const even = list.filter(r => plain(a, r.b, dark) || stretches(a, r, dark)), shades = (m: Blob[]) => Math.max(...m.map(q => q.v)) - Math.min(...m.map(q => q.v));
+  const even = list.filter(r => plain(a, r.b, dark) || plainRow(a, r.members, dark)), shades = (m: Blob[]) => Math.max(...m.map(q => q.v)) - Math.min(...m.map(q => q.v));
   const bare = list.filter(r => r.members.length >= 7 && shades(r.members) <= 22 && (dark ? r.b.v <= 60 : r.b.v >= 200) && !even.includes(r));
   return bare.length <= 6 ? [...even, ...bare] : even;
 }
