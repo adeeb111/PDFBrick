@@ -40,6 +40,9 @@ const size = (n: number) => (n >= 1048576 ? `${(n / 1048576).toFixed(1)} MB` : `
 export async function checkPdf(bytes: Uint8Array, want: Map<string, string[]>, renderer: Renderer): Promise<CheckResult[]> {
   const out: CheckResult[] = [];
   const add = (check: string, ok: boolean, detail: string) => out.push({ check, ok, detail });
+  /* What stands in a locked file (its fonts, scripts, properties, fields) is encrypted, and much of it cannot even be
+     found: nothing found there is not "none", so such a check fails and says why. */
+  const sealed = (check: string) => { if (doc.isEncrypted) add(check, false, 'could not be looked at: the file is locked with a password'); return doc.isEncrypted; };
   const doc = await PDFDocument.load(bytes, { updateMetadata: false, ignoreEncryption: true });
   const pages = doc.getPageCount();
   /* "1 page", never "1 pages" */
@@ -78,7 +81,7 @@ export async function checkPdf(bytes: Uint8Array, want: Map<string, string[]>, r
       add(`contains "${w}"`, at >= 0 || over >= 0, at >= 0 ? `on page ${at + 1}` : over >= 0 ? `over pages ${over + 1} and ${over + 2}` : unread ? `the text could not be read (${unread})` : 'not found in the text (a scan needs Make searchable first)');
     }
   }
-  if (want.has('fonts-embedded')) {
+  if (want.has('fonts-embedded') && !sealed('all fonts embedded')) {
     // only fonts the pages use: what is reached from them (their resources, inherited ones too, forms drawn on them,
     // their annotations' looks), so a font left over from an earlier save, used by nothing, does not fail the check
     const missing = new Set<string>(), seen = new Set<unknown>(), todo: unknown[] = doc.getPages().map(p => p.node);
@@ -106,7 +109,7 @@ export async function checkPdf(bytes: Uint8Array, want: Map<string, string[]>, r
     }
     add('all fonts embedded', !missing.size, missing.size ? `not in the file: ${[...missing].slice(0, 5).join(', ')}${missing.size > 5 ? ` and ${missing.size - 5} more` : ''}` : 'every font that needs its file has it');
   }
-  if (want.has('no-javascript')) {
+  if (want.has('no-javascript') && !sealed('no JavaScript')) {
     // scripts are often written inside another object (the catalog's OpenAction, a link's action), so every object
     // is looked into, its dictionaries and arrays too (references are not followed: each object is visited once)
     let js = 0;
@@ -127,14 +130,14 @@ export async function checkPdf(bytes: Uint8Array, want: Map<string, string[]>, r
     }
     add('no JavaScript', !js, js ? `${js} script${js === 1 ? '' : 's'} in the file` : 'none');
   }
-  if (want.has('no-metadata')) {
+  if (want.has('no-metadata') && !sealed('no personal details in the properties')) {
     // everything Secure Export's "Document properties" removes: the title and the programs can name a person or a
     // project as well as the author can, and XMP metadata repeats them
     const found = [['Title', doc.getTitle()], ['Author', doc.getAuthor()], ['Subject', doc.getSubject()], ['Keywords', doc.getKeywords()], ['Creator', doc.getCreator()], ['Producer', doc.getProducer()]].filter(([, v]) => v && String(v).trim()).map(([k]) => k);
     if (doc.catalog.get(PDFName.of('Metadata'))) found.push('XMP metadata');
     add('no personal details in the properties', !found.length, found.length ? `${found.join(', ')} filled in (Secure Export removes them)` : 'title, author, subject, keywords, programs and XMP are empty');
   }
-  if (want.has('fields-filled')) {
+  if (want.has('fields-filled') && !sealed('every field filled')) {
     // a checkbox counts as empty only when it must be ticked (required): unticked is an answer otherwise. A form that
     // cannot be read fails the check: it was not shown to be filled
     const empty: string[] = []; let broken = '';
