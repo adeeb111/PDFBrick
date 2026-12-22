@@ -1798,6 +1798,17 @@ const AGG: Record<string, (sum: number, prod: number, count: number, lo: number,
   MAX: (_s, _p, count, _l, hi) => (count ? hi : 0),
 };
 
+/** The natural logarithms of the values of a block, kept in its shape (all must be above 0). */
+const logs = (v: Val): Val | Err => { const e = firstErr(nums([v])); if (e) return e; const m = isArr(v) ? v : [[v]]; return m.some(r => r.some(x => typeof x === 'number' && x <= 0)) ? ERR.num : m.map(r => r.map(x => (typeof x === 'number' ? Math.log(x) : x))) as unknown as Val; };
+/** The cells the functions ending in A work on: text is 0, TRUE is 1, empty cells are left out. */
+const counted = (args: Val[]): Val[] => [[args.flatMap(v => (isArr(v) ? v.flat() : [v]) as Val[]).filter(v => v !== null).map(v => (v instanceof Err ? v : typeof v === 'number' ? v : v === true ? 1 : 0))] as unknown as Val];
+const capitals = (name: string, args: Val[]): Val => { const v = viaF(name, ...args); return typeof v === 'string' ? v.toUpperCase() : v; };
+/** A Treasury bill's figure from its rate or price and the days it runs (at most a year). */
+const bill = (a: Val, b: Val, x: Val, f: (x: number, days: number) => number): Val => { const s = serialArg(a), e = serialArg(b), r = num(x); if (s instanceof Err) return s; if (e instanceof Err) return e; if (r instanceof Err) return r; return r <= 0 || e <= s || e - s > 366 ? ERR.num : f(r, e - s); };
+/** The degrees CONVERT knows, to and from Celsius. */
+const C = { to: (x: number) => x, from: (c: number) => c }, FAHR = { to: (x: number) => (x - 32) / 1.8, from: (c: number) => c * 1.8 + 32 }, KELV = { to: (x: number) => x - 273.15, from: (c: number) => c + 273.15 };
+const DEGREES: Record<string, typeof C | undefined> = { C, cel: C, F: FAHR, fah: FAHR, K: KELV, kel: KELV };
+
 /** Functions done here rather than by formula.js, where formula.js differs from Excel. */
 const OWN: Record<string, (a: Val[]) => Val> = {
   /** ADDRESS(row, column, [1 $A$1, 2 A$1, 3 $A1, 4 A1], [A1 style], [sheet]) */
@@ -1970,6 +1981,32 @@ Object.assign(OWN, {
   FREQUENCY: ([data, bins]: Val[]) => { const xs = nums([data]), bs = nums([bins]); const e = firstErr(xs) ?? firstErr(bs); if (e) return e; const b = [...(bs as number[])].sort((p, q) => p - q), out = new Array(b.length + 1).fill(0); for (const x of xs as number[]) { const i = b.findIndex(v => x <= v); out[i < 0 ? b.length : i]++; } return out.map(v => [v]); },
   LINEST: ([ys, xs0]: Val[]) => { const Y = nums([ys]) as number[], X = xs0 === undefined || xs0 === null ? Y.map((_, i) => i + 1) : nums([xs0]) as number[]; if (firstErr(Y as never) || firstErr(X as never)) return ERR.val; if (X.length !== Y.length || X.length < 2) return ERR.ref; const mx = X.reduce((s, v) => s + v, 0) / X.length, my = Y.reduce((s, v) => s + v, 0) / Y.length; let sxy = 0, sxx = 0; for (let i = 0; i < X.length; i++) { sxy += (X[i] - mx) * (Y[i] - my); sxx += (X[i] - mx) ** 2; } if (sxx === 0) return ERR.div; const m = sxy / sxx; return [[m, my - m * mx]]; },
   TREND: ([ys, xs0, nx]: Val[]) => { const L = OWN.LINEST([ys, xs0 ?? null]); if (L instanceof Err || !isArr(L)) return L; const [m, b] = (L as number[][])[0]; const X = nx === undefined || nx === null ? (xs0 === undefined || xs0 === null ? (nums([ys]) as number[]).map((_, i) => i + 1) : nums([xs0]) as number[]) : nums([nx]) as number[]; return X.map(x => [m * x + b]); },
+  /* the curve y = b*m^x is a line through the logarithms */
+  LOGEST: ([ys, xs]: Val[]) => { const Y = logs(ys); if (Y instanceof Err) return Y; const L = OWN.LINEST([Y, xs ?? null]); return isArr(L) ? L.map(r => r.map(v => Math.exp(v as number))) as unknown as Val : L; },
+  GROWTH: ([ys, xs, nx]: Val[]) => { const Y = logs(ys); if (Y instanceof Err) return Y; const T = OWN.TREND([Y, xs ?? null, nx ?? null]); return isArr(T) ? T.map(r => r.map(v => Math.exp(v as number))) as unknown as Val : T; },
+  /* these count text as 0 and TRUE as 1, and leave empty cells out */
+  VARA: (args: Val[]) => spread(counted(args), 1, false), VARPA: (args: Val[]) => spread(counted(args), 0, false),
+  STDEVA: (args: Val[]) => spread(counted(args), 1, true), STDEVPA: (args: Val[]) => spread(counted(args), 0, true),
+  /* the letters of a number in base 16 and the like are capitals */
+  DEC2HEX: (a: Val[]) => capitals('DEC2HEX', a), BIN2HEX: (a: Val[]) => capitals('BIN2HEX', a), OCT2HEX: (a: Val[]) => capitals('OCT2HEX', a), BASE: (a: Val[]) => capitals('BASE', a),
+  /* interest from the issue, or (the last argument FALSE) from the first interest date once that is past */
+  ACCRINT: ([issue, first, settle, rate, par, freq, basis, whole]: Val[]) => {
+    const s = serialArg(issue), f = serialArg(first), e = serialArg(settle), r = num(rate), p = par === undefined || par === null ? 1000 : num(par), n = num(freq), all = whole === undefined || whole === null ? true : truth(whole);
+    if (s instanceof Err) return s; if (f instanceof Err) return f; if (e instanceof Err) return e; if (r instanceof Err) return r; if (p instanceof Err) return p; if (n instanceof Err) return n; if (all instanceof Err) return all;
+    if (r <= 0 || p <= 0 || ![1, 2, 4].includes(Math.trunc(n)) || s >= e) return ERR.num;
+    const years = OWN.YEARFRAC([!all && e > f ? f : s, e, basis ?? null]);
+    return typeof years === 'number' ? p * r * years : years;
+  },
+  /* Treasury bills count the days there are, not months of 30 */
+  TBILLPRICE: ([a, b, d]: Val[]) => bill(a, b, d, (r, days) => 100 * (1 - r * days / 360)),
+  TBILLYIELD: ([a, b, p]: Val[]) => bill(a, b, p, (r, days) => (100 - r) / r * (360 / days)),
+  TBILLEQ: ([a, b, d]: Val[]) => bill(a, b, d, (r, days) => 365 * r / (360 - r * days)),
+  /* degrees have a zero of their own, so they are not one factor like the other units */
+  CONVERT: ([v, from, to]: Val[]) => {
+    const x = num(v), a = DEGREES[str(from)], b = DEGREES[str(to)];
+    if (!a || !b) return viaF('CONVERT', v, from, to);
+    return x instanceof Err ? x : b.from(a.to(x));
+  },
   LEN: ([v]: Val[]) => (v instanceof Err ? v : textArg(v).length),
   /* the first character's code point, an emoji's whole (128512, not half of it), and back */
   UNICODE: ([v]: Val[]) => { if (v instanceof Err) return v; const c = textArg(v).codePointAt(0); return c === undefined ? ERR.val : c; },
@@ -2455,9 +2492,9 @@ function formatDate(v: number, sec: string, lang: string): string {
     if (/^d+$/.test(lk)) return lk.length === 1 ? String(D) : lk.length === 2 ? pad2(D) : lk.length === 3 ? names.day[W] : names.days[W];
     if (/^h+$/.test(lk)) { const h = ampm ? (H % 12 || 12) : H; return lk.length >= 2 ? pad2(h) : String(h); }
     if (/^s+$/.test(lk)) return lk.length >= 2 ? pad2(S) : String(S);
-    if (/^\[h+\]$/.test(lk)) return String(day * 24 + H);
-    if (/^\[m+\]$/.test(lk)) return String((day * 24 + H) * 60 + MI);
-    if (/^\[s+\]$/.test(lk)) return String(Math.round(v * 86400));
+    if (/^\[h+\]$/.test(lk)) return String(day * 24 + H).padStart(lk.length - 2, '0');
+    if (/^\[m+\]$/.test(lk)) return String((day * 24 + H) * 60 + MI).padStart(lk.length - 2, '0');
+    if (/^\[s+\]$/.test(lk)) return String(Math.round(v * 86400)).padStart(lk.length - 2, '0');
     if (lk === 'am/pm') return H < 12 ? 'AM' : 'PM';
     if (lk === 'a/p') return H < 12 ? 'A' : 'P';
     if (/^\.0+$/.test(lk)) return `.${(dec ? part : '').padEnd(lk.length - 1, '0').slice(0, lk.length - 1)}`;
