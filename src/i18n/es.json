@@ -10736,5 +10736,10 @@
     "one": "{n} coincidencia no se pudo marcar en la página: márcala a mano en la ventana Censurar.",
     "many": "{n} coincidencias no se pudieron marcar en las páginas: márcalas a mano en la ventana Censurar.",
     "other": "{n} coincidencias no se pudieron marcar en las páginas: márcalas a mano en la ventana Censurar."
+  },
+  "{name}: {n} hidden row or column of {sheet} is left out|{name}: {n} hidden rows and columns of {sheet} are left out": {
+    "one": "{name}: se omite {n} fila o columna oculta de {sheet}",
+    "many": "{name}: se omiten {n} filas y columnas ocultas de {sheet}",
+    "other": "{name}: se omiten {n} filas y columnas ocultas de {sheet}"
   }
 }

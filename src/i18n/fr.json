@@ -10736,5 +10736,10 @@
     "one": "{n} résultat n'a pas pu être marqué sur la page : marquez-le à la main dans la fenêtre Caviarder.",
     "many": "{n} résultats n'ont pas pu être marqués sur les pages : marquez-les à la main dans la fenêtre Caviarder.",
     "other": "{n} résultats n'ont pas pu être marqués sur les pages : marquez-les à la main dans la fenêtre Caviarder."
+  },
+  "{name}: {n} hidden row or column of {sheet} is left out|{name}: {n} hidden rows and columns of {sheet} are left out": {
+    "one": "{name} : {n} ligne ou colonne masquée de {sheet} est omise",
+    "many": "{name} : {n} lignes et colonnes masquées de {sheet} sont omises",
+    "other": "{name} : {n} lignes et colonnes masquées de {sheet} sont omises"
   }
 }

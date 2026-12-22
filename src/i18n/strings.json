@@ -7580,6 +7580,7 @@
   "{name}: {km} km, climb {up} m, descent {down} m",
   "{name}: {n} damaged triangle was left out.|{name}: {n} damaged triangles were left out.",
   "{name}: {n} formula uses a hidden sheet, another workbook or the web, so its value is written|{name}: {n} formulas use a hidden sheet, another workbook or the web, so their values are written",
+  "{name}: {n} hidden row or column of {sheet} is left out|{name}: {n} hidden rows and columns of {sheet} are left out",
   "{name}: {n} hidden sheet is left out|{name}: {n} hidden sheets are left out",
   "{name}: {n} long value is compared by the first 300 characters only|{name}: {n} long values are compared by the first 300 characters only",
   "{name}: {n} message is damaged or cut short and was left out.|{name}: {n} messages are damaged or cut short and were left out.",

@@ -63,10 +63,14 @@ export async function sheetRows(name: string, bytes: Uint8Array, losses: string[
   return book.filter(s => !s.hidden).map(s => {
     const u = filled(calc, s);
     cut(s.name, u.rows, u.cols);
+    /* hidden rows and columns are left out too, as in Excel's own PDF: what somebody hid is not sent on */
+    const hidR = new Set((s.hiddenRows ?? []).filter(r => r < u.rows)), hidC = new Set((s.hiddenCols ?? []).filter(c => c < u.cols)), hid = hidR.size + hidC.size;
+    if (hid) losses.push(tn(hid, '{name}: {n} hidden row or column of {sheet} is left out', '{name}: {n} hidden rows and columns of {sheet} are left out', { name, sheet: s.name }));
     const rows: string[][] = [];
     for (let r = 0; r < Math.min(u.rows, SHOWN.rows); r++) {
+      if (hidR.has(r)) continue;
       const row: string[] = [];
-      for (let c = 0; c < Math.min(u.cols, SHOWN.cols); c++) row.push(shownText(calc, s, r, c));
+      for (let c = 0; c < Math.min(u.cols, SHOWN.cols); c++) if (!hidC.has(c)) row.push(shownText(calc, s, r, c));
       rows.push(row);
     }
     return { name: s.name, rows };

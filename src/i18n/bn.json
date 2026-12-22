@@ -10103,5 +10103,9 @@
   "{n} match could not be marked on the page: mark it by hand in the Redact window.|{n} matches could not be marked on the pages: mark them by hand in the Redact window.": {
     "one": "{n}টি মিল পৃষ্ঠায় চিহ্নিত করা যায়নি: রিড্যাক্ট উইন্ডোতে হাতে চিহ্নিত করুন।",
     "other": "{n}টি মিল পৃষ্ঠাগুলোতে চিহ্নিত করা যায়নি: রিড্যাক্ট উইন্ডোতে হাতে চিহ্নিত করুন।"
+  },
+  "{name}: {n} hidden row or column of {sheet} is left out|{name}: {n} hidden rows and columns of {sheet} are left out": {
+    "one": "{name}: {sheet}-এর {n}টি লুকানো সারি বা কলাম বাদ গেছে",
+    "other": "{name}: {sheet}-এর {n}টি লুকানো সারি ও কলাম বাদ গেছে"
   }
 }

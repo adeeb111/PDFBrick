@@ -39,6 +39,15 @@ describe('Combine into: any files in, one file out', () => {
     expect(html).toMatch(/Content-Security-Policy/);
     expect(r.outputs[0].sources.map(s => s.file)).toContain('letter.docx');
   });
+  it('hidden rows and columns of a workbook stay out of the page, and that is said', async () => {
+    const { newSheet, writeXlsx } = await import('../src/office/sheet-io'), s = newSheet('Prices');
+    [['Item', 'Cost', 'Price'], ['Bolt', '=2*3.5', '9'], ['Old item', '1', '2'], ['Nut', '4', '5']].forEach((r, i) => r.forEach((v, c) => s.cells.set(`${i},${c}`, v)));
+    s.hiddenCols = [1]; s.hiddenRows = [2];
+    const r = await runFlow(flow([{ brick: 'combine', params: { into: 'web', name: 'Offer' } }]), [file('prices.xlsx', writeXlsx([s], 'x'))], ctx());
+    const html = new TextDecoder().decode(await r.outputs[0].read());
+    expect(html).toMatch(/Bolt[\s\S]*9[\s\S]*Nut/); expect(html).not.toMatch(/Cost|Old item/);
+    expect(r.outputs[0].losses).toContain('prices.xlsx: 2 hidden rows and columns of Prices are left out');
+  });
   it('a web page read in has its scripts and handlers taken out', async () => {
     const page = new TextEncoder().encode('<html><body><p onclick="steal()">Hi</p><script>steal()</script><img src=x onerror="steal()"></body></html>');
     const r = await runFlow(flow([{ brick: 'combine', params: { into: 'web' } }]), [file('in.html', page)], ctx());

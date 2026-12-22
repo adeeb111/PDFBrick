@@ -9450,5 +9450,8 @@
   },
   "{n} match could not be marked on the page: mark it by hand in the Redact window.|{n} matches could not be marked on the pages: mark them by hand in the Redact window.": {
     "other": "有 {n} 处匹配无法在页面上标记：请在“涂黑”窗口中手动标记。"
+  },
+  "{name}: {n} hidden row or column of {sheet} is left out|{name}: {n} hidden rows and columns of {sheet} are left out": {
+    "other": "{name}：{sheet} 中 {n} 个隐藏的行和列被略去"
   }
 }
