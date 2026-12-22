@@ -232,7 +232,9 @@ function context(docId: string | null, o: Options, r: Result, onForm?: (f: Field
     async openAsNew(name, bytes) { r.outputs.push({ name, bytes }); },
     toast(msg, kind) { if (kind === 'bad') { r.failed = true; o.warn(msg); } else o.say(msg); },
     async report(title, columns, rows, note) {
-      o.say(`${title}\n${[columns, ...rows].map(c => c.join('\t')).join('\n')}${note ? `\n${note}` : ''}`);
+      /* (a cell is one line: text from a file cannot add lines of its own that look like PDFBrick's) */
+      const cell = (c: unknown) => String(c).replace(/[\u0000-\u001f\u007f-\u009f\u2028\u2029]+/g, ' ');
+      o.say(`${title}\n${[columns, ...rows].map(c => c.map(cell).join('\t')).join('\n')}${note ? `\n${note}` : ''}`);
     },
     // a view in the app cannot be shown here: the run stops, so the tool does nothing more after it
     goto() { throw new Error('this tool is a view in the app; open it with: tool NAME'); },

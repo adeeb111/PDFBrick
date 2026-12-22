@@ -1,21 +1,17 @@
 # Handover: what is true now
 
-Last rewritten 21 December 2026. The only handover and the only list of what is next. Rewrite it at the end of your session.
-
+Last rewritten 21 December 2026. The only handover. Rewrite it at the end of your session.
 ## In one minute
 
 - Branch `dev-1.2.1`. Live release: **1.2.0** (16 December 2026), on `main`.
-- All 86 findings on 1.2.0 are fixed, and the Windows PC check of 19 December is done: the installed app, real Word, Excel and PowerPoint, and
-  printing to PDF. What it found is fixed.
+- All 86 findings on 1.2.0 are fixed; the Windows PC check of 19 December is done.
 - **Version 1.2.1 is ready but for the PC check below** (21 December): version numbers, `RELEASE-NOTES-1.2.1.md`, CHANGELOG, website facts and
-  tool pages (83 tools) are done. Full suite 6,362 passed, 0 failed; Rust 145; bench, memory, npm and cargo audit clean (on Linux).
-- Every Windows build from 20 December to `8407ad66` had failed on 8 tests. All fixed.
-- **Kept copies** could never have shown on Windows: Save knew a file as `\\?\C:\…`, History asked for `C:\…`. Now one key for both
-  (`kept.rs` `key`); held against `pdfbrick` runs beside the app; follow a rename; Remove in History, Clear in Settings; a save with
-  words blacked out leaves none (`redact-hold.ts`). The privacy page and Settings list them.
-- **Chart to table** gave wrong numbers on a cropped page (12, 18, 25 read as -10, -4, 3), joined series coloured with `cs`/`scn`, and
-  gave 60 rows for a smoothed line. Fixed, and right on LibreOffice's bar and line exports and matplotlib's. Not tried on real Excel's.
-- Security: node-forge 1.4.5, parse5 8.1.1 (new high advisory), Tauri 2.13, `ttf-parser` replaced by `skrifa`.
+  tool pages (83 tools) are done.
+- **Team review (21 December: 2 security, agent AI, optimizer, architect).** Their security findings are fixed but for the two below;
+  the attacks were run against the real `pdfbrick mcp` on Linux and fail. Tests: `tests/agent-door.test.ts`, `mcp.rs`, `cli.rs`.
+- **Website for AI agents:** `site/agents/` from `content/agents/` and `geo/agent-tools.json`. After changing a tool: `npm run agent-tools`.
+- **Kept copies** and **Chart to table** were wrong and are fixed (what and why: the commits of 21 December). Chart to table is right on
+  LibreOffice's and matplotlib's charts; not tried on Excel's.
 - New in 1.2.1, none of it seen on Windows yet: Your files (multi-select, Shelf, Space preview, status icons, Rename with Undo),
   History and versions (`history.ts`, `lineage.ts`), sender corrections (`sort.ts` `fixSender`), BrickNote's sources and Ask this notebook
   (`src/notes/ask.ts`, `askpanel.ts`), Made from (`core/madefrom.ts`), the conversion check (`inspect/receipt.ts`; Convert only, and it
@@ -29,7 +25,6 @@ Last rewritten 21 December 2026. The only handover and the only list of what is 
 
 ## PC check for 1.2.1 (installer: the Windows build of this branch, artifact `pdfbrick-windows`)
 
-Fix nothing bigger than a line there; write what fails here.
 1. Install over 1.2.0. The app opens, settings are kept, the font list fills, the tray icon works, a page prints to PDF.
 2. **Kept copies:** open a PDF from a folder in Your files, change it, Ctrl+S twice. Your files ▸ ⋯ ▸ History shows 2 kept copies.
    Open one. Put one back: the file is the old one and there are 3. Rename the file in Your files: they are still there. Remove them.
@@ -38,35 +33,49 @@ Fix nothing bigger than a line there; write what fails here.
 5. Your files: pick 3 files, Shelf, Space preview, Rename with Undo, status icons on a locked and a signed PDF.
 6. BrickNote: link a file, Ask this notebook, click the citation: the file opens at its page.
 7. Convert a Word file with Word installed: the receipt shows. Run a workflow on 5 files, one of them broken: the bars and reasons.
-8. Chart to table on a bar chart saved as PDF by Excel and by PowerPoint: compare with the sheet.
+8. **AI apps:** Settings ▸ Intelligence ▸ AI apps (MCP). Connect one with the snippets of `content/agents/page.md` (fix the page if one is
+   wrong). Read a PDF, OCR a scan, turn the switch off during a long OCR: it stops. The `--json` commands print in PowerShell.
+9. `pdfbrick mcp`: `read_text` of `\\some-pc\x\a.pdf` is refused at once. Extract attachments of a downloaded PDF: the results keep
+   Windows' "from the internet" mark. A web page and a Word file to PDF, with Word and with LibreOffice.
+10. Chart to table on a bar chart saved as PDF by Excel and by PowerPoint: compare with the sheet.
 
 ## Next
 
 | # | What | State |
 | --- | --- | --- |
 | 1 | The PC check above | **next**; on his PC |
-| 2 | Merge to `main`, sign, publish. He signs himself | his step |
-| 3 | One page on a real printer, measured with a ruler. The PC has no printer | open, small |
+| 2 | **His decision:** the visitor counter's script (Cloudflare) runs on the same address as the web editor, so if it were ever hacked it could read notebooks kept in the browser. Move the editor to its own address, or drop the counter | ask him |
+| 3 | `pages.yml`: build and publish in two jobs, so no npm package runs beside the write token | after 1.2.1 |
+| 4 | Merge to `main`, sign, publish. He signs himself | his step |
+| 5 | One page on a real printer, measured with a ruler. The PC has no printer | open, small |
+
+## 1.3, proposed by the team (he has not said yes)
+
+An agent finishes 1 of 5 real jobs cleanly today. In order, the first four matter most:
+1. Answers as data over MCP (`structuredContent`: ok, files, warnings; a failed check is not an error), one result type for every check
+   (`core/checked.ts`, from `inspect/receipt.ts`). A page comparison that could not be done is only a toast now: a run must say it. S-M
+2. `read_text`: pages, find, page numbers, "continue at page N"; `search_files` in a folder. M
+3. `redact` and `fill_forms` as tools (both are windows only), `tool_settings` with a file (form fields). `paper-to-data` waits 15 minutes
+   for a window nobody sees. M
+4. `list_tools` and `tool_settings` from `geo/agent-tools.json` built into the program: at once, not 1.5 s each. S-M
+5. One settings definition for a tool and its brick (19 pairs, two disagree: rotate). M
+6. Opening a PDF parses it 4 times (1.3 s of 2.0 s on 500 pages); 8 readers of amounts that disagree on "1.234 €". M, risky
+7. A yes from the person in PDFBrick's own window for a workflow an agent runs; Your files for agents only if he agrees to a text copy. L
+Not: a warm shared engine first, or "verified" on what was not checked.
 
 ## Decided, don't ask again
 
 - Ask has one engine, MindBot. The old one is gone.
 - "Update all" in Brick Graph also changes live values inside text.
-- A website's only page can't be taken offline.
 - The website never names or compares other products. No analytics in the app or the editor.
 - The installer stays signed by Adeeb on his PC, never in GitHub.
 
 ## Known and left, only when he asks
 
-- Deleting a website's only page leaves an empty page.
 - A project save that ends after a newer one replaces the file; the app says so and keeps the project unsaved.
 - Write, Sheets and Slides on a phone don't have their own layouts like Draw does.
 - The direction of a part of a Mermaid diagram is ignored (T1-20): a redesign.
-- Page elements grow by about 14 for each file opened; the cause isn't known.
 - With one file always open, the PDF engine keeps its highest memory. After closing it goes back (917 to about 400 MB with a 94 MB file).
-- `docs/store-listing-1.1.md` is the Store text of 1.1, not updated for 1.2.
-- Dependabot requests still open on GitHub are feature updates only (fflate, hyparquet, marked, actions); the security ones are in.
-- PDFium (`@embedpdf/pdfium` 2.15.1, September 2026) has no newer release; take the next one when it comes out.
 
 ## Finished, don't check again
 

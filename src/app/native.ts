@@ -75,12 +75,12 @@ const enc = (s: string) => encodeURIComponent(s);
 /** Writes back to a PDF opened from that path. The app writes beside it, reads it back, then swaps it in. `stamp`:
  *  the file as this tab last read or wrote it; when the file is no longer that, nothing is written (CHANGED). Returns
  *  the stamp of the file now written. */
-export async function saveToPath(path: string, bytes: Uint8Array, overwrite = false, stamp?: string, previous?: string): Promise<string | undefined> {
+export async function saveToPath(path: string, bytes: Uint8Array, overwrite = false, stamp?: string, previous?: string, /** words were taken out of the file: no earlier version is kept */ clearing = false): Promise<string | undefined> {
   const { invoke } = await import('@tauri-apps/api/core');
   const { within, TimeLimit } = await import('../core/time-limit');
   /* (the save is not stopped, it cannot be: the person is told it has not finished, and may save again or elsewhere.
      One that still ends well is whole, and only over the version it was made from: files.rs write_over) */
-  const now = await within(invoke<string | null>('save_to', bytes, { headers: { 'x-path': enc(path), ...(overwrite ? { 'x-force': '1' } : {}), ...(stamp ? { 'x-stamp': stamp } : {}), ...(previous ? { 'x-previous': enc(previous) } : {}) } }), SAVE_LIMIT_MS, 'Saving', 'dropped')
+  const now = await within(invoke<string | null>('save_to', bytes, { headers: { 'x-path': enc(path), ...(overwrite ? { 'x-force': '1' } : {}), ...(stamp ? { 'x-stamp': stamp } : {}), ...(previous ? { 'x-previous': enc(previous) } : {}), ...(clearing ? { 'x-clearing': '1' } : {}) } }), SAVE_LIMIT_MS, 'Saving', 'dropped')
     .catch(e => { throw e instanceof TimeLimit ? new Error(t('The save has not finished after 10 minutes: {reason} Save as to keep the work somewhere else.', { reason: notAnswering() })) : e; });
   return now ?? undefined;
 }

@@ -18,6 +18,8 @@ export async function convertWithOffice(name: string, bytes: Uint8Array): Promis
   /* the old binary formats are what most attacks on Office use, and PDFBrick can only check them for links, not clean
      them; Office itself cannot be shut in a sandbox (its Protected View refuses to export, and Windows starts it for
      PDFBrick, outside the limits PDFBrick sets on LibreOffice): the person is asked first, once a session */
+  /* (an AI app cannot answer that for them) */
+  if (sniff(bytes) === 'ole' && (window as unknown as { __PDFBRICK_CLI__?: { forAi?: boolean } }).__PDFBRICK_CLI__?.forAi) throw new Error(t('{name} is in an older Office format (.doc, .xls or .ppt), which AI apps may not have opened. Open it in PDFBrick yourself, or save it as .docx, .xlsx or .pptx first.', { name }));
   if (sniff(bytes) === 'ole' && !oldOk) {
     const { ask } = await import('../../app/form');
     if (!await ask(t('{name} is in an older Office format (.doc, .xls or .ppt), which PDFBrick cannot clean. Converting it opens it in Microsoft Office or LibreOffice on this PC, outside PDFBrick\'s protections. Convert it only if you trust where it came from.', { name }), t('Convert'), { cancelFirst: true })) {

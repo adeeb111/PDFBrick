@@ -454,5 +454,8 @@ Var PdfbrickCardWnd
     System::Call 'advapi32::CredDeleteW(w "local.PDFBrick AI", i 1, i 0)'
     System::Call 'advapi32::CredDeleteW(w "custom.PDFBrick AI", i 1, i 0)'
     RmDir "$APPDATA\${BUNDLEID}"
+    ; earlier versions of the files saved over (kept.rs): up to 2 GB of the person's own documents, which nothing
+    ; could show or clear once PDFBrick is gone
+    RMDir /r "$LOCALAPPDATA\${BUNDLEID}\kept"
   ${EndIf}
 !macroend

@@ -211,6 +211,9 @@ function dropThreadsAndTagsOn(doc: PDFDocument, gone: Set<number>) {
 /** Form fields whose every box sits on the pages being deleted go with them, so no field is left pointing at a page
  *  that is no longer there (and listed or filled while nobody can see it). */
 function dropFieldsOn(doc: PDFDocument, gone: Set<number>) {
+  /* (asked of the file first: pdf-lib's getForm makes a form, with a font, in a file that has none, and the whole file was
+     then written a second time to take them out) */
+  if (!doc.catalog.has(PDFName.of('AcroForm'))) return;
   let form; try { form = doc.getForm(); } catch { return; }
   const fields = form.getFields();
   if (!fields.length) return;

@@ -43,6 +43,8 @@ header.top nav a[aria-current] { opacity: 1; }
   html { scroll-padding-top: 116px; }
   header.top nav { order: 3; width: 100%; margin: 0; gap: 0 16px; flex-wrap: wrap; }
   header.top nav a { display: inline-flex; align-items: center; min-height: 44px; }
+  /* (for work on a PC: on a phone it is in the foot, so the bar stays one row) */
+  header.top nav a[href="/agents/"] { display: none; }
   footer.foot nav a { display: inline-flex; align-items: center; min-height: 44px; }
 }
 
@@ -64,9 +66,9 @@ p, li { color: var(--ink); }
 .dek { margin: 0 0 20px; font-size: clamp(1.12rem, 2vw, 1.3rem); line-height: 1.45; color: var(--ink-2); max-width: 40rem; }
 .meta { display: flex; flex-wrap: wrap; gap: 6px 16px; margin: 0 0 24px; padding: 0; list-style: none; font-size: .9rem; color: var(--ink-2); }
 .meta li { color: var(--ink-2); }
-code { font-family: var(--mono); font-size: .9em; padding: 1px 5px; border-radius: 6px; background: var(--chip); }
+code { overflow-wrap: anywhere; font-family: var(--mono); font-size: .9em; padding: 1px 5px; border-radius: 6px; background: var(--chip); }
 pre { overflow-x: auto; padding: 14px 16px; border-radius: 14px; background: var(--mortar); font: .86rem/1.5 var(--mono); }
-pre code { padding: 0; background: none; }
+pre code { overflow-wrap: normal; padding: 0; background: none; }
 table { width: 100%; border-collapse: collapse; margin: 1em 0; font-size: .95rem; }
 .tablewrap { overflow-x: auto; }
 th, td { padding: 10px 12px; border-bottom: 1px solid var(--line); text-align: left; vertical-align: top; }
@@ -94,6 +96,9 @@ hr { border: 0; height: 1px; background: var(--line); margin: 2.4em 0; }
 .steps b { display: block; font-weight: 650; }
 .steps b::before { counter-increment: s; content: counter(s) ". "; color: var(--ink-2); font-weight: 600; }
 .steps span { color: var(--ink-2); }
+/* a list with the same look and no order to it */
+.plainsteps { grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); }
+.plainsteps b::before { content: none; }
 .note { padding: 14px 18px; border-radius: 14px; background: var(--mortar); }
 .note p { margin: .3em 0; }
 

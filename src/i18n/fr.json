@@ -10720,5 +10720,6 @@
   "This page could not be read.": "Cette page n’a pas pu être lue.",
   "What Your files learned is cleared.": "Ce que Tes fichiers a appris est effacé.",
   "Updated 21 December 2026.": "Mis à jour le 21 décembre 2026.",
-  "The line has many points: one value is read above each name under it.": "La courbe a beaucoup de points : une valeur est lue au-dessus de chaque nom."
+  "The line has many points: one value is read above each name under it.": "La courbe a beaucoup de points : une valeur est lue au-dessus de chaque nom.",
+  "{name} is in an older Office format (.doc, .xls or .ppt), which AI apps may not have opened. Open it in PDFBrick yourself, or save it as .docx, .xlsx or .pptx first.": "{name} est dans un ancien format Office (.doc, .xls ou .ppt), que les applications d’IA ne peuvent pas faire ouvrir. Ouvrez-le vous-même dans PDFBrick, ou enregistrez-le d’abord en .docx, .xlsx ou .pptx."
 }

@@ -387,16 +387,20 @@
     "hash": "c2938f4455190d6609039f2e16504c0393b967f0a82e14cf21c2ca038b35931e",
     "lastmod": "2026-12-15"
   },
+  "agents/index.html": {
+    "hash": "1f16b53231dc8a0e3aa4fab9be4df2c84bb785ef0e25472e84a001bc37025464",
+    "lastmod": "2026-12-22"
+  },
   "product-facts.html": {
-    "hash": "53c68bc7c881364b68dd19231cdec45bac9fb4000a45dea8d7d10fc85aa1aa02",
+    "hash": "8b8d478254abcb07e676115caa334713e310f7852f32bd3296fb08456a742ac8",
     "lastmod": "2026-12-22"
   },
   "index.html": {
-    "hash": "e2bd07489a90962db86ef225e27a4502675eebfaf317b9d070bb7c915824f377",
+    "hash": "bf7cb3c8075974253344c6b9272ca5f14105126625b71f05e6ca4dc8c084f609",
     "lastmod": "2026-12-22"
   },
   "app/": {
-    "hash": "b4dce9e57cc4e170eea4170dd9804d600567df60f9bd839c12ac47c4edc351da",
+    "hash": "faa0fd79d1c27f5b4af5b5db8d75fe417f8db731fa26ebe98ce785b35591640d",
     "lastmod": "2026-12-22"
   },
   "get": {

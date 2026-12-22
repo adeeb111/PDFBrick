@@ -21,6 +21,8 @@ export interface CliJob {
   /** bricks: the full paths typed (folders or files) and the -o folder (src/bricks/cli.ts) */
   paths?: string[];
   out?: string | null;
+  /** started for an AI app (pdfbrick mcp) */
+  forAi?: boolean;
 }
 
 const invoke = async <T>(cmd: string, args?: Record<string, unknown> | Uint8Array, headers?: Record<string, string>) => {
@@ -168,6 +170,8 @@ export async function runCli(job: CliJob) {
             }
             const r = await U.runUnattended(def.id, id, { flags, extra, yes: flags.get('yes') === 'true', say: s => { const x = tidy(s); if (x) said.push(x); }, warn: s => { if (json) warned.push(s); else warn(s); } });
             changed = r.changed; done = !r.failed;
+            /* an AI app reading a file is told what a person looking at it would not see (mcp.rs hands this on apart from the text) */
+            if (job.forAi && !r.failed && given && def.id === 'pdf-to-markdown') { const { noteForAi } = await import('../agent/hidden'); const n = await noteForAi(given, r.outputs.map(x => new TextDecoder().decode(x.bytes)).join('\n')).catch(() => 'This file could not be checked for hidden text.'); if (n) said.push(`PDFBrick-note: ${n}`); }
             if (r.failed) { fail(); tell(); }
             /* unchanged, the file read in is what goes out, byte for byte (never a working copy of it: final review P3-1) */
             const { files: made, unchanged } = toWrite(r.outputs, id ? { name: controller.get(id).name, bytes: r.changed || !given ? controller.current(id).bytes : given } : null, r.changed, r.failed, !!job.outFile);

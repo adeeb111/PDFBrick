@@ -26,12 +26,30 @@ mod limits;
 mod lowbox;
 mod kept;
 
+/// The window shows PDFBrick's own page and nothing else: a page of the web in its place could pass for PDFBrick.
+fn own_page(u: &tauri::Url) -> bool {
+    match u.scheme() {
+        "http" | "https" => matches!(u.host_str(), Some("tauri.localhost")) || (cfg!(debug_assertions) && matches!(u.host_str(), Some("localhost" | "127.0.0.1"))),
+        "tauri" | "about" | "blob" | "data" => true,
+        _ => false,
+    }
+}
+#[cfg(test)]
+#[test]
+fn the_window_goes_nowhere_else() {
+    for (u, ok) in [("http://tauri.localhost/index.html", true), ("https://tauri.localhost/", true), ("tauri://localhost/", true), ("about:blank", true),
+        ("https://evil.example/", false), ("http://tauri.localhost.evil.example/", false), ("https://evil.example/tauri.localhost", false), ("file:///C:/x.html", false), ("javascript:alert(1)", false)] {
+        assert_eq!(own_page(&u.parse().unwrap()), ok, "{u}");
+    }
+}
+
 fn main() {
     // pdfbrick run TOOL …, pdfbrick tools, pdfbrick help: a run with no window (cli.rs); anything else is the app
     // args_os: a file name Windows can hold but UTF-8 cannot (a lone surrogate) must not crash the start
     let args: Vec<String> = std::env::args_os().map(|a| a.to_string_lossy().into_owned()).collect();
     // pdfbrick mcp: an MCP server for AI apps on this PC, over stdin and stdout (mcp.rs); no window
     if args.get(1).map(String::as_str) == Some("mcp") { mcp::serve(&args[2..]); }
+    let args = match cli::with_settings(args, &mut std::io::stdin()) { Ok(a) => a, Err(e) => cli::finish("", &format!("{e}\n"), 2) };
     let job = match cli::parse(&args) {
         cli::Parsed::App => None,
         cli::Parsed::Usage(text, code) => if code == 0 { cli::finish(&text, "", 0) } else { cli::finish("", &format!("{text}\n"), code) },
@@ -84,6 +102,7 @@ fn main() {
                 .center()
                 .initialization_script(&script)
                 .visible(!in_tray)
+                .on_navigation(own_page)
                 .build()?;
             if in_tray { tray::start_hidden(app.handle()); }
             Ok(())

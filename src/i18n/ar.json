@@ -12643,5 +12643,6 @@
   "This page could not be read.": "تعذّرت قراءة هذه الصفحة.",
   "What Your files learned is cleared.": "مُسح ما تعلّمه قسم ملفاتك.",
   "Updated 21 December 2026.": "حُدِّث في 21 ديسمبر 2026.",
-  "The line has many points: one value is read above each name under it.": "للخط نقاط كثيرة: تُقرأ قيمة واحدة فوق كل اسم تحته."
+  "The line has many points: one value is read above each name under it.": "للخط نقاط كثيرة: تُقرأ قيمة واحدة فوق كل اسم تحته.",
+  "{name} is in an older Office format (.doc, .xls or .ppt), which AI apps may not have opened. Open it in PDFBrick yourself, or save it as .docx, .xlsx or .pptx first.": "{name} بتنسيق Office قديم (.doc أو .xls أو .ppt) لا يُسمح لتطبيقات الذكاء الاصطناعي بطلب فتحه. افتحه بنفسك في PDFBrick أو احفظه أولًا بصيغة .docx أو .xlsx أو .pptx."
 }

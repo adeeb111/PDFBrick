@@ -7,7 +7,8 @@ new, Windows may still ask once: choose More info, then Run anyway.
 - 86 problems found in 1.2 by a tester, in Excel files, OCR, printing, PDF tools, projects, Word, Slides and Web Studio
 - Memory is given back when files are closed
 - Long Word files open and save 2 to 4 times as fast
-- Security updates for the parts PDFBrick is built with
+- Security: hostile PDFs, projects and web pages, and what an AI app connected to PDFBrick can do. The list is in
+  CHANGELOG.md
 
 ## Your files
 - Pick several files, gather them on a Shelf, preview with Space, and rename with Undo

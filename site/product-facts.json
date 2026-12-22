@@ -33,6 +33,7 @@
     "Draw: diagrams, network maps and sketches, on their own or on a PDF.",
     "Scan paper with a phone camera into a clean PDF.",
     "PDFBrick Web works in the browser and keeps working offline after the first visit; it can be saved as an app on a phone, Mac or PC.",
+    "For AI agents: a local MCP server and command line in the Windows app, kept to a folder you choose. Off until you turn it on.",
     "Learn how each everyday tool works: the method, the numbers it uses and links to its code."
   ],
   "releaseNotes": "https://github.com/adeeb111/PDFBrick/releases/tag/v1.2.1",

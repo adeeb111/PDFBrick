@@ -14,4 +14,14 @@ Publisher-provided reference links. Version: 1.2.1 (stable release). Reviewed: 2
 - [Windows app download](https://pdfbrick.com/get)
 - [Release notes and source](https://github.com/adeeb111/PDFBrick/releases/tag/v1.2.1)
 
+## For AI agents
+
+The Windows app is a local MCP server (stdio) and a command line with 68 tools: OCR, tables to Excel, compress, convert, merge, split, clean and check PDFs. No key or account. The person turns it on in Settings > Intelligence.
+
+- [How to connect, what it can do, its limits](https://pdfbrick.com/agents/)
+- [Short guide for an agent (Markdown)](https://pdfbrick.com/agents/guide.md)
+- [Every tool and setting (JSON)](https://pdfbrick.com/agents/tools.json)
+
+## Good to know
+
 PDFBrick Web and the Windows app open and change files on the user's own device. A few tools need the Windows app; see the fact sheet's limits.

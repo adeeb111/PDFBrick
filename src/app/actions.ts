@@ -337,6 +337,9 @@ const downloadWriter: AtomicWriter = {
   async writeAtomic(name, bytes, check) { await check(bytes); download(name, bytes); },
 };
 
+/** Whether saving this tab over its file takes words out of it (Redact, not undone). */
+const takesOut = (docId: string, path: string) => import('../secure/redact-hold').then(h => h.takesOut(docId, path));
+
 /** Desktop writer: back to the file it came from, or Save as when there is none (or when asked). `wrote` gets the
  *  path written. */
 function desktopWriter(docId: string, as: boolean, wrote: { path?: string }, place?: Place): AtomicWriter {
@@ -347,7 +350,7 @@ function desktopWriter(docId: string, as: boolean, wrote: { path?: string }, pla
       const path = as || place ? undefined : savedAt.get(docId);
       let mine: string | undefined;
       if (path) {
-        try { const st = await saveToPath(path, copy, false, stamps.get(docId)); if (controller.list().some(d => d.id === docId)) keepStamp(docId, st); wrote.path = path; return; }
+        try { const st = await saveToPath(path, copy, false, stamps.get(docId), undefined, await takesOut(docId, path)); if (controller.list().some(d => d.id === docId)) keepStamp(docId, st); wrote.path = path; return; }
         catch (e) {
           if (missingFile(e)) {
             // moved, renamed or deleted since it was opened: nothing is written there, the person picks a place
@@ -359,7 +362,7 @@ function desktopWriter(docId: string, as: boolean, wrote: { path?: string }, pla
               { k: 'select', id: 'how', label: t('What to do'), value: 'copy', options: [['copy', t('Save my version as a new file (recommended)')], ['over', t('Overwrite: the other changes are lost')]] },
             ], t('Save'), t('Another program saved this file after you opened it here. Saving now would replace those changes with yours.'));
             if (!v) throw new SaveCancelled();
-            if (v.how === 'over') { const st = await saveToPath(path, copy, true); if (controller.list().some(d => d.id === docId)) keepStamp(docId, st); wrote.path = path; return; }
+            if (v.how === 'over') { const st = await saveToPath(path, copy, true, undefined, undefined, await takesOut(docId, path)); if (controller.list().some(d => d.id === docId)) keepStamp(docId, st); wrote.path = path; return; }
             /* a new file: the suggested name is not the one the other program saved, so one Enter never replaces it */
             mine = plain(t('{name} (my version)', { name: name.replace(/\.pdf$/i, '') })) + '.pdf';
           }

@@ -1342,6 +1342,7 @@ pub async fn save_to(request: Request<'_>) -> Result<String, String> {
     // a Word, PowerPoint or Excel file is a zip package, a web page and a CSV are text: anything else is never written
     // over one
     let bytes = if ext == "pdf" { pdf_body(&request)? } else if ext == "html" || ext == "htm" { html_body(&request)? } else if ext == "csv" || ext == "tsv" { table_body(&request)? } else { zip_body(&request)? };
+    let clearing = request.headers().get("x-clearing").is_some_and(|v| v == "1");
     let force = request.headers().get("x-force").is_some_and(|v| v == "1");
     let seen = request.headers().get("x-stamp").and_then(|v| v.to_str().ok()).map(str::to_string);
     let previous = header(&request, "x-previous").map(percent_decode).transpose()?.filter(|w| previous_word_ok(w));
@@ -1354,9 +1355,11 @@ pub async fn save_to(request: Request<'_>) -> Result<String, String> {
         }
         if let Some(word) = previous { keep_previous(&target, &word)?; }
         /* the version on disk is kept in PDFBrick's own folder first, so this save can be taken back (kept.rs) */
-        crate::kept::keep(&target);
+        /* (words were taken out of it: no copy with them in it is made, and the earlier ones go) */
+        if !clearing { crate::kept::keep(&target); }
         let known = seen.or_else(|| was.map(|w| token(Some(w)))).filter(|_| !force).map(|t| Known::of(&target, t));
         write_over(&target, &bytes, known.as_ref())?;
+        if clearing { crate::kept::forget(&target); }
         Ok(token(written(&target, &bytes)))
     }).await
 }

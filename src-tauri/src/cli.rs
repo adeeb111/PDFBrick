@@ -3,7 +3,8 @@
 // question was answered no), 2 (the command line was wrong) or 3 (stopped at the time limit, --timeout). The paths
 // stay here: the page gets only the files'
 // bytes (cli_input) and hands results back (cli_output), which are written only where -o says, or beside the first
-// input, and never over a file that is there (unless -o names that one file). It never starts another program, and
+// input, and never over a file that is there (unless -o names that one file). The only programs it starts are Office or
+// LibreOffice (Word, PowerPoint and web page to PDF), and
 // it keeps its own browser data, so an open PDFBrick and its settings are not touched.
 
 use std::path::{Path, PathBuf};
@@ -45,7 +46,8 @@ Examples
   pdfbrick run grayscale *.pdf -o C:\\Printouts\\
   pdfbrick run ocr scan.pdf --lang fra -o scan-searchable.pdf
 
-PDFBrick never overwrites a file it was not told to, and does not start other programs.
+PDFBrick never overwrites a file it was not told to. The only other program it starts is Microsoft Office or
+LibreOffice, for Word, PowerPoint and web page to PDF.
 In a PowerShell script, wait for it like this:
   Start-Process pdfbrick -ArgumentList 'run compress in.pdf -o out.pdf' -Wait -PassThru
 ";
@@ -68,7 +70,7 @@ Example
 ";
 
 /// `within`: the folders the input and --with files must be in when they are opened (resolved); none: anywhere.
-pub struct Job { pub mode: &'static str, pub tool: String, pub flags: Vec<String>, pub inputs: Vec<PathBuf>, pub withs: Vec<PathBuf>, pub out: Option<PathBuf>, pub new_only: bool, pub timeout: u64, pub within: Vec<PathBuf> }
+pub struct Job { pub mode: &'static str, pub tool: String, pub flags: Vec<String>, pub inputs: Vec<PathBuf>, pub withs: Vec<PathBuf>, pub out: Option<PathBuf>, pub new_only: bool, pub timeout: u64, pub within: Vec<PathBuf>, /** started for an AI app (mcp.rs): see for_ai_name */ pub for_ai: bool }
 
 /// 90, 90s, 10m, 1h → seconds; None when it is not a length of time.
 fn seconds(s: &str) -> Option<u64> {
@@ -149,7 +151,7 @@ pub fn parse(args: &[String]) -> Parsed {
                 else if a.starts_with('-') { return Parsed::Usage(format!("{a}: pdfbrick tools takes words to look for and --json"), 2); }
                 else { words.push(a.clone()); }
             }
-            Parsed::Run(Job { mode: "tools", tool: words.join(" "), flags, inputs: vec![], withs: vec![], out: None, new_only: false, timeout: LIMIT_SECONDS, within: vec![] })
+            Parsed::Run(Job { mode: "tools", tool: words.join(" "), flags, inputs: vec![], withs: vec![], out: None, new_only: false, timeout: LIMIT_SECONDS, within: vec![], for_ai: false })
         }
         "check" if args.iter().skip(2).any(|a| a == "--help") => Parsed::Usage(CHECK_USAGE.into(), 0),
         // pdfbrick flow FILE.flow.json IN.pdf … [-o OUT]: the flow file goes to the page as the first --with file
@@ -195,7 +197,7 @@ pub fn parse(args: &[String]) -> Parsed {
             if let Some(o) = out.as_deref() { if !o.is_dir() { return Parsed::Usage(format!("-o is a folder that is there ({} is not)", o.display()), 2); } }
             // a path given to the engine is a full one without ".."
             let (inputs, out) = (inputs.iter().map(|p| full(p)).collect(), out.map(|o| full(&o)));
-            Parsed::Run(Job { mode: "bricks", tool: String::new(), flags, inputs, withs, out, new_only: false, timeout, within: vec![] })
+            Parsed::Run(Job { mode: "bricks", tool: String::new(), flags, inputs, withs, out, new_only: false, timeout, within: vec![], for_ai: false })
         }
         "run" | "check" => {
             let check = verb == "check";
@@ -207,7 +209,7 @@ pub fn parse(args: &[String]) -> Parsed {
             };
             let (mut flags, mut inputs, mut withs, mut out, mut help, mut new_only, mut timeout) = (vec![], vec![], vec![], None, false, false, LIMIT_SECONDS);
             /* --within DIR (pdfbrick mcp --folder hands its folders on): the files are checked again as they are opened */
-            let mut within: Vec<PathBuf> = vec![];
+            let (mut within, mut for_ai): (Vec<PathBuf>, bool) = (vec![], false);
             let mut i = if check { 2 } else { 3 };
             while i < args.len() {
                 let a = &args[i];
@@ -216,6 +218,7 @@ pub fn parse(args: &[String]) -> Parsed {
                     "-o" | "--out" => { let Some(o) = value(next) else { return Parsed::Usage("-o needs a file or a folder".into(), 2) }; out = Some(typed_path(o)); i += 1; }
                     "--with" => { let Some(w) = value(next) else { return Parsed::Usage("--with needs a file".into(), 2) }; withs.push(typed_path(w)); i += 1; }
                     "--help" => help = true,
+                    "--for-ai" => for_ai = true,
                     "--new-only" => new_only = true,
                     "--within" => { let Some(d) = value(next).and_then(|d| std::fs::canonicalize(d).ok()).filter(|d| d.is_dir()) else { return Parsed::Usage("--within needs a folder that is there".into(), 2) }; within.push(d); i += 1; }
                     _ if a.starts_with("--within=") => { let Some(d) = std::fs::canonicalize(&a[9..]).ok().filter(|d| d.is_dir()) else { return Parsed::Usage("--within needs a folder that is there".into(), 2) }; within.push(d); }
@@ -263,7 +266,7 @@ pub fn parse(args: &[String]) -> Parsed {
                 /* "a.pdf:x" is a hidden second content of a.pdf on Windows: nothing lists it, and it changes a file that is there */
                 if cfg!(windows) && n.to_string_lossy().contains(':') { return Parsed::Usage(format!("{}: a file name on Windows has no colon; give -o another name", n.to_string_lossy()), 2); }
             }
-            Parsed::Run(Job { mode: if check { "check" } else if help { "help" } else { "run" }, tool, flags, inputs, withs, out, new_only, timeout, within })
+            Parsed::Run(Job { mode: if check { "check" } else if help { "help" } else { "run" }, tool, flags, inputs, withs, out, new_only, timeout, within, for_ai })
         }
         _ => Parsed::App,
     }
@@ -275,6 +278,9 @@ pub fn parse(args: &[String]) -> Parsed {
 fn print(out: &str, err: &str) -> bool {
     attach_console();
     use std::io::Write;
+    /* (what a file says may hold control signs that move a console's cursor, colour it or rename its window) */
+    let plain = |s: &str| -> String { s.chars().filter(|c| !c.is_control() || matches!(c, '\n' | '\t')).collect() };
+    let (out, err) = (plain(out), plain(err));
     let mut ok = true;
     if !out.is_empty() { let mut so = std::io::stdout(); ok = so.write_all(out.as_bytes()).and_then(|_| so.flush()).is_ok(); }
     if !err.is_empty() { write_err(err.as_bytes()); }
@@ -396,7 +402,7 @@ pub fn setup(app: &mut tauri::App, job: Job) -> Result<(), Box<dyn std::error::E
     let name = |p: &PathBuf| p.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
     // outFile: -o names one file, so a run with several results writes none (the page checks before writing)
     let out_file = job.out.as_deref().is_some_and(|o| !is_dir_like(o));
-    let mut page = serde_json::json!({ "mode": job.mode, "tool": job.tool, "flags": job.flags, "inputs": job.inputs.iter().map(name).collect::<Vec<_>>(), "withs": job.withs.iter().map(name).collect::<Vec<_>>(), "outFile": out_file });
+    let mut page = serde_json::json!({ "mode": job.mode, "tool": job.tool, "flags": job.flags, "inputs": job.inputs.iter().map(name).collect::<Vec<_>>(), "withs": job.withs.iter().map(name).collect::<Vec<_>>(), "outFile": out_file, "forAi": job.for_ai });
     // a flow works on folders through bricks.rs, which takes full paths (only inside the folders typed here)
     if job.mode == "bricks" {
         page["paths"] = serde_json::json!(job.inputs.iter().map(|p| p.to_string_lossy()).collect::<Vec<_>>());
@@ -415,6 +421,7 @@ pub fn setup(app: &mut tauri::App, job: Job) -> Result<(), Box<dyn std::error::E
         .visible(false)
         .data_directory(own_data())
         .initialization_script(&script)
+        .on_navigation(crate::own_page)
         .build()?;
     std::thread::spawn(move || {
         std::thread::sleep(std::time::Duration::from_secs(limit));
@@ -466,6 +473,7 @@ pub fn cli_output(app: AppHandle, request: Request<'_>) -> Result<String, String
     // file is used as typed.
     let name = crate::files::safe_name(&name);
     if name.is_empty() || name.starts_with('.') || name.contains(['/', '\\', ':', '\0']) { return Err("Not a plain file name.".into()); }
+    let name = if s.job.for_ai { for_ai_name(&name, s.job.tool == "extract-attachments") } else { name };
     let bytes = crate::files::body_bytes(&request)?;
     crate::bricks::fits(bytes.len())?;
     let mut written = s.written.lock().map_err(|_| "Busy.".to_string())?;
@@ -473,15 +481,67 @@ pub fn cli_output(app: AppHandle, request: Request<'_>) -> Result<String, String
         Some(o) if is_dir_like(o) => (o.join(&name), false),
         Some(o) => {
             if !written.is_empty() { return Err(format!("{name}: this tool made several files; give -o a folder (end it with \\)")); }
+            let typed = o.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+            if s.job.for_ai && for_ai_name(&typed, false) != typed { return Err(format!("{typed}: an AI app may not write a file of that name or kind. Give a document, picture or data file name.")); }
             (o.to_path_buf(), true)
         }
         None => (s.job.inputs.first().and_then(|p| p.parent()).map(|d| d.join(&name)).unwrap_or_else(|| PathBuf::from(&name)), false),
     };
+    if s.job.for_ai && written.len() >= MOST_FOR_AI { return Err(format!("more than {MOST_FOR_AI} files: the rest were not written")); }
+    /* kept to folders: the folder is looked up again now, so a link put in its place during the run leads nowhere */
+    /* (read_text's own result goes to the folder `pdfbrick mcp` made for that call) */
+    let own = std::fs::canonicalize(crate::mcp::temp_base()).ok();
+    let target = if s.job.within.is_empty() { target } else {
+        let dir = target.parent().and_then(|d| std::fs::canonicalize(d).ok()).filter(|d| s.job.within.iter().chain(own.iter()).any(|f| d.starts_with(f))).ok_or("The result's folder is not one PDFBrick may use here.")?;
+        dir.join(target.file_name().ok_or("No file name.")?)
+    };
     let target = if exact && s.job.new_only { write_only_new(&target, &bytes)?; target }
         else if exact { crate::kept::keep(&target); crate::files::write_atomic(&target, &bytes)?; target }
         else { write_new(&target, &bytes)? };
+    if s.job.for_ai { if let Some(from) = s.job.inputs.first() { keep_mark(from, &target); } }
     written.push(target.clone());
-    Ok(target.display().to_string())
+    Ok(crate::mcp::usual(&target))
+}
+
+/// The most files one run for an AI app writes (a document may carry any number of attachments).
+const MOST_FOR_AI: usize = 500;
+/// The kinds of file a run for an AI app writes: documents, pictures and data. Nothing Windows, a shell or a browser runs.
+const FOR_AI: [&str; 34] = ["pdf", "png", "jpg", "jpeg", "webp", "gif", "bmp", "tif", "tiff", "jp2", "txt", "md", "csv", "tsv", "json", "xml", "fdf", "xfdf", "xmp", "docx", "xlsx", "pptx", "odt", "ods", "odp", "rtf", "epub", "zip", "eml", "p7s", "ics", "vcf", "wav", "mp3"];
+/// Names that AI apps and editors read as orders or settings when they find them in a folder.
+const READ_AS_ORDERS: [&str; 14] = ["claude", "claude.local", "agents", "agents.override", "agent", "gemini", "skill", "copilot-instructions", "cursorrules", "mcp", "settings", "settings.local", "tasks", "launch"];
+
+/// The name a result gets when an AI app asked for it. A PDF can carry files of any name, and a document can talk an AI
+/// app into taking them out: a script in the folder PowerShell starts from, or a CLAUDE.md with orders in it. Anything but
+/// a document, picture or data file gets .txt after its name, and an attachment's name says that it is one.
+fn for_ai_name(name: &str, attachment: bool) -> String {
+    let p = Path::new(name);
+    let ext = p.extension().map(|e| e.to_string_lossy().to_lowercase()).unwrap_or_default();
+    let stem = p.file_stem().map(|s| s.to_string_lossy().to_lowercase()).unwrap_or_default();
+    let mut out = name.to_string();
+    if attachment || READ_AS_ORDERS.contains(&stem.trim()) { out = format!("attachment - {out}"); }
+    if !FOR_AI.contains(&ext.as_str()) { out.push_str(".txt"); }
+    out
+}
+/// Windows' mark on a file that came from the internet goes on what is made from it too, so Office and Windows open it as
+/// carefully. Best effort: a drive without such marks has none.
+#[cfg(windows)]
+fn keep_mark(from: &Path, to: &Path) {
+    let mark = |p: &Path| { let mut s = p.as_os_str().to_owned(); s.push(":Zone.Identifier"); PathBuf::from(s) };
+    if let Ok(b) = std::fs::read(mark(from)) { if b.len() <= 4096 { let _ = std::fs::write(mark(to), b); } }
+}
+#[cfg(not(windows))]
+fn keep_mark(_from: &Path, _to: &Path) {}
+
+/// The command line with the settings an AI app's call gave put in (--settings-stdin): they come over the program's input
+/// as a list of --name=value, so that a password among them is on no command line.
+pub fn with_settings(args: Vec<String>, input: &mut impl std::io::Read) -> Result<Vec<String>, String> {
+    use std::io::Read;
+    let Some(i) = args.iter().position(|a| a == "--settings-stdin") else { return Ok(args) };
+    let mut text = String::new();
+    input.take(1 << 20).read_to_string(&mut text).map_err(|e| format!("the settings could not be read: {e}"))?;
+    let given: Vec<String> = serde_json::from_str(&text).map_err(|_| "the settings could not be read")?;
+    if !given.iter().all(|s| s.starts_with("--") && s.contains('=')) { return Err("the settings are not settings".into()); }
+    Ok(args[..i].iter().cloned().chain(given).chain(args[i + 1..].iter().cloned()).collect())
 }
 
 /// Writes the file only if nothing has that name, decided as the name is taken, not before: a file made there meanwhile
@@ -680,6 +740,28 @@ mod tests {
         assert_eq!(typed_path(r#"C:\Out\" "#), PathBuf::from(r"C:\Out\"));
     }
 
+    #[test]
+    fn a_file_for_an_ai_app_is_never_a_script_or_orders() {
+        for (name, want) in [("report.pdf", "report.pdf"), ("Table 1.XLSX", "Table 1.XLSX"), ("run.bat", "run.bat.txt"), ("Microsoft.PowerShell_profile.ps1", "Microsoft.PowerShell_profile.ps1.txt"),
+            ("page.html", "page.html.txt"), ("macro.xlsm", "macro.xlsm.txt"), ("a.lnk", "a.lnk.txt"), ("noending", "noending.txt"), ("CLAUDE.md", "attachment - CLAUDE.md"), ("agents.MD", "attachment - agents.MD"), ("mcp.json", "attachment - mcp.json")] {
+            assert_eq!(for_ai_name(name, false), want);
+        }
+        assert_eq!(for_ai_name("notes.md", true), "attachment - notes.md");
+        assert_eq!(for_ai_name("x.ps1", true), "attachment - x.ps1.txt");
+    }
+    #[test]
+    fn settings_come_over_the_input_not_the_command_line() {
+        let f = std::env::temp_dir().join(format!("pdfbrick-settings-{}.pdf", std::process::id()));
+        std::fs::write(&f, b"%PDF-").unwrap();
+        let f = f.to_string_lossy().into_owned();
+        let a = args(&["pdfbrick", "run", "protect", &f, "--settings-stdin", "--for-ai"]);
+        let all = with_settings(a.clone(), &mut &br#"["--user=S3cret pass","--print=false"]"#[..]).unwrap();
+        assert_eq!(all, args(&["pdfbrick", "run", "protect", &f, "--user=S3cret pass", "--print=false", "--for-ai"]));
+        match parse(&all) { Parsed::Run(j) => { assert!(j.for_ai); assert!(j.flags.iter().any(|f| f.contains("S3cret pass"))); } _ => panic!("not a run") }
+        for bad in [&b"[\"C:\\\\x.pdf\"]"[..], b"no", b""] { assert!(with_settings(a.clone(), &mut &bad[..]).is_err()); }
+        assert_eq!(with_settings(args(&["pdfbrick", "tools"]), &mut &b"x"[..]).unwrap().len(), 2);
+        std::fs::remove_file(&f).unwrap();
+    }
     #[test]
     fn only_run_tools_and_help_leave_the_app() {
         assert!(matches!(parse(&args(&["pdfbrick"])), Parsed::App));

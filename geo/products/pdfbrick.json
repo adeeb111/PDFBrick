@@ -16,6 +16,7 @@
     {"text": "Draw: diagrams, network maps and sketches, on their own or on a PDF.", "url": "https://pdfbrick.com/how-to-use.html#draw", "link": "How to draw"},
     {"text": "Scan paper with a phone camera into a clean PDF.", "url": "https://pdfbrick.com/tools/", "link": "Scanning tools"},
     {"text": "PDFBrick Web works in the browser and keeps working offline after the first visit; it can be saved as an app on a phone, Mac or PC.", "url": "https://pdfbrick.com/app/", "link": "Open PDFBrick Web"},
+    {"text": "For AI agents: a local MCP server and command line in the Windows app, kept to a folder you choose. Off until you turn it on.", "url": "https://pdfbrick.com/agents/", "link": "Connect an AI app"},
     {"text": "Learn how each everyday tool works: the method, the numbers it uses and links to its code.", "url": "https://pdfbrick.com/theory-of-everything.html", "link": "Read how it works"}
   ],
   "limitations": [

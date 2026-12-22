@@ -119,6 +119,8 @@ export async function shapesOfPage(doc: PDFDocument, page: PDFPage): Promise<{ s
 
 /** A number as a chart's axis writes it ("1,200", "$4.5", "20%", "3k", "(100)" and "100-" are -100), or undefined. */
 export function axisNumber(s: string): number | undefined {
+  /* (no axis writes a number this long, and the patterns below take ever longer on one made to be slow) */
+  if (s.length > 40) return undefined;
   const neg = /^\s*\(.*\)\s*$/.test(s) || /^\s*[-−]/.test(s) || /\d\s*-\s*$/.test(s);
   const m = /^\s*[-−]?\s*[$€£¥₹]?\s*([\d.,\u00A0\u202F']+)\s*([kKmMbB%]?)\s*-?\s*$/.exec(s.replace(/^\s*\((.*)\)\s*$/, '$1'));
   if (!m) return undefined;

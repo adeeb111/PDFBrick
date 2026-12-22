@@ -773,8 +773,8 @@ export function openSheet(file?: { name: string; bytes: Uint8Array }, wb?: Workb
     chartSig = sig;
     const svgs = list.map((ch, i) => chartSvg(ch.type, chartData(cells[i], chartNum), ch.title, ch.w, ch.h, ch.opts));
 
-    chartsEl.innerHTML = list.map((ch, i) => `<div class="chart" data-chart="${ch.id}" style="inset-inline-start:${HEAD_W + ch.x}px;top:${ROW_H + ch.y}px;width:${ch.w}px;height:${ch.h}px">${svgs[i]}
-      <div class="chartbar" role="toolbar" aria-label="${esc(t('Chart'))}"><select class="chartkind" data-ck="${ch.id}" aria-label="${esc(t('Kind of chart'))}">${CHART_TYPES.map(ct => `<option value="${ct}"${ch.type === ct ? ' selected' : ''}>${esc(chartName(ct))}</option>`).join('')}</select>
+    chartsEl.innerHTML = list.map((ch, i) => `<div class="chart" data-chart="${esc(ch.id)}" style="inset-inline-start:${HEAD_W + ch.x}px;top:${ROW_H + ch.y}px;width:${ch.w}px;height:${ch.h}px">${svgs[i]}
+      <div class="chartbar" role="toolbar" aria-label="${esc(t('Chart'))}"><select class="chartkind" data-ck="${esc(ch.id)}" aria-label="${esc(t('Kind of chart'))}">${CHART_TYPES.map(ct => `<option value="${ct}"${ch.type === ct ? ' selected' : ''}>${esc(chartName(ct))}</option>`).join('')}</select>
         <button class="rb press" data-ct="opts" title="${esc(t('Title, axes, key, values and trend line'))}">${t('Edit')}</button><button class="rb press" data-ct="brick" title="${esc(t('Save as a brick to use in documents and slides'))}">${t('Brick')}</button><button class="rb press" data-ct="del" title="${esc(t('Delete chart'))}" aria-label="${esc(t('Delete chart'))}">×</button></div></div>`).join('') + artHtml();
   }
   chartsEl.addEventListener('click', async e => {

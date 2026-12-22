@@ -16,6 +16,7 @@
     "memory": "node tools/e2e/memory.mjs",
     "site": "node scripts/site-check.mjs",
     "check:comments": "node scripts/trailing-comments.mjs",
+    "agent-tools": "node scripts/agent-tools.mjs",
     "seo": "node --experimental-strip-types --no-warnings scripts/seo.ts",
     "seo:check": "node --experimental-strip-types --no-warnings scripts/seo.ts --check",
     "i18n": "node scripts/i18n-strings.mjs",

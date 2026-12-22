@@ -966,7 +966,7 @@ export function bookFromJson(raw: unknown): Sheet[] {
     const at = (c: Record<string, unknown>, k: string, max: number) => int((c?.range as Record<string, unknown>)?.[k], max);
     { const sp = cleanSparks(x?.sparks); if (sp) s.sparks = sp; }
     if (Array.isArray(x?.charts)) s.charts = x.charts.slice(0, 50).map((c: Record<string, unknown>) => ({
-      id: str(c?.id, 40) || `C${Math.random().toString(36).slice(2, 8)}`, type: CHART_TYPES.includes(c?.type as ChartType) ? c.type as ChartType : 'bar', title: str(c?.title, 120),
+      id: (typeof c?.id === 'string' && /^[\w-]{1,40}$/.test(c.id) ? c.id : '') || `C${Math.random().toString(36).slice(2, 8)}`, type: CHART_TYPES.includes(c?.type as ChartType) ? c.type as ChartType : 'bar', title: str(c?.title, 120),
       range: { r: at(c, 'r', MAX_ROWS - 1), c: at(c, 'c', MAX_COLS - 1), r2: at(c, 'r2', MAX_ROWS - 1), c2: at(c, 'c2', MAX_COLS - 1) },
       x: Math.min(20_000, Math.max(0, Number(c?.x) || 0)), y: Math.min(40_000, Math.max(0, Number(c?.y) || 0)), w: Math.min(1600, Math.max(160, Number(c?.w) || 440)), h: Math.min(1200, Math.max(120, Number(c?.h) || 260)),
       ...(chartOpts(c?.opts) ? { opts: chartOpts(c?.opts) } : {}),

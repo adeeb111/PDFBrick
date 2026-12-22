@@ -180,6 +180,12 @@ pub(crate) fn forget_in(d: &Path, path: Option<&str>) -> Result<(), String> {
     store(d, &list)?;
     if left > 0 { Err(format!("{left} kept copies could not be removed (open in another program?).")) } else { Ok(()) }
 }
+/// The copies of a file go, as part of a save with words taken out of it. What fails is said by the page's own look
+/// after the save (redact-hold.ts).
+pub fn forget(target: &Path) {
+    if cfg!(test) { return; }
+    if let Some(d) = dir() { let _ = forget_in(&d, Some(&target.to_string_lossy())); }
+}
 /// A file renamed in Your files: its copies go with it. Best effort.
 pub fn renamed(from: &Path, to: &Path) {
     if cfg!(test) { return; }

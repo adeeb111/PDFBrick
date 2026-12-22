@@ -64,6 +64,13 @@ function letGo(docId: string, path: string) {
 /* set while savedTo lets a hold go: MindBot reads the file again only after its check (forgetRedacted) */
 let saving = false;
 
+/** Whether the document as it is now has every change that took words out of the file at `path` (none undone). */
+export function takesOut(docId: string, path: string): boolean {
+  const o = owners.get(docId);
+  if (!o || norm(o.path) !== norm(path)) return false;
+  try { const d = controller.get(docId); return o.revs.every(r => { const i = d.revisions.findIndex(x => x.id === r.id); return i >= 0 && i <= d.cursor; }); } catch { return false; }
+}
+
 /** After a document was saved to `path`: the hold goes when what was saved has every change that took words out (the
  *  saved version comes after each of them in the document's history, none undone and replaced). */
 export function savedTo(docId: string, path: string) {

@@ -10089,5 +10089,6 @@
   "This page could not be read.": "এই পৃষ্ঠাটি পড়া যায়নি।",
   "What Your files learned is cleared.": "তোমার ফাইল যা শিখেছিল তা মুছে ফেলা হয়েছে।",
   "Updated 21 December 2026.": "হালনাগাদ: ২১ ডিসেম্বর ২০২৬।",
-  "The line has many points: one value is read above each name under it.": "রেখাটিতে অনেক বিন্দু আছে: নিচের প্রতিটি নামের ওপরে একটি করে মান পড়া হয়েছে।"
+  "The line has many points: one value is read above each name under it.": "রেখাটিতে অনেক বিন্দু আছে: নিচের প্রতিটি নামের ওপরে একটি করে মান পড়া হয়েছে।",
+  "{name} is in an older Office format (.doc, .xls or .ppt), which AI apps may not have opened. Open it in PDFBrick yourself, or save it as .docx, .xlsx or .pptx first.": "{name} পুরোনো Office ফরম্যাটে (.doc, .xls বা .ppt) আছে, যা AI অ্যাপ খুলতে বলতে পারে না। PDFBrick-এ নিজে খুলুন, অথবা আগে .docx, .xlsx বা .pptx হিসেবে সংরক্ষণ করুন।"
 }

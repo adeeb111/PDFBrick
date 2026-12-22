@@ -1,0 +1,127 @@
+## Connect it {#connect}
+
+1. Install the [Windows app](/get). Everything runs on your PC.
+2. In PDFBrick, open **Settings → Intelligence** and choose **AI apps (MCP)**. It is off until you do.
+3. Copy the settings shown there into your AI app. They hold the right path for your PC. Or start from one of these, with your own name in place of `YOU`:
+
+### Claude Desktop, Cursor
+
+In `%APPDATA%\Claude\claude_desktop_config.json` or `%USERPROFILE%\.cursor\mcp.json`:
+
+```
+{
+  "mcpServers": {
+    "pdfbrick": {
+      "command": "C:\\Users\\YOU\\AppData\\Local\\PDFBrick\\pdfbrick.exe",
+      "args": ["mcp"]
+    }
+  }
+}
+```
+
+### VS Code
+
+In `.vscode\mcp.json`. The list is called `servers` here:
+
+```
+{
+  "servers": {
+    "pdfbrick": {
+      "type": "stdio",
+      "command": "${env:LOCALAPPDATA}\\PDFBrick\\pdfbrick.exe",
+      "args": ["mcp"]
+    }
+  }
+}
+```
+
+### Claude Code
+
+In PowerShell:
+
+```
+claude mcp add --transport stdio --scope user pdfbrick '--' "$env:LOCALAPPDATA\PDFBrick\pdfbrick.exe" mcp
+```
+
+### Codex
+
+In `%USERPROFILE%\.codex\config.toml`. The longer time is for OCR on long scans:
+
+```
+[mcp_servers.pdfbrick]
+command = 'C:\Users\YOU\AppData\Local\PDFBrick\pdfbrick.exe'
+args = ["mcp"]
+startup_timeout_sec = 30
+tool_timeout_sec = 960
+```
+
+This keeps the AI app to your Documents folder. For another one, add `"--folder"` and its full path to `args`. The folder has to exist.
+
+## What it can call {#tools}
+
+| MCP tool | What it does |
+|---|---|
+| `list_tools` | Finds a tool by words, such as "compress" or "table" |
+| `tool_settings` | Shows a tool's settings, their values and defaults |
+| `read_text` | A PDF's text as Markdown: headings, lists and tables |
+| `check_pdf` | Tests a PDF: page count, text it must hold, fonts, scripts, metadata, signatures, size |
+| `run_tool` | Runs one of {{SCRIPTABLE}} tools and writes the result as a new file |
+
+The full list, with every setting as data: [tools.json](/agents/tools.json).
+
+## Jobs worth handing over {#jobs}
+
+| Job | Calls |
+|---|---|
+| A scanned table into Excel | `run_tool` **ocr**, then `run_tool` **tables-to-excel** on the result |
+| Which page says it? | `check_pdf` with `contains`: it answers "on page 2" |
+| Make a PDF smaller | `run_tool` **compress** with `level` |
+| A clean copy to send | `run_tool` **secure-export**: it lists what it removed and what is still there |
+| A gate before sending | `check_pdf`: pages, words, fonts, no scripts. Each one passes or fails |
+
+## From a script {#cli}
+
+The same tools, without an AI app or MCP. The program is not on PATH, so name it in full:
+
+```
+$pdfbrick = "$env:LOCALAPPDATA\PDFBrick\pdfbrick.exe"
+& $pdfbrick tools --json | Out-String
+& $pdfbrick run ocr scan.pdf --lang eng -o scan-text.pdf --json | Out-String
+& $pdfbrick check invoice.pdf --pages 1 --contains "Invoice" --json | Out-String
+```
+
+`--json` prints one line for each file:
+
+```
+{"file":"scan.pdf","ok":true,"changed":true,"wrote":["C:\\Work\\scan-text.pdf"],"messages":[],"warnings":[]}
+```
+
+| Exit code | Meaning |
+|---|---|
+| 0 | Done |
+| 1 | A file could not be done, or a check failed |
+| 2 | The command was wrong |
+| 3 | Stopped by the time limit |
+
+## What an AI app cannot do {#safe}
+
+- **Leave its folder.** Files elsewhere are refused.
+- **Change or replace your files.** Every result is a new file.
+- **Write programs or scripts.** Files taken out of a PDF that are not documents, pictures or data get `.txt` after their name.
+- **Miss hidden text.** When a page holds text a person would not see, or words written as orders to an AI, `read_text` says so beside the text.
+- **Upload anything through PDFBrick.** It has no server. But what your AI app reads, it may send to its own service: that is between you and that app.
+
+Turn it off in the same place, and a running job stops too.
+
+## Know the limits {#limits}
+
+- Windows only. PDFBrick Web has no MCP and no command line.
+- {{WINDOWS}} tools are windows to work in, for a person, and cannot be called: Redact, Sign and Fill many forms are among them.
+- `read_text` gives the whole file, up to 200,000 characters, without page numbers. Use `check_pdf` to find a page.
+- Scans have no text until `ocr` has run.
+- Two jobs run at once. A third is told to try again.
+- Old .doc, .xls and .ppt files are not opened for an AI app.
+
+## For your agent's own notes {#guide}
+
+Paste [this short guide](/agents/guide.md) into your project's AGENTS.md or CLAUDE.md, so your agent knows when to use PDFBrick and how.

@@ -211,6 +211,9 @@ fn libreoffice(input: &Path, dir: &Path) -> Result<(), String> {
         match crate::lowbox::run(&exe, &args, dir, &profile.join("tmp"), &said, LIMIT, 2 << 30, 16) {
             Ok(r) if r.ok => { SANDBOX.store(SANDBOX_YES, Ordering::Release); return Ok(()); }
             Ok(r) if sandboxed == SANDBOX_YES => return Err(reason(&r.said)),
+            /* one document that fails in it is no proof that LibreOffice cannot work in it: a file could be made to fail
+               there, to be opened outside. A file of PDFBrick's own is tried in it first */
+            Ok(r) if works_in_sandbox(&exe, dir, &profile) => { SANDBOX.store(SANDBOX_YES, Ordering::Release); return Err(reason(&r.said)); }
             Ok(_) => {
                 let plain = run_plain(&exe, &args);
                 if plain.is_ok() { SANDBOX.store(SANDBOX_NO, Ordering::Release); }
@@ -220,6 +223,14 @@ fn libreoffice(input: &Path, dir: &Path) -> Result<(), String> {
         }
     }
     run_plain(&exe, &args)
+}
+
+/// Whether LibreOffice makes a PDF of a line of text in the sandbox.
+fn works_in_sandbox(exe: &Path, dir: &Path, profile: &Path) -> bool {
+    let probe = dir.join("input.probe.txt");
+    if std::fs::write(&probe, "PDFBrick").is_err() { return false; }
+    let args: Vec<std::ffi::OsString> = vec![format!("-env:UserInstallation={}", file_url(profile)).into(), "--headless".into(), "--norestore".into(), "--convert-to".into(), "pdf".into(), "--outdir".into(), dir.as_os_str().to_owned(), probe.as_os_str().to_owned()];
+    crate::lowbox::run(exe, &args, dir, &profile.join("tmp"), &dir.join("input.probe.said.txt"), LIMIT, 2 << 30, 16).is_ok_and(|r| r.ok) && dir.join("input.probe.pdf").is_file()
 }
 
 /// LibreOffice as before the sandbox: limited by the job only.

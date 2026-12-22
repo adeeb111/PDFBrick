@@ -3,6 +3,7 @@
 //   src/tools/registry.ts (text), about.ts, learn.ts, how.ts -> site/tools/ (one page per tool) and its index
 //   content/how-it-works/*.md                        -> illustrated methods on the existing tool URLs (first, where a tool has one)
 //   content/blog/*.md                                -> site/blog/ and its index
+//   content/agents/*.md, geo/agent-tools.json (npm run agent-tools) -> site/agents/: page, guide.md, tools.json
 //   HOW-TO-USE.md, docs/THEORY-OF-EVERYTHING.md      -> site/how-to-use.html, site/theory-of-everything.html
 //   all of the above                                 -> site/sitemap.xml
 // npm run seo           writes them
@@ -149,13 +150,13 @@ ${ld}
 <body>
 <a class="skip" href="#main">Skip to content</a>
 <header class="top"><div class="wrap"><a class="mark" href="/"><img src="/assets/icon.svg" alt="" width="30" height="30">PDFBrick</a>
-<nav aria-label="Site">${navLink('/tools/', 'Tools')}${navLink('/blog/', 'Blog')}${navLink('/how-to-use.html', 'How to use')}${navLink('/get', 'Windows app')}</nav>
+<nav aria-label="Site">${navLink('/tools/', 'Tools')}${navLink('/blog/', 'Blog')}${navLink('/how-to-use.html', 'How to use')}${navLink('/agents/', 'AI agents')}${navLink('/get', 'Windows app')}</nav>
 <button class="themeflip" type="button" data-theme-flip aria-label="Dark theme" aria-pressed="false" title="Light or dark">${THEME}</button></div></header>
 <main id="main"><div class="wrap">
 ${p.body}
 </div></main>
 <footer class="foot"><div class="wrap"><nav aria-label="More">
-<a href="/tools/">All tools</a><a href="/blog/">Blog</a><a href="/how-to-use.html">How to use</a><a href="/theory-of-everything.html">Theory of Everything</a><a href="/product-facts.html">Product facts</a><a href="/privacy.html">Privacy</a><a href="/app/">Open PDFBrick Web</a>
+<a href="/tools/">All tools</a><a href="/blog/">Blog</a><a href="/how-to-use.html">How to use</a><a href="/agents/">For AI agents</a><a href="/theory-of-everything.html">Theory of Everything</a><a href="/product-facts.html">Product facts</a><a href="/privacy.html">Privacy</a><a href="/app/">Open PDFBrick Web</a>
 </nav><p>${esc(F.slogan)} Free and open source.</p></div></footer>
 </body>
 </html>
@@ -335,6 +336,44 @@ ${html}
   });
 }
 
+// ---------------------------------------------------------------- for AI agents: how to connect, the guide, the tools as data
+type AgentTool = { id: string; label: string; scriptable: boolean };
+const agentTools = JSON.parse(readText('geo/agent-tools.json')) as AgentTool[];
+const canRun = agentTools.filter(t => t.scriptable), forPeople = agentTools.filter(t => !t.scriptable);
+const fill = (s: string) => s.replace(/\{\{SCRIPTABLE\}\}/g, String(canRun.length)).replace(/\{\{WINDOWS\}\}/g, String(forPeople.length)).replace(/\{\{INTERACTIVE\}\}/g, forPeople.map(t => t.label).join(', '));
+files.set('site/agents/tools.json', `${JSON.stringify({
+  name: 'pdfbrick', title: 'PDFBrick', version: F.released_version, about: SITE + 'agents/', guide: SITE + 'agents/guide.md', os: 'Windows 10, Windows 11', price: 'free', license: F.license,
+  mcp: { transport: 'stdio', command: '%LOCALAPPDATA%\\PDFBrick\\pdfbrick.exe', args: ['mcp', '--folder', 'FOLDER'], turnOn: 'Settings > Intelligence > AI apps (MCP)', tools: ['list_tools', 'tool_settings', 'read_text', 'check_pdf', 'run_tool'] },
+  commandLine: { run: 'pdfbrick.exe run TOOL FILE.pdf [--setting value] [--with FILE] -o OUT --json', check: 'pdfbrick.exe check FILE.pdf [conditions] --json', exitCodes: { 0: 'done', 1: 'a file could not be done, or a check failed', 2: 'the command was wrong', 3: 'stopped by the time limit' } },
+  tools: agentTools,
+}, null, 1)}\n`);
+files.set('site/agents/guide.md', fill(readText('content/agents/guide.md')));
+const agentsMd = markdown(fill(readText('content/agents/page.md')));
+const AGENT_QA: [string, string][] = [
+  ['Is it free?', 'Yes. PDFBrick is free and open source (Apache-2.0). There is no account, key or limit on calls.'],
+  ['Does PDFBrick send my files to an AI?', 'No. PDFBrick works on your PC and has no server. An AI app you connect sees what it reads through PDFBrick, and may send that to its own service.'],
+  ['Can an AI app delete or change my files?', 'Not through PDFBrick. It writes new files only, and only in the folder you allow.'],
+  ['Does it work without MCP?', 'Yes. The same tools run from any script with pdfbrick.exe run, and answer in JSON.'],
+];
+const DOT = [['shield', 'Your PC only', 'No server, no key, no account.'], ['file', 'New files only', 'Your originals are never replaced.'], ['check', 'Checks its work', 'check_pdf passes or fails each rule.']] as const;
+const DOT_ICON: Record<string, string> = { shield: '<path d="M12 3 5 6v6c0 4 3 7 7 9 4-2 7-5 7-9V6z"/><path d="m9 12 2 2 4-4"/>', file: '<path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M12 11v6M9 14h6"/>', check: '<circle cx="12" cy="12" r="9"/><path d="m8 12 3 3 5-6"/>' };
+add({
+  path: 'agents/index.html', title: 'PDF tools for AI agents: MCP server and command line | PDFBrick', nav: '/agents/', lastmod: F.reviewed,
+  description: `Give your AI agent ${canRun.length} PDF tools that run on your own PC: OCR, tables to Excel, compress, convert, check. Free MCP server and command line for Windows.`,
+  jsonld: [crumbLd([['PDFBrick', SITE], ['For AI agents', SITE + 'agents/']]), faqLd(AGENT_QA), { '@context': 'https://schema.org', '@type': 'TechArticle', headline: 'PDF tools for AI agents', description: 'How to connect an AI app to PDFBrick over MCP or the command line, what it can call, and what it cannot do.', url: SITE + 'agents/', dateModified: F.reviewed, inLanguage: 'en', author: { '@type': 'Person', name: 'Adeeb Khan' }, about: { '@id': SITE + '#software' } }],
+  body: `${crumbs([['PDFBrick', '/'], ['For AI agents']])}
+<div class="doc">
+<h1>PDF tools for your AI agent</h1>
+<p class="dek">${canRun.length} tools it can call instead of writing its own scripts. They run on your PC, over MCP or the command line.</p>
+<div class="cta"><a class="btn primary" href="#connect">Connect it</a><a class="btn plain" href="/agents/tools.json">All tools as JSON</a></div>
+<ul class="steps plainsteps">${DOT.map(([i, a, b]) => `<li><span class="si">${svg(DOT_ICON[i])}</span><span><b>${esc(a)}</b><span>${esc(b)}</span></span></li>`).join('')}</ul>
+${agentsMd.html}
+<h2 id="questions">Questions</h2>
+${faqHtml(AGENT_QA)}
+<p class="sources">Checked against PDFBrick ${esc(F.released_version)}: <a href="${lessonSource}src-tauri/src/mcp.rs">src-tauri/src/mcp.rs</a>, <a href="${lessonSource}src-tauri/src/cli.rs">src-tauri/src/cli.rs</a>.</p>
+</div>`,
+});
+
 // ---------------------------------------------------------------- facts: one record for people, crawlers and AI tools
 const download = `https://github.com/adeeb111/PDFBrick/releases/download/v${F.released_version}/PDFBrick-Setup.exe`;
 const software = {
@@ -382,6 +421,16 @@ Publisher-provided reference links. Version: ${F.released_version} (${F.release_
 - [Windows app download](${SITE}get)
 - [Release notes and source](${F.release_url})
 
+## For AI agents
+
+The Windows app is a local MCP server (stdio) and a command line with ${canRun.length} tools: OCR, tables to Excel, compress, convert, merge, split, clean and check PDFs. No key or account. The person turns it on in Settings > Intelligence.
+
+- [How to connect, what it can do, its limits](${SITE}agents/)
+- [Short guide for an agent (Markdown)](${SITE}agents/guide.md)
+- [Every tool and setting (JSON)](${SITE}agents/tools.json)
+
+## Good to know
+
 PDFBrick Web and the Windows app open and change files on the user's own device. A few tools need the Windows app; see the fact sheet's limits.
 `);
 
@@ -423,6 +472,8 @@ ${all.map(u => `  <url><loc>${u.loc}</loc><lastmod>${u.lastmod}</lastmod></url>`
 
 // ---------------------------------------------------------------- write, or check
 const problems: string[] = [];
+/* the tools as data must be the app's tools (npm run agent-tools asks the app again) */
+{ const [a, b] = [agentTools.map(t => `${t.id}|${t.label}`), TOOLS.map(t => `${t.id}|${t.label}`)]; if (a.join() !== b.join()) problems.push('geo/agent-tools.json is not the app\'s tools: run npm run agent-tools'); }
 if (!homeQa.length) problems.push('site/index.html: its questions were not found (the "Questions" heading), so search engines get none');
 /* how many tools there are, wherever it is written by hand */
 for (const p of countedFiles(existsSync('content/blog') ? readdirSync('content/blog') : [])) if (existsSync(p)) problems.push(...countProblems(p, readText(p), TOOLS.length));
@@ -447,7 +498,7 @@ if (!existsSync('site/robots.txt')) problems.push('site/robots.txt is missing');
 else if (!/User-agent:\s*\*\s+Allow:\s*\//i.test(readText('site/robots.txt'))) problems.push('robots.txt no longer lets every crawler in: the owner decides that');
 // a page the generator used to make but no longer does (a renamed tool) is removed, so no stale page stays findable
 const made = new Set([...files.keys()]);
-const stale = ['site/tools', 'site/blog'].flatMap(d => existsSync(d) ? readdirSync(d).map(f => `${d}/${f}`) : []).filter(f => !made.has(f));
+const stale = ['site/tools', 'site/blog', 'site/agents'].flatMap(d => existsSync(d) ? readdirSync(d).map(f => `${d}/${f}`) : []).filter(f => !made.has(f));
 
 if (CHECK) {
   for (const [path, text] of files) if (!existsSync(path) || readText(path) !== text) problems.push(`${path} is out of date: run npm run seo`);

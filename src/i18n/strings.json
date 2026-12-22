@@ -7454,6 +7454,7 @@
   "{name} is damaged. These parts cannot be read:\n\n{parts}\n\nOpen the rest of the project? Cancel leaves everything as it is now.",
   "{name} is damaged: PDFBrick repaired what it could ({n} pages), and some content may be missing. The file itself is unchanged. Save asks where to keep the copy.",
   "{name} is damaged: {n} of its {m} pages could be read, and some may be incomplete. A repaired copy is open; the file itself is unchanged. Save asks where to keep the copy.",
+  "{name} is in an older Office format (.doc, .xls or .ppt), which AI apps may not have opened. Open it in PDFBrick yourself, or save it as .docx, .xlsx or .pptx first.",
   "{name} is in an older Office format (.doc, .xls or .ppt), which PDFBrick cannot clean. Converting it opens it in Microsoft Office or LibreOffice on this PC, outside PDFBrick's protections. Convert it only if you trust where it came from.",
   "{name} is in the Recycle Bin.",
   "{name} is in the project now. In Write, Insert ▸ Live value puts its values in documents; Research ▸ Compile keeps them up to date.",

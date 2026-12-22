@@ -50,6 +50,9 @@ fn change<T>(app: &AppHandle, with: impl FnOnce(&mut Vec<PathBuf>) -> T) -> Resu
 
 /// True when `path` is inside one of the added folders (after resolving links and "..").
 fn allowed(app: &AppHandle, path: &Path) -> Option<PathBuf> {
+    /* a path to another PC is not even looked up unless it is in a folder added here (mcp.rs network) */
+    let s = path.to_string_lossy();
+    if crate::mcp::network(&s) && !roots(app).iter().any(|r| *r == path || crate::mcp::spelled_in(&s, &r.to_string_lossy())) { return None; }
     let real = path.canonicalize().ok()?;
     roots(app).iter().filter_map(|r| r.canonicalize().ok()).any(|r| real.starts_with(&r)).then_some(real)
 }

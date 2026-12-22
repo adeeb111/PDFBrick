@@ -1,0 +1,2998 @@
+[
+ {
+  "id": "web-studio",
+  "label": "Web Studio",
+  "description": "Make or change a web page the way it looks, or as code: drag in sections, set colours and type for computer, tablet and phone. Start from a template or open your own page; saving changes only what you changed.",
+  "group": "edit",
+  "needsPdf": false,
+  "scriptable": true,
+  "settings": []
+ },
+ {
+  "id": "collect",
+  "label": "Collect values from files",
+  "description": "Gather the values in your files (invoices, forms, quotes, lists) into one table: one row a file, or a row for each line of a list. Open it as a spreadsheet or make a document of it; AI can fill gaps if you ask.",
+  "group": "automate",
+  "needsPdf": false,
+  "scriptable": true,
+  "settings": []
+ },
+ {
+  "id": "factory",
+  "label": "Document Factory",
+  "description": "Write one letter, invoice or certificate with {{Name}} style blanks, pick a spreadsheet, and get one filled PDF per row.",
+  "group": "automate",
+  "needsPdf": true,
+  "scriptable": false,
+  "settings": []
+ },
+ {
+  "id": "form-studio",
+  "label": "Form Studio",
+  "description": "Place form fields by dragging on the page, have Suggest fields find the blank lines a printed form already has, and give each field rules: what it accepts, whether it is needed, a total worked out from other fields, and when it shows.",
+  "group": "edit",
+  "needsPdf": true,
+  "scriptable": false,
+  "settings": []
+ },
+ {
+  "id": "fill-many",
+  "label": "Fill forms from a spreadsheet",
+  "description": "Fill the open form once for every row of a spreadsheet whose column names match the field names, with totals worked out and answers checked first.",
+  "group": "automate",
+  "needsPdf": true,
+  "scriptable": false,
+  "settings": []
+ },
+ {
+  "id": "form-data",
+  "label": "Form answers in and out",
+  "description": "Save a form's answers as JSON, CSV, XFDF or FDF, or put answers from such a file into it. XFA forms too.",
+  "group": "edit",
+  "needsPdf": true,
+  "scriptable": false,
+  "settings": []
+ },
+ {
+  "id": "compare-forms",
+  "label": "Compare filled forms",
+  "description": "Put several filled copies of the same form side by side, field by field, with the fields that differ first; save the table as CSV.",
+  "group": "automate",
+  "needsPdf": false,
+  "scriptable": false,
+  "settings": []
+ },
+ {
+  "id": "workflow",
+  "label": "Workflow Studio",
+  "description": "Chain tools into steps, such as merge then compress then add a password, and run them on many files at once.",
+  "group": "automate",
+  "needsPdf": false,
+  "scriptable": false,
+  "settings": []
+ },
+ {
+  "id": "screenshots",
+  "label": "Screenshot Studio",
+  "description": "Take screenshots (a screen, a window or a tab, after a delay if you like) or paste them, mark them up with boxes, arrows and step numbers, black out what is private, and make a numbered how-to document.",
+  "group": "convert",
+  "needsPdf": false,
+  "scriptable": false,
+  "settings": []
+ },
+ {
+  "id": "photo-map",
+  "label": "Photos on a map",
+  "description": "Places each photo where it was taken, from the GPS your phone or camera saved in it (JPEG; HEIC and camera RAW where the device can read them), joined in the order taken. No background map, so nothing goes online.",
+  "group": "convert",
+  "needsPdf": false,
+  "scriptable": false,
+  "settings": []
+ },
+ {
+  "id": "photo-details",
+  "label": "Photo details",
+  "description": "Camera, lens, exposure, and when and where each photo was taken, as rows in a sheet. Photos are only read. Part of the Media pack.",
+  "group": "convert",
+  "needsPdf": false,
+  "scriptable": true,
+  "settings": null,
+  "settingsNote": "Its settings depend on the file, and cannot be listed ahead."
+ },
+ {
+  "id": "merge",
+  "label": "Merge PDF",
+  "description": "Join several PDFs into one, in the order you choose.",
+  "group": "organize",
+  "needsPdf": true,
+  "scriptable": true,
+  "settings": null,
+  "settingsNote": "Works on other files too: give them with --with (over MCP: the with list). Its settings cannot be listed ahead; without any, its defaults are used."
+ },
+ {
+  "id": "split",
+  "label": "Split PDF",
+  "description": "Cut one PDF into several smaller files.",
+  "group": "organize",
+  "needsPdf": true,
+  "scriptable": true,
+  "settings": []
+ },
+ {
+  "id": "rotate",
+  "label": "Rotate pages",
+  "description": "Turn pages a quarter or half turn so they read the right way up.",
+  "group": "organize",
+  "needsPdf": true,
+  "scriptable": true,
+  "settings": [
+   {
+    "flag": "--pages",
+    "also": [],
+    "label": "Pages",
+    "kind": "pages",
+    "default": ""
+   },
+   {
+    "flag": "--deg",
+    "also": [
+     "--turn"
+    ],
+    "label": "Turn",
+    "kind": "select",
+    "choices": [
+     {
+      "value": "90",
+      "label": "Clockwise, a quarter turn"
+     },
+     {
+      "value": "270",
+      "label": "Anticlockwise, a quarter turn"
+     },
+     {
+      "value": "180",
+      "label": "Upside down, a half turn"
+     }
+    ],
+    "default": "90"
+   }
+  ]
+ },
+ {
+  "id": "remove-pages",
+  "label": "Remove pages",
+  "description": "Delete the pages you pick.",
+  "group": "organize",
+  "needsPdf": true,
+  "scriptable": true,
+  "settings": [
+   {
+    "flag": "--pages",
+    "also": [],
+    "label": "Pages",
+    "kind": "pages",
+    "default": "1"
+   }
+  ]
+ },
+ {
+  "id": "extract-pages",
+  "label": "Extract pages",
+  "description": "Copy the pages you pick into a new PDF. The original keeps them.",
+  "group": "organize",
+  "needsPdf": true,
+  "scriptable": true,
+  "settings": [
+   {
+    "flag": "--pages",
+    "also": [],
+    "label": "Pages",
+    "kind": "pages",
+    "default": ""
+   }
+  ]
+ },
+ {
+  "id": "reverse",
+  "label": "Reverse page order",
+  "description": "Put the pages in the opposite order, last page first.",
+  "group": "organize",
+  "needsPdf": true,
+  "scriptable": true,
+  "settings": []
+ },
+ {
+  "id": "organize",
+  "label": "Organize pages",
+  "description": "See every page as a thumbnail and drag them into a new order.",
+  "group": "organize",
+  "needsPdf": true,
+  "scriptable": false,
+  "settings": []
+ },
+ {
+  "id": "remove-blank",
+  "label": "Remove blank pages",
+  "description": "Find pages with almost no ink, such as empty scanned backs, and remove them.",
+  "group": "organize",
+  "needsPdf": true,
+  "scriptable": true,
+  "settings": [
+   {
+    "flag": "--ink",
+    "also": [
+     "--a-page-counts-as-blank-when-ink-covers-less-than"
+    ],
+    "label": "A page counts as blank when ink covers less than",
+    "kind": "range",
+    "min": 0.05,
+    "max": 3,
+    "default": 0.3
+   },
+   {
+    "flag": "--scans",
+    "also": [
+     "--ignore-light-scanner-noise-and-paper-shadows"
+    ],
+    "label": "Ignore light scanner noise and paper shadows",
+    "kind": "check",
+    "default": true
+   }
+  ]
+ },
+ {
+  "id": "n-up",
+  "label": "Pages per sheet",
+  "description": "Print two, four or more pages on each sheet of paper.",
+  "group": "organize",
+  "needsPdf": true,
+  "scriptable": true,
+  "settings": [
+   {
+    "flag": "--n",
+    "also": [
+     "--pages-on-each-sheet"
+    ],
+    "label": "Pages on each sheet",
+    "kind": "select",
+    "choices": [
+     {
+      "value": "2",
+      "label": "2"
+     },
+     {
+      "value": "4",
+      "label": "4"
+     },
+     {
+      "value": "6",
+      "label": "6"
+     },
+     {
+      "value": "8",
+      "label": "8"
+     },
+     {
+      "value": "9",
+      "label": "9"
+     },
+     {
+      "value": "16",
+      "label": "16"
+     }
+    ],
+    "default": "2"
+   },
+   {
+    "flag": "--paper",
+    "also": [],
+    "label": "Paper",
+    "kind": "select",
+    "choices": [
+     {
+      "value": "a4",
+      "label": "A4"
+     },
+     {
+      "value": "letter",
+      "label": "Letter"
+     },
+     {
+      "value": "a3",
+      "label": "A3"
+     }
+    ],
+    "default": "a4"
+   },
+   {
+    "flag": "--order",
+    "also": [],
+    "label": "Order",
+    "kind": "select",
+    "choices": [
+     {
+      "value": "row",
+      "label": "Across, then down"
+     },
+     {
+      "value": "col",
+      "label": "Down, then across"
+     }
+    ],
+    "default": "row"
+   },
+   {
+    "flag": "--margin",
+    "also": [],
+    "label": "Margin",
+    "kind": "number",
+    "min": 0,
+    "max": 72,
+    "default": 18
+   },
+   {
+    "flag": "--border",
+    "also": [
+     "--thin-border-round-each-page"
+    ],
+    "label": "Thin border round each page",
+    "kind": "check",
+    "default": true
+   }
+  ]
+ },
+ {
+  "id": "split-bookmarks",
+  "label": "Split by bookmarks",
+  "description": "One file per chapter: the PDF is cut where its bookmarks start.",
+  "group": "organize",
+  "needsPdf": true,
+  "scriptable": true,
+  "settings": []
+ },
+ {
+  "id": "print-files",
+  "label": "Print several files",
+  "description": "Send several PDFs to Print Studio as one job: one set of settings, one Print Doctor check and one paper and ink estimate for them all.",
+  "group": "organize",
+  "needsPdf": false,
+  "scriptable": false,
+  "settings": []
+ },
+ {
+  "id": "booklet",
+  "label": "Booklet",
+  "description": "Pages arranged two to a side in folding order: print on both sides, fold in the middle, and it reads like a booklet.",
+  "group": "organize",
+  "needsPdf": true,
+  "scriptable": true,
+  "settings": [
+   {
+    "flag": "--paper",
+    "also": [
+     "--paper-you-print-on"
+    ],
+    "label": "Paper you print on",
+    "kind": "select",
+    "choices": [
+     {
+      "value": "a4",
+      "label": "A4"
+     },
+     {
+      "value": "letter",
+      "label": "Letter"
+     },
+     {
+      "value": "a3",
+      "label": "A3 (makes A4 pages)"
+     },
+     {
+      "value": "legal",
+      "label": "Legal"
+     }
+    ],
+    "default": "a4"
+   }
+  ]
+ },
+ {
+  "id": "scale-pages",
+  "label": "Fit pages to paper",
+  "description": "Make every page one paper size, such as A4 or Letter, keeping proportions. Handy for printing a mix of sizes.",
+  "group": "organize",
+  "needsPdf": true,
+  "scriptable": true,
+  "settings": [
+   {
+    "flag": "--paper",
+    "also": [
+     "--paper-size"
+    ],
+    "label": "Paper size",
+    "kind": "select",
+    "choices": [
+     {
+      "value": "a4",
+      "label": "A4"
+     },
+     {
+      "value": "letter",
+      "label": "Letter"
+     },
+     {
+      "value": "legal",
+      "label": "Legal"
+     },
+     {
+      "value": "a3",
+      "label": "A3"
+     },
+     {
+      "value": "a5",
+      "label": "A5"
+     }
+    ],
+    "default": "a4"
+   },
+   {
+    "flag": "--margin",
+    "also": [],
+    "label": "Margin",
+    "kind": "number",
+    "min": 0,
+    "max": 72,
+    "default": 0
+   }
+  ]
+ },
+ {
+  "id": "add-blank",
+  "label": "Add blank pages",
+  "description": "Insert a blank page at the start, the end, or after every page.",
+  "group": "organize",
+  "needsPdf": true,
+  "scriptable": true,
+  "settings": [
+   {
+    "flag": "--where",
+    "also": [],
+    "label": "Where",
+    "kind": "select",
+    "choices": [
+     {
+      "value": "end",
+      "label": "One at the end"
+     },
+     {
+      "value": "start",
+      "label": "One at the start"
+     },
+     {
+      "value": "each",
+      "label": "One after every page (to print single-sided pages two-sided)"
+     }
+    ],
+    "default": "end"
+   }
+  ]
+ },
+ {
+  "id": "collate",
+  "label": "Mix fronts and backs",
+  "description": "Scanned all the fronts, then all the backs? Mix the two files into one, in page order.",
+  "group": "organize",
+  "needsPdf": false,
+  "scriptable": true,
+  "settings": null,
+  "settingsNote": "Works on other files too: give them with --with (over MCP: the with list). Its settings cannot be listed ahead; without any, its defaults are used."
+ },
+ {
+  "id": "divide-pages",
+  "label": "Divide pages",
+  "description": "Cut each page into halves or quarters, such as a scanned two-page book spread into two pages.",
+  "group": "organize",
+  "needsPdf": true,
+  "scriptable": true,
+  "settings": [
+   {
+    "flag": "--how",
+    "also": [
+     "--cut-each-page-into"
+    ],
+    "label": "Cut each page into",
+    "kind": "select",
+    "choices": [
+     {
+      "value": "2x1",
+      "label": "Left and right halves (book spreads)"
+     },
+     {
+      "value": "1x2",
+      "label": "Top and bottom halves"
+     },
+     {
+      "value": "2x2",
+      "label": "Four quarters"
+     }
+    ],
+    "default": "2x1"
+   }
+  ]
+ },
+ {
+  "id": "one-page",
+  "label": "All pages on one page",
+  "description": "Put every page one under the other on a single long page.",
+  "group": "organize",
+  "needsPdf": true,
+  "scriptable": true,
+  "settings": []
+ },
+ {
+  "id": "remove-duplicates",
+  "label": "Remove repeated pages",
+  "description": "Find pages that repeat an earlier one, such as a page scanned twice, and remove them.",
+  "group": "organize",
+  "needsPdf": true,
+  "scriptable": true,
+  "settings": []
+ },
+ {
+  "id": "poster",
+  "label": "Poster",
+  "description": "Print one page large across several sheets, overlapping a little to tape together.",
+  "group": "organize",
+  "needsPdf": true,
+  "scriptable": true,
+  "settings": [
+   {
+    "flag": "--page",
+    "also": [],
+    "label": "Page",
+    "kind": "number",
+    "min": 1,
+    "max": 1,
+    "default": 1
+   },
+   {
+    "flag": "--across",
+    "also": [
+     "--sheets-across"
+    ],
+    "label": "Sheets across",
+    "kind": "number",
+    "min": 2,
+    "max": 10,
+    "default": 2
+   },
+   {
+    "flag": "--paper",
+    "also": [
+     "--paper-you-print-on"
+    ],
+    "label": "Paper you print on",
+    "kind": "select",
+    "choices": [
+     {
+      "value": "a4",
+      "label": "A4"
+     },
+     {
+      "value": "letter",
+      "label": "Letter"
+     },
+     {
+      "value": "a3",
+      "label": "A3"
+     }
+    ],
+    "default": "a4"
+   }
+  ]
+ },
+ {
+  "id": "annotate",
+  "label": "Annotate PDF",
+  "description": "Highlight, comment, draw and add text boxes on the pages.",
+  "group": "edit",
+  "needsPdf": true,
+  "scriptable": false,
+  "settings": []
+ },
+ {
+  "id": "fill-form",
+  "label": "Fill in a form",
+  "description": "Type the answers into a PDF form in one list. The form stays fillable.",
+  "group": "edit",
+  "needsPdf": true,
+  "scriptable": true,
+  "settings": []
+ },
+ {
+  "id": "make-fillable",
+  "label": "Make a fillable form",
+  "description": "Turn blank lines (____) into fields to type in, and empty boxes into tick boxes.",
+  "group": "edit",
+  "needsPdf": true,
+  "scriptable": true,
+  "settings": []
+ },
+ {
+  "id": "sign",
+  "label": "Sign",
+  "description": "Sign with your finger, a pen or the mouse, or type your name, then place it on the page.",
+  "group": "edit",
+  "needsPdf": true,
+  "scriptable": false,
+  "settings": []
+ },
+ {
+  "id": "stamp",
+  "label": "Add a stamp",
+  "description": "Stamp Approved, Paid, Draft or your own words, with the date, in a corner or the middle.",
+  "group": "edit",
+  "needsPdf": true,
+  "scriptable": true,
+  "settings": [
+   {
+    "flag": "--word",
+    "also": [
+     "--stamp"
+    ],
+    "label": "Stamp",
+    "kind": "select",
+    "choices": [
+     {
+      "value": "Approved",
+      "label": "Approved"
+     },
+     {
+      "value": "Paid",
+      "label": "Paid"
+     },
+     {
+      "value": "Received",
+      "label": "Received"
+     },
+     {
+      "value": "Draft",
+      "label": "Draft"
+     },
+     {
+      "value": "Copy",
+      "label": "Copy"
+     },
+     {
+      "value": "Confidential",
+      "label": "Confidential"
+     },
+     {
+      "value": "Rejected",
+      "label": "Rejected"
+     },
+     {
+      "value": "Void",
+      "label": "Void"
+     },
+     {
+      "value": "custom",
+      "label": "My own words…"
+     }
+    ],
+    "default": "Approved"
+   },
+   {
+    "flag": "--custom",
+    "also": [
+     "--my-own-words-when-chosen-above"
+    ],
+    "label": "My own words (when chosen above)",
+    "kind": "text",
+    "default": ""
+   },
+   {
+    "flag": "--sub",
+    "also": [
+     "--under-it"
+    ],
+    "label": "Under it",
+    "kind": "text",
+    "default": "Dec 21, 2026"
+   },
+   {
+    "flag": "--spot",
+    "also": [
+     "--where"
+    ],
+    "label": "Where",
+    "kind": "select",
+    "choices": [
+     {
+      "value": "tr",
+      "label": "Top right"
+     },
+     {
+      "value": "tl",
+      "label": "Top left"
+     },
+     {
+      "value": "br",
+      "label": "Bottom right"
+     },
+     {
+      "value": "bl",
+      "label": "Bottom left"
+     },
+     {
+      "value": "c",
+      "label": "Centre"
+     }
+    ],
+    "default": "tr"
+   },
+   {
+    "flag": "--pages",
+    "also": [],
+    "label": "Pages",
+    "kind": "pages",
+    "default": "1"
+   }
+  ]
+ },
+ {
+  "id": "watermark",
+  "label": "Add watermark",
+  "description": "Stamp text such as DRAFT or CONFIDENTIAL on the pages: diagonal, centred, tiled, top or bottom.",
+  "group": "edit",
+  "needsPdf": true,
+  "scriptable": true,
+  "settings": [
+   {
+    "flag": "--kind",
+    "also": [
+     "--watermark"
+    ],
+    "label": "Watermark",
+    "kind": "select",
+    "choices": [
+     {
+      "value": "text",
+      "label": "Text"
+     },
+     {
+      "value": "image",
+      "label": "Picture (logo or stamp)"
+     }
+    ],
+    "default": "text"
+   },
+   {
+    "flag": "--text",
+    "also": [],
+    "label": "Text",
+    "kind": "text",
+    "default": "CONFIDENTIAL"
+   },
+   {
+    "flag": "--size",
+    "also": [
+     "--text-size"
+    ],
+    "label": "Text size",
+    "kind": "number",
+    "min": 6,
+    "max": 300,
+    "default": 60
+   },
+   {
+    "flag": "--color",
+    "also": [
+     "--colour"
+    ],
+    "label": "Colour",
+    "kind": "color",
+    "default": "#E5484D"
+   },
+   {
+    "flag": "--opacity",
+    "also": [],
+    "label": "Opacity",
+    "kind": "range",
+    "min": 5,
+    "max": 100,
+    "default": 25
+   },
+   {
+    "flag": "--layout",
+    "also": [
+     "--placement"
+    ],
+    "label": "Placement",
+    "kind": "select",
+    "choices": [
+     {
+      "value": "diagonal",
+      "label": "Diagonal, centre"
+     },
+     {
+      "value": "center",
+      "label": "Centre"
+     },
+     {
+      "value": "tile",
+      "label": "Tiled across the page"
+     },
+     {
+      "value": "top",
+      "label": "Top"
+     },
+     {
+      "value": "bottom",
+      "label": "Bottom"
+     }
+    ],
+    "default": "diagonal"
+   },
+   {
+    "flag": "--pages",
+    "also": [],
+    "label": "Pages",
+    "kind": "pages",
+    "default": ""
+   }
+  ]
+ },
+ {
+  "id": "page-numbers",
+  "label": "Add page numbers",
+  "description": "Add page numbers in the position and format you choose, such as Page 3 of 10.",
+  "group": "edit",
+  "needsPdf": true,
+  "scriptable": true,
+  "settings": [
+   {
+    "flag": "--fmt",
+    "also": [
+     "--format"
+    ],
+    "label": "Format",
+    "kind": "select",
+    "choices": [
+     {
+      "value": "{n}",
+      "label": "1"
+     },
+     {
+      "value": "Page {n}",
+      "label": "Page 1"
+     },
+     {
+      "value": "Page {n} of {total}",
+      "label": "Page 1 of 10"
+     },
+     {
+      "value": "{n} / {total}",
+      "label": "1 / 10"
+     },
+     {
+      "value": "- {n} -",
+      "label": "- 1 -"
+     }
+    ],
+    "default": "{n}"
+   },
+   {
+    "flag": "--custom",
+    "also": [
+     "--or-your-own-format-n-number-total-pages"
+    ],
+    "label": "Or your own format ({n} = number, {total} = pages)",
+    "kind": "text",
+    "default": ""
+   },
+   {
+    "flag": "--pos",
+    "also": [
+     "--position"
+    ],
+    "label": "Position",
+    "kind": "select",
+    "choices": [
+     {
+      "value": "bc",
+      "label": "Bottom centre"
+     },
+     {
+      "value": "br",
+      "label": "Bottom right"
+     },
+     {
+      "value": "bl",
+      "label": "Bottom left"
+     },
+     {
+      "value": "tc",
+      "label": "Top centre"
+     },
+     {
+      "value": "tr",
+      "label": "Top right"
+     },
+     {
+      "value": "tl",
+      "label": "Top left"
+     }
+    ],
+    "default": "bc"
+   },
+   {
+    "flag": "--start",
+    "also": [
+     "--first-number"
+    ],
+    "label": "First number",
+    "kind": "number",
+    "min": 0,
+    "max": null,
+    "default": 1
+   },
+   {
+    "flag": "--size",
+    "also": [
+     "--text-size"
+    ],
+    "label": "Text size",
+    "kind": "number",
+    "min": 5,
+    "max": 72,
+    "default": 10
+   },
+   {
+    "flag": "--margin",
+    "also": [
+     "--distance-from-edge"
+    ],
+    "label": "Distance from edge",
+    "kind": "number",
+    "min": 0,
+    "max": 200,
+    "default": 28
+   },
+   {
+    "flag": "--color",
+    "also": [
+     "--colour"
+    ],
+    "label": "Colour",
+    "kind": "color",
+    "default": "#16181D"
+   },
+   {
+    "flag": "--pages",
+    "also": [
+     "--pages-to-number"
+    ],
+    "label": "Pages to number",
+    "kind": "pages",
+    "default": ""
+   }
+  ]
+ },
+ {
+  "id": "header-footer",
+  "label": "Header and footer",
+  "description": "Add text at the top and bottom of pages: left, centre and right, with page numbers, date and file name filled in.",
+  "group": "edit",
+  "needsPdf": true,
+  "scriptable": true,
+  "settings": [
+   {
+    "flag": "--hl",
+    "also": [
+     "--header-left"
+    ],
+    "label": "Header, left",
+    "kind": "text",
+    "default": ""
+   },
+   {
+    "flag": "--hc",
+    "also": [
+     "--header-centre"
+    ],
+    "label": "Header, centre",
+    "kind": "text",
+    "default": ""
+   },
+   {
+    "flag": "--hr",
+    "also": [
+     "--header-right"
+    ],
+    "label": "Header, right",
+    "kind": "text",
+    "default": "{date}"
+   },
+   {
+    "flag": "--fl",
+    "also": [
+     "--footer-left"
+    ],
+    "label": "Footer, left",
+    "kind": "text",
+    "default": "{file}"
+   },
+   {
+    "flag": "--fc",
+    "also": [
+     "--footer-centre"
+    ],
+    "label": "Footer, centre",
+    "kind": "text",
+    "default": ""
+   },
+   {
+    "flag": "--fr",
+    "also": [
+     "--footer-right"
+    ],
+    "label": "Footer, right",
+    "kind": "text",
+    "default": "Page {page} of {pages}"
+   },
+   {
+    "flag": "--size",
+    "also": [
+     "--text-size"
+    ],
+    "label": "Text size",
+    "kind": "number",
+    "min": 5,
+    "max": 36,
+    "default": 9
+   },
+   {
+    "flag": "--color",
+    "also": [
+     "--colour"
+    ],
+    "label": "Colour",
+    "kind": "color",
+    "default": "#4B5563"
+   },
+   {
+    "flag": "--margin",
+    "also": [
+     "--distance-from-the-edge"
+    ],
+    "label": "Distance from the edge",
+    "kind": "number",
+    "min": 4,
+    "max": 144,
+    "default": 24
+   },
+   {
+    "flag": "--pages",
+    "also": [],
+    "label": "Pages",
+    "kind": "pages",
+    "default": ""
+   }
+  ]
+ },
+ {
+  "id": "page-labels",
+  "label": "Page labels",
+  "description": "Set what viewers show as page numbers, such as i, ii, iii for the front pages, then 1, 2, 3.",
+  "group": "edit",
+  "needsPdf": true,
+  "scriptable": true,
+  "settings": [
+   {
+    "flag": "--front",
+    "also": [
+     "--pages-in-the-front-section-cover-contents"
+    ],
+    "label": "Pages in the front section (cover, contents)",
+    "kind": "number",
+    "min": 0,
+    "max": 0,
+    "default": 0
+   },
+   {
+    "flag": "--fs",
+    "also": [
+     "--front-section-numbers"
+    ],
+    "label": "Front section numbers",
+    "kind": "select",
+    "choices": [
+     {
+      "value": "r",
+      "label": "i, ii, iii"
+     },
+     {
+      "value": "R",
+      "label": "I, II, III"
+     },
+     {
+      "value": "D",
+      "label": "1, 2, 3"
+     },
+     {
+      "value": "a",
+      "label": "a, b, c"
+     },
+     {
+      "value": "A",
+      "label": "A, B, C"
+     },
+     {
+      "value": "",
+      "label": "No number (prefix only)"
+     }
+    ],
+    "default": "r"
+   },
+   {
+    "flag": "--bs",
+    "also": [
+     "--main-section-numbers"
+    ],
+    "label": "Main section numbers",
+    "kind": "select",
+    "choices": [
+     {
+      "value": "r",
+      "label": "i, ii, iii"
+     },
+     {
+      "value": "R",
+      "label": "I, II, III"
+     },
+     {
+      "value": "D",
+      "label": "1, 2, 3"
+     },
+     {
+      "value": "a",
+      "label": "a, b, c"
+     },
+     {
+      "value": "A",
+      "label": "A, B, C"
+     },
+     {
+      "value": "",
+      "label": "No number (prefix only)"
+     }
+    ],
+    "default": "D"
+   },
+   {
+    "flag": "--prefix",
+    "also": [
+     "--prefix-for-the-main-section-optional"
+    ],
+    "label": "Prefix for the main section (optional)",
+    "kind": "text",
+    "default": ""
+   },
+   {
+    "flag": "--first",
+    "also": [
+     "--main-section-starts-at"
+    ],
+    "label": "Main section starts at",
+    "kind": "number",
+    "min": 1,
+    "max": 100000,
+    "default": 1
+   }
+  ]
+ },
+ {
+  "id": "toc",
+  "label": "Table of contents",
+  "description": "A contents page at the start, made from the headings, where each entry jumps to its page.",
+  "group": "edit",
+  "needsPdf": true,
+  "scriptable": true,
+  "settings": []
+ },
+ {
+  "id": "auto-crop",
+  "label": "Trim white margins",
+  "description": "Trim the empty white margins round each page, for reading on a small screen.",
+  "group": "edit",
+  "needsPdf": true,
+  "scriptable": true,
+  "settings": [
+   {
+    "flag": "--margin",
+    "also": [
+     "--room-left-round-the-content"
+    ],
+    "label": "Room left round the content",
+    "kind": "number",
+    "min": 0,
+    "max": 72,
+    "default": 12
+   }
+  ]
+ },
+ {
+  "id": "crop",
+  "label": "Crop PDF",
+  "description": "Trim the edges of pages to hide margins or keep one area.",
+  "group": "edit",
+  "needsPdf": true,
+  "scriptable": false,
+  "settings": []
+ },
+ {
+  "id": "bookmarks",
+  "label": "Edit bookmarks",
+  "description": "Add, rename and reorder the bookmarks that make a contents list.",
+  "group": "edit",
+  "needsPdf": true,
+  "scriptable": true,
+  "settings": null,
+  "settingsNote": "Its settings depend on the file, and cannot be listed ahead."
+ },
+ {
+  "id": "metadata",
+  "label": "Edit metadata",
+  "description": "Change the title, author, subject and keywords stored in the file.",
+  "group": "edit",
+  "needsPdf": true,
+  "scriptable": true,
+  "settings": [
+   {
+    "flag": "--title",
+    "also": [],
+    "label": "Title",
+    "kind": "text",
+    "default": ""
+   },
+   {
+    "flag": "--author",
+    "also": [],
+    "label": "Author",
+    "kind": "text",
+    "default": ""
+   },
+   {
+    "flag": "--subject",
+    "also": [],
+    "label": "Subject",
+    "kind": "text",
+    "default": ""
+   },
+   {
+    "flag": "--keywords",
+    "also": [
+     "--keywords-comma-separated"
+    ],
+    "label": "Keywords (comma separated)",
+    "kind": "text",
+    "default": ""
+   },
+   {
+    "flag": "--creator",
+    "also": [
+     "--created-with"
+    ],
+    "label": "Created with",
+    "kind": "text",
+    "default": "pdf-lib (https://github.com/Hopding/pdf-lib)"
+   },
+   {
+    "flag": "--producer",
+    "also": [],
+    "label": "Producer",
+    "kind": "text",
+    "default": "pdf-lib (https://github.com/Hopding/pdf-lib)"
+   }
+  ]
+ },
+ {
+  "id": "bates",
+  "label": "Bates numbering",
+  "description": "Number every page of one or many files in sequence, with a prefix, for legal and audit work.",
+  "group": "edit",
+  "needsPdf": false,
+  "scriptable": true,
+  "settings": [
+   {
+    "flag": "--prefix",
+    "also": [],
+    "label": "Prefix",
+    "kind": "text",
+    "default": "ABC"
+   },
+   {
+    "flag": "--start",
+    "also": [
+     "--first-number"
+    ],
+    "label": "First number",
+    "kind": "number",
+    "min": 0,
+    "max": null,
+    "default": 1
+   },
+   {
+    "flag": "--digits",
+    "also": [],
+    "label": "Digits",
+    "kind": "number",
+    "min": 1,
+    "max": 12,
+    "default": 6
+   },
+   {
+    "flag": "--suffix",
+    "also": [],
+    "label": "Suffix",
+    "kind": "text",
+    "default": ""
+   },
+   {
+    "flag": "--pos",
+    "also": [
+     "--position"
+    ],
+    "label": "Position",
+    "kind": "select",
+    "choices": [
+     {
+      "value": "bc",
+      "label": "Bottom centre"
+     },
+     {
+      "value": "br",
+      "label": "Bottom right"
+     },
+     {
+      "value": "bl",
+      "label": "Bottom left"
+     },
+     {
+      "value": "tc",
+      "label": "Top centre"
+     },
+     {
+      "value": "tr",
+      "label": "Top right"
+     },
+     {
+      "value": "tl",
+      "label": "Top left"
+     }
+    ],
+    "default": "br"
+   },
+   {
+    "flag": "--size",
+    "also": [
+     "--text-size"
+    ],
+    "label": "Text size",
+    "kind": "number",
+    "min": 5,
+    "max": 36,
+    "default": 9
+   },
+   {
+    "flag": "--margin",
+    "also": [
+     "--distance-from-the-edge"
+    ],
+    "label": "Distance from the edge",
+    "kind": "number",
+    "min": 4,
+    "max": 144,
+    "default": 20
+   },
+   {
+    "flag": "--color",
+    "also": [
+     "--colour"
+    ],
+    "label": "Colour",
+    "kind": "color",
+    "default": "#16181D"
+   }
+  ]
+ },
+ {
+  "id": "qr",
+  "label": "Add QR code",
+  "description": "Put a QR code with a link or text on a page, with an optional caption.",
+  "group": "edit",
+  "needsPdf": true,
+  "scriptable": true,
+  "settings": [
+   {
+    "flag": "--text",
+    "also": [
+     "--link-or-text"
+    ],
+    "label": "Link or text",
+    "kind": "text",
+    "default": ""
+   },
+   {
+    "flag": "--size",
+    "also": [],
+    "label": "Size",
+    "kind": "number",
+    "min": 24,
+    "max": 400,
+    "default": 72
+   },
+   {
+    "flag": "--pos",
+    "also": [
+     "--position"
+    ],
+    "label": "Position",
+    "kind": "select",
+    "choices": [
+     {
+      "value": "br",
+      "label": "Bottom right"
+     },
+     {
+      "value": "bl",
+      "label": "Bottom left"
+     },
+     {
+      "value": "tr",
+      "label": "Top right"
+     },
+     {
+      "value": "tl",
+      "label": "Top left"
+     },
+     {
+      "value": "c",
+      "label": "Centre"
+     }
+    ],
+    "default": "br"
+   },
+   {
+    "flag": "--caption",
+    "also": [
+     "--caption-under-the-code-optional"
+    ],
+    "label": "Caption under the code (optional)",
+    "kind": "text",
+    "default": ""
+   },
+   {
+    "flag": "--pages",
+    "also": [],
+    "label": "Pages",
+    "kind": "pages",
+    "default": "1"
+   }
+  ]
+ },
+ {
+  "id": "add-picture",
+  "label": "Add picture",
+  "description": "Put a logo, stamp or scanned signature (PNG or JPEG) on the pages you pick, in a corner or the centre.",
+  "group": "edit",
+  "needsPdf": true,
+  "scriptable": true,
+  "settings": null,
+  "settingsNote": "Works on other files too: give them with --with (over MCP: the with list). Its settings cannot be listed ahead; without any, its defaults are used."
+ },
+ {
+  "id": "overlay",
+  "label": "Overlay PDF",
+  "description": "Put another PDF behind the pages (letterhead, form background) or on top of them (a stamp).",
+  "group": "edit",
+  "needsPdf": true,
+  "scriptable": true,
+  "settings": null,
+  "settingsNote": "Works on other files too: give them with --with (over MCP: the with list). Its settings cannot be listed ahead; without any, its defaults are used."
+ },
+ {
+  "id": "flatten-forms",
+  "label": "Flatten forms",
+  "description": "Turn form fields into ordinary page content: the answers stay and can no longer be changed.",
+  "group": "edit",
+  "needsPdf": true,
+  "scriptable": true,
+  "settings": []
+ },
+ {
+  "id": "remove-annotations",
+  "label": "Remove comments",
+  "description": "Remove comments, highlights, stamps and drawn marks. Form fields stay, and links can stay.",
+  "group": "edit",
+  "needsPdf": true,
+  "scriptable": true,
+  "settings": [
+   {
+    "flag": "--links",
+    "also": [
+     "--keep-links"
+    ],
+    "label": "Keep links",
+    "kind": "check",
+    "default": true
+   }
+  ]
+ },
+ {
+  "id": "office-to-pdf",
+  "label": "Word or PowerPoint to PDF",
+  "description": "Turn Word, PowerPoint and Excel files into PDFs. Uses Office on your PC when it is there; PDFBrick lays them out itself when it is not.",
+  "group": "convert",
+  "needsPdf": false,
+  "scriptable": true,
+  "settings": null,
+  "settingsNote": "Works on other files too: give them with --with (over MCP: the with list). Its settings cannot be listed ahead; without any, its defaults are used."
+ },
+ {
+  "id": "pdf-to-word",
+  "label": "PDF to Word",
+  "description": "Make an editable Word file from a PDF.",
+  "group": "convert",
+  "needsPdf": true,
+  "scriptable": true,
+  "settings": [
+   {
+    "flag": "--mode",
+    "also": [
+     "--result"
+    ],
+    "label": "Result",
+    "kind": "select",
+    "choices": [
+     {
+      "value": "flow",
+      "label": "Editable document: text reflows like a normal Word file"
+     },
+     {
+      "value": "layout",
+      "label": "Looks like the PDF: everything stays in place, still editable"
+     },
+     {
+      "value": "exact",
+      "label": "Exact copy: each page as a picture"
+     }
+    ],
+    "default": "flow"
+   },
+   {
+    "flag": "--orig",
+    "also": [
+     "--keep-the-original-pdf-inside-the-file-so-nothing-is-lost"
+    ],
+    "label": "Keep the original PDF inside the file (so nothing is lost)",
+    "kind": "check",
+    "default": false
+   }
+  ]
+ },
+ {
+  "id": "pdf-to-ppt",
+  "label": "PDF to PowerPoint",
+  "description": "Make a PowerPoint file from a PDF, one slide per page.",
+  "group": "convert",
+  "needsPdf": true,
+  "scriptable": true,
+  "settings": [
+   {
+    "flag": "--mode",
+    "also": [
+     "--result"
+    ],
+    "label": "Result",
+    "kind": "select",
+    "choices": [
+     {
+      "value": "layout",
+      "label": "Looks like the PDF, text editable (recommended for slides)"
+     },
+     {
+      "value": "flow",
+      "label": "Editable text, tables and pictures on plain slides"
+     },
+     {
+      "value": "exact",
+      "label": "Exact copy: each page as a picture"
+     }
+    ],
+    "default": "layout"
+   },
+   {
+    "flag": "--orig",
+    "also": [
+     "--keep-the-original-pdf-inside-the-file-so-nothing-is-lost"
+    ],
+    "label": "Keep the original PDF inside the file (so nothing is lost)",
+    "kind": "check",
+    "default": false
+   }
+  ]
+ },
+ {
+  "id": "paper-to-data",
+  "label": "Paper to Data",
+  "description": "A scanned receipt, statement or printed table becomes a spreadsheet. Unsure values are marked to check.",
+  "group": "convert",
+  "needsPdf": true,
+  "scriptable": true,
+  "settings": [
+   {
+    "flag": "--pages",
+    "also": [],
+    "label": "Pages",
+    "kind": "pages",
+    "default": "1"
+   },
+   {
+    "flag": "--lang",
+    "also": [
+     "--language-of-the-text"
+    ],
+    "label": "Language of the text",
+    "kind": "select",
+    "choices": [
+     {
+      "value": "eng",
+      "label": "English"
+     },
+     {
+      "value": "chi_sim",
+      "label": "Chinese (Simplified)"
+     },
+     {
+      "value": "chi_tra",
+      "label": "Chinese (Traditional)"
+     },
+     {
+      "value": "hin",
+      "label": "Hindi"
+     },
+     {
+      "value": "spa",
+      "label": "Spanish"
+     },
+     {
+      "value": "ara",
+      "label": "Arabic"
+     },
+     {
+      "value": "fra",
+      "label": "French"
+     },
+     {
+      "value": "ben",
+      "label": "Bengali"
+     },
+     {
+      "value": "por",
+      "label": "Portuguese"
+     },
+     {
+      "value": "rus",
+      "label": "Russian"
+     },
+     {
+      "value": "urd",
+      "label": "Urdu"
+     },
+     {
+      "value": "ind",
+      "label": "Indonesian"
+     },
+     {
+      "value": "deu",
+      "label": "German"
+     },
+     {
+      "value": "jpn",
+      "label": "Japanese"
+     },
+     {
+      "value": "mar",
+      "label": "Marathi"
+     },
+     {
+      "value": "tel",
+      "label": "Telugu"
+     },
+     {
+      "value": "tur",
+      "label": "Turkish"
+     },
+     {
+      "value": "tam",
+      "label": "Tamil"
+     },
+     {
+      "value": "vie",
+      "label": "Vietnamese"
+     },
+     {
+      "value": "kor",
+      "label": "Korean"
+     },
+     {
+      "value": "ita",
+      "label": "Italian"
+     },
+     {
+      "value": "pan",
+      "label": "Punjabi"
+     },
+     {
+      "value": "fas",
+      "label": "Persian"
+     },
+     {
+      "value": "tha",
+      "label": "Thai"
+     },
+     {
+      "value": "heb",
+      "label": "Hebrew"
+     },
+     {
+      "value": "ell",
+      "label": "Greek"
+     },
+     {
+      "value": "guj",
+      "label": "Gujarati"
+     },
+     {
+      "value": "ori",
+      "label": "Odia"
+     },
+     {
+      "value": "mal",
+      "label": "Malayalam"
+     },
+     {
+      "value": "kan",
+      "label": "Kannada"
+     },
+     {
+      "value": "sin",
+      "label": "Sinhala"
+     },
+     {
+      "value": "khm",
+      "label": "Khmer"
+     },
+     {
+      "value": "lao",
+      "label": "Lao"
+     },
+     {
+      "value": "mya",
+      "label": "Burmese"
+     },
+     {
+      "value": "amh",
+      "label": "Amharic"
+     },
+     {
+      "value": "kat",
+      "label": "Georgian"
+     },
+     {
+      "value": "hye",
+      "label": "Armenian"
+     }
+    ],
+    "default": "eng"
+   },
+   {
+    "flag": "--lang2",
+    "also": [
+     "--also-reads"
+    ],
+    "label": "Also reads",
+    "kind": "select",
+    "choices": [
+     {
+      "value": "",
+      "label": "Nothing else"
+     },
+     {
+      "value": "eng",
+      "label": "English"
+     },
+     {
+      "value": "chi_sim",
+      "label": "Chinese (Simplified)"
+     },
+     {
+      "value": "chi_tra",
+      "label": "Chinese (Traditional)"
+     },
+     {
+      "value": "hin",
+      "label": "Hindi"
+     },
+     {
+      "value": "spa",
+      "label": "Spanish"
+     },
+     {
+      "value": "ara",
+      "label": "Arabic"
+     },
+     {
+      "value": "fra",
+      "label": "French"
+     },
+     {
+      "value": "ben",
+      "label": "Bengali"
+     },
+     {
+      "value": "por",
+      "label": "Portuguese"
+     },
+     {
+      "value": "rus",
+      "label": "Russian"
+     },
+     {
+      "value": "urd",
+      "label": "Urdu"
+     },
+     {
+      "value": "ind",
+      "label": "Indonesian"
+     },
+     {
+      "value": "deu",
+      "label": "German"
+     },
+     {
+      "value": "jpn",
+      "label": "Japanese"
+     },
+     {
+      "value": "mar",
+      "label": "Marathi"
+     },
+     {
+      "value": "tel",
+      "label": "Telugu"
+     },
+     {
+      "value": "tur",
+      "label": "Turkish"
+     },
+     {
+      "value": "tam",
+      "label": "Tamil"
+     },
+     {
+      "value": "vie",
+      "label": "Vietnamese"
+     },
+     {
+      "value": "kor",
+      "label": "Korean"
+     },
+     {
+      "value": "ita",
+      "label": "Italian"
+     },
+     {
+      "value": "pan",
+      "label": "Punjabi"
+     },
+     {
+      "value": "fas",
+      "label": "Persian"
+     },
+     {
+      "value": "tha",
+      "label": "Thai"
+     },
+     {
+      "value": "heb",
+      "label": "Hebrew"
+     },
+     {
+      "value": "ell",
+      "label": "Greek"
+     },
+     {
+      "value": "guj",
+      "label": "Gujarati"
+     },
+     {
+      "value": "ori",
+      "label": "Odia"
+     },
+     {
+      "value": "mal",
+      "label": "Malayalam"
+     },
+     {
+      "value": "kan",
+      "label": "Kannada"
+     },
+     {
+      "value": "sin",
+      "label": "Sinhala"
+     },
+     {
+      "value": "khm",
+      "label": "Khmer"
+     },
+     {
+      "value": "lao",
+      "label": "Lao"
+     },
+     {
+      "value": "mya",
+      "label": "Burmese"
+     },
+     {
+      "value": "amh",
+      "label": "Amharic"
+     },
+     {
+      "value": "kat",
+      "label": "Georgian"
+     },
+     {
+      "value": "hye",
+      "label": "Armenian"
+     }
+    ],
+    "default": ""
+   }
+  ]
+ },
+ {
+  "id": "pdf-to-excel",
+  "label": "PDF to Excel",
+  "description": "Make an Excel workbook from the tables in a PDF.",
+  "group": "convert",
+  "needsPdf": true,
+  "scriptable": true,
+  "settings": [
+   {
+    "flag": "--layout",
+    "also": [
+     "--sheets"
+    ],
+    "label": "Sheets",
+    "kind": "select",
+    "choices": [
+     {
+      "value": "table",
+      "label": "One sheet per table"
+     },
+     {
+      "value": "one",
+      "label": "All tables on one sheet"
+     },
+     {
+      "value": "text",
+      "label": "All text, one line per row (when no tables are found)"
+     }
+    ],
+    "default": "table"
+   },
+   {
+    "flag": "--as",
+    "also": [
+     "--save-as"
+    ],
+    "label": "Save as",
+    "kind": "select",
+    "choices": [
+     {
+      "value": "xlsx",
+      "label": "Excel workbook (.xlsx)"
+     },
+     {
+      "value": "csv",
+      "label": "CSV (one file per sheet, zipped when more than one)"
+     }
+    ],
+    "default": "xlsx"
+   }
+  ]
+ },
+ {
+  "id": "images-to-pdf",
+  "label": "Images to PDF",
+  "description": "Put JPG and PNG pictures into one PDF, one picture per page.",
+  "group": "convert",
+  "needsPdf": false,
+  "scriptable": true,
+  "settings": null,
+  "settingsNote": "Works on other files too: give them with --with (over MCP: the with list). Its settings cannot be listed ahead; without any, its defaults are used."
+ },
+ {
+  "id": "pdf-to-images",
+  "label": "PDF to images",
+  "description": "Save each page as a PNG, JPG or WebP picture.",
+  "group": "convert",
+  "needsPdf": true,
+  "scriptable": true,
+  "settings": [
+   {
+    "flag": "--fmt",
+    "also": [
+     "--format"
+    ],
+    "label": "Format",
+    "kind": "select",
+    "choices": [
+     {
+      "value": "png",
+      "label": "PNG (sharp text)"
+     },
+     {
+      "value": "jpeg",
+      "label": "JPEG (smaller photos)"
+     },
+     {
+      "value": "webp",
+      "label": "WebP (small, for the web)"
+     }
+    ],
+    "default": "png"
+   },
+   {
+    "flag": "--dpi",
+    "also": [
+     "--resolution"
+    ],
+    "label": "Resolution",
+    "kind": "select",
+    "choices": [
+     {
+      "value": "72",
+      "label": "72 dpi (screen)"
+     },
+     {
+      "value": "150",
+      "label": "150 dpi"
+     },
+     {
+      "value": "300",
+      "label": "300 dpi (print)"
+     },
+     {
+      "value": "600",
+      "label": "600 dpi"
+     }
+    ],
+    "default": "150"
+   },
+   {
+    "flag": "--pages",
+    "also": [],
+    "label": "Pages",
+    "kind": "pages",
+    "default": ""
+   }
+  ]
+ },
+ {
+  "id": "pdf-to-markdown",
+  "label": "PDF to Markdown or text",
+  "description": "Save the text as Markdown, keeping headings, lists and tables, or as plain text.",
+  "group": "convert",
+  "needsPdf": true,
+  "scriptable": true,
+  "settings": [
+   {
+    "flag": "--as",
+    "also": [
+     "--save-as"
+    ],
+    "label": "Save as",
+    "kind": "select",
+    "choices": [
+     {
+      "value": "md",
+      "label": "Markdown (.md): headings, lists and tables kept"
+     },
+     {
+      "value": "txt",
+      "label": "Plain text (.txt)"
+     }
+    ],
+    "default": "md"
+   }
+  ]
+ },
+ {
+  "id": "text-to-pdf",
+  "label": "Text or Markdown to PDF",
+  "description": "Turn text and Markdown files into PDFs. Markdown keeps its headings, lists and code.",
+  "group": "convert",
+  "needsPdf": false,
+  "scriptable": true,
+  "settings": null,
+  "settingsNote": "Works on other files too: give them with --with (over MCP: the with list). Its settings cannot be listed ahead; without any, its defaults are used."
+ },
+ {
+  "id": "dark-copy",
+  "label": "Dark reading copy",
+  "description": "A copy with light text on dark pages, easier on the eyes at night. Text stays searchable.",
+  "group": "convert",
+  "needsPdf": true,
+  "scriptable": true,
+  "settings": []
+ },
+ {
+  "id": "html-to-pdf",
+  "label": "HTML to PDF",
+  "description": "Turn a saved web page (.html) into a PDF. Windows app only.",
+  "group": "convert",
+  "needsPdf": false,
+  "scriptable": true,
+  "settings": []
+ },
+ {
+  "id": "pdfa",
+  "label": "PDF/A for archiving",
+  "description": "Make a PDF/A copy, the version archives and courts ask for.",
+  "group": "convert",
+  "needsPdf": true,
+  "scriptable": true,
+  "settings": []
+ },
+ {
+  "id": "compress",
+  "label": "Compress PDF",
+  "description": "Make the file smaller, to fit an email or an upload limit.",
+  "group": "optimize",
+  "needsPdf": true,
+  "scriptable": true,
+  "settings": [
+   {
+    "flag": "--level",
+    "also": [
+     "--how-much"
+    ],
+    "label": "How much",
+    "kind": "select",
+    "choices": [
+     {
+      "value": "low",
+      "label": "Light: pictures stay sharp"
+     },
+     {
+      "value": "medium",
+      "label": "Recommended: good for screen and printing"
+     },
+     {
+      "value": "high",
+      "label": "Strong: smallest file, pictures get softer"
+     }
+    ],
+    "default": "medium"
+   }
+  ]
+ },
+ {
+  "id": "grayscale",
+  "label": "Grayscale or picture copy",
+  "description": "Make a black-and-white copy for printing, or flatten everything into pictures. The copy has no selectable text; the original keeps it.",
+  "group": "optimize",
+  "needsPdf": true,
+  "scriptable": true,
+  "settings": [
+   {
+    "flag": "--col",
+    "also": [
+     "--copy"
+    ],
+    "label": "Copy",
+    "kind": "select",
+    "choices": [
+     {
+      "value": "gray",
+      "label": "Grayscale: text stays text, about the same size"
+     },
+     {
+      "value": "color",
+      "label": "Pictures: every page flattened, in colour"
+     }
+    ],
+    "default": "gray"
+   },
+   {
+    "flag": "--dpi",
+    "also": [
+     "--picture-quality"
+    ],
+    "label": "Picture quality",
+    "kind": "select",
+    "choices": [
+     {
+      "value": "100",
+      "label": "Small file (100 dpi)"
+     },
+     {
+      "value": "150",
+      "label": "Normal (150 dpi)"
+     },
+     {
+      "value": "300",
+      "label": "Print quality (300 dpi)"
+     }
+    ],
+    "default": "150"
+   }
+  ]
+ },
+ {
+  "id": "repair",
+  "label": "Repair PDF",
+  "description": "Rebuild a damaged PDF that will not open properly, as a new copy.",
+  "group": "optimize",
+  "needsPdf": false,
+  "scriptable": true,
+  "settings": null,
+  "settingsNote": "Works on other files too: give them with --with (over MCP: the with list). Its settings cannot be listed ahead; without any, its defaults are used."
+ },
+ {
+  "id": "ocr",
+  "label": "Make searchable (OCR)",
+  "description": "Read the text in scanned pages so you can search, select and copy it. 37 languages, including Chinese, Hindi, Arabic and Bengali.",
+  "group": "optimize",
+  "needsPdf": true,
+  "scriptable": true,
+  "settings": [
+   {
+    "flag": "--lang",
+    "also": [
+     "--language-of-the-text"
+    ],
+    "label": "Language of the text",
+    "kind": "select",
+    "choices": [
+     {
+      "value": "eng",
+      "label": "English"
+     },
+     {
+      "value": "chi_sim",
+      "label": "Chinese (Simplified)"
+     },
+     {
+      "value": "chi_tra",
+      "label": "Chinese (Traditional)"
+     },
+     {
+      "value": "hin",
+      "label": "Hindi"
+     },
+     {
+      "value": "spa",
+      "label": "Spanish"
+     },
+     {
+      "value": "ara",
+      "label": "Arabic"
+     },
+     {
+      "value": "fra",
+      "label": "French"
+     },
+     {
+      "value": "ben",
+      "label": "Bengali"
+     },
+     {
+      "value": "por",
+      "label": "Portuguese"
+     },
+     {
+      "value": "rus",
+      "label": "Russian"
+     },
+     {
+      "value": "urd",
+      "label": "Urdu"
+     },
+     {
+      "value": "ind",
+      "label": "Indonesian"
+     },
+     {
+      "value": "deu",
+      "label": "German"
+     },
+     {
+      "value": "jpn",
+      "label": "Japanese"
+     },
+     {
+      "value": "mar",
+      "label": "Marathi"
+     },
+     {
+      "value": "tel",
+      "label": "Telugu"
+     },
+     {
+      "value": "tur",
+      "label": "Turkish"
+     },
+     {
+      "value": "tam",
+      "label": "Tamil"
+     },
+     {
+      "value": "vie",
+      "label": "Vietnamese"
+     },
+     {
+      "value": "kor",
+      "label": "Korean"
+     },
+     {
+      "value": "ita",
+      "label": "Italian"
+     },
+     {
+      "value": "pan",
+      "label": "Punjabi"
+     },
+     {
+      "value": "fas",
+      "label": "Persian"
+     },
+     {
+      "value": "tha",
+      "label": "Thai"
+     },
+     {
+      "value": "heb",
+      "label": "Hebrew"
+     },
+     {
+      "value": "ell",
+      "label": "Greek"
+     },
+     {
+      "value": "guj",
+      "label": "Gujarati"
+     },
+     {
+      "value": "ori",
+      "label": "Odia"
+     },
+     {
+      "value": "mal",
+      "label": "Malayalam"
+     },
+     {
+      "value": "kan",
+      "label": "Kannada"
+     },
+     {
+      "value": "sin",
+      "label": "Sinhala"
+     },
+     {
+      "value": "khm",
+      "label": "Khmer"
+     },
+     {
+      "value": "lao",
+      "label": "Lao"
+     },
+     {
+      "value": "mya",
+      "label": "Burmese"
+     },
+     {
+      "value": "amh",
+      "label": "Amharic"
+     },
+     {
+      "value": "kat",
+      "label": "Georgian"
+     },
+     {
+      "value": "hye",
+      "label": "Armenian"
+     }
+    ],
+    "default": "eng"
+   },
+   {
+    "flag": "--lang2",
+    "also": [
+     "--also-reads"
+    ],
+    "label": "Also reads",
+    "kind": "select",
+    "choices": [
+     {
+      "value": "",
+      "label": "Nothing else"
+     },
+     {
+      "value": "eng",
+      "label": "English"
+     },
+     {
+      "value": "chi_sim",
+      "label": "Chinese (Simplified)"
+     },
+     {
+      "value": "chi_tra",
+      "label": "Chinese (Traditional)"
+     },
+     {
+      "value": "hin",
+      "label": "Hindi"
+     },
+     {
+      "value": "spa",
+      "label": "Spanish"
+     },
+     {
+      "value": "ara",
+      "label": "Arabic"
+     },
+     {
+      "value": "fra",
+      "label": "French"
+     },
+     {
+      "value": "ben",
+      "label": "Bengali"
+     },
+     {
+      "value": "por",
+      "label": "Portuguese"
+     },
+     {
+      "value": "rus",
+      "label": "Russian"
+     },
+     {
+      "value": "urd",
+      "label": "Urdu"
+     },
+     {
+      "value": "ind",
+      "label": "Indonesian"
+     },
+     {
+      "value": "deu",
+      "label": "German"
+     },
+     {
+      "value": "jpn",
+      "label": "Japanese"
+     },
+     {
+      "value": "mar",
+      "label": "Marathi"
+     },
+     {
+      "value": "tel",
+      "label": "Telugu"
+     },
+     {
+      "value": "tur",
+      "label": "Turkish"
+     },
+     {
+      "value": "tam",
+      "label": "Tamil"
+     },
+     {
+      "value": "vie",
+      "label": "Vietnamese"
+     },
+     {
+      "value": "kor",
+      "label": "Korean"
+     },
+     {
+      "value": "ita",
+      "label": "Italian"
+     },
+     {
+      "value": "pan",
+      "label": "Punjabi"
+     },
+     {
+      "value": "fas",
+      "label": "Persian"
+     },
+     {
+      "value": "tha",
+      "label": "Thai"
+     },
+     {
+      "value": "heb",
+      "label": "Hebrew"
+     },
+     {
+      "value": "ell",
+      "label": "Greek"
+     },
+     {
+      "value": "guj",
+      "label": "Gujarati"
+     },
+     {
+      "value": "ori",
+      "label": "Odia"
+     },
+     {
+      "value": "mal",
+      "label": "Malayalam"
+     },
+     {
+      "value": "kan",
+      "label": "Kannada"
+     },
+     {
+      "value": "sin",
+      "label": "Sinhala"
+     },
+     {
+      "value": "khm",
+      "label": "Khmer"
+     },
+     {
+      "value": "lao",
+      "label": "Lao"
+     },
+     {
+      "value": "mya",
+      "label": "Burmese"
+     },
+     {
+      "value": "amh",
+      "label": "Amharic"
+     },
+     {
+      "value": "kat",
+      "label": "Georgian"
+     },
+     {
+      "value": "hye",
+      "label": "Armenian"
+     }
+    ],
+    "default": ""
+   },
+   {
+    "flag": "--skip",
+    "also": [
+     "--skip-pages-that-already-have-any-text"
+    ],
+    "label": "Skip pages that already have any text",
+    "kind": "check",
+    "default": true
+   },
+   {
+    "flag": "--pages",
+    "also": [],
+    "label": "Pages",
+    "kind": "pages",
+    "default": ""
+   }
+  ]
+ },
+ {
+  "id": "clean-scans",
+  "label": "Clean up scans",
+  "description": "Straighten crooked pages, whiten the paper and remove shadows.",
+  "group": "optimize",
+  "needsPdf": true,
+  "scriptable": true,
+  "settings": [
+   {
+    "flag": "--deskew",
+    "also": [
+     "--straighten-crooked-pages"
+    ],
+    "label": "Straighten crooked pages",
+    "kind": "check",
+    "default": true
+   },
+   {
+    "flag": "--whiten",
+    "also": [
+     "--whiten-the-paper-and-remove-shadows"
+    ],
+    "label": "Whiten the paper and remove shadows",
+    "kind": "check",
+    "default": true
+   },
+   {
+    "flag": "--gray",
+    "also": [
+     "--make-black-and-white-smaller-sharper-text"
+    ],
+    "label": "Make black and white (smaller, sharper text)",
+    "kind": "check",
+    "default": false
+   },
+   {
+    "flag": "--dpi",
+    "also": [
+     "--resolution"
+    ],
+    "label": "Resolution",
+    "kind": "select",
+    "choices": [
+     {
+      "value": "150",
+      "label": "150 dpi"
+     },
+     {
+      "value": "200",
+      "label": "200 dpi"
+     },
+     {
+      "value": "300",
+      "label": "300 dpi"
+     }
+    ],
+    "default": "200"
+   },
+   {
+    "flag": "--pages",
+    "also": [],
+    "label": "Pages",
+    "kind": "pages",
+    "default": ""
+   }
+  ]
+ },
+ {
+  "id": "chart-data",
+  "label": "Chart to table",
+  "description": "Read the numbers of a bar or line chart on the page in view, as a table to copy or save as CSV. Values are estimates from the drawing.",
+  "group": "optimize",
+  "needsPdf": true,
+  "scriptable": true,
+  "settings": []
+ },
+ {
+  "id": "tables-to-excel",
+  "label": "Tables to Excel",
+  "description": "Find the tables on the pages and save them in an Excel workbook (one sheet per table) or as CSV files.",
+  "group": "optimize",
+  "needsPdf": true,
+  "scriptable": true,
+  "settings": [
+   {
+    "flag": "--layout",
+    "also": [
+     "--sheets"
+    ],
+    "label": "Sheets",
+    "kind": "select",
+    "choices": [
+     {
+      "value": "table",
+      "label": "One sheet per table"
+     },
+     {
+      "value": "one",
+      "label": "All tables on one sheet"
+     },
+     {
+      "value": "text",
+      "label": "All text, one line per row (when no tables are found)"
+     }
+    ],
+    "default": "table"
+   },
+   {
+    "flag": "--as",
+    "also": [
+     "--save-as"
+    ],
+    "label": "Save as",
+    "kind": "select",
+    "choices": [
+     {
+      "value": "xlsx",
+      "label": "Excel workbook (.xlsx)"
+     },
+     {
+      "value": "csv",
+      "label": "CSV (one file per sheet, zipped when more than one)"
+     }
+    ],
+    "default": "xlsx"
+   }
+  ]
+ },
+ {
+  "id": "extract-images",
+  "label": "Extract images",
+  "description": "Save every picture inside the PDF as its own file.",
+  "group": "optimize",
+  "needsPdf": true,
+  "scriptable": true,
+  "settings": []
+ },
+ {
+  "id": "extract-attachments",
+  "label": "Extract attachments",
+  "description": "Save the files attached inside the PDF.",
+  "group": "optimize",
+  "needsPdf": true,
+  "scriptable": true,
+  "settings": []
+ },
+ {
+  "id": "add-attachments",
+  "label": "Add attachments",
+  "description": "Carry other files inside the PDF, such as the spreadsheet behind a report.",
+  "group": "optimize",
+  "needsPdf": true,
+  "scriptable": true,
+  "settings": null,
+  "settingsNote": "Works on other files too: give them with --with (over MCP: the with list). Its settings cannot be listed ahead; without any, its defaults are used."
+ },
+ {
+  "id": "word-count",
+  "label": "Word count",
+  "description": "Count the words, characters and pages, and see how long it takes to read.",
+  "group": "optimize",
+  "needsPdf": true,
+  "scriptable": true,
+  "settings": []
+ },
+ {
+  "id": "page-sizes",
+  "label": "Page sizes",
+  "description": "List each page's size in millimetres and inches, and its paper name.",
+  "group": "optimize",
+  "needsPdf": true,
+  "scriptable": true,
+  "settings": []
+ },
+ {
+  "id": "list-links",
+  "label": "List links",
+  "description": "List every web link in the PDF, with the page it is on.",
+  "group": "optimize",
+  "needsPdf": true,
+  "scriptable": true,
+  "settings": []
+ },
+ {
+  "id": "redact",
+  "label": "Redact",
+  "description": "Black out text for real. The text under the marks is removed, then the file is checked.",
+  "group": "protect",
+  "needsPdf": true,
+  "scriptable": false,
+  "settings": []
+ },
+ {
+  "id": "protect",
+  "label": "Add password",
+  "description": "Lock the PDF with a password, so only people who know it can open it.",
+  "group": "protect",
+  "needsPdf": true,
+  "scriptable": true,
+  "settings": [
+   {
+    "flag": "--user",
+    "also": [
+     "--password-to-open-the-file"
+    ],
+    "label": "Password to open the file",
+    "kind": "text",
+    "default": ""
+   },
+   {
+    "flag": "--again",
+    "also": [
+     "--type-it-again"
+    ],
+    "label": "Type it again",
+    "kind": "text",
+    "default": ""
+   },
+   {
+    "flag": "--owner",
+    "also": [
+     "--separate-password-to-change-permissions-optional"
+    ],
+    "label": "Separate password to change permissions (optional)",
+    "kind": "text",
+    "default": ""
+   },
+   {
+    "flag": "--print",
+    "also": [
+     "--allow-printing"
+    ],
+    "label": "Allow printing",
+    "kind": "check",
+    "default": true
+   },
+   {
+    "flag": "--copy",
+    "also": [
+     "--allow-copying-text-and-pictures"
+    ],
+    "label": "Allow copying text and pictures",
+    "kind": "check",
+    "default": true
+   },
+   {
+    "flag": "--edit",
+    "also": [
+     "--allow-changes-editing-comments-forms-pages"
+    ],
+    "label": "Allow changes (editing, comments, forms, pages)",
+    "kind": "check",
+    "default": false
+   }
+  ]
+ },
+ {
+  "id": "sign-cert",
+  "label": "Sign with certificate",
+  "description": "Sign with your certificate file (.p12 or .pfx). Earlier signatures stay valid. The password is used once and not kept.",
+  "group": "protect",
+  "needsPdf": true,
+  "scriptable": true,
+  "settings": null,
+  "settingsNote": "Works on other files too: give them with --with (over MCP: the with list). Its settings cannot be listed ahead; without any, its defaults are used."
+ },
+ {
+  "id": "check-signatures",
+  "label": "Check signatures",
+  "description": "Check each digital signature: whether the file changed after signing, and who signed and issued it.",
+  "group": "protect",
+  "needsPdf": true,
+  "scriptable": true,
+  "settings": []
+ },
+ {
+  "id": "accessibility",
+  "label": "Check accessibility",
+  "description": "Check for common problems screen readers have: tags, language, title, text shown as pictures, alt text, form labels, tab order and fonts. Not a certification.",
+  "group": "protect",
+  "needsPdf": true,
+  "scriptable": true,
+  "settings": []
+ },
+ {
+  "id": "unlock",
+  "label": "Remove password",
+  "description": "Open a password-protected PDF (you need its password) and save an unlocked copy.",
+  "group": "protect",
+  "needsPdf": false,
+  "scriptable": true,
+  "settings": null,
+  "settingsNote": "Works on other files too: give them with --with (over MCP: the with list). Its settings cannot be listed ahead; without any, its defaults are used."
+ },
+ {
+  "id": "secure-export",
+  "label": "Secure Export",
+  "description": "Remove metadata, scripts, attached files, hidden layers and old versions before you send a file.",
+  "group": "protect",
+  "needsPdf": true,
+  "scriptable": true,
+  "settings": [
+   {
+    "flag": "--metadata",
+    "also": [
+     "--remove-properties-and-metadata-author-programs-dates-edit-history"
+    ],
+    "label": "Remove properties and metadata (author, programs, dates, edit history)",
+    "kind": "check",
+    "default": true
+   },
+   {
+    "flag": "--scripts",
+    "also": [
+     "--remove-javascript-and-actions-that-open-programs-or-send-data"
+    ],
+    "label": "Remove JavaScript and actions that open programs or send data",
+    "kind": "check",
+    "default": true
+   },
+   {
+    "flag": "--attachments",
+    "also": [
+     "--remove-attached-files-sounds-and-movies"
+    ],
+    "label": "Remove attached files, sounds and movies",
+    "kind": "check",
+    "default": true
+   },
+   {
+    "flag": "--layers",
+    "also": [
+     "--remove-hidden-layers"
+    ],
+    "label": "Remove hidden layers",
+    "kind": "check",
+    "default": true
+   },
+   {
+    "flag": "--hiddentext",
+    "also": [
+     "--remove-invisible-text-also-removes-ocr-text-from-scans"
+    ],
+    "label": "Remove invisible text (also removes OCR text from scans)",
+    "kind": "check",
+    "default": true
+   },
+   {
+    "flag": "--comments",
+    "also": [
+     "--remove-comments-and-markups"
+    ],
+    "label": "Remove comments and markups",
+    "kind": "check",
+    "default": false
+   },
+   {
+    "flag": "--bookmarks",
+    "also": [
+     "--remove-bookmarks-and-alternate-text-what-screen-readers-read-for-pictures"
+    ],
+    "label": "Remove bookmarks and alternate text (what screen readers read for pictures)",
+    "kind": "check",
+    "default": false
+   },
+   {
+    "flag": "--forms",
+    "also": [
+     "--flatten-form-fields-answers-become-fixed-text"
+    ],
+    "label": "Flatten form fields (answers become fixed text)",
+    "kind": "check",
+    "default": false
+   },
+   {
+    "flag": "--pdfbrick",
+    "also": [
+     "--remove-pdfbrick-editing-data-drawings-stay-but-can-no-longer-be-edited"
+    ],
+    "label": "Remove PDFBrick editing data (drawings stay, but can no longer be edited)",
+    "kind": "check",
+    "default": true
+   }
+  ]
+ },
+ {
+  "id": "compare",
+  "label": "Compare two PDFs",
+  "description": "Put two versions side by side and mark what changed.",
+  "group": "protect",
+  "needsPdf": false,
+  "scriptable": false,
+  "settings": []
+ }
+]

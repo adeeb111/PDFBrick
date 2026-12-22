@@ -13,6 +13,18 @@ Facts only: what each version opens, makes and checks. Created by Adeeb Khan.
 - The PDF engine is started afresh when the last file is closed, so its memory goes back to Windows
 - Security: node-forge 1.4.5, parse5 8.1.1, Tauri 2.13; the unmaintained font reader replaced by skrifa
 
+### Safer with AI apps (MCP) and hostile files
+- Files taken out of a PDF for an AI app are never scripts or programs, and are named as attachments. An AI app cannot
+  write a file that other programs read as orders or settings
+- A path to another PC is refused before Windows contacts it
+- `read_text` says when a page holds text a person would not see, or words written as orders to an AI
+- Passwords in a call are no longer on a command line. Turning AI apps off stops what is running. Nothing is left in the
+  temporary folder. Old Office files are not opened for an AI app
+- Web page to PDF: comments made for Word and hidden addresses in styles can no longer fetch anything
+- A project file could put its own form in the window, and small crafted files could freeze it. Neither works now
+- The window cannot be led to another page. Uninstalling removes the kept copies
+- Deleting pages writes the file once, not twice
+
 ### Your files
 - Pick several files; a Shelf for files from any folder; Space previews; status icons; collections; Rename with Undo;
   no 300-file limit

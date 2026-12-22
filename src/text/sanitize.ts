@@ -26,7 +26,8 @@ export function sanitizeHtml(html: string, keepLinks = false): string {
 /* (a tag is read once, quoted values and all, and never longer than 4000 characters, so a long run of unclosed tags
    takes no time; a handler this misses is still taken out by the allow-list below) */
 const TAG = /<[a-zA-Z](?:[^<>"']|"[^"]*"|'[^']*'){0,4000}>/g;
-const HANDLER = /\s+on[a-z0-9_-]*(?:\s*=\s*(?:"[^"]*"|'[^']*'|[^\s"'=<>`]+))?(?=[\s/>])/gi;
+/* ((?<!\s): tried once for a run of spaces, not once for each of them: 80,000 spaces took seconds) */
+const HANDLER = /(?<!\s)\s+on[a-z0-9_-]*(?:\s*=\s*(?:"[^"]*"|'[^']*'|[^\s"'=<>`]+))?(?=[\s/>])/gi;
 export function dropHandlers(html: string): string {
   return /\son/i.test(html) ? html.replace(TAG, tag => tag.replace(HANDLER, '')) : html;
 }

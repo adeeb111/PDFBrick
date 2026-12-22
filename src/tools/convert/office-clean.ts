@@ -365,9 +365,16 @@ export function offlineHtml(bytes: Uint8Array): Uint8Array {
   const text = new TextDecoder(enc).decode(bytes);
   const doc = new DOMParser().parseFromString(text, 'text/html');
   doc.querySelectorAll('script, noscript, iframe, frame, frameset, object, embed, applet, link, base, form, portal, meta[http-equiv]').forEach(e => e.remove());
+  /* Word reads what is in a comment made for it (<!--[if gte mso 9]>), and any comment may be one; a template's content is
+     not reached by the search below */
+  const comments = doc.createTreeWalker(doc, 128 /* NodeFilter.SHOW_COMMENT */), gone: Node[] = [];
+  while (comments.nextNode()) gone.push(comments.currentNode);
+  gone.forEach(c => c.parentNode?.removeChild(c));
+  doc.querySelectorAll('template').forEach(e => e.remove());
   const inPage = (v: string) => /^\s*data:image\/(png|jpe?g|gif|webp|svg\+xml|bmp);/i.test(v) || /^\s*#/.test(v);
   /* url(), and image-set() or any other function given a quoted address (round 3, SAFETY-4) */
-  const css = (s: string) => s.replace(/@import[^;]*;?/gi, '').replace(/url\(\s*(['"]?)(.*?)\1\s*\)/gi, (m, _q, u: string) => (inPage(u) ? m : 'none'))
+  /* (escapes are read first, as a program reading the style does: u\\72l( is url( ; and comments, which can split a word) */
+  const css = (raw: string) => raw.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\\([0-9a-f]{1,6})[ \t\r\n\f]?/gi, (_m, h: string) => { const c = parseInt(h, 16); return c && c <= 0x10FFFF && !(c >= 0xD800 && c <= 0xDFFF) ? String.fromCodePoint(c) : ''; }).replace(/\\([^\r\n0-9a-f])/gi, '$1').replace(/@import[^;]*;?/gi, '').replace(/url\(\s*(['"]?)(.*?)\1\s*\)/gi, (m, _q, u: string) => (inPage(u) ? m : 'none'))
     .replace(/(['"])([^'"]*)\1/g, (m, _q, u: string) => (/^\s*([a-z][a-z0-9+.-]*:|\/\/|\\)/i.test(u) && !inPage(u) ? '""' : m));
   for (const el of doc.querySelectorAll<HTMLElement>('*')) {
     for (const a of [...el.attributes]) {
