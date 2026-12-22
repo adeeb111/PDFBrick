@@ -82,7 +82,10 @@ describe('Make searchable (OCR) end to end', () => {
     const out = await addTextLayer(bytes, found);
     const runs = await R.withDoc(out, async (e: { getPageTextRuns: Function }, d: { pages: unknown[] }) => Promise.all([0, 1, 2].map(async i => (await e.getPageTextRuns(d, d.pages[i]).toPromise()).runs))) as Run[][];
     const at = (i: number) => runs[i].find(r => r.text.trim() === 'Invoice')!.rect.origin;
-    near(at(0), 792 - 92, 72); near(at(1), 612 - 150, 792 - 92); near(at(2), 75, 612 - 150);
+    near(at(0), 792 - 92, 72); near(at(2), 75, 612 - 150);
+    /* (an upside-down line is one piece, so that its words keep their order: it starts at its right end) */
+    const line = runs[1].find(r => r.text.startsWith('Invoice'))!; expect(line.text.trim()).toBe('Invoice number 4471');
+    near({ x: line.rect.origin.x + line.rect.size.width, y: line.rect.origin.y }, 612 - 72, 792 - 92);
   }, 240_000);
 
   it('a page of noise is said to read badly, and its junk is not kept', async () => {
