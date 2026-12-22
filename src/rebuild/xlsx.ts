@@ -46,14 +46,17 @@ export function buildXlsx(sheets: Sheet[], title: string): Uint8Array {
   titled.forEach((s, i) => {
     /* (counted row by row: a sheet of a hundred thousand rows or more is too many to spread into Math.max at once) */
     const widths = (s.rows[0] ?? []).map((_, c) => Math.min(60, s.rows.reduce((m, r) => Math.max(m, (r[c] ?? '').length + 2), 8)));
+    /* the first row is headings (2024 there is a year, kept as text), unless it holds amounts: a table going on from the
+       page before starts with one, which a sum would leave out as text */
+    const headed = !(s.rows[0] ?? []).some(v => { const t = v.trim(); return /\d[.,]\d|\p{Sc}/u.test(t) && !!numberOf(t); });
     const rows = s.rows.map((r, ri) => `<row r="${ri + 1}">${r.map((v, ci) => {
-      const ref = `${col(ci)}${ri + 1}`, st = ri === 0 ? ' s="1"' : '';
+      const ref = `${col(ci)}${ri + 1}`, st = ri === 0 && headed ? ' s="1"' : '';
       const t = v.trim();
-      const num = ri > 0 ? numberOf(t) : null;
+      const num = ri > 0 || !headed ? numberOf(t) : null;
       if (num) return `<c r="${ref}"${num.s ? ` s="${num.s}"` : ''}><v>${num.n}</v></c>`;
       return t ? `<c r="${ref}" t="inlineStr"${st}><is><t xml:space="preserve">${x(v)}</t></is></c>` : '';
     }).join('')}</row>`).join('');
-    files[`xl/worksheets/sheet${i + 1}.xml`] = `${XML}<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetViews><sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews><cols>${widths.map((w, c) => `<col min="${c + 1}" max="${c + 1}" width="${w}" customWidth="1"/>`).join('')}</cols><sheetData>${rows}</sheetData></worksheet>`;
+    files[`xl/worksheets/sheet${i + 1}.xml`] = `${XML}<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetViews><sheetView workbookViewId="0">${headed ? '<pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/>' : ''}</sheetView></sheetViews><cols>${widths.map((w, c) => `<col min="${c + 1}" max="${c + 1}" width="${w}" customWidth="1"/>`).join('')}</cols><sheetData>${rows}</sheetData></worksheet>`;
   });
   files['xl/workbook.xml'] = `${XML}<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets>${titled.map((s, i) => `<sheet name="${x(s.name)}" sheetId="${i + 1}" r:id="rIdS${i + 1}"/>`).join('')}</sheets></workbook>`;
   files['xl/_rels/workbook.xml.rels'] = `${XML}<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">${titled.map((_, i) => `<Relationship Id="rIdS${i + 1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet${i + 1}.xml"/>`).join('')}<Relationship Id="rIdSt" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>`;

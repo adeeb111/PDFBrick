@@ -1,7 +1,8 @@
 /* Rebuild's tables set tight (columns a few points apart), read letter by letter. */
 import { describe, it, expect } from 'vitest';
 import { toLines, findTables } from '../src/rebuild/extract';
-import { numberOf } from '../src/rebuild/xlsx';
+import { strFromU8, unzipSync } from 'fflate';
+import { buildXlsx, numberOf } from '../src/rebuild/xlsx';
 
 const run = (text: string, x: number, y: number) => ({ text, rect: { origin: { x, y }, size: { width: text.length * 6, height: 10 } }, fontSize: 10, font: { name: 'Helvetica', weight: 400, italic: false }, color: { red: 0, green: 0, blue: 0 }, exact: true, base: y + 8 });
 
@@ -43,5 +44,19 @@ describe('tight tables', () => {
   it('leaves a currency sign with the number before it when it is written after', () => {
     const { tables } = findTables(toLines([100, 114, 128].flatMap((y, i) => [run('Vis', 20, y), run(`${i + 1}2,50`, 100, y), run('€', 133, y), run(`${i + 3}5,00`, 200, y), run('€', 233, y)]) as never));
     expect(tables[0].rows).toEqual([['Vis', '12,50€', '35,00€'], ['Vis', '22,50€', '45,00€'], ['Vis', '32,50€', '55,00€']]);
+  });
+  it('keeps the headings over a first part and the names of the parts as rows of the table', () => {
+    const rows = [['', '2023', '2024'], ['Revenue'], [' Sales', '930.88', '1,064.57'], [' Services of all kinds', '321.07', '(291.16)'], ['Total', '1,251.95', '773.41'], ['Costs'], [' Rent', '382.44', '722.40'], ['Net', '869.51', '51.01']];
+    const { tables } = findTables(toLines(amounts(rows) as never));
+    expect(tables.map(t => t.rows)).toEqual([rows.map(r => ['', '', ''].map((_, k) => (r[k] ?? '').trim()))]);
+  });
+  it('still joins a cell that ran on to its next line', () => {
+    const { tables } = findTables(toLines(amounts([['Item', 'Price'], ['Bolt M8', '1.00'], ['Plate of steel', '3.50'], ['with holes'], ['Nut', '0.20']]) as never));
+    expect(tables[0].rows).toEqual([['Item', 'Price'], ['Bolt M8', '1.00'], ['Plate of steel with holes', '3.50'], ['Nut', '0.20']]);
+  });
+  it('writes the amounts of a first row that is no heading as numbers', () => {
+    const cellsOf = (rows: string[][]) => strFromU8(unzipSync(buildXlsx([{ name: 'P', rows }], 'x'))['xl/worksheets/sheet1.xml']);
+    expect(cellsOf([['Card', '1,250.50'], ['Fee', '3.00']])).toContain('<v>1250.5</v>');
+    expect(cellsOf([['Item', '2024'], ['Fee', '3.00']])).toMatch(/<t[^>]*>2024</);
   });
 });

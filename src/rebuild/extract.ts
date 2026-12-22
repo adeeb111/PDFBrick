@@ -187,7 +187,7 @@ function cells(l: Line): { x: number; x2: number; text: string; links?: CellLink
   const leads = runs.map((r, k) => {
     const next = runs[k + 1], m = /^\s*([-\u2212(]?)\s*\p{Sc}\s*$/u.exec(r.text);
     if (!m || !next || !/^\s*[-\u2212(]?\s*(?:[.,]?\d|$)/.test(next.text)) return false;
-    const prev = runs[k - 1]; return !!m[1] || !prev || !/\d\s*$/.test(prev.text) || r.rect.origin.x - (prev.rect.origin.x + prev.rect.size.width) > r.fontSize * 0.4;
+    const prev = runs[k - 1]; return !!m[1] || !prev || !/[\d)]\s*$/.test(prev.text) || r.rect.origin.x - (prev.rect.origin.x + prev.rect.size.width) > r.fontSize * 0.4;
   });
   for (const [i, r] of runs.entries()) {
     const last = out[out.length - 1], x = r.rect.origin.x;
@@ -241,6 +241,7 @@ export function findTables(lines: Line[], pageRules?: typeof rules): { tables: T
     while (j < lines.length && near(lines[j])) {
       const n = cells(lines[j]).length;
       if (n >= 2) { group.push(lines[j]); j++; continue; }
+      if (n === 1 && group.length && between(group, lines, j, near, wraps)) { group.push(lines[j]); j++; continue; }
       // a cell's text wrapped onto a line of its own: one cell, starting where a cell of the row above starts, under a
       // column other than the first or with the table going on after it, in the table's size (a caption is not)
       const row = [...group].reverse().find(g => !wraps.has(g)), c = cells(lines[j])[0], next = lines[j + 1];
@@ -328,6 +329,22 @@ export function findTables(lines: Line[], pageRules?: typeof rules): { tables: T
   return { tables, used };
 }
 
+/** Whether line j, of one cell, is a row of its own in the table: the name of a part ("Revenue", "Costs") at the left,
+ *  under a row and over another with the same columns, and not the rest of a cell that ran on. */
+function between(group: Line[], lines: Line[], j: number, near: (l: Line) => boolean, wraps: Set<Line>): boolean {
+  const l = lines[j], next = lines[j + 1], prev = group[group.length - 1], c = cells(l)[0]; if (!next || !c || wraps.has(prev)) return false;
+  const under = cells(next), row = cells(prev), d = next.y - l.y;
+  if (under.length < 2 || row.length < 2 || next.rank !== l.rank || Math.abs(l.size - prev.size) > 0.6 || Math.abs(l.size - next.size) > 0.6 || !near(l) || d > l.h * 3.2) return false;
+  if (c.x2 > under[1].x || Math.abs(c.x - under[0].x) > l.size * 2 || !row.every((q, k) => (!k && q.x < under[1].x && q.x2 <= under[1].x) || under.some((u, i) => i > 0 && q.x < u.x2 && q.x2 > u.x))) return false;
+  const over = row[0].x2 <= under[1].x && row[0].x < under[1].x && !under.slice(1).some(u => row[0].x < u.x2 && row[0].x2 > u.x) ? row[0] : null;
+  if (!over) return true;
+  /* (the row above has words there too: a cell that ran on is set closer than the rows are, or had no room for its next
+     word: as wide as the widest cell of that column) */
+  if (l.y - prev.y < d * 0.9) return false;
+  let room = 0; for (let k = Math.max(0, j - 60); k < Math.min(lines.length, j + 60); k++) { const q = cells(lines[k]); if (q.length > 1 && Math.abs(q[0].x - over.x) < l.size * 2 && q[0].x2 <= under[1].x) room = Math.max(room, q[0].x2); }
+  const word = (c.x2 - c.x) * (c.text.split(/\s/)[0].length / Math.max(1, c.text.length));
+  return over.x2 + l.size * 0.25 + word < room;
+}
 const AMOUNT = /^[-\u2212(]?\s*\p{Sc}?\s*[-\u2212(]?\d[\d.,\s\u00a0']*[%)-]?\s*\p{Sc}?$/u;
 /** Where the columns of these rows start, when their cells fall into stacks clear of each other with one cell of a row at
  *  most in each; null when they do not. */
