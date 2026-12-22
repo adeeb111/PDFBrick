@@ -1,6 +1,6 @@
 # Working on PDFBrick
 
-Read this file and `HANDOVER.md`, then start. Nothing else first. `docs/ARCHITECTURE.md` says where things are: look up the part you need.
+Read this file, then start. Nothing else first. `docs/ARCHITECTURE.md` says where things are: look up the part you need.
 Old plans, bug lists and check reports were deleted on purpose; don't dig them out of git.
 
 ## Adeeb's orders come first
@@ -17,7 +17,7 @@ Old plans, bug lists and check reports were deleted on purpose; don't dig them o
 | Looking around before the first change | about 10 files. No audit, no review of finished work |
 | The same thing fails | 2 tries, then stop: what fails, what you tried, 2 ways on. He chooses |
 | Full test run | only when he asks, once |
-| A test failed before your change | one line in `HANDOVER.md`, go on |
+| A test failed before your change | one line for him at the end, go on |
 | Anything that can hang | a timeout. Not done by then: end it and say so |
 | About 1 hour without something he can see or try | stop and show what there is |
 | Helper agents, bug hunts, new reviews | only if he asks |
@@ -47,4 +47,4 @@ The full `npm test`, `npm run bench`, `npm run memory` and a release check run o
 
 ## Before you end
 
-Rewrite `HANDOVER.md` so that it is true now: replace lines, no diary, under 90 lines. No second handover, plan, bug list or report file.
+No handover, plan, bug list or report file in the repository. What is true now goes in your last message to him.
