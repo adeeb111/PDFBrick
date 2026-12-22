@@ -193,6 +193,7 @@ pub async fn rename_search_file(app: AppHandle, path: String, name: String) -> R
         let same_file = to_real.to_string_lossy().to_lowercase() == real.to_string_lossy().to_lowercase();
         if !same_file && std::fs::symlink_metadata(&to_real).is_ok() { return Err(format!("There is a file called {name} there already.")); }
         move_no_replace(&real, &to_real).map_err(|e| format!("The file could not be renamed (is it open in another program?): {e}"))?;
+        crate::kept::renamed(&real, &to_real);
         Ok(to_shown.to_string_lossy().to_string())
     }).await
 }

@@ -77,6 +77,10 @@ export function savedTo(docId: string, path: string) {
     try { letGo(docId, o.path); } finally { saving = false; }
     /* MindBot forgets the file again and is checked to have nothing of it left, then may read the saved version */
     const file = o.path;
+    /* the version with the words was kept as this save wrote over it (kept.rs), and earlier ones may hold them too: a
+       save with words taken out leaves none of them on this PC */
+    if ('__TAURI_INTERNALS__' in globalThis) void import('@tauri-apps/api/core').then(m => m.invoke('kept_forget', { path: file }))
+      .catch(async () => (await import('../app/dom')).toast(t('An earlier version, with the words still in it, could not be removed from Kept copies. Clear them in Settings › Privacy and data.'), 'bad')).catch(() => undefined);
     void mindbotForgets(file, { saved: true }).then(async ok => { if (!ok) (await import('../app/dom')).toast(`${t('Ask notes')}: ${t('NOT CLEARED: the words may still be found there')}`, 'bad'); }).catch(() => undefined);
   }
 }

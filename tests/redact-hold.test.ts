@@ -6,7 +6,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { readFileSync } from 'fs';
 vi.hoisted(() => { (globalThis as Record<string, unknown>).Worker ??= class { postMessage() {} addEventListener() {} removeEventListener() {} terminate() {} onmessage = null; }; });
-const H = vi.hoisted(() => ({ disk: new Map<string, Uint8Array>(), how: 'discard' as 'discard' | 'save' | null, saveAs: 'C:\\Docs\\copy.pdf' as string | null, text: 'Account Zeltrax-4471', gate: null as null | Promise<void>, reading: null as null | (() => void) }));
+const H = vi.hoisted(() => ({ disk: new Map<string, Uint8Array>(), how: 'discard' as 'discard' | 'save' | null, saveAs: 'C:\\Docs\\copy.pdf' as string | null, text: 'Account Zeltrax-4471', gate: null as null | Promise<void>, reading: null as null | (() => void), forgot: [] as string[] }));
 vi.mock('../src/core/recovery', () => ({ MAX_RECOVERY_BYTES: 1 << 28, recovery: { put: async () => true, remove: async () => {}, list: async () => [], get: async () => null, clear: async () => {} } }));
 vi.mock('../src/app/dom', async orig => ({ ...(await orig<typeof import('../src/app/dom')>()), toast: () => {}, download: () => undefined }));
 vi.mock('../src/app/form', async orig => ({ ...(await orig<typeof import('../src/app/form')>()), ask: async () => true, askUnsaved: async () => H.how, askForm: async () => ({}) }));
@@ -20,7 +20,8 @@ vi.mock('../src/app/native', async orig => ({
 import './fake-idb';
 const indexedPaths = async () => (await (await import('../src/search/folders')).indexed()).map(e => e.path);
 vi.mock('../src/text/page-text', async orig => ({ ...(await orig<typeof import('../src/text/page-text')>()), pageTextRead: async () => { H.reading?.(); if (H.gate) await H.gate; return H.text; } }));
-vi.mock('@tauri-apps/api/core', () => ({ invoke: async (cmd: string) => {
+vi.mock('@tauri-apps/api/core', () => ({ invoke: async (cmd: string, o?: { path?: string }) => {
+  if (cmd === 'kept_forget') { H.forgot.push(o?.path ?? 'all'); return null; }
   if (cmd === 'search_folders') return ['C:\\Docs'];
   if (cmd === 'list_search_files') return [{ path: 'C:\\Docs\\a.pdf', size: 10, modified: Date.now() }];
   return new ArrayBuffer(4);
@@ -46,6 +47,23 @@ beforeEach(async () => {
   H.how = 'discard'; H.saveAs = 'C:\\Docs\\copy.pdf'; H.text = 'Account Zeltrax-4471';
   for (const d of controller.list()) await closeDoc(d.id, true);
   localStorage.removeItem('pdfbrick.redact.held');
+});
+
+describe('the copies kept before each save (kept.rs)', () => {
+  it('none of the file stays once it is saved with the words taken out; an ordinary save, or one with the change undone, leaves them', async () => {
+    (window as unknown as Record<string, unknown>).__TAURI_INTERNALS__ = {};
+    H.forgot.length = 0;
+    const id = await openAt(P);
+    await controller.apply(id, rotate([0], 90));
+    expect(await saveActive()).toBe(true);
+    await redactAt(id);
+    controller.undo(id);
+    await saveActive();
+    expect(H.forgot).toEqual([]);
+    controller.redo(id);
+    expect(await saveActive()).toBe(true);
+    await vi.waitFor(() => expect(H.forgot).toEqual([P]));
+  });
 });
 
 describe('the index and Ask leave a held file alone', () => {

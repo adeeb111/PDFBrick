@@ -6,18 +6,21 @@
 import type { PDFDocument, PDFPage } from 'pdf-lib';
 import { tokens, type M } from '../core/content';
 import { readAmount } from '../library/money';
+import { shownBox, standsShown, type PageRuns } from '../engine/text-chars';
 
 export type Box = { x: number; y: number; w: number; h: number };
 export interface Shape { kind: 'box' | 'line'; color: string; box?: Box; pts?: { x: number; y: number }[] }
 /** A word on the page, in the same space as the shapes (points, y up from the page's bottom). */
 export interface Word { text: string; x: number; y: number; w: number; h: number }
 export interface Series { name: string; color: string; values: (number | null)[] }
+type Doubt = 'names' | 'legend' | 'curve';
 export interface ChartRead {
   ok: true; kind: 'bars' | 'hbars' | 'lines'; categories: string[]; series: Series[];
   /** the axis was read (values are in its units) or not (values are shares of the tallest, in %) */ scaled: boolean;
   /** how far a value may be off from how precisely it is drawn (half a point on the axis, in its units): not whether the
    *  chart was read right, which `unsure` and the person's own look at it are for */ within?: number;
-  /** what the reading is less sure of: categories without a name, several series without a legend */ unsure: ('names' | 'legend')[];
+  /** what the reading is less sure of: categories without a name, several series without a legend, a line with many more
+   *  points than names (a smoothed one), read once at each name */ unsure: Doubt[];
 }
 export type ChartResult = ChartRead | { ok: false; why: 'none' | 'stacked' | 'scale' | 'forms' | 'many' | 'busy' };
 
@@ -28,19 +31,25 @@ const cmyk = (c: number, m: number, y: number, k: number) => hex((1 - c) * (1 - 
 
 /** The filled boxes and stroked lines a page's content draws, in page space. `forms`: it draws reused parts too. */
 export function shapesOfContent(src: string, base: M = [1, 0, 0, 1, 0, 0]): { shapes: Shape[]; forms: boolean } {
-  const shapes: Shape[] = [], stack: { m: M; fill: string; stroke: string }[] = [];
+  const shapes: Shape[] = [], stack: { m: M; fill: string; stroke: string; fillIn: string; strokeIn: string }[] = [];
   let m = base, fill = '#000000', stroke = '#000000', nums: number[] = [], forms = false;
+  /* the colour spaces in use (cs, CS), and the name read last: a space's or a pattern's */
+  let fillIn = '', strokeIn = '', name = '';
+  /* a colour set with sc or scn: by how many numbers it has, as the space says what they mean only by its name. A named
+     space's single number is a tint of an ink, not a grey, and a pattern has a name only: each is told apart as itself */
+  const colour = (n: number[], space: string, was: string) => (name ? `pattern:${name}` : n.length === 3 ? hex(n[0], n[1], n[2]) : n.length === 4 ? cmyk(n[0], n[1], n[2], n[3])
+    : n.length === 1 ? (/^(DeviceGray|G)$/.test(space) ? hex(n[0], n[0], n[0]) : `ink:${space}:${n[0]}`) : was);
   let path: { x: number; y: number }[][] = [], cur: { x: number; y: number }[] = [], boxes: Box[] = [];
   const end = () => { if (cur.length) path.push(cur); cur = []; };
   const clear = () => { path = []; cur = []; boxes = []; };
   for (const k of tokens(src)) {
     if (k.t === 'num') { nums.push(k.v); continue; }
-    if (k.t === 'name') { nums = []; continue; }
-    if (k.t !== 'op') { nums = []; continue; }
+    if (k.t === 'name') { name = k.v; continue; }
+    if (k.t !== 'op') { nums = []; name = ''; continue; }
     const n = nums; nums = [];
     switch (k.v) {
-      case 'q': stack.push({ m, fill, stroke }); break;
-      case 'Q': { const s = stack.pop(); if (s) ({ m, fill, stroke } = s); break; }
+      case 'q': stack.push({ m, fill, stroke, fillIn, strokeIn }); break;
+      case 'Q': { const s = stack.pop(); if (s) ({ m, fill, stroke, fillIn, strokeIn } = s); break; }
       case 'cm': if (n.length >= 6) m = mul(n.slice(-6) as M, m); break;
       case 'rg': if (n.length >= 3) fill = hex(n[0], n[1], n[2]); break;
       case 'RG': if (n.length >= 3) stroke = hex(n[0], n[1], n[2]); break;
@@ -48,6 +57,10 @@ export function shapesOfContent(src: string, base: M = [1, 0, 0, 1, 0, 0]): { sh
       case 'G': if (n.length) stroke = hex(n[0], n[0], n[0]); break;
       case 'k': if (n.length >= 4) fill = cmyk(n[0], n[1], n[2], n[3]); break;
       case 'K': if (n.length >= 4) stroke = cmyk(n[0], n[1], n[2], n[3]); break;
+      case 'cs': fillIn = name; fill = '#000000'; break;
+      case 'CS': strokeIn = name; stroke = '#000000'; break;
+      case 'sc': case 'scn': fill = colour(n, fillIn, fill); break;
+      case 'SC': case 'SCN': stroke = colour(n, strokeIn, stroke); break;
       case 'm': end(); if (n.length >= 2) cur = [ap(m, n[0], n[1])]; break;
       case 'l': if (n.length >= 2) cur.push(ap(m, n[0], n[1])); break;
       case 'c': if (n.length >= 6) cur.push(ap(m, n[4], n[5])); break;
@@ -73,16 +86,35 @@ export function shapesOfContent(src: string, base: M = [1, 0, 0, 1, 0, 0]): { sh
       case 'S': case 's': end(); for (const p of path) if (p.length >= 2) shapes.push({ kind: 'line', color: stroke, pts: p }); clear(); break;
       case 'n': clear(); break;
     }
+    name = '';
   }
   return { shapes, forms };
 }
 
-/** A page's shapes, read from its content streams. */
+/** The corner a page shows from (its crop box, kept inside the media box as readers do). A page's words are read from
+ *  there, so its shapes must be too: counted from 0,0, a cropped page's bars were read against ticks beside them. */
+const corner = (page: PDFPage) => { const c = page.getCropBox(), m = page.getMediaBox(); return { x: Math.max(c.x, m.x), y: Math.max(c.y, m.y) }; };
+
+/** A page's words and shapes in one space, points up from the bottom of the page: unturned, or, when the words stand
+ *  upright only as the page shows (a landscape page made by turning a portrait one), as it shows. */
+export function chartSpace(shapes: Shape[], runs: PageRuns): { shapes: Shape[]; words: Word[]; size: { w: number; h: number } } {
+  const { w: W, h: H } = runs.size!, turn = standsShown(runs) ? runs.turn! : undefined, high = turn && turn.rot % 2 ? W : H;
+  const put = (b: Box): Box => { const s = turn ? shownBox(b, turn) : b; return { x: s.x, y: high - s.y - s.h, w: s.w, h: s.h }; };
+  const up = (b: Box) => (turn ? put({ ...b, y: H - b.y - b.h }) : b);
+  return {
+    shapes: turn ? shapes.map(s => ({ ...s, box: s.box && up(s.box), pts: s.pts?.map(p => { const q = up({ ...p, w: 0, h: 0 }); return { x: q.x, y: q.y }; }) })) : shapes,
+    words: runs.filter(r => r.text.trim()).map(r => ({ text: r.text.trim(), ...put({ x: r.rect.origin.x, y: r.rect.origin.y, w: r.rect.size.width, h: r.rect.size.height }) })),
+    size: { w: turn && turn.rot % 2 ? H : W, h: high },
+  };
+}
+
+/** A page's shapes, read from its content streams, from the corner it shows from. */
 export async function shapesOfPage(doc: PDFDocument, page: PDFPage): Promise<{ shapes: Shape[]; forms: boolean }> {
   const { streamText } = await import('../core/content');
   const { PDFName } = await import('pdf-lib');
   const src = streamText(doc, page.node.get(PDFName.of('Contents')));
-  return shapesOfContent(src);
+  const at = corner(page);
+  return shapesOfContent(src, [1, 0, 0, 1, -at.x, -at.y]);
 }
 
 /** A number as a chart's axis writes it ("1,200", "$4.5", "20%", "3k", "(100)" and "100-" are -100), or undefined. */
@@ -156,12 +188,24 @@ export function readChart(shapes: Shape[], words: Word[], page: { w: number; h: 
   if (!lines.length) return { ok: false, why: forms ? 'forms' : 'none' };
   const xs = [...new Set(lines.flatMap(l => l.pts!.map(p => Math.round(p.x))))].sort((a, b) => a - b);
   const left = Math.min(...xs), bottom = Math.min(...lines.flatMap(l => l.pts!.map(p => p.y)));
-  const cats = xs.map(x => words.filter(w => w.y + w.h <= bottom + 2 && Math.abs(w.x + w.w / 2 - x) < 20).sort((a, b) => b.y - a.y)[0]?.text ?? '');
+  /* a smoothed line is drawn as dozens of short pieces: with far more points than names under them, it is read where
+     each name stands, not at every piece */
+  const right = xs.at(-1)!, under = words.filter(w => w.y + w.h <= bottom + 2 && w.x + w.w / 2 >= left - 20 && w.x + w.w / 2 <= right + 20 && !(w.x + w.w <= left + 2 && axisNumber(w.text) !== undefined));
+  const row = under.filter(w => Math.abs(w.y - Math.max(...under.map(u => u.y))) <= w.h / 2).sort((a, b) => a.x - b.x);
+  const curve = row.length >= 2 && xs.length > row.length * 3;
+  const at = curve ? row.map(w => Math.min(right, Math.max(left, w.x + w.w / 2))) : xs;
+  const height = (pts: { x: number; y: number }[], x: number): number | null => {
+    if (!curve) return pts.find(q => Math.abs(q.x - x) < 1)?.y ?? null;
+    const j = pts.findIndex(q => q.x >= x - 1); if (j < 0 || pts[0].x > x + 1) return null;
+    const b = pts[j], a = pts[Math.max(0, j - 1)];
+    return b.x <= x || a === b ? b.y : a.y + (b.y - a.y) * (x - a.x) / (b.x - a.x);
+  };
+  const cats = curve ? row.map(w => w.text) : xs.map(x => words.filter(w => w.y + w.h <= bottom + 2 && Math.abs(w.x + w.w / 2 - x) < 20).sort((a, b) => b.y - a.y)[0]?.text ?? '');
   const ticks = words.filter(w => w.x + w.w <= left + 2 && w.y + w.h / 2 >= bottom - w.h).map(w => ({ pos: w.y + w.h / 2, v: axisNumber(w.text) })).filter((t): t is { pos: number; v: number } => t.v !== undefined);
   const f = fit(ticks);
   const top = Math.max(...lines.flatMap(l => l.pts!.map(p => p.y)));
-  const series = lines.map((l, i) => ({ name: legend.get(l.color) ?? `Series ${i + 1}`, color: l.color, values: xs.map(x => { const p = l.pts!.find(q => Math.abs(q.x - x) < 1); return p ? (f ? f.a * p.y + f.b : ((p.y - bottom) / ((top - bottom) || 1)) * 100) : null; }) }));
-  return finish({ kind: 'lines', categories: cats, series, f, ticks, unsure: unsure(cats, series) });
+  const series = lines.map((l, i) => ({ name: legend.get(l.color) ?? `Series ${i + 1}`, color: l.color, values: at.map(x => { const y = height(l.pts!, x); return y === null ? null : f ? f.a * y + f.b : ((y - bottom) / ((top - bottom) || 1)) * 100; }) }));
+  return finish({ kind: 'lines', categories: cats, series, f, ticks, unsure: [...unsure(cats, series), ...(curve ? ['curve' as const] : [])] });
 }
 
 /** What makes a read table less sure than its axis: a category with no name, or several series with no legend. */
@@ -198,7 +242,7 @@ function barsOf(groups: [string, Box[]][], words: Word[], legend: Map<string, st
   return finish({ kind: v ? 'bars' : 'hbars', categories: v ? cats : [...cats].reverse(), series: v ? series : series.map(s => ({ ...s, values: [...s.values].reverse() })), f, ticks, unsure: unsure(cats, series) });
 }
 
-function finish(o: { kind: 'bars' | 'hbars' | 'lines'; categories: string[]; series: Series[]; f: { a: number; b: number } | null; ticks: { pos: number; v: number }[]; unsure: ('names' | 'legend')[] }): ChartResult {
+function finish(o: { kind: 'bars' | 'hbars' | 'lines'; categories: string[]; series: Series[]; f: { a: number; b: number } | null; ticks: { pos: number; v: number }[]; unsure: Doubt[] }): ChartResult {
   const vals = [...new Set(o.ticks.map(t => t.v))].sort((a, b) => a - b), step = vals.length > 1 ? Math.min(...vals.slice(1).map((x, i) => x - vals[i])) : 1;
   if (!o.f && o.ticks.length >= 2) return { ok: false, why: 'scale' };
   /* a value is off by about half a point on the page, and never shown finer than the rounding below */

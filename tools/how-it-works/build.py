@@ -44,7 +44,12 @@ for a in A:
     more = ''.join(f'\n### {h}\n\n{p}\n' for h, p in (a.get('more') or []))
     runs = ''.join(f'- {line}\n' for _, line in RUN.get(a['id'], []))
     fails = ''.join(f'- **{p}**: {f}\n' for p, f in FAIL.get(a['id'], []))
-    open(os.path.join(md_dir, f"{a['id']}.md"), 'w', encoding='utf-8', newline='\n').write(
+    # sections written by hand for the website (their headings are none of the made ones) stay as they are
+    path = os.path.join(md_dir, f"{a['id']}.md")
+    was = open(path, encoding='utf-8').read() if os.path.exists(path) else ''
+    own = ''.join(x.rstrip() + '\n\n' for x in re.findall(r'^## .*?(?=^## |\Z)', was, re.S | re.M)
+                  if x.split('\n', 1)[0][3:] not in (a['q'], 'While it runs', 'If it fails', 'Read more') and f'question: {x.split(chr(10), 1)[0][3:]}\n' not in was)
+    open(path, 'w', encoding='utf-8', newline='\n').write(
         f"---\ntool: {a['id']}\ntitle: How {a['title']} works\nquestion: {a['q']}\nchecked_against: [{', '.join(a['src'])}]\n---\n\n"
-        f"## {a['q']}\n\n{''.join(parts)}\n\n## While it runs\n\n{runs}\n## If it fails\n\n{fails}\n## Read more\n{more}")
+        f"## {a['q']}\n\n{''.join(parts)}\n\n{own}## While it runs\n\n{runs}\n## If it fails\n\n{fails}\n## Read more\n{more}")
 print(f'{len(A)} tools: src/tools/how.ts and content/how-it-works/')

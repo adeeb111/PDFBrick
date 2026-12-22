@@ -8739,7 +8739,6 @@
   "It is plain files hosted on GitHub Pages. GitHub, as the host, sees the address your browser connects from, as every web host does. Public pages also load Cloudflare Web Analytics to count visits and page views and measure page performance. Cloudflare receives browser requests for this service; we use its aggregate reports to improve the website.": "它是托管在 GitHub Pages 上的普通文件。GitHub 作为托管方，会看到你的浏览器连接时的地址，所有网站托管方都是如此。公开页面还会加载 Cloudflare Web Analytics，用于统计访问量和页面浏览量，并衡量页面性能。Cloudflare 会收到此服务的浏览器请求；我们使用其汇总报告来改进网站。",
   "Cloudflare describes Web Analytics as cookie-free and says it does not track individuals across websites. This beacon is not included in PDFBrick Web or the Windows app and does not receive documents you open in the editor.": "Cloudflare 称 Web Analytics 不使用 Cookie，也不会跨网站跟踪个人。PDFBrick Web 和 Windows 应用中不包含此统计代码，它也不会收到你在编辑器中打开的文档。",
   "Your files stay on your device. The public website uses cookie-free Cloudflare Web Analytics. The document editor and Windows app do not load this analytics beacon.": "你的文件留在你的设备上。公开网站使用不含 Cookie 的 Cloudflare Web Analytics。文档编辑器和 Windows 应用不会加载此统计代码。",
-  "Updated 12 December 2026.": "更新于 2026 年 12 月 12 日。",
   "Series": "丛书",
   "This PDF is over 150 MB, so Research did not keep a copy. Open it from where it is saved.": "此 PDF 超过 150 MB，因此“研究”没有保留副本。请从它的保存位置打开。",
   "{n} PDF is over 150 MB, so Research keeps its details but not a copy of the file.|{n} PDFs are over 150 MB, so Research keeps their details but not a copy of the files.": {
@@ -9425,5 +9424,19 @@
   "This page has too many shapes to be a chart (a drawing or a map), so it is not read.": "此页的图形太多，不像图表（而是图纸或地图），因此不读取。",
   "{n} number in the PDF is not in the original.|{n} numbers in the PDF are not in the original.": {
     "other": "PDF 中有 {n} 个数字不在原文件中。"
-  }
+  },
+  "An earlier version, with the words still in it, could not be removed from Kept copies. Clear them in Settings › Privacy and data.": "仍含有这些文字的早期版本无法从保留的副本中移除。请在设置 › 隐私和数据中清除。",
+  "Clear the kept copies? Your files themselves stay as they are.": "清除保留的副本？你的文件本身不变。",
+  "Clear what Your files learned? The files themselves stay where they are.": "清除“你的文件”学到的内容？文件本身仍在原处。",
+  "Earlier versions of files you save over, 2 GB at most (Windows app)": "保存时被覆盖的文件的早期版本，最多 2 GB（Windows 应用）",
+  "Earlier versions of files you saved over, to put back from History in Your files. At most 2 GB; the oldest go first.": "保存时被覆盖的文件的早期版本，可在“你的文件”的历史中放回。最多 2 GB，最旧的先删除。",
+  "Files on the Shelf and your corrections in Your files": "书架上的文件，以及你在“你的文件”中的更正",
+  "Kept copies removed.": "保留的副本已移除。",
+  "Remove the kept copies of {name}? The file itself stays as it is. This cannot be undone.": "移除 {name} 的保留副本？文件本身不变。此操作无法撤销。",
+  "Remove them": "移除它们",
+  "The Shelf, saved searches, and what you corrected: categories, senders and which files are versions of one document.": "书架、保存的搜索以及你更正过的内容：类别、发件人，以及哪些文件是同一文档的不同版本。",
+  "This page could not be read.": "无法读取此页。",
+  "What Your files learned is cleared.": "“你的文件”学到的内容已清除。",
+  "Updated 21 December 2026.": "更新于 2026 年 12 月 21 日。",
+  "The line has many points: one value is read above each name under it.": "该线有很多点：在下方每个名称的位置各读取一个值。"
 }

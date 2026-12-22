@@ -2865,6 +2865,47 @@ export const HOW: Record<string, How> = {
    "src/rebuild/run.ts"
   ]
  },
+ "chart-data": {
+  "q": "Can a drawn chart give its numbers back?",
+  "figs": [
+   [
+    "<svg class=\"how-fig\" viewBox=\"0 0 360 110\" role=\"img\" aria-label=\"Bar height, read as a number: North 12; South 18; West 25\" font-family=\"inherit\"><text x=\"20\" y=\"18\" font-size=\"12\" fill=\"var(--accent,#A6321F)\" text-anchor=\"start\" font-weight=\"600\">Bar height, read as a number</text><rect x=\"14\" y=\"30\" width=\"332\" height=\"22\" rx=\"4\" fill=\"var(--track,#EBEBF0)\"/><text x=\"24\" y=\"45\" font-size=\"11\" fill=\"var(--muted,#636366)\" text-anchor=\"start\" font-weight=\"400\">North</text><rect x=\"170\" y=\"37\" width=\"100\" height=\"8\" rx=\"4\" fill=\"var(--line,#E5E5EA)\"/><rect x=\"170\" y=\"37\" width=\"48\" height=\"8\" rx=\"4\" fill=\"var(--accent,#A6321F)\"/><text x=\"336\" y=\"45\" font-size=\"11\" fill=\"var(--text,#1D1D1F)\" text-anchor=\"end\" font-weight=\"600\">12</text><rect x=\"14\" y=\"54\" width=\"332\" height=\"22\" rx=\"4\" fill=\"var(--surface,#fff)\"/><text x=\"24\" y=\"69\" font-size=\"11\" fill=\"var(--muted,#636366)\" text-anchor=\"start\" font-weight=\"400\">South</text><rect x=\"170\" y=\"61\" width=\"100\" height=\"8\" rx=\"4\" fill=\"var(--line,#E5E5EA)\"/><rect x=\"170\" y=\"61\" width=\"72\" height=\"8\" rx=\"4\" fill=\"var(--accent,#A6321F)\"/><text x=\"336\" y=\"69\" font-size=\"11\" fill=\"var(--text,#1D1D1F)\" text-anchor=\"end\" font-weight=\"600\">18</text><rect x=\"14\" y=\"78\" width=\"332\" height=\"22\" rx=\"4\" fill=\"var(--track,#EBEBF0)\"/><text x=\"24\" y=\"93\" font-size=\"11\" fill=\"var(--muted,#636366)\" text-anchor=\"start\" font-weight=\"400\">West</text><rect x=\"170\" y=\"85\" width=\"100\" height=\"8\" rx=\"4\" fill=\"var(--line,#E5E5EA)\"/><rect x=\"170\" y=\"85\" width=\"100\" height=\"8\" rx=\"4\" fill=\"var(--accent,#A6321F)\"/><text x=\"336\" y=\"93\" font-size=\"11\" fill=\"var(--text,#1D1D1F)\" text-anchor=\"end\" font-weight=\"600\">25</text></svg>",
+    "Each bar is measured against the axis."
+   ]
+  ],
+  "steps": "<svg class=\"how-fig\" viewBox=\"0 0 360 74\" role=\"img\" aria-label=\"Find bars and lines → Read the axis → Measure each one → Table or CSV\" font-family=\"inherit\"><circle cx=\"45.0\" cy=\"22\" r=\"15\" fill=\"var(--surface,#fff)\" stroke=\"var(--accent,#A6321F)\" stroke-width=\"1.5\"/><text x=\"45.0\" y=\"27\" font-size=\"13\" fill=\"var(--accent,#A6321F)\" text-anchor=\"middle\" font-weight=\"700\">1</text><text x=\"45.0\" y=\"55\" font-size=\"12\" fill=\"var(--text,#1D1D1F)\" text-anchor=\"middle\" font-weight=\"500\">Find bars</text><text x=\"45.0\" y=\"69\" font-size=\"12\" fill=\"var(--text,#1D1D1F)\" text-anchor=\"middle\" font-weight=\"500\">and lines</text><path d=\"M65.0 22 L115.0 22 M109.7 24.9 L115.0 22 L109.7 19.1\" fill=\"none\" stroke=\"var(--muted,#636366)\" stroke-width=\"1.6\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><circle cx=\"135.0\" cy=\"22\" r=\"15\" fill=\"var(--surface,#fff)\" stroke=\"var(--accent,#A6321F)\" stroke-width=\"1.5\"/><text x=\"135.0\" y=\"27\" font-size=\"13\" fill=\"var(--accent,#A6321F)\" text-anchor=\"middle\" font-weight=\"700\">2</text><text x=\"135.0\" y=\"55\" font-size=\"12\" fill=\"var(--text,#1D1D1F)\" text-anchor=\"middle\" font-weight=\"500\">Read the</text><text x=\"135.0\" y=\"69\" font-size=\"12\" fill=\"var(--text,#1D1D1F)\" text-anchor=\"middle\" font-weight=\"500\">axis</text><path d=\"M155.0 22 L205.0 22 M199.7 24.9 L205.0 22 L199.7 19.1\" fill=\"none\" stroke=\"var(--muted,#636366)\" stroke-width=\"1.6\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><circle cx=\"225.0\" cy=\"22\" r=\"15\" fill=\"var(--surface,#fff)\" stroke=\"var(--accent,#A6321F)\" stroke-width=\"1.5\"/><text x=\"225.0\" y=\"27\" font-size=\"13\" fill=\"var(--accent,#A6321F)\" text-anchor=\"middle\" font-weight=\"700\">3</text><text x=\"225.0\" y=\"55\" font-size=\"12\" fill=\"var(--text,#1D1D1F)\" text-anchor=\"middle\" font-weight=\"500\">Measure</text><text x=\"225.0\" y=\"69\" font-size=\"12\" fill=\"var(--text,#1D1D1F)\" text-anchor=\"middle\" font-weight=\"500\">each one</text><path d=\"M245.0 22 L295.0 22 M289.7 24.9 L295.0 22 L289.7 19.1\" fill=\"none\" stroke=\"var(--muted,#636366)\" stroke-width=\"1.6\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><circle cx=\"315.0\" cy=\"22\" r=\"15\" fill=\"var(--accent,#A6321F)\" stroke=\"var(--accent,#A6321F)\" stroke-width=\"1.5\"/><text x=\"315.0\" y=\"27\" font-size=\"13\" fill=\"var(--on-accent,#fff)\" text-anchor=\"middle\" font-weight=\"700\">4</text><text x=\"315.0\" y=\"55\" font-size=\"12\" fill=\"var(--text,#1D1D1F)\" text-anchor=\"middle\" font-weight=\"500\">Table</text><text x=\"315.0\" y=\"69\" font-size=\"12\" fill=\"var(--text,#1D1D1F)\" text-anchor=\"middle\" font-weight=\"500\">or CSV</text></svg>",
+  "note": "Values are estimates. Check the ones that matter.",
+  "more": [
+   [
+    "Measured, not guessed",
+    "A chart in a PDF is often drawn as boxes and lines. PDFBrick measures them and compares them with the numbers written on the axis."
+   ],
+   [
+    "How close it gets",
+    "The table says how far off a value may be. Without numbers on the axis, each value is its share of the tallest bar."
+   ]
+  ],
+  "run": [
+   [
+    "file",
+    "Only reads the page in view. Your file stays as it is."
+   ]
+  ],
+  "fail": [
+   [
+    "\"No bar or line chart\"",
+    "The chart is a picture, such as a scan. Only drawn charts can be read."
+   ],
+   [
+    "\"Stacked chart\"",
+    "Stacked bars, log scales and two charts on one page are not read."
+   ]
+  ],
+  "code": [
+   "src/tools/optimize/chart-data.ts",
+   "src/inspect/chart-data.ts"
+  ]
+ },
  "extract-images": {
   "q": "Are the pictures in a PDF the originals?",
   "figs": [
@@ -2995,7 +3036,7 @@ export const HOW: Record<string, How> = {
   "fail": [
    [
     "Zero words",
-    "It is a scan: run OCR first."
+    "The page may be a scan, a picture or blank. Check it visually; use OCR when there is text inside an image."
    ]
   ],
   "code": [

@@ -281,6 +281,14 @@ card('tables-to-excel', 'Tables to Excel', 'How does a table in a PDF become cel
   [PDFIUM_BG, NEWFILE], [('"No text was found"', 'It is a scan: run OCR first.')],
   [('Same engine', 'This is PDF to Excel under another name: text that starts at the same places line after line is a table.')])
 
+card('chart-data', 'Chart to table', 'Can a drawn chart give its numbers back?',
+  report([('North', '12', 0.48), ('South', '18', 0.72), ('West', '25', 1)], 'Bar height, read as a number', bars=True), 'Each bar is measured against the axis.',
+  ['Find bars\nand lines', 'Read the\naxis', 'Measure\neach one', 'Table\nor CSV'], ['optimize/chart-data.ts', 'src/inspect/chart-data.ts'], 'Values are estimates. Check the ones that matter.',
+  [('file', 'Only reads the page in view. Your file stays as it is.')],
+  [('"No bar or line chart"', 'The chart is a picture, such as a scan. Only drawn charts can be read.'), ('"Stacked chart"', 'Stacked bars, log scales and two charts on one page are not read.')],
+  [('Measured, not guessed', 'A chart in a PDF is often drawn as boxes and lines. PDFBrick measures them and compares them with the numbers written on the axis.'),
+   ('How close it gets', 'The table says how far off a value may be. Without numbers on the axis, each value is its share of the tallest bar.')])
+
 card('extract-images', 'Extract images', 'Are the pictures in a PDF the originals?',
   convert('PDF', 'find each\npicture', 'JPG', '', 'its own pixels', 'JPEG or PNG', 'pages', 'doc'), 'Each picture saved at its own resolution.',
   ['Find\npictures', 'Read their\npixels', 'Save in\na zip'], ['optimize/extract-images.ts'], 'Cut-out logos keep their see-through parts.',
@@ -303,7 +311,7 @@ card('add-attachments', 'Add attachments', 'Why attach files inside a PDF?',
 card('word-count', 'Word count', 'How long does this PDF take to read?',
   report([('Words', '12,480', 1), ('Pages', '36', .3), ('Reading time', '54 min', .5)], 'Counted', bars=True), 'Words, characters, pages, and reading time.',
   ['PDFium\nreads text', 'Count', 'Show'], ['optimize/word-count.ts', 'src/core/pages-tools.ts'], 'Reading time at 230 words a minute.',
-  [PDFIUM_BG], [('Zero words', 'It is a scan: run OCR first.')],
+  [PDFIUM_BG], [('Zero words', 'The page may be a scan, a picture or blank. Check it visually; use OCR when there is text inside an image.')],
   [('Per page too', 'The words on each page are listed, so empty or scanned pages show up.')])
 
 card('page-sizes', 'Page sizes', 'Are all the pages in a PDF the same size?',

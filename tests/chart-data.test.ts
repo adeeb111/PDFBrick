@@ -40,6 +40,13 @@ describe('chart data', () => {
     expect(r.categories).toEqual(['Jan', 'Feb', 'Mar']);
     expect(r.series[0].values).toEqual([5, 15, 23]);
   });
+  it('a smoothed line is read once at each name, not at each of its pieces', () => {
+    /* y = 100 + 10 v, v from 5 to 20 over x 100..400, drawn as 60 pieces */
+    const pts = Array.from({ length: 61 }, (_, i) => ({ x: 100 + i * 5, y: 150 + i * 2.5 }));
+    const r = readChart([{ kind: 'line', color: '#000000', pts }], [...axis, word('Q1', 92, 85, 16), word('Q2', 192, 85, 16), word('Q3', 292, 85, 16), word('Q4', 392, 85, 16)], page);
+    if (!r.ok) throw new Error(r.why);
+    expect([r.categories, r.series[0].values, r.unsure]).toEqual([['Q1', 'Q2', 'Q3', 'Q4'], [5, 10, 15, 20], ['curve']]);
+  });
   it('without axis numbers, shares of the tallest; a bent scale is refused', () => {
     const r = readChart([bar(100, 10), bar(160, 20), bar(220, 5)], [], page);
     if (!r.ok) throw new Error(r.why);

@@ -35,9 +35,23 @@ pub fn dir() -> Option<PathBuf> {
     base.map(|b| b.join(env!("PDFBRICK_IDENT")).join("kept"))
 }
 fn list_file(d: &Path) -> PathBuf { d.join("kept.json") }
-fn load(d: &Path) -> Vec<Kept> {
-    std::fs::read(list_file(d)).ok().and_then(|b| serde_json::from_slice::<Vec<Kept>>(&b).ok()).unwrap_or_default()
-        .into_iter().filter(|k| id_ok(&k.id)).collect()
+/// The list; empty when there is none yet or it is damaged. Err when it is there and cannot be read just now: it is then
+/// never taken for an empty one, which would lose every copy.
+fn load(d: &Path) -> Result<Vec<Kept>, String> {
+    let bytes = match std::fs::read(list_file(d)) {
+        Ok(b) => b,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(Vec::new()),
+        Err(e) => return Err(e.to_string()),
+    };
+    Ok(serde_json::from_slice::<Vec<Kept>>(&bytes).unwrap_or_default().into_iter().filter(|k| id_ok(&k.id)).collect())
+}
+/// Removes copies the list does not name (a run stopped between the two): they would take room for ever, uncounted.
+/// Only while the list is held.
+fn sweep(d: &Path, list: &[Kept]) {
+    for e in std::fs::read_dir(d).into_iter().flatten().flatten() {
+        let name = e.file_name().to_string_lossy().into_owned();
+        if name.contains('-') && id_ok(&name) && !list.iter().any(|k| k.id == name) { let _ = std::fs::remove_file(e.path()); }
+    }
 }
 fn store(d: &Path, list: &[Kept]) -> Result<(), String> {
     let json = serde_json::to_vec(list).map_err(|e| e.to_string())?;
@@ -49,8 +63,31 @@ fn id_ok(id: &str) -> bool {
     !stem.is_empty() && stem.len() <= 40 && stem.chars().all(|c| c.is_ascii_hexdigit() || c == '-')
         && ext.len() <= 8 && ext.chars().all(|c| c.is_ascii_alphanumeric())
 }
-/// Two spellings of one file are one ("C:\\A.pdf" and "c:\\a.pdf" on Windows).
-fn same(a: &str, b: &str) -> bool { if cfg!(windows) { a.eq_ignore_ascii_case(b) } else { a == b } }
+/// A file as these copies know it: its real full path, the same however the file is spelled. Save knows a file by the
+/// path the disk gives ("\\\\?\\C:\\A.pdf" on Windows) and Your files by the one it lists ("C:\\A.pdf"): compared as written,
+/// no copy was ever found again.
+fn key(path: &str) -> String { crate::files::lock_key(Path::new(path)) }
+/// The same for a path in the list, which was the full one when it was put there: the disk is not asked again for each
+/// (one on a network drive that stopped answering would hold up every other).
+fn listed(k: &Kept) -> String { crate::files::loose(Path::new(&k.path)) }
+
+/// Held while the list is read and written: by this program and by `pdfbrick` runs beside it, which each would otherwise
+/// write their own list over the other's. Dropped with the file. Err when another program holds it for 5 seconds.
+struct Held { _here: std::sync::MutexGuard<'static, ()>, _file: std::fs::File }
+fn hold(d: &Path) -> Result<Held, String> {
+    let here = LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    std::fs::create_dir_all(d).map_err(|e| e.to_string())?;
+    let file = std::fs::OpenOptions::new().create(true).truncate(false).write(true).open(d.join("kept.lock")).map_err(|e| e.to_string())?;
+    let until = std::time::Instant::now() + std::time::Duration::from_secs(5);
+    loop {
+        match file.try_lock() {
+            Ok(()) => return Ok(Held { _here: here, _file: file }),
+            Err(std::fs::TryLockError::Error(e)) => return Err(e.to_string()),
+            Err(std::fs::TryLockError::WouldBlock) if std::time::Instant::now() < until => std::thread::sleep(std::time::Duration::from_millis(50)),
+            Err(_) => return Err("The kept copies are in use by another PDFBrick.".into()),
+        }
+    }
+}
 fn now_ms() -> u64 { std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_millis() as u64).unwrap_or(0) }
 
 /// Keeps the version of `target` on disk before it is written over. Never an error: what cannot be kept is skipped.
@@ -62,20 +99,22 @@ pub fn keep(target: &Path) {
 pub(crate) fn keep_in(d: &Path, target: &Path) -> Result<Option<Kept>, String> {
     let m = match std::fs::symlink_metadata(target) { Ok(m) if m.file_type().is_file() => m, _ => return Ok(None) };
     if m.len() == 0 || m.len() > MAX_ONE { return Ok(None); }
-    let _g = LOCK.lock().unwrap_or_else(|e| e.into_inner());
-    std::fs::create_dir_all(d).map_err(|e| e.to_string())?;
+    let _g = hold(d)?;
+    let mut list = load(d)?;
+    sweep(d, &list);
     static N: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
     let ext: String = target.extension().map(|e| e.to_string_lossy().chars().filter(|c| c.is_ascii_alphanumeric()).take(8).collect()).unwrap_or_default();
     let at = now_ms();
-    let id = format!("{at:x}-{:x}{}", N.fetch_add(1, std::sync::atomic::Ordering::Relaxed), if ext.is_empty() { String::new() } else { format!(".{}", ext.to_ascii_lowercase()) });
+    /* (the program's number too: two at work in one millisecond never take one name) */
+    let id = format!("{at:x}-{:x}-{:x}{}", std::process::id(), N.fetch_add(1, std::sync::atomic::Ordering::Relaxed), if ext.is_empty() { String::new() } else { format!(".{}", ext.to_ascii_lowercase()) });
     let copy = d.join(&id);
-    std::fs::copy(target, &copy).map_err(|e| e.to_string())?;
+    if let Err(e) = std::fs::copy(target, &copy) { let _ = std::fs::remove_file(&copy); return Err(e.to_string()); }
     if crate::files::hash_file(target).map_err(|e| e.to_string())? != crate::files::hash_file(&copy).map_err(|e| e.to_string())? {
         let _ = std::fs::remove_file(&copy);
         return Err("the copy did not read back the same".into());
     }
-    let one = Kept { id, path: target.to_string_lossy().into_owned(), at, size: m.len() };
-    let mut list = load(d);
+    let real = std::fs::canonicalize(target).unwrap_or_else(|_| target.to_path_buf());
+    let one = Kept { id, path: real.to_string_lossy().into_owned(), at, size: m.len() };
     list.push(one.clone());
     prune(d, &mut list);
     store(d, &list)?;
@@ -93,27 +132,80 @@ fn prune(d: &Path, list: &mut Vec<Kept>) {
 }
 /// The copies kept of one file, newest first.
 pub(crate) fn of(d: &Path, path: &str) -> Vec<Kept> {
-    let mut v: Vec<Kept> = load(d).into_iter().filter(|k| same(&k.path, path) && d.join(&k.id).is_file()).collect();
+    let want = key(path);
+    let mut v: Vec<Kept> = load(d).unwrap_or_default().into_iter().filter(|k| listed(k) == want && d.join(&k.id).is_file()).collect();
+    /* (the list is in the order they were kept: two in one millisecond stay in it) */
+    v.reverse();
     v.sort_by(|a, b| b.at.cmp(&a.at));
     v
 }
 fn find(d: &Path, id: &str) -> Result<Kept, String> {
     if !id_ok(id) { return Err("No such kept copy.".into()); }
-    load(d).into_iter().find(|k| k.id == id).ok_or_else(|| "That kept copy is gone (the oldest are removed to save space).".into())
+    load(d)?.into_iter().find(|k| k.id == id).ok_or_else(|| "That kept copy is gone (the oldest are removed to save space).".into())
 }
 /// Puts a kept copy back in its file's place; the version there now is kept first, so this can be taken back too.
 pub(crate) fn restore_in(d: &Path, id: &str) -> Result<String, String> {
     let k = find(d, id)?;
-    let bytes = std::fs::read(d.join(&k.id)).map_err(|e| format!("The kept copy could not be read: {e}"))?;
+    /* (set aside first: keeping the version there now may drop the oldest copy, which can be this one) */
+    let aside = d.join("putting-back.tmp");
+    std::fs::copy(d.join(&k.id), &aside).map_err(|e| format!("The kept copy could not be read: {e}"))?;
+    let done = put_back(d, &k, &aside);
+    let _ = std::fs::remove_file(&aside);
+    done
+}
+fn put_back(d: &Path, k: &Kept, from: &Path) -> Result<String, String> {
     let target = PathBuf::from(&k.path);
     if !target.parent().is_some_and(Path::is_dir) { return Err("The folder the file was in is gone.".into()); }
-    if target.is_file() { keep_in(d, &target)?; }
-    crate::files::write_atomic(&target, &bytes)?;
-    Ok(k.path)
+    /* the version there now is only written over once it is kept: that is what the person was told */
+    if std::fs::metadata(&target).is_ok_and(|m| m.is_file() && m.len() > 0) && keep_in(d, &target)?.is_none() {
+        return Err("The version there now is too large to keep, so nothing was changed. Open the kept copy and use Save as.".into());
+    }
+    crate::files::place_file(&target, from, None)?;
+    Ok(k.path.clone())
+}
+/// Removes the copies kept of one file, or every one (`path` None). Err when one could not be removed: it stays listed.
+pub(crate) fn forget_in(d: &Path, path: Option<&str>) -> Result<(), String> {
+    if !d.is_dir() { return Ok(()); }
+    let _g = hold(d)?;
+    let (want, mut left) = (path.map(key), 0);
+    let mut list = load(d)?;
+    list.retain(|k| {
+        if want.as_ref().is_some_and(|w| listed(k) != *w) { return true; }
+        match std::fs::remove_file(d.join(&k.id)) {
+            Err(e) if e.kind() != std::io::ErrorKind::NotFound => { left += 1; true }
+            _ => false,
+        }
+    });
+    sweep(d, &list);
+    store(d, &list)?;
+    if left > 0 { Err(format!("{left} kept copies could not be removed (open in another program?).")) } else { Ok(()) }
+}
+/// A file renamed in Your files: its copies go with it. Best effort.
+pub fn renamed(from: &Path, to: &Path) {
+    if cfg!(test) { return; }
+    if let Some(d) = dir() { let _ = renamed_in(&d, from, to); }
+}
+pub(crate) fn renamed_in(d: &Path, from: &Path, to: &Path) -> Result<(), String> {
+    if !d.is_dir() { return Ok(()); }
+    let _g = hold(d)?;
+    let (was, mut list) = (key(&from.to_string_lossy()), load(d)?);
+    let now = std::fs::canonicalize(to).unwrap_or_else(|_| to.to_path_buf()).to_string_lossy().into_owned();
+    for k in list.iter_mut().filter(|k| listed(k) == was) { k.path = now.clone(); }
+    store(d, &list)
 }
 
 #[tauri::command]
-pub fn kept_list(path: String) -> Vec<Kept> { dir().map(|d| of(&d, &path)).unwrap_or_default() }
+pub async fn kept_list(path: String) -> Result<Vec<Kept>, String> {
+    let Some(d) = dir() else { return Ok(Vec::new()) };
+    crate::files::off_thread(move || Ok(of(&d, &path))).await
+}
+
+/// Clear in Settings ▸ Privacy and data (no path), Remove in a file's History, and a save with words blacked out.
+#[tauri::command]
+pub async fn kept_forget(path: Option<String>) -> Result<(), String> {
+    let Some(d) = dir() else { return Ok(()) };
+    crate::files::off_thread(move || forget_in(&d, path.as_deref())).await
+}
 
 #[tauri::command]
 pub async fn kept_read(id: String) -> Result<tauri::ipc::Response, String> {
@@ -169,7 +261,57 @@ mod tests {
         let root = tmp("c");
         let d = root.join("kept");
         for bad in ["../x", "a/b", "C:\\x", "", "ab.pdf/..", "zz"] { assert!(find(&d, bad).is_err(), "{bad}"); }
-        assert!(id_ok("18d2f-3.pdf") && !id_ok("x.pdf") && !id_ok("1.toolongext"));
+        assert!(id_ok("18d2f-1a-3.pdf") && id_ok("18d2f-3.pdf") && !id_ok("x.pdf") && !id_ok("1.toolongext"));
+        let _ = std::fs::remove_dir_all(&root);
+    }
+    #[test]
+    fn found_by_the_path_as_your_files_writes_it() {
+        /* Save hands over the disk's own spelling, History the one in the list: on Windows they are never the same text */
+        let root = tmp("e");
+        let (d, f) = (root.join("kept"), root.join("Lease.pdf"));
+        std::fs::write(&f, b"%PDF one").unwrap();
+        keep_in(&d, &std::fs::canonicalize(&f).unwrap()).unwrap().unwrap();
+        assert_eq!(of(&d, &f.to_string_lossy()).len(), 1);
+        assert_eq!(of(&d, &root.join("kept").join("..").join("Lease.pdf").to_string_lossy()).len(), 1);
+        if cfg!(windows) { assert_eq!(of(&d, &f.to_string_lossy().to_uppercase()).len(), 1); }
+        assert_eq!(of(&d, &root.join("Other.pdf").to_string_lossy()).len(), 0);
+        let _ = std::fs::remove_dir_all(&root);
+    }
+    #[test]
+    fn forgotten_for_one_file_then_for_all() {
+        let root = tmp("f");
+        let (d, a, b) = (root.join("kept"), root.join("a.pdf"), root.join("b.pdf"));
+        for f in [&a, &b] { std::fs::write(f, b"%PDF").unwrap(); keep_in(&d, f).unwrap().unwrap(); }
+        forget_in(&d, Some(&a.to_string_lossy())).unwrap();
+        assert_eq!((of(&d, &a.to_string_lossy()).len(), of(&d, &b.to_string_lossy()).len()), (0, 1));
+        /* (a copy no list names goes too) */
+        std::fs::write(d.join("1-2-3.pdf"), b"left behind").unwrap();
+        forget_in(&d, None).unwrap();
+        let left: Vec<_> = std::fs::read_dir(&d).unwrap().flatten().map(|e| e.file_name().to_string_lossy().into_owned()).filter(|n| n.ends_with(".pdf")).collect();
+        assert!(left.is_empty(), "{left:?}");
+        let _ = std::fs::remove_dir_all(&root);
+    }
+    #[test]
+    fn a_renamed_file_keeps_its_copies() {
+        let root = tmp("g");
+        let (d, a, b) = (root.join("kept"), root.join("a.pdf"), root.join("b.pdf"));
+        std::fs::write(&a, b"%PDF").unwrap();
+        keep_in(&d, &a).unwrap().unwrap();
+        std::fs::rename(&a, &b).unwrap();
+        renamed_in(&d, &a, &b).unwrap();
+        assert_eq!((of(&d, &a.to_string_lossy()).len(), of(&d, &b.to_string_lossy()).len()), (0, 1));
+        let _ = std::fs::remove_dir_all(&root);
+    }
+    #[test]
+    fn a_list_that_cannot_be_read_is_not_an_empty_one() {
+        let root = tmp("h");
+        let (d, f) = (root.join("kept"), root.join("a.pdf"));
+        std::fs::write(&f, b"%PDF").unwrap();
+        let k = keep_in(&d, &f).unwrap().unwrap();
+        std::fs::remove_file(list_file(&d)).unwrap();
+        std::fs::create_dir(list_file(&d)).unwrap();
+        assert!(keep_in(&d, &f).is_err());
+        assert!(d.join(&k.id).exists(), "the copy stays");
         let _ = std::fs::remove_dir_all(&root);
     }
     #[test]

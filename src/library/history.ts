@@ -78,7 +78,7 @@ export async function showHistory(me: Filed, all: Filed[], open: (path: string) 
           <ol class="lg-family">${family.map(d => `<li><span class="lg-when">${esc(dateOf(d))}</span><span class="lg-name" title="${esc(d.path)}">${esc(d.name)}<small>${esc(says(d))}</small></span>
             <button class="lnk" data-lg="open" data-p="${esc(d.path)}">${esc(t('Open'))}</button><button class="lnk" data-lg="yes" data-p="${esc(d.path)}" title="${esc(t('Show it as a version of this document'))}">${esc(t('Is a version'))}</button></li>`).join('')}</ol></section>` : ''}
         ${kept.length ? `<section aria-label="${esc(t('Kept copies'))}"><h3>${svg('<path d="M4 7h16v13H4z"/><path d="M8 7V4h8v3M9 12h6"/>')} ${esc(tn(kept.length, '{n} kept copy', '{n} kept copies'))}</h3>
-          <p class="hint">${esc(t('Before PDFBrick saves over this file, it keeps the version that was there. Put one back, or open it to look.'))}</p>
+          <p class="hint">${esc(t('Before PDFBrick saves over this file, it keeps the version that was there. Put one back, or open it to look.'))} <button class="lnk" data-lg="kgone">${esc(t('Remove them'))}</button></p>
           <ol class="lg-family">${kept.map(k => `<li><span class="lg-when">${esc(when(k.at))}</span><span class="lg-name">${esc(kb(k.size))}</span>
             <button class="lnk" data-lg="kopen" data-p="${esc(k.id)}">${esc(t('Open'))}</button><button class="lnk" data-lg="kback" data-p="${esc(k.id)}">${esc(t('Put back'))}</button></li>`).join('')}</ol></section>` : ''}
       </div>`;
@@ -91,6 +91,14 @@ export async function showHistory(me: Filed, all: Filed[], open: (path: string) 
     const p = b.dataset.p ?? '';
     if (b.dataset.lg === 'x') { close(); return; }
     if (b.dataset.lg === 'open') { close(); open(p); return; }
+    if (b.dataset.lg === 'kgone') {
+      const { ask } = await import('../app/form');
+      if (!await ask(t('Remove the kept copies of {name}? The file itself stays as it is. This cannot be undone.', { name: me.e.name }), t('Remove'))) return;
+      try { await (await import('@tauri-apps/api/core')).invoke('kept_forget', { path: me.e.path }); toast(t('Kept copies removed.'), 'ok'); }
+      catch (err) { toast(String((err as Error)?.message ?? err), 'bad'); }
+      kept = await keptOf(); draw();
+      return;
+    }
     if (b.dataset.lg === 'kopen' || b.dataset.lg === 'kback') {
       const k = kept.find(x => x.id === p); if (!k) return;
       const { invoke } = await import('@tauri-apps/api/core');

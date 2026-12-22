@@ -11634,7 +11634,6 @@
   "It is plain files hosted on GitHub Pages. GitHub, as the host, sees the address your browser connects from, as every web host does. Public pages also load Cloudflare Web Analytics to count visits and page views and measure page performance. Cloudflare receives browser requests for this service; we use its aggregate reports to improve the website.": "إنه ملفات بسيطة مستضافة على GitHub Pages. يرى GitHub، بصفته المستضيف، العنوان الذي يتصل منه متصفحك، كما يفعل أي مستضيف ويب. تحمّل الصفحات العامة أيضًا Cloudflare Web Analytics لعدّ الزيارات ومشاهدات الصفحات وقياس سرعة الصفحات. يتلقى Cloudflare طلبات المتصفح لهذه الخدمة، ونستخدم تقاريره المجمّعة لتحسين الموقع.",
   "Cloudflare describes Web Analytics as cookie-free and says it does not track individuals across websites. This beacon is not included in PDFBrick Web or the Windows app and does not receive documents you open in the editor.": "يصف Cloudflare خدمة Web Analytics بأنها لا تستخدم ملفات تعريف الارتباط ولا تتتبع الأشخاص عبر المواقع. هذه الأداة غير موجودة في PDFBrick Web ولا في تطبيق Windows، ولا تتلقى المستندات التي تفتحها في المحرر.",
   "Your files stay on your device. The public website uses cookie-free Cloudflare Web Analytics. The document editor and Windows app do not load this analytics beacon.": "تبقى ملفاتك على جهازك. يستخدم الموقع العام Cloudflare Web Analytics دون ملفات تعريف الارتباط. لا يحمّل محرر المستندات ولا تطبيق Windows أداة التحليلات هذه.",
-  "Updated 12 December 2026.": "حُدِّث في 12 ديسمبر 2026.",
   "Series": "السلسلة",
   "This PDF is over 150 MB, so Research did not keep a copy. Open it from where it is saved.": "يتجاوز ملف PDF هذا 150 ميغابايت، لذا لم يحتفظ البحث بنسخة منه. افتحه من مكان حفظه.",
   "{n} PDF is over 150 MB, so Research keeps its details but not a copy of the file.|{n} PDFs are over 150 MB, so Research keeps their details but not a copy of the files.": {
@@ -12630,5 +12629,19 @@
     "few": "{n} أرقام في PDF ليست في الأصل.",
     "many": "{n} رقمًا في PDF ليست في الأصل.",
     "other": "{n} رقم في PDF ليست في الأصل."
-  }
+  },
+  "An earlier version, with the words still in it, could not be removed from Kept copies. Clear them in Settings › Privacy and data.": "تعذّرت إزالة نسخة سابقة ما زالت تحتوي على هذه الكلمات من النسخ المحفوظة. امسحها من الإعدادات › الخصوصية والبيانات.",
+  "Clear the kept copies? Your files themselves stay as they are.": "هل تريد مسح النسخ المحفوظة؟ تبقى ملفاتك نفسها كما هي.",
+  "Clear what Your files learned? The files themselves stay where they are.": "هل تريد مسح ما تعلّمه قسم ملفاتك؟ تبقى الملفات نفسها في مكانها.",
+  "Earlier versions of files you save over, 2 GB at most (Windows app)": "الإصدارات السابقة من الملفات التي تحفظ فوقها، 2 غيغابايت كحد أقصى (تطبيق Windows)",
+  "Earlier versions of files you saved over, to put back from History in Your files. At most 2 GB; the oldest go first.": "الإصدارات السابقة من الملفات التي حفظت فوقها، لإعادتها من السجل في ملفاتك. 2 غيغابايت كحد أقصى؛ وتُحذف الأقدم أولًا.",
+  "Files on the Shelf and your corrections in Your files": "الملفات الموجودة على الرف وتصحيحاتك في ملفاتك",
+  "Kept copies removed.": "أُزيلت النسخ المحفوظة.",
+  "Remove the kept copies of {name}? The file itself stays as it is. This cannot be undone.": "هل تريد إزالة النسخ المحفوظة من {name}؟ يبقى الملف نفسه كما هو. لا يمكن التراجع عن ذلك.",
+  "Remove them": "إزالتها",
+  "The Shelf, saved searches, and what you corrected: categories, senders and which files are versions of one document.": "الرف وعمليات البحث المحفوظة وما صحّحته: الفئات والمرسلون والملفات التي هي إصدارات من مستند واحد.",
+  "This page could not be read.": "تعذّرت قراءة هذه الصفحة.",
+  "What Your files learned is cleared.": "مُسح ما تعلّمه قسم ملفاتك.",
+  "Updated 21 December 2026.": "حُدِّث في 21 ديسمبر 2026.",
+  "The line has many points: one value is read above each name under it.": "للخط نقاط كثيرة: تُقرأ قيمة واحدة فوق كل اسم تحته."
 }

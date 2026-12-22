@@ -15,14 +15,16 @@ const why = (k: 'none' | 'stacked' | 'scale' | 'forms' | 'many' | 'busy') => ({
 export async function run(ctx: ToolContext) {
   if (!ctx.docId) return;
   const bytes = ctx.controller.current(ctx.docId).bytes, index = ctx.currentPage;
-  const [{ PDFDocument }, C, { charRunsOf }] = await Promise.all([import('pdf-lib'), import('../../inspect/chart-data'), import('../../engine/text-chars')]);
+  const [{ PDFDocument }, C, { charRunsOf, closeChars }] = await Promise.all([import('pdf-lib'), import('../../inspect/chart-data'), import('../../engine/text-chars')]);
   const doc = await PDFDocument.load(bytes, { updateMetadata: false, ignoreEncryption: true });
-  const page = doc.getPage(index), { width: w, height: h } = page.getSize();
+  const page = doc.getPage(index);
   const { shapes, forms } = await C.shapesOfPage(doc, page);
-  /* the words in the shapes' space: points up from the page's bottom (the reader gives them from the top) */
-  const runs = (await charRunsOf(`chart:${ctx.docId}:${bytes.length}`, bytes, index)) ?? [];
-  const words = runs.filter(r => r.text.trim()).map(r => ({ text: r.text.trim(), x: r.rect.origin.x, y: h - r.rect.origin.y - r.rect.size.height, w: r.rect.size.width, h: r.rect.size.height }));
-  const r = C.readChart(shapes, words, { w, h }, forms);
+  const key = `chart:${ctx.docId}:${bytes.length}`;
+  const runs = await charRunsOf(key, bytes, index);
+  closeChars(key);
+  /* (without the page's words no value can be read, and a chart without any must not be said to have no axis) */
+  if (!runs?.size) { ctx.toast(t('This page could not be read.'), 'bad'); return; }
+  const c = C.chartSpace(shapes, runs), r = C.readChart(c.shapes, c.words, c.size, forms);
   if (!r.ok) { ctx.toast(why(r.why), 'bad'); return; }
   const fmt = (v: number | null) => (v === null ? '' : v.toLocaleString(undefined, { maximumFractionDigits: 6 }));
   const rows = r.categories.map((c, i) => [c || t('Item {n}', { n: i + 1 }), ...r.series.map(s => fmt(s.values[i]))]);
@@ -30,6 +32,6 @@ export async function run(ctx: ToolContext) {
     ? t('Estimated from the drawing on page {page}: each value may be off by about {within}. Check the ones that matter against the source.', { page: index + 1, within: fmt(r.within ?? 0) })
     : t('No numbers were found on the value axis of the chart on page {page}: each value is its share of the tallest, in %.', { page: index + 1 });
   /* what the reading itself is less sure of, apart from how precisely the chart is drawn */
-  const doubts = [...(r.unsure.includes('names') ? [t('Some categories had no name under them: check that each row is the bar you expect.')] : []), ...(r.unsure.includes('legend') ? [t('No legend was found, so the series are numbered: check which colour is which.')] : [])];
+  const doubts = [...(r.unsure.includes('names') ? [t('Some categories had no name under them: check that each row is the bar you expect.')] : []), ...(r.unsure.includes('legend') ? [t('No legend was found, so the series are numbered: check which colour is which.')] : []), ...(r.unsure.includes('curve') ? [t('The line has many points: one value is read above each name under it.')] : [])];
   await ctx.report(t('Chart to table'), [t('Category'), ...r.series.map(s => (/^Series \d+$/.test(s.name) ? t('Series {n}', { n: s.name.slice(7) }) : s.name))], rows, [note, ...doubts, t('Experimental: tried on charts drawn as shapes; look the table over before you use it.')].join(' '));
 }

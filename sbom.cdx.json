@@ -2,10 +2,10 @@
   "$schema": "http://cyclonedx.org/schema/bom-1.5.schema.json",
   "bomFormat": "CycloneDX",
   "specVersion": "1.5",
-  "serialNumber": "urn:uuid:74a43dfa-0463-44dc-8ce9-7cdc2c129e59",
+  "serialNumber": "urn:uuid:a0617925-f539-4556-8fbe-7f2bbe331680",
   "version": 1,
   "metadata": {
-    "timestamp": "2026-12-20T21:04:23.365Z",
+    "timestamp": "2026-12-22T00:58:12.631Z",
     "lifecycles": [
       {
         "phase": "build"
@@ -19,13 +19,13 @@
       }
     ],
     "component": {
-      "bom-ref": "pdfbrick@1.2.0",
+      "bom-ref": "pdfbrick@1.2.1",
       "type": "library",
       "name": "PDFBrick",
-      "version": "1.2.0",
+      "version": "1.2.1",
       "scope": "required",
       "description": "PDFBrick: Read. Create. Understand. Automate. Publish. Offline, on your own computer.",
-      "purl": "pkg:npm/pdfbrick@1.2.0",
+      "purl": "pkg:npm/pdfbrick@1.2.1",
       "properties": [
         {
           "name": "cdx:npm:package:path",
@@ -3549,14 +3549,14 @@
       ]
     },
     {
-      "bom-ref": "parse5@7.3.0",
+      "bom-ref": "parse5@8.1.1",
       "type": "library",
       "name": "parse5",
-      "version": "7.3.0",
+      "version": "8.1.1",
       "scope": "required",
       "author": "Ivan Nikulin",
       "description": "HTML parser and serializer.",
-      "purl": "pkg:npm/parse5@7.3.0",
+      "purl": "pkg:npm/parse5@8.1.1",
       "properties": [
         {
           "name": "cdx:npm:package:path",
@@ -3566,7 +3566,7 @@
       "externalReferences": [
         {
           "type": "distribution",
-          "url": "https://registry.npmjs.org/parse5/-/parse5-7.3.0.tgz"
+          "url": "https://registry.npmjs.org/parse5/-/parse5-8.1.1.tgz"
         },
         {
           "type": "vcs",
@@ -3584,7 +3584,7 @@
       "hashes": [
         {
           "alg": "SHA-512",
-          "content": "2089ef53b7da6e5df8aa68bd818f17395c61632332b87db150da5bdaaf3f63eef9e762a57a3911beabc3d7d9cca145bfb901866ea36903a4ee7eee452f905983"
+          "content": "11c47fe960dc53b6f6377bd04b12802c293d9571ad50c4315e2a34d3c38430113491abeeffb24b7c111e14fce2e379cca950d26c49f74022be04c09cf733bfff"
         }
       ],
       "licenses": [
@@ -3596,14 +3596,14 @@
       ]
     },
     {
-      "bom-ref": "entities@6.0.1",
+      "bom-ref": "entities@9.0.0",
       "type": "library",
       "name": "entities",
-      "version": "6.0.1",
+      "version": "9.0.0",
       "scope": "required",
       "author": "Felix Boehm",
       "description": "Encode & decode XML and HTML entities with ease & speed",
-      "purl": "pkg:npm/entities@6.0.1",
+      "purl": "pkg:npm/entities@9.0.0",
       "properties": [
         {
           "name": "cdx:npm:package:path",
@@ -3613,11 +3613,11 @@
       "externalReferences": [
         {
           "type": "distribution",
-          "url": "https://registry.npmjs.org/entities/-/entities-6.0.1.tgz"
+          "url": "https://registry.npmjs.org/entities/-/entities-9.0.0.tgz"
         },
         {
           "type": "vcs",
-          "url": "git://github.com/fb55/entities.git"
+          "url": "git+https://github.com/fb55/entities.git"
         },
         {
           "type": "website",
@@ -3631,7 +3631,7 @@
       "hashes": [
         {
           "alg": "SHA-512",
-          "content": "68df7b357585e805814da85f54e22b07f352864ce2e47ec5f6bd6cf660f77038f82a8e5fdaa86156860c89b5c5ec694bbde6ff0f68a859acbc97123ded57a7de"
+          "content": "a0914d0c98379133f0003d5c367dbe5a652ae30168a34f67a5cdd875fd43ec40f8b264625abb0a9da2f1ca4ad35a0c8611cbac73cecfe5dc650257a897d92992"
         }
       ],
       "licenses": [
@@ -4812,7 +4812,7 @@
   ],
   "dependencies": [
     {
-      "ref": "pdfbrick@1.2.0",
+      "ref": "pdfbrick@1.2.1",
       "dependsOn": [
         "@embedpdf/engines@2.15.1",
         "@embedpdf/models@2.15.1",
@@ -4834,7 +4834,7 @@
         "marked@15.0.12",
         "mp4-muxer@5.2.2",
         "node-forge@1.4.5",
-        "parse5@7.3.0",
+        "parse5@8.1.1",
         "pdf-lib@1.17.1",
         "postal-mime@4.2.1",
         "prettier@3.10.1",
@@ -5235,13 +5235,13 @@
       "dependsOn": []
     },
     {
-      "ref": "parse5@7.3.0",
+      "ref": "parse5@8.1.1",
       "dependsOn": [
-        "entities@6.0.1"
+        "entities@9.0.0"
       ]
     },
     {
-      "ref": "entities@6.0.1",
+      "ref": "entities@9.0.0",
       "dependsOn": []
     },
     {

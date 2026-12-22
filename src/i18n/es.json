@@ -9897,7 +9897,6 @@
   "It is plain files hosted on GitHub Pages. GitHub, as the host, sees the address your browser connects from, as every web host does. Public pages also load Cloudflare Web Analytics to count visits and page views and measure page performance. Cloudflare receives browser requests for this service; we use its aggregate reports to improve the website.": "Son archivos sencillos alojados en GitHub Pages. GitHub, como alojamiento, ve la dirección desde la que se conecta tu navegador, como cualquier alojamiento web. Las páginas públicas también cargan Cloudflare Web Analytics para contar visitas y páginas vistas y medir la velocidad de las páginas. Cloudflare recibe las solicitudes del navegador para este servicio; usamos sus informes agregados para mejorar el sitio.",
   "Cloudflare describes Web Analytics as cookie-free and says it does not track individuals across websites. This beacon is not included in PDFBrick Web or the Windows app and does not receive documents you open in the editor.": "Cloudflare describe Web Analytics como un servicio sin cookies que no sigue a las personas de un sitio a otro. Esta herramienta no está incluida en PDFBrick Web ni en la aplicación de Windows, y no recibe los documentos que abres en el editor.",
   "Your files stay on your device. The public website uses cookie-free Cloudflare Web Analytics. The document editor and Windows app do not load this analytics beacon.": "Tus archivos se quedan en tu dispositivo. El sitio público usa Cloudflare Web Analytics, sin cookies. El editor de documentos y la aplicación de Windows no cargan esta herramienta de analítica.",
-  "Updated 12 December 2026.": "Actualizado el 12 de diciembre de 2026.",
   "Series": "Colección",
   "This PDF is over 150 MB, so Research did not keep a copy. Open it from where it is saved.": "Este PDF supera los 150 MB, así que Investigación no guardó una copia. Ábralo desde donde está guardado.",
   "{n} PDF is over 150 MB, so Research keeps its details but not a copy of the file.|{n} PDFs are over 150 MB, so Research keeps their details but not a copy of the files.": {
@@ -10707,5 +10706,19 @@
     "one": "{n} número del PDF no está en el original.",
     "many": "{n} números del PDF no están en el original.",
     "other": "{n} números del PDF no están en el original."
-  }
+  },
+  "An earlier version, with the words still in it, could not be removed from Kept copies. Clear them in Settings › Privacy and data.": "Una versión anterior, que aún contiene esas palabras, no se pudo quitar de Copias guardadas. Bórralas en Configuración › Privacidad y datos.",
+  "Clear the kept copies? Your files themselves stay as they are.": "¿Borrar las copias guardadas? Tus archivos no cambian.",
+  "Clear what Your files learned? The files themselves stay where they are.": "¿Borrar lo que aprendió Tus archivos? Los archivos se quedan donde están.",
+  "Earlier versions of files you save over, 2 GB at most (Windows app)": "Versiones anteriores de los archivos que reemplazas al guardar, 2 GB como máximo (aplicación de Windows)",
+  "Earlier versions of files you saved over, to put back from History in Your files. At most 2 GB; the oldest go first.": "Versiones anteriores de los archivos que reemplazaste al guardar, para recuperarlas desde Historial en Tus archivos. 2 GB como máximo; las más antiguas se van primero.",
+  "Files on the Shelf and your corrections in Your files": "Archivos en la estantería y tus correcciones en Tus archivos",
+  "Kept copies removed.": "Copias guardadas eliminadas.",
+  "Remove the kept copies of {name}? The file itself stays as it is. This cannot be undone.": "¿Quitar las copias guardadas de {name}? El archivo no cambia. Esto no se puede deshacer.",
+  "Remove them": "Quitarlas",
+  "The Shelf, saved searches, and what you corrected: categories, senders and which files are versions of one document.": "La estantería, las búsquedas guardadas y lo que corregiste: categorías, remitentes y qué archivos son versiones de un mismo documento.",
+  "This page could not be read.": "No se pudo leer esta página.",
+  "What Your files learned is cleared.": "Se borró lo que aprendió Tus archivos.",
+  "Updated 21 December 2026.": "Actualizado el 21 de diciembre de 2026.",
+  "The line has many points: one value is read above each name under it.": "La línea tiene muchos puntos: se lee un valor sobre cada nombre que hay debajo."
 }

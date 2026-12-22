@@ -56,7 +56,7 @@ PDFBrick ships the packages below (production dependencies, exact versions, from
 | codemirror-formatting | 1.0.0 | MIT |
 | csstype | 3.2.4 | MIT |
 | devalue | 6.0.4 | MIT |
-| entities | 6.0.1 | BSD-2-Clause |
+| entities | 9.0.0 | BSD-2-Clause |
 | esm-env | 1.2.2 | MIT |
 | esrap | 2.4.2 | MIT |
 | estree-walker | 2.0.2 | MIT |
@@ -80,7 +80,7 @@ PDFBrick ships the packages below (production dependencies, exact versions, from
 | node-forge | 1.4.5 | (BSD-3-Clause OR GPL-2.0) |
 | opencollective-postinstall | 2.0.3 | MIT |
 | pako | 1.0.11 | (MIT AND Zlib) |
-| parse5 | 7.3.0 | MIT |
+| parse5 | 8.1.1 | MIT |
 | pdf-lib | 1.17.1 | MIT |
 | postal-mime | 4.2.1 | MIT-0 |
 | preact | 10.29.8 | MIT |

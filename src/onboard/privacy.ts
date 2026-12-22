@@ -17,6 +17,8 @@ const ROWS = (): [icon: string, title: string, text: string[]][] => [
     t('Research sources, findings and the PDFs you add to them'),
     t('Words of folders you choose to search'),
     t('A recovery copy of unsaved work, removed when you save or close'),
+    t('Earlier versions of files you save over, 2 GB at most (Windows app)'),
+    t('Files on the Shelf and your corrections in Your files'),
     t('Settings › Privacy and data lists each one with a Clear button.'),
   ]],
   ['export', t('What leaves, only when you choose'), [
@@ -36,7 +38,7 @@ const ROWS = (): [icon: string, title: string, text: string[]][] => [
 ];
 
 /** The date the policy was last changed: the same as site/privacy.html's. */
-const updated = () => t('Updated 12 December 2026.');
+const updated = () => t('Updated 21 December 2026.');
 
 const rowOf = ([icon, title, text]: [string, string, string[]]) =>
   `${lead(icon)}<span class="rt"><b>${esc(title)}</b>${text.map(p => `<span>${esc(p)}</span>`).join('')}</span>`;

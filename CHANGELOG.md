@@ -2,6 +2,36 @@
 
 Facts only: what each version opens, makes and checks. Created by Adeeb Khan.
 
+## 1.2.1 (December 2026)
+
+### Fixed
+- 86 findings on 1.2.0: Excel, Paper to Data and OCR, Print Studio, PDF page tools, projects, Brick Graph, Word, Slides,
+  Web Studio and the page reader
+- Excel answers match Excel 16 on 1,638 measured formulas; no NaN or Infinity reaches a file
+- Word: a contents list stays as Word wrote it while its headings are unchanged. Long files open and save 2 to 4 times
+  as fast
+- The PDF engine is started afresh when the last file is closed, so its memory goes back to Windows
+- Security: node-forge 1.4.5, parse5 8.1.1, Tauri 2.13; the unmaintained font reader replaced by skrifa
+
+### Your files
+- Pick several files; a Shelf for files from any folder; Space previews; status icons; collections; Rename with Undo;
+  no 300-file limit
+- History and versions: a document's versions, what changed at each step, and the same sender's other documents
+- A file's sender can be corrected; files of the same layout or naming that sender follow
+
+### Kept copies
+- Before Save writes over a file, the version on disk is kept (2 GB in all, the oldest go first, files over 512 MB are
+  not kept). Open or Put back from History; Remove them there, or Clear in Settings › Privacy and data
+- After a save with words blacked out by Redact, no kept copy of that file stays
+
+### Also new
+- BrickNote: sources for each notebook, and Ask this notebook with citations; an answer saved to a page is marked when
+  a source changes
+- Convert reads the PDF back and checks its words and numbers against the original
+- Ask and Your files say how many files a search covered, and why others were not
+- Workflow runs show done and not done, with the reasons grouped
+- Chart to table (experimental): the numbers of a bar or line chart drawn as shapes
+
 ## 1.2.0 (16 December 2026)
 
 ### Setup

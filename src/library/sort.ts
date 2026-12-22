@@ -104,7 +104,8 @@ export function namedAt(text: string, who: string): number {
 function senderFix(facts: Facts, f: { path: string; text: string }, l: Learned): boolean {
   const own = l.from?.[f.path];
   if (own !== undefined) { if (own) facts.party = own; else delete facts.party; return true; }
-  const read = facts.party, was = read && readKey(read) ? l.misread?.[readKey(read)] : undefined;
+  /* (own names only: a party read as "Constructor" must not find what every object has) */
+  const read = facts.party, was = read && readKey(read) && l.misread && Object.hasOwn(l.misread, readKey(read)) ? l.misread[readKey(read)] : undefined;
   if (was !== undefined) { if (was) facts.party = was; else delete facts.party; return true; }
   if (l.senders?.length) {
     if (read && l.senders.some(x => lower(x) === lower(read))) return false;

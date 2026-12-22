@@ -68,6 +68,7 @@ export const CARD: Record<string, string> = {
   'repair': 'A working copy of a PDF that will not open.',
   'ocr': 'Search and copy the text in scans.',
   'clean-scans': 'Straighten, whiten and remove shadows.',
+  'chart-data': 'The numbers of a drawn chart, as a table.',
   'tables-to-excel': 'Each table on the pages to Excel or CSV.',
   'extract-images': 'Every picture in the PDF, as its own file.',
   'extract-attachments': 'Save the files attached inside the PDF.',

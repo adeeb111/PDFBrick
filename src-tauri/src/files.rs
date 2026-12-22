@@ -119,7 +119,7 @@ fn was_savable(p: &Path) -> bool {
 /// A file as the save lock knows it: its real full path (the folder resolved on the disk, so a file not written yet
 /// is known too), compared without regard to case on Windows. Two spellings of one file (a mapped drive and its
 /// network path, "..", a short name, other letter case) are one file here.
-fn lock_key(p: &Path) -> String {
+pub(crate) fn lock_key(p: &Path) -> String {
     let real = std::fs::canonicalize(p).ok()
         .or_else(|| p.parent().and_then(|d| std::fs::canonicalize(if d.as_os_str().is_empty() { Path::new(".") } else { d }).ok()).zip(p.file_name()).map(|(d, n)| d.join(n)))
         .or_else(|| spelled(p))
@@ -450,7 +450,7 @@ fn prefixed(out: PathBuf) -> PathBuf {
 }
 
 /// A path as compared: on Windows the case of its letters does not matter.
-fn loose(p: &Path) -> String {
+pub(crate) fn loose(p: &Path) -> String {
     let s = p.to_string_lossy();
     if cfg!(windows) { s.to_lowercase() } else { s.into_owned() }
 }

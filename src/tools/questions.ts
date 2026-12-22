@@ -14,7 +14,7 @@ export const QUESTIONS: { q: string; tools: string[] }[] = [
   { get q() { return t('I need to hide or lock what is in it before I send it'); }, tools: ['redact', 'secure-export', 'protect', 'flatten-forms', 'remove-annotations', 'metadata'] },
   { get q() { return t('I need to sign it, or check who signed it'); }, tools: ['sign', 'sign-cert', 'check-signatures', 'stamp'] },
   { get q() { return t('It will not open, or it is broken'); }, tools: ['repair', 'unlock'] },
-  { get q() { return t('What is inside this file?'); }, tools: ['collect', 'word-count', 'list-links', 'extract-images', 'extract-attachments', 'page-sizes', 'metadata', 'photo-details', 'photo-map'] },
+  { get q() { return t('What is inside this file?'); }, tools: ['collect', 'chart-data', 'word-count', 'list-links', 'extract-images', 'extract-attachments', 'page-sizes', 'metadata', 'photo-details', 'photo-map'] },
   { get q() { return t('It is hard to read on screen'); }, tools: ['dark-copy', 'auto-crop', 'toc'] },
   { get q() { return t('What changed between two versions?'); }, tools: ['compare'] },
   { get q() { return t('I do the same thing to many files'); }, tools: ['workflow', 'factory', 'fill-many', 'collect', 'print-files', 'bates'] },

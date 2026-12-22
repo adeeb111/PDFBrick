@@ -7,53 +7,44 @@ Last rewritten 21 December 2026. The only handover and the only list of what is 
 - Branch `dev-1.2.1`. Live release: **1.2.0** (16 December 2026), on `main`.
 - All 86 findings on 1.2.0 are fixed, and the Windows PC check of 19 December is done: the installed app, real Word, Excel and PowerPoint, and
   printing to PDF. What it found is fixed.
-- Last full test run, on the PC: 6,190 passed. 5 files ran over their time limit on a busy PC and pass one at a time. The Windows build passes.
-- Security update (20 December): node-forge 1.4.5, Tauri 2.13 (dialog plugin 2.9.0, `@tauri-apps/api` 2.13), serde 1.0.230,
-  sha2 0.11.3; `ttf-parser` (unmaintained) replaced by `skrifa` in `src-tauri/src/fonts.rs` (same results on 269 font faces).
-  `npm audit` and `cargo audit` are clean; three Linux-only zbus notices are ignored with the reason in `.cargo/audit.toml`.
-  **Not checked on Windows yet:** wait for the Windows build on GitHub, then open the app once (fonts list, tray, print).
-- **Your files, new (20 December):** multi-select, the Shelf (`library/shelf.ts`), Space preview and pane, status icons
-  (`search/marks.ts`), collections, Rename with Undo (`rename_search_file`), no 300-file limit. **Not checked on Windows**.
-- **BrickNote Ask (20 December):** each notebook has sources, linked from
-  Your files or the Shelf (read where they are, a mark when one changed) or attached (kept in the .bricknote file).
-  Ask this notebook (`src/notes/ask.ts`, `askpanel.ts`) quotes the pages and sources with clickable citations, and an
-  answer can be saved to the page. Ask's own finder, no model; follows the AI switch. Tests: `tests/notes-ask.test.ts`.
-  **Not checked on Windows** (opening a cited file was not seen working: the test had no desktop side).
-- **Document lineage (20 December):** Your files ▸ ⋯ ▸ History and versions (`history.ts`, `lineage.ts`): versions,
-  what changed (money first), the same sender's documents; Ask this notebook answers "what changed…". The main Ask
-  (chat) does not use it yet. **Not checked on Windows.**
-- **Made from (20 December):** `core/madefrom.ts`: saved notebook answers and Fusion warn when a source changed.
-- **Sender corrections (21 December):** Details ▸ pencil by "From" sets who
-  a file is from. Kept in the sorter's learned store (`sort.ts` `fixSender`): this file's fix, the wrong read (without
-  its numbers, so one fix covers every bill of that layout), and the name as a known sender, so files that name it near
-  their top get it; "Go back to what PDFBrick read" undoes it. Seen in a browser. Dates and totals not built yet.
-- **Conversion check (21 December):** Convert reads the PDF back against the original (`inspect/receipt.ts`): words,
-  numbers missing and added, empty pages, fonts; "Not checked" always listed. Only Convert checks (not Workflow or Bricks).
-- **Search coverage and batch numbers (21 December):** `search/coverage.ts`: Ask's "not in your files" and Your files
-  searches say what was searched and why not the rest. Workflow runs show done / not done with bars, reasons grouped
-  (`bricks-ui.ts` `batchOf`); that panel not seen running.
-- **Kept copies (21 December):** before Save over a file (and `pdfbrick … -o` to an existing path) the
-  version on disk is copied to PDFBrick's local data folder ▸ kept (`src-tauri/src/kept.rs`; 2 GB in all, oldest first,
-  files over 512 MB not kept; best effort, never stops a save). Your files ▸ History lists them: Open, Put back (the
-  current one is kept first). Seen in a browser with a stand-in desktop side; the real save path not run on Windows.
-- **Chart to table (21 December, Experimental):** toolbox ▸ Optimize and extract (`inspect/chart-data.ts`): bars and
-  lines drawn as shapes, values from the axis numbers. Not tried on Excel or PowerPoint exports.
-- **Review fixes (21 December):** receipt numbers are exact text with their sign (minus, brackets,
-  trailing minus), a plain space never joins two numbers, "5.00" counts, long ids stay exact, and added numbers are said
-  (page numbers aside); Chart to table gives each bar one category, refuses stacked charts, two charts on a page and
-  pages of over 20,000 shapes, reads "(100)" as -100 and says what it is unsure of; a scan with no words counts as not
-  searched. Not fixed: numbers swapped between rows (the receipt says it does not check tables).
+- **Version 1.2.1 is ready but for the PC check below** (21 December): version numbers, `RELEASE-NOTES-1.2.1.md`, CHANGELOG, website facts and
+  tool pages (83 tools) are done. Full suite 6,362 passed, 0 failed; Rust 145; bench, memory, npm and cargo audit clean (on Linux).
+- Every Windows build from 20 December to `8407ad66` had failed on 8 tests. All fixed.
+- **Kept copies** could never have shown on Windows: Save knew a file as `\\?\C:\…`, History asked for `C:\…`. Now one key for both
+  (`kept.rs` `key`); held against `pdfbrick` runs beside the app; follow a rename; Remove in History, Clear in Settings; a save with
+  words blacked out leaves none (`redact-hold.ts`). The privacy page and Settings list them.
+- **Chart to table** gave wrong numbers on a cropped page (12, 18, 25 read as -10, -4, 3), joined series coloured with `cs`/`scn`, and
+  gave 60 rows for a smoothed line. Fixed, and right on LibreOffice's bar and line exports and matplotlib's. Not tried on real Excel's.
+- Security: node-forge 1.4.5, parse5 8.1.1 (new high advisory), Tauri 2.13, `ttf-parser` replaced by `skrifa`.
+- New in 1.2.1, none of it seen on Windows yet: Your files (multi-select, Shelf, Space preview, status icons, Rename with Undo),
+  History and versions (`history.ts`, `lineage.ts`), sender corrections (`sort.ts` `fixSender`), BrickNote's sources and Ask this notebook
+  (`src/notes/ask.ts`, `askpanel.ts`), Made from (`core/madefrom.ts`), the conversion check (`inspect/receipt.ts`; Convert only, and it
+  does not check tables: numbers swapped between rows pass), search coverage (`search/coverage.ts`), a workflow run's numbers
+  (`bricks-ui.ts` `batchOf`), kept copies (`src-tauri/src/kept.rs`: 2 GB in all, files over 512 MB not kept, never stops a save).
 - Found, not fixed: the sorter still reads a sender from the first line, often with the line after it; the corrections
   above fix it per layout once the person corrects one file.
 - Found, not fixed (shared Ask code): `stem()` in `src/search/terms.ts` leaves words of 4 letters alone, so "end" never
-  finds "ends" (also fee/fees, day/days).
+  finds "ends" (also fee/fees, day/days). A fix makes every PC's word list again (`store.ts` fmt), so it waits for 1.3.
 - 1.2.1 can be released only after the Windows checks.
+
+## PC check for 1.2.1 (installer: the Windows build of this branch, artifact `pdfbrick-windows`)
+
+Fix nothing bigger than a line there; write what fails here.
+1. Install over 1.2.0. The app opens, settings are kept, the font list fills, the tray icon works, a page prints to PDF.
+2. **Kept copies:** open a PDF from a folder in Your files, change it, Ctrl+S twice. Your files ▸ ⋯ ▸ History shows 2 kept copies.
+   Open one. Put one back: the file is the old one and there are 3. Rename the file in Your files: they are still there. Remove them.
+3. **Redact** a word in that file, Ctrl+S: History shows no kept copies, and `%LOCALAPPDATA%\io.github.adeeb111.pdfbrick\kept` holds none of it.
+4. Settings ▸ Privacy and data ▸ Kept copies ▸ Clear: the folder has no copies left.
+5. Your files: pick 3 files, Shelf, Space preview, Rename with Undo, status icons on a locked and a signed PDF.
+6. BrickNote: link a file, Ask this notebook, click the citation: the file opens at its page.
+7. Convert a Word file with Word installed: the receipt shows. Run a workflow on 5 files, one of them broken: the bars and reasons.
+8. Chart to table on a bar chart saved as PDF by Excel and by PowerPoint: compare with the sheet.
 
 ## Next
 
 | # | What | State |
 | --- | --- | --- |
-| 1 | Release 1.2.1: version in `package.json`, `package-lock.json`, `src-tauri/tauri.conf.json`, `src-tauri/Cargo.toml` (they still say 1.2.0); `RELEASE-NOTES-1.2.1.md`; `CHANGELOG.md`; `geo/products/pdfbrick.json`, then `npm run seo` and `npm run seo:check` | **wait for his go** |
+| 1 | The PC check above | **next**; on his PC |
 | 2 | Merge to `main`, sign, publish. He signs himself | his step |
 | 3 | One page on a real printer, measured with a ruler. The PC has no printer | open, small |
 
@@ -74,7 +65,7 @@ Last rewritten 21 December 2026. The only handover and the only list of what is 
 - Page elements grow by about 14 for each file opened; the cause isn't known.
 - With one file always open, the PDF engine keeps its highest memory. After closing it goes back (917 to about 400 MB with a 94 MB file).
 - `docs/store-listing-1.1.md` is the Store text of 1.1, not updated for 1.2.
-- Dependabot requests still open on GitHub are feature updates only (fflate, hyparquet, marked, parse5, actions); the security ones are in.
+- Dependabot requests still open on GitHub are feature updates only (fflate, hyparquet, marked, actions); the security ones are in.
 - PDFium (`@embedpdf/pdfium` 2.15.1, September 2026) has no newer release; take the next one when it comes out.
 
 ## Finished, don't check again
