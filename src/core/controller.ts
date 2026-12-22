@@ -147,7 +147,7 @@ export function stopIfAborted(signal?: AbortSignal) {
 /** Runs `run` with a time limit. When the time runs out the promise rejects at once and `signal` is aborted, so
  *  the work itself stops at its next check instead of computing on unseen. `onSettled` is told when the work has
  *  really ended (at once, or later for abandoned work). */
-function withTimeout<T>(run: (signal: AbortSignal) => Promise<T>, ms: number, what: string, onSettled?: (p: Promise<unknown>) => void): Promise<T> {
+function withTimeout<T>(run: (signal: AbortSignal) => Promise<T>, ms: number, what: string, onSettled?: (p: Promise<unknown>) => void, stop?: AbortSignal): Promise<T> {
   const ac = new AbortController();
   const p = run(ac.signal);
   onSettled?.(p);
@@ -156,7 +156,9 @@ function withTimeout<T>(run: (signal: AbortSignal) => Promise<T>, ms: number, wh
       ac.abort();
       reject(new OperationError(t('{what} took longer than {n} s and was abandoned; the file is unchanged.', { what, n: Math.round(ms / 1000) })));
     }, ms);
-    p.then(v => { clearTimeout(timer); resolve(v); }, e => { clearTimeout(timer); reject(e); });
+    const cancel = () => { ac.abort(); clearTimeout(timer); reject(new OperationError(t('Stopped. Nothing was changed.'))); };
+    if (stop?.aborted) cancel(); else stop?.addEventListener('abort', cancel, { once: true });
+    p.then(v => { clearTimeout(timer); resolve(v); }, e => { clearTimeout(timer); reject(e); }).finally(() => stop?.removeEventListener('abort', cancel));
   });
 }
 
@@ -239,7 +241,9 @@ export class DocumentController {
   private changeCheck: ((before: Uint8Array, after: Uint8Array, pages: number, pairs: [number, number][], stop: AbortSignal) => Promise<string | null>) | null = null;
   useChangeCheck(f: NonNullable<DocumentController['changeCheck']>) { this.changeCheck = f; }
 
-  async apply(docId: string, op: Operation): Promise<Revision> {
+  /** `stop`: Cancel. The change ends at once and the document stays as it is (a change that goes on computing is told to
+   *  stop, and what it ends with is thrown away). */
+  async apply(docId: string, op: Operation, stop?: AbortSignal): Promise<Revision> {
     const d = this.get(docId);
     if (this.busy.has(docId)) throw new OperationError(t('Another change to this document is still running.'));
     this.busy.add(docId);
@@ -257,7 +261,7 @@ export class DocumentController {
         const { bytes: out, pageCount } = await checkedAndTidy(made);
         stopIfAborted(signal);
         return { out, pageCount, same: out !== made && sameBytes(out, base.bytes) };
-      }, this.limits.operationTimeoutMs, op.label, p => this.track(p));
+      }, this.limits.operationTimeoutMs, op.label, p => this.track(p), stop);
       /* checked before it is kept: a change that should leave the look alone (properties, bookmarks, attachments,
          tidying) or only move or remove pages has each page it keeps drawn and compared with where it came from. The
          check has its own time limit: one too slow to finish says nothing against the change, is told to stop, and
@@ -265,10 +269,12 @@ export class DocumentController {
       const pairs = this.changeCheck && !same ? pairsOf(op, base.pageCount) : null;
       if (pairs) {
         let timer: ReturnType<typeof setTimeout> | undefined;
-        const stop = new AbortController();
-        const why = await Promise.race([this.changeCheck!(base.bytes, out, pairs.count, pairs.pairs, stop.signal), new Promise<null>(r => { timer = setTimeout(() => { stop.abort(); r(null); }, Math.min(60_000, this.limits.operationTimeoutMs)); })]).finally(() => clearTimeout(timer));
+        const enough = new AbortController();
+        stop?.addEventListener('abort', () => enough.abort(), { once: true });
+        const why = await Promise.race([this.changeCheck!(base.bytes, out, pairs.count, pairs.pairs, enough.signal), new Promise<null>(r => { stop?.addEventListener('abort', () => r(null), { once: true }); timer = setTimeout(() => { enough.abort(); r(null); }, Math.min(60_000, this.limits.operationTimeoutMs)); })]).finally(() => clearTimeout(timer));
         if (why) throw new OperationError(t('{label}: checked before keeping it, and left as it was ({why}).', { label: op.label, why }));
       }
+      if (stop?.aborted) throw new OperationError(t('Stopped. Nothing was changed.'));
       // The document may have been closed while the operation ran.
       if (!this.docs.has(docId)) throw new OperationError(t('The document was closed before the change finished.'));
       // undo and redo wait for a change to finish, but a change must never land on a different revision than the

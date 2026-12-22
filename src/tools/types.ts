@@ -30,6 +30,10 @@ export interface ToolContext {
   download(name: string, bytes: Uint8Array, type?: string): void;
   /** `warn`: it was done, but something about it should be known. */
   toast(message: string, kind?: 'ok' | 'bad' | 'warn'): void;
+  /** Aborted when Cancel is pressed (a tool also ends by itself: nothing in its context works any more). */
+  signal?: AbortSignal;
+  /** How far a long job is, from 0 to 1, for the progress panel. */
+  step?(share: number, text?: string): void;
   /** Run from the command line (no window): hints name settings as flags. */
   unattended?: boolean;
   /** Asks for a tool's options; null when cancelled. */
