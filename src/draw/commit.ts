@@ -9,12 +9,13 @@ import { layoutPages } from '../text/layout';
 import { flowFrame, documentOp, flowSize } from '../office/flow';
 import { emptyPage, isEmpty, type DPage } from './model';
 import { isDeck } from '../office/hidden-slides';
-import type { Operation, Revision } from '../core/controller';
+import type { Operation } from '../core/controller';
 
 // Flattening removes the editable drawings. Undo goes back to the page before flattening, so the drawings are
 // kept here against that revision and come back with it (and leave again on Redo), with the unsaved mark they had.
-// That revision is kept in the undo history while it is listed here (rev.keep), or the drawings could never come back.
-const beforeFlatten = new Map<number, { docId: string; pages: Map<number, DPage>; history: { undo: string[]; redo: string[] }; dirty: boolean; rev: Revision; late?: Map<number, DPage> }>();
+// That revision is marked in the undo history (rev.keep), which then never goes from between two others: it is offered
+// with its drawings, or not at all. (Its id, not the revision itself: that is a whole copy of the file.)
+const beforeFlatten = new Map<number, { docId: string; pages: Map<number, DPage>; history: { undo: string[]; redo: string[] }; dirty: boolean; late?: Map<number, DPage> }>();
 const flattened = new Map<number, string>(); /* revision id after flattening -> document */
 /** Drawn while a flatten ran (not in its pages), by the revision after it: they stay through Undo and Redo. */
 const lateDrawn = new Map<number, Map<number, DPage>>();
@@ -23,9 +24,12 @@ const putIn = new Map<number, string>(), notIn = new Map<number, string>();
 /* Pages moved or removed with their drawings kept (a slide deck): the drawings as they were before and after, by
    revision, so Undo and Redo bring back the drawings that belong to those pages */
 const moved = new Map<number, { docId: string; pages: Map<number, DPage>; history: { undo: string[]; redo: string[] }; dirty: boolean }>();
+const versionOf = (docId: string, rev: number) => controller.list().find(d => d.id === docId)?.revisions.find(r => r.id === rev);
+/** Lets go of the drawings of versions no longer in the undo history (over its limits, or undone and changed since). */
+function forgetGone() { for (const [k, v] of beforeFlatten) if (!versionOf(v.docId, k)) beforeFlatten.delete(k); }
 /** Lets go of the drawings kept for a document's other versions (it closed, or those versions are gone for good). */
 export function forgetVersions(docId: string) {
-  for (const [k, v] of beforeFlatten) if (v.docId === docId) { v.rev.keep = false; beforeFlatten.delete(k); }
+  for (const [k, v] of beforeFlatten) if (v.docId === docId) { const r = versionOf(docId, k); if (r) r.keep = false; beforeFlatten.delete(k); }
   for (const [k, v] of moved) if (v.docId === docId) moved.delete(k);
   for (const m of [flattened, putIn, notIn]) for (const [k, v] of m) if (v === docId) { m.delete(k); if (m === flattened) lateDrawn.delete(k); }
 }
@@ -36,6 +40,7 @@ function watchUndo() {
   controller.on(e => {
     if (e.type === 'closed') { forgetVersions(e.docId); return; }
     if (e.type !== 'changed') return;
+    forgetGone();
     const rev = controller.current(e.docId).id, back = beforeFlatten.get(rev);
     const mv = moved.get(rev);
     if (mv?.docId === e.docId) { drawings.load(e.docId, new Map([...mv.pages].map(([i, p]) => [i, structuredClone(p)])), mv.history); if (mv.dirty) drawings.markUnsaved(e.docId); else drawings.markSaved(e.docId); }
@@ -145,9 +150,7 @@ export async function commitDrawings(docId: string, mode: 'editable' | 'flatten'
     /* (a deck's speaker notes stay with it, off its slides) */
     try { await controller.apply(docId, saveDrawingsOp(all, mode, layout, mode === 'editable' ? drawings.states(docId) : [], { slides: isDeck(docId) })); }
     catch (e) { if (mode === 'flatten') base.keep = kept; throw e; }
-    if (mode === 'flatten') { watchUndo(); beforeFlatten.set(before, { docId, pages: all, history: drawings.history(docId), dirty: wasDirty, rev: base });
-      // only the flattens undo can still reach are kept (the controller keeps at most about 30 versions)
-      while (beforeFlatten.size > 40) { const k = beforeFlatten.keys().next().value as number; beforeFlatten.get(k)!.rev.keep = false; beforeFlatten.delete(k); }
+    if (mode === 'flatten') { watchUndo(); beforeFlatten.set(before, { docId, pages: all, history: drawings.history(docId), dirty: wasDirty });
       while (flattened.size > 40) { const k = flattened.keys().next().value as number; flattened.delete(k); lateDrawn.delete(k); }
       const after = controller.current(docId).id;
       flattened.set(after, docId);

@@ -496,9 +496,17 @@ function stripArt(doc: PDFDocument) {
 // the same revision's bytes give the same answer: kept per bytes object, so turning pages does not re-parse the file
 // (and the same result object lets the page renderer reuse what it already loaded)
 const artless = new WeakMap<Uint8Array, Promise<Uint8Array>>();
+/* a copy is as large as the file, so only the last two asked for are kept (not one for every version Undo keeps); an
+   older version's is made again when it is shown */
+let copies: WeakRef<Uint8Array>[] = [];
+function keepCopy(bytes: Uint8Array) {
+  copies = [...copies.filter(r => { const b = r.deref(); return b && b !== bytes; }), new WeakRef(bytes)];
+  while (copies.length > 2) { const old = copies.shift()!.deref(); if (old) artless.delete(old); }
+}
 export function withoutArt(bytes: Uint8Array): Promise<Uint8Array> {
   let p = artless.get(bytes);
   if (!p) { p = stripArtFrom(bytes); artless.set(bytes, p); p.catch(() => artless.delete(bytes)); }
+  void p.then(out => { if (out !== bytes) keepCopy(bytes); }, () => undefined);
   return p;
 }
 async function stripArtFrom(bytes: Uint8Array): Promise<Uint8Array> {

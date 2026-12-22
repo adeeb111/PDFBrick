@@ -439,3 +439,5 @@ export function glyphDoc(key: string, bytes: Uint8Array): Promise<PDFDocument> {
   }
   return d;
 }
+/** Lets go of the files whose keys start so (closed). */
+export function forgetGlyphs(key: string) { for (const k of [...docs.keys()]) if (k.startsWith(key)) docs.delete(k); }
