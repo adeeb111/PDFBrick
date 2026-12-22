@@ -9161,7 +9161,6 @@
   },
   "The header or footer is too long for this paper, so it prints very small. Shorten it to read it.": "页眉或页脚对这种纸来说太长，会打印得很小。请缩短以便阅读。",
   "The header or footer prints over the page. Choose Fit, or larger paper, to keep them apart.": "页眉或页脚会打印在页面内容上。请选择适合纸张或更大的纸，把它们分开。",
-  "An earlier save ended after the newer one, so the project file may hold older values. Save the project again.": "较早的一次保存在较新的保存之后才完成，项目文件中可能是旧值。请重新保存项目。",
   "The copy of {name} is no longer there.": "{name} 的副本已不存在。",
   "{n} document was restored only in part: some of its drawings could not be read. Its copy is kept until you save or close it.|{n} documents were restored only in part: some of their drawings could not be read. Their copies are kept until you save or close them.": {
     "other": "{n} 个文档只恢复了一部分：其中一些绘图无法读取。在你保存或关闭之前，副本会一直保留。"
@@ -9470,5 +9469,7 @@
   },
   "{name} needs the internet, and Sheets works offline. The answer Excel saved stays in the file.": "{name} 需要互联网，而 Sheets 离线工作。Excel 保存的结果仍保留在文件中。",
   "{name} asks another program, so Sheets cannot work it out. The answer Excel saved stays in the file.": "{name} 要向其他程序取数据，因此 Sheets 无法计算。Excel 保存的结果仍保留在文件中。",
-  "Sheets does not work out {name} yet. The answer Excel saved stays in the file.": "Sheets 暂不能计算 {name}。Excel 保存的结果仍保留在文件中。"
+  "Sheets does not work out {name} yet. The answer Excel saved stays in the file.": "Sheets 暂不能计算 {name}。Excel 保存的结果仍保留在文件中。",
+  "A newer save of this file is already in its place, so this older one was not written over it.": "此文件已有更新的保存版本，因此没有用这个较旧的版本覆盖它。",
+  "Another program saved this file while this save was being made, so it was not written over. Save again.": "在此次保存过程中，另一个程序保存了此文件，因此没有覆盖它。请再次保存。"
 }

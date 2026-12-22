@@ -10373,7 +10373,6 @@
   },
   "The header or footer is too long for this paper, so it prints very small. Shorten it to read it.": "L'en-tête ou le pied de page est trop long pour ce papier et s'imprime très petit. Raccourcissez-le pour pouvoir le lire.",
   "The header or footer prints over the page. Choose Fit, or larger paper, to keep them apart.": "L'en-tête ou le pied de page s'imprime sur la page. Choisissez Ajuster ou un papier plus grand pour les séparer.",
-  "An earlier save ended after the newer one, so the project file may hold older values. Save the project again.": "Un enregistrement plus ancien s'est terminé après le plus récent : le fichier du projet contient peut-être d'anciennes valeurs. Enregistre à nouveau le projet.",
   "The copy of {name} is no longer there.": "La copie de {name} n'est plus là.",
   "{n} document was restored only in part: some of its drawings could not be read. Its copy is kept until you save or close it.|{n} documents were restored only in part: some of their drawings could not be read. Their copies are kept until you save or close them.": {
     "one": "{n} document n'a été restauré qu'en partie : certains de ses dessins n'ont pas pu être lus. Sa copie est gardée jusqu'à ce que tu l'enregistres ou le fermes.",
@@ -10764,5 +10763,7 @@
   },
   "{name} needs the internet, and Sheets works offline. The answer Excel saved stays in the file.": "{name} a besoin d'Internet, et Sheets fonctionne hors ligne. La réponse enregistrée par Excel reste dans le fichier.",
   "{name} asks another program, so Sheets cannot work it out. The answer Excel saved stays in the file.": "{name} interroge un autre programme : Sheets ne peut pas la calculer. La réponse enregistrée par Excel reste dans le fichier.",
-  "Sheets does not work out {name} yet. The answer Excel saved stays in the file.": "Sheets ne calcule pas encore {name}. La réponse enregistrée par Excel reste dans le fichier."
+  "Sheets does not work out {name} yet. The answer Excel saved stays in the file.": "Sheets ne calcule pas encore {name}. La réponse enregistrée par Excel reste dans le fichier.",
+  "A newer save of this file is already in its place, so this older one was not written over it.": "Un enregistrement plus récent de ce fichier est déjà en place : celui-ci, plus ancien, ne l'a pas remplacé.",
+  "Another program saved this file while this save was being made, so it was not written over. Save again.": "Un autre programme a enregistré ce fichier pendant cet enregistrement : il n'a pas été remplacé. Enregistrez à nouveau."
 }

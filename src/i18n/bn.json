@@ -9767,7 +9767,6 @@
   },
   "The header or footer is too long for this paper, so it prints very small. Shorten it to read it.": "হেডার বা ফুটার এই কাগজের জন্য বেশি লম্বা, তাই খুব ছোট ছাপা হবে। পড়ার মতো করতে ছোট করুন।",
   "The header or footer prints over the page. Choose Fit, or larger paper, to keep them apart.": "হেডার বা ফুটার পৃষ্ঠার ওপরে ছাপা হবে। আলাদা রাখতে মাপমতো বা বড় কাগজ বেছে নিন।",
-  "An earlier save ended after the newer one, so the project file may hold older values. Save the project again.": "আগের একটি সেভ নতুনটির পরে শেষ হয়েছে, তাই প্রজেক্ট ফাইলে পুরোনো মান থাকতে পারে। প্রজেক্টটি আবার সেভ করুন।",
   "The copy of {name} is no longer there.": "{name}-এর কপিটি আর নেই।",
   "{n} document was restored only in part: some of its drawings could not be read. Its copy is kept until you save or close it.|{n} documents were restored only in part: some of their drawings could not be read. Their copies are kept until you save or close them.": {
     "one": "{n}টি ডকুমেন্ট শুধু আংশিক ফেরানো গেছে: কিছু ড্রয়িং পড়া যায়নি। সেভ বা বন্ধ না করা পর্যন্ত কপি রাখা থাকবে।",
@@ -10127,5 +10126,7 @@
   },
   "{name} needs the internet, and Sheets works offline. The answer Excel saved stays in the file.": "{name}-এর জন্য ইন্টারনেট লাগে, আর Sheets অফলাইনে চলে। Excel যে উত্তর সংরক্ষণ করেছিল তা ফাইলে থাকে।",
   "{name} asks another program, so Sheets cannot work it out. The answer Excel saved stays in the file.": "{name} অন্য প্রোগ্রাম থেকে তথ্য নেয়, তাই Sheets এটি হিসাব করতে পারে না। Excel যে উত্তর সংরক্ষণ করেছিল তা ফাইলে থাকে।",
-  "Sheets does not work out {name} yet. The answer Excel saved stays in the file.": "Sheets এখনও {name} হিসাব করে না। Excel যে উত্তর সংরক্ষণ করেছিল তা ফাইলে থাকে।"
+  "Sheets does not work out {name} yet. The answer Excel saved stays in the file.": "Sheets এখনও {name} হিসাব করে না। Excel যে উত্তর সংরক্ষণ করেছিল তা ফাইলে থাকে।",
+  "A newer save of this file is already in its place, so this older one was not written over it.": "এই ফাইলের আরও নতুন একটি সেভ আগেই জায়গায় আছে, তাই এই পুরোনোটি তার ওপরে লেখা হয়নি।",
+  "Another program saved this file while this save was being made, so it was not written over. Save again.": "এই সেভ চলার সময় অন্য একটি প্রোগ্রাম ফাইলটি সেভ করেছে, তাই তার ওপরে লেখা হয়নি। আবার সেভ করুন।"
 }

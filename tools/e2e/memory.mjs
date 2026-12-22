@@ -48,7 +48,7 @@ const address = `http://127.0.0.1:${server.httpServer.address().port}/`;
 const profile = mkdtempSync(join(tmpdir(), 'pdfbrick-memory-'));
 const child = spawn(browser, ['--headless=new', '--remote-debugging-port=0', `--user-data-dir=${profile}`, '--no-first-run', '--no-default-browser-check', '--window-size=1280,900', ...(process.platform === 'linux' ? ['--no-sandbox'] : []), 'about:blank'], { stdio: 'ignore' });
 let code = 1;
-const limit = setTimeout(() => { console.error('Took longer than 6 minutes.'); void end(); }, 360_000);
+const limit = setTimeout(() => { console.error('Took longer than 10 minutes.'); void end(); }, 600_000);
 async function end() {
   clearTimeout(limit); child.kill(); await server.close().catch(() => {}); await rest(500);
   try { rmSync(profile, { recursive: true, force: true, maxRetries: 5, retryDelay: 300 }); } catch { /* the browser still has it */ }
@@ -119,6 +119,26 @@ try {
   if (after.engine > RESTED) bad.push(`engine: still ${after.engine.toFixed(0)} MB with nothing open (${big.engine.toFixed(0)} before; at most ${RESTED})`);
   if (after.buffers > BUFFERS) bad.push(`buffers: ${after.buffers.toFixed(0)} MB with nothing open, so a closed file is still held (at most ${BUFFERS})`);
   for (const r of [last, after]) if (Object.values(r.kept).some(Boolean)) bad.push(`kept for closed files: ${JSON.stringify(r.kept)}`);
+  /* a small file stays open while a large one comes and goes: the engine is renewed under it, and nothing of it is lost */
+  const open = which => run(`const bytes = new Uint8Array(await (await fetch('/__soak/${which}')).arrayBuffer()); return (await a.openFiles([{ name: '${which}.pdf', bytes }]))[0];`);
+  const keep = await open('small');
+  await run(`s.state.workspace = 'home'; s.refresh('chrome', 'workspace', 'doc', 'status'); await s.renderer.page('${keep}', 0, 1.5);`);
+  await cycle('big'); const under = await look('one small left open');
+  const shown = await run(`a.switchDoc('${keep}'); await new Promise(r => setTimeout(r, 1500)); const d = s.renderer.get('${keep}'); globalThis.__pages = [...document.querySelectorAll('img')].filter(i => i.src.startsWith('blob:')); return [__pages.length, d.doc.pages.length];`);
+  await rest(20_000); const renewed = await look('20 seconds later');
+  if (renewed.engine > RESTED) bad.push(`engine: still ${renewed.engine.toFixed(0)} MB with one small file open (${under.engine.toFixed(0)} before; at most ${RESTED})`);
+  const after2 = await run(`const same = __pages.every(i => i.isConnected && i.naturalWidth > 0), t0 = performance.now(), url = await s.renderer.page('${keep}', 4, 1.37), first = performance.now() - t0, t1 = performance.now(); await s.renderer.page('${keep}', 5, 1.37); return { same, words: (await s.renderer.pageText('${keep}', 2)).includes('Page 3'), url: url.startsWith('blob:'), first, next: performance.now() - t1 };`);
+  console.log(`pages on screen ${shown[0]}, untouched: ${after2.same}; first page after ${after2.first.toFixed(0)} ms, the next ${after2.next.toFixed(0)} ms`);
+  if (!after2.same || !after2.words || !after2.url) bad.push(`the small file after the engine was renewed: ${JSON.stringify(after2)}`);
+  /* a large one left open after a job on it */
+  const big1 = await open('big');
+  await run(`const v = s.controller.current('${big1}'), b = v.bytes; await s.renderer.sync('${big1}', v.id, b); for (let i = 0; i < 4; i++) await s.renderer.page('${big1}', i, 1.5); await s.renderer.withDoc(b.slice(), (e, d) => s.renderer.withDoc(b.slice(), async (e2, d2) => { await s.renderer.pixels(e, d, 0, 2); await s.renderer.pixels(e2, d2, 1, 2); }));`);
+  const busy = await look('large, after a job'); await rest(20_000); const calm = await look('20 seconds later');
+  const again = await run(`const t0 = performance.now(); await s.renderer.page('${big1}', 9, 1.37); const first = performance.now() - t0, t1 = performance.now(); await s.renderer.page('${big1}', 10, 1.37); return [first, performance.now() - t1];`);
+  await look('and a page of it shown');
+  console.log(`first page of the large file ${again[0].toFixed(0)} ms, the next ${again[1].toFixed(0)} ms`);
+  if (calm.engine > busy.engine * 0.75) bad.push(`engine: ${calm.engine.toFixed(0)} MB after a job on a large file (${busy.engine.toFixed(0)} during it)`);
+  await run(`await a.closeDoc('${big1}', true); await a.closeDoc('${keep}', true);`);
   /* the new engine opens the next file */
   await cycle('small');
   if (bad.length) console.error(`\nMemory grows:\n- ${bad.join('\n- ')}`); else { console.log('\nNothing keeps growing.'); code = 0; }

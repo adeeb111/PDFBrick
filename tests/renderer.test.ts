@@ -117,4 +117,70 @@ describe('Renderer', () => {
     expect(sent).not.toBe(view.buffer);
     expect([...new Uint8Array(sent)]).toEqual([1, 2, 3]);
   });
+
+  describe('with a file still open, an engine that holds far more than it needs is started afresh', () => {
+    const MB = 1024 * 1024, made = () => (engine as unknown as { destroy: ReturnType<typeof vi.fn> }).destroy;
+    beforeEach(() => { (engine as unknown as Record<string, unknown>).destroy = vi.fn(); engine.openDocumentBuffer.mockClear(); engine.renderPage.mockClear(); });
+    const small = new Uint8Array(MB), big = new Uint8Array(94 * MB);
+    const opens = () => engine.openDocumentBuffer.mock.calls.map(c => (c[0] as { id: string }).id);
+
+    it('after a large file was closed: the small one keeps its pages and pictures, and is opened again when next asked', async () => {
+      const r = new Renderer(true);
+      const was = await r.sync('s', 1, small), url = await r.page('s', 0, 1);
+      await r.sync('b', 1, big); await r.close('b');
+      await vi.advanceTimersByTimeAsync(14_000);
+      expect(made()).not.toHaveBeenCalled();
+      await vi.advanceTimersByTimeAsync(2_000);
+      expect(made()).toHaveBeenCalledTimes(1);
+      /* nothing is asked of the new engine for what is known already */
+      expect(r.get('s')).toBe(was); expect(r.fileOf('s')?.key).toBe('s@1');
+      expect(await r.sync('s', 1, small)).toBe(was);
+      expect(await r.page('s', 0, 1)).toBe(url);
+      expect(opens()).toEqual(['s@1', 'b@1']);
+      /* three asks at once open it once */
+      engine.extractText.mockImplementation(() => task(Promise.resolve('words'))); engine.getPageTextRuns.mockImplementation(() => task(Promise.resolve({ runs: [{}] })));
+      const [text, shown] = await Promise.all([r.pageText('s', 0), r.page('s', 1, 1), r.page('s', 1, 2)]);
+      expect([text, shown.startsWith('blob:')]).toEqual(['words', true]);
+      expect(opens()).toEqual(['s@1', 'b@1', 's@1']);
+      /* and that is the end of it: the new one holds only what it needs */
+      await vi.advanceTimersByTimeAsync(60_000);
+      expect(made()).toHaveBeenCalledTimes(1);
+      await r.close('s'); expect(engine.closeDocument).toHaveBeenCalled();
+    });
+    it('never while a page is being drawn or a tool has a file open, and not for a little', async () => {
+      const r = new Renderer(true);
+      await r.sync('s', 1, small);
+      let end!: (b: Blob) => void, free!: () => void;
+      engine.renderPage.mockImplementationOnce(() => task(new Promise<Blob>(ok => { end = ok; })));
+      const drawing = r.page('s', 0, 1);
+      const tool = r.withDoc(big, () => new Promise<void>(ok => { free = ok; }));
+      await vi.advanceTimersByTimeAsync(60_000); expect(made()).not.toHaveBeenCalled();
+      end(new Blob(['x'])); await drawing;
+      await vi.advanceTimersByTimeAsync(60_000); expect(made()).not.toHaveBeenCalled();
+      free(); await tool;
+      await vi.advanceTimersByTimeAsync(16_000); expect(made()).toHaveBeenCalledTimes(1);
+      const q = new Renderer(true); await q.sync('s', 1, small);
+      await q.withDoc(new Uint8Array(20 * MB), async () => 0);
+      await vi.advanceTimersByTimeAsync(60_000); expect(made()).toHaveBeenCalledTimes(1);
+    });
+    it('a file changed or closed since is not opened as it was; the large one left open is', async () => {
+      const r = new Renderer(true);
+      await r.sync('s', 1, small); await r.sync('b', 1, big);
+      await r.withDoc(new Uint8Array(94 * MB), async () => 0);
+      await vi.advanceTimersByTimeAsync(16_000); expect(made()).toHaveBeenCalledTimes(1);
+      /* (the one in use is opened at once, before it is asked for) */
+      expect(opens()).toEqual(['s@1', 'b@1', expect.stringMatching(/^tmp-/), 'b@1']);
+      engine.openDocumentBuffer.mockClear();
+      await r.sync('s', 2, new Uint8Array(MB)); await r.page('s', 0, 1);
+      expect(opens()).toEqual(['s@2']);
+      await r.page('b', 0, 1); expect(opens()).toEqual(['s@2']);
+      /* (closed while it is being opened again: nothing is left of it) */
+      await r.page('s', 1, 1);
+      await r.withDoc(new Uint8Array(94 * MB), async () => 0); await vi.advanceTimersByTimeAsync(16_000);
+      let opened!: (d: unknown) => void; engine.openDocumentBuffer.mockImplementationOnce(() => task(new Promise(ok => { opened = ok; })));
+      const asked = r.pageText('b', 0).then(() => 'read', () => 'closed'); await vi.advanceTimersByTimeAsync(0);
+      await r.close('b'); opened(doc('b@1'));
+      expect(await asked).toBe('closed'); expect(r.get('b')).toBeUndefined(); expect(r.fileOf('b')).toBeNull();
+    });
+  });
 });
