@@ -9450,5 +9450,8 @@
   },
   "{n} match could not be marked on the page: mark it by hand in the Redact window.|{n} matches could not be marked on the pages: mark them by hand in the Redact window.": {
     "other": "有 {n} 处匹配无法在页面上标记：请在“涂黑”窗口中手动标记。"
-  }
+  },
+  "{name} was put back to an earlier version": "{name} 已恢复到较早的版本",
+  "Overwrite the version put back": "覆盖已恢复的版本",
+  "You put back an earlier version from History while this file was open here. Saving now would replace it with yours.": "此文件在这里打开时，您从历史记录中恢复了较早的版本。现在保存会用您的版本替换它。"
 }

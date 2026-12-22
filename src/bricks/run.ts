@@ -91,15 +91,17 @@ export async function runFlow(flow: Flow, input: Item[], ctx: BrickCtx, modules:
         const rejected: { it: Item; why: string }[] = [], began = Date.now();
         ctx.reject = (it, why) => { rejected.push({ it, why }); };
         ctx.check = check;
+        /* (a file that goes to Review on its own is named by the line it stands in: its reason does not name it again) */
+        const alone = (it: Item, why: string) => { const from = origin(it); return from.length === 1 ? unnamed(from[0], why) || why : why; };
         try { out = await b.run(g, s.params, ctx); }
         catch (e) {
           if (e instanceof StopRun) throw e;
           const why = t('{brick}: {why}', { brick: label, why: plainWhy(e) });
           if (s.mustPass) throw new StopRun(why, i);
           /* files set aside with their own reason keep it */
-          for (const x of rejected) review.push({ files: origin(x.it), why: t('{brick}: {why}', { brick: label, why: x.why }) });
+          for (const x of rejected) review.push({ files: origin(x.it), why: t('{brick}: {why}', { brick: label, why: alone(x.it, x.why) }) });
           const other = g.filter(x => !rejected.some(r => r.it === x));
-          if (other.length) review.push({ files: [...new Set(other.flatMap(origin))], why });
+          if (other.length) review.push({ files: [...new Set(other.flatMap(origin))], why: other.length === 1 ? t('{brick}: {why}', { brick: label, why: alone(other[0], plainWhy(e)) }) : why });
           basket = basket.filter(x => !g.includes(x));
           rest = rest.filter(x => !g.includes(x));
           continue;
@@ -109,7 +111,7 @@ export async function runFlow(flow: Flow, input: Item[], ctx: BrickCtx, modules:
           const files = [...new Set(g.flatMap(origin))], each = (Date.now() - began) / files.length;
           for (const f of files) ms[f] = (ms[f] ?? 0) + each;
         }
-        for (const x of rejected) review.push({ files: origin(x.it), why: t('{brick}: {why}', { brick: label, why: x.why }) });
+        for (const x of rejected) review.push({ files: origin(x.it), why: t('{brick}: {why}', { brick: label, why: alone(x.it, x.why) }) });
         if (s.mustPass && rejected.length) throw new StopRun(t('{brick}: {why}', { brick: label, why: rejected[0].why }), i);
         /* what was made from a rejected file goes with it, matched by the files it came from (a brick may return a copy);
            a result made from others too no longer names the rejected file as a source */

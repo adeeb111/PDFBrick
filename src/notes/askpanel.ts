@@ -1,6 +1,7 @@
 /* BrickNote's Ask panel, beside the page: the notebook's sources (files linked from Your files, or attached), and Ask
    this notebook, whose answers quote the pages and sources with where each line came from. A cited line opens its page
    or its file; an answer can go into the page. */
+import { plainPath } from '../core/paths';
 import { esc, toast } from '../app/dom';
 import { t, tn, locale } from '../i18n/i18n';
 import { uid, LIMITS, type Backend, type Notebook, type NSource, type NMade } from './store';
@@ -79,7 +80,7 @@ function draw() {
     const changed = s.kind === 'link' && !gone && s.ver !== undefined && versions.get(s.path ?? '') !== undefined && versions.get(s.path ?? '') !== s.ver;
     const flag = gone ? `<span class="nb-flag bad" role="img" aria-label="${esc(t('Not found on this computer'))}" title="${esc(t('Not found on this computer'))}">${ic(CHANGED)}</span>`
       : changed ? `<span class="nb-flag" role="img" aria-label="${esc(t('Changed since it was added'))}" title="${esc(t('Changed since it was added'))}">${ic(CHANGED)}</span>` : '';
-    return `<li class="nb-src"><span class="nb-srck" role="img" aria-label="${esc(s.kind === 'link' ? t('Linked') : t('Attached'))}" title="${esc(s.kind === 'link' ? t('Linked: read where it is') : t('Attached: kept in the notebook'))}">${ic(s.kind === 'link' ? LINK : CLIP)}</span><span class="nb-srcn" title="${esc(s.path ?? s.name)}">${esc(s.name)}</span>${flag}${changed ? `<button class="lnk" data-q="seen" data-id="${esc(s.id)}">${esc(t('Mark seen'))}</button>` : ''}<button class="iconbtn" data-q="rm" data-id="${esc(s.id)}" aria-label="${esc(t('Remove {name} from the sources', { name: s.name }))}">${ic(X)}</button></li>`;
+    return `<li class="nb-src"><span class="nb-srck" role="img" aria-label="${esc(s.kind === 'link' ? t('Linked') : t('Attached'))}" title="${esc(s.kind === 'link' ? t('Linked: read where it is') : t('Attached: kept in the notebook'))}">${ic(s.kind === 'link' ? LINK : CLIP)}</span><span class="nb-srcn" title="${esc(plainPath(s.path ?? s.name))}">${esc(s.name)}</span>${flag}${changed ? `<button class="lnk" data-q="seen" data-id="${esc(s.id)}">${esc(t('Mark seen'))}</button>` : ''}<button class="iconbtn" data-q="rm" data-id="${esc(s.id)}" aria-label="${esc(t('Remove {name} from the sources', { name: s.name }))}">${ic(X)}</button></li>`;
   };
   panel.innerHTML = `<div class="nb-askhead"><h3>${esc(t('Sources'))} <small>${src.length}</small></h3>
       ${desk() ? `<button class="secondary press" data-q="add">${ic(LINK)}<span>${esc(t('From Your files'))}</span></button>` : ''}

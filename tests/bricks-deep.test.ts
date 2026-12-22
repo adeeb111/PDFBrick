@@ -158,6 +158,8 @@ describe('Done means done', () => {
   it('a file set aside by a brick that keeps the files is not used by the next one', async () => {
     const r = await runFlow(flow([{ brick: 'combine', params: { into: 'web', keep: true } }, { brick: 'gate-one', params: {} }]), [file('broken.xlsx', new Uint8Array([0x50, 0x4b, 3, 4, 9, 9])), file('a.txt', enc('A'))], ctx());
     expect(r.review.map(v => v.files)).toEqual([['broken.xlsx']]);
+    /* (what lists it names the file: its reason does not name it once more) */
+    expect(r.review[0].why).not.toContain('broken.xlsx');
     expect(r.outputs.map(o => o.name).sort()).toEqual(['Combined.html', 'a.txt.one']);
   });
 });

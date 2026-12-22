@@ -116,7 +116,8 @@ fn expand(a: &str, links: bool) -> Result<Vec<PathBuf>, String> {
     let dir = parent.map(Path::to_path_buf).unwrap_or_else(|| PathBuf::from("."));
     let mut found: Vec<PathBuf> = std::fs::read_dir(&dir).map(|l| l.flatten()
         /* (for a tool a link to a file counts as the file; a flow never goes through a link) */
-        .filter(|e| if links { std::fs::metadata(e.path()) } else { e.metadata() }.is_ok_and(|m| m.is_file()))
+        .filter(|e| if links { std::fs::metadata(e.path()) } else { e.metadata() }
+            .is_ok_and(|m| m.is_file() && (pat.starts_with('.') || !crate::index::hidden(&m))))
         .filter(|e| { let n = e.file_name().to_string_lossy().to_string(); (pat.starts_with('.') || !n.starts_with('.')) && wild(&pat, &n) })
         .map(|e| if parent.is_some() { e.path() } else { PathBuf::from(e.file_name()) })
         .collect()).unwrap_or_default();
@@ -496,7 +497,7 @@ pub fn cli_output(app: AppHandle, request: Request<'_>) -> Result<String, String
         dir.join(target.file_name().ok_or("No file name.")?)
     };
     let target = if exact && s.job.new_only { write_only_new(&target, &bytes)?; target }
-        else if exact { crate::kept::keep(&target); crate::files::write_atomic(&target, &bytes)?; target }
+        else if exact { crate::kept::follow(&target); crate::kept::keep(&target); crate::files::write_atomic(&target, &bytes)?; crate::kept::saved(&target); target }
         else { write_new(&target, &bytes)? };
     if s.job.for_ai { if let Some(from) = s.job.inputs.first() { keep_mark(from, &target); } }
     written.push(target.clone());

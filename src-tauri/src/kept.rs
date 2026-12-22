@@ -25,6 +25,10 @@ pub struct Kept {
     /// when it was kept (ms since 1970), and its size
     pub at: u64,
     pub size: u64,
+    /// what the save after it left in the file (its size and hash): a file of that content whose old name is gone is the
+    /// same file, renamed or moved outside PDFBrick (`follow`)
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub left: Option<(u64, u64)>,
 }
 
 /// The folder: PDFBrick's local data folder (Tauri's app local data folder), then "kept".
@@ -114,11 +118,50 @@ pub(crate) fn keep_in(d: &Path, target: &Path) -> Result<Option<Kept>, String> {
         return Err("the copy did not read back the same".into());
     }
     let real = std::fs::canonicalize(target).unwrap_or_else(|_| target.to_path_buf());
-    let one = Kept { id, path: real.to_string_lossy().into_owned(), at, size: m.len() };
+    let one = Kept { id, path: real.to_string_lossy().into_owned(), at, size: m.len(), left: None };
     list.push(one.clone());
     prune(d, &mut list);
     store(d, &list)?;
     Ok(Some(one))
+}
+/// After a save: what the file holds now, noted with the newest of its copies. Best effort.
+pub fn saved(target: &Path) {
+    if cfg!(test) { return; }
+    if let Some(d) = dir() { let _ = saved_in(&d, target); }
+}
+pub(crate) fn saved_in(d: &Path, target: &Path) -> Result<(), String> {
+    let want = key(&target.to_string_lossy());
+    if !load(d)?.iter().any(|k| listed(k) == want) { return Ok(()); }
+    let now = content(target)?;
+    let _g = hold(d)?;
+    let mut list = load(d)?;
+    if let Some(k) = list.iter_mut().rfind(|k| listed(k) == want) { k.left = Some(now); }
+    store(d, &list)
+}
+fn content(p: &Path) -> Result<(u64, u64), String> {
+    let size = std::fs::metadata(p).map_err(|e| e.to_string())?.len();
+    Ok((size, crate::files::hash_file(p).map_err(|e| e.to_string())?))
+}
+/// A file renamed or moved in Explorer: its copies are under its old name. They follow it only when that is sure: it holds
+/// exactly what PDFBrick last left in a file whose name is gone from a folder that is still there (a drive taken out is not
+/// a rename), and in one such file only. Looked at before the file is written over, and when its copies are asked for.
+pub fn follow(target: &Path) {
+    if cfg!(test) { return; }
+    if let Some(d) = dir() { let _ = follow_in(&d, target); }
+}
+pub(crate) fn follow_in(d: &Path, target: &Path) -> Result<(), String> {
+    let list = load(d)?;
+    if list.iter().all(|k| k.left.is_none()) { return Ok(()); }
+    let size = std::fs::metadata(target).map_err(|e| e.to_string())?.len();
+    /* (the newest copy of each file says what the file was left with; the file itself is read only if one has its size) */
+    let mut last: std::collections::HashMap<String, &Kept> = std::collections::HashMap::new();
+    for k in &list { last.insert(listed(k), k); }
+    let gone = |k: &Kept| { let p = Path::new(&k.path); matches!(std::fs::symlink_metadata(p), Err(e) if e.kind() == std::io::ErrorKind::NotFound) && p.parent().is_some_and(Path::is_dir) };
+    let could: Vec<&Kept> = last.into_values().filter(|k| k.left.is_some_and(|l| l.0 == size) && gone(k)).collect();
+    if could.is_empty() { return Ok(()); }
+    let now = content(target)?;
+    let mut same = could.into_iter().filter(|k| k.left == Some(now));
+    match (same.next(), same.next()) { (Some(k), None) => renamed_in(d, Path::new(&k.path), target), _ => Ok(()) }
 }
 /// Drops the oldest copies until all of them fit CAP and MOST.
 fn prune(d: &Path, list: &mut Vec<Kept>) {
@@ -161,6 +204,7 @@ fn put_back(d: &Path, k: &Kept, from: &Path) -> Result<String, String> {
         return Err("The version there now is too large to keep, so nothing was changed. Open the kept copy and use Save as.".into());
     }
     crate::files::place_file(&target, from, None)?;
+    let _ = saved_in(d, &target);
     Ok(k.path.clone())
 }
 /// Removes the copies kept of one file, or every one (`path` None). Err when one could not be removed: it stays listed.
@@ -212,7 +256,7 @@ pub(crate) fn renamed_in(d: &Path, from: &Path, to: &Path) -> Result<(), String>
 #[tauri::command]
 pub async fn kept_list(path: String) -> Result<Vec<Kept>, String> {
     let Some(d) = dir() else { return Ok(Vec::new()) };
-    crate::files::off_thread(move || Ok(of(&d, &path))).await
+    crate::files::off_thread(move || { let _ = follow_in(&d, Path::new(&path)); Ok(of(&d, &path)) }).await
 }
 
 /// Clear in Settings ▸ Privacy and data (no path), Remove in a file's History, and a save with words blacked out.
@@ -324,6 +368,37 @@ mod tests {
         let _ = std::fs::remove_dir_all(&root);
     }
     #[test]
+    fn copies_follow_a_file_renamed_in_explorer_only_when_it_is_surely_the_same() {
+        let root = tmp("k");
+        let (d, usb) = (root.join("kept"), root.join("usb"));
+        std::fs::create_dir(&usb).unwrap();
+        let save = |f: &Path, was: &[u8], now: &[u8]| { std::fs::write(f, was).unwrap(); keep_in(&d, f).unwrap().unwrap(); std::fs::write(f, now).unwrap(); saved_in(&d, f).unwrap(); };
+        let n = |f: &Path| { let _ = follow_in(&d, f); of(&d, &f.to_string_lossy()).len() };
+        let (a, b, copy) = (root.join("a.pdf"), root.join("b.pdf"), root.join("copy.pdf"));
+        save(&a, b"%PDF one", b"%PDF two"); save(&a, b"%PDF two", b"%PDF three");
+        /* a copy of it, while it is there: not it */
+        std::fs::copy(&a, &copy).unwrap();
+        assert_eq!((n(&copy), n(&a)), (0, 2));
+        std::fs::remove_file(&copy).unwrap();
+        std::fs::rename(&a, &b).unwrap();
+        assert_eq!((n(&b), n(&a)), (2, 0));
+        /* renamed and changed in another program: not sure, so left */
+        std::fs::rename(&b, &copy).unwrap();
+        std::fs::write(&copy, b"%PDF threx").unwrap();
+        assert_eq!(n(&copy), 0);
+        /* the same content on a drive taken out: that one was not renamed */
+        save(&usb.join("u.pdf"), b"%PDF u", b"%PDF uu");
+        std::fs::write(root.join("v.pdf"), b"%PDF uu").unwrap();
+        std::fs::rename(&usb, root.join("away")).unwrap();
+        assert_eq!(n(&root.join("v.pdf")), 0);
+        /* two files left alike, both gone: which one it was is not known */
+        for x in ["x.pdf", "y.pdf"] { save(&root.join(x), b"%PDF x", b"%PDF xx"); }
+        std::fs::remove_file(root.join("y.pdf")).unwrap();
+        std::fs::rename(root.join("x.pdf"), root.join("z.pdf")).unwrap();
+        assert_eq!(n(&root.join("z.pdf")), 0);
+        let _ = std::fs::remove_dir_all(&root);
+    }
+    #[test]
     fn a_drive_that_went_away_loses_nothing() {
         let root = tmp("i");
         let (d, usb) = (root.join("kept"), root.join("usb"));
@@ -371,7 +446,7 @@ mod tests {
         let root = tmp("d");
         let d = root.join("kept");
         std::fs::create_dir_all(&d).unwrap();
-        let mut list: Vec<Kept> = (0..3).map(|i| { let id = format!("{i:x}-0.pdf"); std::fs::write(d.join(&id), b"x").unwrap(); Kept { id, path: "p".into(), at: i, size: CAP / 2 } }).collect();
+        let mut list: Vec<Kept> = (0..3).map(|i| { let id = format!("{i:x}-0.pdf"); std::fs::write(d.join(&id), b"x").unwrap(); Kept { id, path: "p".into(), at: i, size: CAP / 2, left: None } }).collect();
         prune(&d, &mut list);
         assert_eq!(list.iter().map(|k| k.at).collect::<Vec<_>>(), vec![1, 2]);
         assert!(!d.join("0-0.pdf").exists());

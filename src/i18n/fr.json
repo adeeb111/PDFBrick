@@ -10736,5 +10736,8 @@
     "one": "{n} résultat n'a pas pu être marqué sur la page : marquez-le à la main dans la fenêtre Caviarder.",
     "many": "{n} résultats n'ont pas pu être marqués sur les pages : marquez-les à la main dans la fenêtre Caviarder.",
     "other": "{n} résultats n'ont pas pu être marqués sur les pages : marquez-les à la main dans la fenêtre Caviarder."
-  }
+  },
+  "{name} was put back to an earlier version": "{name} a été remis à une version antérieure",
+  "Overwrite the version put back": "Écraser la version remise",
+  "You put back an earlier version from History while this file was open here. Saving now would replace it with yours.": "Vous avez remis une version antérieure depuis l'historique alors que ce fichier était ouvert ici. Enregistrer maintenant la remplacerait par la vôtre."
 }

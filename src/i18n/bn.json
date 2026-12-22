@@ -10103,5 +10103,8 @@
   "{n} match could not be marked on the page: mark it by hand in the Redact window.|{n} matches could not be marked on the pages: mark them by hand in the Redact window.": {
     "one": "{n}টি মিল পৃষ্ঠায় চিহ্নিত করা যায়নি: রিড্যাক্ট উইন্ডোতে হাতে চিহ্নিত করুন।",
     "other": "{n}টি মিল পৃষ্ঠাগুলোতে চিহ্নিত করা যায়নি: রিড্যাক্ট উইন্ডোতে হাতে চিহ্নিত করুন।"
-  }
+  },
+  "{name} was put back to an earlier version": "{name} আগের একটি সংস্করণে ফেরানো হয়েছে",
+  "Overwrite the version put back": "ফেরানো সংস্করণের ওপরে লিখুন",
+  "You put back an earlier version from History while this file was open here. Saving now would replace it with yours.": "এই ফাইলটি এখানে খোলা থাকা অবস্থায় আপনি ইতিহাস থেকে আগের একটি সংস্করণ ফিরিয়েছেন। এখন সেভ করলে সেটির জায়গায় আপনারটি বসবে।"
 }

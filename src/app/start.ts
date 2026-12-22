@@ -1,6 +1,7 @@
 // The start screen: what PDFBrick shows when no file is open. One quiet row of what the chosen view makes most (the rest
 // under More), recent files beside Your files, and the whole window as a drop zone. It is seen many times a day, so nothing on it
 // animates except the press feedback on a tile.
+import { plainPath } from '../core/paths';
 import { esc, $ } from './dom';
 import { icons } from '../ui/icons';
 import { HEART, openDonate } from '../onboard/donate';
@@ -134,7 +135,7 @@ export function mountStart(el: HTMLElement) {
         <section class="recent creading" aria-label="${esc(t('Continue reading'))}" hidden></section>
         <section class="recent cnotes" aria-label="${esc(t('Notes'))}" hidden></section>
         ${recent.length ? `<section class="recent" aria-label="${esc(t('Recent files'))}"><div class="rhead"><h2>${esc(t('Recent'))}</h2><button class="lnk" data-clear>${esc(t('Clear'))}</button></div>
-          ${recent.map((r: RecentFile) => `<button class="ritem" data-path="${esc(r.path)}" title="${esc(r.path)}">${kindIcon(r.name).replace('class="ico"', 'class="ico sm"')}<span class="rname">${esc(r.name)}</span><span class="rwhen">${ago(r.at)}</span></button>`).join('')}</section>` : ''}
+          ${recent.map((r: RecentFile) => `<button class="ritem" data-path="${esc(r.path)}" title="${esc(plainPath(r.path))}">${kindIcon(r.name).replace('class="ico"', 'class="ico sm"')}<span class="rname">${esc(r.name)}</span><span class="rwhen">${ago(r.at)}</span></button>`).join('')}</section>` : ''}
       </div>
       <section class="stright" aria-labelledby="yf-h">
         <h2 id="yf-h">${esc(t('Your files'))}</h2>
