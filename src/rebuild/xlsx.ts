@@ -16,7 +16,7 @@ const CUR_AT = new RegExp(`^[${CURRENCIES.map(([c]) => c).join('')}]|[${CURRENCI
  * 1 234,56 or 1.234,56 with a decimal comma. A code with leading zeros (00123)
  * and a digit string longer than a spreadsheet keeps exactly (over 15 digits: account and card numbers) stay text.
  */
-export function numberOf(text: string): { n: number; s?: number } | null {
+export function numberOf(text: string, comma = false): { n: number; s?: number } | null {
   let t = text.trim(), neg = false;
   /* ("$ -" is how Excel's accounting format shows 0) */
   const nil = /^(\S+)\s*[-−–]$/.exec(t); if (nil && Object.hasOwn(CUR, nil[1])) return { n: 0, s: CUR[nil[1]] };
@@ -29,7 +29,9 @@ export function numberOf(text: string): { n: number; s?: number } | null {
   if (cur && /^[-−]/.test(t)) { neg = !neg; t = t.slice(1).trim(); }
   const pct = !cur && t.endsWith('%'); if (pct) t = t.slice(0, -1).trim();
   let v: string;
-  if (/^\d{1,3}(,\d{3})+(\.\d+)?$/.test(t) || /^\d{1,2}(,\d{2})+,\d{3}(\.\d+)?$/.test(t) || /^\d+(\.\d+)?$/.test(t)) v = t.replace(/,/g, '');
+  if (comma && /^\d{1,3}(\.\d{3})+$/.test(t)) v = t.replace(/\./g, '');
+  else if (comma && /^\d+,\d+$/.test(t)) v = t.replace(',', '.');
+  else if (/^\d{1,3}(,\d{3})+(\.\d+)?$/.test(t) || /^\d{1,2}(,\d{2})+,\d{3}(\.\d+)?$/.test(t) || /^\d+(\.\d+)?$/.test(t)) v = t.replace(/,/g, '');
   else if (/^\d{1,3}([ \u00a0\u202f.'’]\d{3})+(,\d+)?$/.test(t) || /^\d+,\d{1,2}$/.test(t)) v = t.replace(/[ \u00a0\u202f.'’]/g, '').replace(',', '.');
   else if (/^\d{1,3}([ \u00a0\u202f'’]\d{3})+(\.\d+)?$/.test(t)) v = t.replace(/[ \u00a0\u202f'’]/g, '');
   else return null;
@@ -38,11 +40,24 @@ export function numberOf(text: string): { n: number; s?: number } | null {
   return Number.isFinite(n) ? { n, s: pct ? 2 : cur ? CUR[cur] : undefined } : null;
 }
 
+/** Whether a document writes its numbers with a decimal comma (1.234,50 · 12,5 · 1.234.567) and nowhere with a decimal
+ *  point: "1.234" there is a thousand and more, not one and a bit. */
+export function commaDecimals(cells: Iterable<string>): boolean {
+  let comma = false;
+  for (const c of cells) {
+    const t = c.replace(/[^\d.,]+/g, ' ').trim(); if (!/^\d[\d., ]*$/.test(t) || !numberOf(c, true) && !numberOf(c)) continue;
+    if (/,\d{3}[,.]|^[\d ]+\.(\d{1,2}|\d{4,})$/.test(t) || /^0\.\d/.test(t)) return false;
+    if (/\.\d{3}[,.]|^[\d .]+,(\d{1,2}|\d{4,})$/.test(t)) comma = true;
+  }
+  return comma;
+}
+
 export function buildXlsx(sheets: Sheet[], title: string): Uint8Array {
   const files: Record<string, string> = {};
   const names = new Set<string>();
   const safe = (n: string) => { let s = n.replace(/[\\/?*[\]:]/g, ' ').slice(0, 31).trim() || 'Sheet'; let k = 1, t = s; while (names.has(t.toLowerCase())) { const end = ` ${++k}`; t = s.slice(0, 31 - end.length) + end; } names.add(t.toLowerCase()); return t; };
   const titled = sheets.map(s => ({ ...s, name: safe(s.name) }));
+  const comma = commaDecimals((function* () { for (const s of sheets) for (const r of s.rows) yield* r; })());
   titled.forEach((s, i) => {
     /* (counted row by row: a sheet of a hundred thousand rows or more is too many to spread into Math.max at once) */
     const widths = (s.rows[0] ?? []).map((_, c) => Math.min(60, s.rows.reduce((m, r) => Math.max(m, (r[c] ?? '').length + 2), 8)));
@@ -52,7 +67,7 @@ export function buildXlsx(sheets: Sheet[], title: string): Uint8Array {
     const rows = s.rows.map((r, ri) => `<row r="${ri + 1}">${r.map((v, ci) => {
       const ref = `${col(ci)}${ri + 1}`, st = ri === 0 && headed ? ' s="1"' : '';
       const t = v.trim();
-      const num = ri > 0 || !headed ? numberOf(t) : null;
+      const num = ri > 0 || !headed ? numberOf(t, comma) : null;
       if (num) return `<c r="${ref}"${num.s ? ` s="${num.s}"` : ''}><v>${num.n}</v></c>`;
       return t ? `<c r="${ref}" t="inlineStr"${st}><is><t xml:space="preserve">${x(v)}</t></is></c>` : '';
     }).join('')}</row>`).join('');

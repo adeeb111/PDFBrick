@@ -59,4 +59,11 @@ describe('tight tables', () => {
     expect(cellsOf([['Card', '1,250.50'], ['Fee', '3.00']])).toContain('<v>1250.5</v>');
     expect(cellsOf([['Item', '2024'], ['Fee', '3.00']])).toMatch(/<t[^>]*>2024</);
   });
+  it('reads 1.234 as a thousand and more in a document with decimal commas, and nowhere else', () => {
+    const numbers = (rows: string[][]) => [...strFromU8(unzipSync(buildXlsx([{ name: 'P', rows: [['A', 'B'], ...rows] }], 'x'))['xl/worksheets/sheet1.xml']).matchAll(/<v>([^<]*)</g)].map(m => Number(m[1]));
+    expect(numbers([['1.234', '5.678.901'], ['1.234,50 €', '-2.000'], ['12,5 %', '0,125']])).toEqual([1234, 5678901, 1234.5, -2000, 0.125, 0.125]);
+    expect(numbers([['1.234', '7,5'], ['999', '1,234']])).toEqual([1234, 7.5, 999, 1.234]);
+    expect(numbers([['1.234', '1,234.50'], ['0.125', '1,234']])).toEqual([1.234, 1234.5, 0.125, 1234]);
+    expect(numbers([['1.234', '8'], ['2.500', '9']])).toEqual([1.234, 8, 2.5, 9]);
+  });
 });
