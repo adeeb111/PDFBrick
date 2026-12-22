@@ -156,6 +156,28 @@ describe('reading and searching', () => {
   });
 });
 
+describe('what a search looked at is what it says', () => {
+  const enc = (s: string) => new TextEncoder().encode(s);
+  it('finds words that go on on the next line of a text file, once', async () => {
+    const f = { name: 'a.txt', bytes: enc('We met Ann\nLee there\n\nAnn\n\nLee') };
+    expect((await findWords(f, 'ann lee')).hits.map(h => h.where)).toEqual(['Line 1']);
+    expect((await findWords({ name: 'a.txt', bytes: enc('x\nAnn Lee\ny') }, 'ann lee')).hits.map(h => h.where)).toEqual(['Line 2']);
+  });
+  it('a text file longer than is read says so', async () => {
+    /* (a large file is read in a worker, which there is none of here) */
+    vi.stubGlobal('Worker', undefined);
+    const r = await findWords({ name: 'a.csv', bytes: enc(`${'some,row,of,words\n'.repeat(120_000)}lighthouse`) }, 'lighthouse');
+    expect(r.hits).toEqual([]); expect(r.partly).toMatch(/as far as Line \d+/);
+    vi.unstubAllGlobals();
+  });
+  it('reads the chapters of a book', async () => {
+    const { zipSync } = await import('fflate');
+    const bytes = zipSync({ 'META-INF/container.xml': enc('<container><rootfiles><rootfile full-path="c.opf"/></rootfiles></container>'), 'c.opf': enc('<package><manifest><item id="a" href="a.xhtml"/></manifest><spine><itemref idref="a"/></spine></package>'), 'a.xhtml': enc('<html><body><p>The lighthouse keeper slept.</p></body></html>') });
+    const r = await findWords({ name: 'a.epub', bytes }, 'lighthouse keeper');
+    expect(r.hits.map(h => h.text)).toEqual(['The lighthouse keeper slept.']); expect(r.partly).toBeUndefined();
+  });
+});
+
 describe('a form and a scan with nobody there', { timeout: 60_000 }, () => {
   const form = () => pdf((p, _f, d) => { const x = d.getForm(); x.createTextField('Name').addToPage(p, { x: 50, y: 600, width: 200, height: 20 }); x.createCheckBox('Agree').addToPage(p, { x: 50, y: 500, width: 20, height: 20 }); });
   const fill = async (answers: object) => go((await import('../src/tools/forms/form-data')).run, await form(), { what: 'load', answers: JSON.stringify(answers) });
