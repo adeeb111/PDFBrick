@@ -12,23 +12,34 @@ import { t } from '../i18n/i18n';
  *  without its password, readable by anyone using this PC). */
 export const passwordOpened = new WeakSet<Uint8Array>();
 
-/** For an encrypted PDF: its unlocked bytes (asking for the password when it needs one to open), null when the person
- *  gave up, or undefined when the file is not encrypted (or is not a PDF pdf-lib can read at all; that error comes later). */
-export async function unlockForOpen(f: { name: string; bytes: Uint8Array }): Promise<Uint8Array | null | undefined> {
-  try { if (!(await readingOf(f.bytes)).isEncrypted) return undefined; } catch { return undefined; }
-  const open = (pw?: string) => renderer.withDoc(f.bytes, async (e, doc) => {
+/** An encrypted PDF without its locks, as a copy: undefined when it is not encrypted (or cannot be read at all; that
+ *  error comes later), null when `pw` (none: no password) does not open it. The one way in for the window, the command
+ *  line, the AI door and the Terminal. */
+async function unlockedCopy(bytes: Uint8Array, pw?: string): Promise<Uint8Array> {
+  return renderer.withDoc(bytes, async (e, doc) => {
     await e.removeEncryption(doc).toPromise();
     return new Uint8Array(await e.saveAsCopy(doc).toPromise());
   }, pw);
-  try {
-    const out = await open();
-    toast(t('{name} is locked against some changes by its author. PDFBrick opened a working copy; saving makes a new file and leaves the original as it is.', { name: f.name }));
-    return out;
-  } catch (e) {
+}
+export async function withoutLocks(bytes: Uint8Array): Promise<Uint8Array | null | undefined> {
+  try { if (!(await readingOf(bytes)).isEncrypted) return undefined; } catch { return undefined; }
+  try { return await unlockedCopy(bytes); }
+  catch (e) {
     /* (3: not a file it can read. No password would open that; what is wrong is said by the opening itself) */
     if ((e as { reason?: { code?: number } })?.reason?.code === 3) return undefined;
-    /* it needs a password to open */
+    return null;
   }
+}
+/** What is said of a file that opens without a password but is locked against changes. */
+export const lockedSaid = (name: string) => t('{name} is locked against some changes by its author. PDFBrick opened a working copy; saving makes a new file and leaves the original as it is.', { name });
+
+/** For an encrypted PDF: its unlocked bytes (asking for the password when it needs one to open), null when the person
+ *  gave up, or undefined when the file is not encrypted (or is not a PDF pdf-lib can read at all; that error comes later). */
+export async function unlockForOpen(f: { name: string; bytes: Uint8Array }): Promise<Uint8Array | null | undefined> {
+  const out = await withoutLocks(f.bytes);
+  if (out) toast(lockedSaid(f.name));
+  if (out !== null) return out;
+  const open = (pw?: string) => unlockedCopy(f.bytes, pw);
   for (let tries = 0; tries < 3; tries++) {
     const v = await askForm(t('{name} needs a password', { name: f.name }), [{ k: 'text', id: 'pw', label: tries ? 'That password did not open it. Try again' : 'Password to open it', value: '', password: true, required: true }], 'Open');
     if (!v) return null;

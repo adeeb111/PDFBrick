@@ -93,6 +93,8 @@ export function registerToolCommands(def: Def, taken: (name: string) => boolean,
       return 0;
     }
     const extra = await Promise.all(withs.map(w => bytesOf(w, sh)));
+    /* (a PDF to unlock is handed over as a file: it may not open as a document) */
+    if (toolId === 'unlock') extra.push(...await Promise.all(words.splice(0).map(w => bytesOf(w, sh))));
     const targets = words.length ? words : activeDoc() ? [null] : def.needsDocument ? [] : [null];
     if (!targets.length) throw new ShError(`${def.label} works on a PDF: name one (ls /files, ls /mnt), or open one first`);
     const many = targets.length > 1;
@@ -107,7 +109,9 @@ export function registerToolCommands(def: Def, taken: (name: string) => boolean,
       let id = r.kind === 'doc' ? r.id : null, temp = false;
       if (r.kind === 'mnt' || (dry && id)) {
         const src = r.kind === 'mnt' ? { name: r.name, bytes: r.bytes } : { name: controller.get(id!).name, bytes: controller.current(id!).bytes };
-        id = await controller.open(src.name, src.bytes); temp = true;
+        /* (a file locked against changes opens as the window opens it: a working copy without its locks) */
+        const f = r.kind === 'mnt' ? await (await import('../app/cli')).opened(src, s => io.err(`${s}\n`)) : src;
+        id = await controller.open(f.name, f.bytes); temp = true;
       }
       const label = id ? controller.get(id).name : def.label;
       // with --json each file is one line of JSON and nothing else, so a script reads the output line by line
