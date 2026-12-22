@@ -99,7 +99,9 @@ const corner = (page: PDFPage) => { const c = page.getCropBox(), m = page.getMed
 /** A minus drawn apart from its number (matplotlib writes "−" and "5" one after the other) goes back in front of it: read
  *  without it, an axis going below zero had 5 twice. */
 export function withSigns(words: Word[]): Word[] {
-  const signs = words.filter(w => /^[-−–]$/.test(w.text)), used = new Set<Word>();
+  /* (with a number right before it too it is a span, "18 – 24": the name of a bar, not a number below zero) */
+  const span = (q: Word) => words.some(w => /\d$/.test(w.text) && q.x - (w.x + w.w) > -1 && q.x - (w.x + w.w) < w.h * 0.6 && q.y > w.y && q.y + q.h < w.y + w.h);
+  const signs = words.filter(w => /^[-−–]$/.test(w.text) && !span(w)), used = new Set<Word>();
   if (!signs.length) return words;
   const out = words.map(w => {
     if (!/^[$€£¥₹]?\d/.test(w.text)) return w;
