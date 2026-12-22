@@ -10136,5 +10136,7 @@
   "AI apps, when you turn them on": "এআই অ্যাপ, তুমি চালু করলে",
   "An AI app you connect can search a folder you choose, fill in a form and redact. It makes new files only, and PDFBrick asks you before it runs a workflow.": "সংযুক্ত এআই অ্যাপ তোমার বেছে নেওয়া ফোল্ডারে খুঁজতে, ফর্ম পূরণ করতে ও লেখা ঢেকে দিতে পারে। এটি শুধু নতুন ফাইল বানায়, আর ওয়ার্কফ্লো চালানোর আগে PDFBrick তোমাকে জিজ্ঞেস করে।",
   "Long jobs can be stopped": "লম্বা কাজ থামানো যায়",
-  "Cancel works for Compress, PDF to Word, PDF to images and about 20 more long tools.": "ছোট করা, PDF থেকে Word, PDF থেকে ছবি এবং আরও প্রায় ২০টি লম্বা টুলে বাতিল কাজ করে।"
+  "Cancel works for Compress, PDF to Word, PDF to images and about 20 more long tools.": "ছোট করা, PDF থেকে Word, PDF থেকে ছবি এবং আরও প্রায় ২০টি লম্বা টুলে বাতিল কাজ করে।",
+  " · the total row at the end is not counted": " · শেষের মোটের সারি গোনা হয়নি",
+  "The total row at the end is not counted.": "শেষের মোটের সারি গোনা হয়নি।"
 }

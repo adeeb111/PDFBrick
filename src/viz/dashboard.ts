@@ -45,9 +45,14 @@ export function numberTile(x: Tile, W: number, H: number): string {
 let numOf: (s: string) => number | null = s => (s.trim() && Number.isFinite(Number(s.replace(/[,$€£\s]/g, ''))) ? Number(s.replace(/[,$€£\s]/g, '')) : null);
 
 /** A tile's picture at a size, from its data as it is now. */
-async function tileSvg(x: Tile, W: number, H: number): Promise<{ svg: string; notes: string[] }> {
+export async function tileSvg(x: Tile, W: number, H: number): Promise<{ svg: string; notes: string[] }> {
   const part = (await import('./studio')).partNote(x);
-  if (x.kind === 'number') return { svg: numberTile(x, W, H), notes: part };
+  if (x.kind === 'number') {
+    /* the table's own total row would be added to the rows it sums up */
+    const { endsInTotal } = await import('../office/dashboard-data'), rows = x.grid.slice(1);
+    if (!endsInTotal(rows, (r, c) => numOf(r[c] ?? ''))) return { svg: numberTile(x, W, H), notes: part };
+    return { svg: numberTile({ ...x, grid: x.grid.slice(0, -1) }, W, H), notes: [...part, t('The total row at the end is not counted.')] };
+  }
   const R = await import('./render');
   const s = await R.vizSvg(x.kind, x.grid, x.fields, x.title, W, H, { log: x.log, labels: x.labels, chart: { labels: x.labels } });
   return { svg: s.svg, notes: [...part, ...s.notes] };

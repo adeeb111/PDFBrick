@@ -4,10 +4,13 @@
 // this by hand with pivot tables and charts; here it is one click, and the person changes what they like after.
 import { t, locale } from '../i18n/i18n';
 import { numberIn } from './formula';
+import { TOTAL } from '../inspect/consistency';
 
 export interface Series { name: string; labels: string[]; values: number[] }
 export interface Dash {
   rows: number;
+  /** the total row at the end of the table was left out of all of it */
+  noTotal?: boolean;
   amount: string;                                   /* the main amount's column name */
   money: boolean;                                   /* its values carried a currency sign */
   cur: string;                                      /* that sign ($, €, £…), or '' */
@@ -43,6 +46,21 @@ function dayFirstIn(vals: string[]): boolean {
   return day > mon;
 }
 
+/** Whether the last of these rows (without the heading row) is their total and not one more record: its first words say
+ *  so, and each of its numbers is the sum of the numbers above it. A category called "Total Sales" is a record. */
+export function endsInTotal(rows: string[][], num: (r: string[], c: number) => number | null | undefined): boolean {
+  const last = rows[rows.length - 1], at = last?.findIndex(v => v.trim()) ?? -1;
+  if (rows.length < 3 || at < 0 || !TOTAL.test(last[at]) || typeof num(last, at) === 'number') return false;
+  let sums = 0;
+  for (let c = 0; c < last.length; c++) {
+    const v = num(last, c); if (typeof v !== 'number') continue;
+    let sum = 0; for (let r = 0; r < rows.length - 1; r++) sum += num(rows[r], c) ?? 0;
+    if (Math.abs(sum - v) > Math.max(0.0051, Math.abs(v) * 1e-9)) return false;
+    if (v) sums++;
+  }
+  return sums > 0;
+}
+
 /** `num`: a cell's own number where it has one (what is shown may be read as another: 0.125 where the comma is the decimal
  *  mark). `comma`: the values are written with a decimal comma (they are shown as the person's language writes numbers). */
 export function analyse(shown: string[][], comma = (1.5).toLocaleString(locale()).includes(','), num?: (number | undefined)[][]): Dash | { error: string } {
@@ -52,6 +70,8 @@ export function analyse(shown: string[][], comma = (1.5).toLocaleString(locale()
   const rows = shown.map((r, i) => { const row = r.map(c => (c ?? '').toString()); own.set(row, num?.[i]); return row; }).filter(r => r.some(c => c.trim()));
   if (rows.length < 3) return { error: t('There need to be a heading row and at least two rows of data.') };
   const head = rows[0].map((h, i) => h.trim() || t('Column {n}', { n: i + 1 })), data = rows.slice(1);
+  const numAt = (r: string[], c: number) => (/%\s*$/.test(r[c] ?? '') ? undefined : own.get(r)?.[c]) ?? toNum(r[c] ?? '');
+  const noTotal = endsInTotal(data, numAt); if (noTotal) data.pop();
   const col = (i: number) => data.map(r => r[i] ?? '');
   const filled = (i: number) => col(i).filter(v => v.trim());
   const share = (i: number, ok: (v: string) => boolean) => { const f = filled(i); return f.length ? f.filter(ok).length / f.length : 0; };
@@ -67,7 +87,7 @@ export function analyse(shown: string[][], comma = (1.5).toLocaleString(locale()
   const distinct = (i: number) => new Set(filled(i).map(v => v.trim().toLowerCase())).size;
   // a category repeats: fewer kinds than rows, more than one kind
   const cats = texts.filter(i => { const d = distinct(i); return d >= 2 && d <= Math.max(2, Math.min(40, filled(i).length * 0.8)); }).sort((a, b) => distinct(a) - distinct(b));
-  const val = (r: string[], i: number) => (/%\s*$/.test(r[i] ?? '') ? undefined : own.get(r)?.[i]) ?? toNum(r[i] ?? '') ?? 0;
+  const val = (r: string[], i: number) => numAt(r, i) ?? 0;
   // the currency sign the column uses most (a column in euros shows €, never $)
   const signOf = (i: number) => { const n = new Map<string, number>(); for (const v of filled(i)) { const m = /[$€£¥₹]/.exec(v); if (m) n.set(m[0], (n.get(m[0]) ?? 0) + 1); } return [...n].sort((a, b) => b[1] - a[1])[0]?.[0] ?? ''; };
   const cur = signOf(main), money = !!cur;
@@ -102,7 +122,7 @@ export function analyse(shown: string[][], comma = (1.5).toLocaleString(locale()
   const nameCol = texts.find(i => !cats.includes(i)) ?? cats[cats.length - 1] ?? texts[0];
   const top = [...data].sort((a, b) => val(b, main) - val(a, main)).slice(0, 5)
     .map(r => ({ label: (nameCol !== undefined ? r[nameCol] : '')?.trim() || (dateCol >= 0 ? r[dateCol] : '') || '—', value: val(r, main) }));
-  return { rows: data.length, amount: head[main], money, cur, kpis, byMonth, byCat, byCat2, catName: cats[0] !== undefined ? head[cats[0]] : undefined, cat2Name: cats[1] !== undefined ? head[cats[1]] : undefined, top, topBy: nameCol !== undefined ? head[nameCol] : '' };
+  return { rows: data.length, ...(noTotal ? { noTotal } : {}), amount: head[main], money, cur, kpis, byMonth, byCat, byCat2, catName: cats[0] !== undefined ? head[cats[0]] : undefined, cat2Name: cats[1] !== undefined ? head[cats[1]] : undefined, top, topBy: nameCol !== undefined ? head[nameCol] : '' };
 }
 
 /** 1234567.8 as "1.23M", 12345 as "12,345", with the currency sign when the column had one (money: that sign, or

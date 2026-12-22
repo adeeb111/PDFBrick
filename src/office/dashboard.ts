@@ -46,7 +46,8 @@ export async function dashboardFromBook(got: { name: string; book: import('./she
   const lang = currentLang(), maxR = MAX_R.toLocaleString(lang);
   const cut = u.rows > MAX_R && u.cols > MAX_C ? t(' · only the first {rows} rows and {cols} columns were read', { rows: maxR, cols: MAX_C })
     : u.rows > MAX_R ? t(' · only the first {rows} rows were read', { rows: maxR }) : u.cols > MAX_C ? t(' · only the first {cols} columns were read', { cols: MAX_C }) : '';
-  text(t('{rows} rows from {name} · {date}', { rows: d.rows.toLocaleString(lang), name: got.name, date: new Date().toLocaleDateString(lang) }) + cut, M, 62, 10.5, SOFT);
+  const total = d.noTotal ? t(' · the total row at the end is not counted') : '';
+  text(t('{rows} rows from {name} · {date}', { rows: d.rows.toLocaleString(lang), name: got.name, date: new Date().toLocaleDateString(lang) }) + cut + total, M, 62, 10.5, SOFT);
 
   // the headline numbers
   const cw = (W - 2 * M - 3 * 12) / 4;

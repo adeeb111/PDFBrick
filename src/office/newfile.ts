@@ -194,7 +194,7 @@ export async function openOffice(f: { name: string; bytes: Uint8Array; shown?: s
       const { jsonSheet } = await import('./json-table');
       // straight into a sheet (not through CSV): a long ID stays exact and text starting = stays text
       const j = await inWorker('json', f);
-      (await import('./sheet')).openSheet(undefined, { id: `W${Date.now().toString(36)}`, name: base, book: [jsonSheet(j.rows, base)] });
+      (await import('./sheet')).openSheet(undefined, { id: `W${Date.now().toString(36)}`, name: base, book: [jsonSheet(j.rows, base, j.text)] });
       if (j.notes.length) { rep.left.push(...j.notes); toast(t('{name} opened, but check it: {notes}', { name: shown, notes: j.notes.join(' ') }), 'bad'); }
     } else if (/\.pptx$/i.test(f.name)) {
       const { pptxToSlides, picturesToPng } = await import('./pptx-io');

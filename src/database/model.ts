@@ -85,7 +85,8 @@ export function amount(s: string): { v: number; unit: string } | null {
   t = t.replace(/(\d)['\u2019](?=\d{3})/g, '$1');
   if (dotGroups(t, unit)) t = t.replace('.', '');
   else if (/^-?\d{1,3}(\s\d{3})+([.,]\d+)?$/.test(t)) t = t.replace(/\s/g, '').replace(',', '.');
-  else if (/^-?\d{1,3}(,\d{3})+(\.\d+)?$/.test(t) || /^-?\d{1,2}(,\d{2})+,\d{3}(\.\d+)?$/.test(t) || /^-?(\d+(\.\d+)?|\.\d+)$/.test(t)) t = t.replace(/,/g, '');
+  /* (0,125 is a decimal: no thousands group starts with 0) */
+  else if (/^-?(?!0+,)\d{1,3}(,\d{3})+(\.\d+)?$/.test(t) || /^-?(?!0+,)\d{1,2}(,\d{2})+,\d{3}(\.\d+)?$/.test(t) || /^-?(\d+(\.\d+)?|\.\d+)$/.test(t)) t = t.replace(/,/g, '');
   else if (/^-?\d{1,3}(\.\d{3})+(,\d+)?$/.test(t) || /^-?\d+,\d+$/.test(t)) t = t.replace(/\./g, '').replace(',', '.');
   else if (!/^-?\d+(\.\d+)?e[+-]?\d{1,3}$/i.test(t)) return null;
   const v = Number(t); return Number.isFinite(v) ? { v: neg ? -v : v, unit } : null;

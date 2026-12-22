@@ -277,7 +277,9 @@ const SLASH_DATE = new RegExp(String.raw`^(\d{1,2})/(\d{1,2})/(\d{4}|\d{2})(?:\s
 const TIME_ONLY = new RegExp(`^${TIME}$`, 'i');
 const NAME_START = new RegExp(`^${SHEET_WORD}`, 'u');
 const MONEY = /^(-?)\s*([$€£¥])\s*(-?)(.*)$/;
-const PLAIN = /^-?(\d{1,3}(,\d{3})+|\d+)(\.\d+)?$|^-?\.\d+$/;
+/* (0,125 is no 125: a thousands group never starts with 0) */
+const PLAIN = /^-?((?!0+,)\d{1,3}(,\d{3})+|\d+)(\.\d+)?$|^-?\.\d+$/;
+const COMMA_MONEY = /^(-?)\s*([$€£¥]?)\s*(-?)((?!0+[. \u00a0\u202f])\d{1,3}(?:\.\d{3})+,\d{2}|(?!0+[. \u00a0\u202f])\d{1,3}(?:[ \u00a0\u202f]\d{3})+,\d{2}|\d+,\d{2})\s*([$€£¥]?)$/;
 
 /** Turns a cell's raw text into a value: numbers, booleans, percentages, money, dates and times as Excel takes them
  *  when typed, otherwise text. */
@@ -294,11 +296,17 @@ export function literal(raw: string): Val {
   // an error value as Excel writes it (a cell kept from an .xlsx: #DIV/0!) is that error, so formulas pass it on
   const err = Object.values(ERR).find(e => e.code === t.toUpperCase()); if (err) return err;
   // an accounting negative with its minus after it (1,234.50- or $5-), as Excel takes it typed
-  { const tm = /^([$€£¥]?)\s*((?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?|\.\d+)\s*-$/.exec(t); if (tm) return -Number(tm[2].replace(/,/g, '')); }
+  { const tm = /^([$€£¥]?)\s*((?:(?!0+,)\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?|\.\d+)\s*-$/.exec(t); if (tm) return -Number(tm[2].replace(/,/g, '')); }
   // money and accounting negatives: $1,234.50, -$5, €3.20, (100)
   { const par = /^\((.+)\)$/.exec(t), inner = par ? par[1].trim() : t, m = MONEY.exec(inner);
     const body = m ? `${m[1] || m[3]}${m[4].trim()}` : inner;
     if ((par || m) && !(m && m[1] && m[3]) && PLAIN.test(body)) { const n = Number(body.replace(/,/g, '')); return par ? -Math.abs(n) : n; } }
+  /* an amount with its sign and a decimal comma (€ 1.250,00, 1 250,00 €): the sign and two digits after the comma leave
+     no other reading */
+  if (/[$€£¥]/.test(t)) {
+    const m = COMMA_MONEY.exec(t);
+    if (m && !!m[2] !== !!m[5] && !(m[1] && m[3])) { const n = Number(m[4].replace(/[. \u00a0\u202f]/g, '').replace(',', '.')); return m[1] || m[3] ? -n : n; }
+  }
   // a typed date (2024-01-31, or with a time) is a date: a day number, as in Excel, so =A1+1 is the next day
   let d = ISO_DATE.exec(t);
   if (d) {
@@ -3207,7 +3215,7 @@ export function numberIn(v: string, comma = false): number | null {
   if (!/^(\d[\d.,]*\d|\d|[.,]\d+)$/.test(s) || /[.,]{2}/.test(s)) return null;
   const dots = (s.match(/\./g) ?? []).length, commas = (s.match(/,/g) ?? []).length;
   /* thousands in threes (1,234,567), or the South Asian way (12,34,567) */
-  const grouped = (int: string, sep: string) => !int.includes(sep) || new RegExp(`^\\d{1,3}(\\${sep}\\d{3})+$`).test(int) || (sep === ',' && /^\d{1,2}(,\d{2})+,\d{3}$/.test(int));
+  const grouped = (int: string, sep: string) => !int.includes(sep) || (!/^0/.test(int) && new RegExp(`^\\d{1,3}(\\${sep}\\d{3})+$`).test(int)) || (sep === ',' && /^[1-9]\d?(,\d{2})+,\d{3}$/.test(int));
   let body = s;
   if (dots && commas) {
     const dec = s.lastIndexOf('.') > s.lastIndexOf(',') ? '.' : ',', group = dec === '.' ? ',' : '.';
