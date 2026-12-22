@@ -2425,8 +2425,8 @@ Object.assign(OWN, {
   /** NUMBERVALUE(text, [decimal sign], [grouping sign]): spaces do not count, a % at the end divides by 100 */
   NUMBERVALUE: ([v, dec, grp]: Val[]) => {
     if (typeof v === 'number') return v; if (typeof v === 'boolean') return ERR.val;
-    const d = dec === undefined || dec === null ? '.' : str(dec)[0], g = grp === undefined || grp === null ? (d === ',' ? '.' : ',') : str(grp)[0];
-    let s = str(v).replace(/\s/g, ''); if (!s) return 0; if (!d || !g || d === g) return ERR.val;
+    const d = dec === undefined || dec === null ? '.' : str(dec)[0], g = grp === undefined || grp === null ? ',' : str(grp)[0];
+    let s = str(v).replace(/\s/g, ''); if (!s) return 0; if (!d || !g || (d === g && grp)) return ERR.val;
     const pct = /%*$/.exec(s)![0].length; s = s.slice(0, s.length - pct);
     const [whole, frac, more] = s.split(d); if (more !== undefined || frac?.includes(g)) return ERR.val;
     const n = whole.split(g).join('') + (frac === undefined ? '' : `.${frac}`);
@@ -2503,7 +2503,7 @@ Object.assign(OWN, {
     const n = billDays(a, b), r = one(d); if (n instanceof Err) return n; if (r instanceof Err) return r;
     const p = 1 - r * n / 360; if (r <= 0 || p <= 0) return ERR.num;
     if (n <= 182) return 365 * r / (360 - r * n);
-    /* (more than half a year: worked out as a bond that pays every six months) */
+    /* (more than half a year: worked out as a bond that pays every six months, which Excel does and its help does not say) */
     const t = n / (n === 366 ? 366 : 365); return 2 * (Math.sqrt(t * t - (2 * t - 1) * (1 - 1 / p)) - t) / (2 * t - 1);
   },
   PRICEDISC: ([a, b, d, red, basis]: Val[]) => { const t = held(a, b, basis), p = one(d), q = one(red); if (p instanceof Err) return p; if (q instanceof Err) return q; if (t instanceof Err) return t; return p <= 0 || q <= 0 ? ERR.num : q * (1 - p * t); },
