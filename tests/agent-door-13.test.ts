@@ -7,7 +7,7 @@ vi.hoisted(() => { (globalThis as Record<string, unknown>).Worker ??= class { po
 vi.mock('../src/engine/text-chars', async orig => {
   const m = await orig<typeof import('../src/engine/text-chars')>(), { readPage, useWasm } = await import('../src/engine/text-read');
   useWasm(async () => new Uint8Array(readFileSync('node_modules/@embedpdf/pdfium/dist/pdfium.wasm')));
-  return { ...m, closeChars: () => {}, charRunsOf: async (key: string, bytes: Uint8Array, page: number) => { const r = await readPage({ id: 1, key, bytes, page } as never); return r.page ? m.runsFrom(r.page, r.fonts, key, bytes, page) : null; } };
+  return { ...m, closeChars: () => {}, charRunsOf: async (key: string, bytes: Uint8Array, page: number, stand?: boolean) => { const r = await readPage({ id: 1, key, bytes, page } as never); return r.page ? m.runsFrom(r.page, r.fonts, key, bytes, page, stand) : null; } };
 });
 vi.mock('../src/tools/optimize/ocr', () => ({ recognise: async () => new Map([[0, [['Coffee', 10, 10, 95], ['3.50', 200, 10, 95], ['Bagel', 10, 30, 95], ['2.25', 200, 30, 40]].map(([s, x, y, c]) => ({ s, x, y, w: String(s).length * 6, h: 12, c }))]]) }));
 import { PDFDocument, PDFName, PDFString, PDFRawStream, StandardFonts, degrees, decodePDFRawStream, type PDFFont, type PDFPage } from 'pdf-lib';
@@ -106,6 +106,12 @@ describe('redact with no window: gone everywhere, or no file', { timeout: 60_000
   it('a straight quote finds a curly one', async () => {
     const r = await take(await pdf(say('To O\u2019Brien and \u201chi\u201d')), ['O\'Brien', '"hi"']);
     expect(r.warned).not.toContain('Not found'); expect(await all(r.out[0].bytes)).not.toMatch(/Brien/);
+  });
+  it('a pattern with no match is said, and a number in brackets is a text, not a list', async () => {
+    const r = await take(await pdf(say('Dear Zorblat')), ['Zorblat'], { pattern: 'phone' });
+    expect(r.out).toHaveLength(1); expect(r.warned).toContain('Phone numbers');
+    expect((await take(await pdf(say('Dear Zorblat, 613-555-0142')), ['Zorblat'], { pattern: 'phone' })).warned).not.toContain('Not found');
+    expect(wordsOf('[1]')).toEqual(['[1]']);
   });
   it('nothing to look for is said', async () => { expect((await take(await pdf(say('x')), ['', ' '])).out).toEqual([]); expect(wordsOf('["Ann Lee"," ","Ann Lee"]')).toEqual(['Ann Lee']); expect(wordsOf('[draft')).toEqual(['[draft']); });
 });
