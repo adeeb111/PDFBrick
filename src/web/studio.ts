@@ -688,7 +688,8 @@ async function edit(el: HTMLElement, page: Page, ctx?: SiteCtx) {
     let html: string;
     try { html = editor.getHtml(); } finally { all.forEach((c: Component) => c.removeAttributes('data-ws-at', { silent: true })); }
     const tpl = document.createElement('template');
-    tpl.innerHTML = html.replace(/^<body[^>]*>|<\/body>\s*$/g, '');
+    /* (a line's end right behind <pre> is not read: one that is content is written twice) */
+    tpl.innerHTML = html.replace(/^<body[^>]*>|<\/body>\s*$/g, '').replace(/(<(?:pre|textarea|listing)\b(?:[^>"']|"[^"]*"|'[^']*')*>)\n/gi, '$1\n\n');
     const body = document.createElement('body'); body.append(tpl.content);
     const at = new Map<string, Element>(); for (const n of body.querySelectorAll('[data-ws-at]')) { at.set(n.getAttribute('data-ws-at')!, n); n.removeAttribute('data-ws-at'); }
     all.forEach((c: Component, i: number) => {
