@@ -928,7 +928,10 @@ export class Calc {
     if (name === 'CHOOSE') {
       /* the number is cut to a whole one (2.7 picks the second), as in Excel; only the value picked is worked out */
       if (n.args.length < 2) return ERR.val;
-      const k = num(this.first(this.eval(n.args[0], sheet))); if (k instanceof Err) return k;
+      const which = this.eval(n.args[0], sheet);
+      /* CHOOSE({1,2},B2:B9,A2:A9) puts the ranges side by side, for a VLOOKUP to the left */
+      if (isArr(which)) { const vals = n.args.slice(1).map(a => this.eval(a, sheet)); return lift([which, ...vals], ([w, ...xs]) => { const k = num(w); if (k instanceof Err) return k; const i = Math.trunc(k); return i < 1 || i > xs.length ? ERR.val : xs[i - 1]; }); }
+      const k = num(which); if (k instanceof Err) return k;
       const i = Math.trunc(k); if (i < 1 || i >= n.args.length) return ERR.val;
       return this.eval(n.args[i], sheet);
     }
@@ -1599,7 +1602,7 @@ function critTest(c: Val): (v: Val) => boolean {
 /** The functions worked out by Calc.dyn. */
 const DYN: Record<string, true> = Object.fromEntries(['LET', 'LAMBDA', 'MAP', 'REDUCE', 'SCAN', 'BYROW', 'BYCOL', 'MAKEARRAY', 'ANCHORARRAY', 'SINGLE', 'FILTER', 'SORT', 'SORTBY', 'UNIQUE', 'SEQUENCE', 'RANDARRAY', 'TAKE', 'DROP', 'CHOOSEROWS', 'CHOOSECOLS', 'VSTACK', 'HSTACK', 'TOCOL', 'TOROW', 'EXPAND', 'WRAPROWS', 'WRAPCOLS', 'TRANSPOSE', 'TEXTSPLIT', 'TEXTBEFORE', 'TEXTAFTER', 'ISOMITTED', 'INDEX', 'ROW', 'COLUMN'].map(k => [k, true]));
 /** Functions taking one value at these places: a block there gives a block of answers, one per value. */
-const LIFT_AT: Record<string, number[]> = { VLOOKUP: [0], HLOOKUP: [0], MATCH: [0], XMATCH: [0], XLOOKUP: [0], LOOKUP: [0], COUNTIF: [1], SUMIF: [1], AVERAGEIF: [1], CHOOSE: [0], COUNTIFS: [1, 3, 5, 7, 9, 11], SUMIFS: [2, 4, 6, 8, 10, 12], AVERAGEIFS: [2, 4, 6, 8, 10, 12] };
+const LIFT_AT: Record<string, number[]> = { VLOOKUP: [0], HLOOKUP: [0], MATCH: [0], XMATCH: [0], XLOOKUP: [0], LOOKUP: [0], COUNTIF: [1], SUMIF: [1], AVERAGEIF: [1], LARGE: [1], SMALL: [1], COUNTIFS: [1, 3, 5, 7, 9, 11], SUMIFS: [2, 4, 6, 8, 10, 12], AVERAGEIFS: [2, 4, 6, 8, 10, 12] };
 /** One value from what a lifted function gave: a block of one is its value; a bigger block cannot sit in one cell. */
 const nested1 = (v: Val): Val => (isArr(v) ? (v.length === 1 && v[0].length === 1 ? v[0][0] : ERR.calc) : v);
 /** A range in a formula with this many rows and columns, the first found: where a block worked out cell by cell
@@ -2000,8 +2003,8 @@ Object.assign(OWN, {
   'RANK.AVG': ([v, ref, order]: Val[]) => { const r = OWN['RANK.EQ']([v, ref, order ?? null]); return typeof r === 'number' ? r + ((nums([ref]) as number[]).filter(n => same15(n, num(v) as number)).length - 1) / 2 : r; },
   LCM: (args: Val[]) => viaF('LCM', ...noBlanks(args)), GCD: (args: Val[]) => viaF('GCD', ...noBlanks(args)), MULTINOMIAL: (args: Val[]) => viaF('MULTINOMIAL', ...noBlanks(args)),
   /* the same as LINEST and TREND, on the logarithms */
-  LOGEST: ([ys, xs]: Val[]) => { const l = logs(ys); if (l instanceof Err) return l; const L = OWN.LINEST([l, xs ?? null]); return isArr(L) ? blockOf((L as unknown as number[][]).map(r => r.map(Math.exp))) : L; },
-  GROWTH: ([ys, xs, nx]: Val[]) => { const l = logs(ys); if (l instanceof Err) return l; const L = OWN.TREND([l, xs ?? null, nx ?? null]); return isArr(L) ? blockOf((L as unknown as number[][]).map(r => r.map(Math.exp))) : L; },
+  LOGEST: ([ys, xs, base, stats]: Val[]) => { const l = logs(ys); if (l instanceof Err) return l; const r = OWN.LINEST([l, xs ?? null, base ?? null, stats ?? null]); return isArr(r) ? blockOf((r as Val[][]).map((row, i) => (i ? row : row.map(x => Math.exp(x as number))))) : r; },
+  GROWTH: ([ys, xs, nx, base]: Val[]) => { const l = logs(ys); if (l instanceof Err) return l; const L = OWN.TREND([l, xs ?? null, nx ?? null, base ?? null]); return isArr(L) ? blockOf((L as unknown as number[][]).map(r => r.map(Math.exp))) : L; },
   SLOPE: ([ys, xs]: Val[]) => { const l = line(ys, xs); return l instanceof Err ? l : l.m; },
   INTERCEPT: ([ys, xs]: Val[]) => { const l = line(ys, xs); return l instanceof Err ? l : l.b; },
   FORECAST: ([x, ys, xs]: Val[]) => { const v = num(x); if (v instanceof Err) return v; const l = line(ys, xs); return l instanceof Err ? l : l.m * v + l.b; },
@@ -2031,9 +2034,23 @@ Object.assign(OWN, {
   },
   INTRATE: ([a, b, inv, red, basis]: Val[]) => { const t = held(a, b, basis), p = num(inv), q = num(red); if (p instanceof Err) return p; if (q instanceof Err) return q; if (t instanceof Err) return t; return p <= 0 || q <= 0 ? ERR.num : (q - p) / p / t; },
   FREQUENCY: ([data, bins]: Val[]) => { const xs = nums([data]), bs = nums([bins]); const e = firstErr(xs) ?? firstErr(bs); if (e) return e; const b = [...(bs as number[])].sort((p, q) => p - q), out = new Array(b.length + 1).fill(0); for (const x of xs as number[]) { const i = b.findIndex(v => x <= v); out[i < 0 ? b.length : i]++; } return out.map(v => [v]); },
-  LINEST: ([ys, xs0]: Val[]) => { const Y = nums([ys]) as number[], X = xs0 === undefined || xs0 === null ? Y.map((_, i) => i + 1) : nums([xs0]) as number[]; if (firstErr(Y as never) || firstErr(X as never)) return ERR.val; if (X.length !== Y.length || X.length < 2) return ERR.ref; const mx = X.reduce((s, v) => s + v, 0) / X.length, my = Y.reduce((s, v) => s + v, 0) / Y.length; let sxy = 0, sxx = 0; for (let i = 0; i < X.length; i++) { sxy += (X[i] - mx) * (Y[i] - my); sxx += (X[i] - mx) ** 2; } if (sxx === 0) return ERR.div; const m = sxy / sxx; return [[m, my - m * mx]]; },
-  TREND: ([ys, xs0, nx]: Val[]) => { const L = OWN.LINEST([ys, xs0 ?? null]); if (L instanceof Err || !isArr(L)) return L; const [m, b] = (L as number[][])[0]; const X = nx === undefined || nx === null ? (xs0 === undefined || xs0 === null ? (nums([ys]) as number[]).map((_, i) => i + 1) : nums([xs0]) as number[]) : nums([nx]) as number[]; return X.map(x => [m * x + b]); },
+  /* the line through the points, or through 0 when the third argument is FALSE; with the fourth TRUE, its statistics
+     below it: errors, R² and the error of y, F and the degrees of freedom, the two sums of squares */
+  LINEST: ([ys, xs0, base, stats]: Val[]) => {
+    const Y = nums([ys]) as number[], X = xs0 === undefined || xs0 === null ? Y.map((_, i) => i + 1) : nums([xs0]) as number[], n = X.length;
+    if (firstErr(Y as never) || firstErr(X as never)) return ERR.val; if (n !== Y.length || n < 2) return ERR.ref;
+    const free = base === undefined || base === null ? true : truth(base), more = stats === undefined || stats === null ? false : truth(stats); if (free instanceof Err) return free; if (more instanceof Err) return more;
+    const mx = free ? X.reduce((s, v) => s + v, 0) / n : 0, my = free ? Y.reduce((s, v) => s + v, 0) / n : 0;
+    let sxy = 0, sxx = 0, syy = 0; for (let i = 0; i < n; i++) { sxy += (X[i] - mx) * (Y[i] - my); sxx += (X[i] - mx) ** 2; syy += (Y[i] - my) ** 2; }
+    if (sxx === 0) return ERR.div;
+    const m = sxy / sxx, b = my - m * mx; if (!more) return blockOf([[m, b]]);
+    const df = n - (free ? 2 : 1), rest = Y.reduce((s, y, i) => s + (y - m * X[i] - b) ** 2, 0), reg = syy - rest, v = df ? rest / df : 0;
+    return blockOf([[m, b], [Math.sqrt(v / sxx), free ? Math.sqrt(v * (1 / n + mx * mx / sxx)) : ERR.na], [syy ? reg / syy : 1, Math.sqrt(v)], [v ? reg / v : ERR.num, df], [reg, rest]]);
+  },
+  TREND: ([ys, xs0, nx, base]: Val[]) => { const L = OWN.LINEST([ys, xs0 ?? null, base ?? null]); if (L instanceof Err || !isArr(L)) return L; const [m, b] = (L as number[][])[0]; const X = nx === undefined || nx === null ? (xs0 === undefined || xs0 === null ? (nums([ys]) as number[]).map((_, i) => i + 1) : nums([xs0]) as number[]) : nums([nx]) as number[]; return X.map(x => [m * x + b]); },
   REPLACE: ([v, at, n, by]: Val[]) => { const a = num(at), k = num(n); if (a instanceof Err) return a; if (k instanceof Err) return k; if (a < 1 || k < 0) return ERR.val; const s = textArg(v), i = Math.trunc(a) - 1; return s.slice(0, i) + textArg(by) + s.slice(i + Math.trunc(k)); },
+  /* what the cell shows; the address itself when no words are given */
+  HYPERLINK: ([to, words]: Val[]) => (words === undefined ? to : words ?? 0),
   CLEAN: ([v]: Val[]) => textArg(v).replace(/[\0-\x1F]/g, ''),
   /* Windows' own characters between 128 and 159 (149 is a bullet, 150 a dash), as Excel has them */
   CHAR: ([v]: Val[]) => { const n = num(v); if (n instanceof Err) return n; const c = Math.trunc(n); return c < 1 || c > 255 ? ERR.val : c >= 128 && c < 160 ? CP1252[c - 128] : String.fromCharCode(c); },

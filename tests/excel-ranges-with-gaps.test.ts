@@ -56,3 +56,15 @@ describe('single values', () => {
     ['=TBILLPRICE(45000,45100,0.05)', 100 * (1 - 5 / 360)], ['=TBILLYIELD(45000,45100,98.6)', 1.4 / 98.6 * 3.6], ['=ACCRINT(45000,45181,45300,0.05,1000,2)', 40.8333333333333], ['=POISSON(3,2.5,FALSE)', 0.213763017249736],
   ]);
 });
+
+describe('blocks as arguments, and regression with its options', () => {
+  const ev = book({ A1: 'N', A2: 'S', A3: 'E', B1: 'tea', B2: 'coffee', B3: 'milk', C1: '4', C2: '9', C3: '7', D1: '2', D2: '4', D3: '7', X1: '1', X2: '2', X3: '3' });
+  check(ev, [
+    ['=SUM(LARGE(C1:C3,{1,2}))', 16], ['=SUM(SMALL(C1:C3,{1,2}))', 11], ['=SUM(LARGE(C1:C3,ROW(INDIRECT("1:3"))))', 20], ['=LARGE(C1:C3,2)', 7],
+    ['=VLOOKUP("coffee",CHOOSE({1,2},B1:B3,A1:A3),2,0)', 'S'], ['=SUM(CHOOSE({1,2},C1:C3,D1:D3))', 33], ['=CHOOSE(2,"a","b")', 'b'], ['=CHOOSE(3,"a","b")', '#VALUE!'],
+    ['=HYPERLINK("https://example.com","Open")', 'Open'], ['=HYPERLINK("https://example.com")', 'https://example.com'],
+    /* y = 2, 4, 7 at 1, 2, 3: through 0 the slope is 31/14 */
+    ['=INDEX(LINEST(D1:D3,X1:X3),1,1)', 2.5], ['=INDEX(LINEST(D1:D3,X1:X3,FALSE),1,1)', 31 / 14], ['=INDEX(LINEST(D1:D3,X1:X3,FALSE),1,2)', 0], ['=TREND(D1:D3,X1:X3,4,FALSE)', 124 / 14],
+    ['=INDEX(LINEST(D1:D3,X1:X3,TRUE,TRUE),3,1)', 0.986842105263158], ['=INDEX(LINEST(D1:D3,X1:X3,TRUE,TRUE),4,2)', 1], ['=INDEX(LINEST(D1:D3,X1:X3,TRUE,TRUE),5,2)', 1 / 6],
+  ]);
+});
