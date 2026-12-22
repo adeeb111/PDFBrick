@@ -2376,7 +2376,8 @@ export function formatText(x: number, code: string, fill = false): string {
     if (i < 0) i = Math.min(sections.length, 3) - 1;
     sec = sections[i]; if (x < 0) { if (!second(i)) sign = '-'; x = -x; }
   }
-  else if (x < 0 && sections.length > 1 && sections[1] !== '') { sec = sections[1]; x = -x; }
+  /* (an empty second part before a third hides numbers under 0: 0;;) */
+  else if (x < 0 && (sections.length > 2 || sections[1])) { sec = sections[1]; x = -x; }
   else if (x === 0 && sections.length > 2) sec = sections[2];
   else if (x < 0) { sign = '-'; x = -x; }
   const asked = /\[\$-([0-9a-f]+)/i.exec(sec);
