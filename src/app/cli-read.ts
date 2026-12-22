@@ -63,7 +63,7 @@ export async function findWords(f: File, words: string, most = 200, /** the time
     if (k % 300 === 0) held = !!first({ where: '', text: units.slice(k, k + 301).map(x => x.text).join('\n') });
     if (!held) continue;
     const n = units[k + 1], on = several && n && line(n) === line(u) + 1;
-    const h = first(u) ?? (on && !first(n) ? first({ ...u, text: `${u.text} ${n.text}` }) : undefined);
+    const h = first(u) ?? (on && !first(n) ? first({ ...u, text: [u.text, n.text].join(' ') }) : undefined);
     if (!h) continue;
     if (hits.length >= most) { more++; continue; }
     const from = Math.max(0, h.at - 90), to = Math.min(h.u.text.length, h.at + h.len + 90);
