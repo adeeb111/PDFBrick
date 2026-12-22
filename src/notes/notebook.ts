@@ -548,7 +548,9 @@ async function toggleAsk(open?: boolean) {
       const ed = Q<HTMLElement>('.nb-ed'); ed.focus();
       const r = document.createRange(); r.selectNodeContents(ed); r.collapse(false);
       const s = getSelection(); s?.removeAllRanges(); s?.addRange(r);
-      document.execCommand('insertHTML', false, sanitizeHtml(html, true));
+      /* (the browser runs the first block put in into the line the caret is on: an empty one goes first, so the last line
+         written stays as it is) */
+      document.execCommand('insertHTML', false, `<p><br></p>${sanitizeHtml(html, true)}`);
       soon(); sizeInk();
     },
     close,

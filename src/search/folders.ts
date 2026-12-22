@@ -612,9 +612,15 @@ async function openHit(path: string, page?: number) {
     return;
   }
   const files = await readPaths([path]); if (!files.length) return;
-  const { openFiles } = await import('../app/actions'); await openFiles(files);
-  if (page && /\.pdf$/i.test(path) && state.activeDoc) {
-    state.currentPage = Math.min(page - 1, controller.current(state.activeDoc).pageCount - 1); state.workspace = 'home';
+  await openAtPage(files[0], page);
+}
+/** Opens a file read already and, for a PDF, goes to the page (one that did not open leaves the page of whatever is
+ *  open alone). */
+export async function openAtPage(file: { name: string; bytes: Uint8Array; path?: string; stamp?: string }, page?: number) {
+  const shown: string[] = [];
+  const { openFiles } = await import('../app/actions'); await openFiles([file], false, shown);
+  if (page && /\.pdf$/i.test(file.name) && shown.length && state.activeDoc === shown.at(-1)) {
+    state.currentPage = Math.min(page - 1, controller.current(state.activeDoc!).pageCount - 1); state.workspace = 'home';
     refresh('chrome', 'workspace', 'doc', 'status');
     setTimeout(() => void import('../workspaces/home').then(m => m.scrollToPage(state.currentPage)), 300);
   }

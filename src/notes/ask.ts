@@ -10,9 +10,14 @@ type Units = Doc['units'];
  *  source can't be read here (a linked file not on this computer, say). */
 export interface Readers { linked(s: NSource): Promise<{ units: Units; modified?: number } | null>; attached(s: NSource): Promise<Units | null> }
 
-/** A page's words, as one passage source: its title, then its text (tags, entities and checklists' marks taken out). */
-export function pageText(p: NPage): string {
-  const text = p.html.replace(/<(br|\/p|\/div|\/li|\/h\d|\/tr)\b[^>]*>/gi, '\n').replace(/<[^>]*>/g, ' ')
+/** A page's words, as one passage source: its title, then its text (tags, entities and checklists' marks taken out).
+ *  `saved`: questions whose answers saved in the page are left out. */
+export function pageText(p: NPage, saved: string[] = []): string {
+  const html = saved.length ? p.html.replace(/<blockquote\b[^>]*>([\s\S]*?)<\/blockquote>/gi, (all, inside: string) => { const first = plain(inside).split('\n')[0] ?? ''; return saved.some(q => first.endsWith(q)) ? '' : all; }) : p.html;
+  return plain(html);
+}
+function plain(html: string): string {
+  const text = html.replace(/<(br|\/p|\/div|\/li|\/h\d|\/tr)\b[^>]*>/gi, '\n').replace(/<[^>]*>/g, ' ')
     .replace(/&nbsp;/g, ' ').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&amp;/g, '&');
   return text.split('\n').map(l => l.replace(/\s+/g, ' ').trim()).filter(Boolean).join('\n');
 }
@@ -26,8 +31,11 @@ export const SRC = 'src:';
  *  could not be, by name. */
 export async function notebookDocs(nb: Notebook, r: Readers): Promise<{ docs: Doc[]; skipped: string[] }> {
   const docs: Doc[] = [], skipped: string[] = [];
+  /* (an answer saved here whose sources are still in the notebook is not a source of its own: it would be quoted as
+     another page saying so, and go on saying the old value once the file changed) */
+  const here = new Set([...(nb.sources ?? []).map(s => `file:${s.path}`), ...nb.sections.flatMap(s => s.pages.map(p => `${NOTE}${p.id}`))]);
   for (const s of nb.sections) for (const p of s.pages) {
-    const text = pageText(p);
+    const text = pageText(p, (p.made ?? []).filter(m => m.from.length && m.from.every(o => here.has(o.key))).map(m => m.q.replace(/\s+/g, ' ').trim()));
     if (!text && !p.title.trim()) continue;
     const title = p.title.trim() || text.slice(0, 60);
     docs.push({ path: `${NOTE}${p.id}`, name: title, modified: p.at, units: [{ where: s.name, text: `${p.title.trim() ? `${p.title.trim()}\n` : ''}${text}` }] });
@@ -66,7 +74,7 @@ const QUIET = new Set('what which how did does do has have changed change change
  *  as "was → now", the moved numbers first, with where it came from. Null when no document here has two versions. */
 export async function whatChanged(docs: Doc[], question: string): Promise<(Answer & { cites: Passage[] }) | null> {
   const { lineageOf, changes, whenOf } = await import('../library/lineage'), { classify, factsOf } = await import('../library/sort');
-  const ld = docs.map(d => { const text = d.units.map(u => u.text).join('\n'), facts = factsOf(text); return { path: d.path, name: d.name, cat: classify({ path: d.path, name: d.name, text }).cat, party: facts.party, date: facts.date, modified: d.modified ?? 0, text, page: d.units.find(u => u.page)?.page }; });
+  const ld = docs.map(d => { const text = d.units.map(u => u.text).join('\n'), facts = factsOf(text); return { path: d.path, name: d.name, cat: classify({ path: d.path, name: d.name, text }).cat, party: facts.party, date: facts.date, modified: d.modified ?? 0, text, units: d.units }; });
   /* (only the documents that hold one of the question's own words, when some do: "employment" finds the contract) */
   const words = question.toLowerCase().split(/[^\p{L}\p{N}]+/u).filter(w => w.length > 3 && !QUIET.has(w));
   const about = words.length ? ld.filter(d => words.some(w => d.text.toLowerCase().includes(w) || d.name.toLowerCase().includes(w))) : [];
@@ -74,6 +82,12 @@ export async function whatChanged(docs: Doc[], question: string): Promise<(Answe
   const { partyMatch } = await import('../library/lineage');
   const widened = about.length ? ld.filter(d => about.includes(d) || about.some(a => partyMatch(a.party, d.party))) : [];
   const pool = widened.length ? widened : ld, seen = new Set<string>(), chained = new Set<string>(), lines: string[] = [], cites: Passage[] = [];
+  const flat = (x: string) => x.replace(/\s+/g, ' ').trim();
+  /* the page a line stands on, to open the file there (none when it can't be told: never the first page by guess) */
+  const cite = (d: typeof ld[number], line: string) => {
+    const page = d.units.find(u => u.page && flat(u.text).includes(flat(line)))?.page;
+    if (!cites.some(c => c.path === d.path && c.page === page)) cites.push({ path: d.path, name: d.name, where: day(d), ...(page ? { page } : {}), text: '', score: 1, covered: 1 } as Passage);
+  };
   const day = (d: typeof ld[number]) => new Date(whenOf(d)).toISOString().slice(0, 10);
   for (const d of pool) {
     if (seen.has(d.path)) continue;
@@ -84,13 +98,12 @@ export async function whatChanged(docs: Doc[], question: string): Promise<(Answe
       const c = changes(v[i - 1].text, v[i].text, 12).filter(x => x.kind === 'changed' || x.kind === 'added');
       if (!c.length) continue;
       lines.push(`${v[i - 1].name} (${day(v[i - 1])}) → ${v[i].name} (${day(v[i])}):`);
-      for (const x of c.slice(0, 6)) lines.push(x.kind === 'added' ? `+ ${x.to}` : x.nums?.length ? `${x.nums.map(([a, b]) => `${a} → ${b}`).join(', ')}: ${x.to}` : `${x.from} → ${x.to}`);
-      cites.push({ path: v[i].path, name: v[i].name, where: day(v[i]), ...(v[i].page ? { page: v[i].page } : {}), text: '', score: 1, covered: 1 } as Passage);
+      for (const x of c.slice(0, 6)) { cite(v[i], x.to!); lines.push(x.kind === 'added' ? `+ ${x.to}` : x.nums?.length ? `${x.nums.map(([a, b]) => `${a} → ${b}`).join(', ')}: ${x.to}` : `${x.from} → ${x.to}`); }
     }
   }
   /* the other documents about it (a salary letter, a tax slip): the lines with money or a rate, oldest first */
   const others = pool.filter(d => !chained.has(d.path)).map(d => ({ d, line: d.text.split('\n').map(l => l.trim()).find(l => /[$€£¥₹%]\s?\d|\d\s?%/.test(l) && l.length < 240) })).filter(x => x.line).sort((a, b) => whenOf(a.d) - whenOf(b.d)).slice(0, 8);
   if (!lines.length && others.length < 2) return null;
-  for (const { d, line } of others) { lines.push(`${d.name} (${day(d)}): ${line}`); cites.push({ path: d.path, name: d.name, where: day(d), ...(d.page ? { page: d.page } : {}), text: '', score: 1, covered: 1 } as Passage); }
+  for (const { d, line } of others) { lines.push(`${d.name} (${day(d)}): ${line}`); cite(d, line!); }
   return { found: true, text: lines.join('\n'), cites } as Answer & { cites: Passage[] };
 }
