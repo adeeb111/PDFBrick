@@ -34,7 +34,7 @@ const invoke = async <T>(cmd: string, args?: Record<string, unknown> | Uint8Arra
 const text = (e: unknown) => {
   const s = e instanceof Error ? e.message : String((e as { message?: unknown } | null)?.message ?? e);
   if (/PDFDocument\.load.*encrypted|"code"\s*:\s*4\b/.test(s)) return 'it is locked with a password PDFBrick could not use.';
-  return /"code"\s*:\s*3\b/.test(s) ? 'the PDF is damaged or cut short.' : s;
+  return /"code"\s*:\s*3\b|^Failed to parse PDF/.test(s) ? 'the PDF is damaged or cut short.' : s;
 };
 /** Tools whose input is a PDF that cannot be opened yet: it is handed to them as a file, not as a document. */
 const TAKES_LOCKED = new Set(['unlock']);

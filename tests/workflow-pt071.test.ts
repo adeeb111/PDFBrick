@@ -92,6 +92,14 @@ describe('pdfbrick flow', () => {
   });
 });
 
+describe('pdfbrick read', () => {
+  it('says of a file cut short that it is damaged, in words', async () => {
+    io.inputs = [new TextEncoder().encode('%PDF-1.4\n1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n2 0 obj\n<< /Type /Pages /Kids [3 0 R 4 0')]; io.withs = [];
+    await runCli({ mode: 'read', tool: 'read', flags: ['--json'], inputs: ['a.pdf'], withs: [] });
+    expect(JSON.parse(io.done!.out).error).toBe('the PDF is damaged or cut short.');
+  });
+});
+
 describe('pdfbrick run: a setting the tool does not have', () => {
   it('is the command line being wrong: exit 2, nothing written', async () => {
     io.inputs = [await pdf()]; io.withs = []; io.wrote = []; io.done = null;
