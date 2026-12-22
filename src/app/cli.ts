@@ -19,6 +19,8 @@ export interface CliJob {
   withs: string[];
   /** -o names one file (not a folder): a run that makes more than one result writes none */
   outFile?: boolean;
+  /** that file's name */
+  outName?: string | null;
   /** bricks: the full paths typed (folders or files) and the -o folder (src/bricks/cli.ts) */
   paths?: string[];
   out?: string | null;
@@ -74,6 +76,18 @@ export function toWrite(outputs: File[], doc: File | null, changed: boolean, fai
   if (changed && doc) files.push(doc);
   if (!files.length && !failed && outFile && doc) return { files: [doc], unchanged: true };
   return { files, unchanged: false };
+}
+
+/** Endings that say what a file holds. A name with another one (.tmp, .bak) or with none says nothing, and is taken as typed. */
+const KINDS = /^(pdf|docx?|xlsx?|xlsm|pptx?|od[tsp]|rtf|epub|zip|png|jpg|webp|gif|bmp|tif|jp2|svg|txt|md|csv|tsv|json|xml|html|fdf|xfdf|xmp)$/;
+/** Why a result may not go into the file -o names: its ending says another kind of file (a PDF in "x.xlsx" opens in
+ *  nothing). A text may be called .txt, and what is XML .xml. */
+export function wrongEnding(made: File, outName: string | null | undefined): string | null {
+  const end = (n: string) => (/\.([a-z0-9]+)$/i.exec(n)?.[1] ?? '').toLowerCase().replace(/^jpeg$/, 'jpg').replace(/^tiff$/, 'tif').replace(/^htm$/, 'html');
+  const asked = end(outName ?? ''), is = new TextDecoder('latin1').decode(made.bytes.subarray(0, 5)) === '%PDF-' ? 'pdf' : end(made.name);
+  if (!is || is === asked || !KINDS.test(asked)) return null;
+  if (asked === 'txt' && (/^(md|csv|tsv|json|xml|html|fdf|xfdf|xmp)$/.test(is) || !KINDS.test(is)) || asked === 'md' && is === 'txt' || asked === 'xml' && /^(xfdf|xmp)$/.test(is)) return null;
+  return `the result is a .${is} file, so it was not written as ${outName}: give -o a name that ends in .${is}, or a folder`;
 }
 
 export async function runCli(job: CliJob) {
@@ -158,6 +172,7 @@ export async function runCli(job: CliJob) {
         for (const [k, why] of failed) { const s = `not done: ${k < 0 ? 'the merged file' : job.inputs[k]}: ${why}`; if (json) warned.push(s); else warn(s); }
         if (!made.length) throw new Error('the workflow made nothing');
         if (job.outFile && made.length > 1) throw new Error(`the workflow made ${made.length} files; give -o a folder (end it with \\), so nothing is written over`);
+        const wrong = wrongEnding(made[0], job.outName); if (wrong) throw new Error(wrong);
         const { signatureLost } = await import('../inspect/doc-tests');
         for (const f of made) {
           const at = await write(f, 0); wrote.push(at); if (!json) say(`wrote ${at}`);
@@ -246,6 +261,7 @@ export async function runCli(job: CliJob) {
             // -o naming one file takes one result: with more, none is written, so the file -o names is not replaced
             // by the first and then left half done
             if (job.outFile && made.length > 1) throw new Error(`${def.label} made ${made.length} files (${made.map(f => f.name).join(', ')}); give -o a folder (end it with \\)`);
+            const wrong = made.length ? wrongEnding(made[0], job.outName) : null; if (wrong) throw new Error(wrong);
             const { signatureLost } = await import('../inspect/doc-tests'), from = [...(given ? [given] : []), ...extra.map(f => f.bytes)];
             for (const f of made) { const gone = await signatureLost(from, f.bytes); if (gone && ![...said, ...warned].some(s => s.includes(gone))) { if (json) warned.push(gone); else warn(gone); break; } }
             try { for (const f of made) wrote.push(await write(f, t?.index ?? 0)); tell(); }

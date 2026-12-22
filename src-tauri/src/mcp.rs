@@ -31,8 +31,11 @@ impl Slot {
     }
 }
 impl Drop for Slot { fn drop(&mut self) { BUSY.fetch_sub(1, std::sync::atomic::Ordering::SeqCst); } }
-/// Protocol versions this server speaks; any other asked for is answered with the newest.
-const VERSIONS: [&str; 3] = ["2025-06-18", "2025-03-26", "2024-11-05"];
+/// Protocol versions this server speaks. Not 2025-03-26: that one alone asks for batches, which are not taken here.
+const VERSIONS: [&str; 2] = [PROTOCOL, "2024-11-05"];
+/// The version answered to the one an AI app asks for: that one, else the newest before it (which that app most likely
+/// speaks too), else the newest.
+fn version_for(asked: &str) -> &'static str { VERSIONS.into_iter().find(|v| *v <= asked).unwrap_or(PROTOCOL) }
 /// Settings that are the command line's own, never a tool's: a call may not set them through `settings`.
 const RESERVED: [&str; 13] = ["in", "new-only", "out", "o", "with", "timeout", "yes", "json", "help", "dry-run", "within", "for-ai", "settings-stdin"];
 
@@ -72,7 +75,7 @@ fn clean(s: &str) -> String { s.chars().filter(|c| !crate::cli::is_bidi(*c)).map
 /// them, and at most `most` letters.
 fn said(s: &str, most: usize) -> String {
     let mut t = s.lines().map(|l| l.split('\t').map(clean).collect::<Vec<_>>().join("\t")).collect::<Vec<_>>().join("\n");
-    for (a, b) in [("(add --yes to go ahead)", "(ask the person; if they agree, call again with confirm: true)"), ("(--help lists them)", "(tool_settings lists them)"), ("(pdfbrick tools lists them)", "(list_tools lists them)"), ("add --with FILE", "name them in with"), ("it is locked with a password PDFBrick could not use.", "it is locked with a password. If the person gives it: run_tool unlock with setting pw makes an unlocked copy.")] { if t.contains(a) { t = t.replace(a, b); } }
+    for (a, b) in [("(add --yes to go ahead)", "(ask the person; if they agree, call again with confirm: true)"), ("(--help lists them)", "(tool_settings lists them)"), ("(pdfbrick tools lists them)", "(list_tools lists them)"), ("add --with FILE", "name them in with"), ("give -o a folder (end it with \\)", "give output a folder that is there"), ("-o must be a folder (end it with \\)", "output must be a folder that is there"), ("give -o ", "give output "), ("it is locked with a password PDFBrick could not use.", "it is locked with a password. If the person gives it: run_tool unlock with setting pw makes an unlocked copy.")] { if t.contains(a) { t = t.replace(a, b); } }
     if let Some((cut, _)) = t.char_indices().nth(most) { t.truncate(cut); t.push_str(" [… the rest was left out]"); }
     t
 }
@@ -88,7 +91,7 @@ fn run_result() -> Value {
         "results": { "type": "array", "description": "One for each input file", "items": { "type": "object" } } },
       "required": ["ok", "files", "warnings", "results"] })
 }
-const OUTPUT: &str = "A new file's full path, or a folder (optional; without it, beside the input). Never one that is there already.";
+const OUTPUT: &str = "A new file's full path, ending as the result does (.pdf for a PDF), or a folder that is there (optional; without it, beside the input). Never a file that is there already.";
 
 fn tools() -> Value {
     let mut l = json!([
@@ -214,6 +217,52 @@ fn clear(dir: &std::path::Path) {
     let _ = std::fs::remove_dir(dir);
 }
 
+/// A call an AI app may cancel (notifications/cancelled), by its request id as JSON (1 and "1" are two ids).
+struct Going { id: String, cancelled: std::sync::atomic::AtomicBool }
+/// The calls going on on threads of their own.
+static CALLS: Mutex<Vec<Arc<Going>>> = Mutex::new(Vec::new());
+fn calls() -> std::sync::MutexGuard<'static, Vec<Arc<Going>>> { CALLS.lock().unwrap_or_else(|e| e.into_inner()) }
+thread_local! {
+    /// the call this thread answers
+    static THIS: std::cell::RefCell<Option<Arc<Going>>> = const { std::cell::RefCell::new(None) };
+}
+impl Going {
+    fn is_cancelled(&self) -> bool { self.cancelled.load(std::sync::atomic::Ordering::SeqCst) }
+    fn new(id: &Value) -> Arc<Going> { let g = Arc::new(Going { id: id.to_string(), cancelled: false.into() }); calls().push(g.clone()); g }
+    /// The call is over: whether its answer is still wanted. One cancelled from here on is one that has ended.
+    fn over(self: &Arc<Going>) -> bool { let mut l = calls(); l.retain(|g| !Arc::ptr_eq(g, self)); !self.is_cancelled() }
+}
+/// Whether the call this thread answers was cancelled.
+fn cancelled() -> bool { THIS.with(|c| c.borrow().as_ref().is_some_and(|g| g.is_cancelled())) }
+/// notifications/cancelled: the call of that id is stopped (its thread sees it within a tenth of a second). An id that is
+/// not going on, or has ended, is ignored.
+fn cancel(msg: &Value) {
+    let Some(id) = msg.pointer("/params/requestId").map(Value::to_string) else { return };
+    for g in calls().iter().filter(|g| g.id == id) { g.cancelled.store(true, std::sync::atomic::Ordering::SeqCst); }
+}
+/// A place for a call; while a cancelled one is still being stopped, its place is waited for (at most 2 seconds).
+fn place() -> Option<Slot> {
+    for _ in 0..40 {
+        let ending = calls().iter().any(|g| g.is_cancelled());
+        let slot = Slot::take();
+        if slot.is_some() || !ending { return slot; }
+        std::thread::sleep(Duration::from_millis(50));
+    }
+    None
+}
+
+/// What a run that was stopped while it wrote a result left beside it: the temporary file with its process number (cli.rs
+/// put_new). `args`: the run's command line (run TOOL FILE …, flow FLOW FILE …).
+fn clear_half_written(args: &[String], pid: u32) {
+    let named = args.iter().position(|a| a == "-o").and_then(|i| args.get(i + 1)).or(args.get(2).filter(|_| matches!(args[0].as_str(), "run" | "flow")));
+    let Some(p) = named.map(std::path::Path::new) else { return };
+    let Some(dir) = (if p.is_dir() { Some(p) } else { p.parent() }) else { return };
+    let mark = format!(".pdfbrick-{pid}-");
+    for e in std::fs::read_dir(dir).into_iter().flatten().flatten() {
+        if e.file_name().to_str().is_some_and(|n| n.starts_with('.') && n.ends_with(".part") && n.contains(&mark)) && e.file_type().is_ok_and(|t| t.is_file()) { let _ = std::fs::remove_file(e.path()); }
+    }
+}
+
 /// The most a run's own answer is read to (its data, before it is cut for the AI app).
 const MAX_SAID: u64 = 4 << 20;
 /// Runs this PDFBrick's own command line, stopped after `limit`, and gives back what it printed and whether it went
@@ -226,6 +275,7 @@ fn pdfbrick_with(args: &[String], settings: &[String], limit: Duration) -> (Stri
     let mut args = args.to_vec();
     if matches!(args.first().map(String::as_str), Some("run" | "check" | "read" | "flow")) { args.extend(folders().iter().map(|f| format!("--within={}", f.to_string_lossy()))); args.push("--for-ai".into()); }
     if !settings.is_empty() { args.push("--settings-stdin".into()); }
+    if cancelled() { return ("Stopped: the call was cancelled.".into(), false); }
     let exe = match std::env::current_exe() { Ok(e) => e, Err(e) => return (format!("PDFBrick could not be found: {e}"), false) };
     let Some(dir) = Temp::new() else { return ("no room to run PDFBrick".into(), false) };
     let (out_path, err_path) = (dir.0.join("out.txt"), dir.0.join("err.txt"));
@@ -243,9 +293,14 @@ fn pdfbrick_with(args: &[String], settings: &[String], limit: Duration) -> (Stri
         let done = {
             let mut g = running();
             let Some(c) = g.as_mut().and_then(|m| m.get_mut(&pid)) else { break None };
-            match c.try_wait() { Ok(Some(s)) => Some(Some(s)), Ok(None) if off || start.elapsed() > limit => { let _ = c.kill(); let _ = c.wait(); Some(None) } Ok(None) => None, Err(_) => Some(None) }
+            match c.try_wait() { Ok(Some(s)) => Some(Some(s)), Ok(None) if off || cancelled() || start.elapsed() > limit => { let _ = c.kill(); let _ = c.wait(); Some(None) } Ok(None) => None, Err(_) => Some(None) }
         };
-        if let Some(s) = done { running().as_mut().map(|m| m.remove(&pid)); break s; }
+        if let Some(s) = done {
+            /* (held until its files are looked at: Windows gives its number to no other process before that) */
+            let _child = running().as_mut().and_then(|m| m.remove(&pid));
+            if s.is_none() { clear_half_written(&args, pid); }
+            break s;
+        }
         std::thread::sleep(Duration::from_millis(100));
     };
     let read = |p: &PathBuf| { let mut b = Vec::new(); if let Ok(f) = std::fs::File::open(p) { let _ = std::io::Read::read_to_end(&mut std::io::Read::take(f, MAX_SAID), &mut b); } String::from_utf8_lossy(&b).into_owned() };
@@ -314,6 +369,15 @@ pub(crate) fn spelled_in(p: &str, folder: &str) -> bool {
     let (p, f) = (norm(p), norm(folder));
     !p.split('\\').any(|x| x == "..") && p.starts_with(&format!("{}\\", f.trim_end_matches('\\')))
 }
+/// A result that is not there yet, in its resolved folder. One written as a folder ("Out\\") stays written as one: without
+/// its ending it would be taken for a file called Out.
+fn new_in(p: &str) -> Option<PathBuf> {
+    let path = std::path::Path::new(p);
+    let mut to = std::fs::canonicalize(path.parent()?).ok()?.join(path.file_name()?);
+    if folder_written(p) { to.push(""); }
+    Some(to)
+}
+fn folder_written(p: &str) -> bool { p.ends_with(['\\', '/']) }
 /// The path a call may use: as given when calls are not kept to folders, else resolved (links, "..") and inside one of
 /// them. The resolved path is the one handed on, so a link changed afterwards does not matter. `new`: a result, whose
 /// folder must be there but not the file. One answer for a file that is missing and one that is elsewhere.
@@ -324,7 +388,7 @@ fn within(p: &str, new: bool, allowed: &[PathBuf]) -> Result<String, String> {
        have an AI app hand the person's sign-in to a stranger's PC with a path that is then refused */
     if network(p) && !allowed.iter().any(|f| spelled_in(p, &usual(f))) { return Err(format!("{} is on a network or a device, which PDFBrick may not use here", clean(p))); }
     let path = std::path::Path::new(p);
-    let real = std::fs::canonicalize(path).ok().or_else(|| if new { Some(std::fs::canonicalize(path.parent()?).ok()?.join(path.file_name()?)) } else { None });
+    let real = std::fs::canonicalize(path).ok().or_else(|| if new { new_in(p) } else { None });
     real.filter(|r| allowed.iter().any(|f| r.starts_with(f))).map(|r| usual(&r)).ok_or_else(|| format!("{} is not in a folder PDFBrick may use here ({}), or is not there", clean(p), allowed.iter().map(|f| usual(f)).collect::<Vec<_>>().join(", ")))
 }
 
@@ -440,7 +504,7 @@ fn files_in(folder: &std::path::Path) -> (Vec<String>, usize, bool) {
     while let Some((dir, depth)) = todo.pop() {
         for e in std::fs::read_dir(&dir).into_iter().flatten().flatten() {
             looked += 1;
-            if looked > 200_000 { todo.clear(); over = true; break; }
+            if looked > 200_000 || cancelled() { todo.clear(); over = true; break; }
             let name = e.file_name().to_string_lossy().into_owned();
             let Ok(m) = e.metadata() else { continue };
             if name.starts_with(['.', '~', '$']) || m.file_type().is_symlink() || hidden(&m) { continue; }
@@ -702,6 +766,7 @@ fn ending(a: &Map<String, Value>) -> Result<Vec<String>, String> {
     let (out, mut args) = (a.get("output").and_then(Value::as_str).unwrap_or(""), vec![]);
     if !out.is_empty() {
         if !path_ok(out) { return Err("output must be a full path".into()); }
+        if folder_written(out) && !std::path::Path::new(out).is_dir() { return Err(format!("output: the folder {} is not there. Name one that is, or a new file", clean(out))); }
         /* a call never writes over a file that is there: a new name, or a folder (where a taken name gets " (2)") */
         if std::fs::symlink_metadata(out).is_ok() && !std::path::Path::new(out).is_dir() { return Err("output is a file that is already there: give a new name, or a folder".into()); }
         /* (said here at once; what keeps it true is --new-only: the run takes the name only if it is still free then) */
@@ -740,8 +805,7 @@ pub fn answer(msg: &Value, free: bool) -> Option<Value> {
     let result = match method {
         "initialize" => {
             let asked = msg.pointer("/params/protocolVersion").and_then(|v| v.as_str()).unwrap_or(PROTOCOL);
-            let v = if VERSIONS.contains(&asked) { asked } else { PROTOCOL };
-            json!({ "protocolVersion": v, "capabilities": { "tools": {} },
+            json!({ "protocolVersion": version_for(asked), "capabilities": { "tools": {} },
                     "serverInfo": { "name": "pdfbrick", "title": "PDFBrick", "version": env!("CARGO_PKG_VERSION") },
                     "instructions": "PDFBrick works on PDF files on this PC, offline. Use full paths. Results are written as new files; read_text gives a PDF's text, search_files finds which file and page holds some words, redact and fill_form do those jobs, list_tools has the rest, run_workflow runs a workflow the person made once they say yes in PDFBrick's window. Ask the person before run_tool with confirm: true." })
         }
@@ -847,11 +911,15 @@ pub fn serve(args: &[String]) -> ! {
         match serde_json::from_str::<Value>(&line) {
             Err(e) => say(&out, error(Value::Null, -32700, &format!("not JSON: {e}"))),
             Ok(Value::Array(_)) => say(&out, error(Value::Null, -32600, "batches are not taken")),
-            Ok(msg) if msg.get("method").and_then(|m| m.as_str()) == Some("tools/call") => match Slot::take() {
+            Ok(msg) if msg.get("method").and_then(|m| m.as_str()) == Some("notifications/cancelled") => cancel(&msg),
+            Ok(msg) if msg.get("method").and_then(|m| m.as_str()) == Some("tools/call") => match place() {
                 Some(slot) => {
                     let out = out.clone();
-                    /* (the place is given back before the answer goes, so the app's next call finds it free) */
-                    std::thread::spawn(move || { let r = answer(&msg, true); drop(slot); if let Some(r) = r { say(&out, r); } });
+                    /* (known here, before the next message is read: that may be the one that cancels it) */
+                    let this = Going::new(msg.get("id").unwrap_or(&Value::Null));
+                    /* (the place is given back before the answer goes, so the app's next call finds it free; a call that
+                       was cancelled gets no answer) */
+                    std::thread::spawn(move || { THIS.with(|c| *c.borrow_mut() = Some(this.clone())); let r = answer(&msg, true); drop(slot); let wanted = this.over(); if let Some(r) = r.filter(|_| wanted) { say(&out, r); } });
                 }
                 None => { if let Some(r) = answer(&msg, false) { say(&out, r); } }
             },
@@ -914,6 +982,44 @@ mod tests {
         assert_eq!(answer(&json!(5), true).unwrap()["error"]["code"], -32600);
         assert_eq!(answer(&json!({ "jsonrpc": "2.0", "id": null, "method": "ping" }), true).unwrap()["error"]["code"], -32600);
         assert_eq!(answer(&json!({ "jsonrpc": "2.0", "id": 7, "method": "initialize", "params": { "protocolVersion": "1999-01-01" } }), true).unwrap()["result"]["protocolVersion"], PROTOCOL);
+    }
+    #[test]
+    fn a_version_with_batches_is_not_agreed_to() {
+        for (asked, v) in [("2025-06-18", "2025-06-18"), ("2025-03-26", "2024-11-05"), ("2024-11-05", "2024-11-05"), ("2099-01-01", "2025-06-18"), ("1999-01-01", "2025-06-18")] { assert_eq!(version_for(asked), v, "{asked}"); }
+    }
+    #[test]
+    fn a_cancel_stops_the_call_of_its_id_alone() {
+        let (n, s) = (Going::new(&json!(987654)), Going::new(&json!("987654")));
+        let stop = |id: Value| cancel(&json!({ "jsonrpc": "2.0", "method": "notifications/cancelled", "params": { "requestId": id } }));
+        stop(json!(987655)); cancel(&json!({ "method": "notifications/cancelled" })); assert!(!n.is_cancelled() && !s.is_cancelled());
+        stop(json!(987654)); assert!(n.is_cancelled() && !s.is_cancelled());
+        assert!(!n.over() && s.over());
+        /* (one that has ended is known no more) */
+        stop(json!("987654")); assert!(!s.is_cancelled());
+        /* a cancelled call starts no run */
+        THIS.with(|c| *c.borrow_mut() = Some(n));
+        assert_eq!(pdfbrick_with(&["run".into()], &[], Duration::from_secs(5)), ("Stopped: the call was cancelled.".into(), false));
+    }
+    #[test]
+    fn what_a_stopped_run_was_writing_goes() {
+        let dir = std::env::temp_dir().join(format!("pdfbrick-part-{}", crate::runs::new_name())); std::fs::create_dir_all(&dir).unwrap();
+        let names = [".a.pdfbrick-77-0.part", ".a.pdfbrick-778-0.part", "a.pdfbrick-77-0.part", "a.pdf"];
+        for (args, i) in [(vec!["run", "x", "a.pdf"], 0), (vec!["run", "x", "/no/b.pdf", "-o", "new.pdf"], 0), (vec!["run", "x", "/no/b.pdf", "-o", ""], 0), (vec!["check", "a.pdf", "a.pdf"], 9)] {
+            for n in names { std::fs::write(dir.join(n), "x").unwrap(); }
+            let args: Vec<String> = args.iter().enumerate().map(|(k, a)| if k > 1 && !a.starts_with(['-', '/']) { dir.join(a).to_string_lossy().into_owned() } else { a.to_string() }).collect();
+            clear_half_written(&args, 77);
+            for (k, n) in names.iter().enumerate() { assert_eq!(dir.join(n).exists(), k != i, "{args:?} {n}"); }
+        }
+        let _ = std::fs::remove_dir_all(dir);
+    }
+    #[test]
+    fn an_output_written_as_a_folder_is_one() {
+        let dir = std::env::temp_dir().join(format!("pdfbrick-out-{}", crate::runs::new_name())); std::fs::create_dir_all(dir.join("there")).unwrap();
+        let allowed = [std::fs::canonicalize(&dir).unwrap()];
+        let to = |n: &str| { let p = within(&format!("{}{}{n}", dir.to_string_lossy(), std::path::MAIN_SEPARATOR), true, &allowed).unwrap(); let mut a = Map::new(); a.insert("output".into(), p.into()); ending(&a) };
+        assert!(to("new/").unwrap_err().contains("new") && to("new/").unwrap_err().contains("is not there"));
+        assert!(to("there/").is_ok() && to("there").is_ok() && to("new.pdf").unwrap()[1].ends_with("new.pdf"));
+        let _ = std::fs::remove_dir_all(dir);
     }
     #[test]
     fn a_list_with_other_than_texts_is_refused() {
@@ -990,6 +1096,8 @@ mod tests {
         assert!(said("Answered no (add --yes to go ahead).", 500).contains("confirm: true"));
         assert!(said("it is locked with a password PDFBrick could not use.", 500).contains("run_tool unlock"));
         assert_eq!(said("a\tb\nc", 500), "a\tb\nc");
+        /* (an AI app has no -o) */
+        for s in ["Split made 3 files (a, b, c); give -o a folder (end it with \\)", "with several files, -o must be a folder (end it with \\)", "give -o a name that ends in .pdf, or a folder"] { let t = said(s, 500); assert!(!t.contains("-o") && t.contains("output") && !t.contains("end it"), "{t}"); }
         assert!(said(&"\u{e9}".repeat(600), 500).chars().count() < 540);
         /* (a file made with something left out of it is not an error to be tried again) */
         let (_, ok) = ran(vec![json!({ "file": "a.pdf", "ok": false, "wrote": ["/d/a (2).pdf"], "messages": [], "warnings": ["Not filled: Ro."] })], String::new(), false);
