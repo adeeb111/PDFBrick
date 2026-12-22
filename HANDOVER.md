@@ -50,13 +50,10 @@ That script could not click in the window: the debugging port did not open in 2 
 
 ## 1.3, approved by him on 21 December: branch `dev-1.3`, not in 1.2.1
 
-An agent finishes 1 of 5 real jobs cleanly today. In order, the first four matter most:
-1. Answers as data over MCP (`structuredContent`: ok, files, warnings; a failed check is not an error), one result type for every check
-   (`core/checked.ts`, from `inspect/receipt.ts`). A page comparison that could not be done is only a toast now: a run must say it. S-M
-2. `read_text`: pages, find, page numbers, "continue at page N"; `search_files` in a folder. M
-3. `redact` and `fill_forms` as tools (both are windows only), `tool_settings` with a file (form fields). `paper-to-data` waits 15 minutes
-   for a window nobody sees. M
-4. `list_tools` and `tool_settings` from `geo/agent-tools.json` built into the program: at once, not 1.5 s each. S-M
+Done on `door/1.3`, not seen on Windows: the AI door's 8 tools (answers as data, `search_files`, `fill_form`, `redact`, reading by page,
+lookups at once, arguments held against their schema). Tests: `tests/agent-door-13.test.ts`, `mcp.rs`. The website's agents pages there describe 1.3.
+Known: `redact` leaves a typeface's own name (a font called by the word), and refuses rather than marks words split over lines.
+Left, in order:
 5. One settings definition for a tool and its brick (19 pairs, two disagree: rotate). M
 6. Opening a PDF parses it 4 times (1.3 s of 2.0 s on 500 pages); 8 readers of amounts that disagree on "1.234 €". M, risky
 7. A yes from the person in PDFBrick's own window for a workflow an agent runs; Your files for agents only if he agrees to a text copy. L

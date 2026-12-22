@@ -545,7 +545,9 @@ export async function redact(r: Renderer, bytes: Uint8Array, marks: Marks, stron
   }
   /* every stream decoded and the raw bytes: words still shown on a page that was not marked there are said (the
      choice of what to mark is the user's); words found anywhere else are hidden in the file, and fail the check */
-  const inData = looked.length ? await inFileData(out, looked).catch(() => looked) : [];
+  /* (the words typed too, as typed: what stood under the marks may be read with a letter more, or as other letters) */
+  const inside = [...new Set([...looked, ...wanted.filter((w): w is string => typeof w === 'string' && skeleton(w).length >= 3)])];
+  const inData = inside.length ? await inFileData(out, inside).catch(() => inside) : [];
   if (inData.length) {
     const onPages = await r.withDoc(out, async (e, d) => {
       const at = new Map<string, number[]>();

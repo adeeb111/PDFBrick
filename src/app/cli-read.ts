@@ -30,7 +30,8 @@ export async function readPages(f: File, want: Want): Promise<Read> {
   for (let at = 0; at < asked.length; at += step) {
     const only = asked.slice(at, at + step), d = await extract(renderer, f.bytes, { pictures: false, pageImages: false, only });
     for (const [k, i] of only.entries()) {
-      const md = toMarkdown({ pages: [d.pages[k]], bodySize: d.bodySize }).trim();
+      /* (a line of the file that looks like the page line below is not one: it cannot pass one page off as another) */
+      const md = toMarkdown({ pages: [d.pages[k]], bodySize: d.bodySize }).trim().replace(/^([ \t]*)\[(?=Page \d+ of \d+\])/gm, '$1\\[');
       let part = `${out.text ? '\n\n' : ''}[Page ${i + 1} of ${total}]\n\n${md || '(no text on this page)'}`;
       if (out.text.length + part.length > want.most) {
         if (out.text) { out.next = i + 1; return out; }
@@ -42,18 +43,23 @@ export async function readPages(f: File, want: Want): Promise<Read> {
   return out;
 }
 
+/** Characters that are not words: control characters, and those that turn the direction text is shown in. */
+const CONTROL = /[\u0000-\u001f\u007f-\u009f\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069]+/g;
 export interface Hit { page?: number; where: string; text: string }
 /** The places in one file that hold the words, one a page (or sheet, slide), each with the words around it. */
-export async function findWords(f: File, words: string, most = 200): Promise<{ hits: Hit[]; more: number; noText: boolean }> {
+export async function findWords(f: File, words: string, most = 200): Promise<{ hits: Hit[]; more: number; noText: boolean; /** a long file: how far it was looked at */ partly?: string }> {
   const { wordsOfBytes, findIn } = await import('../search/folders');
-  const units = (await wordsOfBytes(f.name, f.bytes)).filter(u => u.where !== 'File name' && u.where !== 'Note'), hits: Hit[] = [];
+  const all = await wordsOfBytes(f.name, f.bytes), units = all.filter(u => u.where !== 'File name' && u.where !== 'Note'), hits: Hit[] = [];
   let more = 0;
   for (const u of units) {
     const h = findIn([{ name: '', units: [u] }], words, false, false)[0]?.hits[0];
     if (!h) continue;
     if (hits.length >= most) { more++; continue; }
     const from = Math.max(0, h.at - 90), to = Math.min(h.u.text.length, h.at + h.len + 90);
-    hits.push({ ...(u.page ? { page: u.page } : {}), where: u.where, text: `${from ? '…' : ''}${h.u.text.slice(from, to).replace(/\s+/g, ' ').trim()}${to < h.u.text.length ? '…' : ''}` });
+    const quote = `${from ? '…' : ''}${h.u.text.slice(from, to).replace(CONTROL, ' ').replace(/\s+/g, ' ').trim()}${to < h.u.text.length ? '…' : ''}`;
+    hits.push({ ...(u.page ? { page: u.page } : {}), where: u.where, text: quote });
   }
-  return { hits, more, noText: !units.some(u => u.text.trim()) };
+  /* (the reader stops at 1,000 pages or 2 million letters, and says so in a note of its own: a search says it too) */
+  const cut = all.some(u => u.where === 'Note'), last = units[units.length - 1];
+  return { hits, more, noText: !units.some(u => u.text.trim()), ...(cut ? { partly: last ? `looked at as far as ${last.where}` : 'not looked at to its end' } : {}) };
 }

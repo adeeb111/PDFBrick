@@ -2,7 +2,7 @@
 // cannot be marked. Used by the Redact window (Mark all) and by a redaction with no window (tools/protect/redact-run.ts).
 import type { Renderer } from '../engine/pdfium';
 import type { Box } from './redact';
-import type { Wanted } from './find-elsewhere';
+import { RTL, looseCount, type Wanted } from './find-elsewhere';
 
 export const PATTERNS: [string, string, string][] = [
   ['', 'Words I type', ''],
@@ -29,27 +29,71 @@ export interface Places {
   /** other places that hold them: the ones Redact cleans too, and the ones it does not change */
   cleaned: string[]; elsewhere: string[];
 }
+const SAME: [RegExp, string][] = [[/['\u2018\u2019\u201b\u02bc]/, "['\u2018\u2019\u201b\u02bc]"], [/["\u201c\u201d\u201f]/, '["\u201c\u201d\u201f]'], [/[-\u2010-\u2015\u2212]/, '[-\u2010-\u2015\u2212]']];
+/** The other ways the pages write a word: with curly quotes or a long dash, and, for Arabic and Hebrew, letter by letter
+ *  from the left, as some programs store it. */
+function spellings(w: string, texts: string[]): string[] {
+  const any = (s: string) => new RegExp([...s].map(c => SAME.find(([x]) => x.test(c))?.[1] ?? c.replace(/[.*+?^${}()|[\]\\/]/g, '\\$&')).join(''), 'giu');
+  const out = new Set<string>(), back = RTL.test(w) ? [...w].reverse().join('') : w;
+  for (const s of new Set([w, back])) if (s !== w || SAME.some(([x]) => x.test(s))) for (const x of texts) for (const m of x.matchAll(any(s))) out.add(m[0]);
+  out.delete(w);
+  return [...out];
+}
+
+/** Whether a page's text holds a match of the pattern with a line break inside it, which neither the pattern nor the page
+ *  search finds: an address or a number that goes on on the next line. A column of numbers is not one. */
+export function splitOver(text: string, pat: string): boolean {
+  const src = PATTERNS.find(p => p[0] === pat)?.[2]; if (!src || !['email', 'phone', 'card', 'ipv6', 'mac'].includes(pat)) return false;
+  /* (a word broken with a hyphen is given with this mark where the line ended, often with no line break) */
+  const lines = text.replace(/[\u00ad\ufffe](\r?\n)?/g, '\n').split(/\r?\n/).map(l => l.trim()), whole = new RegExp(src), gap = pat === 'phone' || pat === 'card' ? ' ' : '';
+  for (let i = 0; i + 1 < lines.length; i++) {
+    const a = lines[i].slice(-80), b = lines[i + 1].slice(0, 80), join = /-$/.test(a) ? '' : gap;
+    for (const m of `${a}${join}${b}`.matchAll(new RegExp(src, 'g'))) {
+      const at = a.length - m.index, left = m[0].slice(0, at).trim(), right = m[0].slice(at).trim();
+      if (at <= 0 || !right || whole.test(left) || whole.test(right)) continue;
+      if (gap && ![left, right].some(x => /\d[\s.-]+\(?\d/.test(x.replace(/\)/g, '')))) continue;
+      return true;
+    }
+  }
+  return false;
+}
+
+/** Pages (from 1) whose last words go on at the top of the next page and only there make one of the words, or a match. */
+export function overPages(texts: string[], words: string[], pat: string): number[] {
+  return texts.flatMap((x, i) => {
+    if (i + 1 >= texts.length) return [];
+    /* (no further than the longest of the words, so a page is not read twice) */
+    const n = Math.max(80, ...words.map(w => w.length * 2)), a = x.trimEnd().slice(-n), b = texts[i + 1].trimStart().slice(0, n);
+    return words.some(w => looseCount(`${a}\n${b}`, w) > looseCount(a, w) + looseCount(b, w)) || splitOver(`${a.split(/\r?\n/).pop()}\n${b.split(/\r?\n/)[0]}`, pat) ? [i + 1] : [];
+  });
+}
+
 /** `key`: the file as the renderer has it open. `pat`: a pattern's id, or ''. */
 export async function placesOf(renderer: Renderer, key: string, rev: { bytes: Uint8Array; pageCount: number }, o: { pat: string; words: string[] }): Promise<Places> {
   const re = o.pat ? new RegExp(PATTERNS.find(p => p[0] === o.pat)![2], 'g') : null;
   const strings = new Set<string>(), boxes: Places['boxes'] = [], absent: string[] = [];
-  if (re) for (let i = 0; i < rev.pageCount; i++) for (const m of (await renderer.pageText(key, i)).matchAll(re)) strings.add(m[0].trim());
+  const texts: string[] = [];
+  for (let i = 0; i < rev.pageCount; i++) texts.push(await renderer.pageText(key, i));
+  if (re) for (const x of texts) for (const m of x.matchAll(re)) strings.add(m[0].trim());
   /* words typed count too, beside the pattern chosen */
   for (const w of o.words) strings.add(w);
   const hitsOn = new Map<string, Map<number, number>>();
   for (const s of strings) {
-    const on = new Map<number, number>(); hitsOn.set(s, on);
-    for (const hit of await renderer.search(key, s, { matchCase: false, wholeWord: false })) {
+    const on = new Map<number, number>(), at = new Set<string>(); hitsOn.set(s, on);
+    for (const as of [s, ...(o.words.includes(s) ? spellings(s, texts) : [])]) for (const hit of await renderer.search(key, as, { matchCase: false, wholeWord: false })) {
+      const here = `${hit.pageIndex}:${hit.charIndex}`; if (at.has(here)) continue; at.add(here);
       on.set(hit.pageIndex, (on.get(hit.pageIndex) ?? 0) + 1);
       for (const rc of hit.rects) boxes.push({ page: hit.pageIndex, box: { x: rc.origin.x - 1, y: rc.origin.y - 1, w: rc.size.width + 2, h: rc.size.height + 2 } });
     }
   }
-  const { looseCount, foundElsewhere, cleanedByRedact } = await import('./find-elsewhere');
+  const { foundElsewhere, cleanedByRedact } = await import('./find-elsewhere');
   const missed = new Set<number>();
   for (const w of o.words) {
     if (!hitsOn.get(w)!.size) absent.push(w);
-    for (let i = 0; i < rev.pageCount; i++) if (looseCount(await renderer.pageText(key, i), w) > (hitsOn.get(w)!.get(i) ?? 0)) missed.add(i + 1);
+    texts.forEach((x, i) => { if (looseCount(x, w) > (hitsOn.get(w)!.get(i) ?? 0)) missed.add(i + 1); });
   }
+  if (re) texts.forEach((x, i) => { if (splitOver(x, o.pat)) missed.add(i + 1); });
+  for (const n of overPages(texts, o.words, o.pat)) missed.add(n);
   const wanted: Wanted[] = [...(re ? [re] : []), ...o.words];
   /* (the pattern chosen too: Redact takes its matches out of those places as well) */
   const found = await foundElsewhere(rev.bytes, wanted).catch(() => []), ours = cleanedByRedact();

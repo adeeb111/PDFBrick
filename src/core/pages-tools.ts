@@ -64,7 +64,7 @@ export async function fillForm(bytes: Uint8Array, values: Record<string, string>
     if (v === undefined || (f.isReadOnly() && !locked.includes(name))) continue;
     try {
       if (f instanceof PDFTextField) { if ((f.getText() ?? '') !== v) { f.setText(v || undefined); changed++; } }
-      else if (f instanceof PDFCheckBox) { const own = (() => { try { return [f.acroField.getOnValue()?.decodeText()].filter((x): x is string => !!x); } catch { return []; } })(); const on = /^(yes|true|on|1|x|checked)$/i.test(v.trim()) || own.some(o => o.toLowerCase() === v.trim().toLowerCase()); if (on !== f.isChecked()) { if (on) f.check(); else f.uncheck(); changed++; } }
+      else if (f instanceof PDFCheckBox) { const own = (() => { try { return [f.acroField.getOnValue()?.decodeText()].filter((x): x is string => !!x); } catch { return []; } })(); const on = /^(yes|true|on|1|x|checked)$/i.test(v.trim()) || own.some(o => o.toLowerCase() === v.trim().toLowerCase()); /* (an answer that is neither is not a no: the box is left, and said) */ if (!on && !/^(no|false|off|0|n|unchecked|-|)$/i.test(v.trim())) { skipped.push(name); continue; } if (on !== f.isChecked()) { if (on) f.check(); else f.uncheck(); changed++; } }
       else if (f instanceof PDFDropdown || f instanceof PDFOptionList) {
         // a list where several can be chosen takes them one per line
         const items = v ? choiceItems(f, v) : [];

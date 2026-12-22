@@ -63,9 +63,14 @@ This keeps the AI app to your Documents folder. For another one, add `"--folder"
 |---|---|
 | `list_tools` | Finds a tool by words, such as "compress" or "table" |
 | `tool_settings` | Shows a tool's settings, their values and defaults |
-| `read_text` | A PDF's text as Markdown: headings, lists and tables |
+| `read_text` | A PDF's text as Markdown, page by page |
+| `search_files` | Which file and page hold some words, in a folder of PDF, Office and text files |
 | `check_pdf` | Tests a PDF: page count, text it must hold, fonts, scripts, metadata, signatures, size |
+| `fill_form` | Puts answers into a form's fields, as a new file |
+| `redact` | Takes words, or details such as e-mail addresses, out for good and checks the new file |
 | `run_tool` | Runs one of {{SCRIPTABLE}} tools and writes the result as a new file |
+
+Every answer but `read_text`'s also comes as data (`structuredContent`): the new files, warnings, matches, passed or not.
 
 The full list, with every setting as data: [tools.json](/agents/tools.json).
 
@@ -74,7 +79,9 @@ The full list, with every setting as data: [tools.json](/agents/tools.json).
 | Job | Calls |
 |---|---|
 | A scanned table into Excel | `run_tool` **ocr**, then `run_tool` **tables-to-excel** on the result |
-| Which page says it? | `check_pdf` with `contains`: it answers "on page 2" |
+| Which contract says it? | `search_files` with the words and the folder: file, page and the words around |
+| Fill in a form | `tool_settings` **form-data** with the file lists its fields, then `fill_form` |
+| Take names out before sharing | `redact` with the words. If some of it cannot be taken out, it writes no file and says why |
 | Make a PDF smaller | `run_tool` **compress** with `level` |
 | A clean copy to send | `run_tool` **secure-export**: it lists what it removed and what is still there |
 | A gate before sending | `check_pdf`: pages, words, fonts, no scripts. Each one passes or fails |
@@ -116,10 +123,12 @@ Turn it off in the same place, and a running job stops too.
 ## Know the limits {#limits}
 
 - Windows only. PDFBrick Web has no MCP and no command line.
-- {{WINDOWS}} tools are windows to work in, for a person, and cannot be called: Redact, Sign and Fill many forms are among them.
-- `read_text` gives the whole file, up to 200,000 characters, without page numbers. Use `check_pdf` to find a page.
+- {{WINDOWS}} tools are windows to work in, for a person, and cannot be called: Sign, Compare and Fill many forms are among them.
+- `read_text` gives about 60,000 characters at a time, then says which page to go on from.
+- `search_files` looks at the newest 5,000 files of a folder, up to 400 in one call, and says where to go on.
+- `redact` does not see words inside pictures. It asks before it goes on when a page could not be read. Look at the pages before you send the file.
 - Scans have no text until `ocr` has run.
-- Two jobs run at once. A third is told to try again.
+- Two jobs run at once. A third is told to try again. Looking up tools and settings never waits.
 - Old .doc, .xls and .ppt files are not opened for an AI app.
 
 ## For your agent's own notes {#guide}

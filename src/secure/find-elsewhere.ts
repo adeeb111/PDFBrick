@@ -16,13 +16,20 @@ export function skeleton(s: string): string {
     .replace(/[-‐­￾]\s*[\r\n]+/g, '')
     .replace(/[­￾´˜ˆ¨`]/g, '')
     .replace(/\p{M}/gu, '')
+    /* letters with no width (they split a word unseen), and the curly and straight forms of a quote or a dash */
+    .replace(/[\u200b-\u200f\u202a-\u202e\u2060-\u2064\u2066-\u2069\ufeff]/g, '')
+    .replace(/[\u2018\u2019\u201a\u201b\u2032\u02bc]/g, "'").replace(/[\u201c-\u201f\u2033]/g, '"').replace(/[\u2010-\u2015\u2212]/g, '-')
     .replace(/\s+/g, '');
 }
 
 const count = (hay: string, needle: string) => { let n = 0; for (let i = hay.indexOf(needle); needle && i >= 0; i = hay.indexOf(needle, i + needle.length)) n++; return n; };
 
 /** How many times the words appear in a page's text once line breaks, hyphens and ligatures are set aside. */
-export const looseCount = (pageText: string, words: string) => count(skeleton(pageText), skeleton(words));
+export const looseCount = (pageText: string, words: string) => Math.max(count(skeleton(pageText), skeleton(words)),
+  /* (Arabic and Hebrew are often read in the order they are drawn, from the left: the page is looked at that way round too) */
+  RTL.test(words) ? count(skeleton([...pageText].reverse().join('')), skeleton(words)) : 0);
+/** A letter of a script written from the right. */
+export const RTL = /[\u0590-\u08ff\ufb1d-\ufefc]/;
 
 /** What Redact looks for outside the page text: words typed (found whatever their case, spacing, hyphens or joined
  *  letters) or a pattern (e-mail addresses and the like). */
@@ -492,11 +499,30 @@ export function hiddenCopies(doc: PDFDocument, words: string[]): { drawn: Set<st
   return out;
 }
 
+/** The names a PDF is written with, and the ones Office apps give to their styles: a word that is one of these is not text left behind. */
+const USUAL_NAMES = new Set(('Type Subtype Page Pages Catalog Font Name Names Title Author Subject Keywords Creator Producer Contents Parent Kids Count Rect Border Color Length Filter Image Form Group Pattern Shading Function Encoding Differences Metadata Outlines First Last Next Prev Dest Action Link Text Widget Annot Annots Root Info Size Index Order Matrix Resources Rotate Unknown Trapped True False None Normal Body Table Heading Head Header Footer List Label Span Figure Caption Formula Note Reference Quote Code Document Part Section Sect Article Index Private Artifact Attached Bottom Left Right Top Center Layout Placement Block Inline Start After Before Width Height Scope Column Row Summary Standard Bold Italic Regular Roman Times Courier Helvetica Arial Symbol Print View Design Usage Export Identity Adobe Registry Ordering Supplement Default Redacted Process Colorants Separation Black Cyan Magenta Yellow Perceptual Intent Mask Decode Predictor Colors Columns Rows Interpolate Marked Suspects Language Data Object Stream').toLowerCase().split(' '));
+/** Where a font's own name stands: "Georgia" there is the typeface, not the person. */
+const FONT_NAMES = new Set(['BaseFont', 'FontName']);
+/** The words a name of the file's own is made of (/ZorblatValue: Zorblat, Value). Not what a part is listed under (/F1). */
+const nameWords = (n: string) => n.replace(/^[A-Z]{6}\+/, '').replace(/(\p{Ll})(\p{Lu})/gu, '$1 $2').split(/[^\p{L}\p{M}\p{N}']+/u).filter(Boolean);
+
+/** The comments in a content stream (% to the end of the line), outside its strings. */
+function commentsIn(src: string): string[] {
+  const out: string[] = [];
+  if (!src.includes('%')) return out;
+  for (let i = 0; i < src.length; i++) {
+    if (src[i] === '(') { let depth = 1; for (i++; i < src.length && depth; i++) { if (src[i] === '\\') i++; else if (src[i] === '(') depth++; else if (src[i] === ')') depth--; } i--; }
+    else if (src[i] === '%') { const from = i; while (i < src.length && src[i] !== '\n' && src[i] !== '\r') i++; out.push(src.slice(from, i)); }
+  }
+  return out;
+}
+
 /** Past this size the file's raw bytes are not read as one text (its streams and strings still are). */
 const RAW_MAX = 64 << 20;
 
 /** The words (of those given) still written in the file's data: drawn by any stream (the strings it draws, as written),
- *  held in any string of any object, or, for words of six letters or more with a letter in them, in the file's raw
+ *  held in any string of any object, or, for words of four letters or more, in a name (/Ann#20Lee), in a comment in the
+ *  page content or in any other stream there is (data an app kept for itself), or, for words of six letters or more with a letter in them, in the file's raw
  *  bytes (as text, or as the UTF-16 a PDF string may hold; shorter ones, or numbers, would be found by chance in packed
  *  data and in the file's own numbers). Pictures, font programs, attached files and XMP are not read here (the last two
  *  are looked at by inAttached and foundElsewhere). */
@@ -504,8 +530,12 @@ export async function inFileData(bytes: Uint8Array, words: string[]): Promise<st
   const wanted = words.filter(w => skeleton(w));
   if (!wanted.length) return [];
   const doc = await PDFDocument.load(bytes, { updateMetadata: false, ignoreEncryption: true, throwOnInvalidObject: false });
-  const found = new Set<string>(), xmp: string[] = [];
-  const look = (text: string) => { const k = skeleton(text); for (const w of wanted) if (k.includes(skeleton(w))) found.add(w); };
+  const found = new Set<string>(), xmp: string[] = [], real = wanted.filter(w => skeleton(w).length >= 4);
+  const look = (text: string, words = wanted) => { const k = skeleton(text); for (const w of words) if (k.includes(skeleton(w))) found.add(w); };
+  const names = new Set<string>(), content = new Set<unknown>();
+  for (const p of doc.getPages()) { const c = p.node.lookup(PDFName.of('Contents')); content.add(c); if (c instanceof PDFArray) for (let i = 0; i < c.size(); i++) content.add(c.lookup(i)); }
+  /* (a form's XFA is looked in by foundElsewhere, as its answers are) */
+  const af = doc.catalog.lookup(PDFName.of('AcroForm')), xfa = af instanceof PDFDict ? af.lookup(PDFName.of('XFA')) : undefined, known = new Set<unknown>(xfa instanceof PDFArray ? xfa.asArray().map(x => doc.context.lookup(x)) : [xfa]);
   for (const [, o] of doc.context.enumerateIndirectObjects()) {
     if (found.size === wanted.length) break;
     /* (strings anywhere: in the object, in a stream's dictionary, in lists and dictionaries inside them) */
@@ -513,7 +543,8 @@ export async function inFileData(bytes: Uint8Array, words: string[]): Promise<st
     for (let n = 0; todo.length && n < 1e6; n++) {
       const x = todo.pop();
       if (isText(x)) look(x.decodeText());
-      else if (x instanceof PDFDict) for (const [, v] of x.entries()) todo.push(v);
+      else if (x instanceof PDFName) names.add(x.decodeText());
+      else if (x instanceof PDFDict) for (const [k, v] of x.entries()) { names.add(k.decodeText()); if (!FONT_NAMES.has(k.decodeText())) todo.push(v); }
       else if (x instanceof PDFArray) todo.push(...x.asArray());
     }
     if (!(o instanceof PDFRawStream)) continue;
@@ -522,7 +553,15 @@ export async function inFileData(bytes: Uint8Array, words: string[]): Promise<st
     if (sub === '/Image' || type === '/EmbeddedFile' || type === '/Metadata' || ['Length1', 'Length2', 'Length3'].some(k => d.has(PDFName.of(k))) || ['/Type1C', '/CIDFontType0C', '/OpenType'].includes(sub ?? '')) continue;
     let src: string; try { src = latin(decodeWhole(o)); } catch { continue; }
     look(drawnText(src));
+    if (!real.length) continue;
+    if (content.has(o) || sub === '/Form' || d.has(PDFName.of('PatternType')) || sub === '/Type3') { for (const c of commentsIn(src)) look(c, real); continue; }
+    /* (a font's own tables and a colour profile hold names of their makers, never the document's words) */
+    if (known.has(o) || src.includes('begincmap') || src.slice(36, 40) === 'acsp' || type === '/XRef' || type === '/ObjStm') continue;
+    const b = enc(src);
+    for (const as of ['utf-8', 'utf-16be', 'utf-16le']) look(new TextDecoder(as).decode(b), real);
+    look(src, real);
   }
+  for (const n of names) { const ws = nameWords(n).filter(x => !USUAL_NAMES.has(x.toLowerCase())), whole = skeleton(ws.join('')); for (const w of real) { const k = skeleton(w); if (whole === k || ws.some(x => skeleton(x) === k)) found.add(w); } }
   const long = wanted.filter(w => skeleton(w).length >= 6 && /\p{L}/u.test(w) && !found.has(w));
   if (long.length && bytes.length <= RAW_MAX) {
     /* (the XMP is looked at, as words, by foundElsewhere: its own element names are not looked for here) */

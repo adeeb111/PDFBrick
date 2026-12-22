@@ -10719,5 +10719,31 @@
   "What Your files learned is cleared.": "Se borró lo que aprendió Tus archivos.",
   "Updated 21 December 2026.": "Actualizado el 21 de diciembre de 2026.",
   "The line has many points: one value is read above each name under it.": "La línea tiene muchos puntos: se lee un valor sobre cada nombre que hay debajo.",
-  "{name} is in an older Office format (.doc, .xls or .ppt), which AI apps may not have opened. Open it in PDFBrick yourself, or save it as .docx, .xlsx or .pptx first.": "{name} está en un formato antiguo de Office (.doc, .xls o .ppt), que las aplicaciones de IA no pueden hacer abrir. Ábrelo tú en PDFBrick o guárdalo antes como .docx, .xlsx o .pptx."
+  "{name} is in an older Office format (.doc, .xls or .ppt), which AI apps may not have opened. Open it in PDFBrick yourself, or save it as .docx, .xlsx or .pptx first.": "{name} está en un formato antiguo de Office (.doc, .xls o .ppt), que las aplicaciones de IA no pueden hacer abrir. Ábrelo tú en PDFBrick o guárdalo antes como .docx, .xlsx o .pptx.",
+  "Also taken out of: {places}.": "También se quitó de: {places}.",
+  "An attached file has the words or could not be read. Remove attached files too, or look into them first.": "Un archivo adjunto contiene las palabras o no se pudo leer. Quita también los archivos adjuntos, o revísalos primero.",
+  "Answers to put in, as JSON: {example}": "Respuestas que poner, en JSON: {example}",
+  "No field is called: {names}. Field names here: {fields}.": "Ningún campo se llama: {names}. Nombres de los campos aquí: {fields}.",
+  "No file was written.": "No se escribió ningún archivo.",
+  "Not found on the pages: {words}.": "No se encontró en las páginas: {words}.",
+  "Not on the pages. Taken out of the rest of the file, and the new file was checked.": "No está en las páginas. Se quitó del resto del archivo, y se comprobó el archivo nuevo.",
+  "Remove attached files too": "Quitar también los archivos adjuntos",
+  "Some of it can still be read on page {pages} of the new file.": "Una parte todavía se puede leer en la página {pages} del archivo nuevo.",
+  "Words inside pictures are not found: look at the pages before you send the file.": "Las palabras dentro de imágenes no se encuentran: mira las páginas antes de enviar el archivo.",
+  "Words to remove": "Palabras que quitar",
+  "Page {pages} shows something that could not be read as text (a scan, say), so the words may be there unseen. Redact what was found?|Pages {pages} show something that could not be read as text (scans, say), so the words may be there unseen. Redact what was found?": {
+    "one": "La página {pages} muestra algo que no se pudo leer como texto (un escaneo, por ejemplo), así que las palabras pueden estar ahí sin verse. ¿Censurar lo encontrado?",
+    "many": "Las páginas {pages} muestran algo que no se pudo leer como texto (escaneos, por ejemplo), así que las palabras pueden estar ahí sin verse. ¿Censurar lo encontrado?",
+    "other": "Las páginas {pages} muestran algo que no se pudo leer como texto (escaneos, por ejemplo), así que las palabras pueden estar ahí sin verse. ¿Censurar lo encontrado?"
+  },
+  "Removed {n} place and checked the new file.|Removed {n} places and checked the new file.": {
+    "one": "Se quitó {n} aparición y se comprobó el archivo nuevo.",
+    "many": "Se quitaron {n} apariciones y se comprobó el archivo nuevo.",
+    "other": "Se quitaron {n} apariciones y se comprobó el archivo nuevo."
+  },
+  "{n} match could not be marked on the page: mark it by hand in the Redact window.|{n} matches could not be marked on the pages: mark them by hand in the Redact window.": {
+    "one": "{n} coincidencia no se pudo marcar en la página: márcala a mano en la ventana Censurar.",
+    "many": "{n} coincidencias no se pudieron marcar en las páginas: márcalas a mano en la ventana Censurar.",
+    "other": "{n} coincidencias no se pudieron marcar en las páginas: márcalas a mano en la ventana Censurar."
+  }
 }
