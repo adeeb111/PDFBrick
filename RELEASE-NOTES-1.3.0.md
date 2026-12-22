@@ -11,6 +11,8 @@ new, Windows may still ask once: choose More info, then Run anyway.
 - Tables to Excel: amounts stay in their own column, with their minus sign
 - Memory is given back when files are closed, and while a small one stays open
 - An older save can no longer replace a newer one
+- The last words typed are always saved, also with Ctrl+S right after typing
+- Draw: words can be typed with a mouse again. Undo brings drawings back
 - Long Word files open and save 2 to 4 times as fast. A PDF is read once when it opens, not four times
 - Security: hostile PDFs, projects and web pages, and what an AI app connected to PDFBrick can do. The list is in
   CHANGELOG.md

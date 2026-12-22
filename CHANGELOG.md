@@ -42,6 +42,11 @@ Holds everything made for 1.2.1, which was not released.
 ### Fixed after independent testers went through 1.3
 - What is being typed counts: Ctrl+S, Save as, Close, Print, another tab or another tool take the last words along, in Write, PDF text, speaker
   notes and Sheets, the formula bar too. Sheets: after Save as an Excel file, Ctrl+S saves into that file
+- Draw: words can be typed with a mouse again (text, notes, table cells, a box's label), and Escape drops them
+- Slides: Read, Print and Save as PDF show the deck as it is after Ctrl+S, not the one before
+- Edit PDF: double-clicking a line no longer makes two copies of it. A double click on a dialog's button stops there
+- Sheets: a formula's open brackets are closed, as in Excel; one that can't be read is kept as text and said, so the file stays whole
+- A form field clicked in Read opens Fill in a form there. A signature is scrolled into view. The Print window is centred
 - Undo and Redo bring the drawings of that step back, also after pages were moved. A Word or PowerPoint file restored after a crash saves back
   into its file, and says first what would go
 - Two windows: Notes keeps both versions, and a window doesn't offer the other's crash copies. A tool started on one file never lands on another
