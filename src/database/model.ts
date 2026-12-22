@@ -3,6 +3,7 @@
    another table (an invoice to its customer). Everything here is plain data and pure functions (the screen is in
    workspaces/database.ts, the SQLite file in database/sqlite.ts), so it can be checked without a window. */
 
+import { dotGroups } from '../inspect/amount';
 export type FieldType = 'text' | 'long' | 'number' | 'money' | 'date' | 'check' | 'select' | 'tags' | 'link' | 'email' | 'url';
 export const FIELD_TYPES: FieldType[] = ['text', 'long', 'number', 'money', 'date', 'check', 'select', 'tags', 'link', 'email', 'url'];
 export type Value = string | number | boolean | string[] | null;
@@ -82,7 +83,8 @@ export function amount(s: string): { v: number; unit: string } | null {
   /* an accounting negative with its minus after it (1,234.56-), and apostrophes that group thousands (1'234.56) */
   if (/^\d.*\d\s*-$/.test(t)) t = `-${t.slice(0, -1).trim()}`;
   t = t.replace(/(\d)['\u2019](?=\d{3})/g, '$1');
-  if (/^-?\d{1,3}(\s\d{3})+([.,]\d+)?$/.test(t)) t = t.replace(/\s/g, '').replace(',', '.');
+  if (dotGroups(t, unit)) t = t.replace('.', '');
+  else if (/^-?\d{1,3}(\s\d{3})+([.,]\d+)?$/.test(t)) t = t.replace(/\s/g, '').replace(',', '.');
   else if (/^-?\d{1,3}(,\d{3})+(\.\d+)?$/.test(t) || /^-?\d{1,2}(,\d{2})+,\d{3}(\.\d+)?$/.test(t) || /^-?(\d+(\.\d+)?|\.\d+)$/.test(t)) t = t.replace(/,/g, '');
   else if (/^-?\d{1,3}(\.\d{3})+(,\d+)?$/.test(t) || /^-?\d+,\d+$/.test(t)) t = t.replace(/\./g, '').replace(',', '.');
   else if (!/^-?\d+(\.\d+)?e[+-]?\d{1,3}$/i.test(t)) return null;

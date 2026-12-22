@@ -3,6 +3,7 @@
    scale) and the category names under them. Every value is an estimate from the drawing, and said to be one. Only
    charts drawn as shapes: a scanned chart, a pie, a log scale, stacked bars and drawings inside reused parts (form
    XObjects) are not read, and the reason is said. Rules only, on this PC. */
+import { dotGroups } from './amount';
 import type { PDFDocument, PDFPage } from 'pdf-lib';
 import { tokens, type M } from '../core/content';
 import { readAmount } from '../library/money';
@@ -124,7 +125,7 @@ export function axisNumber(s: string): number | undefined {
   const neg = /^\s*\(.*\)\s*$/.test(s) || /^\s*[-−]/.test(s) || /\d\s*-\s*$/.test(s);
   const m = /^\s*[-−]?\s*[$€£¥₹]?\s*([\d.,\u00A0\u202F']+)\s*([kKmMbB%]?)\s*-?\s*$/.exec(s.replace(/^\s*\((.*)\)\s*$/, '$1'));
   if (!m) return undefined;
-  const v = readAmount(m[1].trim()); if (v === undefined) return undefined;
+  const v = readAmount(dotGroups(m[1].trim(), /€/.test(s) ? '€' : '') ? m[1].trim().replace('.', '') : m[1].trim()); if (v === undefined) return undefined;
   const mult = { k: 1e3, K: 1e3, m: 1e6, M: 1e6, b: 1e9, B: 1e9 }[m[2]] ?? 1;
   return (neg ? -1 : 1) * v * mult;
 }

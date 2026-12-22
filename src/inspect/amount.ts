@@ -91,6 +91,11 @@ export function readNumber(raw: string): Read | null {
   const unit = LETTERS.test(said) ? letters(said) : said;
   return { value: (neg ? -n : n) * scale, decimals: frac.length, scale, comma, unit };
 }
+/* currencies whose amounts are written with a dot between thousands and no price in thousandths of them */
+const DOTTED = new Set(['€', 'EUR', 'DKK', 'BRL', 'R$', 'TRY', '₺', 'IDR', 'VND', '₫', 'ARS', 'CLP', 'COP', 'ISK', 'RON', 'RSD', 'HUF']);
+/** "1.234 €" is one thousand and more: a dot and three digits beside one of those currencies. "$1.234", "1.234 KWD"
+ *  (which has thousandths), "€0.234" and a bare "1.234" are not. */
+export const dotGroups = (digits: string, unit: string) => DOTTED.has(unit) && /^-?[1-9]\d{0,2}\.\d{3}$/.test(digits);
 /** Thousands groups: every group after the first three digits, the first one to three; or grouped the South Asian
  *  way (1,23,45,678: the last group three digits, those before it two). */
 const grouped = (s: string, sep: string) => {
