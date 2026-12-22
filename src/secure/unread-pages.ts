@@ -1,6 +1,7 @@
 // Pages that may show words no search finds, since nothing on them says so as text: scans, letters whose font does not say
 // what they are, stamps. Redact names them (the window) or asks first (a redaction with no window).
 import { PDFArray, PDFDict, PDFDocument, PDFHexString, PDFName, PDFStream, PDFString, type PDFPage } from 'pdf-lib';
+import { shownSize, userUnit } from '../core/page-size';
 
 const N = (k: string) => PDFName.of(k), dict = (o: unknown) => (o instanceof PDFDict ? o : o instanceof PDFStream ? o.dict : undefined);
 /** A font whose letters cannot be told: only glyph numbers, or names like /g12, with no list of what they stand for. */
@@ -37,11 +38,14 @@ export async function maybeUnread(texts: string[], bytes: Uint8Array): Promise<n
   return texts.flatMap((x, i) => {
     if (!x.trim()) return [i + 1];
     try {
-      const page = doc.getPage(i), { width, height } = page.getSize();
+      const page = doc.getPage(i);
       if (anyFont(page.node.Resources(), unread) || drawnOnly(page)) return [i + 1];
       if (x.trim().length >= 200) return [];
-      const s = scanPage(doc, page);
-      return s.cut > 0 || s.images.reduce((n, m) => n + Math.abs(m.w * m.h), 0) > width * height * 0.4 ? [i + 1] : [];
+      /* (the page as it shows, its crop box, in the page's own units, as the pictures' boxes are; of a picture, the part
+         that shows) */
+      const s = scanPage(doc, page), u = userUnit(page), { w, h } = shownSize(page), W = w / u, H = h / u;
+      const seen = (at: number, size: number, most: number) => Math.max(0, Math.min(at + size, most) - Math.max(at, 0));
+      return s.cut > 0 || s.images.reduce((n, m) => n + seen(m.x, m.w, W) * seen(m.y, m.h, H), 0) > W * H * 0.4 ? [i + 1] : [];
     } catch { return [i + 1]; }
   });
 }
