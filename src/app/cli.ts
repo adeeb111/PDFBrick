@@ -146,7 +146,11 @@ export async function runCli(job: CliJob) {
         for (const [k, why] of failed) { const s = `not done: ${k < 0 ? 'the merged file' : job.inputs[k]}: ${why}`; if (json) warned.push(s); else warn(s); }
         if (!made.length) throw new Error('the workflow made nothing');
         if (job.outFile && made.length > 1) throw new Error(`the workflow made ${made.length} files; give -o a folder (end it with \\), so nothing is written over`);
-        for (const f of made) { const at = await write(f, 0); wrote.push(at); if (!json) say(`wrote ${at}`); }
+        const { signatureLost } = await import('../inspect/doc-tests');
+        for (const f of made) {
+          const at = await write(f, 0); wrote.push(at); if (!json) say(`wrote ${at}`);
+          const gone = await signatureLost(f.from.map(k => inputs[k].bytes), f.bytes); if (gone) { const s = `${f.name}: ${gone}`; if (json) warned.push(s); else warn(s); }
+        }
         ok = !failed.size;
         if (!ok) fail();
       } catch (e) { fail(); if (json) warned.push(text(e)); else warn(text(e)); }
@@ -224,6 +228,8 @@ export async function runCli(job: CliJob) {
             // -o naming one file takes one result: with more, none is written, so the file -o names is not replaced
             // by the first and then left half done
             if (job.outFile && made.length > 1) throw new Error(`${def.label} made ${made.length} files (${made.map(f => f.name).join(', ')}); give -o a folder (end it with \\)`);
+            const { signatureLost } = await import('../inspect/doc-tests'), from = [...(given ? [given] : []), ...extra.map(f => f.bytes)];
+            for (const f of made) { const gone = await signatureLost(from, f.bytes); if (gone && ![...said, ...warned].some(s => s.includes(gone))) { if (json) warned.push(gone); else warn(gone); break; } }
             try { for (const f of made) wrote.push(await write(f, t?.index ?? 0)); tell(); }
             /* (the files that were written are named even when a later one could not be) */
             finally { if (!json) for (const at of wrote) say(`wrote ${at}`); }

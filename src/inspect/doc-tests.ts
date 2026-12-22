@@ -11,6 +11,7 @@ import { pairsIn, keyOf } from './collect';
 import { readNumber, sameUnit } from './amount';
 import { isoDate } from '../database/model';
 import { looksSigned } from './looks-signed';
+import { t } from '../i18n/i18n';
 
 /** One test: its kind, and the value it needs (a page count, a text, a heading, a condition). */
 export interface Test { k: string; v?: string }
@@ -173,4 +174,14 @@ export async function isSigned(bytes: Uint8Array): Promise<boolean> {
     const pdf = await PDFDocument.load(bytes, { updateMetadata: false, ignoreEncryption: true });
     return pdf.getForm().getFields().some(f => f.acroField.dict.get(PDFName.of('FT')) === PDFName.of('Sig') && !!f.acroField.dict.get(PDFName.of('V')));
   } catch { return looksSigned(bytes); }
+}
+
+/** With no window to look at (a script, an AI app): what to say when a result no longer carries the signatures of the files
+ *  it was made from; '' when none was signed, or it is still as it was signed (only added to at its end). */
+export async function signatureLost(from: Uint8Array[], made: Uint8Array): Promise<string> {
+  const pdf = (b: Uint8Array) => b[0] === 0x25 && b[1] === 0x50 && b[2] === 0x44 && b[3] === 0x46;
+  const kept = (b: Uint8Array) => b.length <= made.length && b.every((x, i) => x === made[i]);
+  if (!pdf(made)) return '';
+  for (const b of from) if (pdf(b) && looksSigned(b) && !kept(b) && await isSigned(b)) return t('The file is signed: the copy is saved anew, so its signatures no longer match it.');
+  return '';
 }

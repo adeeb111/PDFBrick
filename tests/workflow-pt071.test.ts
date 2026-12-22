@@ -92,6 +92,31 @@ describe('pdfbrick flow', () => {
   });
 });
 
+describe('a signed PDF changed with nobody looking', () => {
+  const GONE = 'its signatures no longer match it';
+  const signed = async (form = false) => {
+    const [{ readIdentity }, { signPdf }, { readFileSync }] = await Promise.all([import('../src/secure/certs'), import('../src/secure/sign-pdf'), import('fs')]), d = await PDFDocument.create(), p = d.addPage([300, 400]);
+    d.addPage(); if (form) d.getForm().createTextField('Name').addToPage(p, { x: 20, y: 20, width: 100, height: 20 });
+    return signPdf(await d.save(), readIdentity(new Uint8Array(readFileSync('tests/fixtures/sign/signer-aes.p12')), 'test-only'), { visible: 'none' });
+  };
+  const run = async (tool: string, flags: string[]) => { io.withs = []; io.wrote = []; await runCli({ mode: 'run', tool, flags: [...flags, '--json'], inputs: ['a.pdf'], withs: [] }); return JSON.parse(io.done!.out) as { ok: boolean; wrote: string[]; warnings: string[] }; };
+  it('a tool and a filled-in form say that the signature no longer holds', async () => {
+    io.inputs = [await signed()]; const r = await run('rotate', ['--deg=90']);
+    expect(r).toMatchObject({ ok: true, wrote: [expect.any(String)] }); expect(r.warnings.filter(w => w.includes(GONE))).toHaveLength(1);
+    io.inputs = [await signed(true)]; expect((await run('form-data', ['--what=load', '--answers={"Name":"Ann"}'])).warnings.join(' ')).toContain(GONE);
+  });
+  it('nothing is said of a file with no signature, or one that was not changed', async () => {
+    io.inputs = [await pdf()]; expect((await run('rotate', ['--deg=90'])).warnings).toEqual([]);
+    const { signatureLost } = await import('../src/inspect/doc-tests'), b = await signed();
+    expect([await signatureLost([b], b), await signatureLost([b], new Uint8Array([...b, 10])), await signatureLost([b], new TextEncoder().encode('its text'))]).toEqual(['', '', '']);
+  });
+  it('a workflow names the file', async () => {
+    io.inputs = [await pdf(), await signed()]; io.withs = [new TextEncoder().encode(JSON.stringify({ pdfbrick: 'workflow', v: 1, name: 'R', steps: [{ step: 'reverse', params: {} }] }))];
+    await runCli({ mode: 'flow', tool: '', flags: ['--json'], inputs: ['a.pdf', 'b.pdf'], withs: ['x.flow.json'] });
+    expect(JSON.parse(io.done!.out.trim().split('\n').pop()!).warnings).toEqual([expect.stringMatching(new RegExp(`^b\\.pdf: .*${GONE}`))]);
+  });
+});
+
 describe('pdfbrick read', () => {
   it('says of a file cut short that it is damaged, in words', async () => {
     io.inputs = [new TextEncoder().encode('%PDF-1.4\n1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n2 0 obj\n<< /Type /Pages /Kids [3 0 R 4 0')]; io.withs = [];
