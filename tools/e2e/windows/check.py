@@ -152,9 +152,10 @@ class App:
     """The installed app with a file, driven as a person would: clicks and keys."""
     def __init__(s, *files):
         from playwright.sync_api import sync_playwright
-        env = dict(os.environ, WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS='--remote-debugging-port=9333')
-        ps(f"New-Item -Force 'HKCU:\\Software\\Policies\\Microsoft\\Edge\\WebView2\\AdditionalBrowserArguments' | New-ItemProperty -Force -Name 'pdfbrick.exe' -Value '--remote-debugging-port=9333' | Out-Null")
-        s.p = subprocess.Popen([str(EXE), *map(str, files)], env=env); s.pw = sync_playwright().start()
+        # GitHub's user is an elevated administrator: for such a process WebView2 honours the override only from HKLM
+        # (learn.microsoft.com/microsoft-edge/webview2/concepts/security), not from the environment or HKCU
+        ps(f"New-Item -Force 'HKLM:\\Software\\Policies\\Microsoft\\Edge\\WebView2\\AdditionalBrowserArguments' | New-ItemProperty -Force -Name 'pdfbrick.exe' -Value '--remote-debugging-port=9333' | Out-Null")
+        s.p = subprocess.Popen([str(EXE), *map(str, files)]); s.pw = sync_playwright().start()
         if not until(lambda: __import__('urllib.request').request.urlopen('http://127.0.0.1:9333/json/version', timeout=2).read(), 60, 1):
             print('exit code', s.p.poll()); [print('   ', q.info) for q in psutil.process_iter(['name', 'cmdline']) if (q.info['name'] or '').lower() in ('pdfbrick.exe', 'msedgewebview2.exe')]
             from PIL import ImageGrab; SHOTS.mkdir(exist_ok=True); ImageGrab.grab().save(SHOTS / 'desktop.png'); s.close(); raise Exception('no debugging port')
