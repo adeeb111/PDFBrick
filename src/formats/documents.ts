@@ -147,9 +147,13 @@ export async function odtToHtml(bytes: Uint8Array, left: LeftOut = {}): Promise<
   if (!body) throw new Error('this OpenDocument file has no text');
   return [...body.children].map(block).join('') || '<p><br></p>';
 }
-/** OpenDocument spreadsheet: each sheet's cells as rows (repeated rows and columns spread out, up to a limit). */
-export async function odsToRows(bytes: Uint8Array, left: LeftOut = {}): Promise<{ name: string; rows: string[][] }[]> {
+/** OpenDocument spreadsheet: each sheet's cells as rows (repeated rows and columns spread out, up to a limit), and what of
+ *  it was hidden: the sheet, or rows and columns by their number from 0. */
+export async function odsToRows(bytes: Uint8Array, left: LeftOut = {}): Promise<{ name: string; rows: string[][]; hidden?: boolean; hiddenRows?: number[]; hiddenCols?: number[] }[]> {
   const { doc } = await parts(bytes);
+  const offStyles = new Set([...doc.getElementsByTagNameNS(ODF_STYLE, 'style')].filter(x => x.getElementsByTagNameNS(ODF_STYLE, 'table-properties')[0]?.getAttributeNS(ODF_TABLE, 'display') === 'false').map(x => x.getAttributeNS(ODF_STYLE, 'name')));
+  const unseen = (e: Element) => /^(collapse|filter)$/.test(e.getAttributeNS(ODF_TABLE, 'visibility') ?? '');
+  const colsOf = (e: Element): Element[] => [...e.children].flatMap(x => (x.localName === 'table-column' ? [x] : /^table-(header-columns|columns|column-group)$/.test(x.localName) ? colsOf(x) : []));
   const into = (e: Element | Document | undefined, name: string) => [...e?.children ?? []].filter(x => x.localName === name), sheets = into(into(into(doc, 'document-content')[0], 'body')[0], 'spreadsheet')[0];
   /* a cell or row can say it repeats a million times: what one file may grow to is limited */
   let room = 5_000_000;
@@ -158,21 +162,25 @@ export async function odsToRows(bytes: Uint8Array, left: LeftOut = {}): Promise<
   /* a repeat count that is not a number counts once */
   const times = (e: Element, attr: string) => Math.max(0, Math.floor(Number(e.getAttributeNS(ODF_TABLE, attr) ?? 1))) || 1;
   return tables.slice(0, 200).map(tb => {
-    const rows: string[][] = [];
+    const rows: string[][] = [], hiddenRows: number[] = [], hiddenCols: number[] = [];
+    let at = 0;
+    for (const c of colsOf(tb)) { const n = times(c, 'number-columns-repeated'); if (unseen(c)) for (let k = at; k < Math.min(at + n, 1000); k++) hiddenCols.push(k); at += n; }
     for (const r of rowsOf(tb)) {
       const row: string[] = [];
       for (const c of [...r.children].filter(x => x.localName === 'table-cell' || x.localName === 'covered-table-cell')) {
         const rep = Math.min(times(c, 'number-columns-repeated'), 1000);
-        const v = c.getAttributeNS('urn:oasis:names:tc:opendocument:xmlns:office:1.0', 'value') ?? [...c.children].map(p => p.textContent ?? '').join('\n');
+        const v = c.getAttributeNS('urn:oasis:names:tc:opendocument:xmlns:office:1.0', 'value') ?? [...c.children].filter(p => p.localName !== 'annotation').map(p => p.textContent ?? '').join('\n');
+        /* (a comment sits in its cell beside the cell's text) */
+        left.comments = (left.comments ?? 0) + [...c.children].filter(p => p.localName === 'annotation').length;
         if (v && times(c, 'number-columns-repeated') > 1000) left.cut = true;
         for (let k = 0; k < rep; k++) { if (row.length >= 1000) { if (v) left.cut = true; break; } row.push(v); }
       }
       while (row.length && !row[row.length - 1]) row.pop();
       const rep = Math.min(times(r, 'number-rows-repeated'), 1000);
       if (row.length && times(r, 'number-rows-repeated') > 1000) left.cut = true;
-      for (let k = 0; k < rep; k++) { if (rows.length >= 100_000 || room < 0) { if (row.length) left.cut = true; break; } rows.push([...row]); room -= row.length + 1; }
+      for (let k = 0; k < rep; k++) { if (rows.length >= 100_000 || room < 0) { if (row.length) left.cut = true; break; } if (unseen(r)) hiddenRows.push(rows.length); rows.push([...row]); room -= row.length + 1; }
     }
     while (rows.length && !rows[rows.length - 1].length) rows.pop();
-    return { name: tb.getAttributeNS(ODF_TABLE, 'name') ?? 'Sheet', rows };
+    return { name: tb.getAttributeNS(ODF_TABLE, 'name') ?? 'Sheet', rows, ...(offStyles.has(tb.getAttributeNS(ODF_TABLE, 'style-name')) ? { hidden: true } : {}), ...(hiddenRows.length ? { hiddenRows } : {}), ...(hiddenCols.length ? { hiddenCols } : {}) };
   });
 }

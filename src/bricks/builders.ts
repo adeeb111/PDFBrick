@@ -53,19 +53,28 @@ export async function sheetRows(name: string, bytes: Uint8Array, losses: string[
   };
   const trim = (s: { name: string; rows: string[][] }) => { cut(s.name, s.rows.length, s.rows.reduce((m, r) => Math.max(m, r.length), 0)); return { name: s.name, rows: s.rows.slice(0, SHOWN.rows).map(r => (r.length > SHOWN.cols ? r.slice(0, SHOWN.cols) : r)) }; };
   if (/\.(csv|tsv|txt)$/i.test(name)) return [trim({ name: base(name), rows: (await import('../office/delimited')).readTable(bytes, name).rows })];
-  if (/\.ods$/i.test(name)) return (await (await import('../formats/documents')).odsToRows(bytes)).map(trim);
+  /* what somebody hid is not sent on: hidden sheets, and hidden rows and columns, as in Excel's own PDF */
+  const hiddenSheets = (n: number) => { if (n) losses.push(tn(n, '{name}: {n} hidden sheet is left out', '{name}: {n} hidden sheets are left out', { name })); };
+  const unhidden = (sheet: string, hidR: Set<number>, hidC: Set<number>) => { const n = hidR.size + hidC.size; if (n) losses.push(tn(n, '{name}: {n} hidden row or column of {sheet} is left out', '{name}: {n} hidden rows and columns of {sheet} are left out', { name, sheet })); };
+  if (/\.ods$/i.test(name)) {
+    const all = await (await import('../formats/documents')).odsToRows(bytes);
+    hiddenSheets(all.filter(s => s.hidden).length);
+    return all.filter(s => !s.hidden).map(s => {
+      const wide = s.rows.reduce((m, r) => Math.max(m, r.length), 0), hidR = new Set((s.hiddenRows ?? []).filter(r => r < s.rows.length)), hidC = new Set((s.hiddenCols ?? []).filter(c => c < wide));
+      unhidden(s.name, hidR, hidC);
+      return trim({ name: s.name, rows: s.rows.filter((_r, i) => !hidR.has(i)).map(r => r.filter((_v, c) => !hidC.has(c))) });
+    });
+  }
   if (OLE(bytes) || /\.xls$/i.test(name)) throw old(name);
   const [{ readXlsx }, { bookCalc, filled, shownText }] = await Promise.all([import('../office/sheet-io'), import('../office/book-calc')]);
   const book = readXlsx(bytes);
   const calc = bookCalc(() => book);
-  const hidden = book.filter(s => s.hidden).length;
-  if (hidden) losses.push(tn(hidden, '{name}: {n} hidden sheet is left out', '{name}: {n} hidden sheets are left out', { name }));
+  hiddenSheets(book.filter(s => s.hidden).length);
   return book.filter(s => !s.hidden).map(s => {
     const u = filled(calc, s);
     cut(s.name, u.rows, u.cols);
-    /* hidden rows and columns are left out too, as in Excel's own PDF: what somebody hid is not sent on */
-    const hidR = new Set((s.hiddenRows ?? []).filter(r => r < u.rows)), hidC = new Set((s.hiddenCols ?? []).filter(c => c < u.cols)), hid = hidR.size + hidC.size;
-    if (hid) losses.push(tn(hid, '{name}: {n} hidden row or column of {sheet} is left out', '{name}: {n} hidden rows and columns of {sheet} are left out', { name, sheet: s.name }));
+    const hidR = new Set((s.hiddenRows ?? []).filter(r => r < u.rows)), hidC = new Set((s.hiddenCols ?? []).filter(c => c < u.cols));
+    unhidden(s.name, hidR, hidC);
     const rows: string[][] = [];
     for (let r = 0; r < Math.min(u.rows, SHOWN.rows); r++) {
       if (hidR.has(r)) continue;
