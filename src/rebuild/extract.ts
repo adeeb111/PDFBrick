@@ -557,7 +557,7 @@ export async function extract(r: Renderer, bytes: Uint8Array, opts: { pictures: 
 function upright<T extends PdfTextRun[] & { rules?: typeof rules; turn?: { rot: number; w: number; h: number }; lies?: { rot: number; w: number; h: number } }>(runs: T): T {
   const turn = runs.lies ?? (standsShown(runs) ? runs.turn : undefined);
   if (!turn) return runs;
-  return Object.assign(runs.map(r => { const b = shownBox({ x: r.rect.origin.x, y: r.rect.origin.y, w: r.rect.size.width, h: r.rect.size.height }, turn); return { ...r, base: undefined, rect: { origin: { x: b.x, y: b.y }, size: { width: b.w, height: b.h } } }; }), { rules: [] }) as unknown as T;
+  return Object.assign(runs.map(r => { const b = shownBox({ x: r.rect.origin.x, y: r.rect.origin.y, w: r.rect.size.width, h: r.rect.size.height }, turn); const { base, side } = r as { base?: number; side?: number }; return { ...r, base: base === undefined || side === undefined ? undefined : turn.rot === 2 ? turn.h - base : turn.rot === 1 ? side : turn.w - side, rect: { origin: { x: b.x, y: b.y }, size: { width: b.w, height: b.h } } }; }), { rules: [] }) as unknown as T;
 }
 
 /** A page's text that the PDF stores wrongly: an Indic page written in drawing order is put in reading order

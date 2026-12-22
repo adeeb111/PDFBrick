@@ -7,8 +7,9 @@ import type { Char, Flat, FontRef, PageChars, Rule } from './text.worker';
 import { plainLetters, mendLines, misplaced, needsEye, drawnOrder, readingOrderOf, mendWord } from '../text/repair';
 
 /** A text run as the page engine gives it, built from the letters: its spaces are the file's (or a word's gap). */
-/** base: the baseline (from the top); spaced: the page writes its own spaces between words. */
-export type CharRun = PdfTextRun & { exact: true; unmapped: number; base: number; spaced: boolean };
+/** base: the baseline (from the top); side: the same from the left, the
+ *  baseline of a word that stands on end; spaced: the page writes its own spaces between words. */
+export type CharRun = PdfTextRun & { exact: true; unmapped: number; base: number; side: number; spaced: boolean };
 /** A page's runs, with the upright rules drawn on it. */
 export type PageRuns = CharRun[] & { rules?: Rule[]; /** the rules drawn across it, between a table's rows */ across?: Flat[];
   /** a turned page (read in its own space): quarter turns clockwise, and its size unturned */
@@ -347,7 +348,7 @@ export function buildRuns(pc: NonNullable<PageChars>, fonts: FontRef[]): CharRun
     if (unspaced[0] && unspaced[1]) return c.l >= r - size * 0.1 && c.l <= b.l + size * 0.1 && gap >= size * 0.3;
     return gap >= size * (unspaced[0] || unspaced[1] ? 0.45 : tight ? 0.12 : 0.15);
   });
-  type Piece = { text: string; l: number; r: number; b: number; t: number; sizes: number[]; font: number; obj: number; unmapped: number; oy: number; ys: number[]; turned: boolean };
+  type Piece = { text: string; l: number; r: number; b: number; t: number; sizes: number[]; font: number; obj: number; unmapped: number; oy: number; ys: number[]; xs: number[]; turned: boolean };
   const pieces: Piece[] = [];
   let cur: Piece | null = null, lastY = NaN, last: Char | null = null;
   for (let i = 0; i < cs.length; i++) {
@@ -367,12 +368,12 @@ export function buildRuns(pc: NonNullable<PageChars>, fonts: FontRef[]): CharRun
        them inside it: a piece each, put in their order by the line's reading) */
     const back = own && box && !turned && !!last && cur?.text.slice(-1) === String.fromCodePoint(last.u) && ltr(ch) && ltr(String.fromCodePoint(last.u)) && c.r <= last.l + Math.max(c.size, 1) * 0.2;
     if (!cur || (own && (c.obj !== cur.obj || c.font !== cur.font || (box && turned !== cur.turned))) || newLine || far || back) {
-      cur = { text: '', l: Infinity, r: -Infinity, b: Infinity, t: -Infinity, sizes: [], font: c.font, obj: c.obj, unmapped: 0, oy: c.oy, ys: [], turned };
+      cur = { text: '', l: Infinity, r: -Infinity, b: Infinity, t: -Infinity, sizes: [], font: c.font, obj: c.obj, unmapped: 0, oy: c.oy, ys: [], xs: [], turned };
       pieces.push(cur);
     }
     cur.text += ch;
     /* (a piece's box is its letters': a space's box can reach far, as LibreOffice's do) */
-    if (box && own && !isSpace(c.u)) { cur.l = Math.min(cur.l, c.l); cur.r = Math.max(cur.r, c.r); cur.b = Math.min(cur.b, c.b); cur.t = Math.max(cur.t, c.t); cur.sizes.push(c.size); cur.ys.push(c.oy); lastY = c.oy; last = c; }
+    if (box && own && !isSpace(c.u)) { cur.l = Math.min(cur.l, c.l); cur.r = Math.max(cur.r, c.r); cur.b = Math.min(cur.b, c.b); cur.t = Math.max(cur.t, c.t); cur.sizes.push(c.size); cur.ys.push(c.oy); cur.xs.push(c.ox); lastY = c.oy; last = c; }
     if (c.err) cur.unmapped++;
     /* (right-to-left words a piece each: a comma or a stop drawn apart can then go between them) */
     if (own && isSpace(c.u) && RTL_LETTER.test(cur.text)) cur = null;
@@ -414,7 +415,7 @@ export function buildRuns(pc: NonNullable<PageChars>, fonts: FontRef[]): CharRun
       font: { name, familyName: name.replace(/[,-](Bold|Italic|BoldItalic|Regular|Oblique|BoldOblique|Semibold|Light|Medium).*$/i, ''), weight: f.weight, italic: f.italic, monospaced: f.mono } as never,
       fontSize: +size.toFixed(2), color: { red: f.color[0], green: f.color[1], blue: f.color[2], alpha: 255 } as never,
       charIndex: 0, charCount: p.text.length, exact: true as const, unmapped: p.unmapped,
-      base: pc.h - (p.ys.length ? p.ys.sort((a, b) => a - b)[Math.floor(p.ys.length / 2)] : p.b), spaced,
+      base: pc.h - (p.ys.length ? p.ys.sort((a, b) => a - b)[Math.floor(p.ys.length / 2)] : p.b), side: p.xs.length ? p.xs.sort((a, b) => a - b)[Math.floor(p.xs.length / 2)] : p.l, spaced,
     };
   });
 }

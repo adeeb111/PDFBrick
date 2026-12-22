@@ -79,9 +79,11 @@ describe('Rebuild on real PDFs', () => {
     /* (a word at a time, as OCR writes them, from the top left as the words read) */
     const put = (s: string, x: number, y: number) => { for (const w of s.split(' ')) { const u = x - 200, v = -y; p.drawText(w, { x: 306 + u * Math.cos(a) - v * Math.sin(a), y: 396 + u * Math.sin(a) + v * Math.cos(a), size: 12, font: f, rotate: degrees(lie) }); x += f.widthOfTextAtSize(`${w} `, 12); } };
     put('The first paragraph explains the terms', 60, -100); put('Goods were received in good order', 60, -60); put('Payment is expected within thirty days', 60, -20);
+    /* (the words of a line are not equally high: OCR writes "by" larger and lower than "the") */
+    const line = ['Signed', 'by', 'the', 'warehouse', 'manager']; line.forEach((w, i) => { const s = /[gy]/.test(w) ? 15 : 10, u = 60 + i * 62 - 200, v = -40 - (s === 15 ? 1.2 : 0); p.drawText(w, { x: 306 + u * Math.cos(a) - v * Math.sin(a), y: 396 + u * Math.sin(a) + v * Math.cos(a), size: s, font: f, rotate: degrees(lie) }); });
     p.setRotation(degrees(rot));
     const d = await read(await pdf.save());
-    expect(toMarkdown(d).trim().split('\n\n')).toEqual(['The first paragraph explains the terms', 'Goods were received in good order', 'Payment is expected within thirty days']);
+    expect(toMarkdown(d).trim().split('\n\n')).toEqual(['The first paragraph explains the terms', 'Goods were received in good order', 'Payment is expected within thirty days', 'Signed by the warehouse manager']);
     /* (a page as wide as its words read; one that was only turned in a viewer keeps the size it shows at) */
     if (lie) expect([d.pages[0].w, d.pages[0].h]).toEqual(lie % 180 ? [792, 612] : [612, 792]);
   });
