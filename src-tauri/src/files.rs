@@ -1549,7 +1549,10 @@ fn write_picked(path: &Path, ext: &str, bytes: &[u8], ticket: Option<String>, wa
     /* (written over a file renamed outside PDFBrick: its copies are found by what it holds until now) */
     crate::kept::follow(path);
     let real = std::fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf());
-    write_over(path, bytes, Some(&Known::of(&real, now))).map_err(|e| if e == CHANGED { MEANWHILE.into() } else { e })?;
+    let mut known = Known::of(&real, now);
+    /* (what it held under this size and time before is not what is there: that was picked all the same) */
+    if !known.is(path).unwrap_or(true) { known.hash = None; }
+    write_over(path, bytes, Some(&known)).map_err(|e| if e == CHANGED { MEANWHILE.into() } else { e })?;
     landed(path, turn);
     crate::kept::saved(path);
     if SAVES_IN_PLACE.contains(&ext) { keep_ticket(ticket, written(path, bytes)); }
@@ -2118,6 +2121,18 @@ mod save_tests {
         ro.set_readonly(false); std::fs::set_permissions(&gone, ro).unwrap();
         write_picked(&gone, "brick", b"EARLIER", None, &picked(&gone), t("p2.4")).unwrap();
         assert_eq!(std::fs::read(&gone).unwrap(), b"EARLIER");
+        std::fs::remove_dir_all(&d).unwrap();
+    }
+    #[test]
+    fn a_file_whose_size_and_time_named_two_versions_can_be_picked_again() {
+        let d = turn_dir("unsure");
+        let f = d.join("a.pdf");
+        std::fs::write(&f, b"%PDF one").unwrap();
+        remember_contents(&f, picked(&f), hash_bytes(b"%PDF one"));
+        remember_contents(&f, picked(&f), hash_bytes(b"%PDF two"));
+        /* (said yes to replacing what is there: asked again and again, it was refused every time) */
+        write_picked(&f, "pdf", b"%PDF three", None, &picked(&f), parse_turn("u1.1")).unwrap();
+        assert_eq!(std::fs::read(&f).unwrap(), b"%PDF three");
         std::fs::remove_dir_all(&d).unwrap();
     }
     #[test]
