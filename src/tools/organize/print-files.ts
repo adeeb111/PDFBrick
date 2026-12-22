@@ -9,7 +9,13 @@ export async function run(ctx: ToolContext) {
   if (!files.length) return;
   const out = await PDFDocument.create(), skipped: string[] = [];
   for (const f of files) {
-    try { const src = await PDFDocument.load(f.bytes, { ignoreEncryption: true }); (await out.copyPages(src, src.getPageIndices())).forEach(p => out.addPage(p)); }
+    try {
+      let src = await PDFDocument.load(f.bytes, { ignoreEncryption: true });
+      /* locked against changes, though it opens for anyone: its pages copied as they are would print blank. One that
+         needs a password to open is left out by name */
+      if (src.isEncrypted) src = await PDFDocument.load(await ctx.renderer.withDoc(f.bytes, async (e, doc) => { await e.removeEncryption(doc).toPromise(); return new Uint8Array(await e.saveAsCopy(doc).toPromise()); }));
+      (await out.copyPages(src, src.getPageIndices())).forEach(p => out.addPage(p));
+    }
     catch { skipped.push(f.name); }
   }
   if (!out.getPageCount()) { ctx.toast(t('None of the files could be read as a PDF.'), 'bad'); return; }
