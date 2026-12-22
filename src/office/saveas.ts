@@ -118,12 +118,12 @@ async function pptBytes(id: string): Promise<{ bytes: Uint8Array; notes: string[
 /** A save that failed, in the person's language (the desktop app's own messages are translated too). */
 const notSaved = (e: unknown) => t('Not saved: {reason}', { reason: t(String((e as Error)?.message ?? e).replace(/\s*\(os error \d+\)/gi, '').trim()) });
 
-/** A document's text laid out onto its pages before it is saved as Word, as a PDF save does: the save marks the work
+/** A document's text, or a deck's slides, laid out onto the pages before it is saved as Word or PowerPoint, as a PDF save does: the save marks the work
  *  saved, so pages left as they were opened would stay the ones Read, Print and Save as PDF show (Read showed the
  *  document as it was before the edits until the file was opened again). One that cannot be laid out is still saved
- *  as Word: that file is the work, the pages only show it. */
+ *  in its own format: that file is the work, the pages only show it. */
 async function layOutFirst(id: string) {
-  if (!drawings.isDirty(id) || !flowFrame(drawings.allPages(id).get(0))) return;
+  if (!drawings.isDirty(id)) return;
   await (await import('../draw/commit')).commitDrawings(id, 'editable', true);
 }
 
@@ -138,7 +138,7 @@ export async function saveNewWord(id: string): Promise<boolean> {
 export async function downloadOffice(id: string, kind: 'docx' | 'pptx'): Promise<boolean> {
   const { okToSave } = await import('./losses'), { originOf, packageOf, MIME } = await import('./origin');
   if (!(await okToSave(id, originOf(id)?.shown ?? controller.get(id).name))) return false;
-  if (kind === 'docx') await layOutFirst(id);
+  await layOutFirst(id);
   const version = drawings.version(id), rev = controller.current(id);
   try {
     const { bytes, notes } = kind === 'docx' ? { bytes: await wordBytes(id), notes: [] } : await pptBytes(id);
@@ -173,7 +173,7 @@ export async function saveOfficeAt(id: string, place: Place): Promise<boolean> {
   const { okToSave } = await import('./losses');
   const { writePlace, forgetPlace, rememberRecent } = await import('../app/native');
   if (!(await okToSave(id, (await import('./origin')).originOf(id)?.shown ?? controller.get(id).name))) { void forgetPlace(place); return false; }
-  if (kind === 'docx') await layOutFirst(id);
+  await layOutFirst(id);
   const version = drawings.version(id), rev = controller.current(id), turn = nextTurn();
   let bytes: Uint8Array, notes: string[] = [];
   const got: { stamp?: string } = {};
@@ -215,7 +215,7 @@ export async function saveBack(id: string): Promise<boolean> {
   const o = originOf(id);
   if (!o) return false;
   if (!(await canSaveBack(id))) return false;
-  if (o.kind === 'docx') await layOutFirst(id);
+  await layOutFirst(id);
   const version = drawings.version(id), rev = controller.current(id), turn = nextTurn();
   let bytes: Uint8Array, notes: string[] = [];
   /* (a file PDFBrick could not write back is said, never left to fail without a word) */

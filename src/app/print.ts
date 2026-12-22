@@ -1,3 +1,4 @@
+import { keepTyping } from './typing';
 import { ask, askText } from './form';
 // Print Studio (Ctrl+P, the Print button). Choose what is being made (ordinary printing, several pages a sheet, a
 // booklet, a poster, handouts, photos, labels, an engineering drawing at scale), the pages and the paper, and the marks
@@ -31,6 +32,7 @@ let busy = false;
 
 /** The document as it looks now, unsaved drawings and text boxes included, without changing the file. */
 export async function snapshot(id: string): Promise<Uint8Array> {
+  keepTyping();
   const bytes = controller.current(id).bytes;
   if (!drawings.isDirty(id)) return bytes;
   const all = new Map(drawings.allPages(id));
@@ -285,7 +287,7 @@ async function studio(job: Job, start?: Partial<PrintOpts>) {
     o.marks = val('marks') === 'yes'; o.white = on('white'); o.cutGuides = on('cutGuides'); o.borders = on('borders');
     o.header = val('header'); o.footer = val('footer'); o.watermark = val('watermark');
     o.quality = val('quality') as PrintOpts['quality'];
-    o.copies = num('copies', 1, 1, 999); o.duplex = val('duplex') as PrintOpts['duplex']; o.collate = on('collate'); o.gray = on('gray');
+    o.copies = Math.round(num('copies', 1, 1, 999)); o.duplex = val('duplex') as PrintOpts['duplex']; o.collate = on('collate'); o.gray = on('gray');
     if (native) { o.printer = val('printer'); printerInfo = list!.find(p => p.name === o.printer); Object.assign(o, fitToPrinter(o, printerInfo)); }
     if (!on('part') || !['scale', 'engineering'].includes(o.handling)) o.area = null;
     o.areaAll = on('partAll');
@@ -704,6 +706,8 @@ async function studio(job: Job, start?: Partial<PrintOpts>) {
     if (['blackPrice', 'blackYield', 'colourPrice', 'colourYield', 'paperPrice', 'currency'].includes(n)) return;
     if (n === 'preset') return;
     update();
+    /* (a number of copies that cannot be printed, 0 or 1.5, becomes the one that will be, once the box is left) */
+    if (n === 'copies' && e.type === 'change') field('copies')!.value = String(o.copies);
     // what the checks depend on: the pages and how they sit on the paper (not copies, printer or text marks)
     if (!['copies', 'duplex', 'collate', 'printer', 'header', 'footer', 'watermark', 'quality'].includes(n)) { clearTimeout(checkTimer); checkTimer = window.setTimeout(() => void check(), 900); }
   };
@@ -808,7 +812,7 @@ async function studio(job: Job, start?: Partial<PrintOpts>) {
 /** The print layout with only what shows on each sheet: every sheet drawn as a picture (300 dots an inch). Used when
  *  only part of a page is saved, so the rest of the page (its text, pictures and drawings outside the part, which a
  *  clip only hides) is not in the file at all. */
-async function picturesOnly(pdf: Uint8Array): Promise<Uint8Array> {
+export async function picturesOnly(pdf: Uint8Array): Promise<Uint8Array> {
   const { PDFDocument } = await import('pdf-lib');
   const out = await PDFDocument.create(), DPI = 300;
   out.setProducer('PDFBrick'); out.setCreator('PDFBrick Print Studio');
@@ -818,7 +822,8 @@ async function picturesOnly(pdf: Uint8Array): Promise<Uint8Array> {
       const px = await renderer.pixels(e, d, i, DPI / 72);
       const c = new OffscreenCanvas(px.width, px.height), g = c.getContext('2d')!;
       g.fillStyle = '#fff'; g.fillRect(0, 0, px.width, px.height);
-      g.drawImage(await createImageBitmap(new ImageData(new Uint8ClampedArray(px.data), px.width, px.height)), 0, 0);
+      const bmp = await createImageBitmap(new ImageData(new Uint8ClampedArray(px.data), px.width, px.height));
+      g.drawImage(bmp, 0, 0); bmp.close(); /* its pixels let go now, not whenever the collector runs */
       list.push({ jpg: new Uint8Array(await (await c.convertToBlob({ type: 'image/jpeg', quality: 0.92 })).arrayBuffer()), w: d.pages[i].size.width, h: d.pages[i].size.height });
     }
     return list;

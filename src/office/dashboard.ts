@@ -6,7 +6,7 @@ import { toast } from '../app/dom';
 import { analyse, compact, type Series } from './dashboard-data';
 import type { DPage } from '../draw/model';
 import { emptyPage } from '../draw/model';
-import { t, currentLang } from '../i18n/i18n';
+import { t, tn, currentLang } from '../i18n/i18n';
 
 const W = 842, H = 595, M = 32, INK = '#16181D', SOFT = '#5B6270';
 const uid = (p: string) => `${p}${Date.now().toString(36)}${Math.random().toString(36).slice(2, 7)}`;
@@ -35,9 +35,9 @@ export async function dashboardFromBook(got: { name: string; book: import('./she
   const calc = bookCalc(() => got.book);
   // the first 20,000 rows and 200 columns are read; the page says so when the sheet is bigger
   const MAX_R = 20000, MAX_C = 200, rows = Math.min(u.rows, MAX_R), cols = Math.min(u.cols, MAX_C);
-  const grid: string[][] = [];
-  for (let r = 0; r < rows; r++) { const row: string[] = []; for (let c = 0; c < cols; c++) row.push(sheet.cells.has(key(r, c)) || calc.spilled(sheet.name, r, c) ? show(calc.value(sheet.name, r, c), calc.fmtAt(sheet.name, r, c)) : ''); grid.push(row); }
-  const d = analyse(grid);
+  const grid: string[][] = [], num: (number | undefined)[][] = [];
+  for (let r = 0; r < rows; r++) { const row: string[] = [], own: (number | undefined)[] = []; for (let c = 0; c < cols; c++) { const v = sheet.cells.has(key(r, c)) || calc.spilled(sheet.name, r, c) ? calc.value(sheet.name, r, c) : ''; row.push(v === '' ? '' : show(v, calc.fmtAt(sheet.name, r, c))); own.push(typeof v === 'number' ? v : undefined); } grid.push(row); num.push(own); }
+  const d = analyse(grid, undefined, num);
   if ('error' in d) { toast(t('{name}: {problem} The first row should name the columns.', { name: got.name, problem: d.error }), 'bad'); return false; }
 
   const base = got.name.replace(/\.[^.]+$/, ''), p: DPage = emptyPage();
@@ -46,7 +46,8 @@ export async function dashboardFromBook(got: { name: string; book: import('./she
   const lang = currentLang(), maxR = MAX_R.toLocaleString(lang);
   const cut = u.rows > MAX_R && u.cols > MAX_C ? t(' · only the first {rows} rows and {cols} columns were read', { rows: maxR, cols: MAX_C })
     : u.rows > MAX_R ? t(' · only the first {rows} rows were read', { rows: maxR }) : u.cols > MAX_C ? t(' · only the first {cols} columns were read', { cols: MAX_C }) : '';
-  text(t('{rows} rows from {name} · {date}', { rows: d.rows.toLocaleString(lang), name: got.name, date: new Date().toLocaleDateString(lang) }) + cut, M, 62, 10.5, SOFT);
+  const total = d.noTotal ? t(' · the total row at the end is not counted') : '';
+  text(t('{rows} rows from {name} · {date}', { rows: d.rows.toLocaleString(lang), name: got.name, date: new Date().toLocaleDateString(lang) }) + cut + total, M, 62, 10.5, SOFT);
 
   // the headline numbers
   const cw = (W - 2 * M - 3 * 12) / 4;
@@ -55,7 +56,7 @@ export async function dashboardFromBook(got: { name: string; book: import('./she
   // charts: the amount over time (or by its main category), then a breakdown
   const top = 158, ch = 220, leftW = 470, rightW = W - 2 * M - leftW - 14;
   const by = (n?: string) => t('{amount} by {group}', { amount: d.amount, group: (n ?? t('group')).toLowerCase() });
-  const first: [('bar' | 'line'), Series, string] | null = d.byMonth ? ['line', d.byMonth, t('{amount} by month', { amount: d.amount })] : d.byCat ? ['bar', d.byCat, by(d.catName)] : null;
+  const first: [('bar' | 'line'), Series, string] | null = d.byMonth ? ['line', d.byMonth, d.noDate ? tn(d.noDate, '{amount} by month ({n} row without a date left out)', '{amount} by month ({n} rows without a date left out)', { amount: d.amount }) : t('{amount} by month', { amount: d.amount })] : d.byCat ? ['bar', d.byCat, by(d.catName)] : null;
   const second = d.byMonth ? d.byCat : d.byCat2, secondName = d.byMonth ? d.catName : d.cat2Name;
   const pic = async (type: 'bar' | 'line' | 'pie', s: Series, title: string, x: number, y: number, w: number, h: number) =>
     p.pics.push({ id: uid('DP:'), x, y, w, h, src: await chart(type, s, title, w, h), origin: { file: got.name, where: title, at: Date.now() } });

@@ -1359,7 +1359,8 @@ html:fullscreen[data-reading] .titlebar, html:fullscreen[data-reading] .status {
 .readbar .rsearch .rall { display: inline-grid; place-items: center; flex: none; width: 24px; height: 24px; padding: 0; border: 0; border-radius: 6px; background: none; color: var(--muted); cursor: pointer; }
 .readbar .rsearch .rall[aria-pressed="true"] { color: var(--accent); background: var(--accent-soft, var(--hover)); }
 .readbar .rsearch .rall:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
-.readbar .redit { display: inline-flex; align-items: center; gap: 6px; height: 34px; padding: 0 14px; margin-inline-start: 4px; white-space: nowrap; }
+/* (kept in view when the bar is wider than the window: it is the only way from reading to the tools) */
+.readbar .redit { position: sticky; inset-inline-end: 0; flex: none; display: inline-flex; align-items: center; gap: 6px; height: 34px; padding: 0 14px; margin-inline-start: 4px; white-space: nowrap; }
 .readbar .redit .ico { width: 16px; height: 16px; }
 @media (max-width: 900px) { .readbar .rbtn span { display: none; } .readbar .rsearch { min-width: 120px; } }
 /* page tints: only the page pictures change, never the app */
@@ -1482,7 +1483,7 @@ html[data-reading] .viewer { gap: 28px; padding: 24px 0 72px; }
 .printdlg .pcount { min-width: 120px; text-align: center; font-size: 13px; color: var(--muted); font-variant-numeric: tabular-nums; }
 @media (max-width: 760px) { .printdlg .pcols { grid-template-columns: 1fr; } .printdlg .pstage { min-height: 260px; } }
 /* Print Studio: modes across the top, settings on the left, the sheet, Print Doctor and the estimate on the right */
-.printdlg.studio { width: min(1120px, calc(100vw - 32px)); height: min(860px, calc(100vh - 32px)); max-height: none; display: flex; flex-direction: column; overflow: hidden; }
+.printdlg.studio { position: relative; inset: auto; width: min(1120px, calc(100vw - 32px)); height: min(860px, calc(100vh - 32px)); max-height: none; display: flex; flex-direction: column; overflow: hidden; }
 .printdlg.studio > * { flex: none; }
 .printdlg.studio .pcols { flex: 1 1 auto; min-height: 0; grid-template-columns: minmax(340px, 1fr) minmax(360px, 1.1fr); }
 .printdlg.studio .popts, .printdlg.studio .pside { min-height: 0; overflow: auto; padding-inline-end: 8px; }
@@ -3684,7 +3685,7 @@ body.asking .readbar .rsearch { min-width: 0; flex: 0 1 200px; }
 .aiknob { position: absolute; top: 3px; bottom: 3px; left: 3px; width: calc((100% - 6px) / var(--n)); border-radius: 999px; background: var(--surface); box-shadow: 0 1px 2px rgba(0,0,0,.12), 0 0 0 1px var(--line); transform: translateX(calc(100% * var(--at))); transition: transform 200ms cubic-bezier(0.23, 1, 0.32, 1); }
 html[data-ai="off"] .aiknob { background: var(--bg); }
 /* when the switch is not on Ask, Ask's buttons are not on any screen */
-html[data-ai]:not([data-ai="ask"]) :is([data-act="suggest"], [data-r="ask"], [data-c="ask"], [data-tile="ask"], [data-g="assist"]) { display: none !important; }
+html[data-ai="off"] :is([data-act="suggest"], [data-r="ask"], [data-c="ask"], [data-tile="ask"], [data-g="assist"], .wtab[data-tab="assist"]) { display: none !important; }
 @media (prefers-reduced-motion: reduce) { .aiknob, .aiswitch button { transition: none; } }
 
 /* Ask's standing note under the input: every answer above it is read with it in view */

@@ -1094,7 +1094,7 @@ export function docxToHtml(bytes: Uint8Array): ImportedDoc {
     if (point.length && out) { const ids = point; point = []; for (const id of ids.reverse()) out = `<span data-c="c${id}" style="${COMMENT_BG}">${out}</span>`; }
     return out;
   };
-  type Para = { html: string; list?: { id: string; lvl: number; heading?: string; pstyle?: string } };
+  type Para = { html: string; list?: { id: string; /** its level in its numbering */ lvl: number; /** how deep it is shown, when deeper than that */ deep?: number; heading?: string; pstyle?: string } };
   const paraHtml = (p: Element, breakBefore: boolean): Para => {
     const pr = kid(p, 'pPr'), psid = attr(kid(pr, 'pStyle'), 'val'), sid = styleId(psid);
     const jc = attr(kid(pr, 'jc'), 'val'), bidi = !!kid(pr, 'bidi') && attr(kid(pr, 'bidi'), 'val') !== '0';
@@ -1114,7 +1114,9 @@ export function docxToHtml(bytes: Uint8Array): ImportedDoc {
     const lvl = Number(attr(kid(numPr, 'ilvl'), 'val') ?? attr(kid(styleNumPr(psid), 'ilvl'), 'val') ?? 0) || 0;
     // lists made with Word's "List Bullet" / "List Number" styles carry their numbering in the style
     const sname = styleName.get(psid ?? '') ?? '';
-    if (!numPr && /^list (bullet|number)/.test(sname)) { numLvls.set('__' + sname, [{ fmt: /bullet/.test(sname) ? 'bullet' : 'decimal', start: 1, text: '%1.' }]); return { html: inner || '<br>', list: { id: '__' + sname, lvl: Number(/(\d)$/.exec(sname)?.[1] ?? 1) - 1 } }; }
+    if (!numPr && /^list (bullet|number)/.test(sname)) { numLvls.set('__' + sname, [{ fmt: /bullet/.test(sname) ? 'bullet' : 'decimal', start: 1, text: '%1.' }]); return { html: inner || '<br>', list: { id: '__' + sname, lvl: 0, deep: Number(/(\d)$/.exec(sname)?.[1] ?? 1) - 1 } }; }
+    /* Word's "List Number 2" to 5 (and List Bullet) each have a list of their own, of one level set further in */
+    const deep = lvl === 0 ? Number(/^list (?:bullet|number) ([2-5])$/.exec(sname)?.[1] ?? 1) - 1 : 0;
     const tag = /^h\d$/.test(sid) ? sid : sid === 'title' ? 'h1' : 'p';
     // the paragraph's own spacing and indents, over its style's (twentieths of a point)
     const sp = kid(pr, 'spacing'), ind = kid(pr, 'ind'), tw = (v: string | null) => (v !== null && v !== '' && Number.isFinite(Number(v)) ? Number(v) / 20 : null);
@@ -1156,7 +1158,7 @@ export function docxToHtml(bytes: Uint8Array): ImportedDoc {
     if (numLvls.get(numId)?.[Math.min(8, lvl)]?.fmt === 'none') return { html };
     // a numbered heading stays a heading (in the outline), its number written before its text
     /* (a list item in a style of the file's own keeps it) */
-    return { html: tag !== 'p' ? html : inner || '<br>', list: { id: numId, lvl: Math.min(8, lvl), heading: tag !== 'p' ? tag : undefined, ...(own2 && !/^list/i.test(styleName.get(psid!) ?? '') ? { pstyle: psid! } : {}) } };
+    return { html: tag !== 'p' ? html : inner || '<br>', list: { id: numId, lvl: Math.min(8, lvl), ...(deep ? { deep } : {}), heading: tag !== 'p' ? tag : undefined, ...(own2 && !/^list/i.test(styleName.get(psid!) ?? '') ? { pstyle: psid! } : {}) } };
   };
   // table rows and cells, also those inside content controls (a repeating section holds its rows in one)
   const flat = (el: Element, name: string): Element[] => [...el.children].flatMap(c => c.localName === name ? [c] : c.localName === 'sdt' ? (kid(c, 'sdtContent') ? flat(kid(c, 'sdtContent')!, name) : []) : c.localName === 'customXml' ? flat(c, name) : []);
@@ -1339,21 +1341,21 @@ export function docxToHtml(bytes: Uint8Array): ImportedDoc {
         const starts = !open.length, ok = listKeepable(c) && !(starts && (brk || pendingSect));
         const r = paraHtml(c, brk && !open.length);
         if (r.list) {
-          const { id, lvl } = r.list, lv = numLvls.get(id)?.[lvl], fmt = lv?.fmt ?? 'decimal', tag = fmt === 'bullet' ? 'ul' : 'ol';
+          const { id, lvl } = r.list, at = r.list.deep ?? lvl, lv = numLvls.get(id)?.[lvl], fmt = lv?.fmt ?? 'decimal', tag = fmt === 'bullet' ? 'ul' : 'ol';
           const n = counters.get(`${id}:${lvl}`) ?? lv?.start ?? 1;
           counters.set(`${id}:${lvl}`, n + 1);
           // a deeper level starts again after an item above it
           for (let k = lvl + 1; k < 9; k++) counters.delete(`${id}:${k}`);
           const lt = { lowerLetter: 'lower-alpha', upperLetter: 'upper-alpha', lowerRoman: 'lower-roman', upperRoman: 'upper-roman' }[fmt];
-          if (open.length > lvl + 1) close(lvl + 1);
+          if (open.length > at + 1) close(at + 1);
           // another list at the same level is a list of its own
-          if (open.length === lvl + 1 && open[lvl].id !== id) close(lvl);
-          if (open.length === lvl + 1) out += '</li>';
+          if (open.length === at + 1 && open[at].id !== id) close(at);
+          if (open.length === at + 1) out += '</li>';
           else if (!open.length) pageBreak();
           /* (a list that goes on numbering from one before it is written new: its first number is the editor's) */
           if (!open.length) list = { at: out.length, from: index, to: index, ok: ok && n === (lv?.start ?? 1) };
           else if (list) { list.to = index; list.ok &&= ok; }
-          while (open.length < lvl + 1) { const first = open.length === lvl; open.push({ id, lvl, tag }); out += `<${tag}${first && tag === 'ol' && n !== 1 ? ` start="${n}"` : ''}${lt ? ` style="list-style-type:${lt}"` : ''}${first && tag === 'ol' ? lvtOf(lv?.text, lvl) : ''}>`; if (!first) out += '<li>'; }
+          while (open.length < at + 1) { const first = open.length === at; open.push({ id, lvl, tag }); out += `<${tag}${first && tag === 'ol' && n !== 1 ? ` start="${n}"` : ''}${lt ? ` style="list-style-type:${lt}"` : ''}${first && tag === 'ol' ? lvtOf(lv?.text, lvl) : ''}>`; if (!first) out += '<li>'; }
           out += `<li${r.list.pstyle ? ` data-pstyle="${r.list.pstyle}"` : ''}>${r.html}`;
         } else {
           close(0); brk = false;

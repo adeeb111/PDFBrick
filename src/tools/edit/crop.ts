@@ -3,6 +3,7 @@ import type { ToolContext } from '../types';
 import { requireDoc } from '../organize/_shared';
 import { parsePages } from '../../app/form';
 import { shownToPdf } from '../../core/pages-tools';
+import { userUnit } from '../../core/page-size';
 import { t, tn } from '../../i18n/i18n';
 
 const MM = 72 / 25.4;
@@ -53,14 +54,15 @@ export async function run(ctx: ToolContext) {
         let l: number, b: number, r: number, t: number;
         if (v.mode === 'auto') {
           const bx = boxes.get(i); if (!bx) continue;
-          const pad = Number(v.pad) * MM;
+          const pad = (Number(v.pad) * MM) / userUnit(p);
           // the pixel box is in the page as shown, which is its crop box (not always at 0,0), turned
           const cb = p.getCropBox(), W = rot % 180 ? cb.height : cb.width, H = rot % 180 ? cb.width : cb.height;
           const d = { l: Math.max(0, bx.l - pad), t: Math.max(0, bx.t - pad), r: Math.min(W, bx.r + pad), b: Math.min(H, bx.b + pad) };
           const box = shownToPdf(cb, rot, d.l, d.t, d.r - d.l, d.b - d.t);
           l = box.x; b = box.y; r = box.x + box.width; t = box.y + box.height;
         } else {
-          const m = sidesInPdf(rot, { top: Number(v.top) * MM, bottom: Number(v.bottom) * MM, left: Number(v.left) * MM, right: Number(v.right) * MM });
+          /* (a page may count in units bigger than a point) */
+          const u = MM / userUnit(p), m = sidesInPdf(rot, { top: Number(v.top) * u, bottom: Number(v.bottom) * u, left: Number(v.left) * u, right: Number(v.right) * u });
           l = mb.x + m.left; r = mb.x + mb.width - m.right; b = mb.y + m.bottom; t = mb.y + mb.height - m.top;
         }
         // a page the margins would crop to nothing is left as it is and named; the others are still cropped
@@ -74,5 +76,5 @@ export async function run(ctx: ToolContext) {
   // nothing was cropped (blank pages, margins too large): the controller kept no change, and the toast says so
   const small = `${tooSmall.slice(0, 8).join(', ')}${tooSmall.length > 8 ? '…' : ''}`;
   if (!cropped) { ctx.toast(`${t('No page was cropped.')} ${tooSmall.length ? tn(tooSmall.length, 'The margins would leave nothing on page {pages}.', 'The margins would leave nothing on pages {pages}.', { pages: small }) : t('Automatic crop found nothing printed on the pages.')}`, 'bad'); return; }
-  ctx.toast(`${t('Pages cropped. Nothing is deleted: Undo or a crop of 0 brings the margins back.')}${tooSmall.length ? ` ${tn(tooSmall.length, 'Not cropped, the margins would leave nothing: page {pages}.', 'Not cropped, the margins would leave nothing: pages {pages}.', { pages: small })}` : ''}`, tooSmall.length ? 'bad' : undefined);
+  ctx.toast(`${t('Pages cropped. Nothing is deleted: Undo brings the margins back.')}${tooSmall.length ? ` ${tn(tooSmall.length, 'Not cropped, the margins would leave nothing: page {pages}.', 'Not cropped, the margins would leave nothing: pages {pages}.', { pages: small })}` : ''}`, tooSmall.length ? 'bad' : undefined);
 }

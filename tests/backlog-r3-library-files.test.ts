@@ -5,7 +5,8 @@ vi.stubGlobal('localStorage', { getItem: () => null, setItem: () => {}, removeIt
 vi.mock('../src/app/dom', () => ({ esc: (s: string) => s, toast: () => {} }));
 vi.mock('../src/app/native', () => ({ isTauri: () => false }));
 vi.mock('../src/ui/hint', () => ({ hintBtn: () => '' }));
-const { dupKey, keepThumbs, webPreview, totalsRows } = await import('../src/library/files');
+const { dupKey, keepThumbs, totalsRows } = await import('../src/library/files');
+const { webPreview } = await import('../src/library/web-preview');
 
 describe('Your files', () => {
   it('two files alike in their first 200,000 letters but not after are not copies (H9-6)', () => {

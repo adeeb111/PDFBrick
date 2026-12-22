@@ -6,7 +6,7 @@ const sum = (q: string) => { const f = formulaOf(q); return f === null ? null : 
 
 describe('units the calculator converts (T64-13, T73-1, T76-39, T77-22, T78-21, T79-24, T80-14, T81-17, T82-17, T83-17, T85-6)', () => {
   it.each([
-    ['convert 5 stone to kg', '31.7514659'], ['convert 2 pints to litres', '0.946352946'], ['convert 1 hectare to acres', '2.4710439305'],
+    ['convert 5 stone to kg', '31.7514659'], ['convert 2 pints to litres', '0.946352946'], ['convert 1 hectare to acres', '2.4710538147'],
     ['convert 2 tablespoons to ml', '29.5735295625'], ['convert 2 fl oz to ml', '59.147059125'], ['convert 100 square feet to square metres', '9.290304'],
     ['convert 10 sq in to sq cm', '64.516'], ['convert 10 cu ft to cu m', '0.2831684659'], ['convert 10 knots to mph', '11.5077944802'],
     ['convert 10 furlongs to metres', '2011.68'], ['convert 2 weeks to days', '14'], ['convert 1 fortnight to days', '14'], ['convert 1 century to years', '100'],

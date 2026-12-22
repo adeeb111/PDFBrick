@@ -22,7 +22,10 @@ Holds everything made for 1.2.1, which was not released.
 - Combine leaves out a workbook's hidden rows and columns, and says so
 - Grayscale copy keeps the paper white; page numbers and stamps land right on pages that leave their drawing state open
 - PDFBrick Web: Save on a Word file gives a Word file, on a presentation a PowerPoint file. Print Studio prints PDFs locked against changes
+- PowerPoint: speaker notes that LibreOffice keeps in a plain text box are shown, and notes typed there are saved
 - Your files: a redacted file stays listed; Windows' hidden files are not; renaming many files is quick
+- Word to PDF and printing by PDFBrick: underline and strike-through show on words with a font of their own; tracked changes
+  ran the old and the new words together
 - Word: a contents list stays as Word wrote it while its headings are unchanged. Long files open and save 2 to 4 times
   as fast
 - The PDF engine is started afresh when the last file is closed, and in a quiet moment while files stay open, so its
@@ -30,7 +33,36 @@ Holds everything made for 1.2.1, which was not released.
 - Saving: every write is numbered, and an older one never replaces a newer one, also with PDFBrick open twice
 - AND, OR and XOR with typed text answer as Excel does. YEARFRAC, DB, DDB, SYD, CUMIPMT and CUMPRINC corrected
 - `pdfbrick check`: a locked file no longer passes checks nobody could make
+- Compress no longer turns or stretches a photo that carries an EXIF orientation. Add picture and Watermark stand it upright
+- Pages can be deleted when a page kept has a framed link to them (as LaTeX makes)
+- Fill in a form: a list that keeps codes gets the code, not the words shown for it. Overlay is upright on turned pages
+- Database, Studio, charts from a file and Dashboard: 1.250 and 0,125 are read as the file means them, not 1000 times off
+- Sheets: paste brings the formats, so 00123 stays text; formulas on a table stay formulas when the file is opened again;
+  Remove duplicates takes notes and links along; a pivot shows an error in its source
 - Security: node-forge 1.4.5, parse5 8.1.1, Tauri 2.13; the unmaintained font reader replaced by skrifa
+
+### Fixed after independent testers went through 1.3
+- What is being typed counts: Ctrl+S, Save as, Close, Print, another tab or another tool take the last words along, in Write, PDF text, speaker
+  notes and Sheets, the formula bar too. Sheets: after Save as an Excel file, Ctrl+S saves into that file
+- Draw: words can be typed with a mouse again (text, notes, table cells, a box's label), and Escape drops them
+- Slides: Read, Print and Save as PDF show the deck as it is after Ctrl+S, not the one before
+- Edit PDF: double-clicking a line no longer makes two copies of it. A double click on a dialog's button stops there
+- Sheets: a formula's open brackets are closed, as in Excel; one that can't be read is kept as text and said, so the file stays whole
+- A form field clicked in Read opens Fill in a form there. A signature is scrolled into view. The Print window is centred
+- Undo and Redo bring the drawings of that step back, also after pages were moved. A Word or PowerPoint file restored after a crash saves back
+  into its file, and says first what would go
+- Two windows: Notes keeps both versions, and a window doesn't offer the other's crash copies. A tool started on one file never lands on another
+- Dashboard, Database and Studio add up the real amounts, not the rounded ones shown; euros stay euros; a Total row at the end isn't counted twice
+- Forms: 2^3^2 is 64 and PRODUCT skips empty fields, as in Excel. Ask reads 2 1/2. The Sheets status bar leaves hidden rows out
+- Charts from Excel: years as labels, stacked and 100 % charts, real dates. Pivots leave empty places empty. Name badges line up
+- Flattening a big PDF again and again no longer fills the memory, and one Undo after it takes back one change. Closed files leave memory whole
+- Secure Export takes the details out of JPEG 2000 pictures. Password fields print as stars. Bookmarks keep colour and bold
+- Web Studio keeps the accents of websites that aren't in UTF-8. Tables without lines keep widely spaced rows
+- Notes exports quotes, code and loose text; draw.io shapes with a link come in; RTF leaves footnotes and hidden text out and says so
+- Terminal: find, grep, awk, sort and printf answer as on Linux, or say what they don't know
+- Windows: a printer that doesn't answer no longer holds up the others; long answers from an own AI service aren't cut at 2 minutes
+- AI apps: cancelling a call stops the job; an output ending that doesn't fit is refused
+- French says vous and Bengali আপনি everywhere
 
 ### Safer with AI apps (MCP) and hostile files
 - Files taken out of a PDF for an AI app are never scripts or programs, and are named as attachments. An AI app cannot
@@ -43,8 +75,13 @@ Holds everything made for 1.2.1, which was not released.
 - A project file could put its own form in the window, and small crafted files could freeze it. Neither works now
 - The window cannot be led to another page. Uninstalling removes the kept copies
 - Deleting pages writes the file once, not twice
+- Redact finds words written as glyph numbers and in page templates. A web page in the preview calls no server
+- Bates numbers run on over several files of one call. Tools that only open a window are not offered to AI apps
+- A tool's settings can be read with its second file (`with`), and a wrong setting is answered with the right ones
 
 ### New for AI apps (MCP)
+- Your agent is chosen at the top of Ask, beside Offline and the models. Ask no longer goes away while an AI app may use
+  PDFBrick: it stays and answers offline
 - Nine tools, three of them new for whole jobs: `search_files` (the file, the page and the words around each place),
   `fill_form`, and `redact` (all or nothing: if a word cannot be taken out everywhere it looks, no file is written)
 - `run_workflow` runs a saved workflow only after a yes in a window of PDFBrick's own, which names the steps, the files

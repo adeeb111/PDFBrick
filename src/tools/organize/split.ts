@@ -12,7 +12,7 @@ export async function run(ctx: ToolContext) {
   const v = await ctx.form('Split PDF', [
     { k: 'select', id: 'how', label: 'Split', value: 'count', options: [['count', 'Every few pages'], ['size', 'Into files under a size'], ['blank', 'At blank separator pages (left out)']] },
     /* only the box for the way chosen shows */
-    { k: 'number', id: 'every', label: 'Pages per file (every few pages)', value: 1, min: 1, max: rev.pageCount - 1, when: { id: 'how', is: ['count'] } },
+    { k: 'number', id: 'every', label: 'Pages per file (every few pages)', value: 1, min: 1, max: rev.pageCount - 1, maxOfFile: true, when: { id: 'how', is: ['count'] } },
     { k: 'number', id: 'mb', label: 'Largest file (under a size)', value: 10, min: 0.5, max: 500, step: 0.5, unit: 'MB', when: { id: 'how', is: ['size'] } },
   ], 'Split');
   if (!v) return;

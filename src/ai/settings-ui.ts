@@ -1,42 +1,53 @@
 /* Settings ▸ Intelligence: how much PDFBrick may use AI. Strict offline (the default), a model on this PC or network,
    or the person's own provider account. What each choice allows is listed beside it, and the parts that never change
    (no automatic uploads, no telemetry, editing offline) say so. Also: PDFBrick's tools for AI apps on this PC (MCP). */
-import { aiSwitch, askMuted, setAiSwitch, type AiSwitch } from './switch';
+import { agentOn, aiSwitch, askMuted, setAiSwitch, type AiSwitch } from './switch';
 import { state, refresh } from '../app/state';
 import { esc, toast } from '../app/dom';
 import { t } from '../i18n/i18n';
 import { savePrefs, applyPrefs, type Prefs } from '../ui/settings';
 import { PROVIDERS, LOCAL_URL, target, desktopApp, hasKey, saveKey, listModels, complete, addressProblem, notReady, allowedAddresses, forgetAddress } from './client';
 
-const MODES: { id: Prefs['aiMode']; name: () => string; tag: () => string; line: () => string; icon: string }[] = [
+const MODES: { id: Prefs['aiMode'] | 'agent'; name: () => string; tag: () => string; line: () => string; icon: string }[] = [
   { id: 'offline', name: () => t('Strict offline'), tag: () => t('Default'), line: () => t('No AI. Nothing connects to the internet.'), icon: '<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>' },
   { id: 'local', name: () => t('Local AI'), tag: () => t('Private'), line: () => t('A model on this PC or your network, such as Ollama or LM Studio.'), icon: '<rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/>' },
   { id: 'connected', name: () => t('Connected'), tag: () => t('Your key'), line: () => t('Your own Anthropic, OpenAI or Gemini key. You see each text before it is sent.'), icon: '<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c3 3.5 3 14.5 0 18M12 3c-3 3.5-3 14.5 0 18"/>' },
+  { id: 'agent', name: () => t('Your agent'), tag: () => 'MCP', line: () => t('An AI app, such as Claude Desktop, uses PDFBrick’s tools. Ask stays and answers offline.'), icon: '<rect x="4" y="8" width="16" height="11" rx="3"/><path d="M12 8V4M9 13h.01M15 13h.01M2 13v2M22 13v2"/>' },
 ];
 
 const aiSwitchHtml = (): string => {
-  const m = aiSwitch(), pos = (['off', 'ask', 'mcp'] as AiSwitch[]).filter(x => (desktopApp() || x !== 'mcp') && !(askMuted() && x === 'ask'));
+  /* (your agent is one of the choices under Ask, as at the top of Ask itself; a position of its own only while Ask is muted) */
+  const m = aiSwitch(), pos = (['off', 'ask', 'mcp'] as AiSwitch[]).filter(x => (x === 'mcp' ? desktopApp() && askMuted() : !(askMuted() && x === 'ask')));
+  const shown: AiSwitch = m === 'mcp' && !askMuted() ? 'ask' : m;
   const name: Record<AiSwitch, string> = { off: t('Off'), ask: t('Ask'), mcp: t('AI apps (MCP)') };
-  return `<div class="aiswitch" role="radiogroup" aria-label="${esc(t('AI'))}" style="--n:${pos.length};--at:${pos.indexOf(m)}"><span class="aiknob" aria-hidden="true"></span>${pos.map(x => `<button role="radio" class="press" data-aiswitch="${x}" aria-checked="${x === m}">${esc(name[x])}</button>`).join('')}</div>
-    <p class="hint packs-hint" data-aiswitchsaid>${esc(m === 'off' ? t('All AI is off: Ask, learning from your files, the Writing Assistant and AI apps (MCP).') : m === 'mcp' ? t('AI apps you connect (MCP) can use PDFBrick. Ask and its learning are off.') : t('Ask works offline on this PC. AI apps (MCP) are off.'))}</p>`;
+  return `<div class="aiswitch" role="radiogroup" aria-label="${esc(t('AI'))}" style="--n:${pos.length};--at:${pos.indexOf(shown)}"><span class="aiknob" aria-hidden="true"></span>${pos.map(x => `<button role="radio" class="press" data-aiswitch="${x}" aria-checked="${x === shown}">${esc(name[x])}</button>`).join('')}</div>
+    <p class="hint packs-hint" data-aiswitchsaid>${esc(m === 'off' ? t('All AI is off: Ask, learning from your files, the Writing Assistant and AI apps (MCP).') : m === 'mcp' ? t('Ask is on and answers offline. Your agent can use PDFBrick’s tools.') : t('Ask works offline on this PC. AI apps (MCP) are off.'))}</p>`;
 };
 export function intelligenceHtml(): string {
   const p = state.prefs;
   if (!desktopApp()) return `<h1 class="packs-h" id="set-intelligence">${esc(t('Intelligence'))}</h1>${aiSwitchHtml()}<p class="hint packs-hint">${esc(t('The Writing Assistant and AI apps (MCP) are in the PDFBrick app for Windows, where keys stay in the system keychain. This web version has no AI and no network.'))}</p>`;
   const pill = (on: boolean | 'later' | 'never' | 'always', what?: string) => `<span class="pill${on === true || on === 'always' ? ' on' : ''}">${esc(what ?? (on === true ? t('On') : on === 'later' ? t('Later') : on === 'never' ? t('Never') : on === 'always' ? t('Always offline') : t('Off')))}</span>`;
+  const agent = agentOn();
   const rows: [string, string, string][] = [
-    [t('Local AI connection'), t('Talk to a model at an address on this PC or network.'), pill(p.aiMode === 'local')],
-    [t('External AI providers'), t('Send the text you pick to your provider, after you see it.'), pill(p.aiMode === 'connected')],
+    [t('Local AI connection'), t('Talk to a model at an address on this PC or network.'), pill(!agent && p.aiMode === 'local')],
+    [t('External AI providers'), t('Send the text you pick to your provider, after you see it.'), pill(!agent && p.aiMode === 'connected')],
     [t('Internet research'), t('Look things up to check facts.'), pill('later')],
     [t('Automatic document uploads'), t('PDFBrick never sends a file. You approve each text.'), pill('never')],
     [t('Telemetry'), t('PDFBrick sends no usage data.'), pill('never')],
     [t('Core document editing'), t('Works the same in every mode.'), pill('always')],
   ];
-  const local = p.aiMode === 'local', conn = p.aiMode === 'connected', custom = conn && p.aiProvider === 'custom';
-  const sw = aiSwitch();
+  const local = !agent && p.aiMode === 'local', conn = !agent && p.aiMode === 'connected', custom = conn && p.aiProvider === 'custom';
+  const now = agent ? 'agent' : p.aiMode;
+  const mcp = `<h1 class="packs-h">${esc(t('AI apps on this PC (MCP)'))}</h1>
+    <p class="hint packs-hint">${esc(t('Claude Desktop, VS Code and other AI apps can use PDFBrick’s tools on your files, offline. Add this to the app’s MCP settings:'))}</p>
+    <pre class="aimcp" dir="ltr" data-mcp>…</pre><div class="row"><button class="secondary press" data-mcpcopy>${esc(t('Copy'))}</button></div>
+    <p class="hint packs-hint">${esc(t('This keeps the AI app to your Documents folder. Change the path for another folder.'))}</p>
+    <h1 class="packs-h">${esc(t('Teach your AI app'))}</h1>
+    <p class="hint packs-hint">${esc(t('A skill file shows it how to use PDFBrick. With it, the app uses PDFBrick’s command line, which isn’t kept to one folder.'))}</p>
+    <div class="kept airows">${SKILL_APPS.map(([id, name, where]) => `<div class="pack"><div><p class="lbl">${esc(name)}</p><p class="hint" dir="ltr">${esc(where)}</p></div><button class="secondary press" data-skill="${id}" disabled>${esc(t('Add'))}</button></div>`).join('')}</div>`;
   return `<h1 class="packs-h" id="set-intelligence">${esc(t('Intelligence'))}</h1>${aiSwitchHtml()}
-    ${sw === 'ask' ? `<p class="hint packs-hint">${esc(t('Choose how much PDFBrick may use AI. Editing always works offline.'))}</p>
-    <div class="aimodes" role="radiogroup" aria-label="${esc(t('Intelligence'))}">${MODES.map(m => `<button role="radio" class="aimode press" data-aimode="${m.id}" aria-checked="${p.aiMode === m.id}" tabindex="${p.aiMode === m.id ? 0 : -1}"><span class="aimh"><svg viewBox="0 0 24 24" aria-hidden="true">${m.icon}</svg><b>${esc(m.name())}</b><span class="pill">${esc(m.tag())}</span></span><span class="hint">${esc(m.line())}</span></button>`).join('')}</div>
+    ${aiSwitch() !== 'off' && !askMuted() ? `<p class="hint packs-hint">${esc(t('Choose how much PDFBrick may use AI. Editing always works offline.'))}</p>
+    <div class="aimodes" role="radiogroup" aria-label="${esc(t('Intelligence'))}">${MODES.map(m => `<button role="radio" class="aimode press" data-aimode="${m.id}" aria-checked="${now === m.id}" tabindex="${now === m.id ? 0 : -1}"><span class="aimh"><svg viewBox="0 0 24 24" aria-hidden="true">${m.icon}</svg><b>${esc(m.name())}</b><span class="pill">${esc(m.tag())}</span></span><span class="hint">${esc(m.line())}</span></button>`).join('')}</div>
     ${local || conn ? `<div class="aiconn">
       ${conn ? `<label class="lbl">${esc(t('Provider'))}<select data-aiset="aiProvider">${(Object.keys(PROVIDERS) as Prefs['aiProvider'][]).map(k => `<option value="${k}"${p.aiProvider === k ? ' selected' : ''}>${esc(k === 'custom' ? t('Other (OpenAI-compatible)') : PROVIDERS[k])}</option>`).join('')}</select></label>` : ''}
       ${local ? `<label class="lbl">${esc(t('Address'))}<input data-aiset="aiLocalUrl" dir="ltr" value="${esc(p.aiLocalUrl)}" placeholder="${LOCAL_URL}" spellcheck="false"></label>` : ''}
@@ -44,26 +55,20 @@ export function intelligenceHtml(): string {
       ${conn ? `<label class="lbl">${esc(t('API key'))}<span class="aikeyrow"><input type="password" data-aikey dir="ltr" autocomplete="off" spellcheck="false" placeholder="${esc(t('Paste your key'))}"><button class="secondary press" data-savekey>${esc(t('Save key'))}</button><button class="secondary press" data-dropkey hidden>${esc(t('Remove'))}</button></span><small data-keystate></small></label>` : ''}
       <label class="lbl">${esc(t('Model'))}<span class="aikeyrow"><input data-aiset="${local ? 'aiLocalModel' : 'aiModel'}" dir="ltr" list="ai-models" value="${esc(local ? p.aiLocalModel : p.aiModel)}" placeholder="${esc(conn && p.aiProvider === 'anthropic' ? 'claude-sonnet-5-5' : t('Find models to pick one'))}" spellcheck="false"><button class="secondary press" data-models>${esc(t('Find models'))}</button></span><datalist id="ai-models"></datalist></label>
       <div class="row"><button class="secondary press" data-aitest>${esc(t('Test'))}</button><span class="hint" data-aistatus aria-live="polite"></span></div><div data-allowed></div></div>` : ''}
+    ${agent ? mcp : ''}
     <div class="kept airows">${rows.map(([n, h, r]) => `<div class="pack"><div><p class="lbl">${esc(n)}</p><p class="hint">${esc(h)}</p></div>${r}</div>`).join('')}</div>
     <p class="hint ailock"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>${esc(t('Nothing leaves this computer until you see it and press Send. Keys stay in the system keychain.'))}</p>
-    ` : ''}
-    ${sw === 'mcp' ? `<h1 class="packs-h">${esc(t('AI apps on this PC (MCP)'))}</h1>
-    <p class="hint packs-hint">${esc(t('Claude Desktop, VS Code and other AI apps can use PDFBrick’s tools on your files, offline. Add this to the app’s MCP settings:'))}</p>
-    <pre class="aimcp" dir="ltr" data-mcp>…</pre><div class="row"><button class="secondary press" data-mcpcopy>${esc(t('Copy'))}</button></div>
-    <p class="hint packs-hint">${esc(t('This keeps the AI app to your Documents folder. Change the path for another folder.'))}</p>
-    <h1 class="packs-h">${esc(t('Teach your AI app'))}</h1>
-    <p class="hint packs-hint">${esc(t('A skill file shows it how to use PDFBrick. With it, the app uses PDFBrick’s command line, which isn’t kept to one folder.'))}</p>
-    <div class="kept airows">${SKILL_APPS.map(([id, name, where]) => `<div class="pack"><div><p class="lbl">${esc(name)}</p><p class="hint" dir="ltr">${esc(where)}</p></div><button class="secondary press" data-skill="${id}" disabled>${esc(t('Add'))}</button></div>`).join('')}</div>` : ''}`;
+    ` : agent ? mcp : ''}`;
 }
 
 /** The apps that read skills: Claude Code from its own folder, the others from one they share (skill.rs). */
 const SKILL_APPS = [['claude', 'Claude Code', '~/.claude/skills'], ['agents', 'Codex, Cursor, Gemini CLI', '~/.agents/skills']] as const;
 
 export function wireIntelligence(root: HTMLElement, redraw: () => void) {
-  /* the AI switch: one tap, and Ask, its learning, the Writing Assistant and the AI apps follow at once */
+  /* the AI switch: one tap, and Ask, its learning, the Writing Assistant and your agent follow at once */
   const sws = [...root.querySelectorAll<HTMLElement>('[data-aiswitch]')];
   sws.forEach((b, i) => {
-    b.addEventListener('click', () => { void setAiSwitch(b.dataset.aiswitch as AiSwitch).then(() => { redraw(); refresh('chrome'); }); });
+    b.addEventListener('click', () => { if (b.getAttribute('aria-checked') === 'true') return; void setAiSwitch(b.dataset.aiswitch as AiSwitch).then(() => { redraw(); refresh('chrome'); }); });
     b.addEventListener('keydown', e => { const step = { ArrowRight: 1, ArrowLeft: -1 }[e.key]; if (!step) return; e.preventDefault(); sws[(i + step + sws.length) % sws.length].click(); });
   });
   if (!desktopApp()) return;
@@ -76,7 +81,10 @@ export function wireIntelligence(root: HTMLElement, redraw: () => void) {
     e.preventDefault(); modes[(i + step + modes.length) % modes.length].click();
     requestAnimationFrame(() => root.querySelector<HTMLElement>('[data-aimode][aria-checked="true"]')?.focus());
   }));
-  root.querySelectorAll<HTMLElement>('[data-aimode]').forEach(b => b.addEventListener('click', () => { set('aiMode', b.dataset.aimode!); redraw(); refresh('chrome'); document.getElementById('set-intelligence')?.scrollIntoView({ block: 'start' }); }));
+  root.querySelectorAll<HTMLElement>('[data-aimode]').forEach(b => b.addEventListener('click', async () => {
+    const to = b.dataset.aimode!;
+    if (to === 'agent') await setAiSwitch('mcp'); else { if (agentOn()) await setAiSwitch('ask'); set('aiMode', to); }
+    redraw(); refresh('chrome'); document.getElementById('set-intelligence')?.scrollIntoView({ block: 'start' }); }));
   root.querySelectorAll<HTMLInputElement | HTMLSelectElement>('[data-aiset]').forEach(el => el.addEventListener('change', () => {
     const k = el.dataset.aiset as keyof Prefs, v = el.value.trim();
     /* an address checked before it is kept */

@@ -7,7 +7,7 @@ import { collectGarbage } from './gc';
 import { tagsCarrier } from './tags-carry';
 
 /** One bookmark, read from a file: its title, the page it opens (by index in that file) and how. */
-export interface Mark { title: string; page?: number; view: PDFObject[]; uri?: string; color?: PDFObject; flags?: number; open: boolean; kids: Mark[]; /** another kind of action (another file, a menu command), with the file it was read from */ action?: { dict: PDFDict; doc: PDFDocument } }
+export interface Mark { title: string; page?: number; view: PDFObject[]; uri?: string; color?: PDFObject; flags?: number; open: boolean; kids: Mark[]; /** another kind of action (another file, a menu command), with the file it was read from */ action?: { dict: PDFDict; doc: PDFDocument }; /** the bookmark as the file has it */ item?: PDFDict; /** written back into the file it was read from as `item` has it (where it opens, colour, everything): only its title and place in the list are new */ own?: boolean }
 
 const text = (o: unknown) => (o instanceof PDFString || o instanceof PDFHexString ? o.decodeText() : '');
 
@@ -43,7 +43,7 @@ export function readOutline(doc: PDFDocument): Mark[] {
     let item = parent.lookup(PDFName.of('First'));
     while (item instanceof PDFDict && !seen.has(item) && depth < 50) {
       seen.add(item);
-      const m: Mark = { title: text(item.lookup(PDFName.of('Title'))), view: [], open: false, kids: [] };
+      const m: Mark = { title: text(item.lookup(PDFName.of('Title'))), view: [], open: false, kids: [], item };
       let dest: unknown = item.lookup(PDFName.of('Dest'));
       const act = item.lookup(PDFName.of('A'));
       if (dest === undefined && act instanceof PDFDict) {
@@ -97,10 +97,13 @@ export function writeOutline(doc: PDFDocument, marks: Mark[], pages: PDFPage[] =
   const put = (list: Mark[], parent: PDFRef) => {
     const refs = list.map(() => ctx.nextRef());
     list.forEach((m, k) => {
-      const d: Record<string, PDFObject> = { Title: PDFHexString.fromText(m.title), Parent: parent };
+      const d: Record<string, PDFObject> = {};
+      if (m.own && m.item) for (const [key, v] of m.item.entries()) if (!['Prev', 'Next', 'First', 'Last', 'Count'].includes(key.decodeText())) d[key.decodeText()] = v;
+      d.Title = PDFHexString.fromText(m.title); d.Parent = parent;
       if (k > 0) d.Prev = refs[k - 1];
       if (k < list.length - 1) d.Next = refs[k + 1];
-      if (m.page !== undefined && pages[m.page]) d.Dest = ctx.obj([pages[m.page].ref, ...(m.view.length ? m.view : [PDFName.of('Fit')])]);
+      if (m.own && m.item) { /* as it was */ }
+      else if (m.page !== undefined && pages[m.page]) d.Dest = ctx.obj([pages[m.page].ref, ...(m.view.length ? m.view : [PDFName.of('Fit')])]);
       else if (m.uri) d.A = ctx.obj({ S: 'URI', URI: uriString(m.uri) });
       else if (m.action) d.A = m.action.doc.context === ctx ? m.action.dict : PDFObjectCopier.for(m.action.doc.context, ctx).copy(m.action.dict);
       if (m.color) d.C = m.color;
@@ -204,6 +207,15 @@ export function fixLinks(src: PDFDocument, out: PDFDocument, from: number[], pag
     set(ctx.obj([ref, ...where.view]) as PDFArray);
     return true;
   };
+  /* pages of this same file: a link that opens nothing now but has a frame round it (as LaTeX draws them, and any link
+     that does not say) keeps the frame, so the page looks as it did; without one it goes */
+  const framed = (a: PDFDict): boolean => {
+    if (src !== out || a.get(PDFName.of('Subtype'))?.toString() !== '/Link') return false;
+    const bs = a.lookup(PDFName.of('BS')), b = a.lookup(PDFName.of('Border')), wide = bs instanceof PDFDict ? bs.lookup(PDFName.of('W')) : b instanceof PDFArray ? b.lookup(2) : undefined;
+    if (!a.has(PDFName.of('AP')) && wide instanceof PDFNumber && wide.asNumber() <= 0) return false;
+    for (const k of ['Dest', 'A', 'AA', 'PA']) a.delete(PDFName.of(k));
+    return true;
+  };
   pages.forEach((p, k) => {
     const annots = p.node.lookup(PDFName.of('Annots')), sAnnots = src.getPage(from[k]).node.lookup(PDFName.of('Annots'));
     if (!(annots instanceof PDFArray)) return;
@@ -214,8 +226,8 @@ export function fixLinks(src: PDFDocument, out: PDFDocument, from: number[], pag
       if (a.has(PDFName.of('P'))) a.set(PDFName.of('P'), p.ref);
       if (!(s instanceof PDFDict)) return true;
       const sAct = s.lookup(PDFName.of('A')), act = a.lookup(PDFName.of('A'));
-      if (s.has(PDFName.of('Dest')) && !remap(s.lookup(PDFName.of('Dest')), d => a.set(PDFName.of('Dest'), d))) return false;
-      if (goTo(sAct) && act instanceof PDFDict && !remap(sAct instanceof PDFDict ? sAct.lookup(PDFName.of('D')) : undefined, d => act.set(PDFName.of('D'), d))) return false;
+      if (s.has(PDFName.of('Dest')) && !remap(s.lookup(PDFName.of('Dest')), d => a.set(PDFName.of('Dest'), d))) return framed(a);
+      if (goTo(sAct) && act instanceof PDFDict && !remap(sAct instanceof PDFDict ? sAct.lookup(PDFName.of('D')) : undefined, d => act.set(PDFName.of('D'), d))) return framed(a);
       const sAA = s.lookup(PDFName.of('AA')), aa = a.lookup(PDFName.of('AA'));
       if (sAA instanceof PDFDict && aa instanceof PDFDict) for (const [key, v] of sAA.entries()) {
         const sv = sAA.lookup(key), av = aa.lookup(key);

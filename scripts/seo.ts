@@ -63,6 +63,8 @@ const ROW_ICONS = Object.fromEntries([...readText('src/ui/rows.ts').matchAll(/^\
 // ---------------------------------------------------------------- a small Markdown reader (what our docs use, no more)
 function inline(s: string): string {
   return esc(s)
+    /* (`` a`b `` holds a backtick, as in Markdown) */
+    .replace(/``\s?(.+?)\s?``/g, (_m, c: string) => `<code>${c.replace(/`/g, '&#96;')}</code>`)
     .replace(/`([^`]+)`/g, '<code>$1</code>')
     .replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>')
     .replace(/(^|[^*])\*([^*\s][^*]*)\*/g, '$1<em>$2</em>')
@@ -343,7 +345,7 @@ const canRun = agentTools.filter(t => t.scriptable), forPeople = agentTools.filt
 const fill = (s: string) => s.replace(/\{\{SCRIPTABLE\}\}/g, String(canRun.length)).replace(/\{\{WINDOWS\}\}/g, String(forPeople.length)).replace(/\{\{INTERACTIVE\}\}/g, forPeople.map(t => t.label).join(', '));
 files.set('site/agents/tools.json', `${JSON.stringify({
   name: 'pdfbrick', title: 'PDFBrick', version: F.released_version, about: SITE + 'agents/', guide: SITE + 'agents/guide.md', os: 'Windows 10, Windows 11', price: 'free', license: F.license,
-  mcp: { transport: 'stdio', command: '%LOCALAPPDATA%\\PDFBrick\\pdfbrick.exe', args: ['mcp', '--folder', 'FOLDER'], turnOn: 'Settings > Intelligence > AI apps (MCP)', tools: ['list_tools', 'tool_settings', 'read_text', 'search_files', 'check_pdf', 'fill_form', 'redact', 'run_tool', 'run_workflow'] },
+  mcp: { transport: 'stdio', command: '%LOCALAPPDATA%\\PDFBrick\\pdfbrick.exe', args: ['mcp', '--folder', 'FOLDER'], turnOn: 'Ask > Your agent, or Settings > Intelligence > Your agent', tools: ['list_tools', 'tool_settings', 'read_text', 'search_files', 'check_pdf', 'fill_form', 'redact', 'run_tool', 'run_workflow'] },
   commandLine: { run: 'pdfbrick.exe run TOOL FILE.pdf [--setting value] [--with FILE] -o OUT --json', check: 'pdfbrick.exe check FILE.pdf [conditions] --json', exitCodes: { 0: 'done', 1: 'a file could not be done, or a check failed', 2: 'the command was wrong', 3: 'stopped by the time limit' } },
   tools: agentTools,
 }, null, 1)}\n`);

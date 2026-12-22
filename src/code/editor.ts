@@ -93,6 +93,13 @@ export async function openCode(f: CodeFile) {
   ta.addEventListener('input', () => { lines(); title(); clearTimeout(timer); hl.textContent = ta.value + '\n'; timer = window.setTimeout(colour, 250); });
   ta.addEventListener('scroll', () => { hl.parentElement!.scrollTop = ta.scrollTop; hl.parentElement!.scrollLeft = ta.scrollLeft; nums.scrollTop = ta.scrollTop; });
   ta.addEventListener('keyup', where); ta.addEventListener('click', where);
+  /* Puts text in the place of some, as typing does, so Ctrl+Z takes it back (setRangeText ends the box's own undo). */
+  const type = (text: string, from: number, to: number) => {
+    if (ta.value.slice(from, to) === text) return;
+    ta.setSelectionRange(from, to);
+    let done = false; try { done = text ? document.execCommand('insertText', false, text) : document.execCommand('delete'); } catch { /* put in the other way */ }
+    if (!done) { ta.setRangeText(text, from, to, 'end'); ta.dispatchEvent(new Event('input')); }
+  };
   ta.addEventListener('keydown', e => {
     /* Tab indents the way the file does (a tab, or two spaces), every line of a selection over several; Shift+Tab
        takes one step back */
@@ -102,18 +109,17 @@ export async function openCode(f: CodeFile) {
       if (v.slice(s, eIdx).includes('\n')) {
         const from = v.lastIndexOf('\n', s - 1) + 1, to = v[eIdx - 1] === '\n' ? eIdx - 1 : eIdx, was = v.slice(from, to).split('\n');
         const now = was.map(l => (!e.shiftKey ? l && step + l : l.startsWith(step) ? l.slice(step.length) : l.replace(/^ /, ''))).join('\n');
-        ta.setRangeText(now, from, to, 'select');
+        type(now, from, to); ta.setSelectionRange(from, from + now.length);
       } else if (e.shiftKey) {
         const ls = v.lastIndexOf('\n', s - 1) + 1, cut = v.startsWith(step, ls) ? step.length : v.startsWith(' ', ls) ? 1 : 0;
-        if (cut) { ta.setRangeText('', ls, ls + cut, 'preserve'); ta.selectionStart = ta.selectionEnd = Math.max(ls, s - cut); }
-      } else ta.setRangeText(step, s, eIdx, 'end');
-      ta.dispatchEvent(new Event('input'));
+        if (cut) { type('', ls, ls + cut); ta.selectionStart = ta.selectionEnd = Math.max(ls, s - cut); }
+      } else type(step, s, eIdx);
     }
     /* Enter keeps the line's indent */
     if (e.key === 'Enter' && !e.ctrlKey) {
       e.preventDefault();
       const s = ta.selectionStart, ls = ta.value.lastIndexOf('\n', s - 1) + 1, indent = /^[\t ]*/.exec(ta.value.slice(ls, s))![0];
-      ta.setRangeText(`\n${indent}`, s, ta.selectionEnd, 'end'); ta.dispatchEvent(new Event('input'));
+      type(`\n${indent}`, s, ta.selectionEnd);
     }
     if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') { e.preventDefault(); void save(e.shiftKey); }
     if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'f') { e.preventDefault(); el.querySelector<HTMLInputElement>('.cvfind input')!.focus(); }

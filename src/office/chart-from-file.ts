@@ -4,8 +4,8 @@ import { esc, toast, readFiles } from '../app/dom';
 import { chartSvg, chartData, chartPng, chartName, CHART_TYPES, type ChartType, type ChartData } from './chart';
 import { show, addr, parseRef } from './formula';
 import { bookCalc } from './book-calc';
-import { key, used, parseDelimited, guessSeparator, readXlsx, tableSheet, type Sheet } from './sheet-io';
-import { decodeText } from '../formats/registry';
+import { key, used, readXlsx, tableSheet, type Sheet } from './sheet-io';
+import { readTable } from './delimited';
 import { readNumber } from '../paper/table';
 import { t } from '../i18n/i18n';
 
@@ -22,11 +22,8 @@ export function pickBook(): Promise<{ name: string; book: Sheet[] } | null> {
       if (!f) { resolve(null); return; }
       try {
         if (/\.(xlsx|xlsm)$/i.test(f.name)) resolve({ name: f.name, book: readXlsx(f.bytes) });
-        else {
-          /* (as Sheets opens one: text that starts with = stays text, never a live formula) */
-          const text = decodeText(f.bytes);
-          resolve({ name: f.name, book: [tableSheet({ rows: parseDelimited(text, guessSeparator(text, f.name)), text: [] }, 'Sheet1')] });
-        }
+        /* (as Sheets opens one: text that starts with = stays text, and 1.250 in a file with decimal commas is a thousand) */
+        else resolve({ name: f.name, book: [tableSheet(readTable(f.bytes, f.name), 'Sheet1')] });
       } catch (e) { toast(t('{name} could not be read: {why}', { name: f.name, why: (e as Error).message }), 'bad'); resolve(null); }
     };
     input.oncancel = () => resolve(null);

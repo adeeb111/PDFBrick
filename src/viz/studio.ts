@@ -174,9 +174,9 @@ async function fromFile(): Promise<Source | null> {
   const io = await import('../office/sheet-io');
   const none = () => { toast(t('{name} has no table to draw: it needs a row of names and a row under it.', { name: f.name }), 'bad'); return null; };
   try {
-    if (/\.xls[xm]$/i.test(f.name)) { const g = (await import('../office/book-calc')).gridsOf(io.readXlsx(f.bytes)).find(x => x.rows.length > 1); return g ? { id: `f:${f.name}`, name: f.name, ...firstRows(g.rows), ...(g.all ? { all: g.all.rows - 1 } : {}) } : none(); }
-    const text = (await import('../formats/registry')).decodeText(f.bytes);
-    const rows = io.parseDelimited(text, io.guessSeparator(text, f.name));
+    if (/\.xls[xm]$/i.test(f.name)) { const g = (await import('../office/book-calc')).gridsOf(io.readXlsx(f.bytes), undefined, (await import('../office/formula')).dataText).find(x => x.rows.length > 1); return g ? { id: `f:${f.name}`, name: f.name, ...firstRows(g.rows), ...(g.all ? { all: g.all.rows - 1 } : {}) } : none(); }
+    /* (read as Sheets reads it: 1.250 in a file with decimal commas is a thousand) */
+    const { rows } = (await import('../office/delimited')).readTable(f.bytes, f.name);
     return rows.length > 1 ? { id: `f:${f.name}`, name: f.name, ...firstRows(rows) } : none();
   } catch (e) { toast(t('{name} could not be read: {reason}', { name: f.name, reason: (e as Error).message }), 'bad'); return null; }
 }

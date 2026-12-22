@@ -2,7 +2,7 @@
 import { strFromU8, type Unzipped } from 'fflate';
 import { safeUnzip } from '../formats/zip';
 import { x, XML, zip, coreProps, toBase64 } from '../rebuild/ooxml';
-import { colName, parseRef, literal, mapRefs, renameRefs, toFileFormula, fromFileFormula, typedFmt, mayArray, overBlocks, chartNum, type NumFmt, type RefEnd, type Val, Err, type RefText } from './formula';
+import { colName, parseRef, literal, literalAs, mapRefs, renameRefs, toFileFormula, fromFileFormula, typedFmt, mayArray, overBlocks, chartNum, type NumFmt, type RefEnd, type Val, Err, type RefText } from './formula';
 import { parseXml, all, kids, type El } from '../formats/xmlite';
 import { MAX_ROWS, MAX_COLS } from './delimited';
 import { t, tn, currentLang } from '../i18n/i18n';
@@ -50,10 +50,12 @@ export interface Style { b?: boolean; i?: boolean; color?: string; fill?: string
 /** A row or column inserted (d 1) or removed (d -1) at `at` (0-based). */
 export type LineMove = { row: boolean; at: number; d: 1 | -1 };
 /** Rows sorted: where each row that moved went (from, to), in columns c1 to c2 only. */
-export type SortMove = { sort: [number, number][]; c1: number; c2: number };
-export type Move = LineMove | SortMove;
+export type SortMove = { sort: [number, /** -1: the row was taken out */ number][]; c1: number; c2: number };
+/** Cells cut and pasted elsewhere on their sheet: where they were (0-based), and how far down and across they went. */
+export type CutMove = { cut: { r1: number; c1: number; r2: number; c2: number }; dr: number; dc: number };
+export type Move = LineMove | SortMove | CutMove;
 /** The moves that put rows or columns in or took them out. */
-export const lineMoves = (moves?: Move[]): LineMove[] => (moves ?? []).filter((m): m is LineMove => !('sort' in m));
+export const lineMoves = (moves?: Move[]): LineMove[] => (moves ?? []).filter((m): m is LineMove => 'row' in m);
 export interface Sheet {
   /** stays the same when the sheet is renamed: live items find their sheet by it */ id?: string; name: string; cells: Map<string, string>; styles: Map<string, Style>; colW: Map<number, number>; freeze: boolean; charts?: Chart[];
   /** names usable in this sheet's formulas (Excel's defined names): name → what it stands for, such as Sheet1!$A$1:$A$9 */
@@ -76,7 +78,7 @@ export interface Sheet {
   /** what the Excel file it came from held that PDFBrick does not keep (macros, merged cells…): asked about again
    *  before saving as .xlsx, also after the workbook has been kept in a project and reopened */
   lost?: string[];
-  /** rows and columns inserted or removed, and rows sorted, since the sheet was read from its Excel file, in order:
+  /** rows and columns inserted or removed, rows sorted, and cells cut and pasted, since the sheet was read from its Excel file, in order:
    *  saving back into that file moves what sits beside the cells (merged cells, notes, links, pictures, tables) with them */
   moves?: Move[];
   /** merged cells, as ranges (A1:C2): shown as one cell, its top-left one's value */
@@ -156,7 +158,7 @@ export function tableSheet(t: Pick<Delimited, 'rows' | 'text'>, name: string): S
   /* an apostrophe in front is the text's own ('tis), unless it guards a sign, as PDFBrick's own CSV writes '=… */
   t.rows.forEach((r, ri) => r.forEach((v, ci) => v !== '' && s.cells.set(key(ri, ci), /^'(?![=+\-@\t\r])/.test(v) ? `'${v}` : v)));
   /* an amount in euros, pounds or yen keeps its sign on screen, as one typed into a cell does */
-  t.rows.forEach((r, ri) => r.forEach((v, ci) => { const m = /^[-(]? ?([€£¥])/.exec(v); if (m && typeof literal(v) === 'number') s.styles.set(key(ri, ci), { fmt: 'currency', cur: CUR_SYMBOL[m[1]] }); }));
+  t.rows.forEach((r, ri) => r.forEach((v, ci) => { const m = /^[-(]? ?([€£¥])|([€£¥])\s*$/.exec(v); if (m && typeof literal(v) === 'number') s.styles.set(key(ri, ci), { fmt: 'currency', cur: CUR_SYMBOL[m[1] ?? m[2]] }); }));
   for (const [r, c] of t.text) s.styles.set(key(r, c), { fmt: 'text' });
   /* text from a file that starts with = is text, never a live formula (any program's, not only PDFBrick's '=); so is a
      code: its zeros in front, and every digit of a long one, stay as written */
@@ -286,7 +288,7 @@ export function renameSheet(book: Sheet[], i: number, to: string): void {
 }
 
 /** Currency number formats: PDFBrick writes "#,##0.00 [$EUR]"; Excel's own forms carry a symbol. */
-const CUR_SYMBOL: Record<string, string> = { '€': 'EUR', '£': 'GBP', '¥': 'JPY', '₹': 'INR', '৳': 'BDT', '₩': 'KRW', '₽': 'RUB', '₺': 'TRY', 'CHF': 'CHF' };
+export const CUR_SYMBOL: Record<string, string> = { '€': 'EUR', '£': 'GBP', '¥': 'JPY', '₹': 'INR', '৳': 'BDT', '₩': 'KRW', '₽': 'RUB', '₺': 'TRY', 'CHF': 'CHF' };
 function currencyOf(code: string): string | undefined {
   const iso = /\[\$([A-Z]{3})(?:[-\]])/.exec(code)?.[1]; if (iso) return iso;
   const sym = /\[\$([^\]-]+)[-\]]/.exec(code)?.[1]; if (sym && CUR_SYMBOL[sym]) return CUR_SYMBOL[sym];
@@ -377,6 +379,9 @@ export function readXlsx(bytes: Uint8Array, parts?: Unzipped): Sheet[] {
     return s;
   });
   let missing = 0;
+  /* the names of the file's own tables, known before its formulas are read */
+  const tableNames = new Set(Object.keys(z).filter(p => /^xl\/tables\/[^/]+\.xml$/i.test(p)).flatMap(p => { const te = each(parseXml(strFromU8(z[p])), 'table')[0], n = te?.attrs.displayName ?? te?.attrs.name ?? ''; return validName(n) && /^[A-Z]{1,3}\d+:[A-Z]{1,3}\d+$/.test(te?.attrs.ref ?? '') ? [n.toLowerCase()] : []; }));
+  const outside = (f: string) => { const bare = f.replace(/"[^"]*"/g, '').replace(/'[^']*'/g, ''); return /\[\d+\]/.test(bare) || [...bare.matchAll(/([\p{L}_\\][\p{L}\p{N}_.\\]*)\[/gu)].some(m => !tableNames.has(m[1].toLowerCase())); };
   const out = each(wb, 'sheet').map(sh => {
     // r:id: the reader keeps names without their prefix, so it is "id" (the plain sheetId is a different attribute)
     const target = rel.get(sh.attrs.id ?? '') ?? '', part = `xl/${target.replace(/^\/?xl\//, '').replace(/^\.\//, '')}`;
@@ -431,9 +436,9 @@ export function readXlsx(bytes: Uint8Array, parts?: Unzipped): Sheet[] {
       if (f && fEl?.attrs.t === 'array' && fEl.attrs.ref && (c.attrs.cm !== undefined || mayArray(`=${f}`))) { const [a, b] = fEl.attrs.ref.split(':').map(parseRef); if (a && b) arrays.push({ r: ref.r, c: ref.c, r2: b.r, c2: b.c }); }
       // a formula from before spilling may give a block; Excel shows one value for it (marked once names are known)
       else if (f && c.attrs.cm === undefined) legacy.push({ s, k: key(ref.r, ref.c) });
-      // a formula using an Excel table (Table1[Value]) or another workbook ([1]Rates!B2) cannot be worked out here:
+      // a formula using another workbook ([1]Rates!B2), or a table that is not in this file, cannot be worked out here:
       // the value Excel last saved is shown instead (the opening note says so)
-      if (f && v !== '' && /\[\d+\]|[A-Za-z_\\][\w.]*\[/.test(f.replace(/"[^"]*"/g, '').replace(/'[^']*'/g, ''))) { f = ''; cached++; }
+      if (f && v !== '' && outside(f)) { f = ''; cached++; }
       const xs = xfs[Number(c.attrs.s ?? 0)], st: Style = xs ? { ...xs } : {};
       let val = f ? `=${f}` : t === 's' ? (shared[Number(v)] ?? (lostText++, '')) : t === 'inlineStr' ? textOf(kids(c, 'is')[0] ?? c) || v : t === 'str' ? unX(v) : t === 'b' ? (v === '1' ? 'TRUE' : 'FALSE') : t === 'e' ? v : v;
       // text that looks like a number (00123, 1e3) stays text: it is marked Text, as Excel shows it
@@ -713,7 +718,7 @@ const xlText = (t: string) => t.replace(/_x([0-9A-Fa-f]{4})_/g, '_x005F_x$1_').r
 /** What was typed in a cell as it is written: the number it is (`lv`; null when written as typed) and the number format
  *  a number typed with no format of the cell's own is given (`tf`: 50% a percentage, 2024-01-31 a date). */
 function typedIn(s: Sheet, k: string, raw: string, heads: Set<string>): { lv: ReturnType<typeof literal> | null; tf: NumFmt | undefined } {
-  const lv = raw && !raw.startsWith('=') && !heads.has(k) && s.styles.get(k)?.fmt !== 'text' && !/^\s*-?0\d/.test(raw) && !/^\s*[-+]?\d{16,}\s*$/.test(raw) ? literal(raw) : null;
+  const lv = raw && !raw.startsWith('=') && !heads.has(k) && s.styles.get(k)?.fmt !== 'text' && !/^\s*-?0\d/.test(raw) && !/^\s*[-+]?\d{16,}\s*$/.test(raw) ? literalAs(raw, s.styles.get(k)?.fmt) : null;
   return { lv, tf: typeof lv === 'number' && !s.styles.get(k)?.fmt ? typedFmt(raw) : undefined };
 }
 /** Whether writeXlsx gives the cell at `k` a number format of its own from what was typed in it (so its look in the

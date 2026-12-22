@@ -24,7 +24,7 @@ const LIST: [string, Unit][] = [
   ['tbsp|tbs|tablespoon', 'tbs'], ['tsp|teaspoon', 'tsp'], ['fl oz|fluid ounce|floz', 'oz'], ['pt|pint', 'pt'], ['uk pint|imperial pint', 'uk_pt'],
   ['qt|quart', 'qt'], ['uk quart|imperial quart', 'uk_qt'], ['barrel|bbl', 'barrel'], ['bushel', 'bushel'],
   ['gill', [0.11829411825, 'l']], ['peck', [8.80976754172, 'l']], ['hogshead', [238.480942392, 'l']], ['firkin', [40.91481, 'l']],
-  ['acre', 'us_acre'], ['hectare|ha', 'ha'], ['are', 'ar'],
+  ['acre', 'uk_acre'], ['hectare|ha', 'ha'], ['are', 'ar'],
   ['c|celsius|centigrade', 'C'], ['f|fahrenheit', 'F'], ['k|kelvin', 'K'],
   ['km/h|kph|kmh|kilometer per hour|kilometre per hour|km per hour', 'km/h'], ['mph|mile per hour', 'mph'],
   ['m/s|meter per second|metre per second', 'm/s'], ['knot|kn|kt', 'kn'],
@@ -99,8 +99,8 @@ const TEMP: Record<string, (v: string) => string> = { 'C>F': v => `${v}*9/5+32`,
 const num = (s: string): string | null => {
   const t = s.trim(), neg = t.startsWith('-') ? '-' : '', n = t.replace(/^-/, '');
   if (/^(\d+\.?\d*|\.\d+)(e[+-]?\d+)?$/i.test(n)) return neg + n;
-  if (/^\d{1,3}(,\d{3})+(\.\d+)?$/.test(n) || /^\d{1,2}(,\d{2})+,\d{3}(\.\d+)?$/.test(n)) return neg + n.replace(/,/g, '');
-  if (/^\d+,(\d{1,2}|\d{4,})$/.test(n)) return neg + n.replace(',', '.');
+  if (/^(?!0+,)\d{1,3}(,\d{3})+(\.\d+)?$/.test(n) || /^(?!0+,)\d{1,2}(,\d{2})+,\d{3}(\.\d+)?$/.test(n)) return neg + n.replace(/,/g, '');
+  if (/^(\d+,(\d{1,2}|\d{4,})|0+,\d+)$/.test(n)) return neg + n.replace(',', '.');
   return null;
 };
 const NUM = String.raw`-?(?:\d[\d,]*(?:\.\d+)?|\.\d+)(?:e[+-]?\d+)?`;
@@ -152,6 +152,10 @@ export function formulaOf(text: string): string | null {
     .replace(/\s*\b(?:to the power of|to the power|raised to(?: the power of)?)\b\s*/g, '^').replace(/(?<=[\d)])\s*squared\b/g, '^2').replace(/(?<=[\d)])\s*cubed\b/g, '^3')
     .replace(/(?<=[\d)\s])[x×]\s*(?=[\d(])/g, '*').replace(/÷/g, '/').replace(/\*\*/g, '^');
   let bad = false;
+  /* "2 1/2" is two and a half; "100 000" is one number; other digits side by side ("12 3") are not a sum */
+  e = e.replace(/(?<![\d.,/])(\d+)\s+(\d{1,2})\s*\/\s*(\d{1,3})(?![\d.,])/g, (m, a: string, b: string, c: string) => (Number(b) && Number(b) < Number(c) ? `(${a}+${b}/${c})` : m))
+    .replace(/(?<![\d.,])\d{1,3}(?:\s\d{3})+(?!\d)/g, m => m.replace(/\s/g, ''));
+  if (/\d\s+[\d.]/.test(e)) return null;
   e = e.replace(/(?:\d[\d,]*(?:\.\d+)?|\.\d+)(?:e[+-]?\d+)?/g, m => { const n = num(m); if (n === null) bad = true; return n ?? m; });
   if (bad) return null;
   e = e.replace(/\bsqrt\s*\(/g, 'SQRT(').replace(/\s+/g, '').replace(/(?<=[\d)%])\(/g, '*(').replace(/\)(?=[\d(])/g, ')*');

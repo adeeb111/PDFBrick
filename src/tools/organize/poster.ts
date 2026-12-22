@@ -6,7 +6,7 @@ import { t } from '../../i18n/i18n';
 export async function run(ctx: ToolContext) {
   const id = requireDoc(ctx), n = ctx.controller.current(id).pageCount;
   const v = await ctx.form('Poster', [
-    { k: 'number', id: 'page', label: 'Page', value: ctx.currentPage + 1, min: 1, max: n },
+    { k: 'number', id: 'page', label: 'Page', value: ctx.currentPage + 1, min: 1, max: n, maxOfFile: true },
     { k: 'number', id: 'across', label: 'Sheets across', value: 2, min: 2, max: 10 },
     { k: 'select', id: 'paper', label: 'Paper you print on', value: 'a4', options: [['a4', 'A4'], ['letter', 'Letter'], ['a3', 'A3']] },
   ], 'Make poster');

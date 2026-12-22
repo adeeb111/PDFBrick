@@ -14,7 +14,11 @@ const why = (k: 'none' | 'stacked' | 'scale' | 'forms' | 'many' | 'busy') => ({
 
 export async function run(ctx: ToolContext) {
   if (!ctx.docId) return;
-  const bytes = ctx.controller.current(ctx.docId).bytes, index = ctx.currentPage;
+  const { bytes, pageCount } = ctx.controller.current(ctx.docId);
+  /* (without its window there is no page in view: it is asked for) */
+  const asked = ctx.unattended ? await ctx.form('Chart to table', [{ k: 'number', id: 'page', label: 'Page', value: 1, min: 1, max: pageCount, step: 1, maxOfFile: true }]) : {};
+  if (!asked) return;
+  const index = ctx.unattended ? Number(asked.page) - 1 : ctx.currentPage;
   const [{ PDFDocument }, C, { charRunsOf, closeChars }] = await Promise.all([import('pdf-lib'), import('../../inspect/chart-data'), import('../../engine/text-chars')]);
   const doc = await PDFDocument.load(bytes, { updateMetadata: false, ignoreEncryption: true });
   const page = doc.getPage(index);

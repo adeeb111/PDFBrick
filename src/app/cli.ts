@@ -19,6 +19,8 @@ export interface CliJob {
   withs: string[];
   /** -o names one file (not a folder): a run that makes more than one result writes none */
   outFile?: boolean;
+  /** that file's name */
+  outName?: string | null;
   /** bricks: the full paths typed (folders or files) and the -o folder (src/bricks/cli.ts) */
   paths?: string[];
   out?: string | null;
@@ -74,6 +76,18 @@ export function toWrite(outputs: File[], doc: File | null, changed: boolean, fai
   if (changed && doc) files.push(doc);
   if (!files.length && !failed && outFile && doc) return { files: [doc], unchanged: true };
   return { files, unchanged: false };
+}
+
+/** Endings that say what a file holds. A name with another one (.tmp, .bak) or with none says nothing, and is taken as typed. */
+const KINDS = /^(pdf|docx?|xlsx?|xlsm|pptx?|od[tsp]|rtf|epub|zip|png|jpg|webp|gif|bmp|tif|jp2|svg|txt|md|csv|tsv|json|xml|html|fdf|xfdf|xmp)$/;
+/** Why a result may not go into the file -o names: its ending says another kind of file (a PDF in "x.xlsx" opens in
+ *  nothing). A text may be called .txt, and what is XML .xml. */
+export function wrongEnding(made: File, outName: string | null | undefined): string | null {
+  const end = (n: string) => (/\.([a-z0-9]+)$/i.exec(n)?.[1] ?? '').toLowerCase().replace(/^jpeg$/, 'jpg').replace(/^tiff$/, 'tif').replace(/^htm$/, 'html');
+  const asked = end(outName ?? ''), is = new TextDecoder('latin1').decode(made.bytes.subarray(0, 5)) === '%PDF-' ? 'pdf' : end(made.name);
+  if (!is || is === asked || !KINDS.test(asked)) return null;
+  if (asked === 'txt' && (/^(md|csv|tsv|json|xml|html|fdf|xfdf|xmp)$/.test(is) || !KINDS.test(is)) || asked === 'md' && is === 'txt' || asked === 'xml' && /^(xfdf|xmp)$/.test(is)) return null;
+  return `the result is a .${is} file, so it was not written as ${outName}: give -o a name that ends in .${is}, or a folder`;
 }
 
 export async function runCli(job: CliJob) {
@@ -161,6 +175,7 @@ export async function runCli(job: CliJob) {
         for (const [k, why] of failed) { const s = `not done: ${k < 0 ? 'the merged file' : job.inputs[k]}: ${why}`; if (json) warned.push(s); else warn(s); }
         if (!made.length) throw new Error('the workflow made nothing');
         if (job.outFile && made.length > 1) throw new Error(`the workflow made ${made.length} files; give -o a folder (end it with \\), so nothing is written over`);
+        const wrong = wrongEnding(made[0], job.outName); if (wrong) throw new Error(wrong);
         const { signatureLost } = await import('../inspect/doc-tests');
         for (const f of made) {
           const at = await write(f, 0); wrote.push(at); if (!json) say(`wrote ${at}`);
@@ -175,25 +190,26 @@ export async function runCli(job: CliJob) {
       if (job.mode === 'help' && job.flags.includes('--json')) {
         /* as data, read from the file given (what a form asks for, say) */
         if (U.INTERACTIVE.has(def.id)) throw new Error(`${def.label} is a window to work in; open it in the app`);
-        const f = job.inputs.length ? await read('in', 0, job.inputs[0]).then(x => (TAKES_LOCKED.has(def.id) ? x : opened(x, () => {}))) : def.needsDocument ? { name: 'blank.pdf', bytes: await blank() } : null;
+        const f = job.inputs.length ? await read('in', 0, job.inputs[0]).then(x => (TAKES_LOCKED.has(def.id) ? x : opened(x, () => {}))) : def.needsDocument ? { name: 'blank.pdf', bytes: await U.samplePdf() } : null;
         const asFile = f && !def.needsDocument && (TAKES_LOCKED.has(def.id) || !isPdf(f.bytes));
         const id = f && !asFile ? await controller.open(f.name, f.bytes) : null;
-        const settings = (await U.settingsOf(def.id, id, asFile ? [f] : [])).flatMap(U.schemaOf);
+        const withs = await Promise.all(job.withs.map((n, i) => read('with', i, n)));
+        const settings = (await U.settingsOf(def.id, id, asFile ? [f, ...withs] : withs)).flatMap(x => U.schemaOf(x, !job.inputs.length));
         const fields = def.id === 'form-data' && f && job.inputs.length ? await import('../forms/model').then(async M => M.fieldsOf(await M.load(f.bytes)).map(({ name, kind, options, value, required, readOnly, page }) => ({ name, kind, ...(options.length ? { options } : {}), value, required, readOnly, page: page + 1 }))) : undefined;
         say(JSON.stringify({ tool: def.id, settings, ...(fields ? { fields } : {}) }));
       } else if (job.mode === 'help') {
         say(`${def.label}\npdfbrick run ${def.id} FILE.pdf [settings] [-o OUT] [--with FILE] [--yes]`);
         if (U.INTERACTIVE.has(def.id)) say('  a window to work in, in the app; it does not run from the command line');
         else {
-          // the settings are found by starting the tool on a file: the one given, or a blank page
+          // the settings are found by starting the tool on a file: the one given, or a small sample
           let id: string | null = null;
           if (def.needsDocument) {
-            const f = job.inputs.length ? await opened(await read('in', 0, job.inputs[0]), warn) : { name: 'blank.pdf', bytes: await blank() };
+            const f = job.inputs.length ? await opened(await read('in', 0, job.inputs[0]), warn) : { name: 'blank.pdf', bytes: await U.samplePdf() };
             id = await controller.open(f.name, f.bytes);
             if (job.inputs.length > 1) say(`  (the settings were read from ${job.inputs[0]}; the other files are not used for --help)`);
           }
           try {
-            const forms = await U.settingsOf(def.id, id);
+            const forms = await U.settingsOf(def.id, id, await Promise.all(job.withs.map((n, i) => read('with', i, n))));
             say(forms.length ? `settings:\n${forms.flatMap(U.describe).join('\n')}` : '  no settings: it runs as it is');
           } catch (e) { warn(text(e)); fail(); }
         }
@@ -208,7 +224,8 @@ export async function runCli(job: CliJob) {
           // a tool that makes a PDF from other files (images to PDF, a Word file): the files that are not PDFs are
           // what it works with, as --with files; it runs once on them, or on each PDF given beside them
           const all = await Promise.all(job.inputs.map(async (name, index) => ({ name, index, bytes: (await read('in', index, name)).bytes })));
-          const asFile = (f: File) => TAKES_LOCKED.has(def.id) || !isPdf(f.bytes);
+          /* (Bates numbering works on PDFs alone: another file is said to be none, never left out unsaid) */
+          const asFile = (f: File) => def.id !== 'bates' && (TAKES_LOCKED.has(def.id) || !isPdf(f.bytes));
           extra.push(...all.filter(asFile));
           targets = all.filter(f => !asFile(f));
           if (!targets.length) targets = [null];
@@ -217,6 +234,8 @@ export async function runCli(job: CliJob) {
         if (!targets.length) throw new Error(`${def.label} works on a PDF: name one, for example pdfbrick run ${def.id} file.pdf`);
         /* pages the check on a change could not compare (core/verify.ts): said in the app's window, so said here too */
         let unlike = 0; (await import('../core/verify')).onUnchecked(n => { unlike += n; });
+        /* Bates numbers run on from file to file: each run starts where the one before ended */
+        const inOrder = def.id === 'bates' && targets.length > 1, first = flags.has('first-number') ? 'first-number' : 'start'; let broken = '';
         for (const t of targets) {
           unlike = 0;
           if (targets.length > 1 && t && !json) say(`${t.name}:`);
@@ -226,6 +245,7 @@ export async function runCli(job: CliJob) {
           let ok = false, done = false, changed = false, id: string | null = null, given: Uint8Array | null = null, locked = false;
           // each file on its own: one that cannot be read, opened or written fails, and the next one still runs
           try {
+            if (broken) throw new Error(`not numbered: the numbers run on from file to file, and ${broken} was not done`);
             if (t) {
               const f = t.bytes ? { name: t.name, bytes: t.bytes } : await read('in', t.index, t.name);
               if (!isPdf(f.bytes)) throw new Error(`${t.name} is not a PDF`);
@@ -244,6 +264,7 @@ export async function runCli(job: CliJob) {
             // -o naming one file takes one result: with more, none is written, so the file -o names is not replaced
             // by the first and then left half done
             if (job.outFile && made.length > 1) throw new Error(`${def.label} made ${made.length} files (${made.map(f => f.name).join(', ')}); give -o a folder (end it with \\)`);
+            const wrong = made.length ? wrongEnding(made[0], job.outName) : null; if (wrong) throw new Error(wrong);
             const { signatureLost } = await import('../inspect/doc-tests'), from = [...(given ? [given] : []), ...extra.map(f => f.bytes)];
             for (const f of made) { const gone = await signatureLost(from, f.bytes); if (gone && ![...said, ...warned].some(s => s.includes(gone))) { if (json) warned.push(gone); else warn(gone); break; } }
             try { for (const f of made) wrote.push(await write(f, t?.index ?? 0)); tell(); }
@@ -252,9 +273,10 @@ export async function runCli(job: CliJob) {
             if (unchanged && !locked && !json) say('the file did not change; it was written unchanged');
             if (!made.length && !r.failed && !json) say('nothing to write: the file did not change');
             ok = !r.failed;
+            if (inOrder && id && ok) flags.set(first, String(Number(flags.get(first) ?? 1) + controller.current(id).pageCount));
           } catch (e) { if (done) said.length = 0; tell(); if (json) warned.push(text(e)); else warn(text(e)); fail(); if (e instanceof U.UnknownSetting) code = 2; }
           // each file is let go once its results are written, so a long batch does not keep them all in memory
-          finally { if (id) { const { closeDoc } = await import('./actions'); await closeDoc(id, true); } }
+          finally { if (inOrder && !ok && t && !broken) broken = t.name; if (id) { const { closeDoc } = await import('./actions'); await closeDoc(id, true); } }
           // ok only when the tool did it and every result was written
           if (json) say(JSON.stringify({ file: t?.name ?? null, ok, changed, wrote, messages: said, warnings: warned }));
         }
@@ -262,11 +284,4 @@ export async function runCli(job: CliJob) {
     }
   } catch (e) { warn(text(e)); code = 2; }
   await invoke('cli_done', { code, out, err });
-}
-
-/** One blank Letter page, to find the settings of a tool that needs a PDF when none was given. */
-async function blank() {
-  const { PDFDocument } = await import('pdf-lib');
-  const d = await PDFDocument.create(); d.addPage([612, 792]);
-  return d.save();
 }

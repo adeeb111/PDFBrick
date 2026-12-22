@@ -40,6 +40,9 @@ export function removeDuplicates(s: Sheet, b: Box, header: boolean, value: (r: n
   rows.forEach((row, i) => row.forEach((x, k) => { const kk = key(from + i, b.c1 + k); if (x.raw !== undefined) s.cells.set(kk, x.raw); if (x.st !== undefined) s.styles.set(kk, x.st); }));
   /* each reference into the box's moved rows follows its row */
   const newOf = new Map(keep.map((r, i) => [r, from + i]));
+  /* (the file's notes and links belong to the cells: saving back moves them with their rows, and takes those of removed rows out) */
+  const went = Array.from({ length: b.r2 - from + 1 }, (_, i): [number, number] => [from + i, newOf.get(from + i) ?? -1]).filter(([a, z]) => a !== z);
+  s.moves = [...(s.moves ?? []), { sort: went, c1: b.c1, c2: b.c2 }];
   const inBox = (c: number) => c >= b.c1 && c <= b.c2;
   const moved = (r: number) => r >= from && r <= b.r2;
   const after = (r: number) => { for (const k of keep) if (k >= r) return newOf.get(k)!; return null; };

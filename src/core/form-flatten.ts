@@ -3,6 +3,7 @@
 // unseen, and a field whose stored drawing is older than its answer is drawn again first.
 import { PDFDict, PDFDropdown, PDFName, PDFBool, PDFNumber, PDFOptionList, PDFRef, PDFStream, PDFTextField, type PDFDocument, type PDFField } from 'pdf-lib';
 import { streamText } from './content';
+import { choiceValue } from '../forms/choices';
 
 const HIDDEN = 2, PRINT = 4, NO_VIEW = 32;
 const N = PDFName.of('N'), AP = PDFName.of('AP');
@@ -22,17 +23,18 @@ function drawn(doc: PDFDocument, w: PDFDict): string {
   return out;
 }
 const answer = (f: PDFField): string | null => {
-  try { return f instanceof PDFTextField ? f.getText() ?? '' : f instanceof PDFDropdown || f instanceof PDFOptionList ? f.getSelected().join('') : null; } catch { return null; /* rich text: as it is drawn */ }
+  try { return f instanceof PDFTextField ? f.getText() ?? '' : f instanceof PDFDropdown || f instanceof PDFOptionList ? choiceValue(f).replace(/\n/g, '') : null; } catch { return null; /* rich text: as it is drawn */ }
 };
 
 /** Draws again the fields with no drawing, and in a form that asks readers to draw its answers (NeedAppearances) those
- *  whose drawing says something else. Returns the names of fields no font here can write. */
+ *  whose drawing says something else, and a password drawn in clear. Returns the names of fields no font here can write. */
 export async function refreshFields(doc: PDFDocument): Promise<string[]> {
   let form; try { form = doc.getForm(); if (!form.getFields().length) return []; } catch { return []; }
   const asks = form.acroForm.dict.lookup(PDFName.of('NeedAppearances')) === PDFBool.True;
   const stale = form.getFields().filter(f => {
     try { if (f.needsAppearancesUpdate()) return true; } catch { return false; }
-    const v = asks ? answer(f) : null;
+    /* a password is drawn as stars, whatever the form asks: letters in its drawing are the password */
+    const v = f instanceof PDFTextField && f.isPassword() ? '' : asks ? answer(f) : null;
     /* (1000 shown as $1,000.00 by the form's own format is the same answer) */
     return v !== null && !f.acroField.getWidgets().every(w => { const d = letters(drawn(doc, w.dict)), a = letters(v); return a ? d.includes(a) : !d; });
   });

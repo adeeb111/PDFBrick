@@ -1,6 +1,6 @@
 # How to use PDFBrick
 
-*Everything you can do, screen by screen, in short steps. Version 1.0.0, with what 1.1 adds.*
+*Everything you can do, screen by screen, in short steps. For version 1.3.*
 
 ## The idea
 
@@ -13,7 +13,7 @@ You can use PDFBrick two ways:
 | Where | Windows 10 or 11, 64-bit | Any current browser, at pdfbrick.com/app |
 | Install | One file, no admin password | Nothing to install |
 | Offline | Always | After the first visit |
-| Only here | Web pages to PDF, the Assistant, printing, watched folders, search your folders | Works on phones and Macs |
+| Only here | Web pages to PDF, the Assistant, printing straight to a printer, watched folders, search your folders | Works on phones and Macs |
 
 ## First start
 
@@ -114,7 +114,7 @@ a file. Answers go by the names of the fields.
 
 ## Ask PDFBrick {#ask}
 
-Press **Ask** at the top, or Ctrl+. (Ctrl and the full stop). It works without any AI model and sends nothing.
+Ask is off at first: turn it on in Settings → Intelligence. Then press **Ask** at the top, or Ctrl+. (Ctrl and the full stop). It works without any AI model and sends nothing.
 
 | Ask | You get |
 |---|---|
@@ -167,7 +167,7 @@ Web archives (.wacz, .warc) open the same way.
 
 ## Terminal
 
-Ctrl+` opens a small shell. Most tools are commands, with their settings as flags (the ones you work in a window,
+`` Ctrl+` `` opens a small shell. Most tools are commands, with their settings as flags (the ones you work in a window,
 such as Redact, Sign and Crop, say so); pipes and grep work. In Windows, `pdfbrick.exe run TOOL in.pdf` runs a tool
 with no window.
 
@@ -193,7 +193,7 @@ right to left.
 | Ctrl+Z, Ctrl+Y | Undo, redo |
 | Ctrl+F | Find in the open files |
 | Ctrl+Shift+F | Search your folders (Windows app) |
-| Ctrl+` | Terminal |
+| `` Ctrl+` `` | Terminal |
 | Alt | Show a letter on every button |
 | F11 | Full screen |
 
@@ -202,7 +202,7 @@ The full list is in **Settings → Keyboard shortcuts**.
 ## Privacy
 
 - Your files never leave your device. Text you send with the Assistant does, after you see it and press Send.
-- No account, no ads, no cookies, no analytics.
+- No account, no ads, no cookies. The app has no analytics; the website counts visits without cookies.
 - The Windows app goes online only when you ask it to: **Check for updates**, Research (Find papers), and an AI
   connection you set up. PDFBrick Web fetches OCR data once per language the first time you read text from a scan.
 
@@ -217,6 +217,7 @@ without, PDFBrick lays the pages out itself.
 
 **Mac or Linux?** Use PDFBrick Web; it works offline after the first visit.
 
-**I made a mistake.** Ctrl+Z. Every change can be undone until you close the file.
+**I made a mistake.** Ctrl+Z. Your last 30 changes can be undone while the file is open (fewer for very large files).
 
-**The app closed unexpectedly.** Open it again and choose **Restore**.
+**The app closed unexpectedly.** Open it again and choose **Restore**. This brings back PDFs, documents, slides and
+drawings, but not a workbook open in Sheets: save that one now and then.

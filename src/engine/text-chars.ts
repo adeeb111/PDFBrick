@@ -47,7 +47,9 @@ function ask(key: string, page: number, bytes?: Uint8Array): Promise<{ page?: Pa
 }
 
 /** Lets go of a file the reader holds open (its key, or the start of its keys). */
-export function closeChars(key: string) { worker?.postMessage({ id: 0, key, page: 0, close: true }); }
+/* (the glyph reader's module, once something was read with it: it keeps the files read last) */
+let glyphMap: typeof import('../text/glyph-map') | null = null;
+export function closeChars(key: string) { worker?.postMessage({ id: 0, key, page: 0, close: true }); glyphMap?.forgetGlyphs(key); }
 
 /** The runs of one page of a file (by a key naming that file's revision), or null when they cannot be read this way
  *  (the page engine's own runs are used then). */
@@ -161,7 +163,7 @@ function finder(chars: Char[], glyphs: import('../text/glyph-map').Glyph[]): (i:
  *  for it (the same place, the same text object), which are put back with the font's letters for that glyph. Null
  *  when nothing could be named, or the page reads no better. */
 export async function byFonts(key: string, bytes: Uint8Array, index: number, pc: NonNullable<PageChars>): Promise<NonNullable<PageChars> | null> {
-  const G = await import('../text/glyph-map');
+  const G = glyphMap = await import('../text/glyph-map');
   const doc = await G.glyphDoc(key, bytes), glyphs = G.pageGlyphs(doc, index);
   if (!glyphs.length) return null;
   /* first whole words, where they can be known for certain; then the letters still not named */

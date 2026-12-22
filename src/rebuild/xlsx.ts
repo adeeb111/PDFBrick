@@ -31,8 +31,8 @@ export function numberOf(text: string, comma = false): { n: number; s?: number }
   let v: string;
   if (comma && /^\d{1,3}(\.\d{3})+$/.test(t)) v = t.replace(/\./g, '');
   else if (comma && /^\d+,\d+$/.test(t)) v = t.replace(',', '.');
-  else if (/^\d{1,3}(,\d{3})+(\.\d+)?$/.test(t) || /^\d{1,2}(,\d{2})+,\d{3}(\.\d+)?$/.test(t) || /^\d+(\.\d+)?$/.test(t)) v = t.replace(/,/g, '');
-  else if (/^\d{1,3}([ \u00a0\u202f.'’]\d{3})+(,\d+)?$/.test(t) || /^\d+,\d{1,2}$/.test(t)) v = t.replace(/[ \u00a0\u202f.'’]/g, '').replace(',', '.');
+  else if (/^(?!0+,)\d{1,3}(,\d{3})+(\.\d+)?$/.test(t) || /^(?!0+,)\d{1,2}(,\d{2})+,\d{3}(\.\d+)?$/.test(t) || /^\d+(\.\d+)?$/.test(t)) v = t.replace(/,/g, '');
+  else if (/^\d{1,3}([ \u00a0\u202f.'’]\d{3})+(,\d+)?$/.test(t) || /^(\d+,\d{1,2}|0,\d+)$/.test(t)) v = t.replace(/[ \u00a0\u202f.'’]/g, '').replace(',', '.');
   else if (/^\d{1,3}([ \u00a0\u202f'’]\d{3})+(\.\d+)?$/.test(t)) v = t.replace(/[ \u00a0\u202f'’]/g, '');
   else return null;
   if (/^0\d/.test(v) || v.replace(/\D/g, '').replace(/^0+/, '').length > 15) return null;

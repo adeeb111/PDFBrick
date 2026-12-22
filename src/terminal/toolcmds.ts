@@ -5,7 +5,7 @@
 import { controller } from '../app/state';
 import { TOOLS, toolById, findTools } from '../tools/registry';
 import { ShError, BUILTINS, type AppCmd, type Io, type Shell } from './sh';
-import { parseFlags, runUnattended, settingsOf, describe, schemaOf, INTERACTIVE, type Output } from './unattended';
+import { parseFlags, runUnattended, settingsOf, describe, schemaOf, samplePdf, INTERACTIVE, type Output } from './unattended';
 import { mounts, pickMount, unmount, splitMount, readMount, writeMount } from './mounts';
 
 type Def = (name: string, usage: string, help: string, cmd: AppCmd) => void;
@@ -229,12 +229,12 @@ export function registerToolCommands(def: Def, taken: (name: string) => boolean,
 }
 
 /** Every tool (or those in `only`), with its settings as data: one JSON line each, each also given to `emit` as soon
- *  as it is known. Every line has the same keys. Tools that need a PDF are started on the file in view, or on a blank
- *  page made for the purpose; a tool whose settings could not be found that way has settings null and an error, not
+ *  as it is known. Every line has the same keys. Tools that need a PDF are started on the file in view, or on a small
+ *  PDF made for the purpose; a tool whose settings could not be found that way has settings null and an error, not
  *  an empty list (which means it has none). */
 export async function toolSchemas(docId: string | null, emit?: (line: string) => void, only?: string[]): Promise<string[]> {
   let id = docId, temp = false;
-  if (!id) { const { PDFDocument } = await import('pdf-lib'); const d = await PDFDocument.create(); d.addPage([612, 792]); id = await controller.open('blank.pdf', await d.save()); temp = true; }
+  if (!id) { id = await controller.open('blank.pdf', await samplePdf()); temp = true; }
   const out: string[] = [];
   const put = (o: object) => { const line = JSON.stringify(o); out.push(line); emit?.(line); };
   try {
@@ -246,7 +246,7 @@ export async function toolSchemas(docId: string | null, emit?: (line: string) =>
         /* (one that asks for a file before its settings is given a blank one: Remove password and its password; none seen
            that way may only mean that it did not take that file) */
         const forms = await settingsOf(t.id, t.needsDocument ? id : null).catch(async e => { if (t.needsDocument || !/--with FILE/.test(String(e))) throw e; return settingsOf(t.id, null, [{ name: 'blank.pdf', bytes: controller.current(id!).bytes }]).catch(() => []).then(f => { if (!f.length) throw e; return f; }); });
-        put({ ...base, scriptable: true, settings: forms.flatMap(schemaOf) });
+        put({ ...base, scriptable: true, settings: forms.flatMap(f => schemaOf(f, temp)) });
       }
       catch (e) { put({ ...base, scriptable: true, settings: null, error: e instanceof Error ? e.message : String(e) }); }
     }

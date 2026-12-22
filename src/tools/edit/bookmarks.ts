@@ -1,15 +1,15 @@
 import { ask } from '../../app/form';
 import type { ToolContext } from '../types';
 import { requireDoc } from '../organize/_shared';
-import { readMarks, writeMarks, unkeepable, targetText, headingsOn, type FlatMark } from '../_bookmarks';
+import { editableMarks, saveMarks, headingsOn, type EditMark } from '../_bookmarks';
 import { esc } from '../../app/dom';
 import { t, tn } from '../../i18n/i18n';
 
 /** Bookmark editor: titles, target pages and nesting, like the bookmarks pane in Acrobat. */
 export async function run(ctx: ToolContext) {
   const id = requireDoc(ctx), rev = ctx.controller.current(id);
-  let marks = await readMarks(ctx.renderer, rev.bytes);
-  const result = await new Promise<FlatMark[] | null>(resolve => {
+  let marks = await editableMarks(rev.bytes);
+  const result = await new Promise<EditMark[] | null>(resolve => {
     const wrap = document.createElement('div');
     wrap.className = 'dialog-wrap';
     wrap.innerHTML = `<div class="dialog report" role="dialog" aria-modal="true" aria-label="${esc(t('Edit bookmarks'))}"><h2>${esc(t('Edit bookmarks'))}</h2>
@@ -22,7 +22,7 @@ export async function run(ctx: ToolContext) {
     const draw = () => {
       list.innerHTML = marks.length ? marks.map((m, i) => `<div class="bm" style="display:flex;gap:6px;align-items:center;margin:3px 0;padding-inline-start:${m.level * 18}px">
         <input data-t="${i}" value="${esc(m.title)}" aria-label="${esc(t('Title'))}" style="flex:1;height:30px">
-        ${m.page < 0 && m.target ? `<span class="hint" title="${esc(targetText(m.target))}" style="width:64px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(t('Link'))}</span>`
+        ${m.page < 0 && m.opens ? `<span class="hint" title="${esc(m.opens)}" style="width:64px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(t('Link'))}</span>`
           : `<input data-p="${i}" type="number" min="1" max="${rev.pageCount}" value="${m.page + 1}" aria-label="${esc(t('Page'))}" style="width:64px;height:30px">`}
         <button class="iconbtn" data-mv="${i}:-1" aria-label="${esc(t('Move up'))}">↑</button><button class="iconbtn" data-mv="${i}:1" aria-label="${esc(t('Move down'))}">↓</button>
         <button class="iconbtn" data-lv="${i}:-1" aria-label="${esc(t('Less indent'))}">←</button><button class="iconbtn" data-lv="${i}:1" aria-label="${esc(t('More indent'))}">→</button>
@@ -46,8 +46,8 @@ export async function run(ctx: ToolContext) {
       if (d.add !== undefined) { marks.push({ title: t('Page {n}', { n: ctx.currentPage + 1 }), page: ctx.currentPage, level: 0 }); draw(); }
       if (d.auto !== undefined) {
         // headings = the largest text on each page (first line in a size clearly above body text)
-        const found: FlatMark[] = [];
-        await ctx.renderer.sync(`${id}#bm`, rev.id, rev.bytes);
+        const found: EditMark[] = [];
+        await ctx.renderer.sync(`${id}#bm`, rev.id, await (await import('../../secure/clean')).withoutHiddenLayers(rev.bytes));
         try {
         for (let p = 0; p < rev.pageCount; p++) found.push(...headingsOn(await ctx.renderer.textRuns(`${id}#bm`, p), p));
         } finally { await ctx.renderer.close(`${id}#bm`); }
@@ -61,9 +61,6 @@ export async function run(ctx: ToolContext) {
     });
   });
   if (!result) return;
-  // bookmarks that open another file's page or run an action cannot be written back: asked before they lose it
-  const lost = unkeepable(result);
-  if (lost.length && !await ask(tn(lost.length, '{n} bookmark opens another file or runs an action that cannot be kept ({titles}). Saving leaves it with no target. Save anyway?', '{n} bookmarks open another file or run actions that cannot be kept ({titles}). Saving leaves them with no target. Save anyway?', { titles: lost.slice(0, 3).map(m => m.title).join(', ') }))) return;
-  await ctx.controller.apply(id, { kind: 'bookmarks', label: t('Edited bookmarks'), run: bytes => writeMarks(ctx.renderer, bytes, result) });
+  await ctx.controller.apply(id, { kind: 'bookmarks', label: t('Edited bookmarks'), run: bytes => saveMarks(bytes, result) });
   ctx.toast(tn(result.length, 'Saved {n} bookmark.', 'Saved {n} bookmarks.'));
 }

@@ -1,7 +1,7 @@
 ## Connect it {#connect}
 
 1. Install the [Windows app](/get). Everything runs on your PC.
-2. In PDFBrick, open **Settings → Intelligence** and choose **AI apps (MCP)**. It is off until you do.
+2. In PDFBrick, open **Ask** and choose **Your agent** at the top (or in **Settings → Intelligence**). It is off until you do. Ask stays, and answers offline.
 3. Copy the settings shown there into your AI app. They hold the right path for your PC. Or start from one of these, with your own name in place of `YOU`:
 
 ### Claude Desktop, Cursor

@@ -4,14 +4,14 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>The Theory of Everything | PDFBrick</title>
-<meta name="description" content="How every part of PDFBrick works, in plain words, with where to find it in the code. Version 1.0.0.">
+<meta name="description" content="How every part of PDFBrick works, in plain words, with where to find it in the code. For version 1.3.">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
 <link rel="canonical" href="https://pdfbrick.com/theory-of-everything.html">
 <meta property="og:type" content="article">
 <meta property="og:site_name" content="PDFBrick">
 <meta property="og:url" content="https://pdfbrick.com/theory-of-everything.html">
 <meta property="og:title" content="The Theory of Everything">
-<meta property="og:description" content="How every part of PDFBrick works, in plain words, with where to find it in the code. Version 1.0.0.">
+<meta property="og:description" content="How every part of PDFBrick works, in plain words, with where to find it in the code. For version 1.3.">
 <meta property="og:image" content="https://pdfbrick.com/assets/og.png">
 <meta property="og:image:width" content="1200"><meta property="og:image:height" content="630">
 <meta name="twitter:card" content="summary_large_image">
@@ -21,7 +21,7 @@
 <script src="/assets/theme.js"></script>
 <link rel="stylesheet" href="/assets/page.css">
 <script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"PDFBrick","item":"https://pdfbrick.com/"},{"@type":"ListItem","position":2,"name":"The Theory of Everything","item":"https://pdfbrick.com/theory-of-everything.html"}]}</script>
-<script type="application/ld+json">{"@context":"https://schema.org","@type":"TechArticle","headline":"PDFBrick: The Theory of Everything","description":"How every part of PDFBrick works, in plain words, with where to find it in the code. Version 1.0.0.","url":"https://pdfbrick.com/theory-of-everything.html","dateModified":"2026-12-15","inLanguage":"en","author":{"@type":"Person","name":"Adeeb Khan"},"about":{"@id":"https://pdfbrick.com/#software"}}</script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"TechArticle","headline":"PDFBrick: The Theory of Everything","description":"How every part of PDFBrick works, in plain words, with where to find it in the code. For version 1.3.","url":"https://pdfbrick.com/theory-of-everything.html","dateModified":"2026-12-22","inLanguage":"en","author":{"@type":"Person","name":"Adeeb Khan"},"about":{"@id":"https://pdfbrick.com/#software"}}</script>
 </head>
 <body>
 <a class="skip" href="#main">Skip to content</a>
@@ -32,7 +32,7 @@
 <p class="crumbs"><a href="/">PDFBrick</a> / <span>The Theory of Everything</span></p>
 <div class="doc">
 <h1>PDFBrick: The Theory of Everything</h1>
-<p class="dek">How every part of PDFBrick works, in plain words, with where to find it in the code. Version 1.0.0.</p>
+<p class="dek">How every part of PDFBrick works, in plain words, with where to find it in the code. For version 1.3.</p>
 <nav aria-label="Contents" class="note"><p><b>Contents</b></p><p><a href="#1-the-idea-in-one-breath">1. The idea in one breath</a> · <a href="#2-five-promises-the-design-follows">2. Five promises the design follows</a> · <a href="#3-the-big-picture">3. The big picture</a> · <a href="#4-the-parts-one-by-one">4. The parts, one by one</a> · <a href="#5-safety-nets">5. Safety nets</a> · <a href="#6-what-leaves-your-device-and-what-never-does">6. What leaves your device (and what never does)</a> · <a href="#7-pdfbrick-web-offline-and-on-phones">7. PDFBrick Web, offline and on phones</a> · <a href="#8-honest-limits">8. Honest limits</a> · <a href="#9-build-and-release">9. Build and release</a></p></nav>
 <h2 id="1-the-idea-in-one-breath">1. The idea in one breath</h2>
 <p>PDFBrick does the work where the file already is: on your own computer or phone. It is one program that reads, edits, makes and checks documents, and it never needs a server.</p>
@@ -43,7 +43,7 @@
 <div class="tablewrap"><table><thead><tr><th>Promise</th><th>What it means in the code</th></tr></thead><tbody><tr><td><strong>Your files stay with you</strong></td><td>No server receives files. Tools turn bytes into bytes on the device. The PDF engine has its font download switched off, so even rendering makes no network call.</td></tr><tr><td><strong>One place changes a document</strong></td><td>Tools never edit a file directly. They describe a change; the Document Controller runs it on a copy, checks the result, then keeps it.</td></tr><tr><td><strong>No admin rights</strong></td><td>The installer writes to your user folder. Printing, scanning and fonts use what Windows already lets a normal user do.</td></tr><tr><td><strong>Readable source</strong></td><td>TypeScript in <code>src/</code>, one folder per part, a comment at the top of every file saying what it is for. Apache-2.0.</td></tr><tr><td><strong>Plain words</strong></td><td>Messages say what happened and what to do, never an error code alone. A damaged file is called damaged, with where it breaks.</td></tr></tbody></table></div>
 <h2 id="3-the-big-picture">3. The big picture</h2>
 <p>A file goes down this path, top to bottom:</p>
-<ol><li><strong>Your file</strong>: a PDF, Word, Excel, a photo, a capture …</li><li><strong>Opening</strong> (<code>src/formats</code>): checked by its contents, read in a worker, turned into a PDF, a document, a sheet or a drawing.</li><li><strong>Document Controller</strong> (<code>src/core</code>): the only code that changes a document. Each change is a new revision; Undo steps back.</li><li><strong>Tools (79)</strong> (<code>src/tools</code>) ask the controller for changes. The <strong>PDFium renderer</strong> (<code>src/engine</code>, WebAssembly) only reads, to draw the pages you see.</li><li><strong>Workspaces</strong>: Read, Edit, Draw, Tools, Inspect · Write, Sheets, Slides · Story · Terminal.</li><li><strong>Save / Save as</strong> (PDF, Word, Excel, PowerPoint, pictures) → your device.</li></ol>
+<ol><li><strong>Your file</strong>: a PDF, Word, Excel, a photo, a capture …</li><li><strong>Opening</strong> (<code>src/formats</code>): checked by its contents, read in a worker, turned into a PDF, a document, a sheet or a drawing.</li><li><strong>Document Controller</strong> (<code>src/core</code>): the only code that changes a document. Each change is a new revision; Undo steps back.</li><li><strong>Tools (83)</strong> (<code>src/tools</code>) ask the controller for changes. The <strong>PDFium renderer</strong> (<code>src/engine</code>, WebAssembly) only reads, to draw the pages you see.</li><li><strong>Workspaces</strong>: Read, Edit, Draw, Tools, Inspect · Write, Sheets, Slides · Story · Terminal.</li><li><strong>Save / Save as</strong> (PDF, Word, Excel, PowerPoint, pictures) → your device.</li></ol>
 <h2 id="4-the-parts-one-by-one">4. The parts, one by one</h2>
 <h3 id="4-1-the-document-controller-src-core-controller-ts">4.1 The Document Controller (<code>src/core/controller.ts</code>)</h3>
 <p>Every change to a PDF is an <strong>Operation</strong>: a short name, a label for the history (&quot;Rotated pages 2–3&quot;) and a pure function, old bytes in, new bytes out.</p>

@@ -377,8 +377,9 @@ fn send(provider: &str, target: &url::Url, body: Option<&Value>, stop: &AtomicBo
     let left_out = saved.is_some() && !key_may_go(target);
     let key = key_for(provider, target, saved)?;
     let only_lan = lan_only(provider, target);
+    /* (180 s without a word, not for the whole answer: a slow model on this PC was cut off while it still wrote) */
     let resolve = move |h: &str| { let found = find(h)?; if only_lan { lan_addresses(found) } else { Ok(found) } };
-    let agent = ureq::AgentBuilder::new().resolver(resolve).timeout_connect(std::time::Duration::from_secs(10)).timeout(std::time::Duration::from_secs(180)).redirects(0).build();
+    let agent = ureq::AgentBuilder::new().resolver(resolve).timeout_connect(std::time::Duration::from_secs(10)).timeout_read(std::time::Duration::from_secs(180)).timeout_write(std::time::Duration::from_secs(180)).redirects(0).build();
     /* (the address as checked, parsed once: the host checked is the host reached) */
     let mut req = agent.request_url(if body.is_some() { "POST" } else { "GET" }, target);
     if let Some(k) = key.as_deref() { req = sign(provider, req, k); }

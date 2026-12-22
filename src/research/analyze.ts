@@ -14,7 +14,7 @@ const QUANTITY = new RegExp(String.raw`(?<![\w.,'\u2019])([-\u2212](?=[\d$€£]
 const valueOf = (n: string) => {
   const t = n.replace(/[ \u00a0\u202f'\u2019]/g, ''), dot = t.lastIndexOf('.'), comma = t.lastIndexOf(',');
   if (dot >= 0 && comma >= 0) return Number(comma > dot ? t.replace(/\./g, '').replace(',', '.') : t.replace(/,/g, ''));
-  if (comma >= 0) return Number(/^\d{1,3}(,\d{3})+$|^\d{1,2}(,\d{2})+,\d{3}$/.test(t) ? t.replace(/,/g, '') : t.replace(',', '.'));
+  if (comma >= 0) return Number(/^(?!0+,)\d{1,3}(,\d{3})+$|^(?!0+,)\d{1,2}(,\d{2})+,\d{3}$/.test(t) ? t.replace(/,/g, '') : t.replace(',', '.'));
   return Number(t);
 };
 /** The quantities in a sentence: a number with a unit ("1 ms", "99.999 %", "10 Gbps", "$1,200", "1 200 EUR", "-10 °C"). */

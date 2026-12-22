@@ -186,11 +186,16 @@ fn find(d: &Path, id: &str) -> Result<Kept, String> {
     if !id_ok(id) { return Err("No such kept copy.".into()); }
     load(d)?.into_iter().find(|k| k.id == id).ok_or_else(|| "That kept copy is gone (the oldest are removed to save space).".into())
 }
+/// A copy set aside while it is put back.
+const ASIDE: &str = "putting-back.tmp";
 /// Puts a kept copy back in its file's place; the version there now is kept first, so this can be taken back too.
 pub(crate) fn restore_in(d: &Path, id: &str) -> Result<String, String> {
+    /* (one at a time: two shared the copy set aside, and one file could get the other's content) */
+    static ONE: std::sync::Mutex<()> = std::sync::Mutex::new(());
+    let _one = ONE.lock().unwrap_or_else(|e| e.into_inner());
     let k = find(d, id)?;
     /* (set aside first: keeping the version there now may drop the oldest copy, which can be this one) */
-    let aside = d.join("putting-back.tmp");
+    let aside = d.join(ASIDE);
     std::fs::copy(d.join(&k.id), &aside).map_err(|e| format!("The kept copy could not be read: {e}"))?;
     let done = put_back(d, &k, &aside);
     let _ = std::fs::remove_file(&aside);
@@ -221,6 +226,8 @@ pub(crate) fn forget_in(d: &Path, path: Option<&str>) -> Result<(), String> {
         }
     });
     sweep(d, &list);
+    /* (left by a run that stopped while it put a copy back) */
+    let _ = std::fs::remove_file(d.join(ASIDE));
     store(d, &list)?;
     if left > 0 { Err(format!("{left} kept copies could not be removed (open in another program?).")) } else { Ok(()) }
 }

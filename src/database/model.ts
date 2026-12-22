@@ -85,7 +85,8 @@ export function amount(s: string): { v: number; unit: string } | null {
   t = t.replace(/(\d)['\u2019](?=\d{3})/g, '$1');
   if (dotGroups(t, unit)) t = t.replace('.', '');
   else if (/^-?\d{1,3}(\s\d{3})+([.,]\d+)?$/.test(t)) t = t.replace(/\s/g, '').replace(',', '.');
-  else if (/^-?\d{1,3}(,\d{3})+(\.\d+)?$/.test(t) || /^-?\d{1,2}(,\d{2})+,\d{3}(\.\d+)?$/.test(t) || /^-?(\d+(\.\d+)?|\.\d+)$/.test(t)) t = t.replace(/,/g, '');
+  /* (0,125 is a decimal: no thousands group starts with 0) */
+  else if (/^-?(?!0+,)\d{1,3}(,\d{3})+(\.\d+)?$/.test(t) || /^-?(?!0+,)\d{1,2}(,\d{2})+,\d{3}(\.\d+)?$/.test(t) || /^-?(\d+(\.\d+)?|\.\d+)$/.test(t)) t = t.replace(/,/g, '');
   else if (/^-?\d{1,3}(\.\d{3})+(,\d+)?$/.test(t) || /^-?\d+,\d+$/.test(t)) t = t.replace(/\./g, '').replace(',', '.');
   else if (!/^-?\d+(\.\d+)?e[+-]?\d{1,3}$/i.test(t)) return null;
   const v = Number(t); return Number.isFinite(v) ? { v: neg ? -v : v, unit } : null;
@@ -96,6 +97,8 @@ export const unitsOf = (xs: string[]) => [...new Set(xs.map(x => amount(x)?.unit
 /* a number that would not come back as it was written: a code with zeros in front, more digits than a number holds */
 const isCode = (s: string) => /^-?0\d/.test(s) || s.replace(/\D/g, '').length > 15 || /^\d+(\.\d+)?e/i.test(s);
 const MONTHS: Record<string, number> = { jan: 1, feb: 2, mar: 3, apr: 4, may: 5, jun: 6, jul: 7, aug: 8, sep: 9, oct: 10, nov: 11, dec: 12 };
+/* (a month's whole name or its short one: "Market 5 2026" is no date) */
+const MONTH = '((?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|sept?(?:ember)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?))', MDY = new RegExp(`^${MONTH}\\.?\\s+(\\d{1,2}),?\\s+(\\d{4})$`, 'i'), DMY = new RegExp(`^(\\d{1,2})\\s+${MONTH}\\.?,?\\s+(\\d{4})$`, 'i');
 const SLASHED = /^(\d{1,2})[-/.](\d{1,2})[-/.](\d{4})$/;
 /** A date as YYYY-MM-DD: 2026-11-30, 30/11/2026, 11/30/2026, Nov 30 2026, 30 Nov 2026. One that reads both ways
  *  (03/04/2026) goes by `order` (this PC's when not given); null: it is left alone. A date that does not exist is none. */
@@ -103,8 +106,8 @@ export function isoDate(s: string, order: Order | null = localOrder()): string |
   const ok = (y: number, m: number, d: number) => (y > 1000 && y < 3000 && m >= 1 && m <= 12 && d >= 1 && d <= new Date(Date.UTC(y, m, 0)).getUTCDate() ? `${y}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}` : null);
   let m = /^(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})(?:[T ]00:00(?::00(?:\.0+)?)?Z?)?$/.exec(s); if (m) return ok(+m[1], +m[2], +m[3]);
   m = SLASHED.exec(s); if (m) { const a = +m[1], b = +m[2]; return a > 12 || a === b ? ok(+m[3], b, a) : b > 12 ? ok(+m[3], a, b) : order === 'dmy' ? ok(+m[3], b, a) : order === 'mdy' ? ok(+m[3], a, b) : null; }
-  m = /^([A-Za-z]{3})[a-z]*\.?\s+(\d{1,2}),?\s+(\d{4})$/.exec(s); if (m && MONTHS[m[1].toLowerCase()]) return ok(+m[3], MONTHS[m[1].toLowerCase()], +m[2]);
-  m = /^(\d{1,2})\s+([A-Za-z]{3})[a-z]*\.?,?\s+(\d{4})$/.exec(s); if (m && MONTHS[m[2].toLowerCase()]) return ok(+m[3], MONTHS[m[2].toLowerCase()], +m[1]);
+  m = MDY.exec(s); if (m && MONTHS[m[1].slice(0, 3).toLowerCase()]) return ok(+m[3], MONTHS[m[1].slice(0, 3).toLowerCase()], +m[2]);
+  m = DMY.exec(s); if (m && MONTHS[m[2].slice(0, 3).toLowerCase()]) return ok(+m[3], MONTHS[m[2].slice(0, 3).toLowerCase()], +m[1]);
   return null;
 }
 /** How a column writes its dates: the order its own dates show (a 30 in front is a day), 'mixed' when they show both,

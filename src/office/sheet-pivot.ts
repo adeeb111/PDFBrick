@@ -75,6 +75,8 @@ export function pivotGrid(p: Pivot, src: Val[][], labels: { total: string; blank
   const rowKeys = rf.length ? uniq(rf) : [[]], colKeys = cf.length ? uniq(cf) : [[]];
   const agg = (rows: Val[][], i: number, fn: PivotFn): Val => {
     const vals = rows.map(r => r[i]), nums = vals.filter((v): v is number => typeof v === 'number');
+    /* (an error in what is added up is the answer, as in Excel; only the counts go on) */
+    if (fn !== 'count' && fn !== 'countNums') { const bad = vals.find(v => v instanceof Err); if (bad) return bad; }
     switch (fn) {
       case 'count': return vals.filter(v => v instanceof Err || text(v) !== '').length;
       case 'countNums': return nums.length;
@@ -88,7 +90,7 @@ export function pivotGrid(p: Pivot, src: Val[][], labels: { total: string; blank
   const kOf = (k: Val[]) => JSON.stringify(k.map(one));
   /* the rows of each item, sorted out once: a large source is gone through a few times, not once for every cell */
   const split = (rows: Val[][], idx: number[]) => { const m = new Map<string, Val[][]>(); for (const r of rows) { const k = keyOf(r, idx); (m.get(k) ?? m.set(k, []).get(k)!).push(r); } return m; };
-  const across = (rows: Val[][]) => { const m = cf.length ? split(rows, cf) : null; return colKeys.flatMap(ck => { const own = m ? m.get(kOf(ck)) ?? [] : rows; return vf.map(v => agg(own, v.i, v.fn)); }); };
+  const across = (rows: Val[][]) => { const m = cf.length ? split(rows, cf) : null; return colKeys.flatMap(ck => { const own = m ? m.get(kOf(ck)) : rows; /* (nothing in the source for the two together: an empty cell, as in Excel, not 0 or an error) */ return vf.map(v => (own ? agg(own, v.i, v.fn) : null)); }); };
   const byRow = split(data, rf);
   const out: Val[][] = [];
   // the heading rows: with a column field, its items over the values

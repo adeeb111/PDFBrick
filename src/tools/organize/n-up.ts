@@ -38,11 +38,12 @@ export async function run(ctx: ToolContext) {
     }
   }
   placed.forEach(f => f());
-  // bookmarks open the sheet their page is on, and the file keeps its properties, language and XMP metadata
-  const { readOutline, moveOutline, writeOutline } = await import('../../core/carry');
+  // bookmarks open the sheet their page is on, and the file keeps its properties, language, XMP metadata and attached files
+  const { readOutline, moveOutline, writeOutline, carryFiles } = await import('../../core/carry');
   const marks = moveOutline(readOutline(src), i => Math.floor(i / n), false);
   if (marks.length) writeOutline(out, marks);
   (await import('../../core/ops')).copyInfo(src, out);
+  carryFiles(src, out);
   await ctx.openAsNew(`${baseName(ctx.docName())}-${n}up.pdf`, await out.save());
   ctx.toast(t('Made a {n}-up file. It opened as a new tab.', { n }) + taggedNote(src.catalog.has(PDFName.of('StructTreeRoot'))));
 }

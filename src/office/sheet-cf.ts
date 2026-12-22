@@ -23,13 +23,15 @@ export interface CfRule {
   look?: CfLook;
   /** a colour scale's points (2 or 3), lowest first */
   scale?: { t: 'min' | 'max' | 'num' | 'percent' | 'percentile'; v?: string; color: string }[];
-  /** a data bar's colour */
+  /** a data bar's colour, and where it is empty and full when that is not the lowest and highest value */
   bar?: string;
+  barEnds?: { t: 'min' | 'max' | 'num' | 'percent' | 'percentile'; v?: string }[];
   stop?: boolean;
 }
 
 const KNOWN = new Set<CfType>(['cellIs', 'containsText', 'notContainsText', 'beginsWith', 'endsWith', 'duplicateValues', 'uniqueValues', 'top10', 'aboveAverage', 'expression', 'colorScale', 'dataBar', 'containsBlanks', 'notContainsBlanks']);
 const OPS = new Set<CfOp>(['greaterThan', 'lessThan', 'between', 'notBetween', 'equal', 'notEqual', 'greaterThanOrEqual', 'lessThanOrEqual']);
+const POINTS = ['min', 'max', 'num', 'percent', 'percentile'];
 const SQREF = /^[A-Z]{1,3}\d{1,7}(:[A-Z]{1,3}\d{1,7})?( [A-Z]{1,3}\d{1,7}(:[A-Z]{1,3}\d{1,7})?)*$/;
 
 /** The looks of the workbook's differential formats (styles.xml <dxfs>), by their place. */
@@ -56,7 +58,9 @@ export function readRules(sheet: El, dxfs: CfLook[], colorOf: (c: El | undefined
     if (!SQREF.test(ref)) continue;
     for (const r of kids(cf, 'cfRule')) {
       const type = r.attrs.type as CfType;
-      if (!KNOWN.has(type)) { other++; continue; }
+      /* (an average with so many standard deviations, and a point given by a formula, are not worked out here: left to the
+         file and counted, never drawn as another rule) */
+      if (!KNOWN.has(type) || Number(r.attrs.stdDev) > 0 || [...kids(kids(r, 'colorScale')[0], 'cfvo'), ...kids(kids(r, 'dataBar')[0], 'cfvo')].some(p => p.attrs.type === 'formula' || (p.attrs.type === 'num' && !Number.isFinite(Number(p.attrs.val))))) { other++; continue; }
       const rule: CfRule = { ref, type };
       const op = r.attrs.operator as CfOp; if (op && OPS.has(op)) rule.op = op;
       const f = kids(r, 'formula').map(e => e.text.trim()).filter(Boolean).slice(0, 2); if (f.length) rule.f = f;
@@ -76,6 +80,8 @@ export function readRules(sheet: El, dxfs: CfLook[], colorOf: (c: El | undefined
       }
       const db = kids(r, 'dataBar')[0];
       if (db) rule.bar = `#${colorOf(kids(db, 'color')[0]) ?? '638EC6'}`;
+      const ends = kids(db, 'cfvo').slice(0, 2).map(p => ({ t: (POINTS.includes(p.attrs.type ?? '') ? p.attrs.type : 'min') as 'min', ...(p.attrs.val !== undefined ? { v: p.attrs.val } : {}) }));
+      if (ends.length === 2 && !(ends[0].t === 'min' && (ends[1].t as string) === 'max')) rule.barEnds = ends;
       if ((type === 'colorScale' && !cs) || (type === 'dataBar' && !db)) { other++; continue; }
       out.push({ p: Number(r.attrs.priority) || 0, r: rule });
     }
@@ -97,7 +103,7 @@ export function rulesXml(rules: CfRule[], dxfs: CfLook[], fileFormula: (f: strin
     const f = r.f ?? (r.text !== undefined ? [r.type === 'containsText' ? `NOT(ISERROR(SEARCH("${r.text.replace(/"/g, '""')}",${first})))` : r.type === 'notContainsText' ? `ISERROR(SEARCH("${r.text.replace(/"/g, '""')}",${first}))` : r.type === 'beginsWith' ? `LEFT(${first},LEN("${r.text.replace(/"/g, '""')}"))="${r.text.replace(/"/g, '""')}"` : `RIGHT(${first},LEN("${r.text.replace(/"/g, '""')}"))="${r.text.replace(/"/g, '""')}"`]
       : r.type === 'containsBlanks' ? [`LEN(TRIM(${first}))=0`] : r.type === 'notContainsBlanks' ? [`LEN(TRIM(${first}))>0`] : []);
     const inner = r.scale ? `<colorScale>${r.scale.map(p => `<cfvo type="${p.t}"${p.v !== undefined ? ` val="${x(p.v)}"` : ''}/>`).join('')}${r.scale.map(p => `<color rgb="${rgb(p.color)}"/>`).join('')}</colorScale>`
-      : r.bar ? `<dataBar><cfvo type="min"/><cfvo type="max"/><color rgb="${rgb(r.bar)}"/></dataBar>`
+      : r.bar ? `<dataBar>${(r.barEnds ?? [{ t: 'min' }, { t: 'max' }] as NonNullable<CfRule['barEnds']>).map(p => `<cfvo type="${p.t}"${p.v !== undefined ? ` val="${x(p.v)}"` : ''}/>`).join('')}<color rgb="${rgb(r.bar)}"/></dataBar>`
       : f.map(v => `<formula>${x(fileFormula(v))}</formula>`).join('');
     return `<conditionalFormatting sqref="${r.ref}"><cfRule ${attrs}>${inner}</cfRule></conditionalFormatting>`;
   }).join('');
@@ -114,6 +120,8 @@ export const refOf = (b: Box) => (b.r1 === b.r2 && b.c1 === b.c2 ? `${colName(b.
 /** bar: a data bar's length, and barAt where it starts, as parts of the cell's width */
 export interface CfShown extends CfLook { bar?: number; barAt?: number; barColor?: string }
 
+/** Equal to 15 digits, as Excel compares: 0.1 + 0.2 is 0.3. */
+const near = (a: number, b: number) => a === b || Number(a.toPrecision(15)) === Number(b.toPrecision(15));
 /** Works the rules out over the sheet's cells, ready to draw: one look per cell that a rule holds for. `cells`: the
  *  keys of the cells that have something ("r,c"); value: a cell's worked-out value; formula: a rule's formula worked
  *  out at a cell (its relative references moved there from the rule's first cell). */
@@ -151,8 +159,8 @@ export function cfLooks(rules: CfRule[], cells: Iterable<string>, value: (r: num
       test = (v, r, c) => {
         if (v === null || v === '') v = 0;
         const a = cmp(rule.f![0], r, c), b = rule.f![1] !== undefined ? cmp(rule.f![1], r, c) : null;
-        const same = (p: Val, q: Val) => (typeof p === 'string' && typeof q === 'string' ? p.toLowerCase() === q.toLowerCase() : p === q);
-        const order = (p: Val, q: Val) => (typeof p === 'number' && typeof q === 'number' ? p - q : typeof p === 'string' && typeof q === 'string' ? p.localeCompare(q, undefined, { sensitivity: 'base' }) : typeof p === 'string' ? 1 : -1);
+        const same = (p: Val, q: Val) => (typeof p === 'string' && typeof q === 'string' ? p.toLowerCase() === q.toLowerCase() : typeof p === 'number' && typeof q === 'number' ? near(p, q) : p === q);
+        const order = (p: Val, q: Val) => (typeof p === 'number' && typeof q === 'number' ? (near(p, q) ? 0 : p - q) : typeof p === 'string' && typeof q === 'string' ? p.localeCompare(q, undefined, { sensitivity: 'base' }) : typeof p === 'string' ? 1 : -1);
         if (a instanceof Err || b instanceof Err) return false;
         switch (rule.op) {
           case 'greaterThan': return order(v, a) > 0; case 'lessThan': return order(v, a) < 0;
@@ -190,6 +198,11 @@ export function cfLooks(rules: CfRule[], cells: Iterable<string>, value: (r: num
         if (got.fill === undefined) got.fill = scaleColor(v, pts);
       } else if (rule.bar) {
         if (typeof v !== 'number') return;
+        /* (ends of its own: empty at one, full at the other, whatever the lowest and highest values are) */
+        if (rule.barEnds && got.bar === undefined) {
+          const a = at(rule.barEnds[0].t, rule.barEnds[0].v), z = at(rule.barEnds[1].t, rule.barEnds[1].v), part = (q: number) => (z > a ? Math.max(0, Math.min(1, (q - a) / (z - a))) : q >= z ? 1 : 0), axis = a < 0 ? part(0) : 0;
+          got.bar = Math.abs(part(v) - axis); got.barAt = Math.min(axis, part(v)); got.barColor = v < 0 ? '#FF0000' : rule.bar;
+        }
         /* with numbers under 0 the bars start from a line at 0: those go back from it, in red, as Excel draws them */
         if (got.bar === undefined && lo < 0) {
           const top = Math.max(0, hi), axis = -lo / (top - lo), at = (v - lo) / (top - lo);
@@ -249,6 +262,7 @@ export function cleanRule(raw: unknown): CfRule | null {
   const l = r.look as Record<string, unknown> | undefined;
   if (l && typeof l === 'object') { const look: CfLook = {}; if (color(l.fill)) look.fill = color(l.fill); if (color(l.color)) look.color = color(l.color); if (l.b === true) look.b = true; if (l.i === true) look.i = true; out.look = look; }
   if (Array.isArray(r.scale)) { const sc = (r.scale as Record<string, unknown>[]).slice(0, 3).filter(p => p && ['min', 'max', 'num', 'percent', 'percentile'].includes(p.t as string) && color(p.color)).map(p => ({ t: p.t as 'min', ...(typeof p.v === 'string' ? { v: p.v.slice(0, 50) } : {}), color: color(p.color)! })); if (sc.length >= 2) out.scale = sc; else if (out.type === 'colorScale') return null; }
+  if (Array.isArray(r.barEnds) && r.barEnds.length === 2 && r.barEnds.every(p => p && POINTS.includes(p.t))) out.barEnds = (r.barEnds as { t: 'min'; v?: unknown }[]).map(p => ({ t: p.t, ...(typeof p.v === 'string' ? { v: p.v.slice(0, 50) } : {}) }));
   if (color(r.bar)) out.bar = color(r.bar); else if (out.type === 'dataBar') return null;
   return out;
 }

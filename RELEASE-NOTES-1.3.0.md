@@ -11,6 +11,8 @@ new, Windows may still ask once: choose More info, then Run anyway.
 - Tables to Excel: amounts stay in their own column, with their minus sign
 - Memory is given back when files are closed, and while a small one stays open
 - An older save can no longer replace a newer one
+- The last words typed are always saved, also with Ctrl+S right after typing
+- Draw: words can be typed with a mouse again. Undo brings drawings back
 - Long Word files open and save 2 to 4 times as fast. A PDF is read once when it opens, not four times
 - Security: hostile PDFs, projects and web pages, and what an AI app connected to PDFBrick can do. The list is in
   CHANGELOG.md
@@ -26,6 +28,7 @@ new, Windows may still ask once: choose More info, then Run anyway.
 - Redact leaves no kept copy behind. Clear them all in Settings › Privacy and data
 
 ## AI apps (off until you turn it on)
+- Choose Your agent at the top of Ask. Ask stays, and answers offline
 - An AI app can search a folder you choose, fill in a form and redact. New files only, yours stay as they are
 - It can run a workflow, but PDFBrick asks you first, in its own window. Enter and Escape mean no
 - Long PDFs are read a few pages at a time

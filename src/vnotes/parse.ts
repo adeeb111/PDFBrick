@@ -25,7 +25,7 @@ export interface Page { title: string; sub: string; sections: Section[]; line: n
 export function parseNotes(src: string): Page[] {
   const lines = src.replace(/\r\n?/g, '\n').split('\n');
   const pages: Page[] = [];
-  let page: Page = { title: '', sub: '', sections: [], line: 0 }, sec: Section | null = null, wideNext = false;
+  let page: Page = { title: '', sub: '', sections: [], line: 0 }, sec: Section | null = null, wideNext = false, titled = false;
   const newSec = (title: string, line: number) => { sec = { title, blocks: [], line, ...(wideNext ? { wide: true } : {}) }; wideNext = false; page.sections.push(sec); return sec; };
   const cur = (line: number) => sec ?? newSec('', line);
   /* the section open now (read through a function: it is changed inside the helpers above) */
@@ -33,7 +33,7 @@ export function parseNotes(src: string): Page[] {
   const last = () => { const b = cur(0).blocks; return b[b.length - 1]; };
   for (let i = 0; i < lines.length; i++) {
     const raw = lines[i], l = raw.trim();
-    if (/^-{3,}$/.test(l)) { pages.push(page); page = { title: page.title, sub: '', sections: [], line: i + 1 }; sec = null; continue; }
+    if (/^-{3,}$/.test(l)) { pages.push(page); page = { title: page.title, sub: '', sections: [], line: i + 1 }; titled = false; sec = null; continue; }
     if (!l) continue;
     let m: RegExpExecArray | null;
     if ((m = /^(`{3,})\s*(\w*)/.exec(l))) {
@@ -45,7 +45,11 @@ export function parseNotes(src: string): Page[] {
       cur(i).blocks.push(lang === 'flow' || lang === 'mermaid' ? { k: 'flow', src: text } : { k: 'code', lang, text });
       continue;
     }
-    if ((m = /^#\s+(.+)/.exec(l))) { page.title = m[1].trim(); if (!page.sections.length) page.line = i; sec = null; continue; }
+    if ((m = /^#\s+(.+)/.exec(l))) {
+      /* (a second title starts a page of its own, as a line of --- does: the first one's page keeps its name) */
+      if (titled) { pages.push(page); page = { title: '', sub: '', sections: [], line: i }; }
+      titled = true; page.title = m[1].trim(); if (!page.sections.length) page.line = i; sec = null; continue;
+    }
     if ((m = /^##+\s+(.+)/.exec(l))) { newSec(m[1].trim(), i); continue; }
     if ((m = /^>\s?(.*)/.exec(l)) && !sec) { page.sub = page.sub ? `${page.sub} ${m[1]}` : m[1]; continue; }
     if (/^!\[?wide\]?$/i.test(l)) { wideNext = true; sec = null; continue; }

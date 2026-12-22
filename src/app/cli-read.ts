@@ -48,10 +48,15 @@ export async function readPages(f: File, want: Want): Promise<Read> {
 
 /** Characters that are not words: control characters, and those that turn the direction text is shown in. */
 const CONTROL = /[\u0000-\u001f\u007f-\u009f\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069]+/g;
+/** The kinds of file whose words are read here (those search_files takes from a folder, in mcp.rs). Any other is read
+ *  as text, when it is text. */
+const SEARCHED = /\.(pdf|docx|xlsx|xlsm|pptx|csv|tsv|txt|md|json|epub|html)$/i;
 export interface Hit { page?: number; where: string; text: string }
 /** The places in one file that hold the words, one a page (or sheet, slide), each with the words around it. */
 export async function findWords(f: File, words: string, most = 200, /** the time this file may take, in ms */ ms = 150_000): Promise<{ hits: Hit[]; more: number; noText: boolean; /** a long file: how far it was looked at */ partly?: string }> {
   const [{ wordsWithin, findIn }, { MAX_TEXT }] = await Promise.all([import('../search/folders'), import('../search/extract')]);
+  /* (a picture or an old .doc has no words this reads: said, not "not found") */
+  if (!SEARCHED.test(f.name) && f.bytes.subarray(0, 8192).includes(0)) throw new Error('not a kind of file that is searched (PDF, Word, Excel, PowerPoint, EPUB and text files are)');
   const all = await wordsWithin(f.name, f.bytes, ms), units = all.filter(u => u.where !== 'File name' && u.where !== 'Note'), hits: Hit[] = [];
   let more = 0;
   const first = (u: (typeof units)[number]) => findIn([{ name: '', units: [u] }], words, false, false)[0]?.hits[0];

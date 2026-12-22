@@ -26,6 +26,15 @@ describe('Renderer', () => {
   });
   afterEach(() => { vi.useRealTimers(); vi.restoreAllMocks(); });
 
+  it('the form fields of a page are told with its links, by name; a button and a signature field are not', async () => {
+    const rect = { origin: { x: 1, y: 2 }, size: { width: 3, height: 4 } }, at = { x: 1, y: 2, w: 3, h: 4 };
+    const { PdfAnnotationSubtype: S, PDF_FORM_FIELD_TYPE: F } = await import('@embedpdf/models');
+    const field = (type: number, name: string) => ({ type: S.WIDGET, rect, field: { type, name } });
+    engine.getPageAnnotations.mockImplementation(() => task(Promise.resolve([field(F.TEXTFIELD, 'name'), field(F.CHECKBOX, 'agree'), field(F.PUSHBUTTON, 'go'), field(F.SIGNATURE, 'sig'), { type: S.LINK, rect, target: { type: 'destination', destination: { pageIndex: 1 } } }])));
+    const r = new Renderer(); await r.sync('f', 1, new Uint8Array(1));
+    expect(await r.links('f', 0)).toEqual([{ ...at, field: 'name' }, { ...at, field: 'agree' }, { ...at, page: 1 }]);
+  });
+
   it('a crashed engine is started again, the open document reloaded, and the page drawn', async () => {
     const r = new Renderer();
     await r.sync('d', 1, new Uint8Array([1, 2, 3]));

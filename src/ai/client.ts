@@ -4,6 +4,7 @@
    holds a key, has no network of its own, and cannot answer that window. */
 import { state } from '../app/state';
 import { t } from '../i18n/i18n';
+import { agentOn } from './switch';
 import type { Prefs } from '../ui/settings';
 
 export type Provider = Prefs['aiProvider'] | 'local';
@@ -20,6 +21,8 @@ const HERE = /^https?:\/\/(localhost|127\.\d+\.\d+\.\d+|\[::1\])(:\d+)?(\/|$)/i;
 /** Which model a request goes to, and whether it leaves this PC (then it is shown first). address: the one typed, for a
  *  local or custom model; the desktop app knows the others' own. */
 export function target(p: Prefs = state.prefs): { provider: Provider; address: string; model: string; leaves: boolean; name: string } | null {
+  /* (your agent chosen: Ask answers offline and nothing goes to a model; the model picked before is kept for later) */
+  if (p === state.prefs && agentOn()) return null;
   if (p.aiMode === 'local') { const address = p.aiLocalUrl || LOCAL_URL; /* a model on this PC keeps the text on it; one elsewhere on the network does not, and is named so (and shown first) */
     const here = HERE.test(address);
     return { provider: 'local', address, model: p.aiLocalModel, leaves: !here, name: here ? t('Local AI') : t('Local AI on your network') }; }

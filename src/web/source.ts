@@ -86,6 +86,7 @@ function sheetsOf(css: string, styles: P5Element[]): { texts: (string | null)[];
   return { texts, rest: first >= 0 ? '' : rest };
 }
 
+const inExact = (n: P5Node): boolean => { for (let p = (n as { parentNode?: P5Node | null }).parentNode; p; p = (p as { parentNode?: P5Node | null }).parentNode) if (isElement(p) && EXACT.has(p.tagName)) return true; return false; };
 /** Reads a page: the editor's copy (numbered, without active parts) and the page's CSS. */
 export function prepare(src: string): Prepared {
   const doc = parse(src, { sourceCodeLocationInfo: true });
@@ -104,7 +105,8 @@ export function prepare(src: string): Prepared {
     original.region = kids.length ? [kids[0].sourceCodeLocation!.startOffset, kids[kids.length - 1].sourceCodeLocation!.endOffset] : [src.length, src.length];
   }
   const ser = (n: P5Node): string => {
-    if (!isElement(n)) return n.nodeName === '#text' && 'value' in n ? esc(n.value) : '';
+    /* (a line's end between two parts of a line shows as a space; the editor would drop it) */
+    if (!isElement(n)) return n.nodeName === '#text' && 'value' in n ? (!n.value.trim() && !inExact(n) && shownP5(n) === ' ' ? ' ' : esc(n.value)) : '';
     if (kept(n)) {
       original.keeps.push(n);
       /* (inside a table or a list of options only a template may stand, or the page's reader moves it out) */
@@ -114,7 +116,7 @@ export function prepare(src: string): Prepared {
     original.els.push(n);
     const attrs = n.attrs.filter(a => !unsafe(a.name, a.value) && a.name !== 'data-pb' && a.name !== 'data-pb-keep').map(a => ` ${a.name}="${escAttr(a.value)}"`).join('');
     const open = `<${n.tagName}${attrs} data-pb="${original.els.length - 1}">`;
-    return VOID.has(n.tagName) ? open : `${open}${n.childNodes.map(ser).join('')}</${n.tagName}>`;
+    return VOID.has(n.tagName) ? open : `${open}${afterTag(n.tagName, n.childNodes.map(ser).join(''))}</${n.tagName}>`;
   };
   const out = body.childNodes.filter(c => inside(original, c)).map(ser).join('');
   return { original, html: out, css: oneSheet(original.styles), managedCss: original.managed ? textOf(original.managed) : '' };
@@ -124,6 +126,20 @@ export function prepare(src: string): Prepared {
 /* spacing as a browser shows it (a no-break space is not a space) */
 const ws = (s: string) => s.replace(/[ \t\n\r\f]+/g, ' ').trim();
 const EXACT = new Set(['pre', 'textarea', 'listing']);
+/* parts that stand in a line of words: a space beside one of them shows */
+const INLINE = new Set('a abbr acronym b bdi bdo big button cite code data del dfn em font i img input ins kbd label mark meter output picture progress q ruby s samp select small span strike strong sub sup svg time tt u var'.split(' '));
+/** What goes after a tag: a line's end right behind <pre> is not read, so one that is content is written twice. */
+const afterTag = (tag: string, x: string) => (EXACT.has(tag) && x.startsWith('\n') ? `\n${x}` : x);
+/** A text as it shows: spaces run together, and those at an end kept only where the line goes on past it. */
+const shown = (s: string, before: boolean, after: boolean) => { let x = s.replace(/[ \t\n\r\f]+/g, ' '); if (!before) x = x.replace(/^ /, ''); if (!after) x = x.replace(/ $/, ''); return x; };
+const lineP5 = (k: P5Node | undefined, parent: P5Node | null): boolean => (k ? k.nodeName === '#text' || (isElement(k) && INLINE.has(k.tagName) && !kept(k)) : !!parent && isElement(parent) && INLINE.has(parent.tagName));
+const shownP5 = (n: P5Node & { value: string }, kids: P5Node[] = (n as unknown as { parentNode: P5Parent }).parentNode.childNodes) => {
+  const at = kids.indexOf(n), parent = (n as unknown as { parentNode: P5Parent }).parentNode; let a = at - 1, b = at + 1;
+  while (kids[a]?.nodeName === '#comment') a--; while (kids[b]?.nodeName === '#comment') b++;
+  return shown(n.value, lineP5(kids[a], parent), lineP5(kids[b], parent));
+};
+const lineDom = (n: Node | null, parent: Node | null): boolean => (n ? n.nodeType === 3 || (n.nodeType === 1 && INLINE.has(n.nodeName.toLowerCase())) : !!parent && INLINE.has(parent.nodeName.toLowerCase()));
+const shownDom = (n: Node) => { let a = n.previousSibling, b = n.nextSibling; while (a?.nodeType === 8) a = a.previousSibling; while (b?.nodeType === 8) b = b.nextSibling; return shown(n.textContent ?? '', lineDom(a, n.parentNode), lineDom(b, n.parentNode)); };
 /** A style attribute as declarations, so "color:red; margin: 0" and "margin:0;color:red" are the same. */
 const canonStyle = (s: string) => s.split(';').map(d => { const i = d.indexOf(':'); return i < 0 ? '' : `${d.slice(0, i).trim().toLowerCase()}:${ws(d.slice(i + 1))}`; }).filter(Boolean).sort().join(';');
 const canonAttrs = (list: [string, string][]) => list
@@ -131,13 +147,13 @@ const canonAttrs = (list: [string, string][]) => list
   .map(([n, v]) => `${n.toLowerCase()}=${n === 'style' ? canonStyle(v) : n === 'class' ? v.split(/\s+/).filter(Boolean).sort().join(' ') : v}`).sort().join('\u0001');
 
 function canonP5(n: P5Node, o: Original, exact = false): string {
-  if (!isElement(n)) return n.nodeName === '#text' && 'value' in n ? (exact ? n.value : ws(n.value)) : '';
+  if (!isElement(n)) return n.nodeName === '#text' && 'value' in n ? (exact ? n.value : shownP5(n)) : '';
   if (kept(n)) return `<keep ${o.keeps.indexOf(n)}>`;
   return `<${n.tagName} ${canonAttrs(n.attrs.map(a => [a.name, a.value]))}>${n.childNodes.map(c => canonP5(c, o, exact || EXACT.has(n.tagName))).filter(Boolean).join('')}</>`;
 }
 const keepOf = (e: Element) => (e.hasAttribute('data-pb-keep') && /^(pb-keep|template)$/i.test(e.tagName) ? Number(e.getAttribute('data-pb-keep')) : -1);
 export function canonDom(n: Node, exact = false): string {
-  if (n.nodeType === 3) return exact ? n.textContent ?? '' : ws(n.textContent ?? '');
+  if (n.nodeType === 3) return exact ? n.textContent ?? '' : shownDom(n);
   if (n.nodeType !== 1) return '';
   const e = n as Element, tag = e.tagName.toLowerCase();
   if (keepOf(e) >= 0) return `<keep ${keepOf(e)}>`;
@@ -192,6 +208,8 @@ export function rebuild(o: Original, body: Element, css: { managed: string | nul
     found.set(n, O);
     return O;
   }
+  /** The line's end right behind a <pre>, which is no part of its words. */
+  const leadOf = (e: P5Parent | null) => { const at = e && isElement(e) && EXACT.has(e.tagName) ? e.sourceCodeLocation?.startTag?.endOffset : undefined; return at !== undefined ? /^\r?\n/.exec(o.src.slice(at, at + 2))?.[0] ?? '' : ''; };
   function element(n: Element): string {
     const tag = n.tagName.toLowerCase();
     if (keepOf(n) >= 0) { const k = o.keeps[keepOf(n)]; return k ? restyled.get(k) ?? slice(o, k) : ''; }
@@ -210,7 +228,10 @@ export function rebuild(o: Original, body: Element, css: { managed: string | nul
     const open = same && startTag(O!) ? startTag(O!)! : `<${tag}${[...attrs, ...(O && O.tagName === tag ? O.attrs.filter(a => unsafe(a.name, a.value) && !attrs.some(([k]) => k === a.name)).map(a => [a.name, a.value] as [string, string]) : [])].map(([k, v]) => ` ${k}="${escAttr(v)}"`).join('')}>`;
     if (VOID.has(tag)) return open;
     const close = O && O.tagName === tag && endTag(O) ? endTag(O)! : `</${tag}>`;
-    return `${open}${children(O && O.tagName === tag ? O : null, n)}${close}`;
+    const inner = children(O && O.tagName === tag ? O : null, n);
+    /* (the line's end the file has right behind <pre> stays) */
+    const lead = O && O.tagName === tag ? leadOf(O) : '';
+    return `${open}${lead ? lead + inner : afterTag(tag, inner)}${close}`;
   }
 
   /** An element's content: each part from the file where it is the same, with the spacing and comments that stood
@@ -223,27 +244,43 @@ export function rebuild(o: Original, body: Element, css: { managed: string | nul
     const blank = (k: P5Node) => k.nodeName === '#comment' || (k.nodeName === '#text' && 'value' in k && !k.value.trim());
     /* (the spacing before the last element kept: a new element after it is spaced the same) */
     let gap = '';
-    const spacingBefore = (j: number) => { let i = j; while (i > 0 && blank(kids[i - 1]) && !done.has(i - 1)) i--; let g = ''; for (; i < j; i++) { g += slice(o, kids[i]); done.add(i); } out += g; if (g) gap = g.replace(/<!--[\s\S]*?-->/g, ''); };
+    /* a space of the page as it is now, between two parts of a line, still to be written */
+    let space = false;
+    const spacingBefore = (j: number, c: Node) => {
+      let i = j; while (i > 0 && blank(kids[i - 1]) && !done.has(i - 1)) i--;
+      const from = i; let g = ''; for (; i < j; i++) { g += slice(o, kids[i]); done.add(i); }
+      /* (one taken away between two parts of a line goes, one put there comes; all other spacing is the file's) */
+      const had = kids.slice(from, j).some(k => 'value' in k && k.nodeName === '#text' && shownP5(k) === ' ');
+      if (had && !space && c.previousSibling && lineDom(c.previousSibling, n) && lineDom(c, n) && !/\s$/.test(c.previousSibling.nodeType === 3 ? c.previousSibling.textContent! : '')) g = kids.slice(from, j).filter(k => k.nodeName === '#comment').map(k => slice(o, k)).join('');
+      else if (space && !/\s/.test(g.replace(/<!--[\s\S]*?-->/g, ''))) g += ' ';
+      out += g; space = false; if (g) gap = g.replace(/<!--[\s\S]*?-->/g, '');
+    };
     for (const c of n.childNodes) {
       if (c.nodeType === 1) {
         const e = c as Element;
         const want = keepOf(e) >= 0 ? o.keeps[keepOf(e)] : resolve(e);
         const j = want ? kids.indexOf(want as unknown as (typeof kids)[number]) : -1;
-        if (j >= 0 && !done.has(j)) { spacingBefore(j); done.add(j); pos = Math.max(pos, j + 1); }
+        if (j >= 0 && !done.has(j)) { spacingBefore(j, c); done.add(j); pos = Math.max(pos, j + 1); }
         /* a new element takes the spacing that stood where it goes */
-        else if (j < 0 && O) out += gap;
+        else if (O) { out += j < 0 && gap ? gap : space ? ' ' : ''; space = false; }
         out += element(e);
       } else if (c.nodeType === 3) {
         const text = c.textContent ?? '';
         let j = pos;
         while (j < kids.length && (blank(kids[j]) || done.has(j))) j++;
         const k = kids[j];
-        const same = (x: string) => (EXACT.has(n.tagName.toLowerCase()) ? x === text : ws(x) === ws(text));
-        if (k && k.nodeName === '#text' && 'value' in k && same(k.value) && ws(text)) { spacingBefore(j); out += slice(o, k); done.add(j); pos = j + 1; }
-        /* spacing between tags comes from the file (above); only a new element's own is written */
-        else if (text.trim() || !O) out += esc(text);
+        const same = (x: P5Node & { value: string }) => (EXACT.has(n.tagName.toLowerCase()) ? x.value === text : shownP5(x) === shownDom(c));
+        if (k && k.nodeName === '#text' && 'value' in k && same(k) && ws(text)) {
+          spacingBefore(j, c); done.add(j); pos = j + 1;
+          /* (its place in the file can take in that line's end) */
+          const lead = j ? '' : leadOf(O), all = slice(o, k); out += lead && k.sourceCodeLocation!.startOffset === (O as P5Element).sourceCodeLocation!.startTag!.endOffset ? all.slice(lead.length) : all;
+        }
+        /* spacing between tags comes from the file (above), but for a space that shows; a new element's own is written */
+        else if (text.trim() || !O) { out += esc(text); space = false; }
+        else if (!EXACT.has(n.tagName.toLowerCase()) && shownDom(c) === ' ') space = true;
       }
     }
+    if (space && !kids.some((k, i) => !done.has(i) && blank(k))) out += ' ';
     /* the spacing before the closing tag */
     let last = kids.length;
     while (last > 0 && blank(kids[last - 1])) last--;

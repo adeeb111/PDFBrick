@@ -90,6 +90,17 @@ export function decimalCommas(rows: string[][]): string[][] {
     : /^\s*-?\d{1,2}(,\d{2})+,\d{3}(\.\d+)?\s*$/.test(v) ? v.trim().replace(/,/g, '') : v)));
 }
 
+/** Whether a tab file's numbers are written with a decimal comma. A tab file may use either mark, so it has to show it:
+ *  a number only a decimal comma can make (1,5 or 1.234,56), and none with a decimal point. */
+function tabCommas(rows: string[][]): boolean {
+  let comma = false;
+  for (const r of rows) for (const v of r) {
+    if (/^\s*-?\d{1,3}(,\d{3})*\.\d+\s*$/.test(v) && !/^\s*-?[1-9]\d{0,2}\.\d{3}\s*$/.test(v)) return false;
+    if (/^\s*-?(\d+|\d{1,3}(\.\d{3})+|\d{1,3}([ \u00a0\u202f]\d{3})+),(\d{1,2}|\d{4,})\s*$/.test(v) || /^\s*-?0,\d+\s*$/.test(v) || /^\s*-?\d{1,3}(\.\d{3})+,\d+\s*$/.test(v)) comma = true;
+  }
+  return comma;
+}
+
 /** A value for a CSV file: text that a spreadsheet would run as a formula (=, +, -, @ at the start) gets a leading '
  *  so opening the CSV never runs anything. A plain phone number or amount (+1 555 0100, -5) cannot run anything and
  *  is written as it is. */
@@ -110,7 +121,7 @@ export function readTable(bytes: Uint8Array, name: string): Table {
   if (enc === 'windows-1252') notes.push(t('The file is not in UTF-8, so it was read as Windows text (Windows-1252); check that accented letters look right.'));
   const sep = guessSeparator(s, name);
   let rows = parseDelimited(s, sep, notes, MAX_ROWS + 1);
-  if (sep === ';') rows = decimalCommas(rows);
+  if (sep === ';' || (sep === '\t' && tabCommas(rows))) rows = decimalCommas(rows);
   if (rows.length > MAX_ROWS) { rows.length = MAX_ROWS; notes.push(t('The file has more than {rows} rows, the most a sheet holds; the rows after that were left out.', { rows: MAX_ROWS.toLocaleString(currentLang()) })); }
   let wide = 0;
   for (const r of rows) if (r.length > MAX_COLS) { wide = Math.max(wide, r.length); r.length = MAX_COLS; }

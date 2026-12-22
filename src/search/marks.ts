@@ -1,7 +1,7 @@
 /* What a PDF has, seen from its bytes while the index holds them (no second reading of the file, no PDF engine): a
    password, a digital signature, form fields, attached files. Kept with each file as its 'marks' summary, shown as small
    icons in Your files. Object streams (where newer PDFs pack their dictionaries, compressed) are opened too. */
-import { unzlibSync } from 'fflate';
+import { Unzlib } from 'fflate';
 
 export const LOCKED = 1, SIGNED = 2, FORM = 4, ATTACHED = 8;
 /** How the marks were made: a file with another `v` is looked at again. */
@@ -26,6 +26,16 @@ function look(s: string, marks: number): number {
   return marks;
 }
 
+/** A packed part, unpacked a little at a time and stopped at `room`: a few hundred kilobytes can hold gigabytes. */
+function unpack(packed: Uint8Array, room: number): Uint8Array {
+  const parts: Uint8Array[] = []; let n = 0;
+  const z = new Unzlib(chunk => { if (n < room) { const c = chunk.subarray(0, room - n); parts.push(c); n += c.length; } });
+  for (let i = 0; i < packed.length && n < room; i += 4096) z.push(packed.subarray(i, i + 4096), i + 4096 >= packed.length);
+  const out = new Uint8Array(n); let at = 0;
+  for (const p of parts) { out.set(p, at); at += p.length; }
+  return out;
+}
+
 /** The marks of a PDF's bytes (0: none). */
 export function pdfMarks(bytes: Uint8Array): number {
   const s = textOf(bytes);
@@ -46,11 +56,11 @@ export function pdfMarks(bytes: Uint8Array): number {
     const end = s.indexOf('endstream', from);
     if (end < 0) break;
     try {
-      const inner = unzlibSync(bytes.subarray(from, end));
+      const inner = unpack(bytes.subarray(from, end), UNPACK - unpacked);
       unpacked += inner.length;
       marks = look(latin1.decode(inner), marks);
     } catch { /* not packed the usual way: left */ }
-    if ((marks & FORM && marks & ATTACHED) || unpacked > UNPACK) break;
+    if ((marks & FORM && marks & ATTACHED) || unpacked >= UNPACK) break;
   }
   return marks;
 }

@@ -7,6 +7,8 @@ import { strToU8, strFromU8, zipSync } from 'fflate';
 import { sanitizeHtml, dropHandlers } from '../text/sanitize';
 import { parseSafeXml } from '../formats/zip';
 import { safeUnzip } from '../formats/zip';
+import { readText } from '../formats/registry';
+import { htmlText } from '../formats/webpage';
 import { t } from '../i18n/i18n';
 import { newPage, uid, LIMITS, type Notebook, type NSection, type NPage } from './store';
 
@@ -194,9 +196,9 @@ function titled(fallback: string, html: string): { title: string; html: string }
 async function onePage(name: string, bytes: Uint8Array, picture: (ref: string) => string | null, files: Map<string, Uint8Array>, attach?: (ref: string) => boolean): Promise<NPage | null> {
   const ext = (/\.([^.]+)$/.exec(name)?.[1] ?? '').toLowerCase();
   if (bytes.length > LIMITS.fileBytes) return null;
-  const text = () => strFromU8(bytes).replace(/^﻿/, '');
+  const text = () => readText(bytes).text;
   if (ext === 'md' || ext === 'markdown') { const tt = titled(base(name), await fromMarkdown(text(), picture, attach)); return pageOf(tt.title, tt.html, undefined, true); }
-  if (ext === 'html' || ext === 'htm') { const h = fromHtml(text(), picture); return pageOf(h.title || base(name), h.html); }
+  if (ext === 'html' || ext === 'htm') { const h = fromHtml(htmlText(bytes), picture); return pageOf(h.title || base(name), h.html); }
   if (ext === 'txt') return pageOf(base(name), textHtml(text()));
   if (ext === 'json') { try { const k = fromKeep(JSON.parse(text()), picture); return k ? pageOf(k.title || base(name), k.html, k.at) : null; } catch { return null; } }
   if (ext === 'docx') { const { docxToHtml } = await import('../office/docx-io'); return pageOf(base(name), docxToHtml(bytes).html, undefined, true); }
@@ -239,7 +241,12 @@ export async function importNotes(list: { name: string; bytes: Uint8Array }[], n
           return z[want] ? want : names.find(x => x.split('/').pop() === ref.split('/').pop());
         };
         /* Keep's notes come as JSON with an HTML twin: the twin is left out only when its JSON is a Keep note */
-        for (const n of names.filter(x => /\.json$/i.test(x))) { try { if (fromKeep(JSON.parse(strFromU8(z[n])))) keepNotes.add(n.replace(/\.json$/i, '.html').toLowerCase()); } catch { /* not Keep */ } }
+        for (const n of names.filter(x => /\.json$/i.test(x))) { try {
+          const k = JSON.parse(strFromU8(z[n])) as { isTrashed?: unknown; attachments?: { filePath?: unknown }[] }, binned = k?.isTrashed === true;
+          if (binned || fromKeep(k)) keepNotes.add(n.replace(/\.json$/i, '.html').toLowerCase());
+          /* (a note in Keep's bin stays out whole: its page, and the pictures no other note shows) */
+          if (binned && Array.isArray(k.attachments)) for (const a of k.attachments) { const hit = typeof a?.filePath === 'string' ? resolve(n.includes('/') ? n.slice(0, n.lastIndexOf('/')) : '', a.filePath) : undefined; if (hit) used.add(hit); }
+        } catch { /* not Keep */ } }
         for (const n of names) {
           if (keepNotes.has(n.toLowerCase())) continue;
           try {
@@ -289,19 +296,34 @@ export function toMarkdown(html: string, picture: (dataUrl: string) => string): 
     /* (text as text: Markdown's own marks and HTML's angle brackets are written so they show as typed) */
     if (n.nodeType === 3) return (n.textContent ?? '').replace(/([\\*_`[\]])/g, '\\$1').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/\s+/g, ' ');
     if (n.nodeType !== 1) return '';
-    const e = n as HTMLElement, inner = () => [...e.childNodes].map(inline).join('');
+    const e = n as HTMLElement, inner = () => joined([...e.childNodes]);
     switch (e.tagName) {
       case 'B': case 'STRONG': return `**${inner()}**`;
       case 'I': case 'EM': return `*${inner()}*`;
       case 'S': case 'DEL': case 'STRIKE': return `~~${inner()}~~`;
       /* (a code span holding backticks is fenced with one more than its longest run of them) */
-      case 'CODE': { const c = e.textContent ?? '', f = '`'.repeat(Math.max(0, ...(c.match(/`+/g) ?? []).map(m => m.length)) + 1), pad = /^`|`$/.test(c) ? ' ' : ''; return `${f}${pad}${c}${pad}${f}`; }
+      case 'CODE': { const c = codeOf(e).replace(/\n/g, ' '), f = '`'.repeat(Math.max(0, ...(c.match(/`+/g) ?? []).map(m => m.length)) + 1), pad = /^`|`$/.test(c) ? ' ' : ''; return `${f}${pad}${c}${pad}${f}`; }
       case 'BR': return '  \n';
       /* a link with spaces or brackets in it is written in <…>, so it stays one link */
       case 'A': { const h = e.getAttribute('href') ?? ''; return `[${inner()}](${/[\s()<>]/.test(h) ? `<${h.replace(/[<>\s]/g, encodeURIComponent)}>` : h})`; }
       case 'IMG': { const src = e.getAttribute('src') ?? ''; return src.startsWith('data:') ? `![${e.getAttribute('alt') ?? ''}](${picture(src)})` : ''; }
       default: return inner();
     }
+  };
+  /* (parts that stand on lines of their own keep them, inside a list's item or a cell too) */
+  const BLOCK = /^(P|DIV|LI|TR|H[1-6]|UL|OL|TABLE|PRE|BLOCKQUOTE)$/, isBlock = (n: Node | undefined) => !!n && BLOCK.test(n.nodeName);
+  const joined = (nodes: Node[]) => nodes.filter(n => n.nodeType !== 3 || n.textContent!.trim() || !nodes.some(isBlock)).reduce((s, n, i, all) => {
+    const x = inline(n); return s + (x && s.trim() && !/\n$/.test(s) && (isBlock(n) || isBlock(all[i - 1])) ? '  \n' : x && /^T[DH]$/.test(n.nodeName) && s ? ' ' : '') + x;
+  }, '');
+  /* code as it is typed: a line ends at a <br> or at a part on a line of its own */
+  const codeOf = (n: Node): string => (n.nodeType === 3 ? n.textContent ?? '' : n.nodeName === 'BR' ? '\n' : [...n.childNodes].reduce((s, c) => s + (s && !s.endsWith('\n') && isBlock(c) ? '\n' : '') + codeOf(c), ''));
+  /* a paragraph that starts like a heading, a quote or a list item is said to be text */
+  const para = (nodes: Node[]) => { const text = joined(nodes).trim().replace(/^(#{1,6}\s|>|[-+*]\s)/, '\\$1').replace(/^(\d+)([.)])(\s)/, '$1\\$2$3'); return text ? `${text}\n\n` : ''; };
+  /* what is inside a page, a quote or a box: its parts, and words that stand between them in none */
+  const flow = (e: Element, indent = ''): string => {
+    let out = '', loose: Node[] = [];
+    for (const n of e.childNodes) if (isBlock(n)) { out += para(loose) + block(n as Element, indent); loose = []; } else loose.push(n);
+    return out + para(loose);
   };
   /* (indent: where a nested list starts, under the text of its item: past "1. ", "10. " or "- ") */
   const block = (e: Element, indent = ''): string => {
@@ -311,9 +333,9 @@ export function toMarkdown(html: string, picture: (dataUrl: string) => string): 
       const check = e.hasAttribute('data-check');
       return [...e.children].filter(c => c.tagName === 'LI').map((li, i) => {
         const subs = [...li.children].filter(c => c.tagName === 'UL' || c.tagName === 'OL');
-        const own = [...li.childNodes].filter(c => !subs.includes(c as Element)).map(inline).join('').trim();
-        const lead = check ? `- [${li.getAttribute('data-check') === '1' ? 'x' : ' '}] ` : tag === 'OL' ? `${i + 1}. ` : '- ';
-        return `${indent}${lead}${own}\n${subs.map(s => block(s, indent + ' '.repeat(check ? 2 : lead.length))).join('')}`;
+                const lead = check ? `- [${li.getAttribute('data-check') === '1' ? 'x' : ' '}] ` : tag === 'OL' ? `${i + (Number(e.getAttribute('start') ?? 1) || 1)}. ` : '- ', under = indent + ' '.repeat(check ? 2 : lead.length);
+        const own = joined([...li.childNodes].filter(c => !subs.includes(c as Element))).trim().replace(/\n/g, `\n${under}`);
+        return `${indent}${lead}${own}\n${subs.map(s => block(s, under)).join('')}`;
       }).join('') + (indent ? '' : '\n');
     }
     if (tag === 'TABLE') {
@@ -323,18 +345,17 @@ export function toMarkdown(html: string, picture: (dataUrl: string) => string): 
       return `${pad(rows[0])}\n|${' --- |'.repeat(w)}\n${rows.slice(1).map(pad).join('\n')}\n\n`;
     }
     /* (fenced with more backticks than any run in the code, so a ``` in it does not end it) */
-    if (tag === 'PRE') { const c = e.textContent ?? '', f = '`'.repeat(Math.max(3, ...(c.match(/`+/g) ?? []).map(m => m.length + 1))); return `${f}\n${c}\n${f}\n\n`; }
-    if (tag === 'BLOCKQUOTE') return `${[...e.children].map(c => block(c)).join('').trim().split('\n').map(l => `> ${l}`).join('\n')}\n\n`;
-    if (tag === 'DIV' && [...e.children].some(c => /^(P|H[1-6]|UL|OL|TABLE|DIV|PRE|BLOCKQUOTE)$/.test(c.tagName))) return [...e.children].map(c => block(c, indent)).join('');
-    /* a paragraph that starts like a heading, a quote or a list item is said to be text */
-    const text = inline(e).trim().replace(/^(#{1,6}\s|>|[-+*]\s)/, '\\$1').replace(/^(\d+)([.)])(\s)/, '$1\\$2$3');
-    return text ? `${text}\n\n` : '';
+    if (tag === 'PRE') { const c = codeOf(e).replace(/\n$/, ''), f = '`'.repeat(Math.max(3, ...(c.match(/`+/g) ?? []).map(m => m.length + 1))); return `${f}\n${c}\n${f}\n\n`; }
+    if (tag === 'BLOCKQUOTE') return `${flow(e).trim().split('\n').map(l => `> ${l}`).join('\n')}\n\n`;
+    return flow(e, indent);
   };
-  return [...d.body.children].map(e => block(e)).join('').replace(/\n{3,}/g, '\n\n').trim() + '\n';
+  return flow(d.body).replace(/\n{3,}/g, '\n\n').trim() + '\n';
 }
 
 /** A kept file's type by its ending, as Evernote shows it. */
 const fileMime = (n: string) => ({ pdf: 'application/pdf', png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', gif: 'image/gif', webp: 'image/webp', docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', xlsx: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', pptx: 'application/vnd.openxmlformats-officedocument.presentationml.presentation', txt: 'text/plain', csv: 'text/csv', zip: 'application/zip' } as Record<string, string>)[(/\.([^.]+)$/.exec(n)?.[1] ?? '').toLowerCase()] ?? 'application/octet-stream';
+/** A file's path as a link to it: a # or a bracket in its name is part of the name. */
+const address = (path: string) => path.split('/').map(encodeURIComponent).join('/').replace(/\(/g, '%28').replace(/\)/g, '%29');
 const safeName = (s: string, fallback: string) => s.replace(/[\\/:*?"<>|\u0000-\u001f]/g, '_').replace(/^\.+/, '').trim().slice(0, 120) || fallback;
 const pageTitle = (p: NPage, i: number) => p.title.trim() || `${t('Untitled page')} ${i + 1}`;
 
@@ -353,13 +374,13 @@ export async function exportMarkdown(nb: Notebook, file: (id: string) => Promise
         let bytes: Uint8Array;
         try { bytes = b64(m[2]); } catch { return ''; }
         const name = unique(`${dir}/_resources/${safeName(pageTitle(p, i), 'page')}-${++pic}.${m[1] === 'jpeg' ? 'jpg' : 'png'}`);
-        out[name] = bytes; return encodeURI(name.slice(dir.length + 1));
+        out[name] = bytes; return address(name.slice(dir.length + 1));
       };
       let md = `# ${pageTitle(p, i)}\n\n${toMarkdown(p.html, picture)}`;
       for (const f of p.files ?? []) {
         const b = await file(f.id); if (!b) continue;
         const name = unique(`${dir}/_resources/${safeName(f.name, 'file')}`); out[name] = b;
-        md += `\n[${f.name.replace(/[[\]]/g, '')}](${encodeURI(name.slice(dir.length + 1))})\n`;
+        md += `\n[${f.name.replace(/[[\]]/g, '')}](${address(name.slice(dir.length + 1))})\n`;
       }
       out[unique(`${dir}/${safeName(pageTitle(p, i), 'page')}.md`)] = strToU8(md);
     }

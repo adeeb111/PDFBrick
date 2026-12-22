@@ -11,7 +11,7 @@ import { dropWidgets } from '../core/form-prune';
 import { decodeWhole } from '../inspect/stream';
 import { vectorUnder } from './redact-vector';
 import { dropOrphans, namedBy, picturesLike } from './redact-orphans';
-import { blankElsewhere, inAttached, leftElsewhere, foundElsewhere, hiddenCopies, inFileData, skeleton, wholeWord, xfaAnswers, type Wanted } from './find-elsewhere';
+import { blankElsewhere, inAttached, leftElsewhere, foundElsewhere, hiddenCopies, dropTemplates, inFileData, skeleton, wholeWord, xfaAnswers, type Wanted } from './find-elsewhere';
 import { t, tn } from '../i18n/i18n';
 
 export interface Box { x: number; y: number; w: number; h: number }
@@ -490,6 +490,7 @@ export async function redact(r: Renderer, bytes: Uint8Array, marks: Marks, stron
   // would draw again from them): what they drew stays on the pages, redacted like the rest
   for (const k of [...DATA_KEYS, ...ART_KEYS]) doc.catalog.delete(PDFName.of(k));
   // the originals of the pictures blacked out, the fonts let go and drawings no page shows that hold the words, wherever they are still listed and no page draws them
+  if (dropTemplates(doc, [...wanted, ...looked])) notes.push([t('Hidden page templates'), '', t('Done')]);
   dropOrphans(doc, new Set([...picturesLike(doc, originals), ...letGo, ...listed, ...hiddenCopies(doc, [...wanted.filter(w => typeof w === 'string'), ...looked]).undrawn]));
   // what was removed (pictures replaced, fields, comments) must not stay in the file as unused objects
   collectGarbage(doc);
