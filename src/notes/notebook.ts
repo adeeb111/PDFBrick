@@ -465,7 +465,7 @@ export async function importNotebook(name: string, bytes: Uint8Array, open = tru
   else if (el) {
     flush();
     books = books.filter(b => b.id !== got.notebook.id); books.unshift(got.notebook); nb = got.notebook; sec = nb.sections[0]; page = sec.pages[0];
-    fillBooks(); show();
+    fillBooks(); show(); askFollows();
   }
   toast(t('Notebook {name} opened.', { name: got.notebook.name }));
   return true;
@@ -491,7 +491,7 @@ export async function importFromApps(given?: { name: string; bytes: Uint8Array }
   try { for (const [id, b] of got.files) await be.putFile(id, b); await be.putBook(got.notebook); }
   catch { toast(t('The note could not be kept: this computer\'s storage for PDFBrick is full.'), 'bad'); return any; }
   const n = got.notebook.sections.reduce((a, s2) => a + s2.pages.length, 0);
-  if (el) { flush(); books = books.filter(b => b.id !== got.notebook.id); books.unshift(got.notebook); nb = got.notebook; sec = nb.sections[0]; page = sec.pages[0]; fillBooks(); show(); }
+  if (el) { flush(); books = books.filter(b => b.id !== got.notebook.id); books.unshift(got.notebook); nb = got.notebook; sec = nb.sections[0]; page = sec.pages[0]; fillBooks(); show(); askFollows(); }
   else await openNotes(got.notebook.id);
   toast([tn(n, '{n} page came in, as the notebook {name}.', '{n} pages came in, as the notebook {name}.', { name: got.notebook.name }), ...got.notes].join(' '), got.notes.length ? 'bad' : undefined);
   return true;
