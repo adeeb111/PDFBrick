@@ -250,6 +250,9 @@ export function findTables(lines: Line[], pageRules?: typeof rules): { tables: T
       // a column filled in only some rows (notes) is still a column; left to right, as the cells are placed by it
       const all = group.flatMap(l => cells(l)), at = (x: number) => all.filter(c => Math.abs(c.x - x) < 8);
       const cols = xs.filter(x => group.filter(l => cells(l).some(c => Math.abs(c.x - x) < 8)).length >= Math.max(2, group.length * 0.25)).sort((a, b) => a - b);
+      /* (numbers set to the right start further left the longer they are: starts whose cells all end at one edge are one
+         column, not two with one of them empty) */
+      for (let k = cols.length - 1; k > 0; k--) { const both = [...at(cols[k - 1]), ...at(cols[k])], end = both[0].x2; if (both.every(c => Math.abs(c.x2 - end) < 4)) cols.splice(k, 1); }
       /* (cells set apart by the table's own rules, each placed its own way in its cell (centred, indented): a column per
          space between two rules that holds cells of two rows or more, starting at its leftmost cell) */
       const top = group[0].y, bottom = group[group.length - 1].y + group[group.length - 1].h;
