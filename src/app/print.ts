@@ -808,7 +808,7 @@ async function studio(job: Job, start?: Partial<PrintOpts>) {
 /** The print layout with only what shows on each sheet: every sheet drawn as a picture (300 dots an inch). Used when
  *  only part of a page is saved, so the rest of the page (its text, pictures and drawings outside the part, which a
  *  clip only hides) is not in the file at all. */
-async function picturesOnly(pdf: Uint8Array): Promise<Uint8Array> {
+export async function picturesOnly(pdf: Uint8Array): Promise<Uint8Array> {
   const { PDFDocument } = await import('pdf-lib');
   const out = await PDFDocument.create(), DPI = 300;
   out.setProducer('PDFBrick'); out.setCreator('PDFBrick Print Studio');
@@ -818,7 +818,8 @@ async function picturesOnly(pdf: Uint8Array): Promise<Uint8Array> {
       const px = await renderer.pixels(e, d, i, DPI / 72);
       const c = new OffscreenCanvas(px.width, px.height), g = c.getContext('2d')!;
       g.fillStyle = '#fff'; g.fillRect(0, 0, px.width, px.height);
-      g.drawImage(await createImageBitmap(new ImageData(new Uint8ClampedArray(px.data), px.width, px.height)), 0, 0);
+      const bmp = await createImageBitmap(new ImageData(new Uint8ClampedArray(px.data), px.width, px.height));
+      g.drawImage(bmp, 0, 0); bmp.close(); /* its pixels let go now, not whenever the collector runs */
       list.push({ jpg: new Uint8Array(await (await c.convertToBlob({ type: 'image/jpeg', quality: 0.92 })).arrayBuffer()), w: d.pages[i].size.width, h: d.pages[i].size.height });
     }
     return list;

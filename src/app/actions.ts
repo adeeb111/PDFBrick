@@ -284,6 +284,7 @@ export async function closeDoc(id: string, force = false) {
   drawings.close(id);
   savedAt.delete(id); lines.delete(id); putBack.delete(id); shownNames.delete(id); decks.delete(id); fileKeys.delete(id); stamps.delete(id); recoveredFrom.delete(id); locked.delete(id); wasEncrypted.delete(id); writes.delete(id); openedPdf.delete(id);
   forgetOrigin(id);
+  void import('../office/losses').then(l => l.forgetLosses(id));
   void import('./aloud').then(m => m.closed(id));
   await renderer.close(id);
   await renderer.close(`${id}#base`);
