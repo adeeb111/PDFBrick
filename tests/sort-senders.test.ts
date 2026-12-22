@@ -43,6 +43,20 @@ describe('senders set by hand', () => {
     expect(l.from).toEqual({});
     expect(l.senders).toEqual(['Northwind Power Ltd.']);
   });
+  it('going back to what was read also takes back what the fix taught, unless another file still has the name', () => {
+    const read = factsOf(bill(1).text).party, who = 'Northwind Power Ltd.';
+    const back = { read, who };
+    let l = fixSender(emptyLearned(), { path: bill(1).path, read }, who);
+    expect(classify(bill(2), l).facts.party).toBe(who);
+    l = forgetSender(l, bill(1).path, back);
+    expect(classify(bill(1), l).facts.party).toBe(read);
+    expect(classify(bill(1), l).fromFixed).toBeUndefined();
+    expect(classify(bill(2), l).facts.party).toBe('Dated 2026-02-02');
+    l = fixSender(fixSender(l, { path: bill(1).path, read }, who), { path: bill(2).path, read }, who);
+    l = forgetSender(l, bill(1).path, back);
+    expect(classify(bill(1), l).facts.party).toBe(read);
+    expect(classify(bill(2), l).facts.party).toBe(who);
+  });
   it('category learning keeps the senders', () => {
     let l = fixSender(emptyLearned(), { path: 'C:/d/x.pdf' }, 'Contoso Mobile');
     l = learn(l, f('a.pdf', 'tax slip'), 'u_taxes');

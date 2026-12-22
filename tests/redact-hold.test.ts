@@ -64,6 +64,29 @@ describe('the copies kept before each save (kept.rs)', () => {
     expect(await saveActive()).toBe(true);
     await vi.waitFor(() => expect(H.forgot).toEqual([P]));
   });
+  /* found 2026-12-21: with one redaction gone from the undo history, no save counted as taking words out any more */
+  it.each([
+    ['undone and redacted again another way', async (id: string) => { controller.undo(id); await redactAt(id); }],
+    ['followed by one that keeps no older version', async (id: string) => { await redactAt(id); controller.forgetOthers(id); }],
+  ])('a redaction %s: the next save clears them and lets the file go', async (_how, then) => {
+    (window as unknown as Record<string, unknown>).__TAURI_INTERNALS__ = {};
+    H.forgot.length = 0;
+    const id = await openAt(P);
+    await redactAt(id); await then(id);
+    expect((await import('../src/secure/redact-hold')).takesOut(id, P)).toBe(true);
+    expect(await saveActive()).toBe(true);
+    await vi.waitFor(() => expect(H.forgot).toEqual([P]));
+    expect(await held()).toBe(false);
+  });
+  it('the second of two redactions undone: the words of the first leave the copies, and the file stays held', async () => {
+    (window as unknown as Record<string, unknown>).__TAURI_INTERNALS__ = {};
+    H.forgot.length = 0;
+    const id = await openAt(P);
+    await redactAt(id); await redactAt(id); controller.undo(id);
+    expect(await saveActive()).toBe(true);
+    await vi.waitFor(() => expect(H.forgot).toEqual([P]));
+    expect(await held()).toBe(true);
+  });
 });
 
 describe('the index and Ask leave a held file alone', () => {

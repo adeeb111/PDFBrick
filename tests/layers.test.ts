@@ -37,3 +37,15 @@ describe('layers', () => {
     expect(document.activeElement).toBe(opener);
   });
 });
+
+describe('one dialog put in the place of another (the next file of a preview)', () => {
+  it('gives the focus back to what opened the first', async () => {
+    const opener = document.querySelector<HTMLElement>('#opener')!; opener.focus();
+    const dialog = () => { const w = document.createElement('div'); w.className = 'dialog-wrap'; w.innerHTML = '<button class="primary">Next</button>'; document.body.append(w); return w; };
+    const one = dialog(); await settle();
+    one.remove(); const two = dialog(); await settle();
+    expect(two.contains(document.activeElement)).toBe(true);
+    two.remove(); await settle();
+    expect(document.activeElement).toBe(opener);
+  });
+});
