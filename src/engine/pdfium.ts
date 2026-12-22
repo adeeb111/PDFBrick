@@ -106,14 +106,18 @@ export class Renderer {
   private noteHigh(more = 0) { this.high = Math.max(this.high, this.held() + more); }
   /** A fresh engine in the place of one that holds far more than the open files need. Nothing is running in it (restSoon
    *  looked), and nobody notices: the files stay loaded as they are known here (their pages' sizes, their pictures), and
-   *  each is opened in the new engine when something is next asked of it (awake). */
+   *  each is opened in the new engine when something is next asked of it (awake). The one in use is opened at once: a file
+   *  of 100 MB takes a second, which the next page would wait for. */
   private renew() {
     const old = this.made; this.made = null; this.high = 0;
     try { (old as unknown as { destroy?: () => unknown } | null)?.destroy?.(); } catch { /* already gone */ }
     this.warm();
+    if (this.loaded.has(this.used)) void this.awake(this.used).catch(() => { /* asked again, and said, when it is needed */ });
   }
+  /** The document last asked for. */
+  private used = '';
   /** The document as the engine of now has it, at once when it does (a call then begins before anything else can happen). */
-  private ready(docId: string): Loaded | Promise<Loaded> { const l = this.loaded.get(docId); return l && this.owner.get(l.doc) === this.made ? l : this.awake(docId); }
+  private ready(docId: string): Loaded | Promise<Loaded> { this.used = docId; const l = this.loaded.get(docId); return l && this.owner.get(l.doc) === this.made ? l : this.awake(docId); }
   /** The document as the engine of now has it: opened again first when the engine it was opened in was renewed. */
   private async awake(docId: string): Promise<Loaded> {
     for (;;) {
@@ -254,7 +258,7 @@ export class Renderer {
   /** Loads the given revision, replacing any older one for this document. */
   private files = new Map<string, { revId: number; bytes: Uint8Array }>();
   async sync(docId: string, revId: number, bytes: Uint8Array): Promise<Loaded> {
-    this.wanted.set(docId, revId);
+    this.wanted.set(docId, revId); this.used = docId;
     const have = this.loaded.get(docId);
     if (have && have.revId === revId) return have;
     const key = `${docId}@${revId}`;

@@ -168,11 +168,14 @@ describe('Renderer', () => {
       await r.sync('s', 1, small); await r.sync('b', 1, big);
       await r.withDoc(new Uint8Array(94 * MB), async () => 0);
       await vi.advanceTimersByTimeAsync(16_000); expect(made()).toHaveBeenCalledTimes(1);
+      /* (the one in use is opened at once, before it is asked for) */
+      expect(opens()).toEqual(['s@1', 'b@1', expect.stringMatching(/^tmp-/), 'b@1']);
       engine.openDocumentBuffer.mockClear();
       await r.sync('s', 2, new Uint8Array(MB)); await r.page('s', 0, 1);
       expect(opens()).toEqual(['s@2']);
-      await r.page('b', 0, 1); expect(opens()).toEqual(['s@2', 'b@1']);
+      await r.page('b', 0, 1); expect(opens()).toEqual(['s@2']);
       /* (closed while it is being opened again: nothing is left of it) */
+      await r.page('s', 1, 1);
       await r.withDoc(new Uint8Array(94 * MB), async () => 0); await vi.advanceTimersByTimeAsync(16_000);
       let opened!: (d: unknown) => void; engine.openDocumentBuffer.mockImplementationOnce(() => task(new Promise(ok => { opened = ok; })));
       const asked = r.pageText('b', 0).then(() => 'read', () => 'closed'); await vi.advanceTimersByTimeAsync(0);
