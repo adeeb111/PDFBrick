@@ -26,17 +26,12 @@ changes ran together (`text/layout.ts` `decoOf`). On Linux, charts are missing i
 
 - Branch `dev-1.3`: **1.3.0 is the next release. 1.2.1 is skipped** (his decision, 22 December); all of it is in here. Live release: **1.2.0**
   (16 December 2026), on `main`. Version numbers, `RELEASE-NOTES-1.3.0.md`, CHANGELOG, website facts and tool pages (83 tools) are done.
-- **21 and 22 December: a review team, then ten rounds by helpers, five of them independent testers.** Everything they proved is fixed here with
-  a test, but for the list "Known and left". The worst: Sheets gave wrong numbers without a word (nearest lookups with blank rows, DSUM, MAXIFS),
-  and Redact could leave words in hidden parts of a file or in a kept copy.
 - **Seen on real Windows** (GitHub's, the installed program clicked through): `tools/e2e/windows/check.py`. To run it for a build: put the number
   of its "Windows build" run in `tools/e2e/windows/run.txt` and push a branch `check/<name>`; pictures are in the run's artifact `pc-check`.
   It sets WebView2's debugging port in HKLM of that throwaway PC only.
 - **The build to hand out: run 51129873213** (commit 86de59af, 22 December; Actions > the run > Artifacts > `pdfbrick-windows`). All tests
   green, and on real Windows 94 of 94 checks passed. Commits after it change only this note. Not signed yet. **Nothing is left to build
   for 1.3.0: it waits for his PC round.**
-- Last fixed on 22 December: two PDFBrick programs saving one file at the same moment take turns (`files.rs` `Between`); PDFBrick Web saves
-  a presentation as PowerPoint (`office/saveas.ts` `downloadOffice`); a change made just as a deck opens is saved (`office/newfile.ts` `keep`).
 - Formulas have one implementation each (`src/office/formula.ts`), checked against LibreOffice, not against Excel itself.
 - **Website for AI agents:** `site/agents/` from `content/agents/` and `geo/agent-tools.json`. After changing a tool: `npm run agent-tools`.
 
