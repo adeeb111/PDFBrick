@@ -25,6 +25,9 @@ async function openWithDrawings(name: string, pdf: Uint8Array, pages: Map<number
   const [id] = await openFiles([{ name, bytes }]);
   const d = id ? controller.get(id) : undefined;
   if (!d) return undefined;
+  /* (in a browser every tab opened as .pdf counts as the person's own PDF: this one was made here, from a Word file or
+     nothing, and Save would give a PDF in place of the Word file) */
+  (await import('../app/actions')).leaveFile(d.id);
   if (shown) shownNames.set(d.id, shown);
   drawings.load(d.id, pages);
   if (built) drawings.markSaved(d.id);
