@@ -167,12 +167,14 @@ export async function openOffice(f: { name: string; bytes: Uint8Array; shown?: s
   if (kept.length) rep.left.push(...unseen(shown, kept).map(x => t('{what} (not shown here, kept when saved)', { what: x })));
   // the warning belongs to the document this file becomes (the newest open one), or to the spreadsheet's own file
   const { controller } = await import('../app/state');
-  const { kindOf, rememberOrigin, rememberPackage, rememberBases } = await import('./origin');
+  const { kindOf, rememberOrigin, rememberPackage, rememberBases, rememberSlides } = await import('./origin'), { drawings } = await import('../draw/store');
   const kind = kindOf(f.name);
   /* a .docx or .pptx opened from disk is saved back into it by Ctrl+S (a .docm read as Word keeps its own name, so it
      never matches here and is saved as a new file) */
   const origin = f.path && kind && kindOf(f.path) === kind ? { path: f.path, stamp: f.stamp, kind, shown } : undefined;
-  const keep = (id?: string) => { if (id && controller.list().some(d => d.id === id)) { rememberLosses(id, lost); if (origin && kind !== 'xlsx') rememberOrigin(id, origin); if (repack && (kind === 'docx' || kind === 'pptx')) rememberPackage(id, f.bytes); if (repack && kind === 'pptx') void import('../draw/store').then(({ drawings }) => { const n = controller.current(id).pageCount; (async () => { const { rememberSlides } = await import('./origin'); rememberSlides(id, Array.from({ length: n }, (_, i) => drawings.page(id, i))); })(); }); } };
+  /* (the slides as they were opened are noted before opening ends: a change made at once was taken for the original,
+     and the save left it out) */
+  const keep = (id?: string) => { if (id && controller.list().some(d => d.id === id)) { rememberLosses(id, lost); if (origin && kind !== 'xlsx') rememberOrigin(id, origin); if (repack && (kind === 'docx' || kind === 'pptx')) rememberPackage(id, f.bytes); if (repack && kind === 'pptx') rememberSlides(id, Array.from({ length: controller.current(id).pageCount }, (_, i) => drawings.page(id, i))); } };
   try {
     if (/\.docx$/i.test(f.name)) {
       const { docxToHtml } = await import('./docx-io');

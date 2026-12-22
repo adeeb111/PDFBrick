@@ -55,7 +55,6 @@ Last rewritten 22 December 2026. The only handover. Rewrite it at the end of you
 
 - Sheets still shows #NAME? for ASC, BAHTTEXT, DBCS, PHONETIC, INFO, FILTERXML, GETPIVOTDATA, GROUPBY, PIVOTBY, REGEX*, FORECAST.ETS* and seven kinds
   of CELL. Euro columns where every price has three decimals (1.659 €) are read as thousands.
-- PDFBrick Web: Save on a PowerPoint file gives a PDF. Ask him.
 - Mermaid: in dense diagrams a line can cross a part's title; sequence, class and state diagrams are not read. OCR: a form drawn all in boxes reads 0 words.
 - Workflows refuse a PDF locked against changes, in the window and the command line.
 - "Looks like the PDF" (PowerPoint) of a sideways scan after OCR is jumbled.

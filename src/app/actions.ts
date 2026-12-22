@@ -453,6 +453,8 @@ async function saveDoc(id: string, as: boolean): Promise<boolean> {
   if (!as && !originOf(id) && !savedAt.has(id) && !recoveredFrom.has(id) && !openedPdf.has(id)) {
     const { flowFrame } = await import('../office/flow');
     if (flowFrame(drawings.allPages(id).get(0))) { const { saveNewWord } = await import('../office/saveas'); const ok = await saveNewWord(id); if (ok) refresh('chrome', 'status'); return ok; }
+    /* a deck in the browser is downloaded as PowerPoint (its slides made plain pages by a tool: a PDF) */
+    if (!isTauri() && (await officeKindOf(id)) === 'pptx' && [...drawings.allPages(id).values()].some(p => !isEmpty(p))) { const { downloadOffice } = await import('../office/saveas'); const ok = await downloadOffice(id, 'pptx'); if (ok) refresh('chrome', 'status'); return ok; }
   }
   /* Save as in the desktop app offers every type the work can be, as Word does: a Write document as Word or PDF, a
      deck as PowerPoint or PDF. The place and type are picked first; the file is made for the type chosen */

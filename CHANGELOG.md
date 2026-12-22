@@ -21,7 +21,7 @@ Holds everything made for 1.2.1, which was not released.
 - Secure Export: a comment to be removed no longer stays on the page when the form is flattened
 - Combine leaves out a workbook's hidden rows and columns, and says so
 - Grayscale copy keeps the paper white; page numbers and stamps land right on pages that leave their drawing state open
-- PDFBrick Web: Save on a Word file gives a Word file. Print Studio prints PDFs locked against changes
+- PDFBrick Web: Save on a Word file gives a Word file, on a presentation a PowerPoint file. Print Studio prints PDFs locked against changes
 - Your files: a redacted file stays listed; Windows' hidden files are not; renaming many files is quick
 - Word: a contents list stays as Word wrote it while its headings are unchanged. Long files open and save 2 to 4 times
   as fast

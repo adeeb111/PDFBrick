@@ -177,20 +177,26 @@ async function layOutFirst(id: string) {
  *  asks where the first time (Word or PDF, picked in the same dialog) and then saves back into that .docx; the
  *  browser downloads it. */
 export async function saveNewWord(id: string): Promise<boolean> {
-  const { isTauri } = await import('../app/native');
-  if (!isTauri()) {
-    const { okToSave } = await import('./losses');
-    if (!(await okToSave(id, (await import('./origin')).originOf(id)?.shown ?? controller.get(id).name))) return false;
-    await layOutFirst(id);
-    const version = drawings.version(id), rev = controller.current(id);
-    if (!said(await keepFile(`${nameOf(id)}.docx`, await wordBytes(id), 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'), t('Word file saved to your downloads.'))) return false;
-    /* (saved as it was when the bytes were made: closing the tab does not ask again; a change made meanwhile stays unsaved) */
-    drawings.markSaved(id, version);
-    if (controller.current(id).id === rev.id) controller.get(id).savedRevisionId = rev.id;
-    await (await import('../app/actions')).savedElsewhere(id);
-    return true;
-  }
-  return saveChoosing(id, 'docx');
+  return (await import('../app/native')).isTauri() ? saveChoosing(id, 'docx') : downloadOffice(id, 'docx');
+}
+
+/** Save in the browser, where no file can be written back: a Write document is downloaded as Word, a deck as PowerPoint. */
+export async function downloadOffice(id: string, kind: 'docx' | 'pptx'): Promise<boolean> {
+  const { okToSave } = await import('./losses'), { originOf, packageOf, MIME } = await import('./origin');
+  if (!(await okToSave(id, originOf(id)?.shown ?? controller.get(id).name))) return false;
+  if (kind === 'docx') await layOutFirst(id);
+  const version = drawings.version(id), rev = controller.current(id);
+  try {
+    const { bytes, notes } = kind === 'docx' ? { bytes: await wordBytes(id), notes: [] } : await pptBytes(id);
+    const bad = (await import('./check-package')).brokenPart(bytes, kind, packageOf(id));
+    if (bad) throw new Error(t('it was checked before saving and kept as it was ({why})', { why: bad }));
+    if (!said(await keepFile(`${nameOf(id)}.${kind}`, bytes, MIME[kind]), kind === 'docx' ? t('Word file saved to your downloads.') : t('PowerPoint file saved to your downloads.'), notes)) return false;
+  } catch (e) { toast(notSaved(e), 'bad'); return false; }
+  /* (saved as it was when the bytes were made: closing the tab does not ask again; a change made meanwhile stays unsaved) */
+  drawings.markSaved(id, version);
+  if (controller.current(id).id === rev.id) controller.get(id).savedRevisionId = rev.id;
+  await (await import('../app/actions')).savedElsewhere(id);
+  return true;
 }
 
 /** The desktop Save as for a Write document or a deck: Word (or PowerPoint) suggested, PDF offered in the same dialog. */
