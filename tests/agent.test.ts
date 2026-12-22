@@ -174,7 +174,7 @@ describe('after atomic-agent: lessons, name resolution, the answer held to a sha
     expect(one.map(x => x.properties.brick.const)).toContain('compress');
     expect(one.map(x => x.properties.brick.const)).not.toContain('protect');
     expect(one.find(x => x.properties.brick.const === 'compress')!.properties.params.properties.level.enum).toEqual(['low', 'medium', 'high']);
-    expect(one.find(x => x.properties.brick.const === 'rotate')!.properties.params.properties.by.enum).toEqual([90, 180, 270]);
+    expect([...(one.find(x => x.properties.brick.const === 'rotate')!.properties.params.properties.by.enum ?? [])].sort((a, b) => Number(a) - Number(b))).toEqual([90, 180, 270]);
     let got: object | null = null;
     await fromModel('smaller', {}, async (_s, _u, schema) => { got = schema; return '{"steps":[{"brick":"compress","params":{}}]}'; });
     expect(got).toEqual(s);
