@@ -143,7 +143,7 @@ export async function openRedact() {
         /* the search index of your folders, Ask's notes from the file and your lines to Ask let go of the removed words
            before the check is shown, and it says which could not (the redaction stands either way). The file on disk
            still has them until it is saved: it is held out of the index and Ask's learning till then (redact-hold.ts) */
-        const left = await Promise.all([import('../app/actions'), import('../secure/redact-forget'), import('../secure/redact-hold')]).then(([a, f, h]) => { const path = a.pathOf(id), mindbot = path ? h.hold(id, path, done, res.words.filter((w): w is string => typeof w === 'string' && w.trim().length >= 3)) : undefined; return f.forgetRedacted(path, res.words, undefined, mindbot); }).catch(() => ['index', 'ask'] as Store[]);
+        const left = await Promise.all([import('../app/actions'), import('../secure/redact-forget'), import('../secure/redact-hold')]).then(([a, f, h]) => { const path = a.fileOf(id), mindbot = path ? h.hold(id, path, done, res.words.filter((w): w is string => typeof w === 'string' && w.trim().length >= 3)) : undefined; return f.forgetRedacted(path, res.words, undefined, mindbot); }).catch(() => ['index', 'ask'] as Store[]);
         /* the version before this one leaves the crash copies now, not at the next change; a confidential one leaves the
            undo history too */
         await import('../app/actions').then(a => a.forgetEarlier(id, confidential)).catch(() => { left.push('copy'); });

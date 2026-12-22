@@ -116,7 +116,7 @@ export async function showHistory(me: Filed, all: Filed[], open: (path: string) 
           const bytes = new Uint8Array(await invoke<ArrayBuffer>('kept_read', { id: k.id }));
           /* (clicked twice, or closed meanwhile: opened once, or not at all) */
           if (!wrap.isConnected) return;
-          close(); await (await import('../app/actions')).openFiles([{ name: keptName(me.e.name, k.at), bytes }]);
+          close(); await (await import('../app/actions')).openFiles([{ name: keptName(me.e.name, k.at), bytes, copyOf: me.e.path }]);
         } catch (err) { toast(String((err as Error)?.message ?? err), 'bad'); }
         return;
       }

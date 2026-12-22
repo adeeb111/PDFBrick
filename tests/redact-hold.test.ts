@@ -89,6 +89,80 @@ describe('the copies kept before each save (kept.rs)', () => {
   });
 });
 
+describe('other ways a redaction gets to its file', () => {
+  const start = () => { (window as unknown as Record<string, unknown>).__TAURI_INTERNALS__ = {}; H.forgot.length = 0; };
+  it('restored after a crash: the save takes the words out as it would have before it', async () => {
+    start();
+    const A = await import('../src/app/actions'), { recovery } = await import('../src/core/recovery');
+    const kept: import('../src/core/recovery').RecoveryEntry[] = [], put = vi.spyOn(recovery, 'put').mockImplementation(async e => { kept.push(e); return true; });
+    const id = await openAt(P);
+    await redactAt(id); A.flushCopies();
+    expect(kept.at(-1)!.redacted).toBe(P);
+    /* (the crash: nothing is closed properly; the hold itself is on the disk) */
+    const entry = { ...kept.at(-1)!, key: 'before:1' };
+    await closeDoc(id, true); await new Promise(r => setTimeout(r, 0));
+    vi.spyOn(recovery, 'get').mockResolvedValue(entry);
+    state.recoveryOffer = [{ key: entry.key, name: entry.name, at: 1, size: 1, path: P }];
+    await A.restoreRecovered();
+    const back = state.activeDoc!;
+    expect(await held()).toBe(true);
+    expect((await import('../src/secure/redact-hold')).takesOut(back, P)).toBe(true);
+    H.saveAs = P;
+    expect(await saveActive(true)).toBe(true);
+    await vi.waitFor(() => expect(H.forgot).toEqual([P]));
+    expect(await held()).toBe(false);
+    put.mockRestore(); vi.restoreAllMocks();
+  });
+  it('Save as over the original, written another way by Windows', async () => {
+    start();
+    const id = await openAt('\\\\?\\C:\\Docs\\a.pdf');
+    await redactAt(id, '\\\\?\\C:\\Docs\\a.pdf');
+    expect(await held('c:/docs/A.pdf')).toBe(true);
+    H.saveAs = P;
+    expect(await saveActive(true)).toBe(true);
+    await vi.waitFor(() => expect(H.forgot).toHaveLength(1));
+    expect(await held()).toBe(false);
+  });
+  it('a kept copy opened, redacted and saved over its file', async () => {
+    start();
+    const A = await import('../src/app/actions');
+    await openFiles([{ name: 'a (2026-12-21).pdf', bytes: await pdf(), copyOf: P }]);
+    const id = state.activeDoc!;
+    expect(A.pathOf(id)).toBeUndefined();
+    await redactAt(id, A.fileOf(id));
+    H.saveAs = P;
+    expect(await saveActive()).toBe(true);
+    await vi.waitFor(() => expect(H.forgot).toEqual([P]));
+  });
+  it('saved, undone and saved, then redone and saved: the version with the words leaves no copy', async () => {
+    start();
+    const id = await openAt(P), h = await import('../src/secure/redact-hold');
+    await redactAt(id); await saveActive();
+    controller.undo(id); await saveActive();
+    controller.redo(id);
+    expect(h.takesOut(id, P)).toBe(true);
+    await saveActive();
+    await vi.waitFor(() => expect(H.forgot).toEqual([P, P]));
+  });
+  it('saved as another file and redacted again: both files are let go on closing', async () => {
+    start();
+    const id = await openAt(P);
+    await redactAt(id); await saveActive(true);
+    await redactAt(id, 'C:\\Docs\\copy.pdf'); await saveActive();
+    expect([await held(), await held('C:\\Docs\\copy.pdf')]).toEqual([true, false]);
+    await closeDoc(id); await new Promise(r => setTimeout(r, 0));
+    expect([await held(), await held('C:\\Docs\\copy.pdf')]).toEqual([false, false]);
+  });
+  it('a project put inside a PDF over the file', async () => {
+    start();
+    const id = await openAt(P), h = await import('../src/secure/redact-hold');
+    h.copiedTo(P); expect(H.forgot).toEqual([]);
+    await redactAt(id); h.copiedTo(P);
+    await vi.waitFor(() => expect(H.forgot).toEqual([P]));
+    expect(await held()).toBe(true);
+  });
+});
+
 describe('the index and Ask leave a held file alone', () => {
   it('the next index check does not read the original back in, and reads the saved file once the hold goes', async () => {
     const F = await import('../src/search/folders');

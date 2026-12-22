@@ -7,7 +7,7 @@ import { t } from '../i18n/i18n';
  *  document was opened from or last saved to, so the offer can say which file it is and Save can go back there, and
  *  `stamp` that file as it was read or written then, so Save after a restore writes back to it only while no other
  *  program has changed it (else it asks, as any Save does). */
-export interface RecoveryEntry { key: string; name: string; at: number; bytes: Uint8Array; drawings?: string; states?: string; path?: string; stamp?: string }
+export interface RecoveryEntry { key: string; name: string; at: number; bytes: Uint8Array; drawings?: string; states?: string; path?: string; stamp?: string; /** the file that still has words taken out of this copy (redact-hold.ts heldWithout) */ redacted?: string }
 
 const DB = 'pdfbrick-recovery', STORE = 'docs', META = 'meta';
 /** What a copy is (name, time, size) without its bytes: listed at start without reading every copy into memory. */
