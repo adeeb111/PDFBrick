@@ -5515,6 +5515,7 @@
   "Text off the slide or too small, items nearly lined up, colours hard to read",
   "Text or Markdown to PDF",
   "Text or a picture",
+  "Text outside the tables was left out: check that no row is missing.",
   "Text shadow",
   "Text size",
   "Text that contains",

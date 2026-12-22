@@ -69,12 +69,14 @@ export async function tablesToExcel(ctx: ToolContext) {
     sheets = [{ name: t('Text'), rows: d.pages.flatMap((p, pi) => p.blocks.filter(b => b.kind === 'para').map(b => [String(pi + 1), (b as { spans: { text: string }[] }).spans.map(s => s.text).join('')])) }];
     sheets[0].rows.unshift([t('Page'), t('Text')]);
   }
+  /* (what stands outside the tables is said to be left out: a row the page sets apart can be among it) */
+  const rest = tables.length && v.layout !== 'text' && d.pages.some(p => p.blocks.some(b => b.kind === 'para' && (b as { spans: { text: string }[] }).spans.some(s => s.text.trim()))) ? ` ${t('Text outside the tables was left out: check that no row is missing.')}` : '';
   if (v.as === 'csv') {
     const csv = (rows: string[][]) => new TextEncoder().encode('\ufeff' + rows.map(r => r.map(c => csvCell(String(c ?? ''))).join(',')).join('\r\n'));
     await ctx.saveFiles(sheets.map(sh => ({ name: `${baseName(ctx.docName())} - ${sh.name}.csv`, bytes: csv(sh.rows), type: 'text/csv' })), `${baseName(ctx.docName())} tables.zip`);
-    ctx.toast(tn(sheets.length, 'Saved {n} CSV file.', 'Saved {n} CSV files.'));
+    ctx.toast(tn(sheets.length, 'Saved {n} CSV file.', 'Saved {n} CSV files.') + rest);
     return;
   }
   ctx.download(`${baseName(ctx.docName())}.xlsx`, buildXlsx(sheets, baseName(ctx.docName())), 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
-  ctx.toast(tn(sheets.length, 'Excel file saved with {n} sheet.', 'Excel file saved with {n} sheets.'));
+  ctx.toast(tn(sheets.length, 'Excel file saved with {n} sheet.', 'Excel file saved with {n} sheets.') + rest);
 }
