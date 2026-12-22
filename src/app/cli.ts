@@ -7,8 +7,9 @@ import { controller } from './state';
 import { TOOLS, toolById, findTools } from '../tools/registry';
 
 export interface CliJob {
-  /** 'run' a tool, list the 'tools', show a tool's settings ('help'), or 'check' files against conditions */
-  mode: 'run' | 'tools' | 'help' | 'check' | 'flow' | 'bricks';
+  /** 'run' a tool, list the 'tools', show a tool's settings ('help'), 'check' files against conditions,
+   *  or 'read' their words (cli-read.ts) */
+  mode: 'run' | 'tools' | 'help' | 'check' | 'read' | 'flow' | 'bricks';
   /** the tool's id as typed; for 'tools', the words that pick some of them */
   tool: string;
   /** the tool's own flags as typed (--level high, --yes…) */
@@ -98,6 +99,27 @@ export async function runCli(job: CliJob) {
           if (json) say(JSON.stringify({ file: job.inputs[i], passed: 0, total: 0, results: [], error: text(e) })); else warn(`${job.inputs[i]}: ${text(e)}`);
         }
       }
+    } else if (job.mode === 'read') {
+      const R = await import('./cli-read'), want = R.readWant(job.flags), json = job.flags.includes('--json'), until = Date.now() + want.seconds * 1000;
+      if (!job.inputs.length) throw new Error('name the file to read, for example pdfbrick read report.pdf --pages 1-5');
+      let left = 0;
+      for (let i = 0; i < job.inputs.length; i++) {
+        /* (one that cannot be read fails on its own; with the time up, the files not looked at are said, never left out unsaid) */
+        if (i && Date.now() > until) { left = job.inputs.length - i; break; }
+        try {
+          const f = await read('in', i, job.inputs[i]);
+          if (want.find) {
+            const r = await R.findWords(f, want.find);
+            if (json) say(JSON.stringify({ index: i, file: f.name, ...r })); else { for (const h of r.hits) say(`${f.name}  ${h.where}: ${h.text}`); if (r.noText) say(`${f.name}: no text in it (a scan needs ocr first)`); }
+          } else {
+            if (!isPdf(f.bytes)) throw new Error('not a PDF');
+            const r = await R.readPages(f, want);
+            if (job.forAi) { const { noteForAi } = await import('../agent/hidden'); const n = await noteForAi(f.bytes, r.text, r.read).catch(() => 'This file could not be checked for hidden text.'); if (n) say(`PDFBrick-note: ${n}`); }
+            say(json ? JSON.stringify({ index: i, ...r }) : `${r.text}${r.next ? `\n\n[Pages ${r.next} and on were left out: --pages ${r.next}-]` : ''}`);
+          }
+        } catch (e) { fail(); if (json) say(JSON.stringify({ index: i, file: job.inputs[i], error: text(e) })); else warn(`${job.inputs[i]}: ${text(e)}`); }
+      }
+      if (left) { if (json) say(JSON.stringify({ left })); else warn(`${left} files were not looked at: the time was up`); fail(); }
     } else if (job.mode === 'flow') {
       // the flow file is the first --with file; the inputs run through it together, as in Workflow Studio
       const json = job.flags.includes('--json'), stray = job.flags.filter(f => f !== '--json');
@@ -121,7 +143,15 @@ export async function runCli(job: CliJob) {
       if (json) say(JSON.stringify({ files: job.inputs, ok, wrote, failed: [...failed].map(([k, why]) => ({ file: k < 0 ? null : job.inputs[k], why })), messages: said, warnings: warned }));
     } else {
       const def = toolNamed(job.tool);
-      if (job.mode === 'help') {
+      if (job.mode === 'help' && job.flags.includes('--json')) {
+        /* as data, read from the file given (what a form asks for, say) */
+        if (U.INTERACTIVE.has(def.id)) throw new Error(`${def.label} is a window to work in; open it in the app`);
+        const f = job.inputs.length ? await read('in', 0, job.inputs[0]) : def.needsDocument ? { name: 'blank.pdf', bytes: await blank() } : null;
+        const id = f ? await controller.open(f.name, f.bytes) : null;
+        const settings = (await U.settingsOf(def.id, id)).flatMap(U.schemaOf);
+        const fields = def.id === 'form-data' && f && job.inputs.length ? await import('../forms/model').then(async M => M.fieldsOf(await M.load(f.bytes)).map(({ name, kind, options, value, required, readOnly, page }) => ({ name, kind, ...(options.length ? { options } : {}), value, required, readOnly, page: page + 1 }))) : undefined;
+        say(JSON.stringify({ tool: def.id, settings, ...(fields ? { fields } : {}) }));
+      } else if (job.mode === 'help') {
         say(`${def.label}\npdfbrick run ${def.id} FILE.pdf [settings] [-o OUT] [--with FILE] [--yes]`);
         if (U.INTERACTIVE.has(def.id)) say('  a window to work in, in the app; it does not run from the command line');
         else {
@@ -154,7 +184,10 @@ export async function runCli(job: CliJob) {
         }
         if (!targets.length) targets = def.needsDocument ? [] : [null];
         if (!targets.length) throw new Error(`${def.label} works on a PDF: name one, for example pdfbrick run ${def.id} file.pdf`);
+        /* pages the check on a change could not compare (core/verify.ts): said in the app's window, so said here too */
+        let unlike = 0; (await import('../core/verify')).onUnchecked(n => { unlike += n; });
         for (const t of targets) {
+          unlike = 0;
           if (targets.length > 1 && t && !json) say(`${t.name}:`);
           const said: string[] = [], warned: string[] = [], wrote: string[] = [];
           /* what the tool says is held until its files are written: "Made a copy" is not said of one that could not be */
@@ -170,6 +203,7 @@ export async function runCli(job: CliJob) {
             }
             const r = await U.runUnattended(def.id, id, { flags, extra, yes: flags.get('yes') === 'true', say: s => { const x = tidy(s); if (x) said.push(x); }, warn: s => { if (json) warned.push(s); else warn(s); } });
             changed = r.changed; done = !r.failed;
+            if (unlike) { const s = `${unlike === 1 ? '1 page' : `${unlike} pages`} could not be compared with the original: look through the file before you rely on it`; if (json) warned.push(s); else warn(s); }
             /* an AI app reading a file is told what a person looking at it would not see (mcp.rs hands this on apart from the text) */
             if (job.forAi && !r.failed && given && def.id === 'pdf-to-markdown') { const { noteForAi } = await import('../agent/hidden'); const n = await noteForAi(given, r.outputs.map(x => new TextDecoder().decode(x.bytes)).join('\n')).catch(() => 'This file could not be checked for hidden text.'); if (n) said.push(`PDFBrick-note: ${n}`); }
             if (r.failed) { fail(); tell(); }

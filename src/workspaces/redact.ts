@@ -5,22 +5,13 @@ import { backCrumb } from '../app/nav';
 import { controller, renderer, state, refresh } from '../app/state';
 import { esc, toast } from '../app/dom';
 import { redact, type Marks, type Box } from '../secure/redact';
+import { PATTERNS, placesOf } from '../secure/mark-words';
 import type { Store } from '../secure/redact-forget';
 import { drawings } from '../draw/store';
 import { isEmpty } from '../draw/model';
 import { t, tn } from '../i18n/i18n';
 
-export const PATTERNS: [string, string, string][] = [
-  ['', 'Words I type', ''],
-  ['email', 'E-mail addresses', '[\\w.+-]+@[\\w-]+(\\.[\\w-]+)+'],
-  ['ipv4', 'IPv4 addresses', '\\b(?:\\d{1,3}\\.){3}\\d{1,3}(?:/\\d{1,2})?\\b'],
-  /* full and compressed forms (fe80::1, ::1, 2001:db8::, ::ffff:192.0.2.1), never a piece of a longer one */
-  ['ipv6', 'IPv6 addresses', '(?<![\\w:])(?:(?:[0-9a-fA-F]{1,4}:){7}[0-9a-fA-F]{1,4}|(?:[0-9a-fA-F]{1,4}:){1,6}:[0-9a-fA-F]{1,4}|(?:[0-9a-fA-F]{1,4}:){1,5}(?::[0-9a-fA-F]{1,4}){1,2}|(?:[0-9a-fA-F]{1,4}:){1,4}(?::[0-9a-fA-F]{1,4}){1,3}|(?:[0-9a-fA-F]{1,4}:){1,3}(?::[0-9a-fA-F]{1,4}){1,4}|(?:[0-9a-fA-F]{1,4}:){1,2}(?::[0-9a-fA-F]{1,4}){1,5}|[0-9a-fA-F]{1,4}:(?::[0-9a-fA-F]{1,4}){1,6}|::(?:ffff(?::0{1,4})?:)?(?:\\d{1,3}\\.){3}\\d{1,3}|:(?::[0-9a-fA-F]{1,4}){1,7}|(?:[0-9a-fA-F]{1,4}:){1,7}:)(?![\\w:]|\\.\\d)'],
-  ['mac', 'MAC addresses', '\\b[0-9A-Fa-f]{2}(?:[:-][0-9A-Fa-f]{2}){5}\\b'],
-  ['phone', 'Phone numbers', '(?<![\\w+])(?:\\+?\\d{1,3}[\\s.-]?)?\\(?\\d{3}\\)?[\\s.-]?\\d{3}[\\s.-]?\\d{4}\\b'],
-  ['card', 'Card-like numbers', '\\b(?:\\d[ -]?){13,19}\\b'],
-  ['imsi', 'IMSI / IMEI numbers', '\\b\\d{15}\\b'],
-];
+export { PATTERNS };
 /** The patterns' names as the list shows them, in the chosen language (looked up when drawn). */
 const patternName = (k: string) => ({ '': t('Words I type'), email: t('E-mail addresses'), ipv4: t('IPv4 addresses'), ipv6: t('IPv6 addresses'), mac: t('MAC addresses'), phone: t('Phone numbers'), card: t('Card-like numbers'), imsi: t('IMSI / IMEI numbers') } as Record<string, string>)[k] ?? k;
 
@@ -90,28 +81,11 @@ export async function openRedact() {
     if (b.dataset.x !== undefined) close();
     if (b.dataset.find !== undefined) {
       const pat = (el.querySelector('[data-pat]') as HTMLSelectElement).value, q = (el.querySelector('[data-q]') as HTMLInputElement).value.trim();
-      const re = pat ? new RegExp(PATTERNS.find(p => p[0] === pat)![2], 'g') : null;
-      if (!re && !q) { toast(t('Type the words to find, or pick a pattern.')); return; }
-      const strings = new Set<string>();
-      if (re) for (let i = 0; i < rev.pageCount; i++) for (const m of (await renderer.pageText(key, i)).matchAll(re)) strings.add(m[0].trim());
-      // words typed count too, beside the pattern chosen
-      if (q) strings.add(q);
-      if (re) wanted.push(re);
-      if (q) wanted.push(q);
-      let n = 0;
-      const hitsOn = new Map<number, number>();
-      for (const s of strings) for (const hit of await renderer.search(key, s, { matchCase: false, wholeWord: false })) {
-        hitsOn.set(hit.pageIndex, (hitsOn.get(hit.pageIndex) ?? 0) + 1);
-        for (const rc of hit.rects) { add(hit.pageIndex, { x: rc.origin.x - 1, y: rc.origin.y - 1, w: rc.size.width + 2, h: rc.size.height + 2 }); n++; }
-      }
-      // what the search cannot mark is said: the words split over lines, hyphenated or with joined letters, and the
-      // words in bookmarks, comments, form answers, alternate text or properties
-      const { looseCount, foundElsewhere, cleanedByRedact } = await import('../secure/find-elsewhere');
-      const missed: number[] = [];
-      if (q) for (let i = 0; i < rev.pageCount; i++) if (looseCount(await renderer.pageText(key, i), q) > (hitsOn.get(i) ?? 0)) missed.push(i + 1);
-      /* (the pattern chosen too: Redact takes its matches out of those places as well) */
-      const found = await foundElsewhere(rev.bytes, [...(re ? [re] : []), ...(q ? [q] : [])]).catch(() => []), ours = cleanedByRedact();
-      const cleaned = found.filter(p => ours.includes(p)), elsewhere = found.filter(p => !ours.includes(p));
+      if (!pat && !q) { toast(t('Type the words to find, or pick a pattern.')); return; }
+      const f = await placesOf(renderer, key, rev, { pat, words: q ? [q] : [] });
+      wanted.push(...f.wanted);
+      for (const m of f.boxes) add(m.page, m.box);
+      const { missed, cleaned, elsewhere } = f, n = f.boxes.length;
       const more = [
         missed.length ? tn(missed.length, 'On page {pages} the words also appear split over two lines or with joined letters, which could not be marked: mark those by hand.', 'On pages {pages} the words also appear split over two lines or with joined letters, which could not be marked: mark those by hand.', { pages: missed.slice(0, 8).join(', ') }) : '',
         cleaned.length ? t('They are also in {places}: Redact takes them out of there too.', { places: cleaned.join(', ') }) : '',

@@ -395,7 +395,7 @@ function letterItem(text: string): number | null {
 }
 
 
-export async function extract(r: Renderer, bytes: Uint8Array, opts: { pictures: boolean; pageImages: boolean; dpi?: number }, progress?: (i: number, n: number) => void): Promise<RDoc> {
+export async function extract(r: Renderer, bytes: Uint8Array, opts: { pictures: boolean; pageImages: boolean; dpi?: number; /** only these pages, from 0, in order; none: all */ only?: number[] }, progress?: (i: number, n: number) => void): Promise<RDoc> {
   const pdf = await PDFDocument.load(bytes, { updateMetadata: false });
   // pictures are cut from a rendering of the page without its text, so words over a picture aren't doubled
   const art = opts.pictures ? await stripText(bytes) : bytes;
@@ -410,7 +410,8 @@ export async function extract(r: Renderer, bytes: Uint8Array, opts: { pictures: 
     const perPage: { lines: Line[]; w: number; h: number; rules: typeof rules }[] = [];
     const readers = new Map<string, Promise<import('../text/indic-ocr').Reader>>();
     const fileKey = `rebuild:${keyOf(bytes)}`;
-    for (let i = 0; i < doc.pages.length; i++) {
+    const which = opts.only ?? doc.pages.map((_, i) => i);
+    for (const i of which) {
       const pg = doc.pages[i];
       /* the letters read one by one (text-chars.ts: the file's own spaces, true sizes, no doubled pieces); else the
          page engine's runs */
@@ -422,17 +423,17 @@ export async function extract(r: Renderer, bytes: Uint8Array, opts: { pictures: 
       linkRuns(runs, uriLinks(pdf, i, turn));
       runs.forEach(q => { const n = q.text.trim().length; if (n) { const k = Math.round(q.fontSize * 2) / 2; freq.set(k, (freq.get(k) ?? 0) + n); } });
       const lines = toLines(runs);
-      progress?.(i, doc.pages.length * 2);
+      progress?.(perPage.length, which.length * 2);
       await readBrokenIndic(r, e, doc, i, lines, readers);
       perPage.push({ lines, w: pg.size.width, h: pg.size.height, rules: (runs as { rules?: typeof rules }).rules ?? [] });
     }
     for (const rd of readers.values()) void rd.then(x => x.done()).catch(() => {});
     closeChars(fileKey);
     const body = [...freq].sort((a, b) => b[1] - a[1])[0]?.[0] ?? 11;
-    for (let i = 0; i < perPage.length; i++) {
-      progress?.(perPage.length + i, perPage.length * 2);
-      const { lines, w, h } = perPage[i];
-      rules = perPage[i].rules;
+    for (let k = 0; k < perPage.length; k++) {
+      progress?.(perPage.length + k, perPage.length * 2);
+      const i = which[k], { lines, w, h } = perPage[k];
+      rules = perPage[k].rules;
       const { tables, used } = findTables(lines);
       rules = [];
       const blocks: Block[] = [...tables, ...toParas(lines.filter(l => !used.has(l)), w, body)];

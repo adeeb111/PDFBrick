@@ -11,7 +11,10 @@ import { toolById } from '../tools/registry';
 import { PAGE_SHAPE_TOOLS as PAGE_SHAPE } from '../app/pageshape';
 
 /** Tools that are a window to work in (drag, place, compare side by side), not a step to script. */
-export const INTERACTIVE = new Set(['form-studio', 'organize', 'screenshots', 'workflow', 'redact', 'compare', 'annotate', 'sign', 'compare-forms', 'fill-many', 'form-data', 'factory', 'print-files', 'photo-map', 'crop']);
+export const INTERACTIVE = new Set(['form-studio', 'organize', 'screenshots', 'workflow', 'compare', 'annotate', 'sign', 'compare-forms', 'fill-many', 'factory', 'print-files', 'photo-map', 'crop']);
+
+/** Tools that are a window in the app and have a run of their own without it. */
+const WITHOUT_WINDOW: Record<string, () => Promise<{ run(ctx: ToolContext): Promise<void> }>> = { redact: () => import('../tools/protect/redact-run') };
 
 export interface Output { name: string; bytes: Uint8Array; type?: string }
 export interface Result {
@@ -157,7 +160,7 @@ export const SETTINGS = { wait: 8000 };
 async function lookUp(toolId: string, docId: string | null): Promise<Field[][]> {
   const def = toolById(toolId); if (!def?.load) throw new Error(`no tool called ${toolId}`);
   parse ??= await import('../app/form');
-  const tool = await def.load();
+  const tool = await (WITHOUT_WINDOW[toolId] ?? def.load)();
   const seen: Field[][] = [], gate = { over: false };
   const copy = docId ? await controller.open(controller.get(docId).name, controller.current(docId).bytes) : null;
   const ctx = context(copy, { flags: new Map(), extra: [], yes: false, say() {}, warn() {} }, { outputs: [], changed: false, failed: false }, f => { seen.push(f); throw new Described(seen); }, gate);
@@ -271,7 +274,7 @@ async function runNow(toolId: string, docId: string | null, o: Options): Promise
   const before = docId ? controller.current(docId).id : null;
   parse.unattendedAnswers({ yes: o.yes, say: q => o.say(`asked: ${q.replace(/\s+/g, ' ')} Answered ${o.yes ? 'yes' : 'no (add --yes to go ahead)'}.`), no: () => { r.failed = !o.yes; } });
   let asked = false;
-  try { await (await def.load()).run(context(docId, o, r, () => { asked = true; })); }
+  try { await (await (WITHOUT_WINDOW[toolId] ?? def.load)()).run(context(docId, o, r, () => { asked = true; })); }
   finally { parse.unattendedAnswers(null); }
   const stray = [...o.flags.keys()].filter(k => !RESERVED.includes(k));
   if (!asked && stray.length) { r.failed = true; o.warn(`${stray.map(k => `--${k}`).join(', ')}: ${def.label} has no settings, so this was not used`); }

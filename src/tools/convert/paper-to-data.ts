@@ -31,7 +31,8 @@ export async function run(ctx: ToolContext) {
   if (!read.length) { ctx.toast(t('No text was found on those pages. A sharper scan or photo helps.'), 'bad'); return; }
   // what the reader was unsure of is checked now, value by value beside the scan (or left amber for later)
   const asked = read.reduce((a, x) => a + x.t.flags.length, 0);
-  const corrected = asked ? await (await import('../../paper/review')).reviewFlags(read, ctx.renderer, rev.bytes) : 0;
+  /* (nobody is there to look when it runs with no window: they stay amber, and are listed in the workbook) */
+  const corrected = asked && !ctx.unattended ? await (await import('../../paper/review')).reviewFlags(read, ctx.renderer, rev.bytes) : 0;
   const book = paperBook(read);
   // values to check, not reasons: a cell with two reasons is one value
   const flags = read.reduce((a, x) => a + new Set(x.t.flags.map(f => `${f.r},${f.c}`)).size, 0);
@@ -46,8 +47,13 @@ export async function run(ctx: ToolContext) {
   }
   pp.notes.push(t('OCR is a reading, not the record: compare amber cells with the paper before using the numbers.'));
   delete pp.bytes; keepPassport(pp);
-  const { openSheet } = await import('../../office/sheet');
-  openSheet(undefined, { id: `W${Date.now().toString(36)}`, name: `${name} data`, book });
+  if (ctx.unattended) {
+    const [{ writeXlsx }, { bookCalc }] = await Promise.all([import('../../office/sheet-io'), import('../../office/book-calc')]), calc = bookCalc(() => book);
+    ctx.download(`${name} data.xlsx`, writeXlsx(book, `${name} data`, (s, r, c) => calc.value(s.name, r, c)), 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+  } else {
+    const { openSheet } = await import('../../office/sheet');
+    openSheet(undefined, { id: `W${Date.now().toString(36)}`, name: `${name} data`, book });
+  }
   const fixedNote = corrected ? ` ${tn(corrected, '{n} value corrected.', '{n} values corrected.')}` : '', readNote = tn(read.length, 'Read {n} page.', 'Read {n} pages.');
   ctx.toast(flags ? `${readNote}${fixedNote} ${tn(flags, '{n} value is still amber to check against the paper.', '{n} values are still amber to check against the paper.')}` : `${readNote}${fixedNote || ` ${asked ? t('Every unsure value was checked.') : t('Everything was read with confidence.')}`}`);
 }

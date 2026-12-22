@@ -50,7 +50,7 @@
   "description": "Save a form's answers as JSON, CSV, XFDF or FDF, or put answers from such a file into it. XFA forms too.",
   "group": "edit",
   "needsPdf": true,
-  "scriptable": false,
+  "scriptable": true,
   "settings": []
  },
  {
@@ -2790,8 +2790,79 @@
   "description": "Black out text for real. The text under the marks is removed, then the file is checked.",
   "group": "protect",
   "needsPdf": true,
-  "scriptable": false,
-  "settings": []
+  "scriptable": true,
+  "settings": [
+   {
+    "flag": "--words",
+    "also": [
+     "--words-to-remove"
+    ],
+    "label": "Words to remove",
+    "kind": "text",
+    "default": ""
+   },
+   {
+    "flag": "--pattern",
+    "also": [
+     "--what-to-find"
+    ],
+    "label": "What to find",
+    "kind": "select",
+    "choices": [
+     {
+      "value": "",
+      "label": "Words I type"
+     },
+     {
+      "value": "email",
+      "label": "E-mail addresses"
+     },
+     {
+      "value": "ipv4",
+      "label": "IPv4 addresses"
+     },
+     {
+      "value": "ipv6",
+      "label": "IPv6 addresses"
+     },
+     {
+      "value": "mac",
+      "label": "MAC addresses"
+     },
+     {
+      "value": "phone",
+      "label": "Phone numbers"
+     },
+     {
+      "value": "card",
+      "label": "Card-like numbers"
+     },
+     {
+      "value": "imsi",
+      "label": "IMSI / IMEI numbers"
+     }
+    ],
+    "default": ""
+   },
+   {
+    "flag": "--strongest",
+    "also": [
+     "--strongest-marked-pages-become-pictures"
+    ],
+    "label": "Strongest (marked pages become pictures)",
+    "kind": "check",
+    "default": false
+   },
+   {
+    "flag": "--attachments",
+    "also": [
+     "--remove-attached-files-too"
+    ],
+    "label": "Remove attached files too",
+    "kind": "check",
+    "default": false
+   }
+  ]
  },
  {
   "id": "protect",

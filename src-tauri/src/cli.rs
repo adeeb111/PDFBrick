@@ -21,6 +21,7 @@ pub const USAGE: &str = "PDFBrick on the command line
   pdfbrick tools                          lists the tools
   pdfbrick run TOOL --help                lists a tool's settings
   pdfbrick check FILE.pdf [conditions]    checks a document (pdfbrick check --help)
+  pdfbrick read FILE.pdf [--pages 3-9]    prints its text; --find TEXT says where it is (pdfbrick read --help)
   pdfbrick flow FILE.flow.json FILE.pdf   runs a workflow exported from Workflow Studio
   pdfbrick run FLOW.brickflow FOLDER      runs a flow on every file in a folder (results in FOLDER\\Results,
                                           originals into Done or Review); --dry-run says what it would do,
@@ -83,6 +84,15 @@ fn seconds(s: &str) -> Option<u64> {
 const TIMEOUT_HELP: &str = "--timeout takes a length of time up to 24h, like 90s or 10m";
 /// The checks of pdfbrick check that take a value; the others never do.
 const CHECK_VALUED: [&str; 5] = ["pages", "min-pages", "max-pages", "contains", "max-size"];
+/// The settings of pdfbrick read, which all take one (but --json).
+const READ_VALUED: [&str; 4] = ["pages", "find", "most", "seconds"];
+pub const READ_USAGE: &str = "pdfbrick read FILE.pdf [--pages 3-9] [--json]
+pdfbrick read FILE [FILE …] --find TEXT [--json]
+
+Prints a PDF's text as Markdown, each page after a line with its number; a long file stops at a page and says where to
+go on. With --find: the pages, sheets or slides that hold the text, in PDFs, Office files and text files.
+Scanned pages have no text: pdfbrick run ocr makes it first.
+";
 /// The word after -o or --with, unless it is another flag (a name that starts with - is written .\-name).
 fn value(next: Option<&String>) -> Option<&String> { next.filter(|n| !n.starts_with('-') && !n.trim().is_empty()) }
 /// A typed path in full, with "." and ".." worked out.
@@ -154,6 +164,7 @@ pub fn parse(args: &[String]) -> Parsed {
             Parsed::Run(Job { mode: "tools", tool: words.join(" "), flags, inputs: vec![], withs: vec![], out: None, new_only: false, timeout: LIMIT_SECONDS, within: vec![], for_ai: false })
         }
         "check" if args.iter().skip(2).any(|a| a == "--help") => Parsed::Usage(CHECK_USAGE.into(), 0),
+        "read" if args.iter().skip(2).any(|a| a == "--help") => Parsed::Usage(READ_USAGE.into(), 0),
         // pdfbrick flow FILE.flow.json IN.pdf … [-o OUT]: the flow file goes to the page as the first --with file
         "flow" => {
             const FLOW_USAGE: &str = "pdfbrick flow FILE.flow.json FILE.pdf [FILE.pdf …] [-o OUT] (Workflow Studio's Export as script makes the flow file)";
@@ -199,9 +210,11 @@ pub fn parse(args: &[String]) -> Parsed {
             let (inputs, out) = (inputs.iter().map(|p| full(p)).collect(), out.map(|o| full(&o)));
             Parsed::Run(Job { mode: "bricks", tool: String::new(), flags, inputs, withs, out, new_only: false, timeout, within: vec![], for_ai: false })
         }
-        "run" | "check" => {
-            let check = verb == "check";
-            let tool = if check { "check".to_string() } else {
+        "run" | "check" | "read" => {
+            /* (check and read only look at files: no -o, no --with, and their settings are known here) */
+            let check = verb != "run";
+            let (mode, valued): (&'static str, &[&str]) = if verb == "read" { ("read", &READ_VALUED) } else { ("check", &CHECK_VALUED) };
+            let tool = if check { verb.clone() } else {
                 let Some(t) = args.get(2).filter(|t| !t.starts_with('-')) else {
                     return Parsed::Usage(format!("Say which tool: pdfbrick run TOOL FILE.pdf (pdfbrick tools lists them)\n\n{USAGE}"), 2);
                 };
@@ -210,6 +223,7 @@ pub fn parse(args: &[String]) -> Parsed {
             let (mut flags, mut inputs, mut withs, mut out, mut help, mut new_only, mut timeout) = (vec![], vec![], vec![], None, false, false, LIMIT_SECONDS);
             /* --within DIR (pdfbrick mcp --folder hands its folders on): the files are checked again as they are opened */
             let (mut within, mut for_ai): (Vec<PathBuf>, bool) = (vec![], false);
+            let mut listed: Vec<PathBuf> = vec![];
             let mut i = if check { 2 } else { 3 };
             while i < args.len() {
                 let a = &args[i];
@@ -223,6 +237,8 @@ pub fn parse(args: &[String]) -> Parsed {
                     "--within" => { let Some(d) = value(next).and_then(|d| std::fs::canonicalize(d).ok()).filter(|d| d.is_dir()) else { return Parsed::Usage("--within needs a folder that is there".into(), 2) }; within.push(d); i += 1; }
                     _ if a.starts_with("--within=") => { let Some(d) = std::fs::canonicalize(&a[9..]).ok().filter(|d| d.is_dir()) else { return Parsed::Usage("--within needs a folder that is there".into(), 2) }; within.push(d); }
                     "--timeout" => { let Some(t) = next.and_then(|t| seconds(t)) else { return Parsed::Usage(TIMEOUT_HELP.into(), 2) }; timeout = t; i += 1; }
+                    // a file to read, among the settings that come over the program's input (a list too long for a command line)
+                    _ if verb == "read" && a.starts_with("--in=") => listed.push(PathBuf::from(&a[5..])),
                     // the same written --name=value
                     _ if a.starts_with("--out=") => out = Some(typed_path(&a[6..])),
                     _ if a.starts_with("--with=") => withs.push(typed_path(&a[7..])),
@@ -234,16 +250,16 @@ pub fn parse(args: &[String]) -> Parsed {
                         // word is its value unless it is a flag or a file that is there (then it is an input). A
                         // negative number is a value; --yes, --json and --no-x never take one.
                         let name = &a[2..];
-                        let bare = a.contains('=') || if check { !CHECK_VALUED.contains(&name) } else { matches!(name, "yes" | "json" | "dry-run") || name.starts_with("no-") };
+                        let bare = a.contains('=') || if check { !valued.contains(&name) } else { matches!(name, "yes" | "json" | "dry-run") || name.starts_with("no-") };
                         let value = next.filter(|n| if check { !n.starts_with("--") } else { (!n.starts_with('-') || negative(n)) && !Path::new(n).is_file() });
-                        if check && !bare && value.is_none() { return Parsed::Usage(format!("{a} needs a value (pdfbrick check --help)"), 2); }
+                        if check && !bare && value.is_none() { return Parsed::Usage(format!("{a} needs a value (pdfbrick {verb} --help)"), 2); }
                         if let (false, Some(n)) = (bare, value) { flags.push(n.clone()); i += 1; }
                     }
                     _ => match expand(a, true) { Ok(found) => inputs.extend(found), Err(e) => return Parsed::Usage(e, 2) },
                 }
                 i += 1;
             }
-            if check && (out.is_some() || !withs.is_empty()) { return Parsed::Usage("pdfbrick check only reads the files: it takes no -o or --with".into(), 2); }
+            if check && (out.is_some() || !withs.is_empty()) { return Parsed::Usage(format!("pdfbrick {verb} only reads the files: it takes no -o or --with"), 2); }
             for p in inputs.iter().chain(withs.iter()) {
                 match std::fs::metadata(p) {
                     Ok(m) if m.is_file() && m.len() <= MAX_BYTES => {}
@@ -251,6 +267,8 @@ pub fn parse(args: &[String]) -> Parsed {
                     _ => return Parsed::Usage(format!("{} is not a file that is there", p.display()), 2),
                 }
             }
+            /* (one of these that has gone since, or is too large, is said for that file when it is opened) */
+            inputs.append(&mut listed);
             if inputs.len() > 1 && out.as_deref().is_some_and(|o| !is_dir_like(o)) {
                 return Parsed::Usage("with several files, -o must be a folder (end it with \\)".into(), 2);
             }
@@ -266,7 +284,7 @@ pub fn parse(args: &[String]) -> Parsed {
                 /* "a.pdf:x" is a hidden second content of a.pdf on Windows: nothing lists it, and it changes a file that is there */
                 if cfg!(windows) && n.to_string_lossy().contains(':') { return Parsed::Usage(format!("{}: a file name on Windows has no colon; give -o another name", n.to_string_lossy()), 2); }
             }
-            Parsed::Run(Job { mode: if check { "check" } else if help { "help" } else { "run" }, tool, flags, inputs, withs, out, new_only, timeout, within, for_ai })
+            Parsed::Run(Job { mode: if check { mode } else if help { "help" } else { "run" }, tool, flags, inputs, withs, out, new_only, timeout, within, for_ai })
         }
         _ => Parsed::App,
     }

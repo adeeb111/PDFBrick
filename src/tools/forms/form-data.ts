@@ -16,10 +16,13 @@ export async function run(ctx: ToolContext) {
     ...(kind !== 'none' ? [{ k: 'note' as const, text: dynamic ? t('A dynamic XFA form: only Adobe Acrobat and Reader can fill it in. Its answers can be saved.') : t('An XFA form with ordinary fields under it: it is filled like any form.') }] : []),
     { k: 'select', id: 'what', label: t('Do'), value: 'save', options: dynamic ? [['save', t('Save its answers')]] : [['save', t('Save its answers')], ['load', t('Put answers from a file into it')]] },
     { k: 'select', id: 'as', label: t('Save as'), value: 'json', options: [['json', 'JSON'], ['csv', t('CSV (Excel)')], ['xfdf', 'XFDF'], ...(dynamic ? [] : [['fdf', 'FDF'] as [string, string]])] },
+    /* (with no window the answers can be given as they are, without a file: a script, an AI app's fill_form) */
+    ...(ctx.unattended && !dynamic ? [{ k: 'text' as const, id: 'answers', label: t('Answers to put in, as JSON: {example}', { example: '{"Name":"Ann Lee"}' }), value: '' }] : []),
   ], t('Go'));
   if (!v) return;
   const stem = baseName(ctx.docName()), name = ctx.docName();
-  if (v.what === 'save') {
+  const typed = String(v.answers ?? '').trim();
+  if (v.what === 'save' && !typed) {
     let held: Record<string, string> = {};
     if (dynamic) { try { held = X.xfaAnswers(doc); } catch (e) { ctx.toast(t('{name} could not be read: {reason}', { name, reason: (e as Error).message }), 'bad'); return; } }
     const answers = dynamic ? held : Object.fromEntries(fields.map(f => [f.name, f.value]));
@@ -28,7 +31,7 @@ export async function run(ctx: ToolContext) {
     ctx.download(`${stem} answers.${as}`, as === 'fdf' ? Uint8Array.from(text, c => c.charCodeAt(0) & 255) : new TextEncoder().encode(text), as === 'json' ? 'application/json' : as === 'csv' ? 'text/csv' : as === 'fdf' ? 'application/vnd.fdf' : 'application/xml');
     return;
   }
-  const [file] = await ctx.pickFiles('.json,.csv,.xfdf,.xml,.fdf', false);
+  const [file] = typed ? [{ name: 'answers.json', bytes: new TextEncoder().encode(typed) }] : await ctx.pickFiles('.json,.csv,.xfdf,.xml,.fdf', false);
   if (!file) return;
   let answers: Record<string, string>, others = 0;
   try { answers = D.readAnswers(file.name, file.bytes, n => { others = n; }); } catch (e) { ctx.toast(t('{name} could not be read: {reason}', { name: file.name, reason: (e as Error).message }), 'bad'); return; }
