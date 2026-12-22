@@ -2,9 +2,16 @@
 // pdfbrick.exe's page side (src/app/cli.ts): result names a Windows folder takes, and tools named exactly.
 import { describe, it, expect, vi } from 'vitest';
 vi.hoisted(() => { (globalThis as Record<string, unknown>).Worker ??= class { postMessage() {} addEventListener() {} removeEventListener() {} terminate() {} onmessage = null; }; });
-import { fileName, toolNamed, toWrite, tidy } from '../src/app/cli';
+import { PDFDocument } from 'pdf-lib';
+import { fileName, toolNamed, toWrite, tidy, text } from '../src/app/cli';
 
 describe('command line', () => {
+  it('a file cut short is said to be that, not in the parser\'s words', async () => {
+    const d = await PDFDocument.create(); for (let i = 0; i < 5; i++) d.addPage();
+    const whole = new TextDecoder('latin1').decode(await d.save({ useObjectStreams: false })), cut = Uint8Array.from(whole.slice(0, whole.indexOf('/Type', 200) + 3), c => c.charCodeAt(0));
+    const e = await PDFDocument.load(cut).then(x => x.getPageCount()).catch(e => e as unknown);
+    expect((e as Error).message).toMatch(/pars/i); expect(text(e)).toBe('the PDF is damaged or cut short.');
+  });
   it('-o naming a file gets the file even when the tool changed nothing (DESKTOP-3)', () => {
     const doc = { name: 'in.pdf', bytes: new Uint8Array([1]) }, made = { name: 'x.pdf', bytes: new Uint8Array([2]) };
     expect(toWrite([], doc, false, false, true)).toEqual({ files: [doc], unchanged: true });
