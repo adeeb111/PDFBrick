@@ -4,13 +4,12 @@ Last rewritten 22 December 2026. The only handover. Rewrite it at the end of you
 
 ## Start here (22 December, evening)
 
-- **1.3.0 needs a new Windows build.** Build 51129873213 lacks everything below. Nothing below has been seen on Windows.
+- **The build for the PC round is GitHub's run 51146408174** (commit 4bc038c2, artifact `pdfbrick-windows`, unsigned). All tests green there, Rust too, and
+  94 of 94 checks on real Windows (run 51152499196). Those checks are general: they have no steps for the fixes below, which rest on their own tests.
 - **The newest code is on `claude/vigilant-curie-d7597p`** (`dev-1.3` plus the fixes). `dev-1.3` doesn't have them yet.
 - **Five independent testers are done** (Office, PDF tools, security, AI door, website and app). No crash or damaged file. Fixed, each with a
   test unless said: `tests/security-1-3`, `office-1-3-numbers`, `pdf-1-3-tools`, `cli-1-3-agents`, `agent-tool-list`. Seen in Chromium: Compress
   on turned photos, deleting pages beside framed links, the reading bar at 1024 px, What's new, the hidden Assistant tab.
-- **Not run:** the whole test suite on the last commit here (GitHub runs it when `dev-1.3` is pushed), any Windows build. `mcp.rs` passed its 26 tests
-  in a small crate of its own; the rest of the Rust code is unchanged.
 - **Found and left (he chooses):**
   - AI apps: cancelling a call doesn't stop the job, which keeps one of the two places until it ends. `pdfa` says what fails a strict
     validator in `messages`, not `warnings`. An output named `x.xlsx` gets PDF bytes. MCP version 2025-03-26 is accepted, its batches aren't.
@@ -42,7 +41,7 @@ release steps, with his yes: `git checkout dev-1.3`, `git pull --ff-only`, `git 
 - **Seen on real Windows** (GitHub's, the installed program clicked through): `tools/e2e/windows/check.py`. To run it for a build: put the number
   of its "Windows build" run in `tools/e2e/windows/run.txt` and push a branch `check/<name>`; pictures are in the run's artifact `pc-check`.
   It sets WebView2's debugging port in HKLM of that throwaway PC only.
-- **The last full build: run 51129873213** (22 December), out of date: don't sign or publish it. The next build's number goes here.
+- **The last full build: run 51146408174** (22 December). 51129873213 is out of date: don't sign or publish it.
 - **Website for AI agents:** `site/agents/` from `content/agents/` and `geo/agent-tools.json`. After changing a tool: `npm run agent-tools`.
 
 ## Left for his PC (what GitHub's Windows cannot do)
@@ -63,7 +62,7 @@ If the PC round finds a fault: fix it on `dev-1.3`, wait for the build, run the 
 
 **After the merge, watch:** `pages.yml` is two jobs now (npm without the write token) and its publish side ran by hand only. The website job is
 red until 1.3.0 is published. Still open and small: one page on a real printer, measured with a ruler (the PC has no printer).
-**Branches that can go** (a session may not delete them): `wip/1.2.1`, `wip/1.3`, `check/windows-1.2.1`, `check/windows-1.3` (after the release).
+**Branches that can go** (a session may not delete them): `wip/1.2.1`, `wip/1.3`, `check/windows-1.2.1`, `check/windows-1.3`, `check/windows-1.3-fixes` (after the release).
 
 ## Decided, don't ask again
 
