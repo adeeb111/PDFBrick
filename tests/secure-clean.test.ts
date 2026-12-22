@@ -120,3 +120,18 @@ describe('Secure Export: properties outside the document properties', () => {
     expect((back.catalog.lookup(PDFName.of('Threads')) as PDFArray).size()).toBe(1);
   });
 });
+
+describe('what the page no longer draws', () => {
+  it('invisible text of a reused part, a picture taken off the page and a hidden layer\'s name are not in the copy', async () => {
+    const d = await PDFDocument.create(), c = d.context, p = await page(d, 'BT /F1 12 Tf (Shown) Tj ET BT 3 Tr ET /Part Do BT 0 Tr ET /Lo#67o Do /OC /L BDC BT (x) Tj ET EMC');
+    const font = p.node.Resources()!.lookup(PDFName.of('Font'));
+    const part = (t: string) => c.register(c.flateStream(`BT /F1 12 Tf (${t}) Tj ET`, { Type: 'XObject', Subtype: 'Form', BBox: [0, 0, 200, 30], Resources: { Font: font as never } }));
+    const layer = c.register(c.obj({ Type: 'OCG', Name: PDFString.of('Secret margin') }));
+    p.node.Resources()!.set(PDFName.of('XObject'), c.obj({ Part: part('Secret part'), Old: part('Secret picture'), Logo: part('Kept logo') }));
+    p.node.Resources()!.set(PDFName.of('Properties'), c.obj({ L: layer }));
+    d.catalog.set(PDFName.of('OCProperties'), c.obj({ OCGs: [layer], D: { OFF: [layer] } }));
+    const { out } = await secureClean(await d.save(), CLEAN_DEFAULTS);
+    expect(await contains(out, 'Secret')).toEqual([]);
+    expect(await contains(out, 'Kept logo')).toHaveLength(1); expect(await contains(out, 'Shown')).toHaveLength(1);
+  });
+});

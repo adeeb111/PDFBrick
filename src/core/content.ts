@@ -63,7 +63,8 @@ function readStream(doc: PDFDocument, obj: unknown): string | null {
   if (o instanceof PDFArray) { const parts = o.asArray().map(x => readStream(doc, x)); return parts.some(p => p === null) ? null : parts.join('\n'); }
   /* (unpacked with a ceiling: a stream that would grow past 256 MB, as an LZW or Flate one made to can, is left as it is) */
   if (o instanceof PDFRawStream) { try { return new TextDecoder('latin1').decode(decodeWhole(o, 256 << 20)); } catch { return null; } }
-  if (o instanceof PDFStream) { try { return new TextDecoder('latin1').decode((o as unknown as { getContents(): Uint8Array }).getContents()); } catch { return null; } }
+  /* (one drawn since the file was read is packed only when it is saved) */
+  if (o instanceof PDFStream) { const w = o as unknown as { getContents(): Uint8Array; getUnencodedContents?(): Uint8Array }; try { return new TextDecoder('latin1').decode(w.getUnencodedContents?.() ?? w.getContents()); } catch { return null; } }
   return '';
 }
 

@@ -146,8 +146,9 @@ export const sheetName = (n: number) => t('Sheet{n}', { n });
  *  and never rewritten when cells move. */
 export const isLive = (s: Sheet, k: string, raw = s.cells.get(k)): boolean => !!raw && raw.startsWith('=') && s.styles.get(k)?.fmt !== 'text';
 export const newSheet = (name: string): Sheet =>({ id: sheetId(), name, cells: new Map(), styles: new Map(), colW: new Map(), freeze: false });
-/** Digits that are a code, not an amount: with zeros in front (00123), or more of them than a number keeps exactly. */
-export const isCode = (v: string) => /^0\d+$/.test(v) || (/^-?\d{16,}$/.test(v) && !Number.isSafeInteger(Number(v)));
+/** Digits that are a code, not an amount: with zeros in front (00123), or 16 or more of them. Numbers are compared by
+ *  15 digits, as in Excel: as numbers, two card or account numbers would be one, and a lookup would find the wrong row. */
+export const isCode = (v: string) => /^0\d+$/.test(v) || /^-?\d{16,}$/.test(v);
 /** The rows of a CSV or TSV file as a sheet (see readTable: a file with ; between fields is one saved where the comma
  *  is the decimal mark, so its 1,25 and 1.234,56 are numbers 1.25 and 1234.56). */
 export function tableSheet(t: Pick<Delimited, 'rows' | 'text'>, name: string): Sheet {
@@ -354,11 +355,12 @@ export function readXlsx(bytes: Uint8Array, parts?: Unzipped): Sheet[] {
     const f = fonts[Number(xf.attrs.fontId ?? 0)], fill = fills[Number(xf.attrs.fillId ?? 0)], n = Number(xf.attrs.numFmtId ?? 0);
     const alEl = kids(xf, 'alignment')[0], al = alEl?.attrs.horizontal;
     const code = numFmts.get(String(n)) ?? '', cur = n >= 164 ? currencyOf(code) : undefined;
-    const bare = code.replace(/"[^"]*"|\[[^\]]*\]/g, '');
+    /* the format's own letters, without its words ("kg", \h) and what is in brackets, but for hours counted on ([h]:mm) */
+    const bare = code.replace(/"[^"]*"|\\.|\[(?!(?:h+|m+|s+)\])[^\]]*\]/gi, '');
     // a time of day alone (h:mm, h:mm:ss AM/PM) is a time; with a day, month or year it is a date (shown with its time)
-    const time = [18, 19, 20, 21, 45, 46, 47].includes(n) || (n >= 164 && /[hs]/i.test(bare) && !/[dy]/i.test(bare));
+    const time = [18, 19, 20, 21, 45, 46, 47].includes(n) || (n >= 164 && /[hs]|\[m/i.test(bare) && !/[dy]/i.test(bare));
     const dollar = n >= 164 && (/\[\$\$/.test(code) || /\$/.test(code.replace(/\[[^\]]*\]/g, '')));
-    const fmt: NumFmt | undefined = time ? 'time' : [9, 10].includes(n) || (n >= 164 && /%/.test(bare)) ? 'percent' : cur || dollar ? 'currency' : [14, 15, 16, 17, 22].includes(n) || (n >= 27 && n <= 36) || (n >= 50 && n <= 58) || n >= 164 && /[dmy]/i.test(code.replace(/"[^"]*"|\[[^\]]*\]/g, '')) ? 'date' : [7, 8, 5, 6, 44].includes(n) ? 'currency' : [2, 4, 39, 40].includes(n) ? 'number' : n === 49 || code === '@' ? 'text' : undefined;
+    const fmt: NumFmt | undefined = time ? 'time' : [9, 10].includes(n) || (n >= 164 && /%/.test(bare)) ? 'percent' : cur || dollar ? 'currency' : [14, 15, 16, 17, 22].includes(n) || (n >= 27 && n <= 36) || (n >= 50 && n <= 58) || n >= 164 && /[dmy]/i.test(bare) ? 'date' : [7, 8, 5, 6, 44].includes(n) ? 'currency' : [2, 4, 39, 40].includes(n) ? 'number' : n === 49 || code === '@' ? 'text' : undefined;
     const s: Style = {};
     if (f?.b) s.b = true; if (f?.i) s.i = true; if (f?.u) s.u = true; if (f?.s) s.s = true;
     if (f?.font && f.font !== own?.font) s.font = f.font; if (f?.size && f.size !== own?.size) s.size = f.size;

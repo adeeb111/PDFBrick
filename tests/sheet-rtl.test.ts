@@ -103,4 +103,14 @@ describe('the sheet window in Arabic', () => {
     fin.value = 'نص'; fin.dispatchEvent(new Event('input'));
     expect(fin.dir).toBe('auto');
   }, 60_000);
+
+  it('Save opens a menu as wide as its words: placed from the end edge, it lets go of the start edge', async () => {
+    for (const dir of ['ltr', 'rtl']) {
+      document.documentElement.dir = dir;
+      const el = await open(); el.querySelector<HTMLElement>('[data-c="saveas"]')!.click();
+      const m = document.querySelector<HTMLElement>('.newmenu')!;
+      if (dir === 'ltr') { expect(m.style.right).toMatch(/px$/); expect(m.style.left).toBe('auto'); } else expect(m.style.left).toMatch(/px$/);
+      m.remove(); el.remove();
+    }
+  }, 60_000);
 });

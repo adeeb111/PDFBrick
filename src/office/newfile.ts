@@ -16,7 +16,7 @@ import { t, tn } from '../i18n/i18n';
 export const isOfficeName = (n: string) => routeOf(n) === 'office';
 
 async function openWithDrawings(name: string, pdf: Uint8Array, pages: Map<number, DPage>, ws: 'edit' | 'draw', shown?: string, slides = false): Promise<string | undefined> {
-  const { openFiles } = await import('../app/actions');
+  const { openFiles, leaveFile } = await import('../app/actions');
   // the pages are laid out before the file opens, so the reading view (another file opened with it, a tab clicked)
   // shows the document rather than an empty page, and an untouched file closes without asking (WEBSPACES-1, -3)
   let bytes = pdf, built = false;
@@ -25,6 +25,9 @@ async function openWithDrawings(name: string, pdf: Uint8Array, pages: Map<number
   const [id] = await openFiles([{ name, bytes }]);
   const d = id ? controller.get(id) : undefined;
   if (!d) return undefined;
+  /* the PDF under the pages was made here just now: the tab belongs to no PDF of the person's (in the browser, Save on a
+     Word file gave a PDF) */
+  leaveFile(d.id);
   if (shown) shownNames.set(d.id, shown);
   drawings.load(d.id, pages);
   if (built) drawings.markSaved(d.id);

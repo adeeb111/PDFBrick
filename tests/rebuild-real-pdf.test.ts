@@ -171,3 +171,23 @@ describe('Bengali and Arabic in a PDF made by Text to PDF', () => {
     expect(slide.split('<p:sp>').find(p => p.includes('مرحبا'))).toMatch(/<a:pPr algn="r" rtl="1">/);
   });
 });
+
+describe('a bank statement', () => {
+  /* amounts set to the right, of many lengths, under a heading of another length again, with no column lines */
+  const statement = async () => {
+    const pdf = await PDFDocument.create(), f = await pdf.embedFont(StandardFonts.Helvetica), p = pdf.addPage([612, 792]);
+    const rows = [['Date', 'Description', 'Debit', 'Credit', 'Balance'], ...Array.from({ length: 16 }, (_, i) => [`2024-01-${10 + i}`, 'Rent', i % 4 === 3 ? '' : i % 2 ? '801.99' : '2,893.93', i % 4 === 3 ? '1,707.75' : '', `(${42205 + i * 7}.53)`])];
+    const ends = [0, 0, 410, 475, 549];
+    rows.forEach((r, ri) => r.forEach((c, ci) => { if (c) p.drawText(c, { x: ends[ci] ? ends[ci] - f.widthOfTextAtSize(c, 9) : [62, 188][ci], y: 700 - ri * 18, size: 9, font: f }); }));
+    return { rows, d: await read(await pdf.save()) };
+  };
+  it('has the columns it shows, and none that is empty', async () => {
+    const { rows, d } = await statement(), t = d.pages[0].blocks.find(b => b.kind === 'table') as Table;
+    expect(t.rows).toEqual(rows);
+  });
+  it('gives its last column room for the longest amount in Word', async () => {
+    const { d } = await statement(), t = d.pages[0].blocks.find(b => b.kind === 'table') as Table;
+    const doc = strFromU8(unzipSync(buildDocx(d, 'flow', 't'))['word/document.xml']), last = Number(/<w:gridCol w:w="(\d+)"\/><\/w:tblGrid>/.exec(doc)![1]) / 20;
+    expect(last - 4).toBeGreaterThanOrEqual(t.cols[t.cols.length - 1]);
+  });
+});

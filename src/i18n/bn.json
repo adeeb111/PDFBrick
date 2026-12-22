@@ -10106,5 +10106,9 @@
   },
   "{name} was put back to an earlier version": "{name} আগের একটি সংস্করণে ফেরানো হয়েছে",
   "Overwrite the version put back": "ফেরানো সংস্করণের ওপরে লিখুন",
-  "You put back an earlier version from History while this file was open here. Saving now would replace it with yours.": "এই ফাইলটি এখানে খোলা থাকা অবস্থায় আপনি ইতিহাস থেকে আগের একটি সংস্করণ ফিরিয়েছেন। এখন সেভ করলে সেটির জায়গায় আপনারটি বসবে।"
+  "You put back an earlier version from History while this file was open here. Saving now would replace it with yours.": "এই ফাইলটি এখানে খোলা থাকা অবস্থায় আপনি ইতিহাস থেকে আগের একটি সংস্করণ ফিরিয়েছেন। এখন সেভ করলে সেটির জায়গায় আপনারটি বসবে।",
+  "{name}: {n} hidden row or column of {sheet} is left out|{name}: {n} hidden rows and columns of {sheet} are left out": {
+    "one": "{name}: {sheet}-এর {n}টি লুকানো সারি বা কলাম বাদ গেছে",
+    "other": "{name}: {sheet}-এর {n}টি লুকানো সারি ও কলাম বাদ গেছে"
+  }
 }

@@ -5,7 +5,7 @@
 // a PDF into Word or PowerPoint need them (Bangla, Hindi, Thai, Arabic, sizes in Chrome's PDFs).
 import wasmUrl from '@embedpdf/pdfium/pdfium.wasm?url';
 import { readPage, closeFile, useWasm, type Req } from './text-read';
-export type { Rule, PageChars, Char, FontRef } from './text-read';
+export type { Rule, Flat, PageChars, Char, FontRef } from './text-read';
 
 useWasm(async () => new Uint8Array(await (await fetch(wasmUrl)).arrayBuffer()));
 
