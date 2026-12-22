@@ -3,7 +3,7 @@
    scale) and the category names under them. Every value is an estimate from the drawing, and said to be one. Only
    charts drawn as shapes: a scanned chart, a pie, a log scale, stacked bars and drawings inside reused parts (form
    XObjects) are not read, and the reason is said. Rules only, on this PC. */
-import { dotGroups } from './amount';
+import { dotDecimals, dotGroups } from './amount';
 import type { PDFDocument, PDFPage } from 'pdf-lib';
 import { tokens, type M } from '../core/content';
 import { readAmount } from '../library/money';
@@ -144,6 +144,8 @@ export function axisNumber(s: string): number | undefined {
   const mult = { k: 1e3, K: 1e3, m: 1e6, M: 1e6, b: 1e9, B: 1e9 }[m[2]] ?? 1;
   return (neg ? -1 : 1) * v * mult;
 }
+/** The words beside an axis that are its numbers, read together ("€0.500" beside "€1.000" says that is one, not a thousand). */
+const axisNumbers = (ws: Word[]) => { const one = dotDecimals(ws.map(w => w.text)); return ws.map((w, i) => ({ w, n: axisNumber(one[i]) })).filter((t): t is { w: Word; n: number } => t.n !== undefined); };
 /** value = a·pos + b through the ticks, when they lie on a straight scale (each tick within 2% of the axis' span). */
 function fit(ticks: { pos: number; v: number }[]): { a: number; b: number } | null {
   const pts = [...new Map(ticks.map(t => [Math.round(t.pos), t])).values()];
@@ -237,7 +239,7 @@ export function readChart(shapes: Shape[], words: Word[], page: { w: number; h: 
     return b.x <= x || a === b ? b.y : a.y + (b.y - a.y) * (x - a.x) / (b.x - a.x);
   };
   const cats = curve ? row.map(w => w.text) : xs.map(x => words.filter(w => w.y + w.h <= bottom + 2 && Math.abs(w.x + w.w / 2 - x) < 20).sort((a, b) => b.y - a.y)[0]?.text ?? '');
-  const ticks = words.filter(w => w.x + w.w <= left + 2 && w.y + w.h / 2 >= bottom - w.h).map(w => ({ pos: w.y + w.h / 2, v: axisNumber(w.text) })).filter((t): t is { pos: number; v: number } => t.v !== undefined);
+  const ticks = axisNumbers(words.filter(w => w.x + w.w <= left + 2 && w.y + w.h / 2 >= bottom - w.h)).map(({ w, n }) => ({ pos: w.y + w.h / 2, v: n }));
   const f = fit(ticks);
   const top = Math.max(...lines.flatMap(l => l.pts!.map(p => p.y)));
   const series = lines.map((l, i) => ({ name: legend.get(l.color) ?? `Series ${i + 1}`, color: l.color, values: at.map(x => { const y = height(l.pts!, x); return y === null ? null : f ? f.a * y + f.b : ((y - bottom) / ((top - bottom) || 1)) * 100; }) }));
@@ -273,8 +275,7 @@ function barsOf(groups: [string, Box[]][], words: Word[], legend: Map<string, st
   for (const w of under) { const c = w.x + w.w / 2; let k = 0; for (let i = 1; i < mid.length; i++) if (Math.abs(mid[i] - c) < Math.abs(mid[k] - c)) k = i; named[k].push(w); }
   const cats = named.map(l => l.sort((a, b) => b.y - a.y || a.x - b.x).map(w => w.text).join(' '));
   /* the value axis's numbers: beside the first bar (below the bars, for bars lying down), at or above their line */
-  const ticks = ws.map(w => ({ w, n: axisNumber(w.text) })).filter((t): t is { w: Word; n: number } => t.n !== undefined)
-    .filter(t => t.w.x + t.w.w <= lo[0] + 2 && t.w.y + t.w.h / 2 >= (zero === undefined ? base : foot - (base - foot)) - t.w.h).map(t => ({ pos: t.w.y + t.w.h / 2, v: t.n }));
+  const ticks = axisNumbers(ws.filter(w => w.x + w.w <= lo[0] + 2 && w.y + w.h / 2 >= (zero === undefined ? base : foot - (base - foot)) - w.h)).map(t => ({ pos: t.w.y + t.w.h / 2, v: t.n }));
   const f = fit(ticks), tallest = Math.max(...all.map(x => x.b.h));
   /* (the line has to be the axis's zero: anything else that ends on a common line is not read as values below it) */
   if (zero !== undefined) { const v0 = f ? Math.abs(f.a * zero + f.b) : Infinity; if (v0 > Math.max(Math.abs((f?.a ?? 0) * 2.5), 1e-9)) return { ok: false, why: 'none' }; }
