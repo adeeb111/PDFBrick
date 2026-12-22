@@ -810,7 +810,8 @@ export function pptxToSlides(bytes: Uint8Array, /** only these slide parts (the 
     const notesPart = [...rels.values()].find(t => /notesSlide(PB)?\d+\.xml$/.test(t));
     if (notesPart) {
       const np = notesPart.startsWith('/') ? notesPart.slice(1) : `ppt/${notesPart.replace(/^\.\.\//, '')}`;
-      const body = z[np] ? byLocal(xml(np), 'sp').filter(sp => byLocal(sp, 'ph').some(ph => (ph.getAttribute('type') ?? 'body') === 'body')) : [];
+      /* (LibreOffice can leave them in a plain text box: then that is the notes, here and in package.ts notesOf) */
+      const all = z[np] ? byLocal(xml(np), 'sp') : [], placed = all.filter(sp => byLocal(sp, 'ph').some(ph => (ph.getAttribute('type') ?? 'body') === 'body')), body = placed.length ? placed : all.filter(sp => !byLocal(sp, 'ph').length);
       const said = body.map(b => byLocal(b, 'p').map(pp => byLocal(pp, 't').map(t => t.textContent ?? '').join('')).join('\n').trim()).filter(Boolean).join('\n');
       if (said) page.notes.push({ id: uid('DN:'), text: said, x: 10, y: 10 });
     }

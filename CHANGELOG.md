@@ -22,6 +22,7 @@ Holds everything made for 1.2.1, which was not released.
 - Combine leaves out a workbook's hidden rows and columns, and says so
 - Grayscale copy keeps the paper white; page numbers and stamps land right on pages that leave their drawing state open
 - PDFBrick Web: Save on a Word file gives a Word file, on a presentation a PowerPoint file. Print Studio prints PDFs locked against changes
+- PowerPoint: speaker notes that LibreOffice keeps in a plain text box are shown, and notes typed there are saved
 - Your files: a redacted file stays listed; Windows' hidden files are not; renaming many files is quick
 - Word: a contents list stays as Word wrote it while its headings are unchanged. Long files open and save 2 to 4 times
   as fast
