@@ -127,7 +127,12 @@ export function readDrawio(xml: string): DiagramPage[] {
     if (/<!ENTITY/i.test(m.xml)) throw new Error(ENTITIES);
     const g = new DOMParser().parseFromString(m.xml, 'application/xml');
     const cells = [...g.getElementsByTagName('mxCell')];
-    const byId = new Map(cells.map(c => [c.getAttribute('id') ?? '', c]));
+    /* (a shape given a link, a tooltip or data stands inside an <object> or <UserObject>, which then holds its id and
+       its words) */
+    const holder = (c: Element) => (c.parentElement && /^(object|UserObject)$/.test(c.parentElement.tagName) ? c.parentElement : c);
+    const idOf = (c: Element) => holder(c).getAttribute('id') ?? c.getAttribute('id') ?? '';
+    const wordsOf = (c: Element) => { const h = holder(c), v = (h === c ? c.getAttribute('value') : h.getAttribute('label') ?? c.getAttribute('value')) ?? ''; return plain(h !== c && h.getAttribute('placeholders') === '1' ? v.replace(/%([\w .-]+)%/g, (all, k: string) => h.getAttribute(k) ?? all) : v); };
+    const byId = new Map(cells.map(c => [idOf(c), c]));
     const p = blank(); let skipped = 0;
     const ids = new Map<string, string>();
     const spots = new Map<string, [number, number]>();
@@ -159,8 +164,8 @@ export function readDrawio(xml: string): DiagramPage[] {
       const x = (pg ? gx * Number(pg.getAttribute('width') ?? 0) + Number(off?.getAttribute('x') ?? 0) : gx) + ox, y = (pg ? gy * Number(pg.getAttribute('height') ?? 0) + Number(off?.getAttribute('y') ?? 0) : gy) + oy;
       const w = Number(geo.getAttribute('width') ?? 80), h = Number(geo.getAttribute('height') ?? 40);
       /* a line may join a text or a picture too: their middles, for drawing it */
-      spots.set(c.getAttribute('id') ?? '', [x + w / 2, y + h / 2]);
-      const label = plain(c.getAttribute('value') ?? '');
+      spots.set(idOf(c), [x + w / 2, y + h / 2]);
+      const label = wordsOf(c);
       if (st.text === '1' || (st.strokeColor === 'none' && st.fillColor === 'none')) {
         if (label) p.texts.push({ id: nid('DT:'), text: label, x, y: y + Math.min(h, (Number(st.fontSize) || 12) * 1.2), size: Number(st.fontSize) || 12, ...(colour(st.fontColor) ? { color: colour(st.fontColor) } : {}), b: (Number(st.fontStyle) & 1) === 1, ...opOf(st.opacity, st.textOpacity) } as DText);
         continue;
@@ -169,20 +174,20 @@ export function readDrawio(xml: string): DiagramPage[] {
         let src = st.image ?? '';
         /* draw.io writes data:image/png,BASE64 without ";base64" */
         src = src.replace(/^data:image\/(png|jpeg|jpg|gif|svg\+xml),(?!.*;base64)/, (_w, k: string) => `data:image/${k === 'jpg' ? 'jpeg' : k};base64,`);
-        if (/^data:image\//.test(src)) { p.pics.push({ id: nid('DP:'), x, y, w, h, src }); ids.set(c.getAttribute('id') ?? '', ''); }
+        if (/^data:image\//.test(src)) { p.pics.push({ id: nid('DP:'), x, y, w, h, src }); ids.set(idOf(c), ''); }
         else skipped++;
         continue;
       }
       const shape: Shape = st.ellipse === '1' || st.shape === 'ellipse' || st.shape === 'doubleEllipse' ? 'circle' : st.rhombus === '1' || st.shape === 'rhombus' ? 'diamond' : st.shape === 'cloud' ? 'cloud' : st.shape === 'parallelogram' ? 'slant' : 'box';
       if (st.shape && !['ellipse', 'doubleEllipse', 'rhombus', 'cloud', 'parallelogram', 'rectangle', 'label', 'swimlane', 'process'].includes(st.shape)) skipped++;
       const id = nid('DB:');
-      ids.set(c.getAttribute('id') ?? '', id);
+      ids.set(idOf(c), id);
       p.boxes.push({ id, text: label, shape, x: x + w / 2, y: y + h / 2, w, h, ...(colour(st.strokeColor) ? { color: colour(st.strokeColor) } : {}), ...(colour(st.fillColor) ? { fill: colour(st.fillColor) } : {}), ...(Number(st.fontSize) ? { fs: Number(st.fontSize) } : {}), ...((Number(st.fontStyle) & 1) === 1 ? { b: true } : {}), ...opOf(st.opacity, colour(st.fillColor) ? st.fillOpacity : st.strokeOpacity) } as DBox);
     }
     for (const c of cells) {
       if (c.getAttribute('edge') !== '1') continue;
-      const st = styleOf(c.getAttribute('style') ?? ''), cid = c.getAttribute('id') ?? '';
-      const labels = [plain(c.getAttribute('value') ?? ''), ...cells.filter(x => x.getAttribute('parent') === cid).map(x => plain(x.getAttribute('value') ?? ''))].filter(Boolean);
+      const st = styleOf(c.getAttribute('style') ?? ''), cid = idOf(c);
+      const labels = [wordsOf(c), ...cells.filter(x => x.getAttribute('parent') === cid).map(x => wordsOf(x))].filter(Boolean);
       const a = ids.get(c.getAttribute('source') ?? ''), b = ids.get(c.getAttribute('target') ?? '');
       const dash = st.dashed === '1' ? 'dash' as const : '' as const;
       const end = st.endArrow !== 'none', start = !!st.startArrow && st.startArrow !== 'none';
