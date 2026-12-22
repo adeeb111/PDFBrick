@@ -498,15 +498,18 @@ export async function extract(r: Renderer, bytes: Uint8Array, opts: { pictures: 
          page engine's runs */
       let runs: PdfTextRun[] & { rules?: typeof rules; across?: typeof flats } = (await charRunsOf(fileKey, bytes, i)) ?? (await e.getPageTextRuns(doc, pg).toPromise()).runs;
       const read = runs;
-      runs = upright(runs);
+      const turn = turnOf(runs, opts.pageImages);
+      if (turn) runs = upright(runs, turn);
+      /* (words lying on their side on the page as it shows, or upside down: a scan read so) */
+      const lying = !!turn && turn !== (read as { turn?: Turn }).turn;
       /* (the links where the runs are: from the shown box's corner, and turned as the runs were) */
-      const turn = runs !== read ? (read as { turn?: { rot: number; w: number; h: number } }).turn : undefined;
       linkRuns(runs, uriLinks(pdf, i, turn));
       runs.forEach(q => { const n = q.text.trim().length; if (n) { const k = Math.round(q.fontSize * 2) / 2; freq.set(k, (freq.get(k) ?? 0) + n); } });
       const lines = toLines(runs);
       progress?.(perPage.length, which.length * 2);
-      await readBrokenIndic(r, e, doc, i, lines, readers);
-      perPage.push({ lines, w: pg.size.width, h: pg.size.height, rules: (runs as { rules?: typeof rules }).rules ?? [], flats: runs.across ?? [] });
+      if (!lying) await readBrokenIndic(r, e, doc, i, lines, readers);
+      const side = lying && turn.rot % 2;
+      perPage.push({ lines, w: lying ? (side ? turn.h : turn.w) : pg.size.width, h: lying ? (side ? turn.w : turn.h) : pg.size.height, rules: (runs as { rules?: typeof rules }).rules ?? [], flats: runs.across ?? [] });
     }
     for (const rd of readers.values()) void rd.then(x => x.done()).catch(() => {});
     closeChars(fileKey);
@@ -551,10 +554,15 @@ export async function extract(r: Renderer, bytes: Uint8Array, opts: { pictures: 
  *  turning a portrait one, its text drawn turned: read unturned, each line stood on end and the lines came in the
  *  wrong order; or upside down, the last line first; text-chars.ts standsShown). The page's upright rules are not its
  *  columns' lines there. Words that stand upright unturned (a page turned in a viewer) are read as they are. */
-function upright<T extends PdfTextRun[] & { rules?: typeof rules; turn?: { rot: number; w: number; h: number } }>(runs: T): T {
-  const turn = runs.turn;
-  if (!turn || !standsShown(runs)) return runs;
+function upright<T extends PdfTextRun[] & { rules?: typeof rules }>(runs: T, turn: Turn): T {
   return Object.assign(runs.map(r => { const b = shownBox({ x: r.rect.origin.x, y: r.rect.origin.y, w: r.rect.size.width, h: r.rect.size.height }, turn); return { ...r, base: undefined, rect: { origin: { x: b.x, y: b.y }, size: { width: b.w, height: b.h } } }; }), { rules: [] }) as unknown as T;
+}
+type Turn = { rot: number; w: number; h: number };
+/** The turn that sets a page's words upright, or undefined when they stand so: the page's own, or, on a page that shows
+ *  them lying (a scan read on its side), the words'. `asShown`: the words are laid over a picture of the page. */
+function turnOf(runs: PdfTextRun[] & { turn?: Turn; lie?: number; size?: { w: number; h: number } }, asShown: boolean): Turn | undefined {
+  if (runs.turn && standsShown(runs)) return runs.turn;
+  return runs.lie && runs.size && !asShown ? { rot: runs.lie, ...runs.size } : undefined;
 }
 
 /** A page's text that the PDF stores wrongly: an Indic page written in drawing order is put in reading order

@@ -13,6 +13,9 @@ export type CharRun = PdfTextRun & { exact: true; unmapped: number; base: number
 export type PageRuns = CharRun[] & { rules?: Rule[]; /** the rules drawn across it, between a table's rows */ across?: Flat[];
   /** a turned page (read in its own space): quarter turns clockwise, and its size unturned */
   turn?: { rot: number; w: number; h: number };
+  /** the quarter turns clockwise that set most of its letters upright, in the space the runs are in (a scan read lying on
+   *  its side has its words written along the way they read) */
+  lie?: number;
   /** the size of the space the runs are in: the page as it shows (its crop box, not the media box), unturned */
   size?: { w: number; h: number } };
 
@@ -78,7 +81,14 @@ export async function runsFrom(read: NonNullable<PageChars>, fonts: FontRef[], k
   const runs = buildRuns(rot % 2 ? { ...pc, w: pc.h, h: pc.w } : pc, fonts);
   /* (with the page's upright rules, which part a table's cells; and how the page is turned when shown) */
   const size = { w: rot % 2 ? pc.h : pc.w, h: rot % 2 ? pc.w : pc.h };
-  return Object.assign(runs, { rules: pc.rules ?? [], across: pc.across ?? [], turn: rot ? { rot, ...size } : undefined, size });
+  return Object.assign(runs, { rules: pc.rules ?? [], across: pc.across ?? [], turn: rot ? { rot, ...size } : undefined, lie: lieOf(pc), size });
+}
+/* (a letter's angle is how far it is turned clockwise) */
+function lieOf(pc: NonNullable<PageChars>): number {
+  const n = [0, 0, 0, 0];
+  for (const c of pc.chars) if (!c.gen && !isSpace(c.u) && Number.isFinite(c.angle)) n[(4 - (Math.round(c.angle / (Math.PI / 2)) % 4)) % 4]++;
+  const most = Math.max(...n);
+  return most * 2 > n[0] + n[1] + n[2] + n[3] ? n.indexOf(most) : 0;
 }
 
 /** Whether a turned page's words stand upright only as it is shown (a landscape page made by turning a portrait one,

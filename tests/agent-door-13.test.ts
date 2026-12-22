@@ -97,6 +97,11 @@ describe('redact with no window: gone everywhere, or no file', { timeout: 60_000
     expect(await all(r.out[0].bytes)).not.toContain('Zorblat');
     expect((await take(await pdf(say('Dear nobody')), ['Zorblat'])).bad).toContain('Nothing found');
   });
+  it('a scan where nothing is found is said to be one: the words may be in the picture', async () => {
+    const dot = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
+    const r = await take(await pdf(async (p, _f, d) => { p.drawImage(await d.embedPng(dot), { x: 0, y: 0, width: 612, height: 792 }); }, say('Dear nobody')), ['Zorblat']);
+    expect(r.out).toEqual([]); expect(r.bad).toMatch(/Nothing found.*Page 1 shows something that could not be read/);
+  });
   it('an attached file that holds the words stops it, unless attached files go too', async () => {
     const b = await pdf(async (p, f, d) => { say('Dear Zorblat')(p, f, d); await d.attach(new TextEncoder().encode('holds Zorblat'), 'n.txt'); });
     expect((await take(b, ['Zorblat'])).bad).toContain('attached');
@@ -143,6 +148,20 @@ describe('reading and searching', () => {
     const rest = await readPages({ name: 'a.pdf', bytes: b }, { pages: '2-', find: '', most: 9999, seconds: 9 });
     expect(rest.read).toEqual([2, 3]); expect(rest.text.match(/^\[Page/gm)).toHaveLength(2); expect(rest.text).toContain('[Page 3 of 3]');
     await expect(readPages({ name: 'a.pdf', bytes: b }, { pages: '1-999999999', find: '', most: 99, seconds: 9 })).rejects.toThrow(/1 to 3/);
+  });
+  it('a file cut short is said to be damaged', async () => {
+    await expect(readPages({ name: 'a.pdf', bytes: new TextEncoder().encode('%PDF-1.4 cut') }, { pages: '', find: '', most: 99, seconds: 9 })).rejects.toThrow('damaged or cut short');
+  });
+  /* (OCR writes a scan's words one by one, along the way they read: read as if upright, they came out as a heap) */
+  it.each([[90, 0], [180, 0], [270, 0], [90, 180]])('words lying at %s degrees on a page turned %s are read in their order', async (a, rot) => {
+    const { renderer: app } = await import('../src/app/state'); Object.assign(app, nodeRenderer());
+    const lines = ['Customer Marlowe ordered twelve chairs', 'The invoice total was 1482 dollars', 'Payment is due within thirty days'], turn = (a * Math.PI) / 180;
+    const b = await pdf((p, f) => {
+      p.setRotation(degrees(rot));
+      lines.forEach((l, i) => { let along = 0; for (const w of l.split(' ')) { const x = along - 120, y = 100 - i * 40; p.drawText(w, { x: 306 + x * Math.cos(turn) - y * Math.sin(turn), y: 396 + x * Math.sin(turn) + y * Math.cos(turn), size: 12, font: f, rotate: degrees(a) }); along += f.widthOfTextAtSize(`${w} `, 12); } });
+    });
+    const r = await readPages({ name: 'a.pdf', bytes: b }, { pages: '', find: '', most: 9999, seconds: 9 });
+    expect(r.text.replace(/\s+/g, ' ')).toContain(lines.join(' '));
   });
   it('quotes a place on one line, with nothing that turns the text round', async () => {
     const r = await findWords({ name: 'a.txt', bytes: new TextEncoder().encode('rent\u202e is 5\u0007 now') }, 'rent');
