@@ -78,7 +78,7 @@ export async function showHistory(me: Filed, all: Filed[], open: (path: string) 
       <div class="lg-body">
         <section aria-label="${esc(t('Versions'))}"><h3>${svg('<circle cx="6" cy="6" r="2.5"/><circle cx="6" cy="18" r="2.5"/><circle cx="18" cy="12" r="2.5"/><path d="M6 8.5v7M8.3 7l7.4 4M8.3 17l7.4-4"/>')} ${esc(tn(versions.length, '{n} version', '{n} versions'))}</h3>
           <ol class="lg-versions">${versions.map(vRow).join('')}</ol>
-          ${versions.length < 2 ? `<p class="hint">${esc(t('No other version found. Link one from the list below if PDFBrick missed it.'))}</p>` : ''}
+          ${versions.length < 2 ? `<p class="hint">${esc(family.length ? t('No other version found. Link one from the list below if PDFBrick missed it.') : t('No other version found.'))}</p>` : ''}
           ${moved.length ? `<div class="lg-moved"><h4>${esc(t('Numbers that changed'))}</h4>${moved.slice(0, 12).map(({ n, s }) => `<span class="lg-num"><s>${esc(n[0])}</s> ${TO} <b>${esc(n[1])}</b><small>${esc(dateOf(s.now))}</small></span>`).join('')}</div>` : ''}
           ${steps.map(s => `<details class="lg-step"${s === steps[0] ? ' open' : ''}><summary><span>${esc(dateOf(s.was))} ${TO} ${esc(dateOf(s.now))}</span><small>${esc(s.now.name)}</small><span class="lg-count">${esc(s.c.length ? tn(s.c.length, '{n} change', '{n} changes') : t('No change in the words'))}</span></summary>
             <ul class="lg-changes">${s.c.map(changeHtml).join('')}</ul></details>`).join('')}

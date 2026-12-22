@@ -174,10 +174,11 @@ async function textsOf(fs: Filed[]): Promise<Map<string, string>> {
 }
 /** The files that fit a search. What is known of each file (its category, sender, amount, dates) is checked first; the
  *  words are read only for the files that pass, and of those only the ones the word list says have every word asked
- *  (by each word's beginning). Stops after `most`. */
-async function searchFiles(pool: Filed[], query: Query, most = 301): Promise<Filed[]> {
+ *  (by each word's beginning). Stops after the first `most` (the newest: each one's words are read from disk); `more`:
+ *  there are others, which the page says. */
+async function searchFiles(pool: Filed[], query: Query, most = 300): Promise<{ found: Filed[]; more: boolean }> {
   const known = pool.filter(f => matches(f.doc, { ...query, words: [], phrases: [], anyMin: undefined }));
-  if (!query.words.length && !query.phrases.length && query.anyMin === undefined) return known;
+  if (!query.words.length && !query.phrases.length && query.anyMin === undefined) return { found: known, more: false };
   let left = known;
   const words = [...query.words, ...query.phrases.flatMap(p => p.split(/\s+/))];
   if (words.length) {
@@ -190,11 +191,11 @@ async function searchFiles(pool: Filed[], query: Query, most = 301): Promise<Fil
     }
   }
   const out: Filed[] = [];
-  for (let i = 0; i < left.length && out.length < most; i += 40) {
+  for (let i = 0; i < left.length && out.length <= most; i += 40) {
     const part = left.slice(i, i + 40), got = await textsOf(part);
     for (const f of part) if (matches({ ...f.doc, text: got.get(f.e.path) ?? '' }, query)) out.push(f);
   }
-  return out;
+  return { found: out.slice(0, most), more: out.length > most };
 }
 
 /** Moves a file to another category by hand (remembered, and learned from for files like it). */
@@ -371,6 +372,9 @@ async function draw(page: HTMLElement) {
 /** What PDFBrick opens itself (the rest is shown in its folder). */
 const OPENS = /\.(pdf|docx|pptx|xlsx|xlsm|csv|tsv|png|jpe?g|webp|epub|md|json|html?|xhtml)$/i;
 let shown: Filed[] = [];
+/** Whether a search found more files than the ones shown, and which drawing of the list is the latest (a search that ends
+ *  after a newer one began is dropped, or it would show files for words no longer typed). */
+let moreFound = false, drawing = 0;
 /** The control with the keyboard focus in the list or at its side, to be given it again once they are drawn anew: the same
  *  button of the same file (which may be at another place now), or the same category. */
 function focusKept(page: HTMLElement): () => void {
@@ -384,7 +388,7 @@ function focusKept(page: HTMLElement): () => void {
   };
 }
 async function drawList(page: HTMLElement) {
-  const all = await sortedFiles();
+  const mine = ++drawing, all = await sortedFiles();
   everyFile = all;
   const n = (id: string) => all.filter(f => inSel(f, id)).length;
   const customs = customCats(), stars = starred();
@@ -408,7 +412,9 @@ async function drawList(page: HTMLElement) {
   const query = parseQuery(q), asked = !isEmpty(query);
   /* a search naming its own categories looks across them; else it looks in the category chosen */
   const pool = all.filter(f => query.cats.length || inSel(f, cat));
-  shown = asked ? await searchFiles(pool, query) : pool;
+  const got = asked ? await searchFiles(pool, query) : { found: pool, more: false };
+  if (mine !== drawing) return;
+  shown = got.found; moreFound = got.more;
   drawParsed(page, query, asked);
   drawSaved(page);
   drawSoon(page, all, asked);
@@ -438,7 +444,9 @@ async function drawList(page: HTMLElement) {
   cover.hidden = true;
   if (asked && !busy) {
     const C = await import('../search/coverage'), c = C.coverageOf(all.map(f => f.e));
-    if (!shown.length || !C.complete(c)) { cover.textContent = C.coverageLine(c); cover.hidden = false; }
+    if (mine !== drawing) return;
+    const says = [moreFound ? t('Only the first {n} matches are listed. Search for something more exact to see the rest.', { n: shown.length.toLocaleString(locale()) }) : '', !shown.length || !C.complete(c) ? C.coverageLine(c) : ''].filter(Boolean);
+    if (says.length) { cover.textContent = says.join(' '); cover.hidden = false; }
   }
   /* the first files at once, more as the list is scrolled to its end (no limit: thousands of files stay quick, as a
      tile out of view is not laid out or painted: content-visibility in the styles) */
@@ -868,7 +876,7 @@ function drawSel(page: HTMLElement) {
   if (!sel.size) { bar.innerHTML = ''; return; }
   const b = (id: string, label: string, icon: string) => `<button class="secondary press" data-yfsa="${id}">${svg(icon, 'ico sm')}<span>${esc(label)}</span></button>`;
   bar.innerHTML = `<b>${esc(tn(sel.size, '{n} picked', '{n} picked'))}</b>`
-    + (shown.some(f => !sel.has(f.e.path)) ? `<button class="lnk" data-yfsa="all">${esc(t('Pick all {n}', { n: shown.length.toLocaleString(locale()) }))}</button>` : '')
+    + (shown.some(f => !sel.has(f.e.path)) ? `<button class="lnk" data-yfsa="all">${esc(moreFound ? t('Pick the {n} shown', { n: shown.length.toLocaleString(locale()) }) : t('Pick all {n}', { n: shown.length.toLocaleString(locale()) }))}</button>` : '')
     + '<span class="spacer"></span>'
     + b('shelf', t('Add to Shelf'), SHELF_ICON)
     + b('rename', t('Rename…'), '<path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M13 7l4 4"/>')

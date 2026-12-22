@@ -10719,5 +10719,7 @@
   "What Your files learned is cleared.": "Se borró lo que aprendió Tus archivos.",
   "Updated 21 December 2026.": "Actualizado el 21 de diciembre de 2026.",
   "The line has many points: one value is read above each name under it.": "La línea tiene muchos puntos: se lee un valor sobre cada nombre que hay debajo.",
-  "{name} is in an older Office format (.doc, .xls or .ppt), which AI apps may not have opened. Open it in PDFBrick yourself, or save it as .docx, .xlsx or .pptx first.": "{name} está en un formato antiguo de Office (.doc, .xls o .ppt), que las aplicaciones de IA no pueden hacer abrir. Ábrelo tú en PDFBrick o guárdalo antes como .docx, .xlsx o .pptx."
+  "{name} is in an older Office format (.doc, .xls or .ppt), which AI apps may not have opened. Open it in PDFBrick yourself, or save it as .docx, .xlsx or .pptx first.": "{name} está en un formato antiguo de Office (.doc, .xls o .ppt), que las aplicaciones de IA no pueden hacer abrir. Ábrelo tú en PDFBrick o guárdalo antes como .docx, .xlsx o .pptx.",
+  "Pick the {n} shown": "Elegir los {n} mostrados",
+  "No other version found.": "No se encontró otra versión."
 }
