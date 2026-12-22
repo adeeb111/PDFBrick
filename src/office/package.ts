@@ -744,6 +744,19 @@ function after(xml: string, re: RegExp): number {
   return at >= 0 ? at : xml.search(/<\/metadata>/);
 }
 
+/** Whether cells of a sheet have notes or links in the Excel file it came from (`box`: where the cells are now): they stay
+ *  on that sheet when the cells are pasted on another one. */
+export function notesIn(original: Uint8Array, book: Sheet[], sh: Sheet, box: CutMove['cut']): boolean {
+  const O = safeUnzip(original), wbRel = rels(txt(O, '_rels/.rels')).find(r => ofType(r, 'officeDocument')), wbPart = wbRel ? resolve('', wbRel.target) : 'xl/workbook.xml';
+  const sheets = [...unprefix(txt(O, wbPart)).matchAll(/<sheet\b[^>]*\/>/g)].map(m => m[0]);
+  const named = sheets.findIndex(x => (attr(x, 'name') ?? '').toLowerCase() === sh.name.toLowerCase()), at = sheets[sh.from ?? (named >= 0 ? named : book.indexOf(sh))];
+  const rel = at && rels(txt(O, relsOf(wbPart))).find(r => r.id === attr(at, 'r:id')); if (!rel) return false;
+  const part = resolve(wbPart, rel.target), beside = rels(txt(O, relsOf(part))).filter(r => ofType(r, 'comments') || ofType(r, 'threadedComment')).map(r => unprefix(txt(O, resolve(part, r.target))));
+  for (const x of [unprefix(txt(O, part)), ...beside]) for (const m of x.matchAll(/<(?:hyperlink|comment|threadedComment)\b[^>]*?\sref="([A-Z]+\d+)/g)) {
+    const c = parseRef(followRef(m[1], sh.moves ?? [])); if (c && c.r >= box.r1 && c.r <= box.r2 && c.c >= box.c1 && c.c <= box.c2) return true;
+  }
+  return false;
+}
 export function mergeXlsx(original: Uint8Array, fresh: Uint8Array, book: Sheet[]): Uint8Array {
   const O = safeUnzip(original), F = safeUnzip(fresh);
   const wbRel = rels(txt(O, '_rels/.rels')).find(r => ofType(r, 'officeDocument'));

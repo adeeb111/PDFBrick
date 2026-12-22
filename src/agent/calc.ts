@@ -99,8 +99,8 @@ const TEMP: Record<string, (v: string) => string> = { 'C>F': v => `${v}*9/5+32`,
 const num = (s: string): string | null => {
   const t = s.trim(), neg = t.startsWith('-') ? '-' : '', n = t.replace(/^-/, '');
   if (/^(\d+\.?\d*|\.\d+)(e[+-]?\d+)?$/i.test(n)) return neg + n;
-  if (/^\d{1,3}(,\d{3})+(\.\d+)?$/.test(n) || /^\d{1,2}(,\d{2})+,\d{3}(\.\d+)?$/.test(n)) return neg + n.replace(/,/g, '');
-  if (/^\d+,(\d{1,2}|\d{4,})$/.test(n)) return neg + n.replace(',', '.');
+  if (/^(?!0+,)\d{1,3}(,\d{3})+(\.\d+)?$/.test(n) || /^(?!0+,)\d{1,2}(,\d{2})+,\d{3}(\.\d+)?$/.test(n)) return neg + n.replace(/,/g, '');
+  if (/^(\d+,(\d{1,2}|\d{4,})|0+,\d+)$/.test(n)) return neg + n.replace(',', '.');
   return null;
 };
 const NUM = String.raw`-?(?:\d[\d,]*(?:\.\d+)?|\.\d+)(?:e[+-]?\d+)?`;

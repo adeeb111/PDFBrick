@@ -20,7 +20,7 @@ import { asWritten, plainText } from './sheet-csv';
 import { friendly } from '../formats/open';
 import { sheetLosses, okToSaveSheet, officeLosses, UNCHECKED } from './losses';
 import type { Origin } from './origin';
-import { mergeXlsx, moveRef } from './package';
+import { mergeXlsx, moveRef, notesIn } from './package';
 import { validAt, allowed, choices, type Valid } from './sheet-valid';
 import { pivotGrid, placeFor, fitsExcel, type Pivot, type PivotFn } from './sheet-pivot';
 import { bookCalc, shownText as shownIn, xlShow } from './book-calc';
@@ -761,11 +761,15 @@ export function openSheet(file?: { name: string; bytes: Uint8Array }, wb?: Workb
           if (o.names) for (const [n, v] of Object.entries(o.names)) o.names[n] = moveRefs(`=${v}`, o.name, mv).slice(1);
         }
       }
+      /* cells of another sheet of this workbook, still cut (not taken back by Undo, nor moved since) */
+      const left = mv.to ? book.find(o => !!from.id && o.id === from.id && from.moves === (o.moves?.length ?? 0) && k.raw.every((row, i) => row.every((_v, j) => !o.cells.has(key(from.r1 + i, from.c1 + j))))) : undefined;
       /* the file's own notes and links on them go along when it is saved (not after an Undo put the cut cells back) */
       { const s = sheet(), { r1, c1, r2, c2 } = from;
         if (from.id && from.id === s.id && from.moves === (s.moves?.length ?? 0) && (mv.dr || mv.dc) && k.raw.every((row, i) => row.every((_v, j) => !s.cells.has(key(r1 + i, c1 + j))))) s.moves = [...(s.moves ?? []), { cut: { r1, c1, r2, c2 }, dr: mv.dr, dc: mv.dc }]; }
       k.raw.forEach((row, i) => row.forEach((v, j) => { const txt = k.asText?.[i]?.[j]; look(k, i, j); setCell(sel.r + i, sel.c + j, v.startsWith('=') && !txt && book.some(o => o.name === from.sheet) ? moveRefs(v, from.sheet, { ...mv, self: true }) : v); if (txt) keepText(sel.r + i, sel.c + j); }));
-      draw(); return;
+      draw();
+      if (left && pkg && notesIn(pkg, book, left, from)) toast(t('The notes and links of these cells stay on {sheet}: only the cells themselves can be moved to another sheet.', { sheet: left.name }), 'bad');
+      return;
     }
     if (sheetClip && sheetClip.text === text) { const k = sheetClip; k.raw.forEach((row, i) => row.forEach((v, j) => { const txt = k.asText?.[i]?.[j]; look(k, i, j); setCell(sel.r + i, sel.c + j, v.startsWith('=') && !txt ? shiftFormula(v, sel.r - k.r, sel.c - k.c) : v); if (txt) keepText(sel.r + i, sel.c + j); })); draw(); return; }
     parseDelimited(text.replace(/\n$/, ''), '\t', undefined, Infinity, true).forEach((row, i) => row.forEach((v, j) => setCell(sel.r + i, sel.c + j, v.startsWith('=') ? typedHere(v) : v))); draw();

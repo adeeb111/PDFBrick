@@ -71,7 +71,7 @@ it('Dashboards: the total row at the end is not one more record', async () => {
 });
 it('JSON: text stays text and a number stays a number', () => {
   const read = (j: string) => { const rows = jsonRows(j), s = jsonSheet(rows, 'J', [...jsonText]), c = bookCalc(() => [s]); return rows.slice(1).map((r, i) => r.map((_v, k) => c.value(s.name, i + 1, k))); };
-  expect(read('[{"a":"12E4","b":"00123","c":"1.50","d":12.5,"e":120000,"f":"2024-01-31","g":"true","h":true,"i":"\\u0001x","j":["1","2"],"k":["12E4"]}]')).toEqual([['12E4', '00123', '1.50', 12.5, 120000, '2024-01-31', 'true', true, '\u0001x', '1, 2', '12E4']]);
+  expect(read('[{"a":"12E4","b":"00123","c":"1.50","d":12.5,"e":120000,"f":"2024-01-31","g":"true","h":true,"i":"\\u0001x","j":["1","2"],"k":["12E4"]}]')).toEqual([['12E4', '00123', '1.50', 12.5, 120000, 45322, 'true', true, '\u0001x', '1, 2', '12E4']]);
   expect(read('[["n"],["12E4"],[7]]')).toEqual([['12E4'], [7]]);
   expect(read(`{"a":1,"o":{"p":"5"}}`)).toEqual([["a", 1], ["o.p", "5"]]);
 });

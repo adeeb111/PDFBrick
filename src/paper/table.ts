@@ -77,12 +77,12 @@ export function readNumber(raw: string, typed = false): { v: number; fixed: bool
   if (/^0\d+$/.test(s)) return null;
   // more digits than a spreadsheet number keeps exactly (an account or parcel number): text, every digit kept
   if (s.replace(/\D/g, '').replace(/^0+/, '').length > 15) return null;
-  // 1.234,56 (decimal comma) against 1,234.56
-  if (/^\d{1,3}(\.\d{3})+,\d{1,2}$/.test(s) || /^\d+,\d{1,2}$/.test(s)) s = s.replace(/\./g, '').replace(',', '.');
+  // 1.234,56 (decimal comma) against 1,234.56; 0,125 is a decimal too: no thousands group starts with 0
+  if (/^\d{1,3}(\.\d{3})+,\d{1,2}$/.test(s) || /^(\d+,\d{1,2}|0+,\d+)$/.test(s)) s = s.replace(/\./g, '').replace(',', '.');
   // 1.234.567: dots grouping thousands, twice or more (one dot, 1.234, stays a decimal and is flagged)
   else if (/^\d{1,3}(\.\d{3}){2,}$/.test(s)) s = s.replace(/\./g, '');
   // 1,234.56, and the Indian lakh grouping 1,23,456.78
-  else if (/^\d{1,3}(,\d{3})+(\.\d+)?$/.test(s) || /^\d{1,2}(,\d{2})+,\d{3}(\.\d+)?$/.test(s) || /^\d+(\.\d+)?$/.test(s)) s = s.replace(/,/g, '');
+  else if (/^(?!0+,)\d{1,3}(,\d{3})+(\.\d+)?$/.test(s) || /^(?!0+,)\d{1,2}(,\d{2})+,\d{3}(\.\d+)?$/.test(s) || /^\d+(\.\d+)?$/.test(s)) s = s.replace(/,/g, '');
   else if (/^\.\d+$/.test(s)) { /* .50 */ }
   else if (/^,\d{1,2}$/.test(s)) s = s.replace(',', '.');
   else return null;

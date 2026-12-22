@@ -46,7 +46,8 @@ export function readNumber(raw: string): number | null {
     n = lastComma > lastDot ? Number(s.replace(/\./g, '').replace(',', '.')) : Number(s.replace(/,/g, ''));
   } else if (lastComma >= 0) {
     /* only commas: "1,234" and "1,234,567" group thousands (and "1,23,456" lakhs); "12,5" and "1234,56" are decimals */
-    n = /^\d{1,3}(,\d{2,3})+$/.test(s) && !/^\d{1,3},\d{2}$/.test(s) ? Number(s.replace(/,/g, '')) : (s.match(/,/g)!.length === 1 ? Number(s.replace(',', '.')) : NaN);
+    /* (and "0,125": no thousands group starts with 0) */
+    n = /^(?!0+,)\d{1,3}(,\d{2,3})+$/.test(s) && !/^\d{1,3},\d{2}$/.test(s) ? Number(s.replace(/,/g, '')) : (s.match(/,/g)!.length === 1 ? Number(s.replace(',', '.')) : NaN);
   } else if (lastDot >= 0) {
     /* only dots: "1.234.567" groups thousands; "1.234" is a decimal unless a currency says otherwise (see moneyIn) */
     n = /^\d{1,3}(\.\d{3}){2,}$/.test(s) ? Number(s.replace(/\./g, '')) : Number(s);

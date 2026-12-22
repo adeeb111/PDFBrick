@@ -328,6 +328,11 @@ export function literal(raw: string): Val {
   return raw;
 }
 
+const ISO_UTC = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?Z$/;
+/** A cell's value from its text and its format: 2024-01-31T10:00:00Z is that date and time in a cell formatted as a date
+ *  (the text itself stays as written), and text elsewhere. */
+export const literalAs = (raw: string, fmt?: string): Val => literal(fmt === 'date' && ISO_UTC.test(raw) ? raw.slice(0, -1) : raw);
+
 const WORD_DATE = new RegExp(String.raw`^(?:(\p{L}+)\.?,?\s+)?(?:(\d{1,2})(?:\s*[-/]\s*|\s+(?:de\s+)?|\.\s*)([\p{L}\p{M}]+)\.?|([\p{L}\p{M}]+)\.?(?:\s*[-/]\s*|\s+)(\d{1,4})(?!\d))(?:(?:\s*[-/]\s*|\s*,\s*|\s+(?:de[l]?\s+)?)(\d{4}|\d{2}))?(?:,?\s+${TIME})?$`, 'iu');
 const DASH_DATE = new RegExp(String.raw`^(?:(\d{4})/(\d{1,2})/(\d{1,2})|(\d{1,2})-(\d{1,2})-(\d{4}|\d{2}))(?:\s+${TIME})?$`, 'i');
 const bareWord = (s: string) => s.normalize('NFD').replace(/[\p{M}.]/gu, '').toLowerCase();
@@ -620,7 +625,7 @@ export class Calc {
     // kept this way so it is never run as a formula
     const text = raw !== '' && !!this.book.text?.(sheet, r, c);
     /* a leading apostrophe only marks text, in a Text cell too: it is never shown */
-    if (text || !raw.startsWith('=') || raw.length < 2) { const v = text ? (raw.startsWith("'") ? raw.slice(1) : raw) : literal(raw); sc.set(ck, v); return v; }
+    if (text || !raw.startsWith('=') || raw.length < 2) { const v = text ? (raw.startsWith("'") ? raw.slice(1) : raw) : raw.endsWith('Z') ? literalAs(raw, this.book.fmt?.(sheet, r, c)) : literal(raw); sc.set(ck, v); return v; }
     const key = `${sheet}!${r},${c}`;
     if (this.busy.has(key) || this.pending.has(key)) {
       /* met while a formula is worked out only to learn where it spills: not settled, so it is worked out again */

@@ -12718,5 +12718,6 @@
   "Something chosen to be removed is still in the copy: PDFBrick could not follow it and left it as it was, so that nothing is damaged.": "ما زال في النسخة شيء اخترت إزالته: لم يتمكن PDFBrick من قراءته فتركه كما هو حتى لا يتلف شيء.",
   "{name}: still in the copy: {what}": "{name}: ما زال في النسخة: {what}",
   " · the total row at the end is not counted": " · لا يُحتسب صف الإجمالي في النهاية",
-  "The total row at the end is not counted.": "لا يُحتسب صف الإجمالي في النهاية."
+  "The total row at the end is not counted.": "لا يُحتسب صف الإجمالي في النهاية.",
+  "The notes and links of these cells stay on {sheet}: only the cells themselves can be moved to another sheet.": "تبقى ملاحظات هذه الخلايا وروابطها في {sheet}: لا يمكن نقل سوى الخلايا نفسها إلى ورقة أخرى."
 }

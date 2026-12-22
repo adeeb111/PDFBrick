@@ -10140,5 +10140,6 @@
   "Something chosen to be removed is still in the copy: PDFBrick could not follow it and left it as it was, so that nothing is damaged.": "সরাতে বলা কিছু তথ্য এখনও কপিতে আছে: PDFBrick তা পড়তে পারেনি, তাই কিছু যাতে নষ্ট না হয় সেজন্য যেমন ছিল তেমনই রেখেছে।",
   "{name}: still in the copy: {what}": "{name}: এখনও কপিতে আছে: {what}",
   " · the total row at the end is not counted": " · শেষের মোটের সারি গোনা হয়নি",
-  "The total row at the end is not counted.": "শেষের মোটের সারি গোনা হয়নি।"
+  "The total row at the end is not counted.": "শেষের মোটের সারি গোনা হয়নি।",
+  "The notes and links of these cells stay on {sheet}: only the cells themselves can be moved to another sheet.": "এই ঘরগুলোর নোট ও লিঙ্ক {sheet}-এ থেকে যায়: শুধু ঘরগুলোই অন্য শিটে সরানো যায়।"
 }

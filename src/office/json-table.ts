@@ -1,5 +1,5 @@
 import { isCode, newSheet, key } from './sheet-io';
-import { literal } from './formula';
+import { literal, literalAs } from './formula';
 import { t, currentLang } from '../i18n/i18n';
 // JSON into rows and columns for Sheets: a list of records becomes one row each, with nested
 // fields as dotted column names (interfaces.0.name). Anything else becomes key / value rows.
@@ -7,10 +7,12 @@ import { t, currentLang } from '../i18n/i18n';
 type J = null | boolean | number | string | J[] | { [k: string]: J };
 const isObj = (v: J): v is { [k: string]: J } => !!v && typeof v === 'object' && !Array.isArray(v);
 const plain = (v: J) => v === null ? '' : typeof v === 'object' ? JSON.stringify(v) : String(v);
-/* text a sheet would read as something else ("12E4", "00123", "2024-01-31") is marked until the rows are made, so it
+/* JSON has no dates of its own: text that is wholly an ISO 8601 date, with or without a time, is one */
+const ISO = /^\d{4}-\d{2}-\d{2}(?:[T ]\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?)?$/, isDate = (v: string) => typeof literalAs(v, 'date') === 'number';
+/* other text a sheet would read as something else ("12E4", "00123", "1/2/2024"), and a date and time in UTC (…Z), is marked until the rows are made, so it
    is known from the number 120000 there (text that starts with the mark itself is marked too) */
 const MARK = '\u0001';
-const cell = (v: J) => (typeof v === 'string' && (v.startsWith(MARK) || (/^\s*[-+(.$€£¥\d]|^\s*(true|false)\s*$|^\s*#/i.test(v) && typeof literal(v) !== 'string')) ? MARK + v : plain(v));
+const cell = (v: J) => (typeof v === 'string' && (v.startsWith(MARK) || /^\d{4}-.*Z$/.test(v) || (!ISO.test(v) && /^\s*[-+(.$€£¥\d]|^\s*(true|false)\s*$|^\s*#/i.test(v) && typeof literal(v) !== 'string')) ? MARK + v : plain(v));
 /** A key that holds a dot itself is bracketed, so {"a.b":1} and {"a":{"b":2}} make two columns, not one. */
 const part = (k: string) => (k.includes('.') ? `[${k}]` : k);
 
@@ -40,7 +42,7 @@ export function jsonSheet(rows: string[][], name: string, text: [number, number]
     if (/^=/.test(v) || isCode(v)) s.styles.set(key(ri, ci), { fmt: 'text' });
     if (ri === 0) s.styles.set(key(0, ci), { ...s.styles.get(key(0, ci)), b: true });
   }));
-  for (const [r, c] of text) s.styles.set(key(r, c), { ...s.styles.get(key(r, c)), fmt: 'text' });
+  for (const [r, c] of text) s.styles.set(key(r, c), { ...s.styles.get(key(r, c)), fmt: /Z$/.test(rows[r][c]) && isDate(rows[r][c]) ? 'date' : 'text' });
   s.freeze = true;
   return s;
 }

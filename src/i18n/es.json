@@ -10777,5 +10777,6 @@
   "Something chosen to be removed is still in the copy: PDFBrick could not follow it and left it as it was, so that nothing is damaged.": "Algo que elegiste quitar sigue en la copia: PDFBrick no pudo leerlo y lo dejó como estaba, para no dañar nada.",
   "{name}: still in the copy: {what}": "{name}: sigue en la copia: {what}",
   " · the total row at the end is not counted": " · la fila de totales del final no se cuenta",
-  "The total row at the end is not counted.": "La fila de totales del final no se cuenta."
+  "The total row at the end is not counted.": "La fila de totales del final no se cuenta.",
+  "The notes and links of these cells stay on {sheet}: only the cells themselves can be moved to another sheet.": "Las notas y los enlaces de estas celdas se quedan en {sheet}: solo las celdas pueden moverse a otra hoja."
 }

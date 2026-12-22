@@ -2,7 +2,7 @@
 import { strFromU8, type Unzipped } from 'fflate';
 import { safeUnzip } from '../formats/zip';
 import { x, XML, zip, coreProps, toBase64 } from '../rebuild/ooxml';
-import { colName, parseRef, literal, mapRefs, renameRefs, toFileFormula, fromFileFormula, typedFmt, mayArray, overBlocks, chartNum, type NumFmt, type RefEnd, type Val, Err, type RefText } from './formula';
+import { colName, parseRef, literal, literalAs, mapRefs, renameRefs, toFileFormula, fromFileFormula, typedFmt, mayArray, overBlocks, chartNum, type NumFmt, type RefEnd, type Val, Err, type RefText } from './formula';
 import { parseXml, all, kids, type El } from '../formats/xmlite';
 import { MAX_ROWS, MAX_COLS } from './delimited';
 import { t, tn, currentLang } from '../i18n/i18n';
@@ -718,7 +718,7 @@ const xlText = (t: string) => t.replace(/_x([0-9A-Fa-f]{4})_/g, '_x005F_x$1_').r
 /** What was typed in a cell as it is written: the number it is (`lv`; null when written as typed) and the number format
  *  a number typed with no format of the cell's own is given (`tf`: 50% a percentage, 2024-01-31 a date). */
 function typedIn(s: Sheet, k: string, raw: string, heads: Set<string>): { lv: ReturnType<typeof literal> | null; tf: NumFmt | undefined } {
-  const lv = raw && !raw.startsWith('=') && !heads.has(k) && s.styles.get(k)?.fmt !== 'text' && !/^\s*-?0\d/.test(raw) && !/^\s*[-+]?\d{16,}\s*$/.test(raw) ? literal(raw) : null;
+  const lv = raw && !raw.startsWith('=') && !heads.has(k) && s.styles.get(k)?.fmt !== 'text' && !/^\s*-?0\d/.test(raw) && !/^\s*[-+]?\d{16,}\s*$/.test(raw) ? literalAs(raw, s.styles.get(k)?.fmt) : null;
   return { lv, tf: typeof lv === 'number' && !s.styles.get(k)?.fmt ? typedFmt(raw) : undefined };
 }
 /** Whether writeXlsx gives the cell at `k` a number format of its own from what was typed in it (so its look in the

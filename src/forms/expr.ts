@@ -131,7 +131,7 @@ export const parseNum = (v: string | number): number | null => {
     if (comma > dot ? !/^[+-]?\d{1,3}(\.\d{3})*,\d*$/.test(t) : !/^[+-]?(\d{1,3}(,\d{3})*|\d{1,2}(,\d{2})+,\d{3})\.\d*$/.test(t)) return null;
     t = comma > dot ? t.replace(/\./g, '').replace(',', '.') : t.replace(/,/g, '');
   }
-  else if (comma >= 0) t = /^[+-]?(\d{1,3}(,\d{3})+|\d{1,2}(,\d{2})+,\d{3})$/.test(t) ? t.replace(/,/g, '') : /^[^,]*,[^,]*$/.test(t) ? t.replace(',', '.') : '';
+  else if (comma >= 0) t = /^[+-]?(?!0+,)(\d{1,3}(,\d{3})+|\d{1,2}(,\d{2})+,\d{3})$/.test(t) ? t.replace(/,/g, '') : /^[^,]*,[^,]*$/.test(t) ? t.replace(',', '.') : '';
   else if (/^[+-]?\d{1,3}(\.\d{3}){2,}$/.test(t)) t = t.replace(/\./g, '');
   if (!/^[+-]?(\d+\.?\d*|\.\d+)$/.test(t)) return null;
   const n = Number(t) / (pct ? 100 : 1);
