@@ -4,6 +4,7 @@
 // imports it): the dialog and the loss notes load only when a save needs them.
 
 import { plainPath } from '../core/paths';
+import { nextTurn } from '../core/save-turn';
 import { toast } from '../app/dom';
 import { t } from '../i18n/i18n';
 
@@ -178,11 +179,11 @@ export const copyName = (o: Origin) => o.shown.replace(/(\.[^.]+)?$/, ` (PDFBric
 
 /** Writes `bytes` over the original file. True when written; false when it could not be (said, and the caller then
  *  offers Save as): the file was changed by another program, moved or deleted since it was opened. */
-export async function writeBack(o: Origin, bytes: Uint8Array): Promise<boolean> {
+export async function writeBack(o: Origin, bytes: Uint8Array, turn = nextTurn()): Promise<boolean> {
   const n = await import('../app/native');
   try {
     o.saving = true;
-    try { o.stamp = await n.saveToPath(o.path, bytes, false, o.stamp) ?? o.stamp; } finally { o.saving = false; }
+    try { o.stamp = await n.saveToPath(o.path, bytes, false, o.stamp, undefined, false, turn) ?? o.stamp; } finally { o.saving = false; }
     toast(t('Saved to {path}.', { path: plainPath(o.path) }));
     return true;
   } catch (e) {
@@ -213,8 +214,8 @@ export async function writeBack(o: Origin, bytes: Uint8Array): Promise<boolean> 
 }
 
 /** Saves `bytes` as the file the work came from: over it, or as a copy beside it (the Save as dialog, in its folder).
- *  True when saved. `original`: the file as it was opened. */
-export async function saveOffice(o: Origin, bytes: Uint8Array, lost: string[] | undefined, original?: Uint8Array): Promise<boolean> {
+ *  True when saved. `original`: the file as it was opened. `turn`: which save it is, taken with the content. */
+export async function saveOffice(o: Origin, bytes: Uint8Array, lost: string[] | undefined, original?: Uint8Array, turn = nextTurn()): Promise<boolean> {
   /* looked at before it can take the file's place */
   const bad = (await import('./check-package')).brokenPart(bytes, o.kind, original);
   if (bad) { toast(t('Not saved: {reason}', { reason: t('it was checked before saving and kept as it was ({why})', { why: bad }) }), 'bad'); return false; }
@@ -228,14 +229,14 @@ export async function saveOffice(o: Origin, bytes: Uint8Array, lost: string[] | 
     if (!v) return false;
     if (v.also) o.fewer = gone.join(); else where = 'copy';
   }
-  if (where === 'over' && await writeBack(o, bytes)) return true;
+  if (where === 'over' && await writeBack(o, bytes, turn)) return true;
   const n = await import('../app/native');
   const dir = o.path.replace(/[\\/][^\\/]*$/, '');
   try {
     const got: { stamp?: string } = {};
     o.saving = true;
     let chosen: string | null | undefined;
-    try { chosen = await n.saveAsPath(copyName(o), bytes, dir, o.kind, got); } finally { o.saving = false; }
+    try { chosen = await n.saveAsPath(copyName(o), bytes, dir, o.kind, got, turn); } finally { o.saving = false; }
     if (!chosen) return false;
     /* from now on Ctrl+S saves into the copy: it was written by PDFBrick, so nothing more is lost by saving over it */
     moveOrigin(o, { path: chosen, stamp: got.stamp, shown: chosen.split(/[\\/]/).pop() ?? o.shown, over: true });

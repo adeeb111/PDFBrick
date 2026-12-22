@@ -182,5 +182,13 @@ describe('Renderer', () => {
       await r.close('b'); opened(doc('b@1'));
       expect(await asked).toBe('closed'); expect(r.get('b')).toBeUndefined(); expect(r.fileOf('b')).toBeNull();
     });
+    it('a file closed while it is being opened again, and opened once more meanwhile, is there', async () => {
+      const r = new Renderer(true); await r.sync('b', 1, big);
+      await r.withDoc(new Uint8Array(94 * MB), async () => 0);
+      let opened!: (d: unknown) => void; engine.openDocumentBuffer.mockImplementationOnce(() => task(new Promise(ok => { opened = ok; })));
+      await vi.advanceTimersByTimeAsync(16_000); expect(made()).toHaveBeenCalledTimes(1);
+      await r.close('b'); const again = r.sync('b', 1, big); opened(doc('b@1')); await again;
+      expect(r.get('b')).toBeDefined(); expect(await r.page('b', 0, 1)).toMatch(/^blob:/);
+    });
   });
 });

@@ -1967,14 +1967,14 @@ export function openSheet(file?: { name: string; bytes: Uint8Array }, wb?: Workb
      of working out a large workbook again (seconds for 30,000 rows) */
   let savedBytes: Uint8Array | null = pkg ?? null;
   async function saveBackXlsx(): Promise<boolean> {
-    const o = opts.origin!;
+    const o = opts.origin!, turn = nextTurn();
     let bytes: Uint8Array;
     if (!dirty && savedBytes) bytes = savedBytes;
     else { calc.reset(); bytes = xlsxBytes(); }
     /* what is written is what the workbook is now: a change made while it is being written marks it unsaved again */
     const was = dirty, kept = savedBytes; dirty = false; savedBytes = bytes;
     let ok = false;
-    try { ok = await (await import('./origin')).saveOffice(o, bytes, book.find(s => s.lost?.length)?.lost, pkg); }
+    try { ok = await (await import('./origin')).saveOffice(o, bytes, book.find(s => s.lost?.length)?.lost, pkg, turn); }
     finally { if (!ok) { savedBytes = kept; notSaved(was); } }
     if (!ok) return false;
     markSaved();

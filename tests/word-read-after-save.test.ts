@@ -22,11 +22,11 @@ vi.mock('../src/text/layout', async orig => ({
   },
 }));
 /* the file it came from, and writing over it: as the desktop app does, without a disk */
-const O = vi.hoisted(() => ({ written: 0 }));
+const O = vi.hoisted(() => ({ written: 0, turn: undefined as string | undefined }));
 vi.mock('../src/office/origin', async orig => ({
   ...(await orig<typeof import('../src/office/origin')>()),
   originOf: () => ({ kind: 'docx', path: 'C:\\Docs\\meeting.docx', shown: 'meeting.docx' }),
-  saveOffice: async () => { O.written++; return true; },
+  saveOffice: async (_o: unknown, _b: unknown, _l: unknown, _f: unknown, turn?: string) => { O.written++; O.turn = turn; return true; },
 }));
 vi.mock('../src/app/actions', () => ({ savedElsewhere: async () => undefined }));
 
@@ -61,6 +61,8 @@ describe('a Word file saved back, then read', () => {
     drawings.change(id, 0, q => { flowFrame(q)!.html += '<p data-style="normal">A new line</p><p data-style="normal">And another</p>'; });
     expect(await saveBack(id)).toBe(true);
     expect(O.written).toBe(1);
+    /* (numbered as its content was taken, not when the file was made: a Save as that crosses it is the newer) */
+    expect(O.turn).toMatch(/^[a-z0-9]+\.\d+$/);
     /* saved, and what Read shows (the PDF as it is now) has the new lines */
     expect(drawings.isDirty(id)).toBe(false);
     expect(controller.isDirty(id)).toBe(false);
