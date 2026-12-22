@@ -258,6 +258,9 @@ const NOT_A_NAME = new Set('invoice receipt statement page date total subtotal g
 const TITLE = /\b(agreement|lease|contract|report|statement|abstract|curriculum|vitae|manual|guide|letter|form|application|policy|invoice|receipt|contrat|rapport|contrato|informe)\b/i;
 const COMPANY = /\b(Ltd|Limited|Inc|Incorporated|Corp|Corporation|LLC|LLP|GmbH|AG|plc|PLC|Co|Company|Group|Pvt|Services|Associates|Partners|S\.?A|S\.?L|B\.?V|N\.?V|SARL|SAS|Srl|S\.?p\.?A)\b\.?/;
 const LEGAL = /^(Ltd|Limited|Inc|Incorporated|Corp|Corporation|LLC|LLP|GmbH|plc|PLC|Pvt|SARL|SAS|Srl|S\.p\.A|B\.V|N\.V)\.?,?$/;
+const STREET = /^(street|st|road|rd|avenue|ave|lane|ln|drive|dr|boulevard|blvd|court|ct|crescent|cres|highway|hwy|parkway|pkwy|square|sq|terrace|close|way|place|pl|row|quay|rue|chemin|route|calle|avenida|via|viale|piazza|rua|straat|weg|\p{L}*(stra(ß|ss)e|str))[.,]*$/iu;
+/** Whether an address starts at this word: a number with a street in the next few words, or one no name has ("7B Mill"). */
+const houseAt = (words: string[], i: number) => /^\d[\d-]*[A-Za-z]?,?$/.test(words[i]) && /^\p{L}/u.test(words[i + 1] ?? '') && (/^\d{1,4}[A-Z],?$/.test(words[i]) || words.slice(i + 1, i + 5).some((w, k, l) => STREET.test(w) && !l.slice(0, k).some(x => /\d/.test(x))));
 /** A name read at a place in the text: its words up to the line's end, without lowercase words at the end ("Acme for the
  *  period" is Acme) or a document word after it ("ACME Supplies Inc. Invoice 0412" is ACME Supplies Inc.). */
 function nameAt(s: string, at: number): string | undefined {
@@ -265,11 +268,11 @@ function nameAt(s: string, at: number): string | undefined {
   const m = NAME_RE.exec(s); if (!m) return undefined;
   const words = m[0].replace(DOCWORD, '').split(/[ \t]+/);
   /* (a PDF's text comes without its line ends, so the address under the name follows it on the same line: the name ends
-     after Ltd, Inc and their like, or where a house number starts: "Blue Heron Dental 45 Queen Street") */
-  const legal = words.findIndex((w, i) => i > 0 && LEGAL.test(w) && !LEGAL.test(words[i + 1] ?? ''));
+     after Ltd, Inc and their like, or where a house number starts: "Blue Heron Dental 45 Queen Street", but not
+     "Century 21 Realty") */
+  const legal = words.findIndex((w, i) => i > 0 && LEGAL.test(w) && !LEGAL.test(words[i + 1] ?? '') && !/^(&|and|et|und|y)$/i.test(words[i + 1] ?? ''));
   if (legal > 0) words.length = legal + 1;
-  const goesOn = /^[ \t]+\p{L}/u.test(s.slice(at + m[0].length, at + m[0].length + 8)) && words.length === m[0].split(/[ \t]+/).length;
-  const house = words.findIndex((w, i) => i > 0 && /^\d[\d-]*[A-Za-z]?,?$/.test(w) && (/^\p{L}/u.test(words[i + 1] ?? '') || (i === words.length - 1 && goesOn)));
+  const all = s.slice(at, at + 200).split(/[\r\n]/)[0].split(/[ \t]+/), house = words.findIndex((_w, i) => i > 0 && houseAt(all, i));
   if (house > 0) words.length = house;
   while (words.length > 1 && (/^\p{Ll}/u.test(words.at(-1)!) || /^(&|and|of|und|et|y)$/i.test(words.at(-1)!))) words.pop();
   const name = words.join(' ').replace(/[,;:]+$/, '').trim();
