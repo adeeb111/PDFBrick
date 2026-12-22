@@ -6,6 +6,7 @@
 // leniently and rebuilds the cross-reference table) makes a repaired copy, and whichever reading keeps more pages is
 // opened, as a new unsaved file, with what was found said.
 import { PDFDocument, PDFName, PDFNumber, PDFDict } from 'pdf-lib';
+import { readingOf } from './reading';
 
 export interface Damage {
   /** The bytes to open: the repaired copy, or the file itself when the repair kept no more. */
@@ -40,7 +41,7 @@ async function pagesIn(bytes: Uint8Array): Promise<{ n: number; drawn: number; d
 /** 'ok' (whole, or encrypted: the password step decides), or 'damaged' (unreadable, or pages lost). */
 export async function checkPdf(bytes: Uint8Array): Promise<'ok' | 'damaged'> {
   let d: PDFDocument;
-  try { d = await PDFDocument.load(bytes, { ignoreEncryption: true, updateMetadata: false }); }
+  try { d = await readingOf(bytes); }
   catch { return 'damaged'; }
   if (d.isEncrypted) return 'ok';
   let n: number;

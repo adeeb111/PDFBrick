@@ -4,6 +4,7 @@
 // Renderers (PDFium) and tools (pdf-lib, workers) never write state directly.
 
 import { PDFDocument } from 'pdf-lib';
+import { readingOf } from './reading';
 import { t } from '../i18n/i18n';
 import { withoutUnusedObjects } from './gc';
 
@@ -98,7 +99,9 @@ async function loadChecked(bytes: Uint8Array, opening: boolean): Promise<{ doc: 
   if (bytes.byteLength < 8) throw new OperationError(opening ? (bytes.byteLength ? t('the PDF is damaged or cut short.') : t('the file is empty.')) : t('The result is empty.'));
   let doc: PDFDocument;
   try {
-    doc = await PDFDocument.load(bytes, { ignoreEncryption: false, updateMetadata: false });
+    /* (the file being opened was just read to see whether it is whole; a locked one fails here with its own words) */
+    const read = opening ? await readingOf(bytes) : null;
+    doc = read && !read.isEncrypted ? read : await PDFDocument.load(bytes, { ignoreEncryption: false, updateMetadata: false });
   } catch (e) {
     if (!opening) throw new OperationError(t('The result is not a readable PDF ({why}).', { why: (e as Error).message }));
     console.warn('[PDFBrick open]', e);
@@ -211,7 +214,7 @@ export class DocumentController {
     if (bytes.byteLength > MAX_OPEN_BYTES) throw new OperationError(t('{name} is larger than {mb} MB, more than PDFBrick can open.', { name, mb: Math.round(MAX_OPEN_BYTES / 1048576) }));
     /* a file from disk is kept as it is; a new one (a tool's copy, a crash copy) is tidied like a change */
     let copy: Uint8Array = bytes.slice(), pageCount: number;
-    if (fromDisk) pageCount = await validatePdf(copy, true);
+    if (fromDisk) pageCount = await validatePdf(bytes, true);
     else ({ bytes: copy, pageCount } = await checkedAndTidy(copy));
     const id = `doc${this.nextDoc++}`;
     const rev: Revision = { id: this.nextRev++, label: t('Opened'), at: Date.now(), bytes: copy, pageCount };

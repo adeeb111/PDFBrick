@@ -12,6 +12,7 @@ import { recovery, type RecoveryMeta } from '../core/recovery';
 import { runSearch } from '../search/search';
 import { drawings } from '../draw/store';
 import { readStored } from '../draw/pdf';
+import { letReadingGo } from '../core/reading';
 import { isEmpty } from '../draw/model';
 import { pickNative, readPaths, rememberRecent, isTauri, allowAgain, saveToPath, saveAsPath, pickSave, writePlace, forgetPlace, type Place, baseName, changedElsewhere, missingFile, fileKey, keepFile } from './native';
 import { topLayer } from './layers';
@@ -65,7 +66,7 @@ type Opening = { name: string; bytes: Uint8Array; path?: string; stamp?: string 
 /** `shown`: filled with every PDF this put in front, one that was open already included (a tool page works on that one). */
 export async function openFiles(files?: Opening, inProject = false, shown: string[] = []): Promise<string[]> {
   const turn = { done: () => {} };
-  try { return await openEach(files, inProject, shown, turn); } finally { turn.done(); }
+  try { return await openEach(files, inProject, shown, turn); } finally { turn.done(); letReadingGo(); }
 }
 /** Files being opened now, by their key: the same file given twice at once (Explorer and a drop) waits for the first, and
  *  is then found open. */

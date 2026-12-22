@@ -10,6 +10,7 @@ import {
   setTextMatrix, showText, drawObject, fill, PDFOperator, PDFOperatorNames, setCharacterSpacing, setTextRenderingMode, TextRenderingMode, setLineCap, setLineJoin, LineCapStyle, LineJoinStyle, setDashPattern, setGraphicsState, rgb,
   type PDFFont, type PDFPage,
 } from 'pdf-lib';
+import { readingOf } from '../core/reading';
 import { pathOps } from './svgpath';
 import { EmbeddedFont, gidHex, withSpans, type Shaped } from '../text/embed';
 import { stopIfAborted, type Operation } from '../core/controller';
@@ -65,7 +66,9 @@ function deckOf(doc: PDFDocument): boolean {
  *  reading of the PDF (not one each). Nothing readable gives empty drawings, no states and no mark. */
 export async function readStored(bytes: Uint8Array): Promise<{ drawings: Map<number, DPage>; states: DrawState[]; deck: boolean }> {
   let doc: PDFDocument;
-  try { doc = await PDFDocument.load(bytes, { updateMetadata: false }); } catch { return { drawings: new Map(), states: [], deck: false }; }
+  const none = { drawings: new Map(), states: [], deck: false };
+  try { doc = await readingOf(bytes); } catch { return none; }
+  if (doc.isEncrypted) return none;
   return { drawings: drawingsOf(doc), states: statesOf(doc), deck: deckOf(doc) };
 }
 

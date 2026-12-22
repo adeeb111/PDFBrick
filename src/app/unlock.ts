@@ -2,6 +2,7 @@
 // them, but changing or printing is limited. Readers open them anyway; PDFBrick opens an unlocked working copy (its
 // editing tools need the plain file), and a file that needs a password to open asks for it.
 import { tryForms } from '../secure/password';
+import { readingOf } from '../core/reading';
 import { renderer } from './state';
 import { askForm } from './form';
 import { toast } from './dom';
@@ -14,8 +15,7 @@ export const passwordOpened = new WeakSet<Uint8Array>();
 /** For an encrypted PDF: its unlocked bytes (asking for the password when it needs one to open), null when the person
  *  gave up, or undefined when the file is not encrypted (or is not a PDF pdf-lib can read at all; that error comes later). */
 export async function unlockForOpen(f: { name: string; bytes: Uint8Array }): Promise<Uint8Array | null | undefined> {
-  const { PDFDocument } = await import('pdf-lib');
-  try { if (!(await PDFDocument.load(f.bytes, { ignoreEncryption: true, updateMetadata: false })).isEncrypted) return undefined; } catch { return undefined; }
+  try { if (!(await readingOf(f.bytes)).isEncrypted) return undefined; } catch { return undefined; }
   const open = (pw?: string) => renderer.withDoc(f.bytes, async (e, doc) => {
     await e.removeEncryption(doc).toPromise();
     return new Uint8Array(await e.saveAsCopy(doc).toPromise());
