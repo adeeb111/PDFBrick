@@ -39,6 +39,24 @@ Holds everything made for 1.2.1, which was not released.
   Remove duplicates takes notes and links along; a pivot shows an error in its source
 - Security: node-forge 1.4.5, parse5 8.1.1, Tauri 2.13; the unmaintained font reader replaced by skrifa
 
+### Fixed after independent testers went through 1.3
+- What is being typed counts: Ctrl+S, Save as, Close, Print, another tab or another tool take the last words along, in Write, PDF text, speaker
+  notes and Sheets, the formula bar too. Sheets: after Save as an Excel file, Ctrl+S saves into that file
+- Undo and Redo bring the drawings of that step back, also after pages were moved. A Word or PowerPoint file restored after a crash saves back
+  into its file, and says first what would go
+- Two windows: Notes keeps both versions, and a window doesn't offer the other's crash copies. A tool started on one file never lands on another
+- Dashboard, Database and Studio add up the real amounts, not the rounded ones shown; euros stay euros; a Total row at the end isn't counted twice
+- Forms: 2^3^2 is 64 and PRODUCT skips empty fields, as in Excel. Ask reads 2 1/2. The Sheets status bar leaves hidden rows out
+- Charts from Excel: years as labels, stacked and 100 % charts, real dates. Pivots leave empty places empty. Name badges line up
+- Flattening a big PDF again and again no longer fills the memory, and one Undo after it takes back one change. Closed files leave memory whole
+- Secure Export takes the details out of JPEG 2000 pictures. Password fields print as stars. Bookmarks keep colour and bold
+- Web Studio keeps the accents of websites that aren't in UTF-8. Tables without lines keep widely spaced rows
+- Notes exports quotes, code and loose text; draw.io shapes with a link come in; RTF leaves footnotes and hidden text out and says so
+- Terminal: find, grep, awk, sort and printf answer as on Linux, or say what they don't know
+- Windows: a printer that doesn't answer no longer holds up the others; long answers from an own AI service aren't cut at 2 minutes
+- AI apps: cancelling a call stops the job; an output ending that doesn't fit is refused
+- French says vous and Bengali আপনি everywhere
+
 ### Safer with AI apps (MCP) and hostile files
 - Files taken out of a PDF for an AI app are never scripts or programs, and are named as attachments. An AI app cannot
   write a file that other programs read as orders or settings
