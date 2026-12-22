@@ -286,6 +286,9 @@ export function findTables(lines: Line[], pageRules?: typeof rules): { tables: T
           for (const c of cells(l)) { let k = 0, best = -Infinity; for (let q = 0; q < cols.length; q++) { const ov = Math.min(c.x2, edge(q) - 1) - Math.max(c.x, cols[q] - 8); if (ov > best) { best = ov; k = q; } } r[k] = r[k] ? `${r[k]} ${c.text}` : c.text; if (c.links) rl[k].push(...c.links); }
           if (r !== rows[rows.length - 1]) { rows.push(r); linked.push(rl); }
         }
+        /* (a column guessed from where cells start that got none: right-aligned numbers of different lengths start in
+           more than one place. Left in, the next column sits one further along than on the table's next page) */
+        if (!byRules) for (let q = cols.length - 1; q > 0; q--) if (rows.every(r => !r[q])) for (const l of [cols, ...rows, ...linked]) l.splice(q, 1);
         /* (not a table when most of its rows end up with all their text in one cell, or its cells hold sentences:
            lines of running text with gaps, where words were taken out) */
         const filled = rows.flat().filter(Boolean), words = filled.reduce((n, c) => n + c.split(/\s+/).length, 0) / Math.max(1, filled.length);
