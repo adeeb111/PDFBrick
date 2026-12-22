@@ -51,5 +51,6 @@ export function whyNotOpened(e: unknown): { password: boolean; why: string } {
 export async function applyPages(ctx: ToolContext, docId: string, op: Operation) {
   if (!op.pageMap) { await ctx.controller.apply(docId, op); return; }
   const { movePages } = await import('../../draw/commit');
-  await movePages(docId, op, op.pageMap);
+  /* (through the tool's own context, so Cancel reaches it) */
+  await movePages(docId, op, op.pageMap, (d, o) => ctx.controller.apply(d, o));
 }

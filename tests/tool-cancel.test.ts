@@ -54,6 +54,14 @@ describe('Cancel for every tool', () => {
     });
     expect(seen()).toBe(0);
   });
+  it('pages removed or turned round: Cancel stops it, and they do not go later', async () => {
+    const { applyPages } = await import('../src/tools/organize/_shared');
+    const r = cancellable(ctx(), 'Remove pages'), before = controller.current(docId).id; let ran = false;
+    const end = r.run(() => applyPages(r.ctx, docId, { kind: 'x', label: 'x', pageMap: n => [...Array(n).keys()], run: async b => { await wait(2500); const d = await PDFDocument.load(b); d.addPage(); ran = true; return d.save(); } }));
+    await press();
+    expect(await end).toBe(true); await expect.poll(() => ran, { timeout: 5000 }).toBe(true); await wait(500);
+    expect(controller.current(docId).id).toBe(before);
+  }, 10_000);
   it('an error of the tool is still its error', async () => {
     await expect(cancellable(ctx(), 'Bad').run(async () => { throw new Error('no good'); })).rejects.toThrow('no good');
   });
