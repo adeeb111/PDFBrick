@@ -15,6 +15,7 @@ import { addr, Calc, Err, parseRef, same15, type Val } from './formula';
 import { bookCalc, filled, shownText } from './book-calc';
 import { key, newSheet, readXlsx, sheetNameProblem, type Sheet, type Style } from './sheet-io';
 import { deckFile, wordFile, workbookFile } from './write-file';
+import { linesOf } from './text-size';
 
 type File = { name: string; bytes: Uint8Array };
 export type Change = Record<string, unknown> & { do: string };
@@ -491,9 +492,9 @@ async function deckProblems(d: Deck): Promise<Problem[]> {
   });
   return out;
 }
-/** About how high a box's words are when they wrap in its width (half a letter's size a letter: a guess, so it is said as one). */
+/** About how high a box's words are when they wrap in its width, at the size of the words themselves (a paragraph's own can be its master's) (from how wide letters are in common fonts: a guess, so it is said as one). */
 function height(f: DFrame): number {
-  const of = (l: Element[], w: number) => l.reduce((n, e) => { const all = e.outerHTML, s = Number(/font-size:\s*([\d.]+)px/.exec(all)?.[1] ?? 18), lh = Number(/line-height:\s*([\d.]+)/.exec(all)?.[1] ?? 1.1); return n + Math.max(1, Math.ceil((wordsIn(e).length * s * 0.5) / Math.max(20, w - 14))) * s * lh * 1.1; }, 0);
+  const of = (l: Element[], w: number) => l.reduce((n, e) => { const all = e.outerHTML, s = Math.max(0, ...pieces(e).list.filter(q => q.n.data.trim()).map(q => parseFloat(q.n.parentElement?.closest<HTMLElement>('[style*="font-size"]')?.style.fontSize ?? ''))) || 18, lh = Number(/line-height:\s*([\d.]+)/.exec(all)?.[1] ?? 1.1); return n + linesOf(wordsIn(e).trimEnd(), s, w) * s * lh * 1.1; }, 0);
   const { b, l } = parasOf(f.html), rows = own(b, 'tr'); if (!rows.length) return of(l, f.w);
   /* (a table is as high as its rows, each as its highest cell; its columns' widths stand in the first row) */
   const cells = (tr: Element) => [...tr.querySelectorAll<HTMLElement>(':scope > td, :scope > th')], given = cells(rows[0]).map(c => parseFloat(c.style.width)), all = given.reduce((x, y) => x + y, 0);

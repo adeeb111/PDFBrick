@@ -43,7 +43,7 @@ export function chartPart(spec: ChartSpec): string {
   const look = s.type === 'line' ? '<c:marker><c:symbol val="none"/></c:marker>' : scatter ? '<c:spPr><a:ln w="19050"><a:noFill/></a:ln></c:spPr>' : '';
   const dots = o.labels ? '<c:dLbls><c:showLegendKey val="0"/><c:showVal val="1"/><c:showCatName val="0"/><c:showSerName val="0"/><c:showPercent val="0"/><c:showBubbleSize val="0"/></c:dLbls>' : '';
   const trend = o.trend && s.was !== 'radar' && !['pie', 'stacked', 'histogram'].includes(s.type) ? '<c:trendline><c:trendlineType val="linear"/><c:dispRSqr val="0"/><c:dispEq val="0"/></c:trendline>' : '';
-  const ser = series.map((q, i) => `<c:ser><c:idx val="${i}"/><c:order val="${i}"/><c:tx><c:v>${x(q.name || `Series ${i + 1}`)}</c:v></c:tx>${look}${dots}${trend}${scatter ? `${vals(xs, 'xVal')}${vals(q.values, 'yVal')}<c:smooth val="0"/>` : `${cat}${vals(q.values)}`}</c:ser>`).join('');
+  const ser = series.map((q, i) => `<c:ser><c:idx val="${i}"/><c:order val="${i}"/><c:tx><c:v>${x(q.name || `Series ${i + 1}`)}</c:v></c:tx>${look}${dots}${trend}${scatter ? `${vals(xs, 'xVal')}${vals(q.values, 'yVal')}<c:smooth val="0"/>` : `${cat}${vals(q.values)}${s.type === 'line' && s.was !== 'radar' ? '<c:smooth val="0"/>' : ''}`}</c:ser>`).join('');
   const axes = `<c:axId val="11"/><c:axId val="12"/>`;
   const plot = s.type === 'pie' && s.was === 'doughnut' ? `<c:doughnutChart><c:varyColors val="1"/>${ser}<c:firstSliceAng val="0"/><c:holeSize val="50"/></c:doughnutChart>`
     : s.type === 'line' && s.was === 'radar' ? `<c:radarChart><c:radarStyle val="marker"/><c:varyColors val="0"/>${ser}${axes}</c:radarChart>`

@@ -32,7 +32,7 @@ describe('a deck', () => {
   });
   it('says which slide is wrong and why', () => {
     expect(() => readDeck({ slides: [{ layout: 'table', title: 'x' }] })).toThrow('slide 1: a table slide needs rows'); expect(() => readDeck({ slides: [] })).toThrow('at least one');
-    expect(() => readDeck({ slides: [{ layout: 'chart', title: 'x', chart: { type: 'bar', labels: ['a', 'b'], series: [{ name: 's', values: [1] }] } }] })).toThrow('has 1 values for 2 labels'); expect(() => readDeck({ slides: [{ layout: 'points', colour: 'red' }] })).toThrow('does not take colour');
+    expect(() => readDeck({ slides: [{ layout: 'chart', title: 'x', chart: { type: 'bar', labels: ['a', 'b'], series: [{ name: 's', values: [1] }] } }] })).toThrow('has 1 values for 2 labels'); expect(() => readDeck({ slides: [{ layout: 'points', aside: 'said beside it' }] })).toThrow('does not take aside');
     expect(readDeck('```json\n{"title":"a","slides":[{"layout":"cover","title":"b","text":"","rows":[],"chart":null}]}\n```').slides[0]).toEqual({ layout: 'cover', title: 'b' });
   });
 });
@@ -70,4 +70,52 @@ describe('from a sentence', () => {
     expect(makingOf('Make me a 10-slide deck about solar power')?.kind).toBe('deck'); expect(makingOf('create a spreadsheet for my monthly budget')?.kind).toBe('sheet'); expect(makingOf('build a web page for a small bakery')?.kind).toBe('page');
     for (const s of ['make slides from this pdf', 'make a spreadsheet', 'make a presentation of this document', 'how do I make a deck about cats', 'convert the pdf to a word document for me']) expect(makingOf(s), s).toBeNull();
   });
+});
+
+describe('what models get wrong', () => {
+  const plainText = async (slides: unknown[]) => (await deckPages(readDeck({ title: 'd', slides }), picture)).map(p => p.frames.map(f => f.html.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ')).join(' '));
+  it('JSON with single quotes, names without quotes, a comma too many, comments and words round it is read; half of one is not', () => {
+    const d = readDeck(`Sure! Here it is:\n\`\`\`json\n{title: 'Sam's plan', "slides": [{'layout': 'Bullets', "title": “One”, "lines": ["a "b", c",], "notes": None,}, // more\n {"layout": "cover", "title": "x\ny"}]}\n\`\`\`\nHope {this} helps`.replace('"a "b", c"', '"a", "c"'));
+    expect(d.title).toBe("Sam's plan"); expect(d.slides[0]).toEqual({ layout: 'points', title: 'One', lines: ['a', 'c'] }); expect(d.slides[1].title).toBe('x\ny');
+    expect(() => readDeck('{"title":"a","slides":[{"layout":"cover","title":"b"')).toThrow('stops before its end'); expect(() => readDeck('{"title":"a","slides":[{"layout" "cover"}]}')).toThrow('look near');
+    expect(readDeck('[{"title":"only the list"}]').slides[0].title).toBe('only the list'); expect(readDeck({ deck: { title: 'a', slides: [{ title: 'b' }] } }).title).toBe('a');
+  });
+  it('another word for a name is that name, a colour is passed over, and Markdown marks are not shown', () => {
+    expect(readDeck({ slides: [{ type: 'content', heading: '**Why** now', bullets: ['- a', '**b**: c'], color: '#ff0000', id: 3, speakerNotes: 'Say it' }] }).slides[0]).toEqual({ layout: 'points', title: 'Why now', lines: ['a', 'b: c'], notes: 'Say it' });
+    expect(readDeck({ slides: [{ layout: 'chart', title: 'x', chart: { type: 'column', labels: [2024, 2025], series: [{ name: 's', data: ['$1,200', '12%'] }] } }] }).slides[0].chart).toEqual({ type: 'bar', labels: ['2024', '2025'], series: [{ name: 's', values: [1200, 12] }] });
+    expect(() => readDeck({ slides: [{ layout: 'chart', title: 'x', chart: { type: 'bar', labels: ['a'], series: [{ name: 's', values: ['lots'] }] } }] })).toThrow('"lots" is not one');
+    expect(readDeck({ slides: [{ layout: 'table', rows: [{ Place: 'North', Rent: 5 }] }] }).slides[0].rows).toEqual([['Place', 'Rent'], ['North', '5']]);
+    expect(readDoc({ title: 't', blocks: ['Just words', { type: 'heading', level: 2, text: 'H' }, { items: ['a'] }] }).blocks.map(b => b.kind)).toEqual(['paragraph', 'heading 2', 'bullets']);
+  });
+  it('a slide shows everything it was given, whatever its layout', async () => {
+    const all = (await plainText([
+      { layout: 'cover', title: 'C', text: 'c-text', lines: ['c-line'] }, { layout: 'columns', title: 'K', lines: ['k-line'], columns: [1, 2, 3, 4].map(n => ({ title: `col${n}`, lines: [`in${n}`] })) },
+      { layout: 'numbers', title: 'N', text: 'n-text', lines: ['n-line'], numbers: [1, 2, 3, 4, 5].map(n => ({ value: `${n}00`, label: `num${n}` })) }, { layout: 'table', title: 'T', text: 't-text', rows: [['a', 'b'], ['c', 'd']], lines: ['t-line'] },
+      { layout: 'points', title: 'P', text: 'p-text', lines: ['p-line'], rows: [['p-cell']] }, { layout: 'steps', title: 'S', text: 's-text', columns: [{ title: 's-col', lines: [] }] }, { layout: 'quote', title: 'Q', lines: ['q-line', 'q-by'] }])).join(' ');
+    for (const w of ['c-text', 'c-line', 'k-line', 'col4', 'in4', 'n-text', 'n-line', 'num5', 't-text', 't-line', 'p-text', 'p-line', 'p-cell', 's-text', 's-col', 'q-line', 'q-by']) expect(all, w).toContain(w);
+  });
+  const WORDS: Record<string, string> = { capitals: 'COMMITMENTS MANAGEMENT WORKFLOWS', Chinese: '这个计划把我们的办公室搬到车站附近', Arabic: 'الخطة تنقل مكتبنا إلى مبنى أكثر إشراقا', Bengali: 'পরিকল্পনা আমাদের অফিসকে স্টেশনের কাছে', address: 'https://example.com/a/very/long/path/that-goes-on/and/on?query=strings', emoji: '🎉 👨‍👩‍👧‍👦 done' };
+  for (const [name, w] of Object.entries(WORDS)) it(`far too many ${name} on every layout keep to their boxes and none is lost`, async () => {
+    const long = `${`${w} `.repeat(Math.ceil(220 / w.length))}END`, l = Array.from({ length: 7 }, () => long);
+    const d = { title: 'd', look: 'Night', slides: [{ layout: 'cover', title: w, text: long }, { layout: 'points', title: w, lines: l }, { layout: 'columns', title: w, text: long, columns: [{ title: w, lines: l }, { title: 'b', lines: ['one'] }, { title: '', lines: [long] }] }, { layout: 'numbers', title: w, numbers: [{ value: '1,234,567,890.12 km', label: long.slice(-190) }, { value: '4', label: 'x' }, { value: '5', label: 'y' }], text: long }, { layout: 'table', title: w, rows: [['a', w, 'c'], ...l.map(x => ['1', x, x])] }, { layout: 'chart', title: w, chart: { type: 'pie', labels: ['a'], series: [{ name: '', values: [1] }] }, lines: l }, { layout: 'steps', title: w, lines: l }, { layout: 'quote', title: w, text: long.repeat(4), lines: [long] }] };
+    const pages = await deckPages(readDeck(d), picture), ends = (s: string) => s.split('END').length - 1;
+    expect(ends(pages.flatMap(p => p.frames.map(f => f.html)).join(' '))).toBe(1 + 7 + 1 + 7 + 1 + 2 + 14 + 7 + 7 + 5);
+    const m = await makeOffice('d.pptx', d, picture); expect(m.problems.filter(p => !/^slide 1,/.test(p.where) || !/needs about/.test(p.problem))).toEqual([]);
+    for (const p of pages) for (const f of p.frames) expect(f.y + f.h).toBeLessThanOrEqual(540);
+  });
+});
+
+describe('cells as they are meant', () => {
+  const one = async (rows: unknown[][], formats?: string[]) => (await bookSheets(readSheets({ sheets: [{ name: 'A', rows, formats }] })))[0];
+  it('codes keep their zeros, money and dates given as text are money and dates, and a formula works in a text column', async () => {
+    const s = await one([['Code', 'Cost', 'Day', 'Status'], ['007', '€1,200.50', '2026-03-01', '=IF(B2>1000,"Over","OK")'], ['=> see note', '1,250,000', '', '=']], ['text', 'currency', 'date', 'text']);
+    expect(s.cells.get('1,0')).toBe('007'); expect(s.styles.get('1,0')?.fmt).toBe('text'); expect(s.cells.get('1,1')).toBe('1200.5'); expect(s.styles.get('1,1')).toMatchObject({ fmt: 'currency', cur: 'EUR' }); expect(s.styles.get('1,2')?.fmt).toBe('date');
+    expect(s.styles.get('1,3')?.fmt).toBeUndefined(); expect(s.styles.get('2,0')?.fmt).toBe('text'); expect(s.colW.get(1)!).toBeGreaterThan(110);
+    expect((await makeOffice('b.xlsx', { sheets: [{ name: 'A', rows: [['Note'], ['=> see note'], ['=']] }] })).problems).toEqual([]);
+  });
+  it('a chart range is read in small letters too, and one that is too large says how large the sheet is', async () => { const s = { name: 'A', rows: [['x', 'y'], ['a', 1]] }; expect((await bookSheets(readSheets({ sheets: [{ ...s, chart: { type: 'column', range: 'a1:b2' } }] })))[0].charts).toHaveLength(1); await expect(bookSheets(readSheets({ sheets: [{ ...s, chart: { type: 'bar', range: 'A1:B9' } }] }))).rejects.toThrow('2 rows and 2 columns'); });
+});
+it('a page keeps one main heading with two openings or an opening further down, and reads from the right in Arabic', async () => {
+  for (const kinds of [['hero', 'hero'], ['text', 'hero', 'hero'], ['text', 'cards']]) { const h = await webPage(readPage({ title: 't', accent: '#fff', sections: kinds.map((kind, i) => ({ kind, title: `s${i}`, button: 'Go' })) })); expect(h.match(/<h1/g), kinds.join()).toHaveLength(1); expect(h).toContain('href="#part-2"'); }
+  expect(await webPage(readPage({ title: 'مخبز', sections: [{ kind: 'hero', title: 'خبز' }] }))).toContain('dir="rtl"');
 });
