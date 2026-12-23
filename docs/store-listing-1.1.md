@@ -1,7 +1,8 @@
 # Microsoft Store listing (English), from 1.3
 
 Ready to paste into Partner Center. Adeeb, 23 December 2026: the Store gets the MSIX, never the .exe, as AdeeboMeter
-does, and the listing shows **the PDF tools only**, so that nothing in it can be somebody else's name or product.
+does, and the listing shows **the PDF tools only**, so that nothing in it can be somebody else's name or product. One plain sentence says that it
+also opens documents, spreadsheets and presentations, because a listing must describe the app truthfully (10.1).
 
 ## Search terms
 
@@ -46,6 +47,8 @@ About, Report a problem.
 - Protect: add or change a password, page numbers and watermarks.
 - Compress: make a large PDF smaller.
 - Inspect: see what takes up space, which fonts are missing and what is hidden in the file before you send it.
+
+It also opens and edits documents, spreadsheets and presentations.
 
 In English, French, Spanish, Arabic, Bengali and Simplified Chinese; the Ask panel is in English only. Open source under the Apache 2.0 licence.
 
