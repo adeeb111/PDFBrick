@@ -9,6 +9,7 @@ import { redact, type Marks } from '../../secure/redact';
 import { PATTERNS, placesOf, stillOn } from '../../secure/mark-words';
 import { maybeUnread, unreadSaid } from '../../secure/unread-pages';
 import { t, tn } from '../../i18n/i18n';
+import { fold } from '../../search/fold';
 
 /** One or more texts: a JSON list (["Ann Lee","4417"]), or one text as it is ([2024] is the text "[2024]"). */
 export function wordsOf(raw: string): string[] {
@@ -17,6 +18,11 @@ export function wordsOf(raw: string): string[] {
   return [...new Set((Array.isArray(list) && list.some(w => typeof w === 'string') ? list.map(String) : [s]).map(w => w.trim()).filter(Boolean))];
 }
 
+/** The words hidden from AI while an AI app may be asking; none in the window and on the website. */
+async function hiddenWords(): Promise<string[]> {
+  const job = (globalThis as unknown as { __PDFBRICK_CLI__?: { forAi?: boolean } }).__PDFBRICK_CLI__; if (!job) return [];
+  return (await import('../../app/hidden-part')).hiddenFor(job.forAi);
+}
 export async function run(ctx: ToolContext) {
   const id = requireDoc(ctx), rev = ctx.controller.current(id);
   const v = await ctx.form(t('Redact'), [
@@ -37,6 +43,14 @@ export async function run(ctx: ToolContext) {
     f = await placesOf(ctx.renderer, key, rev, { pat, words });
     bare = await maybeUnread(f.texts, rev.bytes);
   } finally { void ctx.renderer.close(key); }
+  /* (a part of a word hidden from AI: taking it out alone would leave the rest of that word in the open) */
+  const hidden = await hiddenWords();
+  if (hidden.length) {
+    const part = (await import('../../app/cli-hidden')).partOf(hidden), whole = (s: string) => new RegExp(fold(s).trim().split(/\s+/).map(x => x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('\\s+'), 'giu');
+    const asked = [...words.map(whole), ...PATTERNS.filter(p => pat && p[0] === pat).map(p => new RegExp(p[2], 'g'))], cuts = (x: string, re: RegExp) => [...x.matchAll(re)].some(m => part(x, m.index, m[0].length));
+    const over = f.texts.map(fold), named = f.cleaned.length || f.elsewhere.length ? hidden.map(fold) : [];
+    if (asked.some(re => over.some(x => cuts(x, re)) || named.some(x => cuts(x, re)))) { stop(t('Some of these words are only a part of words hidden from AI: give the whole of them, by their mark, such as [hidden 1].')); return; }
+  }
   const some = (l: (string | number)[]) => `${l.slice(0, 8).join(', ')}${l.length > 8 ? '…' : ''}`;
   if (f.missed.length) { stop(tn(f.missed.length, 'On page {pages} the words also appear split over two lines or with joined letters, which could not be marked: mark those by hand.', 'On pages {pages} the words also appear split over two lines or with joined letters, which could not be marked: mark those by hand.', { pages: some(f.missed) })); return; }
   if (f.unmarked.length) { stop(tn(f.unmarked.length, '{n} match could not be marked on the page: mark it by hand in the Redact window.', '{n} matches could not be marked on the pages: mark them by hand in the Redact window.')); return; }

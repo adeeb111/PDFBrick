@@ -721,13 +721,16 @@ fn keep_mark(from: &Path, to: &Path) -> bool {
 #[cfg(not(windows))]
 fn keep_mark(_from: &Path, _to: &Path) -> bool { false }
 
+const MOST_SETTINGS: u64 = 8 << 20;
 /// The command line with the settings an AI app's call gave put in (--settings-stdin): they come over the program's input
 /// as a list of --name=value, so that a password among them is on no command line.
 pub fn with_settings(args: Vec<String>, input: &mut impl std::io::Read) -> Result<Vec<String>, String> {
     use std::io::Read;
     let Some(i) = args.iter().position(|a| a == "--settings-stdin") else { return Ok(args) };
     let mut text = String::new();
-    input.take(1 << 20).read_to_string(&mut text).map_err(|e| format!("the settings could not be read: {e}"))?;
+    /* (a list of changes is written as a text in this list: its quotes and backslashes grow, so a call of 1 MB is more here) */
+    input.take(MOST_SETTINGS + 1).read_to_string(&mut text).map_err(|e| format!("the settings could not be read: {e}"))?;
+    if text.len() as u64 > MOST_SETTINGS { return Err("the settings are too long (8 MB at most): give them in several runs".into()); }
     let given: Vec<String> = serde_json::from_str(&text).map_err(|_| "the settings could not be read")?;
     if !given.iter().all(|s| s.starts_with("--") && s.contains('=')) { return Err("the settings are not settings".into()); }
     Ok(args[..i].iter().cloned().chain(given).chain(args[i + 1..].iter().cloned()).collect())
@@ -981,6 +984,9 @@ mod tests {
         match parse(&all) { Parsed::Run(j) => { assert!(j.for_ai); assert!(j.flags.iter().any(|f| f.contains("S3cret pass"))); } _ => panic!("not a run") }
         for bad in [&b"[\"C:\\\\x.pdf\"]"[..], b"no", b""] { assert!(with_settings(a.clone(), &mut &bad[..]).is_err()); }
         assert_eq!(with_settings(args(&["pdfbrick", "tools"]), &mut &b"x"[..]).unwrap().len(), 2);
+        /* (the changes of a call just under 1 MB, full of quotes) */
+        let long = format!("--changes={}", "\"\\".repeat(500_000)); assert_eq!(with_settings(a.clone(), &mut serde_json::to_string(&[&long]).unwrap().as_bytes()).unwrap()[4], long);
+        assert!(with_settings(a.clone(), &mut format!("[\"--a={}\"]", "x".repeat(8 << 20)).as_bytes()).unwrap_err().contains("too long"));
         std::fs::remove_file(&f).unwrap();
     }
     #[test]

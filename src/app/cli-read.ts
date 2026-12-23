@@ -1,7 +1,7 @@
 // pdfbrick read FILE… (used by pdfbrick mcp's read_text and search_files): a file's words, a page at a time with the
 // page's number, or the places that hold some words. Only reads; nothing is kept.
 import { fold } from '../search/fold';
-import { partOf } from './hidden-part';
+import { partOf, placesIn } from './cli-hidden';
 import { renderer } from './state';
 
 type File = { name: string; bytes: Uint8Array };
@@ -65,22 +65,30 @@ export async function findWords(f: File, words: string, most = 200, /** the time
   if (/\.pdf$/i.test(f.name)) { const answers = await (await import('../core/pages-tools')).formAnswers(f.bytes); if (answers) units.unshift({ where: 'Form answers', text: answers } as (typeof units)[number]); }
   let more = 0;
   const once = (u: (typeof units)[number]) => findIn([{ name: '', units: [u] }], words, false, false)[0]?.hits[0], part = partOf(hidden);
-  const first = (u: (typeof units)[number]) => {
+  const first = (u: (typeof units)[number], /** letters before it that are the line before's */ lent = 0) => {
     const h = once(u); if (!hidden.length || !h) return h;
     /* (a place inside a hidden word is covered, and the search goes on after it) */
     const text = fold(u.text); let left = text;
-    for (let n: typeof h | undefined = h; n; n = once({ ...u, text: left })) { if (!part(text, n.at, n.len)) return { ...n, u: { ...u, text } }; left = left.slice(0, n.at) + '\uffff'.repeat(n.len) + left.slice(n.at + n.len); }
+    for (let n: typeof h | undefined = h; n; n = once({ ...u, text: left })) { if (n.at >= lent && !part(text, n.at, n.len)) return { ...n, u: { ...u, text } }; left = left.slice(0, n.at) + '\uffff'.repeat(n.len) + left.slice(n.at + n.len); }
     return undefined;
   };
   /* (a text file is read a line at a time: words that go on on the next line are found where they start) */
   const line = (u?: { where: string }) => Number(/^Line (\d+)$/.exec(u?.where ?? '')?.[1] ?? NaN), several = /\S\s+\S/.test(words);
   /* (a long text file has 100,000 lines: 300 are looked at as one first, and one by one only when they hold it) */
   let held = false;
+  /* (a hidden word that goes on over the end of a line is quoted whole, so that it is known and covered; its other half
+     alone would be told) */
+  const hides = placesIn(hidden), whole = (k: number): { u: (typeof units)[number]; lent: number } => {
+    const u = units[k], at = line(u); if (!hidden.length || Number.isNaN(at)) return { u, lent: 0 };
+    const before = line(units[k - 1]) === at - 1 ? `${units[k - 1].text}\n` : '', after = line(units[k + 1]) === at + 1 ? `\n${units[k + 1].text}` : '', a = before.length, b = a + u.text.length, all = before + u.text + after;
+    let from = a, to = b; for (const p of hides(all)) { if (p.at < a && p.end > a) from = p.at; if (p.at < b && p.end > b) to = p.end; }
+    return from === a && to === b ? { u, lent: 0 } : { u: { ...u, text: all.slice(from, to).replace(/\n/g, ' ') }, lent: a - from };
+  };
   for (const [k, u] of units.entries()) {
     if (k % 300 === 0) held = !!first({ where: '', text: units.slice(k, k + 301).map(x => x.text).join('\n') });
     if (!held) continue;
     const n = units[k + 1], on = several && n && line(n) === line(u) + 1;
-    const h = first(u) ?? (on && !first(n) ? first({ ...u, text: [u.text, n.text].join(' ') }) : undefined);
+    const w = whole(k), h = first(w.u, w.lent) ?? (on && !first(n) ? first({ ...u, text: [u.text, n.text].join(' ') }) : undefined);
     if (!h) continue;
     if (hits.length >= most) { more++; continue; }
     const from = Math.max(0, h.at - 90), to = Math.min(h.u.text.length, h.at + h.len + 90);

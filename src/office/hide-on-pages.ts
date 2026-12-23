@@ -3,6 +3,7 @@
 import { PDFDocument, PDFName, PDFRawStream, decodePDFRawStream } from 'pdf-lib';
 import type { Renderer } from '../engine/pdfium';
 import type { Box } from '../secure/redact';
+import { placesIn } from '../app/cli-hidden';
 
 export interface Covered { bytes: Uint8Array; /** what is painted over, by page (from 0) */ boxes: Map<number, Box[]>; /** the pages not shown (from 0) */ never: Set<number>; greyed: number }
 
@@ -35,8 +36,18 @@ export async function coverWords(given: Uint8Array, words: string[], own: boolea
   const pageCount = (await PDFDocument.load(bytes, { updateMetadata: false })).getPageCount(); await renderer.sync(key, 1, bytes);
   try {
     const f = await placesOf(renderer, key, { bytes, pageCount }, { pat: '', words }), boxes = new Map<number, Box[]>(), never = new Set([...f.missed.map(p => p - 1), ...inline]);
+    /* (and the words as the answers in text find them, hidden.rs: 1450 for $1,450.00, a name cut off by "…" or with other
+       signs between its parts. Each is looked for as the page writes it; one the page search does not find keeps the page out) */
+    const find = placesIn(words), said = f.texts.map(x => find(x).map(p => ({ ...p, s: x.slice(p.at, p.end) }))), ways = new Map<string, Map<number, number>>();
+    for (const l of said) for (const { s, n } of l) if (s.toLowerCase() !== words[n].toLowerCase()) ways.set(s, new Map());
+    for (const [k, s] of [...ways.keys()].entries()) if (k < 500 && !/[\r\n]/.test(s)) for (const h of await renderer.search(key, s, { matchCase: false, wholeWord: false })) {
+      const on = ways.get(s)!; on.set(h.pageIndex, (on.get(h.pageIndex) ?? 0) + 1);
+      for (const r of h.rects) boxes.set(h.pageIndex, [...(boxes.get(h.pageIndex) ?? []), { x: r.origin.x - 1, y: r.origin.y - 1, w: r.size.width + 2, h: r.size.height + 2 }]);
+    }
+    said.forEach((l, i) => { for (const s of new Set(l.map(p => p.s))) { const on = ways.get(s); if (on && (on.get(i) ?? 0) < l.filter(p => p.s === s).length) never.add(i); } });
+    const rest = f.texts.map((x, i) => { let out = '', from = 0; for (const p of said[i]) if (ways.has(p.s)) { out += `${x.slice(from, p.at)} \n `; from = p.end; } return out + x.slice(from); });
     /* (a word written another way: accents apart, joined letters, a break inside it. The page search does not find those, so the page stays out) */
-    f.texts.forEach((x, i) => { if (words.some(w => otherWays(x, w))) never.add(i); });
+    rest.forEach((x, i) => { if (words.some(w => otherWays(x, w))) never.add(i); });
     for (const { page, box } of f.boxes) boxes.set(page, [...(boxes.get(page) ?? []), box]);
     /* (one bar over a word: a box for each letter would show their shapes) */
     for (const [p, l] of boxes) { const out: Box[] = []; for (const b of l) { const o = out.at(-1), high = o ? Math.min(o.y + o.h, b.y + b.h) - Math.max(o.y, b.y) : 0; if (o && high > Math.min(o.h, b.h) * 0.3 && b.x - (o.x + o.w) < Math.max(o.h, b.h) * 0.6 && o.x - (b.x + b.w) < Math.max(o.h, b.h) * 0.6) { const x = Math.min(o.x, b.x), y = Math.min(o.y, b.y); out[out.length - 1] = { x, y, w: Math.max(o.x + o.w, b.x + b.w) - x, h: Math.max(o.y + o.h, b.y + b.h) - y }; } else out.push({ ...b }); } boxes.set(p, out); }

@@ -125,7 +125,7 @@ $pdfbrick = "$env:LOCALAPPDATA\PDFBrick\pdfbrick.exe"
 - **Change or replace your files.** Every result is a new file.
 - **Run a workflow without you.** A window in PDFBrick names its steps, the files and where the results go. No answer in 2 minutes is a no. After a folder workflow you agreed to, its files are in the folder's Done or Review.
 - **Write programs or scripts.** Files taken out of a PDF that are not documents, pictures or data get `.txt` after their name.
-- **See words you hide.** Settings → Intelligence has a list for names, amounts or anything else. The app gets a mark such as `[hidden 1]` in their place, and in page pictures they are covered. It works for what goes through PDFBrick: an app that opens the file by itself still sees them.
+- **See words you hide.** Settings → Intelligence has a list for names, amounts or anything else. The app gets a mark such as `[hidden 1]` in their place, and in page pictures they are covered. A name is known with other signs between its words too (`Ann_Lee.pdf`, `ann-lee`), and an amount however it is written. Another form of a name (only its first word, or "Lee, Ann") is not: add it to the list. It works for what goes through PDFBrick: an app that opens the file by itself still sees them.
 - **Upload anything through PDFBrick.** It has no server. But what your AI app reads, it may send to its own service: that is between you and that app.
 
 Turn it off in the same place, and a running job stops too.

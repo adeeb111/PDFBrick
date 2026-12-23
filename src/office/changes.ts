@@ -4,17 +4,17 @@
 // in the list do not move them. The file is written as the windows write it (write-file.ts), so what was not changed stays
 // as Office wrote it, and it is read again afterwards to see that it says what it should.
 import { same as pairs } from './pairs';
-import type { DFrame, DPage } from '../draw/model';
-import { uid } from '../draw/model';
+import type { DFrame, DPage, HFSet } from '../draw/model';
+import { HF_KEYS, uid } from '../draw/model';
 import { esc } from '../app/dom';
 import { STYLES } from '../text/word';
 import { markText, REV_DEL, REV_INS } from './docx-io';
 import { kindOf, slideSig, type OfficeKind } from './origin';
 import { notesText, setNotesText } from './speaker-notes';
-import { addr, Calc, Err, parseRef, same15, type Val } from './formula';
+import { addr, Calc, Err, mapRefs, parseRef, same15, type RefText, type Val } from './formula';
 import { bookCalc, filled, shownText } from './book-calc';
 import { isLive, key, newSheet, readXlsx, sheetNameProblem, type Sheet, type Style } from './sheet-io';
-import { partOf } from '../app/hidden-part';
+import { partOf, placesIn } from '../app/cli-hidden';
 import { deckFile, wordFile, workbookFile } from './write-file';
 import { linesOf } from './text-size';
 
@@ -32,7 +32,7 @@ const no = (s: string): never => { throw new No(s); };
 export const TAKES: Record<OfficeKind, Record<string, string[]>> = {
   docx: {
     replace_text: ['find', 'with'], set_text: ['block', 'item?', 'row?', 'column?', 'text'],
-    insert: ['after', 'kind', 'text?', 'items?', 'rows?'], delete: ['block'],
+    insert: ['after', 'item?', 'kind', 'text?', 'items?', 'rows?'], delete: ['block'],
   },
   xlsx: {
     set: ['sheet?', 'cell', 'value'], set_range: ['sheet?', 'cell', 'rows'], clear: ['sheet?', 'range'],
@@ -198,6 +198,10 @@ function replacedIn(text: string, find: string, to: string): { text: string; n: 
   for (let at = text.indexOf(find); at >= 0;) { if (shut(text, at, find.length)) { at = text.indexOf(find, at + 1); continue; } out += text.slice(done, at) + to; done = at + find.length; n++; at = text.indexOf(find, done); }
   return { text: out + text.slice(done), n };
 }
+/** How often the words stand in a text, those inside a word hidden from AI left out. */
+const countIn = (text: string, find: string) => replacedIn(text, find, find).n;
+/** Where the words also stand that a change of the text does not reach: "the header (1), the notes (2)". */
+const placesLeft = (l: [string, number][]) => l.filter(([, n]) => n).map(([k, n]) => `${k} (${n})`).join(', ');
 const parse = (html: string) => new DOMParser().parseFromString(`<body>${html}</body>`, 'text/html').body;
 const clip = (s: string, most = 300) => (s.length > most ? `${s.slice(0, most)}…` : s);
 
@@ -253,6 +257,16 @@ function madeBlock(body: Element, c: Change, track: boolean): Element[] {
   }
   return no(`kind must be one of ${[...Object.keys(INSERTS), 'bullets', 'numbers', 'table'].join(', ')}`);
 }
+/** New items after one of a list, each made as that one is. */
+function addItems(by: Element, l: string[], track: boolean): void {
+  const bare = (e: Element) => { const n = e.cloneNode(false) as HTMLElement; for (const a of ['data-mk', 'data-bm', 'data-hid', 'data-pmk', 'id']) n.removeAttribute(a); return n; };
+  const p = by.querySelector(':scope > p'), look = pieces(p ?? by).list.find(x => !x.fixed && x.n.data.trim())?.n.parentElement?.closest('span:not([data-rev]):not([data-c])'), made = l.map(s => {
+    const li = bare(by), inner = p ? li.appendChild(bare(p)) : li, at = look && (p ?? by).contains(look) ? inner.appendChild(bare(look)) : inner;
+    if (track) { const m = mark('ins'); m.textContent = s; at.append(m); } else at.append(s);
+    return li;
+  });
+  by.after(...made); if (track) markWhole('ins', made.map(li => li.querySelector(':scope > p') ?? li));
+}
 /** The one paragraph a change names: a block, an item of a list, or a cell of a table. */
 function paraAt(e: Element, c: Change): { el: Element; where: string } {
   const b = blockOf(e, c.block as number), at = `block ${b.block}`;
@@ -276,14 +290,23 @@ async function openWord(f: File): Promise<Doc> {
 }
 /** A Word document's blocks, numbered as change_office takes them. */
 export const wordBlocks = async (f: File): Promise<Block[]> => { if (await looked(f) !== 'docx') throw new Error(`${f.name}: a Word file is needed`); return blocksIn((await openWord(f)).body).map((e, i) => blockOf(e, i + 1)); };
-function changeWord(d: Doc, list: Change[], track: boolean, leave?: (n: number) => void): Done[] {
+/** Where the words stand outside the document's text. */
+function elsewhereInWord(d: Doc, find: string): string {
+  const n = (h: string | undefined) => (h ? countIn(wordsAll(parse(h)), find) : 0), sets: HFSet[] = [d.flow.hf, ...Object.values(d.flow.sects ?? {}).map(s => s.hf)].flatMap(h => (h ? [h] : [])), sum = (l: number[]) => l.reduce((a, b) => a + b, 0);
+  const of = (re: RegExp) => sum(sets.flatMap(h => HF_KEYS.filter(k => re.test(k)).map(k => n(h[k]?.html))));
+  return placesLeft([['the headers', of(/header$/i)], ['the footers', of(/footer$/i)], ['the footnotes and endnotes', sum((d.flow.notes ?? []).map(x => n(x.html)))], ['the comments', sum((d.flow.comments ?? []).map(x => n(x.html)))]]);
+}
+/* (a paragraph at a time: a word does not go on from one to the next) */
+const wordsAll = (b: Element) => { const l = own(b, 'p,li,h1,h2,h3,h4,h5,h6,td,th').filter(e => !e.querySelector('p,li,h1,h2,h3,h4,h5,h6')); return (l.length ? l : [b]).map(wordsIn).join('\n'); };
+function changeWord(d: Doc, list: Change[], track: boolean, leave?: (n: number) => void, say: (s: string) => void = () => {}): Done[] {
   const blocks = blocksIn(d.body), gone = new Set<Element>(), end = new Map<Element | null, ChildNode>();
   const block = (c: Change) => { const e = blocks[whole(c, 'block') - 1]; if (!e) return no(`the document has ${blocks.length} blocks`); return gone.has(e) ? no(`block ${c.block} is deleted by an earlier change`) : e; };
   return each(list, c => {
     if (c.do === 'replace_text') {
       const find = str(c, 'find'), to = str(c, 'with'); if (!find) no('find is empty'); if (/[\r\n]/.test(find + to)) no('the words must be on one line');
       let n = 0; for (const e of own(d.body, 'p,h1,h2,h3,h4,h5,h6,li,td,th')) if (!gone.has(e) && !(/^(LI|TD|TH)$/.test(e.tagName) && e.querySelector('p,h1,h2,h3,h4,h5,h6,li'))) n += replaceIn(e, find, to, track);
-      return n ? { where: `${n} ${n === 1 ? 'place' : 'places'}`, before: find, after: to } : no(`"${clip(find, 80)}" is not in the document's text (headers, footers and notes are not looked at)`);
+      const more = elsewhereInWord(d, find); if (n && more) say(`"${clip(find, 80)}" still stands in ${more}, which are not changed from here: the person can change them in Word`);
+      return n ? { where: `${n} ${n === 1 ? 'place' : 'places'}`, before: find, after: to } : no(`"${clip(find, 80)}" is not in the document's text${more ? `; it stands in ${more}, which are not changed from here` : ', headers, footers, notes or comments'}`);
     }
     if (c.do === 'set_text') {
       /* (a cell of several paragraphs, given as it was read: a line for each) */
@@ -292,10 +315,14 @@ function changeWord(d: Doc, list: Change[], track: boolean, leave?: (n: number) 
       const { el, where } = paraAt(block(c), c), to = str(c, 'text'), before = wordsIn(el); if (/[\r\n]/.test(to)) no('text is one paragraph: use insert for more'); setWords(el, to, track); return { where, before, after: to };
     }
     if (c.do === 'insert') {
-      const n = whole(c, 'after', 0), at = n ? blocks[n - 1] ?? no(`the document has ${blocks.length} blocks`) : null, made = madeBlock(d.body, c, track);
+      const n = whole(c, 'after', 0), at = n ? blocks[n - 1] ?? no(`the document has ${blocks.length} blocks`) : null, on = at && !gone.has(at) && !end.has(at) && at.tagName === (c.kind === 'numbers' ? 'OL' : c.kind === 'bullets' ? 'UL' : '') ? at : null;
+      /* (next to a list of the same kind the items go on in it, with its numbers and its look) */
+      if (c.item !== undefined && !on) no(at && /^(UL|OL)$/.test(at.tagName) ? 'item goes with items of the kind that list has: bullets or numbers' : `block ${n} is no list: leave item out`);
+      if (on) { const was = itemsOf(on), k = c.item === undefined ? was.length : whole(c, 'item'), by = was[k - 1] ?? no(`block ${n} has no item ${c.item}`), l = lines(c, 'items'); addItems(c.item === undefined ? [...on.children].filter(e => e.tagName === 'LI').pop() ?? by : by, l, track); return { where: `in the list of block ${n}, after item ${k}`, after: l.join('\n') }; }
+      const made = madeBlock(d.body, c, track);
       const last = end.get(at) ?? at; if (last) last.after(...made); else d.body.prepend(...made);
       end.set(at, made[made.length - 1]);
-      const b = blockOf(made[0], 0); return { where: n ? `after block ${n}` : 'at the start', after: b.text ?? b.items?.join('\n') ?? b.rows!.map(r => r.join(' | ')).join('\n') };
+      const b = blockOf(made[0], 0); return { where: `${n ? `after block ${n}` : 'at the start'}${b.kind === 'numbers' ? ' (a new list, numbered from 1)' : ''}`, after: b.text ?? b.items?.join('\n') ?? b.rows!.map(r => r.join(' | ')).join('\n') };
     }
     const e = block(c), b = blockOf(e, c.block as number), before = b.text ?? b.items?.join('\n') ?? b.rows?.map(r => r.join(' | ')).join('\n');
     if (b.kind === 'section break') no(`block ${b.block} is a section break: PDFBrick does not delete it from here`);
@@ -319,7 +346,7 @@ const box = (c: Change, k: string) => toRange(str(c, k)) ?? no(`${k}: write it l
  *  '007 a text). A code given as a text (00012, 16 figures) stays one. */
 const typed = (v: unknown): string => (typeof v === 'string' ? (/^(?:0\d+|\d{16,})$/.test(v) ? `'${v}` : v) : typeof v === 'number' && Number.isFinite(v) ? String(v) : typeof v === 'boolean' ? String(v).toUpperCase() : v === null ? '' : no('a value is a text, a number, true, false or null'));
 const HEX = /^#[0-9a-f]{6}$/i, FORMATS = ['general', 'number', 'currency', 'percent', 'date', 'time', 'text'];
-async function changeBook(book: Sheet[], calc: Calc, list: Change[]): Promise<{ done: Done[]; touched: [string, number, number][] }> {
+async function changeBook(book: Sheet[], calc: Calc, list: Change[], hidden: string[] = []): Promise<{ done: Done[]; touched: [string, number, number][] }> {
   const P = await import('./sheet-protect'), touched: [string, number, number][] = [], arrays = new Map<Sheet, [number, number, number, number][]>();
   const sheet = (c: Change) => (c.sheet === undefined ? book[0] : book.find(s => s.name === str(c, 'sheet')) ?? no(`there is no sheet called ${clip(String(c.sheet), 40)}; there is ${book.map(s => s.name).join(', ')}`));
   const pivots = (s: Sheet) => arrays.get(s) ?? arrays.set(s, (s.pivots ?? []).flatMap(p => { const b = toRange((p as { ref?: string }).ref ?? ''); return b ? [[b.r1, b.c1, b.r2, b.c2] as [number, number, number, number]] : []; })).get(s)!;
@@ -332,6 +359,12 @@ async function changeBook(book: Sheet[], calc: Calc, list: Change[]): Promise<{ 
     if (v) s.cells.set(key(r, c), v); else s.cells.delete(key(r, c));
     touched.push([s.name, r, c]);
   };
+  /* what stands in some cells before they are written over: how many, and the first of them */
+  const held = (s: Sheet, b: { r1: number; c1: number; r2: number; c2: number }, takes: (r: number, c: number) => boolean = () => true) => {
+    const l: [number, number][] = []; for (const [k, v] of s.cells) { const [r, q] = k.split(',').map(Number); if (v && r >= b.r1 && r <= b.r2 && q >= b.c1 && q <= b.c2 && takes(r, q)) l.push([r, q]); }
+    l.sort((x, y) => x[0] - y[0] || x[1] - y[1]); if (!l.length) return 'empty cells';
+    return `${l.length} ${l.length === 1 ? 'cell' : 'cells'} with something in ${l.length === 1 ? 'it' : 'them'}: ${l.slice(0, 8).map(([r, q]) => { const at = key(r, q), raw = s.cells.get(at)!; return `${addr(r, q)} ${clip(isLive(s, at, raw) ? raw : shownText(calc, s, r, q) || raw, 30)}`; }).join(', ')}${l.length > 8 ? '…' : ''}`;
+  };
   const done = each(list, c => {
     if (c.do === 'add_sheet') { const name = str(c, 'name'), why = sheetNameProblem(name, book.map(s => s.name)); if (why) no(why); book.push(newSheet(name)); calc.reset(); return { where: name }; }
     const s = sheet(c);
@@ -339,11 +372,12 @@ async function changeBook(book: Sheet[], calc: Calc, list: Change[]): Promise<{ 
     if (c.do === 'set_range') {
       const b = box(c, 'cell'), rows = c.rows; if (b.r1 !== b.r2 || b.c1 !== b.c2) no('cell is the one cell the rows start at, like B2: their number says how far they go'); if (!Array.isArray(rows) || !rows.length || !rows.every(r => Array.isArray(r) && r.length)) return no('rows must be a list of rows of values');
       const wide = Math.max(...(rows as unknown[][]).map(r => r.length)); if (rows.length * wide > 500_000) no('at most 500,000 cells in one change');
+      const over = held(s, { r1: b.r1, c1: b.c1, r2: b.r1 + rows.length - 1, c2: b.c1 + wide - 1 }, (r, q) => q - b.c1 < (rows[r - b.r1] as unknown[]).length);
       (rows as unknown[][]).forEach((r, i) => r.forEach((v, j) => put(s, b.r1 + i, b.c1 + j, typed(v))));
-      return { where: `${s.name}!${addr(b.r1, b.c1)}:${addr(b.r1 + rows.length - 1, b.c1 + wide - 1)}`, after: `${rows.length} rows` };
+      return { before: over, where: `${s.name}!${addr(b.r1, b.c1)}:${addr(b.r1 + rows.length - 1, b.c1 + wide - 1)}`, after: `${rows.length} rows` };
     }
     const b = box(c, 'range'), where = `${s.name}!${addr(b.r1, b.c1)}${b.r1 === b.r2 && b.c1 === b.c2 ? '' : `:${addr(b.r2, b.c2)}`}`;
-    if (c.do === 'clear') { let n = 0; for (const k of [...s.cells.keys()]) { const [r, q] = k.split(',').map(Number); if (r >= b.r1 && r <= b.r2 && q >= b.c1 && q <= b.c2) { put(s, r, q, ''); n++; } } return { where, before: `${n} cells with something in them` }; }
+    if (c.do === 'clear') { const before = held(s, b); for (const k of [...s.cells.keys()]) { const [r, q] = k.split(',').map(Number); if (r >= b.r1 && r <= b.r2 && q >= b.c1 && q <= b.c2) put(s, r, q, ''); } return { where, before }; }
     if ((b.r2 - b.r1 + 1) * (b.c2 - b.c1 + 1) > 200_000) no('at most 200,000 cells in one format');
     if (P.forbids(s, 'formatCells')) no(`${s.name} is protected against formatting`);
     const set: Partial<Style> = {}, flag = (k: string) => (typeof c[k] === 'boolean' ? c[k] as boolean : no(`${k} is true or false`)), colour = (k: string) => (HEX.test(str(c, k)) ? str(c, k).toUpperCase() : no(`${k}: write it like #1F3763`));
@@ -356,7 +390,28 @@ async function changeBook(book: Sheet[], calc: Calc, list: Change[]): Promise<{ 
     return { where, after: Object.entries(c).filter(([k]) => !['do', 'sheet', 'range'].includes(k)).map(([k, v]) => `${k} ${String(v)}`).join(', ') };
   });
   calc.reset();
+  if (hidden.length) noTakingApart(book, calc, touched, hidden);
   return { done, touched };
+}
+/** Functions that give a part of a text, or its letters one by one or written another way: over a cell with a word hidden
+ *  from AI their answer would show that word where nothing can know it. */
+const PARTS = /(?:^|[^\p{L}\p{N}_.])(?:_xlfn\.|_xlws\.)*(MIDB?|LEFTB?|RIGHTB?|SUBSTITUTE|REPLACEB?|CHAR|UNICHAR|CODE|UNICODE|TEXTJOIN|TEXTBEFORE|TEXTAFTER|TEXTSPLIT|REGEX\w+|FINDB?|SEARCHB?)\s*\(/iu;
+function noTakingApart(book: Sheet[], calc: Calc, touched: [string, number, number][], hidden: string[]): void {
+  const find = placesIn(hidden), mine = new Set(touched.map(([s, r, c]) => `${s}!${r},${c}`)), secret = new Map<Sheet, [number, number][]>();
+  /* (a name in two cells next to each other is in both) */
+  const cellsOf = (s: Sheet) => secret.get(s) ?? secret.set(s, (() => {
+    const rows = new Map<number, number[]>(); for (const [k, v] of s.cells) if (v) { const [r, c] = k.split(',').map(Number); rows.set(r, [...(rows.get(r) ?? []), c]); }
+    const out: [number, number][] = []; for (const [r, cs] of rows) { let text = ''; const at = cs.sort((a, b) => a - b).map(c => { const a = text.length; text += `${shownText(calc, s, r, c)}`; const b = text.length; text += '|'; return { c, a, b }; }); for (const p of find(text)) for (const x of at) if (p.at < x.b && p.end > x.a) out.push([r, x.c]); }
+    return out;
+  })()).get(s)!;
+  for (const s of book) for (const [k, raw] of s.cells) {
+    const said = raw.replace(/"(?:[^"]|"")*"/g, '""'), fn = isLive(s, k, raw) ? PARTS.exec(said)?.[1] : undefined; if (!fn) continue;
+    const [r, c] = k.split(',').map(Number), own = mine.has(`${s.name}!${k}`), refs: RefText[] = [], left = mapRefs(said, x => { refs.push(x); return ' '; });
+    /* (a name, a table's column or INDIRECT can stand for any cell) */
+    const any = /\b(?:INDIRECT|OFFSET)\s*\(/i.test(left) || /[\p{L}_][\p{L}\p{N}_.]*(?!\s*[\p{L}\p{N}_.(])/u.test(left.replace(/\b(?:TRUE|FALSE)\b/gi, '')) || refs.some(x => x.sheet2);
+    const reads = (n: Sheet, x: number, y: number) => any || refs.some(q => (q.sheet ?? s.name).toLowerCase() === n.name.toLowerCase() && (q.kind === 'col' || (x >= Math.min(q.a.r, (q.b ?? q.a).r) && x <= Math.max(q.a.r, (q.b ?? q.a).r))) && (q.kind === 'row' || (y >= Math.min(q.a.c, (q.b ?? q.a).c) && y <= Math.max(q.a.c, (q.b ?? q.a).c))));
+    for (const n of book) for (const [x, y] of cellsOf(n)) if (!(n === s && x === r && y === c) && reads(n, x, y) && (own || mine.has(`${n.name}!${x},${y}`))) throw new Error(`${s.name}!${addr(r, c)}: a formula with ${fn.toUpperCase()} reads ${n.name}!${addr(x, y)}, which holds words the person hides from AI, and would show a part of them. Use the cell as a whole (=${addr(x, y)}), or ask the person. Nothing was changed.`);
+  }
 }
 
 // ---------------------------------------------------------------- PowerPoint
@@ -410,7 +465,7 @@ async function openDeck(f: File): Promise<Deck & { missing: number }> {
   if (typeof OffscreenCanvas !== 'undefined') await picturesToPng(d.slides, d.turns, d.crops);
   return { pages: d.slides, size: d.size, sigs: new Map(d.slides.filter(p => p.slide).map(p => [p.slide!, slideSig(p)])), missing: d.missing };
 }
-function changeDeck(d: Deck, list: Change[]): Done[] {
+function changeDeck(d: Deck, list: Change[], say: (s: string) => void = () => {}): Done[] {
   const was = [...d.pages], after = new Map<DPage | null, DPage>(), things = new Map(was.map(p => [p, thingsOn(p)]));
   const page = (c: Change) => { const p = was[whole(c, 'slide') - 1]; if (!p) return no(`the deck has ${was.length} slides`); return d.pages.includes(p) ? p : no(`slide ${c.slide} is deleted by an earlier change`); };
   const thing = (p: DPage, c: Change) => { const x = things.get(p)!.get(whole(c, 'item', 0)); return x && p[x.of].some(q => q.id === x.id) ? x : no(`slide ${c.slide} has no item ${c.item}; it has ${[...things.get(p)!.keys()].join(', ') || 'none'}`); };
@@ -423,7 +478,9 @@ function changeDeck(d: Deck, list: Change[]): Done[] {
         for (const x of p.tables) x.rows = x.rows.map(r => r.map(s => { const k = replacedIn(s, find, to); n += k.n; return k.text; }));
         for (const x of [...p.boxes, ...p.texts]) if (!x.id.startsWith('KP') && !x.id.startsWith('LY')) { const k = replacedIn(x.text, find, to); if (k.n) { x.text = k.text; n += k.n; } }
       }
-      return n ? { where: `${n} ${n === 1 ? 'place' : 'places'}`, before: find, after: to } : no(`"${clip(find, 80)}" is not on the slides (charts, SmartArt and notes are not looked at)`);
+      const sum = (l: number[]) => l.reduce((a, b) => a + b, 0), more = placesLeft([['the speaker notes', sum(d.pages.map(p => countIn(notesText(p), find)))], ['charts and SmartArt', sum(d.pages.flatMap(p => [...p.frames.filter(f => f.src || f.id.startsWith('KP')).map(f => countIn(frameText(f), find)), ...[...p.boxes, ...p.texts].filter(x => x.id.startsWith('KP')).map(x => countIn(x.text, find))]))]]);
+      if (n && more) say(`"${clip(find, 80)}" still stands in ${more}, which replace_text does not change: set_notes changes notes, the person the rest in PowerPoint`);
+      return n ? { where: `${n} ${n === 1 ? 'place' : 'places'}`, before: find, after: to } : no(`"${clip(find, 80)}" is not on the slides${more ? `; it stands in ${more}, which replace_text does not change (set_notes changes notes)` : ', in their notes, charts or SmartArt'}`);
     }
     if (c.do === 'add_slide') {
       const n = whole(c, 'after', 0), at = n ? was[n - 1] ?? no(`the deck has ${was.length} slides`) : null, { w, h } = d.size, title = str(c, 'title'), rows = c.lines === undefined ? [] : lines(c, 'lines');
@@ -478,18 +535,26 @@ function each(list: Change[], make: (c: Change) => Omit<Done, 'change' | 'do'>, 
 }
 
 // ---------------------------------------------------------------- the file as a whole
-const kindIn = (f: File): OfficeKind => { const k = kindOf(f.name); if (!k) throw new Error(`${f.name}: a .docx, .xlsx or .pptx file is needed`); return k; };
+const kindIn = (f: File): OfficeKind => { const k = kindOf(f.name); if (!k) throw new Error(`${f.name}: a Word, Excel or PowerPoint file (.docx, .xlsx, .pptx) is needed`); return k; };
 async function looked(f: File): Promise<OfficeKind> { const k = kindIn(f); (await import('../formats/open')).checkContents(f); return k; }
 
-export interface ReadWant { /** Excel: the sheet; PowerPoint: the slide, from 1 */ sheet?: string; range?: string; from?: number; most?: number }
+export interface ReadWant { /** Excel: the sheet; PowerPoint: the slide, from 1 */ sheet?: string; range?: string; from?: number; /** Word: the row (or item) of the first block to go on from */ row?: number; most?: number }
 /** What a file says, in pieces a change can name. Long files stop and say where to go on (`next`). */
 export async function readOffice(f: File, want: ReadWant = {}): Promise<Record<string, unknown>> {
   const kind = await looked(f), most = want.most ?? 40_000, from = Math.max(1, want.from ?? 1); let size = 0;
   /* whole pieces until the answer is full; one longer than an answer is given alone */
   const fill = <T>(all: T[]): { list: T[]; next?: number } => { const list: T[] = []; for (let i = from - 1; i < all.length; i++) { const n = JSON.stringify(all[i]).length; if (list.length && size + n > most) return { list, next: i + 1 }; list.push(all[i]); size += n; } return { list }; };
   if (kind === 'docx') {
-    const d = await openWord(f), all = blocksIn(d.body).map((e, i) => blockOf(e, i + 1)), { list, next } = fill(all), changes = own(d.body, 'ins[data-rev],del[data-rev]').length;
-    return { file: f.name, kind, blocks: all.length, ...(changes ? { tracked_changes: changes } : {}), ...(d.flow.comments?.length ? { comments: d.flow.comments.length } : {}), content: list, ...(next ? { next } : {}) };
+    const d = await openWord(f), all: (Block & { first_row?: number; of_rows?: number })[] = blocksIn(d.body).map((e, i) => blockOf(e, i + 1));
+    /* a table or a list longer than one answer is given some rows at a time, each answer with where to go on */
+    const one = all[from - 1], long: unknown[] | undefined = one?.rows ?? one?.items, row = Math.max(1, want.row ?? 1); let cut: number | undefined;
+    if (want.row !== undefined && (!long || row > long.length)) throw new Error(long ? `block ${from} has ${long.length} rows` : `block ${from} is no table or list: leave row out`);
+    if (long && (row > 1 || JSON.stringify(one).length > most)) {
+      let n = 0, to = row - 1; while (to < long.length && (to < row || n + JSON.stringify(long[to]).length < most)) n += JSON.stringify(long[to++]).length + 1;
+      const some = long.slice(row - 1, to); all[from - 1] = { ...one, ...(one.rows ? { rows: some as string[][] } : { items: some as string[] }), first_row: row, of_rows: long.length }; if (to < long.length) cut = to + 1;
+    }
+    const got = cut ? { list: [all[from - 1]], next: from } : fill(all), { list, next } = got, changes = own(d.body, 'ins[data-rev],del[data-rev]').length;
+    return { file: f.name, kind, blocks: all.length, ...(changes ? { tracked_changes: changes } : {}), ...(d.flow.comments?.length ? { comments: d.flow.comments.length } : {}), content: list, ...(next ? { next } : {}), ...(cut ? { next_row: cut } : {}) };
   }
   if (kind === 'pptx') {
     const d = await openDeck(f), { list, next } = fill(d.pages.map((p, i) => slideOf(p, i + 1)));
@@ -537,7 +602,7 @@ export async function changeOffice(f: File, raw: unknown, opts: { track?: boolea
   if (lost.length) warnings.push(`the new file does not have the original's ${lost.join(', ')}`);
   let bytes: Uint8Array, done: Done[], differs: () => Promise<string | null>;
   if (kind === 'docx') {
-    const d = await openWord(f); by = opts.author ?? AI; shut = partOf(opts.hidden ?? []); try { done = changeWord(d, list, !!opts.track, opts.leave); } finally { by = AI; shut = () => false; }
+    const d = await openWord(f); by = opts.author ?? AI; shut = partOf(opts.hidden ?? []); try { done = changeWord(d, list, !!opts.track, opts.leave, s => warnings.push(s)); } finally { by = AI; shut = () => false; }
     const want = blocksIn(d.body).map((e, i) => blockOf(e, i + 1)); if (opts.trial) return { done, warnings, problems: [] };
     for (const n of [...d.body.childNodes]) if (n.nodeType === 8) n.remove();
     bytes = await wordFile(base, d.flow, d.body.innerHTML, f.bytes);
@@ -545,14 +610,14 @@ export async function changeOffice(f: File, raw: unknown, opts: { track?: boolea
     const less = L.fieldsAndLooksLost(f.bytes, bytes); if (less.length) warnings.push(`paragraphs that changed no longer have the original's ${less.join(', ')}`);
     differs = async () => same(want.map(words), blocksIn((await openWord({ name: f.name, bytes })).body).map((e, i) => words(blockOf(e, i + 1))), 'block');
   } else if (kind === 'xlsx') {
-    const book = readXlsx(f.bytes); book.forEach((s, i) => { s.from = i; }); const calc = bookCalc(() => book), r = await changeBook(book, calc, list); done = r.done;
+    const book = readXlsx(f.bytes); book.forEach((s, i) => { s.from = i; }); const calc = bookCalc(() => book), r = await changeBook(book, calc, list, opts.hidden); done = r.done;
     if (opts.trial) { const now = bookProblems(book, calc); return { done, warnings, problems: now.length ? now.filter(notIn(await unknownHere(f.bytes))) : now }; }
     widen(book, calc, r.touched); bytes = workbookFile(book, calc, base, f.bytes);
     /* (by what each cell gives: a date is written as Excel's number for it) */
     differs = async () => { const b = readXlsx(bytes), after = bookCalc(() => b); for (const [n, x, y] of r.touched) if (!alike(calc.value(n, x, y), after.value(n, x, y))) return `${n}!${addr(x, y)}`; return null; };
   } else {
     const d = await openDeck(f); if (d.missing) throw new Error('some of its slides are missing from the file: it is damaged');
-    shut = partOf(opts.hidden ?? []); try { done = changeDeck(d, list); } finally { shut = () => false; } if (opts.trial) return { done, warnings, problems: await deckProblems(d) };
+    shut = partOf(opts.hidden ?? []); try { done = changeDeck(d, list, s => warnings.push(s)); } finally { shut = () => false; } if (opts.trial) return { done, warnings, problems: await deckProblems(d) };
     const slides = structuredClone(d.pages);
     const made = await deckFile(base, d.size, slides, d.pages, d.pages.map(() => null), f.bytes, d.sigs); bytes = made.bytes;
     if (made.lost) warnings.push(`${made.lost} animation ${made.lost === 1 ? 'step' : 'steps'} of things no longer on their slide went too`);

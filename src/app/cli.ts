@@ -38,6 +38,16 @@ export const text = (e: unknown) => {
   if (/PDFDocument\.load.*encrypted|"code"\s*:\s*4\b/.test(s)) return 'it is locked with a password PDFBrick could not use.';
   return /"code"\s*:\s*3\b|^(Failed to parse|No PDF header)/.test(s) ? 'the PDF is damaged or cut short.' : s;
 };
+/** What the fields take whose answers were not put in: the letters there is room for, the choices there are. */
+async function refusedAnswers(bytes: Uint8Array, answers: string, told: string): Promise<string> {
+  const { PDFDocument, PDFTextField } = await import('pdf-lib'), M = await import('../forms/model'), given = JSON.parse(answers) as Record<string, unknown>, doc = await PDFDocument.load(bytes, { updateMetadata: false }), form = doc.getForm();
+  return M.fieldsOf(await M.load(bytes)).filter((f, i, l) => typeof given[f.name] === 'string' && told.includes(f.name) && l.findIndex(x => x.name === f.name) === i).flatMap(f => {
+    const v = given[f.name] as string, x = form.getFieldMaybe(f.name), most = x instanceof PDFTextField ? x.getMaxLength() : undefined;
+    if (f.readOnly) return [`${f.name} is locked in the form`];
+    if (most !== undefined && v.length > most) return [`${f.name} takes at most ${most} letters, and the answer has ${v.length}`];
+    return f.options.length && !v.split('\n').every(o => f.options.includes(o)) ? [`${f.name} takes ${f.options.slice(0, 30).join(' | ')}${f.options.length > 30 ? ' …' : ''}`] : [];
+  }).join('; ');
+}
 /** Tools whose input is a PDF that cannot be opened yet: it is handed to them as a file, not as a document. */
 const TAKES_LOCKED = new Set(['unlock']);
 /** Characters that change the direction text is shown in: in a file name they hide the real type ("run<RLO>txt.exe"
@@ -146,7 +156,7 @@ export async function runCli(job: CliJob) {
             const r = await R.findWords(f, want.find, undefined, job.inputs.length > 1 ? 15_000 : 150_000, hidden);
             if (json) await tell(JSON.stringify({ index: i, file: f.name, ...r })); else { for (const h of r.hits) say(`${f.name}  ${h.where}: ${h.text}`); if (r.noText) say(`${f.name}: no text in it (a scan needs ocr first)`); if (r.partly) warn(`${f.name}: ${r.partly}`); }
           } else {
-            if (!isPdf(f.bytes)) throw new Error('not a PDF');
+            if (!isPdf(f.bytes)) throw new Error(/\.(docx?|xlsx?|xlsm|pptx?)$/i.test(f.name) ? `not a PDF: ${job.forAi ? 'read_office' : 'pdfbrick office read'} reads Word, Excel and PowerPoint files` : `not a PDF. For words in a text file, ${job.forAi ? 'use search_files' : 'use pdfbrick read --find WORDS'}`);
             const locks: string[] = [], plain = await opened(f, s => locks.push(s)), r = await R.readPages(plain, want);
             for (const s of locks) if (job.forAi) say(`PDFBrick-note: ${s}`); else if (!json) warn(s);
             if (job.forAi) { const { noteForAi } = await import('../agent/hidden'); const n = await noteForAi(plain.bytes, r.text, r.read).catch(() => 'This file could not be checked for hidden text.'); if (n) say(`PDFBrick-note: ${n}`); }
@@ -257,6 +267,8 @@ export async function runCli(job: CliJob) {
             }
             const r = await U.runUnattended(def.id, id, { flags, extra, yes: flags.get('yes') === 'true', say: s => { const x = tidy(s); if (x) said.push(x); }, warn: s => { if (json) warned.push(s); else warn(s); } });
             changed = r.changed; done = !r.failed;
+            /* (a form that did not take an answer: what those fields take, so that the next call can give it) */
+            if (def.id === 'form-data' && given && flags.has('answers')) { const s = await refusedAnswers(locked && id ? controller.current(id).bytes : given, flags.get('answers')!, [...said, ...warned].join('\n')).catch(() => ''); if (s) { if (json) warned.push(s); else warn(s); } }
             if (unlike) { const s = `${unlike === 1 ? '1 page' : `${unlike} pages`} could not be compared with the original: look through the file before you rely on it`; if (json) warned.push(s); else warn(s); }
             /* an AI app reading a file is told what a person looking at it would not see (mcp.rs hands this on apart from the text) */
             if (job.forAi && !r.failed && given && def.id === 'pdf-to-markdown') { const { noteForAi } = await import('../agent/hidden'); const n = await noteForAi(locked && id ? controller.current(id).bytes : given, r.outputs.map(x => new TextDecoder().decode(x.bytes)).join('\n')).catch(() => 'This file could not be checked for hidden text.'); if (n) said.push(`PDFBrick-note: ${n}`); }

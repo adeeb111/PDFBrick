@@ -31,29 +31,47 @@ impl Hidden {
     /// A mark that is there already stays as it is, so a text may come through here twice.
     pub fn hide(&self, s: &str) -> String {
         if self.0.is_empty() || s.is_empty() { return s.into(); }
-        let c: Vec<char> = s.chars().collect(); let f = folded(&c); let mut order: Vec<usize> = (0..self.0.len()).collect();
+        let c: Vec<char> = s.chars().collect(); let (mut out, mut from) = (String::with_capacity(s.len()), 0);
+        for (at, end, n) in self.places(&c) { out.extend(&c[from..at]); out.push_str(&mark(n, &self.0[n], &c[at..end].iter().collect::<String>())); from = end; }
+        out.extend(&c[from..]);
+        out
+    }
+    /// Where the hidden words stand: from, to and which. (src/app/cli-hidden.ts does the same for the page side: the cases
+    /// both are held to stand under SAME_CASES below.)
+    fn places(&self, c: &[char]) -> Vec<(usize, usize, usize)> {
+        let f = folded(c); let mut order: Vec<usize> = (0..self.0.len()).collect();
         order.sort_by_key(|i| std::cmp::Reverse(self.0[*i].chars().count()));
         let words: Vec<(usize, Vec<char>)> = order.into_iter().map(|i| (i, folded(&self.0[i].chars().collect::<Vec<_>>()).into_iter().map(|(c, _)| c).collect::<Vec<char>>())).filter(|(_, w)| !w.is_empty()).collect();
         let mut by: std::collections::HashMap<char, Vec<&(usize, Vec<char>)>> = std::collections::HashMap::new();
         for w in &words { by.entry(w.1[0]).or_default().push(w); }
-        let (mut out, mut i, mut from) = (String::with_capacity(s.len()), 0, 0);
+        let (mut out, mut i) = (vec![], 0);
         let sums: Vec<(usize, Vec<String>)> = self.0.iter().enumerate().filter_map(|(i, w)| sum_of(w).map(|v| (i, v))).collect();
         while i < f.len() {
             let at = f[i].1;
-            if let Some(n) = mark_at(&c, at) { out.extend(&c[from..at + n]); from = at + n; while i < f.len() && f[i].1 < from { i += 1; } continue; }
+            if let Some(n) = mark_at(c, at) { while i < f.len() && f[i].1 < at + n { i += 1; } continue; }
             /* ("&" stands in a web page as &amp;, "<" in Markdown as &lt;) */
             let key = entity(&f, i).map_or(f[i].0, |(c, _)| c);
-            let hit = by.get(&key).into_iter().flatten().find_map(|(n, w)| fits(&f, i, w).map(|e| (*n, e))).or_else(|| if i > 0 && f[i - 1].0 == CUT { words.iter().find_map(|(n, w)| (1..w.len().saturating_sub(PART - 1)).find_map(|b| fits(&f, i, &w[b..])).map(|e| (*n, e))) } else { None });
+            let hit = by.get(&key).into_iter().flatten().find_map(|(n, w)| fits(&f, c, i, w).or_else(|| wide(&f, i, w)).map(|e| (*n, e))).or_else(|| if i > 0 && f[i - 1].0 == CUT { words.iter().find_map(|(n, w)| (1..w.len().saturating_sub(PART - 1)).find_map(|b| fits(&f, c, i, &w[b..])).map(|e| (*n, e))) } else { None });
             /* (an amount written another way, 1450 for $1,450.00, is that amount) */
             let hit = hit.or_else(|| if sums.is_empty() { None } else { number_at(&f, i).and_then(|(e, v)| sums.iter().find(|(_, s)| s.iter().any(|x| v.contains(x))).map(|(n, _)| (*n, e))) });
             let Some((n, mut e)) = hit else { i += 1; continue };
             /* (an accent written after its letter goes with it) */
             while e < f.len() && accent(f[e].0) { e += 1; }
-            let end = f[e - 1].1 + 1; let was: String = c[at..end].iter().collect();
-            out.extend(&c[from.min(at)..at]); out.push_str(&mark(n, &self.0[n], &was)); from = end; i = e; while i < f.len() && f[i].1 < end { i += 1; }
+            let end = f[e - 1].1 + 1; out.push((at, end, n)); i = e; while i < f.len() && f[i].1 < end { i += 1; }
         }
-        out.extend(&c[from..]);
         out
+    }
+    /// A name that stands in two cells next to each other: its part in each of them. The rest of a cell is hidden as any text.
+    fn hide_row(&self, l: &mut [Value]) {
+        fn text(v: &mut Value) -> Option<&mut String> { match v { Value::String(s) => Some(s), Value::Object(m) if m.contains_key("cell") => match m.get_mut("value") { Some(Value::String(s)) => Some(s), _ => None }, _ => None } }
+        if l.len() < 2 || !self.0.iter().any(|w| w.chars().any(gap)) { return; }
+        /* (two edges, one after the other, are not taken for one: a cell that is no text parts its neighbours) */
+        let (mut c, mut at): (Vec<char>, Vec<(usize, usize, usize)>) = (vec![], vec![]);
+        for (k, v) in l.iter_mut().enumerate() { if k > 0 { c.push('|'); } match text(v) { Some(s) => { let a = c.len(); c.extend(s.chars()); at.push((k, a, c.len())); } None => c.push('|') } }
+        for (a, b, n) in self.places(&c).into_iter().rev() {
+            let on: Vec<_> = at.iter().filter(|(_, x, y)| *x < b && *y > a).collect(); if on.len() < 2 { continue; }
+            for (k, x, y) in on { if let Some(s) = text(&mut l[*k]) { let was: Vec<char> = s.chars().collect(); *s = was[..a.max(*x) - x].iter().collect::<String>() + &format!("[hidden {} other]", n + 1) + &was[b.min(*y) - x..].iter().collect::<String>(); } }
+        }
     }
     /// The marks of a model's answer as the words; one that stands for nothing, or cannot be written back, stays a mark.
     pub fn show_most(&self, s: &str) -> String {
@@ -75,7 +93,7 @@ impl Hidden {
         Ok(out)
     }
     pub fn hide_all(&self, v: &mut Value) {
-        match v { Value::String(s) => *s = self.hide(s), Value::Array(l) => l.iter_mut().for_each(|x| self.hide_all(x)),
+        match v { Value::String(s) => *s = self.hide(s), Value::Array(l) => { self.hide_row(l); l.iter_mut().for_each(|x| self.hide_all(x)); }
             Value::Number(n) => { let (was, now) = (n.to_string(), self.hide(&n.to_string())); if was != now { *v = Value::String(now); } }
             Value::Object(m) => { if m.keys().any(|k| self.key(k) != *k) { *m = std::mem::take(m).into_iter().map(|(k, v)| (self.key(&k), v)).collect(); } /* (PDFBrick's own numbers, a page or a size, stay numbers) */
                 for (k, x) in m.iter_mut() { if !(x.is_number() && OWN.contains(&k.as_str())) { self.hide_all(x); } } } _ => {} }
@@ -108,7 +126,7 @@ impl Hidden {
     }
 }
 /// The names in PDFBrick's own answers.
-const OWN: [&str; 100] = ["ok", "files", "warnings", "results", "tools", "id", "name", "description", "tool", "settings", "fields", "note", "flag", "label", "kind", "choices", "value", "default", "min", "max", "required", "options", "matches", "file", "page", "pages", "where", "text", "looked_at", "no_text", "not_read", "partly_read", "more", "in_cloud", "part", "next", "passed", "total", "check", "detail", "error", "content", "sheets", "next_range", "then_range", "problems", "problem", "change", "changes", "do", "before", "after", "messages", "wrote", "changed", "trial", "block", "blocks", "items", "item", "rows", "columns", "row", "column", "slide", "slides", "title", "notes", "size", "x", "y", "w", "h", "fixed", "hidden", "protected", "tables", "tracked_changes", "comments", "cell", "formula", "sheet", "out", "taken", "review", "why", "untouched", "stopped", "processing", "of", "answer", "failed", "declined", "index", "read", "cut", "noText", "hits", "left", "marked"];
+const OWN: [&str; 103] = ["next_row", "first_row", "of_rows", "ok", "files", "warnings", "results", "tools", "id", "name", "description", "tool", "settings", "fields", "note", "flag", "label", "kind", "choices", "value", "default", "min", "max", "required", "options", "matches", "file", "page", "pages", "where", "text", "looked_at", "no_text", "not_read", "partly_read", "more", "in_cloud", "part", "next", "passed", "total", "check", "detail", "error", "content", "sheets", "next_range", "then_range", "problems", "problem", "change", "changes", "do", "before", "after", "messages", "wrote", "changed", "trial", "block", "blocks", "items", "item", "rows", "columns", "row", "column", "slide", "slides", "title", "notes", "size", "x", "y", "w", "h", "fixed", "hidden", "protected", "tables", "tracked_changes", "comments", "cell", "formula", "sheet", "out", "taken", "review", "why", "untouched", "stopped", "processing", "of", "answer", "failed", "declined", "index", "read", "cut", "noText", "hits", "left", "marked"];
 const UNREAD: &str = "The list of words hidden from AI could not be read, so nothing was handed over. Open Settings, Intelligence in PDFBrick and save it again.";
 /// Where a text was cut off, and the fewest letters of a word that are told beside it.
 const CUT: char = '\u{2026}';
@@ -156,14 +174,48 @@ fn space(c: &[(char, usize)], a: usize) -> usize {
         else { return if any { e - a } else { 0 }; }
     }
 }
+/// What parts the words of an entry: written there, each may stand as another of them, or not at all.
+fn gap(c: char) -> bool { c.is_whitespace() || matches!(c, '-' | '_') }
+/// How long what stands for a space is at `a`: the signs of a file name or an address (Tarn_Hollow, tarn-hollow), or the
+/// edge between two cells of a table ("Tarn | Hollow", "Tarn","Hollow").
+fn joint(c: &[(char, usize)], a: usize) -> usize {
+    let at = |i: usize| c.get(i).map_or('\0', |x| x.0); let mut e = a;
+    let sign = |x: char| matches!(x, '_' | '-' | '.' | '+'); while e < a + 6 && (sign(at(e)) || at(e) == '\\' && sign(at(e + 1))) { e += 1; }
+    if e > a { return e - a; }
+    let round = |mut e: usize| { while matches!(at(e), ' ' | '\t' | '*' | '"') { e += 1; } e };
+    e = round(a); if matches!(at(e), '|' | ',' | ';') { round(e + 1) - a } else { 0 }
+}
+/// Whether letters found with something else than a space between the words, or nothing, are the name: they stand alone
+/// ("Will" and "own" are not Will Ow), and with nothing between them each word starts with a capital, or they are many, or
+/// they are part of an address or a file's name ("willow" is a tree, willow@ is a person).
+fn is_name(c: &[(char, usize)], orig: &[char], i: usize, e: usize, cut: bool, bare: bool) -> bool {
+    let is = |k: usize| c.get(k).is_some_and(|x| x.0.is_alphanumeric()); let edge = |k: usize| k == 0 || !is(k) || !is(k - 1) || new_word(c, orig, k);
+    let alone = edge(i) && (cut || edge(e)); if !bare { return alone; }
+    let long = e - i; if alone && long >= 10 { return true; } if long < if alone { 5 } else { 8 } { return false; }
+    let out = |x: char| x.is_whitespace() || matches!(x, '"' | '\'' | '<' | '>' | '(' | ')' | '[' | ']' | '{' | '}' | ',' | ';' | '|');
+    let (mut a, mut b) = (i, e); while a > 0 && i - a < 100 && !out(c[a - 1].0) { a -= 1; } while b < c.len() && b - e < 100 && !out(c[b].0) { b += 1; }
+    let t = &c[a..b]; t.iter().any(|x| matches!(x.0, '@' | '_' | '#')) || t.windows(2).any(|w| w[0].0 == '.' && w[1].0.is_alphabetic()) || t.windows(3).any(|w| w[0].0 == ':' && w[1].0 == '/' && w[2].0 == '/')
+}
+/// Whether a new word starts at `k` with nothing before it: a capital after a small letter, a figure after a letter.
+fn new_word(c: &[(char, usize)], orig: &[char], k: usize) -> bool {
+    let (Some(p), Some(q)) = (c.get(k.wrapping_sub(1)).map(|x| orig[x.1]), c.get(k).map(|x| orig[x.1])) else { return false };
+    (q.is_uppercase() && !p.is_uppercase()) || p.is_numeric() != q.is_numeric()
+}
 /// Where the word (folded) ends when it starts at `i`. Inside it a line may break after a hyphen, and Markdown's stars and
 /// the backslash before a sign may stand. A word cut off by "…" ends there when enough of it is left to know it by.
-fn fits(c: &[(char, usize)], i: usize, w: &[char]) -> Option<usize> {
-    let (mut a, mut b) = (i, 0); let at = |i: usize| c.get(i).map_or('\0', |x| x.0);
+fn fits(c: &[(char, usize)], orig: &[char], i: usize, w: &[char]) -> Option<usize> {
+    /* (`other`: something else than what is written in the entry parts its words; `bare`: nothing does, and no capital says so) */
+    let (mut a, mut b, mut other, mut bare) = (i, 0, false, false); let at = |i: usize| c.get(i).map_or('\0', |x| x.0);
     while b < w.len() {
         /* (cut: "Acm…", or "Acm" and then a line "[… the rest was left out]") */
-        if b >= PART { let mut e = a; while at(e).is_whitespace() { e += 1; } if at(e) == '[' { e += 1; } if at(a) == CUT || (e > a && at(e - 1) == '[' && at(e) == CUT) { return Some(a); } }
-        if w[b].is_whitespace() { let n = space(c, a); if n == 0 { return None; } a += n; while b < w.len() && w[b].is_whitespace() { b += 1; } continue; }
+        if b >= PART { let mut e = a; while at(e).is_whitespace() { e += 1; } if at(e) == '[' { e += 1; } if at(a) == CUT || (e > a && at(e - 1) == '[' && at(e) == CUT) { return (!other || is_name(c, orig, i, a, true, bare)).then_some(a); } }
+        if w[b].is_whitespace() { let n = space(c, a); if n > 0 && joint(c, a) <= n { a += n; while b < w.len() && w[b].is_whitespace() { b += 1; } continue; } }
+        if b > 0 && gap(w[b]) && (w[b].is_whitespace() || { let mut e = a; while matches!(at(e), '*' | '\\') { e += 1; } at(e) != w[b] }) {
+            while b < w.len() && gap(w[b]) { b += 1; }
+            let n = space(c, a).max(joint(c, a)); if b == w.len() || a + n >= c.len() { return None; }
+            if n == 0 { if at(a) != w[b] || (at(a - 1).is_numeric() && at(a).is_numeric()) { return None; } bare |= !new_word(c, orig, a); }
+            other = true; a += n; continue;
+        }
         if a > i {
             if at(a - 1) == '-' && at(a) != w[b] { while matches!(at(a), '\r' | '\n') { a += 1; } }
             if at(a) == '-' && w[b] != '-' && matches!(at(a + 1), '\r' | '\n') { a += 1; while at(a).is_whitespace() { a += 1; } }
@@ -173,7 +225,18 @@ fn fits(c: &[(char, usize)], i: usize, w: &[char]) -> Option<usize> {
         match entity(c, a) { Some((x, n)) if x == w[b] => a += n, _ if c[a].0 == w[b] => a += 1, _ => return None }
         b += 1;
     }
-    Some(a)
+    (!other || is_name(c, orig, i, a, false, bare)).then_some(a)
+}
+/// Where a name set wide ends, "T a r n  H o l l o w": a space after each letter.
+fn wide(c: &[(char, usize)], i: usize, w: &[char]) -> Option<usize> {
+    let at = |i: usize| c.get(i).map_or('\0', |x| x.0); if !at(i + 1).is_whitespace() || (i > 0 && at(i - 1).is_alphanumeric()) || w.iter().filter(|x| !gap(**x)).count() < 4 { return None; }
+    let (mut a, mut parted) = (i, false);
+    for (k, x) in w.iter().enumerate() {
+        if gap(*x) { parted = true; continue; } if !x.is_alphanumeric() { return None; }
+        if k > 0 { let from = a; while at(a).is_whitespace() { a += 1; } if a == from || a - from > if parted { 4 } else { 1 } { return None; } }
+        if at(a) != *x { return None; } a += 1; parted = false;
+    }
+    if at(a).is_alphanumeric() { None } else { Some(a) }
 }
 /// A number's value however it is written: 1450, 1,450.00, 1.450,00 and 1 450 are one. A sign with three figures after it
 /// can be either kind (1.450), so both values are given. Empty: not a number (a date, a phone number, a version).
@@ -266,6 +329,29 @@ mod tests {
         ] { let a = h.hide(s); assert_eq!(a, want, "{s}"); assert_eq!(h.hide(&a), a); }
         /* (a mark that is there stays one, whatever is hidden) */
         let h = super::tests::h(&["hidden", "12", "lower"]); assert_eq!(h.hide("[hidden 12] hidden 12"), "[hidden 12] [hidden 1] [hidden 2]");
+    }
+    /// Text, and what stands in its place: read by tests/round4-agent.test.ts too, which holds cli-hidden.ts to the same.
+    const SAME_CASES: &str = r#"[
+        ["Tarn Hollow Ltd", "Will Ow", "Nora Quill", "Griffin-Smith", "$1,450.00", "613 555 0100", "Studio 54"],
+        ["Tarn_Hollow_Ltd.pdf", "[1].pdf"], ["tarn-hollow-ltd.example", "[1].example"], ["TarnHollowLtd", "[1]"], ["http://tarnhollowltd.example/a", "http://[1].example/a"], ["TARNHOLLOWLTD", "[1]"],
+        ["info@mytarnhollowltd.example", "info@my[1].example"], ["tarn.hollow.ltd@post.example", "[1]@post.example"], ["TarnHollowLtdInvoice2", "[1]Invoice2"], ["a tarn+hollow+ltd b", "a [1] b"],
+        ["| Nora | Quill |", "| [3] |"], ["\"Nora\",\"Quill\",7", "\"[3]\",7"], ["Nora\tQuill", "[3]"], ["noraquill@post.example", "[3]@post.example"], ["Tarn Ho\u2026", "[1]\u2026"], ["Tarn_Ho\u2026", "[1]\u2026"],
+        ["the willow tree", "the willow tree"], ["I will, own it", "I will, own it"], ["Will | Own", "Will | Own"], ["will-owned", "will-owned"], ["WillOw", "[2]"], ["willow@post.example", "[2]@post.example"], ["Will Ow", "[2]"],
+        ["Griffin Smith", "[4]"], ["GriffinSmith", "[4]"], ["griffin_smith.docx", "[4].docx"], ["griffin smiths", "griffin smiths"], ["pay 1450 or 1.450,00", "pay [5] or [5]"], ["21450", "21450"],
+        ["Tarn\\_Hollow\\_Ltd.pdf", "[1].pdf"], ["also T a r n  H o l l o w L t d.", "also [1]."], ["t a r n", "t a r n"], ["613-555-0100", "[6]"], ["6135550100", "6135550100"], ["Studio54", "[7]"], ["studio_54", "[7]"], ["studio 540", "[7]0"], ["Studio_540", "Studio_540"]
+    ]"#;
+    #[test]
+    fn a_name_with_other_signs_or_none_between_its_words() {
+        let l: Vec<Vec<String>> = serde_json::from_str(SAME_CASES).unwrap(); let h = Hidden(l[0].clone());
+        for x in &l[1..] { let a = h.hide(&x[0]); let mut short = a.clone(); for n in 1..8 { for how in ["", " lower", " upper", " title", " other"] { short = short.replace(&format!("[hidden {n}{how}]"), &format!("[{n}]")); } } assert_eq!(short, x[1], "{}", x[0]); assert_eq!(h.hide(&a), a); }
+        /* cells next to each other, each a text of its own */
+        let mut v = json!({ "rows": [["Nora", "Quill", 7], ["Nora", 7, "Quill"], ["Will", "Own"]], "content": [{ "cell": "A1", "value": "to Nora" }, { "cell": "B1", "value": "Quill, Ottawa" }] }); h.hide_all(&mut v);
+        assert_eq!(v, json!({ "rows": [["[hidden 3 other]", "[hidden 3 other]", 7], ["Nora", 7, "Quill"], ["Will", "Own"]], "content": [{ "cell": "A1", "value": "to [hidden 3 other]" }, { "cell": "B1", "value": "[hidden 3 other], Ottawa" }] }));
+    }
+    #[test]
+    fn a_long_text_is_looked_through_quickly() {
+        let words: Vec<String> = (0..100).map(|i| format!("Tarn{i} Hollow Ltd")).collect(); let h = Hidden(words); let s = "The tarnished hollow was told to stay, tarn tarn_hollow. ".repeat(3600);
+        let t = std::time::Instant::now(); assert_eq!(h.hide(&s), s); assert!(t.elapsed().as_secs() < 5, "{:?}", t.elapsed());
     }
     #[test]
     fn an_amount_is_hidden_however_it_is_written() {

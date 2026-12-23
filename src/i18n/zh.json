@@ -9638,5 +9638,6 @@
   "check boxes": "复选框",
   "column breaks": "分栏符",
   "empty paragraphs": "空段落",
-  "tracked changes": "修订"
+  "tracked changes": "修订",
+  "Some of these words are only a part of words hidden from AI: give the whole of them, by their mark, such as [hidden 1].": "其中有些词只是对 AI 隐藏的词的一部分：请用标记给出完整的词，例如 [hidden 1]。"
 }
