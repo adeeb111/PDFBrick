@@ -2,7 +2,9 @@
 
 Facts only: what each version opens, makes and checks. Created by Adeeb Khan.
 
-## 1.4.0 (2027)
+## 1.3.0 (December 2026)
+
+Holds everything made for 1.2.1, which was not released.
 
 ### New
 - Old Word, Excel and PowerPoint files (.doc, .xls, .ppt) open as today's kinds without Office on the PC: text, styles,
@@ -20,12 +22,6 @@ Facts only: what each version opens, makes and checks. Created by Adeeb Khan.
 ### Fixed
 - Windows drawings (WMF, EMF), GIF and BMP pictures in Word, Excel and PowerPoint files are shown and printed; they were
   left out
-
-## 1.3.0 (December 2026)
-
-Holds everything made for 1.2.1, which was not released.
-
-### Fixed
 - 86 findings on 1.2.0: Excel, Paper to Data and OCR, Print Studio, PDF page tools, projects, Brick Graph, Word, Slides,
   Web Studio and the page reader
 - Excel answers match Excel 16 on 1,638 measured formulas; no NaN or Infinity reaches a file

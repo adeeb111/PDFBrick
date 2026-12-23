@@ -2,7 +2,7 @@
 import { describe, expect, it } from 'vitest';
 import { PDFDocument, PDFName, PDFRawStream, StandardFonts, type PDFFont, type PDFPage } from 'pdf-lib';
 import { nodeRenderer } from './helpers/node-pdfium';
-import { coverWords, greyPictures } from '../src/office/hide-on-pages';
+import { coverWords, greyPictures, otherWays } from '../src/office/hide-on-pages';
 import type { Renderer } from '../src/engine/pdfium';
 
 type Any = { [k: string]: (...a: unknown[]) => { toPromise(): Promise<never> } };
@@ -18,6 +18,9 @@ describe('page pictures while words are hidden from AI', () => {
   it('a word is covered where it stands, and only there', async () => {
     const r = await coverWords(await pdf(say('Pay Acme Ltd today'), say('Nothing here')), ['Acme'], true, renderer()), b = r.boxes.get(0)!;
     expect(b).toHaveLength(1); expect(b[0].x).toBeGreaterThan(68); expect(b[0].x + b[0].w).toBeLessThan(115); expect(b[0].y).toBeGreaterThan(75); expect(b[0].y + b[0].h).toBeLessThan(105); expect(r.boxes.has(1)).toBe(false); expect(r.never.size).toBe(0);
+  });
+  it('a word written another way is noticed, so that page is not shown', () => {
+    expect(otherWays('Pay Acme Ltd', 'Acme')).toBe(false); expect(otherWays('Zoe\u0308 Smith', 'Zo\u00eb Smith')).toBe(true); expect(otherWays('Pay Ac\u00adme Ltd', 'Acme')).toBe(true); expect(otherWays('Northern-\nLights', 'Northern Lights')).toBe(true); expect(otherWays('final offer', 'Alo')).toBe(false);
   });
   it('a picture is a grey box, since nothing here can read what it shows', async () => {
     const r = await greyPictures(await pdf(async (p, _f, d) => p.drawImage(await d.embedPng(PNG), { x: 0, y: 0, width: 300, height: 300 }))), d = await PDFDocument.load(r.bytes), im = [...d.context.enumerateIndirectObjects()].map(x => x[1]).filter((o): o is PDFRawStream => o instanceof PDFRawStream && o.dict.lookup(PDFName.of('Subtype')) === PDFName.of('Image'));

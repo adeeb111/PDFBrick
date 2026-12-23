@@ -2424,6 +2424,7 @@ name = "pdfbrick"
 version = "1.3.0"
 dependencies = [
  "dirs",
+ "icu_normalizer",
  "keyring",
  "libc",
  "serde",

@@ -115,14 +115,14 @@ export async function runCli(job: CliJob) {
         say('Run one: pdfbrick run TOOL FILE.pdf [--setting value] [-o OUT]. Its settings: pdfbrick run TOOL --help');
       }
     } else if (job.mode === 'check') {
-      const C = await import('../terminal/check'), { renderer } = await import('./state');
+      const C = await import('../terminal/check'), { renderer } = await import('./state'), hidden = await (await import('./hidden-part')).hiddenFor(job.forAi);
       const { want, json } = C.readConditions(job.flags);
       if (!job.inputs.length) throw new Error('name the files to check, for example pdfbrick check invoice.pdf --pages 3');
       for (let i = 0; i < job.inputs.length; i++) {
         // a file that cannot be read or checked fails on its own; the others are still checked
         try {
           const f = await read('in', i, job.inputs[i]), said: string[] = [], plain = await opened(f, s => said.push(s));
-          const r = await C.checkPdf(f.bytes, want, renderer, plain.bytes).catch(async e => { throw plain === f && await (await import('./unlock')).withoutLocks(f.bytes) === null ? new Error('it is locked with a password PDFBrick could not use.') : e; });
+          const r = await C.checkPdf(f.bytes, want, renderer, plain.bytes, hidden).catch(async e => { throw plain === f && await (await import('./unlock')).withoutLocks(f.bytes) === null ? new Error('it is locked with a password PDFBrick could not use.') : e; });
           if (r.some(x => !x.ok)) fail();
           say(json ? JSON.stringify({ file: f.name, passed: r.filter(x => x.ok).length, total: r.length, results: r, ...(said.length ? { warnings: said } : {}) }) : C.report(f.name, r).trimEnd());
           if (!json) said.forEach(warn);
@@ -134,7 +134,7 @@ export async function runCli(job: CliJob) {
     } else if (job.mode === 'read') {
       const R = await import('./cli-read'), want = R.readWant(job.flags), json = job.flags.includes('--json'), until = Date.now() + want.seconds * 1000;
       if (!job.inputs.length) throw new Error('name the file to read, for example pdfbrick read report.pdf --pages 1-5');
-      let left = 0;
+      let left = 0; const hidden = want.find ? await (await import('./hidden-part')).hiddenFor(job.forAi) : [];
       /* (an AI app's search is told of each file as it is done: one that hangs the program loses only itself) */
       const tell = async (s: string) => { if (job.forAi && want.find) { const line = `${s}\n`; await invoke('cli_part', { text: line }); } else say(s); };
       for (let i = 0; i < job.inputs.length; i++) {
@@ -143,7 +143,7 @@ export async function runCli(job: CliJob) {
         try {
           const f = await read('in', i, job.inputs[i]);
           if (want.find) {
-            const r = await R.findWords(f, want.find, undefined, job.inputs.length > 1 ? 15_000 : 150_000);
+            const r = await R.findWords(f, want.find, undefined, job.inputs.length > 1 ? 15_000 : 150_000, hidden);
             if (json) await tell(JSON.stringify({ index: i, file: f.name, ...r })); else { for (const h of r.hits) say(`${f.name}  ${h.where}: ${h.text}`); if (r.noText) say(`${f.name}: no text in it (a scan needs ocr first)`); if (r.partly) warn(`${f.name}: ${r.partly}`); }
           } else {
             if (!isPdf(f.bytes)) throw new Error('not a PDF');

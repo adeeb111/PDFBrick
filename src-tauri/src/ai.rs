@@ -645,8 +645,10 @@ fn typed(provider: &str) -> bool { matches!(provider, "local" | "custom") }
 
 /// The hidden words put back in a model's reply (its texts, inside the reply's JSON). A mark that stands for nothing stays.
 fn put_back(h: &crate::hidden::Hidden, reply: String) -> String {
-    fn all(h: &crate::hidden::Hidden, v: &mut Value) { match v { Value::String(s) => if let Ok(t) = h.show(s) { *s = t }, Value::Array(l) => l.iter_mut().for_each(|x| all(h, x)), Value::Object(m) => m.values_mut().for_each(|x| all(h, x)), _ => {} } }
-    match serde_json::from_str::<Value>(&reply) { Ok(mut v) => { all(h, &mut v); v.to_string() } Err(_) => h.show(&reply).unwrap_or(reply) }
+    /* (an answer that is data itself stays data: the word may hold a quote) */
+    fn text(h: &crate::hidden::Hidden, s: &str) -> String { match serde_json::from_str::<Value>(s) { Ok(mut v) if v.is_object() || v.is_array() => { if !s.contains("[hidden ") { return s.into(); } all(h, &mut v); v.to_string() } _ => h.show_most(s) } }
+    fn all(h: &crate::hidden::Hidden, v: &mut Value) { match v { Value::String(s) => *s = text(h, s), Value::Array(l) => l.iter_mut().for_each(|x| all(h, x)), Value::Object(m) => m.values_mut().for_each(|x| all(h, x)), _ => {} } }
+    text(h, &reply)
 }
 
 /// One instruction and one text to the chosen model; its whole reply, or None when the person chose not to send it.
@@ -737,6 +739,14 @@ pub fn ai_exe_path() -> String { crate::store::exe_for_others() }
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn hidden_words_come_back_in_an_answer_that_is_data_or_holds_a_mark_of_no_word() {
+        let h: crate::hidden::Hidden = crate::hidden::Hidden::of(&["say \"hi\"", "Acme"]);
+        let r = json!({ "content": "{\"a\":\"[hidden 1]\"}", "more": "[hidden 2] and [hidden 9]" }).to_string();
+        let v: Value = serde_json::from_str(&put_back(&h, r)).unwrap();
+        assert_eq!(v["more"], "Acme and [hidden 9]");
+        assert_eq!(serde_json::from_str::<Value>(v["content"].as_str().unwrap()).unwrap(), json!({ "a": "say \"hi\"" }));
+    }
     #[test]
     fn a_saved_key_is_left_out_over_http_not_the_text() {
         let lan = url::Url::parse("http://192.168.1.5:11434/v1/chat/completions").unwrap();

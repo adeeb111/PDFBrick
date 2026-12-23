@@ -14,6 +14,7 @@ import { notesText, setNotesText } from './speaker-notes';
 import { addr, Calc, Err, parseRef, same15, type Val } from './formula';
 import { bookCalc, filled, shownText } from './book-calc';
 import { key, newSheet, readXlsx, sheetNameProblem, type Sheet, type Style } from './sheet-io';
+import { partOf } from '../app/hidden-part';
 import { deckFile, wordFile, workbookFile } from './write-file';
 
 type File = { name: string; bytes: Uint8Array };
@@ -81,8 +82,8 @@ function pieces(el: Element): { text: string; list: Piece[] } {
 }
 const wordsIn = (el: Element) => pieces(el).text.replace(/\u00a0/g, ' ');
 const AI = 'AI (PDFBrick)';
-/* who the marks being made are by */
-let by = AI;
+/* who the marks being made are by, and the places an AI app may not change (hidden-part.ts) */
+let by = AI, shut: ReturnType<typeof partOf> = () => false;
 function mark(tag: 'ins' | 'del'): HTMLElement {
   const e = document.createElement(tag);
   e.dataset.rev = '1'; e.dataset.author = by; e.dataset.date = new Date().toISOString().replace(/\.\d+Z$/, 'Z');
@@ -135,8 +136,15 @@ function replaceIn(el: Element, find: string, to: string, track: boolean): numbe
   let from = 0, n = 0;
   for (;;) {
     const text = wordsIn(el), at = text.indexOf(find, from); if (at < 0) return n;
+    if (shut(text, at, find.length)) { from = at + 1; continue; }
     swap(el, at, at + find.length, to, track); from = at + to.length; n++;
   }
+}
+/** The same in a plain text. */
+function replacedIn(text: string, find: string, to: string): { text: string; n: number } {
+  let out = '', done = 0, n = 0;
+  for (let at = text.indexOf(find); at >= 0;) { if (shut(text, at, find.length)) { at = text.indexOf(find, at + 1); continue; } out += text.slice(done, at) + to; done = at + find.length; n++; at = text.indexOf(find, done); }
+  return { text: out + text.slice(done), n };
 }
 const parse = (html: string) => new DOMParser().parseFromString(`<body>${html}</body>`, 'text/html').body;
 const clip = (s: string, most = 300) => (s.length > most ? `${s.slice(0, most)}…` : s);
@@ -334,8 +342,8 @@ function changeDeck(d: Deck, list: Change[]): Done[] {
       let n = 0;
       for (const p of d.pages) {
         for (const f of p.frames) { if (f.id.startsWith('LY') || f.id.startsWith('KP') || f.src) continue; const { b, l } = parasOf(f.html); const k = l.reduce((m, e) => m + replaceIn(e, find, to, false), 0); if (k) { f.html = b.innerHTML; n += k; } }
-        for (const x of p.tables) x.rows = x.rows.map(r => r.map(s => { const k = s.split(find).length - 1; n += k; return k ? s.split(find).join(to) : s; }));
-        for (const x of [...p.boxes, ...p.texts]) if (!x.id.startsWith('KP') && !x.id.startsWith('LY')) { const k = x.text.split(find).length - 1; if (k) { x.text = x.text.split(find).join(to); n += k; } }
+        for (const x of p.tables) x.rows = x.rows.map(r => r.map(s => { const k = replacedIn(s, find, to); n += k.n; return k.text; }));
+        for (const x of [...p.boxes, ...p.texts]) if (!x.id.startsWith('KP') && !x.id.startsWith('LY')) { const k = replacedIn(x.text, find, to); if (k.n) { x.text = k.text; n += k.n; } }
       }
       return n ? { where: `${n} ${n === 1 ? 'place' : 'places'}`, before: find, after: to } : no(`"${clip(find, 80)}" is not on the slides (charts, SmartArt and notes are not looked at)`);
     }
@@ -364,6 +372,8 @@ function changeDeck(d: Deck, list: Change[]): Done[] {
       if ((c.w !== undefined || c.h !== undefined) && (x.of === 'tables' || x.of === 'texts')) no('a table is moved, not made another size, from here');
       if (w < 1 || h < 0) no('w and h must be more than 0');
       const l = c.x === undefined ? old.x : number(c, 'x'), t = c.y === undefined ? old.y : number(c, 'y');
+      /* (a number PowerPoint has no room for makes a file it cannot open) */
+      if ([l, t, w, h].some(v => Math.abs(v) > 10_000)) no('x, y, w and h are points: at most 10,000');
       if (c.w !== undefined) q.w = w; if (c.h !== undefined) q.h = h;
       if (c.x !== undefined || (mid && c.w !== undefined)) q.x = mid ? l + w / 2 : l; if (c.y !== undefined || (mid && c.h !== undefined)) q.y = mid ? t + h / 2 : t;
       return { where, before: `${old.x}, ${old.y}, ${old.w} by ${old.h}`, after: `${round(l)}, ${round(t)}, ${round(w)} by ${round(h)}` };
@@ -429,7 +439,7 @@ function widen(book: Sheet[], calc: Calc, touched: [string, number, number][]): 
 
 /** Makes the changes and gives the new file; `trial`: only says what would change. `track`: Word's changes are marked, to
  *  accept or reject one by one. */
-export async function changeOffice(f: File, raw: unknown, opts: { track?: boolean; trial?: boolean; /** whose changes they are (an AI's when not said) */ author?: string } = {}): Promise<{ bytes?: Uint8Array; done: Done[]; warnings: string[]; problems: Problem[] }> {
+export async function changeOffice(f: File, raw: unknown, opts: { track?: boolean; trial?: boolean; /** whose changes they are (an AI's when not said) */ author?: string; /** words the AI app does not see: a part of one is not found */ hidden?: string[] } = {}): Promise<{ bytes?: Uint8Array; done: Done[]; warnings: string[]; problems: Problem[] }> {
   const kind = await looked(f), list = readChanges(raw, kind), warnings: string[] = [], base = f.name.replace(/\.[^.]+$/, '');
   if (opts.track && kind !== 'docx') throw new Error('track works on Word files: Excel and PowerPoint do not mark changes');
   const L = await import('./losses'), found = L.officeLosses(f.name, f.bytes), macros = found.some(x => /macro/i.test(x)), { lost } = L.keptOnSave(f.name, found, f.bytes);
@@ -437,7 +447,7 @@ export async function changeOffice(f: File, raw: unknown, opts: { track?: boolea
   if (lost.length) warnings.push(`the new file does not have the original's ${lost.join(', ')}`);
   let bytes: Uint8Array, done: Done[], differs: () => Promise<string | null>;
   if (kind === 'docx') {
-    const d = await openWord(f); by = opts.author ?? AI; try { done = changeWord(d, list, !!opts.track); } finally { by = AI; }
+    const d = await openWord(f); by = opts.author ?? AI; shut = partOf(opts.hidden ?? []); try { done = changeWord(d, list, !!opts.track); } finally { by = AI; shut = () => false; }
     const want = blocksIn(d.body).map((e, i) => blockOf(e, i + 1)); if (opts.trial) return { done, warnings, problems: [] };
     for (const n of [...d.body.childNodes]) if (n.nodeType === 8) n.remove();
     bytes = await wordFile(base, d.flow, d.body.innerHTML, f.bytes);
@@ -450,7 +460,7 @@ export async function changeOffice(f: File, raw: unknown, opts: { track?: boolea
     differs = async () => { const b = readXlsx(bytes), after = bookCalc(() => b); for (const [n, x, y] of r.touched) if (!alike(calc.value(n, x, y), after.value(n, x, y))) return `${n}!${addr(x, y)}`; return null; };
   } else {
     const d = await openDeck(f); if (d.missing) throw new Error('some of its slides are missing from the file: it is damaged');
-    done = changeDeck(d, list); if (opts.trial) return { done, warnings, problems: await deckProblems(d) };
+    shut = partOf(opts.hidden ?? []); try { done = changeDeck(d, list); } finally { shut = () => false; } if (opts.trial) return { done, warnings, problems: await deckProblems(d) };
     const slides = structuredClone(d.pages);
     const made = await deckFile(base, d.size, slides, d.pages, d.pages.map(() => null), f.bytes, d.sigs); bytes = made.bytes;
     if (made.lost) warnings.push(`${made.lost} animation ${made.lost === 1 ? 'step' : 'steps'} of things no longer on their slide went too`);
