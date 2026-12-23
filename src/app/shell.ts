@@ -1,6 +1,6 @@
 import { keepTyping } from './typing';
 import { namesTests } from './names-tests';
-import { state, controller, refresh, onRefresh, unsavedElsewhere, studioUnsaved, shownName, decks, writes, type Workspace } from './state';
+import { state, controller, refresh, onRefresh, unsavedElsewhere, studioUnsaved, shownName, decks, writes, fresh, type Workspace } from './state';
 import { esc, $, readFiles, toast, redrawStrip } from './dom';
 import { icons } from '../ui/icons';
 import { saveShortcut } from './save-keys';
@@ -414,7 +414,7 @@ export function mountShell(app: HTMLElement) {
     if (parts.has('workspace') || mounted !== state.workspace) mountWorkspace(app);
     if (state.workspace !== 'home') state.atStart = false;
     if (state.workspace === 'home' && homeMounted) void updateHome(parts);
-    if ((state.workspace === 'draw' || state.workspace === 'edit' || state.workspace === 'inspect') && parts.has('doc') && !parts.has('workspace')) mountWorkspace(app);
+    if ((state.workspace === 'draw' || state.workspace === 'edit' || state.workspace === 'inspect') && parts.has('doc') && !parts.has('workspace') && !(mounted === state.workspace && (state.workspace === 'edit' || state.workspace === 'draw') && screens[state.workspace]?.keepsUp())) mountWorkspace(app);
     if (state.workspace === 'tools' && parts.has('workspace')) updateToolbox();
     if (parts.has('chrome') || parts.has('doc')) followFile();
     if (parts.has('status') || parts.has('chrome')) renderStatus(app);
@@ -692,7 +692,7 @@ function renderStatus(app: HTMLElement) {
   const hits = state.search.open && state.search.running ? `<span>${esc(t('Searching…'))}</span>` : state.search.open && state.search.hits.length ? `<span>${esc(tn(state.search.hits.length, '{at} of {n} hit', '{at} of {n} hits', { at: state.search.active + 1 }))}</span>` : '';
   s.innerHTML = `<span>${esc(t('Page {page} of {pages}', { page: state.currentPage + 1, pages: rev.pageCount }))}</span><span>${Math.round(state.zoom * 100)}%</span>${sel}${hits}
     <div class="spacer"></div><button class="tbadge press" data-tbadge hidden></button><span>${esc(label)}</span>
-    ${dirty ? `<span>${esc(t('Unsaved changes'))}</span>` : `<span class="ok">${icons.check.replace('class="ico"', 'class="ico sm"')}${esc(t('Saved'))}</span>`}`;
+    ${dirty ? `<span>${esc(t('Unsaved changes'))}</span>` : fresh.has(id) ? `<span>${esc(t('Not saved yet'))}</span>` : `<span class="ok">${icons.check.replace('class="ico"', 'class="ico sm"')}${esc(t('Saved'))}</span>`}`;
   /* the file's own tests, when it has some: how many pass, a click away from Before sending (read only for a file that
      names them, so most files cost nothing here) */
   if (namesTests(rev.bytes)) {

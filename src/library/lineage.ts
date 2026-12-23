@@ -57,8 +57,8 @@ export function relinkPath(from: string, to: string) {
   try { localStorage.setItem(KEY, JSON.stringify({ yes: move(k.yes), no: move(k.no) })); } catch { /* not kept */ }
 }
 
-/** Whether two senders, as read from files, are one: the same name, or one name starting the other ("Nokia Canada
- *  Inc." and "Nokia Canada Inc. Employment Agreement", as a first line is often read with the line after it). */
+/** Whether two senders, as read from files, are one: the same name, or one name starting the other ("Example Company
+ *  Inc." and "Example Company Inc. Employment Agreement", as a first line is often read with the line after it). */
 export function partyMatch(a?: string, b?: string): boolean {
   if (!a || !b) return false;
   const x = sameParty(a), y = sameParty(b);

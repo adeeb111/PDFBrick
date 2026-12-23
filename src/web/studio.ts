@@ -721,7 +721,10 @@ async function edit(el: HTMLElement, page: Page, ctx?: SiteCtx) {
     let out = rebuild(original, body, { managed, ...(cssTyped !== null && original.styles.length ? { all: cssTyped } : {}) });
     /* saved as UTF-8, so the page says so */
     out = putMotion(out, tracks);
-    if (page.enc && page.enc !== 'utf-8') out = (await import('./charset')).saysUtf8(out, page.name);
+    const C = await import('./charset');
+    if (page.enc && page.enc !== 'utf-8') out = C.saysUtf8(out, page.name);
+    /* (a site's page is made to say so where it is kept: site.ts) */
+    else if (!site && !page.bom && out !== page.src) out = C.agrees(out, page.name);
     return out;
   };
 

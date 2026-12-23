@@ -4,16 +4,21 @@
 // A change to a line is then carried through: its worked-out cells, then every total that counts it, each written the
 // way the table writes its numbers. Nothing here touches the document; the result is a simulation, said to be one.
 import { readNumber, sameUnit, ZEROS, type Read } from './amount';
-import { TOTAL } from './consistency';
+import { TOTAL, takesOff } from './consistency';
 
 const SUB = /^\s*(?:sub-?\s?total|subtotal|sous-total|المجموع\s+الفرعي|উপমোট|小计)/iu;
 const GRAND = /^\s*(?:grand\s+total|total\s+général|الإجمالي|সর্বমোট|总计)/iu;
-export type Group = 'since' | 'every' | 'totals';
+/* what is owed in the end, under a total: a total too when it adds up as one */
+const DUE = /^\s*(?:(?:balance|amount|net)\s+(?:due|payable|owing|to\s+pay)|solde(?:\s+(?:dû|à\s+payer))?|net\s+à\s+payer|reste\s+à\s+payer|saldo(?:\s+(?:pendiente|a\s+pagar))?|importe\s+a\s+pagar|المبلغ\s+المستحق|الرصيد\s+المستحق|বাকি|প্রদেয়|应付|余款|尾款)/iu;
+/** What a total adds up; -less: with the discounts and payments written without a minus taken off. */
+export type Group = 'since' | 'every' | 'totals' | 'since-less' | 'every-less';
 export interface Model {
   /** the first line of numbers (1 when the first row is a header) */
   start: number;
   /** total rows: the row, and for each column it has a number in, what it adds up */
   totals: { r: number; label: string; cols: Map<number, Group> }[];
+  /** total rows whose own number the lines do not add up to in any of these ways: left as written, and said */
+  unsure: { r: number; label: string }[];
   /** columns worked out on each line: column = a × b */
   products: { c: number; a: number; b: number }[];
 }
@@ -36,7 +41,7 @@ const half = (s: string) => { const n = num(s); return n ? 0.5 * Math.pow(10, -n
 export function model(rows: string[][]): Model {
   const head = rows[0] ?? [];
   const start = rows.length >= 3 && !head.some(c => TOTAL.test(c)) && head.every(c => { const n = num(c); return !n || (Number.isInteger(n.value) && n.value >= 1900 && n.value <= 2100); }) ? 1 : 0;
-  const isTotalRow = (r: number) => rows[r].some(c => num(c) === null && TOTAL.test(c));
+  const due = dueRows(rows, start), isTotalRow = (r: number) => isTotal(rows[r]) || due.has(r);
   const lines = rows.map((_, r) => r).filter(r => r >= start && !isTotalRow(r));
   const cols = Math.max(0, ...rows.map(r => r.length));
   /* worked-out columns: on every line that has all three, column c is a × b (within c's rounding) */
@@ -58,25 +63,38 @@ export function model(rows: string[][]): Model {
     if (holds && all >= 2 && telling >= (named ? 1 : 3)) products.push({ c, a, b });
   }
   /* totals: what each adds up, by trying each in turn as the table is read */
-  const totals: Model['totals'] = [];
+  const totals: Model['totals'] = [], unsure: Model['unsure'] = [];
   const g = groups(rows, start, cols, isTotalRow);
   const units = mixedUnits(rows, start, cols);
   for (const { r, sums } of g) {
-    const label = rows[r].find(c => num(c) === null && TOTAL.test(c))?.trim() ?? '';
+    const label = rows[r].find(c => num(c) === null && (TOTAL.test(c) || (due.has(r) && DUE.test(c))))?.trim() ?? '';
     const map = new Map<number, Group>();
     for (let c = 0; c < cols; c++) {
       const v = num(rows[r][c]); if (!v) continue;
       /* amounts in more than one currency or unit are not added: that total is left as written */
       if (units[c]) continue;
       const tol = half(rows[r][c]) * 6;
-      const order: Group[] = SUB.test(label) ? ['since'] : GRAND.test(label) ? ['every', 'totals'] : ['since', 'every', 'totals'];
+      const order: Group[] = SUB.test(label) ? ['since', 'since-less'] : GRAND.test(label) ? ['every', 'totals', 'every-less'] : ['since', 'every', 'totals', 'since-less', 'every-less'];
       const hit = order.find(k => sums[k][c].n >= 1 && close(sums[k][c].sum, v.value, tol));
-      /* a total that does not add up now (the document is wrong) is still worked out the way its label says */
-      map.set(c, hit ?? (SUB.test(label) ? 'since' : GRAND.test(label) ? 'every' : r === rows.length - 1 ? 'every' : 'since'));
+      /* a total that adds up in none of these ways is left as written, and the window says so: any number put there
+         would be a guess */
+      if (hit) map.set(c, hit); else if (order.some(k => sums[k][c].n >= 1) && !unsure.some(x => x.r === r)) unsure.push({ r, label });
     }
     totals.push({ r, label, cols: map });
   }
-  return { start, totals, products };
+  return { start, totals, unsure, products };
+}
+const isTotal = (row: string[]) => row.some(c => num(c) === null && TOTAL.test(c));
+/** The rows under a total that say what is still owed (Balance due), where their numbers are the lines' less what was paid. */
+function dueRows(rows: string[][], start: number): Set<number> {
+  const out = new Set<number>(), cols = Math.max(0, ...rows.map(r => r.length)); let total = false;
+  for (let r = start; r < rows.length; r++) {
+    if (isTotal(rows[r])) { total = true; continue; }
+    if (!total || !rows[r].some(c => num(c) === null && DUE.test(c))) continue;
+    const at = groups(rows, start, cols, x => isTotal(rows[x]) || out.has(x) || x === r).find(x => x.r === r)!, has = rows[r].map((c, i) => ({ v: num(c), i })).filter(x => x.v);
+    if (has.length && has.every(({ v, i }) => [at.sums.every[i], at.sums['every-less'][i]].some(s => s.n && close(s.sum, v!.value, half(rows[r][i]) * 6)))) out.add(r);
+  }
+  return out;
 }
 
 /** Which columns hold amounts in more than one currency or unit ($ and €, % and £). */
@@ -87,17 +105,18 @@ export function mixedUnits(rows: string[][], start: number, cols: number): boole
 /** The running sums as the table is read, at each total row. */
 function groups(rows: string[][], start: number, cols: number, isTotal: (r: number) => boolean) {
   const zero = () => Array.from({ length: cols }, () => ({ sum: 0, n: 0 }));
-  let since = zero(), totals = zero();
-  const every = zero(), out: { r: number; sums: Record<Group, { sum: number; n: number }[]> }[] = [];
+  let since = zero(), totals = zero(), less = zero();
+  const every = zero(), everyLess = zero(), out: { r: number; sums: Record<Group, { sum: number; n: number }[]> }[] = [];
   for (let r = start; r < rows.length; r++) {
     if (isTotal(r)) {
-      out.push({ r, sums: { since: since.map(x => ({ ...x })), every: every.map(x => ({ ...x })), totals: totals.map(x => ({ ...x })) } });
+      out.push({ r, sums: { since: since.map(x => ({ ...x })), every: every.map(x => ({ ...x })), totals: totals.map(x => ({ ...x })), 'since-less': less.map(x => ({ ...x })), 'every-less': everyLess.map(x => ({ ...x })) } });
       const grand = GRAND.test(rows[r].find(c => TOTAL.test(c)) ?? '');
       rows[r].forEach((c, i) => { const v = num(c); if (v && i < cols) { totals[i].sum += v.value; totals[i].n++; } });
-      since = zero(); if (grand) totals = zero();
+      since = zero(); less = zero(); if (grand) totals = zero();
       continue;
     }
-    rows[r].forEach((c, i) => { const v = num(c); if (v && i < cols) { since[i].sum += v.value; since[i].n++; every[i].sum += v.value; every[i].n++; } });
+    const off = takesOff(rows[r]);
+    rows[r].forEach((c, i) => { const v = num(c); if (v && i < cols) { const x = off && v.value > 0 ? -v.value : v.value; less[i].sum += x; less[i].n++; everyLess[i].sum += x; everyLess[i].n++; since[i].sum += v.value; since[i].n++; every[i].sum += v.value; every[i].n++; } });
   }
   return out;
 }
@@ -193,14 +212,20 @@ export function asFormulas(rows: string[][], m: Model = model(rows)): string[][]
   const out = rows.map(r => r.map((c, i) => { const n = num(c); return n && !mixed[i] ? String(n.value) : c; }));
   const totalRows = m.totals.map(t => t.r);
   for (let r = m.start; r < rows.length; r++) if (!totalRows.includes(r)) for (const p of m.products) if (num(rows[r][p.c]) && num(rows[r][p.a]) && num(rows[r][p.b])) out[r][p.c] = `=${col(p.a)}${r + 1}*${col(p.b)}${r + 1}`;
+  /* the lines from..to added up; with -less, those that take something off with a minus */
+  const sum = (L: string, c: number, spans: [number, number][], less: boolean) => {
+    const plus: string[] = [], minus: string[] = [];
+    for (const [a, z] of spans) { let from = a; for (let r = a; r <= z; r++) { if (!(less && takesOff(rows[r]) && (num(rows[r][c])?.value ?? 0) > 0)) continue; if (r > from) plus.push(`${L}${from + 1}:${L}${r}`); minus.push(`${L}${r + 1}`); from = r + 1; } if (z >= from) plus.push(`${L}${from + 1}:${L}${z + 1}`); }
+    return plus.length || minus.length ? `=${plus.length ? `SUM(${plus.join(',')})` : ''}${minus.map(x => `-${x}`).join('')}` : '';
+  };
   m.totals.forEach((t, i) => {
     const prev = i ? m.totals[i - 1].r : m.start - 1;
     const lastGrand = [...m.totals.slice(0, i)].reverse().find(x => GRAND.test(x.label))?.r ?? m.start - 1;
     for (const [c, k] of t.cols) {
       const L = col(c);
-      if (k === 'since') out[t.r][c] = prev + 2 <= t.r ? `=SUM(${L}${prev + 2}:${L}${t.r})` : out[t.r][c];
+      if (k === 'since' || k === 'since-less') out[t.r][c] = (prev + 2 <= t.r && sum(L, c, [[prev + 1, t.r - 1]], k === 'since-less')) || out[t.r][c];
       else if (k === 'totals') { const sec = m.totals.slice(0, i).filter(x => x.r > lastGrand).map(x => `${L}${x.r + 1}`); if (sec.length) out[t.r][c] = `=${sec.join('+')}`; }
-      else { const parts: string[] = []; let from = m.start; for (const x of m.totals.slice(0, i)) { if (x.r > from) parts.push(`${L}${from + 1}:${L}${x.r}`); from = x.r + 1; } if (t.r > from) parts.push(`${L}${from + 1}:${L}${t.r}`); if (parts.length) out[t.r][c] = `=SUM(${parts.join(',')})`; }
+      else { const parts: [number, number][] = []; let from = m.start; for (const x of m.totals.slice(0, i)) { if (x.r > from) parts.push([from, x.r - 1]); from = x.r + 1; } if (t.r > from) parts.push([from, t.r - 1]); out[t.r][c] = sum(L, c, parts, k === 'every-less') || out[t.r][c]; }
     }
   });
   return out;

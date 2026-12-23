@@ -35,9 +35,9 @@ export async function dashboardFromBook(got: { name: string; book: import('./she
   const calc = bookCalc(() => got.book);
   // the first 20,000 rows and 200 columns are read; the page says so when the sheet is bigger
   const MAX_R = 20000, MAX_C = 200, rows = Math.min(u.rows, MAX_R), cols = Math.min(u.cols, MAX_C);
-  const grid: string[][] = [], num: (number | undefined)[][] = [];
-  for (let r = 0; r < rows; r++) { const row: string[] = [], own: (number | undefined)[] = []; for (let c = 0; c < cols; c++) { const v = sheet.cells.has(key(r, c)) || calc.spilled(sheet.name, r, c) ? calc.value(sheet.name, r, c) : ''; row.push(v === '' ? '' : show(v, calc.fmtAt(sheet.name, r, c))); own.push(typeof v === 'number' ? v : undefined); } grid.push(row); num.push(own); }
-  const d = analyse(grid, undefined, num);
+  const grid: string[][] = [], num: (number | undefined)[][] = [], cur: (string | undefined)[][] = [];
+  for (let r = 0; r < rows; r++) { const row: string[] = [], own: (number | undefined)[] = [], unit: (string | undefined)[] = []; for (let c = 0; c < cols; c++) { const v = sheet.cells.has(key(r, c)) || calc.spilled(sheet.name, r, c) ? calc.value(sheet.name, r, c) : ''; row.push(v === '' ? '' : show(v, calc.fmtAt(sheet.name, r, c))); own.push(typeof v === 'number' ? v : undefined); const st = sheet.styles.get(key(r, c)); unit.push(st?.fmt === 'currency' ? st.cur ?? '$' : undefined); } grid.push(row); num.push(own); cur.push(unit); }
+  const d = analyse(grid, undefined, num, cur);
   if ('error' in d) { toast(t('{name}: {problem} The first row should name the columns.', { name: got.name, problem: d.error }), 'bad'); return false; }
 
   const base = got.name.replace(/\.[^.]+$/, ''), p: DPage = emptyPage();
@@ -64,9 +64,11 @@ export async function dashboardFromBook(got: { name: string; book: import('./she
   if (second) await pic(second.labels.length <= 6 ? 'pie' : 'bar', second, by(secondName), M + leftW + 14, top, rightW, ch);
 
   // the five biggest rows, and a third view when there is one
-  const ty = top + ch + 16;
-  text(t('Biggest by {amount}', { amount: d.amount.toLowerCase() }), M, ty + 10, 12, INK, true);
-  p.tables.push({ id: uid('DT:'), x: M, y: ty + 20, cols: [250, 110], rows: [[d.topBy || t('Row'), d.amount], ...d.top.map(r => [r.label, compact(r.value, d.cur)])], header: true, fs: 10.5 });
+  /* (several currencies: no chart, so their totals take its place, and why is said) */
+  const ty = d.mixed ? top + 22 : top + ch + 16;
+  if (d.mixed) text(t('The amounts are in {n} currencies ({names}), so they are not added together.', { n: d.mixed.length, names: d.mixed.join(', ') }), M, top + 6, 11, INK);
+  text(d.mixed ? t('Total {column}', { column: d.amount.toLowerCase() }) : t('Biggest by {amount}', { amount: d.amount.toLowerCase() }), M, ty + 10, 12, INK, true);
+  p.tables.push({ id: uid('DT:'), x: M, y: ty + 20, cols: [250, 110], rows: [[d.topBy || t('Row'), d.amount], ...d.top.map(r => [r.label, compact(r.value, r.money ?? d.cur)])], header: true, fs: 10.5 });
   const third = d.byMonth && d.byCat2 ? d.byCat2 : null;
   if (third) await pic('bar', third, by(d.cat2Name), M + 380, ty, W - 2 * M - 380, H - ty - 34);
   text(t('Made from your file: move, resize or retitle anything in Draw; Present shows it full screen.'), M, H - 16, 9, SOFT);

@@ -133,19 +133,19 @@ export const OPTIONS: { key: keyof Prefs; label: string; hint: string; opts: Opt
   { key: 'touch', label: 'Touch mode', hint: 'Bigger buttons for fingers. Auto turns it on on a touch screen.', opts: [{ v: 'auto', label: 'Auto' }, { v: 'on', label: 'On' }, { v: 'off', label: 'Off' }] },
   { key: 'openPdf', label: 'Opening a PDF', hint: 'Reading view is clean, with one Edit button for the tools. Editing view shows the tools straight away.', opts: [{ v: 'read', label: 'Reading view' }, { v: 'edit', label: 'Editing view' }] },
   { key: 'explorerMenu', label: 'Right-click menu in File Explorer', hint: 'Open, Combine, Convert to PDF and Edit web pages with PDFBrick. Windows 11 shows them under Show more options.', opts: [{ v: 'on', label: 'Show' }, { v: 'off', label: 'Hide' }] },
-  { key: 'suggestions', label: 'Ask button', hint: 'Ask PDFBrick, on every screen: questions about your files, summaries of the open file, and suggestions for what you are doing. It opens only when you click it or press Ctrl+.; a dot says something is waiting.', opts: [{ v: 'on', label: 'Show' }, { v: 'off', label: 'Hide' }] },
+  { key: 'suggestions', label: 'Ask button', hint: 'On every screen. It opens only when you click it or press Ctrl+.; a dot says something is waiting.', opts: [{ v: 'on', label: 'Show' }, { v: 'off', label: 'Hide' }] },
   { key: 'pageBackground', label: 'Page background', hint: 'Behind the pages while reading.', opts: [{ v: 'grey', label: 'Grey' }, { v: 'white', label: 'White' }, { v: 'dark', label: 'Dark' }] },
 ];
 
 /** The packs, for Settings. */
 export const PACKS: { key: 'packNetwork' | 'packDev' | 'packOffice' | 'packFinance' | 'packMaps' | 'packResearch' | 'packMedia'; label: string; hint: string }[] = [
-  { key: 'packNetwork', label: 'Network engineering', hint: 'Open packet captures (.pcap, .pcapng) and read their headers as lines or boxes, in Inspect ▸ Packets, with 4G and 5G core signalling (S1AP, NGAP, NAS, GTPv2-C, Diameter, PFCP, SBI). Browser network logs (.har) open in Sheets with the timings of every request, and as a waterfall drawing.' },
-  { key: 'packDev', label: 'Developer', hint: 'Code blocks with colours and Format in Write, and Mermaid flowcharts in Draw. Jupyter notebooks (.ipynb) open as documents and Parquet files in Sheets. GraphML and GEXF graphs open in Draw, laid out as boxes and links.' },
-  { key: 'packOffice', label: 'Office and everyday', hint: 'Calendars (.ics) and contacts (.vcf) open in Sheets; EPUB and MOBI books and mail (.eml, .mbox) open as documents, OPML outlines as nested lists. GEDCOM family trees open in Sheets with the tree drawn.' },
+  { key: 'packNetwork', label: 'Network engineering', hint: 'Packet captures (.pcap, .pcapng) open in Inspect ▸ Packets, with 4G and 5G signalling. Browser logs (.har) open in Sheets.' },
+  { key: 'packDev', label: 'Developer', hint: 'Coloured code in Write and Mermaid diagrams in Draw. Opens Jupyter notebooks (.ipynb), Parquet files, and GraphML and GEXF graphs.' },
+  { key: 'packOffice', label: 'Office and everyday', hint: 'Opens calendars (.ics), contacts (.vcf), EPUB and MOBI books, mail (.eml, .mbox), OPML outlines and GEDCOM family trees.' },
   { key: 'packFinance', label: 'Finance', hint: 'Bank exports (.ofx, .qfx, .qif) and ISO 20022 CAMT.053 statements open in Sheets with money in, out and the total.' },
   { key: 'packMaps', label: 'Maps', hint: 'Routes, places and areas (.gpx, .kml, .geojson) open as drawings, with distance and climb.' },
-  { key: 'packResearch', label: 'Research and science', hint: 'References (.bib, .ris) become an APA list in Write; sequences (.fasta) open in Sheets with length and GC %; SPSS (.sav, .zsav) and Stata (.dta) data open in Sheets with their variable and value labels.' },
-  { key: 'packMedia', label: 'Media, 3D and scans', hint: 'Subtitles (.srt, .vtt) open as a transcript; Photo details lists camera, exposure, time and place of photos. 3D models (STL, OBJ, GLB) to turn and picture, CAD drawings (.dxf) in Draw, DICOM medical images with their fields, Photoshop files (flattened picture and layer names) and the preview inside camera RAW files. Comic books (.cbz) open as a PDF.' },
+  { key: 'packResearch', label: 'Research and science', hint: 'References (.bib, .ris) become an APA list in Write. Sequences (.fasta), SPSS (.sav, .zsav) and Stata (.dta) data open in Sheets.' },
+  { key: 'packMedia', label: 'Media, 3D and scans', hint: 'Photo details, subtitles (.srt, .vtt), 3D models (STL, OBJ, GLB), CAD drawings (.dxf), DICOM images, Photoshop and RAW previews, and comic books (.cbz).' },
 ];
 
 export const ACCENTS: { v: Prefs['accent']; label: string; hex: string }[] = [

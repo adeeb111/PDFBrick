@@ -72,6 +72,12 @@ function keepAt(rev: number, docId: string, pages: Map<number, DPage>) {
   const back = beforeFlatten.get(rev);
   if (back?.docId === docId) beforeFlatten.set(rev, { ...back, pages, history: drawings.history(docId), dirty: true, late: undefined });
 }
+/** Whether every version after `shown`, up to the one now, only put the drawings in: what is on screen is right as it is. */
+export function onlySavedSince(docId: string, shown: number | null): boolean {
+  const revs = controller.list().find(d => d.id === docId)?.revisions ?? [], now = shown === null ? -1 : controller.current(docId).id;
+  const from = revs.findIndex(r => r.id === shown), to = revs.findIndex(r => r.id === now);
+  return from >= 0 && to > from && revs.slice(from + 1, to + 1).every(r => putIn.get(r.id) === docId);
+}
 /** A commit that keeps the drawings editable went in as `after`. */
 function wasPutIn(before: number, docId: string, pages: Map<number, DPage>) {
   watchUndo(); keepAt(before, docId, new Map(drawings.allPages(docId)));
@@ -113,9 +119,13 @@ function notFlattened(was: Map<number, DPage>, now: Map<number, DPage>): Map<num
   return out;
 }
 
-/** Removes or reorders pages and keeps their drawings with them (`map(pageCount)[old] = new` or -1), instead of
- *  flattening them first; Undo and Redo bring back the drawings that went with each revision. */
-export async function movePages(docId: string, op: Operation, map: (count: number) => number[], apply = (d: string, o: Operation): Promise<unknown> => controller.apply(d, o)): Promise<void> {
+/** Where each page goes when one is put in at `at`. */
+export const pagesAfter = (at: number) => (count: number) => Array.from({ length: count }, (_, i) => (i >= at ? i + 1 : i));
+
+/** Adds, removes or reorders pages and keeps their drawings with them (`map(pageCount)[old] = new` or -1), instead of
+ *  flattening them first; Undo and Redo bring back the drawings that went with each revision. `fill` draws on a page
+ *  just put in, as part of the same step. */
+export async function movePages(docId: string, op: Operation, map: (count: number) => number[], apply = (d: string, o: Operation): Promise<unknown> => controller.apply(d, o), fill?: () => void): Promise<void> {
   watchUndo();
   const snap = () => ({ docId, pages: new Map([...drawings.allPages(docId)].map(([i, p]) => [i, structuredClone(p)])), history: drawings.history(docId), dirty: drawings.isDirty(docId) });
   const before = controller.current(docId), was = snap();
@@ -123,6 +133,7 @@ export async function movePages(docId: string, op: Operation, map: (count: numbe
   const after = controller.current(docId);
   if (after.id === before.id) return;
   drawings.remap(docId, map(before.pageCount));
+  fill?.();
   moved.set(before.id, was);
   /* the pages moved, so the drawings count as changed until saved */
   drawings.markUnsaved(docId);

@@ -479,7 +479,8 @@ function v4(b: Uint8Array, i: number, end: number, h: H): void {
   if (i + 20 > end) throw new Cut();
   const ihl = (b[i] & 15) * 4;
   if (ihl < 20) throw new Bad(`IPv4 header length ${ihl} - below 20, not read`);
-  const tot = u16(b, i + 2, end), ident = u16(b, i + 4, end), fo = u16(b, i + 6, end);
+  /* 0: the network card was to fill it in (segmentation offload, seen on the PC that sends): the packet is the rest of the frame */
+  const said = u16(b, i + 2, end), tot = said || end - i, ident = u16(b, i + 4, end), fo = u16(b, i + 6, end);
   const df = fo & 0x4000, mf = fo & 0x2000, off = (fo & 0x1fff) * 8, p = b[i + 9];
   const src = ip4(b, i + 12), dst = ip4(b, i + 16);
   h.src = src; h.dst = dst;
@@ -487,7 +488,7 @@ function v4(b: Uint8Array, i: number, end: number, h: H): void {
   const over = h.whole && i + tot > end ? ` (the frame holds ${end - i} bytes)` : '';
   if (over && !h.bad) h.bad = `says its IPv4 total length is ${tot}, the frame holds ${end - i} bytes`;
   h.frag = !!mf;
-  h.add(`IPv4 ${src} → ${dst} ttl ${b[i + 8]}${b[i + 1] >> 2 ? ` dscp ${b[i + 1] >> 2}` : ''} len ${tot}${flags}${over}`);
+  h.add(`IPv4 ${src} → ${dst} ttl ${b[i + 8]}${b[i + 1] >> 2 ? ` dscp ${b[i + 1] >> 2}` : ''} len ${said ? tot : `0 (left to the network card; ${tot} in the frame)`}${flags}${over}`);
   if (tot < ihl) throw new Bad(`total length ${tot} is below its header length ${ihl}`);
   if (i + ihl > end) throw new Cut();
   end = Math.min(end, i + tot);

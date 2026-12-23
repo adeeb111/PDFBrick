@@ -55,7 +55,7 @@ Holds everything made for 1.2.1, which was not released.
 - Dashboard, Database and Studio add up the real amounts, not the rounded ones shown; euros stay euros; a Total row at the end isn't counted twice
 - Paper to Data: amounts in several currencies are never added together, wherever the paper says the currency: a column of its own, before or
   after the amounts, the end of the description, or $ beside €. Each currency gets its own sum, and the total is marked to check
-- Forms: 2^3^2 is 64 and PRODUCT skips empty fields, as in Excel. Ask reads 2 1/2. The Sheets status bar leaves hidden rows out
+- Forms: 2^3^2 is 64 and PRODUCT skips empty fields, as in Excel. The Sheets status bar leaves hidden rows out
 - Charts from Excel: years as labels, stacked and 100 % charts, real dates. Pivots leave empty places empty. Name badges line up
 - Flattening a big PDF again and again no longer fills the memory, and one Undo after it takes back one change. Closed files leave memory whole
 - Secure Export takes the details out of JPEG 2000 pictures. Password fields print as stars. Bookmarks keep colour and bold
@@ -70,7 +70,7 @@ Holds everything made for 1.2.1, which was not released.
 - Files taken out of a PDF for an AI app are never scripts or programs, and are named as attachments. An AI app cannot
   write a file that other programs read as orders or settings
 - A path to another PC is refused before Windows contacts it
-- `read_text` says when a page holds text a person would not see, or words written as orders to an AI
+- `read_text` says when a page holds invisible, white or tiny text, text off the page, or words written as orders to an AI
 - Passwords in a call are no longer on a command line. Turning AI apps off stops what is running. Nothing is left in the
   temporary folder. Old Office files are not opened for an AI app
 - Web page to PDF: comments made for Word and hidden addresses in styles can no longer fetch anything

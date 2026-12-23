@@ -92,7 +92,7 @@ describe('signatures', () => {
   });
   it('changed after a signature with a rule is not called intact', () => {
     const s = { digestOk: true, signatureOk: true, signingTime: new Date(), signer: { notBefore: new Date(0), notAfter: new Date(4e12), issuer: 'x' }, changedAfter: true, attached: true } as never;
-    expect(judge({ ...(s as object), mdp: 2 } as never).result).toBe('Changed since it was signed'); expect(judge({ ...(s as object), mdp: null } as never).result).toBe('Intact, with notes');
+    expect(judge({ ...(s as object), mdp: 2 } as never).result).toBe('Changed since it was signed'); expect(judge({ ...(s as object), mdp: null } as never).result).toBe('Changed since it was signed');
   });
   it('a << in a text does not move the dictionary', () => {
     const t = '1 0 obj << /Reason (a << /Name (Fake) ) /ByteRange [0 1 2 3] /Name (Real >> one) >> endobj';

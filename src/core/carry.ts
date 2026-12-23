@@ -3,7 +3,7 @@
 // draws, nothing that hangs off the document, so split, extract, merge and the new layouts used to drop all three.
 import { uriString } from './info-date';
 import { PDFDocument, PDFName, PDFDict, PDFArray, PDFRef, PDFNumber, PDFString, PDFHexString, PDFNull, PDFObjectCopier, type PDFObject, type PDFPage } from 'pdf-lib';
-import { collectGarbage } from './gc';
+import { ART_KEYS, collectGarbage } from './gc';
 import { tagsCarrier } from './tags-carry';
 
 /** One bookmark, read from a file: its title, the page it opens (by index in that file) and how. */
@@ -239,13 +239,29 @@ export function fixLinks(src: PDFDocument, out: PDFDocument, from: number[], pag
   });
 }
 
+/** What PDFBrick drew on a page is listed with it (PDFBrickArt), so the next save takes it out before drawing it again:
+ *  a copy's is listed for the copy too, or its old text stays under the new. */
+function artOf(doc: PDFDocument, from: PDFRef, copy: PDFPage) {
+  for (const key of ART_KEYS) {
+    const list = doc.catalog.lookup(key), was = (doc.context.lookup(from) as PDFDict | undefined)?.lookup(PDFName.of('Contents')), now = copy.node.lookup(PDFName.of('Contents'));
+    if (!(list instanceof PDFArray) || !(was instanceof PDFArray) || !(now instanceof PDFArray)) continue;
+    const items = list.asArray(), more: PDFRef[] = [];
+    for (let k = 0; k + 1 < items.length; k += 2) {
+      if (items[k].toString() !== from.toString()) continue;
+      const at = was.asArray().findIndex(x => x.toString() === items[k + 1].toString()), own = at >= 0 && at < now.size() ? now.get(at) : undefined;
+      if (own instanceof PDFRef) more.push(copy.ref, own);
+    }
+    for (const r of more) list.push(r);
+  }
+}
+
 /** Copies of pages of `doc` put into `doc` itself at `at` (a page or slide duplicated), in order. pdf-lib copies every
  *  page a link on them points at as a second, unused copy, so their links would open those stray copies: each link
  *  opens the file's own page again (fixLinks), and the stray copies go. Returns the new pages. */
 export async function duplicatePages(doc: PDFDocument, indexes: number[], at: number): Promise<PDFPage[]> {
   const copies = await doc.copyPages(doc, indexes), own = doc.getPages().map(p => p.ref);
   fixLinks(doc, doc, indexes, copies, s => own[s]);
-  copies.forEach((p, k) => doc.insertPage(at + k, p));
+  copies.forEach((p, k) => { artOf(doc, own[indexes[k]], p); doc.insertPage(at + k, p); });
   collectGarbage(doc);
   return copies;
 }

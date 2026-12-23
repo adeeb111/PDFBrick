@@ -256,7 +256,7 @@ export function askKnow(q: string, k: Know | null = know()): Found | null {
   /* "what does quietus mean", "define tenancy", "what is a quietus" */
   const mean = /^(?:what does\s+(.{2,40}?)\s+mean|define\s+(.{2,40})|what(?:'s| is)\s+(?:an?\s+)(.{2,40})|meaning of\s+(.{2,40}))$/i.exec(s);
   if (mean) { const t = mean[1] ?? mean[2] ?? mean[3] ?? mean[4], d = k.defs[key(t)] ?? k.defs[key(t).replace(/s$/, '')]; if (d) return { text: `${lead(d.term)}: ${d.text.replace(/[.;]+$/, '')}.`, cites: [d] }; }
-  /* "who is Ophelia", "tell me about Ottawa Hydro", "what do you know about Polonius" */
+  /* "who is Ophelia", "tell me about Sample Utility", "what do you know about Polonius" */
   /* ("what is X" only for a name, written with a capital: "what is the rent" is a question for the files) */
   const about = /^(?:who (?:is|was)|tell me about|what do you know about|what do my files say about)\s+(.{2,40})$/i.exec(s) ?? (/^what (?:is|was)\s+(\p{Lu}.{1,40})$/u.exec(s.replace(/^what/i, 'what')));
   if (about) return card(about[1], k);

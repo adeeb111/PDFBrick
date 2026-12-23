@@ -1,6 +1,7 @@
 // The work behind the newer tools, on PDF bytes in and out (no page, no app state), so each can be tested on its own:
 // filling a form and making one fillable, stamps, a dark reading copy, cropping to the ink, a table of contents, and
 // finding pages that repeat. Positions in the arguments are in displayed page space (points, y down), as tools see them.
+import { visibleBox } from './page-size';
 import { PDFDocument, PDFName, PDFArray, PDFNull, PDFBool, PDFDict, PDFNumber, PDFRef, PDFStream, PDFString, PDFTextField, PDFCheckBox, PDFDropdown, PDFRadioGroup, PDFOptionList, PDFSignature, type PDFField, BlendMode, rgb, StandardFontEmbedder, StandardFonts, type PDFPage, type PDFFont } from 'pdf-lib';
 import { Stamper } from '../tools/_text';
 import { OperationError } from './controller';
@@ -362,7 +363,7 @@ export async function cropTo(bytes: Uint8Array, boxes: ({ x: number; y: number; 
   doc.getPages().forEach((page, i) => {
     // the box is in the page as shown (its crop box, turned pages included), as the renderer drew it
     const b = boxes[i]; if (!b) return;
-    const cb = page.getCropBox(), turn = ((page.getRotation().angle % 360) + 360) % 360;
+    const cb = visibleBox(page), turn = ((page.getRotation().angle % 360) + 360) % 360;
     const SW = turn % 180 ? cb.height : cb.width, SH = turn % 180 ? cb.width : cb.height;
     const x = Math.max(0, b.x - margin), y = Math.max(0, b.y - margin), w = Math.min(SW - x, b.w + margin * 2), h = Math.min(SH - y, b.h + margin * 2);
     if (w < 36 || h < 36 || (w > SW - 4 && h > SH - 4)) return;

@@ -22,6 +22,13 @@ export interface Damage {
   countOnly: boolean;
 }
 
+/** The file from its header on, when more than 1 KB stands before it (an e-mail's or a printer's own lines): the page
+ *  renderer looks no further than that, and showed the file blank. */
+export function fromHeader(b: Uint8Array): Uint8Array {
+  const at = new TextDecoder('latin1').decode(b.subarray(0, 64 * 1024)).indexOf('%PDF-');
+  return at > 1019 ? b.slice(at) : b;
+}
+
 /** The page count the file's own page tree states. */
 function declaredPages(doc: PDFDocument): number | null {
   try {
@@ -62,6 +69,14 @@ export async function bestReading(bytes: Uint8Array, repair: () => Promise<Uint8
   if (own && own.n >= 1 && mended && mended.n === own.n && mended.drawn <= own.drawn) return { bytes, pages: own.n, declared, repaired: false, countOnly: true };
   /* (more pages, but fewer with anything on them, is not the better reading) */
   if (mended && mended.n >= 1 && mended.n >= (own?.n ?? 0) && mended.drawn >= (own?.drawn ?? 0)) return { bytes: fixed!, pages: mended.n, declared, repaired: true, countOnly: false };
+  /* (the page renderer reads nothing of it: only its page count is wrong, so a copy with the right one is what opens) */
+  if (own && own.n >= 1 && !mended) {
+    try {
+      const d = await PDFDocument.load(bytes, { ignoreEncryption: true, updateMetadata: false });
+      d.catalog.lookup(PDFName.of('Pages'), PDFDict).set(PDFName.of('Count'), PDFNumber.of(own.n));
+      return { bytes: await d.save({ useObjectStreams: false }), pages: own.n, declared, repaired: true, countOnly: false };
+    } catch { /* as it is, below */ }
+  }
   if (own && own.n >= 1) return { bytes, pages: own.n, declared, repaired: false, countOnly: false };
   return null;
 }

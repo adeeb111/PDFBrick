@@ -21,7 +21,7 @@ export async function markdownToHtml(md: string): Promise<string> {
 /** GitHub's footnotes ("text[^1]" and a "[^1]: the note" line), which the Markdown reader does not know: each mark
  *  becomes its number raised, and the notes are listed under Notes at the end, in the order they are first used. */
 export function footnotes(md: string): string {
-  const defs = new Map<string, string>(), lines = md.split('\n'), keep: string[] = [];
+  const defs = new Map<string, string>(), lines = md.split(/\r?\n/), keep: string[] = [];
   let fence = false, cur: string | null = null;
   for (const line of lines) {
     if (/^\s{0,3}(```|~~~)/.test(line)) fence = !fence;

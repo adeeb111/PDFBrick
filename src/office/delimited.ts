@@ -80,10 +80,32 @@ export function toDelimited(rows: string[][], sep = ','): string {
  *  written so, 1.000 is a thousand and not 1, unless its column has a number with a decimal point (1.5, 0.125)
  *  or an address. */
 export function decimalCommas(rows: string[][]): string[][] {
+  const got = plainNumbers(rows), points = new Set<number>();
+  /* an amount with a currency sign, or a percentage, is read the same way (12,5 € is €12.5; 12,5% is 12.5%): the sign
+     goes in front, where a cell's amount is read. With its sign, 1.234 € is 1234: no amount has three decimals, unless
+     its column has one with a decimal point (€1.5, €1.234) */
+  for (const r of rows) r.forEach((v, c) => { const m = SIGNED.exec(v); if (m && /^\d*\.(\d{1,2}|\d{4,})$/.test(m[4])) points.add(c); });
+  return got.map((r, i) => r.map((v, c) => {
+    if (v !== rows[i][c]) return v;
+    const pc = /^\s*(-?)(\d+|\d+\.\d{1,2}|(?:\d{1,3}(?:\.\d{3})+|\d+),\d+)\s?%\s*$/.exec(v);
+    if (pc) return `${pc[1]}${pc[2].includes(',') ? pc[2].replace(/\./g, '').replace(',', '.') : pc[2]}%`;
+    const m = SIGNED.exec(v);
+    if (!m || !!m[2] === !!m[5] || (m[1] && m[3]) || (m[1] === '(') !== !!m[6]) return v;
+    const n = m[4], whole = /^[1-9]\d{0,2}(?:(?:\.\d{3})+|(?:,\d{3})+)$/.test(n) && !(n.includes('.') && points.has(c));
+    const x = whole ? n.replace(/[.,]/g, '') : /^\d+(\.\d+)?$/.test(n) ? n
+      : /^(\d{1,3}(\.\d{3})+|\d{1,3}([ \u00a0\u202f]\d{3})+|\d+),\d+$/.test(n) ? n.replace(/[. \u00a0\u202f]/g, '').replace(',', '.')
+      : /^\d{1,3}([ \u00a0\u202f]\d{3})+$/.test(n) ? n.replace(/\D/g, '') : '';
+    return x ? `${m[1] || m[3]}${m[2] || m[5]}${x}${m[6]}` : v;
+  }));
+}
+/* ( or -, the sign or - after it, the number, the sign after it, ) */
+const SIGNED = /^\s*(\(|-|)\s*([$€£¥]?)\s*(-?)\s*(\d[\d.,]*|\d{1,3}(?:[ \u00a0\u202f]\d{3})+(?:,\d+)?)\s*([$€£¥]?)\s*(\)?)\s*$/;
+function plainNumbers(rows: string[][]): string[][] {
   const comma = /^\s*-?(\d{1,3}(\.\d{3})+|\d{1,3}([ \u00a0\u202f]\d{3})+|\d+),\d+\s*$/, thousands = /^\s*-?[1-9]\d{0,2}(\.\d{3})+\s*$/;
   /* (192.168.100.200 is an address) */
   const address = (v: string) => /^\s*\d{1,3}(\.\d{1,3}){3}\s*$/.test(v) && v.split('.').every(n => Number(n) < 256), grouped = (v: string) => thousands.test(v) && !address(v);
-  const some = rows.some(r => r.some(v => comma.test(v))), points = new Set<number>();
+  /* (12,5 € and 12,5% show it too; 1,234 € does not) */
+  const some = rows.some(r => r.some(v => comma.test(v) || (/[$€£¥%]/.test(v) && !/,\d{3}\D*$/.test(v) && comma.test(v.replace(/[$€£¥%\s]/g, ''))))), points = new Set<number>();
   if (some) for (const r of rows) r.forEach((v, c) => { if (address(v) || (/^\s*-?\d*\.\d+\s*$/.test(v) && !grouped(v))) points.add(c); });
   return rows.map(r => r.map((v, c) => (comma.test(v) ? v.trim().replace(/[. \u00a0\u202f]/g, '').replace(',', '.')
     : some && grouped(v) && !points.has(c) ? v.trim().replace(/\./g, '')
@@ -94,7 +116,9 @@ export function decimalCommas(rows: string[][]): string[][] {
  *  a number only a decimal comma can make (1,5 or 1.234,56), and none with a decimal point. */
 function tabCommas(rows: string[][]): boolean {
   let comma = false;
-  for (const r of rows) for (const v of r) {
+  for (const r of rows) for (const w of r) {
+    /* (12,5 € and 12,5% show it too) */
+    const v = w.replace(/^(\s*-?)\s*[$€£¥]\s*(?=\d)|(\d)\s*[$€£¥%]\s*$/g, '$1$2');
     if (/^\s*-?\d{1,3}(,\d{3})*\.\d+\s*$/.test(v) && !/^\s*-?[1-9]\d{0,2}\.\d{3}\s*$/.test(v)) return false;
     if (/^\s*-?(\d+|\d{1,3}(\.\d{3})+|\d{1,3}([ \u00a0\u202f]\d{3})+),(\d{1,2}|\d{4,})\s*$/.test(v) || /^\s*-?0,\d+\s*$/.test(v) || /^\s*-?\d{1,3}(\.\d{3})+,\d+\s*$/.test(v)) comma = true;
   }
@@ -110,7 +134,7 @@ export function csvSafe(t: string): string {
   return (/^'*([ ]*[=+\-@]|[\t\r])/.test(t) && !/^(-[\d.]*|\+[\d\s().]*)$/.test(t)) ? `'${t}` : t;
 }
 
-export interface Table { rows: string[][]; notes: string[]; text: [number, number][] }
+export interface Table { rows: string[][]; notes: string[]; text: [number, number][]; /** cells whose number was put in the app's own form (1.234 € as €1234), as the file writes them: saved back so while they are not changed */ was?: [number, number, string][] }
 
 /** A CSV or TSV file as the rows of one sheet. Only what fits a sheet is kept, and what did not is said in `notes`;
  *  the ' that csvSafe (PDFBrick's own CSV export) put before text such as =SUM(A1) is taken off again, and those
@@ -121,12 +145,17 @@ export function readTable(bytes: Uint8Array, name: string): Table {
   if (enc === 'windows-1252') notes.push(t('The file is not in UTF-8, so it was read as Windows text (Windows-1252); check that accented letters look right.'));
   const sep = guessSeparator(s, name);
   let rows = parseDelimited(s, sep, notes, MAX_ROWS + 1);
-  if (sep === ';' || (sep === '\t' && tabCommas(rows))) rows = decimalCommas(rows);
+  const was: [number, number, string][] = [];
+  if (sep === ';' || (sep === '\t' && tabCommas(rows))) {
+    const own = rows; rows = decimalCommas(own);
+    /* (1.25 goes back as 1,25 by itself: see csvFileBytes; 1.000 goes back as 1000, as it would be taken for 1,000) */
+    rows.forEach((r, ri) => { if (ri < MAX_ROWS) r.forEach((v, ci) => { if (ci < MAX_COLS && v !== own[ri][ci] && !/^\s*-?\d+\.\d+\s*$/.test(own[ri][ci]) && (sep !== ';' || v.replace('.', ',') !== own[ri][ci] || !/^-?\d+\.\d+$/.test(v))) was.push([ri, ci, own[ri][ci]]); }); });
+  }
   if (rows.length > MAX_ROWS) { rows.length = MAX_ROWS; notes.push(t('The file has more than {rows} rows, the most a sheet holds; the rows after that were left out.', { rows: MAX_ROWS.toLocaleString(currentLang()) })); }
   let wide = 0;
   for (const r of rows) if (r.length > MAX_COLS) { wide = Math.max(wide, r.length); r.length = MAX_COLS; }
   if (wide) notes.push(t('The file has rows of {cols} columns; a sheet holds {max}, so the columns after that were left out.', { cols: wide.toLocaleString(currentLang()), max: MAX_COLS.toLocaleString(currentLang()) }));
   const text: [number, number][] = [];
   rows.forEach((r, ri) => r.forEach((v, ci) => { if (/^''*([ ]*[=+\-@]|[\t\r])/.test(v)) { r[ci] = v.slice(1); text.push([ri, ci]); } }));
-  return { rows, notes, text };
+  return { rows, notes, text, ...(was.length ? { was } : {}) };
 }

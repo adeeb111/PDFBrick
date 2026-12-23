@@ -86,3 +86,24 @@ it('Settings open behind Ask is drawn again when the choice changes in Ask', asy
   state.workspace = 'home'; drawn.length = 0;
   await pick('agent'); expect(drawn.some(p => p.includes('workspace'))).toBe(false);
 });
+
+it('a switch the desktop could not change stays where it was, and it is said', async () => {
+  const T = (window as unknown as { __TAURI_INTERNALS__: { invoke: (c: string, a: { mode?: string }) => Promise<unknown> } }).__TAURI_INTERNALS__, was = T.invoke;
+  await S.setAiSwitch('mcp');
+  T.invoke = async (c, a) => { if (c === 'ai_switch_set') throw new Error('no'); return was(c, a); };
+  expect(await S.setAiSwitch('off')).toBe(false);
+  expect(S.agentOn()).toBe(true);
+  T.invoke = was; expect(await S.setAiSwitch('ask')).toBe(true);
+  T.invoke = async (c, a) => { if (c === 'ai_switch_set') throw new Error('no'); return was(c, a); };
+  expect(await S.setAiSwitch('mcp')).toBe(false);
+  expect(S.agentOn()).toBe(false);
+  T.invoke = was;
+});
+
+it('with your agent chosen, Settings never says that nothing leaves this PC', async () => {
+  await S.setAiSwitch('mcp');
+  expect(W.intelligenceHtml()).not.toContain('Nothing leaves this computer');
+  expect(W.intelligenceHtml()).not.toContain('You approve each text');
+  await S.setAiSwitch('ask');
+  expect(W.intelligenceHtml()).toContain('Nothing leaves this computer');
+});

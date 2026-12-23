@@ -51,9 +51,9 @@ it('PB-C06: what is past 30 days is deleted when read, not at the next save', ()
 it('PB-C07: two tables on one sheet, a blank row between, each read with its own heading row', async () => {
   const k = await learnKnowledge([doc('/d/s.xlsx', [
     ['S · A1', 'Name'], ['S · B1', 'Phone'], ['S · A2', 'Sam Lee'], ['S · B2', '613-555-0101'],
-    ['S · A4', 'Vendor'], ['S · B4', 'Account'], ['S · A5', 'Rogers'], ['S · B5', 'R-12'],
+    ['S · A4', 'Vendor'], ['S · B4', 'Account'], ['S · A5', 'Northline'], ['S · B5', 'R-12'],
   ])]);
-  expect(k.facts).toEqual(expect.arrayContaining([expect.objectContaining({ s: 'Sam Lee', p: 'Phone' }), expect.objectContaining({ s: 'Rogers', p: 'Account', o: 'R-12' })]));
+  expect(k.facts).toEqual(expect.arrayContaining([expect.objectContaining({ s: 'Sam Lee', p: 'Phone' }), expect.objectContaining({ s: 'Northline', p: 'Account', o: 'R-12' })]));
   expect(k.facts.some(f => f.s === 'Vendor' || f.p === 'Sam Lee')).toBe(false);
 });
 
@@ -65,21 +65,21 @@ it('punctuation as meant, without touching numbers', () => {
 
 it('the review example: a hello, a thanks, typos, and "the other invoice" from the question before', async () => {
   const docs = [
-    doc('/d/acme.pdf', [['Page 1', 'Acme Ltd.\nINVOICE INV-77\nInvoice date: 1 December 2026\nBill to: Adeeb\nAmount due: CAD 300.00']]),
-    doc('/d/rogers.pdf', [['Page 1', 'Rogers Ltd.\nINVOICE R-12\nInvoice date: 3 December 2026\nBill to: Adeeb\nAmount due: CAD 95.00']]),
+    doc('/d/acme.pdf', [['Page 1', 'Acme Ltd.\nINVOICE INV-77\nInvoice date: 1 December 2026\nBill to: Sam\nAmount due: CAD 300.00']]),
+    doc('/d/northline.pdf', [['Page 1', 'Northline Ltd.\nINVOICE R-12\nInvoice date: 3 December 2026\nBill to: Sam\nAmount due: CAD 95.00']]),
   ];
   const why: string[] = [];
   const r = await respond('heyy, thnaks for that – can u plz chek the other invoice??', { why, docs: async () => docs, attached: [], model: false, prev: 'what is the total on the Acme invoice' } as never) as { kind: string; lead?: string };
   expect(r.lead).toMatch(/^(Hi|Hey|Hello)\b.*\b(Any time|Sure|Happy to help)/);
   expect(r.lead).not.toMatch(/annoying/);
-  expect(why.join(' ')).toMatch(/Read "the other" as: .*Rogers/);
+  expect(why.join(' ')).toMatch(/Read "the other" as: .*Northline/);
 });
 
 it('natural corrections and coming back to a topic', async () => {
-  const docs = [doc('/d/acme.pdf', [['Page 1', 'Acme Ltd.\nINVOICE INV-77\nInvoice date: 1 December 2026\nBill to: Adeeb\nAmount due: CAD 300.00']]), doc('/d/rogers.pdf', [['Page 1', 'Rogers Ltd.\nINVOICE R-12\nInvoice date: 3 December 2026\nBill to: Adeeb\nAmount due: CAD 95.00']])];
+  const docs = [doc('/d/acme.pdf', [['Page 1', 'Acme Ltd.\nINVOICE INV-77\nInvoice date: 1 December 2026\nBill to: Sam\nAmount due: CAD 300.00']]), doc('/d/northline.pdf', [['Page 1', 'Northline Ltd.\nINVOICE R-12\nInvoice date: 3 December 2026\nBill to: Sam\nAmount due: CAD 95.00']])];
   const why: string[] = [];
-  await respond('no, I meant Rogers', { why, docs: async () => docs, attached: [], model: false, prev: 'how much did I pay Acme' } as never);
-  expect(why.join(' ')).toMatch(/Read as a correction with one part changed: how much did I pay Rogers/);
+  await respond('no, I meant Northline', { why, docs: async () => docs, attached: [], model: false, prev: 'how much did I pay Acme' } as never);
+  expect(why.join(' ')).toMatch(/Read as a correction with one part changed: how much did I pay Northline/);
   heard('what is the rent on the lease?');
   heard('my car broke down');
   expect(backTo('anyway, back to the lease')).toBe('what is the rent on the lease?');

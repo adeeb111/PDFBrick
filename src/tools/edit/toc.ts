@@ -12,20 +12,26 @@ export async function run(ctx: ToolContext) {
     const pages: { size: number; text: string; y: number }[][] = [], sizes: number[] = [];
     for (const pg of doc.pages) {
       const runs = (await e.getPageTextRuns(doc, pg).toPromise()).runs.filter(r => r.text.trim()).sort((a, b) => a.rect.origin.y - b.rect.origin.y || a.rect.origin.x - b.rect.origin.x);
-      const lines: { size: number; text: string; y: number }[] = [];
+      const lines: { size: number; text: string; y: number; most: number }[] = [];
       for (const r of runs) {
         const l = lines.find(x => Math.abs(x.y - r.rect.origin.y) < r.rect.size.height * 0.5);
-        if (l) { l.text += ` ${r.text}`; l.size = Math.max(l.size, r.fontSize); } else lines.push({ size: r.fontSize, text: r.text, y: r.rect.origin.y });
+        /* (a line is as large as most of its letters: a watermark's letter beside it made every line a heading) */
+        if (l && r.text.trim().length > 1) { l.text += ` ${r.text}`; if (r.text.length > l.most) { l.size = r.fontSize; l.most = r.text.length; } }
+        else if (l && Math.abs(l.size - r.fontSize) < l.size * 0.2) l.text += ` ${r.text}`;
+        else if (!l) lines.push({ size: r.fontSize, text: r.text, y: r.rect.origin.y, most: r.text.length });
         sizes.push(...Array(Math.min(40, r.text.length)).fill(Math.round(r.fontSize)));
       }
-      pages.push(lines);
+      /* a turned watermark comes letter by letter: no line of single letters is a heading */
+      pages.push(lines.filter(l => !/^\s*[A-Za-z\d](\s+[A-Za-z\d])*\s*$/.test(l.text)));
     }
     const f = new Map<number, number>(); sizes.forEach(s => f.set(s, (f.get(s) ?? 0) + 1));
     return { pages, body: [...f].sort((a, b) => b[1] - a[1])[0]?.[0] ?? 11 };
   });
   // the contents pages added before are replaced, so their lines are not headings
   const old = new Set(await tocPages(rev.bytes));
-  const found = findHeadings(pages, body).filter(e => !old.has(e.page));
+  /* the same large words on most pages (a watermark, a running title) are no headings */
+  const times = new Map<string, Set<number>>(); for (const e of findHeadings(pages, body)) times.set(e.title, (times.get(e.title) ?? new Set()).add(e.page));
+  const found = findHeadings(pages, body).filter(e => !old.has(e.page) && !(pages.length > 2 && times.get(e.title)!.size > pages.length / 2));
   if (!found.length) { ctx.toast(t('No headings found (lines in larger text than the rest). A scan needs Make searchable (OCR) first.'), 'bad'); return; }
   const v = await ctx.form('Table of contents', [
     { k: 'text', id: 'title', label: 'Title', value: 'Contents' },

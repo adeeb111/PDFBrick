@@ -1,6 +1,7 @@
 // Drawings in the PDF. "Keep editable" stores the page JSON in the PDF (a compressed stream the
 // catalog points to) AND draws it on the page, so other readers show it as normal vector art.
 // "Flatten" only draws it. Both are Operations, so they go through the Document Controller.
+import { visibleBox } from '../core/page-size';
 import { uriString } from '../core/info-date';
 import {
   PDFDict,
@@ -100,7 +101,7 @@ const col = (c: ReturnType<typeof rgb>) => [c.red, c.green, c.blue] as const;
 /** Matrix from displayed page space (top-left origin, y down) to the page's PDF user space. Viewers show the crop box
  *  (the media box when there is none), so that is what displayed space starts from. */
 export function displayMatrix(page: PDFPage): [number, number, number, number, number, number] {
-  const box = page.getCropBox();
+  const box = visibleBox(page);
   const W0 = box.width, H0 = box.height, x0 = box.x, y0 = box.y;
   const r = ((page.getRotation().angle % 360) + 360) % 360;
   if (r === 90) return [0, 1, 1, 0, x0, y0];

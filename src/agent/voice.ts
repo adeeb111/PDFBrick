@@ -1,6 +1,6 @@
 // Ask's one voice, and what you tell it. There are no personas and no moods to pick: you change Ask by telling it, and
 // it keeps what you said on this PC.
-//   your name      "call me Adeeb"                                -> it greets you by it
+//   your name      "call me Sam"                                  -> it greets you by it
 //   its words      "when a file is done say Sorted, boss"          -> your line for that moment, in place of Ask's
 //                  "when I say thanks, say anytime boss"           -> your reply to your own words
 //                  "say it like 'Done and dusted' instead"         -> rewrites the line Ask just said

@@ -190,13 +190,24 @@ class Cont {}
 const num = (v: V): number => (typeof v === 'number' ? v : (Number(/^\s*[-+]?(\d+(?:\.\d*)?|\.\d+)(e[-+]?\d+)?/i.exec(v)?.[0] ?? 0)));
 // a field that looks like a number is a String object marked numeric (a "strnum"): its text is kept as typed
 const str = (v: V, fmt = '%.6g'): string => (typeof v === 'string' ? v : typeof v === 'object' ? String(v) : Number.isInteger(v) ? String(v) : sprintf(fmt, [v]));
+/* a variable, array element or field that was never set: 0 beside a number and "" beside text */
+const UNSET = Object.assign(new String(''), { numeric: true, unset: true }) as unknown as string;
 const looksNum = (s: string) => /^\s*[-+]?(\d+(?:\.\d*)?|\.\d+)(e[-+]?\d+)?\s*$/i.test(s);
 
+/** A number with so many decimals, as C writes it: toFixed takes an exact half away from zero (0.125 as 0.13), C to the
+ *  even digit (0.12). Only a number that is exactly half way differs. */
+function halfEven(n: number, d: number): string {
+  const s = n.toFixed(d); if (!Number.isFinite(n) || d > 60 || Math.abs(n) >= 1e21) return s;
+  /* (a double has at most 1074 binary places; 100 digits hold every half that d <= 60 can meet in practice) */
+  const more = Math.abs(n).toFixed(100), dot = more.indexOf('.'), cut = more.slice(0, dot + 1 + d), rest = more.slice(dot + 1 + d);
+  if (!/^50*$/.test(rest) || !/[02468]\.?$/.test(cut)) return s;
+  return `${n < 0 ? '-' : ''}${cut.replace(/\.$/, '')}`;
+}
 /** The shell's printf %b: backslash escapes in the argument itself. */
 const escapes = (s: string) => s.replace(/\\(n|t|r|\\|a|b|f|v|e|0[0-7]{0,3}|x[0-9a-fA-F]{1,2})/g, (_m, c: string) => ({ n: '\n', t: '\t', r: '\r', '\\': '\\', a: '\x07', b: '\b', f: '\f', v: '\v', e: '\x1b' } as Record<string, string>)[c] ?? (c[0] === 'x' ? String.fromCharCode(parseInt(c.slice(1), 16)) : String.fromCharCode(parseInt(c, 8))));
 /** printf's formats. `shell` adds the shell's own %b (escapes in the argument) and %q (quoted for the shell). */
-/** A whole number as the shell's printf reads it, to its last digit: 0x1f, 010 (octal). Undefined for anything else. */
-function shellInt(a: string): bigint | undefined { const m = /^\s*([-+]?)(0x[\da-f]+|\d+)$/i.exec(a); if (!m) return undefined; const v = BigInt(/^0[0-7]+$/.test(m[2]) ? `0o${m[2].slice(1)}` : m[2]); return m[1] === '-' ? -v : v; }
+/** A whole number as the shell's printf reads it, to its last digit: 0x1f, 010 (octal), 'A (the letter's code). Undefined for anything else. */
+function shellInt(a: string): bigint | undefined { const ch = /^['"](.)/su.exec(a); if (ch) return BigInt(ch[1].codePointAt(0)!); const m = /^\s*([-+]?)(0x[\da-f]+|\d+)$/i.exec(a); if (!m) return undefined; const v = BigInt(/^0[0-7]+$/.test(m[2]) ? `0o${m[2].slice(1)}` : m[2]); return m[1] === '-' ? -v : v; }
 export function sprintf(fmt: string, args: V[], shell = false): string {
   let k = 0;
   return fmt.replace(/%([-+ 0#]*)(\*|\d+)?(?:\.(\*|\d+))?([cdiouxXeEfgGsbq%])/g, (m: string, flags: string, w: string, p: string, c: string) => {
@@ -207,7 +218,7 @@ export function sprintf(fmt: string, args: V[], shell = false): string {
     const fl = w0 < 0 ? flags + '-' : flags, width = Math.abs(w0), prec = p0 === undefined || p0 < 0 ? undefined : p0;
     const a = args[k++] ?? '';
     // toFixed and toExponential stop at 100 digits: past that the digits are zeros
-    const fixed = (n: number, d: number) => (d <= 100 ? n.toFixed(d) : n.toFixed(100) + '0'.repeat(d - 100));
+    const fixed = (n: number, d: number) => (d <= 100 ? halfEven(n, d) : n.toFixed(100) + '0'.repeat(d - 100));
     const expo = (n: number, d: number) => (d <= 100 ? n.toExponential(d) : n.toExponential(100).replace('e', '0'.repeat(d - 100) + 'e'));
     let s: string;
     switch (c) {
@@ -226,7 +237,8 @@ export function sprintf(fmt: string, args: V[], shell = false): string {
       // a number (or a field that reads as one, $1 of 65) is a character code; any other text gives its first letter.
       // A code past Unicode's end wraps to its low byte, as C's char does
       case 'c': {
-        if (typeof a === 'number' || (a as unknown as { numeric?: boolean }).numeric) { let n = Math.trunc(num(typeof a === 'number' ? a : String(a))); if (!(n >= 0 && n <= 0x10ffff)) n = ((n % 256) + 256) % 256 || 0; s = String.fromCodePoint(n); }
+        if (a === UNSET) s = '';
+        else if (typeof a === 'number' || (a as unknown as { numeric?: boolean }).numeric) { let n = Math.trunc(num(typeof a === 'number' ? a : String(a))); if (!(n >= 0 && n <= 0x10ffff)) n = ((n % 256) + 256) % 256 || 0; s = String.fromCodePoint(n); }
         else s = String(a).slice(0, 1);
         break;
       }
@@ -251,7 +263,6 @@ export function sprintf(fmt: string, args: V[], shell = false): string {
 export function runAwk(src: string, input: { name: string; text: string }[], opt: { fs?: string; vars?: Record<string, string>; tick?: () => void } = {}): { out: string; err: string; files: Map<string, string>; code: number } {
   const { rules, funcs } = parseAwk(src);
   const G = new Map<string, V>([['FS', opt.fs ?? ' '], ['OFS', ' '], ['ORS', '\n'], ['RS', '\n'], ['NR', 0], ['NF', 0], ['FNR', 0], ['FILENAME', ''], ['SUBSEP', '\x1c'], ['RSTART', 0], ['RLENGTH', -1], ['CONVFMT', '%.6g'], ['OFMT', '%.6g']]);
-  for (const [k, v] of Object.entries(opt.vars ?? {})) G.set(k, v);
   const A = new Map<string, Map<string, V>>();
   let out = '', err = '', fields: string[] = [], rec = '';
   const files = new Map<string, string>();
@@ -274,10 +285,12 @@ export function runAwk(src: string, input: { name: string; text: string }[], opt
     if (l instanceof Map) return l;
     let a = A.get(n); if (!a) { a = new Map(); A.set(n, a); } return a;
   };
+  /* -v n=10 is a number beside a number, as a field that looks like one is */
+  for (const [k, v] of Object.entries(opt.vars ?? {})) G.set(k, looksNum(v) ? (Object.assign(new String(v), { numeric: true }) as unknown as string) : v);
   // a number turned into text (joined to a string, or an array index) follows CONVFMT
   const cstr = (v: V) => str(v, str(G.get('CONVFMT')!));
   const key = (idx: N[]) => idx.map(e => cstr(ev(e))).join(str(G.get('SUBSEP')!));
-  const getVar = (n: string): V => { const l = locals[locals.length - 1]; if (l?.has(n)) { const v = l.get(n)!; return v instanceof Map ? '' : v; } if (n === 'NF') return fields.length; return G.get(n) ?? ''; };
+  const getVar = (n: string): V => { const l = locals[locals.length - 1]; if (l?.has(n)) { const v = l.get(n)!; return v instanceof Map ? '' : v; } if (n === 'NF') return fields.length; return G.get(n) ?? UNSET; };
   const setVar = (n: string, v: V) => {
     const l = locals[locals.length - 1]; if (l?.has(n)) { l.set(n, v); return; }
     if (n === 'NF') { const k = Math.max(0, Math.trunc(num(v))); fields.length = k; for (let j = 0; j < k; j++) fields[j] ??= ''; rebuild(); }
@@ -292,7 +305,7 @@ export function runAwk(src: string, input: { name: string; text: string }[], opt
   const lv = (e: N, v?: V): V => {
     if (e.k === 'var') { if (v !== undefined) setVar(e.n, v); return getVar(e.n); }
     if (e.k === 'field') { const k = Math.trunc(num(ev(e.e))); if (v !== undefined) setField(k, str(v)); return fieldVal(getField(k)); }
-    if (e.k === 'idx') { const a = arr(e.n), kk = key(e.i); if (v !== undefined) a.set(kk, v); return a.get(kk) ?? ''; }
+    if (e.k === 'idx') { const a = arr(e.n), kk = key(e.i); if (v !== undefined) a.set(kk, v); return a.get(kk) ?? UNSET; }
     throw new AwkError('this cannot be assigned to');
   };
   const fieldVal = (s: string): V => (looksNum(s) ? (Object.assign(new String(s), { numeric: true }) as unknown as string) : s);
@@ -307,8 +320,8 @@ export function runAwk(src: string, input: { name: string; text: string }[], opt
       case 're': return +RX(e.v).test(rec);
       case 'group': return ev(e.e);
       case 'var': return getVar(e.n);
-      case 'field': return fieldVal(getField(Math.trunc(num(ev(e.e)))));
-      case 'idx': { const a = arr(e.n), k = key(e.i); if (!a.has(k)) a.set(k, ''); return a.get(k)!; }
+      case 'field': { const k = Math.trunc(num(ev(e.e))); return k > fields.length ? UNSET : fieldVal(getField(k)); }
+      case 'idx': { const a = arr(e.n), k = key(e.i); if (!a.has(k)) a.set(k, UNSET); return a.get(k)!; }
       case 'in': return +arr(e.arr).has(key(e.key));
       case 'match': { const s = String(ev(e.a)), r = re(e.re).test(s); return +(e.not ? !r : r); }
       case 'concat': return cstr(ev(e.a)) + cstr(ev(e.b));
@@ -381,7 +394,7 @@ export function runAwk(src: string, input: { name: string; text: string }[], opt
       const x = a[k], top = locals[locals.length - 1];
       if (x && x.k === 'var' && (A.has(x.n) || top?.get(x.n) instanceof Map)) frame.set(p, arr(x.n));
       else if (x && x.k === 'var' && !top?.has(x.n) && !G.has(x.n) && x.n !== 'NF') { fresh.push(x.n); frame.set(p, arr(x.n)); }
-      else frame.set(p, x ? ev(x) : '');
+      else frame.set(p, x ? ev(x) : UNSET);
     });
     if (locals.length > 200) throw new AwkError('functions call each other too deeply');
     locals.push(frame);

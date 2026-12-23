@@ -35,12 +35,14 @@ export async function addTile(x: { kind: Kind; fields: Fields; title: string; sr
 }
 
 /** A headline number: a column added up, with its values as small bars under it. */
-export function numberTile(x: Tile, W: number, H: number): string {
+export function numberTile(x: Tile, W: number, H: number, each?: string[]): string {
   const c = typeof x.fields.value === 'number' ? x.fields.value : -1, vals = x.grid.slice(1).map(r => numOf(r[c] ?? '')).filter((v): v is number => v !== null);
   const v = x.agg === 'count' ? vals.length : x.agg === 'avg' ? (vals.length ? vals.reduce((s, n) => s + n, 0) / vals.length : 0) : x.agg === 'last' ? vals[vals.length - 1] ?? 0 : vals.reduce((s, n) => s + n, 0);
   const tail = vals.slice(-40), mx = Math.max(1e-9, ...tail.map(Math.abs)), bw = (W - 40) / Math.max(1, tail.length);
-  const bars = tail.map((n, i) => { const h = Math.max(1, (Math.abs(n) / mx) * 36); return `<rect x="${(20 + i * bw).toFixed(1)}" y="${(H - 16 - h).toFixed(1)}" width="${Math.max(1, bw - 2).toFixed(1)}" height="${h.toFixed(1)}" rx="1" fill="#A6321F" fill-opacity="${i === tail.length - 1 ? 1 : 0.35}"/>`; }).join('');
-  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" font-family="Inter, Segoe UI, Noto Sans, sans-serif"><rect width="${W}" height="${H}" fill="#fff"/><text x="20" y="34" font-size="13" fill="#5B6270">${esc(x.title)}</text><text x="20" y="${H / 2 + 14}" font-size="36" font-weight="600" fill="#16181D">${esc(v.toLocaleString(locale(), { maximumFractionDigits: 2 }))}</text>${bars}</svg>`;
+  /* (amounts in several currencies are not added up, nor drawn beside each other) */
+  const said = each?.join(' · ') ?? v.toLocaleString(locale(), { maximumFractionDigits: 2 }), size = Math.max(12, Math.min(36, Math.floor((W - 40) / (said.length * 0.56))));
+  const bars = each && each.length > 1 ? '' : tail.map((n, i) => { const h = Math.max(1, (Math.abs(n) / mx) * 36); return `<rect x="${(20 + i * bw).toFixed(1)}" y="${(H - 16 - h).toFixed(1)}" width="${Math.max(1, bw - 2).toFixed(1)}" height="${h.toFixed(1)}" rx="1" fill="#A6321F" fill-opacity="${i === tail.length - 1 ? 1 : 0.35}"/>`; }).join('');
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" font-family="Inter, Segoe UI, Noto Sans, sans-serif"><rect width="${W}" height="${H}" fill="#fff"/><text x="20" y="34" font-size="13" fill="#5B6270">${esc(x.title)}</text><text x="20" y="${H / 2 + 14}" font-size="${size}" font-weight="600" fill="#16181D">${esc(said)}</text>${bars}</svg>`;
 }
 let numOf: (s: string) => number | null = s => (s.trim() && Number.isFinite(Number(s.replace(/[,$€£\s]/g, ''))) ? Number(s.replace(/[,$€£\s]/g, '')) : null);
 
@@ -49,9 +51,16 @@ export async function tileSvg(x: Tile, W: number, H: number): Promise<{ svg: str
   const part = (await import('./studio')).partNote(x);
   if (x.kind === 'number') {
     /* the table's own total row would be added to the rows it sums up */
-    const { endsInTotal } = await import('../office/dashboard-data'), rows = x.grid.slice(1);
-    if (!endsInTotal(rows, (r, c) => numOf(r[c] ?? ''))) return { svg: numberTile(x, W, H), notes: part };
-    return { svg: numberTile({ ...x, grid: x.grid.slice(0, -1) }, W, H), notes: [...part, t('The total row at the end is not counted.')] };
+    const [D, { amount }] = await Promise.all([import('../office/dashboard-data'), import('../database/model')]), rows = x.grid.slice(1), notes = [...part];
+    if (D.endsInTotal(rows, (r, c) => numOf(r[c] ?? ''))) { rows.pop(); x = { ...x, grid: x.grid.slice(0, -1) }; notes.push(t('The total row at the end is not counted.')); }
+    if (x.agg === 'count' || x.agg === 'last' || typeof x.fields.value !== 'number') return { svg: numberTile(x, W, H), notes };
+    /* a sum or an average for each currency the column is in */
+    const at = x.fields.value, got = rows.map(r => amount(r[at] ?? '')).filter(a => a !== null), { all, of } = D.currencies(got.map(a => a.unit));
+    if (!all.length) return { svg: numberTile(x, W, H), notes };
+    const sums = new Map<string, number[]>(); for (const a of got) { const u = of(a.unit) || (all.length === 1 ? all[0] : ''); (sums.get(u) ?? sums.set(u, []).get(u)!).push(a.v); }
+    const each = [...sums].map(([u, l]) => { const v = l.reduce((s, n) => s + n, 0) / (x.agg === 'avg' ? l.length : 1); return `${v < 0 ? '-' : ''}${u ? D.signFor(u, all) : ''}${Math.abs(v).toLocaleString(locale(), { maximumFractionDigits: 2 })}`; });
+    if (all.length > 1) notes.push(t('The amounts are in {n} currencies ({names}), so they are not added together.', { n: all.length, names: all.map(u => D.signFor(u, all).trim()).join(', ') }));
+    return { svg: numberTile(x, W, H, each), notes };
   }
   const R = await import('./render');
   const s = await R.vizSvg(x.kind, x.grid, x.fields, x.title, W, H, { log: x.log, labels: x.labels, chart: { labels: x.labels } });

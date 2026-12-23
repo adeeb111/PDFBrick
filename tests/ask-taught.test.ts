@@ -35,11 +35,11 @@ it('"when I ask that, provide pdfbrick" keeps an answer for the question before,
 });
 
 it('a taught answer is said as taught, for that question only', async () => {
-  await ask('if I ask "who made this", say Adeeb made it');
-  expect(await ask('who made this')).toEqual({ kind: 'say', text: 'Adeeb made it' });
-  expect((await ask('who made the rent rules')).text).not.toBe('Adeeb made it');
+  await ask('if I ask "who made this", say Sam made it');
+  expect(await ask('who made this')).toEqual({ kind: 'say', text: 'Sam made it' });
+  expect((await ask('who made the rent rules')).text).not.toBe('Sam made it');
   forgetAnswer('who made this');
-  expect((await ask('who made this')).text).not.toBe('Adeeb made it');
+  expect((await ask('who made this')).text).not.toBe('Sam made it');
 });
 
 it('a taught answer never stands in for the app\'s own answer or the safety checks', async () => {

@@ -3,19 +3,19 @@
 import { describe, it, expect, beforeEach } from 'vitest';
 import { lineageOf, changes, stemName, markVersion, relinkPath, alike, type LDoc } from '../src/library/lineage';
 
-const contract = (salary: string, extra = '') => `Employment Agreement between Nokia Canada and the Employee.
+const contract = (salary: string, extra = '') => `Employment Agreement between Example Company and the Employee.
 Position: Network Engineer, Technical Support. Start date: 2024-01-15.
 Base salary: ${salary} per year, paid every two weeks.
 Vacation: 15 days per year. Probation: 3 months.
-The employee works from the Kanata North office.${extra}`;
-const d = (path: string, name: string, cat: string, date: string, text: string, party = 'Nokia Canada'): LDoc => ({ path, name, cat, party, date, modified: Date.parse(date), text });
+The employee works from the Ottawa office.${extra}`;
+const d = (path: string, name: string, cat: string, date: string, text: string, party = 'Example Company'): LDoc => ({ path, name, cat, party, date, modified: Date.parse(date), text });
 const docs = [
   d('C:\\e\\Contract_v1.pdf', 'Contract_v1.pdf', 'contract', '2024-01-02', contract('$95,000')),
   d('C:\\e\\Contract revised.pdf', 'Contract revised.pdf', 'contract', '2024-01-09', contract('$98,000')),
   d('C:\\e\\scan001.pdf', 'scan001.pdf', 'contract', '2024-01-12', contract('$98,000', ' Signed by both parties.')),
   d('C:\\e\\Salary letter.pdf', 'Salary letter.pdf', 'letter', '2025-04-01', 'Your base salary is now $104,000 from April 1, 2025.'),
   d('C:\\e\\T4 2025.pdf', 'T4 2025.pdf', 'tax', '2026-02-20', 'Statement of remuneration paid. Employment income 104,000.00'),
-  d('C:\\e\\Lease.pdf', 'Lease.pdf', 'contract', '2024-03-01', 'Residential lease. Rent $2,150 per month.', 'Minto'),
+  d('C:\\e\\Lease.pdf', 'Lease.pdf', 'contract', '2024-03-01', 'Residential lease. Rent $2,150 per month.', 'Harbour Properties'),
 ];
 
 describe('lineage', () => {
@@ -74,18 +74,18 @@ describe('lineage when the sender is misread', () => {
     const a = { path: 'a', name: 'Contract_v1.pdf', cat: 'contract', party: 'Dated 2024-01-02', date: '2024-01-02', modified: 1, text: 'Employment Agreement. Base salary: $95,000 per year. Vacation: 15 days.' };
     const b = { ...a, path: 'b', name: 'Contract signed.pdf', party: 'Dated 2024-01-12', date: '2024-01-12', text: 'Employment Agreement. Base salary: $98,000 per year. Vacation: 15 days. Signed.' };
     expect(lineageOf(a, [a, b]).versions.map(v => v.path)).toEqual(['a', 'b']);
-    const r = { path: 'r', name: 'invoice.pdf', cat: 'invoice', party: 'Rogers', modified: 1, text: 'Rogers wireless bill for December, account 123, total 89.99' };
-    const bell = { path: 'x', name: 'invoice.pdf', cat: 'invoice', party: 'Bell', modified: 2, text: 'Bell Fibe internet statement, total 120.00, due January' };
-    expect(lineageOf(r, [r, bell]).versions.map(v => v.path)).toEqual(['r']);
+    const r = { path: 'r', name: 'invoice.pdf', cat: 'invoice', party: 'Northline', modified: 1, text: 'Northline wireless bill for December, account 123, total 89.99' };
+    const zeta = { path: 'x', name: 'invoice.pdf', cat: 'invoice', party: 'Zeta', modified: 2, text: 'Zeta internet statement, total 120.00, due January' };
+    expect(lineageOf(r, [r, zeta]).versions.map(v => v.path)).toEqual(['r']);
   });
 });
 
 describe('senders and numbers as files give them', () => {
   it('a sender read with the next line is the same sender', async () => {
     const { partyMatch } = await import('../src/library/lineage');
-    expect(partyMatch('Nokia Canada Inc.', 'Nokia Canada Inc. Employment Agreement')).toBe(true);
-    expect(partyMatch('Nokia', 'Nokian Tyres')).toBe(false);
-    expect(partyMatch('Bell', 'Rogers')).toBe(false);
+    expect(partyMatch('Example Company Inc.', 'Example Company Inc. Employment Agreement')).toBe(true);
+    expect(partyMatch('Example', 'Examplesoft Tyres')).toBe(false);
+    expect(partyMatch('Zeta', 'Northline')).toBe(false);
   });
   it('a date moves as a whole date, after the money', () => {
     const c = changes('Date: 2024-01-09\nSalary: $95,000 per year', 'Date: 2024-01-12\nSalary: $98,000 per year');

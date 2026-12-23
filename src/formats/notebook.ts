@@ -28,10 +28,26 @@ const plain = (s: string) => s.replace(/\x1b\[[0-9;]*m/g, '');
 const OUT = `font-size:9.5px;line-height:1.4;margin:0 0 8px;padding:4px 8px;white-space:pre-wrap;color:#3F4652;border-left:2px solid #D5DAE1;font-family:${cssStack('Noto Sans Mono').replace(/"/g, "'")}`;
 const ERR = OUT.replace('#3F4652', '#A3261B').replace('#D5DAE1', '#E9A49C');
 
+/* the older kind of notebook (nbformat 3) has other names for the same things: code in `input`, a heading as a cell of
+   its own, and an output's kinds beside it (png, html, text) instead of under `data` */
+type Old = Omit<Cell, 'cell_type'> & { cell_type: string; input?: Src; level?: number; language?: string };
+const KIND3: Record<string, string> = { png: 'image/png', jpeg: 'image/jpeg', svg: 'image/svg+xml', html: 'text/html', latex: 'text/latex', markdown: 'text/markdown', json: 'application/json', javascript: 'application/javascript', pdf: 'application/pdf', text: 'text/plain' };
+function fromV3(c: Old): Cell {
+  if (c.cell_type === 'heading') return { cell_type: 'markdown', source: `${'#'.repeat(Math.min(6, Math.max(1, c.level ?? 1)))} ${join(c.source).replace(/\s*\n\s*/g, ' ')}` };
+  if (c.cell_type !== 'code') return c as Cell;
+  const outputs = (c.outputs ?? []).map((o): Out => {
+    if (o.output_type === 'pyerr') return { ...o, output_type: 'error' };
+    if (o.output_type === 'stream' || o.data) return o;
+    const data: Record<string, Src> = {}; for (const [k, v] of Object.entries(o as unknown as Record<string, Src>)) if (KIND3[k]) data[KIND3[k]] = v;
+    return { output_type: 'display_data', data };
+  });
+  return { cell_type: 'code', source: c.input ?? c.source ?? '', outputs };
+}
+
 export async function notebookToHtml(text: string, name: string): Promise<NotebookDoc> {
-  let nb: { cells?: Cell[]; worksheets?: { cells: Cell[] }[]; metadata?: { kernelspec?: { language?: string }; language_info?: { name?: string } } };
+  let nb: { cells?: Cell[]; worksheets?: { cells?: Old[] }[]; metadata?: { kernelspec?: { language?: string }; language_info?: { name?: string } } };
   try { nb = JSON.parse(text); } catch { throw new Error(t('this is not a notebook (it is not JSON)')); }
-  const cells = nb.cells ?? nb.worksheets?.[0]?.cells;
+  const cells = nb.cells ?? (Array.isArray(nb.worksheets) ? nb.worksheets.flatMap(w => w.cells ?? []).map(fromV3) : undefined);
   if (!Array.isArray(cells)) throw new Error(t('no cells in it'));
   const lang = nb.metadata?.language_info?.name ?? nb.metadata?.kernelspec?.language ?? 'python';
   const { markdownToHtml, styleHtml } = await import('../office/markdown');

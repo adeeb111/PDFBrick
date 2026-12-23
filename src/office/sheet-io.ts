@@ -81,6 +81,8 @@ export interface Sheet {
   /** rows and columns inserted or removed, rows sorted, and cells cut and pasted, since the sheet was read from its Excel file, in order:
    *  saving back into that file moves what sits beside the cells (merged cells, notes, links, pictures, tables) with them */
   moves?: Move[];
+  /** a CSV's numbers put in the app's own form: by cell, that form and the text the file has (saved back as it was) */
+  was?: Record<string, [now: string, file: string]>;
   /** merged cells, as ranges (A1:C2): shown as one cell, its top-left one's value */
   merges?: string[];
   /** the sheet's place in the Excel file it was read from, so saving back finds its original part even after it was
@@ -153,13 +155,14 @@ export const newSheet = (name: string): Sheet =>({ id: sheetId(), name, cells: n
 export const isCode = (v: string) => /^0\d+$/.test(v) || /^-?\d{16,}$/.test(v);
 /** The rows of a CSV or TSV file as a sheet (see readTable: a file with ; between fields is one saved where the comma
  *  is the decimal mark, so its 1,25 and 1.234,56 are numbers 1.25 and 1234.56). */
-export function tableSheet(t: Pick<Delimited, 'rows' | 'text'>, name: string): Sheet {
+export function tableSheet(t: Pick<Delimited, 'rows' | 'text' | 'was'>, name: string): Sheet {
   const s = newSheet(name);
   /* an apostrophe in front is the text's own ('tis), unless it guards a sign, as PDFBrick's own CSV writes '=… */
   t.rows.forEach((r, ri) => r.forEach((v, ci) => v !== '' && s.cells.set(key(ri, ci), /^'(?![=+\-@\t\r])/.test(v) ? `'${v}` : v)));
   /* an amount in euros, pounds or yen keeps its sign on screen, as one typed into a cell does */
   t.rows.forEach((r, ri) => r.forEach((v, ci) => { const m = /^[-(]? ?([€£¥])|([€£¥])\s*$/.exec(v); if (m && typeof literal(v) === 'number') s.styles.set(key(ri, ci), { fmt: 'currency', cur: CUR_SYMBOL[m[1] ?? m[2]] }); }));
   for (const [r, c] of t.text) s.styles.set(key(r, c), { fmt: 'text' });
+  if (t.was) s.was = Object.fromEntries(t.was.map(([r, c, w]) => [key(r, c), [t.rows[r][c], w]]));
   /* text from a file that starts with = is text, never a live formula (any program's, not only PDFBrick's '=); so is a
      code: its zeros in front, and every digit of a long one, stay as written */
   t.rows.forEach((r, ri) => r.forEach((v, ci) => { if (v.startsWith('=') || isCode(v)) s.styles.set(key(ri, ci), { fmt: 'text' }); }));
@@ -717,8 +720,10 @@ const xlText = (t: string) => t.replace(/_x([0-9A-Fa-f]{4})_/g, '_x005F_x$1_').r
  *  formula's answer spills into, written as Excel writes a dynamic array. */
 /** What was typed in a cell as it is written: the number it is (`lv`; null when written as typed) and the number format
  *  a number typed with no format of the cell's own is given (`tf`: 50% a percentage, 2024-01-31 a date). */
+/* (a number that starts with 0, as 007, is a code and stays text; a time or a date, 08:30 or 03/05/2024, is not one:
+   written as text, Excel left it out of its totals) */
 function typedIn(s: Sheet, k: string, raw: string, heads: Set<string>): { lv: ReturnType<typeof literal> | null; tf: NumFmt | undefined } {
-  const lv = raw && !raw.startsWith('=') && !heads.has(k) && s.styles.get(k)?.fmt !== 'text' && !/^\s*-?0\d/.test(raw) && !/^\s*[-+]?\d{16,}\s*$/.test(raw) ? literalAs(raw, s.styles.get(k)?.fmt) : null;
+  const lv = raw && !raw.startsWith('=') && !heads.has(k) && s.styles.get(k)?.fmt !== 'text' && (!/^\s*-?0\d/.test(raw) || /^\s*0\d[:/]/.test(raw)) && !/^\s*[-+]?\d{16,}\s*$/.test(raw) ? literalAs(raw, s.styles.get(k)?.fmt) : null;
   return { lv, tf: typeof lv === 'number' && !s.styles.get(k)?.fmt ? typedFmt(raw) : undefined };
 }
 /** Whether writeXlsx gives the cell at `k` a number format of its own from what was typed in it (so its look in the

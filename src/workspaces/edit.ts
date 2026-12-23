@@ -11,7 +11,7 @@ import { drawings, numberSlide } from '../draw/store';
 import { pageInk, toPrims, toSvg } from '../draw/display';
 import { emptyPage, uid, type DPage } from '../draw/model';
 import { withoutArt } from '../draw/pdf';
-import { commitDrawings } from '../draw/commit';
+import { commitDrawings, movePages, onlySavedSince, pagesAfter } from '../draw/commit';
 import { isDeck as deckDoc } from '../office/hidden-slides';
 import { notesText, setNotesText } from '../office/speaker-notes';
 import { flowFrame, flowSize } from '../office/flow';
@@ -340,9 +340,25 @@ function citeUnderCaret() {
   if (!el && !document.querySelector('.evcard')) return;
   void import('../research/write-cite').then(m => m.evidenceCard(el));
 }
+/** A save lays the text on screen into the PDF, which changes nothing here: Edit stays as it is, cursor, typing and
+ *  scroll with it, and only the page under it is brought up to date. (Drawn again, the cursor went to the start of the
+ *  document, so what was typed after Ctrl+S landed there, and a slide's notes being typed were lost.) False when
+ *  something else changed, and Edit has to be drawn again. */
+export function keepsUp(): boolean {
+  const id = state.activeDoc;
+  if (!id || !root?.isConnected || shownFor?.doc !== id || shownFor.page !== state.currentPage || !onlySavedSince(id, shownRev)) return false;
+  shownRev = controller.current(id).id;
+  void loadPage(true).catch(e => console.warn('[PDFBrick] the page under the text', e));
+  return true;
+}
+/** The version of the file Edit shows. */
+let shownRev: number | null = null;
+
 export function unmountEdit() {
   flushEdits();
-  shownFor = null;
+  /* (the strip of notes left behind loses the keyboard a moment later: by then it speaks for no slide) */
+  notesAt = null;
+  shownFor = null; shownRev = null;
   document.removeEventListener('selectionchange', updateRibbon);
   document.removeEventListener('selectionchange', citeUnderCaret);
   document.removeEventListener('dblclick', onEqDblClick);
@@ -358,20 +374,17 @@ async function addSlide(layout: I.SlideLayout) {
   flushEdits();
   const id = docId(), at = state.currentPage + 1;
   const { PDFDocument } = await import('pdf-lib');
-  await controller.apply(id, {
+  const S = await import('../office/slide-tools');
+  await movePages(id, {
     kind: 'insert-blank', label: t('Added a slide'),
     async run(bytes) {
       const doc = await PDFDocument.load(bytes, { updateMetadata: false });
       (await import('../core/page-size')).insertPageLike(doc, at, doc.getPage(Math.min(state.currentPage, doc.getPageCount() - 1)));
       return doc.save();
     },
-  });
-  // the slides after it move down one place, with their text boxes and shapes
-  const map: number[] = [];
-  for (let i = 0; i < controller.current(id).pageCount; i++) map[i] = i >= at ? i + 1 : i;
-  for (const i of drawings.allPages(id).keys()) map[i] ??= i >= at ? i + 1 : i;
-  drawings.remap(id, map);
-  const th = deckTheme(id), S = await import('../office/slide-tools'), z = slideSize(), design = th?.name ? th : undefined, spell = drawings.page(id, at - 1).spell;
+  /* the slides after it move down one place, with their text boxes and shapes, and Undo brings them back */
+  }, pagesAfter(at), undefined, () => {
+  const th = deckTheme(id), z = slideSize(), design = th?.name ? th : undefined, spell = drawings.page(id, at - 1).spell;
   /* (a deck whose design was not chosen here: the background, colours and footer of the slide before it) */
   const prev = drawings.page(id, at - 1), bg = design?.bg ?? prev.covers.find(c => c.id.startsWith('CV:bg'))?.fill, first = prev.frames.find(f => /^(ctrT|t)itle/.test(f.ph ?? '')), head = /color:\s*(#[0-9a-f]{6})/i.exec(first?.html ?? '')?.[1];
   const look = design ?? (bg ? { accent: head ?? pageInk(prev), text: pageInk(prev) } : undefined);
@@ -383,6 +396,7 @@ async function addSlide(layout: I.SlideLayout) {
     if (spell) q.spell = spell;
     numberSlide(q, at);
   });
+  });
   state.currentPage = at;
   refresh('doc', 'status');
 }
@@ -390,8 +404,9 @@ async function addSlide(layout: I.SlideLayout) {
 const deckTheme = (id: string) => [...Array(controller.current(id).pageCount).keys()].map(i => drawings.page(id, i).theme).find(Boolean);
 /** The footer's date: today's, kept up to date ('auto'), or the words typed. */
 const footDate = (d?: string) => (!d ? undefined : d === 'auto' ? { auto: true, text: new Date().toLocaleDateString(locale()) } : { auto: false, text: d });
-async function loadPage() {
-  const id = docId(), rev = controller.current(id), base = await withoutArt(rev.bytes);
+async function loadPage(kept = false) {
+  const id = docId(), rev = controller.current(id); shownRev = rev.id;
+  const base = await withoutArt(rev.bytes);
   // a PDF with no drawn art is the same file: its own copy in the page renderer is used, not a second one
   const key = baseKey = base === rev.bytes ? id : `${id}#base`;
   const l = await renderer.sync(key, rev.id, base);
@@ -428,7 +443,7 @@ async function loadPage() {
   delete $('.editpage', root)!.dataset.sig;
   paintArt(); renderFrames(); updateRibbon(); sizeDocument();
   if (pickText) void showPickable();
-  if (docMode()) requestAnimationFrame(() => { const ed = layer.querySelector<HTMLElement>('.ork-box .ork-frame'); if (ed && !W.activeFrame()) { ed.focus({ preventScroll: true }); } });
+  if (docMode() && !kept) requestAnimationFrame(() => { const ed = layer.querySelector<HTMLElement>('.ork-box .ork-frame'); if (ed && !W.activeFrame()) { ed.focus({ preventScroll: true }); } });
 }
 
 /** In a document the sheet grows with the text; dashed lines show where pages will break. */
@@ -542,7 +557,8 @@ function wireNotes() {
 function saveNotes() {
   window.clearTimeout(notesTimer); notesTimer = 0;
   const ta = root?.querySelector<HTMLTextAreaElement>('.slidenotes textarea'), at = notesAt;
-  if (!ta || !at || !controller.get(at.doc)) return;
+  /* (only a strip that has been given that slide's words: one just drawn is empty, and would take the notes away) */
+  if (!ta || !at || ta.dataset.at !== `${at.doc}|${at.page}` || !controller.get(at.doc)) return;
   if (document.activeElement !== ta) notesAt = null;
   const text = ta.value.replace(/\s+$/, '');
   if (text === notesText(drawings.page(at.doc, at.page)).replace(/\s+$/, '')) return;
@@ -554,9 +570,13 @@ function paintNotes() {
   box.hidden = !slides(); if (box.hidden) return;
   box.style.width = `${pageW * PT * state.zoom}px`;
   const ta = $<HTMLTextAreaElement>('textarea', box)!;
-  if (document.activeElement === ta) return;
+  const at = `${docId()}|${state.currentPage}`, here = document.activeElement === ta;
+  if (here && ta.dataset.at === at) return;
+  /* (another slide came while it was typed in: those words are kept with theirs first) */
+  if (here) { saveNotes(); notesAt = { doc: docId(), page: state.currentPage }; }
   const words = notesText(page());
   if (ta.value !== words) ta.value = words;
+  ta.dataset.at = at;
 }
 /** A slide's shapes, pictures, tables and ink, drawn under the text boxes: an area over each one, to pick and move it. */
 function renderItems() {
@@ -1668,7 +1688,7 @@ async function duplicateSlide() {
   flushEdits();
   const id = docId(), at = state.currentPage + 1;
   const { PDFDocument } = await import('pdf-lib');
-  await controller.apply(id, {
+  await movePages(id, {
     kind: 'insert-blank', label: t('Duplicated the slide'),
     async run(bytes) {
       const doc = await PDFDocument.load(bytes, { updateMetadata: false });
@@ -1676,11 +1696,7 @@ async function duplicateSlide() {
       await (await import('../core/carry')).duplicatePages(doc, [state.currentPage], at);
       return doc.save();
     },
-  });
-  const map: number[] = [];
-  for (let i = 0; i < controller.current(id).pageCount; i++) map[i] = i >= at ? i + 1 : i;
-  for (const i of drawings.allPages(id).keys()) map[i] ??= i >= at ? i + 1 : i;
-  drawings.remap(id, map);
+  }, pagesAfter(at), undefined, () => {
   /* the copy is made from the slide as it is after the move (its jumps to other slides already point where they go) */
   const src = structuredClone(drawings.page(id, at - 1));
   /* every item gets a new id (a background stays one), and builds point at the new ids */
@@ -1696,6 +1712,7 @@ async function duplicateSlide() {
   delete src.secs;
   numberSlide(src, at);
   drawings.change(id, at, q => Object.assign(q, src));
+  });
   state.currentPage = at;
   refresh('doc', 'status');
 }

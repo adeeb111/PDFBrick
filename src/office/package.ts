@@ -5,7 +5,7 @@
 // relationships and content types kept consistent. In Excel, a cell that was not changed keeps its exact original
 // XML, so its borders, number formats and rich text stay as Excel wrote them.
 import { setSmartWords } from './smartart';
-import { addInto, around, bodyBlocks, blocksOf, childrenOf, floatBack, headingWords, joinParas, endsInWords, listBack, mendBookmarks, parasIn, plainText, sectionEnds, tocBack } from './docx-keep';
+import { addInto, afterBreak, around, atBreaks, breaksBack, marksIn, marksNow, ownMarks, bodyBlocks, blocksOf, childrenOf, floatBack, headingWords, joinParas, endsInWords, listBack, mendBookmarks, parasIn, plainText, sectionEnds, tocBack } from './docx-keep';
 import { inlineBack } from './docx-inline';
 import { docxToHtml, htmlToDocx } from './docx-io';
 import { showIn } from './pptx-timing';
@@ -335,6 +335,15 @@ export function mergeDocx(original: Uint8Array, fresh: Uint8Array, keep: Record<
     for (const k of Object.values(keep)) if (out[k] && /<w:comment(?:Reference|RangeStart)\b/.test(txt(out, k))) set(out, k, stripComments(txt(out, k)));
   };
   body = body.replace(/(<w:(footnote|endnote)Reference\b[^>]*\bw:id=")([^"]*)(")/g, (w, a, k: 'footnote' | 'endnote', id, b) => (noteIds[k].has(id) ? `${a}${noteIds[k].get(id)}${b}` : w));
+  /* blocks with note or comment marks or a page break (S, C): Word's own with the numbers those have now; kept while they
+     have the same marks, else written new with Word's settings round them */
+  const other = new Set<number>(), after = new Set<string>();
+  { const map = /<!--PBI:([\s\S]*?)-->/.exec(body); if (map) { body = body.replace(map[0], ''); marksNow(oBlocks, map[1]); } }
+  body = body.replace(/<!--PB([KX]):([\d-]+)-->(?:<!--PB([SC])-->)?([\s\S]*?)<!--\/PB\1-->/g, (_m, k: string, at: string, kind: string | undefined, made: string) => {
+    if (kind === 'C') after.add(at); else other.add(Number(at.split('-')[0]));
+    const orig = kind && k === 'K' ? blocksOf(oBlocks, at) : undefined, to = orig !== undefined && marksIn(orig) !== marksIn(made) ? 'X' : k;
+    return `<!--PB${to}:${at}-->${made}<!--/PB${to}-->`;
+  });
   // drawing ids are unique across the document's parts (Word repairs a file where two are the same)
   /* the parts the new file brought (headers, footers) and the notes laid into the original's notes part: their
      drawing ids and list numbers are moved the same way as the body's */
@@ -465,7 +474,7 @@ export function mergeDocx(original: Uint8Array, fresh: Uint8Array, keep: Record<
     for (let one; BETWEEN.test(body.slice(at, at + 40)) && (one = childrenOf(body.slice(at, at + 2000))[0]);) at += one.length;
     body = body.slice(0, at) + b + body.slice(at);
   });
-  body = body.replace(/<!--PBK:([\d-]+)-->([\s\S]*?)<!--\/PBK-->/g, (_m, at: string, made: string) => tocs.get(at) ?? blocksOf(oBlocks, at) ?? made);
+  body = body.replace(/<!--PBK:([\d-]+)-->([\s\S]*?)<!--\/PBK-->/g, (_m, at: string, made: string) => { const x = tocs.get(at) ?? blocksOf(oBlocks, at) ?? made; return after.has(at) ? afterBreak(x, false) : x; });
   /* (a picture written here is the original's while it is the same image) */
   const bytesOf = (r: Rel | undefined) => (r && r.mode !== 'External' ? out[resolve(main, r.target)] ?? O[resolve(main, r.target)] : undefined);
   const sameImage = (oId: string, fId: string) => {
@@ -484,7 +493,7 @@ export function mergeDocx(original: Uint8Array, fresh: Uint8Array, keep: Record<
   /* a piece of XML with what its numbers stand for: a link's address, a picture's size and content */
   const keyed = (at: Parts, list: Rel[], base: string) => (x: string) => x
     .replace(/\b(r:(?:id|embed|link))="([^"]+)"/g, (_w, a: string, id: string) => { const r = list.find(q => q.id === id), b = r && r.mode !== 'External' ? at[resolve(base, r.target)] : undefined; return `${a}="${!r ? '' : r.mode === 'External' ? r.target : bytesKey(b)}"`; })
-    .replace(/<w:id w:val="[^"]*"\/>|<!--PBF:[\d.]+-->/g, '').replace(/(<(?:wp:docPr|pic:cNvPr)\b)[^>]*?(\/?>)/g, '$1$2');
+    .replace(/(<w:(?:footnoteReference|endnoteReference|comment\w+)\b[^>]*?\bw:id=")[^"]*"/g, '$1"').replace(/<w:id w:val="[^"]*"\/>|<!--PBF:[\d.]+-->/g, '').replace(/(<(?:wp:docPr|pic:cNvPr)\b)[^>]*?(\/?>)/g, '$1$2');
   const inline = (made: string, orig: string): string => {
     if (!wasRead) {
       const of = new Map<string, string>(); let key = (x: string) => x;
@@ -492,7 +501,8 @@ export function mergeDocx(original: Uint8Array, fresh: Uint8Array, keep: Record<
         const d = docxToHtml(original), p = d.page;
         const Z = safeUnzip(htmlToDocx(d.html, { w: p.w, h: p.h, margin: p.margin, sides: p.sides, numbers: p.numbers, notes: p.notes, track: p.track, comments: p.comments, sects: p.sects, styles: p.styles, sources: p.sources, lang: p.lang }, '', { keep: true, rewrite: true, ...(d.bases ? { bases: d.bases } : {}) }));
         for (const m of txt(Z, 'word/document.xml').matchAll(/<!--PBX:([\d-]+)-->([\s\S]*?)<!--\/PBX-->/g)) {
-          const a = parasIn(blocksOf(oBlocks, m[1]) ?? ''), b = parasIn(m[2]);
+          let a = parasIn(blocksOf(oBlocks, m[1]) ?? ''); const b = parasIn(m[2]);
+          if (a.length === 1 && b.length > 1) a = atBreaks(a[0]);
           if (a.length === b.length) a.forEach((o, i) => of.set(o, b[i]));
         }
         key = keyed(Z, rels(txt(Z, 'word/_rels/document.xml.rels')), 'word/document.xml');
@@ -502,10 +512,14 @@ export function mergeDocx(original: Uint8Array, fresh: Uint8Array, keep: Record<
     const was = wasRead.of.get(orig);
     return was ? inlineBack(made, was, orig, keyed(out, keepRels, main), wasRead.key, plainText) : made;
   };
-  body = body.replace(/<!--PBX:([\d-]+)-->([\s\S]*?)<!--\/PBX-->/g, (_m, at: string, made: string) => {
+  body = body.replace(/<!--PBX:([\d-]+)-->([\s\S]*?)<!--\/PBX-->/g, (_m, at: string, made0: string) => {
+    const made = after.has(at) ? afterBreak(made0, true) : made0;
+    /* (a page break written here as "page break before" is not put back as well; a note or comment mark neither lost nor
+       twice) */
+    const one = (x: string) => x.replace(/<w:br\b[^>]*\sw:pbr="own"[^>]*\/>/g, ''), whole = (f: (i?: typeof inline) => string) => { const a = f(inline), was = marksIn(made); if (marksIn(a) === was) return one(a); const b = f(); return one(marksIn(b) === was ? b : made); };
     try {
       /* a list changed here: what floats beside its items goes back to them */
-      if (at.includes('-')) { const [a, b] = at.split('-').map(Number); return listBack(made, oBlocks.slice(a, b + 1), { same: sameImage, shows, inline }); }
+      if (at.includes('-')) { const [a, b] = at.split('-').map(Number); return whole(i => listBack(made, oBlocks.slice(a, b + 1), { same: sameImage, shows, inline: i })); }
       let orig = oBlocks[Number(at)];
       if (orig && /^<w:p\b/.test(orig)) {
         const joined = [orig], now = textIn(made);
@@ -515,12 +529,13 @@ export function mergeDocx(original: Uint8Array, fresh: Uint8Array, keep: Record<
         }
         orig = joinParas(joined);
       }
-      return around(made, orig, { same: sameImage, shows, inline });
+      return whole(i => around(made, orig, { same: sameImage, shows, inline: i }));
     } catch { return made; }
   });
   body = body.replace(/<!--PBF:[\d.]+-->/g, '');
   /* (two tables side by side would join, and the body cannot end on one: an empty paragraph between, as written new) */
   if (keptBlocks) body = body.replace(/<\/w:tbl>(?=\s*(?:<w:tbl\b|<w:sectPr\b|<\/w:body>))/g, '</w:tbl><w:p/>');
+  body = ownMarks(breaksBack(body, other), oBlocks);
   body = sectionEnds(body, endsInWords(oBlocks));
   // the sections: the original's settings, with the page, headers, footers and page numbers as saved here. Each is
   body = mendBookmarks(body);

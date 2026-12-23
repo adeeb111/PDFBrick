@@ -27,8 +27,8 @@ describe('the lines', () => {
   });
   it('tidy an empty name away, and use yours once given', () => {
     expect(pick('morning').replace('Good morning!', 'Morning.')).not.toMatch(/,\s*[.!]|\s[.!]/);
-    lifeSet('name', 'Adeeb');
-    expect(Array.from({ length: 10 }, () => pick('morning')).join(' ')).toContain('Adeeb');
+    lifeSet('name', 'Sam');
+    expect(Array.from({ length: 10 }, () => pick('morning')).join(' ')).toContain('Sam');
   });
 });
 
@@ -111,8 +111,8 @@ describe('what you tell Ask', () => {
     expect((await respond('tell me a joke', src())).kind).toBe('say');
     await respond('say it like "Ha. Good one." instead', src());
     expect(await respond('tell me a joke', src())).toMatchObject({ kind: 'say', text: 'Ha. Good one.' });
-    await respond('call me Adeeb', src());
-    expect(told(md => md).map(x => x.label).join(' | ')).toMatch(/Calls you Adeeb.*joke|joke.*Calls you Adeeb/);
+    await respond('call me Sam', src());
+    expect(told(md => md).map(x => x.label).join(' | ')).toMatch(/Calls you Sam.*joke|joke.*Calls you Sam/);
     expect((await respond('what have you been told?', src())).kind === 'say').toBe(true);
     await respond('forget my name', src());
     expect(lifeGet('name')).toBeUndefined();

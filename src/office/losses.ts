@@ -5,6 +5,7 @@ import { unzipSync, strFromU8 } from 'fflate';
 import { t, currentLang } from '../i18n/i18n';
 import { parseXml, all } from '../formats/xmlite';
 import { readPivot, fitsExcel } from './sheet-pivot';
+import { parasIn, plainText } from './docx-keep';
 
 // Keyed by the open document's id (two files of the same name keep their own warnings)
 const byDoc = new Map<string, string[]>();
@@ -132,6 +133,42 @@ function hiddenOutsideBody(file: Uint8Array): boolean {
   } catch { return true; }
 }
 
+/** What a Word file about to be saved has lost of paragraphs still in it: fields that became plain text, hidden text,
+ *  borders, shading and tab stops. What went with words taken out here is not lost, and not named. */
+export function fieldsAndLooksLost(original: Uint8Array, saved: Uint8Array): string[] {
+  const read = (b: Uint8Array) => { const x = unzipSync(b, { filter: f => f.name === 'word/document.xml' })['word/document.xml']; return x ? parasIn(strFromU8(x)).map(xml => ({ xml, text: plainText(xml).trim() })) : []; };
+  let was: { xml: string; text: string }[], now: { xml: string; text: string }[];
+  try { was = read(original); now = read(saved); } catch { return []; }
+  const byText = new Map<string, string>(); for (const q of now) byText.set(q.text, (byText.get(q.text) ?? '') + q.xml);
+  /* (links and contents are written as Write's own) */
+  const kinds = (x: string) => [...x.matchAll(/<w:instrText\b[^>]*>\s*([A-Za-z]+)|<w:fldSimple\b[^>]*\sw:instr="\s*([A-Za-z]+)/g)].map(m => (m[1] ?? m[2]).toUpperCase()).filter(k => !/^(HYPERLINK|TOC|PAGEREF|REF)$/.test(k));
+  const shown = (x: string) => [...x.matchAll(/w:fldCharType="separate"([\s\S]*?)w:fldCharType="end"|<w:fldSimple\b[^>]*>([\s\S]*?)<\/w:fldSimple>/g)].map(m => plainText(m[1] ?? m[2]).trim()).filter(Boolean);
+  const LOOKS = [/<w:pBdr>/, /<w:pPr>(?:(?!<\/w:pPr>|<w:rPr>)[\s\S])*<w:shd\b/, /<w:tabs>/];
+  const out = new Set<string>();
+  for (const { xml, text } of was) {
+    const f = kinds(xml), hid = VANISH.test(xml) && /<w:t\b/.test(xml), looks = LOOKS.filter(l => l.test(xml));
+    if (!text || (!f.length && !hid && !looks.length)) continue;
+    let mine = byText.get(text), whole = text;
+    if (mine === undefined) { /* (changed: the paragraphs that hold a third or more of its words) */
+      const bits = text.length < 12 ? [text] : Array.from({ length: Math.min(40, Math.floor((text.length - 12) / 4) + 1) }, (_, k) => text.slice(k * 4, k * 4 + 12));
+      const l = now.filter(q => bits.some(s => q.text.includes(s))); if (bits.filter(s => l.some(q => q.text.includes(s))).length * 3 < bits.length) continue; mine = l.map(q => q.xml).join(''); whole = l.map(q => q.text).join(' '); }
+    if (f.some(k => !kinds(mine!).includes(k)) && shown(xml).some(s => whole.includes(s))) out.add(t('fields'));
+    if (hid && !VANISH.test(mine)) out.add(t('hidden text'));
+    if (looks.some(l => !l.test(mine!))) out.add(t('paragraph borders, shading or tab stops'));
+  }
+  return [...out].sort();
+}
+/** Asked before a Word file that lost some of those is written: true to go ahead (asked once for the same). `over`: the
+ *  file it was opened from is written over. */
+export async function okToLose(key: string, shownName: string, original: Uint8Array | undefined, saved: Uint8Array, over: boolean): Promise<boolean> {
+  const l = original ? fieldsAndLooksLost(original, saved) : [];
+  if (!l.length || lostAgreed.get(key) === l.join()) return true;
+  if (!(await (over ? ask(t('The saved file would have fewer of these than the one you opened: {things}. If you took them out yourself, save over it.', { things: list(l) }), t('Save over it')) : ask(t('{note}\n\nSave anyway?', { note: lossNote(shownName, l) }))))) return false;
+  lostAgreed.set(key, l.join());
+  return true;
+}
+const lostAgreed = new Map<string, string>();
+
 /** Of what is kept, what is not shown here either: a presentation's transitions, animations, charts, SmartArt, video and
  *  sound are. */
 export const unseen = (name: string, kept: string[]) => { const seen = new Set([t('animations'), t('slide transitions'), t('video and sound'), t('charts'), 'SmartArt']); return /\.pptx$/i.test(name) ? kept.filter(x => !seen.has(x)) : kept; };
@@ -170,7 +207,7 @@ export async function okToSave(key: string, shownName: string): Promise<boolean>
 }
 const agreed = new Map<string, string[]>();
 /** The document closed. */
-export function forgetLosses(key: string) { byDoc.delete(key); agreed.delete(key); }
+export function forgetLosses(key: string) { byDoc.delete(key); agreed.delete(key); lostAgreed.delete(key); }
 
 /** Where a Word file takes its template from when that is another computer or a web site: Word fetches it as the file
  *  opens. (A template on this computer is the usual case, and is not named.) */

@@ -4,6 +4,8 @@
 // agent is chosen where a model is, at the top of Ask or in Settings. The desktop app keeps the switch in a file the MCP
 // server reads too (aiswitch.rs).
 
+import { t } from '../i18n/i18n';
+
 export type AiSwitch = 'off' | 'ask' | 'mcp';
 const KEY = 'pdfbrick.ai.switch';
 const valid = (m: unknown): m is AiSwitch => m === 'off' || m === 'ask' || m === 'mcp';
@@ -40,13 +42,26 @@ export async function loadAiSwitch(): Promise<AiSwitch> {
   return cur;
 }
 
-/** Moves the switch: Off closes Ask's panel and stops its background work at once; your agent leaves Ask open. */
-export async function setAiSwitch(m: AiSwitch): Promise<void> {
+/** Moves the switch: Off closes Ask's panel and stops its background work at once; your agent leaves Ask open. What the
+ *  agent may do is what the desktop keeps: when that cannot be changed the switch stays where it was and it is said, so
+ *  the app never shows Offline while the agent still gets in. False when it stayed. */
+export async function setAiSwitch(m: AiSwitch): Promise<boolean> {
   m = allowed(m);
+  if (desktop()) {
+    try { await (await import('@tauri-apps/api/core')).invoke('ai_switch_set', { mode: m }); }
+    catch (e) {
+      if (m === 'mcp' || cur === 'mcp') {
+        console.warn('[PDFBrick] the AI switch', e);
+        (await import('../app/dom')).toast(cur === 'mcp' ? t('Your agent could not be turned off, so it can still use PDFBrick. Try again, or close PDFBrick and its AI app.') : t('Your agent could not be turned on. Try again.'), 'bad');
+        dispatchEvent(new CustomEvent('pdfbrick:ai-switch', { detail: cur }));
+        return false;
+      }
+    }
+  }
   cur = m;
   try { localStorage.setItem(KEY, m); } catch { /* this session only */ }
   mark();
-  if (desktop()) { try { await (await import('@tauri-apps/api/core')).invoke('ai_switch_set', { mode: m }); } catch { /* kept in this window */ } }
   if (!askOn()) { (await import('../agent/chat-ui')).closeChat(); }
   dispatchEvent(new CustomEvent('pdfbrick:ai-switch', { detail: m }));
+  return true;
 }

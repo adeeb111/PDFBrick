@@ -80,7 +80,7 @@ export function mountSettings(el: HTMLElement) {
     const link = el.closest<HTMLElement>('[data-url]')?.dataset.url;
     if (link) { void import('../onboard/report').then(m => m.openLink(link)); return; }
     const go = el.closest<HTMLElement>('[data-go]')?.dataset.go;
-    if (go) { root.querySelector(`#set-${go}`)?.scrollIntoView({ block: 'start' }); root.querySelectorAll('[data-go]').forEach(b => b.toggleAttribute('aria-current', b === el.closest('[data-go]'))); return; }
+    if (go) { choseAt = Date.now(); root.querySelector(`#set-${go}`)?.scrollIntoView({ block: 'start' }); root.querySelectorAll('[data-go]').forEach(b => b.toggleAttribute('aria-current', b === el.closest('[data-go]'))); return; }
     const clear = KEPT.find(k => k.id === el.closest<HTMLElement>('[data-clear]')?.dataset.clear);
     if (clear) {
       void ask(`${clear.ask()}\n\n${t(clear.what)}\n\n${t('This cannot be undone.')}`).then(yes => { if (yes) void clear.clear().then(() => { toast(clear.done()); refresh('chrome'); renderSettings(); }, e => toast(String((e as Error)?.message ?? e), 'bad')); });
@@ -145,7 +145,8 @@ async function chooseLang(v: string) {
 // Draw's tools, read when the table is drawn, so their names follow a language chosen since
 let drawTools: { key: string; label: string }[] = [];
 void import('../workspaces/draw').then(m => { drawTools = m.TOOLS.filter(x => x.key); });
-const drawKeys = (): [string, string][] => drawTools.map(x => [x.key.toUpperCase(), x.label]);
+/* (the router and the radio link are the Network pack's: without it their keys do nothing) */
+const drawKeys = (): [string, string][] => drawTools.filter(x => state.prefs.packNetwork === 'on' || !/^[rk]$/.test(x.key)).map(x => [x.key.toUpperCase(), x.label]);
 
 function draw() {
   const p = state.prefs as unknown as Record<string, unknown>;
@@ -218,4 +219,20 @@ function draw() {
       <div class="about-line">${desktop() && !storeCopy() ? `<button class="lnk" data-update>${esc(t('Check for updates'))}</button>` : ''}<button class="lnk" data-news>${esc(t("What's new"))}</button><button class="lnk" data-limits>${esc(t('Known limits'))}</button><button class="lnk" data-report>${esc(t('Report a problem'))}</button><button class="lnk" data-learn>${esc(t('Learn PDFBrick'))}</button><button class="lnk" data-url="https://github.com/adeeb111/PDFBrick/blob/main/LICENSE">${esc(t('Licence'))}</button><button class="lnk" data-url="https://github.com/adeeb111/PDFBrick/blob/main/THIRD-PARTY-NOTICES.md">${esc(t('Third-party notices'))}</button></div>
     </div></main></div>`;
   wireIntelligence(root, renderSettings);
+  followScroll(root);
+}
+/** The menu at the side marks the section being read; one just chosen there stays marked, also at the end of the page,
+ *  where the last sections cannot reach the top. */
+let choseAt = 0;
+function followScroll(root: HTMLElement) {
+  const mark = () => {
+    if (Date.now() - choseAt < 400) return;
+    const box = root.querySelector<HTMLElement>('.settings main'); if (!box) return;
+    const heads = [...root.querySelectorAll<HTMLElement>('[data-go]')].map(b => ({ b, top: root.querySelector(`#set-${b.dataset.go}`)?.getBoundingClientRect().top ?? Infinity }));
+    const line = Math.max(0, box.getBoundingClientRect().top) + 120, end = box.scrollHeight > box.clientHeight + 4 && box.scrollTop + box.clientHeight >= box.scrollHeight - 4;
+    const now = (end ? heads.at(-1) : heads.filter(h => h.top <= line).at(-1)) ?? heads[0]; if (!now) return;
+    for (const h of heads) h.b.toggleAttribute('aria-current', h === now);
+  };
+  root.querySelectorAll<HTMLElement>('.settings, .settings main').forEach(x => x.addEventListener('scroll', mark, { passive: true }));
+  mark();
 }

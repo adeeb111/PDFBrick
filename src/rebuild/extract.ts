@@ -114,7 +114,18 @@ function twoColumns(all: PdfTextRun[]): PdfTextRun[][] | null {
   /* (a column's first or last line a fraction of a point higher or lower than the other's, or in another size on the
      same baseline, is in its column, not above or below both: it would be a paragraph of its own) */
   const tol = (r: Chunk) => r.runs[0].fontSize * 0.5;
-  const above = (r: Chunk) => cy0(r) < top - tol(r), below = (r: Chunk) => cy0(r) > bottom + tol(r);
+  /* (and so are lines that run straight on from its own, set as they are, where the other column starts lower or ends
+     sooner: up to the first gap, other size, or line across both) */
+  const own = new Set<Chunk>();
+  for (const side of [left, right]) for (const up of [true, false]) {
+    const inside = side.filter(r => cy0(r) >= top - tol(r) && cy0(r) <= bottom + tol(r)), sizes = new Set(inside.map(r => Math.round(r.runs[0].fontSize)));
+    let at = up ? Math.min(...inside.map(cy0)) : Math.max(...inside.map(cy0));
+    for (const r of side.filter(r => (up ? cy0(r) < top - tol(r) : cy0(r) > bottom + tol(r))).sort((a, b) => (up ? cy0(b) - cy0(a) : cy0(a) - cy0(b)))) {
+      if (Math.abs(cy0(r) - at) > r.runs[0].fontSize * 1.9 || !sizes.has(Math.round(r.runs[0].fontSize)) || spans.some(s => (cy0(s) - at) * (cy0(s) - cy0(r)) <= 0)) break;
+      own.add(r); at = cy0(r);
+    }
+  }
+  const above = (r: Chunk) => !own.has(r) && cy0(r) < top - tol(r), below = (r: Chunk) => !own.has(r) && cy0(r) > bottom + tol(r);
   /* (each part in the order the page draws it, as read) */
   const order = new Map(all.map((r, i) => [r, i])), sorted = (cs: Chunk[]) => flat(cs).sort((a, b) => order.get(a)! - order.get(b)!);
   return [

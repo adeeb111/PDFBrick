@@ -177,7 +177,7 @@ describe('a paper\'s details from its first page', () => {
     L('Latency-Aware Resource Allocation for', 24, 0.1),
     L('Industrial 5G Networks', 24, 0.13),
     L('Ann Smith¹, Bo Lee*² and Ji-Woo Kim³', 11, 0.18),
-    L('¹University of Ottawa  ²Nokia', 9, 0.21),
+    L('¹University of Ottawa  ²Example Company', 9, 0.21),
     L('Abstract—Industrial control needs bounded latency. We show a scheduler that meets it for most', 9, 0.3),
     L('traffic classes in measured factories.', 9, 0.32),
     L('Index Terms—5G, URLLC, scheduling', 9, 0.35),

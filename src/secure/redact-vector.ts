@@ -8,6 +8,7 @@
 // unseen), one across a mark's edge makes the page a picture. Drawings inside reused parts (form XObjects) are not
 // cut: one under a mark, a shading there included, makes the page a picture. The same reading is the check after
 // redacting: anything it would still take out, or could not, means the redaction failed.
+import { visibleBox } from '../core/page-size';
 import { PDFDocument, PDFName, PDFArray, PDFDict, PDFNumber, PDFRef, PDFStream, PDFRawStream, type PDFPage } from 'pdf-lib';
 import { tokens, type M } from '../core/content';
 import { decodeWhole, plainContents } from '../inspect/stream';
@@ -100,7 +101,7 @@ export function vectorUnder(doc: PDFDocument, page: PDFPage, marks: Box[], toSho
   };
   const overlaps = (r: Box) => marks.some(b => Math.min(r.x + r.w, b.x + b.w) - Math.max(r.x, b.x) > EPS && Math.min(r.y + r.h, b.y + b.h) - Math.max(r.y, b.y) > EPS);
   const boxOf = (pts: P[]): Box => { const xs = pts.map(p => p.x), ys = pts.map(p => p.y), x = Math.min(...xs), y = Math.min(...ys); return { x, y, w: Math.max(...xs) - x, h: Math.max(...ys) - y }; };
-  const { width: W, height: H } = page.getCropBox(), rot = page.getRotation().angle % 180 !== 0;
+  const { width: W, height: H } = visibleBox(page), rot = page.getRotation().angle % 180 !== 0;
   const whole: Box = { x: -1e6, y: -1e6, w: 2e6 + (rot ? H : W), h: 2e6 + (rot ? W : H) };
   let ops = 0, stuck = false, removedN = 0, textHit = false;
 

@@ -33,6 +33,14 @@ export function createEngine(remote: Remote, o: { store?: KeptStore; busy?: () =
     bot,
     async respond(ask, direct) {
       const why: string[] = [];
+      /* "rotate page 2": understood, and no flow does it. Said here: without a flow MindBot would look for it in the files */
+      if (/\bpages?\b/i.test(ask.text)) {
+        const u = await remote.understand(ask.text, { last: ask.last } as never);
+        if (u.somePages === 'change' && !u.steps.length && (await import('../agent/find')).intent(ask.text, true) === 'act') {
+          why.push('Read as a change to some pages only, which no flow does.');
+          return { reply: { kind: 'say', text: u.questions[0] } as Reply, why };
+        }
+      }
       const src = sources(ask, remote, why, packsOnce);
       if (direct) {
         const d = direct as Sources & { here?: { go(p: number): void } };

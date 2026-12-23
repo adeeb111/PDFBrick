@@ -24,7 +24,7 @@ new, Windows may still ask once: choose More info, then Run anyway.
 - Correct who a file is from, and files like it follow
 
 ## Safer saving
-- Before Save writes over a file, the version there is kept. Put it back from History (2 GB at most, on your PC)
+- Before Save writes over a file, the version there is kept (Save as keeps none). Put it back from History (2 GB at most, on your PC)
 - Redact leaves no kept copy behind. Clear them all in Settings › Privacy and data
 
 ## AI apps (off until you turn it on)

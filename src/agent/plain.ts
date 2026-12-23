@@ -51,7 +51,7 @@ export function usePlainWords(w: Words) {
   for (const [a, b] of Object.entries(MORE)) if (a !== b) fix.set(a, b);
   tables = { known, rank, names: new Set(w.common_names.map(n => n.toLowerCase())), fix, phrases, keep: new Set() };
 }
-/** Words your files use ("Topogram", "SAR-Hmc", a company's name): never "fixed". */
+/** Words your files use ("Topogram", "XR-Abc", a company's name): never "fixed". */
 export function keepWords(words: Iterable<string>) { if (tables) for (const x of words) tables.keep.add(x.toLowerCase()); }
 
 const ABC = 'abcdefghijklmnopqrstuvwxyz';
@@ -111,7 +111,7 @@ export function plain(text: string): Plain {
     /* (only words in Latin letters: another script is read as written) */
     if (/[^\p{Script=Latin}\d'’._@\\/:#-]/u.test(tok)) return tok;
     if (TECH.test(tok) || (tok.length > 1 && tok === tok.toUpperCase() && /\p{Lu}/u.test(tok))) return tok;
-    /* a capital inside the message is a name ("Acme", "Rogers"): kept, unless it opens the message */
+    /* a capital inside the message is a name ("Acme", "Northline"): kept, unless it opens the message */
     if (/^\p{Lu}/u.test(tok) && at > 0 && !/[.!?]\s*$/.test(s.slice(0, at))) return tok;
     const w = tok.toLowerCase().replace(/’/g, "'"), bare = w.replace(/'/g, '');
     if (t.keep.has(w) || t.keep.has(bare)) return tok;

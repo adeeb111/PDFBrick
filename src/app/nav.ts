@@ -27,6 +27,30 @@ const q = (s: string) => s.replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;',
 export const backCrumb = (...path: string[]) =>
   `<button class="iconbtn press navback" data-nav="back" aria-label="${q(t('Back'))}" title="${q(t('Back ({key})', { key: 'Alt+Left' }))}"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M19 12H5"/><path d="m11 18-6-6 6-6"/></svg></button><span class="crumbs" aria-label="${q(t('Where you are'))}">${['PDFBrick', ...path].map(p => `<span>${q(p)}</span>`).join('<svg class="ico crumb-sep dirarrow" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg>')}</span>`;
 
+/** Night and Settings at the end of a full-screen view's header, as at the end of the title bar it covers: the title
+ *  bar's own two buttons, so they look and read the same. (None on a phone's screens, which have no title bar.) */
+export const barEnd = () => ['daynight', 'settings'].map(k => {
+  const b = document.querySelector<HTMLElement>(`.titlebar [data-act="${k}"]`); if (!b) return '';
+  const label = b.getAttribute('aria-label') || b.title;
+  return `<button class="${b.className}" data-bar="${k}" aria-label="${q(label)}" title="${q(b.title || label)}">${b.innerHTML}</button>`;
+}).join('');
+function pressBar(kind: string) {
+  const own = document.querySelector<HTMLElement>(`.titlebar [data-act="${kind}"]`); if (!own) return;
+  if (kind !== 'daynight') { leaveViews(() => own.click()); return; }
+  own.click();
+  document.querySelectorAll<HTMLElement>('[data-bar="daynight"]').forEach(b => { b.className = own.className; b.title = own.title; b.setAttribute('aria-label', own.getAttribute('aria-label') ?? own.title); });
+}
+/** Closes the full-screen views the way Back does, each asking about its unsaved work, then goes on; a view that stays
+ *  open (Cancel) ends it. */
+function leaveViews(then: () => void) {
+  const layer = topLayer(); if (!layer) { then(); return; }
+  const seen = new MutationObserver(() => { if (!layer.isConnected) { stop(); leaveViews(then); } });
+  const stop = () => { seen.disconnect(); layer.removeEventListener('pointerdown', stop); layer.removeEventListener('keydown', stop); };
+  seen.observe(document.body, { childList: true });
+  layer.addEventListener('pointerdown', stop); layer.addEventListener('keydown', stop);
+  goBack();
+}
+
 /* the full-screen views and open dialogs (layers.ts, the one list the window's keys use too): Back closes (cancels) the
    top one first. Its own list here once left out Present, so the mouse's back button changed the screen behind a talk */
 export const canGoBack = () => !!topLayer() || back.length > 0;
@@ -70,6 +94,8 @@ export function wireNav(to: (w: Place) => void | Promise<void>, now: () => Place
   });
   document.addEventListener('click', e => {
     const n = (e.target as HTMLElement).closest<HTMLElement>('[data-nav]')?.dataset.nav;
+    const bar = (e.target as HTMLElement).closest<HTMLElement>('[data-bar]')?.dataset.bar;
+    if (bar) { pressBar(bar); return; }
     if (n === 'back') { e.preventDefault(); goBack(); } else if (n === 'forward') { e.preventDefault(); goForward(); }
   });
   addEventListener('keydown', e => {

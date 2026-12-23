@@ -1,6 +1,7 @@
 // The Story editor: a list of scenes on the left, the selected scene and its settings on the
 // right, and one choice at the top of what to make: a video, a scrolling story or a photo book.
 // Works with mouse, touch, pen and keyboard alone (arrows pick, Alt+arrows move, Delete removes).
+import { typing } from '../app/typing';
 import { backCrumb } from '../app/nav';
 import { esc, toast, download, pickPdfs } from '../app/dom';
 import { askForm, parsePages, ask } from '../app/form';
@@ -28,6 +29,8 @@ let playing: { stop: boolean } | null = null, saveTimer = 0;
 
 const keep = () => { clearTimeout(saveTimer); saveTimer = window.setTimeout(() => { saveTimer = 0; void keepStory(story); }, 400); };
 // a project saved or opened while the editor is open uses what is on screen, written at once
+/* (the last words too, when the window closes right after them) */
+typing.add(() => { if (el && saveTimer) { clearTimeout(saveTimer); saveTimer = 0; void keepStory(story); } });
 onReplace(s => { if (!el) return; clearTimeout(saveTimer); saveTimer = 0; story = s; sel = 0; removed = []; render(); });
 onFlush(async () => { if (!el) return null; if (saveTimer) { clearTimeout(saveTimer); saveTimer = 0; await keepStory(story); } return story; });
 const cur = () => story.scenes[sel];
@@ -240,7 +243,7 @@ async function addPages() {
       try {
         const url = await renderer.page(id, p, 2);
         out.push(newScene('page', { src: await toJpeg(await (await fetch(url)).blob()), caption: '', zoom: false }));
-      } catch { failed.push(p); }
+      } catch { failed.push(p + 1); }
     }
     if (failed.length) toast(tn(failed.length, 'Page {pages} could not be drawn and was left out.', 'Pages {pages} could not be drawn and were left out.', { pages: failed.slice(0, 8).join(', ') + (failed.length > 8 ? '…' : '') }), 'bad');
     insert(out);

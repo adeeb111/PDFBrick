@@ -5,14 +5,14 @@ const d = (o: Partial<Doc>): Doc => ({ path: o.name ?? 'x', name: 'x.pdf', text:
 const copyOf = (x: Doc): Doc => ({ ...x });
 const acme1 = d({ name: 'ACME-0412.pdf', cat: 'invoice', party: 'ACME Supplies', amount: 1240, date: '2026-11-30', text: 'ACME Supplies Invoice Number 0412 Widgets $620.00 Bolts $480.00 Total $1,240.00' });
 const acme2 = d({ name: 'ACME-0398.pdf', cat: 'invoice', party: 'ACME Supplies', amount: 380, date: '2025-10-30', text: 'Invoice Number 0398 Item $120.00 Total $380.00' });
-const rogers = d({ name: 'Rogers.pdf', cat: 'invoice', party: 'Rogers', amount: 96.1, date: '2026-11-18', due: '2099-01-01', text: 'Rogers Invoice Amount due $96.10' });
+const northline = d({ name: 'Northline.pdf', cat: 'invoice', party: 'Northline', amount: 96.1, date: '2026-11-18', due: '2099-01-01', text: 'Northline Invoice Amount due $96.10' });
 const receipt = d({ name: 'paid.pdf', cat: 'receipt', party: 'ACME Supplies', amount: 1240, text: 'Payment received for invoice 0412 $1,240.00' });
 
 describe('reading a search', () => {
   it('the example: every invoice from this company containing a charge above $500', () => {
     const q = parseQuery('Find every invoice from ACME containing a charge above $500');
     expect(q).toMatchObject({ cats: ['invoice'], from: 'ACME', anyMin: 500, words: [] });
-    expect([acme1, acme2, rogers, receipt].filter(x => matches(x, q))).toEqual([acme1]);
+    expect([acme1, acme2, northline, receipt].filter(x => matches(x, q))).toEqual([acme1]);
   });
   it('totals, years, dates and words', () => {
     expect(parseQuery('invoices over $1k in 2026')).toMatchObject({ cats: ['invoice'], min: 1000, after: '2026-01-01', before: '2026-12-31' });
@@ -41,7 +41,7 @@ describe('matching', () => {
   it('dates and words', () => {
     expect(matches(acme1, parseQuery('in 2025'))).toBe(false);
     expect(matches(acme1, parseQuery('widgets'))).toBe(true);
-    expect(matches(rogers, parseQuery('due:any'))).toBe(true);
+    expect(matches(northline, parseQuery('due:any'))).toBe(true);
   });
   it('every amount with a currency', () => { expect(amountsIn('a $1,200.50 b €40 c 99 d CAD 7')).toEqual([1200.5, 40, 7]); });
 });
@@ -54,7 +54,7 @@ describe('dates coming up and related files', () => {
   it('the same sender, and files that mention a number', () => {
     expect(idsOf(acme1)).toContain('0412');
     /* the same files as new objects (the list is built again each time): never itself */
-    const r = related(copyOf(acme1), [acme1, acme2, rogers, receipt]);
+    const r = related(copyOf(acme1), [acme1, acme2, northline, receipt]);
     expect(r.sameFrom).toEqual([acme2]);
     expect(r.mentions).toEqual([receipt]);
   });

@@ -5,6 +5,7 @@
 import { SaveLine } from '../core/save-turn';
 import { esc, toast } from '../app/dom';
 import { t } from '../i18n/i18n';
+import { unsavedElsewhere } from '../app/state';
 
 interface CodeFile { name: string; bytes: Uint8Array; path?: string; stamp?: string }
 /* the language highlight.js knows each extension by */
@@ -41,6 +42,27 @@ export function encodeText(text: string, enc: string, mark: boolean): { bytes: U
   return { bytes: new TextEncoder().encode(`${mark ? '\uFEFF' : ''}${text}`), enc: 'utf-8' };
 }
 
+/** The line ends of a file that has more than one kind, line by line, so saving gives each line its own back. A line
+ *  added here gets the kind most of them have. */
+export class LineEnds {
+  private ends: string[]; private readonly first: { text: string; ends: string[] };
+  constructor(raw: string, private most: string, private text = raw.replace(/\r\n?/g, '\n')) { this.ends = raw.match(/\r\n?|\n/g) ?? []; this.first = { text, ends: this.ends }; }
+  /** The text after a change: what is the same at both ends keeps its line ends, the piece between is new. */
+  now(next: string) {
+    const was = this.text; if (next === was) return;
+    this.text = next;
+    if (next === this.first.text) { this.ends = this.first.ends; return; }
+    const count = (s: string, a: number, b: number) => { let n = 0; for (let i = s.indexOf('\n', a); i >= 0 && i < b; i = s.indexOf('\n', i + 1)) n++; return n; };
+    let a = 0, z = 0; const most = Math.min(was.length, next.length);
+    while (a < most && was.charCodeAt(a) === next.charCodeAt(a)) a++;
+    while (z < most - a && was.charCodeAt(was.length - 1 - z) === next.charCodeAt(next.length - 1 - z)) z++;
+    const before = count(was, 0, a), gone = count(was, a, was.length - z), fresh = count(next, a, next.length - z);
+    if (gone || fresh) this.ends = [...this.ends.slice(0, before), ...Array<string>(fresh).fill(this.most), ...this.ends.slice(before + gone)];
+  }
+  /** The text with each line's own end. */
+  written(text: string) { this.now(text); let k = 0; return text.replace(/\n/g, () => this.ends[k++] ?? this.most); }
+}
+
 /* an open editor's own way out, which asks before unsaved changes are lost */
 const leaving = new WeakMap<Element, () => Promise<boolean>>();
 export async function openCode(f: CodeFile) {
@@ -54,6 +76,9 @@ export async function openCode(f: CodeFile) {
   /* the line ends the file uses (the most of them, where it has both; a lone return in very old files) */
   const crlfs = read.text.split('\r\n').length - 1, lfs = read.text.split('\n').length - 1, eol = crlfs && crlfs * 2 >= lfs ? '\r\n' : !lfs && read.text.includes('\r') ? '\r' : '\n';
   let text = read.text.replace(/\r\n?/g, '\n');
+  /* (a file with both kinds keeps each line's own) */
+  const kinds = [crlfs ? 'CRLF' : '', lfs > crlfs ? 'LF' : '', /\r(?!\n)/.test(read.text) ? 'CR' : ''].filter(Boolean), mixed = kinds.length > 1 ? new LineEnds(read.text, eol) : null;
+  const ends = kinds.length ? kinds.join(' + ') : 'LF';
   const tabs = /^\t/m.test(text);
   const lang = LANG[ext(f.name)] ?? (/\.(txt|text|log)$/i.test(f.name) ? 'plaintext' : 'auto');
   let name = f.name, path = f.path, stamp = f.stamp, saved = text, wrap = false;
@@ -71,27 +96,52 @@ export async function openCode(f: CodeFile) {
       <button class="primary press" data-cv="save">${esc(t('Save'))}</button>
     </header>
     <div class="cvbody"><pre class="cvnums" aria-hidden="true"></pre><div class="cvwrap"><pre class="cvhl" aria-hidden="true"><code></code></pre><textarea class="cvtext" spellcheck="false" autocapitalize="off" autocomplete="off" wrap="off" dir="ltr" aria-label="${esc(name)}"></textarea></div></div>
-    <footer class="cvstatus"><span class="cvpos"></span><span>${esc(eol === '\n' ? 'LF' : eol === '\r' ? 'CR' : 'CRLF')} · ${esc(bom ? 'UTF-8 BOM' : read.enc.toUpperCase())} · ${esc(tabs ? t('Tabs') : t('Spaces'))}</span></footer>`;
+    <footer class="cvstatus"><span class="cvpos"></span><span>${esc(ends)} · ${esc(bom ? 'UTF-8 BOM' : read.enc.toUpperCase())} · ${esc(tabs ? t('Tabs') : t('Spaces'))}</span></footer>`;
   document.body.append(el);
   const ta = el.querySelector<HTMLTextAreaElement>('.cvtext')!, hl = el.querySelector<HTMLElement>('.cvhl code')!, nums = el.querySelector<HTMLElement>('.cvnums')!, pos = el.querySelector<HTMLElement>('.cvpos')!;
   el.querySelector('.cvname')!.textContent = name;
   ta.value = text;
 
   /* colours: highlight.js, by the file's language, once typing pauses */
+  /* A big file: only the lines in view are drawn behind the box, and only their numbers. Drawing all of them again on
+     every key took seconds in a file of a few MB. (Wrapped, a line's place is not known, so all of it is drawn.) */
+  let starts: number[] = [];
+  /* (the box puts its whole text together each time it is asked for: asked once after each change) */
+  let held: string | null = null;
+  const val = () => (held ??= ta.value);
+  const big = () => val().length > PLAIN_OVER;
+  const high = () => parseFloat(getComputedStyle(ta).lineHeight) || 20;
+  const inView = () => {
+    const v = val(), h = high(), top = ta.scrollTop, left = ta.scrollLeft, from = Math.max(0, Math.min(starts.length - 1, Math.floor(top / h) - 5)), to = Math.min(starts.length, from + Math.ceil(ta.clientHeight / h) + 12);
+    if (!numsIn.isConnected) { nums.textContent = ''; nums.append(numsIn); }
+    numsIn.textContent = Array.from({ length: to - from }, (_, i) => from + i + 1).join('\n');
+    numsIn.style.transform = `translateY(${from * h - top}px)`; numsIn.style.minWidth = `${String(starts.length).length}ch`;
+    if (wrap) return;
+    hl.textContent = v.slice(starts[from], to < starts.length ? starts[to] : v.length);
+    hl.style.display = 'block'; hl.style.transform = `translate(${-left}px, ${from * h - top}px)`;
+  };
+  const numsIn = document.createElement('span'); numsIn.style.display = 'block';
+  const plainHl = () => { hl.style.display = ''; hl.style.transform = ''; };
   let hljs: typeof import('highlight.js').default | null = null, timer = 0;
   const colour = () => {
-    const v = ta.value;
+    const v = val();
+    if (big() && !wrap) return;
+    plainHl();
     if (!hljs || v.length > PLAIN_OVER) { hl.textContent = v + '\n'; return; }
     try { hl.innerHTML = (lang !== 'auto' && hljs.getLanguage(lang) ? hljs.highlight(v, { language: lang, ignoreIllegals: true }) : hljs.highlightAuto(v)).value + '\n'; }
     catch { hl.textContent = v + '\n'; }
   };
-  const lines = () => { const n = ta.value.split('\n').length; nums.textContent = Array.from({ length: n }, (_, i) => i + 1).join('\n'); };
-  const where = () => { const before = ta.value.slice(0, ta.selectionStart).split('\n'); pos.textContent = t('Line {l}, column {c}', { l: before.length, c: before[before.length - 1].length + 1 }); };
-  const title = () => { el.querySelector('.cvname')!.textContent = `${ta.value !== saved ? '● ' : ''}${name}`; };
+  const lines = () => {
+    if (big()) { const v = val(); starts = [0]; for (let i = v.indexOf('\n'); i >= 0; i = v.indexOf('\n', i + 1)) starts.push(i + 1); inView(); return; }
+    const n = ta.value.split('\n').length; nums.textContent = Array.from({ length: n }, (_, i) => i + 1).join('\n');
+  };
+  const where = () => { const at = ta.selectionStart, v = val(); let l = 1, from = 0; for (let i = v.indexOf('\n'); i >= 0 && i < at; i = v.indexOf('\n', i + 1)) { l++; from = i + 1; } pos.textContent = t('Line {l}, column {c}', { l, c: at - from + 1 }); };
+  const title = () => { el.querySelector('.cvname')!.textContent = `${val() !== saved ? '● ' : ''}${name}`; };
   void import('highlight.js/lib/common').then(m => { hljs = m.default; colour(); const l = el.querySelector('.cvlang')!; l.textContent = SHOWN[lang] ?? (lang === 'auto' || lang === 'plaintext' ? t('Text') : lang[0].toUpperCase() + lang.slice(1)); });
-  hl.textContent = text + '\n'; lines(); where();
-  ta.addEventListener('input', () => { lines(); title(); clearTimeout(timer); hl.textContent = ta.value + '\n'; timer = window.setTimeout(colour, 250); });
-  ta.addEventListener('scroll', () => { hl.parentElement!.scrollTop = ta.scrollTop; hl.parentElement!.scrollLeft = ta.scrollLeft; nums.scrollTop = ta.scrollTop; });
+  if (!big()) hl.textContent = text + '\n'; lines(); where();
+  ta.addEventListener('input', () => { held = null; mixed?.now(val()); lines(); title(); clearTimeout(timer); if (big() && !wrap) return; plainHl(); hl.textContent = val() + '\n'; timer = window.setTimeout(colour, 250); });
+  ta.addEventListener('scroll', () => { if (big()) { inView(); if (!wrap) return; } hl.parentElement!.scrollTop = ta.scrollTop; hl.parentElement!.scrollLeft = ta.scrollLeft; if (!big()) nums.scrollTop = ta.scrollTop; });
+  const sized = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(() => { if (big()) inView(); }); sized?.observe(ta);
   ta.addEventListener('keyup', where); ta.addEventListener('click', where);
   /* Puts text in the place of some, as typing does, so Ctrl+Z takes it back (setRangeText ends the box's own undo). */
   const type = (text: string, from: number, to: number) => {
@@ -141,43 +191,48 @@ export async function openCode(f: CodeFile) {
   fin.addEventListener('keydown', e => { if (e.key === 'Enter' && e.shiftKey) { e.preventDefault(); go(true); } if (e.key === 'Escape') { e.preventDefault(); ta.focus(); } });
 
   /* in the file's own encoding (the bar under the text says which one was written) */
-  const bytesOf = () => {
-    const r = encodeText(eol === '\n' ? ta.value : ta.value.replace(/\n/g, eol), read.enc, mark);
-    if (r.enc !== read.enc) { read.enc = r.enc; el.querySelector('.cvstatus span:last-child')!.textContent = `${eol === '\n' ? 'LF' : eol === '\r' ? 'CR' : 'CRLF'} · ${mark ? 'UTF-8 BOM' : 'UTF-8'} · ${tabs ? t('Tabs') : t('Spaces')}`; }
+  const bytesOf = (now: string) => {
+    const r = encodeText(mixed ? mixed.written(now) : eol === '\n' ? now : now.replace(/\n/g, eol), read.enc, mark);
+    if (r.enc !== read.enc) { read.enc = r.enc; el.querySelector('.cvstatus span:last-child')!.textContent = `${ends} · ${mark ? 'UTF-8 BOM' : 'UTF-8'} · ${tabs ? t('Tabs') : t('Spaces')}`; }
     return r.bytes;
   };
   const line = new SaveLine();
   const save = (as: boolean) => (as ? write(true) : line.run(() => write(false)));
   const write = async (as: boolean) => {
     const native = await import('../app/native');
+    /* what is typed while the file is written is not in it, so it is still to be saved */
+    let now = ta.value;
     try {
       if (!as && path && native.isTauri()) {
-        try { stamp = await native.saveToPath(path, bytesOf(), false, stamp); }
+        try { stamp = await native.saveToPath(path, bytesOf(now), false, stamp); }
         catch (e) {
           if (!native.changedElsewhere(e)) throw e;
           const { ask } = await import('../app/form');
           if (!await ask(t('{name} was changed by another program after it was opened here. Save over it?', { name }))) return;
-          stamp = await native.saveToPath(path, bytesOf(), true);
+          now = ta.value; stamp = await native.saveToPath(path, bytesOf(now), true);
         }
         toast(t('Saved {name}.', { name }));
       } else {
-        const w = await native.keepFile(name, bytesOf(), 'text/plain'); if (!w) return;
+        const w = await native.keepFile(name, bytesOf(now), 'text/plain'); if (!w) return;
         if (w !== 'download') { path = w; stamp = await native.fileStamp(w); name = w.split(/[\\/]/).pop() ?? name; }
         toast(w === 'download' ? t('{name} was downloaded.', { name }) : t('Saved {name}.', { name }));
       }
-      saved = ta.value; title();
+      saved = now; title();
     } catch (e) { toast(t('Not saved: {reason}', { reason: native.fromDesktop(e) }), 'bad'); }
   };
+  /* closing PDFBrick, or a reload, asks about this file too */
+  const unsaved = () => (el.isConnected && ta.value !== saved ? [name] : []);
+  unsavedElsewhere.add(unsaved);
   const close = async () => {
     if (ta.value !== saved) { const { ask } = await import('../app/form'); if (!await ask(t('Close {name} without saving your changes?', { name }))) return false; }
-    el.remove(); return true;
+    unsavedElsewhere.delete(unsaved); sized?.disconnect(); el.remove(); return true;
   };
   leaving.set(el, close);
   el.addEventListener('click', async e => {
     const a = (e.target as HTMLElement).closest<HTMLElement>('[data-cv]')?.dataset.cv;
     if (a === 'close') await close();
     if (a === 'save' || a === 'saveas') await save(a === 'saveas');
-    if (a === 'wrap') { wrap = !wrap; ta.wrap = wrap ? 'soft' : 'off'; el.classList.toggle('wrapped', wrap); (e.target as HTMLElement).closest('[data-cv]')!.setAttribute('aria-pressed', String(wrap)); }
+    if (a === 'wrap') { wrap = !wrap; ta.wrap = wrap ? 'soft' : 'off'; el.classList.toggle('wrapped', wrap); (e.target as HTMLElement).closest('[data-cv]')!.setAttribute('aria-pressed', String(wrap)); if (big()) { lines(); colour(); } }
     if (a === 'doc') {
       const C = await import('../text/code');
       const { html } = await C.codeHtml(ta.value, lang === 'plaintext' ? 'auto' : lang);

@@ -165,7 +165,12 @@ export function readDrawio(xml: string): DiagramPage[] {
       const w = Number(geo.getAttribute('width') ?? 80), h = Number(geo.getAttribute('height') ?? 40);
       /* a line may join a text or a picture too: their middles, for drawing it */
       spots.set(idOf(c), [x + w / 2, y + h / 2]);
+      /* a hidden shape stays hidden, and a group is only what holds its shapes together */
+      let up: Element | undefined = c, hidden = false;
+      for (let k = 0; up && k < 50; k++) { if (up.getAttribute('visible') === '0') hidden = true; up = byId.get(up.getAttribute('parent') ?? ''); }
+      if (hidden) continue;
       const label = wordsOf(c);
+      if (st.group === '1' && !label && !st.strokeColor && !st.fillColor) continue;
       if (st.text === '1' || (st.strokeColor === 'none' && st.fillColor === 'none')) {
         if (label) p.texts.push({ id: nid('DT:'), text: label, x, y: y + Math.min(h, (Number(st.fontSize) || 12) * 1.2), size: Number(st.fontSize) || 12, ...(colour(st.fontColor) ? { color: colour(st.fontColor) } : {}), b: (Number(st.fontStyle) & 1) === 1, ...opOf(st.opacity, st.textOpacity) } as DText);
         continue;
@@ -176,6 +181,8 @@ export function readDrawio(xml: string): DiagramPage[] {
         src = src.replace(/^data:image\/(png|jpeg|jpg|gif|svg\+xml),(?!.*;base64)/, (_w, k: string) => `data:image/${k === 'jpg' ? 'jpeg' : k};base64,`);
         if (/^data:image\//.test(src)) { p.pics.push({ id: nid('DP:'), x, y, w, h, src }); ids.set(idOf(c), ''); }
         else skipped++;
+        /* its words stand under it, as draw.io draws them */
+        if (label) { const size = Number(st.fontSize) || 12; p.texts.push({ id: nid('DT:'), text: label, x: x + w / 2 - label.length * size * 0.26, y: y + h + size * 1.3, size, ...(colour(st.fontColor) ? { color: colour(st.fontColor) } : {}) }); }
         continue;
       }
       const shape: Shape = st.ellipse === '1' || st.shape === 'ellipse' || st.shape === 'doubleEllipse' ? 'circle' : st.rhombus === '1' || st.shape === 'rhombus' ? 'diamond' : st.shape === 'cloud' ? 'cloud' : st.shape === 'parallelogram' ? 'slant' : 'box';

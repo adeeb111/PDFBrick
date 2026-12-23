@@ -3,6 +3,7 @@
    the bleed and crop marks a printer needs (and its trim and bleed boxes set, as PDF/X files have them); a screen PDF
    keeps its links and bookmarks. The index is found, not typed: the book is laid out once, every page's text is read,
    each term's pages are written into the index, and it is laid out again. */
+import { visibleBox } from '../core/page-size';
 import { PDFDocument, rgb } from 'pdf-lib';
 import { controller } from '../app/state';
 import { drawings } from '../draw/store';
@@ -114,7 +115,7 @@ export async function printMarks(bytes: Uint8Array, bleed: number, marks: boolea
   const slug = marks ? 18 : 0, out = bleed + slug;
   for (const pg of doc.getPages()) {
     // the page as designed is the page as shown (its crop box, not always at 0,0): a page cropped before is not un-cropped
-    const { x: x0, y: y0, width: w, height: h } = pg.getCropBox();
+    const { x: x0, y: y0, width: w, height: h } = visibleBox(pg);
     pg.setMediaBox(x0 - out, y0 - out, w + 2 * out, h + 2 * out);
     pg.setCropBox(x0 - out, y0 - out, w + 2 * out, h + 2 * out);
     pg.setBleedBox(x0 - bleed, y0 - bleed, w + 2 * bleed, h + 2 * bleed);

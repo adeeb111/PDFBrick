@@ -3,6 +3,7 @@
 // worked out from other fields (Qty * Price) and when it shows. Suggest fields finds the blank lines and boxes a
 // printed form already has. Answers can be brought in from, or saved to, JSON, CSV or XFDF. Saving is one change,
 // so Undo takes it all back.
+import { visibleBox } from '../core/page-size';
 import { controller, renderer, state } from '../app/state';
 import { toast, esc, download } from '../app/dom';
 import { askUnsaved } from '../app/form';
@@ -35,7 +36,7 @@ export async function openFormStudio() {
   let fields: Working[] = fieldsOf(doc, rules).map(f => ({ ...f, orig: f.name }));
   const removed = new Set<string>();
   /* (the page as it shows, its crop box: the picture of it below is that, and fields are placed on it) */
-  const sizes = doc.getPages().map(p => { const c = p.getCropBox(); return { w: c.width, h: c.height }; });
+  const sizes = doc.getPages().map(p => { const c = visibleBox(p); return { w: c.width, h: c.height }; });
   const turned = doc.getPages().some(p => p.getRotation().angle % 360 !== 0);
   let page = Math.min(state.currentPage, sizes.length - 1), tool: Tool = 'select', sel: Working | null = null, imported: Answers | null = null;
   const readerTotalsWas = Object.values(rules).some(r => r.calc && simpleTotal(r.calc));

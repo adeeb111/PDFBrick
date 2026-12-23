@@ -32,7 +32,7 @@ export function intelligenceHtml(): string {
     [t('Local AI connection'), t('Talk to a model at an address on this PC or network.'), pill(!agent && p.aiMode === 'local')],
     [t('External AI providers'), t('Send the text you pick to your provider, after you see it.'), pill(!agent && p.aiMode === 'connected')],
     [t('Internet research'), t('Look things up to check facts.'), pill('later')],
-    [t('Automatic document uploads'), t('PDFBrick never sends a file. You approve each text.'), pill('never')],
+    [t('Automatic document uploads'), agent ? t('PDFBrick never sends a file. What your agent reads goes to its own app.') : t('PDFBrick never sends a file. You approve each text.'), pill('never')],
     [t('Telemetry'), t('PDFBrick sends no usage data.'), pill('never')],
     [t('Core document editing'), t('Works the same in every mode.'), pill('always')],
   ];
@@ -54,7 +54,7 @@ export function intelligenceHtml(): string {
       <div class="row"><button class="secondary press" data-aitest>${esc(t('Test'))}</button><span class="hint" data-aistatus aria-live="polite"></span></div><div data-allowed></div></div>` : ''}
     ${agent ? mcp : ''}
     <div class="kept airows">${rows.map(([n, h, r]) => `<div class="pack"><div><p class="lbl">${esc(n)}</p><p class="hint">${esc(h)}</p></div>${r}</div>`).join('')}</div>
-    <p class="hint ailock"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>${esc(t('Nothing leaves this computer until you see it and press Send. Keys stay in the system keychain.'))}</p>
+    <p class="hint ailock"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>${esc(agent ? t('PDFBrick sends nothing. Your agent can read the files you allow it, and its app may send that text to its own provider.') : t('Nothing leaves this computer until you see it and press Send. Keys stay in the system keychain.'))}</p>
     ` : agent ? mcp : ''}`;
 }
 
@@ -77,7 +77,7 @@ export function wireIntelligence(root: HTMLElement, redraw: () => void) {
   }));
   root.querySelectorAll<HTMLElement>('[data-aimode]').forEach(b => b.addEventListener('click', async () => {
     const to = b.dataset.aimode!;
-    if (to === 'agent') await setAiSwitch('mcp'); else { if (agentOn()) await setAiSwitch('ask'); set('aiMode', to); }
+    if (to === 'agent') await setAiSwitch('mcp'); else if (!agentOn() || await setAiSwitch('ask')) set('aiMode', to);
     redraw(); refresh('chrome'); document.getElementById('set-intelligence')?.scrollIntoView({ block: 'start' }); }));
   root.querySelectorAll<HTMLInputElement | HTMLSelectElement>('[data-aiset]').forEach(el => el.addEventListener('change', () => {
     const k = el.dataset.aiset as keyof Prefs, v = el.value.trim();

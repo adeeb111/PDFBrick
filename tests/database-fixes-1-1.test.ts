@@ -109,7 +109,7 @@ describe('kept whole', () => {
     expect(M.cleanBase(JSON.parse(JSON.stringify(c)))!.lines).toEqual(c.lines);
   });
   it('a kind changed and changed back keeps the values; a link finds its records by name', () => {
-    const c = M.tableFrom('C', [['Name'], ['Bell'], ['Smith, John']]), t = M.tableFrom('T', [['P', 'Who'], ['$1,240.50', 'bell'], ['$3.00', 'Smith, John'], ['$1.00', 'Nobody']]), b = base(c, t), [p, who] = t.fields;
+    const c = M.tableFrom('C', [['Name'], ['Zeta'], ['Smith, John']]), t = M.tableFrom('T', [['P', 'Who'], ['$1,240.50', 'zeta'], ['$3.00', 'Smith, John'], ['$1.00', 'Nobody']]), b = base(c, t), [p, who] = t.fields;
     const text: M.Field = { ...p, type: 'text', unit: undefined }; M.retype(b, t, p, text); const back: M.Field = { id: p.id, name: 'P', type: 'money' }; M.retype(b, t, text, back);
     expect(t.rows.map(r => r.v[p.id])).toEqual([1240.5, 3, 1]); expect(back.unit).toBe('$');
     M.retype(b, t, who, { ...who, type: 'link', link: c.id });
@@ -123,7 +123,7 @@ describe('kept whole', () => {
 
 describe('SQLite', () => {
   it('what another program changed in a file saved here comes in, with the views kept (089)', async () => {
-    const c = M.tableFrom('C', [['Name'], ['Bell'], ['Hydro']]), o = M.tableFrom('O', [['What', 'N', 'Old'], ['one', '1', 'p'], ['two', '2', 'q'], ['three', '3', 'r']]);
+    const c = M.tableFrom('C', [['Name'], ['Zeta'], ['Power']]), o = M.tableFrom('O', [['What', 'N', 'Old'], ['one', '1', 'p'], ['two', '2', 'q'], ['three', '3', 'r']]);
     o.fields.push({ id: 'lk', name: 'Cust', type: 'link', link: c.id }); o.rows.forEach((r, i) => { r.v.lk = i < 2 ? [c.rows[i].id] : []; });
     o.views.push({ id: 'vb', name: 'Mine', kind: 'gallery' });
     const b = base(c, o), file = await toSqlite(b, locate);
@@ -132,7 +132,7 @@ describe('SQLite', () => {
       INSERT INTO "O Cust" VALUES (3, 2), (9, 1); CREATE TABLE more (a TEXT); INSERT INTO more VALUES ('m')`), 'x', locate), t = g.tables[1];
     expect(col(t, 'What')).toEqual(['two', 'three', 'nine']); expect(col(t, 'N')).toEqual([20, 3, 9]); expect(col(t, 'Extra')).toEqual([null, 'e', null]); expect(field(t, 'Old')).toBeUndefined();
     expect(t.rows.slice(0, 2).map(r => r.id)).toEqual([o.rows[1].id, o.rows[2].id]); expect(t.views).toEqual(o.views);
-    expect(t.rows.map(r => M.toText(field(t, 'Cust'), r.v.lk, g))).toEqual(['Hydro', 'Hydro', 'Bell']);
+    expect(t.rows.map(r => M.toText(field(t, 'Cust'), r.v.lk, g))).toEqual(['Power', 'Power', 'Zeta']);
     expect(g.tables[2].name).toBe('more');
   });
   it('a table too big is refused, many tables are not (090, 091)', async () => {

@@ -37,7 +37,7 @@ export function markOriginal(html: string): string {
   let at: string | null = null;
   const groups = new Map<string, Element[]>();
   for (const n of [...d.body.childNodes]) {
-    if (n.nodeType === 8) { const m = /^ox:(\d+(?:-\d+)?)$/.exec((n as Comment).data); at = m ? m[1] : null; n.remove(); continue; }
+    if (n.nodeType === 8) { const m = /^ox:(\d+(?:-\d+)?[SC]?)$/.exec((n as Comment).data); at = m ? m[1] : null; n.remove(); continue; }
     if (n.nodeType !== 1 || at === null) continue;
     const e = n as HTMLElement;
     if (e.dataset.sect) continue;
@@ -51,9 +51,9 @@ export function markOriginal(html: string): string {
 export function fingerprintMarked(html: string): string {
   if (!html.includes('data-ox=')) return html;
   const d = new DOMParser().parseFromString(`<body>${html}</body>`, 'text/html');
-  const groups = new Map<string, Element[]>();
-  for (const e of [...d.body.children]) { const i = /^(\d+(?:-\d+)?)/.exec(e.getAttribute('data-ox') ?? '')?.[1]; if (i !== undefined) (groups.get(i) ?? groups.set(i, []).get(i)!).push(e); }
-  for (const [i, els] of groups) { const f = `${i}:${fingerprint(els)}`; for (const e of els) e.setAttribute('data-ox', f); }
+  const groups = new Map<string, Element[]>(), kind = new Map<string, string>();
+  for (const e of [...d.body.children]) { const [, i, k] = /^(\d+(?:-\d+)?)([SC]?)/.exec(e.getAttribute('data-ox') ?? '') ?? []; if (k) kind.set(i, k); if (i !== undefined) (groups.get(i) ?? groups.set(i, []).get(i)!).push(e); }
+  for (const [i, els] of groups) { const f = `${i}:${kind.get(i) ?? ''}${fingerprint(els)}`; for (const e of els) e.setAttribute('data-ox', f); }
   return d.body.innerHTML;
 }
 
@@ -308,12 +308,87 @@ export function around(made: string, orig: string | undefined, same: Pics = NO_P
   return `<w:sdt>${pr2}${end ?? ''}<w:sdtContent>${inner.join('')}</w:sdtContent></w:sdt>${after}`;
 }
 
+/** Word's own blocks with the numbers their notes and comments have now (`map`, as htmlToDocx says them), and each page
+ *  break marked: with the block it ends (it starts the block after it on a new page), or 'own' when it starts the
+ *  paragraph's own words on one (written here as "page break before"). */
+export function marksNow(blocks: string[], map: string): void {
+  const to = new Map([...map.matchAll(/<w:(\w+)Reference w:was="([^"]*)" w:id="([^"]*)"\/>/g)].map(m => [`${m[1]}${m[2]}`, m[3]]));
+  blocks.forEach((b, i) => {
+    let x = b;
+    if (/<w:(?:footnoteReference|endnoteReference|comment\w+)\b/.test(x)) x = x.replace(/(<w:(footnote|endnote|comment)(?:Reference|RangeStart|RangeEnd)\b[^>]*?\bw:id=")([^"]*)"/g, (m, a: string, k: string, id: string) => (to.has(k + id) ? `${a}${to.get(k + id)}"` : m));
+    if (/^<w:p\b/.test(x) && /<w:br\b[^>]*w:type="page"/.test(x)) x = x.replace(/<w:br\b(?=[^>]*w:type="page")/g, (m, at: number, all: string) => `${m} w:pbr="${plainText(all.slice(0, at)).trim() && !plainText(all.slice(at)).trim() ? i : 'own'}"`);
+    blocks[i] = x;
+  });
+}
+/** A paragraph with page breaks among its words as the paragraphs Write shows it as, one from each break on. */
+export function atBreaks(p: string): string[] {
+  if (!/\sw:pbr="own"/.test(p)) return [p];
+  const pr = kid(p, 'w:pPr'), parts: string[][] = [[]];
+  for (const k of kidsOf(p)) {
+    if (k === pr) continue;
+    if (nameOf(k) !== 'w:r' || !/\sw:pbr="own"/.test(k)) { parts[parts.length - 1].push(k); continue; }
+    const rp = kid(k, 'w:rPr'); let run: string[] = [];
+    const end = () => { if (run.length) parts[parts.length - 1].push(make(k, [...(rp ? [rp] : []), ...run])); run = []; };
+    for (const c of kidsOf(k)) {
+      if (c === rp) continue;
+      if (/\sw:pbr="own"/.test(c) && plainText([...parts[parts.length - 1], make(k, run)].join('')).trim()) { end(); parts.push([]); } else run.push(c);
+    }
+    end();
+  }
+  return parts.length < 2 ? [p] : parts.map(l => make(p, [...(pr ? [pr] : []), ...l]));
+}
+/** The note marks of some XML in order, and its comment marks: the same in two when neither lost, gained or moved one. */
+export const marksIn = (x: string): string => {
+  const all = [...x.matchAll(/<w:(footnoteReference|endnoteReference|commentRangeStart|commentRangeEnd|commentReference)\b[^>]*?\bw:id="([^"]*)"/g)].map(m => `${m[1]}${m[2]}`);
+  return [...all.filter(m => /note/.test(m)), ...all.filter(m => !/note/.test(m)).sort()].join();
+};
+/** Notes with a mark of their own ("*") keep it: `blocks`, Word's own with the numbers their notes have now. */
+export function ownMarks(xml: string, blocks: string[]): string {
+  const own = new Map<string, string>();
+  for (const b of blocks) if (b.includes('customMarkFollows')) for (const m of b.matchAll(/<w:(footnote|endnote)Reference\b(?=[^>]*\sw:customMarkFollows="(?:1|true|on)")[^>]*?\bw:id="([^"]*)"[^>]*>((?:(?!<\/w:r>)[\s\S])*)/g)) own.set(m[1] + m[2], plainText(m[3]).trim());
+  if (!own.size) return xml;
+  return xml.replace(/<w:(footnote|endnote)Reference\b(?![^>]*customMarkFollows)([^>]*?\bw:id="([^"]*)"[^>]*>)/g, (m, k: string, rest: string, id: string, at: number) => {
+    const mark = own.get(k + id); if (mark === undefined) return m;
+    /* (only while the mark still follows it) */
+    const next = plainText(xml.slice(at, xml.indexOf('</w:p>', at))).trimStart();
+    return next && next.startsWith(mark) ? `<w:${k}Reference w:customMarkFollows="1"${rest}` : m;
+  });
+}
+/** A block a page break before it starts, marked so (see breaksBack): its own "page break before", written here, goes. */
+export const afterBreak = (x: string, written: boolean): string => {
+  if (written && !/<w:pageBreakBefore\/>/.test(x)) return x;
+  return (written ? x.replace('<w:pageBreakBefore/>', '') : x).replace(/<w:p(?=[\s>/])/, '<w:p w:pbn="1"');
+};
+/** Page breaks once each: a break Word kept at the end of a paragraph stays while the block after it is still the one it
+ *  starts; else it goes, and a block that still starts a page gets "page break before". `other`: blocks still here that a
+ *  break before them could not be shown on (a list): it stays. */
+export function breaksBack(documentXml: string, other: Set<number>): string {
+  if (!/\sw:pb[rn]="/.test(documentXml)) return documentXml;
+  const b = /(<w:body\b[^>]*>)([\s\S]*)(<\/w:body>)/.exec(documentXml); if (!b) return documentXml;
+  const kids = childrenOf(b[2]);
+  for (let i = 0; i < kids.length; i++) {
+    const at = /\sw:pbr="(\d+)"/.exec(kids[i])?.[1]; if (at === undefined) continue;
+    let j = i + 1; while (/^<w:(?:bookmarkStart|bookmarkEnd|altChunk)\b/.test(kids[j] ?? '')) j++;
+    const next = kids[j];
+    if (!next || nameOf(next) === 'w:sectPr') continue;
+    if (/\sw:pbn="1"/.test(next)) kids[j] = next.replace(/\sw:pbn="1"/, '');
+    else if (!other.has(Number(at) + 1) && !/^<w:p\b[^>]*>\s*<w:pPr\b(?:(?!<\/w:pPr>)[\s\S])*<w:numPr>/.test(next)) kids[i] = kids[i].replace(/<w:br\b[^>]*\sw:pbr="\d+"[^>]*\/>/g, '');
+  }
+  const out = kids.join('').replace(/<w:p w:pbn="1"([^>]*?)(\/?)>(<w:pPr(?:\s*\/>|>))?/g, (_m, a: string, end: string, pr?: string) => {
+    if (end) return `<w:p${a}><w:pPr><w:pageBreakBefore/></w:pPr></w:p>`;
+    if (!pr || /\/>$/.test(pr)) return `<w:p${a}><w:pPr><w:pageBreakBefore/></w:pPr>`;
+    return `<w:p${a}><w:pPr><w:pbHere/>`;
+  }).replace(/<w:pPr><w:pbHere\/>((?:<w:(?:pStyle|keepNext|keepLines)\b[^>]*\/>)*)/g, '<w:pPr>$1<w:pageBreakBefore/>').replace(/\sw:pbr="\w+"/g, '');
+  return `${documentXml.slice(0, b.index)}${b[1]}${out}${b[3]}${documentXml.slice(b.index + b[0].length)}`;
+}
+
 /* paragraphs written here with what was not changed in each as Word wrote it, paired in order when there are as many (a
    paragraph split in two: the first part) */
 const openFields = (x: string) => (x.match(/\bw:fldCharType="begin"/g)?.length ?? 0) - (x.match(/\bw:fldCharType="end"/g)?.length ?? 0);
 function inlines(made: string, orig: string[], pics: Pics): string {
   if (!pics.inline) return made;
   const kids = childrenOf(made), ps = kids.filter(k => nameOf(k) === 'w:p' && !isBoxPara(k)); let i = 0;
+  if (orig.length === 1 && ps.length > 1) { const parts = atBreaks(orig[0]); if (parts.length === ps.length) orig = parts; }
   if (orig.length !== 1 && ps.length !== orig.length) return made;
   const out = kids.map(k => { if (!ps.includes(k)) return k; const o = orig[i++]; return o ? pics.inline!(k, o) : k; }).join('');
   /* (a field over several paragraphs, a table of contents, begins in one and ends in another: with only one of the two
@@ -364,7 +439,7 @@ export function listBack(made: string, orig: string[], pics: Pics = NO_PICS): st
     /* (an item taken away here takes what floated beside it) */
     if (j < 0 || (i >= s && i < a.length - e && j < s)) return;
     out[j] = inlines(out[j], [o], pics);
-    if (/<w:(?:drawing|pict|object)\b/.test(o)) out[j] = floatBack(out[j], o, pics);
+    if (/<w:(?:drawing|pict|object|vanish)\b/.test(o)) out[j] = floatBack(out[j], o, pics);
     if (i < s || i >= a.length - e || a.length === b.length) out[j] = paraBack(out[j], o);
   });
   /* (a field over several of them stays whole: see inlines) */
@@ -464,7 +539,7 @@ const unhidden = (x: string) => { if (!/<w:vanish\b/.test(x)) return x; const sp
 export const plainText = (x: string) => { const sp = spans(x, 'w:txbxContent'); return [...unhidden(replaceSpans(x, sp, sp.map(() => ''))).matchAll(/<w:t\b[^>]*>([^<]*)<\/w:t>/g)].map(m => m[1]).join('').replace(/&(lt|gt|amp|quot|apos|#(\d+)|#x([0-9a-f]+));/gi, (_m, n: string, d?: string, h?: string) => (d ? refChar(+d, _m) : h ? refChar(parseInt(h, 16), _m) : ({ lt: '<', gt: '>', amp: '&', quot: '"', apos: "'" } as Record<string, string>)[n.toLowerCase()])); };
 /* letters (as people count them: a letter with its marks is one) */
 const SEG = typeof Intl !== 'undefined' && 'Segmenter' in Intl ? new Intl.Segmenter() : null;
-const graphemes = (t: string) => (SEG ? [...SEG.segment(t)].map(g => g.segment) : [...t]);
+export const graphemes = (t: string) => (SEG ? [...SEG.segment(t)].map(g => g.segment) : [...t]);
 /* a run put into a paragraph's children after as many letters of its text as given */
 function insertAt(hk: string[], run: string, before: number): string[] {
   let n = 0, at = hk.findIndex(x => nameOf(x) !== 'w:pPr'); if (at < 0) at = hk.length;
@@ -477,7 +552,7 @@ function insertAt(hk: string[], run: string, before: number): string[] {
   return [...hk.slice(0, at), run, ...hk.slice(at)];
 }
 /* a run of one piece of text cut in two after k letters (its formatting on both); nothing for any other run */
-function splitRun(r: string, k: number): [string, string] | undefined {
+export function splitRun(r: string, k: number): [string, string] | undefined {
   const m = /^(<w:r\b[^>]*>)((?:<w:rPr\b[\s\S]*?<\/w:rPr>)?)<w:t\b[^>]*>([^<]*)<\/w:t><\/w:r>$/.exec(r); if (!m) return undefined;
   const g = graphemes(plainText(`<w:t>${m[3]}</w:t>`));
   if (k <= 0 || k >= g.length) return undefined;

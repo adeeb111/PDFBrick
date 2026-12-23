@@ -1,5 +1,5 @@
 // A PDF's text as Markdown: headings, paragraphs, lists and tables from the same reading PDF to Word uses.
-import { placeOf, type RDoc, type Span } from './extract';
+import { placeOf, type RDoc, type RPage, type Span } from './extract';
 import { joinTables } from './join';
 
 // (< as &lt;, so text such as <b>x</b> stays text and is never read back as HTML)
@@ -24,6 +24,17 @@ const listMark = (text: string, re: RegExp) => {
   const rest = text.slice(stars.length + m[0].length);
   return { m, rest: stars && rest.startsWith(stars) ? rest.slice(stars.length).trimStart() : stars + rest };
 };
+
+/** A page's text without marks: a paragraph a line, a table's row a line, its cells in the order they are read (from the
+ *  right in a table that is mostly Arabic or Hebrew). */
+export function toPlainText(p: RPage): string {
+  return p.blocks.flatMap(b => {
+    if (b.kind === 'para') return [b.spans.map(s => s.text).join('').replace(/[^\S\n]+/g, ' ').trim()];
+    if (b.kind !== 'table') return [];
+    const all = b.rows.flat().join(''), right = (all.match(/[\u0590-\u08FF\uFB1D-\uFDFF\uFE70-\uFEFC]/g) ?? []).length * 2 > (all.match(/\p{L}/gu) ?? []).length;
+    return b.rows.map(r => (right ? [...r].reverse() : r).map(c => c.replace(/\s+/g, ' ').trim()).filter(Boolean).join(' '));
+  }).filter(Boolean).join('\n');
+}
 
 export function toMarkdown(d: RDoc, title = ''): string {
   const out: string[] = title ? [`# ${esc(title)}`, ''] : [];

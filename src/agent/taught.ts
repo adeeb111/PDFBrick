@@ -32,7 +32,7 @@ export function sameQuestion(a: string, b: string): boolean {
 
 const TEACH = /^\s*(?:when(?:ever)?|if)\s+i\s+(?:ask|say|type)\s+(?:you\s+)?(.+?)\s*,?\s+(?:then\s+)?(?:you\s+)?(?:should\s+)?(?:say|answer|reply|respond|tell me|provide|give(?: me)?|show(?: me)?)\b\s*(?:with\s+)?:?\s*(.+?)\s*$/i;
 const unq = (s: string) => s.trim().replace(/^["“'‘]+|["”'’.!]+$/g, '').trim();
-/** "When I ask that, say PDFBrick" (that: the question before), "if I ask "who made this", say Adeeb". */
+/** "When I ask that, say PDFBrick" (that: the question before), "if I ask "who made this", say Sam". */
 export function answerTeaching(text: string, prev?: string): { q: string; a: string } | { which: true } | null {
   const m = TEACH.exec(text);
   if (!m) return null;

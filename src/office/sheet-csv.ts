@@ -61,5 +61,14 @@ export function asWritten(s: Sheet, r: number, c: number, v: Val): string | unde
   const raw = s.cells.get(key(r, c)), fmt = s.styles.get(key(r, c))?.fmt;
   /* (€ 1.250,00 shows as euros because it is written so: it goes back with its sign) */
   const sign = fmt === 'currency' ? /[€£¥]/.exec(raw ?? '')?.[0] : undefined;
-  return typeof v === 'number' && raw && !/^[=']/.test(raw) && (!fmt || fmt === 'general' || (sign && s.styles.get(key(r, c))?.cur === CUR_SYMBOL[sign])) ? raw : undefined;
+  return typeof v === 'number' && raw && !/^[=']/.test(raw) && (!fmt || fmt === 'general' || (sign && s.styles.get(key(r, c))?.cur === CUR_SYMBOL[sign])) ? s.was ? inFile(s.was, key(r, c), raw) : raw : undefined;
+}
+const files = new WeakMap<object, Map<string, string>>();
+/** A number as the CSV it came from writes it (€1234 was 1.234 €), also after its row was sorted or moved; one typed
+ *  since stays as typed. */
+function inFile(was: NonNullable<Sheet['was']>, at: string, raw: string): string {
+  if (was[at]?.[0] === raw) return was[at][1];
+  let all = files.get(was);
+  if (!all) { files.set(was, all = new Map()); for (const [now, file] of Object.values(was)) if (!all.has(now)) all.set(now, file); }
+  return all.get(raw) ?? raw;
 }

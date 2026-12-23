@@ -37,7 +37,7 @@ describe('what it knows', () => {
     ['what is the architecture of PDFBrick?', 'Tauri 2'], ['how does undo work in PDFBrick?', 'revision'], ['how does PDFBrick keep my files private?', 'no server'], ['is PDFBrick free?', 'Apache-2.0'],
     ['what does bookCalc do?', 'src/office/book-calc.ts'], ['what uses book-calc.ts?', 'src/agent/book-ask.ts'], ['which function reads xlsx files?', 'readXlsx'], ['which file handles the tray icon?', 'tray.rs'], ['where is redaction implemented?', 'src/secure/redact.ts'],
     ['what is in src/bricks?', 'safe.ts'], ['how do I add a new tool to the code?', 'registry.ts'], ['what is new in PDFBrick 1.1?', 'Office files without Office'], ['does Sheets support the XLOOKUP function?', '=XLOOKUP('], ['what does PDFBrick do with macros?', 'kept'],
-    ['what happens when a workflow crashes in PDFBrick?', 'heartbeat'], ['how many tools does PDFBrick have?', 'tools:'], ['what file formats can PDFBrick open?', '.docx'], ['how do watched folders work in PDFBrick?', 'every new file'],
+    ['what happens when a workflow crashes in PDFBrick?', 'heartbeat'], ['how many tools does PDFBrick have?', 'tools:'], ['what file formats can PDFBrick open?', '.docx'], ['how do watched folders work in PDFBrick?', 'every new file'], ['what is Your agent in PDFBrick?', 'AI app of yours'], ['what does Chart to table do in PDFBrick?', 'bar or line chart'], ['how do I get back an earlier version of a file in PDFBrick?', 'History and versions'],
   ])('%s', async (q, has) => { expect((await said(q))?.text).toContain(has); });
   it.each(['how does PDFBrick compare to Acrobat?', 'who is the prime minister according to PDFBrick?', 'what is PDFBrick\'s refund policy?'])('%s: it does not know', async q => { expect(await said(q)).toBeNull(); });
 });

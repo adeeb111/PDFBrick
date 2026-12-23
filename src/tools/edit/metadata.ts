@@ -56,7 +56,8 @@ export async function run(ctx: ToolContext) {
 export async function withProperties(bytes: Uint8Array, v: Record<string, string>, was: Record<string, string>): Promise<Uint8Array> {
   const doc = await PDFDocument.load(bytes, { updateMetadata: false });
   doc.setTitle(v.title); doc.setAuthor(v.author); doc.setSubject(v.subject);
-  doc.setKeywords(v.keywords.split(',').map(s => s.trim()).filter(Boolean));
+  /* (as one text: a list is written with spaces between, and "tax return, 2025" lost its commas) */
+  doc.setKeywords([v.keywords.split(',').map(s => s.trim()).filter(Boolean).join(', ')]);
   doc.setCreator(v.creator); doc.setProducer(v.producer); doc.setModificationDate(new Date());
   const changed = Object.fromEntries(Object.entries(v).filter(([k, x]) => x !== was[k]));
   const ref = doc.catalog.get(PDFName.of('Metadata')), xmp = ref ? doc.context.lookup(ref) : undefined;

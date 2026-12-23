@@ -1,3 +1,4 @@
+import { visibleBox } from '../../core/page-size';
 import { PDFDocument } from 'pdf-lib';
 import type { ToolContext } from '../types';
 import { requireDoc } from '../organize/_shared';
@@ -50,13 +51,13 @@ export async function run(ctx: ToolContext) {
       const doc = await PDFDocument.load(bytes, { updateMetadata: false });
       for (const i of pages) {
         // margins are for the page as shown, which is its crop box: measured from there, a cropped page is never un-cropped
-        const p = doc.getPage(i), mb = p.getCropBox(), rot = ((p.getRotation().angle % 360) + 360) % 360;
+        const p = doc.getPage(i), mb = visibleBox(p), rot = ((p.getRotation().angle % 360) + 360) % 360;
         let l: number, b: number, r: number, t: number;
         if (v.mode === 'auto') {
           const bx = boxes.get(i); if (!bx) continue;
           const pad = (Number(v.pad) * MM) / userUnit(p);
           // the pixel box is in the page as shown, which is its crop box (not always at 0,0), turned
-          const cb = p.getCropBox(), W = rot % 180 ? cb.height : cb.width, H = rot % 180 ? cb.width : cb.height;
+          const cb = visibleBox(p), W = rot % 180 ? cb.height : cb.width, H = rot % 180 ? cb.width : cb.height;
           const d = { l: Math.max(0, bx.l - pad), t: Math.max(0, bx.t - pad), r: Math.min(W, bx.r + pad), b: Math.min(H, bx.b + pad) };
           const box = shownToPdf(cb, rot, d.l, d.t, d.r - d.l, d.b - d.t);
           l = box.x; b = box.y; r = box.x + box.width; t = box.y + box.height;

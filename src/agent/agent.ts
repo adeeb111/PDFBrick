@@ -182,6 +182,8 @@ export async function fromModel(text: string, ctx: Context, ask: (system: string
 export async function propose(text: string, ctx: Context = {}, o: { model?: boolean; ask?: (system: string, user: string, schema: object) => Promise<string | null> } = {}): Promise<Understood & { from: 'memory' | 'model' | 'rules' }> {
   ctx = { ...ctx, lessons: [...(ctx.lessons ?? []), ...lessons()] };
   const own = await understand(text, ctx);
+  /* (a flow kept from before 1.3 may have thrown the other pages away: it is not offered again) */
+  if (own.somePages) return { ...own, from: 'rules' };
   if (!own.followUp) {
     const m = recall(text);
     if (m) return { ...own, steps: structuredClone(m.steps), notes: [`The flow you ran for “${m.asked}”${m.times > 1 ? `, ${m.times} times` : ''}.`], questions: [], from: 'memory' };

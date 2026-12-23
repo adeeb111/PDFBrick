@@ -24,10 +24,10 @@ export async function run(ctx: ToolContext) {
   const pg = progress(t('Reading the paper…'));
   let found: Awaited<ReturnType<typeof recognise>>;
   // words the reader is under 10% sure of are noise and left out; the unsure ones above that come in amber
-  try { found = await recognise(ctx.renderer, rev.bytes, langOf(v), pages, false, (i, k, n) => pg.set(k / n, t('Reading page {page} ({k} of {n})…', { page: i + 1, k: k + 1, n })), 10, pg.signal); }
+  try { found = await recognise(ctx.renderer, rev.bytes, langOf(v), pages, false, (i, k, n) => pg.set(k / n, t('Reading page {page} ({k} of {n})…', { page: i + 1, k: k + 1, n })), 10, pg.signal, false, true); }
   catch (e) { pg.done(); if (e instanceof Cancelled) { ctx.toast(t('Stopped. No sheet was made.')); return; } throw e; }
   pg.done();
-  const read = [...found].map(([page, words]) => ({ page, t: readPaper(words) })).filter(x => x.t.rows.length);
+  const read = [...found].map(([page, words]) => ({ page, t: readPaper(words, found.tilt?.get(page)) })).filter(x => x.t.rows.length);
   if (!read.length) { ctx.toast(t('No text was found on those pages. A sharper scan or photo helps.'), 'bad'); return; }
   // what the reader was unsure of is checked now, value by value beside the scan (or left amber for later)
   const asked = read.reduce((a, x) => a + x.t.flags.length, 0);
@@ -42,7 +42,7 @@ export async function run(ctx: ToolContext) {
   pp.facts.push([t('Pages read'), String(read.length)], [t('Rows'), String(read.reduce((a, x) => a + x.t.rows.length, 0))], [t('To check'), String(flags)]);
   for (const x of read) {
     const size = { page: x.page + 1, rows: x.t.rows.length, cols: x.t.rows[0]?.length ?? 0 };
-    pp.imported.push(x.t.kind === 'receipt' && !x.t.receipt!.mixed ? t('Page {page}: {rows} rows × {cols} columns, a receipt ({items} items adding up to {sum})', { ...size, items: x.t.receipt!.items.length, sum: x.t.receipt!.sum.toFixed(2) }) : t('Page {page}: {rows} rows × {cols} columns', size));
+    pp.imported.push(x.t.kind === 'receipt' && !x.t.receipt!.mixed && !x.t.receipt!.unsure ? t('Page {page}: {rows} rows × {cols} columns, a receipt ({items} items adding up to {sum})', { ...size, items: x.t.receipt!.items.length, sum: x.t.receipt!.sum.toFixed(2) }) : t('Page {page}: {rows} rows × {cols} columns', size));
     for (const f of x.t.flags) pp.left.push(t('Page {page}, row {row}: {why}', { page: x.page + 1, row: f.r + 1, why: f.why }));
   }
   pp.notes.push(t('OCR is a reading, not the record: compare amber cells with the paper before using the numbers.'));

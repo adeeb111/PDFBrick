@@ -126,8 +126,8 @@ Ask is off at first: turn it on in Settings → Intelligence. Then press **Ask**
 | "How does undo work in PDFBrick?" | The answer from PDFBrick's own documents |
 
 To ask about your files, add their folders first: **Your files → Folders** (Windows app). Answers can be wrong: open the
-page it names to check. With a model chosen in **Settings → Intelligence**, the model words the answer, and PDFBrick
-checks its numbers and quotes against your files.
+page it names to check. Ask answers on this PC without an AI model. A model chosen in **Settings → Intelligence** is
+used for writing only: improve, translate, summarise.
 
 ## The Assistant and AI apps (Windows app) {#assistant}
 
@@ -141,6 +141,31 @@ Off until you turn it on.
 Other AI apps on your PC can use PDFBrick's tools too: **Settings → Intelligence → AI apps on this PC (MCP)** shows what
 to copy into that app. It is kept to your Documents folder; put another folder after `--folder`
 to change that.
+
+## Your agent: an AI app that uses PDFBrick {#agent}
+
+Your agent is an AI app of yours, such as Claude Desktop, that may use PDFBrick's tools (Windows app).
+
+1. At the top of **Ask**, choose **Your agent**. Ask stays, and answers offline.
+2. Press **Set up** and copy the text shown into the AI app's MCP settings.
+3. Talk to your agent in its own app. It can search a folder you allow, fill in forms and redact. It makes new files;
+   yours stay as they are.
+
+PDFBrick sends nothing itself, but the AI app may send what it reads to its own provider. Choose **Offline** to stop it.
+
+## Chart to table: the numbers of a chart {#chart-to-table}
+
+Turns a bar or line chart in a PDF into a table (experimental).
+
+1. Open the PDF at the page with the chart.
+2. Choose **Tools → Chart to table**.
+3. Check the numbers against the chart. A chart that is a picture, such as a scan, cannot be read.
+
+## Get back an earlier version of a file {#earlier-version}
+
+- **A file you saved over** (Windows app): **Your files**, right-click the file, **History and versions**, then **Put
+  back**. PDFBrick keeps the version that was there before each save, 2 GB at most.
+- **A change since you opened the file**: Ctrl+Z, or **Inspect → Time Machine**.
 
 ## Studios
 

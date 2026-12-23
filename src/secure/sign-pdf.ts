@@ -1,5 +1,6 @@
 // Signing a PDF with a certificate, and checking the signatures in one. Signing appends to the file (an incremental
 // update), so what was there before, including earlier signatures, stays byte for byte as it was. Offline.
+import { visibleBox } from '../core/page-size';
 import { PDFDocument, PDFName, PDFArray, PDFDict, PDFRef, PDFHexString, PDFString, PDFNumber, PDFSignature, type PDFObject } from 'pdf-lib';
 import { checkCms, signCms, certSize, type Identity, type CmsCheck } from './certs';
 import { shownMatrix } from './redact';
@@ -38,7 +39,7 @@ export async function signPdf(original: Uint8Array, id: Identity, opt: SignOptio
   const sigRef = ctx.nextRef(), widgetRef = ctx.nextRef();
 
   // the visible box, if wanted: name, date and reason in plain Helvetica
-  const crop = page.getCropBox();
+  const crop = visibleBox(page);
   const W = 200, H = 54, M = 28;
   let rect = [0, 0, 0, 0], apRef: PDFRef | null = null, turnBack: number[] | null = null;
   if (opt.visible && opt.visible !== 'none') {

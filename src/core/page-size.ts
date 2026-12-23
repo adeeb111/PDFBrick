@@ -8,9 +8,20 @@ export function userUnit(page: PDFPage): number {
   return u !== undefined && Number.isFinite(u) && u > 0 && u <= 75000 ? u : 1;
 }
 
+/** The part of a page that shows, as PDFium draws it: the crop box, cut to the media box where it reaches past it. A box
+ *  taken as written put drawings, and what Redact takes out, beside their place on such a page. */
+export function visibleBox(page: PDFPage): { x: number; y: number; width: number; height: number } {
+  const span = (b: { x: number; y: number; width: number; height: number }) => ({ l: Math.min(b.x, b.x + b.width), r: Math.max(b.x, b.x + b.width), b: Math.min(b.y, b.y + b.height), t: Math.max(b.y, b.y + b.height) });
+  const crop = page.getCropBox(), media = page.getMediaBox(), c = span(crop), m = span(media);
+  if (c.l >= m.l && c.r <= m.r && c.b >= m.b && c.t <= m.t) return crop;
+  const x = Math.max(c.l, m.l), y = Math.max(c.b, m.b), width = Math.min(c.r, m.r) - x, height = Math.min(c.t, m.t) - y;
+  /* a crop box wholly outside the media box shows nothing: PDFium falls back to the media box */
+  return width > 0 && height > 0 ? { x, y, width, height } : { x: m.l, y: m.b, width: m.r - m.l, height: m.t - m.b };
+}
+
 /** The size a page is shown at, in points: its crop box, turned with the page, times its user unit. */
 export function shownSize(page: PDFPage): { w: number; h: number } {
-  const { width, height } = page.getCropBox(), u = userUnit(page), r = page.getRotation().angle % 180 !== 0;
+  const { width, height } = visibleBox(page), u = userUnit(page), r = page.getRotation().angle % 180 !== 0;
   return r ? { w: height * u, h: width * u } : { w: width * u, h: height * u };
 }
 
@@ -50,7 +61,7 @@ export function insertPageLike(doc: PDFDocument, at: number, like: PDFPage): PDF
  *  box's corner. pdf-lib's setSize changes only the media box, so a cropped page went on showing at its old size.
  *  The bleed, trim and art boxes, which framed the old size, are taken off. */
 export function setShownSize(page: PDFPage, w: number, h: number): void {
-  const c = page.getCropBox();
+  const c = visibleBox(page);
   page.setMediaBox(c.x, c.y, w, h);
   page.setCropBox(c.x, c.y, w, h);
   for (const k of ['BleedBox', 'TrimBox', 'ArtBox']) page.node.delete(PDFName.of(k));
@@ -58,7 +69,7 @@ export function setShownSize(page: PDFPage, w: number, h: number): void {
 
 /** Whether a page shows at w x h (its crop box, unturned, within half a point). */
 export function showsAt(page: PDFPage, w: number, h: number): boolean {
-  const c = page.getCropBox();
+  const c = visibleBox(page);
   return Math.abs(c.width - w) <= 0.5 && Math.abs(c.height - h) <= 0.5;
 }
 
@@ -66,7 +77,7 @@ export function showsAt(page: PDFPage, w: number, h: number): boolean {
  *  Returns the scale. Scaling from the media box instead moved a cropped page's content by its hidden margins and
  *  by another factor than the drawings on it, which are scaled from the size shown. */
 export function fitShownTo(page: PDFPage, w: number, h: number): number {
-  const c = page.getCropBox(), k = Math.min(w / c.width, h / c.height);
+  const c = visibleBox(page), k = Math.min(w / c.width, h / c.height);
   page.scaleContent(k, k);
   page.translateContent((w - c.width * k) / 2 - c.x * k, (h - c.height * k) / 2 - c.y * k);
   page.setMediaBox(0, 0, w, h);

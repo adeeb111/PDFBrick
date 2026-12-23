@@ -2,6 +2,7 @@
    on the left in plain lines (or add each kind of block with the buttons), and the pages are drawn on the right as
    they will be; clicking a part of a page puts the cursor on its line. A look, a paper, a hand and a size; then PNG
    pages (for posts), a PDF booklet, slides, or a drawing to change by hand. Kept on this computer. */
+import { typing as waiting } from '../app/typing';
 import { esc, toast } from '../app/dom';
 import { t } from '../i18n/i18n';
 import { parseNotes } from './parse';
@@ -101,7 +102,10 @@ export function openVisualNotes(o: { text?: string; name?: string } = {}): Promi
     wrap.innerHTML = `<div class="dialog appw vnw" role="dialog" aria-modal="true" aria-label="${esc(t('Visual notes'))}"></div>`;
     document.body.append(wrap);
     const box = wrap.querySelector<HTMLElement>('.vnw')!, back = document.activeElement as HTMLElement | null;
-    const close = () => { clearTimeout(typing); if (note) keep(note); document.removeEventListener('keydown', onKey, true); wrap.remove(); back?.focus?.(); resolve(); };
+    /* (the last words too, when the window closes right after them) */
+    const late = () => { if (typing && note) { clearTimeout(typing); typing = 0; keep(note); void paint(); } };
+    waiting.add(late);
+    const close = () => { waiting.delete(late); clearTimeout(typing); if (note) keep(note); document.removeEventListener('keydown', onKey, true); wrap.remove(); back?.focus?.(); resolve(); };
     const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape' && !wrap.nextElementSibling?.matches('.dialog-wrap')) { e.stopPropagation(); close(); } };
     document.addEventListener('keydown', onKey, true);
 

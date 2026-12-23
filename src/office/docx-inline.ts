@@ -3,7 +3,7 @@
 // picture's description, a link's tip, letters set apart or raised. The paragraph as PDFBrick writes it when nothing is
 // changed is compared, piece by piece, with the one written now: what is the same on both sides of the change goes back
 // as the original's own XML, and the change itself keeps what Write does not show of the letters it was made in.
-import { childrenOf } from './docx-keep';
+import { childrenOf, graphemes, splitRun } from './docx-keep';
 
 const nameOf = (el: string) => /^<([\w-]+:[\w-]+)/.exec(el)?.[1] ?? '';
 const open = (el: string) => /^<[^>]*>/.exec(el)![0];
@@ -12,7 +12,7 @@ const kidsOf = (el: string) => childrenOf(inside(el));
 const make = (el: string, kids: string[]) => `${open(el).replace(/\s*\/>$/, '>')}${kids.join('')}</${nameOf(el)}>`;
 
 /** One piece of a paragraph: a run, a field with all its runs, a control, a link… and the words it shows. */
-interface Piece { xml: string; text: string; kind: string }
+interface Piece { xml: string; text: string; kind: string; /** what it is compared by, when not its XML */ key?: string }
 const MARKS = /^w:(bookmarkStart|bookmarkEnd|proofErr|permStart|permEnd|lastRenderedPageBreak)$/;
 /* (a page number shows whatever page it was last on: the same piece whatever it says) */
 const shows = (f: string, words: (x: string) => string) => (/<w:instrText\b[^>]*>\s*(?:PAGE|NUMPAGES|SECTIONPAGES)\b/i.test(f) ? '\uE000' : words(f));
@@ -28,8 +28,8 @@ function pieces(p: string, words: (x: string) => string): Piece[] {
   if (field) out.push({ xml: field, text: words(field), kind: 'field' });
   return out;
 }
-/* numbered anew in each file (notes, comments), or put back another way (text boxes, drawings not shown, hidden text) */
-const OWN = /<w:(?:footnoteReference|endnoteReference|commentReference|commentRangeStart|commentRangeEnd|vanish|txbxContent|object|pict)\b|<(?:mc:AlternateContent|wp:anchor|w14:contentPart)\b/;
+/* put back another way (text boxes, drawings not shown, hidden text) */
+const OWN = /<w:(?:vanish|txbxContent|object|pict)\b|<(?:mc:AlternateContent|wp:anchor|w14:contentPart)\b/;
 
 /* settings of letters Write neither shows nor changes, and where they go among the others */
 const UNSEEN = /^(?:w:(?:spacing|w|kern|position|bdr|effect|em|fitText|snapToGrid|outline|shadow|emboss|imprint|eastAsianLayout|specVanish)|w14:\w+)$/;
@@ -67,6 +67,56 @@ function middleBack(made: Piece[], was: Piece[], orig: Piece[]): string[] {
   });
 }
 
+/** Runs of one look are written as one, a field Write does not know among them: the runs of both are cut where Word's
+ *  own pieces meet on each side of the change, so all beyond that is seen to be the same. */
+function cutAtChange(M: Piece[], W: Piece[], O: Piece[]): void {
+  const text = (l: Piece[]) => l.map(x => x.text).join(''), m = text(M), w = text(W), least = Math.min(m.length, w.length);
+  let a = 0, z = 0;
+  while (a < least && m[a] === w[a]) a++;
+  while (z < least - a && m[m.length - 1 - z] === w[w.length - 1 - z]) z++;
+  const ends = [0]; for (const o of O) ends.push(ends[ends.length - 1] + o.text.length);
+  const from = Math.max(...ends.filter(e => e <= a)), to = Math.min(...ends.filter(e => e >= w.length - z));
+  /* the run that holds all the letters from one place to another, cut out of its neighbours */
+  const holds = (l: Piece[], at: number, end: number) => { let n = 0; return l.some(p => { const ok = p.kind === 'w:r' && n <= at && end <= n + p.text.length; n += p.text.length; return ok; }); };
+  const cut = (l: Piece[], at: number) => {
+    let n = 0;
+    for (let i = 0; i < l.length; n += l[i++].text.length) {
+      const k = at - n; if (k <= 0 || k >= l[i].text.length) continue;
+      const two = l[i].kind === 'w:r' ? splitRun(l[i].xml, graphemes(l[i].text.slice(0, k)).length) : undefined;
+      if (two) l.splice(i, 1, { ...l[i], xml: two[0], text: l[i].text.slice(0, k) }, { ...l[i], xml: two[1], text: l[i].text.slice(k) });
+      return;
+    }
+  };
+  /* each field whose words are still there goes back into both, also between two changes: found by the letters round it */
+  let last = 0;
+  O.forEach((o, i) => {
+    const s = o.text, at = ends[i], end = ends[i + 1];
+    if (!s || !/^(field|w:fldSimple|w:smartTag|w:customXml)$/.test(o.kind) || !holds(W, at, end)) return;
+    let to2 = -1;
+    if (end <= a) to2 = at;
+    else if (at >= w.length - z) to2 = at + m.length - w.length;
+    else {
+      let best = 1;
+      for (let k = m.indexOf(s, last); k >= 0; k = m.indexOf(s, k + 1)) {
+        let n = 0;
+        for (let q = 1; q <= 8 && at - q >= 0 && m[k - q] === w[at - q]; q++) n++;
+        for (let q = 0; q < 8 && end + q < w.length && m[k + s.length + q] === w[end + q]; q++) n++;
+        if (n > best || (n && n === w.length - s.length)) { best = n; to2 = k; }
+      }
+    }
+    if (to2 < last || !holds(M, to2, to2 + s.length)) return;
+    const put = (l: Piece[], from2: number) => {
+      cut(l, from2 + s.length); cut(l, from2);
+      let n = 0; const j = l.findIndex(p => { const hit = n === from2 && p.text === s; n += p.text.length; return hit; });
+      return j < 0 ? undefined : () => { l[j] = { ...o, key: `field ${i}` }; };
+    };
+    const p = put(W, at), q = put(M, to2); if (p && q) { p(); q(); }
+    last = to2 + s.length;
+  });
+  if (m === w) return;
+  cut(M, m.length - (w.length - to)); cut(W, to); cut(M, from); cut(W, from);
+}
+
 /** `made`: the paragraph as written now; `was`: as written with nothing changed; `orig`: Word's. `key` makes a piece of
  *  the first two comparable (what their numbers stand for in each file); `words`: the words some XML shows. */
 export function inlineBack(made: string, was: string, orig: string, keyMade: (x: string) => string, keyWas: (x: string) => string, words: (x: string) => string): string {
@@ -74,7 +124,8 @@ export function inlineBack(made: string, was: string, orig: string, keyMade: (x:
   const M = pieces(made, words), W = pieces(was, words), O = pieces(orig, words).filter(o => !/<w:vanish\b/.test(o.xml) || o.text);
   const text = (l: Piece[]) => l.map(x => x.text).join('');
   if (text(W) !== text(O)) return made;
-  const mk = M.map(x => keyMade(x.xml)), wk = W.map(x => keyWas(x.xml)), least = Math.min(M.length, W.length);
+  cutAtChange(M, W, O);
+  const mk = M.map(x => x.key ?? keyMade(x.xml)), wk = W.map(x => x.key ?? keyWas(x.xml)), least = Math.min(M.length, W.length);
   let s = 0, e = 0;
   while (s < least && mk[s] === wk[s]) s++;
   while (e < least - s && mk[M.length - 1 - e] === wk[W.length - 1 - e]) e++;

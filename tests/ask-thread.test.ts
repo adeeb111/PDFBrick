@@ -52,7 +52,7 @@ it('reshaped by saying so: short, tone, banned words, your words for things, "do
   expect(shapeCommand("don't say that again")).toMatch(/won't say that again/);
   expect(choose(['Ha, glad that landed.', 'Ha. Good to hear you laugh.'], () => 0)).toBe('Ha. Good to hear you laugh.');
   expect(describe()).toMatch(/short.*“bills” for “invoices”.*never “sorted”.*1 dropped/);
-  expect(shapeCommand('call me Adeeb')).toBeNull();
+  expect(shapeCommand('call me Sam')).toBeNull();
 });
 
 it('learns from how you react and how you write', () => {

@@ -56,7 +56,7 @@ export function readNumber(v, comma) {
   if (s.endsWith('%')) { k /= 100; s = s.slice(0, -1); }
   const c = s.lastIndexOf(','), d = s.lastIndexOf('.');
   if (c >= 0 && d >= 0) s = c > d ? s.replace(/\./g, '').replace(',', '.') : s.replace(/,/g, '');
-  else if (c >= 0) s = /^[-+]?\d{1,3}(,\d{2,3})*,\d{3}$/.test(s) && !(comma && s.indexOf(',') === c) ? s.replace(/,/g, '') : s.replace(',', '.');
+  else if (c >= 0) s = /^[-+]?(?!0+,)\d{1,3}(,\d{2,3})*,\d{3}$/.test(s) && !(comma && s.indexOf(',') === c) ? s.replace(/,/g, '') : s.replace(',', '.');
   else if (d >= 0 && comma && /^[-+]?[1-9]\d{0,2}(\.\d{3})+$/.test(s)) s = s.replace(/\./g, '');
   if (!/^[-+]?(\d+\.?\d*|\.\d+)(e[-+]?\d+)?$/i.test(s)) return NaN;
   const n = Number(s) * k; return k === 1 ? n : tidy(n);

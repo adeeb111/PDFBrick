@@ -8,7 +8,7 @@ describe('categories', () => {
     expect(classify(f('deck.pptx')).cat).toBe('slides');
     expect(classify(f('budget.xlsx')).cat).toBe('sheet');
     expect(classify(f('IMG_2041.jpg')).cat).toBe('picture');
-    expect(classify(f('receipt-costco.jpg')).cat).toBe('receipt');
+    expect(classify(f('receipt-grocer.jpg')).cat).toBe('receipt');
     expect(classify(f('book.epub')).cat).toBe('book');
     expect(classify({ ...f('novel.pdf', 'Copyright 2020. All rights reserved. ISBN 978-0-00-000000-0 Table of Contents Chapter 1'), pages: 240 }).cat).toBe('book');
     expect(classify(f('index.html', 'Invoice number 4 amount due $10')).cat).toBe('web');
@@ -44,14 +44,14 @@ describe('learning from files moved by hand', () => {
     expect(classify(f('a.pdf', 'tax slip T4 employer'), l).cat).toBe('other');
   });
   it('a moved file stays; files like it follow', () => {
-    const a = f('Hydro Ottawa Nov.pdf', 'Hydro Ottawa electricity usage kWh meter reading account'), b = f('Hydro Ottawa Oct.pdf', 'Hydro Ottawa electricity usage kWh meter reading', 'C:/d/b.pdf');
+    const a = f('Ottawa Power Nov.pdf', 'Ottawa Power electricity usage kWh meter reading account'), b = f('Ottawa Power Oct.pdf', 'Ottawa Power electricity usage kWh meter reading', 'C:/d/b.pdf');
     expect(classify(a).cat).toBe('other');
     let l = learn(emptyLearned(), a, 'statement');
     expect(classify(a, l)).toMatchObject({ cat: 'statement', manual: true });
-    l = learn(l, f('Hydro Ottawa Sep.pdf', 'Hydro Ottawa electricity usage kWh meter', 'C:/d/c.pdf'), 'statement');
+    l = learn(l, f('Ottawa Power Sep.pdf', 'Ottawa Power electricity usage kWh meter', 'C:/d/c.pdf'), 'statement');
     expect(classify(b, l).cat).toBe('statement');
   });
-  it('words are the telling ones', () => { expect(wordsOf('Hydro Ottawa.pdf', 'the total page Hydro usage')).toEqual(expect.arrayContaining(['hydro', 'ottawa', 'usage'])); });
+  it('words are the telling ones', () => { expect(wordsOf('Ottawa Power.pdf', 'the total page Power usage')).toEqual(expect.arrayContaining(['power', 'ottawa', 'usage'])); });
 });
 
 describe('facts', () => {

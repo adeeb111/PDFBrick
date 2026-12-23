@@ -24,14 +24,14 @@ describe('a signature read from a file that cannot be parsed (T101-4)', () => {
   it('its name keeps no escapes as typed', async () => {
     const { checkSignatures } = await import('../src/secure/sign-pdf');
     const pad = (n: number) => String(n).padStart(8, '0');
-    const head = 'not a pdf\n<< /Type /Sig /Name (Signed\\nby\\040Adeeb\\(Jr\\)) /Reason (OK\\tFine) /Contents ';
+    const head = 'not a pdf\n<< /Type /Sig /Name (Signed\\nby\\040Sam\\(Jr\\)) /Reason (OK\\tFine) /Contents ';
     const hex = '<00>';
     const build = (r1: number, r2: number, r3: number) => `${head}${hex} /ByteRange [0 ${pad(r1)} ${pad(r2)} ${pad(r3)}] >>\n`;
     const r1 = head.length, r2 = r1 + hex.length, total = build(0, 0, 0).length;
     const text = build(r1, r2, total - r2);
     const out = await checkSignatures(Uint8Array.from(text, c => c.charCodeAt(0)));
     expect(out.length).toBe(1);
-    expect(out[0].name).toBe('Signed\nby Adeeb(Jr)');
+    expect(out[0].name).toBe('Signed\nby Sam(Jr)');
     expect(out[0].reason).toBe('OK\tFine');
   });
 });

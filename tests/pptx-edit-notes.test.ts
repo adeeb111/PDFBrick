@@ -4,6 +4,8 @@
 // pane, and saved back into the file's notes part. Edit PDF text is not offered on slides: its layer of the page's
 // text lay over the slide's own boxes and took their clicks.
 import { describe, it, expect, vi } from 'vitest';
+vi.hoisted(() => { (globalThis as Record<string, unknown>).Worker ??= class { postMessage() {} addEventListener() {} removeEventListener() {} terminate() {} onmessage = null; }; });
+import { readFileSync } from 'fs';
 import { PDFDocument } from 'pdf-lib';
 import { unzipSync, strFromU8 } from 'fflate';
 import { emptyPage, type DPage } from '../src/draw/model';
@@ -24,6 +26,9 @@ vi.mock('../src/engine/pdfium', () => {
   }
   return { Renderer, fitScale: (_w: number, _h: number, s: number) => s, MAX_RENDER_PIXELS: 16e6, MAX_VIEW_PIXELS: 64e6 };
 });
+
+/* (a save lays the text out: the app's own fonts, from the folder) */
+globalThis.fetch = (async (u: string) => new Response(readFileSync(String(u).includes('.wasm') ? 'node_modules/harfbuzzjs/dist/harfbuzz-subset.wasm' : `public/fonts/${String(u).split('/').pop()}`))) as typeof fetch;
 
 const size = { w: 960, h: 540 };
 const NOTES = 'Remember budget\nCall Pat';
@@ -82,6 +87,32 @@ describe('Edit: a deck\'s speaker notes', () => {
     /* (Edit loads its tracked-changes module as it opens: done before the test ends) */
     await import('../src/office/track');
     unmountEdit(); el.remove();
+  });
+
+  it('a save leaves Edit as it is, and a strip left behind or just drawn never takes the notes away', async () => {
+    const { mountEdit, unmountEdit, keepsUp } = await import('../src/workspaces/edit');
+    const { commitDrawings } = await import('../src/draw/commit'), { controller } = await import('../src/app/state');
+    const { id, drawings } = await open('meeting.pdf', slide({ frames: [], slide: 'ppt/slides/slide1.xml', notes: [{ id: 'DN:1', text: NOTES, x: 10, y: 10 }] }));
+    const el = document.createElement('div'); document.body.append(el);
+    mountEdit(el);
+    const ta = el.querySelector<HTMLTextAreaElement>('.slidenotes textarea')!;
+    await vi.waitFor(() => expect(ta.value).toBe(NOTES));
+    expect(keepsUp()).toBe(false);
+    ta.focus(); ta.value = `${NOTES}!`; ta.dispatchEvent(new Event('input'));
+    expect(await commitDrawings(id, 'editable', true)).toBe(true);
+    expect(keepsUp()).toBe(true);
+    expect(document.activeElement).toBe(ta);
+    /* anything else that changes the pages draws Edit again */
+    await controller.apply(id, { kind: 'x', label: 'x', run: async b => b.slice() });
+    expect(keepsUp()).toBe(false);
+    const next = document.createElement('div'); document.body.append(next);
+    unmountEdit(); mountEdit(next);
+    ta.dispatchEvent(new Event('blur'));
+    const fresh = next.querySelector<HTMLTextAreaElement>('.slidenotes textarea')!;
+    fresh.focus(); fresh.dispatchEvent(new Event('blur'));
+    expect(drawings.page(id, 0).notes.map(n => n.text)).toEqual([`${NOTES}!`]);
+    await vi.waitFor(() => expect(fresh.value).toBe(`${NOTES}!`));
+    unmountEdit(); el.remove(); next.remove();
   });
 
   it('a PDF keeps its sticky notes on the page, Edit PDF text, and no notes strip', async () => {

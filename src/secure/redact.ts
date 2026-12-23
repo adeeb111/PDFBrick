@@ -1,6 +1,7 @@
 // Redaction, verified: where redaction is carried out. Marked text is removed from the page content (redact-text.ts, else PDFium), pictures under
 // the marks are blacked out in their pixels, a black box is drawn, and then the result is read
 // back to prove nothing under the marks can still be found or copied.
+import { visibleBox } from '../core/page-size';
 import { PDFDocument, PDFName, PDFRawStream, PDFNumber, PDFArray, PDFDict, PDFRef, PDFString, PDFHexString, rgb, type PDFPage, type PDFObject } from 'pdf-lib';
 import type { Renderer, Engine } from '../engine/pdfium';
 import type { PdfDocumentObject } from '@embedpdf/models';
@@ -32,7 +33,7 @@ const mapBox = (m: M, b: Box): Box => {
 /** Matrix from the page as PDFium shows it (and as the marks are made: the crop box, turned by /Rotate, top-left
  *  origin, y down) to PDF space. displayMatrix starts from the media box, which is the same unless a crop box is set. */
 export function shownMatrix(page: PDFPage): M {
-  const box = page.getCropBox();
+  const box = visibleBox(page);
   const W0 = box.width, H0 = box.height, x0 = box.x, y0 = box.y;
   const r = ((page.getRotation().angle % 360) + 360) % 360;
   if (r === 90) return [0, 1, 1, 0, x0, y0];
@@ -306,7 +307,7 @@ export function ownWithin(doc: PDFDocument, page: PDFPage, within: string[], own
  *  again, so what points at it (bookmarks, links, named destinations, a tagged file's structure) opens the picture,
  *  and none of it keeps the page as it was in the file. */
 export async function pageToPicture(doc: PDFDocument, i: number, jpg: Uint8Array): Promise<{ flattened: number }> {
-  const old = doc.getPage(i), { width, height } = old.getCropBox(), rot = old.getRotation().angle % 180 !== 0;
+  const old = doc.getPage(i), { width, height } = visibleBox(old), rot = old.getRotation().angle % 180 !== 0;
   const [W, H] = rot ? [height, width] : [width, height];
   // links stay on the picture page, moved to where they are shown; comments and form fields are only in the picture
   const toPicture = mul(inv(shownMatrix(old)), [1, 0, 0, -1, 0, H]), links: PDFObject[] = [], boxes: PDFObject[] = [];

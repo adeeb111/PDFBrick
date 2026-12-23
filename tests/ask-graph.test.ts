@@ -15,7 +15,7 @@ const doc = (name: string, text: string, modified = NOW - 2 * H) => ({ path: `/g
 beforeEach(() => localStorage.clear());
 
 const quote = doc('acme quote.pdf', 'Acme Ltd.\nQUOTATION\nDate: 1 October 2026\nValid until 1 November 2026\nTotal: CAD 300.00');
-const bill = doc('acme invoice 77.pdf', 'Acme Ltd.\nINVOICE INV-77\nInvoice date: 15 October 2026\nBill to: Adeeb\nAmount due: CAD 300.00\nDue date: 14 December 2026');
+const bill = doc('acme invoice 77.pdf', 'Acme Ltd.\nINVOICE INV-77\nInvoice date: 15 October 2026\nBill to: Sam\nAmount due: CAD 300.00\nDue date: 14 December 2026');
 const reminder = doc('acme reminder.pdf', 'Acme Ltd.\nPayment reminder\nDate: 20 November 2026\nInvoice INV-77 is overdue.\nAmount due: CAD 300.00');
 const receipt = doc('acme receipt.pdf', 'Acme Inc.\nReceipt\nDate: 5 December 2026\nInvoice INV-77\nTotal: CAD 300.00\nPaid by Visa');
 
@@ -38,8 +38,8 @@ it('unpaid with a reminder: the companion says so, with both files', () => {
 });
 
 it('two equal payments that pay two different bills are not one bill paid twice', () => {
-  const b1 = doc('a1.pdf', 'Beta Ltd.\nINVOICE INV-1\nInvoice date: 1 December 2026\nBill to: Adeeb\nAmount due: CAD 50.00');
-  const b2 = doc('a2.pdf', 'Beta Ltd.\nINVOICE INV-2\nInvoice date: 2 December 2026\nBill to: Adeeb\nAmount due: CAD 50.00');
+  const b1 = doc('a1.pdf', 'Beta Ltd.\nINVOICE INV-1\nInvoice date: 1 December 2026\nBill to: Sam\nAmount due: CAD 50.00');
+  const b2 = doc('a2.pdf', 'Beta Ltd.\nINVOICE INV-2\nInvoice date: 2 December 2026\nBill to: Sam\nAmount due: CAD 50.00');
   const r1 = doc('r1.pdf', 'Beta Inc.\nReceipt\nDate: 3 December 2026\nInvoice INV-1\nTotal: CAD 50.00\nPaid by Visa');
   const r2 = doc('r2.pdf', 'Beta Inc.\nReceipt\nDate: 4 December 2026\nInvoice INV-2\nTotal: CAD 50.00\nPaid by Visa');
   expect(findNotes([b1, b2, r1, r2], NOW).some(x => x.rule === 'twice')).toBe(false);

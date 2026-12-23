@@ -25,10 +25,10 @@ book = [['Line 0', 'Glossary. Quietus means a release from life, or the settling
 const contacts = doc('/d/Contacts.xlsx', [
   ['People · A1', 'Name'], ['People · B1', 'Phone'], ['People · C1', 'City'],
   ['People · A2', 'Sam Lee'], ['People · B2', '613-555-0101'], ['People · C2', 'Ottawa'],
-  ['People · A3', 'Priya Das'], ['People · B3', '613-555-0199'], ['People · C3', 'Kanata'],
+  ['People · A3', 'Priya Das'], ['People · B3', '613-555-0199'], ['People · C3', 'Toronto'],
 ]);
-const csv = doc('/d/vendors.csv', [['Line 1', 'Vendor,Account,Contact'], ['Line 2', 'Ottawa Hydro,AC-77,billing@hydro.example'], ['Line 3', 'Rogers,R-12,help@rogers.example']]);
-const notes = doc('/d/notes.txt', [['Line 1', 'Ottawa Hydro is a utility company that serves the city of Ottawa.'], ['Line 2', 'Sam Lee was born in Dhaka and lives in Ottawa.']]);
+const csv = doc('/d/vendors.csv', [['Line 1', 'Vendor,Account,Contact'], ['Line 2', 'Sample Utility,AC-77,billing@utility.example'], ['Line 3', 'Northline,R-12,help@northline.example']]);
+const notes = doc('/d/notes.txt', [['Line 1', 'Sample Utility is a utility company that serves the city of Ottawa.'], ['Line 2', 'Sam Lee was born in Dhaka and lives in Ottawa.']]);
 let K: Know;
 
 beforeAll(async () => { K = await learnKnowledge([doc('/d/Hamlet.txt', book), contacts, csv, notes]); saveKnow(K); });
@@ -41,8 +41,8 @@ it('a book is read as a book; the paperwork is not', () => {
 
 it('the rows of a sheet and a CSV become facts about the thing each row names', () => {
   expect(askKnow("what is Sam Lee's phone")).toMatchObject({ text: "Sam Lee's phone: 613-555-0101.", cites: [{ name: 'Contacts.xlsx', where: 'People · row 2' }] });
-  expect(askKnow('what is the city of Priya Das')?.text).toBe("Priya Das's city: Kanata.");
-  expect(askKnow("what is Rogers's account")?.text).toBe("Rogers's account: R-12.");
+  expect(askKnow('what is the city of Priya Das')?.text).toBe("Priya Das's city: Toronto.");
+  expect(askKnow("what is Northline's account")?.text).toBe("Northline's account: R-12.");
 });
 
 it('who is whose, what a word means, where someone was born', () => {
@@ -65,7 +65,7 @@ it('what your books say about something, with the book named', () => {
 });
 
 it('questions for the files are left alone; answers in a conversation carry their source', async () => {
-  for (const q of ['what is the rent', 'how much did I pay Rogers', 'what is the notice period']) expect(askKnow(q)).toBeNull();
+  for (const q of ['what is the rent', 'how much did I pay Northline', 'what is the notice period']) expect(askKnow(q)).toBeNull();
   const r = await respond('who is the father of Ophelia?', { docs: async () => [], attached: [], model: false } as never) as { kind: string; text: string; cites: { name: string }[] };
   expect(r).toMatchObject({ kind: 'answer', text: 'Polonius, father of Ophelia.' });
   expect(r.cites[0].name).toBe('Hamlet.txt');

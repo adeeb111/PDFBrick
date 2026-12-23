@@ -3,7 +3,7 @@ import { PDFDocument, PDFRef, PDFDict, PDFArray, PDFStream, PDFName, type PDFObj
 
 /* PDFBrick's list of the art it drew ([page, stream] pairs) points at pages, but must not keep a deleted page in the
    file: pairs for pages no longer in the document go before anything is marked */
-const ART_KEYS = ['PDFBrickArt', 'OrkpdfArt'].map(k => PDFName.of(k));
+export const ART_KEYS = ['PDFBrickArt', 'OrkpdfArt'].map(k => PDFName.of(k));
 /* the pages, read from the page tree itself (pdf-lib's own list is not updated when a page is removed) */
 function pageRefs(doc: PDFDocument): Set<string> {
   const out = new Set<string>(), seen = new Set<string>(), KIDS = PDFName.of('Kids');

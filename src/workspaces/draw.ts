@@ -29,7 +29,8 @@ import { myIcons, addIcons, removeIcon } from '../draw/my-icons';
 import { smooth, snapShape, portAt, distToPolyline, type Pt } from '../draw/geometry';
 import { withoutArt } from '../draw/pdf';
 import { topLayer } from '../app/layers';
-import { commitDrawings } from '../draw/commit';
+import { typing } from '../app/typing';
+import { commitDrawings, movePages, onlySavedSince, pagesAfter } from '../draw/commit';
 import { PDFDocument } from 'pdf-lib';
 import { t, tn, dateTime } from '../i18n/i18n';
 import { emptyDrop } from '../ui/drop';
@@ -142,7 +143,7 @@ export function mountDraw(el: HTMLElement) {
     </div>
     <div class="body">
       <div class="drawnav"><div class="dn-head"><button class="iconbtn press" data-act="prev" aria-label="${esc(t('Previous page'))}">${icons.back}</button><span class="pg"></span><button class="iconbtn press" data-act="next" aria-label="${esc(t('Next page'))}">${icons.forward}</button></div>
-        <section class="dn-sec" aria-label="${esc(t('Sheets'))}"><h3>${esc(t('Sheets'))}</h3><ol class="sheets" data-sheets></ol><button class="lnk dn-add" data-act="blank">+ ${esc(t('Add sheet'))}</button></section>
+        <section class="dn-sec" aria-label="${esc(t('Drawing sheets'))}"><h3>${esc(t('Drawing sheets'))}</h3><ol class="sheets" data-sheets></ol><button class="lnk dn-add" data-act="blank">+ ${esc(t('Add sheet'))}</button></section>
         <section class="dn-sec" aria-label="${esc(t('States'))}"><h3>${esc(t('States'))}</h3><button class="secondary press dn-cap" data-act="capture" title="${esc(t('Keeps every sheet as it is now, in the file; go back to it any time'))}">${esc(t('Capture this state'))}</button><ol class="states" data-states></ol></section></div>
       <main class="viewer drawstage" tabindex="0" aria-label="${esc(t('Drawing canvas'))}"><div class="page drawpage"><img alt="" hidden><svg class="ink" xmlns="http://www.w3.org/2000/svg"></svg><textarea class="inplace" hidden aria-label="${esc(t('Edit text'))}"></textarea></div></main>
       <aside class="panel drawpanel" aria-label="${esc(t('Properties and layers'))}"></aside>
@@ -260,7 +261,24 @@ export function mountDraw(el: HTMLElement) {
   void loadBackground();
 }
 
+/** A save puts the drawing into the PDF, which changes nothing here: Draw stays as it is, the words being typed and what
+ *  is selected with it, and only the page under it is brought up to date. False when Draw has to be drawn again. */
+export function keepsUp(): boolean {
+  const id = state.activeDoc;
+  if (!id || !root?.isConnected || !onlySavedSince(id, shownRev)) return false;
+  void loadBackground(true).catch(e => console.warn('[PDFBrick] the page under the drawing', e));
+  return true;
+}
+/** The version of the file Draw shows. */
+let shownRev: number | null = null;
+/** Keeps the words in the open field now, and leaves it open (a save, a look at what is unsaved, closing). */
+let keepField: (() => void) | null = null;
+typing.add(() => { if (keepField && root?.isConnected) keepField(); });
+/** Save, Print and the next file work while words are typed: the app sees those keys; every other key is the field's. */
+const appKey = (e: KeyboardEvent) => (e.ctrlKey || e.metaKey) && !e.altKey && /^(s|p|tab)$/i.test(e.key);
+
 export function unmountDraw() {
+  keepField = null; shownRev = null;
   document.removeEventListener('keydown', onKey, true);
   document.removeEventListener('copy', onCopy);
   document.removeEventListener('cut', onCut);
@@ -270,10 +288,10 @@ export function unmountDraw() {
   unsub?.(); unsub = null;
 }
 
-async function loadBackground() {
+async function loadBackground(kept = false) {
   /* the check step belongs to the page it was opened on */
-  const st = root && $('.drawstage', root); if (st?.querySelector('.sketchbar')) void import('./sketch-check').then(m => m.closeSketch(st));
-  const id = docId(), rev = controller.current(id);
+  const st = root && $('.drawstage', root); if (!kept && st?.querySelector('.sketchbar')) void import('./sketch-check').then(m => m.closeSketch(st));
+  const id = docId(), rev = controller.current(id); shownRev = rev.id;
   // Show the page without PDFBrick's earlier drawn art; the editable drawing sits on top. A PDF with no art is the
   // same file, so its own copy in the page renderer is used rather than a second one
   const base = await withoutArt(rev.bytes), key = base === rev.bytes ? id : `${id}#base`;
@@ -288,7 +306,8 @@ async function loadBackground() {
   img.src = await renderer.page(key, pageIndex(), state.zoom * PT * (window.devicePixelRatio || 1));
   img.hidden = false;
   $('.pg', root)!.textContent = t('{page} of {count}', { page: pageIndex() + 1, count: rev.pageCount });
-  paint(); panel(); navLists();
+  /* (after a save, a field being typed in at the side is left alone) */
+  paint(); if (!kept || !root.querySelector('.drawpanel')?.contains(document.activeElement)) panel(); navLists();
 }
 
 function setTool(to: Tool) {
@@ -835,12 +854,12 @@ function editText(id: string, fresh = false) {
   else if (lk) { const r = linkRoute(p, lk); x = (r?.mid.x ?? 0) - 60; y = (r?.mid.y ?? 0) - 10; w = 120; }
   else { x = (item as { x: number }).x; y = (item as { y: number }).y - 12; w = 180; }
   Object.assign(ta.style, { left: `${x * f}px`, top: `${y * f}px`, width: `${w * f}px` });
-  const before = lk ? lk.label ?? '' : (item as { text: string }).text;
+  let before = lk ? lk.label ?? '' : (item as { text: string }).text;
   ta.value = before;
   ta.hidden = false; ta.focus({ preventScroll: true }); ta.select();
   const done = (save: boolean) => {
     /* (hiding the field takes the focus from it, which would end it a second time: Escape kept the words it lets go) */
-    ta.onblur = null; ta.onkeydown = null;
+    ta.onblur = null; ta.onkeydown = null; keepField = null;
     ta.hidden = true;
     const v = ta.value;
     if (fresh && (!save || !v.trim())) { drawings.discard(docId()); ui.sel.delete(id); return; }
@@ -855,8 +874,16 @@ function editText(id: string, fresh = false) {
       if (!v.trim()) { q.texts = q.texts.filter(t => t.id !== id); q.notes = q.notes.filter(n => n.id !== id); }
     });
   };
+  /* (empty for now is not kept: leaving the field is what takes an empty text away) */
+  keepField = () => {
+    const v = ta.value;
+    if (!v.trim() || (lk ? v.trim() : v) === before) return;
+    before = lk ? v.trim() : v; fresh = false;
+    change(q => { const it = q.boxes.find(b => b.id === id) ?? q.texts.find(t => t.id === id) ?? q.notes.find(n => n.id === id) ?? q.links.find(l => l.id === id); if (it) { if ('a' in it) it.label = v.trim(); else it.text = v; } });
+  };
   ta.onblur = () => done(true);
   ta.onkeydown = e => {
+    if (appKey(e)) return;
     e.stopPropagation();
     if (e.key === 'Escape') done(false);
     if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); ta.blur(); }
@@ -877,14 +904,17 @@ function editCell(id: string, r: number, c: number) {
   const ta = $<HTMLTextAreaElement>('.inplace', root)!, f = PT * state.zoom, box = cellRect(t, r, c);
   Object.assign(ta.style, { left: `${box.x * f}px`, top: `${box.y * f}px`, width: `${Math.max(box.w, 60) * f}px` });
   ta.value = t.rows[r][c]; ta.hidden = false; ta.focus({ preventScroll: true }); ta.select();
+  let was = t.rows[r][c];
+  const keep = () => { const v = ta.value.replace(/\n/g, ' '); if (v === was) return; was = v; change(q => { const x = q.tables.find(y => y.id === id); if (x) x.rows[r][c] = v; }); };
   const done = (save: boolean, next?: { r: number; c: number }) => {
-    ta.onblur = null; ta.onkeydown = null; ta.hidden = true;
-    const v = ta.value.replace(/\n/g, ' ');
-    if (save && v !== t.rows[r][c]) change(q => { const x = q.tables.find(y => y.id === id); if (x) x.rows[r][c] = v; });
+    ta.onblur = null; ta.onkeydown = null; keepField = null; ta.hidden = true;
+    if (save) keep();
     if (next) editCell(id, next.r, next.c);
   };
+  keepField = keep;
   ta.onblur = () => done(true);
   ta.onkeydown = e => {
+    if (appKey(e)) return;
     e.stopPropagation();
     if (e.key === 'Escape') done(false);
     else if (e.key === 'Tab') { e.preventDefault(); const n = c + (e.shiftKey ? -1 : 1); const nr = n >= t.cols.length ? r + 1 : n < 0 ? r - 1 : r, nc = (n + t.cols.length) % t.cols.length; done(true, nr >= 0 && nr < t.rows.length ? { r: nr, c: nc } : undefined); }
@@ -1664,20 +1694,15 @@ async function renameSheet(i: number) {
 async function addBlankPage() {
   const id = docId();
   const at = state.currentPage + 1;
-  await controller.apply(id, {
+  /* (the drawings after it move down one page, and Undo brings them back to their own) */
+  await movePages(id, {
     kind: 'insert-blank', label: t('Added a blank drawing page'),
     async run(bytes) {
       const doc = await PDFDocument.load(bytes, { updateMetadata: false });
       (await import('../core/page-size')).insertPageLike(doc, at, doc.getPage(Math.min(state.currentPage, doc.getPageCount() - 1)));
       return doc.save();
     },
-  });
-  // drawings after the insert point move down one page
-  const map: number[] = [];
-  // every page (not only those with drawings), so page-jump boxes can follow the page they point at
-  for (let i = 0; i < controller.current(id).pageCount; i++) map[i] = i >= at ? i + 1 : i;
-  for (const i of drawings.allPages(id).keys()) map[i] ??= i >= at ? i + 1 : i;
-  drawings.remap(id, map);
+  }, pagesAfter(at));
   state.currentPage = at;
   void loadBackground();
 }

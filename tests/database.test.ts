@@ -8,7 +8,7 @@ const locate = (f: string) => require.resolve(`sql.js/dist/${f}`);
 
 function shop(): Base {
   const b = newBase('Shop');
-  const customers = tableFrom('Customers', [['Name', 'City'], ['ACME Supplies', 'Ottawa'], ['Rogers', 'Toronto'], ['acme  supplies', 'Ottawa']]);
+  const customers = tableFrom('Customers', [['Name', 'City'], ['ACME Supplies', 'Ottawa'], ['Northline', 'Toronto'], ['acme  supplies', 'Ottawa']]);
   const bills = tableFrom('Bills', [['Bill', 'Amount', 'Date', 'Status'], ['0412', '$1,240.00', '2026-11-30', 'Paid'], ['0398', '$980.50', '30/10/2026', 'Due'], ['55', '$96.10', 'Nov 18, 2026', 'Paid'], ['56', '$40.00', '2026-12-01', 'Due'], ['57', '$12.00', '2026-12-02', 'Paid'], ['58', '$8.00', '2026-12-03', 'Due']]);
   const link = { id: uid('f'), name: 'Customer', type: 'link' as const, link: customers.id };
   bills.fields.push(link);
@@ -41,7 +41,7 @@ describe('views and queries', () => {
     expect(visible(t, { filters: [{ field: amt.id, op: 'gt', value: '500' }, { field: st.id, op: 'is', value: 'Due' }], match: 'any' }, b)).toHaveLength(4);
     expect(visible(t, { filters: [{ field: field(t, 'Customer').id, op: 'contains', value: 'acme' }] }, b)).toHaveLength(2);
     expect(visible(t, { filters: [{ field: field(t, 'Date').id, op: 'lt', value: '2026-11-01' }] }, b)).toHaveLength(1);
-    expect(visible(t, {}, b, 'rogers')).toHaveLength(1);
+    expect(visible(t, {}, b, 'northline')).toHaveLength(1);
   });
   it('grouped with sums; dates by month', () => {
     const b = shop(), t = b.tables[1];
@@ -90,18 +90,18 @@ describe('saved and read back', () => {
   it("SQLite: someone else's file, foreign keys read as links", async () => {
     const SQL = await sqlite(locate), db = new SQL.Database();
     db.run('CREATE TABLE customers (id INTEGER PRIMARY KEY, name TEXT); CREATE TABLE orders (id INTEGER PRIMARY KEY, total REAL, customer INTEGER REFERENCES customers(id), placed DATE)');
-    db.run("INSERT INTO customers VALUES (1, 'ACME'), (2, 'Rogers'); INSERT INTO orders VALUES (10, 99.5, 2, '2026-11-02'), (11, 5, 1, '2026-11-03')");
+    db.run("INSERT INTO customers VALUES (1, 'ACME'), (2, 'Northline'); INSERT INTO orders VALUES (10, 99.5, 2, '2026-11-02'), (11, 5, 1, '2026-11-03')");
     const b = await fromSqlite(db.export(), 'shop.db', locate); db.close();
     const orders = b.tables.find(t => t.name === 'orders')!, cust = field(orders, 'customer');
     expect(b.name).toBe('shop');
     expect(cust.type).toBe('link');
-    expect(toText(cust, orders.rows[0].v[cust.id], b)).toBe('Rogers');
+    expect(toText(cust, orders.rows[0].v[cust.id], b)).toBe('Northline');
     expect(field(orders, 'placed').type).toBe('date');
     expect(b.tables.find(t => t.name === 'customers')!.fields[0].name).toBe('name');
     await expect(fromSqlite(new TextEncoder().encode('not a db'), 'x.db', locate)).rejects.toThrow();
   });
   it("reads a column's kind from its name too", () => {
-    const tb = tableFrom('Bills', [['Client', 'Status', 'Amount', 'Tags'], ['ACME', 'Open', '1240.00', 'office, paper'], ['Bell', 'Paid', '55.50', 'phone'], ['Hydro', 'Open', '180.00', '']]);
+    const tb = tableFrom('Bills', [['Client', 'Status', 'Amount', 'Tags'], ['ACME', 'Open', '1240.00', 'office, paper'], ['Zeta', 'Paid', '55.50', 'phone'], ['Power', 'Open', '180.00', '']]);
     expect(tb.fields.map(f => f.type)).toEqual(['text', 'select', 'money', 'tags']);
     expect(tb.fields[1].options).toEqual(['Open', 'Paid']);
     expect(tb.fields[3].options).toEqual(['office', 'paper', 'phone']);

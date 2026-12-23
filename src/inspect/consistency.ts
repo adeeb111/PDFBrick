@@ -23,6 +23,11 @@ const SUB = new RegExp(`^\\s*(?:sub-?\\s?total|subtotal|sous-total|المجمو�
 const PLAIN = new RegExp(`^\\s*(?:grand\\s+total|sub-?\\s?total|totals?|subtotal|sous-total|total\\s+général|(?:total|montant)\\s+(?:ttc|ht)|importe\\s+total|المجموع(?:\\s+الفرعي)?|الإجمالي|মোট|সর্বমোট|উপমোট|合计|总计|小计|sum|suma|somme)(?:\\s*[:.]|\\s+(?:Q[1-4]|H[12]|FY\\s?\\d{2,4}|\\d{4}|due|payable|amount|(?:incl|excl)\\S*(?:\\s+\\S+)?|\\p{Sc}|usd|eur|gbp|cad|aud|chf|bdt|inr|cny|rmb|jpy|sar|aed|egp))*\\s*$`, 'iu');
 /* a row that is not one of the amounts being added: an average, a running balance, a figure brought forward */
 const ASIDE = /^\s*(?:average|mean|avg|median|balance|opening balance|closing balance|brought forward|carried forward|b\/f|c\/f|moyenne|promedio|solde|saldo|المتوسط|الرصيد|গড়|平均|余额)(?![\p{L}])/iu;
+/** A line that takes something off when the table adds up only that way: a discount, a payment, a deposit, a credit. Many
+ *  invoices write it without a minus. */
+const TAKES_OFF = /(?<![\p{L}])(?:discount|rebate|voucher|coupon|less|paid|payments?|prepaid|prepayment|deposit|down\s?payment|advance|credits?|refund(?:ed)?|withh(?:eld|olding)|deductions?|remise|rabais|escompte|acomptes?|avoir|payé|paiements?|versements?|déductions?|descuentos?|anticipos?|pagado|pagos?|abonos?|crédito|reembolso|deducción|retención|rebaja|خصم|الخصم|مدفوع|المدفوع|دفعة|عربون|ছাড়|পরিশোধ|পরিশোধিত|অগ্রিম|জমা)(?![\p{L}])|折扣|优惠|已付|预付|定金|订金|退款|抵扣/iu;
+/** Whether a line's words (its first cell that is not a number) say so. */
+export const takesOff = (row: string[]) => TAKES_OFF.test(row.find(c => c.trim() && readNumber(c) === null) ?? '');
 const GRAND = new RegExp(`^\\s*(?:grand\\s+total|total\\s+général|الإجمالي|সর্বমোট|总计)${END}`, 'iu');
 /** A column that is not added up: a running balance, a rate, a price per unit, an average, a share. */
 const NOT_ADDED = /(?<![\p{L}])(?:balance|solde|saldo|rate|taux|tasa|unit price|price per|prix unitaire|precio unitario|avg|average|moyenne|promedio|الرصيد|সুদের হার|余额|单价|比例)(?![\p{L}])|%/iu;
@@ -38,6 +43,8 @@ function tableTotals(rows: string[][], page: number, out: Finding[]): number {
   /* since the last total; every row that is not a total; the section totals since the last grand total */
   let since = list(), totals = list();
   const every = list();
+  /* the same two with what a discount or a payment line says taken off */
+  let sinceLess = list(); const everyLess = list();
   const digits: number[] = Array(cols).fill(0), scale: number[] = Array(cols).fill(1);
   /* (and the same since the last total: a section is judged by its own rows' rounding, not an earlier section's) */
   let secDigits: number[] = Array(cols).fill(0), secScale: number[] = Array(cols).fill(1);
@@ -56,7 +63,7 @@ function tableTotals(rows: string[][], page: number, out: Finding[]): number {
     const at = row.findIndex(c => readNumber(c) === null && TOTAL.test(c));
     const label = at >= 0 ? row[at].trim() : '', isSub = at >= 0 && SUB.test(label), isGrand = at >= 0 && GRAND.test(label);
     /* "Total tax": a total only if it adds up */
-    const plain = at >= 0 && PLAIN.test(label);
+    const plain = at >= 0 && PLAIN.test(label), off = at < 0 && takesOff(row);
     if (at < 0 && ASIDE.test(row.find(c => c.trim()) ?? '')) continue;
     let isTotal = at >= 0;
     if (isTotal && !plain) {
@@ -64,7 +71,7 @@ function tableTotals(rows: string[][], page: number, out: Finding[]): number {
       const adds = row.every((cell, c) => {
         const n = c === at || skip.has(c) || !cell.trim() ? null : readNumber(cell);
         if (!n || /%/.test(cell)) return true;
-        const sums = [since[c], every[c], totals[c]].filter(x => x.length >= 2).map(x => x.reduce((a, b) => a + b, 0));
+        const sums = [since[c], every[c], totals[c], sinceLess[c], everyLess[c]].filter(x => x.length >= 2).map(x => x.reduce((a, b) => a + b, 0));
         return sums.some(v => Math.abs(v - n.value) < 0.5 * 10 ** -n.decimals * n.scale + 1e-9);
       }) && row.some((cell, c) => c !== at && !skip.has(c) && !!readNumber(cell) && [since[c], every[c], totals[c]].some(x => x.length >= 2));
       if (!adds) isTotal = false;
@@ -75,14 +82,14 @@ function tableTotals(rows: string[][], page: number, out: Finding[]): number {
       const n = cell ? readNumber(cell) : null;
       if (!n || /%/.test(cell)) continue;
       const v = n.value;
-      if (!isTotal) { since[c].push(v); every[c].push(v); digits[c] = Math.max(digits[c], n.decimals); scale[c] = Math.max(scale[c], n.scale); secDigits[c] = Math.max(secDigits[c], n.decimals); secScale[c] = Math.max(secScale[c], n.scale); continue; }
-      const choices = (isSub ? [since[c]] : isGrand ? [every[c], totals[c]] : [since[c], every[c], totals[c]]).filter(x => x.length >= 2);
+      if (!isTotal) { since[c].push(v); every[c].push(v); sinceLess[c].push(off && v > 0 ? -v : v); everyLess[c].push(off && v > 0 ? -v : v); digits[c] = Math.max(digits[c], n.decimals); scale[c] = Math.max(scale[c], n.scale); secDigits[c] = Math.max(secDigits[c], n.decimals); secScale[c] = Math.max(secScale[c], n.scale); continue; }
+      const choices = (isSub ? [since[c], sinceLess[c]] : isGrand ? [every[c], totals[c], everyLess[c]] : [since[c], every[c], totals[c], sinceLess[c], everyLess[c]]).filter(x => x.length >= 2);
       /* a total of one row says nothing */
       if (!choices.length) { totals[c].push(v); continue; }
       /* within the total's own rounding (half its last digit, in the unit it is written in: 2.5M is 2.45M to 2.55M):
          the same number. Off by no more than the rows' rounding could add: maybe rounding, maybe a mistake. More: wrong. */
       const offs = choices.map(x => ({ x, off: Math.abs(x.reduce((a, b) => a + b, 0) - v) }));
-      const best = offs.reduce((a, b) => (b.off < a.off ? b : a)), sec = best.x === since[c], dg = sec ? secDigits[c] : digits[c], sc = sec ? secScale[c] : scale[c];
+      const best = offs.reduce((a, b) => (b.off < a.off ? b : a)), sec = best.x === since[c] || best.x === sinceLess[c], dg = sec ? secDigits[c] : digits[c], sc = sec ? secScale[c] : scale[c];
       const d = Math.max(dg, n.decimals), own = 0.5 * 10 ** -n.decimals * n.scale, half = 0.5 * 10 ** -dg * sc;
       if (best.off < own + 1e-9 * own) ok++;
       else {
@@ -93,7 +100,7 @@ function tableTotals(rows: string[][], page: number, out: Finding[]): number {
       }
       totals[c].push(v);
     }
-    if (isTotal) { since = list(); secDigits = Array(cols).fill(0); secScale = Array(cols).fill(1); if (isGrand) totals = list(); }
+    if (isTotal) { since = list(); sinceLess = list(); secDigits = Array(cols).fill(0); secScale = Array(cols).fill(1); if (isGrand) totals = list(); }
   }
   return ok;
 }

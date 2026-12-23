@@ -5,6 +5,7 @@
 // substitution table (GSUB), followed back from the shapes to the letters they are made of. The font is the one the
 // file carries, or, when the file's copy has lost those tables (as XeLaTeX's do), PDFBrick's own copy of the same
 // font, used only when its glyph widths agree with the file's for every glyph drawn.
+import { visibleBox } from '../core/page-size';
 import { Font as StdFont, Encodings } from '@pdf-lib/standard-fonts';
 import { PDFDocument, PDFDict, PDFName, PDFArray, PDFNumber, PDFRef, PDFRawStream, PDFStream } from 'pdf-lib';
 import fontkit from './fontkit';
@@ -161,7 +162,7 @@ const streamText = (doc: PDFDocument, o: unknown): string => {
 /** The glyphs a page draws in fonts that can be followed (fontInfo), with where each starts. */
 export function pageGlyphs(doc: PDFDocument, index: number, fonts = new Map<PDFDict, FontInfo | null>()): Glyph[] {
   const page = doc.getPage(index), out: Glyph[] = [];
-  const box = page.getCropBox(), shift: M = [1, 0, 0, 1, -box.x, -box.y];
+  const box = visibleBox(page), shift: M = [1, 0, 0, 1, -box.x, -box.y];
   const fontOf = (res: PDFDict | undefined, name: string) => {
     const fd = dict(doc, dict(doc, res?.get(PDFName.of('Font')))?.get(PDFName.of(name)));
     if (!fd) return null;

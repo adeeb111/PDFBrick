@@ -23,6 +23,8 @@ Every change to a PDF is a revision kept by the Document Controller, so Ctrl+Z g
 goes forward, until the file is closed. Inspect ▸ Time Machine lists every change since the file was opened, and earlier
 versions saved inside the PDF. Write, Sheets, Slides and Draw keep their own undo steps. Crash copies
 (`src/core/recovery.ts`) bring unsaved work back after the app closed unexpectedly.
+The version a save writes over is kept too (`src-tauri/src/kept.rs`): in Your files, right-click the file, choose
+History and versions, then Put back.
 
 ## Privacy: how your files stay private
 
@@ -45,13 +47,12 @@ about a workbook, about your files, about the open file, about PDFBrick, or some
 indexed folders by words, and by meaning with a small table of word meanings (`meaning.ts`). `book-ask.ts` turns a
 question about a workbook into a formula and the shared workbook engine works it out. `app-knows.ts` answers questions
 about PDFBrick and its code. `agent.ts` and `understand.ts` turn a request into a stack of bricks that you check before
-it runs. `evidence.ts` decides whether an answer is verified. It works with no AI model. With a model chosen in
-Settings ▸ Intelligence, the model words the answer, and its numbers and quotes are checked against the sources.
+it runs. `evidence.ts` decides whether an answer is verified.
 
-Trial (branch integration/mindbot-ask): MindBot, built from one pinned commit (`vendor/mindbot/`, its commit in
-`vendor/MINDBOT-PIN.md`), with PDFBrick as its host (`src/mindbot/`). With "Compare with MindBot" on in Ask's settings,
-each question is also put to MindBot after Ask answered, in a worker of its own (`src/mindbot/worker.ts`), and both
-answers are logged on this PC. MindBot reads only through `src/mindbot/bridge.ts`; it cannot change a file.
+MindBot answers the questions, built from one pinned commit (`vendor/mindbot/`, its commit in `vendor/MINDBOT-PIN.md`),
+in a worker of its own (`src/mindbot/worker.ts`) with PDFBrick as its host. It reads only through
+`src/mindbot/bridge.ts`, cannot change a file, and uses no AI model. A model chosen in Settings ▸ Intelligence is for
+writing only (`src/ai/assistant.ts`).
 
 ## AI models and what is sent
 

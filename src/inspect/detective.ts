@@ -1,4 +1,5 @@
 // PDF Detective: what is inside a PDF besides what you see. Everything is read, nothing is run.
+import { visibleBox } from '../core/page-size';
 import { infoDate } from '../core/info-date';
 import { ART_KEYS } from '../draw/pdf';
 import { PDFDocument, PDFName, PDFDict, PDFArray, PDFRawStream, PDFNumber, PDFRef, PDFString, PDFHexString } from 'pdf-lib';
@@ -84,7 +85,7 @@ function nameText(n: PDFName): string {
 }
 
 /** A page's width as shown (its crop box, turned): the space scanPage measures pictures in. */
-export const shownWidth = (p: import('pdf-lib').PDFPage) => { const b = p.getCropBox(); return p.getRotation().angle % 180 ? b.height : b.width; };
+export const shownWidth = (p: import('pdf-lib').PDFPage) => { const b = visibleBox(p); return p.getRotation().angle % 180 ? b.height : b.width; };
 const kb = (n: number) => (n > 1048576 ? `${(n / 1048576).toFixed(1)} MB` : `${Math.max(1, Math.round(n / 1024))} KB`);
 
 export async function investigate(bytes: Uint8Array, r: Renderer): Promise<Section[]> {

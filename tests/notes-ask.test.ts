@@ -8,7 +8,7 @@ import { sanitizeHtml } from '../src/text/sanitize';
 function book(): Notebook {
   const nb = newNotebook('Lab', 'Notes');
   nb.sections[0].pages[0].title = 'Router upgrade';
-  nb.sections[0].pages[0].html = '<p>The SAR-Hmc upgrade window is Saturday at 2 am.</p><ul data-check><li data-check="1">Back up the config</li></ul>';
+  nb.sections[0].pages[0].html = '<p>The XR-Abc upgrade window is Saturday at 2 am.</p><ul data-check><li data-check="1">Back up the config</li></ul>';
   nb.sources = [
     { id: 'ns1', name: 'Lease.pdf', kind: 'link', path: 'C:\\Docs\\Lease.pdf', ver: 5, size: 10, at: 1 },
     { id: 'ns2', name: 'Quote.pdf', kind: 'attach', fileId: 'nf1', size: 10, at: 1 },
@@ -53,7 +53,7 @@ describe('Ask this notebook', () => {
     expect(sanitizeHtml(html, true)).toContain('31 March 2027');
   });
   it('pages read as their text', () => {
-    expect(pageText(book().sections[0].pages[0])).toBe('The SAR-Hmc upgrade window is Saturday at 2 am.\nBack up the config');
+    expect(pageText(book().sections[0].pages[0])).toBe('The XR-Abc upgrade window is Saturday at 2 am.\nBack up the config');
   });
 });
 
@@ -80,7 +80,7 @@ describe('a notebook\'s sources in .bricknote files', () => {
 });
 
 describe('Ask this notebook: what changed', () => {
-  const contract = (salary: string, extra = '') => `Employment Agreement between Nokia Canada and the Employee.\nPosition: Network Engineer.\nBase salary: ${salary} per year.\nVacation: 15 days per year.${extra}`;
+  const contract = (salary: string, extra = '') => `Employment Agreement between Example Company and the Employee.\nPosition: Network Engineer.\nBase salary: ${salary} per year.\nVacation: 15 days per year.${extra}`;
   const docs = [
     { path: 'src:a', name: 'Contract_v1.pdf', modified: Date.parse('2024-01-02'), units: [{ where: 'Page 1', page: 1, text: `Dated 2024-01-02\n${contract('$95,000')}` }] },
     { path: 'src:b', name: 'Contract signed.pdf', modified: Date.parse('2024-01-12'), units: [{ where: 'Page 1', page: 1, text: `Dated 2024-01-12\n${contract('$98,000', '\nSigned by both parties.')}` }] },
@@ -109,9 +109,9 @@ describe('Ask this notebook: what changed', () => {
   });
   it('takes in what comes from the same sender, though it never says the question\'s words', async () => {
     const { whatChanged } = await import('../src/notes/ask');
-    const firm = (name: string, date: string, body: string) => ({ path: `src:${name}`, name, modified: Date.parse(date), units: [{ where: 'Page 1', page: 1, text: `Nokia Canada Inc.\nDate: ${date}\n${body}` }] });
+    const firm = (name: string, date: string, body: string) => ({ path: `src:${name}`, name, modified: Date.parse(date), units: [{ where: 'Page 1', page: 1, text: `Example Company Inc.\nDate: ${date}\n${body}` }] });
     const set = [firm('Contract.pdf', '2024-01-02', 'Employment Agreement. Base salary: $95,000 per year.'), firm('Contract signed.pdf', '2024-01-12', 'Employment Agreement. Base salary: $98,000 per year. Signed.'),
-      firm('Raise.pdf', '2026-04-01', 'Your pay rises 3% to $107,120.'), { path: 'src:x', name: 'Lease.pdf', modified: Date.parse('2024-03-01'), units: [{ where: 'Page 1', text: 'Minto Properties\nRent: $2,150 per month.' }] }];
+      firm('Raise.pdf', '2026-04-01', 'Your pay rises 3% to $107,120.'), { path: 'src:x', name: 'Lease.pdf', modified: Date.parse('2024-03-01'), units: [{ where: 'Page 1', text: 'Harbour Properties\nRent: $2,150 per month.' }] }];
     const a = (await whatChanged(set, 'What changed in my employment terms?'))!;
     expect(a.text).toContain('Raise.pdf (2026-04-01): Your pay rises 3% to $107,120.');
     expect(a.text).not.toContain('Lease.pdf');

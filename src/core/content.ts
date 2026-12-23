@@ -1,6 +1,7 @@
 // A small PDF content-stream reader: finds where pictures are drawn (and counts what else is
 // there) by following the graphics state. Used by Rebuild (pictures in Word/PowerPoint) and
 // PDF Detective (hidden or off-page content).
+import { visibleBox } from './page-size';
 import { PDFDocument, PDFName, PDFDict, PDFRef, PDFArray, PDFRawStream, PDFStream, PDFNumber, type PDFPage } from 'pdf-lib';
 import { displayMatrix } from '../draw/pdf';
 import { collectGarbage } from './gc';
@@ -79,7 +80,7 @@ export function scanPage(doc: PDFDocument, page: PDFPage): PageScan {
   const out: PageScan = { images: [], textOps: 0, invisibleText: 0, whiteText: 0, offPage: 0, ops: 0, forms: 0, strokes: 0, thinStrokes: 0, cut: 0 };
   const toDisplay = inv(displayMatrix(page));
   /* (displayed space is the crop box, as readers show it: a picture past the crop box is off the page) */
-  const { width: W, height: H } = page.getCropBox(), rot = page.getRotation().angle % 180 !== 0;
+  const { width: W, height: H } = visibleBox(page), rot = page.getRotation().angle % 180 !== 0;
   const DW = rot ? H : W, DH = rot ? W : H;
   const resources = page.node.Resources();
   /** A picture drawn into the unit square under the matrix: its box on the displayed page, or off the page. */

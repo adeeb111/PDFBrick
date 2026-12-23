@@ -198,7 +198,7 @@ const state = (): State => { try { const v: unknown = JSON.parse(localStorage.ge
 const save = (s: State) => { try { localStorage.setItem(STATE, JSON.stringify(s)); } catch { /* the session forgets */ } };
 const dayOf = (now: Date) => `${now.getFullYear()}${String(now.getMonth() + 1).padStart(2, '0')}${String(now.getDate()).padStart(2, '0')}`;
 
-/** What Ask calls you: the name you gave it ("call me Adeeb"), or nothing. */
+/** What Ask calls you: the name you gave it ("call me Sam"), or nothing. */
 export const addr = () => lifeGet('name')?.a ?? '';
 
 /** A line, with {addr} and {v} filled and a "{addr}" that is empty tidied away ("Hi, ." is "Hi."). */

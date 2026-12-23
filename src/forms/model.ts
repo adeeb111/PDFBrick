@@ -2,6 +2,7 @@
 // field accepts, when it shows), and the edits Form Studio saves. Rules are kept inside the PDF under PDFBrick's own
 // key, so they travel with the file; other readers ignore them. When asked, simple totals are also written as the
 // standard calculation readers like Acrobat understand (SUM, AVG, MIN, MAX, PRODUCT of fields), never other code.
+import { visibleBox } from '../core/page-size';
 import { PDFDocument, PDFName, PDFString, PDFHexString, PDFTextField, PDFCheckBox, PDFDropdown, PDFOptionList, PDFRadioGroup, PDFSignature, PDFDict, PDFArray, PDFRef, rgb, type PDFField, type PDFPage } from 'pdf-lib';
 import { parse, refs, parseNum, type Node } from './expr';
 import { matchWhole } from './pattern';
@@ -58,7 +59,7 @@ export function fieldsOf(doc: PDFDocument, rules = readRules(doc)): FieldGeo[] {
     const boxes = f.acroField.getWidgets().map(w => {
       const page = widgetPage(doc, w);
       if (page < 0) return null;
-      const r = w.getRectangle(), c = pages[page].getCropBox();
+      const r = w.getRectangle(), c = visibleBox(pages[page]);
       return { page, x: r.x - c.x, y: c.y + c.height - r.y - r.height, w: r.width, h: r.height };
     }).filter((b): b is WidgetBox => !!b);
     if (!boxes.length) continue;
@@ -85,7 +86,7 @@ export interface Edits {
 }
 
 /** A field's box in PDF space from its place on the page as it shows (its crop box, from the top left). */
-const box = (page: PDFPage, r: { x: number; y: number; w: number; h: number }) => { const c = page.getCropBox(); return { x: c.x + r.x, y: c.y + c.height - r.y - r.h, width: r.w, height: r.h }; };
+const box = (page: PDFPage, r: { x: number; y: number; w: number; h: number }) => { const c = visibleBox(page); return { x: c.x + r.x, y: c.y + c.height - r.y - r.h, width: r.w, height: r.h }; };
 
 export async function applyEdits(bytes: Uint8Array, e: Edits): Promise<Uint8Array> {
   const doc = await load(bytes), form = doc.getForm();

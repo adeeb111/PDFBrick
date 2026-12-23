@@ -72,9 +72,21 @@ export function dropStrayPress(win: Window = window) {
   for (const k of ['mousedown', 'pointerup', 'mouseup', 'click', 'dblclick'] as const) win.addEventListener(k, e => { if (stray && (k === 'pointerup' || (e as MouseEvent).detail)) stop(e); }, true);
 }
 
+/** Escape closes a dialog also after a click on its title or an empty part of it, which takes the focus out of it: the
+ *  key is given to the dialog, once, when nothing else has used it. */
+function escapeToDialog(win: Window = window) {
+  let on: HTMLElement | null = null;
+  win.addEventListener('keydown', e => { on = e.key === 'Escape' && e.isTrusted ? topLayer() : null; }, true);
+  win.addEventListener('keydown', e => {
+    if (!on || e.key !== 'Escape' || e.defaultPrevented || !on.matches('.dialog-wrap') || on.contains(e.target as Node) || topLayer() !== on) return;
+    const to = on; on = null;
+    to.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', cancelable: true }));
+  });
+}
+
 /** Starts watching the page body for layers opening and closing. `app` is the window's own root. */
 export function wireLayers(app: HTMLElement) {
-  dropStrayPress();
+  dropStrayPress(); escapeToDialog();
   document.addEventListener('focusin', e => { const t = e.target as HTMLElement; if (t !== cur) { prev = cur; cur = t; } }, true);
   /* (a focused element of a window that has closed is let go: kept, it would keep that whole window in memory) */
   new MutationObserver(() => { if (cur && !cur.isConnected) cur = null; if (prev && !prev.isConnected) prev = null; sync(app); }).observe(document.body, { childList: true });

@@ -1820,8 +1820,12 @@ export function typedHere(raw: string, loc = locale()): string {
   if (decimalOf(loc) !== ',') return raw;
   /* (one point and three digits, 1.234, may be either: it is left as it is) */
   const m = /^(-?\s?[$€£¥]?\s?)(\d{1,3}(?:[ \u00A0\u202F]\d{3})+|\d{1,3}(?:\.\d{3})+|\d+)(,\d+)?(\s?[%€$£¥]?)(-?)$/.exec(v);
-  if (!m || (!m[3] && !/[ \u00A0\u202F]|\..*\./.test(m[2]))) return raw;
-  return `${m[1]}${m[2].replace(/\D/g, '')}${(m[3] ?? '').replace(',', '.')}${m[4].trim() === '%' ? '%' : m[4]}${m[5]}`;
+  if (!m) return raw;
+  /* a sign after the amount (12,50 €, 300 €) goes in front, where it is read; an amount with its sign has no three
+     decimals, so 1.234 € is 1234 */
+  const after = /[€$£¥]/.test(m[4]) ? m[4].trim() : '', before = /[$€£¥]/.test(m[1]);
+  if ((after && before) || (!m[3] && !((after || before) && !/^0\d*\./.test(m[2])) && !/[ \u00A0\u202F]|\..*\./.test(m[2]))) return raw;
+  return `${m[1]}${after}${m[2].replace(/\D/g, '')}${(m[3] ?? '').replace(',', '.')}${after ? '' : m[4].trim()}${m[5]}`;
 }
 
 /** Whether a formula can be read at all: an operator with nothing after it or a bracket too many cannot, and a file
@@ -2882,7 +2886,7 @@ export function show(v: Val, fmt: NumFmt = 'general', cur?: string): string {
     // a very small number shows in E notation, not as 0; a very large one too, rather than with digits never typed
     if (!Number.isInteger(v) && v !== 0 && Math.abs(v) < 1e-9) return v.toExponential(2).toUpperCase();
     if (Math.abs(v) >= 1e15) return v.toExponential(5).replace(/\.?0+e/, 'e').replace(/e([+-])(\d)$/, 'e$10$2').toUpperCase();
-    return Number.isInteger(v) ? String(v) : String(Math.round(v * 1e10) / 1e10);
+    return Number.isInteger(v) ? String(v) : String(Number((Math.round(v * 1e10) / 1e10).toPrecision(15)));
   }
   return v;
 }

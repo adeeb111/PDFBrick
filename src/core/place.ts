@@ -2,6 +2,7 @@
 // show on screen: only their visible (crop) area, turned as the file turns them, with filled form answers and printed
 // comments drawn in. Print Studio does the same in print/build.ts; pdf-lib's embedPages alone takes a page as stored
 // (whole media box, never turned) and leaves out everything that sits on top of it.
+import { visibleBox } from './page-size';
 import { PDFDocument, PDFName, PDFDict, PDFArray, PDFNumber, PDFRef, PDFString, PDFHexString, PDFObjectCopier, degrees, type PDFPage, type PDFEmbeddedPage } from 'pdf-lib';
 import { flattenForPrint } from '../print/annots';
 import { refreshFields } from './form-flatten';
@@ -94,7 +95,7 @@ export function appearance(doc: PDFDocument, a: PDFDict) {
 /** The pages embedded by their visible area, with their turn and their size as shown (a page that sets /UserUnit
  *  shows that many times its boxes' numbers). */
 export async function embedShown(out: PDFDocument, pages: PDFPage[]): Promise<Shown[]> {
-  const boxes = pages.map(p => { const b = p.getCropBox(); return { left: b.x, bottom: b.y, right: b.x + b.width, top: b.y + b.height }; });
+  const boxes = pages.map(p => { const b = visibleBox(p); return { left: b.x, bottom: b.y, right: b.x + b.width, top: b.y + b.height }; });
   const emb = await out.embedPages(pages, boxes);
   // a layer hidden in the file stays hidden
   if (pages.length) carryLayers(pages[0].doc, out);
@@ -107,7 +108,7 @@ export async function embedShown(out: PDFDocument, pages: PDFPage[]): Promise<Sh
 /** Where a point of the source page lands on the sheet when the page is drawn with its shown bottom-left corner at
  *  (x, y) and scaled by s. */
 function mapper(p: Shown, x: number, y: number, s: number) {
-  const b = p.src.getCropBox(), r = p.turn, W = p.w * s, H = p.h * s;
+  const b = visibleBox(p.src), r = p.turn, W = p.w * s, H = p.h * s;
   return (px: number, py: number): [number, number] => {
     const u = (px - b.x) * s * p.u, v = (py - b.y) * s * p.u;
     if (r === 90) return [x + v, y + H - u];
@@ -131,7 +132,7 @@ const num = (a: PDFArray, k: number) => { const v = a.lookup(k); return v instan
 export function placeLinks(out: PDFDocument, sheet: PDFPage, p: Shown, x: number, y: number, s: number, sheetOf: (srcIndex: number) => PDFRef | undefined, srcPages: PDFPage[]) {
   const annots = p.src.node.lookup(PDFName.of('Annots'));
   if (!(annots instanceof PDFArray)) return;
-  const at = mapper(p, x, y, s), b = p.src.getCropBox();
+  const at = mapper(p, x, y, s), b = visibleBox(p.src);
   const index = new Map(srcPages.map((q, i) => [q.ref.toString(), i]));
   for (let k = 0; k < annots.size(); k++) {
     const a = annots.lookup(k);

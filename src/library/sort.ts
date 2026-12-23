@@ -92,7 +92,7 @@ const lower = (x: string) => x.trim().toLowerCase();
 const readKey = (x: string) => lower(x).replace(/[\p{N}./:#-]+/gu, ' ').replace(/\s+/g, ' ').trim();
 const escRe = (x: string) => x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 /** Where a sender the person gave is named in some text, as a whole name: -1 when it is not. A short name (under 5
- *  letters: "Bell", "BMO") must be written as the person wrote it, so "bell" in a sentence is not Bell. */
+ *  letters: "Acme", "ABC") must be written as the person wrote it, so "acme" in a sentence is not Acme. */
 export function namedAt(text: string, who: string): number {
   const w = who.trim(); if (w.length < 2) return -1;
   const m = new RegExp(`(?<![\\p{L}\\p{N}])${escRe(w).replace(/\s+/g, '\\s+')}(?![\\p{L}\\p{N}])`, w.length < 5 ? 'u' : 'iu').exec(text);

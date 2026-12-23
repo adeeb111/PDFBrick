@@ -8,7 +8,7 @@ const NOW = new Date(2026, 11, 9, 10).getTime(), H = 3_600_000;
 let n = 0;
 const doc = (name: string, text: string, modified = NOW - 2 * H) => ({ path: `/f/${++n}-${name}`, name, modified, units: [{ where: 'Page 1', page: 1, text }] });
 const bill = (co: string, date: string, amount: string, extra = '', name = `${co}-${date}.pdf`, modified?: number) =>
-  doc(name, `${co} Ltd.\nINVOICE\nInvoice date: ${date}\nBill to: Adeeb\n${extra}Amount due: CAD ${amount}`, modified);
+  doc(name, `${co} Ltd.\nINVOICE\nInvoice date: ${date}\nBill to: Sam\n${extra}Amount due: CAD ${amount}`, modified);
 const receipt = (co: string, date: string, amount: string, name = `receipt-${co}-${date}.pdf`, modified?: number) =>
   doc(name, `${co} Inc.\nReceipt\nDate: ${date}\nTotal: CAD ${amount}\nPaid by Visa`, modified);
 const rules = (ns: { rule: string }[]) => ns.map(x => x.rule);
@@ -28,10 +28,10 @@ it('a second copy of one receipt is not a second payment', () => {
 });
 
 it('a bill due soon: noticed only when no receipt for it is found', () => {
-  const b = bill('Ottawa Hydro', '1 December 2026', '120.00', 'Due date: 15 December 2026\n');
+  const b = bill('Sample Utility', '1 December 2026', '120.00', 'Due date: 15 December 2026\n');
   const due = findNotes([b], NOW).find(x => x.rule === 'due')!;
-  expect(due.text).toMatch(/CA\$120\.00 to Ottawa Hydro Ltd is due in 6 days.*no receipt/);
-  expect(rules(findNotes([b, receipt('Ottawa Hydro', '5 December 2026', '120.00')], NOW))).not.toContain('due');
+  expect(due.text).toMatch(/CA\$120\.00 to Sample Utility Ltd is due in 6 days.*no receipt/);
+  expect(rules(findNotes([b, receipt('Sample Utility', '5 December 2026', '120.00')], NOW))).not.toContain('due');
 });
 
 it('a policy ending within 30 days', () => {
@@ -40,9 +40,9 @@ it('a policy ending within 30 days', () => {
 });
 
 it('a new bill 10% or more above the one before from the same company', () => {
-  const old = bill('Rogers', '1 November 2026', '100.00', '', 'rogers nov.pdf', NOW - 30 * 24 * H), now = bill('Rogers', '1 December 2026', '112.00', '', 'rogers dec.pdf');
+  const old = bill('Northline', '1 November 2026', '100.00', '', 'northline nov.pdf', NOW - 30 * 24 * H), now = bill('Northline', '1 December 2026', '112.00', '', 'northline dec.pdf');
   expect(findNotes([old, now], NOW).find(x => x.rule === 'rise')!.text).toMatch(/latest bill is CA\$112\.00, 12% more than the one before \(CA\$100\.00\)/);
-  const small = bill('Rogers', '1 December 2026', '104.00', '', 'rogers dec2.pdf');
+  const small = bill('Northline', '1 December 2026', '104.00', '', 'northline dec2.pdf');
   expect(rules(findNotes([old, small], NOW))).not.toContain('rise');
 });
 

@@ -84,7 +84,10 @@ export const onRefresh = (fn: (parts: Set<Part>) => void) => listeners.add(fn);
 /** A document made from an Office file (Write, Slides) is a PDF inside, but its tab and the window title show the file's
  *  own name ("report.docx", OFFICE-3); saving never writes to that file (no path is kept for it). */
 export const shownNames = new Map<string, string>();
-export const shownName = (d: { id: string; name: string }) => shownNames.get(d.id) ?? d.name;
+/** Write documents and presentations made here and in no file yet: their tab has no ".pdf" (they are saved as Word or
+ *  PowerPoint first), and the bar at the bottom does not call them Saved. */
+export const fresh = new Set<string>();
+export const shownName = (d: { id: string; name: string }) => shownNames.get(d.id) ?? (fresh.has(d.id) ? d.name.replace(/\.pdf$/i, '') : d.name);
 /** Tabs made as presentations here (New ▸ Presentation, a deck template): Save as offers PowerPoint for them too. */
 export const decks = new Set<string>();
 /** Tabs made as Word documents here (New ▸ Document, a document template): the taskbar shows the DOC icon for them. */

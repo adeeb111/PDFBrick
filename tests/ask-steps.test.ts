@@ -9,7 +9,7 @@ const { respond } = await import('../src/agent/chat');
 
 it('knows a request to explain from a question for a number', () => {
   for (const q of ['explain the expense policy', 'how does the VPN setup work', 'walk me through the onboarding', 'how to compress a PDF', 'can you explain it step by step']) expect(wantsSteps(q), q).toBe(true);
-  for (const q of ['how much did I pay Rogers', 'how many invoices are unpaid', 'how are you', 'what is the rent', 'how long is the lease']) expect(wantsSteps(q), q).toBe(false);
+  for (const q of ['how much did I pay Northline', 'how many invoices are unpaid', 'how are you', 'what is the rent', 'how long is the lease']) expect(wantsSteps(q), q).toBe(false);
   expect(asksNext('next')).toBe(true);
   expect(asksNext('go on')).toBe(true);
   expect(asksNext('next invoice from Acme')).toBe(false);

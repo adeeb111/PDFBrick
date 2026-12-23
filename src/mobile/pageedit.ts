@@ -1,6 +1,7 @@
 // Mark and Sign on a phone: one page fills the screen and the finger draws, highlights, writes or places a signature
 // on it. Done writes the marks into the PDF itself (they print and show in every reader); Undo in the viewer takes
 // them back out. Pages can be changed while marking, and the marks on each are kept until Done or Cancel.
+import { visibleBox } from '../core/page-size';
 import { PDFDocument, rgb, degrees, LineCapStyle, BlendMode } from 'pdf-lib';
 import { state, controller, renderer } from '../app/state';
 import { esc, toast } from '../app/dom';
@@ -41,7 +42,7 @@ export async function writeMarks(bytes: Uint8Array, marks: Map<number, Mark[]>):
   const { Stamper } = await import('../tools/_text'), stamper = new Stamper(pdf);
   for (const [i, list] of marks) {
     if (!list.length) continue;
-    const page = pdf.getPage(i), rot = ((page.getRotation().angle % 360) + 360) % 360, box = page.getCropBox();
+    const page = pdf.getPage(i), rot = ((page.getRotation().angle % 360) + 360) % 360, box = visibleBox(page);
     for (const m of list) {
       if (m.kind === 'ink') {
         const d = m.pts.map(([u, v], k) => { const p = toUser(rot, box, u, v); return `${k ? 'L' : 'M'}${p.x.toFixed(2)} ${(-p.y).toFixed(2)}`; }).join(' ');

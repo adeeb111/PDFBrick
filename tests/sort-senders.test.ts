@@ -22,8 +22,8 @@ describe('senders set by hand', () => {
     expect(classify(f('n.pdf', 'From: Fabrikam Ltd.\nTotal $40.00'), l).facts.party).toBe('Fabrikam Ltd.');
   });
   it('short names count only as written', () => {
-    expect(namedAt('Bell Canada bill', 'Bell')).toBe(0);
-    expect(namedAt('ring the bell twice', 'Bell')).toBe(-1);
+    expect(namedAt('Acme Canada bill', 'Acme')).toBe(0);
+    expect(namedAt('reach the acme twice', 'Acme')).toBe(-1);
     expect(namedAt('contoso mobile', 'Contoso Mobile')).toBe(0);
     expect(namedAt('Contosomobile', 'Contoso')).toBe(-1);
   });

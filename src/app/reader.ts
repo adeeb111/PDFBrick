@@ -26,6 +26,8 @@ export function setTint(t: Tint) { try { localStorage.setItem(TINT, t); } catch 
 /** Marks the page for the reading view's CSS: hides the tools, tints the pages. */
 export function apply() {
   const on = isReading(), html = document.documentElement;
+  /* (the ruler, the lens and the scrolling belong to the page being read, and go with it) */
+  if (!on && html.hasAttribute('data-reading')) void import('../reader/aids').then(A => { if (!isReading()) A.stopAll(); });
   html.toggleAttribute('data-reading', on);
   if (on && tint() !== 'normal') html.dataset.tint = tint(); else delete html.dataset.tint;
 }

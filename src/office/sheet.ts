@@ -14,7 +14,7 @@ import { Stamper } from '../tools/_text';
 import { missingSentence } from '../text/line';
 import { paperSize } from './paper';
 import { fromBase64 } from '../rebuild/ooxml';
-import { backCrumb } from '../app/nav';
+import { backCrumb, barEnd } from '../app/nav';
 import { readTable, csvSafe, type Table } from './delimited';
 import { asWritten, plainText } from './sheet-csv';
 import { friendly } from '../formats/open';
@@ -269,7 +269,7 @@ export function openSheet(file?: { name: string; bytes: Uint8Array }, wb?: Workb
         <div class="sgroup" data-stab="make"><button class="rb wide press" data-c="mkapp" title="${esc(t('Turn the selected cells into a web app: numbers become inputs, formulas become results'))}">${ic('<rect x="4" y="3" width="16" height="18" rx="2"/><path d="M8 7h8M8 11h2M12 11h2M8 15h2M12 15h2"/>')}${t('Make a web app')}</button><button class="rb wide press" data-c="dashboard" title="${esc(t('A one-page dashboard from this sheet: totals, charts by month and category, the biggest rows'))}">${ic('<rect x="3" y="3" width="8" height="6" rx="1"/><rect x="13" y="3" width="8" height="10" rx="1"/><rect x="3" y="11" width="8" height="10" rx="1"/><rect x="13" y="15" width="8" height="6" rx="1"/>')}${t('Dashboard')}</button></div>
       </div>
       <div class="spacer"></div>
-      <div class="sgroup"><button class="primary press" data-c="save" title="${esc(t('Save'))} (Ctrl+S)">${t('Save')}</button><button class="secondary press" data-c="saveas">${t('Save as…')}</button><button class="secondary press" data-c="close">${t('Close')}</button></div>
+      <div class="sgroup"><button class="primary press" data-c="save" title="${esc(t('Save'))} (Ctrl+S)">${t('Save')}</button><button class="secondary press" data-c="saveas">${t('Save as…')}</button><button class="secondary press" data-c="close">${t('Close')}</button>${barEnd()}</div>
     </header>
     <div class="snext"></div>
     <div class="fbar"><span class="fref">A1</span><span class="fx">fx</span><textarea class="finput" rows="1" wrap="off" dir="auto" aria-label="${esc(t('Cell contents'))}" spellcheck="false"></textarea></div>
@@ -298,7 +298,9 @@ export function openSheet(file?: { name: string; bytes: Uint8Array }, wb?: Workb
   const range = () => ({ r1: Math.min(sel.r, sel.r2), r2: Math.max(sel.r, sel.r2), c1: Math.min(sel.c, sel.c2), c2: Math.max(sel.c, sel.c2) });
   /** The selection, a very large one (Ctrl+A) only as far as the sheet is filled. */
   const workRange = () => { const g = range(); if ((g.r2 - g.r1 + 1) * (g.c2 - g.c1 + 1) <= 200_000) return g; const u = used(sheet()), e = calc.spillEnd(sheet().name); return { ...g, r2: Math.max(g.r1, Math.min(g.r2, Math.max(u.rows, e.rows) - 1)), c2: Math.max(g.c1, Math.min(g.c2, Math.max(u.cols, e.cols) - 1)) }; };
-  const forRange = (fn: (r: number, c: number) => void) => { const g = workRange(); for (let r = g.r1; r <= g.r2; r++) for (let c = g.c1; c <= g.c2; c++) fn(r, c); };
+  /** Every cell of the selection; in a filtered list only the rows shown, as in Excel (Delete once cleared the rows
+   *  the filter hid, without a word). */
+  const forRange = (fn: (r: number, c: number) => void) => { const g = workRange(), skip = new Set(sheet().filter?.cols?.some(x => x.vals.length || x.cond || x.keep) ? sheet().hiddenRows : []); for (let r = g.r1; r <= g.r2; r++) if (!skip.has(r)) for (let c = g.c1; c <= g.c2; c++) fn(r, c); };
   const setStyle = (patch: Partial<Style> | null) => { commit(); forRange((r, c) => { const k = key(r, c), s = { ...(sheet().styles.get(k) ?? {}), ...patch }; for (const p of Object.keys(s) as (keyof Style)[]) if (s[p] === undefined || s[p] === false) delete s[p]; if (patch === null || !Object.keys(s).length) sheet().styles.delete(k); else sheet().styles.set(k, s); }); draw(); };
   /* a pasted cell that was text keeps the Text format, so its = never makes it a formula */
   const keepText = (r: number, c: number) => { sheet().styles.set(key(r, c), { ...sheet().styles.get(key(r, c)), fmt: 'text' }); };
@@ -720,6 +722,7 @@ export function openSheet(file?: { name: string; bytes: Uint8Array }, wb?: Workb
     /* Ctrl+S saves into the file the workbook came from (an .xlsx as Excel, a CSV as CSV), not a PDF of the page
        behind; a workbook with no file to save back into (new, or an .xlsm, never written over) opens Save as */
     if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === 's') { e.preventDefault(); e.stopPropagation(); void save(); return; }
+    if ((e.ctrlKey || e.metaKey) && e.shiftKey && !e.altKey && e.key.toLowerCase() === 's') { e.preventDefault(); e.stopPropagation(); act('saveas'); return; }
     if (editing) return;
     const mod = e.ctrlKey || e.metaKey, k = e.key;
     const arrows: Record<string, [number, number]> = { ArrowUp: [-1, 0], ArrowDown: [1, 0], ArrowLeft: [0, -1], ArrowRight: [0, 1] };
@@ -760,7 +763,8 @@ export function openSheet(file?: { name: string; bytes: Uint8Array }, wb?: Workb
   grid.addEventListener('cut', e => {
     if (editing) return; grid.dispatchEvent(new ClipboardEvent('copy', { clipboardData: e.clipboardData })); e.preventDefault();
     const g = workRange(); if (sheetClip) sheetClip.cut = { id: sheet().id, moves: sheet().moves?.length ?? 0, sheet: sheet().name, ...g };
-    commit(); forRange((r, c) => { setCell(r, c, ''); sheet().styles.delete(key(r, c)); }); draw();
+    /* (the whole block is moved, the rows a filter hides too: they were copied with it) */
+    commit(); for (let r = g.r1; r <= g.r2; r++) for (let c = g.c1; c <= g.c2; c++) { setCell(r, c, ''); sheet().styles.delete(key(r, c)); } draw();
   });
   /* a copied cell's format comes with it, as in Excel: a code kept as text stays text, a price stays a price */
   const look = (k: NonNullable<typeof sheetClip>, i: number, j: number) => { const st = k.looks[i]?.[j], at = key(sel.r + i, sel.c + j); if (st) sheet().styles.set(at, { ...st }); else sheet().styles.delete(at); };
@@ -793,7 +797,7 @@ export function openSheet(file?: { name: string; bytes: Uint8Array }, wb?: Workb
       return;
     }
     if (sheetClip && sheetClip.text === text) { const k = sheetClip; k.raw.forEach((row, i) => row.forEach((v, j) => { const txt = k.asText?.[i]?.[j]; look(k, i, j); setCell(sel.r + i, sel.c + j, v.startsWith('=') && !txt ? shiftFormula(v, sel.r - k.r, sel.c - k.c) : v); if (txt) keepText(sel.r + i, sel.c + j); })); draw(); return; }
-    parseDelimited(text.replace(/\n$/, ''), '\t', undefined, Infinity, true).forEach((row, i) => row.forEach((v, j) => setCell(sel.r + i, sel.c + j, v.startsWith('=') ? taken(typedHere(v)) : v))); draw();
+    parseDelimited(text.replace(/\n$/, ''), '\t', undefined, Infinity, true).forEach((row, i) => row.forEach((v, j) => setCell(sel.r + i, sel.c + j, v.startsWith('=') ? taken(typedHere(v)) : sheet().styles.get(key(sel.r + i, sel.c + j))?.fmt === 'text' ? v : typedHere(v)))); draw();
   });
   finput.addEventListener('input', () => { if (!finput.readOnly) bar ??= { at: cur, sheet: sheet().name, r: sel.r, c: sel.c }; finput.dir = entryDir(finput.value); });
   finput.addEventListener('focus', () => { if (!finput.readOnly) aid.attach(finput); });
@@ -925,11 +929,20 @@ export function openSheet(file?: { name: string; bytes: Uint8Array }, wb?: Workb
   }
   function sortBy(desc: boolean, col = sel.c, given?: { b: Box; header: boolean }) {
     freshValues();
-    const { b, header } = given ?? block();
+    let { b, header } = given ?? block();
+    /* one column of a wider table selected: its rows are sorted whole (sorted alone, each value ended up beside another
+       row's name) */
+    let whole = false;
+    if (!given && b.c1 === b.c2 && b.r2 > b.r1) {
+      const s = sheet(), end = Math.min(b.r2, used(s).rows - 1); let r = b.r1; while (r < end && !s.cells.get(key(r, b.c1))) r++;
+      const all = currentRegion(s, r, b.c1, ROWS, COLS);
+      if (all.c2 > all.c1 && !tableAt(sel.r, sel.c)) { b = { ...all, r1: Math.max(b.r1, all.r1), r2: Math.min(b.r2, all.r2) }; header = hasHeader(s, b, cellValue); whole = true; }
+    }
     if (spillIn(b)) return;
     if (b.r2 - b.r1 < (header ? 2 : 1)) { toast(t('Select the rows to sort, or a cell in a table of them.')); return; }
     commit();
     if (sortRows(sheet(), b, col, desc, cellValue, header, lang()) === 'merged') { undo.pop(); toast(t('Unmerge the merged cells in these rows to sort them.'), 'bad'); return; }
+    if (whole) toast(t('Whole rows were sorted, so each row stays together.'));
     if (sheet().filter) applyFilter(sheet(), shownText, ROWS, cellValue);
     dirty = true; draw();
   }
@@ -1799,7 +1812,15 @@ export function openSheet(file?: { name: string; bytes: Uint8Array }, wb?: Workb
       if (!f) { toast(t('No numbers right above or to the left to add up.')); return; }
       commit(); setCell(sel.r, sel.c, f);
     }
-    else if (c === 'rowins' || c === 'rowdel' || c === 'colins' || c === 'coldel') { commit(); shift(c); }
+    else if (c === 'rowins' || c === 'rowdel' || c === 'colins' || c === 'coldel') {
+      /* every selected row or column, the last first (so each is still where it was), as one step to undo; in a filtered
+         list only the rows shown are deleted, as in Excel. Whole columns selected are no rows to count, nor the reverse */
+      commit();
+      const g = range(), row = c.startsWith('row'), del = c.endsWith('del'), a = row ? g.r1 : g.c1, b = row ? g.r2 : g.c2, u = used(sheet());
+      const skip = new Set(row && del && b > a && sheet().filter?.cols?.some(x => x.vals.length || x.cond || x.keep) ? sheet().hiddenRows : []);
+      if (b - a + 1 >= (row ? ROWS : COLS)) shift(c, a);
+      else for (let n = del ? Math.max(a, Math.min(b, row ? u.rows : u.cols)) : b; n >= a; n--) if (!skip.has(n)) shift(c, del ? n : a);
+    }
     else if (c === 'addsheet') { if (book.length >= MAX_SHEETS) { toast(t('A workbook can have up to {n} sheets.', { n: MAX_SHEETS }), 'bad'); return; } commit(); let n = book.length + 1; while (book.some(b => b.name === sheetName(n))) n++; book.push(newSheet(sheetName(n))); cur = book.length - 1; sel = { r: 0, c: 0, r2: 0, c2: 0 }; }
     else if (c === 'chart') {
       const g = range();
@@ -1861,8 +1882,8 @@ export function openSheet(file?: { name: string; bytes: Uint8Array }, wb?: Workb
     draw();
   }
   /** Inserts or removes a row/column and moves cells, styles and formula references with them. */
-  function shift(c: string) {
-    const s = sheet(), isRow = c.startsWith('row'), at = isRow ? sel.r : sel.c, d = c.endsWith('ins') ? 1 : -1;
+  function shift(c: string, at: number) {
+    const s = sheet(), isRow = c.startsWith('row'), d = c.endsWith('ins') ? 1 : -1;
     const moveKey = (k: string) => { const [r, col] = unkey(k), n = isRow ? r : col; if (d < 0 && n === at) return null; return n >= at + (d < 0 ? 1 : 0) ? key(isRow ? r + d : r, isRow ? col : col + d) : k; };
     const fix = (f: string, home: string) => shiftRefs(f, { target: s.name, home, row: isRow, at, d: d as 1 | -1, sheets: book.map(b => b.name) });
     for (const map of [s.cells, s.styles] as Map<string, unknown>[]) {
@@ -1907,7 +1928,8 @@ export function openSheet(file?: { name: string; bytes: Uint8Array }, wb?: Workb
     }
     // merged cells move with it (one left with a single cell is no merge)
     // conditional formatting and data validation: their cells move, and their formulas follow the cells they name
-    const fixF = <T extends { f?: string[] }>(r: T): T => (r.f ? { ...r, f: r.f.map(f => fix(`=${f}`, s.name).slice(1)) } : r);
+    /* (a rule on another sheet names its own cells unless it says a sheet: read as from there, so they stay) */
+    const fixF = <T extends { f?: string[] }>(r: T, home: string): T => (r.f ? { ...r, f: r.f.map(f => fix(`=${f}`, home).slice(1)) } : r);
     /* a rule on this sheet: its cells move, and its formula, written for the rule's first cell, is read at the cell
        that is first after the move (where that cell was before it), then fixed for the move */
     const moveAnchored = <T extends { ref: string; f?: string[] }>(list: T[]): T[] => list.flatMap(r => {
@@ -1918,8 +1940,8 @@ export function openSheet(file?: { name: string; bytes: Uint8Array }, wb?: Workb
       return [{ ...moved, f: r.f.map(f => fix(shiftFormula(`=${f}`, pr - a0.r, pc - a0.c), s.name).slice(1)) }];
     });
     for (const o of book) {
-      if (o.cf?.length) { o.cf = o === s ? moveAnchored(o.cf) : o.cf.map(fixF); if (!o.cf.length) delete o.cf; }
-      if (o.valid?.length) { o.valid = o === s ? moveAnchored(o.valid) : o.valid.map(fixF); if (!o.valid.length) delete o.valid; }
+      if (o.cf?.length) { o.cf = o === s ? moveAnchored(o.cf) : o.cf.map(r => fixF(r, o.name)); if (!o.cf.length) delete o.cf; }
+      if (o.valid?.length) { o.valid = o === s ? moveAnchored(o.valid) : o.valid.map(r => fixF(r, o.name)); if (!o.valid.length) delete o.valid; }
     }
     const mv = [{ row: isRow, at, d: d as 1 | -1 }];
     if (s.pivots?.length) { s.pivots = s.pivots.flatMap(pv => { const n = moveRef(pv.ref, mv); return n ? [{ ...pv, ref: n }] : []; }); if (!s.pivots.length) delete s.pivots; }

@@ -144,7 +144,8 @@ export async function openScreenshotStudio() {
   $<HTMLInputElement>('[data-caption]').addEventListener('input', e => { const s = shots[cur]; if (s) { s.caption = (e.target as HTMLInputElement).value; wrap.querySelector(`.captray [data-i="${cur}"] span`)!.textContent = s.caption || `${s.img.width} × ${s.img.height}`; } });
   // pasted pictures (Windows + Shift + S puts the screenshot on the clipboard)
   const paste = async (e: ClipboardEvent) => {
-    if ((e.target as HTMLElement).closest?.('input, textarea')) return;
+    /* (words go where the cursor is; a picture is the next screenshot, though the caption has the cursor) */
+    if ((e.target as HTMLElement).closest?.('input, textarea') && e.clipboardData?.types.includes('text/plain')) return;
     const item = [...(e.clipboardData?.items ?? [])].find(i => i.type.startsWith('image/'));
     const f = item?.getAsFile(); if (!f) return;
     e.preventDefault(); add(await createImageBitmap(f));

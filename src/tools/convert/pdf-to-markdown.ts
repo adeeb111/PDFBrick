@@ -14,11 +14,20 @@ export async function run(ctx: ToolContext) {
   if (!v) return;
   const name = baseName(ctx.docName());
   if (v.as === 'txt') {
-    const text = await ctx.renderer.withDoc(rev.bytes, async (e, doc) => {
+    const parts = await ctx.renderer.withDoc(rev.bytes, async (e, doc) => {
       const parts: string[] = [];
       for (let i = 0; i < rev.pageCount; i++) parts.push(await e.extractText(doc, [i]).toPromise());
-      return parts.join('\n\f\n');
+      return parts;
     });
+    /* (Arabic comes out of the page engine with letters of a joined pair swapped, brackets turned round and Latin words
+       moved: those pages are read as PDF to Markdown reads them) */
+    const arabic = parts.map((p, i) => (/[\u0600-\u06FF\u0750-\u077F\uFB50-\uFDFF\uFE70-\uFEFC]/.test(p) ? i : -1)).filter(i => i >= 0);
+    if (arabic.length) {
+      const [{ extract }, { toPlainText }] = await Promise.all([import('../../rebuild/extract'), import('../../rebuild/markdown')]);
+      const d = await extract(ctx.renderer, rev.bytes, { pictures: false, pageImages: false, only: arabic });
+      d.pages.forEach((p, k) => { const read = toPlainText(p); if (read.trim()) parts[arabic[k]] = read; });
+    }
+    const text = parts.join('\n\f\n');
     if (!text.replace(/\s/g, '')) { ctx.toast(NO_TEXT(), 'bad'); return; }
     ctx.download(`${name}.txt`, new TextEncoder().encode(text), 'text/plain');
   } else {

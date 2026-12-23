@@ -1,7 +1,7 @@
 import { plainPath } from '../core/paths';
 import { nextTurn, SaveLine } from '../core/save-turn';
 import { keepTyping } from './typing';
-import { state, controller, renderer, refresh, saveUi, shownName, shownNames, decks, writes } from './state';
+import { state, controller, renderer, refresh, saveUi, shownName, shownNames, decks, writes, fresh } from './state';
 import { csvSafe } from '../office/delimited';
 import { originOf, forgetOrigin, officeCopy, officeAgain } from '../office/origin';
 import { routeOf } from '../formats/registry';
@@ -65,7 +65,13 @@ export async function forgetEarlier(docId: string, forGood: boolean) {
   await recovery.erase(rkey(docId));
 }
 /** After the work was saved elsewhere (Save as Word or PowerPoint): its crash copy goes when nothing is left unsaved. */
-export async function savedElsewhere(docId: string) { if (!controller.isDirty(docId) && !drawings.isDirty(docId)) await removeCopy(docId); }
+export async function savedElsewhere(docId: string) {
+  /* (a new document saved as Word or PowerPoint keeps its name without ".pdf") */
+  const d = controller.list().find(x => x.id === docId);
+  if (d && fresh.has(docId)) shownNames.set(docId, shownName(d));
+  fresh.delete(docId); refresh('chrome', 'status');
+  if (!controller.isDirty(docId) && !drawings.isDirty(docId)) await removeCopy(docId);
+}
 /** The PDF the tab was opened from or saved to, or the file a restored crash copy came from. */
 export const fileOf = (docId: string) => savedAt.get(docId) ?? recoveredFrom.get(docId);
 /** The tab no longer belongs to the PDF it was opened from or saved to (it was saved as another file). */
@@ -175,6 +181,7 @@ async function openEach(files: Opening | undefined, inProject: boolean, shown: s
       if (!f.bytes.length) { failed.add(given); toast(t('{name} could not be opened: the file is empty (0 bytes).', { name: f.name }), 'bad'); continue; }
       if (!looksPdf(f.bytes)) { failed.add(given); toast(t('{name} could not be opened: it is not a PDF, although its name ends in .pdf.', { name: f.name }), 'bad'); continue; }
       const D = await import('../core/damage');
+      f.bytes = D.fromHeader(f.bytes);
       if (await D.checkPdf(f.bytes) === 'damaged') {
         const bytes = f.bytes;
         const best = await D.bestReading(bytes, () => renderer.withDoc(bytes, async (e, doc) => new Uint8Array(await e.saveAsCopy(doc).toPromise())).catch(() => null));
@@ -297,7 +304,7 @@ export async function closeDoc(id: string, force = false) {
   // read the closed document and threw "That document is no longer open" on the page
   if (state.activeDoc === id) { state.activeDoc = controller.list().at(-1)?.id ?? null; state.currentPage = 0; state.selection = []; }
   drawings.close(id);
-  savedAt.delete(id); lines.delete(id); putBack.delete(id); shownNames.delete(id); decks.delete(id); fileKeys.delete(id); stamps.delete(id); recoveredFrom.delete(id); locked.delete(id); wasEncrypted.delete(id); writes.delete(id); openedPdf.delete(id);
+  savedAt.delete(id); lines.delete(id); putBack.delete(id); shownNames.delete(id); fresh.delete(id); decks.delete(id); fileKeys.delete(id); stamps.delete(id); recoveredFrom.delete(id); locked.delete(id); wasEncrypted.delete(id); writes.delete(id); openedPdf.delete(id);
   forgetOrigin(id);
   void import('../office/losses').then(l => l.forgetLosses(id));
   void import('./aloud').then(m => m.closed(id));
@@ -524,6 +531,7 @@ export async function savePdf(id: string, as: boolean, place?: Place): Promise<b
     if (!open || (!controller.isDirty(id) && !drawings.isDirty(id))) await removeCopy(id); else copySoon(id);
     /* once saved as a PDF of its own, the tab is named for that file, not the Office file it came from (final review P2-2) */
     if (wrote.path) shownNames.delete(id);
+    fresh.delete(id);
     /* a Word or PowerPoint file saved as a PDF in Save as: the tab is now that PDF, and Ctrl+S saves into it */
     if (wrote.path && originOf(id) && (place || !(await (await import('../office/saveas')).canSaveBack(id)))) forgetOrigin(id);
     toast(wrote.path ? t('Saved to {path}.', { path: plainPath(wrote.path) }) : t('Saved.'));

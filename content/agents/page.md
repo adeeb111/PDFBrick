@@ -102,7 +102,7 @@ $pdfbrick = "$env:LOCALAPPDATA\PDFBrick\pdfbrick.exe"
 `--json` prints one line for each file:
 
 ```
-{"file":"scan.pdf","ok":true,"changed":true,"wrote":["C:\\Work\\scan-text.pdf"],"messages":[],"warnings":[]}
+{"file":"scan.pdf","ok":true,"changed":true,"wrote":["scan-text.pdf"],"messages":[],"warnings":[]}
 ```
 
 | Exit code | Meaning |
@@ -118,7 +118,6 @@ $pdfbrick = "$env:LOCALAPPDATA\PDFBrick\pdfbrick.exe"
 - **Change or replace your files.** Every result is a new file.
 - **Run a workflow without you.** A window in PDFBrick names its steps, the files and where the results go. No answer in 2 minutes is a no. After a folder workflow you agreed to, its files are in the folder's Done or Review.
 - **Write programs or scripts.** Files taken out of a PDF that are not documents, pictures or data get `.txt` after their name.
-- **Miss hidden text.** When a page holds text a person would not see, or words written as orders to an AI, `read_text` says so beside the text.
 - **Upload anything through PDFBrick.** It has no server. But what your AI app reads, it may send to its own service: that is between you and that app.
 
 Turn it off in the same place, and a running job stops too.
@@ -127,6 +126,7 @@ Turn it off in the same place, and a running job stops too.
 
 - Windows only. PDFBrick Web has no MCP and no command line.
 - {{WINDOWS}} tools are windows to work in, for a person, and cannot be called: Sign, Compare and Fill many forms are among them.
+- `read_text` says when a page holds invisible, white or tiny text, text off the page, or words written as orders to an AI. It does not notice text covered by a shape or picture, cut off, or fully transparent.
 - `read_text` gives about 60,000 characters at a time, then says which page to go on from.
 - `search_files` looks at the newest 5,000 files of a folder, up to 400 in one call, and says where to go on.
 - `redact` does not see words inside pictures. It asks before it goes on when a page could not be read. Look at the pages before you send the file.

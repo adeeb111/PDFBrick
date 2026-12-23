@@ -59,7 +59,7 @@ export function cases(seed: number, phrasing: 'A' | 'B'): Case[] {
   for (let i = 0; i < 20; i++) {
     /* several files: the office lease and the car lease both have a rent; the question names one */
     const office = int(15, 40) * 100, car = int(3, 9) * 100 + 49;
-    const docs = [doc('Office lease.pdf', `OFFICE LEASE. Tenant: Acme Ltd. Monthly rent: ${money(office)}. Term: five years.`), doc('Car lease.pdf', `VEHICLE LEASE. Lessee: Acme Ltd. Vehicle: Toyota Corolla. Monthly payment: ${money(car)}. Term: 48 months.`), ...filler()];
+    const docs = [doc('Office lease.pdf', `OFFICE LEASE. Tenant: Acme Ltd. Monthly rent: ${money(office)}. Term: five years.`), doc('Car lease.pdf', `VEHICLE LEASE. Lessee: Acme Ltd. Vehicle: a blue hatchback. Monthly payment: ${money(car)}. Term: 48 months.`), ...filler()];
     const office1 = i % 2 === 0;
     const q = office1 ? ask('What is the monthly rent on the office lease?', 'How much is the office rent per month?') : ask('What is the monthly payment on the car lease?', 'How much do we pay a month for the car?');
     const [want, not] = office1 ? [office, car] : [car, office];

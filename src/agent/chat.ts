@@ -152,8 +152,24 @@ export function followUp(prev: string, text: string): string | null {
   return null;
 }
 
+/** "forget my files" and "check my files": commands for PDFBrick, not questions, so the page does them itself before
+ *  MindBot is asked (chat-ui.ts). Null for anything else. */
+export async function filesCommand(t: string, src: Pick<Sources, 'forgetFiles' | 'check'>): Promise<Reply | null> {
+  /* "forget my files", "stop reading my files": the folders let go, and what was read from them forgotten */
+  if (src.forgetFiles && /^\s*(?:please\s+)?(?:forget|stop reading|don'?t read|stop indexing)\s+(?:all\s+)?(?:my|the)\s+(?:files|folders|documents|index)\s*[.!]?$/i.test(t)) {
+    const n = await src.forgetFiles();
+    return { kind: 'say', text: n ? `Done. I've stopped reading your folders and cleared the text I had read from them. What Ask learned in your chats stays until you remove it under Memory. Say "check my files" after adding a folder in Your files to start again.` : 'I was not reading any folders, so there is nothing to forget.' };
+  }
+  /* "check my files", "update the index": the folders looked at now for new or changed files */
+  if (src.check && /^\s*(?:please\s+)?(?:check|update|refresh|re-?index|re-?scan|scan|read)\s+(?:my\s+|the\s+)?(?:files|folders|index|documents)(?:\s+again|\s+now)?\s*[.!?]?$/i.test(t)) {
+    src.check();
+    return { kind: 'say', text: 'Checking your folders for new or changed files. Unchanged ones are skipped, so it is quick. Ask away in the meantime.' };
+  }
+  return null;
+}
+
 /** Ask's reply to a message. First what is about you, not your files, in Ask's one voice (talk.ts, voice.ts): a crisis,
- *  what you tell it ("call me Adeeb", "on Oct 22 wish me…", "when a file is done say…"), small talk and feelings, what
+ *  what you tell it ("call me Sam", "on Oct 22 wish me…", "when a file is done say…"), small talk and feelings, what
  *  it learned from your files. Then the answer, with a greeting back or a kind word before it when the message had one. */
 export async function respond(text: string, src: Sources): Promise<Reply> {
   const r = await respondTo(text, src);
@@ -222,16 +238,7 @@ async function respondTo(text: string, src: Sources): Promise<Reply> {
       if (said) return { kind: 'say', text: langLead, langDir };
     }
   }
-  /* "forget my files", "stop reading my files": the folders let go, and what was read from them forgotten */
-  if (src.forgetFiles && /^\s*(?:please\s+)?(?:forget|stop reading|don'?t read|stop indexing)\s+(?:all\s+)?(?:my|the)\s+(?:files|folders|documents|index)\s*[.!]?$/i.test(t)) {
-    const n = await src.forgetFiles();
-    return { kind: 'say', text: n ? `Done. I've stopped reading your folders and forgotten what I read from them. Say "check my files" after adding a folder in Your files to start again.` : 'I was not reading any folders, so there is nothing to forget.' };
-  }
-  /* "check my files", "update the index": the folders looked at now for new or changed files */
-  if (src.check && /^\s*(?:please\s+)?(?:check|update|refresh|re-?index|re-?scan|scan|read)\s+(?:my\s+|the\s+)?(?:files|folders|index|documents)(?:\s+again|\s+now)?\s*[.!?]?$/i.test(t)) {
-    src.check();
-    return { kind: 'say', text: 'Checking your folders for new or changed files. Unchanged ones are skipped, so it is quick. Ask away in the meantime.' };
-  }
+  { const r = await filesCommand(t, src); if (r) return r; }
   /* "$ grep -i total *", "> rotate 90 /files/a.pdf": a Terminal command, typed as it is, run as it is */
   const cmd = /^\s*(?:[$>]\s*|run\s+`)(.+?)`?\s*$/s.exec(t);
   if (cmd && src.shell) {
@@ -335,7 +342,7 @@ async function respondTo(text: string, src: Sources): Promise<Reply> {
       const canon = I.CANON[said.act];
       if (canon) talk = T.reply(canon);
       else if (said.act === 'cancel') return { kind: 'say', text: T.pick('cancel') };
-      /* ("no, I meant the Rogers one" says what was meant: it is the question again, changed, not an apology) */
+      /* ("no, I meant the Northline one" says what was meant: it is the question again, changed, not an apology) */
       else if (said.act === 'correct' && !(src.prev && /\b(?:meant|mean)\s+\S|^\s*(?:no|nope|nah)[,.!]*\s+the\s+\S/i.test(g ? g.rest : t))) return { kind: 'say', text: T.pick('correct') };
       else if (said.act === 'yes' || said.act === 'no') return { kind: 'say', text: T.pick(`${said.act}_alone`) };
       else if (said.act === 'doubt' || said.act === 'clarify') {
@@ -447,10 +454,10 @@ async function answerTo(text: string, src: Sources): Promise<Reply> {
   let followed: [string, string] | undefined;
   if (src.prev) { const f = followUp(src.prev, text); if (f) { note(`Read as a follow-up to "${src.prev}": ${f}`); followed = [text.trim(), f]; text = f; } }
   /* what the question asks, as one frame (frame.ts); a short message that only changes its time, name or kind ("last
-     month?", "Rogers?") is the question before with that part changed */
+     month?", "Northline?") is the question before with that part changed */
   {
     const Fr = await import('./frame'), docsNow = await src.docs().catch(() => [] as Doc[]), names = Fr.namesIn(docsNow);
-    /* "no, I meant the Rogers one": a correction is the question before with that part changed */
+    /* "no, I meant the Northline one": a correction is the question before with that part changed */
     const cor = /^\s*(?:(?:no|nope|nah|not that(?: one)?|wrong(?: one)?)[,.!]*\s+(?:i\s+(?:meant|mean|said)\s+)?|i\s+(?:meant|mean)\s+)/i;
     const corrected = src.prev && cor.test(text) ? text.replace(cor, '') : null;
     if (src.prev && !followed) { const c = Fr.changedPart(src.prev, corrected ?? text, names); if (c) { note(`Read as ${corrected ? 'a correction' : 'the question before'} with one part changed: ${c}`); followed = [text.trim(), c]; text = c; } }

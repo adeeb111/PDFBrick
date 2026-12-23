@@ -212,7 +212,9 @@ export async function runCli(job: CliJob) {
         }
       } else {
         if (U.INTERACTIVE.has(def.id)) throw new Error(`${def.label} is a window to work in; open it in the app`);
-        const { flags } = U.parseFlags(job.flags);
+        const { flags, rest } = U.parseFlags(job.flags);
+        /* (a word that is no setting is said, never passed over: the job would run without what was asked) */
+        if (rest.length) throw new Error(`"${rest[0].slice(0, 60)}" is not a setting of ${def.label}, so nothing was changed. Settings are written --name value; pdfbrick run ${def.id} --help lists them`);
         const json = flags.get('json') === 'true'; flags.delete('json');
         const extra = await Promise.all(job.withs.map((n, i) => read('with', i, n)));
         type Target = { name: string; index: number; bytes?: Uint8Array };

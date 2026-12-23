@@ -6,7 +6,7 @@ import { esc, toast } from '../app/dom';
 import { state, refresh, onRefresh } from '../app/state';
 import { en, enN } from './en';
 import { hint, chosenModel } from './agent';
-import { thread, keep, clearThread, type Msg, type Reply, type Cite, type Sources } from './chat';
+import { thread, keep, clearThread, filesCommand, type Msg, type Reply, type Cite, type Sources } from './chat';
 import type { Kind } from '../bricks/types';
 import type { Here } from './here';
 import type { Action, Spot } from '../ai/assistant';
@@ -212,7 +212,7 @@ async function body(m: Msg): Promise<string> {
       ${line('<circle cx="11" cy="11" r="6"/><path d="m20 20-4.5-4.5"/>', en('Finding the answer'), en('I search your indexed folders, the open file and my built-in guides (PDFBrick\'s features, how it works and its code, how PDF and Office files work, Linux commands). A small table of word meanings shipped with PDFBrick (Model2Vec) finds lines that say the same thing in other words.'))}
       ${line('<path d="M4 5h16v14H4zM8 9h8M8 13h5"/>', en('Answering'), en('Without a model I do not write freely: I show the best lines from the files, each with its file and page, and say plainly when nothing fits.'))}
       ${line('<rect x="5" y="3" width="14" height="18" rx="2"/><path d="M8 7h8M8 11h2M12 11h2M8 15h2M12 15h2"/>', en('Sums and tasks'), en('Sums and questions about workbooks become formulas, worked out by the Sheets formula engine, never guessed. Tasks become brick flows you check before anything runs.'))}
-      ${line('<path d="M12 3v3M12 18v3M3 12h3M18 12h3M6 6l2 2M16 16l2 2M6 18l2-2M16 8l2-2"/><circle cx="12" cy="12" r="3"/>', en('A model (optional)'), en('Choose one at the top: Local AI keeps everything on this PC; with Claude, GPT or Gemini only the matching passages go, after you see them. It writes answers and text in its own words. Every number and quote in an answer is checked against your files; one that fails the check is not shown.'))}
+      ${line('<path d="M12 3v3M12 18v3M3 12h3M18 12h3M6 6l2 2M16 16l2 2M6 18l2-2M16 8l2-2"/><circle cx="12" cy="12" r="3"/>', en('A model (optional)'), en('Choose one at the top. It is used for writing only: improve, translate, summarize. A model on this PC keeps the text here; with Claude, GPT or Gemini the text goes after you see it and press Send. Answers about your files are made on this PC without it.'))}
     </ul><div class="chatstate"><span class="${r.model ? 'on' : ''}">${esc(r.model && r.name ? en('Model: {name}', { name: r.name }) : en('Model: none'))}</span><span class="${r.meaning ? 'on' : ''}">${esc(r.meaning ? en('Meaning search: on') : en('Meaning search: words only'))}</span></div>`;
   }
   if (r.kind === 'hits') return `${esc(enN(r.total, 'Found “{q}” once in this file.', 'Found “{q}” {n} times in this file.', { q: r.query }))}<ul class="chathits">${r.hits.map(h => `<li><button class="chathit press" data-hit="${h.k}"><span class="chatpage">${esc(en('p. {n}', { n: h.page + 1 }))}</span><span>${esc(h.before)}<mark>${esc(h.match)}</mark>${esc(h.after)}</span></button></li>`).join('')}</ul>${r.total > r.hits.length ? `<small class="chatmeta">${esc(en('The rest are in the reading bar\'s Find.'))}</small>` : ''}`;
@@ -519,10 +519,10 @@ export function openChat(o: { keyboard?: boolean; write?: Write; /** the text in
   let spot: Spot | null = o.write?.spot ?? o.spot ?? null, after = o.write?.after;
   let chosen: Awaited<ReturnType<typeof chosenModel>> = null;
   const switcher = el.querySelector<HTMLButtonElement>('[data-model]')!, menu = el.querySelector<HTMLElement>('[data-menu]')!;
-  /* the line under the title says which model answers: none (fully offline), one on this PC, or one that text goes to */
+  /* the line under the title: Ask answers on this PC, and a model chosen is for writing */
   const showModel = async () => {
     chosen = await chosenModel().catch(() => null);
-    el.querySelector<HTMLElement>('[data-sub]')!.textContent = agentOn() ? en('Your agent · Ask answers offline') : !chosen ? en('Fully offline chatbot') : chosen.leaves ? `${chosen.name} · ${chosen.model}` : en('{model} · on this PC', { model: chosen.model });
+    el.querySelector<HTMLElement>('[data-sub]')!.textContent = agentOn() ? en('Your agent · Ask answers offline') : !chosen ? en('Fully offline chatbot') : chosen.leaves ? en('Answers offline · writes with {name}', { name: chosen.name }) : en('Answers offline · writes with {name}', { name: chosen.model });
     switcher.classList.toggle('on', !!chosen || agentOn()); switcher.classList.toggle('leaves', !!chosen?.leaves);
   };
   modelChanged = () => { void showModel(); usesLine(); };
@@ -554,7 +554,7 @@ export function openChat(o: { keyboard?: boolean; write?: Write; /** the text in
     if (to < 0 || !items.length) return;
     e.preventDefault(); items[to].focus();
   });
-  /* Ask settings: the model and how much it is given, what Ask may read, send and do, and what it has learned */
+  /* Ask settings: the model for writing, how much of the files an answer looks at, what Ask may read, send and do, and what it has learned */
   const sheet = el.querySelector<HTMLElement>('[data-sheet]')!, gear = el.querySelector<HTMLElement>('[data-settings]')!;
   const drawSheet = async () => {
     const [S, F] = await Promise.all([import('./ask-settings'), import('../search/folders')]);
@@ -564,13 +564,11 @@ export function openChat(o: { keyboard?: boolean; write?: Write; /** the text in
     const rowOf = (label: string, ctl: string) => `<div class="askrow"><span>${esc(label)}</span>${ctl}</div>`;
     const folders = desk ? [...new Set((await F.indexed().catch(() => [])).map(e => e.folder))].sort() : [];
     const tick = (on: boolean) => `<svg viewBox="0 0 24 24" aria-hidden="true">${on ? '<path d="M20 7 10 17l-5-5"/>' : '<path d="M6 6l12 12M18 6 6 18"/>'}</svg>`;
-    const sends = !chosen ? en('Nothing. Everything stays on this PC.') : chosen.leaves ? en('Passages for an answer, or the text you write with, to {name}, only after you see them and press Send.', { name: chosen.name }) : en('Nothing leaves this PC: the model runs on it.');
+    const sends = agentOn() ? en('PDFBrick sends nothing. Your agent can read the files you allow it, and its app may send that text to its own provider.') : !chosen ? en('Nothing. Everything stays on this PC.') : chosen.leaves ? en('Only the text you write with, to {name}, after you see it and press Send. Answers are made on this PC.', { name: chosen.name }) : en('Nothing leaves this PC: the model runs on it.');
     sheet.innerHTML = `<div class="askshead"><h3>${esc(en('Ask settings'))}</h3><button class="iconbtn press" data-sheetx aria-label="${esc(en('Close'))}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div>
       <section><h4>${esc(en('Model'))}</h4><div class="askopts" role="radiogroup">${await modelOptions(false)}</div>
         ${rowOf(en('Passages per answer'), seg('passages', [[3, '3'], [6, '6'], [10, '10']], a.passages))}
-        ${rowOf(en('Chat history sent'), seg('history', [[0, en('Off')], [6, en('Last 6')]], a.history))}
-        ${rowOf(en('Answer length'), seg('length', [['short', en('Short')], ['normal', en('Normal')], ['long', en('Long')]], a.length))}
-        <small class="chatmeta">${esc(en('The model\'s context window is set by the model (for Local AI, in Ollama or LM Studio). These set how much of it Ask uses.'))}</small></section>
+        <small class="chatmeta">${esc(en('A model is used for writing only: improve, translate, summarize. Answers are made on this PC without one.'))}</small></section>
       <section><h4>${esc(en('Files'))}</h4>
         <p class="asklbl">${esc(en('Reads'))}</p>
         <ul class="askfolders">${folders.map(f => `<li><label><input type="checkbox" role="switch" data-folder="${esc(f)}" ${a.skip.includes(f) ? '' : 'checked'}><span dir="ltr">${esc(f)}</span></label></li>`).join('') || `<li class="chatmeta">${esc(desk ? en('No folders indexed yet.') : en('Folders are read in the desktop app.'))}</li>`}
@@ -672,6 +670,8 @@ export function openChat(o: { keyboard?: boolean; write?: Write; /** the text in
     if (!menu.hidden) { void toggleMenu(false); switcher.focus(); } else if (!sheet.hidden) void toggleSheet(false); else close();
   };
   let waiting = false;
+  /* Clear pressed: an answer to a question from before it is not shown */
+  let cleared = 0;
   /* the requests to a model still running for this panel: closing it stops them (H1-11b) */
   const live = new Set<AbortController>();
   const held = (outer?: AbortSignal) => {
@@ -687,6 +687,7 @@ export function openChat(o: { keyboard?: boolean; write?: Write; /** the text in
   /** A writing action on the text where the cursor is (Edit), answered as a message with Replace and Insert below. */
   const writeIt = async (action: Action, opts: { lang?: string; ask?: string }, said: string) => {
     if (el.querySelector<HTMLButtonElement>('[data-send]')!.disabled) return;
+    const since = cleared;
     const A = writing ?? await import('../ai/assistant');
     const at = A.capture() ?? spot; if (at) spot = at;
     msgs.push({ id: crypto.randomUUID(), who: 'me', at: Date.now(), text: said }); keep(msgs); starters = []; input.value = ''; ghost(); await draw();
@@ -717,7 +718,9 @@ export function openChat(o: { keyboard?: boolean; write?: Write; /** the text in
       }
     } catch (err) { pb.reply = { kind: 'none', text: (err as Error).message ?? String(err) }; }
     finally { waiting = false; live.delete(c); }
-    msgs.push(pb); keep(msgs); go.disabled = false; await draw(); readOut(pb); input.focus();
+    go.disabled = false;
+    if (since === cleared) { msgs.push(pb); keep(msgs); await draw(); readOut(pb); }
+    input.focus();
   };
   startWrite = w => { if (w.spot) spot = w.spot; if (w.after) after = w.after; if (w.action) begin(w.action); else usesLine(); };
   /* a ribbon button or a chip: started at once, or (translate, write) the words to finish typed for you */
@@ -728,6 +731,7 @@ export function openChat(o: { keyboard?: boolean; write?: Write; /** the text in
 
   const send = async (text: string, preset?: () => Promise<Reply>) => {
     if (el.querySelector<HTMLButtonElement>('[data-send]')!.disabled) return;
+    const since = cleared;
     /* "next", "go on": the next step of the explanation on screen, when one is still to come */
     if (!preset && (await import('./steps')).asksNext(text)) {
       const at = msgs.map(m => m.reply?.kind).lastIndexOf('steps'), r = msgs[at]?.reply;
@@ -762,12 +766,15 @@ export function openChat(o: { keyboard?: boolean; write?: Write; /** the text in
       const sources: Sources = { why: steps, docs: askDocs, attached: mine, kinds: mine.length ? myKinds : undefined, model, via, ask: async (s, u, schema, stop) => { waiting = true; const c = held(stop); try { const r = await complete(s, u, undefined, undefined, schema, { stop: c.signal }); if (r !== null) asked = true; return r; } finally { waiting = false; live.delete(c); } }, before: A.history ? await before() : undefined, shell: async l => (await import('../terminal/terminal')).runLine(l), check: () => void import('./learner').then(m => m.checkFiles(true)), forgetFiles: async () => (await import('./learner')).forgetFiles(), languages: async template => (await import('@tauri-apps/api/core')).invoke('ask_languages', { template }), preparing: () => foldersNow?.indexProgress() ?? null, passages: A.passages, length: A.length, prev, lastKind, wait: chosen?.leaves ? 600_000 : undefined, last: last?.steps, meaning: await meaning(), packs: async () => (await import('./packs')).packDocs(), app: async () => (await import('./app-knows')).appKnows(), books: booksFor, read: readFor, pdfText, here: await hereNow().catch(() => undefined), findHere: found, tools: toolsFor };
       /* MindBot answers (in its worker, reading only what Ask may read); when it cannot, the reply says so */
       let reply: Reply, by: 'mindbot' | undefined;
+      const done = preset ? null : await filesCommand(text, sources);
       if (preset) reply = await preset();
+      else if (done) reply = done;
       else {
         const got = await (await import('../mindbot/client')).answerWith(text, sources, hits).catch(e => ({ error: String((e as Error)?.message ?? e) }));
         if ('reply' in got) { reply = got.reply; by = 'mindbot'; steps.push(...got.why, `Answered by MindBot in ${got.ms} ms${got.heapMB ? `, its worker using ${got.heapMB} MB` : ''}.`); }
         else { reply = { kind: 'say', text: en('MindBot could not answer this time. Ask again in a moment.') }; steps.push(`MindBot did not answer: ${got.error}.`); }
       }
+      if (since !== cleared) return;
       /* (the person's time in the Send window is not the reply's) */
       const pb: Msg = { id: crypto.randomUUID(), who: 'pb', at: Date.now(), reply, ...(by ? { by } : {}), why: steps.length ? steps : undefined, ms: Math.round(performance.now() - t0), via: model && (asked || (reply.kind === 'multi' ? reply.parts.map(x => x.reply) : [reply]).some(x => 'from' in x && x.from === 'model')) ? via : undefined };
       if (mine.length) { if (reply.kind === 'plan') given.set(pb.id, mine); if (reply.kind === 'multi') reply.parts.forEach((x, k) => { if (x.reply.kind === 'plan') given.set(`${pb.id}#${k}`, mine); }); }
@@ -824,12 +831,12 @@ export function openChat(o: { keyboard?: boolean; write?: Write; /** the text in
       /* your agent: Ask stays open and answers offline; any other choice ends the agent's use of PDFBrick at once */
       if (ds.mode === 'agent') {
         if (!C.desktopApp()) return;
-        if (!agentOn()) { await setAiSwitch('mcp'); toast(en('Your agent can use PDFBrick now. Talk to it in its own app.')); }
+        if (!agentOn() && await setAiSwitch('mcp')) toast(en('Your agent can use PDFBrick now. Talk to it in its own app.'));
         shown(); await toggleMenu(false);
         if (!sheet.hidden) await drawSheet(); else switcher.focus();
         return;
       }
-      if (agentOn()) await setAiSwitch('ask');
+      if (agentOn() && !await setAiSwitch('ask')) return;
       const mode = ds.mode as typeof state.prefs.aiMode;
       if (mode !== 'offline' && (!C.desktopApp() || C.notReady({ ...state.prefs, aiMode: mode }))) { if (C.desktopApp()) { state.prefs.aiMode = mode; await saveMode(); toSettings(); } return; }
       state.prefs.aiMode = mode; await saveMode(); await toggleMenu(false);
@@ -887,7 +894,7 @@ export function openChat(o: { keyboard?: boolean; write?: Write; /** the text in
     if (ds.hit) { (await import('../search/search')).gotoHit(Number(ds.hit)); return; }
     if (ds.tool) { await (await import('../app/actions')).runTool(ds.tool); return; }
     if (ds.gopage) { const h = await hereNow(); h?.go(Number(ds.gopage) - 1); return; }
-    if (ds.clear !== undefined) { msgs = []; clearThread(); given.clear(); void where(); return; }
+    if (ds.clear !== undefined) { cleared++; live.forEach(c => c.abort()); msgs = []; clearThread(); given.clear(); void where(); return; }
     if (ds.attach !== undefined) {
       const { readFiles } = await import('../app/dom');
       const picked = await new Promise<{ name: string; bytes: Uint8Array }[]>(res => {

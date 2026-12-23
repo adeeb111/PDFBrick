@@ -39,15 +39,15 @@ pub fn dir() -> Option<PathBuf> {
     base.map(|b| b.join(env!("PDFBRICK_IDENT")).join("kept"))
 }
 fn list_file(d: &Path) -> PathBuf { d.join("kept.json") }
-/// The list; empty when there is none yet or it is damaged. Err when it is there and cannot be read just now: it is then
-/// never taken for an empty one, which would lose every copy.
+/// The list; empty when there is none yet. Err when it is there and cannot be read, or is damaged: it is then never
+/// taken for an empty one, which would lose every copy.
 fn load(d: &Path) -> Result<Vec<Kept>, String> {
     let bytes = match std::fs::read(list_file(d)) {
         Ok(b) => b,
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(Vec::new()),
         Err(e) => return Err(e.to_string()),
     };
-    Ok(serde_json::from_slice::<Vec<Kept>>(&bytes).unwrap_or_default().into_iter().filter(|k| id_ok(&k.id)).collect())
+    Ok(serde_json::from_slice::<Vec<Kept>>(&bytes).map_err(|e| format!("the list of kept copies is damaged: {e}"))?.into_iter().filter(|k| id_ok(&k.id)).collect())
 }
 /// Removes copies the list does not name (a run stopped between the two): they would take room for ever, uncounted.
 /// Only while the list is held.
@@ -217,7 +217,8 @@ pub(crate) fn forget_in(d: &Path, path: Option<&str>) -> Result<(), String> {
     if !d.is_dir() { return Ok(()); }
     let _g = hold(d)?;
     let (want, mut left) = (path.map(key), 0);
-    let mut list = load(d)?;
+    /* (every copy goes, listed or not: a damaged list does not stop that) */
+    let mut list = if path.is_none() { load(d).unwrap_or_default() } else { load(d)? };
     list.retain(|k| {
         if want.as_ref().is_some_and(|w| listed(k) != *w) { return true; }
         match std::fs::remove_file(d.join(&k.id)) {
@@ -310,6 +311,21 @@ mod tests {
         let now = of(&d, &f.to_string_lossy());
         assert_eq!(now.len(), 2);
         assert_eq!(std::fs::read(d.join(&now[0].id)).unwrap(), b"%PDF two");
+        let _ = std::fs::remove_dir_all(&root);
+    }
+    #[test]
+    fn a_damaged_list_never_costs_the_copies() {
+        let root = tmp("damaged");
+        let (d, f) = (root.join("kept"), root.join("Lease.pdf"));
+        std::fs::write(&f, b"%PDF one").unwrap();
+        let k = keep_in(&d, &f).unwrap().unwrap();
+        std::fs::write(list_file(&d), b"[{").unwrap();
+        assert!(keep_in(&d, &f).is_err());
+        assert!(d.join(&k.id).is_file());
+        assert!(forget_in(&d, Some(&f.to_string_lossy())).is_err());
+        forget_in(&d, None).unwrap();
+        assert!(!d.join(&k.id).exists());
+        assert!(keep_in(&d, &f).unwrap().is_some());
         let _ = std::fs::remove_dir_all(&root);
     }
     #[test]

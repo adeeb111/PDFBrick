@@ -365,6 +365,7 @@ export function htmlToDocx(html: string, page: { w: number; h: number; margin: n
     const keep = (g: { i: string }, els: Element[]) => { seen.add(g.i); kept.set(els[0], els); els.forEach(e => keptAll.add(e)); };
     if (!opts.rewrite) for (const g of groups) {
       if (seen.has(g.i)) continue;
+      g.f = g.f.replace(/^[SC]/, '');
       if (fingerprint(g.els) === g.f) { keep(g, g.els); continue; }
       /* a paragraph split with Enter: the new one carries the same mark; the part still as read is kept */
       for (let k = g.els.length - 1; k > 0; k--) {
@@ -414,6 +415,8 @@ export function htmlToDocx(html: string, page: { w: number; h: number; margin: n
       tocNames.push(name ?? '');
     });
   }
+  /* S: a block with note or comment marks or a page break in it; C: one a page break before it starts (docx-keep.ts) */
+  const kindOf = (el: Element) => { const k = /:([SC])/.exec(el.getAttribute('data-ox') ?? '')?.[1]; return k ? `<!--PB${k}-->` : ''; };
   const blocks = (parent: Element, level = 0, list?: { num: number }, dflt = ''): string => {
     let out = '', pend: Node[] = [];
     const flush = () => { if (some(pend)) out += `<w:p>${dflt ? `<w:pPr><w:pStyle w:val="${dflt}"/></w:pPr>` : ''}${runs({ childNodes: pend } as unknown as Node, {})}</w:p>`; pend = []; };
@@ -421,7 +424,7 @@ export function htmlToDocx(html: string, page: { w: number; h: number; margin: n
       const el = n as HTMLElement, t = el.tagName;
       if (parent === doc.body && keptAll.has(el)) {
         const g = kept.get(el); if (!g) continue;
-        flush(); out += `<!--PBK:${/^[\d-]+/.exec(el.getAttribute('data-ox')!)![0]}-->${blocks({ childNodes: g } as unknown as Element, level, list, dflt)}<!--/PBK-->`;
+        flush(); out += `<!--PBK:${/^[\d-]+/.exec(el.getAttribute('data-ox')!)![0]}-->${kindOf(el)}${blocks({ childNodes: g } as unknown as Element, level, list, dflt)}<!--/PBK-->`;
         continue;
       }
       if (parent === doc.body && addedAll.has(el)) {
@@ -431,7 +434,7 @@ export function htmlToDocx(html: string, page: { w: number; h: number; margin: n
       }
       if (parent === doc.body && changedAll.has(el)) {
         const g = changed.get(el); if (!g) continue;
-        flush(); out += `<!--PBX:${g.i}-->${blocks({ childNodes: g.els } as unknown as Element, level, list, dflt)}<!--/PBX-->`;
+        flush(); out += `<!--PBX:${g.i}-->${kindOf(el)}${blocks({ childNodes: g.els } as unknown as Element, level, list, dflt)}<!--/PBX-->`;
         continue;
       }
       /* a tracked change holding whole paragraphs: each of them, with every run in it marked */
@@ -627,6 +630,9 @@ export function htmlToDocx(html: string, page: { w: number; h: number; margin: n
   };
   const allSects = secList.map((_, si) => sectXml(si));
   const body = body0.replace(/\u0000S(\d+)\u0000/g, (_, k) => allSects[Number(k)] ?? '');
+  /* which of the original's notes and comments each number written here is, for the blocks put back as Word wrote them */
+  const from = (k: string, l: [string, number][]) => l.map(([id, n]) => { const o = /^[fec](-?\d+)$/.exec(id)?.[1]; return o === undefined ? '' : `<w:${k}Reference w:was="${o}" w:id="${n}"/>`; }).join('');
+  const marks = opts.keep ? `<!--PBI:${from('footnote', usedFoot.map((n, i) => [n.id, i + 1]))}${from('endnote', usedEnd.map((n, i) => [n.id, i + 1]))}${from('comment', [...cNum])}-->` : '';
   const sect = allSects[allSects.length - 1];
   const NS = 'xmlns:m="http://schemas.openxmlformats.org/officeDocument/2006/math" xmlns:w14="http://schemas.microsoft.com/office/word/2010/wordml" xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture" xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006" xmlns:wps="http://schemas.microsoft.com/office/word/2010/wordprocessingShape"';
   const sty = (id: string, name: string, css: string, extra = '') => {
@@ -649,7 +655,7 @@ export function htmlToDocx(html: string, page: { w: number; h: number; margin: n
     '[Content_Types].xml': `${XML}<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Default Extension="png" ContentType="image/png"/><Default Extension="jpeg" ContentType="image/jpeg"/><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/><Override PartName="/word/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.styles+xml"/><Override PartName="/word/numbering.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.numbering+xml"/>${numFooter ? '<Override PartName="/word/footer1.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.footer+xml"/>' : ''}${hfParts.map(p => `<Override PartName="/word/${p.file}" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.${p.file.startsWith('header') ? 'header' : 'footer'}+xml"/>`).join('')}${hf.evenOdd || page.track ? '<Override PartName="/word/settings.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.settings+xml"/>' : ''}${noteParts.map(n => `<Override PartName="/word/${n.kind}s.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.${n.kind}s+xml"/>`).join('')}${commentsXml ? '<Override PartName="/word/comments.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.comments+xml"/><Override PartName="/word/commentsExtended.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.commentsExtended+xml"/>' : ''}<Override PartName="/docProps/core.xml" ContentType="application/vnd.openxmlformats-package.core-properties+xml"/></Types>`,
     '_rels/.rels': `${XML}<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/><Relationship Id="rId2" Type="http://schemas.openxmlformats.org/package/2006/relationships/metadata/core-properties" Target="docProps/core.xml"/></Relationships>`,
     'docProps/core.xml': coreProps(title),
-    'word/document.xml': `${XML}<w:document ${NS} mc:Ignorable="w14"><w:body>${body}${sect}</w:body></w:document>`,
+    'word/document.xml': `${XML}<w:document ${NS} mc:Ignorable="w14"><w:body>${marks}${body}${sect}</w:body></w:document>`,
     'word/styles.xml': styles, 'word/numbering.xml': numbering,
     'word/_rels/document.xml.rels': `${XML}<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rIdSt" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/><Relationship Id="rIdNum" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/numbering" Target="numbering.xml"/>${numFooter ? '<Relationship Id="rIdFt" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/footer" Target="footer1.xml"/>' : ''}${hfParts.map(p => `<Relationship Id="${p.rid}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/${p.file.startsWith('header') ? 'header' : 'footer'}" Target="${p.file}"/>`).join('')}${hf.evenOdd || page.track ? '<Relationship Id="rIdSet" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/settings" Target="settings.xml"/>' : ''}${noteParts.map(n => `<Relationship Id="rIdNotes_${n.kind}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/${n.kind}s" Target="${n.kind}s.xml"/>`).join('')}${commentsXml ? '<Relationship Id="rIdComments" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/comments" Target="comments.xml"/><Relationship Id="rIdCommentsEx" Type="http://schemas.microsoft.com/office/2011/relationships/commentsExtended" Target="commentsExtended.xml"/>' : ''}${media.map(m => `<Relationship Id="${m.rid}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="media/${m.name}"/>`).join('')}${links.map(l => `<Relationship Id="${l.rid}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/hyperlink" Target="${x(l.url)}" TargetMode="External"/>`).join('')}</Relationships>`,
   };
@@ -1205,7 +1211,7 @@ export function docxToHtml(bytes: Uint8Array): ImportedDoc {
   const body = byLocal(doc, 'body')[0];
   /* a page break in the middle of a paragraph's words: read as two paragraphs, the second on the new page (Write starts
      pages at paragraphs). The first part is a new element; both are the file's one block */
-  const splitFirst = new Set<Element>(), splitRest = new Set<Element>();
+  const splitFirst = new Set<Element>(), splitRest = new Set<Element>(), atBreak = new Set<Element>();
   for (const p of body ? kids(body, 'p') : []) {
     if (kid(kid(p, 'pPr'), 'numPr')) continue;
     /* (several breaks: a part for each) */
@@ -1221,13 +1227,13 @@ export function docxToHtml(bytes: Uint8Array): ImportedDoc {
     head.append(r1); br.remove();
     const W = p.namespaceURI, pr2 = pr ?? doc.createElementNS(W, 'w:pPr');
     pr2.append(doc.createElementNS(W, 'w:pageBreakBefore')); p.prepend(pr2);
-    body!.insertBefore(head, p); (first ? splitFirst : splitRest).add(head); splitRest.add(p);
+    body!.insertBefore(head, p); (first ? splitFirst : splitRest).add(head); splitRest.add(p); atBreak.add(head).add(p);
     }
   }
   /* a drop cap is a paragraph of its own in Word (a frame holding the letter) before the paragraph it starts: its letter
      is read as the start of that paragraph, in the paragraph's size (the opening note names drop caps as left out).
      Both are written new */
-  const dropGone = new Set<Element>();
+  const dropGone = new Set<Element>(), dropCap = new Set<Element>();
   for (const p of body ? kids(body, 'p') : []) {
     if (!/^(drop|margin)$/.test(attr(kid(kid(p, 'pPr'), 'framePr'), 'dropCap') ?? '')) continue;
     const next = p.nextElementSibling;
@@ -1237,7 +1243,7 @@ export function docxToHtml(bytes: Uint8Array): ImportedDoc {
       for (const rp of byLocal(r, 'rPr')) for (const x of [...rp.children]) if (/^(sz|szCs|position)$/.test(x.localName)) x.remove();
       next.insertBefore(r, at);
     }
-    dropGone.add(p); splitFirst.add(next);
+    dropGone.add(p); splitFirst.add(next); dropCap.add(next);
   }
   const sects = body ? byLocal(body, 'sectPr') : [];
   const breaksAfter = new Set<Element>(sects.filter((s, i) => s.parentElement?.localName === 'pPr' && attr(kid(sects[i + 1], 'type'), 'val') !== 'continuous').map(s => s.parentElement!.parentElement!));
@@ -1260,14 +1266,14 @@ export function docxToHtml(bytes: Uint8Array): ImportedDoc {
   const bodyHtml = (parent: Element): string => {
     let out = '', open: { id: string; lvl: number; tag: string }[] = [], brk = false;
     /* a whole list not changed here goes back as Word wrote it too: its paragraphs from the first to the last */
-    let list: { at: number; from: number; to: number; ok: boolean } | null = null, mark = -1;
+    let list: { at: number; from: number; to: number; ok: boolean; soft: boolean } | null = null, mark = -1;
     const close = (to: number) => {
       /* (a block that ends a list starts after the list's end) */
       const atEnd = mark >= 0 && mark === out.length;
       while (open.length > to) out += `</li></${open.pop()!.tag}>`;
       if (!open.length && list) {
         if (list.ok) {
-          const a = `<!--ox:${list.from}-${list.to}-->`, b = '<!--/ox-->';
+          const a = `<!--ox:${list.from}-${list.to}${list.soft ? 'S' : ''}-->`, b = '<!--/ox-->';
           out = `${out.slice(0, list.at)}${a}${out.slice(list.at)}${b}`;
         }
         list = null;
@@ -1276,15 +1282,18 @@ export function docxToHtml(bytes: Uint8Array): ImportedDoc {
     };
     const pageBreak = () => { if (brk || pendingSect) { out += `<p data-style="normal" data-break="1"${pendingSect ? ` data-sect="${pendingSect}" data-so="1"` : ''}${pendingSect && pendingSid ? ` data-sid="${pendingSid}"` : ''} style="${css('normal')}"><br></p>`; brk = false; pendingSect = ''; pendingSid = ''; } };
     /* a block of the body that can go back into the file as Word wrote it, while it is not changed here (not a list
-       item, nor one holding comment or note marks, a page break or a section's end: those are written new; its own
+       item, nor one holding a section's end: those are written new; one with comment or note marks or a page break goes
+       back with its marks numbered as they are now, see marksNow in docx-keep.ts; its own
        "page break before" is kept, but not a break carried over from the block before it; a content control around
        blocks goes back whole, with its settings) */
+    const isPageBr = (e: Element) => e.localName === 'br' && attr(e, 'type') === 'page';
+    const noted = (c: Element) => openComments.length > 0 || breakNext || atBreak.has(c) || [...c.getElementsByTagName('*')].some(e => /^(commentRangeStart|commentRangeEnd|commentReference|footnoteReference|endnoteReference)$/.test(e.localName) || isPageBr(e));
     /* (and only a block whole in itself: no comment running into it from before, no field that starts in it and ends in
        another block, or the other way round. Half a bookmark is fine: one left without its other half is mended when the
        file is saved, see mendBookmarks) */
     let fieldDepth = 0;
     const whole = (c: Element) => {
-      if (openComments.length || fieldDepth) return false;
+      if (fieldDepth) return false;
       let f = 0;
       for (const e of c.getElementsByTagName('*')) {
         if (e.localName === 'fldChar') { const t = attr(e, 'fldCharType'); if (t === 'begin') f++; else if (t === 'end') { f--; if (f < 0) return false; } }
@@ -1294,11 +1303,12 @@ export function docxToHtml(bytes: Uint8Array): ImportedDoc {
     const fieldsIn = (c: Element) => { for (const e of c.getElementsByTagName('*')) if (e.localName === 'fldChar') { const t = attr(e, 'fldCharType'); fieldDepth = Math.max(0, fieldDepth + (t === 'begin' ? 1 : t === 'end' ? -1 : 0)); } };
     /* (a paragraph told to have no number, as Word writes on a heading without one, is no list item) */
     const numbered = (e: Element) => e.localName === 'numPr' && attr(kid(e, 'numId'), 'val') !== '0';
-    const keepable = (c: Element) => parent === body && !splitFirst.has(c) && !splitRest.has(c) && whole(c) && /^(p|tbl|sdt|customXml)$/.test(c.localName) && !tocLineOf(c)
-      && ![...c.getElementsByTagName('*')].some(e => /^(commentRangeStart|commentRangeEnd|commentReference|footnoteReference|endnoteReference|sectPr)$/.test(e.localName) || numbered(e) || (e.localName === 'br' && /^page$/.test(attr(e, 'type') ?? '')));
+    const keepable = (c: Element) => parent === body && (atBreak.has(c) ? !dropCap.has(c) : !splitFirst.has(c) && !splitRest.has(c)) && whole(c) && /^(p|tbl|sdt|customXml)$/.test(c.localName) && !tocLineOf(c)
+      && !(breakNext && byLocal(c, 'pageBreakBefore').length)
+      && ![...c.getElementsByTagName('*')].some(e => e.localName === 'sectPr' || numbered(e) || (c.localName !== 'p' && isPageBr(e)));
     /* (a list's paragraph: the same, without text boxes or a page break of its own) */
-    const listKeepable = (c: Element) => parent === body && !breakNext && whole(c)
-      && ![...c.getElementsByTagName('*')].some(e => /^(commentRangeStart|commentRangeEnd|commentReference|footnoteReference|endnoteReference|sectPr|pageBreakBefore|txbxContent|pict|object|AlternateContent)$/.test(e.localName) || (e.localName === 'br' && /^page$/.test(attr(e, 'type') ?? '')));
+    const listKeepable = (c: Element) => parent === body && whole(c)
+      && ![...c.getElementsByTagName('*')].some(e => /^(sectPr|pageBreakBefore|txbxContent|pict|object|AlternateContent)$/.test(e.localName) || (e.localName === 'br' && /^page$/.test(attr(e, 'type') ?? '')));
     /* paragraphs one field runs over (a contents, a list of figures), from the one it begins in to the one it ends in: not
        changed here, they go back together as Word wrote them */
     const runs = new Map<Element, Element>();
@@ -1322,7 +1332,8 @@ export function docxToHtml(bytes: Uint8Array): ImportedDoc {
       /* (anything but a paragraph between a list's items: the list is written new, so nothing of it is lost; a table, a
          content control or the last section ends the list, so it is not between them) */
       if (list && !/^(p|tbl|sdt|customXml|sectPr)$/.test(c.localName)) list.ok = false;
-      mark = keepable(c) && !brk && !breakNext && !pendingSect ? out.length : -1;
+      mark = keepable(c) && !brk && !pendingSect ? out.length : -1;
+      const carried = breakNext, soft = noted(c);
       try {
       // a table of contents (paragraphs in Word's "toc 1" to "toc 9" styles): one contents block, made again from the
       // headings with their page numbers when the document is laid out
@@ -1353,8 +1364,8 @@ export function docxToHtml(bytes: Uint8Array): ImportedDoc {
           if (open.length === at + 1) out += '</li>';
           else if (!open.length) pageBreak();
           /* (a list that goes on numbering from one before it is written new: its first number is the editor's) */
-          if (!open.length) list = { at: out.length, from: index, to: index, ok: ok && n === (lv?.start ?? 1) };
-          else if (list) { list.to = index; list.ok &&= ok; }
+          if (!open.length) list = { at: out.length, from: index, to: index, ok: ok && n === (lv?.start ?? 1), soft };
+          else if (list) { list.to = index; list.ok &&= ok; list.soft ||= soft; }
           while (open.length < at + 1) { const first = open.length === at; open.push({ id, lvl, tag }); out += `<${tag}${first && tag === 'ol' && n !== 1 ? ` start="${n}"` : ''}${lt ? ` style="list-style-type:${lt}"` : ''}${first && tag === 'ol' ? lvtOf(lv?.text, lvl) : ''}>`; if (!first) out += '<li>'; }
           out += `<li${r.list.pstyle ? ` data-pstyle="${r.list.pstyle}"` : ''}>${r.html}`;
         } else {
@@ -1374,7 +1385,7 @@ export function docxToHtml(bytes: Uint8Array): ImportedDoc {
       } finally {
         if (parent === body) fieldsIn(c);
         /* (only a block that came out whole, not opening a list) */
-        if (mark >= 0 && !open.length && out.length > mark) out = `${out.slice(0, mark)}<!--ox:${index}-->${out.slice(mark)}<!--/ox-->`;
+        if (mark >= 0 && !open.length && out.length > mark) out = `${out.slice(0, mark)}<!--ox:${index}${carried ? 'C' : soft ? 'S' : ''}-->${out.slice(mark)}<!--/ox-->`;
         if (field?.end === c) {
           if (!open.length && out.length > field.at) { out = `${out.slice(0, field.at)}<!--ox:${field.from}-${index}-->${out.slice(field.at)}<!--/ox-->`; tocOpen = null; }
           field = null;

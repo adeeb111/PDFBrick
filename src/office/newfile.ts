@@ -15,7 +15,7 @@ import { t, tn } from '../i18n/i18n';
 
 export const isOfficeName = (n: string) => routeOf(n) === 'office';
 
-async function openWithDrawings(name: string, pdf: Uint8Array, pages: Map<number, DPage>, ws: 'edit' | 'draw', shown?: string, slides = false): Promise<string | undefined> {
+async function openWithDrawings(name: string, pdf: Uint8Array, pages: Map<number, DPage>, ws: 'edit' | 'draw', shown?: string, slides = false, made = false): Promise<string | undefined> {
   const { openFiles, leaveFile } = await import('../app/actions');
   // the pages are laid out before the file opens, so the reading view (another file opened with it, a tab clicked)
   // shows the document rather than an empty page, and an untouched file closes without asking (WEBSPACES-1, -3)
@@ -28,7 +28,7 @@ async function openWithDrawings(name: string, pdf: Uint8Array, pages: Map<number
   /* the PDF under the pages was made here just now: the tab belongs to no PDF of the person's (in the browser, Save on a
      Word file gave a PDF) */
   leaveFile(d.id);
-  if (shown) shownNames.set(d.id, shown);
+  if (shown) shownNames.set(d.id, shown); else if (made) (await import('../app/state')).fresh.add(d.id);
   drawings.load(d.id, pages);
   if (built) drawings.markSaved(d.id);
   else { d.savedRevisionId = null; for (const i of pages.keys()) drawings.change(d.id, i, () => {}); /* marks them unsaved, so Save writes them */ }
@@ -104,7 +104,7 @@ function setUp(page: DPage, paper: 'a4' | 'letter', margin: number | undefined, 
 export async function newDocument(paper: 'a4' | 'letter' = regionPaper(), html?: string, name = 'Document.pdf', margin?: number, landscape = false, numbers = false, shown?: string, hf?: HFSet, notes?: DNoteText[], track?: boolean, comments?: DComment[], sides?: [number, number, number], more?: Sectioned) {
   const b = blankDocument(paper, html, landscape);
   setUp(b.page, paper, margin, landscape, numbers, hf, notes, track, comments, sides, more);
-  const id = await openWithDrawings(name, await b.pdf, new Map([[0, b.page]]), 'edit', shown);
+  const id = await openWithDrawings(name, await b.pdf, new Map([[0, b.page]]), 'edit', shown, false, true);
   if (id) (await import('../app/state')).writes.add(id);
   return id;
 }
@@ -113,7 +113,7 @@ export async function newPresentation(slides?: DPage[], size = { w: 960, h: 540 
   const doc = await PDFDocument.create();
   const list = slides?.length ? slides : [titleSlide(size)];
   list.forEach(() => doc.addPage([size.w, size.h]));
-  const id = await openWithDrawings(name, await doc.save(), new Map(list.map((p, i) => [i, p])), 'edit', shown, true);
+  const id = await openWithDrawings(name, await doc.save(), new Map(list.map((p, i) => [i, p])), 'edit', shown, true, true);
   if (id) (await import('../app/state')).decks.add(id);
   if (document.body.classList.contains('mobile')) toast(slides ? t('Presentation opened.') : t('New presentation. ⋯ ▸ New slide adds the next one.'));
   else toast(slides ? t('Presentation opened.') : t('New presentation. Layout ▸ New slide adds one.'));

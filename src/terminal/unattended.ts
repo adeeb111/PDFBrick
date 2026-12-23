@@ -56,7 +56,8 @@ export function parseFlags(args: string[]): { flags: Map<string, string>; rest: 
   const flags = new Map<string, string>(), rest: string[] = [];
   for (let i = 0; i < args.length; i++) {
     const a = args[i];
-    const m = /^--([a-z0-9][a-z0-9-]*)(?:=(.*))?$/i.exec(a);
+    /* (a value may hold any character: with ., one line separator in it and the whole setting was passed over) */
+    const m = /^--([a-z0-9][a-z0-9-]*)(?:=([\s\S]*))?$/i.exec(a);
     if (!m) { rest.push(a); continue; }
     const k = m[1].toLowerCase();
     if (m[2] !== undefined) flags.set(k, m[2]);
@@ -220,7 +221,7 @@ const oneLine = (s: string) => s.replace(/[\u0000-\u001f\u007f-\u009f\u2028\u202
 function context(docId: string | null, o: Options, r: Result, onForm?: (f: Field[]) => void, gate?: { over: boolean }, files = false): ToolContext {
   const used = new Set<string>();
   let picked = 0;
-  const need = (what: string) => { throw new Error(`this tool needs ${what}: add --with FILE`); };
+  const need = (what: string) => { throw new Error(`this tool needs ${what}: add --with FILE (an AI app names it in "with")`); };
   const shut = <T extends object>(x: T): T => (!gate ? x : new Proxy(x, {
     get(t, k) { const v = Reflect.get(t, k); return typeof v === 'function' ? (...a: unknown[]) => { if (gate.over) throw new Over(); return (v as (...a: unknown[]) => unknown).apply(t, a); } : v; },
   }));

@@ -5,7 +5,9 @@
 import { t, tn, locale } from '../i18n/i18n';
 import { todayHere } from '../core/today';
 import { chartSvg, niceStep, ticks, PALETTE, type ChartType, type ChartOpts } from '../office/chart';
-import { isViz, rowsOf, fieldData, dayOf, num, MAP_KINDS, type Kind, type Fields, type MapKind } from './data';
+import { currencies, signFor } from '../office/dashboard-data';
+import { amount } from '../database/model';
+import { isViz, rowsOf, ROLES, fieldData, dayOf, num, MAP_KINDS, type Kind, type Fields, type MapKind } from './data';
 
 export interface VizOpts { log?: boolean; labels?: boolean; /** today, as YYYY-MM-DD (the gantt's line; tests set it) */ today?: string; chart?: ChartOpts }
 export interface Drawn { svg: string; /** what was left out, said in words (places not found, rows without a date…) */ notes: string[] }
@@ -40,10 +42,25 @@ const scaleKey = (x: number, y: number, lo: number, hi: number, id = `vk${(keys 
 
 /** Draws a kind of chart from a table (names in the first row) and the columns its fields read. */
 export async function vizSvg(kind: Kind, grid: string[][], f: Fields, title: string, W: number, H: number, o: VizOpts = {}): Promise<Drawn> {
+  /* amounts in several currencies cannot share a chart: 100 $ and 100 € would be added up, or drawn as the same size */
+  const mixed = severalCurrencies(kind, grid, f);
+  if (mixed) return { svg: frame(W, H, title, lines(W, H, t('The amounts are in {n} currencies ({names}), so they are not added together.', { n: mixed.length, names: mixed.join(', ') }))), notes: [] };
   if (!isViz(kind)) return { svg: chartSvg(kind as ChartType, fieldData(kind as ChartType, grid, f), title, W, H, o.chart), notes: [] };
   const top = title ? 36 : 12, notes: string[] = [];
   const body = await DRAW[kind]({ grid, f, W, H, top, o, notes });
   return { svg: frame(W, H, title, body), notes };
+}
+/** The currencies of a column of amounts that is in more than one (or of the columns a stacked chart puts on each other). */
+function severalCurrencies(kind: Kind, grid: string[][], f: Fields): string[] | null {
+  const cols = ROLES[kind].filter(r => r.want === 'number').flatMap(r => f[r.id] ?? []).filter(c => c >= 0), units = cols.map(c => grid.slice(1).map(r => amount(r[c] ?? '')?.unit ?? ''));
+  for (const u of kind === 'stacked' ? [units.flat()] : units) { const { all } = currencies(u); if (all.length > 1) return all.map(x => signFor(x, all).trim()); }
+  return null;
+}
+/** A sentence in place of a chart, on two lines when it is wider than the picture. */
+function lines(W: number, H: number, s: string): string {
+  if (s.length * 6.5 <= W - 24) return say(W, H, s);
+  const half = Math.ceil(s.length / 2), sp = s.indexOf(' ', half), at = sp < 0 ? half : sp;
+  return say(W, H - 18, s.slice(0, at).trim()) + say(W, H + 18, s.slice(at).trim());
 }
 interface Ctx { grid: string[][]; f: Fields; W: number; H: number; top: number; o: VizOpts; notes: string[] }
 const DRAW: Record<string, (c: Ctx) => string | Promise<string>> = { sankey, network, treemap, timeline, gantt, calendar, heatmap, ...Object.fromEntries(MAP_KINDS.map(k => [k, (c: Ctx) => map(c, k)])), box, errorbar };

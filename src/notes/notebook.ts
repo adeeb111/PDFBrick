@@ -4,7 +4,7 @@
 // a page opens in PDFBrick to edit.
 import { plainPath } from '../core/paths';
 import { esc, toast, pickWith } from '../app/dom';
-import { backCrumb } from '../app/nav';
+import { backCrumb, barEnd } from '../app/nav';
 import { icons as I } from '../ui/icons';
 import { sanitizeHtml } from '../text/sanitize';
 import { step, undoKeys } from '../text/undo-steps';
@@ -64,7 +64,7 @@ async function openNow(id?: string): Promise<void> {
       <span class="nb-saved" aria-live="polite"></span>
       <button class="secondary press nb-askbtn" data-a="ask" aria-pressed="false" title="${esc(t('Ask this notebook, and its sources'))}">${ic('<path d="M4 5h16v11H9l-5 4z"/><path d="M9.5 9a2.5 2.5 0 1 1 3.5 2.3c-.6.3-1 .8-1 1.5"/>')}<span>${esc(t('Ask'))}</span></button>
       <button class="secondary press" data-a="write" title="${esc(t('Open this page as a Write document, to save it as Word or PDF'))}">${esc(t('To Write'))}</button>
-      <button class="secondary press" data-a="send" aria-haspopup="menu" aria-expanded="false">${esc(t('Send to…'))}</button>
+      <button class="secondary press" data-a="send" aria-haspopup="menu" aria-expanded="false">${esc(t('Send to…'))}</button>${barEnd()}
     </header>
     <div class="nb-body">
       <aside class="nb-side">
@@ -442,7 +442,7 @@ async function bookMenu(b: HTMLElement) {
   F.menu(b, [
     item('new', t('New notebook'), t('Its own sections and pages')),
     item('rename', t('Rename notebook'), nb.name),
-    item('export', t('Save as a file'), t('.bricknote: the notebook and its files, to move or back up')),
+    item('export', t('Save as a file'), nb.sources?.some(s => s.kind === 'link') ? t('.bricknote, to move or back up. It holds the folder names of linked files.') : t('.bricknote: the notebook and its files, to move or back up')),
     item('md', t('Save as Markdown'), t('.zip of folders and .md files: Obsidian, Notion, Joplin and others open it')),
     item('enex', t('Save for Evernote'), t('.enex: Evernote, Joplin and OneNote\'s importer read it')),
     item('import', t('Import notes'), t('From PDFBrick, Evernote, OneNote (as Word), Notion, Obsidian, Joplin, Google Keep, Markdown')),
@@ -653,7 +653,16 @@ function wire() {
   /* (Ctrl+Z a word at a time, as in Write) */
   void import('../text/undo-words').then(U => U.undoByWords(ed, ed.parentElement ?? document.body));
   undoKeys(ed);
-  ed.addEventListener('blur', () => { if (saveTimer) flush(); });
+  /* (kept once a click that took the focus is over: keeping draws the lists again, and the page pressed on was gone
+     before the button came up, so the first click on another page did nothing) */
+  let pressed = false;
+  root.addEventListener('pointerdown', () => { pressed = true; }, true);
+  ed.addEventListener('blur', () => {
+    if (!saveTimer) return;
+    if (!pressed) { flush(); return; }
+    addEventListener('pointerup', () => setTimeout(() => { pressed = false; if (saveTimer) flush(); }), { once: true });
+  });
+  root.addEventListener('pointerup', () => { pressed = false; }, true);
   /* a checklist's box ticks and unticks; a new item starts unticked */
   ed.addEventListener('click', e => {
     const li = (e.target as HTMLElement).closest<HTMLElement>('ul[data-check] > li'); if (!li) return;

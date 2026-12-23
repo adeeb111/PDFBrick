@@ -22,7 +22,8 @@ function focusArea(step: 1 | -1) {
   const now = areas.findIndex(a => a.contains(document.activeElement));
   /* (from outside them all: the first, or backwards the last) */
   const next = now < 0 ? areas[step > 0 ? 0 : areas.length - 1] : areas[(now + step + areas.length) % areas.length];
-  const target = next.querySelector<HTMLElement>('[aria-selected="true"], input:not([type="hidden"]), [tabindex="0"], button:not(:disabled), a[href]');
+  /* (one that shows: a tool hidden while reading took the focus nowhere, and F6 stayed there) */
+  const target = [...next.querySelectorAll<HTMLElement>('[aria-selected="true"], input:not([type="hidden"]), [tabindex="0"], button:not(:disabled), a[href]')].find(visible);
   // an area with nothing to focus (the status bar) takes the focus itself, so the stop is seen and read out
   if (!target && next.tabIndex < 0 && !next.hasAttribute('tabindex')) next.tabIndex = -1;
   (target ?? next).focus();

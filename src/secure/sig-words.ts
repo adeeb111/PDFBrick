@@ -9,7 +9,7 @@ export function checks(s: SigReport): string[] {
   const at = s.signingTime ?? null, c = s.signer;
   // each line is one whole sentence, so every language can word it its own way
   const lines = [
-    s.digestOk ? t('Unchanged since signing: yes') : t('Unchanged since signing: no'),
+    s.digestOk ? s.changedAfter ? t('The version that was signed is unchanged: yes') : t('Unchanged since signing: yes') : t('Unchanged since signing: no'),
     s.signatureOk === null ? t('Signature belongs to the certificate: could not be checked') : s.signatureOk ? t('Signature belongs to the certificate: yes') : t('Signature belongs to the certificate: no'),
   ];
   if (c) {
@@ -46,8 +46,8 @@ export function judge(s: SigReport): { verdict: Verdict; result: string; meaning
   if (s.weak) return { verdict: 'bad', result: t('Broken hash (not trusted)'), meaning: lines };
   const c = s.signer, at = s.signingTime ?? new Date();
   const notes = !s.signingTime || (c && (at < c.notBefore || at > c.notAfter)) || s.selfSigned || s.issuedByIncluded === false || s.changedAfter || (c && new Date() > c.notAfter);
-  /* (a rule about later changes, and later changes: "intact" would say more than is known) */
-  if (s.changedAfter && s.mdp) return { verdict: 'warn', result: t('Changed since it was signed'), meaning: lines };
+  /* (changed after it was signed: "intact" would say more than is known, though the signed version is still whole) */
+  if (s.changedAfter) return { verdict: 'warn', result: t('Changed since it was signed'), meaning: lines };
   return { verdict: notes ? 'warn' : 'ok', result: notes ? t('Intact, with notes') : t('Intact'), meaning: lines };
 }
 

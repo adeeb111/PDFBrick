@@ -1,5 +1,6 @@
 // Page tools that make a new layout or clean a file: booklet, scale to paper, overlay, flatten forms, remove
 // annotations, add a picture, split by size. Pure: bytes in, bytes out, so they are tested without the app.
+import { visibleBox } from './page-size';
 import { PDFDocument, PDFName, PDFArray, PDFDict, PDFHexString, PDFPage, type PDFObject, degrees, pushGraphicsState, popGraphicsState, concatTransformationMatrix, drawObject, setGraphicsState, type PDFImage } from 'pdf-lib';
 import { OperationError } from './controller';
 import { collectGarbage } from './gc';
@@ -122,7 +123,7 @@ export async function overlay(bytes: Uint8Array, over: Uint8Array, opt: { behind
     const ep = opt.matchPages ? emb[i] : emb[0];
     if (!ep) return;
     /* fitted to the part of the page that shows (its crop box) */
-    const box = p.getCropBox(), at = ((p.getRotation().angle % 360) + 360) % 360, side = at % 180 !== 0;
+    const box = visibleBox(p), at = ((p.getRotation().angle % 360) + 360) % 360, side = at % 180 !== 0;
     /* (a page shown turned is laid out as it is shown, so the overlay is upright on it: ep turned back by the page's turn) */
     const lie: Shown = at ? { ...ep, turn: (ep.turn - at + 360) % 360, w: side ? ep.h : ep.w, h: side ? ep.w : ep.h } : ep;
     const { width, height } = box, sc = Math.min(width / lie.w, height / lie.h);
@@ -213,7 +214,7 @@ export async function addPicture(bytes: Uint8Array, img: Uint8Array, kind: 'png'
   const turn = kind === 'jpg' ? jpegOrientation(img) : 1, pic = kind === 'png' ? await doc.embedPng(img) : await doc.embedJpg(stripJpegMeta(img)), side = turnsSideways(turn), pw = side ? pic.height : pic.width, ph = side ? pic.width : pic.height;
   for (const i of pages) {
     // placed on the page as it is shown (turned pages included), never taller than the page
-    const p = doc.getPage(i), angle = ((p.getRotation().angle % 360) + 360) % 360, { width: W0, height: H0 } = p.getCropBox();
+    const p = doc.getPage(i), angle = ((p.getRotation().angle % 360) + 360) % 360, { width: W0, height: H0 } = visibleBox(p);
     const [width, height] = angle % 180 ? [H0, W0] : [W0, H0], m = opt.margin;
     let w = width * opt.widthShare, h = w * ph / pw;
     if (h > height - 2 * m) { h = Math.max(1, height - 2 * m); w = h * pw / ph; }
@@ -265,7 +266,7 @@ const range = (a: number, b: number) => Array.from({ length: b - a }, (_, i) => 
 export async function addBlank(bytes: Uint8Array, where: 'start' | 'end' | 'each'): Promise<Uint8Array> {
   const d = await PDFDocument.load(bytes, { updateMetadata: false });
   // the size as shown, so a blank beside a turned page has the same shape
-  const sz = (i: number) => { const p = d.getPage(i); const { width, height } = p.getCropBox(), t = p.getRotation().angle % 180 !== 0; return (t ? [height, width] : [width, height]) as [number, number]; };
+  const sz = (i: number) => { const p = d.getPage(i); const { width, height } = visibleBox(p), t = p.getRotation().angle % 180 !== 0; return (t ? [height, width] : [width, height]) as [number, number]; };
   // page labels (i, ii, 1, 2 …) stay with their pages; a blank page has an empty label of its own
   const labels = readLabels(d), blank = { style: '', prefix: '', n: 1 };
   // a blank is put into the page-tree branch of the page beside it, and would take that branch's turn on top of the
@@ -357,7 +358,7 @@ export async function divide(bytes: Uint8Array, cols: number, rows: number): Pro
     };
     // the grid is laid on the page as it is shown, so "left and right halves" on a turned page are its shown halves;
     // each piece is then turned back into the page's own (unturned) space
-    const page = src.getPage(i), box = page.getCropBox(), turn = ((page.getRotation().angle % 360) + 360) % 360;
+    const page = src.getPage(i), box = visibleBox(page), turn = ((page.getRotation().angle % 360) + 360) % 360;
     const DW = turn % 180 ? box.height : box.width, DH = turn % 180 ? box.width : box.height, w = DW / cols, h = DH / rows;
     const [a, b, cc, d, e, f] = turn === 90 ? [0, 1, 1, 0, box.x, box.y] : turn === 180 ? [-1, 0, 0, 1, box.x + box.width, box.y]
       : turn === 270 ? [0, -1, -1, 0, box.x + box.width, box.y + box.height] : [1, 0, 0, -1, box.x, box.y + box.height];

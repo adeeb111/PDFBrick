@@ -27,7 +27,7 @@ describe('damaged PDFs', () => {
     const best = await bestReading(fx('13-bitflipped.pdf'), async () => null);
     expect(best?.declared).toBe(10);
     expect(best!.pages).toBeLessThan(10);
-    expect(best!.repaired).toBe(false);
+    expect(best!.repaired).toBe(true);
   });
 
   it('takes the repaired copy when it keeps more pages', async () => {

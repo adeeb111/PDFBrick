@@ -171,11 +171,18 @@ export async function odtToHtml(bytes: Uint8Array, left: LeftOut = {}): Promise<
     if (ln === 'p') return `<p>${all({}) || '<br>'}</p>`;
     if (ln === 'list') {
       const in1 = { style: e.getAttributeNS(ODF_TEXT, 'style-name') || list?.style || '', level: (list?.level ?? 0) + 1 }, tag = numbered.get(in1.style)?.has(String(in1.level)) ? 'ol' : 'ul';
-      return `<${tag}>${[...e.children].filter(x => x.localName === 'list-item').map(li => `<li>${[...li.children].map(x => block(x, d + 1, in1)).join('').replace(/^<p>|<\/p>$/g, '')}</li>`).join('')}</${tag}>`;
+      /* (its heading, a line with no bullet or number, goes before it) */
+      const head = [...e.children].filter(x => x.localName === 'list-header').flatMap(x => [...x.children]).map(x => block(x, d + 1, in1)).join('');
+      return `${head}<${tag}>${[...e.children].filter(x => x.localName === 'list-item').map(li => `<li>${[...li.children].map(x => block(x, d + 1, in1)).join('').replace(/^<p>|<\/p>$/g, '')}</li>`).join('')}</${tag}>`;
     }
     if (ln === 'table') return `<table border="1" style="border-collapse:collapse">${rowsOf(e).map(r => `<tr>${[...r.children].filter(x => x.localName === 'table-cell').map(c => cell(c, d)).join('')}</tr>`).join('')}</table>`;
-    if (ln === 'section' || ln === 'text') return [...e.children].map(x => block(x, d + 1)).join('');
-    return '';
+    /* a paragraph with a number of its own: the number as written there, before its words */
+    if (ln === 'numbered-paragraph') { const n = [...e.children].find(x => x.localName === 'number')?.textContent?.trim(); return [...e.children].map(x => block(x, d + 1)).join('').replace(/^<(p|h\d)>/, m => (n ? `${m}${esc(n)} ` : m)); }
+    if (ln === 'image' || ln === 'object' || ln === 'object-ole') { left.pictures = (left.pictures ?? 0) + 1; return ''; }
+    /* (settings, and words deleted while changes were tracked, are not the text) */
+    if (/^(tracked-changes|forms|number|image-map|title|desc|.*-(decls|source))$/.test(ln)) return '';
+    /* a section, a contents list or an index, a frame or shape placed on the page: the paragraphs in it */
+    return [...e.children].map(x => block(x, d + 1)).join('');
   };
   const body = doc.getElementsByTagNameNS(ODF_TEXT, 'text')[0] ?? doc.getElementsByTagName('office:text')[0];
   if (!body) throw new Error('this OpenDocument file has no text');

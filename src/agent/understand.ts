@@ -27,6 +27,9 @@ export interface Understood {
   /** A short name for the workflow. */
   name: string;
   followUp: boolean;
+  /** Some pages are named and the others are to stay, which no flow does: the steps leave that part out. 'change': a
+   *  brick was asked for them; 'unknown': something else was ("translate page 2", "what is on page 2"). */
+  somePages?: 'change' | 'unknown';
 }
 
 /** Numbers in words, one to ninety-nine and a hundred ("the first fifteen pages", "the first twenty-one files"). */
@@ -78,18 +81,61 @@ async function defaults(id: string): Promise<Params> {
   return structuredClone(brick(id)?.defaults ?? {});
 }
 
-/** Page choice as said: "first 2 pages", "page 3", "pages 1-3 and 5", "the last page". */
-function pagesSaid(text: string): string | null {
-  /* numbers in words become digits first: "pages three and five" is "pages 3 and 5" */
-  const t = text.toLowerCase().replace(new RegExp(`\\b${NUM_RE}\\b`, 'g'), w => String(NUM[w] ?? w)).replace(/(\d)\s*(?:to|through|–|—)\s*(\d|last)/g, '$1-$2');
-  let m = /\b(?:only\s+)?(?:the\s+)?first\s+(\d+)\s+pages?\b/.exec(t);
-  if (m) return `1-${m[1]}`;
-  m = /\b(?:only\s+)?(?:the\s+)?(first|opening|second|third|fourth|fifth|sixth|seventh|eighth|ninth|tenth|last|final|closing)\s+page\b/.exec(t);
-  if (m) return NTH[m[1]];
-  m = /\b(?:only\s+)?(?:the\s+)?(\d+)(?:st|nd|rd|th)\s+page\b/.exec(t);
-  if (m) return m[1];
-  m = /\bpages?\s+((?:\d+(?:-(?:\d+|last))?)(?:\s*(?:,|and)\s*\d+(?:-(?:\d+|last))?)*)/.exec(t);
-  return m ? m[1].replace(/\s*and\s*/g, ',').replace(/\s+/g, '') : null;
+/** Said when only some pages are to be changed. */
+export const SOME_PAGES = 'A plan works on every page, so it cannot change only some of them. Open the file and choose the tool under Tools: Rotate, Watermark and others ask which pages.';
+const NTH_RE = `(?:${Object.keys(NTH).join('|')}|\\d+(?:st|nd|rd|th))`, SOME_RE = '\\d+(?:-(?:\\d+|last))?';
+/** Pages named in a request: "the first 3 pages", "the second and last page", "pages 1-3, 5 and page 9", and those a flow
+ *  cannot name by number ("the odd pages", "the last 3 pages", "this page"). */
+const NAMED_PAGES = new RegExp(`\\bfirst\\s+(\\d+)\\s+pages?\\b|\\b(${NTH_RE}(?:\\s*(?:,\\s*and|,|and|&)\\s*(?:the\\s+)?${NTH_RE})*)\\s+pages?\\b`
+  + `|\\bpages?\\s+(${SOME_RE}(?:\\s*(?:,\\s*and|,|and|&)\\s*(?:pages?\\s+)?${SOME_RE})*)(?![\\d-])`
+  + `|\\b(?:odd|even|middle|alternate|every\\s+other|(?:last|final)\\s+\\d+|this|that|current|some|certain|few|cover|title|front|back|sideways|upside[\\s-]?down|landscape|portrait)(?:\\s+and\\s+(?:odd|even|last|cover|back))?\\s+pages?\\b`, 'g');
+const KEEP_RE = /\b(keep|keeping|extract|extracting|retain|save|take|leave\s+(?:only|just))\s+(?:(?:only|just|the|these|those|my)\s+)*$/;
+interface Pages {
+  /** The pages to keep, as Keep pages takes them; null when none are asked to be kept by number. */
+  keep: string | null;
+  /** Pages were asked to be kept that have no number here. */
+  unsure: boolean;
+  /** Something is asked of some pages only, and the others stay as they are: no flow does that. */
+  some: boolean;
+  /** "the landscape pages", which Rotate knows by itself. */
+  turned: 'landscape' | 'portrait' | null;
+}
+/** Which pages a request names, and what for. A brick changes every page and Keep pages throws the others away, so pages
+ *  are kept only when keeping is what was said ("keep", "extract"), or when nothing changes a page ("combine the first
+ *  page of each"). `changers`: the bricks heard that change pages; `making`: a file is made of
+ *  the pages. With neither, and no word for keeping ("translate page 2"), what was asked is not known: no page goes. */
+function pagesSaid(text: string, changers: string[], making: boolean): Pages {
+  /* words to write are not pages: "watermark saying "page 2"", "called Page 2". Numbers in words become digits: "pages
+     three and five" is "pages 3 and 5" */
+  const t = text.replace(/["“][^"”]*["”]/g, ' ').replace(/\b(?:saying|called|named|titled)\s+[^,.;]*/gi, ' ').toLowerCase()
+    .replace(new RegExp(`\\b${NUM_RE}\\b`, 'g'), w => String(NUM[w] ?? w)).replace(/(\d)\s*(?:to|through|–|—)\s*(\d|last)/g, '$1-$2');
+  const keep: string[] = [], others: (string | null)[] = [], r: Pages = { keep: null, unsure: false, some: false, turned: null };
+  let end = -1, was: 'keep' | 'other' | null = null;
+  for (const m of t.matchAll(NAMED_PAGES)) {
+    const before = t.slice(0, m.index), after = t.slice(m.index + m[0].length);
+    const which = m[1] ? `1-${m[1]}` : m[2] ? m[2].split(/\s*(?:,|\band\b|&)\s*/).map(w => w.replace(/^the\s+/, '')).filter(Boolean).map(w => NTH[w] ?? String(parseInt(w))).join(',')
+      : m[3] ? m[3].replace(/pages?/g, '').replace(/and|&/g, ',').replace(/\s+/g, '').replace(/,+/g, ',') : null;
+    /* "Page 1 of 10" is how a number is written, "from page 1" is every page, "a blank first page" is a new one */
+    if ((changers.includes('numbers') && ((m[3] && /^\s*of\s+(?:\d|n\b)/.test(after)) || (which === '1' && /\b(?:from|at|with)\s+(?:the\s+)?$/.test(before)))) || /\b(?:blank|empty)\s+$/.test(before)) continue;
+    const joined = end >= 0 && /^\s*(?:,\s*and|,|and|&)\s*(?:the\s+)?$/.test(t.slice(end, m.index));
+    end = m.index + m[0].length;
+    const k = KEEP_RE.exec(before);
+    const kept = joined && was ? was === 'keep'
+      : k ? !/(?:\bnot|n['’]?t|\bnever|\bcannot)\s+$/.test(before.slice(0, k.index)) && !/^\s*(?:alone|as\s+(?:it|they|is)\b|unchanged|untouched|upright|intact|the\s+same|out\b)/.test(after)
+      : !changers.length && (making || /(?:^\W*(?:please\s+)?|\b(?:only|just)\s+)(?:the\s+)?$/.test(before)) && !/\b(?:except|but|besides|than|from|without|not|remove|delete|drop|out|off|of)\s+(?:for\s+)?(?:the\s+)?$/.test(before);
+    was = kept ? 'keep' : 'other';
+    const side = /^(landscape|portrait)\s/.exec(m[0])?.[1] as Pages['turned'];
+    if (!kept && side && changers.length === 1 && changers[0] === 'rotate') { r.turned = side; continue; }
+    /* (Stamp goes on the first page alone by itself) */
+    if (!kept && which === '1' && changers.length === 1 && changers[0] === 'stamp') continue;
+    if (!kept) others.push(which); else if (which) keep.push(which); else r.unsure = true;
+  }
+  r.keep = keep.length ? keep.join(',') : null;
+  /* "keep page 2 as it is and turn the rest" keeps them all; "keep page 2 and delete the rest" does not */
+  const rest = r.keep !== null && /\b(?:the\s+)?(?:rest|others|other\s+pages|remaining)\b/.test(t) && !/\b(?:delete|remove|drop|discard|without|not|lose)\s+(?:all\s+)?(?:of\s+)?(?:the\s+)?(?:rest|others|other\s+pages|remaining)\b/.test(t);
+  /* "rotate page 2 and keep only page 2" comes to the same as turning them all */
+  r.some = rest || others.some(w => w === null || w !== r.keep);
+  return r;
 }
 
 /** The name said for the result: "called Receipts 2026", "named "Q1 pack"", "called Sales and Marketing". It ends at
@@ -212,17 +258,30 @@ export async function understand(text: string, ctx: Context = {}): Promise<Under
   const drop = (id: string) => { const i = found.findIndex(f => f.id === id); if (i >= 0) found.splice(i, 1); };
 
   // words that mean more than one thing, settled by what else was said
-  const pages = pagesSaid(text);
-  /* Keep pages counts from the start, so "the last 3 pages" and "the middle page" need the numbers: ask, rather than keep every page */
-  if (!pages && has('pages') && !has('numbers') && /\b(?:last|final)\s+(?:\d+|[a-z]+(?:-[a-z]+)?)\s+pages\b|\bmiddle\s+pages?\b/i.test(text)) questions.push('Which pages, by number? Keep pages counts from the first page, so write them like 8-10 or 5.');
-  if (has('numbers') || !pages) drop('pages');
-  if (has('paper') && !/\b(fit|paper|size|resize|a[345]|legal|letter)\b/i.test(text)) drop('paper');
-  /* "append a blank page" adds a page; "append these files" combines them */
-  if (has('blank') && has('combine') && !BRICK_PHRASES.find(([id]) => id === 'combine')![1].some(p => p !== 'append' && findPhrase(ws, p) >= 0)) drop('combine');
   if (has('stamp') && has('watermark') && !ws.includes('stamp')) drop('stamp');
   /* "mark them paid", "as approved": a stamp word just after "mark" or "as" */
   const stampAt = ws.findIndex((w, i) => STAMPS.includes(w) && i > 0 && (ws[i - 1] === 'as' || ws.slice(Math.max(0, i - 3), i).includes('mark')) && ![1, 2, 3].some(k => describes(i - k)));
   if (!has('stamp') && !has('watermark') && stampAt >= 0 && !saysNo(ws, nw, stampAt)) found.push({ id: 'stamp', at: stampAt, len: 1 });
+  /* (a title or an author is not a place in the file: "set the title to Page 2") */
+  let asked = text;
+  if (has('metadata')) for (const k of ['title', 'author', 'subject'] as const) { const v = propertySaid(text, k); if (v) asked = asked.replace(v, ' '); }
+  const changers = found.filter(f => f.id !== 'pages' && PDF_ONLY.has(f.id)).map(f => f.id), pages = pagesSaid(asked, changers, has('combine') || has('topdf'));
+  if (pages.some) {
+    /* one page to change and the others to leave: every brick that changes pages is left out, and it says why */
+    for (let i = found.length - 1; i >= 0; i--) if (PDF_ONLY.has(found[i].id)) found.splice(i, 1);
+    dropped.clear();
+    questions.push(SOME_PAGES);
+  } else if (pages.keep) {
+    if (!has('pages')) found.push({ id: 'pages', at: Math.max(0, ws.findIndex(w => /^pages?$/.test(w))), len: 1 });
+    dropped.delete('pages');
+  } else {
+    /* Keep pages counts from the start, so "the last 3 pages" and "the odd pages" need the numbers: ask, rather than keep every page */
+    if (pages.unsure) questions.push('Which pages, by number? Keep pages counts from the first page, so write them like 8-10 or 5.');
+    drop('pages');
+  }
+  if (has('paper') && !/\b(fit|paper|size|resize|a[345]|legal|letter)\b/i.test(text)) drop('paper');
+  /* "append a blank page" adds a page; "append these files" combines them */
+  if (has('blank') && has('combine') && !BRICK_PHRASES.find(([id]) => id === 'combine')![1].some(p => p !== 'append' && findPhrase(ws, p) >= 0)) drop('combine');
   if (has('rotate') && has('booklet')) drop('rotate');
   /* a property's value is not what to make: "set the title to Final Report" */
   let said = text;
@@ -249,12 +308,12 @@ export async function understand(text: string, ctx: Context = {}): Promise<Under
     const s: WorkStep = { step: f.id, params };
     switch (f.id) {
       case 'compress': params.level = /\b(tiny|tini|smallest|maximum|max|strong|as small|very small|a lot)\b/.test(lower) ? 'high' : /\b(slight|slightly|a bit|a little|light|lightly|gently)\b/.test(lower) ? 'low' : 'medium'; break;
-      case 'rotate': params.by = /\b(left|anti-?clockwise|counter-?clockwise|270)\b/.test(lower) ? 270 : /\b(upside|180)\b/.test(lower) ? 180 : 90; if (/\bonly (the )?landscape\b/.test(lower)) params.which = 'landscape'; if (/\bonly (the )?portrait\b/.test(lower)) params.which = 'portrait'; break;
+      case 'rotate': params.by = /\b(left|anti-?clockwise|counter-?clockwise|270)\b/.test(lower) ? 270 : /\b(upside|180)\b/.test(lower) ? 180 : 90; if (pages.turned) params.which = pages.turned; if (/\bonly (the )?landscape\b/.test(lower)) params.which = 'landscape'; if (/\bonly (the )?portrait\b/.test(lower)) params.which = 'portrait'; break;
       case 'watermark': { const w = watermarkText(text, ws); if (w) params.text = w; break; }
       case 'stamp': { const w = stampSaid(toks); if (w) params.word = w[0].toUpperCase() + w.slice(1); if (/\btop left\b/.test(lower)) params.spot = 'tl'; else if (/\bbottom right\b/.test(lower)) params.spot = 'br'; else if (/\bbottom left\b/.test(lower)) params.spot = 'bl'; else if (/\b(centre|center|middle)\b/.test(lower)) params.spot = 'c'; break; }
       case 'paper': { const p = /\b(a4|a3|a5|letter|legal)\b/.exec(lower); if (p) params.paper = p[1]; break; }
       case 'blank': params.where = /\b(start|beginning|front)\b/.test(lower) ? 'start' : /\b(each|every|after each|between)\b/.test(lower) ? 'each' : 'end'; break;
-      case 'pages': params.which = pages ?? '1'; break;
+      case 'pages': params.which = pages.keep ?? '1'; break;
       case 'metadata': for (const k of ['title', 'author', 'subject'] as const) { const v = propertySaid(text, k); if (v) params[k] = v; } break;
       case 'combine': {
         params.into = targets[0] ?? 'pdf';
@@ -333,7 +392,7 @@ export async function understand(text: string, ctx: Context = {}): Promise<Under
     notes.push(`Added Make PDFs at the top: ${labelOf(out[firstPdfOnly + 1].step)} works on PDFs, and some of your files are pictures or documents.`);
   }
 
-  if (!out.length) questions.push('What should happen to the files? For example: “make them searchable and smaller”, or “combine them into a web page”.');
+  if (!out.length && !pages.some) questions.push('What should happen to the files? For example: “make them searchable and smaller”, or “combine them into a web page”.');
   const name = (out.find(s => s.step === 'combine')?.params.name as string | undefined) ?? (nameSaid(text) || text.trim().replace(/\s+/g, ' ').slice(0, 48) || 'My flow');
-  return { steps: out, heard, fixed, questions, notes, name: String(name), followUp };
+  return { steps: out, heard, fixed, questions, notes, name: String(name), followUp, ...(pages.some ? { somePages: changers.length ? 'change' as const : 'unknown' as const } : {}) };
 }

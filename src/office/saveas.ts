@@ -2,7 +2,7 @@
 // made in PDFBrick export natively (fully editable); other PDFs go through Rebuild.
 import { nextTurn } from '../core/save-turn';
 import { plainPath } from '../core/paths';
-import { state, controller, renderer, refresh } from '../app/state';
+import { state, controller, renderer, refresh, shownName } from '../app/state';
 import { toast } from '../app/dom';
 import { keepFile, type Place } from '../app/native';
 import { drawings } from '../draw/store';
@@ -34,7 +34,7 @@ export async function saveAs(kind: 'pdf' | 'word' | 'ppt' | 'excel') {
     if (await saveChoosing(id, kind === 'word' ? 'docx' : 'pptx')) refresh('chrome', 'status');
     return;
   }
-  if (kind === 'word' || kind === 'ppt') { const { okToSave } = await import('./losses'); if (!(await okToSave(id, (await import('./origin')).originOf(id)?.shown ?? controller.get(id).name))) return; }
+  if (kind === 'word' || kind === 'ppt') { const { okToSave } = await import('./losses'); if (!(await okToSave(id, (await import('./origin')).originOf(id)?.shown ?? shownName(controller.get(id))))) return; }
   if (kind === 'word') {
     if (!flow) return void runTool('pdf-to-word');
     said(await keepFile(`${base()}.docx`, await wordBytes(id), 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'), t('Word file saved to your downloads.'));
@@ -183,13 +183,14 @@ export async function saveNewWord(id: string): Promise<boolean> {
 /** Save in the browser, where no file can be written back: a Write document is downloaded as Word, a deck as PowerPoint. */
 export async function downloadOffice(id: string, kind: 'docx' | 'pptx'): Promise<boolean> {
   const { okToSave } = await import('./losses'), { originOf, packageOf, MIME } = await import('./origin');
-  if (!(await okToSave(id, originOf(id)?.shown ?? controller.get(id).name))) return false;
+  if (!(await okToSave(id, originOf(id)?.shown ?? shownName(controller.get(id))))) return false;
   await layOutFirst(id);
   const version = drawings.version(id), rev = controller.current(id);
   try {
     const { bytes, notes } = kind === 'docx' ? { bytes: await wordBytes(id), notes: [] } : await pptBytes(id);
     const bad = (await import('./check-package')).brokenPart(bytes, kind, packageOf(id));
     if (bad) throw new Error(t('it was checked before saving and kept as it was ({why})', { why: bad }));
+    if (kind === 'docx' && !(await (await import('./losses')).okToLose(id, shownName(controller.get(id)), packageOf(id), bytes, false))) return false;
     if (!said(await keepFile(`${nameOf(id)}.${kind}`, bytes, MIME[kind]), kind === 'docx' ? t('Word file saved to your downloads.') : t('PowerPoint file saved to your downloads.'), notes)) return false;
   } catch (e) { toast(notSaved(e), 'bad'); return false; }
   /* (saved as it was when the bytes were made: closing the tab does not ask again; a change made meanwhile stays unsaved) */
@@ -218,7 +219,7 @@ export async function saveOfficeAt(id: string, place: Place): Promise<boolean> {
   const kind = place.kind === 'pptx' ? 'pptx' : 'docx';
   const { okToSave } = await import('./losses');
   const { writePlace, forgetPlace, rememberRecent } = await import('../app/native');
-  if (!(await okToSave(id, (await import('./origin')).originOf(id)?.shown ?? controller.get(id).name))) { void forgetPlace(place); return false; }
+  if (!(await okToSave(id, (await import('./origin')).originOf(id)?.shown ?? shownName(controller.get(id))))) { void forgetPlace(place); return false; }
   await layOutFirst(id);
   const version = drawings.version(id), rev = controller.current(id), turn = nextTurn();
   let bytes: Uint8Array, notes: string[] = [];
@@ -228,6 +229,7 @@ export async function saveOfficeAt(id: string, place: Place): Promise<boolean> {
     if (kind === 'docx') bytes = await wordBytes(id); else ({ bytes, notes } = await pptBytes(id));
     const bad = (await import('./check-package')).brokenPart(bytes, kind, (await import('./origin')).packageOf(id));
     if (bad) throw new Error(t('it was checked before saving and kept as it was ({why})', { why: bad }));
+    if (kind === 'docx' && !(await (await import('./losses')).okToLose(id, shownName(controller.get(id)), (await import('./origin')).packageOf(id), bytes, false))) { void forgetPlace(place); return false; }
     path = await writePlace(place, bytes, got, turn);
   } catch (e) { void forgetPlace(place); toast(notSaved(e), 'bad'); return false; }
   const shown = path.split(/[\\/]/).pop() ?? path;
@@ -237,7 +239,7 @@ export async function saveOfficeAt(id: string, place: Place): Promise<boolean> {
   if (o && o.kind === kind) O.moveOrigin(o, { path, stamp: got.stamp, shown, over: true });
   else { if (o) O.forgetOrigin(id); O.rememberOrigin(id, { path, stamp: got.stamp, kind, shown }); }
   A.leaveFile(id);
-  const { shownNames } = await import('../app/state'); shownNames.set(id, shown);
+  const { shownNames, fresh } = await import('../app/state'); shownNames.set(id, shown); fresh.delete(id);
   drawings.markSaved(id, version);
   if (controller.current(id).id === rev.id) controller.get(id).savedRevisionId = rev.id;
   await A.savedElsewhere(id);
@@ -272,6 +274,7 @@ export async function saveBack(id: string): Promise<boolean> {
       const pg = (await import('../app/progress')).progress(t('Saving {name}…', { name: o.shown }), false);
       try { ({ bytes, notes } = await pptBytes(id)); } finally { pg.done(); }
     }
+    if (o.kind === 'docx' && !(await (await import('./losses')).okToLose(id, o.shown, (await import('./origin')).packageOf(id), bytes, true))) return false;
     if (!(await saveOffice(o, bytes, docLosses(id), (await import('./origin')).packageOf(id), turn))) return false;
   } catch (e) { toast(notSaved(e), 'bad'); return false; }
   /* saved as it was when the bytes were made: a change typed while it was writing stays unsaved */

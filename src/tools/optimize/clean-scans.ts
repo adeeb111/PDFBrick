@@ -1,3 +1,4 @@
+import { visibleBox } from '../../core/page-size';
 import { PDFDocument, PDFName, PDFNumber } from 'pdf-lib';
 import type { ToolContext } from '../types';
 import { requireDoc } from '../organize/_shared';
@@ -12,7 +13,7 @@ const kb = (n: number) => (n >= 1024 * 1024 ? `${(n / 1024 / 1024).toFixed(1)} M
  *  bookmarks that open it still do, and its old text and pictures are left unused for the clean-up to take away. */
 export async function swapForPicture(doc: PDFDocument, i: number, data: Uint8Array) {
   // the picture is of the page as shown (its crop box), so the page takes that size, not the media box's
-  const old = doc.getPage(i), { width, height } = old.getCropBox(), rot = old.getRotation().angle % 180 !== 0;
+  const old = doc.getPage(i), { width, height } = visibleBox(old), rot = old.getRotation().angle % 180 !== 0;
   const [W, H] = rot ? [height, width] : [width, height];
   const img = data[0] === 0x89 ? await doc.embedPng(data) : await doc.embedJpg(data);
   const page = doc.insertPage(i, [W, H]);
@@ -116,7 +117,7 @@ export function paperLevel(g: Float32Array, W: number, H: number, dpi: number) {
   return (k: number) => { const x = k % W, y = (k - x) / W; return bg[Math.min(bh - 1, Math.floor(y / s)) * bw + Math.min(bw - 1, Math.floor(x / s))]; };
 }
 /** Tries small angles and keeps the one where text lines line up best with the rows. */
-function skewAngle(g: Float32Array, W: number, H: number): number {
+export function skewAngle(g: Float32Array, W: number, H: number): number {
   const step = Math.max(1, Math.round(W / 600)), sw = Math.floor(W / step), sh = Math.floor(H / step);
   const ink: [number, number][] = [];
   for (let y = 0; y < sh; y++) for (let x = 0; x < sw; x++) if (g[y * step * W + x * step] < 128) ink.push([x - sw / 2, y - sh / 2]);

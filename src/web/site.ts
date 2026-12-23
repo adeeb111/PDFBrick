@@ -7,7 +7,7 @@
 import { BASE_CSS, LOOK, sectionsCss, sections, LAYOUTS, withLook, type Look } from './sections';
 import { parse, type DefaultTreeAdapterMap } from 'parse5';
 import { Assets, withFiles, join, local, joinSrcset, splitSrcset, viewOf, sheetNeeds } from './assets';
-import { asUtf8, read, saysUtf8, forAnyPage } from './charset';
+import { asUtf8, read, saysUtf8, forAnyPage, agrees, namesUtf8 } from './charset';
 import type { Web } from './brickweb/edit';
 
 export interface Site {
@@ -48,12 +48,13 @@ export const put = (s: Site, rel: string, text: string | Uint8Array) => {
   const was = s.files.get(rel);
   /* (what names a sheet's encoding counts only as its very first words, and the site's look is put at the top) */
   if (typeof text === 'string' && was && /\.css$/i.test(rel) && read(was).enc !== 'utf-8') text = saysUtf8(text.replace(/@charset\s+["'][^"']*["'];?\r?\n?/i, ''), rel);
+  if (was && typeof text === 'string') { if (asUtf8(was, rel) === text) return; text = agrees(text, rel); }
   const b = typeof text === 'string' ? enc.encode(text) : text;
-  if (was && (typeof text === 'string' ? asUtf8(was, rel) === text : was.length === b.length && was.every((x, i) => x === b[i]))) return;
+  if (was && was.length === b.length && was.every((x, i) => x === b[i])) return;
   s.files.set(rel, b); s.changed.add(rel);
   /* (a page now in UTF-8 would read its scripts and sheets as UTF-8 too: those that are not, and name no encoding,
      go with it) */
-  if (was && /\.html?$/i.test(rel) && read(was).enc !== 'utf-8') for (const p of beside(s, rel, b)) { const old = s.files.get(p)!, now = forAnyPage(old, p); if (now !== old) { s.files.set(p, now); s.changed.add(p); } }
+  if (was && /\.html?$/i.test(rel) && (read(was).enc !== 'utf-8' || (typeof text === 'string' && namesUtf8(text) && !namesUtf8(read(was).text)))) for (const p of beside(s, rel, b)) { const old = s.files.get(p)!, now = forAnyPage(old, p); if (now !== old) { s.files.set(p, now); s.changed.add(p); } }
 };
 /** The scripts and style sheets of the site a page uses, and the sheets those import. */
 function beside(s: Site, rel: string, page: Uint8Array): string[] {
@@ -262,6 +263,8 @@ export const appFrame = (file: string, title: string, id: string) =>
   `<iframe src="${encodeURIComponent(file)}" title="${escHtml(title)}" data-pbapp="${escHtml(id)}" sandbox="allow-scripts allow-modals allow-popups allow-popups-to-escape-sandbox allow-downloads allow-forms" allow="clipboard-write" loading="lazy" style="display:block;width:100%;max-width:760px;height:760px;margin:24px auto;border:1px solid #e3e5e9;border-radius:12px"></iframe>`;
 
 // ---------------------------------------------------------------- the browser version's preview
+/** An address on another site. */
+const OUTSIDE = /^\s*(?:https?:)?\/\//i;
 /** A page made whole for the preview: its style sheets and pictures put in from the site's files. Its scripts are left
  *  out (they cannot run there), and so is a refresh that would leave the page by itself. */
 export function standalone(s: Site, rel: string, a: Assets = assetsOf(s)): string {
@@ -274,6 +277,8 @@ export function standalone(s: Site, rel: string, a: Assets = assetsOf(s)): strin
     if (e.tagName === 'meta' && (attr(e, 'http-equiv') ?? '').trim().toLowerCase() === 'refresh') { edits.push([l.startOffset, l.endOffset, '']); continue; }
     if (e.tagName === 'link') {
       const kind = (attr(e, 'rel') ?? '').toLowerCase().split(/\s+/), href = attr(e, 'href');
+      /* (looking at a page here asks no other site for anything) */
+      if (href && OUTSIDE.test(href)) { edits.push([l.startOffset, l.endOffset, '']); continue; }
       if (!kind.includes('stylesheet') || kind.includes('alternate') || attr(e, 'disabled') !== undefined || !href || !local(href)) continue;
       const at = join(href.trim().startsWith('/') ? '' : rel, href), css = a.text(at); if (css === null) continue;
       const media = attr(e, 'media');
@@ -281,6 +286,7 @@ export function standalone(s: Site, rel: string, a: Assets = assetsOf(s)): strin
       continue;
     }
     if (e.tagName === 'style') { const at = inner(e); if (at) edits.push([...at, withFiles(html.slice(...at), rel, a)]); continue; }
+    if (/^(iframe|embed|object|frame)$/.test(e.tagName) && [attr(e, 'src'), attr(e, 'data')].some(u => u && OUTSIDE.test(u))) { edits.push([l.startOffset, l.endOffset, '']); continue; }
     for (const k of ['src', 'poster']) { const u = attr(e, k), d = u && url(u); if (d) edits.push(...setAttr(e, k, d)); }
     const set = attr(e, 'srcset');
     if (set) edits.push(...setAttr(e, 'srcset', joinSrcset(splitSrcset(set).map(x => ({ ...x, url: url(x.url) ?? x.url })))));

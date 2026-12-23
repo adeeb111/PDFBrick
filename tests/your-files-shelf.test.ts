@@ -60,8 +60,8 @@ describe('Shelf', () => {
 
 describe('Rename names', () => {
   it('makes a name from date, who, kind and amount, keeping the ending', () => {
-    expect(suggestName({ name: 'scan001.pdf', date: '2026-12-15', from: 'Rogers', kind: 'Bills', amount: 89.99 })).toBe('2026-12-15_Rogers_Bills_89.99.pdf');
-    expect(suggestName({ name: 'IMG_4721.JPG', date: '2026-12-18', from: 'Costco Wholesale', amount: 143.2 })).toBe('2026-12-18_Costco-Wholesale_143.20.JPG');
+    expect(suggestName({ name: 'scan001.pdf', date: '2026-12-15', from: 'Northline', kind: 'Bills', amount: 89.99 })).toBe('2026-12-15_Northline_Bills_89.99.pdf');
+    expect(suggestName({ name: 'IMG_4721.JPG', date: '2026-12-18', from: 'Sample Wholesale', amount: 143.2 })).toBe('2026-12-18_Sample-Wholesale_143.20.JPG');
   });
   it('leaves out what is not known, and gives up when too little is known', () => {
     expect(suggestName({ name: 'a.pdf', date: '2026-12-15' })).toBeNull();

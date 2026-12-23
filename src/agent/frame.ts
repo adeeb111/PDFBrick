@@ -1,7 +1,7 @@
 // What any question is asking, as one structure: what it wants back (an amount, a count, a date, a list, a file, yes
 // or no, a reason, steps, or words), what kind of document, which company or person your files name, what time, and
 // whether it says "not". Ask reads the wording once into this; a short message that only changes one part of it ("last
-// month?", "Rogers?", "and the receipts?") is read as the question before it with that part changed.
+// month?", "Northline?", "and the receipts?") is read as the question before it with that part changed.
 import type { Doc } from './find';
 import { factsOf, sameName, type Kind } from './ontology';
 import { whenSaid, type Span } from './when';
@@ -45,7 +45,7 @@ export function frameOf(text: string, names: string[], now = new Date()): Frame 
   const wants = WANTS.find(([, r]) => r.test(text))?.[0] ?? 'text';
   const kind = KINDS.find(([, r]) => r.test(text))?.[0];
   const q = ` ${sameName(text)} `;
-  /* a name in full, its first word, or another word of it that no other name has ("hydro" for Ottawa Hydro) */
+  /* a name in full, its first word, or another word of it that no other name has ("power" for Sample Power) */
   const count = new Map<string, number>();
   for (const n of names) for (const w of new Set(sameName(n).split(' '))) count.set(w, (count.get(w) ?? 0) + 1);
   const party = names.find(n => { const k = sameName(n), ws = k.split(' '); return q.includes(` ${k} `) || (ws[0].length >= 4 && q.includes(` ${ws[0]} `)) || ws.some(w => w.length >= 5 && count.get(w) === 1 && q.includes(` ${w} `)); });
@@ -78,7 +78,7 @@ export function otherOne(prev: string, text: string, docs: Doc[], names = namesI
 /** A frame in a few words, for the steps shown under an answer. */
 export const frameSaid = (f: Frame) => [`wants ${f.wants}`, f.kind, f.party, f.span?.said, f.not ? 'with "not"' : '', f.rest.length ? `about ${f.rest.slice(0, 5).join(' ')}` : ''].filter(Boolean).join(' · ');
 
-/** "last month?", "Rogers?", "the receipts?": a short message that only changes the time, the name or the kind of the
+/** "last month?", "Northline?", "the receipts?": a short message that only changes the time, the name or the kind of the
  *  question before it, read as that question with the part changed. Null when it says more than that. */
 export function changedPart(prev: string, text: string, names: string[], now = new Date()): string | null {
   const s = text.trim().replace(/^(?:and|also|ok|okay|now|then)\s+/i, '').replace(/[?.!]+$/, '');

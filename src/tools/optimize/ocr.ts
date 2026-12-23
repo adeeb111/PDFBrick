@@ -43,7 +43,7 @@ export async function run(ctx: ToolContext) {
 }
 
 /** The words of each page read; `poor`: the pages that read badly in every direction (only their sure words are kept). */
-export type Words = Map<number, OcrBox[]> & { poor?: number[]; /** photos with no words in them */ none?: number[] };
+export type Words = Map<number, OcrBox[]> & { poor?: number[]; /** photos with no words in them */ none?: number[]; /** how crooked each page is, in degrees (its rows fall to the right when above 0) */ tilt?: Map<number, number> };
 /** The pages that read badly, in one line ('' when none did). */
 export const poorly = (w: Words): string => (w.poor?.length ? tn(w.poor.length, 'Page {pages} could not be read well: a sharper scan or another language may help.', 'Pages {pages} could not be read well: a sharper scan or another language may help.', { pages: w.poor.slice(0, 20).map(i => i + 1).join(', ') + (w.poor.length > 20 ? '…' : '') }) : '');
 
@@ -105,7 +105,7 @@ async function untilStop<T extends { terminate: () => Promise<unknown> }>(work: 
 /** Reads pages with Tesseract (offline). Used by the tool and by Workflow Studio. */
 /* (the words of three models are kept however unsure, or read in two passes: how sure they are says nothing) */
 const UNTOLD = /\b(lao|mya|pan)\b/;
-export async function recognise(renderer: Renderer, bytes: Uint8Array, lang: string, pages: number[] | null, skip: boolean, progress?: (page: number, k: number, n: number) => void, minConf = 30, signal?: AbortSignal, /** a page that reads badly is tried turned, as it may lie on its side */ turn = false): Promise<Words> {
+export async function recognise(renderer: Renderer, bytes: Uint8Array, lang: string, pages: number[] | null, skip: boolean, progress?: (page: number, k: number, n: number) => void, minConf = 30, signal?: AbortSignal, /** a page that reads badly is tried turned, as it may lie on its side */ turn = false, /** a crooked page is stood straight before it is read; its words are given where they show */ level = false): Promise<Words> {
   const base = new URL('./ocr/', location.href).href;
   const { createWorker } = await import('tesseract.js');
   const { startLimited, readLimited } = await import('../../text/ocr-limits');
@@ -150,6 +150,31 @@ export async function recognise(renderer: Renderer, bytes: Uint8Array, lang: str
           const raw = px.data as ArrayBufferView;
           return { data: raw instanceof Uint8ClampedArray ? raw : new Uint8ClampedArray(raw.buffer as ArrayBuffer, raw.byteOffset, raw.byteLength), width: px.width, height: px.height };
         };
+        /** The page stood straight on the canvas; back: where a word read there is on the page. */
+        const straighten = async (px: Pixels, at: number) => {
+          const { paperLevel, skewAngle } = await import('./clean-scans');
+          const few = await pixels(100 / 72), n = few.width * few.height, g = new Float32Array(n);
+          for (let k = 0; k < n; k++) g[k] = 0.299 * few.data[k * 4] + 0.587 * few.data[k * 4 + 1] + 0.114 * few.data[k * 4 + 2];
+          const paper = paperLevel(g, few.width, few.height, 100), ink = new Float32Array(n);
+          for (let k = 0; k < n; k++) ink[k] = (g[k] / paper(k)) * 255;
+          /* (dark for more than a letter's stroke or two, across or down: the table under the paper, a picture, a rule;
+             not the print whose rows are looked for) */
+          const W1 = few.width, H1 = few.height, dark = ink.map(v => (v < 128 ? 1 : 0));
+          const wide = (at0: number, step: number, len: number) => { for (let k = 0, from = 0; k <= len; k++) if (k === len || !dark[at0 + k * step]) { if (k - from > 24) for (let j = from; j < k; j++) ink[at0 + j * step] = 255; from = k + 1; } };
+          for (let y = 0; y < H1; y++) wide(y * W1, 1, W1);
+          for (let x = 0; x < W1; x++) wide(x, W1, H1);
+          const deg = skewAngle(ink, W1, H1);
+          (found.tilt ??= new Map()).set(i, deg);
+          /* (up to 0.4 degrees the reader does as well by itself; at the last angle tried, the page is not a crooked one) */
+          if (Math.abs(deg) < 0.4 || Math.abs(deg) > 3.9) { if (Math.abs(deg) > 3.9) found.tilt.delete(i); return null; }
+          const a = (deg * Math.PI) / 180, cos = Math.cos(a), sin = Math.sin(a), W = px.width, H = px.height, W2 = Math.ceil(W * cos + H * Math.abs(sin)), H2 = Math.ceil(H * cos + W * Math.abs(sin));
+          const from = document.createElement('canvas'); from.width = W; from.height = H;
+          from.getContext('2d')!.putImageData(new ImageData(px.data as Uint8ClampedArray<ArrayBuffer>, W, H), 0, 0);
+          c.width = W2; c.height = H2;
+          const to = c.getContext('2d')!;
+          to.fillStyle = '#fff'; to.fillRect(0, 0, W2, H2); to.translate(W2 / 2, H2 / 2); to.rotate(-a); to.drawImage(from, -W / 2, -H / 2);
+          return (w: OcrBox): OcrBox => { const x = w.x + w.w / 2 - W2 / 2 / at, y = w.y + w.h / 2 - H2 / 2 / at; return { ...w, x: x * cos - y * sin + W / 2 / at - w.w / 2, y: x * sin + y * cos + H / 2 / at - w.h / 2 }; };
+        };
         const show = (px: Pixels) => { c.width = px.width; c.height = px.height; c.getContext('2d')!.putImageData(new ImageData(px.data as Uint8ClampedArray<ArrayBuffer>, px.width, px.height), 0, 0); };
         /** What the canvas says: every word, in points at this scale. */
         const read = async (at: number): Promise<OcrBox[]> => {
@@ -171,8 +196,10 @@ export async function recognise(renderer: Renderer, bytes: Uint8Array, lang: str
         /* (a photo: only the pieces of it that may hold words are read. Nearly all of it print, a page photographed under
            uneven light say: read whole as any page) */
         const seen = photo ? await photoWords(full, scale, grey!, async (px, at) => { show(px); return read(at); }, () => new Promise<void>(r => setTimeout(r, 0)).then(halt)) : null;
-        if (!seen) show(full);
-        let all = seen ?? await read(scale), q = quality(all);
+        const back = level && !sparse ? await straighten(full, scale) : null;
+        if (!seen && !back) show(full);
+        let all = seen ?? await read(scale); if (back) all = all.map(back);
+        let q = quality(all);
         if (seen) { if (!seen.length) (found.none ??= []).push(i); }
         else if (told && unsure(q)) {
           /* the piece with the words, at half the size, in the other three directions; then the whole page in the one that
