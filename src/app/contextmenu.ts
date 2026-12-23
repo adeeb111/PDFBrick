@@ -4,6 +4,7 @@
 import { esc, toast } from './dom';
 import { state } from './state';
 import { hooks } from './hooks';
+import { placeItems } from './menus';
 import { t } from '../i18n/i18n';
 
 export interface Item { label: string; keys?: string; off?: boolean; /** a line above it */ rule?: boolean; run: () => void | Promise<void> }
@@ -61,6 +62,7 @@ function items(target: HTMLElement): Item[] {
     out.push({ label: t('Paste'), keys: 'Ctrl+V', run: () => paste(ed) });
     if (ed.isContentEditable) out.push({ label: t('Paste as plain text'), keys: 'Ctrl+Shift+V', run: () => paste(ed, true) });
     out.push({ label: t('Select all'), keys: 'Ctrl+A', run: () => { ed.focus(); document.execCommand('selectAll'); } });
+    more(target, out);
     return out;
   }
   if (target.closest('.drawstage')) {
@@ -69,6 +71,7 @@ function items(target: HTMLElement): Item[] {
     out.push({ label: t('Copy'), keys: 'Ctrl+C', off: !has, run: () => { document.execCommand('copy'); } });
     out.push({ label: t('Paste'), keys: 'Ctrl+V', run: () => paste(null) });
     out.push({ label: t('Delete'), keys: 'Delete', off: !has, run: () => { document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Delete', bubbles: true })); } });
+    more(target, out);
     return out;
   }
   const row = target.closest<HTMLElement>('.pscroll .prow');
@@ -78,9 +81,10 @@ function items(target: HTMLElement): Item[] {
     out.push({ label: t('Add to document'), run: () => { document.querySelector<HTMLElement>('[data-doc]')?.click(); } });
     return out;
   }
-  const page = target.closest<HTMLElement>('.viewer .page');
+  const page = target.closest<HTMLElement>('.viewer:not(.editstage) .page');
   if (page) {
     copy();
+    more(target, out);
     out.push({ label: t('Copy page text'), run: () => copyPageText(page) });
     out.push({ label: t('Select all text on this page'), off: !page.querySelector('.tlayer'), run: () => { const l = page.querySelector('.tlayer'); if (l) getSelection()?.selectAllChildren(l); } });
     if ('__TAURI_INTERNALS__' in window && state.activeDoc) {
@@ -97,7 +101,8 @@ function items(target: HTMLElement): Item[] {
     more(target, out);
     return out;
   }
-  if (sel) copy();
+  out.push(...placeItems(target));
+  if (sel && !out.length && !target.closest('.thumb')) copy();
   more(target, out);
   return out;
 }
@@ -122,7 +127,7 @@ function close() { menu?.remove(); menu = null; }
 function open(e: MouseEvent) {
   const target = e.target as HTMLElement;
   // the browser's own menu stays where people expect it: links and pictures in help pages
-  if (target.closest('a[href], [data-native-menu]')) return;
+  if (target.closest('[data-native-menu]') || (target.closest('a[href]') && !('__TAURI_INTERNALS__' in window))) return;
   const list = items(target);
   // nothing of ours to offer: the browser's own menu shows (the desktop app keeps its window menu-free)
   if (!list.length && !('__TAURI_INTERNALS__' in window)) { close(); return; }
@@ -131,7 +136,7 @@ function open(e: MouseEvent) {
   if (!list.length) return;
   menu = document.createElement('div');
   menu.className = 'menu ctxmenu'; menu.setAttribute('role', 'menu');
-  menu.innerHTML = list.map((it, i) => `${it.rule ? '<hr>' : ''}<button role="menuitem" data-i="${i}" ${it.off ? 'disabled' : ''}><b>${esc(it.label)}</b>${it.keys ? `<kbd>${esc(it.keys)}</kbd>` : ''}</button>`).join('');
+  menu.innerHTML = list.map((it, i) => `${it.rule && i ? '<hr>' : ''}<button role="menuitem" data-i="${i}" ${it.off ? 'disabled' : ''}><b>${esc(it.label)}</b>${it.keys ? `<kbd>${esc(it.keys)}</kbd>` : ''}</button>`).join('');
   document.body.append(menu);
   // keyboard opening (Shift+F10, the menu key) has no pointer: open at the focused element
   const at = e.clientX || e.clientY ? { x: e.clientX, y: e.clientY } : (() => { const r = target.getBoundingClientRect(); return { x: r.left + 12, y: r.top + 12 }; })();

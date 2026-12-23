@@ -13,7 +13,7 @@ import './device-sets'; /* the Developer pack's icons join GLYPH */
 export type Prim = ({ op?: number }) & (
   | { t: 'rect'; id: string; x: number; y: number; w: number; h: number; r: number; stroke: string; fill: string | null; sw: number; double?: boolean }
   | { t: 'ellipse'; id: string; cx: number; cy: number; rx: number; ry: number; stroke: string; fill: string | null; sw: number }
-  | { t: 'poly'; id: string; pts: Pt[]; stroke: string; sw: number; dash?: 'dash' | 'dot'; arrowEnd?: boolean; arrowStart?: boolean; alpha?: number; smooth?: boolean; fill?: string; /** closed outlines cut out of the fill (even-odd) */ holes?: Pt[][] }
+  | { t: 'poly'; id: string; pts: Pt[]; stroke: string; sw: number; dash?: 'dash' | 'dot'; arrowEnd?: boolean; arrowStart?: boolean; alpha?: number; smooth?: boolean; /** ends cut square, not round */ butt?: boolean; fill?: string; /** closed outlines cut out of the fill (even-odd) */ holes?: Pt[][] }
   | { t: 'text'; id: string; x: number; y: number; s: string; size: number; color: string; bold?: boolean; anchor: 'start' | 'middle'; mono?: boolean }
   | { t: 'image'; id: string; x: number; y: number; w: number; h: number; src: string }
   /** a shaped word of rich text, laid out by the browser (Edit text boxes); y is the baseline */
@@ -290,7 +290,7 @@ export function toPrims(p: DPage, opts: { notes?: boolean; drawing?: boolean } =
   for (const c of p.covers || []) out.push({ t: 'rect', id: c.id, x: c.x, y: c.y, w: c.w, h: c.h, r: 0, stroke: c.fill, fill: c.fill, sw: 0 });
   for (const pic of p.pics || []) if (on(pic.layer)) out.push({ t: 'image', id: pic.id, x: pic.x, y: pic.y, w: pic.w, h: pic.h, src: pic.src });
   // highlighter strokes sit under everything else
-  for (const k of p.ink) if (k.kind === 'hl' && on(k.layer)) out.push({ t: 'poly', id: k.id, pts: k.pts.map(q => ({ x: q[0], y: q[1] })), stroke: k.col, sw: k.pts[0]?.[2] ?? 12, alpha: 0.35 * inkOp(k), smooth: true });
+  for (const k of p.ink) if (k.kind === 'hl' && on(k.layer)) out.push({ t: 'poly', id: k.id, pts: k.pts.map(q => ({ x: q[0], y: q[1] })), stroke: k.col, sw: k.pts[0]?.[2] ?? 12, alpha: 0.35 * inkOp(k), smooth: true, ...(k.flat ? { butt: true } : {}) });
   const rc = routeCtx(p);
   // where line labels went, so a later one does not land on an earlier one
   const placed: Spot[] = [];
@@ -472,6 +472,6 @@ export function toSvg(prims: Prim[], selected: Set<string> = new Set()): string 
     // a filled shape's holes (a ring traced from a picture) are cut out of it: what is behind shows through them
     const holes = p.fill && p.holes?.length ? p.holes.map(h => ` ${polyPath(h)} Z`).join('') : '', d = polyPath(p.pts, p.smooth) + holes, eo = holes ? ' fill-rule="evenodd"' : '';
     return `<path ${data} d="${d}" fill="${p.fill ? 'transparent' : 'none'}"${eo} stroke="transparent" stroke-width="${Math.max(10, p.sw + 8)}" stroke-linecap="round"/>` +
-      `<path d="${d}"${eo} fill="${p.fill ?? 'none'}" stroke="${p.stroke}" stroke-width="${p.sw}" stroke-linecap="round" stroke-linejoin="round"${ao}${p.fill && p.op !== undefined && p.op < 1 ? ` fill-opacity="${p.op}"` : ''}${dash}${sel ? ' class="sel"' : ''} pointer-events="none"/>` + heads;
+      `<path d="${d}"${eo} fill="${p.fill ?? 'none'}" stroke="${p.stroke}" stroke-width="${p.sw}" stroke-linecap="${p.butt ? 'butt' : 'round'}" stroke-linejoin="round"${ao}${p.fill && p.op !== undefined && p.op < 1 ? ` fill-opacity="${p.op}"` : ''}${dash}${sel ? ' class="sel"' : ''} pointer-events="none"/>` + heads;
   }).join('');
 }

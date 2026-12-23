@@ -12,7 +12,7 @@ export const isReading = () => !state.atStart && !!state.activeDoc && reading.ha
 /** Whether the person has this file in the reading view, whatever is in front now. */
 export const reads = (id: string) => reading.has(id);
 export function startReading(id: string) { reading.add(id); }
-export function readDoc(id = state.activeDoc) { if (!id) return; reading.add(id); state.workspace = 'home'; refresh('chrome', 'workspace', 'doc', 'status'); }
+export function readDoc(id = state.activeDoc) { if (!id) return; reading.add(id); state.activeDoc = id; state.atStart = false; state.workspace = 'home'; refresh('chrome', 'workspace', 'doc', 'status'); }
 export function stopReading(to: 'home' | 'edit' = 'edit') {
   if (state.activeDoc) reading.delete(state.activeDoc);
   void import('../reader/aids').then(A => A.stopAll());

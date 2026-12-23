@@ -7,6 +7,8 @@ import { keepVarShorthands } from './css-vars';
 import { esc, toast } from '../app/dom';
 import { t, tn, currentLang } from '../i18n/i18n';
 import { backCrumb } from '../app/nav';
+import { addSheetTab, moveTab, nameTab, parkSheet, showTabOf, tabChanged } from '../app/sheet-tabs';
+import { keyMenu } from '../app/menu';
 import { TEMPLATES } from './template-list';
 import { Assets, needs, local, withFiles, sheetNeeds, join } from './assets';
 import { editorWords } from './editor-words';
@@ -15,7 +17,7 @@ import { sections, LAYOUTS } from './sections';
 import type { Finding } from './design-check';
 import { openTimeline, putMotion, takeMotion, type Track } from './motion';
 import { prepare, rebuild, withoutNumbers, unsafe, canonDom, type Original } from './source';
-import { unsavedElsewhere } from '../app/state';
+import { state, unsavedElsewhere } from '../app/state';
 import type { Editor, Component, CssRule } from 'grapesjs';
 
 async function template(id: string): Promise<string> {
@@ -37,25 +39,47 @@ const ic = (d: string) => `<svg class="ico" viewBox="0 0 24 24" aria-hidden="tru
 
 /* a page waiting for a part being sketched in Draw (Sketch a part): Convert ▸ Web page puts it in */
 let sketchInto: ((html: string, css: string) => void) | null = null;
+/* the drawing it is sketched in: the page keeps waiting for that one while other tabs are looked at */
+let sketchDoc: string | null = null;
 /** Where Convert ▸ Web page should put its part instead of opening a new page: the Studio put aside for it. */
-export const sketchTarget = () => sketchInto;
+export const sketchTarget = () => (!sketchDoc || sketchDoc === state.activeDoc ? sketchInto : null);
+/* the start screen shown now, and the saved website a page being edited came from (its window) */
+let starting: HTMLElement | null = null, from: HTMLElement | null = null;
+export const editedFrom = () => (document.querySelector('.webstudio') ? from : null);
+
+/** The window to open a page in: a new one, or the one there while it still shows its start screen. Null when it has a
+ *  page open: that one comes to the front instead, and says so. */
+function ownWindow(): HTMLElement | null {
+  const there = document.querySelector<HTMLElement>('.webstudio');
+  if (there) {
+    showTabOf(there);
+    if (there === starting && there.classList.contains('tabbed') && !there.querySelector('.wsnewsite')) { from = null; return there; }
+    toast(t('Web Studio is already open. Close it first.')); return null;
+  }
+  from = null;
+  const el = document.createElement('div');
+  el.className = 'webstudio'; el.setAttribute('role', 'dialog'); el.setAttribute('aria-label', t('Web Studio'));
+  document.body.append(el);
+  /* a tab beside the open files */
+  addSheetTab(el, () => t('Web Studio'), () => false, '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9h18M10 9v11"/>', '.wsgjs iframe');
+  return el;
+}
 
 /** Opens Web Studio: on a page from a file or a template, or on its start screen. */
 export async function openStudio(page?: Page | { template: string }) {
   /* one Studio at a time: the one open (perhaps with changes) is not thrown away; one put aside while a part is
      sketched in Draw comes back */
   const open = document.querySelector<HTMLElement>('.webstudio');
-  if (open?.hidden) { open.hidden = false; sketchInto = null; return; }
-  if (open) { toast(t('Web Studio is already open. Close it first.')); return; }
-  const el = document.createElement('div');
-  el.className = 'webstudio'; el.setAttribute('role', 'dialog'); el.setAttribute('aria-label', t('Web Studio'));
-  document.body.append(el);
+  if (open?.hidden && !open.classList.contains('tabbed')) { open.hidden = false; sketchInto = null; return; }
+  if (open?.classList.contains('tabbed') && !page) { showTabOf(open); return; }
+  const el = ownWindow(); if (!el) return;
   if (page && 'template' in page) { await edit(el, { name: `${page.template}.html`, src: await template(page.template) }); return; }
   if (page) { await edit(el, page); return; }
   start(el);
 }
 
 function start(el: HTMLElement) {
+  starting = el;
   el.innerHTML = `<header class="wsbar"><button class="rb press" data-w="close" aria-label="${esc(t('Close'))}" title="${esc(t('Close'))}">${ic('<path d="m15 18-6-6 6-6"/>')}</button>${backCrumb(t('Web Studio'))}<span class="spacer"></span><button class="secondary press" data-w="close">${esc(t('Close'))}</button></header>
     <div class="wsstart"><h1>${esc(t('Web Studio'))}</h1><p class="hint">${esc(t('Edit a web page the way it looks, or as code. Saving changes only what you changed.'))}</p>
       <div class="wscards wsfirst">
@@ -145,13 +169,12 @@ async function openSiteFolder(): Promise<SiteCtx | null> {
   return { site, rel };
 }
 
-/** A page of a website kept as one file (.brickweb), to edit; Save writes a new version into that file. */
-export async function editWeb(site: Site, rel: string) {
-  if (document.querySelector('.webstudio')) { toast(t('Web Studio is already open. Close it first.')); return; }
+/** A page of a website kept as one file (.brickweb), to edit; Save writes a new version into that file. `own`: the window
+ *  showing that website, which comes back when this one closes. */
+export async function editWeb(site: Site, rel: string, own: HTMLElement) {
   await (await import('./brickweb/edit')).ensure(site, rel);
-  const el = document.createElement('div');
-  el.className = 'webstudio'; el.setAttribute('role', 'dialog'); el.setAttribute('aria-label', t('Web Studio'));
-  document.body.append(el);
+  const el = ownWindow(); if (!el) return;
+  from = own;
   await edit(el, { name: rel, src: (await import('./site')).textOf(site, rel) ?? '' }, { site, rel });
 }
 
@@ -195,7 +218,7 @@ async function edit(el: HTMLElement, page: Page, ctx?: SiteCtx) {
   /* where an address on the page leads: from the page's own folder (a captured site has pages in folders) */
   const beside = (u: string) => (site && local(u) ? join(u.trim().startsWith('/') ? '' : ctx!.rel, u) : u), here = ctx?.rel ?? '';
   const S = site ? await import('./site') : null;
-  el.onclick = null;
+  el.onclick = null; if (starting === el) starting = null;
   el.innerHTML = `<p class="hint" style="padding:24px" role="status">${esc(t('Opening the editor…'))}</p>`;
   let grapesjs: typeof import('grapesjs').default, prep: ReturnType<typeof prepare>;
   let tracks: Track[] = [], shut = () => {};
@@ -230,16 +253,18 @@ async function edit(el: HTMLElement, page: Page, ctx?: SiteCtx) {
       <button class="rb wide press" data-w="motion" title="${esc(t('How parts of the page come in'))}">${ic('<path d="M4 6h9M8 12h12M6 18h7"/><circle cx="16" cy="6" r="2"/><circle cx="5" cy="12" r="1.5"/><circle cx="16" cy="18" r="2"/>')}${esc(t('Motion'))}</button>
       <button class="rb wide press" data-w="code">${ic('<path d="m8 8-4 4 4 4M16 8l4 4-4 4M14 5l-4 14"/>')}${esc(t('Code'))}</button>
       <span class="spacer"></span>
-      <button class="secondary press" data-w="doc" title="${esc(t('Open the page as a document, to print it or make a PDF'))}">${esc(t('Open as document'))}</button>
+      <div class="wsend">
+      ${site && !site.web ? `<button class="secondary press" data-w="more" aria-haspopup="menu">${esc(t('More'))}</button>` : `<button class="secondary press" data-w="doc" title="${esc(t('Open the page as a document, to print it or make a PDF'))}">${esc(t('Open as document'))}</button>`}
       <button class="rb wide press wscheckbtn" data-w="check" hidden></button>
-      ${site && !site.web ? `<button class="secondary press" data-w="pack" title="${esc(t('The whole website in one file (.brickweb), to send or keep'))}">${esc(t('As one file…'))}</button>` : ''}${site?.web ? '' : site ? `<button class="secondary press wsicbtn" data-w="browser">${ic('<circle cx="12" cy="12" r="8.5"/><path d="M3.5 12h17M12 3.5c2.6 2.4 3.8 5.2 3.8 8.5s-1.2 6.1-3.8 8.5c-2.6-2.4-3.8-5.2-3.8-8.5s1.2-6.1 3.8-8.5z"/>')}${esc(t('Open in browser'))}</button>` : `<button class="secondary press" data-w="saveas">${esc(t('Save as…'))}</button>`}
+      ${site?.web ? '' : site ? `<button class="secondary press wsicbtn" data-w="browser">${ic('<circle cx="12" cy="12" r="8.5"/><path d="M3.5 12h17M12 3.5c2.6 2.4 3.8 5.2 3.8 8.5s-1.2 6.1-3.8 8.5c-2.6-2.4-3.8-5.2-3.8-8.5s1.2-6.1 3.8-8.5z"/>')}${esc(t('Open in browser'))}</button>` : `<button class="secondary press" data-w="saveas">${esc(t('Save as…'))}</button>`}
       <button class="primary press" data-w="save">${esc(site ? t('Save site') : t('Save'))}</button>
+      </div>
     </header>
     <div class="wslive" hidden></div>
     <div class="wsfiles" hidden></div>
     <div class="wsfiles wsrun" hidden></div>
     <div class="wsmain">
-      <aside class="wsside"><div class="seg" role="tablist">${site ? `<button role="tab" aria-selected="true" data-left="pages">${esc(t('Pages'))}</button>` : ''}<button role="tab" aria-selected="${site ? 'false' : 'true'}" data-left="blocks">${esc(t('Add'))}</button><button role="tab" aria-selected="false" data-left="layers">${esc(t('Layers'))}</button></div>${site ? '<div class="wspages"></div>' : ''}<div class="wsblocks"${site ? ' hidden' : ''}></div><div class="wslayers" hidden></div></aside>
+      <aside class="wsside"><div class="seg" role="tablist">${site ? `<button role="tab" aria-selected="true" data-left="pages">${esc(t('Pages'))}</button>` : ''}<button role="tab" aria-selected="${site ? 'false' : 'true'}" data-left="blocks">${esc(t('Add'))}</button><button role="tab" aria-selected="false" data-left="layers">${esc(t('Layers'))}</button></div>${site ? '<div class="wspages"></div>' : ''}<div class="wsblocks"${site ? ' hidden' : ''}><button class="secondary press wsown" data-w="own" aria-haspopup="dialog" title="${esc(t('Your saved signatures, logos, banners and other drawings'))}">${esc(t('Your drawings'))}</button></div><div class="wslayers" hidden></div></aside>
       <div class="wscanvas"><div class="wsgjs"></div></div>
       <aside class="wsside"><div class="seg" role="tablist"><button role="tab" aria-selected="true" data-right="style">${esc(t('Style'))}</button><button role="tab" aria-selected="false" data-right="traits">${esc(t('Settings'))}</button>${site ? `<button role="tab" aria-selected="false" data-right="look">${esc(t('Look'))}</button>` : ''}<button role="tab" aria-selected="false" data-right="check">${esc(t('Check'))}</button></div><div class="wsstyle"></div><div class="wstraits" hidden></div>${site ? '<div class="wslook" hidden></div>' : ''}<div class="wscheck" hidden></div></aside>
     </div><div class="wsmotion" hidden></div>`;
@@ -313,6 +338,20 @@ async function edit(el: HTMLElement, page: Page, ctx?: SiteCtx) {
     runBar.hidden = false;
     runBar.innerHTML = `<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 4 6v6c0 4.5 3.4 8 8 9 4.6-1 8-4.5 8-9V6z"/><path d="M12 8v5M12 16h.01"/></svg><span>${esc(t('This page has scripts. They do not run here, and Save keeps them as they were: they are not checked or cleaned.'))}</span><button class="rb press" data-w="norun" aria-label="${esc(t('Not now'))}" title="${esc(t('Not now'))}"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button>`;
   }
+  /* a page that waits for its scripts: what they would uncover shows in the view; a page they draw whole gets a panel */
+  const showHidden = async () => {
+    /* (behind another tab it has no size, and every page would seem empty: looked at once it is in front) */
+    if (el.hidden || !el.offsetWidth) { if (el.isConnected) setTimeout(() => void showHidden(), 600); return; }
+    const doc = editor.Canvas.getDocument(); if (!runs || !doc?.body || !el.isConnected) return;
+    const V = await import('./page-view'), host = el.querySelector<HTMLElement>('.wscanvas')!, n = V.uncover(doc);
+    if (n) runBar.querySelector('span')!.textContent = t('This page has scripts, which do not run here. Parts they would bring in are shown so you can edit them. Save keeps the page’s own scripts.');
+    if (V.isBlank(doc)) V.emptyPanel(host, {
+      page: async () => V.whole(await output(), { url: u => (local(u) ? assets.url(beside(u)) : null), text: u => (local(u) ? assets.text(beside(u)) : null) }),
+      outside: () => V.needsInternet(original.src), path: () => (site ? undefined : path), bad: why => toast(t('The page could not be shown: {reason}', { reason: why }), 'bad'),
+    }); else host.querySelector('.wsempty:not(.shown)')?.remove();
+  };
+  /* (once its styles have settled) */
+  if (runs) setTimeout(() => void showHidden(), 400);
   const paintFiles = () => {
     const missing = wantedNow().filter(p => !assets.find(p));
     filesBar.hidden = !missing.length;
@@ -369,7 +408,7 @@ async function edit(el: HTMLElement, page: Page, ctx?: SiteCtx) {
       if (!files?.length) return;
       for (const f of files) { if (assets.bytes + f.bytes.length > most) { toast(t('That is more than 60 MB of files: the rest were left out.'), 'bad'); break; } assets.add(f); }
     }
-    sheetsCss(); fixFrame(); paintFiles();
+    sheetsCss(); fixFrame(); paintFiles(); void showHidden();
     const left = wantedNow().filter(p => !assets.find(p)).length;
     toast(left ? tn(left, '{n} file the page uses is still missing.', '{n} files the page uses are still missing.') : t('The page shows with its own files now.'));
   }
@@ -420,6 +459,15 @@ async function edit(el: HTMLElement, page: Page, ctx?: SiteCtx) {
     });
   }
   unsavedElsewhere.add(unsaved);
+  /* its tab: the page's name (a website's own), and whether something is unsaved */
+  nameTab(el, () => (site ? site.name : name), () => unsaved().length > 0);
+  editor.on('update', tabChanged); editor.Canvas.getDocument()?.addEventListener('input', tabChanged);
+  /* the editor's keys (Delete, Ctrl+Z, Ctrl+C) listen on the whole window: while this one is behind they are taken away */
+  const keymaps = Object.values(editor.Keymaps.getAll()) as { id: string; keys: string; handler: string }[];
+  const keysFollow = () => { for (const k of keymaps) if (el.hidden) editor.Keymaps.remove(k.id); else if (!editor.Keymaps.get(k.id)) editor.Keymaps.add(k.id, k.keys, k.handler, { prevent: /^(pb:save|core:component-delete)$/.test(k.id) } as object); };
+  const hiding = new MutationObserver(keysFollow); hiding.observe(el, { attributes: true, attributeFilter: ['hidden'] }); keysFollow();
+  /** This page is done with: its watchers, its keys and the editor go. */
+  const letGo = () => { unsavedElsewhere.delete(unsaved); watch.disconnect(); hiding.disconnect(); clearTimeout(checkTimer); sketchInto = null; sketchDoc = null; try { editor.destroy(); } catch { /* replaced, or the window goes anyway */ } };
 
   // ---------------------------------------------------------------- side tabs
   function showTab(side: 'left' | 'right', id: string) {
@@ -467,12 +515,11 @@ async function edit(el: HTMLElement, page: Page, ctx?: SiteCtx) {
     if (!site) return;
     try { await commit(); } catch (e) { toast(t('The page could not be put together: {reason}', { reason: (e as Error).message }), 'bad'); return; }
     if (!await fetchPage(rel)) return;
-    unsavedElsewhere.delete(unsaved); watch.disconnect(); clearTimeout(checkTimer);
-    try { editor.destroy(); } catch { /* replaced anyway */ }
+    letGo();
     /* (a fresh window: this one's listeners go with it) */
     const fresh = document.createElement('div'); fresh.className = el.className;
     for (const a of ['role', 'aria-label']) fresh.setAttribute(a, el.getAttribute(a) ?? '');
-    el.replaceWith(fresh);
+    el.replaceWith(fresh); moveTab(el, fresh);
     await edit(fresh, { name: rel, src: S!.textOf(site, rel) ?? '' }, { site, rel });
   }
   async function saveSite(src: string): Promise<boolean> {
@@ -578,11 +625,10 @@ async function edit(el: HTMLElement, page: Page, ctx?: SiteCtx) {
   async function reopen(rel: string) {
     if (!await fetchPage(rel)) return;
     dirty = false;
-    unsavedElsewhere.delete(unsaved); watch.disconnect(); clearTimeout(checkTimer);
-    try { editor.destroy(); } catch { /* replaced anyway */ }
+    letGo();
     const fresh = document.createElement('div'); fresh.className = el.className;
     for (const a of ['role', 'aria-label']) fresh.setAttribute(a, el.getAttribute(a) ?? '');
-    el.replaceWith(fresh);
+    el.replaceWith(fresh); moveTab(el, fresh);
     await edit(fresh, { name: rel, src: S!.textOf(site!, rel) ?? '' }, { site: site!, rel });
   }
 
@@ -736,7 +782,7 @@ async function edit(el: HTMLElement, page: Page, ctx?: SiteCtx) {
   const write = async (as: boolean) => {
     let src: string;
     try { src = await output(); } catch (e) { toast(t('The page could not be put together: {reason}', { reason: (e as Error).message }), 'bad'); return false; }
-    if (site) return saveSite(src);
+    if (site) { const ok = await saveSite(src); tabChanged(); return ok; }
     const bytes = new TextEncoder().encode(`${page.bom ? '﻿' : ''}${src}`);
     const native = await import('../app/native');
     /* what is typed while the page is written is not in it: it makes the page unsaved again */
@@ -757,7 +803,7 @@ async function edit(el: HTMLElement, page: Page, ctx?: SiteCtx) {
         toast(where === 'download' ? t('{name} was downloaded.', { name }) : t('Saved {name}.', { name }));
       }
       ok = true;
-    } catch (e) { toast(t('Not saved: {reason}', { reason: native.fromDesktop(e) }), 'bad'); } finally { if (!ok) dirty = dirty || was; }
+    } catch (e) { toast(t('Not saved: {reason}', { reason: native.fromDesktop(e) }), 'bad'); } finally { if (!ok) dirty = dirty || was; tabChanged(); }
     return ok;
   };
 
@@ -767,11 +813,19 @@ async function edit(el: HTMLElement, page: Page, ctx?: SiteCtx) {
       const { ask: question } = await import('../app/form');
       if (!await question(t('Close {name} without saving your changes?', { name: site ? site.name : name }))) return;
     }
-    unsavedElsewhere.delete(unsaved);
-    watch.disconnect(); clearTimeout(checkTimer);
-    try { editor.destroy(); } catch { /* the window goes anyway */ }
-    el.remove();
+    letGo(); el.remove();
+    /* back to the website this page is part of */
+    const back = from; from = null; if (back?.isConnected && ask) showTabOf(back);
   };
+
+  /** What a website's bar has no room for: its choices are the bar's own buttons, in a menu. */
+  function moreMenu(anchor: HTMLElement) {
+    const m = document.createElement('div'), r = anchor.getBoundingClientRect(); m.className = 'menu wsmore'; m.setAttribute('role', 'menu');
+    Object.assign(m.style, { position: 'fixed', top: `${r.bottom + 4}px`, left: 'auto', right: `${Math.max(8, innerWidth - r.right)}px` });
+    m.innerHTML = [['doc', t('Open as document'), t('Open the page as a document, to print it or make a PDF')], ['pack', t('As one file…'), t('The whole website in one file (.brickweb), to send or keep')]].map(([k, n, x]) => `<button role="menuitem" data-w="${k}"><b>${esc(n)}</b><small>${esc(x)}</small></button>`).join('');
+    el.querySelector('.wsmore')?.remove(); el.append(m); const menu = keyMenu(m, { anchor, close: () => m.remove() });
+    m.addEventListener('click', () => setTimeout(() => menu.close()));
+  }
 
   el.addEventListener('click', async e => {
     const b = (e.target as HTMLElement).closest<HTMLElement>('[data-w],[data-dev],[data-left],[data-right]'); if (!b) return;
@@ -780,6 +834,7 @@ async function edit(el: HTMLElement, page: Page, ctx?: SiteCtx) {
     if (b.dataset.right) { showTab('right', b.dataset.right); return; }
     const w = b.dataset.w;
     if (w === 'close') await close();
+    if (w === 'more') moreMenu(b);
     /* (a copy: the site stays its folder's, and what is unsaved there stays so) */
     if (w === 'pack') { try { await commit(); } catch { /* said by the save below */ } const keep = [...site!.changed]; await saveOneFile(true); for (const k of keep) site!.changed.add(k); }
     if (w === 'undo') editor.UndoManager.undo();
@@ -787,16 +842,18 @@ async function edit(el: HTMLElement, page: Page, ctx?: SiteCtx) {
     if (w === 'save' || w === 'saveas') await save(w === 'saveas');
     if (w === 'send') { const title = (editor.getWrapper()?.find('h1')[0]?.getEl()?.textContent ?? name.replace(/\.html?$/i, '')).trim(); void import('../app/sendto').then(m => m.sendTo(el.querySelector<HTMLElement>('[data-w="send"]')!, { kind: 'html', html: editor.getHtml().replace(/^<body[^>]*>|<\/body>$/g, ''), name: title || t('Web page') })); }
     if (w === 'sketch') {
-      el.hidden = true;
+      const tab = el.classList.contains('tabbed');
+      if (tab) parkSheet(); else el.hidden = true;
       sketchInto = (html, css) => {
-        el.hidden = false; sketchInto = null;
+        if (tab) showTabOf(el); else el.hidden = false;
+        sketchInto = null; sketchDoc = null;
         const sel = editor.getSelected(), parent = sel?.parent();
         if (sel && parent) parent.append(html, { at: parent.components().indexOf(sel) + 1 }); else editor.getWrapper()!.append(html);
         if (css) editor.Css.addRules(css);
         toast(t('The sketched part is in the page, after what was selected. Ctrl+Z takes it out.'), 'ok');
       };
       void import('../workspaces/draw').then(async m => {
-        await m.newBlankDrawing(t('Sketch'));
+        await m.newBlankDrawing(t('Sketch')); if (tab) sketchDoc = state.activeDoc;
         toast(t('Draw the part, then Convert ▸ Web page puts it into your page.'), 'ok', { label: t('Back to Web Studio'), run: () => void openStudio() });
       });
     }
@@ -805,6 +862,11 @@ async function edit(el: HTMLElement, page: Page, ctx?: SiteCtx) {
       const sel = editor.getSelected(), target = sel && sel.get('type') !== 'image' && sel.get('droppable') !== false ? sel : editor.getWrapper()!;
       target.append(`<figure style="margin:24px 0;max-width:${v.w}px">${v.svg.replace('<svg ', '<svg style="width:100%;height:auto" ')}</figure>`);
     } } }));
+    if (w === 'own') void import('../draw/own').then(async O => {
+      const d = await O.pickOwnDrawing(el.querySelector<HTMLElement>('[data-w="own"]')!); if (!d || !el.isConnected) return;
+      const sel = editor.getSelected(), parent = sel?.parent(), z = O.ownSize(d.kind, d.w, d.h, 800, 800), html = `<img src="${d.src}" alt="${esc(d.name)}" style="max-width:100%;width:${Math.round(z.w * 4 / 3)}px">`;
+      if (sel && parent) parent.append(html, { at: parent.components().indexOf(sel) + 1 }); else editor.getWrapper()!.append(html);
+    });
     if (w === 'app') void import('../apps/builder').then(B => B.openAppBuilder({ use: { label: t('Put in the page'), run: async a => {
       /* the app is a file of its own beside the page, shown in a frame: its code stays out of the page (Web Studio never
          puts running code into a page), and the app can be changed and saved again without touching the page */

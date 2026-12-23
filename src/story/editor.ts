@@ -3,6 +3,7 @@
 // Works with mouse, touch, pen and keyboard alone (arrows pick, Alt+arrows move, Delete removes).
 import { typing } from '../app/typing';
 import { backCrumb } from '../app/nav';
+import { addSheetTab, showTabOf } from '../app/sheet-tabs';
 import { esc, toast, download, pickPdfs } from '../app/dom';
 import { askForm, parsePages, ask } from '../app/form';
 import { state, controller, renderer } from '../app/state';
@@ -37,7 +38,7 @@ const cur = () => story.scenes[sel];
 const $ = <T extends HTMLElement>(q: string) => el!.querySelector<T>(q)!;
 
 export async function openStory() {
-  if (el) { el.querySelector<HTMLElement>('.st-list')?.focus(); return; }
+  if (el) { showTabOf(el); el.querySelector<HTMLElement>('.st-list')?.focus(); return; }
   story = (await loadStory()) ?? newStory(); sel = 0;
   el = document.createElement('div');
   el.className = 'storyapp'; el.setAttribute('role', 'dialog'); el.setAttribute('aria-label', t('Story'));
@@ -68,6 +69,9 @@ export async function openStory() {
     </div>
     <div class="st-busy" hidden><div class="dialog"><p class="st-msg">${esc(t('Making the video…'))}</p><div class="bar"><i></i></div><button class="secondary press" data-a="cancel">${esc(t('Cancel'))}</button></div></div>`;
   document.body.append(el);
+  /* a tab beside the open files (every change is kept by itself, so it is never unsaved); a preview stops when another comes to the front */
+  addSheetTab(el, () => story.title.trim() || t('Story'), () => false, '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M7 5v14M17 5v14M3 9.5h4M3 14.5h4M17 9.5h4M17 14.5h4"/>', '.st-list');
+  el.addEventListener('pb-park', () => { if (playing) playing.stop = true; });
   wire();
   render();
   el.querySelector<HTMLElement>('.st-list')!.focus();
@@ -270,7 +274,8 @@ async function make() {
       await openFiles([{ name: `${name}.pdf`, bytes }]);
       // only the tab that just opened is marked unsaved
       const d = controller.list().find(x => !before.has(x.id)); if (d) d.savedRevisionId = null;
-      toast(t('Photo book made. It opened as a new tab behind Story; save it with Ctrl+S.'));
+      /* (in a tab of its own it is in front already, and Story is the one behind) */
+      toast(el?.classList.contains('tabbed') ? t('The PDF is open.') : t('Photo book made. It opened as a new tab behind Story; save it with Ctrl+S.'));
     } catch (e) { toast(t('The photo book could not be made: {why}', { why: (e as Error).message }), 'bad'); }
     finally { busy(false); }
     return;

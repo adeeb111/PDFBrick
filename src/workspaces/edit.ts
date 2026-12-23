@@ -24,8 +24,10 @@ import { pastedTables, tablePlace, sizeTable } from '../text/paste-table';
 import { replaceInPage, findPattern, wordCount } from '../text/replace';
 import { pageLines, lineCopy, lineAt, growLine, knownFamilies, type Line } from '../text/pdf-lines';
 import * as I from '../office/slide-items';
+import type { Item } from '../app/contextmenu';
 import { phoneTop, wirePhoneTop } from '../ui/phonetop';
 import { rowEnds, ribbonPlain, syncRow } from '../app/onerow';
+import type { Brick } from '../draw/bricks';
 import { topLayer } from '../app/layers';
 import { t, tn, currentLang, locale } from '../i18n/i18n';
 import { todayHere } from '../core/today';
@@ -135,6 +137,7 @@ export function mountEdit(el: HTMLElement) {
           <button class="tool press" data-pack="dev" data-cmd="code" title="${esc(t('Insert a code block: paste code, it keeps its spacing and is coloured by language'))}">${ic('<path d="m8 8-4 4 4 4M16 8l4 4-4 4M13.5 5l-3 14"/>')}${esc(t('Code'))}</button>
           <button class="tool press" data-pack="dev" data-cmd="fmtcode" title="${esc(t('Tidy the code block the cursor is in (JSON, XML, HTML, JavaScript, CSS…)'))}">${ic('<path d="M4 6h10M4 12h16M4 18h12"/><path d="m17 4 3 2-3 2"/>')}${esc(t('Format'))}</button>
           <button class="tool press" data-cmd="picture" title="${esc(t('Insert a picture'))}">${ic('<rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="9" cy="10" r="1.6"/><path d="m21 16-5-5-8 8"/>')}${esc(t('Picture'))}</button>
+          <button class="tool press" data-cmd="own" aria-haspopup="dialog" aria-expanded="false" title="${esc(t('Your saved signatures, logos, banners and other drawings'))}">${ic('<path d="M4 17c3-6 5-9 7-9s-1 8 1 8 3-4 5-4 1 3 3 3"/><path d="M4 21h16"/>')}${esc(t('Your drawings'))}</button>
           <button class="tool press" data-pop="ccins" title="${esc(t('Form fields: text to fill in, a list to choose from, a date or a check box'))}">${ic('<rect x="3" y="7" width="18" height="10" rx="1.5"/><path d="M7 12h6M16 11l1.5 1.5L19 11"/>')}${esc(t('Field'))}</button>
           <button class="tool press" data-cmd="blocks" aria-haspopup="menu" title="${esc(t('Text blocks: keep text you use often (a signature, an address) and put it in any document'))}">${ic('<rect x="4" y="4" width="16" height="6" rx="1"/><rect x="4" y="14" width="10" height="6" rx="1"/><path d="M18 14v6M15 17h6"/>')}${esc(t('Blocks'))}</button>
           <button class="tool press" data-cmd="chart" title="${esc(t('Chart from Excel: pick a spreadsheet, the cells and the kind of chart'))}">${ic('<path d="M4 20V10M10 20V4M16 20v-7M3 20h18"/>')}${esc(t('Chart'))}</button>
@@ -869,6 +872,7 @@ function wireStage() {
      text turned on first; a click that only lets a picked box go, or ends drawing a text box, does not (a slide's and a
      document's words are their own text boxes, typed into as they are) */
   let letGo = false;
+  void import('../draw/own').then(O => O.takeOwnDrops(stage, dropOwn));
   stage.addEventListener('pointerdown', () => { letGo = drawingBox || !!(selBox || selMany.size); });
   stage.addEventListener('click', e => {
     const at = e.target as Element;
@@ -881,6 +885,7 @@ function wireStage() {
   });
   /* a click on the slide or the grey round it (not on a box) lets the picked box go, and its tab with it */
   stage.addEventListener('pointerdown', e => { if (!drawingBox && !(e.target as Element).closest('.ork-box, .ork-item') && (selBox || selMany.size)) { selBox = null; selMany.clear(); layer.querySelectorAll('.picked').forEach(b => b.classList.remove('picked')); updateRibbon(); } });
+  root.querySelector('.editstage')?.addEventListener('pb-menu', e => stageMenu(e.target as HTMLElement, (e as CustomEvent<Item[]>).detail));
   root.querySelector('.editstage')?.addEventListener('pointerdown', e => { if (!(e.target as Element).closest('.editpage') && (selBox || selMany.size)) { selBox = null; selMany.clear(); layer.querySelectorAll('.picked').forEach(b => b.classList.remove('picked')); updateRibbon(); } });
   stage.addEventListener('pointerdown', e => {
     if (!drawingBox || (e.target as Element).closest('.ork-box')) return;
@@ -1235,6 +1240,7 @@ function run(cmd: string) {
   }
   if (cmd === 'textbox') { drawingBox = !drawingBox; setPressed('textbox', drawingBox); if (drawingBox) toast(t('Drag on the page to draw a text box, or click for a standard width.')); return; }
   if (cmd === 'picture') { void pickPicture(); return; }
+  if (cmd === 'own') { void pickOwn(); return; }
   if (cmd === 'chart') { void insertChart(); return; }
   if (cmd === 'wordcount') {
     const fr = W.activeFrame() ?? root.querySelector<HTMLElement>('.ork-box .ork-frame');
@@ -1401,6 +1407,13 @@ function run(cmd: string) {
   if (cmd === 'pbreak') { if (W.restoreSel() || W.activeFrame()) { W.insertHtml('<p data-break="1" style="break-before:page;margin:0"><br></p>'); after(); } return; }
   if (cmd === 'lockbox' && selBox) { const id = selBox; change(q => { const f = q.frames.find(x => x.id === id); if (f) f.lock = !f.lock; }); return; }
   if (cmd === 'delbox' && selBox) { const id = selBox; selBox = null; change(q => { q.frames = q.frames.filter(f => f.id !== id || f.lock); }); return; }
+  if (cmd === 'delitem' || cmd === 'dupitem') {
+    const ids = new Set(I.withGroups(page(), picked())); if (!ids.size) return;
+    let made: string[] = [], done = false; change(q => { if (cmd === 'dupitem') made = I.duplicateItems(q, ids); else done = I.removeItems(q, ids); });
+    if (cmd === 'delitem' && !done) { toast(t('It is locked. Unlock it first.')); return; }
+    selMany.clear(); selBox = made[0] ?? null; if (made.length > 1) made.forEach(i => selMany.add(i));
+    renderFrames(); updateRibbon(); return;
+  }
   if (cmd === 'print') { void import('../app/print').then(m => m.printActive()); return; }
   if (cmd === 'save') {
     // Save puts what is typed and drawn into the PDF, as Editable or Flatten says, then writes the file (Ctrl+S)
@@ -1722,6 +1735,33 @@ async function resizeDeck(to: { w: number; h: number }) {
   refresh('doc', 'status');
 }
 /** A copy of this slide after it, with its own text boxes and shapes. */
+/** What a right-click adds on the page being edited: the table's rows and columns, a picked object, or the slide. */
+function stageMenu(target: HTMLElement, out: Item[]) {
+  const cell = target.closest<HTMLElement>('td, th'), item = target.closest<HTMLElement>('.ork-box, .ork-item'), typing = !!target.closest('[contenteditable="true"]');
+  const add = (cmd: string, label: string, more: Partial<Item> = {}) => out.push({ label, ...more, run: () => run(cmd) });
+  if (typing) {
+    if (cell) {
+      add('rowAbove', t('Insert row above'), { rule: true }); add('rowBelow', t('Insert row below')); add('colLeft', t('Insert column left')); add('colRight', t('Insert column right'));
+      for (const [v, label] of [['row', t('Delete row')], ['col', t('Delete column')], ['table', t('Delete table')]] as const) out.push({ label, rule: v === 'row', run: () => applyPop('tdelete', v) });
+    } else if (getSelection()?.toString()) { add('bold', t('Bold'), { rule: true, keys: 'Ctrl+B' }); add('italic', t('Italic'), { keys: 'Ctrl+I' }); add('underline', t('Underline'), { keys: 'Ctrl+U' }); }
+    if (docMode()) { add('rv:comment', t('Add a comment'), { rule: true }); return; }
+    const own = item?.dataset.id;
+    if (own) for (const [cmd, label] of [['dupitem', t('Duplicate this box')], ['delitem', t('Delete this box')]] as const) out.push({ label, rule: cmd === 'dupitem', run: () => { (document.activeElement as HTMLElement | null)?.blur(); pickItem(own); run(cmd); } });
+    return;
+  }
+  if (docMode()) return;
+  const id = item?.dataset.id ?? item?.dataset.item;
+  if (id) {
+    if (selBox !== id && !selMany.has(id)) pickItem(id);
+    add('dupitem', t('Make a copy'), { keys: 'Ctrl+D' });
+    for (const [v, label] of [['front', t('Bring to front')], ['back', t('Send to back')]] as const) out.push({ label, rule: v === 'front', run: () => applyPop('order', v) });
+    add('delitem', t('Delete'), { rule: true, keys: 'Delete' });
+    return;
+  }
+  add('slidedup', t('Duplicate this slide')); add('slidehide', page().hidden ? t('Show this slide when presenting') : t('Hide this slide when presenting'));
+  out.push({ label: t('Remove this slide…'), rule: true, run: async () => { state.selection = [state.currentPage]; await (await import('../app/actions')).runTool('remove-pages'); } });
+}
+
 async function duplicateSlide() {
   /* (what was just typed is kept first) */
   flushEdits();
@@ -2294,6 +2334,31 @@ async function insertChart() {
   else newFrame(60, 80, Math.min(c.w, pageW - 120), `<p style="margin:0">${img}</p>`);
 }
 
+/** Your drawings: one goes in at the cursor, or as a box of its own on a page or slide with no cursor in it. */
+async function pickOwn() {
+  W.saveSel();
+  const b = await (await import('../draw/own')).chooseOwn($<HTMLElement>('[data-cmd="own"]', root), { drag: true });
+  if (b && state.workspace === 'edit') await putOwn(b);
+}
+async function putOwn(b: Brick, at?: { x: number; y: number }) {
+  const O = await import('../draw/own'), d = await O.drawingOf(b);
+  if (!d) { toast(t('That drawing could not be made into a picture.'), 'bad'); return; }
+  const tag = (maxW: number, maxH: number) => { const s = O.ownSize(b.kind, d.w, d.h, maxW, maxH); return { ...s, html: `<img src="${d.src}" alt="${esc(d.name).replace(/"/g, '&quot;')}" style="width:${Math.max(8, Math.round(s.w))}px;max-width:100%">` }; };
+  if (intoText()) { const id = frameOfSel(), f = id ? page().frames.find(x => x.id === id) : undefined; putPictures(tag(f?.w ?? pageW - 144, pageH - 168).html); after(); return; }
+  const s = tag(pageW - 80, pageH - 80), mid = at ?? { x: pageW / 2, y: pageH / 2 }, w = Math.ceil(s.w);
+  newFrame(Math.max(0, Math.min(pageW - w, mid.x - w / 2)), Math.max(0, Math.min(pageH - s.h, mid.y - s.h / 2)), w, `<p style="margin:0">${s.html}</p>`);
+}
+/** One dragged from the list: into the text it is let go over, else where it is let go. */
+function dropOwn(b: Brick, e: DragEvent) {
+  const r = document.caretRangeFromPoint?.(e.clientX, e.clientY), n = r?.startContainer;
+  const ed = ((n?.nodeType === 1 ? n : n?.parentElement) as HTMLElement | null | undefined)?.closest<HTMLElement>('.ork-frame[contenteditable="true"]');
+  if (r && ed && (e.target as Element).closest('.ork-box')) { ed.focus({ preventScroll: true }); const s = getSelection()!; s.removeAllRanges(); s.addRange(r); W.saveSel(); void putOwn(b); return; }
+  if (docMode()) { void putOwn(b); return; }
+  (document.activeElement as HTMLElement | null)?.blur?.(); W.forgetSel();
+  const k = PT * state.zoom, p = $('.editpage', root)!.getBoundingClientRect();
+  void putOwn(b, { x: (e.clientX - p.left) / k, y: (e.clientY - p.top) / k });
+}
+
 function pickPicture() {
   const input = document.createElement('input');
   input.type = 'file'; input.accept = 'image/png,image/jpeg,image/webp,image/gif,image/svg+xml';
@@ -2353,6 +2418,9 @@ function onKey(e: KeyboardEvent) {
     const dx = e.key === 'ArrowLeft' ? -d : e.key === 'ArrowRight' ? d : 0, dy = e.key === 'ArrowUp' ? -d : e.key === 'ArrowDown' ? d : 0;
     change(q => I.moveItems(q, new Set(I.withGroups(q, picked())), dx, dy));
     return;
+  }
+  if (state.workspace === 'edit' && !docMode() && picked().length && onStage && !e.altKey && !(document.activeElement as HTMLElement | null)?.isContentEditable && (e.key === 'Delete' || e.key === 'Backspace' || ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'd'))) {
+    e.preventDefault(); e.stopImmediatePropagation(); run(e.key.toLowerCase() === 'd' ? 'dupitem' : 'delitem'); return;
   }
   if (state.workspace !== 'edit') return;
   const mod = e.ctrlKey || e.metaKey;

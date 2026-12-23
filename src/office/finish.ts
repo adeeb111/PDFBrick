@@ -92,7 +92,7 @@ export async function addDrawing(anchor: HTMLElement) {
   const { listBricks, brickBounds } = await import('../draw/bricks');
   const bricks = await listBricks();
   if (!bricks.length) {
-    toast(t('No saved drawings yet. In Draw, select something, then Bricks › Save.'));
+    toast(t('Nothing saved yet. In Draw, draw a signature, a logo or a banner, then choose Export, Save for reuse.'));
     return;
   }
   menu(anchor, bricks.map(b => `<button role="menuitem" data-k="${esc(b.id)}"><b>${esc(b.name)}</b><span>${esc(t('Saved {date}', { date: new Date(b.at).toLocaleDateString(currentLang()) }))}</span></button>`).join(''), async k => {

@@ -8,7 +8,7 @@ import { controller } from './state';
 
 /** How long a cancelled tool has to end by itself before the window goes on without it. */
 const LET_GO_MS = 700;
-const IN_WINDOW = '.dialog-wrap, dialog[open], .studio, [aria-modal="true"]';
+const IN_WINDOW = '.dialog-wrap, dialog[open], .studio:not([hidden]), [aria-modal="true"]:not([hidden])';
 
 export interface ToolRun<C extends ToolContext> { ctx: C; /** true when it was cancelled */ run(work: () => Promise<unknown>): Promise<boolean> }
 

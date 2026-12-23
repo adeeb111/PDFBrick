@@ -117,7 +117,7 @@ const stopPages = () => { pageSeen?.disconnect(); pageSeen = null; };
 
 /* What a phone's Back closes first, top one first: a sheet or dialog, the page editor, Scan, Sheets, Story, Redact */
 const LAYERS = '.mb-sheetwrap, .present, .dialog-wrap, .mb-ed, .scanapp, .sheetapp, .noteapp, .storyapp, .studio, .webview, .webstudio, .redact';
-const layers = () => [...document.body.children].filter(e => e.matches(LAYERS)) as HTMLElement[];
+const layers = () => [...document.body.children].filter(e => e.matches(LAYERS) && !(e as HTMLElement).hidden) as HTMLElement[];
 /** Off the home screen: a PDF in the viewer, or a part (Write, Draw) open under this layer. */
 const away = () => root.dataset.screen === 'viewer' || state.workspace !== 'home';
 
@@ -169,7 +169,7 @@ let making = false;
 
 /** Which screen shows: away while another part is open, else the viewer for an open PDF, else home. */
 function sync() {
-  const other = document.body.classList.contains('solo') || !!document.querySelector('.sheetapp, .noteapp, .storyapp, .scanapp, .studio, .redact')
+  const other = document.body.classList.contains('solo') || !!document.querySelector(':is(.sheetapp, .noteapp, .storyapp, .scanapp, .studio, .redact):not([hidden])')
     || state.workspace !== 'home';
   if (hold === 'launch') {
     if (!other) return;

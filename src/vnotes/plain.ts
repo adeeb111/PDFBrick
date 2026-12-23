@@ -72,35 +72,6 @@ export function withMarks(src: string): { text: string; from: number[] } {
   return { text: out.join('\n'), from };
 }
 
-/** Marks as ordinary writing (the templates, older notes, a Write document, a model's answer). `same` says whether it is read the same;
- *  what cannot be said without its marks stays as it was. */
-export function withoutMarks(src: string, reads: (s: string) => unknown): string {
-  if (!hasMarks(src)) return src;
-  const lines = src.replace(/\r\n?/g, '\n').split('\n'), out: string[] = [];
-  const gap = () => { if (out.length && out[out.length - 1].trim()) out.push(''); };
-  let wide = false, title = false;
-  for (let i = 0; i < lines.length; i++) {
-    const raw = lines[i], l = raw.trim(); let m: RegExpExecArray | null;
-    if ((m = /^(`{3,})\s*(\w*)/.exec(l))) {
-      const n = m[1].length, body: string[] = [], flow = /^(flow|mermaid)$/i.test(m[2]);
-      for (i++; i < lines.length; i++) { const c = /^\s*(`{3,})\s*$/.exec(lines[i]); if (c && c[1].length >= n) break; body.push(lines[i]); }
-      if (!flow) out.push(`${t('Code')}:`);
-      for (const b of body) if (!flow || b.trim()) { const e = /^\s*(.+?)\s+--\s+(.+?)\s+-->\s+(.+?)\s*$/.exec(b); out.push(!flow ? b : e ? `${e[1]} -> ${e[3]} (${e[2]})` : b.trim().replace(/\s*-->\s*/g, ' -> ')); }
-      out.push('');
-    } else if (/^-{3,}$/.test(l)) { gap(); out.push(t('New page')); }
-    else if ((m = /^#\s+(.+)/.exec(l))) { gap(); out.push(m[1]); title = true; continue; }
-    else if (title && (m = /^>\s?(.*)/.exec(l))) out.push(m[1], '');
-    else if ((m = /^##+\s+(.+)/.exec(l))) { gap(); out.push(wide ? `${m[1]} (${t('Full width').toLocaleLowerCase()})` : m[1]); wide = false; }
-    else if (/^!\[?wide\]?$/i.test(l)) wide = true;
-    else if ((m = /^!(remember|tip|takeaway|warning|definition)\b:?\s*(.*)/i.exec(l))) out.push(`${CALLOUTS.find(c => c[0] === m![1].toLowerCase())![1]().at(-1)}: ${m[2]}`);
-    else if (/^\|.*\|$/.test(l)) { const c = l.slice(1, -1).split('|').map(x => x.trim()); if (!c.every(x => /^:?-{2,}:?$/.test(x))) out.push(c.join(' | ')); }
-    else { if (title && l) gap(); out.push(raw); }
-    if (l) title = false;
-  }
-  const text = out.join('\n').replace(/\n{3,}/g, '\n\n').trim(), bare = (v: unknown) => JSON.stringify(v, (k, x) => (k === 'line' ? undefined : k === 'src' ? String(x).replace(/\s+/g, ' ').trim() : x));
-  return bare(reads(text)) === bare(reads(src)) ? text : src;
-}
-
 /** Pasted prose laid out without AI: what it is as a definition, what comes first, next and last as steps, warnings and
  *  things to remember on their own, the rest as points. Writing that already has its headings or lists stays as it is. */
 export function arrange(src: string): string {

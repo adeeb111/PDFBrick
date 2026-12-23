@@ -14,7 +14,7 @@ function fakeIdb() {
   };
   const open = () => {
     stats.opened++;
-    const db = { transaction: () => ({ objectStore: () => store }), close: () => undefined, onversionchange: null as null | (() => void), onclose: null as null | (() => void) };
+    const db = { transaction: () => { const work: { objectStore: () => typeof store; oncomplete?: () => void } = { objectStore: () => store }; setTimeout(() => work.oncomplete?.()); return work; }, close: () => undefined, onversionchange: null as null | (() => void), onclose: null as null | (() => void) };
     const r: { result?: typeof db; onsuccess?: () => void; onerror?: () => void; onupgradeneeded?: () => void } = {};
     queueMicrotask(() => { r.result = db; r.onsuccess?.(); });
     return r;

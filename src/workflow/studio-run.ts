@@ -13,6 +13,7 @@ import { batchLine, batchOf, fileOf, runPanel, verdict } from './bricks-ui';
 import { logRun, logFolder } from './runlog';
 import { during } from './active';
 import * as W from './watch';
+import { showTabOf } from '../app/sheet-tabs';
 import { t, tn } from '../i18n/i18n';
 
 export interface Input { name: string; bytes: Uint8Array; /** the file open here it came from: read again for Run them again */ doc?: string }
@@ -103,7 +104,7 @@ export async function runOnFiles(f: Workflow, inputs: Input[], s: Screen, openRe
     state.workspace = 'home'; refresh('chrome', 'workspace', 'status');
     // the results are behind Studio: it makes way, unless something is left to look at in it
     if (!again.length && !idle.length) document.dispatchEvent(new CustomEvent('pdfbrick-studio-done'));
-    else toast(tn(pdfs.length, '{n} result is open behind Workflow Studio.', '{n} results are open behind Workflow Studio.'));
+    else { const el = document.querySelector<HTMLElement>('.wfstudio'); if (el) showTabOf(el); toast(tn(pdfs.length, '{n} result is open behind Workflow Studio.', '{n} results are open behind Workflow Studio.')); }
   }
   return { files: again };
 }

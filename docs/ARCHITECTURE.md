@@ -97,19 +97,20 @@ Tables with typed fields, linked records and views: grid, board, calendar, galle
 ## Notes (BrickNote)
 
 Notebooks of sections and pages with text, checklists, tables, pictures, ink and files (`src/notes/`). Kept on this
-computer as you type, and moved as one .bricknote file. `interop.ts` brings notes in from other note apps and out again.
+computer as you type, and moved as one .bricknote file. Its Ask is the app's own Ask panel. `interop.ts` brings notes in from other note apps and out again.
 
 ## Web Studio and App Builder
 
 Web Studio (`src/web/`) edits a web page as it looks or as code, and a site as a folder of pages. Scripts on a page do
-not run while it is edited. App Builder (`src/apps/`) makes small web apps from blocks, such as a quotation calculator,
+not run while it is edited: parts they would bring in are uncovered, and a page they draw whole can be shown cut off from
+the internet and your files (`page-view.ts`, `src-tauri/src/pageview.rs`). App Builder (`src/apps/`) makes small web apps from blocks, such as a quotation calculator,
 and exports each as one HTML file that works offline.
 
 ## Publish and Visual Notes
 
 Publish (`src/publish/`) puts Write documents together as a book, paper, thesis or magazine, with contents, one
 reference list and an index, for screen or print. Visual Notes (`src/vnotes/`) makes pages that look hand-written from
-plain lines of text.
+plain boxes (`editor.ts`), or from pasted text.
 
 ## Research and Publish's data checks
 

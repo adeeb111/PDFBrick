@@ -4,7 +4,10 @@ import type { Clip } from './features';
 import { ROW_H } from './display';
 import { t } from '../i18n/i18n';
 
-export interface Brick { id: string; name: string; clip: Clip; at: number }
+/** What a drawing was saved as (Draw, Export, Save for reuse); one without a kind is any other saved drawing. */
+export const OWN_KINDS = ['signature', 'logo', 'banner', 'wordart'] as const;
+export type OwnKind = (typeof OWN_KINDS)[number];
+export interface Brick { id: string; name: string; clip: Clip; at: number; kind?: OwnKind }
 
 const DB = 'pdfbrick-bricks', STORE = 'bricks';
 /* one connection, opened when first needed and kept (each call opened its own, and none was ever closed) */
@@ -20,24 +23,41 @@ function db(): Promise<IDBDatabase> {
 }
 async function tx<T>(mode: IDBTransactionMode, fn: (s: IDBObjectStore) => IDBRequest<T>): Promise<T> {
   const d = await db();
-  return new Promise((res, rej) => { const q = fn(d.transaction(STORE, mode).objectStore(STORE)); q.onsuccess = () => res(q.result); q.onerror = () => rej(q.error); });
+  return new Promise((res, rej) => {
+    const work = d.transaction(STORE, mode), q = fn(work.objectStore(STORE));
+    /* (a write counts once it is all kept: a full disk can still refuse it after the request itself went well) */
+    if (mode === 'readonly') q.onsuccess = () => res(q.result); else work.oncomplete = () => res(q.result);
+    q.onerror = () => rej(q.error); work.onabort = () => rej(work.error ?? q.error);
+  });
 }
 
+/** The saved drawings, newest first; fails when they cannot be read. */
+export async function loadBricks(): Promise<Brick[]> { return ((await tx('readonly', s => s.getAll())) as Brick[]).sort((a, b) => b.at - a.at); }
 export async function listBricks(): Promise<Brick[]> {
-  try { return ((await tx('readonly', s => s.getAll())) as Brick[]).sort((a, b) => b.at - a.at); } catch { return []; }
+  try { return await loadBricks(); } catch { return []; }
 }
 /** The library's limits: bricks hold their pictures whole, and every list reads them all. */
 const MAX_BRICKS = 200, MAX_BRICK_CHARS = 5_000_000;
 
-export async function saveBrick(name: string, clip: Clip): Promise<Brick> {
+export async function saveBrick(name: string, clip: Clip, kind?: OwnKind): Promise<Brick> {
   // covers hide content that is not part of the brick, and are never pasted from it (see pasteClip)
   clip = { ...clip, page: { ...clip.page, covers: [] } };
-  if (JSON.stringify(clip).length > MAX_BRICK_CHARS) throw new Error(t('That is too big to keep as a brick (over 5 MB, mostly pictures). Pick fewer items, or smaller pictures.'));
-  if ((await listBricks()).length >= MAX_BRICKS) throw new Error(t('The brick library is full ({n} bricks). Delete some you no longer use, then save this one.', { n: MAX_BRICKS }));
-  const b: Brick = { id: `B${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`, name: name.trim().slice(0, 80) || 'Brick', clip, at: Date.now() };
-  await tx('readwrite', s => s.put(b));
+  if (JSON.stringify(clip).length > MAX_BRICK_CHARS) throw new Error(t('That is too big to keep (over 5 MB, mostly pictures). Pick fewer items, or smaller pictures.'));
+  if ((await listBricks()).length >= MAX_BRICKS) throw new Error(t('Your drawings are full ({n} saved). Delete some you no longer use, then save this one.', { n: MAX_BRICKS }));
+  const b: Brick = { id: `B${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`, name: name.trim().slice(0, 80) || 'Brick', clip, at: Date.now(), ...(kind ? { kind } : {}) };
+  await put(b);
   return b;
 }
+async function put(b: Brick) {
+  try { await tx('readwrite', s => s.put(b)); }
+  catch (e) { throw (e as DOMException)?.name === 'QuotaExceededError' ? new Error(t('This computer has no room left for it. Delete some of your drawings, or free some disk space.')) : e; }
+}
+export async function renameBrick(id: string, name: string) {
+  const b = (await loadBricks()).find(x => x.id === id); if (!b) return;
+  await put({ ...b, name: name.trim().slice(0, 80) || b.name });
+}
+/** The saved signatures only (Settings, Privacy and data). */
+export async function clearSignatures() { for (const b of await listBricks()) if (b.kind === 'signature') await deleteBrick(b.id); }
 export async function deleteBrick(id: string) { await tx('readwrite', s => s.delete(id)); }
 /** Empties the library (Settings, Privacy and data). */
 export async function clearBricks() { try { await tx('readwrite', s => s.clear()); } catch { /* no library yet */ } }

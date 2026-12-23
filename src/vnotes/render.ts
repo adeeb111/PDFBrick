@@ -3,7 +3,7 @@
    drawn as SVG on paper with a hand-drawn line: boxes that wobble a little, a star by each heading, doodles by the
    callouts, tables ruled by hand. The same writing always gives the same drawing (the wobble is seeded). */
 import type { Page, Section, Block, Callout, Run } from './parse';
-import { runs } from './parse';
+import { flowOf, runs } from './parse';
 
 export type PaperKind = 'ruled' | 'dotted' | 'grid' | 'plain';
 export type FontId = 'kalam' | 'caveat' | 'patrick';
@@ -187,15 +187,7 @@ function drawBlock(b: Block, x: number, y: number, w: number, c: Ctx, seed: stri
 }
 /** A flow (A --> B, A -- yes --> B) drawn in rows by its steps: what comes first on the left. */
 function flow(src: string, x: number, y: number, w: number, c: Ctx, rnd: () => number): Placed {
-  const edges: { a: string; b: string; label: string }[] = [], names: string[] = [];
-  const name = (s: string) => { const m = /^([\w-]+)\s*[[({]+\s*(.*?)\s*[\])}]+$/.exec(s.trim()); const id = m ? m[1] : s.trim(); const label = m ? m[2] : s.trim(); if (!names.includes(id)) names.push(id); labels.set(id, labels.get(id) && !m ? labels.get(id)! : label); return id; };
-  const labels = new Map<string, string>();
-  for (const l of src.split('\n')) {
-    if (/^\s*(graph|flowchart)\b/i.test(l) || !l.trim()) continue;
-    const parts = l.split(/\s*(?:--(?!>)\s*(.+?)\s*-->|-->|->|==>)\s*/);
-    if (parts.length < 2) { name(l); continue; }
-    for (let i = 0; i + 2 < parts.length + 1; i += 2) { if (parts[i + 2] === undefined) break; edges.push({ a: name(parts[i]), b: name(parts[i + 2]), label: parts[i + 1] ?? '' }); }
-  }
+  const { labels, edges } = flowOf(src), names = [...labels.keys()];
   if (!names.length) return { svg: '', h: 0 };
   const depth = new Map<string, number>(); for (const n of names) depth.set(n, 0);
   for (let k = 0; k < names.length; k++) for (const e of edges) if (e.a !== e.b && depth.get(e.b)! < depth.get(e.a)! + 1 && depth.get(e.a)! < names.length) depth.set(e.b, depth.get(e.a)! + 1);
@@ -223,7 +215,7 @@ function drawSection(s: Section, x: number, y: number, w: number, c: Ctx, seed: 
   const { base } = c, hs = base * 1.2, title = s.title ? wrapRuns([{ t: s.title }], w - base * 1.5, hs, c.m) : [], head = title.length ? base * 1.9 + (title.length - 1) * hs * 1.25 : 0, pad = base * 0.75;
   const plainCallout = !s.title && s.blocks.length === 1 && s.blocks[0].k === 'callout';
   let yy = y + head + (plainCallout ? 0 : pad), body = '';
-  for (const [i, b] of s.blocks.entries()) { const d = drawBlock(b, x + (plainCallout ? 0 : pad), yy, w - (plainCallout ? 0 : pad * 2), c, `${seed}.${i}`); body += d.svg; yy += d.h + base * 0.55; }
+  for (const [i, b] of s.blocks.entries()) { const d = drawBlock(b, x + (plainCallout ? 0 : pad), yy, w - (plainCallout ? 0 : pad * 2), c, `${seed}.${i}`); body += b.at === undefined ? d.svg : `<g data-line="${b.at}" pointer-events="bounding-box">${d.svg}</g>`; yy += d.h + base * 0.55; }
   if (s.blocks.length) yy -= base * 0.55;
   const h = yy - y + (plainCallout ? 0 : pad), rnd = seeded(seed);
   const star = s.title ? `<g transform="${doodleAt(c, x, y + base * 0.18, base * 1.05)}"><path d="${DOODLE.star}" fill="${c.th.accent}" stroke="${c.th.accent}" stroke-width="2" stroke-linejoin="round"/></g>${title.map((ln, i) => { let xx = x + base * 1.5; return inOrder(ln.words, c.rtl).map(({ w: wd, flip }, j) => { const at = xx; xx += wd.w + ln.words[j].space; return put(c, at, y + base * 1.08 + i * hs * 1.25, hs, ` fill="${c.th.head}"`, wd.t, { flip }); }).join(''); }).join('')}` : '';
@@ -260,12 +252,12 @@ export function drawNotes(pages: Page[], st: Style, words: Words, m: Measure): D
   const c: Ctx = { W, H, base, lh, th, st, m: ms, words, family: font.family, fs: font.scale, rtl: readsFromRight(written) };
   const left = (st.spiral ? base * 3.2 : base * 1.8) + (st.margin ? base * 1.2 : 0), right = base * 1.8, top = base * 1.4, foot = st.footer ? base * 2.6 : base * 1.4;
   const cols = st.cols || (W >= 700 ? 2 : 1), gutter = base * 1.3, cw = (W - left - right - gutter * (cols - 1)) / cols;
-  const out: { title: string; sub: string; svg: string[] }[] = [];
+  const out: { title: string; sub: string; svg: string[]; at?: number }[] = [];
   for (const p of pages) {
-    let pg = { title: p.title, sub: p.sub, svg: [] as string[] }, bottoms: number[] = [];
+    let pg = { title: p.title, sub: p.sub, svg: [] as string[], at: p.at }, bottoms: number[] = [];
     const headH = (q: typeof pg) => (q.title ? base * 3.6 : 0) + (q.sub ? lh * 1.3 : 0) + base * 0.6;
     const start = () => { bottoms = Array(cols).fill(top + headH(pg)); };
-    const newPage = () => { out.push(pg); pg = { title: p.title, sub: '', svg: [] }; start(); };
+    const newPage = () => { out.push(pg); pg = { title: p.title, sub: '', svg: [], at: p.at }; start(); };
     start();
     const queue = [...p.sections];
     while (queue.length) {
@@ -318,6 +310,7 @@ export function drawNotes(pages: Page[], st: Style, words: Words, m: Measure): D
       head += `<path d="${handLine(cx - tw / 2, top + full * 1.25, cx + tw / 2, top + full * 1.25, rnd, 1.4)}" fill="none" stroke="${th.accent}" stroke-width="${f1(base * 0.18)}" stroke-linecap="round"/>`;
       if (pg.sub) head += put(c, cx, top + base * 3.6 + base, fit(pg.sub, base * 1.05, room, m), ` fill="${th.ink}"`, pg.sub, { mid: true, flip: other(pg.sub) });
     }
+    if (head && pg.at !== undefined) head = `<g data-line="${pg.at}" pointer-events="bounding-box">${head}</g>`;
     const tag = N > 1 ? `${st.tag ? `${st.tag} · ` : ''}${words.page.replace('{n}', () => String(i + 1)).replace('{all}', () => String(N))}` : st.tag;
     if (tag) { const tw = m(tag, base * 0.85) + base * 1.4, x0 = W - right - tw; head += `<path d="${handBox(x0, base * 0.5, tw, base * 1.6, rnd, 0.8, 6)}" fill="none" stroke="${th.box}" stroke-width="1.3"/>${put(c, x0 + tw / 2, base * 0.5 + base * 1.1, base * 0.85, ` fill="${th.ink}"`, tag, { mid: true, flip: readsFromRight(tag) !== c.rtl })}`; }
     if (st.footer) head += `<path d="${handLine(left, H - base * 2.2, W - right, H - base * 2.2, rnd, 1)}" fill="none" stroke="${th.ink}" stroke-width="1.2"/>${put(c, left + (W - left - right) / 2, H - base * 0.9, fit(st.footer, base * 0.95, W - left - right, m), ` fill="${th.ink}"`, st.footer, { mid: true, flip: readsFromRight(st.footer) !== c.rtl })}`;

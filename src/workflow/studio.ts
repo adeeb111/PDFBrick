@@ -1,5 +1,6 @@
 // Workflow Studio: build a stack of bricks once, run it on any number of files.
 import { backCrumb } from '../app/nav';
+import { addSheetTab, showTabOf } from '../app/sheet-tabs';
 import { controller } from '../app/state';
 import { esc, toast, download } from '../app/dom';
 import { askForm, ask } from '../app/form';
@@ -20,13 +21,15 @@ export function openStudioWith(o: Handed) { handed = o; openStudio(); take(); }
 export function openStudio() {
   // one Studio at a time: two would each save their own copy of the workflows
   const there = document.querySelector<HTMLElement>('.wfstudio');
-  if (there) { there.focus(); return; }
+  if (there) { showTabOf(there); there.focus(); return; }
   let flows = loadFlows(), cur = flows[0]?.id ?? '';
   const opener = document.activeElement as HTMLElement | null;
   const el = document.createElement('div');
   el.className = 'studio wfstudio'; el.tabIndex = -1;
   el.setAttribute('role', 'dialog'); el.setAttribute('aria-modal', 'true'); el.setAttribute('aria-label', t('Workflow Studio'));
   document.body.append(el);
+  /* a tab beside the open files (a workflow is kept as it is changed, so it is never unsaved); a run goes on behind another tab */
+  addSheetTab(el, () => t('Workflow Studio'), () => false, '<circle cx="6" cy="6" r="2.5"/><circle cx="18" cy="12" r="2.5"/><circle cx="6" cy="18" r="2.5"/><path d="M8.5 6H12v12H8.5M12 12h3.5"/>', '');
   type Loaded = { U: typeof import('./bricks-ui'); B: typeof import('../bricks/studio-flow'); R: typeof import('./studio-run'); W: typeof import('./watch'); brick: typeof import('../bricks/registry')['brick'] };
   let L: Loaded | null = null, broken = '';
   /** The run or dry run going on now: until it ends only Stop, the Run log and Close work. */
@@ -134,10 +137,12 @@ export function openStudio() {
     if (desk()) void L?.W.studioClosed();
     if (opener?.isConnected) opener.focus();
   };
-  /* (asked for by the run itself, which is then still the job: it closes once the run has ended) */
-  const finished = () => { void (job?.done ?? Promise.resolve()).then(close); };
+  /* (asked for by the run itself, which is then still the job: it closes once the run has ended; in a tab it only stays behind the results) */
+  const finished = () => { if (el.classList.contains('tabbed')) return; void (job?.done ?? Promise.resolve()).then(close); };
   /* Escape closes the studio, as it does Story; a dialog opened from it (step settings, Run log) closes first */
   const onKey = (e: KeyboardEvent) => {
+    /* (behind another tab, or with the keyboard in the title bar above it, the key is not for it) */
+    if (el.hidden || (el.classList.contains('tabbed') && e.target !== document.body && !el.contains(e.target as Node))) return;
     if (e.key !== 'Escape' || e.defaultPrevented || document.querySelector('.dialog-wrap') || escapeClears(e, askEl)) return;
     e.stopPropagation(); e.preventDefault();
     void close();

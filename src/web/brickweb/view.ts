@@ -4,6 +4,8 @@
 import { esc, toast } from '../../app/dom';
 import { t, tn } from '../../i18n/i18n';
 import { backCrumb } from '../../app/nav';
+import { addSheetTab, showTabOf, tabChanged } from '../../app/sheet-tabs';
+import { unsavedElsewhere } from '../../app/state';
 import { keyMenu } from '../../app/menu';
 import { Archive, EXTRA, isPage, writeArchive, writeZip, type FileInfo } from './archive';
 import { Broken } from './zip';
@@ -47,7 +49,8 @@ async function load(f: Chosen): Promise<{ a: Archive; held: Held; fresh: boolean
 }
 export async function openWeb(f: Chosen): Promise<boolean> {
   if (!WEB.test(f.name)) { toast(t('Choose a .brickweb, .wacz or .warc file.'), 'bad'); return false; }
-  if (document.querySelector('.webview')) { toast(t('A website is already open. Close it first.')); return false; }
+  const there = document.querySelector<HTMLElement>('.webview');
+  if (there) { showTabOf(there); toast(t('A website is already open. Close it first.')); return false; }
   try { const x = await load(f); if (!x) return false; show(x.a, x.held, f.name.replace(WEB, '') + '.brickweb', x.fresh); return true; } catch (e) { toast(t('{name} could not be opened: {reason}.', { name: f.name, reason: refused(e) }), 'bad'); return false; }
 }
 
@@ -74,6 +77,11 @@ function show(a: Archive, held: Held, fileName: string, fresh: boolean) {
       <div class="wscanvas wvstage"></div>
       <aside class="wsside"><div class="wvtabs" role="tablist">${TABS.map(([k, n, x]) => `<button role="tab" aria-selected="${k === 'about'}" data-tab="${k}">${ic(x)}${esc(n)}</button>`).join('')}</div><div class="wvside"></div></aside></div>`;
   document.body.append(el);
+  /* closing PDFBrick asks about it too: it may be behind another tab, out of sight */
+  const listed = () => (unsaved() ? [a.manifest.name] : []); unsavedElsewhere.add(listed);
+  /* while a page of it is open in Web Studio, it is changed and saved there only: two sets of changes would undo each other */
+  let studio: typeof import('../studio') | null = null;
+  const inStudio = () => { if (studio?.editedFrom() !== el) return false; toast(t('Web Studio is already open. Close it first.')); return true; };
 
   // ---------------------------------------------------------------- the page
   const frame = (html: string, label: string) => {
@@ -177,6 +185,7 @@ function show(a: Archive, held: Held, fileName: string, fresh: boolean) {
   }
   const unsaved = () => d.count > 0 || fresh || dirty.rules || dirty.content;
   function paintDraft() {
+    tabChanged();
     const line = q('.wvdraft'); line.hidden = !unsaved(); if (line.hidden) return;
     const n = d.count, last = d.steps[d.steps.length - 1];
     line.innerHTML = `${ic('<path d="m4 20 4-1L19 8a2.1 2.1 0 0 0-3-3L5 16z"/>')}<span>${esc(fresh && !n ? t('Not saved as a .brickweb file yet.') : n ? tn(n, '{n} file changed, not saved yet.', '{n} files changed, not saved yet.') : t('Not saved yet.'))}</span>
@@ -190,6 +199,7 @@ function show(a: Archive, held: Held, fileName: string, fresh: boolean) {
   const desk: Desk = {
     get a() { return a; }, get d() { return d; }, get finder() { return finder; }, get page() { return now; }, tab: 'about', report: null, drawn: null, results: null, seal: null, rules: [], collections: [], other: null, job, go: p => go(p),
     async change(name, words, work, some = () => true) {
+      if (inStudio()) return null;
       let r: Awaited<ReturnType<typeof work>> | null;
       try { const had = d.steps.length; r = await job(words, step => d.step(name, () => work(d, step), x => !stop && some(x))); if (r === null || stop || d.steps.length === had && !some(r)) { if (r !== null && !stop) toast(t('Nothing to change.')); return null; } } catch (e) { toast((e as Error).message === 'room' ? t('That is too much to change at once. Keep what is here first.') : t('Not done: {reason}', { reason: refused(e) }), 'bad'); return null; }
       undo.push(settled); settled = JSON.stringify(desk.collections); changed(); void draw(); await paint(); return r;
@@ -227,6 +237,7 @@ function show(a: Archive, held: Held, fileName: string, fresh: boolean) {
   const failed = (e: unknown) => import('../../app/native').then(n => toast(n.changedElsewhere(e) ? t('{name} was changed by another program after it was opened here, so it was not saved over.', { name: a.manifest.name }) : t('Not saved: {reason}', { reason: e instanceof Broken ? refused(e) : n.fromDesktop(e) }), 'bad'));
   /** Writes the draft into the file as a new version. `seal`: what the last check found, kept with it. */
   async function keep(sealed?: { report: Report; results: Result[] }, forgets = false): Promise<boolean> {
+    if (inStudio()) return false;
     const extra = new Map<string, Uint8Array | null>(); if (dirty.rules) extra.set(EXTRA.tests, rulesBytes(desk.rules)); if (dirty.content) extra.set(EXTRA.content, contentBytes(desk.collections));
     const all = d.now(), { start } = d; if (!all.has(start)) { toast(t('A website needs at least one page.'), 'bad'); return false; }
     const note = [...new Set(d.steps.map(s => s.name))].slice(0, 4).join(', '), where = held.path && !fresh ? { over: true as const } : { name: fileName };
@@ -287,7 +298,7 @@ function show(a: Archive, held: Held, fileName: string, fresh: boolean) {
       const r = await job(t('Making the PDF…'), step => P.toPdf(finder, list, { title, paper: /^en-(US|CA)|^es-MX/.test(navigator.language) ? 'letter' : 'a4', step })); if (!r) return;
       r.left.push(...all.slice(MOST_PAGES));
       await (await import('../../app/actions')).openFiles([{ name: `${title.replace(/[\\/:*?"<>|]+/g, '-').slice(0, 80)}.pdf`, bytes: r.bytes }]);
-      toast(r.left.length ? tn(r.left.length, 'The PDF is open, without {n} page that could not be drawn.', 'The PDF is open, without {n} pages that could not be drawn.') : t('The PDF is open.'), r.left.length ? 'bad' : 'ok', { label: t('Show it'), run: () => void leave() });
+      toast(r.left.length ? tn(r.left.length, 'The PDF is open, without {n} page that could not be drawn.', 'The PDF is open, without {n} pages that could not be drawn.') : t('The PDF is open.'), r.left.length ? 'bad' : 'ok', el.classList.contains('tabbed') ? undefined : { label: t('Show it'), run: () => void leave() });
     } catch (e) { toast(t('The PDF could not be made: {reason}', { reason: refused(e) }), 'bad'); }
   }
   function exports(anchor: HTMLElement) {
@@ -315,14 +326,15 @@ function show(a: Archive, held: Held, fileName: string, fresh: boolean) {
     await desk.change(t('Back to {name}', { name: day(v.at) }), t('Going back…'), async x => { x.clear(); for (const p of a.index.files.keys()) if (!i.files.has(p)) x.changes.set(p, null); for (const [p, f] of i.files) if (a.index.files.get(p)?.sha256 !== f.sha256) x.changes.set(p, f); x.missing = i.missing; return x.changes.size; }, n => n > 0) !== null && await keep();
   }
   async function editPage() {
-    const { editWeb } = await import('../studio'), site: Site = { name: a.manifest.name, files: new Map(), changed: new Set(), web: { a, held, gone: new Set(), start: d.start, missing: d.missing, saved: (b, h) => { fresh = false; void renew(b, h); } } };
+    studio = await import('../studio');
+    const { editWeb } = studio, site: Site = { name: a.manifest.name, files: new Map(), changed: new Set(), web: { a, held, gone: new Set(), start: d.start, missing: d.missing, saved: (b, h) => { fresh = false; void renew(b, h); } } };
     /* (what is changed here and not kept yet goes along, and is saved with the page) */
     for (const [p, f] of d.changes) if (!f) site.web!.gone.add(p); else { site.files.set(p, await d.read(p)); site.changed.add(p); }
-    try { await editWeb(site, now); } catch (e) { toast(t('{name} could not be opened: {reason}.', { name: now, reason: refused(e) }), 'bad'); }
+    try { await editWeb(site, now, el); } catch (e) { toast(t('{name} could not be opened: {reason}.', { name: now, reason: refused(e) }), 'bad'); }
   }
   async function leave() {
     if (unsaved()) { const { askUnsaved } = await import('../../app/form'), x = await askUnsaved(t('Save the changes to {name}?', { name: a.manifest.name })); if (!x) return; if (x === 'save' && !await keep()) return; }
-    stop = true; turn++; picking?.(null); whole?.free(); el.remove();
+    stop = true; turn++; picking?.(null); whole?.free(); unsavedElsewhere.delete(listed); el.remove();
   }
 
   new ResizeObserver(() => { if (desk.other && !seen) fit(); }).observe(q('.wvstage'));
@@ -340,8 +352,8 @@ function show(a: Archive, held: Held, fileName: string, fresh: boolean) {
       case 'stop': stop = true; if (picking) { const p = picking; picking = null; p(null); } break;
       case 'rename': await rename(desk, now); break;
       case 'before': await desk.compare({ id: 'file', label: t('Before'), index: a.index, finder: new Finder(fileOf(a)) }); break;
-      case 'undo': { const n = d.undo(), c = undo.pop(); if (n === null) break; if (c !== undefined) { desk.collections = JSON.parse(c); settled = c; } if (!d.count && desk.other?.id === 'file') { desk.other = null; seen = false; } changed(); void draw(); await paint(); break; }
-      case 'discard': { const { ask } = await import('../../app/form'); if (!await ask(t('Throw away every change that is not saved?'), t('Throw away'))) break; dirty = { rules: false, content: false }; await renew(a, held); break; }
+      case 'undo': { if (inStudio()) break; const n = d.undo(), c = undo.pop(); if (n === null) break; if (c !== undefined) { desk.collections = JSON.parse(c); settled = c; } if (!d.count && desk.other?.id === 'file') { desk.other = null; seen = false; } changed(); void draw(); await paint(); break; }
+      case 'discard': { if (inStudio()) break; const { ask } = await import('../../app/form'); if (!await ask(t('Throw away every change that is not saved?'), t('Throw away'))) break; dirty = { rules: false, content: false }; await renew(a, held); break; }
       case 'keep': await keep(); break;
       case 'see': seen = !seen; await draw(); break;
       case 'uncompare': await desk.compare(null); break;
@@ -349,5 +361,7 @@ function show(a: Archive, held: Held, fileName: string, fresh: boolean) {
       case 'edit': await editPage(); break;
     }
   });
+  /* a tab beside the open files */
+  addSheetTab(el, () => a.manifest.name, () => unsaved(), '<circle cx="12" cy="12" r="8.5"/><path d="M3.5 12h17M12 3.5c2.6 2.4 3.8 5.2 3.8 8.5s-1.2 6.1-3.8 8.5c-2.6-2.4-3.8-5.2-3.8-8.5s1.2-6.1 3.8-8.5z"/>', '.wvfind');
   void renew(a, held);
 }

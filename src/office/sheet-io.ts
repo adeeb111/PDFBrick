@@ -26,7 +26,7 @@ import { readValid, validXml, cleanValid, type Valid } from './sheet-valid';
 import { readProtect, cleanProtect, protectXml, type Protect } from './sheet-protect';
 import { readSparks, sparksExt, cleanSparks, type Spark } from './sheet-spark';
 import { readPivot, cleanPivot, pivotXml, type Pivot } from './sheet-pivot';
-import { boxOf as tableBox, columns as tableColumns, tableXml, toFileStructured, validName, type Table } from './sheet-table';
+import { boxOf as tableBox, columns as tableColumns, structured, renameTable, tableXml, toFileStructured, validName, type Table } from './sheet-table';
 import { readDxfs, readRules, rulesXml, dxfXml, cleanRule, type CfRule, type CfLook } from './sheet-cf';
 
 /** A chart or picture from the file, where it sits: its top-left cell and the offset into it, and its size (in
@@ -48,9 +48,13 @@ export interface Style { b?: boolean; i?: boolean; color?: string; fill?: string
   /** where the text stands in a cell taller than it, when the file says so (Excel's own is the bottom): kept, and
    *  written back */
   va?: 'top' | 'center';
+  /** Excel's indent: steps in from the side the text stands at (with align left or right) */
+  ind?: number;
   /** the Excel number format the cell came with (code: its format code, or "builtin:N"), written back as it was while
    *  the cell keeps the format it was read as (fmt), so saving does not change how Excel shows it */
   xl?: { code: string; fmt?: NumFmt } }
+/** The most steps Excel indents a cell. */
+export const MAX_INDENT = 250;
 /** A row or column inserted (d 1) or removed (d -1) at `at` (0-based). */
 export type LineMove = { row: boolean; at: number; d: 1 | -1 };
 /** Rows sorted: where each row that moved went (from, to), in columns c1 to c2 only. */
@@ -326,6 +330,54 @@ export function renameSheet(book: Sheet[], i: number, to: string): void {
   book[i].name = to;
 }
 
+/** Takes sheet i out of a workbook, as Excel does: what read its cells (formulas and names on any sheet, rules, charts)
+ *  says #REF!, a span of sheets that started or ended with it (Jan:Mar!A1) starts or ends with the next one in it, and
+ *  small charts drawn from it go. A pivot table made here from it stays as its cells. */
+export function removeSheet(book: Sheet[], i: number): void {
+  const gone = book[i], rest = book.filter((_, k) => k !== i), low = (n: string) => n.toLowerCase(), at = (n: string) => book.findIndex(b => low(b.name) === low(n));
+  const is = (n: string | undefined) => n !== undefined && low(n) === low(gone.name);
+  const tables = (gone.tables ?? []).map(tb => ({ sheet: gone.name, t: tb })), cell = (_n: string, r: number, c: number) => gone.cells.get(key(r, c)) ?? '';
+  const fix = (f: string, home: string, r = 0, c = 0) => mapRefs(tables.length ? structured(f, tables, { sheet: home, r, c }, cell) : f, q => {
+    if (!is(q.sheet) && !is(q.sheet2)) return undefined;
+    if (q.sheet2 === undefined || is(q.sheet) === is(q.sheet2)) return '#REF!';
+    const other = at((is(q.sheet) ? q.sheet2 : q.sheet)!), next = other < 0 ? undefined : book[i + (other > i ? 1 : -1)].name;
+    if (next === undefined) return '#REF!';
+    const a = is(q.sheet) ? next : q.sheet, b = is(q.sheet2) ? next : q.sheet2;
+    return { ...q, sheet: a, sheet2: low(a!) === low(b!) ? undefined : b };
+  });
+  const rule = <T extends { f?: string[] }>(q: T, home: string): T => (q.f ? { ...q, f: q.f.map(f => fix(`=${f}`, home).slice(1)) } : q);
+  for (const s of rest) {
+    for (const [k, v] of s.cells) if (isLive(s, k, v)) { const [r, c] = unkey(k), nv = fix(v, s.name, r, c); if (nv !== v) s.cells.set(k, nv); }
+    if (s.names) for (const [n, v] of Object.entries(s.names)) s.names[n] = fix(`=${v.replace(/^=/, '')}`, s.name).slice(1);
+    if (s.cf) s.cf = s.cf.map(q => rule(q, s.name));
+    if (s.valid) s.valid = s.valid.map(q => rule(q, s.name));
+    if (s.sparks) { s.sparks = s.sparks.filter(q => !/#REF!/.test(fix(`=${q.src}`, s.name))); if (!s.sparks.length) delete s.sparks; }
+    if (s.pivots) { s.pivots = s.pivots.filter(p => p.part || !is(p.source?.sheet)); if (!s.pivots.length) delete s.pivots; }
+    for (const a of s.art ?? []) if (a.chart) a.chart = a.chart.replace(/<((?:\w+:)?f)>([^<]*)<\/\1>/g, (_, tag: string, f: string) => `<${tag}>${x(fix(`=${unxml(f)}`, s.name).slice(1))}</${tag}>`);
+  }
+  book.splice(i, 1);
+}
+const unxml = (s: string) => s.replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&(?:apos|#39);/g, "'").replace(/&amp;/g, '&');
+
+/** A copy of sheet i put right after it, under a name of its own ("Budget (2)"), its tables too. What only the Excel
+ *  file holds (its charts and pictures, notes, links, pivot tables) is not in the copy. */
+export function copySheet(book: Sheet[], i: number): Sheet {
+  const { art: _art, moves: _moves, from: _from, pivots: _pivots, hidden: _hidden, deep: _deep, ...own } = book[i], s: Sheet = structuredClone(own);
+  const base = book[i].name.replace(/ \(\d+\)$/, '');
+  let n = 1, name: string; do { const tag = ` (${++n})`; name = base.slice(0, 31 - tag.length) + tag; } while (book.some(b => b.name.toLowerCase() === name.toLowerCase()));
+  s.id = sheetId(); s.name = name;
+  s.charts?.forEach((ch, k) => { ch.id = `C${Date.now().toString(36)}${k}`; });
+  const taken = new Set(book.flatMap(b => [...(b.tables ?? []).map(tb => tb.name.toLowerCase()), ...Object.keys(b.names ?? {}).map(q => q.toLowerCase())]));
+  for (const tb of s.tables ?? []) {
+    delete tb.part;
+    const was = tb.name, root = was.replace(/\d+$/, '') || was; let k = 1; while (taken.has(`${root}${k}`.toLowerCase())) k++;
+    tb.name = `${root}${k}`; taken.add(tb.name.toLowerCase());
+    for (const [at, v] of s.cells) if (isLive(s, at, v)) { const nv = renameTable(v, was, tb.name); if (nv !== v) s.cells.set(at, nv); }
+  }
+  book.splice(i + 1, 0, s);
+  return s;
+}
+
 /** Currency number formats: PDFBrick writes "#,##0.00 [$EUR]"; Excel's own forms carry a symbol. */
 export const CUR_SYMBOL: Record<string, string> = { '€': 'EUR', '£': 'GBP', '¥': 'JPY', '₹': 'INR', '৳': 'BDT', '₩': 'KRW', '₽': 'RUB', '₺': 'TRY', 'CHF': 'CHF' };
 /* currencies written in letters, and the other dollars: Excel puts them in brackets with the country ([$kr-41D]) or in
@@ -426,6 +478,7 @@ export function readXlsx(bytes: Uint8Array, parts?: Unzipped): Sheet[] {
     const bd = borders[Number(xf.attrs.borderId ?? 0)]; if (bd) s.bd = bd;
     if (al === 'center' || al === 'right' || al === 'left') s.align = al;
     if (/^(1|true)$/.test(alEl?.attrs.wrapText ?? '')) s.wrap = true;
+    if ((al === 'left' || al === 'right') && Number(alEl?.attrs.indent) >= 1) s.ind = Math.min(MAX_INDENT, Math.floor(Number(alEl!.attrs.indent)));
     { const va = alEl?.attrs.vertical; if (va === 'top' || va === 'center') s.va = va; }
     if (/^(0|false)$/.test(kids(xf, 'protection')[0]?.attrs.locked ?? '')) s.open = true;
     if (fmt) s.fmt = fmt;
@@ -925,7 +978,7 @@ export function writeXlsx(sheets: Sheet[], title: string, values?: (s: Sheet, r:
   /* a border per style (0 is none) */
   const edge = (n: string, e?: Edge) => (e ? `<${n} style="${e.s}">${e.c ? `<color rgb="FF${e.c.slice(1).toUpperCase()}"/>` : '<color auto="1"/>'}</${n}>` : `<${n}/>`);
   const bordersXml = '<border><left/><right/><top/><bottom/><diagonal/></border>' + st.map(s => `<border>${edge('left', s.bd?.l)}${edge('right', s.bd?.r)}${edge('top', s.bd?.t)}${edge('bottom', s.bd?.b)}<diagonal/></border>`).join('');
-  const xfsXml = st.map((s, i) => `<xf numFmtId="${fmtOf(s)}" fontId="${i}" fillId="${i + 2}" borderId="${s.bd ? i + 1 : 0}" xfId="0" applyFont="1" applyFill="1"${s.bd ? ' applyBorder="1"' : ''} applyNumberFormat="1"${s.align || s.wrap || s.va ? ' applyAlignment="1"' : ''}${s.open ? ' applyProtection="1"' : ''}${s.align || s.wrap || s.va || s.open ? `>${s.align || s.wrap || s.va ? `<alignment${s.align ? ` horizontal="${s.align}"` : ''}${s.va ? ` vertical="${s.va}"` : ''}${s.wrap ? ' wrapText="1"' : ''}/>` : ''}${s.open ? '<protection locked="0"/>' : ''}</xf>` : '/>'}`).join('');
+  const xfsXml = st.map((s, i) => `<xf numFmtId="${fmtOf(s)}" fontId="${i}" fillId="${i + 2}" borderId="${s.bd ? i + 1 : 0}" xfId="0" applyFont="1" applyFill="1"${s.bd ? ' applyBorder="1"' : ''} applyNumberFormat="1"${s.align || s.wrap || s.va ? ' applyAlignment="1"' : ''}${s.open ? ' applyProtection="1"' : ''}${s.align || s.wrap || s.va || s.open ? `>${s.align || s.wrap || s.va ? `<alignment${s.align ? ` horizontal="${s.align}"` : ''}${s.va ? ` vertical="${s.va}"` : ''}${s.wrap ? ' wrapText="1"' : ''}${s.ind && (s.align === 'left' || s.align === 'right') ? ` indent="${s.ind}"` : ''}/>` : ''}${s.open ? '<protection locked="0"/>' : ''}</xf>` : '/>'}`).join('');
   files['xl/styles.xml'] = `${XML}<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">${numFmtsXml}<fonts count="${st.length}">${fontsXml}</fonts><fills count="${st.length + 2}">${fillsXml}</fills><borders count="${st.length + 1}">${bordersXml}</borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="${st.length}">${xfsXml}</cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles>${dxfs.length ? `<dxfs count="${dxfs.length}">${dxfs.map(dxfXml).join('')}</dxfs>` : ''}</styleSheet>`;
   // Excel needs one sheet showing: when every sheet was hidden, the first one shows and the rest stay hidden
   files['xl/workbook.xml'] = `${XML}<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets>${sheets.map((sh, i) => `<sheet name="${x(names[i])}" sheetId="${i + 1}"${sh.hidden && (i > 0 || sheets.some(o => !o.hidden)) ? ` state="${sh.deep ? 'veryHidden' : 'hidden'}"` : ''} r:id="rIdS${i + 1}"/>`).join('')}</sheets>${namesXml(sheets, fileFormula)}<calcPr calcId="191029" fullCalcOnLoad="1"/>${pivotCaches.length ? `<pivotCaches>${pivotCaches.map(pc => `<pivotCache cacheId="${pc.id}" r:id="${pc.rid}"/>`).join('')}</pivotCaches>` : ''}</workbook>`;
@@ -963,6 +1016,8 @@ export function bookFromJson(raw: unknown): Sheet[] {
       if (st.open === true) ok.open = true;
       if (st.align === 'left' || st.align === 'center' || st.align === 'right') ok.align = st.align;
       if (st.wrap === true) ok.wrap = true;
+      if (st.va === 'top' || st.va === 'center') ok.va = st.va;
+      if (Number.isInteger(st.ind) && st.ind! >= 1 && st.ind! <= MAX_INDENT) ok.ind = st.ind;
       if (st.bd && typeof st.bd === 'object') { const bd: NonNullable<Style['bd']> = {}; for (const k of ['l', 'r', 't', 'b'] as const) { const e = (st.bd as Record<string, { s?: unknown; c?: unknown }>)[k]; if (e && (EDGE_STYLES as readonly string[]).includes(String(e.s))) bd[k] = /^#[0-9a-f]{6}$/i.test(String(e.c)) ? { s: String(e.s), c: String(e.c) } : { s: String(e.s) }; } if (Object.keys(bd).length) ok.bd = bd; }
       if (typeof st.fmt === 'string' && /^[a-z]{1,12}$/.test(st.fmt)) ok.fmt = st.fmt;
       if (typeof st.cur === 'string' && /^[A-Z]{3}$/.test(st.cur)) ok.cur = st.cur;

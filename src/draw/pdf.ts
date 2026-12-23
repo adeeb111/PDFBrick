@@ -262,7 +262,7 @@ function primOps(p: Prim, ctx: Ctx): PDFOperator[] {
     if (p.t === 'rect' && p.double) ops.push(setLineWidth(0.6), ...roundRectOps(p.x + 3, p.y + 3, Math.max(0, p.w - 6), Math.max(0, p.h - 6), Math.max(0, p.r - 3)), stroke());
   } else if (p.t === 'poly') {
     if (p.pts.length < 2) { ops.push(popGraphicsState()); return ops; }
-    ops.push(setLineWidth(p.sw), setStrokingRgbColor(...col(hex(p.stroke))), setLineCap(LineCapStyle.Round), setLineJoin(LineJoinStyle.Round));
+    ops.push(setLineWidth(p.sw), setStrokingRgbColor(...col(hex(p.stroke))), setLineCap(p.butt ? LineCapStyle.Butt : LineCapStyle.Round), setLineJoin(LineJoinStyle.Round));
     if (p.dash === 'dash') ops.push(setDashPattern([6, 4], 0)); else if (p.dash === 'dot') ops.push(setDashPattern([1.5, 3], 0));
     // a filled outline (a diamond, a slanted box) is closed and filled under its stroke
     /* its holes (a ring traced from a picture) are more closed outlines, cut out by the even-odd rule */

@@ -59,7 +59,7 @@ const STEPS = (): Record<Kind, Step[]> => ({
   ],
   write: [
     { label: t('Add a logo'), hint: t('Your logo in the top corner of page 1; remembered for next time'), keep: true, run: async a => (await import('../office/finish')).addLogo(a) },
-    { label: t('Add a drawing'), hint: t('One of your saved drawings (Draw › Bricks): a diagram, a signature block, a letterhead'), keep: true, run: async a => (await import('../office/finish')).addDrawing(a) },
+    { label: t('Add a drawing'), hint: t('One of your saved drawings (Draw › Your drawings): a logo, a banner, a diagram'), keep: true, run: async a => (await import('../office/finish')).addDrawing(a) },
     { label: t('Mark it'), hint: t('Confidential, Internal only, Draft and more, across every page'), keep: true, run: async a => (await import('../office/finish')).addMark(a) },
     { label: t('Page colour'), hint: t('A soft colour on every page; Print can leave it out'), keep: true, run: async a => (await import('../office/finish')).addPageColor(a) },
     { label: t('Lock with a password'), hint: t('Protect: a password to open it, and whether printing and copying are allowed'), run: tool('protect') },

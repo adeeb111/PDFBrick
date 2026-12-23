@@ -365,7 +365,7 @@ export function template(id: TemplateId, cx: number, cy: number, color = '#1F5FD
     p.texts.push({ id: uid('DT:'), text: 'Monthly dashboard', x: cx - 380, y: cy - 240, size: 22, color: '#16181D', b: true });
     note('Month · team · updated by', -380, -212, 11);
     [['$0', 'Revenue'], ['0', 'New customers'], ['0%', 'On time'], ['0', 'Open issues']].forEach(([n, l], i) => tinted({ text: `${n}\n${l}`, x: -285 + i * 190, y: -130, w: 170, h: 84, color: BRANCH[i], fill: '#F7F9FC', fs: 18 }));
-    tinted({ text: 'Chart: in Sheets select the cells ›\nChart › Brick, then Bricks here', x: -95, y: 70, w: 380, h: 220, color: '#9AA1AD', fs: 12 });
+    tinted({ text: 'Chart: in Sheets select the cells ›\nChart › Brick, then Your drawings here', x: -95, y: 70, w: 380, h: 220, color: '#9AA1AD', fs: 12 });
     p.tables.push({ id: uid('DT:'), x: cx + 120, y: cy - 40, cols: [150, 110], rows: [['Top five', 'Value'], ['', ''], ['', ''], ['', ''], ['', ''], ['', '']], header: true, fs: 11 });
     note('Numbers that update: in Sheets, Live puts a cell here and keeps it current.', -380, 220, 10);
   } else if (id === 'process-map') {
@@ -455,15 +455,15 @@ export function xhtml(html: string): string {
 }
 
 /** The page as an .svg file. `frames`: text boxes already laid out as words (Save as PNG draws those, since a picture
- *  holding HTML cannot be turned into a PNG), else each text box goes in as XHTML. */
-export function exportSvg(p: DPage, opts: { notes: boolean; drawing: boolean }, frames?: Map<string, Prim[]>): string | null {
+ *  holding HTML cannot be turned into a PNG), else each text box goes in as XHTML. `white`: a white page behind it. */
+export function exportSvg(p: DPage, opts: { notes: boolean; drawing: boolean }, frames?: Map<string, Prim[]>, white = true): string | null {
   // worked out once: the bounds and the picture come from the same primitives
   const prims = toPrims(p, opts).flatMap(pr => (pr.t !== 'frame' ? [pr] : frames ? frames.get(pr.id) ?? [] : [{ ...pr, html: xhtml(pr.html) }]));
   const bb = drawnBounds(p, opts, prims);
   if (!bb) return null;
   // characters XML does not allow (control codes pasted into a text) are left out
   const body = toSvg(prims, new Set()).replace(/ data-id="[^"]*"/g, '').replace(/[\x00-\x08\x0B\x0C\x0E-\x1F\uFFFE\uFFFF]/g, '');
-  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${bb.x} ${bb.y} ${bb.w} ${bb.h}" width="${Math.round(bb.w)}" height="${Math.round(bb.h)}" font-family="Inter, Helvetica, Arial, sans-serif"><rect x="${bb.x}" y="${bb.y}" width="${bb.w}" height="${bb.h}" fill="#fff"/>${body}</svg>`;
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${bb.x} ${bb.y} ${bb.w} ${bb.h}" width="${Math.round(bb.w)}" height="${Math.round(bb.h)}" font-family="Inter, Helvetica, Arial, sans-serif">${white ? `<rect x="${bb.x}" y="${bb.y}" width="${bb.w}" height="${bb.h}" fill="#fff"/>` : ''}${body}</svg>`;
 }
 
 /** A device icon as a picture draw.io can show: its path on the 24 x 24 grid, in the box's colour. */

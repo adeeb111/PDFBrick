@@ -10,6 +10,8 @@ export const SIZES = [8, 9, 10, 10.5, 11, 12, 14, 16, 18, 20, 22, 24, 26, 28, 36
 let saved: Range | null = null;
 export const activeFrame = (): HTMLElement | null => (document.activeElement as HTMLElement | null)?.closest?.('.ork-frame[contenteditable]') ?? null;
 export function saveSel() { const s = getSelection(); if (s?.rangeCount && activeFrame()) saved = s.getRangeAt(0).cloneRange(); }
+/** Nothing is kept: what goes in next is not put at an earlier cursor. */
+export function forgetSel() { saved = null; }
 export function restoreSel(): HTMLElement | null {
   if (!saved) return activeFrame();
   const frame = (saved.startContainer.parentElement ?? (saved.startContainer as HTMLElement)).closest?.('.ork-frame[contenteditable]') as HTMLElement | null;

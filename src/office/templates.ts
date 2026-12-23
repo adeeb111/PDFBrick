@@ -99,7 +99,7 @@ function infographic(): DPage[] {
     p.boxes.push(box({ text: big, shape: 'circle', x, y: 205, w: 120, h: 120, color: '#A6321F', fill: '#FBEDE9', fs: 26 }));
     p.frames.push(frame(x - 80, 275, 160, text(small, 13, '#3F4652', 'center')));
   });
-  p.boxes.push(box({ text: 'Your chart goes here: in Sheets select the cells › Chart › Brick, then in Draw › Bricks', x: W / 2, y: 445, w: W - 100, h: 190, color: '#9AA1AD' }));
+  p.boxes.push(box({ text: 'Your chart goes here: in Sheets select the cells › Chart › Brick, then in Draw › Your drawings', x: W / 2, y: 445, w: W - 100, h: 190, color: '#9AA1AD' }));
   const stops = ['Start', 'Milestone', 'Milestone', 'Today'];
   const ids = stops.map((s, i) => { const b = box({ text: s, x: 90 + i * 138, y: 680, w: 96, h: 40, color: '#3F6E95', fill: '#EAF1F8', fs: 11 }); p.boxes.push(b); return b.id; });
   ids.slice(1).forEach((b, i) => p.links.push({ id: id('DL:'), a: ids[i], b, arrow: 'to' }));

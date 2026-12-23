@@ -102,6 +102,10 @@ export function onlySavedSince(docId: string, shown: number | null): boolean {
   const from = revs.findIndex(r => r.id === shown), to = revs.findIndex(r => r.id === now);
   return from >= 0 && to > from && revs.slice(from + 1, to + 1).every(r => putIn.get(r.id) === docId);
 }
+/** Whether that version of the file has this stroke put in on that page. */
+export const inVersion = (rev: number, page: number, inkId: string) => !!putPages.get(rev)?.get(page)?.ink.some(k => k.id === inkId);
+/** Whether that version of the file still shows a stroke on that page that has been taken back since. */
+export const staleIn = (docId: string, rev: number, page: number) => drawings.isDirty(docId) && !!putPages.get(rev)?.get(page)?.ink.some(k => !drawings.page(docId, page).ink.some(x => x.id === k.id));
 /** A commit that keeps the drawings editable went in as `after`. */
 function wasPutIn(before: number, docId: string, pages: Map<number, DPage>) {
   watchUndo();

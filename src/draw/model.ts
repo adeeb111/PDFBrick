@@ -46,6 +46,7 @@ export interface DLink {
 }
 export interface DInk {
   id: string; col: string; kind: 'pen' | 'marker' | 'hl' | 'arrow';
+  flat?: boolean;                                          /* its ends cut square (words highlighted while reading) */
   straight?: boolean;                                      /* drawn point to point, not smoothed (CAD lines, area sides) */
   dash?: 'dash' | 'dot';
   fill?: string;                                           /* a closed outline filled (a triangle from Visio) */

@@ -12,7 +12,8 @@ import { viewOf } from '../ui/views';
 import { state, controller, renderer, refresh } from '../app/state';
 import { esc, $, toast, download } from '../app/dom';
 import { icons } from '../ui/icons';
-import { listBricks, saveBrick, deleteBrick, brickBounds } from '../draw/bricks';
+import { brickBounds, type Brick } from '../draw/bricks';
+import { chooseOwn, croppedSvg, framesAsWords, ownSize, saveForReuse, takeOwnDrops, toSave } from '../draw/own';
 import { drawings } from '../draw/store';
 import { NET_KIT, kitPiece, kitClip } from '../draw/netkit';
 import { LINK_TYPES, LINK_GROUPS, linkType, usedTypes, PROTOCOLS, protoName, type LinkType } from '../draw/linktypes';
@@ -30,6 +31,7 @@ import { smooth, snapShape, portAt, distToPolyline, type Pt } from '../draw/geom
 import { withoutArt } from '../draw/pdf';
 import { topLayer } from '../app/layers';
 import { typing } from '../app/typing';
+import type { Item } from '../app/contextmenu';
 import { commitDrawings, movePages, onlySavedSince, pagesAfter, stepBack, flattenOnSave } from '../draw/commit';
 import { PDFDocument } from 'pdf-lib';
 import { t, tn, dateTime } from '../i18n/i18n';
@@ -135,13 +137,13 @@ export function mountDraw(el: HTMLElement) {
       <button class="tool press" data-act="chart" title="${esc(t('Chart from Excel: pick a spreadsheet, the cells and the kind of chart'))}"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20V10M10 20V4M16 20v-7M3 20h18"/></svg>${esc(t('Chart'))}</button>
       <div class="menuwrap"><button class="tool press" data-act="menu-templates" aria-haspopup="menu" aria-expanded="false"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="5" r="2.2"/><circle cx="5" cy="18" r="2.2"/><circle cx="19" cy="18" r="2.2"/><path d="M11 7 6 16M13 7l5 9M7.2 18h9.6"/></svg>${esc(t('Templates'))}</button>
         <div class="menu" role="menu" data-menu="templates" hidden>${TEMPLATES.map(x => `<button role="menuitem" data-template="${x.id}"${TEMPLATE_PACK[x.id] ? ` data-pack="${TEMPLATE_PACK[x.id]}"` : ''}>${row(x.icon, x.label, x.hint)}</button>`).join('')}<button role="menuitem" data-fromtext>${row('flow', t('From document text…'), t('Steps, dates, links or headings become a diagram'))}</button><button role="menuitem" data-pack="dev" data-mermaid>${row('code', t('From Mermaid text…'), t('A flowchart becomes boxes and links'))}</button>${kitMenu()}</div></div>
-      <div class="menuwrap"><button class="tool press" data-act="menu-bricks" aria-haspopup="menu" aria-expanded="false" title="${esc(t('Your saved bricks: draw once, use on any page'))}"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="8" height="6" rx="1"/><rect x="13" y="5" width="8" height="6" rx="1"/><rect x="7" y="13" width="10" height="6" rx="1"/></svg>${esc(t('Bricks'))}</button>
-        <div class="menu bricks" role="menu" data-menu="bricks" hidden></div></div>
+      <button class="tool press" data-act="own" aria-haspopup="dialog" aria-expanded="false" title="${esc(t('Your saved signatures, logos, banners and other drawings'))}"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="8" height="6" rx="1"/><rect x="13" y="5" width="8" height="6" rx="1"/><rect x="7" y="13" width="10" height="6" rx="1"/></svg>${esc(t('Your drawings'))}</button>
       <div class="sep"></div>
       <button class="tool press" data-act="blank">${icons.plus}${esc(t('Blank page'))}</button>
       <button class="tool press" data-act="sketch" title="${esc(t('Turn the sketch into a web page, a sheet, slides or a document'))}"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 17c3-5 5 1 8-4"/><path d="M14 7h6v6"/><path d="m20 7-6 6"/><rect x="3" y="3" width="8" height="6" rx="1"/></svg>${esc(t('Convert'))}</button>
       <div class="menuwrap"><button class="tool press" data-act="menu-export" aria-haspopup="menu" aria-expanded="false"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V3M7 8l5-5 5 5"/><path d="M5 13v6h14v-6"/></svg>${esc(t('Export'))}</button>
         <div class="menu" role="menu" data-menu="export" hidden>
+          <button role="menuitem" data-reuse>${row('stamp', t('Save for reuse…'), t('As a signature, logo, banner or word art'))}</button>
           <button role="menuitem" data-export="svg">${row('picture', t('SVG picture'), t('Sharp at any size'))}</button>
           <button role="menuitem" data-export="png">${row('picture', t('PNG picture'), t('For chat and email'))}</button>
           <button role="menuitem" data-export="drawio">${row('project', t('draw.io file'), t('Opens in diagrams.net'))}</button>
@@ -212,12 +214,10 @@ export function mountDraw(el: HTMLElement) {
     if (b.hasAttribute('data-fromtext')) { closeMenus(); void askFromText(); return; }
     if (b.dataset.export) { closeMenus(); void exportAs(b.dataset.export as 'svg' | 'png' | 'drawio' | 'vsdx'); return; }
     if (b.dataset.look !== undefined) { closeMenus(); void import('../draw/look-dialog').then(m => m.openLooks(page(), pageW, pageH, (controller.list().find(d => d.id === docId())?.name ?? 'drawing').replace(/\.pdf$/i, ''))); return; }
-    if (b.dataset.brick) { closeMenus(); void insertBrick(b.dataset.brick); return; }
-    if (b.dataset.brickDel) { void removeBrick(b.dataset.brickDel); return; }
-    if (b.dataset.act === 'brick-save') { closeMenus(); void saveSelectionAsBrick(); return; }
-    if (a === 'menu-bricks') void fillBricksMenu();
+    if (b.dataset.reuse !== undefined) { closeMenus(); saveOwn(); return; }
     if (a?.startsWith('menu-')) { toggleMenu(a.slice(5), b); return; }
     closeMenus();
+    if (a === 'own') void openOwn(b);
     if (a === 'picture') void pickPicture();
     if (a === 'chart') void insertChart();
     if (a === 'present') { void presentMenu(b); return; }
@@ -244,6 +244,9 @@ export function mountDraw(el: HTMLElement) {
     if (i != null) void renameSheet(Number(i));
   });
   wirePointer();
+  const stage = root.querySelector<HTMLElement>('.drawstage')!;
+  takeOwnDrops(stage, (b, e) => { const r = svg.getBoundingClientRect(); insertOwn(b, { x: ((e.clientX - r.left) / r.width) * pageW, y: ((e.clientY - r.top) / r.height) * pageH }); });
+  stage.addEventListener('pb-menu', e => { if (ui.sel.size) (e as CustomEvent<Item[]>).detail.push({ label: t('Save for reuse…'), rule: true, run: saveOwn }); });
   wirePanel();
   unsub?.();
   unsub = drawings.on(() => {
@@ -1061,34 +1064,19 @@ async function toEmbeddable(file: Blob): Promise<{ src: string; w: number; h: nu
   } finally { URL.revokeObjectURL(url); }
 }
 
-// ---------------------------------------------------------------- bricks (saved, reusable items)
-async function fillBricksMenu() {
-  const m = root.querySelector<HTMLElement>('[data-menu="bricks"]')!;
-  const list = await listBricks();
-  m.innerHTML = `<button role="menuitem" data-act="brick-save" ${ui.sel.size ? '' : `disabled title="${esc(t('Select something on the page first'))}"`}><b>${esc(t('Save selection as a brick'))}</b><span>${esc(ui.sel.size ? tn(ui.sel.size, '{n} item selected', '{n} items selected') : t('Select items on the page first'))}</span></button>`
-    + (list.length ? list.map(k => `<div class="brow"><button role="menuitem" data-brick="${k.id}"><b>${esc(k.name)}</b><span>${esc(t('Add to this page'))}</span></button><button class="iconbtn" data-brick-del="${k.id}" aria-label="${esc(t('Delete {name}', { name: k.name }))}" title="${esc(t('Delete brick'))}">${icons.close.replace('class="ico"', 'class="ico sm"')}</button></div>`).join('')
-      : `<p class="hint" style="padding:6px 10px;margin:0">${esc(t('No bricks yet. Select a logo, a table or a diagram and save it here.'))}</p>`);
+// ---------------------------------------------------------------- your drawings (saved to use again)
+const saveOwn = () => void saveForReuse(toSave(page(), ui.sel, { notes: ui.showNotes, drawing: ui.showDrawing }));
+async function openOwn(b: HTMLElement) {
+  const pick = await chooseOwn(b, { save: saveOwn, drag: true });
+  if (pick && active()) insertOwn(pick);
 }
-async function saveSelectionAsBrick() {
-  if (!ui.sel.size) return;
-  const { askForm } = await import('../app/form');
-  const v = await askForm(t('Save as a brick'), [{ k: 'text', id: 'name', label: t('Name'), value: '', placeholder: t('Company logo'), required: true }], t('Save'));
-  if (!v) return;
-  try {
-    const b = await saveBrick(String(v.name), copyItems(page(), ui.sel));
-    toast(t('Saved "{name}". Add it to any page from Bricks.', { name: b.name }));
-  } catch (e) { toast((e as Error).message, 'bad'); }
-}
-async function insertBrick(id: string) {
-  const b = (await listBricks()).find(x => x.id === id); if (!b) return;
-  const bb = brickBounds(b.clip);
+/** A saved drawing on the page as drawing items, so it can still be changed: in the middle, or where it was let go. */
+function insertOwn(b: Brick, at: Pt = { x: pageW / 2, y: pageH / 2 }) {
+  const c = croppedSvg(b.clip), bb = brickBounds(b.clip); if (!c) return;
+  const k = ownSize(b.kind, c.w, c.h, pageW * 0.9, pageH * 0.9).w / c.w;
   let ids: string[] = [];
-  change(q => { ids = pasteClip(q, b.clip, pageW / 2 - (bb.x + bb.w / 2), pageH / 2 - (bb.y + bb.h / 2)); });
+  change(q => { ids = pasteClip(q, b.clip, at.x - (bb.x + bb.w / 2), at.y - (bb.y + bb.h / 2)); if (k < 1) scaleItems(q, new Set(ids), at, k); });
   setTool('select'); ui.sel = new Set(ids); paint(); panel();
-}
-async function removeBrick(id: string) {
-  const b = (await listBricks()).find(x => x.id === id); if (!b || !await ask(t('Delete the brick "{name}"? Pages that already use it keep their copy.', { name: b.name }), 'OK', { cancelFirst: true })) return;
-  await deleteBrick(id); await fillBricksMenu();
 }
 
 // ---------------------------------------------------------------- templates, exports, menus
@@ -1151,12 +1139,7 @@ async function exportAs(kind: 'svg' | 'png' | 'drawio' | 'vsdx') {
   if (kind === 'svg') { download(`${base}.svg`, enc(s), 'image/svg+xml'); return; }
   // a picture holding HTML (a text box) cannot be turned into a PNG, so text boxes are drawn as words, as in the PDF
   const shown = p.frames.filter(f => (f.layer === 'notes' ? opts.notes : opts.drawing));
-  if (shown.length) {
-    const { layoutFrame } = await import('../text/layout');
-    const frames = new Map<string, Prim[]>();
-    for (const f of shown) frames.set(f.id, (await layoutFrame(f, face => face.key)).filter(q => q.id !== '__break' && !q.id.startsWith('__rep:')));
-    s = exportSvg(p, opts, frames) ?? s;
-  }
+  if (shown.length) s = exportSvg(p, opts, await framesAsWords(shown)) ?? s;
   const img = new Image();
   img.src = URL.createObjectURL(new Blob([s], { type: 'image/svg+xml' }));
   try {

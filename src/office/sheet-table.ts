@@ -142,6 +142,13 @@ function bare(f: string, tables: Where[], to: (w: Where) => string): string {
   }
   return out;
 }
+/** A formula with a table named anew: Sales[Amount] and Sales alone, not the same letters in words or longer names. */
+export function renameTable(f: string, from: string, to: string): string {
+  if (!f.toLowerCase().includes(from.toLowerCase())) return f;
+  const name = new RegExp(`(?<![\\p{L}\\p{N}_.\\\\!$\\]])${from.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![\\p{L}\\p{N}_.\\\\(!])`, 'giu');
+  /* (words in quotes, quoted sheet names, and what is inside brackets, a column's name, stay) */
+  return f.split(/("(?:[^"]|"")*"|'(?:[^']|'')*'|\[(?:[^[\]]|\[[^[\]]*\])*\])/).map((p, i) => (i % 2 ? p : p.replace(name, () => to))).join('');
+}
 /** A formula with a table's column renamed in the references to it (the heading was typed over, as in Excel). */
 export function renameColumn(f: string, table: Where, from: string, to: string, tables: Where[], here: { sheet: string; r: number; c: number }): string {
   if (!f.includes('[')) return f;

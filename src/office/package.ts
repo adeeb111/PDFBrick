@@ -760,13 +760,15 @@ const R_NS = 'http://schemas.openxmlformats.org/officeDocument/2006/relationship
 
 /** How the workbook's sheets changed: renamed (old name → new), removed (old names), rows and columns moved (by the
  *  new name). Used to keep every formula and reference PDFBrick does not edit pointing at the same cells. */
-type Changes = { rename: Map<string, string>; removed: Set<string>; moves: Map<string, LineMove[]>; names: string[]; any: boolean };
+type Changes = { rename: Map<string, string>; removed: Set<string>; /** the tables that were on the removed sheets */ tables: string[]; moves: Map<string, LineMove[]>; names: string[]; any: boolean };
 /** A formula from the file (no "="), its references to sheets and cells kept on the same cells. `home`: the sheet the
  *  formula is on (its new name), for references with no sheet named. */
 function fixRefs(f: string, home: string | undefined, ch: Changes): string {
   if (!ch.any || !f) return f;
   let x = `=${f}`;
   if (ch.rename.size) x = renameRefs(x, n => ch.rename.get(n.toLowerCase()));
+  /* (a table that went with its sheet: Excel does not open a formula naming a table that is not there) */
+  if (ch.tables.some(n => x.toLowerCase().includes(`${n}[`))) return '#REF!';
   if (ch.removed.size) x = mapRefs(x, r => (r.sheet !== undefined && ch.removed.has(r.sheet.toLowerCase()) ? '#REF!' : undefined));
   for (const [sheet, moves] of ch.moves) for (const m of moves) x = shiftRefs(x, { target: sheet, home: home ?? '\u0000', row: m.row, at: m.at, d: m.d, sheets: ch.names });
   return x.slice(1);
@@ -825,6 +827,57 @@ export function notesIn(original: Uint8Array, book: Sheet[], sh: Sheet, box: Cut
   }
   return false;
 }
+/** Every part that the package's relationships lead to. */
+function reached(p: Parts): Set<string> {
+  const seen = new Set<string>(), todo = rels(txt(p, '_rels/.rels')).filter(r => r.mode !== 'External').map(r => resolve('', r.target));
+  for (let n = todo.pop(); n !== undefined; n = todo.pop()) {
+    if (seen.has(n)) continue; seen.add(n);
+    for (const r of rels(txt(p, relsOf(n)))) if (r.mode !== 'External') todo.push(resolve(n, r.target));
+  }
+  return seen;
+}
+/** The shared words no sheet left in the file uses are emptied (each keeps its number): a removed sheet's text is not
+ *  left behind in the file. */
+function dropWords(out: Parts, wbPart: string, wbRels: Rel[], parts: string[]) {
+  const rel = wbRels.find(r => ofType(r, 'sharedStrings')), name = rel ? resolve(wbPart, rel.target) : ''; if (!name || !out[name]) return;
+  const used = new Set<number>();
+  for (const p of parts) for (const m of unprefix(txt(out, p)).matchAll(/<c\b[^>]*\st=["']s["'][^>]*(?<!\/)>([\s\S]*?)<\/c>/g)) { const n = /<v\b[^>]*>\s*(\d+)\s*<\/v>/.exec(m[1]); if (n) used.add(Number(n[1])); }
+  let k = -1; set(out, name, txt(out, name).replace(/<si\b[^>]*?(?:\/>|>[\s\S]*?<\/si>)/g, si => (used.has(++k) ? si : '<si><t/></si>')));
+}
+/** The sheets are in another order, or some came or went: the one Excel opens on is still the one it was (or the first
+ *  that shows), and only that one is marked as picked. Two marked are a group in Excel, and what is typed goes into both. */
+function frontSheet(out: Parts, wb: string, position: Map<number, number>, parts: string[], book: Sheet[]): string {
+  const was = position.get(Number(/<workbookView\b[^>]*\sactiveTab="(\d+)"/.exec(wb)?.[1] ?? 0));
+  const at = was !== undefined && !book[was].hidden ? was : Math.max(0, book.findIndex(s => !s.hidden));
+  parts.forEach((p, i) => {
+    const x = txt(out, p), y = x.replace(/(<(?:[\w-]+:)?sheetView\b[^>]*?)\stabSelected="[^"]*"/g, '$1');
+    const z = i === at ? y.replace(/<(?:[\w-]+:)?sheetView\b/, m => `${m} tabSelected="1"`) : y; if (z !== x) set(out, p, z);
+  });
+  wb = wb.replace(/(<workbookView\b[^>]*?)\sactiveTab="\d+"/g, '$1');
+  if (!at) return wb;
+  return /<workbookView\b/.test(wb) ? wb.replace(/<workbookView\b/, m => `${m} activeTab="${at}"`) : wb.replace(/<bookViews\s*\/>/, '').replace(/<sheets\b/, m => `<bookViews><workbookView activeTab="${at}"/></bookViews>${m}`);
+}
+/** What in the Excel file a workbook came from stands in the way of changing its sheets: its structure is locked with a
+ *  password (no sheet may be moved, added or removed), or the sheet cannot be taken out without breaking what Excel
+ *  keeps beside it (a pivot table on it or made from it, slicers, macros). */
+export function sheetHeld(original: Uint8Array, book: Sheet[], sh: Sheet): 'locked' | 'pivot' | 'macros' | undefined {
+  const O = safeUnzip(original), wbRel = rels(txt(O, '_rels/.rels')).find(r => ofType(r, 'officeDocument')), wbPart = wbRel ? resolve('', wbRel.target) : 'xl/workbook.xml';
+  const wb = unprefix(txt(O, wbPart)), list = rels(txt(O, relsOf(wbPart)));
+  if (/<workbookProtection\b[^>]*\slockStructure=["'](?:1|true)["']/.test(wb)) return 'locked';
+  if (list.some(r => ofType(r, 'vbaProject'))) return 'macros';
+  const sheets = [...wb.matchAll(/<sheet\b[^>]*\/>/g)].map(m => m[0]), at = sh.from === undefined ? (book.some(s => s.from !== undefined) ? undefined : sheets[book.indexOf(sh)]) : sheets[sh.from];
+  /* (a sheet made here holds nothing of the file's) */
+  if (!at) return undefined;
+  const names = Object.keys(O); if (names.some(n => /^xl\/(slicerCaches|timelineCaches)\//i.test(n))) return 'pivot';
+  const rel = list.find(r => r.id === attr(at, 'r:id')), part = rel ? resolve(wbPart, rel.target) : '', mine = attr(at, 'name')!.toLowerCase();
+  const beside = rels(txt(O, relsOf(part))); if (beside.some(r => ofType(r, 'pivotTable'))) return 'pivot';
+  const tables = beside.filter(r => ofType(r, 'table')).map(r => (attr(/<(?:[\w-]+:)?table\b[^>]*>/.exec(txt(O, resolve(part, r.target)))?.[0] ?? '', 'displayName') ?? '').toLowerCase());
+  for (const n of names) if (/pivotCacheDefinition[^/]*\.xml$/i.test(n)) {
+    const s = /<(?:[\w-]+:)?worksheetSource\b[^>]*>/.exec(txt(O, n))?.[0]; if (!s) continue;
+    if ((attr(s, 'sheet') ?? '').toLowerCase() === mine || tables.includes((attr(s, 'name') ?? '-').toLowerCase())) return 'pivot';
+  }
+  return undefined;
+}
 export function mergeXlsx(original: Uint8Array, fresh: Uint8Array, book: Sheet[]): Uint8Array {
   const O = safeUnzip(original), F = safeUnzip(fresh);
   const wbRel = rels(txt(O, '_rels/.rels')).find(r => ofType(r, 'officeDocument'));
@@ -841,7 +894,7 @@ export function mergeXlsx(original: Uint8Array, fresh: Uint8Array, book: Sheet[]
   const same = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
 
   // nothing changed at all: the original file exactly
-  const unchanged = book.length === was.length && book.every((s, i) => (s.from === undefined || s.from === i) && stable(s.filter ?? null) === stable(was[i].filter ?? null) && stable(s.protect ?? null) === stable(was[i].protect ?? null) && stable(s.cf ?? null) === stable(was[i].cf ?? null) && stable(s.valid ?? null) === stable(was[i].valid ?? null) && stable(s.tables ?? null) === stable(was[i].tables ?? null) && stable(s.pivots ?? null) === stable(was[i].pivots ?? null) && stable(s.print ?? null) === stable(was[i].print ?? null) && stable([...(s.merges ?? [])].sort()) === stable([...(was[i].merges ?? [])].sort()) && s.name === was[i].name && !s.moves?.length && sameMap(s.cells, was[i].cells) && sameMap(s.styles, was[i].styles) && sameMap(s.colW as Map<number, unknown>, was[i].colW as Map<number, unknown>) && stable(s.split) === stable(was[i].split) && !!s.freeze === !!was[i].freeze && !!s.hidden === !!was[i].hidden && stable(s.hiddenRows ?? []) === stable(was[i].hiddenRows ?? []) && stable(s.hiddenCols ?? []) === stable(was[i].hiddenCols ?? []) && stable(s.names ?? {}) === stable(was[i].names ?? {}) && stable(s.sparks ?? []) === stable(was[i].sparks ?? []));
+  const unchanged = book.length === was.length && book.every((s, i) => (s.from === undefined || s.from === i) && stable(s.filter ?? null) === stable(was[i].filter ?? null) && stable(s.protect ?? null) === stable(was[i].protect ?? null) && stable(s.cf ?? null) === stable(was[i].cf ?? null) && stable(s.valid ?? null) === stable(was[i].valid ?? null) && stable(s.tables ?? null) === stable(was[i].tables ?? null) && stable(s.pivots ?? null) === stable(was[i].pivots ?? null) && stable(s.print ?? null) === stable(was[i].print ?? null) && stable([...(s.merges ?? [])].sort()) === stable([...(was[i].merges ?? [])].sort()) && s.name === was[i].name && !s.moves?.length && sameMap(s.cells, was[i].cells) && sameMap(s.styles, was[i].styles) && sameMap(s.colW as Map<number, unknown>, was[i].colW as Map<number, unknown>) && stable(s.rowH ?? []) === stable(was[i].rowH ?? []) && stable(s.split) === stable(was[i].split) && !!s.freeze === !!was[i].freeze && !!s.hidden === !!was[i].hidden && stable(s.hiddenRows ?? []) === stable(was[i].hiddenRows ?? []) && stable(s.hiddenCols ?? []) === stable(was[i].hiddenCols ?? []) && stable(s.names ?? {}) === stable(was[i].names ?? {}) && stable(s.sparks ?? []) === stable(was[i].sparks ?? []));
   if (unchanged && !book.some(b => b.charts?.length)) return original;
 
   // which original sheet each sheet came from
@@ -855,9 +908,9 @@ export function mergeXlsx(original: Uint8Array, fresh: Uint8Array, book: Sheet[]
   });
   /* the file's own answers, as PDFBrick works them out (only looked at for a formula that is an error now) */
   let wasCalc: ReturnType<typeof bookCalc> | undefined;
-  const ch: Changes = { rename: new Map(), removed: new Set(), moves: new Map(), names: book.map(s => s.name), any: false };
+  const ch: Changes = { rename: new Map(), removed: new Set(), tables: [], moves: new Map(), names: book.map(s => s.name), any: false };
   book.forEach((sh, i) => { const oi = fromOf[i]; if (oi >= 0 && oSheets[oi].name !== sh.name) ch.rename.set(oSheets[oi].name.toLowerCase(), sh.name); if (oi >= 0 && lineMoves(sh.moves).length) ch.moves.set(sh.name, lineMoves(sh.moves)); });
-  oSheets.forEach((o, j) => { if (!usedO.has(j)) ch.removed.add(o.name.toLowerCase()); });
+  oSheets.forEach((o, j) => { if (!usedO.has(j)) { ch.removed.add(o.name.toLowerCase()); ch.tables.push(...(was[j]?.tables ?? []).map(tb => tb.name.toLowerCase())); } });
   ch.any = !!(ch.rename.size || ch.removed.size || ch.moves.size);
   /* (no cell of the workbook changed, a column width or a style only: no formula's answer can have changed, and the
      answers Excel saved stay) */
@@ -910,7 +963,7 @@ export function mergeXlsx(original: Uint8Array, fresh: Uint8Array, book: Sheet[]
   const dateCalc = is1904 ? bookCalc(() => book) : null;
   const cellsFor = (sh: Sheet) => (c: string) => restyle(dateCalc ? to1904(c, sh, (r, cc) => dateCalc.fmtAt(sh.name, r, cc, sh.styles.get(key(r, cc))?.fmt) === 'date') : c);
 
-  const order: string[] = [], position = new Map<number, number>();
+  const order: string[] = [], position = new Map<number, number>(), partOf: string[] = [];
   /* sheets whose charts made in Sheets go into the file, once the original's charts have been fixed */
   const drawTo: { part: string; fresh: string }[] = [], tableTo: { part: string; fresh: string; sheet: Sheet }[] = [];
   /* sheets with pivot tables made in Sheets: their definitions and caches go into the file */
@@ -923,7 +976,7 @@ export function mergeXlsx(original: Uint8Array, fresh: Uint8Array, book: Sheet[]
     if (oi < 0) {
       // a sheet made in PDFBrick: its part as written, with its styles moved, under a name and id not taken
       let k = 0, part: string; do part = `xl/worksheets/sheetPB${++k}.xml`; while (out[part]);
-      const rid = newId();
+      const rid = newId(); partOf[i] = part;
       set(out, part, fXml.replace(/<c\b[^>]*?(?:\/>|>[\s\S]*?<\/c>)/g, cellsFor(sh)).replace(/<drawing\b[^>]*\/>/, '').replace(/<tableParts\b[\s\S]*?<\/tableParts>/, ''));
       if (sh.charts?.length) drawTo.push({ part, fresh: fPartOf(f.rid) });
       if (sh.tables?.length) tableTo.push({ part, fresh: fPartOf(f.rid), sheet: sh });
@@ -933,7 +986,7 @@ export function mergeXlsx(original: Uint8Array, fresh: Uint8Array, book: Sheet[]
       order.push(`<sheet name="${esc(f.name)}" sheetId="${++nextSheetId}"${sh.hidden ? ' state="hidden"' : ''}${rNs} r:id="${rid}"/>`);
       return;
     }
-    const o = oSheets[oi], oPart = oPartOf(o.rid), before = was[oi];
+    const o = oSheets[oi], oPart = oPartOf(o.rid), before = was[oi]; partOf[i] = oPart;
     // conditional formatting changed here: its looks are added to the original's (their numbers moved past its own)
     const cfChanged = stable(lineMoves(sh.moves).reduce((r, m) => moveRules(r, m.row, m.at, m.d), before.cf ?? [])) !== stable(sh.cf ?? []);
     const fx = cfChanged ? fXml.replace(/(<cfRule\b[^>]*\sdxfId=")(\d+)"/g, (_w, a, n) => `${a}${Number(n) + addDxfs()}"`) : fXml;
@@ -1017,7 +1070,17 @@ export function mergeXlsx(original: Uint8Array, fresh: Uint8Array, book: Sheet[]
   wb = wb.replace(/<sheets\b[^>]*>[\s\S]*?<\/sheets>/, () => `<sheets>${order.join('')}</sheets>`);
   wb = mergeNames(wb, txt(F, 'xl/workbook.xml'), position, book, was, ch);
   wb = wb.replace(/<definedNames>\s*<\/definedNames>/, '');
-  if (position.size !== oSheets.length || [...position].some(([a, b]) => a !== b)) wb = wb.replace(/\sactiveTab="\d+"/, '').replace(/\sfirstSheet="\d+"/, '');
+  if (position.size !== oSheets.length || [...position].some(([a, b]) => a !== b)) wb = frontSheet(out, wb.replace(/\sfirstSheet="\d+"/g, ''), position, partOf, book);
+  if (ch.removed.size) {
+    /* what only the removed sheets had goes with them: their notes, pictures, charts, tables and words */
+    const old = reached(O), left = reached({ ...out, [wbRelPart]: strToU8(relsXml(keptRels)) });
+    for (const n of old) if (!left.has(n) && out[n]) { delete out[n]; delete out[relsOf(n)]; ct = dropType(ct, n); }
+    dropWords(out, wbPart, keptRels, partOf);
+    /* (the list of sheet names among the file's properties: Excel writes it again) */
+    if (out['docProps/app.xml']) set(out, 'docProps/app.xml', txt(out, 'docProps/app.xml').replace(/<(HeadingPairs|TitlesOfParts)\b[^>]*>[\s\S]*?<\/\1>/g, ''));
+    const ids = new Set(entry(wb).map(s => s.id));
+    wb = wb.replace(/(<customWorkbookView\b[^>]*\sactiveSheetId=")(\d+)"/g, (_w, a, id) => `${a}${ids.has(Number(id)) ? id : [...ids][0]}"`);
+  }
   // formulas are worked out again when Excel opens it, and the old calculation chain (a list Excel checks) goes
   const calc = keptRels.findIndex(r => ofType(r, 'calcChain'));
   if (calc >= 0) { const part = resolve(wbPart, keptRels[calc].target); delete out[part]; ct = dropType(ct, part); keptRels.splice(calc, 1); }

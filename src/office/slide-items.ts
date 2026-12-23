@@ -109,6 +109,25 @@ export function placeItem(p: DPage, id: string, at: { x: number; y: number; w?: 
 }
 
 /** These items as one group (those they were in are taken in whole). False: fewer than two that can be grouped. */
+const fixed = (id: string) => /^(LY|KP|CV:bg|FT:)/.test(id);
+/** Takes these items off the slide, with the lines, groups and builds that need them. Locked ones stay. */
+export function removeItems(p: DPage, ids: Set<string>): boolean {
+  const gone = new Set<string>();
+  for (const [, k] of LISTS) (p[k] as { id: string; lock?: boolean }[]) = ((p[k] ?? []) as { id: string; lock?: boolean }[]).filter(x => { if (!ids.has(x.id) || x.lock || (fixed(x.id) && !x.id.startsWith('FT:'))) return true; gone.add(x.id); return false; });
+  p.links = p.links.filter(l => { if ((ids.has(l.id) && !(l as { lock?: boolean }).lock) || gone.has(l.a) || gone.has(l.b)) { gone.add(l.id); return false; } return true; });
+  if (p.groups) p.groups = p.groups.map(g => ({ ...g, items: g.items.filter(i => !gone.has(i)) })).filter(g => g.items.length > 1);
+  if (p.builds?.some(b => [...b.ids, ...(b.out ?? [])].some(i => gone.has(i)))) { p.builds = p.builds.map(b => ({ ...b, ids: b.ids.filter(i => !gone.has(i)), ...(b.out ? { out: b.out.filter(i => !gone.has(i)) } : {}) })).filter(b => b.ids.length || b.out?.length); if (!p.builds.length) delete p.builds; p.buildEdit = true; }
+  return gone.size > 0;
+}
+/** Copies these items a little lower and to the right; the copies' ids. */
+export function duplicateItems(p: DPage, ids: Set<string>): string[] {
+  const ren = new Map<string, string>(), fresh = (id: string) => { const n = `${id.split(':')[0]}:${Math.random().toString(36).slice(2, 10)}`; ren.set(id, n); return n; };
+  for (const [, k] of LISTS) { const list = (p[k] ?? []) as { id: string; lock?: boolean }[]; for (const x of list.filter(x => ids.has(x.id) && !fixed(x.id))) { const c = { ...structuredClone(x), id: fresh(x.id) }; delete c.lock; list.push(c); } }
+  for (const l of p.links.filter(l => ren.has(l.a) && ren.has(l.b))) p.links.push({ ...structuredClone(l), id: fresh(l.id), a: ren.get(l.a)!, b: ren.get(l.b)! });
+  const made = [...ren.values()];
+  moveItems(p, new Set(made), 12, 12);
+  return made;
+}
 export function groupItems(p: DPage, ids: string[]): boolean {
   const ok = new Set(itemsOf(p).filter(i => !i.fixed && !i.id.startsWith('FT:')).map(i => i.id)), all = withGroups(p, ids).filter(i => ok.has(i));
   if (all.length < 2) return false;

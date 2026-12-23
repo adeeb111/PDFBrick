@@ -278,7 +278,7 @@ async function toDrawing() {
   const { placeClip } = await import('./draw');
   await placeClip({ kind: 'pdfbrick-drawing', page: p }, rows.length < picked.size
     ? tn(rows.length, 'The first {n} packet is drawn as boxes. Save them as a brick to reuse them.', 'The first {n} packets are drawn as boxes. Save them as a brick to reuse them.')
-    : t('The packet is drawn as boxes, all selected. Move them, rename any box, or save them as a brick from Bricks.'));
+    : t('The packet is drawn as boxes, all selected. Move them, rename any box, or save them for reuse from Export.'));
 }
 
 /** What a packet is, in a few words, for an arrow of a call flow: the signalling message when there is one. */

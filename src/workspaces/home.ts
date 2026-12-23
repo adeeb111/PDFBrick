@@ -1,4 +1,7 @@
 // Home workspace: toolbar, page thumbnails, page viewer and the search results panel.
+import { linesOf, type Box } from '../reader/mark-boxes';
+import { hookSelection } from '../reader/select-end';
+import type { Item } from '../app/contextmenu';
 import { state, controller, renderer, refresh } from '../app/state';
 import { esc, $, toast, replaceMenu } from '../app/dom';
 import { icons } from '../ui/icons';
@@ -116,6 +119,7 @@ export function mountHome(el: HTMLElement) {
   });
 
   wireReadbar();
+  root.querySelector('.body')!.addEventListener('pb-menu', e => pageMenu(e.target as HTMLElement, (e as CustomEvent<Item[]>).detail));
   const thumbs = $('.thumbs', root)!;
   thumbs.addEventListener('click', e => {
     const t = (e.target as HTMLElement).closest<HTMLElement>('.thumb');
@@ -203,6 +207,24 @@ export function mountHome(el: HTMLElement) {
     if (el.closest('[data-ocr]')) return void runTool('ocr');
     if (el.closest('[data-close]')) closeSearch();
   });
+}
+
+/** What a right-click adds on a page being read (its marks, for the words selected) and on a page's picture at the side
+ *  (what the page tools do, for that page or the pages selected). */
+function pageMenu(target: HTMLElement, out: Item[]) {
+  const thumb = target.closest<HTMLElement>('.thumb');
+  if (!thumb) {
+    const boxes = target.closest('.page') ? selectionBoxes() : null; if (!boxes) return;
+    const text = (selectedText() ?? '').trim(), then = (run: () => void) => () => { selPop?.close(); getSelection()?.removeAllRanges(); run(); };
+    out.push({ label: t('Highlight'), rule: true, run: then(() => void highlight(boxes, HL[0][0])) }, { label: t('Note…'), run: then(() => void addNote(boxes, text)) },
+      { label: t('Read the selection aloud'), run: then(() => void import('../app/aloud').then(m => m.say(text))) });
+    return;
+  }
+  const i = Number(thumb.dataset.i);
+  /* (the page is not gone to: the scrolling would close the menu) */
+  if (!state.selection.includes(i)) { state.selection = [i]; refresh('pages', 'status'); }
+  const tool = (id: string, label: string, rule = false): Item => ({ label, rule, run: () => void runTool(id) });
+  out.push(tool('rotate', t('Rotate…')), tool('extract-pages', t('Save as a new PDF…')), tool('add-blank', t('Add a blank page…')), { ...tool('remove-pages', t('Remove…'), true), keys: 'Delete' });
 }
 
 const range = (a: number, b: number) => Array.from({ length: b - a + 1 }, (_, k) => a + k);
@@ -348,7 +370,8 @@ export async function updateHome(parts: Set<string>) {
       /* a change that says which pages it touched (a highlight saved into its page) draws only those again: the
          other pages keep their picture and their text, so the page being read does not flash or lose a selection */
       const only = fromPrev && rev.touched ? new Set(rev.touched) : null;
-      boxes.forEach((pg, i) => { if (!only || only.has(i)) pg.querySelectorAll('.tlayer, .llayer').forEach(x => x.remove()); });
+      const onlyMarks = !!inked && inked.onlyMarks(docId, wasRev);
+      if (!onlyMarks) boxes.forEach((pg, i) => { if (!only || only.has(i)) pg.querySelectorAll('.tlayer, .llayer').forEach(x => x.remove()); });
       observeLazy(docId, rev.id, false, only);
       viewer.scrollTop = keepTop;
     } else {
@@ -358,7 +381,7 @@ export async function updateHome(parts: Set<string>) {
         return `<button class="thumb" draggable="true" data-i="${i}" aria-label="${t('Page {n}', { n: i + 1 })}"><div class="pic" style="height:${Math.round(92 * r)}px"></div>${i + 1}</button>`;
       }).join('');
       viewer.innerHTML = pages.map((_, i) =>
-        `<div class="page" data-i="${i}" style="width:${Math.round(dims[i].w * PT * state.zoom)}px;height:${Math.round(dims[i].h * PT * state.zoom)}px"><img alt="${t('Page {n}', { n: i + 1 })}" hidden></div>`).join('');
+        `<div class="page" data-i="${i}" data-w="${dims[i].w}" data-h="${dims[i].h}" style="width:${Math.round(dims[i].w * PT * state.zoom)}px;height:${Math.round(dims[i].h * PT * state.zoom)}px"><img alt="${t('Page {n}', { n: i + 1 })}" hidden></div>`).join('');
       observeLazy(docId, rev.id);
       // back where this file was left last time (once per opening)
       if (!resumed.has(docId)) {
@@ -394,7 +417,10 @@ function observeLazy(docId: string, revId: number, pagesOnly = false, only: Set<
       if (controller.current(docId).id !== revId) return;
       /* (a page drawn for a zoom since left is not shown: the one for the zoom now is on its way) */
       if (page && scale !== state.zoom * PT * dpr) return;
+      if (page && img.getAttribute('src') && inked?.outdated(docId, revId, i)) return;
       img.src = url; img.hidden = false;
+      const pg = img.parentElement;
+      if (inked && pg?.classList.contains('page')) { await img.decode().catch(() => {}); if (img.src === url) inked.drawn(pg, docId, revId); }
       if (img.parentElement?.classList.contains('page')) { void textLayer(img.parentElement, docId, revId, i); void linkLayer(img.parentElement, docId, revId, i); }
     } catch { /* page skipped; it shows blank rather than breaking the view */ }
   };
@@ -413,7 +439,7 @@ function observeLazy(docId: string, revId: number, pagesOnly = false, only: Set<
     /* (not a page holding the selection: what was selected stays selected) */
     const sel = document.getSelection();
     if (sel && sel.rangeCount && !sel.isCollapsed && sel.containsNode(pg, true)) return;
-    img.removeAttribute('src'); img.hidden = true;
+    img.removeAttribute('src'); img.hidden = true; pg.querySelector('.inkcopy')?.remove();
     pg.querySelectorAll('.tlayer, .llayer').forEach(x => x.remove());
     near.observe(pg);
   }), { root: $('.viewer', root), rootMargin: '4000px 0px' });
@@ -646,7 +672,9 @@ function wireReadbar() {
     const up = () => { viewer.classList.remove('grabbing'); viewer.removeEventListener('pointermove', move); viewer.removeEventListener('pointerup', up); viewer.removeEventListener('pointercancel', up); };
     viewer.addEventListener('pointermove', move); viewer.addEventListener('pointerup', up); viewer.addEventListener('pointercancel', up);
   });
-  viewer.addEventListener('mouseup', () => setTimeout(selectionPop, 0));
+  hookSelection(viewer);
+  /* (the button may be let go outside the pages: the words are selected all the same) */
+  viewer.addEventListener('mousedown', e => { if (e.button === 0) addEventListener('mouseup', () => setTimeout(selectionPop, 0), { once: true }); });
   viewer.addEventListener('keyup', e => { if (e.key === 'Shift') focusSelPop(); else if (e.shiftKey) selectionPop(); });
   viewer.addEventListener('keydown', e => { if (e.key === 'Tab' && !e.shiftKey && focusSelPop()) e.preventDefault(); });
 }
@@ -656,6 +684,7 @@ let hand = false, spaceHeld = false;
 let marking = false;
 function setMarking(on: boolean) {
   marking = on;
+  if (on) void import('../reader/marks').then(m => { inked = m; });
   root.querySelector('[data-r="annot"]')?.setAttribute('aria-pressed', String(on));
   if (on) { if (hand) setHand(false); toast(t('Select text to highlight it. Turn Annotate off to get the menu with Note and other colours.')); }
 }
@@ -856,24 +885,22 @@ const HL = [['#F7D046', 'Yellow'], ['#9BE39B', 'Green'], ['#9CC8F5', 'Blue']] as
 /** Each highlight colour's button name and tip, as whole phrases (a colour name cannot be put into another language's sentence). */
 const hlNames = (n: (typeof HL)[number][1]) => ({ Yellow: [t('Highlight yellow'), t('Highlight (yellow)')], Green: [t('Highlight green'), t('Highlight (green)')], Blue: [t('Highlight blue'), t('Highlight (blue)')] })[n];
 
-/** The selected text's boxes, per page, in page points (one box per line). */
-function selectionBoxes(): Map<number, { x: number; y: number; w: number; h: number }[]> | null {
+/** The selected words' lines, per page, in page points. Only the words are measured: the selection's own list also has
+ *  the box of any page wholly inside it, which became one highlight as tall as the page. */
+function selectionBoxes(): Map<number, Box[]> | null {
   const sel = getSelection();
-  if (!sel || sel.isCollapsed || !sel.anchorNode?.parentElement?.closest('.tlayer')) return null;
-  const k = PT * state.zoom, out = new Map<number, { x: number; y: number; w: number; h: number }[]>();
-  const pages = [...root.querySelectorAll<HTMLElement>('.page')].map(p => ({ i: Number(p.dataset.i), b: p.getBoundingClientRect() }));
-  for (const r of sel.getRangeAt(0).getClientRects()) {
-    if (r.width < 1 || r.height < 1) continue;
-    const cx = r.left + r.width / 2, cy = r.top + r.height / 2;
-    const pg = pages.find(p => cx >= p.b.left && cx <= p.b.right && cy >= p.b.top && cy <= p.b.bottom);
-    if (!pg) continue;
-    const box = { x: (r.left - pg.b.left) / k, y: (r.top - pg.b.top) / k, w: r.width / k, h: r.height / k };
-    const list = out.get(pg.i) ?? [];
-    // pieces of one line join into one box
-    const same = list.find(q => Math.abs(q.y - box.y) < box.h * 0.5 && box.x <= q.x + q.w + 4);
-    if (same) { const right = Math.max(same.x + same.w, box.x + box.w); same.x = Math.min(same.x, box.x); same.w = right - same.x; same.h = Math.max(same.h, box.h); }
-    else list.push(box);
-    out.set(pg.i, list);
+  if (!sel || sel.isCollapsed || !sel.rangeCount) return null;
+  const all = sel.getRangeAt(0), k = PT * state.zoom, out = new Map<number, Box[]>(), r = document.createRange();
+  for (const layer of root.querySelectorAll<HTMLElement>('.page .tlayer')) {
+    if (!all.intersectsNode(layer)) continue;
+    const pg = layer.closest<HTMLElement>('.page')!, b = pg.getBoundingClientRect(), words: Box[] = [];
+    for (const span of layer.querySelectorAll('span')) {
+      const n = span.firstChild; if (!n || !all.intersectsNode(n)) continue;
+      r.setStart(n, n === all.startContainer ? all.startOffset : 0); r.setEnd(n, n === all.endContainer ? all.endOffset : (n.textContent ?? '').length);
+      if (!r.toString().trim()) continue;
+      for (const q of r.getClientRects()) words.push({ x: (q.left - b.left) / k, y: (q.top - b.top) / k, w: q.width / k, h: q.height / k });
+    }
+    const lines = linesOf(words); if (lines.length) out.set(Number(pg.dataset.i), lines);
   }
   return out.size ? out : null;
 }
@@ -923,7 +950,7 @@ function selectionPop() {
 }
 
 /** The book and page a selection came from, for cards and collected passages. */
-async function sourceOf(boxes: Map<number, { x: number; y: number; w: number; h: number }[]>) {
+async function sourceOf(boxes: Map<number, Box[]>) {
   const id = state.activeDoc!, page = [...boxes.keys()][0] ?? state.currentPage;
   const L = await import('../reader/library'), b = await L.session(id).catch(() => null);
   return { name: controller.get(id).name, page, fid: b?.fid, path: b?.path };
@@ -965,18 +992,17 @@ function moreMenu(pop: HTMLElement, anchor: HTMLElement, closePop: () => void) {
   });
 }
 
-async function highlight(boxes: Map<number, { x: number; y: number; w: number; h: number }[]>, color: string) {
+/** The marks made while reading (reader/marks.ts), once the first one is made. */
+let inked: typeof import('../reader/marks') | null = null, saidMark = false;
+async function highlight(boxes: Map<number, Box[]>, color: string) {
   const id = state.activeDoc; if (!id) return;
-  const { drawings } = await import('../draw/store');
-  let n = 0;
-  for (const [i, list] of boxes) drawings.change(id, i, p => {
-    // the stroke's round ends reach half its width past each end: start and stop that much inside the words
-    for (const q of list) { const c = Math.min(q.h / 2, q.w / 2); p.ink.push({ id: `K:hl${Date.now().toString(36)}${n++}`, col: color, kind: 'hl', straight: true, pts: [[q.x + c, q.y + q.h / 2, q.h], [q.x + q.w - c, q.y + q.h / 2, q.h]], layer: 'drawing' }); }
-  });
-  await keepInPdf(id, t('Highlighted. Draw moves or removes it; Save keeps it in the file.'));
+  inked ??= await import('../reader/marks');
+  if (!inked.mark(id, boxes, color)) { toast(t('Already highlighted.')); return; }
+  /* (said once: with Annotate on, a line after every highlight is in the way) */
+  if (!saidMark) { saidMark = true; toast(t('Highlighted. Ctrl+Z takes it back; Save keeps it in the file.')); }
 }
 
-async function addNote(boxes: Map<number, { x: number; y: number; w: number; h: number }[]>, quote: string) {
+async function addNote(boxes: Map<number, Box[]>, quote: string) {
   const id = state.activeDoc; if (!id) return;
   const { askForm } = await import('../app/form');
   const v = await askForm(t('Note'), [{ k: 'area', id: 'text', label: quote ? t('About: “{quote}”', { quote: quote.length > 60 ? `${quote.slice(0, 60)}…` : quote }) : t('Note'), value: '', rows: 4 }], t('Add note'));

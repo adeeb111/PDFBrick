@@ -827,7 +827,7 @@ export function openChat(o: { keyboard?: boolean; write?: Write; /** the text in
     ([...document.querySelectorAll<HTMLElement>('body > .sheetapp:not([hidden]) [data-c="ask"], body > .noteapp .nb-askbtn')].at(-1) ?? document.querySelector<HTMLElement>('[data-r="ask"]:not([hidden]), [data-act="suggest"]:not([hidden])'))?.focus();
   };
   const onKey = (e: KeyboardEvent) => {
-    if (e.key !== 'Escape' || !el.contains(document.activeElement) || document.querySelector('.dialog-wrap, .studio')) return;
+    if (e.key !== 'Escape' || !el.contains(document.activeElement) || document.querySelector('.dialog-wrap, .studio:not([hidden])')) return;
     e.preventDefault(); e.stopPropagation();
     if (!menu.hidden) { void toggleMenu(false); switcher.focus(); } else if (!sheet.hidden) void toggleSheet(false); else close();
   };

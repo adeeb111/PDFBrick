@@ -179,7 +179,8 @@ export function mountShell(app: HTMLElement) {
   // the start screen is a place of its own in Back and Forward, beside the workspaces
   void import('./nav').then(m => m.wireNav(p => p === 'start' ? showStart() : goTo(p), () => state.atStart && state.workspace === 'home' ? 'start' : state.workspace, fn => onRefresh(fn)));
   /* a sheet in front is a tab like the files: going home, to a file, to Settings or to + puts it behind (still open) */
-  const shutSheet = (id: string) => { const was = frontSheet(); showSheet(id); const x = sheetTabs().find(s => s.id === id); if (!x) return; x.el.querySelector<HTMLElement>('[data-c="close"], [data-a="close"]')?.click();
+  const shutSheet = (id: string) => { const was = frontSheet(); showSheet(id); const x = sheetTabs().find(s => s.id === id); if (!x) return; x.el.querySelector<HTMLElement>('[data-c="close"], [data-a="close"], [data-w="close"], [data-v="close"], :scope > header [data-close]')?.click();
+    if (was && was.id !== id && !x.el.isConnected) { showSheet(was.id); return; }
     if (was && was.id !== id) { const seen = new MutationObserver(() => { if (!x.el.isConnected) { seen.disconnect(); showSheet(was.id); } }); seen.observe(document.body, { childList: true }); } };
   app.querySelector<HTMLElement>('.titlebar')!.addEventListener('click', e => {
     const el = e.target as HTMLElement, shut = el.closest<HTMLElement>('[data-close-sheet]'), own = el.closest<HTMLElement>('[data-sheet-tab]');
@@ -187,6 +188,7 @@ export function mountShell(app: HTMLElement) {
     if (!el.closest('[data-close-doc]') && el.closest('[data-start], [data-doc], [data-act="settings"], [data-act="newmenu"], [data-act="projmenu"]')) parkSheet();
   }, true);
   addEventListener('pb-layers', () => renderChrome(app));
+  addEventListener('pb-tabs', () => windowTitle());
   app.addEventListener('click', e => {
     const el = e.target as HTMLElement;
     const ws = el.closest<HTMLElement>('[data-ws]');
@@ -345,7 +347,7 @@ export function mountShell(app: HTMLElement) {
       if (act === 'saveas-menu') menu!.click(); else void saveActive(act === 'saveas-dialog');
     }
     else if (mod && !e.shiftKey && e.key.toLowerCase() === 'p') { e.preventDefault(); void import('./print').then(m => m.printActive()); }
-    else if (mod && !typing && e.key.toLowerCase() === 'z' && docShown) { e.preventDefault(); e.shiftKey ? controller.redo(state.activeDoc!) : controller.undo(state.activeDoc!); }
+    else if (mod && !typing && e.key.toLowerCase() === 'z' && docShown) { e.preventDefault(); const id = state.activeDoc!, redo = e.shiftKey, plain = () => { if (redo) controller.redo(id); else controller.undo(id); }; if (document.documentElement.hasAttribute('data-reading')) void import('../reader/marks').then(m => { if (!m.step(id, redo)) plain(); }); else plain(); }
     else if (mod && !typing && e.key.toLowerCase() === 'y' && docShown) { e.preventDefault(); controller.redo(state.activeDoc!); }
     else if (mod && !typing && (e.key === '=' || e.key === '+' || e.key === '-') && state.workspace === 'home') { e.preventDefault(); document.querySelector<HTMLElement>(e.key === '-' ? '[data-act="zoom-out"]' : '[data-act="zoom-in"]')?.click(); }
     /* Ctrl+0 puts the pages back at 100%, as in other apps (the number on the zoom buttons) */
@@ -601,9 +603,9 @@ function renderChrome(app: HTMLElement) {
 /* a studio opening or closing (they are placed straight in the body), or its name being typed, changes the title */
 if (typeof document !== 'undefined' && typeof MutationObserver !== 'undefined') {
   new MutationObserver(() => windowTitle()).observe(document.body, { childList: true });
-  document.addEventListener('input', e => { if ((e.target as Element | null)?.matches?.('.sheetapp .sname, .storyapp .sname')) windowTitle(); });
-  /* a change in a sheet (typed, pasted, a button) or its saving: the dot follows once the sheet has done it */
-  for (const ev of ['keyup', 'pointerup', 'change']) document.addEventListener(ev, e => { if ((e.target as Element | null)?.closest?.('.sheetapp')) setTimeout(windowTitle, 0); }, true);
+  document.addEventListener('input', e => { if ((e.target as Element | null)?.matches?.('.sheetapp .sname, .storyapp .sname, .tabbed .sname, .tabbed [data-name]')) windowTitle(); });
+  /* a change in a sheet or another window with a tab (typed, pasted, a button) or its saving: the dot follows once it is done */
+  for (const ev of ['keyup', 'pointerup', 'change']) document.addEventListener(ev, e => { if ((e.target as Element | null)?.closest?.('.sheetapp, .tabbed')) setTimeout(windowTitle, 0); }, true);
 }
 
 /** The window's title names the file shown, with a dot while it has unsaved changes, so the taskbar, Alt+Tab and the
@@ -612,13 +614,13 @@ function windowTitle() {
   if (document.body.classList.contains('solo') || document.querySelector('.toolstart')) return;
   /* Sheets and Story open over the file shown: while one is open, the title names what is being worked on */
   /* (the one in front: the last in the page, when several sheets are open) */
-  const studio = [...document.querySelectorAll<HTMLInputElement>('body > .sheetapp:not([hidden]) .sname, body > .storyapp .sname')].at(-1);
+  const studio = [...document.querySelectorAll<HTMLInputElement>('body > .sheetapp:not([hidden]) .sname, body > .storyapp:not([hidden]) .sname')].at(-1);
   const d = state.atStart ? null : controller.list().find(x => x.id === state.activeDoc);
   /* a sheet with unsaved changes gets the dot too (Sheets lists them for the close warning; Story keeps no such state) */
   const studioDirty = !!studio?.closest('.sheetapp') && studioUnsaved.of(studio);
-  taskIcon(studio ? (studio.closest('.sheetapp') ? 'xls' : 'app') : state.workspace === 'database' && !state.atStart ? 'db' : d ? kindOf(d) : 'app');
   const front = studio ? null : frontSheet();
-  const title = front ? `${front.name()} - PDFBrick` : studio ? `${studioDirty ? '• ' : ''}${studio.value.trim() || studio.closest('[aria-label]')?.getAttribute('aria-label') || ''} - PDFBrick` : d ? `${controller.isDirty(d.id) || drawings.isDirty(d.id) ? '• ' : ''}${shownName(d)} - PDFBrick` : 'PDFBrick';
+  taskIcon(studio ? (studio.closest('.sheetapp') ? 'xls' : 'app') : front ? 'app' : state.workspace === 'database' && !state.atStart ? 'db' : d ? kindOf(d) : 'app');
+  const title = front ? `${front.dirty() ? '• ' : ''}${front.name()} - PDFBrick` : studio ? `${studioDirty ? '• ' : ''}${studio.value.trim() || studio.closest('[aria-label]')?.getAttribute('aria-label') || ''} - PDFBrick` : d ? `${controller.isDirty(d.id) || drawings.isDirty(d.id) ? '• ' : ''}${shownName(d)} - PDFBrick` : 'PDFBrick';
   /* a sheet's tab says its name and whether it has unsaved changes too */
   const sig = sheetSig(); if (sig !== drawnSheets && stripOf) { renderChrome(stripOf); return; }
   if (document.title === title) return;
