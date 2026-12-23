@@ -131,7 +131,8 @@ export function htmlToDocx(html: string, page: { w: number; h: number; margin: n
   const links: { rid: string; url: string }[] = [];
   const restarts: { id: number; abs: number; lvl: number; start: number }[] = [];
   /* numbered lists whose numbers are written another way: (1), 1), Article 1 */
-  const ownNums: { fmt: number; lvl: number; text: string }[] = [];
+  type OwnLevel = { fmt: string; text: string; start: number };
+  const ownNums: { fmt: number; lvl: number; text: string; /** all its levels, for one numbered as 1.1 */ lv?: OwnLevel[] }[] = [];
   const media: { name: string; bytes: Uint8Array; rid: string }[] = [];
   /* pictures of the headers and footers (their relationships are in the header's or footer's own part) */
   const hfMedia: typeof media = [];
@@ -313,22 +314,37 @@ export function htmlToDocx(html: string, page: { w: number; h: number; margin: n
     // a left indent and a first-line indent (or a hanging one, written as a negative text-indent)
     const left = st.marginLeft ? len(st.marginLeft) : indent, first = st.textIndent ? len(st.textIndent) : 0;
     const ind = left || first ? `<w:ind${left ? ` w:left="${TW(left)}"` : ''}${first > 0 ? ` w:firstLine="${TW(first)}"` : first < 0 ? ` w:hanging="${TW(-first)}"` : ''}/>` : '';
-    return `<w:pPr>${s ? `<w:pStyle w:val="${s}"/>` : ''}${el.dataset.break ? '<w:pageBreakBefore/>' : ''}${num}${rtl ? '<w:bidi/>' : ''}${sp ? `<w:spacing ${sp}/>` : ''}${ind}${jc ? `<w:jc w:val="${jc}"/>` : ''}${el.dataset.mk ? `<w:rPr>${endMark(el)}</w:rPr>` : ''}</w:pPr>`;
+    return `<w:pPr>${s ? `<w:pStyle w:val="${s}"/>` : ''}${el.dataset.break && !(opts.keep && el.dataset.sect && inBody) ? '<w:pageBreakBefore/>' : ''}${num}${rtl ? '<w:bidi/>' : ''}${sp ? `<w:spacing ${sp}/>` : ''}${ind}${jc ? `<w:jc w:val="${jc}"/>` : ''}${el.dataset.mk ? `<w:rPr>${endMark(el)}</w:rPr>` : ''}</w:pPr>`;
   };
   const BLOCK = /^(P|H1|H2|H3|H4|H5|H6|DIV|UL|OL|LI|TABLE|BLOCKQUOTE|PRE|SECTION|ARTICLE|HEADER|FOOTER|MAIN|ASIDE|FIGURE|NAV)$/;
   const hasBlock = (el: Element) => [...el.children].some(c => BLOCK.test(c.tagName));
   const some = (nodes: Node[]) => nodes.some(n => n.nodeType === 1 || (n.nodeType === 3 && (n as Text).data.trim()));
+  const LVT = /^(?:[^%\u0000-\u001f]|%[1-9]){0,30}%n(?:[^%\u0000-\u001f]|%[1-9]){0,30}$/, FMTS = ['bullet', 'decimal', 'lowerLetter', 'upperLetter', 'lowerRoman', 'upperRoman'];
+  let tree: { id: number; lv: OwnLevel[] } | null = null;
   const listOf = (el: HTMLElement, level: number, list?: { num: number }): string => {
     const type = el.style.listStyleType; let num = el.tagName === 'UL' ? 1 : type === 'lower-alpha' ? 3 : type === 'upper-alpha' ? 4 : type === 'lower-roman' ? 5 : type === 'upper-roman' ? 6 : 2;
     const lvl = list ? level + 1 : level;
     // each numbered list counts from 1 (or its own start), as it does on the page: its own numbering. One inside
     // another list keeps its own kind of number at its level (1. 2., not i. ii.) and starts again in each item
-    if (el.tagName === 'OL') { const id = 7 + restarts.length, at = Math.min(lvl, 8), own = el.dataset.lvt && /^[^%\u0000-\u001f]{0,30}%n[^%\u0000-\u001f]{0,30}$/.test(el.dataset.lvt) ? el.dataset.lvt : '';
+    const kind = FMTS[num - 1], was = tree, at = Math.min(lvl, 8);
+    /* a list whose numbers name the levels above ("1.1") is one numbering over all its levels, as Word counts them */
+    if (!list) tree = el.tagName === 'OL' && [el, ...el.querySelectorAll<HTMLElement>('ol[data-lvt]')].some(o => /%[1-9]/.test(o.dataset.lvt ?? '')) ? { id: 0, lv: [] } : null;
+    if (tree) {
+      const text = el.tagName === 'UL' ? '' : (LVT.test(el.dataset.lvt ?? '') ? el.dataset.lvt! : '%n.').replace('%n', `%${at + 1}`), start = Math.max(1, Number(el.getAttribute('start')) || 1), l = tree.lv[at];
+      if (!tree.id) { tree.id = 7 + restarts.length; ownNums.push({ fmt: 1, lvl: 0, text: '', lv: tree.lv }); restarts.push({ id: tree.id, abs: 11 + ownNums.length, lvl: 0, start }); }
+      if (!l) tree.lv[at] = { fmt: kind, text, start };
+      if (!l || (l.fmt === kind && l.text === text)) {
+        let out = ''; const id = tree.id;
+        for (const li of el.children) out += li.tagName === 'LI' ? item(li as HTMLElement, lvl, { num: id, kind }) : blocks({ childNodes: [li] } as unknown as Element, lvl, { num: id, kind });
+        tree = was; return out;
+      }
+    }
+    if (el.tagName === 'OL') { const id = 7 + restarts.length, own = el.dataset.lvt && /^[^%\u0000-\u001f]{0,30}%n[^%\u0000-\u001f]{0,30}$/.test(el.dataset.lvt) ? el.dataset.lvt : '';
       if (own) ownNums.push({ fmt: num - 1, lvl: at, text: own });
       restarts.push({ id, abs: own ? 11 + ownNums.length : list ? 5 + num : num - 1, lvl: at, start: Math.max(1, Number(el.getAttribute('start')) || 1) }); num = id; }
     let out = '';
-    for (const li of el.children) out += li.tagName === 'LI' ? item(li as HTMLElement, lvl, { num }) : blocks({ childNodes: [li] } as unknown as Element, lvl, { num });
-    return out;
+    for (const li of el.children) out += li.tagName === 'LI' ? item(li as HTMLElement, lvl, { num, kind }) : blocks({ childNodes: [li] } as unknown as Element, lvl, { num, kind });
+    tree = was; return out;
   };
   // a list item: its first paragraph carries the number; paragraphs, tables and lists after it in the same item stay
   // in the item (indented under it, no number of their own)
@@ -343,9 +359,9 @@ export function htmlToDocx(html: string, page: { w: number; h: number; margin: n
     return content;
   };
   const onlyLists = (li: HTMLElement) => [...li.childNodes].every(n => (n.nodeType === 1 && /^(UL|OL)$/.test((n as HTMLElement).tagName)) || (n.nodeType === 3 && !(n.textContent ?? '').trim()));
-  const item = (li: HTMLElement, level: number, list: { num: number }): string => {
+  const item = (li: HTMLElement, level: number, list: { num: number; kind?: string }): string => {
     let out = '', first = true, pend: Node[] = [];
-    const numPr = `<w:numPr><w:ilvl w:val="${Math.min(level, 8)}"/><w:numId w:val="${list.num}"/></w:numPr>`;
+    const numPr = `<w:numPr><w:ilvl w:val="${Math.min(level, 8)}"/><w:numId w:val="${list.num}"${opts.keep && inBody && list.kind ? ` w:pbf="${list.kind}"` : ''}/></w:numPr>`;
     const para = (el: HTMLElement, content: string) => { out += `<w:p>${ppr(el, first ? numPr : '', 'ListParagraph', first ? 0 : 18 + Math.min(level, 8) * 18)}${content}</w:p>`; first = false; };
     const flush = (force = false) => { if (some(pend) || (force && first)) para(li, runs({ childNodes: pend } as unknown as Node, styleOf(li, {}))); pend = []; };
     for (const n of li.childNodes) {
@@ -433,7 +449,7 @@ export function htmlToDocx(html: string, page: { w: number; h: number; margin: n
   }
   /* S: a block with note or comment marks or a page break in it; C: one a page break before it starts (docx-keep.ts) */
   const kindOf = (el: Element) => { const k = /:([SC])/.exec(el.getAttribute('data-ox') ?? '')?.[1]; return k ? `<!--PB${k}-->` : ''; };
-  const blocks = (parent: Element, level = 0, list?: { num: number }, dflt = ''): string => {
+  const blocks = (parent: Element, level = 0, list?: { num: number; kind?: string }, dflt = ''): string => {
     let out = '', pend: Node[] = [];
     const flush = () => { if (some(pend)) out += `<w:p>${dflt ? `<w:pPr><w:pStyle w:val="${dflt}"/></w:pPr>` : ''}${runs({ childNodes: pend } as unknown as Node, {})}</w:p>`; pend = []; };
     for (const n of parent.childNodes) {
@@ -666,7 +682,7 @@ export function htmlToDocx(html: string, page: { w: number; h: number; margin: n
   // flat: the same kind of number at every level (for a numbered list inside another list)
   const abs = (id: number, fmt: string, flat = false) => `<w:abstractNum w:abstractNumId="${id}"><w:multiLevelType w:val="hybridMultilevel"/>${Array.from({ length: 9 }, (_, i) => fmt === 'bullet' ? lvl(i, 'bullet', ['•', '◦', '▪'][i % 3]) : lvl(i, i === 0 || flat ? fmt : ['lowerLetter', 'lowerRoman'][i % 2], `%${i + 1}.`)).join('')}</w:abstractNum>`;
   const fmts = ['bullet', 'decimal', 'lowerLetter', 'upperLetter', 'lowerRoman', 'upperRoman'];
-  const numbering = `${XML}<w:numbering xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">${fmts.map((f, i) => abs(i, f)).join('')}${fmts.map((f, i) => abs(6 + i, f, true)).join('')}${ownNums.map((o, i) => abs(12 + i, fmts[o.fmt], true).replace(`<w:lvlText w:val="%${o.lvl + 1}."/>`, () => `<w:lvlText w:val="${x(o.text.replace('%n', `%${o.lvl + 1}`))}"/>`)).join('')}${fmts.map((_, i) => `<w:num w:numId="${i + 1}"><w:abstractNumId w:val="${i}"/></w:num>`).join('')}${restarts.map(r => `<w:num w:numId="${r.id}"><w:abstractNumId w:val="${r.abs}"/><w:lvlOverride w:ilvl="${r.lvl}"><w:startOverride w:val="${r.start}"/></w:lvlOverride></w:num>`).join('')}</w:numbering>`;
+  const numbering = `${XML}<w:numbering xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">${fmts.map((f, i) => abs(i, f)).join('')}${fmts.map((f, i) => abs(6 + i, f, true)).join('')}${ownNums.map((o, i) => o.lv ? `<w:abstractNum w:abstractNumId="${12 + i}"><w:multiLevelType w:val="multilevel"/>${Array.from({ length: 9 }, (_, k) => { const l = o.lv![k]; return l ? lvl(k, l.fmt, l.fmt === 'bullet' ? ['•', '◦', '▪'][k % 3] : x(l.text)).replace('<w:start w:val="1"/>', `<w:start w:val="${l.start}"/>`) : lvl(k, 'decimal', `%${k + 1}.`); }).join('')}</w:abstractNum>` : abs(12 + i, fmts[o.fmt], true).replace(`<w:lvlText w:val="%${o.lvl + 1}."/>`, () => `<w:lvlText w:val="${x(o.text.replace('%n', `%${o.lvl + 1}`))}"/>`)).join('')}${fmts.map((_, i) => `<w:num w:numId="${i + 1}"><w:abstractNumId w:val="${i}"/></w:num>`).join('')}${restarts.map(r => `<w:num w:numId="${r.id}"><w:abstractNumId w:val="${r.abs}"/><w:lvlOverride w:ilvl="${r.lvl}"><w:startOverride w:val="${r.start}"/></w:lvlOverride></w:num>`).join('')}</w:numbering>`;
   const files: Record<string, string | Uint8Array> = {
     '[Content_Types].xml': `${XML}<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Default Extension="png" ContentType="image/png"/><Default Extension="jpeg" ContentType="image/jpeg"/><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/><Override PartName="/word/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.styles+xml"/><Override PartName="/word/numbering.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.numbering+xml"/>${numFooter ? '<Override PartName="/word/footer1.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.footer+xml"/>' : ''}${hfParts.map(p => `<Override PartName="/word/${p.file}" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.${p.file.startsWith('header') ? 'header' : 'footer'}+xml"/>`).join('')}${hf.evenOdd || page.track ? '<Override PartName="/word/settings.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.settings+xml"/>' : ''}${noteParts.map(n => `<Override PartName="/word/${n.kind}s.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.${n.kind}s+xml"/>`).join('')}${commentsXml ? '<Override PartName="/word/comments.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.comments+xml"/><Override PartName="/word/commentsExtended.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.commentsExtended+xml"/>' : ''}<Override PartName="/docProps/core.xml" ContentType="application/vnd.openxmlformats-package.core-properties+xml"/></Types>`,
     '_rels/.rels': `${XML}<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/><Relationship Id="rId2" Type="http://schemas.openxmlformats.org/package/2006/relationships/metadata/core-properties" Target="docProps/core.xml"/></Relationships>`,
@@ -1276,11 +1292,21 @@ export function docxToHtml(bytes: Uint8Array): ImportedDoc {
     const sid = `s${i + 1}`; sidOf.set(next, sid);
     sectAfter.set(sp.parentElement.parentElement!, { paper: sectPaper(next) || sectPaper(sects[0]) || 'a4', sid });
   });
+  /* a paragraph that ends a section the next one goes on from on the same page (columns): Write shows no break there, and
+     the paragraph goes back into the file with the section's settings in it */
+  const runsOn = new Set<Element>(sects.flatMap(s => { const p = s.parentElement?.parentElement; return p?.localName === 'p' && p.parentElement === body && !sectAfter.has(p) && !breaksAfter.has(p) ? [p] : []; }));
   let pendingSect = '', pendingSid = '';
   // list numbers go on across the document for one list (numId), as Word counts them, also after a paragraph between
   const counters = new Map<string, number>();
   /* how a list writes its numbers, when not "1.": kept for one that shows its own number only ("(1)", "Article 1") */
-  const lvtOf = (text: string | undefined, lvl: number) => { const own = `%${lvl + 1}`; return text && text !== `${own}.` && text.split(own).length === 2 && text.split('%').length === 2 && text.length < 40 ? ` data-lvt="${esc(text.replace(own, '%n')).replace(/"/g, '&quot;')}"` : ''; };
+  /* (or with the numbers of the levels above it, "1.1": those stay as %1, %2, its own is %n; not when a level above is a bullet) */
+  const lvtOf = (text: string | undefined, lvl: number, all: (Lvl | undefined)[] = []) => {
+    const own = `%${lvl + 1}`, ups = [...(text ?? '').matchAll(/%(\d)/g)].map(m => Number(m[1])).filter(k => k !== lvl + 1);
+    return text && text !== `${own}.` && text.split(own).length === 2 && text.split('%').length === 2 + ups.length && ups.every(k => k > 0 && k <= lvl && !/^(bullet|none)$/.test(all[k - 1]?.fmt ?? 'none')) && text.length < 40 ? ` data-lvt="${esc(text.replace(own, '%n')).replace(/"/g, '&quot;')}"` : '';
+  };
+  /* the lists with such levels: a list inside one says which number of the levels above it belongs to */
+  const joined = new Set([...numLvls].filter(([, l]) => l.some((x, i) => x && [...x.text.matchAll(/%(\d)/g)].some(m => Number(m[1]) !== i + 1))).map(([id]) => id));
+  const NUM_CSS: Record<string, string> = { lowerLetter: 'lower-alpha', upperLetter: 'upper-alpha', lowerRoman: 'lower-roman', upperRoman: 'upper-roman' };
   const bodyHtml = (parent: Element): string => {
     let out = '', open: { id: string; lvl: number; tag: string }[] = [], brk = false;
     /* a whole list not changed here goes back as Word wrote it too: its paragraphs from the first to the last */
@@ -1323,10 +1349,10 @@ export function docxToHtml(bytes: Uint8Array): ImportedDoc {
     const numbered = (e: Element) => e.localName === 'numPr' && attr(kid(e, 'numId'), 'val') !== '0';
     const keepable = (c: Element) => parent === body && (atBreak.has(c) ? !dropCap.has(c) : !splitFirst.has(c) && !splitRest.has(c)) && whole(c) && /^(p|tbl|sdt|customXml)$/.test(c.localName) && !tocLineOf(c)
       && !(breakNext && byLocal(c, 'pageBreakBefore').length)
-      && ![...c.getElementsByTagName('*')].some(e => e.localName === 'sectPr' || numbered(e) || (c.localName !== 'p' && isPageBr(e)));
+      && ![...c.getElementsByTagName('*')].some(e => (e.localName === 'sectPr' && !runsOn.has(c)) || (c.localName === 'p' && numbered(e)) || (c.localName !== 'p' && isPageBr(e)));
     /* (a list's paragraph: the same, without text boxes or a page break of its own) */
     const listKeepable = (c: Element) => parent === body && whole(c)
-      && ![...c.getElementsByTagName('*')].some(e => /^(sectPr|pageBreakBefore|txbxContent|pict|object|AlternateContent)$/.test(e.localName) || (e.localName === 'br' && /^page$/.test(attr(e, 'type') ?? '')));
+      && ![...c.getElementsByTagName('*')].some(e => (e.localName === 'sectPr' && !runsOn.has(c)) || /^(pageBreakBefore|txbxContent|pict|object|AlternateContent)$/.test(e.localName) || (e.localName === 'br' && /^page$/.test(attr(e, 'type') ?? '')));
     /* paragraphs one field runs over (a contents, a list of figures), from the one it begins in to the one it ends in: not
        changed here, they go back together as Word wrote them */
     const runs = new Map<Element, Element>();
@@ -1375,16 +1401,22 @@ export function docxToHtml(bytes: Uint8Array): ImportedDoc {
           counters.set(`${id}:${lvl}`, n + 1);
           // a deeper level starts again after an item above it
           for (let k = lvl + 1; k < 9; k++) counters.delete(`${id}:${k}`);
-          const lt = { lowerLetter: 'lower-alpha', upperLetter: 'upper-alpha', lowerRoman: 'lower-roman', upperRoman: 'upper-roman' }[fmt];
+          const lt = NUM_CSS[fmt];
           if (open.length > at + 1) close(at + 1);
           // another list at the same level is a list of its own
           if (open.length === at + 1 && open[at].id !== id) close(at);
           if (open.length === at + 1) out += '</li>';
           else if (!open.length) pageBreak();
-          /* (a list that goes on numbering from one before it is written new: its first number is the editor's) */
-          if (!open.length) list = { at: out.length, from: index, to: index, ok: ok && n === (lv?.start ?? 1), soft };
+          if (!open.length) list = { at: out.length, from: index, to: index, ok, soft };
           else if (list) { list.to = index; list.ok &&= ok; list.soft ||= soft; }
-          while (open.length < at + 1) { const first = open.length === at; open.push({ id, lvl, tag }); out += `<${tag}${first && tag === 'ol' && n !== 1 ? ` start="${n}"` : ''}${lt ? ` style="list-style-type:${lt}"` : ''}${first && tag === 'ol' ? lvtOf(lv?.text, lvl) : ''}>`; if (!first) out += '<li>'; }
+          while (open.length < at + 1) {
+            const k = open.length, first = k === at, all = numLvls.get(id) ?? [];
+            open.push({ id, lvl, tag });
+            /* (a level above, opened only to hold this one: at the number it is at) */
+            const up = !first && at === lvl && joined.has(id) && all[k] && !/^(bullet|none)$/.test(all[k].fmt) ? all[k] : undefined;
+            if (up) { const at0 = Math.max(1, (counters.get(`${id}:${k}`) ?? up.start + 1) - 1), css0 = NUM_CSS[up.fmt]; open[k].tag = 'ol'; out += `<ol${at0 !== 1 ? ` start="${at0}"` : ''}${css0 ? ` style="list-style-type:${css0}"` : ''}${lvtOf(up.text, k, all)}><li style="list-style-type:none">`; continue; }
+            out += `<${tag}${first && tag === 'ol' && n !== 1 ? ` start="${n}"` : ''}${lt ? ` style="list-style-type:${lt}"` : ''}${first && tag === 'ol' ? lvtOf(lv?.text, lvl, all) : ''}>`; if (!first) out += '<li>';
+          }
           out += `<li${r.list.pstyle ? ` data-pstyle="${r.list.pstyle}"` : ''}${mkOf(kid(kid(c, 'pPr'), 'rPr'))}>${r.html}`;
         } else {
           close(0); brk = false;

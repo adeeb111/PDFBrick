@@ -116,7 +116,7 @@ export function keptOnSave(name: string, l: string[], file?: Uint8Array): { lost
   if (/\.xlsx$/i.test(name)) return { lost: [], kept: l.filter(x => x !== UNCHECKED) };
   /* Word: charts, SmartArt, embedded files and where text boxes float are kept (not shown here; laid back into the text as Word wrote them),
      and so are each section's columns, page borders and line numbers */
-  if (/\.docx$/i.test(name)) { const keep = new Set([...(file && !hiddenOutsideBody(file) ? [t('hidden text')] : []), /* (a paragraph's or a row's own mark goes with it: docx-io data-mk) */ ...(file && !trackedCells(file) ? [t('tracked table rows and paragraph breaks')] : []), t('charts'), 'SmartArt', t('shapes'), t('embedded files'), t('text box positions (shown in line with the text)'), t('text columns'), t('page borders'), t('line numbers')]); return { lost: l.filter(x => !keep.has(x)), kept: l.filter(x => keep.has(x)) }; }
+  if (/\.docx$/i.test(name)) { const keep = new Set([...(file && !hiddenOutsideBody(file) ? [t('hidden text')] : []), /* (a paragraph's or a row's own mark goes with it: docx-io data-mk) */ ...(file && !trackedCells(file) ? [t('tracked table rows and paragraph breaks')] : []), /* (one lost with a paragraph changed here is said then: fieldsAndLooksLost) */ ...(file && !formatsOutsideBody(file) ? [t('tracked formatting changes')] : []), t('charts'), 'SmartArt', t('shapes'), t('embedded files'), t('text box positions (shown in line with the text)'), t('text columns'), t('page borders'), t('line numbers')]); return { lost: l.filter(x => !keep.has(x)), kept: l.filter(x => keep.has(x)) }; }
   // PowerPoint: slides not changed here stay the file's own (animations, video, charts, SmartArt and all); what a
   // changed slide loses is said when it is saved
   if (/\.pptx$/i.test(name)) return { lost: l.filter(x => x === UNCHECKED), kept: l.filter(x => x !== UNCHECKED) };
@@ -126,6 +126,12 @@ export function keptOnSave(name: string, l: string[], file?: Uint8Array): { lost
 /* whether single cells were put in, taken out or merged as tracked changes: those marks are not kept */
 function trackedCells(file: Uint8Array): boolean {
   try { return Object.values(unzipSync(file, { filter: f => /^word\/(document|header\d*|footer\d*|footnotes|endnotes)\.xml$/.test(f.name) && f.originalSize <= PEEK_PART })).some(b => /<w:(cellIns|cellDel|cellMerge)\b/.test(strFromU8(b))); } catch { return true; }
+}
+
+/* whether a header, footer or note has tracked formatting: one changed here is written new without it (true when it cannot be
+   looked into) */
+function formatsOutsideBody(file: Uint8Array): boolean {
+  try { return Object.values(unzipSync(file, { filter: f => /^word\/(header\d*|footer\d*|footnotes|endnotes)\.xml$/.test(f.name) && f.originalSize <= PEEK_PART })).some(b => /<w:\w+PrChange\b/.test(strFromU8(b))); } catch { return true; }
 }
 
 /* Word's hidden text setting on a run */
@@ -148,11 +154,13 @@ export function fieldsAndLooksLost(original: Uint8Array, saved: Uint8Array): str
   /* (links and contents are written as Write's own) */
   const kinds = (x: string) => [...x.matchAll(/<w:instrText\b[^>]*>\s*([A-Za-z]+)|<w:fldSimple\b[^>]*\sw:instr="\s*([A-Za-z]+)/g)].map(m => (m[1] ?? m[2]).toUpperCase()).filter(k => !/^(HYPERLINK|TOC|PAGEREF|REF)$/.test(k));
   const shown = (x: string) => [...x.matchAll(/w:fldCharType="separate"([\s\S]*?)w:fldCharType="end"|<w:fldSimple\b[^>]*>([\s\S]*?)<\/w:fldSimple>/g)].map(m => plainText(m[1] ?? m[2]).trim()).filter(Boolean);
+  /* (a column break, and a tracked change of a paragraph's settings, which Write does not show) */
+  const ALSO = [[/<w:br\b[^>]*w:type="column"/, t('column breaks')], [/<w:pPrChange\b/, t('tracked formatting changes')]] as const;
   const LOOKS = [/<w:pBdr>/, /<w:pPr>(?:(?!<\/w:pPr>|<w:rPr>)[\s\S])*<w:shd\b/, /<w:tabs>/];
   const out = new Set<string>();
   for (const { xml, text } of was) {
-    const f = kinds(xml), hid = VANISH.test(xml) && /<w:t\b/.test(xml), looks = LOOKS.filter(l => l.test(xml));
-    if (!text || (!f.length && !hid && !looks.length)) continue;
+    const f = kinds(xml), hid = VANISH.test(xml) && /<w:t\b/.test(xml), looks = LOOKS.filter(l => l.test(xml)), also = ALSO.filter(([l]) => l.test(xml));
+    if (!text || (!f.length && !hid && !looks.length && !also.length)) continue;
     let mine = byText.get(text), whole = text;
     if (mine === undefined) { /* (changed: the paragraphs that hold a third or more of its words) */
       const bits = text.length < 12 ? [text] : Array.from({ length: Math.min(40, Math.floor((text.length - 12) / 4) + 1) }, (_, k) => text.slice(k * 4, k * 4 + 12));
@@ -160,6 +168,7 @@ export function fieldsAndLooksLost(original: Uint8Array, saved: Uint8Array): str
     if (f.some(k => !kinds(mine!).includes(k)) && shown(xml).some(s => whole.includes(s))) out.add(t('fields'));
     if (hid && !VANISH.test(mine)) out.add(t('hidden text'));
     if (looks.some(l => !l.test(mine!))) out.add(t('paragraph borders, shading or tab stops'));
+    for (const [l, what] of also) if (!l.test(mine)) out.add(what);
   }
   return [...out].sort();
 }

@@ -44,7 +44,7 @@ describe('Word blocks not changed are saved as Word wrote them', () => {
     expect(x).toContain('Two!');
     /* "Three" (its own list after "Middle") is still Word's paragraph */
     expect(x).toContain(item('Three', 8));
-    expect(x).not.toContain(item('One'));
+    expect(x).toContain(item('One'));
   });
   it('a block copied here is written new the second time (the original goes back once)', () => {
     const o = file(), x = doc(save(o, h => h.replace(/(<p[^>]*>Last<\/p>)/, '$1$1')));
@@ -105,7 +105,7 @@ describe('Word blocks not changed are saved as Word wrote them', () => {
   it('a list that goes on numbering from one before it is written new', () => {
     const o = docx(item('One') + p('Between') + item('Two') + SECT_A4, { numbering: NUM }), x = doc(save(o));
     expect(x).toContain(item('One'));
-    expect(x).not.toContain(item('Two'));
+    expect(x).toContain(item('Two'));
     expect(x).toContain('Two');
   });
   it('the testers\' cases: blocks tied to others are written new, and the file stays whole', () => {

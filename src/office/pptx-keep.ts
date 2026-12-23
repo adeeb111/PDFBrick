@@ -245,5 +245,9 @@ export function keepOwnShapes(base: string, fresh: string, look: string | undefi
   }).join('');
   const lead = childrenOf(t1[2]).filter(el => !SHAPES.test(nameOf(el))).join('');
   const at = fresh.indexOf(t1[0]);
-  return `${fresh.slice(0, at)}<${t1[1]}spTree>${lead}${out(nodes(t1[2]))}</${t1[1]}spTree>${fresh.slice(at + t1[0].length)}`;
+  /* a background not changed here stays as the file says it: its own (a theme colour), or the layout's or master's when
+     the slide has none (it was read as a plain colour, and would no longer follow the design) */
+  const BG = /<p:bg>[\s\S]*?<\/p:bg>/, now = BG.exec(fresh)?.[0], own0 = BG.exec(base)?.[0];
+  const head = now && now === BG.exec(look!)?.[0] && (own0 || !/<(?:[\w-]+:)?bg>/.test(base)) ? fresh.slice(0, at).replace(now, () => own0 ?? '') : fresh.slice(0, at);
+  return `${head}<${t1[1]}spTree>${lead}${out(nodes(t1[2]))}</${t1[1]}spTree>${fresh.slice(at + t1[0].length)}`;
 }

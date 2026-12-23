@@ -185,8 +185,10 @@ export async function propose(text: string, ctx: Context = {}, o: { model?: bool
   /* (a flow kept from before 1.3 may have thrown the other pages away: it is not offered again) */
   if (own.somePages) return { ...own, from: 'rules' };
   if (!own.followUp) {
-    const m = recall(text);
-    if (m) return { ...own, steps: structuredClone(m.steps), notes: [`The flow you ran for “${m.asked}”${m.times > 1 ? `, ${m.times} times` : ''}.`], questions: [], from: 'memory' };
+    /* (a flow that throws pages away is offered only for a request that says so: "make it smaller" was once run with
+       Keep pages left over from the flow before it) */
+    const kept = recall(text), m = kept?.steps.some(s => s.step === 'pages') && !own.steps.some(s => s.step === 'pages') ? null : kept;
+    if (m) return { ...own, steps: structuredClone(m.steps), notes: [`The flow you ran for “${m.asked}”${m.times > 1 ? `, ${m.times} times` : ''}.`], questions: own.questions.filter(q => q.startsWith('Not part of this plan')), from: 'memory' };
   }
   if (o.model) {
     const ask = o.ask ?? (async (s: string, u: string, schema: object) => (await import('../ai/client')).complete(s, u, undefined, undefined, schema));

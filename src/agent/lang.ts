@@ -83,3 +83,15 @@ export function scriptOf(text: string): { code: string; name: string } | null {
   for (const [re, code, name] of SCRIPTS) if (letters.filter(c => re.test(c)).length / letters.length >= 0.5) return { code, name };
   return null;
 }
+
+/** Words that open or fill a question in French, Spanish and German, and are not English ones. */
+const OTHER = new Set(('quel quelle quels quelles combien quand comment qui est où pourquoi le les des une du au aux dans pour avec sur ce cette mon ma mes il elle nous vous je montant ' +
+  'cuánto cuanto cuánta cuándo cuando cuál cual cuáles quién quien dónde donde cómo como qué que por el los las una del en con para es este esta mi su yo ' +
+  'wie was wer wann wo warum welche welcher der das ist und für mit ein eine ich').split(' '));
+const ENGLISH = /\b(the|what|when|who|how|where|which|is|are|does|do|my|this|of|and|to|for|a|in)\b/gi;
+/** True when a message is plainly in another language than English (its letters, or two of its small words). */
+export function notEnglish(text: string): boolean {
+  if (scriptOf(text) || /[¿¡]/.test(text)) return true;
+  const ws = text.toLowerCase().match(/\p{L}+/gu) ?? [];
+  return ws.filter(w => OTHER.has(w)).length >= 2 && ws.filter(w => OTHER.has(w)).length > (text.match(ENGLISH) ?? []).length;
+}

@@ -234,13 +234,18 @@ function markerFor(li: HTMLLIElement): string {
   const type = getComputedStyle(li).listStyleType;
   if (type === 'none') return '';
   if (list.tagName === 'UL') { let depth = 0; for (let p = list.parentElement; p; p = p.parentElement) if (p.tagName === 'UL' || p.tagName === 'OL') depth++; return type === 'circle' ? '◦' : type === 'square' ? '▪' : BULLETS[depth % 3]; }
-  const n = [...list.children].filter(c => c.tagName === 'LI').indexOf(li) + (Number(list.getAttribute('start')) || 1);
   const roman = (k: number) => { const v: [number, string][] = [[1000, 'm'], [900, 'cm'], [500, 'd'], [400, 'cd'], [100, 'c'], [90, 'xc'], [50, 'l'], [40, 'xl'], [10, 'x'], [9, 'ix'], [5, 'v'], [4, 'iv'], [1, 'i']]; let s = ''; for (const [a, r] of v) while (k >= a) { s += r; k -= a; } return s; };
   const alpha = (k: number) => { let s = ''; while (k > 0) { k--; s = String.fromCharCode(97 + (k % 26)) + s; k = Math.floor(k / 26); } return s; };
-  const body = type === 'lower-alpha' || type === 'lower-latin' ? alpha(n) : type === 'upper-alpha' || type === 'upper-latin' ? alpha(n).toUpperCase()
-    : type === 'lower-roman' ? roman(n) : type === 'upper-roman' ? roman(n).toUpperCase() : String(n);
-  /* (a list that writes its numbers another way: (1), Article 1) */
-  return list.dataset.lvt?.includes('%n') ? list.dataset.lvt.replace('%n', () => body) : `${body}.`;
+  const numbered = (item: Element, list: HTMLElement, type: string) => {
+    const n = [...list.children].filter(c => c.tagName === 'LI').indexOf(item) + (Number(list.getAttribute('start')) || 1);
+    return type === 'lower-alpha' || type === 'lower-latin' ? alpha(n) : type === 'upper-alpha' || type === 'upper-latin' ? alpha(n).toUpperCase()
+      : type === 'lower-roman' ? roman(n) : type === 'upper-roman' ? roman(n).toUpperCase() : String(n);
+  };
+  const body = numbered(li, list, type), own = list.dataset.lvt;
+  if (!own?.includes('%n')) return `${body}.`;
+  /* (a list that writes its numbers another way: (1), Article 1; or with those of the levels above, %1 the outermost: 1.1) */
+  const ups: string[] = []; if (/%[1-9]/.test(own)) for (let i = list.closest<HTMLElement>('li'); i; i = i.parentElement?.closest<HTMLElement>('li') ?? null) if (i.parentElement) ups.unshift(numbered(i, i.parentElement, getComputedStyle(i.parentElement).listStyleType));
+  return own.replace(/%([1-9n])/g, (_m, k: string) => (k === 'n' ? body : ups[Number(k) - 1] ?? ''));
 }
 
 const firstFamily = (stack: string) => stack.split(',')[0].trim().replace(/^["']|["']$/g, '');

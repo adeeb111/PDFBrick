@@ -10767,7 +10767,6 @@
   },
   "Something chosen to be removed is still in the copy: PDFBrick could not follow it and left it as it was, so that nothing is damaged.": "Un élément à supprimer est encore dans la copie : PDFBrick n'a pas pu le lire et l'a laissé tel quel, pour ne rien abîmer.",
   "{name}: still in the copy: {what}": "{name} : encore dans la copie : {what}",
-  " · the total row at the end is not counted": " · la ligne de total à la fin n'est pas comptée",
   "The total row at the end is not counted.": "La ligne de total à la fin n'est pas comptée.",
   "The notes and links of these cells stay on {sheet}: only the cells themselves can be moved to another sheet.": "Les notes et les liens de ces cellules restent sur {sheet} : seules les cellules elles-mêmes peuvent passer sur une autre feuille.",
   "{amount} by month ({n} row without a date left out)|{amount} by month ({n} rows without a date left out)": {
@@ -10937,6 +10936,13 @@
   "Use another password for the permissions: with the same one, anyone who opens the file could lift the limits.": "Choisissez un autre mot de passe pour les autorisations : avec le même, toute personne qui ouvre le fichier pourrait lever les limites.",
   "Check these files too: {files}.": "Vérifiez aussi ces fichiers : {files}.",
   "The row {label} adds up to nothing here, so it is counted.": "La ligne {label} n’est la somme de rien ici ; elle est donc comptée.",
-  "{n} total row is not counted.|{n} total rows are not counted.": "{n} ligne de total n’est pas comptée.|{n} lignes de total ne sont pas comptées.",
-  "{n} value could not be read, so it is not counted: {value}.|{n} values could not be read, so they are not counted: {value}…": "{n} valeur illisible n’est pas comptée : {value}.|{n} valeurs illisibles ne sont pas comptées : {value}…"
+  "{n} total row is not counted.|{n} total rows are not counted.": {"one": "{n} ligne de total n’est pas comptée.", "many": "{n} lignes de total ne sont pas comptées.", "other": "{n} lignes de total ne sont pas comptées."},
+  "{n} value could not be read, so it is not counted: {value}.|{n} values could not be read, so they are not counted: {value}…": {"one": "{n} valeur illisible n’est pas comptée : {value}.", "many": "{n} valeurs illisibles ne sont pas comptées : {value}…", "other": "{n} valeurs illisibles ne sont pas comptées : {value}…"},
+  "Headers, footers, notes and comments were changed too; those changes are not tracked.": "Les en-têtes, pieds de page, notes et commentaires ont aussi changé ; ces modifications ne sont pas suivies.",
+  "Changes to how text looks (bold, size, lists) are not tracked.": "Les changements d’apparence du texte (gras, taille, listes) ne sont pas suivis.",
+  "{name} is {w} × {h} mm. Here, and in a PDF made here, it is on {paper}; a Word copy keeps its size.": "{name} mesure {w} × {h} mm. Ici, et dans un PDF fait ici, il est en {paper} ; une copie Word garde sa taille.",
+  "check boxes": "cases à cocher",
+  "column breaks": "sauts de colonne",
+  "empty paragraphs": "paragraphes vides",
+  "tracked changes": "modifications suivies"
 }

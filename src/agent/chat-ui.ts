@@ -17,6 +17,8 @@ import type { AskBook } from './book-ask';
 const given = new Map<string, { name: string; bytes: Uint8Array }[]>();
 /** Where each written reply came from in the document, for Replace and Insert below (kept while the app is open). */
 const spots = new Map<string, Spot>();
+/** The question typed and not sent yet, kept while the panel is closed. */
+let draft = '';
 /** Answers marked "Not right" whose correction box is open. */
 const fixing = new Set<string>();
 /** What each writing action's reply is called. */
@@ -35,6 +37,7 @@ addEventListener('pdfbrick:ai-switch', () => modelChanged?.());
 
 import { indexDocs } from './ask-docs';
 import { openTabDocs, tabOf, TAB } from './open-tabs';
+import { asksWhich, namedOpen, namesAnother, namesOthers, notAsked, openCite, openFor, planBefore, type OpenFile } from './plan-files';
 /* (the folder index's progress, read when Ask answers: loaded with the panel, never in tests without it) */
 let foldersNow: typeof import('../search/folders') | null = null;
 if ('__TAURI_INTERNALS__' in window) void import('../search/folders').then(m => { foldersNow = m; });
@@ -50,9 +53,9 @@ async function chip(c: Cite): Promise<string> {
     return tool ? `<button class="chatcite press" data-learn="${esc(tool)}">${inner}</button>` : `<span class="chatcite">${inner}</span>`;
   }
   if (c.path.startsWith('pin:')) return `<span class="chatcite"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4h6l-1 6 3 3H7l3-3z"/><path d="M12 13v7"/></svg>${esc(en('Your pinned answer'))}</span>`;
-  if (c.path.startsWith('open:')) return `<button class="chatcite press" data-gopage="${c.page ?? 1}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/></svg>${esc(en('This file'))} · ${esc(w)}</button>`;
-  const warn = c.hidden ? `<span class="chatwarn">${esc(c.hidden === 'aimed' ? en('words for AI tools') : c.hidden === 'white' ? en('white text on page') : en('hidden text on page'))}</span>` : '';
-  return `<button class="chatcite press" data-open="${esc(c.path)}" data-page="${c.page ?? ''}" data-quote="${esc(c.quote ?? '')}" data-ver="${c.ver ?? ''}" ${c.path ? '' : 'disabled'}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/></svg>${esc(c.name)}${w ? ` · ${esc(w)}` : ''}${warn}</button>`;
+  const warn = c.hidden ? `<span class="chatwarn">${esc(c.hidden === 'aimed' ? en('words for AI tools') : c.hidden === 'white' ? en('white text on page') : c.hidden === 'unseen' ? en('not visible on the page') : en('hidden text on page'))}</span>` : '';
+  if (c.path.startsWith('open:')) return `<button class="chatcite press" data-gopage="${c.page ?? 1}" data-of="${esc(c.path.slice(5))}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/></svg>${esc(c.path.slice(5) || en('This file'))} · ${esc(w)}${warn}</button>`;
+  return `<button class="chatcite press" data-name="${esc(c.name)}" data-open="${esc(c.path)}" data-page="${c.page ?? ''}" data-quote="${esc(c.quote ?? '')}" data-ver="${c.ver ?? ''}" ${c.path ? '' : 'disabled'}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/></svg>${esc(c.name)}${w ? ` · ${esc(w)}` : ''}${warn}</button>`;
 }
 /** The facts line in the chosen language: its first part is the kind of document. */
 function factsSay(f: string): string {
@@ -84,6 +87,8 @@ function say(s: string): string {
   }
 }
 
+/** Said over words a reader cannot find on the page: they may have been hidden there on purpose. */
+const UNSEEN = () => `<small class="chatmeta askwarn"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 2 20h20zM12 10v4M12 17h.01"/></svg><span>${esc(en('These words are in the file, but not visible on the page. Do not rely on them.'))}</span></small>`;
 /** The state of an answer, said in words with an icon (never by colour alone). */
 const STATE: Record<string, [string, string]> = {
   verified: [en('Verified'), '<path d="M20 7 10 17l-5-5"/>'],
@@ -218,7 +223,7 @@ async function body(m: Msg): Promise<string> {
   if (r.kind === 'hits') return `${esc(enN(r.total, 'Found “{q}” once in this file.', 'Found “{q}” {n} times in this file.', { q: r.query }))}<ul class="chathits">${r.hits.map(h => `<li><button class="chathit press" data-hit="${h.k}"><span class="chatpage">${esc(en('p. {n}', { n: h.page + 1 }))}</span><span>${esc(h.before)}<mark>${esc(h.match)}</mark>${esc(h.after)}</span></button></li>`).join('')}</ul>${r.total > r.hits.length ? `<small class="chatmeta">${esc(en('The rest are in the reading bar\'s Find.'))}</small>` : ''}`;
   if (r.kind === 'tools') return `${esc(en('These tools fit:'))}<div class="chatrows">${r.tools.map(x => `<button class="sugg-item press" data-tool="${esc(x.id)}"><b>${esc(x.label)}</b><br><small>${esc(x.about)}</small></button>`).join('')}</div>`;
   if (r.kind === 'went') return `${esc(en('Opened {part}, page {page}.', { part: r.title, page: r.page }))}`;
-  if (r.kind === 'summary') return `<b class="chattitle">${esc(r.title)}</b><ul class="chatsum">${r.lines.map((l, i) => `<li><span>${esc(l.text)}</span>${r.path ? `<button class="chatpage press" data-open="${esc(r.path)}" data-page="${l.page}" data-quote="${esc(l.text)}" data-ver="">${esc(r.at?.[i] ?? '')}</button></li>` : `<button class="chatpage press" data-gopage="${l.page}" aria-label="${esc(en('Go to page {n}', { n: l.page }))}">${esc(en('p. {n}', { n: l.page }))}</button></li>`}`).join('')}</ul><small class="chatmeta">${esc(r.from === 'model' ? en('Written by {name}, checked against the file', { name: m.via?.name ?? en('the model') }) : en('The file\'s own sentences'))}</small>`;
+  if (r.kind === 'summary') return `<b class="chattitle">${esc(r.title)}</b>${r.lines.some(l => l.unseen) ? UNSEEN() : ''}<ul class="chatsum">${r.lines.map((l, i) => `<li><span>${esc(l.text)}${l.unseen ? ` <span class="chatwarn">${esc(en('not visible on the page'))}</span>` : ''}</span>${r.path ? `<button class="chatpage press" data-name="${esc(r.file)}" data-open="${esc(r.path)}" data-page="${l.page}" data-quote="${esc(l.text)}" data-ver="">${esc(r.at?.[i] ?? '')}</button></li>` : `<button class="chatpage press" data-gopage="${l.page}" aria-label="${esc(en('Go to page {n}', { n: l.page }))}">${esc(en('p. {n}', { n: l.page }))}</button></li>`}`).join('')}</ul><small class="chatmeta">${esc(r.from === 'model' ? en('Written by {name}, checked against the file', { name: m.via?.name ?? en('the model') }) : en('The file\'s own sentences'))}</small>`;
   if (r.kind === 'taught') return esc(r.ok ? en('Got it: {term} means {means}.', { term: r.term, means: r.means }) : en('The glossary is full. Remove a word in Memory first.'));
   if (r.kind === 'sum') {
     /* one total per currency, side by side: CA$ and US$ are never added together */
@@ -231,7 +236,8 @@ async function body(m: Msg): Promise<string> {
       ${r.noBalance?.length ? `<small class="chatmeta">${esc(enN(r.noBalance.length, '{n} file has no balance line, so its total is counted: {names}', '{n} files have no balance line, so their totals are counted: {names}', { names: r.noBalance.map(c => c.name).join(', ') }))}</small>` : ''}`;
   }
   if (r.kind === 'answer') {
-    return `${r.state ? badge(r.state === 'verified' && r.from === 'files' ? 'quoted' : r.state) : ''}<div class="chattext">${esc(r.text).replace(/\n/g, '<br>')}</div>
+    const unseen = r.cites.some(c => c.hidden === 'unseen');
+    return `${r.state && !unseen ? badge(r.state === 'verified' && r.from === 'files' ? 'quoted' : r.state) : ''}${unseen ? UNSEEN() : ''}<div class="chattext">${esc(r.text).replace(/\n/g, '<br>')}</div>
       <div class="chatcites">${(await Promise.all(r.cites.map(chip))).join('')}</div>
       ${r.fixed.length ? `<small class="chatmeta">${esc(en('Read as: {words}', { words: r.fixed.map(f => `${f[0]} → ${f[1]}`).join(', ') }))}</small>` : ''}
       ${r.note ? `<small class="chatmeta">${esc(say(r.note))}</small>` : ''}
@@ -242,10 +248,11 @@ async function body(m: Msg): Promise<string> {
   if (r.kind === 'noticed' || r.kind === 'tips' || r.kind === 'steps') return ''; /* (drawn above) */
   /* a flow card */
   const U = await import('../workflow/bricks-ui');
-  const n = r.attached ? (given.get(m.id)?.length ?? 0) : r.files.length, lost = r.attached && !given.has(m.id);
+  const names = r.attached ? given.get(m.id) ?? [] : r.files, n = names.length, lost = r.attached && !given.has(m.id);
   return `${r.steps.length ? esc(n ? enN(n, 'Here\'s the plan for {n} file:', 'Here\'s the plan for {n} files:') : en('Here\'s the plan:')) : esc(en('I didn\'t understand what to do. Try a few words like "combine into one PDF".'))}
     ${r.steps.length ? `<div class="chatcard"><ol>${r.steps.map(s => `<li>${esc(U.stepLabel(s))} <small>${esc(U.stepSummary(s))}</small></li>`).join('')}</ol>
-      ${!r.attached && r.files.length ? `<small class="chatfiles">${esc(r.files.slice(0, 3).map(f => f.name).join(', '))}${r.files.length > 3 ? ` ${esc(enN(r.files.length - 3, 'and {n} more', 'and {n} more'))}` : ''}</small>` : ''}
+      ${r.before?.length ? `<small class="chatmeta askwarn"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 8v5M12 16h.01"/></svg><span>${esc(en('Kept from an earlier request: {steps}', { steps: r.before.join(', ') }))}</span></small>` : ''}
+      ${names.length ? `<small class="chatfiles">${esc(names.slice(0, 3).map(f => f.name).join(', '))}${names.length > 3 ? ` ${esc(enN(names.length - 3, 'and {n} more', 'and {n} more'))}` : ''}</small>` : ''}
       ${lost ? `<small class="chatmeta">${esc(en('Attach the files again to run this.'))}</small>` : ''}
       <div class="chatbtns"><button class="primary press" data-run="${m.id}" ${n && !lost ? '' : 'disabled'}>${esc(en('Run'))}</button><button class="secondary press" data-change="${m.id}">${esc(en('Change it'))}</button></div></div>` : ''}
     ${r.fixed.length ? `<small class="chatmeta">${esc(en('Read as: {words}', { words: r.fixed.map(f => `${f[0]} → ${f[1]}`).join(', ') }))}</small>` : ''}
@@ -312,6 +319,64 @@ const pdfText = async (bytes: Uint8Array): Promise<string[]> => {
   for (const u of await pdfUnits(`ask:${crypto.randomUUID()}`, bytes)) out[(u.page ?? 1) - 1] = u.text;
   return Array.from(out, x => x ?? '');
 };
+
+/** The file open now, by its name and size: what an answer kept for a question was about. '' with none open. */
+async function openMark(): Promise<string> {
+  const book = await sheetNow().catch(() => null);
+  if (book) return `book:${book.name}`;
+  const { controller, state } = await import('../app/state'), id = state.atStart ? null : state.activeDoc, d = id ? controller.list().find(x => x.id === id) : undefined;
+  return d ? `${d.name}:${controller.current(d.id).bytes.length}` : '';
+}
+/** The headings of the sheet in view, a few, to ask with. */
+async function headingsOf(book: { name: string; sheets: import('../office/sheet-io').Sheet[]; at: number }): Promise<string> {
+  const [{ gridOf }, { bookCalc }] = await Promise.all([import('./book-ask'), import('../office/book-calc')]);
+  try { return (gridOf(book.sheets[book.at], bookCalc(() => book.sheets))?.cols ?? []).slice(0, 6).map(c => c.head).filter(Boolean).join(', '); } catch { return ''; }
+}
+/** The files open in tabs, and the one in front. */
+async function openNow(): Promise<{ open: OpenFile[]; front: string | null }> {
+  const { controller, state } = await import('../app/state');
+  return { open: controller.list().map(d => ({ id: d.id, name: d.name })), front: state.atStart ? null : state.activeDoc };
+}
+/** The engine calls the open file "open:name", and "this file" would soon be another one: each source is tied to the
+ *  tab it was read from. */
+export function tieToTabs(r: Reply, now: { open: OpenFile[]; front: string | null }): void {
+  const tie = <T extends { path: string; name: string }>(c: T) => {
+    if (!c.path.startsWith('open:')) return;
+    const front = now.open.find(f => f.id === now.front), f = front && (front.name === c.name || !now.open.some(x => x.name === c.name)) ? front : now.open.find(x => x.name === c.name);
+    if (f) c.path = TAB + f.id;
+  };
+  if (r.kind === 'multi') { r.parts.forEach(x => tieToTabs(x.reply, now)); return; }
+  if ('cites' in r) r.cites.forEach(tie);
+  if (r.kind === 'files') r.files.forEach(tie);
+  if (r.kind === 'sum') [...r.rows, ...r.without, ...(r.twice ?? []), ...(r.noBalance ?? [])].forEach(tie);
+  if (r.kind === 'ranked') { r.rows.forEach(x => x.files.forEach(tie)); r.unknown?.forEach(tie); }
+  if (r.kind === 'compare') [...r.cmp.left.files, ...r.cmp.right.files].forEach(tie);
+  if (r.kind === 'hits' && now.front) r.tab = now.front;
+  if (r.kind === 'summary' && !r.path && now.front) { r.path = TAB + now.front; r.at = r.lines.map(l => en('p. {n}', { n: l.page })); }
+}
+/* tabs are numbered anew each time PDFBrick starts, and the chat is kept: an older reply's tab is found by its name */
+const STARTED = Date.now();
+/** The open tab a source or a plan's file is now, or null when that file is not open any more. `at`: when it was said. */
+export const tabNow = (id: string, name: string, at: number, open: OpenFile[]): string | null =>
+  ((at >= STARTED ? open.find(f => f.id === id) : undefined) ?? open.find(f => f.name === name))?.id ?? null;
+/** A plan made ready to show: the files it is for (the open ones count), and which steps came from before. */
+export async function readyPlan(plan: Extract<Reply, { kind: 'plan' }>, text: string, o: { open: OpenFile[]; front: string | null; last: ReturnType<typeof planBefore>; attached: boolean }): Promise<{ from?: string }> {
+  if (!plan.steps.length) return {};
+  const [{ understand, labelOf }] = await Promise.all([import('./understand')]);
+  const own = await understand(text), on = o.last ? (await understand(text, { last: o.last.plan.steps })).followUp : false;
+  const extra = notAsked(plan.steps, own.steps);
+  if (extra.length) plan.before = [...new Set(extra.map(s => (s.step === 'pages' ? `${labelOf(s.step)} ${String(s.params?.which ?? '')}`.trim() : labelOf(s.step))))];
+  if (o.attached) return {};
+  const rest = plan.files.filter(f => !tabOf(f.path)), named = namedOpen(text, o.open);
+  /* "also add page numbers": the files of the plan before */
+  if (on && o.last && !named.length && !namesOthers(text)) {
+    const was = o.last.plan;
+    if (was.attached || was.files.length) { plan.attached = was.attached; plan.files = was.files; plan.questions = plan.questions.filter(q => !asksWhich(q)); return was.attached ? { from: o.last.id } : {}; }
+  }
+  const chosen = openFor(text, o.open, o.front, plan.steps.some(s => s.step === 'combine')), here = !namesOthers(text) && /\b(this|these|it|them|both)\b/i.test(text);
+  if (chosen.length) { plan.files = [...chosen.map(openCite), ...(here ? [] : rest.filter(f => !chosen.some(c => c.name === f.name)))]; plan.questions = plan.questions.filter(q => !asksWhich(q)); }
+  return {};
+}
 
 /** The workbook in front in Sheets, as it is now. */
 const sheetNow = async () => (document.querySelector('body > .sheetapp') ? (await import('../office/sheet')).sheetInFront() : null);
@@ -451,7 +516,12 @@ function switchedOff(): boolean {
 }
 export function toggleChat(o: { keyboard?: boolean } = {}) {
   if (switchedOff()) return;
-  if (panel?.isConnected && panel.classList.contains('open')) { panel.querySelector<HTMLButtonElement>('[data-close]')?.click(); return; }
+  if (panel?.isConnected && panel.classList.contains('open')) {
+    /* under a full-window view it is open and not seen: it comes to the front, as the press asked (last in the page shows
+       over such a view) */
+    if (getComputedStyle(panel).visibility === 'hidden') { document.body.append(panel); panel.querySelector<HTMLInputElement>('[data-say]')?.focus(); return; }
+    panel.querySelector<HTMLButtonElement>('[data-close]')?.click(); return;
+  }
   openChat(o);
 }
 /** Ask PDFBrick, a panel at the side of every screen: what you are reading stays in view. From the keyboard (Ctrl+.)
@@ -487,7 +557,7 @@ export function openChat(o: { keyboard?: boolean; write?: Write; /** the text in
       <input data-say autocomplete="off" spellcheck="false" placeholder="${esc(en('Ask, search or say what to do…'))}" aria-label="${esc(en('Message'))}"></div>
       <button class="iconbtn primary press" data-send aria-label="${esc(en('Send'))}" title="${esc(en('Send'))} (Enter)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V5M6 11l6-6 6 6"/></svg></button></form>
     <small class="chatwhat" data-what></small>
-    <p class="askwarn"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 8v5M12 16h.01"/></svg>${esc(en('Ask can be wrong. Check what matters.'))}</p>`;
+    <p class="askfoot"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 8v5M12 16h.01"/></svg>${esc(en('Ask can be wrong. Check what matters.'))}</p>`;
   document.body.append(el);
   /* a click slides it in; a key press shows it at once (a keyboard action is never slowed by motion) */
   el.classList.toggle('instant', !!o.keyboard);
@@ -500,7 +570,7 @@ export function openChat(o: { keyboard?: boolean; write?: Write; /** the text in
      Ask's own Memory window stays one button away */
   const tab = async (to: string) => {
     for (const b of el.querySelectorAll<HTMLElement>('[data-tab]')) b.setAttribute('aria-selected', String(b.dataset.tab === to));
-    for (const x of el.querySelectorAll<HTMLElement>('.chatlog, .chatbar, [data-what], .askwarn')) x.style.display = to === 'chat' ? '' : 'none';
+    for (const x of el.querySelectorAll<HTMLElement>('.chatlog, .chatbar, [data-what], .askfoot')) x.style.display = to === 'chat' ? '' : 'none';
     for (const p of el.querySelectorAll<HTMLElement>('[data-pane]')) p.hidden = p.dataset.pane !== to;
     if (to === 'chat') { el.querySelector<HTMLInputElement>('[data-say]')?.focus(); return; }
     const pane = el.querySelector<HTMLElement>(`[data-pane="${to}"]`)!;
@@ -602,7 +672,7 @@ export function openChat(o: { keyboard?: boolean; write?: Write; /** the text in
   document.addEventListener('selectionchange', onSel);
   usesLine();
 
-  const bubble = async (m: Msg) => `<div class="msg ${m.who === 'me' ? 'mine' : 'them'}" data-id="${m.id}">${m.who === 'pb' ? why(m) : ''}${await body(m)}${m.learned && !m.learned.declined ? `<small class="chatmeta asklearned"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a4 4 0 0 0-4 4v1a4 4 0 0 0-2 7.4V17a4 4 0 0 0 6 3.5A4 4 0 0 0 18 17v-1.6A4 4 0 0 0 16 8V7a4 4 0 0 0-4-4z"/></svg>${m.learned.kept ? esc(en('Learned: “{term}” can mean “{means}”. Remove it in Memory if not.', { term: m.learned.term, means: m.learned.means })) : `${esc(en('Learn that “{term}” can mean “{means}”?', { term: m.learned.term, means: m.learned.means }))} <button class="linkbtn press" data-learnyes="${m.id}">${esc(en('Yes'))}</button> <button class="linkbtn press" data-learnno="${m.id}">${esc(en('No'))}</button>`}</small>` : ''}${m.who === 'pb' ? caveat(m) : ''}</div>`;
+  const bubble = async (m: Msg) => `<div class="msg ${m.who === 'me' ? 'mine' : 'them'}" data-id="${m.id}">${m.who === 'pb' ? why(m) : ''}${await body(m)}${m.learned && !m.learned.declined ? `<small class="chatmeta asklearned"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a4 4 0 0 0-4 4v1a4 4 0 0 0-2 7.4V17a4 4 0 0 0 6 3.5A4 4 0 0 0 18 17v-1.6A4 4 0 0 0 16 8V7a4 4 0 0 0-4-4z"/></svg>${m.learned.kept ? esc(en('Learned: “{term}” can mean “{means}”. Remove it in Memory if not.', { term: m.learned.term, means: m.learned.means })) : `${esc(en('Learn that “{term}” can mean “{means}”?', { term: m.learned.term, means: m.learned.means }))} <button class="linkbtn press" data-learnyes="${m.id}">${esc(en('Yes'))}</button> <button class="linkbtn press" data-learnno="${m.id}">${esc(en('No'))}</button>`}</small>` : ''}${m.hint ? `<small class="chatmeta">${esc(m.hint)}</small>` : ''}${m.who === 'pb' ? caveat(m) : ''}</div>`;
   /* the log is drawn anew each time, so it is not a live region: the newest reply alone is read out, once */
   const readOut = (m?: Msg) => {
     const box = el.querySelector<HTMLElement>('[data-said]'), at = m?.who === 'pb' ? log.querySelector<HTMLElement>(`[data-id="${m.id}"]`) : null;
@@ -647,9 +717,11 @@ export function openChat(o: { keyboard?: boolean; write?: Write; /** the text in
     if (h && input.selectionStart === input.value.length && (e.key === 'Tab' || e.key === 'ArrowRight')) { e.preventDefault(); input.value += h; ghost(); }
   });
   input.addEventListener('scroll', () => { (el.querySelector('.ghost') as HTMLElement).scrollLeft = input.scrollLeft; });
+  if (draft && !input.value) { input.value = draft; ghost(); }
   input.focus();
 
   const close = () => {
+    draft = input.value;
     el.classList.remove('open'); document.body.classList.remove('asking');
     document.querySelectorAll('[data-act="suggest"], [data-r="ask"]').forEach(b => b.setAttribute('aria-pressed', 'false'));
     document.removeEventListener('keydown', onKey, true);
@@ -755,31 +827,46 @@ export function openChat(o: { keyboard?: boolean; write?: Write; /** the text in
       const model = !!chosen, via = chosen ? { name: chosen.name, leaves: chosen.leaves } : undefined;
       const { complete } = await import('../ai/client');
       const { meaning } = await import('./meaning');
-      const last = [...msgs].reverse().find(m => m.reply?.kind === 'plan')?.reply as Extract<Reply, { kind: 'plan' }> | undefined;
+      const now = await openNow(), planned = planBefore(msgs, { now: Date.now(), newFiles: mine.length > 0, open: now.open, front: now.front }), prior = planned && namesAnother(text, planned.plan, now.open) ? null : planned, last = prior?.plan;
       /* the question just before, if it was asked in the last 10 minutes: "and the deposit?" builds on it */
       const earlier = msgs.slice(0, -1).reverse().find(m => m.who === 'me'), prev = earlier && Date.now() - earlier.at < 600_000 ? earlier.text : undefined;
       const lastPb = msgs.slice(0, -1).reverse().find(m => m.who === 'pb'), lastKind = lastPb && Date.now() - lastPb.at < 600_000 ? lastPb.reply?.kind : undefined;
       const steps: string[] = [], t0 = performance.now();
       /* (passages went to the model when it answered at all, also when its answer did not check out) */
       let asked = false;
-      /* (what Find in the open file found this turn: MindBot, when compared, is given the same hits, not a second Find) */
-      const hits = new Map<string, Awaited<ReturnType<typeof findHere>>>();
-      const found = async (q: string) => { const h = await findHere(q); hits.set(q, h); return h; };
-      const sources: Sources = { why: steps, docs: askDocs, attached: mine, kinds: mine.length ? myKinds : undefined, model, via, ask: async (s, u, schema, stop) => { waiting = true; const c = held(stop); try { const r = await complete(s, u, undefined, undefined, schema, { stop: c.signal }); if (r !== null) asked = true; return r; } finally { waiting = false; live.delete(c); } }, before: A.history ? await before() : undefined, shell: async l => (await import('../terminal/terminal')).runLine(l), check: () => void import('./learner').then(m => m.checkFiles(true)), forgetFiles: async () => (await import('./learner')).forgetFiles(), languages: async template => (await import('@tauri-apps/api/core')).invoke('ask_languages', { template }), preparing: () => foldersNow?.indexProgress() ?? null, passages: A.passages, length: A.length, prev, lastKind, wait: chosen?.leaves ? 600_000 : undefined, last: last?.steps, meaning: await meaning(), packs: async () => (await import('./packs')).packDocs(), app: async () => (await import('./app-knows')).appKnows(), books: booksFor, read: readFor, pdfText, here: await hereNow().catch(() => undefined), findHere: found, tools: toolsFor };
+      const sources: Sources = { why: steps, docs: askDocs, attached: mine, kinds: mine.length ? myKinds : undefined, model, via, ask: async (s, u, schema, stop) => { waiting = true; const c = held(stop); try { const r = await complete(s, u, undefined, undefined, schema, { stop: c.signal }); if (r !== null) asked = true; return r; } finally { waiting = false; live.delete(c); } }, before: A.history ? await before() : undefined, shell: async l => (await import('../terminal/terminal')).runLine(l), check: () => void import('./learner').then(m => m.checkFiles(true)), forgetFiles: async () => (await import('./learner')).forgetFiles(), languages: async template => (await import('@tauri-apps/api/core')).invoke('ask_languages', { template }), preparing: () => foldersNow?.indexProgress() ?? null, passages: A.passages, length: A.length, prev, lastKind, wait: chosen?.leaves ? 600_000 : undefined, last: last?.steps, meaning: await meaning(), packs: async () => (await import('./packs')).packDocs(), app: async () => (await import('./app-knows')).appKnows(), books: booksFor, read: readFor, pdfText, here: await hereNow().catch(() => undefined), findHere, tools: toolsFor };
       /* MindBot answers (in its worker, reading only what Ask may read); when it cannot, the reply says so */
       let reply: Reply, by: 'mindbot' | undefined;
       const done = preset ? null : await filesCommand(text, sources);
+      const kept = preset || done || mine.length ? null : (await import('./memory')).pinnedFor(text, await openMark());
       if (preset) reply = await preset();
+      else if (kept) { reply = { kind: 'answer', text: kept.text, cites: [{ path: `pin:${kept.at}`, name: en('Your pinned answer'), where: 'File name' }, ...kept.cites.filter(c => !c.path.startsWith('pin:'))], from: 'files', fixed: [] }; steps.push('You kept this answer for this question.'); }
       else if (done) reply = done;
       else {
-        const got = await (await import('../mindbot/client')).answerWith(text, sources, hits).catch(e => ({ error: String((e as Error)?.message ?? e) }));
+        const got = await (await import('../mindbot/client')).answerWith(text, sources).catch(e => ({ error: String((e as Error)?.message ?? e) }));
         if ('reply' in got) { reply = got.reply; by = 'mindbot'; steps.push(...got.why, `Answered by MindBot in ${got.ms} ms${got.heapMB ? `, its worker using ${got.heapMB} MB` : ''}.`); }
         else { reply = { kind: 'say', text: en('MindBot could not answer this time. Ask again in a moment.') }; steps.push(`MindBot did not answer: ${got.error}.`); }
       }
       if (since !== cleared) return;
+      tieToTabs(reply, now);
+      const plans: { k: number; from?: string }[] = [];
+      for (const [k, x] of (reply.kind === 'multi' ? reply.parts : [{ q: text, reply }]).entries()) if (x.reply.kind === 'plan') plans.push({ k, ...await readyPlan(x.reply, x.q, { ...now, last: prior, attached: mine.length > 0 }) });
+      if (!preset && by) {
+        const seen = await import('./seen'), late = new Promise<number>(r => setTimeout(() => r(-1), 6000));
+        const looking = seen.markUnseen(reply, async (path, name, page) => seen.lookAt(path ? await readFor(path) : mine.find(f => f.name === name)!.bytes, page)).catch(() => 0), n = await Promise.race([late, looking]);
+        /* (a slow page: the answer is shown, and marked as soon as the page was looked at) */
+        if (n < 0) void looking.then(async k => { if (k > 0 && since === cleared) { keep(msgs); await draw(); } });
+        if (n > 0) steps.push(`${n} quoted ${n === 1 ? 'line is' : 'lines are'} not to be seen on the page: the page was drawn, and nothing shows there.`);
+      }
+      const missed0 = reply.kind === 'none' || (reply.kind === 'say' && /^(?:I don't know|I can't do that|Sorry, I didn't catch)/.test(reply.text));
+      const doing = missed0 && (await import('./find')).DOING_VERBS.test(text.trim().toLowerCase().replace(/^(?:please|can you|could you)\s+/, '').split(/\s+/)[0]);
+      const book = missed0 && !doing && by && !mine.length ? await sheetNow().catch(() => null) : null;
+      if (book) { const heads = await headingsOf(book); if (heads) reply = { kind: 'none', text: en('I could not work that out from {book}. Ask with its own headings and values: {heads}.', { book: book.name, heads }) }; }
+      const hint = missed0 && by && (await import('./lang')).notEnglish(text) ? en('Ask understands English best. Try the question in English.') : undefined;
       /* (the person's time in the Send window is not the reply's) */
-      const pb: Msg = { id: crypto.randomUUID(), who: 'pb', at: Date.now(), reply, ...(by ? { by } : {}), why: steps.length ? steps : undefined, ms: Math.round(performance.now() - t0), via: model && (asked || (reply.kind === 'multi' ? reply.parts.map(x => x.reply) : [reply]).some(x => 'from' in x && x.from === 'model')) ? via : undefined };
+      const pb: Msg = { id: crypto.randomUUID(), who: 'pb', at: Date.now(), reply, ...(by ? { by } : {}), ...(hint ? { hint } : {}), why: steps.length ? steps : undefined, ms: Math.round(performance.now() - t0), via: model && (asked || (reply.kind === 'multi' ? reply.parts.map(x => x.reply) : [reply]).some(x => 'from' in x && x.from === 'model')) ? via : undefined };
       if (mine.length) { if (reply.kind === 'plan') given.set(pb.id, mine); if (reply.kind === 'multi') reply.parts.forEach((x, k) => { if (x.reply.kind === 'plan') given.set(`${pb.id}#${k}`, mine); }); }
+      for (const p of plans) if (p.from && given.has(p.from)) given.set(reply.kind === 'multi' ? `${pb.id}#${p.k}` : pb.id, given.get(p.from)!);
       /* asked again in other words after "I couldn't find that", and found: the changed word is learned */
       const [was, missed] = msgs.slice(-3, -1);
       if (reply.kind === 'answer' && was?.who === 'me' && missed?.reply?.kind === 'none' && notFound(missed.reply.text)) {
@@ -799,7 +886,7 @@ export function openChat(o: { keyboard?: boolean; write?: Write; /** the text in
     e.preventDefault();
     const id = f.dataset.fix!, was = replyAt(msgs, id), text = f.querySelector<HTMLInputElement>('[data-right]')!.value.trim();
     fixing.delete(id);
-    if (text && was?.q) { const { pin } = await import('./memory'); toast(pin({ q: was.q, text, cites: [], at: Date.now() }) ? en('Saved. Ask again and this answer is used.') : en('Pinned answers are full. Unpin one in Memory first.')); }
+    if (text && was?.q) { const { pin, answersAgain } = await import('./memory'); const on = await openMark(); toast(pin({ q: was.q, text, cites: [], at: Date.now(), on }) ? (answersAgain(was.q) ? (on ? en('Saved. Ask the same about this file and you get this answer.') : en('Saved. Ask the same again and you get this answer.')) : en('Saved in Memory.')) : en('Pinned answers are full. Unpin one in Memory first.')); }
     await draw();
   });
   el.querySelector('.chatbar')!.addEventListener('submit', e => { e.preventDefault(); const text = input.value.trim(); if (text) void send(text); });
@@ -893,9 +980,21 @@ export function openChat(o: { keyboard?: boolean; write?: Write; /** the text in
     if (ds.copy) { const r = msgs.find(x => x.id === ds.copy)?.reply; if (r?.kind === 'written') void navigator.clipboard.writeText(r.text).then(() => toast(en('Copied.'))); return; }
     /* asked in the chosen language, answered without reading the words (the question is known) */
     if (ds.howwork !== undefined) { void send(en('How do you work?'), async () => { await showModel(); return { kind: 'about', model: !!chosen, name: chosen?.name, leaves: chosen?.leaves, meaning: !!(await (await import('./meaning')).meaning()) }; }); return; }
-    if (ds.hit) { (await import('../search/search')).gotoHit(Number(ds.hit)); return; }
+    if (ds.hit) {
+      /* (Find may have looked for something else since, or in another file) */
+      const m = msgs.find(x => x.id === b.closest<HTMLElement>('.msg')?.dataset.id), r = m?.reply, hit = r?.kind === 'hits' ? r.hits.find(x => String(x.k) === ds.hit) : undefined;
+      const tab = r?.kind === 'hits' && r.tab ? tabNow(r.tab, r.file, m!.at, (await openNow()).open) : undefined;
+      if (tab === null) { toast(en('That file is not open any more.')); return; }
+      if (r?.kind === 'hits' && tab && hit && (state.search.query !== r.query || state.activeDoc !== tab)) { await openAt(TAB + tab, hit.page + 1); return; }
+      (await import('../search/search')).gotoHit(Number(ds.hit)); return;
+    }
     if (ds.tool) { await (await import('../app/actions')).runTool(ds.tool); return; }
-    if (ds.gopage) { const h = await hereNow(); h?.go(Number(ds.gopage) - 1); return; }
+    if (ds.gopage) {
+      /* (an answer from an earlier version of the app names the file only) */
+      const h = await hereNow(), of = ds.of, tab = of && h?.name !== of ? (await openNow()).open.find(f => f.name === of) : undefined;
+      if (tab) await openAt(TAB + tab.id, Number(ds.gopage)); else if (h && (!of || h.name === of)) h.go(Number(ds.gopage) - 1); else toast(en('That file is not open any more.'));
+      return;
+    }
     if (ds.clear !== undefined) { cleared++; live.forEach(c => c.abort()); msgs = []; clearThread(); given.clear(); void where(); return; }
     if (ds.attach !== undefined) {
       const { readFiles } = await import('../app/dom');
@@ -919,13 +1018,19 @@ export function openChat(o: { keyboard?: boolean; write?: Write; /** the text in
     /* (not a file in a tab: it is not one of the folders' files, and its tab is gone when the app closes) */
     if (ds.open && !tabOf(ds.open) && b.closest('.chatcites, .chatrows')) void import('./ranker').then(R => R.learnFrom(question(), ds.open!, true));
     if ((ds.open || ds.learn) && !tabOf(ds.open ?? '') && b.closest('.chatcites, .chatrows')) void import('./memory').then(m => m.recordUse(question(), ds.open ?? `pack:tool:${ds.learn}`, b.textContent?.split(' · ')[0]?.trim() ?? '', ds.page ? Number(ds.page) : undefined));
+    const wasTab = tabOf(ds.open ?? '');
+    if (wasTab) {
+      const at = msgs.find(x => x.id === b.closest<HTMLElement>('.msg')?.dataset.id)?.at ?? Date.now(), id = tabNow(wasTab, ds.name ?? '', at, (await openNow()).open);
+      if (id) await openAt(TAB + id, ds.page ? Number(ds.page) : undefined); else toast(en('That file is not open any more.'));
+      return;
+    }
     if (ds.open !== undefined && ds.open) { await openAt(ds.open, ds.page ? Number(ds.page) : undefined, ds.quote, ds.ver ? Number(ds.ver) : undefined); return; }
     if (ds.memory !== undefined) { (await import('./memory-ui')).openMemory(() => { msgs = thread(); void draw(); }); return; }
     if (ds.pin) {
       const was = replyAt(msgs, ds.pin), r = was?.reply, q = was?.q ?? '';
       if (r?.kind !== 'answer') return;
       const { pin } = await import('./memory');
-      toast(pin({ q, text: r.text, cites: r.cites.map(c => ({ path: c.path, name: c.name, where: c.where, page: c.page })), at: Date.now() }) ? en('Pinned. See it in Memory.') : en('Pinned answers are full. Unpin one in Memory first.'));
+      toast(pin({ q, text: r.text, cites: r.cites.map(c => ({ path: c.path, name: c.name, where: c.where, page: c.page })), at: Date.now(), on: await openMark() }) ? en('Pinned. Ask the same again and you get this answer.') : en('Pinned answers are full. Unpin one in Memory first.'));
       return;
     }
     if (ds.learn) { const { showLearn } = await import('../onboard/learn-tool'); await showLearn(ds.learn); return; }
@@ -941,12 +1046,19 @@ export function openChat(o: { keyboard?: boolean; write?: Write; /** the text in
       let inputs = given.get(id) ?? [];
       if (!r.attached && r.files.length) {
         b.setAttribute('disabled', '');
-        try { const { readIndexed } = await import('../search/folders'); inputs = await Promise.all(r.files.map(async f => ({ name: f.name, bytes: await readIndexed(f.path, { asked: true }) }))); }
-        catch (err) { toast((err as Error).message, 'bad'); return; }
+        try {
+          const { readIndexed } = await import('../search/folders');
+          /* (a file open in a tab is taken as it is now, unsaved changes too) */
+          const said = msgs.find(x => x.id === id.split('#')[0])?.at ?? 0, open = (await openNow()).open;
+          inputs = await Promise.all(r.files.map(async f => { const was = tabOf(f.path), tab = was && tabNow(was, f.name, said, open); if (was && !tab) throw new Error('closed'); return tab ? { name: f.name, bytes: await readFor(TAB + tab), doc: tab } : { name: f.name, bytes: await readIndexed(f.path, { asked: true }) }; }));
+        } catch (err) { const m = (err as Error).message; toast(m === 'closed' ? en('That file is not open any more.') : m, 'bad'); return; }
         finally { b.removeAttribute('disabled'); }
       }
       const { openStudioWith } = await import('../workflow/studio');
-      openStudioWith({ name: r.name, steps: structuredClone(r.steps), asked: r.asked, files: inputs, run: ds.run !== undefined && inputs.length > 0 });
+      /* (from here the plan is the Studio's: what is asked next starts anew. A plan with steps from before is not kept
+         as what these words mean) */
+      const of = msgs.find(x => x.id === id.split('#')[0]); if (of) { of.ran = true; keep(msgs); }
+      openStudioWith({ name: r.name, steps: structuredClone(r.steps), asked: r.before?.length ? '' : r.asked, files: inputs, run: ds.run !== undefined && inputs.length > 0 });
     }
   });
 }

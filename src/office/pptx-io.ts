@@ -3,7 +3,7 @@
 import { strFromU8 } from 'fflate';
 import { safeUnzip, parseSafeXml } from '../formats/zip';
 import { x, EMU, XML, zip, coreProps, imageSize, fromBase64, toBase64 } from '../rebuild/ooxml';
-import { bbOf, uid, emptyPage, type DPage, type DFrame, type DBox, type TransitionKind } from '../draw/model';
+import { bbOf, uid, emptyPage, type DPage, type DFrame, type DBox, type DPic, type TransitionKind } from '../draw/model';
 import { smartWords, boxWords } from './smartart';
 import { pageInk, linkRoute } from '../draw/display';
 import { chartFromXml, chartSpecFromXml, chartSvg } from './chart';
@@ -53,17 +53,22 @@ const largest = (el: Element, around = 18) => Math.max(0, ...[el, ...el.querySel
 /** About how high a text stands in a width (letters half as wide as they are high). */
 const textHeight = (words: string, size: number, w: number) => words.split('\n').reduce((n, l) => n + Math.max(1, Math.ceil((l.length * size * 0.5) / Math.max(size, w))), 0) * size * 1.2;
 
+/* how words are struck, raised or lowered, and spaced, by their tag or their style */
+const struck = (tag: string, s: CSSStyleDeclaration) => (/line-through/.test(s.textDecorationLine) ? (s.textDecorationStyle === 'double' ? 'dbl' : 'sng') : /^(S|STRIKE|DEL)$/.test(tag) ? 'sng' : undefined);
+const raised = (tag: string, s: CSSStyleDeclaration) => (tag === 'SUP' || s.verticalAlign === 'super' ? 30000 : tag === 'SUB' || s.verticalAlign === 'sub' ? -25000 : undefined);
+const spacingOf = (s: CSSStyleDeclaration) => (s.letterSpacing === 'normal' ? 0 : /^-?[\d.]+(px|pt)$/.test(s.letterSpacing) ? parseFloat(s.letterSpacing) : undefined);
+
 /** HTML paragraphs → DrawingML paragraphs. link: gives the relationship id for a web or mail link (the slide's own list of links); without it links are text.
  *  cut: a text box of this width taken apart at its tables and pictures, which PowerPoint keeps as objects of their own. */
 function htmlParas(html: string, cut?: { w: number; parts: Part[] }, link?: (url: string) => string): string {
   const d = new DOMParser().parseFromString(`<body>${html}</body>`, 'text/html');
   let paras: string[] = [], height = 0;
   const split = (el?: HTMLTableElement | HTMLImageElement) => { cut!.parts.push({ paras: paras.join(''), h: height, ...(el ? { el } : {}) }); paras = []; height = 0; };
-  type St = { b?: boolean; i?: boolean; u?: boolean; size?: number; color?: string; font?: string; rid?: string; jump?: boolean; fld?: string };
+  type St = { b?: boolean; i?: boolean; u?: boolean; /** struck through, once or twice */ s?: 'sng' | 'dbl'; /** raised or lowered */ up?: 30000 | -25000; /** letter spacing in points */ spc?: number; size?: number; color?: string; font?: string; rid?: string; jump?: boolean; fld?: string };
   const runs = (nodes: Iterable<Node>, st: St): string => {
     let out = '';
     for (const n of nodes) {
-      if (n.nodeType === 3) { const t = (n as Text).data, tag = st.fld ? `a:fld id="${st.fld === 'slidenum' ? '{B6F15528-21DE-4FAA-801E-634DDDAF4B2B}' : '{5BCAD085-E8A6-8845-BD4E-CB4CCA059FC4}'}" type="${st.fld}"` : 'a:r'; if (t) out += `<${tag}><a:rPr lang="en-US"${st.size ? ` sz="${Math.round(st.size * 100)}"` : ''} b="${st.b ? 1 : 0}" i="${st.i ? 1 : 0}"${st.u ? ' u="sng"' : ''} dirty="0">${st.color ? `<a:solidFill><a:srgbClr val="${st.color}"/></a:solidFill>` : ''}${st.font ? `<a:latin typeface="${x(st.font)}"/><a:cs typeface="${x(st.font)}"/>` : ''}${st.rid ? `<a:hlinkClick r:id="${st.rid}"${st.jump ? ' action="ppaction://hlinksldjump"' : ''}/>` : ''}</a:rPr><a:t>${x(t)}</a:t></${tag.split(' ')[0]}>`; continue; }
+      if (n.nodeType === 3) { const t = (n as Text).data, tag = st.fld ? `a:fld id="${st.fld === 'slidenum' ? '{B6F15528-21DE-4FAA-801E-634DDDAF4B2B}' : '{5BCAD085-E8A6-8845-BD4E-CB4CCA059FC4}'}" type="${st.fld}"` : 'a:r'; if (t) out += `<${tag}><a:rPr lang="en-US"${st.size ? ` sz="${Math.round(st.size * 100)}"` : ''} b="${st.b ? 1 : 0}" i="${st.i ? 1 : 0}"${st.u ? ' u="sng"' : ''}${st.s ? ` strike="${st.s}Strike"` : ''}${st.up ? ` baseline="${st.up}"` : ''}${st.spc ? ` spc="${Math.round(st.spc * 100)}"` : ''} dirty="0">${st.color ? `<a:solidFill><a:srgbClr val="${st.color}"/></a:solidFill>` : ''}${st.font ? `<a:latin typeface="${x(st.font)}"/><a:cs typeface="${x(st.font)}"/>` : ''}${st.rid ? `<a:hlinkClick r:id="${st.rid}"${st.jump ? ' action="ppaction://hlinksldjump"' : ''}/>` : ''}</a:rPr><a:t>${x(t)}</a:t></${tag.split(' ')[0]}>`; continue; }
       if (n.nodeType !== 1) continue;
       const el = n as HTMLElement, s = el.style, t = el.tagName;
       if (t === 'BR') { out += '<a:br/>'; continue; }
@@ -75,13 +80,15 @@ function htmlParas(html: string, cut?: { w: number; parts: Part[] }, link?: (url
       const mine = !!link && (/^(https?:|mailto:)/i.test(href) || /^#page=\d+$/.test(href)), rid = mine ? link!(href) || undefined : st.rid, jump = mine ? href.startsWith('#') && !!rid : st.jump;
       /* (a slide number or date that PowerPoint keeps up to date stays one) */
       const fd = el.dataset.field, fld = fd === 'page' ? 'slidenum' : fd && /^datetime\d{0,2}$/.test(fd) ? fd : st.fld;
-      out += runs(el.childNodes, { rid, jump, fld, b: st.b || t === 'B' || t === 'STRONG' || parseInt(s.fontWeight) >= 600, i: st.i || t === 'I' || t === 'EM' || s.fontStyle === 'italic', u: st.u || t === 'U' || /underline/.test(s.textDecorationLine), size: s.fontSize ? fontPt(s.fontSize, st.size) : st.size, color: rgbHex(s.color) || st.color, font: s.fontFamily ? s.fontFamily.split(',')[0].replace(/["']/g, '').trim() : st.font });
+      out += runs(el.childNodes, { rid, jump, fld, b: st.b || t === 'B' || t === 'STRONG' || parseInt(s.fontWeight) >= 600, i: st.i || t === 'I' || t === 'EM' || s.fontStyle === 'italic', u: st.u || t === 'U' || /underline/.test(s.textDecorationLine), s: struck(t, s) ?? st.s, up: raised(t, s) ?? st.up, spc: spacingOf(s) ?? st.spc, size: s.fontSize ? fontPt(s.fontSize, st.size) : st.size, color: rgbHex(s.color) || st.color, font: s.fontFamily ? s.fontFamily.split(',')[0].replace(/["']/g, '').trim() : st.font });
     }
     return out;
   };
   // a list's own bullet (list-style-type: "►") goes out as that character
   /* (a numbered list: its kind of number, and the number it starts at) */
-  const numberOf = (el: HTMLElement) => { const n = Number(el.getAttribute('start')); return `1${({ 'lower-alpha': 'alphaLc', 'upper-alpha': 'alphaUc', 'lower-roman': 'romanLc', 'upper-roman': 'romanUc' } as Record<string, string>)[el.style.listStyleType] ?? 'arabic'}Period${Number.isInteger(n) && n > 1 && n < 32768 ? `" startAt="${n}` : ''}`; };
+  /* (what stands round the number, "a)" or "(a)", is in data-lvt, as for a Word file's lists) */
+  const roundOf = (el: HTMLElement) => ({ '%n)': 'ParenR', '(%n)': 'ParenBoth', '%n': 'Plain' } as Record<string, string>)[el.dataset.lvt ?? ''] ?? 'Period';
+  const numberOf = (el: HTMLElement) => { const n = Number(el.getAttribute('start')); return `1${({ 'lower-alpha': 'alphaLc', 'upper-alpha': 'alphaUc', 'lower-roman': 'romanLc', 'upper-roman': 'romanUc' } as Record<string, string>)[el.style.listStyleType] ?? 'arabic'}${roundOf(el)}${Number.isInteger(n) && n > 1 && n < 32768 ? `" startAt="${n}` : ''}`; };
   const bulletOf = (el: HTMLElement) => /^\s*["'](.+?)\s*["']\s*$/.exec(el.style.listStyleType)?.[1] || '•';
   // one paragraph: el gives its alignment and look, nodes its text; lvl and bullet when it is a list item
   const para = (el: HTMLElement, list: Iterable<Node>, bullet?: string, lvl = 0, around?: St) => {
@@ -89,7 +96,7 @@ function htmlParas(html: string, cut?: { w: number; parts: Part[] }, link?: (url
     /* (a line that is only a picture is no line of text) */
     if (pics.length && !nodes.some(n => (n.textContent ?? '').trim())) { for (const p of pics) split(p); return; }
     const s = el.style, algn = ({ center: 'ctr', right: 'r', justify: 'just' } as Record<string, string>)[s.textAlign];
-    const bu = bullet === undefined ? '<a:buNone/>' : !/^1\w+Period/.test(bullet) ? `<a:buChar char="${x(bullet || '•')}"/>` : `<a:buAutoNum type="${bullet.slice(1)}"/>`;
+    const bu = bullet === undefined ? '<a:buNone/>' : !/^1\w+(Period|ParenR|ParenBoth|Plain)("|$)/.test(bullet) ? `<a:buChar char="${x(bullet || '•')}"/>` : `<a:buAutoNum type="${bullet.slice(1)}"/>`;
     const size = s.fontSize ? fontPt(s.fontSize, around?.size) : around?.size;
     // the height this paragraph takes, from its largest text, so a table after it is placed below it
     if (cut) height += textHeight(nodes.map(n => ((n as Element).tagName === 'BR' ? '\n' : n.textContent ?? '')).join('').replace(/\n$/, ''), largest(el, size ?? 18), cut.w - (bullet === undefined ? 0 : 22 * (lvl + 1)));
@@ -236,6 +243,27 @@ export function groupParts(parts: { item: string; xml: string }[], has: Set<stri
   return { at: parts.indexOf(joined), x: x0, y: y0, w: Math.max(...all.map(b => b[0] + b[2])) - x0, h: Math.max(...all.map(b => b[1] + b[3])) - y0 };
 }
 
+/** The parts cut from a picture's left, top, right and bottom, as fractions of it. */
+type Crop = [number, number, number, number];
+/* A picture cropped or turned in PowerPoint is drawn that way for the page (picturesToPng). What it was made from is
+   kept, by the picture made: saved back it is the file's own picture again, with its crop, its turn and all of it. */
+type Made = { src: string; crop?: Crop; turn?: number; w: number; h: number; bw: number; bh: number };
+const madeFrom = new Map<string, Made[]>();
+/* (the same for a picture just read and not drawn yet: how the slide shows it) */
+const asRead = new WeakMap<DPic, { crop?: Crop; turn?: number }>();
+const srcKey = (s: string) => { let h = 0x811c9dc5; for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 0x01000193); return `${s.length}:${h >>> 0}`; };
+/** A picture as the file has it: the whole of it, how it is cropped and turned, and its box before the turn. */
+function asInFile(im: DPic): { src: string; crop?: Crop; turn?: number; x: number; y: number; w: number; h: number } {
+  const read = asRead.get(im); if (read) return { ...im, ...read };
+  const all = madeFrom.size ? madeFrom.get(srcKey(im.src)) : undefined; if (!all) return im;
+  const near = (a: number, b: number) => Math.abs(a - b) < 0.01, m = all.find(o => near(o.bw, im.w) && near(o.bh, im.h)) ?? all[0];
+  /* (made larger or smaller here: a picture turned askew and then stretched one way is no longer a turned box) */
+  const kx = im.w / m.bw, ky = im.h / m.bh, turn = ((m.turn ?? 0) % 360 + 360) % 360, even = Math.abs(kx - ky) < 0.005, side = turn % 180 === 90;
+  if (!even && turn % 90) return im;
+  const w = m.w * (near(m.bw, im.w) && near(m.bh, im.h) ? 1 : side ? ky : kx), h = m.h * (near(m.bw, im.w) && near(m.bh, im.h) ? 1 : side ? kx : ky);
+  return { src: m.src, crop: m.crop, turn: m.turn, x: im.x + im.w / 2 - w / 2, y: im.y + im.h / 2 - h / 2, w, h };
+}
+
 export function slidesToPptx(pages: DPage[], size: { w: number; h: number }, title: string, backgrounds: (Uint8Array | null)[] = [], /** the highest shape id of the slide each page came from: new shapes get ids above it */ above: number[] = []): Uint8Array {
   const files: Record<string, string | Uint8Array> = {};
   let img = 0; const inFile = new Map<string, string>();
@@ -263,7 +291,7 @@ export function slidesToPptx(pages: DPage[], size: { w: number; h: number }, tit
     let layer = 0;
     const add = (item: string, xml: () => string) => { now = item; const s = xml(); now = ''; if (s) parts.push({ item, xml: s, layer }); };
     const xfrm = (X: number, Y: number, W: number, H: number) => `<a:xfrm><a:off x="${EMU(X)}" y="${EMU(Y)}"/><a:ext cx="${EMU(Math.max(1, W))}" cy="${EMU(Math.max(1, H))}"/></a:xfrm>`;
-    const pic = (src: string, X: number, Y: number, W: number, H: number, alt = '', href?: string) => {
+    const pic = (src: string, X: number, Y: number, W: number, H: number, alt = '', href?: string, how: { crop?: Crop; turn?: number } = {}) => {
       const m = /^data:image\/(png|jpeg);base64,(.*)$/.exec(src); if (!m) return '';
       /* (a picture's link goes back as PowerPoint's own: a web address, or a jump to a slide of this deck) */
       const go = href ? /^#page=(\d+)$/.exec(href) : null, hrid = !href || (go && (Number(go[1]) < 1 || Number(go[1]) > pages.length)) || (!go && !/^(https?:\/\/|mailto:)[^\s"<>]+$/i.test(href)) ? '' : `rIdP${rels.length}`;
@@ -273,17 +301,18 @@ export function slidesToPptx(pages: DPage[], size: { w: number; h: number }, tit
       const name = inFile.get(src) ?? `image${img + 1}.${m[1]}`, rid = `rIdI${++img}`;
       if (!inFile.has(src)) { inFile.set(src, name); files[`ppt/media/${name}`] = data; }
       rels.push(`<Relationship Id="${rid}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="../media/${name}"/>`);
-      return `<p:pic><p:nvPicPr><p:cNvPr id="${newId()}" name="Picture"${alt ? ` descr="${x(alt)}"` : ''}${hrid ? `><a:hlinkClick r:id="${hrid}"${go ? ' action="ppaction://hlinksldjump"' : ''}/></p:cNvPr>` : '/>'}<p:cNvPicPr/><p:nvPr/></p:nvPicPr><p:blipFill><a:blip r:embed="${rid}"/><a:stretch><a:fillRect/></a:stretch></p:blipFill><p:spPr>${xfrm(X, Y, W, H)}<a:prstGeom prst="rect"><a:avLst/></a:prstGeom></p:spPr></p:pic>`;
+      return `<p:pic><p:nvPicPr><p:cNvPr id="${newId()}" name="Picture"${alt ? ` descr="${x(alt)}"` : ''}${hrid ? `><a:hlinkClick r:id="${hrid}"${go ? ' action="ppaction://hlinksldjump"' : ''}/></p:cNvPr>` : '/>'}<p:cNvPicPr/><p:nvPr/></p:nvPicPr><p:blipFill><a:blip r:embed="${rid}"/>${how.crop ? `<a:srcRect${(['l', 't', 'r', 'b'] as const).map((a, k) => (how.crop![k] ? ` ${a}="${Math.round(how.crop![k] * 100000)}"` : '')).join('')}/>` : ''}<a:stretch><a:fillRect/></a:stretch></p:blipFill><p:spPr>${how.turn ? xfrm(X, Y, W, H).replace('<a:xfrm>', `<a:xfrm rot="${Math.round(how.turn * 60000)}">`) : xfrm(X, Y, W, H)}<a:prstGeom prst="rect"><a:avLst/></a:prstGeom></p:spPr></p:pic>`;
     };
     const bg = backgrounds[i];
     if (bg) add('', () => pic(`data:image/${bg[0] === 0x89 ? 'png' : 'jpeg'};base64,${toBase64(bg)}`, 0, 0, size.w, size.h));
-    /* the slide's background: PowerPoint's own, not a shape */
-    const bgc = p.covers.find(c => c.id.startsWith('CV:bg') && c.x <= 0.5 && c.y <= 0.5 && c.w >= size.w - 1 && c.h >= size.h - 1);
+    /* the slide's background: PowerPoint's own, not a shape (known by its id, whatever its slide's size: as a shape it
+       would lie over the master's) */
+    const bgc = p.covers.find(c => c.id.startsWith('CV:bg'));
     const bgXml = bgc ? `<p:bg><p:bgPr><a:solidFill><a:srgbClr val="${hex6(bgc.fill)}"/></a:solidFill><a:effectLst/></p:bgPr></p:bg>` : '';
     layer++;
     for (const c of p.covers) if (c !== bgc) add(c.id, () => `<p:sp><p:nvSpPr><p:cNvPr id="${newId()}" name="Cover"/><p:cNvSpPr/><p:nvPr/></p:nvSpPr><p:spPr>${xfrm(c.x, c.y, c.w, c.h)}<a:prstGeom prst="rect"><a:avLst/></a:prstGeom><a:solidFill><a:srgbClr val="${hex6(c.fill)}"/></a:solidFill><a:ln><a:noFill/></a:ln></p:spPr></p:sp>`);
     layer++;
-    for (const im of p.pics) add(im.id, () => pic(im.src, im.x, im.y, im.w, im.h, '', im.href));
+    for (const im of p.pics) add(im.id, () => { const o = asInFile(im); return pic(o.src, o.x, o.y, o.w, o.h, '', im.href, o); });
     layer++;
     for (const b of p.boxes) {
       const bb = bbOf(b), geom = b.shape === 'circle' || b.shape === 'stamp' ? 'ellipse' : b.shape === 'cloud' ? 'cloud' : b.shape === 'diamond' ? 'diamond' : b.shape === 'slant' ? 'parallelogram' : 'roundRect';
@@ -647,7 +676,7 @@ export function pptxToSlides(bytes: Uint8Array, /** only these slide parts (the 
           /* a link on the picture itself (a web address, or a jump to a slide): kept, so the saved PDF can be clicked there too */
           const phl = byLocal(el, 'cNvPr')[0] ? [...byLocal(el, 'cNvPr')[0].children].find(c => c.localName === 'hlinkClick') : undefined;
           const href = phl ? linkOf(phl.getAttributeNS(R, 'id') || phl.getAttribute('r:id') || '', phl.getAttribute('action') ?? '') : null;
-          if (src) { const id = isMedia ? `KP${uid('DP:')}` : uid('DP:'); page.pics.push({ id, x: px, y: py, w: W, h: H, src, ...(mid ? { media: mid } : {}), ...(href && !isMedia ? { href } : {}) }); if (rot % 360) turns.set(id, rot % 360); if (crop?.some(v => v > 0)) crops.set(id, crop as [number, number, number, number]); }
+          if (src) { const id = isMedia ? `KP${uid('DP:')}` : uid('DP:'); page.pics.push({ id, x: px, y: py, w: W, h: H, src, ...(mid ? { media: mid } : {}), ...(href && !isMedia ? { href } : {}) }); const turn = rot % 360 || undefined, cut = crop?.some(v => v > 0) ? crop as Crop : undefined; if (turn) turns.set(id, turn); if (cut) crops.set(id, cut); if (turn || cut) asRead.set(page.pics[page.pics.length - 1], { crop: cut, turn }); }
         } else if (ln === 'cxnSp' || (ln === 'sp' && /^(line|straightConnector\d*)$/.test(first(el, 'prstGeom')?.getAttribute('prst') ?? ''))) {
           // a line or connector (PDFBrick writes its arrows this way): a straight line, with its arrow head
           const line = first(el, 'ln');
@@ -962,7 +991,7 @@ function sameLook(html: string, ink = ''): { fs?: number; b: boolean } | null {
     if (!n.nodeValue?.trim()) continue;
     const el = n.parentElement!, span = el.closest('span[style]') as HTMLElement | null, par = el.closest('p, li') as HTMLElement | null;
     const st = span?.getAttribute('style') ?? '';
-    if (el.closest('a') || /font-style|text-decoration|font-family/.test(st)) return null;
+    if (el.closest('a, sup, sub') || /font-style|text-decoration|font-family|letter-spacing/.test(st)) return null;
     /* (a colour of their own, on the words or their paragraph, other than the one they are written in) */
     const col = /(?:^|[;\s"])color:\s*([^;"]+)/.exec(st)?.[1] ?? /(?:^|[;\s"])color:\s*([^;"]+)/.exec(par?.getAttribute('style') ?? '')?.[1];
     if (col && col.trim().toLowerCase() !== ink.toLowerCase()) return null;
@@ -997,14 +1026,21 @@ function txHtml(tb: Element, defaultSize = 18, styles: Element[] = [], linkOf?: 
       if (rpr?.getAttribute('sz')) st.push(`font-size:${+(Number(rpr.getAttribute('sz')) / 100 * scale).toFixed(2)}px`);
       if (rpr?.getAttribute('b') === '1') st.push('font-weight:700');
       if (rpr?.getAttribute('i') === '1') st.push('font-style:italic');
-      if (rpr?.getAttribute('u') && rpr.getAttribute('u') !== 'none') st.push('text-decoration-line:underline');
+      /* (a struck price stays struck: without its line it reads as the current one) */
+      const under = !!rpr?.getAttribute('u') && rpr.getAttribute('u') !== 'none', strike = /^(sng|dbl)Strike$/.exec(rpr?.getAttribute('strike') ?? '')?.[1];
+      if (under || strike) st.push(`text-decoration-line:${[under ? 'underline' : '', strike ? 'line-through' : ''].filter(Boolean).join(' ')}`);
+      if (strike === 'dbl') st.push('text-decoration-style:double');
+      const spc = Number(rpr?.getAttribute('spc') ?? 0) / 100; if (spc) st.push(`letter-spacing:${+spc.toFixed(2)}px`);
+      const base = parseInt(rpr?.getAttribute('baseline') ?? '0') || 0, lift = base > 0 ? 'sup' : base < 0 ? 'sub' : '';
       const col = rpr ? colourOf(rpr) : null; if (col) st.push(`color:#${col}`);
       const font = (rpr ? byLocal(rpr, 'latin')[0] : undefined)?.getAttribute('typeface'); if (font && !font.startsWith('+')) st.push(`font-family:${cssStack(font)}`);
       /* a link (a web page, or a jump to another slide) stays one */
       const hl = rpr ? kid(rpr, 'hlinkClick') : null, hr = hl && linkOf ? linkOf(hl.getAttributeNS(R, 'id') || hl.getAttribute('r:id') || '', hl.getAttribute('action') ?? '') : null;
       /* a slide number or date PowerPoint keeps up to date: marked, so it is written as one again */
       const ft = c.localName === 'fld' ? c.getAttribute('type') ?? '' : '', fa = ft === 'slidenum' ? ' data-field="page"' : /^datetime\d{0,2}$/.test(ft) ? ` data-field="${ft}"` : '';
-      const runHtml = fa ? `<span${fa}${st.length ? ` style="${st.join(';')}"` : ''}>${esc(t)}</span>` : st.length ? `<span style="${st.join(';')}">${esc(t)}</span>` : esc(t);
+      /* (raised inside its own size: that size is the line's, as PowerPoint counts it) */
+      const said = lift ? `<${lift}>${esc(t)}</${lift}>` : esc(t);
+      const runHtml = fa ? `<span${fa}${st.length ? ` style="${st.join(';')}"` : ''}>${said}</span>` : st.length ? `<span style="${st.join(';')}">${said}</span>` : said;
       inner += hr ? `<a href="${esc(hr).replace(/"/g, '&quot;')}">${runHtml}</a>` : runHtml;
     }
     const end = kid(p, 'endParaRPr')?.getAttribute('sz');
@@ -1013,7 +1049,7 @@ function txHtml(tb: Element, defaultSize = 18, styles: Element[] = [], linkOf?: 
     const auto = bullet?.localName === 'buAutoNum' ? bullet.getAttribute('type') ?? 'arabicPeriod' : null;
     // a bullet of its own (►, –, ✓) is kept as that character
     const ch = bullet?.localName === 'buChar' ? bullet.getAttribute('char') ?? '' : '';
-    const kind = !bullet || bullet.localName === 'buNone' ? '' : auto ? `ol:${/^alphaL/.test(auto) ? 'lower-alpha' : /^alphaU/.test(auto) ? 'upper-alpha' : /^romanL/.test(auto) ? 'lower-roman' : /^romanU/.test(auto) ? 'upper-roman' : 'decimal'}${Number(bullet!.getAttribute('startAt')) > 1 ? `@${Number(bullet!.getAttribute('startAt'))}` : ''}` : ch && ch !== '•' && !/["\\\u0000]/.test(ch) ? `ul:${ch}` : 'ul';
+    const kind = !bullet || bullet.localName === 'buNone' ? '' : auto ? `ol:${/^alphaL/.test(auto) ? 'lower-alpha' : /^alphaU/.test(auto) ? 'upper-alpha' : /^romanL/.test(auto) ? 'lower-roman' : /^romanU/.test(auto) ? 'upper-roman' : 'decimal'}${Number(bullet!.getAttribute('startAt')) > 1 ? `@${Number(bullet!.getAttribute('startAt'))}` : ''}~${/(ParenR|ParenBoth|Plain)$/.exec(auto)?.[1] ?? ''}` : ch && ch !== '•' && !/["\\\u0000]/.test(ch) ? `ul:${ch}` : 'ul';
     const style = `margin:0;line-height:${+(1.1 * lineK).toFixed(2)};font-size:${size}px;${algn === 'ctr' ? 'text-align:center;' : algn === 'r' ? 'text-align:right;' : algn === 'just' || algn === 'dist' ? 'text-align:justify;' : ''}${!kind && marL > 0 ? `margin-left:${+marL.toFixed(1)}px;` : ''}`;
     /* a right-to-left paragraph (Arabic, Hebrew) stays one, so it is written back with rtl="1" */
     const dir = /^(1|true)$/.test(pick(e => e.getAttribute('rtl')) ?? '') ? ' dir="rtl"' : '';
@@ -1028,7 +1064,7 @@ function txHtml(tb: Element, defaultSize = 18, styles: Element[] = [], linkOf?: 
     while (open.length && open[open.length - 1].lvl > it.lvl) close();
     if (open.length && open[open.length - 1].lvl === it.lvl && open[open.length - 1].kind !== it.kind) close();
     if (open.length && open[open.length - 1].lvl === it.lvl) html += '</li>';
-    else { html += it.kind.startsWith('ol') ? `<ol style="margin:0;padding-${it.html.startsWith('<li dir') ? 'right' : 'left'}:22px;list-style-type:${it.kind.slice(3).split('@')[0]}"${it.kind.includes('@') ? ` start="${it.kind.split('@')[1]}"` : ''}>` : it.kind.length > 3 ? `<ul style="margin:0;padding-${it.html.startsWith('<li dir') ? 'right' : 'left'}:22px;list-style-type:&quot;${esc(it.kind.slice(3))} &quot;">` : `<ul style="margin:0;padding-${it.html.startsWith('<li dir') ? 'right' : 'left'}:22px">`; open.push({ kind: it.kind, lvl: it.lvl }); }
+    else { html += it.kind.startsWith('ol') ? `<ol style="margin:0;padding-${it.html.startsWith('<li dir') ? 'right' : 'left'}:22px;list-style-type:${it.kind.slice(3).split(/[@~]/)[0]}"${it.kind.includes('@') ? ` start="${it.kind.split(/[@~]/)[1]}"` : ''}${({ ParenR: ' data-lvt="%n)"', ParenBoth: ' data-lvt="(%n)"', Plain: ' data-lvt="%n"' } as Record<string, string>)[it.kind.split('~')[1]] ?? ''}>` : it.kind.length > 3 ? `<ul style="margin:0;padding-${it.html.startsWith('<li dir') ? 'right' : 'left'}:22px;list-style-type:&quot;${esc(it.kind.slice(3))} &quot;">` : `<ul style="margin:0;padding-${it.html.startsWith('<li dir') ? 'right' : 'left'}:22px">`; open.push({ kind: it.kind, lvl: it.lvl }); }
     html += it.html;
   }
   while (open.length) close();
@@ -1058,7 +1094,13 @@ export async function picturesToPng(slides: DPage[], turns: Map<string, number>,
         const [cl, ct, cr, cb] = crop ?? [0, 0, 0, 0], nw = im.naturalWidth, nh = im.naturalHeight;
         g.drawImage(im, cl * nw, ct * nh, Math.max(1, nw * (1 - cl - cr)), Math.max(1, nh * (1 - ct - cb)), -w / 2, -h / 2, w, h);
         const mx = pic.x + pic.w / 2, my = pic.y + pic.h / 2, bw = W / k, bh = H / k;
-        keep.push({ ...pic, src: c.toDataURL('image/png'), x: mx - bw / 2, y: my - bh / 2, w: bw, h: bh });
+        const made = c.toDataURL('image/png');
+        keep.push({ ...pic, src: made, x: mx - bw / 2, y: my - bh / 2, w: bw, h: bh });
+        /* (a kind PowerPoint takes here as it is, PNG or JPEG: the others go out as the PNG made) */
+        if (/^data:image\/(png|jpeg);base64,/.test(pic.src)) {
+          const key = srcKey(made), had = madeFrom.get(key) ?? [];
+          if (!had.some(o => o.src === pic.src && o.bw === bw && o.bh === bh && o.w === pic.w && o.h === pic.h)) madeFrom.set(key, [...had, { src: pic.src, crop, turn: turn || undefined, w: pic.w, h: pic.h, bw, bh }]);
+        }
       } catch { lost++; }
     }
     p.pics = keep;

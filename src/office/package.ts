@@ -5,7 +5,7 @@
 // relationships and content types kept consistent. In Excel, a cell that was not changed keeps its exact original
 // XML, so its borders, number formats and rich text stay as Excel wrote them.
 import { setSmartWords } from './smartart';
-import { addInto, afterBreak, around, atBreaks, breaksBack, marksIn, marksNow, ownMarks, bodyBlocks, blocksOf, childrenOf, floatBack, headingWords, joinParas, endsInWords, listBack, mendBookmarks, parasIn, plainText, sectionEnds, tocBack } from './docx-keep';
+import { addInto, afterBreak, around, atBreaks, breaksBack, marksIn, marksNow, ownMarks, bodyBlocks, blocksOf, childrenOf, floatBack, headingWords, numbersBack, numbersOf, joinParas, endsInWords, listBack, mendBookmarks, parasIn, plainText, sectionEnds, tocBack } from './docx-keep';
 import { inlineBack } from './docx-inline';
 import { docxToHtml, htmlToDocx } from './docx-io';
 import { showIn } from './pptx-timing';
@@ -194,8 +194,30 @@ export function mergeDocx(original: Uint8Array, fresh: Uint8Array, keep: Record<
   const relPart = relsOf(main), oRels = rels(txt(O, relPart)), fRels = rels(txt(F, 'word/_rels/document.xml.rels'));
   let body = txt(F, 'word/document.xml'), ct = txt(O, '[Content_Types].xml');
   /* the original body's blocks, for those the new body marks as not changed */
-  const oBlocks = bodyBlocks(txt(O, main)), keptBlocks = [...body.matchAll(/<!--PB[KXA]:([\d-]+)(?::\w+)?-->/g)].map(m => blocksOf(oBlocks, m[1]) ?? '').join('');
+  /* (a section's end in a paragraph says which section it is) */
+  let sectAt = 0;
+  const oBlocks = bodyBlocks(txt(O, main)).map(b => (/^<w:p\b/.test(b) && /<w:sectPr\b/.test(b) ? b.replace(/<w:sectPr\b/, () => `<w:sectPr w:pbs="${sectAt++}"`) : b)), keptBlocks = [...body.matchAll(/<!--PB[KXA]:([\d-]+)(?::\w+)?-->/g)].map(m => blocksOf(oBlocks, m[1]) ?? '').join('');
   const fCt = txt(F, '[Content_Types].xml');
+  /* the file read and written with nothing changed: what a changed paragraph and the comments are compared with */
+  let untouched: Parts | null = null;
+  const asRead = (): Parts => {
+    if (untouched) return untouched;
+    const d = docxToHtml(original), p = d.page;
+    return untouched = safeUnzip(htmlToDocx(d.html, { w: p.w, h: p.h, margin: p.margin, sides: p.sides, numbers: p.numbers, notes: p.notes, track: p.track, comments: p.comments, sects: p.sects, styles: p.styles, sources: p.sources, lang: p.lang }, '', { keep: true, rewrite: true, ...(d.bases ? { bases: d.bases } : {}) }));
+  };
+  /* comments none of which was added, changed or taken out: their parts stay as the file has them, and the text points at
+     them by the numbers they have there */
+  const oldComments = ((): Map<string, string> | null => {
+    const part = oRels.find(r => ofType(r, 'comments')), had = part ? txt(O, resolve(main, part.target)) : ''; if (!had || !F['word/comments.xml']) return null;
+    const list = (z: Parts) => {
+      const was = new Map([...(/<!--PBI:([\s\S]*?)-->/.exec(txt(z, 'word/document.xml'))?.[1] ?? '').matchAll(/<w:commentReference w:was="([^"]*)" w:id="([^"]*)"\/>/g)].map(m => [m[2], m[1]])), para = new Map<string, string>();
+      const said = [...txt(z, 'word/comments.xml').matchAll(/<w:comment\b[^>]*?\bw:id="([^"]*)"[\s\S]*?<\/w:comment>/g)].map(m => { const id = was.get(m[1]) ?? `new ${m[1]}`; for (const q of m[0].matchAll(/\bw14:paraId="([^"]*)"/g)) para.set(q[1], id); return `${id}|${m[0].replace(/^(<w:comment\b[^>]*?)\sw:id="[^"]*"/, '$1').replace(/\sw14:paraId="[^"]*"/g, '')}`; });
+      const more = [...txt(z, 'word/commentsExtended.xml').matchAll(/<w15:commentEx\b[^>]*>/g)].map(m => m[0].replace(/(w15:paraId(?:Parent)?=")([^"]*)"/g, (_w, a: string, id: string) => `${a}${para.get(id) ?? ''}"`));
+      return { was, n: said.length, all: [...said.sort(), ...more.sort()].join('\n') };
+    };
+    try { const now = list(F); if (now.n !== (had.match(/<w:comment\s/g) ?? []).length) return null; return list(asRead()).all === now.all ? now.was : null; } catch { return null; }
+  })();
+  if (oldComments) body = body.replace(/(<w:comment(?:Reference|RangeStart|RangeEnd)\b[^>]*?\sw:id=")([^"]*)"/g, (m, a: string, id: string) => (oldComments.has(id) ? `${a}${oldComments.get(id)}"` : m));
   const keepRels = [...oRels], newTypes: [string, string][] = [], newDefaults: [string, string][] = [];
   let n = 0;
   const ids = new Set(oRels.map(r => r.id));
@@ -295,6 +317,7 @@ export function mergeDocx(original: Uint8Array, fresh: Uint8Array, keep: Record<
     if (noteKind && oNotes) { notesInto(noteKind, resolve(main, oNotes.target), src); continue; }
     // comments and their replies' links: one part each per document, so the new ones replace the original's
     const single = ofType(r, 'comments') ? 'comments' : ofType(r, 'commentsExtended') ? 'commentsExtended' : '';
+    if (single && oldComments) continue;
     const oSingle = single ? oRels.find(x => ofType(x, single)) : undefined;
     if (single && oSingle) { replaceInto(resolve(main, oSingle.target), src); continue; }
     /* the works cited: an original that keeps its own sources part keeps it (Word's Source Manager is its home) */
@@ -315,7 +338,7 @@ export function mergeDocx(original: Uint8Array, fresh: Uint8Array, keep: Record<
      co-authoring, the people who wrote them) go, and when no comment is left every comment part goes, so a deleted
      comment's words are not left in the file; marks of old comments in kept notes and headers go too */
   const freshComments = fRels.some(r => ofType(r, 'comments'));
-  const gone = freshComments ? /\/(commentsIds|commentsExtensible|people)$/ : /\/(comments|commentsExtended|commentsIds|commentsExtensible|people)$/;
+  const gone = oldComments ? /^$/ : freshComments ? /\/(commentsIds|commentsExtensible|people)$/ : /\/(comments|commentsExtended|commentsIds|commentsExtensible|people)$/;
   for (let i = keepRels.length - 1; i >= 0; i--) if (gone.test(keepRels[i].type) && !rename.has(keepRels[i].id) && oRels.includes(keepRels[i])) {
     const part = resolve(main, keepRels[i].target);
     delete out[part]; delete out[relsOf(part)]; ct = dropType(ct, part); keepRels.splice(i, 1);
@@ -376,6 +399,17 @@ export function mergeDocx(original: Uint8Array, fresh: Uint8Array, keep: Record<
 
   // list numbering: the new body's lists are added after the original's, with numbers of their own
   const fNum = txt(F, 'word/numbering.xml'), oNumRel = oRels.find(r => ofType(r, 'numbering'));
+  /* the numbered paragraphs written new go back into the file's own lists first (those that were in one) */
+  if (oNumRel && /\sw:pbf="/.test(body)) {
+    const st = oRels.find(r => ofType(r, 'styles')), N = numbersOf(txt(O, resolve(main, oNumRel.target)), st ? txt(O, resolve(main, st.target)) : ''), taken = new Set<number>();
+    body = body.replace(/<!--PB([KX]):([\d-]+)-->([\s\S]*?)<!--\/PB\1-->/g, (m, k: string, at: string, made: string) => {
+      const [a, b = a] = at.split('-').map(Number); for (let i = a; i <= b; i++) taken.add(i);
+      return k === 'K' ? m : `<!--PBX:${at}-->${numbersBack(made, parasIn(oBlocks.slice(a, b + 1).join('')), N)}<!--/PBX-->`;
+    });
+    /* (those in a block that could not be marked, by their words) */
+    const rest = oBlocks.flatMap((b, i) => (taken.has(i) ? [] : parasIn(b))), kept: string[] = [], open = body.replace(/<!--PB([KX]):[\d-]+-->[\s\S]*?<!--\/PB\1-->/g, m => `<!--PBH:${kept.push(m) - 1}-->`);
+    body = numbersBack(open, rest, N, true).replace(/<!--PBH:(\d+)-->/g, (_m, i: string) => kept[Number(i)]);
+  }
   if (fNum && (/<w:numId\b/.test(body) || newParts().some(n => /<w:numId\b/.test(txt(out, n))))) {
     if (oNumRel) {
       const part = resolve(main, oNumRel.target); let have = txt(O, part);
@@ -392,7 +426,7 @@ export function mergeDocx(original: Uint8Array, fresh: Uint8Array, keep: Record<
       const fAbs = new Map([...fNum.matchAll(/<w:abstractNum\b[\s\S]*?<\/w:abstractNum>/g)].map(m => [/w:abstractNumId="(\d+)"/.exec(m[0])?.[1] ?? '', m[0]] as const).filter(([i]) => usedA.has(i)));
       /* (the file's lists nothing uses now: not the body as it will be, a header, a footer, a note, a comment or a style) */
       const final = body.replace(/<!--PBK:([\d-]+)-->([\s\S]*?)<!--\/PBK-->/g, (_m, at: string, made: string) => blocksOf(oBlocks, at) ?? made);
-      const inUse = new Set([...refs(final), ...Object.keys(out).filter(n => /^word\/[^/]+\.xml$/.test(n) && n !== part && n !== main).flatMap(n => refs(txt(out, n)))]);
+      const inUse = new Set([...refs(final.replace(/<w:numId w:pbo=/g, '<w:numId w:val=')), ...Object.keys(out).filter(n => /^word\/[^/]+\.xml$/.test(n) && n !== part && n !== main).flatMap(n => refs(txt(out, n)))]);
       const hNums = [...have.matchAll(/<w:num\b[\s\S]*?<\/w:num>/g)].map(m => m[0]), hAbs = new Map([...have.matchAll(/<w:abstractNum\b[\s\S]*?<\/w:abstractNum>/g)].map(m => [/w:abstractNumId="(\d+)"/.exec(m[0])?.[1] ?? '', m[0]] as const));
       const bare = (x: string) => x.replace(/\sw:(?:abstractNumId|numId)="\d+"/, '').replace(/<w:abstractNumId w:val="\d+"\/>/, '');
       const reuse = new Map<string, string>(), taken = new Set<string>();
@@ -495,12 +529,11 @@ export function mergeDocx(original: Uint8Array, fresh: Uint8Array, keep: Record<
   const keyed = (at: Parts, list: Rel[], base: string) => (x: string) => x
     .replace(/\b(r:(?:id|embed|link))="([^"]+)"/g, (_w, a: string, id: string) => { const r = list.find(q => q.id === id), b = r && r.mode !== 'External' ? at[resolve(base, r.target)] : undefined; return `${a}="${!r ? '' : r.mode === 'External' ? r.target : bytesKey(b)}"`; })
     .replace(/(<w:(?:footnoteReference|endnoteReference|comment\w+)\b[^>]*?\bw:id=")[^"]*"/g, '$1"').replace(/<w:id w:val="[^"]*"\/>|<!--PBF:[\d.]+-->/g, '').replace(/(<(?:wp:docPr|pic:cNvPr)\b)[^>]*?(\/?>)/g, '$1$2');
-  const inline = (made: string, orig: string): string => {
+  const readBack = () => {
     if (!wasRead) {
       const of = new Map<string, string>(); let key = (x: string) => x;
       try {
-        const d = docxToHtml(original), p = d.page;
-        const Z = safeUnzip(htmlToDocx(d.html, { w: p.w, h: p.h, margin: p.margin, sides: p.sides, numbers: p.numbers, notes: p.notes, track: p.track, comments: p.comments, sects: p.sects, styles: p.styles, sources: p.sources, lang: p.lang }, '', { keep: true, rewrite: true, ...(d.bases ? { bases: d.bases } : {}) }));
+        const Z = asRead();
         for (const m of txt(Z, 'word/document.xml').matchAll(/<!--PBX:([\d-]+)-->([\s\S]*?)<!--\/PBX-->/g)) {
           let a = parasIn(blocksOf(oBlocks, m[1]) ?? ''); const b = parasIn(m[2]);
           if (a.length === 1 && b.length > 1) a = atBreaks(a[0]);
@@ -510,9 +543,15 @@ export function mergeDocx(original: Uint8Array, fresh: Uint8Array, keep: Record<
       } catch { /* a file that cannot be read again: the paragraphs are as written */ }
       wasRead = { of, key };
     }
-    const was = wasRead.of.get(orig);
-    return was ? inlineBack(made, was, orig, keyed(out, keepRels, main), wasRead.key, plainText) : made;
+    return wasRead;
   };
+  const inline = (made: string, orig: string): string => {
+    const r = readBack(), was = r.of.get(orig);
+    return was ? inlineBack(made, was, orig, keyed(out, keepRels, main), r.key, plainText) : made;
+  };
+  /* (which numbering it is in is told by the kind of number and its level) */
+  const flat = (x: string) => x.replace(/<w:numPr><w:ilvl w:val="(\d+)"\/><w:numId\b[^>]*?\sw:pbf="(\w+)"\/><\/w:numPr>/, '<w:numPr w:pbf="$1:$2"/>').replace(/(<w:bookmark(?:Start|End)\b[^>]*?)\sw:id="[^"]*"/g, '$1');
+  const asWas = (made: string, orig: string) => { const r = readBack(), was = r.of.get(orig); return was && !/\sw:pbr=/.test(orig) && flat(keyed(out, keepRels, main)(made)) === flat(r.key(was)) ? orig : undefined; };
   body = body.replace(/<!--PBX:([\d-]+)-->([\s\S]*?)<!--\/PBX-->/g, (_m, at: string, made0: string) => {
     const made = after.has(at) ? afterBreak(made0, true) : made0;
     /* (a page break written here as "page break before" is not put back as well; a note or comment mark neither lost nor
@@ -520,7 +559,7 @@ export function mergeDocx(original: Uint8Array, fresh: Uint8Array, keep: Record<
     const one = (x: string) => x.replace(/<w:br\b[^>]*\sw:pbr="own"[^>]*\/>/g, ''), whole = (f: (i?: typeof inline) => string) => { const a = f(inline), was = marksIn(made); if (marksIn(a) === was) return one(a); const b = f(); return one(marksIn(b) === was ? b : made); };
     try {
       /* a list changed here: what floats beside its items goes back to them */
-      if (at.includes('-')) { const [a, b] = at.split('-').map(Number); return whole(i => listBack(made, oBlocks.slice(a, b + 1), { same: sameImage, shows, inline: i })); }
+      if (at.includes('-')) { const [a, b] = at.split('-').map(Number); return whole(i => listBack(made, oBlocks.slice(a, b + 1), { same: sameImage, shows, inline: i, ...(i ? { asWas } : {}) })); }
       let orig = oBlocks[Number(at)];
       if (orig && /^<w:p\b/.test(orig)) {
         const joined = [orig], now = textIn(made);
@@ -543,14 +582,24 @@ export function mergeDocx(original: Uint8Array, fresh: Uint8Array, keep: Record<
   // marked with the section it was read from (PBS); the last one always goes into the original's last
   const oDoc = txt(O, main), oSects = sectionsOf(oDoc), from = (x: string) => { const k = /<!--PBS:(\d+)-->/.exec(x)?.[1]; return k === undefined ? undefined : oSects[Number(k)]; };
   const plain = (x: string) => x.replace(/<!--PBS:\d+-->/, '');
+  const used = new Set([...body.matchAll(/<!--PBS:(\d+)-->/g)].map(m => Number(m[1]))), there = new Set([...body.matchAll(/<w:sectPr w:pbs="(\d+)"/g)].map(m => Number(m[1])));
+  /* sections that run on on the same page (columns) are one in Write, written as the first of them; each keeps its own
+     settings, with the paper, margins and (the first) headers as changed here */
+  const last = (k: number) => { let e = k; while (there.has(e) && e + 1 < oSects.length) e++; return e; };
+  const bare = (x: string) => x.replace(/^<w:sectPr\b[^>]*>/, '').replace(/<w:(?:(?:header|footer)Reference|titlePg)\b[^>]*\/>/g, ''), refsIn = (x: string) => [...x.matchAll(/<w:(?:header|footer)Reference\b[^>]*\/>/g)].map(m => m[0]), sorted = (x: string) => [...refsIn(x).map(r => `${attr(r, 'w:type') ?? ''} ${attr(r, 'r:id') ?? ''}${/^<w:h/.test(r) ? 'h' : 'f'}`), /<w:titlePg\b(?![^>]*w:val="(?:0|false|off)")/.test(x) ? 't' : ''].sort().join();
+  for (const m of [...body.matchAll(/<w:sectPr><!--PBS:(\d+)-->[\s\S]*?<\/w:sectPr>/g)]) for (let k = Number(m[1]), e = last(k), j = k; j < e; j++) {
+    const o = oSects[j], now = sectionInto(o, plain(m[0]), oSects[k]);
+    const next = j === k ? (bare(now) === bare(o) && sorted(now) === sorted(o) ? o : now) : bare(now) === bare(o) ? o : now.replace(/<w:(?:(?:header|footer)Reference|titlePg)\b[^>]*\/>/g, '').replace(/^<w:sectPr\b[^>]*>/, w => w + refsIn(o).join(''));
+    body = body.replace(new RegExp(`<w:sectPr w:pbs="${j}"[^>]*?(?:/>|>[\\s\\S]*?</w:sectPr>)`), () => next);
+  }
+  body = body.replace(/(<w:sectPr) w:pbs="\d+"/g, '$1');
   const fSect = lastSect(body);
   if (fSect) body = `${body.slice(0, fSect.at)}${sectionInto(lastSect(oDoc)?.text, plain(fSect.text), from(fSect.text))}${body.slice(fSect.end)}`;
-  const used = new Set([...body.matchAll(/<!--PBS:(\d+)-->/g)].map(m => Number(m[1])));
   body = body.replace(/<w:sectPr><!--PBS:(\d+)-->[\s\S]*?<\/w:sectPr>/g, (m, k: string) => {
-    const i = Number(k), next = oSects[i + 1];
+    const i = last(Number(k)), next = oSects[i + 1];
     /* (the one after it, which ran on in other columns, is now part of it: its columns would be put on that text too) */
     const merged = next && !used.has(i + 1) && /<w:type\b[^>]*w:val="continuous"/.test(next) && tag(next, 'cols') !== tag(oSects[i], 'cols');
-    const out = sectionInto(oSects[i], plain(m));
+    const out = sectionInto(oSects[i], plain(m), oSects[Number(k)]);
     return merged ? out.replace(tag(out, 'cols') ?? '', '') : out;
   });
   // the original's document element keeps its namespace declarations, with those the new body needs added
@@ -565,6 +614,7 @@ export function mergeDocx(original: Uint8Array, fresh: Uint8Array, keep: Record<
       body = body.replace(/(<wp:docPr\b[^>]*\bid=")(\d+)"/g, (m, a: string, i: string) => { if (!seen.has(Number(i))) { seen.add(Number(i)); return m; } return `${a}${++top}"`; });
     }
   }
+  body = body.replace(/<w:numPr w:pbf="[^"]*"\/>/g, '').replace(/<w:numId w:pbo="/g, '<w:numId w:val="').replace(/(<w:numId w:val="\d+") w:pbf="\w+"/g, '$1');
   set(out, main, body);
   cleanKept();
   /* headers and footers changed here: what floats in them (a logo beside the words, a text box) goes back as Word had it,

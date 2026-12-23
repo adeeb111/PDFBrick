@@ -60,7 +60,7 @@ const ANSWER_WAIT = 30_000;
 /** MindBot answers `text` in the chat, with the sources Ask's window gives. An error when it failed or took too long. */
 export function answerWith(text: string, src: Sources, hits?: Map<string, { k: number; page: number; before: string; match: string; after: string }[]>): Promise<{ reply: Reply; why: string[]; ms: number; heapMB?: number } | { error: string }> {
   const run = async () => {
-    reads = remoteFrom(src, { hits: hits ?? new Map() });
+    reads = remoteFrom(src, hits ? { hits } : {});
     const r = await call<FromWorker>({ type: 'ask', id: next++, ask: askFrom(text, src) }, ANSWER_WAIT);
     reads = null;
     if (r.type !== 'answered') return { error: r.type === 'failed' ? r.error : 'unexpected' };

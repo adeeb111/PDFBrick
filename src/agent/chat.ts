@@ -25,7 +25,7 @@ import { docAsk, partOf, summarize, inOwnWords, type Here } from './here';
 import type { WorkStep } from '../workflow/steps';
 import type { Kind } from '../bricks/types';
 
-export interface Cite { path: string; name: string; where: string; page?: number; /** the file's version when it was cited */ ver?: number; /** what the file is and holds ("Invoice · Acme Ltd · $3,100.00 · 4 Mar 2026") */ facts?: string; /** the line the answer came from, to mark when the file opens */ quote?: string; /** text a reader may not see on that page */ hidden?: 'invisible' | 'white' | 'aimed' }
+export interface Cite { path: string; name: string; where: string; page?: number; /** the file's version when it was cited */ ver?: number; /** what the file is and holds ("Invoice · Acme Ltd · $3,100.00 · 4 Mar 2026") */ facts?: string; /** the line the answer came from, to mark when the file opens */ quote?: string; /** text a reader may not see on that page */ hidden?: 'invisible' | 'white' | 'aimed' | 'unseen' }
 export type Reply = ({
   kind: 'answer'; text: string; cites: Cite[]; from: 'model' | 'files'; fixed: [string, string][]; note?: string; state?: State; checks?: Check[] }
   | { kind: 'compare'; cmp: Comparison }
@@ -34,17 +34,17 @@ export type Reply = ({
   | { kind: 'multi'; parts: { q: string; reply: Reply }[] }
   | { kind: 'none'; text: string; addFolders?: boolean; /** offer to choose a model */ pickModel?: boolean }
   | { kind: 'files'; text: string; files: Cite[]; /** how many fit, when more than are listed */ total?: number }
-  | { kind: 'plan'; name: string; asked: string; steps: WorkStep[]; labels: string[]; files: Cite[]; attached: boolean; questions: string[]; notes: string[]; fixed: [string, string][] }
+  | { kind: 'plan'; name: string; asked: string; steps: WorkStep[]; labels: string[]; files: Cite[]; attached: boolean; questions: string[]; notes: string[]; fixed: [string, string][]; /** steps this request did not ask for: from the plan before it, or a flow run earlier */ before?: string[] }
   | { kind: 'calc'; formula: string; result: string }
   | BookReply
   | { kind: 'sum'; totals: [string, number][]; rows: (Cite & { amount: string })[]; without: Cite[]; /** the same invoice found again (another copy, or sent twice): counted once */ twice?: Cite[]; /** added up what is still owed (balance lines), not what was billed */ owed?: boolean; /** asked what is owed: files with no balance line, their total counted */ noBalance?: Cite[]; /** invoices whose lines do not add up (quantity × price, or the lines against the subtotal) */ mismatch?: (Cite & { why: string })[] }
   | { kind: 'taught'; term: string; means: string; ok: boolean }
   | { kind: 'went'; title: string; page: number }
-  | { kind: 'summary'; title: string; lines: { text: string; page: number }[]; from: 'model' | 'files'; file: string; /** a file of your folders (not the open one), and where each line is in it */ path?: string; at?: string[] }
+  | { kind: 'summary'; title: string; lines: { text: string; page: number; /** words a reader cannot see on the page */ unseen?: boolean }[]; from: 'model' | 'files'; file: string; /** a file of your folders (not the open one), and where each line is in it */ path?: string; at?: string[] }
   | { kind: 'about'; model: boolean; meaning: boolean; /** the model chosen, and whether text sent to it leaves this PC */ name?: string; leaves?: boolean }
   | { kind: 'written'; action: string; label: string; text: string; short: boolean; replace: boolean; /** numbers that differ from the text it came from ("1,500 → 1,600") */ changed?: string;
       /** Check grammar with no model: what MindBot's offline check found, each with its fix and why */ fixes?: { said: string; fix?: string; why: string }[]; offline?: boolean }
-  | { kind: 'hits'; query: string; hits: { k: number; page: number; before: string; match: string; after: string }[]; total: number; file: string }
+  | { kind: 'hits'; query: string; hits: { k: number; page: number; before: string; match: string; after: string }[]; total: number; file: string; /** the tab they were found in */ tab?: string }
   | { kind: 'tools'; tools: { id: string; label: string; about: string }[] }
   | { kind: 'say'; text: string; /** what you told Ask, to take back with Undo: the card, and what it was before */ undo?: { q: string; prev?: { a: string; year?: number } } }
   | { kind: 'ranked'; op: import('./ontology').Op; basis?: 'paid' | 'billed'; /** files that do not say whether they were paid: left out of what was paid */ unknown?: Cite[]; least?: boolean; /** the plan, step by step, as it was carried out */ steps: string[]; rows: { label: string; value: number; currency: string; files: Cite[] }[] }
@@ -53,7 +53,7 @@ export type Reply = ({
   | { kind: 'tips' }
   | { kind: 'learned'; seen: number; names: { name: string; files: Cite[] }[]; repeated: { line: string; files: number }[] }
 ) & { /** a short line before the reply: a greeting back, or a kind word when the question sounds frustrated */ lead?: string; /** the folder where Ask's words wait to be translated (shown with a button to open it) */ langDir?: string };
-export interface Msg { id: string; who: 'me' | 'pb'; at: number; text?: string; reply?: Reply; /** who answered, when not Ask (the MindBot pilot) */ by?: 'mindbot'; files?: string[]; /** how the reply was worked out, step by step, and how long it took */ why?: string[]; ms?: number; /** the model that was chosen when it was answered, and whether text sent to it leaves this PC */ via?: { name: string; leaves: boolean }; /** a word this question may teach (asked again in other words): offered, kept only on Yes */ learned?: { term: string; means: string; kept?: boolean; declined?: boolean } }
+export interface Msg { id: string; who: 'me' | 'pb'; at: number; text?: string; reply?: Reply; /** who answered, when not Ask (the MindBot pilot) */ by?: 'mindbot'; /** its plan was run or opened in Workflow Studio: the next request starts anew */ ran?: boolean; /** a short line under the reply */ hint?: string; files?: string[]; /** how the reply was worked out, step by step, and how long it took */ why?: string[]; ms?: number; /** the model that was chosen when it was answered, and whether text sent to it leaves this PC */ via?: { name: string; leaves: boolean }; /** a word this question may teach (asked again in other words): offered, kept only on Yes */ learned?: { term: string; means: string; kept?: boolean; declined?: boolean } }
 
 export interface Sources {
   /** The indexed files (Your files ▸ Folders). */

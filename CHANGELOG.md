@@ -90,6 +90,13 @@ Holds everything made for 1.2.1, which was not released.
   1.250 EUR in a file with 12,50 EUR is a thousand and more. Where nothing tells, the app says so
 - Dashboard leaves subtotal and total rows out of its sums and says so, and names values it could not read
 - A CSV with 13/02 in its date column is read day first throughout. 5 typed in a percent cell is 5%
+- Slides: a presentation in another size than wide screen (4:3, for one) keeps its size when saved; its shapes used to end up
+  in the wrong place. Struck-out and raised letters, spacing, and cropped or turned pictures stay
+- Track my edits: Replace all and new paragraphs are marked. Undo after Accept all brings the marks back in one step
+- Ask: a new request no longer takes over steps of an earlier one, a watermark stops where your sentence goes on, and words
+  that are not visible on the page are marked as such in an answer
+- Word files: clause numbers (1.1, 1.2, 2.1), columns, sections and tables you did not touch stay as they were when another
+  word is changed. An AI app sees the words of a paragraph that starts a page
 - A PDF whose page is cut short says which page. Scan asks before it leaves out a page that looks scanned twice
 - Web Studio: code typed in the pane is saved with the page. Notes to Markdown: Todo and TODO are two files on Windows
 - Ask: rotate only landscape pages and compress, or compress and stamp the first page, is one plan

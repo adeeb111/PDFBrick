@@ -9473,7 +9473,6 @@
   },
   "Something chosen to be removed is still in the copy: PDFBrick could not follow it and left it as it was, so that nothing is damaged.": "您选择删除的某些内容仍在副本中：PDFBrick 无法读取它，为避免损坏文件而保留原样。",
   "{name}: still in the copy: {what}": "{name}：仍在副本中：{what}",
-  " · the total row at the end is not counted": " · 末尾的汇总行不计入",
   "The total row at the end is not counted.": "末尾的汇总行不计入。",
   "The notes and links of these cells stay on {sheet}: only the cells themselves can be moved to another sheet.": "这些单元格的批注和链接仍留在 {sheet} 中:只有单元格本身可以移到另一个工作表。",
   "{amount} by month ({n} row without a date left out)|{amount} by month ({n} rows without a date left out)": {
@@ -9631,6 +9630,13 @@
   "Use another password for the permissions: with the same one, anyone who opens the file could lift the limits.": "请为权限使用另一个密码：若相同，任何能打开文件的人都可以解除限制。",
   "Check these files too: {files}.": "也请检查这些文件：{files}。",
   "The row {label} adds up to nothing here, so it is counted.": "行“{label}”在这里不是任何数的合计，因此已计入。",
-  "{n} total row is not counted.|{n} total rows are not counted.": "{n} 个合计行未计入。|{n} 个合计行未计入。",
-  "{n} value could not be read, so it is not counted: {value}.|{n} values could not be read, so they are not counted: {value}…": "{n} 个值无法读取，未计入：{value}。|{n} 个值无法读取，未计入：{value}…"
+  "{n} total row is not counted.|{n} total rows are not counted.": {"other": "{n} 个合计行未计入。"},
+  "{n} value could not be read, so it is not counted: {value}.|{n} values could not be read, so they are not counted: {value}…": {"other": "{n} 个值无法读取，未计入：{value}…"},
+  "Headers, footers, notes and comments were changed too; those changes are not tracked.": "页眉、页脚、注释和批注也已更改；这些更改不会被修订跟踪。",
+  "Changes to how text looks (bold, size, lists) are not tracked.": "文字外观的更改（加粗、字号、列表）不会被修订跟踪。",
+  "{name} is {w} × {h} mm. Here, and in a PDF made here, it is on {paper}; a Word copy keeps its size.": "{name} 的尺寸为 {w} × {h} 毫米。在这里以及由此生成的 PDF 中使用 {paper}；Word 副本保留原尺寸。",
+  "check boxes": "复选框",
+  "column breaks": "分栏符",
+  "empty paragraphs": "空段落",
+  "tracked changes": "修订"
 }

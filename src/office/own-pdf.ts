@@ -28,12 +28,17 @@ export async function ownPdf(name: string, bytes: Uint8Array, /** hidden slides 
 async function draw(name: string, bytes: Uint8Array, notes: string[], hidden: boolean): Promise<Uint8Array> {
   if (/\.docx$/i.test(name)) {
     const { docxToHtml } = await import('./docx-io');
-    const { wordPages, layOut } = await import('./newfile');
+    const { wordPages, layOut, knownPaper } = await import('./newfile');
     await (await import('./shown-pictures')).readyPictures(bytes); const d = docxToHtml(bytes);
     const w = await wordPages(d.html, d.page);
-    // PDFBrick lays documents out on A4 or Letter: another paper is said
-    const short = Math.min(d.page.w, d.page.h), long = Math.max(d.page.w, d.page.h);
-    if (!(Math.abs(short - 612) < 6 && Math.abs(long - 792) < 6) && !(Math.abs(short - 595.28) < 6 && Math.abs(long - 841.89) < 6)) notes.push(t('{name} is on paper of another size ({w} × {h} mm); this PDF is on {paper}.', { name, w: Math.round(d.page.w / 72 * 25.4), h: Math.round(d.page.h / 72 * 25.4), paper: w.paper === 'letter' ? t('Letter') : 'A4' }));
+    /* the file's own paper (A5, Legal, a label), when its margins leave room for words; a file whose sections have
+       papers of their own is laid out on A4 or Letter, and that is said */
+    const m = d.page.margin, s = d.page.sides ?? [m, m, m], room = d.page.w - m - s[1], own = !knownPaper(d.page);
+    if (own && !/data-sect=/.test(d.html) && room >= 36 && d.page.h - s[0] - s[2] >= 24) {
+      w.page.frames[0].w = room;
+      return layOut(new Map([[0, w.page]]), w.pdf, 'flatten', false, { w: d.page.w, h: d.page.h });
+    }
+    if (own) notes.push(t('{name} is on paper of another size ({w} × {h} mm); this PDF is on {paper}.', { name, w: Math.round(d.page.w / 72 * 25.4), h: Math.round(d.page.h / 72 * 25.4), paper: w.paper === 'letter' ? t('Letter') : 'A4' }));
     return layOut(new Map([[0, w.page]]), w.pdf, 'flatten');
   }
   if (/\.(pptx|ppsx)$/i.test(name)) {

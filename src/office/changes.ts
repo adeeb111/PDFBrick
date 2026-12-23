@@ -202,7 +202,7 @@ const parse = (html: string) => new DOMParser().parseFromString(`<body>${html}</
 const clip = (s: string, most = 300) => (s.length > most ? `${s.slice(0, most)}…` : s);
 
 // ---------------------------------------------------------------- Word
-export interface Block { block: number; kind: string; text?: string; items?: string[]; rows?: string[][] }
+export interface Block { block: number; kind: string; text?: string; items?: string[]; rows?: string[][]; /** what it starts, with words of its own */ starts?: string }
 const own = (el: Element, sel: string) => [...el.querySelectorAll(sel)];
 const itemsOf = (el: Element) => own(el, 'li');
 const rowsOf = (el: Element) => own(el, 'tr').filter(r => r.closest('table') === el).map(r => [...r.children].filter(c => /^T[DH]$/.test(c.tagName)));
@@ -213,12 +213,15 @@ const cellText = (c: Element) => { const ps = parasIn(c); return (ps.length ? ps
 const blocksIn = (body: Element) => [...body.children].filter(e => !/^(BR|HR)$/.test(e.tagName) || !(e as HTMLElement).dataset.sect);
 function blockOf(e: Element, n: number): Block {
   const d = (e as HTMLElement).dataset;
-  if (d.sect !== undefined || d.break !== undefined) return { block: n, kind: d.sect !== undefined ? 'section break' : 'page break' };
+  /* (a paragraph that starts a page or a section and has words or a picture is that paragraph: they were not told, and went
+     unseen when the "break" was deleted) */
+  const starts = d.sect !== undefined ? 'section' : d.break !== undefined ? 'page' : '';
+  if (starts && !wordsIn(e).trim() && !e.querySelector('img')) return { block: n, kind: `${starts} break` };
   if (d.toc !== undefined) return { block: n, kind: 'table of contents' };
   if (e.tagName === 'TABLE') return { block: n, kind: 'table', rows: rowsOf(e).map(r => r.map(cellText)) };
   if (/^(UL|OL)$/.test(e.tagName)) return { block: n, kind: e.tagName === 'UL' ? 'bullets' : 'numbers', items: itemsOf(e).map(wordsIn) };
   const h = d.style === 'title' ? 'title' : d.style === 'subtitle' ? 'subtitle' : /^H([1-6])$/.exec(e.tagName) ? `heading ${e.tagName[1]}` : 'paragraph';
-  return { block: n, kind: h, text: wordsIn(e) };
+  return { block: n, kind: h, text: wordsIn(e), ...(starts ? { starts: `a new ${starts}` } : {}) };
 }
 const INSERTS: Record<string, string> = { paragraph: 'normal', title: 'title', subtitle: 'subtitle', 'heading 1': 'h1', 'heading 2': 'h2', 'heading 3': 'h3', quote: 'quote' };
 /** New text in the look the document gives its own (the same style's paragraph already there, else the style's usual one). */
@@ -298,7 +301,12 @@ function changeWord(d: Doc, list: Change[], track: boolean, leave?: (n: number) 
     if (b.kind === 'section break') no(`block ${b.block} is a section break: PDFBrick does not delete it from here`);
     if (track && before !== undefined) { const all = [e, ...own(e, 'p,h1,h2,h3,h4,h5,h6,li,td,th')]; for (const x of all) if (!/^(UL|OL|TABLE)$/.test(x.tagName) && (x.tagName === 'LI' || !x.querySelector('p,h1,h2,h3,h4,h5,h6,li'))) strike(x); markWhole('del', [...all.filter(x => !/^(UL|OL|TABLE|TD|TH)$/.test(x.tagName) && !(x.tagName === 'LI' && x.querySelector(':scope > p'))), ...own(e, 'tr')]); }
     else if (d.body.children.length < 2) no('a document keeps at least one block');
-    else { /* (its place is held, for a change that puts something after it) */ const place = document.createComment('gone'); e.replaceWith(place); if (!end.has(e)) end.set(e, place); }
+    else {
+      /* (the section it starts stays, with its paper, margins and headers: the block after it starts it) */
+      const { sect } = (e as HTMLElement).dataset, next = e.nextElementSibling as HTMLElement | null;
+      if (sect !== undefined && (!next || next.dataset.sect !== undefined)) no(`block ${b.block} is all its section holds: PDFBrick does not delete a section from here`);
+      const place0 = sect !== undefined && !/^(P|H[1-6])$/.test(next!.tagName) ? document.createElement('p') : next!;
+      if (sect !== undefined) { for (const a of ['data-sect', 'data-sid', 'data-break']) { const v = e.getAttribute(a); if (v !== null) place0.setAttribute(a, v); } if (place0 !== next) { place0.dataset.style = 'normal'; place0.dataset.so = '1'; place0.append(document.createElement('br')); e.after(place0); } } /* (its place is held, for a change that puts something after it) */ const place = document.createComment('gone'); e.replaceWith(place); if (!end.has(e)) end.set(e, place); }
     gone.add(e);
     return { where: `block ${b.block}`, before };
   }, leave);

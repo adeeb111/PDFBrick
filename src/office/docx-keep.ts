@@ -4,6 +4,8 @@
 // fingerprint of how it looked (data-ox="index:fingerprint"); when saved, a block whose fingerprint still matches is
 // put back from the original.
 
+import { same as common } from './pairs';
+
 /** A fingerprint of blocks as they look: tags, attributes (styles in a set order) and text, so the same content read
  *  again, or put through the editor, gives the same fingerprint. */
 export function fingerprint(els: Element[]): string {
@@ -200,10 +202,14 @@ export function restoreTable(fresh: string, orig: string | undefined, same: Pics
   const cols = (g?: string) => (g ? kidsOf(g).map(c => Number(/\bw:w="(\d+)"/.exec(c)?.[1] ?? NaN)) : []), oc = cols(oGrid), fc = cols(fGrid);
   /* (a table fitted to its contents, as it was: Word works its columns out; the file's own are kept) */
   const fPr = fk.find(x => nameOf(x) === 'w:tblPr'), fitted = !!oPr && !!fPr && autoOf(oPr) && autoOf(fPr);
-  const sameGrid = !!oGrid && oc.length > 0 && oc.length === fc.length && (fitted || oc.every((w, i) => Math.abs(w - fc[i]) <= Math.max(60, w * 0.06)));
+  /* (written here over the whole width of the text: the table's own width is kept, so its columns are shares of that) */
+  const sum = (l: number[]) => l.reduce((a, b) => a + b, 0), ratio = !!oPr && !!fPr && autoOf(oPr) === autoOf(fPr) && sum(oc) > 0 && sum(fc) > 0 ? sum(oc) / sum(fc) : 1;
+  const sameGrid = !!oGrid && oc.length > 0 && oc.length === fc.length && (fitted || oc.every((w, i) => Math.abs(w - fc[i] * ratio) <= Math.max(60, w * 0.06)));
+  const scaled = (x: string) => (ratio === 1 || Math.abs(ratio - 1) < 0.01 ? x : x.replace(/^(<w:(?:gridCol|tcW)\b[^>]*?\sw:w=")(\d+)(")/, (_m, a: string, n: string, b: string) => `${a}${Math.round(Number(n) * ratio)}${b}`));
   /* (a cell's grid that is only the editor's: left to the table) */
   const noGrid = (tc: string) => { const pr = kid(tc, 'w:tcPr'); return pr && onlyGrid(pr) ? make(tc, kidsOf(tc).map(y => (y === pr ? make(pr, kidsOf(pr).filter(z => nameOf(z) !== 'w:tcBorders')) : y))) : tc; };
   let r = 0;
+  if (ratio !== 1 && !sameGrid) for (let i = 0; i < fk.length; i++) if (nameOf(fk[i]) === 'w:tr') fk[i] = make(fk[i], kidsOf(fk[i]).map(tc => (nameOf(tc) === 'w:tc' ? make(tc, kidsOf(tc).map(p => (nameOf(p) === 'w:tcPr' ? make(p, kidsOf(p).map(scaled)) : p))) : tc)));
   const out = fk.map(k => {
     if (nameOf(k) === 'w:tblPr') {
       if (!oPr) return k;
@@ -217,7 +223,7 @@ export function restoreTable(fresh: string, orig: string | undefined, same: Pics
       return withKids(oPr, kk, [...(autoOf(oPr) === autoOf(k) ? ['w:tblStyle'] : ['w:tblStyle', 'w:tblW', 'w:tblLayout']), ...(styleOf(oPr) === styleOf(k) ? [] : ['w:tblBorders', 'w:shd']), ...(look ? ['w:tblLook'] : [])], TBLPR);
     }
     /* the columns as Word wrote them while they are as many and about as wide (no more than rounding apart) */
-    if (nameOf(k) === 'w:tblGrid') return sameGrid ? oGrid! : k;
+    if (nameOf(k) === 'w:tblGrid') return sameGrid ? oGrid! : make(k, kidsOf(k).map(scaled));
     if (nameOf(k) !== 'w:tr') return k;
     const pj = pair[r++], o = pj === undefined ? undefined : oRows[pj];
     const oTrPr = o && kid(o, 'w:trPr');
@@ -281,7 +287,7 @@ export function around(made: string, orig: string | undefined, same: Pics = NO_P
   const kids = childrenOf(made);
   const firstTbl = (xs: string[]) => xs.findIndex(k => nameOf(k) === 'w:tbl');
   if (nameOf(orig) === 'w:tbl') { const t = firstTbl(kids); return kids.map((k, i) => (i === t ? restoreTable(k, orig, same) : k)).join(''); }
-  if (nameOf(orig) === 'w:p') return marksBack(paraBack(floatBack(inlines(made, [orig], same), orig, same), orig), orig);
+  if (nameOf(orig) === 'w:p') return sectBack(columnsBack(marksBack(paraBack(floatBack(inlines(made, [orig], same), orig, same), orig), orig), orig), orig);
   /* (custom XML round blocks: its element and settings round them again) */
   if (nameOf(orig) === 'w:customXml') { const set = kid(orig, 'w:customXmlPr'); return kids.length ? make(orig, [...(set ? [set] : []), ...kids]) : made; }
   if (nameOf(orig) !== 'w:sdt') return made;
@@ -424,6 +430,63 @@ function paraBack(made: string, orig: string): string {
   }).join('');
 }
 
+/** The file's own lists: which one a paragraph is in (by itself or through its style), and how a level is counted. */
+export interface Numbers { of: (p: string) => { id: string; lvl: number; /** the level Write shows it on */ shown: number; np?: string; style: string } | undefined; kind: (id: string, lvl: number) => string | undefined }
+export function numbersOf(numbering: string, styles: string): Numbers {
+  const val = (el: string | undefined, a = 'val') => (el ? new RegExp(`\\sw:${a}="([^"]*)"`).exec(open(el))?.[1] : undefined), root = (x: string) => childrenOf(x).find(k => /^<w:(numbering|styles)\b/.test(k));
+  const list = root(numbering) ? kidsOf(root(numbering)!) : [], kindOf = (l: string) => { const f = val(kid(l, 'w:numFmt')) ?? 'decimal'; return /^(bullet|lowerLetter|upperLetter|lowerRoman|upperRoman)$/.test(f) ? f : 'decimal'; };
+  const levels = (el: string) => new Map(kidsOf(el).filter(k => nameOf(k) === 'w:lvl').map(l => [Number(val(l, 'ilvl')), kindOf(l)]));
+  const abs = new Map(list.filter(k => nameOf(k) === 'w:abstractNum').map(k => [val(k, 'abstractNumId'), levels(k)]));
+  const nums = new Map(list.filter(k => nameOf(k) === 'w:num').map(k => { const l = new Map(abs.get(val(kid(k, 'w:abstractNumId'))) ?? []); for (const o of kidsOf(k).filter(q => nameOf(q) === 'w:lvlOverride')) for (const [i, f] of levels(o)) l.set(i, f); return [val(k, 'numId') ?? '', l] as const; }));
+  const style = new Map(root(styles) ? kidsOf(root(styles)!).filter(k => nameOf(k) === 'w:style').map(k => [val(k, 'styleId') ?? '', { on: val(kid(k, 'w:basedOn')), np: kid(kid(k, 'w:pPr'), 'w:numPr'), name: (val(kid(k, 'w:name')) ?? '').toLowerCase() }] as const) : []);
+  const byStyle = (id: string) => { const seen = new Set<string>(); for (let s: string | undefined = id; s && !seen.has(s); s = style.get(s)?.on) { seen.add(s); const n = style.get(s)?.np; if (n) return n; } return undefined; };
+  return {
+    of(p) {
+      const pr = kid(p, 'w:pPr'), np = kid(pr, 'w:numPr'), st = val(kid(pr, 'w:pStyle')) ?? '', from = byStyle(st), id = val(kid(np, 'w:numId')) ?? val(kid(from, 'w:numId')); if (!(np || from) || !id || id === '0') return undefined;
+      const lvl = Number(val(kid(np, 'w:ilvl')) ?? val(kid(from, 'w:ilvl')) ?? 0) || 0, deep = lvl ? 0 : Number(/^list (?:bullet|number) ([2-5])$/.exec(style.get(st)?.name ?? '')?.[1] ?? 1) - 1;
+      return { id, lvl, shown: deep || lvl, ...(np ? { np } : {}), style: st };
+    },
+    kind: (id, lvl) => nums.get(id)?.get(lvl),
+  };
+}
+/** Numbered paragraphs written here (marked with their kind of number, w:pbf) back in the list they were in, so its numbers
+ *  look and go on as the file has them; one added here joins the list it stands in. `alone`: only next to one that was in the
+ *  file. The list is written as w:pbo, so it is not taken for one of the new file's. */
+export function numbersBack(made: string, orig: string[], N: Numbers, alone = false): string {
+  if (!/\sw:pbf="/.test(made)) return made;
+  const mine = spans(made, 'w:p').map(s => ({ ...s, x: made.slice(s.at, s.end) })).flatMap(s => { const m = /<w:numPr><w:ilvl w:val="(\d+)"\/><w:numId w:val="(\d+)" w:pbf="(\w+)"\/><\/w:numPr>/.exec(s.x); return m ? [{ ...s, lvl: Number(m[1]), id: m[2], kind: m[3], np: m[0], words: plainText(s.x).trim() }] : []; });
+  const theirs = orig.flatMap(p => { const n = N.of(p); return n ? [{ ...n, words: plainText(p).trim() }] : []; }); if (!theirs.length) return made;
+  const pair = new Map(common(mine.map(m => m.words), theirs.map(o => o.words)));
+  const fits = (m: (typeof mine)[number], o: (typeof theirs)[number]) => (m.lvl === o.shown ? N.kind(o.id, o.lvl) : N.kind(o.id, m.lvl)) === m.kind;
+  let out = made;
+  for (let i = mine.length - 1; i >= 0; i--) {
+    const m = mine[i], own = pair.get(i); let o = own === undefined ? undefined : theirs[own];
+    if (!o) for (let d = 1; d < mine.length && !o; d++) for (const k of [i - d, i + d]) { const at = pair.get(k); if (!o && at !== undefined && (!alone || mine[k].id === m.id) && fits(m, theirs[at])) o = theirs[at]; }
+    if (!o && !alone) o = theirs.find(q => q.shown === m.lvl && fits(m, q)) ?? theirs.find(q => fits(m, q));
+    if (!o || !fits(m, o)) continue;
+    const st = /<w:pStyle w:val="([^"]*)"/.exec(m.x)?.[1] ?? '', put = m.lvl === o.shown && !o.np && st === o.style ? `<w:numPr w:pbf="${m.lvl}:${m.kind}"/>` : `<w:numPr><w:ilvl w:val="${m.lvl === o.shown ? o.lvl : m.lvl}"/><w:numId w:pbo="${o.id}" w:pbf="${m.kind}"/></w:numPr>`;
+    out = out.slice(0, m.at) + m.x.replace(m.np, put) + out.slice(m.end);
+  }
+  return out;
+}
+/** Column breaks (shown as a line break) in a paragraph changed here, back as they were: by their place among its breaks, or
+ *  by the words before them when breaks were added or taken out. */
+function columnsBack(made: string, orig: string): string {
+  if (!/<w:br\b[^>]*w:type="column"/.test(orig)) return made;
+  const find = (x: string) => [...x.matchAll(/<w:br\b(?![^>]*w:type="page")[^>]*\/>/g)].map(m => ({ at: m.index, xml: m[0], before: plainText(x.slice(0, m.index)).trim().slice(-12), after: plainText(x.slice(m.index)).trim().slice(0, 12) }));
+  const was = find(orig), now = find(made); let out = made;
+  const at = was.length === now.length ? was.map((_x, i) => i) : was.map(w => now.findIndex(n => (n.before && n.before === w.before) || (n.after && n.after === w.after)));
+  for (let i = was.length - 1; i >= 0; i--) if (/"column"/.test(was[i].xml) && at[i] >= 0) { const n = now[at[i]]; out = out.slice(0, n.at) + was[i].xml + out.slice(n.at + n.xml.length); }
+  return out;
+}
+/** A paragraph that ended a section on the same page (columns) ends it still: its last part, when it was split. */
+function sectBack(made: string, orig: string): string {
+  const s = kid(kid(orig, 'w:pPr'), 'w:sectPr'); if (!s || !/\sw:pbs="/.test(s)) return made;
+  const l = childrenOf(made), at = l.map(nameOf).lastIndexOf('w:p'); if (at < 0 || kid(kid(l[at], 'w:pPr'), 'w:sectPr')) return made;
+  const pr = kid(l[at], 'w:pPr') ?? '<w:pPr></w:pPr>', k = kidsOf(pr), c = k.findIndex(x => nameOf(x) === 'w:pPrChange'); k.splice(c < 0 ? k.length : c, 0, s);
+  l[at] = make(l[at], [make(pr, k), ...kidsOf(l[at]).filter(x => nameOf(x) !== 'w:pPr')]); return l.join('');
+}
+
 /** A list changed here and written new: each item gets back what floated beside it, and its settings. Items are
  *  matched from both ends by their words; between those, in order. */
 export function listBack(made: string, orig: string[], pics: Pics = NO_PICS): string {
@@ -437,10 +500,15 @@ export function listBack(made: string, orig: string[], pics: Pics = NO_PICS): st
   orig.forEach((o, i) => {
     const j = i < s ? i : i >= a.length - e ? b.length - (a.length - i) : Math.min(i, b.length - e - 1);
     /* (an item taken away here takes what floated beside it) */
-    if (j < 0 || (i >= s && i < a.length - e && j < s)) return;
+    if (j < 0 || (i >= s && i < a.length - e && j < s)) { if (now.length) out[Math.max(0, Math.min(j, out.length - 1))] = sectBack(out[Math.max(0, Math.min(j, out.length - 1))], o); return; }
+    /* (an item as it was goes back as Word wrote it) */
+    const whole = pics.asWas?.(out[j], o); if (whole) { out[j] = whole; return; }
     out[j] = inlines(out[j], [o], pics);
     if (/<w:(?:drawing|pict|object|vanish)\b/.test(o)) out[j] = floatBack(out[j], o, pics);
     if (i < s || i >= a.length - e || a.length === b.length) out[j] = paraBack(out[j], o);
+    /* (an item in no style of its own is not put in Word's List Paragraph) */
+    if (!kid(kid(o, 'w:pPr'), 'w:pStyle')) out[j] = out[j].replace(/^(<w:p\b[^>]*><w:pPr>)<w:pStyle w:val="ListParagraph"\/>/, '$1');
+    out[j] = sectBack(columnsBack(out[j], o), o);
   });
   /* (a field over several of them stays whole: see inlines) */
   const back = out.join('');
@@ -502,7 +570,7 @@ export function tocBack(orig: string, made: string, heads: () => string[]): stri
 type SameImage = (origId: string, madeId: string) => boolean;
 /** What saving into the file knows of the pictures: whether one written here is the original's, and whether Write
  *  shows the original's picture at all (a PNG or JPEG, not a drawing format it cannot show). */
-export type Pics = { same: SameImage; shows: (origId: string) => boolean; /** a paragraph changed here with what was not changed in it as Word wrote it (docx-inline.ts) */ inline?: (made: string, orig: string) => string };
+export type Pics = { same: SameImage; shows: (origId: string) => boolean; /** a paragraph changed here with what was not changed in it as Word wrote it (docx-inline.ts) */ inline?: (made: string, orig: string) => string; /** Word's own paragraph, when the one written here is as it was read */ asWas?: (made: string, orig: string) => string | undefined };
 const NO_PICS: Pics = { same: () => false, shows: () => true };
 
 /* where the elements of one name are in some XML, outermost only (each whole), in order */

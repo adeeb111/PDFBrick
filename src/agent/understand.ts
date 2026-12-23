@@ -113,7 +113,7 @@ interface Pages {
 function pagesSaid(text: string, changers: string[], making: boolean): Pages {
   /* words to write are not pages: "watermark saying "page 2"", "called Page 2". Numbers in words become digits: "pages
      three and five" is "pages 3 and 5" */
-  const t = text.replace(/["“][^"”]*["”]/g, ' ').replace(/\b(?:saying|called|named|titled)\s+[^,.;]*/gi, ' ').toLowerCase()
+  const t = text.replace(/["“][^"”]*["”]/g, ' ').replace(/\b(?:saying|called|named|titled)\s+([^,.;]*)/gi, (_m, w: string) => ` ${w.slice(wordsOf(w).length)}`).toLowerCase()
     .replace(new RegExp(`\\b${NUM_RE}\\b`, 'g'), w => String(NUM[w] ?? w)).replace(/(\d)\s*(?:to|through|–|—)\s*(\d|last)/g, '$1-$2');
   const keep: string[] = [], others: (string | null)[] = [], r: Pages = { keep: null, unsure: false, some: false, turned: null, cover: false };
   let end = -1, was: 'keep' | 'other' | null = null;
@@ -148,25 +148,52 @@ function pagesSaid(text: string, changers: string[], making: boolean): Pages {
   return r;
 }
 
+/* where words to write end and the sentence goes on: "and compress it", "to this file", "on every page", "in red" */
+const ON_THE_FILES = /\s+(?:(?:only|just)\s+)?(?:to|on|onto|in|at|across|over|for|from)\s+(?:(?:it|them|both)\b(?!\s+[A-Z])|(?:all\s+)?(?:of\s+)?(?:this|these|those|the|every|each|all|both|my|our)\s+(?:[\w-]+\s+){0,3}?(?:files?|pdfs?|pages?|documents?|copies|copy|ones|invoices?|receipts?|contracts?|scans?|top|bottom|middle|centre|center|corners?|left|right|background|front|back)\b|pages?\s+\d|(?:page\s+)?(?:top|bottom)\s+(?:left|right|centre|center)\b)/i;
+const IN_A_LOOK = /\s+(?:in\s+(?:(?:big|large|small|bold|light|dark|pale|bright)\s+)*(?:red|blue|green|black|white|gr[ae]y|orange|yellow|purple|bold|italics?|(?:big|large|small|capital)\s*(?:letters|text|type|size)?)(?=\s*(?:$|[,.;]|and\b|then\b|on\b))|with\s+(?:a\s+|an\s+)?(?:\d+\s?%|opacity|password|page\s+numbers?)|diagonally\b|before\s+\w+ing\b|after\s+\w+ing\b)/i;
+/** The part of `said` that is the words to write: it ends where the request goes on. "and" ends it only when what
+ *  follows asks for something ("Sales and Marketing" is one name). */
+export function wordsOf(said: string): string {
+  let out = said.split(/[,;\n]|[.!?](?=\s|$)/)[0];
+  const m = [ON_THE_FILES.exec(out), IN_A_LOOK.exec(out)].filter(x => x && x.index > 0).map(x => x!.index);
+  if (m.length) out = out.slice(0, Math.min(...m));
+  for (const a of out.matchAll(/\s+(?:and\s+then|and|then|but|plus|also)\s+(?:(?:also|then|please|just|with|a|the)\s+)*(\S+)(?:\s+(\S+))?/gi)) {
+    if (!a.index) continue;
+    const next = tokens(a[1])[0]?.word ?? '', two = `${next} ${tokens(a[2] ?? '')[0]?.word ?? ''}`;
+    if (BRICK_PHRASES.some(([, ps]) => ps.some(p => (p.includes(' ') ? p === two : p === next))) || DOES.test(a[1])) { out = out.slice(0, a.index); break; }
+  }
+  return out.trim();
+}
+const DOES = /^(add|make|turn|put|remove|delete|drop|keep|send|save|rotate|convert|split|number|sign|fill|lock|set|give|call|name|title|author|subject|don['’]?t|do)$/i;
+const QUOTED = /["“”]([^"“”]{1,120})["“”]|(?<=^|\s)['‘]([^'’]{1,120})['’](?=$|[\s,.;!?])/;
+/** Words to write said after "saying" and the like, or in quotes after `of` (watermark, stamp): the words, and all of
+ *  what was said for them, to leave out where the rest of the request is read. */
+function writes(text: string, of: 'watermark' | 'stamp'): { words: string; said: string } | null {
+  const from = new RegExp(`\\b(?:${of}\\w*|water\\s?marks?)\\b`, 'i').exec(text);
+  const after = from ? text.slice(from.index) : text, q = QUOTED.exec(after);
+  const say = /\b(?:saying|(?:that|which)\s+(?:says?|reads?)|with\s+the\s+(?:text|words?))\s*:?\s+/i.exec(after);
+  /* quotes are taken whole, unless they belong to something said later ("… saying DRAFT, called "Q1"") */
+  if (q && (!say || q.index <= say.index + say[0].length) && !/\b(?:called|named|titled|title|author|subject)\W*(?:\w+\W+)?$/i.test(after.slice(0, q.index))) return { words: (q[1] ?? q[2]).trim(), said: q[0] };
+  if (!say) return null;
+  const words = wordsOf(after.slice(say.index + say[0].length));
+  return words ? { words: words.slice(0, 120), said: say[0] + words } : null;
+}
+
 /** The name said for the result: "called Receipts 2026", "named "Q1 pack"", "called Sales and Marketing". It ends at
  *  "into", "as", "then" or "with", and at "and" only when what follows asks for something ("and compress them"). */
-function nameSaid(text: string): string | null {
+export function nameSaid(text: string): string | null {
   const q = /\b(?:called|named|name it|titled|call it)\s+["“']([^"”']{1,80})["”']/i.exec(text);
   if (q) return q[1].trim();
   const m = /\b(?:called|named|name it|titled|call it)\s+([^"”',.;]+?)(?=$|[,.;]|\s+(?:then|with|into|as)\s)/i.exec(text);
-  if (!m) return null;
-  let name = m[1];
-  for (const a of name.matchAll(/\s+and\s+(\S+)/gi)) {
-    const next = tokens(a[1])[0]?.word ?? '';
-    if (BRICK_PHRASES.some(([, ps]) => ps.some(p => p.split(' ')[0] === next)) || /^(add|make|turn|put|remove|also|then|delete|drop|keep|send|save)$/.test(next)) { name = name.slice(0, a.index); break; }
-  }
-  return name.trim().slice(0, 80) || null;
+  return m ? wordsOf(m[1]).slice(0, 80) || null : null;
 }
 
 /** A property said for the files: "set the title to Final Report", "author: Acme", "subject as Q1". */
-function propertySaid(text: string, which: 'title' | 'author' | 'subject'): string | null {
-  const m = new RegExp(`\\b${which}\\s*(?:to|as|=|:|is|of)\\s*["“']?([^"”',.;]{1,80}?)["”']?(?=$|[,.;]|\\s+(?:and|then)\\s)`, 'i').exec(text);
-  return m ? m[1].trim() || null : null;
+export function propertySaid(text: string, which: 'title' | 'author' | 'subject'): string | null {
+  const at = new RegExp(`\\b${which}\\s*(?:to|as|=|:|is|of)\\s*`, 'i').exec(text);
+  if (!at) return null;
+  const rest = text.slice(at.index + at[0].length), q = /^["“']([^"”']{1,120})["”']/.exec(rest);
+  return (q ? q[1].trim() : wordsOf(rest).slice(0, 80)) || null;
 }
 
 /** Words that may stand between "stamp" and its word ("stamp these files approved", "mark them as paid"). */
@@ -209,9 +236,20 @@ function targetsSaid(ws: string[]): string[] {
   return out;
 }
 
-function watermarkText(text: string, ws: string[]): string | null {
-  const q = /watermark[^"“]*["“]([^"”]{1,40})["”]/i.exec(text) ?? /saying\s+["“]?([^"”,.]{1,40})/i.exec(text);
-  if (q) return q[1].trim().toUpperCase();
+/** Colours said for a watermark. */
+const HUES: Record<string, string> = { red: '#E5484D', blue: '#2563EB', green: '#16A34A', black: '#16181D', grey: '#6B7280', gray: '#6B7280', orange: '#F97316', yellow: '#EAB308', purple: '#7C3AED' };
+/** A place on the page: "tr" for the top right, "t" for the top, "c" for the middle; null when none is said. */
+function cornerSaid(lower: string): string | null {
+  const m = /\b(top|upper|bottom|lower)[\s-]+(?:of\s+(?:the\s+|each\s+|every\s+)?page\s+(?:on\s+the\s+)?)?(left|right|centre|center|middle)\b/.exec(lower);
+  if (m) return `${/^(top|upper)$/.test(m[1]) ? 't' : 'b'}${m[2][0] === 'm' ? 'c' : m[2][0]}`;
+  if (/\b(?:at|on|along|in|to)\s+the\s+top\b/.test(lower)) return 't';
+  if (/\b(?:at|on|along|in|to)\s+the\s+bottom\b/.test(lower)) return 'b';
+  return /\bin\s+the\s+(?:middle|centre|center)\b/.test(lower) ? 'c' : null;
+}
+
+export function watermarkText(text: string, ws: string[]): string | null {
+  const w = writes(text, 'watermark');
+  if (w) return w.words.toUpperCase();
   const caps = /\bwatermark(?:\s+(?:it|them|each|all|the\s+\w+|with))*\s+([A-Z][A-Z0-9 ]{2,30}?)(?=$|[,.;]|\s+(?:and|then|on)\b)/.exec(text);
   if (caps) return caps[1].trim();
   /* "watermark Top Secret": words in capitals each, as written, then in capitals like the rest */
@@ -222,16 +260,20 @@ function watermarkText(text: string, ws: string[]): string | null {
 }
 
 export async function understand(text: string, ctx: Context = {}): Promise<Understood> {
+  /* words to write on the pages are not part of the request: "saying Do not compress" asks for no Compress */
+  const whole = text, wholeToks: Token[] = tokens(whole), written = { watermark: null as ReturnType<typeof writes>, stamp: null as ReturnType<typeof writes> };
+  for (const of of ['watermark', 'stamp'] as const) if (wholeToks.some(t => t.word === of)) { const w = writes(whole, of); if (w) { written[of] = w; text = text.replace(w.said, ' '); } }
+  if (!text.trim()) text = whole;
   const toks: Token[] = tokens(text), ws = toks.map(t => t.word);
   const fixed = toks.filter(t => t.fixed).map(t => ({ said: t.said, word: t.word }));
   const questions: string[] = [], notes: string[] = [];
   /* "make it smaller" goes on from the last flow; "make all PDFs smaller" names its own files, so it starts anew */
-  const ownFiles = /^(add|make|change|remove)$/.test(ws[0]) && /\b(?:all|every|each|these|those|the|my|our|to|from)\s+(?:[\w-]+\s+){0,2}?(files|pdfs?|documents?|photos?|pictures?|images?|scans?|receipts?|invoices?|contracts?)\b|^\W*make\s+(pdfs|photos|pictures|images|scans)\b/i.test(text);
+  const ownFiles = /^(add|make|change|remove)$/.test(ws[0]) && /\b(?:all|every|each|this|these|those|the|my|our|to|from)\s+(?:[\w-]+\s+){0,2}?(files|pdfs?|documents?|photos?|pictures?|images?|scans?|receipts?|invoices?|contracts?)\b|^\W*make\s+(pdfs|photos|pictures|images|scans)\b/i.test(text);
   /* the words as said, apostrophes off ("can't" is "cant"), for hearing "no" in a word the corrector changed */
   const nw = toks.map(t => t.said.toLowerCase().replace(/'/g, ''));
   /* "combine the March invoices into one PDF instead of a spreadsheet" names its own files: "instead" is not a follow-up there */
   const namesFiles = /\b(?:all|every|each|these|those|the|my|our)\s+(?:[\w-]+\s+){1,2}?(files|pdfs?|documents?|photos?|pictures?|images?|scans?|receipts?|invoices?|contracts?)\b/i.test(text.replace(/\b(?:instead\s+of|rather\s+than)\b.*$/i, ''));
-  const followUp = !!ctx.last?.length && ((FOLLOW.has(ws[0]) && !ownFiles) || opensWithNo(nw) || (ws.includes('instead') && !namesFiles));
+  let followUp = !!ctx.last?.length && ((FOLLOW.has(ws[0]) && !ownFiles) || opensWithNo(nw) || (ws.includes('instead') && !namesFiles));
 
   // which bricks, where said; a brick said after "remove / without / no" is one to take away
   const found: { id: string; at: number; len: number }[] = [], dropped = new Set<string>();
@@ -263,6 +305,16 @@ export async function understand(text: string, ctx: Context = {}): Promise<Under
   for (const l of ctx.lessons ?? []) {
     const at = ws.indexOf(l.word);
     if (at >= 0 && !found.some(f => f.id === l.brick)) found.push({ id: l.brick, at, len: 1 });
+  }
+  if (followUp) {
+    /* "remove page 3" takes nothing out of the flow */
+    const pageOut = !found.length && !dropped.size;
+    const throws = ctx.last!.some(s => s.step === 'pages'), joins = ctx.last!.some(s => s.step === 'combine');
+    const goesOn = /^(also|and|then|plus)$/.test(ws[0]) || (!throws && /^(now|but)$/.test(ws[0])) || ws.includes('instead') || /\b(too|as well)\b/i.test(text), takesOut = [...dropped].some(d => ctx.last!.some(s => s.step === d));
+    /* the flow before is added to only when that is plain: "add a watermark" is a request of its own, and a step left
+       over from another one (Keep pages) would lose pages nobody asked to lose */
+    /* (after "combine these", "make it smaller" is about the one file that plan makes) */
+    if (!goesOn && !takesOut && (throws || !joins || (dropped.size && found.length) || pageOut)) followUp = false;
   }
   const has = (id: string) => found.some(f => f.id === id);
   const drop = (id: string) => { const i = found.findIndex(f => f.id === id); if (i >= 0) found.splice(i, 1); };
@@ -304,7 +356,7 @@ export async function understand(text: string, ctx: Context = {}): Promise<Under
   if (has('combine') && has('topdf') && !ws.includes('each')) drop('topdf');
   if (has('combine')) { drop('topdf'); }
   /* "make all PDFs smaller": they are PDFs already */
-  if (/\bmake\s+(?:(?:all|the|my|these|those|each|every|both|our)\s+)*pdfs?\s+(?!(?:out|from|of|and|then|with|for|files?|copies|versions?)\b)[a-z]/i.test(text)) drop('topdf');
+  if (/\bmake\s+(?:(?:all|the|my|this|that|these|those|each|every|both|our)\s+)*pdfs?\s+(?!(?:out|from|of|and|then|with|for|files?|copies|versions?)\b)[a-z]/i.test(text)) drop('topdf');
   if (!has('combine')) targets = targets.filter(x => x === 'pdf');
   if (has('compress') && has('secure') && !/\bsmall|compress|shrink|reduce/i.test(text)) drop('compress');
 
@@ -314,14 +366,35 @@ export async function understand(text: string, ctx: Context = {}): Promise<Under
   // the bricks, with settings from the wording
   const lower = text.toLowerCase();
   const steps: WorkStep[] = [];
-  for (const f of found) {
+  for (const [fi, f] of found.entries()) {
     const params = await defaults(f.id);
+    /* a place on the page belongs to the step it was said with ("watermark DRAFT and page numbers at the top right") */
+    const spot = cornerSaid(found.length === 1 ? lower : toks.slice(fi ? f.at : 0, found[fi + 1]?.at).map(t => t.said).join(' ').toLowerCase());
     const s: WorkStep = { step: f.id, params };
     switch (f.id) {
-      case 'compress': params.level = /\b(tiny|tini|smallest|maximum|max|strong|as small|very small|a lot)\b/.test(lower) ? 'high' : /\b(slight|slightly|a bit|a little|light|lightly|gently)\b/.test(lower) ? 'low' : 'medium'; break;
+      case 'compress': params.level = /\b(tiny|tini|smallest|maximum|max|strong|strongly|as small|as much as (?:possible|you can)|very small|a lot)\b/.test(lower) ? 'high' : /\b(slight|slightly|a bit|a little|light|lightly|gently)\b/.test(lower) ? 'low' : 'medium'; { const size = /\b(?:to|under|below|less than|at most|max(?:imum)?|within)\s+(?:about\s+|around\s+)?(\d+(?:[.,]\d+)?\s?(?:mb|kb|megabytes?|kilobytes?))\b/i.exec(text); if (size) questions.push(`Not part of this plan: a size of ${size[1]}. Compress has a level only: ${params.level === 'high' ? 'high' : params.level === 'low' ? 'low' : 'medium'} here.`); } break;
       case 'rotate': params.by = /\b(left|anti-?clockwise|counter-?clockwise|270)\b/.test(lower) ? 270 : /\b(upside|180)\b/.test(lower) ? 180 : 90; if (pages.turned) params.which = pages.turned; if (/\bonly (the )?landscape\b/.test(lower)) params.which = 'landscape'; if (/\bonly (the )?portrait\b/.test(lower)) params.which = 'portrait'; break;
-      case 'watermark': { const w = watermarkText(text, ws); if (w) params.text = w; break; }
-      case 'stamp': { const w = stampSaid(toks); if (w) params.word = w[0].toUpperCase() + w.slice(1); if (/\btop left\b/.test(lower)) params.spot = 'tl'; else if (/\bbottom right\b/.test(lower)) params.spot = 'br'; else if (/\bbottom left\b/.test(lower)) params.spot = 'bl'; else if (/\b(centre|center|middle)\b/.test(lower)) params.spot = 'c'; break; }
+      case 'watermark': {
+        const w = written.watermark?.words.toUpperCase() ?? watermarkText(text, ws); if (w) params.text = w;
+        const hue = new RegExp(`\\b(?:in|coloured|colored)\\s+(?:\\w+\\s+)?(${Object.keys(HUES).join('|')})\\b(?!\\s+and\\s+white)|\\b(${Object.keys(HUES).join('|')})\\s+(?:\\w+\\s+)?water\\s?mark`, 'i').exec(lower);
+        if (hue) params.color = HUES[hue[1] ?? hue[2]];
+        const see = /\b(\d{1,3})\s?%\s*(?:opacity|opaque|visible)?/.exec(lower); if (see && Number(see[1]) >= 5 && Number(see[1]) <= 100) params.opacity = Number(see[1]);
+        if (/\btiled?\b|\brepeat/.test(lower)) params.layout = 'tile';
+        else if (spot && spot.length === 1) params.layout = spot === 't' ? 'top' : spot === 'b' ? 'bottom' : 'center';
+        else if (spot) { params.layout = spot[0] === 't' ? 'top' : 'bottom'; questions.push(`Not part of this plan: the corner. A watermark goes along the ${params.layout as string}.`); }
+        break;
+      }
+      case 'stamp': { const w = written.stamp?.words ?? stampSaid(toks); if (w) params.word = w[0].toUpperCase() + w.slice(1); if (/\btop left\b/.test(lower)) params.spot = 'tl'; else if (/\bbottom right\b/.test(lower)) params.spot = 'br'; else if (/\bbottom left\b/.test(lower)) params.spot = 'bl'; else if (/\b(centre|center|middle)\b/.test(lower)) params.spot = 'c'; break; }
+      case 'numbers': {
+        const from = new RegExp(`\\b(?:start(?:ing|s)?|begin(?:ning|s)?|first number)\\s+(?:(?:at|from|with|is|page|number|the)\\s+)*${NUM_RE}\\b|\\bnumber\\w*\\s+(?:\\w+\\s+){0,2}from\\s+(?:page\\s+)?${NUM_RE}\\b`).exec(lower), n = from?.[1] ?? from?.[2];
+        /* "from page 3" leaves pages out, which Page numbers cannot do: nothing else is made of it */
+        if (n !== undefined && /\bpage\b/.test(from![0])) questions.push('Not part of this plan: starting on a later page. Every page gets a number.');
+        else if (n !== undefined) params.start = NUM[n] ?? Number(n);
+        if (spot === 'c') questions.push('Not part of this plan: the middle of the page. Page numbers go at the top or the bottom.');
+        else if (spot) params.pos = spot.length === 1 ? `${spot}c` : spot;
+        else { const side = /\b(?:on|to|at)\s+the\s+(left|right)\b/.exec(lower); if (side && !has('rotate')) params.pos = `b${side[1][0]}`; }
+        break;
+      }
       case 'paper': { const p = /\b(a4|a3|a5|letter|legal)\b/.exec(lower); if (p) params.paper = p[1]; break; }
       case 'blank': params.where = /\b(start|beginning|front)\b/.test(lower) ? 'start' : /\b(each|every|after each|between)\b/.test(lower) ? 'each' : 'end'; break;
       case 'pages': params.which = pages.keep ?? '1'; break;

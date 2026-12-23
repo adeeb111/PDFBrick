@@ -2,7 +2,7 @@
 // one colour; Accept or Reject them at the cursor or all at once; and, with "Track my edits" on, typing goes in as an
 // insertion and deleting marks the text deleted instead of removing it. Written back to Word as its own revisions
 // (office/docx-io.ts).
-import { marksOf, REV_INS, REV_DEL, wasOf } from './docx-io';
+import { marksOf, markText, REV_INS, REV_DEL, wasOf } from './docx-io';
 
 /** The name a change is recorded under: the one set in PDFBrick, else "PDFBrick". */
 export function author(): string {
@@ -26,28 +26,46 @@ export function decide(root: HTMLElement, accept: boolean, all: boolean): number
   const near = (e: HTMLElement) => !!r && (r.intersectsNode(e) || e.contains(r.startContainer));
   const list = changesIn(root).filter(e => all || near(e));
   /* paragraphs, items and rows that were put in or taken out as a whole */
-  const wholes = [...root.querySelectorAll<HTMLElement>('[data-mk]')].filter(b => all || list.some(e => b.contains(e)));
+  const wholes = [...root.querySelectorAll<HTMLElement>('[data-mk]')].filter(b => all || list.some(e => b.contains(e)) || (!!r && b.contains(r.startContainer)));
+  if (!list.length && !wholes.length) return 0;
+  /* (a step of its own among the tracked ones: Ctrl+Z brings the marks back first, and the typing before them after) */
+  const box = boxOf(root, root); remember(box, 'other');
   for (const e of list) {
     if (!e.isConnected) continue;
     if (e.tagName === 'SPAN') { if (accept) e.replaceWith(...e.childNodes); else rejectFormat(e); continue; }
     if ((e.tagName === 'INS') === accept) e.replaceWith(...e.childNodes); else e.remove();
   }
   settle(wholes, accept, root);
-  if (list.length || wholes.length) root.dispatchEvent(new Event('input', { bubbles: true }));
-  return list.length;
+  told(root);
+  return list.length || wholes.length;
 }
 /** Paragraphs, items and rows put in or taken out as a whole, once the words in them are decided: one that goes and has
  *  nothing left in it goes with its words, any other is an ordinary one from now on. */
 function settle(wholes: HTMLElement[], accept: boolean, root: HTMLElement): void {
   for (const b of wholes.reverse()) {
     if (changesIn(b).length) continue;
-    const goes = marksOf(b.dataset.mk).some(m => (m.kind === 'ins') !== accept); b.removeAttribute('data-mk');
+    const marks = marksOf(b.dataset.mk), goes = marks.some(m => (m.kind === 'ins') !== accept); b.removeAttribute('data-mk');
+    /* (a paragraph parted here, and not to be: its words and those of the one after it are one paragraph again) */
+    if (!accept && marks.some(m => m.kind === 'ins') && joinNext(b)) continue;
     if (!goes || (b.textContent ?? '').trim() || b.querySelector('img,table,ul,ol,[data-field]')) continue;
     for (let e: HTMLElement | null = b; e && e !== root;) {
       const up: HTMLElement | null = e.parentElement; if (!up || (up.children.length < 2 && !/^(UL|OL|LI|TBODY|THEAD|TABLE)$/.test(up.tagName))) { if (!e.childNodes.length) e.append(document.createElement('br')); break; }
       e.remove(); if (!/^(UL|OL|TBODY|THEAD|TABLE)$/.test(up.tagName) || up.children.length) break; e = up;
     }
   }
+}
+const PARTED = /^(P|H[1-6]|LI)$/;
+/** Puts the words of the paragraph after `b` at its end, when both have words and are of a kind that Enter parts. */
+function joinNext(b: HTMLElement): boolean {
+  const next = b.nextElementSibling as HTMLElement | null;
+  if (!next || !PARTED.test(b.tagName) || !PARTED.test(next.tagName) || (b.tagName === 'LI') !== (next.tagName === 'LI') || !(b.textContent ?? '').trim()) return false;
+  if (b.lastChild?.nodeName === 'BR') b.lastChild.remove();
+  /* (the browser keeps a space it moves to the start of a line as one that does not break: a plain one again) */
+  const w = document.createTreeWalker(next, NodeFilter.SHOW_TEXT); let first = w.nextNode() as Text | null; while (first && !first.data) first = w.nextNode() as Text | null;
+  if (first && /^\u00a0(?!\u00a0)/.test(first.data)) first.data = ` ${first.data.slice(1)}`;
+  if ((next.textContent ?? '').trim() || next.querySelector('img,ul,ol,[data-field]')) b.append(...next.childNodes);
+  if (next.dataset.mk) b.dataset.mk = next.dataset.mk;
+  next.remove(); return true;
 }
 export const count = (root: ParentNode) => changesIn(root).length;
 
@@ -194,6 +212,10 @@ function remember(box: HTMLElement, kind: string, text = '') {
   }
   h.redo = []; h.at = now; h.kind = kind;
 }
+/** Takes a step for a change made to `box` other than by typing in it (words replaced everywhere). */
+export const keepStep = (box: HTMLElement) => remember(box, 'other');
+/* (sent from the box changed, as the browser does: the editor listens there to store what was typed) */
+const told = (box: HTMLElement) => { ours = true; try { box.dispatchEvent(new Event('input', { bubbles: true })); } finally { ours = false; } };
 /** Undoes (or redoes) one step made while tracking in the box the cursor is in. False when there is none (the
  *  browser's own undo goes on). */
 export function undoTracked(root: HTMLElement, redo = false): boolean {
@@ -210,11 +232,49 @@ export function undoTracked(root: HTMLElement, redo = false): boolean {
 const INSERT = /^(insertText|insertReplacementText|insertFromPaste|insertFromDrop|insertFromYank)$/;
 const DELETE = /^delete(Content|Word|SoftLine|HardLine)(Backward|Forward)$|^deleteByCut$|^deleteByDrag$/;
 
-/** Records typing and deleting in `root` as tracked changes while `on()` says so. Returns a function that stops it. */
-export function trackEdits(root: HTMLElement, on: () => boolean): () => void {
-  /* (sent from the box typed in, as the browser does: the editor listens there to store what was typed) */
-  const changed = (box: HTMLElement) => { ours = true; try { box.dispatchEvent(new Event('input', { bubbles: true })); } finally { ours = false; } };
-  const other = (e: Event) => { if (ours || !(e.target instanceof Node) || !root.contains(e.target)) return; const box = boxOf(e.target, root); if (expected === box) { expected = null; return; } hist.delete(box); };
+/* how words or paragraphs look, not what they say: not recorded as a change here */
+const LOOK = /^format|^insert(Un)?[oO]rderedList$/;
+
+/** What Replace all does in a tracked document: every match in `html` marked deleted, with the new words put in after it
+ *  as an insertion that looks like the words it replaces. Words already marked deleted are left as they are. */
+export function replaceTracked(html: string, find: RegExp, rep: string): { html: string; n: number } {
+  const doc = new DOMParser().parseFromString(`<body>${html}</body>`, 'text/html');
+  /* the text of each paragraph as one, parted at a line break, a picture, a note's number, a field or a deletion */
+  const APART = 'br, img, sup[data-fn], [data-field], del[data-rev]', groups: Text[][] = []; let last: Element | null = null;
+  const walk = doc.createTreeWalker(doc.body, NodeFilter.SHOW_TEXT | NodeFilter.SHOW_ELEMENT);
+  for (let q = walk.nextNode(); q; q = walk.nextNode()) {
+    if (q.nodeType === 1) { if ((q as Element).matches(APART)) last = null; continue; }
+    const tx = q as Text; if (tx.parentElement!.closest(APART)) { last = null; continue; }
+    const own = tx.parentElement!.closest('p,li,h1,h2,h3,h4,h5,h6,td,th,div,blockquote,pre,dt,dd,body') ?? doc.body;
+    if (own === last) groups[groups.length - 1].push(tx); else { groups.push([tx]); last = own; }
+  }
+  let n = 0;
+  for (const g of groups) {
+    const starts: number[] = []; let len = 0; for (const x of g) { starts.push(len); len += x.data.length; }
+    const hits = [...g.map(x => x.data).join('').matchAll(new RegExp(find.source, find.flags))].filter(m => m[0]).map(m => [m.index!, m.index! + m[0].length]);
+    n += hits.length;
+    for (const [s, e] of hits.reverse()) {
+      let a = 0; while (a + 1 < g.length && starts[a + 1] <= s) a++;
+      let z = a; while (z + 1 < g.length && starts[z + 1] < e) z++;
+      /* (from the last piece of the match to its first, so the places before it stay right; each piece is marked where it
+         is and keeps its look, and the new words go by the first) */
+      for (let k = z; k >= a; k--) {
+        const from = k === a ? s - starts[k] : 0, piece = from ? g[k].splitText(from) : g[k], own = mine(piece);
+        if (e - starts[k] - from < piece.data.length) piece.splitText(e - starts[k] - from);
+        if (k === a && rep) { const put = own ? doc.createTextNode(rep) : made('ins'); if (!own) (put as HTMLElement).append(rep); piece.after(put); }
+        if (own) { piece.remove(); if (!own.textContent && !own.querySelector('img')) own.remove(); } else { const d = made('del'); piece.before(d); d.append(piece); }
+      }
+    }
+  }
+  return { html: doc.body.innerHTML, n };
+}
+
+/** Records typing, deleting and new paragraphs in `root` as tracked changes while `on()` says so; `untracked` is told of
+ *  a change that is not recorded (how the words look). Returns a function that stops it. */
+export function trackEdits(root: HTMLElement, on: () => boolean, untracked: () => void = () => undefined): () => void {
+  const changed = told;
+  /* (a look given from the ribbon comes only as what was changed) */
+  const other = (e: Event) => { if (ours || !(e.target instanceof Node) || !root.contains(e.target)) return; const box = boxOf(e.target, root); if (on() && LOOK.test((e as InputEvent).inputType ?? '')) untracked(); if (expected === box) { expected = null; return; } hist.delete(box); };
   root.addEventListener('input', other, true);
   const handler = (e: InputEvent) => {
     if (!on() || !(e.target instanceof Node) || !root.contains(e.target)) return;
@@ -273,7 +333,20 @@ export function trackEdits(root: HTMLElement, on: () => boolean): () => void {
       changed(box);
       return;
     }
-    // anything else (a new paragraph, formatting) is done by the editor, and can be undone here too
+    if (e.inputType === 'insertParagraph') {
+      remember(box, 'other');
+      if (!r.collapsed) { if (markDeleted(r, root) === false) { expected = box; return; } const c = sel.getRangeAt(0); c.collapse(false); sel.removeAllRanges(); sel.addRange(c); }
+      e.preventDefault();
+      const n = box.querySelectorAll(BLK).length;
+      expected = box; document.execCommand('insertParagraph'); expected = null;
+      /* Word marks the end of the paragraph before the new one (Enter in an empty list item ends the list: no new one) */
+      const now = blockOf(sel.rangeCount ? sel.getRangeAt(0).startContainer : null), prev = now?.previousElementSibling as HTMLElement | null;
+      if (prev && PARTED.test(prev.tagName) && box.querySelectorAll(BLK).length > n) { if (!marksOf(prev.dataset.mk).some(m => m.kind === 'ins')) prev.dataset.mk = [prev.dataset.mk, markText('ins', stamp(), author())].filter(Boolean).join('\n'); }
+      changed(box);
+      return;
+    }
+    // anything else (formatting) is done by the editor, and can be undone here too
+    if (LOOK.test(e.inputType)) untracked();
     remember(box, 'other'); expected = box;
   };
   /* words put in through an input method (Bengali, Chinese, accents) arrive when the composing ends: they become an

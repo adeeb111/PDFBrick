@@ -308,11 +308,13 @@ export function mountEdit(el: HTMLElement) {
     </div>
     <div class="pop" hidden></div>`;
   layer = $('.frames', root)!;
+  early = docMode() ? (early?.doc === docId() ? early : { doc: docId(), keys: '' }) : null;
+  root.addEventListener('pointerdown', e => { if (early && (e.target as Element).closest('.editstage')) early.at = [e.clientX, e.clientY]; }, true);
   syncRow(document.body);
   svg = $('svg.ink', root) as unknown as SVGSVGElement;
   wireNotes();
   // with Track my edits on, typing and deleting in the document's text go in as tracked changes
-  { const l = layer; void import('../office/track').then(m => { T = m; m.trackEdits(l, () => !!state.activeDoc && !!flowFrame(drawings.page(docId(), 0))?.flow?.track); }); }
+  { const l = layer; void import('../office/track').then(m => { T = m; m.trackEdits(l, () => !!state.activeDoc && !!flowFrame(drawings.page(docId(), 0))?.flow?.track, sayUntracked); }); }
   wireRibbon();
   wirePhoneTop(root, ((d) => d ? shownName(d) : t('Document'))(controller.list().find(d => d.id === docId())), p => {
     if (p === 'undo' || p === 'redo') { run(p); return; }
@@ -327,7 +329,7 @@ export function mountEdit(el: HTMLElement) {
   document.addEventListener('dblclick', onEqDblClick);
   document.addEventListener('keydown', onKey, true);
   /* the shell keeps the last page on screen until this one is drawn (a save lays the document out again) */
-  void loadPage().finally(() => el.dispatchEvent(new Event('ws-ready')));
+  void loadPage().catch(e => { early = null; throw e; }).finally(() => el.dispatchEvent(new Event('ws-ready')));
 }
 
 /** The text being typed kept now (before another file opens over it). */
@@ -368,6 +370,31 @@ export function unmountEdit() {
 }
 
 let baseKey = '', fitted = '';
+/** What the person did on a document's page before its text was there: where they clicked, and what they typed. */
+let early: { doc: string; at?: [number, number]; keys: string } | null = null;
+/** The text is there: the cursor goes where the person clicked meanwhile (else at the start), and what they typed goes in. */
+function settleEarly() {
+  const was = early?.doc === docId() ? early : null; early = null;
+  const ed = layer.querySelector<HTMLElement>('.ork-box .ork-frame'); if (!ed || W.activeFrame()) return;
+  ed.focus({ preventScroll: true });
+  if (was?.at) {
+    const b = ed.getBoundingClientRect(), x = Math.min(Math.max(was.at[0], b.left + 1), b.right - 1), y = Math.min(Math.max(was.at[1], b.top + 1), b.bottom - 1);
+    const r = document.caretRangeFromPoint?.(x, y);
+    if (r && ed.contains(r.startContainer)) { const sel = getSelection()!; sel.removeAllRanges(); sel.addRange(r); }
+  }
+  for (const line of was?.keys.split(/(\n)/) ?? []) {
+    if (!line) continue;
+    /* (told as typing is, so tracked edits are marked) */
+    const type = line === '\n' ? 'insertParagraph' : 'insertText';
+    if (ed.dispatchEvent(new InputEvent('beforeinput', { inputType: type, data: line, bubbles: true, cancelable: true }))) document.execCommand(type, false, line);
+  }
+}
+/* (once for each document) */
+const saidUntracked = new Set<string>();
+function sayUntracked() {
+  if (saidUntracked.has(docId())) return; saidUntracked.add(docId());
+  toast(t('Changes to how text looks (bold, size, lists) are not tracked.'));
+}
 
 /** A slide after the one in view, the same size, with the boxes of the layout chosen and the deck's design and footer. */
 async function addSlide(layout: I.SlideLayout) {
@@ -443,7 +470,7 @@ async function loadPage(kept = false) {
   delete $('.editpage', root)!.dataset.sig;
   paintArt(); renderFrames(); updateRibbon(); sizeDocument();
   if (pickText) void showPickable();
-  if (docMode() && !kept) requestAnimationFrame(() => { const ed = layer.querySelector<HTMLElement>('.ork-box .ork-frame'); if (ed && !W.activeFrame()) { ed.focus({ preventScroll: true }); } });
+  if (docMode() && !kept) requestAnimationFrame(() => { if (state.activeDoc === id) settleEarly(); });
 }
 
 /** In a document the sheet grows with the text; dashed lines show where pages will break. */
@@ -1167,6 +1194,8 @@ async function reviewAction(k: string) {
   if (!ed) { toast(t('Click in the text first.')); return; }
   W.restoreSel();
   const done = T.decide(ed, k.startsWith('accept'), k.endsWith('all'));
+  /* (Ctrl+Z right after is for the text) */
+  if (done && !W.activeFrame()) ed.focus({ preventScroll: true });
   toast(done ? tn(done, '{n} change decided.', '{n} changes decided.') : k.endsWith('all') ? t('There are no tracked changes in this document.') : t('There is no change at the cursor.'));
   after();
 }
@@ -2257,15 +2286,24 @@ function replaceAll() {
   const on = (k: string) => !!pop.querySelector<HTMLInputElement>(`[data-r="${k}"]`)?.checked;
   const re = findPattern(text, { matchCase: on('case'), whole: on('whole'), wild: on('wild') });
   if (!re) { toast(t('Type some words besides * to find.')); return; }
-  let n = 0;
+  let n = 0, plain = 0;
   const changed = new Map<number, DPage>();
+  /* (a document whose edits are tracked: the words of its text are replaced as a tracked change) */
+  const marked = T && flowFrame(drawings.allPages(docId()).get(0))?.flow?.track ? flowFrame(drawings.allPages(docId()).get(0))!.id : '';
   for (const [i, p] of drawings.allPages(docId())) {
-    const next = structuredClone(p), k = replaceInPage(next, re, rep);
+    const next = structuredClone(p), body = next.frames.find(f => f.id === marked), own = body && T!.replaceTracked(body.html, re, rep);
+    if (body) body.html = '';
+    const rest = replaceInPage(next, re, rep), k = rest + (own?.n ?? 0);
+    if (body) { body.html = own!.html; plain += rest; }
     if (k) { n += k; changed.set(i, next); }
   }
+  /* (a step of the text's own too, so Ctrl+Z in it goes back over this and not past it) */
+  const shown = marked && n > plain ? layer.querySelector<HTMLElement>(`.ork-box[data-id="${CSS.escape(marked)}"] .ork-frame`) : null;
+  if (shown) T!.keepStep(shown);
   /* (all pages are one undo step) */
   drawings.changeMany(docId(), [...changed.keys()], (q, i) => Object.assign(q, changed.get(i)));
   toast(n ? tn(n, 'Replaced {n} time. Ctrl+Z undoes it.', 'Replaced {n} times. Ctrl+Z undoes it.') : t('"{text}" was not found in the text made here. To change the PDF\'s own text, click a line and type.', { text }));
+  if (plain) toast(t('Headers, footers, notes and comments were changed too; those changes are not tracked.'));
   if (n) refresh('doc');
 }
 
@@ -2289,6 +2327,12 @@ function onKey(e: KeyboardEvent) {
   }
   if (state.workspace !== 'edit') return;
   const mod = e.ctrlKey || e.metaKey;
+  /* typed before the document's text is there: kept for it */
+  if (early && !mod && !e.altKey && early.doc === state.activeDoc && !(e.target as HTMLElement).closest?.('input, textarea, select, button, [contenteditable="true"]')) {
+    const key = e.key === 'Enter' ? '\n' : e.key;
+    if (key.length === 1) { early.keys += key; e.preventDefault(); return; }
+    if (key === 'Backspace') { early.keys = early.keys.slice(0, -1); e.preventDefault(); return; }
+  }
   if (!mod) return;
   const k = e.key.toLowerCase();
   if (!W.activeFrame()) {

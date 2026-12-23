@@ -5,7 +5,7 @@
 // be looked through and cleared.
 
 interface Glossed { term: string; means: string }
-export interface Pin { q: string; text: string; cites: { path: string; name: string; where: string; page?: number }[]; at: number }
+export interface Pin { q: string; text: string; cites: { path: string; name: string; where: string; page?: number }[]; at: number; /** the file open then, by its name and size ('' for none): the answer is given again only for it */ on?: string }
 
 export const KEYS = { used: 'pdfbrick.agent.used', thread: 'pdfbrick.agent.chat', flows: 'pdfbrick.agent.memory', lessons: 'pdfbrick.agent.lessons', glossary: 'pdfbrick.agent.glossary', pins: 'pdfbrick.agent.pins', life: 'pdfbrick.agent.life', answers: 'pdfbrick.agent.answers' } as const;
 export type Part = keyof typeof KEYS;
@@ -82,6 +82,13 @@ export function teaching(text: string): Glossed | null {
 // ---- pinned answers
 export const pins = (): Pin[] => read<Pin>('pins');
 export function pin(p: Pin): boolean { const l = pins().filter(x => !(x.q === p.q && x.text === p.text)); l.push(p); return store('pins', l); }
+/** Questions that lean on the one before them ("and the deposit?"): an answer kept for one would be wrong elsewhere. */
+const LEANS = /^\W*(?:and|or|but|also|then|what about|how about|same|why|really|are you sure|you sure|is that|is it so|that|those|these|ok|yes|no)\b/i;
+const asked = (q: string) => q.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+/** Whether an answer kept for this question is given when it is asked again. */
+export const answersAgain = (q: string) => !LEANS.test(q) && asked(q).split(' ').length > 1;
+/** The answer kept for exactly this question about the same file, the newest first; null when there is none. */
+export const pinnedFor = (q: string, on: string): Pin | null => (answersAgain(q) ? pins().filter(p => p.on === on && asked(p.q) === asked(q)).at(-1) ?? null : null);
 export function unpin(at: number) { store('pins', pins().filter(p => p.at !== at)); }
 
 // ---- working memory while the app is open: kept under its budget, the oldest entries dropped first

@@ -5,7 +5,7 @@ import { strFromU8, strToU8, zipSync } from 'fflate';
 import { safeUnzip } from '../formats/zip';
 import { HF_KEYS, type HFSet } from '../draw/model';
 import { changeOffice, wordBlocks, type Block, type Change } from './changes';
-import { bodyBlocks, plainText } from './docx-keep';
+import { bodyBlocks, parasIn, plainText } from './docx-keep';
 import { kidsOf, make, nameOf } from './docx-inline';
 import { docxToHtml, type ImportedDoc } from './docx-io';
 import { same } from './pairs';
@@ -150,7 +150,7 @@ export function changesBetween(old: Block[], now: Block[], rows: (a: Block, b: B
 
 // ---------------------------------------------------------------- what differs beside the words
 /** Where differences are that could not be marked, and how many. */
-export type Place = 'text' | 'notes' | 'headers and footers' | 'pictures' | 'links' | 'formatting' | 'comments' | 'page setup';
+export type Place = 'text' | 'notes' | 'headers and footers' | 'pictures' | 'links' | 'formatting' | 'comments' | 'page setup' | 'check boxes' | 'fields' | 'hidden text' | 'phonetic guides' | 'empty paragraphs' | 'tracked changes';
 interface Word { w: string; look: string; link: string }
 const LEAF = 'p,h1,h2,h3,h4,h5,h6,li,td,th', leaves = (d: Element) => [...d.querySelectorAll<HTMLElement>(LEAF)].filter(e => !(e.tagName === 'LI' ? e.querySelector(':scope > p') : /^T[DH]$/.test(e.tagName) && e.querySelector(LEAF)) && !e.closest('[data-toc]'));
 /** A paragraph's words, each with how its letters look and where it links to. */
@@ -188,17 +188,35 @@ function beside(a: ImportedDoc, b: ImportedDoc): Partial<Record<Place, number>> 
   add('pictures', odd(pics(A), pics(B)));
   const comments = (d: ImportedDoc) => (d.page.comments ?? []).map(c => `${c.author}|${body(c.html).textContent}|${!!c.done}`); add('comments', odd(comments(a), comments(b)));
   const setup = ({ page: { w, h, margin, sides, pageStart, pageFmt, sects } }: ImportedDoc) => JSON.stringify([w, h, margin, sides, pageStart, pageFmt, Object.values(sects ?? {}).map(s => [s.margins, s.start, s.fmt])]); add('page setup', setup(a) === setup(b) ? 0 : 1);
-  /* (a paragraph with a page break before it is a break to the changes, so its words are looked at here) */
-  const broken = (d: Element) => [...d.querySelectorAll<HTMLElement>(':scope > [data-break],:scope > [data-sect]')].map(e => words(e).map(w => w.w).join(' ')).filter(Boolean); { const [p, q] = [broken(A), broken(B)]; if (p.length === q.length) add('text', odd(p, q)); }
   const la = leaves(A), lb = leaves(B), wa = la.map(words), wb = lb.map(words), text = (l: Word[][]) => l.map(w => w.map(x => x.w).join(' '));
   const kind = (e: HTMLElement) => `${e.tagName} ${e.dataset.style ?? ''}`, holder = (e: HTMLElement) => { let k = 0; for (let x = e.parentElement; x; x = x.parentElement) if (/^(UL|OL)$/.test(x.tagName)) k++; return k; };
-  const shape = (e: HTMLElement) => { const c = e.closest<HTMLElement>('td,th'); return [e.dataset.pstyle, e.closest('[dir]')?.getAttribute('dir'), e.style.textAlign, e.style.marginLeft, e.style.textIndent, e.style.marginTop, e.style.marginBottom, e.style.lineHeight, holder(e), c?.style.backgroundColor, c?.style.verticalAlign].map(x => x ?? '').join('|'); };
+  const shape = (e: HTMLElement) => { const c = e.closest<HTMLElement>('td,th'); return [e.dataset.break, e.dataset.pstyle, e.closest('[dir]')?.getAttribute('dir'), e.style.textAlign, e.style.marginLeft, e.style.textIndent, e.style.marginTop, e.style.marginBottom, e.style.lineHeight, holder(e), c?.style.backgroundColor, c?.style.verticalAlign].map(x => x ?? '').join('|'); };
   for (const [i, j] of pairUp(text(wa), text(wb))) {
     if (!wa[i].length || !wb[j].length || (kind(la[i]) !== kind(lb[j]) && la[i].parentElement === A)) continue;
     let links = 0, looks = shape(la[i]) === shape(lb[j]) && kind(la[i]) === kind(lb[j]) ? 0 : 1;
     for (const [x, y] of same(wa[i].map(w => w.w), wb[j].map(w => w.w))) { const p = wa[i][x], q = wb[j][y]; if (p.link !== q.link) links = 1; else if (p.look !== q.look) looks = 1; }
     add('links', links); add('formatting', looks);
   }
+  return n;
+}
+
+/** What Write does not show, or shows without telling: counted from the files themselves. */
+function unseen(a: Uint8Array, b: Uint8Array): Partial<Record<Place, number>> {
+  const n: Partial<Record<Place, number>> = {}, read = (f: Uint8Array) => strFromU8(safeUnzip(f)['word/document.xml'] ?? new Uint8Array()), [x, y] = [read(a), read(b)], tags = (s: string, re: RegExp) => [...s.matchAll(re)].map(m => m[0].replace(/\s(?:w:rsid\w*|w:id|w:date|r:id)="[^"]*"/g, ''));
+  const add = (k: Place, p: string[], q: string[]) => { const v = Math.max(p.length, q.length) - same(p, q).length; if (v) n[k] = (n[k] ?? 0) + v; };
+  const sects = (s: string) => tags(s.replace(/<w:sectPrChange\b[\s\S]*?<\/w:sectPrChange>/g, ''), /<w:sectPr\b[^>]*?(?:\/>|>[\s\S]*?<\/w:sectPr>)/g).map(t => (t.match(/<w:(?:type|pgSz|pgMar|pgBorders|lnNumType|pgNumType|cols|col|vAlign|titlePg|top|left|bottom|right)\b[^>]*>/g) ?? []).join('')); add('page setup', sects(x), sects(y));
+  /* (other people's tracked changes: their words, whoever made them) */
+  const said = (s: string) => [...s.matchAll(/<w:(ins|del)\s[^>]*[^/]>([\s\S]*?)<\/w:\1>/g)].map(m => `${m[1]}|${[...m[2].matchAll(/<w:(?:t|delText)\b[^>]*>([^<]*)</g)].map(t => t[1]).join('')}`).filter(t => t.length > 4); add('tracked changes', said(x), said(y));
+  const [p, q] = [parasIn(x), parasIn(y)], void0 = (l: string[]) => l.filter(s => !/<w:(?:t|delText|drawing|pict|object|sym|sectPr|instrText|fldSimple)\b|<m:/.test(s)); { const v = Math.abs(void0(p).length - void0(q).length); if (v) n['empty paragraphs'] = v; }
+  const box = /[\u2610-\u2612]/g, text = (l: string[]) => l.map(s => plainText(s.replace(/<w:rt>[\s\S]*?<\/w:rt>/g, '')).replace(box, '\u2610').trim());
+  const facts = (s: string): [Place, string][] => [
+    ['check boxes', [...tags(s, /<w14:checked\b[^>]*>|<w:(?:checked|default)\b[^>]*>/g), ...(plainText(s).match(box) ?? [])].join()],
+    ['fields', [...s.matchAll(/<w:instrText\b[^>]*>([^<]*)<|<w:fldSimple\b[^>]*\sw:instr="([^"]*)"/g)].map(m => m[1] ?? m[2]).join('').replace(/\s+/g, ' ').replace(/\b(?:HYPERLINK|TOC|PAGEREF)\b.*/, '').trim()],
+    ['hidden text', [...s.matchAll(/<w:r\b(?:(?!<\/w:r>)[\s\S])*?<w:vanish\b(?![^>]*w:val="(?:0|false|off)")(?:(?!<\/w:r>)[\s\S])*<\/w:r>/g)].map(m => (m[0].match(/<w:t\b[^>]*>([^<]*)/g) ?? []).join('')).join('')],
+    ['phonetic guides', (s.match(/<w:rt>[\s\S]*?<\/w:rt>/g) ?? []).map(plainText).join()],
+    ['formatting', (/<w:pPr>[\s\S]*?<\/w:pPr>/.exec(s)?.[0].match(/<w:(?:pBdr|tabs)>[\s\S]*?<\/w:(?:pBdr|tabs)>|<w:framePr\b[^>]*>/g) ?? []).join('')],
+  ];
+  for (const [i, j] of pairUp(text(p), text(q))) { if (i >= p.length || j >= q.length || p[i] === q[j]) continue; const g = facts(q[j]); facts(p[i]).forEach(([k, v], m) => { if (v !== g[m][1]) n[k] = (n[k] ?? 0) + 1; }); }
   return n;
 }
 
@@ -215,6 +233,8 @@ export async function redline(old: File, now: File): Promise<{ bytes: Uint8Array
   /* (one that cannot be marked, a paragraph that is a field say, is left as it was: the others still are) */
   let not = 0; const r = list.length ? await changeOffice(from, list, { track: true, author: 'PDFBrick', leave: () => { not++; } }) : null, some = list.length - not;
   const where = beside(docxToHtml(old.bytes), docxToHtml(now.bytes)), text = left + not; if (text) where.text = (where.text ?? 0) + text;
+  /* (page setup is one difference however it was seen) */
+  for (const [k, v] of Object.entries(unseen(old.bytes, now.bytes)) as [Place, number][]) where[k] = k === 'page setup' ? Math.max(where[k] ?? 0, v) : (where[k] ?? 0) + v;
   const rest = Object.values(where).reduce((n, v) => n + v, 0);
   return { bytes: some ? r!.bytes! : own ? from.bytes : null, marked: some + own, left: rest, ...(rest ? { where } : {}) };
 }

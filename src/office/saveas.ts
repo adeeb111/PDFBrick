@@ -86,7 +86,10 @@ async function pptBytes(id: string): Promise<{ bytes: Uint8Array; notes: string[
   const rev = controller.current(id), n = rev.pageCount;
   // the PDF page itself (when it has content) becomes the slide's background picture
   const bytes = await withoutArt(rev.bytes);
+  /* (the slides' size is that of these pages: the viewer may not have opened the file yet) */
+  let sizes: { width: number; height: number }[] = [];
   const out = await renderer.withDoc(bytes, async (e, doc) => {
+    sizes = doc.pages.map(p => p.size);
     const bgs: (Uint8Array | null)[] = [];
     for (let i = 0; i < n; i++) {
       const px = await renderer.pixels(e, doc, i, 0.25);
@@ -101,7 +104,7 @@ async function pptBytes(id: string): Promise<{ bytes: Uint8Array; notes: string[
     }
     return bgs;
   });
-  const sizes = renderer.get(id)?.doc.pages.map(p => p.size) ?? [], sz = sizes[0] ?? { width: 960, height: 540 };
+  const sz = sizes[0];
   // copies, so the pictures PowerPoint cannot take (GIF, WebP and others) are made PNG without changing the slides
   const slides = Array.from({ length: n }, (_, i) => structuredClone(drawings.page(id, i)));
   const lost = await picturesToPng(slides, new Map(), new Map(), true);

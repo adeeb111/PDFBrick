@@ -40,10 +40,10 @@ async function openWithDrawings(name: string, pdf: Uint8Array, pages: Map<number
 /** The PDF with the drawings and text put in, editable, as Save would write it (a flowing document over all its pages). */
 /** `mode` flatten: a plain PDF with no editable copy of the pages inside (Office to PDF). `slides`: the pages are a
  *  deck's, whose speaker notes are kept with it but not drawn on the slides. */
-export async function layOut(pages: Map<number, DPage>, pdf: Uint8Array, mode: 'editable' | 'flatten' = 'editable', slides = false): Promise<Uint8Array> {
+export async function layOut(pages: Map<number, DPage>, pdf: Uint8Array, mode: 'editable' | 'flatten' = 'editable', slides = false, /** a document's paper, when it is not one Write knows */ paper?: { w: number; h: number }): Promise<Uint8Array> {
   const { flowFrame, documentOp } = await import('./flow');
   const f = flowFrame(pages.get(0));
-  if (f) { const [w, h] = flowSize(f.flow); return (await documentOp(pages, mode, { w, h })).run(pdf); }
+  if (f) { const [w, h] = flowSize(f.flow); return (await documentOp(pages, mode, paper ?? { w, h })).run(pdf); }
   const { saveDrawingsOp } = await import('../draw/pdf');
   const { layoutPages } = await import('../text/layout');
   return saveDrawingsOp(pages, mode, await layoutPages(pages), [], { slides }).run(pdf);
@@ -73,6 +73,9 @@ export async function openDrawingPages(name: string, pages: { w: number; h: numb
   for (const p of pages) doc.addPage([Math.max(72, Math.min(14400, p.w)), Math.max(72, Math.min(14400, p.h))]);
   await openWithDrawings(name, await doc.save(), new Map(pages.map((p, i) => [i, p.page])), 'draw');
 }
+
+/** Whether a page is of a size Write lays out on: A4 or Letter, either way up. */
+export const knownPaper = (p: { w: number; h: number }) => { const s = Math.min(p.w, p.h), l = Math.max(p.w, p.h); return (Math.abs(s - 612) < 6 && Math.abs(l - 792) < 6) || (Math.abs(s - 595.28) < 6 && Math.abs(l - 841.89) < 6); };
 
 /** A Word file's text as Write's first page, on the file's own paper and orientation (a landscape Letter page is 792
  *  wide) with its margin and page numbers: the page and the blank PDF under it. */
@@ -184,6 +187,8 @@ export async function openOffice(f: { name: string; bytes: Uint8Array; shown?: s
       const land = d.page.w > d.page.h, short = Math.min(d.page.w, d.page.h);
       const paper = Math.abs(short - 612) < 6 ? 'letter' : 'a4';
       await newDocument(paper, d.html || undefined, `${base}.pdf`, d.page.margin, land, !!d.page.numbers, shown, d.page.hf, d.page.notes, d.page.track, d.page.comments, d.page.sides, d.page).then(keep);
+      /* (the words here and a PDF made from here are on that paper: said, as a label or an A5 page looks wrong on it) */
+      if (!knownPaper(d.page)) { const say = t('{name} is {w} × {h} mm. Here, and in a PDF made here, it is on {paper}; a Word copy keeps its size.', { name: shown, w: Math.round(d.page.w / 72 * 25.4), h: Math.round(d.page.h / 72 * 25.4), paper: paper === 'letter' ? t('Letter') : 'A4' }); rep.left.push(say); setTimeout(() => toast(say, 'bad'), 500); }
       /* a template fetched from elsewhere whenever Word opens the file stays in it when saved: said, so it is no surprise */
       const far = outsideTemplate(f.bytes);
       if (far) { const say = t('When Word opens this file it fetches a template from {place}. PDFBrick does not, and leaves that setting in the file.', { place: far }); rep.left.push(say); setTimeout(() => toast(`${shown}: ${say}`, 'bad'), 600); }

@@ -183,7 +183,7 @@ describe('words', () => {
     const num = '<w:abstractNum w:abstractNumId="0"><w:lvl w:ilvl="0"><w:start w:val="1"/><w:numFmt w:val="lowerLetter"/><w:lvlText w:val="(%1)"/></w:lvl></w:abstractNum><w:num w:numId="1"><w:abstractNumId w:val="0"/></w:num>';
     const li = p('One', '<w:numPr><w:ilvl w:val="0"/><w:numId w:val="1"/></w:numPr>');
     const n = part(save(docx(li + p('z') + SECT_A4, { numbering: num }), h => h.replace('One', 'One!')), 'word/numbering.xml');
-    expect(n.match(/w:lvlText w:val="\(%1\)"/g)).toHaveLength(2);
+    expect(n.match(/w:lvlText w:val="\(%1\)"/g)).toHaveLength(1);
     const tbl = `<w:tbl><w:tblPr/><w:tblGrid><w:gridCol w:w="4000"/></w:tblGrid><w:tr><w:tc><w:tcPr/>${p('A1')}</w:tc></w:tr></w:tbl>`;
     const x = part(save(docx(tbl + p('z') + SECT_A4), h => h.replace('<td ', '<td data-bd="bottom:#FF0000" ').replace(/(<td [^>]*style=")/, '$1').replace(/vertical-align/, 'border-bottom:0.75px solid #FF0000;vertical-align')));
     expect(x).toContain('<w:tcBorders><w:bottom w:val="single" w:sz="4" w:color="FF0000"/></w:tcBorders>');

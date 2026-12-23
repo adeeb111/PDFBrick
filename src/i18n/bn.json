@@ -10130,7 +10130,6 @@
   },
   "Something chosen to be removed is still in the copy: PDFBrick could not follow it and left it as it was, so that nothing is damaged.": "সরাতে বলা কিছু তথ্য এখনও কপিতে আছে: PDFBrick তা পড়তে পারেনি, তাই কিছু যাতে নষ্ট না হয় সেজন্য যেমন ছিল তেমনই রেখেছে।",
   "{name}: still in the copy: {what}": "{name}: এখনও কপিতে আছে: {what}",
-  " · the total row at the end is not counted": " · শেষের মোটের সারি গোনা হয়নি",
   "The total row at the end is not counted.": "শেষের মোটের সারি গোনা হয়নি।",
   "The notes and links of these cells stay on {sheet}: only the cells themselves can be moved to another sheet.": "এই ঘরগুলোর নোট ও লিঙ্ক {sheet}-এ থেকে যায়: শুধু ঘরগুলোই অন্য শিটে সরানো যায়।",
   "{amount} by month ({n} row without a date left out)|{amount} by month ({n} rows without a date left out)": {
@@ -10294,6 +10293,13 @@
   "Use another password for the permissions: with the same one, anyone who opens the file could lift the limits.": "অনুমতির জন্য অন্য পাসওয়ার্ড দিন: একই পাসওয়ার্ড হলে যে কেউ ফাইল খুলে সীমা তুলে দিতে পারবে।",
   "Check these files too: {files}.": "এই ফাইলগুলোও দেখে নিন: {files}।",
   "The row {label} adds up to nothing here, so it is counted.": "{label} সারিটি এখানে কিছুর যোগফল নয়, তাই এটি গোনা হয়েছে।",
-  "{n} total row is not counted.|{n} total rows are not counted.": "{n}টি মোট সারি গোনা হয়নি।|{n}টি মোট সারি গোনা হয়নি।",
-  "{n} value could not be read, so it is not counted: {value}.|{n} values could not be read, so they are not counted: {value}…": "{n}টি মান পড়া যায়নি, তাই গোনা হয়নি: {value}।|{n}টি মান পড়া যায়নি, তাই গোনা হয়নি: {value}…"
+  "{n} total row is not counted.|{n} total rows are not counted.": {"one": "{n}টি মোট সারি গোনা হয়নি।", "other": "{n}টি মোট সারি গোনা হয়নি।"},
+  "{n} value could not be read, so it is not counted: {value}.|{n} values could not be read, so they are not counted: {value}…": {"one": "{n}টি মান পড়া যায়নি, তাই গোনা হয়নি: {value}।", "other": "{n}টি মান পড়া যায়নি, তাই গোনা হয়নি: {value}…"},
+  "Headers, footers, notes and comments were changed too; those changes are not tracked.": "হেডার, ফুটার, নোট ও মন্তব্যও বদলেছে; সেই পরিবর্তনগুলো ট্র্যাক করা হয় না।",
+  "Changes to how text looks (bold, size, lists) are not tracked.": "লেখার চেহারার পরিবর্তন (বোল্ড, আকার, তালিকা) ট্র্যাক করা হয় না।",
+  "{name} is {w} × {h} mm. Here, and in a PDF made here, it is on {paper}; a Word copy keeps its size.": "{name}-এর মাপ {w} × {h} মিমি। এখানে এবং এখান থেকে বানানো PDF-এ এটি {paper}-এ; Word কপিতে নিজের মাপ থাকে।",
+  "check boxes": "চেক বক্স",
+  "column breaks": "কলাম বিরতি",
+  "empty paragraphs": "খালি অনুচ্ছেদ",
+  "tracked changes": "ট্র্যাক করা পরিবর্তন"
 }

@@ -40,6 +40,11 @@ export function createEngine(remote: Remote, o: { store?: KeptStore; busy?: () =
           why.push('Read as a change to some pages only, which no flow does.');
           return { reply: { kind: 'say', text: u.questions[0] } as Reply, why };
         }
+        /* "remove page 3": no flow takes one page out, and a tool does */
+        if (u.somePages === 'unknown' && !u.steps.length && /^\W*(?:please\s+|can you\s+)?(?:remove|delete|drop|take out)\b/i.test(ask.text)) {
+          const tools = (await remote.tools('remove pages')).slice(0, 1);
+          if (tools.length) { why.push('Read as pages to take out, which no flow does: the tool for it.'); return { reply: { kind: 'tools', tools } as Reply, why }; }
+        }
       }
       const src = sources(ask, remote, why, packsOnce);
       if (direct) {
