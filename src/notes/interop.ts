@@ -305,7 +305,8 @@ export function toMarkdown(html: string, picture: (dataUrl: string) => string): 
       case 'CODE': { const c = codeOf(e).replace(/\n/g, ' '), f = '`'.repeat(Math.max(0, ...(c.match(/`+/g) ?? []).map(m => m.length)) + 1), pad = /^`|`$/.test(c) ? ' ' : ''; return `${f}${pad}${c}${pad}${f}`; }
       case 'BR': return '  \n';
       /* a link with spaces or brackets in it is written in <…>, so it stays one link */
-      case 'A': { const h = e.getAttribute('href') ?? ''; return `[${inner()}](${/[\s()<>]/.test(h) ? `<${h.replace(/[<>\s]/g, encodeURIComponent)}>` : h})`; }
+      /* (a link to another page of the notebook, as other note apps write it) */
+      case 'A': { const h = e.getAttribute('href') ?? ''; if (h.startsWith('#note-')) return `[[${inner()}]]`; return `[${inner()}](${/[\s()<>]/.test(h) ? `<${h.replace(/[<>\s]/g, encodeURIComponent)}>` : h})`; }
       case 'IMG': { const src = e.getAttribute('src') ?? ''; return src.startsWith('data:') ? `![${e.getAttribute('alt') ?? ''}](${picture(src)})` : ''; }
       default: return inner();
     }

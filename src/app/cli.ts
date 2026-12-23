@@ -157,7 +157,7 @@ export async function runCli(job: CliJob) {
       if (left) { if (json) say(JSON.stringify({ left })); else warn(`${left} files were not looked at: the time was up`); fail(); }
     } else if (job.mode === 'office') {
       const { runOffice } = await import('./cli-office');
-      if (!(await runOffice(job, { file: () => read('in', 0, job.inputs[0]), list: async () => (job.withs.length ? (await read('with', 0, job.withs[0])).bytes : null), write: f => write(f, 0), say, warn }))) fail();
+      if (!(await runOffice(job, { file: () => read('in', 0, job.inputs[0]), list: async () => (job.withs.length ? (await read('with', 0, job.withs[0])).bytes : null), other: async () => (job.withs.length ? read('with', 0, job.withs[0]) : null), write: f => write(f, 0), say, warn }))) fail();
     } else if (job.mode === 'flow') {
       // the flow file is the first --with file; the inputs run through it together, as in Workflow Studio
       const json = job.flags.includes('--json'), stray = job.flags.filter(f => f !== '--json');

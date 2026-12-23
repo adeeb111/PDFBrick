@@ -72,7 +72,7 @@ Example
   pdfbrick check invoice.pdf --pages 1 --contains \"Invoice\" --fonts-embedded --no-metadata
 ";
 
-pub const OFFICE_USAGE: &str = "pdfbrick office read|change|check|pictures FILE, or office new -o FILE
+pub const OFFICE_USAGE: &str = "pdfbrick office read|change|compare|check|pictures FILE, or office new -o FILE
 
 Reads, changes, checks and makes a .docx, .xlsx or .pptx file. No Office is needed. What was not changed stays as Office wrote it.
 
@@ -80,6 +80,7 @@ Reads, changes, checks and makes a .docx, .xlsx or .pptx file. No Office is need
   office change FILE --changes JSON [-o OUT]                    makes a list of changes, all of them or none, in a new file
   office change FILE --with CHANGES.json [-o OUT]               the same, the list in a file
   office new -o OUT --with CONTENT.json                         a new .docx, .xlsx or .pptx from what goes in it (below)
+  office compare OLD.docx --with NEW.docx [-o OUT]              the older Word file with every difference a tracked change
   office check FILE                                             what a reader would trip over
   office pictures FILE [--pages 1-3] [-o FOLDER]                its pages as JPEG pictures (a PDF's too)
 
@@ -216,7 +217,7 @@ pub fn parse(args: &[String]) -> Parsed {
         "office" => {
             let act = args.get(2).map(String::as_str).unwrap_or("");
             if args.iter().skip(2).any(|a| a == "--help") { return Parsed::Usage(OFFICE_USAGE.into(), 0); }
-            if !matches!(act, "read" | "change" | "check" | "pictures" | "new") { return Parsed::Usage(OFFICE_USAGE.into(), 2); }
+            if !matches!(act, "read" | "change" | "check" | "pictures" | "new" | "compare") { return Parsed::Usage(OFFICE_USAGE.into(), 2); }
             let mut rest = vec![args[0].clone(), "run".into(), act.into()];
             rest.extend(args[3..].iter().map(|a| if a == "--track" { "--track=true".into() } else { a.clone() }));
             match parse(&rest) {

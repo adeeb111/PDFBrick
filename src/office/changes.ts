@@ -3,6 +3,7 @@
 // file is written. Every number in a change (a block, a slide, an item) is the one reading the file gave: earlier changes
 // in the list do not move them. The file is written as the windows write it (write-file.ts), so what was not changed stays
 // as Office wrote it, and it is read again afterwards to see that it says what it should.
+import { same as pairs } from './pairs';
 import type { DFrame, DPage } from '../draw/model';
 import { uid } from '../draw/model';
 import { esc } from '../app/dom';
@@ -80,9 +81,11 @@ function pieces(el: Element): { text: string; list: Piece[] } {
 }
 const wordsIn = (el: Element) => pieces(el).text.replace(/\u00a0/g, ' ');
 const AI = 'AI (PDFBrick)';
+/* who the marks being made are by */
+let by = AI;
 function mark(tag: 'ins' | 'del'): HTMLElement {
   const e = document.createElement(tag);
-  e.dataset.rev = '1'; e.dataset.author = AI; e.dataset.date = new Date().toISOString().replace(/\.\d+Z$/, 'Z');
+  e.dataset.rev = '1'; e.dataset.author = by; e.dataset.date = new Date().toISOString().replace(/\.\d+Z$/, 'Z');
   e.setAttribute('style', tag === 'ins' ? REV_INS : REV_DEL);
   return e;
 }
@@ -112,19 +115,20 @@ function swap(el: Element, a: number, b: number, to: string, track: boolean): vo
   if (inside) { (first as Text).data = to; return; }
   const add = mark('ins'); add.append(put); (last as Element).after(add);
 }
-/** A paragraph's words changed to `to`: only the part that differs is touched, so the look of the rest stays. */
+/* (words whole, a number with its commas too, so a reviewer reads 2025 → 2026 and not 5 → 6) */
+const TOKEN = /[\p{L}\p{N}\p{M}]+(?:[.,:'’-][\p{L}\p{N}\p{M}]+)*|\s+|[^\p{L}\p{N}\p{M}\s]/gu;
+/** A paragraph's words changed to `to`: only the words that differ are touched, so the look of the rest stays. */
 function setWords(el: Element, to: string, track: boolean): void {
   const was = pieces(el).text; if (was === to) return;
-  let a = 0, z = 0;
-  while (a < was.length && a < to.length && was[a] === to[a]) a++;
-  while (z < was.length - a && z < to.length - a && was[was.length - 1 - z] === to[to.length - 1 - z]) z++;
-  /* (whole words, so a reviewer reads 2025 → 2026 and not 5 → 6) */
-  const L = /[\p{L}\p{N}\p{M}]/u;
-  if (track) {
-    while (a > 0 && L.test(was[a - 1]) && (L.test(was[a] ?? '') || L.test(to[a] ?? ''))) a--;
-    while (z > 0 && L.test(was[was.length - z]) && (L.test(was[was.length - z - 1] ?? '') || L.test(to[to.length - z - 1] ?? ''))) z--;
+  const A = was.match(TOKEN) ?? [], B = to.match(TOKEN) ?? [], hunks: { a: number; b: number; to: string }[] = []; let i = 0, j = 0, at = 0;
+  for (const [p, q] of [...pairs(A, B), [A.length, B.length] as [number, number]]) {
+    const gone = A.slice(i, p).join(''), put = B.slice(j, q).join(''), last = hunks[hunks.length - 1];
+    if (gone || put) { /* (only a space or a sign between two that differ: one change, easier to read) */ const between = last ? was.slice(last.b, at) : ''; if (last && !/[\p{L}\p{N}]/u.test(between) && between.length < 3) { last.b = at + gone.length; last.to += between + put; } else hunks.push({ a: at, b: at + gone.length, to: put }); }
+    at += gone.length + (A[p]?.length ?? 0); i = p + 1; j = q + 1;
   }
-  swap(el, a, was.length - z, to.slice(a, to.length - z), track);
+  /* (hardly a word in common: the sentence as a whole reads better) */
+  const kept = was.length - hunks.reduce((n, h) => n + h.b - h.a, 0), all = hunks.length > 2 && kept < was.length * 0.35 ? [{ a: hunks[0].a, b: hunks[hunks.length - 1].b, to: to.slice(hunks[0].a, to.length - (was.length - hunks[hunks.length - 1].b)) }] : hunks;
+  for (const h of all.reverse()) swap(el, h.a, h.b, h.to, track);
 }
 /** Every place that holds the words, changed; how many. */
 function replaceIn(el: Element, find: string, to: string, track: boolean): number {
@@ -203,6 +207,8 @@ async function openWord(f: File): Promise<Doc> {
   const { page } = await wordPages(d.html, d.page);
   return { body: parse(page.frames[0].html), flow: page.frames[0].flow! };
 }
+/** A Word document's blocks, numbered as change_office takes them. */
+export const wordBlocks = async (f: File): Promise<Block[]> => { if (await looked(f) !== 'docx') throw new Error(`${f.name}: a Word file is needed`); return blocksIn((await openWord(f)).body).map((e, i) => blockOf(e, i + 1)); };
 function changeWord(d: Doc, list: Change[], track: boolean): Done[] {
   const blocks = blocksIn(d.body), gone = new Set<Element>(), end = new Map<Element | null, ChildNode>();
   const block = (c: Change) => { const e = blocks[whole(c, 'block') - 1]; if (!e) return no(`the document has ${blocks.length} blocks`); return gone.has(e) ? no(`block ${c.block} is deleted by an earlier change`) : e; };
@@ -423,7 +429,7 @@ function widen(book: Sheet[], calc: Calc, touched: [string, number, number][]): 
 
 /** Makes the changes and gives the new file; `trial`: only says what would change. `track`: Word's changes are marked, to
  *  accept or reject one by one. */
-export async function changeOffice(f: File, raw: unknown, opts: { track?: boolean; trial?: boolean } = {}): Promise<{ bytes?: Uint8Array; done: Done[]; warnings: string[]; problems: Problem[] }> {
+export async function changeOffice(f: File, raw: unknown, opts: { track?: boolean; trial?: boolean; /** whose changes they are (an AI's when not said) */ author?: string } = {}): Promise<{ bytes?: Uint8Array; done: Done[]; warnings: string[]; problems: Problem[] }> {
   const kind = await looked(f), list = readChanges(raw, kind), warnings: string[] = [], base = f.name.replace(/\.[^.]+$/, '');
   if (opts.track && kind !== 'docx') throw new Error('track works on Word files: Excel and PowerPoint do not mark changes');
   const L = await import('./losses'), found = L.officeLosses(f.name, f.bytes), macros = found.some(x => /macro/i.test(x)), { lost } = L.keptOnSave(f.name, found, f.bytes);
@@ -431,7 +437,7 @@ export async function changeOffice(f: File, raw: unknown, opts: { track?: boolea
   if (lost.length) warnings.push(`the new file does not have the original's ${lost.join(', ')}`);
   let bytes: Uint8Array, done: Done[], differs: () => Promise<string | null>;
   if (kind === 'docx') {
-    const d = await openWord(f); done = changeWord(d, list, !!opts.track);
+    const d = await openWord(f); by = opts.author ?? AI; try { done = changeWord(d, list, !!opts.track); } finally { by = AI; }
     const want = blocksIn(d.body).map((e, i) => blockOf(e, i + 1)); if (opts.trial) return { done, warnings, problems: [] };
     for (const n of [...d.body.childNodes]) if (n.nodeType === 8) n.remove();
     bytes = await wordFile(base, d.flow, d.body.innerHTML, f.bytes);

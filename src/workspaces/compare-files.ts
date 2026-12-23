@@ -120,6 +120,7 @@ function view(body: HTMLElement) {
       <label class="cmpfind">${'<svg class="ico sm" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6"/><path d="m20 20-4.5-4.5"/></svg>'}<input data-find type="search" placeholder="${esc(t('Find in lines'))}" value="${esc(find)}" aria-label="${esc(t('Show only lines containing'))}"></label>
       <span class="grow"></span>
       <button class="secondary press" data-report title="${esc(t('Save the comparison as a page to keep, send or print'))}">${esc(t('Save report'))}</button>
+      ${[base, pick].every(i => /\.docx$/i.test(files[i].name)) ? `<button class="secondary press" data-redline>${esc(t('Word file with the changes'))}</button>` : ''}
       ${files.length < MAX_FILES ? `<button class="secondary press" data-add>${esc(t('Add files'))}</button>` : ''}<button class="secondary press" data-clear>${esc(t('Start over'))}</button>
     </div>
     ${incomplete().length ? `<div class="cmpcut" role="note"><b>${esc(t('This comparison is incomplete.'))}</b> ${incomplete().map(esc).join('. ')}.</div>` : ''}
@@ -151,6 +152,15 @@ function view(body: HTMLElement) {
     const { compareReport } = await import('../inspect/cmp-report');
     const { download } = await import('../app/dom');
     download(`Comparison - ${files[base].name.replace(/\.[^.]+$/, '')}.html`, new TextEncoder().encode(compareReport(files, base, opts, new Date(), incomplete())), 'text/html');
+  });
+  body.querySelector<HTMLButtonElement>('[data-redline]')?.addEventListener('click', async e => {
+    const b = e.currentTarget as HTMLButtonElement, [a, z] = [files[base], files[pick]]; b.disabled = true;
+    try {
+      const r = await (await import('../office/redline')).redline(a, z), { download } = await import('../app/dom');
+      if (r.bytes) download(`${a.name.replace(/\.[^.]+$/, '')} - ${t('changes')}.docx`, r.bytes, 'application/vnd.openxmlformats-officedocument.wordprocessingml.document');
+      toast(!r.bytes ? t('Their text says the same.') : r.left ? tn(r.left, '{n} difference could not be marked (a picture, say).', '{n} differences could not be marked (pictures, say).') : t('Each difference is a tracked change: accept or reject it.'), r.left ? 'bad' : 'ok');
+    } catch (x) { toast(t('That could not be made: {reason}', { reason: String((x as Error)?.message ?? x) }), 'bad'); }
+    b.disabled = false;
   });
   body.querySelector<HTMLSelectElement>('[data-base]')!.onchange = e => { base = Number((e.target as HTMLSelectElement).value); if (pick === base) pick = base === 0 ? 1 : 0; at = -1; expanded.clear(); view(body); };
   body.querySelectorAll<HTMLInputElement>('[data-o]').forEach(c => (c.onchange = () => { opts[c.dataset.o as keyof Options] = c.checked; at = -1; expanded.clear(); view(body); }));

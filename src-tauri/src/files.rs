@@ -213,6 +213,8 @@ fn ours(target: &Path) -> bool { let key = lock_key(target); let now = token(sta
 
 /// File types PDFBrick opens. The right-click menu is added for these only.
 pub const OPENS: &[&str] = &["pdf", "docx", "pptx", "xlsx", "xlsm", "csv", "tsv", "md", "markdown", "json", "png", "jpg", "jpeg", "vsdx", "drawio", "dio", "excalidraw", "svg", "mmd", "mermaid", "webp", "gif", "bmp", "avif", "ico", "rtf", "odt", "ods", "pcap", "pcapng", "cap", "brick", "brickweb", "wacz", "warc", "ics", "vcf", "epub", "mobi", "azw", "azw3", "prc", "eml", "mbox", "html", "htm", "xhtml", "mhtml", "mht", "opml", "ged", "cbz", "ofx", "qfx", "qif", "camt", "camt053", "gpx", "kml", "geojson", "bib", "ris", "fasta", "fa", "fna", "faa", "ffn", "sav", "zsav", "dta", "srt", "vtt", "stl", "obj", "glb", "dxf", "dcm", "dicom", "psd", "psb", "cr2", "cr3", "nef", "nrw", "arw", "srf", "sr2", "dng", "orf", "rw2", "raf", "pef", "srw", "3fr", "iiq", "erf", "kdc", "mrw", "x3f", "ipynb", "parquet", "sqlite", "sqlite3", "db3", "har", "graphml", "gexf"];
+/// Files of Office 97 to 2003: opened as an editable copy, and not offered in Explorer's menu.
+pub const OLD_OFFICE: &[&str] = &["doc", "dot", "xls", "xlt", "ppt", "pps", "pot"];
 /// Opened only when the contents say what they are (never in Explorer's menu).
 pub const BY_CONTENT: &[&str] = &["xml"];
 /// Files PDFBrick is offered for in Windows' "Open with" (for a PC without Office or another app for them), with the
@@ -236,7 +238,7 @@ pub const CONVERTS: &[&str] = &["docx", "pptx", "xlsx", "xlsm", "csv", "tsv", "p
 const MAX_BYTES: u64 = 512 * 1024 * 1024;
 
 fn opens(ext: &str) -> bool {
-    OPENS.contains(&ext) || BY_CONTENT.contains(&ext)
+    OPENS.contains(&ext) || OLD_OFFICE.contains(&ext) || BY_CONTENT.contains(&ext)
 }
 
 fn ext_of(path: &str) -> String {
@@ -370,7 +372,7 @@ pub fn grant_args(app: &tauri::AppHandle, args: &[String]) {
 #[tauri::command]
 pub async fn pick_files(app: tauri::AppHandle, multiple: bool) -> Result<Vec<String>, String> {
     use tauri_plugin_dialog::DialogExt;
-    let exts: Vec<&str> = OPENS.iter().chain(BY_CONTENT).copied().collect();
+    let exts: Vec<&str> = OPENS.iter().chain(OLD_OFFICE).chain(BY_CONTENT).copied().collect();
     let dialog = app.dialog().file().add_filter("Files PDFBrick opens", &exts);
     let chosen = if multiple { dialog.blocking_pick_files().unwrap_or_default() } else { dialog.blocking_pick_file().into_iter().collect() };
     let paths: Vec<PathBuf> = chosen.into_iter().filter_map(|f| f.into_path().ok()).collect();

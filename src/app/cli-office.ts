@@ -3,8 +3,8 @@
 import type { CliJob } from './cli';
 
 type File = { name: string; bytes: Uint8Array };
-interface Io { file(): Promise<File>; /** the list of changes given as a file */ list(): Promise<Uint8Array | null>; write(f: File): Promise<string>; say(s: string): void; warn(s: string): void }
-const TAKES: Record<string, string[]> = { read: ['sheet', 'range', 'from', 'json'], change: ['changes', 'track', 'dry-run', 'json'], check: ['json'], pictures: ['pages', 'json'], new: ['content', 'json'] };
+interface Io { file(): Promise<File>; /** the list of changes given as a file */ list(): Promise<Uint8Array | null>; /** the --with file, with its name */ other(): Promise<File | null>; write(f: File): Promise<string>; say(s: string): void; warn(s: string): void }
+const TAKES: Record<string, string[]> = { read: ['sheet', 'range', 'from', 'json'], change: ['changes', 'track', 'dry-run', 'json'], check: ['json'], pictures: ['pages', 'json'], new: ['content', 'json'], compare: ['json'] };
 
 /** Runs it; false when it could not be done, or (check) when something was found. */
 export async function runOffice(job: CliJob, io: Io): Promise<boolean> {
@@ -25,7 +25,14 @@ export async function runOffice(job: CliJob, io: Io): Promise<boolean> {
     if (json) io.say(JSON.stringify({ file: name, ok, changed: ok, wrote, problems, messages: [], warnings })); else { wrote.forEach(w => io.say(`wrote ${w}`)); warnings.forEach(io.warn); }
     return ok;
   }
-  const O = await import('../office/changes'), f = await io.file();
+  const O = await import('../office/changes'), old = await import('../office/old-office'); let f = await io.file();
+  /* (.doc, .xls and .ppt are read as today's kind; a change goes into a new file of that kind) */
+  if (old.isOld(f.name, f.bytes)) { const was = f.name; try { const n = await old.fromOld(was, f.bytes); f = n; if (n.left.length) io.warn(`${was}: read as ${n.name}, without its ${n.left.join(', ')}`); } catch (e) { io.warn(`${was}: ${why(e)}`); return false; } }
+  if (job.tool === 'compare') {
+    let now = await io.other(); if (!now) throw new Error('name the newer version: --with NEW.docx'); if (old.isOld(now.name, now.bytes)) now = await old.fromOld(now.name, now.bytes);
+    try { const r = await (await import('../office/redline')).redline(f, now), wrote = r.bytes ? [await io.write({ name: f.name.replace(/(\.[^.]+)$/, ' (changes)$1'), bytes: r.bytes })] : []; if (json) io.say(JSON.stringify({ file: f.name, ok: true, marked: r.marked, left: r.left, wrote })); else { wrote.forEach(w => io.say(`wrote ${w}`)); io.say(r.bytes ? `${r.marked} changes marked${r.left ? `, ${r.left} differences could not be` : ''}` : 'their text says the same'); } return true; }
+    catch (e) { io.warn(`${f.name}: ${why(e)}`); return false; }
+  }
   if (job.tool === 'read') {
     const from = set.get('from'); if (from !== undefined && !/^[1-9]\d{0,6}$/.test(from)) throw new Error('--from takes a whole number');
     try { const r = await O.readOffice(f, { sheet: set.get('sheet'), range: set.get('range'), from: from ? Number(from) : undefined }); io.say(json ? JSON.stringify(r) : JSON.stringify(r, null, 1)); return true; }
