@@ -6,7 +6,7 @@ vi.hoisted(() => { (globalThis as Record<string, unknown>).Worker ??= class { po
 const got = vi.hoisted(() => [] as { name: string; start: string }[]);
 vi.mock('../src/app/dom', async orig => ({ ...(await orig<typeof import('../src/app/dom')>()), toast: () => undefined, download: (name: string, b: Uint8Array) => { got.push({ name, start: String.fromCharCode(...b.subarray(0, 2)) }); } }));
 /* (no page to lay text out on here: the layout itself is checked in a browser) */
-vi.mock('../src/draw/commit', () => ({ commitDrawings: async () => true }));
+vi.mock('../src/draw/commit', () => ({ flattenOnSave: new Map(), wasFlattened: () => false, commitDrawings: async () => true }));
 import { PDFDocument } from 'pdf-lib';
 import { controller, state } from '../src/app/state';
 import { drawings } from '../src/draw/store';

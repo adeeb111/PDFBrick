@@ -16,7 +16,7 @@ vi.mock('../src/core/recovery', () => ({
   },
 }));
 vi.mock('../src/app/dom', async orig => ({ ...(await orig<typeof import('../src/app/dom')>()), toast: (m: string) => { H.said.push(m); }, download: (name: string) => { H.got.push(name); } }));
-vi.mock('../src/draw/commit', () => ({ commitDrawings: async () => true }));
+vi.mock('../src/draw/commit', () => ({ flattenOnSave: new Map(), wasFlattened: () => false, commitDrawings: async () => true }));
 vi.mock('../src/app/native', async orig => ({
   ...(await orig<typeof import('../src/app/native')>()),
   isTauri: () => H.desk, allowAgain: async () => (H.desk ? 'now' : null), fileKey: async () => null, fileOwner: async () => null, claimFile: async () => false,

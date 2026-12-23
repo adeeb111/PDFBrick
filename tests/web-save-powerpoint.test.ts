@@ -6,7 +6,7 @@ vi.hoisted(() => { (globalThis as Record<string, unknown>).Worker ??= class { po
 const H = vi.hoisted(() => ({ got: [] as { name: string; bytes: Uint8Array }[], said: [] as string[], laid: [] as boolean[] }));
 vi.mock('../src/core/recovery', () => ({ MAX_RECOVERY_BYTES: 1e8, recovery: { put: async () => true, remove: async () => {}, list: async () => [], get: async () => null, clear: async () => {}, erase: async () => {} } }));
 vi.mock('../src/app/dom', async orig => ({ ...(await orig<typeof import('../src/app/dom')>()), toast: (s: string) => { H.said.push(s); }, download: (name: string, bytes: Uint8Array) => { H.got.push({ name, bytes }); } }));
-vi.mock('../src/draw/commit', () => ({ commitDrawings: async (id: string) => { H.laid.push((await import('../src/draw/store')).drawings.isDirty(id)); return true; } }));
+vi.mock('../src/draw/commit', () => ({ flattenOnSave: new Map(), wasFlattened: () => false, commitDrawings: async (id: string) => { H.laid.push((await import('../src/draw/store')).drawings.isDirty(id)); return true; } }));
 import { unzipSync, strFromU8 } from 'fflate';
 import { PDFDocument } from 'pdf-lib';
 import { controller, state, renderer } from '../src/app/state';

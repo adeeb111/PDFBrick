@@ -164,7 +164,7 @@ describe('Sheets', () => {
   it('puts a table with the values as they show on the clipboard', () => {
     const s = newSheet('S'); s.cells.set('0,0', '22.7715'); s.styles.set('0,0', { fmt: 'currency', cur: 'EUR' }); openSheet(undefined, { id: 'W3', name: 'Book', book: [s] }, {});
     const got: Record<string, string> = {}, e = new Event('copy', { bubbles: true, cancelable: true }) as Event & { clipboardData: unknown }; e.clipboardData = { setData: (k: string, v: string) => { got[k] = v; } };
-    document.querySelector('.sheetapp .grid')!.dispatchEvent(e); expect(got['text/plain'].trim()).toBe('22.7715'); expect(got['text/html']).toBe('<table><tr><td>€22.77</td></tr></table>');
+    document.querySelector('.sheetapp .grid')!.dispatchEvent(e); expect(got['text/plain'].trim()).toBe('22.7715'); expect(got['text/html']).toMatch(/^<table data-cells="\w+"><tr><td>€22\.77<\/td><\/tr><\/table>$/);
   });
   it('rounds a number to its cell, and shows #### only where that does not fit', () => {
     expect([fitNumber(40832.300123, '40832.300123', 8), fitNumber(11329.3666, '11329.3666', 5), fitNumber(123456, '123456', 4), fitNumber(0.000012, '0.000012', 5), fitNumber(12, '12', 5)]).toEqual(['40832.3', '11329', '####', '1E-05', '12']);
