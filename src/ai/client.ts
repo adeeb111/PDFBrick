@@ -88,7 +88,7 @@ export function tooSmall(e: unknown): unknown {
 
 /** Stopping a request: `stop` (Stop pressed, Ask closed, a wait that ran out), or a newer request with the same `lane`
  *  (the same kind of request asked again) taking its place. */
-export interface Stoppable { stop?: AbortSignal; lane?: string; /** a whole file is written: the answer may be four times as long */ long?: boolean }
+export interface Stoppable { stop?: AbortSignal; lane?: string; /** a whole file is written: the answer may be four times as long */ long?: boolean; /** only what the person typed in Ask, nothing from a file: it is not shown first */ chat?: boolean }
 /* each request's number, which the desktop app stops it by (a page that reloads starts from a new number) */
 let lastId = Date.now();
 const lanes = new Map<string, () => void>();
@@ -115,7 +115,7 @@ export async function complete(system: string, user: string, p: Prefs = state.pr
   const tg = target(p);
   if (!tg) throw new AiOff(t('Intelligence is off.'));
   if (!tg.model) throw new Error(t('Choose a model in Settings ▸ Intelligence first.'));
-  const text = await stoppable({ provider: tg.provider, address: tg.address, model: tg.model, system, text: user, schema: schema ?? null, ...(o.long ? { long: true } : {}) }, o).catch(e => { throw tooSmall(e); });
+  const text = await stoppable({ provider: tg.provider, address: tg.address, model: tg.model, system, text: user, schema: schema ?? null, ...(o.long ? { long: true } : {}), ...(o.chat ? { chat: true } : {}) }, o).catch(e => { throw tooSmall(e); });
   if (text === null) return null;
   let r: { stop_reason?: string; content?: { type: string; text?: string }[]; candidates?: { finishReason?: string; content?: { parts?: { text?: string }[] } }[]; promptFeedback?: { blockReason?: string }; choices?: { finish_reason?: string; message?: { content?: unknown } }[] };
   try { r = JSON.parse(text); } catch { throw new Error(t('The model sent back something PDFBrick could not read.')); }
@@ -143,6 +143,13 @@ export async function complete(system: string, user: string, p: Prefs = state.pr
 /** A reply without the model's reasoning: a <think> or <thinking> block wherever it is, a block left open at the start,
  *  and reasoning whose opening tag the server left out (round 3, H1-29). */
 export const withoutThinking = (s: string) => s.replace(/<(think|thinking)>[\s\S]*?<\/\1>\s*/gi, '').replace(/^\s*<(think|thinking)>[\s\S]*$/i, '').replace(/^[\s\S]*?<\/(think|thinking)>/i, '').trim();
+
+/* whether text from files is shown before it goes, as the desktop app keeps it (ai.rs ask_first) */
+let first = true;
+export const askFirst = () => first;
+export async function loadAskFirst(): Promise<boolean> { if (desktopApp()) first = (await invoke<boolean>('ai_ask_first_get', {}).catch(() => true)) !== false; return first; }
+/** Turning it off is confirmed in a window of Windows' own; how it stands after. */
+export async function setAskFirst(on: boolean): Promise<boolean> { first = (await invoke<boolean>('ai_ask_first_set', { on })) !== false; return first; }
 
 /** The addresses the person allowed text to be sent to, and taking one back (then it asks again). */
 export const allowedAddresses = () => desktopApp() ? invoke<string[]>('ai_addresses', {}).catch(() => []) : Promise.resolve([] as string[]);

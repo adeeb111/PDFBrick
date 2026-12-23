@@ -214,12 +214,12 @@ async function body(m: Msg): Promise<string> {
   if (r.kind === 'files') return `${esc(enN(r.total ?? r.files.length, 'Found {n} file.', 'Found {n} files.'))}${(r.total ?? 0) > r.files.length ? ` ${esc(en('The first {n}:', { n: r.files.length }))}` : ''}${r.files.some(f => f.facts) ? `<div class="chatrows">${(await Promise.all(r.files.map(f => row(f)))).join('')}</div>` : `<div class="chatcites">${(await Promise.all(r.files.map(chip))).join('')}</div>`}`;
   if (r.kind === 'about') {
     const line = (icon: string, title: string, text: string) => `<li><svg viewBox="0 0 24 24" aria-hidden="true">${icon}</svg><div><b>${esc(title)}</b><span>${esc(text)}</span></div></li>`;
-    return `<div class="chattext">${esc(r.leaves ? en('I run on this computer. With {name} chosen, the passages for an answer go to it only after you see them and press Send.', { name: r.name ?? '' }) : en('I run entirely on this computer. Nothing you ask or open is sent anywhere.'))}</div><ul class="chatabout">
+    return `<div class="chattext">${esc(r.leaves ? en('I run on this computer. With {name} chosen, your question and the lines that fit it go to it. {asks}', { name: r.name ?? '', asks: (await import('../ai/client')).askFirst() ? en('Lines from your files are shown to you first.') : en('You chose to send without asking.') }) : en('I run entirely on this computer. Nothing you ask or open is sent anywhere.'))}</div><ul class="chatabout">
       ${line('<path d="M4 6h16M4 12h10M4 18h7"/>', en('Reading what you ask'), en('Rules and a spelling check work out what you want: a question, files to find, or something to do. Your own words ("PO means purchase order") are added from Memory.'))}
       ${line('<circle cx="11" cy="11" r="6"/><path d="m20 20-4.5-4.5"/>', en('Finding the answer'), en('I search your indexed folders, the open file and my built-in guides (PDFBrick\'s features, how it works and its code, how PDF and Office files work, Linux commands). A small table of word meanings shipped with PDFBrick (Model2Vec) finds lines that say the same thing in other words.'))}
       ${line('<path d="M4 5h16v14H4zM8 9h8M8 13h5"/>', en('Answering'), en('Without a model I do not write freely: I show the best lines from the files, each with its file and page, and say plainly when nothing fits.'))}
       ${line('<rect x="5" y="3" width="14" height="18" rx="2"/><path d="M8 7h8M8 11h2M12 11h2M8 15h2M12 15h2"/>', en('Sums and tasks'), en('Sums and questions about workbooks become formulas, worked out by the Sheets formula engine, never guessed. Tasks become brick flows you check before anything runs.'))}
-      ${line('<path d="M12 3v3M12 18v3M3 12h3M18 12h3M6 6l2 2M16 16l2 2M6 18l2-2M16 8l2-2"/><circle cx="12" cy="12" r="3"/>', en('A model (optional)'), en('Choose one at the top. It is used for writing only: improve, translate, summarize. A model on this PC keeps the text here; with Claude, GPT or Gemini the text goes after you see it and press Send. Answers about your files are made on this PC without it.'))}
+      ${line('<path d="M12 3v3M12 18v3M3 12h3M18 12h3M6 6l2 2M16 16l2 2M6 18l2-2M16 8l2-2"/><circle cx="12" cy="12" r="3"/>', en('A model (optional)'), en('Choose one at the top. It answers your questions and helps you write. A model on this PC keeps the text here; Claude, GPT and Gemini get your question and the lines that fit it. Ask settings has a switch to see lines from your files first.'))}
     </ul><div class="chatstate"><span class="${r.model ? 'on' : ''}">${esc(r.model && r.name ? en('Model: {name}', { name: r.name }) : en('Model: none'))}</span><span class="${r.meaning ? 'on' : ''}">${esc(r.meaning ? en('Meaning search: on') : en('Meaning search: words only'))}</span></div>`;
   }
   if (r.kind === 'hits') return `${esc(enN(r.total, 'Found “{q}” once in this file.', 'Found “{q}” {n} times in this file.', { q: r.query }))}<ul class="chathits">${r.hits.map(h => `<li><button class="chathit press" data-hit="${h.k}"><span class="chatpage">${esc(en('p. {n}', { n: h.page + 1 }))}</span><span>${esc(h.before)}<mark>${esc(h.match)}</mark>${esc(h.after)}</span></button></li>`).join('')}</ul>${r.total > r.hits.length ? `<small class="chatmeta">${esc(en('The rest are in the reading bar\'s Find.'))}</small>` : ''}`;
@@ -662,13 +662,14 @@ export function openChat(o: { keyboard?: boolean; write?: Write; /** the text in
   const modelOptions = async (settingsRow = true) => {
     const C = await import('../ai/client');
     const p = state.prefs, desk = C.desktopApp();
+    await C.loadAskFirst();
     const ready = (mode: typeof p.aiMode) => desk && !C.notReady({ ...p, aiMode: mode });
     const L = C.target({ ...p, aiMode: 'local' })!, K = C.target({ ...p, aiMode: 'connected' })!, key = K.provider === 'custom' || await C.hasKey(K.provider);
     const opt = (mode: typeof p.aiMode | 'agent', icon: string, title: string, line: string) => `<button role="menuitemradio" class="askopt press" data-mode="${mode}" aria-checked="${(agentOn() ? 'agent' : p.aiMode) === mode}"><svg viewBox="0 0 24 24" aria-hidden="true">${icon}</svg><span><b>${esc(title)}</b><small>${esc(line)}</small></span><svg class="askcheck" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 7 10 17l-5-5"/></svg></button>`;
     const later = (mode: typeof p.aiMode, line: string) => (!desk ? en('In the desktop app') : ready(mode) && (mode !== 'connected' || key) ? line : en('Not set up yet'));
     return opt('offline', '<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>', en('Offline'), en('Nothing leaves this PC'))
       + opt('local', '<rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/>', en('Local AI'), later('local', `${L.model} · ${L.leaves ? en('on your network') : en('stays on this PC')}`))
-      + opt('connected', '<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c3 3.5 3 14.5 0 18M12 3c-3 3.5-3 14.5 0 18"/>', K.name, later('connected', `${K.model} · ${en('you see each text before it is sent')}`))
+      + opt('connected', '<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c3 3.5 3 14.5 0 18M12 3c-3 3.5-3 14.5 0 18"/>', K.name, later('connected', `${K.model} · ${C.askFirst() ? en('asks first for text from your files') : en('sends without asking')}`))
       + opt('agent', '<rect x="4" y="8" width="16" height="11" rx="3"/><path d="M12 8V4M9 13h.01M15 13h.01M2 13v2M22 13v2"/>', en('Your agent'), desk ? en('Claude or another AI app uses PDFBrick\'s tools. You type in that app.') : en('In the desktop app'))
       + (settingsRow ? `<button role="menuitem" class="askopt askset press" data-aisettings><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9 7 7M17 17l2.1 2.1M4.9 19.1 7 17M17 7l2.1-2.1"/></svg><span><b>${esc(en('Settings ▸ Intelligence'))}</b></span></button>` : '');
   };
@@ -689,14 +690,15 @@ export function openChat(o: { keyboard?: boolean; write?: Write; /** the text in
   /* Ask settings: the model for writing, how much of the files an answer looks at, what Ask may read, send and do, and what it has learned */
   const sheet = el.querySelector<HTMLElement>('[data-sheet]')!, gear = el.querySelector<HTMLElement>('[data-settings]')!;
   const drawSheet = async () => {
-    const [S, F] = await Promise.all([import('./ask-settings'), import('../search/folders')]);
+    const [S, F, C] = await Promise.all([import('./ask-settings'), import('../search/folders'), import('../ai/client')]);
+    await C.loadAskFirst();
     const a = S.askSettings(), desk = '__TAURI_INTERNALS__' in window;
     await showModel();
     const seg = (key: string, list: [string | number, string][], now: string | number) => `<div class="seg asksegs" role="group">${list.map(([v, l]) => `<button class="press" data-askset="${key}" data-v="${v}" aria-pressed="${v === now}">${esc(l)}</button>`).join('')}</div>`;
     const rowOf = (label: string, ctl: string) => `<div class="askrow"><span>${esc(label)}</span>${ctl}</div>`;
     const folders = desk ? [...new Set((await F.indexed().catch(() => [])).map(e => e.folder))].sort() : [];
     const tick = (on: boolean) => `<svg viewBox="0 0 24 24" aria-hidden="true">${on ? '<path d="M20 7 10 17l-5-5"/>' : '<path d="M6 6l12 12M18 6 6 18"/>'}</svg>`;
-    const sends = agentOn() ? en('PDFBrick sends nothing. Your agent can read the files you allow it, and its app may send that text to its own provider.') : !chosen ? en('Nothing. Everything stays on this PC.') : chosen.leaves ? en('Your question with the lines that fit it, or the text you write with, to {name}, after you see it and press Send.', { name: chosen.name }) : en('Nothing leaves this PC: the model runs on it.');
+    const sends = agentOn() ? en('PDFBrick sends nothing. Your agent can read the files you allow it, and its app may send that text to its own provider.') : !chosen ? en('Nothing. Everything stays on this PC.') : chosen.leaves ? en('Your question with the lines that fit it, or the text you write with, to {name}.', { name: chosen.name }) : en('Nothing leaves this PC: the model runs on it.');
     sheet.innerHTML = `<div class="askshead"><h3>${esc(en('Ask settings'))}</h3><button class="iconbtn press" data-sheetx aria-label="${esc(en('Close'))}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div>
       <section><h4>${esc(en('Model'))}</h4><div class="askopts" role="radiogroup">${await modelOptions(false)}</div>
         ${rowOf(en('Passages per answer'), seg('passages', [[3, '3'], [6, '6'], [10, '10']], a.passages))}
@@ -707,6 +709,7 @@ export function openChat(o: { keyboard?: boolean; write?: Write; /** the text in
           <li class="askfixed">${tick(true)}${esc(en('The file open now'))}</li><li class="askfixed">${tick(true)}${esc(en('Files you attach with +'))}</li></ul>
         ${desk ? `<button class="secondary press" data-folders>${esc(en('Add folders…'))}</button>` : ''}
         <p class="asklbl">${esc(en('Sends'))}</p><p class="askline">${esc(sends)}</p>
+        ${chosen?.leaves ? `<ul class="askfolders"><li><label><input type="checkbox" role="switch" data-askfirst ${C.askFirst() ? 'checked' : ''}><span>${esc(en('Ask before sending text from my files'))}</span></label></li></ul>` : ''}
         <p class="asklbl">${esc(en('Acts'))}</p><p class="askline">${esc(en('Flows run only when you press Run. Your text changes only when you press Replace or Insert below, and Undo takes it back.'))}</p>
         <p class="asklbl">${esc(en('Your agent (MCP)'))}</p><p class="askline">${esc(agentOn() ? en('On. Talk to it in its own app: it can use PDFBrick\'s tools once PDFBrick is in its settings.') : en('Off. Choose Your agent above to let an AI app on this PC use PDFBrick\'s tools.'))}</p><button class="secondary press" data-aisettings>${esc(en('Set up'))}</button></section>
       <section><h4>${esc(en('Answers'))}</h4>
@@ -719,6 +722,12 @@ export function openChat(o: { keyboard?: boolean; write?: Write; /** the text in
   };
   sheet.addEventListener('change', async e => {
     const t = e.target as HTMLInputElement, S = await import('./ask-settings');
+    if (t.dataset.askfirst !== undefined) {
+      try { t.checked = await (await import('../ai/client')).setAskFirst(t.checked); } catch (err) { t.checked = !t.checked; toast(String(err), 'bad'); }
+      shown(); await drawSheet();
+      sheet.querySelector<HTMLElement>('[data-askfirst]')?.focus();
+      return;
+    }
     if (t.dataset.folder !== undefined) { const skip = new Set(S.askSettings().skip); if (t.checked) skip.delete(t.dataset.folder); else skip.add(t.dataset.folder); S.setAskSettings({ skip: [...skip] }); }
   });
   const toSettings = () => { void toggleMenu(false); state.workspace = 'settings'; refresh('chrome', 'workspace'); setTimeout(() => document.getElementById('set-intelligence')?.scrollIntoView({ block: 'start' }), 300); };
@@ -898,9 +907,9 @@ export function openChat(o: { keyboard?: boolean; write?: Write; /** the text in
       const steps: string[] = [], t0 = performance.now();
       /* (passages went to the model when it answered at all, also when its answer did not check out) */
       let asked = false;
-      const sources: Sources = { why: steps, docs: askDocs, attached: mine, kinds: mine.length ? myKinds : undefined, model, via, ask: async (s, u, schema, stop) => { waiting = true; const c = held(stop); try { const r = await complete(s, u, undefined, undefined, schema, { stop: c.signal }); if (r !== null) asked = true; return r; } finally { waiting = false; live.delete(c); } }, before: A.history ? await before() : undefined, shell: async l => (await import('../terminal/terminal')).runLine(l), check: () => void import('./learner').then(m => m.checkFiles(true)), forgetFiles: async () => (await import('./learner')).forgetFiles(), languages: async template => (await import('@tauri-apps/api/core')).invoke('ask_languages', { template }), preparing: () => foldersNow?.indexProgress() ?? null, passages: A.passages, length: A.length, prev, lastKind, wait: chosen?.leaves ? 600_000 : undefined, last: last?.steps, meaning: await meaning(), packs: async () => (await import('./packs')).packDocs(), app: async () => (await import('./app-knows')).appKnows(), books: booksFor, read: readFor, pdfText, here: await hereNow().catch(() => undefined), findHere, tools: toolsFor };
+      const sources: Sources = { why: steps, docs: askDocs, attached: mine, kinds: mine.length ? myKinds : undefined, model, via, ask: async (s, u, schema, stop, plain) => { waiting = true; const c = held(stop); try { const r = await complete(s, u, undefined, undefined, schema, { stop: c.signal, chat: plain }); if (r !== null) asked = true; return r; } finally { waiting = false; live.delete(c); } }, before: A.history ? await before() : undefined, beforePlain: msgs.slice(0, -1).slice(-6).every(m => m.who === 'me' || m.plain || m.reply?.kind === 'none'), shell: async l => (await import('../terminal/terminal')).runLine(l), check: () => void import('./learner').then(m => m.checkFiles(true)), forgetFiles: async () => (await import('./learner')).forgetFiles(), languages: async template => (await import('@tauri-apps/api/core')).invoke('ask_languages', { template }), preparing: () => foldersNow?.indexProgress() ?? null, passages: A.passages, length: A.length, prev, lastKind, wait: chosen?.leaves ? 600_000 : undefined, last: last?.steps, meaning: await meaning(), packs: async () => (await import('./packs')).packDocs(), app: async () => (await import('./app-knows')).appKnows(), books: booksFor, read: readFor, pdfText, here: await hereNow().catch(() => undefined), findHere, tools: toolsFor };
       /* MindBot answers (in its worker, reading only what Ask may read); when it cannot, the reply says so */
-      let reply: Reply, by: 'mindbot' | undefined, kept0: string | undefined;
+      let reply: Reply, by: 'mindbot' | undefined, kept0: string | undefined, plain = false;
       const done = preset ? null : await filesCommand(text, sources);
       const kept = preset || done || mine.length ? null : (await import('./memory')).pinnedFor(text, await openMark());
       /* "no, without the page numbers", "the lease instead": the plan just shown is changed, or called off */
@@ -923,7 +932,7 @@ export function openChat(o: { keyboard?: boolean; write?: Write; /** the text in
           if (mine.length) kept0 = en('Answered on this PC: attached files are not sent to {name}.', { name: chosen.name });
           else try {
             const own = await (await import('./model-answer')).modelAnswer(text, sources);
-            if (own) { reply = own; by = undefined; } else kept0 = en('Not sent to {name}: answered on this PC.', { name: chosen.name });
+            if (own) { reply = own.reply; plain = own.plain; by = undefined; } else kept0 = en('Not sent to {name}: answered on this PC.', { name: chosen.name });
           } catch (e) { kept0 = en('{name} did not answer: {why} This is from this PC.', { name: chosen.name, why: String((e as Error)?.message ?? e).replace(/([^.!?])$/, '$1.') }); }
         }
       }
@@ -947,7 +956,7 @@ export function openChat(o: { keyboard?: boolean; write?: Write; /** the text in
       if (book) { const heads = await headingsOf(book); if (heads) reply = { kind: 'none', text: en('I could not work that out from {book}. Ask with its own headings and values: {heads}.', { book: book.name, heads }) }; }
       const hint = kept0 ?? (missed0 && by && (await import('./lang')).notEnglish(text) ? en('Ask understands English best. Try the question in English.') : undefined);
       /* (the person's time in the Send window is not the reply's) */
-      const pb: Msg = { id: crypto.randomUUID(), who: 'pb', at: Date.now(), reply, ...(by ? { by } : {}), ...(hint ? { hint } : {}), why: steps.length ? steps : undefined, ms: Math.round(performance.now() - t0), via: model && (asked || (reply.kind === 'multi' ? reply.parts.map(x => x.reply) : [reply]).some(x => 'from' in x && x.from === 'model')) ? via : undefined };
+      const pb: Msg = { id: crypto.randomUUID(), who: 'pb', at: Date.now(), reply, ...(by ? { by } : {}), ...(plain ? { plain } : {}), ...(hint ? { hint } : {}), why: steps.length ? steps : undefined, ms: Math.round(performance.now() - t0), via: model && (asked || (reply.kind === 'multi' ? reply.parts.map(x => x.reply) : [reply]).some(x => 'from' in x && x.from === 'model')) ? via : undefined };
       const taken = (k: number) => { const t = plans.find(p => p.k === k)?.take; return t ? t.map(i => mine[i]) : mine; };
       if (mine.length) { if (reply.kind === 'plan') given.set(pb.id, taken(0)); if (reply.kind === 'multi') reply.parts.forEach((x, k) => { if (x.reply.kind === 'plan') given.set(`${pb.id}#${k}`, taken(k)); }); }
       for (const p of plans) if (p.from && given.has(p.from)) given.set(reply.kind === 'multi' ? `${pb.id}#${p.k}` : pb.id, given.get(p.from)!);

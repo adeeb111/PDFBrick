@@ -38,14 +38,14 @@ export async function setupNow(): Promise<Setup | null> {
     ],
     note: en('This chat does not reach your agent. It still answers from your files, offline.'),
   };
-  const tg = C.target();
+  const tg = C.target(); await C.loadAskFirst();
   if (!tg) return null;
   const local = mode === 'local', key = local || tg.provider === 'custom' ? true : await C.hasKey(tg.provider), ready = !!tg.model && !C.notReady();
   const steps: Step[] = [];
   if (!local && tg.provider !== 'custom') steps.push({ done: key, text: key ? en('Your {name} key is saved', { name: tg.name }) : en('Add your {name} key', { name: tg.name }), ...(key ? {} : { act: [en('Add key'), 'settings'] as Step['act'] }) });
   steps.push({ done: ready, text: ready ? en('Model: {model}', { model: tg.model }) : en('Choose a model'), ...(ready ? {} : { act: [en('Choose'), 'settings'] as Step['act'] }) });
   steps.push({ done: null, text: en('Ask here, or click in a text in Edit to improve or translate it') });
-  return { mode, title: ready && key ? en('{name} is connected', { name: tg.name }) : en('{name} is not connected yet', { name: tg.name }), steps, missing: !key || !ready, note: tg.leaves ? en('It gets your question and the lines that fit it, after you press Send. Finding files, sums and flows stay on this PC.') : en('Nothing leaves this PC.') };
+  return { mode, title: ready && key ? en('{name} is connected', { name: tg.name }) : en('{name} is not connected yet', { name: tg.name }), steps, missing: !key || !ready, note: tg.leaves ? en('It gets your question and the lines that fit it. {asks} Finding files, sums and flows stay on this PC.', { asks: C.askFirst() ? en('You see lines from your files first; Ask settings can turn that off.') : en('Nothing is shown first: you chose that.') }) : en('Nothing leaves this PC.') };
 }
 
 /** Something is missing, or the choice was just made. */

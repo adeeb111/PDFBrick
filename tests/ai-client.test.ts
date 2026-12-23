@@ -22,6 +22,15 @@ describe('AI client', () => {
     expect(await C.complete('sys', 'hello', { ...base, aiMode: 'connected' } as never)).toBe('Hi');
     expect(calls).toEqual([{ cmd: 'ai_ask', provider: 'anthropic', address: '', model: 'claude-sonnet-5-5', system: 'sys', text: 'hello', schema: null, id: expect.any(Number) }]);
   });
+  it('only what was typed in Ask says so, and the setting is the desktop app\'s', async () => {
+    reply = JSON.stringify({ content: [{ type: 'text', text: 'Hi' }] });
+    await C.complete('s', 'hello', { ...base, aiMode: 'connected' } as never, undefined, undefined, { chat: true });
+    expect(calls[0]).toMatchObject({ cmd: 'ai_ask', chat: true });
+    /* (kept asking: "Keep asking" was pressed in the window of Windows' own) */
+    reply = true; expect(await C.setAskFirst(false)).toBe(true); expect(C.askFirst()).toBe(true);
+    reply = false; expect(await C.setAskFirst(false)).toBe(false); expect(C.askFirst()).toBe(false);
+    reply = null; expect(await C.loadAskFirst()).toBe(true);
+  });
   it('says when the model stopped at its length limit', async () => {
     let cut = 0;
     const on = { ...base, aiMode: 'connected' } as never;

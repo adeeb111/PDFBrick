@@ -2261,6 +2261,7 @@ body.audience-page.black .stage { visibility: hidden; }
 .aiconn { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 12px; padding: 14px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); }
 .aiconn .row { grid-column: 1 / -1; display: flex; align-items: center; gap: 10px; } .aiconn .bad { color: var(--bad); }
 .aiconn label.lbl { display: flex; flex-direction: column; gap: 4px; } .aikeyrow { display: flex; gap: 6px; } .aikeyrow input { flex: 1; min-width: 0; }
+.aifirst { display: flex; align-items: flex-start; gap: 8px; } .aifirst small { display: block; color: var(--muted); }
 .airows .pill.on { background: var(--accent-tint); color: var(--accent-text); }
 .ailock { display: flex; align-items: center; gap: 8px; } .ailock svg, .aiprev .aikey svg { width: 16px; height: 16px; flex: none; fill: none; stroke: currentColor; stroke-width: 2; }
 .aimcp { margin: 0; padding: 10px 12px; border-radius: 8px; background: var(--hover); font: 12px/1.5 "Noto Sans Mono", Consolas, monospace; overflow-x: auto; }
@@ -3765,8 +3766,11 @@ html[data-ai="off"] :is([data-act="suggest"], [data-r="ask"], [data-c="ask"], [d
 .nb-srcn { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .nb-src .lnk { width: auto; height: auto; font-size: 12px; color: var(--accent-text); }
 .nb-src .iconbtn { width: 26px; height: 26px; }
-.nb-askf { display: flex; gap: 6px; }
-.nb-askf input { flex: 1; min-width: 0; height: 36px; }
+/* (as the main Ask panel: a round-ended box and a round arrow) */
+.nb-askf { display: flex; align-items: center; gap: 8px; }
+.nb-askf input { flex: 1; min-width: 0; height: 38px; box-sizing: border-box; padding: 0 14px; border: 1px solid var(--line); border-radius: 20px; background: var(--bg); color: var(--text); font: inherit; font-size: 13px; appearance: none; }
+.nb-askf input:focus-visible { outline: 2px solid var(--ink); outline-offset: 1px; }
+.nb-askf .iconbtn { width: 36px; height: 36px; flex: none; border-radius: 50%; }
 .nb-askf[aria-busy="true"] button { opacity: .6; }
 .nb-answers { display: flex; flex-direction: column; gap: 10px; }
 .nb-ans { padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--bg, var(--surface)); }

@@ -53,7 +53,7 @@ export type Reply = ({
   | { kind: 'tips' }
   | { kind: 'learned'; seen: number; names: { name: string; files: Cite[] }[]; repeated: { line: string; files: number }[] }
 ) & { /** a short line before the reply: a greeting back, or a kind word when the question sounds frustrated */ lead?: string; /** the folder where Ask's words wait to be translated (shown with a button to open it) */ langDir?: string };
-export interface Msg { id: string; who: 'me' | 'pb'; at: number; /** its plan was turned down or changed by the next message: it cannot be run */ off?: boolean; text?: string; reply?: Reply; /** who answered, when not Ask (the MindBot pilot) */ by?: 'mindbot'; /** its plan was run or opened in Workflow Studio: the next request starts anew */ ran?: boolean; /** a short line under the reply */ hint?: string; files?: string[]; /** how the reply was worked out, step by step, and how long it took */ why?: string[]; ms?: number; /** the model that was chosen when it was answered, and whether text sent to it leaves this PC */ via?: { name: string; leaves: boolean }; /** a word this question may teach (asked again in other words): offered, kept only on Yes */ learned?: { term: string; means: string; kept?: boolean; declined?: boolean } }
+export interface Msg { id: string; who: 'me' | 'pb'; at: number; /** its plan was turned down or changed by the next message: it cannot be run */ off?: boolean; text?: string; reply?: Reply; /** who answered, when not Ask (the MindBot pilot) */ by?: 'mindbot'; /** its plan was run or opened in Workflow Studio: the next request starts anew */ ran?: boolean; /** a short line under the reply */ hint?: string; files?: string[]; /** the model's reply to what was typed alone, with nothing from a file */ plain?: boolean; /** how the reply was worked out, step by step, and how long it took */ why?: string[]; ms?: number; /** the model that was chosen when it was answered, and whether text sent to it leaves this PC */ via?: { name: string; leaves: boolean }; /** a word this question may teach (asked again in other words): offered, kept only on Yes */ learned?: { term: string; means: string; kept?: boolean; declined?: boolean } }
 
 export interface Sources {
   /** The indexed files (Your files ▸ Folders). */
@@ -67,6 +67,8 @@ export interface Sources {
   via?: { name: string; leaves: boolean };
   /** The last few messages of this chat, so a model follows the conversation ("and the one before that?"). */
   before?: string;
+  /** The messages in `before` hold nothing from a file. */
+  beforePlain?: boolean;
   /** Ask's languages folder: writes the English words to translate there, and reads the translations back. */
   languages?: (template: string) => Promise<{ dir: string; files: [string, string][] }>;
   /** Stops reading your folders and forgets what was read ("forget my files"); how many folders were let go. */
@@ -85,7 +87,7 @@ export interface Sources {
   passages?: number;
   length?: 'short' | 'normal' | 'long';
   /** `stop`: aborted when the answer is no longer wanted (the wait ran out): the request is stopped, not left running. */
-  ask?: (system: string, user: string, schema: object | undefined, stop?: AbortSignal) => Promise<string | null>;
+  ask?: (system: string, user: string, schema: object | undefined, stop?: AbortSignal, /** nothing from a file is in it */ plain?: boolean) => Promise<string | null>;
   /** The steps of the last plan in this chat, for "also add page numbers". */
   last?: WorkStep[];
   /** The meaning model shipped with the app (null in the browser, or a build without it). */
@@ -896,12 +898,12 @@ export const MODEL_WAIT = 180_000;
 /* a model given up on is told to stop as well, so it does not run on to the end holding the connection (H1-11b) */
 export const waited = (src: Sources, late?: () => void): Sources['ask'] => {
   const ask = src.ask, wait = src.wait ?? MODEL_WAIT;
-  return ask && ((a, b, c, d) => {
+  return ask && ((a, b, c, d, e) => {
     const stop = new AbortController();
     if (d?.aborted) stop.abort(); else d?.addEventListener('abort', () => stop.abort(), { once: true });
     let timer: ReturnType<typeof setTimeout> | undefined;
     const tooLong = new Promise<null>(res => { timer = setTimeout(() => { late?.(); stop.abort(); res(null); }, wait); });
-    return Promise.race([ask(a, b, c, stop.signal).finally(() => clearTimeout(timer)), tooLong]);
+    return Promise.race([ask(a, b, c, stop.signal, e).finally(() => clearTimeout(timer)), tooLong]);
   });
 };
 const isBookName = (n: string) => /\.(xlsx|xlsm|csv|tsv)$/i.test(n);

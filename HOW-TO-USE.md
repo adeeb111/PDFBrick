@@ -134,8 +134,7 @@ Ask is off at first: turn it on in Settings → Intelligence. Then press **Ask**
 | "How does undo work in PDFBrick?" | The answer from PDFBrick's own documents |
 
 To ask about your files, add their folders first: **Your files → Folders** (Windows app). Answers can be wrong: open the
-page it names to check. Ask answers on this PC without an AI model. A model chosen in **Settings → Intelligence** is
-used for writing only: improve, translate, summarise.
+page it names to check. Ask answers on this PC without an AI model. Choose Claude or another model at the top of Ask and it answers instead. Text from your files is shown to you before it goes; a switch in **Settings → Intelligence** turns that off.
 
 ## The Assistant and AI apps (Windows app) {#assistant}
 
@@ -238,7 +237,7 @@ The full list is in **Settings → Keyboard shortcuts**.
 
 ## Privacy
 
-- Your files never leave your device. Text you send with the Assistant does, after you see it and press Send.
+- Your files never leave your device. Your questions to an AI you connect, and the text they need, do. PDFBrick shows you text from your files first, unless you turn that off.
 - No account, no ads, no cookies. The app has no analytics; the website counts visits without cookies.
 - The Windows app goes online only when you ask it to: **Check for updates**, Research (Find papers), and an AI
   connection you set up. PDFBrick Web fetches OCR data once per language the first time you read text from a scan.

@@ -181,7 +181,7 @@ Arabic (right to left everywhere, Sheets included), Bengali and Simplified Chine
 |---|---|---|
 | Your files | Never | Never |
 | Account, analytics, telemetry | None | None (no cookies either) |
-| Text you send with the Assistant | To the AI service you set up, after you see it and press Send | Not there |
+| Text you send with the Assistant | To the AI service you set up. Text from your files is shown first, unless you turn that off | Not there |
 | Update checks | Only when you press Check for updates | The browser fetches the newest app when you are online |
 | OCR language data | Built in | Fetched once per language from pdfbrick.com |
 | Links you click | Open in your browser | Normal links |

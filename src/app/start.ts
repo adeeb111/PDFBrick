@@ -119,6 +119,12 @@ export async function openYourFiles(opts: { cat?: string; q?: string } = {}) {
   st.atStart = true; st.workspace = 'home'; refresh('chrome', 'workspace', 'status');
 }
 
+/** Home pressed on a page of the start screen (Your files, Templates): the start screen is drawn again. */
+export function backToStart() {
+  const el = startHost;
+  if (el?.isConnected && !el.querySelector('.stnew')) mountStart(el);
+}
+
 export function mountStart(el: HTMLElement) {
   startHost = el;
   if (wantFiles) { const o = wantFiles; wantFiles = null; void import('../library/files').then(m => m.showFiles(el, () => mountStart(el), o)); return; }

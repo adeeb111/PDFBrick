@@ -24,6 +24,17 @@ describe('start screen tiles', () => {
     expect([...rest.querySelectorAll<HTMLElement>('[data-tile]')].map(b => b.dataset.tile)).toContain('data');
     expect(rest.querySelector('[data-studios]')).not.toBeNull();
   });
+  it('Home goes back from a page of the start screen (Your files, Templates), and leaves the start screen as it is', async () => {
+    const { mountStart, backToStart } = await import('../src/app/start');
+    const el = document.createElement('div'); document.body.append(el);
+    mountStart(el);
+    const first = el.querySelector('.stnew'); backToStart();
+    expect(el.querySelector('.stnew')).toBe(first);
+    el.innerHTML = '<div class="start yfwrap"><div class="yfpage">Your files</div></div>';
+    backToStart();
+    expect(el.querySelector('.yfpage')).toBeNull();
+    expect(el.querySelector('.stnew')).not.toBeNull();
+  });
   it('every view names only tiles that exist', async () => {
     const { VIEWS } = await import('../src/ui/views');
     const { TILES } = await import('../src/app/start');

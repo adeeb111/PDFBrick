@@ -223,6 +223,40 @@ pub async fn ai_forget_address(app: tauri::AppHandle, address: String) -> Result
         save_list(&store, &list)
     }).await.map_err(|e| e.to_string())?
 }
+/// Whether text from files is shown before it goes to a provider (Settings ▸ Intelligence). Kept in the app's data
+/// folder, and on unless the file says "off" and nothing else.
+fn ask_first_file(app: &tauri::AppHandle) -> Option<std::path::PathBuf> { approved_store(app).map(|s| s.with_file_name("ai-ask-first")) }
+fn says_off(kept: Option<String>) -> bool { kept.is_some_and(|s| s.trim() == "off") }
+fn ask_first(app: &tauri::AppHandle) -> bool { !says_off(ask_first_file(app).and_then(|f| std::fs::read_to_string(f).ok())) }
+#[tauri::command]
+pub fn ai_ask_first_get(app: tauri::AppHandle) -> bool { ask_first(&app) }
+/// Turned on at once; turned off only after the person says so in a window of the system's own, which the page cannot
+/// answer (as for an address, `approved`). Gives back how it stands.
+#[tauri::command]
+pub async fn ai_ask_first_set(app: tauri::AppHandle, on: bool) -> Result<bool, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let _g = ASKING.lock().unwrap_or_else(|e| e.into_inner());
+        if on == ask_first(&app) { return Ok(on); }
+        if !on {
+            use tauri_plugin_dialog::{DialogExt, MessageDialogButtons, MessageDialogKind};
+            let yes = app.dialog()
+                .message("Send to your AI without asking?\n\nYour questions, the lines from your files that fit them and the text you write with will go to the AI service you chose, without PDFBrick showing them first. You can turn asking back on at any time.")
+                .title("PDFBrick")
+                .kind(MessageDialogKind::Warning)
+                .buttons(MessageDialogButtons::OkCancelCustom("Send without asking".into(), "Keep asking".into()))
+                .blocking_show();
+            if !yes { return Ok(true); }
+        }
+        let f = ask_first_file(&app).ok_or("PDFBrick's data folder could not be reached.")?;
+        crate::files::write_atomic(&f, if on { b"on" } else { b"off" })?;
+        Ok(on)
+    }).await.map_err(|e| e.to_string())?
+}
+/// Whether this text is shown before it goes: always while asking is on, but for a message the person typed in Ask with
+/// nothing from a file (`chat`), which they sent by pressing Enter. A long one is shown whatever it says of itself.
+fn shown_first(asking: bool, chat: bool, text: &str) -> bool { asking && !(chat && text.len() <= MAX_CHAT) }
+const MAX_CHAT: usize = 4_000;
+
 /// Stop was pressed in the main window: a text still waiting for Send is not sent.
 #[tauri::command]
 pub fn ai_dont_send() { if let Some(w) = waiting().take() { let _ = w.answer.send(false); } }
@@ -654,7 +688,7 @@ fn put_back(h: &crate::hidden::Hidden, reply: String) -> String {
 /// One instruction and one text to the chosen model; its whole reply, or None when the person chose not to send it.
 #[tauri::command]
 /// `id`: the page's number for this request, which `ai_cancel` stops it by.
-pub async fn ai_ask(app: tauri::AppHandle, provider: String, address: String, model: String, system: String, text: String, schema: Option<Value>, id: Option<u64>, long: Option<bool>) -> Result<Option<String>, String> {
+pub async fn ai_ask(app: tauri::AppHandle, provider: String, address: String, model: String, system: String, text: String, schema: Option<Value>, id: Option<u64>, long: Option<bool>, chat: Option<bool>) -> Result<Option<String>, String> {
     /* (the AI switch, aiswitch.rs: nothing is sent to any model unless it is on Ask) */
     if crate::aiswitch::mode() != "ask" { return Err("AI is switched off in Settings, Intelligence.".into()); }
     let Some(base) = base(&provider, &address) else { return Err(no_address(&provider)) };
@@ -670,10 +704,12 @@ pub async fn ai_ask(app: tauri::AppHandle, provider: String, address: String, mo
     tauri::async_runtime::spawn_blocking(move || {
         let stop = ticket.as_ref().map(|t| t.flag.clone()).unwrap_or_default();
         if typed(&provider) && !approved(&app, &provider, &base) { return Err(NOT_ALLOWED.to_string()); }
-        /* a model on this PC: the text stays on it. Everything else is seen first, each time */
+        /* a model on this PC: the text stays on it. Everything else is seen first, unless the person turned that off, or
+           it is only what they typed in Ask (`shown_first`) */
         let stays = provider == "local" && this_pc(&base);
         let shown = json!({ "provider": provider, "address": if typed(&provider) { base.as_str() } else { "" }, "model": model, "system": system, "text": text });
-        if !stays && !agreed(&app, shown, id)? { return Ok(None); }
+        let first = shown_first(ask_first(&app), chat == Some(true), shown["text"].as_str().unwrap_or_default());
+        if !stays && first && !agreed(&app, shown, id)? { return Ok(None); }
         /* stopped before it went (while the Send window was open, or before): nothing goes */
         if stop.load(Ordering::SeqCst) { return Ok(None); }
         /* every model is asked to answer as it writes (`ask_model`), on a thread of its own, so a stop ends the wait at
@@ -760,6 +796,16 @@ mod tests {
         assert_eq!(key_for("local", &lan, None), Ok(None));
         /* a provider's own key is never sent over http */
         assert!(key_for("openai", &url::Url::parse("http://api.openai.com/v1").unwrap(), k()).is_err());
+    }
+    #[test]
+    fn text_from_files_is_shown_first_until_that_is_turned_off() {
+        assert!(shown_first(true, false, "Passages from the person's files"));
+        assert!(!shown_first(true, true, "Question: hello"));
+        assert!(shown_first(true, true, &"x".repeat(MAX_CHAT + 1)));
+        assert!(!shown_first(false, false, "Passages from the person's files"));
+        /* asking stays on when it was never set, or the file says anything else */
+        assert!(!says_off(None) && !says_off(Some(String::new())) && !says_off(Some("on".into())) && !says_off(Some("offx".into())));
+        assert!(says_off(Some("off\n".into())));
     }
     #[test]
     fn only_where_allowed() {

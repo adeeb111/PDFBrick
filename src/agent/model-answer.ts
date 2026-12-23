@@ -29,7 +29,7 @@ const near = (units: Doc['units'], current: number) => units.filter(u => u.page 
 const digits = (s: string) => new Set([...s.matchAll(/\d[\d.,]*\d|\d{2,}/g)].map(m => m[0].replace(/[.,]/g, '')));
 
 /** The model's reply, or null when it was not sent, stopped, or came back empty (then MindBot's own reply stands). */
-export async function modelAnswer(question: string, src: Sources): Promise<Reply | null> {
+export async function modelAnswer(question: string, src: Sources): Promise<{ reply: Reply; plain: boolean } | null> {
   if (!src.ask) return null;
   const [{ retrieve }, { withWords }, { aimedAtAI }, { hiddenIn, waited }] = await Promise.all([import('./find'), import('./ask-docs'), import('./hidden'), import('./chat')]);
   const n = src.passages ?? 6, { greets } = await import('./talk'), files = !greets(question);
@@ -49,16 +49,18 @@ export async function modelAnswer(question: string, src: Sources): Promise<Reply
   const clean = found.map(p => ({ ...p, text: p.text.split(/(?<=[.!?])\s+|\n+/).filter(x => !aimedAtAI(x)).join('\n').trim() })).filter(p => p.text);
   const flags = await hiddenIn(clean, src.read, src.attached);
   const shown = clean.filter(p => { const h = flags.get(p); return !h || h === 'white'; }).map(p => ({ p, text: p.text }));
-  const text = [src.before ? `Earlier in this chat:\n${src.before}` : '', shown.length ? `Passages from the person's files:\n${shown.map((x, i) => `[${i + 1}] ${x.p.name}, ${x.p.where}\n${x.text}`).join('\n\n')}` : !files ? '' : late ? 'The person\'s files were still loading, so none could be looked at.' : 'No passage in the person\'s files fits the question.',
+  /* a greeting needs nothing said before it; what was typed, with nothing from a file, is sent without being shown first */
+  const before = files ? src.before : '', plain = !shown.length && (!before || !!src.beforePlain);
+  const text = [before ? `Earlier in this chat:\n${before}` : '', shown.length ? `Passages from the person's files:\n${shown.map((x, i) => `[${i + 1}] ${x.p.name}, ${x.p.where}\n${x.text}`).join('\n\n')}` : !files ? '' : late ? 'The person\'s files were still loading, so none could be looked at.' : 'No passage in the person\'s files fits the question.',
     `Question: ${question}`].filter(Boolean).join('\n\n');
-  const said = (await waited(src)!(SYSTEM, text, undefined))?.trim();
+  const said = (await waited(src)!(SYSTEM, text, undefined, undefined, plain))?.trim();
   if (!said) return null;
   const used = [...new Set([...said.matchAll(/\[(\d+(?:\s*,\s*\d+)*)\]/g)].flatMap(m => m[1].split(',').map(Number)))].filter(i => i >= 1 && i <= shown.length);
-  const plain = said.replace(/\s*\[\d+(?:\s*,\s*\d+)*\]/g, '').replace(/\*\*(.+?)\*\*/g, '$1');
+  const words = said.replace(/\s*\[\d+(?:\s*,\s*\d+)*\]/g, '').replace(/\*\*(.+?)\*\*/g, '$1');
   src.why?.push(shown.length ? `Sent the question and ${shown.length} ${shown.length === 1 ? 'passage' : 'passages'} to ${src.via?.name ?? 'the model'}.` : `Sent the question to ${src.via?.name ?? 'the model'}: no passage in your files fits it.`);
-  if (!used.length) return { kind: 'say', text: plain };
+  if (!used.length) return { plain, reply: { kind: 'say', text: words } };
   const cites: Cite[] = used.map(i => { const p = shown[i - 1].p; return { path: p.path, name: p.name, where: p.where, page: p.page, modified: p.modified, quote: shown[i - 1].text.split('\n')[0].slice(0, 200) } as Cite; });
   /* a number in the answer that no passage has is said, not passed on in silence */
-  const has = digits(`${question}\n${shown.map(x => x.text).join('\n')}`), odd = [...plain.matchAll(/\d[\d.,]*\d|\d{2,}/g)].map(m => m[0]).filter(x => !has.has(x.replace(/[.,]/g, '')));
-  return { kind: 'answer', text: plain, cites, from: 'model', fixed: [], ...(odd.length ? { note: `Not written in your files: ${[...new Set(odd)].slice(0, 4).join(', ')}. Check it.` } : {}) };
+  const has = digits(`${question}\n${shown.map(x => x.text).join('\n')}`), odd = [...words.matchAll(/\d[\d.,]*\d|\d{2,}/g)].map(m => m[0]).filter(x => !has.has(x.replace(/[.,]/g, '')));
+  return { plain: false, reply: { kind: 'answer', text: words, cites, from: 'model', fixed: [], ...(odd.length ? { note: `Not written in your files: ${[...new Set(odd)].slice(0, 4).join(', ')}. Check it.` } : {}) } };
 }

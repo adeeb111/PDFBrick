@@ -88,7 +88,7 @@ function draw() {
     <ul class="nb-srcs">${src.map(row).join('') || `<li class="hint">${esc(t('Ask reads this notebook\'s pages. Add files to ask them too.'))}</li>`}</ul>
     <form class="nb-askf" data-q="form"><label class="sr-hide" for="nb-askq">${esc(t('Ask this notebook'))}</label>
       <input id="nb-askq" type="search" data-q="q" placeholder="${esc(t('Ask this notebook'))}" autocomplete="off"${askOn() ? '' : ' disabled'}>
-      <button class="primary press" type="submit"${askOn() ? '' : ' disabled'}>${esc(t('Ask'))}</button></form>
+      <button class="iconbtn primary press" type="submit" aria-label="${esc(t('Ask'))}" title="${esc(t('Ask'))} (Enter)"${askOn() ? '' : ' disabled'}>${ic('<path d="M12 19V5M6 11l6-6 6 6"/>')}</button></form>
     ${askOn() ? '' : `<p class="hint">${esc(t('Ask is off. Turn it on in Settings ▸ Intelligence.'))}</p>`}
     <div class="nb-answers" aria-live="polite">${shown.map(answerCard).join('')}</div>`;
 }

@@ -103,7 +103,7 @@ it('a switch the desktop could not change stays where it was, and it is said', a
 it('with your agent chosen, Settings never says that nothing leaves this PC', async () => {
   await S.setAiSwitch('mcp');
   expect(W.intelligenceHtml()).not.toContain('Nothing leaves this computer');
-  expect(W.intelligenceHtml()).not.toContain('You approve each text');
+  expect(W.intelligenceHtml()).not.toContain('only text you ask about');
   await S.setAiSwitch('ask');
   expect(W.intelligenceHtml()).toContain('Nothing leaves this computer');
 });

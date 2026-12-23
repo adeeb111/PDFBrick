@@ -469,7 +469,8 @@ const sayCloseFirst = () => toast(t('Not opened: close the window in front first
 /** The house tab: the start screen, with the open files left in their tabs. Drawings go into the PDF first, as
  *  when leaving Edit or Draw any other way. */
 function showStart() {
-  if (state.atStart && state.workspace === 'home') return;
+  /* (Your files and Templates are pages of the start screen: from them Home goes back to it) */
+  if (state.atStart && state.workspace === 'home') { void import('./start').then(m => m.backToStart()); return; }
   state.atStart = true; state.workspace = 'home';
   refresh('chrome', 'workspace', 'status');
 }

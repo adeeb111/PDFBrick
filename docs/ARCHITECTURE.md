@@ -31,7 +31,7 @@ History and versions, then Put back.
 Files are read, changed and saved on your device; no server receives them. There is no account, no analytics and no
 telemetry. The window may reach GitHub when you press Check for updates, and Crossref and OpenAlex when you press Find
 papers in Research (the words you typed, or a DOI). Text goes to an
-AI model only if you set one up, and only after you see it and press Send.
+AI model only if you set one up; text from files is shown first unless the person turned that off (`ai.rs` `ask_first`).
 
 ## The shared workbook engine
 
@@ -52,8 +52,9 @@ it runs. `evidence.ts` decides whether an answer is verified.
 
 MindBot answers the questions, built from one pinned commit (`vendor/mindbot/`, its commit in `vendor/MINDBOT-PIN.md`),
 in a worker of its own (`src/mindbot/worker.ts`) with PDFBrick as its host. It reads only through
-`src/mindbot/bridge.ts`, cannot change a file, and uses no AI model. A model chosen in Settings ▸ Intelligence is for
-writing only (`src/ai/assistant.ts`).
+`src/mindbot/bridge.ts`, cannot change a file, and uses no AI model. A model chosen in Settings ▸ Intelligence answers
+what MindBot would answer in words, from the passages that fit (`src/agent/model-answer.ts`), and writes in Edit
+(`src/ai/assistant.ts`).
 
 ## AI models and what is sent
 
