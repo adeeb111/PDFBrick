@@ -542,6 +542,7 @@ function caveat(m: Msg): string {
   const k = m.reply?.kind ?? '', v = m.via;
   const line = k === 'written' && m.reply?.kind === 'written' && m.reply.offline ? en('Checked on this PC by rules, with no model. It can miss mistakes.')
     : k === 'written' ? en('Written by {name}. Read it before you use it.', { name: v?.name ?? en('the model') })
+    : k === 'say' && v ? en('Written by {name}, not from your files.', { name: v.name })
     : !CAVEAT.has(k) ? '' : v?.leaves ? en('Sent to {name} after you pressed Send. Can be inaccurate: check the source.', { name: v.name })
     : en('Fully offline, so answers can be inaccurate. Check the source.');
   return line ? `<small class="chatcaveat">${esc(line)}</small>` : '';
@@ -602,6 +603,7 @@ export function openChat(o: { keyboard?: boolean; write?: Write; /** the text in
     <section class="askpane" data-pane="memory" role="tabpanel" hidden></section>
     <section class="askpane" data-pane="academy" role="tabpanel" hidden></section>
     <section class="asksheet" data-sheet aria-label="${esc(en('Ask settings'))}" hidden></section>
+    <section class="asksetup" data-setupcard aria-label="${esc(en('Set up'))}" hidden></section>
     <div class="chatlog"></div>
     <div data-said role="status" aria-live="polite" style="${HIDDEN}"></div>
     <form class="chatbar"><button type="button" class="iconbtn press" data-attach aria-label="${esc(en('Attach files'))}" title="${esc(en('Attach files'))}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button>
@@ -622,7 +624,7 @@ export function openChat(o: { keyboard?: boolean; write?: Write; /** the text in
      Ask's own Memory window stays one button away */
   const tab = async (to: string) => {
     for (const b of el.querySelectorAll<HTMLElement>('[data-tab]')) b.setAttribute('aria-selected', String(b.dataset.tab === to));
-    for (const x of el.querySelectorAll<HTMLElement>('.chatlog, .chatbar, [data-what], .askfoot')) x.style.display = to === 'chat' ? '' : 'none';
+    for (const x of el.querySelectorAll<HTMLElement>('.chatlog, .chatbar, [data-what], .askfoot, .asksetup')) x.style.display = to === 'chat' ? '' : 'none';
     for (const p of el.querySelectorAll<HTMLElement>('[data-pane]')) p.hidden = p.dataset.pane !== to;
     if (to === 'chat') { el.querySelector<HTMLInputElement>('[data-say]')?.focus(); return; }
     const pane = el.querySelector<HTMLElement>(`[data-pane="${to}"]`)!;
@@ -641,11 +643,19 @@ export function openChat(o: { keyboard?: boolean; write?: Write; /** the text in
   let spot: Spot | null = o.write?.spot ?? o.spot ?? null, after = o.write?.after;
   let chosen: Awaited<ReturnType<typeof chosenModel>> = null;
   const switcher = el.querySelector<HTMLButtonElement>('[data-model]')!, menu = el.querySelector<HTMLElement>('[data-menu]')!;
-  /* the line under the title: Ask answers on this PC, and a model chosen is for writing */
+  /* what the choice needs and where to type, until it is set up and closed (ask-setup.ts) */
+  const drawSetup = async () => {
+    const S = await import('./ask-setup'), s = await S.setupNow().catch(() => null), box = el.querySelector<HTMLElement>('[data-setupcard]')!;
+    box.hidden = !S.setupShown(s);
+    if (s && !box.hidden) box.innerHTML = S.setupHtml(s);
+  };
+  const desktopNow = () => '__TAURI_INTERNALS__' in window;
+  /* the line under the title: who answers, MindBot on this PC or the model chosen */
   const showModel = async () => {
     chosen = await chosenModel().catch(() => null);
-    el.querySelector<HTMLElement>('[data-sub]')!.textContent = agentOn() ? en('Your agent · Ask answers offline') : !chosen ? en('Fully offline chatbot') : chosen.leaves ? en('Answers offline · writes with {name}', { name: chosen.name }) : en('Answers offline · writes with {name}', { name: chosen.model });
+    el.querySelector<HTMLElement>('[data-sub]')!.textContent = agentOn() ? en('Your agent · Ask answers offline') : !chosen ? (state.prefs.aiMode !== 'offline' && desktopNow() ? en('Not set up · answers offline') : en('Fully offline chatbot')) : en('{name} connected', { name: chosen.name });
     switcher.classList.toggle('on', !!chosen || agentOn()); switcher.classList.toggle('leaves', !!chosen?.leaves);
+    await drawSetup();
   };
   modelChanged = () => { void showModel(); usesLine(); };
   void showModel();
@@ -653,13 +663,13 @@ export function openChat(o: { keyboard?: boolean; write?: Write; /** the text in
     const C = await import('../ai/client');
     const p = state.prefs, desk = C.desktopApp();
     const ready = (mode: typeof p.aiMode) => desk && !C.notReady({ ...p, aiMode: mode });
-    const L = C.target({ ...p, aiMode: 'local' })!, K = C.target({ ...p, aiMode: 'connected' })!;
+    const L = C.target({ ...p, aiMode: 'local' })!, K = C.target({ ...p, aiMode: 'connected' })!, key = K.provider === 'custom' || await C.hasKey(K.provider);
     const opt = (mode: typeof p.aiMode | 'agent', icon: string, title: string, line: string) => `<button role="menuitemradio" class="askopt press" data-mode="${mode}" aria-checked="${(agentOn() ? 'agent' : p.aiMode) === mode}"><svg viewBox="0 0 24 24" aria-hidden="true">${icon}</svg><span><b>${esc(title)}</b><small>${esc(line)}</small></span><svg class="askcheck" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 7 10 17l-5-5"/></svg></button>`;
-    const later = (mode: typeof p.aiMode, line: string) => (!desk ? en('In the desktop app') : ready(mode) ? line : en('Set up in Settings'));
+    const later = (mode: typeof p.aiMode, line: string) => (!desk ? en('In the desktop app') : ready(mode) && (mode !== 'connected' || key) ? line : en('Not set up yet'));
     return opt('offline', '<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>', en('Offline'), en('Nothing leaves this PC'))
       + opt('local', '<rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/>', en('Local AI'), later('local', `${L.model} · ${L.leaves ? en('on your network') : en('stays on this PC')}`))
       + opt('connected', '<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c3 3.5 3 14.5 0 18M12 3c-3 3.5-3 14.5 0 18"/>', K.name, later('connected', `${K.model} · ${en('you see each text before it is sent')}`))
-      + opt('agent', '<rect x="4" y="8" width="16" height="11" rx="3"/><path d="M12 8V4M9 13h.01M15 13h.01M2 13v2M22 13v2"/>', en('Your agent'), desk ? en('Claude or another AI app uses PDFBrick\'s tools. Ask answers offline.') : en('In the desktop app'))
+      + opt('agent', '<rect x="4" y="8" width="16" height="11" rx="3"/><path d="M12 8V4M9 13h.01M15 13h.01M2 13v2M22 13v2"/>', en('Your agent'), desk ? en('Claude or another AI app uses PDFBrick\'s tools. You type in that app.') : en('In the desktop app'))
       + (settingsRow ? `<button role="menuitem" class="askopt askset press" data-aisettings><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9 7 7M17 17l2.1 2.1M4.9 19.1 7 17M17 7l2.1-2.1"/></svg><span><b>${esc(en('Settings ▸ Intelligence'))}</b></span></button>` : '');
   };
   const drawMenu = async () => { menu.innerHTML = await modelOptions(); };
@@ -686,11 +696,11 @@ export function openChat(o: { keyboard?: boolean; write?: Write; /** the text in
     const rowOf = (label: string, ctl: string) => `<div class="askrow"><span>${esc(label)}</span>${ctl}</div>`;
     const folders = desk ? [...new Set((await F.indexed().catch(() => [])).map(e => e.folder))].sort() : [];
     const tick = (on: boolean) => `<svg viewBox="0 0 24 24" aria-hidden="true">${on ? '<path d="M20 7 10 17l-5-5"/>' : '<path d="M6 6l12 12M18 6 6 18"/>'}</svg>`;
-    const sends = agentOn() ? en('PDFBrick sends nothing. Your agent can read the files you allow it, and its app may send that text to its own provider.') : !chosen ? en('Nothing. Everything stays on this PC.') : chosen.leaves ? en('Only the text you write with, to {name}, after you see it and press Send. Answers are made on this PC.', { name: chosen.name }) : en('Nothing leaves this PC: the model runs on it.');
+    const sends = agentOn() ? en('PDFBrick sends nothing. Your agent can read the files you allow it, and its app may send that text to its own provider.') : !chosen ? en('Nothing. Everything stays on this PC.') : chosen.leaves ? en('Your question with the lines that fit it, or the text you write with, to {name}, after you see it and press Send.', { name: chosen.name }) : en('Nothing leaves this PC: the model runs on it.');
     sheet.innerHTML = `<div class="askshead"><h3>${esc(en('Ask settings'))}</h3><button class="iconbtn press" data-sheetx aria-label="${esc(en('Close'))}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div>
       <section><h4>${esc(en('Model'))}</h4><div class="askopts" role="radiogroup">${await modelOptions(false)}</div>
         ${rowOf(en('Passages per answer'), seg('passages', [[3, '3'], [6, '6'], [10, '10']], a.passages))}
-        <small class="chatmeta">${esc(en('A model is used for writing only: improve, translate, summarize. Answers are made on this PC without one.'))}</small></section>
+        <small class="chatmeta">${esc(en('A model chosen here answers your questions and writes. Finding files, sums and flows are done on this PC.'))}</small></section>
       <section><h4>${esc(en('Files'))}</h4>
         <p class="asklbl">${esc(en('Reads'))}</p>
         <ul class="askfolders">${folders.map(f => `<li><label><input type="checkbox" role="switch" data-folder="${esc(f)}" ${a.skip.includes(f) ? '' : 'checked'}><span dir="ltr">${esc(f)}</span></label></li>`).join('') || `<li class="chatmeta">${esc(desk ? en('No folders indexed yet.') : en('Folders are read in the desktop app.'))}</li>`}
@@ -890,7 +900,7 @@ export function openChat(o: { keyboard?: boolean; write?: Write; /** the text in
       let asked = false;
       const sources: Sources = { why: steps, docs: askDocs, attached: mine, kinds: mine.length ? myKinds : undefined, model, via, ask: async (s, u, schema, stop) => { waiting = true; const c = held(stop); try { const r = await complete(s, u, undefined, undefined, schema, { stop: c.signal }); if (r !== null) asked = true; return r; } finally { waiting = false; live.delete(c); } }, before: A.history ? await before() : undefined, shell: async l => (await import('../terminal/terminal')).runLine(l), check: () => void import('./learner').then(m => m.checkFiles(true)), forgetFiles: async () => (await import('./learner')).forgetFiles(), languages: async template => (await import('@tauri-apps/api/core')).invoke('ask_languages', { template }), preparing: () => foldersNow?.indexProgress() ?? null, passages: A.passages, length: A.length, prev, lastKind, wait: chosen?.leaves ? 600_000 : undefined, last: last?.steps, meaning: await meaning(), packs: async () => (await import('./packs')).packDocs(), app: async () => (await import('./app-knows')).appKnows(), books: booksFor, read: readFor, pdfText, here: await hereNow().catch(() => undefined), findHere, tools: toolsFor };
       /* MindBot answers (in its worker, reading only what Ask may read); when it cannot, the reply says so */
-      let reply: Reply, by: 'mindbot' | undefined;
+      let reply: Reply, by: 'mindbot' | undefined, kept0: string | undefined;
       const done = preset ? null : await filesCommand(text, sources);
       const kept = preset || done || mine.length ? null : (await import('./memory')).pinnedFor(text, await openMark());
       /* "no, without the page numbers", "the lease instead": the plan just shown is changed, or called off */
@@ -902,9 +912,20 @@ export function openChat(o: { keyboard?: boolean; write?: Write; /** the text in
       else if (kept) { reply = { kind: 'answer', text: kept.text, cites: [{ path: `pin:${kept.at}`, name: en('Your pinned answer'), where: 'File name' }, ...kept.cites.filter(c => !c.path.startsWith('pin:'))], from: 'files', fixed: [] }; steps.push('You kept this answer for this question.'); }
       else if (done) reply = done;
       else {
-        const got = await (await import('../mindbot/client')).answerWith(text, sources).catch(e => ({ error: String((e as Error)?.message ?? e) }));
+        const T = await import('./talk');
+        /* (a greeting to the model chosen goes straight to it: it does not wait for the files) */
+        const got = chosen && !mine.length && T.greets(text) ? { reply: { kind: 'say', text: en('Hi. What can I find for you?') } as Reply, why: [], ms: 0, heapMB: 0, hello: true } : await (await import('../mindbot/client')).answerWith(text, sources).catch(e => ({ error: String((e as Error)?.message ?? e) }));
         if ('reply' in got) { reply = got.reply; by = 'mindbot'; steps.push(...got.why, `Answered by MindBot in ${got.ms} ms${got.heapMB ? `, its worker using ${got.heapMB} MB` : ''}.`); }
         else { reply = { kind: 'say', text: en('MindBot could not answer this time. Ask again in a moment.') }; steps.push(`MindBot did not answer: ${got.error}.`); }
+        /* a model is chosen: a question answered in words is its to answer (model-answer.ts); MindBot's reply stands when
+           nothing was sent, or it failed */
+        if (chosen && since === cleared && ((await import('./model-answer')).takesOver(reply) || !('reply' in got) || 'hello' in got)) {
+          if (mine.length) kept0 = en('Answered on this PC: attached files are not sent to {name}.', { name: chosen.name });
+          else try {
+            const own = await (await import('./model-answer')).modelAnswer(text, sources);
+            if (own) { reply = own; by = undefined; } else kept0 = en('Not sent to {name}: answered on this PC.', { name: chosen.name });
+          } catch (e) { kept0 = en('{name} did not answer: {why} This is from this PC.', { name: chosen.name, why: String((e as Error)?.message ?? e).replace(/([^.!?])$/, '$1.') }); }
+        }
       }
       if (since !== cleared) return;
       tieToTabs(reply, now);
@@ -924,7 +945,7 @@ export function openChat(o: { keyboard?: boolean; write?: Write; /** the text in
       const doing = missed0 && (await import('./find')).DOING_VERBS.test(text.trim().toLowerCase().replace(/^(?:please|can you|could you)\s+/, '').split(/\s+/)[0]);
       const book = missed0 && !doing && by && !mine.length ? await sheetNow().catch(() => null) : null;
       if (book) { const heads = await headingsOf(book); if (heads) reply = { kind: 'none', text: en('I could not work that out from {book}. Ask with its own headings and values: {heads}.', { book: book.name, heads }) }; }
-      const hint = missed0 && by && (await import('./lang')).notEnglish(text) ? en('Ask understands English best. Try the question in English.') : undefined;
+      const hint = kept0 ?? (missed0 && by && (await import('./lang')).notEnglish(text) ? en('Ask understands English best. Try the question in English.') : undefined);
       /* (the person's time in the Send window is not the reply's) */
       const pb: Msg = { id: crypto.randomUUID(), who: 'pb', at: Date.now(), reply, ...(by ? { by } : {}), ...(hint ? { hint } : {}), why: steps.length ? steps : undefined, ms: Math.round(performance.now() - t0), via: model && (asked || (reply.kind === 'multi' ? reply.parts.map(x => x.reply) : [reply]).some(x => 'from' in x && x.from === 'model')) ? via : undefined };
       const taken = (k: number) => { const t = plans.find(p => p.k === k)?.take; return t ? t.map(i => mine[i]) : mine; };
@@ -978,19 +999,27 @@ export function openChat(o: { keyboard?: boolean; write?: Write; /** the text in
       }
       return;
     }
+    if (ds.setupok !== undefined) { const S = await import('./ask-setup'); S.closeSetup(S.choiceNow()); await showModel(); input.focus(); return; }
+    if (ds.setup === 'settings') { toSettings(); return; }
+    if (ds.setup === 'copy') {
+      try { await navigator.clipboard.writeText(await (await import('./ask-setup')).agentSettings()); toast(en('Copied. Paste it into your AI app\'s MCP settings.')); }
+      catch { toast(en('The clipboard is not available here.'), 'bad'); }
+      return;
+    }
     if (ds.mode) {
+      (await import('./ask-setup')).closeSetup(null);
       const C = await import('../ai/client');
       /* your agent: Ask stays open and answers offline; any other choice ends the agent's use of PDFBrick at once */
       if (ds.mode === 'agent') {
         if (!C.desktopApp()) return;
-        if (!agentOn() && await setAiSwitch('mcp')) toast(en('Your agent can use PDFBrick now. Talk to it in its own app.'));
+        if (!agentOn()) await setAiSwitch('mcp'); else await showModel();
         shown(); await toggleMenu(false);
         if (!sheet.hidden) await drawSheet(); else switcher.focus();
         return;
       }
       if (agentOn() && !await setAiSwitch('ask')) return;
       const mode = ds.mode as typeof state.prefs.aiMode;
-      if (mode !== 'offline' && (!C.desktopApp() || C.notReady({ ...state.prefs, aiMode: mode }))) { if (C.desktopApp()) { state.prefs.aiMode = mode; await saveMode(); toSettings(); } return; }
+      if (mode !== 'offline' && (!C.desktopApp() || C.notReady({ ...state.prefs, aiMode: mode }))) { if (C.desktopApp()) { state.prefs.aiMode = mode; await saveMode(); await toggleMenu(false); if (!sheet.hidden) await drawSheet(); } return; }
       state.prefs.aiMode = mode; await saveMode(); await toggleMenu(false);
       if (!sheet.hidden) await drawSheet(); else switcher.focus();
       return;

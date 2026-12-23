@@ -2,7 +2,7 @@
 // on the Maple Plumbing invoice?" is answered from the invoice, not with "Not in your files" (tester 2026-12-14). The
 // tab in front is Ask's open file and is not handed over twice; a closed tab is let go.
 import { describe, expect, it } from 'vitest';
-import { tabDocs, tabOf, type Tab } from '../src/agent/open-tabs';
+import { allTabDocs, tabDocs, tabOf, type Tab } from '../src/agent/open-tabs';
 import { createEngine } from '../src/mindbot/engine';
 import { remoteFrom, askFrom } from '../src/mindbot/remote';
 import type { Sources } from '../src/agent/chat';
@@ -32,6 +32,19 @@ describe('Ask and the other open tabs', () => {
     expect(reads).toBe(1);
     await tabDocs([v2[0]], 'lease', counted);
     await tabDocs(v2, 'lease', counted);
+    expect(reads).toBe(2);
+  });
+
+  it('a long book open alone is not read whole before an answer, and one behind is not waited for', async () => {
+    let reads = 0;
+    expect(await allTabDocs([tabs[0]], 'lease', async t => { reads++; return words(t); })).toEqual([]);
+    expect(reads).toBe(0);
+    const v3 = tabs.map(t => ({ ...t, rev: 3 }));
+    let done = () => {};
+    const slow = (t: Tab) => (reads++, t.id === 'inv' ? words(t) : new Promise<Awaited<ReturnType<typeof words>>>(r => { done = () => void words(t).then(r); }));
+    expect((await tabDocs(v3, null, slow, 50)).map(d => d.name)).toEqual(['invoice.pdf']);
+    done();
+    expect((await tabDocs(v3, null, slow, 50)).map(d => d.name)).toEqual(['lease.pdf', 'invoice.pdf']);
     expect(reads).toBe(2);
   });
 

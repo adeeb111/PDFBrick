@@ -858,7 +858,7 @@ function lineOf(passage: string, answerText: string): string {
   return passage.split(/(?<=[.!?])\s+/).map(x => ({ x, n: terms(x).filter(w => want.has(w)).length })).sort((p, q) => q.n - p.n)[0]?.x ?? passage;
 }
 /** Which passages come from text a reader may not see, or hold words aimed at AI tools. */
-async function hiddenIn(ps: Passage[], read?: (path: string) => Promise<Uint8Array>, /** files given with the question, which have no path */ attached: { name: string; bytes: Uint8Array }[] = []): Promise<Map<Passage, Cite['hidden']>> {
+export async function hiddenIn(ps: Passage[], read?: (path: string) => Promise<Uint8Array>, /** files given with the question, which have no path */ attached: { name: string; bytes: Uint8Array }[] = []): Promise<Map<Passage, Cite['hidden']>> {
   const out = new Map<Passage, Cite['hidden']>(), given = new Map(attached.map(f => [f.name, f.bytes]));
   for (const p of ps) if (aimedAtAI(p.text)) out.set(p, 'aimed');
   const byFile = new Map<string, Passage[]>();

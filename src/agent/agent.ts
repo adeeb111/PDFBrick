@@ -143,8 +143,10 @@ export async function resolveBrick(name: unknown): Promise<string | null> {
 /** The model chosen in Settings ▸ Intelligence, when it is ready to use: its name, and whether text sent to it leaves
  *  this PC (then the desktop app shows each text first, in its Send window). */
 export async function chosenModel(): Promise<{ name: string; model: string; leaves: boolean } | null> {
-  const { target, notReady, desktopApp } = await import('../ai/client');
+  const { target, notReady, desktopApp, hasKey } = await import('../ai/client');
   const tg = target();
+  /* a provider without its key cannot write anything yet */
+  if (tg && tg.provider !== 'local' && tg.provider !== 'custom' && !await hasKey(tg.provider)) return null;
   return tg && desktopApp() && !notReady() ? { name: tg.name, model: tg.model, leaves: tg.leaves } : null;
 }
 

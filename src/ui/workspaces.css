@@ -3565,12 +3565,12 @@ img.devico, img.myic { object-fit: contain; }
    readers), so none is pushed out of reach */
 body.asking .readbar .rbtn > span:not(.rside) { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 body.asking .readbar .rsearch { min-width: 0; flex: 0 1 200px; }
-.asktitle { flex: 1 1 auto; display: flex; flex-direction: column; align-items: flex-start; line-height: 1.2; min-width: 0; }
+.asktitle { flex: 1 1 0; display: flex; flex-direction: column; align-items: flex-start; line-height: 1.2; min-width: 0; }
 .askmodel { max-width: 100%; }
 /* Ask is a pilot in 1.1 (MindBot answers): a quiet tag beside the title, not a warning */
 .askpilot { display: inline-block; margin-inline-start: 6px; padding: 0 6px; border: 1px solid var(--line); border-radius: 999px; color: var(--muted); font-size: 10px; font-weight: 500; line-height: 16px; vertical-align: 2px; letter-spacing: .02em; }
 /* the line under the title is the model switch: a dot says where answers come from (hollow: offline; filled: a model) */
-.askmodel { all: unset; box-sizing: border-box; display: inline-flex; align-items: center; gap: 5px; max-width: 220px; margin-inline-start: -5px; padding: 1px 5px; border-radius: 6px; color: var(--muted); font-size: 11px; cursor: pointer; transition: transform 160ms cubic-bezier(.23, 1, .32, 1); }
+.askmodel { all: unset; box-sizing: border-box; display: inline-flex; align-items: center; gap: 5px; max-width: 100%; margin-inline-start: -5px; padding: 1px 5px; border-radius: 6px; color: var(--muted); font-size: 11px; cursor: pointer; transition: transform 160ms cubic-bezier(.23, 1, .32, 1); }
 .askmodel span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .askmodel i { width: 6px; height: 6px; flex: none; border-radius: 50%; border: 1.5px solid currentColor; box-sizing: border-box; }
 .askmodel.on i { background: var(--text); border-color: var(--text); } .askmodel.on { color: var(--text-2, var(--text)); }
@@ -3586,6 +3586,16 @@ body.asking .readbar .rsearch { min-width: 0; flex: 0 1 200px; }
 .askopt .askcheck { visibility: hidden; color: var(--text); } .askopt[aria-checked="true"] .askcheck { visibility: visible; }
 .askopt:focus-visible { outline: 2px solid var(--ink); outline-offset: -2px; } @media (hover: hover) { .askopt:hover { background: var(--hover); } }
 .askset { border-top: 1px solid var(--line); border-radius: 0 0 8px 8px; margin-top: 4px; }
+/* what the choice at the top of Ask needs, until it is set up */
+.asksetup { flex: none; margin: 10px 12px 0; padding: 12px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); font-size: 13px; }
+.asksetup[hidden] { display: none; }
+.askset-h { display: flex; align-items: center; justify-content: space-between; gap: 8px; } .askset-h h3 { margin: 0; font-size: 13px; font-weight: 600; }
+.asksetup ol { list-style: none; margin: 8px 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.asksetup li { display: flex; align-items: center; gap: 8px; } .asksetup li > span { flex: 1; min-width: 0; }
+.asksetup li i { display: grid; place-items: center; width: 20px; height: 20px; flex: none; border: 1px solid var(--line-strong); border-radius: 50%; font-size: 11px; font-style: normal; color: var(--muted); }
+.asksetup li i svg { width: 12px; height: 12px; fill: none; stroke: currentColor; stroke-width: 2.5; stroke-linecap: round; stroke-linejoin: round; color: var(--text); }
+.asksetup li button { flex: none; } .asksetup p { margin: 0; font-size: 12px; color: var(--muted); }
+.asksetup .vh { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 /* writing in Edit: the actions as chips with icons, two to a row */
 .suggwrite { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .suggwrite .sugg-item { display: flex; align-items: center; gap: 8px; }

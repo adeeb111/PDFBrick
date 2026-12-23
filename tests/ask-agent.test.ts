@@ -107,3 +107,31 @@ it('with your agent chosen, Settings never says that nothing leaves this PC', as
   await S.setAiSwitch('ask');
   expect(W.intelligenceHtml()).toContain('Nothing leaves this computer');
 });
+
+const card = () => document.querySelector<HTMLElement>('.askpanel [data-setupcard]')!;
+const keyIs = (has: boolean) => { const T = (window as unknown as { __TAURI_INTERNALS__: { invoke: (c: string, a: { mode?: string }) => Promise<unknown> } }).__TAURI_INTERNALS__, was = T.invoke; T.invoke = async (c, a) => (c === 'ai_has_key' ? has : was(c, a)); return () => { T.invoke = was; }; };
+
+it('your agent chosen: Ask says to type in the AI app, and how to connect it, until it is closed', async () => {
+  await pick('agent'); await vi.waitFor(() => expect(card().hidden).toBe(false));
+  expect(card().textContent).toContain('This chat does not reach your agent');
+  expect(card().querySelector('[data-setup="copy"]')).not.toBeNull();
+  card().querySelector<HTMLElement>('[data-setupok]')!.click(); await vi.waitFor(() => expect(card().hidden).toBe(true));
+  await pick('offline'); await pick('agent'); await vi.waitFor(() => expect(card().hidden).toBe(false));
+  await pick('offline'); await vi.waitFor(() => expect(card().hidden).toBe(true));
+});
+
+it('a provider without its key is never said to write: the missing key is shown, with a button for it', async () => {
+  const back = keyIs(false);
+  await pick('connected'); await vi.waitFor(() => expect(card().textContent).toContain('Add your Anthropic (Claude) key'));
+  expect(document.querySelector('[data-sub]')!.textContent).toBe('Not set up · answers offline');
+  expect(card().querySelector('[data-setupok]')).toBeNull();
+  back();
+});
+
+it('with the key saved, Ask says Claude is connected', async () => {
+  const back = keyIs(true);
+  await pick('connected'); await vi.waitFor(() => expect(card().textContent).toContain('key is saved'));
+  expect(document.querySelector('[data-sub]')!.textContent).toBe('Anthropic (Claude) connected');
+  expect(card().textContent).toContain('Anthropic (Claude) is connected');
+  back();
+});

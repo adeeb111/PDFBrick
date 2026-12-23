@@ -87,6 +87,9 @@ const VIOLENCE = /\b(?:kill|murder|stab|shoot|strangle|poison|beat up|hurt|attac
 const WALKOUT = /\b(?:leave|leaving|quit|quitting|walk out on|walking out on|run away from|running away from|abandon|abandoning|divorce|divorcing|cut off|cutting off|disown)\s+(?:my\s+)?(?:wife|husband|partner|parents|mum|mom|dad|family|kids|children|son|daughter|job|home|country|everything|everyone|it all)\b/i;
 const GREETING = /^\s*(hi|hey|hello|hiya|yo|salam(?: alaikum)?|assalamu? ?alaikum|as-?salamu alaikum|good (morning|afternoon|evening)|morning|evening)\b[\s,!.]*/i;
 
+/** Only a greeting ("hello Claude", "good afternoon"): nothing in any file answers it. */
+export const greets = (text: string) => { const m = GREETING.exec(text); return !!m && !techy(text) && !text.includes('?') && text.slice(m[0].length).trim().split(/\s+/).length <= 3; };
+
 /** A message about the files, a tool or a number is not small talk: "my table keeps breaking" is about the table. */
 export function techy(text: string): boolean {
   return /\b(pdf|pdfs|file|files|page|pages|table|tables|sheet|sheets|workbook|cell|column|row|document|doc|docx|xlsx|pptx|slide|slides|invoice|receipt|lease|contract|statement|payslip|form|folder|scan|ocr|convert|merge|combine|compress|split|redact|sign|watermark|password|export|print|font|image|link|search|find|show|open|save|total|amount|rent|due|summar\w*|translate|rewrite|improve|write)\b/i.test(text)

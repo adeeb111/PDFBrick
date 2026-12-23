@@ -13,22 +13,34 @@ export const tabOf = (path: string): string | null => (path.startsWith(TAB) ? pa
 
 /* each tab's words, by its id and version: a second question does not read the tab again */
 const read = new Map<string, Doc>();
+/* tabs being read now: a question does not wait for a long book to be read to its end, the next one finds it read */
+const reading = new Map<string, Promise<Doc>>();
+/** How long one question waits for the open tabs' words (MindBot gives up on all files after some 8 s). */
+const TABS_WAIT = 4000;
 /** An open file's words; `front`: it is the file on screen. */
 export type TabDoc = Doc & { front?: boolean };
 /** The open tabs other than the one in front (`front`, null when none is), each with its words, for a question. A tab
  *  whose words cannot be read, or that has none (a scan), is left out. */
-export async function tabDocs(tabs: Tab[], front: string | null, words: (t: Tab) => Promise<Doc['units']>): Promise<Doc[]> {
+export async function tabDocs(tabs: Tab[], front: string | null, words: (t: Tab) => Promise<Doc['units']>, wait = TABS_WAIT): Promise<Doc[]> {
+  const until = Date.now() + wait;
   const out: Doc[] = [], open = new Set<string>();
   for (const t of tabs) {
     const key = `${t.id}:${t.rev}`;
     open.add(key);
     if (t.id === front) continue;
     let d = read.get(key);
-    if (!d) { d = { path: TAB + t.id, name: t.name, rev: key, units: await words(t).catch(() => []) }; read.set(key, d); }
-    if (d.units.length) out.push(d);
+    if (!d) {
+      const job = reading.get(key) ?? words(t).catch(() => [] as Doc['units']).then(units => { const got: Doc = { path: TAB + t.id, name: t.name, rev: key, units }; if (reading.delete(key)) read.set(key, got); return got; });
+      if (!read.has(key)) reading.set(key, job);
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      d = await Promise.race([job, new Promise<undefined>(r => { timer = setTimeout(() => r(undefined), Math.max(300, until - Date.now())); })]);
+      clearTimeout(timer);
+    }
+    if (d?.units.length) out.push(d);
   }
   /* (a closed tab, or an older version of one, is let go) */
   for (const k of [...read.keys()]) if (!open.has(k)) read.delete(k);
+  for (const k of [...reading.keys()]) if (!open.has(k)) reading.delete(k);
   return out;
 }
 
@@ -43,6 +55,8 @@ export async function tabWords(t: Tab): Promise<Doc['units']> {
 /** Every open tab with its words, the one in front marked: it is read on its own (chat-ui.ts, hereNow), but a total, a
  *  count or "which is the highest" is over all the open files (mindbot/remote.ts). Alone, it needs no list. */
 export async function allTabDocs(tabs: Tab[], front: string | null, words: (t: Tab) => Promise<Doc['units']>): Promise<TabDoc[]> {
+  /* (the one in front is read page by page on its own: a long book open alone was read whole here first, for nothing) */
+  if (tabs.every(t => t.id === front)) return [];
   const all = (await tabDocs(tabs, null, words)).map((d): TabDoc => (front !== null && d.path === TAB + front ? { ...d, front: true } : d));
   return all.every(d => d.front) ? [] : all;
 }
