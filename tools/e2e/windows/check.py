@@ -487,6 +487,8 @@ def removal():
     going = lambda: [(q.info['name'], ' '.join(q.info['cmdline'] or [])[:160]) for q in psutil.process_iter(['name', 'cmdline']) if any(k in (q.info['name'] or '').lower() for k in ('pdfbrick', 'uninst', 'un_', 'au_', 'webview2'))]
     before = going(); r = run(un, '/S'); gone = until(lambda: not EXE.exists(), 90); time.sleep(4)
     if not gone: SHOTS.mkdir(exist_ok=True); ImageGrab.grab().save(SHOTS / '60-uninstall.png'); print('before:', before, '| after:', going(), '| left:', [x.name for x in (LOCAL / 'PDFBrick').glob('*')], '| said:', r.returncode, r.stdout[-300:], r.stderr[-300:])
+    t = time.time(); until(lambda: not KEPT.exists(), 60)   # removed last, after the program
+    print('    kept copies, seconds after the program went and 4 more:', round(time.time() - t, 1), '| left:', [str(x.relative_to(KEPT)) for x in KEPT.rglob('*')][:20] if KEPT.exists() else [], '| running:', going())
     check('the uninstaller removes the program', not EXE.exists()); check('and the kept copies', not KEPT.exists()); check('and leaves the documents', (DOCS / 'Work' / 'lease.pdf').exists())
 
 def removal_again():
