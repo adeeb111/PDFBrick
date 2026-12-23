@@ -27,6 +27,11 @@ Holds everything made for 1.2.1, which was not released.
 - Paper to Data: a list with no total says which line had no amount read, instead of leaving it out of the sum unsaid
 - Excel: a formula or number format with `[$$-409]` in it, or a cell with words such as `$'`, came back changed after a save
 - A signature is put in the part of the page you are looking at, not further down the page
+- Slides: New slide is on Home and Insert, not only under Layout
+- Draw: a box or circle dragged from corner to corner is as large as you drew it
+- A letter or slides left for the start screen come back ready to type in
+- Search that finds nothing in a scan says so and offers to make it searchable
+- The Home button stays in sight with many files open
 - Uninstalling now and then left the earlier versions of saved files on the PC
 - 86 findings on 1.2.0: Excel, Paper to Data and OCR, Print Studio, PDF page tools, projects, Brick Graph, Word, Slides,
   Web Studio and the page reader
