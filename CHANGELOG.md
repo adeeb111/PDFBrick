@@ -115,6 +115,9 @@ Holds everything made for 1.2.1, which was not released.
   keeps them, and a file's own fonts are not replaced. Clause numbers on screen follow every edit
 - Terminal: a line it does not fully understand is refused before anything runs. sed -i, tee, uniq and awk write only when all
   went well; the PDF commands use the file you name; set -e, -u and -C work; unsaved text in nano is asked about
+- Ask names every word of a request it did not understand, and does not run a plan when such a word limits it ("except the
+  first"). Totals count the open file too. "Nobody can print" holds: the password that opens a file no longer lifts its limits
+- A PDF page whose size is written with its corners in another order keeps its words, links and answers when it is converted
 - A PDF whose page is cut short says which page. Scan asks before it leaves out a page that looks scanned twice
 - Web Studio: code typed in the pane is saved with the page. Notes to Markdown: Todo and TODO are two files on Windows
 - Ask: rotate only landscape pages and compress, or compress and stamp the first page, is one plan

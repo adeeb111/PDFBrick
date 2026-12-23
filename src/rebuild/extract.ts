@@ -1,5 +1,6 @@
 // Reads a PDF into a simple document model for Rebuild (Word, PowerPoint, Excel): paragraphs
 // with their formatting, tables found from aligned text, and pictures with their positions.
+import { visibleBox } from '../core/page-size';
 import { PDFDocument, PDFRawStream, PDFName, PDFDict, PDFArray, PDFNumber, PDFString, PDFHexString } from 'pdf-lib';
 import { destPage } from '../core/carry';
 import type { Renderer, Engine } from '../engine/pdfium';
@@ -721,8 +722,8 @@ function destOf(pdf: PDFDocument, d: unknown): { page: number; y?: number } | un
   const kind = String(at.view[0]), k = { '/XYZ': 2, '/FitH': 1, '/FitBH': 1, '/FitR': 4 }[kind], top = k !== undefined ? at.view[k] : undefined;
   const pg = pdf.getPage(at.page);
   if (!(top instanceof PDFNumber) || pg.getRotation().angle % 360) return { page: at.page };
-  const cb = pg.getCropBox(), mb = pg.getMediaBox();
-  return { page: at.page, y: Math.max(0, Math.min(cb.y + cb.height, mb.y + mb.height) - top.asNumber()) };
+  const box = visibleBox(pg);
+  return { page: at.page, y: Math.max(0, box.y + box.height - top.asNumber()) };
 }
 
 /** The page's links: where each is (points, from the top left of the shown box: the CropBox within the MediaBox, as
@@ -732,8 +733,7 @@ function destOf(pdf: PDFDocument, d: unknown): { page: number; y?: number } | un
 function uriLinks(pdf: PDFDocument, i: number, turn?: { rot: number; w: number; h: number }): { x0: number; y0: number; x1: number; y1: number; url: string }[] {
   const out: { x0: number; y0: number; x1: number; y1: number; url: string }[] = [];
   try {
-    const page = pdf.getPage(i), cb = page.getCropBox(), mb = page.getMediaBox();
-    const left = Math.max(cb.x, mb.x), top = Math.min(cb.y + cb.height, mb.y + mb.height);
+    const page = pdf.getPage(i), box = visibleBox(page), left = box.x, top = box.y + box.height;
     const annots = page.node.Annots();
     for (let k = 0; k < (annots?.size() ?? 0); k++) {
       const a = annots!.lookupMaybe(k, PDFDict);

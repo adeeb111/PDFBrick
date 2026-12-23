@@ -29,9 +29,11 @@ describe('Redact: a page made a picture keeps its links (T17-2)', () => {
     const a = (annots as PDFArray).lookup(0) as PDFDict;
     expect(a.get(PDFName.of('Subtype'))?.toString()).toBe('/Link');
     expect(a.get(PDFName.of('QuadPoints'))).toBeUndefined();
-    /* turned 90: shown x = y - 7 (20..60), shown y = x - 5 (10..30); the 400 x 300 picture page puts y up from 300 */
+    /* turned 90: shown x = y - 7 (20..60), shown y = x - 5 (10..30); the crop box reaches 5 and 7 past the
+       paper, so the picture page is 393 x 295 and puts y up from 295 */
     const rect = (a.lookup(PDFName.of('Rect')) as PDFArray).asArray().map(n => Math.round((n as PDFNumber).asNumber()));
-    expect(rect).toEqual([20, 270, 60, 290]);
+    expect(rect).toEqual([20, 265, 60, 285]);
+    expect(Object.values(back.getPage(0).getSize()).map(Math.round)).toEqual([393, 295]);
   });
 
   it('a page with only links counts nothing flattened', async () => {

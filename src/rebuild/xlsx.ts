@@ -66,6 +66,8 @@ function marks(cells: string[]): { comma: boolean; point: boolean; grouped: bool
 }
 const SIGN = /[$€£¥₹]/, NO_CENTS = /[¥₩]|(?<![A-Z])(?:JPY|KRW|VND|CLP|ISK)(?![A-Z])/;
 /* one point or comma and three digits after it, which may be a thousand and more or a decimal */
+/* the euro after its amount, whatever follows: 1.250 €, (1.250 €), 1.250 €-, 1.250 €* */
+const EURO_AFTER = /\d\D*€/;
 /* a sign in front and a comma (€1,250) is the English way, unless others there write € 4,98 */
 const FRONT = /^\D*[$€£¥₹]\s*-?\d{1,3},\d{3}\D*$/, FRONT_COMMA = /^\D*[$€£¥₹]\s*-?[\d.]*\d,\d{1,2}\D*$/;
 const EITHER = /^\D*[1-9]\d{0,2}[.,]\d{3}\D*$/;
@@ -107,9 +109,9 @@ function readerOf(sheets: { rows: string[][] }[]): (sheet: number, col: number, 
     if (SIGN.test(cell) && signed.point && !signed.comma) return { comma: false, ...foreign(cell) };
     if (!EITHER.test(cell)) return { comma: false };
     /* (1,250 alone is a thousand far more often; with the euro after it, it may be a price) */
-    if (cell.includes(',')) return { comma: false, ...(/€\s*$/.test(cell) && !said.point ? { guess: true } : {}) };
+    if (cell.includes(',')) return { comma: false, ...(EURO_AFTER.test(cell) && !said.point ? { guess: true } : {}) };
     if (own.grouped || (!SIGN.test(cell) && said.point)) return { comma: false };
-    return { comma: /€\s*$|€\s+\S/.test(cell), ...(!/€/.test(cell) && said.point ? {} : { guess: true }) };
+    return { comma: EURO_AFTER.test(cell) || /€\s+\S/.test(cell), ...(!/€/.test(cell) && said.point ? {} : { guess: true }) };
   };
 }
 /** Whether a column's 1.659 (or 1,659) is a decimal, by what it makes with two other columns: 40 × 1.659 = 66.36. Only

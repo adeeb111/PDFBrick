@@ -9,11 +9,12 @@ export function userUnit(page: PDFPage): number {
 }
 
 /** The part of a page that shows, as PDFium draws it: the crop box, cut to the media box where it reaches past it. A box
- *  taken as written put drawings, and what Redact takes out, beside their place on such a page. */
+ *  taken as written put drawings, and what Redact takes out, beside their place on such a page. A box may give its
+ *  corners in any order: here x, y is always the lower left one, and the sizes are above zero. */
 export function visibleBox(page: PDFPage): { x: number; y: number; width: number; height: number } {
   const span = (b: { x: number; y: number; width: number; height: number }) => ({ l: Math.min(b.x, b.x + b.width), r: Math.max(b.x, b.x + b.width), b: Math.min(b.y, b.y + b.height), t: Math.max(b.y, b.y + b.height) });
   const crop = page.getCropBox(), media = page.getMediaBox(), c = span(crop), m = span(media);
-  if (c.l >= m.l && c.r <= m.r && c.b >= m.b && c.t <= m.t) return crop;
+  if (c.l >= m.l && c.r <= m.r && c.b >= m.b && c.t <= m.t) return { x: c.l, y: c.b, width: c.r - c.l, height: c.t - c.b };
   const x = Math.max(c.l, m.l), y = Math.max(c.b, m.b), width = Math.min(c.r, m.r) - x, height = Math.min(c.t, m.t) - y;
   /* a crop box wholly outside the media box shows nothing: PDFium falls back to the media box */
   return width > 0 && height > 0 ? { x, y, width, height } : { x: m.l, y: m.b, width: m.r - m.l, height: m.t - m.b };

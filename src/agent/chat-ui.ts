@@ -38,7 +38,8 @@ addEventListener('pdfbrick:ai-switch', () => modelChanged?.());
 
 import { indexDocs } from './ask-docs';
 import { openTabDocs, tabOf, TAB } from './open-tabs';
-import { asksWhich, namedOpen, namesAnother, namesOthers, notAsked, openCite, openFor, planBefore, type OpenFile } from './plan-files';
+import { asksWhich, blankFound, blankSaid, inOrder, namesAnother, namesOthers, notAsked, openCite, openFor, planBefore, whereNamed, type OpenFile } from './plan-files';
+import { coverSecret } from './coverage';
 /* (the folder index's progress, read when Ask answers: loaded with the panel, never in tests without it) */
 let foldersNow: typeof import('../search/folders') | null = null;
 if ('__TAURI_INTERNALS__' in window) void import('../search/folders').then(m => { foldersNow = m; });
@@ -250,12 +251,12 @@ async function body(m: Msg): Promise<string> {
   /* a flow card */
   const U = await import('../workflow/bricks-ui');
   const names = r.attached ? given.get(m.id) ?? [] : r.files, n = names.length, lost = r.attached && !given.has(m.id);
-  return `${r.steps.length ? esc(n ? enN(n, 'Here\'s the plan for {n} file:', 'Here\'s the plan for {n} files:') : en('Here\'s the plan:')) : esc(en('I didn\'t understand what to do. Try a few words like "combine into one PDF".'))}
+  return `${r.steps.length ? esc(r.blocked ? en('Without the words I did not understand, it would be:') : n ? enN(n, 'Here\'s the plan for {n} file:', 'Here\'s the plan for {n} files:') : en('Here\'s the plan:')) : esc(en('I didn\'t understand what to do. Try a few words like "combine into one PDF".'))}
     ${r.steps.length ? `<div class="chatcard"><ol>${r.steps.map(s => `<li>${esc(U.stepLabel(s))} <small>${esc(U.stepSummary(s))}</small></li>`).join('')}</ol>
       ${r.before?.length ? `<small class="chatmeta askwarn"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 8v5M12 16h.01"/></svg><span>${esc(en('Kept from an earlier request: {steps}', { steps: r.before.join(', ') }))}</span></small>` : ''}
       ${names.length ? `<small class="chatfiles">${esc(names.slice(0, 3).map(f => f.name).join(', '))}${names.length > 3 ? ` ${esc(enN(names.length - 3, 'and {n} more', 'and {n} more'))}` : ''}</small>` : ''}
       ${lost ? `<small class="chatmeta">${esc(en('Attach the files again to run this.'))}</small>` : ''}
-      <div class="chatbtns"><button class="primary press" data-run="${m.id}" ${n && !lost ? '' : 'disabled'}>${esc(en('Run'))}</button><button class="secondary press" data-change="${m.id}">${esc(en('Change it'))}</button></div></div>` : ''}
+      ${m.off ? `<small class="chatmeta">${esc(en('Called off by what you said next.'))}</small></div>` : `<div class="chatbtns">${r.blocked ? '' : `<button class="primary press" data-run="${m.id}" ${n && !lost ? '' : 'disabled'}>${esc(en('Run'))}</button>`}<button class="secondary press" data-change="${m.id}">${esc(en('Change it'))}</button></div></div>`}` : ''}
     ${r.fixed.length ? `<small class="chatmeta">${esc(en('Read as: {words}', { words: r.fixed.map(f => `${f[0]} → ${f[1]}`).join(', ') }))}</small>` : ''}
     ${r.questions.map(q => `<p class="chatq">${esc(say(q))}</p>`).join('')}`;
 }
@@ -361,22 +362,51 @@ const STARTED = Date.now();
 export const tabNow = (id: string, name: string, at: number, open: OpenFile[]): string | null =>
   ((at >= STARTED ? open.find(f => f.id === id) : undefined) ?? open.find(f => f.name === name))?.id ?? null;
 /** A plan made ready to show: the files it is for (the open ones count), and which steps came from before. */
-export async function readyPlan(plan: Extract<Reply, { kind: 'plan' }>, text: string, o: { open: OpenFile[]; front: string | null; last: ReturnType<typeof planBefore>; attached: boolean }): Promise<{ from?: string }> {
+export async function readyPlan(plan: Extract<Reply, { kind: 'plan' }>, text: string, o: { open: OpenFile[]; front: string | null; last: ReturnType<typeof planBefore>; attached: boolean; /** the files given with the message, by name */ mine?: string[]; /** a correction of the plan before (corrections.ts): what of it was not read */ fix?: { rest: string } }): Promise<{ from?: string; on?: boolean; /** which of the files given it is for, in order */ take?: number[] }> {
   if (!plan.steps.length) return {};
-  const [{ understand, labelOf }] = await Promise.all([import('./understand')]);
-  const own = await understand(text), on = o.last ? (await understand(text, { last: o.last.plan.steps })).followUp : false;
-  const extra = notAsked(plan.steps, own.steps);
+  const [{ understand, labelOf }, { unreadIn, notRead }] = await Promise.all([import('./understand'), import('./coverage')]);
+  const own = await understand(text), next = o.last && !o.fix ? await understand(text, { last: o.last.plan.steps }) : null, on = !!o.fix || !!next?.followUp;
+  const extra = o.fix ? [] : notAsked(plan.steps, own.steps);
   if (extra.length) plan.before = [...new Set(extra.map(s => (s.step === 'pages' ? `${labelOf(s.step)} ${String(s.params?.which ?? '')}`.trim() : labelOf(s.step))))];
-  if (o.attached) return {};
-  const rest = plan.files.filter(f => !tabOf(f.path)), named = namedOpen(text, o.open);
-  /* "also add page numbers": the files of the plan before */
-  if (on && o.last && !named.length && !namesOthers(text)) {
-    const was = o.last.plan;
-    if (was.attached || was.files.length) { plan.attached = was.attached; plan.files = was.files; plan.questions = plan.questions.filter(q => !asksWhich(q)); return was.attached ? { from: o.last.id } : {}; }
+  /* what is left of the request once the steps and the files took their words; a word that limits it and was not read
+     means this plan is a guess, which is shown and cannot be run */
+  let rest = o.fix ? o.fix.rest : (next?.followUp ? next : own).rest;
+  const took = (t: string) => { if (t.length === rest.length) rest = [...t].length === t.length && [...rest].length === rest.length ? rest.split('').map((c, i) => (t[i] === '|' ? '|' : c)).join('') : rest; };
+  const joins = plan.steps.some(s => s.step === 'combine');
+  const settle = () => {
+    const u = unreadIn(rest, text);
+    if ((own.somePages && !o.fix) || u.guess || plan.questions.some(q => q.includes('starting on a later page'))) plan.blocked = true;
+    if (u.words.length) plan.questions = [notRead(u), ...plan.questions];
+  };
+  /* the files of a merge stay as they were named: "beta and alpha" is beta first */
+  const keepOrder = (said: ReturnType<typeof whereNamed>) => {
+    if (!joins || said.filter(s => !s.not).length < 2) return;
+    took(inOrder(text, said).rest);
+    for (const s of plan.steps) if (s.step === 'combine' && s.params.order !== 'kind') s.params.order = 'as-is';
+  };
+  if (o.attached) {
+    const mine = (o.mine ?? []).map((name, i) => ({ id: String(i), name })), said = whereNamed(text, mine);
+    took(blankSaid(text, said)); keepOrder(said); settle();
+    return said.length ? { take: openFor(text, mine, null, joins).map(f => Number(f.id)) } : {};
   }
-  const chosen = openFor(text, o.open, o.front, plan.steps.some(s => s.step === 'combine')), here = !namesOthers(text) && /\b(this|these|it|them|both)\b/i.test(text);
-  if (chosen.length) { plan.files = [...chosen.map(openCite), ...(here ? [] : rest.filter(f => !chosen.some(c => c.name === f.name)))]; plan.questions = plan.questions.filter(q => !asksWhich(q)); }
-  return {};
+  /* files put together by name are shown in the order they come out in */
+  const { byName } = await import('../bricks/kinds'), sorted = () => { if (plan.steps.some(s => s.step === 'combine' && s.params.order === 'name')) plan.files = [...plan.files].sort(byName); };
+  const said = whereNamed(text, o.open), found = plan.files.filter(f => !tabOf(f.path)), foundSaid = whereNamed(text, found.map(f => ({ id: f.path, name: f.name })));
+  /* "all invoices except beta.pdf": never the one left out */
+  const files = found.filter(f => !foundSaid.some(s => s.not && s.file.id === f.path));
+  took(blankSaid(text, said)); keepOrder(said);
+  if (plan.files.length && !said.length) { took(blankFound(text, plan.files.map(f => f.name))); if (foundSaid.length) { took(blankSaid(text, foundSaid)); keepOrder(foundSaid); } }
+  settle();
+  /* "also add page numbers": the files of the plan before */
+  if (on && o.last && !said.length && !namesOthers(text)) {
+    const was = o.last.plan;
+    if (was.attached || was.files.length) { plan.attached = was.attached; plan.files = was.files; plan.questions = plan.questions.filter(q => !asksWhich(q)); return was.attached ? { from: o.last.id, on } : { on }; }
+  }
+  const chosen = openFor(text, o.open, o.front, joins), here = !namesOthers(text) && /\b(this|these|it|them|both)\b/i.test(text), but = said.some(s => s.not);
+  if (chosen.length || but) { plan.files = [...chosen.map(openCite), ...(here || but || said.length ? [] : files.filter(f => !chosen.some(c => c.name === f.name)))]; plan.questions = plan.questions.filter(q => !asksWhich(q)); }
+  else plan.files = joins && foundSaid.filter(s => !s.not).length > 1 ? inOrder(text, foundSaid.filter(s => !s.not)).files.map(x => files.find(f => f.path === x.id)!) : [...plan.files.filter(f => tabOf(f.path)), ...files];
+  sorted();
+  return { on };
 }
 
 /** The workbook in front in Sheets, as it is now. */
@@ -824,6 +854,8 @@ export function openChat(o: { keyboard?: boolean; write?: Write; /** the text in
   };
 
   const send = async (text: string, preset?: () => Promise<Reply>) => {
+    /* (the chat is kept: a password typed in a request is covered before anything else has it) */
+    text = coverSecret(text);
     if (el.querySelector<HTMLButtonElement>('[data-send]')!.disabled) return;
     const since = cleared;
     /* "next", "go on": the next step of the explanation on screen, when one is still to come */
@@ -861,7 +893,12 @@ export function openChat(o: { keyboard?: boolean; write?: Write; /** the text in
       let reply: Reply, by: 'mindbot' | undefined;
       const done = preset ? null : await filesCommand(text, sources);
       const kept = preset || done || mine.length ? null : (await import('./memory')).pinnedFor(text, await openMark());
-      if (preset) reply = await preset();
+      /* "no, without the page numbers", "the lease instead": the plan just shown is changed, or called off */
+      const fix = !preset && !done && !mine.length && planned ? await (await import('./corrections')).correct(text, planned.plan.steps, now.open) : null;
+      if (fix) {
+        steps.push('Read as a correction of the plan before.');
+        reply = 'say' in fix ? { kind: 'say', text: fix.say } : { kind: 'plan', name: planned!.plan.name, asked: '', steps: fix.steps, labels: fix.steps.map(s => s.step), files: [], attached: false, questions: fix.questions, notes: [], fixed: fix.fixed };
+      } else if (preset) reply = await preset();
       else if (kept) { reply = { kind: 'answer', text: kept.text, cites: [{ path: `pin:${kept.at}`, name: en('Your pinned answer'), where: 'File name' }, ...kept.cites.filter(c => !c.path.startsWith('pin:'))], from: 'files', fixed: [] }; steps.push('You kept this answer for this question.'); }
       else if (done) reply = done;
       else {
@@ -871,8 +908,11 @@ export function openChat(o: { keyboard?: boolean; write?: Write; /** the text in
       }
       if (since !== cleared) return;
       tieToTabs(reply, now);
-      const plans: { k: number; from?: string }[] = [];
-      for (const [k, x] of (reply.kind === 'multi' ? reply.parts : [{ q: text, reply }]).entries()) if (x.reply.kind === 'plan') plans.push({ k, ...await readyPlan(x.reply, x.q, { ...now, last: prior, attached: mine.length > 0 }) });
+      const plans: { k: number; from?: string; on?: boolean; take?: number[] }[] = [];
+      for (const [k, x] of (reply.kind === 'multi' ? reply.parts : [{ q: text, reply }]).entries()) if (x.reply.kind === 'plan') plans.push({ k, ...await readyPlan(x.reply, x.q, { ...now, last: fix ? planned : prior, attached: mine.length > 0, mine: mine.map(f => f.name), ...(fix && 'steps' in fix ? { fix } : {}) }) });
+      /* a plan turned down or changed by this message has no Run any more */
+      const shown = msgs.slice(0, -1).at(-1);
+      if (!preset && shown?.who === 'pb' && !shown.ran && [shown.reply, ...(shown.reply?.kind === 'multi' ? shown.reply.parts.map(x => x.reply) : [])].some(x => x?.kind === 'plan') && (fix || plans.some(p => p.on) || (await import('./corrections')).turnsDown(text))) shown.off = true;
       if (!preset && by) {
         const seen = await import('./seen'), late = new Promise<number>(r => setTimeout(() => r(-1), 6000));
         const looking = seen.markUnseen(reply, async (path, name, page) => seen.lookAt(path ? await readFor(path) : mine.find(f => f.name === name)!.bytes, page)).catch(() => 0), n = await Promise.race([late, looking]);
@@ -887,7 +927,8 @@ export function openChat(o: { keyboard?: boolean; write?: Write; /** the text in
       const hint = missed0 && by && (await import('./lang')).notEnglish(text) ? en('Ask understands English best. Try the question in English.') : undefined;
       /* (the person's time in the Send window is not the reply's) */
       const pb: Msg = { id: crypto.randomUUID(), who: 'pb', at: Date.now(), reply, ...(by ? { by } : {}), ...(hint ? { hint } : {}), why: steps.length ? steps : undefined, ms: Math.round(performance.now() - t0), via: model && (asked || (reply.kind === 'multi' ? reply.parts.map(x => x.reply) : [reply]).some(x => 'from' in x && x.from === 'model')) ? via : undefined };
-      if (mine.length) { if (reply.kind === 'plan') given.set(pb.id, mine); if (reply.kind === 'multi') reply.parts.forEach((x, k) => { if (x.reply.kind === 'plan') given.set(`${pb.id}#${k}`, mine); }); }
+      const taken = (k: number) => { const t = plans.find(p => p.k === k)?.take; return t ? t.map(i => mine[i]) : mine; };
+      if (mine.length) { if (reply.kind === 'plan') given.set(pb.id, taken(0)); if (reply.kind === 'multi') reply.parts.forEach((x, k) => { if (x.reply.kind === 'plan') given.set(`${pb.id}#${k}`, taken(k)); }); }
       for (const p of plans) if (p.from && given.has(p.from)) given.set(reply.kind === 'multi' ? `${pb.id}#${p.k}` : pb.id, given.get(p.from)!);
       /* asked again in other words after "I couldn't find that", and found: the changed word is learned */
       const [was, missed] = msgs.slice(-3, -1);
@@ -1079,8 +1120,8 @@ export function openChat(o: { keyboard?: boolean; write?: Write; /** the text in
       const { openStudioWith } = await import('../workflow/studio');
       /* (from here the plan is the Studio's: what is asked next starts anew. A plan with steps from before is not kept
          as what these words mean) */
-      const of = msgs.find(x => x.id === id.split('#')[0]); if (of) { of.ran = true; keep(msgs); }
-      openStudioWith({ name: r.name, steps: structuredClone(r.steps), asked: r.before?.length ? '' : r.asked, files: inputs, run: ds.run !== undefined && inputs.length > 0 });
+      const of = msgs.find(x => x.id === id.split('#')[0]); if (of?.off) return; if (of) { of.ran = true; keep(msgs); }
+      openStudioWith({ name: r.name, steps: structuredClone(r.steps), asked: r.before?.length || r.blocked ? '' : r.asked, files: inputs, run: ds.run !== undefined && inputs.length > 0 });
     }
   });
 }

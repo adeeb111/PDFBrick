@@ -131,6 +131,7 @@ export function recordMiss(q: string, path: string, name: string, page?: number,
   l.push({ q: q.trim().slice(0, 200), words, path, name, page, at: Date.now(), times: 1, wrong: true, line: lineKept, ver });
   store('used', l);
 }
+const DOES = /^(?:print|sign|open|save|send|mail|email|copy|paste|crop|split|merge|combine|join|compress|shrink|rotate|turn|redact|protect|lock|unlock|encrypt|watermark|stamp|number|convert|export|import|delete|remove|add|edit|write|read|scan|draw|undo|redo|share|search|translate|compare|flatten|archive|fill)$/;
 /** You asked again in other words after "I couldn't find that", and the new words found it: the word you changed MAY
  *  mean the new one ("finish" → "terminate"). It is only offered: Ask asks before keeping it, since a rewording can be a
  *  different question ("revenue" is not "profit"). Only a change of one word for one or two is offered. */
@@ -141,6 +142,8 @@ export function suggestRephrase(before: string, after: string): Glossed | null {
   const kept = a.filter(w => b.includes(w));
   if (gone.length !== 1 || !came.length || came.length > 2 || !kept.length) return null;
   if (glossary().some(g => g.term.toLowerCase() === gone[0])) return null;
+  /* ("print" and "sign" are two things to do, not two words for one) */
+  if (DOES.test(gone[0]) || came.some(w => DOES.test(w))) return null;
   return { term: gone[0], means: came.join(' ') };
 }
 export function unuse(at: number) { store('used', used().filter(u => u.at !== at)); }

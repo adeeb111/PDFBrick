@@ -145,3 +145,14 @@ it('files in paper-clip comments are found with the attached ones', async () => 
   const { filesElsewhere } = await import('../src/tools/optimize/extract-attachments');
   expect((await filesElsewhere(await doc.save())).map(f => [f.name, new TextDecoder().decode(f.bytes)])).toEqual([['clip.txt', 'notes']]);
 });
+
+it('a page box with its corners in another order shows the same page: nothing of it is taken out', async () => {
+  const { visibleBox } = await import('../src/core/page-size'), { secureClean } = await import('../src/secure/clean');
+  for (const [m, c] of [[[595, 842, 0, 0]], [[0, 842, 595, 0]], [[595, 0, 0, 842]], [[0, 0, 595, 842], [560, 800, 30, 30]]]) {
+    const doc = await PDFDocument.create(), p = doc.addPage([595, 842]); p.drawText('visible', { x: 100, y: 500 });
+    p.node.set(N('MediaBox'), doc.context.obj(m)); if (c) p.node.set(N('CropBox'), doc.context.obj(c));
+    expect(visibleBox(p)).toEqual(c ? { x: 30, y: 30, width: 530, height: 770 } : { x: 0, y: 0, width: 595, height: 842 });
+    const r = await secureClean(await doc.save(), { metadata: false, scripts: false, attachments: false, comments: false, layers: true, hiddenText: true, pdfbrick: false, forms: false } as never);
+    expect(r.removed.filter(x => /outside/.test(x))).toEqual([]);
+  }
+});

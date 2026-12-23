@@ -1,5 +1,6 @@
 // What is filled in in a page's form, as pieces of its text where the fields are: it is no page text, so a Word file or
 // Markdown made from the page would hold the questions without their answers.
+import { visibleBox } from '../core/page-size';
 import { PDFCheckBox, PDFDropdown, PDFName, PDFNumber, PDFOptionList, PDFRadioGroup, PDFTextField, type PDFDocument } from 'pdf-lib';
 import type { PdfTextRun } from '@embedpdf/models';
 import { showsOn } from '../core/form-flatten';
@@ -15,7 +16,7 @@ const FONT = { name: 'Calibri', familyName: 'Calibri', weight: 400, italic: fals
 export function answerRuns(pdf: PDFDocument, i: number, runs: PdfTextRun[], turn: Turn | undefined, over: boolean): PdfTextRun[] {
   const out: Run[] = [];
   if (!pdf.catalog.has(PDFName.of('AcroForm'))) return out;
-  const page = pdf.getPage(i), cb = page.getCropBox(), mb = page.getMediaBox(), left = Math.max(cb.x, mb.x), top = Math.min(cb.y + cb.height, mb.y + mb.height);
+  const page = pdf.getPage(i), box = visibleBox(page), left = box.x, top = box.y + box.height;
   const mine = new Set((page.node.Annots()?.asArray() ?? []).map(a => pdf.context.lookup(a)));
   for (const f of pdf.getForm().getFields()) for (const w of f.acroField.getWidgets()) {
     const flags = w.dict.lookup(PDFName.of('F'));

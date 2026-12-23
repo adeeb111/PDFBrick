@@ -10962,5 +10962,7 @@
   "no copying": "sin copiar",
   "no printing": "sin imprimir",
   "Password protect: {limits}": "Proteger con contraseña: {limits}",
-  "Save changes to {name}?": "¿Guardar los cambios en {name}?"
+  "Save changes to {name}?": "¿Guardar los cambios en {name}?",
+  "Author “{author}”": "Autor «{author}»",
+  "Subject “{subject}”": "Asunto «{subject}»"
 }

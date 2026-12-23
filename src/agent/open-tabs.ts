@@ -13,6 +13,8 @@ export const tabOf = (path: string): string | null => (path.startsWith(TAB) ? pa
 
 /* each tab's words, by its id and version: a second question does not read the tab again */
 const read = new Map<string, Doc>();
+/** An open file's words; `front`: it is the file on screen. */
+export type TabDoc = Doc & { front?: boolean };
 /** The open tabs other than the one in front (`front`, null when none is), each with its words, for a question. A tab
  *  whose words cannot be read, or that has none (a scan), is left out. */
 export async function tabDocs(tabs: Tab[], front: string | null, words: (t: Tab) => Promise<Doc['units']>): Promise<Doc[]> {
@@ -38,12 +40,19 @@ export async function tabWords(t: Tab): Promise<Doc['units']> {
   return (await pdfUnits(`ask:${TAB}${t.id}:${t.rev}`, t.bytes)).filter(u => u.text.trim());
 }
 
-/** The files in the app's other tabs now, for Ask's sources (chat-ui.ts). */
-export async function openTabDocs(): Promise<Doc[]> {
+/** Every open tab with its words, the one in front marked: it is read on its own (chat-ui.ts, hereNow), but a total, a
+ *  count or "which is the highest" is over all the open files (mindbot/remote.ts). Alone, it needs no list. */
+export async function allTabDocs(tabs: Tab[], front: string | null, words: (t: Tab) => Promise<Doc['units']>): Promise<TabDoc[]> {
+  const all = (await tabDocs(tabs, null, words)).map((d): TabDoc => (front !== null && d.path === TAB + front ? { ...d, front: true } : d));
+  return all.every(d => d.front) ? [] : all;
+}
+
+/** The files in the app's tabs now, for Ask's sources (chat-ui.ts). */
+export async function openTabDocs(): Promise<TabDoc[]> {
   const { state, controller } = await import('../app/state');
   const tabs: Tab[] = [];
   for (const d of controller.list()) {
     try { const r = controller.current(d.id); tabs.push({ id: d.id, name: d.name, rev: r.id, bytes: r.bytes }); } catch { /* still opening */ }
   }
-  return tabDocs(tabs, state.atStart ? null : state.activeDoc, tabWords);
+  return allTabDocs(tabs, state.atStart ? null : state.activeDoc, tabWords);
 }

@@ -4,6 +4,7 @@
 // redact-hold.ts), a file open in another tab (open-tabs.ts) or the file open now.
 import type { Sources } from '../agent/chat';
 import type { Doc } from '../agent/find';
+import type { TabDoc } from '../agent/open-tabs';
 import type { Remote } from './bridge';
 
 /** The indexed files a question may be about: the word list on disk names the files that fit it (ask-docs.ts
@@ -27,9 +28,11 @@ const ALL_BUDGET = 24_000_000;
 export function remoteFrom(src: Sources, o: { hits?: Map<string, { k: number; page: number; before: string; match: string; after: string }[]> } = {}): Remote {
   let docs: Promise<Doc[]> | undefined;
   const files = () => (docs ??= src.docs().catch(() => [] as Doc[]));
+  /* the file in front is MindBot's "here" already: it is one of the files only where all of them are counted */
+  const others = async () => (await files()).filter(d => !(d as TabDoc).front);
   return {
     /* (MindBot counts the words of the files handed over itself since d77814d: MindBot pilot MB-32) */
-    around: async (q, n) => ({ docs: await around(await files(), q, n) }),
+    around: async (q, n) => ({ docs: await around(await others(), q, n) }),
     /* every file, for a question about all of them: the newest up to a fixed budget of words (MindBot pilot MB-15:
        MindBot cannot take what PDFBrick worked out of each file when it was read, so the rest are not handed over) */
     all: async () => { const ds = await files(); return ds.some(d => d.lazy) ? (await (await import('../agent/ask-docs')).newestWords(ds, undefined, ALL_BUDGET)).filter(d => !d.lazy) : ds; },

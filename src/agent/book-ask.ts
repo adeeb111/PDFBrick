@@ -132,8 +132,9 @@ function askGrid(q: string, g: Grid, quiet: Set<string>, now: Date): Omit<BookRe
   const { s, calc } = g, at = `${sheetRef(s.name)}!`;
   const range = (c: Col) => `${at}${colName(c.c)}${g.r1 + 1}:${colName(c.c)}${g.r2 + 1}`;
   let left = plainText(q);
-  const op = OPS.find(([, r]) => r.test(left))?.[0];
-  if (!op) return null;
+  const asks = OPS.find(([, r]) => r.test(left))?.[0];
+  if (!asks) return null;
+  let op: Op = asks;
   const wheres: Where[] = [], notes: string[] = [];
 
   /* a time: the rows whose date is in it */
@@ -210,6 +211,26 @@ function askGrid(q: string, g: Grid, quiet: Set<string>, now: Date): Omit<BookRe
   const used = new Set(cols.flatMap(c => c.words));
   const rest = left.split(/[^\p{L}\p{N}-]+/u).filter(w => w && !ASKING.has(w) && !quiet.has(w) && !terms(w).some(x => used.has(x) || quiet.has(x)) && !(timed && /^(date|dates|dated)$/.test(w)));
   if (rest.length) return null;
+
+  /* a count that names a column: "how many are paid" is its yes rows, "how many categories are there" its different
+     values. Neither is every row, and a column that fits neither way is no answer */
+  let kindsOf: Col | undefined;
+  if (op === 'count' && !group && !limits.length) {
+    const about = cols.filter(c => !picked.has(c) && !(timed && c.kind === 'date'));
+    if (about.length > 1) return null;
+    const c = about[0];
+    if (c) {
+      const seen = new Map<string, string>(); for (let r = g.r1; r <= g.r2 && seen.size < 8; r++) { const t = cell(r, c.c); if (t) seen.set(t.toLowerCase(), t); }
+      const yes = [...seen.keys()].filter(v => /^(?:yes|y|true|x|✓|✔|done|ok|1)$/.test(v)), no = [...seen.keys()].filter(v => /^(?:no|n|false|-|0|not yet|open)$/.test(v));
+      const tail = c.words.at(-1) ?? '', plural = left.split(/[^\p{L}\p{N}-]+/u).some(w => /s$/.test(w) && headWords(w).includes(tail) && !plainText(c.head).split(' ').includes(w));
+      if (yes.length === 1 && yes.length + no.length === seen.size && !plural) picked.set(c, [seen.get(yes[0])!]);
+      /* (rows with a number of their own, "how many invoices", are the rows) */
+      else if (c.kind === 'text' && !c.id) kindsOf = c;
+      else if (!c.id) return null;
+    }
+  }
+  if (kindsOf && (wheres.length || picked.size)) return null;
+  if (kindsOf) op = 'unique';
 
   const which = /\b(which|who|what)\b/.test(plainText(q)) || /\btop \d+\b|\bbest\b/.test(plainText(q));
   const measure = g.cols.filter(c => c.kind === 'number' && !c.id);

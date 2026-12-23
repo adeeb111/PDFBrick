@@ -204,7 +204,7 @@ describe('in the chat window', () => {
     expect(p.files.map(f => [f.path, f.name])).toEqual([['tab:2', 'Amendment.pdf']]);
     expect(p.questions).toEqual([]); expect(p.before).toBeUndefined();
     const last = { id: 'b', plan: plan(KEEP, { attached: true }) }, on = plan([...KEEP, { step: 'numbers', params: {} }] as Plan['steps']);
-    expect(await readyPlan(on, 'also add page numbers', { open: [], front: null, last, attached: false })).toEqual({ from: 'b' });
+    expect(await readyPlan(on, 'also add page numbers', { open: [], front: null, last, attached: false })).toMatchObject({ from: 'b' });
     expect(on.before).toHaveLength(1); expect(on.before![0]).toContain('1-2');
   });
   it('a source is tied to the file it was read from', async () => {

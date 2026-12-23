@@ -3,6 +3,7 @@
    scale) and the category names under them. Every value is an estimate from the drawing, and said to be one. Only
    charts drawn as shapes: a scanned chart, a pie, a log scale, stacked bars and drawings inside reused parts (form
    XObjects) are not read, and the reason is said. Rules only, on this PC. */
+import { visibleBox } from '../core/page-size';
 import { dotDecimals, dotGroups } from './amount';
 import type { PDFDocument, PDFPage } from 'pdf-lib';
 import { tokens, type M } from '../core/content';
@@ -94,7 +95,7 @@ export function shapesOfContent(src: string, base: M = [1, 0, 0, 1, 0, 0]): { sh
 
 /** The corner a page shows from (its crop box, kept inside the media box as readers do). A page's words are read from
  *  there, so its shapes must be too: counted from 0,0, a cropped page's bars were read against ticks beside them. */
-const corner = (page: PDFPage) => { const c = page.getCropBox(), m = page.getMediaBox(); return { x: Math.max(c.x, m.x), y: Math.max(c.y, m.y) }; };
+const corner = (page: PDFPage) => visibleBox(page);
 
 /** A minus drawn apart from its number (matplotlib writes "−" and "5" one after the other) goes back in front of it: read
  *  without it, an axis going below zero had 5 twice. So does a currency sign drawn after its number ("1.000" and "€"): read

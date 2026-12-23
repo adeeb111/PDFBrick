@@ -10319,5 +10319,7 @@
   "no copying": "কপি নয়",
   "no printing": "প্রিন্ট নয়",
   "Password protect: {limits}": "পাসওয়ার্ড সুরক্ষা: {limits}",
-  "Save changes to {name}?": "{name}-এর পরিবর্তন সংরক্ষণ করবেন?"
+  "Save changes to {name}?": "{name}-এর পরিবর্তন সংরক্ষণ করবেন?",
+  "Author “{author}”": "লেখক “{author}”",
+  "Subject “{subject}”": "বিষয় “{subject}”"
 }

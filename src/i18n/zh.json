@@ -9656,5 +9656,7 @@
   "no copying": "不可复制",
   "no printing": "不可打印",
   "Password protect: {limits}": "密码保护：{limits}",
-  "Save changes to {name}?": "要保存对 {name} 的更改吗？"
+  "Save changes to {name}?": "要保存对 {name} 的更改吗？",
+  "Author “{author}”": "作者“{author}”",
+  "Subject “{subject}”": "主题“{subject}”"
 }
