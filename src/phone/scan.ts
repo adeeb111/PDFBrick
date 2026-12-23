@@ -35,9 +35,10 @@ export function warp(src: ImageData, quad: Pt[], W: number, H: number): ImageDat
       const u = (x + 0.5) / W, d = m[6] * u + m[7] * v + 1;
       const fx = (m[0] * u + m[1] * v + m[2]) / d - 0.5, fy = (m[3] * u + m[4] * v + m[5]) / d - 0.5;
       const x0 = Math.max(0, Math.min(sw - 2, Math.floor(fx))), y0 = Math.max(0, Math.min(sh - 2, Math.floor(fy))), ax = Math.min(1, Math.max(0, fx - x0)), ay = Math.min(1, Math.max(0, fy - y0));
-      const i = (y0 * sw + x0) * 4, j = (y * W + x) * 4;
+      /* (a picture one pixel wide or high has no neighbour to mix in: read past its edge, the page came out black) */
+      const i = (y0 * sw + x0) * 4, right = sw > 1 ? 4 : 0, down = sh > 1 ? sw * 4 : 0, j = (y * W + x) * 4;
       for (let c = 0; c < 3; c++) {
-        const top = s[i + c] * (1 - ax) + s[i + 4 + c] * ax, bot = s[i + sw * 4 + c] * (1 - ax) + s[i + sw * 4 + 4 + c] * ax;
+        const top = s[i + c] * (1 - ax) + s[i + right + c] * ax, bot = s[i + down + c] * (1 - ax) + s[i + down + right + c] * ax;
         o[j + c] = top * (1 - ay) + bot * ay;
       }
       o[j + 3] = 255;
@@ -117,13 +118,20 @@ export async function openScanStudio() {
   if (first) await openScanner([first]);
 }
 
+/** The page for a scanned picture: as wide as A4, unless it is so long and narrow that a side would pass the 14,400
+ *  points (200 inches) PDF readers accept; then narrower, and never under their 3 points. */
+export function scanPageSize(w: number, h: number): [number, number] {
+  const k = Math.min(595.28 / w, 14_400 / h);
+  return [Math.max(3, w * k), Math.max(3, h * k)];
+}
+
 /** A finished page as a JPEG, at most 2400 px on its long side. */
 async function render(s: Shot): Promise<Blob> {
   const k = Math.min(1, 2400 / Math.max(s.img.width, s.img.height));
-  const c = new OffscreenCanvas(Math.round(s.img.width * k), Math.round(s.img.height * k)), g = c.getContext('2d')!;
+  const c = new OffscreenCanvas(Math.max(1, Math.round(s.img.width * k)), Math.max(1, Math.round(s.img.height * k))), g = c.getContext('2d')!;
   g.drawImage(s.img, 0, 0, c.width, c.height);
   const q = s.quad.map(p => ({ x: p.x * k, y: p.y * k })), dist = (a: Pt, b: Pt) => Math.hypot(a.x - b.x, a.y - b.y);
-  const W = Math.round(Math.max(dist(q[0], q[1]), dist(q[3], q[2]))), H = Math.round(Math.max(dist(q[0], q[3]), dist(q[1], q[2])));
+  const W = Math.max(1, Math.round(Math.max(dist(q[0], q[1]), dist(q[3], q[2])))), H = Math.max(1, Math.round(Math.max(dist(q[0], q[3]), dist(q[1], q[2]))));
   const flat = warp(g.getImageData(0, 0, c.width, c.height), q, W, H);
   applyLook(flat, s.look);
   const turned = s.turn % 2 ? new OffscreenCanvas(H, W) : new OffscreenCanvas(W, H), tg = turned.getContext('2d')!;
@@ -280,7 +288,7 @@ export async function openScanner(given?: Blob[]) {
           const doc = await PDFDocument.create();
           for (const b of group) {
             const jpg = await doc.embedJpg(new Uint8Array(await b.arrayBuffer()));
-            const W = 595.28, H = (jpg.height / jpg.width) * W; /* a page as wide as A4 */
+            const [W, H] = scanPageSize(jpg.width, jpg.height);
             doc.addPage([W, H]).drawImage(jpg, { x: 0, y: 0, width: W, height: H });
           }
           let bytes = await doc.save();

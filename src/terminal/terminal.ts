@@ -213,12 +213,13 @@ def('regex', 'regex /pattern/flags text', 'Tests a regular expression: each matc
 def('clear', 'clear', 'Clears this pane (Ctrl+L).', async (_a, io) => { io.out('\x1bc'); return 0; });
 def('nano', 'nano file', 'Edits a text file: Ctrl+S saves, Ctrl+X closes. Open files open read-only.', async (a, _io, sh) => {
   if (!a[0]) throw new ShError('say which file, for example nano notes.txt');
-  const p = sh.path(a[0]), text = (await sh.fs.read(p)) ?? '';
+  const p = await sh.at(a[0]); if (!p) throw new ShError(`${a[0]}: ${sh.wrong}`);
+  const text = (await sh.fs.read(p)) ?? '';
   if (await sh.fs.isDir(p)) throw new ShError(`${a[0]} is a folder`);
   await editor(sh, p, text, false); return 0;
 });
 def('less', 'less file  (or … | less)', 'Shows text a screen at a time: arrows and Page keys scroll, / finds, q closes.', async (a, io, sh) => {
-  const p = a[0] ? sh.path(a[0]) : '';
+  const p = a[0] ? await sh.at(a[0]) : '';
   const text = a[0] ? await sh.fs.read(p) : io.stdin;
   if (text === null) throw new ShError(a[0] ? `${a[0]}: no such file` : 'give a file, or pipe something in: grep -r x | less');
   await editor(sh, p || '(piped text)', text, true); return 0;
@@ -516,9 +517,9 @@ function editor(sh: Shell, path: string, text: string, viewOnly: boolean): Promi
       }
       if (e.ctrlKey && k === 's') {
         e.preventDefault();
-        if (!writable) { const n = await ask(t('Save a copy in ~ as'), (path.split('/').pop() ?? 'copy').replace(/\.pdf$/i, '.txt')); if (!n) return; target = sh.path(n.startsWith('/') || n.startsWith('~') ? n : `~/${n}`); }
+        if (!writable) { const n = await ask(t('Save a copy in ~ as'), (path.split('/').pop() ?? 'copy').replace(/\.pdf$/i, '.txt')); if (!n) return; target = await sh.at(n.startsWith('/') || n.startsWith('~') ? n : `~/${n}`); }
         if (await sh.fs.write(target, ta.value)) { dirty = false; state_.textContent = t('saved {path}', { path: target.replace(/^\/home/, '~') }); }
-        else state_.textContent = t('not saved: {why}', { why: fs.whyNot(target) });
+        else state_.textContent = t('not saved: {why}', { why: target ? fs.whyNot(target) : sh.wrong });
       } else if (e.ctrlKey && k === 'x') { e.preventDefault(); if (dirty && !(await ask(t('Close without saving the changes?'), '', true))) return; close(); }
       else if (e.ctrlKey && k === 'f') { e.preventDefault(); void find(false); }
       else if (e.key === 'Tab') { e.preventDefault(); const s = ta.selectionStart; ta.setRangeText('  ', s, ta.selectionEnd, 'end'); dirty = true; }

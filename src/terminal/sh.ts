@@ -21,7 +21,7 @@ export interface Vfs {
 }
 /** `feed` is what is left of the input for `read`: shared by every command fed from one pipe or `< file`, so each
  *  `read` in a `while read` loop takes the next line. */
-export interface Io { stdin: string | null; out(s: string): void; err(s: string): void; feed?: { rest: string } }
+export interface Io { stdin: string | null; out(s: string): void; err(s: string): void; feed?: { rest: string }; /** the output is read by a command or kept in a file, not shown: ls then writes one name a line */ piped?: boolean }
 /** A command the app adds (the PDF ones). Returns the exit code. */
 export type AppCmd = (args: string[], io: Io, sh: Shell) => Promise<number>;
 
@@ -47,7 +47,8 @@ class Flow { constructor(public kind: 'break' | 'continue' | 'return', public n 
 // ---------------------------------------------------------------- tokens
 /* at: where the token starts in the line, so (( is told from ( ( */
 type Tok = { t: 'w'; v: string; at?: number } | { t: 'op'; v: string; at?: number };
-const OPS = ['&&', '||', ';;', '>>', '2>>', '2>&1', '&>', '2>', '>', '<', '|', ';', '&', '(', ')', '\n'];
+const REDIRS = ['1>&2', '1>&1', '2>&1', '2>&2', '>&2', '>&1', '&>>', '1>>', '2>>', '&>', '1>', '2>', '>>', '>', '<'];
+const OPS = ['&&', '||', ';;', ...REDIRS, '|', ';', '&', '(', ')', '\n'];
 
 /** A file name written for the shell: characters the shell reads specially get a backslash (Tab completion). */
 export const shellEscape = (name: string) => name.replace(/([\s'"\\$`|;&()<>*?[\]#!{}~=])/g, '\\$1');
@@ -70,8 +71,8 @@ export function lex(src: string): Tok[] {
     if (c === '`') { const e = src.indexOf('`', i + 1); if (e < 0) throw new ShError('a ` is not closed'); w += src.slice(i, e + 1); inWord = true; i = e + 1; continue; }
     if (c === '#' && !inWord) { while (i < src.length && src[i] !== '\n') i++; continue; }
     if (c === ' ' || c === '\t' || c === '\r') { push(); i++; continue; }
-    // 2> and 2>&1 only as their own word
-    const op = OPS.find(o => src.startsWith(o, i) && (!/^2/.test(o) || !inWord));
+    // 1>, 2> and 2>&1 only as their own word
+    const op = OPS.find(o => src.startsWith(o, i) && (!/^[12]/.test(o) || !inWord));
     if (op) { push(); out.push({ t: 'op', v: op, at: i }); i += op.length; continue; }
     w += c; inWord = true; i++;
   }
@@ -171,9 +172,10 @@ export function parse(src: string): Node {
   };
   const redirs = (): Redir[] => {
     const r: Redir[] = [];
-    while (peek()?.t === 'op' && ['>', '>>', '<', '2>', '2>>', '2>&1', '&>'].includes(peek()!.v)) {
-      const op = t[i++].v;
-      if (op === '2>&1') { r.push({ op, to: '' }); continue; }
+    while (peek()?.t === 'op' && REDIRS.includes(peek()!.v)) {
+      /* (1> is >, and 1>&2 is >&2) */
+      const op = t[i++].v.replace(/^1/, '');
+      if (/&\d$/.test(op)) { r.push({ op, to: '' }); continue; }
       const w = t[i]; if (!w || w.t !== 'w') throw new ShError(`say where ${op} goes`);
       i++; r.push({ op, to: w.v });
     }
@@ -190,12 +192,36 @@ export function parse(src: string): Node {
     while (i < t.length && (t[i].at ?? 0) <= k + 1) i++;
     return text;
   };
+  /* [[ … ]]: && || ( ) < > inside belong to the test, not to the line */
+  const doubleSquare = (): string[] => {
+    const words = [t[i++].v];
+    for (;;) {
+      const x = t[i++];
+      if (!x || (x.t === 'op' && /^[;&]/.test(x.v) && x.v !== '&&')) throw new ShError('a [[ is not closed with ]]');
+      if (x.v === '\n') continue;
+      words.push(x.v);
+      if (x.t === 'w' && x.v === ']]') return words;
+      const at = t[i]?.at;
+      if (x.v !== '=~' || at === undefined) continue;
+      /* a regular expression runs to the next blank that is not inside its own ( ): ^(a|b)$ is one word */
+      let e = at, depth = 0;
+      for (; e < src.length && (depth > 0 || !/\s/.test(src[e])); e++) {
+        if (src[e] === '\\') e++;
+        else if (src[e] === "'") e = src.indexOf("'", e + 1);
+        else if (src[e] === '"') e = closeDq(src, e);
+        else if (src[e] === '(') depth++; else if (src[e] === ')') depth--;
+      }
+      words.push(src.slice(at, e));
+      while (i < t.length && (t[i].at ?? 0) < e) i++;
+    }
+  };
   const command = (): Node => {
     const w = peek();
     const ar = doubleParen();
     if (ar !== null) return { k: 'arith', expr: ar, redirs: redirs() };
     if (w?.t === 'op' && w.v === '(') { i++; const body = list([]); if (!isOp(')')) throw new ShError('a ( is not closed'); i++; return { k: 'group', body, sub: true, redirs: redirs() }; }
     if (w?.t === 'w') {
+      if (w.v === '[[') return { k: 'cmd', words: doubleSquare(), assigns: [], redirs: redirs() };
       if (w.v === '{') { i++; const body = list(['}']); expectW('}'); return { k: 'group', body, sub: false, redirs: redirs() }; }
       if (w.v === 'if') {
         i++; const arms: { cond: Node; body: Node }[] = []; let els: Node | undefined;
@@ -304,7 +330,7 @@ export class Shell {
     const top = this.depth === 0;
     if (!top && this.depth >= 64) throw new ShError('stopped: scripts run each other too deeply');
     if (top) { this.stop = false; this.steps = 0; this.started = Date.now(); this.written = 0; }
-    const guarded: Io = top ? { stdin: io.stdin, feed: io.feed ?? (io.stdin !== null ? { rest: io.stdin } : undefined), out: s => this.emit(s, io.out), err: s => this.emit(s, io.err) } : io;
+    const guarded: Io = top ? { stdin: io.stdin, feed: io.feed ?? (io.stdin !== null ? { rest: io.stdin } : undefined), piped: io.piped, out: s => this.emit(s, io.out), err: s => this.emit(s, io.err) } : io;
     if (top) this.errOut = guarded.err;
     this.depth++;
     try { this.last = await this.exec(parse(src), guarded); }
@@ -337,12 +363,36 @@ export class Shell {
     if (++this.steps > LIMITS.steps) throw new ShError('stopped: it ran too many steps (a loop that never ends?)');
     if (Date.now() - this.started > LIMITS.time) throw new ShError('stopped: it ran for more than a minute');
   }
+  /** The full path of a name, by its letters alone. An empty name ("$unset") is no path: it was read as the folder one
+   *  is in, and rm -r "" deleted all of it. A command that takes a file asks at() or unfit(), which look too. */
   path(p: string): string {
+    if (p === '') return '';
     if (p === '~' || p.startsWith('~/')) p = '/home' + p.slice(1);
     const parts = p.startsWith('/') ? [] : this.cwd.split('/').filter(Boolean);
     for (const seg of p.split('/')) { if (!seg || seg === '.') continue; if (seg === '..') parts.pop(); else parts.push(seg); }
     return '/' + parts.join('/');
   }
+  /** Why at() gave no path, for the message. */
+  wrong = '';
+  /** What is wrong with a name as it is written, or '': an empty one, one with a part before its last / that is no
+   *  folder, and one that ends in / where no folder is. bash and GNU's tools refuse these; read as if the / were not
+   *  there, mv a.txt b.txt old/ (no old) left only the last file. fresh: a folder about to be made may end in /. */
+  async unfit(p: string, fresh = false): Promise<string> {
+    if (!p) return 'No such file or directory';
+    if (p === '/dev/null') return '';
+    if (fresh) p = p.replace(/(.)\/+$/, '$1');
+    const cuts = [...p.matchAll(/\/+/g)].map(m => p.slice(0, m.index + m[0].length));
+    for (const dir of cuts) {
+      const at = this.path(dir);
+      if (await this.fs.isDir(at)) continue;
+      /* (an open document may have a / in its name) */
+      if (at.startsWith('/files/') && dir !== p) return '';
+      return (await this.fs.info(at)) !== null ? 'Not a directory' : 'No such file or directory';
+    }
+    return '';
+  }
+  /** The full path of a file's name, or '' (which no file has) when the name is not a fit one; wrong says why. */
+  async at(p: string, fresh = false): Promise<string> { this.wrong = await this.unfit(p, fresh); return this.wrong ? '' : this.path(p); }
 
   private async exec(n: Node, io: Io): Promise<number> {
     this.tick();
@@ -357,7 +407,7 @@ export class Shell {
           const lastOne = k === n.parts.length - 1;
           let buf = '';
           // what goes down a pipe counts against the same 4 MB as what reaches the screen
-          r = await this.exec(n.parts[k], { stdin: input, feed: k === 0 ? io.feed : { rest: input ?? '' }, out: lastOne ? io.out : s => { buf += s; if (buf.length > LIMITS.output) throw new ShError(TOO_BIG); }, err: io.err });
+          r = await this.exec(n.parts[k], { stdin: input, feed: k === 0 ? io.feed : { rest: input ?? '' }, out: lastOne ? io.out : s => { buf += s; if (buf.length > LIMITS.output) throw new ShError(TOO_BIG); }, err: io.err, piped: !lastOne || io.piped });
           input = buf;
         }
         return n.not ? (r === 0 ? 1 : 0) : r;
@@ -423,20 +473,26 @@ export class Shell {
 
   private async withRedirs(rs: Redir[], io: Io, fn: (io: Io) => Promise<number>): Promise<number> {
     if (!rs.length) return fn(io);
-    let stdin = io.stdin, out = io.out, err = io.err, feed = io.feed;
+    let stdin = io.stdin, out = io.out, err = io.err, feed = io.feed, piped = io.piped;
     const files: { path: string; append: boolean; buf: string[] }[] = [];
     for (const r of rs) {
       if (r.op === '2>&1') { err = out; continue; }
+      if (r.op === '>&2') { out = err; piped = false; continue; }
+      if (/&\d$/.test(r.op)) continue;
       const target = (await this.words([r.to], false)).join(' ');
-      if (r.op === '<') { const t = await this.fs.read(this.path(target)); if (t === null) { io.err(`${target}: no such file\n`); return 1; } stdin = t; feed = { rest: t }; continue; }   /* a failed command: || and if can still recover */
-      if (target === '/dev/null') { if (r.op === '>' || r.op === '>>') out = () => undefined; else if (r.op === '&>') out = err = () => undefined; else err = () => undefined; continue; }
-      const f = { path: this.path(target), append: r.op === '>>' || r.op === '2>>', buf: [] as string[] };
+      if (r.op === '<') { const t = await this.fs.read(await this.at(target)); if (t === null) { io.err(`${target || "''"}: no such file\n`); return 1; } stdin = t; feed = { rest: t }; continue; }   /* a failed command: || and if can still recover */
+      if (!r.op.startsWith('2')) piped = true;
+      if (target === '/dev/null') { if (r.op === '>' || r.op === '>>') out = () => undefined; else if (r.op.startsWith('&')) out = err = () => undefined; else err = () => undefined; continue; }
+      /* a place that cannot be written is said before the command runs, as bash does: rm a.txt > "" deletes nothing */
+      const to = await this.at(target), no = !to ? this.wrong : await this.fs.isDir(to) ? 'it is a folder' : !/^\/(home|mnt)\//.test(to) ? this.fs.whyNot?.(to) ?? 'read-only here (write to ~, your own folder)' : '';
+      if (no) { io.err(`${target || "''"}: not written: ${no}\n`); return 1; }
+      const f = { path: to, append: r.op.endsWith('>>'), buf: [] as string[] };
       files.push(f);
       const sink = (s: string) => { f.buf.push(s); };
-      if (r.op === '>' || r.op === '>>') out = sink; else if (r.op === '&>') out = err = sink; else err = sink;
+      if (r.op === '>' || r.op === '>>') out = sink; else if (r.op.startsWith('&')) out = err = sink; else err = sink;
     }
     let code = 1;
-    try { code = await fn({ stdin, out, err, feed }); }
+    try { code = await fn({ stdin, out, err, feed, piped }); }
     finally {
       for (const f of files) if (!(await this.fs.write(f.path, f.buf.join(''), f.append))) { io.err(`${f.path}: not written: ${this.fs.whyNot?.(f.path) ?? (f.path.startsWith('/home') ? 'no such folder, or ~ is full' : 'read-only here (write to ~, your own folder)')}\n`); code = 1; }
     }
@@ -446,7 +502,7 @@ export class Shell {
   private async simple(n: Extract<Node, { k: 'cmd' }>, io: Io): Promise<number> {
     for (const a of n.assigns) if (!n.words.length) await this.assign(a);
     if (!n.words.length) return this.withRedirs(n.redirs, io, async () => 0);
-    let words = await this.words(n.words);
+    let words = n.words[0] === '[[' ? await this.testWords(n.words) : await this.words(n.words);
     // words that all came out empty ("$unset" > f): the assignments and redirections still happen
     if (!words.length) { for (const a of n.assigns) await this.assign(a); return this.withRedirs(n.redirs, io, async () => 0); }
     // an alias is replaced by what it stands for, once (an alias that names itself, ls='ls -l', runs the command)
@@ -506,6 +562,18 @@ export class Shell {
   }
 
   // ---------------------------------------------------------------- expansion
+  /** The words of a [[ … ]]: each stays one word, never split and never taken for file names. What follows == or != is
+   *  a pattern and what follows =~ a regular expression; the quoted part of either stands for itself. */
+  private async testWords(raw: string[]): Promise<string[]> {
+    const out: string[] = [];
+    for (const [k, w] of raw.entries()) {
+      if (/^(&&|\|\||[()<>!]|\[\[|\]\])$/.test(w)) { out.push(w); continue; }
+      const parts = await this.expand(w), was = k > 2 ? raw[k - 1] : '';
+      const quote = /^(==?|!=)$/.test(was) ? plainGlob : was === '=~' ? (s: string) => s.replace(/[.*+?^${}()|[\]\\/]/g, '\\$&') : (s: string) => s;
+      out.push(parts.map(p => (p.q ? quote(p.s) : p.s)).join(''));
+    }
+    return out;
+  }
   /** Words as the command gets them: quotes taken off, $… and $(…) filled in, unquoted results split and globbed. */
   async words(raw: string[], split = true): Promise<string[]> {
     const out: string[] = [];
@@ -515,53 +583,62 @@ export class Shell {
       const parts = await this.expand(w);
       if (!split) { out.push(parts.map(p => p.s).join('')); continue; }
       // split unquoted pieces on whitespace, keep quoted pieces whole
-      let cur: string[] = [], has = false, glob = false;
-      const words: { w: string; glob: boolean }[] = [];
+      let cur: string[] = [], pat: string[] = [], has = false, glob = false;
+      const words: { w: string; pat: string; glob: boolean }[] = [];
+      /* (beside the word, the pattern it is when it names files: a quoted * there is a plain one) */
+      const add = (s: string, q: boolean) => { cur.push(s); pat.push(q ? plainGlob(s) : s.replace(/\\/g, '\\\\')); has = true; if (!q && /[*?[]/.test(s)) glob = true; };
+      const end = () => { words.push({ w: cur.join(''), pat: pat.join(''), glob }); cur = []; pat = []; has = false; glob = false; };
       /* (IFS as set: its spaces part words, any other sign of it ends a word, an empty one too) */
       const ifs = this.vars.get('IFS');
       const own = (s: string) => {
-        const at = (x: string) => { if (x) { cur.push(x); has = true; if (/[*?[]/.test(x)) glob = true; } }, soft = (c: string) => ' \t\n'.includes(c) && ifs!.includes(c);
+        const at = (x: string) => { if (x) add(x, false); }, soft = (c: string) => ' \t\n'.includes(c) && ifs!.includes(c);
         for (let k = 0; k < s.length;) {
           let e = k; while (e < s.length && !ifs!.includes(s[e])) e++;
           at(s.slice(k, e)); if (e >= s.length) return;
           k = e; while (k < s.length && soft(s[k])) k++;
           const hard = k < s.length && ifs!.includes(s[k]); if (hard) { k++; while (k < s.length && soft(s[k])) k++; }
-          if (has || hard) words.push({ w: cur.join(''), glob }); cur = []; has = false; glob = false;
+          if (has || hard) end();
         }
       };
       for (const p of parts) {
-        if (p.q) { cur.push(p.s); has = true; continue; }
-        if (!p.exp) { cur.push(p.s); has = true; if (/[*?[]/.test(p.s)) glob = true; continue; }
+        if (p.q) { add(p.s, true); continue; }
+        if (!p.exp) { add(p.s, false); continue; }
         if (ifs !== undefined && ifs !== ' \t\n') { own(p.s); continue; }
         const bits = p.s.split(/[ \t\n]+/);
-        bits.forEach((b, k) => { if (k > 0) { if (has) words.push({ w: cur.join(''), glob }); cur = []; has = false; glob = false; } if (b) { cur.push(b); has = true; if (/[*?[]/.test(b)) glob = true; } });
+        bits.forEach((b, k) => { if (k > 0 && has) end(); if (b) add(b, false); });
       }
-      if (has || parts.every(p => p.q)) words.push({ w: cur.join(''), glob });
+      if (has || parts.every(p => p.q)) end();
       for (const x of words) {
-        if (x.glob) { const g = await this.glob(x.w); if (g.length) { out.push(...g); continue; } }
+        if (x.glob) { const g = await this.glob(x.pat); if (g.length) { out.push(...g); continue; } }
         out.push(x.w);
       }
     }
     return out;
   }
+  /** The names a pattern stands for, written as the pattern is (../*.txt gives ../a.txt), one part after the other: a
+   *  part before a / must be a folder that is there, and a pattern that ends in / stands for folders only. */
   private async glob(pat: string): Promise<string[]> {
-    const abs = pat.startsWith('/') || pat.startsWith('~'), base = abs ? '' : this.cwd;
-    const segs = this.path(pat).split('/').filter(Boolean);
-    const prefixSegs = abs ? [] : base.split('/').filter(Boolean);
-    let found: string[] = ['/'];
+    const segs = pat.split('/');
+    let found = [{ shown: '', at: this.cwd }];
     for (let k = 0; k < segs.length; k++) {
-      const s = segs[k], next: string[] = [];
-      for (const dir of found) {
-        if (!/[*?[]/.test(s)) { next.push(`${dir === '/' ? '' : dir}/${s}`); continue; }
-        const names = (await this.fs.list(dir)) ?? [];
+      const s = segs[k], next: typeof found = [];
+      for (const d of found) {
+        if (!s && !k) { next.push({ shown: '/', at: '/' }); continue; }
+        if (k && !(await this.fs.isDir(d.at))) continue;
+        const pre = !d.shown || d.shown.endsWith('/') ? d.shown : `${d.shown}/`;
+        if (!s) { next.push({ shown: pre, at: d.at }); continue; }
+        const under = (n: string) => `${d.at === '/' ? '' : d.at}/${n}`;
+        if (!/[*?[]/.test(s.replace(/\\./g, ''))) {
+          const n = s.replace(/\\(.)/g, '$1'), at = n === '.' ? d.at : n === '..' ? d.at.replace(/\/[^/]*$/, '') || '/' : under(n);
+          if (k < segs.length - 1 || (await this.fs.isDir(at)) || (await this.fs.read(at)) !== null) next.push({ shown: pre + n, at });
+          continue;
+        }
         const re = globRe(s);
-        for (const n of names) { const nm = n.replace(/\/$/, ''); if (re.test(nm) && (s.startsWith('.') || !nm.startsWith('.'))) next.push(`${dir === '/' ? '' : dir}/${nm}`); }
+        for (const x of (await this.fs.list(d.at)) ?? []) { const n = x.replace(/\/$/, ''); if (re.test(n) && (s.startsWith('.') || !n.startsWith('.'))) next.push({ shown: pre + n, at: under(n) }); }
       }
       found = next;
     }
-    const out: string[] = [];
-    for (const f of found) if ((await this.fs.read(f)) !== null || (await this.fs.isDir(f))) out.push(abs ? f : f.slice(('/' + prefixSegs.join('/') + (prefixSegs.length ? '/' : '')).length) || f);
-    return out.sort();
+    return found.map(x => x.shown).sort();
   }
 
   /** One word into pieces: q = quoted (never split or globbed), exp = came from an expansion (split when unquoted). */
@@ -656,7 +733,7 @@ export class Shell {
     let buf = '';
     const saved = this.keep();
     // $( ) runs as a subshell: an exit inside it ends only it; its errors still reach the screen
-    try { this.last = await this.exec(parse(src), { stdin: null, out: s => { buf += s; if (buf.length > LIMITS.output) throw new ShError(TOO_BIG); }, err: s => this.errOut(s) }); }
+    try { this.last = await this.exec(parse(src), { stdin: null, piped: true, out: s => { buf += s; if (buf.length > LIMITS.output) throw new ShError(TOO_BIG); }, err: s => this.errOut(s) }); }
     catch (e) { if (e instanceof Exit) this.last = e.code; else throw e; }
     finally { this.restore(saved); }
     return buf.replace(/\n+$/, '');
@@ -798,6 +875,8 @@ export function braces(w: string): string[] {
   return [w];
 }
 
+/** Text as a pattern that matches only itself. */
+const plainGlob = (s: string) => s.replace(/[*?[\]\\]/g, '\\$&');
 /** A shell pattern (* ? [abc] [!a-z]) as a regular expression for the whole name. */
 export function globRe(p: string, anchor = true): RegExp {
   let r = '';

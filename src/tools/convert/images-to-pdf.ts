@@ -1,5 +1,6 @@
 import { PDFDocument, PDFName, PDFRawStream, pushGraphicsState, popGraphicsState, concatTransformationMatrix, drawObject, type PDFImage, type PDFPage } from 'pdf-lib';
 import { stripJpegMeta, jpegOrientation, turnsSideways, orientMatrix, iccProfile } from '../../formats/photo-meta';
+import { readPhotoExif } from '../../formats/exif';
 import { unzlibUpTo } from '../../formats/unzlib';
 import type { ToolContext } from '../types';
 import { t } from '../../i18n/i18n';
@@ -93,24 +94,52 @@ export function pngProblem(b: Uint8Array): string {
   try { return unzlibUpTo(packed, need).length < need ? t('the picture is damaged or cut short') : ''; } catch { return t('the picture is damaged or cut short'); }
 }
 
+const fourcc = (b: Uint8Array, at: number) => String.fromCharCode(b[at], b[at + 1], b[at + 2], b[at + 3]);
+/** The EXIF orientation a PNG or WebP carries (1 when none), and its bytes without it: a browser that turned the picture
+ *  itself while drawing it would otherwise turn it twice. */
+export function exifTurn(b: Uint8Array): { turn: number; bytes: Uint8Array } {
+  const of = (x: Uint8Array) => { const o = Number(readPhotoExif(x).Orientation); return o >= 1 && o <= 8 ? Math.round(o) : 1; };
+  if (b[0] === 0x89 && b[1] === 0x50) {
+    const turn = of(b); if (turn === 1) return { turn, bytes: b };
+    const v = new DataView(b.buffer, b.byteOffset, b.byteLength), keep = [b.subarray(0, 8)];
+    for (let i = 8; i + 12 <= b.length;) { const n = 12 + v.getUint32(i); if (fourcc(b, i + 4) !== 'eXIf') keep.push(b.subarray(i, i + n)); i += n; }
+    const out = new Uint8Array(keep.reduce((n, x) => n + x.length, 0)); let o = 0; for (const x of keep) { out.set(x, o); o += x.length; }
+    return { turn, bytes: out };
+  }
+  if (b.length > 20 && fourcc(b, 0) === 'RIFF' && fourcc(b, 8) === 'WEBP') {
+    const v = new DataView(b.buffer, b.byteOffset, b.byteLength);
+    for (let i = 12; i + 8 <= b.length;) {
+      const n = v.getUint32(i + 4, true);
+      if (fourcc(b, i) === 'EXIF') {
+        const head = fourcc(b, i + 8) === 'Exif' ? 14 : 8, turn = of(b.subarray(i + head, i + 8 + n)); if (turn === 1) break;
+        const out = b.slice(); out.set([0x78, 0x78, 0x78, 0x78], i); if (fourcc(b, 12) === 'VP8X') out[20] &= ~0x08;
+        return { turn, bytes: out };
+      }
+      i += 8 + n + (n & 1);
+    }
+  }
+  return { turn: 1, bytes: b };
+}
+
 /** A picture as PDF-ready bytes. A JPEG goes in as it is, without what it says about where, when and with what it was
  *  taken (place, camera serial number: nobody sees it in the PDF, and it went along with every copy); turn is its EXIF
- *  orientation, for drawPicture. A PNG goes in as it is; an animated PNG, which the PDF library cannot take, and other
- *  formats (HEIC excepted) are drawn by the browser first (as its first frame, already turned the right way up). */
+ *  orientation, for drawPicture (a PNG's and a WebP's too). A PNG goes in as it is; an animated PNG, which the PDF library cannot take, and other
+ *  formats (HEIC excepted) are drawn by the browser first (as its first frame). */
 export async function toEmbeddable(name: string, bytes: Uint8Array): Promise<{ kind: 'png' | 'jpg'; bytes: Uint8Array; turn: number }> {
   if (bytes[0] === 0xFF && bytes[1] === 0xD8) return { kind: 'jpg', bytes: stripJpegMeta(bytes), turn: jpegOrientation(bytes) };
+  const { turn, bytes: upright } = exifTurn(bytes);
   if (bytes[0] === 0x89 && bytes[1] === 0x50) {
     const why = pngProblem(bytes);
     if (why) throw new Error(t('{name} could not be read: {why}', { name, why }));
-    if (!animatedPng(bytes)) return { kind: 'png', bytes, turn: 1 };
+    if (!animatedPng(bytes)) return { kind: 'png', bytes, turn };
   }
-  const url = URL.createObjectURL(new Blob([bytes.slice().buffer as ArrayBuffer]));
+  const url = URL.createObjectURL(new Blob([upright.slice().buffer as ArrayBuffer]));
   try {
     const img = new Image(); img.src = url; await img.decode();
     const c = document.createElement('canvas'); c.width = img.naturalWidth; c.height = img.naturalHeight;
     const g = c.getContext('2d')!; g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.drawImage(img, 0, 0);
     const blob = await new Promise<Blob | null>(r => c.toBlob(r, 'image/jpeg', 0.92));
-    return { kind: 'jpg', bytes: new Uint8Array(await blob!.arrayBuffer()), turn: 1 };
+    return { kind: 'jpg', bytes: new Uint8Array(await blob!.arrayBuffer()), turn };
   } catch { throw new Error(t('{name} could not be read as a picture.', { name })); }
   finally { URL.revokeObjectURL(url); }
 }

@@ -162,7 +162,7 @@ function draw() {
   const opt = (k: string) => OPTIONS.find(o => o.key === k)!;
   /* small files in kilobytes: two small PDFs open once showed as 0.0 MB */
   const mb = (n: number) => { if (n < 1048576) return `${Math.max(n ? 1 : 0, Math.round(n / 1024)).toLocaleString(currentLang())} KB`; const d = n < 10 * 1048576 ? 1 : 0; return `${(n / 1048576).toLocaleString(currentLang(), { minimumFractionDigits: d, maximumFractionDigits: d, useGrouping: false })} MB`; };
-  const keyRows = (rows: [string, string][]) => rows.map(([k, w]) => `<tr><td><kbd>${esc(keyText(k))}</kbd></td><td>${esc(t(w))}</td></tr>`).join('');
+  const keyRows = (rows: [string, string][]) => rows.map(([k, w]) => `<tr><td><kbd${keyText(k) === k ? ' dir="ltr"' : ''}>${esc(keyText(k))}</kbd></td><td>${esc(t(w))}</td></tr>`).join('');
   const lang = state.prefs.lang ?? 'auto';
   root.innerHTML = `<div class="settings">
     <nav aria-label="${esc(t('Settings sections'))}">

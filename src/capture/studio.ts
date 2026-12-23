@@ -223,6 +223,26 @@ export async function openScreenshotStudio() {
   draw();
 }
 
+const RTL_WORD = /[\u0590-\u08ff\ufb1d-\ufdff\ufe70-\ufefc]/, LETTER = /\p{L}/u;
+/** The words of one line in the order they are read, from where they stand on the picture. A line mostly in Arabic or
+ *  Hebrew is read from the right; the words of the other direction inside a line keep their own order (Latin words and
+ *  the numbers after them in an Arabic line, Arabic words in an English one). */
+export function inReadingOrder(words: { x: number; s: string }[]): string {
+  const at = [...words].sort((a, b) => a.x - b.x).map(w => ({ s: w.s, d: !LETTER.test(w.s) ? '' : RTL_WORD.test(w.s) ? 'r' : 'l' }));
+  const rtl = at.filter(w => w.d === 'r').length > at.filter(w => w.d === 'l').length, other = rtl ? 'l' : 'r';
+  if (rtl) at.reverse();
+  for (let i = 0; i < at.length; i++) {
+    /* a run of the other direction: from its first word to its last, with the numbers and signs between and, in an
+       Arabic line, those that stand after its last word (Version 2.0) */
+    if (!at[i].d && rtl) { let k = i; while (k < at.length && !at[k].d) k++; if (at[k]?.d !== other) { i = k - 1; continue; } }
+    else if (at[i].d !== other) continue;
+    let end = i; for (let k = i; k < at.length && (!at[k].d || at[k].d === other); k++) if (at[k].d) end = k;
+    at.splice(i, end - i + 1, ...at.slice(i, end + 1).reverse());
+    i = end;
+  }
+  return at.map(w => w.s).join(' ');
+}
+
 /** The screenshot's words, read on this computer. */
 async function ocrText(s: Shot): Promise<string> {
   const { PDFDocument } = await import('pdf-lib');
@@ -234,7 +254,7 @@ async function ocrText(s: Shot): Promise<string> {
   // words back into lines by their height on the picture
   const lines: { y: number; h: number; w: typeof words }[] = [];
   for (const w of [...words].sort((a, b) => a.y - b.y || a.x - b.x)) { const l = lines.find(q => Math.abs(q.y - w.y) < Math.max(q.h, w.h) * 0.6); if (l) l.w.push(w); else lines.push({ y: w.y, h: w.h, w: [w] }); }
-  return lines.map(l => l.w.sort((a, b) => a.x - b.x).map(w => w.s).join(' ')).join('\n');
+  return lines.map(l => inReadingOrder(l.w)).join('\n');
 }
 
 /** A how-to document: a title page line, then each screenshot as "Step n" with its caption, the picture fitted under

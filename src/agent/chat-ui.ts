@@ -5,6 +5,7 @@ import { askOn, askMuted, agentOn, setAiSwitch } from '../ai/switch';
 import { esc, toast } from '../app/dom';
 import { state, refresh, onRefresh } from '../app/state';
 import { en, enN } from './en';
+import type { Entry } from '../i18n/i18n';
 import { hint, chosenModel } from './agent';
 import { thread, keep, clearThread, filesCommand, type Msg, type Reply, type Cite, type Sources } from './chat';
 import type { Kind } from '../bricks/types';
@@ -452,6 +453,26 @@ void Promise.all([import('../tools/registry'), import('../tools/about')]).then((
 /** What makes sense to ask now: about the open file (sum it up, its chapters), then the app's own suggestions for
  *  what you are doing (OCR for a scan, a test that fails). Worked out each time the panel opens. */
 type Starter = { say?: string; label: string; run?: (a: HTMLElement) => unknown; write?: Action; fill?: string; icon?: string };
+const LANG_FILES = import.meta.glob<{ default: Record<string, Entry> }>('../i18n/*.json');
+/** A label the app wrote in its own language, in English again: Ask speaks English, and its suggestions come from the
+ *  app's own list. A label with values in it (3 tests fail) is matched by the wording round them. */
+export function inEnglish(label: string, words: Record<string, Entry>): string {
+  const forms = (e: Entry) => (typeof e === 'string' ? [e] : Object.values(e)), said = label.replace(/[\u2066-\u2069]/g, '');
+  /* (of two English wordings with one translation, a suggestion is the fuller one: Mark it, not Mark; then the shorter word) */
+  const same = Object.entries(words).filter(([k, e]) => !k.includes('|') && forms(e).includes(said)).map(([k]) => k), count = (k: string) => k.split(' ').length;
+  if (same.length) return same.sort((a, b) => count(b) - count(a) || a.length - b.length)[0];
+  let best = '', most = 0;
+  for (const [k, e] of Object.entries(words)) for (const f of forms(e)) {
+    const text = f.replace(/\{\w+\}/g, '').length; if (text <= most) continue;
+    const names = [...f.matchAll(/\{(\w+)\}/g)].map(m => m[1]);
+    const m = new RegExp(`^${f.split(/\{\w+\}/).map(x => x.replace(/[.*+?^${}()|[\]\\/]/g, '\\$&')).join('(.+?)')}$`, 's').exec(said); if (!m) continue;
+    const v = Object.fromEntries(names.map((n, i) => [n, m[i + 1]])), [one, other = one] = k.split('|'), needs = /\{n\}/.test(one) && !names.includes('n');
+    /* (a wording such as "one test fails" leaves the number out: it is 1, or 2 in Arabic) */
+    if (needs) v.n = f === (e as Record<string, string>).two ? '2' : '1';
+    best = en(v.n === '1' ? one : other, v); most = text;
+  }
+  return best || label;
+}
 async function startersNow(here?: Here & { current: number }): Promise<Starter[]> {
   const out: Starter[] = [];
   const { state } = await import('../app/state');
@@ -477,8 +498,9 @@ async function startersNow(here?: Here & { current: number }): Promise<Starter[]
     else out.push({ say: 'summarize this page', label: en('Summarize this page') });
   }
   try {
-    const { collect } = await import('../onboard/suggest');
-    for (const sg of (await collect()).slice(0, here ? 3 : 5)) out.push({ label: sg.label, run: sg.run });
+    const [{ collect }, { currentLang }] = await Promise.all([import('../onboard/suggest'), import('../i18n/i18n')]);
+    const words = (await LANG_FILES[`../i18n/${currentLang()}.json`]?.())?.default ?? {};
+    for (const sg of (await collect()).slice(0, here ? 3 : 5)) out.push({ label: inEnglish(sg.label, words), run: sg.run });
   } catch { /* no suggestions here */ }
   if (!here) out.push({ say: 'what can you do', label: en('What can you do?') });
   return out;

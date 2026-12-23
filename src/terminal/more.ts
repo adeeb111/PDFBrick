@@ -29,7 +29,7 @@ const stopped = (sh: Shell) => { if (sh.stop) throw new ShError('^C'); };
 /** A file's text, or what was piped in when no file is named. Null (said on err) when the file is not there. */
 async function readText(sh: Shell, f: string | undefined, io: Io): Promise<string | null> {
   if (f === undefined || f === '-') { if (io.stdin === null) throw new ShError(noInput); return io.stdin; }
-  const p = sh.path(f);
+  const p = await sh.at(f);
   if (await sh.fs.isDir(p)) { io.err(`${f}: is a folder\n`); return null; }
   const t = await sh.fs.read(p);
   if (t === null) io.err(`${f}: no such file\n`);
@@ -41,7 +41,7 @@ const ownBytes = (p: string) => /^\/(files|mnt)\//.test(p);
  *  as text instead: a binary file decoded as text and encoded again is not the file); the Terminal's own files (~),
  *  which are text, as UTF-8. Null, with the reason said, when there are none. */
 export async function fileBytes(sh: Shell, f: string, io: Io): Promise<Uint8Array | null> {
-  const p = sh.path(f);
+  const p = await sh.at(f);
   const b = await rawBytes(sh, p); if (b) return b;
   if (ownBytes(p)) { io.err(await sh.fs.info(p) ? `${f}: its bytes could not be read\n` : `${f}: no such file\n`); return null; }
   const t = await sh.fs.read(p); if (t === null) { io.err(`${f}: no such file\n`); return null; }
@@ -53,7 +53,7 @@ const MAX_BYTES = 20 * 1024 * 1024;
  *  binary file), else its text as UTF-8; piped text as UTF-8. */
 async function readBytes(sh: Shell, f: string | undefined, io: Io): Promise<Uint8Array | null> {
   if (f === undefined || f === '-') { if (io.stdin === null) throw new ShError(noInput); return utf8(io.stdin); }
-  const p = sh.path(f);
+  const p = await sh.at(f);
   if (await sh.fs.isDir(p)) { io.err(`${f}: is a folder\n`); return null; }
   const b = await fileBytes(sh, f, io); if (!b) return null;
   if (b.length > MAX_BYTES) { io.err(`${f}: over 20 MB\n`); return null; }
@@ -583,7 +583,7 @@ builtin('file', 'file name…', 'What a file is, from its first bytes: PDF docum
   if (!files.length) { io.err('usage: file <name>...\n'); return 1; }
   let ex = 0;
   for (const f of files) {
-    const p = sh.path(f);
+    const p = await sh.at(f);
     if (await sh.fs.isDir(p)) { io.out(`${f}: directory\n`); continue; }
     let b = await rawBytes(sh, p);
     if (!b && !ownBytes(p)) { const t = await sh.fs.read(p); b = t === null ? null : utf8(t); }

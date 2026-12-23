@@ -17,10 +17,11 @@ function split(args: string[]) {
   let out: string | undefined, dry = false; const withs: string[] = [], rest: string[] = [];
   for (let i = 0; i < args.length; i++) {
     const a = args[i];
-    if (a === '-o' || a === '--out') { out = args[++i]; if (out === undefined) throw new ShError('-o needs a place: a name, /mnt/FOLDER/ or ~/NAME'); }
+    if (a === '-o' || a === '--out') { out = args[++i]; if (!out) throw new ShError('-o needs a place: a name, /mnt/FOLDER/ or ~/NAME'); }
     else if (a === '--with') { const w = args[++i]; if (w === undefined) throw new ShError('--with needs a file'); withs.push(w); }
     /* (the same written --name=value, as on the command line) */
-    else if (a.startsWith('--out=') && a.length > 6) out = a.slice(6);
+    else if (a === '--out=') throw new ShError('-o needs a place: a name, /mnt/FOLDER/ or ~/NAME');
+    else if (a.startsWith('--out=')) out = a.slice(6);
     else if (a.startsWith('--with=') && a.length > 7) withs.push(a.slice(7));
     else if (a === '--dry-run') dry = true;
     else rest.push(a);
@@ -54,7 +55,9 @@ export function registerToolCommands(def: Def, taken: (name: string) => boolean,
     if (dest === '/home' || (dest.startsWith('/home/') && (/\/$/.test(out!) || await sh.fs.isDir(dest)))) dest += '/';
     // a plain name (no folder in it) is the name of the result wherever it goes: a tab for a PDF, a file in ~ for
     // text, whatever folder the Terminal is in (/files is read-only)
-    const plain = !!out && !/[/\\~]/.test(out);
+    /* (a folder named that is not there: said, and nothing is written in its place) */
+    const wrong = out ? await sh.unfit(out) : ''; if (wrong) throw new ShError(`${out}: ${wrong}`);
+    const plain = !!out && !/[/\\~]|^\.\.?$/.test(out);
     if (out && !plain && !m && !dest.startsWith('/home/')) throw new ShError(`${out}: results go to a mounted folder (-o /mnt/FOLDER/), to ~ (text), or to a tab (a plain name)`);
     for (const f of files) {
       if (m) {

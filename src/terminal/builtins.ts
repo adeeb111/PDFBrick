@@ -75,16 +75,16 @@ async function inputs(sh: Shell, files: string[], io: Io): Promise<{ name: strin
   const out: { name: string; text: string }[] = [];
   for (const f of files) {
     if (f === '-') { out.push({ name: '(standard input)', text: io.stdin ?? '' }); continue; }
-    const p = sh.path(f);
+    const p = await sh.at(f);
     if (await sh.fs.isDir(p)) { io.err(`${f}: is a folder\n`); unread++; continue; }
     const t = await sh.fs.read(p);
-    if (t === null) { io.err(`${f}: no such file\n`); unread++; continue; }
+    if (t === null) { io.err(`${f || "''"}: ${p || /No such/.test(sh.wrong) ? 'no such file' : sh.wrong}\n`); unread++; continue; }
     out.push({ name: f, text: t });
   }
   return out;
 }
 /** A write that was not made, said with its reason (read-only, ~ full, the computer would not keep it). */
-const notWritten = (sh: Shell, shown: string, p: string) => `${shown}: not written: ${sh.fs.whyNot?.(p) ?? 'read-only here (your own folder is ~)'}\n`;
+const notWritten = (sh: Shell, shown: string, p: string) => `${shown || "''"}: not written: ${!p ? sh.wrong : sh.fs.whyNot?.(p) ?? 'read-only here (your own folder is ~)'}\n`;
 /** A file's time in the local time zone, as ls -l and stat show it (date shows local time too). */
 const localTime = (t: number, secs = false) => { const d = new Date(t), p = (n: number) => String(n).padStart(2, '0'); return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}${secs ? `:${p(d.getSeconds())}` : ''}`; };
 const need = (x: unknown, what: string) => { if (!x) throw new ShError(what); };
@@ -201,13 +201,13 @@ builtin('read', 'read [-r] NAME…', 'Reads a line of piped input into variables
   return 0;
 });
 builtin(['source', '.'], 'source file', 'Runs the commands in a file.', async (a, io, sh) => {
-  need(a[0], 'say which file'); const t = await sh.fs.read(sh.path(a[0])); if (t === null) throw new ShError(`${a[0]}: no such file`);
+  need(a[0], 'say which file'); const t = await sh.fs.read(await sh.at(a[0])); if (t === null) throw new ShError(`${a[0]}: no such file`);
   const saved = sh.args; sh.args = a.slice(1);
   try { return await sh.run(t, io); } finally { sh.args = saved; }
 });
 builtin(['sh', 'bash'], 'sh script [args]', 'Runs a script file, or the commands after -c.', async (a, io, sh) => {
   if (a[0] === '-c') { need(a[1], 'give the commands after -c'); const saved = sh.args; sh.args = a.slice(2); try { return await sh.run(a[1], io); } finally { sh.args = saved; } }
-  need(a[0], 'say which script'); const t = await sh.fs.read(sh.path(a[0])); if (t === null) throw new ShError(`${a[0]}: no such file`);
+  need(a[0], 'say which script'); const t = await sh.fs.read(await sh.at(a[0])); if (t === null) throw new ShError(`${a[0]}: no such file`);
   const saved = sh.args; sh.args = a.slice(1);
   try { return await sh.run(t, io); } finally { sh.args = saved; }
 });
@@ -250,11 +250,11 @@ async function testExpr(a: string[], sh: Shell, ext = false): Promise<number> {
         case '!=': return ext ? !globRe(z).test(x) : x !== z;
         case '-eq': return n(x) === n(z); case '-ne': return n(x) !== n(z); case '-lt': return n(x) < n(z); case '-le': return n(x) <= n(z); case '-gt': return n(x) > n(z); case '-ge': return n(x) >= n(z);
         case '<': return x < z; case '>': return x > z;
-        case '=~': { const m = new RegExp(z).exec(x); return !!m; }
+        case '=~': { const m = new RegExp(posixRe(z)).exec(x); return !!m; }
       }
     }
     if (/^-[a-zA-Z]$/.test(x ?? '') && y !== undefined) {
-      i += 2; const p = sh.path(y);
+      i += 2; const p = await sh.at(y);
       switch (x) {
         case '-z': return y === ''; case '-n': return y !== '';
         case '-e': case '-a': return (await sh.fs.isDir(p)) || (await sh.fs.read(p)) !== null;
@@ -287,7 +287,8 @@ builtin('expr', 'expr 1 + 2', 'Works out a sum (spaces between the parts).', (a,
 // ---------------------------------------------------------------- files and folders
 builtin('pwd', 'pwd', 'The folder you are in.', (_a, io, sh) => { io.out(sh.cwd + '\n'); return 0; });
 builtin('cd', 'cd folder', 'Goes into a folder (cd alone: home; cd -: back; /files holds the open files).', async (a, io, sh) => {
-  const to = !a[0] ? '/home' : a[0] === '-' ? sh.oldpwd : sh.path(a[0]);
+  if (a[0] === '') return 0;   /* (cd "$unset" stays where it is, as in bash) */
+  const to = a[0] === undefined ? '/home' : a[0] === '-' ? sh.oldpwd : await sh.at(a[0]);
   if (!(await sh.fs.isDir(to))) { io.err(`${a[0]}: no such folder\n`); return 1; }
   sh.oldpwd = sh.cwd; sh.cwd = to; sh.vars.set('PWD', to); if (a[0] === '-') io.out(to + '\n'); return 0;
 });
@@ -295,12 +296,14 @@ builtin(['ls', 'dir'], 'ls [-l] [-a] [-1] [-h] [-t] [-S] [-r] [folder…]', 'Lis
   // -1 (one per line) looks like a number to the flag reader, so it is taken here
   const one = a.some(x => /^-[a-zA-Z]*1[a-zA-Z]*$/.test(x)), { f, rest } = opts(a.map(x => (/^-[a-zA-Z]*1[a-zA-Z]*$/.test(x) ? x.replace('1', '') : x)).filter(x => x !== '-'), '', { all: 'a', 'almost-all': 'A', reverse: 'r', 'human-readable': 'h', classify: 'F' });
   only('ls', f, 'laA1htSrF color');
-  if (one) f.set('1', '1');
+  /* read by another command or kept in a file: one name a line, and a folder's without its / (ls | wc -l, ls | xargs) */
+  if (one || io.piped) f.set('1', '1');
+  const plain = (n: string) => (io.piped && !f.has('F') ? n.replace(/\/$/, '') : n);
   const targets = rest.length ? rest : ['.'];
   let r = 0;
   for (const t of targets) {
-    const p = sh.path(t), names = await sh.fs.list(p);
-    if (!names) { if ((await sh.fs.read(p)) !== null) { io.out(t + '\n'); continue; } io.err(`${t}: no such file or folder\n`); r = 1; continue; }
+    const p = await sh.at(t), names = await sh.fs.list(p);
+    if (!names) { if ((await sh.fs.read(p)) !== null) { io.out(t + '\n'); continue; } io.err(`${t || "''"}: no such file or folder\n`); r = 1; continue; }
     if (targets.length > 1) io.out(`${t}:\n`);
     const shown = names.filter(n => f.has('a') || f.has('A') || !n.startsWith('.')).sort((x, y) => x.localeCompare(y, undefined, { numeric: true }));
     if (f.has('t') || f.has('S')) { const by = new Map<string, number>(); for (const n of shown) { const i = await sh.fs.info(`${p === '/' ? '' : p}/${n.replace(/\/$/, '')}`); by.set(n, (f.has('S') ? i?.size : i?.time) ?? 0); } shown.sort((x, y) => by.get(y)! - by.get(x)!); }
@@ -308,13 +311,16 @@ builtin(['ls', 'dir'], 'ls [-l] [-a] [-1] [-h] [-t] [-S] [-r] [folder…]', 'Lis
     const size = (n: number) => { if (!f.has('h') || n < 1024) return String(n); let u = 0; while (n >= 1024 && u < 4) { n /= 1024; u++; } return `${n < 10 ? (Math.ceil(n * 10) / 10).toFixed(1) : Math.ceil(n)}${'KMGT'[u - 1]}`; };
     if (f.has('l')) {
       for (const n of shown) { const full = `${p === '/' ? '' : p}/${n.replace(/\/$/, '')}`, inf = await sh.fs.info(full); const d = n.endsWith('/'); io.out(`${d ? 'd' : '-'}${full.startsWith('/home') ? 'rw-' : 'r--'}  ${size(inf?.size ?? 0).padStart(9)}  ${inf?.time ? localTime(inf.time) : '                '}  ${n}\n`); }
-    } else io.out(shown.join(f.has('1') ? '\n' : '  ') + (shown.length ? '\n' : ''));
+    } else io.out(shown.map(plain).join(f.has('1') ? '\n' : '  ') + (shown.length ? '\n' : ''));
   }
   return r;
 });
 builtin('mkdir', 'mkdir [-p] folder', 'Makes a folder in ~.', async (a, io, sh) => {
   let r = 0; const { f, rest } = opts(a, '', { parents: 'p', verbose: 'v' }); only('mkdir', f, 'pv');
   for (const d of rest) {
+    const wrong = f.has('p') && d ? '' : await sh.unfit(d, true), p = sh.path(d);
+    if (!d || wrong === 'Not a directory') { io.err(`${d || "''"}: not made: ${wrong}\n`); r = 1; continue; }
+    if (!f.has('p') && await isThere(sh, p)) { io.err(`${d}: not made: it is already there\n`); r = 1; continue; }
     // without -p the folder it goes in must be there already
     const parent = sh.path(d).replace(/\/[^/]+\/?$/, '') || '/';
     if (!f.has('p') && parent.startsWith('/home') && !(await sh.fs.isDir(parent))) { io.err(`${d}: not made: ${parent.replace(/^\/home/, '~')} is not there (mkdir -p makes it too)\n`); r = 1; continue; }
@@ -325,7 +331,8 @@ builtin('mkdir', 'mkdir [-p] folder', 'Makes a folder in ~.', async (a, io, sh) 
 builtin('touch', 'touch file', 'Makes an empty file, or marks one in ~ as changed now.', async (a, io, sh) => {
   let r = 0; const { f, rest } = opts(a, '', { 'no-create': 'c' }); only('touch', f, 'c');
   for (const x of rest) {
-    const p = sh.path(x); if (await sh.fs.isDir(p)) continue;
+    const p = await sh.at(x); if (!p) { if (x && f.has('c')) continue; io.err(notWritten(sh, x, p)); r = 1; continue; }
+    if (await sh.fs.isDir(p)) continue;
     const t = await sh.fs.read(p); if (t === null && f.has('c')) continue;
     // a file in ~ is written again as it is, which gives it the time of now; open files and mounted ones keep theirs
     if (t !== null && !p.startsWith('/home/')) { io.err(`${x}: not changed: only files in ~ can be marked as changed now\n`); r = 1; continue; }
@@ -333,16 +340,26 @@ builtin('touch', 'touch file', 'Makes an empty file, or marks one in ~ as change
   }
   return r;
 });
+/** The last part of a path as written, and whether it is . or .. (rm and mv refuse those, as GNU's do). */
+const lastPart = (x: string) => x.replace(/\/+$/, '').split('/').pop() ?? '';
+const dots = (x: string) => /^\.\.?$/.test(lastPart(x));
+/** The folder one is in, or one that holds it. */
+const standsIn = (sh: Shell, p: string) => p === '/' || sh.cwd === p || sh.cwd.startsWith(`${p}/`);
 builtin('rm', 'rm [-r] [-f] file…', 'Deletes files in ~ (open documents are never deleted here).', async (a, io, sh) => {
   const { f, rest } = opts(a, '', { recursive: 'r', force: 'f', interactive: 'i', verbose: 'v' }); let r = 0;
   only('rm', f, 'rRfiIv');
   /* -i asks before each file: with no way to ask, nothing is deleted */
   if (/[iI]/.test(clobber(a))) { io.err('rm: -i asks before deleting, and a command cannot ask here: nothing was deleted (leave -i out to delete)\n'); return 1; }
   for (const x of rest) {
-    const p = sh.path(x);
+    const wrong = await sh.unfit(x), p = sh.path(x);
+    /* (-f passes over a name that is not there; an empty one is a variable that was never set, and is said) */
+    if (wrong) { if (!x || !f.has('f')) { io.err(`rm: cannot remove '${x}': ${wrong}\n`); r = 1; } continue; }
+    if (dots(x)) { io.err(`rm: refusing to remove '.' or '..' directory: skipping '${x}'\n`); r = 1; continue; }
+    if (standsIn(sh, p)) { io.err(`rm: '${x}': not deleted: you are in this folder (cd somewhere else first)\n`); r = 1; continue; }
     // a folder, even an empty one, needs -r (or rmdir)
     if (!f.has('r') && !f.has('R') && (await sh.fs.isDir(p))) { io.err(`${x}: a folder: use rm -r, or rmdir for an empty one\n`); r = 1; continue; }
-    if (await sh.fs.remove(p, f.has('r') || f.has('R'))) continue;
+    const was = await sh.fs.isDir(p) ? 'removed directory' : 'removed';
+    if (await sh.fs.remove(p, f.has('r') || f.has('R'))) { if (f.has('v')) io.out(`${was} '${x}'\n`); continue; }
     const there = (await sh.fs.isDir(p)) || (await sh.fs.read(p)) !== null;
     // -f: a file that is not there is not an error (one that cannot be deleted still is)
     if (!there && f.has('f')) continue;
@@ -351,44 +368,86 @@ builtin('rm', 'rm [-r] [-f] file…', 'Deletes files in ~ (open documents are ne
   }
   return r;
 });
-builtin('rmdir', 'rmdir folder', 'Deletes an empty folder in ~.', async (a, io, sh) => { let r = 0; for (const x of a) { const p = sh.path(x); if (((await sh.fs.list(p)) ?? ['x']).length || !(await sh.fs.remove(p, true))) { io.err(`${x}: not an empty folder in ~\n`); r = 1; } } return r; });
-builtin('cp', 'cp [-n] from… to', 'Copies files (into ~); -n leaves a file that is already there. A PDF copies as its text. Several files go into a folder.', async (a, io, sh) => {
+builtin('rmdir', 'rmdir folder', 'Deletes an empty folder in ~.', async (a, io, sh) => { let r = 0; for (const x of a) { const p = await sh.at(x); if (!p || dots(x) || standsIn(sh, p) || ((await sh.fs.list(p)) ?? ['x']).length || !(await sh.fs.remove(p, true))) { io.err(`${x || "''"}: ${!p ? sh.wrong : dots(x) || standsIn(sh, p) ? 'not deleted: you are in this folder, or it is written as . or ..' : 'not an empty folder in ~'}\n`); r = 1; } } return r; });
+/** Where cp and mv put things: in `to` when it is a folder, else under that name. Null, and the reason said, when it is
+ *  not a fit place: several files need a folder, and a name that ends in / one that is there (one folder alone may be
+ *  given a new name ending in /). */
+async function goal(sh: Shell, io: Io, from: string[], to: string): Promise<{ at: string; dir: boolean } | null> {
+  const alone = from.length === 1 && await sh.fs.isDir(await sh.at(from[0])), wrong = await sh.unfit(to, alone), at = sh.path(to), dir = !wrong && await sh.fs.isDir(at);
+  if (!wrong && (dir || from.length === 1)) return { at, dir };
+  io.err(`${to || "''"}: ${wrong && !/^No such/.test(wrong) ? 'not a folder' : wrong || 'not a folder (several files need a folder to put them in)'}\n`);
+  return null;
+}
+builtin('cp', 'cp [-n] [-r] [-v] from… to', 'Copies files (into ~), and folders with -r; -n leaves a file that is already there, -v says each copy. A PDF copies as its text. Several go into a folder.', async (a, io, sh) => {
   const { f, rest } = opts(a, '', { 'no-clobber': 'n', interactive: 'i', force: 'f', recursive: 'r', archive: 'a', preserve: 'p', verbose: 'v' }); only('cp', f, 'nifrRapv'); need(rest.length >= 2, 'say what to copy and where: cp a.txt b.txt');
-  const keep = clobber(a);
-  const to = rest.pop()!, toDir = await sh.fs.isDir(sh.path(to));
-  // several files into one file would leave only the last: a folder is needed, and nothing is written without one
-  if (rest.length > 1 && !toDir) { io.err(`${to}: not a folder (copying several files needs a folder to put them in)\n`); return 1; }
-  let r = 0;
-  for (const x of rest) {
-    const src = sh.path(x), t = await sh.fs.read(src);
-    if (t === null) { io.err(`${x}: ${(await sh.fs.isDir(src)) ? 'a folder (cp copies files)' : 'no such file'}\n`); r = 1; continue; }
+  const keep = clobber(a), deep = f.has('r') || f.has('R') || f.has('a'), to = rest.pop()!, place = await goal(sh, io, rest, to);
+  if (!place) return 1;
+  /* files this command wrote: two of the same name from two folders would leave only the last */
+  const made = new Set<string>(); let r = 0;
+  const no = (s: string) => { io.err(s); r = 1; };
+  const copy = async (src: string, x: string, dest: string, shown: string): Promise<void> => {
+    sh.tick();
+    const names = await sh.fs.list(src);
+    if (names) {
+      if (!(await sh.fs.isDir(dest))) {
+        if (await isThere(sh, dest)) return no(`${shown}: a file has that name, so the folder ${x} was not copied\n`);
+        if (!(await sh.fs.mkdir(dest))) return no(`${shown}: not made: ${dest.startsWith('/home/') ? sh.fs.whyNot?.(dest) ?? 'not here' : 'folders are made in ~, your own folder'}\n`);
+        if (f.has('v')) io.out(`'${x}' -> '${shown}'\n`);
+      }
+      for (const n of names.map(y => y.replace(/\/$/, '')).sort()) await copy(`${src === '/' ? '' : src}/${n}`, `${x.replace(/\/$/, '')}/${n}`, `${dest}/${n}`, `${shown.replace(/\/$/, '')}/${n}`);
+      return;
+    }
+    const t = await sh.fs.read(src);
+    if (t === null) return no(`${x}: no such file\n`);
     // a PDF's text is copied as a .txt, so it is never mistaken for the PDF
-    let dest = toDir ? `${sh.path(to)}/${src.split('/').pop()}` : sh.path(to);
-    if (/^\/files\//.test(src) && /\.pdf$/i.test(dest)) dest = dest.replace(/\.pdf$/i, '.txt');
-    if (dest === src) { io.err(`${x}: it is the same file\n`); r = 1; continue; }
-    if ((keep === 'n' || keep === 'i') && await isThere(sh, dest)) { if (keep === 'i') { io.err(`cp: ${x}: not copied: ${dest.split('/').pop()} is already there, and -i cannot ask here (leave -i out to replace it)\n`); r = 1; } continue; }
-    if (!(await sh.fs.write(dest, t))) { io.err(notWritten(sh, to, dest)); r = 1; }
+    if (/^\/files\//.test(src) && /\.pdf$/i.test(dest)) { dest = dest.replace(/\.pdf$/i, '.txt'); shown = shown.replace(/\.pdf$/i, '.txt'); }
+    if (dest === src) return no(`${x}: it is the same file\n`);
+    if (made.has(dest)) return no(`cp: will not overwrite just-created '${shown}' with '${x}'\n`);
+    if ((keep === 'n' || keep === 'i') && await isThere(sh, dest)) { if (keep === 'i') no(`cp: ${x}: not copied: ${dest.split('/').pop()} is already there, and -i cannot ask here (leave -i out to replace it)\n`); return; }
+    if (!(await sh.fs.write(dest, t))) return no(notWritten(sh, shown, dest));
+    made.add(dest); if (f.has('v')) io.out(`'${x}' -> '${shown}'\n`);
+  };
+  for (const x of rest) {
+    const src = await sh.at(x); if (!src) { no(`${x || "''"}: ${sh.wrong}\n`); continue; }
+    const folder = await sh.fs.isDir(src); if (folder && !deep) { no(`${x}: a folder (cp -r copies folders)\n`); continue; }
+    /* (cp -r sub/. t copies what is in sub) */
+    const base = dots(x) ? '' : lastPart(x), dest = place.dir && base ? `${place.at === '/' ? '' : place.at}/${base}` : place.at, shown = place.dir && base ? `${to.replace(/(.)\/+$/, '$1')}/${base}` : to;
+    if (folder && (src === '/' || dest === src || dest.startsWith(`${src}/`))) { no(`${x}: a folder cannot be copied into itself\n`); continue; }
+    await copy(src, x, dest, shown);
   }
   return r;
 });
-builtin('mv', 'mv [-n] from to', 'Moves or renames a file or a folder in ~; -n leaves a file that is already there.', async (a, io, sh) => {
-  const { f, rest } = opts(a, '', { 'no-clobber': 'n', interactive: 'i', force: 'f', verbose: 'v' }); only('mv', f, 'nifv'); need(rest.length === 2, 'say what to move and where: mv a.txt b.txt');
-  const from = sh.path(rest[0]), toDir = await sh.fs.isDir(sh.path(rest[1])), to = toDir ? `${sh.path(rest[1])}/${from.split('/').pop()}` : sh.path(rest[1]);
-  if (!from.startsWith('/home')) { io.err(`${rest[0]}: read-only here: mv moves only in ~\n`); return 1; }
-  const folder = await sh.fs.isDir(from);
-  if (folder && (from === '/home' || to === from || to.startsWith(`${from}/`))) { io.err(`${rest[0]}: a folder cannot be moved into itself\n`); return 1; }
-  if (folder && !to.startsWith('/home/')) { io.err(`${rest[0]}: folders are moved only inside ~\n`); return 1; }
-  const t = folder ? '' : await sh.fs.read(from); if (t === null) { io.err(`${rest[0]}: no such file\n`); return 1; }
-  // onto itself (mv a.txt ./a.txt, mv a.txt .): nothing to do, and the file must not be deleted
-  if (to === from) { io.err(`${rest[0]} and ${rest[1]} are the same file\n`); return 1; }
-  const keep = clobber(a);
-  if ((keep === 'n' || keep === 'i') && await isThere(sh, to)) { if (keep === 'n') return 0; io.err(`mv: ${rest[0]}: not moved: ${to.split('/').pop()} is already there, and -i cannot ask here (leave -i out to replace it)\n`); return 1; }
-  // inside ~ the move is one change: the file is never left in both places, or lost
-  const fs = sh.fs as typeof sh.fs & { rename?(from: string, to: string): Promise<boolean> };
-  if (to.startsWith('/home/') && fs.rename) { if (!(await fs.rename(from, to))) { io.err(notWritten(sh, rest[1], to)); return 1; } if (folder && `${sh.cwd}/`.startsWith(`${from}/`)) sh.cwd = to + sh.cwd.slice(from.length); return 0; }
-  if (!(await sh.fs.write(to, t))) { io.err(notWritten(sh, rest[1], to)); return 1; }
-  if (!(await sh.fs.remove(from))) { io.err(`${rest[0]}: copied to ${rest[1]}, but it could not be removed here (${sh.fs.whyNot?.(from) ?? 'not removed'}), so it is in both places\n`); return 1; }
-  return 0;
+builtin('mv', 'mv [-n] [-v] from… to', 'Moves or renames a file or a folder in ~; several go into a folder. -n leaves a file that is already there, -v says each move.', async (a, io, sh) => {
+  const { f, rest } = opts(a, '', { 'no-clobber': 'n', interactive: 'i', force: 'f', verbose: 'v' }); only('mv', f, 'nifv'); need(rest.length >= 2, 'say what to move and where: mv a.txt b.txt');
+  const keep = clobber(a), dest = rest.pop()!, place = await goal(sh, io, rest, dest);
+  if (!place) return 1;
+  const made = new Set<string>(), fs = sh.fs as typeof sh.fs & { rename?(from: string, to: string): Promise<boolean> };
+  /* one file or folder; false when it was not moved, and why is said */
+  const move = async (x: string): Promise<boolean> => {
+    const no = (s: string) => { io.err(s); return false; };
+    const from = await sh.at(x); if (!from) return no(`${x || "''"}: ${sh.wrong}\n`);
+    if (dots(x)) return no(`${x}: . and .. are not moved (give the folder's name)\n`);
+    const to = place.dir ? `${place.at === '/' ? '' : place.at}/${lastPart(x)}` : place.at, shown = place.dir ? `${dest.replace(/(.)\/+$/, '$1')}/${lastPart(x)}` : dest;
+    if (!from.startsWith('/home')) return no(`${x}: read-only here: mv moves only in ~\n`);
+    const folder = await sh.fs.isDir(from);
+    if (folder && (from === '/home' || to === from || to.startsWith(`${from}/`))) return no(`${x}: a folder cannot be moved into itself\n`);
+    if (folder && !to.startsWith('/home/')) return no(`${x}: folders are moved only inside ~\n`);
+    const t = folder ? '' : await sh.fs.read(from); if (t === null) return no(`${x}: no such file\n`);
+    // onto itself (mv a.txt ./a.txt, mv a.txt .): nothing to do, and the file must not be deleted
+    if (to === from) return no(`${x} and ${dest} are the same file\n`);
+    if (made.has(to)) return no(`mv: will not overwrite just-created '${shown}' with '${x}'\n`);
+    if ((keep === 'n' || keep === 'i') && await isThere(sh, to)) return keep === 'n' || no(`mv: ${x}: not moved: ${to.split('/').pop()} is already there, and -i cannot ask here (leave -i out to replace it)\n`);
+    // inside ~ the move is one change: the file is never left in both places, or lost
+    if (to.startsWith('/home/') && fs.rename) { if (!(await fs.rename(from, to))) return no(notWritten(sh, shown, to)); if (folder && `${sh.cwd}/`.startsWith(`${from}/`)) sh.cwd = to + sh.cwd.slice(from.length); }
+    else {
+      if (!(await sh.fs.write(to, t))) return no(notWritten(sh, shown, to));
+      if (!(await sh.fs.remove(from))) return no(`${x}: copied to ${dest}, but it could not be removed here (${sh.fs.whyNot?.(from) ?? 'not removed'}), so it is in both places\n`);
+    }
+    made.add(to); if (f.has('v')) io.out(`renamed '${x}' -> '${shown}'\n`);
+    return true;
+  };
+  let r = 0; for (const x of rest) { sh.tick(); if (!(await move(x))) r = 1; }
+  return r;
 });
 /** Whether a path names a folder or a file that is there (find, tree and du say so when it does not). */
 const there = async (sh: Shell, p: string) => (await sh.fs.isDir(p)) || (await sh.fs.info(p)) !== null;
@@ -416,7 +475,7 @@ builtin('find', 'find [folder…] [-name pat] [-iname pat] [-type f|d] [-empty] 
     if (ok) io.out(shown + '\n');
     if (names) for (const n of names.sort()) await walk(`${p === '/' ? '' : p}/${n.replace(/\/$/, '')}`, `${shown === '/' ? '' : shown}/${n.replace(/\/$/, '')}`, depth + 1);
   };
-  for (const start of starts) { if (!(await there(sh, sh.path(start)))) { io.err(`find: ${start}: no such file or folder\n`); r = 1; continue; } await walk(sh.path(start), start, 0); }
+  for (const start of starts) { if (!(await there(sh, await sh.at(start)))) { io.err(`find: ${start || "''"}: no such file or folder\n`); r = 1; continue; } await walk(sh.path(start), start, 0); }
   if (deep) { io.err('find: folders more than 30 deep were not looked in\n'); return 1; }
   return r;
 });
@@ -426,15 +485,15 @@ builtin('tree', 'tree [folder]', 'Shows the folders and files below as a tree.',
     const names = ((await sh.fs.list(p)) ?? []).sort();
     for (let k = 0; k < names.length; k++) { sh.tick(); const last = k === names.length - 1, n = names[k]; io.out(`${pre}${last ? '└── ' : '├── '}${n.replace(/\/$/, '')}\n`); if (n.endsWith('/')) { dirs++; await walk(`${p === '/' ? '' : p}/${n.slice(0, -1)}`, pre + (last ? '    ' : '│   ')); } else files++; }
   };
-  if (!(await there(sh, sh.path(a[0] ?? '.')))) { io.err(`tree: ${a[0]}: no such folder\n`); return 1; }
+  if (!(await there(sh, await sh.at(a[0] ?? '.')))) { io.err(`tree: ${a[0]}: no such folder\n`); return 1; }
   io.out((a[0] ?? '.') + '\n'); await walk(sh.path(a[0] ?? '.'), ''); io.out(`\n${dirs} folder${dirs === 1 ? '' : 's'}, ${files} file${files === 1 ? '' : 's'}\n`); return 0;
 });
-builtin('stat', 'stat file', 'Size and when it changed.', async (a, io, sh) => { let r = 0; for (const x of a) { const i = await sh.fs.info(sh.path(x)); if (!i) { io.err(`${x}: no such file\n`); r = 1; continue; } io.out(`  File: ${x}\n  Size: ${i.size}\nChange: ${i.time ? localTime(i.time, true) : '-'}\n`); } return r; });
+builtin('stat', 'stat file', 'Size and when it changed.', async (a, io, sh) => { let r = 0; for (const x of a) { const i = await sh.fs.info(await sh.at(x)); if (!i) { io.err(`${x}: no such file\n`); r = 1; continue; } io.out(`  File: ${x}\n  Size: ${i.size}\nChange: ${i.time ? localTime(i.time, true) : '-'}\n`); } return r; });
 builtin('du', 'du [-h] [folder]', 'How much space ~ uses.', async (a, io, sh) => {
   const { f, rest } = opts(a); let total = 0;
   const walk = async (p: string) => { const n = await sh.fs.list(p); if (!n) { total += (await sh.fs.info(p))?.size ?? 0; return; } for (const x of n) await walk(`${p === '/' ? '' : p}/${x.replace(/\/$/, '')}`); };
   const t = rest[0] ?? '.';
-  if (!(await there(sh, sh.path(t)))) { io.err(`du: ${t}: no such file or folder\n`); return 1; }
+  if (!(await there(sh, await sh.at(t)))) { io.err(`du: ${t}: no such file or folder\n`); return 1; }
   await walk(sh.path(t));
   io.out(`${f.has('h') ? (total > 1048576 ? `${(total / 1048576).toFixed(1)}M` : total > 1024 ? `${(total / 1024).toFixed(1)}K` : `${total}`) : Math.ceil(total / 1024)}\t${t}\n`); return 0;
 });
@@ -478,13 +537,16 @@ builtin(['wc'], 'wc [-l] [-w] [-c] file…', 'Counts lines, words and characters
   const all = !f.has('l') && !f.has('w') && !f.has('c') && !f.has('m');
   // -c counts bytes (UTF-8, as the file would be saved), -m characters
   const pick = (c: number[]) => [...(all || f.has('l') ? [c[0]] : []), ...(all || f.has('w') ? [c[1]] : []), ...(f.has('m') ? [c[3]] : []), ...(all || f.has('c') ? [c[2]] : [])];
-  let T = [0, 0, 0, 0];
+  let T = [0, 0, 0, 0]; const rows: [number[], string][] = [];
   for (const x of ins) {
     // -l counts line ends, as wc does: a last line with no \n after it is not counted
     const c = [(x.text.match(/\n/g) ?? []).length, (x.text.match(/\S+/g) ?? []).length, new TextEncoder().encode(x.text).length, [...x.text].length]; T = T.map((v, i) => v + c[i]);
-    io.out(pick(c).map(v => String(v).padStart(7)).join(' ') + (rest.length ? ` ${x.name}` : '') + '\n');
+    rows.push([pick(c), rest.length ? ` ${x.name}` : '']);
   }
-  if (ins.length > 1) io.out(pick(T).map(v => String(v).padStart(7)).join(' ') + ' total\n');
+  if (ins.length > 1) rows.push([pick(T), ' total']);
+  /* one number alone has no blanks before it (n=$(wc -l < f)); files are lined up by their size in bytes, piped text at 7 */
+  const wide = rows.length === 1 && rows[0][0].length === 1 ? 1 : rest.some(x => x !== '-') ? String(T[2]).length : 7;
+  for (const [c, name] of rows) io.out(`${c.map(v => String(v).padStart(wide)).join(' ')}${name}\n`);
   return 0;
 });
 // egrep is grep -E and fgrep is grep -F
@@ -514,7 +576,7 @@ builtin('grep', 'grep [-i -v -n -c -l -L -o -w -x -E -F -r -h -A n -B n -C n] pa
   if (f.has('r') || f.has('R')) {
     const out: string[] = [];
     const walk = async (p: string, shown: string, depth: number) => { sh.tick(); if (depth > 30) { deep = true; return; } const n = await sh.fs.list(p); if (!n) { out.push(shown); return; } for (const x of n.sort()) await walk(`${p === '/' ? '' : p}/${x.replace(/\/$/, '')}`, `${shown.replace(/\/$/, '')}/${x.replace(/\/$/, '')}`, depth + 1); };
-    for (const r of rest.length ? rest : ['.']) await walk(sh.path(r), r, 0);
+    for (const r of rest.length ? rest : ['.']) await walk(await sh.at(r), r, 0);
     if (deep) io.err('grep: folders more than 30 deep were not looked in\n');
     // nothing under the folders to look in: no match (not "give a file")
     if (!out.length) return deep ? 2 : 1;
@@ -692,7 +754,7 @@ builtin(['awk', 'gawk'], 'awk [-F sep] [-v name=value] \'program\' [files]', 'Th
   // -v may repeat: read them all from the raw words
   for (let i = 0; i < a.length; i++) if (a[i] === '-v' && a[i + 1]) { const [k, ...v] = a[i + 1].split('='); vars[k] = unescape(v.join('=')); } else if (a[i].startsWith('-v') && a[i].length > 2) { const [k, ...v] = a[i].slice(2).split('='); vars[k] = unescape(v.join('=')); }
   let prog: string | undefined;
-  if (f.has('f')) { const t = await sh.fs.read(sh.path(f.get('f')!)); if (t === null) throw new ShError(`${f.get('f')}: no such file`); prog = t; }
+  if (f.has('f')) { const t = await sh.fs.read(await sh.at(f.get('f')!)); if (t === null) throw new ShError(`${f.get('f')}: no such file`); prog = t; }
   else prog = rest.shift();
   need(prog, 'give a program, for example: awk \'{print $1}\' notes.txt');
   const files = rest.filter(x => !/^[A-Za-z_]\w*=/.test(x));
@@ -702,7 +764,7 @@ builtin(['awk', 'gawk'], 'awk [-F sep] [-v name=value] \'program\' [files]', 'Th
   const r = await awkOff(prog!, ins ?? [], fs, vars, sh);
   io.out(r.out); if (r.err) io.err(r.err);
   let code = r.code;
-  for (const [name, text] of r.files) if (!(await sh.fs.write(sh.path(name), text))) { io.err(notWritten(sh, name, sh.path(name))); code = 2; }
+  for (const [name, text] of r.files) { const p = await sh.at(name); if (!(await sh.fs.write(p, text))) { io.err(notWritten(sh, name, p)); code = 2; } }
   return code;
 });
 builtin('sort', 'sort [-r] [-n] [-u] [-f] [-h] [-k N] [-t sep] file…', 'Sorts lines: -n by number, -r the other way, -u once each, -k by a column.', async (a, io, sh) => {
@@ -749,16 +811,17 @@ builtin('sort', 'sort [-r] [-n] [-u] [-f] [-h] [-k N] [-t sep] file…', 'Sorts 
   if (f.has('u')) ls = ls.filter((l, i) => i === 0 || !same(l, ls[i - 1]));
   const text = join(ls);
   /* (files with Windows line ends keep them) */
-  if (f.has('o')) { if (!(await sh.fs.write(sh.path(f.get('o')!), ins.every(x => x.text.includes('\r\n') && !/(^|[^\r])\n/.test(x.text)) ? text.replace(/\n/g, '\r\n') : text))) { io.err(notWritten(sh, f.get('o')!, sh.path(f.get('o')!))); return 2; } return 0; }
+  if (f.has('o')) { const p = await sh.at(f.get('o')!); if (!(await sh.fs.write(p, ins.every(x => x.text.includes('\r\n') && !/(^|[^\r])\n/.test(x.text)) ? text.replace(/\n/g, '\r\n') : text))) { io.err(notWritten(sh, f.get('o')!, p)); return 2; } return 0; }
   io.out(text); return 0;
 });
 builtin('uniq', 'uniq [-c] [-d] [-u] [-i] [-f N] [-s N] [-w N] file', 'Folds repeated lines next to each other: -c counts them, -d only repeated, -u only single; -f skips fields, -s characters, -w compares only so many.', async (a, io, sh) => {
   const { f, rest } = opts(a, 'fsw', { count: 'c', repeated: 'd', unique: 'u', 'ignore-case': 'i', 'skip-fields': 'f', 'skip-chars': 's', 'check-chars': 'w' });
   only('uniq', f, 'cduifsw');
-  // uniq in out: the second file is where the result goes
+  // uniq in out: the second file is where the result goes (a third is a mistake: uniq *.txt wrote over the second)
+  need(rest.length <= 2, 'takes one file, and one to write to: uniq in.txt out.txt');
   const ins = await inputs(sh, rest.slice(0, 1), io); if (!ins) throw new ShError(noInput);
   const outFile = rest[1]; let buf = '';
-  const emit = (s: string) => { if (outFile) buf += s; else io.out(s); };
+  const emit = (s: string) => { if (outFile !== undefined) buf += s; else io.out(s); };
   // what is compared: -f N fields (blanks, then what is not blank) skipped, then -s N characters, then -w N at most
   const skipF = f.has('f') ? whole(f.get('f')!, 'f') : 0, skipC = f.has('s') ? whole(f.get('s')!, 's') : 0, width = f.has('w') ? whole(f.get('w')!, 'w') : Infinity;
   const keyOf = (l: string) => { let k = l; for (let n = 0; n < skipF; n++) k = k.replace(/^[ \t]*[^ \t]*/, ''); const c = [...k].slice(skipC); return (width === Infinity ? c : c.slice(0, width)).join(''); };
@@ -769,7 +832,7 @@ builtin('uniq', 'uniq [-c] [-d] [-u] [-i] [-f N] [-s N] [-w N] file', 'Folds rep
     if ((!f.has('d') || n > 1) && (!f.has('u') || n === 1)) emit(`${f.has('c') ? `${String(n).padStart(7)} ` : ''}${ls[i]}\n`);
     i = j;
   }
-  if (outFile && !(await sh.fs.write(sh.path(outFile), buf))) { io.err(notWritten(sh, outFile, sh.path(outFile))); return 1; }
+  if (outFile !== undefined) { const p = await sh.at(outFile); if (!(await sh.fs.write(p, buf))) { io.err(notWritten(sh, outFile, p)); return 1; } }
   return 0;
 });
 builtin('cut', 'cut -d sep -f 1,3-5 | -c 1-10 file', 'Keeps some columns (-f, split by -d) or characters (-c).', async (a, io, sh) => {
@@ -813,26 +876,40 @@ builtin('nl', 'nl [-b a] file', 'Numbers the lines that have text (-b a: every l
   // a line not numbered keeps the room the number would take, as nl writes it
   let k = 0; for (const x of ins) io.out(join(lines(x.text).map(l => (style === 'a' || (style === 't' && l.trim()) ? `${String(++k).padStart(6)}\t${l}` : `${' '.repeat(7)}${l}`)))); return 0;
 });
-builtin('tee', 'tee [-a] file', 'Writes what comes in to a file and passes it on.', async (a, io, sh) => { const { f, rest } = opts(a); const t = io.stdin ?? ''; let r = 0; for (const x of rest) if (!(await sh.fs.write(sh.path(x), t, f.has('a')))) { io.err(notWritten(sh, x, sh.path(x))); r = 1; } io.out(t); return r; });
-builtin('xargs', 'xargs [-n N] [-I {}] command', 'Runs a command with the words piped in as its arguments.', async (a, io, sh) => {
-  // -0 is a flag of xargs (before the command), not the number -0 that opts reads as -n 0
-  let nul = false; a = [...a];
-  for (let k = 0; k < a.length; k++) { if (a[k] === '-0') { nul = true; a.splice(k--, 1); continue; } if (/^-[nId]$/.test(a[k])) { k++; continue; } if (!a[k].startsWith('-')) break; }
-  const { f, rest } = opts(a, 'nId');
-  if (nul) f.set('0', '1');
+builtin('tee', 'tee [-a] file', 'Writes what comes in to a file and passes it on.', async (a, io, sh) => { const { f, rest } = opts(a); const t = io.stdin ?? ''; let r = 0; for (const x of rest) { const p = await sh.at(x); if (!(await sh.fs.write(p, t, f.has('a')))) { io.err(notWritten(sh, x, p)); r = 1; } } io.out(t); return r; });
+builtin('xargs', 'xargs [-n N] [-I {}] [-0] [-d sep] [-r] [-t] command', 'Runs a command with the words piped in as its arguments.', async (a, io, sh) => {
+  /* its own options end where the command's name begins: what follows is the command's (xargs rm -i, xargs head -n 1) */
+  const f = new Map<string, string>(), LONG: Record<string, string> = { '--null': '-0', '--no-run-if-empty': '-r', '--verbose': '-t', '--max-args': '-n', '--max-procs': '-P', '--delimiter': '-d', '--replace': '-I' };
+  let k = 0;
+  for (; k < a.length && /^-./.test(a[k]); k++) {
+    if (a[k] === '--') { k++; break; }
+    const eq = a[k].indexOf('='), long = a[k].startsWith('--') ? LONG[eq < 0 ? a[k] : a[k].slice(0, eq)] : a[k]; if (!long) throw new ShError(`${a[k]} is not an option it has here (help xargs lists them)`);
+    const o = a[k].startsWith('--') && eq >= 0 ? long + a[k].slice(eq + 1) : long;
+    for (let c = 1; c < o.length; c++) {
+      if ('nIdP'.includes(o[c])) { const v = o.slice(c + 1) || a[++k]; if (v === undefined) throw new ShError(`-${o[c]} needs a value`); f.set(o[c], v); break; }
+      if (!'0rt'.includes(o[c])) throw new ShError(`-${o[c]} is not an option it has here (help xargs lists them)`);
+      f.set(o[c], '1');
+    }
+  }
+  const rest = a.slice(k);
   // -0 and -d split on that character only; otherwise words, where 'my file.txt', "my file.txt" and my\ file.txt
   // stay one
-  const words = (t: string) => { const out: string[] = []; let cur = '', q = '', has = false; for (let i = 0; i < t.length; i++) { const ch = t[i]; if (q) { if (ch === q) q = ''; else cur += ch; continue; } if (ch === '"' || ch === "'") { q = ch; has = true; continue; } if (ch === '\\' && i + 1 < t.length) { cur += t[++i]; has = true; continue; } if (/\s/.test(ch)) { if (cur || has) out.push(cur); cur = ''; has = false; continue; } cur += ch; } if (cur || has) out.push(cur); return out; };
+  const words = (t: string) => { const out: string[] = []; let cur = '', q = '', has = false; for (let i = 0; i < t.length; i++) { const ch = t[i]; if (q) { if (ch === q) q = ''; else cur += ch; continue; } if (ch === '"' || ch === "'") { q = ch; has = true; continue; } if (ch === '\\' && i + 1 < t.length) { cur += t[++i]; has = true; continue; } if (/\s/.test(ch)) { if (cur || has) out.push(cur); cur = ''; has = false; continue; } cur += ch; }
+    /* (as GNU's: a name with an ' in it, it's.txt, would run into the names after it) */
+    if (q) throw new ShError(`a quote (${q}) in what came in is not closed: use -0 or -d '\\n' for names with quotes`);
+    if (cur || has) out.push(cur); return out; };
   const t = io.stdin ?? '';
   // -0 and -d keep empty items between separators (as GNU xargs does); only the one after the last separator goes
   const parts = (sep: string) => { const x = t.split(sep); if (x[x.length - 1] === '') x.pop(); return x; };
   const items = f.has('0') ? parts('\0') : f.has('d') ? parts(unescape(f.get('d')!)) : f.has('I') ? t.split(/\r?\n/).filter(Boolean) : words(t);
   const cmd = rest.length ? rest : ['echo'];
   let r = 0;
-  if (f.has('I')) { const ph = f.get('I')!; for (const it of items) { sh.tick(); r = await sh.call(cmd[0], cmd.slice(1).map(w => w.split(ph).join(it)), { stdin: null, out: io.out, err: io.err }) || r; } return r; }
+  if (f.has('r') && !items.length) return 0;
+  const call = (args: string[]) => { sh.tick(); if (f.has('t')) io.err(`${[cmd[0], ...args].join(' ')}\n`); return sh.call(cmd[0], args, { stdin: null, out: io.out, err: io.err, piped: io.piped }); };
+  if (f.has('I')) { const ph = f.get('I')!; for (const it of items) r = await call(cmd.slice(1).map(w => w.split(ph).join(it))) || r; return r; }
   if (f.has('n')) need(whole(f.get('n')!, 'n') >= 1, '-n takes a number of 1 or more');
   const n = Number(f.get('n') ?? items.length) || items.length || 1;
-  for (let i = 0; i < Math.max(1, items.length); i += n) { sh.tick(); r = await sh.call(cmd[0], [...cmd.slice(1), ...items.slice(i, i + n)], { stdin: null, out: io.out, err: io.err }) || r; }
+  for (let i = 0; i < Math.max(1, items.length); i += n) r = await call([...cmd.slice(1), ...items.slice(i, i + n)]) || r;
   return r;
 });
 builtin('seq', 'seq [first [step]] last', 'Counts: seq 5, seq 2 10, seq 0 5 100.', (a, io, sh) => {
@@ -874,7 +951,7 @@ builtin('fold', 'fold [-w N] [-s] file', 'Wraps long lines.', async (a, io, sh) 
 });
 builtin('diff', 'diff [-u] a b', 'Shows what changed between two files.', async (a, io, sh) => {
   const { f, rest } = opts(a); need(rest.length === 2, 'give two files: diff old.txt new.txt');
-  const [x, y] = await Promise.all(rest.map(r => sh.fs.read(sh.path(r))));
+  const [x, y] = await Promise.all(rest.map(async r => sh.fs.read(await sh.at(r))));
   if (x === null || y === null) throw new ShError(`${x === null ? rest[0] : rest[1]}: no such file`);
   const { myers } = await import('../inspect/diff');
   const parts = myers(lines(x), lines(y)); if (parts.every(p => p.k === 'same')) return 0;
@@ -902,7 +979,7 @@ export function unified(parts: { k: 'same' | 'add' | 'del'; s: string }[], ctx =
 }
 builtin('comm', 'comm [-1] [-2] [-3] a b', 'Lines only in a, only in b, and in both (sorted files).', async (a, io, sh) => {
   const { f, rest } = opts(a); need(rest.length === 2, 'give two sorted files');
-  const [x, y] = await Promise.all(rest.map(async r => { const s = await sh.fs.read(sh.path(r)); if (s === null) throw new ShError(`${r}: no such file`); return lines(s); }));
+  const [x, y] = await Promise.all(rest.map(async r => { const s = await sh.fs.read(await sh.at(r)); if (s === null) throw new ShError(`${r}: no such file`); return lines(s); }));
   let i = 0, j = 0;
   const col = (n: 1 | 2 | 3, s: string) => { if (f.has(String(n))) return; const pad = [1, 2].filter(k => k < n && !f.has(String(k))).length; io.out('\t'.repeat(pad) + s + '\n'); };
   while (i < x.length || j < y.length) { if (j >= y.length || (i < x.length && x[i] < y[j])) col(1, x[i++]); else if (i >= x.length || y[j] < x[i]) col(2, y[j++]); else { col(3, x[i]); i++; j++; } }

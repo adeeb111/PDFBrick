@@ -799,6 +799,8 @@
 .term-pane + .term-pane { border-left: 1px solid var(--line); }
 .terminal[data-dock="right"] .term-pane + .term-pane { border-left: 0; border-top: 1px solid var(--line); }
 .term-out { flex: 1; overflow: auto; padding: 8px 12px; white-space: pre-wrap; overflow-wrap: anywhere; tab-size: 8; }
+/* commands, paths and columns are written left to right in every language (in Arabic /home/a.txt came out as a.txt/home/) */
+.term-out, .term-in, .term-editor textarea { direction: ltr; text-align: left; }
 .term-out .err { color: var(--bad); }
 .term-out .cmd { color: var(--text); font-weight: 600; }
 .term-page { border-top: 1px dashed var(--line); margin: 4px 0; }

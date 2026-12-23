@@ -97,6 +97,9 @@ Holds everything made for 1.2.1, which was not released.
   that are not visible on the page are marked as such in an answer
 - Word files: clause numbers (1.1, 1.2, 2.1), columns, sections and tables you did not touch stay as they were when another
   word is changed. An AI app sees the words of a paragraph that starts a page
+- Terminal: rm, mv, cp and > refuse an empty name, a folder that is not there and the folder you stand in; they deleted or
+  overwrote files. ls in a pipe, >&2, xargs with options, [[ ]] with patterns and mv of several files work
+- Copy its text in Screenshot Studio keeps Arabic words in order. Pictures with a stored turn stand upright
 - A PDF whose page is cut short says which page. Scan asks before it leaves out a page that looks scanned twice
 - Web Studio: code typed in the pane is saved with the page. Notes to Markdown: Todo and TODO are two files on Windows
 - Ask: rotate only landscape pages and compress, or compress and stamp the first page, is one plan

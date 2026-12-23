@@ -6,6 +6,7 @@ import { ask, askText, askForm, askUnsaved } from '../app/form';
 import { chartSvg, chartData, chartPng, chartFromXml, chartRefs, chartName, CHART_TYPES, type Chart, type ChartType, type ChartOpts } from './chart';
 import { PDFDocument, rgb, pushGraphicsState, popGraphicsState, rectangle, clip, endPath, type PDFImage } from 'pdf-lib';
 import { esc, toast, replaceMenu } from '../app/dom';
+import { keyMenu } from '../app/menu';
 import { state, unsavedElsewhere, studioUnsaved } from '../app/state';
 import { Calc, show, FILL, typedCommas, typedHere, chartText, chartNum, addr, colName, colIndex, sheetRef, formulaSteps, takenFormula, dataText, Err, literal, parseRef, type Val } from './formula';
 import { below, newSheet, tableSheet, sheetName, key, unkey, isLive, lineMoves, type LineMove, type FilterCond, used, parseDelimited, shiftRefs, shiftFormula, moveRefs, renameSheet, sheetNameProblem, toDelimited, readXlsx, writeNotes, bookToJson, bookFromJson, readNotes, MAX_SHEETS, type Sheet, type Style, type Edge } from './sheet-io';
@@ -2144,17 +2145,18 @@ export function openSheet(file?: { name: string; bytes: Uint8Array }, wb?: Workb
   function saveMenu(): Promise<boolean> {
     finishEdit(true);
     return new Promise<boolean>(settle => {
-      const m = document.createElement('div'); m.className = 'menu newmenu';
+      const m = document.createElement('div'); m.className = 'menu newmenu'; m.setAttribute('role', 'menu'); m.setAttribute('aria-label', t('Save as…'));
       const a = el.querySelector('[data-c="saveas"]')!.getBoundingClientRect();
       /* the menu opens from the button's end edge (its left edge in Arabic) */
       Object.assign(m.style, pageRtl() ? { position: 'fixed', left: `${a.left}px`, top: `${a.bottom + 4}px` } : { position: 'fixed', left: 'auto', right: `${innerWidth - a.right}px`, top: `${a.bottom + 4}px` });
-      m.innerHTML = `<button data-k="xlsx"><b>Excel</b><span>${esc(t('.xlsx with formulas'))}</span></button><button data-k="csv"><b>CSV</b><span>${esc(t('this sheet\'s values'))}</span></button><button data-k="pdf"><b>PDF</b><span>${esc(t('all sheets, ready to print or share'))}</span></button><button data-k="open"><b>${esc(t('PDF, opened in PDFBrick'))}</b><span>${esc(t('to sign, stamp or merge it'))}</span></button><button data-k="project"><b>${esc(t('Keep in project'))}</b><span>${esc(currentProject() ? t('in {project}; live values and charts update', { project: currentProject()!.name }) : t('starts a project; live values and charts can then update'))}</span></button>`;
+      m.innerHTML = `<button role="menuitem" data-k="xlsx"><b>Excel</b><span>${esc(t('.xlsx with formulas'))}</span></button><button role="menuitem" data-k="csv"><b>CSV</b><span>${esc(t('this sheet\'s values'))}</span></button><button role="menuitem" data-k="pdf"><b>PDF</b><span>${esc(t('all sheets, ready to print or share'))}</span></button><button role="menuitem" data-k="open"><b>${esc(t('PDF, opened in PDFBrick'))}</b><span>${esc(t('to sign, stamp or merge it'))}</span></button><button role="menuitem" data-k="project"><b>${esc(t('Keep in project'))}</b><span>${esc(currentProject() ? t('in {project}; live values and charts update', { project: currentProject()!.name }) : t('starts a project; live values and charts can then update'))}</span></button>`;
       document.body.append(m);
       let chosen = false;
-      const close = () => { m.remove(); removeEventListener('pointerdown', out, true); if (!chosen) settle(false); if (el.isConnected && document.activeElement === document.body) grid.focus({ preventScroll: true }); };
-      const out = (e: Event) => { if (!m.contains(e.target as Node)) close(); };
+      /* the keys go through it (Ctrl+S opened it with the keys left in the cells, so nothing in it could be chosen):
+         arrows, Enter, and Esc back to the cells */
+      const keys = keyMenu(m, { close: () => { m.remove(); if (!chosen) settle(false); if (el.isConnected && document.activeElement === document.body) grid.focus({ preventScroll: true }); } });
+      const close = () => keys.close();
       replaceMenu('.newmenu', m, close);
-      addEventListener('pointerdown', out, true);
       m.addEventListener('click', async e => {
         const k = (e.target as HTMLElement).closest<HTMLElement>('[data-k]')?.dataset.k; if (!k) return; chosen = true; close();
         /* (the keys go back to the cells: left on the button or on nothing, typing, Undo and Ctrl+S did nothing) */
