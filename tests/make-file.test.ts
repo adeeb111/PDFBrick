@@ -119,3 +119,7 @@ it('a page keeps one main heading with two openings or an opening further down, 
   for (const kinds of [['hero', 'hero'], ['text', 'hero', 'hero'], ['text', 'cards']]) { const h = await webPage(readPage({ title: 't', accent: '#fff', sections: kinds.map((kind, i) => ({ kind, title: `s${i}`, button: 'Go' })) })); expect(h.match(/<h1/g), kinds.join()).toHaveLength(1); expect(h).toContain('href="#part-2"'); }
   expect(await webPage(readPage({ title: 'مخبز', sections: [{ kind: 'hero', title: 'خبز' }] }))).toContain('dir="rtl"');
 });
+it('reads what a small model really wrote: formats as objects, steps with their numbers', () => {
+  expect(readSheets({ title: 'B', sheets: [{ name: 'E', rows: [['Item', 'Cost'], ['Rent', 1200]], formats: [{ category: 'Item', format: 'General' }, { category: 'Cost', format: 'Number' }] }] }).sheets[0].formats).toEqual(['general', 'number']);
+  expect(readDeck({ title: 'M', slides: [{ layout: 'steps', title: 'S', lines: ['1. Sign the lease', '2. Move in'] }] }).slides[0].lines).toEqual(['Sign the lease', 'Move in']);
+});

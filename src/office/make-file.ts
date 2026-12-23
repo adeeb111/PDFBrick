@@ -140,6 +140,7 @@ export function readDeck(raw: unknown): DeckSpec {
     const what = HOLD.find(([, k]) => out[k]), needs = ({ ...Object.fromEntries(HOLD), steps: 'lines', quote: 'text' } as Record<string, 'lines' | 'text' | 'rows' | 'chart' | 'numbers' | 'columns' | undefined>)[layout];
     if (layout === 'points' && what && !(out.text && out.lines && what[0] !== 'chart')) out.layout = what[0];
     if (layout === 'quote' && !out.text && out.lines) { out.text = out.lines.shift(); if (!out.lines.length) delete out.lines; }
+    /* (steps are numbered as they are drawn) */ if (out.layout === 'steps' && out.lines && out.lines.every((x, k) => new RegExp(`^${k + 1}[.)]\\s*\\S`).test(x))) out.lines = out.lines.map(x => x.replace(/^\d+[.)]\s*/, ''));
     if (needs && !out[needs]) { if (what) out.layout = what[0]; else if (out.lines || out.text) out.layout = 'points'; else wrong(at, `a ${layout} slide needs ${needs}`); }
     return out;
   }) };
@@ -152,7 +153,7 @@ export function readSheets(raw: unknown): SheetSpec {
     if (!name || /[\\/?*[\]:]|^'|'$/.test(name) || names.has(name.toLowerCase())) wrong(at, `${name || 'an empty name'} cannot be a sheet's name here`); names.add(name.toLowerCase());
     const rows = rowsOf(s.rows ?? [], `${at}, rows`, 5000).map((r, k) => arr(r, `${at}, row ${k + 1}`, 200).map(c => (c === null || typeof c === 'boolean' || (typeof c === 'number' && Number.isFinite(c)) ? c : typeof c === 'string' ? str(c, `${at}, row ${k + 1}`, 32_000, true) : wrong(`${at}, row ${k + 1}`, 'a value is a text, a number, true, false or null'))));
     const c = has(s.chart) ? obj(s.chart, `${at}, chart`, ['type', 'range', 'title']) : null;
-    return { name, rows, ...(has(s.formats) ? { formats: arr(s.formats, `${at}, formats`, 200).map(f => one(f || 'general', `${at}, formats`, ['general', ...FORMATS] as const, { string: 'text', integer: 'number', decimal: 'number', money: 'currency', percentage: 'percent' })) } : {}), total: s.total === true || s.total === 'true', ...(c ? { chart: { type: one(c.type ?? 'bar', `${at}, chart`, CHART_TYPES, CHART_WORDS), range: str(c.range, `${at}, chart`, 40), title: str(c.title ?? '', `${at}, chart`, 200) } } : {}) };
+    return { name, rows, ...(has(s.formats) ? { formats: arr(s.formats, `${at}, formats`, 200).map(f => one(formatIn(f) || 'general', `${at}, formats`, ['general', ...FORMATS] as const, { string: 'text', integer: 'number', decimal: 'number', money: 'currency', percentage: 'percent' })) } : {}), total: s.total === true || s.total === 'true', ...(c ? { chart: { type: one(c.type ?? 'bar', `${at}, chart`, CHART_TYPES, CHART_WORDS), range: str(c.range, `${at}, chart`, 40), title: str(c.title ?? '', `${at}, chart`, 200) } } : {}) };
   }) };
 }
 const BLOCK_WORDS = (n: number): Record<string, typeof BLOCKS[number]> => ({ heading: `heading ${n as 1}`, h1: 'heading 1', h2: 'heading 2', h3: 'heading 3', heading1: 'heading 1', heading2: 'heading 2', heading3: 'heading 3', text: 'paragraph', p: 'paragraph', bullet: 'bullets', 'bullet list': 'bullets', list: 'bullets', 'numbered list': 'numbers', numbered: 'numbers', blockquote: 'quote' });
@@ -196,6 +197,8 @@ function shares(l: string[], w: number, h: number, size: number, gap: number): s
 function some(l: string[], sizes: number[], w: number, h: number, gap = 0): { size: number; now: string[]; left: string[]; h: number } {
   const z = fit(l, sizes, w, h, gap), size = z ?? sizes[sizes.length - 1], set = z ? [l] : shares(l, w, h, size, gap); return { size, now: set[0], left: set.slice(1).flat(), h: high(set[0], size, w, gap) };
 }
+/** A column's format, also from a model that writes more than its name: {"column":"Cost","format":"Number"}. */
+const formatIn = (f: unknown): unknown => { if (!f || typeof f !== 'object') return f; const v = Object.entries(f).find(([k, x]) => /format|type|kind/i.test(k) && typeof x === 'string'); return v ? v[1] : ''; };
 /** Lists of about the same length, none longer than `most`: 6 steps are 3 and 3, not 5 and 1. */
 const even = <T>(l: T[], most: number): T[][] => { const n = Math.ceil(l.length / most), out: T[][] = []; for (let k = 0, at = 0; k < n; k++) { const next = at + Math.ceil((l.length - at) / (n - k)); out.push(l.slice(at, next)); at = next; } return out; };
 /** A text read from the right (its first letter is Arabic, Hebrew or another such script). */

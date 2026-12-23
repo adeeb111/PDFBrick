@@ -236,7 +236,7 @@ export function groupParts(parts: { item: string; xml: string }[], has: Set<stri
 
 export function slidesToPptx(pages: DPage[], size: { w: number; h: number }, title: string, backgrounds: (Uint8Array | null)[] = [], /** the highest shape id of the slide each page came from: new shapes get ids above it */ above: number[] = []): Uint8Array {
   const files: Record<string, string | Uint8Array> = {};
-  let img = 0;
+  let img = 0; const inFile = new Map<string, string>();
   pages.forEach((all, i) => {
     const rels = [`<Relationship Id="rIdL" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/slideLayout" Target="../slideLayouts/slideLayout${layoutOf(all.frames.filter(f => f.ph && !/^(LY|KP)/.test(f.id)).map(f => f.ph!))}.xml"/>`];
     // the notes layer (sticky notes and what was put on that layer) becomes the slide's speaker notes, not part of it
@@ -267,8 +267,9 @@ export function slidesToPptx(pages: DPage[], size: { w: number; h: number }, tit
       const go = href ? /^#page=(\d+)$/.exec(href) : null, hrid = !href || (go && (Number(go[1]) < 1 || Number(go[1]) > pages.length)) || (!go && !/^(https?:\/\/|mailto:)[^\s"<>]+$/i.test(href)) ? '' : `rIdP${rels.length}`;
       if (hrid) rels.push(go ? `<Relationship Id="${hrid}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/slide" Target="slide${go[1]}.xml"/>` : `<Relationship Id="${hrid}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/hyperlink" Target="${x(href!)}" TargetMode="External"/>`);
       const data = fromBase64(m[2]); if (!data) return '';
-      const name = `image${++img}.${m[1]}`, rid = `rIdI${img}`;
-      files[`ppt/media/${name}`] = data;
+      /* (a picture that is on many slides, a logo for one, is in the file once) */
+      const name = inFile.get(src) ?? `image${img + 1}.${m[1]}`, rid = `rIdI${++img}`;
+      if (!inFile.has(src)) { inFile.set(src, name); files[`ppt/media/${name}`] = data; }
       rels.push(`<Relationship Id="${rid}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="../media/${name}"/>`);
       return `<p:pic><p:nvPicPr><p:cNvPr id="${newId()}" name="Picture"${alt ? ` descr="${x(alt)}"` : ''}${hrid ? `><a:hlinkClick r:id="${hrid}"${go ? ' action="ppaction://hlinksldjump"' : ''}/></p:cNvPr>` : '/>'}<p:cNvPicPr/><p:nvPr/></p:nvPicPr><p:blipFill><a:blip r:embed="${rid}"/><a:stretch><a:fillRect/></a:stretch></p:blipFill><p:spPr>${xfrm(X, Y, W, H)}<a:prstGeom prst="rect"><a:avLst/></a:prstGeom></p:spPr></p:pic>`;
     };
