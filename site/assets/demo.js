@@ -146,7 +146,7 @@ const FICON = { pdf: ['#B3261E', 'PDF'], docx: ['#2457C5', 'W'], xlsx: ['#177A4C
 const ficon = k => `<svg viewBox="0 0 32 32" aria-hidden="true"><path d="M7 2h12l7 7v21H7z" fill="#fff" stroke="#8E8E93"/><path d="M19 2v7h7" fill="none" stroke="#8E8E93"/><rect x="3" y="15" width="${k === 'pdf' ? 21 : 14}" height="11" rx="2" fill="${FICON[k][0]}"/><text x="${k === 'pdf' ? 13.5 : 10}" y="23.6" text-anchor="middle" font-size="8.5" font-weight="700" font-family="Segoe UI, Arial, sans-serif" fill="#fff">${FICON[k][1]}</text></svg>`;
 
 /* ------------------------------------------------------------------ state: in memory only */
-const S = { night: false, view: 'everyday', first: true, docs: [], cur: null, ws: 'home', more: false, hints: false, fold: false, ask: false, askOpen: false, sort: 'kind', q: 0, list: false, find: '', favs: ['compress', 'merge'], used: [], back: [], fwd: [], over: null, chat: null };
+const S = { night: false, view: 'everyday', first: true, docs: [], cur: null, ws: 'home', more: false, hints: false, fold: false, ask: true, askOpen: false, sort: 'kind', q: 0, list: false, find: '', favs: ['compress', 'merge'], used: [], back: [], fwd: [], over: null, chat: null };
 const doc = () => S.docs.find(d => d.id === S.cur) || null;
 const clone = o => JSON.parse(JSON.stringify(o));
 const place = () => ({ cur: S.cur, ws: S.ws, read: doc()?.read });
@@ -603,7 +603,7 @@ function askPanel() {
   const d = doc(); if (side.firstElementChild && S.chat && side.dataset.for === (d?.id ?? '')) { if (d?.kind === 'pdf') $('.askwhere', side).textContent = `${d.name} · page ${d.at + 1}`; return; }
   side.dataset.for = d?.id ?? ''; side.innerHTML = tpl('ask'); $('.askpanel', side).classList.remove('instant');
   $('.askwhere', side).textContent = d ? d.name + (d.kind === 'pdf' ? ` · page ${d.at + 1}` : '') : '';
-  $('.chatlog', side).insertAdjacentHTML('afterend', `<div class="askdemo" aria-label="Questions in this demo">${TRY.map(q => `<button type="button" data-try>${esc(q)}</button>`).join('')}</div>`);
+  $('.chatlog', side).insertAdjacentHTML('afterend', `<div class="askdemo" aria-label="Questions in this demo"><small>In the app, you turn Ask on in Settings.</small>${TRY.map(q => `<button type="button" data-try>${esc(q)}</button>`).join('')}</div>`);
   S.chat ||= []; chatDraw();
   $('form', side)?.addEventListener('submit', e => e.preventDefault());
   const i = $('[data-say]', side); i.value = ''; i.onkeydown = e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); say(i.value); } };
@@ -617,8 +617,10 @@ function say(text) {
   const q = text.trim(); if (!q) return; const i = $('[data-say]', side); i.value = '';
   const key = q.toLowerCase().replace(/[?.!\s]+$/, ''), hit = Object.keys(D.ask).find(k => k.replace(/[?.!\s]+$/, '') === key), about = !/smaller|can you do|\*|sign a pdf/.test(key);
   if (!hit) { notHere('That question', 'Ask in the app answers any question about your own files. Here, use the ones above the box.'); i.value = q; return; }
-  if (about && (doc()?.id !== 'lease' || S.docs.find(x => x.id === 'lease')?.whole === false)) { notHere('That answer', 'In this demo Ask knows Lease.pdf as it came. Close it without saving and open it again.'); if (!S.docs.some(x => x.id === 'lease')) open('lease'); return; }
-  if (S.chat.length > MOST) S.chat.splice(0, 2); S.chat.push({ me: q }, { html: fill(D.ask[hit]).replace(/^<div class="msg them">|<\/div>$/g, '') }); chatDraw(); i.focus();
+  /* the answers are about Lease.pdf: it is opened first when it is not in front */
+  if (about && doc()?.id !== 'lease') open('lease');
+  if (about && !doc().whole) { notHere('That answer', 'Here, Ask knows Lease.pdf as it came. Close it without saving and open it again.'); return; }
+  if (S.chat.length > MOST) S.chat.splice(0, 2); S.chat.push({ me: q }, { html: fill(D.ask[hit]).replace(/^<div class="msg them">|<\/div>$/g, '') }); chatDraw(); $('[data-say]', side).focus();
 }
 function askClick(b) {
   if (b.matches('[data-close]')) { toggleAsk(false); $('[data-r=ask], .suggestbtn', app)?.focus(); return true; }
@@ -772,5 +774,5 @@ document.addEventListener('keydown', e => {
   e.preventDefault();
 });
 new ResizeObserver(() => fit()).observe(pb);
-agentDraw(); render(false);
+lastW = pb.clientWidth; agentDraw(); render(false);
 })();
