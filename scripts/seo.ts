@@ -499,7 +499,7 @@ const homeNew = /<!-- seo:jsonld:start[\s\S]*?seo:jsonld:end -->/.test(home)
 files.set('site/index.html', homeNew.replace(/(releases\/(?:download|tag)\/v)\d[^/"]*/g, `$1${F.released_version}`).replace(/(data-ver>)\d[^<]*/g, `$1${F.released_version}`));
 
 // ---------------------------------------------------------------- the sitemap: the hand-made pages, then the made ones
-const fixed = [['', F.reviewed], ['app/', F.reviewed], ['get', F.reviewed], ['privacy.html', F.reviewed]] as const;
+const fixed = [['', F.reviewed], ['app/', F.reviewed], ['get', F.reviewed], ['demo.html', F.reviewed], ['privacy.html', F.reviewed]] as const;
 const all = [...fixed.map(([p, d]) => {
   const path = p === '' ? 'site/index.html' : p === 'get' ? 'site/get.html' : 'site/' + p;
   // The browser app is generated in CI; its released functionality is reviewed in the fact sheet.
