@@ -60,7 +60,17 @@ const STOPS = ['compress all except the first', 'rotate all pages except the fir
 const NONE = ['take the watermark off', 'remove the watermark', 'take off the stamp', 'no password please', 'unprotect it', 'decrypt', 'unmerge', 'unrotate', 'page 3 can go', 'page 3 should go', 'page 3 out', 'get rid of page 3', 'dont keep page 3',
   'take out page 3', 'keep everything except page 2', 'two pages on one sheet', 'split it', 'sign it', 'please do not rotate it', "don't do anything", 'rename it to Budget 2026'];
 
+/* what people add that changes nothing about the step: it runs */
+const ADDED: [string, string][] = [
+  ...['add a password so only i can open it', 'add a password so nobody else can open it', 'protect it so nobody else can read it'].map(q => [q, 'protect'] as [string, string]),
+  ['lock it so it cant be changed', 'protect(edit=false)'],
+  ...['compress it but keep it readable', 'make it smaller but not blurry', 'just compress it, nothing else', 'compress it and leave the rest as is'].map(q => [q, 'compress'] as [string, string]),
+  ['clean the hidden data out of this file', 'secure'], ['add page numbers at the bottom only', 'numbers'], ['merge these pdfs, keep the bookmarks', 'combine'], ['merge these in order', 'combine'],
+];
+const STILL_STOPS = ['merge these in date order', 'merge these in the order i opened them', 'compress only beta', 'compress it, only beta', 'take page 2 out of this and compress it', 'leave beta out of these and merge them', 'protect it so only my boss can print it', 'merge these, keep the second one apart', 'add page numbers, only the odd pages'];
 describe('every word of a request is used, small talk or named', () => {
+  it.each(ADDED)('%s', async (q, want) => { const r = await read(q); expect([r.short, r.run, r.left.words]).toEqual([want, true, []]); });
+  it.each(STILL_STOPS)('%s: no Run', async q => { expect((await read(q)).run).toBe(false); });
   it.each(RUNS)('%s', async (q, want) => { const r = await read(q); expect([r.short, r.run, r.left.guess]).toEqual([want, true, false]); });
   it.each(STOPS)('no Run: %s', async q => { expect((await read(q)).run).toBe(false); });
   it.each(NONE)('no step: %s', async q => { expect((await read(q)).short).toBe('-'); });

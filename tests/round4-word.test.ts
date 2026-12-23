@@ -7,7 +7,7 @@ import { mergeDocx } from '../src/office/package';
 import { docxToHtml, htmlToDocx } from '../src/office/docx-io';
 import { bookmarksBack } from '../src/office/docx-keep';
 import { answered, dateAs, dayOf } from '../src/office/docx-forms';
-import { firstNumbers, listNumbers, showNumbers } from '../src/office/docx-lists';
+import { firstNumbers, listNumbers, showNumbers, textOf } from '../src/office/docx-lists';
 import { sanitizeHtml } from '../src/text/sanitize';
 import { fieldsAndLooksLost, fontsNotHere } from '../src/office/losses';
 import { decide, trackEdits } from '../src/office/track';
@@ -126,10 +126,11 @@ describe('the numbers shown are the ones in the file', () => {
     const e = box(docxToHtml(o).html), t = e.querySelectorAll(':scope > ol')[1]; t.insertAdjacentHTML('beforebegin', '<ol style="list-style-type:upper-alpha" data-lvt="%n)"><li>Pasted<ol data-lvt="%1.%n"><li>Part</li></ol></li></ol>');
     const want = shown(e); expect(want).toContain('A) Pasted'); expect(want).toContain('A.1 Part'); expect(want).toContain('2.2 How'); expect(shown(box(docxToHtml(put(e.innerHTML)).html))).toEqual(want);
   });
-  it('the editor shows them, with nothing written into the text, and follows an edit', async () => {
-    const e = box(docxToHtml(o).html); document.body.append(e); const h = () => e.innerHTML, was = h(), rules = () => [...document.head.querySelectorAll('style')].map(x => x.textContent).join('');
-    showNumbers(e); expect(h()).toBe(was); expect(rules()).toContain('content:"2.1'); expect(rules()).toContain('content:"(i)'); expect(rules()).not.toContain('content:"3.1');
-    e.querySelector('li')!.before(Object.assign(document.createElement('li'), { textContent: 'New' })); await new Promise(r => setTimeout(r, 20)); expect(rules()).toContain('content:"3.1'); e.remove();
+  it('the editor shows them by one rule for all, the text itself stays as it is, and an edit is followed', async () => {
+    const e = box(docxToHtml(o).html); document.body.append(e); const was = sanitizeHtml(e.innerHTML), as = e.innerHTML, marks = () => [...e.querySelectorAll('[data-shown-number]')].map(x => x.getAttribute('data-shown-number')!.trim());
+    const rules = document.head.querySelectorAll('style').length; showNumbers(e); expect(document.head.querySelectorAll('style').length).toBeLessThanOrEqual(rules + 1);
+    expect(textOf(e)).toBe(as); expect(sanitizeHtml(e.innerHTML)).toBe(was); expect(marks()).toEqual(expect.arrayContaining(['2.1', '(i)'])); expect(marks()).not.toContain('3.1');
+    e.querySelector('li')!.before(Object.assign(document.createElement('li'), { textContent: 'New' })); await new Promise(r => setTimeout(r, 20)); expect(marks()).toContain('3.1'); e.remove();
   });
   it('after any run of edits', () => {
     let seed = 7; const r = (n: number) => { seed = (seed * 1103515245 + 12345) & 0x7fffffff; return (seed >> 8) % n; };

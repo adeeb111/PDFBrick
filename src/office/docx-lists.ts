@@ -81,28 +81,39 @@ export function firstNumbers(html: string): string {
   return any ? d.body.innerHTML : html;
 }
 
-/* the numbers on the screen: rules in a style sheet of their own, so nothing is written into the text (which would end the
-   browser's undo) */
-const shownOn = new WeakSet<Element>(); let frames = 0;
+/* The number an item shows on the screen is kept on the item itself, where one rule draws it: a rule for each item made a
+   text of 600 clauses wait seconds at every Enter. The mark is no part of the text: what is saved leaves it out
+   (sanitizeHtml), and so does the comparing of the editor's undo (textOf). */
+const MARK = 'data-shown-number', MARKS = / data-shown-number="[^"]*"/g;
+/** An editor's text as it is, without the numbers put on it for the screen. */
+export const textOf = (ed: HTMLElement): string => { const s = ed.innerHTML; return s.includes(MARK) ? s.replace(MARKS, '') : s; };
+const shownOn = new WeakSet<Element>();
 /** Keeps the numbers of an editor's lists right on the screen, whatever changes in it. */
 export function showNumbers(ed: HTMLElement): void {
   if (shownOn.has(ed)) return; shownOn.add(ed);
-  const id = `n${++frames}`, sheet = document.createElement('style'); ed.dataset.numbers = id; let was = '';
-  const path = (e: Element) => { let s = ''; for (let x: Element | null = e; x && x !== ed; x = x.parentElement) { let n = 1; for (let p = x.previousElementSibling; p; p = p.previousElementSibling) n++; s = ` > :nth-child(${n})${s}`; } return s; };
-  /* (said twice, to win over the style sheet's own numbers for a list like this) */
-  const at = `[data-numbers="${id}"][data-numbers][data-numbers]`;
+  if (!document.getElementById('shown-numbers')) {
+    const sheet = document.createElement('style'); sheet.id = 'shown-numbers';
+    /* (said many times, to win over the style sheet's own numbers for a list like this: .ork-frame ol[data-lvt] > li) */
+    sheet.textContent = `li${`[${MARK}]`.repeat(8)}::marker{content:attr(${MARK})}`; document.head.append(sheet);
+  }
   const draw = () => {
-    let css = '';
-    if (ed.querySelector('ol')) for (const [li, n] of listNumbers(ed).shown) {
-      const l = li.parentElement as HTMLElement;
-      /* (as the browser would number it anyway) */
-      if (l.tagName === 'OL' && !l.dataset.lvt && !l.querySelector(':scope > li > li') && !(li as HTMLElement).style.listStyleType && n === `${(Number(l.getAttribute('start')) || 1) + [...l.children].filter(q => q.tagName === 'LI').indexOf(li)}.`) continue;
-      css += `${at}${path(li)}::marker{content:"${n.replace(/["\\<]/g, c => `\\${c.charCodeAt(0).toString(16)} `)}\\a0\\a0"}\n`;
+    const want = new Map<Element, string>();
+    if (ed.querySelector('ol')) {
+      const plain = new Map<Element, boolean>(), place = new Map<Element, number>();
+      for (const [li, n] of listNumbers(ed).shown) {
+        const l = li.parentElement as HTMLElement;
+        if (!plain.has(l)) { plain.set(l, l.tagName === 'OL' && !l.dataset.lvt && !l.querySelector(':scope > li > li')); let k = Number(l.getAttribute('start')) || 1; for (const q of l.children) if (q.tagName === 'LI') place.set(q, k++); }
+        /* (as the browser would number it anyway) */
+        if (plain.get(l) && !(li as HTMLElement).style.listStyleType && n === `${place.get(li)}.`) continue;
+        want.set(li, `${n}\u00a0\u00a0`);
+      }
+      /* (an item with only a list in it has no number of its own, in the file either) */
+      for (const li of ed.querySelectorAll<HTMLElement>('ol > li, ol li > li')) if (held(li) && li.style.listStyleType !== 'none') want.set(li, '');
     }
-    /* (an item with only a list in it has no number of its own, in the file either) */
-    for (const li of ed.querySelectorAll<HTMLElement>('ol > li, ol li > li')) if (held(li) && li.style.listStyleType !== 'none') css += `${at}${path(li)}::marker{content:""}\n`;
-    if (css && !sheet.isConnected) document.head.append(sheet);
-    if (css !== was) { was = css; sheet.textContent = css; }
+    for (const li of ed.querySelectorAll(`[${MARK}]`)) if (!want.has(li)) li.removeAttribute(MARK);
+    for (const [li, n] of want) if (li.getAttribute(MARK) !== n) li.setAttribute(MARK, n);
   };
-  draw(); new MutationObserver(() => { if (ed.isConnected) draw(); else sheet.remove(); }).observe(ed, { childList: true, subtree: true, attributes: true, characterData: true, attributeFilter: ['start', 'style', 'data-lvt', 'data-rs'] });
+  /* a letter typed into words that stay words changes no number */
+  const letter = (m: MutationRecord) => m.type === 'characterData' && !!m.oldValue?.trim() && !!(m.target as CharacterData).data.trim();
+  draw(); new MutationObserver(all => { if (ed.isConnected && !all.every(letter)) draw(); }).observe(ed, { childList: true, subtree: true, attributes: true, characterData: true, characterDataOldValue: true, attributeFilter: ['start', 'style', 'data-lvt', 'data-rs'] });
 }

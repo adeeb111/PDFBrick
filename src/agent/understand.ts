@@ -641,7 +641,24 @@ export async function understand(text: string, ctx: Context = {}): Promise<Under
   if (steps.some(s => s.step === 'reverse')) use(/\border\b/gi);
   if (followUp) { if (FOLLOW.has(ws[0]) || NEG.has(nw[0])) word(0); use(/\b(?:instead|actually)\b/gi); }
   /* "first compress, then merge", "only compress it": said of the steps, not of the files */
-  if (steps.length) use(/^\W*(?:please\s+)?(?:first|only|but)\b|\bfirst\b(?=\s*(?:,|and\b|then\b))/gi);
+  if (steps.length) use(/^[^\w|]*(?:please\s+)?(?:first|only|but)\b|\bfirst\b(?=\s*(?:,|and\b|then\b))/gi);
+  /* what people add that the step does anyway: who may open a file with a password, "but keep it readable", "nothing else".
+     "only", "nobody" and "keep" limit a request everywhere else */
+  const does = (id: string) => out.some(s => s.step === id), END = '(?=\\s*(?:$|[.!?]|\\band\\b|\\bthen\\b))';
+  if (does('protect')) {
+    use(/\b(?:(?:so|such)\s+)?(?:that\s+)?(?:only\s+(?:(?!print|cop(?:y|ies)|edit|chang)[\p{L}'’]+\s+){1,5}?can|(?:nobody|no\s?one|none|others|strangers|(?:other\s+)?people)(?:\s+else)?\s+(?:can|could|can['’]?t|cannot|may)|(?:they|others)\s+can['’]?t)\s+(?:open|read|see|view|access|get\s+into)(?:\s+(?:it|them|this|these))?(?![\p{L}])/giu);
+    if (limits) use(/\b(?:can['’]?t|cannot|can\s+not)\s+(?:be\s+)?(?:print|cop(?:y|i)|edit|chang|modif|alter)\w*/gi);
+  }
+  if (does('compress')) use(/\b(?:but\s+|and\s+)?(?:(?:still\s+)?keep(?:ing)?\s+(?:(?:it|them|the\s+(?:text|words|pictures|images))\s+)?(?:still\s+)?(?:readable|legible|sharp|clear|(?:the\s+|a\s+|its\s+)?(?:good\s+)?quality)|(?:not|never)\s+(?:too\s+)?(?:blurry|blurred|fuzzy)|(?:without|not)\s+(?:losing|ruining|hurting)\s+(?:the\s+|any\s+|too\s+much\s+|much\s+)?quality)\b/gi);
+  if (does('secure')) use(/\bout\b(?!\s+of\b)/gi);
+  if (does('combine') || does('numbers')) use(new RegExp(`\\b(?:(?:but|and)\\s+)?keep(?:ing)?\\s+(?:the\\s+|their\\s+|all\\s+(?:the\\s+)?)?bookmarks\\b|\\bin\\s+(?:(?:this|that|the\\s+same)\\s+)?order${END}`, 'gi'));
+  if (out.length) {
+    use(/\b(?:and\s+|but\s+)?(?:nothing\s+(?:else|more)|(?:leave|keep)\s+(?:the\s+rest|everything\s+else)\s+(?:as\s+(?:it\s+)?is|alone|unchanged|the\s+same)|(?:over|once)\s+again|one\s+last\s+time)\b/gi);
+    /* "at the bottom only": of a word that was used */
+    use(new RegExp(`(?<=\\|\\s{1,3})only${END}`, 'gi'));
+    /* "out of this file", but not what is taken or left out of it */
+    if (!/\b(?:take|taking|leave|leaving|keep|keeping|cut|pull|get|drop)\b/i.test(rest)) use(/\bout\s+of\s+(?=(?:this|these|those|them|it|my|the|all|your|our)\b)/gi);
+  }
   /* what it is for, and that the file given stays */
   use(/\bbefore\s+(?:i|we|sending|sharing|you)\b[^,;.]*|\b(?:but\s+|and\s+)?keep(?:ing)?\s+(?:the\s+|my\s+)?originals?(?:\s+files?)?\b(?!\s+(?:size|name))/gi);
   const called = saveAs?.[1].trim() ?? nameSaid(text);

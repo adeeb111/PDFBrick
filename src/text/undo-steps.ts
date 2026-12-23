@@ -2,6 +2,7 @@
 // browser's own undo knows only what is typed or done through it, so these are noted here and taken back on the very
 // same pieces of the page: what was typed before and after stays in the browser's undo, in its order.
 import { endTypingStep } from './undo-words';
+import { textOf } from '../office/docx-lists';
 
 interface Change { target: Node; kind: 'attr' | 'text' | 'kids'; name?: string; ns?: string | null; was?: string | null; now?: string | null; added?: Node[]; removed?: Node[]; next?: Node | null; prev?: Node | null }
 type Place = { n: Node; o: number } | null;
@@ -22,15 +23,15 @@ export function step<T>(ed: HTMLElement | null, run: () => T, joined = false): T
   if (!ed || typeof MutationObserver === 'undefined') return run();
   /* (typing before and after this are two steps) */
   const host = ed.parentElement; if (host && !joined) endTypingStep(host);
-  const before = ed.innerHTML, from = caret(ed), seen = new MutationObserver(() => {});
+  const before = textOf(ed), from = caret(ed), seen = new MutationObserver(() => {});
   seen.observe(ed, { subtree: true, childList: true, attributes: true, attributeOldValue: true, characterData: true, characterDataOldValue: true });
   let out: T, recs: MutationRecord[];
   try { out = run(); } finally { recs = seen.takeRecords(); seen.disconnect(); }
   const changes = recs.map((m): Change => (m.type === 'attributes' ? { target: m.target, kind: 'attr', name: m.attributeName!, ns: m.attributeNamespace ?? null, was: m.oldValue }
     : m.type === 'characterData' ? { target: m.target, kind: 'text', was: m.oldValue } : { target: m.target, kind: 'kids', added: [...m.addedNodes], removed: [...m.removedNodes], next: m.nextSibling, prev: m.previousSibling }));
-  if (changes.length && ed.innerHTML !== before) {
+  if (changes.length && textOf(ed) !== before) {
     const h = done.get(ed) ?? { undo: [], redo: [] }; done.set(ed, h);
-    h.undo.push({ changes, before, after: ed.innerHTML, from, to: caret(ed), joined }); h.redo = [];
+    h.undo.push({ changes, before, after: textOf(ed), from, to: caret(ed), joined }); h.redo = [];
     if (h.undo.length > MAX) h.undo.shift();
   }
   return out;
@@ -53,18 +54,18 @@ function swap(c: Change, back: boolean) {
 export function undoStep(ed: HTMLElement | null, redo = false): boolean {
   const h = ed ? done.get(ed) : undefined, list = redo ? h?.redo : h?.undo, s = list?.[list.length - 1];
   if (!ed || !h || !s) return false;
-  const html = ed.innerHTML;
+  const html = textOf(ed);
   if (!redo) {
     if (html !== s.after) return false;
     /* (the text was put in anew since, as after a save: these pieces are gone) */
     const last = s.changes[s.changes.length - 1]; if (last.target !== ed && !ed.contains(last.target) && !s.changes.some(c => ed.contains(c.target) && c.target !== ed)) { h.undo = []; return false; }
     for (const c of [...s.changes].reverse()) swap(c, true);
-    if (ed.innerHTML !== s.before) { h.undo = []; h.redo = []; ed.innerHTML = s.before; }
+    if (textOf(ed) !== s.before) { h.undo = []; h.redo = []; ed.innerHTML = s.before; }
     else { h.undo.pop(); h.redo.push(s); }
-    if (s.joined) { document.execCommand('undo'); s.base = ed.innerHTML; } else putCaret(ed, s.from);
+    if (s.joined) { document.execCommand('undo'); s.base = textOf(ed); } else putCaret(ed, s.from);
   } else {
     if (html !== (s.joined ? s.base : s.before)) return false;
-    if (s.joined) { document.execCommand('redo'); if (ed.innerHTML !== s.before) { h.redo = []; return true; } }
+    if (s.joined) { document.execCommand('redo'); if (textOf(ed) !== s.before) { h.redo = []; return true; } }
     for (const c of s.changes) swap(c, false);
     h.redo.pop(); h.undo.push(s); putCaret(ed, s.to);
   }
