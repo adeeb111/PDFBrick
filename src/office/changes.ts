@@ -8,7 +8,7 @@ import type { DFrame, DPage } from '../draw/model';
 import { uid } from '../draw/model';
 import { esc } from '../app/dom';
 import { STYLES } from '../text/word';
-import { REV_DEL, REV_INS } from './docx-io';
+import { markText, REV_DEL, REV_INS } from './docx-io';
 import { kindOf, slideSig, type OfficeKind } from './origin';
 import { notesText, setNotesText } from './speaker-notes';
 import { addr, Calc, Err, parseRef, same15, type Val } from './formula';
@@ -65,19 +65,22 @@ export function readChanges(raw: unknown, kind: OfficeKind): Change[] {
 // ---------------------------------------------------------------- words inside formatted text
 /** Marks a text is not changed across: a field, a note, a formula or a form control is more than its letters. */
 const FIXED = '[data-field],[data-fn],[data-ref],[data-xref],[data-cite],[data-eq],[data-cc],[data-toc],[data-chart],[data-txbx],svg,math';
+const FIXED_NO = 'the words are part of a field, a note, a formula or a form control, which PDFBrick does not change from here';
 type Piece = { n: Text; at: number; fixed: boolean };
 /** A paragraph's own words (not those of a list inside it, nor words already marked deleted). */
-function pieces(el: Element): { text: string; list: Piece[] } {
-  const list: Piece[] = []; let text = '';
+function pieces(el: Element): { text: string; list: Piece[]; breaks: { n: Element; at: number }[] } {
+  const list: Piece[] = [], breaks: { n: Element; at: number }[] = []; let text = '';
   const walk = (n: Node) => {
     if (n.nodeType === 3) { const x = n as Text; list.push({ n: x, at: text.length, fixed: !!x.parentElement?.closest(FIXED) && x.parentElement.closest(FIXED) !== el }); text += x.data; return; }
     if (n.nodeType !== 1) return;
     const e = n as Element; if (n !== el && (e.matches('del[data-rev]') || /^(UL|OL|TABLE)$/.test(e.tagName))) return;
-    if (e.tagName === 'BR') text += '\n';
+    if (e.tagName === 'BR') { breaks.push({ n: e, at: text.length }); text += '\n'; }
     n.childNodes.forEach(walk);
   };
   walk(el);
-  return { text, list };
+  /* (the break an empty paragraph holds to be a line high is not one of its words) */
+  if (text === '\n' && breaks.length === 1) return { text: '', list, breaks: [] };
+  return { text, list, breaks };
 }
 const wordsIn = (el: Element) => pieces(el).text.replace(/\u00a0/g, ' ');
 const AI = 'AI (PDFBrick)';
@@ -89,17 +92,54 @@ function mark(tag: 'ins' | 'del'): HTMLElement {
   e.setAttribute('style', tag === 'ins' ? REV_INS : REV_DEL);
   return e;
 }
+/** A whole paragraph, item or row put in or taken out: marked as one, so that it goes with its words. */
+function markWhole(tag: 'ins' | 'del', els: Element[]): void {
+  for (const e of els as HTMLElement[]) { const m = markText(tag, new Date().toISOString().replace(/\.\d+Z$/, 'Z'), by); e.dataset.mk = e.dataset.mk ? `${e.dataset.mk}\n${m}` : m; }
+}
+/** The insertion someone else is still to have decided, that a node stands in. */
+const theirs = (n: Node) => { const i = n.parentElement?.closest<HTMLElement>('ins[data-rev]'); return i && i.dataset.author !== by ? i : null; };
+/** New words marked put in after a node: beside another person's insertion, never inside it. */
+function putAfter(n: ChildNode, add: Node): void {
+  const i = theirs(n); if (!i) { n.after(add); return; }
+  let at: ChildNode = n; /* (what follows in their insertion goes on in one of its own) */
+  for (;;) { const up = at.parentElement!, rest: ChildNode[] = []; for (let x = at.nextSibling; x; x = x.nextSibling) rest.push(x); const c = up.cloneNode(false) as HTMLElement; c.append(...rest); if (c.childNodes.length) up.after(c); at = up; if (up === i) break; }
+  i.after(add);
+}
+/** Everything in a paragraph marked taken out: its words, and its pictures, notes and fields as a whole (words this
+ *  author's own earlier change put in just go). */
+function strike(el: Element): void {
+  const walk = (n: ChildNode) => {
+    const e = n.nodeType === 1 ? n as HTMLElement : null; if (e && (e.matches('del[data-rev]') || /^(UL|OL|TABLE|BR)$/.test(e.tagName))) return;
+    if (e && !e.matches(FIXED) && e.tagName !== 'IMG') { [...e.childNodes].forEach(walk); return; }
+    if (e ? false : n.nodeType !== 3 || !(n as Text).data) return;
+    const own = n.parentElement?.closest<HTMLElement>('ins[data-rev]'); if (own && own.dataset.author === by) { n.remove(); return; }
+    const d = mark('del'); n.replaceWith(d); d.append(n);
+  };
+  [...el.childNodes].forEach(walk);
+}
 /** Puts `to` in the place of the letters from `a` to `b`, in the look of the first of them. `track`: as a deletion and an
  *  insertion the person can accept or reject. */
 function swap(el: Element, a: number, b: number, to: string, track: boolean): void {
-  const { list } = pieces(el), hit = list.filter(p => p.at < b && p.at + p.n.data.length > a);
-  if (hit.some(p => p.fixed) || (a === b && list.some(p => p.fixed && p.at < a && p.at + p.n.data.length > a))) no('the words are part of a field, a note, a formula or a form control, which PDFBrick does not change from here');
+  const { list, breaks } = pieces(el), hit = list.filter(p => p.at < b && p.at + p.n.data.length > a);
+  if (hit.some(p => p.fixed) || (a === b && list.some(p => p.fixed && p.at < a && p.at + p.n.data.length > a))) no(FIXED_NO);
   if (!hit.length) {
-    const near = [...list].reverse().find(p => !p.fixed && p.at + p.n.data.length === a) ?? list.find(p => !p.fixed && p.at === a) ?? list.find(p => !p.fixed), put = document.createTextNode(to);
+    const near = [...list].reverse().find(p => !p.fixed && p.at + p.n.data.length === a) ?? list.find(p => !p.fixed && p.at === a), put = document.createTextNode(to);
     const add: Node = track ? mark('ins') : put; if (track) (add as Element).append(put);
     if (!to) return;
-    if (!near) { const inner = el.querySelector('span:not([data-rev])') ?? el; inner.querySelector(':scope > br:only-child')?.remove(); inner.append(add); return; }
-    const cut = Math.max(0, Math.min(near.n.data.length, a - near.at)), rest = near.n.splitText(cut); rest.before(add); return;
+    if (!near) {
+      /* (nothing but a line break, a note's number or a field stands there: after it, or before the first) */
+      const top = (p: Piece) => { let e = p.n.parentElement!.closest(FIXED)!; for (let u = e.parentElement?.closest(FIXED); u && u !== el && el.contains(u); u = u.parentElement?.closest(FIXED)) e = u; while (e.parentElement && e.parentElement !== el && e.parentElement.childNodes.length === 1) e = e.parentElement; return e; };
+      const past = breaks.filter(q => q.at + 1 === a).pop()?.n ?? [...list].reverse().filter(p => p.fixed && p.at + p.n.data.length === a).map(top)[0], next = past ? undefined : breaks.find(q => q.at === a && !q.n.matches(':only-child'))?.n ?? list.filter(p => p.fixed && p.at === a).map(top)[0];
+      if (past) { if (track) putAfter(past, add); else past.after(add); return; }
+      if (next) { next.before(add); return; }
+      const inner = [...el.querySelectorAll('span:not([data-rev])')].find(s => !s.closest(FIXED) && s.closest('ul,ol,table') === el.closest('ul,ol,table')) ?? el; inner.querySelector(':scope > br:only-child')?.remove();
+      const under = inner === el ? [...el.children].find(c => /^(UL|OL|TABLE)$/.test(c.tagName)) : undefined; if (under) under.before(add); else inner.append(add); return;
+    }
+    const cut = Math.max(0, Math.min(near.n.data.length, a - near.at)), link = near.n.parentElement?.closest('a'); near.n.splitText(cut);
+    /* (words put in after a link are not part of it) */
+    const at: ChildNode = link && el.contains(link) && !list.some(p => p.at + p.n.data.length > a && link.contains(p.n)) && near.at + cut === a && cut ? link : near.n;
+    if (track) putAfter(at, add); else at.after(add);
+    return;
   }
   let first: Node | null = null, last: Node | null = null;
   for (const p of hit) {
@@ -107,28 +147,39 @@ function swap(el: Element, a: number, b: number, to: string, track: boolean): vo
     if (end < mid.data.length) mid.splitText(end);
     if (from) mid = mid.splitText(from);
     /* (words this AI's own earlier change put in are changed, not marked deleted) */
-    if (track && !mid.parentElement?.closest('ins[data-rev]')) { const d = mark('del'); mid.replaceWith(d); d.append(mid); first ??= d; last = d; }
+    if (track && (!mid.parentElement?.closest('ins[data-rev]') || theirs(mid))) { const d = mark('del'); mid.replaceWith(d); d.append(mid); first ??= d; last = d; }
     else { first ??= mid; last = mid; if (mid !== first) mid.remove(); else mid.data = ''; }
   }
   if (!to) return;
   const put = document.createTextNode(to), inside = (first as Element).nodeType === 3;
   if (inside) { (first as Text).data = to; return; }
-  const add = mark('ins'); add.append(put); (last as Element).after(add);
+  const add = mark('ins'); add.append(put); putAfter(last as Element, add);
 }
 /* (words whole, a number with its commas too, so a reviewer reads 2025 → 2026 and not 5 → 6) */
 const TOKEN = /[\p{L}\p{N}\p{M}]+(?:[.,:'’-][\p{L}\p{N}\p{M}]+)*|\s+|[^\p{L}\p{N}\p{M}\s]/gu;
 /** A paragraph's words changed to `to`: only the words that differ are touched, so the look of the rest stays. */
 function setWords(el: Element, to: string, track: boolean): void {
+  /* (a space that does not break and a line break read as a space: where only that differs, the document's own stay) */
+  const like = (s: string) => (/^\s+$/.test(s) && /[\r\n]/.test(s) ? ' ' : s.replace(/\u00a0/g, ' '));
   const was = pieces(el).text; if (was === to) return;
   const A = was.match(TOKEN) ?? [], B = to.match(TOKEN) ?? [], hunks: { a: number; b: number; to: string }[] = []; let i = 0, j = 0, at = 0;
-  for (const [p, q] of [...pairs(A, B), [A.length, B.length] as [number, number]]) {
+  for (const [p, q] of [...pairs(A.map(like), B.map(like)), [A.length, B.length] as [number, number]]) {
     const gone = A.slice(i, p).join(''), put = B.slice(j, q).join(''), last = hunks[hunks.length - 1];
     if (gone || put) { /* (only a space or a sign between two that differ: one change, easier to read) */ const between = last ? was.slice(last.b, at) : ''; if (last && !/[\p{L}\p{N}]/u.test(between) && between.length < 3) { last.b = at + gone.length; last.to += between + put; } else hunks.push({ a: at, b: at + gone.length, to: put }); }
     at += gone.length + (A[p]?.length ?? 0); i = p + 1; j = q + 1;
   }
   /* (hardly a word in common: the sentence as a whole reads better) */
   const kept = was.length - hunks.reduce((n, h) => n + h.b - h.a, 0), all = hunks.length > 2 && kept < was.length * 0.35 ? [{ a: hunks[0].a, b: hunks[hunks.length - 1].b, to: to.slice(hunks[0].a, to.length - (was.length - hunks[hunks.length - 1].b)) }] : hunks;
-  for (const h of all.reverse()) swap(el, h.a, h.b, h.to, track);
+  /* (a note's number or a field stands against its word: the word changes round it) */
+  const set: { from: number; end: number }[] = []; for (const p of pieces(el).list) if (p.fixed) { const last = set[set.length - 1], end = p.at + p.n.data.length; if (last && last.end === p.at) last.end = end; else if (p.n.data) set.push({ from: p.at, end }); }
+  const cut = set.length ? all.flatMap(h => {
+    const out: typeof all = []; let a = h.a, from = 0;
+    for (const f of set.filter(f => f.from >= h.a && f.end <= h.b)) { const s = was.slice(f.from, f.end), at = f.end === h.b && h.to.slice(from).endsWith(s) ? h.to.length - s.length : h.to.indexOf(s, from); if (at < 0) return [h]; out.push({ a, b: f.from, to: h.to.slice(from, at) }); a = f.end; from = at + s.length; }
+    return [...out, { a, b: h.b, to: h.to.slice(from) }].filter(x => x.a < x.b || x.to);
+  }) : all;
+  /* (looked at before any word is touched: a paragraph is changed whole or not at all) */
+  if (cut.some(h => set.some(f => f.from < h.b && f.end > h.a))) no(FIXED_NO);
+  for (const h of cut.reverse()) swap(el, h.a, h.b, h.to, track);
 }
 /** Every place that holds the words, changed; how many. */
 function replaceIn(el: Element, find: string, to: string, track: boolean): number {
@@ -146,7 +197,9 @@ export interface Block { block: number; kind: string; text?: string; items?: str
 const own = (el: Element, sel: string) => [...el.querySelectorAll(sel)];
 const itemsOf = (el: Element) => own(el, 'li');
 const rowsOf = (el: Element) => own(el, 'tr').filter(r => r.closest('table') === el).map(r => [...r.children].filter(c => /^T[DH]$/.test(c.tagName)));
-const cellText = (c: Element) => { const ps = own(c, 'p,h1,h2,h3,h4,h5,h6,li'); return (ps.length ? ps : [c]).map(wordsIn).join('\n'); };
+/* (an item that holds a paragraph is that paragraph, not both) */
+const parasIn = (c: Element) => own(c, 'p,h1,h2,h3,h4,h5,h6,li').filter(e => !(e.tagName === 'LI' && e.querySelector(':scope > p')));
+const cellText = (c: Element) => { const ps = parasIn(c); return (ps.length ? ps : [c]).map(wordsIn).join('\n'); };
 /** The document's blocks: its paragraphs, lists and tables, one after another. */
 const blocksIn = (body: Element) => [...body.children].filter(e => !/^(BR|HR)$/.test(e.tagName) || !(e as HTMLElement).dataset.sect);
 function blockOf(e: Element, n: number): Block {
@@ -169,10 +222,11 @@ function madeBlock(body: Element, c: Change, track: boolean): Element[] {
     if (font) { const f = document.createElement('span'); f.style.fontFamily = font; put(f, s); e.append(f); } else put(e, s);
     return e;
   };
-  if (INSERTS[kind]) { const s = str(c, 'text'); if (/[\r\n]/.test(s)) no('text is one paragraph: use a change for each'); return [para(INSERTS[kind], s)]; }
+  if (INSERTS[kind]) { const s = str(c, 'text'); if (/[\r\n]/.test(s)) no('text is one paragraph: use a change for each'); const p = para(INSERTS[kind], s); if (track) markWhole('ins', [p]); return [p]; }
   if (kind === 'bullets' || kind === 'numbers') {
     const l = document.createElement(kind === 'bullets' ? 'ul' : 'ol'), font = like('normal')?.querySelector<HTMLElement>('span[style*="font-family"]')?.style.fontFamily;
     for (const s of lines(c, 'items')) { const li = document.createElement('li'), f = document.createElement('span'); if (font) f.style.fontFamily = font; put(f, s); li.append(f); l.append(li); }
+    if (track) markWhole('ins', itemsOf(l));
     return [l];
   }
   if (kind === 'table') {
@@ -182,6 +236,7 @@ function madeBlock(body: Element, c: Change, track: boolean): Element[] {
     tb.setAttribute('style', 'border-collapse:collapse;width:100%');
     const box = document.createElement('tbody'); tb.append(box);
     (rows as string[][]).forEach((r, i) => { const tr = document.createElement('tr'); box.append(tr); for (const s of r) { const td = document.createElement('td'); td.setAttribute('style', `padding:2px 5px;border:0.75px solid #8E95A1;vertical-align:top${i ? '' : `;width:${Math.round(100 / r.length)}%`}`); const p = para('normal', s); p.style.marginBottom = '0px'; if (!i) p.style.fontWeight = '700'; td.append(p); tr.append(td); } });
+    if (track) markWhole('ins', own(tb, 'tr,p'));
     return [tb];
   }
   return no(`kind must be one of ${[...Object.keys(INSERTS), 'bullets', 'numbers', 'table'].join(', ')}`);
@@ -192,7 +247,7 @@ function paraAt(e: Element, c: Change): { el: Element; where: string } {
   if (b.kind === 'table') {
     if (c.row === undefined || c.column === undefined) return no(`${at} is a table: give row and column`);
     const cell = rowsOf(e)[whole(c, 'row') - 1]?.[whole(c, 'column') - 1]; if (!cell) return no(`${at} has no row ${c.row}, column ${c.column}`);
-    const ps = own(cell, 'p,h1,h2,h3,h4,h5,h6,li'); if (ps.length > 1) return no('that cell holds more than one paragraph: use replace_text');
+    const ps = parasIn(cell); if (ps.length > 1) return no('that cell holds more than one paragraph: give a line for each, or use replace_text');
     return { el: ps[0] ?? cell, where: `${at}, row ${c.row}, column ${c.column}` };
   }
   if (b.items) { if (c.item === undefined) return no(`${at} is a list: give item`); const li = itemsOf(e)[whole(c, 'item') - 1]; return li ? { el: li.querySelector(':scope > p') ?? li, where: `${at}, item ${c.item}` } : no(`${at} has no item ${c.item}`); }
@@ -209,7 +264,7 @@ async function openWord(f: File): Promise<Doc> {
 }
 /** A Word document's blocks, numbered as change_office takes them. */
 export const wordBlocks = async (f: File): Promise<Block[]> => { if (await looked(f) !== 'docx') throw new Error(`${f.name}: a Word file is needed`); return blocksIn((await openWord(f)).body).map((e, i) => blockOf(e, i + 1)); };
-function changeWord(d: Doc, list: Change[], track: boolean): Done[] {
+function changeWord(d: Doc, list: Change[], track: boolean, leave?: (n: number) => void): Done[] {
   const blocks = blocksIn(d.body), gone = new Set<Element>(), end = new Map<Element | null, ChildNode>();
   const block = (c: Change) => { const e = blocks[whole(c, 'block') - 1]; if (!e) return no(`the document has ${blocks.length} blocks`); return gone.has(e) ? no(`block ${c.block} is deleted by an earlier change`) : e; };
   return each(list, c => {
@@ -218,7 +273,12 @@ function changeWord(d: Doc, list: Change[], track: boolean): Done[] {
       let n = 0; for (const e of own(d.body, 'p,h1,h2,h3,h4,h5,h6,li,td,th')) if (!gone.has(e) && !(/^(LI|TD|TH)$/.test(e.tagName) && e.querySelector('p,h1,h2,h3,h4,h5,h6,li'))) n += replaceIn(e, find, to, track);
       return n ? { where: `${n} ${n === 1 ? 'place' : 'places'}`, before: find, after: to } : no(`"${clip(find, 80)}" is not in the document's text (headers, footers and notes are not looked at)`);
     }
-    if (c.do === 'set_text') { const { el, where } = paraAt(block(c), c), to = str(c, 'text'), before = wordsIn(el); if (/[\r\n]/.test(to)) no('text is one paragraph: use insert for more'); setWords(el, to, track); return { where, before, after: to }; }
+    if (c.do === 'set_text') {
+      /* (a cell of several paragraphs, given as it was read: a line for each) */
+      const e = block(c), cell = e.tagName === 'TABLE' && c.row !== undefined && c.column !== undefined ? rowsOf(e)[whole(c, 'row') - 1]?.[whole(c, 'column') - 1] : undefined, ps = cell ? parasIn(cell) : [], l = ps.length > 1 ? str(c, 'text').split(/\r?\n/) : [];
+      if (ps.length > 1 && l.length === ps.length) { const before = cellText(cell!); ps.forEach((p, i) => setWords(p, l[i], track)); return { where: `block ${c.block}, row ${c.row}, column ${c.column}`, before, after: l.join('\n') }; }
+      const { el, where } = paraAt(block(c), c), to = str(c, 'text'), before = wordsIn(el); if (/[\r\n]/.test(to)) no('text is one paragraph: use insert for more'); setWords(el, to, track); return { where, before, after: to };
+    }
     if (c.do === 'insert') {
       const n = whole(c, 'after', 0), at = n ? blocks[n - 1] ?? no(`the document has ${blocks.length} blocks`) : null, made = madeBlock(d.body, c, track);
       const last = end.get(at) ?? at; if (last) last.after(...made); else d.body.prepend(...made);
@@ -227,12 +287,12 @@ function changeWord(d: Doc, list: Change[], track: boolean): Done[] {
     }
     const e = block(c), b = blockOf(e, c.block as number), before = b.text ?? b.items?.join('\n') ?? b.rows?.map(r => r.join(' | ')).join('\n');
     if (b.kind === 'section break') no(`block ${b.block} is a section break: PDFBrick does not delete it from here`);
-    if (track && before !== undefined) { for (const x of [e, ...own(e, 'p,h1,h2,h3,h4,h5,h6,li,td,th')]) { const { text } = pieces(x); if (text && !x.querySelector('p,h1,h2,h3,h4,h5,h6,li')) swap(x, 0, text.length, '', true); } }
+    if (track && before !== undefined) { const all = [e, ...own(e, 'p,h1,h2,h3,h4,h5,h6,li,td,th')]; for (const x of all) if (!/^(UL|OL|TABLE)$/.test(x.tagName) && (x.tagName === 'LI' || !x.querySelector('p,h1,h2,h3,h4,h5,h6,li'))) strike(x); markWhole('del', [...all.filter(x => !/^(UL|OL|TABLE|TD|TH)$/.test(x.tagName) && !(x.tagName === 'LI' && x.querySelector(':scope > p'))), ...own(e, 'tr')]); }
     else if (d.body.children.length < 2) no('a document keeps at least one block');
     else { /* (its place is held, for a change that puts something after it) */ const place = document.createComment('gone'); e.replaceWith(place); if (!end.has(e)) end.set(e, place); }
     gone.add(e);
     return { where: `block ${b.block}`, before };
-  });
+  }, leave);
 }
 
 // ---------------------------------------------------------------- Excel
@@ -298,19 +358,27 @@ function thingsOn(p: DPage): Map<number, Thing> {
 }
 const parasOf = (html: string) => { const b = parse(html), l = own(b, 'p,li,h1,h2,h3,h4,h5,h6').filter(e => !(e.tagName === 'LI' && e.querySelector(':scope > p'))); return { b, l: l.length ? l : [b] }; };
 const frameText = (f: DFrame) => parasOf(f.html).l.map(wordsIn).join('\n');
+/* (a table's cells, by the row and column set_text takes) */
+const rowsIn = (f: DFrame): { rows?: string[][] } => { const t = /<table\b/i.test(f.html) ? parse(f.html).querySelector('table') : null; return t ? { rows: rowsOf(t).map(r => r.map(cellText)) } : {}; };
 const kept = (t: Thing) => t.id.startsWith('KP') || !!t.frame?.src;
 function slideOf(p: DPage, n: number): Slide {
   const items = [...thingsOn(p)].map(([item, t]): Item => {
     const x = t.any, f = t.frame, tb = t.of === 'tables' ? p.tables.find(q => q.id === t.id) : undefined, w = tb ? tb.cols.reduce((a, b) => a + b, 0) : x.w ?? 0, c = t.of === 'boxes';
     return { item, kind: f ? (f.src?.startsWith('ppt/charts/') ? 'chart' : f.src ? 'SmartArt' : /^(ctrT|t)itle/.test(f.ph ?? '') ? 'title' : f.ph ? 'placeholder' : 'text') : ({ pics: 'picture', tables: 'table', boxes: 'shape', texts: 'text', frames: 'text' } as const)[t.of],
       x: round(c ? x.x - w / 2 : x.x), y: round(c ? x.y - (x.h ?? 0) / 2 : x.y), w: round(w), h: round(x.h ?? 0),
-      ...(f ? { text: frameText(f) } : tb ? { rows: tb.rows } : 'text' in x ? { text: String(x.text) } : {}), ...(kept(t) ? { fixed: true as const } : {}) };
+      ...(f ? { text: frameText(f), ...rowsIn(f) } : tb ? { rows: tb.rows } : 'text' in x ? { text: String(x.text) } : {}), ...(kept(t) ? { fixed: true as const } : {}) };
   });
   return { slide: n, title: items.find(i => i.kind === 'title')?.text ?? '', ...(p.hidden ? { hidden: true as const } : {}), items, ...(notesText(p) ? { notes: notesText(p) } : {}) };
 }
 /** A text box's lines changed: a line keeps its look, one more takes the look of the last. */
 function setLines(f: DFrame, text: string): void {
-  const { b, l } = parasOf(f.html), to = text.split(/\r?\n/);
+  const { b, l } = parasOf(f.html), said = text.split(/\r?\n/), breaks = l.map(e => pieces(e).breaks.length), all = l.length + breaks.reduce((x, y) => x + y, 0); let to = said;
+  /* (read back as it was given, a line break within a paragraph is one of the lines: it stays one, it does not make the
+     words after it another paragraph's) */
+  if (all > l.length && said.length === all) { let n = 0; to = breaks.map(k => said.slice(n, n += k + 1).join('\n')); }
+  else if (all > l.length) l.forEach((e, i) => { if (breaks[i] && !(to[i] ?? '').includes('\n')) for (const q of pieces(e).breaks) q.n.replaceWith(' '); });
+  /* (a table's lines are its cells': one more or one less would put each in another cell) */
+  if (b.querySelector('table') && to.length !== l.length) no(`it holds a table: give row and column, or a line for each of its ${all} lines`);
   to.forEach((s, i) => { if (l[i]) return setWords(l[i], s, false); const e = l[l.length - 1].cloneNode(true) as Element; if (e.tagName === 'BODY') no('that text box takes one line'); e.querySelectorAll('ul,ol').forEach(x => x.remove()); setWords(e, s, false); l[l.length - 1].after(e); l.push(e); });
   for (const e of l.slice(to.length)) e.remove();
   own(b, 'ul,ol').forEach(x => { if (!x.querySelector('li')) x.remove(); });
@@ -371,16 +439,21 @@ function changeDeck(d: Deck, list: Change[]): Done[] {
     const to = str(c, 'text');
     if (x.of === 'tables') { const tb = p.tables.find(q => q.id === x.id)!, r = whole(c, 'row') - 1, k = whole(c, 'column') - 1; if (tb.rows[r]?.[k] === undefined) no(`that table has no row ${c.row}, column ${c.column}`); const before = tb.rows[r][k]; tb.rows[r][k] = to; return { where: `${where}, row ${c.row}, column ${c.column}`, before, after: to }; }
     if (x.of === 'pics') return no(`item ${c.item} is a picture: it has no text`);
+    if (x.frame && (c.row !== undefined || c.column !== undefined)) {
+      const h = parse(x.frame.html), tb = h.querySelector('table') ?? no(`item ${c.item} has no table: leave row and column out`), cell = rowsOf(tb)[whole(c, 'row') - 1]?.[whole(c, 'column') - 1] ?? no(`that table has no row ${c.row}, column ${c.column}`), before = cellText(cell);
+      const one: DFrame = { ...x.frame, html: parasIn(cell).length ? cell.innerHTML : `<p>${cell.innerHTML}</p>` }; setLines(one, to); cell.innerHTML = one.html; x.frame.html = h.innerHTML;
+      return { where: `${where}, row ${c.row}, column ${c.column}`, before, after: to };
+    }
     if (!x.frame) { const q = x.any as unknown as { text: string }, before = q.text; q.text = to; return { where, before, after: to }; }
     const before = frameText(x.frame); setLines(x.frame, to); return { where, before, after: to };
   });
 }
 
-/** Makes each change in turn; the first that cannot be made stops them all. */
-function each(list: Change[], make: (c: Change) => Omit<Done, 'change' | 'do'>): Done[] {
-  return list.map((c, i) => {
+/** Makes each change in turn; the first that cannot be made stops them all, unless `leave` takes its number. */
+function each(list: Change[], make: (c: Change) => Omit<Done, 'change' | 'do'>, leave?: (n: number) => void): Done[] {
+  return list.flatMap((c, i) => {
     try { const d = make(c); return { change: i + 1, do: c.do, where: d.where, ...(d.before === undefined ? {} : { before: clip(d.before) }), ...(d.after === undefined ? {} : { after: clip(d.after) }) }; }
-    catch (e) { if (e instanceof No) throw new Error(`change ${i + 1} (${c.do}): ${e.message}. Nothing was changed.`); throw e; }
+    catch (e) { if (e instanceof No && leave) { leave(i + 1); return []; } if (e instanceof No) throw new Error(`change ${i + 1} (${c.do}): ${e.message}. Nothing was changed.`); throw e; }
   });
 }
 
@@ -429,7 +502,7 @@ function widen(book: Sheet[], calc: Calc, touched: [string, number, number][]): 
 
 /** Makes the changes and gives the new file; `trial`: only says what would change. `track`: Word's changes are marked, to
  *  accept or reject one by one. */
-export async function changeOffice(f: File, raw: unknown, opts: { track?: boolean; trial?: boolean; /** whose changes they are (an AI's when not said) */ author?: string } = {}): Promise<{ bytes?: Uint8Array; done: Done[]; warnings: string[]; problems: Problem[] }> {
+export async function changeOffice(f: File, raw: unknown, opts: { track?: boolean; trial?: boolean; /** whose changes they are (an AI's when not said) */ author?: string; /** Word: a change that cannot be made is passed over and its number told here (each is made whole or not at all) */ leave?: (n: number) => void } = {}): Promise<{ bytes?: Uint8Array; done: Done[]; warnings: string[]; problems: Problem[] }> {
   const kind = await looked(f), list = readChanges(raw, kind), warnings: string[] = [], base = f.name.replace(/\.[^.]+$/, '');
   if (opts.track && kind !== 'docx') throw new Error('track works on Word files: Excel and PowerPoint do not mark changes');
   const L = await import('./losses'), found = L.officeLosses(f.name, f.bytes), macros = found.some(x => /macro/i.test(x)), { lost } = L.keptOnSave(f.name, found, f.bytes);
@@ -437,14 +510,14 @@ export async function changeOffice(f: File, raw: unknown, opts: { track?: boolea
   if (lost.length) warnings.push(`the new file does not have the original's ${lost.join(', ')}`);
   let bytes: Uint8Array, done: Done[], differs: () => Promise<string | null>;
   if (kind === 'docx') {
-    const d = await openWord(f); by = opts.author ?? AI; try { done = changeWord(d, list, !!opts.track); } finally { by = AI; }
+    const d = await openWord(f); by = opts.author ?? AI; try { done = changeWord(d, list, !!opts.track, opts.leave); } finally { by = AI; }
     const want = blocksIn(d.body).map((e, i) => blockOf(e, i + 1)); if (opts.trial) return { done, warnings, problems: [] };
     for (const n of [...d.body.childNodes]) if (n.nodeType === 8) n.remove();
     bytes = await wordFile(base, d.flow, d.body.innerHTML, f.bytes);
     differs = async () => same(want.map(words), blocksIn((await openWord({ name: f.name, bytes })).body).map((e, i) => words(blockOf(e, i + 1))), 'block');
   } else if (kind === 'xlsx') {
     const book = readXlsx(f.bytes); book.forEach((s, i) => { s.from = i; }); const calc = bookCalc(() => book), r = await changeBook(book, calc, list); done = r.done;
-    const problems = bookProblems(book, calc); if (opts.trial) return { done, warnings, problems };
+    if (opts.trial) { const now = bookProblems(book, calc); return { done, warnings, problems: now.length ? now.filter(notIn(await unknownHere(f.bytes))) : now }; }
     widen(book, calc, r.touched); bytes = workbookFile(book, calc, base, f.bytes);
     /* (by what each cell gives: a date is written as Excel's number for it) */
     differs = async () => { const b = readXlsx(bytes), after = bookCalc(() => b); for (const [n, x, y] of r.touched) if (!alike(calc.value(n, x, y), after.value(n, x, y))) return `${n}!${addr(x, y)}`; return null; };
@@ -475,6 +548,18 @@ export function bookProblems(book: Sheet[], calc: Calc): Problem[] {
   for (const s of book) for (const [k, raw] of s.cells) if (raw.startsWith('=') && s.styles.get(k)?.fmt !== 'text') { const [r, c] = k.split(',').map(Number), v = calc.value(s.name, r, c); if (v instanceof Err) out.push({ where: `${s.name}!${addr(r, c)}`, problem: `${raw} gives ${v.code}` }); }
   return out;
 }
+/** A file's formulas that give an error here: `real` ones, and those Excel worked out (its answer is in the file: a
+ *  function or another workbook PDFBrick cannot work out), which are nothing wrong with the file. */
+async function unknownHere(bytes: Uint8Array): Promise<{ real: Problem[]; fine: Problem[] }> {
+  const book = readXlsx(bytes), all = bookProblems(book, bookCalc(() => book)); if (!all.length) return { real: [], fine: [] };
+  const { safeUnzip } = await import('../formats/zip'), z = safeUnzip(bytes, { want: n => /^xl\/(workbook\.xml|_rels\/workbook\.xml\.rels|worksheets\/[^/]+\.xml)$/.test(n) }), text = (n: string) => (z[n] ? new TextDecoder().decode(z[n]) : '');
+  const tags = (n: string, local: string) => [...new DOMParser().parseFromString(text(n), 'application/xml').getElementsByTagName('*')].filter(e => e.localName === local), to = new Map(tags('xl/_rels/workbook.xml.rels', 'Relationship').map(e => [e.getAttribute('Id'), e.getAttribute('Target') ?? '']));
+  const part = new Map(tags('xl/workbook.xml', 'sheet').map(e => { const t = to.get([...e.attributes].find(a => a.localName === 'id' || a.name.endsWith(':id'))?.value ?? '') ?? ''; return [e.getAttribute('name') ?? '', t.startsWith('/') ? t.slice(1) : `xl/${t}`]; }));
+  const good = new Map<string, Set<string>>(), answers = (s: string) => good.get(s) ?? good.set(s, new Set([...text(part.get(s) ?? '').matchAll(/<(?:[\w-]+:)?c\b([^>]*[^/])>((?:(?!<\/(?:[\w-]+:)?c>)[\s\S])*)/g)].filter(m => !/\st="e"/.test(m[1]) && /<(?:[\w-]+:)?v>[^<]/.test(m[2])).map(m => /\sr="([^"]+)"/.exec(m[1])?.[1] ?? ''))).get(s)!;
+  const fine = all.filter(p => { const i = p.where.lastIndexOf('!'); return answers(p.where.slice(0, i)).has(p.where.slice(i + 1)); });
+  return { real: all.filter(p => !fine.includes(p)), fine };
+}
+const notIn = (u: { fine: Problem[] }) => (p: Problem) => !u.fine.some(q => q.where === p.where && q.problem === p.problem);
 async function deckProblems(d: Deck): Promise<Problem[]> {
   const { checkSlides } = await import('../workspaces/slide-check'), out: Problem[] = [];
   const on = d.pages.map(p => new Map([...thingsOn(p)].map(([n, t]) => [t.id, n]))), SAY = { off: 'runs off the slide', small: 'its text is too small to read from the back of a room', contrast: 'its text hardly shows on what is behind it', align: '' };
@@ -504,9 +589,9 @@ function height(f: DFrame): number {
  *  long for its box, too small or too pale. */
 export async function checkOffice(f: File): Promise<Problem[]> {
   const kind = await looked(f);
-  if (kind === 'xlsx') { const book = readXlsx(f.bytes); return bookProblems(book, bookCalc(() => book)); }
+  if (kind === 'xlsx') return (await unknownHere(f.bytes)).real;
   if (kind === 'pptx') return deckProblems(await openDeck(f));
   const d = await openWord(f), out: Problem[] = []; let level = 0;
-  blocksIn(d.body).forEach((e, i) => { const b = blockOf(e, i + 1), h = /^heading (\d)$/.exec(b.kind); if (h) { const n = Number(h[1]); if (!b.text?.trim()) out.push({ where: `block ${b.block}`, problem: 'a heading with no words' }); if (level && n > level + 1) out.push({ where: `block ${b.block}`, problem: `heading ${n} comes straight after heading ${level}` }); level = n; } if (/\{\{[^}]+\}\}|\bTODO\b|\bLorem ipsum\b/i.test(words(b))) out.push({ where: `block ${b.block}`, problem: 'words left to fill in' }); });
+  blocksIn(d.body).forEach((e, i) => { const b = blockOf(e, i + 1), h = /^heading (\d)$/.exec(b.kind); if (h) { const n = Number(h[1]); if (!b.text?.trim()) out.push({ where: `block ${b.block}`, problem: 'a heading with no words' }); if (level && n > level + 1) out.push({ where: `block ${b.block}`, problem: `heading ${n} comes straight after heading ${level}` }); level = n; } /* (todo is also a Spanish and a Portuguese word) */ if (/\{\{[^}]+\}\}|\bLorem ipsum\b/i.test(words(b)) || /\bTODO\b(?!\s+\p{Lu})/u.test(words(b))) out.push({ where: `block ${b.block}`, problem: 'words left to fill in' }); });
   return out;
 }

@@ -1800,6 +1800,8 @@ export function mergePptx(original: Uint8Array, fresh: Uint8Array, pages: { slid
     const keptIds = new Set(kept.flatMap(el => [...el.matchAll(/\sr:(?:id|embed|link|dm|lo|qs|cs|pict)="([^"]+)"/g)].map(m => m[1])));
     /* and what the shapes put back as PowerPoint wrote them use */
     for (const m of fx.matchAll(new RegExp(`="${OWN_REL}([^"]+)"`, 'g'))) keptIds.add(m[1]);
+    /* and what the slide itself uses, outside its shapes: the picture behind it, a sound of its animations or transition */
+    if (base) for (const m of base.replace(tree(base)?.[0] ?? '', () => '').matchAll(/\s[\w-]+:(?:id|embed|link|pict)="([^"]+)"/g)) keptIds.add(m[1]);
     /* SmartArt's drawing is named by its data part (dataModelExt relId), not by the slide's shapes */
     for (const el of kept) for (const m of el.matchAll(/\sr:dm="([^"]+)"/g)) {
       const r = oRels.find(q => q.id === m[1]), dx = r ? txt(O, resolve(pl.from!, r.target)) : '';

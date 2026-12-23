@@ -92,7 +92,8 @@ const words = (x: string) => decode([...x.matchAll(T)].map(m => m[2]).join(''));
  *  are typed). */
 function norm(els: string[], ids: Map<string, Node>, paras = false): string {
   let s = (paras ? els.map(e => (/<a:bodyPr wrap="square" lIns="0" tIns="0" rIns="0" bIns="0"/.test(e) ? e.replace(/(<a:ext cx="\d+" cy=")\d+"/, '$1#"') : e)) : els).join('').replace(/(<(?:[\w-]+:)?cNvPr\b[^>]*?\s)id="(\d+)"/g, (w, a, n) => (ids.has(n) ? w : `${a}id="#"`)).replace(/(<(?:[\w-]+:)?cNvPr\b[^>]*?)\sname="[^"]*"/g, '$1').replace(/\sfontScale="\d+"/g, '');
-  if (paras) s = s.replace(PARA, '');
+  /* (a table's rows as written follow its words too, and its height its rows) */
+  if (paras) s = s.replace(/<((?:[\w-]+:)?)graphicFrame\b[\s\S]*?<\/\1graphicFrame>/g, g => (/<a:tbl\b/.test(g) ? g.replace(/(<a:tr\b[^>]*?\sh=")\d+"/g, '$1#"').replace(EXT, '$1$2$3#"') : g)).replace(PARA, '');
   return s;
 }
 
@@ -202,8 +203,10 @@ export function keepOwnShapes(base: string, fresh: string, look: string | undefi
     /* a shape moved or resized here, its words the same or changed: PowerPoint's shape (its turn, description, insets,
        anchor, fonts and spacing, none of which the writing here knows) with its new place and size, and new words.
        A shape only: a connector moved here is drawn again as PDFBrick draws it (its ends are what was moved) */
-    const d = moves && /^(sp|pic)$/.test(o.name) ? shift(b, els) : null;
-    if (!d) return null;
+    const table = o.name === 'graphicFrame', d = moves && (table || /^(sp|pic)$/.test(o.name)) ? shift(b, els) : null;
+    /* (a table made wider has other columns: written here; its height is its rows', not a size given here) */
+    if (!d || (table && d[2])) return null;
+    if (table) d[3] = 0;
     const ub = b.map(unplaced), ue = ks.map(unplaced);
     const kept = norm(ue, ids) === norm(ub, ids) ? o.xml : norm(ue, ids, true) === norm(ub, ids, true) ? withWords(o.xml, b, els, key) : null;
     const at = kept === null ? null : placed(kept, d, els[0]);
