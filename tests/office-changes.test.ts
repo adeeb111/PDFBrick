@@ -72,6 +72,18 @@ describe('Excel', () => {
   });
 });
 
+describe('what is wrong', () => {
+  it('a formula Excel worked out and PDFBrick cannot is nothing wrong with the file; an error Excel saved is', async () => {
+    const z = unzipSync(file('xlsx').bytes), k = 'xl/worksheets/sheet1.xml', put = (v: string) => { const y = { ...z }; y[k] = strToU8(strFromU8(z[k]).replace('</sheetData>', `<row r="20"><c r="A20"${v}</c></row></sheetData>`)); return { name: 'a.xlsx', bytes: zipSync(y) }; };
+    const f = put('><f>CELL("width",A1)</f><v>10</v>'); expect(await checkOffice(f)).toEqual([]); expect((await changeOffice(f, [{ do: 'set', cell: 'B2', value: 5 }])).problems).toEqual([]); expect((await changeOffice(f, [{ do: 'set', cell: 'B2', value: 5 }], { trial: true })).problems).toEqual([]);
+    expect(await checkOffice(put(' t="e"><f>1/0</f><v>#DIV/0!</v>'))).toHaveLength(1);
+  });
+  it('the Spanish word todo is not a note to finish the text', async () => {
+    const say = async (s: string) => checkOffice(now('docx', (await changeOffice(file('docx'), [{ do: 'set_text', block: 3, text: s }])).bytes!));
+    expect(await say('Aquí está todo.')).toEqual([]); expect(await say('TODO: add the rent')).toEqual([{ where: 'block 3', problem: 'words left to fill in' }]);
+  });
+});
+
 describe('PowerPoint', () => {
   it('is read with what stands where', async () => {
     const c = (await readOffice(file('pptx'))).content as Slide[];
@@ -96,6 +108,35 @@ describe('PowerPoint', () => {
     expect(strFromU8(z[k]).length).toBeLessThan(x.length);
     const r = await changeOffice({ name: 'a.pptx', bytes: zipSync(z) }, [{ do: 'set_notes', slide: 2, text: 'Say bye' }]);
     expect(((await readOffice(now('pptx', r.bytes!))).content as Slide[])[1].notes).toBe('Say bye');
+  });
+  /* the fixture with a table on its second slide: a heading over two of three columns, rows and margins of its own */
+  const table = () => {
+    const z = unzipSync(file('pptx').bytes), k = 'ppt/slides/slide2.xml', p = (s: string) => s.split('|').map(l => `<a:r><a:rPr lang="en-US"/><a:t>${l}</a:t></a:r>`).join('<a:br><a:rPr lang="en-US"/></a:br>'), c = (s: string, a = '', pr = '') => `<a:tc${a}><a:txBody><a:bodyPr/><a:lstStyle/><a:p>${p(s)}</a:p></a:txBody><a:tcPr${pr}/></a:tc>`;
+    const t = `<p:graphicFrame><p:nvGraphicFramePr><p:cNvPr id="9" name="Table"/><p:cNvGraphicFramePr/><p:nvPr/></p:nvGraphicFramePr><p:xfrm><a:off x="600000" y="3000000"/><a:ext cx="6000000" cy="1900000"/></p:xfrm><a:graphic><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/table"><a:tbl><a:tblPr/><a:tblGrid><a:gridCol w="3000000"/><a:gridCol w="1000000"/><a:gridCol w="2000000"/></a:tblGrid><a:tr h="900000">${c('Head|line', ' gridSpan="2"', ' marL="250000" anchor="ctr"')}<a:tc hMerge="1"><a:txBody><a:bodyPr/><a:lstStyle/><a:p/></a:txBody><a:tcPr/></a:tc>${c('C')}</a:tr><a:tr h="1000000">${c('one')}${c('two')}${c('three')}</a:tr></a:tbl></a:graphicData></a:graphic></p:graphicFrame>`;
+    z[k] = strToU8(strFromU8(z[k]).replace('</p:spTree>', `${t}</p:spTree>`)); return { name: 'a.pptx', bytes: zipSync(z) };
+  };
+  it("a table's cell changes by row and column, or by the lines it was read in, and the rest of the table stays", async () => {
+    const f = table(), it9 = async (b: Uint8Array) => ((await readOffice(now('pptx', b))).content as Slide[])[1].items.find(i => i.item === 9)!, was = await it9(f.bytes);
+    expect(was.rows).toEqual([['Head\nline', 'C'], ['one', 'two', 'three']]);
+    const long = 'two words that need a good many lines in a narrow column of this table', r = await changeOffice(f, [{ do: 'set_text', slide: 2, item: 9, row: 2, column: 2, text: long }]), x = part(r.bytes!, 'ppt/slides/slide2.xml');
+    expect((await it9(r.bytes!)).rows).toEqual([['Head\nline', 'C'], ['one', long, 'three']]);
+    expect([...x.matchAll(/<a:tr h="(\d+)"/g)].map(m => m[1])).toEqual(['900000', '1000000']); expect([...x.matchAll(/<a:gridCol w="(\d+)"/g)].map(m => m[1])).toEqual(['3000000', '1000000', '2000000']); expect(x).toContain('marL="250000"');
+    /* given back as it was read, a line break in a cell does not push the words after it into other cells */
+    const back = await changeOffice(f, [{ do: 'set_text', slide: 2, item: 9, text: was.text!.replace('three', 'four') }]); expect((await it9(back.bytes!)).rows).toEqual([['Head\nline', 'C'], ['one', 'two', 'four']]);
+    await expect(changeOffice(f, [{ do: 'set_text', slide: 2, item: 9, text: 'x' }])).rejects.toThrow('it holds a table');
+    /* moved: its rows and margins stay */
+    const m = part((await changeOffice(f, [{ do: 'place', slide: 2, item: 9, x: 60 }])).bytes!, 'ppt/slides/slide2.xml'); expect(m).toContain('<a:off x="762000"'); expect(m).toContain('<a:tr h="900000"'); expect(m).toContain('marL="250000"');
+  });
+  it('the columns under merged headings keep their widths when the table is written new', async () => {
+    const { pptxToSlides, slidesToPptx } = await import('../src/office/pptx-io'), d = pptxToSlides(table().bytes), x = part(slidesToPptx(d.slides, d.size, 'a', d.slides.map(() => null)), 'ppt/slides/slide2.xml');
+    const w = [...x.matchAll(/<a:gridCol w="(\d+)"/g)].map(m => Number(m[1]) / 1e6); expect(w).toHaveLength(3); [3, 1, 2].forEach((v, i) => expect(w[i]).toBeCloseTo(v, 1));
+  });
+  it('a slide with a picture behind it can be changed', async () => {
+    const z = unzipSync(file('pptx').bytes), k = 'ppt/slides/slide2.xml', rk = 'ppt/slides/_rels/slide2.xml.rels';
+    z['ppt/media/back.png'] = Uint8Array.from(atob('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=='), c => c.charCodeAt(0));
+    z[k] = strToU8(strFromU8(z[k]).replace(/(<p:cSld\b[^>]*>)/, '$1<p:bg><p:bgPr><a:blipFill><a:blip r:embed="rIdBack"/><a:tile tx="0" ty="0" sx="100000" sy="100000" flip="none" algn="tl"/></a:blipFill><a:effectLst/></p:bgPr></p:bg>')); z[rk] = strToU8(strFromU8(z[rk]).replace('</Relationships>', '<Relationship Id="rIdBack" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="../media/back.png"/></Relationships>'));
+    if (!/Extension="png"/.test(strFromU8(z['[Content_Types].xml']))) z['[Content_Types].xml'] = strToU8(strFromU8(z['[Content_Types].xml']).replace(/<Types\b[^>]*>/, m => `${m}<Default Extension="png" ContentType="image/png"/>`));
+    const r = await changeOffice({ name: 'a.pptx', bytes: zipSync(z) }, [{ do: 'set_text', slide: 2, item: 2, text: 'Why not' }]); expect(part(r.bytes!, k)).toContain('r:embed="rIdBack"'); expect(part(r.bytes!, rk)).toContain('back.png');
   });
   it('text off the slide is found', async () => { expect(await checkOffice(file('pptx'))).toContainEqual({ where: 'slide 2, item 4', problem: 'runs off the slide' }); });
 });

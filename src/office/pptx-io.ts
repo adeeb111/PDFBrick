@@ -161,8 +161,13 @@ function htmlTable(t: HTMLTableElement, w: number, link?: (url: string) => strin
   });
   const n = Math.max(1, ...laid.map(r => r.length));
   // column widths from the first row (px or %), the rest shared equally
-  const want: (number | null)[] = Array(n).fill(null); let col = 0;
-  for (const c of rows[0]?.cells ?? []) { const sw = c.style.width, v = parseFloat(sw); if (c.colSpan === 1 && v > 0 && col < n) want[col] = sw.endsWith('%') ? w * v / 100 : v; col += Math.max(1, c.colSpan); }
+  const want: (number | null)[] = Array(n).fill(null), was = (t.dataset.cols ?? '').split(' ').map(Number).filter(v => v > 0); let col = 0;
+  for (const c of rows[0]?.cells ?? []) {
+    const sw = c.style.width, v = parseFloat(sw), span = Math.max(1, c.colSpan);
+    /* (a cell over several columns shares its width between them as the file did: data-cols) */
+    if (v > 0) { const mine = was.length === n ? was.slice(col, col + span) : [], all = mine.reduce((a, b) => a + b, 0), W = sw.endsWith('%') ? w * v / 100 : v; for (let k = 0; k < span && col + k < n; k++) want[col + k] = all > 0 ? W * mine[k] / all : W / span; }
+    col += span;
+  }
   const fixed = want.reduce<number>((a, v) => a + (v ?? 0), 0), free = want.filter(v => v === null).length;
   const scale = fixed > w ? w / fixed : 1, rest = free ? Math.max(0, w - fixed * scale) / free : 0;
   const cols = want.map(v => v === null ? rest : v * scale);
@@ -782,17 +787,19 @@ export function pptxToSlides(bytes: Uint8Array, /** only these slide parts (the 
             };
             // merged cells: the first spans its columns and rows, the cells it covers (hMerge, vMerge) are left out
             /* (each column's width stands in the first row: left out, every deck's tables had columns of one width) */
-            const grid = [...byLocal(tbl, 'gridCol')].map(g => Number(g.getAttribute('w')) || 0), whole = grid.reduce((a, b) => a + b, 0);
+            const grid = [...byLocal(tbl, 'gridCol')].map(g => Number(g.getAttribute('w')) || 0), whole = grid.reduce((a, b) => a + b, 0), over = (from: number, n: number) => (whole > 0 ? grid.slice(from, from + n).reduce((a, b) => a + b, 0) : 0);
+            /* (a first row with merged cells does not say how wide each column is) */
+            const cols = whole > 0 && grid.every(g => g > 0) && [...(byLocal(tbl, 'tr')[0]?.children ?? [])].some(tc => Number(tc.getAttribute('gridSpan') ?? 1) > 1) ? ` data-cols="${grid.map(g => Math.round((g / whole) * 10000) / 100).join(' ')}"` : '';
             const rows = [...byLocal(tbl, 'tr')].map((tr, ri) => `<tr>${[...byLocal(tr, 'tc')].map((tc, ci) => {
               if (/^(1|true)$/.test(tc.getAttribute('hMerge') ?? '') || /^(1|true)$/.test(tc.getAttribute('vMerge') ?? '')) return '';
               const cs = Number(tc.getAttribute('gridSpan') ?? 1), rs = Number(tc.getAttribute('rowSpan') ?? 1);
-              return `<td${cs > 1 ? ` colspan="${cs}"` : ''}${rs > 1 ? ` rowspan="${rs}"` : ''} style="${cellStyle(tc)}${!ri && cs === 1 && whole > 0 && grid[ci] > 0 ? `;width:${Math.round((grid[ci] / whole) * 1000) / 10}%` : ''}">${tc.textContent?.trim() ? txHtml(tc) : '<br>'}</td>`;
+              return `<td${cs > 1 ? ` colspan="${cs}"` : ''}${rs > 1 ? ` rowspan="${rs}"` : ''} style="${cellStyle(tc)}${!ri && over(ci, cs) > 0 ? `;width:${Math.round((over(ci, cs) / whole) * 1000) / 10}%` : ''}">${tc.textContent?.trim() ? txHtml(tc) : '<br>'}</td>`;
             }).join('')}</tr>`).join('');
             /* the table's PowerPoint style and which of its parts it marks (header row, banded rows…), kept for saving back */
             const tp = [...tbl.children].find(c => c.localName === 'tblPr'), sid = (tp ? first(tp, 'tableStyleId')?.textContent ?? '' : '').trim();
             const tlook = tp ? TABLE_LOOK.filter(a => /^(1|true)$/.test(tp.getAttribute(a) ?? '')) : [];
             const ts = /^\{[0-9A-Fa-f-]{36}\}$/.test(sid) ? ` data-tstyle="${[sid, ...tlook].join(' ')}"` : '';
-            page.frames.push({ id: uid('TF:'), x: px, y: py, w: W, h: H, html: sanitizeHtml(`<table data-style="grid"${ts} style="border-collapse:collapse;width:100%"><tbody>${rows}</tbody></table>`) });
+            page.frames.push({ id: uid('TF:'), x: px, y: py, w: W, h: H, html: sanitizeHtml(`<table data-style="grid"${ts}${cols} style="border-collapse:collapse;width:100%"><tbody>${rows}</tbody></table>`) });
           }
         }
       }

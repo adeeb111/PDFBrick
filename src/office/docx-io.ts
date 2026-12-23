@@ -85,6 +85,10 @@ const HL_NAME = new Map(Object.entries(HL).map(([n, c]) => [c.slice(1), n]));
 const hlXml = (c: string | undefined) => (c && HL_NAME.has(c.toUpperCase()) ? `<w:highlight w:val="${HL_NAME.get(c.toUpperCase())}"/>` : '');
 const shdXml = (c: string | undefined) => (c && !HL_NAME.has(c.toUpperCase()) ? `<w:shd w:val="clear" w:color="auto" w:fill="${c}"/>` : '');
 export const REV_INS = 'color:#B42318;text-decoration-line:underline', REV_DEL = 'color:#B42318;text-decoration-line:line-through';
+/** The tracked changes of a whole paragraph, list item or table row (put in, taken out), as data-mk holds them: a line
+ *  for each, "ins|2026-01-31T09:00:00Z|Name". */
+export const markText = (kind: 'ins' | 'del', when: string, who: string) => `${kind}|${when}|${who}`;
+export const marksOf = (s: string | undefined) => (s ?? '').split('\n').flatMap(l => { const m = /^(ins|del)\|(\d{4}-\d\d-\d\dT[\d:.]+Z?)?\|(.*)$/.exec(l); return m ? [{ kind: m[1] as 'ins' | 'del', when: m[2] || new Date().toISOString().replace(/\.\d+Z$/, 'Z'), who: m[3] || 'PDFBrick' }] : []; });
 /** How the words a comment is on look: a soft yellow. */
 export const COMMENT_BG = 'background-color:#FFF3C4';
 const HEAD: Record<string, string> = { title: 'Title', subtitle: 'Subtitle', h1: 'Heading1', h2: 'Heading2', h3: 'Heading3', quote: 'Quote', intense: 'IntenseQuote', code: 'Code', nospacing: 'NoSpacing' };
@@ -149,6 +153,11 @@ export function htmlToDocx(html: string, page: { w: number; h: number; margin: n
   /* a run inside tracked changes: each change around it, outermost first (Word's own way: an insertion deleted later
      is <w:ins><w:del>); a link or a field keeps its place outside them, as the file format requires */
   const wrap = (r: R, xml: string) => [...outerRev, ...(r.rev ?? [])].reduceRight((inner, v) => `<w:${v.k} w:id="${revId++}" w:author="${x(v.who)}" w:date="${v.when}">${inner}</w:${v.k}>`, xml);
+  /* a whole paragraph or table row that was put in or taken out (data-mk): its own end is marked too, or accepting or
+     rejecting would leave an empty paragraph, bullet or row behind */
+  const endMark = (el: HTMLElement) => marksOf(el.dataset.mk).map(m => `<w:${m.kind} w:id="${revId++}" w:author="${x(m.who)}" w:date="${m.when}"/>`).join('');
+  /* (the paragraph after a table that was put in was put in with it) */
+  const after = (el: HTMLElement) => { const s = sep(el), rows = el.nextElementSibling ? [...el.querySelectorAll<HTMLElement>('tr')] : []; return s && rows.length && rows.every(r => marksOf(r.dataset.mk).some(m => m.kind === 'ins')) ? `<w:p><w:pPr><w:rPr>${endMark(rows[0])}</w:rPr></w:pPr></w:p>` : s; };
   const isDel = (r: R) => !!r.del || outerRev.some(v => v.k === 'del');
   type R = { fmt?: { who: string; when: string; was: string }; rev?: Rev[]; del?: boolean; b?: boolean; i?: boolean; u?: boolean; uk?: string; s?: boolean; /** a double strike */ ds?: boolean; color?: string; size?: number; font?: string; hl?: string; sup?: boolean; sub?: boolean; caps?: boolean; small?: boolean; /** the file's character style */ rs?: string; lang?: string };
   const wasXml = (v: string) => { const o = wasOf(v); return `<w:rPr>${o.font ? `<w:rFonts w:ascii="${x(o.font)}" w:hAnsi="${x(o.font)}" w:cs="${x(o.font)}"/>` : ''}${o.b ? '<w:b/>' : ''}${o.i ? '<w:i/>' : ''}${o.s ? '<w:strike/>' : ''}${o.color ? `<w:color w:val="${o.color}"/>` : ''}${o.size ? `<w:sz w:val="${Math.round(o.size * 2)}"/>` : ''}${hlXml(o.hl)}${o.u ? '<w:u w:val="single"/>' : ''}${shdXml(o.hl)}</w:rPr>`; };
@@ -298,7 +307,7 @@ export function htmlToDocx(html: string, page: { w: number; h: number; margin: n
     // a left indent and a first-line indent (or a hanging one, written as a negative text-indent)
     const left = st.marginLeft ? len(st.marginLeft) : indent, first = st.textIndent ? len(st.textIndent) : 0;
     const ind = left || first ? `<w:ind${left ? ` w:left="${TW(left)}"` : ''}${first > 0 ? ` w:firstLine="${TW(first)}"` : first < 0 ? ` w:hanging="${TW(-first)}"` : ''}/>` : '';
-    return `<w:pPr>${s ? `<w:pStyle w:val="${s}"/>` : ''}${el.dataset.break ? '<w:pageBreakBefore/>' : ''}${num}${rtl ? '<w:bidi/>' : ''}${sp ? `<w:spacing ${sp}/>` : ''}${ind}${jc ? `<w:jc w:val="${jc}"/>` : ''}</w:pPr>`;
+    return `<w:pPr>${s ? `<w:pStyle w:val="${s}"/>` : ''}${el.dataset.break ? '<w:pageBreakBefore/>' : ''}${num}${rtl ? '<w:bidi/>' : ''}${sp ? `<w:spacing ${sp}/>` : ''}${ind}${jc ? `<w:jc w:val="${jc}"/>` : ''}${el.dataset.mk ? `<w:rPr>${endMark(el)}</w:rPr>` : ''}</w:pPr>`;
   };
   const BLOCK = /^(P|H1|H2|H3|H4|H5|H6|DIV|UL|OL|LI|TABLE|BLOCKQUOTE|PRE|SECTION|ARTICLE|HEADER|FOOTER|MAIN|ASIDE|FIGURE|NAV)$/;
   const hasBlock = (el: Element) => [...el.children].some(c => BLOCK.test(c.tagName));
@@ -340,7 +349,7 @@ export function htmlToDocx(html: string, page: { w: number; h: number; margin: n
       /* an item that is only a list inside it (a level-2 heading in Word's outline numbering) gives no empty numbered
          paragraph of its own: the inner list's first item is the next number down */
       if (el.tagName === 'UL' || el.tagName === 'OL') { if (first && !onlyLists(li)) para(li, ''); first = false; out += listOf(el, level, list); }
-      else if (el.tagName === 'TABLE') out += table(el as HTMLTableElement) + sep(el);
+      else if (el.tagName === 'TABLE') out += table(el as HTMLTableElement) + after(el);
       else if (hasBlock(el)) { if (first) para(li, ''); out += blocks(el); }
       else para(el, mark(el, runs(el, styleOf(el, styleOf(li, {})))));
     }
@@ -458,7 +467,7 @@ export function htmlToDocx(html: string, page: { w: number; h: number; margin: n
       else if (t === 'DIV' && el.dataset.txbx) out += textBox(el);
       else if (t === 'UL' || t === 'OL') out += listOf(el, level, list);
       else if (t === 'LI') out += item(el, level, list ?? { num: 1 });
-      else if (t === 'TABLE') out += table(el as HTMLTableElement) + sep(el);
+      else if (t === 'TABLE') out += table(el as HTMLTableElement) + after(el);
       else if (hasBlock(el)) out += blocks(el, level, list, t === 'BLOCKQUOTE' ? 'Quote' : dflt);
       else out += `<w:p>${ppr(el, '', t === 'BLOCKQUOTE' ? 'Quote' : dflt)}${mark(el, runs(el, styleOf(el, {})))}</w:p>`;
     }
@@ -523,7 +532,7 @@ export function htmlToDocx(html: string, page: { w: number; h: number; margin: n
       /* the heading row repeated on each page, and a row's height (at least) */
       const hpx = parseFloat(tr.style.height), heads = Math.max(0, Math.min(10, Number(t.dataset.repeat) || 0));
       /* (in the schema's order: trHeight, then tblHeader) */
-      const trPr = `${hpx > 0 ? `<w:trHeight w:val="${TW(hpx * 0.75)}"${tr.dataset.hrule === 'exact' ? ' w:hRule="exact"' : ''}/>` : ''}${ri < heads ? '<w:tblHeader/>' : ''}`;
+      const trPr = `${hpx > 0 ? `<w:trHeight w:val="${TW(hpx * 0.75)}"${tr.dataset.hrule === 'exact' ? ' w:hRule="exact"' : ''}/>` : ''}${ri < heads ? '<w:tblHeader/>' : ''}${endMark(tr)}`;
       if (trPr) out += `<w:trPr>${trPr}</w:trPr>`;
       const take = () => { while (below[col]?.left > 0) { const b = below[col]; out += cont(b.span, col); b.left--; col += b.span; } };
       for (const c of [...tr.cells]) {
@@ -717,6 +726,8 @@ export function docxToHtml(bytes: Uint8Array): ImportedDoc {
   const attr = (el: Element | null | undefined, name: string) => (el?.getAttributeNS(W, name) || el?.getAttribute(`w:${name}`)) ?? null;
   const rAttr = (el: Element | null | undefined, name: string) => (el?.getAttributeNS(RNS, name) || el?.getAttribute(`r:${name}`)) ?? null;
   const kid = (el: Element | null | undefined, name: string) => (el ? [...el.children].find(c => c.localName === name) ?? null : null);
+  /* a paragraph's or a row's own tracked change, for data-mk */
+  const mkOf = (pr: Element | null) => { const l = [...(pr?.children ?? [])].filter(c => c.localName === 'ins' || c.localName === 'del').map(c => markText(c.localName as 'ins' | 'del', attr(c, 'date') ?? '', (attr(c, 'author') ?? '').replace(/\s+/g, ' '))); return l.length ? ` data-mk="${esc(l.join('\n')).replace(/"/g, '&quot;')}"` : ''; };
   const kids = (el: Element, name: string) => [...el.children].filter(c => c.localName === name);
   const relsOf = (r: Document) => new Map([...r.getElementsByTagName('Relationship')].map(e => [e.getAttribute('Id')!, e.getAttribute('Target')!]));
   /* the relationships of the part being read: the body's, or a header's or footer's while that is read */
@@ -1153,7 +1164,7 @@ export function docxToHtml(bytes: Uint8Array): ImportedDoc {
     for (const other of refs.slice(1)) refAlias.set(other, hid!);
     /* the paragraph's other bookmarks (links in the document go to them), by name */
     const bms = [...new Set(byLocal(p, 'bookmarkStart').map(b => attr(b, 'name') ?? '').filter(n => n !== hid && !refs.includes(n) && n !== '_GoBack' && /^[\p{L}_][\p{L}\p{M}\p{N}_.-]{0,39}$/u.test(n)))].slice(0, 200);
-    const html = `<${tag} data-style="${sid}"${hid ? ` data-hid="${hid}"` : ''}${bms.length ? ` data-bm="${bms.join(' ')}"` : ''}${own2}${bidi ? ' dir="rtl"' : ''}${brk || sectMark ? ' data-break="1"' : ''}${sectMark} style="${style}">${inner || '<br>'}</${tag}>`;
+    const html = `<${tag} data-style="${sid}"${hid ? ` data-hid="${hid}"` : ''}${bms.length ? ` data-bm="${bms.join(' ')}"` : ''}${own2}${bidi ? ' dir="rtl"' : ''}${brk || sectMark ? ' data-break="1"' : ''}${sectMark}${mkOf(kid(pr, 'rPr'))} style="${style}">${inner || '<br>'}</${tag}>`;
     if (!numPr || !numId || numId === '0') return { html };
     // a heading tied to outline numbering that shows no number (LibreOffice's way) is a plain heading
     if (numLvls.get(numId)?.[Math.min(8, lvl)]?.fmt === 'none') return { html };
@@ -1191,7 +1202,7 @@ export function docxToHtml(bytes: Uint8Array): ImportedDoc {
     /* a height Word works out itself (auto) is no height; an exact one is kept as exact */
     const rowH = (ri: number) => { const e = kid(kid(trs[ri], 'trPr'), 'trHeight'), h = Number(attr(e, 'val')), rule = attr(e, 'hRule'); return rule !== 'auto' && h > 0 && h < 20_000 ? `${rule === 'exact' ? ' data-hrule="exact"' : ''} style="height:${+(h / 15).toFixed(1)}px"` : ''; };
     const tp = kid(t, 'tblPr'), lay = attr(kid(tp, 'tblLayout'), 'type'), auto = lay === 'autofit' || (!lay && attr(kid(tp, 'tblW'), 'type') === 'auto');
-    return `<table data-style="grid" data-grid="#8E95A1"${ts && /^[\w-]{1,80}$/.test(ts) ? ` data-tstyle="${ts}"` : ''}${repeat ? ` data-repeat="${repeat}"` : ''}${opts}${auto ? ' data-fit="contents"' : ''} style="border-collapse:collapse;width:100%"><tbody>${at.map((row, ri) => `<tr${rowH(ri)}>${row.map(({ tc, pr, col, span, cont }) => {
+    return `<table data-style="grid" data-grid="#8E95A1"${ts && /^[\w-]{1,80}$/.test(ts) ? ` data-tstyle="${ts}"` : ''}${repeat ? ` data-repeat="${repeat}"` : ''}${opts}${auto ? ' data-fit="contents"' : ''} style="border-collapse:collapse;width:100%"><tbody>${at.map((row, ri) => `<tr${rowH(ri)}${mkOf(kid(trs[ri], 'trPr'))}>${row.map(({ tc, pr, col, span, cont }) => {
       if (cont) return '';
       // the empty space before or after a short row: an empty cell with no border
       if (!tc) return `<td${span > 1 ? ` colspan="${span}"` : ''} style="padding:2px 5px${ri === 0 ? widthOf(col, span) : ''}"><br></td>`;
@@ -1357,7 +1368,7 @@ export function docxToHtml(bytes: Uint8Array): ImportedDoc {
           if (!open.length) list = { at: out.length, from: index, to: index, ok: ok && n === (lv?.start ?? 1) };
           else if (list) { list.to = index; list.ok &&= ok; }
           while (open.length < at + 1) { const first = open.length === at; open.push({ id, lvl, tag }); out += `<${tag}${first && tag === 'ol' && n !== 1 ? ` start="${n}"` : ''}${lt ? ` style="list-style-type:${lt}"` : ''}${first && tag === 'ol' ? lvtOf(lv?.text, lvl) : ''}>`; if (!first) out += '<li>'; }
-          out += `<li${r.list.pstyle ? ` data-pstyle="${r.list.pstyle}"` : ''}>${r.html}`;
+          out += `<li${r.list.pstyle ? ` data-pstyle="${r.list.pstyle}"` : ''}${mkOf(kid(kid(c, 'pPr'), 'rPr'))}>${r.html}`;
         } else {
           close(0); brk = false;
           /* a paragraph holding only text boxes is not a paragraph of its own (the boxes go after it); keeping it

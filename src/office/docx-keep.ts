@@ -225,7 +225,7 @@ export function restoreTable(fresh: string, orig: string | undefined, same: Pics
     if (!o || (oTrPr && /<w:grid(Before|After)\b/.test(oTrPr))) return make(k, kidsOf(k).map(x => (nameOf(x) === 'w:tc' ? noGrid(x) : x)));
     const oCells = kidsOf(o).filter(x => nameOf(x) === 'w:tc'), oEx = kid(o, 'w:tblPrEx');
     let c = 0, rowKids = kidsOf(k);
-    if (oTrPr) { const f = kid(k, 'w:trPr'); const pr = withKids(oTrPr, f ?? '<w:trPr/>', ['w:trHeight', 'w:tblHeader'], TRPR); rowKids = f ? rowKids.map(x => (x === f ? pr : x)) : [pr, ...rowKids]; }
+    if (oTrPr) { const f = kid(k, 'w:trPr'); const pr = withKids(oTrPr, f ?? '<w:trPr/>', ['w:trHeight', 'w:tblHeader', 'w:ins', 'w:del'], TRPR); rowKids = f ? rowKids.map(x => (x === f ? pr : x)) : [pr, ...rowKids]; }
     if (oEx && !kid(k, 'w:tblPrEx')) rowKids = [oEx, ...rowKids];
     rowKids = rowKids.map(x => {
       if (nameOf(x) !== 'w:tc') return x;
