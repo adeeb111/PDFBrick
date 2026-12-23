@@ -11,7 +11,7 @@ import { drawings, numberSlide } from '../draw/store';
 import { pageInk, toPrims, toSvg } from '../draw/display';
 import { emptyPage, uid, type DPage } from '../draw/model';
 import { withoutArt } from '../draw/pdf';
-import { commitDrawings, movePages, onlySavedSince, pagesAfter } from '../draw/commit';
+import { commitDrawings, movePages, onlySavedSince, pagesAfter, stepBack } from '../draw/commit';
 import { isDeck as deckDoc } from '../office/hidden-slides';
 import { notesText, setNotesText } from '../office/speaker-notes';
 import { flowFrame, flowSize } from '../office/flow';
@@ -433,6 +433,11 @@ async function addSlide(layout: I.SlideLayout) {
 const deckTheme = (id: string) => [...Array(controller.current(id).pageCount).keys()].map(i => drawings.page(id, i).theme).find(Boolean);
 /** The footer's date: today's, kept up to date ('auto'), or the words typed. */
 const footDate = (d?: string) => (!d ? undefined : d === 'auto' ? { auto: true, text: new Date().toLocaleDateString(locale()) } : { auto: false, text: d });
+/** Shows the page a step just undone or done again was on: undone out of sight, it was taken for one that did nothing. */
+function showStep(id: string, page: number | undefined) {
+  if (page === undefined || docMode() || page === state.currentPage || page >= controller.current(id).pageCount) return;
+  state.currentPage = page; refresh('doc', 'status');
+}
 async function loadPage(kept = false) {
   const id = docId(), rev = controller.current(id); shownRev = rev.id;
   const base = await withoutArt(rev.bytes);
@@ -440,7 +445,9 @@ async function loadPage(kept = false) {
   const key = baseKey = base === rev.bytes ? id : `${id}#base`;
   const l = await renderer.sync(key, rev.id, base);
   if (state.activeDoc !== id) return;
-  if (docMode()) state.currentPage = 0;
+  /* (the page shown may be gone: the slide added last was undone) */
+  const there = docMode() ? 0 : Math.max(0, Math.min(state.currentPage, l.doc.pages.length - 1));
+  if (there !== state.currentPage) { state.currentPage = there; refresh('status'); }
   const pg = l.doc.pages[state.currentPage];
   pageW = pg.size.width; pageH = pg.size.height;
   // a page wider than the screen (a phone, a tablet held upright) opens at the screen's width; zooming afterwards is kept
@@ -1252,8 +1259,7 @@ function run(cmd: string) {
     if (W.activeFrame() && ((T && T.undoTracked(layer, cmd === 'redo')) || undoStep(W.activeFrame(), cmd === 'redo') || (document.queryCommandEnabled(cmd) && document.execCommand(cmd)))) return;
     /* the boxes' own steps first; with none left, the document's (a slide added, a page turned), as Ctrl+Z did before */
     const id = docId();
-    if (cmd === 'undo') { if (drawings.canUndo(id)) drawings.undo(id); else if (controller.canUndo(id)) controller.undo(id); }
-    else if (drawings.canRedo(id)) drawings.redo(id); else if (controller.canRedo(id)) controller.redo(id);
+    showStep(id, stepBack(id, cmd === 'redo'));
     return;
   }
   if (cmd === 'nav') { void import('../office/write-nav').then(N => { N.setNavWanted(!N.navWanted()); paintNav(); }); return; }
@@ -2380,7 +2386,7 @@ function onKey(e: KeyboardEvent) {
     if (T && T.undoTracked(layer, k === 'y' || e.shiftKey)) e.preventDefault();
     else if (undoStep(W.activeFrame(), k === 'y' || e.shiftKey)) e.preventDefault();
     /* nothing left to undo in the text: the slide's own steps (a box moved), as the Undo button does */
-    else if (!document.queryCommandEnabled(k === 'y' || e.shiftKey ? 'redo' : 'undo')) { e.preventDefault(); if (k === 'y' || e.shiftKey) drawings.redo(docId()); else drawings.undo(docId()); }
+    else if (!document.queryCommandEnabled(k === 'y' || e.shiftKey ? 'redo' : 'undo')) { e.preventDefault(); const id = docId(); showStep(id, stepBack(id, k === 'y' || e.shiftKey)); }
   }
 }
 

@@ -37,6 +37,10 @@ export function forgetVersions(docId: string) {
   for (const m of [flattened, putIn, notIn]) for (const [k, v] of m) if (v === docId) { m.delete(k); if (m === flattened) lateDrawn.delete(k); if (m === putIn) putPages.delete(k); }
   broughtBack.delete(docId);
 }
+/** The versions made by putting in, moving or taking out pages with their drawings: a step among the drawing steps. */
+const ordered = new Set<number>();
+/** How many changes there had been when such a step was undone. */
+const leftAt = new Map<number, number>();
 let watching = false;
 function watchUndo() {
   if (watching) return;
@@ -134,13 +138,49 @@ export async function movePages(docId: string, op: Operation, map: (count: numbe
   if (after.id === before.id) return;
   drawings.remap(docId, map(before.pageCount));
   fill?.();
+  drawings.setFloor(docId); ordered.add(after.id);
   moved.set(before.id, was);
   /* the pages moved, so the drawings count as changed until saved */
   drawings.markUnsaved(docId);
   moved.set(after.id, snap());
   /* (only the moves undo can still reach: the controller keeps about 30 versions) */
   while (moved.size > 80) moved.delete(moved.keys().next().value as number);
+  while (ordered.size > 400) ordered.delete(ordered.values().next().value as number);
+  while (leftAt.size > 400) leftAt.delete(leftAt.keys().next().value as number);
   for (const m of [putIn, notIn]) while (m.size > 400) m.delete(m.keys().next().value as number);
+}
+
+/** Undo and Redo in the order things were done, for drawings and page changes together: what was drawn since a page was
+ *  put in, moved or taken out goes first, then that page change in one go, then what was drawn before it. `pagesToo`:
+ *  with no drawing step left, any change of the file. Returns the page the step was on, where it was on one. */
+export function stepBack(docId: string, redo: boolean, pagesToo = true): number | undefined {
+  const at = drawings.nextPage(docId, redo), d = controller.get(docId), revs = () => d.revisions;
+  /* the drawings and their steps as they are now, kept with a version: coming back to it goes on from here */
+  const keep = (rev: number, dirty = true) => { moved.set(rev, { docId, pages: new Map([...drawings.allPages(docId)].map(([i, p]) => [i, structuredClone(p)])), history: drawings.history(docId), dirty }); };
+  /* (a version that only put the drawings in the file, a save, shows the same as the one before it) */
+  const onlyPut = (rev?: number) => rev !== undefined && putIn.get(rev) === docId;
+  if (redo) {
+    if (drawings.canRedo(docId)) { drawings.redo(docId); return at; }
+    let k = d.cursor + 1; while (onlyPut(revs()[k]?.id)) k++;
+    const next = revs()[k]?.id;
+    if (next === undefined || !ordered.has(next)) { if (pagesToo) controller.redo(docId); return undefined; }
+    /* (something new was drawn since the page change was undone: doing that again would lose it) */
+    if ((leftAt.get(next) ?? drawings.freshCount(docId)) !== drawings.freshCount(docId)) return undefined;
+    while (d.cursor < k) { const now = revs()[d.cursor].id, to = revs()[d.cursor + 1].id; keep(now, drawings.isDirty(docId)); if (to !== next) keep(to); if (!controller.redo(docId)) break; }
+    return undefined;
+  }
+  if (!drawings.atFloor(docId)) {
+    if (drawings.canUndo(docId)) { drawings.undo(docId); return at; }
+    if (pagesToo && controller.canUndo(docId)) controller.undo(docId);
+    return undefined;
+  }
+  for (;;) {
+    const now = controller.current(docId).id, before = revs()[d.cursor - 1]?.id, put = onlyPut(now);
+    if (before === undefined) return undefined;
+    /* what was drawn after it and undone can be done again after it */
+    keep(now, drawings.isDirty(docId)); if (put) keep(before); else leftAt.set(now, drawings.freshCount(docId));
+    if (!controller.undo(docId) || !put || !drawings.atFloor(docId)) return undefined;
+  }
 }
 
 /** Time Machine: goes to another version of the file with the drawings that version has. Drawings not in the file yet

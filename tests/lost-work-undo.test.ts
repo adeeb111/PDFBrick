@@ -7,7 +7,7 @@ import { PDFDocument } from 'pdf-lib';
 import { controller } from '../src/app/state';
 import { drawings } from '../src/draw/store';
 import { reorder, rotate } from '../src/core/ops';
-import { commitDrawings, movePages } from '../src/draw/commit';
+import { commitDrawings, movePages, stepBack } from '../src/draw/commit';
 import { readDrawings } from '../src/draw/pdf';
 
 const open = async (name: string) => { const d = await PDFDocument.create(); for (let i = 0; i < 3; i++) d.addPage([200 + i, 300]); return controller.open(name, await d.save()); };
@@ -55,5 +55,26 @@ describe('Undo and Redo after a flatten', () => {
     expect(here(id)).toEqual(['IMPORTANT']);
     text(id, 2, 'later'); await commitDrawings(id, 'editable', true);
     expect(await inFile(id)).toEqual(['IMPORTANT', 'later']);
+  });
+});
+
+describe('Undo in the order things were done, drawings and slides together', () => {
+  const add = (id: string, at: number, fill?: () => void) => movePages(id, { kind: 'insert-blank', label: 'Added a slide', async run(b) { const d = await PDFDocument.load(b, { updateMetadata: false }); d.insertPage(at, [200, 300]); return d.save(); } }, n => Array.from({ length: n }, (_, i) => (i >= at ? i + 1 : i)), undefined, fill);
+  const now = (id: string) => `${controller.current(id).pageCount}: ${[...drawings.allPages(id)].sort((a, b) => a[0] - b[0]).flatMap(([i, p]) => p.texts.map(x => `${i + 1} ${x.text}`)).join(', ')}`;
+  for (const saved of [false, true]) it(`a slide put in goes in one go, before what was typed before it${saved ? ', with a save between' : ''}`, async () => {
+    const id = await open(`o${saved}.pdf`), seen: string[] = [], note = () => seen.push(now(id));
+    note(); text(id, 0, 'title'); note(); await add(id, 1, () => text(id, 1, 'boxes')); note(); text(id, 1, 'words'); note(); if (saved) await commitDrawings(id, 'editable', true); text(id, 0, 'more'); note(); await add(id, 4); note(); text(id, 4, 'last'); note();
+    expect(seen).toEqual(['3: ', '3: 1 title', '4: 1 title, 2 boxes', '4: 1 title, 2 boxes, 2 words', '4: 1 title, 1 more, 2 boxes, 2 words', '5: 1 title, 1 more, 2 boxes, 2 words', '5: 1 title, 1 more, 2 boxes, 2 words, 5 last']);
+    for (let round = 0; round < 2; round++) {
+      for (const want of [...seen].reverse().slice(1)) { stepBack(id, false); expect(now(id)).toBe(want); }
+      for (const want of seen.slice(1)) { stepBack(id, true); expect(now(id)).toBe(want); }
+    }
+  });
+  it('something new after the undo of a slide is not lost to Redo', async () => {
+    const id = await open('n.pdf'); text(id, 0, 'title'); await add(id, 1, () => text(id, 1, 'boxes')); stepBack(id, false); text(id, 0, 'new'); stepBack(id, true);
+    expect(now(id)).toBe('3: 1 title, 1 new');
+  });
+  it('says which page a step was on; in Draw a change of the file itself stays', async () => {
+    const id = await open('p.pdf'); await controller.apply(id, rotate([0], 90)); const rev = controller.current(id).id; text(id, 2, 'x'); expect(stepBack(id, false, false)).toBe(2); stepBack(id, false, false); expect(controller.current(id).id).toBe(rev); stepBack(id, false); expect(controller.current(id).id).not.toBe(rev);
   });
 });

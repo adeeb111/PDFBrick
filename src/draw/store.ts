@@ -2,7 +2,7 @@
 // (as in TopoDraw). Drawings reach the PDF only through the Document Controller when saved.
 import { emptyPage, normalizePage, type DPage } from './model';
 
-interface DocDrawings { pages: Map<number, DPage>; undo: string[]; redo: string[]; dirty: boolean; states: DrawState[];
+interface DocDrawings { /** how many of the undo steps were made before the pages were last moved */ floor?: number; /** counts the new changes, not undo and redo */ fresh?: number; pages: Map<number, DPage>; undo: string[]; redo: string[]; dirty: boolean; states: DrawState[];
   /** Counts the changes, so marking saved can be limited to the version that was written. */
   gen: number;
   /** How many undo steps there were when the drawings were last saved, so undo or redo back to that point is clean
@@ -82,12 +82,20 @@ export class DrawStore {
   }
 
   /** The drawing undo and redo steps, kept with a flatten so undoing it brings them back. */
-  history(docId: string) { const d = this.docs.get(docId); return { undo: [...(d?.undo ?? [])], redo: [...(d?.redo ?? [])] }; }
+  history(docId: string) { const d = this.docs.get(docId); return { undo: [...(d?.undo ?? [])], redo: [...(d?.redo ?? [])], floor: d?.floor ?? 0 }; }
+  /** The pages were just moved: the steps so far were made before that (draw/commit.ts stepBack). */
+  setFloor(docId: string) { const d = this.docs.get(docId); if (d) d.floor = d.undo.length; }
+  /** Whether pages were moved, and nothing drawn since is left to undo. */
+  atFloor(docId: string) { const d = this.docs.get(docId); return !!d?.floor && d.undo.length <= d.floor; }
+  /** Goes up with each new change, not with undo and redo. */
+  freshCount(docId: string) { return this.docs.get(docId)?.fresh ?? 0; }
+  /** The page the next step is on, or undefined (several pages, or none). */
+  nextPage(docId: string, redo = false): number | undefined { const d = this.docs.get(docId), s = (redo ? d?.redo : d?.undo)?.at(-1), m = s && /^\{"i":(\d+)/.exec(s); return m ? Number(m[1]) : undefined; }
   allPages(docId: string): Map<number, DPage> { return this.docs.get(docId)?.pages ?? new Map(); }
 
   /** Replaces all drawings of a document (when a PDF with an embedded drawing opens). */
-  load(docId: string, pages: Map<number, DPage>, history?: { undo: string[]; redo: string[] }) {
-    const d = this.doc(docId);
+  load(docId: string, pages: Map<number, DPage>, history?: { undo: string[]; redo: string[]; floor?: number }) {
+    const d = this.doc(docId); d.floor = history?.floor ?? 0;
     d.pages = pages; d.undo = history ? [...history.undo] : []; d.redo = history ? [...history.redo] : []; d.dirty = false; d.gen++; d.saved = d.undo.length; d.clean = new Map(pages);
     this.emit();
   }
@@ -120,10 +128,10 @@ export class DrawStore {
   /** At most 100 steps, and no more than about 50 MB of them (a drawing with pictures makes large steps). */
   private trimUndo(d: DocDrawings) {
     let size = d.undo.reduce((n, u) => n + u.length, 0);
-    while (d.undo.length > MAX_UNDO || (d.undo.length > 5 && size > MAX_UNDO_CHARS)) { size -= d.undo.shift()!.length; d.saved = d.saved > 0 ? d.saved - 1 : -1; }
+    while (d.undo.length > MAX_UNDO || (d.undo.length > 5 && size > MAX_UNDO_CHARS)) { size -= d.undo.shift()!.length; d.saved = d.saved > 0 ? d.saved - 1 : -1; if (d.floor) d.floor--; }
   }
   /** A new step drops the redo steps: a saved point among them can no longer be reached. */
-  private newStep(d: DocDrawings) { if (d.saved > d.undo.length) d.saved = -1; }
+  private newStep(d: DocDrawings) { d.fresh = (d.fresh ?? 0) + 1; if (d.saved > d.undo.length) d.saved = -1; }
 
   /** Takes back the last change as if it had not been made: no redo step, and the drawing as changed as it was before
    *  (a new text left empty). */

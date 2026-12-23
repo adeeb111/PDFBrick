@@ -30,7 +30,7 @@ import { smooth, snapShape, portAt, distToPolyline, type Pt } from '../draw/geom
 import { withoutArt } from '../draw/pdf';
 import { topLayer } from '../app/layers';
 import { typing } from '../app/typing';
-import { commitDrawings, movePages, onlySavedSince, pagesAfter } from '../draw/commit';
+import { commitDrawings, movePages, onlySavedSince, pagesAfter, stepBack } from '../draw/commit';
 import { PDFDocument } from 'pdf-lib';
 import { t, tn, dateTime } from '../i18n/i18n';
 import { emptyDrop } from '../ui/drop';
@@ -163,8 +163,7 @@ export function mountDraw(el: HTMLElement) {
   root.addEventListener('click', e => {
     const p = (e.target as HTMLElement).closest<HTMLElement>('[data-ph]')?.dataset.ph; if (!p) return;
     e.stopPropagation();
-    if (p === 'undo') drawings.undo(docId());
-    if (p === 'redo') drawings.redo(docId());
+    if (p === 'undo' || p === 'redo') stepBack(docId(), p === 'redo', false);
     if (p === 'format') { const on = document.body.classList.toggle('ph-format'); root.querySelector('[data-ph="format"]')?.setAttribute('aria-expanded', String(on)); }
     if (p === 'more') void import('../ui/phonetop').then(m => m.phoneMore([
       ['page', 'page', t('Add a page'), t('A blank page after this one'), () => void addBlankPage()],
@@ -215,8 +214,7 @@ export function mountDraw(el: HTMLElement) {
     if (a === 'picture') void pickPicture();
     if (a === 'chart') void insertChart();
     if (a === 'present') { void presentMenu(b); return; }
-    if (a === 'undo') drawings.undo(docId());
-    if (a === 'redo') drawings.redo(docId());
+    if (a === 'undo' || a === 'redo') stepBack(docId(), a === 'redo', false);
     if (a === 'blank') void addBlankPage();
     if (a === 'sketch') void convert();
   });
@@ -298,6 +296,8 @@ async function loadBackground(kept = false) {
   const base = await withoutArt(rev.bytes), key = base === rev.bytes ? id : `${id}#base`;
   const l = await renderer.sync(key, rev.id, base);
   if (state.activeDoc !== id) return;
+  /* (the page shown may be gone: the blank one added last was undone) */
+  if (state.currentPage >= l.doc.pages.length) { state.currentPage = Math.max(0, l.doc.pages.length - 1); refresh('status'); }
   const pg = l.doc.pages[pageIndex()];
   pageW = pg.size.width; pageH = pg.size.height;
   const box = $('.drawpage', root)!;
@@ -1214,7 +1214,7 @@ function onKey(e: KeyboardEvent) {
   const mod = e.ctrlKey || e.metaKey;
   if (mod && !typing && (e.key.toLowerCase() === 'z' || e.key.toLowerCase() === 'y')) {
     e.preventDefault(); e.stopImmediatePropagation();
-    (e.key.toLowerCase() === 'y' || e.shiftKey) ? drawings.redo(docId()) : drawings.undo(docId());
+    stepBack(docId(), e.key.toLowerCase() === 'y' || e.shiftKey, false);
     return;
   }
   /* marking a picture from the keyboard: arrows move the area, Alt+arrows change its size (Shift: further), Enter

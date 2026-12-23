@@ -303,7 +303,8 @@ export function mountShell(app: HTMLElement) {
   window.addEventListener('keydown', e => {
     if (e.defaultPrevented || topLayer()) return;
     const mod = e.ctrlKey || e.metaKey;
-    const typing = (e.target as HTMLElement).matches('input, textarea, select');
+    /* (the search box with nothing typed in it has nothing of its own to undo: a tool was just run from it) */
+    const on = e.target as HTMLElement, typing = on.matches('input, textarea, select') && !(on.matches('.search > input') && !(on as HTMLInputElement).value && /^[zy]$/i.test(e.key));
     // Undo and Redo act only where the document is on screen, not on the start screen or in Settings
     const docShown = !!state.activeDoc && !state.atStart && state.workspace !== 'settings';
     if (mod && e.shiftKey && e.key.toLowerCase() === 'f') { e.preventDefault(); void import('../search/folders').then(m => m.openFolderSearch()); }
