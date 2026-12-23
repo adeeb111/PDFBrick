@@ -2,6 +2,7 @@
 // in a document with few headings, the points under them). A click goes to that place in the text.
 import { esc } from '../app/dom';
 import { t } from '../i18n/i18n';
+import { textWidth } from '../draw/display';
 import { goTo, headingsIn, headingWords } from './write-nav';
 
 export interface MapNode { text: string; el: HTMLElement | null; kids: MapNode[] }
@@ -24,8 +25,19 @@ export function mapOf(ed: HTMLElement, title: string): MapNode {
   return root;
 }
 
-const W = 210, GAP = 52, LINE = 16, ROOM = 30;
-const rows = (s: string) => { const out = ['']; for (const w of s.split(/\s+/)) { const y = `${out[out.length - 1]} ${w}`.trim(); if (y.length > ROOM && out[out.length - 1]) { if (out.length === 3) { out[2] = `${out[2].slice(0, ROOM - 1)}…`; break; } out.push(w.length > ROOM + 4 ? `${w.slice(0, ROOM)}…` : w); } else out[out.length - 1] = y.length > ROOM + 4 ? `${y.slice(0, ROOM)}…` : y; } return out; };
+const W = 210, GAP = 52, LINE = 16, ROOM = W - 24;
+/* (measured, not counted: 30 letters of one alphabet take twice the room of another's) */
+const wide = (s: string) => textWidth(s, 13) > ROOM;
+const letters = (s: string) => ('Segmenter' in Intl ? [...new Intl.Segmenter(undefined, { granularity: 'grapheme' }).segment(s)].map(x => x.segment) : [...s]);
+const rows = (s: string) => {
+  const out = [''];
+  for (const w of s.split(/\s+/)) for (const [k, x] of (wide(w) ? letters(w) : [w]).entries()) {
+    const now = out[out.length - 1], y = (now + (k || !now ? '' : ' ') + x); if (!now || !wide(y)) { out[out.length - 1] = y; continue; }
+    if (out.length === 3) { const l = letters(now); while (l.length > 1 && wide(`${l.join('')}…`)) l.pop(); out[2] = `${l.join('').trimEnd()}…`; return out; }
+    out.push(x);
+  }
+  return out;
+};
 interface Spot { node: MapNode; x: number; y: number; h: number; lines: string[]; from?: Spot }
 /** Where each stands: a column a level, a parent beside the middle of its own. */
 export function placeMap(root: MapNode): { spots: Spot[]; w: number; h: number } {
@@ -44,15 +56,17 @@ export function openMap(ed: HTMLElement, title: string) {
   document.querySelector('.docmap')?.remove();
   const { spots, w, h } = placeMap(mapOf(ed, title)), wrap = document.createElement('div'), before = document.activeElement as HTMLElement | null; wrap.className = 'docmap'; wrap.setAttribute('role', 'dialog'); wrap.setAttribute('aria-modal', 'true'); wrap.setAttribute('aria-label', t('Map of the document'));
   const rtl = document.documentElement.dir === 'rtl', X = (x: number, wide = 0) => (rtl ? w - x - wide : x);
-  wrap.innerHTML = `<header><h2>${esc(t('Map of the document'))}</h2><span class="hint">${esc(t('Click a place to go there.'))}</span><button class="secondary press" data-close>${esc(t('Close'))}</button></header><div class="dmscroll"><div class="dmin" style="width:${w}px;height:${h}px"><svg width="${w}" height="${h}" aria-hidden="true">${spots.map(s => { if (!s.from) return ''; const a = X(s.from.x + W), b = X(s.x), y1 = s.from.y + s.from.h / 2, y2 = s.y + s.h / 2, m = (a + b) / 2; return `<path d="M${a} ${y1}C${m} ${y1} ${m} ${y2} ${b} ${y2}"/>`; }).join('')}</svg>${spots.map((s, i) => `<button class="dmnode${i ? '' : ' dmroot'}${s.node.kids.length ? ' dmhas' : ''}" data-n="${i}" dir="auto" style="left:${X(s.x, W)}px;top:${s.y}px;width:${W}px;height:${s.h}px">${s.lines.map(esc).join('<br>')}</button>`).join('')}</div></div>`;
+  wrap.innerHTML = `<header><h2>${esc(t('Map of the document'))}</h2><span class="hint">${esc(t('Click a place to go there.'))}</span><button class="secondary press" data-close>${esc(t('Close'))}</button></header><div class="dmscroll"><div class="dmin" style="width:${w}px;height:${h}px"><svg width="${w}" height="${h}" aria-hidden="true">${spots.map(s => { if (!s.from) return ''; const a = X(s.from.x + W), b = X(s.x), y1 = s.from.y + s.from.h / 2, y2 = s.y + s.h / 2, m = (a + b) / 2; return `<path d="M${a} ${y1}C${m} ${y1} ${m} ${y2} ${b} ${y2}"/>`; }).join('')}</svg>${spots.map((s, i) => `<button class="dmnode${i ? '' : ' dmroot'}${s.node.kids.length ? ' dmhas' : ''}" data-n="${i}" tabindex="${i ? -1 : 0}"${s.lines.join(' ') === s.node.text ? '' : ` title="${esc(s.node.text)}"`} dir="auto" style="left:${X(s.x, W)}px;top:${s.y}px;width:${W}px;height:${s.h}px">${s.lines.map(esc).join('<br>')}</button>`).join('')}</div></div>`;
   const close = () => { wrap.remove(); before?.focus?.(); };
   wrap.addEventListener('click', e => { const c = e.target as HTMLElement; if (c.closest('[data-close]')) return close(); const b = c.closest<HTMLElement>('[data-n]'); if (!b) return; const el = spots[Number(b.dataset.n)].node.el; wrap.remove(); if (el?.isConnected) goTo(el); else if (!el) goTo((ed.firstElementChild as HTMLElement | null) ?? ed); });
   wrap.addEventListener('keydown', e => {
     if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); return close(); }
+    /* Tab stays in the map: Close, and the place last on */
+    if (e.key === 'Tab') { e.preventDefault(); const c = wrap.querySelector<HTMLElement>('[data-close]')!; (e.target === c ? wrap.querySelector<HTMLElement>('[data-n][tabindex="0"]') : c)?.focus(); return; }
     /* the arrows walk the tree: in, out, and up and down a column */
     const b = (e.target as HTMLElement).closest<HTMLElement>('[data-n]'), s = b && spots[Number(b.dataset.n)]; if (!s || !/^Arrow/.test(e.key)) return;
     e.preventDefault(); const same = spots.filter(q => q.x === s.x).sort((p, q) => p.y - q.y), k = same.indexOf(s), key = rtl ? ({ ArrowLeft: 'ArrowRight', ArrowRight: 'ArrowLeft' } as Record<string, string>)[e.key] ?? e.key : e.key;
-    const to = key === 'ArrowDown' ? same[k + 1] : key === 'ArrowUp' ? same[k - 1] : key === 'ArrowLeft' ? s.from : spots.find(q => q.from === s); if (to) wrap.querySelector<HTMLElement>(`[data-n="${spots.indexOf(to)}"]`)?.focus();
+    const to = key === 'ArrowDown' ? same[k + 1] : key === 'ArrowUp' ? same[k - 1] : key === 'ArrowLeft' ? s.from : spots.find(q => q.from === s); if (!to) return; const el = wrap.querySelector<HTMLElement>(`[data-n="${spots.indexOf(to)}"]`)!; b.tabIndex = -1; el.tabIndex = 0; el.focus();
   });
   document.body.append(wrap); const r = wrap.querySelector<HTMLElement>('.dmroot')!; r.focus(); r.scrollIntoView({ block: 'center' });
 }

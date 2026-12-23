@@ -10,6 +10,7 @@ import { safeUnzip } from '../formats/zip';
 import { readText } from '../formats/registry';
 import { htmlText } from '../formats/webpage';
 import { t } from '../i18n/i18n';
+import { hrefTo } from './links';
 import { newPage, uid, LIMITS, type Notebook, type NSection, type NPage } from './store';
 
 const esc = (s: string) => s.replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]!));
@@ -157,9 +158,11 @@ async function fromMarkdown(md: string, picture: (ref: string) => string | null,
     .replace(/^---\n(?=[\w -]+:)[\s\S]*?\n---\n/, '').replace(/^(?:[ \t]*\n)+---\n(?=[\w -]+:)[\s\S]*?\n---(?:\n|$)/, '')
     /* task lists: kept as checklists */
     .replace(/^(\s*[-*+]\s+)\[( |x|X)\]\s+/gm, (_m, lead: string, on: string) => `${lead}${on === ' ' ? '☐' : '☑'} `);
+  /* a [[Page name]] is a name, not Markdown: kept as written (relink() makes it a link) */
+  const pagesNamed: string[] = []; md = md.replace(/\[\[([^[\]\n]+)\]\]/g, all => { pagesNamed.push(all.replace(/\\\|/g, '|')); return `PBPAGE${pagesNamed.length - 1}PBPAGE`; });
   const { markdownToHtml } = await import('../office/markdown');
   const html = await markdownToHtml(md);
-  return html.replace(/PBPIC(\d+)PBPIC/g, (_m, i: string) => pics[Number(i)] ?? '');
+  return html.replace(/PBPAGE(\d+)PBPAGE/g, (_m, i: string) => esc(pagesNamed[Number(i)] ?? '')).replace(/PBPIC(\d+)PBPIC/g, (_m, i: string) => pics[Number(i)] ?? '');
 }
 
 /** An HTML page's body (Notion, OneNote saved as a web page, any exporter) with its local pictures. */
@@ -212,11 +215,30 @@ async function onePage(name: string, bytes: Uint8Array, picture: (ref: string) =
 
 /** Notes from other apps as one notebook: each file a page; a .zip's folders become sections; .enex files become a
  *  section each. A string says why nothing could be read. */
+/** [[Page]] and [[Page|words]], as other note apps link their notes, made links again where the page came in too. */
+function relink(pages: NPage[], known: Map<string, NPage>) {
+  const byTitle = new Map(pages.map(p => [p.title.trim().toLowerCase(), p])), here = new Set(pages);
+  for (const p of pages) {
+    if (!p.html.includes('[[')) continue;
+    const d = new DOMParser().parseFromString(`<body>${p.html}</body>`, 'text/html'), w = d.createTreeWalker(d.body, 4), all: Text[] = []; while (w.nextNode()) all.push(w.currentNode as Text);
+    let n = 0;
+    for (const x of all) {
+      if (!x.data.includes('[[') || x.parentElement?.closest('a,pre,code')) continue;
+      const html = esc(x.data).replace(/\[\[([^[\]|#]+)(?:#[^[\]|]*)?(?:\|([^[\]]+))?\]\]/g, (m, name: string, words?: string) => { const k = plainOf(name).trim().toLowerCase(), q = known.get(k.split('/').pop()!) ?? byTitle.get(k); if (!q || !here.has(q)) return m; n++; return `<a href="${hrefTo(q.id)}">${(words ?? name).trim()}</a>`; });
+      const s = d.createElement('span'); s.innerHTML = html; x.replaceWith(...s.childNodes);
+    }
+    if (n) p.html = sanitizeHtml(d.body.innerHTML, true);
+  }
+}
+const plainOf = (s: string) => s.replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&amp;/g, '&');
+
 export async function importNotes(list: { name: string; bytes: Uint8Array }[], notebookName: string): Promise<Imported | string> {
   const files = new Map<string, Uint8Array>(), notes: string[] = [], sections = new Map<string, NSection>();
   const sectionFor = (name: string) => { let s = sections.get(name); if (!s) { s = { id: uid('sc'), name: name.slice(0, LIMITS.name) || t('Imported'), pages: [] }; sections.set(name, s); } return s; };
   const total = list.reduce((n, f) => n + f.bytes.length, 0);
   if (total > MAX_IN) return t('those files are too big to import at once (512 MB at most)');
+  /* the pages by their file's name, as links between them name each other */
+  const known = new Map<string, NPage>();
   let pages = 0, refused = 0, top: string | null | undefined;
   const room = () => LIMITS.pages - pages;
   /* a page past the limit is left out with its files: they are taken back out of what will be kept */
@@ -268,7 +290,7 @@ export async function importNotes(list: { name: string; bytes: Uint8Array }[], n
             const parts = dir.split('/').filter(Boolean), sec = parts.length > 1 ? parts[1] : parts[0] ?? base(f.name);
             const p = await onePage(n, z[n], picture, files, attach);
             if (p && mine.length) p.files = [...(p.files ?? []), ...mine];
-            add(sec, p);
+            add(sec, p); if (p) known.set(base(n).toLowerCase(), p);
           } catch (e) { failed(n, e); }
         }
         /* files no page used (PDFs, sheets, pictures not shown in a note) are kept, each on a page of its own */
@@ -277,20 +299,22 @@ export async function importNotes(list: { name: string; bytes: Uint8Array }[], n
       }
       top = null;
       const one = await onePage(f.name, f.bytes, () => null, files);
-      if (one) add(t('Imported'), one); else failed(f.name, new Error(t('it is not a note PDFBrick can read, or it is too big')));
+      if (one) { add(t('Imported'), one); known.set(base(f.name).toLowerCase(), one); } else failed(f.name, new Error(t('it is not a note PDFBrick can read, or it is too big')));
     } catch (e) { failed(f.name, e); }
   }
   if (refused) notes.push(t('A notebook holds up to {n} pages; the rest were left out.', { n: LIMITS.pages }));
   const all = [...sections.values()].filter(s => s.pages.length);
   if (all.length > LIMITS.sections) { notes.push(t('A notebook holds up to {n} sections; the rest were left out.', { n: LIMITS.sections })); for (const s of all.slice(LIMITS.sections)) for (const p of s.pages) for (const x of p.files ?? []) files.delete(x.id); }
   const secs = all.slice(0, LIMITS.sections);
+  relink(secs.flatMap(s => s.pages), known);
   if (!secs.length) return notes[0] ?? t('no notes were found in those files');
   return { notebook: { id: uid('nb'), name: (top || notebookName).slice(0, LIMITS.name) || t('Imported notes'), at: Date.now(), sections: secs }, files, notes };
 }
 
 // ---------------------------------------------------------------- going out
 /** A page's HTML as Markdown: headings, emphasis, lists and checklists, tables, links, pictures (as files beside it). */
-export function toMarkdown(html: string, picture: (dataUrl: string) => string): string {
+/** page: how a link to another page of the notebook is written ([[words]] when not said). */
+export function toMarkdown(html: string, picture: (dataUrl: string) => string, page?: (id: string, words: string, plain: string) => string): string {
   const d = new DOMParser().parseFromString(`<body>${html}</body>`, 'text/html');
   const inline = (n: Node): string => {
     /* (text as text: Markdown's own marks and HTML's angle brackets are written so they show as typed) */
@@ -306,7 +330,7 @@ export function toMarkdown(html: string, picture: (dataUrl: string) => string): 
       case 'BR': return '  \n';
       /* a link with spaces or brackets in it is written in <…>, so it stays one link */
       /* (a link to another page of the notebook, as other note apps write it) */
-      case 'A': { const h = e.getAttribute('href') ?? ''; if (h.startsWith('#note-')) return `[[${inner()}]]`; return `[${inner()}](${/[\s()<>]/.test(h) ? `<${h.replace(/[<>\s]/g, encodeURIComponent)}>` : h})`; }
+      case 'A': { const h = e.getAttribute('href') ?? ''; if (h.startsWith('#note-')) return page ? page(h.slice(6), inner(), (e.textContent ?? '').replace(/\s+/g, ' ').trim()) : `[[${inner()}]]`; return `[${inner()}](${/[\s()<>]/.test(h) ? `<${h.replace(/[<>\s]/g, encodeURIComponent)}>` : h})`; }
       case 'IMG': { const src = e.getAttribute('src') ?? ''; return src.startsWith('data:') ? `![${e.getAttribute('alt') ?? ''}](${picture(src)})` : ''; }
       default: return inner();
     }
@@ -365,6 +389,15 @@ const pageTitle = (p: NPage, i: number) => p.title.trim() || `${t('Untitled page
 export async function exportMarkdown(nb: Notebook, file: (id: string) => Promise<Uint8Array | null>): Promise<Uint8Array> {
   const out: Record<string, Uint8Array> = {}, top = safeName(nb.name, 'Notebook');
   const unique = (want: string) => { let n = want, k = 2; while (out[n]) n = want.replace(/(\.[^.]+)?$/, ` (${k++})$1`); return n; };
+  /* each page's file, known before the first is written: the pages link to each other */
+  const files = new Map<string, string>(), names = new Map<string, number>(), taken = new Set<string>();
+  for (const s of nb.sections) for (const [i, p] of s.pages.entries()) { const want = `${top}/${safeName(s.name, 'Section')}/${safeName(pageTitle(p, i), 'page')}`; let n = want, k = 2; while (taken.has(n)) n = `${want} (${k++})`; taken.add(n); files.set(p.id, `${n}.md`); const b = n.split('/').pop()!.toLowerCase(); names.set(b, (names.get(b) ?? 0) + 1); }
+  /* (by its name when no other page has it, as other note apps do; else by its place) */
+  const link = (from: string) => (id: string, words: string, plain: string) => {
+    const f = files.get(id); if (!f) return words; const b = f.split('/').pop()!.slice(0, -3);
+    if (names.get(b.toLowerCase()) === 1 && !/[[\]#^|]/.test(b + plain)) return b === plain ? `[[${b}]]` : `[[${b}|${plain}]]`;
+    const [, dir, file] = f.slice(top.length).split('/'); return `[${words}](${address(from === `${top}/${dir}` ? file : `../${dir}/${file}`)})`;
+  };
   for (const s of nb.sections) {
     const dir = `${top}/${safeName(s.name, 'Section')}`;
     for (const [i, p] of s.pages.entries()) {
@@ -377,13 +410,13 @@ export async function exportMarkdown(nb: Notebook, file: (id: string) => Promise
         const name = unique(`${dir}/_resources/${safeName(pageTitle(p, i), 'page')}-${++pic}.${m[1] === 'jpeg' ? 'jpg' : 'png'}`);
         out[name] = bytes; return address(name.slice(dir.length + 1));
       };
-      let md = `# ${pageTitle(p, i)}\n\n${toMarkdown(p.html, picture)}`;
+      let md = `# ${pageTitle(p, i)}\n\n${toMarkdown(p.html, picture, link(dir))}`;
       for (const f of p.files ?? []) {
         const b = await file(f.id); if (!b) continue;
         const name = unique(`${dir}/_resources/${safeName(f.name, 'file')}`); out[name] = b;
         md += `\n[${f.name.replace(/[[\]]/g, '')}](${address(name.slice(dir.length + 1))})\n`;
       }
-      out[unique(`${dir}/${safeName(pageTitle(p, i), 'page')}.md`)] = strToU8(md);
+      out[files.get(p.id)!] = strToU8(md);
     }
   }
   return zipSync(out, { level: 6 });
