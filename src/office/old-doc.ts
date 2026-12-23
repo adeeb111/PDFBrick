@@ -169,7 +169,7 @@ export function readDoc(bytes: Uint8Array): Old {
           else if (n === 0x02 && own) { flush(); body += `<w:r><w:rPr><w:vertAlign w:val="superscript"/></w:rPr><w:${own}Ref/></w:r>`; }
           else if (n === 0x01) { flush(); if (C.pic !== undefined && !C.data) { const x = picture(C.pic); if (x) body += `<w:r>${rp}${x}</w:r>`; } }
           else if (n === 0x08) { flush(); left.add('drawings and text boxes'); } else if (n === 0x05) flush(); else if (n === 0x09) { flush(); body += `<w:r>${rp}<w:tab/></w:r>`; } else if (n === 0x0b) { flush(); body += `<w:r>${rp}<w:br/></w:r>`; } else if (n === 0x0e) { flush(); body += `<w:r>${rp}<w:br w:type="column"/></w:r>`; }
-          else if (n === 0x28 && C.spec && C.sym) { flush(); body += `<w:r>${rp}<w:sym w:font="${esc(fonts[C.sym[0]] ?? 'Symbol')}" w:char="${C.sym[1].toString(16).toUpperCase().padStart(4, '0')}"/></w:r>`; }
+          else if (n === 0x28 && C.sym) { flush(); body += `<w:r>${rp}<w:sym w:font="${esc(fonts[C.sym[0]] ?? 'Symbol')}" w:char="${C.sym[1].toString(16).toUpperCase().padStart(4, '0')}"/></w:r>`; }
           else if (n === 0x1e) s += '\u2011'; else if (n === 0x1f) s += '\u00ad'; else if (n >= 0x20) s += ch;
         }
         flush();

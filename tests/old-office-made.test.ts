@@ -64,7 +64,7 @@ describe('a .doc made here', () => {
   };
   const body = async (b: Uint8Array) => (await read('a.doc', b)).part('word/document.xml');
 
-  it('a sign of a symbol font is that sign, not a bracket', async () => { const x = await body(doc('160(C\r', { runs: [[3, []], [1, [0x55, 0x08, 1, 0x09, 0x6a, 0, 0, 0xb0, 0xf0]], [2, []]] })); expect(x).toContain('<w:sym w:font="Symbol" w:char="F0B0"/>'); expect(x).not.toContain('('); });
+  it('a sign of a symbol font is that sign, not a bracket', async () => { const x = await body(doc('160(C\r', { runs: [[3, []], [1, [0x09, 0x6a, 0, 0, 0xb0, 0xf0]], [2, []]] })); expect(x).toContain('<w:sym w:font="Symbol" w:char="F0B0"/>'); expect(x).not.toContain('('); });
   it('what a quick save changed is there: a list of changes, and a single one', async () => { expect(await body(doc('Bold\r', { prc: [0x35, 0x08, 1], prm: 1 }))).toMatch(/<w:b\/>.*Bold/); expect(await body(doc('Middle\r', { prm: (0x05 << 1) | (1 << 8) }))).toContain('<w:jc w:val="center"/>'); });
   it('words put in by one person and taken out by another are both', async () => { const x = await body(doc('gone\r', { runs: [[4, [0x01, 0x08, 1, 0x00, 0x08, 1]], [1, []]] })); expect(x).toMatch(/<w:ins [^>]*><w:del [^>]*><w:r><w:delText/); });
   it('a paragraph put in is a tracked change, and an empty line keeps its height', async () => { const x = await body(doc('a\r\r', { runs: [[1, []], [1, [0x01, 0x08, 1]], [1, [0x43, 0x4a, 0x60, 0]]] })); expect(x).toMatch(/<w:pPr><w:rPr><w:ins [^>]*\/><\/w:rPr><\/w:pPr>/); expect(x).toContain('<w:pPr><w:rPr><w:sz w:val="96"/></w:rPr></w:pPr>'); });
