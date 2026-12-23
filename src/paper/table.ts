@@ -18,6 +18,8 @@ export interface PaperTable {
   cur?: string;
   /** per cell: the currency written beside that amount itself (a page can mix EUR and USD) */
   curs?: (string | undefined)[][];
+  /** per cell: the currency the rest of the row, or the column's heading, gives an amount without one of its own */
+  by?: (string | undefined)[][];
   /** per column: whether it holds money (a quantity column beside a price column does not) */
   moneyCols?: boolean[];
   flags: Flag[];
@@ -36,6 +38,20 @@ const CUR: [RegExp, string][] = [[/€|\bEUR\b/i, 'EUR'], [/£|\bGBP\b/i, 'GBP']
 /* a printed code says which money it is where a symbol could be several (CNY ¥ 42, PKR Rs. 42) */
 const CODE = /\b(EUR|GBP|JPY|BDT|INR|USD|CAD|AUD|CHF|CNY|RMB|MXN|NZD|HKD|SGD|PKR|AED|SAR|KWD)\b/i;
 const currencyIn = (s: string): string | undefined => { const m = CODE.exec(s)?.[1].toUpperCase(); return m === 'RMB' ? 'CNY' : m ?? CUR.find(([re]) => re.test(s))?.[1]; };
+/* a cell that is only a currency (a column of its own beside the amounts): its code, "$" for a plain dollar sign */
+const onlyCurrency = (s: string): string | undefined => { const v = s.trim().replace(/^\((.*)\)$/, '$1'); return !v || (v.replace(MONEY_MARK, '') && !/^Rs\.?$/i.test(v)) ? undefined : /^Rs/i.test(v) ? 'INR' : currencyIn(v) ?? '$'; };
+/* a description that ends in one ("Meals EUR", "Total (USD)"): capitals only, words are words */
+const endCurrency = (s: string): string | undefined => { const m = /(?:^|\s)\(?([A-Z]{2,3}|[A-Z]{0,2}\$|[€£¥৳₹])\)?[\s:]*$/.exec(s)?.[1]; return m ? onlyCurrency(m) : undefined; };
+const ISO = /^[A-Z]{3}$/, DOLLARS = new Set(['USD', 'CAD', 'AUD', 'MXN', 'NZD', 'HKD', 'SGD']);
+/** The currency of an amount: written with it, else what its row or heading says, else the paper's. "$" stands for a
+ *  dollar sign on paper that names another currency, or two kinds of dollars. */
+function currencyOf(tb: PaperTable, r: number, c: number): string | undefined {
+  const cur = tb.curs?.[r]?.[c] ?? (/\$/.test(tb.rows[r][c]) ? '$' : tb.by?.[r]?.[c]) ?? tb.cur;
+  if (cur !== '$') return cur;
+  const named = new Set([...(tb.curs ?? []), ...(tb.by ?? [])].flat().filter(x => x && x !== '$')); if (tb.cur) named.add(tb.cur);
+  const dollars = [...named].filter(x => DOLLARS.has(x!));
+  return dollars.length === 1 ? dollars[0] : named.size ? '$' : undefined;
+}
 /* letters the reader mixes up with digits, as the digits they would be */
 const asDigits = (s: string) => s.replace(/[Oo]/g, '0').replace(/[Il|]/g, '1').replace(/S/g, '5').replace(/B/g, '8');
 /** The text of a cell whose letters were read as digits (1O.5O), with the digits in their place (10.50). */
@@ -215,6 +231,37 @@ export function readPaper(words: OcrWord[]): PaperTable {
   return out;
 }
 
+/** Columns that hold only currencies, and what they, a description's end or a heading say of the amounts without one. */
+function currenciesBeside(tb: PaperTable): { by: (string | undefined)[][]; codeCols: boolean[] } {
+  const { rows, nums } = tb, width = rows[0]?.length ?? 0, by = rows.map(() => Array<string | undefined>(width).fill(undefined));
+  const lines = rows.map((_, r) => r).filter(r => nums[r].some(n => n !== null));
+  const codeCols = Array.from({ length: width }, (_, c) => { const said = lines.filter(r => rows[r][c].trim()), n = said.filter(r => onlyCurrency(rows[r][c])).length; return n > 0 && n * 2 >= said.length && said.every(r => nums[r][c] === null); });
+  /* in such a column a code not known here (SEK), or misread, is still another currency than the rest */
+  const codeAt = (r: number, c: number) => onlyCurrency(rows[r][c]) ?? (codeCols[c] ? rows[r][c].trim() || undefined : undefined);
+  const cents = Array.from({ length: width }, (_, c) => lines.some(r => nums[r][c] !== null && /[.,]\d{2}(?!\d)/.test(rows[r][c])));
+  /* the codes stand before their amounts, unless the last such column has none after it */
+  const last = codeCols.lastIndexOf(true), before = lines.some(r => nums[r].some((n, c) => c > last && n !== null));
+  for (const r of lines) {
+    const at = rows[r].map((_, c) => c).filter(c => nums[r][c] === null && codeAt(r, c));
+    at.forEach((c, i) => {
+      const [from, to] = before ? [c + 1, at[i + 1] ?? width] : [(at[i - 1] ?? -1) + 1, c];
+      const has = nums[r].map((_, k) => k).filter(k => k >= from && k < to && nums[r][k] !== null), money = has.filter(k => cents[k]);
+      /* (EUR | 2 | 20.00: the quantity is no money) */
+      for (const k of money.length ? money : has.slice(-1)) by[r][k] = codeAt(r, c);
+    });
+    for (let c = 1, said: string | undefined; c < width; c++) {
+      if (nums[r][c] === null) { if (rows[r][c].trim()) said = undefined; continue; }
+      const left = rows[r].slice(0, c).findLastIndex(v => v.trim()); if (left >= 0 && nums[r][left] === null) said = endCurrency(rows[r][left]);
+      if (cents[c] || nums[r].findLastIndex(n => n !== null) === c) by[r][c] ??= said;
+    }
+  }
+  for (let c = 0; c < width; c++) {
+    let head: string | undefined;
+    if (!codeCols[c]) rows.forEach((row, r) => { if (nums[r][c] === null) head = onlyCurrency(row[c]) ?? head; else by[r][c] ??= head; });
+  }
+  return { by, codeCols };
+}
+
 /** Whether the page holds money, in which currency, and in which columns: worked out again after each correction, so a
  *  USD corrected to EUR leaves no USD behind. */
 function moneyOf(tb: PaperTable) {
@@ -224,6 +271,7 @@ function moneyOf(tb: PaperTable) {
   // a code on the paper's own lines (a header saying EUR, a total "Tk 250") counts even beside plain numbers
   const cur = tb.curs?.flat().find(Boolean) ?? tb.rows.flat().map(currencyIn).find(Boolean);
   tb.money = money || !!cur;
+  tb.by = currenciesBeside(tb).by;
   if (cur) tb.cur = cur; else delete tb.cur;
   // which columns are money: those with a sign or code in them; with none marked, those with cents (12.50), so a
   // quantity column (2, 3) beside the prices stays a plain number
@@ -249,7 +297,9 @@ function receipt(tb: PaperTable) {
   // decided again from scratch each time: a "Total" corrected away makes it a plain table again
   tb.kind = 'table'; delete tb.receipt;
   const width = tb.rows[0]?.length ?? 0; if (width < 2) return;
-  const amountCol = width - 1;
+  /* (a column of currencies after the amounts is not the amounts) */
+  const { codeCols } = currenciesBeside(tb);
+  let amountCol = width - 1; while (amountCol > 1 && codeCols[amountCol]) amountCol--;
   const amounts = tb.nums.filter(r => r[amountCol] !== null).length;
   const label = (r: number) => tb.rows[r].slice(0, amountCol).join(' ').replace(/\s+/g, ' ').trim();
   const amount = (r: number) => tb.nums[r][amountCol], of = (rows: number[]) => round(rows.reduce((a, r) => a + amount(r)!, 0)), same = (a: number, b: number) => Math.abs(round(a) - b) <= 0.005;
@@ -272,11 +322,11 @@ function receipt(tb: PaperTable) {
   const counted = withTax ? before : items, sum = of(counted);
   tb.receipt = { amountCol, items, ...(withTax ? { extras: taxes } : {}), totalRow, against: target, sum, printed };
   // amounts in more than one currency are never added together: each is added up on its own, and the total is asked about
-  const money = [...lines.filter(r => !subs.includes(r) && (r < target || !paid(r)))], curOf = (r: number) => tb.curs?.[r]?.[amountCol] ?? tb.cur;
+  const money = [...lines.filter(r => !subs.includes(r) && (r < target || !paid(r)))], curOf = (r: number) => currencyOf(tb, r, amountCol);
   const codes = [...new Set([...money, ...subs, totalRow].map(curOf))];
   if (codes.length > 1) {
     tb.receipt.mixed = [...new Set(money.map(curOf))].map(cur => ({ cur: cur ?? '', rows: money.filter(r => curOf(r) === cur) }));
-    tb.flags.push({ r: totalRow, c: amountCol, why: t('these amounts are in {list}: they cannot be added up without converting them', { list: codes.join(', ') }), sum: true });
+    tb.flags.push({ r: totalRow, c: amountCol, why: t('these amounts are in {list}: they cannot be added up without converting them', { list: codes.map(c => c ?? '—').join(', ') }), sum: true });
     return;
   }
   if (!same(sum, printed)) tb.flags.push({ r: target, c: amountCol, why: t('the items add up to {sum}, not {printed}: a line or a digit was misread', { sum: sum.toFixed(2), printed: printed.toFixed(2) }), sum: true });
@@ -316,10 +366,10 @@ export function paperBook(pages: { page: number; t: PaperTable }[]): Sheet[] {
       const n = tb.nums[r][c];
       s.cells.set(key(r, c), n !== null ? String(n) : v);
       // a cell's own currency first (EUR 10 then USD 10 on one page), then the paper's
-      const isMoney = tb.moneyCols ? tb.moneyCols[c] || !!tb.curs?.[r]?.[c] : tb.money, cc = tb.curs?.[r]?.[c] ?? tb.cur;
+      const own = tb.curs?.[r]?.[c] ?? tb.by?.[r]?.[c], isMoney = tb.moneyCols ? tb.moneyCols[c] || !!own : tb.money, cc = n === null ? undefined : currencyOf(tb, r, c);
       // a whole number shows as printed (a year 2019, a postcode 90210, a count 3), decimals only where the paper has
       // them; a code with leading zeros (0199) is text, so its zeros stay
-      if (n !== null) s.styles.set(key(r, c), { align: 'right', ...(isMoney ? { fmt: 'currency' as const } : /[.,]\d{1,2}\s*[)\-]?$|\.\d+/.test(v) ? { fmt: 'number' as const } : {}), ...(isMoney && cc ? { cur: cc } : {}) });
+      if (n !== null) s.styles.set(key(r, c), { align: 'right', ...(isMoney ? { fmt: 'currency' as const } : /[.,]\d{1,2}\s*[)\-]?$|\.\d+/.test(v) ? { fmt: 'number' as const } : {}), ...(isMoney && cc && ISO.test(cc) ? { cur: cc } : {}) });
       // a code with leading zeros, and text that would read as a formula (=SUM(A1:A3) printed on the paper), is text
       // (and so is a number of more digits than a sheet keeps, or a code a sheet would read as one, 1E5)
       else if (/^0\d+$/.test(v.trim()) || v.replace(/\D/g, '').length > 15 || /^\d+(\.\d+)?E[+-]?\d+$/i.test(v.trim()) || FORMULA_LIKE.test(v)) s.styles.set(key(r, c), { fmt: 'text' });
@@ -336,7 +386,7 @@ export function paperBook(pages: { page: number; t: PaperTable }[]): Sheet[] {
       tb.receipt.mixed.forEach(({ cur, rows }, i) => {
         const r0 = tb.rows.length + 1 + i;
         s.cells.set(key(r0, 0), t('{currency} amounts add up to', { currency: cur || '—' })); s.styles.set(key(r0, 0), { b: true });
-        s.cells.set(key(r0, c), `=${rows.map(r => addr(r, c)).join('+')}`); s.styles.set(key(r0, c), { align: 'right', fmt: 'currency', ...(cur ? { cur } : {}) });
+        s.cells.set(key(r0, c), `=${rows.map(r => addr(r, c)).join('+')}`); s.styles.set(key(r0, c), { align: 'right', fmt: 'currency', ...(ISO.test(cur) ? { cur } : {}) });
       });
     } else if (tb.receipt && tb.receipt.items.length) {
       const { amountCol: c, items, extras = [], against: printedRow } = tb.receipt, r0 = tb.rows.length + 1;
