@@ -42,6 +42,7 @@ export function decide(root: HTMLElement, accept: boolean, all: boolean): number
 /** Paragraphs, items and rows put in or taken out as a whole, once the words in them are decided: one that goes and has
  *  nothing left in it goes with its words, any other is an ordinary one from now on. */
 function settle(wholes: HTMLElement[], accept: boolean, root: HTMLElement): void {
+  const parted: [Element | null, Element | null][] = [];
   for (const b of wholes.reverse()) {
     if (changesIn(b).length) continue;
     const marks = marksOf(b.dataset.mk), goes = marks.some(m => (m.kind === 'ins') !== accept); b.removeAttribute('data-mk');
@@ -50,19 +51,52 @@ function settle(wholes: HTMLElement[], accept: boolean, root: HTMLElement): void
     if (!goes || (b.textContent ?? '').trim() || b.querySelector('img,table,ul,ol,[data-field]')) continue;
     for (let e: HTMLElement | null = b; e && e !== root;) {
       const up: HTMLElement | null = e.parentElement; if (!up || (up.children.length < 2 && !/^(UL|OL|LI|TBODY|THEAD|TABLE)$/.test(up.tagName))) { if (!e.childNodes.length) e.append(document.createElement('br')); break; }
-      e.remove(); if (!/^(UL|OL|TBODY|THEAD|TABLE)$/.test(up.tagName) || up.children.length) break; e = up;
+      const before = e.previousElementSibling, after = e.nextElementSibling;
+      e.remove(); if (!accept) parted.push([before, after]); if (!/^(UL|OL|TBODY|THEAD|TABLE)$/.test(up.tagName) || up.children.length) break; e = up;
     }
   }
+  /* (at the end: the item before the gap must not be joined to the one after it) */
+  for (const [a, b] of parted) if (a?.isConnected && b?.isConnected && a.nextElementSibling === b) oneList(a, b);
 }
 const PARTED = /^(P|H[1-6]|LI)$/;
+/* (the browser keeps a space it moves to the start of a line as one that does not break: a plain one again) */
+function plainStart(b: HTMLElement): void {
+  const w = document.createTreeWalker(b, NodeFilter.SHOW_TEXT); let first = w.nextNode() as Text | null; while (first && !first.data) first = w.nextNode() as Text | null;
+  if (first && /^\u00a0(?!\u00a0)/.test(first.data)) first.data = ` ${first.data.slice(1)}`;
+}
+/* the end of a paragraph the person put in themselves while tracking */
+const ownEnd = (b: Element | null): b is HTMLElement => b instanceof HTMLElement && PARTED.test(b.tagName) && marksOf(b.dataset.mk).some(m => m.kind === 'ins' && m.who === author());
+/** Backspace at the start of a paragraph, or Delete at its end, where the person parted it themselves while tracking: it is
+ *  one paragraph again (as Word does: there is no change left to record). Returns where the cursor goes. */
+function rejoin(at: { node: Node; offset: number }, back: boolean, step: () => void): { node: Node; offset: number } | null {
+  const here = blockOf(at.node) as HTMLElement | null; if (!here || !PARTED.test(here.tagName)) return null;
+  const a = back ? here.previousElementSibling : here, b = back ? here : here.nextElementSibling as HTMLElement | null;
+  if (!ownEnd(a) || !b || !PARTED.test(b.tagName) || (a.tagName === 'LI') !== (b.tagName === 'LI') || a.querySelector('ul,ol,table')) return null;
+  /* only from the very edge: nothing between the cursor and the break */
+  const gap = document.createRange(); gap.selectNodeContents(here); if (back) gap.setEnd(at.node, at.offset); else gap.setStart(at.node, at.offset);
+  const cut = gap.cloneContents(); if ((cut.textContent ?? '') || cut.querySelector('img,[data-field]') || (back && cut.querySelector('br'))) return null;
+  step();
+  if (a.lastChild?.nodeName === 'BR') a.lastChild.remove();
+  const words = !!(b.textContent ?? '') || !!b.querySelector('img,ul,ol,br + br,[data-field]'), end = a.lastChild;
+  if (words) { plainStart(b); a.append(...b.childNodes); }
+  const rest = [...(a.dataset.mk ?? '').split('\n').filter(l => !marksOf(l).some(m => m.kind === 'ins' && m.who === author())), ...(b.dataset.mk ?? '').split('\n')].filter(Boolean);
+  if (rest.length) a.dataset.mk = [...new Set(rest)].join('\n'); else a.removeAttribute('data-mk');
+  b.remove();
+  if (!a.childNodes.length) a.append(document.createElement('br'));
+  if (end?.nodeType === 3) return { node: end, offset: (end as Text).data.length };
+  return { node: a, offset: end ? [...a.childNodes].indexOf(end) + 1 : 0 };
+}
+/* a list the browser parted round an item that is gone again: one list, so its numbers go on */
+function oneList(a: Element | null, b: Element | null): void {
+  if (!a || !b || !/^(UL|OL)$/.test(a.tagName) || (a.cloneNode(false) as Element).outerHTML !== (b.cloneNode(false) as Element).outerHTML) return;
+  a.append(...b.childNodes); b.remove();
+}
 /** Puts the words of the paragraph after `b` at its end, when both have words and are of a kind that Enter parts. */
 function joinNext(b: HTMLElement): boolean {
   const next = b.nextElementSibling as HTMLElement | null;
   if (!next || !PARTED.test(b.tagName) || !PARTED.test(next.tagName) || (b.tagName === 'LI') !== (next.tagName === 'LI') || !(b.textContent ?? '').trim()) return false;
   if (b.lastChild?.nodeName === 'BR') b.lastChild.remove();
-  /* (the browser keeps a space it moves to the start of a line as one that does not break: a plain one again) */
-  const w = document.createTreeWalker(next, NodeFilter.SHOW_TEXT); let first = w.nextNode() as Text | null; while (first && !first.data) first = w.nextNode() as Text | null;
-  if (first && /^\u00a0(?!\u00a0)/.test(first.data)) first.data = ` ${first.data.slice(1)}`;
+  plainStart(next);
   if ((next.textContent ?? '').trim() || next.querySelector('img,ul,ol,[data-field]')) b.append(...next.childNodes);
   if (next.dataset.mk) b.dataset.mk = next.dataset.mk;
   next.remove(); return true;
@@ -319,6 +353,8 @@ export function trackEdits(root: HTMLElement, on: () => boolean, untracked: () =
       const back = !e.inputType.endsWith('Forward');
       /* (taken before modify(): getRangeAt gives the selection's own range, which modify() then widens) */
       const wasCollapsed = r.collapsed, from = { node: r.startContainer, offset: r.startOffset };
+      const to = wasCollapsed ? rejoin(from, back, () => remember(box, 'other')) : null;
+      if (to) { e.preventDefault(); caret(to.node, to.offset); changed(box); return; }
       if (wasCollapsed) sel.modify('extend', back ? 'backward' : 'forward', /Word/.test(e.inputType) ? 'word' : /Line/.test(e.inputType) ? 'lineboundary' : 'character');
       const range = sel.getRangeAt(0);
       if (range.collapsed) return;
@@ -337,11 +373,13 @@ export function trackEdits(root: HTMLElement, on: () => boolean, untracked: () =
       remember(box, 'other');
       if (!r.collapsed) { if (markDeleted(r, root) === false) { expected = box; return; } const c = sel.getRangeAt(0); c.collapse(false); sel.removeAllRanges(); sel.addRange(c); }
       e.preventDefault();
-      const n = box.querySelectorAll(BLK).length;
+      const n = box.querySelectorAll(BLK).length, was = blockOf(sel.getRangeAt(0).startContainer), up = !!was && !(was.textContent ?? '').trim() && !was.querySelector('img') && ownEnd(was.previousElementSibling);
       expected = box; document.execCommand('insertParagraph'); expected = null;
       /* Word marks the end of the paragraph before the new one (Enter in an empty list item ends the list: no new one) */
       const now = blockOf(sel.rangeCount ? sel.getRangeAt(0).startContainer : null), prev = now?.previousElementSibling as HTMLElement | null;
       if (prev && PARTED.test(prev.tagName) && box.querySelectorAll(BLK).length > n) { if (!marksOf(prev.dataset.mk).some(m => m.kind === 'ins')) prev.dataset.mk = [prev.dataset.mk, markText('ins', stamp(), author())].filter(Boolean).join('\n'); }
+      /* (Enter in an empty item put in here moves it a level up, or out of the list: still one put in here) */
+      else if (up && now && !(now.textContent ?? '').trim() && PARTED.test(now.tagName) && !ownEnd(now)) (now as HTMLElement).dataset.mk = markText('ins', stamp(), author());
       changed(box);
       return;
     }

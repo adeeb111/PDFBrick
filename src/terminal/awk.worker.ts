@@ -9,6 +9,6 @@ self.onmessage = (e: MessageEvent<{ prog: string; ins: { name: string; text: str
   const tick = () => { if (--steps < 0) throw new Error('stopped: it ran too many steps (a loop that never ends?)'); };
   try {
     const r = runAwk(prog, ins, { fs, vars, tick });
-    postMessage({ out: r.out, err: r.err, files: [...r.files], code: r.code });
+    postMessage({ out: r.out, err: r.err, files: [...r.files], adds: [...r.adds], code: r.code });
   } catch (err) { postMessage({ error: String((err as Error)?.message ?? err) }); }
 };

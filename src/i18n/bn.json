@@ -10306,7 +10306,7 @@
   "The row {label} is taken for a total, so it is not counted.": "{label} সারিটিকে মোট ধরা হয়েছে, তাই গোনা হয়নি।",
   "A file with this name is there already. Replace it?": "এই নামে একটি ফাইল আগে থেকেই আছে। বদলে দেবেন?",
   "No free place is left on this page for a signature box. Sign without a box, or remove one": "এই পৃষ্ঠায় স্বাক্ষরের ঘরের জায়গা নেই। ঘর ছাড়া স্বাক্ষর করুন, বা একটি সরান",
-  "PDFBrick does not have these fonts: {fonts}. A PDF made here, and often the page on the screen, shows those words in another font; a Word copy keeps them.": "PDFBrick-এ এই ফন্টগুলো নেই: {fonts}। এখানে বানানো PDF-এ, আর প্রায়ই পর্দায়, শব্দগুলো অন্য ফন্টে দেখায়; Word কপিতে ফন্ট থাকে।",
+  "Fonts PDFBrick does not have: {fonts}. They look different here; a Word copy keeps them.": "PDFBrick-এ নেই এমন ফন্ট: {fonts}। এখানে অন্যরকম দেখায়; Word কপিতে থাকে।",
   "Page {pages}: there may be text outside its visible area|Pages {pages}: there may be text outside their visible area": {"one": "পৃষ্ঠা {pages}: দৃশ্যমান অংশের বাইরে লেখা থাকতে পারে", "other": "পৃষ্ঠা {pages}: দৃশ্যমান অংশের বাইরে লেখা থাকতে পারে"},
   "Text outside the visible area of {n} page|Text outside the visible area of {n} pages": {"one": "{n}টি পৃষ্ঠার দৃশ্যমান অংশের বাইরের লেখা", "other": "{n}টি পৃষ্ঠার দৃশ্যমান অংশের বাইরের লেখা"},
   "The answer in {n} hidden form field|The answers in {n} hidden form fields": {"one": "{n}টি লুকানো ফর্ম ঘরের উত্তর", "other": "{n}টি লুকানো ফর্ম ঘরের উত্তর"},

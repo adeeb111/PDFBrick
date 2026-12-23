@@ -2,6 +2,8 @@
 // this turns it into WordprocessingML and back. Covers what everyday documents use: headings and
 // styles, fonts and sizes, bold/italic/underline/strike, colour and highlight, alignment, spacing,
 // bullets and numbering, tables with shading, pictures and page breaks.
+import { dayOf, formatOf } from './docx-forms';
+import { kindOf, listKeys, listMark, planLists, type FileList, type Level, type Planned } from './docx-lists';
 import { markOriginal, fingerprintMarked, fingerprint, lookOf, lookXml } from './docx-keep';
 import { strFromU8 } from 'fflate';
 import { safeUnzip, parseSafeXml } from '../formats/zip';
@@ -130,9 +132,8 @@ export function htmlToDocx(html: string, page: { w: number; h: number; margin: n
   const doc = new DOMParser().parseFromString(`<body>${html}</body>`, 'text/html');
   const links: { rid: string; url: string }[] = [];
   const restarts: { id: number; abs: number; lvl: number; start: number }[] = [];
-  /* numbered lists whose numbers are written another way: (1), 1), Article 1 */
-  type OwnLevel = { fmt: string; text: string; start: number };
-  const ownNums: { fmt: number; lvl: number; text: string; /** all its levels, for one numbered as 1.1 */ lv?: OwnLevel[] }[] = [];
+  /* numbered lists whose numbers are written another way ((1), Article 1, 1.1), and those that go on: all their levels */
+  const ownNums: { lv: (Level | undefined)[] }[] = [];
   const media: { name: string; bytes: Uint8Array; rid: string }[] = [];
   /* pictures of the headers and footers (their relationships are in the header's or footer's own part) */
   const hfMedia: typeof media = [];
@@ -204,6 +205,8 @@ export function htmlToDocx(html: string, page: { w: number; h: number; margin: n
       if (n.nodeType === 3) { const all = (n as Text).data, tt = isDel(r) ? 'w:delText' : 'w:t', right = RTL_SCRIPT.test(all), mixed = right && /\p{L}/u.test(all.replace(RTL_RUN, '')); for (const t of mixed ? all.split(RTL_PIECE) : [all]) if (t) out += wrap(r, `<w:r>${rpr(r, right && (!mixed || RTL_SCRIPT.test(t)))}${t.split('\t').map(part => (part ? `<${tt} xml:space="preserve">${x(part)}</${tt}>` : '')).join('<w:tab/>')}</w:r>`); continue; }
       if (n.nodeType !== 1) continue;
       const el = n as HTMLElement;
+      /* (the browser's own at the end of a line of words: it shows nothing, and Word would add an empty line) */
+      if (el.tagName === 'BR' && /^(P|H[1-6]|LI|TD|TH)$/.test(el.parentElement?.tagName ?? '')) { const beside = (q: Node | null, k: 'previousSibling' | 'nextSibling') => { while (q && q.nodeType === 3 && !(q as Text).data.trim()) q = q[k]; return q; }, a = beside(el.previousSibling, 'previousSibling'), b = beside(el.nextSibling, 'nextSibling'); if (a && a.nodeName !== 'BR' && (!b || /^(UL|OL)$/.test(b.nodeName))) continue; }
       if (el.tagName === 'BR') { out += wrap(r, '<w:r><w:br/></w:r>'); continue; }
       if (el.tagName === 'IMG') { const im = image(el as HTMLImageElement); if (im) out += wrap(r, im); continue; }
       // a tracked change: Word's own insertion or deletion, with its author and date (the colour shown is not written)
@@ -231,10 +234,10 @@ export function htmlToDocx(html: string, page: { w: number; h: number; margin: n
       if (el.tagName === 'SPAN' && el.dataset.cc && /^(text|drop|date|check)$/.test(el.dataset.cc)) {
         const k = el.dataset.cc, base = { ...r }; delete base.hl;
         /* (a date is saved as its words show it; else the date it had) */
-        const shown = fieldText(el).trim(), shownDate = realDate(shown) ? shown : el.dataset.ccOn && realDate(el.dataset.ccOn) ? el.dataset.ccOn : '';
+        const shown = fieldText(el).trim(), shownDate = realDate(shown) ? shown : dayOf(shown, el.dataset.ccFmt ?? '') ?? (el.dataset.ccOn && realDate(el.dataset.ccOn) ? el.dataset.ccOn : ''), date = formatOf(el.dataset.ccFmt ?? '');
         const items = (el.dataset.ccItems ?? '').split('|').map(v => v.trim()).filter(Boolean).slice(0, 100);
         const kind = k === 'drop' ? `<w:dropDownList>${items.map(v => `<w:listItem w:displayText="${x(v)}" w:value="${x(v)}"/>`).join('')}</w:dropDownList>`
-          : k === 'date' ? `<w:date${shownDate ? ` w:fullDate="${shownDate}T00:00:00Z"` : ''}><w:dateFormat w:val="${x(el.dataset.ccFmt && el.dataset.ccFmt.length < 40 ? el.dataset.ccFmt : 'yyyy-MM-dd')}"/><w:lid w:val="en-US"/><w:storeMappedDataAs w:val="dateTime"/><w:calendar w:val="gregorian"/></w:date>`
+          : k === 'date' ? `<w:date${shownDate ? ` w:fullDate="${shownDate}T00:00:00Z"` : ''}><w:dateFormat w:val="${x(date.fmt.length < 40 ? date.fmt : 'yyyy-MM-dd')}"/><w:lid w:val="${LANG_OK.test(date.lid) ? x(date.lid) : 'en-US'}"/><w:storeMappedDataAs w:val="dateTime"/><w:calendar w:val="gregorian"/></w:date>`
           : k === 'check' ? `<w14:checkbox><w14:checked w14:val="${ticked(el) ? 1 : 0}"/><w14:checkedState w14:val="2612" w14:font="MS Gothic"/><w14:uncheckedState w14:val="2610" w14:font="MS Gothic"/></w14:checkbox>` : '<w:text/>';
         const title = (el.dataset.ccTitle ?? '').slice(0, 64), tag = (el.dataset.ccTag ?? '').slice(0, 64);
         out += `<w:sdt><w:sdtPr>${title ? `<w:alias w:val="${x(title)}"/>` : ''}${tag ? `<w:tag w:val="${x(tag)}"/>` : ''}<w:id w:val="${1 + Math.floor(Math.random() * 2_000_000_000)}"/>${kind}</w:sdtPr><w:sdtContent>${runs(el, base) || wrap(base, `<w:r>${rpr(base)}<w:t xml:space="preserve"> </w:t></w:r>`)}</w:sdtContent></w:sdt>`;
@@ -319,32 +322,26 @@ export function htmlToDocx(html: string, page: { w: number; h: number; margin: n
   const BLOCK = /^(P|H1|H2|H3|H4|H5|H6|DIV|UL|OL|LI|TABLE|BLOCKQUOTE|PRE|SECTION|ARTICLE|HEADER|FOOTER|MAIN|ASIDE|FIGURE|NAV)$/;
   const hasBlock = (el: Element) => [...el.children].some(c => BLOCK.test(c.tagName));
   const some = (nodes: Node[]) => nodes.some(n => n.nodeType === 1 || (n.nodeType === 3 && (n as Text).data.trim()));
-  const LVT = /^(?:[^%\u0000-\u001f]|%[1-9]){0,30}%n(?:[^%\u0000-\u001f]|%[1-9]){0,30}$/, FMTS = ['bullet', 'decimal', 'lowerLetter', 'upperLetter', 'lowerRoman', 'upperRoman'];
-  let tree: { id: number; lv: OwnLevel[] } | null = null;
-  const listOf = (el: HTMLElement, level: number, list?: { num: number }): string => {
-    const type = el.style.listStyleType; let num = el.tagName === 'UL' ? 1 : type === 'lower-alpha' ? 3 : type === 'upper-alpha' ? 4 : type === 'lower-roman' ? 5 : type === 'upper-roman' ? 6 : 2;
-    const lvl = list ? level + 1 : level;
-    // each numbered list counts from 1 (or its own start), as it does on the page: its own numbering. One inside
-    // another list keeps its own kind of number at its level (1. 2., not i. ii.) and starts again in each item
-    const kind = FMTS[num - 1], was = tree, at = Math.min(lvl, 8);
-    /* a list whose numbers name the levels above ("1.1") is one numbering over all its levels, as Word counts them */
-    if (!list) tree = el.tagName === 'OL' && [el, ...el.querySelectorAll<HTMLElement>('ol[data-lvt]')].some(o => /%[1-9]/.test(o.dataset.lvt ?? '')) ? { id: 0, lv: [] } : null;
-    if (tree) {
-      const text = el.tagName === 'UL' ? '' : (LVT.test(el.dataset.lvt ?? '') ? el.dataset.lvt! : '%n.').replace('%n', `%${at + 1}`), start = Math.max(1, Number(el.getAttribute('start')) || 1), l = tree.lv[at];
-      if (!tree.id) { tree.id = 7 + restarts.length; ownNums.push({ fmt: 1, lvl: 0, text: '', lv: tree.lv }); restarts.push({ id: tree.id, abs: 11 + ownNums.length, lvl: 0, start }); }
-      if (!l) tree.lv[at] = { fmt: kind, text, start };
-      if (!l || (l.fmt === kind && l.text === text)) {
-        let out = ''; const id = tree.id;
-        for (const li of el.children) out += li.tagName === 'LI' ? item(li as HTMLElement, lvl, { num: id, kind }) : blocks({ childNodes: [li] } as unknown as Element, lvl, { num: id, kind });
-        tree = was; return out;
+  const FMTS = ['bullet', 'decimal', 'lowerLetter', 'upperLetter', 'lowerRoman', 'upperRoman'];
+  /* each list as planned (docx-lists.ts), so the file counts what the page shows; one numbering in the file for each */
+  const plans = new WeakMap<Node, Map<Element, Planned>>(), ids = new Map<FileList, number>();
+  const planOf = (el: Element): Planned => { const root = el.getRootNode() as Document | DocumentFragment | Element, m = plans.get(root) ?? planLists(root as ParentNode); plans.set(root, m); return m.get(el) ?? planLists({ querySelectorAll: () => [el] } as unknown as ParentNode).get(el)!; };
+  const listOf = (el: HTMLElement): string => {
+    /* (in a file made new, a list is at the level it is shown at; saved into its own file it keeps the file's) */
+    const { list, lvl: own } = planOf(el), up = opts.keep ? 0 : Math.min(list.deeper ?? 0, 9 - list.lv.length), lvl = own + up;
+    const lv = up ? [...Array<undefined>(up).fill(undefined), ...list.lv.map(l => l && { ...l, text: l.text.replace(/%([1-9])/g, (_m, k: string) => `%${Number(k) + up}`) })] : list.lv, def = lv[lvl]!, kind = kindOf(def.fmt); let num = ids.get(list);
+    if (num === undefined) {
+      if (kind === 'bullet' && !list.key && !list.tree) num = 1;
+      else {
+        num = 7 + restarts.length; const plain = !list.key && !list.tree && def.text === `%${lvl + 1}.`, f = FMTS.indexOf(kind), top = plain ? lvl : lv.findIndex(l => l);
+        if (!plain) ownNums.push({ lv });
+        restarts.push({ id: num, abs: !plain ? 11 + ownNums.length : lvl ? 6 + f : f, lvl: top, start: lv[top]!.start });
       }
+      ids.set(list, num);
     }
-    if (el.tagName === 'OL') { const id = 7 + restarts.length, own = el.dataset.lvt && /^[^%\u0000-\u001f]{0,30}%n[^%\u0000-\u001f]{0,30}$/.test(el.dataset.lvt) ? el.dataset.lvt : '';
-      if (own) ownNums.push({ fmt: num - 1, lvl: at, text: own });
-      restarts.push({ id, abs: own ? 11 + ownNums.length : list ? 5 + num : num - 1, lvl: at, start: Math.max(1, Number(el.getAttribute('start')) || 1) }); num = id; }
-    let out = '';
-    for (const li of el.children) out += li.tagName === 'LI' ? item(li as HTMLElement, lvl, { num, kind }) : blocks({ childNodes: [li] } as unknown as Element, lvl, { num, kind });
-    tree = was; return out;
+    let out = ''; const as = { num, kind, ...(list.key ? { key: list.key } : {}) };
+    for (const li of el.children) out += li.tagName === 'LI' ? item(li as HTMLElement, lvl, as) : blocks({ childNodes: [li] } as unknown as Element, lvl, as);
+    return out;
   };
   // a list item: its first paragraph carries the number; paragraphs, tables and lists after it in the same item stay
   // in the item (indented under it, no number of their own)
@@ -359,18 +356,22 @@ export function htmlToDocx(html: string, page: { w: number; h: number; margin: n
     return content;
   };
   const onlyLists = (li: HTMLElement) => [...li.childNodes].every(n => (n.nodeType === 1 && /^(UL|OL)$/.test((n as HTMLElement).tagName)) || (n.nodeType === 3 && !(n.textContent ?? '').trim()));
-  const item = (li: HTMLElement, level: number, list: { num: number; kind?: string }): string => {
+  const item = (li: HTMLElement, level: number, list: { num: number; kind?: string; key?: string }): string => {
+    /* (what held a list that was moved out, Shift+Tab: no item of its own) */
+    if (li.style.listStyleType === 'none' && !li.childNodes.length) return '';
     let out = '', first = true, pend: Node[] = [];
-    const numPr = `<w:numPr><w:ilvl w:val="${Math.min(level, 8)}"/><w:numId w:val="${list.num}"${opts.keep && inBody && list.kind ? ` w:pbf="${list.kind}"` : ''}/></w:numPr>`;
+    const numPr = `<w:numPr><w:ilvl w:val="${Math.min(level, 8)}"/><w:numId w:val="${list.num}"${opts.keep && inBody && list.kind ? `${list.key ? ` w:pbl="${list.key}"` : ''} w:pbf="${list.kind}"` : ''}/></w:numPr>`;
     const para = (el: HTMLElement, content: string) => { out += `<w:p>${ppr(el, first ? numPr : '', 'ListParagraph', first ? 0 : 18 + Math.min(level, 8) * 18)}${content}</w:p>`; first = false; };
-    const flush = (force = false) => { if (some(pend) || (force && first)) para(li, runs({ childNodes: pend } as unknown as Node, styleOf(li, {}))); pend = []; };
+    const flush = (force = false) => { if (some(pend) || (force && first)) { const c = runs({ childNodes: pend } as unknown as Node, styleOf(li, {})); para(li, first ? mark(li, c) : c); } pend = []; };
     for (const n of li.childNodes) {
       const el = n as HTMLElement;
       if (n.nodeType !== 1 || !BLOCK.test(el.tagName)) { pend.push(n); continue; }
+      /* (the line break the browser leaves before a list in an item is no line of the item) */
+      if (/^(UL|OL)$/.test(el.tagName) && pend.length > 1 && some(pend)) { const at = pend.findLastIndex(q => q.nodeType !== 3 || !!(q as Text).data.trim()); if (at > 0 && (pend[at] as HTMLElement).tagName === 'BR') pend.splice(at, 1); }
       flush(el.tagName === 'TABLE');
       /* an item that is only a list inside it (a level-2 heading in Word's outline numbering) gives no empty numbered
          paragraph of its own: the inner list's first item is the next number down */
-      if (el.tagName === 'UL' || el.tagName === 'OL') { if (first && !onlyLists(li)) para(li, ''); first = false; out += listOf(el, level, list); }
+      if (el.tagName === 'UL' || el.tagName === 'OL') { if (first && !onlyLists(li)) para(li, ''); first = false; out += listOf(el); }
       else if (el.tagName === 'TABLE') out += table(el as HTMLTableElement) + after(el);
       else if (hasBlock(el)) { if (first) para(li, ''); out += blocks(el); }
       else para(el, mark(el, runs(el, styleOf(el, styleOf(li, {})))));
@@ -448,7 +449,7 @@ export function htmlToDocx(html: string, page: { w: number; h: number; margin: n
     });
   }
   /* S: a block with note or comment marks or a page break in it; C: one a page break before it starts (docx-keep.ts) */
-  const kindOf = (el: Element) => { const k = /:([SC])/.exec(el.getAttribute('data-ox') ?? '')?.[1]; return k ? `<!--PB${k}-->` : ''; };
+  const looksOf = (el: Element) => { const k = /:([SC])/.exec(el.getAttribute('data-ox') ?? '')?.[1]; return k ? `<!--PB${k}-->` : ''; };
   const blocks = (parent: Element, level = 0, list?: { num: number; kind?: string }, dflt = ''): string => {
     let out = '', pend: Node[] = [];
     const flush = () => { if (some(pend)) out += `<w:p>${dflt ? `<w:pPr><w:pStyle w:val="${dflt}"/></w:pPr>` : ''}${runs({ childNodes: pend } as unknown as Node, {})}</w:p>`; pend = []; };
@@ -456,7 +457,7 @@ export function htmlToDocx(html: string, page: { w: number; h: number; margin: n
       const el = n as HTMLElement, t = el.tagName;
       if (parent === doc.body && keptAll.has(el)) {
         const g = kept.get(el); if (!g) continue;
-        flush(); out += `<!--PBK:${/^[\d-]+/.exec(el.getAttribute('data-ox')!)![0]}-->${kindOf(el)}${blocks({ childNodes: g } as unknown as Element, level, list, dflt)}<!--/PBK-->`;
+        flush(); out += `<!--PBK:${/^[\d-]+/.exec(el.getAttribute('data-ox')!)![0]}-->${looksOf(el)}${blocks({ childNodes: g } as unknown as Element, level, list, dflt)}<!--/PBK-->`;
         continue;
       }
       if (parent === doc.body && addedAll.has(el)) {
@@ -466,7 +467,7 @@ export function htmlToDocx(html: string, page: { w: number; h: number; margin: n
       }
       if (parent === doc.body && changedAll.has(el)) {
         const g = changed.get(el); if (!g) continue;
-        flush(); out += `<!--PBX:${g.i}-->${kindOf(el)}${blocks({ childNodes: g.els } as unknown as Element, level, list, dflt)}<!--/PBX-->`;
+        flush(); out += `<!--PBX:${g.i}-->${looksOf(el)}${blocks({ childNodes: g.els } as unknown as Element, level, list, dflt)}<!--/PBX-->`;
         continue;
       }
       /* a tracked change holding whole paragraphs: each of them, with every run in it marked */
@@ -490,7 +491,7 @@ export function htmlToDocx(html: string, page: { w: number; h: number; margin: n
       if (el.dataset.so && el.dataset.sect && parent === doc.body && !el.querySelector('img') && !(el.textContent ?? '').trim() && el.nextElementSibling) continue;
       if (t === 'DIV' && el.dataset.toc) out += toc(el);
       else if (t === 'DIV' && el.dataset.txbx) out += textBox(el);
-      else if (t === 'UL' || t === 'OL') out += listOf(el, level, list);
+      else if (t === 'UL' || t === 'OL') out += listOf(el);
       else if (t === 'LI') out += item(el, level, list ?? { num: 1 });
       else if (t === 'TABLE') out += table(el as HTMLTableElement) + after(el);
       else if (hasBlock(el)) out += blocks(el, level, list, t === 'BLOCKQUOTE' ? 'Quote' : dflt);
@@ -682,7 +683,7 @@ export function htmlToDocx(html: string, page: { w: number; h: number; margin: n
   // flat: the same kind of number at every level (for a numbered list inside another list)
   const abs = (id: number, fmt: string, flat = false) => `<w:abstractNum w:abstractNumId="${id}"><w:multiLevelType w:val="hybridMultilevel"/>${Array.from({ length: 9 }, (_, i) => fmt === 'bullet' ? lvl(i, 'bullet', ['•', '◦', '▪'][i % 3]) : lvl(i, i === 0 || flat ? fmt : ['lowerLetter', 'lowerRoman'][i % 2], `%${i + 1}.`)).join('')}</w:abstractNum>`;
   const fmts = ['bullet', 'decimal', 'lowerLetter', 'upperLetter', 'lowerRoman', 'upperRoman'];
-  const numbering = `${XML}<w:numbering xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">${fmts.map((f, i) => abs(i, f)).join('')}${fmts.map((f, i) => abs(6 + i, f, true)).join('')}${ownNums.map((o, i) => o.lv ? `<w:abstractNum w:abstractNumId="${12 + i}"><w:multiLevelType w:val="multilevel"/>${Array.from({ length: 9 }, (_, k) => { const l = o.lv![k]; return l ? lvl(k, l.fmt, l.fmt === 'bullet' ? ['•', '◦', '▪'][k % 3] : x(l.text)).replace('<w:start w:val="1"/>', `<w:start w:val="${l.start}"/>`) : lvl(k, 'decimal', `%${k + 1}.`); }).join('')}</w:abstractNum>` : abs(12 + i, fmts[o.fmt], true).replace(`<w:lvlText w:val="%${o.lvl + 1}."/>`, () => `<w:lvlText w:val="${x(o.text.replace('%n', `%${o.lvl + 1}`))}"/>`)).join('')}${fmts.map((_, i) => `<w:num w:numId="${i + 1}"><w:abstractNumId w:val="${i}"/></w:num>`).join('')}${restarts.map(r => `<w:num w:numId="${r.id}"><w:abstractNumId w:val="${r.abs}"/><w:lvlOverride w:ilvl="${r.lvl}"><w:startOverride w:val="${r.start}"/></w:lvlOverride></w:num>`).join('')}</w:numbering>`;
+  const numbering = `${XML}<w:numbering xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">${fmts.map((f, i) => abs(i, f)).join('')}${fmts.map((f, i) => abs(6 + i, f, true)).join('')}${ownNums.map((o, i) => `<w:abstractNum w:abstractNumId="${12 + i}"><w:multiLevelType w:val="multilevel"/>${Array.from({ length: 9 }, (_, k) => { const l = o.lv[k]; return l ? lvl(k, l.fmt, l.fmt === 'bullet' ? ['•', '◦', '▪'][k % 3] : x(l.text)).replace('<w:start w:val="1"/>', `<w:start w:val="${l.start}"/>`) : lvl(k, 'decimal', `%${k + 1}.`); }).join('')}</w:abstractNum>`).join('')}${fmts.map((_, i) => `<w:num w:numId="${i + 1}"><w:abstractNumId w:val="${i}"/></w:num>`).join('')}${restarts.map(r => `<w:num w:numId="${r.id}"><w:abstractNumId w:val="${r.abs}"/><w:lvlOverride w:ilvl="${r.lvl}"><w:startOverride w:val="${r.start}"/></w:lvlOverride></w:num>`).join('')}</w:numbering>`;
   const files: Record<string, string | Uint8Array> = {
     '[Content_Types].xml': `${XML}<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Default Extension="png" ContentType="image/png"/><Default Extension="jpeg" ContentType="image/jpeg"/><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/><Override PartName="/word/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.styles+xml"/><Override PartName="/word/numbering.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.numbering+xml"/>${numFooter ? '<Override PartName="/word/footer1.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.footer+xml"/>' : ''}${hfParts.map(p => `<Override PartName="/word/${p.file}" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.${p.file.startsWith('header') ? 'header' : 'footer'}+xml"/>`).join('')}${hf.evenOdd || page.track ? '<Override PartName="/word/settings.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.settings+xml"/>' : ''}${noteParts.map(n => `<Override PartName="/word/${n.kind}s.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.${n.kind}s+xml"/>`).join('')}${commentsXml ? '<Override PartName="/word/comments.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.comments+xml"/><Override PartName="/word/commentsExtended.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.commentsExtended+xml"/>' : ''}<Override PartName="/docProps/core.xml" ContentType="application/vnd.openxmlformats-package.core-properties+xml"/></Types>`,
     '_rels/.rels': `${XML}<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/><Relationship Id="rId2" Type="http://schemas.openxmlformats.org/package/2006/relationships/metadata/core-properties" Target="docProps/core.xml"/></Relationships>`,
@@ -775,7 +776,9 @@ export function docxToHtml(bytes: Uint8Array): ImportedDoc {
   const fontOf = (rf: Element | null): string | null => { if (!rf) return null; const own = attr(rf, 'ascii') ?? attr(rf, 'hAnsi'); if (own) return own; const th = attr(rf, 'asciiTheme') ?? attr(rf, 'hAnsiTheme'); return th ? themeFont[/^major/.test(th) ? 'majorFont' : 'minorFont'] ?? null : null; };
   /* the document's own defaults (docDefaults): its body font, and the spacing after each paragraph and between lines */
   const dDef = byLocal(stylesX, 'docDefaults')[0], dRpr = dDef ? byLocal(dDef, 'rPrDefault')[0] : undefined, dPpr = dDef ? byLocal(dDef, 'pPrDefault')[0] : undefined;
-  const docFont = fontOf(dRpr ? byLocal(dRpr, 'rFonts')[0] ?? null : null) ?? themeFont.minorFont ?? null;
+  /* (first the font of Word's Normal style: a letter in Georgia is in Georgia, whatever the theme says) */
+  const normal = byLocal(stylesX, 'style').find(s => attr(s, 'type') === 'paragraph' && attr(s, 'default') === '1');
+  const docFont = fontOf(kid(kid(normal, 'rPr'), 'rFonts')) ?? fontOf(dRpr ? byLocal(dRpr, 'rFonts')[0] ?? null : null) ?? themeFont.minorFont ?? null;
   const dSp = dPpr ? byLocal(dPpr, 'spacing')[0] : undefined;
   const bases = new Map<string, string>();
   /* the document's language: words in another carry theirs */
@@ -1120,8 +1123,10 @@ export function docxToHtml(bytes: Uint8Array): ImportedDoc {
         const items = dd ? kids(dd, 'listItem').map(e => (attr(e, 'displayText') ?? attr(e, 'value') ?? '').replace(/\|/g, '/')).filter(Boolean).slice(0, 100).join('|') : '';
         const on = cb ? ([...cb.children].find(e => e.localName === 'checked')?.getAttributeNS('http://schemas.microsoft.com/office/word/2010/wordml', 'val') ?? [...cb.children].find(e => e.localName === 'checked')?.getAttribute('w14:val')) === '1' ? '1' : '0'
           : dt ? (/^(\d{4}-\d\d-\d\d)/.exec(attr(dt, 'fullDate') ?? '')?.[1] ?? '') : '';
-        const title = attr(kid(pr, 'alias'), 'val') ?? '', tag = attr(kid(pr, 'tag'), 'val') ?? '', fmt = dt ? attr(kid(dt, 'dateFormat'), 'val') ?? '' : '';
-        out += `<span data-cc="${kind}"${items ? ` data-cc-items="${q(items)}"` : ''}${on ? ` data-cc-on="${q(on)}"` : ''}${title ? ` data-cc-title="${q(title.slice(0, 64))}"` : ''}${tag ? ` data-cc-tag="${q(tag.slice(0, 64))}"` : ''}${fmt ? ` data-cc-fmt="${q(fmt.slice(0, 40))}"` : ''} style="${CC_BG}">${inner || '&nbsp;'}</span>`;
+        const title = attr(kid(pr, 'alias'), 'val') ?? '', tag = attr(kid(pr, 'tag'), 'val') ?? '', fmt0 = dt ? (attr(kid(dt, 'dateFormat'), 'val') ?? '').slice(0, 40) : '', lid = attr(kid(dt, 'lid'), 'val') ?? '';
+        /* (the language its month and day names are in, when it has any and they are not English) */
+        const fmt = /MMM|ddd/.test(fmt0) && lid && !/^en\b/.test(lid) ? `${fmt0}@@${lid}` : fmt0;
+        out += `<span data-cc="${kind}"${items ? ` data-cc-items="${q(items)}"` : ''}${on ? ` data-cc-on="${q(on)}"` : ''}${title ? ` data-cc-title="${q(title.slice(0, 64))}"` : ''}${tag ? ` data-cc-tag="${q(tag.slice(0, 64))}"` : ''}${fmt ? ` data-cc-fmt="${q(fmt)}"` : ''} style="${CC_BG}">${inner || '&nbsp;'}</span>`;
       }
       // tracked changes: what was put in and what was taken out, with who and when (Accept or Reject in Write)
       else if (/^(ins|moveTo|del|moveFrom)$/.test(n)) {
@@ -1134,7 +1139,7 @@ export function docxToHtml(bytes: Uint8Array): ImportedDoc {
     if (point.length && out) { const ids = point; point = []; for (const id of ids.reverse()) out = `<span data-c="c${id}" style="${COMMENT_BG}">${out}</span>`; }
     return out;
   };
-  type Para = { html: string; list?: { id: string; /** its level in its numbering */ lvl: number; /** how deep it is shown, when deeper than that */ deep?: number; heading?: string; pstyle?: string } };
+  type Para = { html: string; list?: { id: string; /** its level in its numbering */ lvl: number; /** how deep it is shown, when deeper than that */ deep?: number; heading?: string; pstyle?: string; /** its bookmarks */ bm?: string } };
   const paraHtml = (p: Element, breakBefore: boolean): Para => {
     const pr = kid(p, 'pPr'), psid = attr(kid(pr, 'pStyle'), 'val'), sid = styleId(psid);
     const jc = attr(kid(pr, 'jc'), 'val'), bidi = !!kid(pr, 'bidi') && attr(kid(pr, 'bidi'), 'val') !== '0';
@@ -1198,7 +1203,7 @@ export function docxToHtml(bytes: Uint8Array): ImportedDoc {
     if (numLvls.get(numId)?.[Math.min(8, lvl)]?.fmt === 'none') return { html };
     // a numbered heading stays a heading (in the outline), its number written before its text
     /* (a list item in a style of the file's own keeps it) */
-    return { html: tag !== 'p' ? html : inner || '<br>', list: { id: numId, lvl: Math.min(8, lvl), ...(deep ? { deep } : {}), heading: tag !== 'p' ? tag : undefined, ...(own2 && !/^list/i.test(styleName.get(psid!) ?? '') ? { pstyle: psid! } : {}) } };
+    return { html: tag !== 'p' ? html : inner || '<br>', list: { id: numId, lvl: Math.min(8, lvl), ...(deep ? { deep } : {}), heading: tag !== 'p' ? tag : undefined, ...(bms.length ? { bm: bms.join(' ') } : {}), ...(own2 && !/^list/i.test(styleName.get(psid!) ?? '') ? { pstyle: psid! } : {}) } };
   };
   // table rows and cells, also those inside content controls (a repeating section holds its rows in one)
   const flat = (el: Element, name: string): Element[] => [...el.children].flatMap(c => c.localName === name ? [c] : c.localName === 'sdt' ? (kid(c, 'sdtContent') ? flat(kid(c, 'sdtContent')!, name) : []) : c.localName === 'customXml' ? flat(c, name) : []);
@@ -1230,6 +1235,11 @@ export function docxToHtml(bytes: Uint8Array): ImportedDoc {
     /* a height Word works out itself (auto) is no height; an exact one is kept as exact */
     const rowH = (ri: number) => { const e = kid(kid(trs[ri], 'trPr'), 'trHeight'), h = Number(attr(e, 'val')), rule = attr(e, 'hRule'); return rule !== 'auto' && h > 0 && h < 20_000 ? `${rule === 'exact' ? ' data-hrule="exact"' : ''} style="height:${+(h / 15).toFixed(1)}px"` : ''; };
     const tp = kid(t, 'tblPr'), lay = attr(kid(tp, 'tblLayout'), 'type'), auto = lay === 'autofit' || (!lay && attr(kid(tp, 'tblW'), 'type') === 'auto');
+    /* a table in a header or footer is printed as it is, never worked in here: with no lines of its own it shows none (the
+       light grid is to work in) */
+    const lines = (e: Element | null | undefined) => { const b = kid(e ?? null, 'tblBorders'); return b ? [...b.children].some(q => !/^(nil|none)$/.test(attr(q, 'val') ?? 'nil')) : undefined; };
+    const usual = [...styleEl.entries()].find(([, s]) => attr(s, 'type') === 'table' && /^(1|true|on)$/.test(attr(s, 'default') ?? ''))?.[0] ?? null;
+    const bare = /^(hdr|ftr)$/.test(t.ownerDocument.documentElement.localName) && !(lines(tp) ?? chain(ts ?? usual).map(s => lines(kid(styleEl.get(s), 'tblPr'))).find(v => v !== undefined));
     return `<table data-style="grid" data-grid="#8E95A1"${ts && /^[\w-]{1,80}$/.test(ts) ? ` data-tstyle="${ts}"` : ''}${repeat ? ` data-repeat="${repeat}"` : ''}${opts}${auto ? ' data-fit="contents"' : ''} style="border-collapse:collapse;width:100%"><tbody>${at.map((row, ri) => `<tr${rowH(ri)}${mkOf(kid(trs[ri], 'trPr'))}>${row.map(({ tc, pr, col, span, cont }) => {
       if (cont) return '';
       // the empty space before or after a short row: an empty cell with no border
@@ -1237,7 +1247,7 @@ export function docxToHtml(bytes: Uint8Array): ImportedDoc {
       const fill = attr(kid(pr, 'shd'), 'fill'), rs = kid(pr, 'vMerge') ? down(ri, col) : 1;
       // the cell's own borders, side by side (a side set to none or nil has none)
       const tb = kid(pr, 'tcBorders'), bd = tb ? (['top', 'right', 'bottom', 'left'] as const).map(sd => { const e = kid(tb, sd) ?? (sd === 'left' ? kid(tb, 'start') : sd === 'right' ? kid(tb, 'end') : undefined); if (!e) return ''; const v = attr(e, 'val'), c = attr(e, 'color'); return `${sd}:${!v || /^(nil|none)$/.test(v) ? 'none' : c && /^[0-9A-Fa-f]{6}$/.test(c) ? `#${c.toUpperCase()}` : '#000000'}`; }).filter(Boolean).join(';') : '';
-      return `<td${span > 1 ? ` colspan="${span}"` : ''}${rs > 1 ? ` rowspan="${rs}"` : ''}${bd ? ` data-bd="${bd}"` : ''}${fill && fill !== 'auto' && /^[0-9A-Fa-f]{6}$/.test(fill) ? ` data-shade="#${fill}"` : ''} style="border:0.75px solid #8E95A1;padding:2px 5px;vertical-align:top${bd ? bd.split(';').map(q => { const [k, v] = q.split(':'); return `;border-${k}:${v === 'none' ? 'none' : `0.75px solid ${v}`}`; }).join('') : ''}${fill && fill !== 'auto' ? `;background-color:#${fill}` : ''}${ri === 0 ? widthOf(col, span) : ''}">${bodyHtml(tc)}</td>`;
+      return `<td${span > 1 ? ` colspan="${span}"` : ''}${rs > 1 ? ` rowspan="${rs}"` : ''}${bd ? ` data-bd="${bd}"` : ''}${fill && fill !== 'auto' && /^[0-9A-Fa-f]{6}$/.test(fill) ? ` data-shade="#${fill}"` : ''} style="border:${bare ? 'none' : '0.75px solid #8E95A1'};padding:2px 5px;vertical-align:top${bd ? bd.split(';').map(q => { const [k, v] = q.split(':'); return `;border-${k}:${v === 'none' ? 'none' : `0.75px solid ${v}`}`; }).join('') : ''}${fill && fill !== 'auto' ? `;background-color:#${fill}` : ''}${ri === 0 ? widthOf(col, span) : ''}">${bodyHtml(tc)}</td>`;
     }).join('')}</tr>`).join('')}</tbody></table>`;
   };
   // sections: a section break inside the body is a paragraph's sectPr; the page that follows starts on a new page
@@ -1304,6 +1314,9 @@ export function docxToHtml(bytes: Uint8Array): ImportedDoc {
     const own = `%${lvl + 1}`, ups = [...(text ?? '').matchAll(/%(\d)/g)].map(m => Number(m[1])).filter(k => k !== lvl + 1);
     return text && text !== `${own}.` && text.split(own).length === 2 && text.split('%').length === 2 + ups.length && ups.every(k => k > 0 && k <= lvl && !/^(bullet|none)$/.test(all[k - 1]?.fmt ?? 'none')) && text.length < 40 ? ` data-lvt="${esc(text.replace(own, '%n')).replace(/"/g, '&quot;')}"` : '';
   };
+  /* a list says which of the file's it is, so it goes on where the file does (docx-lists.ts) */
+  const keys = listKeys(z['word/numbering.xml'] ? strFromU8(z['word/numbering.xml']) : '');
+  const rsOf = (id: string, lvl: number, l: Lvl | undefined) => { const key = keys.get(id); return key && l ? ` data-rs="${esc(listMark(key, lvl, { fmt: l.fmt, start: l.start, text: kindOf(l.fmt) === 'bullet' ? '' : l.text.slice(0, 80) })).replace(/"/g, '&quot;')}"` : ''; };
   /* the lists with such levels: a list inside one says which number of the levels above it belongs to */
   const joined = new Set([...numLvls].filter(([, l]) => l.some((x, i) => x && [...x.text.matchAll(/%(\d)/g)].some(m => Number(m[1]) !== i + 1))).map(([id]) => id));
   const NUM_CSS: Record<string, string> = { lowerLetter: 'lower-alpha', upperLetter: 'upper-alpha', lowerRoman: 'lower-roman', upperRoman: 'upper-roman' };
@@ -1405,6 +1418,8 @@ export function docxToHtml(bytes: Uint8Array): ImportedDoc {
           if (open.length > at + 1) close(at + 1);
           // another list at the same level is a list of its own
           if (open.length === at + 1 && open[at].id !== id) close(at);
+          /* (nor does a level whose numbers name those above stand under another list's) */
+          if (at && joined.has(id)) { const k = open.findIndex(o => o.id !== id); if (k >= 0) close(k); }
           if (open.length === at + 1) out += '</li>';
           else if (!open.length) pageBreak();
           if (!open.length) list = { at: out.length, from: index, to: index, ok, soft };
@@ -1414,10 +1429,10 @@ export function docxToHtml(bytes: Uint8Array): ImportedDoc {
             open.push({ id, lvl, tag });
             /* (a level above, opened only to hold this one: at the number it is at) */
             const up = !first && at === lvl && joined.has(id) && all[k] && !/^(bullet|none)$/.test(all[k].fmt) ? all[k] : undefined;
-            if (up) { const at0 = Math.max(1, (counters.get(`${id}:${k}`) ?? up.start + 1) - 1), css0 = NUM_CSS[up.fmt]; open[k].tag = 'ol'; out += `<ol${at0 !== 1 ? ` start="${at0}"` : ''}${css0 ? ` style="list-style-type:${css0}"` : ''}${lvtOf(up.text, k, all)}><li style="list-style-type:none">`; continue; }
-            out += `<${tag}${first && tag === 'ol' && n !== 1 ? ` start="${n}"` : ''}${lt ? ` style="list-style-type:${lt}"` : ''}${first && tag === 'ol' ? lvtOf(lv?.text, lvl, all) : ''}>`; if (!first) out += '<li>';
+            if (up) { const at0 = Math.max(1, (counters.get(`${id}:${k}`) ?? up.start + 1) - 1), css0 = NUM_CSS[up.fmt]; open[k].tag = 'ol'; out += `<ol${at0 !== 1 ? ` start="${at0}"` : ''}${css0 ? ` style="list-style-type:${css0}"` : ''}${lvtOf(up.text, k, all)}${rsOf(id, k, up)}><li style="list-style-type:none">`; continue; }
+            out += `<${tag}${first && tag === 'ol' && n !== 1 ? ` start="${n}"` : ''}${lt ? ` style="list-style-type:${lt}"` : ''}${first && tag === 'ol' ? lvtOf(lv?.text, lvl, all) : ''}${first ? rsOf(id, lvl, lv) : ''}>`; if (!first) out += '<li>';
           }
-          out += `<li${r.list.pstyle ? ` data-pstyle="${r.list.pstyle}"` : ''}${mkOf(kid(kid(c, 'pPr'), 'rPr'))}>${r.html}`;
+          out += `<li${r.list.pstyle ? ` data-pstyle="${r.list.pstyle}"` : ''}${r.list.bm ? ` data-bm="${r.list.bm}"` : ''}${mkOf(kid(kid(c, 'pPr'), 'rPr'))}>${r.html}`;
         } else {
           close(0); brk = false;
           /* a paragraph holding only text boxes is not a paragraph of its own (the boxes go after it); keeping it

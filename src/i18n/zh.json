@@ -9643,7 +9643,7 @@
   "The row {label} is taken for a total, so it is not counted.": "行“{label}”被视为合计，因此未计入。",
   "A file with this name is there already. Replace it?": "已有同名文件。要替换吗？",
   "No free place is left on this page for a signature box. Sign without a box, or remove one": "此页已没有放签名框的位置。请不带框签名，或移除一个",
-  "PDFBrick does not have these fonts: {fonts}. A PDF made here, and often the page on the screen, shows those words in another font; a Word copy keeps them.": "PDFBrick 没有这些字体：{fonts}。在这里生成的 PDF（屏幕上也常如此）会用其他字体显示这些文字；Word 副本保留原字体。",
+  "Fonts PDFBrick does not have: {fonts}. They look different here; a Word copy keeps them.": "PDFBrick 没有的字体：{fonts}。在这里外观不同；Word 副本会保留。",
   "Page {pages}: there may be text outside its visible area|Pages {pages}: there may be text outside their visible area": {"other": "第 {pages} 页：可见区域之外可能有文字"},
   "Text outside the visible area of {n} page|Text outside the visible area of {n} pages": {"other": "{n} 页可见区域之外的文字"},
   "The answer in {n} hidden form field|The answers in {n} hidden form fields": {"other": "{n} 个隐藏表单域中的答案"},

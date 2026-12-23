@@ -5,7 +5,7 @@ import { unzipSync, strFromU8 } from 'fflate';
 import { t, currentLang } from '../i18n/i18n';
 import { parseXml, all } from '../formats/xmlite';
 import { readPivot, fitsExcel } from './sheet-pivot';
-import { parasIn, plainText } from './docx-keep';
+import { bookmarksLost, parasIn, plainText } from './docx-keep';
 
 // Keyed by the open document's id (two files of the same name keep their own warnings)
 const byDoc = new Map<string, string[]>();
@@ -148,8 +148,9 @@ function hiddenOutsideBody(file: Uint8Array): boolean {
  *  borders, shading and tab stops. What went with words taken out here is not lost, and not named. */
 export function fieldsAndLooksLost(original: Uint8Array, saved: Uint8Array): string[] {
   const read = (b: Uint8Array) => { const x = unzipSync(b, { filter: f => f.name === 'word/document.xml' })['word/document.xml']; return x ? parasIn(strFromU8(x)).map(xml => ({ xml, text: plainText(xml).trim() })) : []; };
-  let was: { xml: string; text: string }[], now: { xml: string; text: string }[];
-  try { was = read(original); now = read(saved); } catch { return []; }
+  const whole = (b: Uint8Array) => strFromU8(unzipSync(b, { filter: f => f.name === 'word/document.xml' })['word/document.xml'] ?? new Uint8Array());
+  let was: { xml: string; text: string }[], now: { xml: string; text: string }[], gone: string[], ties = 0;
+  try { was = read(original); now = read(saved); const a = whole(original), b = whole(saved), n = (x: string) => x.split(':dataBinding ').length; gone = bookmarksLost(a, b); ties = n(a) - n(b); } catch { return []; }
   const byText = new Map<string, string>(); for (const q of now) byText.set(q.text, (byText.get(q.text) ?? '') + q.xml);
   /* (links and contents are written as Write's own) */
   const kinds = (x: string) => [...x.matchAll(/<w:instrText\b[^>]*>\s*([A-Za-z]+)|<w:fldSimple\b[^>]*\sw:instr="\s*([A-Za-z]+)/g)].map(m => (m[1] ?? m[2]).toUpperCase()).filter(k => !/^(HYPERLINK|TOC|PAGEREF|REF)$/.test(k));
@@ -157,7 +158,7 @@ export function fieldsAndLooksLost(original: Uint8Array, saved: Uint8Array): str
   /* (a column break, and a tracked change of a paragraph's settings, which Write does not show) */
   const ALSO = [[/<w:br\b[^>]*w:type="column"/, t('column breaks')], [/<w:pPrChange\b/, t('tracked formatting changes')]] as const;
   const LOOKS = [/<w:pBdr>/, /<w:pPr>(?:(?!<\/w:pPr>|<w:rPr>)[\s\S])*<w:shd\b/, /<w:tabs>/];
-  const out = new Set<string>();
+  const out = new Set<string>([...(gone.length ? [t('places that cross-references or links point at')] : []), ...(ties > 0 ? [t('form fields filled from the document’s data')] : [])]);
   for (const { xml, text } of was) {
     const f = kinds(xml), hid = VANISH.test(xml) && /<w:t\b/.test(xml), looks = LOOKS.filter(l => l.test(xml)), also = ALSO.filter(([l]) => l.test(xml));
     if (!text || (!f.length && !hid && !looks.length && !also.length)) continue;
@@ -165,7 +166,7 @@ export function fieldsAndLooksLost(original: Uint8Array, saved: Uint8Array): str
     if (mine === undefined) { /* (changed: the paragraphs that hold a third or more of its words) */
       const bits = text.length < 12 ? [text] : Array.from({ length: Math.min(40, Math.floor((text.length - 12) / 4) + 1) }, (_, k) => text.slice(k * 4, k * 4 + 12));
       const l = now.filter(q => bits.some(s => q.text.includes(s))); if (bits.filter(s => l.some(q => q.text.includes(s))).length * 3 < bits.length) continue; mine = l.map(q => q.xml).join(''); whole = l.map(q => q.text).join(' '); }
-    if (f.some(k => !kinds(mine!).includes(k)) && shown(xml).some(s => whole.includes(s))) out.add(t('fields'));
+    if (f.some(k => !kinds(mine!).includes(k)) && (f.includes('FORMTEXT') || shown(xml).some(s => whole.includes(s)))) out.add(t('fields'));
     if (hid && !VANISH.test(mine)) out.add(t('hidden text'));
     if (looks.some(l => !l.test(mine!))) out.add(t('paragraph borders, shading or tab stops'));
     for (const [l, what] of also) if (!l.test(mine)) out.add(what);
@@ -238,4 +239,12 @@ export function outsideTemplate(bytes: Uint8Array): string | undefined {
     }
   } catch { /* not a package that can be read */ }
   return undefined;
+}
+
+/** The fonts a document's text names that PDFBrick does not have: one line saying so, or none. (Calibri and Cambria have
+ *  stand-ins as wide as they are.) */
+export async function fontsNotHere(html: string): Promise<string | undefined> {
+  const { listFamilies } = await import('../text/fonts'), have = new Set((await listFamilies()).map(f => f.family.toLowerCase()));
+  const named = [...new Set([...html.matchAll(/font-family:\s*(?:'|&quot;|&#39;)?([^'&;",<>]+)/g)].map(m => m[1].trim()))].filter(f => f && !have.has(f.toLowerCase()) && !/^(?:Calibri|Cambria|Cambria Math|monospace|serif|sans-serif)$/i.test(f));
+  return named.length ? t('Fonts PDFBrick does not have: {fonts}. They look different here; a Word copy keeps them.', { fonts: named.slice(0, 6).join(', ') + (named.length > 6 ? ', …' : '') }) : undefined;
 }

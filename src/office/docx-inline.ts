@@ -4,6 +4,7 @@
 // changed is compared, piece by piece, with the one written now: what is the same on both sides of the change goes back
 // as the original's own XML, and the change itself keeps what Write does not show of the letters it was made in.
 import { childrenOf, graphemes, splitRun } from './docx-keep';
+import { answered, boxMark } from './docx-forms';
 
 export const nameOf = (el: string) => /^<([\w-]+:[\w-]+)/.exec(el)?.[1] ?? '';
 const open = (el: string) => /^<[^>]*>/.exec(el)![0];
@@ -36,6 +37,8 @@ const UNSEEN = /^(?:w:(?:spacing|w|kern|position|bdr|effect|em|fitText|snapToGri
 const RPR = ['rStyle', 'rFonts', 'b', 'bCs', 'i', 'iCs', 'caps', 'smallCaps', 'strike', 'dstrike', 'outline', 'shadow', 'emboss', 'imprint', 'noProof', 'snapToGrid', 'vanish', 'webHidden', 'color', 'spacing', 'w', 'kern', 'position', 'sz', 'szCs', 'highlight', 'u', 'effect', 'bdr', 'shd', 'fitText', 'vertAlign', 'rtl', 'cs', 'em', 'lang', 'eastAsianLayout', 'specVanish', 'oMath'].map(n => `w:${n}`);
 /* in the order Word's format sets */
 const settings = (kids: string[]) => { const at = (k: string) => { const i = RPR.indexOf(nameOf(k)); return i < 0 ? RPR.length : i; }; return `<w:rPr>${kids.map((k, i) => [k, i] as const).sort((a, b) => at(a[0]) - at(b[0]) || a[1] - b[1]).map(([k]) => k).join('')}</w:rPr>`; };
+/* the settings that a style or the theme may say in a run's place */
+const SAID = ['w:rFonts', 'w:color', 'w:sz', 'w:szCs'];
 const prOf = (run: string) => { const k = kidsOf(run)[0]; return k && nameOf(k) === 'w:rPr' ? k : undefined; };
 /** A run written here with what Write does not show of the original run's letters. */
 function lettersBack(made: string, orig: string): string {
@@ -49,19 +52,44 @@ function lettersBack(made: string, orig: string): string {
 }
 /** The change itself: a control keeps its settings, a link its tip, a run its letters. */
 function middleBack(made: Piece[], was: Piece[], orig: Piece[]): string[] {
+  /* (as many fields as before: each is the one in its place, whatever words changed round it) */
+  const at = (l: Piece[]) => l.filter(p => p.kind === 'w:sdt'), ms = at(made), os = at(orig), field = new Map(ms.length === os.length ? ms.map((m, i) => [m, os[i]] as const) : []), before = at(was), content = (p?: Piece) => (p ? kidsOf(p.xml).find(k => nameOf(k) === 'w:sdtContent') : undefined);
   const pairs = made.length === orig.length && made.every((m, i) => m.kind === orig[i].kind), runs = orig.filter(o => o.kind === 'w:r');
   const look = (r: Piece) => kidsOf(prOf(r.xml) ?? '<w:rPr/>').filter(k => UNSEEN.test(nameOf(k))).join('');
   const one = runs.length && runs.every(r => look(r) === look(runs[0])) ? runs[0] : undefined;
+  /* what a run was written with before anything changed, and what Word had it with: a setting the change left alone is
+     Word's own (a colour of the theme, the style's font), or none */
+  const run = (l: Piece[], at: number) => { let n = 0; for (const p of l) { if (p.kind === 'w:r' && n <= at && at < n + p.text.length) return p; n += p.text.length; } return undefined; };
+  const kept = (x: string): string => {
+    if (nameOf(x) !== 'w:r') return x; const now = prOf(x); if (!now) return x;
+    let n = 0; const look = (p: string) => SAID.map(k => kidsOf(p).find(q => nameOf(q) === k) ?? '').join('');
+    for (const w of was) {
+      const o = w.kind === 'w:r' && w.text ? run(orig, n) : undefined; n += w.text.length; if (!o) continue;
+      const wp = prOf(w.xml) ?? '<w:rPr/>', op = prOf(o.xml) ?? '<w:rPr/>'; if (look(wp) !== look(now)) continue;
+      const all = [...kidsOf(now).filter(k => !SAID.includes(nameOf(k))), ...kidsOf(op).filter(k => SAID.includes(nameOf(k)))];
+      return make(x, [...(all.length ? [settings(all)] : []), ...kidsOf(x).filter(k => k !== now)]);
+    }
+    return x;
+  };
   return made.map((m, i) => {
-    const o = pairs ? orig[i] : m.kind === 'w:r' ? one : undefined;
-    if (!o) return m.xml;
+    const o = pairs ? orig[i] : m.kind === 'w:r' ? one : field.get(m);
+    if (!o) return kept(m.xml);
     if (m.kind === 'w:r') {
       /* (only its words changed, not how they look: the original run's own settings, exactly) */
       const w = pairs && was.length === made.length ? was[i] : undefined, pr = prOf(o.xml);
       if (w?.kind === 'w:r' && prOf(w.xml) === prOf(m.xml) && !OWN.test(o.xml)) return make(m.xml, [...(pr ? [settings(kidsOf(pr))] : []), ...kidsOf(m.xml).filter(k => nameOf(k) !== 'w:rPr')]);
-      return lettersBack(m.xml, o.xml);
+      return lettersBack(kept(m.xml), o.xml);
     }
-    if (m.kind === 'w:sdt') { const pr = kidsOf(o.xml).find(k => nameOf(k) === 'w:sdtPr'); return pr ? make(m.xml, kidsOf(m.xml).map(k => (nameOf(k) === 'w:sdtPr' ? make(pr, kidsOf(pr).filter(c => !/^(?:w:showingPlcHdr|(?:w|w15):dataBinding)$/.test(nameOf(c)))) : k))) : m.xml; }
+    if (m.kind === 'w:sdt') {
+      const kid = (x: string, n: string) => kidsOf(x).find(k => nameOf(k) === n), pr = kid(o.xml, 'w:sdtPr'), end = kid(o.xml, 'w:sdtEndPr'), now = kid(m.xml, 'w:sdtContent'), was2 = kid(o.xml, 'w:sdtContent'); if (!pr || !now) return m.xml;
+      if (m.text === o.text) return make(m.xml, [pr, ...(end ? [end] : []), was2 && before.length === ms.length && content(before[ms.indexOf(m)]) === now ? was2 : now]);
+      /* (a box ticked here has the form's own mark, in the look the other one had) */
+      const box = boxMark(pr, m.text), first = was2 ? kidsOf(was2).find(k => nameOf(k) === 'w:r') : undefined, look = prOf(first ?? '');
+      let inner = now;
+      if (box && first && !/<w:(?:ins|del)\b/.test(now)) inner = make(now, [make(first, [...(look ? [look] : []), `<w:t>${box.mark}</w:t>`])]);
+      else if (first && kidsOf(now).every(k => nameOf(k) === 'w:r')) inner = make(now, kidsOf(now).map(k => lettersBack(k, first)));
+      return make(m.xml, [answered(pr, m.text, o.text), ...(end ? [end] : []), inner]);
+    }
     if (m.kind === 'w:hyperlink') { const tip = /\sw:tooltip="[^"]*"/.exec(open(o.xml))?.[0]; return tip && !/\sw:tooltip=/.test(open(m.xml)) ? m.xml.replace(/^<w:hyperlink\b/, w => `${w}${tip}`) : m.xml; }
     return m.xml;
   });
@@ -99,6 +127,14 @@ function fieldsBack(M: Piece[], W: Piece[], O: Piece[]): void {
   let last = 0;
   O.forEach((o, i) => {
     const s = o.text, at = ends[i], end = ends[i + 1];
+    /* (an old form field typed in, "10" made "12": the field stays, with the new words as what it shows) */
+    if (o.kind === 'field' && /<w:instrText\b[^>]*>\s*FORMTEXT\b/.test(o.xml) && at <= a && w.length - z <= end && (at < a || w.length - z < end || !/\s/.test(m.slice(a, m.length - z)))) {
+      const to = end + m.length - w.length, said = m.slice(at, to);
+      if (said !== s && holds(W, at, end) && (!said || holds(M, at, to))) {
+        const put = (l: Piece[], till: number, piece: Piece) => { cut(l, till); cut(l, at); let n = 0, j = 0; while (j < l.length && n < at) n += l[j++].text.length; l.splice(j, till > at ? 1 : 0, piece); };
+        put(W, end, { ...o, key: `form ${i} as it was` }); put(M, to, { kind: 'field', text: said, xml: formSays(o.xml, said), key: `form ${i} now` }); last = to; return;
+      }
+    }
     if (!s || !/^(field|w:fldSimple|w:smartTag|w:customXml)$/.test(o.kind) || !holds(W, at, end)) return;
     let to2 = -1;
     if (end <= a) to2 = at;
@@ -121,6 +157,18 @@ function fieldsBack(M: Piece[], W: Piece[], O: Piece[]): void {
     const p = put(W, at), q = put(M, to2); if (p && q) { p(); q(); }
     last = to2 + s.length;
   });
+}
+
+/** An old form field (FORMTEXT) showing other words, in the look of those it showed. */
+function formSays(field: string, words: string): string {
+  const esc = words.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;'), t = `<w:t xml:space="preserve">${esc}</w:t>`; let on = false, done = false;
+  return childrenOf(field).map(r => {
+    const k = /<w:fldChar\b[^>]*\bw:fldCharType="(\w+)"/.exec(r)?.[1];
+    if (k === 'separate') { on = true; return r; }
+    if (k === 'end') { const add = on && !done ? `<w:r>${prOf(r) ?? ''}${t}</w:r>` : ''; on = false; return add + r; }
+    if (!on || nameOf(r) !== 'w:r' || !/<w:t\b/.test(r)) return r;
+    if (done) return ''; done = true; const pr = prOf(r); return make(r, [...(pr ? [pr] : []), t]);
+  }).join('');
 }
 
 /** `made`: the paragraph as written now; `was`: as written with nothing changed; `orig`: Word's. `key` makes a piece of

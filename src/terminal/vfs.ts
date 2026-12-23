@@ -15,7 +15,9 @@ export interface Mounted {
   bytes(name: string, file: string): Promise<Uint8Array | null>;
   /** size in bytes and when it changed (ms), for ls -l and stat */
   stat?(name: string, file: string): Promise<{ size: number; time: number } | null>;
-  write(name: string, file: string, text: string): Promise<string | null>; writable(name: string): boolean;
+  write(name: string, file: string, text: string): Promise<string | null>;
+  /** the same with a file's own bytes (cp from one mounted folder to another) */
+  writeBytes?(name: string, file: string, bytes: Uint8Array): Promise<string | null>; writable(name: string): boolean;
 }
 
 export interface OpenFiles { names(): string[]; text(name: string): Promise<string | null>; size(name: string): number; time(name: string): number; bytes?(name: string): Uint8Array | null; dirty?(name: string): boolean }
@@ -94,6 +96,12 @@ export class Folders implements Vfs {
     const old = this.home.get(p); if (old && 'dir' in old) { this.lastError = 'it is a folder'; return false; }
     const next = append && old && 'text' in old ? old.text + text : text;
     return this.commit(() => this.home.set(p, { text: next, time: Date.now() }));
+  }
+  /** A file's own bytes into a mounted folder (~ keeps text only). */
+  async writeBytes(p: string, bytes: Uint8Array): Promise<boolean> {
+    this.lastError = '';
+    const m = this.mp(p); if (!m || !m[1] || !this.mnt!.writeBytes || !this.mnt!.writable(m[0])) return false;
+    try { return !!(await this.mnt!.writeBytes(m[0], m[1], bytes)); } catch (e) { this.lastError = (e as Error).message; return false; }
   }
   /** mv inside ~: the file moves in one change, so it is never left in both places (or in neither). */
   async rename(from: string, to: string) {

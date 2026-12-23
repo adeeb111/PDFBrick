@@ -1,7 +1,7 @@
 // Edit workspace: Word-style text on PDF pages. Text boxes with Word's Font, Paragraph and
 // Styles groups, Word tables, pictures, and replacing the PDF's own text. Text boxes are stored
 // with the drawing layer, so "Keep editable" reopens them and "Flatten" makes them page content.
-import { typing } from '../app/typing';
+import { typing, keepTyping } from '../app/typing';
 import { state, controller, renderer, refresh, shownName, decks } from '../app/state';
 import { undoByWords } from '../text/undo-words';
 import { isAnimated } from '../text/animated';
@@ -15,10 +15,12 @@ import { commitDrawings, movePages, onlySavedSince, pagesAfter } from '../draw/c
 import { isDeck as deckDoc } from '../office/hidden-slides';
 import { notesText, setNotesText } from '../office/speaker-notes';
 import { flowFrame, flowSize } from '../office/flow';
+import { firstNumbers, showNumbers } from '../office/docx-lists';
 import { sanitizeHtml } from '../text/sanitize';
 import { defaultFamily, cssStack, installFontFaces } from '../text/fonts';
 import { fontListHtml, showFontsWhenSeen } from './font-menu';
 import * as W from '../text/word';
+import { pastedTables, tablePlace, sizeTable } from '../text/paste-table';
 import { replaceInPage, findPattern, wordCount } from '../text/replace';
 import { pageLines, lineCopy, lineAt, growLine, knownFamilies, type Line } from '../text/pdf-lines';
 import * as I from '../office/slide-items';
@@ -327,7 +329,7 @@ export function mountEdit(el: HTMLElement) {
   document.addEventListener('selectionchange', updateRibbon);
   document.addEventListener('selectionchange', citeUnderCaret);
   document.addEventListener('dblclick', onEqDblClick);
-  document.addEventListener('keydown', onKey, true);
+  document.addEventListener('keydown', onKey, true); document.addEventListener('paste', pasteOnSlide);
   /* the shell keeps the last page on screen until this one is drawn (a save lays the document out again) */
   void loadPage().catch(e => { early = null; throw e; }).finally(() => el.dispatchEvent(new Event('ws-ready')));
 }
@@ -365,7 +367,7 @@ export function unmountEdit() {
   document.removeEventListener('selectionchange', citeUnderCaret);
   document.removeEventListener('dblclick', onEqDblClick);
   void import('../research/write-cite').then(m => m.evidenceCard(null));
-  document.removeEventListener('keydown', onKey, true);
+  document.removeEventListener('keydown', onKey, true); document.removeEventListener('paste', pasteOnSlide);
   unsub?.(); unsub = null;
 }
 
@@ -558,7 +560,7 @@ function renderFrames() {
     // replaced only when nothing typed is waiting to be saved and what it shows is not already the stored text (an
     // undo from the toolbar, or a change made in Inspect ▸ Side by side): otherwise leaving the box would write the
     // old text back over the change
-    if (ed.dataset.src !== f.html && (!ed.contains(document.activeElement) || (!commitTimers.has(f.id) && sanitizeHtml(ed.innerHTML, true) !== f.html))) { ed.innerHTML = f.html; ed.dataset.src = f.html; lockToc(ed); shownAs.set(ed, { from: f.html, shown: sanitizeHtml(ed.innerHTML, true) }); }
+    if (ed.dataset.src !== f.html && (!ed.contains(document.activeElement) || (!commitTimers.has(f.id) && firstNumbers(sanitizeHtml(ed.innerHTML, true)) !== f.html))) { ed.innerHTML = f.html; ed.dataset.src = f.html; lockToc(ed); shownAs.set(ed, { from: f.html, shown: firstNumbers(sanitizeHtml(ed.innerHTML, true)) }); }
     else if (ed.dataset.src !== f.html && !commitTimers.has(f.id)) ed.dataset.src = f.html;
   }
   layer.querySelectorAll<HTMLElement>('.ork-box').forEach(b => { if (!seen.has(b.dataset.id!)) b.remove(); });
@@ -666,7 +668,7 @@ function wireFrame(box: HTMLElement, id: string) {
   /* (a changed line of a PDF's own text grows to the right as it is typed into, not onto a second line) */
   ed.addEventListener('input', () => { schedule(id); if (docMode()) sizeDocument(); else growLine(ed, pageW); });
   /* Ctrl+Z takes back a word at a time, as Word does */
-  undoByWords(ed, root); undoKeys(ed);
+  undoByWords(ed, root); undoKeys(ed); showNumbers(ed);
   ed.addEventListener('focusout', e => {
     if (box.contains(e.relatedTarget as Node)) return;
     // colour code blocks once typing is done here, so the cursor never jumps while typing
@@ -817,7 +819,7 @@ function flush(id: string, at = shownFor) {
   const w = flowing || !ed.isConnected ? 0 : growLine(ed, pageW);
   const f = drawings.page(doc, n0).frames.find(x => x.id === id);
   /* (a box already taken off the screen has no height to measure) */
-  const html = sanitizeHtml(ed.innerHTML, true), h = ed.isConnected || !f ? ed.offsetHeight : f.h;
+  const html = firstNumbers(sanitizeHtml(ed.innerHTML, true)), h = ed.isConnected || !f ? ed.offsetHeight : f.h;
   ed.dataset.src = html;
   /* a master text: the same text on every slide that shows it (its box stays the master's) */
   if (f?.src && /^LY/.test(f.id)) {
@@ -840,9 +842,9 @@ function measure(id: string) {
   if (ed && f && Math.abs(f.h - ed.offsetHeight) > 0.5) change(q => { const x = q.frames.find(y => y.id === id); if (x) x.h = ed.offsetHeight; });
 }
 
-function newFrame(x: number, y: number, w: number, html = '<p data-style="normal" style="' + W.STYLES[0].css + '"><br></p>'): string {
+function newFrame(x: number, y: number, w: number, html = '<p data-style="normal" style="' + W.STYLES[0].css + '"><br></p>', instead?: string): string {
   const id = uid('TF:');
-  change(q => q.frames.push({ id, x, y, w, h: 20, html }));
+  change(q => { if (instead) q.frames = q.frames.filter(f => f.id !== instead); q.frames.push({ id, x, y, w, h: 20, html }); });
   requestAnimationFrame(() => {
     const ed = layer.querySelector<HTMLElement>(`.ork-box[data-id="${CSS.escape(id)}"] .ork-frame`);
     if (ed) { ed.focus({ preventScroll: true }); const r = document.createRange(); r.selectNodeContents(ed.querySelector('p, h1, td') ?? ed); r.collapse(true); const s = getSelection()!; s.removeAllRanges(); s.addRange(r); }
@@ -1575,11 +1577,12 @@ async function fillField(cc: HTMLElement) {
     return;
   }
   if (cc.dataset.cc === 'date') {
-    const v = await askForm(cc.dataset.ccTitle || t('Date'), [{ k: 'text', id: 'd', label: t('Date (year-month-day)'), value: D.realDate(D.fieldText(cc).trim()) ? D.fieldText(cc).trim() : cc.dataset.ccOn ?? todayHere(), raw: true }], t('Apply'));
+    const { dateAs, dayOf } = await import('../office/docx-forms');
+    const v = await askForm(cc.dataset.ccTitle || t('Date'), [{ k: 'text', id: 'd', label: t('Date (year-month-day)'), value: dayOf(D.fieldText(cc), cc.dataset.ccFmt ?? '') ?? cc.dataset.ccOn ?? todayHere(), raw: true }], t('Apply'));
     const d = String(v?.d ?? '').trim(); if (!v) return;
     const [yy, mm, dd] = d.split('-').map(Number), real = new Date(Date.UTC(yy, mm - 1, dd));
     if (!/^\d{4}-\d\d-\d\d$/.test(d) || real.getUTCFullYear() !== yy || real.getUTCMonth() !== mm - 1 || real.getUTCDate() !== dd) { toast(t('Type the date as year-month-day, such as 2026-03-31.')); return; }
-    put(d);
+    put(dateAs(d, cc.dataset.ccFmt ?? ''));
   }
 }
 /** Several items picked together (Shift+click; a group), for Align, Distribute, Order and Group. */
@@ -2115,11 +2118,29 @@ async function onPaste(e: ClipboardEvent, id: string) {
   /* a heading copied (its name still on a heading here) is a new heading, so the name stays with the one it was copied
      from; a heading moved with cut and paste keeps its name, and the references to it */
   /* (pasted blocks are new here: not the place in a Word file they were read from, which may be another file) */
-  if (html) W.insertHtml(sanitizeHtml(html.replace(/^[\s\S]*<!--StartFragment-->|<!--EndFragment-->[\s\S]*$/g, '')).replace(/\sdata-hid="([^"]*)"/g, (all, id: string) => (here?.querySelector(`[data-hid="${CSS.escape(id)}"]`) ? '' : all)).replace(/\sdata-ox="[^"]*"/g, ''));
+  const clean = html ? pastedTables(sanitizeHtml(html.replace(/^[\s\S]*<!--StartFragment-->|<!--EndFragment-->[\s\S]*$/g, '')).replace(/\sdata-hid="([^"]*)"/g, (all, id: string) => (here?.querySelector(`[data-hid="${CSS.escape(id)}"]`) ? '' : all)).replace(/\sdata-ox="[^"]*"/g, '')) : null;
+  /* (a table alone, on a slide, is a table of its own as in PowerPoint, not lines in the box's bullets) */
+  if (clean?.only && isDeck()) { tableOnSlide(clean.only, id); return; }
+  if (clean) W.insertHtml(clean.html);
   else document.execCommand('insertText', false, dt.getData('text/plain'));
   // pasted tables get a Word table style so they look finished
   W.activeFrame()?.querySelectorAll<HTMLTableElement>('table:not([data-style])').forEach(t => { t.style.borderCollapse = 'collapse'; W.styleTable(t, 'grid'); });
   schedule(id);
+}
+
+/** A pasted table put on the slide: in place of the empty box the cursor is in, or under that box's text. */
+function tableOnSlide(t: HTMLTableElement, id?: string) {
+  const f = id ? page().frames.find(x => x.id === id) : undefined, ed = id ? layer.querySelector<HTMLElement>(`.ork-box[data-id="${CSS.escape(id)}"] .ork-frame`) : null;
+  const empty = !!f && !/title/i.test(f.ph ?? '') && !!ed && (isPrompt(ed) || !ed.textContent!.trim()) && !ed.querySelector('img, table');
+  const at = tablePlace(t.rows.length, Math.max(1, ...[...t.rows].slice(0, 100).map(r => r.cells.length)), pageW, pageH, f && { x: f.x, y: f.y, w: f.w, h: Math.max(f.h, ed?.offsetHeight ?? 0), empty });
+  sizeTable(t, at.size); t.style.borderCollapse = 'collapse'; W.styleTable(t, 'grid');
+  keepTyping(); newFrame(at.x, at.y, at.w, t.outerHTML, empty ? id : undefined);
+}
+/** A table pasted with no text box being typed in goes on the slide too. */
+function pasteOnSlide(e: ClipboardEvent) {
+  if (e.defaultPrevented || !state.activeDoc || !isDeck() || !layer?.isConnected || document.querySelector('.sheetapp, .dialog-wrap') || (e.target as Element | null)?.closest?.('input, textarea, select, [contenteditable="true"]')) return;
+  const html = e.clipboardData?.getData('text/html'), t = html ? pastedTables(sanitizeHtml(html)).only : null;
+  if (t) { e.preventDefault(); tableOnSlide(t); }
 }
 
 async function toDataUri(file: Blob): Promise<string | null> {

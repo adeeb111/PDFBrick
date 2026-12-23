@@ -183,6 +183,7 @@ export async function openOffice(f: { name: string; bytes: Uint8Array; shown?: s
       const { docxToHtml } = await import('./docx-io'); await (await import('./shown-pictures')).readyPictures(f.bytes);
       const d = docxToHtml(f.bytes);
       rememberBases(f.bytes, d.bases);
+      const fonts = await (await import('./losses')).fontsNotHere(d.html); if (fonts) rep.left.push(fonts);
       // the paper and its orientation as the file has them (a landscape Letter page is 792 wide)
       const land = d.page.w > d.page.h, short = Math.min(d.page.w, d.page.h);
       const paper = Math.abs(short - 612) < 6 ? 'letter' : 'a4';

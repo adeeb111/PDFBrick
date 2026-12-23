@@ -5,6 +5,8 @@
 // put back from the original.
 
 import { same as common } from './pairs';
+import { answered } from './docx-forms';
+import { listKeys } from './docx-lists';
 
 /** A fingerprint of blocks as they look: tags, attributes (styles in a set order) and text, so the same content read
  *  again, or put through the editor, gives the same fingerprint. */
@@ -17,7 +19,7 @@ export function fingerprint(els: Element[]): string {
     if (n.nodeType !== 1) return;
     const e = n as Element;
     add(`<${e.tagName.toLowerCase()}`);
-    for (const a of [...e.attributes].filter(a => a.name !== 'data-ox').sort((p, q) => p.name.localeCompare(q.name))) {
+    for (const a of [...e.attributes].filter(a => a.name !== 'data-ox' && !(a.name === 'start' && e.hasAttribute('data-rs'))).sort((p, q) => p.name.localeCompare(q.name))) {
       const v = a.name === 'style' ? a.value.split(';').map(d => d.trim().replace(/\s*:\s*/, ':')).filter(Boolean).sort().join(';') : a.value;
       add(` ${a.name}=${v}`);
     }
@@ -304,8 +306,8 @@ export function around(made: string, orig: string | undefined, same: Pics = NO_P
   }
   /* only a control that can hold what it now holds (see canHold); else its contents as they are */
   const held = canHold(pr, kids.length); if (!held) return made;
-  /* (the hint shown while it is empty stays with it; only its "showing the hint now" goes) */
-  const pr2 = make(held, kidsOf(held).filter(k => !/^(w|w15):dataBinding$/.test(nameOf(k)) && nameOf(k) !== 'w:showingPlcHdr'));
+  /* (a date, a choice or a box answered here: the value behind it too, see docx-forms.ts) */
+  const pr2 = answered(held, plainText(kids.join('')), plainText(content ?? ''));
   /* a table in it keeps its look too; the empty paragraph after a last table goes after the control */
   const oTbl = content ? kidsOf(content).find(k => nameOf(k) === 'w:tbl') : undefined, t = firstTbl(kids);
   const own = content ? kidsOf(content).filter(k => nameOf(k) === 'w:p') : [];
@@ -431,7 +433,7 @@ function paraBack(made: string, orig: string): string {
 }
 
 /** The file's own lists: which one a paragraph is in (by itself or through its style), and how a level is counted. */
-export interface Numbers { of: (p: string) => { id: string; lvl: number; /** the level Write shows it on */ shown: number; np?: string; style: string } | undefined; kind: (id: string, lvl: number) => string | undefined }
+export interface Numbers { of: (p: string) => { id: string; lvl: number; /** the level Write shows it on */ shown: number; np?: string; style: string } | undefined; kind: (id: string, lvl: number) => string | undefined; /** its lists' keys (docx-lists.ts) */ keys: Set<string> }
 export function numbersOf(numbering: string, styles: string): Numbers {
   const val = (el: string | undefined, a = 'val') => (el ? new RegExp(`\\sw:${a}="([^"]*)"`).exec(open(el))?.[1] : undefined), root = (x: string) => childrenOf(x).find(k => /^<w:(numbering|styles)\b/.test(k));
   const list = root(numbering) ? kidsOf(root(numbering)!) : [], kindOf = (l: string) => { const f = val(kid(l, 'w:numFmt')) ?? 'decimal'; return /^(bullet|lowerLetter|upperLetter|lowerRoman|upperRoman)$/.test(f) ? f : 'decimal'; };
@@ -446,7 +448,7 @@ export function numbersOf(numbering: string, styles: string): Numbers {
       const lvl = Number(val(kid(np, 'w:ilvl')) ?? val(kid(from, 'w:ilvl')) ?? 0) || 0, deep = lvl ? 0 : Number(/^list (?:bullet|number) ([2-5])$/.exec(style.get(st)?.name ?? '')?.[1] ?? 1) - 1;
       return { id, lvl, shown: deep || lvl, ...(np ? { np } : {}), style: st };
     },
-    kind: (id, lvl) => nums.get(id)?.get(lvl),
+    kind: (id, lvl) => nums.get(id)?.get(lvl), keys: new Set(listKeys(numbering).values()),
   };
 }
 /** Numbered paragraphs written here (marked with their kind of number, w:pbf) back in the list they were in, so its numbers
@@ -454,20 +456,47 @@ export function numbersOf(numbering: string, styles: string): Numbers {
  *  file. The list is written as w:pbo, so it is not taken for one of the new file's. */
 export function numbersBack(made: string, orig: string[], N: Numbers, alone = false): string {
   if (!/\sw:pbf="/.test(made)) return made;
-  const mine = spans(made, 'w:p').map(s => ({ ...s, x: made.slice(s.at, s.end) })).flatMap(s => { const m = /<w:numPr><w:ilvl w:val="(\d+)"\/><w:numId w:val="(\d+)" w:pbf="(\w+)"\/><\/w:numPr>/.exec(s.x); return m ? [{ ...s, lvl: Number(m[1]), id: m[2], kind: m[3], np: m[0], words: plainText(s.x).trim() }] : []; });
-  const theirs = orig.flatMap(p => { const n = N.of(p); return n ? [{ ...n, words: plainText(p).trim() }] : []; }); if (!theirs.length) return made;
+  const mine = spans(made, 'w:p').map(s => ({ ...s, x: made.slice(s.at, s.end) })).flatMap(s => { const m = /<w:numPr><w:ilvl w:val="(\d+)"\/><w:numId w:val="(\d+)"(?: w:pbl="([^"]*)")? w:pbf="(\w+)"\/><\/w:numPr>/.exec(s.x); return m ? [{ ...s, lvl: Number(m[1]), id: m[2], list: m[3] && N.keys.has(m[3]) ? m[3].split('-')[0] : undefined, kind: m[4], np: m[0], words: plainText(s.x).trim() }] : []; });
+  type Theirs = NonNullable<ReturnType<Numbers['of']>> & { words: string };
+  const theirs: Theirs[] = orig.flatMap(p => { const n = N.of(p); return n ? [{ ...n, words: plainText(p).trim() }] : []; }); if (!theirs.length && !mine.some(m => m.list)) return made;
   const pair = new Map(common(mine.map(m => m.words), theirs.map(o => o.words)));
-  const fits = (m: (typeof mine)[number], o: (typeof theirs)[number]) => (m.lvl === o.shown ? N.kind(o.id, o.lvl) : N.kind(o.id, m.lvl)) === m.kind;
+  /* (a list of the file is known by its mark; a new numbered one stays a list of its own, counting as it shows) */
+  const fits = (m: (typeof mine)[number], o: Theirs) => m.list ? o.id === m.list && o.lvl === m.lvl : m.kind === 'bullet' && (m.lvl === o.shown ? N.kind(o.id, o.lvl) : N.kind(o.id, m.lvl)) === m.kind;
   let out = made;
   for (let i = mine.length - 1; i >= 0; i--) {
-    const m = mine[i], own = pair.get(i); let o = own === undefined ? undefined : theirs[own];
-    if (!o) for (let d = 1; d < mine.length && !o; d++) for (const k of [i - d, i + d]) { const at = pair.get(k); if (!o && at !== undefined && (!alone || mine[k].id === m.id) && fits(m, theirs[at])) o = theirs[at]; }
+    const m = mine[i], own = pair.get(i); let o = own === undefined ? undefined : theirs[own]; if (m.list && o && !fits(m, o)) o = undefined;
+    if (!o) for (let d = 1; d < mine.length && !o; d++) for (const k of [i - d, i + d]) { const at = pair.get(k); if (!o && at !== undefined && (!alone || !!m.list || mine[k].id === m.id) && fits(m, theirs[at])) o = theirs[at]; }
     if (!o && !alone) o = theirs.find(q => q.shown === m.lvl && fits(m, q)) ?? theirs.find(q => fits(m, q));
+    if (!o && m.list) o = { id: m.list, lvl: m.lvl, shown: m.lvl, np: 'own', style: 'ListParagraph', words: '' };
     if (!o || !fits(m, o)) continue;
-    const st = /<w:pStyle w:val="([^"]*)"/.exec(m.x)?.[1] ?? '', put = m.lvl === o.shown && !o.np && st === o.style ? `<w:numPr w:pbf="${m.lvl}:${m.kind}"/>` : `<w:numPr><w:ilvl w:val="${m.lvl === o.shown ? o.lvl : m.lvl}"/><w:numId w:pbo="${o.id}" w:pbf="${m.kind}"/></w:numPr>`;
+    /* (an item added here, or in Word's own List Paragraph, is in the style of the items of its level) */
+    const own2 = /<w:pStyle w:val="([^"]*)"/.exec(m.x)?.[1] ?? '', as = m.list ? o.lvl : o.shown, like = own2 === 'ListParagraph' && m.lvl === as, st = like ? o.style : own2;
+    if (like && st !== own2) m.x = m.x.replace('<w:pStyle w:val="ListParagraph"/>', () => (st ? `<w:pStyle w:val="${st}"/>` : ''));
+    const put = m.lvl === as && !o.np && st === o.style ? `<w:numPr w:pbf="${m.lvl}:${m.kind}"/>` : `<w:numPr><w:ilvl w:val="${m.lvl === as ? o.lvl : m.lvl}"/><w:numId w:pbo="${o.id}" w:pbf="${m.kind}"/></w:numPr>`;
     out = out.slice(0, m.at) + m.x.replace(m.np, put) + out.slice(m.end);
   }
   return out;
+}
+/** The font words have that name none: the Normal style's, else the document's own. */
+export function fontsOf(styles: string, theme: string): (pStyle: string, rStyle: string) => string[] {
+  const val = (x: string | undefined, a: string) => (x ? new RegExp(`\\sw:${a}="([^"]*)"`).exec(open(x))?.[1] : undefined);
+  const face = (k: string) => new RegExp(`<a:${k}Font>[\\s\\S]*?<a:latin\\b[^>]*?\\stypeface="([^"]*)"`).exec(theme)?.[1];
+  const font = (rPr: string | undefined) => { const f = kid(rPr, 'w:rFonts'), th = val(f, 'asciiTheme') ?? val(f, 'hAnsiTheme'); return val(f, 'ascii') ?? val(f, 'hAnsi') ?? (th ? face(/^major/.test(th) ? 'major' : 'minor') : undefined); };
+  const root = childrenOf(styles).find(k => nameOf(k) === 'w:styles'), kids = root ? kidsOf(root) : [], list = new Map(kids.filter(k => nameOf(k) === 'w:style').map(k => [val(k, 'styleId') ?? '', { x: k, on: val(kid(k, 'w:basedOn'), 'val'), name: (val(kid(k, 'w:name'), 'val') ?? '').toLowerCase(), first: val(k, 'default') === '1' }] as const));
+  const plain = font(kid([...list.values()].find(s => s.first && val(s.x, 'type') === 'paragraph')?.x, 'w:rPr')) ?? font(kid(kid(kids.find(k => nameOf(k) === 'w:docDefaults'), 'w:rPrDefault'), 'w:rPr')) ?? face('minor'), said = new Map<string, string[]>();
+  const first = (id: string) => { const seen = new Set<string>(); let mine = false; for (let s: string | undefined = id; s && !seen.has(s); s = list.get(s)?.on) { seen.add(s); const e = list.get(s); if (!e || e.first) break; mine ||= /^(heading \d|title|subtitle|quote|intense quote|caption|no spacing|toc )/.test(e.name); const f = font(kid(e.x, 'w:rPr')); if (f) return { f, mine }; } return { f: undefined, mine }; };
+  /* (a heading's own font is not shown in Write, which shows it in the document's) */
+  return (p, r) => { const k = `${p}|${r}`; let l = said.get(k); if (!l) { const c = r ? first(r).f : undefined, s = first(p); l = c ? [c] : s.f && !s.mine ? [s.f] : [s.f, plain].filter((x): x is string => !!x); said.set(k, l); } return l; };
+}
+/** Words written here in the font they would have anyway name none: the file's style, or its theme, goes on saying it. */
+export function styleFonts(xml: string, fonts: (pStyle: string, rStyle: string) => string[]): string {
+  if (!/<w:rFonts w:ascii="([^"]*)" w:hAnsi="\1" w:cs="\1" w:eastAsia="\1"\/>/.test(xml)) return xml;
+  let style = '';
+  return xml.replace(/<w:p(?=[\s>])[^>]*>(?:<w:pPr>(?:<w:pStyle w:val="([^"]*)"\/>)?)?|<w:rPr>(?:<w:rStyle w:val="([^"]*)"\/>)?<w:rFonts w:ascii="([^"]*)" w:hAnsi="\3" w:cs="\3" w:eastAsia="\3"\/>(<\/w:rPr>)?/g, (m, p: string | undefined, r: string | undefined, f: string | undefined, shut: string | undefined) => {
+    if (f === undefined) { style = p ?? ''; return m; }
+    if (!fonts(style, r ?? '').includes(f)) return m;
+    const rs = r ? `<w:rStyle w:val="${r}"/>` : ''; return shut && !rs ? '' : `<w:rPr>${rs}${shut ?? ''}`;
+  });
 }
 /** Column breaks (shown as a line break) in a paragraph changed here, back as they were: by their place among its breaks, or
  *  by the words before them when breaks were added or taken out. */
@@ -536,6 +565,80 @@ export function mendBookmarks(xml: string): string {
   const starts = new Set(all.filter(m => m[1] === 'Start').map(m => id(m[0]))), ends = new Set(all.filter(m => m[1] === 'End').map(m => id(m[0])));
   if (starts.size === ends.size && [...starts].every(i => ends.has(i))) return xml;
   return xml.replace(/<w:bookmark(Start|End)\b[^>]*?\/>/g, (m, k: string) => (k === 'End' ? (starts.has(id(m)) ? m : '') : ends.has(id(m)) ? m : `${m}<w:bookmarkEnd w:id="${id(m)}"/>`));
+}
+/** The bookmarks of the file that went, or moved to another paragraph, with paragraphs written new (a clause of a list, a table's
+ *  cell, one that was split or joined, one of several a bookmark goes over): put back where their words are now, so what refers
+ *  to them still finds them. One whose paragraph was taken out stays away. */
+export function bookmarksBack(xml: string, blocks: string[]): string {
+  const orig = blocks.join(''); if (!/<w:bookmarkStart\b/.test(orig)) return xml;
+  const O = marked(orig), M = marked(xml), names = [...O.marks].filter(([n]) => n !== '_GoBack');
+  const settled = (n: string, o: Spot) => { const m = M.marks.get(n); return !!m && O.words(o.p) === M.words(m.p) && O.words(o.q) === M.words(m.q); };
+  if (names.every(([n, o]) => settled(n, o))) return xml;
+  const ow = O.paras.map((_p, i) => O.words(i)), mw = M.paras.map((_p, i) => M.words(i)), pair = new Map(common(ow, mw));
+  const pre = (a: string, b: string) => { let k = 0; while (k < a.length && k < b.length && a[k] === b[k]) k++; return k; };
+  const suf = (a: string, b: string) => { let k = 0; while (k < a.length && k < b.length && a[a.length - 1 - k] === b[b.length - 1 - k]) k++; return k; };
+  /* the paragraphs between two that are as they were: the same one of as many, else the one with its words */
+  const now = (i: number, end: boolean): number | undefined => {
+    const same = pair.get(i); if (same !== undefined) return same;
+    let a = i, b = i; while (a >= 0 && !pair.has(a)) a--; while (b < ow.length && !pair.has(b)) b++;
+    const from = a < 0 ? 0 : pair.get(a)! + 1, to = b < ow.length ? pair.get(b)! : mw.length, w = ow[i];
+    if (to - from === b - a - 1) return from + i - a - 1;
+    let best = 0, at: number | undefined;
+    for (let k = from; k < to; k++) { const n = w && mw[k].includes(w) ? 2 * w.length : (end ? suf : pre)(w, mw[k]) + (end ? pre : suf)(w, mw[k]) / 1000; if (n > best) { best = n; at = k; } }
+    return at !== undefined && (best >= Math.min(8, w.length / 3) || Math.floor(best) >= mw[at].length) ? at : undefined;
+  };
+  const place = (i: number, k: number, off: number, end: boolean) => {
+    const a = ow[i], b = mw[k], s = pre(a, b), e = suf(a, b);
+    if (off === 0 && !end) { const j = a ? b.indexOf(a) : -1; return j > 0 && ow.some((w, n) => n < i && w && b.slice(0, j).endsWith(w)) ? j : 0; }
+    if (off === a.length && end) { const j = a ? b.indexOf(a) : -1; return j >= 0 && ow.some((w, n) => n > i && w && b.slice(j + a.length).trimStart().startsWith(w)) ? j + a.length : b.length; }
+    return off <= s ? off : a.length - off <= e ? b.length - (a.length - off) : Math.min(s, b.length);
+  };
+  let next = Math.max(0, ...[...xml.matchAll(/<w:bookmarkStart\b[^>]*?\bw:id="(\d+)"/g)].map(m => Number(m[1])), ...[...O.marks.values()].map(o => Number(o.id) || 0));
+  const drop = new Set<string>(), put = new Map<number, { off: number; xml: string }[]>(), add = (p: number, off: number, x: string) => (put.get(p) ?? put.set(p, []).get(p)!).push({ off, xml: x });
+  for (const [name, o] of names) {
+    if (settled(name, o)) continue;
+    /* (its start is there and its end went: the end alone goes back, where its paragraph still is) */
+    const open = M.marks.has(name) ? undefined : M.open.get(name);
+    if (open !== undefined) { const k = now(o.q, true); if (k !== undefined && k >= open.p) add(k, Math.max(k === open.p ? open.a : 0, place(o.q, k, o.b, true)), `<w:bookmarkEnd w:id="${open.id}"/>`); continue; }
+    let p = now(o.p, false), q = o.q === o.p && p !== undefined && ow[o.p] === mw[p] ? p : now(o.q, true); const m = M.marks.get(name);
+    p ??= q; q ??= p; if (p === undefined || q === undefined) continue;
+    if (q < p) q = p;
+    if (m && m.p === p && m.q === q) continue;
+    if (m) drop.add(m.id);
+    const id = ++next, start = o.open.replace(/\bw:id="[^"]*"/, `w:id="${id}"`), end = `<w:bookmarkEnd w:id="${id}"/>`;
+    const a = place(o.p, p, o.a, false), b = q === p ? Math.max(a, place(o.q, q, o.b, true)) : place(o.q, q, o.b, true);
+    if (p === q && a === b) add(p, a, start + end); else { add(p, a, start); add(q, b, end); }
+  }
+  let out = xml;
+  for (const [p, l] of [...put].sort((x, y) => y[0] - x[0])) {
+    const s = M.paras[p], el = xml.slice(s.at, s.end); let hk = kidsOf(el);
+    for (const x of l.sort((x, y) => y.off - x.off)) hk = insertAt(hk, x.xml, graphemes(mw[p].slice(0, x.off)).length);
+    out = out.slice(0, s.at) + make(el, hk) + out.slice(s.end);
+  }
+  return drop.size ? out.replace(/<w:bookmark(?:Start|End)\b[^>]*?\bw:id="([^"]*)"[^>]*\/>/g, (m, id: string) => (drop.has(id) ? '' : m)) : out;
+}
+interface Spot { id: string; open: string; /** the paragraph it starts in and after how many letters, and those it ends at */ p: number; a: number; q: number; b: number }
+function marked(xml: string) {
+  const paras = spans(xml, 'w:p'), said = new Map<number, string>(), words = (i: number) => { let w = said.get(i); if (w === undefined) said.set(i, w = paras[i] ? plainText(xml.slice(paras[i].at, paras[i].end)) : ''); return w; };
+  const at = (x: number, end: boolean): [number, number] | undefined => {
+    let lo = 0, hi = paras.length; while (lo < hi) { const m = (lo + hi) >> 1; if (paras[m].end <= x) lo = m + 1; else hi = m; }
+    const s = paras[lo]; if (s && s.at < x) return [lo, plainText(xml.slice(s.at, x)).length];
+    return end ? (lo ? [lo - 1, words(lo - 1).length] : undefined) : s ? [lo, 0] : undefined;
+  };
+  const ends = new Map([...xml.matchAll(/<w:bookmarkEnd\b[^>]*?\bw:id="([^"]*)"[^>]*>/g)].map(m => [m[1], m.index] as const)), marks = new Map<string, Spot>(), open = new Map<string, { id: string; p: number; a: number }>();
+  for (const m of xml.matchAll(/<w:bookmarkStart\b[^>]*>/g)) {
+    const id = /\bw:id="([^"]*)"/.exec(m[0])?.[1], name = /\bw:name="([^"]*)"/.exec(m[0])?.[1], e = id === undefined ? undefined : ends.get(id); if (id === undefined || !name || marks.has(name)) continue;
+    const s = at(m.index, false); if (e === undefined) { if (s) open.set(name, { id, p: s[0], a: s[1] }); continue; }
+    const t = at(e, true); if (s && t) marks.set(name, { id, open: m[0], p: s[0], a: s[1], q: Math.max(s[0], t[0]), b: t[0] < s[0] ? s[1] : t[1] });
+  }
+  return { paras, words, marks, open };
+}
+/** Bookmarks of the original gone from what was saved, though a cross-reference or a link there still points at them (not a
+ *  contents' own: it is made again). */
+export function bookmarksLost(orig: string, now: string): string[] {
+  const names = (x: string) => new Set([...x.matchAll(/<w:bookmarkStart\b[^>]*?\bw:name="([^"]*)"/g)].map(m => m[1])), have = names(now), was = names(orig);
+  const refs = [...now.matchAll(/<w:hyperlink\b[^>]*\bw:anchor="([^"]*)"/g), ...now.matchAll(/\b(?:REF|PAGEREF|NOTEREF|HYPERLINK\s+\\l)\s+(?:"|&quot;)?([^\s"&<\\]+)/g)].map(m => m[1]);
+  return [...new Set(refs)].filter(n => was.has(n) && !have.has(n) && !n.startsWith('_Toc'));
 }
 /** A document's headings' words in order, as its contents lists them. */
 export function headingWords(html: string): string[] {

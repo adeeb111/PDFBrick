@@ -1,6 +1,7 @@
 // Turns Word-style text boxes into positioned, shaped words for the PDF. The browser lays the
 // text out (wrapping, alignment, tables, lists, bidi); we read where every word landed and write
 // that word with the same font file, so the PDF matches the screen.
+import { listNumbers } from '../office/docx-lists';
 import type { DPage, DFrame } from '../draw/model';
 import type { Prim } from '../draw/display';
 import { toPrims } from '../draw/display';
@@ -108,8 +109,9 @@ export async function layoutFrame(f: DFrame, addFont: (f: LoadedFace) => string)
     /* page numbers in a document's own text: marked the same way, in order, so each can show the page it is on */
     if (f.flow || f.id.startsWith('SECT:')) box.querySelectorAll<HTMLElement>('[data-field]').forEach((el, k) => { const r = el.getBoundingClientRect(); prims.push({ t: 'rect', id: `__pf:${k}`, x: X(r.left), y: Y((r.top + r.bottom) / 2), w: 0, h: 0, r: 0, stroke: '#FFFFFF', fill: null, sw: 0 }); });
     // 2. list markers (they are not part of the text, so they are drawn here)
+    let numbers: Map<Element, string> | undefined;
     for (const li of box.querySelectorAll('li')) {
-      const marker = markerFor(li);
+      const marker = markerFor(li, numbers ??= listNumbers(box, f.id.startsWith('SECT:')).shown);
       const first = firstTextRect(li);
       if (!marker || !first) continue;
       const cs = getComputedStyle(li), size = parseFloat(cs.fontSize);
@@ -228,24 +230,16 @@ function firstTextRect(li: Element): { rect: DOMRect; size: number; lineLeft: nu
 }
 
 const BULLETS = ['•', '◦', '▪'];
-function markerFor(li: HTMLLIElement): string {
+function markerFor(li: HTMLLIElement, numbers: Map<Element, string>): string {
   const list = li.parentElement;
   if (!list) return '';
   const type = getComputedStyle(li).listStyleType;
-  if (type === 'none') return '';
+  if (type === 'none' && list.tagName === 'UL') return '';
+  if (list.tagName !== 'UL' && getComputedStyle(list).listStyleType === 'none') return '';
   if (list.tagName === 'UL') { let depth = 0; for (let p = list.parentElement; p; p = p.parentElement) if (p.tagName === 'UL' || p.tagName === 'OL') depth++; return type === 'circle' ? '◦' : type === 'square' ? '▪' : BULLETS[depth % 3]; }
-  const roman = (k: number) => { const v: [number, string][] = [[1000, 'm'], [900, 'cm'], [500, 'd'], [400, 'cd'], [100, 'c'], [90, 'xc'], [50, 'l'], [40, 'xl'], [10, 'x'], [9, 'ix'], [5, 'v'], [4, 'iv'], [1, 'i']]; let s = ''; for (const [a, r] of v) while (k >= a) { s += r; k -= a; } return s; };
-  const alpha = (k: number) => { let s = ''; while (k > 0) { k--; s = String.fromCharCode(97 + (k % 26)) + s; k = Math.floor(k / 26); } return s; };
-  const numbered = (item: Element, list: HTMLElement, type: string) => {
-    const n = [...list.children].filter(c => c.tagName === 'LI').indexOf(item) + (Number(list.getAttribute('start')) || 1);
-    return type === 'lower-alpha' || type === 'lower-latin' ? alpha(n) : type === 'upper-alpha' || type === 'upper-latin' ? alpha(n).toUpperCase()
-      : type === 'lower-roman' ? roman(n) : type === 'upper-roman' ? roman(n).toUpperCase() : String(n);
-  };
-  const body = numbered(li, list, type), own = list.dataset.lvt;
-  if (!own?.includes('%n')) return `${body}.`;
-  /* (a list that writes its numbers another way: (1), Article 1; or with those of the levels above, %1 the outermost: 1.1) */
-  const ups: string[] = []; if (/%[1-9]/.test(own)) for (let i = list.closest<HTMLElement>('li'); i; i = i.parentElement?.closest<HTMLElement>('li') ?? null) if (i.parentElement) ups.unshift(numbered(i, i.parentElement, getComputedStyle(i.parentElement).listStyleType));
-  return own.replace(/%([1-9n])/g, (_m, k: string) => (k === 'n' ? body : ups[Number(k) - 1] ?? ''));
+  /* (an item told to show none; one of a file's list counts all the same) */
+  if (li.style.listStyleType === 'none' && !(list as HTMLElement).dataset.rs) return '';
+  return numbers.get(li) ?? '';
 }
 
 const firstFamily = (stack: string) => stack.split(',')[0].trim().replace(/^["']|["']$/g, '');

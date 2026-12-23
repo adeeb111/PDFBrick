@@ -143,7 +143,7 @@ describe('the Terminal does what an option says, or says it cannot', () => {
   });
   it('an option it does not have is refused', async () => {
     for (const c of ["grep -r --exclude='*.md' keep .", 'uniq -D a', 'grep -b keep a', 'nl -w3 a', 'cat -A a', 'ls -R', 'sort --bogus a', 'tail -f a', 'sed -z s/a/b/ a', 'cp -u b a']) { const r = await run(c, two); expect([c, r.code !== 0, r.out]).toEqual([c, true, '']); expect(r.err).toContain('is not an option'); }
-    const r = await run('set -eo pipefail; echo on', two); expect(r.err).toContain('set: -eo pipefail does nothing here'); expect(r.out).toBe('on\n');
+    const r = await run('set -eo pipefail; false | true; echo on', two); expect([r.out, r.code]).toEqual(['', 1]);
   });
   it('the ones that were passed over and are small now work', async () => {
     expect(await run('sort -C a', { a: 'b\na\n' })).toMatchObject({ out: '', err: '', code: 1 });

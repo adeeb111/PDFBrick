@@ -21,7 +21,8 @@ function split(args: string[]) {
     else if (a === '--with') { const w = args[++i]; if (w === undefined) throw new ShError('--with needs a file'); withs.push(w); }
     /* (the same written --name=value, as on the command line) */
     else if (a === '--out=') throw new ShError('-o needs a place: a name, /mnt/FOLDER/ or ~/NAME');
-    else if (a.startsWith('--out=')) out = a.slice(6);
+    /* (the shell leaves the ~ of --out=~/x as it is) */
+    else if (a.startsWith('--out=')) out = a.slice(6).replace(/^~(?=\/|$)/, '/home');
     else if (a.startsWith('--with=') && a.length > 7) withs.push(a.slice(7));
     else if (a === '--dry-run') dry = true;
     else rest.push(a);
@@ -68,8 +69,11 @@ export function registerToolCommands(def: Def, taken: (name: string) => boolean,
         if (!TEXT.test(f.name)) throw new ShError(`${f.name} is not text, and ~ keeps text only: write it to a mounted folder with -o /mnt/FOLDER/`);
         const home = plain ? (files.length === 1 && !many ? `/home/${out}` : '/home/') : dest;
         const p = home.startsWith('/home/') && !home.endsWith('/') && files.length === 1 ? home : `${home.startsWith('/home/') ? home.replace(/\/?$/, '/') : '/home/'}${f.name}`;
-        if (!(await sh.fs.write(p, new TextDecoder().decode(f.bytes)))) throw new ShError(`${p.replace(/^\/home/, '~')}: ${sh.fs.whyNot?.(p) ?? 'not written'}`);
-        io.out(`wrote ${p.replace(/^\/home/, '~')}\n`);
+        /* a result never takes the place of a file that is there (your own notes, the result of a file of the same
+           name): it gets the next free name, and that is said */
+        let to = p; for (let n = 2; (await sh.fs.isDir(to)) || (await sh.fs.info(to)) !== null; n++) to = p.replace(/(\.[^./]*)?$/, ` (${n})$1`);
+        if (!(await sh.fs.write(to, new TextDecoder().decode(f.bytes)))) throw new ShError(`${to.replace(/^\/home/, '~')}: ${sh.fs.whyNot?.(to) ?? 'not written'}`);
+        io.out(`wrote ${to.replace(/^\/home/, '~')}${to !== p ? ` (${p.split('/').pop()} was there already)` : ''}\n`);
       } else if (/\.pdf$/i.test(f.name) || /^application\/pdf/.test(f.type ?? '')) {
         const name = out && !many && files.length === 1 ? (/\.pdf$/i.test(out) ? out : `${out}.pdf`) : f.name;
         // the result opens as a tab, but the file in view stays the one in view (a script goes on working on it)
@@ -120,6 +124,9 @@ export function registerToolCommands(def: Def, taken: (name: string) => boolean,
       // with --json each file is one line of JSON and nothing else, so a script reads the output line by line
       if (many && !json) io.out(`${label}:\n`);
       const pagesBefore = id ? controller.current(id).pageCount : 0, sizeBefore = id ? controller.current(id).bytes.length : 0;
+      /* with -o the result goes there and the open file stays as it is: its drawings are put in first, so the version it
+         goes back to has them */
+      const back = id && !temp && out && !dry ? await (async () => { const { drawings } = await import('../draw/store'); if (drawings.isDirty(id)) { const { commitDrawings } = await import('../draw/commit'); await commitDrawings(id, 'editable', true); } return controller.current(id).id; })() : null;
       const said: string[] = [], warned: string[] = [];
       let ok = false, changed = false;
       try {
@@ -135,7 +142,7 @@ export function registerToolCommands(def: Def, taken: (name: string) => boolean,
           continue;
         }
         const made = [...res.outputs];
-        // a change to the file itself goes to -o too when -o names a place (the open file keeps it either way)
+        // a change to the file itself goes to -o when -o names a place
         if (res.changed && id && (out || r.kind === 'mnt')) made.push({ name: controller.get(id).name, bytes: controller.current(id).bytes });
         const quiet: Io = json ? { ...io, out: s => { log.push(s.trim()); } } : io;
         if (made.length) await deliver(made, out, many, quiet, sh);
@@ -146,6 +153,7 @@ export function registerToolCommands(def: Def, taken: (name: string) => boolean,
         const why = e instanceof Error ? e.message : String(e);
         failed++; if (json) warned.push(why); else io.err(`${why}\n`);
       } finally {
+        if (back !== null && id && controller.list().some(d => d.id === id) && controller.current(id).id !== back) controller.restore(id, back);
         if (temp && id) { const { closeDoc } = await import('../app/actions'); await closeDoc(id, true); }
       }
       // ok only when the results were also written; warnings apart from the other messages

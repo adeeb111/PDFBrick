@@ -16,7 +16,7 @@ import { replaceInPage } from '../text/replace';
 import { Shell, BUILTINS, ShError, shellEscape, shellUnescape, type Io, type AppCmd } from './sh';
 import './builtins';
 import { Folders, type OpenFiles, type Mounted } from './vfs';
-import { mounts, mountNamed, listMount, readMount, writeMount } from './mounts';
+import { mounts, mountNamed, splitMount, listMount, readMount, writeMount } from './mounts';
 import { registerToolCommands, flagsFor } from './toolcmds';
 import { registerAppCommands } from './appcmds';
 import { pageTextRead } from '../text/page-text';
@@ -90,33 +90,71 @@ const mounted: Mounted = {
   async stat(name, file) { const m = mountNamed(name); if (!m) return null; try { const f = (await listMount(m)).find(x => x.name === file); return f ? { size: f.size, time: f.modified } : null; } catch { return null; } },
   async text(name, file) { const m = mountNamed(name); if (!m) return null; try { const b = await readMount(m, file); return /\.pdf$/i.test(file) ? await pdfText(b, `/mnt/${name}/${file}`) : new TextDecoder().decode(b); } catch { return null; } },
   async bytes(name, file) { const m = mountNamed(name); if (!m) return null; try { return await readMount(m, file); } catch { return null; } },
-  async write(name, file, text) {
-    const m = mountNamed(name); if (!m) return null;
-    // a name already there is never replaced: the file gets " (2)", and that is said, or it would look updated
-    const used = await writeMount(m, file, new TextEncoder().encode(text));
-    if (used !== file) note(t('{was} was there already, so this was written as {now}', { was: `/mnt/${name}/${file}`, now: `/mnt/${name}/${used}` }));
-    return used;
-  },
+  write: (name, file, text) => intoMount(name, file, new TextEncoder().encode(text)),
+  writeBytes: (name, file, bytes) => intoMount(name, file, bytes),
   writable: name => !!mountNamed(name)?.write,
 };
+async function intoMount(name: string, file: string, bytes: Uint8Array): Promise<string | null> {
+  const m = mountNamed(name); if (!m) return null;
+  // a name already there is never replaced: the file gets " (2)", and that is said, or it would look updated
+  const used = await writeMount(m, file, bytes);
+  if (used !== file) note(t('{was} was there already, so this was written as {now}', { was: `/mnt/${name}/${file}`, now: `/mnt/${name}/${used}` }));
+  return used;
+}
 const fs = new Folders(openFiles, data => { localStorage.setItem(FKEY, data); }, mounted);
 try { fs.load(localStorage.getItem(FKEY)); } catch { /* none */ }
 if (!fs.home.size || !fs.home.has('/home/readme.txt')) void fs.write('/home/readme.txt', 'This is ~, the Terminal\'s own folder. Files you make here stay on this computer.\n/files holds the open documents as text (read-only).\nTry:  ls /files   grep -i total /files/*   help\n');
 
 // ---------------------------------------------------------------- PDF commands
 const active = () => { if (!state.activeDoc) throw new ShError('no file is open (open one with: open)'); return state.activeDoc; };
-/** Open files named by the words (with * and ?, or /files/… paths), or the one in view. */
+/** The open files one word names: a name, a /files/… path, or several with * and ?. None is an error: a command never
+ *  goes on with fewer files than it was given. */
+function docNamed(w: string, sh: Shell): string[] {
+  const names = fileNames(), p = sh.path(w), base = p.startsWith('/files/') ? p.slice(7) : w, one = names.get(base);
+  if (one) return [one];
+  const re = new RegExp(`^${base.replace(/[.+^${}()|[\]\\]/g, '\\$&').replace(/\*/g, '.*').replace(/\?/g, '.')}$`, 'i'), hits = [...names].filter(([n]) => re.test(n)).map(([, id]) => id);
+  if (!hits.length) throw new ShError(`no open file matches ${w || "''"} (ls /files lists them), so nothing was done`);
+  if (hits.length > 1 && !/[*?]/.test(base)) throw new ShError(`${w} could be more than one open file: write its name with the same capitals`);
+  return hits;
+}
+/** Open files named by the words, each once, or the one in view. */
 function docsNamed(words: string[], sh: Shell) {
-  const names = fileNames();
   if (!words.length) return state.activeDoc ? [state.activeDoc] : [];
-  const out: string[] = [];
-  for (const w of words) {
-    const base = sh.path(w).startsWith('/files/') ? sh.path(w).slice(7) : w;
-    const re = new RegExp(`^${base.replace(/[.+^${}()|[\]\\]/g, '\\$&').replace(/\*/g, '.*').replace(/\?/g, '.')}$`, 'i');
-    for (const [n, id] of names) if (re.test(n) && !out.includes(id)) out.push(id);
+  return [...new Set(words.flatMap(w => docNamed(w, sh)))];
+}
+/** The words of a page command: the pages (1 3-5 7: every one of them counts) and the files. An option it does not have
+ *  is refused; a word that is neither is a file's name, and refused when no such file is open. */
+function pageWords(a: string[], what: string) {
+  const no = a.find(x => /^-\D/.test(x)); if (no) throw new ShError(`${no} is not an option ${what} has (help ${what} shows how it is written)`);
+  const isPages = (x: string) => /^[\d\u0660-\u0669\u06f0-\u06f9\u0966-\u096f\u09e6-\u09ef,;\-\u2010-\u2015]+$/.test(x);
+  return { pages: a.filter(isPages), files: a.filter(x => !isPages(x)) };
+}
+/** The one file a command works on: the one named, or the one in view. */
+function oneDoc(a: string[], sh: Shell, what: string): string {
+  const { pages, files } = pageWords(a, what); if (pages.length && !files.length) files.push(...pages);
+  if (!files.length) return active();
+  const ids = docsNamed(files, sh); if (ids.length > 1) throw new ShError(`${what} takes one file at a time`);
+  return ids[0];
+}
+/** Said after a change when files were named, so it is clear which one changed. */
+const ofFile = (files: string[], id: string) => (files.length ? ` of ${controller.get(id).name}` : '');
+/** The bytes a file named in the words has now: an open one's, or a file's in a mounted folder, as the tools take them. */
+async function bytesNamed(w: string, sh: Shell): Promise<{ name: string; bytes: Uint8Array; pages: number }[]> {
+  const m = splitMount(sh.path(w));
+  if (m?.file) {
+    const f = await (await import('../app/cli')).opened({ name: m.file, bytes: await readMount(m.m, m.file) }, s => note(s));
+    return [{ name: f.name, bytes: f.bytes, pages: await renderer.withDoc(f.bytes, async (_e, doc) => doc.pages.length) }];
   }
-  if (!out.length) throw new ShError(`no open file matches ${words.join(' ')} (ls /files lists them)`);
+  const out: { name: string; bytes: Uint8Array; pages: number }[] = [];
+  for (const id of docNamed(w, sh)) { await settled(id); const c = controller.current(id); out.push({ name: controller.get(id).name, bytes: c.bytes, pages: c.pageCount }); }
   return out;
+}
+/** -o NAME, taken out of the words: the name of a new tab, so no folder in it. */
+function takeName(a: string[]): { name?: string; rest: string[] } {
+  const o = a.indexOf('-o'); if (o < 0) return { rest: a };
+  const name = a[o + 1]; if (!name) throw new ShError('-o needs a name for the new file');
+  if (/[\\/]/.test(name)) throw new ShError(`${name}: the new file opens as a tab: give it a plain name, then save it where you want it`);
+  return { name: /\.pdf$/i.test(name) ? name : `${name}.pdf`, rest: a.filter((_, i) => i !== o && i !== o + 1) };
 }
 const pagesOf = (spec: string | undefined, id: string) => {
   if (!spec) throw new ShError('say which pages, for example 3-5 or 1,4');
@@ -127,7 +165,7 @@ const def = (name: string, usage: string, help: string, cmd: AppCmd) => { app[na
 
 def('open', 'open [name]', 'Shows an open file, or chooses files to open.', async (a, io, sh) => {
   if (!a.length) { const { openFiles: pick } = await import('../app/actions'); await pick(); return 0; }
-  const [id] = docsNamed(a, sh); const { switchDoc } = await import('../app/actions'); switchDoc(id); io.out(`showing ${controller.get(id).name}\n`); return 0;
+  const id = oneDoc(a, sh, 'open'); const { switchDoc } = await import('../app/actions'); switchDoc(id); io.out(`showing ${controller.get(id).name}\n`); return 0;
 });
 def('info', 'info [file] [--json]', 'Name, pages, size and whether it is saved (--json: one line of JSON each, for scripts).', async (a, io, sh) => {
   const json = a.includes('--json'); a = a.filter(x => x !== '--json');
@@ -135,8 +173,8 @@ def('info', 'info [file] [--json]', 'Name, pages, size and whether it is saved (
   for (const id of a.length ? docsNamed(a, sh) : [active()]) { const d = controller.get(id), r = controller.current(id); io.out(`${d.name}\n  ${plural(r.pageCount, 'page')}, ${(r.bytes.length / 1048576).toFixed(2)} MB, ${controller.isDirty(id) || drawings.isDirty(id) ? 'not saved' : 'saved'}\n`); }
   return 0;
 });
-def('pages', 'pages [--json]', 'How many pages the file in view has, and their size (--json: each page\'s size in mm and turn).', async (a, io) => {
-  const id = active(), r = controller.current(id), l = await renderer.sync(id, r.id, r.bytes), sizes = new Map<string, number>();
+def('pages', 'pages [file] [--json]', 'How many pages the file in view has, and their size (--json: each page\'s size in mm and turn).', async (a, io, sh) => {
+  const id = oneDoc(a.filter(x => x !== '--json'), sh, 'pages'), r = controller.current(id), l = await renderer.sync(id, r.id, r.bytes), sizes = new Map<string, number>();
   if (a.includes('--json')) { l.doc.pages.forEach((p, i) => io.out(JSON.stringify({ page: i + 1, width_mm: Math.round(p.size.width / 72 * 254) / 10, height_mm: Math.round(p.size.height / 72 * 254) / 10, rotation: p.rotation * 90 }) + '\n')); return 0; }
   for (const p of l.doc.pages) { const k = `${Math.round(p.size.width / 72 * 25.4)} × ${Math.round(p.size.height / 72 * 25.4)} mm`; sizes.set(k, (sizes.get(k) ?? 0) + 1); }
   io.out(`${plural(r.pageCount, 'page')}: ${[...sizes].map(([k, n]) => `${n} × ${k}`).join(', ')}\n`); return 0;
@@ -146,45 +184,77 @@ function noDrawings(id: string, what: string) {
   if ([...drawings.allPages(id).values()].some(p => !isEmpty(p)))
     throw new ShError(`this file has drawings you can still edit; ${what} would put them on the wrong pages. Flatten them in Draw first, or use the Pages tool, which offers to.`);
 }
-def('rotate', 'rotate pages 90|180|270', 'Turns pages of the file in view clockwise.', async (a, io) => {
-  const id = active(), deg = Number(a[1]);
+def('rotate', 'rotate pages 90|180|270 [file…]', 'Turns pages of the file in view (or of those named) clockwise.', async (a, io, sh) => {
+  const { pages, files } = pageWords(a, 'rotate'), deg = Number(pages.pop());
   if (![90, 180, 270].includes(deg)) throw new ShError('say how far: 90, 180 or 270, for example rotate 3-5 90');
   // the Rotate tool in the app flattens drawings first too: they would stay upright on a turned page
-  noDrawings(id, 'turning pages');
-  const p = pagesOf(a[0], id); await controller.apply(id, rotate(p, deg as 90)); io.out(`rotated ${plural(p.length, 'page')}\n`); return 0;
+  /* (all of them are looked at before the first is changed) */
+  const ids = files.length ? docsNamed(files, sh) : [active()], todo = ids.map(id => { noDrawings(id, 'turning pages'); return { id, p: pagesOf(pages.join(' '), id) }; });
+  for (const { id, p } of todo) { await controller.apply(id, rotate(p, deg as 90)); io.out(`rotated ${plural(p.length, 'page')}${ofFile(files, id)}\n`); }
+  return 0;
 });
-def('delete', 'delete pages', 'Removes pages from the file in view (undo brings them back).', async (a, io) => {
-  const id = active(), p = pagesOf(a[0], id);
-  if (p.length >= controller.current(id).pageCount) throw new ShError('that would remove every page');
-  noDrawings(id, 'removing pages');
-  await controller.apply(id, deletePages(p)); io.out(`removed ${plural(p.length, 'page')}; undo brings them back\n`); return 0;
+def('delete', 'delete pages [file…]', 'Removes pages from the file in view, or from those named (undo brings them back).', async (a, io, sh) => {
+  const { pages, files } = pageWords(a, 'delete'), ids = files.length ? docsNamed(files, sh) : [active()];
+  const todo = ids.map(id => {
+    const p = pagesOf(pages.join(' '), id);
+    if (p.length >= controller.current(id).pageCount) throw new ShError('that would remove every page');
+    noDrawings(id, 'removing pages'); return { id, p };
+  });
+  for (const { id, p } of todo) { await controller.apply(id, deletePages(p)); io.out(`removed ${plural(p.length, 'page')}${ofFile(files, id)}; undo${files.length ? ` ${controller.get(id).name}` : ''} brings them back\n`); }
+  return 0;
 });
-def('extract', 'extract pages [-o name.pdf]', 'Copies pages into a new file (it opens as a tab).', async (a, io) => {
-  const id = active(), p = pagesOf(a[0], id), o = a.indexOf('-o');
-  if (o >= 0 && !a[o + 1]) throw new ShError('-o needs a name for the new file');
-  const name = o >= 0 ? a[o + 1] : `${controller.get(id).name.replace(/\.pdf$/i, '')} pages ${a[0]}.pdf`;
-  await settled(id);
-  const bytes = await extract(controller.current(id).bytes, p);
-  const { openFiles: add } = await import('../app/actions'); for (const opened of await add([{ name: /\.pdf$/i.test(name) ? name : `${name}.pdf`, bytes }])) controller.get(opened).savedRevisionId = null;
+def('extract', 'extract pages [file] [-o name.pdf]', 'Copies pages of the file in view (or the one named) into a new file, which opens as a tab.', async (a, io, sh) => {
+  const { name: given, rest } = takeName(a), { pages, files } = pageWords(rest, 'extract'), spec = pages.join(' ');
+  if (files.length > 1) throw new ShError('extract takes one file at a time');
+  if (!spec) throw new ShError('say which pages, for example 3-5 or 1,4');
+  if (!files.length) await settled(active());
+  const from = files.length ? await bytesNamed(files[0], sh) : [{ name: controller.get(active()).name, bytes: controller.current(active()).bytes, pages: controller.current(active()).pageCount }];
+  if (from.length > 1) throw new ShError('extract takes one file at a time');
+  let p: number[]; try { p = parsePages(spec, from[0].pages); } catch (e) { throw new ShError((e as Error).message); }
+  const name = given ?? `${from[0].name.replace(/\.pdf$/i, '')} pages ${pages.join(',')}.pdf`;
+  const bytes = await extract(from[0].bytes, p);
+  const { openFiles: add } = await import('../app/actions'); for (const opened of await add([{ name, bytes }])) controller.get(opened).savedRevisionId = null;
   io.out(`copied ${plural(p.length, 'page')} into ${name}\n`); return 0;
 });
-def('reverse', 'reverse', 'Puts the pages of the file in view in the opposite order.', async (_a, io) => { const id = active(); noDrawings(id, 'reversing'); await controller.apply(id, reverse(controller.current(id).pageCount)); io.out('reversed the page order\n'); return 0; });
-def('merge', 'merge files -o name.pdf', 'Combines open files (names can use * and ?) into a new file.', async (a, io, sh) => {
-  const o = a.indexOf('-o'), name = o >= 0 ? a[o + 1] : '', words = a.filter((_, i) => i !== o && i !== o + 1);
+def('reverse', 'reverse [file]', 'Puts the pages of the file in view (or the one named) in the opposite order.', async (a, io, sh) => { const id = oneDoc(a, sh, 'reverse'); noDrawings(id, 'reversing'); await controller.apply(id, reverse(controller.current(id).pageCount)); io.out('reversed the page order\n'); return 0; });
+def('merge', 'merge files -o name.pdf', 'Combines open files (names can use * and ?) into a new file, in the order given; one named twice goes in twice.', async (a, io, sh) => {
+  const { name, rest: words } = takeName(a), no = words.find(x => /^-./.test(x) && !fileNames().has(x));
+  if (no) throw new ShError(`${no} is not an option merge has (help merge shows how it is written)`);
   if (!name) throw new ShError('name the new file with -o, for example merge *.pdf -o all.pdf');
   if (!words.length) throw new ShError('say which open files to combine, for example merge *.pdf -o all.pdf');
-  const ids = docsNamed(words, sh);
+  /* (a file that is not there stops it: a merge short of one file looks like a whole one) */
+  const list: { name: string; bytes: Uint8Array; pages: number }[] = [];
+  for (const w of words) { sh.tick(); list.push(...await bytesNamed(w, sh)); }
   /* as the Merge tool does: bookmarks, form fields and page labels come too */
-  const { merge } = await import('../core/ops'), list: { name: string; bytes: Uint8Array }[] = [];
-  let pages = 0;
-  for (const id of ids) { sh.tick(); await settled(id); const c = controller.current(id); pages += c.pageCount; list.push({ name: controller.get(id).name, bytes: c.bytes }); }
+  const { merge } = await import('../core/ops'), pages = list.reduce((n, x) => n + x.pages, 0);
   const bytes = list.length > 1 ? await merge(list.slice(1)).run(list[0].bytes) : list[0].bytes.slice();
-  const { openFiles: add } = await import('../app/actions'); for (const opened of await add([{ name: /\.pdf$/i.test(name) ? name : `${name}.pdf`, bytes }])) controller.get(opened).savedRevisionId = null;
-  io.out(`merged ${plural(ids.length, 'file')} into ${name} (${plural(pages, 'page')})\n`); return 0;
+  const { openFiles: add } = await import('../app/actions'); for (const opened of await add([{ name, bytes }])) controller.get(opened).savedRevisionId = null;
+  io.out(`merged ${plural(list.length, 'file')} into ${name} (${plural(pages, 'page')})\n`); return 0;
 });
-def('undo', 'undo', 'Undoes the last page change.', async (_a, io) => { controller.undo(active()); io.out('undone\n'); return 0; });
-def('redo', 'redo', 'Does it again.', async (_a, io) => { controller.redo(active()); io.out('redone\n'); return 0; });
-def('save', 'save', 'Saves the file in view (like Ctrl+S).', async () => { const { saveActive } = await import('../app/actions'); await saveActive(); return 0; });
+def('undo', 'undo [file]', 'Undoes the last page change.', async (a, io, sh) => { if (!controller.undo(oneDoc(a, sh, 'undo'))) { io.err('nothing to undo\n'); return 1; } io.out('undone\n'); return 0; });
+def('redo', 'redo [file]', 'Does it again.', async (a, io, sh) => { if (!controller.redo(oneDoc(a, sh, 'redo'))) { io.err('nothing to do again\n'); return 1; } io.out('redone\n'); return 0; });
+def('save', 'save [name.pdf]', 'Saves the file in view (like Ctrl+S); with a name, a copy of it under that name.', async (a, io) => {
+  const { saveActive } = await import('../app/actions'), id = active();
+  if (a.length > 1) throw new ShError('save takes one name: put a name with blanks in quotes');
+  if (/^-./.test(a[0] ?? '')) throw new ShError(`${a[0]} is not an option save has`);
+  if (a[0] === '') throw new ShError('the name is empty, so nothing was saved');
+  if (a[0] === undefined || a[0] === controller.get(id).name) return (await saveActive()) ? 0 : 1;
+  /* save NAME: it was saved over the file it came from, under the old name */
+  const name = /\.\w{1,5}$/.test(a[0]) ? a[0] : `${a[0]}.pdf`;
+  if (/[\\/]/.test(name)) throw new ShError(`${a[0]}: give a plain name; the place is chosen when it is saved`);
+  if (!/\.pdf$/i.test(name)) throw new ShError(`${a[0]}: save writes a PDF: use Save as (Ctrl+Shift+S) for another type`);
+  const same = [...fileNames()].find(([n]) => n.toLowerCase() === name.toLowerCase());
+  if (same) throw new ShError(same[1] === id ? `${same[0]} is this file's own name: save alone saves it` : `${same[0]} is another open file: give another name (open ${same[0]}, then save, saves that one)`);
+  /* the same questions as Save as: the file's own tests, the slides that are hidden, a signature that will not match */
+  if (!(await (await import('../app/doc-tests')).mayPublish(id, 'saveas'))) return 1;
+  await settled(id);
+  if ((await import('../office/hidden-slides')).hiddenSlides(id).length) throw new ShError('this deck has hidden slides: use Save as (Ctrl+Shift+S), which leaves them out');
+  const d = controller.get(id), bytes = controller.current(id).bytes;
+  if (await (await import('../inspect/doc-tests')).signatureLost(d.revisions.slice(0, d.cursor).map(r => r.bytes), bytes)) io.err('this file is signed; with your changes, its signatures no longer match it\n');
+  const to = await (await import('../app/native')).keepFile(name, bytes, 'application/pdf');
+  if (!to) { io.err('not saved\n'); return 1; }
+  io.out(`saved a copy as ${to === 'download' ? `${name} (in your downloads)` : to}; ${d.name} is still the file in view\n`); return 0;
+});
 def('tool', 'tool name', 'Opens any tool, for example tool compress.', async (a, io) => {
   const [t] = findTools(a.join(' ')); if (!t) throw new ShError('no tool by that name; try part of it, for example tool ocr');
   io.out(`opening ${t.label}…\n`); const { runTool } = await import('../app/actions'); await runTool(t.id); return 0;
@@ -280,16 +350,18 @@ def('record', 'record start NAME | record stop', 'Keeps the commands that match 
     if (!recording) throw new ShError('nothing is being recorded (record start NAME begins)');
     const r = recording; recording = null;
     if (!r.lines.length) { io.out('nothing was recorded: no tool was used from its window\n'); return 1; }
-    const p = `/home/${r.name}.sh`, text = `# recorded ${new Date().toLocaleString()}: run with sh ~/${r.name}.sh\n${r.lines.join('\n')}\n`;
-    if (!(await sh.fs.write(p, text))) throw new ShError(`~/${r.name}.sh: ${sh.fs.whyNot?.(p) ?? 'not written'}`);
-    io.out(`saved ${r.lines.length} command${r.lines.length === 1 ? '' : 's'} as ~/${r.name}.sh\n`); return 0;
+    /* (a recording never takes the place of one that is there) */
+    let as = r.name; for (let n = 2; await sh.fs.info(`/home/${as}.sh`); n++) as = `${r.name}-${n}`;
+    const p = `/home/${as}.sh`, text = `# recorded ${new Date().toLocaleString()}: run with sh ~/${as}.sh\n${r.lines.join('\n')}\n`;
+    if (!(await sh.fs.write(p, text))) throw new ShError(`~/${as}.sh: ${sh.fs.whyNot?.(p) ?? 'not written'}`);
+    io.out(`saved ${r.lines.length} command${r.lines.length === 1 ? '' : 's'} as ~/${as}.sh${as !== r.name ? ` (${r.name}.sh was there already)` : ''}\n`); return 0;
   }
   io.out(recording ? `recording ${recording.lines.length} command${recording.lines.length === 1 ? '' : 's'} so far (record stop saves them)\n` : 'not recording (record start NAME begins)\n');
   return 0;
 });
 
 // ---------------------------------------------------------------- panel
-interface Pane { el: HTMLElement; sh: Shell; out: HTMLElement; input: HTMLInputElement; busy: boolean; hpos: number }
+interface Pane { el: HTMLElement; sh: Shell; out: HTMLElement; input: HTMLInputElement; busy: boolean; hpos: number; /** the line being typed, kept while older ones are looked at */ draft: string; /** nano is open here with changes not saved: asks, and says whether it may be closed */ leave?: () => Promise<boolean> }
 let panel: HTMLElement | null = null;
 const panes: Pane[] = [];
 /** A dim line in the Terminal, if it is open (the command a window just did). */
@@ -310,8 +382,16 @@ const ICON = {
   close: '<svg class="ico sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>',
 };
 
+/** Whether these panes may go: text typed in nano and not saved is asked about first, as for a document. */
+let asking = false;
+async function mayClose(list: Pane[]): Promise<boolean> {
+  if (asking) return false;
+  asking = true;
+  try { for (const p of list) if (p.leave && !(await p.leave())) return false; return true; } finally { asking = false; }
+}
 export function toggleTerminal(force?: boolean) {
   const open = force ?? !panel;
+  if (!open && panes.some(p => p.leave)) { void mayClose([...panes]).then(ok => { if (ok) { panes.forEach(p => { p.leave = undefined; }); toggleTerminal(false); } }); return; }
   if (!open) { panel?.remove(); panel = null; panes.length = 0; document.querySelector('.app')?.classList.remove('term-right'); document.querySelector('[data-act="terminal"]')?.setAttribute('aria-pressed', 'false'); return; }
   if (!panel) {
     panel = document.createElement('section');
@@ -359,7 +439,11 @@ function wirePanel(p: HTMLElement) {
     const b = (e.target as HTMLElement).closest<HTMLElement>('[data-term]')?.dataset.term;
     if (b === 'close') toggleTerminal(false);
     if (b === 'dock') { layout.dock = layout.dock === 'right' ? 'bottom' : 'right'; saveLayout(); place(); paintHead(); panes[0]?.input.focus(); }
-    if (b === 'split') { if (panes.length > 1) { const x = panes.pop()!; x.el.remove(); } else addPane(); layout.split = panes.length > 1; saveLayout(); paintHead(); panes.at(-1)?.input.focus(); }
+    if (b === 'split') void (async () => {
+      const x = panes.length > 1 ? panes.at(-1)! : null;
+      if (x) { if (!(await mayClose([x])) || !panes.includes(x)) return; panes.splice(panes.indexOf(x), 1); x.el.remove(); } else addPane();
+      layout.split = panes.length > 1; saveLayout(); paintHead(); panes.at(-1)?.input.focus();
+    })();
   });
   // drag the edge to resize; arrows on the focused edge do it from the keyboard
   const grip = p.querySelector<HTMLElement>('.term-grip')!;
@@ -387,7 +471,7 @@ function addPane() {
   panel!.querySelector('.term-panes')!.append(el);
   const sh = new Shell(fs, app);
   sh.cwd = '/files'; sh.vars.set('PWD', '/files'); sh.history = history;
-  const pane: Pane = { el, sh, out: el.querySelector('.term-out')!, input: el.querySelector('input')!, busy: false, hpos: history.length };
+  const pane: Pane = { el, sh, out: el.querySelector('.term-out')!, input: el.querySelector('input')!, busy: false, hpos: history.length, draft: '' };
   panes.push(pane);
   el.querySelector('.term-ps')!.textContent = promptLine(sh);
   wirePane(pane);
@@ -410,6 +494,9 @@ function write(p: Pane, s: string, kind?: 'err' | 'dim' | 'cmd') {
   p.out.scrollTop = p.out.scrollHeight;
 }
 
+/* Lines pasted together stay several lines, shown with a sign between them, and run in turn when Enter is pressed. The
+   box dropped the line ends, and two commands became one (rm a.txt and b.txt on the next line: rm a.txt b.txt) */
+const NL = '\u23ce', shownLine = (s: string) => s.replace(/\n/g, NL), typedLine = (s: string) => s.replace(/\u23ce/g, '\n');
 async function run(p: Pane, line: string) {
   write(p, `${promptLine(p.sh)} `, 'dim'); write(p, line + '\n', 'cmd');
   if (!line.trim()) return;
@@ -433,7 +520,10 @@ async function run(p: Pane, line: string) {
 async function complete(p: Pane) {
   const v = p.input.value.slice(0, p.input.selectionStart ?? p.input.value.length), rest = p.input.value.slice(v.length);
   // the word being typed: anything up to the last unescaped space or separator (a\;b is one word)
-  const m = /(^|[\s|;&(<>])((?:\\.|[^\s|;&()<>"'\\])*)$/.exec(v)!; const word = m[2], before = v.slice(0, v.length - word.length);
+  const m = /(^|[\s|;&(<>])((?:\\.|[^\s|;&()<>"'\\])*)$/.exec(v);
+  /* (inside a quote that is still open there is nothing to complete) */
+  if (!m) return;
+  const word = m[2], before = v.slice(0, v.length - word.length);
   const typed = shellUnescape(word), first = !/\S/.test(before.replace(/.*[|;&(]/, ''));
   let pool: string[];
   const cmdWord = before.replace(/.*[|;&(]/, '').trim().split(/\s+/)[0] ?? '';
@@ -446,7 +536,7 @@ async function complete(p: Pane) {
   }
   const hits = pool.filter(h => h.toLowerCase().startsWith(typed.toLowerCase())).sort();
   // names go in escaped (Quarter;1.txt becomes Quarter\;1.txt), so the shell reads them as one file name
-  const put = (s: string, done: boolean) => { const q = shellEscape(s), end = done && !s.endsWith('/') ? ' ' : ''; p.input.value = before + q + end + rest; const at = (before + q + end).length; p.input.setSelectionRange(at, at); };
+  const put = (s: string, done: boolean) => { const q = /^~(\/|$)/.test(word) ? s.slice(0, 1) + shellEscape(s.slice(1)) : shellEscape(s), end = done && !s.endsWith('/') ? ' ' : ''; p.input.value = before + q + end + rest; const at = (before + q + end).length; p.input.setSelectionRange(at, at); };
   if (hits.length === 1) put(hits[0], true);
   else if (hits.length > 1) { const c = commonStart(hits); if (c.length > typed.length) put(c, false); else write(p, hits.map(h => h.split('/').filter(Boolean).pop() + (h.endsWith('/') ? '/' : '')).join('  ') + '\n', 'dim'); }
 }
@@ -464,10 +554,15 @@ function wirePane(p: Pane) {
     if (e.key === 'l' && e.ctrlKey) { e.preventDefault(); p.out.textContent = ''; return; }
     if (e.key === 'Tab') { e.preventDefault(); void complete(p); return; }
     if (p.busy) { if (e.key === 'Enter') e.preventDefault(); return; }
-    if (e.key === 'Enter') { const v = input.value; input.value = ''; void run(p, v); }
-    else if (e.key === 'ArrowUp') { e.preventDefault(); p.hpos = Math.max(0, p.hpos - 1); input.value = history[p.hpos] ?? ''; }
-    else if (e.key === 'ArrowDown') { e.preventDefault(); p.hpos = Math.min(history.length, p.hpos + 1); input.value = history[p.hpos] ?? ''; }
+    if (e.key === 'Enter') { const v = typedLine(input.value); input.value = ''; void run(p, v); }
+    else if (e.key === 'ArrowUp') { e.preventDefault(); if (p.hpos >= history.length) p.draft = input.value; p.hpos = Math.max(0, p.hpos - 1); input.value = shownLine(history[p.hpos] ?? p.draft); }
+    else if (e.key === 'ArrowDown') { e.preventDefault(); if (p.hpos >= history.length) return; p.hpos++; input.value = p.hpos >= history.length ? p.draft : shownLine(history[p.hpos]); }
     else if (e.key === 'Escape') { e.preventDefault(); if (input.value) input.value = ''; else toggleTerminal(false); }
+  });
+  input.addEventListener('paste', e => {
+    const s = (e.clipboardData?.getData('text/plain') ?? '').replace(/\r\n?/g, '\n').replace(/\n+$/, '');
+    if (!s.includes('\n')) return;
+    e.preventDefault(); input.setRangeText(shownLine(s), input.selectionStart ?? 0, input.selectionEnd ?? 0, 'end');
   });
 }
 
@@ -485,7 +580,7 @@ function editor(sh: Shell, path: string, text: string, viewOnly: boolean): Promi
   const ta = ed.querySelector('textarea')!; ta.value = text; ta.readOnly = true;
   p.el.append(ed); p.el.classList.add('editing');
   const state_ = ed.querySelector<HTMLElement>('.ed-state')!;
-  let dirty = false, target = path, lastFind = '';
+  let dirty = false, target = path, lastFind = '', was = text;
   ta.addEventListener('input', () => { dirty = true; state_.textContent = t('changed'); });
   const find = async (again: boolean) => {
     const q = again && lastFind ? lastFind : await ask(t('Find'), lastFind); if (!q) return; lastFind = q;
@@ -504,8 +599,24 @@ function editor(sh: Shell, path: string, text: string, viewOnly: boolean): Promi
     if (inp) { inp.value = v; inp.focus(); inp.select(); inp.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); end(inp.value); } else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); end(null); } }); }
     else { bar.tabIndex = 0; bar.focus(); bar.addEventListener('keydown', e => { e.preventDefault(); e.stopPropagation(); const k = e.key.toLowerCase(); if (k === 'y') end('y'); else if (k === 'n' || k === 'escape') end(null); }); }
   });
+  /** Writes the text; false when it was not. What another pane or command wrote there since is not replaced unasked. */
+  const save = async (): Promise<boolean> => {
+    let to = target;
+    if (!writable) { const n = await ask(t('Save a copy in ~ as'), (path.split('/').pop() ?? 'copy').replace(/\.pdf$/i, '.txt')); if (!n) return false; to = await sh.at(n.startsWith('/') ? n : `/home/${n.replace(/^~\//, '')}`); }
+    const now = to ? await sh.fs.read(to) : null, mine = to === target ? was : null;
+    if (now !== null && now !== mine && now !== ta.value && !(await ask(mine === null ? t('A file with this name is there already. Replace it?') : t('This file was changed since you opened it. Replace it with your text?'), '', true))) return false;
+    const mineNow = ta.value;
+    if (!(await sh.fs.write(to, mineNow))) { state_.textContent = t('not saved: {why}', { why: to ? fs.whyNot(to) : sh.wrong }); return false; }
+    target = to; was = mineNow;
+    dirty = ta.value !== mineNow; state_.textContent = t('saved {path}', { path: to.replace(/^\/home/, '~') }); return true;
+  };
+  p.leave = viewOnly ? undefined : async () => {
+    if (!dirty) return true;
+    const a = await (await import('../app/form')).askUnsaved(t('Save changes to {name}?', { name: shown }));
+    return a === 'discard' || (a === 'save' && await save());
+  };
   return new Promise(done => {
-    const close = () => { ed.remove(); p.el.classList.remove('editing'); p.input.focus(); done(); };
+    const close = () => { p.leave = undefined; ed.remove(); p.el.classList.remove('editing'); p.input.focus(); done(); };
     ta.addEventListener('keydown', async e => {
       const k = e.key.toLowerCase();
       if (viewOnly && !e.ctrlKey) {
@@ -517,9 +628,7 @@ function editor(sh: Shell, path: string, text: string, viewOnly: boolean): Promi
       }
       if (e.ctrlKey && k === 's') {
         e.preventDefault();
-        if (!writable) { const n = await ask(t('Save a copy in ~ as'), (path.split('/').pop() ?? 'copy').replace(/\.pdf$/i, '.txt')); if (!n) return; target = await sh.at(n.startsWith('/') || n.startsWith('~') ? n : `~/${n}`); }
-        if (await sh.fs.write(target, ta.value)) { dirty = false; state_.textContent = t('saved {path}', { path: target.replace(/^\/home/, '~') }); }
-        else state_.textContent = t('not saved: {why}', { why: target ? fs.whyNot(target) : sh.wrong });
+        await save();
       } else if (e.ctrlKey && k === 'x') { e.preventDefault(); if (dirty && !(await ask(t('Close without saving the changes?'), '', true))) return; close(); }
       else if (e.ctrlKey && k === 'f') { e.preventDefault(); void find(false); }
       else if (e.key === 'Tab') { e.preventDefault(); const s = ta.selectionStart; ta.setRangeText('  ', s, ta.selectionEnd, 'end'); dirty = true; }
@@ -541,6 +650,6 @@ export async function runLine(line: string): Promise<{ code: number; out: string
   try { code = await sh.run(line, { stdin: null, out: s => { out = cap(out, s); }, err: s => { err = cap(err, s); } }); }
   catch (e) { code = 1; err += (e as Error).message; }
   /* (a line run from Ask is kept in the Terminal's history too, so it can be run again there) */
-  history.push(line); try { localStorage.setItem(HKEY, JSON.stringify(history.slice(-500))); } catch { /* not kept */ }
+  const end = history.length; history.push(line); panes.forEach(q => { if (q.hpos === end) q.hpos = history.length; }); try { localStorage.setItem(HKEY, JSON.stringify(history.slice(-500))); } catch { /* not kept */ }
   return { code, out: out.replace(/\x1bc/g, '').replace(/\f/g, '\n'), err };
 }

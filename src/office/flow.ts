@@ -8,6 +8,7 @@ import type { Prim } from '../draw/display';
 import type { Operation } from '../core/controller';
 import { saveDrawingsOp, type TextLayout } from '../draw/pdf';
 import { layoutPages } from '../text/layout';
+import { firstNumbers } from './docx-lists';
 import { uid, flowFrame } from '../draw/model';
 import { STYLES } from '../text/word';
 import { visibleBox } from '../core/page-size';
@@ -189,7 +190,7 @@ export async function documentOp(pages: Map<number, DPage>, mode: 'editable' | '
   }
   // the text as it is laid out: note marks numbered in order, endnotes after the text
   const notes = withNotes(f.html, f.flow!.notes ?? []);
-  const secs = sections(notes.html, [paper.w, paper.h]);
+  const secs = sections(firstNumbers(notes.html), [paper.w, paper.h]);
   // each section's margins, headers and page numbers: its own, or those of the section before it
   const own = f.flow!.sects ?? {}, hf0 = f.flow!.hf;
   const per: { M: Margins; hf?: HFSet; start?: number; fmt: PageFmt }[] = [];

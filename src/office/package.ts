@@ -5,8 +5,9 @@
 // relationships and content types kept consistent. In Excel, a cell that was not changed keeps its exact original
 // XML, so its borders, number formats and rich text stay as Excel wrote them.
 import { setSmartWords } from './smartart';
-import { addInto, afterBreak, around, atBreaks, breaksBack, marksIn, marksNow, ownMarks, bodyBlocks, blocksOf, childrenOf, floatBack, headingWords, numbersBack, numbersOf, joinParas, endsInWords, listBack, mendBookmarks, parasIn, plainText, sectionEnds, tocBack } from './docx-keep';
+import { addInto, afterBreak, around, atBreaks, bookmarksBack, fontsOf, styleFonts, breaksBack, marksIn, marksNow, ownMarks, bodyBlocks, blocksOf, childrenOf, floatBack, headingWords, numbersBack, numbersOf, joinParas, endsInWords, listBack, mendBookmarks, parasIn, plainText, sectionEnds, tocBack } from './docx-keep';
 import { inlineBack } from './docx-inline';
+import { storeAnswers } from './docx-forms';
 import { docxToHtml, htmlToDocx } from './docx-io';
 import { showIn } from './pptx-timing';
 import { bytesKey, keepOwnShapes, ownLooks, OWN_REL, relKeyed } from './pptx-keep';
@@ -576,9 +577,10 @@ export function mergeDocx(original: Uint8Array, fresh: Uint8Array, keep: Record<
   /* (two tables side by side would join, and the body cannot end on one: an empty paragraph between, as written new) */
   if (keptBlocks) body = body.replace(/<\/w:tbl>(?=\s*(?:<w:tbl\b|<w:sectPr\b|<\/w:body>))/g, '</w:tbl><w:p/>');
   body = ownMarks(breaksBack(body, other), oBlocks);
-  body = sectionEnds(body, endsInWords(oBlocks));
+  body = bookmarksBack(sectionEnds(body, endsInWords(oBlocks)), oBlocks);
   // the sections: the original's settings, with the page, headers, footers and page numbers as saved here. Each is
-  body = mendBookmarks(body);
+  body = storeAnswers(mendBookmarks(body), out);
+  { const at = (k: string) => { const r = oRels.find(q => ofType(q, k)); return r ? txt(O, resolve(main, r.target)) : ''; }, fonts = fontsOf(at('styles'), at('theme')); body = styleFonts(body, fonts); for (const n of Object.keys(out)) if (/^word\/(header|footer|footnotes|endnotes|comments)\d*\.xml$/.test(n) && out[n] !== O[n]) set(out, n, styleFonts(txt(out, n), fonts)); }
   // marked with the section it was read from (PBS); the last one always goes into the original's last
   const oDoc = txt(O, main), oSects = sectionsOf(oDoc), from = (x: string) => { const k = /<!--PBS:(\d+)-->/.exec(x)?.[1]; return k === undefined ? undefined : oSects[Number(k)]; };
   const plain = (x: string) => x.replace(/<!--PBS:\d+-->/, '');
@@ -614,7 +616,7 @@ export function mergeDocx(original: Uint8Array, fresh: Uint8Array, keep: Record<
       body = body.replace(/(<wp:docPr\b[^>]*\bid=")(\d+)"/g, (m, a: string, i: string) => { if (!seen.has(Number(i))) { seen.add(Number(i)); return m; } return `${a}${++top}"`; });
     }
   }
-  body = body.replace(/<w:numPr w:pbf="[^"]*"\/>/g, '').replace(/<w:numId w:pbo="/g, '<w:numId w:val="').replace(/(<w:numId w:val="\d+") w:pbf="\w+"/g, '$1');
+  body = body.replace(/<w:numPr w:pbf="[^"]*"\/>/g, '').replace(/<w:numId w:pbo="/g, '<w:numId w:val="').replace(/(<w:numId w:val="\d+")(?: w:pbl="[^"]*")? w:pbf="\w+"/g, '$1');
   set(out, main, body);
   cleanKept();
   /* headers and footers changed here: what floats in them (a logo beside the words, a text box) goes back as Word had it,

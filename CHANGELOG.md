@@ -111,6 +111,10 @@ Holds everything made for 1.2.1, which was not released.
 - PDF to Word and Markdown carry filled-in form answers, and leave out words that do not show on the page, saying so
 - Secure Export takes out text outside the visible page, transparent text and answers in hidden fields. A second signature no
   longer covers the first, and names with accents are right in it. Extract attachments finds files in paper-clip comments
+- Word: cross references still find a clause after it is edited, form answers (boxes, dates, lists) are saved as the form
+  keeps them, and a file's own fonts are not replaced. Clause numbers on screen follow every edit
+- Terminal: a line it does not fully understand is refused before anything runs. sed -i, tee, uniq and awk write only when all
+  went well; the PDF commands use the file you name; set -e, -u and -C work; unsaved text in nano is asked about
 - A PDF whose page is cut short says which page. Scan asks before it leaves out a page that looks scanned twice
 - Web Studio: code typed in the pane is saved with the page. Notes to Markdown: Todo and TODO are two files on Windows
 - Ask: rotate only landscape pages and compress, or compress and stamp the first page, is one plan

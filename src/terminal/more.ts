@@ -30,9 +30,9 @@ const stopped = (sh: Shell) => { if (sh.stop) throw new ShError('^C'); };
 async function readText(sh: Shell, f: string | undefined, io: Io): Promise<string | null> {
   if (f === undefined || f === '-') { if (io.stdin === null) throw new ShError(noInput); return io.stdin; }
   const p = await sh.at(f);
-  if (await sh.fs.isDir(p)) { io.err(`${f}: is a folder\n`); return null; }
+  if (await sh.fs.isDir(p)) { sh.faults++; io.err(`${f}: is a folder\n`); return null; }
   const t = await sh.fs.read(p);
-  if (t === null) io.err(`${f}: no such file\n`);
+  if (t === null) { sh.faults++; io.err(`${f}: no such file\n`); }
   return t;
 }
 /** The places whose files have their own bytes: the open documents (/files) and mounted folders (/mnt). */
@@ -43,8 +43,8 @@ const ownBytes = (p: string) => /^\/(files|mnt)\//.test(p);
 export async function fileBytes(sh: Shell, f: string, io: Io): Promise<Uint8Array | null> {
   const p = await sh.at(f);
   const b = await rawBytes(sh, p); if (b) return b;
-  if (ownBytes(p)) { io.err(await sh.fs.info(p) ? `${f}: its bytes could not be read\n` : `${f}: no such file\n`); return null; }
-  const t = await sh.fs.read(p); if (t === null) { io.err(`${f}: no such file\n`); return null; }
+  if (ownBytes(p)) { sh.faults++; io.err(await sh.fs.info(p) ? `${f}: its bytes could not be read\n` : `${f}: no such file\n`); return null; }
+  const t = await sh.fs.read(p); if (t === null) { sh.faults++; io.err(`${f}: no such file\n`); return null; }
   return utf8(t);
 }
 /** Past this a dump is no use on a screen, and the whole file would sit in memory twice. */

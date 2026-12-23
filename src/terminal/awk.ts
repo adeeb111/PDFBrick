@@ -177,6 +177,15 @@ export function parseAwk(src: string): { rules: Rule[]; funcs: Map<string, { par
     if (!is('{')) { pat = expr(); if (eat(',')) pat2 = expr(); }
     if (eat('{')) rules.push({ pat, pat2, body: block() }); else rules.push({ pat, pat2 });
   }
+  /* a function that is not there is found now, not at the first line that calls it (files may be half written by then) */
+  const look = (x: unknown): void => {
+    if (Array.isArray(x)) { x.forEach(look); return; }
+    if (!x || typeof x !== 'object') return;
+    const c = x as { k?: string; n?: string };
+    if (c.k === 'call' && !BUILT_IN.has(c.n!) && !funcs.has(c.n!)) throw new AwkError(`${c.n}() is not a function awk knows`);
+    Object.values(x).forEach(look);
+  };
+  look(rules); look([...funcs.values()].map(f => f.body));
   return { rules, funcs };
 }
 
@@ -259,13 +268,13 @@ export function sprintf(fmt: string, args: V[], shell = false): string {
   });
 }
 
-/** Runs an awk program over the input. `files` writes print > "name" output. */
-export function runAwk(src: string, input: { name: string; text: string }[], opt: { fs?: string; vars?: Record<string, string>; tick?: () => void } = {}): { out: string; err: string; files: Map<string, string>; code: number } {
+/** Runs an awk program over the input. `files` writes print > "name" output (`adds`: those written with >>). */
+export function runAwk(src: string, input: { name: string; text: string }[], opt: { fs?: string; vars?: Record<string, string>; tick?: () => void } = {}): { out: string; err: string; files: Map<string, string>; adds: Set<string>; code: number } {
   const { rules, funcs } = parseAwk(src);
   const G = new Map<string, V>([['FS', opt.fs ?? ' '], ['OFS', ' '], ['ORS', '\n'], ['RS', '\n'], ['NR', 0], ['NF', 0], ['FNR', 0], ['FILENAME', ''], ['SUBSEP', '\x1c'], ['RSTART', 0], ['RLENGTH', -1], ['CONVFMT', '%.6g'], ['OFMT', '%.6g']]);
   const A = new Map<string, Map<string, V>>();
   let out = '', err = '', fields: string[] = [], rec = '';
-  const files = new Map<string, string>();
+  const files = new Map<string, string>(), adds = new Set<string>();
   const ranges = new Map<Rule, boolean>();
   let locals: Map<string, V | Map<string, V>>[] = [];
   let seed = 1;
@@ -405,7 +414,9 @@ export function runAwk(src: string, input: { name: string; text: string }[], opt
     const name = str(ev(to.e));
     if (name === '/dev/stdout' || name === '-') { out += s; return; }
     if (name === '/dev/stderr') { err += s; return; }
-    files.set(name, (to.op === '>>' || files.has(name) ? files.get(name) ?? '' : '') + s);
+    /* (>> adds to what the file already holds: the one who writes the files is told) */
+    if (to.op === '>>' && !files.has(name)) adds.add(name);
+    files.set(name, (files.get(name) ?? '') + s);
   };
   const run = (body: S[]) => { for (const s of body) exec(s); };
   const exec = (s: S) => {
@@ -474,5 +485,5 @@ export function runAwk(src: string, input: { name: string; text: string }[], opt
     else if (e instanceof Brk || e instanceof Cont || e instanceof Next || e instanceof NextFile) { /* outside a loop: nothing */ }
     else throw e;
   }
-  return { out, err, files, code };
+  return { out, err, files, adds, code };
 }

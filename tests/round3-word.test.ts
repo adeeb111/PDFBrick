@@ -28,7 +28,7 @@ describe('lists numbered 1.1', () => {
   });
   it('an edit somewhere else leaves the numbered paragraphs verbatim', () => { const x = doc(save(o(), h => h.replace('Between', 'Beside'))); for (const s of [li('Fee', 1), li('How', 1), li('Late', 1)]) expect(x).toContain(s); });
   it('Write is told the levels above, and a list that goes on starts where it was', () => {
-    const h = docxToHtml(o()).html; expect(h).toContain('data-lvt="%1.%n"'); expect(h).toMatch(/<ol start="2"[^>]*><li style="list-style-type:none"><ol start="2" data-lvt="%1\.%n">/);
+    const h = docxToHtml(o()).html; expect(h).toContain('data-lvt="%1.%n"'); expect(h).toMatch(/<ol start="2"[^>]*><li style="list-style-type:none"><ol start="2" data-lvt="%1\.%n"[^>]*>/);
   });
   it('a new Word file counts them the same way', () => {
     const d = docxToHtml(o()), n = part(htmlToDocx(d.html, d.page, 'x'), 'word/numbering.xml'); expect(n).toContain('<w:lvlText w:val="%1.%2"/>');

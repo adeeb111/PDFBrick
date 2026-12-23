@@ -21,7 +21,7 @@ export interface Vfs {
 }
 /** `feed` is what is left of the input for `read`: shared by every command fed from one pipe or `< file`, so each
  *  `read` in a `while read` loop takes the next line. */
-export interface Io { stdin: string | null; out(s: string): void; err(s: string): void; feed?: { rest: string }; /** the output is read by a command or kept in a file, not shown: ls then writes one name a line */ piped?: boolean }
+export interface Io { stdin: string | null; out(s: string): void; err(s: string): void; feed?: { rest: string }; /** the output is read by a command or kept in a file, not shown: ls then writes one name a line */ piped?: boolean; /** what is piped in is not whole: a command before it could not read a file, or failed */ bad?: boolean }
 /** A command the app adds (the PDF ones). Returns the exit code. */
 export type AppCmd = (args: string[], io: Io, sh: Shell) => Promise<number>;
 
@@ -41,13 +41,15 @@ export function closest(word: string, names: string[]): string | null {
   }
   return best;
 }
-class Exit { constructor(public code: number) {} }
+/** Ends a script or a line. `failed`: set -e ended it, not the word exit (the Terminal's window then stays open). */
+class Exit { constructor(public code: number, public failed = false) {} }
 class Flow { constructor(public kind: 'break' | 'continue' | 'return', public n = 1, public code = 0) {} }
 
 // ---------------------------------------------------------------- tokens
 /* at: where the token starts in the line, so (( is told from ( ( */
-type Tok = { t: 'w'; v: string; at?: number } | { t: 'op'; v: string; at?: number };
-const REDIRS = ['1>&2', '1>&1', '2>&1', '2>&2', '>&2', '>&1', '&>>', '1>>', '2>>', '&>', '1>', '2>', '>>', '>', '<'];
+/* fd: a number written right before a < or > (3>) */
+type Tok = { t: 'w'; v: string; at?: number; fd?: string } | { t: 'op'; v: string; at?: number; fd?: string };
+const REDIRS = ['>|', '1>&2', '1>&1', '2>&1', '2>&2', '>&2', '>&1', '&>>', '1>>', '2>>', '&>', '1>', '2>', '>>', '>', '<'];
 const OPS = ['&&', '||', ';;', ...REDIRS, '|', ';', '&', '(', ')', '\n'];
 
 /** A file name written for the shell: characters the shell reads specially get a backslash (Tab completion). */
@@ -73,7 +75,7 @@ export function lex(src: string): Tok[] {
     if (c === ' ' || c === '\t' || c === '\r') { push(); i++; continue; }
     // 1>, 2> and 2>&1 only as their own word
     const op = OPS.find(o => src.startsWith(o, i) && (!/^[12]/.test(o) || !inWord));
-    if (op) { push(); out.push({ t: 'op', v: op, at: i }); i += op.length; continue; }
+    if (op) { const fd = inWord && /^[<>]/.test(op) && /^\d+$/.test(w) ? w : undefined; push(); out.push({ t: 'op', v: op, at: i, fd }); i += op.length; continue; }
     w += c; inWord = true; i++;
   }
   push();
@@ -133,10 +135,68 @@ type Node =
   | { k: 'arith'; expr: string; redirs: Redir[] }
   | { k: 'cfor'; init: string; cond: string; step: string; body: Node; redirs: Redir[] };
 
+/** What a word holds that is read later: the commands of each $( ) and ` `, and the inside of each ${ }. */
+function inside(w: string): { subs: string[]; forms: string[] } {
+  const subs: string[] = [], forms: string[] = [];
+  const scan = (s: string, dq: boolean) => {
+    for (let i = 0; i < s.length; i++) {
+      const c = s[i];
+      if (c === '\\') { i++; continue; }
+      if (c === "'" && !dq) { const e = s.indexOf("'", i + 1); if (e < 0) return; i = e; continue; }
+      if (c === '"' && !dq) { const e = closeDq(s, i); scan(s.slice(i + 1, e), true); i = e; continue; }
+      if (c === '`') { const e = s.indexOf('`', i + 1); if (e < 0) return; subs.push(s.slice(i + 1, e)); i = e; continue; }
+      if (c !== '$') continue;
+      if (s[i + 1] === '(') { const e = closeParen(s, i + 1); if (s[i + 2] !== '(') subs.push(s.slice(i + 2, e)); i = e; }
+      else if (s[i + 1] === '{') { const e = closeBrace(s, i + 1), f = s.slice(i + 2, e); forms.push(f); scan(f, true); i = e; }
+    }
+  };
+  scan(w, false);
+  return { subs, forms };
+}
+/** The forms of ${ } known here (the name, then what is done with it). */
+const FORM = /^([A-Za-z_]\w*|[0-9@*#?])(?::?([-=+?])(.*)|(#{1,2}|%{1,2})(.*)|\/(\/?)((?:\\.|[^/\\])*)\/?(.*)|:(-?\d+)(?::(-?\d+))?)?$/s;
+const knownForm = (f: string) => /^#([A-Za-z_]\w*|[0-9@*#?])$/.test(f) || f === '#' || FORM.test(f);
+/** Every command of a line, with the words it was written with (those in $( ) too). */
+function* commandsOf(n: Node): Generator<Extract<Node, { k: 'cmd' }>> {
+  const within = function* (words: string[]) { for (const w of words) for (const s of inside(w).subs) yield* commandsOf(parse(s)); };
+  switch (n.k) {
+    case 'cmd': yield n; yield* within([...n.words, ...n.assigns, ...n.redirs.map(r => r.to)]); return;
+    case 'pipe': for (const p of n.parts) yield* commandsOf(p); return;
+    case 'and': case 'or': yield* commandsOf(n.a); yield* commandsOf(n.b); return;
+    case 'list': for (const x of n.items) yield* commandsOf(x); return;
+    case 'if': for (const a of n.arms) { yield* commandsOf(a.cond); yield* commandsOf(a.body); } if (n.else) yield* commandsOf(n.else); return;
+    case 'for': yield* within(n.items ?? []); yield* commandsOf(n.body); return;
+    case 'while': yield* commandsOf(n.cond); yield* commandsOf(n.body); return;
+    case 'case': yield* within([n.word]); for (const a of n.arms) yield* commandsOf(a.body); return;
+    case 'group': case 'func': case 'time': case 'cfor': yield* commandsOf(n.body); return;
+    case 'arith': return;
+  }
+}
+/** A word as it is typed, or null when only running the line says what it is ($x, $( ), *, {a,b}). */
+function plainWord(w: string): string | null {
+  if (w === '[' || w === '[[') return w;
+  let r = '';
+  for (let i = 0; i < w.length; i++) {
+    const c = w[i];
+    if (c === "'") { const e = w.indexOf("'", i + 1); r += w.slice(i + 1, e); i = e; }
+    else if (c === '"') { const e = closeDq(w, i), s = w.slice(i + 1, e); if (/[$`]/.test(s.replace(/\\[^]/g, ''))) return null; r += s.replace(/\\([$`"\\])/g, '$1').replace(/\\\n/g, ''); i = e; }
+    else if (c === '\\') r += w[++i] ?? '';
+    else if (/[$`*?[{~]/.test(c)) return null;
+    else r += c;
+  }
+  return r;
+}
+
 const RESERVED = new Set(['then', 'elif', 'else', 'fi', 'do', 'done', 'esac', '}', 'in']);
 
 export function parse(src: string): Node {
   const t = lex(src); let i = 0;
+  /* what is inside $( ) and ${ } is read now too: found wrong only when it was reached, the first half of a line had run */
+  for (const x of t) if (x.t === 'w' && /[$`]/.test(x.v)) {
+    const { subs, forms } = inside(x.v);
+    for (const f of forms) if (!knownForm(f)) throw new ShError(`\${${f}}: not a form this shell knows`);
+    for (const s of subs) parse(s);
+  }
   const peek = () => t[i], isW = (v: string) => t[i]?.t === 'w' && t[i].v === v, isOp = (v: string) => t[i]?.t === 'op' && t[i].v === v;
   const skipNl = () => { while (isOp('\n') || isOp(';')) i++; };
   const expectW = (v: string) => { if (!isW(v)) throw new ShError(`expected "${v}"${peek() ? ` near "${peek()!.v.replace('\n', '\\n')}"` : ' at the end'}`); i++; };
@@ -146,6 +206,10 @@ export function parse(src: string): Node {
       while (isOp('\n') || isOp(';') || isOp('&')) i++;
       if (!peek() || (peek()!.t === 'w' && stop.includes(peek()!.v)) || isOp(')') || isOp(';;')) break;
       items.push(andOr());
+      /* one command ends at ; & or a new line. echo a (1).txt was read as two commands, and the first one ran */
+      const x = peek();
+      if (!x || isOp('\n') || isOp(';') || isOp('&') || isOp(')') || isOp(';;') || (x.t === 'w' && stop.includes(x.v))) continue;
+      throw new ShError(x.v === '(' ? 'a ( in the middle of a command: put a name with brackets in quotes, "report (1).txt" (lists, a=(x y), are not known here)' : `"${x.v}" was not expected here: a ; is missing before it`);
     }
     return items.length === 1 ? items[0] : { k: 'list', items };
   };
@@ -173,10 +237,12 @@ export function parse(src: string): Node {
   const redirs = (): Redir[] => {
     const r: Redir[] = [];
     while (peek()?.t === 'op' && REDIRS.includes(peek()!.v)) {
+      /* (3> f: read as the word 3 and a >, it wrote a 3 into the file; in (( 3>5 )) it is a sum, and never comes here) */
+      const { fd, v } = t[i]; if (fd) throw new ShError(`${fd}${v[0]} is not known here: only 1> (the output) and 2> (the errors) are; put a space before ${v[0]} if ${fd} is a word`);
       /* (1> is >, and 1>&2 is >&2) */
       const op = t[i++].v.replace(/^1/, '');
       if (/&\d$/.test(op)) { r.push({ op, to: '' }); continue; }
-      const w = t[i]; if (!w || w.t !== 'w') throw new ShError(`say where ${op} goes`);
+      const w = t[i]; if (!w || w.t !== 'w') throw new ShError(w?.v === op && op === '<' ? '<< is not known here: use printf \'line 1\\nline 2\\n\' | command' : w?.v === '(' ? `${op}( ) is not known here: keep the output in a file first, then give its name` : w?.v === '&' ? `${op}& goes only to 1 or 2, as in 2>&1` : `say where ${op} goes`);
       i++; r.push({ op, to: w.v });
     }
     return r;
@@ -265,7 +331,7 @@ export function parse(src: string): Node {
           for (;;) { const p = t[i++]; if (p?.t !== 'w') throw new ShError('case: a pattern is missing'); pats.push(p.v); if (isOp('|')) { i++; continue; } break; }
           if (!isOp(')')) throw new ShError('case: write each pattern as  pat) commands ;;'); i++;
           const body = list(['esac']); arms.push({ pats, body });
-          if (isOp(';;')) i++;
+          if (isOp(';;')) i++; else if (!isW('esac')) throw new ShError('case: end each choice with ;;');
         }
         return { k: 'case', word: word.v, arms, redirs: redirs() };
       }
@@ -284,6 +350,7 @@ export function parse(src: string): Node {
       if (!x || x.t !== 'w') break;
       if (!words.length && RESERVED.has(x.v)) break;
       if (!words.length && /^[A-Za-z_]\w*\+?=/.test(x.v)) { assigns.push(x.v); i++; continue; }
+      if (!words.length && /^[A-Za-z_]\w*\[[^\]]*\]\+?=/.test(x.v)) throw new ShError(`${x.v}: lists are not known here; use a variable for each value`);
       words.push(x.v); i++;
     }
     if (!words.length && !assigns.length && !rs.length) throw new ShError(peek() ? `unexpected "${peek()!.v.replace('\n', '\\n')}"` : 'a command is missing');
@@ -311,6 +378,16 @@ export class Shell {
   cwd = '/files';
   oldpwd = '/files';
   last = 0;
+  /** What $0 is: sh, or the script's name. */
+  arg0 = 'sh';
+  /** set -e, set -u, set -C and set -o pipefail. */
+  on = { e: false, u: false, C: false, pipefail: false };
+  /** Above 0 where set -e does not count a failure: the test of an if or while, the left side of && and ||, after !. */
+  private excused = 0;
+  /** Files that could not be read and commands that failed with an error, counted: what they write is not whole. */
+  faults = 0;
+  /** Times a command read piped text that was not whole. */
+  halves = 0;
   /** Set when a line typed at the prompt ran exit: the Terminal closes, as a shell window does. */
   exited = false;
   history: string[] = [];
@@ -324,18 +401,19 @@ export class Shell {
   constructor(public fs: Vfs, public app: Record<string, { cmd: AppCmd; help: string; usage: string }> = {}) {}
 
   /** Runs a line (or a script). Output goes to io; returns the exit code. */
-  async run(src: string, io: Io): Promise<number> {
+  /** `sourced`: an exit in it ends the script that reads it too. */
+  async run(src: string, io: Io, sourced = false): Promise<number> {
     // a script run from a script (source, sh) shares the line's step, time and output budget: resetting it there let
     // a file that sources itself run forever
     const top = this.depth === 0;
     if (!top && this.depth >= 64) throw new ShError('stopped: scripts run each other too deeply');
     if (top) { this.stop = false; this.steps = 0; this.started = Date.now(); this.written = 0; }
     const guarded: Io = top ? { stdin: io.stdin, feed: io.feed ?? (io.stdin !== null ? { rest: io.stdin } : undefined), piped: io.piped, out: s => this.emit(s, io.out), err: s => this.emit(s, io.err) } : io;
-    if (top) this.errOut = guarded.err;
+    if (top) { this.errOut = guarded.err; this.excused = 0; }
     this.depth++;
-    try { this.last = await this.exec(parse(src), guarded); }
+    try { const tree = parse(src); this.vet(tree); this.last = await this.exec(tree, guarded); }
     catch (e) {
-      if (e instanceof Exit) { this.last = e.code; if (top) this.exited = true; return e.code; }
+      if (e instanceof Exit) { if (sourced && !top) throw e; this.last = e.code; if (top && !e.failed) this.exited = true; return e.code; }
       if (e instanceof Flow) {
         if (!top) { this.last = e.code; return e.code; }
         guarded.err(`${e.kind}: ${e.kind === 'return' ? 'only in a function or a script' : 'only in a loop (for, while, until)'}\n`); return this.last = 1;
@@ -345,7 +423,24 @@ export class Shell {
     } finally { this.depth--; }
     return this.last;
   }
+  /** Runs a script as a shell of its own (sh file, sh -c): what it sets, its cd and its set -e end with it. */
+  async child(src: string, args: string[], name: string, on: Partial<Shell['on']>, io: Io): Promise<number> {
+    const saved = this.keep(), excused = this.excused;
+    this.excused = 0; this.args = args; this.arg0 = name; this.on = { e: false, u: false, C: false, pipefail: false, ...on };
+    try { return await this.run(src, io); } finally { this.restore(saved); this.excused = excused; }
+  }
   private depth = 0;
+  /** The whole line, looked through before any of it runs: an option, a test or a sed or awk script that is not known
+   *  is said, and nothing is done. Only words written out are looked at; the rest is checked by the command itself. */
+  private vet(tree: Node) {
+    const all = [...commandsOf(tree)], own = new Set([...this.funcs.keys(), ...funcNames(tree)]);
+    for (const c of all) {
+      const name = plainWord(c.words[0] ?? ''), look = name && !own.has(name) && !this.aliases.has(name) ? CHECKS[name] : undefined;
+      if (!look) continue;
+      try { look(c.words.slice(1).map(plainWord), this); }
+      catch (e) { const m = (e as Error).message.replace(/^stopped: /, ''); throw new ShError(`${m.startsWith(`${name}: `) ? '' : `${name}: `}${m}${all.length > 1 ? ' (nothing was run)' : ''}`); }
+    }
+  }
   private emit(s: string, to: (s: string) => void) {
     this.written += s.length;
     if (this.written > LIMITS.output) throw new ShError('stopped: more than 4 MB of output');
@@ -367,6 +462,7 @@ export class Shell {
    *  is in, and rm -r "" deleted all of it. A command that takes a file asks at() or unfit(), which look too. */
   path(p: string): string {
     if (p === '') return '';
+    /* (a ~ typed in quotes is refused by unfit; here it is the app's own way to write /home) */
     if (p === '~' || p.startsWith('~/')) p = '/home' + p.slice(1);
     const parts = p.startsWith('/') ? [] : this.cwd.split('/').filter(Boolean);
     for (const seg of p.split('/')) { if (!seg || seg === '.') continue; if (seg === '..') parts.pop(); else parts.push(seg); }
@@ -380,6 +476,8 @@ export class Shell {
   async unfit(p: string, fresh = false): Promise<string> {
     if (!p) return 'No such file or directory';
     if (p === '/dev/null') return '';
+    /* (in quotes it is a plain letter in bash, and rm -r "~/x" is not rm -r ~/x) */
+    if (/^~(\/|$)/.test(p)) return 'a ~ in quotes is not your folder: write ~/name without quotes round the ~';
     if (fresh) p = p.replace(/(.)\/+$/, '$1');
     const cuts = [...p.matchAll(/\/+/g)].map(m => p.slice(0, m.index + m[0].length));
     for (const dir of cuts) {
@@ -395,32 +493,52 @@ export class Shell {
   async at(p: string, fresh = false): Promise<string> { this.wrong = await this.unfit(p, fresh); return this.wrong ? '' : this.path(p); }
 
   private async exec(n: Node, io: Io): Promise<number> {
+    const r = this.last = await this.step(n, io);
+    /* set -e: a command that fails ends the script, except where its failure is what is asked about */
+    if (r !== 0 && this.on.e && !this.excused && (n.k === 'cmd' || n.k === 'arith' || (n.k === 'pipe' && !n.not) || (n.k === 'group' && n.sub))) throw new Exit(r, true);
+    return r;
+  }
+  /** Runs a part whose failure is an answer, not a mistake (set -e lets it pass). */
+  private async asked(n: Node, io: Io): Promise<number> { this.excused++; try { return await this.exec(n, io); } finally { this.excused--; } }
+  /** Runs a part as a shell of its own, as ( ) and each part of a pipe are: what it sets, its cd and its exit stay in it. */
+  private async apart(n: Node, io: Io): Promise<number> {
+    const saved = this.keep();
+    try { return await this.exec(n, io); }
+    catch (e) { if (e instanceof Exit || e instanceof Flow) return e.code; throw e; }
+    finally { this.restore(saved); }
+  }
+  private async step(n: Node, io: Io): Promise<number> {
     this.tick();
     if (Date.now() - this.breath > 40) { this.breath = Date.now(); await new Promise(r => setTimeout(r, 0)); }
     switch (n.k) {
-      case 'list': { let r = 0; for (const x of n.items) r = this.last = await this.exec(x, io); return r; }
-      case 'and': { const a = this.last = await this.exec(n.a, io); return a === 0 ? (this.last = await this.exec(n.b, io)) : a; }
-      case 'or': { const a = this.last = await this.exec(n.a, io); return a !== 0 ? (this.last = await this.exec(n.b, io)) : a; }
+      case 'list': { let r = 0; for (const x of n.items) r = await this.exec(x, io); return r; }
+      case 'and': { const a = await this.asked(n.a, io); return a === 0 ? this.exec(n.b, io) : a; }
+      case 'or': { const a = await this.asked(n.a, io); return a !== 0 ? this.exec(n.b, io) : a; }
       case 'pipe': {
-        let input = io.stdin, r = 0;
+        if (n.parts.length === 1) return (await this.asked(n.parts[0], io)) === 0 ? 1 : 0;
+        let input: string | null = null, r = 0, worst = 0;
+        const was = this.last, faults = this.faults, halves = this.halves;
+        if (n.not) this.excused++;
+        try {
         for (let k = 0; k < n.parts.length; k++) {
           const lastOne = k === n.parts.length - 1;
           let buf = '';
           // what goes down a pipe counts against the same 4 MB as what reaches the screen
-          r = await this.exec(n.parts[k], { stdin: input, feed: k === 0 ? io.feed : { rest: input ?? '' }, out: lastOne ? io.out : s => { buf += s; if (buf.length > LIMITS.output) throw new ShError(TOO_BIG); }, err: io.err, piped: !lastOne || io.piped });
-          input = buf;
+          this.last = was;
+          r = await this.apart(n.parts[k], { ...(k === 0 ? { stdin: io.stdin, feed: io.feed, bad: io.bad } : { stdin: input, feed: { rest: input ?? '' }, bad: this.faults > faults || this.halves > halves }), out: lastOne ? io.out : s => { buf += s; if (buf.length > LIMITS.output) throw new ShError(TOO_BIG); }, err: io.err, piped: !lastOne || io.piped });
+          input = buf; if (r) worst = r;
         }
+        } finally { if (n.not) this.excused--; }
+        if (this.on.pipefail) r = worst;
         return n.not ? (r === 0 ? 1 : 0) : r;
       }
       case 'func': this.funcs.set(n.name, n.body); return 0;
       case 'group': return this.withRedirs(n.redirs, io, async io2 => {
-        if (!n.sub) return this.exec(n.body, io2);
-        const saved = this.keep();
         // a subshell: exit ends only the subshell, its code is the group's
-        try { return await this.exec(n.body, io2); } catch (e) { if (e instanceof Exit) return e.code; throw e; } finally { this.restore(saved); }
+        return n.sub ? this.apart(n.body, io2) : this.exec(n.body, io2);
       });
       case 'if': return this.withRedirs(n.redirs, io, async io2 => {
-        for (const arm of n.arms) if ((await this.exec(arm.cond, io2)) === 0) return this.exec(arm.body, io2);
+        for (const arm of n.arms) if ((await this.asked(arm.cond, io2)) === 0) return this.exec(arm.body, io2);
         return n.else ? this.exec(n.else, io2) : 0;
       });
       case 'for': return this.withRedirs(n.redirs, io, async io2 => {
@@ -437,7 +555,7 @@ export class Shell {
         let r = 0;
         for (;;) {
           this.tick();
-          const c = await this.exec(n.cond, io2);
+          const c = await this.asked(n.cond, io2);
           if ((c === 0) === n.until) break;
           try { r = await this.exec(n.body, io2); }
           catch (e) { if (e instanceof Flow && e.kind !== 'return') { if (e.n > 1) { e.n--; throw e; } if (e.kind === 'break') break; continue; } throw e; }
@@ -447,7 +565,8 @@ export class Shell {
       case 'case': return this.withRedirs(n.redirs, io, async io2 => {
         const w = (await this.words([n.word], false)).join(' ');
         for (const arm of n.arms) for (const p of arm.pats) {
-          const pat = (await this.words([p], false)).join(' ');
+          /* (a quoted * is a plain one: "*") echo … took every word) */
+          const pat = (await this.expand(p)).map(x => (x.q ? plainGlob(x.s) : x.s)).join('');
           if (globRe(pat).test(w)) return this.exec(arm.body, io2);
         }
         return 0;
@@ -471,40 +590,51 @@ export class Shell {
     }
   }
 
-  private async withRedirs(rs: Redir[], io: Io, fn: (io: Io) => Promise<number>): Promise<number> {
+  /** `half`: whether the command could not read all it needed. What it wrote is then not kept: sort missing.txt > all.txt
+   *  leaves all.txt as it was, where bash empties it. */
+  private async withRedirs(rs: Redir[], io: Io, fn: (io: Io) => Promise<number>, half?: () => boolean): Promise<number> {
     if (!rs.length) return fn(io);
-    let stdin = io.stdin, out = io.out, err = io.err, feed = io.feed, piped = io.piped;
-    const files: { path: string; append: boolean; buf: string[] }[] = [];
+    let stdin = io.stdin, out = io.out, err = io.err, feed = io.feed, piped = io.piped, bad = io.bad;
+    const files: { path: string; append: boolean; buf: string[]; errs: boolean; shown: string }[] = [], byErr = new Map<(s: string) => void, typeof files[number]>();
     for (const r of rs) {
-      if (r.op === '2>&1') { err = out; continue; }
+      if (r.op === '2>&1') { err = out; const f = byErr.get(out); if (f) f.errs = true; continue; }
       if (r.op === '>&2') { out = err; piped = false; continue; }
       if (/&\d$/.test(r.op)) continue;
-      const target = (await this.words([r.to], false)).join(' ');
-      if (r.op === '<') { const t = await this.fs.read(await this.at(target)); if (t === null) { io.err(`${target || "''"}: no such file\n`); return 1; } stdin = t; feed = { rest: t }; continue; }   /* a failed command: || and if can still recover */
+      /* one name only: $f with a blank in it, or a * that stands for several files, is no place to write to */
+      const named = await this.words([r.to]), target = named[0] ?? '';
+      if (named.length > 1 || (/[*?]/.test(target) && !/["'\\$`]/.test(r.to))) { this.faults++; io.err(`${r.to}: ${named.length > 1 ? 'stands for more than one name' : 'no file matches it'}: write one name after ${r.op}, in double quotes if it has blanks\n`); return 1; }
+      if (r.op === '<') { const at = await this.at(target), t = await this.fs.read(at); if (t === null) { this.faults++; io.err(`${target || "''"}: ${at || /No such/.test(this.wrong) ? 'no such file' : this.wrong}\n`); return 1; } stdin = t; feed = { rest: t }; bad = false; continue; }   /* a failed command: || and if can still recover */
       if (!r.op.startsWith('2')) piped = true;
-      if (target === '/dev/null') { if (r.op === '>' || r.op === '>>') out = () => undefined; else if (r.op.startsWith('&')) out = err = () => undefined; else err = () => undefined; continue; }
+      if (target === '/dev/null') { if (/^>[>|]?$/.test(r.op)) out = () => undefined; else if (r.op.startsWith('&')) out = err = () => undefined; else err = () => undefined; continue; }
       /* a place that cannot be written is said before the command runs, as bash does: rm a.txt > "" deletes nothing */
       const to = await this.at(target), no = !to ? this.wrong : await this.fs.isDir(to) ? 'it is a folder' : !/^\/(home|mnt)\//.test(to) ? this.fs.whyNot?.(to) ?? 'read-only here (write to ~, your own folder)' : '';
       if (no) { io.err(`${target || "''"}: not written: ${no}\n`); return 1; }
-      const f = { path: to, append: r.op.endsWith('>>'), buf: [] as string[] };
+      if (this.on.C && r.op !== '>|' && !r.op.endsWith('>>') && await this.fs.info(to) !== null) { io.err(`${target}: not written: it is already there, and set -C keeps files from being replaced (>| replaces it)\n`); return 1; }
+      const f = { path: to, append: r.op.endsWith('>>'), buf: [] as string[], errs: !/^>/.test(r.op), shown: target };
       files.push(f);
       const sink = (s: string) => { f.buf.push(s); };
-      if (r.op === '>' || r.op === '>>') out = sink; else if (r.op.startsWith('&')) out = err = sink; else err = sink;
+      byErr.set(sink, f);
+      if (/^>[>|]?$/.test(r.op)) out = sink; else if (r.op.startsWith('&')) out = err = sink; else err = sink;
     }
     let code = 1;
-    try { code = await fn({ stdin, out, err, feed, piped }); }
+    try { code = await fn({ stdin, out, err, feed, piped, bad }); }
     finally {
-      for (const f of files) if (!(await this.fs.write(f.path, f.buf.join(''), f.append))) { io.err(`${f.path}: not written: ${this.fs.whyNot?.(f.path) ?? (f.path.startsWith('/home') ? 'no such folder, or ~ is full' : 'read-only here (write to ~, your own folder)')}\n`); code = 1; }
+      for (const f of files) if (!f.errs && half?.()) { io.err(`${f.shown}: not written: something it needed could not be read, or it ended with an error\n`); code ||= 1; }
+      else if (!(await this.fs.write(f.path, f.buf.join(''), f.append))) { io.err(`${f.path}: not written: ${this.fs.whyNot?.(f.path) ?? (f.path.startsWith('/home') ? 'no such folder, or ~ is full' : 'read-only here (write to ~, your own folder)')}\n`); code = 1; }
     }
     return code;
   }
 
   private async simple(n: Extract<Node, { k: 'cmd' }>, io: Io): Promise<number> {
+    /* x=$(command): the code is the command's, so x=$(…) || … sees that it failed */
+    this.captured = 0;
+    /* (counted from before its words are filled in: echo "$(cat missing.txt)" > all.txt keeps all.txt too) */
+    const faults = this.faults, halves = this.halves;
     for (const a of n.assigns) if (!n.words.length) await this.assign(a);
-    if (!n.words.length) return this.withRedirs(n.redirs, io, async () => 0);
+    if (!n.words.length) { const c = this.captured; return this.withRedirs(n.redirs, io, async () => c); }
     let words = n.words[0] === '[[' ? await this.testWords(n.words) : await this.words(n.words);
     // words that all came out empty ("$unset" > f): the assignments and redirections still happen
-    if (!words.length) { for (const a of n.assigns) await this.assign(a); return this.withRedirs(n.redirs, io, async () => 0); }
+    if (!words.length) { for (const a of n.assigns) await this.assign(a); const c = this.captured; return this.withRedirs(n.redirs, io, async () => c); }
     // an alias is replaced by what it stands for, once (an alias that names itself, ls='ls -l', runs the command)
     const al = this.expanding.has(words[0]) ? undefined : this.aliases.get(words[0]);
     let line: string | null = null;
@@ -517,16 +647,26 @@ export class Shell {
     const saved: [string, string | undefined][] = [];
     for (const a of n.assigns) { const k = a.split('=')[0].replace(/\+$/, ''); saved.push([k, this.vars.get(k)]); await this.assign(a); }
     const name = words[0];
+    /* (a command that runs others, and a function, may go on after one that failed: all of what it wrote is kept) */
+    const half = this.funcs.has(name) || RUNS.has(name) || name === 'xargs' ? undefined : () => this.faults > faults || this.halves > halves;
     try {
       return await this.withRedirs(n.redirs, io, async io2 => {
         if (line === null) return this.call(words[0], words.slice(1), io2);
         this.expanding.add(name);
         try { return await this.exec(parse(line), io2); } finally { this.expanding.delete(name); }
-      });
+      }, half);
     }
     finally { for (const [k, v] of saved) if (v === undefined) this.vars.delete(k); else this.vars.set(k, v); }
   }
 
+  /** Set by $( ): how the last one of this command ended. */
+  private captured = 0;
+  /** What a command reads: the part of the input the commands before it left (read h; sort: sort gets the other lines). */
+  private rest(io: Io): Io {
+    const feed = io.feed, sh = this; if (!feed && !io.bad) return io;
+    let text: string | null | undefined;
+    return { out: io.out, err: io.err, piped: io.piped, feed, bad: io.bad, get stdin() { if (text === undefined) { if (io.bad) sh.halves++; if (feed) { text = feed.rest; feed.rest = ''; } else text = io.stdin; } return text; } };
+  }
   async call(name: string, args: string[], io: Io): Promise<number> {
     const fn = this.funcs.get(name);
     if (fn) {
@@ -541,9 +681,10 @@ export class Shell {
       }
     }
     const b = BUILTINS[name];
-    if (b) { try { return await b(args, io, this); } catch (e) { if (e instanceof Exit || e instanceof Flow || (e instanceof ShError && /^(\^C|stopped)/.test(e.message))) throw e; io.err(`${name}: ${(e as Error).message}\n`); return 1; } }
+    if (b) { try { return await b(args, RUNS.has(name) ? io : this.rest(io), this); } catch (e) { if (e instanceof Exit || e instanceof Flow || (e instanceof ShError && /^(\^C|stopped)/.test(e.message))) throw e; this.faults++; io.err(`${name}: ${(e as Error).message}\n`); return 1; } }
     const a = this.app[name];
-    if (a) { try { return await a.cmd(args, io, this); } catch (e) { io.err(`${name}: ${(e as Error).message}\n`); return 1; } }
+    if (a) { try { return await a.cmd(args, this.rest(io), this); } catch (e) { this.faults++; io.err(`${name}: ${(e as Error).message}\n`); return 1; } }
+    this.faults++;
     const near = closest(name, [...Object.keys(BUILTINS), ...Object.keys(this.app), ...this.funcs.keys()]);
     io.err(`${name}: command not found.${near ? ` Did you mean ${near}?` : ''} Type help to see the commands.\n`);
     return 127;
@@ -638,6 +779,7 @@ export class Shell {
       }
       found = next;
     }
+    /* (in the order of the letters' codes, capitals first, as ls lists them) */
     return found.map(x => x.shown).sort();
   }
 
@@ -682,7 +824,7 @@ export class Shell {
     if (n === '{') { const e = closeBrace(s, i + 1); return { s: await this.brace(s.slice(i + 2, e)), end: e + 1 }; }
     if (n !== undefined && /[?#$@*0-9!]/.test(n)) return { s: this.special(n), end: i + 2 };
     const m = /^[A-Za-z_]\w*/.exec(s.slice(i + 1));
-    if (m) return { s: this.vars.get(m[0]) ?? '', end: i + 1 + m[0].length };
+    if (m) return { s: this.get(m[0]), end: i + 1 + m[0].length };
     return null;
   }
   private special(n: string): string {
@@ -690,17 +832,20 @@ export class Shell {
     if (n === '#') return String(this.args.length);
     if (n === '$') return '1';
     if (n === '@' || n === '*') return this.args.join(' ');
-    if (n === '0') return 'sh';
+    if (n === '0') return this.arg0;
     if (n === '!') return '';
+    if (this.args[Number(n) - 1] === undefined) this.unset(n);
     return this.args[Number(n) - 1] ?? '';
   }
   private async brace(e: string): Promise<string> {
     // ${#@} and ${#*} count the arguments, as $# does
     if (e === '#@' || e === '#*') return String(this.args.length);
     if (e.startsWith('#')) return String((this.get(e.slice(1))).length);
-    const m = /^([A-Za-z_]\w*|[0-9@*#?])(?::?([-=+?])(.*)|(#{1,2}|%{1,2})(.*)|\/(\/?)((?:\\.|[^/\\])*)\/?(.*)|:(-?\d+)(?::(-?\d+))?)?$/s.exec(e);
+    const m = FORM.exec(e);
     if (!m) throw new ShError(`\${${e}}: not a form this shell knows`);
-    const name = m[1], v = this.get(name), set = this.vars.has(name) || /^[0-9@*#?]$/.test(name);
+    /* (${1:-x}: an argument not given is not set) */
+    const name = m[1], set = /^[1-9]$/.test(name) ? this.args[Number(name) - 1] !== undefined : this.vars.has(name) || /^[0@*#?]$/.test(name);
+    const v = !set && m[2] ? '' : this.get(name);
     if (m[2]) {
       const empty = e.includes(`${name}:`) ? v === '' : !set, w = await this.dq(unDq(m[3]));
       if (m[2] === '-') return empty ? w : v;
@@ -726,26 +871,31 @@ export class Shell {
     }
     return v;
   }
-  get(name: string): string { return /^[0-9@*#?]$/.test(name) ? this.special(name) : this.vars.get(name) ?? ''; }
+  get(name: string): string { if (/^[0-9@*#?]$/.test(name)) return this.special(name); const v = this.vars.get(name); if (v === undefined) this.unset(name); return v ?? ''; }
+  /** set -u: a variable that was never set ends the script (a mistyped name is not an empty one). */
+  private unset(name: string) { if (this.on.u) throw new ShError(`stopped: $${name} is not set (set -u)`); }
 
   /** $(…): its output, trailing newlines taken off. Variables changed inside stay inside. */
   async capture(src: string): Promise<string> {
     let buf = '';
-    const saved = this.keep();
+    const saved = this.keep(), excused = this.excused;
+    /* (as in bash, set -e does not go into $( ); how it ends is what x=$( ) ends with) */
+    this.on.e = false;
     // $( ) runs as a subshell: an exit inside it ends only it; its errors still reach the screen
     try { this.last = await this.exec(parse(src), { stdin: null, piped: true, out: s => { buf += s; if (buf.length > LIMITS.output) throw new ShError(TOO_BIG); }, err: s => this.errOut(s) }); }
     catch (e) { if (e instanceof Exit) this.last = e.code; else throw e; }
-    finally { this.restore(saved); }
+    finally { this.restore(saved); this.excused = excused; }
+    this.captured = this.last;
     return buf.replace(/\n+$/, '');
   }
   /** What a subshell may change and must give back: variables, functions, aliases, exports and folders. */
-  private keep() { return { vars: new Map(this.vars), funcs: new Map(this.funcs), aliases: new Map(this.aliases), exported: new Set(this.exported), cwd: this.cwd, oldpwd: this.oldpwd }; }
-  private restore(k: ReturnType<Shell['keep']>) { this.vars = k.vars; this.funcs = k.funcs; this.aliases = k.aliases; this.exported = k.exported; this.cwd = k.cwd; this.oldpwd = k.oldpwd; }
+  keep() { return { args: this.args, arg0: this.arg0, on: { ...this.on }, vars: new Map(this.vars), funcs: new Map(this.funcs), aliases: new Map(this.aliases), exported: new Set(this.exported), cwd: this.cwd, oldpwd: this.oldpwd }; }
+  restore(k: ReturnType<Shell['keep']>) { this.args = k.args; this.arg0 = k.arg0; this.on = k.on; this.vars = k.vars; this.funcs = k.funcs; this.aliases = k.aliases; this.exported = k.exported; this.cwd = k.cwd; this.oldpwd = k.oldpwd; }
 
   // ---------------------------------------------------------------- arithmetic
   async arith(src: string): Promise<bigint> {
     const text = await this.dq(src);
-    return arith(text, n => intOf(this.vars.get(n)), (n, v) => this.vars.set(n, String(v)));
+    return arith(text, n => intOf(this.get(n)), (n, v) => this.vars.set(n, String(v)));
   }
 }
 
@@ -875,6 +1025,7 @@ export function braces(w: string): string[] {
   return [w];
 }
 
+const CLASSES: Record<string, string> = { digit: '0-9', alpha: 'A-Za-z', alnum: 'A-Za-z0-9', upper: 'A-Z', lower: 'a-z', space: ' \t\n\r\f\v', blank: ' \t', xdigit: '0-9A-Fa-f' };
 /** Text as a pattern that matches only itself. */
 const plainGlob = (s: string) => s.replace(/[*?[\]\\]/g, '\\$&');
 /** A shell pattern (* ? [abc] [!a-z]) as a regular expression for the whole name. */
@@ -884,7 +1035,8 @@ export function globRe(p: string, anchor = true): RegExp {
     const c = p[i];
     if (c === '*') r += '.*';
     else if (c === '?') r += '.';
-    else if (c === '[') { const e = p.indexOf(']', i + 2); if (e < 0) { r += '\\['; continue; } let cls = p.slice(i + 1, e); if (cls[0] === '!') cls = '^' + cls.slice(1); r += `[${cls.replace(/\\/g, '\\\\')}]`; i = e; }
+    /* ([[:digit:]]: the ] of a class in it is not the end) */
+    else if (c === '[') { const m = /^\[[!^]?\]?(?:\[:\w+:\]|[^\]])*\]/.exec(p.slice(i)), e = m ? i + m[0].length - 1 : -1; if (e < 0) { r += '\\['; continue; } let cls = p.slice(i + 1, e).replace(/\[:(\w+):\]/g, (x, n: string) => CLASSES[n] ?? x); if (cls[0] === '!') cls = '^' + cls.slice(1); r += `[${cls.replace(/[\\\]]/g, '\\$&')}]`; i = e; }
     else if (c === '\\' && i + 1 < p.length) { r += p[++i].replace(/[.*+?^${}()|[\]\\/]/g, '\\$&'); }
     else r += c.replace(/[.*+?^${}()|[\]\\/]/g, '\\$&');
   }
@@ -897,6 +1049,22 @@ export const timeTaken = (ms: number, posix: boolean) => (posix ? `real ${(ms / 
 // builtins are filled in by builtins.ts (kept apart: the shell above is the language, they are the commands)
 export const BUILTINS: Record<string, Builtin> = {};
 export const HELP: Record<string, [string, string]> = {};
+/** What is looked at before a line runs: a command's words (null where only running says what they are); throws when
+ *  the command would not take them. Filled in by builtins.ts. */
+export const CHECKS: Record<string, (words: (string | null)[], sh: Shell) => void> = {};
+/** Commands that run others with the input they were given: they hand it on whole, and read none of it themselves. */
+const RUNS = new Set(['read', 'source', '.', 'sh', 'bash', 'time', 'egrep', 'fgrep']);
+/** The functions a line makes. */
+function funcNames(n: Node): string[] {
+  switch (n.k) {
+    case 'func': return [n.name, ...funcNames(n.body)];
+    case 'list': return n.items.flatMap(funcNames);
+    case 'and': case 'or': return [...funcNames(n.a), ...funcNames(n.b)];
+    case 'if': return [...n.arms.flatMap(a => [...funcNames(a.cond), ...funcNames(a.body)]), ...(n.else ? funcNames(n.else) : [])];
+    case 'group': case 'for': case 'while': case 'cfor': case 'time': return funcNames(n.body);
+    default: return [];
+  }
+}
 export function builtin(names: string | string[], usage: string, help: string, fn: Builtin) {
   for (const n of Array.isArray(names) ? names : [names]) { BUILTINS[n] = fn; HELP[n] = [usage, help]; }
 }

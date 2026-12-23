@@ -8,7 +8,8 @@ import { officeLosses } from '../src/office/losses';
 import { docx, p, SECT_A4, png1, rel } from './office-make';
 
 /* (without the marks of where each block was in the file, which saving back uses) */
-const noOx = (h: string) => h.replace(/ data-ox="[^"]*"/g, '');
+/* (and the mark that says which of the file's lists a list is) */
+const noOx = (h: string) => h.replace(/ data-ox="[^"]*"| data-rs="\d+-\w+\|[^"]*"/g, '');
 const read = (body: string, o?: Parameters<typeof docx>[1]) => { const d = docxToHtml(docx(body + (body.includes('<w:sectPr><w:pgSz w:w="16838"') ? '' : SECT_A4), o)); return { ...d, html: noOx(d.html) }; };
 const text = (html: string) => html.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
 const PAGE = { w: 595, h: 842, margin: 72 };
