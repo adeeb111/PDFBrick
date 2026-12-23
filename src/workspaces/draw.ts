@@ -373,6 +373,7 @@ type Drag =
   | { k: 'resize'; id: string; corner: number; bb: { left: number; right: number; top: number; bottom: number }; pic: boolean }
   | { k: 'lasso'; pts: Pt[]; el: SVGPolygonElement }
   | { k: 'marquee'; start: Pt; el: SVGRectElement }
+  | { k: 'newbox'; shape: 'box' | 'circle' | 'router'; start: Pt; el: SVGRectElement }
   | { k: 'ink'; pts: [number, number, number][]; el: SVGPolylineElement; timer: number; snapped: boolean }
   | { k: 'link'; from: DBox; start: Pt; el: SVGLineElement }
   | { k: 'erase' };
@@ -489,7 +490,12 @@ function wirePointer() {
       setTool('select'); select(tb.id); editCell(tb.id, 0, 0);
       return;
     }
-    if (tl === 'box' || tl === 'circle' || tl === 'router') { placeBox(tl === 'router' ? 'router' : tl, pt); return; }
+    if (tl === 'box' || tl === 'circle' || tl === 'router') {
+      const el = document.createElementNS('http://www.w3.org/2000/svg', 'rect');
+      el.setAttribute('class', 'marquee'); svg.append(el);
+      drag = { k: 'newbox', shape: tl, start: pt, el };
+      return;
+    }
     if (tl === 'device') { placeDevice(pt); return; }
     if (tl === 'stamp') {
       const n = p.boxes.filter(b => b.shape === 'stamp').length + 1;
@@ -551,7 +557,7 @@ function wirePointer() {
     } else if (drag.k === 'lasso') {
       drag.pts.push(pt);
       drag.el.points.appendItem(point(pt.x, pt.y));
-    } else if (drag.k === 'marquee') {
+    } else if (drag.k === 'marquee' || drag.k === 'newbox') {
       const x = Math.min(pt.x, drag.start.x), y = Math.min(pt.y, drag.start.y);
       const m = drag;
       Object.entries({ x, y, width: Math.abs(pt.x - m.start.x), height: Math.abs(pt.y - m.start.y) }).forEach(([k, v]) => m.el.setAttribute(k, String(v)));
@@ -585,6 +591,8 @@ function wirePointer() {
       paint(); panel(); return;
     }
     if (d.k === 'mark') { d.el.remove(); const m = ui.mark; ui.mark = null; markBox = null; if (m) await markPicture(m, norm(d.start, pt)); paint(); panel(); return; }
+    /* pressed and dragged: as large as drawn; a click: the usual size */
+    if (d.k === 'newbox') { d.el.remove(); const r = norm(d.start, pt); placeBox(d.shape, d.start, r.w >= 12 && r.h >= 12 ? r : undefined); return; }
     if (d.k === 'move') { endMovePreview(); if (d.moved) { const dx = pt.x - d.start.x, dy = pt.y - d.start.y; change(q => Object.assign(q, movedCopy(q, dx, dy))); } else paint(); }
     else if (d.k === 'resize') {
       const live = livePage; livePage = null;
@@ -839,9 +847,9 @@ async function buildFromPicture(id: string, btn: HTMLButtonElement) {
   toast(r.note);
 }
 
-function placeBox(shape: Shape, pt: Pt) {
+function placeBox(shape: Shape, pt: Pt, drawn?: { x: number; y: number; w: number; h: number }) {
   const id = uid('DB:');
-  const size = shape === 'circle' ? { w: 70, h: 70 } : shape === 'router' ? { w: 120, h: 44 } : { w: 120, h: 50 };
+  const size = drawn ? { x: drawn.x + drawn.w / 2, y: drawn.y + drawn.h / 2, w: drawn.w, h: drawn.h } : shape === 'circle' ? { w: 70, h: 70 } : shape === 'router' ? { w: 120, h: 44 } : { w: 120, h: 50 };
   change(q => q.boxes.push({ id, text: shape === 'router' ? t('Router') : '', shape, x: pt.x, y: pt.y, ...size, color: ui.color }));
   select(id); editText(id);
 }

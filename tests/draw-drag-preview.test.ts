@@ -112,3 +112,16 @@ describe('Draw: moving a selection shifts it, without drawing the page again eac
     done();
   });
 });
+
+describe('Draw: a new box', () => {
+  it('dragged from corner to corner is as large as drawn; a click gives the usual size', async () => {
+    const { svg, at, p, done } = await drawWith('new-box.pdf', () => {});
+    document.querySelector<HTMLElement>('[data-tool="box"]')!.click();
+    at('pointerdown', svg, 100, 100); at('pointermove', svg, 200, 160); at('pointermove', svg, 300, 180); at('pointerup', svg, 300, 180);
+    const b = p().boxes[0], px = b.w / 200;
+    expect([b.x / px, b.y / px, b.h / px].map(Math.round)).toEqual([200, 140, 80]);
+    at('pointerdown', svg, 100, 400); at('pointerup', svg, 100, 400);
+    expect([p().boxes[1].w, p().boxes[1].h]).toEqual([120, 50]);
+    done();
+  });
+});
