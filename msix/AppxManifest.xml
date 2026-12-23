@@ -28,7 +28,7 @@
   </Resources>
   <Applications>
     <Application Id="PDFBrick" Executable="pdfbrick.exe" EntryPoint="Windows.FullTrustApplication">
-      <uap:VisualElements DisplayName="PDFBrick" Description="Read, edit, sign and convert PDFs, and open Word, Excel and PowerPoint files, offline."
+      <uap:VisualElements DisplayName="PDFBrick" Description="Free PDF tools: merge, split, sign, fill in, redact and search PDFs, offline."
                           BackgroundColor="transparent" Square150x150Logo="images\Square150x150Logo.png" Square44x44Logo="images\Square44x44Logo.png">
         <uap:DefaultTile Wide310x150Logo="images\Wide310x150Logo.png" />
       </uap:VisualElements>

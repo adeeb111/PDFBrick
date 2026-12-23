@@ -1,18 +1,18 @@
-# Microsoft Store listing for 1.1 (English)
+# Microsoft Store listing (English), from 1.3
 
-Ready to paste into Partner Center when 1.1 is submitted. Draft: Adeeb checks it against the released version first.
+Ready to paste into Partner Center. Adeeb, 23 December 2026: the Store gets the MSIX, never the .exe, as AdeeboMeter
+does, and the listing shows **the PDF tools only**, so that nothing in it can be somebody else's name or product.
 
 ## Search terms
 
-Replace **all** the old terms with these seven, one per box:
+Replace **all** the old terms with these, one per box:
 
 1. `pdf`
-2. `documents`
-3. `spreadsheet`
-4. `annotate`
-5. `redact`
-6. `ocr`
-7. `offline`
+2. `annotate`
+3. `redact`
+4. `ocr`
+5. `watermark`
+6. `offline`
 
 Why these: the Store refused the 1.0 listing under policy 10.1.3 because "PDF to Word" is the title of somebody else's
 app. The rule is at most seven unique terms, relevant to the product, and no product titles by other publishers.
@@ -20,62 +20,58 @@ app. The rule is at most seven unique terms, relevant to the product, and no pro
 - No "X to Y" terms, and no task phrases such as "PDF editor", "PDF converter", "merge PDF" or "sign PDF": these are
   easily the title of another app.
 - No product names: Word, Excel, PowerPoint, Office, Acrobat, Google and the like.
-- The same seven go into every language the listing has, or their plain translations under the same two rules.
-- If one is refused again, delete that term and resubmit: fewer than seven is allowed.
+- The same terms go into every language the listing has, or their plain translations under the same two rules.
+- If one is refused again, delete that term and resubmit: fewer is allowed.
 
 ## Short description
 
-Read, edit, sign and convert PDFs, and write documents, spreadsheets and presentations. Free, open source, and your files
-stay on your PC.
+Free PDF tools for Windows. Merge, split, sign, fill in, redact and search PDFs on your own PC. No account, no ads, no
+upload.
 
 ## Description
 
-PDFBrick is a free PDF editor and a small office in one app. Open a file, pick what you want done, and save. The work
-happens on your own PC: there is no account, no tracking and no upload.
+Open a PDF, pick what you want done, and save.
 
-PDF tools
-Merge, split, compress, rotate and reorder pages. Fill in forms, sign, add passwords, page numbers and watermarks. Redact
-text so it is really gone. Make scanned pages searchable. Turn PDFs into documents and pictures, and back.
+The work happens on your own PC. There is no account and no advertising, and your files are not uploaded. The optional
+Assistant works only with an AI service or a local model that you set up yourself, and nothing goes to it before you press
+Send.
 
-Documents, spreadsheets and presentations
-Write documents with headers, footnotes, comments and tracked changes. Make spreadsheets with formulas, charts and pivot
-tables. Build presentations and show them with presenter view. DOCX, XLSX and PPTX files open and save in their own format.
-
-Draw and take notes
-Draw diagrams and sketches, on their own or on a PDF page, and keep notes in notebooks.
-
-Look inside a PDF
-See what takes up space, which fonts are missing, what is hidden in the file and what to check before you send it.
-
-Private by design
-Your files are not uploaded. The optional Assistant works only with an AI service or a local model that you set up yourself;
-it shows exactly what would be sent, and nothing goes before you press Send.
+- Pages: merge, split, rotate, reorder, crop and delete pages.
+- Forms and signing: fill in forms, add your signature, a date or a stamp.
+- Mark up: highlight, write notes, and draw on a page.
+- Redact: take text and pictures out of the file for good, not only cover them.
+- Scans: make scanned pages searchable.
+- Protect: add or change a password, page numbers and watermarks.
+- Compress: make a large PDF smaller.
+- Inspect: see what takes up space, which fonts are missing and what is hidden in the file before you send it.
 
 In English, French, Spanish, Arabic, Bengali and Simplified Chinese. Open source under the Apache 2.0 licence.
 
 ## Product features (one per box)
 
-- Merge, split, compress and reorder PDF pages
-- Fill in forms, sign and add passwords
+- Merge, split, rotate and reorder pages
+- Fill in forms and sign
+- Highlight, write notes and draw on a page
 - Redact text and pictures for good
 - Make scanned pages searchable
-- Documents, spreadsheets and presentations in DOCX, XLSX and PPTX
-- Diagrams, sketches and notes
+- Passwords, page numbers and watermarks
+- Make a large PDF smaller
+- See what is hidden in a PDF
 - Works offline, with no account
 - Six languages, light and dark
 
 ## What's new in this version
 
-A new, calmer look in light and dark, with one row of tabs. Word-processing, spreadsheet and presentation files save back
-into their own file and keep what you did not change. New: a database without code, charts and dashboards, visual notes, and
-a website maker. Many fixes to saving, printing and languages.
+Redacting now also finds words split over lines and in form fields, or says what it could not read. Compress keeps photos
+the right way up, page numbers and stamps land where they should, and a page linked from another can be deleted.
 
 ## Before submitting
 
 - Search terms: the old list is gone in every language, and "PDF to Word" is in none of them.
-- Screenshots show the new 1.1 look, not 1.0.
+- Screenshots show the released version, and PDF screens only: no documents, spreadsheets, presentations, no "PDF to …"
+  tile, no other product's name. So not the start screen: a PDF open, Organize pages, Sign, Redact, Inspect.
 - The description says nothing the released version does not do.
-- The package is the 1.1 MSIX (below), uploaded in Partner Center, not a link.
+- The package is the MSIX (below), uploaded in Partner Center, not a link.
 
 ## Package: MSIX, as AdeeboMeter (15 December 2026)
 
@@ -97,8 +93,7 @@ and every GitHub release link does, so PDFBrick moves to an MSIX package that is
 
 ## Microsoft's names
 
-- Not in the app's name, search terms, short description, icons or screenshot captions. The text above uses file formats
-  (DOCX, XLSX, PPTX) instead of product names.
+- Not in the app's name, search terms, short description, icons, description or screenshots.
 - No Microsoft logo, product icon or font in the pictures or the app. Take screenshots with PDFBrick's window only: no
   taskbar, desktop or other apps.
 - Inside the app, "PDF to Word" and the like stay: they say what the tool makes. The notice in Settings › About and in
