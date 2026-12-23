@@ -9,6 +9,8 @@ const TINT = 'pdfbrick.tint', LAST = 'pdfbrick.lastpage';
 export type Tint = 'normal' | 'sepia' | 'night';
 
 export const isReading = () => !state.atStart && !!state.activeDoc && reading.has(state.activeDoc) && state.workspace === 'home';
+/** Whether the person has this file in the reading view, whatever is in front now. */
+export const reads = (id: string) => reading.has(id);
 export function startReading(id: string) { reading.add(id); }
 export function readDoc(id = state.activeDoc) { if (!id) return; reading.add(id); state.workspace = 'home'; refresh('chrome', 'workspace', 'doc', 'status'); }
 export function stopReading(to: 'home' | 'edit' = 'edit') {

@@ -2,6 +2,7 @@ import { plainPath } from '../core/paths';
 import { nextTurn, SaveLine } from '../core/save-turn';
 import { keepTyping } from './typing';
 import { state, controller, renderer, refresh, saveUi, shownName, shownNames, decks, writes, fresh } from './state';
+import { isReading, reads } from './reader';
 import { csvSafe } from '../office/delimited';
 import { originOf, forgetOrigin, officeCopy, officeAgain } from '../office/origin';
 import { routeOf } from '../formats/registry';
@@ -284,14 +285,18 @@ export async function trueName(f: { name: string; bytes: Uint8Array; path?: stri
 
 export function switchDoc(id: string) {
   keepTyping();
+  /* a document or slides being written: back in Edit, not on a page where typing does nothing, unless Read was chosen for it */
+  const kind = originOf(id)?.kind, write = (writes.has(id) || decks.has(id) || kind === 'docx' || kind === 'pptx') && !reads(id);
   if (state.atStart) {
-    state.atStart = false; state.workspace = 'home';
+    state.atStart = false; state.workspace = write ? 'edit' : 'home';
     if (state.activeDoc !== id) { state.activeDoc = id; state.currentPage = 0; state.selection = []; }
     refresh('chrome', 'workspace', 'doc', 'search', 'status'); return;
   }
   if (state.activeDoc === id) return;
+  const toEdit = write && isReading();
+  if (toEdit) state.workspace = 'edit';
   state.activeDoc = id; state.currentPage = 0; state.selection = [];
-  refresh('chrome', 'doc', 'search', 'status');
+  refresh('chrome', ...(toEdit ? ['workspace'] as const : []), 'doc', 'search', 'status');
 }
 
 /** force: no question (a copy the Terminal made for a moment, closed again). */

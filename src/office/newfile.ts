@@ -28,6 +28,8 @@ async function openWithDrawings(name: string, pdf: Uint8Array, pages: Map<number
   /* the PDF under the pages was made here just now: the tab belongs to no PDF of the person's (in the browser, Save on a
      Word file gave a PDF) */
   leaveFile(d.id);
+  /* nor is it one to read: come back to from another tab, it is there to type in */
+  (await import('../app/reader')).forget(d.id);
   if (shown) shownNames.set(d.id, shown); else if (made) (await import('../app/state')).fresh.add(d.id);
   drawings.load(d.id, pages);
   if (built) drawings.markSaved(d.id);
