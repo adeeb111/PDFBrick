@@ -88,6 +88,14 @@ describe('one paragraph changed', () => {
     expect(para(q, 'Mid number one')).toContain('DATE \\@'); expect(para(q, 'mid two')).toContain('FORMTEXT'); expect(para(q, 'mid two')).toContain('<w:pageBreakBefore/>');
     expect(breaks(q)).toBe(breaks(body(o))); expect(fieldsAndLooksLost(o, y)).toEqual([]);
   });
+  it('a page break in the middle of one run stays between its words, once', () => {
+    const o = docx(`${p('Zero')}<w:p><w:r><w:t xml:space="preserve">Before </w:t><w:br w:type="page"/><w:t>After</w:t></w:r></w:p>${p('Next')}${SECT_A4}`);
+    for (const f of [(h: string) => h, (h: string) => h.replace('After', 'After!')]) {
+      const x = body(save(o, f)), words = [...x.matchAll(/<w:t\b[^>]*>([^<]*)</g)].map(m => m[1].trim().replace('!', ''));
+      expect(words).toEqual(['Zero', 'Before', 'After', 'Next']); expect(breaks(x)).toBe(1);
+      expect(x).toMatch(/Before(?:(?!After)[\s\S])*(?:<w:br w:type="page"\/>|<w:pageBreakBefore\/>)(?:(?!Next)[\s\S])*After/);
+    }
+  });
   it('a paragraph taken away or put in does not leave a page break twice, or take a note\'s words', () => {
     const o = file(rich('Foot', fn(5)) + rich('Break', BR) + rich('Next', fn(3)) + p('Last'));
     const cut = (h: string, k: string) => { const d = new DOMParser().parseFromString(`<body>${h}</body>`, 'text/html'); [...d.body.children].find(e => e.textContent!.includes(k))!.remove(); return d.body.innerHTML; };

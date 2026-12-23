@@ -38,7 +38,9 @@ export async function saveAs(kind: 'pdf' | 'word' | 'ppt' | 'excel') {
   if (kind === 'word' || kind === 'ppt') { const { okToSave } = await import('./losses'); if (!(await okToSave(id, (await import('./origin')).originOf(id)?.shown ?? shownName(controller.get(id))))) return; }
   if (kind === 'word') {
     if (!flow) return void runTool('pdf-to-word');
-    said(await keepFile(`${base()}.docx`, await wordBytes(id), 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'), t('Word file saved to your downloads.'));
+    const bytes = await wordBytes(id);
+    if (!(await (await import('./losses')).okToLose(id, shownName(controller.get(id)), (await import('./origin')).packageOf(id), bytes, false))) return;
+    said(await keepFile(`${base()}.docx`, bytes, 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'), t('Word file saved to your downloads.'));
     return;
   }
   if (kind === 'ppt') {

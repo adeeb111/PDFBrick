@@ -37,12 +37,15 @@ impl Hidden {
         let mut by: std::collections::HashMap<char, Vec<&(usize, Vec<char>)>> = std::collections::HashMap::new();
         for w in &words { by.entry(w.1[0]).or_default().push(w); }
         let (mut out, mut i, mut from) = (String::with_capacity(s.len()), 0, 0);
+        let sums: Vec<(usize, Vec<String>)> = self.0.iter().enumerate().filter_map(|(i, w)| sum_of(w).map(|v| (i, v))).collect();
         while i < f.len() {
             let at = f[i].1;
             if let Some(n) = mark_at(&c, at) { out.extend(&c[from..at + n]); from = at + n; while i < f.len() && f[i].1 < from { i += 1; } continue; }
             /* ("&" stands in a web page as &amp;, "<" in Markdown as &lt;) */
             let key = entity(&f, i).map_or(f[i].0, |(c, _)| c);
             let hit = by.get(&key).into_iter().flatten().find_map(|(n, w)| fits(&f, i, w).map(|e| (*n, e))).or_else(|| if i > 0 && f[i - 1].0 == CUT { words.iter().find_map(|(n, w)| (1..w.len().saturating_sub(PART - 1)).find_map(|b| fits(&f, i, &w[b..])).map(|e| (*n, e))) } else { None });
+            /* (an amount written another way, 1450 for $1,450.00, is that amount) */
+            let hit = hit.or_else(|| if sums.is_empty() { None } else { number_at(&f, i).and_then(|(e, v)| sums.iter().find(|(_, s)| s.iter().any(|x| v.contains(x))).map(|(n, _)| (*n, e))) });
             let Some((n, mut e)) = hit else { i += 1; continue };
             /* (an accent written after its letter goes with it) */
             while e < f.len() && accent(f[e].0) { e += 1; }
@@ -73,7 +76,9 @@ impl Hidden {
     }
     pub fn hide_all(&self, v: &mut Value) {
         match v { Value::String(s) => *s = self.hide(s), Value::Array(l) => l.iter_mut().for_each(|x| self.hide_all(x)),
-            Value::Object(m) => { if m.keys().any(|k| self.key(k) != *k) { *m = std::mem::take(m).into_iter().map(|(k, v)| (self.key(&k), v)).collect(); } m.values_mut().for_each(|x| self.hide_all(x)); } _ => {} }
+            Value::Number(n) => { let (was, now) = (n.to_string(), self.hide(&n.to_string())); if was != now { *v = Value::String(now); } }
+            Value::Object(m) => { if m.keys().any(|k| self.key(k) != *k) { *m = std::mem::take(m).into_iter().map(|(k, v)| (self.key(&k), v)).collect(); } /* (PDFBrick's own numbers, a page or a size, stay numbers) */
+                for (k, x) in m.iter_mut() { if !(x.is_number() && OWN.contains(&k.as_str())) { self.hide_all(x); } } } _ => {} }
     }
     /// (the names PDFBrick itself gives its data stay: with "Page" hidden, a mark in the place of page would break the
     /// answer and give the word away)
@@ -103,7 +108,7 @@ impl Hidden {
     }
 }
 /// The names in PDFBrick's own answers.
-const OWN: [&str; 99] = ["ok", "files", "warnings", "results", "tools", "id", "name", "description", "tool", "settings", "fields", "note", "flag", "label", "kind", "choices", "value", "default", "min", "max", "required", "options", "matches", "file", "page", "pages", "where", "text", "looked_at", "no_text", "not_read", "partly_read", "more", "in_cloud", "part", "next", "passed", "total", "check", "detail", "error", "content", "sheets", "next_range", "problems", "problem", "change", "changes", "do", "before", "after", "messages", "wrote", "changed", "trial", "block", "blocks", "items", "item", "rows", "columns", "row", "column", "slide", "slides", "title", "notes", "size", "x", "y", "w", "h", "fixed", "hidden", "protected", "tables", "tracked_changes", "comments", "cell", "formula", "sheet", "out", "taken", "review", "why", "untouched", "stopped", "processing", "of", "answer", "failed", "declined", "index", "read", "cut", "noText", "hits", "left", "marked"];
+const OWN: [&str; 100] = ["ok", "files", "warnings", "results", "tools", "id", "name", "description", "tool", "settings", "fields", "note", "flag", "label", "kind", "choices", "value", "default", "min", "max", "required", "options", "matches", "file", "page", "pages", "where", "text", "looked_at", "no_text", "not_read", "partly_read", "more", "in_cloud", "part", "next", "passed", "total", "check", "detail", "error", "content", "sheets", "next_range", "then_range", "problems", "problem", "change", "changes", "do", "before", "after", "messages", "wrote", "changed", "trial", "block", "blocks", "items", "item", "rows", "columns", "row", "column", "slide", "slides", "title", "notes", "size", "x", "y", "w", "h", "fixed", "hidden", "protected", "tables", "tracked_changes", "comments", "cell", "formula", "sheet", "out", "taken", "review", "why", "untouched", "stopped", "processing", "of", "answer", "failed", "declined", "index", "read", "cut", "noText", "hits", "left", "marked"];
 const UNREAD: &str = "The list of words hidden from AI could not be read, so nothing was handed over. Open Settings, Intelligence in PDFBrick and save it again.";
 /// Where a text was cut off, and the fewest letters of a word that are told beside it.
 const CUT: char = '\u{2026}';
@@ -170,6 +175,35 @@ fn fits(c: &[(char, usize)], i: usize, w: &[char]) -> Option<usize> {
     }
     Some(a)
 }
+/// A number's value however it is written: 1450, 1,450.00, 1.450,00 and 1 450 are one. A sign with three figures after it
+/// can be either kind (1.450), so both values are given. Empty: not a number (a date, a phone number, a version).
+fn values(s: &str) -> Vec<String> {
+    let is_sep = |c: char| matches!(c, '.' | ',' | '\'') || c.is_whitespace(); let mut out = vec![]; if s.is_empty() || !s.chars().all(|c| c.is_ascii_digit() || is_sep(c)) { return out; }
+    let plain = |whole: &str, part: &str| { let (w, p) = (whole.trim_start_matches('0'), part.trim_end_matches('0')); format!("{}.{p}", if w.is_empty() { "0" } else { w }) };
+    let grouped = |w: &str| -> Option<String> { let mut signs = w.chars().filter(|c| is_sep(*c)); let first = signs.next(); if signs.any(|c| Some(c) != first) { return None; }
+        let g: Vec<&str> = w.split(is_sep).collect(); let ok = g.len() == 1 || ((1..=3).contains(&g[0].len()) && g[g.len() - 1].len() == 3 && g[1..].iter().all(|x| x.len() == 3 || x.len() == 2)); if ok && !g[0].is_empty() { Some(g.concat()) } else { None } };
+    if let Some(w) = grouped(s) { out.push(plain(&w, "")); }
+    if let Some(k) = s.rfind(['.', ',']) { let (w, p) = (&s[..k], &s[k + 1..]); if !p.is_empty() && p.chars().all(|c| c.is_ascii_digit()) && !w.contains(s[k..].chars().next().unwrap_or('.')) { if let Some(w) = grouped(w) { out.push(plain(&w, p)); } } }
+    out
+}
+/// The values of a hidden entry that is an amount, with or without its currency. Short ones (under three figures) are only
+/// hidden as written: 12 stands in too many places.
+fn sum_of(w: &str) -> Option<Vec<String>> {
+    let c: Vec<char> = w.chars().collect(); let (a, b) = (c.iter().position(|x| x.is_ascii_digit())?, c.iter().rposition(|x| x.is_ascii_digit())?);
+    let side = |s: &[char]| { let l: Vec<char> = s.iter().filter(|x| !x.is_whitespace()).copied().collect(); l.len() < 5 && l.iter().filter(|x| x.is_alphabetic()).count() < 4 && l.iter().all(|x| !x.is_ascii_digit() && !matches!(x, '%' | '/' | '#' | ':' | '_')) };
+    let mid: String = c[a..=b].iter().collect(); if !side(&c[..a]) || !side(&c[b + 1..]) || mid.starts_with('0') && !mid.starts_with("0.") && !mid.starts_with("0,") || mid.chars().filter(|x| x.is_ascii_digit()).count() < 3 { return None; }
+    let v = values(&mid); if v.is_empty() { None } else { Some(v) }
+}
+/// The number that starts at `i`, and where it ends. None in the middle of one, or in a longer word.
+fn number_at(c: &[(char, usize)], i: usize) -> Option<(usize, Vec<String>)> {
+    let at = |i: usize| c.get(i).map_or('\0', |x| x.0); if !at(i).is_ascii_digit() { return None; }
+    if i > 0 { let p = at(i - 1); if p.is_ascii_digit() || (matches!(p, '.' | ',' | '\'') && i > 1 && at(i - 2).is_ascii_digit()) { return None; } }
+    let mut e = i; let mut s = String::new();
+    loop { let x = at(e); if x.is_ascii_digit() { s.push(x); e += 1; } else if (matches!(x, '.' | ',' | '\'') || matches!(x, ' ' | '\u{a0}' | '\u{202f}') && !at(e + 4).is_ascii_digit() && (1..4).all(|k| at(e + k).is_ascii_digit())) && at(e + 1).is_ascii_digit() { s.push(x); e += 1; } else { break; } }
+    let v = values(&s); if !v.is_empty() { return Some((e, v)); }
+    /* (a list of numbers, 7 450 120: the first alone) */
+    let k = s.find(char::is_whitespace)?; let v = values(&s[..k]); if v.is_empty() { None } else { Some((i + s[..k].chars().count(), v)) }
+}
 /// How long a mark is that starts here (0 letters: None).
 fn mark_at(c: &[char], i: usize) -> Option<usize> {
     if c[i] != '[' { return None; }
@@ -232,6 +266,14 @@ mod tests {
         ] { let a = h.hide(s); assert_eq!(a, want, "{s}"); assert_eq!(h.hide(&a), a); }
         /* (a mark that is there stays one, whatever is hidden) */
         let h = super::tests::h(&["hidden", "12", "lower"]); assert_eq!(h.hide("[hidden 12] hidden 12"), "[hidden 12] [hidden 1] [hidden 2]");
+    }
+    #[test]
+    fn an_amount_is_hidden_however_it_is_written() {
+        let h = h(&["$1,450.00", "72.500,50 EUR", "Acme", "0042", "12", "2027-03-15", "613 555 0100"]);
+        for s in ["1450", "1,450", "1450.0", "1.450,00", "1 450", "1\u{a0}450", "-1450", "Pay!B2: 1450 -> 1500", "{\"a\":1450.00}", "72500.5", "72,500.50"] { let a = h.hide(s); assert!(a.contains("[hidden "), "{s} -> {a}"); assert!(!a.contains("450") && !a.contains("500.5"), "{a}"); assert_eq!(h.hide(&a), a); }
+        for s in ["21450", "14500", "1450.5", "1.4500", "B1451", "42", "2027-03-16", "6135550100", "145", "v1.450.0.1"] { assert_eq!(h.hide(s), s); }
+        let mut v = json!({ "pay": 1450, "rows": [[1450.0, 7]], "page": 1450 }); h.hide_all(&mut v); assert_eq!(v, json!({ "pay": "[hidden 1 other]", "rows": [["[hidden 1 other]", 7]], "page": 1450 }));
+        assert_eq!(super::tests::h(&["$1,450.00"]).hide("$1,450.00 or 1450"), "[hidden 1] or [hidden 1 other]");
     }
     #[test]
     fn what_a_model_wrote_keeps_only_the_marks_that_stand_for_nothing() {

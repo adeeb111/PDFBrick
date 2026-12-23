@@ -58,6 +58,13 @@ Holds everything made for 1.2.1, which was not released.
 - Security: node-forge 1.4.5, parse5 8.1.1, Tauri 2.13; the unmaintained font reader replaced by skrifa
 
 ### Fixed after independent testers went through 1.3
+- AI apps: a hidden amount is hidden however it is written ($1,450.00, 1450 and 1.450,00), also in what `change_office`
+  says of the old value. `read_office` splits a sheet whose first column is empty, and a very long row, over several
+  answers. A cell formatted as text that holds =1+1 is no longer called a formula; `set_range` refuses a range as its start
+- What is filled in in a PDF form is found by `read_text`, `search_files` and `pdfbrick check --contains`
+- A mistyped `pdfbrick` command says so and ends with an error; `pdfbrick --version` says the version
+- Paper to Data and charts: amounts in different currencies are never added together
+- Word: notes, breaks and lists written by Word stay when the file is saved; what cannot stay is named before saving
 - What is being typed counts: Ctrl+S, Save as, Close, Print, another tab or another tool take the last words along, in Write, PDF text, speaker
   notes and Sheets, the formula bar too. Sheets: after Save as an Excel file, Ctrl+S saves into that file
 - Draw: words can be typed with a mouse again (text, notes, table cells, a box's label), and Escape drops them

@@ -11,7 +11,7 @@ export const isPack = (path: string) => path.startsWith('pack:');
 
 /** How PDFBrick's code is put together: for questions about the code (and the model's instructions for them). */
 const DEV_NOTES: [string, string][] = [
-  ['PDFBrick at a glance', 'PDFBrick is an offline Windows desktop workspace: Tauri 2 with a TypeScript and Vite front end, a Rust back end and the PDFium renderer. It installs per user without admin rights and makes no network calls of its own; only an AI connection the person sets up in Settings talks to a model. Privacy and local-only processing are hard requirements.'],
+  ['PDFBrick at a glance', 'PDFBrick is an offline Windows desktop workspace: Tauri 2 with a TypeScript and Vite front end, a Rust back end and the PDFium renderer. It installs per user without admin rights and makes no network calls by itself: Check for updates asks GitHub, Find papers in Research asks Crossref and OpenAlex, and an AI connection the person sets up in Settings talks to a model. Privacy and local-only processing are hard requirements.'],
   ['Who changes a document', 'The Document Controller (src/core/) is the only code that changes a document. The engine (src/engine/, PDFium) only reads, and mirrors what the controller holds.'],
   ['How a tool is added', 'A tool lives in src/tools/<group>/<tool>.ts and exports run(ctx). It is registered with one entry in src/tools/registry.ts and loads when first used. A new tool also gets a Learn card, made by tools/how-it-works/ (build.py from short.py and long.py, into src/tools/how.ts), and a one-line description in src/tools/about.ts.'],
   ['How a file format is added', 'File formats are declared in src/formats/registry.ts. Readers run in a worker and return plain data.'],

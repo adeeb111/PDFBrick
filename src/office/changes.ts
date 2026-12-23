@@ -13,7 +13,7 @@ import { kindOf, slideSig, type OfficeKind } from './origin';
 import { notesText, setNotesText } from './speaker-notes';
 import { addr, Calc, Err, parseRef, same15, type Val } from './formula';
 import { bookCalc, filled, shownText } from './book-calc';
-import { key, newSheet, readXlsx, sheetNameProblem, type Sheet, type Style } from './sheet-io';
+import { isLive, key, newSheet, readXlsx, sheetNameProblem, type Sheet, type Style } from './sheet-io';
 import { partOf } from '../app/hidden-part';
 import { deckFile, wordFile, workbookFile } from './write-file';
 import { linesOf } from './text-size';
@@ -307,8 +307,9 @@ function changeWord(d: Doc, list: Change[], track: boolean, leave?: (n: number) 
 // ---------------------------------------------------------------- Excel
 const toRange = (s: string) => { const m = /^\$?([A-Za-z]{1,3})\$?(\d{1,7})(?::\$?([A-Za-z]{1,3})\$?(\d{1,7}))?$/.exec(s.trim()), a = m && parseRef(`${m[1]}${m[2]}`), b = m?.[3] ? parseRef(`${m[3]}${m[4]}`) : a; return a && b ? { r1: Math.min(a.r, b.r), c1: Math.min(a.c, b.c), r2: Math.max(a.r, b.r), c2: Math.max(a.c, b.c) } : null; };
 const box = (c: Change, k: string) => toRange(str(c, k)) ?? no(`${k}: write it like B2${k === 'range' ? ' or B2:D9' : ''}`);
-/** A value as it stands in a cell: a number, yes or no, or a text taken as typed (=SUM(A1:A9) is a formula, '007 a text). */
-const typed = (v: unknown): string => (typeof v === 'string' ? v : typeof v === 'number' && Number.isFinite(v) ? String(v) : typeof v === 'boolean' ? String(v).toUpperCase() : v === null ? '' : no('a value is a text, a number, true, false or null'));
+/** A value as it stands in a cell: a number, yes or no, or a text taken as typed (=SUM(A1:A9) is a formula,
+ *  '007 a text). A code given as a text (00012, 16 figures) stays one. */
+const typed = (v: unknown): string => (typeof v === 'string' ? (/^(?:0\d+|\d{16,})$/.test(v) ? `'${v}` : v) : typeof v === 'number' && Number.isFinite(v) ? String(v) : typeof v === 'boolean' ? String(v).toUpperCase() : v === null ? '' : no('a value is a text, a number, true, false or null'));
 const HEX = /^#[0-9a-f]{6}$/i, FORMATS = ['general', 'number', 'currency', 'percent', 'date', 'time', 'text'];
 async function changeBook(book: Sheet[], calc: Calc, list: Change[]): Promise<{ done: Done[]; touched: [string, number, number][] }> {
   const P = await import('./sheet-protect'), touched: [string, number, number][] = [], arrays = new Map<Sheet, [number, number, number, number][]>();
@@ -326,9 +327,9 @@ async function changeBook(book: Sheet[], calc: Calc, list: Change[]): Promise<{ 
   const done = each(list, c => {
     if (c.do === 'add_sheet') { const name = str(c, 'name'), why = sheetNameProblem(name, book.map(s => s.name)); if (why) no(why); book.push(newSheet(name)); calc.reset(); return { where: name }; }
     const s = sheet(c);
-    if (c.do === 'set') { const b = box(c, 'cell'); if (b.r1 !== b.r2 || b.c1 !== b.c2) no('cell is one cell: use set_range'); const before = s.cells.get(key(b.r1, b.c1)) ?? '', v = typed(c.value); put(s, b.r1, b.c1, v); return { where: `${s.name}!${addr(b.r1, b.c1)}`, before, after: v }; }
+    if (c.do === 'set') { const b = box(c, 'cell'); if (b.r1 !== b.r2 || b.c1 !== b.c2) no('cell is one cell: use set_range'); const at = key(b.r1, b.c1), was = s.cells.get(at) ?? '', /* (as the cell shows it: a word hidden from AI is found by how it looks) */ before = was && !isLive(s, at, was) ? shownText(calc, s, b.r1, b.c1) || was : was, v = typed(c.value); put(s, b.r1, b.c1, v); return { where: `${s.name}!${addr(b.r1, b.c1)}`, before, after: v }; }
     if (c.do === 'set_range') {
-      const b = box(c, 'cell'), rows = c.rows; if (!Array.isArray(rows) || !rows.length || !rows.every(r => Array.isArray(r) && r.length)) return no('rows must be a list of rows of values');
+      const b = box(c, 'cell'), rows = c.rows; if (b.r1 !== b.r2 || b.c1 !== b.c2) no('cell is the one cell the rows start at, like B2: their number says how far they go'); if (!Array.isArray(rows) || !rows.length || !rows.every(r => Array.isArray(r) && r.length)) return no('rows must be a list of rows of values');
       const wide = Math.max(...(rows as unknown[][]).map(r => r.length)); if (rows.length * wide > 500_000) no('at most 500,000 cells in one change');
       (rows as unknown[][]).forEach((r, i) => r.forEach((v, j) => put(s, b.r1 + i, b.c1 + j, typed(v))));
       return { where: `${s.name}!${addr(b.r1, b.c1)}:${addr(b.r1 + rows.length - 1, b.c1 + wide - 1)}`, after: `${rows.length} rows` };
@@ -490,14 +491,21 @@ export async function readOffice(f: File, want: ReadWant = {}): Promise<Record<s
   if (!s) throw new Error(`there is no sheet called ${want.sheet}; there is ${book.map(x => x.name).join(', ')}`);
   const sheets = book.map(x => { const u = filled(calc, x); return { name: x.name, rows: u.rows, columns: u.cols, ...(x.hidden ? { hidden: true } : {}), ...(x.protect ? { protected: true } : {}), ...(x.tables?.length ? { tables: x.tables.map(q => q.ref) } : {}) }; });
   const u = filled(calc, s), b = want.range ? toRange(want.range) : { r1: 0, c1: 0, r2: u.rows - 1, c2: u.cols - 1 }; if (!b) throw new Error('range: write it like A1:D20');
-  const cells: Record<string, string>[] = []; let next: string | undefined;
-  for (let r = b.r1 + from - 1; r <= Math.min(b.r2, u.rows - 1) && !next; r++) for (let c = b.c1; c <= Math.min(b.c2, u.cols - 1); c++) {
+  /* whole rows until the answer is full, whichever column a row starts in; a row too long for an answer goes on in the
+     next one (next_range), and the rows under it after that (then_range) */
+  const cells: Record<string, string>[] = [], last = Math.min(b.r2, u.rows - 1), right = Math.min(b.c2, u.cols - 1); let next: string | undefined, then: string | undefined;
+  for (let r = b.r1 + from - 1; r <= last && !next; r++) for (let c = b.c1, start = cells.length; c <= right; c++) {
     const raw = s.cells.get(key(r, c)) ?? '', shown = shownText(calc, s, r, c); if (!raw && !shown) continue;
-    const one = { cell: addr(r, c), ...(raw.startsWith('=') ? { formula: raw, value: shown } : { value: shown || raw }) }; size += JSON.stringify(one).length;
-    if (size > most && cells.length && c === b.c1) { next = `${addr(r, b.c1)}:${addr(b.r2, b.c2)}`; break; }
-    cells.push(one);
+    /* (=1+1 in a cell formatted as Text is those words, not a formula) */
+    const one = { cell: addr(r, c), ...(isLive(s, key(r, c), raw) ? { formula: raw, value: shown } : { value: shown || raw }) }, n = JSON.stringify(one).length + 1;
+    if (size + n > most && cells.length) {
+      if (start) { cells.length = start; next = `${addr(r, b.c1)}:${addr(b.r2, b.c2)}`; }
+      else { next = `${addr(r, c)}:${addr(r, b.c2)}`; if (r < last) then = `${addr(r + 1, b.c1)}:${addr(b.r2, b.c2)}`; }
+      break;
+    }
+    size += n; cells.push(one);
   }
-  return { file: f.name, kind, sheets, sheet: s.name, content: cells, ...(next ? { next_range: next } : {}) };
+  return { file: f.name, kind, sheets, sheet: s.name, content: cells, ...(next ? { next_range: next } : {}), ...(then ? { then_range: then } : {}) };
 }
 
 /** Columns nobody gave a width made wide enough: for a number or a date put in (Excel does so as it is typed, or it shows

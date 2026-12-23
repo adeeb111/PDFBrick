@@ -178,7 +178,22 @@ def office_files():
     switch('mcp'); m = Mcp(); t, ok = m.call('read_office', file=str(W / 'a.docx')); check('hidden words are marks for an AI app', ok and '[hidden 1]' in t[-1] and 'agreement' not in t[-1].lower() and 'rent is' not in t[-1], t[-1][:400])
     m.send('page_pictures', {'file': str(W / 'a.docx')}); r = m.read()['result']; im = [c for c in r['content'] if c['type'] == 'image']; check('and are covered in page pictures', bool(im) and not r['isError'], [c.get('text') for c in r['content']])
     if im: (SHOTS / '71-hidden.jpg').write_bytes(base64.b64decode(im[0]['data']))
+    # the picture itself: a page with nothing on it but hidden words shows only whole bars, and the words when nothing is hidden
+    def ink(im):
+        p = Image.open(__import__('io').BytesIO(base64.b64decode(im['data']))).convert('L'); w, h = p.size; dark = p.point(lambda v: 255 if v < 128 else 0); box = dark.getbbox()
+        if not box: return 0, 0
+        lines = []; px = dark.load()
+        for y in range(box[1], box[3]):
+            xs = [x for x in range(box[0], box[2]) if px[x, y]]
+            if xs: lines.append(len(xs) / (xs[-1] - xs[0] + 1))
+        return len(lines), sorted(lines)[len(lines) // 10]
+    x = Document(); x.add_paragraph('Agreement'); x.save(W / 'secret.docx')
+    m.send('page_pictures', {'file': str(W / 'secret.docx')}); r = m.read()['result']; im = [c for c in r['content'] if c['type'] == 'image']; tall, full = ink(im[0]) if im else (0, 0)
+    if im: (SHOTS / '72-secret-hidden.jpg').write_bytes(base64.b64decode(im[0]['data']))
+    check('a hidden word is one whole bar in the picture', tall > 5 and full > .97, (tall, round(full, 3)))
     for d in (ROAM, LOCAL): (d / ID / 'ai-hidden.json').unlink()
+    m.p.stdin.close(); m = Mcp(); m.send('page_pictures', {'file': str(W / 'secret.docx')}); r = m.read()['result']; im = [c for c in r['content'] if c['type'] == 'image']; tall, full = ink(im[0]) if im else (0, 0)
+    check('and can be read when nothing is hidden (so the check above sees words)', tall > 5 and full < .8, (tall, round(full, 3)))
     m.p.stdin.close(); m = Mcp(); t, ok = m.call('change_office', file=str(W / 'a.docx'), changes=[{'do': 'replace_text', 'find': 'clean', 'with': 'tidy'}], output=str(W / 'ai.docx')); got = json.loads(t[-1][t[-1].index('{'):]) if '{' in t[-1] else {}; made = next((f for f in sorted(W.glob('*.docx'), key=lambda f: -f.stat().st_mtime)), None); check('an AI app changes a Word file', ok and made and 'tidy' in ' '.join(x.text for x in Document(made).paragraphs), t[-1][:400]); m.p.stdin.close()
     # the window
     switch('ask'); kill()

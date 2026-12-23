@@ -120,7 +120,7 @@ function pagesSaid(text: string, changers: string[], making: boolean): Pages {
     const joined = end >= 0 && /^\s*(?:,\s*and|,|and|&)\s*(?:the\s+)?$/.test(t.slice(end, m.index));
     end = m.index + m[0].length;
     const k = KEEP_RE.exec(before);
-    const kept = joined && was ? was === 'keep'
+    const kept: boolean = joined && was ? was === 'keep'
       : k ? !/(?:\bnot|n['’]?t|\bnever|\bcannot)\s+$/.test(before.slice(0, k.index)) && !/^\s*(?:alone|as\s+(?:it|they|is)\b|unchanged|untouched|upright|intact|the\s+same|out\b)/.test(after)
       : !changers.length && (making || /(?:^\W*(?:please\s+)?|\b(?:only|just)\s+)(?:the\s+)?$/.test(before)) && !/\b(?:except|but|besides|than|from|without|not|remove|delete|drop|out|off|of)\s+(?:for\s+)?(?:the\s+)?$/.test(before);
     was = kept ? 'keep' : 'other';

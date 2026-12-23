@@ -31,8 +31,17 @@ const toPdf = (page: PDFPage, x: number, y: number, w: number, h: number) => {
 /** required: the PDF's own Required flag on the field. */
 export type FieldInfo = { name: string; kind: 'text' | 'check' | 'choice' | 'radio'; value: string; options: string[]; multiline: boolean; readOnly: boolean; required: boolean; on?: string };
 
-export async function formFields(bytes: Uint8Array): Promise<FieldInfo[]> {
-  const form = (await load(bytes)).getForm();
+/** What is filled in in a PDF's form, a line for each answer (page text does not hold them). '' when there is none. */
+export async function formAnswers(given: Uint8Array | PDFDocument): Promise<string> {
+  try {
+    const doc = given instanceof PDFDocument ? given : await load(given); if (!doc.catalog.has(PDFName.of('AcroForm'))) return '';
+    return fieldsOf(doc).filter(f => f.value.trim()).map(f => `${f.name}: ${f.value.replace(/\s*\n\s*/g, ', ')}`).join('\n');
+  } catch { return ''; }
+}
+
+export async function formFields(bytes: Uint8Array): Promise<FieldInfo[]> { return fieldsOf(await load(bytes)); }
+function fieldsOf(doc: PDFDocument): FieldInfo[] {
+  const form = doc.getForm();
   return form.getFields().flatMap((f): FieldInfo[] => {
     const name = f.getName(), readOnly = f.isReadOnly(), required = f.isRequired();
     if (f instanceof PDFTextField) return [{ name, kind: 'text', value: f.getText() ?? '', options: [], multiline: f.isMultiline(), readOnly, required }];

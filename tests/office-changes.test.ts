@@ -50,6 +50,36 @@ describe('Word', () => {
 });
 
 describe('Excel', () => {
+  const made = async (fill: (s: import('../src/office/sheet-io').Sheet, key: (r: number, c: number) => string) => void) => {
+    const { newSheet, key, writeXlsx } = await import('../src/office/sheet-io'), s = newSheet('Data'); fill(s, key); return now('xlsx', writeXlsx([s], 'Data'));
+  };
+  it('a long sheet is read in parts whichever column its rows start in, and every cell comes once', async () => {
+    for (const first of [0, 1, 3]) {
+      const f = await made((s, key) => { for (let r = 0; r < 3000; r++) { s.cells.set(key(r, first + (r % 2)), `row ${r}`); s.cells.set(key(r, 5), String(r)); } });
+      const seen: string[] = []; let range: string | undefined, parts = 0;
+      do { const r = await readOffice(f, range ? { range } : {}), text = JSON.stringify(r); expect(text.length).toBeLessThan(45_000); seen.push(...(r.content as Cells).map(x => x.cell)); range = r.next_range as string | undefined; parts++; } while (range && parts < 60);
+      expect(range).toBeUndefined(); expect(parts).toBeGreaterThan(2); expect(seen.length).toBe(6000); expect(new Set(seen).size).toBe(6000);
+    }
+  }, 60_000);
+  it('a row too long for one answer goes on in the next, and the rows after it are named', async () => {
+    const f = await made((s, key) => { for (let c = 1; c < 9; c++) s.cells.set(key(0, c), 'x'.repeat(12_000)); s.cells.set(key(1, 0), 'under'); });
+    const seen: string[] = [], todo: (string | undefined)[] = [undefined]; let parts = 0;
+    while (todo.length && parts++ < 20) { const range = todo.shift(), r = await readOffice(f, range ? { range } : {}); expect(JSON.stringify(r).length).toBeLessThan(45_000); seen.push(...(r.content as Cells).map(x => x.cell)); if (r.then_range) todo.unshift(r.then_range as string); if (r.next_range) todo.unshift(r.next_range as string); }
+    expect(seen).toEqual(['B1', 'C1', 'D1', 'E1', 'F1', 'G1', 'H1', 'I1', 'A2']);
+  });
+  it('a cell formatted as Text that says =1+1 is those words, not a formula', async () => {
+    const f = await made((s, key) => { s.cells.set(key(0, 0), '=1+1'); s.styles.set(key(0, 0), { fmt: 'text' }); s.cells.set(key(1, 0), '=1+1'); });
+    expect((await readOffice(f)).content).toEqual([{ cell: 'A1', value: '=1+1' }, { cell: 'A2', formula: '=1+1', value: '2' }]);
+  });
+  it('a change says the old value as the cell shows it, and a code given as text stays one', async () => {
+    const f = await made((s, key) => { s.cells.set(key(0, 0), '1450'); s.styles.set(key(0, 0), { fmt: 'currency', cur: '$' }); s.cells.set(key(1, 0), '=A1*2'); });
+    const r = await changeOffice(f, [{ do: 'set', cell: 'A1', value: 1500 }, { do: 'set', cell: 'A2', value: '=A1*3' }, { do: 'set', cell: 'B1', value: '00012' }, { do: 'set', cell: 'B2', value: '1234567890123456' }]);
+    expect(r.done.map(d => d.before)).toEqual(['$1,450.00', '=A1*2', '', '']);
+    const c = (await readOffice(now('xlsx', r.bytes!))).content as Cells; expect(c.find(x => x.cell === 'B1')!.value).toBe('00012'); expect(c.find(x => x.cell === 'B2')!.value).toBe('1234567890123456'); expect(c.find(x => x.cell === 'A2')!.value).toBe('4500');
+  });
+  it('set_range starts at one cell: a range there is refused, and nothing is changed', async () => {
+    await expect(changeOffice(file('xlsx'), [{ do: 'set_range', cell: 'B2:B3', rows: [[1, 2], [3, 4]] }])).rejects.toThrow(/one cell/);
+  });
   it('is read with formulas and what they give', async () => {
     const r = await readOffice(file('xlsx')), c = r.content as Cells;
     expect((r.sheets as { name: string }[]).map(s => s.name)).toEqual(['Sales', 'Notes']);

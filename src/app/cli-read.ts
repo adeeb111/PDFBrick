@@ -25,11 +25,13 @@ export interface Read { file: string; /** pages in the file */ pages: number; /*
 export async function readPages(f: File, want: Want): Promise<Read> {
   const [{ extract }, { toMarkdown }, { parsePages }, { PDFDocument }] = await Promise.all([import('../rebuild/extract'), import('../rebuild/markdown'), import('./form'), import('pdf-lib')]);
   /* (a file cut short fails inside the reader, in words of its own; a locked one is told by its words: cli.ts) */
-  let total = 0;
-  try { total = (await PDFDocument.load(f.bytes, { updateMetadata: false })).getPageCount(); }
+  let total = 0, answers = '';
+  try { const doc = await PDFDocument.load(f.bytes, { updateMetadata: false }); total = doc.getPageCount(); answers = await (await import('../core/pages-tools')).formAnswers(doc); }
   catch (e) { throw /encrypted/.test(String(e)) ? e : new Error('the PDF is damaged or cut short.'); }
   const asked = want.pages ? [...new Set(parsePages(want.pages, total))] : Array.from({ length: total }, (_, i) => i);
   const out: Read = { file: f.name, pages: total, read: [], noText: [], text: '' };
+  /* what is filled in in the form is no page text: given once, before the first page, and kept short of a whole answer */
+  if (answers && asked[0] === 0) out.text = `[Filled in in the form]\n\n${answers.replace(/^([ \t]*)\[(?=Page \d+ of \d+\])/gm, '$1\\[').slice(0, Math.floor(want.most / 2))}${answers.length > want.most / 2 ? '\n[… more answers were left out]' : ''}`;
   /* read some pages at a time, so page 1 of a long file does not wait for all of it */
   const step = 20;
   for (let at = 0; at < asked.length; at += step) {
@@ -39,8 +41,8 @@ export async function readPages(f: File, want: Want): Promise<Read> {
       const md = toMarkdown({ pages: [d.pages[k]], bodySize: d.bodySize }).trim().replace(/^([ \t]*)\[(?=Page \d+ of \d+\])/gm, '$1\\[');
       let part = `${out.text ? '\n\n' : ''}[Page ${i + 1} of ${total}]\n\n${md || '(no text on this page)'}`;
       if (out.text.length + part.length > want.most) {
-        if (out.text) { out.next = i + 1; return out; }
-        part = `${part.slice(0, want.most)}\n[… the rest of page ${i + 1} was left out]`; out.cut = i + 1;
+        if (out.read.length) { out.next = i + 1; return out; }
+        part = `${part.slice(0, want.most - out.text.length)}\n[… the rest of page ${i + 1} was left out]`; out.cut = i + 1;
       }
       out.text += part; out.read.push(i + 1); if (!md) out.noText.push(i + 1);
     }
@@ -60,6 +62,7 @@ export async function findWords(f: File, words: string, most = 200, /** the time
   /* (a picture or an old .doc has no words this reads: said, not "not found") */
   if (!SEARCHED.test(f.name) && f.bytes.subarray(0, 8192).includes(0)) throw new Error('not a kind of file that is searched (PDF, Word, Excel, PowerPoint, EPUB and text files are)');
   const all = await wordsWithin(f.name, f.bytes, ms), units = all.filter(u => u.where !== 'File name' && u.where !== 'Note'), hits: Hit[] = [];
+  if (/\.pdf$/i.test(f.name)) { const answers = await (await import('../core/pages-tools')).formAnswers(f.bytes); if (answers) units.unshift({ where: 'Form answers', text: answers } as (typeof units)[number]); }
   let more = 0;
   const once = (u: (typeof units)[number]) => findIn([{ name: '', units: [u] }], words, false, false)[0]?.hits[0], part = partOf(hidden);
   const first = (u: (typeof units)[number]) => {

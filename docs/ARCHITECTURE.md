@@ -29,7 +29,8 @@ History and versions, then Put back.
 ## Privacy: how your files stay private
 
 Files are read, changed and saved on your device; no server receives them. There is no account, no analytics and no
-telemetry. The window may reach one outside address, GitHub, and only when you press Check for updates. Text goes to an
+telemetry. The window may reach GitHub when you press Check for updates, and Crossref and OpenAlex when you press Find
+papers in Research (the words you typed, or a DOI). Text goes to an
 AI model only if you set one up, and only after you see it and press Send.
 
 ## The shared workbook engine

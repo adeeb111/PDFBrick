@@ -76,11 +76,14 @@ export async function checkPdf(bytes: Uint8Array, want: Map<string, string[]>, r
     const fold = (s: string) => s.replace(/\s+/g, ' ').toLowerCase().replace(/i\u0307|\u0131/g, 'i');
     const flat = text.map(fold);
     const part = partOf(hidden), has = (t: string, w: string) => { let i = t.indexOf(w); while (i >= 0 && part(t, i, w.length)) i = t.indexOf(w, i + 1); return i >= 0; };
+    /* (what is filled in in the form is no page text either) */
+    const answers = doc.isEncrypted ? '' : fold(await (await import('../core/pages-tools')).formAnswers(doc));
     for (const w of want.get('contains')!) {
       const words = fold(w), at = flat.findIndex(t => has(t, words));
       /* (words that start at one page's end and go on at the next one's top) */
       const over = at >= 0 ? -1 : flat.findIndex((t, i) => i + 1 < flat.length && has(`${t.split('\0').pop()!.trimEnd()} ${flat[i + 1].split('\0').pop()!.trimStart()}`, words));
-      add(`contains "${w}"`, at >= 0 || over >= 0, at >= 0 ? `on page ${at + 1}` : over >= 0 ? `over pages ${over + 1} and ${over + 2}` : unread ? `the text could not be read (${unread})` : 'not found in the text (a scan needs Make searchable first)');
+      const filled = at < 0 && over < 0 && has(answers, words);
+      add(`contains "${w}"`, at >= 0 || over >= 0 || filled, at >= 0 ? `on page ${at + 1}` : over >= 0 ? `over pages ${over + 1} and ${over + 2}` : filled ? 'filled in in the form' : unread ? `the text could not be read (${unread})` : 'not found in the text (a scan needs Make searchable first)');
     }
   }
   if (want.has('fonts-embedded') && !sealed('all fonts embedded')) {

@@ -186,8 +186,8 @@ Arabic (right to left everywhere, Sheets included), Bengali and Simplified Chine
 | OCR language data | Built in | Fetched once per language from pdfbrick.com |
 | Links you click | Open in your browser | Normal links |
 
-The Windows app's window is locked down: its content rules allow one outside address, GitHub's, for
-Check for updates, and it has no network or shell
+The Windows app's window is locked down: its content rules allow only GitHub, for Check for updates, and Crossref and
+OpenAlex, for Find papers in Research, and it has no network or shell
 permission (`src-tauri/capabilities/default.json`). Files come in only through the open window, drag and drop or the
 right-click menu.
 

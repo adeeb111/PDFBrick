@@ -199,6 +199,7 @@ pub fn parse(args: &[String]) -> Parsed {
     let Some(verb) = args.get(1) else { return Parsed::App };
     match verb.as_str() {
         "help" | "--help" | "-h" | "/?" => Parsed::Usage(USAGE.into(), 0),
+        "version" | "--version" | "-V" if args.len() == 2 => Parsed::Usage(format!("PDFBrick {}", env!("CARGO_PKG_VERSION")), 0),
         // the file that teaches an AI app these commands (skill.rs; Settings ▸ Intelligence puts it in place)
         "skill" if args.len() == 2 => Parsed::Usage(crate::skill::text(), 0),
         // pdfbrick tools [word…] [--json]: words pick the tools that match them; anything else is a mistake, said
@@ -224,6 +225,8 @@ pub fn parse(args: &[String]) -> Parsed {
                 Parsed::Run(j) if act == "new" && (!j.inputs.is_empty() || j.out.as_deref().is_none_or(is_dir_like)) => Parsed::Usage("name the new file: pdfbrick office new -o OUT.pptx --with CONTENT.json".into(), 2),
                 Parsed::Run(j) if act != "new" && j.inputs.len() != 1 => Parsed::Usage(format!("name one file: pdfbrick office {act} FILE"), 2),
                 Parsed::Run(j) if matches!(act, "read" | "check") && (j.out.is_some() || !j.withs.is_empty()) => Parsed::Usage(format!("pdfbrick office {act} only reads the file: it takes no -o or --with"), 2),
+                /* (one file a page: the first was written under the folder's name, and the rest refused) */
+                Parsed::Run(j) if act == "pictures" && j.out.as_deref().is_some_and(|o| !o.is_dir()) => Parsed::Usage(format!("-o takes a folder that is there: {}", j.out.as_deref().unwrap_or(Path::new("")).display()), 2),
                 Parsed::Run(mut j) => { j.mode = "office"; Parsed::Run(j) }
                 other => other,
             }
@@ -352,6 +355,8 @@ pub fn parse(args: &[String]) -> Parsed {
             }
             Parsed::Run(Job { mode: if check { mode } else if help { "help" } else { "run" }, tool, flags, inputs, withs, out, new_only, timeout, within, for_ai })
         }
+        /* (a word that is no command and no file: said, or a script takes it as done. File names and addresses from Windows go on to the app) */
+        v if v.len() > 1 && v.bytes().all(|b| b.is_ascii_lowercase()) && !Path::new(v).exists() => Parsed::Usage(format!("pdfbrick has no command called {v}. pdfbrick help lists them."), 2),
         _ => Parsed::App,
     }
 }
@@ -1021,6 +1026,9 @@ mod tests {
         // several files need a folder for -o
         assert!(matches!(parse(&args(&["pdfbrick", "run", "grayscale", &sa, &sb, "-o", "one.pdf"])), Parsed::Usage(_, 2)));
         assert!(matches!(parse(&args(&["pdfbrick", "run", "grayscale", "missing.pdf"])), Parsed::Usage(_, 2)));
+        /* pictures go into a folder that is there, and nothing is written when it is not */
+        let gone = dir.join("no pictures here").to_string_lossy().to_string();
+        assert!(matches!(parse(&args(&["pdfbrick", "office", "pictures", &sa, "-o", &gone])), Parsed::Usage(m, 2) if m.contains("a folder that is there")));
         /* -o naming a device is refused: what is written there is lost */
         for dev in ["CON.pdf", "nul", if cfg!(windows) { "out\\conout$.pdf" } else { "out/conout$.pdf" }] {
             assert!(matches!(parse(&args(&["pdfbrick", "run", "grayscale", &sa, "-o", dev])), Parsed::Usage(_, 2)), "{dev}");

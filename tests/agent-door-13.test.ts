@@ -155,6 +155,14 @@ describe('reading and searching', () => {
     expect(rest.read).toEqual([2, 3]); expect(rest.text.match(/^\[Page/gm)).toHaveLength(2); expect(rest.text).toContain('[Page 3 of 3]');
     await expect(readPages({ name: 'a.pdf', bytes: b }, { pages: '1-999999999', find: '', most: 99, seconds: 9 })).rejects.toThrow(/1 to 3/);
   });
+  it('what is filled in in a form is read, found and counted as text of the file', async () => {
+    const { renderer: app } = await import('../src/app/state'); Object.assign(app, nodeRenderer());
+    const { PDFDocument } = await import('pdf-lib'), d = await PDFDocument.load(await pdf(say('Visitor form'), say('Second'))), f = d.getForm().createTextField('full_name'); f.setText('Annika Berg'); f.addToPage(d.getPage(0), { x: 60, y: 600, width: 200, height: 20 }); d.getForm().createTextField('left_empty').addToPage(d.getPage(0), { x: 60, y: 560, width: 200, height: 20 });
+    const b = await d.save(), r = await readPages({ name: 'a.pdf', bytes: b }, { pages: '', find: '', most: 9999, seconds: 9 });
+    expect(r.text).toContain('full_name: Annika Berg'); expect(r.text).not.toContain('left_empty'); expect(r.read).toEqual([1, 2]);
+    expect((await readPages({ name: 'a.pdf', bytes: b }, { pages: '2', find: '', most: 9999, seconds: 9 })).text).not.toContain('Annika');
+    expect((await findWords({ name: 'a.pdf', bytes: b }, 'annika')).hits.map(h => h.where)).toEqual(['Form answers']);
+  });
   it('a file cut short is said to be damaged', async () => {
     await expect(readPages({ name: 'a.pdf', bytes: new TextEncoder().encode('%PDF-1.4 cut') }, { pages: '', find: '', most: 99, seconds: 9 })).rejects.toThrow('damaged or cut short');
   });
