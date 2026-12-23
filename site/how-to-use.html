@@ -21,7 +21,7 @@
 <script src="/assets/theme.js"></script>
 <link rel="stylesheet" href="/assets/page.css">
 <script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"PDFBrick","item":"https://pdfbrick.com/"},{"@type":"ListItem","position":2,"name":"How to use PDFBrick","item":"https://pdfbrick.com/how-to-use.html"}]}</script>
-<script type="application/ld+json">{"@context":"https://schema.org","@type":"TechArticle","headline":"How to use PDFBrick","description":"Everything you can do, screen by screen, in short steps. For version 1.3.","url":"https://pdfbrick.com/how-to-use.html","dateModified":"2026-12-22","inLanguage":"en","author":{"@type":"Person","name":"Adeeb Khan"},"about":{"@id":"https://pdfbrick.com/#software"}}</script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"TechArticle","headline":"How to use PDFBrick","description":"Everything you can do, screen by screen, in short steps. For version 1.3.","url":"https://pdfbrick.com/how-to-use.html","dateModified":"2026-12-23","inLanguage":"en","author":{"@type":"Person","name":"Adeeb Khan"},"about":{"@id":"https://pdfbrick.com/#software"}}</script>
 </head>
 <body>
 <a class="skip" href="#main">Skip to content</a>
@@ -51,7 +51,7 @@
 <p>Click text to change it, add text, pictures, links, comments and highlights. Fill forms. Move, rotate and delete pages in the thumbnails. Ctrl+H replaces words.</p>
 <h2 id="draw">Draw</h2>
 <p>Diagrams, network maps and sketches, on a blank page or on top of a PDF.</p>
-<ol><li>Choose a shape or a device icon (P).</li><li>Drag to place it; drag from its edge to connect.</li><li>Save: the drawing stays editable, or flatten it into the page.</li></ol>
+<ol><li>Choose a shape or a device icon (P).</li><li>Drag to place it; drag from its edge to connect.</li><li>Save: the drawing stays editable, or flatten it into the page. <strong>Save as → Visio file</strong> makes a .vsdx.</li></ol>
 <h2 id="tools">Tools</h2>
 <p>83 tools in groups: organise pages, convert, compress, secure, sign, OCR, stamps, forms and more.</p>
 <ol><li>Open the file.</li><li>Pick the tool (or type its name in Search).</li><li>Check the settings and choose <strong>Run</strong>. The result becomes a new revision; Undo takes it back.</li><li>A tool that makes a file: the Windows app asks where to save it; a browser downloads it. <strong>Open</strong> opens it here.</li></ol>
@@ -61,10 +61,13 @@
 <ul><li><strong>PDF Detective</strong>: what is inside besides what you see (scripts, attachments, hidden text, signatures), and the file's <strong>fingerprints</strong> (SHA-256, SHA-1, MD5).</li><li><strong>Preflight</strong>: is it ready to print or to keep? <strong>Before sending</strong>: totals, dates, references and rules of your own.</li><li><strong>Fonts</strong>: which fonts the file uses, and whether their letters can be copied and searched.</li><li><strong>Structure</strong>: the parts a PDF is made of. <strong>Size</strong>: what takes the room.</li><li><strong>Smart compare</strong> and <strong>Compare files</strong>: the difference word by word. F7 jumps to the next change. <strong>Side by side</strong> shows two files together.</li><li><strong>Time Machine</strong>: every change since you opened the file, and earlier versions saved inside the PDF. Compare one with now, or go back to it.</li><li><strong>Sources</strong>: where numbers taken from a workbook come from; see each new value before updating.</li></ul>
 <h2 id="make">Write, Sheets and Slides</h2>
 <div class="tablewrap"><table><thead><tr><th></th><th>Opens and saves</th><th>Good for</th></tr></thead><tbody><tr><td>Write</td><td>Word (.docx)</td><td>Letters, reports</td></tr><tr><td>Sheets</td><td>Excel (.xlsx), CSV</td><td>Lists, budgets, formulas, charts</td></tr><tr><td>Slides</td><td>PowerPoint (.pptx)</td><td>Simple decks</td></tr></tbody></table></div>
+<p>Older .doc, .xls and .ppt files open too, as a copy in today's format: PDFBrick says what did not come over, and the old file stays as it is.</p>
+<p><strong>New → From a sentence</strong> makes slides, a spreadsheet, a document or a web page from what you type, with the model you chose in Settings → Intelligence. The <strong>map of the document</strong>, in Write's navigation, shows it as a drawing: click a place to go there.</p>
+<p>Two versions of a Word file: open them in <strong>Compare</strong>, then <strong>Word file with the changes</strong>.</p>
 <p><strong>Ctrl+S</strong> saves back into the Word, PowerPoint or Excel file you opened (Windows app). If that file holds something these editors do not keep, PDFBrick says so when it opens, and the first save offers <strong>Save a copy</strong> instead.</p>
 <p>No Office on the PC? Double-click a .docx, .pptx or .xlsx and choose PDFBrick in Windows' list.</p>
 <h2 id="notes">Notes</h2>
-<p>Notebooks with sections and pages: text, checklists, tables, pictures, ink and files. Open them from the start screen. Pages are kept on this computer as you type. A notebook saves as one file, and a page can go on to Write.</p>
+<p>Notebooks with sections and pages: text, checklists, tables, pictures, ink and files. Open them from the start screen. Type <code>[[</code> to link to another page; each page lists the pages that link to it. Pages are kept on this computer as you type. A notebook saves as one file, and a page can go on to Write.</p>
 <h2 id="form-answers">Form answers</h2>
 <p><strong>Form answers in and out</strong> (Tools) saves what is filled in a form as JSON, CSV, XFDF or FDF, or fills the form from such a file. Answers go by the names of the fields.</p>
 <h2 id="ask">Ask PDFBrick</h2>
@@ -74,7 +77,8 @@
 <h2 id="assistant">The Assistant and AI apps (Windows app)</h2>
 <p>Off until you turn it on.</p>
 <ol><li><strong>Settings → Intelligence</strong>: choose an AI service with your own key, or a model running on your computer.</li><li>In a document, open <strong>Edit → Assistant</strong>: write, improve, check grammar, summarise, translate or ask.</li><li>A window shows exactly what will be sent. Nothing goes before you press <strong>Send</strong>.</li><li>Read the answer, then <strong>Replace</strong> or <strong>Insert below</strong>. Undo takes it back.</li></ol>
-<p>Other AI apps on your PC can use PDFBrick's tools too: <strong>Settings → Intelligence → AI apps on this PC (MCP)</strong> shows what to copy into that app. It is kept to your Documents folder; put another folder after <code>--folder</code> to change that.</p>
+<p>Other AI apps on your PC can use PDFBrick's tools too: <strong>Settings → Intelligence → AI apps on this PC (MCP)</strong> shows what to copy into that app. It is kept to your Documents folder; put another folder after <code>--folder</code> to change that. When an AI app has changed an Office file, PDFBrick shows each change as you open it: keep it or put the old words back.</p>
+<p><strong>Words AI never sees</strong>, in the same place, is a list of names, amounts or anything else. PDFBrick sends a mark in their place and covers them in page pictures. An AI app that opens a file by itself, without PDFBrick, still sees them.</p>
 <h2 id="studios">Studios</h2>
 <div class="tablewrap"><table><thead><tr><th>Studio</th><th>For</th></tr></thead><tbody><tr><td>Print Studio</td><td>Booklets, posters, labels, photos; checks before printing</td></tr><tr><td>Form Studio</td><td>Fillable forms with totals and checks</td></tr><tr><td>Scan Studio</td><td>Scanner, phone or pictures to PDF</td></tr><tr><td>Screenshot Studio</td><td>Capture, mark up, make a how-to</td></tr><tr><td>Workflow Studio</td><td>The same steps on many files</td></tr><tr><td>Library, Study cards, Collected passages</td><td>Reading and study</td></tr></tbody></table></div>
 <h2 id="webbrick">WebBrick: websites</h2>

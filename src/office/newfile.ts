@@ -177,7 +177,7 @@ export async function openOffice(f: { name: string; bytes: Uint8Array; shown?: s
   const keep = (id?: string) => { if (id && controller.list().some(d => d.id === id)) { rememberLosses(id, lost); if (origin && kind !== 'xlsx') rememberOrigin(id, origin); if (repack && (kind === 'docx' || kind === 'pptx')) { rememberPackage(id, f.bytes); rememberWithout(id, found.length ? found : [UNCHECKED]); } if (repack && kind === 'pptx') rememberSlides(id, Array.from({ length: controller.current(id).pageCount }, (_, i) => drawings.page(id, i))); } };
   try {
     if (/\.docx$/i.test(f.name)) {
-      const { docxToHtml } = await import('./docx-io');
+      const { docxToHtml } = await import('./docx-io'); await (await import('./shown-pictures')).readyPictures(f.bytes);
       const d = docxToHtml(f.bytes);
       rememberBases(f.bytes, d.bases);
       // the paper and its orientation as the file has them (a landscape Letter page is 792 wide)
@@ -202,7 +202,7 @@ export async function openOffice(f: { name: string; bytes: Uint8Array; shown?: s
       // no slides at all is a damaged file, not a new presentation (which would show "Click to add a title")
       if (!p.slides.length) throw new Error(p.missing ? t('none of its slides could be read (the file is damaged)') : t('there are no slides in it (the file may be damaged)'));
       const lostPics = p.unreadable + await picturesToPng(p.slides, p.turns, p.crops);
-      if (lostPics) rep.left.push(tn(lostPics, '{n} picture in a format PDFBrick cannot show (such as EMF or WMF drawings)', '{n} pictures in a format PDFBrick cannot show (such as EMF or WMF drawings)'));
+      if (lostPics) rep.left.push(tn(lostPics, '{n} picture in a format PDFBrick cannot show (such as TIFF)', '{n} pictures in a format PDFBrick cannot show (such as TIFF)'));
       if (p.unseen) rep.left.push(tn(p.unseen, '{n} chart or linked picture whose contents are not in the file', '{n} charts or linked pictures whose contents are not in the file'));
       if (p.hidden) rep.left.push(tn(p.hidden, '{n} hidden slide (left out when presenting, printing and saving as PDF)', '{n} hidden slides (left out when presenting, printing and saving as PDF)'));
       if (p.turned) rep.left.push(tn(p.turned, '{n} turned text box (shown upright)', '{n} turned text boxes (shown upright)'));
@@ -214,6 +214,7 @@ export async function openOffice(f: { name: string; bytes: Uint8Array; shown?: s
       const table = /\.(csv|tsv)$/i.test(f.name) ? await inWorker('table', f) : undefined;
       /* a CSV or TSV opened from disk is saved back into it by Save (this sheet's values, in the file's own shape) */
       const csv = table && f.path && /\.(csv|tsv)$/i.test(f.path) && /\.(csv|tsv)$/i.test(shown) ? { path: f.path, stamp: f.stamp } : undefined;
+      if (kind === 'xlsx') await (await import('./shown-pictures')).readyPictures(f.bytes);
       if (!(await import('./sheet')).openSheet(f, undefined, { table, origin: kind === 'xlsx' ? origin : undefined, repack, csv })) rep.failed = t('it could not be read');
     }
     // what the file had that is not kept is said once it has opened, never for a file that failed
@@ -237,7 +238,7 @@ export function newMenu(anchor: HTMLElement) {
   Object.assign(m.style, { position: 'fixed', top: `${r.bottom + 4}px` }, rtl ? { right: `${document.documentElement.clientWidth - r.right}px`, left: 'auto' } : { left: `${r.left}px` });
   m.innerHTML = ([['open', 'open', t('Open a file…'), t('PDF, Office, CSV, Markdown and more')], ['doc', 'doc', t('Blank document'), t('Saves as Word or PDF')],
     ['ppt', 'slides', t('Blank presentation'), t('Saves as PowerPoint or PDF')], ['xls', 'sheet', t('Blank spreadsheet'), t('Saves as Excel, CSV or PDF')],
-    ['draw', 'draw', t('Blank drawing'), t('Diagrams and network maps')], ['tpl', 'template', t('From a template…'), t('Reports, guides, dashboards')]] as const)
+    ['draw', 'draw', t('Blank drawing'), t('Diagrams and network maps')], ['tpl', 'template', t('From a template…'), t('Reports, guides, dashboards')], ...('__TAURI_INTERNALS__' in window ? [['make', 'template', t('From a sentence…'), t('Your AI model writes it')] as const] : [])] as const)
     .map(([k, i, l, h]) => `<button role="menuitem" data-n="${k}">${row(i, l, h)}</button>`).join('');
   document.body.append(m);
   (m.querySelector('button') as HTMLElement).focus();
@@ -253,6 +254,7 @@ export function newMenu(anchor: HTMLElement) {
     if (n === 'doc') void newDocument();
     if (n === 'ppt') void newPresentation();
     if (n === 'xls') void newSpreadsheet();
+    if (n === 'make') { void (await import('./make-ui')).openMake(); return; }
     if (n === 'tpl') { (await import('./templates')).pickTemplate(); return; }
     if (n === 'draw') { state.workspace = 'draw'; refresh('chrome', 'workspace'); const b = document.querySelector<HTMLElement>('[data-blank]'); b?.click(); }
   });

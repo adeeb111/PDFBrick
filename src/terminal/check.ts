@@ -1,6 +1,7 @@
 // check FILE… --pages 3 --contains Invoice --fonts-embedded … (Adeeb 2026-11-30): what a document must be before it
 // goes out, checked like a software test. Each condition passes or fails with a reason; a failure makes the exit
 // code 1, so a script or a workflow can stop there. Used by the Terminal (check) and by pdfbrick.exe check.
+import { partOf } from '../app/hidden-part';
 import { PDFDocument, PDFDict, PDFArray, PDFName, PDFRef, PDFStream, PDFString, PDFHexString, PDFTextField, PDFCheckBox, PDFDropdown, PDFRadioGroup } from 'pdf-lib';
 import type { Renderer } from '../engine/pdfium';
 
@@ -37,7 +38,7 @@ function bytesOf(v: string) {
 const size = (n: number) => (n >= 1048576 ? `${(n / 1048576).toFixed(1)} MB` : `${Math.ceil(n / 1024)} KB`);
 
 /** Checks one PDF against the conditions. */
-export async function checkPdf(bytes: Uint8Array, want: Map<string, string[]>, renderer: Renderer, /** the file without its locks, to read (its size is the file's own) */ plain = bytes): Promise<CheckResult[]> {
+export async function checkPdf(bytes: Uint8Array, want: Map<string, string[]>, renderer: Renderer, /** the file without its locks, to read (its size is the file's own) */ plain = bytes, /** words the AI app that asks does not see: a part of one is not found */ hidden: string[] = []): Promise<CheckResult[]> {
   const out: CheckResult[] = [];
   const add = (check: string, ok: boolean, detail: string) => out.push({ check, ok, detail });
   /* What stands in a locked file (its fonts, scripts, properties, fields) is encrypted, and much of it cannot even be
@@ -74,10 +75,11 @@ export async function checkPdf(bytes: Uint8Array, want: Map<string, string[]>, r
     /* (upper and lower case alike, Turkish's dotted and dotless i too) */
     const fold = (s: string) => s.replace(/\s+/g, ' ').toLowerCase().replace(/i\u0307|\u0131/g, 'i');
     const flat = text.map(fold);
+    const part = partOf(hidden), has = (t: string, w: string) => { let i = t.indexOf(w); while (i >= 0 && part(t, i, w.length)) i = t.indexOf(w, i + 1); return i >= 0; };
     for (const w of want.get('contains')!) {
-      const words = fold(w), at = flat.findIndex(t => t.includes(words));
+      const words = fold(w), at = flat.findIndex(t => has(t, words));
       /* (words that start at one page's end and go on at the next one's top) */
-      const over = at >= 0 ? -1 : flat.findIndex((t, i) => i + 1 < flat.length && `${t.split('\0').pop()!.trimEnd()} ${flat[i + 1].split('\0').pop()!.trimStart()}`.includes(words));
+      const over = at >= 0 ? -1 : flat.findIndex((t, i) => i + 1 < flat.length && has(`${t.split('\0').pop()!.trimEnd()} ${flat[i + 1].split('\0').pop()!.trimStart()}`, words));
       add(`contains "${w}"`, at >= 0 || over >= 0, at >= 0 ? `on page ${at + 1}` : over >= 0 ? `over pages ${over + 1} and ${over + 2}` : unread ? `the text could not be read (${unread})` : 'not found in the text (a scan needs Make searchable first)');
     }
   }

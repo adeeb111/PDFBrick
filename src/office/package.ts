@@ -14,6 +14,8 @@ import { readSources } from './sources';
 import { strFromU8, strToU8 } from 'fflate';
 import { safeUnzip } from '../formats/zip';
 import { zip } from '../rebuild/ooxml';
+import { samePicture, shownAs } from './shown-pictures';
+import { metafileSvg } from './metafile';
 import { readXlsx, key, shiftFormula, shiftRefs, typedLook, lineMoves, type CutMove, type LineMove, type Move, type Sheet } from './sheet-io';
 import { moveRules, type CfRule } from './sheet-cf';
 import { replaceSparks, sparksExt } from './sheet-spark';
@@ -478,12 +480,11 @@ export function mergeDocx(original: Uint8Array, fresh: Uint8Array, keep: Record<
   /* (a picture written here is the original's while it is the same image) */
   const bytesOf = (r: Rel | undefined) => (r && r.mode !== 'External' ? out[resolve(main, r.target)] ?? O[resolve(main, r.target)] : undefined);
   const sameImage = (oId: string, fId: string) => {
-    const a = bytesOf(oRels.find(r => r.id === oId)), b = bytesOf(keepRels.find(r => r.id === fId));
-    return !!a && !!b && a.length === b.length && a.every((v, i) => v === b[i]);
+    return samePicture(bytesOf(oRels.find(r => r.id === oId)), bytesOf(keepRels.find(r => r.id === fId)));
   };
   /* the blocks changed here: what held them in the file laid back around them (a content control; a table's own look) */
-  /* (whether Write shows an original picture at all: the kinds a browser shows) */
-  const shows = (oId: string) => /\.(png|jpe?g|gif|webp|bmp)$/i.test(oRels.find(r => r.id === oId)?.target ?? '');
+  /* (whether Write shows an original picture at all: PNG, JPEG, and what a PNG was made of) */
+  const shows = (oId: string) => { const r = oRels.find(q => q.id === oId); return /\.(png|jpe?g)$/i.test(r?.target ?? '') || !!shownAs(bytesOf(r)); };
   /* a paragraph joined here into the one before it (no longer marked anywhere, its text in the joined one): what it
      held that Write does not show goes into the joined one */
   const textIn = (x: string) => [...x.matchAll(/<w:t\b[^>]*>([^<]*)<\/w:t>/g)].map(m => m[1]).join('');
@@ -577,8 +578,8 @@ export function mergeDocx(original: Uint8Array, fresh: Uint8Array, keep: Record<
     const theirs = childrenOf(b[3].replace(/\b(r:(?:id|embed|link|pict)|o:relid)="([^"]+)"/g, '$1="was_$2"')), mine = childrenOf(a[3]);
     const bytes = (base: string, list: Rel[], id: string) => { const r = list.find(q => q.id === id); return r && r.mode !== 'External' ? out[resolve(base, r.target)] ?? O[resolve(base, r.target)] : undefined; };
     const pics = {
-      same: (o: string, n2: string) => { const p = bytes(was, oR, o.replace(/^was_/, '')), q = bytes(name, nR, n2); return !!p && !!q && same(p, q); },
-      shows: (o: string) => /\.(png|jpe?g|gif|webp|bmp)$/i.test(oR.find(r => r.id === o.replace(/^was_/, ''))?.target ?? ''),
+      same: (o: string, n2: string) => { const p = bytes(was, oR, o.replace(/^was_/, '')), q = bytes(name, nR, n2); return samePicture(p, q); },
+      shows: (o: string) => { const id = o.replace(/^was_/, ''); return /\.(png|jpe?g)$/i.test(oR.find(r => r.id === id)?.target ?? '') || !!shownAs(bytes(was, oR, id)); },
     };
     let done: string;
     try {
@@ -1781,8 +1782,8 @@ export function mergePptx(original: Uint8Array, fresh: Uint8Array, pages: { slid
         for (let t = re.exec(inner); t; t = re.exec(inner)) { if (t[2]) continue; depth += t[1] ? -1 : 1; if (!depth) { end = re.lastIndex; break; } }
         kids.push(inner.slice(s0.index, end)); k = end;
       }
-      /* a picture PDFBrick cannot show (EMF, WMF, TIFF) or one only linked */
-      const odd = (x: string) => [...x.matchAll(/<(?:[\w-]+:)?blip\b[^>]*>/g)].some(m => { const e = attr(m[0], 'r:embed'), r = e ? oRels.find(q => q.id === e) : undefined; return !e || !r || !/\.(png|jpe?g|gif|bmp|webp|svg)$/i.test(r.target); });
+      /* a picture PDFBrick cannot show (TIFF, a drawing it cannot read) or one only linked */
+      const odd = (x: string) => [...x.matchAll(/<(?:[\w-]+:)?blip\b[^>]*>/g)].some(m => { const e = attr(m[0], 'r:embed'), r = e ? oRels.find(q => q.id === e) : undefined; return !e || !r || !(/\.(png|jpe?g|gif|bmp|webp|svg)$/i.test(r.target) || (/\.[ew]m[fz]$/i.test(r.target) && !!O[resolve(pl.from!, r.target)] && !!metafileSvg(O[resolve(pl.from!, r.target)]))); });
       const frames = (x: string) => [...x.matchAll(/<((?:[\w-]+:)?)graphicFrame\b[\s\S]*?<\/\1graphicFrame>/g)].some(m => !/<(?:[\w-]+:)?tbl\b/.test(m[0]));
       const media = (x: string) => /<(?:[\w-]+:)?(videoFile|audioFile|wavAudioFile|quickTimeFile|AlternateContent|contentPart)\b|<p14:media\b/.test(x);
       /* (pptx-io keptWhole reads the same ones as kept, so they are neither lost nor doubled) */
@@ -1815,6 +1816,8 @@ export function mergePptx(original: Uint8Array, fresh: Uint8Array, pages: { slid
     const keptIds = new Set(kept.flatMap(el => [...el.matchAll(/\sr:(?:id|embed|link|dm|lo|qs|cs|pict)="([^"]+)"/g)].map(m => m[1])));
     /* and what the shapes put back as PowerPoint wrote them use */
     for (const m of fx.matchAll(new RegExp(`="${OWN_REL}([^"]+)"`, 'g'))) keptIds.add(m[1]);
+    /* and what the slide itself uses, outside its shapes: the picture behind it, a sound of its animations or transition */
+    if (base) for (const m of base.replace(tree(base)?.[0] ?? '', () => '').matchAll(/\s[\w-]+:(?:id|embed|link|pict)="([^"]+)"/g)) keptIds.add(m[1]);
     /* SmartArt's drawing is named by its data part (dataModelExt relId), not by the slide's shapes */
     for (const el of kept) for (const m of el.matchAll(/\sr:dm="([^"]+)"/g)) {
       const r = oRels.find(q => q.id === m[1]), dx = r ? txt(O, resolve(pl.from!, r.target)) : '';

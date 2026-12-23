@@ -23,7 +23,7 @@ const WANTED = ['WordDocument', '0Table', '1Table', 'PowerPoint Document', 'Curr
 
 /** The streams of a compound file stored directly in its root, by name (as WANTED spells it: names in a compound
  *  file are compared without case, so Word opens a stream called WORDDOCUMENT as its WordDocument). */
-function rootStreams(b: Uint8Array): Map<string, Uint8Array> {
+export function rootStreams(b: Uint8Array, wanted: string[] = WANTED): Map<string, Uint8Array> {
   if (b.length < 512) throw bad();
   const v = new DataView(b.buffer, b.byteOffset, b.byteLength);
   const u32 = (o: number) => { if (o < 0 || o + 4 > b.length) throw bad(); return v.getUint32(o, true); };
@@ -92,7 +92,7 @@ function rootStreams(b: Uint8Array): Map<string, Uint8Array> {
     seen.add(i);
     const e = entry(i);
     todo.push(e.left, e.right);
-    const name = WANTED.find(w => w.toUpperCase() === e.name.toUpperCase());
+    const name = wanted.find(w => w.toUpperCase() === e.name.toUpperCase());
     if (e.type !== 2 || !name) continue;
     /* (two streams of one name, told apart only by case: which one Office opens is not known) */
     if (out.has(name)) throw bad();

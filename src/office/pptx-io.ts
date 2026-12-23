@@ -13,6 +13,7 @@ import { bytesKey, relKeyed, setOwnLook } from './pptx-keep';
 import { sanitizeHtml } from '../text/sanitize';
 import { cssStack } from '../text/fonts';
 import { t } from '../i18n/i18n';
+import { metafileUrl } from './metafile';
 // elements found by their local name, whatever namespace prefix the file uses (some XML parsers do not match '*'
 // or a namespace given this way); Word and PowerPoint reuse no local name across the namespaces read here
 const byLocal = (el: Document | Element, n: string) => [...el.getElementsByTagName('*')].filter(e => e.localName === n);
@@ -91,7 +92,7 @@ function htmlParas(html: string, cut?: { w: number; parts: Part[] }, link?: (url
     // the height this paragraph takes, from its largest text, so a table after it is placed below it
     if (cut) height += textHeight(nodes.map(n => ((n as Element).tagName === 'BR' ? '\n' : n.textContent ?? '')).join('').replace(/\n$/, ''), largest(el, size ?? 18), cut.w - (bullet === undefined ? 0 : 22 * (lvl + 1)));
     const marL = 285750 * (lvl + 1);
-    paras.push(`<a:p><a:pPr${bullet !== undefined ? ` marL="${marL}"${lvl ? ` lvl="${Math.min(8, lvl)}"` : ''} indent="-285750"` : ''}${algn ? ` algn="${algn}"` : ''}${(el.closest('[dir]')?.getAttribute('dir') ?? '').toLowerCase() === 'rtl' ? ' rtl="1"' : ''}>${bu}</a:pPr>${runs(nodes, { ...around, size, color: rgbHex(s.color) || around?.color, b: parseInt(s.fontWeight) >= 600 || around?.b })}</a:p>`);
+    paras.push(`<a:p><a:pPr${bullet !== undefined ? ` marL="${marL}"${lvl ? ` lvl="${Math.min(8, lvl)}"` : ''} indent="-285750"` : ''}${algn ? ` algn="${algn}"` : ''}${(el.closest('[dir]')?.getAttribute('dir') ?? '').toLowerCase() === 'rtl' ? ' rtl="1"' : ''}>${bu}</a:pPr>${runs(nodes, { ...around, size, color: rgbHex(s.color) || around?.color, b: parseInt(s.fontWeight) >= 600 || around?.b, i: s.fontStyle === 'italic' || around?.i, font: s.fontFamily ? s.fontFamily.split(',')[0].replace(/["']/g, '').trim() || around?.font : around?.font })}</a:p>`);
     for (const p of pics) split(p);
   };
   const some = (nodes: Node[]) => nodes.some(n => n.nodeType === 1 || (n.nodeType === 3 && (n as Text).data.trim()));
@@ -160,8 +161,13 @@ function htmlTable(t: HTMLTableElement, w: number, link?: (url: string) => strin
   });
   const n = Math.max(1, ...laid.map(r => r.length));
   // column widths from the first row (px or %), the rest shared equally
-  const want: (number | null)[] = Array(n).fill(null); let col = 0;
-  for (const c of rows[0]?.cells ?? []) { const sw = c.style.width, v = parseFloat(sw); if (c.colSpan === 1 && v > 0 && col < n) want[col] = sw.endsWith('%') ? w * v / 100 : v; col += Math.max(1, c.colSpan); }
+  const want: (number | null)[] = Array(n).fill(null), was = (t.dataset.cols ?? '').split(' ').map(Number).filter(v => v > 0); let col = 0;
+  for (const c of rows[0]?.cells ?? []) {
+    const sw = c.style.width, v = parseFloat(sw), span = Math.max(1, c.colSpan);
+    /* (a cell over several columns shares its width between them as the file did: data-cols) */
+    if (v > 0) { const mine = was.length === n ? was.slice(col, col + span) : [], all = mine.reduce((a, b) => a + b, 0), W = sw.endsWith('%') ? w * v / 100 : v; for (let k = 0; k < span && col + k < n; k++) want[col + k] = all > 0 ? W * mine[k] / all : W / span; }
+    col += span;
+  }
   const fixed = want.reduce<number>((a, v) => a + (v ?? 0), 0), free = want.filter(v => v === null).length;
   const scale = fixed > w ? w / fixed : 1, rest = free ? Math.max(0, w - fixed * scale) / free : 0;
   const cols = want.map(v => v === null ? rest : v * scale);
@@ -230,7 +236,7 @@ export function groupParts(parts: { item: string; xml: string }[], has: Set<stri
 
 export function slidesToPptx(pages: DPage[], size: { w: number; h: number }, title: string, backgrounds: (Uint8Array | null)[] = [], /** the highest shape id of the slide each page came from: new shapes get ids above it */ above: number[] = []): Uint8Array {
   const files: Record<string, string | Uint8Array> = {};
-  let img = 0;
+  let img = 0; const inFile = new Map<string, string>();
   pages.forEach((all, i) => {
     const rels = [`<Relationship Id="rIdL" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/slideLayout" Target="../slideLayouts/slideLayout${layoutOf(all.frames.filter(f => f.ph && !/^(LY|KP)/.test(f.id)).map(f => f.ph!))}.xml"/>`];
     // the notes layer (sticky notes and what was put on that layer) becomes the slide's speaker notes, not part of it
@@ -261,8 +267,9 @@ export function slidesToPptx(pages: DPage[], size: { w: number; h: number }, tit
       const go = href ? /^#page=(\d+)$/.exec(href) : null, hrid = !href || (go && (Number(go[1]) < 1 || Number(go[1]) > pages.length)) || (!go && !/^(https?:\/\/|mailto:)[^\s"<>]+$/i.test(href)) ? '' : `rIdP${rels.length}`;
       if (hrid) rels.push(go ? `<Relationship Id="${hrid}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/slide" Target="slide${go[1]}.xml"/>` : `<Relationship Id="${hrid}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/hyperlink" Target="${x(href!)}" TargetMode="External"/>`);
       const data = fromBase64(m[2]); if (!data) return '';
-      const name = `image${++img}.${m[1]}`, rid = `rIdI${img}`;
-      files[`ppt/media/${name}`] = data;
+      /* (a picture that is on many slides, a logo for one, is in the file once) */
+      const name = inFile.get(src) ?? `image${img + 1}.${m[1]}`, rid = `rIdI${++img}`;
+      if (!inFile.has(src)) { inFile.set(src, name); files[`ppt/media/${name}`] = data; }
       rels.push(`<Relationship Id="${rid}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="../media/${name}"/>`);
       return `<p:pic><p:nvPicPr><p:cNvPr id="${newId()}" name="Picture"${alt ? ` descr="${x(alt)}"` : ''}${hrid ? `><a:hlinkClick r:id="${hrid}"${go ? ' action="ppaction://hlinksldjump"' : ''}/></p:cNvPr>` : '/>'}<p:cNvPicPr/><p:nvPr/></p:nvPicPr><p:blipFill><a:blip r:embed="${rid}"/><a:stretch><a:fillRect/></a:stretch></p:blipFill><p:spPr>${xfrm(X, Y, W, H)}<a:prstGeom prst="rect"><a:avLst/></a:prstGeom></p:spPr></p:pic>`;
     };
@@ -278,13 +285,15 @@ export function slidesToPptx(pages: DPage[], size: { w: number; h: number }, tit
     layer++;
     for (const b of p.boxes) {
       const bb = bbOf(b), geom = b.shape === 'circle' || b.shape === 'stamp' ? 'ellipse' : b.shape === 'cloud' ? 'cloud' : b.shape === 'diamond' ? 'diamond' : b.shape === 'slant' ? 'parallelogram' : 'roundRect';
+      /* corners as round as they are drawn here (6 pt): PowerPoint's own are a sixth of the shorter side, a lot on a large box */
+      const side = Math.min(b.w, b.h), round = geom === 'roundRect' && side > 36 && b.shape !== 'router' ? `<a:avLst><a:gd name="adj" fmla="val ${Math.round((6 / side) * 100000)}"/></a:avLst>` : '<a:avLst/>';
       // a box that jumps to a page jumps to that slide in PowerPoint too
       const go = typeof b.go === 'number' && b.go >= 1 && b.go <= pages.length ? `rIdGo${rels.length}` : '';
       if (go) rels.push(`<Relationship Id="${go}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/slide" Target="slide${b.go}.xml"/>`);
       const lines = [...(b.text || ' ').split('\n'), ...Object.entries(b.props ?? {}).filter(([, v]) => v).map(([k, v]) => `${k}: ${v}`)];
       /* text too long for its shape is made smaller in it, as PowerPoint does, not run over its edges */
       const fs = b.fs ?? 11, need = textHeight(lines.join('\n'), fs, b.w - 7.2) + 7.2, fit = need > b.h ? ` fontScale="${Math.max(25, Math.floor((b.h / need) * 100)) * 1000}"` : '';
-      add(b.id, () => `<p:sp><p:nvSpPr><p:cNvPr id="${newId()}" name="${x(b.text || 'Shape')}">${go ? `<a:hlinkClick r:id="${go}" action="ppaction://hlinksldjump"/>` : ''}</p:cNvPr><p:cNvSpPr/><p:nvPr/></p:nvSpPr><p:spPr>${xfrm(bb.left, bb.top, b.w, b.h)}<a:prstGeom prst="${geom}"><a:avLst/></a:prstGeom>${b.fill && b.fill !== 'none' ? `<a:solidFill><a:srgbClr val="${hex6(b.fill)}">${alphaXml(b.op)}</a:srgbClr></a:solidFill>` : b.fill || b.icon ? '<a:noFill/>' : `<a:solidFill><a:srgbClr val="FFFFFF">${alphaXml(b.op)}</a:srgbClr></a:solidFill>`}<a:ln w="19050"><a:solidFill><a:srgbClr val="${hex6(b.color ?? '#1F5FD6')}">${alphaXml(b.op)}</a:srgbClr></a:solidFill></a:ln></p:spPr><p:txBody><a:bodyPr wrap="square" lIns="45720" tIns="45720" rIns="45720" bIns="45720" anchor="ctr"><a:normAutofit${fit}/></a:bodyPr><a:lstStyle/>${lines.map((l, li) => `<a:p><a:pPr algn="ctr"/><a:r><a:rPr lang="en-US" sz="${Math.round((b.fs ?? 11) * (li >= (b.text || ' ').split('\n').length ? 85 : 100))}" b="${b.b === false || li >= (b.text || ' ').split('\n').length ? 0 : 1}"><a:solidFill><a:srgbClr val="${b.fill === 'none' || b.icon ? hex6(pageInk(p)) : '16181D'}"/></a:solidFill></a:rPr><a:t>${x(l)}</a:t></a:r></a:p>`).join('')}</p:txBody></p:sp>`);
+      add(b.id, () => `<p:sp><p:nvSpPr><p:cNvPr id="${newId()}" name="${x(b.text || 'Shape')}">${go ? `<a:hlinkClick r:id="${go}" action="ppaction://hlinksldjump"/>` : ''}</p:cNvPr><p:cNvSpPr/><p:nvPr/></p:nvSpPr><p:spPr>${xfrm(bb.left, bb.top, b.w, b.h)}<a:prstGeom prst="${geom}">${round}</a:prstGeom>${b.fill && b.fill !== 'none' ? `<a:solidFill><a:srgbClr val="${hex6(b.fill)}">${alphaXml(b.op)}</a:srgbClr></a:solidFill>` : b.fill || b.icon ? '<a:noFill/>' : `<a:solidFill><a:srgbClr val="FFFFFF">${alphaXml(b.op)}</a:srgbClr></a:solidFill>`}<a:ln w="19050"><a:solidFill><a:srgbClr val="${hex6(b.color ?? '#1F5FD6')}">${alphaXml(b.op)}</a:srgbClr></a:solidFill></a:ln></p:spPr><p:txBody><a:bodyPr wrap="square" lIns="45720" tIns="45720" rIns="45720" bIns="45720" anchor="ctr"><a:normAutofit${fit}/></a:bodyPr><a:lstStyle/>${lines.map((l, li) => `<a:p><a:pPr algn="ctr"/><a:r><a:rPr lang="en-US" sz="${Math.round((b.fs ?? 11) * (li >= (b.text || ' ').split('\n').length ? 85 : 100))}" b="${b.b === false || li >= (b.text || ' ').split('\n').length ? 0 : 1}"><a:solidFill><a:srgbClr val="${b.fill === 'none' || b.icon ? hex6(pageInk(p)) : '16181D'}"/></a:solidFill></a:rPr><a:t>${x(l)}</a:t></a:r></a:p>`).join('')}</p:txBody></p:sp>`);
     }
     layer++;
     for (const l of p.links) {
@@ -515,8 +524,8 @@ export function pptxToSlides(bytes: Uint8Array, /** only these slide parts (the 
     let decorPart: string | null = null, decorIds = new Map<string, number>();
     const cNvPrId = (sp: Element) => { const nv = [...sp.children].find(c => c.localName.startsWith('nv')); const c = nv ? [...nv.children].find(e => e.localName === 'cNvPr') : undefined; const v = c?.getAttribute('id'); return v && /^\d{1,10}$/.test(v) ? v : null; };
     // PNG and JPEG are used as they are; GIF, BMP, WebP and SVG are carried along and turned into PNG afterwards
-    // (picturesToPng); pictures a browser cannot read (EMF, WMF, TIFF) are counted as left out
-    const media = (r: string | null) => { const t = r ? rels.get(r) : null; if (!t) return null; const p = t.startsWith('/') ? t.slice(1) : `ppt/${t.replace(/^\.\.\//, '')}`; if (pictures.has(p)) return pictures.get(p)!; const d = z[p]; const kind = /\.png$/i.test(p) ? 'png' : /\.jpe?g$/i.test(p) ? 'jpeg' : /\.gif$/i.test(p) ? 'gif' : /\.bmp$/i.test(p) ? 'bmp' : /\.webp$/i.test(p) ? 'webp' : /\.svg$/i.test(p) ? 'svg+xml' : ''; if (!d || !kind) { /* (a picture whose part is missing from the file is told about too) */ unreadable++; pictures.set(p, null); return null; } let b = ''; for (let i = 0; i < d.length; i += 32768) b += String.fromCharCode(...d.subarray(i, i + 32768)); const url = `data:image/${kind};base64,${btoa(b)}`; pictures.set(p, url); return url; };
+    // (picturesToPng), Windows drawings (EMF, WMF) too; pictures nothing here reads (TIFF) are counted as left out
+    const media = (r: string | null) => { const t = r ? rels.get(r) : null; if (!t) return null; const p = t.startsWith('/') ? t.slice(1) : `ppt/${t.replace(/^\.\.\//, '')}`; if (pictures.has(p)) return pictures.get(p)!; const d = z[p]; const kind = /\.png$/i.test(p) ? 'png' : /\.jpe?g$/i.test(p) ? 'jpeg' : /\.gif$/i.test(p) ? 'gif' : /\.bmp$/i.test(p) ? 'bmp' : /\.webp$/i.test(p) ? 'webp' : /\.svg$/i.test(p) ? 'svg+xml' : ''; if (d && !kind && /\.(emf|wmf|emz|wmz)$/i.test(p)) { const url = metafileUrl(d); if (url) { pictures.set(p, url); return url; } } if (!d || !kind) { /* (a picture whose part is missing from the file is told about too) */ unreadable++; pictures.set(p, null); return null; } let b = ''; for (let i = 0; i < d.length; i += 32768) b += String.fromCharCode(...d.subarray(i, i + 32768)); const url = `data:image/${kind};base64,${btoa(b)}`; pictures.set(p, url); return url; };
     const first = (el: Element, name: string) => byLocal(el, name)[0] ?? null;
     /* a link in text: a web or mail address as it is; a jump to another slide as #page=N (its place in this deck) */
     const linkOf = (rid: string, action: string): string | null => {
@@ -599,7 +608,7 @@ export function pptxToSlides(bytes: Uint8Array, /** only these slide parts (the 
     const walkOne = (el: Element, tx: (X: number, Y: number) => [number, number], k: [number, number]) => {
       {
         const ln = el.localName;
-        if ((ln === 'AlternateContent' || ln === 'grpSp') && !el.hasAttribute('data-kept') && keptWhole(el, rels)) { el.setAttribute('data-kept', '1'); try { asKept(() => walkOne(el, tx, k)); } finally { el.removeAttribute('data-kept'); } return; }
+        if ((ln === 'AlternateContent' || ln === 'grpSp') && !el.hasAttribute('data-kept') && keptWhole(el, rels, t => !!metafileUrl(z[t.startsWith('/') ? t.slice(1) : `ppt/${t.replace(/^\.\.\//, '')}`] ?? new Uint8Array(0)))) { el.setAttribute('data-kept', '1'); try { asKept(() => walkOne(el, tx, k)); } finally { el.removeAttribute('data-kept'); } return; }
         // the layout's and master's placeholders are the slide's to fill: only their other shapes are drawn
         if (skipPh && (ln === 'sp' || ln === 'pic') && phOf(el)) return;
         // content PowerPoint wraps for newer versions (a text box holding an equation): read as the newer version wrote it
@@ -778,16 +787,20 @@ export function pptxToSlides(bytes: Uint8Array, /** only these slide parts (the 
               return st.join(';');
             };
             // merged cells: the first spans its columns and rows, the cells it covers (hMerge, vMerge) are left out
-            const rows = [...byLocal(tbl, 'tr')].map(tr => `<tr>${[...byLocal(tr, 'tc')].map(tc => {
+            /* (each column's width stands in the first row: left out, every deck's tables had columns of one width) */
+            const grid = [...byLocal(tbl, 'gridCol')].map(g => Number(g.getAttribute('w')) || 0), whole = grid.reduce((a, b) => a + b, 0), over = (from: number, n: number) => (whole > 0 ? grid.slice(from, from + n).reduce((a, b) => a + b, 0) : 0);
+            /* (a first row with merged cells does not say how wide each column is) */
+            const cols = whole > 0 && grid.every(g => g > 0) && [...(byLocal(tbl, 'tr')[0]?.children ?? [])].some(tc => Number(tc.getAttribute('gridSpan') ?? 1) > 1) ? ` data-cols="${grid.map(g => Math.round((g / whole) * 10000) / 100).join(' ')}"` : '';
+            const rows = [...byLocal(tbl, 'tr')].map((tr, ri) => `<tr>${[...byLocal(tr, 'tc')].map((tc, ci) => {
               if (/^(1|true)$/.test(tc.getAttribute('hMerge') ?? '') || /^(1|true)$/.test(tc.getAttribute('vMerge') ?? '')) return '';
               const cs = Number(tc.getAttribute('gridSpan') ?? 1), rs = Number(tc.getAttribute('rowSpan') ?? 1);
-              return `<td${cs > 1 ? ` colspan="${cs}"` : ''}${rs > 1 ? ` rowspan="${rs}"` : ''} style="${cellStyle(tc)}">${tc.textContent?.trim() ? txHtml(tc) : '<br>'}</td>`;
+              return `<td${cs > 1 ? ` colspan="${cs}"` : ''}${rs > 1 ? ` rowspan="${rs}"` : ''} style="${cellStyle(tc)}${!ri && over(ci, cs) > 0 ? `;width:${Math.round((over(ci, cs) / whole) * 1000) / 10}%` : ''}">${tc.textContent?.trim() ? txHtml(tc) : '<br>'}</td>`;
             }).join('')}</tr>`).join('');
             /* the table's PowerPoint style and which of its parts it marks (header row, banded rows…), kept for saving back */
             const tp = [...tbl.children].find(c => c.localName === 'tblPr'), sid = (tp ? first(tp, 'tableStyleId')?.textContent ?? '' : '').trim();
             const tlook = tp ? TABLE_LOOK.filter(a => /^(1|true)$/.test(tp.getAttribute(a) ?? '')) : [];
             const ts = /^\{[0-9A-Fa-f-]{36}\}$/.test(sid) ? ` data-tstyle="${[sid, ...tlook].join(' ')}"` : '';
-            page.frames.push({ id: uid('TF:'), x: px, y: py, w: W, h: H, html: sanitizeHtml(`<table data-style="grid"${ts} style="border-collapse:collapse;width:100%"><tbody>${rows}</tbody></table>`) });
+            page.frames.push({ id: uid('TF:'), x: px, y: py, w: W, h: H, html: sanitizeHtml(`<table data-style="grid"${ts}${cols} style="border-collapse:collapse;width:100%"><tbody>${rows}</tbody></table>`) });
           }
         }
       }
@@ -865,7 +878,7 @@ export function pptxToSlides(bytes: Uint8Array, /** only these slide parts (the 
 /** What saving back keeps whole, as PowerPoint wrote it (package.ts keeps the same): content wrapped for newer
  *  versions, and a group holding something PDFBrick does not write (a chart, SmartArt, video or sound, ink, a picture
  *  it cannot read or one only linked). `rels`: the slide's relationships (id to target). */
-export function keptWhole(el: Element, rels: Map<string, string>): boolean {
+export function keptWhole(el: Element, rels: Map<string, string>, /** whether a Windows drawing can be read */ drawn: (target: string) => boolean = () => false): boolean {
   if (el.localName === 'AlternateContent') return true;
   for (const d of el.getElementsByTagName('*')) {
     const n = d.localName;
@@ -873,7 +886,7 @@ export function keptWhole(el: Element, rels: Map<string, string>): boolean {
     if (n === 'videoFile' || n === 'audioFile' || n === 'wavAudioFile' || n === 'quickTimeFile' || n === 'media') return true;
     if (n === 'blip') {
       const e = d.getAttributeNS(R, 'embed') || d.getAttribute('r:embed'), t = e ? rels.get(e) ?? '' : '';
-      if (!e || !/\.(png|jpe?g|gif|bmp|webp|svg)$/i.test(t)) return true;
+      if (!e || !(/\.(png|jpe?g|gif|bmp|webp|svg)$/i.test(t) || (/\.[ew]m[fz]$/i.test(t) && drawn(t)))) return true;
     }
   }
   return false;
@@ -1013,7 +1026,7 @@ function txHtml(tb: Element, defaultSize = 18, styles: Element[] = [], linkOf?: 
     while (open.length && open[open.length - 1].lvl > it.lvl) close();
     if (open.length && open[open.length - 1].lvl === it.lvl && open[open.length - 1].kind !== it.kind) close();
     if (open.length && open[open.length - 1].lvl === it.lvl) html += '</li>';
-    else { html += it.kind.startsWith('ol') ? `<ol style="margin:0;padding-left:22px;list-style-type:${it.kind.slice(3)}">` : it.kind.length > 3 ? `<ul style="margin:0;padding-left:22px;list-style-type:&quot;${esc(it.kind.slice(3))} &quot;">` : '<ul style="margin:0;padding-left:22px">'; open.push({ kind: it.kind, lvl: it.lvl }); }
+    else { html += it.kind.startsWith('ol') ? `<ol style="margin:0;padding-${it.html.startsWith('<li dir') ? 'right' : 'left'}:22px;list-style-type:${it.kind.slice(3)}">` : it.kind.length > 3 ? `<ul style="margin:0;padding-${it.html.startsWith('<li dir') ? 'right' : 'left'}:22px;list-style-type:&quot;${esc(it.kind.slice(3))} &quot;">` : `<ul style="margin:0;padding-${it.html.startsWith('<li dir') ? 'right' : 'left'}:22px">`; open.push({ kind: it.kind, lvl: it.lvl }); }
     html += it.html;
   }
   while (open.length) close();

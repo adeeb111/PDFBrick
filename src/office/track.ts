@@ -2,7 +2,7 @@
 // one colour; Accept or Reject them at the cursor or all at once; and, with "Track my edits" on, typing goes in as an
 // insertion and deleting marks the text deleted instead of removing it. Written back to Word as its own revisions
 // (office/docx-io.ts).
-import { REV_INS, REV_DEL, wasOf } from './docx-io';
+import { marksOf, REV_INS, REV_DEL, wasOf } from './docx-io';
 
 /** The name a change is recorded under: the one set in PDFBrick, else "PDFBrick". */
 export function author(): string {
@@ -25,13 +25,29 @@ export function decide(root: HTMLElement, accept: boolean, all: boolean): number
   const sel = getSelection(), r = sel?.rangeCount ? sel.getRangeAt(0) : null;
   const near = (e: HTMLElement) => !!r && (r.intersectsNode(e) || e.contains(r.startContainer));
   const list = changesIn(root).filter(e => all || near(e));
+  /* paragraphs, items and rows that were put in or taken out as a whole */
+  const wholes = [...root.querySelectorAll<HTMLElement>('[data-mk]')].filter(b => all || list.some(e => b.contains(e)));
   for (const e of list) {
     if (!e.isConnected) continue;
     if (e.tagName === 'SPAN') { if (accept) e.replaceWith(...e.childNodes); else rejectFormat(e); continue; }
     if ((e.tagName === 'INS') === accept) e.replaceWith(...e.childNodes); else e.remove();
   }
-  if (list.length) root.dispatchEvent(new Event('input', { bubbles: true }));
+  settle(wholes, accept, root);
+  if (list.length || wholes.length) root.dispatchEvent(new Event('input', { bubbles: true }));
   return list.length;
+}
+/** Paragraphs, items and rows put in or taken out as a whole, once the words in them are decided: one that goes and has
+ *  nothing left in it goes with its words, any other is an ordinary one from now on. */
+function settle(wholes: HTMLElement[], accept: boolean, root: HTMLElement): void {
+  for (const b of wholes.reverse()) {
+    if (changesIn(b).length) continue;
+    const goes = marksOf(b.dataset.mk).some(m => (m.kind === 'ins') !== accept); b.removeAttribute('data-mk');
+    if (!goes || (b.textContent ?? '').trim() || b.querySelector('img,table,ul,ol,[data-field]')) continue;
+    for (let e: HTMLElement | null = b; e && e !== root;) {
+      const up: HTMLElement | null = e.parentElement; if (!up || (up.children.length < 2 && !/^(UL|OL|LI|TBODY|THEAD|TABLE)$/.test(up.tagName))) { if (!e.childNodes.length) e.append(document.createElement('br')); break; }
+      e.remove(); if (!/^(UL|OL|TBODY|THEAD|TABLE)$/.test(up.tagName) || up.children.length) break; e = up;
+    }
+  }
 }
 export const count = (root: ParentNode) => changesIn(root).length;
 

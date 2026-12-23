@@ -53,14 +53,15 @@ export function fillNav(pane: HTMLElement, ed: HTMLElement | null) {
   let current = -1;
   if (at) heads.forEach((h, i) => { if (h === at || h.contains(at) || (h.compareDocumentPosition(at) & Node.DOCUMENT_POSITION_FOLLOWING)) current = i; });
   const list = heads.map((h, i) => `<li><button data-h="${i}" style="padding-inline-start:${8 + (Number(h.tagName[1]) - 1) * 14}px"${i === current ? ' aria-current="true"' : ''} title="${esc(words(h))}">${esc(words(h))}</button></li>`).join('');
-  const html = `<section class="dn-sec" aria-label="${esc(t('Headings'))}"><h3>${esc(t('Headings'))}</h3>${list ? `<ol class="sheets">${list}</ol>` : `<p class="wnav-empty">${esc(t('Headings you add show here. Pick a heading style (Heading 1, 2 or 3) for a line to list it.'))}</p>`}</section>`;
+  const html = `<section class="dn-sec" aria-label="${esc(t('Headings'))}"><h3>${esc(t('Headings'))}</h3>${ed && (ed.textContent ?? '').trim() ? `<button class="secondary press wnav-map" data-map>${esc(t('Show as a map'))}</button>` : ''}${list ? `<ol class="sheets">${list}</ol>` : `<p class="wnav-empty">${esc(t('Headings you add show here. Pick a heading style (Heading 1, 2 or 3) for a line to list it.'))}</p>`}</section>`;
   /* drawn again only when it changed, so a click in progress is not lost */
   if (pane.dataset.src !== html) { pane.innerHTML = html; pane.dataset.src = html; }
 }
 
 /** The pane's clicks: a heading goes to that heading. */
-export function wireNav(pane: HTMLElement, ed: () => HTMLElement | null) {
+export function wireNav(pane: HTMLElement, ed: () => HTMLElement | null, name: () => string = () => '') {
   pane.addEventListener('click', e => {
+    if ((e.target as HTMLElement).closest('[data-map]')) { const d = ed(); if (d) void import('./doc-map').then(M => M.openMap(d, name() || t('Document'))); return; }
     const b = (e.target as HTMLElement).closest<HTMLElement>('[data-h]'); if (!b) return;
     const h = ed() ? headingsIn(ed()!)[Number(b.dataset.h)] : undefined;
     if (h) goTo(h);

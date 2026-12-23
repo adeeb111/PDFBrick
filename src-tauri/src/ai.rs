@@ -15,6 +15,12 @@ const MAX_BODY: usize = 4 * 1024 * 1024;
 const MAX_REPLY: u64 = 8 * 1024 * 1024;
 /// The most an answer may be, in tokens, for every provider (a model that would go on is cut off and says so).
 const MAX_OUT: u32 = 4096;
+/// A whole file written at once (New, From a sentence).
+const MAX_LONG: u32 = 16_384;
+fn longer(body: &mut Value) {
+    for k in ["max_tokens", "max_completion_tokens"] { if body.get(k).is_some() { body[k] = json!(MAX_LONG); } }
+    if let Some(g) = body.get_mut("generationConfig") { g["maxOutputTokens"] = json!(MAX_LONG); }
+}
 
 /// local: a model on this PC or this network (Ollama, LM Studio…); custom: another service with an OpenAI-style API.
 const PROVIDERS: [&str; 5] = ["openai", "anthropic", "gemini", "local", "custom"];
@@ -637,17 +643,29 @@ fn no_address(provider: &str) -> String { if provider == "local" { "Only a model
 const NOT_ALLOWED: &str = "Not sent: that address was not allowed.";
 fn typed(provider: &str) -> bool { matches!(provider, "local" | "custom") }
 
+/// The hidden words put back in a model's reply (its texts, inside the reply's JSON). A mark that stands for nothing stays.
+fn put_back(h: &crate::hidden::Hidden, reply: String) -> String {
+    /* (an answer that is data itself stays data: the word may hold a quote) */
+    fn text(h: &crate::hidden::Hidden, s: &str) -> String { match serde_json::from_str::<Value>(s) { Ok(mut v) if v.is_object() || v.is_array() => { if !s.contains("[hidden ") { return s.into(); } all(h, &mut v); v.to_string() } _ => h.show_most(s) } }
+    fn all(h: &crate::hidden::Hidden, v: &mut Value) { match v { Value::String(s) => *s = text(h, s), Value::Array(l) => l.iter_mut().for_each(|x| all(h, x)), Value::Object(m) => m.values_mut().for_each(|x| all(h, x)), _ => {} } }
+    text(h, &reply)
+}
+
 /// One instruction and one text to the chosen model; its whole reply, or None when the person chose not to send it.
 #[tauri::command]
 /// `id`: the page's number for this request, which `ai_cancel` stops it by.
-pub async fn ai_ask(app: tauri::AppHandle, provider: String, address: String, model: String, system: String, text: String, schema: Option<Value>, id: Option<u64>) -> Result<Option<String>, String> {
+pub async fn ai_ask(app: tauri::AppHandle, provider: String, address: String, model: String, system: String, text: String, schema: Option<Value>, id: Option<u64>, long: Option<bool>) -> Result<Option<String>, String> {
     /* (the AI switch, aiswitch.rs: nothing is sent to any model unless it is on Ask) */
     if crate::aiswitch::mode() != "ask" { return Err("AI is switched off in Settings, Intelligence.".into()); }
     let Some(base) = base(&provider, &address) else { return Err(no_address(&provider)) };
+    /* (words the person hides from AI go as marks, also to a model on this PC, and are put back in the answer: hidden.rs) */
+    let hidden = crate::hidden::Hidden::now()?;
+    let (system, text) = (hidden.hide(&system), hidden.hide(&text));
     if system.len() + text.len() > MAX_BODY { return Err("The text is too long to send.".into()); }
     if model.is_empty() || model.len() > 200 || model.chars().any(char::is_control) { return Err("That is not a model's name.".into()); }
     let (target, mut body) = question(&provider, &base, &model, &system, &text).ok_or_else(|| no_address(&provider))?;
     shaped(&provider, &mut body, schema)?;
+    if long == Some(true) { longer(&mut body); }
     let ticket = id.map(|i| RUNNING.start(i));
     tauri::async_runtime::spawn_blocking(move || {
         let stop = ticket.as_ref().map(|t| t.flag.clone()).unwrap_or_default();
@@ -664,7 +682,7 @@ pub async fn ai_ask(app: tauri::AppHandle, provider: String, address: String, mo
         match wait_for(&stop, move || ask_model(&provider, &target, &body, &flag))? {
             None => Ok(None),
             Some(Err(_)) if stop.load(Ordering::SeqCst) => Ok(None),
-            Some(r) => r.map(Some),
+            Some(r) => r.map(|t| Some(if hidden.any() { put_back(&hidden, t) } else { t })),
         }
     }).await.map_err(|e| e.to_string())?
 }
@@ -721,6 +739,14 @@ pub fn ai_exe_path() -> String { crate::store::exe_for_others() }
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn hidden_words_come_back_in_an_answer_that_is_data_or_holds_a_mark_of_no_word() {
+        let h: crate::hidden::Hidden = crate::hidden::Hidden::of(&["say \"hi\"", "Acme"]);
+        let r = json!({ "content": "{\"a\":\"[hidden 1]\"}", "more": "[hidden 2] and [hidden 9]" }).to_string();
+        let v: Value = serde_json::from_str(&put_back(&h, r)).unwrap();
+        assert_eq!(v["more"], "Acme and [hidden 9]");
+        assert_eq!(serde_json::from_str::<Value>(v["content"].as_str().unwrap()).unwrap(), json!({ "a": "say \"hi\"" }));
+    }
     #[test]
     fn a_saved_key_is_left_out_over_http_not_the_text() {
         let lan = url::Url::parse("http://192.168.1.5:11434/v1/chat/completions").unwrap();
@@ -825,6 +851,7 @@ mod tests {
     fn every_answer_has_a_limit() {
         let b = url::Url::parse("https://api.openai.com/v1").unwrap();
         assert_eq!(question("openai", &b, "m", "s", "t").unwrap().1["max_completion_tokens"], json!(MAX_OUT));
+        for (p, at) in [("openai", "/max_completion_tokens"), ("anthropic", "/max_tokens"), ("gemini", "/generationConfig/maxOutputTokens")] { let mut q = question(p, &b, "m", "s", "t").unwrap().1; longer(&mut q); assert_eq!(q.pointer(at), Some(&json!(MAX_LONG))); }
         assert_eq!(question("local", &url::Url::parse("http://localhost:11434/v1").unwrap(), "m", "s", "t").unwrap().1["max_tokens"], json!(MAX_OUT));
         assert_eq!(question("gemini", &url::Url::parse("https://generativelanguage.googleapis.com/v1beta").unwrap(), "m", "s", "t").unwrap().1["generationConfig"]["maxOutputTokens"], json!(MAX_OUT));
     }

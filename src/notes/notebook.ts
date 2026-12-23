@@ -2,6 +2,7 @@
 // lists, checklists, tables, pictures) with ink drawn over it and files kept with it. Everything is kept on this
 // computer as it is typed (store.ts), and moves as one .bricknote file. A page can go on to Write, and a file kept on
 // a page opens in PDFBrick to edit.
+import { linkedHtml, renamed, unlinked, wireLinks } from './links';
 import { plainPath } from '../core/paths';
 import { esc, toast, pickWith } from '../app/dom';
 import { backCrumb, barEnd } from '../app/nav';
@@ -86,6 +87,7 @@ async function openNow(id?: string): Promise<void> {
             <div class="nb-stale" role="status" hidden></div>
             <div class="nb-files"></div>
             <div class="nb-ed" contenteditable="true" spellcheck="true" dir="auto" aria-label="${esc(t('Page'))}"></div>
+            <nav class="nb-linked" aria-label="${esc(t('What links here'))}" hidden></nav>
             <svg class="nb-ink" aria-hidden="true"></svg>
           </div>
         </div>
@@ -130,7 +132,7 @@ function flush() {
   const ed = Q<HTMLElement>('.nb-ed'), title = Q<HTMLInputElement>('.nb-title').value;
   const html = sanitizeHtml(ed.innerHTML, true);
   /* (a page only looked at is no change, though the browser writes its text back a little differently) */
-  if ((html !== page.html && html !== shownHtml) || title !== page.title) { shownHtml = html; const named = title !== page.title; page.html = html; page.title = title; page.at = Date.now(); if (named && !Q<HTMLInputElement>('[data-f="find"]').value) fillLists(); }
+  if ((html !== page.html && html !== shownHtml) || title !== page.title) { shownHtml = html; const named = title !== page.title; if (named) renamed(nb, page.id, page.title, title); page.html = html; page.title = title; page.at = Date.now(); if (named && !Q<HTMLInputElement>('[data-f="find"]').value) fillLists(); }
   void keep();
 }
 /** The notebooks as they were last read or kept here (`at`, and their words): one that is the same is not written again,
@@ -194,8 +196,11 @@ function show() {
   ed.innerHTML = page.html; shownHtml = sanitizeHtml(ed.innerHTML, true);
   Q<HTMLInputElement>('.nb-title').value = page.title;
   Q<HTMLElement>('.nb-meta').textContent = when(page.at);
-  fillFiles(); drawInk(); fillLists(); void drawStale();
+  fillFiles(); drawInk(); fillLists(); void drawStale(); drawLinked();
 }
+/** Under the page: the pages that link to it. */
+function drawLinked() { const box = Q<HTMLElement>('.nb-linked'); box.innerHTML = linkedHtml(nb, page.id); box.hidden = !box.innerHTML; }
+function goTo(id: string) { flush(); for (const s of nb.sections) { const p = s.pages.find(x => x.id === id); if (p) { sec = s; page = p; show(); Q<HTMLElement>('.nb-scroll').scrollTop = 0; /* (what was clicked under the page is gone with it) */ if (!el!.contains(document.activeElement)) Q<HTMLElement>('.nb-ed').focus({ preventScroll: true }); return; } } toast(t('That page is no longer in this notebook.'), 'bad'); }
 
 // ---------------------------------------------------------------- answers whose sources changed
 /** Versions of this notebook's own pages, for the records of answers saved in it (core/madefrom.ts). */
@@ -557,7 +562,7 @@ async function toWrite() {
   const nf = await import('../office/newfile');
   const head = page.title.trim() ? `<h1>${esc(page.title.trim())}</h1>` : '';
   /* checklists go as lists with a ticked or empty box before each item */
-  const d = new DOMParser().parseFromString(`<body>${page.html}</body>`, 'text/html');
+  const d = new DOMParser().parseFromString(`<body>${unlinked(page.html)}</body>`, 'text/html');
   for (const ul of [...d.querySelectorAll('ul[data-check]')]) ul.replaceWith(...[...ul.children].map(li => { const p = d.createElement('p'); p.innerHTML = `${li.getAttribute('data-check') === '1' ? '☑' : '☐'} ${li.innerHTML}`; return p; }));
   const body = d.body.innerHTML, stays = !!(page.ink?.length || page.files?.length);
   close();
@@ -602,6 +607,9 @@ export async function openNotesWithLinks(list: { path: string; name: string; siz
   toast(n ? tn(n, '{n} file linked to {book}.', '{n} files linked to {book}.', { book: nb.name }) : t('Already sources of {book}.', { book: nb.name }), 'ok');
 }
 
+/** No room for another page: said. */
+const full = () => { const over = nb.sections.reduce((n, s) => n + s.pages.length, 0) >= LIMITS.pages; if (over) toast(t('A notebook holds at most {n} pages. Start another notebook for more.', { n: LIMITS.pages.toLocaleString(locale()) })); return over; };
+
 // ---------------------------------------------------------------- wiring
 function wire() {
   const root = el!, ed = Q<HTMLElement>('.nb-ed');
@@ -613,13 +621,14 @@ function wire() {
     if (a === 'ask') { void toggleAsk(); return; }
     if (tg.closest('.nb-askp')) { void import('./askpanel').then(A => A.onAskClick(e)); return; }
     const stale = tg.closest<HTMLElement>('[data-stale]'); if (stale) { void onStale(stale); return; }
-    if (a === 'send') { flush(); void import('../app/sendto').then(m => m.sendTo((e.target as HTMLElement).closest<HTMLElement>('[data-a="send"]')!, { kind: 'html', html: page.html, name: page.title || t('Note') })); return; }
+    if (a === 'send') { flush(); void import('../app/sendto').then(m => m.sendTo((e.target as HTMLElement).closest<HTMLElement>('[data-a="send"]')!, { kind: 'html', html: unlinked(page.html), name: page.title || t('Note') })); return; }
     if (a === 'bookmenu') { void bookMenu(tg.closest<HTMLElement>('[data-a]')!); return; }
     if (a === 'addsec') { void (async () => { flush(); if (nb.sections.length >= LIMITS.sections) { toast(t('A notebook holds at most {n} sections.', { n: LIMITS.sections.toLocaleString(locale()) })); return; } const { askText } = await import('../app/form'); const name = (await askText(t('Section name'), t('Section')))?.trim().slice(0, LIMITS.name); if (!name) return; sec = newSection(name); nb.sections.push(sec); page = sec.pages[0]; await keep(); show(); })(); return; }
-    if (a === 'addpage') { flush(); if (nb.sections.reduce((n, s) => n + s.pages.length, 0) >= LIMITS.pages) { toast(t('A notebook holds at most {n} pages. Start another notebook for more.', { n: LIMITS.pages.toLocaleString(locale()) })); return; } const after = sec.pages.indexOf(page); page = newPage(); sec.pages.splice(after + 1, 0, page); void keep(); show(); Q<HTMLInputElement>('.nb-title').focus(); return; }
+    if (a === 'addpage') { flush(); if (full()) return; const after = sec.pages.indexOf(page); page = newPage(); sec.pages.splice(after + 1, 0, page); void keep(); show(); Q<HTMLInputElement>('.nb-title').focus(); return; }
     if (a === 'delpage') { void (async () => { const { ask } = await import('../app/form'); if (!(await ask(t('Delete the page {name}?', { name: pageName(page) }), t('Delete')))) return; const gone = page; for (const f of gone.files ?? []) await be!.delFile(f.id).catch(() => undefined); const i = sec.pages.indexOf(gone); sec.pages.splice(i, 1); page = sec.pages[Math.max(0, i - 1)]; await keep(); show(); })(); return; }
     if (a === 'delsec') { void (async () => { const { ask } = await import('../app/form'); if (!(await ask(t('Delete the section {name}, with its pages?', { name: sec.name }), t('Delete')))) return; const gone = sec; for (const p of gone.pages) for (const f of p.files ?? []) await be!.delFile(f.id).catch(() => undefined); nb.sections = nb.sections.filter(s => s !== gone); sec = nb.sections[0]; page = sec.pages[0]; await keep(); show(); })(); return; }
     const s = tg.closest<HTMLElement>('[data-sec]'); if (s) { flush(); sec = nb.sections.find(x => x.id === s.dataset.sec) ?? sec; page = sec.pages[0]; show(); return; }
+    const to = tg.closest<HTMLElement>('[data-goto]')?.dataset.goto; if (to) { goTo(to); return; }
     const p = tg.closest<HTMLElement>('[data-page]');
     if (p) { flush(); if (p.dataset.insec) sec = nb.sections.find(x => x.id === p.dataset.insec) ?? sec; page = sec.pages.find(x => x.id === p.dataset.page) ?? page; show(); return; }
     const tab = tg.closest<HTMLElement>('.nb-tabs [data-tab]')?.dataset.tab; if (tab) { showTab(tab); return; }
@@ -650,6 +659,7 @@ function wire() {
   Q<HTMLInputElement>('.nb-title').addEventListener('input', () => { soon(); });
   Q<HTMLInputElement>('.nb-title').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); ed.focus(); } });
   ed.addEventListener('input', () => { soon(); sizeInk(); });
+  wireLinks(ed, { nb: () => nb, page: () => page, go: goTo, changed: () => { soon(); fillLists(); }, add: title => { if (full()) return null; const p = { ...newPage(title.slice(0, LIMITS.name)) }; sec.pages.push(p); return p; } });
   /* (Ctrl+Z a word at a time, as in Write) */
   void import('../text/undo-words').then(U => U.undoByWords(ed, ed.parentElement ?? document.body));
   undoKeys(ed);

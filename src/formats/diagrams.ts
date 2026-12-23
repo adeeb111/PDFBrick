@@ -264,11 +264,11 @@ export function readExcalidraw(json: string): DiagramPage[] {
 export { readSvgShapes, pathPoints } from './svg-shapes';
 
 // ---------------------------------------------------------------- Mermaid
-/** A Mermaid flowchart (.mmd, .mermaid) laid out as a drawing. */
+/** A Mermaid flowchart or sequence diagram (.mmd, .mermaid) laid out as a drawing. */
 export async function readMermaid(text: string): Promise<DiagramPage[]> {
   const M = await import('../draw/mermaid');
-  if (!M.looksLikeMermaid(text)) throw new Error('only Mermaid flowcharts (graph or flowchart) open here');
-  const clip = M.mermaidClip(M.parseMermaid(text), 300, 300);
+  if (!M.looksLikeMermaid(text)) throw new Error('only Mermaid flowcharts (graph or flowchart) and sequence diagrams open here');
+  const clip = M.mermaidDrawing(text, 300, 300);
   const { linkRoute, routeCtx } = await import('../draw/display'), ctx = routeCtx(clip.page);
   return [fit(structuredClone(clip.page), 'Mermaid', 0, clip.page.links.flatMap(l => linkRoute(clip.page, l, ctx)?.pts ?? []))];
 }

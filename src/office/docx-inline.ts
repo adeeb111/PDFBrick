@@ -67,15 +67,14 @@ function middleBack(made: Piece[], was: Piece[], orig: Piece[]): string[] {
   });
 }
 
-/** Runs of one look are written as one, a field Write does not know among them: the runs of both are cut where Word's
- *  own pieces meet on each side of the change, so all beyond that is seen to be the same. */
-function cutAtChange(M: Piece[], W: Piece[], O: Piece[]): void {
+/** Runs of one look are written as one, a field Write does not know among them as its words: such a field goes back into
+ *  the paragraph as written now and as written before, wherever its words are still there. */
+function fieldsBack(M: Piece[], W: Piece[], O: Piece[]): void {
   const text = (l: Piece[]) => l.map(x => x.text).join(''), m = text(M), w = text(W), least = Math.min(m.length, w.length);
   let a = 0, z = 0;
   while (a < least && m[a] === w[a]) a++;
   while (z < least - a && m[m.length - 1 - z] === w[w.length - 1 - z]) z++;
   const ends = [0]; for (const o of O) ends.push(ends[ends.length - 1] + o.text.length);
-  const from = Math.max(...ends.filter(e => e <= a)), to = Math.min(...ends.filter(e => e >= w.length - z));
   /* the run that holds all the letters from one place to another, cut out of its neighbours */
   const holds = (l: Piece[], at: number, end: number) => { let n = 0; return l.some(p => { const ok = p.kind === 'w:r' && n <= at && end <= n + p.text.length; n += p.text.length; return ok; }); };
   const cut = (l: Piece[], at: number) => {
@@ -87,7 +86,7 @@ function cutAtChange(M: Piece[], W: Piece[], O: Piece[]): void {
       return;
     }
   };
-  /* each field whose words are still there goes back into both, also between two changes: found by the letters round it */
+  /* (between two changes: found by the letters round it) */
   let last = 0;
   O.forEach((o, i) => {
     const s = o.text, at = ends[i], end = ends[i + 1];
@@ -113,8 +112,6 @@ function cutAtChange(M: Piece[], W: Piece[], O: Piece[]): void {
     const p = put(W, at), q = put(M, to2); if (p && q) { p(); q(); }
     last = to2 + s.length;
   });
-  if (m === w) return;
-  cut(M, m.length - (w.length - to)); cut(W, to); cut(M, from); cut(W, from);
 }
 
 /** `made`: the paragraph as written now; `was`: as written with nothing changed; `orig`: Word's. `key` makes a piece of
@@ -124,7 +121,7 @@ export function inlineBack(made: string, was: string, orig: string, keyMade: (x:
   const M = pieces(made, words), W = pieces(was, words), O = pieces(orig, words).filter(o => !/<w:vanish\b/.test(o.xml) || o.text);
   const text = (l: Piece[]) => l.map(x => x.text).join('');
   if (text(W) !== text(O)) return made;
-  cutAtChange(M, W, O);
+  fieldsBack(M, W, O);
   const mk = M.map(x => x.key ?? keyMade(x.xml)), wk = W.map(x => x.key ?? keyWas(x.xml)), least = Math.min(M.length, W.length);
   let s = 0, e = 0;
   while (s < least && mk[s] === wk[s]) s++;

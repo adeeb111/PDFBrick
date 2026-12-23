@@ -859,7 +859,7 @@ function wireStage() {
     };
     addEventListener('pointermove', move); addEventListener('pointerup', up);
   });
-  { const pane = root.querySelector<HTMLElement>('.wnav')!; void import('../office/write-nav').then(N => N.wireNav(pane, docEditor)); }
+  { const pane = root.querySelector<HTMLElement>('.wnav')!; void import('../office/write-nav').then(N => N.wireNav(pane, docEditor, () => (controller.list().find(d => d.id === docId())?.name ?? '').replace(/\.[^.]+$/, ''))); }
   layer.addEventListener('click', e => { if ((e.target as HTMLElement).closest?.('span[data-xref]')) void import('../office/write-nav').then(N => N.followRef(e.target)); });
   /* a form field clicked: a check box ticks, a list or a date asks for its value */
   layer.addEventListener('click', e => { const cc = (e.target as HTMLElement).closest?.('.ork-frame span[data-cc]') as HTMLElement | null; if (cc && cc.dataset.cc !== 'text') void fillField(cc); });

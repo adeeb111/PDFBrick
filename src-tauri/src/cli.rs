@@ -22,11 +22,13 @@ pub const USAGE: &str = "PDFBrick on the command line
   pdfbrick run TOOL --help                lists a tool's settings
   pdfbrick check FILE.pdf [conditions]    checks a document (pdfbrick check --help)
   pdfbrick read FILE.pdf [--pages 3-9]    prints its text; --find TEXT says where it is (pdfbrick read --help)
+  pdfbrick office read|change|check FILE  a Word, Excel or PowerPoint file (pdfbrick office --help)
   pdfbrick flow FILE.flow.json FILE.pdf   runs a workflow exported from Workflow Studio
   pdfbrick run FLOW.brickflow FOLDER      runs a flow on every file in a folder (results in FOLDER\\Results,
                                           originals into Done or Review); --dry-run says what it would do,
                                           --retry runs what is in Review again
   pdfbrick run TOOL FILE.pdf [FILE.pdf …] [--setting value …] [-o OUT]
+  pdfbrick skill                          prints the skill file that teaches AI apps these commands
   pdfbrick mcp [--folder DIR …]           serves PDFBrick's tools to AI apps (MCP, over stdin/stdout);
                                           with --folder, only files inside those folders
 
@@ -68,6 +70,41 @@ Checks what a document must be before it goes out. Each condition passes or fail
 
 Example
   pdfbrick check invoice.pdf --pages 1 --contains \"Invoice\" --fonts-embedded --no-metadata
+";
+
+pub const OFFICE_USAGE: &str = "pdfbrick office read|change|compare|check|pictures FILE, or office new -o FILE
+
+Reads, changes, checks and makes a .docx, .xlsx or .pptx file. No Office is needed. What was not changed stays as Office wrote it.
+
+  office read FILE [--sheet NAME] [--range A1:D20] [--from N]   what it says, as JSON, with the numbers a change names
+  office change FILE --changes JSON [-o OUT]                    makes a list of changes, all of them or none, in a new file
+  office change FILE --with CHANGES.json [-o OUT]               the same, the list in a file
+  office new -o OUT --with CONTENT.json                         a new .docx, .xlsx or .pptx from what goes in it (below)
+  office compare OLD.docx --with NEW.docx [-o OUT]              the older Word file with every difference a tracked change
+  office check FILE                                             what a reader would trip over
+  office pictures FILE [--pages 1-3] [-o FOLDER]                its pages as JPEG pictures (a PDF's too)
+
+  --track       Word: marks each change, to accept or reject one by one in Word or PDFBrick
+  --dry-run     only says what would change
+
+Changes (numbers are those office read gave; earlier changes in the list do not move them)
+  Word        replace_text find with | set_text block [item | row column] text | delete block
+              insert after kind [text | items | rows]   kind: paragraph, heading 1 to 3, bullets, numbers, table, quote
+  Excel       set [sheet] cell value | set_range [sheet] cell rows | clear [sheet] range | add_sheet name
+              format [sheet] range [bold italic color fill align number wrap]
+  PowerPoint  replace_text find with | set_text slide item text | place slide item [x y w h] | delete_item slide item
+              set_notes slide text | add_slide after title [lines notes] | delete_slide slide
+
+What goes in a new file (or --content JSON). The layout is made to fit
+  Word        {\"title\", \"blocks\": [{\"kind\", \"text\" | \"items\" | \"rows\"}]}   kinds as for insert
+  Excel       {\"title\", \"sheets\": [{\"name\", \"rows\" (the first: headings), \"formats\" a column, \"total\": true (the last row is the total), \"chart\": {\"type\", \"range\", \"title\"}}]}
+              formats: text, number, currency, percent, date. A text that starts with = is a formula
+  PowerPoint  {\"title\", \"look\": Plain, Paper, Night, Forest or Harbour, \"slides\": [{\"layout\", \"title\", \"notes\", …}]}
+              layout: cover, section, closing, points (text, lines), columns (columns: title, lines), numbers (numbers: value, label),
+              table (rows), chart (chart: type, labels, series: name, values; lines), steps (lines), quote (text, lines)
+
+Example
+  pdfbrick office change offer.docx --track --changes [{\"do\":\"replace_text\",\"find\":\"2025\",\"with\":\"2026\"}]
 ";
 
 /// `within`: the folders the input and --with files must be in when they are opened (resolved); none: anywhere.
@@ -162,6 +199,8 @@ pub fn parse(args: &[String]) -> Parsed {
     let Some(verb) = args.get(1) else { return Parsed::App };
     match verb.as_str() {
         "help" | "--help" | "-h" | "/?" => Parsed::Usage(USAGE.into(), 0),
+        // the file that teaches an AI app these commands (skill.rs; Settings ▸ Intelligence puts it in place)
+        "skill" if args.len() == 2 => Parsed::Usage(crate::skill::text(), 0),
         // pdfbrick tools [word…] [--json]: words pick the tools that match them; anything else is a mistake, said
         "tools" => {
             let (mut flags, mut words) = (vec![], vec![]);
@@ -174,6 +213,21 @@ pub fn parse(args: &[String]) -> Parsed {
         }
         "check" if args.iter().skip(2).any(|a| a == "--help") => Parsed::Usage(CHECK_USAGE.into(), 0),
         "read" if args.iter().skip(2).any(|a| a == "--help") => Parsed::Usage(READ_USAGE.into(), 0),
+        // pdfbrick office read|change|check|pictures FILE: the action goes to the page as the tool, its settings as flags
+        "office" => {
+            let act = args.get(2).map(String::as_str).unwrap_or("");
+            if args.iter().skip(2).any(|a| a == "--help") { return Parsed::Usage(OFFICE_USAGE.into(), 0); }
+            if !matches!(act, "read" | "change" | "check" | "pictures" | "new" | "compare") { return Parsed::Usage(OFFICE_USAGE.into(), 2); }
+            let mut rest = vec![args[0].clone(), "run".into(), act.into()];
+            rest.extend(args[3..].iter().map(|a| if a == "--track" { "--track=true".into() } else { a.clone() }));
+            match parse(&rest) {
+                Parsed::Run(j) if act == "new" && (!j.inputs.is_empty() || j.out.as_deref().is_none_or(is_dir_like)) => Parsed::Usage("name the new file: pdfbrick office new -o OUT.pptx --with CONTENT.json".into(), 2),
+                Parsed::Run(j) if act != "new" && j.inputs.len() != 1 => Parsed::Usage(format!("name one file: pdfbrick office {act} FILE"), 2),
+                Parsed::Run(j) if matches!(act, "read" | "check") && (j.out.is_some() || !j.withs.is_empty()) => Parsed::Usage(format!("pdfbrick office {act} only reads the file: it takes no -o or --with"), 2),
+                Parsed::Run(mut j) => { j.mode = "office"; Parsed::Run(j) }
+                other => other,
+            }
+        }
         // pdfbrick flow FILE.flow.json IN.pdf … [-o OUT]: the flow file goes to the page as the first --with file
         "flow" => {
             const FLOW_USAGE: &str = "pdfbrick flow FILE.flow.json FILE.pdf [FILE.pdf …] [-o OUT] (Workflow Studio's Export as script makes the flow file)";
@@ -504,7 +558,13 @@ pub(crate) fn ai_name_ok(name: &str) -> bool { for_ai_name(name, false) == name 
 pub fn cli_name(app: AppHandle, name: String) -> Result<String, String> { let s = job(&app)?; Ok(if s.job.for_ai { for_ai_name(&name, false) } else { name }) }
 /// Part of what a run says, printed at once: when the run is stopped, what was said before that is not lost.
 #[tauri::command]
-pub fn cli_part(app: AppHandle, text: String) -> Result<(), String> { job(&app)?; print(&text, ""); Ok(()) }
+pub fn cli_part(app: AppHandle, text: String) -> Result<(), String> { let (o, _) = for_ai_eyes(job(&app)?.job.for_ai, text, String::new()); print(&o, ""); Ok(()) }
+/// What is printed while an AI app is chosen in Settings, without the words the person hides from AI (an AI app with a
+/// skill reads the console). A run for mcp.rs is handed over whole: it hides them itself.
+fn for_ai_eyes(mcp: bool, out: String, err: String) -> (String, String) {
+    if mcp || crate::aiswitch::mode() != "mcp" { return (out, err); }
+    match crate::hidden::Hidden::now() { Ok(h) => (h.hide_lines(&out), h.hide_lines(&err)), Err(e) => (String::new(), format!("{e}\n")) }
+}
 
 /// How long the person has to answer.
 const ANSWER_SECONDS: u64 = 120;
@@ -616,6 +676,15 @@ pub fn cli_output(app: AppHandle, request: Request<'_>) -> Result<String, String
     if s.job.for_ai { mark_from(&s.job, &target); }
     written.push(target.clone());
     Ok(crate::mcp::usual(&target))
+}
+
+/// What an AI app changed in the file just written, for the person to look at as they open it (review.rs).
+#[tauri::command]
+pub fn cli_review(app: AppHandle, changes: serde_json::Value, done: serde_json::Value) -> Result<(), String> {
+    let s = job(&app)?;
+    let new = s.written.lock().map_err(|_| "Busy.".to_string())?.last().cloned();
+    if let (true, Some(new), Some(from)) = (s.job.for_ai, new, s.job.inputs.first()) { crate::review::keep_for(&new, from, changes, done); }
+    Ok(())
 }
 
 /// The most files one run for an AI app writes (a document may carry any number of attachments).
@@ -763,7 +832,7 @@ fn fit_stem(stem: &str, ext: &str) -> String {
 #[tauri::command]
 pub fn cli_done(app: AppHandle, code: i32, out: String, err: String) -> Result<(), String> {
     // the hidden window is closed properly (ending at once left WebView2 complaining in the console, and its data behind)
-    job(&app)?;
+    let (out, err) = for_ai_eyes(job(&app)?.job.for_ai, out, err);
     CLOSING.store(true, std::sync::atomic::Ordering::SeqCst);
     std::thread::spawn(move || { close_and_clear(&app); let printed = print(&out, &err); app.exit(code_after(printed, code)); });
     Ok(())

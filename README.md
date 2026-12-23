@@ -17,11 +17,12 @@ On a phone, a Mac or any other computer, use [PDFBrick Web](https://pdfbrick.com
 | Part | What you can do |
 | --- | --- |
 | PDF tools | 83 of them: merge, split, compress, convert, sign, fill forms, redact, read scans (OCR), add passwords and more |
-| Write, Sheets, Slides | Make documents, spreadsheets and presentations, and save them as PDF, Word, Excel or PowerPoint |
-| Draw | Draw diagrams, network maps and sketches, on a blank page or on a PDF |
+| Write, Sheets, Slides | Make documents, spreadsheets and presentations, and save them as PDF, Word, Excel or PowerPoint. Old .doc, .xls and .ppt files open as today's kinds |
+| Draw | Draw diagrams, network maps and sketches, on a blank page or on a PDF, and save them for Visio |
 | Web Studio | Make a website |
 | WebBrick | Open, check and improve a whole website kept in one `.brickweb` file |
 | Projects | Keep files together, and update their numbers and charts when the workbook changes |
+| AI apps on your PC | Off until you turn it on. 14 tools let them read, change, make and check PDF and Office files in a folder you choose, and you keep or undo each change |
 | Ask PDFBrick | Ask questions about your own files. The answers are worked out on your PC |
 | Other files | Open mail, bank statements, CAD, notebooks, packet captures and more |
 

@@ -5,6 +5,7 @@ import { x, XML, zip, coreProps, toBase64 } from '../rebuild/ooxml';
 import { colName, parseRef, literal, literalAs, mapRefs, renameRefs, toFileFormula, fromFileFormula, typedFmt, mayArray, overBlocks, chartNum, type NumFmt, type RefEnd, type Val, Err, type RefText } from './formula';
 import { parseXml, all, kids, type El } from '../formats/xmlite';
 import { MAX_ROWS, MAX_COLS } from './delimited';
+import { shownAs } from './shown-pictures';
 import { t, tn, currentLang } from '../i18n/i18n';
 
 import { histogram, CHART_TYPES, type Chart, type ChartType, type ChartOpts } from './chart';
@@ -518,8 +519,8 @@ export function readXlsx(bytes: Uint8Array, parts?: Unzipped): Sheet[] {
           const ch = each(an, 'chart')[0]?.attrs.id, bl = each(an, 'blip')[0]?.attrs.embed;
           if (ch && dRels.get(ch)) { const cp = at(dRels.get(ch)!); if (z[cp] && z[cp].length < 4_000_000) a.chart = strFromU8(z[cp]); }
           else if (bl && dRels.get(bl)) {
-            const ip = at(dRels.get(bl)!), b = z[ip], kind = /\.png$/i.test(ip) ? 'png' : /\.jpe?g$/i.test(ip) ? 'jpeg' : '';
-            if (b && kind && b.length < 20_000_000) a.img = `data:image/${kind};base64,${toBase64(b)}`;
+            const ip = at(dRels.get(bl)!), b = z[ip], kind = /\.png$/i.test(ip) ? 'png' : /\.jpe?g$/i.test(ip) ? 'jpeg' : '', drawn = b && !kind ? shownAs(b) : null;
+            if (b && kind && b.length < 20_000_000) a.img = `data:image/${kind};base64,${toBase64(b)}`; else if (drawn) a.img = drawn;
           }
           if (a.chart || a.img) (s.art ??= []).push(a);
         }

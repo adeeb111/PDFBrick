@@ -1,0 +1,253 @@
+// Words the person never lets an AI see (Settings ▸ Intelligence): a list kept beside the AI switch, so the separate
+// `pdfbrick mcp` process reads it too. Everything that goes to an AI has "[hidden 1]" in their place: the answers to an AI
+// app (mcp.rs), what is sent to a model (ai.rs) and, while an AI app is chosen, what the command line prints (cli.rs). What
+// comes back has the words put in again, so a change made round them is still the right one.
+use serde_json::Value;
+use std::path::PathBuf;
+
+const MOST: usize = 500;
+const LONGEST: usize = 200;
+fn file() -> Option<PathBuf> { crate::aiswitch::file().map(|f| f.with_file_name("ai-hidden.json")) }
+
+#[derive(Clone, Default)]
+pub struct Hidden(Vec<String>);
+impl Hidden {
+    /// The list as it is now. An error when it is there and cannot be read: then nothing may go (never "nothing hidden").
+    pub fn now() -> Result<Hidden, String> {
+        let Some(f) = file() else { return Ok(Hidden(vec![])) };
+        match std::fs::read_to_string(&f) {
+            Ok(s) => serde_json::from_str(&s).map(Hidden).map_err(|_| UNREAD.to_string()),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(Hidden(vec![])),
+            Err(_) => Err(UNREAD.into()),
+        }
+    }
+    #[cfg(test)]
+    pub fn of(l: &[&str]) -> Hidden { Hidden(clean(l.iter().map(|s| s.to_string()).collect())) }
+    pub fn any(&self) -> bool { !self.0.is_empty() }
+    /// Whether the marks an AI was given while the list was `was` still stand for the same words.
+    pub fn follows(&self, was: &Hidden) -> bool { self.0.starts_with(&was.0) }
+    /// The text with every hidden word, in any case and also inside a longer one, as its mark. Spaces and line breaks
+    /// between two words of one entry count alike, and so does each way of writing the same letters (see `folded`, `fits`).
+    /// A mark that is there already stays as it is, so a text may come through here twice.
+    pub fn hide(&self, s: &str) -> String {
+        if self.0.is_empty() || s.is_empty() { return s.into(); }
+        let c: Vec<char> = s.chars().collect(); let f = folded(&c); let mut order: Vec<usize> = (0..self.0.len()).collect();
+        order.sort_by_key(|i| std::cmp::Reverse(self.0[*i].chars().count()));
+        let words: Vec<(usize, Vec<char>)> = order.into_iter().map(|i| (i, folded(&self.0[i].chars().collect::<Vec<_>>()).into_iter().map(|(c, _)| c).collect::<Vec<char>>())).filter(|(_, w)| !w.is_empty()).collect();
+        let mut by: std::collections::HashMap<char, Vec<&(usize, Vec<char>)>> = std::collections::HashMap::new();
+        for w in &words { by.entry(w.1[0]).or_default().push(w); }
+        let (mut out, mut i, mut from) = (String::with_capacity(s.len()), 0, 0);
+        while i < f.len() {
+            let at = f[i].1;
+            if let Some(n) = mark_at(&c, at) { out.extend(&c[from..at + n]); from = at + n; while i < f.len() && f[i].1 < from { i += 1; } continue; }
+            /* ("&" stands in a web page as &amp;, "<" in Markdown as &lt;) */
+            let key = entity(&f, i).map_or(f[i].0, |(c, _)| c);
+            let hit = by.get(&key).into_iter().flatten().find_map(|(n, w)| fits(&f, i, w).map(|e| (*n, e))).or_else(|| if i > 0 && f[i - 1].0 == CUT { words.iter().find_map(|(n, w)| (1..w.len().saturating_sub(PART - 1)).find_map(|b| fits(&f, i, &w[b..])).map(|e| (*n, e))) } else { None });
+            let Some((n, mut e)) = hit else { i += 1; continue };
+            /* (an accent written after its letter goes with it) */
+            while e < f.len() && accent(f[e].0) { e += 1; }
+            let end = f[e - 1].1 + 1; let was: String = c[at..end].iter().collect();
+            out.extend(&c[from.min(at)..at]); out.push_str(&mark(n, &self.0[n], &was)); from = end; i = e; while i < f.len() && f[i].1 < end { i += 1; }
+        }
+        out.extend(&c[from..]);
+        out
+    }
+    /// The marks of a model's answer as the words; one that stands for nothing, or cannot be written back, stays a mark.
+    pub fn show_most(&self, s: &str) -> String {
+        s.split_inclusive(']').map(|p| self.show(p).unwrap_or_else(|_| p.into())).collect()
+    }
+    /// The marks as the words they stand for. An error for one that stands for nothing here.
+    pub fn show(&self, s: &str) -> Result<String, String> {
+        let (mut out, mut rest) = (String::new(), s);
+        while let Some(a) = rest.find("[hidden ") {
+            let Some(b) = rest[a..].find(']').map(|b| a + b) else { break };
+            let inner: Vec<&str> = rest[a + 8..b].split(' ').collect();
+            let Some(n) = inner[0].parse::<usize>().ok().filter(|_| inner.len() < 3) else { out.push_str(&rest[..=a]); rest = &rest[a + 1..]; continue };
+            let w = n.checked_sub(1).and_then(|n| self.0.get(n)).ok_or_else(|| format!("{} stands for no hidden word", &rest[a..=b]))?;
+            let word = match inner.get(1) { None => w.clone(), Some(&"lower") => w.to_lowercase(), Some(&"upper") => w.to_uppercase(), Some(&"title") => title(w),
+                _ => return Err(format!("{} cannot be written back: change the words on either side of it, not the part it stands in", &rest[a..=b])) };
+            out.push_str(&rest[..a]); out.push_str(&word); rest = &rest[b + 1..];
+        }
+        out.push_str(rest);
+        Ok(out)
+    }
+    pub fn hide_all(&self, v: &mut Value) {
+        match v { Value::String(s) => *s = self.hide(s), Value::Array(l) => l.iter_mut().for_each(|x| self.hide_all(x)),
+            Value::Object(m) => { if m.keys().any(|k| self.key(k) != *k) { *m = std::mem::take(m).into_iter().map(|(k, v)| (self.key(&k), v)).collect(); } m.values_mut().for_each(|x| self.hide_all(x)); } _ => {} }
+    }
+    /// (the names PDFBrick itself gives its data stay: with "Page" hidden, a mark in the place of page would break the
+    /// answer and give the word away)
+    fn key(&self, k: &str) -> String { if OWN.contains(&k) { k.into() } else { self.hide(k) } }
+    pub fn show_all(&self, v: &mut Value) -> Result<(), String> {
+        match v { Value::String(s) => { *s = self.show(s)?; } Value::Array(l) => for x in l { self.show_all(x)?; },
+            Value::Object(m) => { let mut out = serde_json::Map::new(); for (k, mut x) in std::mem::take(m) { self.show_all(&mut x)?; out.insert(self.show(&k)?, x); } *m = out; } _ => {} }
+        Ok(())
+    }
+    /// A text that may be data (a line of JSON): hidden inside its values, so that it stays JSON.
+    pub fn hide_text(&self, s: &str) -> String {
+        if !self.any() { return s.into(); }
+        if let Ok(mut v) = serde_json::from_str::<Value>(s) { if v.is_object() || v.is_array() { self.hide_all(&mut v); return v.to_string(); } }
+        self.hide(s)
+    }
+    /// The same for what the command line prints: data as a whole or a line at a time, and the lines between as one text (a
+    /// word may go on on the next line).
+    pub fn hide_lines(&self, s: &str) -> String {
+        if !self.any() { return s.into(); }
+        if let Ok(mut v) = serde_json::from_str::<Value>(s) { if v.is_object() || v.is_array() { let one = s.trim_end().lines().count() < 2; self.hide_all(&mut v); return format!("{}{}", if one { v.to_string() } else { serde_json::to_string_pretty(&v).unwrap_or_default() }, if s.ends_with('\n') { "\n" } else { "" }); } }
+        let (mut out, mut plain) = (String::new(), String::new());
+        for l in s.split_inclusive('\n') {
+            let t = l.trim_end_matches('\n');
+            if t.starts_with(['{', '[']) && serde_json::from_str::<Value>(t).is_ok() { out.push_str(&self.hide(&std::mem::take(&mut plain))); out.push_str(&self.hide_text(t)); out.push_str(&l[t.len()..]); } else { plain.push_str(l); }
+        }
+        out + &self.hide(&plain)
+    }
+}
+/// The names in PDFBrick's own answers.
+const OWN: [&str; 99] = ["ok", "files", "warnings", "results", "tools", "id", "name", "description", "tool", "settings", "fields", "note", "flag", "label", "kind", "choices", "value", "default", "min", "max", "required", "options", "matches", "file", "page", "pages", "where", "text", "looked_at", "no_text", "not_read", "partly_read", "more", "in_cloud", "part", "next", "passed", "total", "check", "detail", "error", "content", "sheets", "next_range", "problems", "problem", "change", "changes", "do", "before", "after", "messages", "wrote", "changed", "trial", "block", "blocks", "items", "item", "rows", "columns", "row", "column", "slide", "slides", "title", "notes", "size", "x", "y", "w", "h", "fixed", "hidden", "protected", "tables", "tracked_changes", "comments", "cell", "formula", "sheet", "out", "taken", "review", "why", "untouched", "stopped", "processing", "of", "answer", "failed", "declined", "index", "read", "cut", "noText", "hits", "left", "marked"];
+const UNREAD: &str = "The list of words hidden from AI could not be read, so nothing was handed over. Open Settings, Intelligence in PDFBrick and save it again.";
+/// Where a text was cut off, and the fewest letters of a word that are told beside it.
+const CUT: char = '\u{2026}';
+const PART: usize = 3;
+fn accent(c: char) -> bool { matches!(c, '\u{300}'..='\u{36f}') }
+/// Signs nobody sees, or that only say where a line may break.
+fn unseen(c: char) -> bool { matches!(c, '\u{ad}' | '\u{34f}' | '\u{61c}' | '\u{180e}' | '\u{200b}'..='\u{200f}' | '\u{202a}'..='\u{202e}' | '\u{2060}'..='\u{2069}' | '\u{feff}' | '\u{fe00}'..='\u{fe0f}' | '\u{fffe}') || (c.is_control() && !c.is_whitespace()) }
+/// The letters in one form for comparing, each with its place in the text: small ones, joined and wide letters and accents
+/// taken apart, one kind of quote and of dash, and without what nobody sees (with the line break after a hyphen of that kind).
+fn folded(c: &[char]) -> Vec<(char, usize)> {
+    let nfkd = icu_normalizer::DecomposingNormalizerBorrowed::new_nfkd();
+    let (mut out, mut i): (Vec<(char, usize)>, usize) = (Vec::with_capacity(c.len()), 0);
+    while i < c.len() {
+        let x = c[i];
+        if x.is_ascii() && !x.is_control() { out.push((x.to_ascii_lowercase(), i)); i += 1; continue; }
+        if unseen(x) { let hyphen = matches!(x, '\u{ad}' | '\u{fffe}' | '\u{2}'); i += 1; if hyphen { while i < c.len() && matches!(c[i], '\r' | '\n') { i += 1; } } continue; }
+        match x {
+            CUT => out.push((x, i)),
+            '\u{2018}'..='\u{201b}' | '\u{2bc}' | '\u{2032}' | '\u{b4}' => out.push(('\'', i)),
+            '\u{201c}'..='\u{201f}' | '\u{ab}' | '\u{bb}' | '\u{2033}' => out.push(('"', i)),
+            '\u{2010}'..='\u{2015}' | '\u{2212}' => out.push(('-', i)),
+            '\u{df}' | '\u{1e9e}' => { out.push(('s', i)); out.push(('s', i)); }
+            '\u{3c2}' => out.push(('\u{3c3}', i)),
+            x if x.is_whitespace() => out.push((x, i)),
+            x => for y in nfkd.normalize_iter(x.to_lowercase()) { for z in y.to_lowercase() { out.push((z, i)); } },
+        }
+        i += 1;
+    }
+    /* (two accents on one letter, in either order) */
+    let mut a = 0; while a < out.len() { let mut b = a; while b < out.len() && accent(out[b].0) { b += 1; } if b > a + 1 { let mut l: Vec<char> = out[a..b].iter().map(|x| x.0).collect(); l.sort_unstable(); for (x, c) in out[a..b].iter_mut().zip(l) { x.0 = c; } } a = b + 1; }
+    out
+}
+fn entity(c: &[(char, usize)], a: usize) -> Option<(char, usize)> {
+    if c[a].0 != '&' { return None; }
+    [('&', "&amp;"), ('<', "&lt;"), ('>', "&gt;"), ('"', "&quot;")].into_iter().find(|(_, e)| e.chars().enumerate().all(|(i, x)| c.get(a + i).is_some_and(|y| y.0 == x))).map(|(x, e)| (x, e.len()))
+}
+/// How long the space between two words is at `a`: spaces, line breaks, those written \n in JSON or %20 in an address, and
+/// Markdown's stars.
+fn space(c: &[(char, usize)], a: usize) -> usize {
+    let (mut e, mut any) = (a, false); let at = |i: usize| c.get(i).map_or('\0', |x| x.0);
+    loop {
+        if at(e).is_whitespace() { e += 1; any = true; } else if at(e) == '*' { e += 1; }
+        else if at(e) == '\\' && matches!(at(e + 1), 'n' | 'r' | 't') { e += 2; any = true; }
+        else if at(e) == '%' && at(e + 1) == '2' && at(e + 2) == '0' { e += 3; any = true; }
+        else { return if any { e - a } else { 0 }; }
+    }
+}
+/// Where the word (folded) ends when it starts at `i`. Inside it a line may break after a hyphen, and Markdown's stars and
+/// the backslash before a sign may stand. A word cut off by "…" ends there when enough of it is left to know it by.
+fn fits(c: &[(char, usize)], i: usize, w: &[char]) -> Option<usize> {
+    let (mut a, mut b) = (i, 0); let at = |i: usize| c.get(i).map_or('\0', |x| x.0);
+    while b < w.len() {
+        /* (cut: "Acm…", or "Acm" and then a line "[… the rest was left out]") */
+        if b >= PART { let mut e = a; while at(e).is_whitespace() { e += 1; } if at(e) == '[' { e += 1; } if at(a) == CUT || (e > a && at(e - 1) == '[' && at(e) == CUT) { return Some(a); } }
+        if w[b].is_whitespace() { let n = space(c, a); if n == 0 { return None; } a += n; while b < w.len() && w[b].is_whitespace() { b += 1; } continue; }
+        if a > i {
+            if at(a - 1) == '-' && at(a) != w[b] { while matches!(at(a), '\r' | '\n') { a += 1; } }
+            if at(a) == '-' && w[b] != '-' && matches!(at(a + 1), '\r' | '\n') { a += 1; while at(a).is_whitespace() { a += 1; } }
+            while at(a) != w[b] && matches!(at(a), '*' | '\\') { a += 1; }
+        }
+        if a >= c.len() { return None; }
+        match entity(c, a) { Some((x, n)) if x == w[b] => a += n, _ if c[a].0 == w[b] => a += 1, _ => return None }
+        b += 1;
+    }
+    Some(a)
+}
+/// How long a mark is that starts here (0 letters: None).
+fn mark_at(c: &[char], i: usize) -> Option<usize> {
+    if c[i] != '[' { return None; }
+    let s: String = c[i..c.len().min(i + 24)].iter().collect(); let inner = s.strip_prefix("[hidden ")?; let inner = &inner[..inner.find(']')?];
+    let (n, how) = inner.split_once(' ').unwrap_or((inner, "lower"));
+    (!n.is_empty() && n.len() < 5 && n.bytes().all(|b| b.is_ascii_digit()) && matches!(how, "lower" | "upper" | "title" | "other")).then(|| inner.chars().count() + 9)
+}
+fn title(w: &str) -> String { let mut c = w.chars(); c.next().map(|f| f.to_uppercase().collect::<String>() + &c.as_str().to_lowercase()).unwrap_or_default() }
+fn mark(n: usize, w: &str, was: &str) -> String {
+    let n = n + 1;
+    if was == w { format!("[hidden {n}]") } else if was == w.to_lowercase() { format!("[hidden {n} lower]") } else if was == w.to_uppercase() { format!("[hidden {n} upper]") } else if was == title(w) { format!("[hidden {n} title]") } else { format!("[hidden {n} other]") }
+}
+
+fn clean(l: Vec<String>) -> Vec<String> {
+    let mut out: Vec<String> = vec![];
+    for w in l { let w = w.split_whitespace().collect::<Vec<_>>().join(" "); if (2..=LONGEST).contains(&w.chars().count()) && !w.contains("[hidden") && !out.iter().any(|x| x.to_lowercase() == w.to_lowercase()) && out.len() < MOST { out.push(w); } }
+    out
+}
+#[tauri::command]
+pub fn ai_hidden_get() -> Result<Vec<String>, String> { Hidden::now().map(|h| h.0) }
+/// Keeps the list and gives it back as it was kept (one letter alone, and an entry twice, are left out).
+#[tauri::command]
+pub fn ai_hidden_set(words: Vec<String>) -> Result<Vec<String>, String> {
+    let (l, f) = (clean(words), file().ok_or("no settings folder")?);
+    if let Some(d) = f.parent() { std::fs::create_dir_all(d).map_err(|e| e.to_string())?; }
+    crate::files::write_atomic(&f, serde_json::to_string(&l).map_err(|e| e.to_string())?.as_bytes())?;
+    Ok(l)
+}
+/// A list of changes given to the command line, its marks written as the words (cli-office.ts).
+#[tauri::command]
+pub fn ai_hidden_show(text: String) -> Result<String, String> { let h = Hidden::now()?; if !h.any() { return Ok(text); } match serde_json::from_str::<Value>(&text) { Ok(mut v) => { h.show_all(&mut v)?; Ok(v.to_string()) } Err(_) => Ok(text) } }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+    fn h(l: &[&str]) -> Hidden { Hidden::of(l) }
+    #[test]
+    fn a_word_is_hidden_in_any_case_and_comes_back_as_it_was() {
+        let h = h(&["Acme Ltd", "Jo", "x", "acme ltd", "Acme"]);
+        assert_eq!(h.0, ["Acme Ltd", "Jo", "Acme"]);
+        for s in ["Acme Ltd pays Jo.", "ACME LTD and acme ltd", "Acme\u{a0}Ltd", "SuperAcme2", "no such word", "é\u{1F600} Acme ltd"] {
+            let a = h.hide(s); assert!(!a.to_lowercase().contains("acme") && !a.contains("Jo"), "{a}");
+            if !a.contains("other") { assert_eq!(h.show(&a).unwrap().replace('\u{a0}', " "), s.replace('\u{a0}', " ")); }
+        }
+        assert_eq!(h.hide("Acme  Ltd"), "[hidden 1 other]"); assert!(h.show("[hidden 1 other]").is_err() && h.show("[hidden 9]").is_err());
+        assert_eq!(h.hide("Ac\u{ad}me"), "[hidden 3 other]");
+        assert_eq!(h.show("[hidden files] [hidden ").unwrap(), "[hidden files] [hidden ");
+    }
+    #[test]
+    fn a_word_written_another_way_is_that_word() {
+        let h = h(&["Zo\u{eb} O'Brien", "Griffin-Smith", "Gro\u{df}mann", "Smith & Co", "A_B Corp"]);
+        for (s, want) in [
+            ("pay Zoe\u{308}  O\u{2019}Brien.", "pay [hidden 1 other]."), ("ZO\u{cb}\nO\u{2018}BRIEN", "[hidden 1 other]"), ("Gri\u{fb03}n\u{2011}Smith", "[hidden 2 other]"), ("GROSSMANN", "[hidden 3 upper]"),
+            ("Grif\u{fffe}\nfin-\nSmith", "[hidden 2 other]"), ("Grif-\n  fin-Smith x", "[hidden 2 other] x"), ("\u{ff27}riffin-Smith", "[hidden 2 other]"), ("\u{202e}Gr\u{200e}iffin-Smith", "\u{202e}[hidden 2 other]"),
+            /* Markdown, a web page, JSON inside a text, an address */
+            ("A\\_B **Corp**", "[hidden 5 other]**"), ("Smith *&amp;* Co", "[hidden 4 other]"), ("{\"a\":\"Smith &\\nCo", "{\"a\":\"[hidden 4 other]"), ("/A_B%20Corp.pdf", "/[hidden 5 other].pdf"),
+            /* cut off */
+            ("sold to Griffin-S\u{2026}", "sold to [hidden 2 other]\u{2026}"), ("\u{2026}ffin-Smith paid", "\u{2026}[hidden 2 other] paid"), ("Smith\n[\u{2026} the rest was left out]", "[hidden 4 other]\n[\u{2026} the rest was left out]"), ("Smith and Gr\u{2026}", "Smith and Gr\u{2026}"),
+        ] { let a = h.hide(s); assert_eq!(a, want, "{s}"); assert_eq!(h.hide(&a), a); }
+        /* (a mark that is there stays one, whatever is hidden) */
+        let h = super::tests::h(&["hidden", "12", "lower"]); assert_eq!(h.hide("[hidden 12] hidden 12"), "[hidden 12] [hidden 1] [hidden 2]");
+    }
+    #[test]
+    fn what_a_model_wrote_keeps_only_the_marks_that_stand_for_nothing() {
+        /* (a word added keeps the marks right; one taken away or moved does not) */
+        assert!(h(&["Acme", "Jo"]).follows(&h(&["Acme"])) && !h(&["Jo"]).follows(&h(&["Acme", "Jo"])) && h(&["Jo"]).follows(&Hidden::default()));
+         let h = h(&["Acme"]); assert_eq!(h.show_most("[hidden 1] [hidden 1 other] [hidden 7], [hidden 1 upper]"), "Acme [hidden 1 other] [hidden 7], ACME"); }
+    #[test]
+    fn data_stays_data() {
+        let h = h(&["say \"hi\"", "Acme"]); let mut v = json!({ "Acme": ["say \"hi\" to acme", 3], "a": { "b": "Acme" } });
+        let was = v.clone(); h.hide_all(&mut v); assert_eq!(v, json!({ "[hidden 2]": ["[hidden 1] to [hidden 2 lower]", 3], "a": { "b": "[hidden 2]" } }));
+        assert_eq!(serde_json::from_str::<Value>(&h.hide_text(&was.to_string())).unwrap(), v);
+        h.show_all(&mut v).unwrap(); assert_eq!(v, was);
+        assert_eq!(h.hide_lines("{\"a\":\"Acme\"}\nAcme\n"), "{\"a\":\"[hidden 2]\"}\n[hidden 2]\n");
+        /* a word over two lines, beside a line that starts as data would, and in data printed over several lines */
+        let h = super::tests::h(&["Acme Ltd", "Page"]);
+        assert_eq!(h.hide_lines("[a](b)\nAcme\nLtd\n"), "[a](b)\n[hidden 1 other]\n");
+        assert_eq!(h.hide_lines("{\n \"page\": \"Acme\\nLtd\"\n}\n"), "{\n  \"page\": \"[hidden 1 other]\"\n}\n");
+    }
+}

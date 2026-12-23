@@ -740,6 +740,8 @@ export function openChat(o: { keyboard?: boolean; write?: Write; /** the text in
     /* in Edit, "improve this", "translate into French" or "write a cover letter…" is writing */
     const w = !preset && !files.length && state.workspace === 'edit' ? (writing ?? await import('../ai/assistant')).writingOf(text) : null;
     if (w) { await writeIt(w.action, { lang: w.lang, ask: w.ask }, text); return; }
+    /* "make a deck about…", with a model chosen: a new file, in its own window */
+    if (!preset && !files.length && chosen) { const U = await import('../office/make-ui'), mk = U.makingOf(text); if (mk) { input.value = ''; ghost(); void U.openMake(mk.kind, mk.ask); return; } }
     const me: Msg = { id: crypto.randomUUID(), who: 'me', at: Date.now(), text, files: files.map(f => f.name) };
     const mine = files, myKinds = kinds;
     files = []; kinds = {}; what.textContent = ''; input.value = ''; ghost(); starters = [];

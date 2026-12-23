@@ -1,5 +1,7 @@
 // pdfbrick read FILE… (used by pdfbrick mcp's read_text and search_files): a file's words, a page at a time with the
 // page's number, or the places that hold some words. Only reads; nothing is kept.
+import { fold } from '../search/fold';
+import { partOf } from './hidden-part';
 import { renderer } from './state';
 
 type File = { name: string; bytes: Uint8Array };
@@ -53,13 +55,20 @@ const CONTROL = /[\u0000-\u001f\u007f-\u009f\u061c\u200e\u200f\u202a-\u202e\u206
 const SEARCHED = /\.(pdf|docx|xlsx|xlsm|pptx|csv|tsv|txt|md|json|epub|html)$/i;
 export interface Hit { page?: number; where: string; text: string }
 /** The places in one file that hold the words, one a page (or sheet, slide), each with the words around it. */
-export async function findWords(f: File, words: string, most = 200, /** the time this file may take, in ms */ ms = 150_000): Promise<{ hits: Hit[]; more: number; noText: boolean; /** a long file: how far it was looked at */ partly?: string }> {
+export async function findWords(f: File, words: string, most = 200, /** the time this file may take, in ms */ ms = 150_000, /** words the AI app that asks does not see: a part of one is not found */ hidden: string[] = []): Promise<{ hits: Hit[]; more: number; noText: boolean; /** a long file: how far it was looked at */ partly?: string }> {
   const [{ wordsWithin, findIn }, { MAX_TEXT }] = await Promise.all([import('../search/folders'), import('../search/extract')]);
   /* (a picture or an old .doc has no words this reads: said, not "not found") */
   if (!SEARCHED.test(f.name) && f.bytes.subarray(0, 8192).includes(0)) throw new Error('not a kind of file that is searched (PDF, Word, Excel, PowerPoint, EPUB and text files are)');
   const all = await wordsWithin(f.name, f.bytes, ms), units = all.filter(u => u.where !== 'File name' && u.where !== 'Note'), hits: Hit[] = [];
   let more = 0;
-  const first = (u: (typeof units)[number]) => findIn([{ name: '', units: [u] }], words, false, false)[0]?.hits[0];
+  const once = (u: (typeof units)[number]) => findIn([{ name: '', units: [u] }], words, false, false)[0]?.hits[0], part = partOf(hidden);
+  const first = (u: (typeof units)[number]) => {
+    const h = once(u); if (!hidden.length || !h) return h;
+    /* (a place inside a hidden word is covered, and the search goes on after it) */
+    const text = fold(u.text); let left = text;
+    for (let n: typeof h | undefined = h; n; n = once({ ...u, text: left })) { if (!part(text, n.at, n.len)) return { ...n, u: { ...u, text } }; left = left.slice(0, n.at) + '\uffff'.repeat(n.len) + left.slice(n.at + n.len); }
+    return undefined;
+  };
   /* (a text file is read a line at a time: words that go on on the next line are found where they start) */
   const line = (u?: { where: string }) => Number(/^Line (\d+)$/.exec(u?.where ?? '')?.[1] ?? NaN), several = /\S\s+\S/.test(words);
   /* (a long text file has 100,000 lines: 300 are looked at as one first, and one by one only when they hold it) */

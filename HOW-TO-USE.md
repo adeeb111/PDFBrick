@@ -60,7 +60,7 @@ Diagrams, network maps and sketches, on a blank page or on top of a PDF.
 
 1. Choose a shape or a device icon (P).
 2. Drag to place it; drag from its edge to connect.
-3. Save: the drawing stays editable, or flatten it into the page.
+3. Save: the drawing stays editable, or flatten it into the page. **Save as → Visio file** makes a .vsdx.
 
 ## Tools
 
@@ -97,6 +97,14 @@ Each tool also has its own page on the website, with what it does and how.
 | Sheets | Excel (.xlsx), CSV | Lists, budgets, formulas, charts |
 | Slides | PowerPoint (.pptx) | Simple decks |
 
+Older .doc, .xls and .ppt files open too, as a copy in today's format: PDFBrick says what did not come over, and the old
+file stays as it is.
+
+**New → From a sentence** makes slides, a spreadsheet, a document or a web page from what you type, with the model you
+chose in Settings → Intelligence. The **map of the document**, in Write's navigation, shows it as a drawing: click a place to go there.
+
+Two versions of a Word file: open them in **Compare**, then **Word file with the changes**.
+
 **Ctrl+S** saves back into the Word, PowerPoint or Excel file you opened (Windows app). If that file holds something
 these editors do not keep, PDFBrick says so when it opens, and the first save offers **Save a copy** instead.
 
@@ -105,7 +113,7 @@ No Office on the PC? Double-click a .docx, .pptx or .xlsx and choose PDFBrick in
 ## Notes {#notes}
 
 Notebooks with sections and pages: text, checklists, tables, pictures, ink and files. Open them from the start screen.
-Pages are kept on this computer as you type. A notebook saves as one file, and a page can go on to Write.
+Type `[[` to link to another page; each page lists the pages that link to it. Pages are kept on this computer as you type. A notebook saves as one file, and a page can go on to Write.
 
 ## Form answers
 
@@ -140,7 +148,11 @@ Off until you turn it on.
 
 Other AI apps on your PC can use PDFBrick's tools too: **Settings → Intelligence → AI apps on this PC (MCP)** shows what
 to copy into that app. It is kept to your Documents folder; put another folder after `--folder`
-to change that.
+to change that. When an AI app has changed an Office file, PDFBrick shows each change as you open it: keep it or put the old
+words back.
+
+**Words AI never sees**, in the same place, is a list of names, amounts or anything else. PDFBrick sends a mark in their
+place and covers them in page pictures. An AI app that opens a file by itself, without PDFBrick, still sees them.
 
 ## Your agent: an AI app that uses PDFBrick {#agent}
 

@@ -127,7 +127,7 @@ async function openEach(files: Opening | undefined, inProject: boolean, shown: s
     if (open) { shown.push(open); state.activeDoc = open; state.atStart = false; toast(t('{name} is already open.', { name: f.name })); refresh('chrome', 'doc', 'workspace', 'status'); continue; }
     const { isOfficeName, openOffice } = await import('../office/newfile');
     /* a Word, PowerPoint or Excel file from disk keeps its path, so Ctrl+S saves back into it (office/origin.ts) */
-    if (isOfficeName(f.name)) { if (!(await openOffice(f === given && givenPath ? { ...f, path: givenPath, stamp: (given as { stamp?: string }).stamp } : f))) failed.add(given); continue; }
+    if (isOfficeName(f.name)) { if (!(await openOffice(f === given && givenPath ? await (await import('../office/ai-review')).reviewFirst({ ...f, path: givenPath, stamp: (given as { stamp?: string }).stamp }) : f))) failed.add(given); continue; }
     /* diagrams from other tools, web pages, text and code, RTF, OpenDocument, more picture kinds (formats/open-more.ts) */
     const More = await import('../formats/open-more');
     if (More.isMore(f.name, f.bytes)) { if (!(await More.openMore(f === given && givenPath ? { ...f, path: givenPath, stamp: (given as { stamp?: string }).stamp } : f))) failed.add(given); continue; }
@@ -257,6 +257,15 @@ export async function trueName(f: { name: string; bytes: Uint8Array; path?: stri
     if ((await import('../formats/open-more')).isMore(f.name, f.bytes)) return f;
     toast(t('{name} was not opened: PDFBrick opens .{ext} files that are bank statements (CAMT.053), graphs, outlines or maps, and this one is none of those.', { name: f.name, ext }), 'bad');
     return null;
+  }
+  /* a file of Office 97 to 2003 opens as today's kind, a copy with no place on disk: Save asks where it goes */
+  const O = await import('../office/old-office');
+  if (O.isOld(f.name, f.bytes)) {
+    try {
+      const n = await O.fromOld(f.name, f.bytes);
+      toast(n.left.length ? t('{name} opened as an editable copy. Left out: {what}.', { name: f.name, what: O.leftWords(n.left) }) : t('{name} opened as an editable copy.', { name: f.name }), n.left.length ? 'bad' : 'ok');
+      return { name: n.name, bytes: n.bytes, shown: f.name };
+    } catch (e) { toast(t('{name} could not be opened: {why}. The tool Office to PDF may still make a PDF of it.', { name: f.name, why: String((e as Error)?.message ?? e) }), 'bad'); return null; }
   }
   const said = R.formatOf(f.name);
   // a name that says nothing PDFBrick knows (.txt, no extension): the contents may still say what it is

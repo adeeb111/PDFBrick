@@ -8,8 +8,9 @@ import { keepFile, type Place } from '../app/native';
 import { drawings } from '../draw/store';
 import { withoutArt } from '../draw/pdf';
 import { flowFrame, flowSize } from './flow';
-import { isEmpty, type DPage, type DFrame } from '../draw/model';
+import { isEmpty } from '../draw/model';
 import { t, tn } from '../i18n/i18n';
+import { wordFile, deckFile } from './write-file';
 
 /** Says where a file went: the path picked in the desktop app, or the downloads in a browser (`browser`). False when
  *  the person cancelled the Save as. */
@@ -64,7 +65,6 @@ const nameOf = (id: string) => controller.get(id).name.replace(/\.[^.]+$/, '');
 /** A Write document as a Word file. */
 async function wordBytes(id: string): Promise<Uint8Array> {
   const flow = flowFrame(drawings.allPages(id).get(0))!;
-  const { htmlToDocx, picturesForWord, wordLang } = await import('./docx-io');
   const [w, h] = flowSize(flow.flow);
   /* a table of contents and cross-references go to Word filled in: the headings with the pages they are on as laid
      out here */
@@ -75,28 +75,12 @@ async function wordBytes(id: string): Promise<Uint8Array> {
     try { const op = await F.documentOp(drawings.allPages(id), 'flatten', { w, h }); pages = op.headingPages ?? []; byRef = op.refPages; } catch { /* without numbers: Word fills them in */ }
     html = F.contents(html, pages, byRef);
   }
-  /* a document opened from a Word file is laid back into that file, keeping what PDFBrick does not edit (and its
-     paragraphs and tables not changed here, as Word wrote them) */
-  const { packageOf, basesOf } = await import('./origin'), orig = packageOf(id);
-  const fresh = htmlToDocx(await picturesForWord(html), { w, h, margin: flow.flow!.margin, sides: flow.flow!.sides, numbers: flow.flow!.numbers, hf: flow.flow!.hf, notes: flow.flow!.notes, track: flow.flow!.track, comments: flow.flow!.comments, pageStart: flow.flow!.pageStart, pageFmt: flow.flow!.pageFmt, sects: flow.flow!.sects, styles: flow.flow!.styles, sources: flow.flow!.sources, lang: flow.flow!.lang }, nameOf(id), orig ? { keep: true, bases: await basesOf(orig) } : {});
-  if (!orig) return fresh;
-  /* headers and footers not changed here stay the original file's own parts */
-  const { HF_FILE } = await import('./docx-io'), { HF_KEYS } = await import('../draw/model'), hf = flow.flow!.hf, keep: Record<string, string> = {}, from: Record<string, string> = {};
-  const note = (file: string, p?: { part?: string; from?: string }) => { if (p?.part) keep[`word/${file}`] = p.part; else if (p?.from) from[`word/${file}`] = p.from; };
-  if (hf) for (const k of HF_KEYS) note(HF_FILE[k], hf[k]);
-  /* later sections' own headers and footers not changed here: the original's parts too */
-  const { hfFileOf } = await import('./docx-io');
-  for (const [sid, sc] of Object.entries(flow.flow!.sects ?? {})) if (sc.hf) for (const k of HF_KEYS) note(hfFileOf(sid, k), sc.hf[k]);
-  /* notes not changed here stay the original file's own (the new file numbers them 1, 2… in the order of their marks) */
-  const { notesInOrder } = await import('./hf-edit'), keepNotes = { footnote: new Map<string, string>(), endnote: new Map<string, string>() };
-  const order = notesInOrder(flow.html, flow.flow!.notes ?? []);
-  for (const { note, n } of order) if (note.orig) keepNotes[note.end ? 'endnote' : 'footnote'].set(String(n), note.orig);
-  return (await import('./package')).mergeDocx(orig, fresh, keep, keepNotes, { from, ...(flow.flow!.lang ? { lang: wordLang(flow.flow!.lang) } : {}) });
+  return wordFile(nameOf(id), flow.flow!, html, (await import('./origin')).packageOf(id), flow.html);
 }
 
 /** Slides as a PowerPoint file, with what the person should know about it (`notes`). */
 async function pptBytes(id: string): Promise<{ bytes: Uint8Array; notes: string[] }> {
-  const { slidesToPptx, picturesToPng, masterParas } = await import('./pptx-io');
+  const { picturesToPng } = await import('./pptx-io');
   const rev = controller.current(id), n = rev.pageCount;
   // the PDF page itself (when it has content) becomes the slide's background picture
   const bytes = await withoutArt(rev.bytes);
@@ -122,41 +106,11 @@ async function pptBytes(id: string): Promise<{ bytes: Uint8Array; notes: string[
   // PowerPoint has one slide size for the whole file: slides of another size are said, never resized quietly
   const odd = sizes.filter(s => Math.abs(s.width - sz.width) > 1 || Math.abs(s.height - sz.height) > 1).length;
   const notes = [odd ? tn(odd, '{n} slide has a different size from the first; PowerPoint uses one size for all, so it is shown at the first slide\'s size.', '{n} slides have a different size from the first; PowerPoint uses one size for all, so they are shown at the first slide\'s size.') : '', lost ? tn(lost, '{n} picture could not be read and was left out.', '{n} pictures could not be read and were left out.') : ''].filter(Boolean);
-  /* a deck opened from a PowerPoint file is laid back into that file: slides not changed here stay its own, exactly;
-     masters, layouts, the theme, animations and media stay (office/package.ts) */
-  const O = await import('./origin'), orig = O.packageOf(id), sigs = O.slidesOf(id);
-  /* every slide turned into a plain page (a tool that flattened them): merging would replace the file's own slides
-     with pictures, so a new deck is made instead (saveBack does not write it over the file) */
-  if (orig && sigs && !slides.some(p => p.slide)) return { bytes: slidesToPptx(slides, { w: sz.width, h: sz.height }, nameOf(id), out), notes };
-  if (orig && sigs) {
-    const pages = Array.from({ length: n }, (_, i) => drawings.page(id, i));
-    // the background read from the slide is the slide's own (kept): not drawn again as a shape
-    /* (LY: the master's and layout's shapes; KP: what PowerPoint keeps of its own, charts, SmartArt, video) */
-    /* (the background colour goes: written as the slide's own p:bg, it takes the place of the one in the file) */
-    const own = <T extends { id: string }>(l: T[]) => l.filter(x => !x.id.startsWith('LY') && !x.id.startsWith('KP'));
-    /* (a PowerPoint chart not changed here stays PowerPoint's own: not written again) */
-    /* (only the first frame of a chart part: any other is written fresh) */
-    const keptChart = (p: DPage, f: DFrame) => !!p.slide && !!f.src?.startsWith('ppt/charts/') && !f.mEdit && !!p.charts?.includes(f.src) && p.frames.find(x => x.src === f.src && !x.mEdit) === f;
-    const plain = slides.map(p => (p.slide ? { ...p, covers: own(p.covers), pics: own(p.pics), frames: own(p.frames).filter(f => !keptChart(p, f)), boxes: own(p.boxes), ink: own(p.ink) } : p));
-    /* (only the slides' own parts are unpacked here: the merge unpacks the whole file, its media too) */
-    const parts = new Set(pages.map(p => p.slide)), { safeUnzip } = await import('../formats/zip'), z = safeUnzip(orig, { want: n => parts.has(n) }), text = (p?: string) => (p && z[p] ? new TextDecoder().decode(z[p]) : '');
-    /* (new shapes get ids above the original slide's, so its animations never find the wrong one) */
-    const above = pages.map(p => { let n = 1; for (const m of text(p.slide).matchAll(/<(?:[\w-]+:)?cNvPr\b[^>]*\sid="(\d{1,10})"/g)) n = Math.max(n, Number(m[1])); return n; });
-    const fresh = slidesToPptx(plain, { w: sz.width, h: sz.height }, nameOf(id), out, above);
-    /* a PDF-level change on the slide (a stamp, a mark, a redaction) changes it too: it is drawn as its background */
-    const changed = pages.map((p, i) => !p.slide || out[i] != null || O.slideSig(p) !== sigs.get(p.slide));
-    /* texts of the slide master or a layout typed here go into the master (once each); a design goes into the
-       deck's theme only when one was chosen here (a footer alone leaves the theme as it is) */
-    const mt = new Map<string, string>();
-    for (const p of slides) for (const f of p.frames) if (f.src && f.mEdit && !f.src.startsWith('ppt/diagrams/') && !mt.has(f.src)) mt.set(f.src, f.html);
-    const masters = [...mt].map(([src, html]) => ({ src, paras: masterParas(html) }));
-    const { boxWords } = await import('./smartart'), smart = (p: DPage) => p.frames.filter(f => f.mEdit && f.src?.startsWith('ppt/diagrams/')).map(f => { const [part, id] = f.src!.split('#'); return { part, id, lines: boxWords(f.html) }; });
-    const told = { lost: 0 }, bytes = (await import('./package')).mergePptx(orig, fresh, pages.map((p, i) => ({ slide: p.slide, changed: changed[i], show: { builds: p.buildEdit, transition: p.trEdit, secs: p.secs }, section: p.section, smart: smart(p), charts: (p.charts ?? []).map(part => { const f = p.frames.find(x => x.src === part && keptChart(p, x)); return { part, ...(f ? { box: [f.x, f.y, f.w, f.h] as [number, number, number, number] } : {}) }; }) })), pages[0]?.theme?.name ? pages[0].theme : undefined, masters, told);
-    /* steps that named shapes deleted here (or their lines) went with them, and that is said */
-    if (told.lost) notes.push(tn(told.lost, '{n} animation step of something no longer on its slide was left out.', '{n} animation steps of things no longer on their slides were left out.'));
-    return { bytes, notes };
-  }
-  return { bytes: slidesToPptx(slides, { w: sz.width, h: sz.height }, nameOf(id), out), notes };
+  const O = await import('./origin'), pages = Array.from({ length: n }, (_, i) => drawings.page(id, i));
+  const made = await deckFile(nameOf(id), { w: sz.width, h: sz.height }, slides, pages, out, O.packageOf(id), O.slidesOf(id));
+  /* steps that named shapes deleted here (or their lines) went with them, and that is said */
+  if (made.lost) notes.push(tn(made.lost, '{n} animation step of something no longer on its slide was left out.', '{n} animation steps of things no longer on their slides were left out.'));
+  return { bytes: made.bytes, notes };
 }
 
 /** Ctrl+S on a Word or PowerPoint file opened from disk: saves the work back into that file, in its own format

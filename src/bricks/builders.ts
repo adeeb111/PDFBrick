@@ -135,7 +135,7 @@ async function readSection(it: Item, c: BrickCtx, o: { shrink?: boolean } = {}):
         html = /\.rtf$/i.test(it.name) ? Doc.rtfToHtml(new TextDecoder('windows-1252').decode(bytes), left) : await Doc.odtToHtml(bytes, left);
         if (left.pictures) losses.push(tn(left.pictures, '{name}: {n} picture is not read', '{name}: {n} pictures are not read', { name: it.name }));
         if (left.notes) losses.push(tn(left.notes, '{name}: {n} note is not read', '{name}: {n} notes are not read', { name: it.name }));
-      } else html = (await import('../office/docx-io')).docxToHtml(bytes).html;
+      } else { await (await import('../office/shown-pictures')).readyPictures(bytes); html = (await import('../office/docx-io')).docxToHtml(bytes).html; }
       html = sanitizeHtml(html, true);
       return { title, html, tables: tablesIn(html), source: it, losses };
     }

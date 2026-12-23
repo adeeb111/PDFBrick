@@ -68,6 +68,11 @@ This keeps the AI app to your Documents folder. For another one, add `"--folder"
 | `check_pdf` | Tests a PDF: page count, text it must hold, fonts, scripts, metadata, signatures, size |
 | `fill_form` | Puts answers into a form's fields, as a new file |
 | `redact` | Takes words, or details such as e-mail addresses, out for good and checks the new file |
+| `read_office` | What a Word, Excel or PowerPoint file says, in numbered pieces: blocks, cells with their formulas, a slide's items |
+| `change_office` | Changes such a file as a list, into a new file. In Word as tracked changes |
+| `create_office` | Makes slides, a workbook or a document from a description; PDFBrick lays it out |
+| `check_office` | Tests one: errors in formulas, text that runs off a slide |
+| `page_pictures` | Pages as pictures, so the app can look at what it made |
 | `run_tool` | Runs one of {{SCRIPTABLE}} tools and writes the result as a new file |
 | `run_workflow` | Runs a workflow you saved. PDFBrick asks you first |
 
@@ -81,6 +86,8 @@ The full list, with every setting as data: [tools.json](/agents/tools.json).
 |---|---|
 | A scanned table into Excel | `run_tool` **ocr**, then `run_tool` **tables-to-excel** on the result |
 | Which contract says it? | `search_files` with the words and the folder: file, page and the words around |
+| Change a contract or a budget | `read_office`, `change_office`, then `page_pictures` to look. You see each change when you open the file, and keep it or not |
+| Make a deck | `create_office` with what goes on each slide |
 | Fill in a form | `tool_settings` **form-data** with the file lists its fields, then `fill_form` |
 | Take names out before sharing | `redact` with the words. If some of it cannot be taken out, it writes no file and says why |
 | Run a saved workflow on a folder | `run_workflow` with its .brickflow file. PDFBrick shows you the steps and the files; it runs only if you say yes |
@@ -118,6 +125,7 @@ $pdfbrick = "$env:LOCALAPPDATA\PDFBrick\pdfbrick.exe"
 - **Change or replace your files.** Every result is a new file.
 - **Run a workflow without you.** A window in PDFBrick names its steps, the files and where the results go. No answer in 2 minutes is a no. After a folder workflow you agreed to, its files are in the folder's Done or Review.
 - **Write programs or scripts.** Files taken out of a PDF that are not documents, pictures or data get `.txt` after their name.
+- **See words you hide.** Settings → Intelligence has a list for names, amounts or anything else. The app gets a mark such as `[hidden 1]` in their place, and in page pictures they are covered. It works for what goes through PDFBrick: an app that opens the file by itself still sees them.
 - **Upload anything through PDFBrick.** It has no server. But what your AI app reads, it may send to its own service: that is between you and that app.
 
 Turn it off in the same place, and a running job stops too.
@@ -132,7 +140,7 @@ Turn it off in the same place, and a running job stops too.
 - `redact` does not see words inside pictures. It asks before it goes on when a page could not be read. Look at the pages before you send the file.
 - Scans have no text until `ocr` has run.
 - Two jobs run at once. A third is told to try again. Looking up tools and settings never waits.
-- Old .doc, .xls and .ppt files are not opened for an AI app.
+- Old .doc, .xls and .ppt files are read, and a change to one is saved as .docx, .xlsx or .pptx. What does not come over is named.
 
 ## For your agent's own notes {#guide}
 

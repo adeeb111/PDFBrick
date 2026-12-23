@@ -6,7 +6,23 @@ Facts only: what each version opens, makes and checks. Created by Adeeb Khan.
 
 Holds everything made for 1.2.1, which was not released.
 
+### New
+- Old Word, Excel and PowerPoint files (.doc, .xls, .ppt) open as today's kinds without Office on the PC: text, styles,
+  tables, notes, tracked changes, formulas, charts and pictures, Windows drawings (WMF, EMF) too. What does not come over
+  is named, and the old file stays as it is
+- From a sentence: slides, a spreadsheet, a document or a web page, written by the model you chose and laid out by PDFBrick
+- AI apps on your PC: `read_office`, `change_office`, `create_office`, `check_office` and `page_pictures`. When you open a
+  file an AI app changed, each change is shown to keep or undo
+- Words AI never sees: a list of names or amounts that get a mark in their place, and are covered in page pictures
+- Two versions of a Word file as one with tracked changes, in Compare and with `pdfbrick office compare`
+- Write: a map of the document's headings. Notes: links between pages with `[[`, and which pages link here
+- Draw: sequence diagrams, flowcharts from Mermaid text, and saving as a Visio file (.vsdx)
+- `pdfbrick office read`, `change`, `new`, `compare`, `check` and `pictures` on the command line
+
 ### Fixed
+- Windows drawings (WMF, EMF), GIF and BMP pictures in Word, Excel and PowerPoint files are shown and printed; they were
+  left out
+- Word to PDF by PDFBrick: a picture not read in time was missing from the PDF
 - 86 findings on 1.2.0: Excel, Paper to Data and OCR, Print Studio, PDF page tools, projects, Brick Graph, Word, Slides,
   Web Studio and the page reader
 - Excel answers match Excel 16 on 1,638 measured formulas; no NaN or Infinity reaches a file

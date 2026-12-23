@@ -116,11 +116,16 @@ export function keptOnSave(name: string, l: string[], file?: Uint8Array): { lost
   if (/\.xlsx$/i.test(name)) return { lost: [], kept: l.filter(x => x !== UNCHECKED) };
   /* Word: charts, SmartArt, embedded files and where text boxes float are kept (not shown here; laid back into the text as Word wrote them),
      and so are each section's columns, page borders and line numbers */
-  if (/\.docx$/i.test(name)) { const keep = new Set([...(file && !hiddenOutsideBody(file) ? [t('hidden text')] : []), t('charts'), 'SmartArt', t('shapes'), t('embedded files'), t('text box positions (shown in line with the text)'), t('text columns'), t('page borders'), t('line numbers')]); return { lost: l.filter(x => !keep.has(x)), kept: l.filter(x => keep.has(x)) }; }
+  if (/\.docx$/i.test(name)) { const keep = new Set([...(file && !hiddenOutsideBody(file) ? [t('hidden text')] : []), /* (a paragraph's or a row's own mark goes with it: docx-io data-mk) */ ...(file && !trackedCells(file) ? [t('tracked table rows and paragraph breaks')] : []), t('charts'), 'SmartArt', t('shapes'), t('embedded files'), t('text box positions (shown in line with the text)'), t('text columns'), t('page borders'), t('line numbers')]); return { lost: l.filter(x => !keep.has(x)), kept: l.filter(x => keep.has(x)) }; }
   // PowerPoint: slides not changed here stay the file's own (animations, video, charts, SmartArt and all); what a
   // changed slide loses is said when it is saved
   if (/\.pptx$/i.test(name)) return { lost: l.filter(x => x === UNCHECKED), kept: l.filter(x => x !== UNCHECKED) };
   return { lost: l, kept: [] };
+}
+
+/* whether single cells were put in, taken out or merged as tracked changes: those marks are not kept */
+function trackedCells(file: Uint8Array): boolean {
+  try { return Object.values(unzipSync(file, { filter: f => /^word\/(document|header\d*|footer\d*|footnotes|endnotes)\.xml$/.test(f.name) && f.originalSize <= PEEK_PART })).some(b => /<w:(cellIns|cellDel|cellMerge)\b/.test(strFromU8(b))); } catch { return true; }
 }
 
 /* Word's hidden text setting on a run */

@@ -149,6 +149,48 @@ def libreoffice():
     r = run(EXE, 'run', 'office-to-pdf', W / 'report.docx', '-o', W / 'report.pdf', timeout=400); check('a Word file to PDF', (W / 'report.pdf').exists() and '1,234.50' in PdfReader(W / 'report.pdf').pages[0].extract_text(), r.stdout + r.stderr)
     run(r'C:\Program Files\LibreOffice\program\soffice.com', '--headless', '--convert-to', 'doc', '--outdir', W / 'old', W / 'report.docx'); shutil.copy(W / 'old' / 'report.doc', W / 'old.doc'); switch('mcp'); m = Mcp(); t, ok = m.call('run_tool', tool='office-to-pdf', files=[str(W / 'old.doc')]); check('an old Office file is not opened for an AI app', not ok and 'older Office' in t[-1], t[-1]); m.p.stdin.close()
 
+def office_files():
+    """Old and new Word, Excel and PowerPoint files: read, changed, made, compared and looked at, by command, by an AI app and in the window."""
+    import gzip, base64
+    from docx import Document
+    from openpyxl import load_workbook
+    from PIL import Image
+    R = Path(__file__).resolve().parents[3] / 'tests' / 'fixtures'; W = DOCS / 'Office'; W.mkdir(parents=True, exist_ok=True); one = lambda r: json.loads(r.stdout.strip()[r.stdout.strip().index('{'):])
+    for n in ('a.doc', 'a.xls'): shutil.copy(R / 'old-office' / n, W / f'old{n[1:]}')
+    for n, to in (('a.ppt.gz', 'old.ppt'), ('charts.xls.gz', 'charts.xls')): (W / to).write_bytes(gzip.decompress((R / 'old-office' / n).read_bytes()))
+    for n in ('a.docx', 'a.xlsx', 'a.pptx'): shutil.copy(R / 'changes' / n, W / n)
+    for n in ('old.doc', 'old.xls', 'old.ppt', 'charts.xls', 'a.docx', 'a.xlsx', 'a.pptx'):
+        r = run(EXE, 'office', 'read', W / n); check(f'office read {n}', r.returncode == 0 and len(r.stdout) > 200, r.stderr[-300:])
+        r = run(EXE, 'office', 'pictures', W / n, '-o', W / 'look'); got = sorted((W / 'look').glob(f'{n.split(".")[0]} - page*.jpg')) if (W / 'look').is_dir() else []; check(f'office pictures {n}', r.returncode == 0 and got, r.stderr[-300:])
+        for g in got[:2]: SHOTS.mkdir(exist_ok=True); shutil.move(g, SHOTS / f'70-{n}-{g.name}')
+        for g in got[2:]: g.unlink()
+    p = Image.open(sorted(SHOTS.glob('70-charts.xls-*'))[0]).convert('RGB'); c = p.getcolors(1 << 24); check('the charts of an old workbook are drawn', sum(n for n, (r, g, b) in c if max(r, g, b) - min(r, g, b) > 60) > 3000, len(c))
+    (W / 'c.json').write_text(json.dumps([{'do': 'replace_text', 'find': '2025', 'with': '2026'}])); r = run(EXE, 'office', 'change', W / 'old.doc', '--with', W / 'c.json', '-o', W / 'new.docx'); check('an old Word file changed is a new one', (W / 'new.docx').exists() and '2026' in ' '.join(x.text for x in Document(W / 'new.docx').paragraphs), r.stdout + r.stderr)
+    r = run(EXE, 'office', 'change', W / 'a.docx', '--with', W / 'c.json', '-o', W / 'a2.docx'); r = run(EXE, 'office', 'compare', W / 'a.docx', '--with', W / 'a2.docx', '-o', W / 'marked.docx'); check('two versions as one with tracked changes', (W / 'marked.docx').exists() and b'w:ins ' in __import__('zipfile').ZipFile(W / 'marked.docx').read('word/document.xml'), r.stdout + r.stderr)
+    (W / 'deck.json').write_text(json.dumps({'title': 'Office move', 'look': 'Harbour', 'slides': [{'layout': 'cover', 'title': 'Office move', 'text': 'For the board'}, {'layout': 'steps', 'title': 'Three steps', 'lines': ['Sign', 'Pack', 'Move']}, {'layout': 'chart', 'title': 'Cost', 'chart': {'type': 'bar', 'labels': ['A', 'B'], 'series': [{'name': 'Cost', 'values': [4, 7]}]}}]}))
+    (W / 'book.json').write_text(json.dumps({'title': 'Trip', 'sheets': [{'name': 'Costs', 'rows': [['Item', 'Cost'], ['Train', 120], ['Hotel', 300], ['Total', '=SUM(B2:B3)']], 'formats': ['text', 'currency'], 'total': True, 'chart': {'type': 'pie', 'range': 'A1:B3'}}]}))
+    r = run(EXE, 'office', 'new', '-o', W / 'deck.pptx', '--with', W / 'deck.json'); q = run(EXE, 'office', 'new', '-o', W / 'book.xlsx', '--with', W / 'book.json'); check('slides and a workbook made from a description', (W / 'deck.pptx').exists() and (W / 'book.xlsx').exists() and load_workbook(W / 'book.xlsx').active['B4'].value == '=SUM(B2:B3)' and load_workbook(W / 'book.xlsx', data_only=True).active['B4'].value == 420, r.stderr + q.stderr)
+    soffice = r'C:\Program Files\LibreOffice\program\soffice.com'
+    if os.path.exists(soffice):
+        for n in ('new.docx', 'marked.docx', 'deck.pptx', 'book.xlsx'): run(soffice, '--headless', '--convert-to', 'pdf', '--outdir', W / 'lo', W / n); check(f'LibreOffice opens {n}', (W / 'lo' / n).with_suffix('.pdf').exists())
+    # an AI app, with words it must not see
+    for d in (ROAM, LOCAL): (d / ID).mkdir(parents=True, exist_ok=True); (d / ID / 'ai-hidden.json').write_text(json.dumps(['agreement', 'rent']))
+    switch('mcp'); m = Mcp(); t, ok = m.call('read_office', file=str(W / 'a.docx')); check('hidden words are marks for an AI app', ok and '[hidden 1]' in t[-1] and 'agreement' not in t[-1].lower() and 'rent is' not in t[-1], t[-1][:400])
+    m.send('page_pictures', {'file': str(W / 'a.docx')}); r = m.read()['result']; im = [c for c in r['content'] if c['type'] == 'image']; check('and are covered in page pictures', bool(im) and not r['isError'], [c.get('text') for c in r['content']])
+    if im: (SHOTS / '71-hidden.jpg').write_bytes(base64.b64decode(im[0]['data']))
+    for d in (ROAM, LOCAL): (d / ID / 'ai-hidden.json').unlink()
+    m.p.stdin.close(); m = Mcp(); t, ok = m.call('change_office', file=str(W / 'a.docx'), changes=[{'do': 'replace_text', 'find': 'clean', 'with': 'tidy'}], output=str(W / 'ai.docx')); got = json.loads(t[-1][t[-1].index('{'):]) if '{' in t[-1] else {}; made = next((f for f in sorted(W.glob('*.docx'), key=lambda f: -f.stat().st_mtime)), None); check('an AI app changes a Word file', ok and made and 'tidy' in ' '.join(x.text for x in Document(made).paragraphs), t[-1][:400]); m.p.stdin.close()
+    # the window
+    switch('ask'); kill()
+    a = App(made)
+    try:
+        a.shot('72-ai-review'); check('opening it shows what the AI app changed', a.w.locator('.airlist li').count() == 1, a.text('.dialog')[:300]); a.w.locator('[data-keep]').click(); a.w.wait_for_timeout(1000); check('no error in the page', not a.errors, a.errors)
+    finally: a.close()
+    for n, q in (('old.doc', '.ork-frame'), ('charts.xls', '.sheet, .sheetwin, [data-sheet], table'), ('old.ppt', '.ork-frame, .page')):
+        a = App(W / n)
+        try: a.w.wait_for_timeout(3000); a.shot(f'73-{n}'); check(f'{n} opens in the window', a.w.locator(q).count() > 0 and not a.errors, [a.toasts(), a.errors]); a.shot(f'73-{n}-2')
+        finally: a.close()
+
 def kill():
     for q in psutil.process_iter(['name']):
         if (q.info['name'] or '').lower() == 'pdfbrick.exe': q.kill()
@@ -438,6 +480,6 @@ def removal_again():
     check('five times installed, opened, ended and removed', len(codes) == 5 and all(c[1] for c in codes), codes)
 
 if __name__ == '__main__':
-    for f in (setup, command_line, ai_apps, door_of_1_3, libreoffice, the_window, removal, removal_again):
+    for f in (setup, command_line, ai_apps, door_of_1_3, office_files, libreoffice, the_window, removal, removal_again):
         if len(sys.argv) < 4 or f.__name__ in sys.argv[3].split(',') : part(f)
     bad = [n for ok, n in results if not ok]; print(f'\n{len(results) - len(bad)} passed, {len(bad)} failed'); [print('  FAIL ', n) for n in bad]; sys.exit(1 if bad else 0)

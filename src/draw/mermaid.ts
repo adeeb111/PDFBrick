@@ -1,8 +1,9 @@
 // Mermaid flowcharts ("graph TD" / "flowchart LR") into a TopoDraw drawing: boxes and links you
-// can then move and edit. Only flowcharts; other Mermaid diagram kinds are reported, not guessed.
+// can then move and edit. Sequence diagrams are read in sequence.ts; other Mermaid kinds are reported, not guessed.
 import { uid, type DBox, type DLink, type DPage, type Shape } from './model';
 import { crosses, linkRoute, routeCtx, textWidth } from './display';
 import type { Clip } from './features';
+import { looksLikeSequence, parseSequence, sequenceClip } from './sequence';
 import { t } from '../i18n/i18n';
 
 /** in: the part (subgraph) it stands in */
@@ -16,8 +17,11 @@ export interface MPart { id: string; title: string; dir?: MDir; in?: string }
 export interface MGraph { dir: MDir; nodes: MNode[]; edges: MEdge[]; parts?: MPart[] }
 
 /** The text without a leading front-matter block (---, title: …, ---), which Mermaid's editor and docs sites add. */
-const FRONT = /^\s*---[ \t]*\r?\n[\s\S]*?\r?\n---[ \t]*(?:\r?\n|$)/;
-export const looksLikeMermaid = (t: string) => /^\s*(?:%%[^\n]*\n\s*)*(graph|flowchart)\s+(TD|TB|LR|RL|BT)\b/i.test(t.replace(FRONT, ''));
+export const FRONT = /^\s*---[ \t]*\r?\n[\s\S]*?\r?\n---[ \t]*(?:\r?\n|$)/;
+export const looksLikeMermaid = (t: string) => looksLikeFlowchart(t) || looksLikeSequence(t);
+/** Mermaid text as a drawing round (cx, cy): a flowchart or a sequence diagram. */
+export const mermaidDrawing = (text: string, cx: number, cy: number, color?: string): Clip => (looksLikeSequence(text) ? sequenceClip(parseSequence(text), cx, cy, color) : mermaidClip(parseMermaid(text), cx, cy, color));
+const looksLikeFlowchart = (t: string) => /^\s*(?:%%[^\n]*\n\s*)*(graph|flowchart)\s+(TD|TB|LR|RL|BT)\b/i.test(t.replace(FRONT, '').replace(/%%\{[\s\S]*?\}%%/g, ''));
 
 // ids may hold - and . (web-1, db.main), as long as the - does not start a link (-->, -.->); a node may end in a
 // :::class (its look, not kept) and may be written A@{ shape: diamond, label: "Check" }
@@ -42,7 +46,7 @@ function entity(all: string, name: string): string {
   const v = new DOMParser().parseFromString(`<p>&${name};</p>`, 'text/html').body.textContent ?? '';
   return v && v !== `&${name};` ? v : all;
 }
-const unquote = (s: string) => s.trim().replace(/^"(.*)"$/s, '$1').replace(/<br\s*\/?>/gi, '\n').replace(/\\(["\\])/g, '$1')
+export const unquote = (s: string) => s.trim().replace(/^"(.*)"$/s, '$1').replace(/<br\s*\/?>/gi, '\n').replace(/\\(["\\])/g, '$1')
   .replace(/&(#x[0-9a-f]+|#\d+|[a-z][a-z0-9]{1,31});/gi, entity).replace(/#(\d+|[a-z][a-z0-9]{1,31});/gi, entity);
 
 /** Reads a Mermaid flowchart. Throws a plain message for anything it does not understand. */

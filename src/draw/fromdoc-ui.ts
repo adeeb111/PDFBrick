@@ -27,7 +27,7 @@ export async function openDocDiagram(text: string, name: string): Promise<void> 
     await (await import('../office/newfile')).openDrawingPages(fileNameOf(name, kind), await readMermaid(mermaid));
   };
   const failed = (err: unknown) => toast(t('That could not be made: {reason}', { reason: (err as Error)?.message ?? String(err) }), 'bad');
-  if ((await import('./mermaid')).looksLikeMermaid(src)) { try { await open(src, t('Flowchart')); } catch (err) { failed(err); } return; }
+  if ((await import('./mermaid')).looksLikeMermaid(src)) { try { await open(src, /^\s*sequenceDiagram/im.test(src) ? t('Sequence diagram') : t('Flowchart')); } catch (err) { failed(err); } return; }
   const { diagramsOf } = await import('./fromdoc');
   const found = diagramsOf(src, name);
   if (!found.length) { toast(t('Nothing to draw: add headings, numbered steps, dates, or lines like "A sends to B".'), 'bad'); return; }

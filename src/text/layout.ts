@@ -41,6 +41,13 @@ export async function layoutPages(pages: Map<number, DPage>): Promise<TextLayout
   return out;
 }
 
+/** Waits until a picture in the page has its size (at most 10 seconds), and gives it that size for sure. */
+async function pictureReady(im: HTMLImageElement): Promise<void> {
+  if (!im.complete) await new Promise<void>(done => { const end = () => { clearTimeout(late); done(); }, late = setTimeout(end, 10_000); im.addEventListener('load', end, { once: true }); im.addEventListener('error', end, { once: true }); });
+  await im.decode?.().catch(() => undefined);
+  if (im.naturalWidth && im.naturalHeight && !im.style.height) im.style.aspectRatio = `${im.naturalWidth} / ${im.naturalHeight}`;
+}
+
 /** Renders a frame off screen at 1 px = 1 pt and returns its primitives in page points. */
 export async function layoutFrame(f: DFrame, addFont: (f: LoadedFace) => string): Promise<Prim[]> {
   const host = document.createElement('div');
@@ -54,6 +61,8 @@ export async function layoutFrame(f: DFrame, addFont: (f: LoadedFace) => string)
   host.append(box); document.body.append(host);
   try {
     await document.fonts.ready;
+    /* (a picture not read yet has no height: it was left out of the PDF, and what follows stood in its place) */
+    await Promise.all([...box.querySelectorAll('img')].map(pictureReady));
     box.style.overflowWrap = 'break-word';
     // a word longer than the line (a long web address) is broken where it reaches the edge rather than run off the
     // page; a table wider than the text column (12 columns from Markdown) would run off the page: its columns share the
