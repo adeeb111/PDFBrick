@@ -859,9 +859,9 @@ async function edit(el: HTMLElement, page: Page, ctx?: SiteCtx) {
     el.querySelector('.wscode')?.remove();
     const box = document.createElement('div');
     box.className = 'wscode'; box.setAttribute('role', 'dialog'); box.setAttribute('aria-label', t('Code'));
-    const numbered = editor.getHtml().replace(/^<body[^>]*>|<\/body>\s*$/g, '');
+    let numbered = editor.getHtml().replace(/^<body[^>]*>|<\/body>\s*$/g, '');
     const studio = [...rules(editor)].filter(([k, v]) => basePage.get(k) !== v).map(([, v]) => v).join('\n');
-    const htmlNow = withoutNumbers(pretty(numbered)), cssNow = `${(cssTyped ?? prep.css).trim()}${studio ? `\n\n${studio}` : ''}`;
+    let htmlNow = withoutNumbers(pretty(numbered)), cssNow = `${(cssTyped ?? prep.css).trim()}${studio ? `\n\n${studio}` : ''}`;
     box.innerHTML = `<div class="wscodebar"><b>${esc(t('Code'))}</b><span class="hint">${esc(t('Scripts stay in the file and are not shown here.'))}</span><span class="spacer"></span><button class="secondary press" data-c="cancel">${esc(t('Cancel'))}</button><button class="primary press" data-c="apply">${esc(t('Apply'))}</button></div>
       <div class="wscodepanes"><label><span>HTML</span><textarea spellcheck="false" dir="ltr" data-c="html"></textarea></label><label><span>CSS</span><textarea spellcheck="false" dir="ltr" data-c="css"></textarea></label></div>`;
     const htmlBox = box.querySelector<HTMLTextAreaElement>('[data-c="html"]')!, cssBox = box.querySelector<HTMLTextAreaElement>('[data-c="css"]')!;
@@ -873,17 +873,12 @@ async function edit(el: HTMLElement, page: Page, ctx?: SiteCtx) {
       if (c === 'cancel') { box.remove(); pane = null; }
       if (c === 'apply') apply();
     };
-    /* (saving with the keyboard goes on typing where it was, not on the page behind) */
-    const stay = () => {
-      if (!box.contains(document.activeElement)) return undefined;
-      const css = document.activeElement === cssBox, at = (css ? cssBox : htmlBox).selectionStart, top = (css ? cssBox : htmlBox).scrollTop;
-      return () => { if (el.isConnected && !box.isConnected && !pane) void code().then(() => { const b = el.querySelector<HTMLTextAreaElement>(`.wscode [data-c="${css ? 'css' : 'html'}"]`); b?.focus(); b?.setSelectionRange(at, at); if (b) b.scrollTop = top; }); };
-    };
+    /* (saving with the keyboard: the pane stays, and what is typed meanwhile goes on in it) */
+    let staying = false; const stay = () => { staying = box.contains(document.activeElement); return () => { staying = false; }; };
     pane = { stay, typed: () => box.isConnected && (htmlBox.value !== htmlNow || cssBox.value !== cssNow), apply: () => apply() };
     function apply() {
-      pane = null;
-      const html = htmlBox.value, css = cssBox.value;
-      if (html === htmlNow && css === cssNow) { box.remove(); return; }
+      const html = htmlBox.value, css = cssBox.value, keep = staying; if (!keep) pane = null;
+      if (html === htmlNow && css === cssNow) { if (!keep) box.remove(); return; }
       if (html !== htmlNow) {
         /* read without running anything (a template's content is never live), with nothing active let in */
         const tpl = document.createElement('template'); tpl.innerHTML = html;
@@ -913,7 +908,8 @@ async function edit(el: HTMLElement, page: Page, ctx?: SiteCtx) {
         editor.addStyle(css);
         cssTyped = css; basePage = rules(editor); baseAll = basePage;
       }
-      dirty = true; box.remove();
+      dirty = true;
+      if (keep) { htmlNow = html; cssNow = css; numbered = editor.getHtml().replace(/^<body[^>]*>|<\/body>\s*$/g, ''); } else box.remove();
     }
   }
 }

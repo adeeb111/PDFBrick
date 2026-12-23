@@ -106,7 +106,7 @@ export function notesFromHtml(html: string, title = ''): string {
   /* (a line of code can be a <br> or a <div> of its own) */
   const codeOf = (el: Element) => { const c = el.cloneNode(true) as Element; c.querySelectorAll('br').forEach(b => b.replaceWith('\n')); c.querySelectorAll('div, p').forEach(b => { if (b.previousSibling) b.before('\n'); }); return (c.textContent ?? '').replace(/\u00a0/g, ' ').replace(/\n$/, ''); };
   const INLINE = /^(a|b|i|u|s|em|strong|span|font|code|mark|small|sub|sup|br|del|ins|kbd|label|time|abbr|q|cite)$/;
-  const walk = (el: Element, depth = 0) => {
+  const walk = (el: { childNodes: Iterable<Node> }, depth = 0) => {
     let loose = '';
     const flush = () => { const s = loose.replace(/\s+/g, ' ').trim(); loose = ''; if (s) out.push('', s); };
     for (const c of [...el.childNodes]) {
@@ -117,7 +117,7 @@ export function notesFromHtml(html: string, title = ''): string {
       flush();
       if (tag === 'h1') out.push(`# ${s}`);
       else if (/^h[2-6]$/.test(tag)) out.push('', `## ${s}`);
-      else if (tag === 'ul' || tag === 'ol') { let n = 1; for (const li of c.children) if (li.tagName === 'LI') { const own = [...li.childNodes].filter(x => !(x instanceof Element && /^(UL|OL)$/.test(x.tagName))).map(x => x.textContent ?? '').join('').replace(/\s+/g, ' ').trim(); out.push(`${'  '.repeat(depth)}${tag === 'ol' ? `${n++}.` : '-'} ${own}`); for (const sub of li.children) if (/^(UL|OL)$/.test(sub.tagName)) walk({ children: [sub] } as unknown as Element, depth + 1); } }
+      else if (tag === 'ul' || tag === 'ol') { let n = 1; for (const li of c.children) if (li.tagName === 'LI') { const own = [...li.childNodes].filter(x => !(x instanceof Element && /^(UL|OL)$/.test(x.tagName))).map(x => x.textContent ?? '').join('').replace(/\s+/g, ' ').trim(); out.push(`${'  '.repeat(depth)}${tag === 'ol' ? `${n++}.` : '-'} ${own}`); for (const sub of li.children) if (/^(UL|OL)$/.test(sub.tagName)) walk({ childNodes: [sub] }, depth + 1); } }
       else if (tag === 'table') { const rows = [...c.querySelectorAll('tr')].map(tr => [...tr.children].map(td => text(td).replace(/\|/g, '/'))); rows.forEach((r, i) => { out.push(`| ${r.join(' | ')} |`); if (!i) out.push(`|${r.map(() => '---').join('|')}|`); }); out.push(''); }
       /* a fence longer than any run of backticks in the code, so a line in it that starts with ``` does not end it */
       else if (tag === 'pre' || c.hasAttribute('data-code')) { const code = codeOf(c), fence = '`'.repeat(Math.max(3, ...[...code.matchAll(/`+/g)].map(x => x[0].length + 1))); out.push(fence, code, fence); }

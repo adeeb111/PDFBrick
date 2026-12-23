@@ -535,7 +535,8 @@ export async function savePdf(id: string, as: boolean, place?: Place): Promise<b
   if (drawings.isDirty(id)) { const { commitDrawings } = await import('../draw/commit'); if (!(await commitDrawings(id, 'editable', true))) { if (place) void forgetPlace(place); return false; } }
   /* a signature no longer matches once anything is changed: said before the file is written, once for each file */
   if (!signedAsked.has(id)) {
-    const d = controller.get(id), gone = await (await import('../inspect/doc-tests')).signatureLost([d.revisions[0].bytes], controller.current(id).bytes);
+    /* (signed before it was opened, or here since) */
+    const d = controller.get(id), gone = await (await import('../inspect/doc-tests')).signatureLost(d.revisions.slice(0, d.cursor).map(r => r.bytes), controller.current(id).bytes);
     if (gone && !(await ask(t('This file is signed. With your changes, its signatures no longer match it.'), t('Save anyway')))) { if (place) void forgetPlace(place); return false; }
     if (gone) signedAsked.add(id);
   }

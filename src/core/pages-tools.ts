@@ -480,20 +480,22 @@ export function fingerprint(px: { width: number; height: number; data: Uint8Clam
   return out.map((v, i) => Math.round(v / Math.max(1, cnt[i])));
 }
 type Px = { width: number; height: number; data: Uint8ClampedArray | Uint8Array };
+/** How far a spot of one picture is from anything the other has there or a pixel beside it (the most of red, green and blue). A
+ *  letter a hair to the side has edges between those, so it is not apart. */
+function beyond(p: Px, q: Px, x: number, y: number): number {
+  const W = p.width, H = p.height, o = (y * W + x) * 4; let most = 0;
+  for (let c = 0; c < 3; c++) {
+    let lo = 255, hi = 0;
+    for (let v = Math.max(0, y - 1); v <= Math.min(H - 1, y + 1); v++) for (let u = Math.max(0, x - 1); u <= Math.min(W - 1, x + 1); u++) { const k = q.data[(v * W + u) * 4 + c]; if (k < lo) lo = k; if (k > hi) hi = k; }
+    const d = p.data[o + c]; most = Math.max(most, lo - d, d - hi);
+  }
+  return most;
+}
 /** Whether two pictures of pages show the same: every spot of one is found, within a pixel, in the other, in colour. A
  *  tick in a box or a red block where the other is green is a different page; the softened edges of letters are not. */
 export function sameLook(a: Px, b: Px): boolean {
   const W = a.width, H = a.height; if (W !== b.width || H !== b.height) return false;
-  const FAR = 64, off = new Uint8Array(W * H);
-  const apart = (p: Px, q: Px, x: number, y: number) => {
-    const o = (y * W + x) * 4;
-    for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
-      const u = x + dx, v = y + dy; if (u < 0 || v < 0 || u >= W || v >= H) continue;
-      const k = (v * W + u) * 4;
-      if (Math.abs(p.data[o] - q.data[k]) < FAR && Math.abs(p.data[o + 1] - q.data[k + 1]) < FAR && Math.abs(p.data[o + 2] - q.data[k + 2]) < FAR) return false;
-    }
-    return true;
-  };
+  const FAR = 64, off = new Uint8Array(W * H), apart = (p: Px, q: Px, x: number, y: number) => beyond(p, q, x, y) >= FAR;
   for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
     const o = (y * W + x) * 4;
     if (Math.abs(a.data[o] - b.data[o]) < FAR && Math.abs(a.data[o + 1] - b.data[o + 1]) < FAR && Math.abs(a.data[o + 2] - b.data[o + 2]) < FAR) continue;
@@ -513,7 +515,9 @@ export async function samePage(a: (scale: number) => Promise<Px>, b: (scale: num
   let any = false, n = 0;
   for (let k = 0; k < x.data.length; k += 4) {
     const r = Math.abs(x.data[k] - y.data[k]), g = Math.abs(x.data[k + 1] - y.data[k + 1]), l = Math.abs(x.data[k + 2] - y.data[k + 2]);
-    if (r + g + l > 60) n++; if (r > 8 || g > 8 || l > 8) any = true;
+    if (r > 8 || g > 8 || l > 8) any = true;
+    /* (a pale fill that is there in one only: every spot of it is apart, a little) */
+    if (r + g + l > 60) { const i = k / 4, u = i % x.width, v = (i - u) / x.width; if (beyond(x, y, u, v) > 16 || beyond(y, x, u, v) > 16) n++; }
   }
   const part = n / (x.data.length / 4);
   if (!any) return { same: true, part: 0 };

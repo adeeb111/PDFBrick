@@ -59,24 +59,31 @@ export async function checkPdf(bytes: Uint8Array): Promise<'ok' | 'damaged'> {
 }
 
 /** Pages (from 1) whose content the file names but does not hold, or holds cut short: they open, and show nothing or only
- *  their first lines. Content is looked at up to 64 MB in all. */
+ *  their first lines. About 32 MB of drawing is looked at, a little at a time, so the window goes on answering. */
 export async function cutPages(bytes: Uint8Array): Promise<number[]> {
   let d: PDFDocument; try { d = await readingOf(bytes); } catch { return []; }
   if (d.isEncrypted) return [];
-  const out: number[] = []; let left = 64 * 1024 * 1024;
-  const { Unzlib } = await import('fflate');
-  const whole = (s: PDFRawStream) => {
-    const f = d.context.lookup(s.dict.get(PDFName.of('Filter')));
-    if (!(f === PDFName.of('FlateDecode') || (f instanceof PDFArray && f.size() === 1 && f.lookup(0) === PDFName.of('FlateDecode'))) || (left -= s.contents.length) < 0) return true;
-    let ended = false; try { const u = new Unzlib((_, last) => { if (last) ended = true; }); u.push(s.contents, true); } catch { return false; }
-    return ended;
+  const out: number[] = [], { Inflate } = await import('fflate'); let left = 32 * 1024 * 1024, since = performance.now();
+  const breathe = async () => { if (performance.now() - since > 25) { await new Promise(r => setTimeout(r)); since = performance.now(); } };
+  /* (read without its two first bytes and its checksum: a stream that lacks only the checksum, or only says at its end that
+     more could follow, is read in full by every reader) */
+  const whole = async (s: PDFRawStream) => {
+    const f = d.context.lookup(s.dict.get(PDFName.of('Filter'))), c = s.contents, end = c.length;
+    if (!(f === PDFName.of('FlateDecode') || (f instanceof PDFArray && f.size() === 1 && f.lookup(0) === PDFName.of('FlateDecode'))) || left <= 0 || end < 3) return true;
+    let ended = false;
+    try {
+      const u = new Inflate((x, last) => { left -= x.length; if (last) ended = true; });
+      for (let at = 2; at < end && !ended && left > 0; at += 65536) { u.push(c.subarray(at, Math.min(end, at + 65536)), at + 65536 >= end); await breathe(); }
+    } catch { ended = false; }
+    const tail = (k: number) => c[end - k - 4] === 0 && c[end - k - 3] === 0 && c[end - k - 2] === 0xff && c[end - k - 1] === 0xff;
+    return ended || left <= 0 || tail(0) || tail(4) || tail(1);
   };
   const pages = d.getPages();
   for (let i = 0; i < pages.length; i++) {
-    if (i % 100 === 99) await new Promise(r => setTimeout(r));
+    await breathe();
     try {
       const raw = pages[i].node.get(PDFName.of('Contents')), c = raw instanceof PDFRef ? d.context.lookup(raw) : raw, parts = c instanceof PDFArray ? c.asArray() : raw ? [raw] : [];
-      if (parts.some(x => { const o = x instanceof PDFRef ? d.context.lookup(x) : x; return o === undefined || (o instanceof PDFRawStream && !whole(o)); })) out.push(i + 1);
+      for (const x of parts) { const o = x instanceof PDFRef ? d.context.lookup(x) : x; if (o === undefined || (o instanceof PDFRawStream && !await whole(o))) { out.push(i + 1); break; } }
     } catch { out.push(i + 1); }
   }
   return out;
