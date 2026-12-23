@@ -31,7 +31,7 @@ const digits = (s: string) => new Set([...s.matchAll(/\d[\d.,]*\d|\d{2,}/g)].map
 /** The model's reply, or null when it was not sent, stopped, or came back empty (then MindBot's own reply stands). */
 export async function modelAnswer(question: string, src: Sources): Promise<Reply | null> {
   if (!src.ask) return null;
-  const [{ retrieve }, { withWords }, { aimedAtAI }, { hiddenIn }] = await Promise.all([import('./find'), import('./ask-docs'), import('./hidden'), import('./chat')]);
+  const [{ retrieve }, { withWords }, { aimedAtAI }, { hiddenIn, waited }] = await Promise.all([import('./find'), import('./ask-docs'), import('./hidden'), import('./chat')]);
   const n = src.passages ?? 6, { greets } = await import('./talk'), files = !greets(question);
   /* (files slow to load are not waited for: the model is told so, and does not say that nothing was found) */
   let late = false;
@@ -51,7 +51,7 @@ export async function modelAnswer(question: string, src: Sources): Promise<Reply
   const shown = clean.filter(p => { const h = flags.get(p); return !h || h === 'white'; }).map(p => ({ p, text: p.text }));
   const text = [src.before ? `Earlier in this chat:\n${src.before}` : '', shown.length ? `Passages from the person's files:\n${shown.map((x, i) => `[${i + 1}] ${x.p.name}, ${x.p.where}\n${x.text}`).join('\n\n')}` : !files ? '' : late ? 'The person\'s files were still loading, so none could be looked at.' : 'No passage in the person\'s files fits the question.',
     `Question: ${question}`].filter(Boolean).join('\n\n');
-  const said = (await src.ask(SYSTEM, text))?.trim();
+  const said = (await waited(src)!(SYSTEM, text, undefined))?.trim();
   if (!said) return null;
   const used = [...new Set([...said.matchAll(/\[(\d+(?:\s*,\s*\d+)*)\]/g)].flatMap(m => m[1].split(',').map(Number)))].filter(i => i >= 1 && i <= shown.length);
   const plain = said.replace(/\s*\[\d+(?:\s*,\s*\d+)*\]/g, '').replace(/\*\*(.+?)\*\*/g, '$1');

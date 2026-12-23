@@ -85,7 +85,7 @@ export interface Sources {
   passages?: number;
   length?: 'short' | 'normal' | 'long';
   /** `stop`: aborted when the answer is no longer wanted (the wait ran out): the request is stopped, not left running. */
-  ask?: (system: string, user: string, schema: object, stop?: AbortSignal) => Promise<string | null>;
+  ask?: (system: string, user: string, schema: object | undefined, stop?: AbortSignal) => Promise<string | null>;
   /** The steps of the last plan in this chat, for "also add page numbers". */
   last?: WorkStep[];
   /** The meaning model shipped with the app (null in the browser, or a build without it). */
