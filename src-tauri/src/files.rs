@@ -213,10 +213,10 @@ fn ours(target: &Path) -> bool { let key = lock_key(target); let now = token(sta
 
 /// File types PDFBrick opens. The right-click menu is added for these only.
 pub const OPENS: &[&str] = &["pdf", "docx", "pptx", "xlsx", "xlsm", "csv", "tsv", "md", "markdown", "json", "png", "jpg", "jpeg", "vsdx", "drawio", "dio", "excalidraw", "svg", "mmd", "mermaid", "webp", "gif", "bmp", "avif", "ico", "rtf", "odt", "ods", "pcap", "pcapng", "cap", "brick", "brickweb", "wacz", "warc", "ics", "vcf", "epub", "mobi", "azw", "azw3", "prc", "eml", "mbox", "html", "htm", "xhtml", "mhtml", "mht", "opml", "ged", "cbz", "ofx", "qfx", "qif", "camt", "camt053", "gpx", "kml", "geojson", "bib", "ris", "fasta", "fa", "fna", "faa", "ffn", "sav", "zsav", "dta", "srt", "vtt", "stl", "obj", "glb", "dxf", "dcm", "dicom", "psd", "psb", "cr2", "cr3", "nef", "nrw", "arw", "srf", "sr2", "dng", "orf", "rw2", "raf", "pef", "srw", "3fr", "iiq", "erf", "kdc", "mrw", "x3f", "ipynb", "parquet", "sqlite", "sqlite3", "db3", "har", "graphml", "gexf"];
-/// Files of Office 97 to 2003: opened as an editable copy, and not offered in Explorer's menu.
-pub const OLD_OFFICE: &[&str] = &["doc", "dot", "xls", "xlt", "ppt", "pps", "pot"];
 /// Opened only when the contents say what they are (never in Explorer's menu).
 pub const BY_CONTENT: &[&str] = &["xml"];
+/// Files of Office 97 to 2003: opened as an editable copy, and not offered in Explorer's menu.
+pub const OLD_OFFICE: &[&str] = &["doc", "dot", "xls", "xlt", "ppt", "pps", "pot"];
 /// Files PDFBrick is offered for in Windows' "Open with" (for a PC without Office or another app for them), with the
 /// name Windows shows. Each shows PDFBrick's own icon for its kind when PDFBrick opens it (reader::file_icon).
 #[cfg_attr(not(windows), allow(dead_code))]

@@ -149,7 +149,7 @@ describe('PowerPoint pictures of other kinds', () => {
   it('carries GIF pictures along and counts EMF ones it cannot show; a turned picture is noted', async () => {
     const { zipSync, strFromU8, strToU8 } = await import('fflate');
     const png = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
-    const s = emptyPage(); s.pics.push({ id: 'DP:1', x: 10, y: 10, w: 100, h: 50, src: png }, { id: 'DP:2', x: 200, y: 10, w: 100, h: 50, src: png });
+    const s = emptyPage(); s.pics.push({ id: 'DP:1', x: 10, y: 10, w: 100, h: 50, src: png }, { id: 'DP:2', x: 200, y: 10, w: 100, h: 50, src: `${png.slice(0, -2)}AA` /* (another picture: the same one is kept once) */ });
     const z = unzipSync(slidesToPptx([s], { w: 960, h: 540 }, 'Deck'));
     const rels = Object.keys(z).find(k => /slides\/_rels\/slide1\.xml\.rels$/.test(k))!;
     const media = Object.keys(z).filter(k => /ppt\/media\//.test(k)).sort();
