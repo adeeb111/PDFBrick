@@ -12,17 +12,18 @@ const endOf = (n: string) => (/\.([a-z]+)$/i.exec(n)?.[1] ?? '').toLowerCase();
 export const isOld = (name: string, b: Uint8Array) => endOf(name) in NEW && b.length > 512 && b[0] === 0xd0 && b[1] === 0xcf && b[2] === 0x11 && b[3] === 0xe0;
 
 export async function fromOld(name: string, b: Uint8Array): Promise<Old & { name: string }> {
-  const kind = NEW[endOf(name)], { DocRefused } = await import('../tools/convert/office-doc');
+  const kind = NEW[endOf(name)];
   try {
     const r = kind === 'xlsx' ? (await import('./old-xls')).readXls(b) : kind === 'pptx' ? await (await import('./old-ppt')).readPpt(b) : (await import('./old-doc')).readDoc(b);
     return { ...r, name: name.replace(/\.[^.]+$/, `.${kind}`) };
   } catch (e) {
-    if (e instanceof DocRefused || e instanceof RangeError) throw new Error('it is damaged, or not a file of that kind'); throw e;
+    /* (the readers say what is wrong with a plain Error; anything else is a file they could not follow) */
+    if (e instanceof Locked || (e as Error)?.constructor === Error) throw e; throw new Error('it is damaged, or not a file of that kind');
   }
 }
 
 /** What was left out, in the app's language and in few words (the command line has the whole of it). */
 export function leftWords(left: string[]): string {
-  const K: [RegExp, string][] = [[/macro/, t('macros')], [/chart/, t('charts and objects')], [/picture/, t('older kinds of pictures')], [/draw|shape|text box/, t('some drawings')], [/comment/, t('comments')], [/animation|transition|sound/, t('movement and sound')], [/formula/, t('some formulas (their values stay)')], [/footer/, t('automatic dates and numbers')], [/pivot|filter|list|conditional|tables inside/, t('filters, rules and other extras')], [/damaged|could not/, t('damaged parts')]];
+  const K: [RegExp, string][] = [[/macro/, t('macros')], [/chart/, t('charts and objects')], [/picture/, t('older kinds of pictures')], [/draw|shape|text box/, t('some drawings')], [/comment/, t('comments')], [/animation|transition|sound/, t('movement and sound')], [/formula/, t('some formulas (their values stay)')], [/footer|automatic/, t('automatic dates and numbers')], [/pivot|filter|list|conditional|tables inside/, t('filters, rules and other extras')], [/damaged|could not/, t('damaged parts')]];
   return [...new Set(left.map(l => K.find(k => k[0].test(l))?.[1] ?? l))].join(', ');
 }

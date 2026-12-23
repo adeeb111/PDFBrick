@@ -36,19 +36,19 @@ const latin = (b: Uint8Array) => new TextDecoder('windows-1252').decode(b), wide
 function textAt(r: Rec, o: number, n: number, shared = false): { s: string; end: number } {
   let f = r.b[o++], rich = 0, far = 0; if (o > r.b.length) throw new Error('cut');
   if (f & 8) { rich = r.v.getUint16(o, true); o += 2; } if (f & 4) { far = r.v.getUint32(o, true); o += 4; }
-  let s = '', left = n;
+  let s = '', left = n; const chars = (a: number, k: number) => { let t = ''; for (let i = 0; i < k; i++) t += String.fromCharCode(f & 1 ? r.v.getUint16(a + i * 2, true) : r.b[a + i]); return t; };
   /* (its first letter opens the next record) */
   if (shared && left && r.cuts.includes(o) && o < r.b.length) f = r.b[o++];
   while (left > 0) {
     const stop = shared ? r.cuts.find(c => c > o) ?? r.b.length : r.b.length, w = f & 1 ? 2 : 1, k = Math.min(left, Math.floor((stop - o) / w)); if (k <= 0 && !shared) break;
-    s += f & 1 ? wide(r.b.subarray(o, o + k * 2)) : [...r.b.subarray(o, o + k)].map(x => String.fromCharCode(x)).join(''); o += k * w; left -= k;
+    s += chars(o, k); o += k * w; left -= k;
     if (left > 0) { if (!shared || o >= r.b.length) break; if (k > 0 || !r.cuts.includes(o)) f = r.b[o++]; }
   }
   return { s, end: o + rich * 4 + far };
 }
 const rk = (v: number) => { const n = v & 2 ? v >> 2 : (() => { const d = new DataView(new ArrayBuffer(8)); d.setInt32(0, v & ~3); return d.getFloat64(0); })(); return v & 1 ? n / 100 : n; };
 
-interface Names { sheets: string[]; names: string[]; /** each sheet pair a formula names: [book, first, last] */ ext: [number, number, number][]; books: ('self' | 'addin' | 'other')[]; extNames: string[][] }
+interface Names { sheets: string[]; names: string[]; /** the sheet a name is for alone (counted from 1; 0: the whole workbook) */ only: number[]; /** each sheet pair a formula names: [book, first, last] */ ext: [number, number, number][]; books: ('self' | 'addin' | 'other')[]; extNames: string[][] }
 class NotHere extends Error {}
 /** A formula's tokens written out. `at`: its cell, for a formula shared by several. */
 function formula(b: Uint8Array, extra: Uint8Array, N: Names, at: { r: number; c: number }): string {
@@ -58,7 +58,8 @@ function formula(b: Uint8Array, extra: Uint8Array, N: Names, at: { r: number; c:
   /* (in a shared formula a place is written as so many rows and columns away) */
   const near = (r: number, c: number) => { const cc = c & 0x4000 ? (at.c + ((c & 0xff) << 24 >> 24)) & 0xff : c & 0xff, rr = c & 0x8000 ? (at.r + (r << 16 >> 16)) & 0xffff : r; return `${c & 0x4000 ? '' : '$'}${col(cc)}${c & 0x8000 ? '' : '$'}${rr + 1}`; };
   const area = (r1: number, r2: number, c1: number, c2: number, f = cellOf) => { if (f === cellOf) { if (r1 === 0 && r2 === 0xffff) { const p = (c: number) => `${c & 0x4000 ? '' : '$'}${col(c & 0xff)}`; return `${p(c1)}:${p(c2)}`; } if (!(c1 & 0xff) && (c2 & 0xff) === 0xff) { const p = (r: number, c: number) => `${c & 0x8000 ? '' : '$'}${r + 1}`; return `${p(r1, c1)}:${p(r2, c2)}`; } } return `${f(r1, c1)}:${f(r2, c2)}`; };
-  const place = (i: number) => { const e = N.ext[i]; if (!e || N.books[e[0]] !== 'self') throw new NotHere(); if (e[1] === 0xffff || e[1] >= N.sheets.length || e[2] >= N.sheets.length) return '#REF!'; const q = (s: string) => s.replace(/'/g, "''"), a = N.sheets[e[1]], z = N.sheets[e[2]], s = a === z ? q(a) : `${q(a)}:${q(z)}`; return `${/^[A-Za-z_][\w.]*$/.test(s) && !/^[A-Za-z]{1,3}\d+$|^[rc]$/i.test(s) ? s : `'${s}'`}!`; };
+  const place = (i: number) => { const e = N.ext[i]; if (!e || N.books[e[0]] !== 'self') throw new NotHere(); if (e[1] === 0xffff || e[1] >= N.sheets.length || e[2] >= N.sheets.length) return '#REF!'; return sheet(e[1], e[2]); };
+  const sheet = (i: number, j: number) => { const q = (s: string) => s.replace(/'/g, "''"), a = N.sheets[i], z = N.sheets[j], s = a === z ? q(a) : `${q(a)}:${q(z)}`; return `${/^[A-Za-z_][\w.]*$/.test(s) && !/^[A-Za-z]{1,3}\d+$|^[rc]$/i.test(s) ? s : `'${s}'`}!`; };
   const call = (n: number, k: number) => { if (n === 255) { const l = Array.from({ length: k - 1 }, pop).reverse(), f = pop(); st.push(`${f}(${l.join(',')})`); return; } const f = FTAB.get(n); if (!f) throw new NotHere(); st.push(`${f.name}(${Array.from({ length: k }, pop).reverse().join(',')})`); };
   while (o < b.length) {
     const p = b[o++], id = p < 0x20 ? p : (p & 0x1f) | 0x20;
@@ -69,8 +70,8 @@ function formula(b: Uint8Array, extra: Uint8Array, N: Names, at: { r: number; c:
     else if (id === 0x19) { const f = b[o], w = v.getUint16(o + 1, true); o += 3; if (f & 4) o += (w + 1) * 2; else if (f & 0x10) st.push(`SUM(${pop()})`); }
     else if (id === 0x1c) st.push(ERR[b[o++]] ?? '#N/A'); else if (id === 0x1d) st.push(b[o++] ? 'TRUE' : 'FALSE'); else if (id === 0x1e) { st.push(String(v.getUint16(o, true))); o += 2; } else if (id === 0x1f) { st.push(String(v.getFloat64(o, true))); o += 8; }
     else if (id === 0x20) {
-      o += 7; const cols = extra[more] + 1, rows = x.getUint16(more + 1, true) + 1; more += 3; const l: string[] = [];
-      for (let r = 0; r < rows; r++) { const q: string[] = []; for (let c = 0; c < cols; c++) { const t = extra[more++]; if (t === 1) { q.push(String(x.getFloat64(more, true))); more += 8; } else if (t === 2) { const n = x.getUint16(more, true), f = extra[more + 2]; q.push(`"${(f & 1 ? wide(extra.subarray(more + 3, more + 3 + 2 * n)) : latin(extra.subarray(more + 3, more + 3 + n))).replace(/"/g, '""')}"`); more += 3 + n * (f & 1 ? 2 : 1); } else { q.push(t === 4 ? (extra[more] ? 'TRUE' : 'FALSE') : t === 16 ? ERR[extra[more]] ?? '#N/A' : ''); more += 8; } } l.push(q.join(',')); }
+      o += 7; if (more + 3 > extra.length) throw new NotHere(); const cols = extra[more] + 1, rows = x.getUint16(more + 1, true) + 1; more += 3; const l: string[] = [];
+      for (let r = 0; r < rows; r++) { const q: string[] = []; for (let c = 0; c < cols; c++) { if (more >= extra.length) throw new NotHere(); const t = extra[more++]; if (t === 1) { q.push(String(x.getFloat64(more, true))); more += 8; } else if (t === 2) { const n = x.getUint16(more, true), f = extra[more + 2]; q.push(`"${(f & 1 ? wide(extra.subarray(more + 3, more + 3 + 2 * n)) : latin(extra.subarray(more + 3, more + 3 + n))).replace(/"/g, '""')}"`); more += 3 + n * (f & 1 ? 2 : 1); } else { q.push(t === 4 ? (extra[more] ? 'TRUE' : 'FALSE') : t === 16 ? ERR[extra[more]] ?? '#N/A' : ''); more += 8; } } l.push(q.join(',')); }
       st.push(`{${l.join(';')}}`);
     } else if (id === 0x21) { const n = v.getUint16(o, true), f = FTAB.get(n); o += 2; if (!f || f.k === null) throw new NotHere(); call(n, f.k); }
     else if (id === 0x22) { const k = b[o] & 0x7f, n = v.getUint16(o + 1, true); o += 3; if (n & 0x8000) throw new NotHere(); call(n, k); }
@@ -81,7 +82,7 @@ function formula(b: Uint8Array, extra: Uint8Array, N: Names, at: { r: number; c:
     else if (id === 0x2a) { o += 4; st.push('#REF!'); } else if (id === 0x2b) { o += 8; st.push('#REF!'); }
     else if (id === 0x2c) { st.push(near(v.getUint16(o, true), v.getUint16(o + 2, true))); o += 4; }
     else if (id === 0x2d) { st.push(area(v.getUint16(o, true), v.getUint16(o + 2, true), v.getUint16(o + 4, true), v.getUint16(o + 6, true), near)); o += 8; }
-    else if (id === 0x39) { const e = N.ext[v.getUint16(o, true)], n = v.getUint16(o + 2, true); o += 6; const s = e && (N.books[e[0]] === 'self' ? N.names[n - 1] : N.books[e[0]] === 'addin' ? N.extNames[e[0]]?.[n - 1] : undefined); if (!s) throw new NotHere(); st.push(s); }
+    else if (id === 0x39) { const e = N.ext[v.getUint16(o, true)], n = v.getUint16(o + 2, true); o += 6; const s = e && (N.books[e[0]] === 'self' ? N.names[n - 1] && (N.only[n - 1] && N.only[n - 1] <= N.sheets.length ? sheet(N.only[n - 1] - 1, N.only[n - 1] - 1) : '') + N.names[n - 1] : N.books[e[0]] === 'addin' ? N.extNames[e[0]]?.[n - 1] : undefined); if (!s) throw new NotHere(); st.push(s); }
     else if (id === 0x3a) { st.push(place(v.getUint16(o, true)) + cellOf(v.getUint16(o + 2, true), v.getUint16(o + 4, true))); o += 6; }
     else if (id === 0x3b) { st.push(place(v.getUint16(o, true)) + area(v.getUint16(o + 2, true), v.getUint16(o + 4, true), v.getUint16(o + 6, true), v.getUint16(o + 8, true))); o += 10; }
     else if (id === 0x3c) { o += 6; st.push('#REF!'); } else if (id === 0x3d) { o += 10; st.push('#REF!'); }
@@ -91,14 +92,16 @@ function formula(b: Uint8Array, extra: Uint8Array, N: Names, at: { r: number; c:
 }
 
 export function readXls(bytes: Uint8Array): Old {
-  const st = rootStreams(bytes, ['Workbook', 'Book']), wb = st.get('Workbook'); if (!wb) throw new Error(st.has('Book') ? 'it was saved by Excel 95 or older' : 'it holds no workbook');
+  const st = rootStreams(bytes, ['Workbook', 'Book']), wb = st.get('Workbook') ?? st.get('Book'); if (!wb) throw new Error('it holds no workbook');
   const all = records(wb), left = new Set<string>(); if (all[0]?.id !== 0x809 || all[0].v.getUint16(0, true) !== 0x600) throw new Error('it was saved by Excel 95 or older');
-  const fonts: string[] = [], formats = new Map<number, string>(), xfs: Rec[] = [], sst: string[] = [], N: Names = { sheets: [], names: [], ext: [], books: [], extNames: [] }, bounds: { at: number; name: string; hide: number; kind: number }[] = [], palette = [...PALETTE], defined: { name: string; r: Rec; rgce: Uint8Array; extra: Uint8Array; sheet: number; hide: boolean }[] = []; let d1904 = false, i = 1;
-  const colour = (n: number) => (n >= 8 && n < 64 ? palette[n - 8] : undefined);
+  const fonts: string[] = [], formats = new Map<number, string>(), xfs: Rec[] = [], sst: string[] = [], N: Names = { sheets: [], names: [], only: [], ext: [], books: [], extNames: [] }, bounds: { at: number; name: string; hide: number; kind: number }[] = [], palette = [...PALETTE], defined: { name: string; r: Rec; rgce: Uint8Array; extra: Uint8Array; sheet: number; hide: boolean }[] = []; let d1904 = false, tab = 0, i = 1;
+  /* (0 to 7 are fixed colours, 64 and 65 the window's words and paper) */
+  const colour = (n: number) => (n < 8 ? PALETTE[n] : n < 64 ? palette[n - 8] : undefined);
   const fontRecs: Rec[] = [];
   for (; i < all.length && all[i].id !== 0x0a; i++) {
     const r = all[i];
     if (r.id === 0x2f) throw new Locked();
+    if (r.id === 0x3d && r.b.length >= 12) tab = r.v.getUint16(10, true);
     if (r.id === 0x22) d1904 = r.v.getUint16(0, true) === 1;
     if (r.id === 0x85) { const n = r.b[6], t = textAt(r, 7, n); bounds.push({ at: r.v.getUint32(0, true), name: t.s, hide: r.b[4] & 3, kind: r.b[5] }); }
     if (r.id === 0x31) fontRecs.push(r); if (r.id === 0x41e) formats.set(r.v.getUint16(0, true), textAt(r, 4, r.v.getUint16(2, true)).s); if (r.id === 0xe0) xfs.push(r);
@@ -107,18 +110,20 @@ export function readXls(bytes: Uint8Array): Old {
     if (r.id === 0x1ae) { N.books.push(r.b.length === 4 ? (r.v.getUint16(2, true) === 0x401 ? 'self' : 'addin') : 'other'); N.extNames.push([]); }
     if (r.id === 0x23 && N.extNames.length) { try { N.extNames[N.extNames.length - 1].push(textAt(r, 7, r.b[6]).s); } catch { N.extNames[N.extNames.length - 1].push(''); } }
     if (r.id === 0x17) { const n = r.v.getUint16(0, true); for (let k = 0; k < n && 8 + k * 6 <= r.b.length; k++) N.ext.push([r.v.getUint16(2 + k * 6, true), r.v.getUint16(4 + k * 6, true), r.v.getUint16(6 + k * 6, true)]); }
-    if (r.id === 0x18) { const f = r.v.getUint16(0, true), n = r.b[3], cce = r.v.getUint16(4, true), t = textAt(r, 14, n), built = ['Consolidate_Area', 'Auto_Open', 'Auto_Close', 'Extract', 'Database', 'Criteria', 'Print_Area', 'Print_Titles', 'Recorder', 'Data_Form', 'Auto_Activate', 'Auto_Deactivate', 'Sheet_Title', '_FilterDatabase'][t.s.charCodeAt(0)], name = f & 0x20 ? `_xlnm.${built ?? 'Name'}` : t.s; N.names.push(name); defined.push({ name, r, rgce: r.b.subarray(t.end, t.end + cce), extra: r.b.subarray(t.end + cce), sheet: r.v.getUint16(8, true), hide: !!(f & 1) }); if (f & 0x0e) left.add('macros'); }
+    if (r.id === 0x18) { const f = r.v.getUint16(0, true), n = r.b[3], cce = r.v.getUint16(4, true), t = textAt(r, 14, n), built = ['Consolidate_Area', 'Auto_Open', 'Auto_Close', 'Extract', 'Database', 'Criteria', 'Print_Area', 'Print_Titles', 'Recorder', 'Data_Form', 'Auto_Activate', 'Auto_Deactivate', 'Sheet_Title', '_FilterDatabase'][t.s.charCodeAt(0)], name = f & 0x20 ? `_xlnm.${built ?? 'Name'}` : t.s; N.names.push(name); N.only.push(r.v.getUint16(8, true)); defined.push({ name, r, rgce: r.b.subarray(t.end, t.end + cce), extra: r.b.subarray(t.end + cce), sheet: r.v.getUint16(8, true), hide: !!(f & 1) }); if (f & 0x0e) left.add('macros'); }
     if (r.id === 0xd3) left.add('macros');
   }
+  /* (a name that today's Excel would refuse, too long or with one of its signs, is made one it takes) */
+  const named = new Set<string>(); for (const b of bounds) { const base = b.name.replace(/[[\]:*?/\\\0-\x1f]/g, '_').slice(0, 31) || 'Sheet'; b.name = base; for (let k = 2; named.has(b.name.toLowerCase()); k++) b.name = `${base.slice(0, 27)} ${k}`; named.add(b.name.toLowerCase()); }
   N.sheets = bounds.map(b => b.name);
   for (const r of fontRecs) { const c = colour(r.v.getUint16(4, true)), f = r.v.getUint16(2, true), u = r.b[10], sup = r.v.getUint16(8, true); fonts.push(`<font>${r.v.getUint16(6, true) >= 600 ? '<b/>' : ''}${f & 2 ? '<i/>' : ''}${f & 8 ? '<strike/>' : ''}${u ? `<u${(u & 3) === 2 ? ' val="double"' : ''}/>` : ''}${sup ? `<vertAlign val="${sup === 1 ? 'superscript' : 'subscript'}"/>` : ''}<sz val="${r.v.getUint16(0, true) / 20}"/>${c ? `<color rgb="FF${c}"/>` : ''}<name val="${esc(textAt(r, 15, r.b[14]).s)}"/></font>`); }
   const fills = ['<fill><patternFill patternType="none"/></fill>', '<fill><patternFill patternType="gray125"/></fill>'], borders: string[] = [], cellXfs: string[] = [], index = (l: string[], s: string) => { const k = l.indexOf(s); return k < 0 ? l.push(s) - 1 : k; };
   for (const r of xfs) {
     if (r.b.length < 20) { cellXfs.push('<xf/>'); continue; }
-    const f = r.v.getUint16(0, true), num = r.v.getUint16(2, true), al = r.b[6], turn = r.b[7], ind = r.b[8], b1 = r.v.getUint32(10, true), b2 = r.v.getUint32(14, true), pat = r.v.getUint16(18, true), lock = r.v.getUint16(4, true);
+    const f = r.v.getUint16(0, true), num = (n => (n < 164 || formats.has(n) ? n : 0))(r.v.getUint16(2, true)), al = r.b[6], turn = r.b[7], ind = r.b[8], b1 = r.v.getUint32(10, true), b2 = r.v.getUint32(14, true), pat = r.v.getUint16(18, true), lock = r.v.getUint16(4, true);
     const side = (tag: string, k: number, c: number) => (LINES[k] ? `<${tag} style="${LINES[k]}">${colour(c) ? `<color rgb="FF${colour(c)}"/>` : '<color auto="1"/>'}</${tag}>` : `<${tag}/>`);
     const bd = index(borders, `<border>${side('left', b1 & 15, (b1 >> 16) & 127)}${side('right', (b1 >> 4) & 15, (b1 >> 23) & 127)}${side('top', (b1 >> 8) & 15, b2 & 127)}${side('bottom', (b1 >> 12) & 15, (b2 >> 7) & 127)}<diagonal/></border>`);
-    const p = (b2 >>> 26) & 63, fg = colour(pat & 127), bg = colour((pat >> 7) & 127), fl = p ? index(fills, `<fill><patternFill patternType="${p === 1 ? 'solid' : ['', '', 'mediumGray', 'darkGray', 'lightGray', 'darkHorizontal', 'darkVertical', 'darkDown', 'darkUp', 'darkGrid', 'darkTrellis', 'lightHorizontal', 'lightVertical', 'lightDown', 'lightUp', 'lightGrid', 'lightTrellis', 'gray125', 'gray0625'][p] || 'solid'}">${fg ? `<fgColor rgb="FF${fg}"/>` : ''}${bg ? `<bgColor rgb="FF${bg}"/>` : ''}</patternFill></fill>`) : 0;
+    const p = (b2 >>> 26) & 63, fg = colour(pat & 127) ?? ((pat & 127) === 65 ? 'FFFFFF' : '000000'), bg = colour((pat >> 7) & 127), fl = p ? index(fills, `<fill><patternFill patternType="${p === 1 ? 'solid' : ['', '', 'mediumGray', 'darkGray', 'lightGray', 'darkHorizontal', 'darkVertical', 'darkDown', 'darkUp', 'darkGrid', 'darkTrellis', 'lightHorizontal', 'lightVertical', 'lightDown', 'lightUp', 'lightGrid', 'lightTrellis', 'gray125', 'gray0625'][p] || 'solid'}"><fgColor rgb="FF${fg}"/>${bg ? `<bgColor rgb="FF${bg}"/>` : ''}</patternFill></fill>`) : 0;
     const h = ['', 'left', 'center', 'right', 'fill', 'justify', 'centerContinuous', 'distributed'][al & 7], ve = ['top', 'center', '', 'justify', 'distributed'][(al >> 4) & 7], ali = [h ? `horizontal="${h}"` : '', ve ? `vertical="${ve}"` : '', al & 8 ? 'wrapText="1"' : '', turn ? `textRotation="${turn}"` : '', ind & 15 ? `indent="${ind & 15}"` : ''].filter(Boolean).join(' ');
     /* (font number 4 is never used in the file: those after it are one lower) */
     const ft = Math.max(0, Math.min(fonts.length - 1, f > 4 ? f - 1 : f));
@@ -126,12 +131,14 @@ export function readXls(bytes: Uint8Array): Old {
   }
   const starts = new Map(all.map((r, k) => [r.at, k])), files: Record<string, Uint8Array> = {}, HEAD = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n', NS = 'http://schemas.openxmlformats.org/spreadsheetml/2006/main', R = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships', PR = 'http://schemas.openxmlformats.org/package/2006/relationships';
   let kept = 0, sheets = 0; const list: string[] = [], rels: string[] = [], types: string[] = [], map = new Map<number, number>();
+  /* (a workbook whose sheets are all hidden does not open: the only one shown may have been a chart) */
+  const cells = bounds.filter(b => b.kind === 0); if (cells.length && !cells.some(b => !b.hide)) cells[0].hide = 0;
   bounds.forEach((bd, bi) => {
     if (bd.kind !== 0) { left.add(bd.kind === 2 ? 'chart sheets' : 'macro sheets'); return; }
-    let k = starts.get(bd.at); if (k === undefined) { left.add(`the sheet ${bd.name} (it could not be found in the file)`); return; }
-    const rows = new Map<number, Map<number, string>>(), rowH = new Map<number, string>(), cols: string[] = [], merges: string[] = [], links: string[] = [], shared: { r1: number; r2: number; c1: number; c2: number; rgce: Uint8Array; extra: Uint8Array; array: boolean }[] = [], waiting: { r: number; c: number; xf: number; v: string; t: string; rgce: Uint8Array; extra: Uint8Array }[] = [], sheetRels: string[] = [], notes: { r: number; c: number; id: number; who: string }[] = [], txo = new Map<number, string>(); let pane = '', frozen = false, grid = true, base = 8.43, deep = 0, obj = 0, asText: (typeof waiting)[number] | null = null, prot = false;
-    const put = (r: number, c: number, xml: string) => { let q = rows.get(r); if (!q) rows.set(r, (q = new Map())); q.set(c, xml); }, S = (xf: number) => (xf > 0 && xf < cellXfs.length ? ` s="${xf}"` : '');
-    const num = (r: number, c: number, xf: number, n: number) => put(r, c, Number.isFinite(n) ? `<c r="${ref(r, c)}"${S(xf)}><v>${n}</v></c>` : `<c r="${ref(r, c)}"${S(xf)} t="e"><v>#NUM!</v></c>`), str = (r: number, c: number, xf: number, s: string) => put(r, c, `<c r="${ref(r, c)}"${S(xf)} t="inlineStr"><is><t xml:space="preserve">${esc(s)}</t></is></c>`);
+    let k = starts.get(bd.at); if (k === undefined || !starts.delete(bd.at)) { left.add(`the sheet ${bd.name} (it could not be found in the file)`); return; }
+    const rows = new Map<number, Map<number, string>>(), rowH = new Map<number, string>(), cols: string[] = [], merges: string[] = [], links: string[] = [], edge = [0.75, 0.75, 1, 1, 0.5, 0.5], shared: { /** the cell whose formula it is */ r: number; c: number; r1: number; r2: number; c1: number; c2: number; rgce: Uint8Array; extra: Uint8Array; array: boolean }[] = [], waiting: { r: number; c: number; xf: number; v: string; t: string; rgce: Uint8Array; extra: Uint8Array }[] = [], sheetRels: string[] = [], notes: { r: number; c: number; id: number; who: string }[] = [], txo = new Map<number, string>(); let pane = '', frozen = false, grid = true, base = 8.43, high = 15, usual = '', wideAll = 0, page = '', fit = false, deep = 0, head = '', foot = '', obj = 0, asText: (typeof waiting)[number] | null = null, prot = false;
+    const put = (r: number, c: number, xml: string) => { if (c > 255) { left.add('some cells (the file is damaged)'); return; } let q = rows.get(r); if (!q) rows.set(r, (q = new Map())); q.set(c, xml); }, S = (xf: number) => (xf > 0 && xf < cellXfs.length ? ` s="${xf}"` : '');
+    const num = (r: number, c: number, xf: number, n: number) => put(r, c, Number.isFinite(n) ? `<c r="${ref(r, c)}"${S(xf)}><v>${n}</v></c>` : `<c r="${ref(r, c)}"${S(xf)} t="e"><v>#NUM!</v></c>`), str = (r: number, c: number, xf: number, long: string) => { const s = long.slice(0, 32767); put(r, c, `<c r="${ref(r, c)}"${S(xf)} t="inlineStr"><is><t xml:space="preserve">${esc(s)}</t></is></c>`); };
     for (k++; k < all.length; k++) {
       const x = all[k], v = x.v;
       if (x.id === 0x809) { deep++; if (v.getUint16(2, true) === 0x20) left.add('charts'); continue; } if (x.id === 0x0a) { if (!deep) break; deep--; continue; } if (deep) continue;
@@ -147,9 +154,12 @@ export function readXls(bytes: Uint8Array): Old {
           if (v.getUint16(12, true) === 0xffff) { const kind = x.b[6]; if (kind === 0) { q.t = 'str'; asText = q; } else if (kind === 1) { q.t = 'b'; q.v = x.b[8] ? '1' : '0'; } else if (kind === 2) { q.t = 'e'; q.v = ERR[x.b[8]] ?? '#N/A'; } else q.t = 'str'; } else { const n = v.getFloat64(6, true); q.v = Number.isFinite(n) ? String(n) : '#NUM!'; if (!Number.isFinite(n)) q.t = 'e'; }
           waiting.push(q);
         } else if (x.id === 0x207) { if (asText) { asText.v = textAt(x, 2, v.getUint16(0, true), true).s; asText = null; } }
-        else if (x.id === 0x4bc || x.id === 0x221) { const arr = x.id === 0x221, o = arr ? 14 : 10, n = v.getUint16(o - 2, true); shared.push({ r1: r, r2: c, c1: x.b[4], c2: x.b[5], rgce: x.b.subarray(o, o + n), extra: x.b.subarray(o + n), array: arr }); }
-        else if (x.id === 0x208) { const h = v.getUint16(6, true), f = v.getUint16(12, true); if (f & 0x40 || f & 0x20) rowH.set(r, `${h & 0x8000 ? '' : ` ht="${(h & 0x7fff) / 20}"${f & 0x40 ? ' customHeight="1"' : ''}`}${f & 0x20 ? ' hidden="1"' : ''}`); }
-        else if (x.id === 0x7d) { const a = r, z = Math.min(c, 255), f = v.getUint16(8, true); if (a <= z) cols.push(`<col min="${a + 1}" max="${z + 1}" width="${Math.round((xf / 256) * 100) / 100}" customWidth="1"${f & 1 ? ' hidden="1"' : ''}/>`); }
+        else if (x.id === 0x4bc || x.id === 0x221) { const arr = x.id === 0x221, o = arr ? 14 : 10, n = v.getUint16(o - 2, true); const q = waiting[waiting.length - 1]; shared.push({ r: q?.r ?? -1, c: q?.c ?? -1, r1: r, r2: c, c1: x.b[4], c2: x.b[5], rgce: x.b.subarray(o, o + n), extra: x.b.subarray(o + n), array: arr }); }
+        else if (x.id === 0x208) { const h = v.getUint16(6, true), f = v.getUint16(12, true); const look = f & 0x80 && x.b.length >= 16 ? S(v.getUint16(14, true) & 0xfff) : ''; if (f & 0x60 || look) rowH.set(r, `${look ? `${look} customFormat="1"` : ''}${h & 0x8000 || !(f & 0x60) ? '' : ` ht="${(h & 0x7fff) / 20}"${f & 0x40 ? ' customHeight="1"' : ''}`}${f & 0x20 ? ' hidden="1"' : ''}`); }
+        else if (x.id === 0x7d) { const a = r, z = Math.min(c, 255), f = v.getUint16(8, true); if (a <= z) cols.push(`<col min="${a + 1}" max="${z + 1}" width="${Math.round((xf / 256) * 100) / 100}" customWidth="1"${f & 1 ? ' hidden="1"' : ''}${S(v.getUint16(6, true)).replace(' s=', ' style=')}/>`); }
+        else if (x.id === 0x225) { const f = v.getUint16(0, true); high = v.getUint16(2, true) / 20; usual = `${f & 1 ? ' customHeight="1"' : ''}${f & 2 ? ' zeroHeight="1"' : ''}`; } else if (x.id === 0x99) wideAll = v.getUint16(0, true) / 256;
+        else if (x.id === 0x14 || x.id === 0x15) { if (x.b.length > 3) { const s = textAt(x, 2, v.getUint16(0, true)).s; if (x.id === 0x14) head = s; else foot = s; } } else if (x.id >= 0x26 && x.id <= 0x29) edge[x.id - 0x26] = Math.min(49, Math.max(0, v.getFloat64(0, true) || 0)); else if (x.id === 0x81) fit = !!(v.getUint16(0, true) & 0x100);
+        else if (x.id === 0xa1) { const f = v.getUint16(10, true); if (x.b.length >= 32) [16, 24].forEach((o, i) => { edge[4 + i] = Math.min(49, Math.max(0, v.getFloat64(o, true) || 0)); }); const scale = v.getUint16(2, true); page = `${f & 4 ? '' : `${v.getUint16(0, true) < 119 ? ` paperSize="${v.getUint16(0, true) || 1}"` : ''}${scale >= 10 && scale <= 400 && scale !== 100 ? ` scale="${scale}"` : ''}`}${f & 0x80 ? ` firstPageNumber="${v.getUint16(4, true)}" useFirstPageNumber="1"` : ''}${fit ? ` fitToWidth="${v.getUint16(6, true)}" fitToHeight="${v.getUint16(8, true)}"` : ''}${f & 0x44 ? '' : ` orientation="${f & 2 ? 'portrait' : 'landscape'}"`}`; }
         else if (x.id === 0x55) base = v.getUint16(0, true); else if (x.id === 0xe5) { const n = v.getUint16(0, true); for (let q = 0; q < n && 2 + q * 8 + 8 <= x.b.length; q++) { const [a, z, l, m] = [0, 2, 4, 6].map(d => v.getUint16(2 + q * 8 + d, true)); if (z >= a && m >= l && (z > a || m > l)) merges.push(`<mergeCell ref="${ref(a, l)}:${ref(z, m)}"/>`); } }
         else if (x.id === 0x23e) { const f = r; frozen = !!(f & 8); grid = !!(f & 2); } else if (x.id === 0x41) { const cx = r, ry = c; if (frozen && (cx || ry)) pane = `<pane${cx ? ` xSplit="${cx}"` : ''}${ry ? ` ySplit="${ry}"` : ''} topLeftCell="${ref(ry, cx)}" activePane="${cx && ry ? 'bottomRight' : ry ? 'bottomLeft' : 'topRight'}" state="frozen"/>`; }
         else if (x.id === 0x12) prot = prot || r === 1 || v.getUint16(0, true) === 1;
@@ -161,7 +171,7 @@ export function readXls(bytes: Uint8Array): Old {
       } catch { /* (one record that is cut off: the others are read) */ left.add('some cells (the file is damaged)'); }
     }
     for (const q of waiting) {
-      let f = '', attr = ''; const g = q.rgce[0] === 1 && q.rgce.length >= 5 ? shared.find(s => q.r >= s.r1 && q.r <= s.r2 && q.c >= s.c1 && q.c <= s.c2) : undefined;
+      let f = '', attr = ''; const at = new DataView(q.rgce.buffer, q.rgce.byteOffset, q.rgce.byteLength), g = q.rgce[0] === 1 && q.rgce.length >= 5 ? shared.find(s => s.r === at.getUint16(1, true) && s.c === at.getUint16(3, true)) ?? shared.find(s => q.r >= s.r1 && q.r <= s.r2 && q.c >= s.c1 && q.c <= s.c2) : undefined;
       try {
         if (q.rgce[0] === 2) throw new NotHere();
         if (g?.array) { if (q.r === g.r1 && q.c === g.c1) { f = formula(g.rgce, g.extra, N, q); attr = ` t="array" ref="${ref(g.r1, g.c1)}:${ref(g.r2, g.c2)}"`; } } else f = formula(g ? g.rgce : q.rgce, g ? g.extra : q.extra, N, q);
@@ -178,14 +188,14 @@ export function readXls(bytes: Uint8Array): Old {
     }
     for (const r of rowH.keys()) if (!rows.has(r)) rows.set(r, new Map());
     const data = [...rows].sort((a, z) => a[0] - z[0]).map(([r, m]) => `<row r="${r + 1}"${rowH.get(r) ?? ''}>${[...m].sort((a, z) => a[0] - z[0]).map(q => q[1]).join('')}</row>`).join('');
-    files[`xl/worksheets/sheet${n}.xml`] = strToU8(`${HEAD}<worksheet xmlns="${NS}" xmlns:r="${R}"><sheetViews><sheetView${grid ? '' : ' showGridLines="0"'} workbookViewId="0">${pane}</sheetView></sheetViews><sheetFormatPr${base !== 8.43 ? ` baseColWidth="${base}"` : ''} defaultRowHeight="15"/>${cols.length ? `<cols>${cols.join('')}</cols>` : ''}<sheetData>${data}</sheetData>${prot ? '<sheetProtection sheet="1"/>' : ''}${merges.length ? `<mergeCells count="${merges.length}">${merges.join('')}</mergeCells>` : ''}${links.length ? `<hyperlinks>${links.join('')}</hyperlinks>` : ''}${extra}</worksheet>`);
+    files[`xl/worksheets/sheet${n}.xml`] = strToU8(`${HEAD}<worksheet xmlns="${NS}" xmlns:r="${R}">${fit ? '<sheetPr><pageSetUpPr fitToPage="1"/></sheetPr>' : ''}<sheetViews><sheetView${grid ? '' : ' showGridLines="0"'} workbookViewId="0">${pane}</sheetView></sheetViews><sheetFormatPr${base !== 8.43 ? ` baseColWidth="${base}"` : ''} ${wideAll ? ` defaultColWidth="${wideAll}"` : ''} defaultRowHeight="${high}"${usual}/>${cols.length ? `<cols>${cols.join('')}</cols>` : ''}<sheetData>${data}</sheetData>${prot ? '<sheetProtection sheet="1"/>' : ''}${merges.length ? `<mergeCells count="${merges.length}">${merges.join('')}</mergeCells>` : ''}${links.length ? `<hyperlinks>${links.join('')}</hyperlinks>` : ''}<pageMargins left="${edge[0]}" right="${edge[1]}" top="${edge[2]}" bottom="${edge[3]}" header="${edge[4]}" footer="${edge[5]}"/>${page ? `<pageSetup${page}/>` : ''}${head || foot ? `<headerFooter>${head ? `<oddHeader>${esc(head)}</oddHeader>` : ''}${foot ? `<oddFooter>${esc(foot)}</oddFooter>` : ''}</headerFooter>` : ''}${extra}</worksheet>`);
     if (sheetRels.length) files[`xl/worksheets/_rels/sheet${n}.xml.rels`] = strToU8(`${HEAD}<Relationships xmlns="${PR}">${sheetRels.join('')}</Relationships>`);
     list.push(`<sheet name="${esc(bd.name)}" sheetId="${n}"${bd.hide ? ` state="${bd.hide === 2 ? 'veryHidden' : 'hidden'}"` : ''} r:id="rId${n}"/>`); rels.push(`<Relationship Id="rId${n}" Type="${R}/worksheet" Target="worksheets/sheet${n}.xml"/>`); types.push(`<Override PartName="/xl/worksheets/sheet${n}.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>`);
   });
   if (!sheets) throw new Error('it holds no sheet with cells');
   if (kept) left.add(`${kept} ${kept === 1 ? 'formula' : 'formulas'} (${kept === 1 ? 'its cell keeps' : 'their cells keep'} the last value)`);
   const seen = new Set<string>(), dn = defined.flatMap(d => { if (!d.rgce.length || !/^(_xlnm\.(Print_Area|Print_Titles)|[\p{L}_\\][\p{L}\p{N}_.\\?]*)$/u.test(d.name)) return []; const at = d.sheet ? map.get(d.sheet - 1) : undefined, id = `${at ?? ''}!${d.name.toLowerCase()}`; if ((d.sheet && at === undefined) || seen.has(id)) return []; try { const f = formula(d.rgce, d.extra, N, { r: 0, c: 0 }); seen.add(id); return [`<definedName name="${esc(d.name)}"${at === undefined ? '' : ` localSheetId="${at}"`}${d.hide ? ' hidden="1"' : ''}>${esc(f)}</definedName>`]; } catch { return []; } });
-  files['xl/workbook.xml'] = strToU8(`${HEAD}<workbook xmlns="${NS}" xmlns:r="${R}">${d1904 ? '<workbookPr date1904="1"/>' : ''}<sheets>${list.join('')}</sheets>${dn.length ? `<definedNames>${dn.join('')}</definedNames>` : ''}</workbook>`);
+  files['xl/workbook.xml'] = strToU8(`${HEAD}<workbook xmlns="${NS}" xmlns:r="${R}">${d1904 ? '<workbookPr date1904="1"/>' : ''}${map.get(tab) && !bounds[tab].hide ? `<bookViews><workbookView activeTab="${map.get(tab)}"/></bookViews>` : ''}<sheets>${list.join('')}</sheets>${dn.length ? `<definedNames>${dn.join('')}</definedNames>` : ''}</workbook>`);
   rels.push(`<Relationship Id="rIdS" Type="${R}/styles" Target="styles.xml"/>`); files['xl/_rels/workbook.xml.rels'] = strToU8(`${HEAD}<Relationships xmlns="${PR}">${rels.join('')}</Relationships>`);
   files['xl/styles.xml'] = strToU8(`${HEAD}<styleSheet xmlns="${NS}">${formats.size ? `<numFmts count="${formats.size}">${[...formats].map(([n, s]) => `<numFmt numFmtId="${n}" formatCode="${esc(s)}"/>`).join('')}</numFmts>` : ''}<fonts count="${Math.max(1, fonts.length)}">${fonts.join('') || '<font><sz val="10"/><name val="Arial"/></font>'}</fonts><fills count="${fills.length}">${fills.join('')}</fills><borders count="${Math.max(1, borders.length)}">${borders.join('') || '<border><left/><right/><top/><bottom/><diagonal/></border>'}</borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="${Math.max(1, cellXfs.length)}">${cellXfs.join('') || '<xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/>'}</cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>`);
   files['_rels/.rels'] = strToU8(`${HEAD}<Relationships xmlns="${PR}"><Relationship Id="rId1" Type="${R}/officeDocument" Target="xl/workbook.xml"/></Relationships>`);

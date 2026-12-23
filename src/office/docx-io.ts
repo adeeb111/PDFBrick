@@ -689,10 +689,10 @@ export interface ImportedDoc { html: string; /** each paragraph style's look fro
 
 // symbol fonts: the characters they show for their codes (the common ticks, boxes, bullets, arrows and Greek letters)
 const WINGDINGS: Record<number, string> = { 0x6C: '\u25CF', 0x6E: '\u25A0', 0x6F: '\u25A1', 0x71: '\u2751', 0x76: '\u2756', 0xA1: '\u25CB', 0xA7: '\u25AA', 0xA8: '\u25FB', 0xD8: '\u27A2', 0xE0: '\u2192', 0xE8: '\u2794', 0xFB: '\u2718', 0xFC: '\u2714', 0xFD: '\u2612', 0xFE: '\u2611' };
-const SYMBOL: Record<number, string> = { 0xA3: '\u2264', 0xA5: '\u221E', 0xAC: '\u2190', 0xAE: '\u2192', 0xB0: '\u00B0', 0xB1: '\u00B1', 0xB3: '\u2265', 0xB4: '\u00D7', 0xB7: '\u2022', 0xB9: '\u2260', 0xD6: '\u221A' };
+const SYMBOL: Record<number, string> = { 0xA3: '\u2264', 0xA5: '\u221E', 0xAC: '\u2190', 0xAE: '\u2192', 0xB0: '\u00B0', 0xB1: '\u00B1', 0xB3: '\u2265', 0xB4: '\u00D7', 0xB7: '\u2022', 0xB9: '\u2260', 0xD6: '\u221A', 0x22: '\u2200', 0x24: '\u2203', 0x27: '\u220D', 0x2A: '\u2217', 0x2D: '\u2212', 0x40: '\u2245', 0x5C: '\u2234', 0x5E: '\u22A5', 0x7E: '\u223C', 0xA2: '\u2032', 0xA4: '\u2044', 0xAB: '\u2194', 0xAD: '\u2191', 0xAF: '\u2193', 0xB2: '\u2033', 0xB5: '\u221D', 0xB6: '\u2202', 0xB8: '\u00F7', 0xBA: '\u2261', 0xBB: '\u2248', 0xBC: '\u2026', 0xC4: '\u2297', 0xC5: '\u2295', 0xC6: '\u2205', 0xC7: '\u2229', 0xC8: '\u222A', 0xC9: '\u2283', 0xCA: '\u2287', 0xCC: '\u2282', 0xCD: '\u2286', 0xCE: '\u2208', 0xCF: '\u2209', 0xD0: '\u2220', 0xD1: '\u2207', 0xD5: '\u220F', 0xD7: '\u22C5', 0xD8: '\u00AC', 0xD9: '\u2227', 0xDA: '\u2228', 0xDB: '\u21D4', 0xDC: '\u21D0', 0xDD: '\u21D1', 0xDE: '\u21D2', 0xDF: '\u21D3', 0xE5: '\u2211', 0xF2: '\u222B' };
 const GREEK_UP = '\u0391\u0392\u03A7\u0394\u0395\u03A6\u0393\u0397\u0399\u03D1\u039A\u039B\u039C\u039D\u039F\u03A0\u0398\u03A1\u03A3\u03A4\u03A5\u03C2\u03A9\u039E\u03A8\u0396';
 const GREEK_LO = '\u03B1\u03B2\u03C7\u03B4\u03B5\u03C6\u03B3\u03B7\u03B9\u03D5\u03BA\u03BB\u03BC\u03BD\u03BF\u03C0\u03B8\u03C1\u03C3\u03C4\u03C5\u03D6\u03C9\u03BE\u03C8\u03B6';
-function symChar(font: string, hex: string): string {
+export function symChar(font: string, hex: string): string {
   let c = parseInt(hex, 16);
   if (!Number.isFinite(c)) return '';
   // codes from F000 are a symbol font's own; Wingdings is the one most documents use for them
