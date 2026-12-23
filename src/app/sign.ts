@@ -5,8 +5,7 @@ import { toast, esc } from './dom';
 import { t } from '../i18n/i18n';
 import { state, controller, refresh, renderer } from './state';
 import { drawings } from '../draw/store';
-import { listBricks, type Brick } from '../draw/bricks';
-import { croppedSvg, drawingOf, ownSize } from '../draw/own';
+import type { Brick } from '../draw/bricks';
 
 export const KEY = 'pdfbrick.signature';
 
@@ -76,22 +75,23 @@ export function openSign() {
   });
   const close = () => wrap.remove();
   /* the signature kept here, and the ones saved from Draw (Export, Save for reuse) */
-  let drawn: Brick[] = [];
+  /* (the drawing code is read when Sign opens, not when PDFBrick starts) */
+  let drawn: Brick[] = [], O: typeof import('../draw/own') | null = null;
   const list = wrap.querySelector<HTMLElement>('.sigsaved')!;
   const showSaved = () => {
     const one = (attr: string, src: string, name: string) => `<button class="press" ${attr} title="${esc(name)}"><img src="${src}" alt="${esc(name)}"></button>`;
     list.hidden = !saved && !drawn.length;
-    list.innerHTML = `<span class="lbl">${esc(t('Use saved signature'))}</span><div>${saved ? one('data-saved', esc(saved.src), t('Your saved signature')) : ''}${drawn.map(b => { const c = croppedSvg(b.clip); return c ? one(`data-drawn="${esc(b.id)}"`, `data:image/svg+xml,${encodeURIComponent(c.svg)}`, b.name) : ''; }).join('')}</div>`;
+    list.innerHTML = `<span class="lbl">${esc(t('Use saved signature'))}</span><div>${saved ? one('data-saved', esc(saved.src), t('Your saved signature')) : ''}${drawn.map(b => { const c = O!.croppedSvg(b.clip); return c ? one(`data-drawn="${esc(b.id)}"`, `data:image/svg+xml,${encodeURIComponent(c.svg)}`, b.name) : ''; }).join('')}</div>`;
   };
   showSaved();
-  void listBricks().then(l => { drawn = l.filter(b => b.kind === 'signature'); if (drawn.length) showSaved(); });
+  void Promise.all([import('../draw/own'), import('../draw/bricks').then(m => m.listBricks())]).then(([own, l]) => { O = own; drawn = l.filter(b => b.kind === 'signature'); if (drawn.length) showSaved(); });
   const place = async (sig: { src: string; w: number; h: number; /** its own size, in points */ pt?: boolean }) => {
     /* (the page in view, or the last one when the file has fewer pages by now) */
     const rev = controller.current(id), page = Math.min(state.currentPage, rev.pageCount - 1);
     // in the part of the page in view, centred, and always on the page (a small or wide page included)
     let pw = 595, ph = 842;
     try { const sz = (await renderer.sync(id, rev.id, rev.bytes)).doc.pages[page]?.size; if (sz) { pw = sz.width; ph = sz.height; } } catch { /* A4 */ }
-    const w = sig.pt ? ownSize('signature', sig.w, sig.h, pw * 0.4, ph * 0.4).w : Math.min(150, pw * 0.4), h = (sig.h / sig.w) * w;
+    const w = sig.pt && O ? O.ownSize('signature', sig.w, sig.h, pw * 0.4, ph * 0.4).w : Math.min(150, pw * 0.4), h = (sig.h / sig.w) * w;
     const x = Math.max(8, pw / 2 - w / 2), y = Math.max(8, Math.min(ph - h - 24, ph * signAt(inView(page)) - h / 2));
     const pic = `DI:${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
     drawings.change(id, page, q => { q.pics.push({ id: pic, x, y, w, h, src: sig.src }); });
@@ -106,7 +106,7 @@ export function openSign() {
     if (el.closest('[data-clear]')) { g.clearRect(0, 0, c.width, c.height); wrap.querySelector<HTMLInputElement>('[data-type]')!.value = ''; }
     if (el.closest('[data-saved]') && saved) void place(saved);
     const own = drawn.find(b => b.id === el.closest<HTMLElement>('[data-drawn]')?.dataset.drawn);
-    if (own) void drawingOf(own).then(d => { if (d) void place({ src: d.src, w: d.w, h: d.h, pt: true }); else toast(t('That drawing could not be made into a picture.'), 'bad'); });
+    if (own) void O!.drawingOf(own).then(d => { if (d) void place({ src: d.src, w: d.w, h: d.h, pt: true }); else toast(t('That drawing could not be made into a picture.'), 'bad'); });
     if (el.closest('[data-place]')) {
       const sig = trimmed(c);
       if (!sig) { toast(t('Sign in the box first.')); return; }
