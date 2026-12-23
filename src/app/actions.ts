@@ -521,6 +521,8 @@ export async function officeKindOf(id: string): Promise<'docx' | 'pptx' | null> 
   return null;
 }
 
+/** Signed files whose person said yes to saving them without a signature that matches. */
+const signedAsked = new Set<string>();
 /** Saves the tab as a PDF: over its own file, or where the person picks (`place`: picked already). */
 export async function savePdf(id: string, as: boolean, place?: Place): Promise<boolean> {
   /* a PDF made from a deck (Save as, or a deck with no file yet) leaves out its hidden slides, as PowerPoint's does; a PDF
@@ -531,6 +533,12 @@ export async function savePdf(id: string, as: boolean, place?: Place): Promise<b
   }
   // drawings, text boxes and documents are kept editable inside the PDF, then saved with it
   if (drawings.isDirty(id)) { const { commitDrawings } = await import('../draw/commit'); if (!(await commitDrawings(id, 'editable', true))) { if (place) void forgetPlace(place); return false; } }
+  /* a signature no longer matches once anything is changed: said before the file is written, once for each file */
+  if (!signedAsked.has(id)) {
+    const d = controller.get(id), gone = await (await import('../inspect/doc-tests')).signatureLost([d.revisions[0].bytes], controller.current(id).bytes);
+    if (gone && !(await ask(t('This file is signed. With your changes, its signatures no longer match it.'), t('Save anyway')))) { if (place) void forgetPlace(place); return false; }
+    if (gone) signedAsked.add(id);
+  }
   // there is an original file only when saving back to the file it came from
   const original = !as && !place && isTauri() && savedAt.has(id), wrote: { path?: string } = {};
   const writer = isTauri() ? desktopWriter(id, as, wrote, place) : downloadWriter;

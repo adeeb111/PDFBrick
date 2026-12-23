@@ -41,7 +41,7 @@ export function isPng(pic: Uint8Array, name: string) {
 export async function applyWatermark(bytes: Uint8Array, v: Record<string, unknown>, pages: number[] | null, pic: Uint8Array | null = null, picName = '') {
       const doc = await PDFDocument.load(bytes, { updateMetadata: false });
       pages ??= doc.getPageIndices();
-      const st = new Stamper(doc), op = Number(v.opacity) / 100, size = Number(v.size);
+      const st = new Stamper(doc), op = Number(v.opacity) / 100, wanted = Number(v.size);
       const img = pic ? (isPng(pic, picName) ? await doc.embedPng(pic) : await doc.embedJpg(stripJpegMeta(pic))) : null;
       /* (a photo stands as its orientation says) */
       const way = pic && img && !isPng(pic, picName) ? jpegOrientation(pic) : 1, iwide = img ? (turnsSideways(way) ? img.height : img.width) : 0, ihigh = img ? (turnsSideways(way) ? img.width : img.height) : 0;
@@ -66,6 +66,9 @@ export async function applyWatermark(bytes: Uint8Array, v: Record<string, unknow
           } else put((w - iw) / 2, v.layout === 'top' ? 30 + ih : v.layout === 'bottom' ? h - 30 : (h + ih) / 2, iw, ih);
           continue;
         }
+        /* (as large as asked, or as the page takes: the first and last letters stay on it) */
+        const a = v.layout === 'diagonal' ? Math.atan2(h, w) : 0, long = v.layout === 'tile' ? 0 : await st.width(String(v.text), wanted, true), tall = wanted * 0.8;
+        const size = wanted * Math.min(1, (w * 0.96) / (long * Math.cos(a) + tall * Math.sin(a) || 1), (h * 0.96) / (long * Math.sin(a) + tall * Math.cos(a) || 1));
         const base = { s: String(v.text), size, color: String(v.color), opacity: op, anchor: 'middle' as const, bold: true };
         if (v.layout === 'tile') {
           const stamps = [];

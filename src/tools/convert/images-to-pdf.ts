@@ -155,7 +155,7 @@ export function drawPicture(page: PDFPage, p: Picture, x: number, y: number, w: 
 }
 
 export async function run(ctx: ToolContext) {
-  const files = await ctx.pickFiles('image/*,.webp,.bmp,.gif,.tif,.tiff', true);
+  const files = await ctx.pickFiles('image/png,image/jpeg,image/webp,image/gif,image/bmp,image/avif,image/svg+xml,.png,.jpg,.jpeg,.webp,.gif,.bmp,.avif,.svg', true);
   if (!files.length) return;
   const v = await ctx.form(t('Images to PDF ({n})', { n: files.length }), [
     { k: 'select', id: 'paper', label: 'Page size', value: 'fit', options: [['fit', 'Same as each picture'], ['a4', 'A4'], ['letter', 'Letter']] },

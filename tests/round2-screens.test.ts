@@ -5,6 +5,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { readFileSync } from 'fs';
 import { PDFDocument, PDFName, StandardFonts } from 'pdf-lib';
 import { headingLines } from '../src/tools/edit/toc';
+import type { Renderer } from '../src/engine/pdfium';
 import { nodeRenderer } from './helpers/node-pdfium';
 
 vi.mock('@embedpdf/pdfium/pdfium.wasm?url', () => ({ default: '/pdfium.wasm' }));
@@ -16,7 +17,7 @@ async function page(draw: (at: (text: string, x: number, y?: number, size?: numb
   draw((text, x, y = 760, size = 24) => p.drawText(text, { x, y, size, font }), (s, size = 24) => font.widthOfTextAtSize(s, size));
   p.drawText('Body text that is much longer than the heading above it, in the usual size.', { x: 50, y: 700, size: 11, font });
   const bytes = await d.save();
-  return nodeRenderer().withDoc(bytes, async (e, doc) => headingLines((await e.getPageTextRuns(doc, doc.pages[0]).toPromise()).runs).filter(l => l.size > 14).map(l => l.text.trim()));
+  return (nodeRenderer() as unknown as Pick<Renderer, 'withDoc'>).withDoc(bytes, async (e, doc) => headingLines((await e.getPageTextRuns(doc, doc.pages[0]).toPromise()).runs).filter(l => l.size > 14).map(l => l.text.trim()));
 }
 
 describe('contents: the headings', () => {

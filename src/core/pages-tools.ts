@@ -506,6 +506,22 @@ export function sameLook(a: Px, b: Px): boolean {
   }
   return true;
 }
+/** Whether two pages look the same, and how much of them does not. `a` and `b` draw them at a scale. Drawn alike to the dot at
+ *  their own size they are the same; else they are looked at three times as large, where a 6 is no longer nearly an 8. */
+export async function samePage(a: (scale: number) => Promise<Px>, b: (scale: number) => Promise<Px>): Promise<{ same: boolean; part: number }> {
+  const x = await a(1), y = await b(1); if (x.width !== y.width || x.height !== y.height) return { same: false, part: 1 };
+  let any = false, n = 0;
+  for (let k = 0; k < x.data.length; k += 4) {
+    const r = Math.abs(x.data[k] - y.data[k]), g = Math.abs(x.data[k + 1] - y.data[k + 1]), l = Math.abs(x.data[k + 2] - y.data[k + 2]);
+    if (r + g + l > 60) n++; if (r > 8 || g > 8 || l > 8) any = true;
+  }
+  const part = n / (x.data.length / 4);
+  if (!any) return { same: true, part: 0 };
+  if (!sameLook(x, y)) return { same: false, part };
+  /* (a poster is drawn no larger than about 12 million dots) */
+  const large = Math.min(3, Math.sqrt(12e6 / (x.width * x.height))); if (large <= 1.2) return { same: true, part };
+  return { same: sameLook(await a(large), await b(large)), part };
+}
 /** Pages that may repeat an earlier page: same text and nearly the same look. Returns [repeat, of] pairs (0-based).
  *  `same` looks closely at a pair found (sameLook); one it finds different is not a repeat of that page. */
 export function repeats(pages: { text: string; print: number[] }[], tolerance?: number): [number, number][];

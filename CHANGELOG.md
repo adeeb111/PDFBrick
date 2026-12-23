@@ -82,6 +82,10 @@ Holds everything made for 1.2.1, which was not released.
   can be read two ways is named. kr, zł, R$, Kč and others are currencies of their own. Leading zeros and formulas stay
 - Sheets: a pivot by date shows and filters dates; a filtered list copies only its visible rows; one copied cell fills the
   selection; deleting 2,000 of 20,000 rows takes about a second. The Database keeps € and % in Sheets and Excel
+- Compare, and Remove repeated pages: one changed digit on a scan, a ticked box or another form answer makes a page
+  different; both called such pages the same
+- Saving a signed PDF that was changed asks first, as its signatures no longer match. Add password: the permissions need a
+  password of their own. A long watermark is made to fit its page. Page ranges take 1–3 and other digits
 - A PDF whose page is cut short says which page. Scan asks before it leaves out a page that looks scanned twice
 - Web Studio: code typed in the pane is saved with the page. Notes to Markdown: Todo and TODO are two files on Windows
 - Ask: rotate only landscape pages and compress, or compress and stamp the first page, is one plan

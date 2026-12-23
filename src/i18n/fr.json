@@ -10920,5 +10920,19 @@
   "headers and footers": "en-têtes et pieds de page",
   "notes": "notes",
   "page setup": "mise en page",
-  "{n} row left out (no name, or no amount above zero).|{n} rows left out (no name, or no amount above zero).": {"one": "{n} ligne laissée de côté (sans nom, ou sans montant supérieur à zéro).", "many": "{n} lignes laissées de côté (sans nom, ou sans montant supérieur à zéro).", "other": "{n} lignes laissées de côté (sans nom, ou sans montant supérieur à zéro)."}
+  "{n} row left out (no name, or no amount above zero).|{n} rows left out (no name, or no amount above zero).": {"one": "{n} ligne laissée de côté (sans nom, ou sans montant supérieur à zéro).", "many": "{n} lignes laissées de côté (sans nom, ou sans montant supérieur à zéro).", "other": "{n} lignes laissées de côté (sans nom, ou sans montant supérieur à zéro)."},
+  "Almost the weekend.": "Bientôt le week-end.",
+  "Early start today.": "On commence tôt aujourd’hui.",
+  "Good morning!": "Bonjour !",
+  "Happy New Year! Here's to tidier folders.": "Bonne année ! Et des dossiers mieux rangés.",
+  "Happy New Year, {addr}!": "Bonne année, {addr} !",
+  "Happy birthday! Don't work too hard today.": "Joyeux anniversaire ! Ne travaillez pas trop aujourd’hui.",
+  "Happy birthday, {addr}! Hope it's a good one.": "Joyeux anniversaire, {addr} ! Passez une belle journée.",
+  "Monday again. Let's ease into it.": "Encore lundi. Commençons en douceur.",
+  "Morning, {addr}.": "Bonjour, {addr}.",
+  "Still here this late? Let's get you done quickly.": "Encore là si tard ? Finissons vite.",
+  "Working late tonight, {addr}.": "On travaille tard ce soir, {addr}.",
+  "You're up early, {addr}.": "Vous voilà debout de bonne heure, {addr}.",
+  "This file is signed. With your changes, its signatures no longer match it.": "Ce fichier est signé. Avec vos modifications, ses signatures ne lui correspondent plus.",
+  "Use another password for the permissions: with the same one, anyone who opens the file could lift the limits.": "Choisissez un autre mot de passe pour les autorisations : avec le même, toute personne qui ouvre le fichier pourrait lever les limites."
 }

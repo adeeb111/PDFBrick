@@ -9614,5 +9614,19 @@
   "headers and footers": "页眉和页脚",
   "notes": "注释",
   "page setup": "页面设置",
-  "{n} row left out (no name, or no amount above zero).|{n} rows left out (no name, or no amount above zero).": {"other": "已略过 {n} 行（没有名称，或没有大于零的金额）。"}
+  "{n} row left out (no name, or no amount above zero).|{n} rows left out (no name, or no amount above zero).": {"other": "已略过 {n} 行（没有名称，或没有大于零的金额）。"},
+  "Almost the weekend.": "快到周末了。",
+  "Early start today.": "今天开始得真早。",
+  "Good morning!": "早上好！",
+  "Happy New Year! Here's to tidier folders.": "新年快乐！愿文件夹更整洁。",
+  "Happy New Year, {addr}!": "新年快乐，{addr}！",
+  "Happy birthday! Don't work too hard today.": "生日快乐！今天别太辛苦。",
+  "Happy birthday, {addr}! Hope it's a good one.": "生日快乐，{addr}！祝您今天愉快。",
+  "Monday again. Let's ease into it.": "又到周一了，慢慢来。",
+  "Morning, {addr}.": "早上好，{addr}。",
+  "Still here this late? Let's get you done quickly.": "这么晚还在？我们快点弄完吧。",
+  "Working late tonight, {addr}.": "今晚加班呢，{addr}。",
+  "You're up early, {addr}.": "起得真早，{addr}。",
+  "This file is signed. With your changes, its signatures no longer match it.": "此文件已签名。经您修改后，其签名不再与文件匹配。",
+  "Use another password for the permissions: with the same one, anyone who opens the file could lift the limits.": "请为权限使用另一个密码：若相同，任何能打开文件的人都可以解除限制。"
 }

@@ -125,7 +125,8 @@ export function askForm(title: string, fields: Field[], ok = 'Apply', intro = ''
 
 /** "1-3, 5, 8-" → [0,1,2,4,7,…]; empty = all pages. 1-based in, 0-based out. */
 export function parsePages(s: string, total: number, inOrder = false): number[] {
-  const text = s.trim();
+  /* (Word turns 1-3 into 1–3, and numbers may be typed in Arabic, Persian, Hindi or Bengali digits) */
+  const text = s.trim().replace(/[\u2010-\u2015\u2212\uff0d]/g, '-').replace(/[\u060c\u3001\uff0c]/g, ',').replace(/[\u0660-\u0669\u06f0-\u06f9\u0966-\u096f\u09e6-\u09ef\uff10-\uff19]/g, c => String((c.charCodeAt(0) - (c < '\u06f0' ? 0x660 : c < '\u0966' ? 0x6f0 : c < '\u09e6' ? 0x966 : c < '\uff10' ? 0x9e6 : 0xff10))));
   if (!text) return Array.from({ length: total }, (_, i) => i);
   const out = new Set<number>();
   // "1 - 3" is a range like "1-3" (spaces round the dash are closed up first)

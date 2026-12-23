@@ -175,6 +175,7 @@ async function runCompare(body: HTMLElement, A: { name: string; bytes: Uint8Arra
   out.innerHTML = `<p class="hint" style="padding:16px">${esc(t('Comparing…'))}</p>`;
   // each file is opened once for both checks; the picture check runs only on matched pages whose words are the same
   // (a page with text changes is already marked), so a long report with many edits is not rendered page by page
+  const { samePage } = await import('../core/pages-tools');
   const pairs: PagePair[] = await renderer.withDoc(A.bytes, (ea, da) => renderer.withDoc(B.bytes, async (eb, db) => {
     const texts = async (e: typeof ea, doc: typeof da) => { const tx: string[] = []; for (let i = 0; i < doc.pages.length; i++) tx.push(await e.extractText(doc, [i]).toPromise()); return tx; };
     const wa = (await texts(ea, da)).map(words), wb = (await texts(eb, db)).map(words);
@@ -184,10 +185,9 @@ async function runCompare(body: HTMLElement, A: { name: string; bytes: Uint8Arra
     });
     for (const p of list) {
       if (p.a < 0 || p.b < 0 || p.changes) continue;
-      const x = await renderer.pixels(ea, da, p.a, 0.5), y = await renderer.pixels(eb, db, p.b, 0.5);
-      if (x.width !== y.width || x.height !== y.height) { p.visual = 1; continue; }
-      let diff = 0; for (let k = 0; k < x.data.length; k += 16) if (Math.abs(x.data[k] - y.data[k]) + Math.abs(x.data[k + 1] - y.data[k + 1]) + Math.abs(x.data[k + 2] - y.data[k + 2]) > 60) diff++;
-      p.visual = diff / (x.data.length / 16);
+      /* (one digit on a scan or in a form is far less than a thousandth of the page: any mark that is not in both counts) */
+      const look = await samePage(k => renderer.pixels(ea, da, p.a, k), k => renderer.pixels(eb, db, p.b, k));
+      p.visual = look.same && look.part <= 0.0005 ? 0 : Math.max(look.part, 0.001);
     }
     return list;
   }));

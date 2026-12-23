@@ -7,7 +7,7 @@ import { t, tn } from '../../i18n/i18n';
 /** Finds pages that repeat an earlier one (same text, same look), such as a page scanned twice, and removes them. */
 export async function run(ctx: ToolContext) {
   const id = requireDoc(ctx), rev = ctx.controller.current(id);
-  const { fingerprint, repeats, sameLook } = await import('../../core/pages-tools');
+  const { fingerprint, repeats, samePage } = await import('../../core/pages-tools');
   const { pages, pairs } = await ctx.renderer.withDoc(rev.bytes, async (e, doc) => {
     const out: { text: string; print: number[] }[] = [];
     for (let i = 0; i < doc.pages.length; i++) {
@@ -17,10 +17,11 @@ export async function run(ctx: ToolContext) {
     /* two pages that look alike small are looked at closely, in colour (the page repeated is kept for the next one) */
     type Px = Awaited<ReturnType<typeof ctx.renderer.pixels>>;
     let last: { j: number; px: Px } | null = null;
-    const pairs = await repeats(out, 6, async (i, j) => {
+    const pairs = await repeats(out, 6, async (i, j) => (await samePage(k => ctx.renderer.pixels(e, doc, i, k), async k => {
+      if (k !== 1) return ctx.renderer.pixels(e, doc, j, k);
       if (last?.j !== j) last = { j, px: await ctx.renderer.pixels(e, doc, j, 1) };
-      return sameLook(await ctx.renderer.pixels(e, doc, i, 1), last.px);
-    });
+      return last.px;
+    })).same);
     return { pages: out, pairs };
   });
   if (!pairs.length) { ctx.toast(t('No repeated pages found.')); return; }

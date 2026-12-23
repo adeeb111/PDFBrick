@@ -10920,5 +10920,19 @@
   "headers and footers": "encabezados y pies de página",
   "notes": "notas",
   "page setup": "configuración de página",
-  "{n} row left out (no name, or no amount above zero).|{n} rows left out (no name, or no amount above zero).": {"one": "{n} fila omitida (sin nombre o sin importe mayor que cero).", "many": "{n} filas omitidas (sin nombre o sin importe mayor que cero).", "other": "{n} filas omitidas (sin nombre o sin importe mayor que cero)."}
+  "{n} row left out (no name, or no amount above zero).|{n} rows left out (no name, or no amount above zero).": {"one": "{n} fila omitida (sin nombre o sin importe mayor que cero).", "many": "{n} filas omitidas (sin nombre o sin importe mayor que cero).", "other": "{n} filas omitidas (sin nombre o sin importe mayor que cero)."},
+  "Almost the weekend.": "Casi es fin de semana.",
+  "Early start today.": "Hoy empezamos temprano.",
+  "Good morning!": "¡Buenos días!",
+  "Happy New Year! Here's to tidier folders.": "¡Feliz año nuevo! Y carpetas más ordenadas.",
+  "Happy New Year, {addr}!": "¡Feliz año nuevo, {addr}!",
+  "Happy birthday! Don't work too hard today.": "¡Feliz cumpleaños! No trabajes demasiado hoy.",
+  "Happy birthday, {addr}! Hope it's a good one.": "¡Feliz cumpleaños, {addr}! Que lo pases bien.",
+  "Monday again. Let's ease into it.": "Otra vez lunes. Empecemos con calma.",
+  "Morning, {addr}.": "Buenos días, {addr}.",
+  "Still here this late? Let's get you done quickly.": "¿Todavía aquí a estas horas? Terminemos pronto.",
+  "Working late tonight, {addr}.": "Trabajando hasta tarde, {addr}.",
+  "You're up early, {addr}.": "Has madrugado, {addr}.",
+  "This file is signed. With your changes, its signatures no longer match it.": "Este archivo está firmado. Con sus cambios, las firmas ya no le corresponden.",
+  "Use another password for the permissions: with the same one, anyone who opens the file could lift the limits.": "Use otra contraseña para los permisos: con la misma, cualquiera que abra el archivo podría quitar los límites."
 }

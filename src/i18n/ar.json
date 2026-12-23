@@ -12879,5 +12879,19 @@
   "headers and footers": "الرؤوس والتذييلات",
   "notes": "الملاحظات",
   "page setup": "إعداد الصفحة",
-  "{n} row left out (no name, or no amount above zero).|{n} rows left out (no name, or no amount above zero).": {"zero": "لم يُترك أي صف.", "one": "تُرك صف واحد (بلا اسم أو بلا مبلغ أكبر من الصفر).", "two": "تُرك صفان (بلا اسم أو بلا مبلغ أكبر من الصفر).", "few": "تُركت {n} من الصفوف (بلا اسم أو بلا مبلغ أكبر من الصفر).", "many": "تُركت {n} من الصفوف (بلا اسم أو بلا مبلغ أكبر من الصفر).", "other": "تُركت {n} من الصفوف (بلا اسم أو بلا مبلغ أكبر من الصفر)."}
+  "{n} row left out (no name, or no amount above zero).|{n} rows left out (no name, or no amount above zero).": {"zero": "لم يُترك أي صف.", "one": "تُرك صف واحد (بلا اسم أو بلا مبلغ أكبر من الصفر).", "two": "تُرك صفان (بلا اسم أو بلا مبلغ أكبر من الصفر).", "few": "تُركت {n} من الصفوف (بلا اسم أو بلا مبلغ أكبر من الصفر).", "many": "تُركت {n} من الصفوف (بلا اسم أو بلا مبلغ أكبر من الصفر).", "other": "تُركت {n} من الصفوف (بلا اسم أو بلا مبلغ أكبر من الصفر)."},
+  "Almost the weekend.": "اقتربت عطلة نهاية الأسبوع.",
+  "Early start today.": "بداية مبكرة اليوم.",
+  "Good morning!": "صباح الخير!",
+  "Happy New Year! Here's to tidier folders.": "سنة جديدة سعيدة! ومجلدات أكثر ترتيبًا.",
+  "Happy New Year, {addr}!": "سنة جديدة سعيدة، {addr}!",
+  "Happy birthday! Don't work too hard today.": "عيد ميلاد سعيد! لا ترهق نفسك بالعمل اليوم.",
+  "Happy birthday, {addr}! Hope it's a good one.": "عيد ميلاد سعيد، {addr}! نتمنى لك يومًا جميلًا.",
+  "Monday again. Let's ease into it.": "إنه الاثنين من جديد. لنبدأ بهدوء.",
+  "Morning, {addr}.": "صباح الخير، {addr}.",
+  "Still here this late? Let's get you done quickly.": "ما زلت هنا في هذا الوقت المتأخر؟ لننهِ العمل بسرعة.",
+  "Working late tonight, {addr}.": "عمل متأخر الليلة، {addr}.",
+  "You're up early, {addr}.": "استيقاظ مبكر اليوم، {addr}.",
+  "This file is signed. With your changes, its signatures no longer match it.": "هذا الملف موقَّع. بعد تعديلاتك لن تطابقه توقيعاته.",
+  "Use another password for the permissions: with the same one, anyone who opens the file could lift the limits.": "استخدم كلمة مرور أخرى للأذونات: بالكلمة نفسها يمكن لأي شخص يفتح الملف رفع القيود."
 }

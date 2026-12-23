@@ -10277,5 +10277,19 @@
   "headers and footers": "শীর্ষলেখ ও পাদলেখ",
   "notes": "টীকা",
   "page setup": "পৃষ্ঠা বিন্যাস",
-  "{n} row left out (no name, or no amount above zero).|{n} rows left out (no name, or no amount above zero).": {"one": "{n}টি সারি বাদ গেছে (নাম নেই, বা শূন্যের বেশি পরিমাণ নেই)।", "other": "{n}টি সারি বাদ গেছে (নাম নেই, বা শূন্যের বেশি পরিমাণ নেই)।"}
+  "{n} row left out (no name, or no amount above zero).|{n} rows left out (no name, or no amount above zero).": {"one": "{n}টি সারি বাদ গেছে (নাম নেই, বা শূন্যের বেশি পরিমাণ নেই)।", "other": "{n}টি সারি বাদ গেছে (নাম নেই, বা শূন্যের বেশি পরিমাণ নেই)।"},
+  "Almost the weekend.": "সপ্তাহান্ত প্রায় এসে গেছে।",
+  "Early start today.": "আজ সকাল সকাল শুরু।",
+  "Good morning!": "সুপ্রভাত!",
+  "Happy New Year! Here's to tidier folders.": "শুভ নববর্ষ! ফোল্ডারগুলো আরও গোছানো থাকুক।",
+  "Happy New Year, {addr}!": "শুভ নববর্ষ, {addr}!",
+  "Happy birthday! Don't work too hard today.": "শুভ জন্মদিন! আজ বেশি খাটবেন না।",
+  "Happy birthday, {addr}! Hope it's a good one.": "শুভ জন্মদিন, {addr}! দিনটি ভালো কাটুক।",
+  "Monday again. Let's ease into it.": "আবার সোমবার। ধীরেসুস্থে শুরু করি।",
+  "Morning, {addr}.": "সুপ্রভাত, {addr}।",
+  "Still here this late? Let's get you done quickly.": "এত রাতেও এখানে? চলুন তাড়াতাড়ি শেষ করি।",
+  "Working late tonight, {addr}.": "আজ রাতে দেরি পর্যন্ত কাজ, {addr}।",
+  "You're up early, {addr}.": "আজ খুব সকালে উঠেছেন, {addr}।",
+  "This file is signed. With your changes, its signatures no longer match it.": "এই ফাইলটি স্বাক্ষরিত। আপনার পরিবর্তনের পর এর স্বাক্ষর আর মিলবে না।",
+  "Use another password for the permissions: with the same one, anyone who opens the file could lift the limits.": "অনুমতির জন্য অন্য পাসওয়ার্ড দিন: একই পাসওয়ার্ড হলে যে কেউ ফাইল খুলে সীমা তুলে দিতে পারবে।"
 }

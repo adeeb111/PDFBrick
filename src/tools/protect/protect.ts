@@ -30,6 +30,7 @@ export async function run(ctx: ToolContext) {
     said = v.user !== v.again ? t('The two passwords are different. Type them again.')
       : String(v.user).length < 6 ? t('Use a password of at least 6 characters; a shorter one can be guessed in moments.')
       : String(v.owner) && String(v.owner).length < 6 ? t('Use a permissions password of at least 6 characters too, or leave it empty.')
+      : String(v.owner) && lockForm(String(v.owner)) === lockForm(String(v.user)) && !(v.print && v.copy && v.edit) ? t('Use another password for the permissions: with the same one, anyone who opens the file could lift the limits.')
       : bytes(String(v.user)) > 127 || bytes(String(v.owner)) > 127 ? t('That password is too long for PDF files: at most 127 Latin letters, or about 42 in Chinese or Bengali.')
       : undefined;
     if (!said) break;
