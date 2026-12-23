@@ -2,6 +2,7 @@
 /* A drawing saved for Visio says the same when it is read back: shapes, words, colours, and what is joined to what. */
 import { describe, expect, it } from 'vitest';
 import { writeFileSync } from 'node:fs';
+import { strFromU8, unzipSync } from 'fflate';
 import { writeVsdx } from '../src/draw/visio-out';
 import { readVsdx } from '../src/draw/visio';
 import { mermaidDrawing } from '../src/draw/mermaid';
@@ -29,5 +30,17 @@ describe('a drawing as a Visio file', () => {
     expect(r.page.pics).toHaveLength(1); /* (an icon comes back here as its lines, so its link is a line; Visio keeps it joined) */ expect(r.page.links).toHaveLength(1);
   });
   it('a sequence diagram keeps its messages', async () => { const p = mermaidDrawing(LOGIN, 450, 450).page, f = await writeVsdx(p, all, { w: 1000, h: 900 }, 'Sign in'); if (out) writeFileSync(`${out}/seq.vsdx`, f); expect(readVsdx(f)[0].page.links).toHaveLength(9); });
+  it('each line is glued to a point of its own on the shapes it joins, where it is drawn', async () => {
+    const p = mermaidDrawing(LOGIN, 450, 450).page, x = strFromU8(unzipSync(await writeVsdx(p, all, { w: 1000, h: 900 }, 'S'))['visio/pages/page1.xml']), d = new DOMParser().parseFromString(x, 'text/xml'), by = new Map([...d.querySelectorAll('Shape')].map(e => [e.getAttribute('ID'), e]));
+    const V = (e: Element, k: string) => Number([...e.children].find(c => c.getAttribute('N') === k)!.getAttribute('V')), l = [...d.querySelectorAll('Connect')]; expect(l).toHaveLength(18); expect(new Set(l.map(c => `${c.getAttribute('ToSheet')} ${c.getAttribute('ToCell')}`)).size).toBe(18);
+    for (const c of l) {
+      const to = by.get(c.getAttribute('ToSheet'))!, i = Number(/^Connections\.X(\d+)$/.exec(c.getAttribute('ToCell')!)![1]), row = [...to.querySelectorAll('Section[N="Connection"] > Row')][i - 1], end = c.getAttribute('FromCell') === 'BeginX' ? 'Begin' : 'End', from = by.get(c.getAttribute('FromSheet'))!;
+      expect(c.getAttribute('ToPart')).toBe(String(99 + i)); expect(V(to, 'PinX') - V(to, 'LocPinX') + V(row, 'X')).toBeCloseTo(V(from, `${end}X`), 4); expect(V(to, 'PinY') - V(to, 'LocPinY') + V(row, 'Y')).toBeCloseTo(V(from, `${end}Y`), 4);
+    }
+  });
+  it('a name or a word cut in the middle of an emoji leaves a file that opens', async () => {
+    const p = emptyPage(); p.boxes.push({ id: 'DB:1', text: 'a\ud83d b', shape: 'box', x: 50, y: 50, w: 60, h: 30, i: true }); const z = unzipSync(await writeVsdx(p, all, { w: 100, h: 100 }, `${'n'.repeat(30)}\u{1F600} & more`));
+    for (const f of ['visio/pages/pages.xml', 'visio/pages/page1.xml', 'docProps/core.xml']) expect(() => new TextDecoder('utf-8', { fatal: true }).decode(z[f]), f).not.toThrow(); expect(strFromU8(z['visio/pages/pages.xml'])).toContain('\u{1F600}"');
+  });
   it('an empty page is refused', async () => { await expect(writeVsdx(emptyPage(), all, { w: 1, h: 1 }, '')).rejects.toThrow(); });
 });
