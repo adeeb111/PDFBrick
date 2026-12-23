@@ -77,4 +77,44 @@ describe('Undo in the order things were done, drawings and slides together', () 
   it('says which page a step was on; in Draw a change of the file itself stays', async () => {
     const id = await open('p.pdf'); await controller.apply(id, rotate([0], 90)); const rev = controller.current(id).id; text(id, 2, 'x'); expect(stepBack(id, false, false)).toBe(2); stepBack(id, false, false); expect(controller.current(id).id).toBe(rev); stepBack(id, false); expect(controller.current(id).id).not.toBe(rev);
   });
+  const save = (id: string) => commitDrawings(id, 'editable', true);
+  it('after so many saves that the version of the new slide is gone, the slide stays and the steps before it still go', async () => {
+    const id = await open('many.pdf'); text(id, 0, 'title'); await add(id, 1, () => text(id, 1, 'boxes'));
+    for (let i = 0; i < 35; i++) { text(id, 1, `w${i}`); await save(id); }
+    for (let i = 0; i < 35; i++) stepBack(id, false);
+    expect(now(id)).toBe('4: 1 title, 2 boxes');
+    for (let i = 0; i < 6; i++) { stepBack(id, false); expect(now(id).startsWith('4: ')).toBe(true); }
+    expect(now(id)).toBe('4: ');
+    for (let i = 0; i < 40; i++) stepBack(id, true);
+    expect(now(id)).toContain('1 title, 2 boxes, 2 w0'); expect(now(id)).toContain('w34'); expect(now(id).startsWith('4: ')).toBe(true);
+  }, 60000);
+  for (const saved of [false, true]) it(`a page change as the very first step${saved ? ', saved after' : ''}: typing after it comes back with Redo`, async () => {
+    const id = await open(`first${saved}.pdf`); await add(id, 1); text(id, 0, 'typed'); if (saved) await save(id);
+    for (let round = 0; round < 2; round++) {
+      stepBack(id, false); expect(now(id)).toBe('4: '); stepBack(id, false); expect(now(id)).toBe('3: ');
+      stepBack(id, true); expect(now(id)).toBe('4: '); stepBack(id, true); expect(now(id)).toBe('4: 1 typed');
+    }
+  });
+  it('new work is not lost to Redo when the slide was the first step, or was undone in the reading view', async () => {
+    const a = await open('fa.pdf'); await add(a, 1); stepBack(a, false); text(a, 0, 'NEW'); stepBack(a, true); expect(now(a)).toBe('3: 1 NEW');
+    const b = await open('fb.pdf'); text(b, 0, 'title'); await add(b, 1); controller.undo(b); text(b, 0, 'NEW'); stepBack(b, true); expect(now(b)).toBe('3: 1 title, 1 NEW');
+  });
+  it('Draw leaves a page turned in the file as it is', async () => {
+    const id = await open('turn.pdf'); text(id, 0, 'title'); await add(id, 1); await controller.apply(id, rotate([0], 90)); const rev = controller.current(id).id;
+    stepBack(id, false, false); stepBack(id, false, false); expect(controller.current(id).id).toBe(rev); expect(now(id)).toBe('4: '); stepBack(id, true, false); expect(now(id)).toBe('4: 1 title');
+  });
+  it('two moves with a save after each step: every step the same in each round', async () => {
+    const id = await open('two.pdf'), seen: string[] = [], note = async () => { await save(id); seen.push(now(id)); };
+    text(id, 0, 'a'); await note(); await swap(id); await note(); text(id, 0, 'b'); await note(); await swap(id); await note(); text(id, 2, 'c'); await note();
+    for (let round = 0; round < 3; round++) {
+      for (const want of [...seen].reverse().slice(1)) { stepBack(id, false); expect(now(id)).toBe(want); }
+      for (const want of seen.slice(1)) { stepBack(id, true); expect(now(id)).toBe(want); }
+    }
+  });
+});
+
+it('a note placed and left empty is not put in the file', async () => {
+  const id = await open('blank.pdf'); drawings.change(id, 0, p => { p.notes.push({ id: 'n1', text: 'kept', x: 20, y: 20 }, { id: 'n2', text: ' ', x: 60, y: 60 }); });
+  await commitDrawings(id, 'editable', true);
+  expect([...(await readDrawings(controller.current(id).bytes)).values()].flatMap(p => p.notes.map(n => n.text))).toEqual(['kept']);
 });

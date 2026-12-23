@@ -89,6 +89,12 @@ let keepPanel = false; /* set while a panel field writes, so the field being typ
 let markBox: { x: number; y: number; w: number; h: number } | null = null;
 const docId = () => state.activeDoc!;
 const pageIndex = () => state.currentPage;
+/** One step back or on, showing the page it was on. */
+function step(redo: boolean) {
+  const id = docId(), page = stepBack(id, redo, false);
+  if (page === undefined || page === state.currentPage || page >= controller.current(id).pageCount) return;
+  state.currentPage = page; ui.sel.clear(); void loadBackground();
+}
 const page = (): DPage => drawings.page(docId(), pageIndex());
 const change = (fn: (p: DPage) => void) => drawings.change(docId(), pageIndex(), fn);
 
@@ -163,7 +169,7 @@ export function mountDraw(el: HTMLElement) {
   root.addEventListener('click', e => {
     const p = (e.target as HTMLElement).closest<HTMLElement>('[data-ph]')?.dataset.ph; if (!p) return;
     e.stopPropagation();
-    if (p === 'undo' || p === 'redo') stepBack(docId(), p === 'redo', false);
+    if (p === 'undo' || p === 'redo') step(p === 'redo');
     if (p === 'format') { const on = document.body.classList.toggle('ph-format'); root.querySelector('[data-ph="format"]')?.setAttribute('aria-expanded', String(on)); }
     if (p === 'more') void import('../ui/phonetop').then(m => m.phoneMore([
       ['page', 'page', t('Add a page'), t('A blank page after this one'), () => void addBlankPage()],
@@ -214,7 +220,7 @@ export function mountDraw(el: HTMLElement) {
     if (a === 'picture') void pickPicture();
     if (a === 'chart') void insertChart();
     if (a === 'present') { void presentMenu(b); return; }
-    if (a === 'undo' || a === 'redo') stepBack(docId(), a === 'redo', false);
+    if (a === 'undo' || a === 'redo') step(a === 'redo');
     if (a === 'blank') void addBlankPage();
     if (a === 'sketch') void convert();
   });
@@ -1214,7 +1220,7 @@ function onKey(e: KeyboardEvent) {
   const mod = e.ctrlKey || e.metaKey;
   if (mod && !typing && (e.key.toLowerCase() === 'z' || e.key.toLowerCase() === 'y')) {
     e.preventDefault(); e.stopImmediatePropagation();
-    stepBack(docId(), e.key.toLowerCase() === 'y' || e.shiftKey, false);
+    step(e.key.toLowerCase() === 'y' || e.shiftKey);
     return;
   }
   /* marking a picture from the keyboard: arrows move the area, Alt+arrows change its size (Shift: further), Enter

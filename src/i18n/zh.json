@@ -9658,5 +9658,6 @@
   "Password protect: {limits}": "密码保护：{limits}",
   "Save changes to {name}?": "要保存对 {name} 的更改吗？",
   "Author “{author}”": "作者“{author}”",
-  "Subject “{subject}”": "主题“{subject}”"
+  "Subject “{subject}”": "主题“{subject}”",
+  "Speaker notes are not in a PDF. Save as PowerPoint to keep them.": "PDF 中不包含演讲者备注。要保留备注，请另存为 PowerPoint。"
 }

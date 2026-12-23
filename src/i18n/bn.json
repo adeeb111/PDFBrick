@@ -10321,5 +10321,6 @@
   "Password protect: {limits}": "পাসওয়ার্ড সুরক্ষা: {limits}",
   "Save changes to {name}?": "{name}-এর পরিবর্তন সংরক্ষণ করবেন?",
   "Author “{author}”": "লেখক “{author}”",
-  "Subject “{subject}”": "বিষয় “{subject}”"
+  "Subject “{subject}”": "বিষয় “{subject}”",
+  "Speaker notes are not in a PDF. Save as PowerPoint to keep them.": "বক্তার নোট PDF-এ থাকে না। রাখতে চাইলে PowerPoint হিসেবে সংরক্ষণ করুন।"
 }

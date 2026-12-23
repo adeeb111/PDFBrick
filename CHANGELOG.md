@@ -121,6 +121,10 @@ Holds everything made for 1.2.1, which was not released.
 - Dashboard: the running balance of a bank export is not added up; debits and credits are
 - OCR keeps a plain word on a line it reads well, also when the engine gives it no certainty
 - Slides: Undo goes back in the order things were done, also past a new, moved or deleted slide, and shows the slide it changed
+- Slides: saving as PDF says that the speaker notes are not in it
+- Sheets: Enter after a row filled with Tab goes to the start of the next row
+- Chart from Excel: every kind of chart can be picked
+- Draw: a note left empty is no longer put in the saved file
 - A PDF whose page is cut short says which page. Scan asks before it leaves out a page that looks scanned twice
 - Web Studio: code typed in the pane is saved with the page. Notes to Markdown: Todo and TODO are two files on Windows
 - Ask: rotate only landscape pages and compress, or compress and stamp the first page, is one plan

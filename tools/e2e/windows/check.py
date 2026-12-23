@@ -211,7 +211,9 @@ def office_files():
 
 def kill():
     for q in psutil.process_iter(['name']):
-        if (q.info['name'] or '').lower() == 'pdfbrick.exe': q.kill()
+        if (q.info['name'] or '').lower() != 'pdfbrick.exe': continue
+        try: q.kill()
+        except psutil.NoSuchProcess: pass   # it closed by itself in between
     time.sleep(2)
 
 class App:

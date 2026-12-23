@@ -1008,7 +1008,7 @@ body:has(> .scanapp) .toasts { bottom: calc(var(--scan-bar, 64px) + 8px); }
 .dialog.chartdlg { width: min(880px, 94vw); }
 .chartgrid { display: grid; grid-template-columns: 220px 1fr; gap: 20px; align-items: start; }
 .chartopts { display: flex; flex-direction: column; gap: 6px; }
-.chartopts .seg { margin-bottom: 4px; }
+.chartopts .seg { margin-bottom: 4px; flex-wrap: wrap; }
 .chartprev { display: grid; place-items: center; min-height: 320px; border: 1px solid var(--line); border-radius: 10px; background: #FFF; overflow: hidden; }
 .chartprev svg { width: 100%; height: auto; display: block; }
 @media (max-width: 760px) { .chartgrid { grid-template-columns: 1fr; } .chartprev { min-height: 200px; } }

@@ -557,7 +557,9 @@ export async function savePdf(id: string, as: boolean, place?: Place): Promise<b
     fresh.delete(id);
     /* a Word or PowerPoint file saved as a PDF in Save as: the tab is now that PDF, and Ctrl+S saves into it */
     if (wrote.path && originOf(id) && (place || !(await (await import('../office/saveas')).canSaveBack(id)))) forgetOrigin(id);
-    toast(wrote.path ? t('Saved to {path}.', { path: plainPath(wrote.path) }) : t('Saved.'));
+    /* (a deck's speaker notes are private to the speaker, so its PDF has none: said, or they are taken to be kept) */
+    const spoken = [...drawings.allPages(id).values()].some(p => p.notes.some(n => n.text?.trim())) && (await officeKindOf(id)) === 'pptx';
+    toast([wrote.path ? t('Saved to {path}.', { path: plainPath(wrote.path) }) : t('Saved.'), ...(spoken ? [t('Speaker notes are not in a PDF. Save as PowerPoint to keep them.')] : [])].join(' '));
     refresh('chrome', 'status');
     return true;
   } catch (e) {

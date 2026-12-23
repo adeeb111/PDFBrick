@@ -82,11 +82,13 @@ export class DrawStore {
   }
 
   /** The drawing undo and redo steps, kept with a flatten so undoing it brings them back. */
-  history(docId: string) { const d = this.docs.get(docId); return { undo: [...(d?.undo ?? [])], redo: [...(d?.redo ?? [])], floor: d?.floor ?? 0 }; }
+  history(docId: string) { const d = this.docs.get(docId); return { undo: [...(d?.undo ?? [])], redo: [...(d?.redo ?? [])], floor: d?.floor }; }
   /** The pages were just moved: the steps so far were made before that (draw/commit.ts stepBack). */
-  setFloor(docId: string) { const d = this.docs.get(docId); if (d) d.floor = d.undo.length; }
+  setFloor(docId: string) { const d = this.doc(docId); d.floor = d.undo.length; }
   /** Whether pages were moved, and nothing drawn since is left to undo. */
-  atFloor(docId: string) { const d = this.docs.get(docId); return !!d?.floor && d.undo.length <= d.floor; }
+  atFloor(docId: string) { const d = this.docs.get(docId); return d?.floor !== undefined && d.undo.length <= d.floor; }
+  /** That page change can no longer be undone: the steps before it are ordinary ones. */
+  dropFloor(docId: string) { const d = this.docs.get(docId); if (d) d.floor = undefined; }
   /** Goes up with each new change, not with undo and redo. */
   freshCount(docId: string) { return this.docs.get(docId)?.fresh ?? 0; }
   /** The page the next step is on, or undefined (several pages, or none). */
@@ -95,7 +97,7 @@ export class DrawStore {
 
   /** Replaces all drawings of a document (when a PDF with an embedded drawing opens). */
   load(docId: string, pages: Map<number, DPage>, history?: { undo: string[]; redo: string[]; floor?: number }) {
-    const d = this.doc(docId); d.floor = history?.floor ?? 0;
+    const d = this.doc(docId); d.floor = history?.floor;
     d.pages = pages; d.undo = history ? [...history.undo] : []; d.redo = history ? [...history.redo] : []; d.dirty = false; d.gen++; d.saved = d.undo.length; d.clean = new Map(pages);
     this.emit();
   }
@@ -131,14 +133,14 @@ export class DrawStore {
     while (d.undo.length > MAX_UNDO || (d.undo.length > 5 && size > MAX_UNDO_CHARS)) { size -= d.undo.shift()!.length; d.saved = d.saved > 0 ? d.saved - 1 : -1; if (d.floor) d.floor--; }
   }
   /** A new step drops the redo steps: a saved point among them can no longer be reached. */
-  private newStep(d: DocDrawings) { d.fresh = (d.fresh ?? 0) + 1; if (d.saved > d.undo.length) d.saved = -1; }
+  private newStep(d: DocDrawings) { d.fresh = (d.fresh ?? 0) + 1; if (d.floor !== undefined) d.floor = Math.min(d.floor, d.undo.length); if (d.saved > d.undo.length) d.saved = -1; }
 
   /** Takes back the last change as if it had not been made: no redo step, and the drawing as changed as it was before
    *  (a new text left empty). */
   discard(docId: string) {
     const d = this.docs.get(docId);
     if (!d?.undo.length) return;
-    this.apply(d, d.undo.pop()!);
+    this.apply(d, d.undo.pop()!); d.fresh = (d.fresh ?? 1) - 1;
     d.dirty = !!d.wasDirty; d.gen++; this.emit();
   }
 

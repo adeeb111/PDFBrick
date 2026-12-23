@@ -110,3 +110,13 @@ describe('Save as, then Ctrl+S', () => {
     expect(H.written[2].path).toBe('C:\\w\\New.xlsx');
   });
 });
+
+describe('Tab and Enter', () => {
+  it('Enter after a row filled with Tab goes to the start of the next row; after a click or an arrow it goes down', () => {
+    const { grid, key } = open();
+    const put = (v: string, then: string) => { key(v); const ed = grid.querySelector<HTMLTextAreaElement>('.cedit')!; ed.value = v; key(then, ed); };
+    put('a', 'Tab'); put('b', 'Tab'); put('c', 'Enter'); put('d', 'Tab'); put('e', 'Enter'); put('f', 'Enter'); put('g', 'Tab'); key('ArrowRight'); put('h', 'Enter'); put('i', 'Enter');
+    const c = sheetInFront()!.sheets[0].cells;
+    expect(['0,0', '0,1', '0,2', '1,0', '1,1', '2,0', '3,0', '3,2', '4,2'].map(k => c.get(k)).join('')).toBe('abcdefghi');
+  });
+});

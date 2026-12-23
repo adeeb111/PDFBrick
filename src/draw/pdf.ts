@@ -595,7 +595,13 @@ export const useSaveCheck = (f: typeof saveCheck) => { saveCheck = f; };
  * shows. "editable" also keeps the drawing data so PDFBrick can reopen it; "flatten" makes the art
  * part of the page for good.
  */
+/** Without the notes and texts that hold no words: one just placed and not typed in yet stays on screen, not in the file. */
+function noBlanks(pages: Map<number, DPage>): Map<number, DPage> {
+  const has = (x: { text: string }) => !!x.text?.trim();
+  return new Map([...pages].map(([i, p]) => [i, p.notes?.every(has) !== false && p.texts?.every(has) !== false ? p : { ...p, notes: p.notes.filter(has), texts: p.texts.filter(has) }]));
+}
 export function saveDrawingsOp(pages: Map<number, DPage>, mode: 'editable' | 'flatten', layout: TextLayout = emptyLayout(), states: DrawState[] = [], opts: DrawOpts = {}): Operation {
+  pages = noBlanks(pages);
   return {
     kind: 'drawing-save',
     label: mode === 'flatten' ? t('Flattened drawing into pages') : t('Saved drawing'),

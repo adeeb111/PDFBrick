@@ -549,8 +549,8 @@ export function openSheet(file?: { name: string; bytes: Uint8Array }, wb?: Workb
       if (aid.key(ev)) return;
       if ((ev.ctrlKey || ev.metaKey) && !ev.shiftKey && !ev.altKey && ev.key.toLowerCase() === 's') { ev.preventDefault(); void save(); return; }
       if (ev.key === 'Enter' && ev.altKey) { ev.preventDefault(); lineBreak(inp); }
-      else if (ev.key === 'Enter') { ev.preventDefault(); finishEdit(true); move(ev.shiftKey ? -1 : 1, 0); }
-      else if (ev.key === 'Tab') { ev.preventDefault(); finishEdit(true); move(0, ev.shiftKey ? -1 : 1); }
+      else if (ev.key === 'Enter') { ev.preventDefault(); finishEdit(true); enterMove(ev.shiftKey); }
+      else if (ev.key === 'Tab') { ev.preventDefault(); finishEdit(true); tabMove(ev.shiftKey); }
       else if (ev.key === 'Escape') { finishEdit(false); }
     });
   }
@@ -742,6 +742,17 @@ export function openSheet(file?: { name: string; bytes: Uint8Array }, wb?: Workb
     grid.focus({ preventScroll: true }); draw();
     return true;
   }
+  /** A row filled with Tab: where it began, and the cell Tab went to last. */
+  let tabRow: { from: number; r: number; c: number } | null = null;
+  function tabMove(back: boolean) {
+    const from = tabRow && tabRow.r === sel.r && tabRow.c === sel.c ? Math.min(tabRow.from, sel.c) : sel.c;
+    move(0, back ? -1 : 1); tabRow = { from: Math.min(from, sel.c), r: sel.r, c: sel.c };
+  }
+  /** Enter at the end of a row filled with Tab goes to the start of the next one, as in Excel. */
+  function enterMove(up: boolean) {
+    const t0 = tabRow; tabRow = null;
+    if (!up && t0 && t0.r === sel.r && t0.c === sel.c) move(1, t0.from - sel.c); else move(up ? -1 : 1, 0);
+  }
   function move(dr: number, dc: number, extend = false) {
     hidSync();
     /* a hidden row is stepped over */
@@ -770,8 +781,8 @@ export function openSheet(file?: { name: string; bytes: Uint8Array }, wb?: Workb
       // and brought into view: Ctrl+End selected the last cell off screen (PB-R1-010)
       sel = e.shiftKey ? { ...sel, r2: r, c2: c } : { r, c, r2: r, c2: c }; move(0, 0, e.shiftKey); return;
     }
-    if (k === 'Enter') { e.preventDefault(); move(e.shiftKey ? -1 : 1, 0); return; }
-    if (k === 'Tab') { e.preventDefault(); move(0, e.shiftKey ? -1 : 1); return; }
+    if (k === 'Enter') { e.preventDefault(); enterMove(e.shiftKey); return; }
+    if (k === 'Tab') { e.preventDefault(); tabMove(e.shiftKey); return; }
     if (k === 'F2') { e.preventDefault(); startEdit(); return; }
     if (k === 'Delete' || k === 'Backspace') { e.preventDefault(); commit(); forRange((r, c) => setCell(r, c, '')); draw(); return; }
     if (mod && k.toLowerCase() === 'z') { e.preventDefault(); act(e.shiftKey ? 'redo' : 'undo'); return; }

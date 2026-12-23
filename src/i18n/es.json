@@ -10964,5 +10964,6 @@
   "Password protect: {limits}": "Proteger con contraseña: {limits}",
   "Save changes to {name}?": "¿Guardar los cambios en {name}?",
   "Author “{author}”": "Autor «{author}»",
-  "Subject “{subject}”": "Asunto «{subject}»"
+  "Subject “{subject}”": "Asunto «{subject}»",
+  "Speaker notes are not in a PDF. Save as PowerPoint to keep them.": "Las notas del orador no van en un PDF. Guarde como PowerPoint para conservarlas."
 }

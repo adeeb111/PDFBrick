@@ -34,11 +34,13 @@ function forgetGone() { for (const [k, v] of beforeFlatten) if (!versionOf(v.doc
 export function forgetVersions(docId: string) {
   for (const [k, v] of beforeFlatten) if (v.docId === docId) { const r = versionOf(docId, k); if (r) r.keep = false; beforeFlatten.delete(k); }
   for (const [k, v] of moved) if (v.docId === docId) moved.delete(k);
+  for (const [k, v] of ordered) if (v.docId === docId) { ordered.delete(k); leftAt.delete(k); }
   for (const m of [flattened, putIn, notIn]) for (const [k, v] of m) if (v === docId) { m.delete(k); if (m === flattened) lateDrawn.delete(k); if (m === putIn) putPages.delete(k); }
   broughtBack.delete(docId);
 }
-/** The versions made by putting in, moving or taking out pages with their drawings: a step among the drawing steps. */
-const ordered = new Set<number>();
+/** The versions made by putting in, moving or taking out pages with their drawings, each a step among the drawing
+ *  steps, with the version it was made from. */
+const ordered = new Map<number, { docId: string; before: number }>();
 /** How many changes there had been when such a step was undone. */
 const leftAt = new Map<number, number>();
 let watching = false;
@@ -48,6 +50,9 @@ function watchUndo() {
   controller.on(e => {
     if (e.type === 'closed') { forgetVersions(e.docId); return; }
     if (e.type !== 'changed') return;
+    /* page changes just undone (here or in the reading view): how much had been drawn by then */
+    const d = controller.get(e.docId);
+    d.revisions.forEach((r, i) => { if (!ordered.has(r.id)) return; if (i <= d.cursor) leftAt.delete(r.id); else if (!leftAt.has(r.id)) leftAt.set(r.id, drawings.freshCount(e.docId)); });
     forgetGone();
     const rev = controller.current(e.docId).id, back = beforeFlatten.get(rev);
     const mv = moved.get(rev), put = putPages.get(rev);
@@ -138,50 +143,69 @@ export async function movePages(docId: string, op: Operation, map: (count: numbe
   if (after.id === before.id) return;
   drawings.remap(docId, map(before.pageCount));
   fill?.();
-  drawings.setFloor(docId); ordered.add(after.id);
+  drawings.setFloor(docId); ordered.set(after.id, { docId, before: before.id });
   moved.set(before.id, was);
   /* the pages moved, so the drawings count as changed until saved */
   drawings.markUnsaved(docId);
   moved.set(after.id, snap());
   /* (only the moves undo can still reach: the controller keeps about 30 versions) */
   while (moved.size > 80) moved.delete(moved.keys().next().value as number);
-  while (ordered.size > 400) ordered.delete(ordered.values().next().value as number);
+  while (ordered.size > 400) ordered.delete(ordered.keys().next().value as number);
   while (leftAt.size > 400) leftAt.delete(leftAt.keys().next().value as number);
   for (const m of [putIn, notIn]) while (m.size > 400) m.delete(m.keys().next().value as number);
 }
 
 /** Undo and Redo in the order things were done, for drawings and page changes together: what was drawn since a page was
  *  put in, moved or taken out goes first, then that page change in one go, then what was drawn before it. `pagesToo`:
- *  with no drawing step left, any change of the file. Returns the page the step was on, where it was on one. */
+ *  other changes of the file (a page turned) as well. A page change whose version is no longer kept (about 30 are) stays,
+ *  and the drawing steps go on past it. Returns the page the step was on, where it was on one. */
 export function stepBack(docId: string, redo: boolean, pagesToo = true): number | undefined {
-  const at = drawings.nextPage(docId, redo), d = controller.get(docId), revs = () => d.revisions;
+  if (controller.isBusy(docId)) return undefined;
+  const at = drawings.nextPage(docId, redo), d = controller.get(docId), idAt = (i: number) => d.revisions[i]?.id;
   /* the drawings and their steps as they are now, kept with a version: coming back to it goes on from here */
   const keep = (rev: number, dirty = true) => { moved.set(rev, { docId, pages: new Map([...drawings.allPages(docId)].map(([i, p]) => [i, structuredClone(p)])), history: drawings.history(docId), dirty }); };
   /* (a version that only put the drawings in the file, a save, shows the same as the one before it) */
   const onlyPut = (rev?: number) => rev !== undefined && putIn.get(rev) === docId;
+  /* another change of the file, one version on or back: the drawings stay as they are now, but for a flatten */
+  const plain = (to: number) => {
+    const next = idAt(to), later = Math.max(to, d.cursor);
+    if (next === undefined) return;
+    if (moved.has(next) && !flattened.has(idAt(later))) { const put = onlyPut(next) ? putPages.get(next) : undefined; keep(next, !put || !samePages(put, drawings.allPages(docId))); }
+    if (redo) controller.redo(docId); else controller.undo(docId);
+  };
   if (redo) {
     if (drawings.canRedo(docId)) { drawings.redo(docId); return at; }
-    let k = d.cursor + 1; while (onlyPut(revs()[k]?.id)) k++;
-    const next = revs()[k]?.id;
-    if (next === undefined || !ordered.has(next)) { if (pagesToo) controller.redo(docId); return undefined; }
+    let k = d.cursor + 1; while (onlyPut(idAt(k))) k++;
+    const next = idAt(k);
+    if (next === undefined || !ordered.has(next)) { if (pagesToo) plain(d.cursor + 1); return undefined; }
     /* (something new was drawn since the page change was undone: doing that again would lose it) */
     if ((leftAt.get(next) ?? drawings.freshCount(docId)) !== drawings.freshCount(docId)) return undefined;
-    while (d.cursor < k) { const now = revs()[d.cursor].id, to = revs()[d.cursor + 1].id; keep(now, drawings.isDirty(docId)); if (to !== next) keep(to); if (!controller.redo(docId)) break; }
+    while (d.cursor < k) { const to = idAt(d.cursor + 1); keep(idAt(d.cursor), drawings.isDirty(docId)); if (to !== next) keep(to); if (!controller.redo(docId)) break; }
     return undefined;
   }
-  if (!drawings.atFloor(docId)) {
-    if (drawings.canUndo(docId)) { drawings.undo(docId); return at; }
-    if (pagesToo && controller.canUndo(docId)) controller.undo(docId);
-    return undefined;
+  /* a page change made between the version shown and the one before it, which is no longer kept: going back there would
+     show the drawings on the wrong pages */
+  const now = idAt(d.cursor), before = idAt(d.cursor - 1);
+  const lost = [...ordered].some(([o, v]) => v.docId === docId && !leftAt.has(o) && o > (before ?? -1) && (o < now || (o === now && v.before !== before)));
+  if (drawings.atFloor(docId)) {
+    let k = d.cursor; while (k > 0 && onlyPut(idAt(k))) k--;
+    const change = ordered.get(idAt(k));
+    if (change && k > 0 && change.before === idAt(k - 1)) {
+      while (d.cursor >= k) {
+        /* what was drawn after it and undone can be done again after it */
+        keep(idAt(d.cursor), drawings.isDirty(docId)); if (d.cursor > k) keep(idAt(d.cursor - 1));
+        if (!controller.undo(docId)) break;
+      }
+      return undefined;
+    }
+    if (!change && k > 0 && pagesToo && !lost) { plain(d.cursor - 1); return undefined; }
+    if (change || k === 0) drawings.dropFloor(docId);
   }
-  for (;;) {
-    const now = controller.current(docId).id, before = revs()[d.cursor - 1]?.id, put = onlyPut(now);
-    if (before === undefined) return undefined;
-    /* what was drawn after it and undone can be done again after it */
-    keep(now, drawings.isDirty(docId)); if (put) keep(before); else leftAt.set(now, drawings.freshCount(docId));
-    if (!controller.undo(docId) || !put || !drawings.atFloor(docId)) return undefined;
-  }
+  if (drawings.canUndo(docId)) { drawings.undo(docId); return at; }
+  if (pagesToo && !lost && before !== undefined) plain(d.cursor - 1);
+  return undefined;
 }
+const samePages = (a: Map<number, DPage>, b: Map<number, DPage>) => { const flat = (m: Map<number, DPage>) => JSON.stringify([...m].sort((x, y) => x[0] - y[0])); return flat(a) === flat(b); };
 
 /** Time Machine: goes to another version of the file with the drawings that version has. Drawings not in the file yet
  *  are put in first, as a version of their own, so going back loses nothing. A Write document or a deck keeps its work
