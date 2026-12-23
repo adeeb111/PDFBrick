@@ -108,7 +108,7 @@ export function currencies(units: string[]): { all: string[]; of: (u: string) =>
   return { all: one ? all.filter(u => u !== '$') : all, of: u => (one && u === '$' ? one : u) };
 }
 
-const BALANCE = /balance|solde|saldo|kontostand|running|cumulat|رصيد|ব্যাল[ো]ন্স|স্থিতি|余额|結餘|结余|残高/i;
+const BALANCE = /balance|solde|saldo|kontostand|running|cumulat|رصيد|ব্যালেন্স|ব্যালান্স|স্থিতি|余额|結餘|结余|残高/i;
 /** `cur`: the currency of each cell, where its format says one. */
 export function analyse(shown: string[][], comma = (1.5).toLocaleString(locale()).includes(','), num?: (number | undefined)[][], cur?: (string | undefined)[][]): Dash | { error: string } {
   /* (a percentage is added up as the figure shown: 12% counts 12) */
