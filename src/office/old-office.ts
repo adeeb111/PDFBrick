@@ -42,7 +42,7 @@ export async function fromOld(name: string, b: Uint8Array): Promise<Old & { name
   const kind = NEW[endOf(name)], as = writtenAs(name, b);
   try {
     const r = as ? await fromWritten(as, b, name.replace(/\.[^.]+$/, '')) : kind === 'xlsx' ? (await import('./old-xls')).readXls(b) : kind === 'pptx' ? await (await import('./old-ppt')).readPpt(b) : (await import('./old-doc')).readDoc(b);
-    return { ...r, name: name.replace(/\.[^.]+$/, `.${kind}`) };
+    return { ...r, name: name.replace(/\.[^.]+$/, () => `.${kind}`) };
   } catch (e) {
     /* (the readers say what is wrong with a plain Error; anything else is a file they could not follow) */
     if (e instanceof Locked || (e as Error)?.constructor === Error) throw e; throw new Error('it is damaged, or not a file of that kind');

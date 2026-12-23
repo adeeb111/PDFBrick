@@ -318,7 +318,7 @@ export function drawNotes(pages: Page[], st: Style, words: Words, m: Measure): D
       head += `<path d="${handLine(cx - tw / 2, top + full * 1.25, cx + tw / 2, top + full * 1.25, rnd, 1.4)}" fill="none" stroke="${th.accent}" stroke-width="${f1(base * 0.18)}" stroke-linecap="round"/>`;
       if (pg.sub) head += put(c, cx, top + base * 3.6 + base, fit(pg.sub, base * 1.05, room, m), ` fill="${th.ink}"`, pg.sub, { mid: true, flip: other(pg.sub) });
     }
-    const tag = N > 1 ? `${st.tag ? `${st.tag} · ` : ''}${words.page.replace('{n}', String(i + 1)).replace('{all}', String(N))}` : st.tag;
+    const tag = N > 1 ? `${st.tag ? `${st.tag} · ` : ''}${words.page.replace('{n}', () => String(i + 1)).replace('{all}', () => String(N))}` : st.tag;
     if (tag) { const tw = m(tag, base * 0.85) + base * 1.4, x0 = W - right - tw; head += `<path d="${handBox(x0, base * 0.5, tw, base * 1.6, rnd, 0.8, 6)}" fill="none" stroke="${th.box}" stroke-width="1.3"/>${put(c, x0 + tw / 2, base * 0.5 + base * 1.1, base * 0.85, ` fill="${th.ink}"`, tag, { mid: true, flip: readsFromRight(tag) !== c.rtl })}`; }
     if (st.footer) head += `<path d="${handLine(left, H - base * 2.2, W - right, H - base * 2.2, rnd, 1)}" fill="none" stroke="${th.ink}" stroke-width="1.2"/>${put(c, left + (W - left - right) / 2, H - base * 0.9, fit(st.footer, base * 0.95, W - left - right, m), ` fill="${th.ink}"`, st.footer, { mid: true, flip: readsFromRight(st.footer) !== c.rtl })}`;
     return { w: W, h: H, svg: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" font-family="'${font.family}', 'Segoe Print', cursive">${c.rtl ? `<g transform="matrix(-1 0 0 1 ${W} 0)">` : ''}${bg}${head}${pg.svg.join('')}${c.rtl ? '</g>' : ''}</svg>` };

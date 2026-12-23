@@ -207,7 +207,7 @@ const fromRight = (s: string) => /^[^\p{L}]*[\p{Script=Arabic}\p{Script=Hebrew}\
 /** The slides of a deck. `picture`: a chart as a picture with its numbers on it (none: made in the app). */
 export async function deckPages(d: DeckSpec, picture: (s: ChartSpec, w: number, h: number) => Promise<string>): Promise<DPage[]> {
   const th: DeckTheme = THEMES.find(x => x.name === d.look) ?? THEMES[0], ink = th.text, accent = readable(th.accent, th.bg, 4.6), soft = readable(mix(th.text, th.bg, 0.3), th.bg, 5), panel = mix(th.bg, th.text, 0.06);
-  const font = (html: string, head = false) => html.replace(/style="/g, `style="font-family:'${head ? th.head : th.body}';`);
+  const font = (html: string, head = false) => html.replace(/style="/g, () => `style="font-family:'${head ? th.head : th.body}';`);
   const T = (s: string, size: number, o: { color?: string; align?: string; weight?: number; head?: boolean } = {}) => { const r = fromRight(s), h = font(text(s, size, o.color ?? ink, o.align ?? (r ? 'right' : 'left'), o.weight ?? 400), o.head); return r ? h.replace('<p ', '<p dir="rtl" ') : h; };
   const bullets = (l: string[], size: number, gap: number) => { const r = fromRight(l[0]); return `<ul${r ? ' dir="rtl"' : ''} style="margin:0;padding-${r ? 'right' : 'left'}:${Math.round(size * 1.1)}px">${l.map(s => `<li style="font-family:'${th.body}';font-size:${size}px;line-height:1.3;color:${ink};margin:0 0 ${gap}px${r ? ';text-align:right' : ''}">${esc(s)}</li>`).join('')}</ul>`; };
   const page = (title: string, notes?: string): DPage => {

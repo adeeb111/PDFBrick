@@ -76,7 +76,7 @@ export function lookOf(css: string): Look {
   return { accent, text: v('text') ?? LOOK.text, bg: v('bg') ?? LOOK.bg, font, radius: px('radius', LOOK.radius), space: px('space', LOOK.space) };
 }
 /** The style sheet with its look block put in (or replaced). */
-export const withLook = (css: string, l: Look) => /\/\* site-look: start[\s\S]*?site-look: end \*\//.test(css) ? css.replace(/\/\* site-look: start[\s\S]*?site-look: end \*\//, lookCss(l)) : `${lookCss(l)}\n${css}`;
+export const withLook = (css: string, l: Look) => /\/\* site-look: start[\s\S]*?site-look: end \*\//.test(css) ? css.replace(/\/\* site-look: start[\s\S]*?site-look: end \*\//, () => lookCss(l)) : `${lookCss(l)}\n${css}`;
 
 // ---------------------------------------------------------------- the base every site page starts from
 /* each value reads the look, with the default after it, so a section stays right in a page without the look */

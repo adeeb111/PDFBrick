@@ -198,7 +198,7 @@ function htmlTable(t: HTMLTableElement, w: number, link?: (url: string) => strin
       if (bold) paras = paras.replace(/ b="0"/g, ' b="1"');
       else if (ts) paras = paras.replace(/(<a:rPr\b[^>]*?) b="0"/g, '$1').replace(/(<a:rPr\b[^>]*?) i="0"/g, '$1');
       if (colr) paras = paras.replace(/<a:rPr([^>]*)>(?!<a:solidFill>)/g, `<a:rPr$1><a:solidFill><a:srgbClr val="${colr}"/></a:solidFill>`);
-      if (al) paras = paras.replace(/<a:pPr(?![^>]*algn)/g, `<a:pPr algn="${al}"`);
+      if (al) paras = paras.replace(/<a:pPr(?![^>]*algn)/g, () => `<a:pPr algn="${al}"`);
       cells += `<a:tc${span > 1 ? ` gridSpan="${span}"` : ''}${c.rowSpan > 1 ? ` rowSpan="${c.rowSpan}"` : ''}><a:txBody><a:bodyPr/><a:lstStyle/>${paras}</a:txBody>${ts ? `<a:tcPr>${fill ? `<a:solidFill><a:srgbClr val="${fill}"/></a:solidFill>` : ''}</a:tcPr>` : `<a:tcPr><a:lnL ${LINE}</a:lnL><a:lnR ${LINE}</a:lnR><a:lnT ${LINE}</a:lnT><a:lnB ${LINE}</a:lnB>${fill ? `<a:solidFill><a:srgbClr val="${fill}"/></a:solidFill>` : '<a:noFill/>'}</a:tcPr>`}</a:tc>`;
     }
     for (let k = r.length; k < n; k++) cells += empty();
@@ -710,7 +710,7 @@ export function pptxToSlides(bytes: Uint8Array, /** only these slide parts (the 
           let html = tb ? txHtml(tb, ph && /title/i.test(pht) ? (pht === 'subTitle' ? 24 : 36) : 18, styles, linkOf) : '';
           /* words with no colour of their own have the one their shape's style gives them (white on PowerPoint's blue) */
           const fr = !ph && html ? first([...el.children].find(c => c.localName === 'style') ?? el, 'fontRef') : undefined, fc = fr ? color(fr) : undefined;
-          if (fc) html = html.replace(/<(p|li)\b([^>]*)>/g, (w, tag, a: string) => (/[";\s]color:/.test(a) ? w : / style="/.test(a) ? `<${tag}${a.replace(/ style="/, ` style="color:${fc};`)}>` : `<${tag}${a} style="color:${fc}">`));
+          if (fc) html = html.replace(/<(p|li)\b([^>]*)>/g, (w, tag, a: string) => (/[";\s]color:/.test(a) ? w : / style="/.test(a) ? `<${tag}${a.replace(/ style="/, () => ` style="color:${fc};`)}>` : `<${tag}${a} style="color:${fc}">`));
           /* a link on the whole shape (click it to go to a slide or a page) becomes a link over its words */
           const shl = byLocal(el, 'cNvPr')[0] ? [...byLocal(el, 'cNvPr')[0].children].find(c => c.localName === 'hlinkClick') : undefined;
           const shref = shl ? linkOf(shl.getAttributeNS(R, 'id') || shl.getAttribute('r:id') || '', shl.getAttribute('action') ?? '') : null;

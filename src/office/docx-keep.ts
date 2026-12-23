@@ -221,7 +221,7 @@ export function restoreTable(fresh: string, orig: string | undefined, same: Pics
       /* (the heading row and banding as set here, Word's other style options as it wrote them) */
       const oLook = kid(oPr, 'w:tblLook'), fLook = kid(k, 'w:tblLook');
       const look = fLook && oLook ? lookXml({ ...lookIn(oLook), firstRow: lookIn(fLook).firstRow, noHBand: lookIn(fLook).noHBand }) : fLook;
-      const kk = look && look !== fLook ? k.replace(fLook!, look) : k;
+      const kk = look && look !== fLook ? k.replace(fLook!, () => look) : k;
       return withKids(oPr, kk, [...(autoOf(oPr) === autoOf(k) ? ['w:tblStyle'] : ['w:tblStyle', 'w:tblW', 'w:tblLayout']), ...(styleOf(oPr) === styleOf(k) ? [] : ['w:tblBorders', 'w:shd']), ...(look ? ['w:tblLook'] : [])], TBLPR);
     }
     /* the columns as Word wrote them while they are as many and about as wide (no more than rounding apart) */
@@ -422,7 +422,7 @@ function paraBack(made: string, orig: string): string {
     const add = kidsOf(was).filter(c => PPR_UNSEEN.includes(nameOf(c)) && !have.includes(nameOf(c)) && (first || nameOf(c) !== 'w:framePr'));
     first = false;
     let own = kidsOf(pr);
-    const put = (name: string, attrs: string) => { own = own.some(c => nameOf(c) === name) ? own.map(c => (nameOf(c) === name ? c.replace(/\s*\/>$/, `${attrs}/>`) : c)) : [...own, `<${name}${attrs}/>`]; };
+    const put = (name: string, attrs: string) => { own = own.some(c => nameOf(c) === name) ? own.map(c => (nameOf(c) === name ? c.replace(/\s*\/>$/, () => `${attrs}/>`) : c)) : [...own, `<${name}${attrs}/>`]; };
     if (line && (rule === 'exact' || rule === 'atLeast') && usual(val(own.find(c => nameOf(c) === 'w:spacing'), 'line'))) { own = own.map(c => (nameOf(c) === 'w:spacing' ? c.replace(/\s+w:line(?:Rule)?="[^"]*"/g, '') : c)); put('w:spacing', ` w:line="${line}" w:lineRule="${rule}"`); }
     if (right && ['right', 'end'].every(a => val(own.find(c => nameOf(c) === 'w:ind'), a) === undefined)) put('w:ind', ` w:right="${right}"`);
     const all = [...own, ...add]; if (!all.length) return k;
@@ -473,7 +473,7 @@ export function numbersBack(made: string, orig: string[], N: Numbers, alone = fa
     const own2 = /<w:pStyle w:val="([^"]*)"/.exec(m.x)?.[1] ?? '', as = m.list ? o.lvl : o.shown, like = own2 === 'ListParagraph' && m.lvl === as, st = like ? o.style : own2;
     if (like && st !== own2) m.x = m.x.replace('<w:pStyle w:val="ListParagraph"/>', () => (st ? `<w:pStyle w:val="${st}"/>` : ''));
     const put = m.lvl === as && !o.np && st === o.style ? `<w:numPr w:pbf="${m.lvl}:${m.kind}"/>` : `<w:numPr><w:ilvl w:val="${m.lvl === as ? o.lvl : m.lvl}"/><w:numId w:pbo="${o.id}" w:pbf="${m.kind}"/></w:numPr>`;
-    out = out.slice(0, m.at) + m.x.replace(m.np, put) + out.slice(m.end);
+    out = out.slice(0, m.at) + m.x.replace(m.np, () => put) + out.slice(m.end);
   }
   return out;
 }

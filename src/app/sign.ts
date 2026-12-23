@@ -19,6 +19,23 @@ export function trimmed(c: HTMLCanvasElement): { src: string; w: number; h: numb
   return { src: out.toDataURL('image/png'), w, h };
 }
 
+/** How far down the page the signature goes, by its middle (0 the top, 1 the foot): the lower part of the page, unless
+ *  that is not in view. Then the middle of what the person is looking at, so it is not put somewhere they must drag it
+ *  back from (`shown`: where the page and the window it is seen through are on the screen). */
+export function signAt(shown: { top: number; height: number; from: number; to: number } | null, usual = 0.78): number {
+  if (!shown || shown.height <= 0) return usual;
+  const a = Math.max(0, (shown.from - shown.top) / shown.height), b = Math.min(1, (shown.to - shown.top) / shown.height);
+  if (b <= a || (usual > a + 0.02 && usual < b - 0.02)) return usual;
+  return (a + b) / 2;
+}
+/* the page in view and its window, in Read, Edit or Draw */
+function inView(page: number) {
+  const el = document.querySelector<HTMLElement>(`.viewer .page[data-i="${page}"], .viewer .page:not([data-i])`), v = el?.closest('.viewer');
+  if (!el || !v) return null;
+  const r = el.getBoundingClientRect(), o = v.getBoundingClientRect();
+  return { top: r.top, height: r.height, from: o.top, to: o.bottom };
+}
+
 export function openSign() {
   const id = state.activeDoc;
   if (!id) { toast(t('Open the PDF to sign first.')); return; }
@@ -58,11 +75,11 @@ export function openSign() {
   const place = async (sig: { src: string; w: number; h: number }) => {
     /* (the page in view, or the last one when the file has fewer pages by now) */
     const rev = controller.current(id), page = Math.min(state.currentPage, rev.pageCount - 1);
-    // in the lower part of the page, centred, and always on it (a small or wide page included)
+    // in the part of the page in view, centred, and always on the page (a small or wide page included)
     let pw = 595, ph = 842;
     try { const sz = (await renderer.sync(id, rev.id, rev.bytes)).doc.pages[page]?.size; if (sz) { pw = sz.width; ph = sz.height; } } catch { /* A4 */ }
     const w = Math.min(150, pw * 0.4), h = (sig.h / sig.w) * w;
-    const x = Math.max(8, pw / 2 - w / 2), y = Math.max(8, Math.min(ph - h - 24, ph * 0.76));
+    const x = Math.max(8, pw / 2 - w / 2), y = Math.max(8, Math.min(ph - h - 24, ph * signAt(inView(page)) - h / 2));
     const pic = `DI:${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
     drawings.change(id, page, q => { q.pics.push({ id: pic, x, y, w, h, src: sig.src }); });
     close();

@@ -286,7 +286,7 @@ const invoiceTracker = () => sheetFrom('Invoice tracker', [
 const mcq = () => {
   const qs = Array.from({ length: 10 }, (_, i) => i + 1);
   // the options indented under their question, each with a circle to fill in
-  const opts = (n: number) => ['A', 'B', 'C', 'D'].map((l, k) => blk('nospacing', `○  ${l}.  Option ${l.toLowerCase()} for question ${n}`).replace('style="', `style="margin-left:22px;${k === 3 ? 'margin-bottom:6px;' : ''}line-height:1.5;`)).join('');
+  const opts = (n: number) => ['A', 'B', 'C', 'D'].map((l, k) => blk('nospacing', `○  ${l}.  Option ${l.toLowerCase()} for question ${n}`).replace('style="', () => `style="margin-left:22px;${k === 3 ? 'margin-bottom:6px;' : ''}line-height:1.5;`)).join('');
   return [
     blk('title', 'Multiple-choice test'),
     blk('subtitle', 'Subject · class · time allowed'),

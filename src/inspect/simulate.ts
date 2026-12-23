@@ -149,7 +149,7 @@ export function formatLike(value: number, like: string): string {
   const lakh = /\d,\d\d,\d{3}$/.test(intPart.replace(/[^\d,]/g, ''));
   const v = Math.abs(value) / n.scale;
   let [int, frac] = v.toFixed(n.decimals).split('.');
-  if (group) int = lakh && group === ',' ? int.replace(/(\d)(?=(\d\d)*\d{3}$)/g, '$1,') : int.replace(/\B(?=(\d{3})+(?!\d))/g, group);
+  if (group) int = lakh && group === ',' ? int.replace(/(\d)(?=(\d\d)*\d{3}$)/g, '$1,') : int.replace(/\B(?=(\d{3})+(?!\d))/g, () => group);
   let digits = `${int}${frac ? dec + frac : ''}`;
   if (arabic) digits = digits.replace(/[.,]/g, c => (c === '.' ? '\u066b' : '\u066c'));
   /* in the digits `like` uses */

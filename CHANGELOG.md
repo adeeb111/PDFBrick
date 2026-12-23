@@ -25,6 +25,8 @@ Holds everything made for 1.2.1, which was not released.
 - Word to PDF by PDFBrick: a picture not read in time was missing from the PDF
 - An AI app that asked for the settings of Word to PDF left Word running out of sight
 - Paper to Data: a list with no total says which line had no amount read, instead of leaving it out of the sum unsaid
+- Excel: a formula or number format with `[$$-409]` in it, or a cell with words such as `$'`, came back changed after a save
+- A signature is put in the part of the page you are looking at, not further down the page
 - Uninstalling now and then left the earlier versions of saved files on the PC
 - 86 findings on 1.2.0: Excel, Paper to Data and OCR, Print Studio, PDF page tools, projects, Brick Graph, Word, Slides,
   Web Studio and the page reader

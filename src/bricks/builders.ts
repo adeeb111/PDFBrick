@@ -109,7 +109,7 @@ async function shrinkPicture(name: string, b: Uint8Array): Promise<{ name: strin
     /* a PNG, GIF or WebP may be see-through: it becomes a kind that can be too */
     const kind = b[0] === 0x89 ? 'png' : b[0] === 0x47 || b[0] === 0x52 ? 'webp' : 'jpeg';
     const blob = await cv.convertToBlob({ type: `image/${kind}`, quality: 0.85 });
-    return { name: name.replace(/\.[^.]+$/, `.${kind === 'jpeg' ? 'jpg' : kind}`), bytes: new Uint8Array(await blob.arrayBuffer()), shrunk: true };
+    return { name: name.replace(/\.[^.]+$/, () => `.${kind === 'jpeg' ? 'jpg' : kind}`), bytes: new Uint8Array(await blob.arrayBuffer()), shrunk: true };
   } catch { return { name, bytes: b, shrunk: false }; }
 }
 

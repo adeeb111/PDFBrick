@@ -48,7 +48,7 @@ export function answered(pr: string, now: string, was: string): string {
   if (/<w14:checkbox\b/.test(x)) {
     const code = parseInt(get(x, 'w14:checkedState') ?? '2612', 16), on = /[\u2611\u2612\u2713\u2714]/.test(said) || (code > 0 && code < 0x110000 && said.includes(String.fromCodePoint(code)));
     value = on ? 'true' : 'false';
-    x = /<w14:checked\b/.test(x) ? x.replace(/<w14:checked\b[^>]*\/>/, `<w14:checked w14:val="${on ? 1 : 0}"/>`) : x.replace(/<w14:checkbox\b[^>]*?(\/?)>/, (_m, shut: string) => `<w14:checkbox><w14:checked w14:val="${on ? 1 : 0}"/>${shut ? '</w14:checkbox>' : ''}`);
+    x = /<w14:checked\b/.test(x) ? x.replace(/<w14:checked\b[^>]*\/>/, () => `<w14:checked w14:val="${on ? 1 : 0}"/>`) : x.replace(/<w14:checkbox\b[^>]*?(\/?)>/, (_m, shut: string) => `<w14:checkbox><w14:checked w14:val="${on ? 1 : 0}"/>${shut ? '</w14:checkbox>' : ''}`);
   } else if (/<w:date\b/.test(x)) {
     const day = dayOf(said, `${text(get(x, 'w:dateFormat') ?? 'yyyy-MM-dd')}@@${get(x, 'w:lid') ?? 'en-US'}`), as = get(x, 'w:storeMappedDataAs') ?? 'dateTime';
     if (day) value = as === 'text' ? said : as === 'date' ? day : `${day}T00:00:00`;

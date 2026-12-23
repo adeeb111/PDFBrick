@@ -145,7 +145,7 @@ export function followUp(prev: string, text: string): string | null {
   const p = prev.trim().replace(/[?.!]+$/, '');
   /* a time for a time: "last year" in place of "this year", "in March" in place of "in February" */
   const TIME = /\b(?:(?:this|last|next|previous)\s+(?:year|month|week|quarter)|in\s+(?:january|february|march|april|may|june|july|august|september|october|november|december|\d{4})|(?:19|20)\d{2}|today|yesterday)\b/i;
-  if (TIME.test(rest) && rest.split(/\s+/).length <= 4) return TIME.test(p) ? `${p.replace(TIME, rest)}?` : `${p} ${rest}?`;
+  if (TIME.test(rest) && rest.split(/\s+/).length <= 4) return TIME.test(p) ? `${p.replace(TIME, () => rest)}?` : `${p} ${rest}?`;
   /* a new subject after the same question words: "what is the" + "deposit" */
   const head = /^(what(?:'s| is| are| was| were)?(?:\s+the)?|how (?:much|many|long)(?:\s+(?:is|are|was|were|did|do|does))?(?:\s+the)?|when (?:does|do|did|is|was|will)(?:\s+the)?|who (?:is|are|was)(?:\s+the)?|where (?:is|are)(?:\s+the)?)\b/i.exec(p);
   if (head && !/^(that|this|it|those|these|the same)\b/i.test(rest)) return `${head[1]} ${rest.replace(/^the\s+/i, '')}?`;

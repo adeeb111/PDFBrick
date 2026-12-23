@@ -33,7 +33,7 @@ export async function readMessage(raw: Uint8Array | string): Promise<Mail> {
     if (!id || !bytes || !/^image\/(png|jpeg)$/i.test(a.mimeType ?? '')) continue;
     const ref = new RegExp(`(["'])cid:${id.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\1`, 'gi');
     if (!ref.test(html)) continue;
-    html = html.replace(ref, `"data:${a.mimeType.toLowerCase()};base64,${toBase64(bytes)}"`);
+    html = html.replace(ref, () => `"data:${a.mimeType.toLowerCase()};base64,${toBase64(bytes)}"`);
     shown.add(a);
   }
   return {

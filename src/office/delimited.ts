@@ -296,7 +296,7 @@ export function readTable(bytes: Uint8Array, name: string): Table {
     rows = rows.map(r => r.slice());
     for (const [r, c, code, v] of codes.at) { rows[r][c] = withCode(rows[r][c], code, v); if (rows[r][c] !== v && r < MAX_ROWS && c < MAX_COLS) was.push([r, c, v]); }
     /* (what is said names the amount as it is in the file) */
-    const first = codes.at.find(([, , , v]) => /\d[.,]\d{3}(?!\d)/.test(v)); if (first) notes.forEach((n, i) => { const m = /\d[\d.,]* €/.exec(n)?.[0]; const own = m && codes.at.find(([, , , v]) => v.includes(m.slice(0, -2))); if (own) notes[i] = n.replace(m!, own[3].trim()); });
+    const first = codes.at.find(([, , , v]) => /\d[.,]\d{3}(?!\d)/.test(v)); if (first) notes.forEach((n, i) => { const m = /\d[\d.,]* €/.exec(n)?.[0]; const own = m && codes.at.find(([, , , v]) => v.includes(m.slice(0, -2))); if (own) notes[i] = n.replace(m!, () => own[3].trim()); });
   }
   { const own = rows; rows = dayOrder(own); if (rows !== own) rows.forEach((r, ri) => { if (ri < MAX_ROWS) r.forEach((v, ci) => { if (ci < MAX_COLS && v !== own[ri][ci]) was.push([ri, ci, own[ri][ci]]); }); }); }
   if (rows.length > MAX_ROWS) { rows.length = MAX_ROWS; notes.push(t('The file has more than {rows} rows, the most a sheet holds; the rows after that were left out.', { rows: MAX_ROWS.toLocaleString(currentLang()) })); }

@@ -169,7 +169,7 @@ function askGrid(q: string, g: Grid, quiet: Set<string>, now: Date): Omit<BookRe
     const second = new RegExp(String.raw`(?:\band|${JOIN}) ([\p{L}\p{N}]+)`, 'gu');
     for (const m of rest2.matchAll(second)) if (named(g.cols, headWords(m[1])).some(c => c !== group) || (dates.length && /^(day|week|month|quarter|year)s?$/.test(m[1]))) return null;
     /* "top 5 customers by amount": by what they are ranked, not grouped */
-    if (group.kind === 'number' && !group.id && (op === 'max' || op === 'min')) { group = undefined; left = left.replace(by[0], ` ${by[1]} `); }
+    if (group.kind === 'number' && !group.id && (op === 'max' || op === 'min')) { group = undefined; left = left.replace(by[0], () => ` ${by[1]} `); }
     else left = left.replace(by[0], ' ');
   }
   /* an amount: over 500, between 10 and 20 */

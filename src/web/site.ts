@@ -87,7 +87,7 @@ export function pageFrom(layout: string, title: string, siteName: string, t: (s:
   /* every page has one main heading: without the big opening, its first heading is the main one */
   let body = l.sections.map(id => `  ${all.get(id) ?? ''}`).join('\n');
   if (!/<h1\b/.test(body)) {
-    body = body.replace(/(<\/header>)/, `$1\n  <section class="site-title"><div class="site-wrap"><h1>${escHtml(title)}</h1></div></section>`);
+    body = body.replace(/<\/header>/, m => `${m}\n  <section class="site-title"><div class="site-wrap"><h1>${escHtml(title)}</h1></div></section>`);
     /* (a section heading that only says the page's name again goes) */
     body = body.replace(new RegExp(`<h2>${escHtml(title).replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}</h2>`), '');
   }

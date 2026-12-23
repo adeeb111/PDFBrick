@@ -359,7 +359,7 @@ export function toMarkdown(html: string, picture: (dataUrl: string) => string, p
       return [...e.children].filter(c => c.tagName === 'LI').map((li, i) => {
         const subs = [...li.children].filter(c => c.tagName === 'UL' || c.tagName === 'OL');
                 const lead = check ? `- [${li.getAttribute('data-check') === '1' ? 'x' : ' '}] ` : tag === 'OL' ? `${i + (Number(e.getAttribute('start') ?? 1) || 1)}. ` : '- ', under = indent + ' '.repeat(check ? 2 : lead.length);
-        const own = joined([...li.childNodes].filter(c => !subs.includes(c as Element))).trim().replace(/\n/g, `\n${under}`);
+        const own = joined([...li.childNodes].filter(c => !subs.includes(c as Element))).trim().replace(/\n/g, () => `\n${under}`);
         return `${indent}${lead}${own}\n${subs.map(s => block(s, under)).join('')}`;
       }).join('') + (indent ? '' : '\n');
     }

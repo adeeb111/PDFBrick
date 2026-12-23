@@ -43,7 +43,7 @@ export async function applyPageNumbers(bytes: Uint8Array, v: Record<string, unkn
       const total = String(Number(v.start) + pages.length - 1 + Math.max(0, after));
       for (const [k, i] of pages.entries()) {
         const page = doc.getPage(i), { w, h } = Stamper.size(page);
-        const s = fmt.replace(/\{n\}/g, String(Number(v.start) + k)).replace(/\{total\}/g, total);
+        const s = fmt.replace(/\{n\}/g, () => String(Number(v.start) + k)).replace(/\{total\}/g, () => total);
 
         await st.draw(page, [{ s, size, color: String(v.color), ...place(String(v.pos), w, h, Number(v.margin), size) }]);
       }

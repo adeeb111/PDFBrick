@@ -549,7 +549,7 @@ async function edit(el: HTMLElement, page: Page, ctx?: SiteCtx) {
         /* (one still in the site's file is taken out of it) */
         if (S!.textOf(site, b.dataset.rename) === null) { try { site.files.set(b.dataset.rename, await site.web!.a.read(site.web!.a.index.files.get(b.dataset.rename)!)); } catch { return; } }
         const html = S!.textOf(site, b.dataset.rename)!;
-        S!.put(site, b.dataset.rename, /<title[^>]*>[\s\S]*?<\/title>/i.test(html) ? html.replace(/(<title[^>]*>)[\s\S]*?(<\/title>)/i, (_m, a, z) => `${a}${esc(now)}${site.web ? '' : ` — ${esc(site.name)}`}${z}`) : html.replace(/<\/head>/i, `<title>${esc(now)}</title></head>`));
+        S!.put(site, b.dataset.rename, /<title[^>]*>[\s\S]*?<\/title>/i.test(html) ? html.replace(/(<title[^>]*>)[\s\S]*?(<\/title>)/i, (_m, a, z) => `${a}${esc(now)}${site.web ? '' : ` — ${esc(site.name)}`}${z}`) : html.replace(/<\/head>/i, () => `<title>${esc(now)}</title></head>`));
         S!.syncMenus(site); await reopen(ctx!.rel);
       }
       if (b.dataset.unpage) {

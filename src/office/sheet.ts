@@ -2567,7 +2567,7 @@ async function sheetsToPdf(book: Sheet[], calc: Calc, file = ''): Promise<Uint8A
         const out: Record<'L' | 'C' | 'R', string> = { L: '', C: '', R: '' }; if (!code) return out;
         let at: 'L' | 'C' | 'R' = 'C';
         for (const bit of code.split(/(&[LCR])/)) { if (/^&[LCR]$/.test(bit)) { at = bit[1] as 'L' | 'C' | 'R'; continue; } out[at] += bit; }
-        for (const z of ['L', 'C', 'R'] as const) out[z] = out[z].replace(/&&/g, '\u0000').replace(/&P/g, String(pi + 1)).replace(/&N/g, String(pageList.length)).replace(/&A/g, () => s.name.replace(/&/g, '\u0000')).replace(/&F/g, () => file.replace(/&/g, '\u0000')).replace(/&D/g, when.toLocaleDateString(lang)).replace(/&T/g, when.toLocaleTimeString(lang, { hour: '2-digit', minute: '2-digit' })).replace(/&"[^"]*"|&\d+|&[BIUSEXYKFZG](?:[0-9A-F]{6})?/g, '').replace(/\u0000/g, '&').trim();
+        for (const z of ['L', 'C', 'R'] as const) out[z] = out[z].replace(/&&/g, '\u0000').replace(/&P/g, () => String(pi + 1)).replace(/&N/g, () => String(pageList.length)).replace(/&A/g, () => s.name.replace(/&/g, '\u0000')).replace(/&F/g, () => file.replace(/&/g, '\u0000')).replace(/&D/g, () => when.toLocaleDateString(lang)).replace(/&T/g, () => when.toLocaleTimeString(lang, { hour: '2-digit', minute: '2-digit' })).replace(/&"[^"]*"|&\d+|&[BIUSEXYKFZG](?:[0-9A-F]{6})?/g, '').replace(/\u0000/g, '&').trim();
         return out;
       };
       for (const [code, y] of [[pr?.head, 0.3 * 72 + 8], [pr?.foot, PH - 0.3 * 72 - 4]] as const) {

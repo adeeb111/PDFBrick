@@ -53,7 +53,7 @@ async function standalone(d: Drawn, font: FontId): Promise<string> {
   const f = FONTS[font], data = async (file: string) => { const b = new Uint8Array(await (await fetch(fontUrl(file))).arrayBuffer()); let s = ''; for (let i = 0; i < b.length; i += 0x8000) s += String.fromCharCode(...b.subarray(i, i + 0x8000)); return `data:font/woff2;base64,${btoa(s)}`; };
   let css = `@font-face{font-family:'${f.family}';src:url(${await data(f.file)}) format('woff2')}`;
   if (f.bold) css += `@font-face{font-family:'${f.family}';font-weight:700;src:url(${await data(f.bold)}) format('woff2')}`;
-  return d.svg.replace(/^<svg([^>]*)>/, `<svg$1><defs><style>${css}</style></defs>`);
+  return d.svg.replace(/^<svg([^>]*)>/, (_w, a) => `<svg${a}><defs><style>${css}</style></defs>`);
 }
 async function png(d: Drawn, font: FontId, scale: number): Promise<Uint8Array> {
   const svg = await standalone(d, font), img = new Image();

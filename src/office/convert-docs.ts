@@ -61,7 +61,7 @@ export function tableSlides(title: string, rows: string[][], uid: (p: 'TF:' | 'T
 /** Slides from an outline: a title slide, then a slide a heading (one with many lines goes on over more slides, at most
  *  six points each) and its tables. A point too long for a slide is shortened there, and stands whole in the slide's notes. */
 export function slidesFrom(given: Part[], name: string, id: () => string, size = { w: 960, h: 540 }): DPage[] {
-  const parts = [...given], uid = (p: string) => id().replace(/^\w+:/, p);
+  const parts = [...given], uid = (p: string) => id().replace(/^\w+:/, () => p);
   const note = (texts: string[]) => (texts.length ? [{ id: uid('DN:'), text: texts.join('\n\n'), x: 10, y: 10 }] : []);
   const first = parts.length && !parts[0].points.length && !parts[0].tables?.length ? parts.shift()!.title : name;
   const long = (s: string, n: number) => (s.length > n ? [s] : []);

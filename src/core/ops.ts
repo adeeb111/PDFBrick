@@ -370,8 +370,8 @@ function carriedXmp(src: PDFDocument, tagged: boolean): string | undefined {
     const now = new Date().toISOString().replace(/\.\d+Z$/, 'Z'), id = typeof crypto !== 'undefined' && crypto.randomUUID ? `uuid:${crypto.randomUUID()}` : undefined;
     const set = (prop: string, value: string | undefined) => {
       const p = prop.replace(':', '\\:');
-      xml = xml.replace(new RegExp(`(<${p}(?=[\\s>])[^>]*>)[^<]*(</${p}\\s*>)`, 'g'), value === undefined ? '' : `$1${value}$2`)
-        .replace(new RegExp(`(\\s${p}\\s*=\\s*)("[^"]*"|'[^']*')`, 'g'), value === undefined ? '' : `$1"${value}"`);
+      xml = xml.replace(new RegExp(`(<${p}(?=[\\s>])[^>]*>)[^<]*(</${p}\\s*>)`, 'g'), (_w, a, b) => (value === undefined ? '' : `${a}${value}${b}`))
+        .replace(new RegExp(`(\\s${p}\\s*=\\s*)("[^"]*"|'[^']*')`, 'g'), (_w, a) => (value === undefined ? '' : `${a}"${value}"`));
     };
     for (const p of ['xmp:ModifyDate', 'xmp:MetadataDate']) set(p, now);
     set('xmpMM:InstanceID', id);

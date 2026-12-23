@@ -176,7 +176,7 @@ function placed(o: string, d: number[], f: string): string | null {
   const at = placeOf(f);
   if (xf || !at) return null;
   const put = `<a:xfrm><a:off x="${at[0]}" y="${at[1]}"/><a:ext cx="${at[2]}" cy="${at[3]}"/></a:xfrm>`;
-  if (/<(?:[\w-]+:)?spPr\s*\/>/.test(o)) return o.replace(/<((?:[\w-]+:)?)spPr\s*\/>/, `<$1spPr>${put}</$1spPr>`);
+  if (/<(?:[\w-]+:)?spPr\s*\/>/.test(o)) return o.replace(/<((?:[\w-]+:)?)spPr\s*\/>/, (_w, p) => `<${p}spPr>${put}</${p}spPr>`);
   return /<(?:[\w-]+:)?spPr\b[^>]*>/.test(o) ? o.replace(/<(?:[\w-]+:)?spPr\b[^>]*>/, w => w + put) : null;
 }
 

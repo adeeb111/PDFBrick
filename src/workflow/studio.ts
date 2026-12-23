@@ -362,7 +362,7 @@ async function schedule(f: Workflow, { U, B }: Parts) {
   if (!v) return;
   const file = String(v.flow).trim().replace(/"/g, ''), folder = String(v.folder).trim().replace(/"/g, ''), full = /^([A-Za-z]:\\|\\\\[^\\]+\\[^\\]+)/;
   if (!full.test(file) || !/\.brickflow$/i.test(file) || !full.test(folder)) { toast(t('Give both in full, from the drive on, and the file’s name with .brickflow at its end.'), 'bad'); return; }
-  const line = U.scheduleLine(f.name, file, folder, mods.map(m => file.replace(/[^\\]+$/, m)));
+  const line = U.scheduleLine(f.name, file, folder, mods.map(m => file.replace(/[^\\]+$/, () => m)));
   if (U.tooLong(line)) { toast(t('Windows takes at most 261 characters for a scheduled command, and this is longer: use a folder with a shorter name.'), 'bad'); return; }
   const copy = await askForm(t('Run it on a schedule'), [
     { k: 'area', id: 'line', label: t('Command'), value: line, rows: 4, mono: true },

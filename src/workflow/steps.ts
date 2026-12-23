@@ -115,7 +115,7 @@ export const STEPS: StepDef[] = [
     run: async (b, p) => {
       const { stamp, STAMPS } = await import('../core/pages-tools');
       const n = (await PDFDocument.load(b, { updateMetadata: false })).getPageCount();
-      const sub = String(p.sub || '').replace(/\{date\}/g, new Date().toLocaleDateString(currentLang()));
+      const sub = String(p.sub || '').replace(/\{date\}/g, () => new Date().toLocaleDateString(currentLang()));
       return stamp(b, { word: String(p.word), color: STAMPS[String(p.word)] ?? '#5B6270', pages: p.all ? [...Array(n).keys()] : [0], spot: String(p.spot) as 'tr', ...(sub ? { sub } : {}) });
     } },
   { id: 'flatten', label: 'Flatten form fields', defaults: {}, summary: () => t('Fix filled-in fields into the pages'), fields: () => [{ k: 'note', text: 'Filled values stay visible but can no longer be changed.' }],

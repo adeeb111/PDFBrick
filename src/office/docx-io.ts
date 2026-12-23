@@ -617,7 +617,7 @@ export function htmlToDocx(html: string, page: { w: number; h: number; margin: n
     const items = list.map((n, i) => {
       const body = blocks(new DOMParser().parseFromString(`<body>${n.html}</body>`, 'text/html').body) || '<w:p/>';
       const mark = `<w:r><w:rPr><w:vertAlign w:val="superscript"/></w:rPr><w:${kind}Ref/></w:r><w:r><w:t xml:space="preserve"> </w:t></w:r>`;
-      const first = body.replace(/^(<w:p>(?:<w:pPr>[\s\S]*?<\/w:pPr>)?)/, `$1${mark}`).replace(/^<w:p\/>/, `<w:p>${mark}</w:p>`);
+      const first = body.replace(/^<w:p>(?:<w:pPr>[\s\S]*?<\/w:pPr>)?/, m => `${m}${mark}`).replace(/^<w:p\/>/, () => `<w:p>${mark}</w:p>`);
       return `<w:${kind} w:id="${i + 1}">${first}</w:${kind}>`;
     }).join('');
     const own = media.splice(m0), ownLinks = links.splice(l0); hfMedia.push(...own);
@@ -707,8 +707,8 @@ export function htmlToDocx(html: string, page: { w: number; h: number; margin: n
   for (const m of media) files[`word/media/${m.name}`] = m.bytes;
   for (const c of charts) {
     files[`word/charts/${c.name}`] = c.xml;
-    files['[Content_Types].xml'] = (files['[Content_Types].xml'] as string).replace('</Types>', `<Override PartName="/word/charts/${c.name}" ContentType="application/vnd.openxmlformats-officedocument.drawingml.chart+xml"/></Types>`);
-    files['word/_rels/document.xml.rels'] = (files['word/_rels/document.xml.rels'] as string).replace('</Relationships>', `<Relationship Id="${c.rid}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/chart" Target="charts/${c.name}"/></Relationships>`);
+    files['[Content_Types].xml'] = (files['[Content_Types].xml'] as string).replace('</Types>', () => `<Override PartName="/word/charts/${c.name}" ContentType="application/vnd.openxmlformats-officedocument.drawingml.chart+xml"/></Types>`);
+    files['word/_rels/document.xml.rels'] = (files['word/_rels/document.xml.rels'] as string).replace('</Relationships>', () => `<Relationship Id="${c.rid}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/chart" Target="charts/${c.name}"/></Relationships>`);
   }
   /* the works cited, where Word's Source Manager and bibliography find them */
   if (page.sources?.length) {
@@ -1400,7 +1400,7 @@ export function docxToHtml(bytes: Uint8Array): ImportedDoc {
       if (tocStyle) { close(0); if (tocOpen !== tocStyle) {
         /* its own settings (which levels, which styles), as Word's field has them */
         const ins = byLocal(c, 'instrText').map(e => e.textContent ?? '').join('').trim().replace(/\s+/g, ' '), own = /^TOC\b[^]*?(?= (?:HYPERLINK|PAGEREF)\b|$)/.exec(ins)?.[0] ?? '';
-        out += `<div data-toc="1"${TOC_OK.test(own) ? ` data-instr="${esc(own).replace(/"/g, '&quot;')}"` : ''}>${tocLine(c)}</div>`; tocOpen = tocStyle; } else out = out.replace(/<\/div>$/, `${tocLine(c)}</div>`); continue; }
+        out += `<div data-toc="1"${TOC_OK.test(own) ? ` data-instr="${esc(own).replace(/"/g, '&quot;')}"` : ''}>${tocLine(c)}</div>`; tocOpen = tocStyle; } else out = out.replace(/<\/div>$/, () => `${tocLine(c)}</div>`); continue; }
       tocOpen = null;
       /* a comment starting or ending between paragraphs or tables (on a whole table) */
       if (c.localName === 'commentRangeStart') { const id = attr(c, 'id'); if (id !== null && !openComments.includes(id)) openComments.push(id); continue; }

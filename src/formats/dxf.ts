@@ -9,7 +9,7 @@ const [BS, LB, RB] = [1, 2, 3].map(c => String.fromCharCode(c));
 /** A TEXT or MTEXT value as plain text: \P new lines, \U+00E9 letters, \S1/2; fractions, \{ \} \\ the marks
  *  themselves, and the formatting codes (\A1; \C1; \fArial|b0; \H2.5; \L \O \K ...) and grouping braces taken out. */
 export function textOf(raw: string): string {
-  return raw.replace(/\\\\/g, BS).replace(/\\\{/g, LB).replace(/\\\}/g, RB)
+  return raw.replace(/\\\\/g, () => BS).replace(/\\\{/g, () => LB).replace(/\\\}/g, () => RB)
     .replace(/\\U\+([0-9A-Fa-f]{4})/g, (_, h: string) => String.fromCharCode(parseInt(h, 16)))
     .replace(/\\P/g, '\n').replace(/\\~/g, ' ').replace(/\\S([^;]*);/g, (_, f: string) => f.replace(/[\^#]/g, '/'))
     .replace(/\\[ACFfHQTWpab][^;]*;/g, '').replace(/\\[LlOoKkNX]/g, '').replace(/[{}]/g, '')

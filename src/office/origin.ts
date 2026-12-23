@@ -193,7 +193,7 @@ export async function whereToSave(o: Origin, lost: string[] | undefined): Promis
 }
 
 /** The copy's suggested name: "Report (PDFBrick).docx" beside "Report.docx". */
-export const copyName = (o: Origin) => o.shown.replace(/(\.[^.]+)?$/, ` (PDFBrick).${o.kind}`);
+export const copyName = (o: Origin) => o.shown.replace(/(\.[^.]+)?$/, () => ` (PDFBrick).${o.kind}`);
 
 /** Writes `bytes` over the original file. True when written; false when it could not be (said, and the caller then
  *  offers Save as): the file was changed by another program, moved or deleted since it was opened. */
