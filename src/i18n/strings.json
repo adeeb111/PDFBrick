@@ -7810,6 +7810,7 @@
   "{n} byte in the file|{n} bytes in the file",
   "{n} byte|{n} bytes",
   "{n} capture open|{n} captures open",
+  "{n} captured drawing is too large to be kept in the file. It is there until you close it.|{n} captured drawings are too large to be kept in the file. They are there until you close it.",
   "{n} case after the first {first}|{n} cases after the first {first}",
   "{n} case|{n} cases",
   "{n} cell after the first {first}|{n} cells after the first {first}",

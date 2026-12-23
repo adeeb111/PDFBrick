@@ -2,9 +2,9 @@ import { ask } from '../app/form';
 // Puts the drawings and text boxes of a document into its PDF (shared by Draw and Edit).
 import { controller } from '../app/state';
 import { toast } from '../app/dom';
-import { t } from '../i18n/i18n';
+import { t, tn } from '../i18n/i18n';
 import { drawings } from './store';
-import { saveDrawingsOp } from './pdf';
+import { saveDrawingsOp, statesToKeep } from './pdf';
 import { layoutPages } from '../text/layout';
 import { flowFrame, documentOp, flowSize } from '../office/flow';
 import { emptyPage, isEmpty, type DPage } from './model';
@@ -29,36 +29,50 @@ const putPages = new Map<number, Map<number, DPage>>(), broughtBack = new Map<st
 const moved = new Map<number, { docId: string; pages: Map<number, DPage>; history: { undo: string[]; redo: string[] }; dirty: boolean }>();
 const versionOf = (docId: string, rev: number) => controller.list().find(d => d.id === docId)?.revisions.find(r => r.id === rev);
 /** Lets go of the drawings of versions no longer in the undo history (over its limits, or undone and changed since). */
-function forgetGone() { for (const [k, v] of beforeFlatten) if (!versionOf(v.docId, k)) beforeFlatten.delete(k); }
+function forgetGone() { for (const m of [beforeFlatten, moved]) for (const [k, v] of m) if (!versionOf(v.docId, k)) m.delete(k); }
 /** Lets go of the drawings kept for a document's other versions (it closed, or those versions are gone for good). */
 export function forgetVersions(docId: string) {
   for (const [k, v] of beforeFlatten) if (v.docId === docId) { const r = versionOf(docId, k); if (r) r.keep = false; beforeFlatten.delete(k); }
   for (const [k, v] of moved) if (v.docId === docId) moved.delete(k);
-  for (const [k, v] of ordered) if (v.docId === docId) { ordered.delete(k); leftAt.delete(k); }
+  for (const m of [ordered, leftAt]) for (const [k, v] of m) if (v.docId === docId) m.delete(k);
+  shownAt.delete(docId); statesSaid.delete(docId);
   for (const m of [flattened, putIn, notIn]) for (const [k, v] of m) if (v === docId) { m.delete(k); if (m === flattened) lateDrawn.delete(k); if (m === putIn) putPages.delete(k); }
   broughtBack.delete(docId);
 }
 /** The versions made by putting in, moving or taking out pages with their drawings, each a step among the drawing
  *  steps, with the version it was made from. */
 const ordered = new Map<number, { docId: string; before: number }>();
-/** How many changes there had been when such a step was undone. */
-const leftAt = new Map<number, number>();
+/** Versions undone (here, in the reading view, or gone back past in Time Machine): how many changes there had been by
+ *  then. More since is new work, and Redo stays away from it. */
+const leftAt = new Map<number, { docId: string; n: number }>();
+/** The version each document showed last. */
+const shownAt = new Map<string, number>();
+/** The drawings and their steps as they are now, kept with a version: coming back to it goes on from here. */
+function keepWith(rev: number, docId: string, dirty = drawings.isDirty(docId)) {
+  moved.set(rev, { docId, pages: new Map([...drawings.allPages(docId)].map(([i, p]) => [i, structuredClone(p)])), history: drawings.history(docId), dirty });
+}
+/** Whether Save flattens the drawings, as chosen where the person works (Edit, Draw): asked by every way of saving. */
+export const flattenOnSave = new Map<string, () => boolean>();
 let watching = false;
 function watchUndo() {
   if (watching) return;
   watching = true;
+  for (const d of controller.list()) shownAt.set(d.id, d.revisions[d.cursor].id);
+  controller.mayRedo = id => { const d = controller.get(id), was = leftAt.get(d.revisions[d.cursor + 1]?.id); return !was || was.n === drawings.freshCount(id); };
   controller.on(e => {
     if (e.type === 'closed') { forgetVersions(e.docId); return; }
     if (e.type !== 'changed') return;
-    /* page changes just undone (here or in the reading view): how much had been drawn by then */
     const d = controller.get(e.docId);
-    d.revisions.forEach((r, i) => { if (!ordered.has(r.id)) return; if (i <= d.cursor) leftAt.delete(r.id); else if (!leftAt.has(r.id)) leftAt.set(r.id, drawings.freshCount(e.docId)); });
+    d.revisions.forEach((r, i) => { if (i <= d.cursor) leftAt.delete(r.id); else if (!leftAt.has(r.id)) leftAt.set(r.id, { docId: e.docId, n: drawings.freshCount(e.docId) }); });
     forgetGone();
     const rev = controller.current(e.docId).id, back = beforeFlatten.get(rev);
     const mv = moved.get(rev), put = putPages.get(rev);
     /* (still the ones the last step brought back: an older set, so Redo brings the ones put in here) */
     const older = broughtBack.get(e.docId) === drawings.version(e.docId);
     let loaded = true;
+    /* other drawings come in their place: these stay with the version they were made on */
+    const left = shownAt.get(e.docId); shownAt.set(e.docId, rev);
+    if (left !== undefined && left !== rev && versionOf(e.docId, left) && (mv?.docId === e.docId || back?.docId === e.docId || flattened.get(rev) === e.docId || (older && put))) keepWith(left, e.docId);
     if (mv?.docId === e.docId) { drawings.load(e.docId, new Map([...mv.pages].map(([i, p]) => [i, structuredClone(p)])), mv.history); if (mv.dirty) drawings.markUnsaved(e.docId); else drawings.markSaved(e.docId); }
     else if (back?.docId === e.docId) { drawings.load(e.docId, withLate(back.pages, back.late), back.history); if (back.dirty || back.late?.size) drawings.markUnsaved(e.docId); }
     else if (flattened.get(rev) === e.docId) { const late = lateDrawn.get(rev); drawings.load(e.docId, new Map(late ?? [])); if (late?.size) drawings.markUnsaved(e.docId); }
@@ -66,7 +80,8 @@ function watchUndo() {
     else {
       loaded = older;
       if (notIn.get(rev) === e.docId) drawings.markUnsaved(e.docId);
-      else if (putIn.get(rev) === e.docId) drawings.markSaved(e.docId);
+      /* (saved only if this version holds what is drawn now) */
+      else if (putIn.get(rev) === e.docId) { if (put && samePages(put, drawings.allPages(e.docId))) drawings.markSaved(e.docId); else drawings.markUnsaved(e.docId); }
     }
     if (loaded) broughtBack.set(e.docId, drawings.version(e.docId)); else broughtBack.delete(e.docId);
   });
@@ -89,8 +104,11 @@ export function onlySavedSince(docId: string, shown: number | null): boolean {
 }
 /** A commit that keeps the drawings editable went in as `after`. */
 function wasPutIn(before: number, docId: string, pages: Map<number, DPage>) {
-  watchUndo(); keepAt(before, docId, new Map(drawings.allPages(docId)));
+  watchUndo();
   const after = controller.current(docId).id;
+  /* (nothing to put in: the file is the same, and there is no new version) */
+  if (after === before) return;
+  keepAt(before, docId, new Map(drawings.allPages(docId)));
   notIn.set(before, docId); putIn.set(after, docId); putPages.set(after, pages);
   while (putPages.size > 40) putPages.delete(putPages.keys().next().value as number);
 }
@@ -151,7 +169,7 @@ export async function movePages(docId: string, op: Operation, map: (count: numbe
   /* (only the moves undo can still reach: the controller keeps about 30 versions) */
   while (moved.size > 80) moved.delete(moved.keys().next().value as number);
   while (ordered.size > 400) ordered.delete(ordered.keys().next().value as number);
-  while (leftAt.size > 400) leftAt.delete(leftAt.keys().next().value as number);
+  while (leftAt.size > 2000) leftAt.delete(leftAt.keys().next().value as number);
   for (const m of [putIn, notIn]) while (m.size > 400) m.delete(m.keys().next().value as number);
 }
 
@@ -162,16 +180,18 @@ export async function movePages(docId: string, op: Operation, map: (count: numbe
 export function stepBack(docId: string, redo: boolean, pagesToo = true): number | undefined {
   if (controller.isBusy(docId)) return undefined;
   const at = drawings.nextPage(docId, redo), d = controller.get(docId), idAt = (i: number) => d.revisions[i]?.id;
-  /* the drawings and their steps as they are now, kept with a version: coming back to it goes on from here */
-  const keep = (rev: number, dirty = true) => { moved.set(rev, { docId, pages: new Map([...drawings.allPages(docId)].map(([i, p]) => [i, structuredClone(p)])), history: drawings.history(docId), dirty }); };
+  const keep = (rev: number, dirty = true) => keepWith(rev, docId, dirty);
   /* (a version that only put the drawings in the file, a save, shows the same as the one before it) */
   const onlyPut = (rev?: number) => rev !== undefined && putIn.get(rev) === docId;
   /* another change of the file, one version on or back: the drawings stay as they are now, but for a flatten */
   const plain = (to: number) => {
     const next = idAt(to), later = Math.max(to, d.cursor);
-    if (next === undefined) return;
-    if (moved.has(next) && !flattened.has(idAt(later))) { const put = onlyPut(next) ? putPages.get(next) : undefined; keep(next, !put || !samePages(put, drawings.allPages(docId))); }
+    if (next === undefined || (redo && !controller.canRedo(docId))) return;
+    /* (just brought back and not touched since: that version's own drawings are the newer ones) */
+    const older = redo && broughtBack.get(docId) === drawings.version(docId);
+    if (moved.has(next) && !older && !flattened.has(idAt(later))) { const put = onlyPut(next) ? putPages.get(next) : undefined; keep(next, !put || !samePages(put, drawings.allPages(docId))); }
     if (redo) controller.redo(docId); else controller.undo(docId);
+    if (!older) broughtBack.delete(docId);
   };
   if (redo) {
     if (drawings.canRedo(docId)) { drawings.redo(docId); return at; }
@@ -179,7 +199,7 @@ export function stepBack(docId: string, redo: boolean, pagesToo = true): number 
     const next = idAt(k);
     if (next === undefined || !ordered.has(next)) { if (pagesToo) plain(d.cursor + 1); return undefined; }
     /* (something new was drawn since the page change was undone: doing that again would lose it) */
-    if ((leftAt.get(next) ?? drawings.freshCount(docId)) !== drawings.freshCount(docId)) return undefined;
+    if (!controller.canRedo(docId) || (leftAt.get(next)?.n ?? drawings.freshCount(docId)) !== drawings.freshCount(docId)) return undefined;
     while (d.cursor < k) { const to = idAt(d.cursor + 1); keep(idAt(d.cursor), drawings.isDirty(docId)); if (to !== next) keep(to); if (!controller.redo(docId)) break; }
     return undefined;
   }
@@ -205,7 +225,20 @@ export function stepBack(docId: string, redo: boolean, pagesToo = true): number 
   if (pagesToo && !lost && before !== undefined) plain(d.cursor - 1);
   return undefined;
 }
-const samePages = (a: Map<number, DPage>, b: Map<number, DPage>) => { const flat = (m: Map<number, DPage>) => JSON.stringify([...m].sort((x, y) => x[0] - y[0])); return flat(a) === flat(b); };
+/** (pages are replaced, not changed, so most are the same object) */
+function samePages(a: Map<number, DPage>, b: Map<number, DPage>): boolean {
+  const flat = (p?: DPage) => (!p || isEmpty(p) ? '' : JSON.stringify(p));
+  return [...new Set([...a.keys(), ...b.keys()])].every(i => a.get(i) === b.get(i) || flat(a.get(i)) === flat(b.get(i)));
+}
+/** Whether its drawings were flattened into the pages, and that was not undone. */
+export const wasFlattened = (docId: string) => { const now = controller.current(docId).id; return [...flattened].some(([k, v]) => v === docId && k <= now && !leftAt.has(k)); };
+/** Captured drawings too large for the file: said once for each document, and again when there are more. */
+const statesSaid = new Map<string, number>();
+function sayStatesLeft(docId: string) {
+  const all = drawings.states(docId), n = all.length - statesToKeep(all).length;
+  if (n > (statesSaid.get(docId) ?? 0)) toast(tn(n, '{n} captured drawing is too large to be kept in the file. It is there until you close it.', '{n} captured drawings are too large to be kept in the file. They are there until you close it.'), 'bad');
+  statesSaid.set(docId, n);
+}
 
 /** Time Machine: goes to another version of the file with the drawings that version has. Drawings not in the file yet
  *  are put in first, as a version of their own, so going back loses nothing. A Write document or a deck keeps its work
@@ -263,7 +296,7 @@ export async function commitDrawings(docId: string, mode: 'editable' | 'flatten'
       if (later.size) { lateDrawn.set(after, later); beforeFlatten.get(before)!.late = later; }
       drawings.load(docId, new Map(later));
       if (later.size) drawings.markUnsaved(docId); }
-    else { wasPutIn(before, docId, all); drawings.markSaved(docId, version); }
+    else { wasPutIn(before, docId, all); drawings.markSaved(docId, version); sayStatesLeft(docId); }
     if (!quiet) toast(mode === 'flatten' ? t('Flattened into the pages. Save the file to keep it.') : t('Put into the PDF. Save the file to keep it.'));
     return true;
   } catch (e) { toast(t('It was not put into the PDF: {why}', { why: (e as Error).message }), 'bad'); return false; }

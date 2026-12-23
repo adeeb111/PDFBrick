@@ -32,7 +32,7 @@ it('Sheets: cut and paste takes the notes and links of the file along, and Undo 
   const { openSheet, sheetInFront } = await import('../src/office/sheet');
   openSheet({ name: 'ledger.xlsx', bytes: ledger });
   const grid = document.querySelector<HTMLElement>('.sheetapp .grid')!, kd = (k: string, o = {}) => grid.dispatchEvent(new KeyboardEvent('keydown', { key: k, bubbles: true, ...o }));
-  let data = ''; const clipboardData = { setData: (_: string, v: string) => { data = v; }, getData: () => data };
+  const kinds = new Map<string, string>(), clipboardData = { setData: (t: string, v: string) => { kinds.set(t, v); }, getData: (t: string) => kinds.get(t) ?? '' };
   const now = () => { const book = structuredClone(sheetInFront()!.sheets) as Sheet[]; return places(mergeXlsx(ledger, writeXlsx(book, 'T'), book)); }, was = places(ledger);
   expect(was).toEqual({ notes: ['B2', 'B3', 'B4'], boxes: ['1,1', '2,1', '3,1'], links: ['B2', 'B3', 'B4'] });
   kd('ArrowRight'); kd('ArrowDown'); grid.dispatchEvent(new Clip('cut', { clipboardData }));

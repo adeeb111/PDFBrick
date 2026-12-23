@@ -320,7 +320,9 @@ export class DocumentController {
   isBusy(docId: string) { return this.busy.has(docId); }
 
   canUndo(docId: string) { return this.get(docId).cursor > 0; }
-  canRedo(docId: string) { const d = this.get(docId); return d.cursor < d.revisions.length - 1; }
+  /** Whether Redo may go on to the next version: not over something new drawn since it was undone (draw/commit.ts). */
+  mayRedo: ((docId: string) => boolean) | null = null;
+  canRedo(docId: string) { const d = this.get(docId); return d.cursor < d.revisions.length - 1 && this.mayRedo?.(docId) !== false; }
 
   undo(docId: string) {
     const d = this.get(docId);
@@ -332,7 +334,7 @@ export class DocumentController {
 
   redo(docId: string) {
     const d = this.get(docId);
-    if (d.cursor >= d.revisions.length - 1 || this.busy.has(docId)) return false;
+    if (!this.canRedo(docId) || this.busy.has(docId)) return false;
     d.cursor++;
     this.emit({ type: 'changed', docId });
     return true;

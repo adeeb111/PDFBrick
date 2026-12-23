@@ -12924,5 +12924,6 @@
   "Save changes to {name}?": "هل تريد حفظ التغييرات في {name}؟",
   "Author “{author}”": "المؤلف «{author}»",
   "Subject “{subject}”": "الموضوع «{subject}»",
-  "Speaker notes are not in a PDF. Save as PowerPoint to keep them.": "ملاحظات المتحدث لا تُحفظ في ملف PDF. احفظ بصيغة PowerPoint للاحتفاظ بها."
+  "Speaker notes are not in a PDF. Save as PowerPoint to keep them.": "ملاحظات المتحدث لا تُحفظ في ملف PDF. احفظ بصيغة PowerPoint للاحتفاظ بها.",
+  "{n} captured drawing is too large to be kept in the file. It is there until you close it.|{n} captured drawings are too large to be kept in the file. They are there until you close it.": {"zero": "{n} حالة ملتقطة أكبر من أن تُحفظ في الملف. تبقى متاحة حتى تغلقه.", "one": "حالة ملتقطة واحدة أكبر من أن تُحفظ في الملف. تبقى متاحة حتى تغلقه.", "two": "حالتان ملتقطتان أكبر من أن تُحفظا في الملف. تبقيان متاحتين حتى تغلقه.", "few": "{n} حالات ملتقطة أكبر من أن تُحفظ في الملف. تبقى متاحة حتى تغلقه.", "many": "{n} حالة ملتقطة أكبر من أن تُحفظ في الملف. تبقى متاحة حتى تغلقه.", "other": "{n} حالة ملتقطة أكبر من أن تُحفظ في الملف. تبقى متاحة حتى تغلقه."}
 }

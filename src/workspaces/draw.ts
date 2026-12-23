@@ -30,7 +30,7 @@ import { smooth, snapShape, portAt, distToPolyline, type Pt } from '../draw/geom
 import { withoutArt } from '../draw/pdf';
 import { topLayer } from '../app/layers';
 import { typing } from '../app/typing';
-import { commitDrawings, movePages, onlySavedSince, pagesAfter, stepBack } from '../draw/commit';
+import { commitDrawings, movePages, onlySavedSince, pagesAfter, stepBack, flattenOnSave } from '../draw/commit';
 import { PDFDocument } from 'pdf-lib';
 import { t, tn, dateTime } from '../i18n/i18n';
 import { emptyDrop } from '../ui/drop';
@@ -88,6 +88,7 @@ let keepPanel = false; /* set while a panel field writes, so the field being typ
 /* the area being marked on a picture from the keyboard (Black out, Blur, Crop) */
 let markBox: { x: number; y: number; w: number; h: number } | null = null;
 const docId = () => state.activeDoc!;
+flattenOnSave.set('draw', () => ui.mode === 'flatten');
 const pageIndex = () => state.currentPage;
 /** One step back or on, showing the page it was on. */
 function step(redo: boolean) {

@@ -10965,5 +10965,6 @@
   "Save changes to {name}?": "Enregistrer les modifications de {name} ?",
   "Author “{author}”": "Auteur « {author} »",
   "Subject “{subject}”": "Sujet « {subject} »",
-  "Speaker notes are not in a PDF. Save as PowerPoint to keep them.": "Les notes du présentateur ne sont pas dans un PDF. Enregistrez en PowerPoint pour les garder."
+  "Speaker notes are not in a PDF. Save as PowerPoint to keep them.": "Les notes du présentateur ne sont pas dans un PDF. Enregistrez en PowerPoint pour les garder.",
+  "{n} captured drawing is too large to be kept in the file. It is there until you close it.|{n} captured drawings are too large to be kept in the file. They are there until you close it.": {"one": "{n} état capturé est trop volumineux pour être gardé dans le fichier. Il reste là jusqu’à sa fermeture.", "many": "{n} états capturés sont trop volumineux pour être gardés dans le fichier. Ils restent là jusqu’à sa fermeture.", "other": "{n} états capturés sont trop volumineux pour être gardés dans le fichier. Ils restent là jusqu’à sa fermeture."}
 }

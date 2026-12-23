@@ -11,7 +11,7 @@ import { drawings, numberSlide } from '../draw/store';
 import { pageInk, toPrims, toSvg } from '../draw/display';
 import { emptyPage, uid, type DPage } from '../draw/model';
 import { withoutArt } from '../draw/pdf';
-import { commitDrawings, movePages, onlySavedSince, pagesAfter, stepBack } from '../draw/commit';
+import { commitDrawings, movePages, onlySavedSince, pagesAfter, stepBack, flattenOnSave } from '../draw/commit';
 import { isDeck as deckDoc } from '../office/hidden-slides';
 import { notesText, setNotesText } from '../office/speaker-notes';
 import { flowFrame, flowSize } from '../office/flow';
@@ -35,6 +35,7 @@ const PT = 96 / 72;
 let root: HTMLElement, layer: HTMLElement, svg: SVGSVGElement, unsub: (() => void) | null = null;
 // Editable or Flatten is remembered between sessions
 const MODE_KEY = 'pdfbrick.edit.mode';
+flattenOnSave.set('edit', () => mode === 'flatten' && !docMode());
 let pageW = 595, pageH = 842, baseFamily = 'Noto Sans', mode: 'editable' | 'flatten' = (() => { try { return localStorage.getItem(MODE_KEY) === 'flatten' ? 'flatten' : 'editable'; } catch { return 'editable'; } })();
 let pickText = false, selBox: string | null = null, recentFonts: string[] = [];
 const commitTimers = new Map<string, number>();
@@ -1404,8 +1405,7 @@ function run(cmd: string) {
     // Save puts what is typed and drawn into the PDF, as Editable or Flatten says, then writes the file (Ctrl+S)
     flushEdits();
     void (async () => {
-      const id = docId();
-      if (mode === 'flatten' && !docMode() && drawings.isDirty(id) && !(await commitDrawings(id, 'flatten', true))) return;
+      /* (flattened there when that is chosen, as with Ctrl+S) */
       await (await import('../app/actions')).saveActive();
       void loadPage();
     })();

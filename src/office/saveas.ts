@@ -213,7 +213,10 @@ export async function canSaveBack(id: string): Promise<boolean> {
   const o = (await import('./origin')).originOf(id);
   if (!o) return false;
   if (o.kind === 'docx') return !!flowFrame(drawings.allPages(id).get(0));
-  return o.kind !== 'pptx' || Array.from({ length: controller.current(id).pageCount }, (_, i) => drawings.page(id, i)).some(p => p.slide);
+  if (o.kind !== 'pptx') return true;
+  const pages = Array.from({ length: controller.current(id).pageCount }, (_, i) => drawings.page(id, i));
+  /* (a deck made here has no slides from a file: it is one until its slides are flattened) */
+  return pages.some(p => p.slide) || (!(await import('./origin')).packageOf(id) && (await import('./hidden-slides')).isDeck(id) && pages.some(p => !isEmpty(p)) && !(await import('../draw/commit')).wasFlattened(id));
 }
 
 export async function saveBack(id: string): Promise<boolean> {

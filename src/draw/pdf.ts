@@ -18,7 +18,7 @@ import { stopIfAborted, type Operation } from '../core/controller';
 import { t, tn } from '../i18n/i18n';
 import { collectGarbage } from '../core/gc';
 import { userUnit } from '../core/page-size';
-import { sanitizePage, isEmpty, type DPage, type DCover } from './model';
+import { emptyPage, sanitizePage, isEmpty, type DPage, type DCover } from './model';
 import type { DrawState } from './store';
 import { toPrims, arrowHead, type Prim } from './display';
 
@@ -469,7 +469,7 @@ function dropArtResources(doc: PDFDocument, pages: PDFPage[]) {
 }
 
 /** Removes art an earlier PDFBrick save drew, so it is never painted twice or left hidden in the file. */
-function stripArt(doc: PDFDocument) {
+function stripArt(doc: PDFDocument): Set<PDFPage> {
   const touched = new Set<PDFPage>();
   for (const key of [ART, OLD_ART]) {
   const arr = doc.catalog.lookup(key);
@@ -491,6 +491,7 @@ function stripArt(doc: PDFDocument) {
   doc.catalog.delete(key);
   }
   if (touched.size) dropArtResources(doc, [...touched]);
+  return touched;
 }
 
 /** A copy of the PDF without PDFBrick's drawn art (what the Draw view shows under the editable drawing). */
@@ -520,13 +521,14 @@ async function stripArtFrom(bytes: Uint8Array): Promise<Uint8Array> {
 /** The most captured-state text a saved file carries (about 8 MB): pictures in them are stored again in each one. */
 export const STATES_MAX_CHARS = 8_000_000;
 
-/** The newest captured states that fit the budget, in their order; older ones past it are left out of the file. */
+/** The newest captured states that fit the budget, in their order; one too large by itself is left out of the file, never
+ *  the smaller ones with it. */
 export function statesToKeep(states: DrawState[]): DrawState[] {
   const out: DrawState[] = [];
   let used = 0;
   for (let i = states.length - 1; i >= 0; i--) {
     const n = JSON.stringify(states[i]).length;
-    if (used + n > STATES_MAX_CHARS) break;
+    if (used + n > STATES_MAX_CHARS) continue;
     used += n; out.unshift(states[i]);
   }
   return out;
@@ -612,13 +614,15 @@ export function saveDrawingsOp(pages: Map<number, DPage>, mode: 'editable' | 'fl
         const doc = await PDFDocument.load(bytes, { updateMetadata: false });
         /* (saving would write over drawings this version cannot read) */
         if (madeByNewer(doc)) throw new Error(t('its drawings were made with a newer PDFBrick: update PDFBrick to change them'));
-        stripArt(doc);
+        /* (a page that had drawings and has none now: its links go too, or they stay clickable with nothing there) */
+        const had = stripArt(doc), all = new Map(pages);
+        doc.getPages().forEach((p, i) => { if (had.has(p) && !all.has(i)) all.set(i, emptyPage()); });
         const drawn = erase ? await eraseUnderCovers(doc, pages) : pages, erased = drawn !== pages;
         stopIfAborted(signal);
         const web = new Map<number, WebArea[]>(), pairs = await drawOnPages(doc, drawn, layout, opts, web);
         stopIfAborted(signal);
         /* (a deck's notes layer is not drawn, so nothing on it is a link either) */
-        addPageLinks(doc, opts.slides ? noNotesIn(pages) : pages, web);
+        addPageLinks(doc, opts.slides ? noNotesIn(all) : all, web);
         /* (a replaced line's old words gone from the page, or art drawn before: the old content goes from the file
            too, not kept unused) */
         collectGarbage(doc);

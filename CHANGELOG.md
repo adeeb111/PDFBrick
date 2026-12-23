@@ -130,6 +130,15 @@ Holds everything made for 1.2.1, which was not released.
 - A PDF whose page is cut short says which page. Scan asks before it leaves out a page that looks scanned twice
 - Web Studio: code typed in the pane is saved with the page. Notes to Markdown: Todo and TODO are two files on Windows
 - Ask: rotate only landscape pages and compress, or compress and stamp the first page, is one plan
+- Redo is not offered once something new was drawn after Undo, and Undo of Flatten keeps what is drawn next; both could lose it
+- Ctrl+S follows the Editable or Flatten choice, as the Save button does. A new deck saved as PowerPoint saves back into it
+- Draw: links of a picture go when the picture does, and follow the page they lead to. One captured state too large for the
+  file no longer leaves out the others
+- Sheets: cells cut in one workbook change no formula of another with a sheet of the same name. A cut that was undone is a
+  copy, and text copied from another program is never taken for a formula copied before
+- Sheets: a table's columns named like cells (Sales[Q1]) stay as they are when a formula is copied or rows are put in
+- AI apps: items of a Word list keep the numbers they were read with, a change that is passed over leaves nothing half done,
+  and a row and column are refused on a PowerPoint shape that is no table
 - Undo and Redo bring the drawings of that step back, also after pages were moved. A Word or PowerPoint file restored after a crash saves back
   into its file, and says first what would go
 - Two windows: Notes keeps both versions, and a window doesn't offer the other's crash copies. A tool started on one file never lands on another

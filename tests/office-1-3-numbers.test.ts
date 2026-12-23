@@ -92,7 +92,7 @@ it.each(['copy', 'cut'])('Sheets: %s and paste brings the formats, and a text co
   openSheet({ name: 'r.xlsx', bytes: writeXlsx([s], 'T') });
   const el = document.querySelector<HTMLElement>('.sheetapp')!, grid = el.querySelector<HTMLElement>('.grid')!;
   const kd = (k: string, o = {}) => grid.dispatchEvent(new KeyboardEvent('keydown', { key: k, bubbles: true, ...o }));
-  let data = ''; const cd = { setData: (_: string, v: string) => { data = v; }, getData: () => data };
+  const kinds = new Map<string, string>(), cd = { setData: (t: string, v: string) => { kinds.set(t, v); }, getData: (t: string) => kinds.get(t) ?? '' };
   const Clip = class extends Event { clipboardData: unknown; constructor(n: string, o: EventInit & { clipboardData?: unknown }) { super(n, { bubbles: true, cancelable: true, ...o }); this.clipboardData = o.clipboardData; } };
   vi.stubGlobal('ClipboardEvent', Clip);
   kd('ArrowRight', { shiftKey: true }); grid.dispatchEvent(new Clip(how, { clipboardData: cd }));

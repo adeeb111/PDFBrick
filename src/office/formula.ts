@@ -3082,10 +3082,27 @@ const REF_RX = new RegExp(String.raw`("(?:[^"]|"")*")|((?:${Q}|${SHEET_WORD})(?:
 const PREFIX_RX = new RegExp(`^(${Q}|${SHEET_WORD})(?::(${Q}|${SHEET_WORD}))?$`, 'u');
 const unq = (s: string) => (s.startsWith("'") ? s.slice(1, -1).replace(/''/g, "'") : s);
 
+/** A formula with the inside of its brackets covered: a table's columns (Sales[Q1], [@Q2]) and another workbook's name
+ *  ([Q1.xlsx]) are names, never cells. What was covered is given in order. */
+function coverBrackets(f: string): { text: string; was: string[] } {
+  const was: string[] = []; let text = '', i = 0;
+  while (i < f.length) {
+    const ch = f[i]; let j = i;
+    if (ch === '"' || ch === "'") { for (j++; j < f.length; j++) if (f[j] === ch) { if (f[j + 1] !== ch) break; j++; } text += f.slice(i, j + 1); i = j + 1; continue; }
+    if (ch === '[') {
+      /* (within brackets an apostrophe takes the next sign as it is: Sales[Q1 '[net']]) */
+      let depth = 0; for (; j < f.length; j++) { if (f[j] === "'") { j++; continue; } if (f[j] === '[') depth++; else if (f[j] === ']' && !--depth) break; }
+      if (j < f.length) { was.push(f.slice(i, j + 1)); text += `[${'\u0001'.repeat(j - i - 1)}]`; i = j + 1; continue; }
+    }
+    text += ch; i++;
+  }
+  return { text, was };
+}
 /** Goes through the references in a formula (text in quotes is left alone) and puts back what `fn` gives for each: a
  *  changed reference, other text (#REF!), or nothing to leave it as it was. */
 export function mapRefs(f: string, fn: (x: RefText) => RefText | string | undefined): string {
-  return f.replace(REF_RX, (all: string, ...g: unknown[]) => {
+  const cover = f.includes('[') ? coverBrackets(f) : { text: f, was: [] };
+  const out = cover.text.replace(REF_RX, (all: string, ...g: unknown[]) => {
     const [str, pre, cA, col, rA, row, cB, col2, rB, row2, wcA, wc1, wcB, wc2, wrA, wr1, wrB, wr2] = g as (string | undefined)[];
     const at = g[18] as number, src = g[19] as string;
     if (str) return all;
@@ -3097,6 +3114,8 @@ export function mapRefs(f: string, fn: (x: RefText) => RefText | string | undefi
       sheet = unq(m?.[1] ?? body); sheet2 = m?.[2] !== undefined ? unq(m[2]) : undefined;
       // Excel writes a range through quoted sheets as 'Jan a:Mar b'!B2: a sheet's own name cannot hold a colon
       if (sheet2 === undefined && body.startsWith("'") && sheet.includes(':')) [sheet, sheet2] = sheet.split(':', 2) as [string, string];
+      /* ([Other.xlsx]Data!A1 is another workbook's sheet, as '[Other.xlsx]My data'!A1 is: never this one's Data) */
+      const book = src[at - 1] === ']' ? /\[[^[\]]*\]$/.exec(f.slice(0, at))?.[0] : undefined; if (book) sheet = book + sheet;
     }
     const x: RefText = col !== undefined
       ? { sheet, sheet2, prefix: pre ?? '', kind: 'cell', a: { c: colIndex(col), r: Number(row) - 1, cAbs: !!cA, rAbs: !!rA }, b: col2 !== undefined ? { c: colIndex(col2), r: Number(row2) - 1, cAbs: !!cB, rAbs: !!rB } : undefined }
@@ -3111,6 +3130,7 @@ export function mapRefs(f: string, fn: (x: RefText) => RefText | string | undefi
     const prefix = out.sheet === x.sheet && out.sheet2 === x.sheet2 ? x.prefix : sheetPrefix(out.sheet, out.sheet2);
     return `${prefix}${end(out.a)}${out.b ? `:${end(out.b)}` : ''}`;
   });
+  let n = 0; return cover.was.length ? out.replace(/\[\u0001*\]/g, () => cover.was[n++]) : out;
 }
 /** The sheet part of a reference: Sheet2!, 'Q1 Sales'!, Jan:Mar! or 'Jan a:Mar b'! */
 export function sheetPrefix(sheet?: string, sheet2?: string): string {

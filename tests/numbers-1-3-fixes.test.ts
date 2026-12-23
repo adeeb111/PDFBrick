@@ -43,7 +43,7 @@ it('Sheets: cells with notes cut to another sheet say that the notes stay', asyn
   const paste = (right: boolean) => {
     document.querySelectorAll('.sheetapp').forEach(e => e.remove()); openSheet({ name: 'l.xlsx', bytes }, undefined, { repack: true });
     const app = document.querySelector<HTMLElement>('.sheetapp')!, grid = app.querySelector<HTMLElement>('.grid')!, kd = (k: string) => grid.dispatchEvent(new KeyboardEvent('keydown', { key: k, bubbles: true }));
-    let data = ''; const clipboardData = { setData: (_: string, v: string) => { data = v; }, getData: () => data };
+    const kinds = new Map<string, string>(), clipboardData = { setData: (t: string, v: string) => { kinds.set(t, v); }, getData: (t: string) => kinds.get(t) ?? '' };
     if (right) kd('ArrowRight'); kd('ArrowDown'); grid.dispatchEvent(new Clip('cut', { clipboardData }));
     const tab = [...app.querySelectorAll<HTMLElement>('button, [role=tab]')].find(b => b.textContent?.trim() === 'Other')!; tab.dispatchEvent(new MouseEvent('click', { bubbles: true }));
     expect(sheetInFront()!.at).toBe(1); document.querySelectorAll('.toast').forEach(e => e.remove());

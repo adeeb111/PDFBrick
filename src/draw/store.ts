@@ -183,6 +183,8 @@ export class DrawStore {
     /* a link in a text box to another page (#page=3, read from a PowerPoint slide jump) follows it too; one to a page
        taken out stays as its words */
     for (const p of next.values()) for (const f of p.frames) if (f.html.includes('#page=')) f.html = f.html.replace(/<a\b([^>]*?)\shref="#page=(\d+)"([^>]*)>([\s\S]*?)<\/a>/g, (_w, a, n, z, inner) => { const g = moved(Number(n) - 1); return g < 0 ? inner : `<a${a} href="#page=${g + 1}"${z}>${inner}</a>`; });
+    /* and so does a picture's link to another page */
+    for (const p of next.values()) for (const c of p.pics) { const to = /^#page=(\d+)$/.exec(c.href ?? ''); if (!to) continue; const g = moved(Number(to[1]) - 1); if (g < 0) delete c.href; else c.href = `#page=${g + 1}`; }
     /* the slide number in a footer (or read from PowerPoint as one) is the slide's new number */
     for (const [i, p] of next) numberSlide(p, i);
     /* a section whose first slide was taken out starts at the next slide left, as in PowerPoint */

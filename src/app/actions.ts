@@ -533,7 +533,7 @@ export async function savePdf(id: string, as: boolean, place?: Place): Promise<b
     if (hid.length) return saveShown(id, hid, place);
   }
   // drawings, text boxes and documents are kept editable inside the PDF, then saved with it
-  if (drawings.isDirty(id)) { const { commitDrawings } = await import('../draw/commit'); if (!(await commitDrawings(id, 'editable', true))) { if (place) void forgetPlace(place); return false; } }
+  if (drawings.isDirty(id)) { const { commitDrawings, flattenOnSave } = await import('../draw/commit'); if (!(await commitDrawings(id, id === state.activeDoc && flattenOnSave.get(state.workspace)?.() ? 'flatten' : 'editable', true))) { if (place) void forgetPlace(place); return false; } }
   /* a signature no longer matches once anything is changed: said before the file is written, once for each file */
   if (!signedAsked.has(id)) {
     /* (signed before it was opened, or here since) */

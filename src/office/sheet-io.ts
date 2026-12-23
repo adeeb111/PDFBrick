@@ -281,10 +281,10 @@ export function shiftRefs(f: string, o: { target: string; home: string; row: boo
 /** Cells cut and pasted elsewhere on their sheet: references to them (on any sheet, $-fixed or not) follow them to
  *  their new place, as in Excel, where a cut and paste moves cells rather than copying them. A range moves when it
  *  lies wholly inside the cells moved. */
-export function moveRefs(f: string, home: string, o: { sheet: string; r1: number; c1: number; r2: number; c2: number; dr: number; dc: number; /** the sheet they were pasted on, when another */ to?: string; /** the formula itself was moved there */ self?: boolean }): string {
+export function moveRefs(f: string, home: string, o: { sheet: string; r1: number; c1: number; r2: number; c2: number; dr: number; dc: number; /** the sheet they were pasted on, when another */ to?: string; /** the formula itself was moved there */ self?: boolean; /** ... into another workbook: nothing there is named after the old sheet */ away?: boolean }): string {
   const named = (x: RefText, sheet: string): RefText => ({ ...x, sheet, prefix: `${sheetRef(sheet)}!` });
   /* (pasted on another sheet: a formula moved along still reads its old sheet's cells, by name) */
-  const stay = (x: RefText) => (o.to && o.self && x.sheet === undefined && x.sheet2 === undefined ? named(x, home) : undefined);
+  const stay = (x: RefText) => (o.to && o.self && !o.away && x.sheet === undefined && x.sheet2 === undefined ? named(x, home) : undefined);
   return mapRefs(f, x => {
     if (x.sheet2 !== undefined || x.kind !== 'cell' || (x.sheet ?? home).toLowerCase() !== o.sheet.toLowerCase()) return stay(x);
     const inside = (e: RefEnd) => e.r >= o.r1 && e.r <= o.r2 && e.c >= o.c1 && e.c <= o.c2;

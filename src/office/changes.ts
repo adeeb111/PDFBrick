@@ -258,7 +258,7 @@ function madeBlock(body: Element, c: Change, track: boolean): Element[] {
   return no(`kind must be one of ${[...Object.keys(INSERTS), 'bullets', 'numbers', 'table'].join(', ')}`);
 }
 /** New items after one of a list, each made as that one is. */
-function addItems(by: Element, l: string[], track: boolean): void {
+function addItems(by: Element, l: string[], track: boolean): Element | undefined {
   const bare = (e: Element) => { const n = e.cloneNode(false) as HTMLElement; for (const a of ['data-mk', 'data-bm', 'data-hid', 'data-pmk', 'id']) n.removeAttribute(a); return n; };
   const p = by.querySelector(':scope > p'), look = pieces(p ?? by).list.find(x => !x.fixed && x.n.data.trim())?.n.parentElement?.closest('span:not([data-rev]):not([data-c])'), made = l.map(s => {
     const li = bare(by), inner = p ? li.appendChild(bare(p)) : li, at = look && (p ?? by).contains(look) ? inner.appendChild(bare(look)) : inner;
@@ -266,17 +266,19 @@ function addItems(by: Element, l: string[], track: boolean): void {
     return li;
   });
   by.after(...made); if (track) markWhole('ins', made.map(li => li.querySelector(':scope > p') ?? li));
+  return made[made.length - 1];
 }
 /** The one paragraph a change names: a block, an item of a list, or a cell of a table. */
-function paraAt(e: Element, c: Change): { el: Element; where: string } {
+function paraAt(e: Element, c: Change, items: Element[]): { el: Element; where: string } {
   const b = blockOf(e, c.block as number), at = `block ${b.block}`;
   if (b.kind === 'table') {
+    if (c.item !== undefined) return no(`${at} is a table: leave item out`);
     if (c.row === undefined || c.column === undefined) return no(`${at} is a table: give row and column`);
     const cell = rowsOf(e)[whole(c, 'row') - 1]?.[whole(c, 'column') - 1]; if (!cell) return no(`${at} has no row ${c.row}, column ${c.column}`);
     const ps = parasIn(cell); if (ps.length > 1) return no('that cell holds more than one paragraph: give a line for each, or use replace_text');
     return { el: ps[0] ?? cell, where: `${at}, row ${c.row}, column ${c.column}` };
   }
-  if (b.items) { if (c.item === undefined) return no(`${at} is a list: give item`); const li = itemsOf(e)[whole(c, 'item') - 1]; return li ? { el: li.querySelector(':scope > p') ?? li, where: `${at}, item ${c.item}` } : no(`${at} has no item ${c.item}`); }
+  if (b.items) { if (c.row !== undefined || c.column !== undefined) return no(`${at} is a list: it has no rows`); if (c.item === undefined) return no(`${at} is a list: give item`); const li = items[whole(c, 'item') - 1]; return li ? { el: li.querySelector(':scope > p') ?? li, where: `${at}, item ${c.item}` } : no(`${at} has no item ${c.item}`); }
   if (b.text === undefined) return no(`${at} is a ${b.kind}: it has no text to change`);
   if (c.item !== undefined || c.row !== undefined || c.column !== undefined) return no(`${at} is a ${b.kind}: it has no items or rows`);
   return { el: e, where: at };
@@ -299,7 +301,9 @@ function elsewhereInWord(d: Doc, find: string): string {
 /* (a paragraph at a time: a word does not go on from one to the next) */
 const wordsAll = (b: Element) => { const l = own(b, 'p,li,h1,h2,h3,h4,h5,h6,td,th').filter(e => !e.querySelector('p,li,h1,h2,h3,h4,h5,h6')); return (l.length ? l : [b]).map(wordsIn).join('\n'); };
 function changeWord(d: Doc, list: Change[], track: boolean, leave?: (n: number) => void, say: (s: string) => void = () => {}): Done[] {
-  const blocks = blocksIn(d.body), gone = new Set<Element>(), end = new Map<Element | null, ChildNode>();
+  const blocks = blocksIn(d.body), gone = new Set<Element>(), end = new Map<Element | null, ChildNode>(), lists = new Map(blocks.filter(b => /^(UL|OL)$/.test(b.tagName)).map(b => [b, itemsOf(b)])), added = new Map<Element, Element>();
+  /* (a list's items keep the numbers they were read with, as the blocks do, whatever was put in since) */
+  const items = (e: Element) => lists.get(e) ?? [];
   const block = (c: Change) => { const e = blocks[whole(c, 'block') - 1]; if (!e) return no(`the document has ${blocks.length} blocks`); return gone.has(e) ? no(`block ${c.block} is deleted by an earlier change`) : e; };
   return each(list, c => {
     if (c.do === 'replace_text') {
@@ -312,13 +316,13 @@ function changeWord(d: Doc, list: Change[], track: boolean, leave?: (n: number) 
       /* (a cell of several paragraphs, given as it was read: a line for each) */
       const e = block(c), cell = e.tagName === 'TABLE' && c.row !== undefined && c.column !== undefined ? rowsOf(e)[whole(c, 'row') - 1]?.[whole(c, 'column') - 1] : undefined, ps = cell ? parasIn(cell) : [], l = ps.length > 1 ? str(c, 'text').split(/\r?\n/) : [];
       if (ps.length > 1 && l.length === ps.length) { const before = cellText(cell!); ps.forEach((p, i) => setWords(p, l[i], track)); return { where: `block ${c.block}, row ${c.row}, column ${c.column}`, before, after: l.join('\n') }; }
-      const { el, where } = paraAt(block(c), c), to = str(c, 'text'), before = wordsIn(el); if (/[\r\n]/.test(to)) no('text is one paragraph: use insert for more'); setWords(el, to, track); return { where, before, after: to };
+      const { el, where } = paraAt(block(c), c, items(block(c))), to = str(c, 'text'), before = wordsIn(el); if (/[\r\n]/.test(to)) no('text is one paragraph: use insert for more'); setWords(el, to, track); return { where, before, after: to };
     }
     if (c.do === 'insert') {
       const n = whole(c, 'after', 0), at = n ? blocks[n - 1] ?? no(`the document has ${blocks.length} blocks`) : null, on = at && !gone.has(at) && !end.has(at) && at.tagName === (c.kind === 'numbers' ? 'OL' : c.kind === 'bullets' ? 'UL' : '') ? at : null;
       /* (next to a list of the same kind the items go on in it, with its numbers and its look) */
       if (c.item !== undefined && !on) no(at && /^(UL|OL)$/.test(at.tagName) ? 'item goes with items of the kind that list has: bullets or numbers' : `block ${n} is no list: leave item out`);
-      if (on) { const was = itemsOf(on), k = c.item === undefined ? was.length : whole(c, 'item'), by = was[k - 1] ?? no(`block ${n} has no item ${c.item}`), l = lines(c, 'items'); addItems(c.item === undefined ? [...on.children].filter(e => e.tagName === 'LI').pop() ?? by : by, l, track); return { where: `in the list of block ${n}, after item ${k}`, after: l.join('\n') }; }
+      if (on) { const was = items(on), k = c.item === undefined ? was.length : whole(c, 'item'), by = was[k - 1] ?? no(`block ${n} has no item ${c.item}`), l = lines(c, 'items'); const last = addItems(c.item === undefined ? [...on.children].filter(e => e.tagName === 'LI').pop() ?? by : added.get(by) ?? by, l, track); if (last) added.set(by, last); return { where: `in the list of block ${n}, after item ${k}`, after: l.join('\n') }; }
       const made = madeBlock(d.body, c, track);
       const last = end.get(at) ?? at; if (last) last.after(...made); else d.body.prepend(...made);
       end.set(at, made[made.length - 1]);
@@ -336,7 +340,7 @@ function changeWord(d: Doc, list: Change[], track: boolean, leave?: (n: number) 
       if (sect !== undefined) { for (const a of ['data-sect', 'data-sid', 'data-break']) { const v = e.getAttribute(a); if (v !== null) place0.setAttribute(a, v); } if (place0 !== next) { place0.dataset.style = 'normal'; place0.dataset.so = '1'; place0.append(document.createElement('br')); e.after(place0); } } /* (its place is held, for a change that puts something after it) */ const place = document.createComment('gone'); e.replaceWith(place); if (!end.has(e)) end.set(e, place); }
     gone.add(e);
     return { where: `block ${b.block}`, before };
-  }, leave);
+  }, leave, d.body);
 }
 
 // ---------------------------------------------------------------- Excel
@@ -514,6 +518,7 @@ function changeDeck(d: Deck, list: Change[], say: (s: string) => void = () => {}
       return { where, before: `${old.x}, ${old.y}, ${old.w} by ${old.h}`, after: `${round(l)}, ${round(t)}, ${round(w)} by ${round(h)}` };
     }
     const to = str(c, 'text');
+    if (!x.frame && x.of !== 'tables' && (c.row !== undefined || c.column !== undefined)) no(`item ${c.item} has no table: leave row and column out`);
     if (x.of === 'tables') { const tb = p.tables.find(q => q.id === x.id)!, r = whole(c, 'row') - 1, k = whole(c, 'column') - 1; if (tb.rows[r]?.[k] === undefined) no(`that table has no row ${c.row}, column ${c.column}`); const before = tb.rows[r][k]; tb.rows[r][k] = to; return { where: `${where}, row ${c.row}, column ${c.column}`, before, after: to }; }
     if (x.of === 'pics') return no(`item ${c.item} is a picture: it has no text`);
     if (x.frame && (c.row !== undefined || c.column !== undefined)) {
@@ -526,12 +531,29 @@ function changeDeck(d: Deck, list: Change[], say: (s: string) => void = () => {}
   });
 }
 
-/** Makes each change in turn; the first that cannot be made stops them all, unless `leave` takes its number. */
-function each(list: Change[], make: (c: Change) => Omit<Done, 'change' | 'do'>, leave?: (n: number) => void): Done[] {
-  return list.flatMap((c, i) => {
-    try { const d = make(c); return { change: i + 1, do: c.do, where: d.where, ...(d.before === undefined ? {} : { before: clip(d.before) }), ...(d.after === undefined ? {} : { after: clip(d.after) }) }; }
-    catch (e) { if (e instanceof No && leave) { leave(i + 1); return []; } if (e instanceof No) throw new Error(`change ${i + 1} (${c.do}): ${e.message}. Nothing was changed.`); throw e; }
-  });
+/** Keeps what is done to a document from now on, so that it can be taken back: the same nodes, each where it was. */
+function undoable(body: Element): { back: () => void; keep: () => void; end: () => void } {
+  const seen = new MutationObserver(() => {}); seen.observe(body, { subtree: true, childList: true, characterData: true, characterDataOldValue: true, attributes: true, attributeOldValue: true });
+  return {
+    keep: () => { seen.takeRecords(); }, end: () => seen.disconnect(),
+    back: () => {
+      for (const r of seen.takeRecords().reverse()) {
+        if (r.type === 'characterData') (r.target as CharacterData).data = r.oldValue ?? '';
+        else if (r.type === 'attributes') { const e = r.target as Element; if (r.oldValue === null) e.removeAttribute(r.attributeName!); else e.setAttribute(r.attributeName!, r.oldValue); }
+        else { for (const n of r.addedNodes) if (n.parentNode === r.target) r.target.removeChild(n); for (const n of r.removedNodes) r.target.insertBefore(n, r.nextSibling); }
+      }
+      seen.takeRecords();
+    },
+  };
+}
+/** Makes each change in turn; the first that cannot be made stops them all, unless `leave` takes its number (what it had
+ *  done by then is taken back in `body`). */
+function each(list: Change[], make: (c: Change) => Omit<Done, 'change' | 'do'>, leave?: (n: number) => void, body?: Element): Done[] {
+  const log = leave && body ? undoable(body) : undefined;
+  try { return list.flatMap((c, i) => {
+    try { const d = make(c); log?.keep(); return { change: i + 1, do: c.do, where: d.where, ...(d.before === undefined ? {} : { before: clip(d.before) }), ...(d.after === undefined ? {} : { after: clip(d.after) }) }; }
+    catch (e) { if (e instanceof No && leave) { log?.back(); leave(i + 1); return []; } if (e instanceof No) throw new Error(`change ${i + 1} (${c.do}): ${e.message}. Nothing was changed.`); throw e; }
+  }); } finally { log?.end(); }
 }
 
 // ---------------------------------------------------------------- the file as a whole
