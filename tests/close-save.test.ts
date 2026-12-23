@@ -48,7 +48,7 @@ describe('round 3 small fixes', () => {
     expect(src('src/search/search.ts')).toContain("s.running = true; refresh('search', 'status');");
   });
   it('an Office file keeps its own name on the tab and in messages', () => {
-    expect(src('src/app/state.ts')).toContain('export const shownName = (d: { id: string; name: string }) => shownNames.get(d.id) ?? d.name;');
+    expect(src('src/app/state.ts')).toContain('export const shownName = (d: { id: string; name: string }) => shownNames.get(d.id) ?? (fresh.has(d.id) ? d.name.replace(/\\.pdf$/i, \'\') : d.name);');
     expect(src('src/app/shell.ts')).toContain('<span>${esc(shownName(d))}</span>');
     expect(src('src/app/actions.ts')).toContain('shown: f.name };');
     expect(src('src/office/newfile.ts')).toContain('lossNote(shown, lost)');

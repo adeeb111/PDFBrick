@@ -44,7 +44,7 @@ describe('tool search', () => {
     expect(ids('shrink')[0]).toBe('compress');
     expect(ids('esign')[0]).toBe('sign');
     expect(ids('jpeg')).toContain('images-to-pdf');
-    expect(ids('tiff')).toContain('images-to-pdf');
+    expect(ids('webp')).toContain('images-to-pdf');
     expect(ids('archive')).toContain('pdfa');
     expect(ids('properties')).toContain('metadata');
   });

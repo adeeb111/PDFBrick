@@ -20,6 +20,7 @@ import { mounts, mountNamed, splitMount, listMount, readMount, writeMount } from
 import { registerToolCommands, flagsFor } from './toolcmds';
 import { registerAppCommands } from './appcmds';
 import { pageTextRead } from '../text/page-text';
+import { plainPath } from '../core/paths';
 
 const HKEY = 'pdfbrick.terminal.history', FKEY = 'pdfbrick.terminal.home', LKEY = 'pdfbrick.terminal.layout';
 type Layout = { dock: 'bottom' | 'right'; h: number; w: number; split: boolean };
@@ -608,7 +609,7 @@ function editor(sh: Shell, path: string, text: string, viewOnly: boolean): Promi
     const mineNow = ta.value;
     if (!(await sh.fs.write(to, mineNow))) { state_.textContent = t('not saved: {why}', { why: to ? fs.whyNot(to) : sh.wrong }); return false; }
     target = to; was = mineNow;
-    dirty = ta.value !== mineNow; state_.textContent = t('saved {path}', { path: to.replace(/^\/home/, '~') }); return true;
+    dirty = ta.value !== mineNow; state_.textContent = t('saved {path}', { path: plainPath(to.replace(/^\/home/, '~')) }); return true;
   };
   p.leave = viewOnly ? undefined : async () => {
     if (!dirty) return true;
