@@ -129,6 +129,7 @@ export function mountEdit(el: HTMLElement) {
       </div>
       <div class="rgroup" data-g="insert" data-tabs="home insert">
         <div class="rrow big">
+          <button class="tool press" data-pop="newslide" hidden title="${esc(t('New slide after this one'))}">${ic('<rect x="3" y="5" width="18" height="14" rx="1.5"/><path d="M12 9v6M9 12h6"/>')}${esc(t('New slide'))}</button>
           <button class="tool press" data-cmd="textbox" title="${esc(t('Draw a text box'))}">${ic('<rect x="3" y="5" width="18" height="14" rx="1.5"/><path d="M8 9h8M12 9v7"/>')}${esc(t('Text box'))}</button>
           <button class="tool press" data-pop="table" title="${esc(t('Insert a table'))}">${ic('<rect x="3" y="5" width="18" height="14" rx="1.5"/><path d="M3 10h18M3 14.5h18M9 5v14M15 5v14"/>')}${esc(t('Table'))}</button>
           <button class="tool press" data-pack="dev" data-cmd="code" title="${esc(t('Insert a code block: paste code, it keeps its spacing and is coloured by language'))}">${ic('<path d="m8 8-4 4 4 4M16 8l4 4-4 4M13.5 5l-3 14"/>')}${esc(t('Code'))}</button>
@@ -1836,6 +1837,7 @@ function updateRibbon() {
   /* (a deck: slides opened or made as slides; a PDF has its pages, not slides) */
   const deck = isDeck();
   $('[data-g="slide"]', root)!.hidden = !deck;
+  $('[data-g="insert"] [data-pop="newslide"]', root)!.hidden = !deck;
   $('[data-g="arrange"]', root)!.hidden = !deck;
   if (deck) { set('hidden', !!page().hidden); set('master', masterOn()); }
   if (picSel && !picSel.isConnected) picSel = null;

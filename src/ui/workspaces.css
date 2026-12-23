@@ -172,7 +172,7 @@
 .wribbon.plain :is([data-cmd="grow"], [data-cmd="shrink"], [data-cmd="strike"], [data-cmd="sub"], [data-cmd="sup"], [data-pop="hilite"], [data-cmd="clear"], [data-pop="fontmore"]),
 .wribbon.plain :is([data-pop="numfmt"], [data-cmd="outdent"], [data-cmd="indent"], [data-cmd="justify"], [data-pop="spacing"]),
 .wribbon.plain [data-g="save"] :is([data-cmd="nav"], [data-pop="replace"]),
-.wribbon.plain[data-on="home"] [data-g="insert"] .tool:not([data-pop="table"]):not([data-cmd="picture"]) { display: none; }
+.wribbon.plain[data-on="home"] [data-g="insert"] .tool:not([data-pop="table"], [data-pop="newslide"], [data-cmd="picture"]) { display: none; }
 .wribbon .spacer { flex: 0 0 0; } /* groups are packed from the left, as in Office: no gap before Save on a wide window */
 .rgroup { position: relative; display: flex; flex-direction: column; justify-content: center; gap: 3px; padding: 0 10px 16px; border-inline-end: 1px solid var(--line); flex: none; }
 .rgroup:last-child { border-inline-end: 0; }

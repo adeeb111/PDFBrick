@@ -74,6 +74,8 @@ describe('Edit: a deck\'s speaker notes', () => {
     /* a slide read from a PowerPoint file (its pages say so before the deck is counted as one) */
     const { id, drawings } = await open('meeting.pdf', slide({ slide: 'ppt/slides/slide1.xml', notes: [{ id: 'DN:1', text: NOTES, x: 10, y: 10 }] }));
     const el = document.createElement('div'); document.body.append(el);
+    /* (counted as a deck, as opening one does) */
+    const { decks, state } = await import('../src/app/state'); decks.add(state.activeDoc!);
     mountEdit(el);
     const strip = el.querySelector<HTMLElement>('.slidenotes')!, ta = strip.querySelector('textarea')!;
     await vi.waitFor(() => expect(strip.hidden).toBe(false));
@@ -81,6 +83,8 @@ describe('Edit: a deck\'s speaker notes', () => {
     expect(el.querySelector('svg.ink')!.innerHTML).not.toContain('Remember budget');
     /* Edit PDF text is not offered over the slide's own boxes */
     expect(el.querySelector<HTMLElement>('[data-cmd="pdftext"]')!.hidden).toBe(true);
+    /* New slide is on Home and Insert too, where a first-time user looks for it */
+    expect(el.querySelector<HTMLElement>('[data-g="insert"] [data-pop="newslide"]')!.hidden).toBe(false);
     ta.focus(); ta.value = `${NOTES}\nBring the chart`; ta.dispatchEvent(new Event('input')); ta.blur();
     expect(drawings.page(id, 0).notes.map(n => n.text)).toEqual([`${NOTES}\nBring the chart`]);
     expect(el.querySelector('svg.ink')!.innerHTML).not.toContain('Bring the chart');
@@ -122,6 +126,7 @@ describe('Edit: a deck\'s speaker notes', () => {
     mountEdit(el);
     await vi.waitFor(() => expect(el.querySelector('svg.ink')!.innerHTML).toContain('Check this'));
     expect(el.querySelector<HTMLElement>('.slidenotes')!.hidden).toBe(true);
+    expect(el.querySelector<HTMLElement>('[data-g="insert"] [data-pop="newslide"]')!.hidden).toBe(true);
     expect(el.querySelector<HTMLElement>('[data-cmd="pdftext"]')!.hidden).toBe(false);
     /* (Edit loads its tracked-changes module as it opens: done before the test ends) */
     await import('../src/office/track');
