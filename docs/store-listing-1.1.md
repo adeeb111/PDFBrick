@@ -32,9 +32,11 @@ upload.
 
 Open a PDF, pick what you want done, and save.
 
-The work happens on your own PC. There is no account and no advertising, and your files are not uploaded. The optional
-Assistant works only with an AI service or a local model that you set up yourself, and nothing goes to it before you press
-Send.
+The work happens on your own PC. There is no account and no advertising, and your files are not uploaded.
+
+AI: the optional Assistant writes text with generative AI, only with an AI service or a local model that you set up
+yourself, and nothing goes to a service before you press Send. AI answers can be wrong. Report a bad answer with Settings,
+About, Report a problem.
 
 - Pages: merge, split, rotate, reorder, crop and delete pages.
 - Forms and signing: fill in forms, add your signature, a date or a stamp.
@@ -45,7 +47,7 @@ Send.
 - Compress: make a large PDF smaller.
 - Inspect: see what takes up space, which fonts are missing and what is hidden in the file before you send it.
 
-In English, French, Spanish, Arabic, Bengali and Simplified Chinese. Open source under the Apache 2.0 licence.
+In English, French, Spanish, Arabic, Bengali and Simplified Chinese; the Ask panel is in English only. Open source under the Apache 2.0 licence.
 
 ## Product features (one per box)
 
@@ -72,6 +74,19 @@ the right way up, page numbers and stamps land where they should, and a page lin
   tile, no other product's name. So not the start screen: a PDF open, Organize pages, Sign, Redact, Inspect.
 - The description says nothing the released version does not do.
 - The package is the MSIX (below), uploaded in Partner Center, not a link.
+
+## What Partner Center asks (Store Policies 7.20, read 23 December 2026)
+
+- Privacy policy (10.5.1, always needed for a desktop app): `https://pdfbrick.com/privacy.html`.
+- Generative AI (11.16): say yes, and that the person brings their own service or local model. The description says it too.
+- Notes for certification: "No account is needed. Everything works offline. The Assistant is optional and off until the
+  tester sets up an AI service or a local model. Uses the WebView2 runtime that comes with Windows. Microsoft Office or
+  LibreOffice is used for some conversions when it is on the PC; it is not required."
+- Age rating (11.11): the IARC questions; the app has no shared content, chat with other people, purchases or location.
+- Donate opens PayPal in the browser and unlocks nothing (10.8).
+- Limits: short description under 270 characters, a feature under 200, What's new under 1500 (empty for a first
+  submission). Screenshots PNG, 1366 x 768 or larger, at least four. An app tile icon of 300 x 300.
+- A reserved name is kept for three months.
 
 ## Package: MSIX, as AdeeboMeter (15 December 2026)
 
