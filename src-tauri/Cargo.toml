@@ -22,6 +22,8 @@ trash = "5"
 # tells one saved AI key from another (ai.rs)
 sha2 = "0.10"
 dirs = "7"
+# one form of the same letters, for the words hidden from AI (already here through url)
+icu_normalizer = { version = "2", default-features = false, features = ["compiled_data"] }
 
 [target.'cfg(windows)'.dependencies]
 winreg = "0.55"

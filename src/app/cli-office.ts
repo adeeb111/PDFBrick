@@ -59,7 +59,7 @@ export async function runOffice(job: CliJob, io: Io): Promise<boolean> {
   const list = await real(given);
   const trial = set.has('dry-run'), messages: string[] = [], warnings: string[] = [], wrote: string[] = []; let changes: unknown[] = [], problems: unknown[] = [], ok = false;
   try {
-    const r = await O.changeOffice(f, list, { track: set.get('track') === 'true', trial }); changes = r.done; problems = r.problems; warnings.push(...r.warnings);
+    const r = await O.changeOffice(f, list, { track: set.get('track') === 'true', trial, hidden: await (await import('./hidden-part')).hiddenFor(job.forAi) }); changes = r.done; problems = r.problems; warnings.push(...r.warnings);
     for (const d of r.done) messages.push(`${d.change}. ${d.do}, ${d.where}${d.before !== undefined && d.after !== undefined ? `: ${d.before || '(empty)'} -> ${d.after || '(empty)'}` : d.after !== undefined ? `: ${d.after}` : ''}`);
     for (const p of r.problems) warnings.push(`${p.where}: ${p.problem}`);
     if (trial) messages.push('A trial: no file was written.');

@@ -24,7 +24,9 @@ export async function reviewFirst<F extends File>(f: F): Promise<F> {
   const done = (b: Uint8Array) => invoke<void>('review_done', b, { 'x-path': encodeURIComponent(path) });
   try {
     if (keep.size === r.changes.length) { await done(new Uint8Array()); return f; }
-    const was = new Uint8Array(await invoke<ArrayBuffer>('review_original', { path }));
+    let was = new Uint8Array(await invoke<ArrayBuffer>('review_original', { path }));
+    /* (an older .doc, .xls or .ppt was read as today's kind before it was changed: cli-office.ts) */
+    const old = await import('./old-office'); if (old.isOld(nameOf(r.from), was)) was = new Uint8Array((await old.fromOld(nameOf(r.from), was)).bytes);
     const bytes = keep.size ? (await (await import('./changes')).changeOffice({ name: f.name, bytes: was }, r.changes.filter((_, i) => keep.has(i)))).bytes! : was;
     await done(bytes);
     const now = (await readPaths([path]))[0]; toast(tn(r.changes.length - keep.size, '{n} change was taken back.', '{n} changes were taken back.'));

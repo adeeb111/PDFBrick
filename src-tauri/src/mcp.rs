@@ -374,7 +374,9 @@ fn pdfbrick_data(args: &[String], settings: &[String], limit: Duration) -> (Vec<
     let (said, ok) = pdfbrick_with(&args, settings, limit);
     let (mut data, mut rest) = (vec![], vec![]);
     for l in said.lines() { match serde_json::from_str::<Value>(l) { Ok(v) if v.is_object() => data.push(v), _ => rest.push(l) } }
-    (data, rest.join("\n").trim().to_string(), ok)
+    /* (hidden here, before anything is cut to length or written into a line: half a word, or one with its quotes
+       escaped, would no longer be known. What the program itself goes by stays) */
+    HIDDEN.with(|h| { let h = h.borrow(); for d in &mut data { for (k, v) in d.as_object_mut().into_iter().flatten() { if k != "declined" { h.hide_all(v); } } } (data, h.hide(rest.join("\n").trim()), ok) })
 }
 
 /// (a thread that failed while it held the list does not take the server down with it)
@@ -457,6 +459,8 @@ thread_local! {
     /// Pictures that go with an answer (base64 JPEG).
     static PICTURES: std::cell::RefCell<Vec<String>> = const { std::cell::RefCell::new(Vec::new()) };
     static DATA: std::cell::RefCell<Option<Value>> = const { std::cell::RefCell::new(None) };
+    /// The words hidden from AI, for this call.
+    static HIDDEN: std::cell::RefCell<crate::hidden::Hidden> = std::cell::RefCell::new(crate::hidden::Hidden::default());
 }
 /// The answer of a call, as data and as text.
 fn told(data: Value, text: String, ok: bool) -> (String, bool) { DATA.with(|d| *d.borrow_mut() = Some(data)); (cap(text), ok) }
@@ -888,6 +892,10 @@ const NAMES: [&str; 14] = ["list_tools", "tool_settings", "read_text", "search_f
 
 fn error(id: Value, code: i32, message: &str) -> Value { json!({ "jsonrpc": "2.0", "id": id, "error": { "code": code, "message": message } }) }
 
+/// The list of hidden words as it was when an answer last held marks: they say which word of it they stand for.
+static GIVEN_OUT: std::sync::LazyLock<Mutex<crate::hidden::Hidden>> = std::sync::LazyLock::new(Mutex::default);
+fn given_out() -> std::sync::MutexGuard<'static, crate::hidden::Hidden> { GIVEN_OUT.lock().unwrap_or_else(|e| e.into_inner()) }
+
 /// The answer to one message, or None for a notification or a response from the AI app (no method).
 /// `free`: a place is held for this message, so a tool call may run; without one a call is refused.
 pub fn answer(msg: &Value, free: bool) -> Option<Value> {
@@ -923,10 +931,14 @@ pub fn answer(msg: &Value, free: bool) -> Option<Value> {
             PICTURES.with(|p| p.borrow_mut().clear());
             /* (words the person hides from AI: their marks in a call are the words again, and no answer holds one: hidden.rs) */
             let hidden = match crate::hidden::Hidden::now() { Ok(h) => h, Err(e) => return Some(json!({ "jsonrpc": "2.0", "id": id, "result": { "content": [{ "type": "text", "text": e }], "isError": true } })) };
+            HIDDEN.with(|h| *h.borrow_mut() = hidden.clone());
             let mut asked = Value::Object(args.clone());
-            let (text, ok) = if let Err(e) = hidden.show_all(&mut asked) { (e, false) }
+            let (text, ok) = if asked.to_string().contains("[hidden ") && !hidden.follows(&given_out()) { ("The person changed the words hidden from AI since you were given these marks, so [hidden 1] may stand for another word now. Read the file again, then make the call with what it says.".into(), false) }
+                else if let Err(e) = hidden.show_all(&mut asked) { (e, false) }
                 else if name == "page_pictures" && hidden.any() { ("The person hides some words from AI, and a picture could show them: pages are not shown. read_office and read_text give the words, the hidden ones as [hidden 1].".into(), false) }
                 else { call(name, asked.as_object().unwrap_or(&empty)) };
+            /* (what PDFBrick says of its own tools is the same for everybody: with "page" hidden, a mark in it would give the word away) */
+            let hidden = if instant && ok { crate::hidden::Hidden::default() } else { hidden };
             let text = hidden.hide_text(&text);
             let mut content = vec![];
             if let Some(n) = NOTES.with(|n| n.borrow_mut().take()) { content.push(json!({ "type": "text", "text": hidden.hide(&n) })); }
@@ -934,6 +946,7 @@ pub fn answer(msg: &Value, free: bool) -> Option<Value> {
             for p in PICTURES.with(|p| std::mem::take(&mut *p.borrow_mut())) { content.push(json!({ "type": "image", "data": p, "mimeType": "image/jpeg" })); }
             let mut r = json!({ "content": content, "isError": !ok });
             if let Some(mut d) = DATA.with(|d| d.borrow_mut().take()) { hidden.hide_all(&mut d); r["structuredContent"] = d; }
+            if hidden.any() && r.to_string().contains("[hidden ") { *given_out() = hidden; }
             r
         }
         _ => return Some(error(id, -32601, &format!("PDFBrick does not know {method}"))),
