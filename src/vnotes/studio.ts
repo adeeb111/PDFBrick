@@ -6,6 +6,7 @@ import { typing as waiting } from '../app/typing';
 import { esc, toast } from '../app/dom';
 import { t } from '../i18n/i18n';
 import { parseNotes } from './parse';
+import { arrange, hasMarks, pageOf, SYSTEM, withoutMarks } from './plain';
 import { drawNotes, THEMES, FONTS, SIZES, DEFAULT_STYLE, type Style, type FontId, type Words, type Measure, type Drawn } from './render';
 
 interface Note { id: string; name: string; text: string; style: Style; updated: number }
@@ -91,11 +92,26 @@ const SNIPPETS: [string, () => string, string, () => string][] = [
   ['wide', () => t('Full width'), '<path d="M3 12h18M7 8l-4 4 4 4M17 8l4 4-4 4"/>', () => '\n![wide]\n'],
   ['page', () => t('New page'), '<path d="M7 3h7l5 5v13H7z"/><path d="M14 3v5h5"/>', () => '\n---\n'],
 ];
+/** The same blocks in ordinary writing (a title is just the first line). */
+const PLAIN: Record<string, () => string> = {
+  section: () => `\n${t('Heading')}\n- ${t('A point')}\n`,
+  table: () => `${t('Name')} | ${t('Meaning')}\nA | …\n`,
+  code: () => `\n${t('Code')}:\ncode here\n\n`,
+  flow: () => `\n${t('Start')} -> ${t('Step')} -> ${t('Result')}\n`,
+  remember: () => `\n${t('Remember')}: ${t('The one thing to keep in mind.')}\n`,
+  tip: () => `\n${t('Tip')}: ${t('A tip that saves time.')}\n`,
+  takeaway: () => `\n${t('Key takeaway')}: ${t('The short answer, in one line.')}\n`,
+  warning: () => `\n${t('Watch out')}: ${t('The mistake people make most.')}\n`,
+  definition: () => `\n${t('Definition')}: ${t('A one-sentence definition.')}\n`,
+  wide: () => `\n${t('Heading')} (${t('Full width').toLocaleLowerCase()})\n- ${t('A point')}\n`,
+  page: () => `\n${t('New page')}\n`,
+};
+const easy = (s: string) => withoutMarks(s, parseNotes);
 
 /** Opens Visual Notes: on writing given (from a Write document), on a note made before, or on its start. */
 export function openVisualNotes(o: { text?: string; name?: string } = {}): Promise<void> {
   return new Promise(resolve => {
-    let note: Note | null = o.text !== undefined ? { id: uid(), name: o.name || t('Visual notes'), text: o.text, style: { ...DEFAULT_STYLE }, updated: Date.now() } : null;
+    let note: Note | null = o.text !== undefined ? { id: uid(), name: o.name || t('Visual notes'), text: easy(o.text), style: { ...DEFAULT_STYLE }, updated: Date.now() } : null;
     let drawn: Drawn[] = [];
     const wrap = document.createElement('div');
     wrap.className = 'dialog-wrap';
@@ -105,7 +121,7 @@ export function openVisualNotes(o: { text?: string; name?: string } = {}): Promi
     /* (the last words too, when the window closes right after them) */
     const late = () => { if (typing && note) { clearTimeout(typing); typing = 0; keep(note); void paint(); } };
     waiting.add(late);
-    const close = () => { waiting.delete(late); clearTimeout(typing); if (note) keep(note); document.removeEventListener('keydown', onKey, true); wrap.remove(); back?.focus?.(); resolve(); };
+    const close = () => { writing?.abort(); waiting.delete(late); clearTimeout(typing); if (note) keep(note); document.removeEventListener('keydown', onKey, true); wrap.remove(); back?.focus?.(); resolve(); };
     const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape' && !wrap.nextElementSibling?.matches('.dialog-wrap')) { e.stopPropagation(); close(); } };
     document.addEventListener('keydown', onKey, true);
 
@@ -123,9 +139,10 @@ export function openVisualNotes(o: { text?: string; name?: string } = {}): Promi
       const n = note!, s = n.style;
       box.innerHTML = `<header class="vizhead"><button class="iconbtn press" data-act="home" aria-label="${esc(t('All notes'))}" title="${esc(t('All notes'))}">${I('<path d="M15 6l-6 6 6 6"/>')}</button><input class="appname" data-name value="${esc(n.name)}" aria-label="${esc(t('Name'))}"><span class="hint vncount"></span><span class="grow"></span>
           <button class="secondary press" data-act="draw">${I('<path d="m4 20 4-1L19 8a2.1 2.1 0 0 0-3-3L5 16z"/>')}${esc(t('Open in Draw'))}</button><button class="secondary press" data-act="slides">${I('<rect x="3" y="4" width="18" height="12" rx="1.5"/><path d="M12 16v4M8 20h8"/>')}${esc(t('Slides'))}</button><button class="secondary press" data-act="pdf">PDF</button><button class="primary press" data-act="png">${esc(t('Save pictures'))}</button><button class="iconbtn press" data-x aria-label="${esc(t('Close'))}">${I('<path d="M6 6l12 12M18 6 6 18"/>')}</button></header>
-        <div class="vnbody"><section class="vnwrite"><div class="vnblocks" role="toolbar" aria-label="${esc(t('Add a block'))}">${SNIPPETS.map(([id, name, ic]) => `<button class="iconbtn press" data-snip="${id}" title="${esc(name())}" aria-label="${esc(name())}">${I(ic)}</button>`).join('')}</div>
+        <div class="vnbody"><section class="vnwrite"><form class="vnask"><label for="vnwish">${esc(t('Say what the page is about, or paste your text'))}</label><textarea id="vnwish" rows="2" dir="auto" maxlength="20000"></textarea><div class="vnaskrow"><button class="primary press" data-make>${esc(t('Make the page'))}</button><button type="button" class="secondary press" data-model hidden>${esc(t('Choose a model'))}</button><span class="hint" data-say role="status"></span></div></form>
+          <div class="vnblocks" role="toolbar" aria-label="${esc(t('Add a block'))}">${SNIPPETS.filter(x => x[0] !== 'title' || hasMarks(n.text)).map(([id, name, ic]) => `<button class="iconbtn press" data-snip="${id}" title="${esc(name())}" aria-label="${esc(name())}">${I(ic)}</button>`).join('')}</div>
           <textarea class="vntext" dir="auto" spellcheck="true" aria-label="${esc(t('Your notes'))}">${esc(n.text)}</textarea>
-          <details class="vnhelp"><summary>${esc(t('How to write'))}</summary><pre>${esc(`# ${t('Title')}\n> ${t('A line under it')}\n## ${t('Section')}\n- ${t('A point')}   1. ${t('A step')}\n| a | b |   ${t('a table')}\n\`\`\`flow  A --> B  \`\`\`\n!remember !tip !takeaway !warning !definition\n**${t('bold')}** ==${t('highlight')}== \`code\`\n![wide]   ---  (${t('new page')})`)}</pre></details>
+          <details class="vnhelp"><summary>${esc(t('How to write'))}</summary><pre>${esc([t('Write as you would in a note. The first line is the title.'), t('A short line with words under it is a heading.'), `- ${t('A point')}`, `1. ${t('A step')}`, `${t('Name')} | ${t('Meaning')}   (${t('a table')})`, `${t('Start')} -> ${t('Result')}   (${t('a diagram')})`, [t('Definition'), t('Tip'), t('Remember'), t('Watch out'), t('Key takeaway')].map(x => `${x}:`).join('  '), `${t('New page')}   (${t('on a line of its own')})`, `**${t('bold')}**  ==${t('highlight')}==`].join('\n'))}</pre></details>
           <div class="vnstyle">${sel('theme', THEMES.map(x => [x.id, themeName(x.id)]), s.theme)}${sel('paper', [['ruled', t('Ruled')], ['dotted', t('Dotted')], ['grid', t('Grid')], ['plain', t('Plain')]], s.paper)}${sel('font', [['kalam', 'Kalam'], ['caveat', 'Caveat'], ['patrick', 'Patrick Hand']], s.font)}${sel('size', [['post', t('Post (1080 × 1350)')], ['square', t('Square (1080 × 1080)')], ['a4', 'A4'], ['letter', 'Letter'], ['slide', t('Slide (16:9)')]], s.size)}${sel('cols', [['0', t('Automatic')], ['1', '1'], ['2', '2'], ['3', '3']], String(s.cols))}
             <label class="vizchk"><input type="checkbox" data-st="spiral"${s.spiral ? ' checked' : ''}>${esc(t('Spiral'))}</label><label class="vizchk"><input type="checkbox" data-st="margin"${s.margin ? ' checked' : ''}>${esc(t('Margin line'))}</label>
             <label class="vizfld">${esc(t('Corner label'))}<input data-st="tag" value="${esc(s.tag)}" placeholder="${esc(t('Cheat sheet'))}"></label><label class="vizfld">${esc(t('Footer'))}<input data-st="footer" value="${esc(s.footer)}" placeholder="@${esc(t('your-name'))}"></label></div></section>
@@ -149,20 +166,51 @@ export function openVisualNotes(o: { text?: string; name?: string } = {}): Promi
     const pictures = async (scale: number) => { const f = note!.style.font; const out: Uint8Array[] = []; for (const d of drawn) out.push(await png(d, f, scale)); return out; };
     const toPages = async () => { const pics = await pictures(2), { emptyPage } = await import('../draw/model'); return drawn.map((d, i) => { const p = emptyPage(); p.pics.push({ id: `DP:${Date.now().toString(36)}${i}`, x: 0, y: 0, w: d.w * 0.75, h: d.h * 0.75, src: dataUrl(pics[i]) }); return { w: d.w * 0.75, h: d.h * 0.75, page: p }; }); };
 
+    /* the page from a few words (the person's own model writes it) or from pasted text (laid out here when there is no model) */
+    let writing: AbortController | null = null;
+    const makePage = async () => {
+      const f = box.querySelector<HTMLFormElement>('.vnask')!, q = f.querySelector('textarea')!, go = f.querySelector<HTMLButtonElement>('[data-make]')!, say = f.querySelector<HTMLElement>('[data-say]')!, model = f.querySelector<HTMLElement>('[data-model]')!, n = note;
+      if (writing) { writing.abort(); return; }
+      const wish = q.value.trim(); if (!wish || !n) { q.focus(); return; }
+      const use = (text: string) => {
+        const ta = box.querySelector<HTMLTextAreaElement>('.vntext')!; ta.focus(); ta.select();
+        /* (as typing is, so Ctrl+Z brings the page before back) */
+        if (!document.execCommand?.('insertText', false, text)) ta.value = text;
+        n.text = ta.value; ta.scrollTop = 0; const nm = parseNotes(text)[0]?.title; if (nm && [t('Visual notes'), ...TEMPLATES.map(x => x.name())].includes(n.name)) { n.name = nm.slice(0, 120); box.querySelector<HTMLInputElement>('[data-name]')!.value = n.name; }
+        changed();
+      };
+      const pasted = wish.length > 200 || /\n/.test(wish), [{ complete, notReady }, { aiSwitch }] = await Promise.all([import('../ai/client'), import('../ai/switch')]);
+      model.hidden = true;
+      if (aiSwitch() !== 'ask' || notReady()) {
+        if (pasted) { use(arrange(wish)); say.textContent = t('Laid out from your text. Change anything below.'); return; }
+        say.textContent = t('Writing about a subject needs an AI model. Pasted text works without one.'); model.hidden = false; return;
+      }
+      const mine = writing = new AbortController(); go.textContent = t('Stop'); say.textContent = t('Writing…');
+      let cut = false, end = '';
+      try {
+        const a = await complete(SYSTEM, wish, undefined, () => { cut = true; }, undefined, { stop: mine.signal, lane: 'vnotes' }), page = a === null ? null : pageOf(a);
+        if (note === n && f.isConnected && page && !cut) { use(easy(page)); end = t('Done. Check the facts before you use it.'); }
+        else end = cut ? t('The model stopped before it was done. Ask for less, or choose a larger model.') : a === null ? t('Nothing was made.') : t('The model’s answer was not a page. Try again.');
+      } catch (x) { end = String((x as Error)?.message ?? x); }
+      writing = null; go.textContent = t('Make the page'); say.textContent = end;
+    };
+    wrap.addEventListener('submit', e => { e.preventDefault(); void makePage(); });
+    wrap.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing && (e.target as HTMLElement).id === 'vnwish') { e.preventDefault(); void makePage(); } });
     wrap.addEventListener('click', async e => {
       const el = e.target as HTMLElement;
+      if (el.closest('[data-model]')) { close(); void (await import('../office/make-ui')).toModels(); return; }
       if (el === wrap || el.closest('[data-x]')) { close(); return; }
       const nw = el.closest<HTMLElement>('[data-new]');
-      if (nw) { const tp = TEMPLATES.find(x => x.id === nw.dataset.new); note = { id: uid(), name: tp ? tp.name() : t('Visual notes'), text: tp ? tp.text() : `# ${t('Title')}\n\n## ${t('Heading')}\n- ${t('A point')}\n`, style: { ...DEFAULT_STYLE }, updated: Date.now() }; keep(note); drawEditor(); return; }
-      const mine = el.closest<HTMLElement>('[data-mine]')?.dataset.mine; if (mine) { note = savedNotes().find(x => x.id === mine) ?? null; if (note) note.style = { ...DEFAULT_STYLE, ...note.style }; drawEditor(); return; }
+      if (nw) { const tp = TEMPLATES.find(x => x.id === nw.dataset.new); note = { id: uid(), name: tp ? tp.name() : t('Visual notes'), text: easy(tp ? tp.text() : `# ${t('Title')}\n\n## ${t('Heading')}\n- ${t('A point')}\n`), style: { ...DEFAULT_STYLE }, updated: Date.now() }; keep(note); drawEditor(); return; }
+      const mine = el.closest<HTMLElement>('[data-mine]')?.dataset.mine; if (mine) { note = savedNotes().find(x => x.id === mine) ?? null; if (note) { note.style = { ...DEFAULT_STYLE, ...note.style }; note.text = easy(note.text); } drawEditor(); return; }
       const fg = el.closest<HTMLElement>('[data-forget]')?.dataset.forget;
       if (fg) { const { ask } = await import('../app/form'); const x = savedNotes().find(q => q.id === fg); if (x && await ask(t('Delete {name}? Pictures and files you saved are not touched.', { name: x.name }), t('Delete'), { cancelFirst: true })) { forget(fg); drawStart(); } return; }
-      const sn = el.closest<HTMLElement>('[data-snip]')?.dataset.snip; if (sn) { insert(SNIPPETS.find(x => x[0] === sn)![3]()); return; }
+      const sn = el.closest<HTMLElement>('[data-snip]')?.dataset.snip; if (sn) { insert((!hasMarks(note?.text ?? '') && PLAIN[sn] || SNIPPETS.find(x => x[0] === sn)![3])()); return; }
       /* a part of a page: the cursor goes to its line */
       const part = el.closest<SVGGElement>('[data-line]');
       if (part && note) { const ta = box.querySelector<HTMLTextAreaElement>('.vntext')!, line = Number(part.getAttribute('data-line')), at = note.text.split('\n').slice(0, line).join('\n').length + (line ? 1 : 0); const end = at + (note.text.split('\n')[line]?.length ?? 0); ta.focus(); ta.setSelectionRange(end, end); const lhPx = parseFloat(getComputedStyle(ta).lineHeight) || 20; ta.scrollTop = Math.max(0, line * lhPx - ta.clientHeight / 3); return; }
       const act = el.closest<HTMLElement>('[data-act]')?.dataset.act; if (!act) return;
-      if (act === 'home') { clearTimeout(typing); typing = 0; if (note) keep(note); note = null; drawStart(); return; }
+      if (act === 'home') { writing?.abort(); clearTimeout(typing); typing = 0; if (note) keep(note); note = null; drawStart(); return; }
       /* (what was typed a moment ago is in what is saved) */
       if (typing) { clearTimeout(typing); typing = 0; if (note) keep(note); await paint(); }
       if (!note || !drawn.length) return;

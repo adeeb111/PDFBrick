@@ -28,12 +28,21 @@ describe('back and forward', () => {
     expect(b.title).toBe('Back to File (Alt+Left)');
     goBack(); expect(ws).toBe('home');
   });
+  it('Home in a full-screen view closes it and goes to the start screen; a view that stays open keeps you there', async () => {
+    const view = (shuts: boolean) => { const el = document.createElement('div'); el.className = 'noteapp'; el.innerHTML = `<header>${backCrumb('Notes')}</header><button data-a="close">Close</button>`; if (shuts) el.querySelector('[data-a="close"]')!.addEventListener('click', () => el.remove()); document.body.append(el); return el; };
+    ws = 'home'; const stays = view(false);
+    (stays.querySelector('[data-nav="home"]') as HTMLElement).click(); await new Promise(r => setTimeout(r, 10));
+    expect(ws).toBe('home'); stays.remove(); await new Promise(r => setTimeout(r, 10));
+    ws = 'home'; const shuts = view(true);
+    (shuts.querySelector('[data-nav="home"]') as HTMLElement).click(); await new Promise(r => setTimeout(r, 10));
+    expect(document.querySelector('.noteapp')).toBeNull(); expect(ws).toBe('start');
+  });
   it('Back closes a full-screen view first, with its own close button', () => {
     const el = document.createElement('div'); el.className = 'sheetapp';
     el.innerHTML = `<header>${backCrumb('Sheets')}</header><button data-c="close">Close</button>`;
     el.querySelector('[data-c="close"]')!.addEventListener('click', () => el.remove());
     document.body.append(el);
-    expect(el.querySelector('.crumbs')!.textContent).toBe('PDFBrickSheets');
+    expect(el.querySelector('.crumbs')!.textContent).toBe('HomeSheets');
     /* the separator is a drawn chevron that turns round in Arabic */
     expect(el.querySelector('.crumbs .crumb-sep.dirarrow')).not.toBeNull();
     const before = ws;

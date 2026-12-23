@@ -1,12 +1,14 @@
-/* BrickNote's Ask panel, beside the page: the notebook's sources (files linked from Your files, or attached), and Ask
-   this notebook, whose answers quote the pages and sources with where each line came from. A cited line opens its page
-   or its file; an answer can go into the page. */
+/* What Notes gives Ask (agent/chat-ui.ts), the same Ask as beside a PDF: the notebook's pages and its sources (files
+   linked from Your files, or attached) to read, the bar at the top of Ask that lists those sources, and an answer put
+   into the page. A cited page or source opens through notebook.ts openCited. */
 import { plainPath } from '../core/paths';
 import { esc, toast } from '../app/dom';
 import { t, tn, locale } from '../i18n/i18n';
 import { uid, LIMITS, type Backend, type Notebook, type NSource, type NMade } from './store';
-import { notebookDocs, askDocs, answerHtml, asksWhatChanged, whatChanged, NOTE, SRC, type Readers } from './ask';
-import type { Passage } from '../agent/find';
+import { notebookDocs, answerHtml, asksWhatChanged, whatChanged, pageText, NOTE, SRC, type Readers } from './ask';
+import type { Doc, Passage } from '../agent/find';
+import type { Cite, Reply } from '../agent/chat';
+import type { Here } from '../agent/here';
 import type { Unit } from '../search/extract';
 
 /** What the panel needs from the notebook window. */
@@ -14,12 +16,29 @@ export interface Host {
   nb(): Notebook;
   be(): Backend;
   keep(): Promise<void>;
-  /** shows a page of this notebook */ goPage(id: string): void;
   /** puts html at the end of the page shown */ intoPage(html: string): void;
   /** the page shown */ pageId(): string;
   /** versions of this notebook's pages (note: keys) */ lookup(key: string): Promise<string | null | undefined>;
   /** keeps what a saved answer was made from, with the page */ keepMade(m: NMade): Promise<void>;
-  /** closes Notes (before a file opens over it) */ close(): void;
+}
+/** A notebook, as Ask has it. */
+export interface Book {
+  /** What Ask reads: this notebook's pages and sources; `skipped`: the sources that could not be read, by name. */
+  docs(): Promise<{ docs: Doc[]; skipped: string[] }>;
+  /** Your files are read too (chosen in the bar). */
+  allFiles(): boolean;
+  /** The page shown, as a file of one page ("summarize this"); undefined when nothing is on it. */
+  here(): (Here & { current: number; path: string }) | undefined;
+  /** What an answer kept for a question is about. */
+  mark(): string;
+  /** "What changed…": the versions of the documents here compared; null for another question. */
+  changed(q: string, docs: Doc[]): Promise<Reply | null>;
+  /** Puts an answer at the end of the page shown. */
+  save(q: string, text: string, cites: Cite[]): Promise<void>;
+  /** Draws the bar of sources in this element, and again as they change. */
+  strip(el: HTMLElement): Promise<void>;
+  /** A button in the bar. */
+  press(b: HTMLElement): Promise<void>;
 }
 
 const desk = () => typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window;
@@ -29,16 +48,13 @@ const CLIP = '<path d="m20 12-8.5 8.5a5 5 0 0 1-7-7L13 5a3.5 3.5 0 0 1 5 5l-8.5 
 const CHANGED = '<circle cx="12" cy="12" r="9"/><path d="M12 7v6M12 16.5v.5"/>';
 const X = '<path d="M6 6l12 12M18 6 6 18"/>';
 
-/** One answer shown in the panel (kept while Notes is open). */
-interface Shown { q: string; text: string; cites: Passage[]; found: boolean; skipped: string[] }
-let shown: Shown[] = [];
 /** Attached files' words, read once while Notes is open (let go when it closes). */
 const words = new Map<string, Unit[]>();
-let host: Host | null = null, panel: HTMLElement | null = null, busy = false;
+let host: Host | null = null, panel: HTMLElement | null = null, all = false;
 /** The index's version of each linked file (to say a file changed since it was added), as last looked at. */
 let versions = new Map<string, number>();
 
-export function freeAsk() { words.clear(); shown = []; versions = new Map(); host = null; panel = null; }
+export function freeAsk() { words.clear(); versions = new Map(); host = null; panel = null; all = false; }
 
 async function readVersions() {
   if (!desk()) { versions = new Map(); return; }
@@ -62,19 +78,56 @@ const readers: Readers = {
   },
 };
 
-/** Shows the panel in `el` for this notebook. */
-export async function mountAsk(el: HTMLElement, h: Host) {
-  host = h; panel = el;
-  await Promise.all([readVersions(), switchRead]);
-  draw();
-}
-/** The notebook shown changed: its own sources and no answers of another notebook. */
-export async function notebookChanged() { shown = []; if (panel) { await readVersions(); draw(); } }
+/** Notes, as the bar and Ask use it (set as Notes opens Ask, or adds sources). */
+export function hostIs(h: Host) { host = h; }
+/** Another notebook is shown, or its sources changed elsewhere. */
+export async function notebookChanged() { if (panel?.isConnected) { await readVersions(); draw(); } }
+
+/** A page's name, as an answer gives it. */
+const pageOf = (id: string) => { for (const s of host?.nb().sections ?? []) { const p = s.pages.find(x => x.id === id); if (p) return p; } return undefined; };
+/** The notebook in Notes, for Ask: one while Notes is open, whichever notebook it shows. */
+export const bookForAsk: Book = {
+  async docs() {
+    await readVersions();
+    const nb = host!.nb(), got = await notebookDocs(nb, readers), at = `${NOTE}${host!.pageId()}`;
+    /* (a linked file goes by its own path, an attached one by its name too: hidden text in it is looked for by that) */
+    const pathOf = (p: string) => { const s = p.startsWith(SRC) ? nb.sources?.find(x => `${SRC}${x.id}` === p) : undefined; return s ? (s.kind === 'link' && s.path ? s.path : `${p}/${s.name}`) : p; };
+    return { docs: got.docs.map(d => ({ ...d, path: pathOf(d.path), ...(d.path === at ? { front: true } : {}) })), skipped: got.skipped };
+  },
+  allFiles: () => all,
+  here() {
+    const p = pageOf(host!.pageId()); if (!p) return undefined;
+    const body = pageText(p), title = p.title.trim(); if (!body && !title) return undefined;
+    return { name: title || body.slice(0, 60), rev: `${p.id}:${p.at}`, path: `${NOTE}${p.id}`, pages: 1, current: 0, outline: async () => [], text: async () => `${title ? `${title}\n` : ''}${body}`, go: () => undefined };
+  },
+  mark: () => `book:${host!.nb().id}`,
+  async changed(q, docs) {
+    const a = asksWhatChanged(q) ? await whatChanged(docs, q) : null;
+    return a?.found ? { kind: 'answer', text: a.text, cites: a.cites.map((c: Passage) => ({ path: c.path, name: c.name, where: c.where, page: c.page, quote: c.text.split('\n')[0].slice(0, 200) })), from: 'files', fixed: [] } : null;
+  },
+  async save(q, text, cites) {
+    const h = host!, from = cites.filter(c => c.path && !c.path.startsWith('pack:') && !c.path.startsWith('pin:'));
+    h.intoPage(answerHtml(q, { text, cites: from as unknown as Passage[] }, { q: t('Asked:'), from: t('From:'), page: n => t('page {n}', { n }) }, c => c.name));
+    /* and what it was made from, so the page can say when a source changes (attached copies never do) */
+    const { madeNow } = await import('../core/madefrom'), here = h.pageId();
+    const made = from.flatMap(c => (c.path.startsWith(NOTE) ? (c.path.slice(NOTE.length) === here ? [] : [{ key: c.path, name: c.name }]) : /^(?:src|tab|open):/.test(c.path) ? [] : [{ key: `file:${c.path}`, name: c.name }]));
+    if (made.length) await h.keepMade({ ...(await madeNow(made, h.lookup)), q });
+    toast(t('Put at the end of the page.'), 'ok');
+  },
+  async strip(el) { panel = el; await readVersions(); draw(); },
+  async press(b) {
+    const k = b.dataset.q;
+    if (k === 'add') await addFromYourFiles();
+    else if (k === 'attach') await attachSources();
+    else if (k === 'rm') await removeSource(b.dataset.id!);
+    else if (k === 'scope') { all = b.dataset.v === 'all'; draw(); panel?.querySelector<HTMLElement>(`[data-v="${b.dataset.v}"]`)?.focus(); }
+    else if (k === 'seen') { const s = host?.nb().sources?.find(x => x.id === b.dataset.id), v = s?.path ? versions.get(s.path) : undefined; if (s && v !== undefined) { s.ver = v; await host!.keep(); draw(); } }
+  },
+};
 
 function draw() {
   if (!panel || !host) return;
   const nb = host.nb(), src = nb.sources ?? [];
-  const { askOn } = aiSwitch;
   const row = (s: NSource) => {
     const gone = s.kind === 'link' && desk() && !versions.has(s.path ?? '');
     const changed = s.kind === 'link' && !gone && s.ver !== undefined && versions.get(s.path ?? '') !== undefined && versions.get(s.path ?? '') !== s.ver;
@@ -82,99 +135,12 @@ function draw() {
       : changed ? `<span class="nb-flag" role="img" aria-label="${esc(t('Changed since it was added'))}" title="${esc(t('Changed since it was added'))}">${ic(CHANGED)}</span>` : '';
     return `<li class="nb-src"><span class="nb-srck" role="img" aria-label="${esc(s.kind === 'link' ? t('Linked') : t('Attached'))}" title="${esc(s.kind === 'link' ? t('Linked: read where it is') : t('Attached: kept in the notebook'))}">${ic(s.kind === 'link' ? LINK : CLIP)}</span><span class="nb-srcn" title="${esc(plainPath(s.path ?? s.name))}">${esc(s.name)}</span>${flag}${changed ? `<button class="lnk" data-q="seen" data-id="${esc(s.id)}">${esc(t('Mark seen'))}</button>` : ''}<button class="iconbtn" data-q="rm" data-id="${esc(s.id)}" aria-label="${esc(t('Remove {name} from the sources', { name: s.name }))}">${ic(X)}</button></li>`;
   };
-  panel.innerHTML = `<div class="nb-askhead"><h3>${esc(t('Sources'))} <small>${src.length}</small></h3>
+  const seg = (v: string, label: string, on: boolean) => `<button class="press" data-q="scope" data-v="${v}" aria-pressed="${on}">${esc(label)}</button>`;
+  panel.innerHTML = `${desk() ? `<div class="seg asksegs" role="group" aria-label="${esc(t('What Ask reads'))}">${seg('book', t('This notebook'), !all)}${seg('all', t('And Your files'), all)}</div>` : ''}
+    <div class="nb-askhead"><h3>${esc(t('Sources'))} <small>${src.length}</small></h3>
       ${desk() ? `<button class="secondary press" data-q="add">${ic(LINK)}<span>${esc(t('From Your files'))}</span></button>` : ''}
       <button class="secondary press" data-q="attach">${ic(CLIP)}<span>${esc(t('Attach'))}</span></button></div>
-    <ul class="nb-srcs">${src.map(row).join('') || `<li class="hint">${esc(t('Ask reads this notebook\'s pages. Add files to ask them too.'))}</li>`}</ul>
-    <form class="nb-askf" data-q="form"><label class="sr-hide" for="nb-askq">${esc(t('Ask this notebook'))}</label>
-      <input id="nb-askq" type="search" data-q="q" placeholder="${esc(t('Ask this notebook'))}" autocomplete="off"${askOn() ? '' : ' disabled'}>
-      <button class="iconbtn primary press" type="submit" aria-label="${esc(t('Ask'))}" title="${esc(t('Ask'))} (Enter)"${askOn() ? '' : ' disabled'}>${ic('<path d="M12 19V5M6 11l6-6 6 6"/>')}</button></form>
-    ${askOn() ? '' : `<p class="hint">${esc(t('Ask is off. Turn it on in Settings ▸ Intelligence.'))}</p>`}
-    <div class="nb-answers" aria-live="polite">${shown.map(answerCard).join('')}</div>`;
-}
-
-/* (off until the switch has been read: Off means no answers) */
-const aiSwitch = { askOn: () => false };
-const switchRead = import('../ai/switch').then(m => { aiSwitch.askOn = m.askOn; }).catch(() => undefined);
-
-function citeName(c: Passage): string {
-  if (c.path.startsWith(NOTE)) return c.name;
-  return host?.nb().sources?.find(s => `${SRC}${s.id}` === c.path)?.name ?? c.name;
-}
-
-function answerCard(a: Shown, i: number): string {
-  const seen = new Set<string>();
-  const cites = a.cites.filter(c => { const k = `${c.path}|${c.page ?? ''}`; if (seen.has(k)) return false; seen.add(k); return true; });
-  const body = a.found
-    ? `${a.text.split('\n').filter(Boolean).map(l => `<p dir="auto">${esc(l)}</p>`).join('')}
-       <div class="nb-cites">${cites.map(c => `<button class="nb-cite press" data-q="cite" data-path="${esc(c.path)}"${c.page ? ` data-page="${c.page}"` : ''} title="${esc(t('Open where this came from'))}">${ic(c.path.startsWith(NOTE) ? '<path d="M5 4h14v16H5z"/><path d="M9 9h6M9 13h6"/>' : '<path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/>')}<span>${esc(citeName(c))}${c.page ? ` · ${esc(t('page {n}', { n: c.page }))}` : ''}</span></button>`).join('')}</div>
-       <button class="lnk nb-save" data-q="save" data-i="${i}">${esc(t('Save to page'))}</button>`
-    : `<p class="hint">${esc(t('This notebook and its sources don\'t say. Add a file that holds the answer, or ask in other words.'))}</p>`;
-  return `<article class="nb-ans"><p class="nb-askedq" dir="auto">${esc(a.q)}</p>${body}${a.skipped.length ? `<p class="hint">${esc(tn(a.skipped.length, '{n} source could not be read: {names}', '{n} sources could not be read: {names}', { names: a.skipped.slice(0, 3).join(', ') + (a.skipped.length > 3 ? ` ${t('and {n} more', { n: a.skipped.length - 3 })}` : '') }))}</p>` : ''}</article>`;
-}
-
-/** Clicks and the question form in the panel. */
-export async function onAskClick(e: Event): Promise<boolean> {
-  const b = (e.target as HTMLElement).closest<HTMLElement>('[data-q]'); if (!b || !panel?.contains(b) || !host) return false;
-  const k = b.dataset.q;
-  if (k === 'form' || k === 'q') return false;
-  if (k === 'add') { await addFromYourFiles(); return true; }
-  if (k === 'attach') { await attachSources(); return true; }
-  if (k === 'rm') { await removeSource(b.dataset.id!); return true; }
-  if (k === 'seen') { const s = host.nb().sources?.find(x => x.id === b.dataset.id); const v = s?.path ? versions.get(s.path) : undefined; if (s && v !== undefined) { s.ver = v; await host.keep(); draw(); } return true; }
-  if (k === 'cite') { await openCite(b.dataset.path!, b.dataset.page ? Number(b.dataset.page) : undefined); return true; }
-  if (k === 'save') {
-    const a = shown[Number(b.dataset.i)]; if (!a) return true;
-    host.intoPage(answerHtml(a.q, a, { q: t('Asked:'), from: t('From:'), page: n => t('page {n}', { n }) }, citeName));
-    /* and what it was made from, so the page can say when a source changes (attached copies never do) */
-    const { madeNow } = await import('../core/madefrom'), here = host.pageId(), nb = host.nb();
-    const from = a.cites.flatMap(c => {
-      if (c.path.startsWith(NOTE)) { const id = c.path.slice(NOTE.length); return id === here ? [] : [{ key: `note:${id}`, name: c.name }]; }
-      const s = nb.sources?.find(x => `${SRC}${x.id}` === c.path);
-      return s?.kind === 'link' && s.path ? [{ key: `file:${s.path}`, name: s.name }] : [];
-    });
-    if (from.length) await host.keepMade({ ...(await madeNow(from, host.lookup)), q: a.q });
-    toast(t('Put at the end of the page.'), 'ok');
-    return true;
-  }
-  return false;
-}
-
-/** Asks a question again in the panel (an answer saved in a page whose sources changed). */
-export function askAgain(q: string) {
-  const input = panel?.querySelector<HTMLInputElement>('[data-q="q"]'); if (!input) return;
-  input.value = q;
-  input.closest('form')?.requestSubmit();
-}
-
-export async function onAskSubmit(e: SubmitEvent) {
-  const f = (e.target as HTMLElement).closest<HTMLFormElement>('.nb-askf'); if (!f || !host) return;
-  e.preventDefault();
-  const input = f.querySelector<HTMLInputElement>('[data-q="q"]')!, q = input.value.trim();
-  if (!q || busy) return;
-  busy = true; f.setAttribute('aria-busy', 'true');
-  try {
-    const { docs, skipped } = await notebookDocs(host.nb(), readers);
-    /* "what changed…": the versions of the documents here compared; anything else: the lines that answer */
-    const a = (asksWhatChanged(q) ? await whatChanged(docs, q) : null) ?? await askDocs(docs, q);
-    shown.unshift({ q, text: a.text, cites: a.cites, found: a.found, skipped });
-    shown = shown.slice(0, 20);
-    input.value = '';
-    draw();
-    panel?.querySelector<HTMLInputElement>('[data-q="q"]')?.focus();
-  } catch (err) { toast(String((err as Error)?.message ?? err), 'bad'); }
-  finally { busy = false; f.removeAttribute('aria-busy'); }
-}
-
-async function openCite(path: string, page?: number) {
-  const h = host!; const nb = h.nb();
-  if (path.startsWith(NOTE)) { h.goPage(path.slice(NOTE.length)); return; }
-  const s = nb.sources?.find(x => `${SRC}${x.id}` === path); if (!s) return;
-  if (s.kind === 'link' && s.path) { const F = await import('../search/folders'); h.close(); await F.openIndexed(s.path, page); return; }
-  const bytes = s.fileId ? await h.be().file(s.fileId) : null;
-  if (!bytes) { toast(t('{name} is no longer in the notebook.', { name: s.name }), 'bad'); return; }
-  h.close();
-  await (await import('../search/folders')).openAtPage({ name: s.name, bytes }, page);
+    ${src.length ? `<ul class="nb-srcs">${src.map(row).join('')}</ul>` : `<p class="hint">${esc(t('Ask reads this notebook\'s pages. Add files to ask them too.'))}</p>`}`;
 }
 
 async function removeSource(id: string) {

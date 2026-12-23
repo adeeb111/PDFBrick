@@ -6,7 +6,7 @@ import { state } from './state';
 import { hooks } from './hooks';
 import { t } from '../i18n/i18n';
 
-interface Item { label: string; keys?: string; off?: boolean; run: () => void | Promise<void> }
+export interface Item { label: string; keys?: string; off?: boolean; /** a line above it */ rule?: boolean; run: () => void | Promise<void> }
 let menu: HTMLElement | null = null;
 
 const editable = (el: Element | null): HTMLElement | null => {
@@ -47,6 +47,9 @@ async function paste(target: HTMLElement | null, plain = false) {
   const handled = !at.dispatchEvent(ev);
   if (!handled && editable(at)) document.execCommand('insertText', false, dt.getData('text/plain'));
 }
+
+/** What the window clicked in adds to the menu for its own things (Sheets: its rows, columns and sheet names). */
+const more = (target: HTMLElement, out: Item[]) => { target.dispatchEvent(new CustomEvent<Item[]>('pb-menu', { detail: out, bubbles: true })); };
 
 function items(target: HTMLElement): Item[] {
   const ed = editable(target), sel = selectedText();
@@ -90,9 +93,12 @@ function items(target: HTMLElement): Item[] {
     out.push({ label: t('Cut'), keys: 'Ctrl+X', run: () => { document.execCommand('cut'); } });
     out.push({ label: t('Copy'), keys: 'Ctrl+C', run: () => { document.execCommand('copy'); } });
     out.push({ label: t('Paste'), keys: 'Ctrl+V', run: () => paste(target) });
+    if (target.closest('.sheetapp')) out.push({ label: t('Paste values only'), run: () => paste(target, true) });
+    more(target, out);
     return out;
   }
   if (sel) copy();
+  more(target, out);
   return out;
 }
 
@@ -125,11 +131,12 @@ function open(e: MouseEvent) {
   if (!list.length) return;
   menu = document.createElement('div');
   menu.className = 'menu ctxmenu'; menu.setAttribute('role', 'menu');
-  menu.innerHTML = list.map((it, i) => `<button role="menuitem" data-i="${i}" ${it.off ? 'disabled' : ''}><b>${esc(it.label)}</b>${it.keys ? `<kbd>${esc(it.keys)}</kbd>` : ''}</button>`).join('');
+  menu.innerHTML = list.map((it, i) => `${it.rule ? '<hr>' : ''}<button role="menuitem" data-i="${i}" ${it.off ? 'disabled' : ''}><b>${esc(it.label)}</b>${it.keys ? `<kbd>${esc(it.keys)}</kbd>` : ''}</button>`).join('');
   document.body.append(menu);
   // keyboard opening (Shift+F10, the menu key) has no pointer: open at the focused element
   const at = e.clientX || e.clientY ? { x: e.clientX, y: e.clientY } : (() => { const r = target.getBoundingClientRect(); return { x: r.left + 12, y: r.top + 12 }; })();
-  const r = menu.getBoundingClientRect();
+  /* (its own size: while it opens it is drawn a little smaller) */
+  const r = { width: menu.offsetWidth, height: menu.offsetHeight };
   menu.style.left = `${Math.max(8, Math.min(at.x, innerWidth - r.width - 8))}px`;
   menu.style.top = `${Math.max(8, Math.min(at.y, innerHeight - r.height - 8))}px`;
   menu.querySelector<HTMLElement>('button:not([disabled])')?.focus({ preventScroll: true });

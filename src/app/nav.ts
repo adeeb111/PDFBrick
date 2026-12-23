@@ -6,6 +6,7 @@
 import type { Workspace } from './state';
 import { t } from '../i18n/i18n';
 import { topLayer } from './layers';
+import { parkSheet } from './sheet-tabs';
 
 /** A place in the history: a workspace, or the start screen (the house tab), which is a screen of its own. */
 export type Place = Workspace | 'start';
@@ -23,9 +24,9 @@ const name = (p: Place) => ({ start: t('Start screen'), home: t('File'), edit: t
 /** Text made safe for HTML (dom.ts's esc, without loading dom.ts). */
 const q = (s: string) => s.replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]!));
 
-/** The back arrow and path for a full-screen view's header. */
+/** The back arrow, Home and the path for a full-screen view's header. Home closes the view, as Back does, and goes to the start screen. */
 export const backCrumb = (...path: string[]) =>
-  `<button class="iconbtn press navback" data-nav="back" aria-label="${q(t('Back'))}" title="${q(t('Back ({key})', { key: 'Alt+Left' }))}"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M19 12H5"/><path d="m11 18-6-6 6-6"/></svg></button><span class="crumbs" aria-label="${q(t('Where you are'))}">${['PDFBrick', ...path].map(p => `<span>${q(p)}</span>`).join('<svg class="ico crumb-sep dirarrow" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg>')}</span>`;
+  `<button class="iconbtn press navback" data-nav="back" aria-label="${q(t('Back'))}" title="${q(t('Back ({key})', { key: 'Alt+Left' }))}"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M19 12H5"/><path d="m11 18-6-6 6-6"/></svg></button><span class="crumbs" aria-label="${q(t('Where you are'))}">${[`<button class="crumbhome press" data-nav="home"><svg class="ico sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 11 12 4l8 7"/><path d="M6 10v10h12V10"/><path d="M10 20v-5h4v5"/></svg>${q(t('Home'))}</button>`, ...path.map(p => `<span>${q(p)}</span>`)].join('<svg class="ico crumb-sep dirarrow" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg>')}</span>`;
 
 /** Night and Settings at the end of a full-screen view's header, as at the end of the title bar it covers: the title
  *  bar's own two buttons, so they look and read the same. (None on a phone's screens, which have no title bar.) */
@@ -44,6 +45,8 @@ function pressBar(kind: string) {
  *  open (Cancel) ends it. */
 function leaveViews(then: () => void) {
   const layer = topLayer(); if (!layer) { then(); return; }
+  /* (a sheet with a tab stays open in it) */
+  if (layer.matches('.tabbed') && parkSheet()) { leaveViews(then); return; }
   const seen = new MutationObserver(() => { if (!layer.isConnected) { stop(); leaveViews(then); } });
   const stop = () => { seen.disconnect(); layer.removeEventListener('pointerdown', stop); layer.removeEventListener('keydown', stop); };
   seen.observe(document.body, { childList: true });
@@ -58,6 +61,7 @@ export const canGoForward = () => !topLayer() && fwd.length > 0;
 
 export function goBack() {
   const layer = topLayer();
+  if (layer?.matches('.tabbed') && parkSheet()) { paint(); return; }
   if (layer) { [...layer.querySelectorAll<HTMLElement>(CLOSE)].find(b => !(b as HTMLButtonElement).disabled)?.click(); paint(); return; }
   const to = back.pop(); if (!to) return;
   if (last) fwd.push(last);
@@ -96,6 +100,7 @@ export function wireNav(to: (w: Place) => void | Promise<void>, now: () => Place
     const n = (e.target as HTMLElement).closest<HTMLElement>('[data-nav]')?.dataset.nav;
     const bar = (e.target as HTMLElement).closest<HTMLElement>('[data-bar]')?.dataset.bar;
     if (bar) { pressBar(bar); return; }
+    if (n === 'home') { e.preventDefault(); leaveViews(() => void go('start')); return; }
     if (n === 'back') { e.preventDefault(); goBack(); } else if (n === 'forward') { e.preventDefault(); goForward(); }
   });
   addEventListener('keydown', e => {
@@ -106,4 +111,5 @@ export function wireNav(to: (w: Place) => void | Promise<void>, now: () => Place
   addEventListener('mouseup', e => { if (e.button === 3) { e.preventDefault(); goBack(); } else if (e.button === 4) { e.preventDefault(); goForward(); } });
   // a full-screen view opening or closing changes what Back does
   new MutationObserver(() => paint()).observe(document.body, { childList: true });
+  addEventListener('pb-layers', () => paint());
 }

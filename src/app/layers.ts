@@ -36,7 +36,10 @@ function focusInto(layer: HTMLElement) {
 }
 
 function sync(app: HTMLElement) {
-  const ls = open(), want = new Set<HTMLElement>(ls.length ? [app, ...ls.slice(0, -1)] : []);
+  const ls = open(), on = ls[ls.length - 1];
+  /* (a sheet in a tab leaves the title bar and its tabs in use: only what it covers is out of reach) */
+  const under = on?.matches('.tabbed') && app.querySelector('.titlebar') ? [...app.querySelector('.titlebar')!.parentElement!.children].filter((c): c is HTMLElement => c instanceof HTMLElement && !c.matches('.titlebar')) : [app];
+  const want = new Set<HTMLElement>(ls.length ? [...under, ...ls.slice(0, -1)] : []);
   for (const l of ls) for (const d of [l, ...l.querySelectorAll<HTMLElement>('[role="dialog"]')]) if (d.getAttribute('role') === 'dialog' && !d.hasAttribute('aria-modal')) d.setAttribute('aria-modal', 'true');
   for (const el of ours) if (!want.has(el)) { el.removeAttribute('inert'); ours.delete(el); }
   for (const el of want) if (!el.hasAttribute('inert')) { el.setAttribute('inert', ''); ours.add(el); }
@@ -90,5 +93,6 @@ export function wireLayers(app: HTMLElement) {
   document.addEventListener('focusin', e => { const t = e.target as HTMLElement; if (t !== cur) { prev = cur; cur = t; } }, true);
   /* (a focused element of a window that has closed is let go: kept, it would keep that whole window in memory) */
   new MutationObserver(() => { if (cur && !cur.isConnected) cur = null; if (prev && !prev.isConnected) prev = null; sync(app); }).observe(document.body, { childList: true });
+  addEventListener('pb-layers', () => sync(app));
   sync(app);
 }

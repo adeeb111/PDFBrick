@@ -583,12 +583,18 @@
 
 /* Spreadsheet */
 .sheetapp { position: fixed; inset: 0; z-index: 60; display: flex; flex-direction: column; background: var(--surface); }
+.sheetapp[hidden], .noteapp[hidden] { display: none; }
+/* a sheet in a tab: under the title bar, whose tabs, Home and close buttons are its own too */
+body:has(> .tabbed:not([hidden])) .titlebar { position: relative; z-index: 61; }
+.tabbed .sbar .navback, .tabbed .sbar .crumbs, .tabbed .sbar [data-c="close"], .tabbed .sbar [data-bar] { display: none; }
 .sbar { display: flex; align-items: center; gap: 4px; padding: 6px 10px; border-bottom: 1px solid var(--line); flex-wrap: wrap; }
 .sbar .spacer { flex: 1; }
 .sbar [data-bar] { flex: none; align-self: center; }
 @media (max-width: 720px) { .sbar [data-bar] { display: none; } }
 /* the bar scrolls sideways when it does not wrap: the path keeps its width instead of running under the file name */
 .sbar .crumbs { flex-shrink: 0; }
+.crumbhome { display: inline-flex; align-items: center; gap: 6px; min-height: 28px; padding: 0 8px; border: 0; border-radius: 6px; background: none; font: inherit; color: var(--text); cursor: pointer; }
+@media (hover: hover) { .crumbhome:hover { background: var(--track); } }
 /* the phone's back arrow: on a PC the path and Close are the way out */
 .sheetapp .sbar .sback { display: none; }
 [dir="rtl"] .sheetapp .sbar .sback .ico { transform: scaleX(-1); }
@@ -611,6 +617,21 @@
 .sswitch .scount { font-size: 12px; font-weight: 600; font-variant-numeric: tabular-nums; }
 .sheetapp .sstate { flex: none; font-size: 12px; color: var(--muted); white-space: nowrap; }
 .sname:focus { border-color: var(--line-strong); } @media (hover: hover) { .sname:hover { border-color: var(--line-strong); } }
+.sbar .sfont { width: 116px; } .sbar .glyph.dec { font-size: 11px; font-variant-numeric: tabular-nums; }
+.rb[data-c="borders"] { display: inline-flex; align-items: center; gap: 4px; }
+.bmore { border: 4px solid transparent; border-top-color: currentColor; border-bottom: 0; }
+.bmenu { width: 300px; padding: 8px; }
+.bmenu button { display: flex; flex-direction: row; align-items: center; gap: 8px; padding: 6px 8px; font-size: 13px; }
+.bmenu .bline { display: flex; align-items: center; gap: 4px; padding-bottom: 8px; margin-bottom: 8px; border-bottom: 1px solid var(--line); }
+.bmenu .bline button { width: auto; } .bmenu .bline button[aria-pressed="true"] { background: var(--hover); font-weight: 600; }
+.bmenu .bline i { width: 16px; border-top: 1px solid currentColor; } .bmenu .bline i.medium { border-top-width: 2px; } .bmenu .bline i.thick { border-top-width: 3px; }
+.bmenu .bline input { width: 28px; height: 28px; margin-inline-start: auto; padding: 0; border: 0; background: none; cursor: pointer; }
+.bmenu .bpick { display: grid; grid-template-columns: 1fr 1fr; gap: 2px; }
+.sfind { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 5px 10px; border-bottom: 1px solid var(--line); }
+.sfind[hidden] { display: none; }
+.sfind input { width: 180px; height: 28px; padding: 0 8px; border: 1px solid var(--line-strong); border-radius: 6px; background: var(--surface); color: var(--text); font: inherit; font-size: 13px; }
+.sfind .secondary { height: 28px; }
+.sfound { min-width: 80px; font-size: 12px; color: var(--muted); }
 .sbar select { height: 28px; border: 1px solid var(--line-strong); border-radius: 6px; background: var(--surface); color: var(--text); }
 .colorpick { position: relative; cursor: pointer; }
 .colorpick input { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
@@ -622,8 +643,9 @@
 .spillbox { position: absolute; z-index: 2; border: 1px solid #1F5FD6; pointer-events: none; }
 .spillbox.blocked { border-style: dashed; }
 .sheetapp .grid { position: relative; flex: 1; overflow: auto; outline: none; background: #fff; font: 13px/24px "Calibri", "Noto Sans", "Noto Sans Arabic", sans-serif; color: #16181D; }
-.gsize { position: absolute; inset-inline-start: 0; top: 0; pointer-events: none;
-  background-image: linear-gradient(#E3E6EB 1px, transparent 1px); background-size: 100% 24px; background-position: 0 23px; }
+.gsize { position: absolute; inset-inline-start: 0; top: 0; pointer-events: none; }
+.glines { position: absolute; display: block; }
+.glines path { fill: none; stroke: #DDE1E6; stroke-width: 1; shape-rendering: crispEdges; }
 .gcols, .grows { position: absolute; z-index: 3; }
 .gcols { inset-inline-start: 0; height: 24px; }
 .grows { top: 0; width: 46px; }
@@ -631,11 +653,13 @@
 .ch { top: 0; height: 24px; } .rh { inset-inline-start: 0; width: 46px; height: 24px; }
 /* (the grid is paper, light in dark mode too, and so are its picked headers) */
 .ch.on, .rh.on { background: #DDE3EE; color: #1F4FB8; font-weight: 600; }
+.rh i { position: absolute; z-index: 1; inset-inline: 0; bottom: -3px; height: 6px; cursor: row-resize; }
 .ch i { position: absolute; inset-inline-end: -3px; top: 0; bottom: 0; width: 6px; cursor: col-resize; }
-.cell { position: absolute; height: 24px; padding: 0 4px; border-inline-end: 1px solid #EEF0F3; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; pointer-events: none; }
+.cell { position: absolute; height: 24px; padding: 0 5px 0 4px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; pointer-events: none; }
 .cell.err { color: #E5484D; }
 /* a merged cell covers the grid lines of the cells under it */
-.cell.merged { background: #fff; z-index: 1; border-bottom: 1px solid #EEF0F3; }
+.cell.merged { background: #fff; z-index: 1; border: solid #DDE1E6; border-width: 0 1px 1px 0; }
+[dir="rtl"] .cell.merged { border-width: 0 0 1px 1px; }
 .rh.afterhid { box-shadow: inset 0 2px 0 #8E95A1; }
 .vdrop { position: absolute; z-index: 3; width: 18px; height: 24px; padding: 0; display: grid; place-items: center; border: 1px solid #C9CED6; border-radius: 3px; background: #fff; color: #5B6270; cursor: pointer; }
 .vprompt { position: absolute; z-index: 3; max-width: 240px; padding: 6px 8px; font-size: 12px; line-height: 1.35; background: #FFFBEB; border: 1px solid #E9D9A6; border-radius: 4px; color: #16181D; pointer-events: none; box-shadow: 0 2px 6px rgba(22, 24, 29, 0.08); }
@@ -654,7 +678,8 @@
 .fmenu .fbtns .primary { background: var(--accent); color: var(--on-accent); }
 @media (hover: hover) { .fmenu .fbtns .primary:hover { background: #8E2A1A; } }
 .fmenu .fbtns .secondary { border: 1px solid #C9CED6; background: #fff; }
-.cell.frozen { z-index: 2; background: #fff; }
+.cell.frozen { z-index: 2; background: #fff; border: solid #DDE1E6; border-width: 0 1px 1px 0; }
+[dir="rtl"] .cell.frozen { border-width: 0 0 1px 1px; }
 .cell.frozen.fedge { border-bottom: 2px solid #B8C0CC; }
 .cell.frozen.fcol { border-inline-end: 2px solid #B8C0CC; }
 .cell.frozen.corner { z-index: 3; }
@@ -1000,6 +1025,7 @@ body:has(> .scanapp) .toasts { bottom: calc(var(--scan-bar, 64px) + 8px); }
 .ctxmenu { position: fixed; top: 0; left: 0; min-width: 210px; z-index: 60; transform-origin: top left; animation: ctx-in 90ms ease-out; }
 .ctxmenu button { flex-direction: row; align-items: center; justify-content: space-between; gap: 24px; padding: 6px 10px; }
 .ctxmenu button b { font-weight: 500; }
+.ctxmenu { max-height: calc(100vh - 16px); overflow-y: auto; } .ctxmenu hr { margin: 4px 8px; border: 0; border-top: 1px solid var(--line); }
 .ctxmenu kbd { font: 11px var(--font, inherit); color: var(--muted); }
 .ctxmenu button:disabled { opacity: .4; cursor: default; }
 @media (hover: hover) { .ctxmenu button:disabled:hover { background: none; } }
@@ -3419,8 +3445,12 @@ img.devico, img.myic { object-fit: contain; }
 /* ---- Visual notes (vnotes/studio.ts); the pages themselves are drawn by vnotes/render.ts */
 .vnbody { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(320px, 420px) 1fr; }
 .vnwrite { display: flex; flex-direction: column; gap: 8px; padding: 10px 12px; border-inline-end: 1px solid var(--line); min-height: 0; overflow: auto; }
+.vnask { display: flex; flex-direction: column; gap: 6px; }
+.vnask label { font-size: 13px; font-weight: 500; }
+.vnask textarea { resize: vertical; min-height: 52px; font: inherit; font-size: 14px; padding: 8px 12px; border: 1px solid var(--field-line, var(--line-strong)); border-radius: 10px; background: var(--surface); color: var(--text); }
+.vnaskrow { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .vnblocks { display: flex; flex-wrap: wrap; gap: 2px; }
-.vntext { flex: 1; min-height: 260px; resize: none; font: 14px/1.5 ui-monospace, "Cascadia Mono", Consolas, monospace; padding: 10px 12px; border: 1px solid var(--field-line, var(--line-strong)); border-radius: 10px; background: var(--surface); color: var(--text); }
+.vntext { flex: 1; min-height: 260px; resize: none; font: inherit; font-size: 14px; line-height: 1.5; padding: 10px 12px; border: 1px solid var(--field-line, var(--line-strong)); border-radius: 10px; background: var(--surface); color: var(--text); }
 .vnhelp summary { cursor: pointer; color: var(--text-2); font-size: 13px; }
 .vnhelp pre { margin: 6px 0 0; font-size: 12px; line-height: 1.5; color: var(--text-2); white-space: pre-wrap; }
 .vnstyle { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 10px; }
@@ -3470,7 +3500,7 @@ img.devico, img.myic { object-fit: contain; }
 .askpanel.instant { transition: none; }
 @media (prefers-reduced-motion: reduce) { .askpanel { transition: none; } }
 /* a wide window makes room for it, so the page being read stays in view; a narrow one shows it over the page */
-@media (min-width: 1100px) { body.asking .app { margin-inline-end: min(400px, 100vw); } body.asking .sheetapp { inset-inline-end: min(400px, 100vw); } }
+@media (min-width: 1100px) { body.asking .app { margin-inline-end: min(400px, 100vw); } body.asking .sheetapp, body.asking .noteapp { inset-inline-end: min(400px, 100vw); } }
 /* an answer from a workbook: what it is, the value, and the formula it came from */
 .askbook small { display: block; color: var(--muted); font-size: 12px; } .askbook b { font-size: 20px; font-weight: 600; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
 .askbook-rows { width: 100%; border-collapse: collapse; margin-top: 6px; font-size: 13px; } .askbook-rows th { text-align: start; font-weight: 400; overflow-wrap: anywhere; } .askbook-rows td { text-align: end; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; } .askbook-rows :is(th, td) { padding: 4px 0; border-bottom: 1px solid var(--line); vertical-align: top; } .askbook-rows td { padding-inline-start: 12px; }
@@ -3748,9 +3778,10 @@ html[data-ai="off"] :is([data-act="suggest"], [data-r="ask"], [data-c="ask"], [d
 .marksnone .hint { margin: 0; }
 .marksedit { margin: 10px; align-self: flex-start; }
 
-/* BrickNote: the Ask panel beside the page (notes/askpanel.ts) */
-.nb-askp { flex: 0 0 340px; display: flex; flex-direction: column; gap: 10px; min-height: 0; overflow-y: auto; padding: 14px; border-inline-start: 1px solid var(--line); background: var(--surface); scrollbar-width: thin; }
-.nb-askp[hidden] { display: none; }
+/* Notes: its sources, in the bar at the top of Ask (notes/askpanel.ts) */
+.askbookbar { display: flex; flex-direction: column; gap: 8px; max-height: 38vh; overflow-y: auto; padding: 10px 14px; border-bottom: 1px solid var(--line); background: var(--surface); scrollbar-width: thin; }
+.askbookbar[hidden] { display: none; }
+.askbookbar .hint { margin: 0; }
 .nb-askbtn { display: inline-flex; align-items: center; gap: 6px; }
 .nb-askbtn[aria-pressed="true"] { background: var(--track); }
 .nb-askhead { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
@@ -3766,20 +3797,6 @@ html[data-ai="off"] :is([data-act="suggest"], [data-r="ask"], [data-c="ask"], [d
 .nb-srcn { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .nb-src .lnk { width: auto; height: auto; font-size: 12px; color: var(--accent-text); }
 .nb-src .iconbtn { width: 26px; height: 26px; }
-/* (as the main Ask panel: a round-ended box and a round arrow) */
-.nb-askf { display: flex; align-items: center; gap: 8px; }
-.nb-askf input { flex: 1; min-width: 0; height: 38px; box-sizing: border-box; padding: 0 14px; border: 1px solid var(--line); border-radius: 20px; background: var(--bg); color: var(--text); font: inherit; font-size: 13px; appearance: none; }
-.nb-askf input:focus-visible { outline: 2px solid var(--ink); outline-offset: 1px; }
-.nb-askf .iconbtn { width: 36px; height: 36px; flex: none; border-radius: 50%; }
-.nb-askf[aria-busy="true"] button { opacity: .6; }
-.nb-answers { display: flex; flex-direction: column; gap: 10px; }
-.nb-ans { padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--bg, var(--surface)); }
-.nb-ans p { margin: 0 0 6px; line-height: 1.5; }
-.nb-askedq { font-weight: 600; }
-.nb-cites { display: flex; flex-wrap: wrap; gap: 4px; margin: 4px 0 6px; }
-.nb-cite { display: inline-flex; align-items: center; gap: 5px; max-width: 100%; height: 26px; padding: 0 8px; border: 1px solid var(--line); border-radius: 6px; background: var(--surface); font: inherit; font-size: 12px; color: var(--text); cursor: pointer; }
-.nb-cite span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.nb-save { width: auto; height: auto; font-size: 12.5px; color: var(--accent-text); }
 .nb-paper.nb-flash { outline: 2px solid var(--accent); outline-offset: 4px; transition: outline-color 1s; }
 .nb-pickf { width: min(560px, 100% - 32px); display: flex; flex-direction: column; gap: 10px; }
 .nb-pickf h2 { margin: 0; }
@@ -3790,7 +3807,6 @@ html[data-ai="off"] :is([data-act="suggest"], [data-r="ask"], [data-c="ask"], [d
 .nb-how { display: flex; flex-direction: column; gap: 6px; margin: 0; padding: 0; border: 0; }
 .nb-how label { display: flex; align-items: center; gap: 8px; }
 .nb-how small { color: var(--muted); }
-@media (max-width: 900px) { .noteapp.asking .nb-askp { flex-basis: 100%; border-inline-start: 0; } .noteapp.asking .nb-side, .noteapp.asking .nb-main { display: none; } }
 
 /* Your files: History and versions (library/history.ts) */
 .dialog.lg { width: min(860px, 100% - 32px); max-width: none; max-height: calc(100vh - 64px); display: flex; flex-direction: column; padding: 0; overflow: hidden; }

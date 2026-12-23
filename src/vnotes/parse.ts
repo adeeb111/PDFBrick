@@ -10,6 +10,8 @@
      ---                        a new page
    In the words: **bold** (in the accent colour), ==highlight==, `code`. Anything else is a paragraph. */
 
+import { hasMarks, withMarks } from './plain';
+
 export type Callout = 'remember' | 'tip' | 'takeaway' | 'warning' | 'definition';
 export type Block =
   | { k: 'p'; text: string }
@@ -23,6 +25,13 @@ export interface Page { title: string; sub: string; sections: Section[]; line: n
 
 /** Reads the writing into pages. Each section remembers the line it starts on, so the page can point back at it. */
 export function parseNotes(src: string): Page[] {
+  if (hasMarks(src)) return parseMarks(src);
+  /* ordinary writing (plain.ts): a place on the page points at the line it was written on */
+  const { text, from } = withMarks(src), pages = parseMarks(text);
+  for (const p of pages) { p.line = from[p.line] ?? 0; for (const s of p.sections) s.line = from[s.line] ?? 0; }
+  return pages;
+}
+function parseMarks(src: string): Page[] {
   const lines = src.replace(/\r\n?/g, '\n').split('\n');
   const pages: Page[] = [];
   let page: Page = { title: '', sub: '', sections: [], line: 0 }, sec: Section | null = null, wideNext = false, titled = false;

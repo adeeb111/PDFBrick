@@ -1,3 +1,5 @@
+import { addSheetTab, frontSheet, showSheet, sheetTabs } from '../app/sheet-tabs';
+import type { Item } from '../app/contextmenu';
 import { nextTurn, SaveLine } from '../core/save-turn';
 import { plainPath } from '../core/paths';
 import { ask, askText, askForm, askUnsaved } from '../app/form';
@@ -39,6 +41,8 @@ import { t, tn, currentLang } from '../i18n/i18n';
 import { pageRtl, pointerFromStart, columnAt, visibleColumns, scrollFromStart, scrollLeftFor, defaultAlign, widthDrag, entryDir } from './sheet-geom';
 
 const ROW_H = 24, HEAD_W = 46, DEF_W = 96;
+/** A row's height in points (Excel's usual one is 15) as it is on the screen, and back. */
+const rowPx = (pt: number) => Math.max(4, Math.round(pt * (ROW_H / 15))), rowPt = (px: number) => Math.min(409, Math.round((px * 60) / ROW_H) / 4);
 // the grid is at least 1000 rows by 52 columns, and grows past the data so every cell can be seen and edited
 let ROWS = 1000, COLS = 52;
 /** The last copy made inside Sheets: its cells as typed, for pasting formulas as formulas. */
@@ -53,7 +57,7 @@ export const unsavedSheets = () => [...openWindows].filter(w => w.el.isConnected
 unsavedElsewhere.add(unsavedSheets);
 /** The workbook in front, as it is now (unsaved changes too), for Ask PDFBrick to answer from. */
 export function sheetInFront(): { name: string; sheets: Sheet[]; at: number } | null {
-  const top = [...document.querySelectorAll<HTMLElement>('body > .sheetapp')].at(-1), w = [...openWindows].find(x => x.el === top);
+  const top = [...document.querySelectorAll<HTMLElement>('body > .sheetapp:not([hidden])')].at(-1), w = [...openWindows].find(x => x.el === top);
   return w ? { name: w.name(), ...w.book() } : null;
 }
 
@@ -64,7 +68,8 @@ function syncSwitchers() {
   const all = shownSheets();
   for (const w of all) {
     const b = w.querySelector<HTMLElement>('[data-c="switch"]'); if (!b) continue;
-    b.hidden = all.length < 2;
+    /* (sheets with tabs of their own are changed there) */
+    b.hidden = all.length < 2 || w.classList.contains('tabbed');
     const n = b.querySelector('.scount'); if (n) n.textContent = String(all.length);
     b.setAttribute('aria-label', tn(all.length, '{n} sheet open', '{n} sheets open'));
     b.title = b.getAttribute('aria-label')!;
@@ -78,7 +83,7 @@ function switchMenu(from: HTMLElement) {
   const m = document.createElement('div'); m.className = 'menu newmenu';
   const a = from.getBoundingClientRect();
   Object.assign(m.style, pageRtl() ? { position: 'fixed', left: 'auto', right: `${innerWidth - a.right}px`, top: `${a.bottom + 4}px` } : { position: 'fixed', left: `${a.left}px`, top: `${a.bottom + 4}px` });
-  const all = shownSheets(), top = all[all.length - 1];
+  const all = shownSheets(), top = frontSheet()?.el ?? all[all.length - 1];
   const nameOf = (w: HTMLElement) => w.querySelector<HTMLInputElement>('.sname')?.value || t('Spreadsheet');
   m.setAttribute('role', 'menu');
   m.innerHTML = all.map((w, i) => `<button role="menuitemradio" aria-checked="${w === top}" data-i="${i}"><b dir="auto">${w === top ? '✓ ' : ''}${esc(nameOf(w))}</b></button>`).reverse().join('');
@@ -94,7 +99,8 @@ function switchMenu(from: HTMLElement) {
     close();
     const w = all[Number(i)];
     /* brought to the front: moved to the end of the page (the window title follows the last one) */
-    if (w !== top) { document.body.append(w); dispatchEvent(new Event('resize')); }
+    const tab = sheetTabs().find(x => x.el === w);
+    if (tab) showSheet(tab.id); else if (w !== top) { document.body.append(w); dispatchEvent(new Event('resize')); }
     w.querySelector<HTMLElement>('[data-c="switch"]')?.focus();
   });
 }
@@ -150,16 +156,21 @@ export function fitNumber(v: number, txt: string, max: number): string {
   return '#'.repeat(Math.max(1, max));
 }
 const general = (f?: string) => !f || f === 'general';
+/** The lines a text needs: its own, and for a wrapped cell those its width makes (about 7 pixels a letter). */
+const lineCount = (txt: string, wrap: boolean, w: number, letter = 7) => { const per = Math.max(1, Math.floor((w - 8) / letter)); return txt.split(/\r?\n/).reduce((n, l) => n + (wrap ? Math.max(1, Math.ceil([...l].length / per)) : 1), 0); };
+/** Where a cell's text stands in a row taller than usual: at the bottom, as in Excel, or at the top or in the middle. */
+export function placeCss(va: Style['va'], tall: number, lines: string): string {
+  if (tall <= ROW_H + 2) return lines || (tall !== ROW_H ? `line-height:${tall}px;` : '');
+  return `${lines || 'line-height:1.4;'}align-content:${va === 'top' ? 'start' : va === 'center' ? 'center' : 'end'};`;
+}
 /** A cell that wraps (Excel's Wrap text) or holds a line break shows its lines one under another, as many as its
  *  height has room for: two in a row of the usual height, set a little closer. Other cells stay on one line. */
-export function linesCss(txt: string, wrap: boolean, w: number, h: number): string {
+export function linesCss(txt: string, wrap: boolean, w: number, h: number, big = 1): string {
   if (!wrap && !txt.includes('\n')) return '';
-  /* the lines it needs: its own, and for a wrapped cell those its width makes (about 7 pixels a letter) */
-  const per = Math.max(1, Math.floor((w - 8) / 7));
-  const need = txt.split(/\r?\n/).reduce((n, l) => n + (wrap ? Math.max(1, Math.ceil([...l].length / per)) : 1), 0);
+  const need = lineCount(txt, wrap, w, 7 * big);
   if (need < 2) return wrap ? 'white-space:pre-wrap;' : '';
-  const fit = Math.max(1, Math.min(need, Math.floor(h / 12))), lh = Math.min(18, Math.floor(h / fit));
-  return `white-space:pre-wrap;overflow-wrap:anywhere;text-overflow:clip;line-height:${lh}px;${lh < 15 ? 'font-size:11px;' : ''}`;
+  const fit = Math.max(1, Math.min(need, Math.floor(h / (12 * big)))), lh = Math.min(Math.round(18 * big), Math.floor(h / fit));
+  return `white-space:pre-wrap;overflow-wrap:anywhere;text-overflow:clip;line-height:${lh}px;${lh < 15 && big === 1 ? 'font-size:11px;' : ''}`;
 }
 /** A data bar behind a cell's number, from `at` on (parts of the width). */
 const barCss = (bar: number, at: number, color: string, rtl: boolean) => { const a = (at * 100).toFixed(1), b = ((at + bar) * 100).toFixed(1); return `background-image:linear-gradient(to ${rtl ? 'left' : 'right'},transparent ${a}%,${color}99 ${a}%,${color}99 ${b}%,transparent ${b}%);`; };
@@ -169,6 +180,10 @@ function filled(txt: string): string {
   const ch = [...txt.slice(i + 1)][0] ?? ' ', rest = txt.slice(i + 1 + ch.length);
   return `<span style="display:flex;white-space:pre" dir="ltr"><span>${esc(txt.slice(0, i))}</span><span style="flex:1 1 0;min-width:0;overflow:hidden" aria-hidden="true">${ch === ' ' ? '' : esc(ch.repeat(200))}</span><span>${esc(rest)}</span></span>`;
 }
+/** The Borders menu's pictures: the lines each choice draws, the others faint. */
+const FAINT = '<path d="M4 4h16v16H4zM12 4v16M4 12h16" opacity=".25"/>';
+const BORDERS: Record<string, string> = { all: '<path d="M4 4h16v16H4zM12 4v16M4 12h16"/>', outside: `${FAINT}<path d="M4 4h16v16H4z"/>`, inside: `${FAINT}<path d="M12 4v16M4 12h16"/>`, none: FAINT, top: `${FAINT}<path d="M4 4h16"/>`, bottom: `${FAINT}<path d="M4 20h16"/>`, left: `${FAINT}<path d="M4 4v16"/>`, right: `${FAINT}<path d="M20 4v16"/>` };
+const FONTS = ['Arial', 'Calibri', 'Cambria', 'Consolas', 'Courier New', 'Georgia', 'Segoe UI', 'Tahoma', 'Times New Roman', 'Verdana'], SIZES = [8, 9, 10, 11, 12, 14, 16, 18, 20, 24, 28, 36, 48, 72];
 let sheetWindows = 0;
 export function openSheet(file?: { name: string; bytes: Uint8Array }, wb?: Workbook, opts: { usedIn?: boolean; /** a CSV or TSV already read (in the reader worker) */ table?: Table; /** the .xlsx on disk it came from: Ctrl+S saves back into it */ origin?: Origin; /** saved as .xlsx, the cells are laid back into the file it was opened from (office/package.ts) */ repack?: boolean; /** the CSV or TSV on disk it came from: Save writes this sheet's values back into it */ csv?: { path: string; stamp?: string }; /** a crash copy brought back: its sheets as Undo keeps them, and the copy's key */ again?: { sheets: string[]; from: string } } = {}): boolean {
   let name = file ? file.name.replace(/\.[^.]+$/, '') : wb?.name ?? t('Spreadsheet');
@@ -257,8 +272,40 @@ export function openSheet(file?: { name: string; bytes: Uint8Array }, wb?: Workb
   let hidList: number[] = [], hidSet = new Set<number>();
   const hidSync = () => { hidList = [...new Set(sheet().hiddenRows ?? [])].sort((a, b) => a - b); hidSet = new Set(hidList); };
   const hidBefore = (r: number) => { let lo = 0, hi = hidList.length; while (lo < hi) { const m = (lo + hi) >> 1; if (hidList[m] < r) lo = m + 1; else hi = m; } return lo; };
-  const rowY = (r: number) => (r - hidBefore(r)) * ROW_H;
-  const rowAt = (y: number) => { let r = Math.max(0, Math.floor(y / ROW_H)); for (const h of hidList) { if (h <= r) r++; else break; } return r; };
+  /* the rows with a height of their own (the file's, or set here): what each adds to the usual height, with the sum up
+     to it, so a row's place is found without adding up every row above it */
+  let tallRows: { r: number; sum: number }[] = [], tallOf = new Map<number, number>(), tallFor: Sheet['rowH'], tallHid = '';
+  const tallSync = () => {
+    const list = sheet().rowH, sig = `${hidList.length}|${hidList.reduce((a, b) => (a * 31 + b) % 2147483647, 7)}`; if (list === tallFor && sig === tallHid) return;
+    tallFor = list; tallHid = sig; tallOf = new Map((list ?? []).map(([r, pt]) => [r, rowPx(pt)]));
+    let sum = 0; tallRows = [...tallOf].filter(([r]) => !hidSet.has(r)).sort((a, b) => a[0] - b[0]).map(([r, h]) => ({ r, sum: (sum += h - ROW_H) }));
+  };
+  const height = (r: number) => tallOf.get(r) ?? ROW_H;
+  const extraBefore = (r: number) => { let lo = 0, hi = tallRows.length; while (lo < hi) { const m = (lo + hi) >> 1; if (tallRows[m].r < r) lo = m + 1; else hi = m; } return lo ? tallRows[lo - 1].sum : 0; };
+  const rowY = (r: number) => (r - hidBefore(r)) * ROW_H + extraBefore(r);
+  const rowAt = (y: number) => { let lo = 0, hi = ROWS - 1; while (lo < hi) { const m = (lo + hi + 1) >> 1; if (rowY(m) <= y) lo = m; else hi = m - 1; } return lo; };
+  const setHeight = (r: number, px: number) => { const s = sheet(), own = new Map(s.rowH ?? []); own.set(r, rowPt(Math.max(8, px))); s.rowH = [...own].sort((a, b) => a[0] - b[0]); };
+  /** Rows made as tall as their text needs: wrapped cells, line breaks and bigger letters. A row that needs no more
+   *  than the usual height keeps none of its own; with `grow`, a row already tall enough stays as it is. */
+  const fitRows = (r1: number, r2: number, grow = false) => {
+    const s = sheet(), need = new Map<number, number>(), base = s.base?.size ?? 11, u = used(s), end = Math.min(r2, Math.max(r1, u.rows));
+    const merged = new Set((s.merges ?? []).flatMap(m => { const b = mergeBox(m); return b ? [key(b.r1, b.c1)] : []; }));
+    const ask = (r: number, px: number) => need.set(r, Math.max(need.get(r) ?? 0, px));
+    for (const [k, st] of s.styles) {
+      const [r, c] = unkey(k); if (r < r1 || r > end || (!st.wrap && !(st.size && st.size > base))) continue;
+      const big = Math.max(1, (st.size ?? base) / base), line = Math.round(18 * big);
+      if (big > 1.3) ask(r, line + 4);
+      if (st.wrap && s.cells.get(k) && !merged.has(k)) ask(r, lineCount(shownText(r, c), true, width(c), 7 * big) * line + 6);
+    }
+    for (const [k, raw] of s.cells) if (raw.includes('\n') && !raw.startsWith('=')) { const [r] = unkey(k); if (r >= r1 && r <= end) ask(r, raw.split('\n').length * 18 + 6); }
+    const own = new Map(s.rowH ?? []);
+    for (let r = r1; r <= end; r++) {
+      const px = Math.min(rowPx(409), need.get(r) ?? 0), had = own.get(r);
+      if (grow && (had === undefined ? ROW_H : rowPx(had)) >= px) continue;
+      if (px > ROW_H) own.set(r, rowPt(px)); else own.delete(r);
+    }
+    if (own.size) s.rowH = [...own].sort((a, b) => a[0] - b[0]); else delete s.rowH;
+  };
   /** The next shown row from r in the direction d (r itself when shown). */
   const shownRow = (r: number, d: number) => { while (hidSet.has(r) && r + d >= 0 && r + d < ROWS) r += d; return hidSet.has(r) ? Math.max(0, r - d) : r; };
 
@@ -287,12 +334,14 @@ export function openSheet(file?: { name: string; bytes: Uint8Array }, wb?: Workb
       <div class="stabsrow" role="tablist" aria-label="${esc(t('Ribbon'))}">${([['home', t('Home')], ['insert', t('Insert')], ['data', t('Data')], ['make', t('Make')]] as const).map(([k, l]) => `<button class="wtab" role="tab" data-stab-go="${k}" aria-selected="${k === 'home'}" tabindex="${k === 'home' ? 0 : -1}">${esc(l)}</button>`).join('')}</div>
       <div class="sgroup"><button class="rb press" data-c="undo" title="${esc(t('Undo (Ctrl+Z)'))}">${icd('<path d="M9 14 4 9l5-5"/><path d="M4 9h11a5 5 0 0 1 0 10h-3"/>')}</button><button class="rb press" data-c="redo" title="${esc(t('Redo (Ctrl+Y)'))}">${icd('<path d="m15 14 5-5-5-5"/><path d="M20 9H9a5 5 0 0 0 0 10h3"/>')}</button>${state.prefs.suggestions === 'off' ? '' : `<button class="rb press" data-c="ask" aria-label="${esc(t('Ask PDFBrick'))}" title="${esc(t('Ask PDFBrick'))} (Ctrl+.)">${ic('<path d="M4 5h16a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H9l-4 3v-3H4a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1z"/>')}</button>`}</div>
       <div class="stools">
-        <div class="sgroup" data-stab="home"><button class="rb press" data-c="b" title="${esc(t('Bold (Ctrl+B)'))}"><span class="glyph" style="font-weight:700">B</span></button><button class="rb press" data-c="i" title="${esc(t('Italic (Ctrl+I)'))}"><span class="glyph" style="font-style:italic;font-family:serif">I</span></button><label class="rb colorpick" title="${esc(t('Text colour'))}"><span class="glyph" style="border-bottom:3px solid #E5484D">A</span><input type="color" data-c="color" value="#E5484D"></label><label class="rb colorpick" title="${esc(t('Fill colour'))}">${ic('<path d="m5 13 7-7 6 6-7 7z"/><path d="M19 15s2 2.5 2 4a2 2 0 0 1-4 0c0-1.5 2-4 2-4z"/>')}<input type="color" data-c="fill" value="#FFF2CC"></label><button class="rb press" data-c="nofill" title="${esc(t('No fill'))}">${ic('<path d="M4 4l16 16"/><rect x="5" y="5" width="14" height="14" rx="1"/>')}</button></div>
-        <div class="sgroup" data-stab="home"><button class="rb press" data-c="left" title="${esc(t('Align left'))}">${ic('<path d="M4 6h16M4 10h10M4 14h16M4 18h10"/>')}</button><button class="rb press" data-c="center" title="${esc(t('Centre'))}">${ic('<path d="M4 6h16M7 10h10M4 14h16M7 18h10"/>')}</button><button class="rb press" data-c="right" title="${esc(t('Align right'))}">${ic('<path d="M4 6h16M10 10h10M4 14h16M10 18h10"/>')}</button></div>
-        <div class="sgroup" data-stab="home"><select data-c="fmt" aria-label="${esc(t('Number format'))}"><option value="general">${t('General')}</option><option value="number">${t('Number 1,234.56')}</option><option value="currency">${t('Currency $')}</option><option value="percent">${t('Percent %')}</option><option value="date">${t('Date')}</option><option value="time">${t('Time')}</option><option value="text">${t('Text')}</option></select><select data-c="borders" aria-label="${esc(t('Borders'))}"><option value="">${t('Borders')}</option><option value="all">${t('All borders')}</option><option value="outside">${t('Outside borders')}</option><option value="thick">${t('Thick outside border')}</option><option value="bottom">${t('Bottom border')}</option><option value="none">${t('No border')}</option></select><button class="rb wide press" data-c="sum" title="${esc(t('AutoSum'))}">Σ ${t('Sum')}</button></div>
+        <div class="sgroup" data-stab="home"><button class="rb press" data-c="paint" aria-pressed="false" title="${esc(t('Copy this cell\'s look to the next cells you select'))}">${ic('<rect x="4" y="3" width="14" height="6" rx="1"/><path d="M18 6h2v6h-8v3M10 15h4v6h-4z"/>')}</button><button class="rb press" data-c="plain" title="${esc(t('Clear the formatting'))}">${ic('<path d="m13 4 7 7-8 8H8l-4-4z"/><path d="m8.5 8.5 7 7M12 20h8"/>')}</button></div>
+        <div class="sgroup" data-stab="home"><select class="sfont" data-c="font" aria-label="${esc(t('Font'))}"></select><select data-c="size" aria-label="${esc(t('Font size'))}"></select><button class="rb press" data-c="b" title="${esc(t('Bold (Ctrl+B)'))}"><span class="glyph" style="font-weight:700">B</span></button><button class="rb press" data-c="i" title="${esc(t('Italic (Ctrl+I)'))}"><span class="glyph" style="font-style:italic;font-family:serif">I</span></button><button class="rb press" data-c="u" title="${esc(t('Underline (Ctrl+U)'))}"><span class="glyph" style="text-decoration:underline">U</span></button><button class="rb press" data-c="s" title="${esc(t('Strikethrough'))}"><span class="glyph" style="text-decoration:line-through">S</span></button><label class="rb colorpick" title="${esc(t('Text colour'))}"><span class="glyph" style="border-bottom:3px solid #E5484D">A</span><input type="color" data-c="color" value="#E5484D"></label><label class="rb colorpick" title="${esc(t('Fill colour'))}">${ic('<path d="m5 13 7-7 6 6-7 7z"/><path d="M19 15s2 2.5 2 4a2 2 0 0 1-4 0c0-1.5 2-4 2-4z"/>')}<input type="color" data-c="fill" value="#FFF2CC"></label><button class="rb press" data-c="nofill" title="${esc(t('No fill'))}">${ic('<path d="M4 4l16 16"/><rect x="5" y="5" width="14" height="14" rx="1"/>')}</button></div>
+        <div class="sgroup" data-stab="home"><button class="rb press" data-c="left" title="${esc(t('Align left'))}">${ic('<path d="M4 6h16M4 10h10M4 14h16M4 18h10"/>')}</button><button class="rb press" data-c="center" title="${esc(t('Centre'))}">${ic('<path d="M4 6h16M7 10h10M4 14h16M7 18h10"/>')}</button><button class="rb press" data-c="right" title="${esc(t('Align right'))}">${ic('<path d="M4 6h16M10 10h10M4 14h16M10 18h10"/>')}</button><button class="rb press" data-c="vtop" title="${esc(t('Align top'))}">${ic('<path d="M4 4h16M12 20V9M8 13l4-4 4 4"/>')}</button><button class="rb press" data-c="vmid" title="${esc(t('Align middle'))}">${ic('<path d="M4 12h16M12 2v6M9.5 5.5 12 8l2.5-2.5M12 22v-6M9.5 18.5 12 16l2.5 2.5"/>')}</button><button class="rb press" data-c="vbot" title="${esc(t('Align bottom'))}">${ic('<path d="M4 20h16M12 4v11M8 11l4 4 4-4"/>')}</button><button class="rb press" data-c="wrap" title="${esc(t('Wrap text'))}">${ic('<path d="M4 6h16M4 12h13a3 3 0 0 1 0 6h-4M15 16l-2 2 2 2M4 18h5"/>')}</button><button class="rb press" data-c="merge" title="${esc(t('Merge the selected cells into one, or unmerge them'))}">${ic('<rect x="3" y="5" width="18" height="14" rx="1"/><path d="M6 12h4M8.5 10.5 10 12l-1.5 1.5M18 12h-4M15.5 10.5 14 12l1.5 1.5"/>')}</button></div>
+        <div class="sgroup" data-stab="home"><select data-c="fmt" aria-label="${esc(t('Number format'))}"><option value="general">${t('General')}</option><option value="number">${t('Number 1,234.56')}</option><option value="currency">${t('Currency $')}</option><option value="percent">${t('Percent %')}</option><option value="date">${t('Date')}</option><option value="time">${t('Time')}</option><option value="text">${t('Text')}</option></select><button class="rb press" data-c="cur" title="${esc(t('Currency'))}"><span class="glyph">$</span></button><button class="rb press" data-c="pct" title="${esc(t('Percent'))}"><span class="glyph">%</span></button><button class="rb press" data-c="decup" title="${esc(t('More decimals'))}"><span class="glyph dec">.00+</span></button><button class="rb press" data-c="decdown" title="${esc(t('Fewer decimals'))}"><span class="glyph dec">.0−</span></button><button class="rb press" data-c="borders" aria-haspopup="menu" title="${esc(t('Borders'))}">${ic(BORDERS.all)}<span class="bmore" aria-hidden="true"></span></button></div>
+        <div class="sgroup" data-stab="home"><button class="rb wide press" data-c="sum" title="${esc(t('AutoSum'))}">Σ ${t('Sum')}</button><button class="rb press" data-c="sortaz" title="${esc(t('Sort A to Z'))}">${ic('<path d="M7 4v16M4 17l3 3 3-3M14 6h3M14 12h5M14 18h7"/>')}</button><button class="rb press" data-c="sortza" title="${esc(t('Sort Z to A'))}">${ic('<path d="M7 4v16M4 17l3 3 3-3M14 6h7M14 12h5M14 18h3"/>')}</button><button class="rb press" data-c="filter" title="${esc(t('Filter'))}">${ic('<path d="M3 5h18l-7 8v6l-4 2v-8z"/>')}</button><button class="rb press" data-c="cf" title="${esc(t('Highlight cells'))}">${ic('<rect x="3" y="4" width="18" height="16" rx="1"/><path d="M3 9.5h18M3 14.5h18M12 4v16"/><path d="M12 9.5h9v5h-9z" fill="currentColor"/>')}</button><button class="rb press" data-c="table" title="${esc(t('Format as table'))}">${ic('<rect x="3" y="4" width="18" height="16" rx="1"/><path d="M3 9h18M3 14.5h18M9 9v11M15 9v11"/><path d="M3 4h18v5H3z" fill="currentColor"/>')}</button><button class="rb press" data-c="find" title="${esc(t('Find and replace'))} (Ctrl+F)">${ic('<circle cx="11" cy="11" r="6"/><path d="m16 16 5 5"/>')}</button></div>
         <div class="sgroup" data-stab="insert"><button class="rb wide press" data-c="rowins" title="${esc(t('Insert row above'))}">+ ${t('Row')}</button><button class="rb wide press" data-c="colins" title="${esc(t('Insert column left'))}">+ ${t('Column')}</button><button class="rb wide press" data-c="rowdel" title="${esc(t('Delete row'))}">− ${t('Row')}</button><button class="rb wide press" data-c="coldel" title="${esc(t('Delete column'))}">− ${t('Column')}</button></div>
         <div class="sgroup" data-stab="insert"><button class="rb wide press" data-c="chart" title="${esc(t('Chart the selected cells'))}">${ic('<path d="M4 20V10M10 20V4M16 20v-7M3 20h18"/>')}${t('Chart')}</button><button class="rb wide press" data-c="viz" title="${esc(t('Flows, maps, timelines, gantt, heatmaps and more, from the selected cells'))}">${ic('<path d="M3 5h4c6 0 6 9 14 9M3 11h4c5 0 6-6 14-6M3 18h18"/>')}${t('More charts')}</button></div>
-        <div class="sgroup" data-stab="data"><button class="rb wide press" data-c="data" aria-haspopup="menu" title="${esc(t('Sort, filter and the other data tools'))}">${ic('<path d="M3 5h18l-7 8v6l-4 2v-8z"/>')}${t('Data')}</button><button class="rb wide press" data-c="merge" title="${esc(t('Merge the selected cells into one, or unmerge them'))}">${t('Merge')}</button><button class="rb wide press" data-c="freeze" title="${esc(t('Keep the rows above the cursor and the columns before it in view (in A1: the top row). Again to stop.'))}">${t('Freeze')}</button></div>
+        <div class="sgroup" data-stab="data"><button class="rb wide press" data-c="data" aria-haspopup="menu" title="${esc(t('Sort, filter and the other data tools'))}">${ic('<path d="M3 5h18l-7 8v6l-4 2v-8z"/>')}${t('Data')}</button><button class="rb wide press" data-c="freeze" title="${esc(t('Keep the rows above the cursor and the columns before it in view (in A1: the top row). Again to stop.'))}">${t('Freeze')}</button></div>
         <div class="sgroup" data-stab="data"><button class="rb wide press" data-c="live" title="${esc(t('A live value: put this cell on any page; it updates when the workbook changes (projects)'))}">${ic('<circle cx="12" cy="12" r="3"/><path d="M5 12a7 7 0 0 1 14 0M8.5 12a3.5 3.5 0 0 1 7 0" />')}${t('Live')}</button><button class="rb wide press" data-c="usedin" title="${esc(t('Where this workbook\'s values and charts are used in your documents'))}">${ic('<circle cx="6" cy="12" r="2.5"/><circle cx="18" cy="6" r="2.5"/><circle cx="18" cy="18" r="2.5"/><path d="M8.3 11l7.4-3.8M8.3 13l7.4 3.8"/>')}${t('Used in')}</button></div>
         <div class="sgroup" data-stab="make"><button class="rb wide press" data-c="mkapp" title="${esc(t('Turn the selected cells into a web app: numbers become inputs, formulas become results'))}">${ic('<rect x="4" y="3" width="16" height="18" rx="2"/><path d="M8 7h8M8 11h2M12 11h2M8 15h2M12 15h2"/>')}${t('Make a web app')}</button><button class="rb wide press" data-c="dashboard" title="${esc(t('A one-page dashboard from this sheet: totals, charts by month and category, the biggest rows'))}">${ic('<rect x="3" y="3" width="8" height="6" rx="1"/><rect x="13" y="3" width="8" height="10" rx="1"/><rect x="3" y="11" width="8" height="10" rx="1"/><rect x="13" y="15" width="8" height="6" rx="1"/>')}${t('Dashboard')}</button></div>
       </div>
@@ -301,9 +350,12 @@ export function openSheet(file?: { name: string; bytes: Uint8Array }, wb?: Workb
     </header>
     <div class="snext"></div>
     <div class="fbar"><span class="fref">A1</span><span class="fx">fx</span><textarea class="finput" rows="1" wrap="off" dir="auto" aria-label="${esc(t('Cell contents'))}" spellcheck="false"></textarea></div>
+    <form class="sfind" hidden><input data-fi="what" aria-label="${esc(t('Find'))}" placeholder="${esc(t('Find'))}" spellcheck="false" dir="auto"><input data-fi="with" aria-label="${esc(t('Replace with'))}" placeholder="${esc(t('Replace with'))}" spellcheck="false" dir="auto"><button class="secondary press" type="submit">${t('Next')}</button><button class="secondary press" type="button" data-fi="one">${t('Replace')}</button><button class="secondary press" type="button" data-fi="all">${t('Replace all')}</button><span class="sfound" role="status"></span><button class="iconbtn press" type="button" data-fi="shut" aria-label="${esc(t('Close'))}">${ic('<path d="m6 6 12 12M18 6 6 18"/>')}</button></form>
     <div class="grid" tabindex="0" aria-label="${esc(t('Cells'))}"><div class="gsize"></div><div class="gcols"></div><div class="grows"></div><div class="gcells"></div><div class="gsel"></div><div class="gcharts"></div></div>
     <footer class="tabsbar"><div class="stabs"></div><button class="iconbtn press" data-c="addsheet" title="${esc(t('Add sheet'))}" aria-label="${esc(t('Add sheet'))}">+</button><span class="sstat"></span></footer>`;
   document.body.append(el);
+  addSheetTab(el, () => name, () => dirty || writing > 0);
+  el.addEventListener('pb-park', () => finishEdit(true));
   /* the ribbon's tabs (UI redesign 1.1): Home, Insert, Data and Make each show their own groups on one line; undo,
      redo, Save, Save as and Close stay on every tab */
   const showStab = (k: string) => {
@@ -320,7 +372,7 @@ export function openSheet(file?: { name: string; bytes: Uint8Array }, wb?: Workb
     e.preventDefault(); const b = all[(to + all.length) % all.length]; showStab(b.dataset.stabGo!); b.focus();
   });
   syncSwitchers();
-  const grid = el.querySelector<HTMLElement>('.grid')!, cellsEl = el.querySelector<HTMLElement>('.gcells')!, colsEl = el.querySelector<HTMLElement>('.gcols')!, rowsEl = el.querySelector<HTMLElement>('.grows')!, selEl = el.querySelector<HTMLElement>('.gsel')!;
+  const grid = el.querySelector<HTMLElement>('.grid')!, cellsEl = el.querySelector<HTMLElement>('.gcells')!, colsEl = el.querySelector<HTMLElement>('.gcols')!, rowsEl = el.querySelector<HTMLElement>('.grows')!, linesEl = el.querySelector<HTMLElement>('.gsize')!, selEl = el.querySelector<HTMLElement>('.gsel')!;
   const finput = el.querySelector<HTMLTextAreaElement>('.finput')!, fref = el.querySelector<HTMLElement>('.fref')!;
 
   const range = () => ({ r1: Math.min(sel.r, sel.r2), r2: Math.max(sel.r, sel.r2), c1: Math.min(sel.c, sel.c2), c2: Math.max(sel.c, sel.c2) });
@@ -329,7 +381,9 @@ export function openSheet(file?: { name: string; bytes: Uint8Array }, wb?: Workb
   /** Every cell of the selection; in a filtered list only the rows shown, as in Excel (Delete once cleared the rows
    *  the filter hid, without a word). */
   const forRange = (fn: (r: number, c: number) => void) => { const g = workRange(), skip = new Set(sheet().filter?.cols?.some(x => x.vals.length || x.cond || x.keep) ? sheet().hiddenRows : []); for (let r = g.r1; r <= g.r2; r++) if (!skip.has(r)) for (let c = g.c1; c <= g.c2; c++) fn(r, c); };
-  const setStyle = (patch: Partial<Style> | null) => { commit(); forRange((r, c) => { const k = key(r, c), s = { ...(sheet().styles.get(k) ?? {}), ...patch }; for (const p of Object.keys(s) as (keyof Style)[]) if (s[p] === undefined || s[p] === false) delete s[p]; if (patch === null || !Object.keys(s).length) sheet().styles.delete(k); else sheet().styles.set(k, s); }); draw(); };
+  /* the look picked up with the brush, for the next cells selected */
+  let painter: Style | null = null;
+  const setStyle = (patch: Partial<Style> | null) => { commit(); forRange((r, c) => { const k = key(r, c), s = { ...(sheet().styles.get(k) ?? {}), ...patch }; for (const p of Object.keys(s) as (keyof Style)[]) if (s[p] === undefined || s[p] === false) delete s[p]; if (patch === null || !Object.keys(s).length) sheet().styles.delete(k); else sheet().styles.set(k, s); }); if (patch === null || 'size' in patch || 'wrap' in patch) { const g = workRange(); fitRows(g.r1, g.r2); } draw(); };
   /* a pasted cell that was text keeps the Text format, so its = never makes it a formula */
   const keepText = (r: number, c: number) => { sheet().styles.set(key(r, c), { ...sheet().styles.get(key(r, c)), fmt: 'text' }); };
   const setCell = (r: number, c: number, v: string) => {
@@ -372,9 +426,9 @@ export function openSheet(file?: { name: string; bytes: Uint8Array }, wb?: Workb
     colXs = []; /* widths may have changed; recounted once ROWS/COLS are known */
     { const sh = sheet(), sig = `${cur}:${sh.cells.size}:${sh.styles.size}`;
       if (sig !== sizedFor) { sizedFor = sig; const u0 = used(sh), e = calc.spillEnd(sh.name), sk = sparkEnd(sh), u = { rows: Math.max(u0.rows, e.rows, sk.rows), cols: Math.max(u0.cols, e.cols, sk.cols) }; ROWS = Math.min(1_048_576, Math.max(1000, u.rows + 200)); COLS = Math.min(16_384, Math.max(52, u.cols + 10)); } }
-    edges();
+    edges(); tallSync();
     const s = sheet(), W = colX(COLS), H = rowY(ROWS);
-    (el.querySelector('.gsize') as HTMLElement).style.cssText = `width:${W + HEAD_W}px;height:${H + ROW_H}px`;
+    linesEl.style.cssText = `width:${W + HEAD_W}px;height:${H + ROW_H}px`;
     // (in Arabic the grid is mirrored: places are measured from the right, and the scroll counts from there too)
     const top = grid.scrollTop, left = scrollFromStart(grid.scrollLeft), vh = grid.clientHeight, vw = grid.clientWidth, rtl = pageRtl();
     const r0 = Math.max(0, rowAt(top) - 2), r1 = Math.min(ROWS - 1, rowAt(top + vh) + 2);
@@ -383,7 +437,12 @@ export function openSheet(file?: { name: string; bytes: Uint8Array }, wb?: Workb
     colsEl.style.cssText = `top:${top}px`;
     colsEl.innerHTML = Array.from({ length: c1 - c0 + 1 }, (_, k) => { const c = c0 + k; return `<div class="ch${c >= g.c1 && c <= g.c2 ? ' on' : ''}" style="inset-inline-start:${HEAD_W + colX(c)}px;width:${width(c)}px" data-col="${c}">${colName(c)}<i data-resize="${c}"></i></div>`; }).join('');
     rowsEl.style.cssText = `inset-inline-start:${left}px`;
-    rowsEl.innerHTML = Array.from({ length: r1 - r0 + 1 }, (_, k) => { const r = r0 + k; if (hidSet.has(r)) return ''; return `<div class="rh${r >= g.r1 && r <= g.r2 ? ' on' : ''}${hidSet.has(r - 1) ? ' afterhid' : ''}" style="top:${ROW_H + rowY(r)}px" data-row="${r}">${r + 1}</div>`; }).join('');
+    rowsEl.innerHTML = Array.from({ length: r1 - r0 + 1 }, (_, k) => { const r = r0 + k; if (hidSet.has(r)) return ''; return `<div class="rh${r >= g.r1 && r <= g.r2 ? ' on' : ''}${hidSet.has(r - 1) ? ' afterhid' : ''}" style="top:${ROW_H + rowY(r)}px;height:${height(r)}px;line-height:${height(r)}px" data-row="${r}">${r + 1}<i data-rowsize="${r}"></i></div>`; }).join('');
+    /* the lines between the cells in view, under everything else (a cell with a colour covers its own, as in Excel) */
+    const gw = colX(c1 + 1) - colX(c0), gh = rowY(r1 + 1) - rowY(r0); let lines = '';
+    for (let c = c0; c <= c1; c++) if (width(c) > 0) { const x = colX(c + 1) - colX(c0) - 0.5; lines += `M${rtl ? gw - x : x} 0V${gh}`; }
+    for (let r = r0; r <= r1; r++) if (!hidSet.has(r)) lines += `M0 ${rowY(r + 1) - rowY(r0) - 0.5}H${gw}`;
+    linesEl.innerHTML = `<svg class="glines" aria-hidden="true" width="${gw}" height="${gh}" style="inset-inline-start:${HEAD_W + colX(c0)}px;top:${ROW_H + rowY(r0)}px"><path d="${lines}"/></svg>`;
     const looks = cfFor(s);
     // tables: the heading row, rows in bands, the total row (where the cell has no fill of its own)
     const tbs = (s.tables ?? []).map(tb => ({ tb, b: tBox(tb.ref)! })).filter(x => x.b);
@@ -417,8 +476,8 @@ export function openSheet(file?: { name: string; bytes: Uint8Array }, wb?: Workb
       const v = raw || sp ? calc.value(s.name, r, c) : null, fmt = raw || sp ? calc.fmtAt(s.name, r, c, st?.fmt) : st?.fmt, own = xlShow(v, st, true); let txt = own ?? show(v, fmt, st?.cur);
       /* (a digit is a little over 7 pixels wide) */
       if (typeof v === 'number' && own === undefined && general(fmt)) txt = fitNumber(v, txt, Math.floor(((span ? span.w : width(c)) - 8) / (7.3 * Math.max(1, (st?.size ?? 11) / (s.base?.size ?? 11)))));
-      const align = st?.align ?? defaultAlign(v, v instanceof Err, rtl);
-      return `<div class="cell${v instanceof Err ? ' err' : ''}${span ? ' merged' : ''}${cls}" dir="auto" style="${rtl ? 'right' : 'left'}:${x}px;top:${y}px;width:${span ? span.w : width(c)}px;${span ? `height:${span.h}px;line-height:${span.h}px;` : ''}${linesCss(txt, !!st?.wrap, span ? span.w : width(c), span ? span.h : ROW_H)}text-align:${align};${!st?.fill && !cfl?.fill ? tf : ''}${st?.b || cfl?.b ? 'font-weight:700;' : ''}${st?.i || cfl?.i ? 'font-style:italic;' : ''}${fontCss(st, s.base?.size, span ? span.h : ROW_H)}${cfl?.color ? `color:${cfl.color};` : st?.color ? `color:${st.color};` : ''}${cfl?.fill ? `background:${cfl.fill};` : st?.fill ? `background:${st.fill};` : ''}${cfl?.bar ? barCss(cfl.bar, cfl.barAt ?? 0, cfl.barColor ?? '', rtl) : ''}${st?.bd ? edgesCss(st.bd, rtl) : ''}">${spk ? sparkSvg(refCells(book, calc, spk.src, s.name).map(chartNum), spk.type, span ? span.w : width(c), span ? span.h : ROW_H, spk.color) : ''}${filled(txt)}</div>`;
+      const align = st?.align ?? defaultAlign(v, v instanceof Err, rtl), tall = span ? span.h : height(r);
+      return `<div class="cell${v instanceof Err ? ' err' : ''}${span ? ' merged' : ''}${cls}" dir="auto" style="${rtl ? 'right' : 'left'}:${x}px;top:${y}px;width:${span ? span.w : width(c)}px;${tall !== ROW_H ? `height:${tall}px;` : ''}${placeCss(st?.va, tall, linesCss(txt, !!st?.wrap, span ? span.w : width(c), tall, tall > ROW_H ? Math.max(1, (st?.size ?? 11) / (s.base?.size ?? 11)) : 1))}text-align:${align};${!st?.fill && !cfl?.fill ? tf : ''}${st?.b || cfl?.b ? 'font-weight:700;' : ''}${st?.i || cfl?.i ? 'font-style:italic;' : ''}${fontCss(st, s.base?.size, tall)}${cfl?.color ? `color:${cfl.color};` : st?.color ? `color:${st.color};` : ''}${cfl?.fill ? `background:${cfl.fill};` : st?.fill ? `background:${st.fill};` : ''}${cfl?.bar ? barCss(cfl.bar, cfl.barAt ?? 0, cfl.barColor ?? '', rtl) : ''}${st?.bd ? edgesCss(st.bd, rtl) : ''}">${spk ? sparkSvg(refCells(book, calc, spk.src, s.name).map(chartNum), spk.type, span ? span.w : width(c), span ? span.h : ROW_H, spk.color) : ''}${filled(txt)}</div>`;
     };
     for (const [r, c] of [...extra, ...Array.from({ length: (r1 - r0 + 1) * (c1 - c0 + 1) }, (_, i) => [r0 + Math.floor(i / (c1 - c0 + 1)), c0 + (i % (c1 - c0 + 1))] as [number, number])]) {
       const k = key(r, c), span = spans.get(k);
@@ -482,6 +541,12 @@ export function openSheet(file?: { name: string; bytes: Uint8Array }, wb?: Workb
     (el.querySelector('[data-c="fmt"]') as HTMLSelectElement).value = st0?.fmt ?? 'general';
     el.querySelector('[data-c="b"]')!.setAttribute('aria-pressed', String(!!st0?.b));
     el.querySelector('[data-c="i"]')!.setAttribute('aria-pressed', String(!!st0?.i));
+    const press = (c: string, on: boolean) => el.querySelector(`[data-c="${c}"]`)!.setAttribute('aria-pressed', String(on));
+    press('u', !!st0?.u); press('s', !!st0?.s); press('wrap', !!st0?.wrap); press('merge', !!inMerge); press('filter', !!s.filter);
+    press('left', st0?.align === 'left'); press('center', st0?.align === 'center'); press('right', st0?.align === 'right');
+    press('vtop', st0?.va === 'top'); press('vmid', st0?.va === 'center'); press('paint', !!painter);
+    const pick = (c: string, list: (string | number)[], at: string | number) => { const x = el.querySelector<HTMLSelectElement>(`[data-c="${c}"]`)!, all = list.includes(at) ? list : [at, ...list], sig = all.join('|'); if (x.dataset.has !== sig) { x.dataset.has = sig; x.innerHTML = all.map(o => `<option>${esc(String(o))}</option>`).join(''); } x.value = String(at); };
+    pick('font', FONTS, st0?.font ?? s.base?.font ?? 'Calibri'); pick('size', SIZES, st0?.size ?? s.base?.size ?? 11);
     drawCharts();
     el.querySelector('[data-c="freeze"]')!.setAttribute('aria-pressed', String(!!(panes(s).rows || panes(s).cols)));
     el.querySelector('.stabs')!.innerHTML = book.map((b, i) => `<button class="stab${b.hidden ? ' hid' : ''}" data-sheet="${i}" aria-current="${i === cur}"${b.hidden ? ` title="${esc(t('Hidden in Excel; it stays hidden when saved'))}"` : ''}>${esc(b.name)}</button>`).join('');
@@ -510,10 +575,11 @@ export function openSheet(file?: { name: string; bytes: Uint8Array }, wb?: Workb
   };
   grid.addEventListener('pointerdown', e => {
     const t = e.target as HTMLElement;
+    if (pointing(e)) return;
     if (t.closest('.vdrop')) { e.preventDefault(); if (editing) finishEdit(true); listChoices(t.closest<HTMLElement>('.vdrop')!); return; }
     const fbt = t.closest<HTMLElement>('.fbtn');
     if (fbt) { e.preventDefault(); if (editing) finishEdit(true); openFilter(Number(fbt.dataset.fcol), fbt); return; }
-    if (t.dataset.resize) { /* drag a column edge */
+    if (t.dataset.resize && e.button === 0) { /* drag a column edge */
       if (forbids(sheet(), 'formatColumns')) { e.preventDefault(); toast(PROTECTED(), 'bad'); return; }
       e.preventDefault(); const c = Number(t.dataset.resize), x0 = e.clientX, w0 = width(c), rtl = pageRtl();
       // the first move makes an undo step, so Undo puts this width back on its own
@@ -522,17 +588,108 @@ export function openSheet(file?: { name: string; bytes: Uint8Array }, wb?: Workb
       const up = () => { removeEventListener('pointermove', mv); removeEventListener('pointerup', up); dirty = true; edits++; copies.touch(); };
       addEventListener('pointermove', mv); addEventListener('pointerup', up); return;
     }
+    if (t.dataset.rowsize && e.button === 0) { /* drag a row edge */
+      if (forbids(sheet(), 'formatRows')) { e.preventDefault(); toast(PROTECTED(), 'bad'); return; }
+      e.preventDefault(); const r = Number(t.dataset.rowsize), y0 = e.clientY, h0 = height(r);
+      let moved = false;
+      const mv = (m: PointerEvent) => { if (!moved) { commit(); moved = true; } setHeight(r, h0 + m.clientY - y0); draw(); };
+      const up = () => { removeEventListener('pointermove', mv); removeEventListener('pointerup', up); if (!moved) return; dirty = true; edits++; copies.touch(); };
+      addEventListener('pointermove', mv); addEventListener('pointerup', up); return;
+    }
     if (editing) finishEdit(true);
+    /* the right button keeps the selection it is pressed in (its menu is for all of it), or selects what is under it */
+    if (e.button === 2) {
+      const g = range(), at = cellAt(e), isRow = t.dataset.row ?? t.dataset.rowsize, isCol = t.dataset.col ?? t.dataset.resize;
+      if (isCol !== undefined) { const c = Number(isCol); if (g.r1 !== 0 || g.r2 !== ROWS - 1 || c < g.c1 || c > g.c2) sel = { r: 0, c, r2: ROWS - 1, c2: c }; }
+      else if (isRow !== undefined) { const r = Number(isRow); if (g.c1 !== 0 || g.c2 !== COLS - 1 || r < g.r1 || r > g.r2) sel = { r, c: 0, r2: r, c2: COLS - 1 }; }
+      else if (at.r < g.r1 || at.r > g.r2 || at.c < g.c1 || at.c > g.c2) sel = { r: at.r, c: at.c, r2: at.r, c2: at.c };
+      draw(); grid.focus({ preventScroll: true }); return;
+    }
     if (t.dataset.col) { const c = Number(t.dataset.col); sel = { r: 0, c, r2: ROWS - 1, c2: c }; draw(); return; }
     if (t.dataset.row) { const r = Number(t.dataset.row); sel = { r, c: 0, r2: r, c2: COLS - 1 }; draw(); return; }
     const p = cellAt(e);
     if (e.shiftKey) { sel.r2 = p.r; sel.c2 = p.c; } else sel = { r: p.r, c: p.c, r2: p.r, c2: p.c };
     draw(); grid.focus({ preventScroll: true });
     const mv = (m: PointerEvent) => { const q = cellAt(m); if (q.r !== sel.r2 || q.c !== sel.c2) { sel.r2 = q.r; sel.c2 = q.c; draw(); } };
-    const up = () => { removeEventListener('pointermove', mv); removeEventListener('pointerup', up); };
+    const up = () => {
+      removeEventListener('pointermove', mv); removeEventListener('pointerup', up);
+      if (!painter) return;
+      const look = painter; painter = null; commit();
+      forRange((r, c) => { if (Object.keys(look).length) sheet().styles.set(key(r, c), { ...look }); else sheet().styles.delete(key(r, c)); });
+      const g = workRange(); fitRows(g.r1, g.r2, true); draw();
+    };
     addEventListener('pointermove', mv); addEventListener('pointerup', up);
   });
+  /** A column as wide as its longest text (a double-click on its edge, as in Excel). */
+  const fitCol = (c: number) => {
+    const s = sheet(), pen = document.createElement('canvas').getContext('2d'); let w = 0;
+    for (const k of s.cells.keys()) {
+      const [r, cc] = unkey(k), st = s.styles.get(k); if (cc !== c || st?.wrap) continue;
+      const big = (st?.size ?? 11) / (s.base?.size ?? 11);
+      if (pen) pen.font = `${st?.b ? 700 : 400} ${13 * big}px Calibri, "Noto Sans", sans-serif`;
+      for (const l of shownText(r, c).split('\n')) w = Math.max(w, pen ? pen.measureText(l).width : l.length * 7 * big);
+    }
+    if (w) s.colW.set(c, Math.min(600, Math.max(32, Math.ceil(w) + 14)));
+  };
+  /* the right-click menu: what can be done with the selected cells, rows or columns (app/contextmenu.ts shows it) */
+  grid.addEventListener('pb-menu', e => {
+    const out = (e as CustomEvent<Item[]>).detail, g = range(), rows = g.c1 === 0 && g.c2 === COLS - 1, cols = g.r1 === 0 && g.r2 === ROWS - 1, all = rows && cols, s = sheet();
+    const add = (label: string, c: string, rule = false) => out.push({ label, rule, run: () => { void act(c); } });
+    if (!cols || all) add(t('Insert row above'), 'rowins', true);
+    if (!rows || all) add(t('Insert column left'), 'colins', cols && !all);
+    if (!cols) add(t('Delete row'), 'rowdel');
+    if (!rows) add(t('Delete column'), 'coldel');
+    out.push({ label: t('Clear contents'), keys: 'Delete', run: () => { commit(); forRange((r, c) => setCell(r, c, '')); draw(); } });
+    add(t('Clear the formatting'), 'plain');
+    if (rows && !all) {
+      const change = (fn: () => void) => { if (forbids(sheet(), 'formatRows')) { toast(PROTECTED(), 'bad'); return; } commit(); fn(); dirty = true; draw(); };
+      out.push({ label: t('Fit the row height'), rule: true, run: () => change(() => fitRows(g.r1, g.r2)) });
+      out.push({ label: t('Hide rows'), run: () => change(() => { const sh = sheet(); sh.hiddenRows = [...new Set([...(sh.hiddenRows ?? []), ...Array.from({ length: g.r2 - g.r1 + 1 }, (_, i) => g.r1 + i)])].sort((a, b) => a - b); }) });
+      if (s.hiddenRows?.some(r => r >= g.r1 - 1 && r <= g.r2 + 1)) out.push({ label: t('Show hidden rows'), run: () => change(() => { const sh = sheet(); sh.hiddenRows = sh.hiddenRows!.filter(r => r < g.r1 - 1 || r > g.r2 + 1); if (!sh.hiddenRows.length) delete sh.hiddenRows; }) });
+    }
+    if (cols && !all) out.push({ label: t('Fit the column width'), rule: true, run: () => { if (forbids(sheet(), 'formatColumns')) { toast(PROTECTED(), 'bad'); return; } commit(); for (let c = g.c1; c <= g.c2; c++) fitCol(c); draw(); } });
+    add(t('Sort A to Z'), 'sortaz', true); add(t('Sort Z to A'), 'sortza');
+    add(s.filter ? t('Remove the filter') : t('Filter'), 'filter');
+    add(t('Borders'), 'borders', true); add(t('Highlight cells'), 'cf'); add(t('Allowed values'), 'valid');
+    if (!rows && !cols) { add(t('Merge or unmerge'), 'merge'); add(t('Chart'), 'chart'); }
+  });
+  grid.addEventListener('dblclick', e => {
+    const { resize: col, rowsize: row } = (e.target as HTMLElement).dataset; if (col === undefined && row === undefined) return;
+    if (forbids(sheet(), col !== undefined ? 'formatColumns' : 'formatRows')) { toast(PROTECTED(), 'bad'); return; }
+    commit(); if (col !== undefined) fitCol(Number(col)); else fitRows(Number(row), Number(row)); draw();
+  });
   grid.addEventListener('dblclick', e => { if ((e.target as HTMLElement).closest('.ch,.rh')) return; startEdit(); });
+  /* pointing at cells while a formula is typed, as in Excel: after = ( + , and the like a click, a drag or an arrow key
+     puts that cell or range in the formula, and the next one takes its place until something is typed */
+  let pointed: { i: HTMLTextAreaElement; from: number; to: number; r: number; c: number; r2: number; c2: number } | null = null, typing = false;
+  const formulaInput = () => { const i = editing ?? (bar && document.activeElement === finput ? finput : null); return i && i.value.startsWith('=') ? i : null; };
+  const canPoint = (i: HTMLTextAreaElement) => { if (pointed?.i === i) return true; const at = i.selectionStart ?? 0, before = i.value.slice(0, at); return at > 0 && (before.match(/"/g)?.length ?? 0) % 2 === 0 && /[=+\-*/^&<>,;:({]\s*$/.test(before); };
+  /** The cell or range (whole columns or rows by their letters or numbers) put where the caret is. */
+  function pointAt(i: HTMLTextAreaElement, r: number, c: number, r2 = r, c2 = c, whole?: 'row' | 'col') {
+    const from = pointed?.i === i ? pointed.from : i.selectionStart ?? i.value.length, to = pointed?.i === i ? pointed.to : i.selectionEnd ?? from;
+    const [a, b, d, e] = [Math.min(r, r2), Math.max(r, r2), Math.min(c, c2), Math.max(c, c2)];
+    const ref = whole === 'col' ? `${colName(d)}:${colName(e)}` : whole === 'row' ? `${a + 1}:${b + 1}` : a === b && d === e ? addr(a, d) : `${addr(a, d)}:${addr(b, e)}`;
+    /* the formula bar's formula can be on another sheet than the one shown */
+    const home = i === finput && bar ? bar.sheet : sheet().name, full = home === sheet().name ? ref : `${/^[A-Za-z_]\w*$/.test(sheet().name) && !/^[A-Za-z]{1,3}\d+$/.test(sheet().name) ? sheet().name : `'${sheet().name.replace(/'/g, "''")}'`}!${ref}`;
+    i.value = i.value.slice(0, from) + full + i.value.slice(to); i.setSelectionRange(from + full.length, from + full.length);
+    pointed = { i, from, to: from + full.length, r, c, r2, c2 };
+    typing = true; try { i.dispatchEvent(new Event('input')); } finally { typing = false; }
+  }
+  /** A press on the grid while a formula waits for a cell; true when it was used for that. */
+  function pointing(e: PointerEvent): boolean {
+    const i = formulaInput(), t = e.target as HTMLElement; if (!i || e.button !== 0 || t === i || t.closest('.chart') || t.dataset.resize || t.dataset.rowsize || !canPoint(i)) return false;
+    e.preventDefault();
+    const whole = t.dataset.col ? 'col' : t.dataset.row ? 'row' : undefined;
+    const inM = (p: { r: number; c: number }) => { const m = (sheet().merges ?? []).map(mergeBox).find(b => b && p.r >= b.r1 && p.r <= b.r2 && p.c >= b.c1 && p.c <= b.c2); return m ? { r: m.r1, c: m.c1 } : p; };
+    const at = whole === 'col' ? { r: 0, c: Number(t.dataset.col) } : whole === 'row' ? { r: Number(t.dataset.row), c: 0 } : inM(cellAt(e));
+    const from = e.shiftKey && pointed?.i === i ? pointed : at;
+    pointAt(i, from.r, from.c, at.r, at.c, whole);
+    let last = `${at.r},${at.c}`;
+    const mv = (m: PointerEvent) => { const q = cellAt(m), k = `${q.r},${q.c}`; if (k === last) return; last = k; pointAt(i, from.r, from.c, whole === 'col' ? from.r : q.r, whole === 'row' ? from.c : q.c, whole); };
+    const up = () => { removeEventListener('pointermove', mv); removeEventListener('pointerup', up); i.focus({ preventScroll: true }); };
+    addEventListener('pointermove', mv); addEventListener('pointerup', up);
+    return true;
+  }
   function startEdit(initial?: string, took?: HTMLTextAreaElement) {
     if (locked(sheet(), sel.r, sel.c)) { toast(PROTECTED(), 'bad'); if (took) { took.remove(); catcher = newCatcher(); catcher.focus({ preventScroll: true }); } return; }
     const inp = took ?? document.createElement('textarea');
@@ -546,12 +703,22 @@ export function openSheet(file?: { name: string; bytes: Uint8Array }, wb?: Workb
     if (!took) { grid.append(inp); inp.focus({ preventScroll: true }); }
     if (initial !== undefined) inp.setSelectionRange(inp.value.length, inp.value.length);
     editing = inp;
-    inp.addEventListener('input', () => { finput.value = inp.value; inp.dir = finput.dir = entryDir(inp.value); grow(inp); });
+    pointed = null;
+    inp.addEventListener('input', () => { if (!typing) pointed = null; finput.value = inp.value; inp.dir = finput.dir = entryDir(inp.value); grow(inp); });
     grow(inp);
     aid.attach(inp);
     inp.addEventListener('keydown', ev => {
       ev.stopPropagation();
       if (aid.key(ev)) return;
+      /* (a cell opened with F2 or a double-click keeps the arrows for its text, as in Excel) */
+      const step = { ArrowUp: [-1, 0], ArrowDown: [1, 0], ArrowLeft: [0, -1], ArrowRight: [0, 1] }[ev.key];
+      if (step && !ev.ctrlKey && !ev.metaKey && !ev.altKey && (took || initial !== undefined) && inp.value.startsWith('=') && canPoint(inp)) {
+        ev.preventDefault();
+        const p = pointed ?? { r: sel.r, c: sel.c, r2: sel.r, c2: sel.c }, r = Math.max(0, Math.min(ROWS - 1, shownRow(p.r2 + step[0], step[0] || 1))), c = Math.max(0, Math.min(COLS - 1, p.c2 + step[1]));
+        if (ev.shiftKey) pointAt(inp, p.r, p.c, r, c); else pointAt(inp, r, c);
+        return;
+      }
+      if (step) pointed = null;
       if ((ev.ctrlKey || ev.metaKey) && !ev.shiftKey && !ev.altKey && ev.key.toLowerCase() === 's') { ev.preventDefault(); void save(); return; }
       if (ev.key === 'Enter' && ev.altKey) { ev.preventDefault(); lineBreak(inp); }
       else if (ev.key === 'Enter') { ev.preventDefault(); finishEdit(true); enterMove(ev.shiftKey); }
@@ -582,7 +749,7 @@ export function openSheet(file?: { name: string; bytes: Uint8Array }, wb?: Workb
     i.value = `${i.value.slice(0, a)}\n${i.value.slice(b)}`; i.setSelectionRange(a + 1, a + 1);
     i.dispatchEvent(new Event('input'));
   }
-  function grow(i: HTMLTextAreaElement) { i.style.height = `${24 * (i.value.split('\n').length)}px`; }
+  function grow(i: HTMLTextAreaElement) { i.style.height = `${Math.max(i === editing ? height(sel.r) : 24, 24 * (i.value.split('\n').length))}px`; if (i === editing && i.scrollWidth > i.clientWidth) i.style.width = `${Math.min(640, i.scrollWidth + 16)}px`; }
   grid.addEventListener('focus', () => { if (!editing) { Object.assign(catcher.style, { [pageRtl() ? 'right' : 'left']: `${HEAD_W + colX(sel.c)}px`, top: `${ROW_H + rowY(sel.r)}px` }); catcher.focus({ preventScroll: true }); } });
   /** A value typed into a cell, with what Excel does around a table: a heading typed over renames its column in the
    *  formulas that name it; a row typed under the table, or a column typed beside it, joins it (a row brings the
@@ -592,6 +759,7 @@ export function openSheet(file?: { name: string; bytes: Uint8Array }, wb?: Workb
     const tb = (s.tables ?? []).find(x => { const b = tBox(x.ref); return !!b && !x.noHeader && r === b.r1 && c >= b.c1 && c <= b.c2; });
     const oldName = tb ? tCols(tb, (rr, cc) => s.cells.get(key(rr, cc)) ?? '')[c - tBox(tb.ref)!.c1] : '';
     setCell(r, c, v);
+    if (v.includes('\n') || s.styles.get(key(r, c))?.wrap) fitRows(r, r, true);
     if (tb && oldName) {
       const now = tCols(tb, (rr, cc) => s.cells.get(key(rr, cc)) ?? '')[c - tBox(tb.ref)!.c1];
       if (now && now !== oldName) { const all = book.flatMap(b => (b.tables ?? []).map(t2 => ({ sheet: b.name, t: t2 }))), me = all.find(w => w.t === tb)!; for (const o of book) for (const [k, f] of o.cells) if (isLive(o, k, f) && f.includes('[')) { const [rr, cc] = unkey(k); const g = renameColumn(f, me, oldName, now, all, { sheet: o.name, r: rr, c: cc }); if (g !== f) o.cells.set(k, g); } }
@@ -767,7 +935,7 @@ export function openSheet(file?: { name: string; bytes: Uint8Array }, wb?: Workb
     // keep the active cell in view
     const y = ROW_H + rowY(sel.r2), x = HEAD_W + colX(sel.c2);
     const pn = panes(sheet()), fh = rowY(pn.rows), fw = colX(pn.cols);
-    if (sel.r2 < pn.rows) { /* a frozen row is always in view */ } else if (y < grid.scrollTop + ROW_H + fh) grid.scrollTop = y - ROW_H - fh; else if (y + ROW_H > grid.scrollTop + grid.clientHeight) grid.scrollTop = y + ROW_H - grid.clientHeight;
+    if (sel.r2 < pn.rows) { /* a frozen row is always in view */ } else if (y < grid.scrollTop + ROW_H + fh) grid.scrollTop = y - ROW_H - fh; else if (y + height(sel.r2) > grid.scrollTop + grid.clientHeight) grid.scrollTop = y + height(sel.r2) - grid.clientHeight;
     const sx = scrollFromStart(grid.scrollLeft), rtl = pageRtl();
     if (sel.c2 < pn.cols) { /* a frozen column is always in view */ } else if (x < sx + HEAD_W + fw) grid.scrollLeft = scrollLeftFor(x - HEAD_W - fw, rtl); else if (x + width(sel.c2) > sx + grid.clientWidth) grid.scrollLeft = scrollLeftFor(x + width(sel.c2) - grid.clientWidth, rtl);
     draw();
@@ -776,6 +944,7 @@ export function openSheet(file?: { name: string; bytes: Uint8Array }, wb?: Workb
     /* Ctrl+S saves into the file the workbook came from (an .xlsx as Excel, a CSV as CSV), not a PDF of the page
        behind; a workbook with no file to save back into (new, or an .xlsm, never written over) opens Save as */
     if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === 's') { e.preventDefault(); e.stopPropagation(); void save(); return; }
+    if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && (e.key.toLowerCase() === 'f' || e.key.toLowerCase() === 'h')) { e.preventDefault(); e.stopPropagation(); openFind(); return; }
     if ((e.ctrlKey || e.metaKey) && e.shiftKey && !e.altKey && e.key.toLowerCase() === 's') { e.preventDefault(); e.stopPropagation(); act('saveas'); return; }
     if (editing) return;
     const mod = e.ctrlKey || e.metaKey, k = e.key;
@@ -788,13 +957,15 @@ export function openSheet(file?: { name: string; bytes: Uint8Array }, wb?: Workb
       sel = e.shiftKey ? { ...sel, r2: r, c2: c } : { r, c, r2: r, c2: c }; move(0, 0, e.shiftKey); return;
     }
     if (k === 'Enter') { e.preventDefault(); enterMove(e.shiftKey); return; }
-    if (k === 'Tab') { e.preventDefault(); tabMove(e.shiftKey); return; }
+    if (k === 'Tab' && !e.ctrlKey) { e.preventDefault(); tabMove(e.shiftKey); return; }
     if (k === 'F2') { e.preventDefault(); startEdit(); return; }
     if (k === 'Delete' || k === 'Backspace') { e.preventDefault(); commit(); forRange((r, c) => setCell(r, c, '')); draw(); return; }
     if (mod && k.toLowerCase() === 'z') { e.preventDefault(); act(e.shiftKey ? 'redo' : 'undo'); return; }
     if (mod && k.toLowerCase() === 'y') { e.preventDefault(); act('redo'); return; }
     if (mod && k.toLowerCase() === 'b') { e.preventDefault(); act('b'); return; }
     if (mod && k.toLowerCase() === 'i') { e.preventDefault(); act('i'); return; }
+    if (mod && k.toLowerCase() === 'u') { e.preventDefault(); act('u'); return; }
+    if (k === 'Escape' && painter) { e.preventDefault(); painter = null; draw(); return; }
     if (mod && k.toLowerCase() === 'a') { e.preventDefault(); sel = { r: 0, c: 0, r2: ROWS - 1, c2: COLS - 1 }; draw(); return; }
     if (!mod && !e.altKey && k.length === 1) { e.preventDefault(); startEdit(k); }
   });
@@ -903,11 +1074,14 @@ export function openSheet(file?: { name: string; bytes: Uint8Array }, wb?: Workb
     if (clip) { const k = clip; k.raw.forEach((row, i) => row.forEach((v, j) => { const txt = k.asText?.[i]?.[j]; look(k, i, j); setCell(sel.r + i, sel.c + j, v.startsWith('=') && !txt ? shiftFormula(v, sel.r + i - k.from[i], sel.c - k.c) : v); if (txt) keepText(sel.r + i, sel.c + j); })); draw(); return; }
     parseDelimited(text.replace(/\n$/, ''), '\t', undefined, Infinity, true).forEach((row, i) => row.forEach((v, j) => { const r = sel.r + i, c = sel.c + j; setCell(r, c, v.startsWith('=') ? taken(typedHere(v)) : sheet().styles.get(key(r, c))?.fmt === 'text' ? v : typedAt(v, r, c)); typedCode(r, c, v); })); draw();
   });
-  finput.addEventListener('input', () => { if (!finput.readOnly) bar ??= { at: cur, sheet: sheet().name, r: sel.r, c: sel.c }; finput.dir = entryDir(finput.value); });
+  finput.addEventListener('input', () => { if (!typing) pointed = null; if (!finput.readOnly) bar ??= { at: cur, sheet: sheet().name, r: sel.r, c: sel.c }; finput.dir = entryDir(finput.value); });
   finput.addEventListener('focus', () => { if (!finput.readOnly) aid.attach(finput); });
   /* leaving the bar any way but Escape keeps what was typed, as in Excel: before a click does anything else, and when
      the keyboard goes somewhere else (not when only the window is left) */
-  el.addEventListener('pointerdown', e => { if (bar && e.target !== finput && !(e.target as HTMLElement).closest('.fhelp')) finishBar(); }, true);
+  el.addEventListener('pointerdown', e => { if (!bar || e.target === finput || (e.target as HTMLElement).closest('.fhelp')) return;
+    /* (a cell or a sheet's name pressed while the formula waits for a cell is part of it) */
+    const i = formulaInput(); if (i && canPoint(i) && (e.target as HTMLElement).closest('.grid, .stabs')) { if ((e.target as HTMLElement).closest('.stabs')) e.preventDefault(); return; }
+    finishBar(); }, true);
   finput.addEventListener('blur', e => { if (document.activeElement === finput) return; if (bar) { finishBar(); (e.relatedTarget as HTMLElement | null)?.focus?.({ preventScroll: true }); } else if (el.isConnected) draw(); });
   finput.addEventListener('keydown', e => { if (!finput.readOnly && aid.key(e)) return;
     if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === 's') { e.preventDefault(); e.stopPropagation(); void save(); return; } if (e.key === 'Enter' && finput.readOnly) { e.preventDefault(); grid.focus(); move(1, 0); return; } if (e.key === 'Enter' && e.altKey) { e.preventDefault(); lineBreak(finput); return; } if (e.key === 'Enter') { e.preventDefault(); bar = null; if (enter(finput.value)) move(1, 0); } if (e.key === 'Escape') { bar = null; finput.value = rawHere(sel.r, sel.c); grid.focus(); } });
@@ -1456,7 +1630,7 @@ export function openSheet(file?: { name: string; bytes: Uint8Array }, wb?: Workb
   function arrowSvg(W: number, H: number, rtl: boolean): string {
     if (!arrows) return '';
     const s = sheet(), tw = W + HEAD_W, X = (x: number) => (rtl ? tw - x : x);
-    const mid = (r: number, c: number) => ({ x: X(HEAD_W + colX(c) + width(c) / 2), y: ROW_H + rowY(r) + ROW_H / 2 });
+    const mid = (r: number, c: number) => ({ x: X(HEAD_W + colX(c) + width(c) / 2), y: ROW_H + rowY(r) + height(r) / 2 });
     const parts: string[] = [];
     const line = (a: { x: number; y: number }, b: { x: number; y: number }) => parts.push(`<line x1="${a.x}" y1="${a.y}" x2="${b.x}" y2="${b.y}" marker-end="url(#sarrow)"/><circle cx="${a.x}" cy="${a.y}" r="3"/>`);
     const here = mid(arrows.r, arrows.c);
@@ -1863,6 +2037,78 @@ export function openSheet(file?: { name: string; bytes: Uint8Array }, wb?: Workb
     boxes[0]?.focus();
   }
 
+  // ---- find and replace, on this sheet
+  const sfind = el.querySelector<HTMLFormElement>('.sfind')!, fwhat = sfind.querySelector<HTMLInputElement>('[data-fi="what"]')!, fwith = sfind.querySelector<HTMLInputElement>('[data-fi="with"]')!, found = sfind.querySelector<HTMLElement>('.sfound')!;
+  function openFind() { finishEdit(true); sfind.hidden = false; draw(); fwhat.focus(); fwhat.select(); }
+  /** The cells that hold the text (as shown, or as typed), row by row. */
+  const hits = () => {
+    const q = fwhat.value.toLowerCase(), s = sheet(); if (!q) return [];
+    return [...s.cells.keys()].map(k => unkey(k)).filter(([r, c]) => !hidSet.has(r) && (shownText(r, c).toLowerCase().includes(q) || (s.cells.get(key(r, c)) ?? '').toLowerCase().includes(q))).sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+  };
+  const say = (list: number[][], at: number) => { found.textContent = !fwhat.value ? '' : list.length ? t('{n} of {all}', { n: at + 1, all: list.length }) : t('Not found'); };
+  function findNext(back = false) {
+    const list = hits(); if (!list.length) { say(list, 0); return; }
+    const after = ([r, c]: number[]) => r > sel.r || (r === sel.r && c > sel.c), before = ([r, c]: number[]) => r < sel.r || (r === sel.r && c < sel.c);
+    const i = back ? list.findLastIndex(before) : list.findIndex(after), at = i >= 0 ? i : back ? list.length - 1 : 0, [r, c] = list[at];
+    sel = { r, c, r2: r, c2: c }; move(0, 0, false); say(list, at);
+  }
+  /** The text swapped in the cells given, in what was typed in them; one step to undo. The number changed. */
+  function swap(cells: number[][]): number {
+    const re = new RegExp(fwhat.value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'gi'), s = sheet(), todo = cells.flatMap(([r, c]) => { const raw = s.cells.get(key(r, c)) ?? '', now = raw.replace(re, () => fwith.value); return now === raw || locked(s, r, c) ? [] : [[r, c, now] as const]; });
+    if (!todo.length) return 0;
+    commit(); for (const [r, c, now] of todo) typedIn(r, c, now.startsWith('=') ? taken(now) : now); dirty = true; draw(); return todo.length;
+  }
+  sfind.addEventListener('submit', e => { e.preventDefault(); findNext(); });
+  sfind.addEventListener('keydown', e => {
+    e.stopPropagation();
+    if (e.key === 'Escape') { e.preventDefault(); shutFind(); }
+    else if (e.key === 'Enter' && e.shiftKey) { e.preventDefault(); findNext(true); }
+  });
+  const shutFind = () => { sfind.hidden = true; draw(); grid.focus({ preventScroll: true }); };
+  sfind.addEventListener('click', e => {
+    const k = (e.target as HTMLElement).closest<HTMLElement>('button[data-fi]')?.dataset.fi; if (!k) return;
+    if (k === 'shut') { shutFind(); return; }
+    const list = hits(), here = list.filter(([r, c]) => r === sel.r && c === sel.c); if (!fwhat.value) { fwhat.focus(); return; }
+    if (k === 'one') { if (here.length) swap(here); findNext(); return; }
+    const n = swap(list); found.textContent = n ? tn(n, '{n} cell changed', '{n} cells changed') : list.length ? t('Nothing could be replaced') : t('Not found');
+  });
+
+  // ---- borders
+  let pen: Edge = { s: 'thin' };
+  function borderMenu() {
+    showStab('home');
+    const names: [string, string][] = [['all', t('All borders')], ['outside', t('Outside borders')], ['inside', t('Inside borders')], ['none', t('No border')], ['top', t('Top border')], ['bottom', t('Bottom border')], ['left', t('Left border')], ['right', t('Right border')]];
+    const lines: [string, string][] = [['thin', t('Thin')], ['medium', t('Medium')], ['thick', t('Thick')]];
+    void import('./finish').then(F => {
+      F.menu(el.querySelector<HTMLElement>('[data-c="borders"]')!, `<div class="bline" role="group" aria-label="${esc(t('Line'))}">${lines.map(([k, l]) => `<button type="button" data-bw="${k}" aria-pressed="${pen.s === k}"><i class="${k}"></i>${esc(l)}</button>`).join('')}<input type="color" value="${pen.c ?? '#16181D'}" aria-label="${esc(t('Line colour'))}" title="${esc(t('Line colour'))}"></div><div class="bpick">${names.map(([k, l]) => `<button type="button" role="menuitem" data-k="${k}">${ic(BORDERS[k])}<span>${esc(l)}</span></button>`).join('')}</div>`, putBorders);
+      const m = document.querySelector<HTMLElement>('.finishmenu:has(.bpick)'); if (!m) return;
+      m.classList.add('bmenu');
+      m.addEventListener('click', e => { const w = (e.target as HTMLElement).closest<HTMLElement>('[data-bw]')?.dataset.bw; if (!w) return; pen = { ...pen, s: w }; m.querySelectorAll<HTMLElement>('[data-bw]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.bw === w))); });
+      m.querySelector('input')!.addEventListener('input', e => { const c = (e.target as HTMLInputElement).value; pen = c.toLowerCase() === '#16181d' ? { s: pen.s } : { s: pen.s, c }; });
+    });
+  }
+  /** Lines round or between the selected cells, as Excel's Borders menu puts them. A line belongs to both cells it runs
+   *  between, so the neighbour's own line on that side is taken out with it: none stays behind after No border. */
+  function putBorders(v: string) {
+    commit();
+    const g = workRange(), s = sheet(), side = (r: number, c: number, k: 'l' | 'r' | 't' | 'b', line: Edge | undefined) => {
+      if (r < 0 || c < 0) return;
+      const at = key(r, c), cur = { ...(s.styles.get(at) ?? {}) }, bd = { ...(cur.bd ?? {}) }; if (!line && !bd[k]) return;
+      if (line) bd[k] = { ...line }; else delete bd[k];
+      if (Object.keys(bd).length) cur.bd = bd; else delete cur.bd;
+      if (Object.keys(cur).length) s.styles.set(at, cur); else s.styles.delete(at);
+    };
+    const line = v === 'none' ? undefined : pen, all = v === 'all' || v === 'none', out = all || v === 'outside', ins = all || v === 'inside';
+    forRange((r, c) => {
+      const L = c === g.c1, R = c === g.c2, T = r === g.r1, B = r === g.r2;
+      if (L ? out || v === 'left' : ins) { side(r, c, 'l', line); side(r, c - 1, 'r', L ? undefined : line); }
+      if (R ? out || v === 'right' : ins) { side(r, c, 'r', line); side(r, c + 1, 'l', R ? undefined : line); }
+      if (T ? out || v === 'top' : ins) { side(r, c, 't', line); side(r - 1, c, 'b', T ? undefined : line); }
+      if (B ? out || v === 'bottom' : ins) { side(r, c, 'b', line); side(r + 1, c, 't', B ? undefined : line); }
+    });
+    dirty = true; draw(); grid.focus({ preventScroll: true });
+  }
+
   // ---- toolbar
   async function act(c: string, v?: string) {
     const st0 = sheet().styles.get(key(sel.r, sel.c)) ?? {};
@@ -1871,26 +2117,37 @@ export function openSheet(file?: { name: string; bytes: Uint8Array }, wb?: Workb
     else if (c === 'redo' && redo.length) stepTo(redo, undo);
     else if (c === 'b') return setStyle({ b: !st0.b });
     else if (c === 'i') return setStyle({ i: !st0.i });
+    else if (c === 'u') return setStyle({ u: !st0.u });
+    else if (c === 's') return setStyle({ s: !st0.s });
+    else if (c === 'font' && v) { const own = sheet().base?.font ?? 'Calibri'; setStyle({ font: v === own ? undefined : v }); grid.focus({ preventScroll: true }); return; }
+    else if (c === 'size' && Number(v)) { const own = sheet().base?.size ?? 11; setStyle({ size: Number(v) === own ? undefined : Number(v) }); grid.focus({ preventScroll: true }); return; }
+    else if (c === 'wrap') return setStyle({ wrap: st0.wrap ? undefined : true });
+    else if (c === 'vtop' || c === 'vmid' || c === 'vbot') return setStyle({ va: c === 'vtop' ? 'top' : c === 'vmid' ? 'center' : undefined });
+    else if (c === 'plain') return setStyle(null);
+    else if (c === 'paint') { painter = painter ? null : structuredClone(st0); if (painter) toast(t('Now select the cells that should look the same.')); draw(); return; }
+    else if (c === 'cur') return setStyle({ fmt: st0.fmt === 'currency' ? undefined : 'currency', xl: undefined });
+    else if (c === 'pct') return setStyle({ fmt: st0.fmt === 'percent' ? undefined : 'percent', xl: undefined });
+    else if (c === 'decup' || c === 'decdown') {
+      /* one decimal more or fewer than the cell shows now, for every selected cell */
+      const v0 = calc.value(sheet().name, sel.r, sel.c), fmt = calc.fmtAt(sheet().name, sel.r, sel.c, st0.fmt);
+      if (typeof v0 !== 'number' || fmt === 'date' || fmt === 'time') { toast(t('Select a number first.')); return; }
+      const now = /[.,٫](\d+)\D*$/.exec(shownText(sel.r, sel.c).normalize('NFKC').replace(/[٠-٩]/g, d => String(d.charCodeAt(0) - 0x660)).replace(/[০-৯]/g, d => String(d.charCodeAt(0) - 0x9E6)))?.[1].length ?? 0;
+      const grouped = Number.isInteger(v0) && st0.fmt && !st0.xl && now === 3 ? 0 : now, d = Math.max(0, Math.min(15, grouped + (c === 'decup' ? 1 : -1))), dec = d ? `.${'0'.repeat(d)}` : '';
+      const kind = !fmt || fmt === 'general' || fmt === 'text' ? 'number' : fmt, code = kind === 'percent' ? `0${dec}%` : kind === 'currency' ? (st0.cur ? `#,##0${dec} [$${st0.cur}]` : `"$"#,##0${dec}`) : `${st0.fmt === 'number' && !/^0/.test(st0.xl?.code ?? '') ? '#,##0' : '0'}${dec}`;
+      return setStyle({ fmt: kind, xl: { code, fmt: kind } });
+    }
+    else if (c === 'cf') { void highlight(); return; }
+    else if (c === 'valid') { void allowedValues(); return; }
+    else if (c === 'table') { makeTable(); return; }
+    else if (c === 'sortaz' || c === 'sortza') { sortBy(c === 'sortza'); return; }
+    else if (c === 'filter') { toggleFilter(); return; }
+    else if (c === 'find') { openFind(); return; }
     else if (c === 'color') return setStyle({ color: v });
     else if (c === 'fill') return setStyle({ fill: v });
     else if (c === 'nofill') return setStyle({ fill: undefined });
     else if (c === 'left' || c === 'center' || c === 'right') return setStyle({ align: c });
-    else if (c === 'fmt') return setStyle({ fmt: v === 'general' ? undefined : v as Style['fmt'] });
-    else if (c === 'borders' && v) {
-      /* lines round the selected cells, as Excel's Borders menu puts them (the choice resets, ready for the next) */
-      (el.querySelector('[data-c="borders"]') as HTMLSelectElement).value = '';
-      commit();
-      const g = range(), line: Edge = { s: v === 'thick' ? 'thick' : 'thin' };
-      forRange((r, c) => {
-        const k = key(r, c), cur = { ...(sheet().styles.get(k) ?? {}) }, bd = v === 'none' ? {} : { ...(cur.bd ?? {}) };
-        if (v === 'all') Object.assign(bd, { l: line, r: line, t: line, b: line });
-        if (v === 'outside' || v === 'thick') { if (c === g.c1) bd.l = line; if (c === g.c2) bd.r = line; if (r === g.r1) bd.t = line; if (r === g.r2) bd.b = line; }
-        if (v === 'bottom' && r === g.r2) bd.b = line;
-        if (Object.keys(bd).length) cur.bd = bd; else delete cur.bd;
-        if (Object.keys(cur).length) sheet().styles.set(k, cur); else sheet().styles.delete(k);
-      });
-      dirty = true; draw(); grid.focus({ preventScroll: true }); return;
-    }
+    else if (c === 'fmt') return setStyle({ fmt: v === 'general' ? undefined : v as Style['fmt'], xl: undefined });
+    else if (c === 'borders') { if (v) putBorders(v); else borderMenu(); return; }
     // (the button freezes the top row: a column-only freeze from Excel is replaced by it)
     else if (c === 'data') { dataMenu(); return; }
     else if (c === 'merge') {
@@ -1936,7 +2193,7 @@ export function openSheet(file?: { name: string; bytes: Uint8Array }, wb?: Workb
       const g = range();
       if (g.r1 === g.r2 && g.c1 === g.c2) { toast(t('Select the cells to chart first, with their headings.')); return; }
       commit();
-      (sheet().charts ??= []).push({ id: `C${Date.now().toString(36)}`, type: 'bar', title: '', range: { r: g.r1, c: g.c1, r2: g.r2, c2: g.c2 }, x: colX(g.c2 + 1) + 16, y: g.r1 * ROW_H, w: 440, h: 260 });
+      (sheet().charts ??= []).push({ id: `C${Date.now().toString(36)}`, type: 'bar', title: '', range: { r: g.r1, c: g.c1, r2: g.r2, c2: g.c2 }, x: colX(g.c2 + 1) + 16, y: rowY(g.r1), w: 440, h: 260 });
     }
     else if (c === 'mkapp') {
       const g = range();
@@ -1967,7 +2224,7 @@ export function openSheet(file?: { name: string; bytes: Uint8Array }, wb?: Workb
     else if (c === 'dashboard') {
       commit();
       // the dashboard opens as a drawing behind this window; Show it closes Sheets (asking first if it is unsaved)
-      void import('./dashboard').then(async m => { if (await m.dashboardFromBook({ name: /\.(csv|tsv|tab)$/i.test(file?.name ?? '') ? file!.name : `${name}.xlsx`, book }, cur, true)) toast(t('Dashboard made. It is open behind Sheets.'), 'ok', { label: t('Show it'), run: () => el.querySelector<HTMLElement>('[data-c="close"]')?.click() }); });
+      void import('./dashboard').then(async m => { if (await m.dashboardFromBook({ name: /\.(csv|tsv|tab)$/i.test(file?.name ?? '') ? file!.name : `${name}.xlsx`, book }, cur, true)) toast(t('Dashboard made.'), 'ok', el.classList.contains('tabbed') ? undefined : { label: t('Show it'), run: () => el.querySelector<HTMLElement>('[data-c="close"]')?.click() }); });
     }
     else if (c === 'live') {
       if (!inProject()) { toast(t('Keep this workbook in a project first: Save as › Keep in project. Then live values update everywhere they are used.')); return; }
@@ -2015,7 +2272,7 @@ export function openSheet(file?: { name: string; bytes: Uint8Array }, wb?: Workb
     // defined names that point at this sheet move too (they are written as Sheet!$A$1 and read from any sheet)
     for (const o of book) if (o.names) for (const [n, v] of Object.entries(o.names)) o.names[n] = fix(`=${v}`, o.name).slice(1);
     // a chart below (or after) the change moves with its cells
-    const edge = !s.charts?.length ? 0 : isRow ? rowY(at) : colX(at), by = isRow ? ROW_H : width(at);
+    const edge = !s.charts?.length ? 0 : isRow ? rowY(at) : colX(at), by = isRow ? height(at) : width(at);
     for (const ch of s.charts ?? []) { if (isRow && ch.y >= edge) ch.y = Math.max(0, ch.y + d * by); if (!isRow && ch.x >= edge) ch.x = Math.max(0, ch.x + d * by); }
     /* the file's own charts and pictures too, each corner with its cell, and the cells those charts are drawn from */
     const corner = (p: { r: number; c: number; dx: number; dy: number }) => {
@@ -2092,16 +2349,20 @@ export function openSheet(file?: { name: string; bytes: Uint8Array }, wb?: Workb
   el.querySelector('header')!.addEventListener('change', e => { const t = e.target as HTMLInputElement; if (t.dataset.c) act(t.dataset.c, t.value); });
   el.querySelector('header')!.addEventListener('mousedown', e => { if ((e.target as HTMLElement).closest('button')) e.preventDefault(); });
   el.querySelector('.sname')!.addEventListener('change', e => { name = (e.target as HTMLInputElement).value.trim() || t('Spreadsheet'); });
-  el.querySelector('footer')!.addEventListener('click', e => { const b = (e.target as HTMLElement).closest<HTMLElement>('button'); if (!b) return; if (b.dataset.sheet) { /* an entry being typed is kept in its own sheet first */ finishEdit(true); cur = Number(b.dataset.sheet); arrows = null; sel = { r: 0, c: 0, r2: 0, c2: 0 }; draw(); grid.focus({ preventScroll: true }); /* so Ctrl+Z and the arrows work at once (PB-R1-010) */ } if (b.dataset.c) act(b.dataset.c); });
-  el.querySelector('footer')!.addEventListener('dblclick', async e => {
-    const b = (e.target as HTMLElement).closest<HTMLElement>('[data-sheet]'); if (!b) return;
-    const i = Number(b.dataset.sheet), n = (await askText(t('Sheet name'), book[i].name))?.trim();
+  el.querySelector('footer')!.addEventListener('click', e => { const b = (e.target as HTMLElement).closest<HTMLElement>('button'); if (!b) return; if (b.dataset.sheet) { /* a formula in the bar that waits for a cell: only the sheet shown changes */ const fi = formulaInput(); if (fi && fi === finput && canPoint(fi)) { cur = Number(b.dataset.sheet); draw(); return; } /* an entry being typed is kept in its own sheet first */ finishEdit(true); cur = Number(b.dataset.sheet); arrows = null; sel = { r: 0, c: 0, r2: 0, c2: 0 }; draw(); grid.focus({ preventScroll: true }); /* so Ctrl+Z and the arrows work at once (PB-R1-010) */ } if (b.dataset.c) act(b.dataset.c); });
+  el.querySelector('footer')!.addEventListener('pb-menu', e => {
+    const b = (e.target as HTMLElement).closest<HTMLElement>('[data-sheet]'), out = (e as CustomEvent<Item[]>).detail; if (!b) return;
+    out.push({ label: t('Rename'), run: () => renameTab(Number(b.dataset.sheet)) }, { label: t('Add sheet'), run: () => { void act('addsheet'); } });
+  });
+  el.querySelector('footer')!.addEventListener('dblclick', e => { const b = (e.target as HTMLElement).closest<HTMLElement>('[data-sheet]'); if (b) void renameTab(Number(b.dataset.sheet)); });
+  async function renameTab(i: number) {
+    const n = (await askText(t('Sheet name'), book[i].name))?.trim();
     if (!n || n === book[i].name) return;
     // the names Excel accepts, checked as they are typed; formulas that use the sheet are changed to the new name
     const problem = sheetNameProblem(n, book.filter((_, k) => k !== i).map(x => x.name));
     if (problem) { toast(problem, 'bad'); return; }
     commit(); renameSheet(book, i, n); draw();
-  });
+  }
 
   // Brick Graph: from the workbook, everything that shows it, and a way to each
   async function usedInMenu() {
@@ -2377,7 +2638,7 @@ async function sheetsToPdf(book: Sheet[], calc: Calc, file = ''): Promise<Uint8A
     const X = starts(wOf, hidC), Y = starts(hOf, hidR);
     /* the charts and pictures over the cells, in points from the sheet's corner: the file's own where Excel puts them,
        and the charts made here over the same cells as on the screen (whose columns and rows are wider and taller) */
-    const scr = starts(c => s.colW.get(c) ?? DEF_W, new Set()), scrY = starts(() => ROW_H, hidR);
+    const scr = starts(c => s.colW.get(c) ?? DEF_W, new Set()), scrY = starts(r => (rowH.has(r) ? rowPx(rowH.get(r)!) : ROW_H), hidR);
     const onPaper = (px: number, from: (n: number) => number, to: (n: number) => number, max: number) => { let n = 0; while (n < max && from(n + 1) <= px) n++; const z = from(n + 1) - from(n); return to(n) + (z ? ((px - from(n)) / z) * (to(n + 1) - to(n)) : 0); };
     const over: { x: number; y: number; w: number; h: number; make: () => Promise<PDFImage | null>; img?: PDFImage | null }[] = [];
     for (const a of s.art ?? []) {

@@ -23,6 +23,7 @@ import { keepReading, letReadingGo } from '../core/reading';
 import { isEmpty } from '../draw/model';
 import { pickNative, readPaths, rememberRecent, isTauri, allowAgain, saveToPath, saveAsPath, pickSave, writePlace, forgetPlace, type Place, baseName, changedElsewhere, missingFile, fileKey, keepFile } from './native';
 import { topLayer } from './layers';
+import { parkSheet } from './sheet-tabs';
 import { t, tn, plain } from '../i18n/i18n';
 import { hold, heldWithout } from '../secure/redact-hold';
 
@@ -1054,6 +1055,7 @@ async function picturesToPdf(files: { name: string; bytes: Uint8Array }[]): Prom
 export function offerBehind(was: HTMLElement | null, doc: string | null | undefined, shown: string[]) {
   const id = state.activeDoc;
   if (!id || !was || was.matches('.dialog-wrap') || topLayer() !== was || (id === doc && !shown.includes(id))) return;
+  if (was.matches('.tabbed')) { parkSheet(); return; }
   toast(t('{name} is open behind this screen.', { name: controller.get(id).name }), 'ok', { label: t('Show it'), run: () => void closeLayers() });
 }
 async function closeLayers() {
@@ -1062,7 +1064,7 @@ async function closeLayers() {
     goBack(); await rest();
     while (topLayer()?.matches('.dialog-wrap')) await rest();
     /* kept open (Cancel, or a save still going on): the rest stays as it is */
-    if (on.isConnected) return;
+    if (on.isConnected && !on.hidden) return;
   }
 }
 

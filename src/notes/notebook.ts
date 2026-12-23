@@ -6,11 +6,13 @@ import { linkedHtml, renamed, unlinked, wireLinks } from './links';
 import { plainPath } from '../core/paths';
 import { esc, toast, pickWith } from '../app/dom';
 import { backCrumb, barEnd } from '../app/nav';
+import { addSheetTab, frontSheet, parkSheet, showTabOf } from '../app/sheet-tabs';
 import { icons as I } from '../ui/icons';
 import { sanitizeHtml } from '../text/sanitize';
 import { step, undoKeys } from '../text/undo-steps';
 import { liftLists } from '../text/word';
 import { isAnimated } from '../text/animated';
+import type { Host } from './askpanel';
 import { putDraft, dropDraft, takeDrafts } from './draft';
 import { t, tn, plain, locale } from '../i18n/i18n';
 import { idbBackend, newNotebook, newPage, newSection, packNotebook, unpackNotebook, searchNotebook, filesOf, uid, LIMITS, type Backend, type Notebook, type NSection, type NPage, type NInk } from './store';
@@ -42,6 +44,7 @@ export function openNotes(id?: string): Promise<void> {
 /** The notebook asked for is not there any more (deleted in another window): said, as another one opens. */
 const gone = () => toast(t('That notebook is no longer here, so another one is shown.'), 'bad');
 async function openNow(id?: string): Promise<void> {
+  if (el) showTabOf(el);
   if (el) { if (id && id !== nb.id) { flush(); const b = books.find(x => x.id === id); if (!b) gone(); else { nb = b; sec = nb.sections[0]; page = sec.pages[0]; fillBooks(); show(); askFollows(); } } Q<HTMLElement>('.nb-ed').focus(); return; }
   be ??= idbBackend();
   /* (what was typed before Notes closed is written first, or it would be read as it was before) */
@@ -92,11 +95,13 @@ async function openNow(id?: string): Promise<void> {
           </div>
         </div>
       </main>
-      <aside class="nb-askp" hidden aria-label="${esc(t('Ask this notebook'))}"></aside>
     </div>`;
   document.body.append(el);
-  /* the rest of the window is out of reach while Notes is open (the keyboard stays in Notes) */
-  for (const c of [...document.body.children]) if (c !== el && !(c as HTMLElement).inert && !c.matches('.toast, .toasts, dialog, .dialog-wrap')) { (c as HTMLElement).inert = true; madeInert.push(c as HTMLElement); }
+  /* a tab beside the open files; what was typed is kept, and Ask about this notebook closes, when another comes to the front */
+  addSheetTab(el, () => nb.name, () => false, '<rect x="5" y="3" width="14" height="18" rx="2"/><path d="M9 3v18M12 8h4M12 12h4"/>', '.nb-ed');
+  el.addEventListener('pb-park', () => { flush(); void toggleAsk(false); });
+  /* the rest of the window is out of reach while Notes covers it (the keyboard stays in Notes); in a tab, layers.ts sees to it */
+  if (!el.classList.contains('tabbed')) for (const c of [...document.body.children]) if (c !== el && !(c as HTMLElement).inert && !c.matches('.toast, .toasts, dialog, .dialog-wrap')) { (c as HTMLElement).inert = true; madeInert.push(c as HTMLElement); }
   wire();
   fillBooks(); show();
   Q<HTMLElement>('.nb-ed').focus();
@@ -111,12 +116,12 @@ if (typeof addEventListener === 'function') {
   addEventListener('beforeunload', last);
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') last(); });
 }
-/** Closes Notes (what was typed is kept), as when a file is opened over it. */
-export function closeNotes() { close(); }
+/** Out of the way for a file opened over it: behind its tab, or closed where there are no tabs (what was typed is kept). */
+export function closeNotes() { if (!el?.classList.contains('tabbed')) close(); else if (frontSheet()?.el === el) parkSheet(); }
 function close() {
   if (!el) return;
   flush();
-  void import('./askpanel').then(A => A.freeAsk());
+  void Promise.all([import('../agent/chat-ui'), import('./askpanel')]).then(([C, A]) => { if (el) return; C.closeChat({ book: true }); A.freeAsk(); });
   el.remove(); el = null;
   for (const c of madeInert.splice(0)) c.inert = false;
   /* the start screen's Notes row shows the notebooks as they are now */
@@ -227,8 +232,7 @@ async function onStale(b: HTMLElement) {
     page.made![i] = { ...(await checkedNow(m, noteLookup)), q: m.q };
     await keep(); void drawStale(); return;
   }
-  await toggleAsk(true);
-  (await import('./askpanel')).askAgain(m.q);
+  await toggleAsk(true, m.q);
 }
 function fillFiles() {
   const fs = page.files ?? [];
@@ -571,39 +575,70 @@ async function toWrite() {
 }
 
 // ---------------------------------------------------------------- Ask this notebook
-/** Opens or closes the Ask panel beside the page (askpanel.ts). */
-async function toggleAsk(open?: boolean) {
-  const p = Q<HTMLElement>('.nb-askp'), b = Q<HTMLElement>('[data-a="ask"]'), on = open ?? !!p.hidden;
-  p.hidden = !on; b.setAttribute('aria-pressed', String(on)); el!.classList.toggle('asking', on);
-  if (!on) return;
+/** Shows a page of the notebook shown. */
+function goPage(id: string) {
   flush();
-  const A = await import('./askpanel');
-  await A.mountAsk(p, {
-    nb: () => nb, be: () => be!, keep,
-    goPage: id => { flush(); for (const s of nb.sections) { const pg = s.pages.find(x => x.id === id); if (pg) { sec = s; page = pg; show(); Q<HTMLElement>('.nb-paper').classList.add('nb-flash'); setTimeout(() => el?.querySelector('.nb-paper')?.classList.remove('nb-flash'), 1200); return; } } toast(t('That page is no longer in this notebook.'), 'bad'); },
-    pageId: () => page.id,
-    lookup: noteLookup,
-    keepMade: async m => { (page.made ??= []).push(m); page.made = page.made.slice(-50); await keep(); void drawStale(); },
-    intoPage: html => {
-      const ed = Q<HTMLElement>('.nb-ed'); ed.focus();
-      const r = document.createRange(); r.selectNodeContents(ed); r.collapse(false);
-      const s = getSelection(); s?.removeAllRanges(); s?.addRange(r);
-      /* (the browser runs the first block put in into the line the caret is on: an empty one goes first, so the last line
-         written stays as it is) */
-      document.execCommand('insertHTML', false, `<p><br></p>${sanitizeHtml(html, true)}`);
-      soon(); sizeInk();
-    },
-    close,
-  });
-  p.querySelector<HTMLElement>('[data-q="q"]')?.focus();
+  for (const s of nb.sections) { const pg = s.pages.find(x => x.id === id); if (pg) { sec = s; page = pg; show(); Q<HTMLElement>('.nb-paper').classList.add('nb-flash'); setTimeout(() => el?.querySelector('.nb-paper')?.classList.remove('nb-flash'), 1200); return; } }
+  toast(t('That page is no longer in this notebook.'), 'bad');
 }
-/** The Ask panel shows the notebook now shown. */
-function askFollows() { if (el && !Q<HTMLElement>('.nb-askp').hidden) void import('./askpanel').then(A => A.notebookChanged()); }
+/** Notes, as its sources and Ask use it (askpanel.ts). */
+const host = (): Host => ({
+  nb: () => nb, be: () => be!, keep,
+  pageId: () => page.id,
+  lookup: noteLookup,
+  keepMade: async m => { (page.made ??= []).push(m); page.made = page.made.slice(-50); await keep(); void drawStale(); },
+  intoPage: html => {
+    const ed = Q<HTMLElement>('.nb-ed'); ed.focus();
+    const r = document.createRange(); r.selectNodeContents(ed); r.collapse(false);
+    const s = getSelection(); s?.removeAllRanges(); s?.addRange(r);
+    /* (the browser runs the first block put in into the line the caret is on: an empty one goes first, so the last line
+       written stays as it is) */
+    document.execCommand('insertHTML', false, `<p><br></p>${sanitizeHtml(html, true)}`);
+    soon(); sizeInk();
+  },
+});
+/** Opens or closes Ask beside the page: the one Ask of the app, given this notebook to read. `say`: asked at once. */
+async function toggleAsk(open?: boolean, say?: string) {
+  const [C, A] = await Promise.all([import('../agent/chat-ui'), import('./askpanel')]); if (!el) return;
+  if (!(open ?? Q<HTMLElement>('.nb-askbtn').getAttribute('aria-pressed') !== 'true')) { C.closeChat({ book: true }); return; }
+  flush();
+  A.hostIs(host());
+  C.openChat({ book: A.bookForAsk, say });
+}
+/** The bar of sources in Ask shows the notebook now shown. */
+function askFollows() { if (el && Q<HTMLElement>('.nb-askbtn').getAttribute('aria-pressed') === 'true') void import('./askpanel').then(A => A.notebookChanged()); }
+
+/** The notebook a cited source is in: "note:" and a page's id, or "src:", a source's id and its name. */
+async function citedIn(path: string): Promise<{ book: Notebook; page?: string; src?: NonNullable<Notebook['sources']>[number] } | null> {
+  be ??= idbBackend();
+  const list = el ? [nb, ...books.filter(b => b !== nb)] : await be.books(), id = path.slice(path.indexOf(':') + 1).split('/')[0];
+  for (const book of list) {
+    if (path.startsWith('note:')) { if (book.sections.some(s => s.pages.some(p => p.id === id))) return { book, page: id }; }
+    else { const src = book.sources?.find(x => x.id === id); if (src) return { book, src }; }
+  }
+  return null;
+}
+/** The bytes of a file attached to a notebook, cited in Ask. */
+export async function readCited(path: string): Promise<Uint8Array> {
+  const at = await citedIn(path), bytes = at?.src?.fileId ? await be!.file(at.src.fileId) : null;
+  if (!bytes) throw new Error(t('That file is no longer in the notebook.'));
+  return bytes;
+}
+/** Opens a page of a notebook, or a file attached to one, cited in Ask (in Notes, or later beside a PDF). */
+export async function openCited(path: string, pageNo?: number) {
+  const at = await citedIn(path);
+  if (at?.page) { await openNotes(at.book.id); if (el) goPage(at.page); return; }
+  const bytes = at?.src?.fileId ? await be!.file(at.src.fileId) : null;
+  if (!bytes) { toast(at?.src ? t('{name} is no longer in the notebook.', { name: at.src.name }) : t('That page is no longer in this notebook.'), 'bad'); return; }
+  close();
+  await (await import('../search/folders')).openAtPage({ name: at!.src!.name, bytes }, pageNo);
+}
 /** Opens Notes with the Ask panel, the files given added to the notebook shown as linked sources (the Shelf of Your files). */
 export async function openNotesWithLinks(list: { path: string; name: string; size: number; modified: number }[]) {
   await openNotes(); if (!el) return;
+  const A = await import('./askpanel'); A.hostIs(host());
+  const n = await A.addLinks(list);
   await toggleAsk(true);
-  const n = await (await import('./askpanel')).addLinks(list);
   toast(n ? tn(n, '{n} file linked to {book}.', '{n} files linked to {book}.', { book: nb.name }) : t('Already sources of {book}.', { book: nb.name }), 'ok');
 }
 
@@ -619,7 +654,6 @@ function wire() {
     if (a === 'close') { close(); return; }
     if (a === 'write') { void toWrite(); return; }
     if (a === 'ask') { void toggleAsk(); return; }
-    if (tg.closest('.nb-askp')) { void import('./askpanel').then(A => A.onAskClick(e)); return; }
     const stale = tg.closest<HTMLElement>('[data-stale]'); if (stale) { void onStale(stale); return; }
     if (a === 'send') { flush(); void import('../app/sendto').then(m => m.sendTo((e.target as HTMLElement).closest<HTMLElement>('[data-a="send"]')!, { kind: 'html', html: unlinked(page.html), name: page.title || t('Note') })); return; }
     if (a === 'bookmenu') { void bookMenu(tg.closest<HTMLElement>('[data-a]')!); return; }
@@ -653,8 +687,6 @@ function wire() {
     if (to === undefined) return; e.preventDefault(); const b = all[(to + all.length) % all.length]; showTab(b.dataset.tab!); b.focus();
   });
   Q<HTMLSelectElement>('.nb-pick').addEventListener('change', e => { flush(); nb = books.find(b => b.id === (e.target as HTMLSelectElement).value) ?? nb; sec = nb.sections[0]; page = sec.pages[0]; show(); askFollows(); });
-  /* (the form never goes anywhere: stopped at once, before the panel's code has loaded) */
-  root.addEventListener('submit', e => { if (!(e.target as HTMLElement).closest('.nb-askp')) return; e.preventDefault(); void import('./askpanel').then(A => A.onAskSubmit(e)); });
   Q<HTMLInputElement>('[data-f="find"]').addEventListener('input', () => fillLists());
   Q<HTMLInputElement>('.nb-title').addEventListener('input', () => { soon(); });
   Q<HTMLInputElement>('.nb-title').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); ed.focus(); } });

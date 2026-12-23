@@ -1400,15 +1400,19 @@ function mergeSheet(oXml: string, fXml: string, before: Sheet, now: Sheet, resty
   const movedHidden = (before.hiddenRows ?? []).map(r => moveLine(r, true, moves)).filter(r => r >= 0).sort((a, b) => a - b);
   const hidChanged = stable(movedHidden) !== stable([...(now.hiddenRows ?? [])].sort((a, b) => a - b));
   const hid = new Set((now.hiddenRows ?? []).map(r => r + 1));
+  /* the rows whose height was changed here */
+  const wasTall = new Map((before.rowH ?? []).map(([r, h]) => [moveLine(r, true, moves), h])), isTall = new Map(now.rowH ?? []);
+  const tall = new Map([...new Set([...wasTall.keys(), ...isTall.keys()])].filter(r => r >= 0 && wasTall.get(r) !== isTall.get(r)).map(r => [r + 1, isTall.get(r)]));
   const byRow = new Map<number, [number, string][]>();
   for (const [k, xml] of pick) { const i = k.indexOf(','), r = Number(k.slice(0, i)) + 1, c = Number(k.slice(i + 1)); const l = byRow.get(r); if (l) l.push([c, xml]); else byRow.set(r, [[c, xml]]); }
-  const rowNums = [...new Set([...byRow.keys(), ...rowOpen.keys(), ...(hidChanged ? hid : [])])].sort((a, b) => a - b);
+  const rowNums = [...new Set([...byRow.keys(), ...rowOpen.keys(), ...tall.keys(), ...(hidChanged ? hid : [])])].sort((a, b) => a - b);
   let maxR = 0, maxC = 0;
   const data = `<sheetData>${rowNums.map(r => {
     const list = (byRow.get(r) ?? []).sort((a, b) => a[0] - b[0]);
     if (list.length) { maxR = Math.max(maxR, r); maxC = Math.max(maxC, list[list.length - 1][0]); }
     let open = rowOpen.get(r) ?? F.rows.get(r) ?? `<row r="${r}">`;
     if (hidChanged) open = open.replace(/\shidden="[^"]*"/, '').replace(/>$/, hid.has(r) ? ' hidden="1">' : '>');
+    if (tall.has(r)) { const h = tall.get(r); open = open.replace(/\s(?:ht|customHeight)="[^"]*"/g, '').replace(/>$/, h ? ` ht="${h}" customHeight="1">` : '>'); }
     // an empty row with nothing of its own (no height, style or hiding) is left out
     if (!list.length && !/\s(ht|s|hidden|customHeight|customFormat|outlineLevel)="/.test(open)) return '';
     return `${open}${list.map(x => x[1]).join('')}</row>`;

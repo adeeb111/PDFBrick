@@ -1,6 +1,7 @@
 // A workbook worked out outside its grid, for everything that reads one (PDF and Word output, mail merge, charts,
 // dashboards, live values, Collect, Database): one calculator with all that Sheets knows (Excel's tables and names,
 // answers that spill, merged cells, formats), and a cell's text as Sheets shows it.
+import { locale } from '../i18n/i18n';
 import { Calc, cellFmt, dataText, Err, formatText, literal, show, type Val } from './formula';
 import { formulaCells, key, tableSheet, unkey, used, type Sheet, type Style } from './sheet-io';
 import { boxOf, structured } from './sheet-table';
@@ -43,6 +44,9 @@ export function xlShow(v: Val, st: Style | undefined, fill = false): string | un
   const b = /^builtin:(\d+)$/.exec(st.xl.code), code = b ? BUILTIN[Number(b[1])] : st.xl.code;
   /* hours counted on past a day, a timesheet's total: [h]:mm shows 26:30, where the time of day would be 2:30 */
   if (st.fmt === 'time') return v >= 0 && code && /\[(h+|m+|s+)\]/i.test(code.replace(/"[^"]*"|\\./g, '')) ? formatText(v, code) : undefined;
+  /* an amount in a currency with its own number of decimals */
+  const money = code && st.fmt === 'currency' && st.cur && /^#,##0(?:\.(0+))? \[\$[A-Z]{3}\]$/.exec(code);
+  if (money && money[1]?.length !== 2) { const n = money[1]?.length ?? 0; try { return v.toLocaleString(locale(), { style: 'currency', currency: st.cur, currencyDisplay: 'narrowSymbol', minimumFractionDigits: n, maximumFractionDigits: n }); } catch { return undefined; } }
   if (!code || /\[\$/.test(code) || /[dmyhs]/i.test(code.replace(/"[^"]*"|\\.|\[[^\]]*\]/g, '')) || /\?\/\?|#\/#/.test(code)) return undefined;
   try { return formatText(v, code, fill); } catch { return undefined; }
 }

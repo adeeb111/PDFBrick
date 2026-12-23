@@ -58,6 +58,8 @@ export async function makeAndOpen(kind: MakeKind, wish: string, ask: Ask): Promi
   await (await import('../web/studio')).openStudio({ name: `${fileName(d.title)}.html`, src: await M.webPage(d, currentLang()) }); return true;
 }
 
+/** To Settings, where the model is chosen. */
+export async function toModels() { const S = await import('../app/state'); S.state.atStart = false; S.state.workspace = 'settings'; S.refresh('chrome', 'workspace'); setTimeout(() => document.getElementById('set-intelligence')?.scrollIntoView({ block: 'start' }), 300); }
 /** The window: what to make, what it is about, Make. */
 export async function openMake(kind: MakeKind = 'deck', wish = '') {
   document.querySelector('.makedlg')?.closest('.dialog-wrap')?.remove();
@@ -74,7 +76,7 @@ export async function openMake(kind: MakeKind = 'deck', wish = '') {
   const close = () => { stop?.abort(); wrap.remove(); before?.focus?.(); };
   box.value = wish; hint(); form.addEventListener('change', hint);
   wrap.querySelector('[data-close]')!.addEventListener('click', () => { if (stop) { stop.abort(); return; } close(); });
-  wrap.querySelector('[data-set]')?.addEventListener('click', () => void (async () => { close(); const S = await import('../app/state'); S.state.atStart = false; S.state.workspace = 'settings'; S.refresh('chrome', 'workspace'); setTimeout(() => document.getElementById('set-intelligence')?.scrollIntoView({ block: 'start' }), 300); })());
+  wrap.querySelector('[data-set]')?.addEventListener('click', () => { close(); void toModels(); });
   wrap.addEventListener('keydown', e => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); close(); } });
   form.addEventListener('submit', e => { e.preventDefault(); if (!make || stop || !box.value.trim()) return; void (async () => {
     const mine = stop = new AbortController(), t0 = Date.now(), busy = (on: boolean) => { make.disabled = on; box.readOnly = on; form.querySelectorAll<HTMLInputElement>('[name="kind"]').forEach(r => { r.disabled = on; }); wrap.querySelector('[data-close]')!.textContent = on ? t('Stop') : t('Cancel'); say.classList.remove('bad'); };

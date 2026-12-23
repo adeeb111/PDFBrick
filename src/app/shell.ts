@@ -20,6 +20,7 @@ import { listenForFiles } from './native';
 import { fromExplorer } from './actions';
 import { row } from '../ui/rows';
 import { topLayer, wireLayers } from './layers';
+import { frontSheet, parkSheet, sheetTabs, showSheet } from './sheet-tabs';
 import { slideshowFrom, guardReload } from './reload';
 import { isDeck } from '../office/hidden-slides';
 import { t, tn, dateTime } from '../i18n/i18n';
@@ -177,6 +178,15 @@ export function mountShell(app: HTMLElement) {
   void import('./onerow').then(m => m.wireOneRow(app));
   // the start screen is a place of its own in Back and Forward, beside the workspaces
   void import('./nav').then(m => m.wireNav(p => p === 'start' ? showStart() : goTo(p), () => state.atStart && state.workspace === 'home' ? 'start' : state.workspace, fn => onRefresh(fn)));
+  /* a sheet in front is a tab like the files: going home, to a file, to Settings or to + puts it behind (still open) */
+  const shutSheet = (id: string) => { const was = frontSheet(); showSheet(id); const x = sheetTabs().find(s => s.id === id); if (!x) return; x.el.querySelector<HTMLElement>('[data-c="close"], [data-a="close"]')?.click();
+    if (was && was.id !== id) { const seen = new MutationObserver(() => { if (!x.el.isConnected) { seen.disconnect(); showSheet(was.id); } }); seen.observe(document.body, { childList: true }); } };
+  app.querySelector<HTMLElement>('.titlebar')!.addEventListener('click', e => {
+    const el = e.target as HTMLElement, shut = el.closest<HTMLElement>('[data-close-sheet]'), own = el.closest<HTMLElement>('[data-sheet-tab]');
+    if (shut || own) { e.stopPropagation(); if (shut) shutSheet(shut.dataset.closeSheet!); else showSheet(own!.dataset.sheetTab!); return; }
+    if (!el.closest('[data-close-doc]') && el.closest('[data-start], [data-doc], [data-act="settings"], [data-act="newmenu"], [data-act="projmenu"]')) parkSheet();
+  }, true);
+  addEventListener('pb-layers', () => renderChrome(app));
   app.addEventListener('click', e => {
     const el = e.target as HTMLElement;
     const ws = el.closest<HTMLElement>('[data-ws]');
@@ -245,6 +255,7 @@ export function mountShell(app: HTMLElement) {
     const to = { ArrowRight: at + (rtl ? -1 : 1), ArrowLeft: at + (rtl ? 1 : -1), Home: 0, End: tabs.length - 1 }[e.key];
     if (to !== undefined) { e.preventDefault(); tabs[(to + tabs.length) % tabs.length].focus(); return; }
     if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); tabs[at].click(); return; }
+    if (e.key === 'Delete' && tabs[at].dataset.sheetTab) { e.preventDefault(); shutSheet(tabs[at].dataset.sheetTab); return; }
     if (e.key === 'Delete' && tabs[at].dataset.doc) { e.preventDefault(); void closeDoc(tabs[at].dataset.doc); }
   });
 
@@ -260,7 +271,7 @@ export function mountShell(app: HTMLElement) {
   document.addEventListener('dragover', e => { if (!e.defaultPrevented && !app.contains(e.target as Node) && e.dataTransfer?.types.includes('Files')) e.preventDefault(); });
   document.addEventListener('drop', e => {
     if (e.defaultPrevented || app.contains(e.target as Node) || !e.dataTransfer?.files.length) return;
-    const on = topLayer(); if (!on || on.matches('.noteapp')) { void takeDrop(e); return; }
+    const on = topLayer(); if (!on || on.matches('.noteapp, .tabbed')) { void takeDrop(e); return; }
     e.preventDefault(); sayCloseFirst();
   });
   app.addEventListener('drop', e => void takeDrop(e));
@@ -297,11 +308,23 @@ export function mountShell(app: HTMLElement) {
   // paths, so they open as if chosen in Open: Recent remembers them and Save writes back to them.
   void listenForDrops(app);
 
+  /* Ctrl+Tab: the next file or sheet along the tabs */
+  const stepTab = (back: boolean) => {
+    const all = [...app.querySelectorAll<HTMLElement>('.filetabs [data-doc], .filetabs [data-sheet-tab]')]; if (!all.length) return;
+    const at = all.findIndex(x => x.getAttribute('aria-selected') === 'true'), to = all[((at < 0 ? (back ? 0 : -1) : at) + (back ? -1 : 1) + all.length) % all.length];
+    if (to.dataset.sheetTab) showSheet(to.dataset.sheetTab); else { parkSheet(); switchDoc(to.dataset.doc!); }
+  };
   // Keyboard shortcuts act instantly; none of them animate. A key already handled where it was pressed (Undo in Sheets,
   // Save in the Terminal's editor) is not handled again here, and none of them act on the document behind an open dialog
   // or full-window view (Sheets, Story, Workflow Studio, Redact, Scan, Present): those keep their keys to themselves.
   window.addEventListener('keydown', e => {
-    if (e.defaultPrevented || topLayer()) return;
+    if (e.defaultPrevented) return;
+    /* a sheet in a tab: the keys that change or close tabs, and Open, work from it as from a file */
+    const sheetOn = topLayer()?.matches('.tabbed') ? frontSheet() : null;
+    if (sheetOn && e.ctrlKey && e.key === 'Tab') { e.preventDefault(); stepTab(e.shiftKey); return; }
+    if (sheetOn && (e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === 'w') { e.preventDefault(); shutSheet(sheetOn.id); return; }
+    if (sheetOn && (e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === 'o') { e.preventDefault(); void openFiles(); return; }
+    if (topLayer()) return;
     const mod = e.ctrlKey || e.metaKey;
     /* (the search box with nothing typed in it has nothing of its own to undo: a tool was just run from it) */
     const on = e.target as HTMLElement, typing = on.matches('input, textarea, select') && !(on.matches('.search > input') && !(on as HTMLInputElement).value && /^[zy]$/i.test(e.key));
@@ -340,11 +363,8 @@ export function mountShell(app: HTMLElement) {
     else if (e.key === 'F11' && !mod && !e.altKey) { e.preventDefault(); void import('./reader').then(m => m.toggleFullscreen()); }
     // Ctrl+Tab and Ctrl+Shift+Tab go to the next and previous file, Ctrl+W closes the file shown, as in other tabbed apps
     else if (e.ctrlKey && e.key === 'Tab') {
-      const ids = [...app.querySelectorAll<HTMLElement>('.filetabs [data-doc]')].map(x => x.dataset.doc!);
-      if (!ids.length) return;
-      e.preventDefault();
-      const at = state.atStart ? -1 : ids.indexOf(state.activeDoc ?? '');
-      switchDoc(ids[((at < 0 ? (e.shiftKey ? 0 : -1) : at) + (e.shiftKey ? -1 : 1) + ids.length) % ids.length]);
+      if (!app.querySelector('.filetabs [data-doc], .filetabs [data-sheet-tab]')) return;
+      e.preventDefault(); stepTab(e.shiftKey);
     }
     else if (mod && !e.shiftKey && e.key.toLowerCase() === 'w' && state.activeDoc && !state.atStart) { e.preventDefault(); void closeDoc(state.activeDoc); }
   });
@@ -453,7 +473,7 @@ async function listenForDrops(app: HTMLElement) {
     if (p.type === 'enter' || p.type === 'over') { zone(true); return; }
     zone(false);
     /* (a file dropped on Notes opens over it, as one chosen in Open does) */
-    const on = topLayer(); if (p.type !== 'drop' || !p.paths.length || (on && !on.matches('.noteapp'))) { if (p.type === 'drop' && p.paths.length) sayCloseFirst(); return; }
+    const on = topLayer(); if (p.type !== 'drop' || !p.paths.length || (on && !on.matches('.noteapp, .tabbed'))) { if (p.type === 'drop' && p.paths.length) sayCloseFirst(); return; }
     const files = await n.readPaths(p.paths, true);
     /* (pictures let go on a text box go into the text there: the drop's place is in the window's own pixels) */
     const k = window.devicePixelRatio || 1;
@@ -534,20 +554,30 @@ function syncDayNight(app: HTMLElement) {
 const HOME_ICON = '<svg class="ico sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 11 12 4l8 7"/><path d="M6 10v10h12V10"/><path d="M10 20v-5h4v5"/></svg>';
 const PIN_ICON = () => `<svg class="ico sm pinmark" viewBox="0 0 24 24" aria-label="${esc(t('Pinned'))}"><path d="M9 4h6l-1 6 3 3H7l3-3z"/><path d="M12 13v7"/></svg>`;
 let pinnedNow = new Set<string>();
+/* the sheets as the tabs were last drawn with, and the file shown when the one in front came there */
+let drawnSheets = '', stripOf: HTMLElement | null = null, overDoc: string | null | undefined, overSheet = '';
+const sheetSig = () => sheetTabs().map(x => `${x.id}|${x.name()}|${x.dirty()}|${x.el.hidden}`).join('\n');
 function renderChrome(app: HTMLElement) {
+  stripOf = app;
+  /* another file opened or made while a sheet was in front is what was asked for: the sheet goes behind it */
+  const front = frontSheet();
+  if (front && overSheet === front.id && state.activeDoc && !state.atStart && state.activeDoc !== overDoc && (!overDoc || controller.list().some(d => d.id === overDoc))) { overDoc = state.activeDoc; overSheet = ''; parkSheet(); return; }
+  overDoc = state.atStart ? null : state.activeDoc; overSheet = front?.id ?? ''; drawnSheets = sheetSig();
   pinnedNow = new Set(pins().map(p => p.path.toLowerCase()));
-  const atStart = state.atStart || !controller.list().length;
+  const atStart = (state.atStart || !controller.list().length) && !front, shown = (id: string) => !atStart && !front && id === state.activeDoc;
   const pinned = (id: string) => pinnedNow.has((pathOf(id) ?? '').toLowerCase());
   const docs = [...controller.list()].sort((a, b) => Number(pinned(b.id)) - Number(pinned(a.id)));
   const start = esc(t('Start screen'));
   // the strip is drawn again on every refresh: the control that had the focus (a tab, its Close) gets it back after
   const strip = $('.filetabs', app)!, had = strip.contains(document.activeElement) ? document.activeElement as HTMLElement : null;
-  const again = had ? (had.dataset.closeDoc ? `[data-close-doc="${had.dataset.closeDoc}"]` : had.dataset.doc ? `[data-doc="${had.dataset.doc}"]` : '[data-start]') : '';
+  const again = had ? (had.dataset.closeDoc ? `[data-close-doc="${had.dataset.closeDoc}"]` : had.dataset.doc ? `[data-doc="${had.dataset.doc}"]` : had.dataset.sheetTab ? `[data-sheet-tab="${had.dataset.sheetTab}"]` : '[data-start]') : '';
   // a tab list: the selected tab takes the focus with Tab, the arrows move between tabs (filetabKeys)
   redrawStrip(strip, `<div class="filetab hometab" role="tab" data-start tabindex="${atStart ? 0 : -1}" aria-selected="${atStart}" title="${start}" aria-label="${start}">${HOME_ICON}</div>` + docs.map(d =>
-    `<div class="filetab" role="tab" data-doc="${d.id}" tabindex="${!atStart && d.id === state.activeDoc ? 0 : -1}" aria-selected="${!atStart && d.id === state.activeDoc}" title="${esc(pinned(d.id) ? t('{name} (pinned: opens each time PDFBrick starts; right-click to unpin)', { name: shownName(d) }) : t('{name} (right-click to pin)', { name: shownName(d) }))}">
+    `<div class="filetab" role="tab" data-doc="${d.id}" tabindex="${shown(d.id) ? 0 : -1}" aria-selected="${shown(d.id)}" title="${esc(pinned(d.id) ? t('{name} (pinned: opens each time PDFBrick starts; right-click to unpin)', { name: shownName(d) }) : t('{name} (right-click to pin)', { name: shownName(d) }))}">
       ${pinned(d.id) ? PIN_ICON() : ''}${controller.isDirty(d.id) || drawings.isDirty(d.id) ? `<span class="dot" aria-label="${esc(t('Unsaved changes'))}"></span>` : ''}<span>${esc(shownName(d))}</span>
-      <button class="iconbtn" data-close-doc="${d.id}" tabindex="-1" aria-label="${esc(t('Close {name}', { name: shownName(d) }))}">${icons.close.replace('class="ico"', 'class="ico sm"')}</button></div>`).join(''));
+      <button class="iconbtn" data-close-doc="${d.id}" tabindex="-1" aria-label="${esc(t('Close {name}', { name: shownName(d) }))}">${icons.close.replace('class="ico"', 'class="ico sm"')}</button></div>`).join('') + sheetTabs().map(x =>
+    `<div class="filetab" role="tab" data-sheet-tab="${x.id}" tabindex="${x === front ? 0 : -1}" aria-selected="${x === front}" title="${esc(x.name())}"><svg class="ico sm" viewBox="0 0 24 24" aria-hidden="true">${x.icon}</svg>${x.dirty() ? `<span class="dot" aria-label="${esc(t('Unsaved changes'))}"></span>` : ''}<span>${esc(x.name())}</span>
+      <button class="iconbtn" data-close-sheet="${x.id}" tabindex="-1" aria-label="${esc(t('Close {name}', { name: x.name() }))}">${icons.close.replace('class="ico"', 'class="ico sm"')}</button></div>`).join(''));
   if (again) strip.querySelector<HTMLElement>(again)?.focus();
   windowTitle();
   app.querySelectorAll<HTMLElement>('[data-ws]').forEach(t => t.setAttribute('aria-selected', String(t.dataset.ws === state.workspace)));
@@ -582,12 +612,15 @@ function windowTitle() {
   if (document.body.classList.contains('solo') || document.querySelector('.toolstart')) return;
   /* Sheets and Story open over the file shown: while one is open, the title names what is being worked on */
   /* (the one in front: the last in the page, when several sheets are open) */
-  const studio = [...document.querySelectorAll<HTMLInputElement>('body > .sheetapp .sname, body > .storyapp .sname')].at(-1);
+  const studio = [...document.querySelectorAll<HTMLInputElement>('body > .sheetapp:not([hidden]) .sname, body > .storyapp .sname')].at(-1);
   const d = state.atStart ? null : controller.list().find(x => x.id === state.activeDoc);
   /* a sheet with unsaved changes gets the dot too (Sheets lists them for the close warning; Story keeps no such state) */
   const studioDirty = !!studio?.closest('.sheetapp') && studioUnsaved.of(studio);
   taskIcon(studio ? (studio.closest('.sheetapp') ? 'xls' : 'app') : state.workspace === 'database' && !state.atStart ? 'db' : d ? kindOf(d) : 'app');
-  const title = studio ? `${studioDirty ? '• ' : ''}${studio.value.trim() || studio.closest('[aria-label]')?.getAttribute('aria-label') || ''} - PDFBrick` : d ? `${controller.isDirty(d.id) || drawings.isDirty(d.id) ? '• ' : ''}${shownName(d)} - PDFBrick` : 'PDFBrick';
+  const front = studio ? null : frontSheet();
+  const title = front ? `${front.name()} - PDFBrick` : studio ? `${studioDirty ? '• ' : ''}${studio.value.trim() || studio.closest('[aria-label]')?.getAttribute('aria-label') || ''} - PDFBrick` : d ? `${controller.isDirty(d.id) || drawings.isDirty(d.id) ? '• ' : ''}${shownName(d)} - PDFBrick` : 'PDFBrick';
+  /* a sheet's tab says its name and whether it has unsaved changes too */
+  const sig = sheetSig(); if (sig !== drawnSheets && stripOf) { renderChrome(stripOf); return; }
   if (document.title === title) return;
   document.title = title;
   if ('__TAURI_INTERNALS__' in window) void import('@tauri-apps/api/window').then(w => w.getCurrentWindow().setTitle(title)).catch(() => { /* an older app without the permission */ });
