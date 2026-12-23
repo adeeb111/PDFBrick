@@ -146,6 +146,14 @@ export async function runSearch(only?: string) {
   if (my !== runId) return;
   // in the order of the open documents, as a full search lists them
   if (only) { const order = new Map(controller.list().map((d, i) => [d.id, i])); hits.sort((a, b) => (order.get(a.docId) ?? 0) - (order.get(b.docId) ?? 0)); }
+  /* nothing found: the pages of the file shown that hold no text at all (a scan) are counted, so it is said why */
+  let bare = 0; const shown = state.activeDoc;
+  if (!hits.length && !s.error && shown && covered.has(shown) && controller.list().some(d => d.id === shown)) {
+    const drawn = drawings.allPages(shown);
+    for (let p = 0, n = controller.current(shown).pageCount; p < n; p++) if (!drawn.has(p) && !(await renderer.pageText(shown, p).catch(() => '?')).trim()) bare++;
+    if (my !== runId) return;
+  }
+  s.bare = bare;
   s.hits = hits; s.running = false; s.at = undefined;
   if (hits.length) s.active = 0;
   refresh('search', 'status');

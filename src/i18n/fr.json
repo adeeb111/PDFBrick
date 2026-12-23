@@ -1967,6 +1967,11 @@
   "No later changes were appended to the file.": "Aucune modification ultérieure n'a été ajoutée au fichier.",
   "No lines contain “{word}”.": "Aucune ligne ne contient « {word} ».",
   "No matches in this file.": "Aucun résultat dans ce fichier.",
+  "{n} page here is a picture or empty: it has no text to search.|{n} pages here are pictures or empty: they have no text to search.": {
+    "one": "{n} page ici est une image ou est vide : elle n’a pas de texte à chercher.",
+    "many": "{n} pages ici sont des images ou sont vides : elles n’ont pas de texte à chercher.",
+    "other": "{n} pages ici sont des images ou sont vides : elles n’ont pas de texte à chercher."
+  },
   "No matches in {n} open file.|No matches in {n} open files.": {
     "one": "Aucun résultat dans {n} fichier ouvert.",
     "many": "Aucun résultat dans les {n} fichiers ouverts.",

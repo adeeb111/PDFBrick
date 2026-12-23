@@ -446,7 +446,7 @@ function findSheet() {
       await (await import('../search/search')).runSearch();
       if (!s.isConnected) return;
       mine = state.search.hits.filter(h => h.docId === id);
-      said.textContent = state.search.error || (mine.length ? '' : t('No matches in this file.'));
+      said.textContent = state.search.error || (mine.length ? '' : `${t('No matches in this file.')}${state.search.bare ? ` ${tn(state.search.bare, '{n} page here is a picture or empty: it has no text to search.', '{n} pages here are pictures or empty: they have no text to search.')}` : ''}`);
       shown = 0; more();
       input.blur();
     });

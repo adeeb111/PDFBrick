@@ -1871,6 +1871,9 @@
   "No later changes were appended to the file.": "文件中没有追加后续更改。",
   "No lines contain “{word}”.": "没有包含“{word}”的行。",
   "No matches in this file.": "此文件中没有匹配项。",
+  "{n} page here is a picture or empty: it has no text to search.|{n} pages here are pictures or empty: they have no text to search.": {
+    "other": "此处有 {n} 页是图片或空白页，没有可搜索的文字。"
+  },
   "No matches in {n} open file.|No matches in {n} open files.": {
     "other": "在 {n} 个打开的文件中没有匹配项。"
   },

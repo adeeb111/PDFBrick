@@ -1919,6 +1919,10 @@
   "No later changes were appended to the file.": "ফাইলে পরে কোনো পরিবর্তন যোগ করা হয়নি।",
   "No lines contain “{word}”.": "কোনো লাইনে “{word}” নেই।",
   "No matches in this file.": "এই ফাইলে কোনো মিল নেই।",
+  "{n} page here is a picture or empty: it has no text to search.|{n} pages here are pictures or empty: they have no text to search.": {
+    "one": "এখানে {n}টি পৃষ্ঠা ছবি বা খালি: এতে খোঁজার মতো কোনো লেখা নেই।",
+    "other": "এখানে {n}টি পৃষ্ঠা ছবি বা খালি: এগুলোতে খোঁজার মতো কোনো লেখা নেই।"
+  },
   "No matches in {n} open file.|No matches in {n} open files.": {
     "one": "{n}টি খোলা ফাইলে কোনো মিল নেই।",
     "other": "{n}টি খোলা ফাইলে কোনো মিল নেই।"

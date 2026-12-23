@@ -2111,6 +2111,14 @@
   "No later changes were appended to the file.": "لم تُلحق أي تغييرات لاحقة بالملف.",
   "No lines contain “{word}”.": "لا توجد أسطر تحتوي على «{word}».",
   "No matches in this file.": "لا توجد نتائج في هذا الملف.",
+  "{n} page here is a picture or empty: it has no text to search.|{n} pages here are pictures or empty: they have no text to search.": {
+    "zero": "لا توجد صفحات بلا نص هنا.",
+    "one": "صفحة واحدة هنا صورة أو فارغة: لا نص فيها للبحث.",
+    "two": "صفحتان هنا صورتان أو فارغتان: لا نص فيهما للبحث.",
+    "few": "{n} صفحات هنا صور أو فارغة: لا نص فيها للبحث.",
+    "many": "{n} صفحة هنا صور أو فارغة: لا نص فيها للبحث.",
+    "other": "{n} صفحة هنا صور أو فارغة: لا نص فيها للبحث."
+  },
   "No matches in {n} open file.|No matches in {n} open files.": {
     "zero": "لا توجد نتائج في {n} ملف مفتوح.",
     "one": "لا توجد نتائج في الملف المفتوح.",

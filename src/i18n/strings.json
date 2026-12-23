@@ -8050,6 +8050,7 @@
   "{n} page folds evenly.|{n} pages fold evenly.",
   "{n} page found|{n} pages found",
   "{n} page has no such part.|{n} pages have no such part.",
+  "{n} page here is a picture or empty: it has no text to search.|{n} pages here are pictures or empty: they have no text to search.",
   "{n} page is in it.|{n} pages are in it.",
   "{n} page larger than the paper|{n} pages larger than the paper",
   "{n} page listed in the file but missing from it|{n} pages listed in the file but missing from it",

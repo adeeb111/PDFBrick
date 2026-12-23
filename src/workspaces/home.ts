@@ -200,6 +200,7 @@ export function mountHome(el: HTMLElement) {
       void runSearch();
       return;
     }
+    if (el.closest('[data-ocr]')) return void runTool('ocr');
     if (el.closest('[data-close]')) closeSearch();
   });
 }
@@ -482,7 +483,7 @@ function renderPanel() {
   const body = s.running ? `<p class="hint" style="padding:8px">${s.at ? esc(t('Searching {name}…', { name: s.at })) : t('Searching…')}</p>`
     : s.error ? `<p class="hint" style="padding:8px;color:var(--bad)">${esc(s.error)}</p>`
     : !s.query ? `<p class="hint" style="padding:8px">${t('Type in the search box and press Enter. All open files are searched.')}</p>`
-    : !s.hits.length ? `<p class="hint" style="padding:8px">${s.scope ? t('No matches in this file.') : tn(controller.list().length, 'No matches in {n} open file.', 'No matches in {n} open files.')}</p>`
+    : !s.hits.length ? `<p class="hint" style="padding:8px">${s.scope ? t('No matches in this file.') : tn(controller.list().length, 'No matches in {n} open file.', 'No matches in {n} open files.')}</p>${s.bare ? `<p class="hint" style="padding:8px">${tn(s.bare, '{n} page here is a picture or empty: it has no text to search.', '{n} pages here are pictures or empty: they have no text to search.')}</p><button class="secondary press" style="margin:0 8px" data-ocr>${t('Make searchable (OCR)')}</button>` : ''}`
     : [...groups].map(([docId, ks]) => {
         const d = controller.list().find(x => x.id === docId);
         return `<div class="group">${esc(d?.name ?? '')} <span>· ${tn(ks.length, '{n} hit', '{n} hits')}</span></div>` +

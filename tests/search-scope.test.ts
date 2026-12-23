@@ -61,4 +61,15 @@ describe('Enter with the same words', () => {
     expect(home).toContain('s.hits.length && s.scope === scope) gotoHit(');
     expect(shell).toContain('state.search.hits.length && state.search.scope === null) stepHit(');
   });
+  it('nothing found in a scan: the pages without any text are counted, so it can be said why', async () => {
+    const id = await controller.open('scan.pdf', await pdf());
+    vi.spyOn(renderer, 'sync').mockResolvedValue(undefined as never);
+    vi.spyOn(renderer, 'search').mockResolvedValue([] as never);
+    const text = vi.spyOn(renderer, 'pageText').mockResolvedValue(' ');
+    Object.assign(state, { activeDoc: id }); Object.assign(state.search, { query: 'word', scope: id });
+    await runSearch();
+    expect(state.search.bare).toBe(1);
+    text.mockResolvedValue('some text'); await runSearch();
+    expect(state.search.bare).toBe(0);
+  });
 });
