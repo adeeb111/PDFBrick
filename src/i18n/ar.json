@@ -12848,5 +12848,6 @@
   "automatic dates and numbers": "التواريخ والأرقام التلقائية",
   "filters, rules and other extras": "عوامل التصفية والقواعد وإضافات أخرى",
   "damaged parts": "أجزاء تالفة",
-  "PDFBrick covers them in page pictures too. An AI app that opens a file by itself, without PDFBrick, still sees them.": "يغطيها PDFBrick في صور الصفحات أيضًا. تطبيق الذكاء الاصطناعي الذي يفتح ملفًا بنفسه، دون PDFBrick، يظل يراها."
+  "PDFBrick covers them in page pictures too. An AI app that opens a file by itself, without PDFBrick, still sees them.": "يغطيها PDFBrick في صور الصفحات أيضًا. تطبيق الذكاء الاصطناعي الذي يفتح ملفًا بنفسه، دون PDFBrick، يظل يراها.",
+  "Left out of {name}: {what}.": "تُرك من {name}: {what}."
 }

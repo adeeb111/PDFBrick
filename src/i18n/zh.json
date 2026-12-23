@@ -9583,5 +9583,6 @@
   "automatic dates and numbers": "自动日期和编号",
   "filters, rules and other extras": "筛选、规则及其他附加项",
   "damaged parts": "损坏的部分",
-  "PDFBrick covers them in page pictures too. An AI app that opens a file by itself, without PDFBrick, still sees them.": "PDFBrick 在页面图片中也会遮住它们。AI 应用若不通过 PDFBrick 自行打开文件，仍能看到它们。"
+  "PDFBrick covers them in page pictures too. An AI app that opens a file by itself, without PDFBrick, still sees them.": "PDFBrick 在页面图片中也会遮住它们。AI 应用若不通过 PDFBrick 自行打开文件，仍能看到它们。",
+  "Left out of {name}: {what}.": "{name} 中未包含：{what}。"
 }

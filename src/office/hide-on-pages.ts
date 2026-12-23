@@ -27,6 +27,8 @@ export async function coverWords(given: Uint8Array, words: string[], own: boolea
   try {
     const f = await placesOf(renderer, key, { bytes, pageCount }, { pat: '', words }), boxes = new Map<number, Box[]>(), never = new Set([...f.missed.map(p => p - 1), ...inline]);
     for (const { page, box } of f.boxes) boxes.set(page, [...(boxes.get(page) ?? []), box]);
+    /* (one bar over a word: a box for each letter would show their shapes) */
+    for (const [p, l] of boxes) { const out: Box[] = []; for (const b of l) { const o = out.at(-1), high = o ? Math.min(o.y + o.h, b.y + b.h) - Math.max(o.y, b.y) : 0; if (o && high > Math.min(o.h, b.h) * 0.3 && b.x - (o.x + o.w) < Math.max(o.h, b.h) * 0.6 && o.x - (b.x + b.w) < Math.max(o.h, b.h) * 0.6) { const x = Math.min(o.x, b.x), y = Math.min(o.y, b.y); out[out.length - 1] = { x, y, w: Math.max(o.x + o.w, b.x + b.w) - x, h: Math.max(o.y + o.h, b.y + b.h) - y }; } else out.push({ ...b }); } boxes.set(p, out); }
     /* (form fields, comments and stamps are drawn on the page too) */
     if (!own) { const { maybeUnread } = await import('../secure/unread-pages'); for (const p of await maybeUnread(f.texts, bytes)) never.add(p - 1); if (f.elsewhere.length || f.cleaned.length) { const d = await PDFDocument.load(bytes, { updateMetadata: false }); d.getPages().forEach((p, i) => { if (p.node.Annots()?.size()) never.add(i); }); } }
     return { bytes, boxes, never, greyed: n };

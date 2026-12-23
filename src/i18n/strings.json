@@ -2666,6 +2666,7 @@
   "Left out (could not be read): {files}",
   "Left out as scanned twice: {pages}.",
   "Left out as separator sheet: page {pages}.|Left out as separator sheets: pages {pages}.",
+  "Left out of {name}: {what}.",
   "Left out or cut short",
   "Left out or cut short:",
   "Legal",

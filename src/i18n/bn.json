@@ -10246,5 +10246,6 @@
   "automatic dates and numbers": "স্বয়ংক্রিয় তারিখ ও নম্বর",
   "filters, rules and other extras": "ফিল্টার, নিয়ম ও অন্যান্য",
   "damaged parts": "ক্ষতিগ্রস্ত অংশ",
-  "PDFBrick covers them in page pictures too. An AI app that opens a file by itself, without PDFBrick, still sees them.": "পাতার ছবিতেও PDFBrick এগুলো ঢেকে দেয়। কোনো AI অ্যাপ PDFBrick ছাড়া নিজে ফাইল খুললে এগুলো তবু দেখতে পায়।"
+  "PDFBrick covers them in page pictures too. An AI app that opens a file by itself, without PDFBrick, still sees them.": "পাতার ছবিতেও PDFBrick এগুলো ঢেকে দেয়। কোনো AI অ্যাপ PDFBrick ছাড়া নিজে ফাইল খুললে এগুলো তবু দেখতে পায়।",
+  "Left out of {name}: {what}.": "{name} থেকে বাদ: {what}।"
 }

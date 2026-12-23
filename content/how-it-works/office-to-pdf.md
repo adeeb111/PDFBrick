@@ -16,7 +16,7 @@ checked_against: [src/tools/convert/office-to-pdf.ts, src/office/own-pdf.ts]
 
 ## If it fails
 
-- **"Was not converted"**: Old .doc, .ppt and .xls files need Office or LibreOffice on the PC.
+- **"Was not converted"**: The file is damaged, has a password, or is older than Office 97. Open it in Office and save it again.
 - **Looks a little different**: PDFBrick laid it out. Office or LibreOffice gives an exact match.
 
 ## Read more

@@ -68,22 +68,25 @@ async function draw(name: string, bytes: Uint8Array, notes: string[], hidden: bo
  *  apps, and for the kinds it reads anyway when Office fails. `note`: what to say about how it was made. */
 export async function toPdf(name: string, bytes: Uint8Array): Promise<{ bytes: Uint8Array; engine: Engine; note?: string; /** the note names something wrong or left out */ warn?: boolean }> {
   const desktop = '__TAURI_INTERNALS__' in window;
+  /* (a file of Office 97 to 2003 is read here too, as today's kind) */
+  const { isOld, fromOld, leftWords } = await import('./old-office'), old = isOld(name, bytes), takes = old || OWN.test(name);
   let failed = '';
   if (desktop && !noOffice) {
     try { return { bytes: await (await import('../tools/convert/office-to-pdf')).convertWithOffice(name, bytes), engine: 'office' }; }
     catch (e) {
-      if (!OWN.test(name)) throw e;
+      if (!takes) throw e;
       // Office missing is remembered (no more waiting on it this session); Office failing on this file is said
       const msg = String((e as Error)?.message ?? e), word = msg.includes(';') ? msg.slice(0, msg.indexOf(';')) : '';
       // missing: LibreOffice was not found, and Office either is not on a PC that is not Windows or could not even
       // be started (its COM class is not registered); any other Office error is about this file
       if (NOT_FOUND.test(msg) && (!word || /80040154|class not registered|REGDB_E_CLASSNOTREG|COM class factory|cannot create/i.test(word))) noOffice = true; else failed = msg;
     }
-  } else if (!desktop && !OWN.test(name)) throw new Error(t('This kind of file needs the PDFBrick desktop app with Microsoft Office or LibreOffice on the PC: PDFBrick lays out .docx, .pptx, .xlsx and .csv itself, but not this kind.'));
-  else if (desktop && !OWN.test(name)) throw new Error(t('{name} was not converted: {why}. Microsoft Office or LibreOffice must be installed.', { name, why: t('neither was found on this PC') }));
+  } else if (!desktop && !takes) throw new Error(t('This kind of file needs the PDFBrick desktop app with Microsoft Office or LibreOffice on the PC: PDFBrick lays out .docx, .pptx, .xlsx and .csv itself, but not this kind.'));
+  else if (desktop && !takes) throw new Error(t('{name} was not converted: {why}. Microsoft Office or LibreOffice must be installed.', { name, why: t('neither was found on this PC') }));
+  let left: string[] = []; if (old) { const n = await fromOld(name, bytes); bytes = n.bytes; left = n.left; if (left.length) left = [t('Left out of {name}: {what}.', { name, what: leftWords(left) })]; name = n.name; }
   const own = await ownPdf(name, bytes);
   const said = failed ? t('Office could not convert {name} ({why}), so PDFBrick laid it out instead; it can look a little different.', { name, why: failed.replace(/[.\s]+$/, '') }) : ownNote(name);
-  return { bytes: own.bytes, engine: 'pdfbrick', note: [said, ...own.notes].join(' '), warn: !!failed || own.notes.length > 0 };
+  return { bytes: own.bytes, engine: 'pdfbrick', note: [said, ...left, ...own.notes].join(' '), warn: !!failed || own.notes.length + left.length > 0 };
 }
 /* Rust's message when neither Office nor LibreOffice is installed (src-tauri/src/office.rs) */
 const NOT_FOUND = /neither Microsoft Office nor LibreOffice was found/i;

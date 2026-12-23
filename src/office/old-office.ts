@@ -23,6 +23,6 @@ export async function fromOld(name: string, b: Uint8Array): Promise<Old & { name
 
 /** What was left out, in the app's language and in few words (the command line has the whole of it). */
 export function leftWords(left: string[]): string {
-  const K: [RegExp, string][] = [[/macro/, t('macros')], [/chart/, t('charts and objects')], [/picture/, t('older kinds of pictures')], [/draw|shape|text box/, t('some drawings')], [/comment/, t('comments')], [/animation|transition|sound/, t('movement and sound')], [/formula/, t('some formulas (their values stay)')], [/footer/, t('automatic dates and numbers')], [/pivot|filter|list|conditional|tables inside/, t('filters, rules and other extras')], [/damaged|could not/, t('damaged parts')]];
+  const K: [RegExp, string][] = [[/macro/, t('macros')], [/chart|^objects/, t('charts and objects')], [/picture/, t('older kinds of pictures')], [/draw|shape|text box/, t('some drawings')], [/comment/, t('comments')], [/animation|transition|sound/, t('movement and sound')], [/formula/, t('some formulas (their values stay)')], [/footer/, t('automatic dates and numbers')], [/pivot|filter|list|conditional|tables inside/, t('filters, rules and other extras')], [/damaged|could not/, t('damaged parts')]];
   return [...new Set(left.map(l => K.find(k => k[0].test(l))?.[1] ?? l))].join(', ');
 }

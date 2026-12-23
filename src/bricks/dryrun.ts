@@ -43,8 +43,9 @@ export async function checkFile(it: Item, probe: Probe, first?: BrickStep): Prom
   const ole = bytes[0] === 0xd0 && bytes[1] === 0xcf && bytes[2] === 0x11 && bytes[3] === 0xe0;
   const desktop = '__TAURI_INTERNALS__' in globalThis, office = ['word', 'sheet', 'slides'].includes(it.kind);
   if (OLD.test(it.name)) {
-    if (!intoPdf(first) || !desktop) return as('none', SAVE_AS[it.kind] ? t('a format PDFBrick cannot read here: save it as {ext} first', { ext: SAVE_AS[it.kind]! }) : t('an old Office format PDFBrick cannot read here: save it as .docx, .xlsx or .pptx first'));
-    why.push(t('needs Office or LibreOffice on this PC'));
+    /* (own-pdf reads files of Office 97 to 2003 itself) */ const own = ole && /\.(doc|xls|ppt)$/i.test(it.name);
+    if (!intoPdf(first) || !(desktop || own)) return as('none', SAVE_AS[it.kind] ? t('a format PDFBrick cannot read here: save it as {ext} first', { ext: SAVE_AS[it.kind]! }) : t('an old Office format PDFBrick cannot read here: save it as .docx, .xlsx or .pptx first'));
+    if (!own) why.push(t('needs Office or LibreOffice on this PC'));
   } else if (office && intoPdf(first) && !OWN.test(it.name)) {
     /* an OpenDocument or RTF file is read here, but made into a PDF only by Office or LibreOffice on the PC */
     if (!desktop) return as('none', t('This kind of file needs the PDFBrick desktop app with Microsoft Office or LibreOffice on the PC: PDFBrick lays out .docx, .pptx, .xlsx and .csv itself, but not this kind.'));

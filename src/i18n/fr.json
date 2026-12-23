@@ -10889,5 +10889,6 @@
   "automatic dates and numbers": "dates et numéros automatiques",
   "filters, rules and other extras": "filtres, règles et autres extras",
   "damaged parts": "parties endommagées",
-  "PDFBrick covers them in page pictures too. An AI app that opens a file by itself, without PDFBrick, still sees them.": "PDFBrick les masque aussi dans les images de pages. Une application d’IA qui ouvre un fichier elle-même, sans PDFBrick, les voit encore."
+  "PDFBrick covers them in page pictures too. An AI app that opens a file by itself, without PDFBrick, still sees them.": "PDFBrick les masque aussi dans les images de pages. Une application d’IA qui ouvre un fichier elle-même, sans PDFBrick, les voit encore.",
+  "Left out of {name}: {what}.": "Laissé de côté dans {name} : {what}."
 }
