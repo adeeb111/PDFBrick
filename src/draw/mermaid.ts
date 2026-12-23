@@ -21,7 +21,7 @@ export const FRONT = /^\s*---[ \t]*\r?\n[\s\S]*?\r?\n---[ \t]*(?:\r?\n|$)/;
 export const looksLikeMermaid = (t: string) => looksLikeFlowchart(t) || looksLikeSequence(t);
 /** Mermaid text as a drawing round (cx, cy): a flowchart or a sequence diagram. */
 export const mermaidDrawing = (text: string, cx: number, cy: number, color?: string): Clip => (looksLikeSequence(text) ? sequenceClip(parseSequence(text), cx, cy, color) : mermaidClip(parseMermaid(text), cx, cy, color));
-const looksLikeFlowchart = (t: string) => /^\s*(?:%%[^\n]*\n\s*)*(graph|flowchart)\s+(TD|TB|LR|RL|BT)\b/i.test(t.replace(FRONT, ''));
+const looksLikeFlowchart = (t: string) => /^\s*(?:%%[^\n]*\n\s*)*(graph|flowchart)\s+(TD|TB|LR|RL|BT)\b/i.test(t.replace(FRONT, '').replace(/%%\{[\s\S]*?\}%%/g, ''));
 
 // ids may hold - and . (web-1, db.main), as long as the - does not start a link (-->, -.->); a node may end in a
 // :::class (its look, not kept) and may be written A@{ shape: diamond, label: "Check" }
