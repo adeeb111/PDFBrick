@@ -125,14 +125,22 @@ export function analyse(shown: string[][], comma = (1.5).toLocaleString(locale()
   const dateHead = (h: string) => /date|month|day|period|time|when/i.test(h);
 
   const dateCol = head.findIndex((h, i) => share(i, v => !!month(v, dateHead(h))) >= 0.7 && (dateHead(h) || share(i, v => toNum(v) === null) > 0.5));
-  const nums = head.map((_h, i) => i).filter(i => i !== dateCol && !idLike(head[i]) && share(i, v => toNum(v) !== null) >= 0.7 && filled(i).length >= 2);
+  const numbers = head.map((_h, i) => i).filter(i => i !== dateCol && !idLike(head[i]) && share(i, v => toNum(v) !== null) >= 0.7 && filled(i).length >= 2);
+  /* a running balance (each line's is the one before it, more or less that line's amount) is no amount to add up */
+  const near = (a: number, b: number) => Math.abs(a - b) < 0.0051;
+  const runs = (i: number) => {
+    const others = numbers.filter(o => o !== i); if (!others.length || data.length < 4) return false;
+    const by = (line: 0 | 1) => { let n = 0, ok = 0; for (let k = 1; k < data.length; k++) { const a = numAt(data[k - 1], i), b = numAt(data[k], i); if (typeof a !== 'number' || typeof b !== 'number') continue; n++; if (!near(a, b) && others.some(o => { const v = numAt(data[k - line], o); return typeof v === 'number' && near(Math.abs(v), Math.abs(b - a)); })) ok++; } return n >= 3 && ok >= n * 0.8; };
+    return by(0) || by(1);
+  };
+  const nums = numbers.filter(i => !runs(i));
   if (!nums.length) return { error: t('No column of numbers was found to add up.') };
   /* an amount before a price, and a price before a quantity: with all three, the amount is the one to add up */
   const each = (h: string) => /\bunit\b|\bper\b|\beach\b|\brate\b|price|%|prix unitaire|\btaux\b|precio|einzelpreis/i.test(h);
   const prefer: ((h: string) => boolean)[] = [h => !each(h) && /amount|total|revenue|sales|income|cost|spend|expense|value|profit|paid|balance/i.test(h), h => /^\s*price\b/i.test(h), h => /qty|quantity|hours/i.test(h), h => !each(h)];
   const main = prefer.map(p => nums.find(i => p(head[i]))).find(i => i !== undefined) ?? nums[0];
   const lost = unreadIn(col(main), i => typeof numAt(data[i], main) === 'number'), said0 = leftOut(sums, lost), notes = said0.length ? { said: said0 } : {};
-  const texts = head.map((_h, i) => i).filter(i => i !== dateCol && !nums.includes(i) && filled(i).length >= 2);
+  const texts = head.map((_h, i) => i).filter(i => i !== dateCol && !numbers.includes(i) && filled(i).length >= 2);
   const distinct = (i: number) => new Set(filled(i).map(v => v.trim().toLowerCase())).size;
   // a category repeats: fewer kinds than rows, more than one kind
   const cats = texts.filter(i => { const d = distinct(i); return d >= 2 && d <= Math.max(2, Math.min(40, filled(i).length * 0.8)); }).sort((a, b) => distinct(a) - distinct(b));

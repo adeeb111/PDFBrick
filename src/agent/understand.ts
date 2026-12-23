@@ -163,7 +163,7 @@ function pagesSaid(text: string, changers: string[], making: boolean): Pages {
 }
 
 /* where words to write end and the sentence goes on: "and compress it", "to this file", "on every page", "in red" */
-const ON_THE_FILES = /\s+(?:(?:only|just)\s+)?(?:to|on|onto|in|at|across|over|for|from)\s+(?:(?:it|them|both)\b(?!\s+[A-Z])|(?:all\s+)?(?:of\s+)?(?:this|these|those|the|every|each|all|both|my|our)\s+(?:[\w-]+\s+){0,3}?(?:files?|pdfs?|pages?|documents?|copies|copy|ones|invoices?|receipts?|contracts?|scans?|top|bottom|middle|centre|center|corners?|left|right|background|front|back)\b|pages?\s+\d|(?:page\s+)?(?:top|bottom)\s+(?:left|right|centre|center)\b)/i;
+const ON_THE_FILES = /\s+(?:(?:only|just)\s+)?(?:to|on|onto|in|at|across|over|for|from)\s+(?:(?:the\s+)?[^\s"“”]+\.(?:pdf|docx?|pptx?|xlsx?|odt|rtf|txt|md|html?|jpe?g|png)\b|(?:it|them|both)\b(?!\s+[A-Z])|(?:all\s+)?(?:of\s+)?(?:this|these|those|the|every|each|all|both|my|our)\s+(?:[\w-]+\s+){0,3}?(?:files?|pdfs?|pages?|documents?|copies|copy|ones|invoices?|receipts?|contracts?|scans?|top|bottom|middle|centre|center|corners?|left|right|background|front|back)\b|pages?\s+\d|(?:page\s+)?(?:top|bottom)\s+(?:left|right|centre|center)\b)/i;
 const IN_A_LOOK = /\s+(?:in\s+(?:(?:big|large|small|bold|light|dark|pale|bright)\s+)*(?:red|blue|green|black|white|gr[ae]y|orange|yellow|purple|bold|italics?|(?:big|large|small|capital)\s*(?:letters|text|type|size)?)(?=\s*(?:$|[,.;]|and\b|then\b|on\b))|with\s+(?:a\s+|an\s+)?(?:\d+\s?%|opacity|password|page\s+numbers?)|diagonally\b|before\s+\w+ing\b|after\s+\w+ing\b)/i;
 /** The part of `said` that is the words to write: it ends where the request goes on. "and" ends it only when what
  *  follows asks for something ("Sales and Marketing" is one name). */

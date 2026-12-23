@@ -36,6 +36,15 @@ describe('dashboard from data', () => {
     expect(compact(2_345_678, true)).toBe('$2.35M');
     expect(compact(42, false, true)).toBe('42');
   });
+  it('a running balance is not added up, in any language and either order; what customers owe is', () => {
+    const lines: [string, number, number][] = [['Rent', 900, 0], ['Pay', 0, 3200], ['Power', 80.5, 0], ['Food', 64.2, 0], ['Pay', 0, 3200], ['Rent', 900, 0]]; let b = 1000;
+    const rows = lines.map(([d, o, i], k) => { b += i - o; return [`2026-0${1 + (k >> 1)}-1${k}`, d, o ? o.toFixed(2) : '', i ? i.toFixed(2) : '', b.toFixed(2)]; });
+    for (const r of [rows, [...rows].reverse()]) {
+      const d = analyse([['Date', 'Libell\u00e9', 'D\u00e9bit', 'Cr\u00e9dit', 'Solde'], ...r]); if ('error' in d) throw new Error(d.error);
+      expect(d.kpis.filter(k => !k.count).map(k => k.value)).toEqual(expect.arrayContaining([1944.7, 6400])); expect(d.kpis.some(k => /solde/i.test(k.label))).toBe(false); expect(d.top[0].label).toBe('Rent');
+    }
+    const owed = analyse([['Customer', 'Orders', 'Balance'], ['A', '2', '100'], ['B', '3', '250'], ['C', '1', '90'], ['D', '4', '300']]); if ('error' in owed) throw new Error(owed.error); expect(owed.kpis[0].value).toBe(740);
+  });
   it('writes numbers the way the chosen language does', () => {
     useTable('fr', {});
     try {

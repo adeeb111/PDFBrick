@@ -1920,7 +1920,7 @@ export function openSheet(file?: { name: string; bytes: Uint8Array }, wb?: Workb
     else if (c === 'dashboard') {
       commit();
       // the dashboard opens as a drawing behind this window; Show it closes Sheets (asking first if it is unsaved)
-      void import('./dashboard').then(async m => { if (await m.dashboardFromBook({ name: `${name}.xlsx`, book }, cur, true)) toast(t('Dashboard made. It is open behind Sheets.'), 'ok', { label: t('Show it'), run: () => el.querySelector<HTMLElement>('[data-c="close"]')?.click() }); });
+      void import('./dashboard').then(async m => { if (await m.dashboardFromBook({ name: /\.(csv|tsv|tab)$/i.test(file?.name ?? '') ? file!.name : `${name}.xlsx`, book }, cur, true)) toast(t('Dashboard made. It is open behind Sheets.'), 'ok', { label: t('Show it'), run: () => el.querySelector<HTMLElement>('[data-c="close"]')?.click() }); });
     }
     else if (c === 'live') {
       if (!inProject()) { toast(t('Keep this workbook in a project first: Save as › Keep in project. Then live values update everywhere they are used.')); return; }

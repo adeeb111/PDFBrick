@@ -16,9 +16,13 @@ const DO_IT = /^\W*(?:please\s+)?(?:(?:can|could)\s+you\b|i\s+(?:want|need)\s+to
 /* about the words of a file, or about another account: not how to use a tool */
 const NOT_HERE = /\b(?:wi-?fi|router|account|email|bank|laptop|computer|who\s+signed|signed\s+by|when\s+(?:was|did))\b/i;
 
+/* "convert this to Word", "turn lease.pdf into an Excel file": one file made another kind. Several made one is a plan */
+const TURN = /^\W*(?:(?:please|can\s+you|could\s+you|i\s+(?:want|need)\s+to)\s+)*(?:convert|turn|change|make(?=\s+(?:it|this|\S+\.pdf)\b)|export|save|transform)\s+(?!(?:these|them|those|all|both|every)\b)(?:(?!\b(?:and|then|page|pages)\b)[^,;]){1,60}?\s*(?:to|into|as|in)\s+(?:an?\s+)?(?:(?:ms|microsoft)\s+)?(word|docx?|excel|xlsx|power\s?point|pptx)(?:\s+(?:file|document|doc|sheet|presentation|format|copy))?\W*(?:please|thanks?)?\W*$/i;
+const KIND: Record<string, [string, string]> = { w: ['pdf-to-word', 'pdf to word'], d: ['pdf-to-word', 'pdf to word'], e: ['pdf-to-excel', 'pdf to excel'], x: ['pdf-to-excel', 'pdf to excel'], p: ['pdf-to-ppt', 'pdf to powerpoint'] };
+
 /** The tools a message names, each with the words that find it in the list of tools; none for any other message. */
 export function ownTools(text: string): [id: string, find: string][] {
-  const t = text.trim();
+  const t = text.trim(), turn = TURN.exec(t); if (turn) return [KIND[turn[1][0].toLowerCase()]];
   if (t.length > 160 || (NOT_HERE.test(t) && !/\baccount\s+numbers?\b/i.test(t))) return [];
   /* "is there hidden text in this file?" asks about the file */
   if (/^\W*(?:is|are|does)\b.*\b(?:in|have)\b/i.test(t) && !/\b(?:pdfbrick|a\s+(?:way|tool))\b/i.test(t)) return [];

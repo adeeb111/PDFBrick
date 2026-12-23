@@ -5,7 +5,7 @@ import type { ToolContext } from '../types';
 import { requireDoc } from '../organize/_shared';
 import { parsePages } from '../../app/form';
 import { Stamper } from '../_text';
-import { quality, unsure, better, turned, pieceOf, putBack, SURE, JUNK, type OcrBox, type Pixels } from '../../text/ocr-turn';
+import { quality, unsure, better, turned, pieceOf, putBack, kept, SURE, JUNK, type OcrBox, type Pixels } from '../../text/ocr-turn';
 import { greyOf, paperShare, photoWords, PAPER } from '../../text/photo-text';
 import { stopIfAborted } from '../../core/controller';
 import { scanPage } from '../../core/content';
@@ -222,7 +222,7 @@ export async function recognise(renderer: Renderer, bytes: Uint8Array, lang: str
         }
         // the window gets a moment between pages
         await new Promise(res => setTimeout(res, 0));
-        const words = all.filter(w => (w.c ?? 0) >= minConf);
+        const words = kept(all, minConf);
         if (sparse) {
           await worker.setParameters({ tessedit_pageseg_mode: '11' as never });
           try {

@@ -118,6 +118,8 @@ Holds everything made for 1.2.1, which was not released.
 - Ask names every word of a request it did not understand, and does not run a plan when such a word limits it ("except the
   first"). Totals count the open file too. "Nobody can print" holds: the password that opens a file no longer lifts its limits
 - A PDF page whose size is written with its corners in another order keeps its words, links and answers when it is converted
+- Dashboard: the running balance of a bank export is not added up; debits and credits are
+- OCR keeps a plain word on a line it reads well, also when the engine gives it no certainty
 - A PDF whose page is cut short says which page. Scan asks before it leaves out a page that looks scanned twice
 - Web Studio: code typed in the pane is saved with the page. Notes to Markdown: Todo and TODO are two files on Windows
 - Ask: rotate only landscape pages and compress, or compress and stamp the first page, is one plan

@@ -16,6 +16,15 @@ export function quality(words: { s: string; c?: number }[]): { letters: number; 
   return { letters: n, mean: n ? sum / n : 0, good };
 }
 export const SURE = 60;
+/** The words to keep of a page: those read with some certainty, and plain ones among them on their line. The engine
+ *  gives a word it read right no certainty at all now and then ("Pump valve" before its price): it went without a word. */
+export function kept<T extends { s: string; x: number; y: number; w: number; h: number; c?: number }>(all: T[], minConf: number): T[] {
+  const sure = all.filter(w => (w.c ?? 0) >= SURE && w.h > 0);
+  const plain = (w: T) => /^[("“]?[\p{L}\p{N}][\p{L}\p{N}\p{M}.'’&/-]*[)"”.,:;]?$/u.test(w.s) && (w.s.match(/[\p{L}\p{N}]/gu) ?? []).length >= 3;
+  /* (as high as a sure word on the same line, and not over it) */
+  const beside = (w: T) => sure.some(o => Math.abs(o.y + o.h - w.y - w.h) < o.h * 0.5 && w.h > o.h * 0.6 && w.h < o.h * 1.7 && Math.min(o.x + o.w, w.x + w.w) - Math.max(o.x, w.x) < Math.min(o.w, w.w) * 0.3);
+  return all.filter(w => (w.c ?? 0) >= minConf || (plain(w) && beside(w)));
+}
 /** Under this a page is junk: a sideways scan and a photograph are read as 17 to 53, and only its sure words are kept. */
 export const JUNK = 40;
 /** Whether a page read like this may be lying on its side (a page with nothing read is empty, not turned). */
