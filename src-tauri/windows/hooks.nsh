@@ -456,6 +456,15 @@ Var PdfbrickCardWnd
     RmDir "$APPDATA\${BUNDLEID}"
     ; earlier versions of the files saved over (kept.rs): up to 2 GB of the person's own documents, which nothing
     ; could show or clear once PDFBrick is gone
-    RMDir /r "$LOCALAPPDATA\${BUNDLEID}\kept"
+    ; (a virus scanner or a closing PDFBrick can hold one of them for a moment: tried again for up to 5 seconds)
+    StrCpy $R9 0
+    ${Do}
+      RMDir /r "$LOCALAPPDATA\${BUNDLEID}\kept"
+      ${IfNot} ${FileExists} "$LOCALAPPDATA\${BUNDLEID}\kept\*.*"
+        ${ExitDo}
+      ${EndIf}
+      IntOp $R9 $R9 + 1
+      Sleep 500
+    ${LoopUntil} $R9 >= 10
   ${EndIf}
 !macroend

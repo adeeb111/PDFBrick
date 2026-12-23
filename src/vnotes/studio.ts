@@ -135,7 +135,7 @@ export function openVisualNotes(o: { text?: string; name?: string } = {}): Promi
     let seq = 0;
     const paint = async () => {
       if (!note) return;
-      const me = ++seq; await loadFonts(); if (me !== seq) return;
+      const me = ++seq; await loadFonts(); if (me !== seq || !note) return;
       const f = FONTS[note.style.font] ?? FONTS.kalam;
       drawn = drawNotes(parseNotes(note.text), note.style, words(), measurer(f.family));
       const host = box.querySelector<HTMLElement>('.vnpages'); if (!host) return;

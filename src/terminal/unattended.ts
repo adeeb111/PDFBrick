@@ -13,6 +13,10 @@ import { PAGE_SHAPE_TOOLS as PAGE_SHAPE } from '../app/pageshape';
 /** Tools that are a window to work in (drag, place, compare side by side), not a step to script. */
 export const INTERACTIVE = new Set(['form-studio', 'organize', 'screenshots', 'workflow', 'compare', 'annotate', 'sign', 'compare-forms', 'fill-many', 'factory', 'print-files', 'photo-map', 'crop', 'web-studio', 'collect', 'photo-details', 'bookmarks']);
 
+/** Tools that ask nothing: they begin at once. Started only to look for settings, they started Word, which stayed
+ *  running out of sight after the lookup had given up. */
+const NO_SETTINGS = new Set(['office-to-pdf', 'html-to-pdf']);
+
 /** Tools that look at the file before they ask: on a file with nothing for them (one page to split, no bookmarks, no
  *  fields) they stop before their settings, which must not read as a tool without settings. */
 const ASKS_AFTER_LOOKING = new Set(['split', 'split-bookmarks', 'toc', 'form-data', 'fill-form']);
@@ -177,6 +181,7 @@ export const SETTINGS = { wait: 8000 };
  *  as a tool with no settings (an empty list). */
 async function lookUp(toolId: string, docId: string | null, /** files for a tool that asks for them before its settings */ extra: Output[] = []): Promise<Field[][]> {
   const def = toolById(toolId); if (!def?.load) throw new Error(`no tool called ${toolId}`);
+  if (NO_SETTINGS.has(toolId)) return [];
   parse ??= await import('../app/form');
   const tool = await (WITHOUT_WINDOW[toolId] ?? def.load)();
   const seen: Field[][] = [], gate = { over: false };

@@ -26,6 +26,15 @@ describe('settings lookup', () => {
     expect(late).toEqual(['stopped: only its settings were asked for']);
   });
 
+  it('a tool without settings is not started: Word to PDF started Word, which stayed running', async () => {
+    let started = 0;
+    for (const id of ['office-to-pdf', 'html-to-pdf']) {
+      tool(id, async () => { started++; });
+      expect(await settingsOf(id, null)).toEqual([]);
+    }
+    expect(started).toBe(0);
+  });
+
   it('works on a copy of the document, closed afterwards, and answers a first question yes on it', async () => {
     SETTINGS.wait = 2000;
     const id = await onePage(), before = controller.current(id).id;
