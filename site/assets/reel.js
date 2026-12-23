@@ -17,7 +17,7 @@
     /* (with less motion asked for, the picture stays until the button is pressed: nothing is fetched before) */
     if (!wide.matches || (calm.matches && !asked && !loaded)) return;
     if (loaded && want === chosen) return;
-    var was = loaded ? v.currentTime : 2.6, playing = loaded ? !v.paused : (asked || !calm.matches);
+    var was = loaded ? v.currentTime : 1, playing = loaded ? !v.paused : (asked || !calm.matches);
     chosen = want; loaded = true;
     v.src = v.getAttribute('data-' + want);
     /* starts on the frame its picture shows, so nothing jumps when it begins */

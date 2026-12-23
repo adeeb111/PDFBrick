@@ -11,17 +11,17 @@ body { display: flex; flex-direction: column; overflow: hidden; color: var(--d-i
 .dtop { flex: none; display: flex; align-items: center; gap: 14px; padding: 7px 14px; border-bottom: 1px solid var(--d-line); }
 .dtop a { flex: none; display: inline-flex; align-items: center; gap: 6px; min-height: 34px; padding: 0 14px; border-radius: 8px; font-weight: 600; text-decoration: none; }
 .dback { color: var(--d-ink); border: 1px solid var(--d-line); }
-.dback:hover { background: var(--d-tint); }
+@media (hover: hover) { .dback:hover { background: var(--d-tint); } }
 .dback svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 .dget { color: #fff; background: var(--d-btn); }
-.dget:hover { background: #33353B; }
+@media (hover: hover) { .dget:hover { background: #33353B; } }
 .dnote { flex: 1; margin: 0; text-align: center; color: var(--d-ink2); }
 .dnote b { color: var(--d-ink); }
 .desk { flex: 1; min-height: 0; position: relative; display: flex; gap: 8px; padding: 12px 14px 12px 6px; background: #DDE3EC; }
 .nojs { margin: auto; padding: 20px; background: #fff; border-radius: 8px; }
 .dicons { flex: none; width: 98px; display: flex; flex-direction: column; gap: 4px; overflow-y: auto; }
 .dicons button { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 7px 4px; border: 0; border-radius: 6px; background: none; color: var(--d-ink); font: inherit; font-size: 12px; line-height: 1.25; cursor: pointer; }
-.dicons button:hover { background: rgba(255,255,255,.6); }
+@media (hover: hover) { .dicons button:hover { background: rgba(255,255,255,.6); } }
 .dicons svg, .dicons img { width: 32px; height: 32px; }
 .dwin { flex: 1; min-width: 0; display: flex; flex-direction: column; border: 1px solid #B9BFCA; border-radius: 8px; overflow: hidden; background: #fff; box-shadow: 0 6px 24px rgba(27,28,31,.16); }
 .desk.max { padding: 0; }
@@ -31,16 +31,16 @@ body { display: flex; flex-direction: column; overflow: hidden; color: var(--d-i
 .dbar > span:first-of-type { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .dbtns { display: flex; align-self: stretch; }
 .dbtns button { width: 44px; border: 0; background: none; color: inherit; cursor: pointer; display: grid; place-items: center; }
-.dbtns button:hover { background: #DCDDE1; }
-.dbtns button[data-win=close]:hover { background: #C4320A; color: #fff; }
+@media (hover: hover) { .dbtns button:hover { background: #DCDDE1; } }
+@media (hover: hover) { .dbtns button[data-win=close]:hover { background: #C4320A; color: #fff; } }
 .dbtns svg { width: 11px; height: 11px; fill: none; stroke: currentColor; }
 .dwin.night .dbar { background: #1A1B1E; color: #ECEDEF; }
-.dwin.night .dbtns button:hover { background: #3A3C42; }
+@media (hover: hover) { .dwin.night .dbtns button:hover { background: #3A3C42; } }
 .pbbox { flex: 1; min-height: 0; position: relative; container: pb / size; }
 .dtask { flex: none; display: flex; align-items: center; justify-content: space-between; height: 44px; padding: 0 14px 0 8px; background: #F3F4F6; border-top: 1px solid #C9CDD5; font-size: 12px; }
 .dapps { display: flex; gap: 4px; }
 .dapps button { display: flex; align-items: center; gap: 7px; height: 34px; padding: 0 10px; border: 0; border-radius: 6px; background: none; font: inherit; color: inherit; cursor: pointer; border-bottom: 2px solid transparent; }
-.dapps button:hover { background: #E3E5EA; }
+@media (hover: hover) { .dapps button:hover { background: #E3E5EA; } }
 .dapps button[aria-pressed=true] { background: #E3E5EA; border-bottom-color: var(--d-blue); }
 .dapps svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.75; stroke-linecap: round; }
 .dsay { position: absolute; left: 50%; bottom: 14px; transform: translateX(-50%); z-index: 60; max-width: min(620px, calc(100% - 20px)); }
@@ -48,7 +48,7 @@ body { display: flex; flex-direction: column; overflow: hidden; color: var(--d-i
 .dsay p { margin: 0; }
 .dsay a { flex: none; padding: 7px 13px; border-radius: 8px; background: var(--d-btn); color: #fff; font-weight: 600; text-decoration: none; }
 .dsay button { flex: none; width: 34px; height: 34px; border: 0; border-radius: 6px; background: none; cursor: pointer; color: inherit; }
-.dsay button:hover { background: var(--d-tint); }
+@media (hover: hover) { .dsay button:hover { background: var(--d-tint); } }
 .dsay button svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 1.4; }
 .agbody { flex: 1; overflow: auto; padding: 22px; }
 .agin { max-width: 640px; margin: 0 auto; }
@@ -218,8 +218,8 @@ body { display: flex; flex-direction: column; overflow: hidden; color: var(--d-i
 & .fav .star{stroke-width:1.5px;width:15px;height:15px}
 & .fav[aria-pressed=true] .star{fill:var(--hit-ring);stroke:var(--hit-ring)}
 @media (hover:hover) and (pointer:fine){& .tile:hover{border-color:var(--accent)}
-& .tile:hover .tic{background:var(--surface);box-shadow:inset 0 0 0 1px var(--accent)}
-& .grid.list .tile:hover{border-color:#0000}
+@media (hover: hover) { & .tile:hover .tic {background:var(--surface);box-shadow:inset 0 0 0 1px var(--accent)} }
+@media (hover: hover) { & .grid.list .tile:hover {border-color:#0000} }
 & .fav:hover{background:var(--hover)}}
 & .dialog-wrap{z-index:90;background:#10121659;justify-content:center;align-items:center;display:flex;position:fixed;inset:0}
 & .dialog{background:var(--surface);border-radius:12px;flex-direction:column;gap:6px;width:340px;padding:20px;display:flex;box-shadow:0 12px 40px #10182840}
@@ -665,7 +665,7 @@ body { display: flex; flex-direction: column; overflow: hidden; color: var(--d-i
 .pb .pgin mark { background: #FFE7A3; color: inherit; }
 .pb .pgin mark.on { background: #F0B400; }
 .pb .editpage button.ln { cursor: text; }
-.pb .editpage button.ln:hover { box-shadow: 0 0 0 1px #2457C5; }
+@media (hover: hover) { .pb .editpage button.ln:hover { box-shadow: 0 0 0 1px #2457C5; } }
 .pb .pgin .ln[contenteditable] { box-shadow: 0 0 0 1px #2457C5; min-width: 20px; cursor: text; }
 .pb .pgin .ln[contenteditable]:focus-visible { outline: 0; box-shadow: 0 0 0 1.5px #2457C5; }
 .pb .pgin button.ln:focus-visible { outline: 2px solid #2457C5; outline-offset: 1px; }
@@ -687,7 +687,7 @@ body { display: flex; flex-direction: column; overflow: hidden; color: var(--d-i
 .pb .osdlg { width: min(560px, 100%); }
 .pb .osfiles { display: grid; gap: 2px; margin: 12px 0; max-height: 44cqh; overflow: auto; }
 .pb .osfiles label { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border-radius: 6px; cursor: pointer; }
-.pb .osfiles label:hover { background: var(--hover); }
+@media (hover: hover) { .pb .osfiles label:hover { background: var(--hover); } }
 .pb .osfiles label:has(:checked) { background: var(--accent-tint); }
 .pb .osfiles svg { width: 22px; height: 22px; flex: none; }
 .pb .osfiles small { margin-left: auto; color: var(--muted); }
@@ -695,7 +695,7 @@ body { display: flex; flex-direction: column; overflow: hidden; color: var(--d-i
 .pb .askdemo { display: flex; flex-wrap: wrap; gap: 6px; padding: 8px 12px 0; }
 .pb .askdemo small { flex: 0 0 100%; color: var(--muted); font-size: 12px; }
 .pb .askdemo button { padding: 6px 10px; border: 1px solid var(--line-strong); border-radius: 14px; background: var(--surface); color: var(--text); font: inherit; font-size: 12px; cursor: pointer; }
-.pb .askdemo button:hover { background: var(--hover); }
+@media (hover: hover) { .pb .askdemo button:hover { background: var(--hover); } }
 .pb .grid .cellin { position: absolute; z-index: 3; border: 2px solid var(--ink); padding: 0 3px; font: inherit; background: var(--surface); color: var(--text); }
 .pb .hinttip { position: fixed; z-index: 50; max-width: 260px; padding: 8px 10px; border-radius: 6px; background: #1B1C1F; color: #fff; font-size: 12px; }
 .pb.dark .hinttip { background: #ECEDEF; color: #1B1C1F; }
@@ -725,4 +725,11 @@ body { display: flex; flex-direction: column; overflow: hidden; color: var(--d-i
   .pb .askdemo { flex: none; flex-wrap: nowrap; overflow-x: auto; padding-bottom: 4px; }
   .pb .askdemo small, .pb .askpanel .askfoot { display: none; }
   .pb .askdemo button { flex: none; }
+}
+/* fingers: the bars' buttons are as tall as a fingertip */
+@media (pointer: coarse) {
+  .dbtns button { min-height: 44px; min-width: 44px; }
+  .dbar { height: auto; min-height: 44px; }
+  .pb .titlebar, .pb .ribbon, .pb .wtrow, .pb .wribbon, .pb .readbar, .pb .toolbar, .pb .sbar { height: auto; min-height: 48px; }
+  .pb :is(.titlebar, .ribbon, .wtrow, .wribbon, .readbar, .toolbar, .sbar) :is(button, select, [role="tab"]):not([hidden]) { min-height: 44px; min-width: 40px; }
 }
