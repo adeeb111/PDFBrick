@@ -90,7 +90,7 @@ button:disabled { cursor: default; opacity: .45; }
 .filetab[aria-selected="true"] { background: var(--bg); color: var(--text); font-weight: 500; }
 /* the way back to the start screen stays put while the tabs of many files scroll under it */
 .filetab.hometab { padding: 0 10px; flex: none; position: sticky; inset-inline-start: 0; z-index: 1; }
-.filetab.hometab:not([aria-selected="true"], :hover) { background: var(--surface); }
+.hometab { background: var(--surface); }
 .filetab .pinmark { flex: none; margin-inline-end: -4px; color: var(--muted); }
 .filetab .dot { width: 6px; height: 6px; border-radius: 3px; background: var(--accent); }
 .iconbtn { display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px; border: 0; border-radius: 6px; background: none; color: var(--muted); }
