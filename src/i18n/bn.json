@@ -10318,5 +10318,6 @@
   "no changes": "পরিবর্তন নয়",
   "no copying": "কপি নয়",
   "no printing": "প্রিন্ট নয়",
-  "Password protect: {limits}": "পাসওয়ার্ড সুরক্ষা: {limits}"
+  "Password protect: {limits}": "পাসওয়ার্ড সুরক্ষা: {limits}",
+  "Save changes to {name}?": "{name}-এর পরিবর্তন সংরক্ষণ করবেন?"
 }

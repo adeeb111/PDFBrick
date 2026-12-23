@@ -12920,5 +12920,6 @@
   "no changes": "بدون تعديل",
   "no copying": "بدون نسخ",
   "no printing": "بدون طباعة",
-  "Password protect: {limits}": "حماية بكلمة مرور: {limits}"
+  "Password protect: {limits}": "حماية بكلمة مرور: {limits}",
+  "Save changes to {name}?": "هل تريد حفظ التغييرات في {name}؟"
 }

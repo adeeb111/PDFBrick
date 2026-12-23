@@ -10961,5 +10961,6 @@
   "no changes": "sin cambios",
   "no copying": "sin copiar",
   "no printing": "sin imprimir",
-  "Password protect: {limits}": "Proteger con contraseña: {limits}"
+  "Password protect: {limits}": "Proteger con contraseña: {limits}",
+  "Save changes to {name}?": "¿Guardar los cambios en {name}?"
 }

@@ -14,6 +14,12 @@ new, Windows may still ask once: choose More info, then Run anyway.
 ## Fixed
 - Word to PDF: pictures could be missing when PDFBrick made the PDF itself; Windows drawings (WMF, EMF) show now
 - 86 problems found in 1.2 by a tester, in Excel files, OCR, printing, PDF tools, projects, Word, Slides and Web Studio
+- Word files keep clause numbers, cross references, columns, sections and form answers when a word is changed
+- PowerPoint files that are not wide screen keep their size when saved
+- Sheets, Database and Dashboard read an amount such as 1.250 € the same way, and say so when it could be read two ways
+- Unsaved work in Sheets is offered again after a crash
+- Terminal: rm, mv, cp and > could remove or overwrite files that a shell leaves alone
+- Compare and Remove repeated pages see a single changed digit
 - Sheets: VLOOKUP and MATCH with blank rows below the table, MAXIFS, DSUM, percentiles and time totals gave wrong numbers
 - Redact: words could stay in hidden parts of a file, or in a kept copy
 - CSV files keep codes such as 00012 and 16-digit numbers as written
