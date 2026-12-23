@@ -5,8 +5,8 @@ import { afterAll, describe, expect, it, beforeEach, vi } from 'vitest';
 const app = vi.hoisted(() => ({ state: { activeDoc: null as string | null, workspace: 'home', atStart: false, currentPage: 0, prefs: { aiMode: 'offline', aiModel: '' } as Record<string, string>, search: { query: '', hits: [] } }, docs: [] as { id: string; name: string }[] }));
 vi.mock('../src/app/state', () => ({ renderer: {}, state: app.state, controller: { list: () => app.docs, current: () => ({ id: 'r', bytes: new Uint8Array(5), pageCount: 1 }), get: () => ({}), setLowMemory: () => {} }, refresh: () => {}, onRefresh: () => {} }));
 import { understand, watermarkText, wordsOf, nameSaid, propertySaid } from '../src/agent/understand';
-import { planBefore, openFor, openCite, namesAnother, namesOthers, type OpenFile } from '../src/agent/plan-files';
-import { blankAt, markUnseen, unseenIn, type PageLook, type Pixels } from '../src/agent/seen';
+import { namedOpen, planBefore, openFor, openCite, namesAnother, namesOthers, type OpenFile } from '../src/agent/plan-files';
+import { blankAt, markUnseen, unseenIn, withoutInk, type PageLook, type Pixels } from '../src/agent/seen';
 import { notEnglish } from '../src/agent/lang';
 import type { Msg, Reply } from '../src/agent/chat';
 import { tokens } from '../src/agent/words';
@@ -58,6 +58,15 @@ describe('words to write end where the sentence goes on', () => {
     expect(mark('add a watermark saying Sales and Marketing')).toBe('SALES AND MARKETING');
     expect(mark('add a watermark saying Do not copy')).toBe('DO NOT COPY');
   });
+  it('"and" belongs to the words unless a step really follows', async () => {
+    for (const [said, words] of [['Read and sign', 'READ AND SIGN'], ['Name and title', 'NAME AND TITLE'], ['Print and sign here', 'PRINT AND SIGN HERE'], ['Cut and split', 'CUT AND SPLIT'], ['Checked and numbered', 'CHECKED AND NUMBERED'], ['Lock and key', 'LOCK AND KEY'], ['Signed and stamped', 'SIGNED AND STAMPED'], ['Read and do not share', 'READ AND DO NOT SHARE']]) {
+      expect(mark(`add a watermark saying ${said}`)).toBe(words);
+      expect(await ids(`add a watermark saying ${said}`)).toEqual(['watermark']);
+    }
+    for (const rest of ['and compress it', 'and rotate the pages', 'and save', 'and save it as a copy', 'and add page numbers', 'and make it smaller', 'and set the title to Lease', 'then password protect it', 'plus page numbers', 'and compres it']) expect(mark(`add a watermark saying Read and sign ${rest}`)).toBe('READ AND SIGN');
+    expect(await ids('add a watermark saying Read and sign and compress it')).toEqual(expect.arrayContaining(['watermark', 'compress']));
+    expect(nameSaid('combine them, called Name and title')).toBe('Name and title');
+  });
   it('asks for the step after it, and nothing the words themselves say', async () => {
     expect(await ids('add a watermark saying DRAFT and compress it')).toEqual(expect.arrayContaining(['watermark', 'compress']));
     expect(await ids('add a watermark saying "Do not compress"')).toEqual(['watermark']);
@@ -99,6 +108,15 @@ describe('the files a request is for', () => {
     expect(namesAnother('also number the lease', plan(FLOW, { files: [openCite(B)] }), open)).toBe(true);
     expect(namesAnother('also number the pages', plan(FLOW, { files: [openCite(B)] }), open)).toBe(false);
   });
+  it('a short file name counts only when it is said whole, with its ending', () => {
+    const a = { id: '3', name: 'a.pdf' }, w = { id: '4', name: 'Watermark.pdf' }, all = [A, a, w];
+    expect(namedOpen('make a pdf smaller', all)).toEqual([]);
+    expect(namedOpen('add a watermark', all)).toEqual([]);
+    expect(namedOpen('compress a.pdf', all)).toEqual([a]);
+    expect(namedOpen('compress data.pdf', all)).toEqual([]);
+    expect(namedOpen('number the lease', all)).toEqual([A]);
+    expect(openFor('add a watermark', all, '1')).toEqual([A]);
+  });
   it('leaves files it cannot know alone', () => {
     expect(namesOthers('combine the March invoices')).toBe(true);
     expect(openFor('combine the March invoices', open, '1', true)).toEqual([]);
@@ -111,13 +129,31 @@ describe('words a reader cannot see', () => {
   const page = (ink: (x: number, y: number) => number): Pixels => { const data = new Uint8ClampedArray(W * H * 4); for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) data.set([ink(x, y), ink(x, y), ink(x, y), 255], (y * W + x) * 4); return { data, width: W, height: H }; };
   const px = page((x, y) => (y >= 10 && y < 20 && x % 3 === 0 ? 0 : 255));
   const pieces = [{ text: 'Rent is 900', box: { x: 10, y: 10, w: 80, h: 10 } }, { text: 'Rent is 5', box: { x: 10, y: 50, w: 80, h: 10 } }, { text: 'Fee is 70', box: { x: 400, y: 10, w: 80, h: 10 } }];
-  const look = (scan = false): PageLook => ({ pieces, px, scale: 1, scan });
+  const look = (layer = false): PageLook => ({ pieces: pieces.map(p => ({ ...p, layer })), px, scale: 1 });
   const answer = (path: string, quote: string): Reply => ({ kind: 'answer', text: quote, cites: [{ path, name: 'A.pdf', where: 'Page 1', page: 1, quote }], from: 'files', fixed: [] });
   it('are one flat colour on the page, or off it', () => {
     expect(blankAt(px, pieces[0].box, 1)).toBe(false);
     expect(blankAt(px, pieces[1].box, 1)).toBe(true);
     expect(blankAt(px, pieces[2].box, 1)).toBe(true);
     expect(unseenIn('Rent is 900', pieces, p => blankAt(px, p.box, 1))).toEqual([]);
+  });
+  it('pale grey is seen, all but white is not', () => {
+    const at = (v: number) => blankAt(page((x, y) => (y >= 10 && y < 20 && x % 3 === 0 ? v : 255)), pieces[0].box, 1);
+    expect(at(242)).toBe(false); expect(at(252)).toBe(true);
+  });
+  it('words without ink are told from white ones by where each text starts, turned pages too', async () => {
+    const { PDFDocument, StandardFonts, PDFOperator, PDFOperatorNames, PDFNumber, degrees, rgb } = await import('pdf-lib'), { textStarts } = await import('../src/agent/text-starts');
+    for (const turn of [0, 90]) {
+      const d = await PDFDocument.create(), f = await d.embedFont(StandardFonts.Helvetica), p = d.addPage([400, 300]);
+      const mode = (n: number) => p.pushOperators(PDFOperator.of(PDFOperatorNames.SetTextRenderingMode, [PDFNumber.of(n)]));
+      mode(3); p.drawText('layer words', { x: 50, y: 200, size: 12, font: f }); mode(0);
+      p.drawText('white words', { x: 50, y: 100, size: 12, font: f, color: rgb(1, 1, 1) });
+      p.setRotation(degrees(turn));
+      const starts = textStarts(d, p), box = (y: number) => (turn ? { x: y - 2, y: 50, w: 12, h: 60 } : { x: 50, y: 300 - y - 10, w: 60, h: 12 });
+      expect(starts).toHaveLength(2);
+      expect(withoutInk(box(200), starts)).toBe(true);
+      expect(withoutInk(box(100), starts)).toBe(false);
+    }
   });
   it('are marked on the source, whatever the file is called there', async () => {
     for (const path of ['open:A.pdf', 'tab:1', 'C:/x/A.pdf']) {

@@ -157,14 +157,32 @@ export function wordsOf(said: string): string {
   let out = said.split(/[,;\n]|[.!?](?=\s|$)/)[0];
   const m = [ON_THE_FILES.exec(out), IN_A_LOOK.exec(out)].filter(x => x && x.index > 0).map(x => x!.index);
   if (m.length) out = out.slice(0, Math.min(...m));
-  for (const a of out.matchAll(/\s+(?:and\s+then|and|then|but|plus|also)\s+(?:(?:also|then|please|just|with|a|the)\s+)*(\S+)(?:\s+(\S+))?/gi)) {
-    if (!a.index) continue;
-    const next = tokens(a[1])[0]?.word ?? '', two = `${next} ${tokens(a[2] ?? '')[0]?.word ?? ''}`;
-    if (BRICK_PHRASES.some(([, ps]) => ps.some(p => (p.includes(' ') ? p === two : p === next))) || DOES.test(a[1])) { out = out.slice(0, a.index); break; }
+  for (const a of out.matchAll(/\s+(?:and\s+then|and|then|but|plus|also)\s+(?=\S)/gi)) {
+    if (a.index && stepFollows(out.slice(a.index + a[0].length))) { out = out.slice(0, a.index); break; }
   }
   return out.trim();
 }
-const DOES = /^(add|make|turn|put|remove|delete|drop|keep|send|save|rotate|convert|split|number|sign|fill|lock|set|give|call|name|title|author|subject|don['’]?t|do)$/i;
+/* what an order is about: "rotate it", "number the pages" */
+const IT = '(?:it|them|this|these|those|the|each|every|everything|all|both|pages?|files?)\\b';
+const PART = '(?:page\\s+numbers?|numbers?|numbering|password|watermark|stamp|blank\\s+page|empty\\s+page|cover|title|author|subject)\\b';
+/** True when the words after an "and" ask for a step a flow has: "compress it", "a password", "make it smaller". Words
+ *  that may as well be part of what to write ("Read and sign", "Name and title", "Cut and split") do not count. */
+const ORDER = new RegExp(`^(?:(?:also|then|please|just|finally|now)\\s+)*(?:${[
+  '(?:do\\s+not|don[\'’]?t|never)\\s+(?:compress|shrink|rotate|merge|combine|flatten|encrypt|watermark)\\b',
+  '(?:compress|shrink|rotate|merge|combine|flatten|encrypt|ocr|paginate|resize|password[\\s-]+protect)(?=$|\\s)',
+  `(?:reduce|convert|turn|reverse|lock|protect|number|stamp|watermark|clean|join|sanitize|sanitise|optimi[sz]e|zip|straighten|archive|darken)\\s+(?:up\\s+)?${IT}`,
+  'make\\s+(?:(?:it|them|the|all|everything|each|every|these|this|one)\\b|(?:a|an)\\s+(?:pdf|booklet|web|word|single|copy)\\b)',
+  'save(?=$|\\s+(?:it|them|as|to|the\\s+(?:file|result|copy))\\b)',
+  `(?:add|put|insert|include|apply|set|change)\\s+(?:\\S+\\s+){0,2}?${PART}`,
+  '(?:put|join|fit)\\s+(?:it|them|everything|all)\\b',
+  '(?:remove|delete|strip|drop)\\s+(?:\\S+\\s+){0,2}?(?:comments?|metadata|properties|hidden|personal|pages?)\\b',
+  'keep\\s+(?:only\\s+)?(?:the\\s+)?(?:first|last|pages?)\\b',
+  '(?:name|call|title)\\s+(?:it|them|the)\\b',
+  '(?:the\\s+)?(?:title|author|subject)\\s+(?:to|as|is|=)(?=\\s)',
+  '(?:with\\s+)?(?:a\\s+password|(?:the\\s+)?page\\s+numbers?)\\b',
+].join('|')})`, 'i');
+/* (typing slips count too: "and compres it") */
+const stepFollows = (rest: string) => ORDER.test(rest) || (!/^\S+(?:ed|ing|ion)\b/i.test(rest) && ORDER.test(tokens(rest).slice(0, 6).map(t => (t.fixed ? t.word : t.said)).join(' ')));
 const QUOTED = /["“”]([^"“”]{1,120})["“”]|(?<=^|\s)['‘]([^'’]{1,120})['’](?=$|[\s,.;!?])/;
 /** Words to write said after "saying" and the like, or in quotes after `of` (watermark, stamp): the words, and all of
  *  what was said for them, to leave out where the rest of the request is read. */
