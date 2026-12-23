@@ -4,11 +4,11 @@
 import { describe, it, expect, afterEach, vi } from 'vitest';
 vi.mock('../src/app/state', () => ({ unsavedElsewhere: new Set(), studioUnsaved: { of: () => false }, state: { prefs: {} }, refresh: () => undefined }));
 vi.mock('../src/project/project', () => ({ currentProject: () => null, keepWorkbook: () => undefined, noteShift: () => undefined, forgetShifts: () => undefined, usesOf: () => [] }));
-const H = vi.hoisted(() => ({ written: [] as { path: string; bytes: Uint8Array; stamp?: string }[], next: '' }));
+const H = vi.hoisted(() => ({ written: [] as { path: string; bytes: Uint8Array; stamp?: string }[], next: '', slow: null as Promise<void> | null, fail: false }));
 vi.mock('../src/app/native', async orig => ({ ...(await orig<object>()), isTauri: () => true, fileOwner: async () => undefined, claimFile: async () => false, fileStamp: async () => undefined,
   saveToPath: async (path: string, bytes: Uint8Array, _o: boolean, stamp?: string) => { H.written.push({ path, bytes, stamp }); return 'S9'; },
   pickSave: async () => ({ token: 't', path: H.next, kind: H.next.split('.').pop() }),
-  writePlace: async (p: { path: string }, bytes: Uint8Array, got?: { stamp?: string }) => { H.written.push({ path: p.path, bytes }); if (got) got.stamp = 'NEW'; return p.path; } }));
+  writePlace: async (p: { path: string }, bytes: Uint8Array, got?: { stamp?: string }) => { if (H.slow) await H.slow; if (H.fail) throw new Error('disk full'); H.written.push({ path: p.path, bytes }); if (got) got.stamp = 'NEW'; return p.path; } }));
 
 const { openSheet, sheetInFront, unsavedSheets } = await import('../src/office/sheet');
 const { newSheet } = await import('../src/office/sheet-io');
@@ -23,7 +23,7 @@ const open = (origin?: { path: string; stamp: string }) => {
   const cell = (r: number, c: number) => sheetInFront()!.sheets[0].cells.get(`${r},${c}`);
   return { el, grid, bar, key, type, cell };
 };
-afterEach(() => { document.querySelectorAll('.sheetapp, .dialog-wrap, .menu').forEach(e => e.remove()); H.written.length = 0; });
+afterEach(() => { document.querySelectorAll('.sheetapp, .dialog-wrap, .menu').forEach(e => e.remove()); H.written.length = 0; H.slow = null; H.fail = false; });
 
 describe('the formula bar', () => {
   it('keeps what was typed when another cell is clicked, and then shows that cell', () => {
@@ -118,5 +118,40 @@ describe('Tab and Enter', () => {
     put('a', 'Tab'); put('b', 'Tab'); put('c', 'Enter'); put('d', 'Tab'); put('e', 'Enter'); put('f', 'Enter'); put('g', 'Tab'); key('ArrowRight'); put('h', 'Enter'); put('i', 'Enter');
     const c = sheetInFront()!.sheets[0].cells;
     expect(['0,0', '0,1', '0,2', '1,0', '1,1', '2,0', '3,0', '3,2', '4,2'].map(k => c.get(k)).join('')).toBe('abcdefghi');
+  });
+});
+
+describe('Tab, away and back', () => {
+  it('Enter goes down after a click elsewhere and a click back on the cell Tab ended on', () => {
+    const { grid, key } = open();
+    const at = (r: number, c: number) => grid.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true, clientX: 46 + 96 * c + 10, clientY: 24 + 24 * r + 5 }));
+    key('Tab'); key('Tab'); at(5, 0); at(0, 2); key('Enter'); key('x'); key('Enter', grid.querySelector<HTMLElement>('.cedit')!);
+    const c = sheetInFront()!.sheets[0].cells; expect(c.get('1,2')).toBe('x'); expect(c.get('1,0')).toBeUndefined();
+  });
+});
+
+describe('while Save as is still writing', () => {
+  const inFile = async (b: Uint8Array) => { const { unzipSync, strFromU8 } = await import('fflate'), z = unzipSync(b); return Object.keys(z).filter(k => /sheet1|sharedStrings/.test(k)).map(k => strFromU8(z[k])).join(''); };
+  const begin = async (origin = true) => {
+    const o = open(origin ? { path: 'C:\\w\\Budget.xlsx', stamp: 'S1' } : undefined); let go = () => {}; H.slow = new Promise<void>(r => { go = r; }); H.next = 'C:\\w\\Two.xlsx';
+    o.type('200'); o.el.querySelector<HTMLElement>('[data-c="saveas"]')!.click(); document.querySelector<HTMLElement>('.newmenu [data-k="xlsx"]')!.click(); await tick(60);
+    return { ...o, go };
+  };
+  it('counts as unsaved, and closing asks', async () => {
+    const { el, go } = await begin();
+    expect(unsavedSheets()).toEqual(['Budget']);
+    el.querySelector<HTMLElement>('.sgroup [data-c="close"]')!.click(); await vi.waitFor(() => expect(document.querySelector('.dialog-wrap')).toBeTruthy()); expect(el.isConnected).toBe(true); go();
+  });
+  it('a write that fails leaves it unsaved', async () => {
+    const { el, go } = await begin(); H.fail = true; go(); await tick(60);
+    expect(H.written).toHaveLength(0); expect(el.isConnected).toBe(true); expect(unsavedSheets()).toEqual(['Budget']);
+  });
+  for (const origin of [true, false]) it(`Ctrl+S waits, then writes the newer work into the new file${origin ? '' : ' (a new workbook)'}`, async () => {
+    const { grid, key, type, go } = await begin(origin);
+    type('300'); key('s', grid, { ctrlKey: true }); await tick(60); expect(H.written).toHaveLength(0);
+    go(); await vi.waitFor(() => expect(H.written).toHaveLength(2));
+    expect(H.written.map(w => w.path)).toEqual(['C:\\w\\Two.xlsx', 'C:\\w\\Two.xlsx']);
+    expect(await inFile(H.written[0].bytes)).toContain('200'); expect(await inFile(H.written[1].bytes)).toContain('300');
+    await vi.waitFor(() => expect(unsavedSheets()).toEqual([]));
   });
 });

@@ -18,10 +18,16 @@ export class SaveLine {
   run<T>(save: () => Promise<T>): Promise<T> {
     if (this.next) return this.next as Promise<T>;
     if (!this.now) return this.begin(save);
-    const next = this.now.then(() => undefined, () => undefined).then(() => { this.next = null; return this.begin(save); });
+    const next = this.free().then(() => { this.next = null; return this.begin(save); });
     this.next = next;
     return next;
   }
+  /** A save of its own (Save as, into the place just picked): waits its turn too, and is never taken for one that waits. */
+  async alone<T>(save: () => Promise<T>): Promise<T> {
+    while (this.now || this.next) await (this.next ?? this.now)!.catch(() => undefined);
+    return this.begin(save);
+  }
+  private async free() { while (this.now) await this.now.catch(() => undefined); }
   private begin<T>(save: () => Promise<T>): Promise<T> {
     const p = save(), end = () => { if (this.now === p) this.now = null; };
     this.now = p; p.then(end, end);

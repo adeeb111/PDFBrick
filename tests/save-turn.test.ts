@@ -57,3 +57,10 @@ describe('every write names its turn', () => {
     expect(olderSave(new Error('CHANGED: x'))).toBe(false);
   });
 });
+
+it('a Save as waits its turn and is never dropped for a save already waiting', async () => {
+  const line = new SaveLine(), did: string[] = [], step = (n: string) => async () => { did.push(`${n}+`); await new Promise(r => setTimeout(r, 5)); did.push(`${n}-`); };
+  await Promise.all([line.run(step('a')), line.alone(step('as')), line.run(step('b')), line.run(step('c')), line.alone(step('as2'))]);
+  expect(did.filter(x => x.endsWith('+')).sort()).toEqual(['a+', 'as+', 'as2+', 'b+']);
+  for (let i = 0; i < did.length; i += 2) expect(did[i + 1]).toBe(did[i].replace('+', '-'));
+});

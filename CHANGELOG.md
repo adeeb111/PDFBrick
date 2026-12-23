@@ -122,6 +122,8 @@ Holds everything made for 1.2.1, which was not released.
 - OCR keeps a plain word on a line it reads well, also when the engine gives it no certainty
 - Slides: Undo goes back in the order things were done, also past a new, moved or deleted slide, and shows the slide it changed
 - Slides: saving as PDF says that the speaker notes are not in it
+- Sheets: a workbook counts as unsaved until Save as has written the file, and Ctrl+S meanwhile waits for it
+- Sheets: a CSV in UTF-16 or Windows text is saved back in its own encoding
 - Sheets: Enter after a row filled with Tab goes to the start of the next row
 - Chart from Excel: every kind of chart can be picked
 - Draw: a note left empty is no longer put in the saved file

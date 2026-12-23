@@ -742,16 +742,17 @@ export function openSheet(file?: { name: string; bytes: Uint8Array }, wb?: Workb
     grid.focus({ preventScroll: true }); draw();
     return true;
   }
-  /** A row filled with Tab: where it began, and the cell Tab went to last. */
-  let tabRow: { from: number; r: number; c: number } | null = null;
+  /** A row filled with Tab: where it began, and the selection Tab left (any other way of going to a cell makes a new one,
+   *  so a click elsewhere and back ends the row). */
+  let tabRow: { from: number; at: typeof sel } | null = null;
   function tabMove(back: boolean) {
-    const from = tabRow && tabRow.r === sel.r && tabRow.c === sel.c ? Math.min(tabRow.from, sel.c) : sel.c;
-    move(0, back ? -1 : 1); tabRow = { from: Math.min(from, sel.c), r: sel.r, c: sel.c };
+    const from = tabRow?.at === sel ? Math.min(tabRow.from, sel.c) : sel.c;
+    move(0, back ? -1 : 1); tabRow = { from: Math.min(from, sel.c), at: sel };
   }
   /** Enter at the end of a row filled with Tab goes to the start of the next one, as in Excel. */
   function enterMove(up: boolean) {
     const t0 = tabRow; tabRow = null;
-    if (!up && t0 && t0.r === sel.r && t0.c === sel.c) move(1, t0.from - sel.c); else move(up ? -1 : 1, 0);
+    if (!up && t0?.at === sel) move(1, t0.from - sel.c); else move(up ? -1 : 1, 0);
   }
   function move(dr: number, dc: number, extend = false) {
     hidSync();
@@ -2142,7 +2143,7 @@ export function openSheet(file?: { name: string; bytes: Uint8Array }, wb?: Workb
   /* what a save into the CSV leaves out is agreed to once for this window, and asked again only when there is more */
   let csvAgreed = '';
   /** Saves this sheet's values back into the CSV or TSV it came from, in that file's own shape. True when saved. */
-  async function saveBackCsv(): Promise<boolean> {
+  async function saveBackCsv(): Promise<boolean | 'menu'> {
     const at = opts.csv!, shown = at.path.split(/[\\/]/).pop() ?? `${name}.csv`;
     const C = await import('./sheet-csv');
     calc.reset();
@@ -2161,7 +2162,7 @@ export function openSheet(file?: { name: string; bytes: Uint8Array }, wb?: Workb
       toast(n.changedElsewhere(e) ? t('{name} was changed by another program after it was opened here, so it was not saved over. Choose where to save.', { name: shown })
         : n.missingFile(e) ? t('{name} is no longer where it was opened from. Choose where to save.', { name: shown })
         : t('Not saved: {reason}', { reason: String((e as Error)?.message ?? e) }), 'bad');
-      return saveMenu();
+      return 'menu';
     }
     savedBytes = null; markSaved();
     toast(t('Saved to {path}.', { path: plainPath(at.path) }));
@@ -2173,9 +2174,19 @@ export function openSheet(file?: { name: string; bytes: Uint8Array }, wb?: Workb
   const line = new SaveLine();
   async function save(): Promise<boolean> {
     finishEdit(true);
-    if (!opts.origin && !(opts.csv && file)) return saveMenu();
+    const toMenu = () => !opts.origin && !(opts.csv && file);
+    if (toMenu() && !writing) return saveMenu();
     writing++;
-    try { return await line.run(() => (opts.origin ? saveBackXlsx() : saveBackCsv())); } finally { writing--; copies.touch(); }
+    let r: boolean | 'menu';
+    /* (which file it goes into is looked at when its turn comes: a Save as before it may have moved the workbook) */
+    try { r = await line.run<boolean | 'menu'>(async () => (toMenu() ? 'menu' : opts.origin ? saveBackXlsx() : saveBackCsv())); } finally { writing--; copies.touch(); }
+    return r === 'menu' ? el.isConnected && saveMenu() : r;
+  }
+  /** A Save as while it writes: in the same line as Ctrl+S, and unsaved (its crash copy kept, asked about on closing)
+   *  until the file is there. */
+  async function writingIn<T>(fn: () => Promise<T>): Promise<T> {
+    writing++;
+    try { return await line.alone(fn); } finally { writing--; copies.touch(); }
   }
   /** A save that did not go through: what was unsaved before it still is. */
   const notSaved = (was: boolean) => { dirty = dirty || was; if (dirty) savedSnap = null; copies.touch(); };
@@ -2237,41 +2248,48 @@ export function openSheet(file?: { name: string; bytes: Uint8Array }, wb?: Workb
   async function saveAs(k: string): Promise<boolean> {
     calc.reset();
     if (k === 'xlsx' && !(await okToSaveSheet(book.find(s => s.lost?.length)?.lost, file?.name ?? `${name}.xlsx`))) return false;
-    if (k === 'project') { const was = dirty; dirty = false; let n: number; try { noteMoves(); n = await keepWorkbook({ id: wbId, name, book: bookFromJson(bookToJson(book)) }); } catch (e) { notSaved(was); throw e; } savedBytes = null; inFile = true; markSaved(); toast(n ? tn(n, 'Kept in project {project}. {n} live item in your documents can take the new values: the bar at the top asks. Save the project from its menu at the top.', 'Kept in project {project}. {n} live items in your documents can take the new values: the bar at the top asks. Save the project from its menu at the top.', { project: currentProject()!.name }) : t('Kept in project {project}. Save the project from its menu at the top.', { project: currentProject()!.name })); return true; }
+    if (k === 'project') return writingIn(async () => { const was = dirty; dirty = false; let n: number; try { noteMoves(); n = await keepWorkbook({ id: wbId, name, book: bookFromJson(bookToJson(book)) }); } catch (e) { notSaved(was); throw e; } savedBytes = null; inFile = true; markSaved(); toast(n ? tn(n, 'Kept in project {project}. {n} live item in your documents can take the new values: the bar at the top asks. Save the project from its menu at the top.', 'Kept in project {project}. {n} live items in your documents can take the new values: the bar at the top asks. Save the project from its menu at the top.', { project: currentProject()!.name }) : t('Kept in project {project}. Save the project from its menu at the top.', { project: currentProject()!.name })); return true; });
     // the desktop app asks where each file goes, as Save as PDF does (PB-R1-004); a browser downloads it
-    let where: string | null = null, savedKind: string = k;
     const nameFor = (x: string) => x === 'csv' ? `${name}${book.length > 1 ? `-${sheet().name}` : ''}.csv` : `${name}.${x}`;
     const N = await import('../app/native');
-    if (k === 'open') { const { openFiles } = await import('../app/actions'); await openFiles([{ name: `${name}.pdf`, bytes: await sheetsToPdf(book, calc, name) }]); if (printNotes.length) toast(printNotes.join(' ')); }
-    else if (N.isTauri()) {
+    if (k === 'open') { const { openFiles } = await import('../app/actions'); await openFiles([{ name: `${name}.pdf`, bytes: await sheetsToPdf(book, calc, name) }]); if (printNotes.length) toast(printNotes.join(' ')); return false; }
+    let place: import('../app/native').Place | null = null;
+    const why = (e: unknown) => t('Not saved: {reason}', { reason: t(String((e as Error)?.message ?? e)) });
+    if (N.isTauri()) {
       /* one dialog offers Excel, PDF and CSV, the one chosen in the menu first: the file is made for the type picked */
       const kinds = [k, ...(['xlsx', 'pdf', 'csv'] as const).filter(x => x !== k)] as ('xlsx' | 'pdf' | 'csv')[];
-      let place: import('../app/native').Place | null = null;
-      const why = (e: unknown) => t('Not saved: {reason}', { reason: t(String((e as Error)?.message ?? e)) });
       try { place = await N.pickSave(nameFor(k), kinds); } catch (e) { toast(why(e), 'bad'); return false; }
       if (!place) return false;
       if (place.kind === 'xlsx' && k !== 'xlsx' && !(await okToSaveSheet(book.find(s => s.lost?.length)?.lost, file?.name ?? `${name}.xlsx`))) { void N.forgetPlace(place); return false; }
-      const turn = nextTurn(), bytes = place.kind === 'xlsx' ? xlsxBytes() : place.kind === 'csv' ? await csvBytes() : await sheetsToPdf(book, calc, name);
-      savedKind = place.kind;
-      const was = dirty, got: { stamp?: string } = {}, o = opts.origin; if (place.kind === 'xlsx') dirty = false;
-      if (o) o.saving = true;
-      try { where = await N.writePlace(place, bytes, got, turn); } catch (e) { notSaved(was); void N.forgetPlace(place); toast(why(e), 'bad'); return false; }
-      finally { if (o) o.saving = false; }
-      if (place.kind === 'xlsx') await nowAt(where, got.stamp);
-      if (place.kind === 'xlsx' && writeNotes.length) toast(writeNotes.join(' '), 'bad');
-    } else {
-      const keep = async (n: string, b: Uint8Array, mime: string) => { where = await N.keepFile(n, b, mime); };
-      if (k === 'xlsx') { const b = xlsxBytes(), was = dirty; dirty = false; try { await keep(nameFor('xlsx'), b, 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'); } catch (e) { notSaved(was); throw e; } if (!where) notSaved(was); }
-      if (k === 'xlsx' && writeNotes.length) toast(writeNotes.join(' '), 'bad');
-      if (k === 'csv') await keep(nameFor('csv'), await csvBytes(), 'text/csv');
-      if (k === 'pdf') { await keep(nameFor('pdf'), await sheetsToPdf(book, calc, name), 'application/pdf'); if (printNotes.length) toast(printNotes.join(' ')); }
     }
-    /* only an Excel file holds the whole workbook: after a PDF or CSV the window still has unsaved work */
-    if (k === 'open' || !where) return false;
-    if (savedKind === 'xlsx') inFile = true;
-    savedBytes = null; markSaved();
-    toast(where === 'download' ? t('Saved to your downloads.') : t('Saved to {path}.', { path: plainPath(where) }));
-    return savedKind === 'xlsx';
+    return writingIn(() => writeAs(k, place));
+
+    async function writeAs(k: string, place: import('../app/native').Place | null): Promise<boolean> {
+      let where: string | null = null, savedKind: string = k;
+      calc.reset();
+      if (place) {
+        const turn = nextTurn(), bytes = place.kind === 'xlsx' ? xlsxBytes() : place.kind === 'csv' ? await csvBytes() : await sheetsToPdf(book, calc, name);
+        savedKind = place.kind;
+        const was = dirty, got: { stamp?: string } = {}, o = opts.origin; if (place.kind === 'xlsx') dirty = false;
+        if (o) o.saving = true;
+        try { where = await N.writePlace(place, bytes, got, turn); } catch (e) { notSaved(was); void N.forgetPlace(place); toast(why(e), 'bad'); return false; }
+        finally { if (o) o.saving = false; }
+        if (place.kind === 'xlsx') await nowAt(where, got.stamp);
+        if (place.kind === 'xlsx' && writeNotes.length) toast(writeNotes.join(' '), 'bad');
+      } else {
+        const keep = async (n: string, b: Uint8Array, mime: string) => { where = await N.keepFile(n, b, mime); };
+        if (k === 'xlsx') { const b = xlsxBytes(), was = dirty; dirty = false; try { await keep(nameFor('xlsx'), b, 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'); } catch (e) { notSaved(was); throw e; } if (!where) notSaved(was); }
+        if (k === 'xlsx' && writeNotes.length) toast(writeNotes.join(' '), 'bad');
+        if (k === 'csv') await keep(nameFor('csv'), await csvBytes(), 'text/csv');
+        if (k === 'pdf') { await keep(nameFor('pdf'), await sheetsToPdf(book, calc, name), 'application/pdf'); if (printNotes.length) toast(printNotes.join(' ')); }
+      }
+      /* only an Excel file holds the whole workbook: after a PDF or CSV the window still has unsaved work */
+      if (!where) return false;
+      if (savedKind === 'xlsx') inFile = true;
+      savedBytes = null; markSaved();
+      toast(where === 'download' ? t('Saved to your downloads.') : t('Saved to {path}.', { path: plainPath(where) }));
+      return savedKind === 'xlsx';
+    }
   }
   draw(); grid.focus();
   return true;

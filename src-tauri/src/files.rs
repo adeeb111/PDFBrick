@@ -1734,7 +1734,8 @@ pub(crate) fn looks_like_html(bytes: &[u8]) -> bool {
     !text.contains('\0') && text.trim_start_matches('\u{feff}').trim_start().starts_with('<')
 }
 
-/// A CSV or TSV: text (UTF-8, no zero bytes), never a PDF or a zip package sent by mistake.
+/// A CSV or TSV: text, never a PDF or a zip package sent by mistake. It goes back in the encoding it came in: UTF-8,
+/// UTF-16 with its mark, or Windows text (one byte a letter).
 fn table_body(request: &Request<'_>) -> Result<Vec<u8>, String> {
     let bytes = body_bytes(request)?;
     if !looks_like_table(&bytes) {
@@ -1743,7 +1744,15 @@ fn table_body(request: &Request<'_>) -> Result<Vec<u8>, String> {
     Ok(bytes)
 }
 fn looks_like_table(bytes: &[u8]) -> bool {
-    std::str::from_utf8(bytes).is_ok_and(|text| !text.contains('\0') && !text.starts_with("%PDF-") && !text.starts_with("PK\u{3}\u{4}"))
+    if bytes.starts_with(b"%PDF-") || bytes.starts_with(b"PK\x03\x04") { return false; }
+    let wide = match bytes { [0xff, 0xfe, rest @ ..] => Some((rest, false)), [0xfe, 0xff, rest @ ..] => Some((rest, true)), _ => None };
+    if let Some((rest, big)) = wide {
+        let units = rest.chunks_exact(2).map(|p| if big { u16::from_be_bytes([p[0], p[1]]) } else { u16::from_le_bytes([p[0], p[1]]) });
+        return rest.len() % 2 == 0 && char::decode_utf16(units).all(|c| c.is_ok_and(|c| c != '\0'));
+    }
+    if std::str::from_utf8(bytes).is_ok() { return !bytes.contains(&0); }
+    /* Windows text: no control bytes but tab, line ends and form feed, which a picture or a program has at once */
+    bytes.iter().all(|b| *b >= 0x20 || matches!(b, b'\t' | b'\n' | b'\r' | 0x0c))
 }
 
 /// A project file: a zip, so it starts with a zip's local header.
@@ -1785,7 +1794,18 @@ mod save_tests {
         assert!(SAVES_IN_PLACE.contains(&"html") && SAVES_IN_PLACE.contains(&"htm"));
         assert!(SAVES_IN_PLACE.contains(&"epub") && SAVES_IN_PLACE.contains(&"zip"));
         assert!(SAVES_IN_PLACE.contains(&"csv") && SAVES_IN_PLACE.contains(&"tsv"));
-        assert!(looks_like_table("\u{feff}a,b\r\n1,2".as_bytes()) && !looks_like_table(b"%PDF-1.7") && !looks_like_table(b"a\0b") && !looks_like_table(&[0xff, 0xfe]));
+        assert!(looks_like_table("\u{feff}a,b\r\n1,2".as_bytes()) && !looks_like_table(b"%PDF-1.7") && !looks_like_table(b"a\0b"));
+    }
+
+    #[test]
+    fn a_csv_is_written_back_in_the_encoding_it_came_in() {
+        let text = "Name;Betrag\r\nCaf\u{e9} M\u{fc}ller;1,50 \u{20ac}\r\n";
+        let wide = |big: bool| -> Vec<u8> { format!("\u{feff}{text}").encode_utf16().flat_map(|u| if big { u.to_be_bytes() } else { u.to_le_bytes() }).collect() };
+        assert!(looks_like_table(text.as_bytes()) && looks_like_table(&wide(false)) && looks_like_table(&wide(true)));
+        assert!(looks_like_table(b"Name;Betrag\r\nCaf\xe9 M\xfcller;1,50 \x80\r\n"));
+        /* half a letter, a letter cut in two, a zero inside, and files that are not text */
+        assert!(!looks_like_table(&wide(false)[..5]) && !looks_like_table(&[0xff, 0xfe, 0x00, 0xd8]) && !looks_like_table(&[0xff, 0xfe, 0, 0]));
+        assert!(!looks_like_table(b"\xff\xd8\xff\xe0\0\x10JFIF") && !looks_like_table(b"\x89PNG\r\n\x1a\n") && !looks_like_table(b"caf\xe9\0"));
     }
 
     #[test]
