@@ -43,6 +43,8 @@ describe('dashboard from data', () => {
       const d = analyse([['Date', 'Libell\u00e9', 'D\u00e9bit', 'Cr\u00e9dit', 'Solde'], ...r]); if ('error' in d) throw new Error(d.error);
       expect(d.kpis.filter(k => !k.count).map(k => k.value)).toEqual(expect.arrayContaining([1944.7, 6400])); expect(d.kpis.some(k => /solde/i.test(k.label))).toBe(false); expect(d.top[0].label).toBe('Rent');
     }
+    /* sales beside their change run the same way, and are what is added up */
+    const s = analyse([['Month', 'Sales', 'Change'], ...[100, 120, 90, 150, 170, 160].map((v, i, a) => [`2026-0${i + 1}`, String(v), i ? String(v - a[i - 1]) : ''])]); if ('error' in s) throw new Error(s.error); expect(s.kpis[0].value).toBe(790);
     const owed = analyse([['Customer', 'Orders', 'Balance'], ['A', '2', '100'], ['B', '3', '250'], ['C', '1', '90'], ['D', '4', '300']]); if ('error' in owed) throw new Error(owed.error); expect(owed.kpis[0].value).toBe(740);
   });
   it('writes numbers the way the chosen language does', () => {

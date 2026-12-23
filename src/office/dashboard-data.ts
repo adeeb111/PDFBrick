@@ -108,6 +108,7 @@ export function currencies(units: string[]): { all: string[]; of: (u: string) =>
   return { all: one ? all.filter(u => u !== '$') : all, of: u => (one && u === '$' ? one : u) };
 }
 
+const BALANCE = /balance|solde|saldo|kontostand|running|cumulat|رصيد|ব্যাল[ো]ন্স|স্থিতি|余额|結餘|结余|残高/i;
 /** `cur`: the currency of each cell, where its format says one. */
 export function analyse(shown: string[][], comma = (1.5).toLocaleString(locale()).includes(','), num?: (number | undefined)[][], cur?: (string | undefined)[][]): Dash | { error: string } {
   /* (a percentage is added up as the figure shown: 12% counts 12) */
@@ -126,10 +127,11 @@ export function analyse(shown: string[][], comma = (1.5).toLocaleString(locale()
 
   const dateCol = head.findIndex((h, i) => share(i, v => !!month(v, dateHead(h))) >= 0.7 && (dateHead(h) || share(i, v => toNum(v) === null) > 0.5));
   const numbers = head.map((_h, i) => i).filter(i => i !== dateCol && !idLike(head[i]) && share(i, v => toNum(v) !== null) >= 0.7 && filled(i).length >= 2);
-  /* a running balance (each line's is the one before it, more or less that line's amount) is no amount to add up */
+  /* a running balance (each line's is the one before it, more or less that line's amount) is no amount to add up. Its
+     heading has to say so too: sales beside their change from the month before run the same way */
   const near = (a: number, b: number) => Math.abs(a - b) < 0.0051;
   const runs = (i: number) => {
-    const others = numbers.filter(o => o !== i); if (!others.length || data.length < 4) return false;
+    const others = numbers.filter(o => o !== i); if (!BALANCE.test(head[i]) || !others.length || data.length < 4) return false;
     const by = (line: 0 | 1) => { let n = 0, ok = 0; for (let k = 1; k < data.length; k++) { const a = numAt(data[k - 1], i), b = numAt(data[k], i); if (typeof a !== 'number' || typeof b !== 'number') continue; n++; if (!near(a, b) && others.some(o => { const v = numAt(data[k - line], o); return typeof v === 'number' && near(Math.abs(v), Math.abs(b - a)); })) ok++; } return n >= 3 && ok >= n * 0.8; };
     return by(0) || by(1);
   };

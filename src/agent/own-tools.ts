@@ -17,7 +17,7 @@ const DO_IT = /^\W*(?:please\s+)?(?:(?:can|could)\s+you\b|i\s+(?:want|need)\s+to
 const NOT_HERE = /\b(?:wi-?fi|router|account|email|bank|laptop|computer|who\s+signed|signed\s+by|when\s+(?:was|did))\b/i;
 
 /* "convert this to Word", "turn lease.pdf into an Excel file": one file made another kind. Several made one is a plan */
-const TURN = /^\W*(?:(?:please|can\s+you|could\s+you|i\s+(?:want|need)\s+to)\s+)*(?:convert|turn|change|make(?=\s+(?:it|this|\S+\.pdf)\b)|export|save|transform)\s+(?!(?:these|them|those|all|both|every)\b)(?:(?!\b(?:and|then|page|pages)\b)[^,;]){1,60}?\s*(?:to|into|as|in)\s+(?:an?\s+)?(?:(?:ms|microsoft)\s+)?(word|docx?|excel|xlsx|power\s?point|pptx)(?:\s+(?:file|document|doc|sheet|presentation|format|copy))?\W*(?:please|thanks?)?\W*$/i;
+const TURN = /^\W*(?:(?:please|can\s+you|could\s+you|i\s+(?:want|need)\s+to)\s+)*(?:convert|turn|change|make(?=\s+(?:it|this|\S+\.pdf)\b)|export|save|transform)\s+(?!(?:these|them|those|all|both|every)\b)(?:(?!\b(?:and|then|pages?|title|name|author|subject|heading|without|except|but|only|everything|word|docx?|excel|xlsx|spreadsheet|workbook|csv|slides?|presentation|powerpoint|pptx?|pictures?|photos?|images?)\b)[^,;]){1,60}?\s*(?:to|into|as|in)\s+(?:an?\s+)?(?:(?:ms|microsoft)\s+)?(word|docx?|excel|xlsx|power\s?point|pptx)(?:\s+(?:file|document|doc|sheet|presentation|format|copy))?\W*(?:please|thanks?)?\W*$/i;
 const KIND: Record<string, [string, string]> = { w: ['pdf-to-word', 'pdf to word'], d: ['pdf-to-word', 'pdf to word'], e: ['pdf-to-excel', 'pdf to excel'], x: ['pdf-to-excel', 'pdf to excel'], p: ['pdf-to-ppt', 'pdf to powerpoint'] };
 
 /** The tools a message names, each with the words that find it in the list of tools; none for any other message. */
