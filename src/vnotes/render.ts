@@ -192,7 +192,7 @@ function flow(src: string, x: number, y: number, w: number, c: Ctx, rnd: () => n
   const labels = new Map<string, string>();
   for (const l of src.split('\n')) {
     if (/^\s*(graph|flowchart)\b/i.test(l) || !l.trim()) continue;
-    const parts = l.split(/\s*(?:--\s*(.+?)\s*-->|-->|->|==>)\s*/);
+    const parts = l.split(/\s*(?:--(?!>)\s*(.+?)\s*-->|-->|->|==>)\s*/);
     if (parts.length < 2) { name(l); continue; }
     for (let i = 0; i + 2 < parts.length + 1; i += 2) { if (parts[i + 2] === undefined) break; edges.push({ a: name(parts[i]), b: name(parts[i + 2]), label: parts[i + 1] ?? '' }); }
   }

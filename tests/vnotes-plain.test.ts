@@ -30,3 +30,8 @@ it('pasted prose is laid out without AI, with every sentence kept', () => {
 it('a model\'s answer is used only when it is a page', () => {
   expect(pageOf('Here you go:\n# Tea\n## How\n- Boil')).toBe('# Tea\n## How\n- Boil'); expect(pageOf('```markdown\n# Tea\n- Boil\n```')).toContain('# Tea'); expect(pageOf('I cannot do that.')).toBeNull();
 });
+it('a diagram of three steps on one line has three boxes and no label', async () => {
+  const { drawNotes, DEFAULT_STYLE } = await import('../src/vnotes/render');
+  const svg = drawNotes(parseNotes('Tea\n\nHow\nBoil -> Steep -> Pour'), DEFAULT_STYLE, { remember: 'r', tip: 't', takeaway: 'k', warning: 'w', definition: 'd' } as never, (s, z) => s.length * z * 0.5)[0].svg;
+  for (const w of ['Boil', 'Steep', 'Pour']) expect(svg).toContain(w); expect(svg).not.toMatch(/&gt; ?Steep|> Steep/);
+});
