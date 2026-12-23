@@ -6371,13 +6371,13 @@
     "many": "رُسمت {n} صورة",
     "other": "رُسمت {n} صورة"
   },
-  "{n} picture in a format PDFBrick cannot show (such as EMF or WMF drawings)|{n} pictures in a format PDFBrick cannot show (such as EMF or WMF drawings)": {
-    "zero": "{n} صورة بصيغة لا يستطيع PDFBrick عرضها (مثل رسومات EMF أو WMF)",
-    "one": "صورة واحدة بصيغة لا يستطيع PDFBrick عرضها (مثل رسومات EMF أو WMF)",
-    "two": "صورتان بصيغة لا يستطيع PDFBrick عرضها (مثل رسومات EMF أو WMF)",
-    "few": "{n} صور بصيغة لا يستطيع PDFBrick عرضها (مثل رسومات EMF أو WMF)",
-    "many": "{n} صورة بصيغة لا يستطيع PDFBrick عرضها (مثل رسومات EMF أو WMF)",
-    "other": "{n} صورة بصيغة لا يستطيع PDFBrick عرضها (مثل رسومات EMF أو WMF)"
+  "{n} picture in a format PDFBrick cannot show (such as TIFF)|{n} pictures in a format PDFBrick cannot show (such as TIFF)": {
+    "zero": "{n} صورة بصيغة لا يستطيع PDFBrick عرضها (مثل TIFF)",
+    "one": "صورة واحدة بصيغة لا يستطيع PDFBrick عرضها (مثل TIFF)",
+    "two": "صورتان بصيغة لا يستطيع PDFBrick عرضها (مثل TIFF)",
+    "few": "{n} صور بصيغة لا يستطيع PDFBrick عرضها (مثل TIFF)",
+    "many": "{n} صورة بصيغة لا يستطيع PDFBrick عرضها (مثل TIFF)",
+    "other": "{n} صورة بصيغة لا يستطيع PDFBrick عرضها (مثل TIFF)"
   },
   "{n} picture outside the page|{n} pictures outside the page": {
     "zero": "{n} صورة خارج الصفحة",
@@ -7351,13 +7351,13 @@
   "Bottom border": "الحد السفلي",
   "No border": "بلا حدود",
   "From the file: kept as Excel has it": "من الملف: يُحفظ كما هو في Excel",
-  "{name}: {n} picture in a format this PDF cannot hold (such as EMF) is left out.|{name}: {n} pictures in a format this PDF cannot hold (such as EMF) are left out.": {
+  "{name}: {n} picture in a format this PDF cannot hold (such as TIFF) is left out.|{name}: {n} pictures in a format this PDF cannot hold (such as TIFF) are left out.": {
     "zero": "{name}: لا صور مستبعدة.",
-    "one": "{name}: صورة واحدة بصيغة لا يحملها هذا الملف PDF (مثل EMF) مستبعدة.",
-    "two": "{name}: صورتان بصيغة لا يحملها هذا الملف PDF (مثل EMF) مستبعدتان.",
-    "few": "{name}: {n} صور بصيغة لا يحملها هذا الملف PDF (مثل EMF) مستبعدة.",
-    "many": "{name}: {n} صورة بصيغة لا يحملها هذا الملف PDF (مثل EMF) مستبعدة.",
-    "other": "{name}: {n} صورة بصيغة لا يحملها هذا الملف PDF (مثل EMF) مستبعدة."
+    "one": "{name}: صورة واحدة بصيغة لا يحملها هذا الملف PDF (مثل TIFF) مستبعدة.",
+    "two": "{name}: صورتان بصيغة لا يحملها هذا الملف PDF (مثل TIFF) مستبعدتان.",
+    "few": "{name}: {n} صور بصيغة لا يحملها هذا الملف PDF (مثل TIFF) مستبعدة.",
+    "many": "{name}: {n} صورة بصيغة لا يحملها هذا الملف PDF (مثل TIFF) مستبعدة.",
+    "other": "{name}: {n} صورة بصيغة لا يحملها هذا الملف PDF (مثل TIFF) مستبعدة."
   },
   "Across the top": "في الأعلى",
   "Average": "المتوسط",
@@ -12738,7 +12738,6 @@
   "Not PDFBrick’s": "ليس من PDFBrick",
   "Removed.": "تمت الإزالة.",
   "Teach your AI app": "علّم تطبيق الذكاء الاصطناعي لديك",
-  "An AI app that opens a file by itself still sees them. Page pictures are off while this list has words.": "تطبيق الذكاء الاصطناعي الذي يفتح ملفًا بنفسه سيراها رغم ذلك. صور الصفحات متوقفة ما دامت في هذه القائمة كلمات.",
   "Back to the original": "العودة إلى الأصل",
   "Cell changed": "تم تغيير خلية",
   "Cells emptied": "تم إفراغ خلايا",
@@ -12848,5 +12847,6 @@
   "some formulas (their values stay)": "بعض الصيغ (تبقى قيمها)",
   "automatic dates and numbers": "التواريخ والأرقام التلقائية",
   "filters, rules and other extras": "عوامل التصفية والقواعد وإضافات أخرى",
-  "damaged parts": "أجزاء تالفة"
+  "damaged parts": "أجزاء تالفة",
+  "PDFBrick covers them in page pictures too. An AI app that opens a file by itself, without PDFBrick, still sees them.": "يغطيها PDFBrick في صور الصفحات أيضًا. تطبيق الذكاء الاصطناعي الذي يفتح ملفًا بنفسه، دون PDFBrick، يظل يراها."
 }

@@ -12,6 +12,7 @@ import { STYLES } from '../text/word';
 import { chartPart, readSpec } from './chart-part';
 import { chartSpecFromXml, chartSvg } from './chart';
 import { t } from '../i18n/i18n';
+import { shownAs } from './shown-pictures';
 import { mathHtml, equationXml, storeOmml } from './omml';
 import { sourcesXml, SOURCES_PROPS, readSources } from './sources';
 import { HF_KEYS, PAGE_FMTS, type HFSet, type DNoteText, type DComment, type DSect, type DStyle, type DSource, type PageFmt } from '../draw/model';
@@ -817,11 +818,11 @@ export function docxToHtml(bytes: Uint8Array): ImportedDoc {
   // a picture by its relationship id; width in points when the file gives one
   const picture = (rid: string | null, w: number, wrap = '', held = '') => {
     const target = rid ? rel.get(rid) : null, data = target ? z[`word/${target.replace(/^\.?\//, '')}`] ?? z[target.replace(/^\//, '')] : null;
-    // pictures a browser shows (PNG, JPEG, GIF, WebP, BMP); EMF and WMF drawings cannot be shown and are left out
-    const kind = target ? (/\.png$/i.test(target) ? 'png' : /\.jpe?g$/i.test(target) ? 'jpeg' : /\.gif$/i.test(target) ? 'gif' : /\.webp$/i.test(target) ? 'webp' : /\.bmp$/i.test(target) ? 'bmp' : '') : '';
-    if (!data || !target || !kind) return '';
+    // PNG and JPEG as they are; the other kinds (GIF, BMP, WebP, SVG, Windows drawings) as the PNG made of them before
+    const kind = target ? (/\.png$/i.test(target) ? 'png' : /\.jpe?g$/i.test(target) ? 'jpeg' : '') : '', drawn = data && !kind ? shownAs(data) : null;
+    if (!data || !target || !(kind || drawn)) return '';
     const fl = wrap ? `float:${wrap};margin:${wrap === 'left' ? '0 9px 6px 0' : '0 0 6px 9px'}` : '';
-    return `<img src="data:image/${kind};base64,${toBase64(data)}"${wrap ? ` data-wrap="${wrap}"` : ''}${held ? ` data-fl="${held}:${Math.round(w)}"` : ''}${w || fl ? ` style="${[w ? `width:${Math.round(w)}px` : '', fl].filter(Boolean).join(';')}"` : ''}>`;
+    return `<img src="${drawn ?? `data:image/${kind};base64,${toBase64(data)}`}"${wrap ? ` data-wrap="${wrap}"` : ''}${held ? ` data-fl="${held}:${Math.round(w)}"` : ''}${w || fl ? ` style="${[w ? `width:${Math.round(w)}px` : '', fl].filter(Boolean).join(';')}"` : ''}>`;
   };
   const runHtml = (r: Element, inherited: Element[]): string => {
     const own = kid(r, 'rPr');

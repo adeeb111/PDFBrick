@@ -49,7 +49,7 @@ export function intelligenceHtml(): string {
     <p class="hint packs-hint">${esc(t('Names, amounts or anything else, one per line. PDFBrick sends a mark in their place and puts the words back afterwards.'))}</p>
     <textarea class="aihide" data-aihide rows="4" spellcheck="false" dir="auto" aria-label="${esc(t('Words AI never sees'))}" disabled></textarea>
     <div class="row"><button class="secondary press" data-aihidesave disabled>${esc(t('Save'))}</button><span class="hint" data-aihidden aria-live="polite"></span></div>
-    <p class="hint packs-hint">${esc(t('An AI app that opens a file by itself still sees them. Page pictures are off while this list has words.'))}</p>`;
+    <p class="hint packs-hint">${esc(t('PDFBrick covers them in page pictures too. An AI app that opens a file by itself, without PDFBrick, still sees them.'))}</p>`;
   return `<h1 class="packs-h" id="set-intelligence">${esc(t('Intelligence'))}</h1>${aiSwitchHtml()}
     ${aiSwitch() !== 'off' && !askMuted() ? `<p class="hint packs-hint">${esc(t('Choose how much PDFBrick may use AI. Editing always works offline.'))}</p>
     <div class="aimodes" role="radiogroup" aria-label="${esc(t('Intelligence'))}">${MODES.map(m => `<button role="radio" class="aimode press" data-aimode="${m.id}" aria-checked="${now === m.id}" tabindex="${now === m.id ? 0 : -1}"><span class="aimh"><svg viewBox="0 0 24 24" aria-hidden="true">${m.icon}</svg><b>${esc(m.name())}</b><span class="pill">${esc(m.tag())}</span></span><span class="hint">${esc(m.line())}</span></button>`).join('')}</div>

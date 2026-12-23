@@ -13,6 +13,7 @@ import { bytesKey, relKeyed, setOwnLook } from './pptx-keep';
 import { sanitizeHtml } from '../text/sanitize';
 import { cssStack } from '../text/fonts';
 import { t } from '../i18n/i18n';
+import { metafileUrl } from './metafile';
 // elements found by their local name, whatever namespace prefix the file uses (some XML parsers do not match '*'
 // or a namespace given this way); Word and PowerPoint reuse no local name across the namespaces read here
 const byLocal = (el: Document | Element, n: string) => [...el.getElementsByTagName('*')].filter(e => e.localName === n);
@@ -515,8 +516,8 @@ export function pptxToSlides(bytes: Uint8Array, /** only these slide parts (the 
     let decorPart: string | null = null, decorIds = new Map<string, number>();
     const cNvPrId = (sp: Element) => { const nv = [...sp.children].find(c => c.localName.startsWith('nv')); const c = nv ? [...nv.children].find(e => e.localName === 'cNvPr') : undefined; const v = c?.getAttribute('id'); return v && /^\d{1,10}$/.test(v) ? v : null; };
     // PNG and JPEG are used as they are; GIF, BMP, WebP and SVG are carried along and turned into PNG afterwards
-    // (picturesToPng); pictures a browser cannot read (EMF, WMF, TIFF) are counted as left out
-    const media = (r: string | null) => { const t = r ? rels.get(r) : null; if (!t) return null; const p = t.startsWith('/') ? t.slice(1) : `ppt/${t.replace(/^\.\.\//, '')}`; if (pictures.has(p)) return pictures.get(p)!; const d = z[p]; const kind = /\.png$/i.test(p) ? 'png' : /\.jpe?g$/i.test(p) ? 'jpeg' : /\.gif$/i.test(p) ? 'gif' : /\.bmp$/i.test(p) ? 'bmp' : /\.webp$/i.test(p) ? 'webp' : /\.svg$/i.test(p) ? 'svg+xml' : ''; if (!d || !kind) { /* (a picture whose part is missing from the file is told about too) */ unreadable++; pictures.set(p, null); return null; } let b = ''; for (let i = 0; i < d.length; i += 32768) b += String.fromCharCode(...d.subarray(i, i + 32768)); const url = `data:image/${kind};base64,${btoa(b)}`; pictures.set(p, url); return url; };
+    // (picturesToPng), Windows drawings (EMF, WMF) too; pictures nothing here reads (TIFF) are counted as left out
+    const media = (r: string | null) => { const t = r ? rels.get(r) : null; if (!t) return null; const p = t.startsWith('/') ? t.slice(1) : `ppt/${t.replace(/^\.\.\//, '')}`; if (pictures.has(p)) return pictures.get(p)!; const d = z[p]; const kind = /\.png$/i.test(p) ? 'png' : /\.jpe?g$/i.test(p) ? 'jpeg' : /\.gif$/i.test(p) ? 'gif' : /\.bmp$/i.test(p) ? 'bmp' : /\.webp$/i.test(p) ? 'webp' : /\.svg$/i.test(p) ? 'svg+xml' : ''; if (d && !kind && /\.(emf|wmf|emz|wmz)$/i.test(p)) { const url = metafileUrl(d); if (url) { pictures.set(p, url); return url; } } if (!d || !kind) { /* (a picture whose part is missing from the file is told about too) */ unreadable++; pictures.set(p, null); return null; } let b = ''; for (let i = 0; i < d.length; i += 32768) b += String.fromCharCode(...d.subarray(i, i + 32768)); const url = `data:image/${kind};base64,${btoa(b)}`; pictures.set(p, url); return url; };
     const first = (el: Element, name: string) => byLocal(el, name)[0] ?? null;
     /* a link in text: a web or mail address as it is; a jump to another slide as #page=N (its place in this deck) */
     const linkOf = (rid: string, action: string): string | null => {
@@ -599,7 +600,7 @@ export function pptxToSlides(bytes: Uint8Array, /** only these slide parts (the 
     const walkOne = (el: Element, tx: (X: number, Y: number) => [number, number], k: [number, number]) => {
       {
         const ln = el.localName;
-        if ((ln === 'AlternateContent' || ln === 'grpSp') && !el.hasAttribute('data-kept') && keptWhole(el, rels)) { el.setAttribute('data-kept', '1'); try { asKept(() => walkOne(el, tx, k)); } finally { el.removeAttribute('data-kept'); } return; }
+        if ((ln === 'AlternateContent' || ln === 'grpSp') && !el.hasAttribute('data-kept') && keptWhole(el, rels, t => !!metafileUrl(z[t.startsWith('/') ? t.slice(1) : `ppt/${t.replace(/^\.\.\//, '')}`] ?? new Uint8Array(0)))) { el.setAttribute('data-kept', '1'); try { asKept(() => walkOne(el, tx, k)); } finally { el.removeAttribute('data-kept'); } return; }
         // the layout's and master's placeholders are the slide's to fill: only their other shapes are drawn
         if (skipPh && (ln === 'sp' || ln === 'pic') && phOf(el)) return;
         // content PowerPoint wraps for newer versions (a text box holding an equation): read as the newer version wrote it
@@ -867,7 +868,7 @@ export function pptxToSlides(bytes: Uint8Array, /** only these slide parts (the 
 /** What saving back keeps whole, as PowerPoint wrote it (package.ts keeps the same): content wrapped for newer
  *  versions, and a group holding something PDFBrick does not write (a chart, SmartArt, video or sound, ink, a picture
  *  it cannot read or one only linked). `rels`: the slide's relationships (id to target). */
-export function keptWhole(el: Element, rels: Map<string, string>): boolean {
+export function keptWhole(el: Element, rels: Map<string, string>, /** whether a Windows drawing can be read */ drawn: (target: string) => boolean = () => false): boolean {
   if (el.localName === 'AlternateContent') return true;
   for (const d of el.getElementsByTagName('*')) {
     const n = d.localName;
@@ -875,7 +876,7 @@ export function keptWhole(el: Element, rels: Map<string, string>): boolean {
     if (n === 'videoFile' || n === 'audioFile' || n === 'wavAudioFile' || n === 'quickTimeFile' || n === 'media') return true;
     if (n === 'blip') {
       const e = d.getAttributeNS(R, 'embed') || d.getAttribute('r:embed'), t = e ? rels.get(e) ?? '' : '';
-      if (!e || !/\.(png|jpe?g|gif|bmp|webp|svg)$/i.test(t)) return true;
+      if (!e || !(/\.(png|jpe?g|gif|bmp|webp|svg)$/i.test(t) || (/\.[ew]m[fz]$/i.test(t) && drawn(t)))) return true;
     }
   }
   return false;

@@ -1,9 +1,11 @@
 // An Excel 97-2003 workbook (.xls) as an .xlsx: its sheets, cells, formulas, formats, colours, widths, joined cells,
 // links and notes. Read from the file's own records as Microsoft describes them ([MS-XLS]). A formula that cannot be
-// written out keeps what it last gave; charts, pictures and macros are left out, and all of this is said.
+// written out keeps what it last gave; its charts and pictures are in old-xls-draw.ts. Macros are left out, and all that is left out is said.
 import { zipSync, strToU8 } from 'fflate';
 import { rootStreams } from '../tools/convert/office-doc';
 import { Locked, type Old } from './old-office';
+import { imageDefault } from './metafile';
+import { pictureStore, sheetDrawing, type Seen } from './old-xls-draw';
 
 const esc = (s: string) => s.replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\ufffe\uffff]/g, '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 const col = (c: number) => { let s = ''; for (let n = c + 1; n; n = Math.floor((n - 1) / 26)) s = String.fromCharCode(65 + ((n - 1) % 26)) + s; return s; };
@@ -95,7 +97,7 @@ export function readXls(bytes: Uint8Array): Old {
   const all = records(wb), left = new Set<string>(); if (all[0]?.id !== 0x809 || all[0].v.getUint16(0, true) !== 0x600) throw new Error('it was saved by Excel 95 or older');
   const fonts: string[] = [], formats = new Map<number, string>(), xfs: Rec[] = [], sst: string[] = [], N: Names = { sheets: [], names: [], ext: [], books: [], extNames: [] }, bounds: { at: number; name: string; hide: number; kind: number }[] = [], palette = [...PALETTE], defined: { name: string; r: Rec; rgce: Uint8Array; extra: Uint8Array; sheet: number; hide: boolean }[] = []; let d1904 = false, i = 1;
   const colour = (n: number) => (n >= 8 && n < 64 ? palette[n - 8] : undefined);
-  const fontRecs: Rec[] = [];
+  const fontRecs: Rec[] = [], group: Uint8Array[] = []; let grouping = false;
   for (; i < all.length && all[i].id !== 0x0a; i++) {
     const r = all[i];
     if (r.id === 0x2f) throw new Locked();
@@ -108,7 +110,7 @@ export function readXls(bytes: Uint8Array): Old {
     if (r.id === 0x23 && N.extNames.length) { try { N.extNames[N.extNames.length - 1].push(textAt(r, 7, r.b[6]).s); } catch { N.extNames[N.extNames.length - 1].push(''); } }
     if (r.id === 0x17) { const n = r.v.getUint16(0, true); for (let k = 0; k < n && 8 + k * 6 <= r.b.length; k++) N.ext.push([r.v.getUint16(2 + k * 6, true), r.v.getUint16(4 + k * 6, true), r.v.getUint16(6 + k * 6, true)]); }
     if (r.id === 0x18) { const f = r.v.getUint16(0, true), n = r.b[3], cce = r.v.getUint16(4, true), t = textAt(r, 14, n), built = ['Consolidate_Area', 'Auto_Open', 'Auto_Close', 'Extract', 'Database', 'Criteria', 'Print_Area', 'Print_Titles', 'Recorder', 'Data_Form', 'Auto_Activate', 'Auto_Deactivate', 'Sheet_Title', '_FilterDatabase'][t.s.charCodeAt(0)], name = f & 0x20 ? `_xlnm.${built ?? 'Name'}` : t.s; N.names.push(name); defined.push({ name, r, rgce: r.b.subarray(t.end, t.end + cce), extra: r.b.subarray(t.end + cce), sheet: r.v.getUint16(8, true), hide: !!(f & 1) }); if (f & 0x0e) left.add('macros'); }
-    if (r.id === 0xd3) left.add('macros');
+    if (r.id === 0xd3) left.add('macros'); if (r.id === 0xeb || (r.id === 0x3c && grouping)) group.push(r.b); grouping = r.id === 0xeb || (r.id === 0x3c && grouping);
   }
   N.sheets = bounds.map(b => b.name);
   for (const r of fontRecs) { const c = colour(r.v.getUint16(4, true)), f = r.v.getUint16(2, true), u = r.b[10], sup = r.v.getUint16(8, true); fonts.push(`<font>${r.v.getUint16(6, true) >= 600 ? '<b/>' : ''}${f & 2 ? '<i/>' : ''}${f & 8 ? '<strike/>' : ''}${u ? `<u${(u & 3) === 2 ? ' val="double"' : ''}/>` : ''}${sup ? `<vertAlign val="${sup === 1 ? 'superscript' : 'subscript'}"/>` : ''}<sz val="${r.v.getUint16(0, true) / 20}"/>${c ? `<color rgb="FF${c}"/>` : ''}<name val="${esc(textAt(r, 15, r.b[14]).s)}"/></font>`); }
@@ -125,16 +127,20 @@ export function readXls(bytes: Uint8Array): Old {
     cellXfs.push(`<xf numFmtId="${num}" fontId="${ft}" fillId="${fl}" borderId="${bd}" xfId="0" applyNumberFormat="1" applyFont="1" applyFill="1" applyBorder="1"${ali || !(lock & 1) ? ' applyAlignment="1" applyProtection="1"' : ''}>${ali ? `<alignment ${ali}/>` : ''}${lock & 1 ? '' : '<protection locked="0"/>'}</xf>`);
   }
   const starts = new Map(all.map((r, k) => [r.at, k])), files: Record<string, Uint8Array> = {}, HEAD = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n', NS = 'http://schemas.openxmlformats.org/spreadsheetml/2006/main', R = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships', PR = 'http://schemas.openxmlformats.org/package/2006/relationships';
+  const store = pictureStore(group), exts = new Set<string>();
   let kept = 0, sheets = 0; const list: string[] = [], rels: string[] = [], types: string[] = [], map = new Map<number, number>();
   bounds.forEach((bd, bi) => {
-    if (bd.kind !== 0) { left.add(bd.kind === 2 ? 'chart sheets' : 'macro sheets'); return; }
+    if (bd.kind !== 0 && bd.kind !== 2) { left.add('macro sheets'); return; }
     let k = starts.get(bd.at); if (k === undefined) { left.add(`the sheet ${bd.name} (it could not be found in the file)`); return; }
     const rows = new Map<number, Map<number, string>>(), rowH = new Map<number, string>(), cols: string[] = [], merges: string[] = [], links: string[] = [], shared: { r1: number; r2: number; c1: number; c2: number; rgce: Uint8Array; extra: Uint8Array; array: boolean }[] = [], waiting: { r: number; c: number; xf: number; v: string; t: string; rgce: Uint8Array; extra: Uint8Array }[] = [], sheetRels: string[] = [], notes: { r: number; c: number; id: number; who: string }[] = [], txo = new Map<number, string>(); let pane = '', frozen = false, grid = true, base = 8.43, deep = 0, obj = 0, asText: (typeof waiting)[number] | null = null, prot = false;
     const put = (r: number, c: number, xml: string) => { let q = rows.get(r); if (!q) rows.set(r, (q = new Map())); q.set(c, xml); }, S = (xf: number) => (xf > 0 && xf < cellXfs.length ? ` s="${xf}"` : '');
     const num = (r: number, c: number, xf: number, n: number) => put(r, c, Number.isFinite(n) ? `<c r="${ref(r, c)}"${S(xf)}><v>${n}</v></c>` : `<c r="${ref(r, c)}"${S(xf)} t="e"><v>#NUM!</v></c>`), str = (r: number, c: number, xf: number, s: string) => put(r, c, `<c r="${ref(r, c)}"${S(xf)} t="inlineStr"><is><t xml:space="preserve">${esc(s)}</t></is></c>`);
-    for (k++; k < all.length; k++) {
+    const seen: Seen = { bytes: [], objects: [] }, colPx = new Map<number, number>(), rowPx = new Map<number, number>(); let drawn = 0, chart: Rec[] | null = null, isDrawing = false;
+    /* (a sheet that is one chart becomes a sheet with that chart on it) */ if (bd.kind === 2) { const recs: Rec[] = []; for (k++; k < all.length && all[k].id !== 0x0a; k++) recs.push(all[k]); seen.objects.push({ at: -1, kind: 5, chart: recs }); }
+    for (k++; bd.kind === 0 && k < all.length; k++) {
       const x = all[k], v = x.v;
-      if (x.id === 0x809) { deep++; if (v.getUint16(2, true) === 0x20) left.add('charts'); continue; } if (x.id === 0x0a) { if (!deep) break; deep--; continue; } if (deep) continue;
+      if (x.id === 0x809) { deep++; if (v.getUint16(2, true) === 0x20 && deep === 1) { chart = []; const o = seen.objects.at(-1); if (o?.kind === 5 && !o.chart) o.chart = chart; } continue; } if (x.id === 0x0a) { if (!deep) break; if (!--deep) chart = null; continue; } if (deep) { if (deep === 1) chart?.push(x); continue; }
+      /* (a long drawing goes on in the records after it) */ if (x.id === 0xec || (x.id === 0x3c && isDrawing)) { seen.bytes.push(x.b); drawn += x.b.length; isDrawing = true; continue; } isDrawing = false;
       try {
         const r = x.b.length >= 6 ? v.getUint16(0, true) : 0, c = x.b.length >= 6 ? v.getUint16(2, true) : 0, xf = x.b.length >= 6 ? v.getUint16(4, true) : 0;
         if (x.id === 0xfd) str(r, c, xf, sst[v.getUint32(6, true)] ?? ''); else if (x.id === 0x203) num(r, c, xf, v.getFloat64(6, true)); else if (x.id === 0x27e) num(r, c, xf, rk(v.getInt32(6, true)));
@@ -148,13 +154,13 @@ export function readXls(bytes: Uint8Array): Old {
           waiting.push(q);
         } else if (x.id === 0x207) { if (asText) { asText.v = textAt(x, 2, v.getUint16(0, true), true).s; asText = null; } }
         else if (x.id === 0x4bc || x.id === 0x221) { const arr = x.id === 0x221, o = arr ? 14 : 10, n = v.getUint16(o - 2, true); shared.push({ r1: r, r2: c, c1: x.b[4], c2: x.b[5], rgce: x.b.subarray(o, o + n), extra: x.b.subarray(o + n), array: arr }); }
-        else if (x.id === 0x208) { const h = v.getUint16(6, true), f = v.getUint16(12, true); if (f & 0x40 || f & 0x20) rowH.set(r, `${h & 0x8000 ? '' : ` ht="${(h & 0x7fff) / 20}"${f & 0x40 ? ' customHeight="1"' : ''}`}${f & 0x20 ? ' hidden="1"' : ''}`); }
-        else if (x.id === 0x7d) { const a = r, z = Math.min(c, 255), f = v.getUint16(8, true); if (a <= z) cols.push(`<col min="${a + 1}" max="${z + 1}" width="${Math.round((xf / 256) * 100) / 100}" customWidth="1"${f & 1 ? ' hidden="1"' : ''}/>`); }
+        else if (x.id === 0x208) { const h = v.getUint16(6, true), f = v.getUint16(12, true); if (f & 0x40 || !(h & 0x8000)) rowPx.set(r, f & 0x20 ? 0 : (h & 0x7fff) / 15); if (f & 0x40 || f & 0x20) rowH.set(r, `${h & 0x8000 ? '' : ` ht="${(h & 0x7fff) / 20}"${f & 0x40 ? ' customHeight="1"' : ''}`}${f & 0x20 ? ' hidden="1"' : ''}`); }
+        else if (x.id === 0x7d) { const a = r, z = Math.min(c, 255), f = v.getUint16(8, true); if (a <= z) for (let q = a; q <= z; q++) colPx.set(q, f & 1 ? 0 : (xf / 256) * 7 + 5); if (a <= z) cols.push(`<col min="${a + 1}" max="${z + 1}" width="${Math.round((xf / 256) * 100) / 100}" customWidth="1"${f & 1 ? ' hidden="1"' : ''}/>`); }
         else if (x.id === 0x55) base = v.getUint16(0, true); else if (x.id === 0xe5) { const n = v.getUint16(0, true); for (let q = 0; q < n && 2 + q * 8 + 8 <= x.b.length; q++) { const [a, z, l, m] = [0, 2, 4, 6].map(d => v.getUint16(2 + q * 8 + d, true)); if (z >= a && m >= l && (z > a || m > l)) merges.push(`<mergeCell ref="${ref(a, l)}:${ref(z, m)}"/>`); } }
         else if (x.id === 0x23e) { const f = r; frozen = !!(f & 8); grid = !!(f & 2); } else if (x.id === 0x41) { const cx = r, ry = c; if (frozen && (cx || ry)) pane = `<pane${cx ? ` xSplit="${cx}"` : ''}${ry ? ` ySplit="${ry}"` : ''} topLeftCell="${ref(ry, cx)}" activePane="${cx && ry ? 'bottomRight' : ry ? 'bottomLeft' : 'topRight'}" state="frozen"/>`; }
         else if (x.id === 0x12) prot = prot || r === 1 || v.getUint16(0, true) === 1;
         else if (x.id === 0x1b8) { const l = linkOf(x); if (l) { const at = `${ref(r, xf)}${r === c && xf === v.getUint16(6, true) ? '' : `:${ref(c, v.getUint16(6, true))}`}`; if (l.url) { sheetRels.push(`<Relationship Id="rId${sheetRels.length + 1}" Type="${R}/hyperlink" Target="${esc(l.url)}" TargetMode="External"/>`); links.push(`<hyperlink ref="${at}" r:id="rId${sheetRels.length}"${l.place ? ` location="${esc(l.place)}"` : ''}/>`); } else if (l.place) links.push(`<hyperlink ref="${at}" location="${esc(l.place)}"/>`); } }
-        else if (x.id === 0x5d) { obj = v.getUint16(6, true); const kind = v.getUint16(4, true); if (kind === 8) left.add('pictures'); else if (kind !== 0x19 && kind !== 5) left.add('drawn shapes and buttons'); }
+        else if (x.id === 0x5d) { obj = v.getUint16(6, true); const kind = v.getUint16(4, true); if (kind === 8 || kind === 5) seen.objects.push({ at: drawn, kind }); else if (kind !== 0x19) left.add('drawn shapes and buttons'); }
         else if (x.id === 0x1b6) { const n = v.getUint16(10, true); if (n && x.cuts.length > 1) { const f = x.b[x.cuts[0]]; txo.set(obj, f & 1 ? wide(x.b.subarray(x.cuts[0] + 1, x.cuts[0] + 1 + n * 2)) : latin(x.b.subarray(x.cuts[0] + 1, x.cuts[0] + 1 + n))); } }
         else if (x.id === 0x1c) { let who = ''; try { who = textAt(x, 10, v.getUint16(8, true)).s; } catch { /* no name */ } notes.push({ r, c, id: v.getUint16(6, true), who }); }
         else if (x.id === 0x1b2 || x.id === 0x1be) left.add('drop-down lists and input rules'); else if (x.id === 0x1b0) left.add('conditional formats'); else if (x.id === 0xb0) left.add('pivot tables (their cells stay)'); else if (x.id === 0x9d) left.add('filters');
@@ -177,6 +183,8 @@ export function readXls(bytes: Uint8Array): Old {
       }
     }
     for (const r of rowH.keys()) if (!rows.has(r)) rows.set(r, new Map());
+    const dr = sheetDrawing(n, seen, store, files, { esc, text: (q, o, len) => textAt(q as Rec, o, len).s, formula: b => formula(b, new Uint8Array(0), N, { r: 0, c: 0 }), rk }, { w: c => colPx.get(c) ?? base * 7 + 5, h: r => rowPx.get(r) ?? 17 }, left);
+    if (dr.made) { sheetRels.push(`<Relationship Id="rIdD" Type="${R}/drawing" Target="../drawings/drawing${n}.xml"/>`); extra = `<drawing r:id="rIdD"/>${extra}`; types.push(...dr.types); dr.exts.forEach(e => exts.add(e)); }
     const data = [...rows].sort((a, z) => a[0] - z[0]).map(([r, m]) => `<row r="${r + 1}"${rowH.get(r) ?? ''}>${[...m].sort((a, z) => a[0] - z[0]).map(q => q[1]).join('')}</row>`).join('');
     files[`xl/worksheets/sheet${n}.xml`] = strToU8(`${HEAD}<worksheet xmlns="${NS}" xmlns:r="${R}"><sheetViews><sheetView${grid ? '' : ' showGridLines="0"'} workbookViewId="0">${pane}</sheetView></sheetViews><sheetFormatPr${base !== 8.43 ? ` baseColWidth="${base}"` : ''} defaultRowHeight="15"/>${cols.length ? `<cols>${cols.join('')}</cols>` : ''}<sheetData>${data}</sheetData>${prot ? '<sheetProtection sheet="1"/>' : ''}${merges.length ? `<mergeCells count="${merges.length}">${merges.join('')}</mergeCells>` : ''}${links.length ? `<hyperlinks>${links.join('')}</hyperlinks>` : ''}${extra}</worksheet>`);
     if (sheetRels.length) files[`xl/worksheets/_rels/sheet${n}.xml.rels`] = strToU8(`${HEAD}<Relationships xmlns="${PR}">${sheetRels.join('')}</Relationships>`);
@@ -189,7 +197,7 @@ export function readXls(bytes: Uint8Array): Old {
   rels.push(`<Relationship Id="rIdS" Type="${R}/styles" Target="styles.xml"/>`); files['xl/_rels/workbook.xml.rels'] = strToU8(`${HEAD}<Relationships xmlns="${PR}">${rels.join('')}</Relationships>`);
   files['xl/styles.xml'] = strToU8(`${HEAD}<styleSheet xmlns="${NS}">${formats.size ? `<numFmts count="${formats.size}">${[...formats].map(([n, s]) => `<numFmt numFmtId="${n}" formatCode="${esc(s)}"/>`).join('')}</numFmts>` : ''}<fonts count="${Math.max(1, fonts.length)}">${fonts.join('') || '<font><sz val="10"/><name val="Arial"/></font>'}</fonts><fills count="${fills.length}">${fills.join('')}</fills><borders count="${Math.max(1, borders.length)}">${borders.join('') || '<border><left/><right/><top/><bottom/><diagonal/></border>'}</borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="${Math.max(1, cellXfs.length)}">${cellXfs.join('') || '<xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/>'}</cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>`);
   files['_rels/.rels'] = strToU8(`${HEAD}<Relationships xmlns="${PR}"><Relationship Id="rId1" Type="${R}/officeDocument" Target="xl/workbook.xml"/></Relationships>`);
-  files['[Content_Types].xml'] = strToU8(`${HEAD}<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Default Extension="vml" ContentType="application/vnd.openxmlformats-officedocument.vmlDrawing"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>${types.join('')}</Types>`);
+  files['[Content_Types].xml'] = strToU8(`${HEAD}<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Default Extension="vml" ContentType="application/vnd.openxmlformats-officedocument.vmlDrawing"/>${[...exts].map(imageDefault).join('')}<Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>${types.join('')}</Types>`);
   return { bytes: zipSync(files), left: [...left] };
 }
 

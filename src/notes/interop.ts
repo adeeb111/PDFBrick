@@ -201,7 +201,7 @@ async function onePage(name: string, bytes: Uint8Array, picture: (ref: string) =
   if (ext === 'html' || ext === 'htm') { const h = fromHtml(htmlText(bytes), picture); return pageOf(h.title || base(name), h.html); }
   if (ext === 'txt') return pageOf(base(name), textHtml(text()));
   if (ext === 'json') { try { const k = fromKeep(JSON.parse(text()), picture); return k ? pageOf(k.title || base(name), k.html, k.at) : null; } catch { return null; } }
-  if (ext === 'docx') { const { docxToHtml } = await import('../office/docx-io'); return pageOf(base(name), docxToHtml(bytes).html, undefined, true); }
+  if (ext === 'docx') { await (await import('../office/shown-pictures')).readyPictures(bytes); const { docxToHtml } = await import('../office/docx-io'); return pageOf(base(name), docxToHtml(bytes).html, undefined, true); }
   if (files.size >= LIMITS.files) return null;
   /* anything else (a PDF, a sheet, a picture) is kept as a file on a page named after it */
   const id = uid('nf'); files.set(id, bytes);

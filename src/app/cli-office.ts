@@ -41,7 +41,7 @@ export async function runOffice(job: CliJob, io: Io): Promise<boolean> {
   if (job.tool === 'pictures') {
     /* (an AI app gets the pictures in the answer: a few at a time, or its app refuses the whole of it) */
     try {
-      const r = await (await import('../office/page-pictures')).pagePictures(f, set.get('pages') ?? '', job.forAi ? 6 : 500, job.forAi ? 680_000 : Infinity), base = f.name.replace(/\.[^.]+$/, '');
+      const r = await (await import('../office/page-pictures')).pagePictures(f, set.get('pages') ?? '', job.forAi ? 6 : 500, job.forAi ? 680_000 : Infinity, job.forAi ? await (await import('@tauri-apps/api/core')).invoke<string[]>('ai_hidden_get') : []), base = f.name.replace(/\.[^.]+$/, '');
       if (job.forAi) { const b64 = (b: Uint8Array) => { let s = ''; for (let i = 0; i < b.length; i += 8190) s += btoa(String.fromCharCode(...b.subarray(i, i + 8190))); return s; }; io.say(JSON.stringify({ file: f.name, pages: r.pages, ...(r.next ? { next: r.next } : {}), notes: r.notes, pictures: r.pictures.map(p => ({ page: p.page, w: p.w, h: p.h, jpeg: b64(p.jpeg) })) })); return true; }
       const wrote: string[] = []; for (const p of r.pictures) wrote.push(await io.write({ name: `${base} - page ${p.page}.jpg`, bytes: p.jpeg }));
       if (json) io.say(JSON.stringify({ file: f.name, pages: r.pages, wrote, notes: r.notes })); else { wrote.forEach(w => io.say(`wrote ${w}`)); r.notes.forEach(io.warn); }

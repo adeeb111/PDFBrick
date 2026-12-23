@@ -5492,10 +5492,10 @@
     "many": "{n} images dessinées",
     "other": "{n} images dessinées"
   },
-  "{n} picture in a format PDFBrick cannot show (such as EMF or WMF drawings)|{n} pictures in a format PDFBrick cannot show (such as EMF or WMF drawings)": {
-    "one": "{n} image dans un format que PDFBrick ne peut pas afficher (comme les dessins EMF ou WMF)",
-    "many": "{n} images dans un format que PDFBrick ne peut pas afficher (comme les dessins EMF ou WMF)",
-    "other": "{n} images dans un format que PDFBrick ne peut pas afficher (comme les dessins EMF ou WMF)"
+  "{n} picture in a format PDFBrick cannot show (such as TIFF)|{n} pictures in a format PDFBrick cannot show (such as TIFF)": {
+    "one": "{n} image dans un format que PDFBrick ne peut pas afficher (comme le TIFF)",
+    "many": "{n} images dans un format que PDFBrick ne peut pas afficher (comme le TIFF)",
+    "other": "{n} images dans un format que PDFBrick ne peut pas afficher (comme le TIFF)"
   },
   "{n} picture outside the page|{n} pictures outside the page": {
     "one": "{n} image hors de la page",
@@ -6208,10 +6208,10 @@
   "Bottom border": "Bordure inférieure",
   "No border": "Aucune bordure",
   "From the file: kept as Excel has it": "Du fichier : gardé tel qu'Excel l'a",
-  "{name}: {n} picture in a format this PDF cannot hold (such as EMF) is left out.|{name}: {n} pictures in a format this PDF cannot hold (such as EMF) are left out.": {
-    "one": "{name} : {n} image dans un format que ce PDF ne peut pas contenir (comme EMF) est laissée de côté.",
-    "many": "{name} : {n} images dans un format que ce PDF ne peut pas contenir (comme EMF) sont laissées de côté.",
-    "other": "{name} : {n} images dans un format que ce PDF ne peut pas contenir (comme EMF) sont laissées de côté."
+  "{name}: {n} picture in a format this PDF cannot hold (such as TIFF) is left out.|{name}: {n} pictures in a format this PDF cannot hold (such as TIFF) are left out.": {
+    "one": "{name} : {n} image dans un format que ce PDF ne peut pas contenir (comme TIFF) est laissée de côté.",
+    "many": "{name} : {n} images dans un format que ce PDF ne peut pas contenir (comme TIFF) sont laissées de côté.",
+    "other": "{name} : {n} images dans un format que ce PDF ne peut pas contenir (comme TIFF) sont laissées de côté."
   },
   "Across the top": "En haut",
   "Average": "Moyenne",
@@ -10794,7 +10794,6 @@
   "Not PDFBrick’s": "Pas de PDFBrick",
   "Removed.": "Retiré.",
   "Teach your AI app": "Apprendre PDFBrick à votre application d’IA",
-  "An AI app that opens a file by itself still sees them. Page pictures are off while this list has words.": "Une application d’IA qui ouvre elle-même un fichier les voit quand même. Les images de pages sont désactivées tant que cette liste contient des mots.",
   "Back to the original": "Revenir à l’original",
   "Cell changed": "Cellule modifiée",
   "Cells emptied": "Cellules vidées",
@@ -10889,5 +10888,6 @@
   "some formulas (their values stay)": "certaines formules (leurs valeurs restent)",
   "automatic dates and numbers": "dates et numéros automatiques",
   "filters, rules and other extras": "filtres, règles et autres extras",
-  "damaged parts": "parties endommagées"
+  "damaged parts": "parties endommagées",
+  "PDFBrick covers them in page pictures too. An AI app that opens a file by itself, without PDFBrick, still sees them.": "PDFBrick les masque aussi dans les images de pages. Une application d’IA qui ouvre un fichier elle-même, sans PDFBrick, les voit encore."
 }

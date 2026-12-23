@@ -7,6 +7,7 @@ import { emptyPage, uid, type DFrame, type DPage } from '../draw/model';
 import { setNotesText } from './speaker-notes';
 import { deckFile } from './write-file';
 import { Locked, type Old } from './old-office';
+import { blipUrl } from './metafile';
 
 interface Rec { type: number; inst: number; at: number; end: number; box: boolean }
 const esc = (s: string) => s.replace(/[\u0000-\u0008\u000c-\u001f\ufffe\uffff]/g, '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
@@ -57,7 +58,8 @@ export async function readPpt(bytes: Uint8Array): Promise<Old> {
 
   // ---- pictures
   const store = find(find(find(D, 0x040b), 0xf000), 0xf001), blips = store ? kids(store).map(b => (b.type === 0xf007 && b.end - b.at >= 36 ? v.getUint32(b.at + 28, true) : -1)) : [], pv = new DataView(pics.buffer, pics.byteOffset, pics.byteLength);
-  const picture = (n: number): string | null => { const o = blips[n - 1]; if (o === undefined || o < 0 || o + 8 > pics.length) return null; const vi = pv.getUint16(o, true), type = pv.getUint16(o + 2, true), end = o + 8 + pv.getUint32(o + 4, true), mime = type === 0xf01e ? 'png' : type === 0xf01d || type === 0xf02a ? 'jpeg' : null; if (!mime || end > pics.length) return null; const b = pics.subarray(o + 8 + ((vi >> 4) & 1 ? 33 : 17), end); let t = ''; for (let i = 0; i < b.length; i += 0x8000) t += String.fromCharCode(...b.subarray(i, i + 0x8000)); return `data:image/${mime};base64,${btoa(t)}`; };
+  const drawn = new Map<number, string | null>();
+  const picture = (n: number): string | null => { const o = blips[n - 1]; if (o === undefined || o < 0 || o + 8 > pics.length) return null; const vi = pv.getUint16(o, true), type = pv.getUint16(o + 2, true), end = o + 8 + pv.getUint32(o + 4, true), had = drawn.get(n); if (had !== undefined || end > pics.length) return had ?? null; const url = blipUrl(type, vi >> 4, pics.subarray(o + 8, end)); drawn.set(n, url); return url; };
 
   // ---- shapes
   type Map2 = (x: number, y: number) => [number, number]; const flat: Map2 = (x, y) => [x / 8, y / 8];
@@ -94,7 +96,7 @@ export async function readPpt(bytes: Uint8Array): Promise<Old> {
     const put = (q: Shape) => {
       const o = q.opt, fills = o.get(0x1bf), lines = o.get(0x1ff), plain = q.type === 202 || q.type === 75 || q.place !== undefined, filled = fills !== undefined && fills & 0x100000 ? !!(fills & 0x10) : !plain, lined = lines !== undefined && lines & 0x80000 ? !!(lines & 8) : !plain;
       const fill = filled ? colour(o.get(0x181), col[4]) : undefined, line = lined ? colour(o.get(0x1c0), col[1]) : undefined, lw = (o.get(0x1cb) ?? 9525) / 12700, pib = o.get(0x104), op = o.get(0x182) !== undefined && o.get(0x182)! < 0x10000 ? Math.round((o.get(0x182)! / 0x10000) * 100) / 100 : undefined;
-      if (pib) { const src = picture(pib); if (src) p.pics.push({ id: uid('DP:'), x: q.x, y: q.y, w: Math.max(1, q.w), h: Math.max(1, q.h), src }); else left.add('pictures in an old Windows format (WMF, EMF, BMP)'); if (q.ole) left.add('charts and other objects (their picture stays when it has one)'); }
+      if (pib) { const src = picture(pib); if (src) p.pics.push({ id: uid('DP:'), x: q.x, y: q.y, w: Math.max(1, q.w), h: Math.max(1, q.h), src }); else left.add('pictures of a kind that is not read'); if (q.ole) left.add('charts and other objects (their picture stays when it has one)'); }
       else if (q.type === 20 || (q.type >= 32 && q.type <= 40)) { const fh = q.flags & 0x40, fv = q.flags & 0x80, a: [number, number, number] = [fh ? q.x + q.w : q.x, fv ? q.y + q.h : q.y, lw], b: [number, number, number] = [fh ? q.x : q.x + q.w, fv ? q.y : q.y + q.h, lw], arrow = (o.get(0x1d1) ?? 0) > 0, start = (o.get(0x1d0) ?? 0) > 0, dash = o.get(0x1ce) ?? 0; p.ink.push({ id: uid('K:'), col: line ?? colour(o.get(0x1c0), col[1])!, kind: arrow || start ? 'arrow' : 'pen', straight: true, ...(dash ? { dash: dash === 2 || dash === 5 ? 'dot' as const : 'dash' as const } : {}), pts: start && !arrow ? [b, a] : [a, b] }); }
       else if ((fill || line) && q.w > 0 && q.h > 0) {
         /* (an outline of its own is drawn as the box it stands in, only when nothing else says what is there) */
@@ -131,6 +133,8 @@ export async function readPpt(bytes: Uint8Array): Promise<Old> {
   }
   if (!pages.length) throw new Error('it holds no slide');
   if (find(D, 0x0409)) for (const k of kids(find(D, 0x0409)!)) if (k.type === 0x1006 || k.type === 0x1005 || k.type === 0x100e || k.type === 0x100d || k.type === 0x100f) left.add('sound and video');
+  /* (Windows drawings become plain pictures; without a page to draw on, as in tests, they stay as they are) */
+  if (typeof document !== 'undefined' && document.createElement('canvas').getContext?.('2d')) { const { picturesToPng } = await import('./pptx-io'), n = await picturesToPng(pages, new Map(), new Map(), true); if (n) left.add('pictures of a kind that is not read'); }
   return { bytes: (await deckFile('deck', size, pages, pages, pages.map(() => null))).bytes, left: [...left] };
 }
 /** The size of an empty line. */

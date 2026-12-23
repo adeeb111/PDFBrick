@@ -2185,7 +2185,7 @@ const panes = (s: Sheet) => (s.freeze ? { rows: s.split ? s.split.rows : 1, cols
 /** A spreadsheet file (.xlsx, .csv, .tsv) as a PDF, for "Convert to PDF". */
 export async function spreadsheetToPdf(file: { name: string; bytes: Uint8Array }): Promise<Uint8Array> {
   let book: Sheet[];
-  if (/\.(xlsx|xlsm)$/i.test(file.name)) book = readXlsx(file.bytes);
+  if (/\.(xlsx|xlsm)$/i.test(file.name)) { await (await import('./shown-pictures')).readyPictures(file.bytes); book = readXlsx(file.bytes); }
   else {
     book = [tableSheet(readTable(file.bytes, file.name), 'Sheet1')];
     // a first row of names over the data is a header: it is repeated at the top of every page, as a frozen row is

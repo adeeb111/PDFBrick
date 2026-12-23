@@ -5492,10 +5492,10 @@
     "many": "{n} de imágenes dibujadas",
     "other": "{n} imágenes dibujadas"
   },
-  "{n} picture in a format PDFBrick cannot show (such as EMF or WMF drawings)|{n} pictures in a format PDFBrick cannot show (such as EMF or WMF drawings)": {
-    "one": "{n} imagen en un formato que PDFBrick no puede mostrar (como dibujos EMF o WMF)",
-    "many": "{n} de imágenes en un formato que PDFBrick no puede mostrar (como dibujos EMF o WMF)",
-    "other": "{n} imágenes en un formato que PDFBrick no puede mostrar (como dibujos EMF o WMF)"
+  "{n} picture in a format PDFBrick cannot show (such as TIFF)|{n} pictures in a format PDFBrick cannot show (such as TIFF)": {
+    "one": "{n} imagen en un formato que PDFBrick no puede mostrar (como TIFF)",
+    "many": "{n} de imágenes en un formato que PDFBrick no puede mostrar (como TIFF)",
+    "other": "{n} imágenes en un formato que PDFBrick no puede mostrar (como TIFF)"
   },
   "{n} picture outside the page|{n} pictures outside the page": {
     "one": "{n} imagen fuera de la página",
@@ -6208,10 +6208,10 @@
   "Bottom border": "Borde inferior",
   "No border": "Sin borde",
   "From the file: kept as Excel has it": "Del archivo: se conserva como lo tiene Excel",
-  "{name}: {n} picture in a format this PDF cannot hold (such as EMF) is left out.|{name}: {n} pictures in a format this PDF cannot hold (such as EMF) are left out.": {
-    "one": "{name}: se omite {n} imagen en un formato que este PDF no admite (como EMF).",
-    "many": "{name}: se omiten {n} imágenes en un formato que este PDF no admite (como EMF).",
-    "other": "{name}: se omiten {n} imágenes en un formato que este PDF no admite (como EMF)."
+  "{name}: {n} picture in a format this PDF cannot hold (such as TIFF) is left out.|{name}: {n} pictures in a format this PDF cannot hold (such as TIFF) are left out.": {
+    "one": "{name}: se omite {n} imagen en un formato que este PDF no admite (como TIFF).",
+    "many": "{name}: se omiten {n} imágenes en un formato que este PDF no admite (como TIFF).",
+    "other": "{name}: se omiten {n} imágenes en un formato que este PDF no admite (como TIFF)."
   },
   "Across the top": "En la parte superior",
   "Average": "Promedio",
@@ -10794,7 +10794,6 @@
   "Not PDFBrick’s": "No es de PDFBrick",
   "Removed.": "Quitado.",
   "Teach your AI app": "Enseña a tu aplicación de IA",
-  "An AI app that opens a file by itself still sees them. Page pictures are off while this list has words.": "Una aplicación de IA que abra un archivo por su cuenta las seguirá viendo. Las imágenes de páginas están desactivadas mientras esta lista tenga palabras.",
   "Back to the original": "Volver al original",
   "Cell changed": "Celda cambiada",
   "Cells emptied": "Celdas vaciadas",
@@ -10889,5 +10888,6 @@
   "some formulas (their values stay)": "algunas fórmulas (quedan sus valores)",
   "automatic dates and numbers": "fechas y números automáticos",
   "filters, rules and other extras": "filtros, reglas y otros extras",
-  "damaged parts": "partes dañadas"
+  "damaged parts": "partes dañadas",
+  "PDFBrick covers them in page pictures too. An AI app that opens a file by itself, without PDFBrick, still sees them.": "PDFBrick también las tapa en las imágenes de las páginas. Una aplicación de IA que abre un archivo por su cuenta, sin PDFBrick, sigue viéndolas."
 }

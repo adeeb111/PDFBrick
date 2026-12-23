@@ -29,7 +29,7 @@ async function draw(name: string, bytes: Uint8Array, notes: string[], hidden: bo
   if (/\.docx$/i.test(name)) {
     const { docxToHtml } = await import('./docx-io');
     const { wordPages, layOut } = await import('./newfile');
-    const d = docxToHtml(bytes);
+    await (await import('./shown-pictures')).readyPictures(bytes); const d = docxToHtml(bytes);
     const w = await wordPages(d.html, d.page);
     // PDFBrick lays documents out on A4 or Letter: another paper is said
     const short = Math.min(d.page.w, d.page.h), long = Math.max(d.page.w, d.page.h);
@@ -42,7 +42,7 @@ async function draw(name: string, bytes: Uint8Array, notes: string[], hidden: bo
     const p = pptxToSlides(bytes);
     if (!p.slides.length) throw new Error(p.missing ? t('none of its slides could be read (the file is damaged)') : t('there are no slides in it (the file may be damaged)'));
     const lostPics = p.unreadable + await picturesToPng(p.slides, p.turns, p.crops);
-    if (lostPics) notes.push(tn(lostPics, '{n} picture in a format PDFBrick cannot show (such as EMF or WMF drawings)', '{n} pictures in a format PDFBrick cannot show (such as EMF or WMF drawings)'));
+    if (lostPics) notes.push(tn(lostPics, '{n} picture in a format PDFBrick cannot show (such as TIFF)', '{n} pictures in a format PDFBrick cannot show (such as TIFF)'));
     if (p.unseen) notes.push(tn(p.unseen, '{n} chart or linked picture whose contents are not in the file', '{n} charts or linked pictures whose contents are not in the file'));
     if (p.missing) notes.push(tn(p.missing, '{n} slide is missing from {name} (it may be damaged); the PDF has the rest.', '{n} slides are missing from {name} (it may be damaged); the PDF has the rest.', { name }));
     // hidden slides are left out, as PowerPoint leaves them out of its PDF (unless every slide is hidden)
@@ -54,11 +54,11 @@ async function draw(name: string, bytes: Uint8Array, notes: string[], hidden: bo
     return layOut(new Map(shown.map((s, i) => [i, { ...s, notes: [] }])), await doc.save(), 'flatten', true);
   }
   if (/\.(xlsx|xlsm)$/i.test(name)) {
-    /* charts and pictures print where Excel puts them; a picture in a format a PDF cannot hold (EMF, WMF) is said */
-    /* (only the parts' names are needed: nothing is unpacked here, the sheets are read, and the file checked, below) */
-    const { safeUnzip } = await import('../formats/zip'), names = new Set<string>(); safeUnzip(bytes, { want: k => { names.add(k); return false; } });
-    const odd = [...names].filter(k => /^xl\/media\/[^/]+$/i.test(k) && !/\.(png|jpe?g)$/i.test(k)).length;
-    if (odd) notes.push(tn(odd, '{name}: {n} picture in a format this PDF cannot hold (such as EMF) is left out.', '{name}: {n} pictures in a format this PDF cannot hold (such as EMF) are left out.', { name }));
+    /* charts and pictures print where Excel puts them; a picture that cannot be drawn is said */
+    /* (only those pictures are unpacked here: the sheets are read, and the file checked, below) */
+    const { safeUnzip } = await import('../formats/zip'), { readyPictures, shownAs } = await import('./shown-pictures'); await readyPictures(bytes);
+    const odd = Object.values(safeUnzip(bytes, { want: k => /^xl\/media\/[^/]+$/i.test(k) && !/\.(png|jpe?g)$/i.test(k) })).filter(b => !shownAs(b)).length;
+    if (odd) notes.push(tn(odd, '{name}: {n} picture in a format this PDF cannot hold (such as TIFF) is left out.', '{name}: {n} pictures in a format this PDF cannot hold (such as TIFF) are left out.', { name }));
   }
   if (/\.(xlsx|xlsm|csv|tsv)$/i.test(name)) return (await import('./sheet')).spreadsheetToPdf({ name, bytes });
   throw new Error(t('PDFBrick cannot lay out this kind of file itself; Microsoft Office or LibreOffice is needed'));

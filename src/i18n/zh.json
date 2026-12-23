@@ -4906,8 +4906,8 @@
   "{n} picture drawn|{n} pictures drawn": {
     "other": "已绘制 {n} 张图片"
   },
-  "{n} picture in a format PDFBrick cannot show (such as EMF or WMF drawings)|{n} pictures in a format PDFBrick cannot show (such as EMF or WMF drawings)": {
-    "other": "{n} 张 PDFBrick 无法显示其格式的图片（如 EMF 或 WMF 绘图）"
+  "{n} picture in a format PDFBrick cannot show (such as TIFF)|{n} pictures in a format PDFBrick cannot show (such as TIFF)": {
+    "other": "{n} 张 PDFBrick 无法显示其格式的图片（如 TIFF）"
   },
   "{n} picture outside the page|{n} pictures outside the page": {
     "other": "{n} 张图片在页面之外"
@@ -5446,8 +5446,8 @@
   "Bottom border": "下框线",
   "No border": "无框线",
   "From the file: kept as Excel has it": "来自文件：按 Excel 中的样子保留",
-  "{name}: {n} picture in a format this PDF cannot hold (such as EMF) is left out.|{name}: {n} pictures in a format this PDF cannot hold (such as EMF) are left out.": {
-    "other": "{name}：{n} 张图片的格式（如 EMF）无法放入此 PDF，已略去。"
+  "{name}: {n} picture in a format this PDF cannot hold (such as TIFF) is left out.|{name}: {n} pictures in a format this PDF cannot hold (such as TIFF) are left out.": {
+    "other": "{name}：{n} 张图片的格式（如 TIFF）无法放入此 PDF，已略去。"
   },
   "Across the top": "横跨顶部",
   "Average": "平均值",
@@ -9498,7 +9498,6 @@
   "Not PDFBrick’s": "不是 PDFBrick 的",
   "Removed.": "已移除。",
   "Teach your AI app": "教会您的 AI 应用",
-  "An AI app that opens a file by itself still sees them. Page pictures are off while this list has words.": "自行打开文件的 AI 应用仍能看到这些词。列表中有词时，页面图片会停用。",
   "Back to the original": "恢复原文件",
   "Cell changed": "单元格已更改",
   "Cells emptied": "单元格已清空",
@@ -9583,5 +9582,6 @@
   "some formulas (their values stay)": "部分公式（数值保留）",
   "automatic dates and numbers": "自动日期和编号",
   "filters, rules and other extras": "筛选、规则及其他附加项",
-  "damaged parts": "损坏的部分"
+  "damaged parts": "损坏的部分",
+  "PDFBrick covers them in page pictures too. An AI app that opens a file by itself, without PDFBrick, still sees them.": "PDFBrick 在页面图片中也会遮住它们。AI 应用若不通过 PDFBrick 自行打开文件，仍能看到它们。"
 }

@@ -15,7 +15,7 @@ export async function wordFile(name: string, flow: NonNullable<DFrame['flow']>, 
      paragraphs and tables not changed here, as Word wrote them) */
   const { htmlToDocx, picturesForWord, wordLang, HF_FILE, hfFileOf } = await import('./docx-io'), { basesOf } = await import('./origin'), [w, h] = flowSize(flow);
   const fresh = htmlToDocx(await picturesForWord(html), { w, h, margin: flow.margin, sides: flow.sides, numbers: flow.numbers, hf: flow.hf, notes: flow.notes, track: flow.track, comments: flow.comments, pageStart: flow.pageStart, pageFmt: flow.pageFmt, sects: flow.sects, styles: flow.styles, sources: flow.sources, lang: flow.lang }, name, orig ? { keep: true, bases: await basesOf(orig) } : {});
-  if (!orig) return fresh;
+  if (!orig) return fresh; await (await import('./shown-pictures')).readyPictures(orig);
   /* headers and footers not changed here stay the original file's own parts */
   const { HF_KEYS } = await import('../draw/model'), hf = flow.hf, keep: Record<string, string> = {}, from: Record<string, string> = {};
   const note = (file: string, p?: { part?: string; from?: string }) => { if (p?.part) keep[`word/${file}`] = p.part; else if (p?.from) from[`word/${file}`] = p.from; };

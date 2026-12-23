@@ -203,7 +203,7 @@ function paraAt(e: Element, c: Change): { el: Element; where: string } {
 type Doc = { body: Element; flow: NonNullable<DFrame['flow']> };
 async function openWord(f: File): Promise<Doc> {
   const [{ docxToHtml }, { rememberBases }, { wordPages }] = await Promise.all([import('./docx-io'), import('./origin'), import('./newfile')]);
-  const d = docxToHtml(f.bytes); rememberBases(f.bytes, d.bases);
+  await (await import('./shown-pictures')).readyPictures(f.bytes); const d = docxToHtml(f.bytes); rememberBases(f.bytes, d.bases);
   const { page } = await wordPages(d.html, d.page);
   return { body: parse(page.frames[0].html), flow: page.frames[0].flow! };
 }

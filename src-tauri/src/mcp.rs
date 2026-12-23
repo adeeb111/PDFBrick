@@ -925,7 +925,6 @@ pub fn answer(msg: &Value, free: bool) -> Option<Value> {
             let hidden = match crate::hidden::Hidden::now() { Ok(h) => h, Err(e) => return Some(json!({ "jsonrpc": "2.0", "id": id, "result": { "content": [{ "type": "text", "text": e }], "isError": true } })) };
             let mut asked = Value::Object(args.clone());
             let (text, ok) = if let Err(e) = hidden.show_all(&mut asked) { (e, false) }
-                else if name == "page_pictures" && hidden.any() { ("The person hides some words from AI, and a picture could show them: pages are not shown. read_office and read_text give the words, the hidden ones as [hidden 1].".into(), false) }
                 else { call(name, asked.as_object().unwrap_or(&empty)) };
             let text = hidden.hide_text(&text);
             let mut content = vec![];

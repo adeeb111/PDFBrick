@@ -5199,9 +5199,9 @@
     "one": "{n}টি ছবি আঁকা হয়েছে",
     "other": "{n}টি ছবি আঁকা হয়েছে"
   },
-  "{n} picture in a format PDFBrick cannot show (such as EMF or WMF drawings)|{n} pictures in a format PDFBrick cannot show (such as EMF or WMF drawings)": {
-    "one": "PDFBrick দেখাতে পারে না এমন ফরম্যাটে {n}টি ছবি (যেমন EMF বা WMF ড্রয়িং)",
-    "other": "PDFBrick দেখাতে পারে না এমন ফরম্যাটে {n}টি ছবি (যেমন EMF বা WMF ড্রয়িং)"
+  "{n} picture in a format PDFBrick cannot show (such as TIFF)|{n} pictures in a format PDFBrick cannot show (such as TIFF)": {
+    "one": "PDFBrick দেখাতে পারে না এমন ফরম্যাটে {n}টি ছবি (যেমন TIFF)",
+    "other": "PDFBrick দেখাতে পারে না এমন ফরম্যাটে {n}টি ছবি (যেমন TIFF)"
   },
   "{n} picture outside the page|{n} pictures outside the page": {
     "one": "পৃষ্ঠার বাইরে {n}টি ছবি",
@@ -5827,9 +5827,9 @@
   "Bottom border": "নিচের বর্ডার",
   "No border": "কোনো বর্ডার নেই",
   "From the file: kept as Excel has it": "ফাইল থেকে: Excel-এ যেমন আছে তেমনই রাখা হয়",
-  "{name}: {n} picture in a format this PDF cannot hold (such as EMF) is left out.|{name}: {n} pictures in a format this PDF cannot hold (such as EMF) are left out.": {
-    "one": "{name}: এই PDF রাখতে পারে না এমন ফরম্যাটের (যেমন EMF) {n}টি ছবি বাদ পড়েছে।",
-    "other": "{name}: এই PDF রাখতে পারে না এমন ফরম্যাটের (যেমন EMF) {n}টি ছবি বাদ পড়েছে।"
+  "{name}: {n} picture in a format this PDF cannot hold (such as TIFF) is left out.|{name}: {n} pictures in a format this PDF cannot hold (such as TIFF) are left out.": {
+    "one": "{name}: এই PDF রাখতে পারে না এমন ফরম্যাটের (যেমন TIFF) {n}টি ছবি বাদ পড়েছে।",
+    "other": "{name}: এই PDF রাখতে পারে না এমন ফরম্যাটের (যেমন TIFF) {n}টি ছবি বাদ পড়েছে।"
   },
   "Across the top": "উপরে আড়াআড়ি",
   "Average": "গড়",
@@ -10156,7 +10156,6 @@
   "Not PDFBrick’s": "PDFBrick-এর নয়",
   "Removed.": "সরানো হয়েছে।",
   "Teach your AI app": "আপনার AI অ্যাপকে শেখান",
-  "An AI app that opens a file by itself still sees them. Page pictures are off while this list has words.": "কোনো এআই অ্যাপ নিজে ফাইল খুললে শব্দগুলো তবু দেখতে পাবে। এই তালিকায় শব্দ থাকলে পৃষ্ঠার ছবি বন্ধ থাকে।",
   "Back to the original": "মূল ফাইলে ফিরুন",
   "Cell changed": "সেল বদলানো হয়েছে",
   "Cells emptied": "সেল খালি করা হয়েছে",
@@ -10246,5 +10245,6 @@
   "some formulas (their values stay)": "কিছু সূত্র (মান থাকে)",
   "automatic dates and numbers": "স্বয়ংক্রিয় তারিখ ও নম্বর",
   "filters, rules and other extras": "ফিল্টার, নিয়ম ও অন্যান্য",
-  "damaged parts": "ক্ষতিগ্রস্ত অংশ"
+  "damaged parts": "ক্ষতিগ্রস্ত অংশ",
+  "PDFBrick covers them in page pictures too. An AI app that opens a file by itself, without PDFBrick, still sees them.": "পাতার ছবিতেও PDFBrick এগুলো ঢেকে দেয়। কোনো AI অ্যাপ PDFBrick ছাড়া নিজে ফাইল খুললে এগুলো তবু দেখতে পায়।"
 }
