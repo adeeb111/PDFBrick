@@ -446,7 +446,7 @@ function switchedOff(): boolean {
   if (askOn()) return false;
   /* Ask is muted for now: nothing to turn on, so no line */
   if (askMuted()) return true;
-  void import('../app/dom').then(m => m.toast('AI is off. Turn it on in Settings, Intelligence.'));
+  void Promise.all([import('../app/dom'), import('../i18n/i18n')]).then(([m, { t }]) => m.toast(t('AI is off. Turn it on in Settings, Intelligence.')));
   return true;
 }
 export function toggleChat(o: { keyboard?: boolean } = {}) {

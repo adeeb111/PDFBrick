@@ -9,6 +9,8 @@ vi.mock('../src/engine/text-chars', async orig => {
   useWasm(async () => new Uint8Array(readFileSync('node_modules/@embedpdf/pdfium/dist/pdfium.wasm')));
   return { ...m, closeChars: () => {}, charRunsOf: async (key: string, bytes: Uint8Array, page: number, stand?: boolean) => { const r = await readPage({ id: 1, key, bytes, page } as never); return r.page ? m.runsFrom(r.page, r.fonts, key, bytes, page, stand) : null; } };
 });
+/* (a PDF's page text is read in a worker, which is not here) */
+vi.mock('../src/search/folders', async orig => { const m = await orig<typeof import('../src/search/folders')>(); return { ...m, wordsWithin: async (n: string, b: Uint8Array, ms: number) => (n.endsWith('.pdf') ? [{ page: 1, where: 'Page 1', text: 'Visitor form' }] : m.wordsWithin(n, b, ms)) }; });
 vi.mock('../src/tools/optimize/ocr', () => ({ recognise: async () => new Map([[0, [['Coffee', 10, 10, 95], ['3.50', 200, 10, 95], ['Bagel', 10, 30, 95], ['2.25', 200, 30, 40]].map(([s, x, y, c]) => ({ s, x, y, w: String(s).length * 6, h: 12, c }))]]) }));
 import { PDFDocument, PDFName, PDFString, PDFRawStream, StandardFonts, degrees, decodePDFRawStream, type PDFFont, type PDFPage } from 'pdf-lib';
 import { nodeRenderer } from './helpers/node-pdfium';

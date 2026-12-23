@@ -294,7 +294,9 @@ async function edit(el: HTMLElement, page: Page, ctx?: SiteCtx) {
   editor.Canvas.getDocument()?.addEventListener('input', () => { dirty = true; });
   /* Ctrl+S in the editing view (its frame); not while the Studio is put aside for Draw, whose own Ctrl+S that is */
   editor.Keymaps.add('pb:save', '⌘+s, ctrl+s', () => { if (!el.hidden) void save(false); }, { prevent: true } as object);
-  const unsaved = () => (dirty || site?.changed.size || site?.web?.gone.size ? [site ? site.name : name] : []);
+  /** The code pane while it is open: whether something is typed in it that is not in the page yet, and putting it there. */
+  let pane: { typed: () => boolean; apply: () => void; stay: () => (() => void) | undefined } | null = null;
+  const unsaved = () => (dirty || pane?.typed() || site?.changed.size || site?.web?.gone.size ? [site ? site.name : name] : []);
 
   /* the page's own files beside it (style sheets, pictures): added by choosing them, shown in the editing view only */
   const assets = site ? S!.assetsOf(site) : new Assets();
@@ -658,7 +660,8 @@ async function edit(el: HTMLElement, page: Page, ctx?: SiteCtx) {
 
   /** Ends typing in a paragraph, so what was typed is in the page. The editor puts it there a moment later, so this is
    *  waited for: read before that, the page still had the words from before (Ctrl+S while typing saved those). */
-  const finishTyping = async () => { const c = editor.getEditing?.(); if (c) await (c.getView() as unknown as { disableEditing?: () => Promise<void> } | undefined)?.disableEditing?.(); };
+  /* (code typed in the pane is part of the page too: saving, closing or another page takes it along) */
+  const finishTyping = async () => { if (pane?.typed()) pane.apply(); const c = editor.getEditing?.(); if (c) await (c.getView() as unknown as { disableEditing?: () => Promise<void> } | undefined)?.disableEditing?.(); };
 
   /** The page as it would be saved now. */
   const output = async (): Promise<string> => {
@@ -835,11 +838,16 @@ async function edit(el: HTMLElement, page: Page, ctx?: SiteCtx) {
   el.addEventListener('keydown', e => {
     const k = e.key.toLowerCase(), mod = e.ctrlKey || e.metaKey, target = e.target as HTMLElement;
     /* (not on to the editor's Ctrl+S, which listens on the whole window and would save a second time) */
-    if (mod && k === 's') { e.preventDefault(); e.stopPropagation(); void save(e.shiftKey); }
+    if (mod && k === 's') { e.preventDefault(); e.stopPropagation(); const back = pane?.stay(); void save(e.shiftKey).then(() => back?.()); }
     if (k !== 'escape') return;
     /* Escape closes what is on top: the code, a picker of the editor's, then the Studio (never from a field) */
     const box = el.querySelector('.wscode');
-    if (box) { e.preventDefault(); box.remove(); return; }
+    if (box) {
+      e.preventDefault(); if (document.querySelector('.dialog-wrap')) return;
+      const shut = () => { box.remove(); pane = null; };
+      if (!pane?.typed()) shut(); else void import('../app/form').then(async f => { if (await f.ask(t('Close without saving the changes?'), 'Close without saving')) shut(); });
+      return;
+    }
     if (target.closest('input, select, textarea, .gjs-mdl-container, .gjs-field, [contenteditable="true"]')) return;
     e.preventDefault(); void close();
   });
@@ -862,8 +870,18 @@ async function edit(el: HTMLElement, page: Page, ctx?: SiteCtx) {
     htmlBox.focus(); htmlBox.setSelectionRange(0, 0); htmlBox.scrollTop = 0;
     box.onclick = e => {
       const c = (e.target as HTMLElement).closest<HTMLElement>('[data-c]')?.dataset.c;
-      if (c === 'cancel') box.remove();
-      if (c !== 'apply') return;
+      if (c === 'cancel') { box.remove(); pane = null; }
+      if (c === 'apply') apply();
+    };
+    /* (saving with the keyboard goes on typing where it was, not on the page behind) */
+    const stay = () => {
+      if (!box.contains(document.activeElement)) return undefined;
+      const css = document.activeElement === cssBox, at = (css ? cssBox : htmlBox).selectionStart, top = (css ? cssBox : htmlBox).scrollTop;
+      return () => { if (el.isConnected && !box.isConnected && !pane) void code().then(() => { const b = el.querySelector<HTMLTextAreaElement>(`.wscode [data-c="${css ? 'css' : 'html'}"]`); b?.focus(); b?.setSelectionRange(at, at); if (b) b.scrollTop = top; }); };
+    };
+    pane = { stay, typed: () => box.isConnected && (htmlBox.value !== htmlNow || cssBox.value !== cssNow), apply: () => apply() };
+    function apply() {
+      pane = null;
       const html = htmlBox.value, css = cssBox.value;
       if (html === htmlNow && css === cssNow) { box.remove(); return; }
       if (html !== htmlNow) {
@@ -896,7 +914,7 @@ async function edit(el: HTMLElement, page: Page, ctx?: SiteCtx) {
         cssTyped = css; basePage = rules(editor); baseAll = basePage;
       }
       dirty = true; box.remove();
-    };
+    }
   }
 }
 

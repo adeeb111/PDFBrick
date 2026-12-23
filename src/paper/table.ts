@@ -196,6 +196,7 @@ function slope(words: OcrWord[], tilt?: number): number {
   return Math.tan((best * Math.PI) / 180);
 }
 
+const DATE_HEAD = /^\s*(date|datum|fecha|data|dato|dátum|tarih|valuta|buchungstag|wert)\b/i;
 export function readPaper(paper: OcrWord[], tilt?: number): PaperTable {
   /* (rows are found on the page stood straight; where each cell is stays as on the page) */
   const k = slope(paper, tilt), words = k ? paper.map(w => ({ ...w, y: w.y - k * (w.x + w.w / 2), top: w.y })) : paper;
@@ -271,9 +272,19 @@ export function readPaper(paper: OcrWord[], tilt?: number): PaperTable {
       row[c] = fixed; nums[r][c] = n.v; curs[r][c] = n.cur;
     });
   }
+  /* 02.10 is the second of October where the column is headed so, or where all it has are days and months and some start
+     with a zero, as no price does: kept as written */
+  for (let c = 0; c < cols.length; c++) {
+    const at = rows.map((_, r) => r).filter(r => nums[r][c] !== null), day = (r: number) => { const m = /^(\d{1,2})\.(\d{1,2})\.?$/.exec(rows[r][c].trim()); return !!m && Number(m[1]) >= 1 && Number(m[1]) <= 31 && Number(m[2]) >= 1 && Number(m[2]) <= 12; };
+    if (!at.length || !at.every(day)) continue;
+    const headed = rows.slice(0, at[0]).some(row => DATE_HEAD.test(row[c])), zeros = at.every(r => /^\d{2}\.\d{2}\.?$/.test(rows[r][c].trim())) && at.some(r => /^0/.test(rows[r][c].trim()));
+    if (headed || zeros) for (const r of at) { nums[r][c] = null; curs[r][c] = undefined; }
+  }
   const out: PaperTable = { rows, nums, money: false, curs, flags, boxes, kind: 'table' };
   moneyOf(out);
   receipt(out);
+  /* 850.00 DR: paid out or paid in is for the person to say, so it stays as written, and that is said */
+  rows.forEach((row, r) => row.forEach((v, c) => { if (nums[r][c] === null && /^\D{0,4}\d[\d.,' ]*[.,]\d{2}\s*(DR|CR)\.?$/i.test(v.trim()) && !flags.some(f => f.r === r && f.c === c)) flags.push({ r, c, why: t('"{text}" could not be read as an amount, so it is in no sum', { text: v.trim() }) }); }));
   return out;
 }
 
@@ -354,6 +365,8 @@ const SUB = /^(sub\s*-?\s*total|sous\s*-?\s*total|total\s*ht|zwischensumme)\b/i;
 // a tax or tip line starts with the word ("HST 13%", "Sales tax", "Tip"); "Tax-free tea" is an item
 const EXTRA = /^(sales\s+|service\s+|state\s+|city\s+)?(tax(?:es)?|hst|gst|pst|qst|vat|tips?|gratuity)\b(?![\s-]*(free|exempt))/i;
 
+const TAKES = /\b(accept(s|ed|ing|ons|ées?|és?)?|acept(a|amos|an|ado|ados)|akzeptier\w*|(we|also) take|welcome)\b|نقبل|গ্রহণ|接受/iu;
+
 /** A receipt: the right-most column is mostly amounts and a line says total. The items are added up and checked. */
 function receipt(tb: PaperTable) {
   // decided again from scratch each time: a "Total" corrected away makes it a plain table again
@@ -415,10 +428,12 @@ function receipt(tb: PaperTable) {
   }
   /* several currencies named on the paper (a note, "* charged in EUR"), and lines that do not say which is theirs */
   if (money.some(r => !markOf(tb, r, amountCol))) {
-    const named = currenciesNamed(tb.rows.flat().join(' \n ')); if ([...named].some(c => DOLLARS.has(c))) named.delete('$');
+    /* (a line saying what the shop takes, "We accept USD and CAD", tells nothing of these amounts) */
+    const named = currenciesNamed(tb.rows.filter((row, r) => !(tb.nums[r].every(n => n === null) && TAKES.test(row.join(' ')))).flat().join(' \n ')); if ([...named].some(c => DOLLARS.has(c))) named.delete('$');
     /* (one line alone says €, further down, and neither the first line nor the total does: the others may not be in €.
-       A sign on the first line or the total speaks for all) */
-    const lone = !markOf(tb, money[0], amountCol) && !markOf(tb, totalRow, amountCol) && money.some(r => markOf(tb, r, amountCol));
+       A sign on the first line or the total speaks for all; so does a lone $ where the paper names no other currency:
+       it says dollars, not which) */
+    const lone = !(money.every(r => [undefined, '$'].includes(markOf(tb, r, amountCol))) && [...named].every(c => c === '$' || DOLLARS.has(c))) && !markOf(tb, money[0], amountCol) && !markOf(tb, totalRow, amountCol) && money.some(r => markOf(tb, r, amountCol));
     if (named.size > 1 || lone) {
       tb.receipt.unsure = true;
       tb.flags.push({ r: totalRow, c: amountCol, why: t('the paper names {list}, but not which amounts are in which: they are not added up', { list: [...named, ...(lone && named.size < 2 ? ['—'] : [])].join(', ') }), sum: true });
@@ -470,7 +485,7 @@ export function paperBook(pages: { page: number; t: PaperTable }[]): Sheet[] {
       if (n !== null) s.styles.set(key(r, c), { align: 'right', ...(isMoney ? { fmt: 'currency' as const } : /[.,]\d{1,2}\s*[)\-]?$|\.\d+/.test(v) ? { fmt: 'number' as const } : {}), ...(isMoney && cc && ISO.test(cc) ? { cur: cc } : {}) });
       // a code with leading zeros, and text that would read as a formula (=SUM(A1:A3) printed on the paper), is text
       // (and so is a number of more digits than a sheet keeps, or a code a sheet would read as one, 1E5)
-      else if (/^0\d+$/.test(v.trim()) || v.replace(/\D/g, '').length > 15 || /^\d+(\.\d+)?E[+-]?\d+$/i.test(v.trim()) || FORMULA_LIKE.test(v)) s.styles.set(key(r, c), { fmt: 'text' });
+      else if (/^0\d+$/.test(v.trim()) || /^\d{1,2}\.\d{1,2}$/.test(v.trim()) || v.replace(/\D/g, '').length > 15 || /^\d+(\.\d+)?E[+-]?\d+$/i.test(v.trim()) || FORMULA_LIKE.test(v)) s.styles.set(key(r, c), { fmt: 'text' });
     }));
     for (const f of tb.flags) {
       s.styles.set(key(f.r, f.c), { ...s.styles.get(key(f.r, f.c)), fill: AMBER });

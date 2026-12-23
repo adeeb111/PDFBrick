@@ -313,7 +313,7 @@ builtin(['ls', 'dir'], 'ls [-l] [-a] [-1] [-h] [-t] [-S] [-r] [folder…]', 'Lis
   return r;
 });
 builtin('mkdir', 'mkdir [-p] folder', 'Makes a folder in ~.', async (a, io, sh) => {
-  let r = 0; const { f, rest } = opts(a, '', { parents: 'p' });
+  let r = 0; const { f, rest } = opts(a, '', { parents: 'p', verbose: 'v' }); only('mkdir', f, 'pv');
   for (const d of rest) {
     // without -p the folder it goes in must be there already
     const parent = sh.path(d).replace(/\/[^/]+\/?$/, '') || '/';
@@ -323,10 +323,10 @@ builtin('mkdir', 'mkdir [-p] folder', 'Makes a folder in ~.', async (a, io, sh) 
   return r;
 });
 builtin('touch', 'touch file', 'Makes an empty file, or marks one in ~ as changed now.', async (a, io, sh) => {
-  let r = 0;
-  for (const x of a) {
+  let r = 0; const { f, rest } = opts(a, '', { 'no-create': 'c' }); only('touch', f, 'c');
+  for (const x of rest) {
     const p = sh.path(x); if (await sh.fs.isDir(p)) continue;
-    const t = await sh.fs.read(p);
+    const t = await sh.fs.read(p); if (t === null && f.has('c')) continue;
     // a file in ~ is written again as it is, which gives it the time of now; open files and mounted ones keep theirs
     if (t !== null && !p.startsWith('/home/')) { io.err(`${x}: not changed: only files in ~ can be marked as changed now\n`); r = 1; continue; }
     if (!(await sh.fs.write(p, t ?? ''))) { io.err(notWritten(sh, x, p)); r = 1; }

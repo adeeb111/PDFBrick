@@ -154,10 +154,26 @@ export const newSheet = (name: string): Sheet =>({ id: sheetId(), name, cells: n
 /** Digits that are a code, not an amount: with zeros in front (00123), or 16 or more of them. Numbers are compared by
  *  15 digits, as in Excel: as numbers, two card or account numbers would be one, and a lookup would find the wrong row. */
 export const isCode = (v: string) => /^0\d+$/.test(v) || /^-?\d{16,}$/.test(v);
+/* 96.1 EUR, as Database writes its CSV, is an amount: its sign goes in front, where a cell's amount is read (as text it
+   would be missing from every sum). The file's own spelling is kept for saving it back. */
+const CODE_SIGN: Record<string, string> = { EUR: '€', GBP: '£', JPY: '¥', '¥': '¥', $: '$' };
+function signedCodes(t: Pick<Delimited, 'rows' | 'text' | 'was'>): Pick<Delimited, 'rows' | 'text' | 'was'> {
+  const was = [...(t.was ?? [])], here = new Set<string>(), guarded = new Set(t.text.map(([r, c]) => key(r, c)));
+  const rows = t.rows.map((r, ri) => {
+    let out = r;
+    r.forEach((v, ci) => {
+      const m = /^(-?)(\d+(?:\.\d+)?) (EUR|GBP|JPY|¥|\$)$/.exec(v); if (!m || (/^0\d/.test(m[2]))) return;
+      if (out === r) out = r.slice();
+      out[ci] = `${m[1]}${CODE_SIGN[m[3]]}${m[2]}`; here.add(key(ri, ci)); was.push([ri, ci, guarded.has(key(ri, ci)) ? `'${v}` : v]);
+    });
+    return out;
+  });
+  return here.size ? { rows, text: t.text.filter(([r, c]) => !here.has(key(r, c))), was } : t;
+}
 /** The rows of a CSV or TSV file as a sheet (see readTable: a file with ; between fields is one saved where the comma
  *  is the decimal mark, so its 1,25 and 1.234,56 are numbers 1.25 and 1234.56). */
-export function tableSheet(t: Pick<Delimited, 'rows' | 'text' | 'was'>, name: string): Sheet {
-  const s = newSheet(name);
+export function tableSheet(file: Pick<Delimited, 'rows' | 'text' | 'was'>, name: string): Sheet {
+  const s = newSheet(name), t = signedCodes(file);
   /* an apostrophe in front is the text's own ('tis), unless it guards a sign, as PDFBrick's own CSV writes '=… */
   t.rows.forEach((r, ri) => r.forEach((v, ci) => v !== '' && s.cells.set(key(ri, ci), /^'(?![=+\-@\t\r])/.test(v) ? `'${v}` : v)));
   /* an amount in euros, pounds or yen keeps its sign on screen, as one typed into a cell does */
@@ -209,13 +225,18 @@ export function shiftFormula(f: string, dr: number, dc: number): string {
   });
 }
 
+/** How many of a list in order come before n: where n is, when it is one of them. */
+export const below = (list: number[], n: number): number => { let lo = 0, hi = list.length; while (lo < hi) { const m = (lo + hi) >> 1; if (list[m] < n) lo = m + 1; else hi = m; } return lo; };
 /** A row or column put in or taken out of one sheet: every reference to that sheet moves with it, from formulas on any
  *  sheet. Text in quotes and references to other sheets are left alone. A range keeps what is left of it when an
  *  edge row goes; a reference to the removed row itself becomes #REF!. Whole columns (B:B) move with a column put in
  *  or taken out and whole rows with a row; a range through several sheets (Jan:Mar!B2) moves when the sheet is one of
  *  them (`sheets`, the tab order, tells which sheets lie between). */
-export function shiftRefs(f: string, o: { target: string; home: string; row: boolean; at: number; d: 1 | -1; sheets?: string[] }): string {
+export function shiftRefs(f: string, o: { target: string; home: string; row: boolean; at: number; d: 1 | -1; sheets?: string[]; /** many at once: d > 0, this many put in at `at`; d < 0, these taken out (in order) */ many?: { n: number; gone?: number[] } }): string {
+  const gone = o.many?.gone, isGone = (n: number) => (gone ? gone[below(gone, n)] === n : n === o.at);
   const move = (n: number, end: boolean): number => {
+    if (o.d > 0 && o.many) return n >= o.at ? n + o.many.n : n;
+    if (gone) return n - below(gone, n) - (end && isGone(n) ? 1 : 0);
     if (o.d > 0) return n >= o.at ? n + 1 : n;
     if (n > o.at) return n - 1;
     if (n < o.at) return n;
@@ -231,7 +252,7 @@ export function shiftRefs(f: string, o: { target: string; home: string; row: boo
     // a whole column does not move when rows are put in, nor a whole row with columns
     if (o.row ? x.kind === 'col' : x.kind === 'row') return undefined;
     const pos = (e: RefEnd) => (o.row ? e.r : e.c), last = o.row ? LAST_ROW : LAST_COL;
-    if (!x.b && o.d < 0 && pos(x.a) === o.at) return '#REF!';
+    if (!x.b && o.d < 0 && isGone(pos(x.a))) return '#REF!';
     const ends = [x.a, ...(x.b ? [x.b] : [])];
     /* (a range written last cell first, A5:A1, covers the same cells: its ends keep the order they were written in) */
     const back = !!x.b && pos(x.b) < pos(x.a), moved = ends.map((e, i) => move(pos(e), back ? i === 0 : i === 1));
@@ -293,11 +314,27 @@ export function renameSheet(book: Sheet[], i: number, to: string): void {
 
 /** Currency number formats: PDFBrick writes "#,##0.00 [$EUR]"; Excel's own forms carry a symbol. */
 export const CUR_SYMBOL: Record<string, string> = { '€': 'EUR', '£': 'GBP', '¥': 'JPY', '₹': 'INR', '৳': 'BDT', '₩': 'KRW', '₽': 'RUB', '₺': 'TRY', 'CHF': 'CHF' };
+/* currencies written in letters, and the other dollars: Excel puts them in brackets with the country ([$kr-41D]) or in
+   quotes ("zł"). Not known here, such a column would be taken for no currency, and added to another one */
+const CUR_WORD: Record<string, string> = { 'kr': 'SEK', 'kr.': 'DKK', 'zł': 'PLN', 'R$': 'BRL', '₪': 'ILS', 'Kč': 'CZK', 'lei': 'RON', 'лв': 'BGN', 'лв.': 'BGN', '₫': 'VND', '฿': 'THB', '₴': 'UAH', '₦': 'NGN', '₱': 'PHP', '₸': 'KZT', '₾': 'GEL', 'Fr.': 'CHF', 'Tk': 'BDT', 'US$': 'USD', 'CA$': 'CAD', 'C$': 'CAD', 'AU$': 'AUD', 'A$': 'AUD', 'NZ$': 'NZD', 'HK$': 'HKD', 'S$': 'SGD', 'NT$': 'TWD', 'MX$': 'MXN' };
+/* kr is the crown of the country the format names; these two are too short to be read without one */
+const CUR_PLACE: Record<string, string> = { 'kr-414': 'NOK', 'kr-814': 'NOK', 'kr-406': 'DKK', 'kr.-406': 'DKK', 'kr-40F': 'ISK', 'kr.-40F': 'ISK', 'Ft-40E': 'HUF', 'R-1C09': 'ZAR', 'R-436': 'ZAR', 'S/-280A': 'PEN' };
+const ISO_CODES = new Set('AED ARS AUD BDT BGN BHD BRL CAD CHF CLP CNY COP CZK DKK EGP EUR GBP HKD HUF IDR ILS INR ISK JOD JPY KES KRW KWD LKR MAD MXN MYR NGN NOK NPR NZD OMR PEN PHP PKR PLN QAR RON RSD RUB SAR SEK SGD THB TND TRY TWD TZS UAH UGX USD VND ZAR'.split(' '));
+export const isCurrency = (code: string) => ISO_CODES.has(code);
+function currencyWord(code: string): string | undefined {
+  const at = /\[\$([^\]-]+)-0*([0-9A-F]+)\]/i.exec(code), sign = at?.[1].trim();
+  if (sign && CUR_PLACE[`${sign}-${at![2].toUpperCase()}`]) return CUR_PLACE[`${sign}-${at![2].toUpperCase()}`];
+  for (const w of [/\[\$([^\]-]+)[-\]]/.exec(code)?.[1], ...[...code.matchAll(/"([^"]*)"/g)].map(m => m[1])]) {
+    const s = w?.trim(); if (s && Object.hasOwn(CUR_WORD, s)) return CUR_WORD[s]; if (s && ISO_CODES.has(s)) return s;
+  }
+  const bare = code.replace(/"[^"]*"|\[[^\]]*\]/g, ' ').replace(/\\(.)/g, '$1');
+  return /(?<![A-Za-z])R\$/.test(bare) ? 'BRL' : /[₪₫฿₴₦₱₸₾₹৳₩₽₺]/.exec(bare)?.[0].replace(/./u, c => CUR_WORD[c] ?? CUR_SYMBOL[c]);
+}
 function currencyOf(code: string): string | undefined {
   const iso = /\[\$([A-Z]{3})(?:[-\]])/.exec(code)?.[1]; if (iso) return iso;
   const sym = /\[\$([^\]-]+)[-\]]/.exec(code)?.[1]; if (sym && CUR_SYMBOL[sym]) return CUR_SYMBOL[sym];
   if (/"€"|€/.test(code)) return 'EUR'; if (/"£"|£/.test(code)) return 'GBP';
-  return undefined;
+  return currencyWord(code);
 }
 
 /** `parts`: the file already unpacked, by a caller that reads its parts too (it is not unpacked twice). */

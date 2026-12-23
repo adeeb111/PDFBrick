@@ -533,6 +533,8 @@ export async function changeOffice(f: File, raw: unknown, opts: { track?: boolea
     const want = blocksIn(d.body).map((e, i) => blockOf(e, i + 1)); if (opts.trial) return { done, warnings, problems: [] };
     for (const n of [...d.body.childNodes]) if (n.nodeType === 8) n.remove();
     bytes = await wordFile(base, d.flow, d.body.innerHTML, f.bytes);
+    /* (a paragraph written anew keeps its words, not every field or look in it: said, as the app says it when saving) */
+    const less = L.fieldsAndLooksLost(f.bytes, bytes); if (less.length) warnings.push(`paragraphs that changed no longer have the original's ${less.join(', ')}`);
     differs = async () => same(want.map(words), blocksIn((await openWord({ name: f.name, bytes })).body).map((e, i) => words(blockOf(e, i + 1))), 'block');
   } else if (kind === 'xlsx') {
     const book = readXlsx(f.bytes); book.forEach((s, i) => { s.from = i; }); const calc = bookCalc(() => book), r = await changeBook(book, calc, list); done = r.done;

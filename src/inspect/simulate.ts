@@ -27,9 +27,19 @@ let read = new Map<string, Read | null>();
 const num = (s: string | undefined): Read | null => {
   if (s == null) return null;
   let n = read.get(s);
-  if (n === undefined) { if (read.size > 50_000) read = new Map(); n = readNumber(s); read.set(s, n); }
+  if (n === undefined) {
+    if (read.size > 50_000) read = new Map();
+    n = readNumber(s);
+    /* ("HST 13%" and "SKU 123" are words and a number, not an amount in a currency called HST) */
+    if (n && /^[A-Z]{3}$/.test(n.unit) && (s.includes('%') || !known(n.unit))) n = null;
+    read.set(s, n);
+  }
   return n;
 };
+let names: Intl.DisplayNames | undefined;
+const known = (code: string) => (names ??= new Intl.DisplayNames('en', { type: 'currency' })).of(code) !== code;
+/** Whether a cell is a number that can be typed over. */
+export const isNumber = (s: string) => !!num(s);
 /* what a column of amounts, and the two it may be worked out from, are called */
 const AMOUNT = /amount|total|cost|value|extended|sum|montant|importe|coste|valor|المبلغ|الإجمالي|القيمة|পরিমাণ|মোট|মূল্য|金额|总价|合计|小计/iu;
 const FACTOR = /qty|quantit|units?|count|hours?|days?|price|rate|each|per\b|number|no\.|prix|taux|heures|jours|precio|tarifa|horas|días|cantidad|الكمية|السعر|عدد|ساعات|পরিমাণ|দর|দাম|সংখ্যা|ঘণ্টা|数量|单价|价格|小时/iu;
@@ -75,7 +85,9 @@ export function model(rows: string[][]): Model {
       if (units[c]) continue;
       const tol = half(rows[r][c]) * 6;
       const order: Group[] = SUB.test(label) ? ['since', 'since-less'] : GRAND.test(label) ? ['every', 'totals', 'every-less'] : ['since', 'every', 'totals', 'since-less', 'every-less'];
-      const hit = order.find(k => sums[k][c].n >= 1 && close(sums[k][c].sum, v.value, tol));
+      /* the closest of them, not the first near enough: 100 less a discount of 2 is a total of 98, though 100 is near it */
+      let hit: Group | undefined, off = Infinity;
+      for (const k of order) { const by = Math.abs(sums[k][c].sum - v.value); if (sums[k][c].n >= 1 && close(sums[k][c].sum, v.value, tol) && by < off - 1e-6) { hit = k; off = by; } }
       /* a total that adds up in none of these ways is left as written, and the window says so: any number put there
          would be a guess */
       if (hit) map.set(c, hit); else if (order.some(k => sums[k][c].n >= 1) && !unsure.some(x => x.r === r)) unsure.push({ r, label });
@@ -209,7 +221,10 @@ export function asFormulas(rows: string[][], m: Model = model(rows)): string[][]
   const col = (c: number) => { let s = ''; for (let n = c + 1; n > 0; n = Math.floor((n - 1) / 26)) s = String.fromCharCode(65 + ((n - 1) % 26)) + s; return s; };
   /* (amounts in several currencies stay as written: as plain numbers they would look as if they could be added) */
   const mixed = mixedUnits(rows, m.start, Math.max(0, ...rows.map(r => r.length)));
-  const out = rows.map(r => r.map((c, i) => { const n = num(c); return n && !mixed[i] ? String(n.value) : c; }));
+  /* a code with zeros in front, and digits past what a number keeps, stay as written; a percentage stays one (but in a
+     column that is multiplied, where the table itself counts 5% as 5) */
+  const times = new Set(m.products.flatMap(p => [p.a, p.b, p.c]));
+  const out = rows.map((r, ri) => r.map((c, i) => { const n = num(c); if (!n || mixed[i]) return c; if (ri >= m.start && (/^0\d+$/.test(c.trim()) || c.replace(/\D/g, '').length > 15)) return `'${c.trim()}`; return `${n.value}${n.unit === '%' && !times.has(i) && !String(n.value).includes('e') ? '%' : ''}`; }));
   const totalRows = m.totals.map(t => t.r);
   for (let r = m.start; r < rows.length; r++) if (!totalRows.includes(r)) for (const p of m.products) if (num(rows[r][p.c]) && num(rows[r][p.a]) && num(rows[r][p.b])) out[r][p.c] = `=${col(p.a)}${r + 1}*${col(p.b)}${r + 1}`;
   /* the lines from..to added up; with -less, those that take something off with a minus */
@@ -230,3 +245,17 @@ export function asFormulas(rows: string[][], m: Model = model(rows)): string[][]
   });
   return out;
 }
+
+const CURRENCY: Record<string, string | undefined> = { '€': 'EUR', '£': 'GBP', '¥': 'JPY', '₹': 'INR', '৳': 'BDT', Tk: 'BDT', '₩': 'KRW', '₽': 'RUB', '₺': 'TRY', 'US$': 'USD', 'CA$': 'CAD', 'C$': 'CAD', 'A$': 'AUD', 'AU$': 'AUD', $: undefined };
+/** How a cell of asFormulas is shown: the amount in its currency, a percentage as one (its total too). */
+export function lookOf(rows: string[][], m: Model, r: number, c: number): { fmt: 'currency' | 'percent'; cur?: string } | undefined {
+  const cols = Math.max(0, ...rows.map(x => x.length)), u = r >= m.start ? num(rows[r][c])?.unit : '';
+  if (!u || mixedUnits(rows, m.start, cols)[c]) return undefined;
+  if (u === '%') return m.products.some(p => [p.a, p.b, p.c].includes(c)) ? undefined : { fmt: 'percent' };
+  if (Object.hasOwn(CURRENCY, u)) return { fmt: 'currency', ...(CURRENCY[u] ? { cur: CURRENCY[u] } : {}) };
+  return /^[A-Z]{3}$/.test(u) ? { fmt: 'currency', cur: u } : undefined;
+}
+
+const TAX = /(?<![\p{L}])(?:tax(?:es)?|vat|gst|hst|pst|qst|tva|tps|tvq|iva|mwst|ust|btw)(?![\p{L}])(?![\s-]*(?:free|exempt))|ضريبة|ভ্যাট|增值税|税/iu;
+/** Whether the table has a line of tax with its own number: its rate is not worked out, so it stays as printed. */
+export const hasTaxLine = (rows: string[][], m: Model): boolean => { const totals = new Set(m.totals.map(x => x.r)); return totals.size > 0 && rows.some((r, i) => i >= m.start && !totals.has(i) && r.some(c => num(c) === null && TAX.test(c)) && r.some(c => num(c))); };

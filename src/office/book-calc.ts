@@ -1,8 +1,8 @@
 // A workbook worked out outside its grid, for everything that reads one (PDF and Word output, mail merge, charts,
 // dashboards, live values, Collect, Database): one calculator with all that Sheets knows (Excel's tables and names,
 // answers that spill, merged cells, formats), and a cell's text as Sheets shows it.
-import { Calc, cellFmt, dataText, formatText, show, type Val } from './formula';
-import { formulaCells, key, unkey, used, type Sheet, type Style } from './sheet-io';
+import { Calc, cellFmt, dataText, Err, formatText, literal, show, type Val } from './formula';
+import { formulaCells, key, tableSheet, unkey, used, type Sheet, type Style } from './sheet-io';
 import { boxOf, structured } from './sheet-table';
 
 /** Whether a cell is part of merged cells (a spilled answer cannot fill it). */
@@ -81,4 +81,34 @@ export function gridsOf(book: Sheet[], max = { rows: 20_000, cols: 200 }, write:
     };
     return { name: sh.name, rows: Array.from({ length: rows }, (_, r) => Array.from({ length: cols }, (_x, c) => cell(r, c))), ...(u.rows > rows || u.cols > cols ? { all: u } : {}) };
   });
+}
+
+/* a combined cell that needs its format carries it in front, between two of these (no cell's own text has one) */
+const MARK = '\u0001';
+/** The first sheet of a workbook as rows to put together with other files' (Combine files): formulas worked out with the
+ *  whole workbook, an error as its code and not as an empty cell, numbers whole (1/3 stays 0.333…), dates as dates; an
+ *  amount keeps its currency, and text that would read as a number (the code 00123) stays text. `head`: the first row
+ *  names the columns. */
+export function rowsToCombine(book: Sheet[], head: boolean, max = 200_000): { rows: string[][]; cut: boolean } {
+  const calc = bookCalc(() => book), sh = book[0], u = filled(calc, sh);
+  const cell = (r: number, c: number): string => {
+    if (!sh.cells.has(key(r, c)) && !calc.spilled(sh.name, r, c)) return '';
+    const v = calc.value(sh.name, r, c), st = sh.styles.get(key(r, c)), fmt = calc.fmtAt(sh.name, r, c, st?.fmt);
+    if (v instanceof Err) return v.code;
+    if (typeof v === 'string') return v && !(head && r === 0) && (typeof literal(v) !== 'string' || /^['=+\-@]/.test(v)) ? `${MARK}text${MARK}${v}` : v;
+    if (typeof v !== 'number') return show(v);
+    if (fmt === 'date') return show(v, 'date');
+    return !(head && r === 0) && (fmt === 'currency' || fmt === 'percent') ? `${MARK}${fmt}${fmt === 'currency' && st?.cur ? `:${st.cur}` : ''}${MARK}${v}` : String(v);
+  };
+  return { rows: Array.from({ length: Math.min(u.rows, max) }, (_, r) => Array.from({ length: u.cols }, (_x, c) => cell(r, c))), cut: u.rows > max };
+}
+/** Combined rows as a sheet: each amount in its currency, codes and text that starts with = as text. */
+export function combinedSheet(rows: string[][], name: string): Sheet {
+  const looks: [string, string, string][] = [];
+  const plain = rows.map((row, r) => row.map((v, c) => { if (!v.startsWith(MARK)) return v; const [, look, own] = v.split(MARK); looks.push([key(r, c), look, own]); return ''; }));
+  const s = tableSheet({ rows: plain, text: [] }, name);
+  plain.forEach((row, r) => row.forEach((v, c) => { if (/^[+\-@]/.test(v) && typeof literal(v) !== 'number') s.styles.set(key(r, c), { fmt: 'text' }); }));
+  for (const [k, look, own] of looks) { const [fmt, cur] = look.split(':'); s.cells.set(k, own); s.styles.set(k, { fmt: fmt as 'text' | 'currency' | 'percent', ...(cur ? { cur } : {}) }); }
+  delete s.was;
+  return s;
 }

@@ -548,6 +548,12 @@ async function toggleLive() {
 }
 
 /* ---------------------------------------------------------------- in and out */
+/** A table as a sheet, each amount in its currency. */
+function sheetOf(io: typeof import('../office/sheet-io'), tb: M.Table, b: M.Base) {
+  const s = io.newSheet(tb.name.slice(0, 31) || 'Table');
+  M.cellsOf(tb, b).forEach((row, r) => row.forEach((x, c) => { if (x.text === '') return; s.cells.set(io.key(r, c), x.text); if (x.look) s.styles.set(io.key(r, c), x.look); }));
+  return s;
+}
 async function openInSheets(grid: (string | number)[][], name: string) {
   const io = await import('../office/sheet-io'), s = io.newSheet(name.slice(0, 31) || 'Table');
   grid.forEach((row, r) => row.forEach((v, c) => { if (v !== '' && v !== null && v !== undefined) s.cells.set(io.key(r, c), M.sheetText(v)); }));
@@ -560,11 +566,15 @@ async function exportForm() {
   if (!v) return;
   const b = base!, tb = table()!, safe = b.name.replace(/[\\/:*?"<>|]/g, '').slice(0, 80) || 'Database';
   const { keepFile } = await import('../app/native');
-  if (v.as === 'sheets') { await openInSheets(M.gridOf(tb, b), tb.name); return; }
+  if (v.as === 'sheets') {
+    const s = sheetOf(await import('../office/sheet-io'), tb, b), { openSheet } = await import('../office/sheet');
+    openSheet(undefined, { id: `W${Date.now().toString(36)}`, name: tb.name, book: [s] });
+    return;
+  }
   if (v.as === 'csv') { const { csvOf } = await import('../database/csv'); await keepFile(`${tb.name.replace(/[\\/:*?"<>|]/g, '') || 'Table'}.csv`, new TextEncoder().encode('\ufeff' + csvOf(tb, b)), 'text/csv'); return; }
   if (v.as === 'xlsx') {
     const io = await import('../office/sheet-io');
-    const book = b.tables.map(x => { const s = io.newSheet(x.name.slice(0, 31) || 'Table'); M.gridOf(x, b).forEach((row, r) => row.forEach((c, k) => { if (c !== '') s.cells.set(io.key(r, k), M.sheetText(c)); })); return s; });
+    const book = b.tables.map(x => sheetOf(io, x, b));
     await keepFile(`${safe}.xlsx`, io.writeXlsx(book, b.name), 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
     return;
   }

@@ -392,6 +392,19 @@ export function gridOf(t: Table, base?: Base): string[][] {
   return [t.fields.map(f => f.name), ...t.rows.map(r => t.fields.map(f => (typeof r.v[f.id] === 'number' ? String(r.v[f.id]) : toText(f, r.v[f.id], base))))];
 }
 
+const ISO: Record<string, string | undefined> = { '¥': 'JPY', $: undefined };
+/** A table as cells for Sheets and Excel: each value with its format, so an amount keeps its currency and 5% stays 5%. A
+ *  unit that is neither goes in the field's heading. */
+export function cellsOf(t: Table, base?: Base): { text: string; look?: { fmt: 'currency' | 'percent'; cur?: string } }[][] {
+  const looks = t.fields.map(f => (!f.unit || f.type === 'check' ? undefined : f.unit === '%' ? { fmt: 'percent' as const } : Object.hasOwn(ISO, f.unit) || /^[A-Z]{3}$/.test(f.unit) ? { fmt: 'currency' as const, ...(Object.hasOwn(ISO, f.unit) ? (ISO[f.unit] ? { cur: ISO[f.unit] } : {}) : { cur: f.unit }) } : undefined));
+  const head = t.fields.map((f, i) => ({ text: sheetText(f.unit && !looks[i] ? `${f.name} (${f.unit})` : f.name) }));
+  return [head, ...gridOf(t, base).slice(1).map((row, r) => row.map((text, c) => {
+    const v = t.rows[r].v[t.fields[c].id], look = looks[c];
+    if (typeof v !== 'number' || !look) return { text: sheetText(text) };
+    return { text: String(look.fmt === 'percent' ? Number((v / 100).toPrecision(15)) : v), look };
+  }))];
+}
+
 /** The lines a Live database has in the project's workbook: the ones it had, then the new records and fields. A deleted
  *  one's line stays empty, so every other value stays where documents look for it. */
 export function linesOf(b: Base, had = b.lines): NonNullable<Base['lines']> {

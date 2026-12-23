@@ -1818,6 +1818,8 @@ export function typedHere(raw: string, loc = locale()): string {
   const clock = lang === 'fr' ? /^(\d{1,2}) ?h ?(\d{2})$/i.exec(v) : null;
   if (clock && Number(clock[1]) < 24 && Number(clock[2]) < 60) return `${clock[1]}:${clock[2]}`;
   if (decimalOf(loc) !== ',') return raw;
+  /* (192.168.100.200 is an address, as in a CSV file) */
+  if (/^\d{1,3}(\.\d{1,3}){3}$/.test(v) && v.split('.').every(n => Number(n) < 256)) return raw;
   /* (one point and three digits, 1.234, may be either: it is left as it is) */
   const m = /^(-?\s?[$€£¥]?\s?)(\d{1,3}(?:[ \u00A0\u202F]\d{3})+|\d{1,3}(?:\.\d{3})+|\d+)(,\d+)?(\s?[%€$£¥]?)(-?)$/.exec(v);
   if (!m) return raw;

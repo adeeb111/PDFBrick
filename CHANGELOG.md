@@ -72,6 +72,19 @@ Holds everything made for 1.2.1, which was not released.
 - Edit PDF: double-clicking a line no longer makes two copies of it. A double click on a dialog's button stops there
 - Sheets: a formula's open brackets are closed, as in Excel; one that can't be read is kept as text and said, so the file stays whole
 - A form field clicked in Read opens Fill in a form there. A signature is scrolled into view. The Print window is centred
+- Word: with Track my edits on, Ctrl+S and Save put the tracked words in the file; they said Saved without them. Comparing two
+  versions names what differs in notes, headers, pictures, links and formatting, and marks one table row or list item alone
+- Word: a picture between words keeps its crop, border and description. Arabic paragraphs are saved from right to left
+- Redact: marks stand on their words on a page cropped past its edge; a phone number ends where its country's does; words
+  set letter by letter are found
+- Fill in a form: a form with many pages of fields is filled to the end. Secure Export names an answer it cannot draw
+- Tables to Excel, CSV and Combine files: 1.250 € is 1250 and 1,659 € is 1.659 in a file with decimal commas; an amount that
+  can be read two ways is named. kr, zł, R$, Kč and others are currencies of their own. Leading zeros and formulas stay
+- Sheets: a pivot by date shows and filters dates; a filtered list copies only its visible rows; one copied cell fills the
+  selection; deleting 2,000 of 20,000 rows takes about a second. The Database keeps € and % in Sheets and Excel
+- A PDF whose page is cut short says which page. Scan asks before it leaves out a page that looks scanned twice
+- Web Studio: code typed in the pane is saved with the page. Notes to Markdown: Todo and TODO are two files on Windows
+- Ask: rotate only landscape pages and compress, or compress and stamp the first page, is one plan
 - Undo and Redo bring the drawings of that step back, also after pages were moved. A Word or PowerPoint file restored after a crash saves back
   into its file, and says first what would go
 - Two windows: Notes keeps both versions, and a window doesn't offer the other's crash copies. A tool started on one file never lands on another

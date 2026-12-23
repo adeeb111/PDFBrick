@@ -573,7 +573,7 @@ async function toWrite() {
 // ---------------------------------------------------------------- Ask this notebook
 /** Opens or closes the Ask panel beside the page (askpanel.ts). */
 async function toggleAsk(open?: boolean) {
-  const p = Q<HTMLElement>('.nb-askp'), b = Q<HTMLElement>('[data-a="ask"]'), on = open ?? p.hidden;
+  const p = Q<HTMLElement>('.nb-askp'), b = Q<HTMLElement>('[data-a="ask"]'), on = open ?? !!p.hidden;
   p.hidden = !on; b.setAttribute('aria-pressed', String(on)); el!.classList.toggle('asking', on);
   if (!on) return;
   flush();

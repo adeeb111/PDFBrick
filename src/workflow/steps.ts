@@ -12,6 +12,7 @@ import { applyPageNumbers, positions } from '../tools/edit/page-numbers';
 import { recognise, poorly, addTextLayer } from '../tools/optimize/ocr';
 import { PdfPermissionFlag as P } from '@embedpdf/models';
 import { t, currentLang } from '../i18n/i18n';
+import { visibleBox } from '../core/page-size';
 
 export interface StepCtx { renderer: Renderer; name: string; log(s: string): void; flowId?: string; /** asked between pages: throws when the run was stopped */ check?(): void }
 
@@ -77,7 +78,7 @@ export const STEPS: StepDef[] = [
     run: (b, p, c) => searchable(b, p, c) },
   { id: 'rotate', label: 'Rotate pages', defaults: { by: 90, which: 'all' }, summary: p => (p.which === 'landscape' ? t('Turn landscape pages {deg}°', { deg: String(p.by) }) : p.which === 'portrait' ? t('Turn portrait pages {deg}°', { deg: String(p.by) }) : t('Turn all pages {deg}°', { deg: String(p.by) })),
     fields: p => [{ k: 'select', id: 'by', label: 'Turn by', value: String(p.by), options: turns() }, { k: 'select', id: 'which', label: 'Pages', value: String(p.which), options: [['all', 'All pages'], ['landscape', 'Only landscape pages'], ['portrait', 'Only portrait pages']] }],
-    run: async (b, p) => { const d = await PDFDocument.load(b, { updateMetadata: false }); for (const pg of d.getPages()) { const { width, height } = pg.getCropBox(), land = (pg.getRotation().angle % 180 ? height > width : width > height); if (p.which === 'all' || (p.which === 'landscape') === land) pg.setRotation(degrees((pg.getRotation().angle + Number(p.by)) % 360)); } return d.save(); } },
+    run: async (b, p) => { const d = await PDFDocument.load(b, { updateMetadata: false }); for (const pg of d.getPages()) { const { width, height } = visibleBox(pg), land = (pg.getRotation().angle % 180 ? height > width : width > height); if (p.which === 'all' || (p.which === 'landscape') === land) pg.setRotation(degrees((pg.getRotation().angle + Number(p.by)) % 360)); } return d.save(); } },
   { id: 'watermark', label: 'Watermark', defaults: { text: 'CONFIDENTIAL', size: 60, color: '#E5484D', opacity: 25, layout: 'diagonal', kind: 'text' }, summary: p => t('Watermark “{text}”', { text: String(p.text) }),
     fields: p => [{ k: 'text', id: 'text', label: 'Text', value: String(p.text) }, { k: 'number', id: 'size', label: 'Size', value: Number(p.size), min: 6, max: 300, unit: 'pt' }, { k: 'color', id: 'color', label: 'Colour', value: String(p.color) }, { k: 'range', id: 'opacity', label: 'Opacity', value: Number(p.opacity), min: 5, max: 100, unit: '%' }, { k: 'select', id: 'layout', label: 'Placement', value: String(p.layout), options: watermarkPlaces() }],
     run: (b, p) => applyWatermark(b, { ...p, kind: 'text' }, null) },
@@ -92,7 +93,7 @@ export const STEPS: StepDef[] = [
     run: async (b, p) => { const r = await compress(b, String(p.level)); return r.out.length < b.length ? r.out : b; } },
   { id: 'secure', label: 'Secure Export clean-up', defaults: { ...CLEAN_DEFAULTS }, summary: p => t('Clean for sharing ({n} kinds removed)', { n: Object.entries(p).filter(([, v]) => v === true).length }),
     fields: p => Object.entries({ metadata: t('Properties and metadata'), scripts: t('Scripts and actions'), attachments: t('Attached files'), layers: t('Hidden layers'), hiddenText: t('Invisible text'), comments: t('Comments'), forms: t('Form fields (what is filled in stays on the page)'), bookmarks: t('Bookmarks and alternate text'), pdfbrick: t('PDFBrick editing data') }).map(([id, label]) => ({ k: 'check' as const, id, label, value: !!p[id] })),
-    run: async (b, p, c) => { const r = await secureClean(b, { ...CLEAN_DEFAULTS, ...p } as never, async x => (await (await import('../core/pages-more')).flattenForms(x)).bytes); r.left.forEach(x => c.log(t('{name}: still in the copy: {what}', { name: c.name, what: x }))); return r.out; } },
+    run: async (b, p, c) => { const r = await secureClean(b, { ...CLEAN_DEFAULTS, ...p } as never, async x => { const f = await (await import('../core/pages-more')).flattenForms(x); f.left.forEach(n => c.log(`${c.name}: ${t('The answer in {name}: no font here has all its letters, so it could not be drawn on the page.', { name: n })}`)); return f.bytes; }); r.left.forEach(x => c.log(t('{name}: still in the copy: {what}', { name: c.name, what: x }))); return r.out; } },
   { id: 'pdfa', label: 'PDF/A for archiving', defaults: {}, summary: () => t('Make a PDF/A-2b copy'), fields: () => [{ k: 'note', text: 'Adds the colour profile and archive metadata.' }],
     run: async (b, _p, c) => { const r = await makePdfa(b, c.name.replace(/\.pdf$/i, '')); r.problems.forEach(x => c.log(t('{name}: PDF/A note: {note}', { name: c.name, note: x }))); return r.out; } },
   { id: 'protect', label: 'Add password', defaults: { print: true, copy: true }, summary: () => t('Password protect'),

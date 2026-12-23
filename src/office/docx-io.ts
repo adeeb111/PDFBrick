@@ -39,6 +39,10 @@ export const wordLang = (l: string) => LANGS[l] ?? l;
 const COMPLEX_SCRIPT = /[\u0590-\u08FF\u0900-\u0DFF\u0E00-\u0FFF\u1000-\u109F\u1200-\u139F\u1780-\u18AF]/;
 /* letters of the scripts written right to left (Hebrew, Arabic, Syriac, Thaana, N'Ko and their presentation forms) */
 const RTL_SCRIPT = /[\u0590-\u07FF\u0860-\u08FF\uFB1D-\uFDFF\uFE70-\uFEFF]/, RTL_RUN = /[\u0590-\u07FF\u0860-\u08FF\uFB1D-\uFDFF\uFE70-\uFEFF]+/g;
+/* a piece from the right in a text of both: its letters, with the spaces and signs between them */
+const RTL_PIECE = /([\u0590-\u07FF\u0860-\u08FF\uFB1D-\uFDFF\uFE70-\uFEFF](?:[\u0590-\u07FF\u0860-\u08FF\uFB1D-\uFDFF\uFE70-\uFEFF\u200c-\u200f\s\p{P}]*[\u0590-\u07FF\u0860-\u08FF\uFB1D-\uFDFF\uFE70-\uFEFF])?)/u;
+/* text that starts from the right, by its first letter */
+const fromRight = (s: string) => RTL_SCRIPT.test(/\p{L}/u.exec(s)?.[0] ?? '');
 const COMPLEX_PIECE = /[\u0590-\u08FF\u0900-\u0DFF\u0E00-\u0FFF\u1000-\u109F\u1200-\u139F\u1780-\u18AF](?:[\u0590-\u08FF\u0900-\u0DFF\u0E00-\u0FFF\u1000-\u109F\u1200-\u139F\u1780-\u18AF\u200c\u200d\s]*[\u0590-\u08FF\u0900-\u0DFF\u0E00-\u0FFF\u1000-\u109F\u1200-\u139F\u1780-\u18AF])?/g;
 const EAST_SCRIPT = /[\u3040-\u30FF\u3400-\u9FFF\uAC00-\uD7AF]/;
 const EAST_PIECE = /[\u3040-\u30FF\u3400-\u9FFF\uAC00-\uD7AF\u3000-\u303F\uFF00-\uFFEF]+/g;
@@ -194,8 +198,9 @@ export function htmlToDocx(html: string, page: { w: number; h: number; margin: n
     let out = '';
     for (const n of node.childNodes) {
       // a tab character goes back to Word as a real tab (Word lines it up on its tab stops)
-      /* (words in a right-to-left script and no other letters: Word's right-to-left run, drawn in its complex-script font) */
-      if (n.nodeType === 3) { const t = (n as Text).data, tt = isDel(r) ? 'w:delText' : 'w:t'; if (t) out += wrap(r, `<w:r>${rpr(r, RTL_SCRIPT.test(t) && !/\p{L}/u.test(t.replace(RTL_RUN, '')))}${t.split('\t').map(part => (part ? `<${tt} xml:space="preserve">${x(part)}</${tt}>` : '')).join('<w:tab/>')}</w:r>`); continue; }
+      /* (words in a right-to-left script: Word's right-to-left run, drawn in its complex-script font; beside other letters
+         each has runs of its own, as Word writes them) */
+      if (n.nodeType === 3) { const all = (n as Text).data, tt = isDel(r) ? 'w:delText' : 'w:t', right = RTL_SCRIPT.test(all), mixed = right && /\p{L}/u.test(all.replace(RTL_RUN, '')); for (const t of mixed ? all.split(RTL_PIECE) : [all]) if (t) out += wrap(r, `<w:r>${rpr(r, right && (!mixed || RTL_SCRIPT.test(t)))}${t.split('\t').map(part => (part ? `<${tt} xml:space="preserve">${x(part)}</${tt}>` : '')).join('<w:tab/>')}</w:r>`); continue; }
       if (n.nodeType !== 1) continue;
       const el = n as HTMLElement;
       if (el.tagName === 'BR') { out += wrap(r, '<w:r><w:br/></w:r>'); continue; }
@@ -300,7 +305,8 @@ export function htmlToDocx(html: string, page: { w: number; h: number; margin: n
     const kept = (!el.dataset.style || el.dataset.style === 'normal' || (el.dataset.style === 'h3' && opts.keep)) && el.dataset.pstyle && /^[\w-]{1,80}$/.test(el.dataset.pstyle) ? el.dataset.pstyle : '';
     const st = el.style, s = kept || (el.dataset.style ? HEAD[el.dataset.style] : '') || (el.tagName === 'H1' ? 'Heading1' : el.tagName === 'H2' ? 'Heading2' : el.tagName === 'H3' ? 'Heading3' : '') || fallback;
     // a right-to-left paragraph: Word's right and left are its end and start, so text set right needs no alignment
-    const rtl = (el.closest('[dir]')?.getAttribute('dir') ?? '').toLowerCase() === 'rtl';
+    /* (typed here, with no direction set: the way Write shows it, by its first letter; one read from a file keeps the file's) */
+    const dir = el.closest('[dir]')?.getAttribute('dir'), rtl = dir ? dir.toLowerCase() === 'rtl' : !el.closest('[data-ox]') && (inBody || !opts.keep) && fromRight(el.textContent ?? '');
     const jc = rtl ? ({ center: 'center', justify: 'both', left: 'right' } as Record<string, string>)[st.textAlign] : ({ center: 'center', right: 'right', justify: 'both' } as Record<string, string>)[st.textAlign];
     const size = px(st.fontSize) || 11, len = (v: string) => length(v, size, textWidth);
     const sp = [st.marginTop && `w:before="${TW(Math.max(0, len(st.marginTop)))}"`, st.marginBottom && `w:after="${TW(Math.max(0, len(st.marginBottom)))}"`, st.lineHeight && !Number.isNaN(Number(st.lineHeight)) && `w:line="${Math.round(Number(st.lineHeight) * 240)}" w:lineRule="auto"`].filter(Boolean).join(' ');

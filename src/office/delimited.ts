@@ -85,14 +85,17 @@ export function decimalCommas(rows: string[][]): string[][] {
      goes in front, where a cell's amount is read. With its sign, 1.234 € is 1234: no amount has three decimals, unless
      its column has one with a decimal point (€1.5, €1.234) */
   for (const r of rows) r.forEach((v, c) => { const m = SIGNED.exec(v); if (m && /^\d*\.(\d{1,2}|\d{4,})$/.test(m[4])) points.add(c); });
+  /* where the file shows a decimal comma, the comma of 1,659 € is one too (written 1.6590, which reads one way only);
+     €1,250 with its sign in front is written the English way, and stays a thousand and more */
+  const commas = showsComma(rows);
   return got.map((r, i) => r.map((v, c) => {
     if (v !== rows[i][c]) return v;
     const pc = /^\s*(-?)(\d+|\d+\.\d{1,2}|(?:\d{1,3}(?:\.\d{3})+|\d+),\d+)\s?%\s*$/.exec(v);
     if (pc) return `${pc[1]}${pc[2].includes(',') ? pc[2].replace(/\./g, '').replace(',', '.') : pc[2]}%`;
     const m = SIGNED.exec(v);
     if (!m || !!m[2] === !!m[5] || (m[1] && m[3]) || (m[1] === '(') !== !!m[6]) return v;
-    const n = m[4], whole = /^[1-9]\d{0,2}(?:(?:\.\d{3})+|(?:,\d{3})+)$/.test(n) && !(n.includes('.') && points.has(c));
-    const x = whole ? n.replace(/[.,]/g, '') : /^\d+(\.\d+)?$/.test(n) ? n
+    const n = m[4], price = commas && /^\d{1,3},\d{3}$/.test(n) && !FRONT.test(v), whole = !price && /^[1-9]\d{0,2}(?:(?:\.\d{3})+|(?:,\d{3})+)$/.test(n) && !(n.includes('.') && points.has(c));
+    const x = price ? `${n.replace(',', '.')}0` : whole ? n.replace(/[.,]/g, '') : /^\d+(\.\d+)?$/.test(n) ? n
       : /^(\d{1,3}(\.\d{3})+|\d{1,3}([ \u00a0\u202f]\d{3})+|\d+),\d+$/.test(n) ? n.replace(/[. \u00a0\u202f]/g, '').replace(',', '.')
       : /^\d{1,3}([ \u00a0\u202f]\d{3})+$/.test(n) ? n.replace(/\D/g, '') : '';
     return x ? `${m[1] || m[3]}${m[2] || m[5]}${x}${m[6]}` : v;
@@ -100,12 +103,15 @@ export function decimalCommas(rows: string[][]): string[][] {
 }
 /* ( or -, the sign or - after it, the number, the sign after it, ) */
 const SIGNED = /^\s*(\(|-|)\s*([$€£¥]?)\s*(-?)\s*(\d[\d.,]*|\d{1,3}(?:[ \u00a0\u202f]\d{3})+(?:,\d+)?)\s*([$€£¥]?)\s*(\)?)\s*$/;
+const FRONT = /[$€£¥]\s*-?\d{1,3},\d{3}\D*$/;
+const COMMA = /^\s*-?(\d{1,3}(\.\d{3})+|\d{1,3}([ \u00a0\u202f]\d{3})+|\d+),\d+\s*$/;
+/* a number written with a decimal comma (12,5 € and 12,5% show it too; 1,234 € does not) */
+const showsComma = (rows: string[][]) => rows.some(r => r.some(v => COMMA.test(v) || (/[$€£¥%]/.test(v) && !/,\d{3}\D*$/.test(v) && COMMA.test(v.replace(/[$€£¥%\s]/g, '')))));
 function plainNumbers(rows: string[][]): string[][] {
-  const comma = /^\s*-?(\d{1,3}(\.\d{3})+|\d{1,3}([ \u00a0\u202f]\d{3})+|\d+),\d+\s*$/, thousands = /^\s*-?[1-9]\d{0,2}(\.\d{3})+\s*$/;
+  const comma = COMMA, thousands = /^\s*-?[1-9]\d{0,2}(\.\d{3})+\s*$/;
   /* (192.168.100.200 is an address) */
   const address = (v: string) => /^\s*\d{1,3}(\.\d{1,3}){3}\s*$/.test(v) && v.split('.').every(n => Number(n) < 256), grouped = (v: string) => thousands.test(v) && !address(v);
-  /* (12,5 € and 12,5% show it too; 1,234 € does not) */
-  const some = rows.some(r => r.some(v => comma.test(v) || (/[$€£¥%]/.test(v) && !/,\d{3}\D*$/.test(v) && comma.test(v.replace(/[$€£¥%\s]/g, ''))))), points = new Set<number>();
+  const some = showsComma(rows), points = new Set<number>();
   if (some) for (const r of rows) r.forEach((v, c) => { if (address(v) || (/^\s*-?\d*\.\d+\s*$/.test(v) && !grouped(v))) points.add(c); });
   return rows.map(r => r.map((v, c) => (comma.test(v) ? v.trim().replace(/[. \u00a0\u202f]/g, '').replace(',', '.')
     : some && grouped(v) && !points.has(c) ? v.trim().replace(/\./g, '')
@@ -123,6 +129,27 @@ function tabCommas(rows: string[][]): boolean {
     if (/^\s*-?(\d+|\d{1,3}(\.\d{3})+|\d{1,3}([ \u00a0\u202f]\d{3})+),(\d{1,2}|\d{4,})\s*$/.test(v) || /^\s*-?0,\d+\s*$/.test(v) || /^\s*-?\d{1,3}(\.\d{3})+,\d+\s*$/.test(v)) comma = true;
   }
   return comma;
+}
+
+/** The columns of a comma-separated file whose amounts are written with a decimal comma, in quotes ("1.234,56 €"), with
+ *  those numbers in the form the app reads; the other columns stay as they are. Such a file uses the decimal point as a
+ *  rule, so a column has to show it with a number that reads no other way (1.234,56 or 12,50 €; a bare 1,2 may be a
+ *  list), and none with a decimal point; one of signed amounts alone (1.234 €) goes with a column that does. `unclear`:
+ *  an amount that could be a thousand and more or a decimal, where nothing in the file tells. */
+function quotedCommas(rows: string[][]): { rows: string[][]; unclear?: string } {
+  const shows = new Set<number>(), points = new Set<number>(), open = new Map<number, string>();
+  for (const r of rows) r.forEach((v, c) => {
+    if (!/\d[.,]\d/.test(v)) return;
+    const m = SIGNED.exec(v), n = m?.[4] ?? v.trim().replace(/^-/, ''), sign = !!m && (!!m[2] || !!m[5]);
+    if (/^\d{1,3}(\.\d{3})+,\d+$/.test(n) || (sign && /^\d+,\d{1,2}$/.test(n))) shows.add(c);
+    else if (/^(\d{1,3}(,\d{3})+|\d+)\.\d+$/.test(n) && !/^[1-9]\d{0,2}\.\d{3}$/.test(n)) points.add(c);
+    else if (sign && /^[1-9]\d{0,2}\.\d{3}$/.test(n) && !open.has(c)) open.set(c, v.trim());
+  });
+  const take = new Set([...shows, ...(shows.size ? open.keys() : [])].filter(c => !points.has(c)));
+  const unclear = [...open].find(([c]) => !take.has(c) && !points.has(c))?.[1], tell = unclear === undefined ? {} : { unclear };
+  if (!take.size) return { rows, ...tell };
+  const got = decimalCommas(rows.map(r => r.map((v, c) => (take.has(c) ? v : ''))));
+  return { rows: rows.map((r, i) => r.map((v, c) => (take.has(c) ? got[i][c] : v))), ...tell };
 }
 
 /** A value for a CSV file: text that a spreadsheet would run as a formula (=, +, -, @ at the start) gets a leading '
@@ -146,8 +173,13 @@ export function readTable(bytes: Uint8Array, name: string): Table {
   const sep = guessSeparator(s, name);
   let rows = parseDelimited(s, sep, notes, MAX_ROWS + 1);
   const was: [number, number, string][] = [];
-  if (sep === ';' || (sep === '\t' && tabCommas(rows))) {
-    const own = rows; rows = decimalCommas(own);
+  const quoted = sep === ',' ? quotedCommas(rows) : undefined;
+  if (quoted?.unclear) notes.push(t('{amount} may be a thousand and more or a decimal, and nothing else in the file tells which. Check these amounts.', { amount: quoted.unclear }));
+  /* (€1,250 beside 12,50 €: taken for 1250, and said) */
+  const either = sep === ';' && showsComma(rows) ? rows.flat().find(v => FRONT.test(v) && SIGNED.test(v)) : undefined;
+  if (either) notes.push(t('{amount} may be a thousand and more or a decimal, and nothing else in the file tells which. Check these amounts.', { amount: either.trim() }));
+  if (sep === ';' || (quoted && quoted.rows !== rows) || (sep === '\t' && tabCommas(rows))) {
+    const own = rows; rows = quoted?.rows ?? decimalCommas(own);
     /* (1.25 goes back as 1,25 by itself: see csvFileBytes; 1.000 goes back as 1000, as it would be taken for 1,000) */
     rows.forEach((r, ri) => { if (ri < MAX_ROWS) r.forEach((v, ci) => { if (ci < MAX_COLS && v !== own[ri][ci] && !/^\s*-?\d+\.\d+\s*$/.test(own[ri][ci]) && (sep !== ';' || v.replace('.', ',') !== own[ri][ci] || !/^-?\d+\.\d+$/.test(v))) was.push([ri, ci, own[ri][ci]]); }); });
   }

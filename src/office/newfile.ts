@@ -246,7 +246,7 @@ export function newMenu(anchor: HTMLElement) {
   const out = (e: Event) => { if (!m.contains(e.target as Node)) close(); };
   replaceMenu('.newmenu', m, close);
   addEventListener('pointerdown', out, true);
-  m.addEventListener('keydown', e => { if (e.key === 'Escape') close(); });
+  m.addEventListener('keydown', e => { if (e.key === 'Escape') { close(); anchor.focus(); } });
   m.addEventListener('click', async e => {
     const n = (e.target as HTMLElement).closest<HTMLElement>('[data-n]')?.dataset.n; if (!n) return;
     close();

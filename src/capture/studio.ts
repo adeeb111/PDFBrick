@@ -5,6 +5,7 @@
 import { toast, esc, download } from '../app/dom';
 import { t, tn, locale } from '../i18n/i18n';
 import { ask } from '../app/form';
+import { unsavedElsewhere } from '../app/state';
 
 type Mark = { k: 'box' | 'arrow' | 'black'; x: number; y: number; x2: number; y2: number } | { k: 'num'; x: number; y: number; n: number };
 interface Shot { id: string; img: ImageBitmap; caption: string; marks: Mark[] }
@@ -114,6 +115,9 @@ export async function openScreenshotStudio() {
     $('.captray').innerHTML = shots.map((s, i) => `<button class="${i === cur ? 'on' : ''}" data-i="${i}" aria-label="${esc(t('Screenshot {n}', { n: i + 1 }))}"><b>${i + 1}</b><span>${esc(s.caption || `${s.img.width} × ${s.img.height}`)}</span></button>`).join('');
     $('.capempty').hidden = shots.length > 0; canvas.hidden = !shots.length;
     $<HTMLInputElement>('[data-caption]').value = shots[cur]?.caption ?? '';
+    /* what needs a screenshot, or a mark on it, is off without one; the keyboard goes to the main button instead */
+    const s = shots[cur], off: [string, boolean][] = [['[data-undo]', !s?.marks.length], ['[data-ocr]', !s], ['[data-del]', !s]];
+    for (const [q, no] of off) { const b = $<HTMLButtonElement>(q), had = no && document.activeElement === b; b.disabled = no; if (had) $('[data-take]').focus(); }
     paint();
   };
   /* the picture alone: once for each time the screen is drawn, however fast the pointer moves */
@@ -157,7 +161,9 @@ export async function openScreenshotStudio() {
   /* one redraw a frame while the window is being resized */
   let queued = 0;
   const framed = () => { if (!queued) queued = requestAnimationFrame(() => { queued = 0; draw(); }); };
-  const close = () => { cancelAnimationFrame(queued); shots.forEach(s => s.img.close()); gone.forEach(s => s.img.close()); wrap.remove(); removeEventListener('paste', paste); removeEventListener('keydown', keys, true); removeEventListener('resize', framed); };
+  /* (reloading or closing PDFBrick asks first, as Close here does) */
+  const unsaved = () => (shots.length ? [t('Screenshot Studio')] : []); unsavedElsewhere.add(unsaved);
+  const close = () => { unsavedElsewhere.delete(unsaved); cancelAnimationFrame(queued); shots.forEach(s => s.img.close()); gone.forEach(s => s.img.close()); wrap.remove(); removeEventListener('paste', paste); removeEventListener('keydown', keys, true); removeEventListener('resize', framed); };
   // closing throws the screenshots away, so it asks first when there are any
   const leave = async () => {
     if (shots.length) { asking = true; try { if (!(await ask(t('Close without saving the changes?'), t('Close without saving')))) return; } finally { asking = false; } }

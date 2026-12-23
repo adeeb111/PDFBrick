@@ -4,11 +4,13 @@ import { esc } from '../app/dom';
 import { state, controller, renderer, refresh } from '../app/state';
 import { drawings } from '../draw/store';
 import { t } from '../i18n/i18n';
+import type { PDFPage } from 'pdf-lib';
+import { visibleBox } from '../core/page-size';
 import { registerSuggestions, openSuggestions, type Suggestion } from './suggest';
 
 /** A page's size as it is shown, which is the space a drawing is in (draw/pdf.ts): the crop box, turned with the page. */
-export function shownSize(pg: { getCropBox(): { width: number; height: number }; getRotation(): { angle: number } }) {
-  const { width, height } = pg.getCropBox(), turned = ((pg.getRotation().angle % 360) + 360) % 180 === 90;
+export function shownSize(pg: PDFPage) {
+  const { width, height } = visibleBox(pg), turned = ((pg.getRotation().angle % 360) + 360) % 180 === 90;
   return turned ? { width: height, height: width } : { width, height };
 }
 

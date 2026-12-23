@@ -1897,7 +1897,6 @@
   "Make sure nothing is said by colour alone and text stands out from its background.": "تأكد من أن لا شيء يُعبَّر عنه باللون وحده وأن النص بارز عن خلفيته.",
   "Make the drawing as it was in this state (Ctrl+Z undoes it)": "إعادة الرسم كما كان في هذه الحالة (يتراجع عنه Ctrl+Z)",
   "Make the file smaller, to fit an email or an upload limit.": "صغّر الملف ليناسب بريدًا إلكترونيًا أو حدًا للرفع.",
-  "Make the text searchable (OCR, English; takes a little while)": "جعل النص قابلاً للبحث (OCR، الإنجليزية؛ يستغرق بعض الوقت)",
   "Make this state the drawing again? Ctrl+Z goes back.": "إعادة الرسم إلى هذه الحالة؟ يعود Ctrl+Z.",
   "Make video": "إنشاء فيديو",
   "Make {n} field to type in{boxes}?|Make {n} fields to type in{boxes}?": {
@@ -12866,5 +12865,19 @@
   "Main window": "النافذة الرئيسية",
   "Not worked out, because the lines do not add up to it: {labels}": "لم يُحسب، لأن مجموع البنود لا يساويه: {labels}",
   "fields": "الحقول",
-  "paragraph borders, shading or tab stops": "حدود الفقرات أو تظليلها أو علامات الجدولة"
+  "paragraph borders, shading or tab stops": "حدود الفقرات أو تظليلها أو علامات الجدولة",
+  "These look scanned twice: {pages}. Leave them out? Cancel keeps every page.": "تبدو هذه الصفحات ممسوحة مرتين: {pages}. هل تريد استبعادها؟ الإلغاء يُبقي كل الصفحات.",
+  "AI is off. Turn it on in Settings, Intelligence.": "الذكاء الاصطناعي متوقف. شغّله من الإعدادات، الذكاء.",
+  "Make the text searchable (OCR; takes a little while)": "جعل النص قابلًا للبحث (OCR؛ يستغرق قليلًا من الوقت)",
+  "Not in the copy": "غير موجود في النسخة",
+  "The answer in {name}: no font here has all its letters, so it could not be drawn on the page.": "الإجابة في {name}: لا يوجد هنا خط يضم كل حروفها، لذلك تعذّر رسمها على الصفحة.",
+  "This text has words aimed at AI tools. They could steer the answer. Send it anyway?": "يحتوي هذا النص على كلمات موجّهة إلى أدوات الذكاء الاصطناعي وقد تؤثر في الإجابة. هل تريد إرساله على أي حال؟",
+  "{amount} may be a thousand and more or a decimal, and nothing else in the file tells which. Check these amounts.": "قد يكون {amount} بالآلاف أو عددًا عشريًا، ولا شيء آخر في الملف يوضح ذلك. تحقق من هذه المبالغ.",
+  "{name}: page {pages} is damaged and may show only a part, or nothing. The file itself is unchanged.|{name}: pages {pages} are damaged and may show only a part, or nothing. The file itself is unchanged.": {"zero": "{name}: الصفحات {pages} تالفة وقد يظهر جزء منها فقط أو لا يظهر شيء. الملف نفسه لم يتغير.", "one": "{name}: الصفحة {pages} تالفة وقد يظهر جزء منها فقط أو لا يظهر شيء. الملف نفسه لم يتغير.", "two": "{name}: الصفحات {pages} تالفة وقد يظهر جزء منها فقط أو لا يظهر شيء. الملف نفسه لم يتغير.", "few": "{name}: الصفحات {pages} تالفة وقد يظهر جزء منها فقط أو لا يظهر شيء. الملف نفسه لم يتغير.", "many": "{name}: الصفحات {pages} تالفة وقد يظهر جزء منها فقط أو لا يظهر شيء. الملف نفسه لم يتغير.", "other": "{name}: الصفحات {pages} تالفة وقد يظهر جزء منها فقط أو لا يظهر شيء. الملف نفسه لم يتغير."},
+  "A tax line stays as printed.": "يبقى سطر الضريبة كما هو مطبوع.",
+  "Not marked: {what}.": "غير معلَّم: {what}.",
+  "headers and footers": "الرؤوس والتذييلات",
+  "notes": "الملاحظات",
+  "page setup": "إعداد الصفحة",
+  "{n} row left out (no name, or no amount above zero).|{n} rows left out (no name, or no amount above zero).": {"zero": "لم يُترك أي صف.", "one": "تُرك صف واحد (بلا اسم أو بلا مبلغ أكبر من الصفر).", "two": "تُرك صفان (بلا اسم أو بلا مبلغ أكبر من الصفر).", "few": "تُركت {n} من الصفوف (بلا اسم أو بلا مبلغ أكبر من الصفر).", "many": "تُركت {n} من الصفوف (بلا اسم أو بلا مبلغ أكبر من الصفر).", "other": "تُركت {n} من الصفوف (بلا اسم أو بلا مبلغ أكبر من الصفر)."}
 }

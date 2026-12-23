@@ -190,3 +190,14 @@ describe('all or nothing', () => {
     expect(((await readOffice(now('docx', r.bytes!))).content as Block[])[5].text).toBe('<b>x</b> & "y"');
   });
 });
+
+describe('a Word field in a paragraph an AI app changes', () => {
+  it('is said to have become plain text', async () => {
+    const f = file('docx'), z = unzipSync(f.bytes), xml = strFromU8(z['word/document.xml']);
+    const p = '<w:p><w:r><w:t xml:space="preserve">Printed on </w:t></w:r><w:fldSimple w:instr=" DATE "><w:r><w:t>Monday the first</w:t></w:r></w:fldSimple><w:r><w:t xml:space="preserve"> at the office</w:t></w:r></w:p>';
+    z['word/document.xml'] = strToU8(xml.replace(/<w:body>/, `<w:body>${p}`)); const bytes = zipSync(z);
+    const r = await changeOffice({ name: 'a.docx', bytes }, [{ do: 'replace_text', find: 'at the office', with: 'at home' }]);
+    const kept = /<w:fldSimple|instrText/.test(part(r.bytes!, 'word/document.xml').split('at home')[0]);
+    expect(kept || r.warnings.some(w => w.includes('fields'))).toBe(true);
+  });
+});

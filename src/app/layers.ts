@@ -72,13 +72,13 @@ export function dropStrayPress(win: Window = window) {
   for (const k of ['mousedown', 'pointerup', 'mouseup', 'click', 'dblclick'] as const) win.addEventListener(k, e => { if (stray && (k === 'pointerup' || (e as MouseEvent).detail)) stop(e); }, true);
 }
 
-/** Escape closes a dialog also after a click on its title or an empty part of it, which takes the focus out of it: the
+/** Escape closes a dialog (and Scan, where dragging a corner does it) also after a click on its title or an empty part of it, which takes the focus out of it: the
  *  key is given to the dialog, once, when nothing else has used it. */
 function escapeToDialog(win: Window = window) {
   let on: HTMLElement | null = null;
   win.addEventListener('keydown', e => { on = e.key === 'Escape' && e.isTrusted ? topLayer() : null; }, true);
   win.addEventListener('keydown', e => {
-    if (!on || e.key !== 'Escape' || e.defaultPrevented || !on.matches('.dialog-wrap') || on.contains(e.target as Node) || topLayer() !== on) return;
+    if (!on || e.key !== 'Escape' || e.defaultPrevented || !on.matches('.dialog-wrap, .scanapp') || on.contains(e.target as Node) || topLayer() !== on) return;
     const to = on; on = null;
     to.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', cancelable: true }));
   });

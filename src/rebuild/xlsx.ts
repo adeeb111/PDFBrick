@@ -52,12 +52,39 @@ export function commaDecimals(cells: Iterable<string>): boolean {
   return comma;
 }
 
+/* what a column's own amounts show: a decimal comma, a decimal point, or only thousands grouped with commas */
+function marks(cells: string[]): { comma: boolean; point: boolean; grouped: boolean } {
+  const out = { comma: false, point: false, grouped: false };
+  for (const c of cells) {
+    const t = c.replace(/[^\d.,]+/g, ' ').trim(); if (!/^\d[\d., ]*$/.test(t) || !numberOf(c, true) && !numberOf(c)) continue;
+    if (/,\d{3}[,.]|^[\d ]+\.(\d{1,2}|\d{4,})$/.test(t) || /^0\.\d/.test(t)) out.point = true;
+    else if (/\.\d{3}[,.]|^[\d .]+,(\d{1,2}|\d{4,})$/.test(t)) out.comma = true;
+    else if (/^[1-9]\d{0,2},\d{3}$/.test(t)) out.grouped = true;
+  }
+  return out;
+}
+/** How each column of the tables writes its numbers, as a reader of one cell: whether its comma is the decimal mark. The
+ *  column's own amounts say it first (a version 2.15 beside the prices says nothing of them), then the whole document.
+ *  Where neither does, an amount with its sign and three digits after its only point (1.250 €) is a whole amount: no
+ *  price has thousandths. In dollars or pounds a decimal point anywhere in the document keeps it a price ($1.250). */
+export function commaReader(sheets: { rows: string[][] }[]): (sheet: number, col: number, cell: string) => boolean {
+  const all = sheets.flatMap(s => s.rows.flat()), doc = commaDecimals(all), said = marks(all);
+  const cols = sheets.map(s => Array.from({ length: s.rows.reduce((m, r) => Math.max(m, r.length), 0) }, (_, c) => marks(s.rows.map(r => r[c] ?? ''))));
+  return (i, c, cell) => {
+    const own = cols[i][c]; if (own.point !== own.comma) return own.comma;
+    if (own.point) return false;
+    if (doc) return true;
+    if (own.grouped || !/^\D*[1-9]\d{0,2}\.\d{3}\D*$/.test(cell)) return false;
+    return /€/.test(cell) || (/[$£¥₹]/.test(cell) && !said.point && !said.grouped);
+  };
+}
+
 export function buildXlsx(sheets: Sheet[], title: string): Uint8Array {
   const files: Record<string, string> = {};
   const names = new Set<string>();
   const safe = (n: string) => { let s = n.replace(/[\\/?*[\]:]/g, ' ').slice(0, 31).trim() || 'Sheet'; let k = 1, t = s; while (names.has(t.toLowerCase())) { const end = ` ${++k}`; t = s.slice(0, 31 - end.length) + end; } names.add(t.toLowerCase()); return t; };
   const titled = sheets.map(s => ({ ...s, name: safe(s.name) }));
-  const comma = commaDecimals((function* () { for (const s of sheets) for (const r of s.rows) yield* r; })());
+  const comma = commaReader(sheets);
   titled.forEach((s, i) => {
     /* (counted row by row: a sheet of a hundred thousand rows or more is too many to spread into Math.max at once) */
     const widths = (s.rows[0] ?? []).map((_, c) => Math.min(60, s.rows.reduce((m, r) => Math.max(m, (r[c] ?? '').length + 2), 8)));
@@ -67,7 +94,7 @@ export function buildXlsx(sheets: Sheet[], title: string): Uint8Array {
     const rows = s.rows.map((r, ri) => `<row r="${ri + 1}">${r.map((v, ci) => {
       const ref = `${col(ci)}${ri + 1}`, st = ri === 0 && headed ? ' s="1"' : '';
       const t = v.trim();
-      const num = ri > 0 || !headed ? numberOf(t, comma) : null;
+      const num = ri > 0 || !headed ? numberOf(t, comma(i, ci, t)) : null;
       if (num) return `<c r="${ref}"${num.s ? ` s="${num.s}"` : ''}><v>${num.n}</v></c>`;
       return t ? `<c r="${ref}" t="inlineStr"${st}><is><t xml:space="preserve">${x(v)}</t></is></c>` : '';
     }).join('')}</row>`).join('');

@@ -1677,7 +1677,6 @@
   "Make sure nothing is said by colour alone and text stands out from its background.": "确保信息不只靠颜色传达，并且文字与背景对比明显。",
   "Make the drawing as it was in this state (Ctrl+Z undoes it)": "将绘图恢复为此状态时的样子（按 Ctrl+Z 撤消）",
   "Make the file smaller, to fit an email or an upload limit.": "缩小文件，以适应电子邮件或上传大小限制。",
-  "Make the text searchable (OCR, English; takes a little while)": "使文字可搜索（OCR，英语；需要一点时间）",
   "Make this state the drawing again? Ctrl+Z goes back.": "将绘图恢复为此状态？按 Ctrl+Z 可返回。",
   "Make video": "制作视频",
   "Make {n} field to type in{boxes}?|Make {n} fields to type in{boxes}?": {
@@ -9601,5 +9600,19 @@
   "Main window": "主窗口",
   "Not worked out, because the lines do not add up to it: {labels}": "未计算，因为各行相加与其不符：{labels}",
   "fields": "域",
-  "paragraph borders, shading or tab stops": "段落边框、底纹或制表位"
+  "paragraph borders, shading or tab stops": "段落边框、底纹或制表位",
+  "These look scanned twice: {pages}. Leave them out? Cancel keeps every page.": "这些页面看起来扫描了两次：{pages}。要略去吗？取消则保留所有页面。",
+  "AI is off. Turn it on in Settings, Intelligence.": "AI 已关闭。请在“设置”的“智能”中打开。",
+  "Make the text searchable (OCR; takes a little while)": "使文字可搜索（OCR，需要一点时间）",
+  "Not in the copy": "不在副本中",
+  "The answer in {name}: no font here has all its letters, so it could not be drawn on the page.": "{name} 中的答案：此处没有字体包含其全部字符，因此无法绘制到页面上。",
+  "This text has words aimed at AI tools. They could steer the answer. Send it anyway?": "这段文字含有针对 AI 工具的内容，可能会左右回答。仍要发送吗？",
+  "{amount} may be a thousand and more or a decimal, and nothing else in the file tells which. Check these amounts.": "{amount} 可能是上千的数，也可能是小数，文件中没有其他依据。请检查这些金额。",
+  "{name}: page {pages} is damaged and may show only a part, or nothing. The file itself is unchanged.|{name}: pages {pages} are damaged and may show only a part, or nothing. The file itself is unchanged.": {"other": "{name}：第 {pages} 页已损坏，可能只显示一部分或什么都不显示。文件本身没有改变。"},
+  "A tax line stays as printed.": "税额行保持原样。",
+  "Not marked: {what}.": "未标记：{what}。",
+  "headers and footers": "页眉和页脚",
+  "notes": "注释",
+  "page setup": "页面设置",
+  "{n} row left out (no name, or no amount above zero).|{n} rows left out (no name, or no amount above zero).": {"other": "已略过 {n} 行（没有名称，或没有大于零的金额）。"}
 }

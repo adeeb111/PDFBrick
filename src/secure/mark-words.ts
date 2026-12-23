@@ -11,8 +11,9 @@ export const PATTERNS: [string, string, string][] = [
   /* full and compressed forms (fe80::1, ::1, 2001:db8::, ::ffff:192.0.2.1), never a piece of a longer one */
   ['ipv6', 'IPv6 addresses', '(?<![\\w:])(?:(?:[0-9a-fA-F]{1,4}:){7}[0-9a-fA-F]{1,4}|(?:[0-9a-fA-F]{1,4}:){1,6}:[0-9a-fA-F]{1,4}|(?:[0-9a-fA-F]{1,4}:){1,5}(?::[0-9a-fA-F]{1,4}){1,2}|(?:[0-9a-fA-F]{1,4}:){1,4}(?::[0-9a-fA-F]{1,4}){1,3}|(?:[0-9a-fA-F]{1,4}:){1,3}(?::[0-9a-fA-F]{1,4}){1,4}|(?:[0-9a-fA-F]{1,4}:){1,2}(?::[0-9a-fA-F]{1,4}){1,5}|[0-9a-fA-F]{1,4}:(?::[0-9a-fA-F]{1,4}){1,6}|::(?:ffff(?::0{1,4})?:)?(?:\\d{1,3}\\.){3}\\d{1,3}|:(?::[0-9a-fA-F]{1,4}){1,7}|(?:[0-9a-fA-F]{1,4}:){1,7}:)(?![\\w:]|\\.\\d)'],
   ['mac', 'MAC addresses', '\\b[0-9A-Fa-f]{2}(?:[:-][0-9A-Fa-f]{2}){5}\\b'],
-  /* North American, any written with + or 00 and a country code, and local ones that start with 0 */
-  ['phone', 'Phone numbers', '(?<![\\w+])(?:\\+?\\d{1,3}[\\s.-]?)?\\(?\\d{3}\\)?[\\s.-]?\\d{3}[\\s.-]?\\d{4}\\b|(?<![\\w+])(?<!\\d )(?:\\+|00)(?=[1-9](?:[ .\\-\\u00a0\\u2011/()]{0,3}\\d){7,14}(?!\\d))[1-9]\\d{0,2}(?:[ .\\-\\u00a0\\u2011/]?(?:\\(\\d{1,5}\\)|\\d+))+(?!\\w)|(?<![\\w.,/+-])(?<!\\d )(?=\\(?0(?:[ \\-\\u00a0\\u2011/()]{0,2}\\d){8,10}(?![\\w.,/-]*\\d))(?:\\(0\\d{1,4}\\)|0\\d{1,4})(?:[ \\-\\u00a0\\u2011/]{1,2}\\d{2,8}){1,4}(?!\\w)'],
+  /* North American, any written with + or 00 and a country code, and local ones that start with 0. A country's own number of
+     digits ends the number: the amount in the next column is not part of it */
+  ['phone', 'Phone numbers', '(?<![\\w+])(?:\\+?\\d{1,3}[\\s.-]?)?\\(?\\d{3}\\)?[\\s.-]?\\d{3}[\\s.-]?\\d{4}\\b|(?<![\\w+])(?<!\\d )(?:\\+|00)(?:(?:1)(?:[ .\\-\\u00a0\\u2011]?\\(0\\))?(?:[ .\\-\\u00a0\\u2011/()]{0,3}\\d){10}(?!\\w)|(?:44)(?:[ .\\-\\u00a0\\u2011]?\\(0\\))?(?:[ .\\-\\u00a0\\u2011/()]{0,3}\\d){9,10}(?!\\w)|(?:33|34|31|41|48|351|61)(?:[ .\\-\\u00a0\\u2011]?\\(0\\))?(?:[ .\\-\\u00a0\\u2011/()]{0,3}\\d){9}(?!\\w)|(?:49)(?:[ .\\-\\u00a0\\u2011]?\\(0\\))?(?:[ .\\-\\u00a0\\u2011/()]{0,3}\\d){7,11}(?!\\w)|(?:39)(?:[ .\\-\\u00a0\\u2011]?\\(0\\))?(?:[ .\\-\\u00a0\\u2011/()]{0,3}\\d){8,11}(?!\\w)|(?:32|46|353)(?:[ .\\-\\u00a0\\u2011]?\\(0\\))?(?:[ .\\-\\u00a0\\u2011/()]{0,3}\\d){7,9}(?!\\w)|(?:45|47)(?:[ .\\-\\u00a0\\u2011]?\\(0\\))?(?:[ .\\-\\u00a0\\u2011/()]{0,3}\\d){8}(?!\\w)|(?:91|92|90|52|7|880)(?:[ .\\-\\u00a0\\u2011]?\\(0\\))?(?:[ .\\-\\u00a0\\u2011/()]{0,3}\\d){10}(?!\\w)|(?:81|55|20)(?:[ .\\-\\u00a0\\u2011]?\\(0\\))?(?:[ .\\-\\u00a0\\u2011/()]{0,3}\\d){9,11}(?!\\w)|(?:86)(?:[ .\\-\\u00a0\\u2011]?\\(0\\))?(?:[ .\\-\\u00a0\\u2011/()]{0,3}\\d){10,11}(?!\\w)|(?:971|966)(?:[ .\\-\\u00a0\\u2011]?\\(0\\))?(?:[ .\\-\\u00a0\\u2011/()]{0,3}\\d){8,9}(?!\\w)|[1-9](?:[ .\\-\\u00a0\\u2011]?\\(0\\))?(?:[ .\\-\\u00a0\\u2011/()]{0,3}\\d){7,13}(?!\\w))|(?<![\\w.,/+-])(?<!\\d )(?=\\(?0(?:[ \\-\\u00a0\\u2011/()]{0,2}\\d){8,10}(?![\\w.,/-]*\\d))(?:\\(0\\d{1,4}\\)|0\\d{1,4})(?:[ \\-\\u00a0\\u2011/]{1,2}\\d{2,8}){1,4}(?!\\w)'],
   ['card', 'Card-like numbers', '\\b(?:\\d[ -]?){13,19}\\b'],
   ['imsi', 'IMSI / IMEI numbers', '\\b\\d{15}\\b'],
 ];
@@ -39,6 +40,10 @@ function spellings(w: string, texts: string[]): string[] {
   const any = (s: string) => new RegExp([...s].map(c => SAME.find(([x]) => x.test(c))?.[1] ?? c.replace(/[.*+?^${}()|[\]\\/]/g, '\\$&')).join(''), 'giu');
   const out = new Set<string>(), back = RTL.test(w) ? [...w].reverse().join('') : w;
   for (const s of new Set([w, back])) if (s !== w || SAME.some(([x]) => x.test(s))) for (const x of texts) for (const m of x.matchAll(any(s))) out.add(m[0]);
+  /* (a heading set wide, "S E C R E T", which some programs write with a space after each letter; with two spaces or more
+     between the words) */
+  const letters = [...w.replace(/\s+/g, '')];
+  if (letters.length > 3 && /^[\p{L}\p{N}\s]+$/u.test(w)) for (const x of texts) for (const m of x.matchAll(new RegExp(`(?<![\\p{L}\\p{N}]|[\\p{L}\\p{N}] )${w.trim().split(/\s+/).map(p => [...p].join(' ')).join(' {1,4}')}(?! ?[\\p{L}\\p{N}](?![\\p{L}\\p{N}]))(?![\\p{L}\\p{N}])`, 'giu'))) out.add(m[0]);
   out.delete(w);
   return [...out];
 }

@@ -83,6 +83,10 @@ async function defaults(id: string): Promise<Params> {
 
 /** Said when only some pages are to be changed. */
 export const SOME_PAGES = 'A plan works on every page, so it cannot change only some of them. Open the file and choose the tool under Tools: Rotate, Watermark and others ask which pages.';
+/** Said when a cover page is to be made: no brick writes one. */
+export const COVER_PAGE = 'No step makes a cover page. Put the cover in a file of its own, and combine it in front of the others.';
+/** Bricks for a whole file: next to one of these, what is said of some pages belongs to the other brick. */
+const WHOLE = new Set(['compress', 'ocr', 'metadata', 'secure', 'pdfa', 'protect', 'flatten', 'nocomments']);
 const NTH_RE = `(?:${Object.keys(NTH).join('|')}|\\d+(?:st|nd|rd|th))`, SOME_RE = '\\d+(?:-(?:\\d+|last))?';
 /** Pages named in a request: "the first 3 pages", "the second and last page", "pages 1-3, 5 and page 9", and those a flow
  *  cannot name by number ("the odd pages", "the last 3 pages", "this page"). */
@@ -99,6 +103,8 @@ interface Pages {
   some: boolean;
   /** "the landscape pages", which Rotate knows by itself. */
   turned: 'landscape' | 'portrait' | null;
+  /** A cover or title page is to be added. */
+  cover: boolean;
 }
 /** Which pages a request names, and what for. A brick changes every page and Keep pages throws the others away, so pages
  *  are kept only when keeping is what was said ("keep", "extract"), or when nothing changes a page ("combine the first
@@ -109,7 +115,7 @@ function pagesSaid(text: string, changers: string[], making: boolean): Pages {
      three and five" is "pages 3 and 5" */
   const t = text.replace(/["“][^"”]*["”]/g, ' ').replace(/\b(?:saying|called|named|titled)\s+[^,.;]*/gi, ' ').toLowerCase()
     .replace(new RegExp(`\\b${NUM_RE}\\b`, 'g'), w => String(NUM[w] ?? w)).replace(/(\d)\s*(?:to|through|–|—)\s*(\d|last)/g, '$1-$2');
-  const keep: string[] = [], others: (string | null)[] = [], r: Pages = { keep: null, unsure: false, some: false, turned: null };
+  const keep: string[] = [], others: (string | null)[] = [], r: Pages = { keep: null, unsure: false, some: false, turned: null, cover: false };
   let end = -1, was: 'keep' | 'other' | null = null;
   for (const m of t.matchAll(NAMED_PAGES)) {
     const before = t.slice(0, m.index), after = t.slice(m.index + m[0].length);
@@ -117,6 +123,10 @@ function pagesSaid(text: string, changers: string[], making: boolean): Pages {
       : m[3] ? m[3].replace(/pages?/g, '').replace(/and|&/g, ',').replace(/\s+/g, '').replace(/,+/g, ',') : null;
     /* "Page 1 of 10" is how a number is written, "from page 1" is every page, "a blank first page" is a new one */
     if ((changers.includes('numbers') && ((m[3] && /^\s*of\s+(?:\d|n\b)/.test(after)) || (which === '1' && /\b(?:from|at|with)\s+(?:the\s+)?$/.test(before)))) || /\b(?:blank|empty)\s+$/.test(before)) continue;
+    if (/^(?:cover|title|front)\s+page$/.test(m[0]) && /\b(?:add|insert|create|make|put|prepend|with)\s+(?:a|an|one|another)\s+(?:new\s+)?$/.test(before)) { r.cover = true; continue; }
+    /* "make them searchable, some pages are scans" tells about the files; it asks nothing of those pages alone */
+    if (/^(?:some|certain|few)\s/.test(m[0]) && /^\s*(?:are|is|were|look|have|has)\b/.test(after) && changers.length > 0 && changers.every(c => c === 'ocr' || c === 'compress')) continue;
+    const governs = (id: string) => changers.includes(id) && changers.every(c => c === id || WHOLE.has(c));
     const joined = end >= 0 && /^\s*(?:,\s*and|,|and|&)\s*(?:the\s+)?$/.test(t.slice(end, m.index));
     end = m.index + m[0].length;
     const k = KEEP_RE.exec(before);
@@ -125,9 +135,9 @@ function pagesSaid(text: string, changers: string[], making: boolean): Pages {
       : !changers.length && (making || /(?:^\W*(?:please\s+)?|\b(?:only|just)\s+)(?:the\s+)?$/.test(before)) && !/\b(?:except|but|besides|than|from|without|not|remove|delete|drop|out|off|of)\s+(?:for\s+)?(?:the\s+)?$/.test(before);
     was = kept ? 'keep' : 'other';
     const side = /^(landscape|portrait)\s/.exec(m[0])?.[1] as Pages['turned'];
-    if (!kept && side && changers.length === 1 && changers[0] === 'rotate') { r.turned = side; continue; }
+    if (!kept && side && governs('rotate') && (changers.length === 1 || /\b(?:rotat|turn|straighten)\w*\s+(?:(?:only|just|all|the|my)\s+)*$/.test(before))) { r.turned = side; continue; }
     /* (Stamp goes on the first page alone by itself) */
-    if (!kept && which === '1' && changers.length === 1 && changers[0] === 'stamp') continue;
+    if (!kept && which === '1' && governs('stamp') && (changers.length === 1 || /\bstamp\w*\s+(?:(?:only|just|on|the)\s+)*$/.test(before))) continue;
     if (!kept) others.push(which); else if (which) keep.push(which); else r.unsure = true;
   }
   r.keep = keep.length ? keep.join(',') : null;
@@ -266,6 +276,7 @@ export async function understand(text: string, ctx: Context = {}): Promise<Under
   let asked = text;
   if (has('metadata')) for (const k of ['title', 'author', 'subject'] as const) { const v = propertySaid(text, k); if (v) asked = asked.replace(v, ' '); }
   const changers = found.filter(f => f.id !== 'pages' && PDF_ONLY.has(f.id)).map(f => f.id), pages = pagesSaid(asked, changers, has('combine') || has('topdf'));
+  if (pages.cover) questions.push(COVER_PAGE);
   if (pages.some) {
     /* one page to change and the others to leave: every brick that changes pages is left out, and it says why */
     for (let i = found.length - 1; i >= 0; i--) if (PDF_ONLY.has(found[i].id)) found.splice(i, 1);

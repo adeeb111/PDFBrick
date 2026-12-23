@@ -203,7 +203,7 @@ export const addr = () => lifeGet('name')?.a ?? '';
 
 /** A line, with {addr} and {v} filled and a "{addr}" that is empty tidied away ("Hi, ." is "Hi."). */
 export function fill(line: string, v = ''): string {
-  return line.replace(/\{addr\}/g, addr()).replace(/\{v\}/g, v).replace(/\s+([,.!?])/g, '$1').replace(/,\s*([.!?])/g, '$1').replace(/\s{2,}/g, ' ').trim();
+  return line.replace(/\{addr\}/g, addr()).replace(/\{v\}/g, v).replace(/\s+([,.!?،؟，。！？।])/g, '$1').replace(/[,،，]\s*([.!?؟。！？।])/g, '$1').replace(/\s{2,}/g, ' ').trim();
 }
 
 /** One of a moment's lines: your own words for it first ("when a file is done say Sorted"), else Ask's, never the same
@@ -366,9 +366,13 @@ export function opener(now = new Date()): string | null {
     if (h < 11) return pick('morning');
     return null;
   })();
-  save({ ...state(), day, said: out ?? undefined } as State);
+  /* (the line as written, so the start screen can say it in the app's language) */
+  const now_ = state(), line = now_.last?.[now_.lastKey ?? ''];
+  save({ ...now_, day, said: out ?? undefined, line: out && line && out === shape(fill(tr(line))) ? line : undefined } as State);
   return out;
 }
+/** Today's first words as they are written ("Working late tonight, {addr}."), or null when they are your own. */
+export const openerLine = (): string | null => (state() as State & { line?: string }).line ?? null;
 
 /** A date you gave Ask ("on Oct 22 wish me happy anniversary", "remind me Dec 26 I'm off to NYC"), for today. */
 export function todayWords(now = new Date()): string | null {

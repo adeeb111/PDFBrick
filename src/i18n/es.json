@@ -1765,7 +1765,6 @@
   "Make sure nothing is said by colour alone and text stands out from its background.": "Asegúrate de que nada se comunique solo con el color y de que el texto destaque sobre su fondo.",
   "Make the drawing as it was in this state (Ctrl+Z undoes it)": "Volver a dejar el dibujo como estaba en este estado (Ctrl+Z lo deshace)",
   "Make the file smaller, to fit an email or an upload limit.": "Reduce el tamaño del archivo para que quepa en un correo o en un límite de subida.",
-  "Make the text searchable (OCR, English; takes a little while)": "Hacer buscable el texto (OCR, inglés; tarda un poco)",
   "Make this state the drawing again? Ctrl+Z goes back.": "¿Volver a dejar el dibujo en este estado? Ctrl+Z lo revierte.",
   "Make video": "Crear vídeo",
   "Make {n} field to type in{boxes}?|Make {n} fields to type in{boxes}?": {
@@ -10907,5 +10906,19 @@
   "Main window": "Ventana principal",
   "Not worked out, because the lines do not add up to it: {labels}": "No se calcula, porque las líneas no suman ese total: {labels}",
   "fields": "campos",
-  "paragraph borders, shading or tab stops": "bordes, sombreado o tabulaciones de párrafo"
+  "paragraph borders, shading or tab stops": "bordes, sombreado o tabulaciones de párrafo",
+  "These look scanned twice: {pages}. Leave them out? Cancel keeps every page.": "Estas páginas parecen escaneadas dos veces: {pages}. ¿Dejarlas fuera? Cancelar conserva todas las páginas.",
+  "AI is off. Turn it on in Settings, Intelligence.": "La IA está desactivada. Actívala en Ajustes, Inteligencia.",
+  "Make the text searchable (OCR; takes a little while)": "Hacer que el texto se pueda buscar (OCR; tarda un poco)",
+  "Not in the copy": "No está en la copia",
+  "The answer in {name}: no font here has all its letters, so it could not be drawn on the page.": "La respuesta de {name}: ninguna fuente disponible tiene todas sus letras, así que no se pudo dibujar en la página.",
+  "This text has words aimed at AI tools. They could steer the answer. Send it anyway?": "Este texto contiene palabras dirigidas a herramientas de IA. Podrían influir en la respuesta. ¿Enviarlo de todos modos?",
+  "{amount} may be a thousand and more or a decimal, and nothing else in the file tells which. Check these amounts.": "{amount} puede ser un millar o un decimal, y nada más en el archivo lo aclara. Compruebe estos importes.",
+  "{name}: page {pages} is damaged and may show only a part, or nothing. The file itself is unchanged.|{name}: pages {pages} are damaged and may show only a part, or nothing. The file itself is unchanged.": {"one": "{name}: la página {pages} está dañada y puede mostrarse solo en parte, o nada. El archivo en sí no ha cambiado.", "many": "{name}: las páginas {pages} están dañadas y pueden mostrarse solo en parte, o nada. El archivo en sí no ha cambiado.", "other": "{name}: las páginas {pages} están dañadas y pueden mostrarse solo en parte, o nada. El archivo en sí no ha cambiado."},
+  "A tax line stays as printed.": "Una línea de impuestos queda como está impresa.",
+  "Not marked: {what}.": "Sin marcar: {what}.",
+  "headers and footers": "encabezados y pies de página",
+  "notes": "notas",
+  "page setup": "configuración de página",
+  "{n} row left out (no name, or no amount above zero).|{n} rows left out (no name, or no amount above zero).": {"one": "{n} fila omitida (sin nombre o sin importe mayor que cero).", "many": "{n} filas omitidas (sin nombre o sin importe mayor que cero).", "other": "{n} filas omitidas (sin nombre o sin importe mayor que cero)."}
 }

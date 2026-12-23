@@ -1721,7 +1721,6 @@
   "Make sure nothing is said by colour alone and text stands out from its background.": "নিশ্চিত করুন যে শুধু রং দিয়ে কিছু বোঝানো হচ্ছে না এবং টেক্সট তার পটভূমি থেকে স্পষ্ট আলাদা।",
   "Make the drawing as it was in this state (Ctrl+Z undoes it)": "এই অবস্থায় ড্রয়িং যেমন ছিল তেমন করুন (Ctrl+Z এটি ফিরিয়ে নেয়)",
   "Make the file smaller, to fit an email or an upload limit.": "ইমেইল বা আপলোডের সীমায় আঁটাতে ফাইলটি ছোট করুন।",
-  "Make the text searchable (OCR, English; takes a little while)": "টেক্সট খোঁজার উপযোগী করুন (OCR, ইংরেজি; একটু সময় লাগে)",
   "Make this state the drawing again? Ctrl+Z goes back.": "এই অবস্থাকে আবার ড্রয়িং বানাবেন? Ctrl+Z আগের অবস্থায় ফেরায়।",
   "Make video": "ভিডিও তৈরি করুন",
   "Make {n} field to type in{boxes}?|Make {n} fields to type in{boxes}?": {
@@ -10264,5 +10263,19 @@
   "Main window": "প্রধান উইন্ডো",
   "Not worked out, because the lines do not add up to it: {labels}": "হিসাব করা হয়নি, কারণ সারিগুলোর যোগফল এর সঙ্গে মেলে না: {labels}",
   "fields": "ফিল্ড",
-  "paragraph borders, shading or tab stops": "অনুচ্ছেদের বর্ডার, শেড বা ট্যাব স্টপ"
+  "paragraph borders, shading or tab stops": "অনুচ্ছেদের বর্ডার, শেড বা ট্যাব স্টপ",
+  "These look scanned twice: {pages}. Leave them out? Cancel keeps every page.": "এগুলো দুবার স্ক্যান করা মনে হচ্ছে: {pages}। বাদ দেবেন? বাতিল করলে সব পৃষ্ঠা থাকবে।",
+  "AI is off. Turn it on in Settings, Intelligence.": "AI বন্ধ আছে। সেটিংসের ইন্টেলিজেন্স অংশে এটি চালু করুন।",
+  "Make the text searchable (OCR; takes a little while)": "লেখা খোঁজার উপযোগী করুন (OCR; একটু সময় লাগে)",
+  "Not in the copy": "কপিতে নেই",
+  "The answer in {name}: no font here has all its letters, so it could not be drawn on the page.": "{name}-এর উত্তর: এখানকার কোনো ফন্টে এর সব অক্ষর নেই, তাই পৃষ্ঠায় আঁকা যায়নি।",
+  "This text has words aimed at AI tools. They could steer the answer. Send it anyway?": "এই লেখায় AI টুলের উদ্দেশে লেখা কথা আছে। সেগুলো উত্তরকে প্রভাবিত করতে পারে। তবুও পাঠাবেন?",
+  "{amount} may be a thousand and more or a decimal, and nothing else in the file tells which. Check these amounts.": "{amount} হাজারের অঙ্ক বা দশমিক হতে পারে, আর ফাইলে কিছুই তা বলে না। এই পরিমাণগুলো যাচাই করুন।",
+  "{name}: page {pages} is damaged and may show only a part, or nothing. The file itself is unchanged.|{name}: pages {pages} are damaged and may show only a part, or nothing. The file itself is unchanged.": {"one": "{name}: {pages} নম্বর পৃষ্ঠা ক্ষতিগ্রস্ত, এর কিছু অংশ দেখা যেতে পারে বা কিছুই না। ফাইলটি অপরিবর্তিত আছে।", "other": "{name}: {pages} নম্বর পৃষ্ঠা ক্ষতিগ্রস্ত, এর কিছু অংশ দেখা যেতে পারে বা কিছুই না। ফাইলটি অপরিবর্তিত আছে।"},
+  "A tax line stays as printed.": "করের লাইন যেমন ছাপা আছে তেমনই থাকে।",
+  "Not marked: {what}.": "চিহ্নিত হয়নি: {what}।",
+  "headers and footers": "শীর্ষলেখ ও পাদলেখ",
+  "notes": "টীকা",
+  "page setup": "পৃষ্ঠা বিন্যাস",
+  "{n} row left out (no name, or no amount above zero).|{n} rows left out (no name, or no amount above zero).": {"one": "{n}টি সারি বাদ গেছে (নাম নেই, বা শূন্যের বেশি পরিমাণ নেই)।", "other": "{n}টি সারি বাদ গেছে (নাম নেই, বা শূন্যের বেশি পরিমাণ নেই)।"}
 }

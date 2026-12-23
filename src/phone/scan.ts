@@ -6,6 +6,7 @@
 import { backCrumb } from '../app/nav';
 import { toast, chooseFiles, esc } from '../app/dom';
 import { t, tn } from '../i18n/i18n';
+import { unsavedElsewhere } from '../app/state';
 
 type Pt = { x: number; y: number };
 interface Shot { img: ImageBitmap; quad: Pt[]; look: 'colour' | 'grey' | 'bw'; turn: number }
@@ -191,16 +192,18 @@ export async function openScanner(given?: Blob[]) {
   const bar = el.querySelector<HTMLElement>('.sc-bar')!, barHeight = () => document.body.style.setProperty('--scan-bar', `${bar.offsetHeight}px`);
   const barSeen = typeof ResizeObserver === 'function' ? new ResizeObserver(barHeight) : null;
   barSeen?.observe(bar); barHeight();
-  const close = () => { el.remove(); removeEventListener('resize', draw); shots.forEach(s => s.img.close()); barSeen?.disconnect(); document.body.style.removeProperty('--scan-bar'); };
+  /* (reloading or closing PDFBrick asks first, as Close here does) */
+  const unsaved = () => (shots.length ? [t('Scan Studio')] : []); unsavedElsewhere.add(unsaved);
+  const close = () => { unsavedElsewhere.delete(unsaved); el.remove(); removeEventListener('resize', draw); shots.forEach(s => s.img.close()); barSeen?.disconnect(); document.body.style.removeProperty('--scan-bar'); };
   el.addEventListener('click', async e => {
     const el2 = e.target as HTMLElement, a = el2.closest<HTMLElement>('[data-a]')?.dataset.a;
     const look = el2.closest<HTMLElement>('[data-look]')?.dataset.look as Shot['look'] | undefined;
     const page = el2.closest<HTMLElement>('[data-page]')?.dataset.page;
     if (look) { shots[cur].look = look; draw(); }
-    if (page) { cur = Number(page); draw(); }
+    if (page) { cur = Number(page); draw(); el.querySelector<HTMLElement>(`[data-page="${cur}"]`)?.focus(); }
     if (a === 'close' && await mayLeaveScan(shots.length)) close();
     if (a === 'turn') { shots[cur].turn = (shots[cur].turn + 1) % 4; draw(); toast(t('The page will be turned {deg}°.', { deg: shots[cur].turn * 90 })); }
-    if (a === 'del') { shots.splice(cur, 1)[0].img.close(); if (!shots.length) return close(); cur = Math.min(cur, shots.length - 1); draw(); }
+    if (a === 'del' && (shots.length > 1 || await mayLeaveScan(1))) { shots.splice(cur, 1)[0].img.close(); if (!shots.length) return close(); cur = Math.min(cur, shots.length - 1); draw(); }
     if (a === 'more') {
       const had = shots.length;
       for (const f of await pickPhotos()) try { shots.push(await load(f)); } catch { toast(t('{name} could not be read as a picture.', { name: f.name }), 'bad'); }
@@ -227,7 +230,7 @@ export async function openScanner(given?: Blob[]) {
       const o = await askForm(tn(shots.length, 'Make a PDF of {n} page', 'Make a PDF of {n} pages'), [
         { k: 'check', id: 'dupes', label: t('Leave out pages scanned twice'), value: true },
         { k: 'check', id: 'qr', label: t('Start a new document at each sheet with a QR code (separator sheets are left out)'), value: false },
-        { k: 'check', id: 'ocr', label: t('Make the text searchable (OCR, English; takes a little while)'), value: false },
+        { k: 'check', id: 'ocr', label: t('Make the text searchable (OCR; takes a little while)'), value: false },
       ], t('Make PDF'));
       if (!o) return;
       const btn = el2.closest<HTMLButtonElement>('button')!; btn.disabled = true; btn.textContent = t('Making…');
@@ -235,34 +238,37 @@ export async function openScanner(given?: Blob[]) {
         const { PDFDocument } = await import('pdf-lib');
         const D = await import('../scan/detect'), { qrModules } = await import('../print/doctor');
         // each page drawn once; its look checked for repeats and separator sheets
-        const pages: { blob: Blob; qr: boolean; sep: boolean }[] = [], prints: { f: import('../scan/detect').Print; n: number }[] = [];
+        const pages: { blob: Blob; qr: boolean; sep: boolean; again?: boolean }[] = [], prints: { f: import('../scan/detect').Print; n: number }[] = [];
         // what was left out, named by page number, so a page wrongly left out can be found and put back
         const twice: string[] = [], seps: number[] = [];
         for (const [n, s] of shots.entries()) {
-          const blob = await render(s);
+          const blob = await render(s); let again = false;
           if (o.dupes || o.qr) {
             const bm = await createImageBitmap(blob), c = new OffscreenCanvas(bm.width, bm.height), g = c.getContext('2d', { willReadFrequently: true })!;
             g.drawImage(bm, 0, 0); bm.close();
             const px = g.getImageData(0, 0, c.width, c.height);
             if (o.dupes) {
               const f = D.fingerprint(px), was = prints.find(p => D.same(p.f, f));
-              if (was) { twice.push(t('page {n} (the same as page {same})', { n: n + 1, same: was.n + 1 })); continue; }
-              prints.push({ f, n });
+              if (was) { twice.push(t('page {n} (the same as page {same})', { n: n + 1, same: was.n + 1 })); again = true; }
+              else prints.push({ f, n });
             }
             if (o.qr && qrModules(px.data, px.width, px.height).length) {
               // a sheet that is little more than its code is a separator: it starts the next document and is not kept
               let ink = 0; for (let i = 0; i < px.data.length; i += 16) if (px.data[i] < 128) ink++;
               const isSep = ink / (px.data.length / 16) < 0.06;
-              pages.push({ blob, qr: true, sep: isSep });
+              pages.push({ blob, qr: true, sep: isSep, again });
               if (isSep) seps.push(n + 1);
               continue;
             }
           }
-          pages.push({ blob, qr: false, sep: false });
+          pages.push({ blob, qr: false, sep: false, again });
         }
+        /* two forms filled in with other words can look as much alike as one page scanned twice: the person says */
+        if (twice.length && !await (await import('../app/form')).ask(t('These look scanned twice: {pages}. Leave them out? Cancel keeps every page.', { pages: twice.join(', ') }), 'Leave out', { cancelFirst: true })) { twice.length = 0; for (const p of pages) p.again = false; }
         // documents: a new one starts at each QR sheet (the sheet itself kept only if it holds more than its code)
         const groups: Blob[][] = [[]];
         for (const p of pages) {
+          if (p.again) continue;
           if (p.qr && groups[groups.length - 1].length) groups.push([]);
           if (!p.sep) groups[groups.length - 1].push(p.blob);
         }

@@ -5,7 +5,7 @@
 // step (its objects cannot be read before it is unlocked). For a damaged file PDFium (the page renderer, which reads
 // leniently and rebuilds the cross-reference table) makes a repaired copy, and whichever reading keeps more pages is
 // opened, as a new unsaved file, with what was found said.
-import { PDFDocument, PDFName, PDFNumber, PDFDict } from 'pdf-lib';
+import { PDFArray, PDFDocument, PDFName, PDFNumber, PDFDict, PDFRawStream, PDFRef } from 'pdf-lib';
 import { readingOf } from './reading';
 
 export interface Damage {
@@ -56,6 +56,30 @@ export async function checkPdf(bytes: Uint8Array): Promise<'ok' | 'damaged'> {
   try { n = d.getPageCount(); } catch { return 'damaged'; }
   const declared = declaredPages(d);
   return declared !== null && n < declared ? 'damaged' : 'ok';
+}
+
+/** Pages (from 1) whose content the file names but does not hold, or holds cut short: they open, and show nothing or only
+ *  their first lines. Content is looked at up to 64 MB in all. */
+export async function cutPages(bytes: Uint8Array): Promise<number[]> {
+  let d: PDFDocument; try { d = await readingOf(bytes); } catch { return []; }
+  if (d.isEncrypted) return [];
+  const out: number[] = []; let left = 64 * 1024 * 1024;
+  const { Unzlib } = await import('fflate');
+  const whole = (s: PDFRawStream) => {
+    const f = d.context.lookup(s.dict.get(PDFName.of('Filter')));
+    if (!(f === PDFName.of('FlateDecode') || (f instanceof PDFArray && f.size() === 1 && f.lookup(0) === PDFName.of('FlateDecode'))) || (left -= s.contents.length) < 0) return true;
+    let ended = false; try { const u = new Unzlib((_, last) => { if (last) ended = true; }); u.push(s.contents, true); } catch { return false; }
+    return ended;
+  };
+  const pages = d.getPages();
+  for (let i = 0; i < pages.length; i++) {
+    if (i % 100 === 99) await new Promise(r => setTimeout(r));
+    try {
+      const raw = pages[i].node.get(PDFName.of('Contents')), c = raw instanceof PDFRef ? d.context.lookup(raw) : raw, parts = c instanceof PDFArray ? c.asArray() : raw ? [raw] : [];
+      if (parts.some(x => { const o = x instanceof PDFRef ? d.context.lookup(x) : x; return o === undefined || (o instanceof PDFRawStream && !whole(o)); })) out.push(i + 1);
+    } catch { out.push(i + 1); }
+  }
+  return out;
 }
 
 /** For a damaged file: the best reading of it. `repair` is PDFium's rebuilt copy (null when it could not read the

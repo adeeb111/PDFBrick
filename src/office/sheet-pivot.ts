@@ -4,7 +4,7 @@
 import { x as xmlText } from '../rebuild/ooxml';
 import type { El } from '../formats/xmlite';
 import { kids, all } from '../formats/xmlite';
-import { colIndex, colName, compareWords, Err, type Val } from './formula';
+import { colIndex, colName, compareWords, Err, literal, type Val } from './formula';
 
 export type PivotFn = 'sum' | 'count' | 'average' | 'max' | 'min' | 'countNums' | 'product';
 export interface Pivot {
@@ -53,7 +53,7 @@ export function readPivot(def: El, cache: El | undefined, part: string, cachePar
 const text = (v: Val) => (v === null || v === undefined ? '' : v instanceof Err ? v.code : typeof v === 'boolean' ? (v ? 'TRUE' : 'FALSE') : String(v));
 /** The pivot table's cells, worked out from its source (the first row naming the fields): a column for each row
  *  field, then the values (for each item of the first column field, when there is one), and a grand total. */
-export function pivotGrid(p: Pivot, src: Val[][], labels: { total: string; blank: string; rowLabels?: string }): Val[][] | string {
+export function pivotGrid(p: Pivot, src: Val[][], labels: { total: string; blank: string; rowLabels?: string; /** a value of a field as its cells show it (a date, not its day number) */ shown?: (v: Val, field: string) => string }): Val[][] | string {
   const head = (src[0] ?? []).map(v => text(v).trim().toLowerCase());
   const at = (n: string) => head.indexOf(n.trim().toLowerCase());
   const rf = p.rows.map(at), cf = p.cols.slice(0, 1).map(at), vf = p.values.map(v => ({ ...v, i: at(v.field) }));
@@ -62,7 +62,7 @@ export function pivotGrid(p: Pivot, src: Val[][], labels: { total: string; blank
   if (!vf.length) return '';
   let data = src.slice(1).filter(r => r.some(v => text(v) !== ''));
   // the report filters: rows whose field holds one of the values kept
-  for (const f of p.filters ?? []) { const i = at(f.field); if (i < 0) return f.field; const keep = new Set(f.vals.map(v => v.toLowerCase())); data = data.filter(r => keep.has(text(r[i]).toLowerCase())); }
+  for (const f of p.filters ?? []) { const i = at(f.field); if (i < 0) return f.field; const keep = new Set(f.vals.map(v => v.trim().toLowerCase())); /* (2026-02-01 and 12.5% are typed as they show; the cell holds a number) */ const nums = new Set(f.vals.map(v => literal(v)).filter(v => typeof v === 'number')); data = data.filter(r => keep.has(text(r[i]).toLowerCase()) || (typeof r[i] === 'number' && (nums.has(r[i] as number) || (!!labels.shown && keep.has(labels.shown(r[i], f.field).toLowerCase()))))); }
   // dates grouped: each date stands for its month, quarter or year
   for (const g of p.group ?? []) { const i = at(g.field); if (i < 0) return g.field; data = data.map(r => { const c = r.slice(); c[i] = dateGroup(r[i], g.by); return c; }); }
   const label = (v: Val) => (text(v) === '' ? labels.blank : v instanceof Err ? v.code : v);
@@ -94,7 +94,7 @@ export function pivotGrid(p: Pivot, src: Val[][], labels: { total: string; blank
   const byRow = split(data, rf);
   const out: Val[][] = [];
   // the heading rows: with a column field, its items over the values
-  const valueHead = (ck: Val[] | null) => vf.map(v => (ck && cf.length ? (vf.length > 1 ? `${text(ck[0])} - ${v.name}` : ck[0]) : v.name));
+  const valueHead = (ck: Val[] | null) => vf.map(v => (ck && cf.length ? (vf.length > 1 ? `${typeof ck[0] === 'number' && labels.shown ? labels.shown(ck[0], p.cols[0]) : text(ck[0])} - ${v.name}` : ck[0]) : v.name));
   out.push([...(rf.length ? [labels.rowLabels ?? p.rows[0], ...p.rows.slice(1, rf.length)] : []), ...colKeys.flatMap(ck => valueHead(cf.length ? ck : null)), ...(cf.length ? vf.map(v => (vf.length > 1 ? `${labels.total} ${v.name}` : labels.total)) : [])]);
   for (const rk of rowKeys) {
     const rows = rf.length ? byRow.get(kOf(rk)) ?? [] : data;

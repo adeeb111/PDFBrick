@@ -88,7 +88,8 @@ describe('a paragraph changed here', () => {
     for (const f of [(h: string) => h, (h: string) => h.replace('After', 'After!')]) {
       const x = save(o, f), words = [...x.matchAll(/<w:t\b[^>]*>([^<]*)</g)].map(m => m[1].trim().replace('!', ''));
       expect(words).toEqual(['Zero', 'Before', 'After', 'Next']);
-      expect(x).toMatch(/<w:pageBreakBefore\/>(?:(?!<\/w:p>)[\s\S])*After/); expect((x.match(/pageBreakBefore/g) ?? []).length).toBe(1);
+      /* (as Word wrote it, or as a paragraph that starts on a new page) */
+      expect(x).toMatch(/Before(?:(?!After)[\s\S])*(?:<w:br w:type="page"\/>|<w:pageBreakBefore\/>)(?:(?!<\/w:p>)[\s\S])*After/); expect((x.match(/pageBreakBefore|w:type="page"/g) ?? []).length).toBe(1);
       expect(x).toContain(p('Next'));
     }
   });

@@ -388,10 +388,11 @@ const pageTitle = (p: NPage, i: number) => p.title.trim() || `${t('Untitled page
  *  _resources folder, linked from the page. */
 export async function exportMarkdown(nb: Notebook, file: (id: string) => Promise<Uint8Array | null>): Promise<Uint8Array> {
   const out: Record<string, Uint8Array> = {}, top = safeName(nb.name, 'Notebook');
-  const unique = (want: string) => { let n = want, k = 2; while (out[n]) n = want.replace(/(\.[^.]+)?$/, ` (${k++})$1`); return n; };
+  /* (Windows takes Todo.md and TODO.md for one file) */
+  const used = new Set<string>(), unique = (want: string) => { let n = want, k = 2; while (used.has(n.toLowerCase())) n = want.replace(/(\.[^.]+)?$/, ` (${k++})$1`); used.add(n.toLowerCase()); return n; };
   /* each page's file, known before the first is written: the pages link to each other */
   const files = new Map<string, string>(), names = new Map<string, number>(), taken = new Set<string>();
-  for (const s of nb.sections) for (const [i, p] of s.pages.entries()) { const want = `${top}/${safeName(s.name, 'Section')}/${safeName(pageTitle(p, i), 'page')}`; let n = want, k = 2; while (taken.has(n)) n = `${want} (${k++})`; taken.add(n); files.set(p.id, `${n}.md`); const b = n.split('/').pop()!.toLowerCase(); names.set(b, (names.get(b) ?? 0) + 1); }
+  for (const s of nb.sections) for (const [i, p] of s.pages.entries()) { const want = `${top}/${safeName(s.name, 'Section')}/${safeName(pageTitle(p, i), 'page')}`; let n = want, k = 2; while (taken.has(n.toLowerCase())) n = `${want} (${k++})`; taken.add(n.toLowerCase()); files.set(p.id, `${n}.md`); const b = n.split('/').pop()!.toLowerCase(); names.set(b, (names.get(b) ?? 0) + 1); }
   /* (by its name when no other page has it, as other note apps do; else by its place) */
   const link = (from: string) => (id: string, words: string, plain: string) => {
     const f = files.get(id); if (!f) return words; const b = f.split('/').pop()!.slice(0, -3);
@@ -410,7 +411,7 @@ export async function exportMarkdown(nb: Notebook, file: (id: string) => Promise
         const name = unique(`${dir}/_resources/${safeName(pageTitle(p, i), 'page')}-${++pic}.${m[1] === 'jpeg' ? 'jpg' : 'png'}`);
         out[name] = bytes; return address(name.slice(dir.length + 1));
       };
-      let md = `# ${pageTitle(p, i)}\n\n${toMarkdown(p.html, picture, link(dir))}`;
+      let md = `# ${pageTitle(p, i).replace(/([\\*_`[\]])/g, '\\$1').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')}\n\n${toMarkdown(p.html, picture, link(dir))}`;
       for (const f of p.files ?? []) {
         const b = await file(f.id); if (!b) continue;
         const name = unique(`${dir}/_resources/${safeName(f.name, 'file')}`); out[name] = b;

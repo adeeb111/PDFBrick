@@ -201,8 +201,9 @@ export function squarify(vals: number[], b: Box): Box[] {
 }
 function treemap(c: Ctx): string {
   const { W, H, top } = c, labels = rowsOf(c.grid, c.f, 'label'), vals = rowsOf(c.grid, c.f, 'value'), groups = rowsOf(c.grid, c.f, 'group');
-  const items: { n: string; v: number; g: string }[] = [];
-  labels.forEach((n, i) => { const v = num(vals[i] ?? ''); if (n && v !== null && v > 0) items.push({ n, v, g: groups[i] ?? '' }); });
+  const items: { n: string; v: number; g: string }[] = []; let left = 0;
+  labels.forEach((n, i) => { const v = num(vals[i] ?? ''); if (n && v !== null && v > 0) items.push({ n, v, g: groups[i] ?? '' }); else if ((vals[i] ?? '').trim()) left++; });
+  if (left) c.notes.push(tn(left, '{n} row left out (no name, or no amount above zero).', '{n} rows left out (no name, or no amount above zero).'));
   if (!items.length) return say(W, H, t('No amounts above zero to draw.'));
   const gs = [...new Set(items.map(x => x.g))], area: Box = { x: 8, y: top, w: W - 16, h: H - top - 8 };
   const gBoxes = squarify(gs.map(g => items.filter(x => x.g === g).reduce((s, x) => s + x.v, 0)), area);

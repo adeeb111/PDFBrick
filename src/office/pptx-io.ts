@@ -80,6 +80,8 @@ function htmlParas(html: string, cut?: { w: number; parts: Part[] }, link?: (url
     return out;
   };
   // a list's own bullet (list-style-type: "►") goes out as that character
+  /* (a numbered list: its kind of number, and the number it starts at) */
+  const numberOf = (el: HTMLElement) => { const n = Number(el.getAttribute('start')); return `1${({ 'lower-alpha': 'alphaLc', 'upper-alpha': 'alphaUc', 'lower-roman': 'romanLc', 'upper-roman': 'romanUc' } as Record<string, string>)[el.style.listStyleType] ?? 'arabic'}Period${Number.isInteger(n) && n > 1 && n < 32768 ? `" startAt="${n}` : ''}`; };
   const bulletOf = (el: HTMLElement) => /^\s*["'](.+?)\s*["']\s*$/.exec(el.style.listStyleType)?.[1] || '•';
   // one paragraph: el gives its alignment and look, nodes its text; lvl and bullet when it is a list item
   const para = (el: HTMLElement, list: Iterable<Node>, bullet?: string, lvl = 0, around?: St) => {
@@ -87,7 +89,7 @@ function htmlParas(html: string, cut?: { w: number; parts: Part[] }, link?: (url
     /* (a line that is only a picture is no line of text) */
     if (pics.length && !nodes.some(n => (n.textContent ?? '').trim())) { for (const p of pics) split(p); return; }
     const s = el.style, algn = ({ center: 'ctr', right: 'r', justify: 'just' } as Record<string, string>)[s.textAlign];
-    const bu = bullet === undefined ? '<a:buNone/>' : bullet !== '1' ? `<a:buChar char="${x(bullet || '•')}"/>` : '<a:buAutoNum type="arabicPeriod"/>';
+    const bu = bullet === undefined ? '<a:buNone/>' : !/^1\w+Period/.test(bullet) ? `<a:buChar char="${x(bullet || '•')}"/>` : `<a:buAutoNum type="${bullet.slice(1)}"/>`;
     const size = s.fontSize ? fontPt(s.fontSize, around?.size) : around?.size;
     // the height this paragraph takes, from its largest text, so a table after it is placed below it
     if (cut) height += textHeight(nodes.map(n => ((n as Element).tagName === 'BR' ? '\n' : n.textContent ?? '')).join('').replace(/\n$/, ''), largest(el, size ?? 18), cut.w - (bullet === undefined ? 0 : 22 * (lvl + 1)));
@@ -105,7 +107,7 @@ function htmlParas(html: string, cut?: { w: number; parts: Part[] }, link?: (url
       const el = n as HTMLElement, t = el.tagName;
       if (n.nodeType !== 1 || !BLOCKS.test(t)) { if (n.nodeType === 1 || n.nodeType === 3) pend.push(n); continue; }
       flush();
-      if (t === 'UL' || t === 'OL') { walk(el, t === 'UL' ? bulletOf(el) : '1', lvl + 1); continue; }
+      if (t === 'UL' || t === 'OL') { walk(el, t === 'UL' ? bulletOf(el) : numberOf(el), lvl + 1); continue; }
       if (t === 'TABLE' && cut) { split(el as HTMLTableElement); continue; }
       if (t === 'TABLE') { for (const r of (el as HTMLTableElement).rows) para(el, [document.createTextNode([...r.cells].map(c => c.textContent?.trim()).join('   '))]); continue; }
       if (t === 'LI') {
@@ -117,7 +119,7 @@ function htmlParas(html: string, cut?: { w: number; parts: Part[] }, link?: (url
           if (c.nodeType === 1 && BLOCKS.test((c as Element).tagName)) { if (some(own)) own.push(document.createElement('br')); own.push(...c.childNodes); } else own.push(c);
         }
         para(el, own, bullet ?? '•', Math.max(0, lvl));
-        for (const sub of el.children) if (sub.tagName === 'UL' || sub.tagName === 'OL') walk(sub as HTMLElement, sub.tagName === 'UL' ? bulletOf(sub as HTMLElement) : '1', Math.max(0, lvl) + 1);
+        for (const sub of el.children) if (sub.tagName === 'UL' || sub.tagName === 'OL') walk(sub as HTMLElement, sub.tagName === 'UL' ? bulletOf(sub as HTMLElement) : numberOf(sub as HTMLElement), Math.max(0, lvl) + 1);
         continue;
       }
       if ([...el.children].some(c => BLOCKS.test(c.tagName))) { walk(el, bullet, lvl); continue; }
@@ -1011,7 +1013,7 @@ function txHtml(tb: Element, defaultSize = 18, styles: Element[] = [], linkOf?: 
     const auto = bullet?.localName === 'buAutoNum' ? bullet.getAttribute('type') ?? 'arabicPeriod' : null;
     // a bullet of its own (►, –, ✓) is kept as that character
     const ch = bullet?.localName === 'buChar' ? bullet.getAttribute('char') ?? '' : '';
-    const kind = !bullet || bullet.localName === 'buNone' ? '' : auto ? `ol:${/^alphaL/.test(auto) ? 'lower-alpha' : /^alphaU/.test(auto) ? 'upper-alpha' : /^romanL/.test(auto) ? 'lower-roman' : /^romanU/.test(auto) ? 'upper-roman' : 'decimal'}` : ch && ch !== '•' && !/["\\\u0000]/.test(ch) ? `ul:${ch}` : 'ul';
+    const kind = !bullet || bullet.localName === 'buNone' ? '' : auto ? `ol:${/^alphaL/.test(auto) ? 'lower-alpha' : /^alphaU/.test(auto) ? 'upper-alpha' : /^romanL/.test(auto) ? 'lower-roman' : /^romanU/.test(auto) ? 'upper-roman' : 'decimal'}${Number(bullet!.getAttribute('startAt')) > 1 ? `@${Number(bullet!.getAttribute('startAt'))}` : ''}` : ch && ch !== '•' && !/["\\\u0000]/.test(ch) ? `ul:${ch}` : 'ul';
     const style = `margin:0;line-height:${+(1.1 * lineK).toFixed(2)};font-size:${size}px;${algn === 'ctr' ? 'text-align:center;' : algn === 'r' ? 'text-align:right;' : algn === 'just' || algn === 'dist' ? 'text-align:justify;' : ''}${!kind && marL > 0 ? `margin-left:${+marL.toFixed(1)}px;` : ''}`;
     /* a right-to-left paragraph (Arabic, Hebrew) stays one, so it is written back with rtl="1" */
     const dir = /^(1|true)$/.test(pick(e => e.getAttribute('rtl')) ?? '') ? ' dir="rtl"' : '';
@@ -1026,7 +1028,7 @@ function txHtml(tb: Element, defaultSize = 18, styles: Element[] = [], linkOf?: 
     while (open.length && open[open.length - 1].lvl > it.lvl) close();
     if (open.length && open[open.length - 1].lvl === it.lvl && open[open.length - 1].kind !== it.kind) close();
     if (open.length && open[open.length - 1].lvl === it.lvl) html += '</li>';
-    else { html += it.kind.startsWith('ol') ? `<ol style="margin:0;padding-${it.html.startsWith('<li dir') ? 'right' : 'left'}:22px;list-style-type:${it.kind.slice(3)}">` : it.kind.length > 3 ? `<ul style="margin:0;padding-${it.html.startsWith('<li dir') ? 'right' : 'left'}:22px;list-style-type:&quot;${esc(it.kind.slice(3))} &quot;">` : `<ul style="margin:0;padding-${it.html.startsWith('<li dir') ? 'right' : 'left'}:22px">`; open.push({ kind: it.kind, lvl: it.lvl }); }
+    else { html += it.kind.startsWith('ol') ? `<ol style="margin:0;padding-${it.html.startsWith('<li dir') ? 'right' : 'left'}:22px;list-style-type:${it.kind.slice(3).split('@')[0]}"${it.kind.includes('@') ? ` start="${it.kind.split('@')[1]}"` : ''}>` : it.kind.length > 3 ? `<ul style="margin:0;padding-${it.html.startsWith('<li dir') ? 'right' : 'left'}:22px;list-style-type:&quot;${esc(it.kind.slice(3))} &quot;">` : `<ul style="margin:0;padding-${it.html.startsWith('<li dir') ? 'right' : 'left'}:22px">`; open.push({ kind: it.kind, lvl: it.lvl }); }
     html += it.html;
   }
   while (open.length) close();

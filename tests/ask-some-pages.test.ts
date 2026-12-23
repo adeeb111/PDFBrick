@@ -2,7 +2,7 @@
 // A request about some pages of a file (agent/understand.ts): a brick changes every page and Keep pages throws the others
 // away, so "rotate page 2" must never become "rotate all, keep page 2".
 import { describe, it, expect, beforeEach } from 'vitest';
-import { understand, SOME_PAGES } from '../src/agent/understand';
+import { understand, SOME_PAGES, COVER_PAGE } from '../src/agent/understand';
 import { propose, remember } from '../src/agent/agent';
 import { createEngine } from '../src/mindbot/engine';
 import { remoteFrom, askFrom } from '../src/mindbot/remote';
@@ -21,6 +21,21 @@ describe('some pages to change, the others to stay', () => {
     'get page 2 rotated', 'mark page 2 as approved', 'translate page 2', 'turn page 2 sideways', 'rotate them and delete page 3',
   ])('"%s" plans nothing and says why', async q => {
     expect(await seen(q)).toEqual({ ids: [], which: undefined, asks: true });
+  });
+
+  it('what is said of some pages belongs to its own step, not to one for the whole file', async () => {
+    const turned = await understand('rotate only landscape pages and compress');
+    expect(turned.steps.map(s => s.step).sort()).toEqual(['compress', 'rotate']);
+    expect(turned.steps.find(s => s.step === 'rotate')!.params.which).toBe('landscape');
+    expect((await seen('compress and stamp the first page approved')).ids.sort()).toEqual(['compress', 'stamp']);
+    const read = await seen('make them searchable, few pages are scans');
+    expect(read.ids).toContain('ocr'); expect(read.asks).toBe(false);
+    const cover = await understand('add a cover page and compress');
+    expect(cover.steps.map(s => s.step)).toEqual(['compress']);
+    expect(cover.questions).toContain(COVER_PAGE);
+    /* still not planned: the other step changes pages too, or the pages named are its own */
+    for (const q of ['rotate the landscape pages and watermark them', 'compress the landscape pages and rotate them', 'compress the first page and stamp it paid', 'some pages are crooked, rotate them'])
+      expect(await seen(q), q).toEqual({ ids: [], which: undefined, asks: true });
   });
 
   it('what does not change pages is still planned', async () => {

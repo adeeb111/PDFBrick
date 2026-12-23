@@ -22,11 +22,12 @@ export async function run(ctx: ToolContext) {
   if (!v) return;
   /* the fields only: the page engine's own flattening draws every comment into the page too (one asked to be removed
      would stay readable for good) and takes the links away */
-  const flatten = async (b: Uint8Array) => (await (await import('../../core/pages-more')).flattenForms(b)).bytes;
+  let undrawn: string[] = [];
+  const flatten = async (b: Uint8Array) => { const r = await (await import('../../core/pages-more')).flattenForms(b); undrawn = r.left; return r.bytes; };
   const { out, removed, left: kept } = await secureClean(ctx.controller.current(id).bytes, v as never, flatten);
   // check the copy like the PDF Detective would
   const left = (await investigate(out, ctx.renderer)).flatMap(s => s.findings.filter(f => f.level !== 'ok').map(f => [t('Still in the copy'), `${s.title}: ${f.title}`]));
   left.unshift(...kept.map(k => [t('Still in the copy'), k]));
   ctx.download(`${baseName(ctx.docName())}-clean.pdf`, out);
-  await ctx.report(t('Secure Export'), ['', t('What')], [...removed.map(r => [t('Removed'), r]), ...left], kept.length ? t('Something chosen to be removed is still in the copy: PDFBrick could not follow it and left it as it was, so that nothing is damaged.') : left.length ? t('The points marked "Still in the copy" were not part of what you chose to remove.') : t('The Detective found nothing else to report in the copy.'));
+  await ctx.report(t('Secure Export'), ['', t('What')], [...undrawn.map(n => [t('Not in the copy'), t('The answer in {name}: no font here has all its letters, so it could not be drawn on the page.', { name: n })]), ...removed.map(r => [t('Removed'), r]), ...left], kept.length ? t('Something chosen to be removed is still in the copy: PDFBrick could not follow it and left it as it was, so that nothing is damaged.') : left.length ? t('The points marked "Still in the copy" were not part of what you chose to remove.') : t('The Detective found nothing else to report in the copy.'));
 }

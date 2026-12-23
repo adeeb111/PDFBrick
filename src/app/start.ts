@@ -16,6 +16,16 @@ const DOC = '<path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z
 /* a PDF in the Recent list (the Open tile has a folder) */
 const PDF_ICO = svg(`${DOC}<path d="M9 13h6M9 17h4"/>`);
 
+/** Ask's first words of the day (agent/talk.ts, word for word), for the start screen in the app's language. */
+const GREETINGS = [
+  { label: 'Working late tonight, {addr}.' }, { label: 'Still here this late? Let\'s get you done quickly.' },
+  { label: 'Early start today.' }, { label: 'You\'re up early, {addr}.' },
+  { label: 'Monday again. Let\'s ease into it.' }, { label: 'Almost the weekend.' },
+  { label: 'Morning, {addr}.' }, { label: 'Good morning!' },
+  { label: 'Happy birthday, {addr}! Hope it\'s a good one.' }, { label: 'Happy birthday! Don\'t work too hard today.' },
+  { label: 'Happy New Year, {addr}!' }, { label: 'Happy New Year! Here\'s to tidier folders.' },
+];
+
 export const TILES: { id: string; label: string; hint: string; icon: string }[] = [
   { id: 'pdf', label: 'Open', hint: 'Open a PDF, Word, Excel or other file', icon: svg('<path d="M3 19V6a1 1 0 0 1 1-1h5l2 2h8a1 1 0 0 1 1 1v3"/><path d="M3 19l3-8h15l-3 8z"/>') },
   { id: 'write', label: 'Write', hint: 'A blank document, saved as Word or PDF', icon: svg(`${DOC}<path d="M9 12h6M12 12v6"/>`) },
@@ -149,7 +159,10 @@ export function mountStart(el: HTMLElement) {
   /* Ask's words for today (a date you gave it, your birthday, the time of day): the same line as in Ask, all day */
   void Promise.all([import('../agent/talk'), import('../agent/voice')]).then(([T, V]) => {
     const w = V.talkOn() ? T.opener() : null, p = el.querySelector<HTMLElement>('.stwords');
-    if (w && p) { p.textContent = w; p.hidden = false; }
+    if (!w || !p) return;
+    /* (Ask speaks English; the start screen speaks the app's language) */
+    const said = GREETINGS.find(g => g.label === T.openerLine()), here = said && t(said.label);
+    p.textContent = here && here !== said.label ? T.fill(here) : t(w); p.hidden = false;
   });
 
   const moreBtn = el.querySelector<HTMLElement>('[data-more]'), restRow = el.querySelector<HTMLElement>('.strest');

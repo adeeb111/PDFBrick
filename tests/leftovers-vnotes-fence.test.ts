@@ -19,3 +19,10 @@ it('an ordinary ``` block still opens and closes as before', () => {
   expect(blocks[0]).toMatchObject({ k: 'code', text: 'code here' });
   expect(JSON.stringify(blocks)).toContain('Text');
 });
+
+it('a code block as Write makes it is code, line by line, and words loose in a box stay', () => {
+  const md = notesFromHtml('<div data-code="js"><span style="color:red">let</span> total = 41;<br>show(total);</div><div>Loose <b>words</b> here<p>Then a paragraph</p>and more</div>');
+  const blocks = parseNotes(md)[0].sections.flatMap(s => s.blocks);
+  expect((blocks.find(b => b.k === 'code') as { text: string }).text).toBe('let total = 41;\nshow(total);');
+  expect(blocks.filter(b => b.k === 'p').map(b => (b as { text: string }).text)).toEqual(['Loose words here', 'Then a paragraph', 'and more']);
+});

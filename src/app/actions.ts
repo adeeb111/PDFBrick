@@ -124,7 +124,7 @@ async function openEach(files: Opening | undefined, inProject: boolean, shown: s
     while (key && beingOpened.has(key)) await beingOpened.get(key);
     if (key) { let free = () => {}; beingOpened.set(key, new Promise<void>(r => { free = r; })); turn.done = () => { beingOpened.delete(key); turn.done = () => {}; free(); }; }
     const open = openAt(key);
-    if (open) { shown.push(open); state.activeDoc = open; state.atStart = false; toast(t('{name} is already open.', { name: f.name })); refresh('chrome', 'doc', 'workspace', 'status'); continue; }
+    if (open) { keepTyping(); shown.push(open); state.activeDoc = open; state.atStart = false; toast(t('{name} is already open.', { name: f.name })); refresh('chrome', 'doc', 'workspace', 'status'); continue; }
     const { isOfficeName, openOffice } = await import('../office/newfile');
     /* a Word, PowerPoint or Excel file from disk keeps its path, so Ctrl+S saves back into it (office/origin.ts) */
     if (isOfficeName(f.name)) { if (!(await openOffice(f === given && givenPath ? await (await import('../office/ai-review')).reviewFirst({ ...f, path: givenPath, stamp: (given as { stamp?: string }).stamp }) : f))) failed.add(given); continue; }
@@ -205,6 +205,9 @@ async function openEach(files: Opening | undefined, inProject: boolean, shown: s
       if (unlocked === null) { failed.add(given); continue; }
       const id = await controller.open(f.name, unlocked ?? f.bytes);
       opened.push(id); shown.push(id);
+      /* (looked at while the first page is drawn: opening does not wait for it) */
+      const { name: said, bytes: held } = f;
+      void import('../core/damage').then(async D => { const cut = unlocked ? [] : await D.cutPages(held); if (cut.length) toast(tn(cut.length, '{name}: page {pages} is damaged and may show only a part, or nothing. The file itself is unchanged.', '{name}: pages {pages} are damaged and may show only a part, or nothing. The file itself is unchanged.', { name: said, pages: cut.length > 12 ? `${cut.slice(0, 12).join(', ')}…` : cut.join(', ') }), 'bad'); }).catch(() => undefined);
       if (repairedCopy) controller.get(id).savedRevisionId = null;
       // Save writes back only to a real PDF the person opened, never to a .docx or picture it was made from
       const from = (given as { path?: string }).path;
@@ -221,6 +224,7 @@ async function openEach(files: Opening | undefined, inProject: boolean, shown: s
       drawings.loadStates(id, kept.states);
       /* a deck's PDF saved here opens as a deck again: its notes stay the speaker's, Save as offers PowerPoint */
       if (kept.deck) decks.add(id);
+      keepTyping();
       state.activeDoc = id; state.atStart = false; state.currentPage = 0; state.selection = [];
       // a PDF from disk opens in the reading view (Settings › Opening a PDF), with Edit for the tools
       if (/\.pdf$/i.test(f.name) && state.prefs.openPdf !== 'edit') { (await import('./reader')).startReading(id); readingOpened = true; }

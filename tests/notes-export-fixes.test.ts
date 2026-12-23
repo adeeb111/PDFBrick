@@ -49,3 +49,14 @@ describe('notebook export with a damaged picture', () => {
     expect(enex).toContain('broken');
   });
 });
+
+describe('names in a Markdown export', () => {
+  it('two titles that differ only in capitals get a file each on Windows, and a title keeps its signs', async () => {
+    const nb = newNotebook('Work', 'Notes'), s = nb.sections[0], p = s.pages[0];
+    s.pages = [{ ...p, id: 'a', title: 'Todo', html: '<p>one</p>' }, { ...p, id: 'b', title: 'TODO', html: '<p>two</p>' }, { ...p, id: 'c', title: 'New "Q" & <b>', html: '<p>three</p>' }];
+    const z = unzipSync(await exportMarkdown(nb, async () => null)), names = Object.keys(z);
+    expect(names).toHaveLength(3); expect(new Set(names.map(n => n.toLowerCase())).size).toBe(3);
+    const md = Object.values(z).map(b => strFromU8(b)).find(x => x.includes('three'))!, h = await (await import('../src/office/markdown')).markdownToHtml(md), d = document.createElement('div'); d.innerHTML = h;
+    expect(d.querySelector('h1')!.textContent).toBe('New "Q" & <b>');
+  });
+});

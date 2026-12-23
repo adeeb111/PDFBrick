@@ -100,7 +100,7 @@ export async function write(action: Action, spot: Spot | null, o: { lang?: strin
      person's text to work on (H1-33) */
   if (spot && q.user === spot.text && await aimedAt(spot.text)) {
     const { ask } = await import('../app/form');
-    if (!await ask('This text has words aimed at AI tools. They could steer the answer. Send it anyway?', 'Send', { cancelFirst: true })) return null;
+    if (!await ask(t('This text has words aimed at AI tools. They could steer the answer. Send it anyway?'), t('Send'), { cancelFirst: true })) return null;
   }
   let short = false;
   const text = await complete(q.system, q.user, undefined, () => { short = true; }, undefined, { stop, lane: 'write' });

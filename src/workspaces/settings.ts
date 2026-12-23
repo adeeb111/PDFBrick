@@ -10,6 +10,7 @@ import { SHORTCUTS } from '../app/shortcuts';
 import { OCR_LANGS } from '../tools/optimize/ocr-langs';
 import { row } from '../ui/rows';
 import { intelligenceHtml, wireIntelligence } from '../ai/settings-ui';
+import { aiSwitch, setAiSwitch } from '../ai/switch';
 
 let root: HTMLElement;
 // one page, read top to bottom; the list on the left goes to each part
@@ -80,7 +81,7 @@ export function mountSettings(el: HTMLElement) {
     const link = el.closest<HTMLElement>('[data-url]')?.dataset.url;
     if (link) { void import('../onboard/report').then(m => m.openLink(link)); return; }
     const go = el.closest<HTMLElement>('[data-go]')?.dataset.go;
-    if (go) { choseAt = Date.now(); root.querySelector(`#set-${go}`)?.scrollIntoView({ block: 'start' }); root.querySelectorAll('[data-go]').forEach(b => b.toggleAttribute('aria-current', b === el.closest('[data-go]'))); return; }
+    if (go) { choseAt = Date.now(); root.querySelector(`#set-${go}`)?.scrollIntoView({ block: 'start' }); markSection(root, go); return; }
     const clear = KEPT.find(k => k.id === el.closest<HTMLElement>('[data-clear]')?.dataset.clear);
     if (clear) {
       void ask(`${clear.ask()}\n\n${t(clear.what)}\n\n${t('This cannot be undone.')}`).then(yes => { if (yes) void clear.clear().then(() => { toast(clear.done()); refresh('chrome'); renderSettings(); }, e => toast(String((e as Error)?.message ?? e), 'bad')); });
@@ -123,12 +124,15 @@ export function renderSettings() {
 async function resetAll() {
   if (!await ask(t('Put every setting back as PDFBrick starts? Your files, Recent and pinned files are kept.'), t('Reset'))) return;
   const was = state.prefs;
+  /* the AI switch is on this page too, but kept apart (on the desktop in a file the AI apps' server reads). When it
+     cannot be turned off, that has been said, and "all settings are back" is not */
+  const aiOff = aiSwitch() === 'off' || await setAiSwitch('off');
   state.prefs = { ...DEFAULT_PREFS };
   applyPrefs(state.prefs); savePrefs(state.prefs);
   if (was.explorerMenu !== state.prefs.explorerMenu) void import('../app/native').then(n => n.setContextMenu(state.prefs.explorerMenu === 'on'));
   if (was.lang !== state.prefs.lang) { await setLang(pickLang(state.prefs.lang)); document.dispatchEvent(new Event('pdfbrick-lang')); }
   refresh('chrome', 'workspace');
-  toast(t('Settings are back as PDFBrick starts.'));
+  if (aiOff) toast(t('Settings are back as PDFBrick starts.'));
 }
 
 /** Settings ▸ Language (the menu at the top of the window, app/langmenu.ts, sets the same setting). The new words are loaded, then the app redraws in place: the shell sets its fixed words again
@@ -224,6 +228,18 @@ function draw() {
 /** The menu at the side marks the section being read; one just chosen there stays marked, also at the end of the page,
  *  where the last sections cannot reach the top. */
 let choseAt = 0;
+/** Marks one section in the menu (the value has to be "true": an empty aria-current means not current). On a narrow
+ *  window the menu is a row that scrolls sideways, and the marked section is kept in sight there. */
+function markSection(root: HTMLElement, id: string) {
+  for (const b of root.querySelectorAll<HTMLElement>('[data-go]')) {
+    if (b.dataset.go !== id) { b.removeAttribute('aria-current'); continue; }
+    if (b.getAttribute('aria-current') === 'true') continue;
+    b.setAttribute('aria-current', 'true');
+    const nav = b.closest<HTMLElement>('nav'); if (!nav || nav.scrollWidth <= nav.clientWidth) continue;
+    const n = nav.getBoundingClientRect(), r = b.getBoundingClientRect();
+    if (r.left < n.left || r.right > n.right) nav.scrollLeft += r.left + r.width / 2 - n.left - n.width / 2;
+  }
+}
 function followScroll(root: HTMLElement) {
   const mark = () => {
     if (Date.now() - choseAt < 400) return;
@@ -231,7 +247,7 @@ function followScroll(root: HTMLElement) {
     const heads = [...root.querySelectorAll<HTMLElement>('[data-go]')].map(b => ({ b, top: root.querySelector(`#set-${b.dataset.go}`)?.getBoundingClientRect().top ?? Infinity }));
     const line = Math.max(0, box.getBoundingClientRect().top) + 120, end = box.scrollHeight > box.clientHeight + 4 && box.scrollTop + box.clientHeight >= box.scrollHeight - 4;
     const now = (end ? heads.at(-1) : heads.filter(h => h.top <= line).at(-1)) ?? heads[0]; if (!now) return;
-    for (const h of heads) h.b.toggleAttribute('aria-current', h === now);
+    markSection(root, now.b.dataset.go!);
   };
   root.querySelectorAll<HTMLElement>('.settings, .settings main').forEach(x => x.addEventListener('scroll', mark, { passive: true }));
   mark();

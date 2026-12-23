@@ -24,14 +24,14 @@ export type Hidden = 'invisible' | 'white';
  *  or white text (harmless on a dark box, hidden on a white page: only flagged). */
 export async function hiddenPages(bytes: Uint8Array, pages: number[]): Promise<Map<number, Hidden>> {
   const out = new Map<number, Hidden>();
-  const [{ PDFDocument }, { scanPage }] = await Promise.all([import('pdf-lib'), import('../core/content')]);
+  const [{ PDFDocument }, { scanPage }, { visibleBox }] = await Promise.all([import('pdf-lib'), import('../core/content'), import('../core/page-size')]);
   const doc = await PDFDocument.load(bytes, { ignoreEncryption: true, updateMetadata: false });
   const all = doc.getPages();
   for (const n of new Set(pages)) {
     const p = all[n - 1]; if (!p) continue;
     const s = scanPage(doc, p);
     /* (pictures are measured on the page as shown: its crop box, turned) */
-    const b = p.getCropBox(), shown = p.getRotation().angle % 180 ? b.height : b.width;
+    const b = visibleBox(p), shown = p.getRotation().angle % 180 ? b.height : b.width;
     const ocr = s.images.some(im => im.w > shown * 0.8);
     if (s.invisibleText && !ocr) out.set(n, 'invisible');
     else if (s.whiteText) out.set(n, 'white');

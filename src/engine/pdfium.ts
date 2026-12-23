@@ -15,6 +15,17 @@ export type Engine = ReturnType<typeof createPdfiumEngine>;
 
 export interface Loaded { revId: number; doc: PdfDocumentObject }
 
+/** The engine measures a page's text from the corner of its crop box as written, but draws only the part inside the media
+ *  box: on a page whose crop box reaches past it, found words and what Redact covers stood beside their place. */
+export function shownBoxes<D extends { pages: PdfDocumentObject['pages'] }>(doc: D): D {
+  for (const p of doc.pages) {
+    const c = p.boxes?.crop, m = p.boxes?.media; if (!c || !m) continue;
+    const b = { left: Math.max(c.left, m.left), right: Math.min(c.right, m.right), bottom: Math.max(c.bottom, m.bottom), top: Math.min(c.top, m.top) };
+    p.boxes!.crop = b.right > b.left && b.top > b.bottom ? b : { ...m };
+  }
+  return doc;
+}
+
 /* a PC with little memory keeps fewer pictures ready (navigator.deviceMemory is in GB, and only some browsers give it;
    the same reading as the undo history's in core/controller.ts) */
 const MEM_GB = typeof navigator !== 'undefined' ? (navigator as { deviceMemory?: number }).deviceMemory ?? 8 : 8;
@@ -139,7 +150,7 @@ export class Renderer {
     const engine = this.engine;
     let doc: PdfDocumentObject;
     this.noteHigh(bytes.byteLength);
-    try { doc = await within(engine.openDocumentBuffer({ id: key, content: bufferOf(bytes) }).toPromise(), OPEN_LIMIT_MS, t('Opening the file'), () => this.stuck(engine)); }
+    try { doc = shownBoxes(await within(engine.openDocumentBuffer({ id: key, content: bufferOf(bytes) }).toPromise(), OPEN_LIMIT_MS, t('Opening the file'), () => this.stuck(engine))); }
     /* (replaced while it opened: awake looks again, and asks the new one) */
     catch (e) { if (engine !== this.made) return was; throw e; }
     if (engine !== this.made) return was;
@@ -272,7 +283,7 @@ export class Renderer {
       const again = () => { if (!this.made || this.wanted.get(docId) !== revId) throw new Error(t('Document is not loaded')); return this.loaded.get(docId) ?? this.sync(docId, revId, bytes); };
       let doc: PdfDocumentObject;
       try {
-        doc = await within(engine.openDocumentBuffer({ id: key, content: buf }).toPromise(), OPEN_LIMIT_MS, t('Opening the file'), () => this.stuck(engine));
+        doc = shownBoxes(await within(engine.openDocumentBuffer({ id: key, content: buf }).toPromise(), OPEN_LIMIT_MS, t('Opening the file'), () => this.stuck(engine)));
       } catch (e) {
         /* (the engine was replaced while it opened: the new one is asked) */
         if (engine !== this.made) return again();
@@ -330,7 +341,7 @@ export class Renderer {
     const id = `tmp-${Math.random().toString(36).slice(2)}`, engine = this.engine;
     this.lent++; this.lentBytes += bytes.byteLength; this.noteHigh();
     try {
-      const doc = await within(engine.openDocumentBuffer({ id, content: bufferOf(bytes) }, password ? { password } : undefined).toPromise(), OPEN_LIMIT_MS, t('Opening the file'), () => this.stuck(engine));
+      const doc = shownBoxes(await within(engine.openDocumentBuffer({ id, content: bufferOf(bytes) }, password ? { password } : undefined).toPromise(), OPEN_LIMIT_MS, t('Opening the file'), () => this.stuck(engine)));
       try { return await fn(engine, doc); }
       finally { if (engine === this.made) await engine.closeDocument(doc).toPromise().catch(() => {}); }
     } finally { this.lent--; this.lentBytes -= bytes.byteLength; this.restSoon(); }

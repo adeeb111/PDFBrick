@@ -69,7 +69,7 @@ export async function reviewFlags(read: { page: number; t: PaperTable }[], rende
       const was = printed;
       input.oninput = () => { ok.textContent = input.value.trim() === first.trim() ? t('Looks right') : t('Save and next'); };
       const swap = wrap.querySelector<HTMLButtonElement>('[data-other]');
-      swap?.addEventListener('click', () => { const v = input.value; input.value = swap.dataset.v ?? other; swap.dataset.v = v; swap.textContent = t('Use {value} instead', { value: v }); input.oninput!(new Event('input')); input.focus(); });
+      swap?.addEventListener('click', () => { const v = input.value; input.value = swap.dataset.v ?? other; swap.dataset.v = v; swap.textContent = t('Use {value} instead', { value: v }); input.dispatchEvent(new Event('input')); input.focus(); });
       input.focus(); input.select();
       wrap.querySelector('[data-later]')!.addEventListener('click', finish);
       wrap.querySelector('form')!.addEventListener('submit', e => {

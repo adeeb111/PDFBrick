@@ -158,6 +158,8 @@ export function openStudio() {
   });
   el.addEventListener('dragend', () => { dragFrom = -1; el.querySelectorAll('.dragging').forEach(x => x.classList.remove('dragging')); });
 
+  /* (a name is kept as it is typed: reloading does not wait for the field to be left) */
+  el.addEventListener('input', e => { const tg = e.target as HTMLInputElement, f = get(); if (f && L && !job && tg.matches('[data-name]') && tg.value.trim()) { f.name = tg.value.trim(); save(flows); } });
   el.addEventListener('change', e => {
     const tg = e.target as HTMLInputElement | HTMLSelectElement, f = get();
     if (!f || !L || job) return;

@@ -63,7 +63,7 @@ async function mountOn(body: HTMLElement, still: () => boolean, tables: { page: 
     const totals = sim.changed.filter(c => c.why === 'total');
     const diff = (c: { was: string; now: string }) => { const a = readNumber(c.was), b = readNumber(c.now); if (!a || !b) return ''; const dv = b.value - a.value; return `${dv >= 0 ? '+' : '−'}${S.formatLike(Math.abs(dv), c.now)}`; };
     const cell = (r: number, c: number) => {
-      const v = sim.rows[r][c] ?? '', was = tb.rows[r][c] ?? '', x = ch.get(`${r},${c}`), isNum = !!readNumber(was);
+      const v = sim.rows[r][c] ?? '', was = tb.rows[r][c] ?? '', x = ch.get(`${r},${c}`), isNum = S.isNumber(was);
       const head = r < m.start;
       if (head) return `<th scope="col">${esc(v)}</th>`;
       if (!isNum) return c === 0 ? `<th scope="row" dir="auto">${esc(v)}</th>` : `<td dir="auto">${esc(v)}</td>`;
@@ -75,7 +75,7 @@ async function mountOn(body: HTMLElement, still: () => boolean, tables: { page: 
       <header class="verdict note"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 19h16M7 16V9M12 16V5M17 16v-4"/></svg>
         <div><h1>${esc(t('Simulator'))}</h1><p>${esc(t('A simulation: {name} is not changed.', { name: d.name }))}</p></div>
         ${tables.length > 1 ? `<label class="smpick">${esc(t('Table'))} <select data-sm="table">${tables.map((x, i) => `<option value="${i}"${i === ti ? ' selected' : ''}>${esc(t('Table {n} · page {page}', { n: i + 1, page: x.page }))}</option>`).join('')}</select></label>` : ''}</header>
-      <section class="dsec"><p class="hint">${esc(t('Type over any number. Totals and worked-out cells follow; a total you type over keeps your number.'))}${mixed ? ` ${esc(t('A column with more than one currency or unit is not added up.'))}` : ''}</p>${m.unsure.length ? `<p class="hint" role="note">${esc(t('Not worked out, because the lines do not add up to it: {labels}', { labels: m.unsure.map(x => x.label.slice(0, 40)).slice(0, 3).join(', ') + (m.unsure.length > 3 ? '…' : '') }))}</p>` : ''}
+      <section class="dsec"><p class="hint">${esc(t('Type over any number. Totals and worked-out cells follow; a total you type over keeps your number.'))}${mixed ? ` ${esc(t('A column with more than one currency or unit is not added up.'))}` : ''}${S.hasTaxLine(tb.rows, m) ? ` ${esc(t('A tax line stays as printed.'))}` : ''}</p>${m.unsure.length ? `<p class="hint" role="note">${esc(t('Not worked out, because the lines do not add up to it: {labels}', { labels: m.unsure.map(x => x.label.slice(0, 40)).slice(0, 3).join(', ') + (m.unsure.length > 3 ? '…' : '') }))}</p>` : ''}
         <div class="cl-scroll"><table class="cl-table smgrid">${tb.rows.map((_row, r) => `<tr${totalRows.has(r) ? ' class="sm-totalrow"' : ''}>${Array.from({ length: cols }, (_, c) => cell(r, c)).join('')}</tr>`).join('')}</table></div>
         <div class="cl-do"><button class="secondary press" data-sm="reset"${edits.size ? '' : ' disabled'}>${esc(t('Start again'))}</button><button class="primary press" data-sm="doc">${esc(t('Keep as a document'))}</button><button class="secondary press" data-sm="sheet">${esc(t('Keep trying in Sheets'))}</button>${sendButton('data-sm="send"')}</div></section>
       <section class="dsec"><h2>${esc(t('What changes'))}</h2>
@@ -92,10 +92,18 @@ async function mountOn(body: HTMLElement, still: () => boolean, tables: { page: 
     const [r, c] = inp.dataset.cell!.split(',').map(Number);
     if (inp.value === tb.rows[r][c]) edits.delete(inp.dataset.cell!);
     else if (readNumber(inp.value)) edits.set(inp.dataset.cell!, inp.value);
-    else return;
+    else {
+      /* emptied, or not a number yet: worked out with the number on the paper, never with the last one typed. What is in
+         the box stays there while it is typed; leaving it puts the paper's number back */
+      const said = inp.value, at = inp.dataset.cell!; edits.delete(at); last = draw();
+      const box = body.querySelector<HTMLInputElement>(`[data-cell="${at}"]`); if (box) box.value = said;
+      return;
+    }
     last = draw();
   };
   body.onchange = e => {
+    const box = (e.target as HTMLElement).closest<HTMLInputElement>('[data-cell]');
+    if (box && !readNumber(box.value)) { const [r, c] = box.dataset.cell!.split(',').map(Number); box.value = tb.rows[r][c]; }
     const sel = (e.target as HTMLElement).closest<HTMLSelectElement>('[data-sm="table"]');
     if (sel) { chosen.set(id, Number(sel.value)); void mountOn(body, still, tables, docName, id, pages); }
   };
@@ -117,7 +125,7 @@ async function mountOn(body: HTMLElement, still: () => boolean, tables: { page: 
     if (a === 'sheet') {
       const { newSheet, key: k } = await import('../office/sheet-io');
       const sh = newSheet(t('Simulation'));
-      S.asFormulas(last.sim.rows, m).forEach((row, r) => row.forEach((v, c) => { if (v !== '') sh.cells.set(k(r, c), v); }));
+      S.asFormulas(last.sim.rows, m).forEach((row, r) => row.forEach((v, c) => { if (v === '') return; sh.cells.set(k(r, c), v); const look = v.startsWith("'") ? undefined : S.lookOf(last.sim.rows, m, r, c); if (look) sh.styles.set(k(r, c), look); }));
       for (let c = 0; c < (last.sim.rows[0]?.length ?? 0); c++) if (m.start) sh.styles.set(k(0, c), { b: true });
       (await import('../office/sheet')).openSheet(undefined, { id: `SIM${Date.now().toString(36)}`, name: `${base} (${t('simulation')})`, book: [sh] });
       toast(tn(m.totals.length, 'Opened in Sheets with its total as a formula: change any number there.', 'Opened in Sheets with its {n} totals as formulas: change any number there.'));

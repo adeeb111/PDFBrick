@@ -5,11 +5,11 @@
 // as the original's own XML, and the change itself keeps what Write does not show of the letters it was made in.
 import { childrenOf, graphemes, splitRun } from './docx-keep';
 
-const nameOf = (el: string) => /^<([\w-]+:[\w-]+)/.exec(el)?.[1] ?? '';
+export const nameOf = (el: string) => /^<([\w-]+:[\w-]+)/.exec(el)?.[1] ?? '';
 const open = (el: string) => /^<[^>]*>/.exec(el)![0];
 const inside = (el: string) => (/\/>$/.test(open(el)) ? '' : el.slice(open(el).length, el.lastIndexOf('</')));
-const kidsOf = (el: string) => childrenOf(inside(el));
-const make = (el: string, kids: string[]) => `${open(el).replace(/\s*\/>$/, '>')}${kids.join('')}</${nameOf(el)}>`;
+export const kidsOf = (el: string) => childrenOf(inside(el));
+export const make = (el: string, kids: string[]) => `${open(el).replace(/\s*\/>$/, '>')}${kids.join('')}</${nameOf(el)}>`;
 
 /** One piece of a paragraph: a run, a field with all its runs, a control, a link… and the words it shows. */
 interface Piece { xml: string; text: string; kind: string; /** what it is compared by, when not its XML */ key?: string }
@@ -65,6 +65,15 @@ function middleBack(made: Piece[], was: Piece[], orig: Piece[]): string[] {
     if (m.kind === 'w:hyperlink') { const tip = /\sw:tooltip="[^"]*"/.exec(open(o.xml))?.[0]; return tip && !/\sw:tooltip=/.test(open(m.xml)) ? m.xml.replace(/^<w:hyperlink\b/, w => `${w}${tip}`) : m.xml; }
     return m.xml;
   });
+}
+
+/** Pictures among the pieces of a change that are still as they were: Word's own go back (their description, crop, border
+ *  and link), whatever words changed on either side of them. The words shown are the same, so the nth is the nth. */
+function picturesBack(M: Piece[], mk: string[], W: Piece[], wk: string[], O: Piece[]): void {
+  const pic = (p: Piece) => !p.text && /<w:drawing\b/.test(p.xml) && !OWN.test(p.xml), at = (l: Piece[]) => l.flatMap((p, i) => (pic(p) ? [i] : []));
+  const w = at(W), o = at(O); if (!w.length || w.length !== o.length) return;
+  let next = 0;
+  for (const i of at(M)) { const k = w.findIndex((j, n) => n >= next && wk[j] === mk[i]); if (k >= 0) { M[i] = O[o[k]]; next = k + 1; } }
 }
 
 /** Runs of one look are written as one, a field Write does not know among them as its words: such a field goes back into
@@ -147,6 +156,8 @@ export function inlineBack(made: string, was: string, orig: string, keyMade: (x:
   };
   const [ps, os] = take(W, O, s), [pe, oe] = ps === W.length ? [0, 0] : take(W.slice(ps).reverse(), O.slice(os).reverse(), Math.min(e, W.length - ps));
   if (!ps && !pe && M.length !== O.length && !O.some(o => o.kind === 'w:r')) return made;
-  const mid = middleBack(M.slice(ps, M.length - pe), W.slice(ps, W.length - pe), O.slice(os, O.length - oe));
+  const cut = <T,>(l: T[]) => l.slice(ps, l.length - pe), [mm, wm, om] = [cut(M), cut(W), O.slice(os, O.length - oe)];
+  const mid = middleBack(mm, wm, om), back = [...mm]; picturesBack(back, cut(mk), wm, cut(wk), om);
+  back.forEach((p, i) => { if (p !== mm[i]) mid[i] = p.xml; });
   return whole([...O.slice(0, os).map(o => o.xml), ...mid, ...O.slice(O.length - oe).map(o => o.xml)]);
 }

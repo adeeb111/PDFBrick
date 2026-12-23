@@ -107,6 +107,8 @@ export async function fillForm(bytes: Uint8Array, values: Record<string, string>
 export async function drawFields(doc: PDFDocument, fields: PDFField[], drop = true): Promise<string[]> {
   const form = doc.getForm();
   let font: ReturnType<typeof form.getDefaultFont> | undefined;
+  /* (whether an answer was drawn here in letters the form's own font does not have) */
+  let own = false;
   const undrawn: string[] = [], shaped = new (await import('../forms/draw-shaped')).ShapedFields(doc);
   /* (a list that keeps codes is drawn with the words shown for them) */
   const lists = fields.filter(f => f instanceof PDFDropdown || f instanceof PDFOptionList);
@@ -118,19 +120,20 @@ export async function drawFields(doc: PDFDocument, fields: PDFField[], drop = tr
     catch {
       // text the form's font has no letters for (Chinese, Greek) is drawn with a bundled font that has them all, only
       // its letters embedded; text that needs shaping (Bengali, Arabic) or several fonts is shaped and drawn here
-      try { if (f instanceof PDFTextField && await drawWithBundledFont(doc, f)) continue; } catch { /* shaped, below */ }
+      try { if (f instanceof PDFTextField && await drawWithBundledFont(doc, f)) { own = true; continue; } } catch { /* shaped, below */ }
       try { if (await shaped.draw(f)) continue; } catch { /* drawn by the viewer, below */ }
       undrawn.push(f.getName());
       if (!drop) continue;
-      form.acroForm.dict.set(PDFName.of('NeedAppearances'), doc.context.obj(true));
       // the old drawing would show the old answer: it goes, so a viewer draws the new one
       for (const w of f.acroField.getWidgets()) w.dict.delete(PDFName.of('AP'));
     }
   }
+  /* readers asked to draw the fields draw all of them, in the form's font: Arabic drawn here would show empty again. So
+     they are asked only when nothing was drawn that they cannot */
+  if (undrawn.length && drop && !own && !shaped.drew) form.acroForm.dict.set(PDFName.of('NeedAppearances'), doc.context.obj(true));
   if (shaped.drew) {
     await shaped.finish();
-    /* every field is drawn now: a form that asks readers to draw them again would have them put dots for these */
-    if (!undrawn.length) form.acroForm.dict.delete(PDFName.of('NeedAppearances'));
+    form.acroForm.dict.delete(PDFName.of('NeedAppearances'));
   }
   for (const back of frames) back();
   for (const back of shownAgain) back();

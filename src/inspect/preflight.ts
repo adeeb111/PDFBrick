@@ -6,7 +6,7 @@ import { PDFDocument, PDFDict, PDFArray, PDFName, PDFRef, PDFRawStream, PDFNumbe
 import { fontsOf, bare } from './font-doctor';
 import { decodeCapped } from './stream';
 import { xfaParts } from '../forms/xfa';
-import { userUnit } from '../core/page-size';
+import { userUnit, visibleBox } from '../core/page-size';
 
 export type Profile = 'print' | 'archive' | 'screen';
 export type Level = 'ok' | 'info' | 'warn' | 'fail';
@@ -300,7 +300,7 @@ export async function preflight(bytes: Uint8Array, profile: Profile): Promise<{ 
     /* sizes: a landscape page of the same paper is the same size; the pages unlike most are named */
     /* (the size a page shows and prints at is its crop box, in its user units) */
     /* (a damaged page with no readable box has a size of its own, '?', rather than stopping the whole check) */
-    const sizes = pages.map(p => { try { const z = p.getCropBox(), u = userUnit(p); return [Math.round(z.width * u), Math.round(z.height * u)].sort((a, b) => a - b).join('x'); } catch { return '?'; } });
+    const sizes = pages.map(p => { try { const z = visibleBox(p), u = userUnit(p); return [Math.round(z.width * u), Math.round(z.height * u)].sort((a, b) => a - b).join('x'); } catch { return '?'; } });
     const size = (i: number) => sizes[i];
     const count = new Map<string, number>(); pages.forEach((_, i) => count.set(size(i), (count.get(size(i)) ?? 0) + 1));
     if (count.size > 1) { const main = [...count].sort((a, b) => b[1] - a[1])[0][0]; add('sizes', 'warn', pages.map((_, i) => (size(i) === main ? 0 : i + 1)).filter(Boolean), { n: count.size }); }

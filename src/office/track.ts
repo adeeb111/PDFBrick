@@ -212,7 +212,8 @@ const DELETE = /^delete(Content|Word|SoftLine|HardLine)(Backward|Forward)$|^dele
 
 /** Records typing and deleting in `root` as tracked changes while `on()` says so. Returns a function that stops it. */
 export function trackEdits(root: HTMLElement, on: () => boolean): () => void {
-  const changed = () => { ours = true; try { root.dispatchEvent(new Event('input', { bubbles: true })); } finally { ours = false; } };
+  /* (sent from the box typed in, as the browser does: the editor listens there to store what was typed) */
+  const changed = (box: HTMLElement) => { ours = true; try { box.dispatchEvent(new Event('input', { bubbles: true })); } finally { ours = false; } };
   const other = (e: Event) => { if (ours || !(e.target instanceof Node) || !root.contains(e.target)) return; const box = boxOf(e.target, root); if (expected === box) { expected = null; return; } hist.delete(box); };
   root.addEventListener('input', other, true);
   const handler = (e: InputEvent) => {
@@ -236,7 +237,7 @@ export function trackEdits(root: HTMLElement, on: () => boolean): () => void {
       /* (never inside a footnote's mark: after it) */
       const mark = elOf(at.node)?.closest('sup[data-fn]');
       if (mark && root.contains(mark)) at = { node: mark.parentNode!, offset: [...mark.parentNode!.childNodes].indexOf(mark as ChildNode) + 1 };
-      if (!text) { changed(); return; }
+      if (!text) { changed(box); return; }
       // never inside a deletion: the new words go after it
       const inDel = elOf(at.node)?.closest<HTMLElement>('del[data-rev]');
       if (inDel && root.contains(inDel)) { let top = inDel; for (let up = top.parentElement?.closest<HTMLElement>('del[data-rev]'); up && root.contains(up); up = up.parentElement?.closest<HTMLElement>('del[data-rev]')) top = up; at = { node: top.parentNode!, offset: [...top.parentNode!.childNodes].indexOf(top) + 1 }; }
@@ -251,7 +252,7 @@ export function trackEdits(root: HTMLElement, on: () => boolean): () => void {
         if (ins.lastChild?.nodeType === 3) caret(ins.lastChild, (ins.lastChild as Text).data.length);
         else { const end = document.createRange(); end.selectNodeContents(ins); end.collapse(false); sel.removeAllRanges(); sel.addRange(end); }
       }
-      changed();
+      changed(box);
       return;
     }
     if (DELETE.test(e.inputType)) {
@@ -269,7 +270,7 @@ export function trackEdits(root: HTMLElement, on: () => boolean): () => void {
       // the cursor goes before the deleted text when deleting backwards, after it when deleting forwards (a paragraph
       // break is not taken out while tracking: the cursor just moves over it)
       range.collapse(back); sel.removeAllRanges(); sel.addRange(range);
-      changed();
+      changed(box);
       return;
     }
     // anything else (a new paragraph, formatting) is done by the editor, and can be undone here too
@@ -285,7 +286,7 @@ export function trackEdits(root: HTMLElement, on: () => boolean): () => void {
     const w = document.createRange(); w.setStart(t, r.startOffset - e.data.length); w.setEnd(t, r.startOffset);
     const ins = made('ins'); w.surroundContents(ins);
     const end = document.createRange(); end.selectNodeContents(ins); end.collapse(false); sel.removeAllRanges(); sel.addRange(end);
-    changed();
+    changed(boxOf(ins, root));
   };
   root.addEventListener('beforeinput', handler as EventListener, true);
   root.addEventListener('compositionend', composed as EventListener, true);

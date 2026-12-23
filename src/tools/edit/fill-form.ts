@@ -42,7 +42,9 @@ export async function run(ctx: ToolContext) {
   const asked = new Set<string>(), at = new Map(fields.map((f, k) => [f, k]));
   let wrong = new Set<string>();
   const rank = (name: string) => (wrong.has(name) ? 0 : asked.has(name) ? 2 : 1);
+  /* (six rounds that bring nothing new: a long form asks 150 fields at a time, for as many rounds as it needs) */
   for (let round = 0; round < 6; round++) {
+    const had = asked.size, said = JSON.stringify(answers);
     const worked = E.calculate(formulas, answers).values;
     const shown = fields.filter(f => !formulas[f.name] && shows(f.name, worked)).sort((a, b) => rank(a.name) - rank(b.name) || at.get(a)! - at.get(b)!).slice(0, 150).sort((a, b) => at.get(a)! - at.get(b)!);
     const calcd = fields.filter(f => formulas[f.name] && shows(f.name, worked));
@@ -69,6 +71,7 @@ export async function run(ctx: ToolContext) {
     const newly = nowShown.filter(f => !asked.has(f.name));
     unanswered = problems.map(([n]) => n);
     wrong = new Set(unanswered);
+    if (asked.size > had || JSON.stringify(answers) !== said) round = -1;
     if (problems.length || newly.length) {
       ctx.toast(problems.length ? t('Check these answers: {list}', { list: problems.slice(0, 4).map(([n, p]) => `${n}: ${p}`).join(' · ') }) : tn(newly.length, '{n} more field now apply.', '{n} more fields now apply.'), problems.length ? 'bad' : 'ok');
       continue;

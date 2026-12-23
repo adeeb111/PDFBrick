@@ -335,10 +335,12 @@ export async function bookSheets(d: SheetSpec): Promise<Sheet[]> {
 
 // ---------------------------------------------------------------- a Word document, and a web page
 export function docHtml(d: DocSpec): string {
-  const cell = (c: string, head: boolean, n: number) => `<td style="padding:2px 5px;border:0.75px solid #8E95A1;vertical-align:top${head ? `;width:${Math.round(100 / n)}%;background-color:#EEF1F5` : ''}"><p style="margin:0;font-size:11px;line-height:1.3">${head ? `<b>${esc(c)}</b>` : esc(c)}</p></td>`;
-  return [...(d.title ? [blk('title', d.title)] : []), ...d.blocks.map(b => (b.kind === 'bullets' ? list(b.items!) : b.kind === 'numbers' ? list(b.items!).replace(/^<ul>/, '<ol>').replace(/<\/ul>$/, '</ol>')
+  const cell = (c: string, head: boolean, n: number) => `<td style="padding:2px 5px;border:0.75px solid #8E95A1;vertical-align:top${head ? `;width:${Math.round(100 / n)}%;background-color:#EEF1F5` : ''}"><p${fromRight(c) ? ' dir="rtl"' : ''} style="margin:0;font-size:11px;line-height:1.3">${head ? `<b>${esc(c)}</b>` : esc(c)}</p></td>`;
+  /* (Arabic, Hebrew and the like are paragraphs from the right in Word too, as they are on slides and web pages) */
+  const way = (s: string, html: string) => (fromRight(s) ? html.replace(/^<\w+/, '$& dir="rtl"') : html), para = (k: string, s: string) => way(s, blk(k, s)), items = (l: string[]) => way(l.find(s => /\p{L}/u.test(s)) ?? '', list(l));
+  return [...(d.title ? [para('title', d.title)] : []), ...d.blocks.map(b => (b.kind === 'bullets' ? items(b.items!) : b.kind === 'numbers' ? items(b.items!).replace(/^<ul/, '<ol').replace(/<\/ul>$/, '</ol>')
     : b.kind === 'table' ? `<table style="border-collapse:collapse;width:100%"><tbody>${b.rows!.map((r, i) => `<tr>${r.map(c => cell(c, !i, r.length)).join('')}</tr>`).join('')}</tbody></table>`
-      : b.text!.split(/\n+/).filter(Boolean).map(s => blk({ 'heading 1': 'h1', 'heading 2': 'h2', 'heading 3': 'h3', quote: 'quote' }[b.kind] ?? 'normal', s)).join('')))].join('');
+      : b.text!.split(/\n+/).filter(Boolean).map(s => para({ 'heading 1': 'h1', 'heading 2': 'h2', 'heading 3': 'h3', quote: 'quote' }[b.kind] ?? 'normal', s)).join('')))].join('');
 }
 
 /** One page that stands on its own: its look and its style in it, no script, nothing from the internet. */

@@ -158,7 +158,10 @@ function view(body: HTMLElement) {
     try {
       const r = await (await import('../office/redline')).redline(a, z), { download } = await import('../app/dom');
       if (r.bytes) download(`${a.name.replace(/\.[^.]+$/, '')} - ${t('changes')}.docx`, r.bytes, 'application/vnd.openxmlformats-officedocument.wordprocessingml.document');
-      toast(!r.bytes ? t('Their text says the same.') : r.left ? tn(r.left, '{n} difference could not be marked (a picture, say).', '{n} differences could not be marked (pictures, say).') : t('Each difference is a tracked change: accept or reject it.'), r.left ? 'bad' : 'ok');
+      /* (never "the same" when something beside the words is not) */
+      const place: Record<string, string> = { text: t('text'), notes: t('notes'), 'headers and footers': t('headers and footers'), pictures: t('pictures'), links: t('links'), formatting: t('formatting'), comments: t('comments'), 'page setup': t('page setup') };
+      const where = Object.entries(r.where ?? {}).map(([k, n]) => `${place[k]} (${n})`).join(', ');
+      toast(r.left ? `${tn(r.left, '{n} difference could not be marked (a picture, say).', '{n} differences could not be marked (pictures, say).')} ${t('Not marked: {what}.', { what: where })}` : r.bytes ? t('Each difference is a tracked change: accept or reject it.') : t('Their text says the same.'), r.left ? 'bad' : 'ok');
     } catch (x) { toast(t('That could not be made: {reason}', { reason: String((x as Error)?.message ?? x) }), 'bad'); }
     b.disabled = false;
   });

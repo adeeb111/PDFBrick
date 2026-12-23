@@ -10,6 +10,7 @@ import { saveDrawingsOp, type TextLayout } from '../draw/pdf';
 import { layoutPages } from '../text/layout';
 import { uid, flowFrame } from '../draw/model';
 import { STYLES } from '../text/word';
+import { visibleBox } from '../core/page-size';
 import { t } from '../i18n/i18n';
 
 export const PAPER = { a4: [595.28, 841.89], letter: [612, 792] } as const;
@@ -468,7 +469,7 @@ export async function linksAndBookmarks(bytes: Uint8Array, cut: Prim[][], Hs: nu
   cut.forEach((prims, i) => {
     const page = all[i]; if (!page) return;
     /* (from the corner of the page as it shows, its crop box, where the drawings are placed too) */
-    const c = page.getCropBox(), x0 = c.x, H = c.y + Hof(i);
+    const c = visibleBox(page), x0 = c.x, H = c.y + Hof(i);
     const links: { href: string; x1: number; x2: number; y1: number; y2: number }[] = [];
     for (const p of prims) {
       if (p.t !== 'run') continue;
@@ -497,7 +498,7 @@ export async function linksAndBookmarks(bytes: Uint8Array, cut: Prim[][], Hs: nu
       for (const h of heads) {
         while (stack.length > 1 && stack[stack.length - 1].level >= h.level) stack.pop();
         const parent = stack[stack.length - 1];
-        const dict = ctx.obj({ Title: PDFHexString.fromText(h.title), Parent: parent.ref, Dest: [all[h.page].ref, PDFName.of('XYZ'), all[h.page].getCropBox().x, Math.round(all[h.page].getCropBox().y + Hof(h.page) - h.y), null] }) as PDFDictT;
+        const dict = ctx.obj({ Title: PDFHexString.fromText(h.title), Parent: parent.ref, Dest: [all[h.page].ref, PDFName.of('XYZ'), visibleBox(all[h.page]).x, Math.round(visibleBox(all[h.page]).y + Hof(h.page) - h.y), null] }) as PDFDictT;
         const node: Node = { ref: ctx.register(dict), dict, level: h.level, kids: [] };
         parent.kids.push(node); stack.push(node);
       }

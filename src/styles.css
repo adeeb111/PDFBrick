@@ -164,8 +164,10 @@ body::after { content: attr(data-droptext); position: fixed; inset: 6px; z-index
 body.filedrag::after { opacity: 1; visibility: visible; transition: opacity 120ms ease; }
 .drop h1 { margin: 0; font-size: 18px; font-weight: 600; }
 .drop p { margin: 0; color: var(--muted); }
-.primary { height: 36px; padding: 0 18px; border: 0; border-radius: 8px; background: var(--accent); color: var(--on-accent); font-weight: 600; }
-.secondary { height: 36px; padding: 0 14px; border: 1px solid var(--line-strong); border-radius: 8px; background: var(--surface); font-weight: 500; }
+/* a button is as tall as its size says, and taller when its words need two lines (large text, long words) */
+.primary, .secondary, .tile { min-height: fit-content; padding-block: 3px; line-height: 1.3; }
+.primary { height: 36px; padding-inline: 18px; border: 0; border-radius: 8px; background: var(--accent); color: var(--on-accent); font-weight: 600; }
+.secondary { height: 36px; padding-inline: 14px; border: 1px solid var(--line-strong); border-radius: 8px; background: var(--surface); font-weight: 500; }
 
 .banner { display: flex; align-items: center; gap: 12px; padding: 10px 16px; background: var(--accent-tint); color: var(--text); border-bottom: 1px solid var(--line); flex: none; }
 
@@ -196,12 +198,20 @@ body.filedrag::after { opacity: 1; visibility: visible; transition: opacity 120m
 .settings h1 { margin: 0; font-size: 20px; font-weight: 600; }
 .lbl { font-weight: 600; margin: 0 0 4px; }
 .settings label.lbl { display: block; }
+/* narrow: the sections are a row above the page that scrolls sideways, so the settings have the whole width */
+@media (max-width: 760px) {
+  .settings { flex-direction: column; }
+  .settings nav { width: auto; flex: none; flex-direction: row; overflow-x: auto; padding: 6px 10px; border-inline-end: 0; border-bottom: 1px solid var(--line); }
+  .settings nav .lnk { width: auto; flex: none; margin-bottom: 0 !important; white-space: nowrap; }
+  .settings main { min-height: 0; padding: 20px 16px; }
+}
 .settings select[data-lang] { height: 32px; min-width: 240px; padding: 0 8px; border: 1px solid var(--field-line); border-radius: 8px; background: var(--surface); color: var(--text); }
 .hint { font-size: 12px; color: var(--muted); margin: 0 0 10px; }
 .seg { display: flex; padding: 3px; border-radius: 8px; background: var(--track); }
 .seg button { flex: 1; height: 32px; padding: 0 10px; white-space: nowrap; border: 0; border-radius: 6px; background: none; font-weight: 500; color: var(--muted); }
 .seg button[aria-checked="true"], .seg button[role="tab"][aria-selected="true"] { background: var(--surface); color: var(--text); box-shadow: 0 1px 2px rgba(0,0,0,.15); }
 .grid2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 26px 32px; }
+@media (max-width: 480px) { .grid2 { grid-template-columns: minmax(0, 1fr); } }
 .swatch { width: 32px; height: 32px; border-radius: 16px; border: 3px solid var(--surface); box-shadow: 0 0 0 1px var(--line); }
 .swatch[aria-checked="true"] { box-shadow: 0 0 0 2px var(--text); }
 

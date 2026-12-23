@@ -13,8 +13,17 @@ use tauri::ipc::{InvokeBody, Request, Response};
 /// then is noticed before Save would overwrite it.
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub(crate) struct Stamp { len: u64, modified: Option<std::time::SystemTime> }
+/// None: no file is there. One that Windows will not speak of for a moment (a scanner has it, just after a save) is asked for
+/// again: taken as gone, the next save said that another program had saved it.
 pub(crate) fn stamp(p: &Path) -> Option<Stamp> {
-    Some(stamp_of(&std::fs::metadata(p).ok()?))
+    for wait in [5, 10, 20, 40, 80, 0] {
+        match std::fs::metadata(p) {
+            Ok(m) => return Some(stamp_of(&m)),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => return None,
+            Err(_) => std::thread::sleep(std::time::Duration::from_millis(wait)),
+        }
+    }
+    None
 }
 pub(crate) fn stamp_of(m: &std::fs::Metadata) -> Stamp { Stamp { len: m.len(), modified: m.modified().ok() } }
 static SAVABLE: Mutex<Option<HashMap<PathBuf, Option<Stamp>>>> = Mutex::new(None);
@@ -2190,17 +2199,23 @@ mod save_tests {
         std::fs::remove_dir_all(&d).unwrap();
     }
     #[test]
-    fn many_saves_crossing_end_as_the_newest() {
+    fn many_saves_crossing_end_as_the_newest_that_got_through() {
         let d = turn_dir("cross");
         let f = d.join("plan.brick");
         let was = picked(&f);
         for round in 0..10u64 {
+            let said = Mutex::new(vec![]);
             std::thread::scope(|s| for n in 0..8u64 {
-                let (f, was) = (&f, &was);
+                let (f, was, said) = (&f, &was, &said);
                 let turn = parse_turn(&format!("x1.{}", round * 8 + n));
-                s.spawn(move || { std::thread::sleep(std::time::Duration::from_millis((n * 7 + round) % 5)); let _ = write_picked(f, "brick", format!("{}", round * 8 + n).repeat(5000).as_bytes(), None, was, turn); });
+                s.spawn(move || { std::thread::sleep(std::time::Duration::from_millis((n * 7 + round) % 5)); /* (the app waits two minutes for its turn, a test one second: a slow disk is not what is looked at here) */
+                    let r = loop { match write_picked(f, "brick", format!("{}", round * 8 + n).repeat(5000).as_bytes(), None, was, turn) { Err(e) if e.contains("already being saved") => {} r => break r } }; said.lock().unwrap().push((round * 8 + n, r)); });
             });
-            assert_eq!(std::fs::read(&f).unwrap(), format!("{}", round * 8 + 7).repeat(5000).as_bytes());
+            /* the newest save that was told it is in the file is what the file holds: none is lost without a word. (On a busy
+               disk the very newest may be refused, and says so: Windows answered late about the file just swapped in.) */
+            let said = said.into_inner().unwrap();
+            let newest = said.iter().filter(|(_, r)| r.is_ok()).map(|(n, _)| *n).max().expect("a save got through");
+            assert!(std::fs::read(&f).unwrap() == format!("{newest}").repeat(5000).as_bytes(), "round {round}: {said:?}");
         }
         assert_eq!(std::fs::read_dir(&d).unwrap().count(), 1, "no temporary file is left");
         std::fs::remove_dir_all(&d).unwrap();

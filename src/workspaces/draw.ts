@@ -845,6 +845,8 @@ function select(id: string) { ui.sel.clear(); ui.sel.add(id); paint(); panel(); 
 /** fresh: the text or note was just made for this edit; left empty, it goes again with no undo step. */
 function editText(id: string, fresh = false) {
   const p = page();
+  /* (the words belong to the drawing they were typed in, also when another file has come to the front meanwhile) */
+  const doc = docId(), at = pageIndex(), changeHere = (fn: (q: DPage) => void) => drawings.change(doc, at, fn);
   const bx = p.boxes.find(b => b.id === id), lk = p.links.find(l => l.id === id);
   const item = bx ?? p.texts.find(t => t.id === id) ?? p.notes.find(n => n.id === id) ?? lk;
   if (!item) return;
@@ -863,11 +865,11 @@ function editText(id: string, fresh = false) {
     ta.onblur = null; ta.onkeydown = null; keepField = null;
     ta.hidden = true;
     const v = ta.value;
-    if (fresh && (!save || !v.trim())) { drawings.discard(docId()); ui.sel.delete(id); return; }
+    if (fresh && (!save || !v.trim())) { drawings.discard(doc); ui.sel.delete(id); return; }
     if (!save) return;
     // nothing changed: no undo step, and the drawing is not marked as changed
     if ((lk ? v.trim() : v) === before) return;
-    change(q => {
+    changeHere(q => {
       const it = q.boxes.find(b => b.id === id) ?? q.texts.find(t => t.id === id) ?? q.notes.find(n => n.id === id) ?? q.links.find(l => l.id === id);
       if (!it) return;
       if ('a' in it) it.label = v.trim(); else it.text = v;
@@ -880,7 +882,7 @@ function editText(id: string, fresh = false) {
     const v = ta.value;
     if (!v.trim() || (lk ? v.trim() : v) === before) return;
     before = lk ? v.trim() : v; fresh = false;
-    change(q => { const it = q.boxes.find(b => b.id === id) ?? q.texts.find(t => t.id === id) ?? q.notes.find(n => n.id === id) ?? q.links.find(l => l.id === id); if (it) { if ('a' in it) it.label = v.trim(); else it.text = v; } });
+    changeHere(q => { const it = q.boxes.find(b => b.id === id) ?? q.texts.find(t => t.id === id) ?? q.notes.find(n => n.id === id) ?? q.links.find(l => l.id === id); if (it) { if ('a' in it) it.label = v.trim(); else it.text = v; } });
   };
   ta.onblur = () => done(true);
   ta.onkeydown = e => {
