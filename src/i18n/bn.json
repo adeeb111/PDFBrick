@@ -10291,5 +10291,9 @@
   "Working late tonight, {addr}.": "আজ রাতে দেরি পর্যন্ত কাজ, {addr}।",
   "You're up early, {addr}.": "আজ খুব সকালে উঠেছেন, {addr}।",
   "This file is signed. With your changes, its signatures no longer match it.": "এই ফাইলটি স্বাক্ষরিত। আপনার পরিবর্তনের পর এর স্বাক্ষর আর মিলবে না।",
-  "Use another password for the permissions: with the same one, anyone who opens the file could lift the limits.": "অনুমতির জন্য অন্য পাসওয়ার্ড দিন: একই পাসওয়ার্ড হলে যে কেউ ফাইল খুলে সীমা তুলে দিতে পারবে।"
+  "Use another password for the permissions: with the same one, anyone who opens the file could lift the limits.": "অনুমতির জন্য অন্য পাসওয়ার্ড দিন: একই পাসওয়ার্ড হলে যে কেউ ফাইল খুলে সীমা তুলে দিতে পারবে।",
+  "Check these files too: {files}.": "এই ফাইলগুলোও দেখে নিন: {files}।",
+  "The row {label} adds up to nothing here, so it is counted.": "{label} সারিটি এখানে কিছুর যোগফল নয়, তাই এটি গোনা হয়েছে।",
+  "{n} total row is not counted.|{n} total rows are not counted.": "{n}টি মোট সারি গোনা হয়নি।|{n}টি মোট সারি গোনা হয়নি।",
+  "{n} value could not be read, so it is not counted: {value}.|{n} values could not be read, so they are not counted: {value}…": "{n}টি মান পড়া যায়নি, তাই গোনা হয়নি: {value}।|{n}টি মান পড়া যায়নি, তাই গোনা হয়নি: {value}…"
 }

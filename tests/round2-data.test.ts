@@ -37,7 +37,8 @@ describe('Tables to Excel', () => {
   const column = (rows: string[][], c = rows[0].length - 1) => { const s = readXlsx(buildXlsx([{ name: 'T', rows }], 'x'))[0]; return rows.slice(1).map((_, r) => literal(s.cells.get(at(r + 1, c)) ?? '')); };
   it('reads whole amounts with their sign as whole', () => {
     expect(column([['Item', 'Price'], ['a', '1.250 €'], ['b', '12.500 €'], ['c', '300 €'], ['d', '-2.000 €']])).toEqual([1250, 12500, 300, -2000]);
-    expect(column([['Item', 'Price'], ['a', '$1.250'], ['b', '$300']])).toEqual([1250, 300]);
+    /* (in dollars one point is a decimal unless something near shows a decimal comma) */
+    expect(column([['Item', 'Price'], ['a', '$1.250'], ['b', '$300']])).toEqual([1.25, 300]);
   });
   it('goes by the amounts of the column, whatever is beside it', () => {
     expect(column([['Item', 'Version', 'Price'], ['a', '2.15', '1.234,50'], ['b', '3.5', '2.000'], ['c', '1.75', '300,00']])).toEqual([1234.5, 2000, 300]);

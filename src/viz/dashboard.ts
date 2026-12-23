@@ -52,7 +52,9 @@ export async function tileSvg(x: Tile, W: number, H: number): Promise<{ svg: str
   if (x.kind === 'number') {
     /* the table's own total row would be added to the rows it sums up */
     const [D, { amount }] = await Promise.all([import('../office/dashboard-data'), import('../database/model')]), rows = x.grid.slice(1), notes = [...part];
-    if (D.endsInTotal(rows, (r, c) => numOf(r[c] ?? ''))) { rows.pop(); x = { ...x, grid: x.grid.slice(0, -1) }; notes.push(t('The total row at the end is not counted.')); }
+    const at0 = typeof x.fields.value === 'number' ? x.fields.value : -1, tot = D.totalRows(rows, (r, c) => numOf(r[c] ?? ''));
+    if (tot.out.size) { for (const i of [...tot.out].reverse()) rows.splice(i, 1); x = { ...x, grid: [x.grid[0], ...rows] }; }
+    const col = rows.map(r => r[at0] ?? ''); notes.push(...D.leftOut(tot, D.unreadIn(col, i => numOf(col[i]) !== null)));
     if (x.agg === 'count' || x.agg === 'last' || typeof x.fields.value !== 'number') return { svg: numberTile(x, W, H), notes };
     /* a sum or an average for each currency the column is in */
     const at = x.fields.value, got = rows.map(r => amount(r[at] ?? '')).filter(a => a !== null), { all, of } = D.currencies(got.map(a => a.unit));
@@ -90,7 +92,7 @@ export async function openDashboard() {
     const html: string[] = [];
     for (const x of d.tiles) {
       const num = x.kind === 'number', w = x.wide ? 880 : 430, h = num ? 150 : 300, s = await tileSvg(x, w, h);
-      html.push(`<section class="dashtile${x.wide ? ' wide' : ''}${num ? ' num' : ''}" draggable="true" data-tile="${x.id}"><div class="dashpic">${s.svg}</div><footer><span class="hint" title="${esc(s.notes.join(' '))}">${esc(x.srcName)}${s.notes.length ? ' · ⚠' : ''}</span><span class="grow"></span>
+      html.push(`<section class="dashtile${x.wide ? ' wide' : ''}${num ? ' num' : ''}" draggable="true" data-tile="${x.id}"><div class="dashpic">${s.svg}</div><footer><span class="hint" title="${esc(s.notes.join(' '))}">${esc(x.srcName)}${s.notes.length ? (num ? ` · ${esc(s.notes.join(' '))}` : ' · ⚠') : ''}</span><span class="grow"></span>
         ${num ? '' : `<button class="iconbtn press" data-tact="edit" aria-label="${esc(t('Change'))}" title="${esc(t('Change'))}">${I('<path d="m4 20 4-1L19 8a2.1 2.1 0 0 0-3-3L5 16z"/>')}</button>`}
         <button class="iconbtn press" data-tact="wide" aria-pressed="${!!x.wide}" aria-label="${esc(x.wide ? t('Narrower') : t('Wider'))}" title="${esc(x.wide ? t('Narrower') : t('Wider'))}">${I(x.wide ? '<path d="M9 6 3 12l6 6M15 6l6 6-6 6"/>' : '<path d="M3 12h18M7 8l-4 4 4 4M17 8l4 4-4 4"/>')}</button>
         <button class="iconbtn press" data-tact="del" aria-label="${esc(t('Remove'))}" title="${esc(t('Remove'))}">${I('<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/>')}</button></footer></section>`);

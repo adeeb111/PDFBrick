@@ -176,7 +176,8 @@ async function fromFile(): Promise<Source | null> {
   try {
     if (/\.xls[xm]$/i.test(f.name)) { const g = (await import('../office/book-calc')).gridsOf(io.readXlsx(f.bytes), undefined, (await import('../office/formula')).dataText).find(x => x.rows.length > 1); return g ? { id: `f:${f.name}`, name: f.name, ...firstRows(g.rows), ...(g.all ? { all: g.all.rows - 1 } : {}) } : none(); }
     /* (read as Sheets reads it: 1.250 in a file with decimal commas is a thousand) */
-    const { rows } = (await import('../office/delimited')).readTable(f.bytes, f.name);
+    const D = await import('../office/delimited'), tb = D.readTable(f.bytes, f.name), rows = D.settled(tb.rows);
+    if (tb.notes.length) toast(`${f.name}: ${tb.notes[0]}`, 'bad');
     return rows.length > 1 ? { id: `f:${f.name}`, name: f.name, ...firstRows(rows) } : none();
   } catch (e) { toast(t('{name} could not be read: {reason}', { name: f.name, reason: (e as Error).message }), 'bad'); return null; }
 }

@@ -9628,5 +9628,9 @@
   "Working late tonight, {addr}.": "今晚加班呢，{addr}。",
   "You're up early, {addr}.": "起得真早，{addr}。",
   "This file is signed. With your changes, its signatures no longer match it.": "此文件已签名。经您修改后，其签名不再与文件匹配。",
-  "Use another password for the permissions: with the same one, anyone who opens the file could lift the limits.": "请为权限使用另一个密码：若相同，任何能打开文件的人都可以解除限制。"
+  "Use another password for the permissions: with the same one, anyone who opens the file could lift the limits.": "请为权限使用另一个密码：若相同，任何能打开文件的人都可以解除限制。",
+  "Check these files too: {files}.": "也请检查这些文件：{files}。",
+  "The row {label} adds up to nothing here, so it is counted.": "行“{label}”在这里不是任何数的合计，因此已计入。",
+  "{n} total row is not counted.|{n} total rows are not counted.": "{n} 个合计行未计入。|{n} 个合计行未计入。",
+  "{n} value could not be read, so it is not counted: {value}.|{n} values could not be read, so they are not counted: {value}…": "{n} 个值无法读取，未计入：{value}。|{n} 个值无法读取，未计入：{value}…"
 }

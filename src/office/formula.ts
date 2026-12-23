@@ -291,7 +291,7 @@ export function literal(raw: string): Val {
   if (t === '') return raw === '' ? null : raw;
   if (PLAIN.test(t)) return Number(t.replace(/,/g, ''));
   if (/^-?(\d+\.?\d*|\.\d+)e[+-]?\d+$/i.test(t) && Number.isFinite(Number(t))) return Number(t);
-  if (/^-?\d+(\.\d+)?%$/.test(t)) return Number(t.slice(0, -1)) / 100;
+  if (/^-?\d+(\.\d+)?\s?%$/.test(t)) return Number(t.slice(0, -1)) / 100;
   if (/^(true|false)$/i.test(t)) return /^true$/i.test(t);
   // an error value as Excel writes it (a cell kept from an .xlsx: #DIV/0!) is that error, so formulas pass it on
   const err = Object.values(ERR).find(e => e.code === t.toUpperCase()); if (err) return err;
@@ -301,6 +301,10 @@ export function literal(raw: string): Val {
   { const par = /^\((.+)\)$/.exec(t), inner = par ? par[1].trim() : t, m = MONEY.exec(inner);
     const body = m ? `${m[1] || m[3]}${m[4].trim()}` : inner;
     if ((par || m) && !(m && m[1] && m[3]) && PLAIN.test(body)) { const n = Number(body.replace(/,/g, '')); return par ? -Math.abs(n) : n; } }
+  /* the sign after it (5€, 1,250 €): with a point and three digits it is a thousand and more, as everywhere in the app;
+     that way round is read only for the euro, which is written so */
+  { const m = /^(-?)\s*([\d.,]+)\s?([$€£¥])$/.exec(t), three = !!m && /^[1-9]\d{0,2}\.\d{3}$/.test(m[2]);
+    if (m && PLAIN.test(m[2]) && (!three || m[3] === '€')) { const n = Number(three ? m[2].replace('.', '') : m[2].replace(/,/g, '')); return m[1] ? -n : n; } }
   /* an amount with its sign and a decimal comma (€ 1.250,00, 1 250,00 €): the sign and two digits after the comma leave
      no other reading */
   if (/[$€£¥]/.test(t)) {
@@ -1811,6 +1815,8 @@ const decimalOf = (loc: string) => { let d = decimals.get(loc); if (!d) decimals
  *  Anything else stays as typed. */
 export function typedHere(raw: string, loc = locale()): string {
   if (raw.startsWith('=')) return formulaIn(typedCommas(raw), loc);
+  /* (+5 is 5, as in Excel; a longer row of digits after + is a phone number) */
+  if (/^\s*\+\d{1,9}([.,]\d+)?\s*$/.test(raw)) return typedHere(raw.trim().slice(1), loc);
   const v = raw.trim(), lang = loc.split('-')[0], yes = YES_NO[lang]?.indexOf(v.toLowerCase()) ?? -1;
   if (yes >= 0) return yes ? 'FALSE' : 'TRUE';
   const west = v.replace(/[\u0660-\u0669\u06F0-\u06F9\u09E6-\u09EF]/g, d => String((d >= '০' ? d.charCodeAt(0) - 6 : d.charCodeAt(0)) % 16)).replace(/\u066B/g, '.').replace(/\u066C/g, ',');

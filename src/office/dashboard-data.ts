@@ -2,7 +2,7 @@
 // table, find the column that holds the main amount, a date column and a column of categories, and work out the
 // headline numbers, the amount by month, the amount by category and the five biggest rows. Excel makes people build
 // this by hand with pivot tables and charts; here it is one click, and the person changes what they like after.
-import { t, locale } from '../i18n/i18n';
+import { t, tn, locale } from '../i18n/i18n';
 import { numberIn } from './formula';
 import { TOTAL } from '../inspect/consistency';
 import { amount } from '../database/model';
@@ -12,6 +12,8 @@ export interface Dash {
   rows: number;
   /** the total row at the end of the table was left out of all of it */
   noTotal?: boolean;
+  /** rows and values that are in no sum, said in a few words each */
+  said?: string[];
   amount: string;                                   /* the main amount's column name */
   money: boolean;                                   /* its values carried a currency sign */
   cur: string;                                      /* that sign ($, €, £…), or '' */
@@ -50,20 +52,46 @@ function dayFirstIn(vals: string[]): boolean {
   return day > mon;
 }
 
-/** Whether the last of these rows (without the heading row) is their total and not one more record: its first words say
- *  so, and each of its numbers is the sum of the numbers above it. A category called "Total Sales" is a record. */
-export function endsInTotal(rows: string[][], num: (r: string[], c: number) => number | null | undefined): boolean {
-  const last = rows[rows.length - 1], at = last?.findIndex(v => v.trim()) ?? -1;
-  if (rows.length < 3 || at < 0 || !TOTAL.test(last[at]) || typeof num(last, at) === 'number') return false;
-  let sums = 0;
-  for (let c = 0; c < last.length; c++) {
-    const v = num(last, c); if (typeof v !== 'number') continue;
-    let sum = 0; for (let r = 0; r < rows.length - 1; r++) sum += num(rows[r], c) ?? 0;
-    if (Math.abs(sum - v) > Math.max(0.0051, Math.abs(v) * 1e-9)) return false;
-    if (v) sums++;
-  }
-  return sums > 0;
+export interface Totals { /** the rows that add up others, and a note under the last of them */ out: Set<number>; /** how many of them are totals */ n: number; /** the only one is the last row */ atEnd: boolean; /** a row called just Total whose numbers add up to nothing here: it stays */ odd?: string }
+/** The rows (without the heading row) that are totals of others and not records of their own: their words say so, and each
+ *  of their numbers is the sum of the rows since the last total, of all rows, or of the totals before it. A category
+ *  called "Total Sales" is a record. */
+export function totalRows(rows: string[][], num: (r: string[], c: number) => number | null | undefined): Totals {
+  const width = rows.reduce((m, r) => Math.max(m, r.length), 0), zero = () => Array.from({ length: width }, () => ({ s: 0, n: 0 }));
+  let since = zero(), totals = zero(), from = 0, last = -1, odd: string | undefined;
+  const every = zero(), out = new Set<number>(), add = (to: { s: number; n: number }[], r: string[]) => { for (let c = 0; c < r.length; c++) { const v = num(r, c); if (typeof v === 'number') { to[c].s += v; to[c].n++; } } };
+  rows.forEach((r, i) => {
+    const at = r.findIndex((v, c) => !!v.trim() && TOTAL.test(v) && typeof num(r, c) !== 'number');
+    const vals = at < 0 ? [] : r.map((_, c) => ({ c, v: c === at ? null : num(r, c) })).filter((x): x is { c: number; v: number } => typeof x.v === 'number');
+    if (vals.length) {
+      const near = (x: { s: number; n: number }, v: number) => Math.abs(x.s - v) <= Math.max(0.0051, Math.abs(v) * 1e-9), fits = [since, every, totals].map(g => vals.every(({ c, v }) => near(g[c], v)));
+      const which = vals.every(({ c, v }) => [since, every, totals].some(g => near(g[c], v))) && vals.some(x => x.v) && vals.some(({ c }) => every[c].n);
+      /* a total of one row says little, unless it is called just Total, or by a word of that row (Subtotal North) */
+      const rest = r[at].replace(TOTAL, '').replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, '').toLowerCase(), many = vals.some(({ c, v }) => v && every[c].n > 1);
+      if (which && (many || !rest || rows.slice(from, i).some(x => x.some(v => v.trim().toLowerCase() === rest)))) {
+        out.add(i); last = i;
+        if (fits[0] && since.some(x => x.n)) add(totals, r); else totals = zero();
+        since = zero(); from = i + 1; return;
+      }
+      if (!rest) odd ??= r[at].trim();
+    }
+    add(since, r); add(every, r);
+  });
+  const n = out.size, atEnd = n === 1 && last === rows.length - 1;
+  /* (a line of words under the last total, "Prepared by the office", is no record either) */
+  if (n) for (let i = last + 1; i < rows.length; i++) if (rows[i].filter(v => v.trim()).length <= 1 && rows[i].every((_, c) => typeof num(rows[i], c) !== 'number')) out.add(i);
+  return { out, n, atEnd, ...(odd ? { odd } : {}) };
 }
+/** What a chart or a number made without some rows or values says of them, in a few words each. */
+export function leftOut(x: Totals, unread: string[] = []): string[] {
+  return [
+    ...(x.atEnd ? [t('The total row at the end is not counted.')] : x.n ? [tn(x.n, '{n} total row is not counted.', '{n} total rows are not counted.')] : []),
+    ...(x.odd ? [t('The row {label} adds up to nothing here, so it is counted.', { label: x.odd })] : []),
+    ...(unread.length ? [tn(unread.length, '{n} value could not be read, so it is not counted: {value}.', '{n} values could not be read, so they are not counted: {value}…', { value: unread[0].slice(0, 20) })] : []),
+  ];
+}
+/** The filled cells of a column of amounts that hold digits and are no number ("1.5k"): in no sum. */
+export const unreadIn = (cells: string[], ok: (i: number) => boolean): string[] => cells.map(v => v.trim()).filter((v, i) => /\d/.test(v) && !ok(i));
 
 /** `num`: a cell's own number where it has one (what is shown may be read as another: 0.125 where the comma is the decimal
  *  mark). `comma`: the values are written with a decimal comma (they are shown as the person's language writes numbers). */
@@ -86,7 +114,7 @@ export function analyse(shown: string[][], comma = (1.5).toLocaleString(locale()
   if (rows.length < 3) return { error: t('There need to be a heading row and at least two rows of data.') };
   const head = rows[0].map((h, i) => h.trim() || t('Column {n}', { n: i + 1 })), data = rows.slice(1);
   const numAt = (r: string[], c: number) => (/%\s*$/.test(r[c] ?? '') ? undefined : own.get(r)?.[c]) ?? toNum(r[c] ?? '');
-  const noTotal = endsInTotal(data, numAt); if (noTotal) data.pop();
+  const sums = totalRows(data, numAt), noTotal = sums.atEnd; for (const i of [...sums.out].reverse()) data.splice(i, 1);
   const col = (i: number) => data.map(r => r[i] ?? '');
   const filled = (i: number) => col(i).filter(v => v.trim());
   const share = (i: number, ok: (v: string) => boolean) => { const f = filled(i); return f.length ? f.filter(ok).length / f.length : 0; };
@@ -96,8 +124,11 @@ export function analyse(shown: string[][], comma = (1.5).toLocaleString(locale()
   const dateCol = head.findIndex((h, i) => share(i, v => !!month(v, dateHead(h))) >= 0.7 && (dateHead(h) || share(i, v => toNum(v) === null) > 0.5));
   const nums = head.map((_h, i) => i).filter(i => i !== dateCol && !idLike(head[i]) && share(i, v => toNum(v) !== null) >= 0.7 && filled(i).length >= 2);
   if (!nums.length) return { error: t('No column of numbers was found to add up.') };
-  const prefer = /amount|total|revenue|sales|income|cost|spend|expense|price|value|profit|paid|balance|qty|quantity|hours/i;
-  const main = nums.find(i => prefer.test(head[i])) ?? nums[0];
+  /* an amount before a price, and a price before a quantity: with all three, the amount is the one to add up */
+  const each = (h: string) => /\bunit\b|\bper\b|\beach\b|\brate\b|price|%|prix unitaire|\btaux\b|precio|einzelpreis/i.test(h);
+  const prefer: ((h: string) => boolean)[] = [h => !each(h) && /amount|total|revenue|sales|income|cost|spend|expense|value|profit|paid|balance/i.test(h), h => /^\s*price\b/i.test(h), h => /qty|quantity|hours/i.test(h), h => !each(h)];
+  const main = prefer.map(p => nums.find(i => p(head[i]))).find(i => i !== undefined) ?? nums[0];
+  const lost = unreadIn(col(main), i => typeof numAt(data[i], main) === 'number'), said0 = leftOut(sums, lost), notes = said0.length ? { said: said0 } : {};
   const texts = head.map((_h, i) => i).filter(i => i !== dateCol && !nums.includes(i) && filled(i).length >= 2);
   const distinct = (i: number) => new Set(filled(i).map(v => v.trim().toLowerCase())).size;
   // a category repeats: fewer kinds than rows, more than one kind
@@ -116,10 +147,10 @@ export function analyse(shown: string[][], comma = (1.5).toLocaleString(locale()
     const each = new Map<string, number>(); for (const r of data) if (typeof numAt(r, main) === 'number') { const u = inMain.of(unitAt(r, main)); each.set(u, (each.get(u) ?? 0) + val(r, main)); }
     const units = [...each.keys()].filter(Boolean), names = units.map(u => signFor(u, units).trim()), list = [...units, ...(each.has('') ? [''] : [])];
     const top = list.map(u => ({ label: u ? signFor(u, units).trim() : t('(blank)'), value: each.get(u)!, money: u ? signFor(u, units) : '' }));
-    return { rows: data.length, ...(noTotal ? { noTotal } : {}), amount: head[main], money, cur: '', mixed: names, top, topBy: t('Currency'),
+    return { rows: data.length, ...(noTotal ? { noTotal } : {}), ...notes, amount: head[main], money, cur: '', mixed: names, top, topBy: t('Currency'),
       kpis: [...top.slice(0, 3).map(x => ({ label: `${t('Total {column}', { column: head[main].toLowerCase() })} (${x.label.replace(/^\((.*)\)$/, '$1')})`, value: x.value, money: x.money })), kpis[1]] };
   }
-  const other = nums.find(i => i !== main);
+  const other = nums.find(i => i !== main && !each(head[i]));
   if (other !== undefined && moneyIn(other).all.length < 2) kpis.push({ label: t('Total {column}', { column: head[other].toLowerCase() }), value: sum(other), money: signOf(other) });
   else if (cats[0] !== undefined) kpis.push({ label: t('{column} (kinds)', { column: head[cats[0]] }), value: distinct(cats[0]), count: true });
 
@@ -144,9 +175,9 @@ export function analyse(shown: string[][], comma = (1.5).toLocaleString(locale()
   const byCat2 = cats[1] !== undefined ? group(cats[1], 6) : undefined;
 
   const nameCol = texts.find(i => !cats.includes(i)) ?? cats[cats.length - 1] ?? texts[0];
-  const top = [...data].sort((a, b) => val(b, main) - val(a, main)).slice(0, 5)
+  const top = data.filter(r => typeof numAt(r, main) === 'number').sort((a, b) => val(b, main) - val(a, main)).slice(0, 5)
     .map(r => ({ label: (nameCol !== undefined ? r[nameCol] : '')?.trim() || (dateCol >= 0 ? r[dateCol] : '') || '—', value: val(r, main) }));
-  return { rows: data.length, ...(noTotal ? { noTotal } : {}), amount: head[main], money, cur: sign, kpis, byMonth, ...(noDate ? { noDate } : {}), byCat, byCat2, catName: cats[0] !== undefined ? head[cats[0]] : undefined, cat2Name: cats[1] !== undefined ? head[cats[1]] : undefined, top, topBy: nameCol !== undefined ? head[nameCol] : '' };
+  return { rows: data.length, ...(noTotal ? { noTotal } : {}), ...notes, amount: head[main], money, cur: sign, kpis, byMonth, ...(noDate ? { noDate } : {}), byCat, byCat2, catName: cats[0] !== undefined ? head[cats[0]] : undefined, cat2Name: cats[1] !== undefined ? head[cats[1]] : undefined, top, topBy: nameCol !== undefined ? head[nameCol] : '' };
 }
 
 /** 1234567.8 as "1.23M", 12345 as "12,345", with the currency sign when the column had one (money: that sign, or

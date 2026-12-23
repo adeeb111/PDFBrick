@@ -2,7 +2,7 @@
 // changing case, splitting and joining columns, putting several files' rows on one sheet, Goal Seek, and the cells
 // a formula reads (or that read a cell) for the formula arrows. The work on the cells is here, apart from the grid,
 // so it can be tested on its own; office/sheet.ts draws the menus and asks.
-import { key, unkey, isLive, type Sheet } from './sheet-io';
+import { key, unkey, isCode, isLive, type Sheet } from './sheet-io';
 import { mapRefs, colIndex, type Val } from './formula';
 import type { Box } from './sheet-data';
 import { structured } from './sheet-table';
@@ -137,8 +137,9 @@ export function splitColumn(s: Sheet, c: number, r1: number, r2: number, sep: st
     const raw = s.cells.get(key(r, c)); if (!raw || isLive(s, key(r, c), raw)) continue;
     const parts = splitText(raw, sep).slice(0, width);
     if (parts.length < 2) continue;
-    /* a piece that starts with = is text from the cell, so it stays text: never a live formula */
-    parts.forEach((p, k) => { if (p === '') s.cells.delete(key(r, c + k)); else { s.cells.set(key(r, c + k), p); if (p.startsWith('=')) s.styles.set(key(r, c + k), { ...s.styles.get(key(r, c + k)), fmt: 'text' }); } });
+    /* a piece that starts with = is text from the cell, so it stays text: never a live formula; so does a code (a card
+       number, 00123), whose digits a number would lose */
+    parts.forEach((p, k) => { if (p === '') s.cells.delete(key(r, c + k)); else { s.cells.set(key(r, c + k), p); if (p.startsWith('=') || isCode(p)) s.styles.set(key(r, c + k), { ...s.styles.get(key(r, c + k)), fmt: 'text' }); } });
     n++;
   }
   return n;
@@ -156,7 +157,7 @@ export function joinColumns(s: Sheet, b: Box, sep: string, text: (r: number, c: 
     const joined = parts.join(sep);
     s.cells.set(key(r, b.c1), joined); n++;
     /* (kept as text, as said: a joined value that starts with = is never run) */
-    if (joined.startsWith('=')) s.styles.set(key(r, b.c1), { ...s.styles.get(key(r, b.c1)), fmt: 'text' });
+    if (joined.startsWith('=') || isCode(joined)) s.styles.set(key(r, b.c1), { ...s.styles.get(key(r, b.c1)), fmt: 'text' });
   }
   return n;
 }

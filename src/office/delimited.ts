@@ -2,22 +2,30 @@
 // table away from the page without loading the formula engine.
 import { readText } from '../formats/registry';
 import { t, currentLang } from '../i18n/i18n';
+import { dateOrder, localOrder } from '../database/model';
+import { dotGroups } from '../inspect/amount';
 
 /** Excel's own limits for one sheet. */
 export const MAX_ROWS = 1_048_576, MAX_COLS = 16_384;
 
+/* a first line saying the separator (sep=;), as Excel writes and reads it: no row of the table */
+const SEP_LINE = /^\ufeff?sep=([^\r\n"])\r?\n/i;
+/** That line of a file, or ''. */
+export const sepLine = (text: string): string => SEP_LINE.exec(text)?.[0].replace(/^\ufeff/, '') ?? '';
+
 /** The separator of a CSV or TSV: tab, comma or semicolon (Excel's export in much of Europe), by which one splits the
- *  first lines most evenly, counting only outside quotes. */
+ *  first lines most evenly, counting only outside quotes; | only where it splits every line the same and they do not. */
 export function guessSeparator(text: string, name = ''): string {
+  const said = SEP_LINE.exec(text)?.[1]; if (said) return said;
   if (/\.tsv$/i.test(name)) return '\t';
   const lines = text.slice(0, 1 << 20).split(/\r?\n/).filter(l => l.trim()).slice(0, 20);
   let best = ',', bestScore = -1;
-  for (const sep of ['\t', ',', ';']) {
+  for (const sep of ['\t', ',', ';', '|']) {
     const counts = lines.map(l => { let n = 0, q = false; for (const ch of l) { if (ch === '"') q = !q; else if (ch === sep && !q) n++; } return n; });
     if (!counts.length || counts[0] === 0) continue;
     // the same count on most lines is what a real separator gives
     const same = counts.filter(c => c === counts[0]).length / counts.length, score = same * 1000 + counts[0];
-    if (score > bestScore) { best = sep; bestScore = score; }
+    if (sep === '|' ? same === 1 && lines.length > 1 && bestScore < 1000 : score > bestScore) { best = sep; bestScore = score; }
   }
   return best;
 }
@@ -30,7 +38,7 @@ export function guessSeparator(text: string, name = ''): string {
  *  `keepEnd`: blank lines at the end are rows too (a block pasted from the clipboard clears the cells it covers). */
 export function parseDelimited(text: string, sep: string, problems?: string[], maxRows = Infinity, keepEnd = false): string[][] {
   const rows: string[][] = [];
-  const t = text.charCodeAt(0) === 0xfeff ? text.slice(1) : text;
+  const own = SEP_LINE.exec(text), t = own?.[1] === sep ? text.slice(own[0].length) : text.charCodeAt(0) === 0xfeff ? text.slice(1) : text;
   const n = t.length, S = sep.charCodeAt(0);
   if (!n) return rows;
   let row: string[] = [], line = 1, i = 0, blank = 0;
@@ -80,21 +88,21 @@ export function toDelimited(rows: string[][], sep = ','): string {
  *  written so, 1.000 is a thousand and not 1, unless its column has a number with a decimal point (1.5, 0.125)
  *  or an address. */
 export function decimalCommas(rows: string[][]): string[][] {
-  const got = plainNumbers(rows), points = new Set<number>();
+  const got = plainNumbers(rows), points = new Set<number>(); let signed = false;
   /* an amount with a currency sign, or a percentage, is read the same way (12,5 € is €12.5; 12,5% is 12.5%): the sign
      goes in front, where a cell's amount is read. With its sign, 1.234 € is 1234: no amount has three decimals, unless
      its column has one with a decimal point (€1.5, €1.234) */
-  for (const r of rows) r.forEach((v, c) => { const m = SIGNED.exec(v); if (m && /^\d*\.(\d{1,2}|\d{4,})$/.test(m[4])) points.add(c); });
+  for (const r of rows) r.forEach((v, c) => { const m = SIGNED.exec(v); if (m && /^(\d*|\d{1,3}(,\d{3})+)\.(\d{1,2}|\d{4,})$/.test(m[4])) { points.add(c); if (m[2] || m[5]) signed = true; } });
   /* where the file shows a decimal comma, the comma of 1,659 € is one too (written 1.6590, which reads one way only);
      €1,250 with its sign in front is written the English way, and stays a thousand and more */
-  const commas = showsComma(rows);
+  const commas = showsComma(rows), pointed = (c: number) => points.has(c) || (signed && !commas);
   return got.map((r, i) => r.map((v, c) => {
     if (v !== rows[i][c]) return v;
     const pc = /^\s*(-?)(\d+|\d+\.\d{1,2}|(?:\d{1,3}(?:\.\d{3})+|\d+),\d+)\s?%\s*$/.exec(v);
     if (pc) return `${pc[1]}${pc[2].includes(',') ? pc[2].replace(/\./g, '').replace(',', '.') : pc[2]}%`;
     const m = SIGNED.exec(v);
     if (!m || !!m[2] === !!m[5] || (m[1] && m[3]) || (m[1] === '(') !== !!m[6]) return v;
-    const n = m[4], price = commas && /^\d{1,3},\d{3}$/.test(n) && !FRONT.test(v), whole = !price && /^[1-9]\d{0,2}(?:(?:\.\d{3})+|(?:,\d{3})+)$/.test(n) && !(n.includes('.') && points.has(c));
+    const n = m[4], price = commas && !points.has(c) && !/¥/.test(v) && /^\d{1,3},\d{3}$/.test(n) && !FRONT.test(v), whole = !price && /^[1-9]\d{0,2}(?:(?:\.\d{3})+|(?:,\d{3})+)$/.test(n) && !(n.includes('.') && pointed(c));
     const x = price ? `${n.replace(',', '.')}0` : whole ? n.replace(/[.,]/g, '') : /^\d+(\.\d+)?$/.test(n) ? n
       : /^(\d{1,3}(\.\d{3})+|\d{1,3}([ \u00a0\u202f]\d{3})+|\d+),\d+$/.test(n) ? n.replace(/[. \u00a0\u202f]/g, '').replace(',', '.')
       : /^\d{1,3}([ \u00a0\u202f]\d{3})+$/.test(n) ? n.replace(/\D/g, '') : '';
@@ -111,9 +119,11 @@ function plainNumbers(rows: string[][]): string[][] {
   const comma = COMMA, thousands = /^\s*-?[1-9]\d{0,2}(\.\d{3})+\s*$/;
   /* (192.168.100.200 is an address) */
   const address = (v: string) => /^\s*\d{1,3}(\.\d{1,3}){3}\s*$/.test(v) && v.split('.').every(n => Number(n) < 256), grouped = (v: string) => thousands.test(v) && !address(v);
-  const some = showsComma(rows), points = new Set<number>();
+  const some = showsComma(rows), points = new Set<number>(), english = new Set<number>();
+  /* (1,250.50 in a column: its 1,000 is a thousand) */
+  for (const r of rows) r.forEach((v, c) => { if (/^\s*-?\d{1,3}(,\d{3})+\.\d+\s*$/.test(v)) english.add(c); });
   if (some) for (const r of rows) r.forEach((v, c) => { if (address(v) || (/^\s*-?\d*\.\d+\s*$/.test(v) && !grouped(v))) points.add(c); });
-  return rows.map(r => r.map((v, c) => (comma.test(v) ? v.trim().replace(/[. \u00a0\u202f]/g, '').replace(',', '.')
+  return rows.map(r => r.map((v, c) => (comma.test(v) && !(english.has(c) && /^\s*-?\d{1,3}(,\d{3})+\s*$/.test(v)) ? v.trim().replace(/[. \u00a0\u202f]/g, '').replace(',', '.')
     : some && grouped(v) && !points.has(c) ? v.trim().replace(/\./g, '')
     : /^\s*-?\d{1,2}(,\d{2})+,\d{3}(\.\d+)?\s*$/.test(v) ? v.trim().replace(/,/g, '') : v)));
 }
@@ -136,21 +146,91 @@ function tabCommas(rows: string[][]): boolean {
  *  rule, so a column has to show it with a number that reads no other way (1.234,56 or 12,50 €; a bare 1,2 may be a
  *  list), and none with a decimal point; one of signed amounts alone (1.234 €) goes with a column that does. `unclear`:
  *  an amount that could be a thousand and more or a decimal, where nothing in the file tells. */
-function quotedCommas(rows: string[][]): { rows: string[][]; unclear?: string } {
-  const shows = new Set<number>(), points = new Set<number>(), open = new Map<number, string>();
+function quotedCommas(rows: string[][]): { rows: string[][]; unclear?: string; /** a decimal comma was found */ comma?: true } {
+  const shows = new Set<number>(), points = new Set<number>(), open = new Map<number, string>(); let signed = false;
   for (const r of rows) r.forEach((v, c) => {
     if (!/\d[.,]\d/.test(v)) return;
     const m = SIGNED.exec(v), n = m?.[4] ?? v.trim().replace(/^-/, ''), sign = !!m && (!!m[2] || !!m[5]);
     if (/^\d{1,3}(\.\d{3})+,\d+$/.test(n) || (sign && /^\d+,\d{1,2}$/.test(n))) shows.add(c);
-    else if (/^(\d{1,3}(,\d{3})+|\d+)\.\d+$/.test(n) && !/^[1-9]\d{0,2}\.\d{3}$/.test(n)) points.add(c);
-    else if (sign && /^[1-9]\d{0,2}\.\d{3}$/.test(n) && !open.has(c)) open.set(c, v.trim());
+    else if (/^(\d{1,3}(,\d{3})+|\d+)\.\d+$/.test(n) && !/^[1-9]\d{0,2}\.\d{3}$/.test(n)) { points.add(c); if (sign) signed = true; }
+    /* (1,659 € too: with its sign after it, it is written the European way) */
+    else if (sign && (/^[1-9]\d{0,2}\.\d{3}$/.test(n) || (m[5] && /^[1-9]\d{0,2},\d{3}$/.test(n))) && !open.has(c)) open.set(c, v.trim());
   });
   const take = new Set([...shows, ...(shows.size ? open.keys() : [])].filter(c => !points.has(c)));
-  const unclear = [...open].find(([c]) => !take.has(c) && !points.has(c))?.[1], tell = unclear === undefined ? {} : { unclear };
+  /* the column's own decimal point says it, or that of the amounts beside it (€1.659 next to €66.36) */
+  const pointed = (c: number) => points.has(c) || (signed && !shows.size), unclear = [...open].find(([c]) => !take.has(c) && !pointed(c))?.[1], tell = unclear === undefined ? {} : { unclear };
+  /* (1.659 € there is written €1.659, which reads one way) */
+  if ([...open.keys()].some(pointed)) rows = rows.map(r => r.map((v, c) => { const m = open.has(c) && pointed(c) ? /^\s*(-?)\s*([1-9]\d{0,2}\.\d{3})\s*([$€£¥])\s*$/.exec(v) : null; return m ? `${m[1]}${m[3]}${m[2]}` : v; }));
   if (!take.size) return { rows, ...tell };
   const got = decimalCommas(rows.map(r => r.map((v, c) => (take.has(c) ? v : ''))));
-  return { rows: rows.map((r, i) => r.map((v, c) => (take.has(c) ? got[i][c] : v))), ...tell };
+  return { rows: rows.map((r, i) => r.map((v, c) => (take.has(c) ? got[i][c] : v))), comma: true, ...tell };
 }
+
+/* one point (or more) with three digits after each, which may be 2,000 or 2.000 */
+const THREE = /^\s*-?[1-9]\d{0,2}(\.\d{3})+\s*$/, ADDRESS = /^\s*\d{1,3}(\.\d{1,3}){3}\s*$/;
+/* a number only a decimal point can make: 1.5, 0.125, €12.50, 1,234.5 */
+const POINT = /^\s*[-(]?\s*[$€£¥]?\s*-?(?:\d*\.(?:\d{1,2}|\d{4,})|0*\.\d+|\d{1,3}(?:,\d{3})+\.\d+)\s*[$€£¥%]?\s*\)?\s*$/;
+/** Columns of 2.000, 3.500 and nothing that tells whether they are thousands. A decimal comma elsewhere in the table says
+ *  they are, a decimal point that they are not. Where the table shows neither, they are thousands in a file with ;
+ *  between fields (a European one) when the whole column is written so, and stay decimals otherwise; `guess` names one.
+ *  `file`: the cells as the file has them; one read already (1,234 as 1.234) is settled. */
+function dottedColumns(rows: string[][], file: string[][], sep: string, comma: boolean): { rows: string[][]; guess?: string } {
+  const cols = new Map<number, { first?: string; other: boolean; ends0: boolean; small: boolean }>();
+  let point = false;
+  const open = (r: number, c: number, v: string) => THREE.test(v) && !ADDRESS.test(v) && v === file[r][c];
+  file.forEach((r, ri) => r.forEach((v, c) => {
+    if (open(ri, c, rows[ri][c])) { const x = cols.get(c) ?? cols.set(c, { other: false, ends0: false, small: false }).get(c)!; if (!/\..*\./.test(v)) x.first ??= v.trim(); if (/0\s*$/.test(v)) x.ends0 = true; }
+    else if (v.includes('.') && POINT.test(v)) point = true;
+  }));
+  if (!cols.size || point) return { rows };
+  rows.forEach((r, ri) => { for (const [c, x] of cols) { const v = r[c] ?? ''; if (!/\d/.test(v) || open(ri, c, v)) continue; if (/^\s*-?\d{1,3}\s*$/.test(v)) x.small = true; else if (ri) x.other = true; } });
+  /* (500 beside 2.000 fits: a decimal written short never ends in 0) */
+  const take = new Set([...cols].filter(([, x]) => !x.other && (comma || sep === ';') && (!x.small || x.ends0)).map(([c]) => c));
+  const guess = [...cols].find(([c, x]) => x.first && !(comma && take.has(c)))?.[1].first;
+  return { rows: take.size ? rows.map((r, ri) => r.map((v, c) => (take.has(c) && open(ri, c, v) ? v.trim().replace(/\./g, '') : v))) : rows, ...(guess ? { guess } : {}) };
+}
+
+/** Dates with slashes in a column whose own dates show the order (13/02/2026 has the day first) and it is not this PC's:
+ *  written 2026-02-13, so 05/02 beside it is 5 February and not 2 May. A column that shows none, or both, is left. */
+function dayOrder(rows: string[][]): string[][] {
+  const slash = /^\s*(\d{1,2})\/(\d{1,2})\/(\d{4}|\d{2})(\s+\d{1,2}:\d{2}.*)?\s*$/, cols = new Map<number, string[]>();
+  for (const r of rows) r.forEach((v, c) => { const m = v.includes('/') ? slash.exec(v) : null; if (m) (cols.get(c) ?? cols.set(c, []).get(c)!).push(`${m[1]}/${m[2]}/2000`); });
+  const turn = new Map<number, 'dmy' | 'mdy'>(), here = localOrder();
+  for (const [c, l] of cols) { const o = dateOrder(l); if ((o === 'dmy' || o === 'mdy') && o !== here) turn.set(c, o); }
+  if (!turn.size) return rows;
+  return rows.map(r => r.map((v, c) => {
+    const o = turn.get(c), m = o && slash.exec(v); if (!m) return v;
+    const y = m[3].length === 2 ? (Number(m[3]) < 30 ? 2000 : 1900) + Number(m[3]) : Number(m[3]), [d, mo] = o === 'dmy' ? [m[1], m[2]] : [m[2], m[1]];
+    return `${y}-${mo.padStart(2, '0')}-${d.padStart(2, '0')}${m[4] ? ` ${m[4].trim()}` : ''}`;
+  }));
+}
+
+/* an amount with its currency in letters: 1.250 EUR, CHF 1'250.00 */
+const CODES = 'EUR|GBP|JPY|CNY|CHF|USD|CAD|AUD|NZD|SEK|NOK|DKK|PLN|CZK|HUF|RON|TRY|ZAR|HKD|SGD|MXN|BRL|INR';
+const LETTERED = new RegExp(`^\\s*(-?)\\s*(?:(${CODES})\\s?(-?)\\s*(\\d[\\d.,'\u2019 \\u00a0\\u202f]*)|(\\d[\\d.,'\u2019 \\u00a0\\u202f]*?)\\s?(${CODES}))\\s*$`);
+/** Such amounts as amounts with a sign (1.250 €), so they are read by the same rules. */
+function lettered(rows: string[][]): { rows: string[][]; at: [number, number, string, string][] } {
+  const at: [number, number, string, string][] = [];
+  const out = rows.map((r, ri) => { let o = r; r.forEach((v, ci) => {
+    const m = /\d/.test(v) && /[A-Z]{3}/.test(v) ? LETTERED.exec(v) : null; if (!m || (m[1] && m[3])) return;
+    const n = (m[4] ?? m[5]).trim().replace(/(\d)['\u2019](?=\d{3})/g, '$1'); if (/^0\d/.test(n)) return;
+    if (o === r) o = r.slice();
+    o[ci] = `${m[1] || (m[3] ?? '')}${n} €`; at.push([ri, ci, m[2] ?? m[6], v]);
+  }); return o; });
+  return { rows: at.length ? out : rows, at };
+}
+/** One of them as read, with its letters again: 1250 EUR, 12.50 EUR (1.6590 EUR where the point is a decimal one). */
+function withCode(read: string, code: string, file: string): string {
+  const n = read.replace(/[^\d.,]/g, ''), neg = read.trim().startsWith('-') ? '-' : '';
+  const x = /^[1-9]\d{0,2}\.\d{3}$/.test(n) ? (!/^-?€/.test(read) && dotGroups(n, code) ? n.replace('.', '') : `${n}0`)
+    : /^(\d{1,3}(,\d{3})+|\d{1,2}(,\d{2})+,\d{3}|\d+)(\.\d+)?$/.test(n) ? n.replace(/,/g, '')
+    : /^(\d+|\d{1,3}(\.\d{3})+),\d+$/.test(n) ? n.replace(/\./g, '').replace(',', '.') : '';
+  return !x || file === `${neg}${x} ${code}` ? file : `${neg}${x} ${code}`;
+}
+
+/** The rows for a reader that takes an amount by its sign alone (Database, charts): €1.659, which Sheets reads as 1.659,
+ *  written €1.6590, so it is not 1659 there. */
+export const settled = (rows: string[][]): string[][] => rows.map(r => r.map(v => (/^\s*[-(]?\s*[$€£¥]\s*-?[1-9]\d{0,2}\.\d{3}\)?\s*$/.test(v) ? v.replace(/(\.\d{3})/, '$10') : v)));
 
 /** A value for a CSV file: text that a spreadsheet would run as a formula (=, +, -, @ at the start) gets a leading '
  *  so opening the CSV never runs anything. A plain phone number or amount (+1 555 0100, -5) cannot run anything and
@@ -173,16 +253,31 @@ export function readTable(bytes: Uint8Array, name: string): Table {
   const sep = guessSeparator(s, name);
   let rows = parseDelimited(s, sep, notes, MAX_ROWS + 1);
   const was: [number, number, string][] = [];
-  const quoted = sep === ',' ? quotedCommas(rows) : undefined;
+  const codes = lettered(rows); rows = codes.rows;
+  const tabs = (sep === '\t' || sep === '|') && tabCommas(rows), quoted = sep === ';' || tabs ? undefined : quotedCommas(rows);
   if (quoted?.unclear) notes.push(t('{amount} may be a thousand and more or a decimal, and nothing else in the file tells which. Check these amounts.', { amount: quoted.unclear }));
   /* (€1,250 beside 12,50 €: taken for 1250, and said) */
-  const either = sep === ';' && showsComma(rows) ? rows.flat().find(v => FRONT.test(v) && SIGNED.test(v)) : undefined;
+  const own0 = rows, comma = sep === ';' ? showsComma(rows) : !!quoted?.comma;
+  /* (and 1.250 € where nothing in a ; file shows a decimal comma or point: 1250, and said) */
+  /* (1,250 € where only a bare 1,2 shows a decimal comma, which may be a list: 1.25, and said) */
+  const bare = sep === ';' && comma && !rows.some(r => r.some(v => /[$€£¥%]/.test(v) && /\d,\d{1,2}(?!\d)/.test(v)));
+  const either = sep !== ';' ? undefined : comma ? rows.flat().find(v => SIGNED.test(v) && (FRONT.test(v) || (bare && /^\D*[1-9]\d{0,2},\d{3}\s*[$€£]\D*$/.test(v)))) : rows.some(r => r.some(v => v.includes('.') && POINT.test(v))) ? undefined : rows.flat().find(v => { const m = /\d[.,]\d{3}(?!\d)/.test(v) ? SIGNED.exec(v) : null; return !!m && (!!m[2] || !!m[5]) && /^[1-9]\d{0,2}(\.\d{3}|,\d{3})$/.test(m[4]) && (m[4].includes('.') || !!m[5]); });
   if (either) notes.push(t('{amount} may be a thousand and more or a decimal, and nothing else in the file tells which. Check these amounts.', { amount: either.trim() }));
-  if (sep === ';' || (quoted && quoted.rows !== rows) || (sep === '\t' && tabCommas(rows))) {
+  if (sep === ';' || (quoted && quoted.rows !== rows) || tabs) {
     const own = rows; rows = quoted?.rows ?? decimalCommas(own);
     /* (1.25 goes back as 1,25 by itself: see csvFileBytes; 1.000 goes back as 1000, as it would be taken for 1,000) */
     rows.forEach((r, ri) => { if (ri < MAX_ROWS) r.forEach((v, ci) => { if (ci < MAX_COLS && v !== own[ri][ci] && !/^\s*-?\d+\.\d+\s*$/.test(own[ri][ci]) && (sep !== ';' || v.replace('.', ',') !== own[ri][ci] || !/^-?\d+\.\d+$/.test(v))) was.push([ri, ci, own[ri][ci]]); }); });
   }
+  { const d = dottedColumns(rows, own0, sep, comma || tabs); rows = d.rows;
+    if (d.guess && !either && !quoted?.unclear) notes.push(t('{amount} may be a thousand and more or a decimal, and nothing else in the file tells which. Check these amounts.', { amount: d.guess })); }
+  if (codes.at.length) {
+    const mine = new Set(codes.at.map(([r, c]) => `${r},${c}`)), keep = was.filter(([r, c]) => !mine.has(`${r},${c}`)); was.length = 0; for (const w of keep) was.push(w);
+    rows = rows.map(r => r.slice());
+    for (const [r, c, code, v] of codes.at) { rows[r][c] = withCode(rows[r][c], code, v); if (rows[r][c] !== v && r < MAX_ROWS && c < MAX_COLS) was.push([r, c, v]); }
+    /* (what is said names the amount as it is in the file) */
+    const first = codes.at.find(([, , , v]) => /\d[.,]\d{3}(?!\d)/.test(v)); if (first) notes.forEach((n, i) => { const m = /\d[\d.,]* €/.exec(n)?.[0]; const own = m && codes.at.find(([, , , v]) => v.includes(m.slice(0, -2))); if (own) notes[i] = n.replace(m!, own[3].trim()); });
+  }
+  { const own = rows; rows = dayOrder(own); if (rows !== own) rows.forEach((r, ri) => { if (ri < MAX_ROWS) r.forEach((v, ci) => { if (ci < MAX_COLS && v !== own[ri][ci]) was.push([ri, ci, own[ri][ci]]); }); }); }
   if (rows.length > MAX_ROWS) { rows.length = MAX_ROWS; notes.push(t('The file has more than {rows} rows, the most a sheet holds; the rows after that were left out.', { rows: MAX_ROWS.toLocaleString(currentLang()) })); }
   let wide = 0;
   for (const r of rows) if (r.length > MAX_COLS) { wide = Math.max(wide, r.length); r.length = MAX_COLS; }

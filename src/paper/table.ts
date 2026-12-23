@@ -2,6 +2,7 @@
 // read as numbers; anything the reader was unsure of is flagged with the reason, never quietly guessed. A receipt's
 // items are added up and checked against the total printed on it.
 
+import { dayColumn } from '../database/model';
 import { newSheet, key, type Sheet } from '../office/sheet-io';
 import { addr } from '../office/formula';
 import { t } from '../i18n/i18n';
@@ -196,7 +197,6 @@ function slope(words: OcrWord[], tilt?: number): number {
   return Math.tan((best * Math.PI) / 180);
 }
 
-const DATE_HEAD = /^\s*(date|datum|fecha|data|dato|dátum|tarih|valuta|buchungstag|wert)\b/i;
 export function readPaper(paper: OcrWord[], tilt?: number): PaperTable {
   /* (rows are found on the page stood straight; where each cell is stays as on the page) */
   const k = slope(paper, tilt), words = k ? paper.map(w => ({ ...w, y: w.y - k * (w.x + w.w / 2), top: w.y })) : paper;
@@ -272,13 +272,12 @@ export function readPaper(paper: OcrWord[], tilt?: number): PaperTable {
       row[c] = fixed; nums[r][c] = n.v; curs[r][c] = n.cur;
     });
   }
-  /* 02.10 is the second of October where the column is headed so, or where all it has are days and months and some start
-     with a zero, as no price does: kept as written */
+  /* 02.10 is the second of October where the column is headed so, or where the amounts beside it have a decimal comma:
+     kept as written */
   for (let c = 0; c < cols.length; c++) {
-    const at = rows.map((_, r) => r).filter(r => nums[r][c] !== null), day = (r: number) => { const m = /^(\d{1,2})\.(\d{1,2})\.?$/.exec(rows[r][c].trim()); return !!m && Number(m[1]) >= 1 && Number(m[1]) <= 31 && Number(m[2]) >= 1 && Number(m[2]) <= 12; };
-    if (!at.length || !at.every(day)) continue;
-    const headed = rows.slice(0, at[0]).some(row => DATE_HEAD.test(row[c])), zeros = at.every(r => /^\d{2}\.\d{2}\.?$/.test(rows[r][c].trim())) && at.some(r => /^0/.test(rows[r][c].trim()));
-    if (headed || zeros) for (const r of at) { nums[r][c] = null; curs[r][c] = undefined; }
+    const at = rows.map((_, r) => r).filter(r => nums[r][c] !== null), comma = rows.some((row, r) => row.some((v, k) => k !== c && nums[r][k] !== null && /\d,\d{1,2}(?!\d)/.test(v)));
+    if (!at.length) continue;
+    if (dayColumn(rows.slice(0, at[0]).map(row => row[c]), at.map(r => rows[r][c]), comma)) for (const r of at) { nums[r][c] = null; curs[r][c] = undefined; }
   }
   const out: PaperTable = { rows, nums, money: false, curs, flags, boxes, kind: 'table' };
   moneyOf(out);

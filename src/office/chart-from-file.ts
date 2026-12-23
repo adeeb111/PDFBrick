@@ -23,7 +23,7 @@ export function pickBook(): Promise<{ name: string; book: Sheet[] } | null> {
       try {
         if (/\.(xlsx|xlsm)$/i.test(f.name)) resolve({ name: f.name, book: readXlsx(f.bytes) });
         /* (as Sheets opens one: text that starts with = stays text, and 1.250 in a file with decimal commas is a thousand) */
-        else resolve({ name: f.name, book: [tableSheet(readTable(f.bytes, f.name), 'Sheet1')] });
+        else { const tb = readTable(f.bytes, f.name); if (tb.notes.length) toast(`${f.name}: ${tb.notes[0]}`, 'bad'); resolve({ name: f.name, book: [tableSheet(tb, 'Sheet1')] }); }
       } catch (e) { toast(t('{name} could not be read: {why}', { name: f.name, why: (e as Error).message }), 'bad'); resolve(null); }
     };
     input.oncancel = () => resolve(null);

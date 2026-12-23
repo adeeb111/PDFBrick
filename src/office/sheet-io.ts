@@ -156,15 +156,17 @@ export const newSheet = (name: string): Sheet =>({ id: sheetId(), name, cells: n
 export const isCode = (v: string) => /^0\d+$/.test(v) || /^-?\d{16,}$/.test(v);
 /* 96.1 EUR, as Database writes its CSV, is an amount: its sign goes in front, where a cell's amount is read (as text it
    would be missing from every sum). The file's own spelling is kept for saving it back. */
+/* (CHF 5.00 has no sign: it is the number, formatted in that currency) */
+const CODED = /^(-?)(\d+(?:\.\d+)?) (CHF|USD|CAD|AUD|NZD|CNY|SEK|NOK|DKK|PLN|CZK|HUF|RON|TRY|ZAR|HKD|SGD|MXN|BRL|INR)$/;
 const CODE_SIGN: Record<string, string> = { EUR: '€', GBP: '£', JPY: '¥', '¥': '¥', $: '$' };
 function signedCodes(t: Pick<Delimited, 'rows' | 'text' | 'was'>): Pick<Delimited, 'rows' | 'text' | 'was'> {
-  const was = [...(t.was ?? [])], here = new Set<string>(), guarded = new Set(t.text.map(([r, c]) => key(r, c)));
+  const was = [...(t.was ?? [])], had = new Map(was.map(([r, c, w]) => [key(r, c), w])), here = new Set<string>(), guarded = new Set(t.text.map(([r, c]) => key(r, c)));
   const rows = t.rows.map((r, ri) => {
     let out = r;
     r.forEach((v, ci) => {
       const m = /^(-?)(\d+(?:\.\d+)?) (EUR|GBP|JPY|¥|\$)$/.exec(v); if (!m || (/^0\d/.test(m[2]))) return;
       if (out === r) out = r.slice();
-      out[ci] = `${m[1]}${CODE_SIGN[m[3]]}${m[2]}`; here.add(key(ri, ci)); was.push([ri, ci, guarded.has(key(ri, ci)) ? `'${v}` : v]);
+      out[ci] = `${m[1]}${CODE_SIGN[m[3]]}${m[2]}`; here.add(key(ri, ci)); was.push([ri, ci, had.get(key(ri, ci)) ?? (guarded.has(key(ri, ci)) ? `'${v}` : v)]);
     });
     return out;
   });
@@ -173,13 +175,19 @@ function signedCodes(t: Pick<Delimited, 'rows' | 'text' | 'was'>): Pick<Delimite
 /** The rows of a CSV or TSV file as a sheet (see readTable: a file with ; between fields is one saved where the comma
  *  is the decimal mark, so its 1,25 and 1.234,56 are numbers 1.25 and 1234.56). */
 export function tableSheet(file: Pick<Delimited, 'rows' | 'text' | 'was'>, name: string): Sheet {
-  const s = newSheet(name), t = signedCodes(file);
+  const s = newSheet(name), t = signedCodes(file), coded: [string, string, string][] = [], first = new Map((file.was ?? []).map(([r, c, w]) => [key(r, c), w]));
   /* an apostrophe in front is the text's own ('tis), unless it guards a sign, as PDFBrick's own CSV writes '=… */
   t.rows.forEach((r, ri) => r.forEach((v, ci) => v !== '' && s.cells.set(key(ri, ci), /^'(?![=+\-@\t\r])/.test(v) ? `'${v}` : v)));
   /* an amount in euros, pounds or yen keeps its sign on screen, as one typed into a cell does */
   t.rows.forEach((r, ri) => r.forEach((v, ci) => { const m = /^[-(]? ?([€£¥])|([€£¥])\s*$/.exec(v); if (m && typeof literal(v) === 'number') s.styles.set(key(ri, ci), { fmt: 'currency', cur: CUR_SYMBOL[m[1] ?? m[2]] }); }));
   for (const [r, c] of t.text) s.styles.set(key(r, c), { fmt: 'text' });
+  const guarded = new Set(t.text.map(([r, c]) => key(r, c)));
+  t.rows.forEach((r, ri) => r.forEach((v, ci) => {
+    const m = /[A-Z]{3}$/.test(v) ? CODED.exec(v) : null; if (!m || /^0\d/.test(m[2]) || guarded.has(key(ri, ci))) return;
+    const own = m[1] + m[2]; s.cells.set(key(ri, ci), own); s.styles.set(key(ri, ci), { fmt: 'currency', cur: m[3] }); coded.push([key(ri, ci), own, first.get(key(ri, ci)) ?? v]);
+  }));
   if (t.was) s.was = Object.fromEntries(t.was.map(([r, c, w]) => [key(r, c), [t.rows[r][c], w]]));
+  for (const [k, own, w] of coded) (s.was ??= {})[k] = [own, w];
   /* text from a file that starts with = is text, never a live formula (any program's, not only PDFBrick's '=); so is a
      code: its zeros in front, and every digit of a long one, stay as written */
   t.rows.forEach((r, ri) => r.forEach((v, ci) => { if (v.startsWith('=') || isCode(v)) s.styles.set(key(ri, ci), { fmt: 'text' }); }));

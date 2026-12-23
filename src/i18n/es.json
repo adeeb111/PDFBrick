@@ -10934,5 +10934,9 @@
   "Working late tonight, {addr}.": "Trabajando hasta tarde, {addr}.",
   "You're up early, {addr}.": "Has madrugado, {addr}.",
   "This file is signed. With your changes, its signatures no longer match it.": "Este archivo está firmado. Con sus cambios, las firmas ya no le corresponden.",
-  "Use another password for the permissions: with the same one, anyone who opens the file could lift the limits.": "Use otra contraseña para los permisos: con la misma, cualquiera que abra el archivo podría quitar los límites."
+  "Use another password for the permissions: with the same one, anyone who opens the file could lift the limits.": "Use otra contraseña para los permisos: con la misma, cualquiera que abra el archivo podría quitar los límites.",
+  "Check these files too: {files}.": "Revisa también estos archivos: {files}.",
+  "The row {label} adds up to nothing here, so it is counted.": "La fila {label} no es la suma de nada aquí, así que se cuenta.",
+  "{n} total row is not counted.|{n} total rows are not counted.": "{n} fila de total no se cuenta.|{n} filas de total no se cuentan.",
+  "{n} value could not be read, so it is not counted: {value}.|{n} values could not be read, so they are not counted: {value}…": "{n} valor no se pudo leer y no se cuenta: {value}.|{n} valores no se pudieron leer y no se cuentan: {value}…"
 }

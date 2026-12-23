@@ -120,6 +120,16 @@ export function dateOrder(xs: string[]): Order | 'mixed' | 'doubt' | null {
 /** A column's own order, or the one given (this PC's) where it does not show; none for a column that has both. */
 const orderFor = (xs: string[], given: Order = localOrder()): Order | null => { const o = dateOrder(xs); return o === 'dmy' || o === 'mdy' ? o : o === 'mixed' ? null : given; };
 
+/* a heading that says dates: Date, Invoice date, Datum; not Date hours, nor Wert and Data, which head amounts too */
+const DATE_WORD = /^(?:[\p{L}.]+\s+)?(?:date|datum|fecha|dato|dátum|tarih|valuta|buchungstag|buchungsdatum|rechnungsdatum|التاريخ|তারিখ|日期)(?:\s+(?:paid|due|sent|used|issued|of\s+\p{L}+|d['’e]\s*\p{L}+))?\s*[:.]?$/iu;
+const DAY = /^(\d{1,2})\.(\d{1,2})\.?$/;
+/** Whether a column of 02.10, 12.11 holds days and months and not amounts: every one can be a date, and the heading says
+ *  so, or they are written with a zero in front beside amounts with a decimal comma. One answer for the whole column. */
+export function dayColumn(heads: string[], cells: string[], commaBeside = false): boolean {
+  const xs = cells.map(x => x.trim()).filter(Boolean);
+  return xs.length > 0 && xs.every(x => { const m = DAY.exec(x); return !!m && +m[1] >= 1 && +m[1] <= 31 && +m[2] >= 1 && +m[2] <= 12; }) && ((commaBeside && xs.every(x => /^\d{2}\.\d{2}\.?$/.test(x)) && xs.some(x => /^0|\.0/.test(x))) || heads.some(h => DATE_WORD.test(h.trim())));
+}
+
 const index = new WeakMap<Row[], Map<string, Row>>();
 /** A record by its id. */
 export function rowOf(t: Table | undefined, id: string): Row | undefined {

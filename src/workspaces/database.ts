@@ -598,19 +598,23 @@ export async function importFile(f: { name: string; bytes: Uint8Array }) {
       else toast(t('{name} opened: {n} tables.', { name: f.name, n: b.tables.length }), 'ok');
       return;
     }
-    const io = await import('../office/sheet-io'), { MAX_ROWS, tooMany } = await import('../database/sqlite'), grids: { name: string; rows: string[][] }[] = [];
+    const io = await import('../office/sheet-io'), { MAX_ROWS, tooMany } = await import('../database/sqlite'), grids: { name: string; rows: string[][] }[] = []; let check = '';
     if (/\.(xlsx|xlsm)$/i.test(f.name)) {
       /* (one row past the most a table holds, so a longer sheet is refused below, never cut) */
       const { gridsOf } = await import('../office/book-calc'), { dataText } = await import('../office/formula');
       for (const g of gridsOf(io.readXlsx(f.bytes), { rows: MAX_ROWS + 2, cols: 16_384 }, dataText)) grids.push({ name: g.name, rows: g.rows });
-    } else grids.push({ name: f.name.replace(/\.[^.]+$/, ''), rows: (await import('../office/delimited')).readTable(f.bytes, f.name).rows }); /* (read as Sheets reads it: 1.250 in a file with decimal commas is a thousand) */
+    } else {
+      /* (read as Sheets reads it: 1.250 in a file with decimal commas is a thousand; what is said of the file there is said here too) */
+      const D = await import('../office/delimited'), tb = D.readTable(f.bytes, f.name); check = tb.notes[0] ?? '';
+      grids.push({ name: f.name.replace(/\.[^.]+$/, ''), rows: D.settled(tb.rows) });
+    }
     for (const g of grids) if (g.rows.length - 1 > MAX_ROWS) { toast(tooMany(g.name, g.rows.length - 1).message, 'bad'); return; }
     const order = await askOrder(grids.flatMap(g => M.doubtfulDates(g.rows))); if (order === null) return;
     const made = grids.filter(g => g.rows.length).map(g => M.tableFrom(g.name, g.rows, order));
     if (!made.length) { toast(t('{name} has no rows to bring in.', { name: f.name })); return; }
     change(b => { if (starterOnly(b)) b.tables = []; b.tables.push(...made); }, 'all');
     tableId = made[0].id; viewId = ''; draw();
-    toast(tn(made[0].rows.length, '{n} record brought in from {name}.', '{n} records brought in from {name}.', { name: f.name }), 'ok');
+    toast(tn(made[0].rows.length, '{n} record brought in from {name}.', '{n} records brought in from {name}.', { name: f.name }) + (check ? ` ${check}` : ''), check ? 'bad' : 'ok');
   } catch (e) { toast(t('{name} could not be brought in: {reason}', { name: f.name, reason: (e as Error).message }), 'bad'); }
 }
 /** A database that holds only the empty table it started with: what is brought in takes that table's place. */

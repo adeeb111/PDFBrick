@@ -12893,5 +12893,9 @@
   "Working late tonight, {addr}.": "عمل متأخر الليلة، {addr}.",
   "You're up early, {addr}.": "استيقاظ مبكر اليوم، {addr}.",
   "This file is signed. With your changes, its signatures no longer match it.": "هذا الملف موقَّع. بعد تعديلاتك لن تطابقه توقيعاته.",
-  "Use another password for the permissions: with the same one, anyone who opens the file could lift the limits.": "استخدم كلمة مرور أخرى للأذونات: بالكلمة نفسها يمكن لأي شخص يفتح الملف رفع القيود."
+  "Use another password for the permissions: with the same one, anyone who opens the file could lift the limits.": "استخدم كلمة مرور أخرى للأذونات: بالكلمة نفسها يمكن لأي شخص يفتح الملف رفع القيود.",
+  "Check these files too: {files}.": "تحقق من هذه الملفات أيضًا: {files}.",
+  "The row {label} adds up to nothing here, so it is counted.": "الصف {label} ليس مجموع أي شيء هنا، لذلك تم احتسابه.",
+  "{n} total row is not counted.|{n} total rows are not counted.": "لم يُحتسب {n} من صفوف المجموع.|لم تُحتسب {n} من صفوف المجموع.",
+  "{n} value could not be read, so it is not counted: {value}.|{n} values could not be read, so they are not counted: {value}…": "تعذرت قراءة {n} قيمة فلم تُحتسب: {value}.|تعذرت قراءة {n} قيم فلم تُحتسب: {value}…"
 }

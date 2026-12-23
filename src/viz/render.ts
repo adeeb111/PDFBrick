@@ -5,7 +5,7 @@
 import { t, tn, locale } from '../i18n/i18n';
 import { todayHere } from '../core/today';
 import { chartSvg, niceStep, ticks, PALETTE, type ChartType, type ChartOpts } from '../office/chart';
-import { currencies, signFor } from '../office/dashboard-data';
+import { currencies, leftOut, signFor, totalRows } from '../office/dashboard-data';
 import { amount } from '../database/model';
 import { isViz, rowsOf, ROLES, fieldData, dayOf, num, MAP_KINDS, type Kind, type Fields, type MapKind } from './data';
 
@@ -43,10 +43,13 @@ const scaleKey = (x: number, y: number, lo: number, hi: number, id = `vk${(keys 
 /** Draws a kind of chart from a table (names in the first row) and the columns its fields read. */
 export async function vizSvg(kind: Kind, grid: string[][], f: Fields, title: string, W: number, H: number, o: VizOpts = {}): Promise<Drawn> {
   /* amounts in several currencies cannot share a chart: 100 $ and 100 € would be added up, or drawn as the same size */
+  /* the parts of a whole: a table's own totals are no parts of it */
+  const sums = kind === 'pie' || kind === 'treemap' ? totalRows(grid.slice(1), (r, c) => num(r[c] ?? '')) : undefined, first = sums ? leftOut(sums) : [];
+  if (sums?.out.size) grid = [grid[0], ...grid.slice(1).filter((_, i) => !sums.out.has(i))];
   const mixed = severalCurrencies(kind, grid, f);
   if (mixed) return { svg: frame(W, H, title, lines(W, H, t('The amounts are in {n} currencies ({names}), so they are not added together.', { n: mixed.length, names: mixed.join(', ') }))), notes: [] };
-  if (!isViz(kind)) return { svg: chartSvg(kind as ChartType, fieldData(kind as ChartType, grid, f), title, W, H, o.chart), notes: [] };
-  const top = title ? 36 : 12, notes: string[] = [];
+  if (!isViz(kind)) return { svg: chartSvg(kind as ChartType, fieldData(kind as ChartType, grid, f), title, W, H, o.chart), notes: first };
+  const top = title ? 36 : 12, notes: string[] = first;
   const body = await DRAW[kind]({ grid, f, W, H, top, o, notes });
   return { svg: frame(W, H, title, body), notes };
 }

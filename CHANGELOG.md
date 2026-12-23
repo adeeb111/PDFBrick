@@ -86,6 +86,10 @@ Holds everything made for 1.2.1, which was not released.
   different; both called such pages the same
 - Saving a signed PDF that was changed asks first, as its signatures no longer match. Add password: the permissions need a
   password of their own. A long watermark is made to fit its page. Page ranges take 1–3 and other digits
+- Amounts are read one way in Sheets, Database, Dashboard and Tables to Excel: €1.659 beside 40.00 stays a price per litre,
+  1.250 EUR in a file with 12,50 EUR is a thousand and more. Where nothing tells, the app says so
+- Dashboard leaves subtotal and total rows out of its sums and says so, and names values it could not read
+- A CSV with 13/02 in its date column is read day first throughout. 5 typed in a percent cell is 5%
 - A PDF whose page is cut short says which page. Scan asks before it leaves out a page that looks scanned twice
 - Web Studio: code typed in the pane is saved with the page. Notes to Markdown: Todo and TODO are two files on Windows
 - Ask: rotate only landscape pages and compress, or compress and stamp the first page, is one plan

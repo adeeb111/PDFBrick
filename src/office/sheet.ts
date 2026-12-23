@@ -692,6 +692,8 @@ export function openSheet(file?: { name: string; bytes: Uint8Array }, wb?: Workb
      * held as \r\n back as \n, so that counts as left as it was too) */
     const shown = rawHere(sel.r, sel.c);
     v = v === shown || v === shown.replace(/\r\n?/g, '\n') ? sheet().cells.get(key(sel.r, sel.c)) ?? '' : sheet().styles.get(key(sel.r, sel.c))?.fmt === 'text' ? typedCommas(v) : taken(typedHere(v));
+    /* (5 typed in a cell formatted as a percentage is 5%, 0.5 is 50%, as in Excel) */
+    if (sheet().styles.get(key(sel.r, sel.c))?.fmt === 'percent' && v !== sheet().cells.get(key(sel.r, sel.c)) && /^\s*-?[\d,]+(\.\d+)?\s*$/.test(v)) { const n = literal(v.trim()); if (typeof n === 'number' && Math.abs(n) >= 1) v = `${n}%`; }
     if (locked(sheet(), sel.r, sel.c) && v !== (sheet().cells.get(key(sel.r, sel.c)) ?? '')) { toast(PROTECTED(), 'bad'); grid.focus({ preventScroll: true }); draw(); return false; }
     if (spillGuard(sel.r, sel.c, v)) { grid.focus({ preventScroll: true }); draw(); return false; }
     // a value the cell's data validation does not allow: refused, asked about, or only said, as the rule says
@@ -1500,7 +1502,11 @@ export function openSheet(file?: { name: string; bytes: Uint8Array }, wb?: Workb
     const v = await askForm(t('Join columns'), [{ k: 'select', id: 'sep', label: t('Between the values'), value: ' ', raw: true, options: [[' ', t('A space')], [', ', t('A comma')], ['; ', t('A semicolon')], ['', t('Nothing')], ['\n', t('A new line')]] }], t('Join'), t('Each row\'s values go into column {col}, as shown; the other columns are emptied.', { col: colName(g.c1) }));
     if (!v) return;
     freshValues(); commit();
-    const n = joinColumns(sheet(), g, String(v.sep), (r, c) => shownText(r, c));
+    const n = joinColumns(sheet(), g, String(v.sep), (r, c) => {
+      /* (a long number shows shortened, 1.23457E+18: its digits are joined, as they are in the cell) */
+      const shown = shownText(r, c), raw = sheet().cells.get(key(r, c)) ?? ''; if (!/\dE[+-]\d/.test(shown)) return shown;
+      const n = calc.value(sheet().name, r, c); return /^-?\d+$/.test(raw) ? raw : typeof n === 'number' && Math.abs(n) < 1e21 ? n.toLocaleString('en-US', { useGrouping: false, maximumSignificantDigits: 15 }) : shown;
+    });
     dirty = true; draw(); toast(tn(n, '{n} row joined.', '{n} rows joined.'));
   }
   async function combineFiles() {
@@ -1510,7 +1516,7 @@ export function openSheet(file?: { name: string; bytes: Uint8Array }, wb?: Workb
     if (files.length > 200) { toast(t('Pick up to 200 files at a time.'), 'bad'); return; }
     const v = await askForm(t('Combine files'), [{ k: 'check', id: 'head', label: t('Each file starts with a row naming its columns'), value: true }], t('Combine'), tn(files.length, 'The rows of {n} file go on a new sheet, each with the file it came from.', 'The rows of {n} files go on a new sheet, each with the file it came from.'));
     if (!v) return;
-    const tables: { name: string; rows: string[][] }[] = [], bad: string[] = [], firstOnly: string[] = [], cut: string[] = [];
+    const tables: { name: string; rows: string[][] }[] = [], bad: string[] = [], firstOnly: string[] = [], cut: string[] = [], check: string[][] = [];
     for (const f of files) {
       try {
         if (/\.xls[xm]$/i.test(f.name)) {
@@ -1518,7 +1524,7 @@ export function openSheet(file?: { name: string; bytes: Uint8Array }, wb?: Workb
           if (all.length > 1) firstOnly.push(f.name);
           const got = rowsToCombine(all, !!v.head); if (got.cut) cut.push(f.name);
           tables.push({ name: f.name, rows: got.rows });
-        } else tables.push({ name: f.name, rows: readTable(f.bytes, f.name).rows });
+        } else { const tb = readTable(f.bytes, f.name); tables.push({ name: f.name, rows: tb.rows }); if (tb.notes.length) check.push([f.name, tb.notes[0]]); }
       } catch { bad.push(f.name); }
     }
     const { rows, odd } = combineTables(tables, !!v.head, t('File'));
@@ -1536,7 +1542,9 @@ export function openSheet(file?: { name: string; bytes: Uint8Array }, wb?: Workb
     if (bad.length) notes.push(t('These files could not be read: {files}.', { files: bad.join(', ') }));
     if (firstOnly.length) notes.push(t('Only the first sheet of these workbooks was used: {files}.', { files: firstOnly.join(', ') }));
     if (cut.length) notes.push(t('Only the first 200,000 rows of these files were used: {files}.', { files: cut.join(', ') }));
-    toast(notes.join(' '), odd.length || bad.length || firstOnly.length || cut.length ? 'bad' : undefined);
+    if (check.length) notes.push(`${check[0][0]}: ${check[0][1]}`);
+    if (check.length > 1) notes.push(t('Check these files too: {files}.', { files: check.slice(1).map(x => x[0]).join(', ') }));
+    toast(notes.join(' '), check.length || odd.length || bad.length || firstOnly.length || cut.length ? 'bad' : undefined);
   }
   async function seekGoal() {
     const s = sheet(), here = s.cells.get(key(sel.r, sel.c)) ?? '';

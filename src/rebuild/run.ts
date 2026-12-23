@@ -7,7 +7,7 @@ import { extract } from './extract';
 import { stripText } from '../core/content';
 import { buildDocx } from './docx';
 import { buildPptx } from './pptx';
-import { buildXlsx, csvCell } from './xlsx';
+import { buildXlsx, csvCell, unclearAmount } from './xlsx';
 
 async function pageImages(ctx: ToolContext, bytes: Uint8Array, dpi: number): Promise<Uint8Array[]> {
   return ctx.renderer.withDoc(bytes, async (e, doc) => {
@@ -78,5 +78,7 @@ export async function tablesToExcel(ctx: ToolContext) {
     return;
   }
   ctx.download(`${baseName(ctx.docName())}.xlsx`, buildXlsx(sheets, baseName(ctx.docName())), 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
-  ctx.toast(tn(sheets.length, 'Excel file saved with {n} sheet.', 'Excel file saved with {n} sheets.') + rest);
+  /* (an amount nothing in the document tells how to read is said) */
+  const either = unclearAmount(sheets), check = either ? ` ${t('{amount} may be a thousand and more or a decimal, and nothing else in the file tells which. Check these amounts.', { amount: either })}` : '';
+  ctx.toast(tn(sheets.length, 'Excel file saved with {n} sheet.', 'Excel file saved with {n} sheets.') + check + rest);
 }
