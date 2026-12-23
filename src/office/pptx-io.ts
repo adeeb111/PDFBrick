@@ -92,7 +92,7 @@ function htmlParas(html: string, cut?: { w: number; parts: Part[] }, link?: (url
     // the height this paragraph takes, from its largest text, so a table after it is placed below it
     if (cut) height += textHeight(nodes.map(n => ((n as Element).tagName === 'BR' ? '\n' : n.textContent ?? '')).join('').replace(/\n$/, ''), largest(el, size ?? 18), cut.w - (bullet === undefined ? 0 : 22 * (lvl + 1)));
     const marL = 285750 * (lvl + 1);
-    paras.push(`<a:p><a:pPr${bullet !== undefined ? ` marL="${marL}"${lvl ? ` lvl="${Math.min(8, lvl)}"` : ''} indent="-285750"` : ''}${algn ? ` algn="${algn}"` : ''}${(el.closest('[dir]')?.getAttribute('dir') ?? '').toLowerCase() === 'rtl' ? ' rtl="1"' : ''}>${bu}</a:pPr>${runs(nodes, { ...around, size, color: rgbHex(s.color) || around?.color, b: parseInt(s.fontWeight) >= 600 || around?.b })}</a:p>`);
+    paras.push(`<a:p><a:pPr${bullet !== undefined ? ` marL="${marL}"${lvl ? ` lvl="${Math.min(8, lvl)}"` : ''} indent="-285750"` : ''}${algn ? ` algn="${algn}"` : ''}${(el.closest('[dir]')?.getAttribute('dir') ?? '').toLowerCase() === 'rtl' ? ' rtl="1"' : ''}>${bu}</a:pPr>${runs(nodes, { ...around, size, color: rgbHex(s.color) || around?.color, b: parseInt(s.fontWeight) >= 600 || around?.b, i: s.fontStyle === 'italic' || around?.i, font: s.fontFamily ? s.fontFamily.split(',')[0].replace(/["']/g, '').trim() || around?.font : around?.font })}</a:p>`);
     for (const p of pics) split(p);
   };
   const some = (nodes: Node[]) => nodes.some(n => n.nodeType === 1 || (n.nodeType === 3 && (n as Text).data.trim()));
@@ -279,13 +279,15 @@ export function slidesToPptx(pages: DPage[], size: { w: number; h: number }, tit
     layer++;
     for (const b of p.boxes) {
       const bb = bbOf(b), geom = b.shape === 'circle' || b.shape === 'stamp' ? 'ellipse' : b.shape === 'cloud' ? 'cloud' : b.shape === 'diamond' ? 'diamond' : b.shape === 'slant' ? 'parallelogram' : 'roundRect';
+      /* corners as round as they are drawn here (6 pt): PowerPoint's own are a sixth of the shorter side, a lot on a large box */
+      const side = Math.min(b.w, b.h), round = geom === 'roundRect' && side > 36 && b.shape !== 'router' ? `<a:avLst><a:gd name="adj" fmla="val ${Math.round((6 / side) * 100000)}"/></a:avLst>` : '<a:avLst/>';
       // a box that jumps to a page jumps to that slide in PowerPoint too
       const go = typeof b.go === 'number' && b.go >= 1 && b.go <= pages.length ? `rIdGo${rels.length}` : '';
       if (go) rels.push(`<Relationship Id="${go}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/slide" Target="slide${b.go}.xml"/>`);
       const lines = [...(b.text || ' ').split('\n'), ...Object.entries(b.props ?? {}).filter(([, v]) => v).map(([k, v]) => `${k}: ${v}`)];
       /* text too long for its shape is made smaller in it, as PowerPoint does, not run over its edges */
       const fs = b.fs ?? 11, need = textHeight(lines.join('\n'), fs, b.w - 7.2) + 7.2, fit = need > b.h ? ` fontScale="${Math.max(25, Math.floor((b.h / need) * 100)) * 1000}"` : '';
-      add(b.id, () => `<p:sp><p:nvSpPr><p:cNvPr id="${newId()}" name="${x(b.text || 'Shape')}">${go ? `<a:hlinkClick r:id="${go}" action="ppaction://hlinksldjump"/>` : ''}</p:cNvPr><p:cNvSpPr/><p:nvPr/></p:nvSpPr><p:spPr>${xfrm(bb.left, bb.top, b.w, b.h)}<a:prstGeom prst="${geom}"><a:avLst/></a:prstGeom>${b.fill && b.fill !== 'none' ? `<a:solidFill><a:srgbClr val="${hex6(b.fill)}">${alphaXml(b.op)}</a:srgbClr></a:solidFill>` : b.fill || b.icon ? '<a:noFill/>' : `<a:solidFill><a:srgbClr val="FFFFFF">${alphaXml(b.op)}</a:srgbClr></a:solidFill>`}<a:ln w="19050"><a:solidFill><a:srgbClr val="${hex6(b.color ?? '#1F5FD6')}">${alphaXml(b.op)}</a:srgbClr></a:solidFill></a:ln></p:spPr><p:txBody><a:bodyPr wrap="square" lIns="45720" tIns="45720" rIns="45720" bIns="45720" anchor="ctr"><a:normAutofit${fit}/></a:bodyPr><a:lstStyle/>${lines.map((l, li) => `<a:p><a:pPr algn="ctr"/><a:r><a:rPr lang="en-US" sz="${Math.round((b.fs ?? 11) * (li >= (b.text || ' ').split('\n').length ? 85 : 100))}" b="${b.b === false || li >= (b.text || ' ').split('\n').length ? 0 : 1}"><a:solidFill><a:srgbClr val="${b.fill === 'none' || b.icon ? hex6(pageInk(p)) : '16181D'}"/></a:solidFill></a:rPr><a:t>${x(l)}</a:t></a:r></a:p>`).join('')}</p:txBody></p:sp>`);
+      add(b.id, () => `<p:sp><p:nvSpPr><p:cNvPr id="${newId()}" name="${x(b.text || 'Shape')}">${go ? `<a:hlinkClick r:id="${go}" action="ppaction://hlinksldjump"/>` : ''}</p:cNvPr><p:cNvSpPr/><p:nvPr/></p:nvSpPr><p:spPr>${xfrm(bb.left, bb.top, b.w, b.h)}<a:prstGeom prst="${geom}">${round}</a:prstGeom>${b.fill && b.fill !== 'none' ? `<a:solidFill><a:srgbClr val="${hex6(b.fill)}">${alphaXml(b.op)}</a:srgbClr></a:solidFill>` : b.fill || b.icon ? '<a:noFill/>' : `<a:solidFill><a:srgbClr val="FFFFFF">${alphaXml(b.op)}</a:srgbClr></a:solidFill>`}<a:ln w="19050"><a:solidFill><a:srgbClr val="${hex6(b.color ?? '#1F5FD6')}">${alphaXml(b.op)}</a:srgbClr></a:solidFill></a:ln></p:spPr><p:txBody><a:bodyPr wrap="square" lIns="45720" tIns="45720" rIns="45720" bIns="45720" anchor="ctr"><a:normAutofit${fit}/></a:bodyPr><a:lstStyle/>${lines.map((l, li) => `<a:p><a:pPr algn="ctr"/><a:r><a:rPr lang="en-US" sz="${Math.round((b.fs ?? 11) * (li >= (b.text || ' ').split('\n').length ? 85 : 100))}" b="${b.b === false || li >= (b.text || ' ').split('\n').length ? 0 : 1}"><a:solidFill><a:srgbClr val="${b.fill === 'none' || b.icon ? hex6(pageInk(p)) : '16181D'}"/></a:solidFill></a:rPr><a:t>${x(l)}</a:t></a:r></a:p>`).join('')}</p:txBody></p:sp>`);
     }
     layer++;
     for (const l of p.links) {
@@ -1016,7 +1018,7 @@ function txHtml(tb: Element, defaultSize = 18, styles: Element[] = [], linkOf?: 
     while (open.length && open[open.length - 1].lvl > it.lvl) close();
     if (open.length && open[open.length - 1].lvl === it.lvl && open[open.length - 1].kind !== it.kind) close();
     if (open.length && open[open.length - 1].lvl === it.lvl) html += '</li>';
-    else { html += it.kind.startsWith('ol') ? `<ol style="margin:0;padding-left:22px;list-style-type:${it.kind.slice(3)}">` : it.kind.length > 3 ? `<ul style="margin:0;padding-left:22px;list-style-type:&quot;${esc(it.kind.slice(3))} &quot;">` : '<ul style="margin:0;padding-left:22px">'; open.push({ kind: it.kind, lvl: it.lvl }); }
+    else { html += it.kind.startsWith('ol') ? `<ol style="margin:0;padding-${it.html.startsWith('<li dir') ? 'right' : 'left'}:22px;list-style-type:${it.kind.slice(3)}">` : it.kind.length > 3 ? `<ul style="margin:0;padding-${it.html.startsWith('<li dir') ? 'right' : 'left'}:22px;list-style-type:&quot;${esc(it.kind.slice(3))} &quot;">` : `<ul style="margin:0;padding-${it.html.startsWith('<li dir') ? 'right' : 'left'}:22px">`; open.push({ kind: it.kind, lvl: it.lvl }); }
     html += it.html;
   }
   while (open.length) close();
