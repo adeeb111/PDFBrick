@@ -61,4 +61,14 @@ describe('amounts in several currencies are never added together (OC-01)', () =>
     const back = readXlsx(writeXlsx(paperBook([{ page: 0, t }]), 'x'))[0];
     expect([back.styles.get('0,2')?.fmt, back.styles.get('0,3')?.cur, back.styles.get('1,3')?.cur]).toEqual([undefined, 'USD', 'EUR']);
   });
+
+  it('a list with no total asks about a line whose amount was not read, and not about the words under the list', () => {
+    const list = [['Coffee', 'USD', '4.50'], ['Sandwich', 'USD', '9.25'], ['Water', 'EUR', '2.00'], ['Magazine', 'EUR', '6.40'], ['Cake', '', ''], ['', '', ''], ['Thank you', '', '']];
+    const asked = (rows: string[][]) => read(rows, C3).flags.filter(f => f.why.startsWith('no amount was read'));
+    expect(asked(list).map(f => [f.r, f.c, f.why])).toEqual([[4, 2, 'no amount was read for Cake: the sums leave it out']]);
+    expect(asked(list.map(r => (r[0] === 'Cake' ? ['Cake', 'USD', '5.25'] : r)))).toEqual([]);
+    expect(asked(list.map(r => (r[0] === 'Sandwich' ? ['Sandwich', '', ''] : r[0] === 'Cake' ? ['Cake', 'USD', '5.25'] : r))).map(f => f.r)).toEqual([1]);
+    /* typed in, it is in its sum and the question goes */
+    const t = read(list, C3); settle(t, 4, 2, 'USD 5.25'); expect(t.flags.some(f => f.why.startsWith('no amount'))).toBe(false); expect(below(t).out.map(o => o[1])).toEqual([19, 8.4]);
+  });
 });

@@ -24,6 +24,7 @@ Holds everything made for 1.2.1, which was not released.
   left out
 - Word to PDF by PDFBrick: a picture not read in time was missing from the PDF
 - An AI app that asked for the settings of Word to PDF left Word running out of sight
+- Paper to Data: a list with no total says which line had no amount read, instead of leaving it out of the sum unsaid
 - Uninstalling now and then left the earlier versions of saved files on the PC
 - 86 findings on 1.2.0: Excel, Paper to Data and OCR, Print Studio, PDF page tools, projects, Brick Graph, Word, Slides,
   Web Studio and the page reader

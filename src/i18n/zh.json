@@ -9594,6 +9594,7 @@
   ".bricknote, to move or back up. It holds the folder names of linked files.": ".bricknote，用于转移或备份。其中包含已链接文件的文件夹名称。",
   "the currency \"{text}\" could not be read": "无法识别货币“{text}”",
   "\"{text}\" could not be read as an amount, so it is in no sum": "“{text}”无法识别为金额，因此未计入任何合计",
+  "no amount was read for {lines}: the sums leave it out": "未读取到 {lines} 的金额：合计中未包含",
   "the paper names {list}, but not which amounts are in which: they are not added up": "纸上写有 {list}，但未说明各金额属于哪种货币，因此未相加",
   "Drawing sheets": "绘图页",
   "Main window": "主窗口",

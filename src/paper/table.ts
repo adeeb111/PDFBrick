@@ -394,6 +394,18 @@ function receipt(tb: PaperTable) {
     if (/\d[./-]\d{1,2}[./-]\d|\d:\d{2}|%|\d\s*[x×@]|[x×@]\s*\d|\d{7}|^\D*0\d+$/i.test(v)) return;
     tb.flags.push({ r, c: amountCol, why: t('"{text}" could not be read as an amount, so it is in no sum', { text: v }), sum: true });
   });
+  /* a list with no total has nothing to show that an amount was missed: a line without one among the amounts, or right
+     under the last at the same line spacing ("Thank you" stands further down), is asked about, once for all of them */
+  const unread = (rows: number[]) => {
+    const top = (r: number) => tb.boxes[r].find((x, c) => x && c < amountCol)?.y, last = rows.at(-1)!;
+    const gaps = rows.slice(1).map((r, i) => ((top(r) ?? NaN) - (top(rows[i]) ?? NaN)) / (r - rows[i])).filter(Number.isFinite).sort((x, y) => x - y), usual = gaps[gaps.length >> 1];
+    const none: number[] = [];
+    for (let r = rows[0] + 1; r < tb.rows.length; r++) {
+      if (r > last && !((top(r) ?? NaN) - (top(r - 1) ?? NaN) <= usual * 1.4)) break;
+      if (amount(r) === null && label(r) && !tb.rows[r][amountCol].trim()) none.push(r);
+    }
+    if (none.length) tb.flags.push({ r: none[0], c: amountCol, why: t('no amount was read for {lines}: the sums leave it out', { lines: none.slice(0, 3).map(label).join(', ') + (none.length > 3 ? ' …' : '') }), sum: true });
+  };
   // the last total line on the paper is the total (a "Total" higher up may be a running one), but once it is paid the
   // receipt is added up: "Balance due 0.00" under the cash and the change is what is left to pay
   let totalRow = -1;
@@ -412,6 +424,7 @@ function receipt(tb: PaperTable) {
     tb.receipt = { amountCol, items: rows, totalRow: -1, against: -1, sum: 0, printed: null, mixed: kinds.map(cur => ({ cur: cur ?? '', rows: rows.filter((_, i) => marks[i] === cur) })) };
     tb.flags.push({ r: rows.at(-1)!, c: amountCol, why: several(kinds), sum: true });
     left(rows[0], rows.at(-1)!);
+    unread(rows);
     return;
   }
   tb.kind = 'receipt';

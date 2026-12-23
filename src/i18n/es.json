@@ -10900,6 +10900,7 @@
   ".bricknote, to move or back up. It holds the folder names of linked files.": ".bricknote, para mover o guardar como copia. Incluye los nombres de carpeta de los archivos vinculados.",
   "the currency \"{text}\" could not be read": "no se pudo leer la moneda «{text}»",
   "\"{text}\" could not be read as an amount, so it is in no sum": "«{text}» no se pudo leer como importe, así que no está en ninguna suma",
+  "no amount was read for {lines}: the sums leave it out": "no se leyó ningún importe para {lines}: las sumas no lo incluyen",
   "the paper names {list}, but not which amounts are in which: they are not added up": "el papel menciona {list}, pero no qué importes están en cada moneda: no se suman",
   "Drawing sheets": "Hojas del dibujo",
   "Main window": "Ventana principal",

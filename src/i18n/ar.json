@@ -12859,6 +12859,7 @@
   ".bricknote, to move or back up. It holds the folder names of linked files.": ".bricknote للنقل أو النسخ الاحتياطي. يحتوي على أسماء مجلدات الملفات المرتبطة.",
   "the currency \"{text}\" could not be read": "تعذّرت قراءة العملة \"{text}\"",
   "\"{text}\" could not be read as an amount, so it is in no sum": "تعذّرت قراءة \"{text}\" كمبلغ، لذلك لم يدخل في أي مجموع",
+  "no amount was read for {lines}: the sums leave it out": "لم يُقرأ أي مبلغ لـ {lines}: المجاميع لا تشمله",
   "the paper names {list}, but not which amounts are in which: they are not added up": "تذكر الورقة {list} دون بيان عملة كل مبلغ، لذلك لم تُجمع المبالغ",
   "Drawing sheets": "أوراق الرسم",
   "Main window": "النافذة الرئيسية",

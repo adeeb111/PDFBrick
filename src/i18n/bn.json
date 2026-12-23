@@ -10257,6 +10257,7 @@
   ".bricknote, to move or back up. It holds the folder names of linked files.": ".bricknote, সরানো বা ব্যাকআপের জন্য। এতে লিঙ্ক করা ফাইলের ফোল্ডারের নাম থাকে।",
   "the currency \"{text}\" could not be read": "\"{text}\" মুদ্রাটি পড়া যায়নি",
   "\"{text}\" could not be read as an amount, so it is in no sum": "\"{text}\" পরিমাণ হিসেবে পড়া যায়নি, তাই কোনো যোগফলে নেই",
+  "no amount was read for {lines}: the sums leave it out": "{lines}-এর কোনো পরিমাণ পড়া যায়নি: যোগফলে এটি নেই",
   "the paper names {list}, but not which amounts are in which: they are not added up": "কাগজে {list} লেখা আছে, কিন্তু কোন পরিমাণ কোন মুদ্রায় তা নেই: তাই যোগ করা হয়নি",
   "Drawing sheets": "আঁকার শিট",
   "Main window": "প্রধান উইন্ডো",
