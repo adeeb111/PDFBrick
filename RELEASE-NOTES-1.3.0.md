@@ -3,7 +3,16 @@ PDFBrick 1.3 for Windows 10 and 11. Installs per user, no admin rights needed. R
 Download `PDFBrick-Setup.exe`. It is signed by Open Source Developer MdAhasanul Adeeb Khan. While PDFBrick is
 new, Windows may still ask once: choose More info, then Run anyway.
 
+## Word, Excel and PowerPoint
+- Old .doc, .xls and .ppt files open as today's kinds, without Office. What does not come over is named
+- Two versions of a Word file as one with tracked changes, in Compare
+- From a sentence: slides, a spreadsheet, a document or a web page, written by the AI model you chose. You see what is
+  sent first
+- Write shows a map of the document. Notes link to each other with `[[`
+- Draw makes sequence diagrams and saves for Visio (.vsdx)
+
 ## Fixed
+- Word to PDF: pictures could be missing when PDFBrick made the PDF itself; Windows drawings (WMF, EMF) show now
 - 86 problems found in 1.2 by a tester, in Excel files, OCR, printing, PDF tools, projects, Word, Slides and Web Studio
 - Sheets: VLOOKUP and MATCH with blank rows below the table, MAXIFS, DSUM, percentiles and time totals gave wrong numbers
 - Redact: words could stay in hidden parts of a file, or in a kept copy
@@ -30,6 +39,9 @@ new, Windows may still ask once: choose More info, then Run anyway.
 ## AI apps (off until you turn it on)
 - Choose Your agent at the top of Ask. Ask stays, and answers offline
 - An AI app can search a folder you choose, fill in a form and redact. New files only, yours stay as they are
+- It can read, change, make and check Word, Excel and PowerPoint files. You keep or undo each change when you open the file
+- Words AI never sees: names or amounts that get a mark in their place. An app that opens a file without PDFBrick still
+  sees them
 - It can run a workflow, but PDFBrick asks you first, in its own window. Enter and Escape mean no
 - Long PDFs are read a few pages at a time
 

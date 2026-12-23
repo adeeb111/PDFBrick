@@ -22,6 +22,7 @@ Holds everything made for 1.2.1, which was not released.
 ### Fixed
 - Windows drawings (WMF, EMF), GIF and BMP pictures in Word, Excel and PowerPoint files are shown and printed; they were
   left out
+- Word to PDF by PDFBrick: a picture not read in time was missing from the PDF
 - 86 findings on 1.2.0: Excel, Paper to Data and OCR, Print Studio, PDF page tools, projects, Brick Graph, Word, Slides,
   Web Studio and the page reader
 - Excel answers match Excel 16 on 1,638 measured formulas; no NaN or Infinity reaches a file
