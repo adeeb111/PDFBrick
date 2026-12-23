@@ -24,6 +24,11 @@
    "check_pdf",
    "fill_form",
    "redact",
+   "read_office",
+   "change_office",
+   "create_office",
+   "check_office",
+   "page_pictures",
    "run_tool",
    "run_workflow"
   ]

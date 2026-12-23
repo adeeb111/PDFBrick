@@ -32,13 +32,12 @@ const ROWS = (): [icon: string, title: string, text: string[]][] => [
   ['web', t('This website'), [
     t('It is plain files hosted on GitHub Pages. GitHub, as the host, sees the address your browser connects from, as every web host does. Public pages also load Cloudflare Web Analytics to count visits and page views and measure page performance. Cloudflare receives browser requests for this service; we use its aggregate reports to improve the website.'),
     t('Cloudflare describes Web Analytics as cookie-free and says it does not track individuals across websites. This beacon is not included in PDFBrick Web or the Windows app and does not receive documents you open in the editor.'),
-    t('The Microsoft Store installer is served through Cloudflare, which keeps a short record of each download.'),
   ]],
   ['chat', t('Changes and questions'), [t('If this ever changes, this page changes first, with the date below. Ask anything through Report a problem on the home page, or remove a report you filed by asking there too.')]],
 ];
 
 /** The date the policy was last changed: the same as site/privacy.html's. */
-const updated = () => t('Updated 21 December 2026.');
+const updated = () => t('Updated 23 December 2026.');
 
 const rowOf = ([icon, title, text]: [string, string, string[]]) =>
   `${lead(icon)}<span class="rt"><b>${esc(title)}</b>${text.map(p => `<span>${esc(p)}</span>`).join('')}</span>`;

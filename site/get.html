@@ -19,6 +19,7 @@
 <meta name="theme-color" content="#FFFFFF">
 <link rel="icon" href="assets/icon.svg" type="image/svg+xml">
 <script src="assets/theme.js"></script>
+<link rel="stylesheet" href="/assets/page.css">
 <style>
 /* no grey flash over what is tapped on phones; buttons have their own pressed look */
 html { -webkit-tap-highlight-color: transparent; }
@@ -28,10 +29,6 @@ html { -webkit-tap-highlight-color: transparent; }
 * { box-sizing: border-box; }
 body { margin: 0; background: var(--paper); color: var(--ink); font: 400 1.0625rem/1.6 -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI Variable Text", "Segoe UI", Inter, system-ui, sans-serif; }
 main { max-width: 34rem; margin: 0 auto; padding: 24px 20px 56px; display: grid; gap: 16px; }
-.head { display: flex; align-items: center; justify-content: space-between; }
-.mark { display: inline-flex; align-items: center; gap: 10px; color: var(--ink); font-weight: 700; text-decoration: none; }
-.themeflip { display: grid; place-items: center; width: 40px; height: 40px; padding: 0; border: 1px solid var(--line); border-radius: 999px; background: none; color: var(--ink); cursor: pointer; }
-.themeflip svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.8; }
 h1 { font-size: clamp(1.9rem, 7vw, 2.5rem); letter-spacing: -0.03em; line-height: 1.1; margin: 24px 0 0; }
 p { margin: 0; color: var(--ink-2); }
 a { color: var(--brick-text); text-underline-offset: 3px; }
@@ -55,8 +52,10 @@ a { color: var(--brick-text); text-underline-offset: 3px; }
 </head>
 <body>
 <a class="skip" href="#content">Skip to content</a>
+<header class="top"><div class="wrap"><a class="mark" href="/"><img src="/assets/icon.svg" alt="" width="30" height="30">PDFBrick</a>
+<nav aria-label="Site"><a href="/tools/">Tools</a><a href="/blog/">Blog</a><a href="/how-to-use.html">How to use</a><a href="/agents/">AI agents</a><a href="/get">Windows app</a></nav>
+<button class="themeflip" type="button" data-theme-flip aria-label="Dark theme" aria-pressed="false" title="Light or dark"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8"/><path d="M12 4a8 8 0 0 1 0 16z" fill="currentColor"/></svg></button></div></header>
 <main id="p-sendpc">
-<div class="head"><a class="mark" href="./"><img src="assets/icon.svg" alt="" width="32" height="32">PDFBrick</a><button class="themeflip" type="button" data-theme-flip aria-label="Dark theme" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8"/><path d="M12 4a8 8 0 0 1 0 16z" fill="currentColor"/></svg></button></div>
 <div id="content">
 <div class="onpc">
 <h1>Your download is starting</h1>

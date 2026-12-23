@@ -388,27 +388,27 @@
     "lastmod": "2026-12-23"
   },
   "agents/index.html": {
-    "hash": "9a588716705496310809791c0a8e506d6d2369252d89249118d9ec8257558382",
+    "hash": "e5b98c414b7f27f56428f56efe0db3ecf002c316ed6b0dda6039e0c9e0485247",
     "lastmod": "2026-12-23"
   },
   "product-facts.html": {
-    "hash": "7aebc9336b9a771d425e27eb713bf559ee1fdcacc4e88d5b6cee6d7971926ffa",
-    "lastmod": "2026-12-22"
+    "hash": "33eb492ca1577fc5ae5640c29a6ec67244b82c20a0e545422b93b5cde34b7c15",
+    "lastmod": "2026-12-23"
   },
   "index.html": {
-    "hash": "7d1f5975b5647df692695a723f3cdf6656a2ef79bc0428d3c9f0fe8d9e843245",
+    "hash": "afb63a884052086ca8c31a3cc338fbdebb196b69010c2d4fac08b1204fb96554",
     "lastmod": "2026-12-23"
   },
   "app/": {
-    "hash": "3a1a2dafe4b1b588c356433e90d2c3c35c7db765f85a142707d31c94a0742b5f",
-    "lastmod": "2026-12-22"
+    "hash": "b5af17477a63b5757805b4e1543946a636a11a6148c9319084f8baab2be96ea9",
+    "lastmod": "2026-12-23"
   },
   "get": {
-    "hash": "08f56fc9d18e8d082cc4d171ea70d37b54dfb8d58f1aa8978633858d0a72cc3e",
-    "lastmod": "2026-12-02"
+    "hash": "eaeed4cd9e5edfc7d0a8e4c2dcdbb1adc3588ef47339c6c5d4bef52aafcd5140",
+    "lastmod": "2026-12-23"
   },
   "privacy.html": {
-    "hash": "d8f49d28bc89838a6225858c28a488273f4220c74a2e98bcf1192b4cc13b7393",
-    "lastmod": "2026-12-22"
+    "hash": "144c7d2edc40b567291902876f8a03b4eb9ac6ecc06cf8944f2e718a182119ca",
+    "lastmod": "2026-12-23"
   }
 }

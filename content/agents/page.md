@@ -2,9 +2,9 @@
 
 1. Install the [Windows app](/get). Everything runs on your PC.
 2. In PDFBrick, open **Ask** and choose **Your agent** at the top (or in **Settings → Intelligence**). It is off until you do. Ask stays, and answers offline.
-3. Copy the settings shown there into your AI app. They hold the right path for your PC. Or start from one of these, with your own name in place of `YOU`:
+3. Copy the settings shown there into your AI app. They hold the right path for your PC. Or start from one of these, with your Windows name in place of `YOU`.
 
-### Claude Desktop, Cursor
+### Claude, Cursor
 
 In `%APPDATA%\Claude\claude_desktop_config.json` or `%USERPROFILE%\.cursor\mcp.json`:
 
@@ -59,26 +59,39 @@ This keeps the AI app to your Documents folder. For another one, add `"--folder"
 
 ## What it can call {#tools}
 
+### Read
+
 | MCP tool | What it does |
 |---|---|
-| `list_tools` | Finds a tool by words, such as "compress" or "table" |
-| `tool_settings` | Shows a tool's settings, their values and defaults |
-| `read_text` | A PDF's text as Markdown, page by page |
-| `search_files` | Which file and page hold some words, in a folder of PDF, Office and text files |
-| `check_pdf` | Tests a PDF: page count, text it must hold, fonts, scripts, metadata, signatures, size |
-| `fill_form` | Puts answers into a form's fields, as a new file |
-| `redact` | Takes words, or details such as e-mail addresses, out for good and checks the new file |
-| `read_office` | What a Word, Excel or PowerPoint file says, in numbered pieces: blocks, cells with their formulas, a slide's items |
-| `change_office` | Changes such a file as a list, into a new file. In Word as tracked changes |
-| `create_office` | Makes slides, a workbook or a document from a description; PDFBrick lays it out |
-| `check_office` | Tests one: errors in formulas, text that runs off a slide |
-| `page_pictures` | Pages as pictures, so the app can look at what it made |
-| `run_tool` | Runs one of {{SCRIPTABLE}} tools and writes the result as a new file |
+| `read_text` | A PDF's text, page by page |
+| `read_office` | A Word, Excel or PowerPoint file: its text, cells with their formulas, slides |
+| `search_files` | Which file and page hold some words, in a whole folder |
+| `page_pictures` | Pages as pictures, so it can look at what it made |
+
+### Change
+
+| MCP tool | What it does |
+|---|---|
+| `change_office` | Changes an Office file, into a new one. In Word as tracked changes |
+| `create_office` | Makes slides, a workbook or a document; PDFBrick lays it out |
+| `fill_form` | Puts answers into a form's fields |
+| `redact` | Takes words, or details such as e-mail addresses, out for good |
+
+### Check
+
+| MCP tool | What it does |
+|---|---|
+| `check_pdf` | Pages, words it must hold, fonts, scripts, signatures, size: each passes or fails |
+| `check_office` | Errors in formulas, text that runs off a slide |
+
+### Everything else
+
+| MCP tool | What it does |
+|---|---|
+| `list_tools` | Finds one of {{SCRIPTABLE}} tools by words, such as "compress" |
+| `tool_settings` | Shows a tool's settings and their defaults |
+| `run_tool` | Runs one, and writes the result as a new file |
 | `run_workflow` | Runs a workflow you saved. PDFBrick asks you first |
-
-Every answer but `read_text`'s also comes as data (`structuredContent`): the new files, warnings, matches, passed or not.
-
-The full list, with every setting as data: [tools.json](/agents/tools.json).
 
 ## Jobs worth handing over {#jobs}
 

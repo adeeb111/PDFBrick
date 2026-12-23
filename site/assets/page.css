@@ -156,3 +156,64 @@ footer.foot a { color: var(--ink-2); text-decoration: none; }
 .how { --accent: var(--brick-text); --accent-tint: var(--tint); --surface: var(--card); --text: var(--ink); --muted: var(--ink-2); --track: var(--chip); --on-accent: var(--paper); margin: 18px 0; }
 .how svg { display: block; width: min(100%, 560px); height: auto; }
 .how figcaption { margin-top: 6px; color: var(--ink-2); font-size: .95rem; }
+
+/* the AI agents page: a real job beside the headline, one AI app's settings at a time, the tools by what they are for */
+.agents > p, .agents .cannot, .agents details.q, .agents .lesson-fold { max-width: 46rem; }
+.ahero { display: grid; gap: 32px; align-items: center; }
+.meta-line { margin: 0; font-size: .94rem; color: var(--ink-2); }
+.run { margin: 0; padding: 20px; border-radius: 24px; background: var(--mortar); }
+.run .ask { width: fit-content; max-width: 34ch; margin: 0 0 18px auto; padding: 12px 16px; border-radius: 18px 18px 6px 18px; background: var(--brick); color: var(--on-brick); font-size: 1rem; line-height: 1.4; }
+.run ol { display: grid; gap: 14px; margin: 0; padding: 0; list-style: none; }
+.run li { display: grid; grid-template-columns: 24px 1fr; gap: 12px; align-items: start; line-height: 1.45; }
+.run .ok { display: grid; place-items: center; width: 24px; height: 24px; border-radius: 50%; background: var(--card); color: var(--good); }
+.run .ok svg { width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 2.6; stroke-linecap: round; stroke-linejoin: round; }
+.run code { padding: 0; background: none; font-weight: 600; }
+.run .arg { font-size: .95rem; }
+.run .res { display: block; font-size: .9rem; color: var(--ink-2); }
+.run figcaption { margin-top: 18px; padding-top: 14px; border-top: 1px solid var(--line); font-size: .95rem; }
+/* the job runs once, a step after the other, as the page opens; with less motion asked for it is simply there */
+@media (prefers-reduced-motion: no-preference) {
+  .run .ask, .run li, .run figcaption { animation: run-in 420ms var(--ease-out) both; }
+  .run li:nth-child(1) { animation-delay: 500ms; } .run li:nth-child(2) { animation-delay: 850ms; } .run li:nth-child(3) { animation-delay: 1180ms; }
+  .run li:nth-child(4) { animation-delay: 1540ms; } .run li:nth-child(5) { animation-delay: 1860ms; } .run figcaption { animation-delay: 2250ms; }
+  @keyframes run-in { from { opacity: 0; transform: translateY(8px); } }
+}
+.agents .plainsteps { margin-top: 32px; }
+.agents .plainsteps b { color: var(--ink); }
+.split { display: grid; gap: 8px 48px; }
+.split > div { min-width: 0; }
+@media (max-width: 959px) { .split .apps { margin-top: 14px; } }
+.split ol { margin: 0; padding-left: 1.3em; }
+.split li + li { margin-top: 10px; }
+.apps { display: flex; flex-wrap: wrap; gap: 4px; min-width: 0; margin: 0; padding: 0; border: 0; }
+.apps legend { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.apps input { position: absolute; opacity: 0; pointer-events: none; }
+.apps label { display: inline-flex; align-items: center; min-height: 44px; padding: 0 16px; border-radius: 12px; color: var(--ink-2); font-size: .98rem; font-weight: 600; cursor: pointer; }
+.apps input:checked + label { background: var(--chip); color: var(--ink); }
+.apps input:focus-visible + label { outline: 2px solid var(--brick-text); outline-offset: 2px; }
+@media (hover: hover) { .apps label:hover { color: var(--ink); } }
+.appset { display: none; width: 100%; min-width: 0; }
+.appset p { margin: 10px 0; font-size: .98rem; }
+#app-0:checked ~ .appset[data-i="0"], #app-1:checked ~ .appset[data-i="1"], #app-2:checked ~ .appset[data-i="2"], #app-3:checked ~ .appset[data-i="3"] { display: block; }
+.code { position: relative; }
+.code pre { margin: 10px 0; padding-top: 18px; }
+.code .copy { position: absolute; top: 8px; right: 8px; min-height: 36px; padding: 0 14px; border: 0; border-radius: 10px; background: var(--card); color: var(--ink); font: 600 .88rem/1 var(--font); cursor: pointer; box-shadow: var(--lift); transition: transform 160ms var(--ease-out); }
+.code .copy:active { transform: scale(.97); }
+.code:has(.copy:not([hidden])) pre { padding-top: 48px; }
+.calls { display: grid; gap: 12px; }
+.calls section { padding: 20px 22px; border-radius: 20px; background: var(--mortar); }
+.calls h3 { margin: 0 0 12px; }
+.calls dl { display: grid; gap: 14px; margin: 0; }
+.calls dt code { padding: 0; background: none; font-weight: 600; }
+.calls dd { margin: 2px 0 0; font-size: .96rem; line-height: 1.45; color: var(--ink-2); }
+.cannot ul { margin: 0; padding: 0; list-style: none; }
+.cannot li { padding: 14px 0; border-bottom: 1px solid var(--line); color: var(--ink-2); }
+.cannot li strong { color: var(--ink); }
+.agents .lesson-fold summary h2 { display: inline; margin: 0; font-size: 1.15rem; letter-spacing: -0.01em; }
+@media (min-width: 760px) { .calls { grid-template-columns: 1fr 1fr; } }
+@media (min-width: 960px) {
+  .ahero { grid-template-columns: 1.05fr 1fr; gap: 56px; padding: 12px 0 8px; }
+  .split { grid-template-columns: 1fr 1.35fr; }
+}
+@media (max-width: 480px) { .run { padding: 16px; border-radius: 20px; } .apps label { padding: 0 12px; } }
+@media (pointer: coarse) { .code .copy { min-height: 44px; } .code:has(.copy:not([hidden])) pre { padding-top: 62px; } }

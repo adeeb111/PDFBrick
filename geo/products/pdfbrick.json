@@ -2,7 +2,7 @@
   "name": "PDFBrick",
   "released_version": "1.3.0",
   "release_status": "stable release",
-  "reviewed": "2026-12-21",
+  "reviewed": "2026-12-23",
   "release_url": "https://github.com/adeeb111/PDFBrick/releases/tag/v1.3.0",
   "slogan": "Read. Create. Understand. Automate. Publish.",
   "description": "Free, open-source PDF editor and office workspace for Windows and the browser: 83 PDF tools plus documents, sheets, slides and drawings, done on your own device.",
@@ -12,11 +12,11 @@
   "license_url": "https://www.apache.org/licenses/LICENSE-2.0",
   "features": [
     {"text": "83 PDF tools: merge, split, compress, convert, sign, fill forms, redact, OCR, passwords, page numbers and more.", "url": "https://pdfbrick.com/tools/", "link": "See all tools"},
-    {"text": "Write, Sheets and Slides: documents, spreadsheets with formulas and charts, and presentations, saved as PDF, Word, Excel or PowerPoint.", "url": "https://pdfbrick.com/how-to-use.html#make", "link": "How to make documents"},
+    {"text": "Write, Sheets and Slides: documents, spreadsheets with formulas and charts, and presentations, saved as PDF, Word, Excel or PowerPoint. Older .doc, .xls and .ppt files open too, as a copy in today's format.", "url": "https://pdfbrick.com/how-to-use.html#make", "link": "How to make documents"},
     {"text": "Draw: diagrams, network maps and sketches, on their own or on a PDF.", "url": "https://pdfbrick.com/how-to-use.html#draw", "link": "How to draw"},
     {"text": "Scan paper with a phone camera into a clean PDF.", "url": "https://pdfbrick.com/tools/", "link": "Scanning tools"},
     {"text": "PDFBrick Web works in the browser and keeps working offline after the first visit; it can be saved as an app on a phone, Mac or PC.", "url": "https://pdfbrick.com/app/", "link": "Open PDFBrick Web"},
-    {"text": "For AI agents: a local MCP server and command line in the Windows app, kept to a folder you choose. Off until you turn it on.", "url": "https://pdfbrick.com/agents/", "link": "Connect an AI app"},
+    {"text": "For AI agents: a local MCP server and command line in the Windows app that read, change and check PDF, Word, Excel and PowerPoint files, kept to a folder you choose. Off until you turn it on.", "url": "https://pdfbrick.com/agents/", "link": "Connect an AI app"},
     {"text": "Learn how each everyday tool works: the method, the numbers it uses and links to its code.", "url": "https://pdfbrick.com/theory-of-everything.html", "link": "Read how it works"}
   ],
   "limitations": [

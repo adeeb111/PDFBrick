@@ -343,37 +343,79 @@ type AgentTool = { id: string; label: string; scriptable: boolean };
 const agentTools = JSON.parse(readText('geo/agent-tools.json')) as AgentTool[];
 const canRun = agentTools.filter(t => t.scriptable), forPeople = agentTools.filter(t => !t.scriptable);
 const fill = (s: string) => s.replace(/\{\{SCRIPTABLE\}\}/g, String(canRun.length)).replace(/\{\{WINDOWS\}\}/g, String(forPeople.length)).replace(/\{\{INTERACTIVE\}\}/g, forPeople.map(t => t.label).join(', '));
+/* the MCP tools as the app itself lists them, so this list cannot fall behind it */
+const mcpTools = [...readText('src-tauri/src/mcp.rs').matchAll(/\{ "name": "([a-z_]+)", "title": "[^"]*",\s*\n/g)].map(m => m[1]);
 files.set('site/agents/tools.json', `${JSON.stringify({
   name: 'pdfbrick', title: 'PDFBrick', version: F.released_version, about: SITE + 'agents/', guide: SITE + 'agents/guide.md', os: 'Windows 10, Windows 11', price: 'free', license: F.license,
-  mcp: { transport: 'stdio', command: '%LOCALAPPDATA%\\PDFBrick\\pdfbrick.exe', args: ['mcp', '--folder', 'FOLDER'], turnOn: 'Ask > Your agent, or Settings > Intelligence > Your agent', tools: ['list_tools', 'tool_settings', 'read_text', 'search_files', 'check_pdf', 'fill_form', 'redact', 'run_tool', 'run_workflow'] },
+  mcp: { transport: 'stdio', command: '%LOCALAPPDATA%\\PDFBrick\\pdfbrick.exe', args: ['mcp', '--folder', 'FOLDER'], turnOn: 'Ask > Your agent, or Settings > Intelligence > Your agent', tools: mcpTools },
   commandLine: { run: 'pdfbrick.exe run TOOL FILE.pdf [--setting value] [--with FILE] -o OUT --json', check: 'pdfbrick.exe check FILE.pdf [conditions] --json', exitCodes: { 0: 'done', 1: 'a file could not be done, or a check failed', 2: 'the command was wrong', 3: 'stopped by the time limit' } },
   tools: agentTools,
 }, null, 1)}\n`);
 files.set('site/agents/guide.md', fill(readText('content/agents/guide.md')));
-const agentsMd = markdown(fill(readText('content/agents/page.md')));
+/** The page's parts, by the id of each heading: the text stays in content/agents/page.md, the shape is given here. */
+const agentPart = Object.fromEntries(fill(readText('content/agents/page.md')).replace(/\r/g, '').split(/^## /m).slice(1).map(s => {
+  const [, title, id] = s.match(/^(.*?)\s+\{#([a-z-]+)\}/)!, [lead, ...subs] = s.slice(s.indexOf('\n') + 1).split(/^### /m);
+  return [id, { title, lead, subs: subs.map(x => ({ title: x.slice(0, x.indexOf('\n')).trim(), md: x.slice(x.indexOf('\n') + 1) })) }];
+}));
+const mdHtml = (md: string) => markdown(md).html;
+/* every block of code has a Copy button (site/assets/agents.js shows it: without scripts there is nothing it could do) */
+const withCopy = (html: string) => html.replace(/<pre>([\s\S]*?)<\/pre>/g, '<div class="code"><button class="copy" type="button" data-copy hidden>Copy</button><pre tabindex="0">$1</pre></div>');
+const agentHead = (id: string) => `<h2 id="${id}">${esc(agentPart[id].title)}</h2>`;
+/* one AI app's settings at a time. Radio buttons, so it works with the keyboard and without scripts, and all of it is in the page */
+const agentApps = `<fieldset class="apps"><legend>Your AI app</legend>${agentPart.connect.subs.map((a, i) => `<input type="radio" name="app" id="app-${i}"${i ? '' : ' checked'}><label for="app-${i}">${esc(a.title)}</label>`).join('')}${agentPart.connect.subs.map((a, i) => {
+  /* (the last one's closing line is for all of them) */
+  return `<div class="appset" data-i="${i}">${withCopy(mdHtml(a.md.replace(/\nThis keeps the AI app to[\s\S]*$/, '\n')))}</div>`;
+}).join('')}</fieldset>${mdHtml(agentPart.connect.subs.at(-1)!.md.match(/^This keeps the AI app to[\s\S]*$/m)![0])}`;
+const agentTable = (md: string) => [...md.matchAll(/^\| (`[a-z_]+`) \| (.*) \|$/gm)].map(m => `<div><dt>${mdHtml(m[1]).replace(/<\/?p>/g, '')}</dt><dd>${mdHtml(m[2]).replace(/<\/?p>/g, '')}</dd></div>`).join('');
+const agentCalls = `<div class="calls">${agentPart.tools.subs.map(g => `<section><h3>${esc(g.title)}</h3><dl>${agentTable(g.md)}</dl></section>`).join('')}</div>`;
+const agentFold = (id: string) => `<details class="lesson-fold"><summary><h2>${esc(agentPart[id].title)}</h2></summary><div id="${id}">${withCopy(mdHtml(agentPart[id].lead))}</div></details>`;
+/* a real job, with the app's own answers (PDFBrick 1.3.0 over MCP, the people and the address made up) */
+const RUN = [['read_office', 'agreement.docx', '8 parts read'], ['change_office', '30 days to 60 days', '1 place, as a tracked change'], ['run_tool', 'office-to-pdf', 'A PDF of it'], ['redact', '613-555-0142', 'Removed, new file checked'], ['check_pdf', '1 page, holds “60 days”, no scripts', '3 of 3 pass']] as const;
+const TICK = '<svg width="15" height="15" viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg>';
+const agentRun = `<figure class="run"><p class="ask">Make the notice period 60 days, then give me a PDF without the phone number.</p>
+<ol>${RUN.map(([t, a, b]) => `<li><span class="ok">${TICK}</span><span><code>${t}</code> <span class="arg">${esc(a)}</span><span class="res">${esc(b)}</span></span></li>`).join('')}</ol>
+<figcaption>A new Word file and a new PDF. <b>agreement.docx</b> is as it was.</figcaption></figure>`;
 const AGENT_QA: [string, string][] = [
   ['Is it free?', 'Yes. PDFBrick is free and open source (Apache-2.0). There is no account, key or limit on calls.'],
   ['Does PDFBrick send my files to an AI?', 'No. PDFBrick works on your PC and has no server. An AI app you connect sees what it reads through PDFBrick, and may send that to its own service.'],
   ['Can an AI app delete or change my files?', 'Not through PDFBrick. It writes new files only, and only in the folder you allow.'],
   ['Does it work without MCP?', 'Yes. The same tools run from any script with pdfbrick.exe run, and answer in JSON.'],
 ];
-const DOT = [['shield', 'Your PC only', 'No server, no key, no account.'], ['file', 'New files only', 'Your originals are never replaced.'], ['check', 'Checks its work', 'check_pdf passes or fails each rule.']] as const;
+const DOT = [['shield', 'One folder, your choice', 'Files anywhere else are refused.'], ['file', 'New files only', 'Your original is never replaced.'], ['check', 'Words you hide', 'Names and amounts become [hidden 1].']] as const;
 const DOT_ICON: Record<string, string> = { shield: '<path d="M12 3 5 6v6c0 4 3 7 7 9 4-2 7-5 7-9V6z"/><path d="m9 12 2 2 4-4"/>', file: '<path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M12 11v6M9 14h6"/>', check: '<circle cx="12" cy="12" r="9"/><path d="m8 12 3 3 5-6"/>' };
 add({
-  path: 'agents/index.html', title: 'PDF tools for AI agents: MCP server and command line | PDFBrick', nav: '/agents/', lastmod: F.reviewed,
-  description: `Give your AI agent ${canRun.length} PDF tools that run on your own PC: OCR, tables to Excel, forms, redaction, convert, check. Free MCP server and command line for Windows.`,
-  jsonld: [crumbLd([['PDFBrick', SITE], ['For AI agents', SITE + 'agents/']]), faqLd(AGENT_QA), { '@context': 'https://schema.org', '@type': 'TechArticle', headline: 'PDF tools for AI agents', description: 'How to connect an AI app to PDFBrick over MCP or the command line, what it can call, and what it cannot do.', url: SITE + 'agents/', dateModified: F.reviewed, inLanguage: 'en', author: { '@type': 'Person', name: 'Adeeb Khan' }, about: { '@id': SITE + '#software' } }],
+  path: 'agents/index.html', title: 'PDF and Office tools for AI agents: free MCP server | PDFBrick', nav: '/agents/', lastmod: F.reviewed,
+  description: `Give your AI agent ${canRun.length} PDF tools, and Word, Excel and PowerPoint files it can read and change, on your own PC. Free MCP server and command line for Windows.`,
+  jsonld: [crumbLd([['PDFBrick', SITE], ['For AI agents', SITE + 'agents/']]), faqLd(AGENT_QA), { '@context': 'https://schema.org', '@type': 'TechArticle', headline: 'PDF and Office tools for AI agents', description: 'How to connect an AI app to PDFBrick over MCP or the command line, what it can call, and what it cannot do.', url: SITE + 'agents/', dateModified: F.reviewed, inLanguage: 'en', author: { '@type': 'Person', name: 'Adeeb Khan' }, about: { '@id': SITE + '#software' } }],
   body: `${crumbs([['PDFBrick', '/'], ['For AI agents']])}
-<div class="doc">
-<h1>PDF tools for your AI agent</h1>
-<p class="dek">${canRun.length} tools it can call instead of writing its own scripts. They run on your PC, over MCP or the command line.</p>
-<div class="cta"><a class="btn primary" href="#connect">Connect it</a><a class="btn plain" href="/agents/tools.json">All tools as JSON</a></div>
+<div class="agents">
+<div class="ahero"><div>
+<h1>PDF and Office tools for your AI agent</h1>
+<p class="dek">It reads, changes and checks your files through PDFBrick, on your PC. Your originals stay as they are.</p>
+<div class="cta"><a class="btn primary" href="#connect">Connect it</a><a class="btn plain" href="/get">Get the Windows app</a></div>
+<p class="meta-line">Free. No account, no key. MCP and command line.</p>
+</div>
+${agentRun}</div>
 <ul class="steps plainsteps">${DOT.map(([i, a, b]) => `<li><span class="si">${svg(DOT_ICON[i])}</span><span><b>${esc(a)}</b><span>${esc(b)}</span></span></li>`).join('')}</ul>
-${agentsMd.html}
+${agentHead('connect')}
+<div class="split"><div>${mdHtml(agentPart.connect.lead)}</div><div>${agentApps}</div></div>
+${agentHead('tools')}
+${agentCalls}
+<p class="after">All of them, with every setting, as data: <a href="/agents/tools.json">tools.json</a>. Each call answers with data too, except <code>read_text</code>.</p>
+${agentHead('jobs')}
+${mdHtml(agentPart.jobs.lead)}
+${agentHead('safe')}
+<div class="cannot">${mdHtml(agentPart.safe.lead)}</div>
+${agentHead('guide')}
+${mdHtml(agentPart.guide.lead)}
+<h2 id="more">For more</h2>
+${agentFold('cli')}
+${agentFold('limits')}
 <h2 id="questions">Questions</h2>
 ${faqHtml(AGENT_QA)}
 <p class="sources">Checked against PDFBrick ${esc(F.released_version)}: <a href="${lessonSource}src-tauri/src/mcp.rs">src-tauri/src/mcp.rs</a>, <a href="${lessonSource}src-tauri/src/cli.rs">src-tauri/src/cli.rs</a>.</p>
-</div>`,
+</div>
+<script src="/assets/agents.js"></script>`,
 });
 
 // ---------------------------------------------------------------- facts: one record for people, crawlers and AI tools

@@ -19,25 +19,21 @@
 <meta name="theme-color" content="#FFFFFF">
 <link rel="icon" href="assets/icon.svg" type="image/svg+xml">
 <script src="assets/theme.js"></script>
+<link rel="stylesheet" href="/assets/page.css">
 <style>
 /* no grey flash over what is tapped on phones; buttons have their own pressed look */
 html { -webkit-tap-highlight-color: transparent; }
 @font-face { font-family: Archivo; src: url(assets/archivo.woff2) format('woff2'); font-weight: 100 900; font-stretch: 62% 125%; font-display: swap; }
 :root { --paper: #FFFFFF; --line: #E5E5EA; --ink: #1D1D1F; --ink-2: #6E6E73; --brick: #2457C5; --tint: #ECEDEF; color-scheme: light; }
 :root[data-theme="dark"] { --paper: #0E0E10; --line: #2C2C2E; --ink: #F5F5F7; --ink-2: #A1A1A6; --brick: #7FA6F5; --tint: #2E3035; color-scheme: dark; }
-.head { display: flex; align-items: center; justify-content: space-between; }
-.themeflip { display: grid; place-items: center; width: 40px; height: 40px; padding: 0; border: 1px solid var(--line); border-radius: 999px; background: none; color: var(--ink); cursor: pointer; }
-.themeflip:focus-visible { outline: 2px solid var(--brick); outline-offset: 2px; }
-.themeflip svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.8; }
 * { box-sizing: border-box; }
 body { margin: 0; background: var(--paper); color: var(--ink); font: 400 1.0625rem/1.6 -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI Variable Text", "Segoe UI", Inter, system-ui, sans-serif; }
 ::selection { background: var(--tint); }
 main { max-width: 44rem; margin: 0 auto; padding: 32px 20px 64px; }
-.mark { display: inline-flex; align-items: center; gap: 10px; color: var(--ink); font-weight: 700; text-decoration: none; }
 h1 { font-size: clamp(2rem, 6vw, 2.75rem); letter-spacing: -0.03em; line-height: 1.1; margin: 36px 0 8px; }
 .lead { color: var(--ink-2); margin: 0 0 28px; }
 .rows { list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--line); }
-.rows li { display: grid; grid-template-columns: 44px 1fr; gap: 14px; padding: 16px 0; border-bottom: 1px solid var(--line); }
+.rows > li { display: grid; grid-template-columns: 44px 1fr; gap: 14px; padding: 16px 0; border-bottom: 1px solid var(--line); }
 .ic { display: grid; place-items: center; width: 44px; height: 44px; border-radius: 10px; background: var(--tint); color: var(--brick); }
 .ic svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 .rows b { display: block; font-weight: 700; }
@@ -54,8 +50,10 @@ a:focus-visible { outline: 2px solid var(--brick); outline-offset: 2px; border-r
 </head>
 <body>
 <a class="skip" href="#main">Skip to content</a>
+<header class="top"><div class="wrap"><a class="mark" href="/"><img src="/assets/icon.svg" alt="" width="30" height="30">PDFBrick</a>
+<nav aria-label="Site"><a href="/tools/">Tools</a><a href="/blog/">Blog</a><a href="/how-to-use.html">How to use</a><a href="/agents/">AI agents</a><a href="/get">Windows app</a></nav>
+<button class="themeflip" type="button" data-theme-flip aria-label="Dark theme" aria-pressed="false" title="Light or dark"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8"/><path d="M12 4a8 8 0 0 1 0 16z" fill="currentColor"/></svg></button></div></header>
 <main>
-<div class="head"><a class="mark" href="./"><img src="assets/icon.svg" alt="" width="32" height="32">PDFBrick</a><button class="themeflip" type="button" data-theme-flip aria-label="Dark theme" aria-pressed="false" title="Light or dark"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8"/><path d="M12 4a8 8 0 0 1 0 16z" fill="currentColor"/></svg></button></div>
 <h1 id="main">Privacy</h1>
 <p class="lead">Your files stay on your device. The public website uses cookie-free Cloudflare Web Analytics. The document editor and Windows app do not load this analytics beacon.</p>
 
@@ -69,12 +67,12 @@ a:focus-visible { outline: 2px solid var(--brick); outline-offset: 2px; border-r
   <li><span class="ic"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V3M7 8l5-5 5 5"/><path d="M5 19h14"/></svg></span>
     <div><b>What leaves, only when you choose</b><p>Report a problem opens a public GitHub issue that you read and submit yourself. Error details are added only if you tick them.</p><p>Donate opens PayPal. Source code opens GitHub. Those sites have their own privacy policies.</p><p>Find papers (Research) asks Crossref and OpenAlex, the open indexes of published research, only when you press Search or Fill in from DOI. It sends the words you typed or the DOI, nothing else: no file, no account, no name.</p><p>The Assistant (Windows app) works only with an AI service you set up yourself. It sends the text you ask about, after a window shows you exactly that text and you press Send. With a model on your own PC nothing leaves it, so you are not asked. Your key for the service is kept in Windows Credential Manager. What the service does with the text is covered by its own privacy policy.</p><p>You can also connect an AI app on your PC to PDFBrick's tools (<code>pdfbrick mcp</code>). That app then sees the results it asks for, and may send them to its own service.</p><p>Word, PowerPoint and web page to PDF (Windows app) use the Microsoft Office or LibreOffice on your PC, when there is one. PDFBrick removes links to outside files before handing the file over and asks Office not to update links, but what those programs do is outside its control.</p></div></li>
   <li><span class="ic"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 10h18"/></svg></span>
-    <div><b>This website</b><p>It is plain files hosted on GitHub Pages. GitHub, as the host, sees the address your browser connects from, as every web host does. Public pages also load Cloudflare Web Analytics to count visits and page views and measure page performance. Cloudflare receives browser requests for this service; we use its aggregate reports to improve the website.</p><p><a href="https://developers.cloudflare.com/web-analytics/about/">Cloudflare describes Web Analytics</a> as cookie-free and says it does not track individuals across websites. This beacon is not included in <a href="app/">PDFBrick Web</a> or the Windows app and does not receive documents you open in the editor.</p><p>The Microsoft Store installer is served through Cloudflare, which keeps a short record of each download.</p></div></li>
+    <div><b>This website</b><p>It is plain files hosted on GitHub Pages. GitHub, as the host, sees the address your browser connects from, as every web host does. Public pages also load Cloudflare Web Analytics to count visits and page views and measure page performance. Cloudflare receives browser requests for this service; we use its aggregate reports to improve the website.</p><p><a href="https://developers.cloudflare.com/web-analytics/about/">Cloudflare describes Web Analytics</a> as cookie-free and says it does not track individuals across websites. This beacon is not included in <a href="app/">PDFBrick Web</a> or the Windows app and does not receive documents you open in the editor.</p></div></li>
 </ul>
 
 <h2>Changes and questions</h2>
 <p>If this ever changes, this page changes first, with the date below. Ask anything through Report a problem on the <a href="./">home page</a>, or remove a report you filed by asking there too.</p>
-<p class="small">Updated 21 December 2026.</p>
+<p class="small">Updated 23 December 2026.</p>
 </main>
 </body>
 </html>
