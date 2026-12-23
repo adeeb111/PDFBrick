@@ -143,7 +143,9 @@ async function leftUnder(e: Engine, d: PdfDocumentObject, marks: Marks, only?: S
     // one box spanning the gap, and is not text under the mark
     const near = runs.filter(run => boxes.some(b => overlap(b, { x: run.rect.origin.x, y: run.rect.origin.y, w: run.rect.size.width, h: run.rect.size.height }) > 0));
     const glyphs = near.length ? await e.getPageGlyphs(d, d.pages[i]).toPromise() : [];
-    left.set(i, near.filter(run => { for (let k = run.charIndex; k < run.charIndex + run.charCount; k++) if (glyphUnder(glyphs, boxes, k)) return true; return false; }).map(run => run.text.trim()).filter(Boolean));
+    /* (a space says nothing: beside a word standing on its side it is thin enough to count as under the word's mark) */
+    const space = (run: { text: string; charIndex: number; charCount: number }, k: number) => run.text.length === run.charCount && !run.text[k - run.charIndex].trim();
+    left.set(i, near.filter(run => { for (let k = run.charIndex; k < run.charIndex + run.charCount; k++) if (!space(run, k) && glyphUnder(glyphs, boxes, k)) return true; return false; }).map(run => run.text.trim()).filter(Boolean));
   }
   return left;
 }

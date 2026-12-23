@@ -10945,5 +10945,21 @@
   "column breaks": "saltos de columna",
   "empty paragraphs": "párrafos vacíos",
   "tracked changes": "cambios registrados",
-  "Some of these words are only a part of words hidden from AI: give the whole of them, by their mark, such as [hidden 1].": "Algunas de estas palabras son solo parte de palabras ocultas a la IA: dalas enteras, por su marca, como [hidden 1]."
+  "Some of these words are only a part of words hidden from AI: give the whole of them, by their mark, such as [hidden 1].": "Algunas de estas palabras son solo parte de palabras ocultas a la IA: dalas enteras, por su marca, como [hidden 1].",
+  "The row {label} is taken for a total, so it is not counted.": "La fila {label} se toma como un total, así que no se cuenta.",
+  "A file with this name is there already. Replace it?": "Ya hay un archivo con este nombre. ¿Reemplazarlo?",
+  "No free place is left on this page for a signature box. Sign without a box, or remove one": "No queda sitio en esta página para un recuadro de firma. Firma sin recuadro o quita uno",
+  "PDFBrick does not have these fonts: {fonts}. A PDF made here, and often the page on the screen, shows those words in another font; a Word copy keeps them.": "PDFBrick no tiene estas fuentes: {fonts}. Un PDF hecho aquí, y a menudo la pantalla, muestra esas palabras en otra fuente; una copia de Word las conserva.",
+  "Page {pages}: there may be text outside its visible area|Pages {pages}: there may be text outside their visible area": {"one": "Página {pages}: puede haber texto fuera de su área visible", "many": "Páginas {pages}: puede haber texto fuera de su área visible", "other": "Páginas {pages}: puede haber texto fuera de su área visible"},
+  "Text outside the visible area of {n} page|Text outside the visible area of {n} pages": {"one": "Texto fuera del área visible de {n} página", "many": "Texto fuera del área visible de {n} páginas", "other": "Texto fuera del área visible de {n} páginas"},
+  "The answer in {n} hidden form field|The answers in {n} hidden form fields": {"one": "La respuesta en {n} campo oculto", "many": "Las respuestas en {n} campos ocultos", "other": "Las respuestas en {n} campos ocultos"},
+  "This file was changed since you opened it. Replace it with your text?": "Este archivo cambió desde que lo abriste. ¿Reemplazarlo por tu texto?",
+  "Words that do not show on page {pages} were left out.|Words that do not show on pages {pages} were left out.": {"one": "Se omitieron las palabras que no se ven en la página {pages}.", "many": "Se omitieron las palabras que no se ven en las páginas {pages}.", "other": "Se omitieron las palabras que no se ven en las páginas {pages}."},
+  "form fields filled from the document’s data": "campos de formulario rellenados con los datos del documento",
+  "places that cross-references or links point at": "lugares a los que apuntan referencias cruzadas o enlaces",
+  "Nothing set": "Nada definido",
+  "no changes": "sin cambios",
+  "no copying": "sin copiar",
+  "no printing": "sin imprimir",
+  "Password protect: {limits}": "Proteger con contraseña: {limits}"
 }

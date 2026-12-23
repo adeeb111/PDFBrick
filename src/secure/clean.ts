@@ -1,9 +1,12 @@
 // Secure Export: a copy without the things that leak — metadata, scripts, attachments, comments,
 // hidden layers, hidden text, PDFBrick's editable data, earlier versions — then checked again.
 import { DATA_KEYS, ART_KEYS } from '../draw/pdf';
-import { PDFDocument, PDFName, PDFDict, PDFArray, PDFRef, PDFRawStream, PDFStream, PDFHexString, PDFString, decodePDFRawStream, PDFNull, PDFNumber, type PDFContext } from 'pdf-lib';
+import { PDFDocument, PDFName, PDFDict, PDFArray, PDFRef, PDFRawStream, PDFStream, PDFHexString, PDFString, decodePDFRawStream, PDFNull, PDFNumber, type PDFContext, type PDFPage } from 'pdf-lib';
 import { collectGarbage } from '../core/gc';
-import { tokens } from '../core/content';
+import { tokens, scanPage } from '../core/content';
+import { visibleBox } from '../core/page-size';
+import { showsOn } from '../core/form-flatten';
+import { redactPageText } from './redact-text';
 import { inlineImageEnd } from '../core/inline-image';
 import { stripJpegMeta, stripJp2Meta } from '../formats/photo-meta';
 import { t, tn } from '../i18n/i18n';
@@ -44,13 +47,13 @@ export function withoutLayers(s: string, offNames: Set<string>): string {
 /** Removes text drawn invisibly (render mode 3) and marked content of switched-off layers (`offNames`, by their
  *  unescaped names). `altText` also takes alternate and actual text out of the marked content's own property lists.
  *  `text` says whether any invisible text was removed (the report names only what was). */
-function cleanStream(src: string, offNames: Set<string>, hiddenText: boolean, onDo?: OnDo, altText = false): { s: string; text: boolean } {
+function cleanStream(src: string, offNames: Set<string>, hiddenText: boolean, onDo?: OnDo, altText = false, clear?: ClearOf): { s: string; text: boolean } {
   let s = altText ? withoutInlineAlt(src) : src;
   if (offNames.size) s = withoutLayers(s, offNames);
   if (!hiddenText) return { s, text: false };
-  const t = withoutInvisibleText(s, 0, onDo);
+  const t = withoutInvisibleText(s, 0, onDo, clear);
   /* a part renamed to its copy without text is not text removed from this stream (the copy is counted) */
-  return { s: t, text: onDo && t !== s ? withoutInvisibleText(s) !== s : t !== s };
+  return { s: t, text: onDo && t !== s ? withoutInvisibleText(s, 0, undefined, clear) !== s : t !== s };
 }
 
 /** Takes /Alt, /ActualText and /E (with their text) out of the property lists written in page content
@@ -93,16 +96,24 @@ export function withoutInlineAlt(src: string, drop: (written: string) => boolean
 
 /** Called for each `/Name Do` with the text render mode at that point; a new name returned replaces the old one. */
 export type OnDo = (name: string, tr: number) => string | null;
+/** What a named graphics state says of how see-through fills (ca) and outlines (CA) are; nothing where it does not say. */
+export type ClearOf = (name: string) => { ca?: number; CA?: number } | undefined;
+/** Added to the text render mode of a part drawn wholly see-through: its text cannot be seen, whatever its own mode. */
+const CLEAR = 100;
 
 /** Removes only the text that is drawn invisibly (render mode 3 or 7), wherever the mode was set: the mode is part of
  *  the graphics state, so it can be set before BT and is saved and restored by q and Q. Visible text in the same
  *  block stays (an earlier version dropped whole BT…ET blocks, taking visible words with it, and missed `3 Tr` set
  *  before BT and `3.0 Tr`). `startTr` is the mode the stream starts in: a reused part (form XObject) inherits the
- *  mode of the page that draws it. `onDo` sees each `/Name Do` with the mode there, and may rename it. */
-export function withoutInvisibleText(src: string, startTr = 0, onDo?: OnDo): string {
+ *  mode of the page that draws it. `onDo` sees each `/Name Do` with the mode there, and may rename it.
+ *
+ *  `clear` tells the see-through settings of a graphics state (gs): text painted with none of its colour is invisible too. */
+export function withoutInvisibleText(src: string, startTr = 0, onDo?: OnDo, clear?: ClearOf): string {
   const out: string[] = [];
-  let i = 0, opStart = 0, tr = startTr;
-  const stack: number[] = [];
+  let i = 0, opStart = 0, tr = startTr % CLEAR, ca = startTr >= CLEAR ? 0 : 1, CA = ca;
+  const stack: [number, number, number][] = [];
+  /* (0 fills, 1 outlines, 2 does both; 4, 5 and 6 are the same and also cut to the letters) */
+  const unseen = () => tr === 3 || tr === 7 || (tr % 4 === 0 ? ca === 0 : tr % 4 === 1 ? CA === 0 : ca === 0 && CA === 0);
   const operands: string[] = [];
   let nameAt = 0;   /* where the last /Name operand starts */
   const ws = (c: string) => c === ' ' || c === '\n' || c === '\r' || c === '\t' || c === '\f' || c === '\0';
@@ -127,14 +138,15 @@ export function withoutInvisibleText(src: string, startTr = 0, onDo?: OnDo): str
       if (operands.length === 0) opStart = tokStart;
       if (w === 'BI') {   /* inline image: skip to EI standing on its own, never reading the picture as operators */
         i = inlineImageEnd(src, i);
-      } else if (w === 'q') stack.push(tr);
-      else if (w === 'Q') tr = stack.pop() ?? 0;
+      } else if (w === 'q') stack.push([tr, ca, CA]);
+      else if (w === 'Q') [tr, ca, CA] = stack.pop() ?? [0, 1, 1];
+      else if (w === 'gs' && clear) { const g = clear(unescapeName((operands[operands.length - 1] ?? '').slice(1))); ca = g?.ca ?? ca; CA = g?.CA ?? CA; }
       else if (w === 'Tr') tr = Math.round(Number(operands[operands.length - 1] ?? 0));
       else if (w === 'Do' && onDo && operands[operands.length - 1]?.startsWith('/')) {
-        const name = operands[operands.length - 1], renamed = onDo(name.slice(1), tr);
+        const name = operands[operands.length - 1], renamed = onDo(name.slice(1), ca === 0 && CA === 0 ? tr + CLEAR : tr);
         if (renamed !== null) { out.push(src.slice(kept, nameAt), `/${renamed}`); kept = nameAt + name.length; }
       }
-      else if ((w === 'Tj' || w === 'TJ' || w === "'" || w === '"') && (tr === 3 || tr === 7)) {
+      else if ((w === 'Tj' || w === 'TJ' || w === "'" || w === '"') && unseen()) {
         // drop the operator and its operands; ' and " also move to the next line, which is kept as T*
         out.push(src.slice(kept, opStart));
         out.push(w === "'" || w === '"' ? ' T* ' : ' ');
@@ -258,8 +270,9 @@ function isHidden(o: unknown, off: Set<string>, ctx: PDFContext, depth = 0): boo
 /** The file without what is on its hidden layers, for reading the words a person sees; the same bytes when it has none. */
 export async function withoutHiddenLayers(bytes: Uint8Array): Promise<Uint8Array> {
   const doc = await PDFDocument.load(bytes, { updateMetadata: false }), oc = doc.catalog.lookup(PDFName.of('OCProperties'));
-  if (!(oc instanceof PDFDict) || !hiddenLayers(oc, doc.context).size) return bytes;
-  return (await secureClean(bytes, { metadata: false, scripts: false, attachments: false, comments: false, layers: true, hiddenText: false, pdfbrick: false, forms: false })).out;
+  if (!(oc instanceof PDFDict)) return bytes;
+  const r = await secureClean(bytes, { metadata: false, scripts: false, attachments: false, comments: false, layers: true, hiddenText: false, pdfbrick: false, forms: false });
+  return r.words ? r.out : bytes;
 }
 
 /** Takes out of every list of a page's parts (/XObject) the pictures and reused parts whose name no content writes:
@@ -288,8 +301,30 @@ function dropUndrawn(doc: PDFDocument): void {
   for (const xo of lists) for (const k of xo.keys()) if (!drawn.has(k.decodeText())) xo.delete(k);
 }
 
-export async function secureClean(bytes: Uint8Array, o: CleanOptions, flattenForms?: (b: Uint8Array) => Promise<Uint8Array>): Promise<{ out: Uint8Array; removed: string[]; /** what was to be removed but could not be followed: still in the copy */ left: string[] }> {
-  let input = bytes;
+/** Takes out the letters of a page that stand wholly outside its visible area. True when any went; 'unread' when there
+ *  may be some that cannot be followed (in a reused part, or a font whose widths are not given). */
+function pastTheEdge(doc: PDFDocument, page: PDFPage): boolean | 'unread' {
+  const b = visibleBox(page), out = (g: { x: number; y: number; w: number; h: number }) => g.x >= b.x + b.width || g.y >= b.y + b.height || g.x + g.w <= b.x || g.y + g.h <= b.y;
+  let r: ReturnType<typeof redactPageText>;
+  try { r = redactPageText(doc, page, [], { goes: out }); } catch { r = null; }
+  /* (nothing to say of a page that shows all of itself) */
+  if (!r) { const m = page.getMediaBox(); return b.width < m.width - 1 || b.height < m.height - 1 ? 'unread' : false; }
+  if (!r.removed) return false;
+  page.node.set(PDFName.of('Contents'), doc.context.register(doc.context.flateStream(r.content)));
+  return true;
+}
+
+/** The file without the words nobody sees on its pages (invisible, wholly see-through, outside the page, on a hidden
+ *  layer), for a copy made of what a page says. The words under a scan are its text, and stay. The same bytes when there are none. */
+export async function onlySeen(bytes: Uint8Array): Promise<Uint8Array> {
+  const doc = await PDFDocument.load(bytes, { updateMetadata: false }), scans = new Set<number>();
+  doc.getPages().forEach((p, i) => { try { const s = scanPage(doc, p), b = visibleBox(p), W = p.getRotation().angle % 180 ? b.height : b.width; if (s.invisibleText && s.images.some(m => m.w > W * 0.5)) scans.add(i); } catch { scans.add(i); } });
+  const r = await secureClean(bytes, { metadata: false, scripts: false, attachments: false, comments: false, layers: true, hiddenText: true, pdfbrick: false, forms: false }, undefined, scans);
+  return r.words ? r.out : bytes;
+}
+
+export async function secureClean(bytes: Uint8Array, o: CleanOptions, flattenForms?: (b: Uint8Array) => Promise<Uint8Array>, /** scans (pages from 0) whose invisible text is their words, and stays */ scans?: Set<number>): Promise<{ out: Uint8Array; /** whether words that do not show were taken out of the pages */ words: boolean; removed: string[]; /** what was to be removed but could not be followed: still in the copy */ left: string[] }> {
+  let input = bytes, words = false;
   const removed: string[] = [], left: string[] = [];
   if (o.forms && flattenForms) { input = await flattenForms(bytes); removed.push(t('Form fields flattened into the pages')); }
   const doc = await PDFDocument.load(input, { updateMetadata: false });
@@ -399,6 +434,31 @@ export async function secureClean(bytes: Uint8Array, o: CleanOptions, flattenFor
       if (aa instanceof PDFDict) for (const [k, v] of aa.entries()) if (mediaAction(v, ctx)) aa.delete(k);
     }
   }
+  if (o.hiddenText) {
+    /* text wholly outside the visible page (its crop box) is in the file, and any program that reads it shows it */
+    let past = 0; const unread: number[] = [];
+    doc.getPages().forEach((p, i) => {
+      const off = pastTheEdge(doc, p);
+      if (off === 'unread') unread.push(i + 1); else if (off) { past++; words = true; }
+    });
+    const list = (l: number[]) => `${l.slice(0, 8).join(', ')}${l.length > 8 ? '…' : ''}`;
+    if (past) removed.push(tn(past, 'Text outside the visible area of {n} page', 'Text outside the visible area of {n} pages'));
+    if (unread.length) left.push(tn(unread.length, 'Page {pages}: there may be text outside its visible area', 'Pages {pages}: there may be text outside their visible area', { pages: list(unread) }));
+    /* an answer in a field that shows neither on the screen nor on paper; flattened, the field goes whole */
+    if (!o.forms) {
+      let n = 0;
+      try {
+        for (const f of doc.getForm().getFields()) {
+          const ws = f.acroField.getWidgets(), num = (d: PDFDict) => { const v = d.lookup(PDFName.of('F')); return v instanceof PDFNumber ? v.asNumber() : 0; };
+          if (!ws.length || ws.some(w => showsOn(num(w.dict), 'screen') || showsOn(num(w.dict), 'paper'))) continue;
+          let had = false;
+          for (const d of [f.acroField.dict, ...ws.map(w => w.dict)]) for (const k of ['V', 'DV', 'RV', 'AP']) if (d.has(PDFName.of(k))) { if (k !== 'AP') had = true; d.delete(PDFName.of(k)); }
+          if (had) n++;
+        }
+      } catch { /* a form that cannot be read */ }
+      if (n) removed.push(tn(n, 'The answer in {n} hidden form field', 'The answers in {n} hidden form fields'));
+    }
+  }
   // flattened forms keep no form: fields the flattening did not draw (hidden ones) and every field's value would
   // otherwise stay in the copy
   if (o.forms) {
@@ -418,9 +478,8 @@ export async function secureClean(bytes: Uint8Array, o: CleanOptions, flattenFor
     if (cat.get(PDFName.of('PageMode'))?.toString() === '/UseOutlines') cat.delete(PDFName.of('PageMode'));
     // alternate text, actual text and expansions of pictures and parts of the structure, and the parts' own titles
     let alt = 0;
-    for (const [, obj] of ctx.enumerateIndirectObjects()) {
-      const d = obj instanceof PDFDict ? obj : obj instanceof PDFStream ? obj.dict : undefined;
-      if (!d) continue;
+    /* (a list of a page's named properties may be written straight into its resources, with no object of its own) */
+    for (const d of everyDict(ctx)) {
       let hit = false;
       for (const k of ['Alt', 'ActualText', 'E']) { const v = d.get(PDFName.of(k)); if (v instanceof PDFString || v instanceof PDFHexString || v instanceof PDFRef) { d.delete(PDFName.of(k)); hit = true; } }
       if (d.get(PDFName.of('Type'))?.toString() === '/StructElem' && d.get(PDFName.of('T'))) { d.delete(PDFName.of('T')); hit = true; }
@@ -464,8 +523,10 @@ export async function secureClean(bytes: Uint8Array, o: CleanOptions, flattenFor
   let offRefs = new Set<string>();
   const oc = cat.lookup(PDFName.of('OCProperties'));
   if (o.layers && oc instanceof PDFDict) offRefs = hiddenLayers(oc, ctx);
-  const hidden = (v: unknown) => offRefs.size > 0 && isHidden(v, offRefs, ctx);
-  if (offRefs.size) {
+  /* (a membership can hide its part while every layer is on: shown only when another is off, "not A") */
+  const rules = o.layers && oc instanceof PDFDict ? ctx.enumerateIndirectObjects().filter(([r, d]) => d instanceof PDFDict && String(d.get(PDFName.of('Type'))) === '/OCMD' && isHidden(r, offRefs, ctx)).length : 0;
+  const shut = offRefs.size || rules, hidden = (v: unknown) => shut > 0 && isHidden(v, offRefs, ctx);
+  if (shut) {
     // pictures and reused drawings on a hidden layer (their own /OC entry) are emptied wherever they are drawn, and
     // comments on one are removed: once the layers are gone, a reader would show them
     for (const [ref, obj] of [...ctx.enumerateIndirectObjects()]) {
@@ -488,39 +549,46 @@ export async function secureClean(bytes: Uint8Array, o: CleanOptions, flattenFor
     if (props instanceof PDFDict) for (const [k, v] of props.entries()) if (hidden(v)) names.add(k.decodeText());
     return names;
   };
-  if (offRefs.size || o.hiddenText || o.bookmarks) {
+  if (shut || o.hiddenText || o.bookmarks) {
     let changed = 0;
     // a reused part drawn while text is invisible (3 Tr, then /Fx Do) inherits that mode, so its text is invisible
     // there too. It is drawn instead from a copy without that text; where the same part is drawn visibly it stays.
-    const hiddenCopies = new Map<PDFRef, PDFRef>();
+    const hiddenCopies = new Map<string, PDFRef>();
+    const clearIn = (resources: unknown): ClearOf => name => {
+      const gs = resources instanceof PDFDict ? resources.lookup(PDFName.of('ExtGState')) : undefined, g = gs instanceof PDFDict ? gs.lookup(PDFName.of(name)) : undefined;
+      if (!(g instanceof PDFDict)) return undefined;
+      const n = (k: string) => { const v = g.lookup(PDFName.of(k)); return v instanceof PDFNumber ? v.asNumber() : undefined; };
+      return { ca: n('ca'), CA: n('CA') };
+    };
     const formOf = (ref: unknown) => { const f = ref instanceof PDFRef ? ctx.lookup(ref) : undefined; return f instanceof PDFRawStream && f.dict.get(PDFName.of('Subtype'))?.toString() === '/Form' ? f : null; };
     const onDoIn = (resources: unknown, depth: number): OnDo => (raw, tr) => {
-      if (tr !== 3 && tr !== 7 || depth > 8 || !(resources instanceof PDFDict)) return null;
+      if (tr !== 3 && tr !== 7 && tr < CLEAR || depth > 8 || !(resources instanceof PDFDict)) return null;
       const xo = resources.lookup(PDFName.of('XObject')), name = raw.replace(/#([0-9a-fA-F]{2})/g, (_, h) => String.fromCharCode(parseInt(h, 16)));
       const ref = xo instanceof PDFDict ? xo.get(PDFName.of(name)) : undefined, form = formOf(ref);
       if (!(xo instanceof PDFDict) || !(ref instanceof PDFRef) || !form) return null;
-      let copy = hiddenCopies.get(ref);
+      const kind = `${ref.toString()} ${tr}`;
+      let copy = hiddenCopies.get(kind);
       if (!copy) {
         let src: string;
         try { src = latin(decodePDFRawStream(form).decode()); } catch { return null; }
-        const cleaned = withoutInvisibleText(src, tr, onDoIn(form.dict.lookup(PDFName.of('Resources')), depth + 1));
+        const cleaned = withoutInvisibleText(src, tr, onDoIn(form.dict.lookup(PDFName.of('Resources')), depth + 1), clearIn(form.dict.lookup(PDFName.of('Resources')) ?? resources));
         if (cleaned === src) return null;
         const ns = ctx.flateStream(enc(cleaned));
         for (const [k, v] of form.dict.entries()) if (!['/Filter', '/DecodeParms', '/Length'].includes(k.toString())) ns.dict.set(k, v);
         copy = ctx.register(ns);
-        hiddenCopies.set(ref, copy);
+        hiddenCopies.set(kind, copy);
       }
       let n = 1, fresh = `${name}H${n}`;
       while (xo.get(PDFName.of(fresh)) && xo.get(PDFName.of(fresh)) !== copy) fresh = `${name}H${++n}`;
       xo.set(PDFName.of(fresh), copy);
       return fresh.replace(/[^!-~]|[#()<>[\]{}/%]/g, c => `#${c.charCodeAt(0).toString(16).padStart(2, '0')}`);
     };
-    for (const p of doc.getPages()) {
+    for (const [at, p] of doc.getPages().entries()) {
       const offNames = offNamesOf(p.node.Resources()?.lookup(PDFName.of('Properties')));
       const c = p.node.get(PDFName.of('Contents'));
       const refs = c instanceof PDFArray ? c.asArray() : [c];
       const src = refs.map(r => { const s = r instanceof PDFRef ? ctx.lookup(r) : r; return s instanceof PDFRawStream ? latin(decodePDFRawStream(s).decode()) : ''; }).join('\n');
-      const cleaned = cleanStream(src, offNames, o.hiddenText, onDoIn(p.node.Resources(), 0), !!o.bookmarks);
+      const cleaned = cleanStream(src, offNames, o.hiddenText && !scans?.has(at), onDoIn(p.node.Resources(), 0), !!o.bookmarks, clearIn(p.node.Resources()));
       if (cleaned.s !== src) p.node.set(PDFName.of('Contents'), ctx.register(ctx.flateStream(enc(cleaned.s))));
       if (cleaned.text) changed++;
     }
@@ -539,7 +607,8 @@ export async function secureClean(bytes: Uint8Array, o: CleanOptions, flattenFor
       const offNames = offNamesOf(pr);
       let src: string;
       try { src = latin(decodePDFRawStream(obj).decode()); } catch { continue; }
-      const cleaned = cleanStream(src, offNames, o.hiddenText, copies.has(ref.toString()) ? undefined : onDoIn(props, 0), !!o.bookmarks);
+      /* (a scan's words are often in a reused part) */
+      const cleaned = cleanStream(src, offNames, o.hiddenText && !scans?.size, copies.has(ref.toString()) ? undefined : onDoIn(props, 0), !!o.bookmarks, clearIn(props));
       if (cleaned.s === src) continue;
       const ns = ctx.flateStream(enc(cleaned.s));
       for (const [k, v] of obj.dict.entries()) if (!['/Filter', '/DecodeParms', '/Length'].includes(k.toString())) ns.dict.set(k, v);
@@ -547,9 +616,10 @@ export async function secureClean(bytes: Uint8Array, o: CleanOptions, flattenFor
       if (cleaned.text) changed++;
     }
     changed += hiddenCopies.size;
-    /* (a removed layer's name can say what was on it) */
-    for (const [ref, d] of ctx.enumerateIndirectObjects()) if (offRefs.has(ref.toString()) && d instanceof PDFDict) d.set(PDFName.of('Name'), PDFString.of(''));
-    if (offRefs.size) { cat.delete(PDFName.of('OCProperties')); removed.push(tn(offRefs.size, '{n} hidden layer', '{n} hidden layers')); }
+    words ||= changed > 0 || shut > 0;
+    /* (a layer's name can say what is on it, and no list shows the names once the layers are gone) */
+    if (shut) for (const [, d] of ctx.enumerateIndirectObjects()) if (d instanceof PDFDict && String(d.get(PDFName.of('Type'))) === '/OCG') d.set(PDFName.of('Name'), PDFString.of(''));
+    if (shut) { cat.delete(PDFName.of('OCProperties')); removed.push(tn(shut, '{n} hidden layer', '{n} hidden layers')); }
     if (changed && o.hiddenText) removed.push(tn(changed, 'Invisible text in {n} page or reused part (note: this also removes OCR text layers)', 'Invisible text in {n} pages or reused parts (note: this also removes OCR text layers)'));
   }
   if (o.pdfbrick) { for (const k of DATA_KEYS) drop(cat, k, 'PDFBrick editable drawing data (the drawings stay on the pages)'); for (const k of ART_KEYS) cat.delete(PDFName.of(k)); }
@@ -566,5 +636,5 @@ export async function secureClean(bytes: Uint8Array, o: CleanOptions, flattenFor
   removed.push(saves > 1 ? tn(saves - 1, '{n} earlier saved version and the document ID (the file is written fresh, in one piece, with a new ID)', '{n} earlier saved versions and the document ID (the file is written fresh, in one piece, with a new ID)') : t('The document ID (the file is written fresh with a new ID)'));
   // the programs named in the properties are left as they were unless properties are removed
   if (o.metadata) { doc.setProducer(''); doc.setCreator(''); }
-  return { out: await doc.save({ useObjectStreams: true, updateFieldAppearances: false }), removed, left };
+  return { out: await doc.save({ useObjectStreams: true, updateFieldAppearances: false }), words, removed, left };
 }

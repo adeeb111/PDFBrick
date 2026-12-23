@@ -64,17 +64,17 @@ function marks(cells: string[]): { comma: boolean; point: boolean; grouped: bool
   }
   return out;
 }
-const SIGN = /[$€£¥₹]/;
+const SIGN = /[$€£¥₹]/, NO_CENTS = /[¥₩]|(?<![A-Z])(?:JPY|KRW|VND|CLP|ISK)(?![A-Z])/;
 /* one point or comma and three digits after it, which may be a thousand and more or a decimal */
 /* a sign in front and a comma (€1,250) is the English way, unless others there write € 4,98 */
 const FRONT = /^\D*[$€£¥₹]\s*-?\d{1,3},\d{3}\D*$/, FRONT_COMMA = /^\D*[$€£¥₹]\s*-?[\d.]*\d,\d{1,2}\D*$/;
 const EITHER = /^\D*[1-9]\d{0,2}[.,]\d{3}\D*$/;
 interface Reading { comma: boolean; /** nothing told: the likelier of the two */ guess?: boolean; /** a day and a month (02.10), kept as written */ day?: boolean }
 /** How each column of the tables writes its numbers, as a reader of one cell: whether its comma is the decimal mark. What
- *  is nearest says it first: the column's own amounts; a price times a quantity that makes the total beside it; the other
- *  amounts with a sign in the same table (a version 2.15 beside the prices says nothing of them), then its other numbers
- *  where they have a decimal comma; then the whole document. Where nothing does, 1.250 € is a thousand and more and
- *  $1.250 a decimal, as each is mostly written, and `guess` says so. */
+ *  is nearest says it first: the column's own amounts; a decimal comma in the same table; a price times a quantity that
+ *  makes the total beside it; a decimal point among the table's other amounts with a sign (a version 2.15 beside the
+ *  prices says nothing of them); then the whole document. Where nothing does, 1.250 € is a thousand and more, €1.250 and
+ *  $1.250 are decimals, as each is mostly written, and `guess` says so; also where only another currency's amounts tell. */
 function readerOf(sheets: { rows: string[][] }[]): (sheet: number, col: number, cell: string, row: number) => Reading {
   const doc = commaDecimals(sheets.flatMap(s => s.rows.flat())), said = marks(sheets.flatMap(s => s.rows.flat())), signed = marks(sheets.flatMap(s => s.rows.flat()).filter(v => SIGN.test(v))), front = sheets.some(s => s.rows.some(r => r.some(v => FRONT_COMMA.test(v))));
   /* (several tables on one sheet stand apart by a row of no cells: each is read by itself) */
@@ -86,30 +86,37 @@ function readerOf(sheets: { rows: string[][] }[]): (sheet: number, col: number, 
       return { cols: own, all, signed: marks(cells.filter(v => SIGN.test(v))), english: cells.some(v => FRONT.test(v)), day, product: cols.map((xs, c) => (own[c].point || own[c].comma || !xs.some(x => EITHER.test(x.trim())) ? undefined : byProduct(cols, c))) };
     }) };
   });
+  const signs = (v: string) => SIGN.exec(v)?.[0] ?? '', shown = new Set(sheets.flatMap(s => s.rows.flat()).filter(v => { const m = marks([v]); return SIGN.test(v) && (m.point || m.comma); }).map(signs));
+  const foreign = (cell: string) => (cell.includes('.') && SIGN.test(cell) && EITHER.test(cell) && shown.size > 0 && !shown.has(signs(cell)) ? { guess: true } : {});
   return (i, c, cell, row) => {
     const p = parts[i], table = p.tables[p.at[row] ?? 0], own = table.cols[c];
     if (table.day[c]) return { comma: false, day: true };
     if (own.point !== own.comma) return { comma: own.comma };
     if (own.point) return { comma: false };
+    /* (no cents in yen and won: 12,000 ¥ and 12.000 ¥ are both twelve thousand) */
+    if (EITHER.test(cell) && NO_CENTS.test(cell)) return { comma: cell.includes('.') };
+    const english = table.english && !front && cell.includes('.');
+    if (!FRONT.test(cell) && !table.signed.point && (table.signed.comma || (table.all.comma && !table.all.point && !english))) return { comma: true, ...foreign(cell) };
     if (table.product[c] !== undefined && EITHER.test(cell)) return { comma: table.product[c] === cell.includes(',') };
     if (FRONT.test(cell)) return { comma: front, ...(!front && signed.comma ? { guess: true } : {}) };
-    if (table.signed.comma !== table.signed.point && (table.signed.comma || SIGN.test(cell))) return { comma: table.signed.comma };
+    if (table.signed.comma !== table.signed.point && (table.signed.comma || SIGN.test(cell))) return { comma: table.signed.comma, ...foreign(cell) };
     /* (€1.125 beside €1,125: the comma groups there, so the point is a decimal) */
     if (table.english && !front && !table.signed.comma && cell.includes('.')) return { comma: false };
     if (table.all.comma && !table.all.point) return { comma: true };
-    if (doc) return { comma: true };
-    if (SIGN.test(cell) && signed.point && !signed.comma) return { comma: false };
+    if (doc) return { comma: true, ...foreign(cell) };
+    if (SIGN.test(cell) && signed.point && !signed.comma) return { comma: false, ...foreign(cell) };
     if (!EITHER.test(cell)) return { comma: false };
     /* (1,250 alone is a thousand far more often; with the euro after it, it may be a price) */
     if (cell.includes(',')) return { comma: false, ...(/€\s*$/.test(cell) && !said.point ? { guess: true } : {}) };
     if (own.grouped || (!SIGN.test(cell) && said.point)) return { comma: false };
-    return { comma: /€/.test(cell), ...(!/€/.test(cell) && said.point ? {} : { guess: true }) };
+    return { comma: /€\s*$|€\s+\S/.test(cell), ...(!/€/.test(cell) && said.point ? {} : { guess: true }) };
   };
 }
 /** Whether a column's 1.659 (or 1,659) is a decimal, by what it makes with two other columns: 40 × 1.659 = 66.36. Only
- *  where one of the two readings fits every line and the other does not. */
+ *  where one of the two readings fits every line and the other does not, and only by cells that read one way: a sum of
+ *  2.500 € is as unclear as the price, and proves nothing. */
 function byProduct(cols: string[][], c: number): boolean | undefined {
-  const lines = cols[c].map((_, r) => r).filter(r => EITHER.test(cols[c][r].trim()) && !!numberOf(cols[c][r], true)).slice(0, 200), value = (k: number, r: number) => { const x = (cols[k][r] ?? '').trim(); return EITHER.test(x) && !SIGN.test(x) && x.includes('.') ? undefined : numberOf(x, /,\d{1,2}\D*$/.test(x))?.n; };
+  const lines = cols[c].map((_, r) => r).filter(r => EITHER.test(cols[c][r].trim()) && !!numberOf(cols[c][r], true)).slice(0, 200), value = (k: number, r: number) => { const x = (cols[k][r] ?? '').trim(); return EITHER.test(x) ? undefined : numberOf(x, /,\d{1,2}\D*$/.test(x))?.n; };
   if (!lines.length || cols.length > 30) return undefined;
   for (let a = 0; a < cols.length; a++) for (let b = 0; b < cols.length; b++) {
     if (a === b || a === c || b === c) continue;

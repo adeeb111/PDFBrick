@@ -417,7 +417,7 @@ export function hfFor(hf: HFSet, i: number, first = i === 0, n = i + 1) {
 }
 
 /** How far the text moves in for the tallest header (down) and footer (up): what they need beyond their margin. */
-async function hfInset(hf: HFSet, w: number, M: Margins, fonts: TextLayout['fonts']): Promise<{ t: number; b: number }> {
+export async function hfInset(hf: HFSet, w: number, M: Margins, fonts: TextLayout['fonts']): Promise<{ t: number; b: number }> {
   const page = emptyPage(), parts: [string, boolean][] = [];
   for (const k of ['header', 'firstHeader', 'evenHeader', 'footer', 'firstFooter', 'evenFooter'] as const) {
     const html = hf[k]?.html; if (!filled(html)) continue;
@@ -426,10 +426,11 @@ async function hfInset(hf: HFSet, w: number, M: Margins, fonts: TextLayout['font
   if (!parts.length) return { t: 0, b: 0 };
   const laid = await layoutPages(new Map([[0, page]]));
   for (const [k, v] of laid.fonts) fonts.set(k, v);
-  const height = (id: string) => { const pr = (laid.frames.get(id) ?? []).filter(p => p.t === 'run' || p.t === 'image' || p.t === 'rect'); return pr.length ? Math.max(...pr.map(bottom)) - Math.min(...pr.map(top)) : 0; };
+  /* (a header is drawn from its top: an empty line above its words takes its room too, or the text ran into it) */
+  const height = (id: string, foot: boolean) => { const pr = (laid.frames.get(id) ?? []).filter(p => p.t === 'run' || p.t === 'image' || p.t === 'rect'); return pr.length ? Math.max(...pr.map(bottom)) - (foot ? Math.min(...pr.map(top)) : 0) : 0; };
   const GAP = 6;
-  const t = Math.max(0, ...parts.filter(p => !p[1]).map(p => (hf.top ?? M.t / 2) + height(p[0]) + GAP - M.t));
-  const b = Math.max(0, ...parts.filter(p => p[1]).map(p => (hf.bottom ?? M.b / 2) + height(p[0]) + GAP - M.b));
+  const t = Math.max(0, ...parts.filter(p => !p[1]).map(p => (hf.top ?? M.t / 2) + height(p[0], false) + GAP - M.t));
+  const b = Math.max(0, ...parts.filter(p => p[1]).map(p => (hf.bottom ?? M.b / 2) + height(p[0], true) + GAP - M.b));
   return { t, b };
 }
 

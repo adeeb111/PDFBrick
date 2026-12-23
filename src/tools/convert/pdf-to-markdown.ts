@@ -12,7 +12,7 @@ export async function run(ctx: ToolContext) {
     { k: 'note', text: 'Scanned pages have no text: run Make searchable (OCR) first.' },
   ], 'Save');
   if (!v) return;
-  const name = baseName(ctx.docName());
+  const name = baseName(ctx.docName()); let left = '';
   if (v.as === 'txt') {
     const parts = await ctx.renderer.withDoc(rev.bytes, async (e, doc) => {
       const parts: string[] = [];
@@ -21,23 +21,26 @@ export async function run(ctx: ToolContext) {
     });
     /* (Arabic comes out of the page engine with letters of a joined pair swapped, brackets turned round and Latin words
        moved: those pages are read as PDF to Markdown reads them) */
-    const arabic = parts.map((p, i) => (/[\u0600-\u06FF\u0750-\u077F\uFB50-\uFDFF\uFE70-\uFEFC]/.test(p) ? i : -1)).filter(i => i >= 0);
+    /* (so are the pages of a file with a form, for its answers, or with words that do not show) */
+    const { PDFDocument, PDFName } = await import('pdf-lib'), whole = (await PDFDocument.load(rev.bytes, { updateMetadata: false })).catalog.has(PDFName.of('AcroForm')) || (await (await import('../../secure/clean')).onlySeen(rev.bytes)) !== rev.bytes;
+    const arabic = parts.map((p, i) => (whole || /[\u0600-\u06FF\u0750-\u077F\uFB50-\uFDFF\uFE70-\uFEFC]/.test(p) ? i : -1)).filter(i => i >= 0);
     if (arabic.length) {
-      const [{ extract }, { toPlainText }] = await Promise.all([import('../../rebuild/extract'), import('../../rebuild/markdown')]);
-      const d = await extract(ctx.renderer, rev.bytes, { pictures: false, pageImages: false, only: arabic });
-      d.pages.forEach((p, k) => { const read = toPlainText(p); if (read.trim()) parts[arabic[k]] = read; });
+      const [{ extract, unseenSaid }, { toPlainText }] = await Promise.all([import('../../rebuild/extract'), import('../../rebuild/markdown')]);
+      const d = await extract(ctx.renderer, rev.bytes, { pictures: false, pageImages: false, only: arabic, seen: true }); left = unseenSaid(d);
+      d.pages.forEach((p, k) => { const read = toPlainText(p); if (read.trim() || d.unseen?.includes(arabic[k] + 1)) parts[arabic[k]] = read; });
     }
     const text = parts.join('\n\f\n');
     if (!text.replace(/\s/g, '')) { ctx.toast(NO_TEXT(), 'bad'); return; }
     ctx.download(`${name}.txt`, new TextEncoder().encode(text), 'text/plain');
   } else {
-    const [{ extract }, { toMarkdown }] = await Promise.all([import('../../rebuild/extract'), import('../../rebuild/markdown')]);
-    const d = await extract(ctx.renderer, rev.bytes, { pictures: false, pageImages: false });
+    const [{ extract, unseenSaid }, { toMarkdown }] = await Promise.all([import('../../rebuild/extract'), import('../../rebuild/markdown')]);
+    const d = await extract(ctx.renderer, rev.bytes, { pictures: false, pageImages: false, seen: true });
+    left = unseenSaid(d);
     const md = toMarkdown(d);
     // a file with no text would make a Markdown file holding only its page breaks
     if (!md.replace(/[\s-]/g, '')) { ctx.toast(NO_TEXT(), 'bad'); return; }
     ctx.download(`${name}.md`, new TextEncoder().encode(md), 'text/markdown');
   }
-  /* where it went is said for every saved file (actions.ts context) */
-  ctx.toast('');
+  /* where it went is said for every saved file (actions.ts context), with words left out */
+  ctx.toast(left, left ? 'warn' : undefined);
 }

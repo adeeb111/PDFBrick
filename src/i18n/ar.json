@@ -12904,5 +12904,21 @@
   "column breaks": "فواصل الأعمدة",
   "empty paragraphs": "فقرات فارغة",
   "tracked changes": "تغييرات متتبَّعة",
-  "Some of these words are only a part of words hidden from AI: give the whole of them, by their mark, such as [hidden 1].": "بعض هذه الكلمات جزء فقط من كلمات مخفية عن الذكاء الاصطناعي: اذكرها كاملة بعلامتها، مثل [hidden 1]."
+  "Some of these words are only a part of words hidden from AI: give the whole of them, by their mark, such as [hidden 1].": "بعض هذه الكلمات جزء فقط من كلمات مخفية عن الذكاء الاصطناعي: اذكرها كاملة بعلامتها، مثل [hidden 1].",
+  "The row {label} is taken for a total, so it is not counted.": "اعتُبر الصف {label} مجموعًا، لذلك لم يُحتسب.",
+  "A file with this name is there already. Replace it?": "يوجد ملف بهذا الاسم. هل تريد استبداله؟",
+  "No free place is left on this page for a signature box. Sign without a box, or remove one": "لا يوجد مكان في هذه الصفحة لمربع توقيع. وقّع بدون مربع أو أزل واحدًا",
+  "PDFBrick does not have these fonts: {fonts}. A PDF made here, and often the page on the screen, shows those words in another font; a Word copy keeps them.": "لا يملك PDFBrick هذه الخطوط: {fonts}. ملف PDF المُنشأ هنا، والشاشة غالبًا، يعرضان تلك الكلمات بخط آخر؛ أما نسخة Word فتحتفظ بها.",
+  "Page {pages}: there may be text outside its visible area|Pages {pages}: there may be text outside their visible area": {"zero": "الصفحات {pages}: قد يوجد نص خارج مناطقها المرئية", "one": "الصفحة {pages}: قد يوجد نص خارج منطقتها المرئية", "two": "الصفحات {pages}: قد يوجد نص خارج مناطقها المرئية", "few": "الصفحات {pages}: قد يوجد نص خارج مناطقها المرئية", "many": "الصفحات {pages}: قد يوجد نص خارج مناطقها المرئية", "other": "الصفحات {pages}: قد يوجد نص خارج مناطقها المرئية"},
+  "Text outside the visible area of {n} page|Text outside the visible area of {n} pages": {"zero": "نص خارج المنطقة المرئية في {n} صفحات", "one": "نص خارج المنطقة المرئية في {n} صفحة", "two": "نص خارج المنطقة المرئية في {n} صفحات", "few": "نص خارج المنطقة المرئية في {n} صفحات", "many": "نص خارج المنطقة المرئية في {n} صفحات", "other": "نص خارج المنطقة المرئية في {n} صفحات"},
+  "The answer in {n} hidden form field|The answers in {n} hidden form fields": {"zero": "الإجابات في {n} حقول مخفية", "one": "الإجابة في {n} حقل مخفي", "two": "الإجابات في {n} حقول مخفية", "few": "الإجابات في {n} حقول مخفية", "many": "الإجابات في {n} حقول مخفية", "other": "الإجابات في {n} حقول مخفية"},
+  "This file was changed since you opened it. Replace it with your text?": "تغيّر هذا الملف منذ أن فتحته. هل تريد استبداله بنصك؟",
+  "Words that do not show on page {pages} were left out.|Words that do not show on pages {pages} were left out.": {"zero": "تُركت الكلمات غير الظاهرة في الصفحات {pages}.", "one": "تُركت الكلمات غير الظاهرة في الصفحة {pages}.", "two": "تُركت الكلمات غير الظاهرة في الصفحات {pages}.", "few": "تُركت الكلمات غير الظاهرة في الصفحات {pages}.", "many": "تُركت الكلمات غير الظاهرة في الصفحات {pages}.", "other": "تُركت الكلمات غير الظاهرة في الصفحات {pages}."},
+  "form fields filled from the document’s data": "حقول نموذج تُملأ من بيانات المستند",
+  "places that cross-references or links point at": "أماكن تشير إليها إحالات أو روابط",
+  "Nothing set": "لم يُحدد شيء",
+  "no changes": "بدون تعديل",
+  "no copying": "بدون نسخ",
+  "no printing": "بدون طباعة",
+  "Password protect: {limits}": "حماية بكلمة مرور: {limits}"
 }

@@ -5,13 +5,13 @@ import { strFromU8, strToU8, unzipSync } from 'fflate';
 vi.mock('../src/app/state', () => ({ unsavedElsewhere: new Set(), studioUnsaved: { of: () => false }, state: { prefs: {} }, refresh: () => undefined }));
 vi.mock('../src/project/project', () => ({ currentProject: () => null, keepWorkbook: () => undefined, noteShift: () => undefined, forgetShifts: () => undefined, usesOf: () => [] }));
 const { readTable, settled, guessSeparator } = await import('../src/office/delimited');
-const { tableSheet, newSheet, key } = await import('../src/office/sheet-io');
+const { tableSheet, newSheet, key, readXlsx, writeXlsx } = await import('../src/office/sheet-io');
 const { bookCalc, shownText } = await import('../src/office/book-calc');
 const { asWritten, csvFileBytes, csvShape } = await import('../src/office/sheet-csv');
 const { analyse } = await import('../src/office/dashboard-data');
 const { literal, typedHere } = await import('../src/office/formula');
 const { joinColumns, splitColumn } = await import('../src/office/sheet-clean');
-const { openSheet, sheetInFront } = await import('../src/office/sheet');
+const { openSheet, sheetInFront, fitNumber } = await import('../src/office/sheet');
 const { buildXlsx, unclearAmount } = await import('../src/rebuild/xlsx');
 const { readPaper } = await import('../src/paper/table');
 const { tileSvg } = await import('../src/viz/dashboard');
@@ -42,6 +42,17 @@ describe('a dashboard', () => {
   it('keeps a Total that adds up to nothing, and a category called so', () => {
     const d = made([['R', 'Amount'], ['N', '10'], ['S', '20'], ['Total', '99']]); expect([d.kpis[0].value, d.said?.join()]).toEqual([129, 'The row Total adds up to nothing here, so it is counted.']);
     expect(made([['R', 'Amount'], ['Total Sales', '10'], ['Total Costs', '20'], ['Other', '7']])).toMatchObject({ rows: 3 });
+  });
+  it('knows the subtotals Excel writes, in other languages too', () => {
+    const north = [['Region', 'Amount'], ['North', '10'], ['North', '20'], ['North Total', '30'], ['South', '5'], ['South', '6'], ['South Total', '11'], ['Grand Total', '41']];
+    expect([made(north).kpis[0].value, made(north).said]).toEqual([41, ['3 total rows are not counted.']]);
+    expect(made([['R', 'Betrag'], ['a', '10'], ['b', '20'], ['Zwischensumme', '30'], ['c', '5'], ['Gesamtsumme', '35']]).kpis[0].value).toBe(35);
+    expect(made([['R', 'Betrag'], ['Nord', '10'], ['Nord', '20'], ['Nord Ergebnis', '30'], ['Süd', '5'], ['Süd Ergebnis', '5'], ['Gesamtergebnis', '35']]).kpis[0].value).toBe(35);
+    expect(made([['R', 'Importe'], ['a', '10'], ['b', '20'], ['Suma total', '30']]).kpis[0].value).toBe(30); expect(made([['R', 'Montant'], ['a', '10'], ['b', '20'], ['Total général', '30']]).said).toEqual(['The total row at the end is not counted.']);
+    expect(made([['R', 'Amount'], ['Sales total', '10'], ['Cost total', '3'], ['x', '7']]).rows).toBe(3);
+  });
+  it('names a row such as Total care that only happens to add up', () => {
+    expect(made([['Plan', 'Amount'], ['Basic', '10'], ['Plus', '20'], ['Total care', '30'], ['Home', '7']]).said).toEqual(['The row Total care is taken for a total, so it is not counted.']);
   });
   it('names a value it could not read', async () => {
     const g = [['Item', 'Amount'], ['x', '10'], ['y', '20'], ['w', '1.5k'], ['z', '30'], ['q', '50']], d = made(g);
@@ -76,7 +87,7 @@ describe('Tables to Excel', () => {
   });
   it('reads a column of days, or of amounts, one way', () => {
     const [d] = cells([['Datum', 'P'], ['02.10', '5'], ['12.11', '6']]); expect([d.A2, d.A3]).toEqual([undefined, undefined]);
-    const [p] = cells([['Item', 'P'], ['x', '02.10'], ['y', '12.11']]); expect([p.B2, p.B3]).toEqual([2.1, 12.11]);
+    const [p] = cells([['Item', 'P'], ['x', '2.10'], ['y', '12.11']]); expect([p.B2, p.B3]).toEqual([2.1, 12.11]);
     const [c] = cells([['D', 'P'], ['02.10', '1.234,50'], ['12.11', '300,00']]); expect([c.A2, c.A3]).toEqual([undefined, undefined]);
   });
 });
@@ -85,7 +96,7 @@ describe('a CSV', () => {
   it('with ; and only 2.000 is in thousands, and says that it may not be', () => {
     const f = 'Client;Montant\nA;2.000\nB;3.500\nC;12.750\n', x = open(f); expect(x.col(1)).toEqual([2000, 3500, 12750]); expect(x.tb.notes.join()).toContain(`2.000 ${EITHER}`);
     expect(inBase(f, 1)).toEqual([2000, 3500, 12750]);
-    expect(open('a;b\nx;2.000\ny;500\n').col(1)).toEqual([2000, 500]);
+    expect(open('a;Preis\nx;2.000\ny;500\n').col(1)).toEqual([2000, 500]);
   });
   it('keeps what it said before where the column or the file shows a decimal point', () => {
     expect(open('a;b\nx;2.000\ny;1.5\n').col(1)).toEqual([2, 1.5]); expect(open('a;b;c\nx;2.000;0.5\ny;3.250;1.25\n')).toMatchObject({ tb: { notes: [] } });
@@ -106,6 +117,11 @@ describe('a CSV', () => {
   it('takes 1,250 € as a thousand beside 1,250.50 €', () => {
     expect(open('Item;Price;Ref\nA;1,250 €;1,2\nB;1,250.50 €;3\n').col(1)).toEqual([1250, 1250.5]);
     expect(open('a;b;c\nx;1,250 €;1,2\n').tb.notes.join()).toContain(EITHER); expect(open('a;b;c\nx;12,000 ¥;1,5\n').col(1)).toEqual([12000]);
+  });
+  it('goes back in its own separator, decimal mark and encoding', () => {
+    const win = Uint8Array.from('Nom;Prix\r\nRené;1.250,50\r\n', c => c.charCodeAt(0)), back = (rows: string[][]) => csvFileBytes(rows, csvShape(win, 'a.csv'));
+    expect(back([['Nom', 'Prix'], ['René', '1250.5']])).toEqual(Uint8Array.from('Nom;Prix\r\nRené;1250,5', c => c.charCodeAt(0))); expect([...back([['Nom'], ['Жан']])].slice(0, 3)).toEqual([0xef, 0xbb, 0xbf]);
+    expect(strFromU8(csvFileBytes([['a', 'b'], ['x', '14.5']], csvShape(strToU8('a\tb\nx\t1,5\n'), 'a.tsv')))).toContain('14,5');
   });
   it('reads a column of dates one way', () => {
     const here = M.localOrder(), f = here === 'mdy' ? ['05/02/2026', '13/02/2026', '07/02/2026'] : ['02/05/2026', '02/13/2026', '02/07/2026'], x = open(`Ref,Date\n${f.map((d, i) => `${i},${d}`).join('\n')}\n`);
@@ -130,6 +146,32 @@ describe('Sheets', () => {
     const type = (v: string) => { bar.value = v; bar.dispatchEvent(new Event('input', { bubbles: true })); bar.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true })); };
     type('5'); expect(sheetInFront()!.sheets[0].cells.get('0,0')).toBe('5%');
   });
+  const press = (el: Element, k: string, o = {}) => el.dispatchEvent(new KeyboardEvent('keydown', { key: k, bubbles: true, cancelable: true, ...o }));
+  const into = (v: string) => { const bar = document.querySelector<HTMLTextAreaElement>('.sheetapp .finput')!; bar.value = v; bar.dispatchEvent(new Event('input', { bubbles: true })); press(bar, 'Enter'); };
+  const paste = (v: string) => { const e = new Event('paste', { bubbles: true, cancelable: true }) as Event & { clipboardData: unknown }; e.clipboardData = { getData: (k: string) => (k === 'text/plain' ? v : '') }; document.querySelector('.sheetapp .grid')!.dispatchEvent(e); };
+  it('150% is shown and changed as 150%', () => {
+    const s = newSheet('S'); s.cells.set('0,0', '1.5'); s.cells.set('1,0', '0.07'); for (const r of [0, 1, 2]) s.styles.set(key(r, 0), { fmt: 'percent' });
+    openSheet(undefined, { id: 'W2', name: 'Book', book: [s] }, {});
+    const bar = document.querySelector<HTMLTextAreaElement>('.sheetapp .finput')!, c = () => sheetInFront()!.sheets[0].cells; expect(bar.value).toBe('150%');
+    into('150%'); expect(c().get('0,0')).toBe('1.5'); expect(bar.value).toBe('7%'); into('8%'); expect(c().get('1,0')).toBe('8%');
+    paste('5'); expect(c().get('2,0')).toBe('5%');
+  });
+  it('reads what is typed in a CSV as the file writes it', () => {
+    openSheet({ name: 'a.csv', bytes: strToU8('Code;Betrag\n0007;1.250,50\n0008;12,00\n') }, undefined, {});
+    const grid = document.querySelector('.sheetapp .grid')!, b = () => sheetInFront()!.sheets[0]; press(grid, 'ArrowDown'); press(grid, 'ArrowDown'); press(grid, 'ArrowDown');
+    into('0009'); expect([b().cells.get('3,0'), b().styles.get('3,0')?.fmt]).toEqual(['0009', 'text']); into('14,50'); expect(b().cells.get('4,0')).toBe('14.50'); into('1.250'); expect(b().cells.get('5,0')).toBe('1250');
+  });
+  it('puts a table with the values as they show on the clipboard', () => {
+    const s = newSheet('S'); s.cells.set('0,0', '22.7715'); s.styles.set('0,0', { fmt: 'currency', cur: 'EUR' }); openSheet(undefined, { id: 'W3', name: 'Book', book: [s] }, {});
+    const got: Record<string, string> = {}, e = new Event('copy', { bubbles: true, cancelable: true }) as Event & { clipboardData: unknown }; e.clipboardData = { setData: (k: string, v: string) => { got[k] = v; } };
+    document.querySelector('.sheetapp .grid')!.dispatchEvent(e); expect(got['text/plain'].trim()).toBe('22.7715'); expect(got['text/html']).toBe('<table><tr><td>€22.77</td></tr></table>');
+  });
+  it('rounds a number to its cell, and shows #### only where that does not fit', () => {
+    expect([fitNumber(40832.300123, '40832.300123', 8), fitNumber(11329.3666, '11329.3666', 5), fitNumber(123456, '123456', 4), fitNumber(0.000012, '0.000012', 5), fitNumber(12, '12', 5)]).toEqual(['40832.3', '11329', '####', '1E-05', '12']);
+  });
+  it('keeps where the text stands in its cell when the cell is made italic', () => {
+    const s = newSheet('S'); s.cells.set('0,0', 'x'); s.styles.set('0,0', { i: true, va: 'center' }); expect(readXlsx(writeXlsx([s], 'x'))[0].styles.get('0,0')).toMatchObject({ i: true, va: 'center' });
+  });
   it('joins and splits long numbers with all their digits', () => {
     const s = newSheet('S'); s.cells.set('0,0', '1234567890123456789 x'); expect(splitColumn(s, 0, 0, 0, ' ')).toBe(1);
     expect(s.styles.get('0,0')?.fmt).toBe('text'); const c = bookCalc(() => [s]);
@@ -139,9 +181,9 @@ describe('Sheets', () => {
 
 describe('Paper to Data', () => {
   const nums = (rows: string[][]) => readPaper(rows.flatMap((row, i) => row.flatMap((s, j) => (s ? [{ s, x: [10, 200, 400][j], y: 100 + i * 20, w: s.length * 6, h: 10, c: 99 }] : [])))).nums;
-  it('takes 2.10 for a day only under a heading that says dates', () => {
+  it('takes 2.10 for a day only under a heading that says dates, and 02.10 for one anywhere', () => {
     for (const h of ['Wert', 'Data']) expect(nums([['Posten', h], ['Tee', '2.10'], ['Brot', '3.05'], ['Milch', '1.12']]).slice(1).map(r => r[1]), h).toEqual([2.1, 3.05, 1.12]);
-    expect(nums([['Tea', '01.10'], ['Cake', '02.05'], ['Milk', '03.12']]).map(r => r[1])).toEqual([1.1, 2.05, 3.12]);
+    expect(nums([['Tea', '01.10'], ['Cake', '02.05'], ['Milk', '03.12']]).map(r => r[1])).toEqual([null, null, null]);
     expect(nums([['Date', 'Amount'], ['02.10', '15.00'], ['03.10', '20.00']]).slice(1).map(r => r[0])).toEqual([null, null]);
   });
 });

@@ -13,6 +13,8 @@ import { toolById } from '../tools/registry';
 import type { ToolContext } from '../tools/types';
 import { OperationError, type Operation, type AtomicWriter } from '../core/controller';
 import { recovery, type RecoveryMeta } from '../core/recovery';
+import { SESSION } from '../core/session';
+import { sheetCopies, flushBooks, dropBooks, bookKeys } from './sheet-copies';
 import { runSearch } from '../search/search';
 import { drawings } from '../draw/store';
 import { readStored } from '../draw/pdf';
@@ -24,7 +26,6 @@ import { t, tn, plain } from '../i18n/i18n';
 import { hold, heldWithout } from '../secure/redact-hold';
 
 // Recovery entries are keyed per app session so a new session never overwrites an older one.
-const SESSION = Date.now().toString(36);
 const rkey = (docId: string) => `${SESSION}:${docId}`;
 /* Each open window holds a lock by its session's name for as long as it is open, so another window can tell its crash
    copies (work being done there) from those of a window that is gone. Without the Locks API nothing is known, and every
@@ -780,6 +781,9 @@ export async function runTool(id: string, op?: Operation) {
   } finally { setFormTool(''); }
 }
 
+/** What a crash copy says the tab was. One opened from a PDF stays a PDF: it says nothing. */
+const wasOf = (id: string) => (openedPdf.has(id) || savedAt.has(id) || !(writes.has(id) || decks.has(id)) ? {} : { was: { write: writes.has(id), deck: decks.has(id), fresh: fresh.has(id) } });
+
 /** Above this size a crash copy is made less often (each one writes the whole file). */
 const BIG_COPY = 25 * 1024 * 1024;
 
@@ -793,8 +797,10 @@ export let flushCopies: () => void = () => {};
 let leaving = false;
 
 /** Close without saving (the whole window): the copies of the files let go go with them, as when a tab is closed. */
-export async function dropCopies(ids: string[]) {
+/* (`sheets`: the workbooks too, when the person was asked about them) */
+export async function dropCopies(ids: string[], sheets = false) {
   leaving = true;
+  if (sheets) await dropBooks();
   for (const id of ids) await removeCopy(id);
 }
 
@@ -802,6 +808,7 @@ export async function dropCopies(ids: string[]) {
  *  (a command-line run, where nothing is offered back and the run's storage is a temporary folder). */
 export function wireController(copies = true) {
   if (copies) holdWindow();
+  sheetCopies(copies);
   const timers = new Map<string, ReturnType<typeof setTimeout>>();
   const firstChange = new Map<string, number>();
   const warned = new Set<string>();
@@ -832,7 +839,7 @@ export function wireController(copies = true) {
     // file is not written again
     if (copied.get(docId) === sig) return;
     copied.delete(docId);
-    void recovery.put({ key: rkey(docId), name: d.name, at: Date.now(), bytes: controller.current(docId).bytes, drawings: drawn, ...(states ? { states } : {}), ...(path ? { path } : {}), ...(stamp ? { stamp } : {}), ...(redacted ? { redacted } : {}), ...(office ? { office } : {}) }).then(async ok => {
+    void recovery.put({ key: rkey(docId), name: d.name, at: Date.now(), bytes: controller.current(docId).bytes, drawings: drawn, ...(states ? { states } : {}), ...(path ? { path } : {}), ...(stamp ? { stamp } : {}), ...(redacted ? { redacted } : {}), ...(office ? { office } : {}), ...wasOf(docId) }).then(async ok => {
       // saved, closed or made confidential while the copy was being written: it is not needed
       if (ok && (!controller.list().some(x => x.id === docId) || !unsaved(docId) || noCopies.has(docId))) { await removeCopy(docId); return; }
       /* the work has moved on while this copy was being written (a box undone): what is kept is out of date, so another
@@ -860,7 +867,8 @@ export function wireController(copies = true) {
   };
   // on the way out (a reload, or the window going without the close question) the copies still waiting are written now
   flushCopies = () => { for (const id of new Set([...timers.keys(), ...failed])) { clearTimeout(timers.get(id)); snapshot(id); } };
-  if (copies && typeof addEventListener === 'function') addEventListener('pagehide', () => { keepTyping(); flushCopies(); });
+  /* (begun before the page is let go: at pagehide alone the storage did not open in time, and the last seconds were lost) */
+  if (copies && typeof addEventListener === 'function') for (const ev of ['beforeunload', 'pagehide']) addEventListener(ev, () => { keepTyping(); flushCopies(); flushBooks(); });
   const searchTimers = new Map<string, number>();
   controller.on(e => {
     if (e.type === 'changed') {
@@ -937,6 +945,8 @@ export async function restoreRecovered(keys?: string[]) {
       if (there) { state.recoveryOffer = [...state.recoveryOffer, m]; unread++; } else toast(t('The copy of {name} is no longer there.', { name: m.name }), 'bad');
       continue;
     }
+    /* (its window keeps this copy until it has made its own: a second crash before that still has it) */
+    if (e.book) { if (!await (await import('./sheet-copies')).openBookCopy(e).catch(() => false)) kept++; continue; }
     // a copy is forgotten only once it is open again, so one that fails is still offered next time
     let ids: string[] = [];
     try { ids = await openFiles([{ name: e.name, bytes: e.bytes }]); } catch { /* reported by openFiles */ }
@@ -944,6 +954,8 @@ export async function restoreRecovered(keys?: string[]) {
       const d = controller.get(ids[0]);
       if (d) {
         d.savedRevisionId = null;
+        /* a Word file or a deck again, not the PDF its copy was kept as (in the browser, Ctrl+S gave that PDF) */
+        if (e.was) { openedPdf.delete(d.id); if (e.was.write) writes.add(d.id); if (e.was.deck) decks.add(d.id); if (e.was.fresh) fresh.add(d.id); }
         /* (words were taken out before the crash: the file still has them until this is saved over it) */
         if (e.redacted) void hold(d.id, e.redacted, controller.current(d.id));
         let broken = false;
@@ -998,6 +1010,7 @@ export async function discardRecovered(keys?: string[]) {
  *  are what a crash in this session would lose. */
 export async function clearCrashCopies() {
   const keep = new Set(controller.list().filter(d => controller.isDirty(d.id) || drawings.isDirty(d.id)).map(d => rkey(d.id)));
+  for (const k of bookKeys()) keep.add(k);
   for (const d of controller.list()) if (!keep.has(rkey(d.id))) copied.delete(d.id);
   state.recoveryOffer = [];
   refresh('chrome');

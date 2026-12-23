@@ -21,6 +21,20 @@ const pdfDate = (d: Date) => {
 const text = (s: string) => PDFHexString.fromText(s).toString();
 const serialize = (o: PDFObject) => { const b = new Uint8Array(o.sizeInBytes()); o.copyBytesInto(b, 0); return b; };
 
+/** Where the signatures on a page show, as boxes in the page's own space. */
+function signatureBoxes(page: ReturnType<PDFDocument['getPage']>): number[][] {
+  const N = PDFName.of, l = page.node.lookup(N('Annots')), out: number[][] = [];
+  if (l instanceof PDFArray) for (let i = 0; i < l.size(); i++) {
+    const a = l.lookup(i); if (!(a instanceof PDFDict)) continue;
+    /* (the field's kind may be said by the field its box belongs to) */
+    const up = a.lookup(N('Parent')), kind = a.lookup(N('FT')) ?? (up instanceof PDFDict ? up.lookup(N('FT')) : undefined), r = a.lookup(N('Rect'));
+    if (String(kind) !== '/Sig' || !(r instanceof PDFArray) || r.size() < 4) continue;
+    const n = [0, 1, 2, 3].map(k => { const v = r.lookup(k); return v instanceof PDFNumber ? v.asNumber() : 0; });
+    out.push([Math.min(n[0], n[2]), Math.min(n[1], n[3]), Math.max(n[0], n[2]), Math.max(n[1], n[3])]);
+  }
+  return out;
+}
+
 /** Signs with the identity. Returns the new file: the old bytes, then the signature as an added update. */
 export async function signPdf(original: Uint8Array, id: Identity, opt: SignOptions = {}): Promise<Uint8Array> {
   const doc = await PDFDocument.load(original, { updateMetadata: false, ignoreEncryption: true });
@@ -48,8 +62,13 @@ export async function signPdf(original: Uint8Array, id: Identity, opt: SignOptio
     const SW = sideways ? crop.height : crop.width, SH = sideways ? crop.width : crop.height;
     const sx = Math.max(0, opt.visible === 'bottom-right' ? SW - W - M : M), sy = Math.max(0, SH - H - Math.min(M, Math.max(0, SH - H)));
     const m = shownMatrix(page), pt = (x: number, y: number) => [x * m[0] + y * m[2] + m[4], x * m[1] + y * m[3] + m[5]];
-    const corners = [pt(sx, sy), pt(sx + W, sy + H)];
-    rect = [Math.min(corners[0][0], corners[1][0]), Math.min(corners[0][1], corners[1][1]), Math.max(corners[0][0], corners[1][0]), Math.max(corners[0][1], corners[1][1])];
+    const at = (x: number, y: number) => { const a = pt(x, y), b = pt(x + W, y + H); return [Math.min(a[0], b[0]), Math.min(a[1], b[1]), Math.max(a[0], b[0]), Math.max(a[1], b[1])]; };
+    /* never over a signature already there: the next free place is above it, then beside that column */
+    const there = signatureBoxes(page), step = opt.visible === 'bottom-right' ? -(W + 8) : W + 8, tries: number[][] = [];
+    for (let x = sx; x >= 0 && x + W <= Math.max(SW, W); x += step) for (let y = sy; y >= 0; y -= H + 6) tries.push(at(x, y));
+    const free = tries.find(r => !there.some(b => Math.min(r[2], b[2]) - Math.max(r[0], b[0]) > 0.5 && Math.min(r[3], b[3]) - Math.max(r[1], b[1]) > 0.5));
+    if (!free) throw new Error(t('No free place is left on this page for a signature box. Sign without a box, or remove one'));
+    rect = free;
     // on a turned page the box's drawing is turned back, so it reads upright
     turnBack = turn === 90 ? [0, 1, -1, 0, 0, 0] : turn === 180 ? [-1, 0, 0, -1, 0, 0] : turn === 270 ? [0, -1, 1, 0, 0, 0] : null;
     const lines = [`Digitally signed by ${id.info.subject}`, `Date: ${when.toLocaleString()}`, ...(opt.reason ? [`Reason: ${opt.reason}`] : []), ...(opt.location ? [`Location: ${opt.location}`] : [])].slice(0, 4);

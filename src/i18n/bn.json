@@ -10302,5 +10302,21 @@
   "column breaks": "কলাম বিরতি",
   "empty paragraphs": "খালি অনুচ্ছেদ",
   "tracked changes": "ট্র্যাক করা পরিবর্তন",
-  "Some of these words are only a part of words hidden from AI: give the whole of them, by their mark, such as [hidden 1].": "এই শব্দগুলোর কিছু AI থেকে লুকানো শব্দের অংশমাত্র: চিহ্ন দিয়ে পুরোটা দিন, যেমন [hidden 1]।"
+  "Some of these words are only a part of words hidden from AI: give the whole of them, by their mark, such as [hidden 1].": "এই শব্দগুলোর কিছু AI থেকে লুকানো শব্দের অংশমাত্র: চিহ্ন দিয়ে পুরোটা দিন, যেমন [hidden 1]।",
+  "The row {label} is taken for a total, so it is not counted.": "{label} সারিটিকে মোট ধরা হয়েছে, তাই গোনা হয়নি।",
+  "A file with this name is there already. Replace it?": "এই নামে একটি ফাইল আগে থেকেই আছে। বদলে দেবেন?",
+  "No free place is left on this page for a signature box. Sign without a box, or remove one": "এই পৃষ্ঠায় স্বাক্ষরের ঘরের জায়গা নেই। ঘর ছাড়া স্বাক্ষর করুন, বা একটি সরান",
+  "PDFBrick does not have these fonts: {fonts}. A PDF made here, and often the page on the screen, shows those words in another font; a Word copy keeps them.": "PDFBrick-এ এই ফন্টগুলো নেই: {fonts}। এখানে বানানো PDF-এ, আর প্রায়ই পর্দায়, শব্দগুলো অন্য ফন্টে দেখায়; Word কপিতে ফন্ট থাকে।",
+  "Page {pages}: there may be text outside its visible area|Pages {pages}: there may be text outside their visible area": {"one": "পৃষ্ঠা {pages}: দৃশ্যমান অংশের বাইরে লেখা থাকতে পারে", "other": "পৃষ্ঠা {pages}: দৃশ্যমান অংশের বাইরে লেখা থাকতে পারে"},
+  "Text outside the visible area of {n} page|Text outside the visible area of {n} pages": {"one": "{n}টি পৃষ্ঠার দৃশ্যমান অংশের বাইরের লেখা", "other": "{n}টি পৃষ্ঠার দৃশ্যমান অংশের বাইরের লেখা"},
+  "The answer in {n} hidden form field|The answers in {n} hidden form fields": {"one": "{n}টি লুকানো ফর্ম ঘরের উত্তর", "other": "{n}টি লুকানো ফর্ম ঘরের উত্তর"},
+  "This file was changed since you opened it. Replace it with your text?": "খোলার পর ফাইলটি বদলেছে। আপনার লেখা দিয়ে বদলে দেবেন?",
+  "Words that do not show on page {pages} were left out.|Words that do not show on pages {pages} were left out.": {"one": "পৃষ্ঠা {pages}-এ দেখা যায় না এমন শব্দ বাদ দেওয়া হয়েছে।", "other": "পৃষ্ঠা {pages}-এ দেখা যায় না এমন শব্দ বাদ দেওয়া হয়েছে।"},
+  "form fields filled from the document’s data": "নথির ডেটা থেকে ভরা ফর্মের ঘর",
+  "places that cross-references or links point at": "যেসব জায়গায় ক্রস-রেফারেন্স বা লিংক নির্দেশ করে",
+  "Nothing set": "কিছু ঠিক করা হয়নি",
+  "no changes": "পরিবর্তন নয়",
+  "no copying": "কপি নয়",
+  "no printing": "প্রিন্ট নয়",
+  "Password protect: {limits}": "পাসওয়ার্ড সুরক্ষা: {limits}"
 }

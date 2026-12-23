@@ -350,8 +350,8 @@ export function mountShell(app: HTMLElement) {
 
   // Unsaved work. In a browser, the browser's own "Leave site?" warning. In the desktop app that warning cannot show, and a
   // reload (F5) then waited for it forever with the page frozen; closing the window did not ask at all. There, closing
-  // asks in PDFBrick's own window, and so does a reload key while anything is unsaved: crash copies bring open files back,
-  // but Sheets workbooks and Web Studio pages have none (reload.ts, R5C-02).
+  // asks in PDFBrick's own window, and so does a reload key while anything is unsaved: crash copies bring open files and
+  // Sheets workbooks back, but Web Studio pages have none (reload.ts, R5C-02).
   // The open files with changes, and work kept elsewhere: a project's workbooks not yet in a project file, and sheet
   // windows with changes (both are lost when the window goes)
   /* (typing of the last moment is kept first, so it counts) */
@@ -388,7 +388,7 @@ export function mountShell(app: HTMLElement) {
         const rest = elsewhere();
         if (rest.length && !await ask(rest.length === 1 ? t('{name} has unsaved changes. Close PDFBrick anyway?', { name: rest[0] }) : tn(rest.length, '{n} file has unsaved changes. Close PDFBrick anyway?', '{n} files have unsaved changes. Close PDFBrick anyway?'), 'Close without saving', { cancelFirst: true })) return false;
         // the files let go are not offered back at the next start (as when a tab is closed without saving)
-        await dropCopies(list.map(d => d.id));
+        await dropCopies(list.map(d => d.id), true);
         /* (and the files they held out of the index and Ask go back to them, as when each is closed) */
         await import('../secure/redact-hold').then(h => h.leaving()).catch(() => undefined);
         return true;

@@ -1,6 +1,6 @@
 // The desktop app's reload keys. F5, Ctrl+F5, Ctrl+R and Ctrl+Shift+R reload the web view there, and no "Leave site?"
-// warning can show (shell.ts). Crash copies bring open PDFs and Draw, Write and Slides work back, but a Sheets workbook
-// or a Web Studio page is held only in memory, so with anything unsaved PDFBrick asks before a reload (R5C-02).
+// warning can show (shell.ts). Crash copies bring open PDFs, Draw, Write and Slides work and Sheets workbooks back,
+// but a Web Studio page is held only in memory, and a copy can be some seconds behind, so with anything unsaved PDFBrick asks before a reload (R5C-02).
 import { ask } from './form';
 import { t } from '../i18n/i18n';
 

@@ -45,8 +45,16 @@ export interface Pss { hash: string; salt: number }
 
 function nameOf(n: Asn1) {
   const out: Record<string, string> = {};
-  for (const rdn of kids(n)) for (const atv of kids(rdn)) { const [t, v] = kids(atv); out[oidOf(t)] = String(v.value); }
+  for (const rdn of kids(n)) for (const atv of kids(rdn)) { const [t, v] = kids(atv); out[oidOf(t)] = said(v); }
   return out;
+}
+/** A name's letters by the kind of string it is kept in: UTF-8 (12) and four bytes a letter (28) are read here, two bytes
+ *  a letter (30) forge has read, and the older kinds (Printable, T61, IA5) are a byte a letter. */
+function said(v: Asn1): string {
+  const s = String(v.value), type = v.type as number;
+  if (type === 12) { try { return new TextDecoder('utf-8', { fatal: true }).decode(bytes(s)); } catch { return s; } }
+  if (type === 28) return (s.match(/[\s\S]{4}/g) ?? []).map(q => { const c = [...q].reduce((n, x) => n * 256 + x.charCodeAt(0), 0); return c <= 0x10ffff ? String.fromCodePoint(c) : '\ufffd'; }).join('');
+  return s;
 }
 const time = (t: Asn1) => (t.type === asn1.Type.UTCTIME ? asn1.utcTimeToDate(t.value as string) : asn1.generalizedTimeToDate(t.value as string));
 

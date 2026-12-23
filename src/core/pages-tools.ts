@@ -8,6 +8,7 @@ import { OperationError } from './controller';
 import { displayMatrix } from '../draw/pdf';
 import { opacityOf } from './pages-more';
 import { contentParts } from './page-color';
+import { streamText, tokens } from './content';
 import { readLabels, writeLabels } from './carry';
 import { collectGarbage } from './gc';
 import { dropWidgets } from './form-prune';
@@ -135,10 +136,29 @@ export async function drawFields(doc: PDFDocument, fields: PDFField[], drop = tr
     await shaped.finish();
     form.acroForm.dict.delete(PDFName.of('NeedAppearances'));
   }
+  for (const f of lists) if (f instanceof PDFOptionList) for (const w of f.acroField.getWidgets()) endPaths(doc, w.dict);
   for (const back of frames) back();
   for (const back of shownAgain) back();
   for (const f of lists) keepAs(f, 'codes');
   return undrawn;
+}
+
+/** In a list box with no background of its own, pdf-lib leaves the outline of the whole box undrawn but still open, and the
+ *  colour behind the chosen line then fills that too, up to the top: such an outline is ended (n) before the next part. */
+function endPaths(doc: PDFDocument, w: PDFDict) {
+  const N = PDFName.of, ap = w.lookup(N('AP')), ref = ap instanceof PDFDict ? ap.get(N('N')) : undefined, s = ref instanceof PDFRef ? doc.context.lookup(ref) : ref;
+  if (!(ref instanceof PDFRef) || !(s instanceof PDFStream)) return;
+  const src = streamText(doc, s); let out = '', from = 0, open = false;
+  for (const tk of tokens(src)) {
+    if (tk.t !== 'op') continue;
+    if (/^(m|re)$/.test(tk.v)) open = true;
+    else if (/^(f|F|f\*|S|s|B|B\*|b|b\*|n)$/.test(tk.v)) open = false;
+    else if (open && /^(q|Q|BT)$/.test(tk.v)) { out += `${src.slice(from, tk.at)}n `; from = tk.at!; open = false; }
+  }
+  if (!from) return;
+  const made = doc.context.flateStream(Uint8Array.from(out + src.slice(from), c => c.charCodeAt(0) & 255));
+  for (const [k, v] of s.dict.entries()) if (!['/Filter', '/DecodeParms', '/Length'].includes(k.toString())) made.dict.set(k, v);
+  doc.context.assign(ref, made);
 }
 
 /** Has a password field hold a star for each letter while it is drawn, as PDF readers show it. Returns what puts the

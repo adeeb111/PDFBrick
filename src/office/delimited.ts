@@ -4,6 +4,7 @@ import { readText } from '../formats/registry';
 import { t, currentLang } from '../i18n/i18n';
 import { dateOrder, localOrder } from '../database/model';
 import { dotGroups } from '../inspect/amount';
+import { dayColumn } from '../database/model';
 
 /** Excel's own limits for one sheet. */
 export const MAX_ROWS = 1_048_576, MAX_COLS = 16_384;
@@ -102,7 +103,7 @@ export function decimalCommas(rows: string[][]): string[][] {
     if (pc) return `${pc[1]}${pc[2].includes(',') ? pc[2].replace(/\./g, '').replace(',', '.') : pc[2]}%`;
     const m = SIGNED.exec(v);
     if (!m || !!m[2] === !!m[5] || (m[1] && m[3]) || (m[1] === '(') !== !!m[6]) return v;
-    const n = m[4], price = commas && !points.has(c) && !/¥/.test(v) && /^\d{1,3},\d{3}$/.test(n) && !FRONT.test(v), whole = !price && /^[1-9]\d{0,2}(?:(?:\.\d{3})+|(?:,\d{3})+)$/.test(n) && !(n.includes('.') && pointed(c));
+    const n = m[4], price = commas && !points.has(c) && !/¥/.test(v) && /^\d{1,3},\d{3}$/.test(n) && !FRONT.test(v), whole = !price && /^[1-9]\d{0,2}(?:(?:\.\d{3})+|(?:,\d{3})+)$/.test(n) && !(n.includes('.') && pointed(c) && !/¥/.test(v));
     const x = price ? `${n.replace(',', '.')}0` : whole ? n.replace(/[.,]/g, '') : /^\d+(\.\d+)?$/.test(n) ? n
       : /^(\d{1,3}(\.\d{3})+|\d{1,3}([ \u00a0\u202f]\d{3})+|\d+),\d+$/.test(n) ? n.replace(/[. \u00a0\u202f]/g, '').replace(',', '.')
       : /^\d{1,3}([ \u00a0\u202f]\d{3})+$/.test(n) ? n.replace(/\D/g, '') : '';
@@ -130,7 +131,7 @@ function plainNumbers(rows: string[][]): string[][] {
 
 /** Whether a tab file's numbers are written with a decimal comma. A tab file may use either mark, so it has to show it:
  *  a number only a decimal comma can make (1,5 or 1.234,56), and none with a decimal point. */
-function tabCommas(rows: string[][]): boolean {
+export function tabCommas(rows: string[][]): boolean {
   let comma = false;
   for (const r of rows) for (const w of r) {
     /* (12,5 € and 12,5% show it too) */
@@ -170,22 +171,26 @@ function quotedCommas(rows: string[][]): { rows: string[][]; unclear?: string; /
 const THREE = /^\s*-?[1-9]\d{0,2}(\.\d{3})+\s*$/, ADDRESS = /^\s*\d{1,3}(\.\d{1,3}){3}\s*$/;
 /* a number only a decimal point can make: 1.5, 0.125, €12.50, 1,234.5 */
 const POINT = /^\s*[-(]?\s*[$€£¥]?\s*-?(?:\d*\.(?:\d{1,2}|\d{4,})|0*\.\d+|\d{1,3}(?:,\d{3})+\.\d+)\s*[$€£¥%]?\s*\)?\s*$/;
+/* a heading that says money, and one that says a measure or a price for one of something (Total kg, Price per litre) */
+const MONEY_HEAD = /(?<![\p{L}])(?:montants?|prix|co[uû]ts?|solde|\p{L}*(?:preise?|betr[aä]ge?|kosten|ums[aä]tze?|summen?|saldo)|amounts?|prices?|costs?|total|totaux|revenue|sales|balance|paid|importes?|precios?|costes?|ventas|EUR|€)(?![\p{L}])/iu;
+const MEASURE = /(?<![\p{L}])(?:kg|g|mg|lbs?|oz|t|km|cm|mm|m|ml|l|lit(?:er|re)s?|h|hrs?|hours?|s|sec|ms|min|per|pro|par|por|je|\p{L}*gewicht|weight|poids|peso|lat(?:itude)?|lon(?:gitude)?|qty|quantity|menge|quantité)(?![\p{L}])|%/iu;
 /** Columns of 2.000, 3.500 and nothing that tells whether they are thousands. A decimal comma elsewhere in the table says
  *  they are, a decimal point that they are not. Where the table shows neither, they are thousands in a file with ;
- *  between fields (a European one) when the whole column is written so, and stay decimals otherwise; `guess` names one.
+ *  between fields (a European one) when the heading says money and nothing in the column speaks against it (a minus, a
+ *  plain 5, a weight), and stay decimals otherwise: coordinates, weights, seconds; `guess` names one.
  *  `file`: the cells as the file has them; one read already (1,234 as 1.234) is settled. */
 function dottedColumns(rows: string[][], file: string[][], sep: string, comma: boolean): { rows: string[][]; guess?: string } {
-  const cols = new Map<number, { first?: string; other: boolean; ends0: boolean; small: boolean }>();
+  const cols = new Map<number, { first?: string; other: boolean; ends0: boolean; small: boolean; against: boolean }>();
   let point = false;
   const open = (r: number, c: number, v: string) => THREE.test(v) && !ADDRESS.test(v) && v === file[r][c];
   file.forEach((r, ri) => r.forEach((v, c) => {
-    if (open(ri, c, rows[ri][c])) { const x = cols.get(c) ?? cols.set(c, { other: false, ends0: false, small: false }).get(c)!; if (!/\..*\./.test(v)) x.first ??= v.trim(); if (/0\s*$/.test(v)) x.ends0 = true; }
+    if (open(ri, c, rows[ri][c])) { const x = cols.get(c) ?? cols.set(c, { other: false, ends0: false, small: false, against: !MONEY_HEAD.test(file[0]?.[c] ?? '') || MEASURE.test(file[0]?.[c] ?? '') }).get(c)!; if (!/\..*\./.test(v)) x.first ??= v.trim(); if (/0\s*$/.test(v)) x.ends0 = true; if (/-/.test(v)) x.against = true; }
     else if (v.includes('.') && POINT.test(v)) point = true;
   }));
   if (!cols.size || point) return { rows };
-  rows.forEach((r, ri) => { for (const [c, x] of cols) { const v = r[c] ?? ''; if (!/\d/.test(v) || open(ri, c, v)) continue; if (/^\s*-?\d{1,3}\s*$/.test(v)) x.small = true; else if (ri) x.other = true; } });
+  rows.forEach((r, ri) => { for (const [c, x] of cols) { const v = r[c] ?? ''; if (!/\d/.test(v) || open(ri, c, v)) continue; if (/^\s*-?\d{1,3}\s*$/.test(v)) { x.small = true; if (!/^\s*\d{3}\s*$/.test(v)) x.against = true; } else if (ri) x.other = true; } });
   /* (500 beside 2.000 fits: a decimal written short never ends in 0) */
-  const take = new Set([...cols].filter(([, x]) => !x.other && (comma || sep === ';') && (!x.small || x.ends0)).map(([c]) => c));
+  const take = new Set([...cols].filter(([, x]) => !x.other && (comma || (sep === ';' && !x.against)) && (!x.small || x.ends0)).map(([c]) => c));
   const guess = [...cols].find(([c, x]) => x.first && !(comma && take.has(c)))?.[1].first;
   return { rows: take.size ? rows.map((r, ri) => r.map((v, c) => (take.has(c) && open(ri, c, v) ? v.trim().replace(/\./g, '') : v))) : rows, ...(guess ? { guess } : {}) };
 }
@@ -206,14 +211,16 @@ function dayOrder(rows: string[][]): string[][] {
 }
 
 /* an amount with its currency in letters: 1.250 EUR, CHF 1'250.00 */
-const CODES = 'EUR|GBP|JPY|CNY|CHF|USD|CAD|AUD|NZD|SEK|NOK|DKK|PLN|CZK|HUF|RON|TRY|ZAR|HKD|SGD|MXN|BRL|INR';
+const CODES = 'EUR|GBP|JPY|KRW|VND|CLP|ISK|CNY|CHF|USD|CAD|AUD|NZD|SEK|NOK|DKK|PLN|CZK|HUF|RON|TRY|ZAR|HKD|SGD|MXN|BRL|INR';
 const LETTERED = new RegExp(`^\\s*(-?)\\s*(?:(${CODES})\\s?(-?)\\s*(\\d[\\d.,'\u2019 \\u00a0\\u202f]*)|(\\d[\\d.,'\u2019 \\u00a0\\u202f]*?)\\s?(${CODES}))\\s*$`);
+/* these have no cents: 12,000 JPY and 12.000 JPY are both twelve thousand */
+const NO_CENTS = /^(?:JPY|KRW|VND|CLP|ISK)$/;
 /** Such amounts as amounts with a sign (1.250 €), so they are read by the same rules. */
 function lettered(rows: string[][]): { rows: string[][]; at: [number, number, string, string][] } {
   const at: [number, number, string, string][] = [];
   const out = rows.map((r, ri) => { let o = r; r.forEach((v, ci) => {
     const m = /\d/.test(v) && /[A-Z]{3}/.test(v) ? LETTERED.exec(v) : null; if (!m || (m[1] && m[3])) return;
-    const n = (m[4] ?? m[5]).trim().replace(/(\d)['\u2019](?=\d{3})/g, '$1'); if (/^0\d/.test(n)) return;
+    let n = (m[4] ?? m[5]).trim().replace(/(\d)['\u2019](?=\d{3})/g, '$1'); if (NO_CENTS.test(m[2] ?? m[6]) && /^\d{1,3}([.,]\d{3})+$/.test(n)) n = n.replace(/\D/g, ''); if (/^0\d/.test(n)) return;
     if (o === r) o = r.slice();
     o[ci] = `${m[1] || (m[3] ?? '')}${n} €`; at.push([ri, ci, m[2] ?? m[6], v]);
   }); return o; });
@@ -241,7 +248,19 @@ export function csvSafe(t: string): string {
   return (/^'*([ ]*[=+\-@]|[\t\r])/.test(t) && !/^(-[\d.]*|\+[\d\s().]*)$/.test(t)) ? `'${t}` : t;
 }
 
-export interface Table { rows: string[][]; notes: string[]; text: [number, number][]; /** cells whose number was put in the app's own form (1.234 € as €1234), as the file writes them: saved back so while they are not changed */ was?: [number, number, string][] }
+/** An amount such as 1.250 € that was read by what amounts in other currencies show, and none in its own: a guess. */
+function byOthers(rows: string[][], codes: [number, number, string, string][]): string | undefined {
+  const named = new Map(codes.map(([r, c, code]) => [`${r},${c}`, code])), tells = new Set<string>(), cols = new Set<number>(), open: [string, number, string][] = [];
+  rows.forEach((r, ri) => r.forEach((v, c) => {
+    if (!/\d[.,]\d/.test(v)) return;
+    const m = SIGNED.exec(v), cur = m && (named.get(`${ri},${c}`) ?? (m[2] || m[5])).replace('EUR', '€').replace('GBP', '£').replace('USD', '$');
+    if (m && cur && /^[1-9]\d{0,2}\.\d{3}$/.test(m[4])) { if (cur !== '¥' && !NO_CENTS.test(cur)) open.push([cur, c, v]); }
+    else if (cur && /[.,]\d{1,2}$|\.\d{3}\./.test(m[4])) tells.add(cur); else if (POINT.test(v) || COMMA.test(v)) cols.add(c);
+  }));
+  return tells.size ? open.find(([cur, c]) => !tells.has(cur) && !cols.has(c))?.[2].trim() : undefined;
+}
+
+export interface Table { rows: string[][]; notes: string[]; text: [number, number][]; /** cells whose number was put in the app's own form (1.234 € as €1234), as the file writes them: saved back so while they are not changed */ was?: [number, number, string][]; /** the file's decimal mark */ csv?: 'comma' | 'point' }
 
 /** A CSV or TSV file as the rows of one sheet. Only what fits a sheet is kept, and what did not is said in `notes`;
  *  the ' that csvSafe (PDFBrick's own CSV export) put before text such as =SUM(A1) is taken off again, and those
@@ -254,6 +273,7 @@ export function readTable(bytes: Uint8Array, name: string): Table {
   let rows = parseDelimited(s, sep, notes, MAX_ROWS + 1);
   const was: [number, number, string][] = [];
   const codes = lettered(rows); rows = codes.rows;
+  const others = byOthers(rows, codes.at);
   const tabs = (sep === '\t' || sep === '|') && tabCommas(rows), quoted = sep === ';' || tabs ? undefined : quotedCommas(rows);
   if (quoted?.unclear) notes.push(t('{amount} may be a thousand and more or a decimal, and nothing else in the file tells which. Check these amounts.', { amount: quoted.unclear }));
   /* (€1,250 beside 12,50 €: taken for 1250, and said) */
@@ -269,7 +289,8 @@ export function readTable(bytes: Uint8Array, name: string): Table {
     rows.forEach((r, ri) => { if (ri < MAX_ROWS) r.forEach((v, ci) => { if (ci < MAX_COLS && v !== own[ri][ci] && !/^\s*-?\d+\.\d+\s*$/.test(own[ri][ci]) && (sep !== ';' || v.replace('.', ',') !== own[ri][ci] || !/^-?\d+\.\d+$/.test(v))) was.push([ri, ci, own[ri][ci]]); }); });
   }
   { const d = dottedColumns(rows, own0, sep, comma || tabs); rows = d.rows;
-    if (d.guess && !either && !quoted?.unclear) notes.push(t('{amount} may be a thousand and more or a decimal, and nothing else in the file tells which. Check these amounts.', { amount: d.guess })); }
+    const guess = others ?? d.guess;
+    if (guess && !either && !quoted?.unclear) notes.push(t('{amount} may be a thousand and more or a decimal, and nothing else in the file tells which. Check these amounts.', { amount: guess })); }
   if (codes.at.length) {
     const mine = new Set(codes.at.map(([r, c]) => `${r},${c}`)), keep = was.filter(([r, c]) => !mine.has(`${r},${c}`)); was.length = 0; for (const w of keep) was.push(w);
     rows = rows.map(r => r.slice());
@@ -283,6 +304,11 @@ export function readTable(bytes: Uint8Array, name: string): Table {
   for (const r of rows) if (r.length > MAX_COLS) { wide = Math.max(wide, r.length); r.length = MAX_COLS; }
   if (wide) notes.push(t('The file has rows of {cols} columns; a sheet holds {max}, so the columns after that were left out.', { cols: wide.toLocaleString(currentLang()), max: MAX_COLS.toLocaleString(currentLang()) }));
   const text: [number, number][] = [];
+  /* (02.10, 12.11 under Buchung are days: kept as written, as text) */
+  for (const c of new Set(own0.flatMap(r => r.flatMap((v, i) => (/^\s*0\d\.\d{2}\.?\s*$/.test(v) ? [i] : []))))) {
+    const xs = own0.map(r => r[c] ?? ''), from = xs.findIndex(v => /\d/.test(v)); if (dayColumn(xs.slice(0, from), xs.slice(from))) rows.forEach((r, ri) => { if (ri >= from && c < r.length && r[c].trim()) text.push([ri, c]); });
+  }
   rows.forEach((r, ri) => r.forEach((v, ci) => { if (/^''*([ ]*[=+\-@]|[\t\r])/.test(v)) { r[ci] = v.slice(1); text.push([ri, ci]); } }));
-  return { rows, notes, text, ...(was.length ? { was } : {}) };
+  const point = sep === ';' ? own0.some(r => r.some(v => /^\s*-?\d*\.\d+\s*$/.test(v) && !THREE.test(v))) && !comma : !tabs;
+  return { rows, notes, text, csv: point ? 'point' : 'comma', ...(was.length ? { was } : {}) };
 }

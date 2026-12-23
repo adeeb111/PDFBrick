@@ -4,7 +4,7 @@
 // this by hand with pivot tables and charts; here it is one click, and the person changes what they like after.
 import { t, tn, locale } from '../i18n/i18n';
 import { numberIn } from './formula';
-import { TOTAL } from '../inspect/consistency';
+import { TOTAL_ROW, plainTotal } from '../inspect/consistency';
 import { amount } from '../database/model';
 
 export interface Series { name: string; labels: string[]; values: number[] }
@@ -52,23 +52,25 @@ function dayFirstIn(vals: string[]): boolean {
   return day > mon;
 }
 
-export interface Totals { /** the rows that add up others, and a note under the last of them */ out: Set<number>; /** how many of them are totals */ n: number; /** the only one is the last row */ atEnd: boolean; /** a row called just Total whose numbers add up to nothing here: it stays */ odd?: string }
+export interface Totals { /** the rows that add up others, and a note under the last of them */ out: Set<number>; /** how many of them are totals */ n: number; /** the only one is the last row */ atEnd: boolean; /** a row called just Total whose numbers add up to nothing here: it stays */ odd?: string; /** left out though its words may name a record (Total care) */ maybe?: string }
 /** The rows (without the heading row) that are totals of others and not records of their own: their words say so, and each
  *  of their numbers is the sum of the rows since the last total, of all rows, or of the totals before it. A category
  *  called "Total Sales" is a record. */
 export function totalRows(rows: string[][], num: (r: string[], c: number) => number | null | undefined): Totals {
   const width = rows.reduce((m, r) => Math.max(m, r.length), 0), zero = () => Array.from({ length: width }, () => ({ s: 0, n: 0 }));
-  let since = zero(), totals = zero(), from = 0, last = -1, odd: string | undefined;
+  let since = zero(), totals = zero(), from = 0, last = -1, odd: string | undefined, maybe: string | undefined;
   const every = zero(), out = new Set<number>(), add = (to: { s: number; n: number }[], r: string[]) => { for (let c = 0; c < r.length; c++) { const v = num(r, c); if (typeof v === 'number') { to[c].s += v; to[c].n++; } } };
   rows.forEach((r, i) => {
-    const at = r.findIndex((v, c) => !!v.trim() && TOTAL.test(v) && typeof num(r, c) !== 'number');
+    const at = r.findIndex((v, c) => !!v.trim() && TOTAL_ROW.test(v) && typeof num(r, c) !== 'number');
     const vals = at < 0 ? [] : r.map((_, c) => ({ c, v: c === at ? null : num(r, c) })).filter((x): x is { c: number; v: number } => typeof x.v === 'number');
     if (vals.length) {
       const near = (x: { s: number; n: number }, v: number) => Math.abs(x.s - v) <= Math.max(0.0051, Math.abs(v) * 1e-9), fits = [since, every, totals].map(g => vals.every(({ c, v }) => near(g[c], v)));
       const which = vals.every(({ c, v }) => [since, every, totals].some(g => near(g[c], v))) && vals.some(x => x.v) && vals.some(({ c }) => every[c].n);
       /* a total of one row says little, unless it is called just Total, or by a word of that row (Subtotal North) */
-      const rest = r[at].replace(TOTAL, '').replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, '').toLowerCase(), many = vals.some(({ c, v }) => v && every[c].n > 1);
-      if (which && (many || !rest || rows.slice(from, i).some(x => x.some(v => v.trim().toLowerCase() === rest)))) {
+      const rest = r[at].replace(TOTAL_ROW, '').replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, '').toLowerCase(), many = vals.some(({ c, v }) => v && every[c].n > 1);
+      const group = rows.slice(from, i).some(x => x.some(v => v.trim().toLowerCase() === rest));
+      if (which && (many || !rest || group)) {
+        if (rest && !group && !plainTotal(r[at])) maybe ??= r[at].trim();
         out.add(i); last = i;
         if (fits[0] && since.some(x => x.n)) add(totals, r); else totals = zero();
         since = zero(); from = i + 1; return;
@@ -80,12 +82,13 @@ export function totalRows(rows: string[][], num: (r: string[], c: number) => num
   const n = out.size, atEnd = n === 1 && last === rows.length - 1;
   /* (a line of words under the last total, "Prepared by the office", is no record either) */
   if (n) for (let i = last + 1; i < rows.length; i++) if (rows[i].filter(v => v.trim()).length <= 1 && rows[i].every((_, c) => typeof num(rows[i], c) !== 'number')) out.add(i);
-  return { out, n, atEnd, ...(odd ? { odd } : {}) };
+  return { out, n, atEnd, ...(odd ? { odd } : {}), ...(maybe ? { maybe } : {}) };
 }
 /** What a chart or a number made without some rows or values says of them, in a few words each. */
 export function leftOut(x: Totals, unread: string[] = []): string[] {
   return [
-    ...(x.atEnd ? [t('The total row at the end is not counted.')] : x.n ? [tn(x.n, '{n} total row is not counted.', '{n} total rows are not counted.')] : []),
+    ...(x.maybe && x.n === 1 ? [] : x.atEnd ? [t('The total row at the end is not counted.')] : x.n ? [tn(x.n, '{n} total row is not counted.', '{n} total rows are not counted.')] : []),
+    ...(x.maybe ? [t('The row {label} is taken for a total, so it is not counted.', { label: x.maybe })] : []),
     ...(x.odd ? [t('The row {label} adds up to nothing here, so it is counted.', { label: x.odd })] : []),
     ...(unread.length ? [tn(unread.length, '{n} value could not be read, so it is not counted: {value}.', '{n} values could not be read, so they are not counted: {value}…', { value: unread[0].slice(0, 20) })] : []),
   ];

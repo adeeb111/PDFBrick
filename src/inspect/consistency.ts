@@ -16,11 +16,16 @@ export interface Consistency { findings: Finding[]; passed: { totals: number; da
 const END = '(?![\\p{L}\\p{N}])';
 /** A total row's label, in the languages PDFBrick speaks ("Sum" only as the whole label: "Sum insured" is not one). */
 export const TOTAL = new RegExp(`^\\s*(?:(?:grand\\s+total|sub-?\\s?total|totals?|subtotal|sous-total|total\\s+général|(?:total|montant)\\s+(?:ttc|ht)|importe\\s+total|المجموع(?:\\s+الفرعي)?|الإجمالي|মোট|সর্বমোট|উপমোট|合计|总计|小计)${END}|(?:sum|suma|somme)\\s*:?\\s*$)`, 'iu');
+/** The same in a sheet, where the word stands at the end too (Excel's own North Total, Nord Ergebnis) and in German. Only
+ *  for a row whose numbers are checked to add up: a heading or a line of an invoice may end in "total" as well. */
+export const TOTAL_ROW = new RegExp(`^\\s*(?:total\\s+gene?ral|suma\\s+total|somme\\s+totale)${END}|${TOTAL.source}|(?<![\\p{L}\\p{N}])(?:(?:grand|sub|sous)[-\\s]?total|totals?|(?:gesamt|zwischen|teil|end)?(?:summe|ergebnis)|gesamt|insgesamt|gesamtbetrag|sumas?)\\s*:?\\s*$`, 'iu');
 const SUB = new RegExp(`^\\s*(?:sub-?\\s?total|subtotal|sous-total|المجموع\\s+الفرعي|উপমোট|小计)${END}`, 'iu');
 /* what may follow "Total" and leave it the table's total: a colon, a period (Q1, 2025, FY25), due, incl. or excl. tax,
    a currency. Anything else ("Total tax", "Total pages", "Total North") may be a total or an ordinary row: it is
    counted when it adds up, and never called wrong. */
 const PLAIN = new RegExp(`^\\s*(?:grand\\s+total|sub-?\\s?total|totals?|subtotal|sous-total|total\\s+général|(?:total|montant)\\s+(?:ttc|ht)|importe\\s+total|المجموع(?:\\s+الفرعي)?|الإجمالي|মোট|সর্বমোট|উপমোট|合计|总计|小计|sum|suma|somme)(?:\\s*[:.]|\\s+(?:Q[1-4]|H[12]|FY\\s?\\d{2,4}|\\d{4}|due|payable|amount|(?:incl|excl)\\S*(?:\\s+\\S+)?|\\p{Sc}|usd|eur|gbp|cad|aud|chf|bdt|inr|cny|rmb|jpy|sar|aed|egp))*\\s*$`, 'iu');
+/** Whether such a label says no more than that (Total 2025, Grand total): not "Total care", which may be a record. */
+export const plainTotal = (label: string): boolean => PLAIN.test(label) || !/[\p{L}\p{N}]/u.test(label.replace(TOTAL_ROW, ''));
 /* a row that is not one of the amounts being added: an average, a running balance, a figure brought forward */
 const ASIDE = /^\s*(?:average|mean|avg|median|balance|opening balance|closing balance|brought forward|carried forward|b\/f|c\/f|moyenne|promedio|solde|saldo|المتوسط|الرصيد|গড়|平均|余额)(?![\p{L}])/iu;
 /** A line that takes something off when the table adds up only that way: a discount, a payment, a deposit, a credit. Many

@@ -6,6 +6,7 @@ import type { Renderer, Engine } from '../engine/pdfium';
 import type { PdfDocumentObject, PdfTextRun } from '@embedpdf/models';
 import { readingOrder, marginWays, charRunsOf, closeChars, isBold, shownBox, standsShown } from '../engine/text-chars';
 import { scanPage, stripText } from '../core/content';
+import { tn } from '../i18n/i18n';
 
 /** link: where a link on the page over this text goes: a web or mail address, or a place in the document itself
  *  (placeLink: a contents page's entries, "see section 3") */
@@ -42,7 +43,7 @@ export function cellPieces(text: string, links: CellLink[] | undefined): { text:
 export interface Pic { kind: 'pic'; rank?: number; x: number; y: number; w: number; h: number; png?: Uint8Array; jpg?: Uint8Array }
 export type Block = Para | Table | Pic;
 export interface RPage { w: number; h: number; blocks: Block[]; image?: Uint8Array }
-export interface RDoc { pages: RPage[]; bodySize: number }
+export interface RDoc { pages: RPage[]; bodySize: number; /** pages (from 1) with words that do not show, which were left out (asked for with seen) */ unseen?: number[] }
 
 /** rank orders a page in two columns: what is above them, the left column, the right one, what is below. */
 interface Line { y: number; base: number; x: number; x2: number; h: number; size: number; runs: PdfTextRun[]; rank?: number; /** the baseline, when read letter by letter (a band: Urdu's words slant) */ bl?: number; bl2?: number;
@@ -505,7 +506,16 @@ function letterItem(text: string): number | null {
 }
 
 
-export async function extract(r: Renderer, bytes: Uint8Array, opts: { pictures: boolean; pageImages: boolean; dpi?: number; /** the text is laid over a picture of its page, so it stays where it shows, lying or not */ asShown?: boolean; /** only these pages, from 0, in order; none: all */ only?: number[] }, progress?: (i: number, n: number) => void): Promise<RDoc> {
+export async function extract(r: Renderer, bytes: Uint8Array, opts: { pictures: boolean; pageImages: boolean; dpi?: number; /** the text is laid over a picture of its page, so it stays where it shows, lying or not */ asShown?: boolean; /** only these pages, from 0, in order; none: all */ only?: number[]; /** a copy of what the pages show: words nobody sees are left out, and what is filled in in a form is in its place */ seen?: boolean }, progress?: (i: number, n: number) => void): Promise<RDoc> {
+  const unseen = new Set<number>();
+  if (opts.seen) {
+    const given = bytes; bytes = await (await import('../secure/clean')).onlySeen(bytes);
+    if (bytes !== given) {
+      const count = (b: Uint8Array) => r.withDoc(b, async (e, doc) => { const n: number[] = []; for (const i of opts.only ?? doc.pages.map((_, k) => k)) n.push((await e.extractText(doc, [i]).toPromise()).replace(/\s/g, '').length); return n; });
+      const was = await count(given), now = await count(bytes);
+      was.forEach((n, k) => { if (n > now[k]) unseen.add((opts.only?.[k] ?? k) + 1); });
+    }
+  }
   const pdf = await PDFDocument.load(bytes, { updateMetadata: false });
   // pictures are cut from a rendering of the page without its text, so words over a picture aren't doubled
   const art = opts.pictures ? await stripText(bytes) : bytes;
@@ -531,6 +541,13 @@ export async function extract(r: Renderer, bytes: Uint8Array, opts: { pictures: 
       runs = upright(runs);
       /* (the links where the runs are: from the shown box's corner, and turned as the runs were) */
       const stood = runs.stood, turn = stood ?? (runs !== read ? (read as { turn?: { rot: number; w: number; h: number } }).turn : undefined);
+      if (opts.seen) {
+        const kept = await shownRuns(r, e, doc, i, runs, stood ? undefined : turn, !!stood);
+        if (kept.length < runs.length) { unseen.add(i + 1); runs = Object.assign(kept, { rules: runs.rules, across: runs.across, stood: runs.stood }); }
+        const { answerRuns } = await import('./filled'); let said: PdfTextRun[] = [];
+        try { said = answerRuns(pdf, i, runs, turn, !!opts.asShown); } catch { /* a form that cannot be read keeps the page's text */ }
+        runs.push(...said);
+      }
       linkRuns(runs, uriLinks(pdf, i, turn));
       runs.forEach(q => { const n = q.text.trim().length; if (n) { const k = Math.round(q.fontSize * 2) / 2; freq.set(k, (freq.get(k) ?? 0) + n); } });
       const lines = toLines(runs);
@@ -579,9 +596,29 @@ export async function extract(r: Renderer, bytes: Uint8Array, opts: { pictures: 
       if (opts.pageImages) page.image = await toJpeg(await r.pixels(e, doc, i, scale));
       pages.push(page);
     }
-    return { pages, bodySize: body };
+    return { pages, bodySize: body, ...(unseen.size ? { unseen: [...unseen].sort((a, b) => a - b) } : {}) };
   });
 }
+
+/** The runs a person sees: not those too small to read, nor white ones where the page as drawn shows nothing (white on
+ *  white). Looked at only when the page has white words; not on a page whose lying text was stood up. */
+async function shownRuns(r: Renderer, e: Engine, doc: PdfDocumentObject, i: number, runs: PdfTextRun[], turn: { rot: number; w: number; h: number } | undefined, stood: boolean): Promise<PdfTextRun[]> {
+  const white = (q: PdfTextRun) => Math.min(q.color.red, q.color.green, q.color.blue) >= 245, big = runs.filter(q => q.rect.size.height >= 2 || q.fontSize >= 2 || !q.text.trim());
+  if (stood || !big.some(q => white(q) && q.text.trim())) return big;
+  const S = 2, px = await r.pixels(e, doc, i, S);
+  return big.filter(q => {
+    if (!white(q) || !q.text.trim()) return true;
+    const raw = { x: q.rect.origin.x, y: q.rect.origin.y, w: q.rect.size.width, h: q.rect.size.height }, b = turn ? shownBox(raw, turn) : raw;
+    let low = 255, high = 0;
+    for (let y = Math.max(0, Math.floor(b.y * S)); y < Math.min(px.height, (b.y + b.h) * S); y++) for (let x = Math.max(0, Math.floor(b.x * S)); x < Math.min(px.width, (b.x + b.w) * S); x++) {
+      const k = (y * px.width + x) * 4, v = (px.data[k] * 3 + px.data[k + 1] * 6 + px.data[k + 2]) / 10; if (v < low) low = v; if (v > high) high = v;
+    }
+    return high - low > 12;
+  });
+}
+
+/** One line for the person when words that do not show were left out, or ''. */
+export const unseenSaid = (d: RDoc) => (d.unseen?.length ? tn(d.unseen.length, 'Words that do not show on page {pages} were left out.', 'Words that do not show on pages {pages} were left out.', { pages: `${d.unseen.slice(0, 8).join(', ')}${d.unseen.length > 8 ? '…' : ''}` }) : '');
 
 /** A turned page's runs where they show, when its words stand upright only as it is shown (a landscape page made by
  *  turning a portrait one, its text drawn turned: read unturned, each line stood on end and the lines came in the

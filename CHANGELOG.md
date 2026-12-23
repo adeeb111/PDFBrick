@@ -104,6 +104,13 @@ Holds everything made for 1.2.1, which was not released.
   as well; names written with _ or - are known; a formula or Redact cannot take them apart
 - AI apps: a new clause goes on in the list's own numbers, long tables come in parts, and replacing says where words are left
 - Ask: a watermark keeps an "and" that belongs to it, and a file is only meant when its name is said
+- Unsaved work in Sheets is offered again after a crash, as it already was for other files
+- Sheets: results that are too long are rounded to the cell in place of ####, in a PDF too; a CSV keeps its own separator and
+  decimal mark; copied cells arrive in Write and Slides as a table; a percent cell is edited as a percent
+- Redact, and page pictures for AI, do not trust a page whose font gives wrong letters: the page is named, or left out
+- PDF to Word and Markdown carry filled-in form answers, and leave out words that do not show on the page, saying so
+- Secure Export takes out text outside the visible page, transparent text and answers in hidden fields. A second signature no
+  longer covers the first, and names with accents are right in it. Extract attachments finds files in paper-clip comments
 - A PDF whose page is cut short says which page. Scan asks before it leaves out a page that looks scanned twice
 - Web Studio: code typed in the pane is saved with the page. Notes to Markdown: Todo and TODO are two files on Windows
 - Ask: rotate only landscape pages and compress, or compress and stamp the first page, is one plan

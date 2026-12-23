@@ -33,22 +33,27 @@ function drawnOnly(page: PDFPage): boolean {
   });
 }
 /** Pages (from 1) that may show the words where nothing read here says so: no text at all, a line or two on a page that is
- *  mostly a picture (a scan with a page number typed under it), or letters whose font does not say what they are. */
-export async function maybeUnread(texts: string[], bytes: Uint8Array): Promise<number[]> {
-  const { scanPage } = await import('../core/content'), doc = await PDFDocument.load(bytes, { updateMetadata: false });
-  return texts.flatMap((x, i) => {
-    if (!x.trim()) return [i + 1];
-    try {
-      const page = doc.getPage(i);
-      if (anyFont(page.node.Resources(), unread) || drawnOnly(page)) return [i + 1];
-      if (x.trim().length >= 200) return [];
-      /* (the page as it shows, its crop box, in the page's own units, as the pictures' boxes are; of a picture, the part
-         that shows) */
-      const s = scanPage(doc, page), u = userUnit(page), { w, h } = shownSize(page), W = w / u, H = h / u;
-      const seen = (at: number, size: number, most: number) => Math.max(0, Math.min(at + size, most) - Math.max(at, 0));
-      return s.cut > 0 || s.images.reduce((n, m) => n + seen(m.x, m.w, W) * seen(m.y, m.h, H), 0) > W * H * 0.4 ? [i + 1] : [];
-    } catch { return [i + 1]; }
-  });
+ *  mostly a picture (a scan with a page number typed under it), or letters whose font does not say what they are, or says
+ *  it wrongly. With why, for a check. */
+export async function whyUnread(texts: string[], bytes: Uint8Array): Promise<[page: number, why: string][]> {
+  const [{ scanPage }, { oddLetters, lettersInDoubt }] = await Promise.all([import('../core/content'), import('./trust-letters')]);
+  const doc = await PDFDocument.load(bytes, { updateMetadata: false }), doubt = lettersInDoubt(doc);
+  const why = (x: string, i: number): string => {
+    if (!x.trim()) return 'empty';
+    if (oddLetters(x)) return 'odd letters';
+    const page = doc.getPage(i), d = doubt(i);
+    if (d) return d;
+    if (anyFont(page.node.Resources(), unread)) return 'font';
+    if (drawnOnly(page)) return 'stamp';
+    if (x.trim().length >= 200) return '';
+    /* (the page as it shows, its crop box, in the page's own units, as the pictures' boxes are; of a picture, the part
+       that shows) */
+    const s = scanPage(doc, page), u = userUnit(page), { w, h } = shownSize(page), W = w / u, H = h / u;
+    const seen = (at: number, size: number, most: number) => Math.max(0, Math.min(at + size, most) - Math.max(at, 0));
+    return s.cut > 0 || s.images.reduce((n, m) => n + seen(m.x, m.w, W) * seen(m.y, m.h, H), 0) > W * H * 0.4 ? 'picture' : '';
+  };
+  return texts.flatMap((x, i): [number, string][] => { let y = 'damaged'; try { y = why(x, i); } catch { /* (named) */ } return y ? [[i + 1, y]] : []; });
 }
+export const maybeUnread = async (texts: string[], bytes: Uint8Array): Promise<number[]> => (await whyUnread(texts, bytes)).map(([p]) => p);
 /** Those pages in one line, for whoever has to look at them. */
 export const unreadSaid = (l: number[]) => tn(l.length, 'Page {pages} shows something that could not be read as text (a scan, say): look for the words there yourself.', 'Pages {pages} show something that could not be read as text (scans, say): look for the words there yourself.', { pages: `${l.slice(0, 8).join(', ')}${l.length > 8 ? '…' : ''}` });

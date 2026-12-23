@@ -45,6 +45,9 @@ export interface Style { b?: boolean; i?: boolean; color?: string; fill?: string
   bd?: { l?: Edge; r?: Edge; t?: Edge; b?: Edge }; align?: 'left' | 'center' | 'right'; fmt?: NumFmt; /** ISO currency code for currency cells */ cur?: string;
   /** Excel's Wrap text: the cell shows its lines one under another */
   wrap?: true;
+  /** where the text stands in a cell taller than it, when the file says so (Excel's own is the bottom): kept, and
+   *  written back */
+  va?: 'top' | 'center';
   /** the Excel number format the cell came with (code: its format code, or "builtin:N"), written back as it was while
    *  the cell keeps the format it was read as (fmt), so saving does not change how Excel shows it */
   xl?: { code: string; fmt?: NumFmt } }
@@ -84,6 +87,8 @@ export interface Sheet {
   moves?: Move[];
   /** a CSV's numbers put in the app's own form: by cell, that form and the text the file has (saved back as it was) */
   was?: Record<string, [now: string, file: string]>;
+  /** a CSV's own sheet: what is typed is read as the file's values are, with this decimal mark */
+  csv?: 'comma' | 'point';
   /** merged cells, as ranges (A1:C2): shown as one cell, its top-left one's value */
   merges?: string[];
   /** the sheet's place in the Excel file it was read from, so saving back finds its original part even after it was
@@ -157,7 +162,7 @@ export const isCode = (v: string) => /^0\d+$/.test(v) || /^-?\d{16,}$/.test(v);
 /* 96.1 EUR, as Database writes its CSV, is an amount: its sign goes in front, where a cell's amount is read (as text it
    would be missing from every sum). The file's own spelling is kept for saving it back. */
 /* (CHF 5.00 has no sign: it is the number, formatted in that currency) */
-const CODED = /^(-?)(\d+(?:\.\d+)?) (CHF|USD|CAD|AUD|NZD|CNY|SEK|NOK|DKK|PLN|CZK|HUF|RON|TRY|ZAR|HKD|SGD|MXN|BRL|INR)$/;
+const CODED = /^(-?)(\d+(?:\.\d+)?) (CHF|USD|CAD|AUD|NZD|KRW|VND|CLP|ISK|CNY|SEK|NOK|DKK|PLN|CZK|HUF|RON|TRY|ZAR|HKD|SGD|MXN|BRL|INR)$/;
 const CODE_SIGN: Record<string, string> = { EUR: '€', GBP: '£', JPY: '¥', '¥': '¥', $: '$' };
 function signedCodes(t: Pick<Delimited, 'rows' | 'text' | 'was'>): Pick<Delimited, 'rows' | 'text' | 'was'> {
   const was = [...(t.was ?? [])], had = new Map(was.map(([r, c, w]) => [key(r, c), w])), here = new Set<string>(), guarded = new Set(t.text.map(([r, c]) => key(r, c)));
@@ -174,7 +179,7 @@ function signedCodes(t: Pick<Delimited, 'rows' | 'text' | 'was'>): Pick<Delimite
 }
 /** The rows of a CSV or TSV file as a sheet (see readTable: a file with ; between fields is one saved where the comma
  *  is the decimal mark, so its 1,25 and 1.234,56 are numbers 1.25 and 1234.56). */
-export function tableSheet(file: Pick<Delimited, 'rows' | 'text' | 'was'>, name: string): Sheet {
+export function tableSheet(file: Pick<Delimited, 'rows' | 'text' | 'was'> & Partial<Pick<Delimited, 'csv'>>, name: string): Sheet {
   const s = newSheet(name), t = signedCodes(file), coded: [string, string, string][] = [], first = new Map((file.was ?? []).map(([r, c, w]) => [key(r, c), w]));
   /* an apostrophe in front is the text's own ('tis), unless it guards a sign, as PDFBrick's own CSV writes '=… */
   t.rows.forEach((r, ri) => r.forEach((v, ci) => v !== '' && s.cells.set(key(ri, ci), /^'(?![=+\-@\t\r])/.test(v) ? `'${v}` : v)));
@@ -186,6 +191,7 @@ export function tableSheet(file: Pick<Delimited, 'rows' | 'text' | 'was'>, name:
     const m = /[A-Z]{3}$/.test(v) ? CODED.exec(v) : null; if (!m || /^0\d/.test(m[2]) || guarded.has(key(ri, ci))) return;
     const own = m[1] + m[2]; s.cells.set(key(ri, ci), own); s.styles.set(key(ri, ci), { fmt: 'currency', cur: m[3] }); coded.push([key(ri, ci), own, first.get(key(ri, ci)) ?? v]);
   }));
+  if (file.csv) s.csv = file.csv;
   if (t.was) s.was = Object.fromEntries(t.was.map(([r, c, w]) => [key(r, c), [t.rows[r][c], w]]));
   for (const [k, own, w] of coded) (s.was ??= {})[k] = [own, w];
   /* text from a file that starts with = is text, never a live formula (any program's, not only PDFBrick's '=); so is a
@@ -420,6 +426,7 @@ export function readXlsx(bytes: Uint8Array, parts?: Unzipped): Sheet[] {
     const bd = borders[Number(xf.attrs.borderId ?? 0)]; if (bd) s.bd = bd;
     if (al === 'center' || al === 'right' || al === 'left') s.align = al;
     if (/^(1|true)$/.test(alEl?.attrs.wrapText ?? '')) s.wrap = true;
+    { const va = alEl?.attrs.vertical; if (va === 'top' || va === 'center') s.va = va; }
     if (/^(0|false)$/.test(kids(xf, 'protection')[0]?.attrs.locked ?? '')) s.open = true;
     if (fmt) s.fmt = fmt;
     if (cur) s.cur = cur;
@@ -918,7 +925,7 @@ export function writeXlsx(sheets: Sheet[], title: string, values?: (s: Sheet, r:
   /* a border per style (0 is none) */
   const edge = (n: string, e?: Edge) => (e ? `<${n} style="${e.s}">${e.c ? `<color rgb="FF${e.c.slice(1).toUpperCase()}"/>` : '<color auto="1"/>'}</${n}>` : `<${n}/>`);
   const bordersXml = '<border><left/><right/><top/><bottom/><diagonal/></border>' + st.map(s => `<border>${edge('left', s.bd?.l)}${edge('right', s.bd?.r)}${edge('top', s.bd?.t)}${edge('bottom', s.bd?.b)}<diagonal/></border>`).join('');
-  const xfsXml = st.map((s, i) => `<xf numFmtId="${fmtOf(s)}" fontId="${i}" fillId="${i + 2}" borderId="${s.bd ? i + 1 : 0}" xfId="0" applyFont="1" applyFill="1"${s.bd ? ' applyBorder="1"' : ''} applyNumberFormat="1"${s.align || s.wrap ? ' applyAlignment="1"' : ''}${s.open ? ' applyProtection="1"' : ''}${s.align || s.wrap || s.open ? `>${s.align || s.wrap ? `<alignment${s.align ? ` horizontal="${s.align}"` : ''}${s.wrap ? ' wrapText="1"' : ''}/>` : ''}${s.open ? '<protection locked="0"/>' : ''}</xf>` : '/>'}`).join('');
+  const xfsXml = st.map((s, i) => `<xf numFmtId="${fmtOf(s)}" fontId="${i}" fillId="${i + 2}" borderId="${s.bd ? i + 1 : 0}" xfId="0" applyFont="1" applyFill="1"${s.bd ? ' applyBorder="1"' : ''} applyNumberFormat="1"${s.align || s.wrap || s.va ? ' applyAlignment="1"' : ''}${s.open ? ' applyProtection="1"' : ''}${s.align || s.wrap || s.va || s.open ? `>${s.align || s.wrap || s.va ? `<alignment${s.align ? ` horizontal="${s.align}"` : ''}${s.va ? ` vertical="${s.va}"` : ''}${s.wrap ? ' wrapText="1"' : ''}/>` : ''}${s.open ? '<protection locked="0"/>' : ''}</xf>` : '/>'}`).join('');
   files['xl/styles.xml'] = `${XML}<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">${numFmtsXml}<fonts count="${st.length}">${fontsXml}</fonts><fills count="${st.length + 2}">${fillsXml}</fills><borders count="${st.length + 1}">${bordersXml}</borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="${st.length}">${xfsXml}</cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles>${dxfs.length ? `<dxfs count="${dxfs.length}">${dxfs.map(dxfXml).join('')}</dxfs>` : ''}</styleSheet>`;
   // Excel needs one sheet showing: when every sheet was hidden, the first one shows and the rest stay hidden
   files['xl/workbook.xml'] = `${XML}<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets>${sheets.map((sh, i) => `<sheet name="${x(names[i])}" sheetId="${i + 1}"${sh.hidden && (i > 0 || sheets.some(o => !o.hidden)) ? ` state="${sh.deep ? 'veryHidden' : 'hidden'}"` : ''} r:id="rIdS${i + 1}"/>`).join('')}</sheets>${namesXml(sheets, fileFormula)}<calcPr calcId="191029" fullCalcOnLoad="1"/>${pivotCaches.length ? `<pivotCaches>${pivotCaches.map(pc => `<pivotCache cacheId="${pc.id}" r:id="${pc.rid}"/>`).join('')}</pivotCaches>` : ''}</workbook>`;

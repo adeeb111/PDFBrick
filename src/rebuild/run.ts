@@ -3,7 +3,7 @@ import { ask } from '../app/form';
 import type { ToolContext } from '../tools/types';
 import { t, tn } from '../i18n/i18n';
 import { requireDoc, baseName } from '../tools/organize/_shared';
-import { extract } from './extract';
+import { extract, unseenSaid } from './extract';
 import { stripText } from '../core/content';
 import { buildDocx } from './docx';
 import { buildPptx } from './pptx';
@@ -35,7 +35,7 @@ export async function rebuild(ctx: ToolContext, target: 'word' | 'ppt') {
   const mode = String(v.mode) as 'flow' | 'layout' | 'exact';
   ctx.toast(t('Reading the PDF…'));
   /* extract counts two steps a page (reading it, then laying it out): the person is told pages, for files over 5 */
-  const d = await extract(ctx.renderer, bytes, { pictures: mode === 'flow' || (isPpt && mode !== 'exact'), pageImages: mode === 'exact', asShown: mode === 'layout' }, (i, n) => { if (n > 10 && i % 5 === 0) ctx.toast(t('Reading page {n} of {total}…', { n: Math.min(n / 2, Math.floor(i / 2) + 1), total: n / 2 })); });
+  const d = await extract(ctx.renderer, bytes, { pictures: mode === 'flow' || (isPpt && mode !== 'exact'), pageImages: mode === 'exact', asShown: mode === 'layout', seen: true }, (i, n) => { if (n > 10 && i % 5 === 0) ctx.toast(t('Reading page {n} of {total}…', { n: Math.min(n / 2, Math.floor(i / 2) + 1), total: n / 2 })); });
   if (mode === 'flow' && !d.pages.some(p => p.blocks.some(b => b.kind !== 'pic'))) {
     // a file of pictures only is rarely what was wanted: ask before making it
     if (!await ask(t('No text was found in this PDF (it may be a scan), so the file would hold pictures only. Run Make searchable (OCR) first for editable text.\n\nMake the pictures-only file anyway?'))) return;
@@ -45,8 +45,9 @@ export async function rebuild(ctx: ToolContext, target: 'word' | 'ppt') {
   const out = isPpt ? buildPptx(d, mode, title, orig, backgrounds) : buildDocx(d, mode, title, orig, backgrounds);
   // through the tool's own hand-over: a command-line or Terminal run collects it there (never a Save dialog)
   ctx.download(`${title}.${isPpt ? 'pptx' : 'docx'}`, out, isPpt ? 'application/vnd.openxmlformats-officedocument.presentationml.presentation' : 'application/vnd.openxmlformats-officedocument.wordprocessingml.document');
-  /* where it went is said for every saved file (actions.ts context) */
-  ctx.toast('');
+  /* where it went is said for every saved file (actions.ts context); words left out are said with it (a picture of the
+     page never had them) */
+  const left = mode === 'exact' ? '' : unseenSaid(d); ctx.toast(left, left ? 'warn' : undefined);
 }
 
 export async function tablesToExcel(ctx: ToolContext) {

@@ -123,7 +123,7 @@ function formHasText(doc: PDFDocument, xs: PDFStream, depth: number): boolean {
 }
 
 /* a page's own copy of its named property lists, without the words of those a glyph that went was in */
-function ownProperties(doc: PDFDocument, page: PDFPage, names: Set<string>) {
+function ownProperties(doc: PDFDocument, page: Pick<PDFPage, 'node'>, names: Set<string>) {
   const res = page.node.Resources();
   if (!res) return;
   const mine = res.clone(doc.context), props = asDict(doc, mine.get(PDFName.of('Properties')));
@@ -152,8 +152,9 @@ export function fontWidths(doc: PDFDocument): (res: PDFDict | undefined, name: s
 }
 
 /** A page's content with the glyphs whose middle is inside a mark taken out (marks in PDF space). Null when the page
- *  draws text this cannot follow; else the new content and how many glyphs went. */
-export function redactPageText(doc: PDFDocument, page: PDFPage, marks: Box[]): { content: Uint8Array; removed: number } | null {
+ *  draws text this cannot follow; else the new content and how many glyphs went. `past.goes`: which glyphs go, in place
+ *  of those under the marks (a reused part with such text is not followed; one without is left as it is). */
+export function redactPageText(doc: PDFDocument, page: Pick<PDFPage, 'node'>, marks: Box[], past?: { goes: (glyph: Box) => boolean; from?: M; depth?: number }): { content: Uint8Array; removed: number } | null {
   const fonts = new Map<PDFDict, FontInfo | null>();
   const parts = look(doc, page.node.get(PDFName.of('Contents')));
   const list = parts instanceof PDFArray ? parts.asArray() : parts ? [parts] : [];
@@ -170,7 +171,7 @@ export function redactPageText(doc: PDFDocument, page: PDFPage, marks: Box[]): {
   };
   /* (a glyph under a mark: most of its width across inside it, and a good part of its height: a sign standing past a
      word's box, or a reader's text drawn a point high, goes with its word; the next line's letters do not) */
-  const under = (g: Box) => marks.some(b => {
+  const under = (g: Box) => past ? past.goes(g) : marks.some(b => {
     const ox = Math.min(g.x + g.w, b.x + b.w) - Math.max(g.x, b.x), oy = Math.min(g.y + g.h, b.y + b.h) - Math.max(g.y, b.y);
     return (g.w < 0.01 ? g.x >= b.x && g.x <= b.x + b.w : ox >= g.w * 0.4) && oy >= Math.min(g.h * 0.25, b.h * 0.5);
   });
@@ -178,7 +179,7 @@ export function redactPageText(doc: PDFDocument, page: PDFPage, marks: Box[]): {
   const touches = (g: Box) => marks.some(b => Math.min(g.x + g.w, b.x + b.w) > Math.max(g.x, b.x) && Math.min(g.y + g.h, b.y + b.h) > Math.max(g.y, b.y));
   /* edits: [from, to, text] in the content */
   const edits: [number, number, string][] = [];
-  let ctm: M = [1, 0, 0, 1, 0, 0], tm: M = [1, 0, 0, 1, 0, 0], tlm: M = [1, 0, 0, 1, 0, 0];
+  let ctm: M = past?.from ?? [1, 0, 0, 1, 0, 0], tm: M = [1, 0, 0, 1, 0, 0], tlm: M = [1, 0, 0, 1, 0, 0];
   let font: FontInfo | null = null, unknownFont = false, size = 0, tc = 0, tw = 0, th = 1, tl = 0, rise = 0, removed = 0;
   const stack: { ctm: M; font: FontInfo | null; unknownFont: boolean; size: number; tc: number; tw: number; th: number; tl: number; rise: number }[] = [];
   /* marked spans open, with where an /ActualText string is in each, and whether a glyph inside went */
@@ -293,7 +294,11 @@ export function redactPageText(doc: PDFDocument, page: PDFPage, marks: Box[]): {
           const bb = look(doc, xs.dict.get(PDFName.of('BBox'))), mx = look(doc, xs.dict.get(PDFName.of('Matrix')));
           const box = bb instanceof PDFArray ? bb.asArray().map(v => (look(doc, v) as { asNumber?: () => number })?.asNumber?.() ?? 0) : null;
           const fm = (mx instanceof PDFArray ? mx.asArray().map(v => (look(doc, v) as { asNumber?: () => number })?.asNumber?.() ?? 0) : [1, 0, 0, 1, 0, 0]) as M;
-          if (!box || box.length < 4) failed = true;
+          if (past) {
+            const own = asDict(doc, xs.dict.get(PDFName.of('Resources'))) ?? res, node = { get: () => xs, Resources: () => own, set: () => {} } as unknown as PDFPage['node'];
+            const inside = (past.depth ?? 0) < 8 ? redactPageText(doc, { node }, marks, { goes: past.goes, from: mul(fm, ctm), depth: (past.depth ?? 0) + 1 }) : null;
+            if (!inside || inside.removed) failed = true;
+          } else if (!box || box.length < 4) failed = true;
           else {
             const pts = [[box[0], box[1]], [box[2], box[1]], [box[0], box[3]], [box[2], box[3]]].map(([x, y]) => apply(mul(fm, ctm), x, y));
             const x0 = Math.min(...pts.map(p => p.x)), y0 = Math.min(...pts.map(p => p.y));

@@ -7,7 +7,7 @@ import { t } from '../i18n/i18n';
  *  document was opened from or last saved to, so the offer can say which file it is and Save can go back there, and
  *  `stamp` that file as it was read or written then, so Save after a restore writes back to it only while no other
  *  program has changed it (else it asks, as any Save does). */
-export interface RecoveryEntry { key: string; name: string; at: number; bytes: Uint8Array; drawings?: string; states?: string; path?: string; stamp?: string; /** the file that still has words taken out of this copy (redact-hold.ts heldWithout) */ redacted?: string; /** the Word or PowerPoint file the work is (office/origin.ts officeCopy) */ office?: { path?: string; stamp?: string; kind?: string; shown?: string; lost?: string[] } }
+export interface RecoveryEntry { key: string; name: string; at: number; bytes: Uint8Array; drawings?: string; states?: string; path?: string; stamp?: string; /** the file that still has words taken out of this copy (redact-hold.ts heldWithout) */ redacted?: string; /** the Word or PowerPoint file the work is (office/origin.ts officeCopy) */ office?: { path?: string; stamp?: string; kind?: string; shown?: string; lost?: string[] }; /** what the tab was (Write, a deck, not saved anywhere yet), which its PDF does not say */ was?: { write?: boolean; deck?: boolean; fresh?: boolean }; /** a Sheets workbook: `bytes` is then the file it was opened from, or empty (app/sheet-copies.ts) */ book?: { id: string; title: string; sheets: string[]; file?: string; repack?: boolean; kind?: 'xlsx' | 'csv'; shown?: string } }
 
 const DB = 'pdfbrick-recovery', STORE = 'docs', META = 'meta';
 /** What a copy is (name, time, size) without its bytes: listed at start without reading every copy into memory. */
@@ -51,7 +51,9 @@ export const MAX_RECOVERY_BYTES = 200 * 1024 * 1024;
  *  an older one is someone's unsaved work too, never thrown away to make room. */
 export const MAX_ALL_BYTES = 1024 * 1024 * 1024;
 /** What a copy takes: the PDF, and the drawings and states kept beside it (two bytes a letter). */
-const sizeOf = (e: RecoveryEntry) => e.bytes.byteLength + 2 * ((e.drawings?.length ?? 0) + (e.states?.length ?? 0));
+const sizeOf = (e: RecoveryEntry) => e.bytes.byteLength + 2 * ((e.drawings?.length ?? 0) + (e.states?.length ?? 0) + (e.book?.sheets.reduce((n, s) => n + s.length, 0) ?? 0));
+/** The name it is offered under: the Word or PowerPoint file's own, not that of the PDF its copy is kept as. */
+const nameOf = (e: RecoveryEntry) => e.office?.shown ?? e.name;
 
 export const recovery = {
   /** False when the copy could not be kept (too large, the space for copies used up, storage full or blocked), so the
@@ -68,7 +70,7 @@ export const recovery = {
         r.onsuccess = () => {
           fits = (r.result as RecoveryMeta[]).reduce((n, m) => n + (m.key === e.key ? 0 : m.size), 0) + size <= MAX_ALL_BYTES;
           if (!fits) return;
-          t.objectStore(STORE).put(e); t.objectStore(META).put({ key: e.key, name: e.name, at: e.at, size, ...(e.path ? { path: e.path } : {}) });
+          t.objectStore(STORE).put(e); t.objectStore(META).put({ key: e.key, name: nameOf(e), at: e.at, size, ...(e.path ? { path: e.path } : {}) });
         };
       });
       return fits;
@@ -95,7 +97,7 @@ export const recovery = {
       for (const k of keys) {
         if (have.has(String(k))) continue;
         const e = await this.get(String(k));
-        if (e) { out.push({ key: e.key, name: e.name, at: e.at, size: sizeOf(e), ...(e.path ? { path: e.path } : {}) });
+        if (e) { out.push({ key: e.key, name: nameOf(e), at: e.at, size: sizeOf(e), ...(e.path ? { path: e.path } : {}) });
           /* (only while the copy is still there: it may have been removed since the list was read) */
           const m = out[out.length - 1];
           await tx([STORE, META], 'readwrite', t => { const r = t.objectStore(STORE).getKey(m.key); r.onsuccess = () => { if (r.result !== undefined) t.objectStore(META).put(m); }; }); }

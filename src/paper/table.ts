@@ -272,8 +272,16 @@ export function readPaper(paper: OcrWord[], tilt?: number): PaperTable {
       row[c] = fixed; nums[r][c] = n.v; curs[r][c] = n.cur;
     });
   }
-  /* 02.10 is the second of October where the column is headed so, or where the amounts beside it have a decimal comma:
-     kept as written */
+  /* 1.250 € is a thousand and more here too, unless an amount in euros on the paper shows a decimal point (12.50 €); it
+     is still marked, as nothing else tells */
+  const euro = (v: string) => /(?:€|EUR)\s*$/.test(v), point = rows.some((row, r) => row.some((v, c) => nums[r][c] !== null && /€|EUR/.test(v) && /\d\.\d{1,2}(?!\d)/.test(v)));
+  if (!point) rows.forEach((row, r) => row.forEach((v, c) => {
+    if (nums[r][c] === null || !euro(v) || !/^\D*[1-9]\d{0,2}\.\d{3}\D*$/.test(v)) return;
+    nums[r][c] = Math.round(nums[r][c]! * 1000);
+    const f = flags.find(x => x.r === r && x.c === c && x.why.includes(String(Math.abs(nums[r][c]!)))); if (f) f.why = t('{amount} may be a thousand and more or a decimal, and nothing else in the file tells which. Check these amounts.', { amount: v.trim() });
+  }));
+  /* 02.10 is the second of October where the column is headed so, or written with its zeros throughout: kept as
+     written */
   for (let c = 0; c < cols.length; c++) {
     const at = rows.map((_, r) => r).filter(r => nums[r][c] !== null), comma = rows.some((row, r) => row.some((v, k) => k !== c && nums[r][k] !== null && /\d,\d{1,2}(?!\d)/.test(v)));
     if (!at.length) continue;

@@ -5,7 +5,7 @@
 import { CUR_SYMBOL, key, type Sheet } from './sheet-io';
 import { show, type NumFmt, type Val } from './formula';
 import { readText } from '../formats/registry';
-import { guessSeparator, parseDelimited, sepLine, toDelimited } from './delimited';
+import { guessSeparator, parseDelimited, sepLine, tabCommas, toDelimited } from './delimited';
 import { t, currentLang } from '../i18n/i18n';
 
 /** What saving sheet `at` of `book` as a CSV leaves out, in the chosen language: none is an empty list. */
@@ -28,10 +28,10 @@ export function joinList(l: string[]): string {
   return l.length < 2 ? l.join('') : `${l.slice(0, -1).join(', ')} and ${l.at(-1)}`;
 }
 
-/** How the file it came from is written: its separator, and whether it starts with a byte order mark. It is written
- *  back as UTF-8; one that was in another encoding (Windows text, UTF-16) gets the mark, so Excel reads its accented
- *  letters right. */
-export function csvShape(bytes: Uint8Array, name: string): { sep: string; bom: boolean; point?: boolean; first?: string } {
+/** How the file it came from is written: its separator, its decimal mark, its encoding, and whether it starts with a
+ *  byte order mark. Windows text is written back so, unless a letter was put in that it does not have: then it is UTF-8
+ *  with the mark, so Excel reads its accented letters right. */
+export function csvShape(bytes: Uint8Array, name: string): { sep: string; bom: boolean; point?: boolean; first?: string; enc?: string; commas?: true } {
   const { text, enc } = readText(bytes);
   const bom = (bytes[0] === 0xef && bytes[1] === 0xbb && bytes[2] === 0xbf) || enc !== 'utf-8';
   const sep = guessSeparator(text, name);
@@ -39,14 +39,26 @@ export function csvShape(bytes: Uint8Array, name: string): { sep: string; bom: b
   const cells = sep === ';' ? parseDelimited(text, sep).flat() : [], point = cells.some(v => /^\s*-?\d*\.\d+\s*$/.test(v) && !/^\s*-?[1-9]\d{0,2}\.\d{3}\s*$/.test(v)) && !cells.some(v => /^\s*-?[\d. \u00a0\u202f]*\d,\d+\s*$/.test(v));
   /* (a first line sep=; goes back too) */
   const first = sepLine(text);
-  return { sep, bom, ...(point ? { point } : {}), ...(first ? { first } : {}) };
+  const commas = (sep === '\t' || sep === '|') && tabCommas(parseDelimited(text, sep));
+  return { sep, bom, ...(enc !== 'utf-8' ? { enc } : {}), ...(commas ? { commas } : {}), ...(point ? { point } : {}), ...(first ? { first } : {}) };
+}
+
+/* text in the encoding the file came in; Windows text with a letter it has no byte for is UTF-8 with the mark (code files
+   do the same in code/editor.ts, which needs the app's window and is not loaded here) */
+function encoded(text: string, enc: string, mark: boolean): Uint8Array {
+  if (enc.startsWith('utf-16')) { const s = `\uFEFF${text}`, d = new DataView(new ArrayBuffer(s.length * 2)); for (let i = 0; i < s.length; i++) d.setUint16(i * 2, s.charCodeAt(i), enc === 'utf-16le'); return new Uint8Array(d.buffer); }
+  if (enc === 'windows-1252') {
+    const d = new TextDecoder('windows-1252'), at = new Map(Array.from({ length: 256 }, (_, b) => [d.decode(Uint8Array.of(b)), b])), out = Uint8Array.from(text, c => at.get(c) ?? 0);
+    if (out.length === text.length && [...text].every(c => at.has(c))) return out;
+  }
+  return new TextEncoder().encode((mark ? '\uFEFF' : '') + text);
 }
 
 /** The rows as the file's bytes, in its own shape. A file with ; between fields uses the decimal comma (Excel in much
  *  of Europe): the numbers read from it as 1.25 go back as 1,25. */
-export function csvFileBytes(rows: string[][], shape: { sep: string; bom: boolean; point?: boolean; first?: string }): Uint8Array {
-  const out = shape.sep === ';' && !shape.point ? rows.map(r => r.map(v => (/^-?\d+\.\d+$/.test(v) ? v.replace('.', ',') : v))) : rows;
-  return new TextEncoder().encode((shape.bom ? '﻿' : '') + (shape.first ?? '') + toDelimited(out, shape.sep));
+export function csvFileBytes(rows: string[][], shape: { sep: string; bom: boolean; point?: boolean; first?: string; enc?: string; commas?: true }): Uint8Array {
+  const out = shape.commas || (shape.sep === ';' && !shape.point) ? rows.map(r => r.map(v => (/^-?\d+\.\d+$/.test(v) ? v.replace('.', ',') : v))) : rows;
+  return encoded((shape.first ?? '') + toDelimited(out, shape.sep), shape.enc ?? 'utf-8', shape.bom);
 }
 
 /** A value as text for another program: a date or a time of day as one, any other number with all its digits (an id of

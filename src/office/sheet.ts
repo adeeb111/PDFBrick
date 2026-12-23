@@ -8,6 +8,7 @@ import { PDFDocument, rgb, pushGraphicsState, popGraphicsState, rectangle, clip,
 import { esc, toast, replaceMenu } from '../app/dom';
 import { keyMenu } from '../app/menu';
 import { state, unsavedElsewhere, studioUnsaved } from '../app/state';
+import { keepBook } from '../app/sheet-copies';
 import { Calc, show, FILL, typedCommas, typedHere, chartText, chartNum, addr, colName, colIndex, sheetRef, formulaSteps, takenFormula, dataText, Err, literal, parseRef, type Val } from './formula';
 import { below, newSheet, tableSheet, sheetName, key, unkey, isLive, lineMoves, type LineMove, type FilterCond, used, parseDelimited, shiftRefs, shiftFormula, moveRefs, renameSheet, sheetNameProblem, toDelimited, readXlsx, writeNotes, bookToJson, bookFromJson, readNotes, MAX_SHEETS, type Sheet, type Style, type Edge } from './sheet-io';
 import { currentProject, keepWorkbook, noteShift, forgetShifts, type Workbook } from '../project/project';
@@ -139,6 +140,15 @@ function fontCss(st: Style | undefined, base = 11, tall = 24): string {
   const k = st.size ? Math.min(st.size / base, Math.max(1.35, (tall / 24) * 1.35)) : 1, line = [st.u ? 'underline' : '', st.s ? 'line-through' : ''].filter(Boolean).join(' ');
   return `${st.font ? `font-family:'${st.font.replace(/[^\p{L}\p{M}\p{N} ._-]/gu, '')}',sans-serif;` : ''}${k !== 1 ? `font-size:${k.toFixed(2)}em;` : ''}${line ? `text-decoration:${line};` : ''}`;
 }
+/** A number of no format of its own in a cell with room for `max` characters: rounded to fit, as Excel does, and ####
+ *  only where its whole part does not fit either. */
+export function fitNumber(v: number, txt: string, max: number): string {
+  if (txt.length <= max || !Number.isFinite(v)) return txt;
+  if (!/E/i.test(txt)) for (let d = Math.min(10, Math.max(0, max - 2)); d >= 0; d--) { const s = String(Number(v.toFixed(d))); if (s.length <= max && !/e/i.test(s) && (Number(s) || !v)) return s; }
+  for (let d = 5; d >= 0; d--) { const s = v.toExponential(d).replace(/e([+-])(\d)$/, 'E$10$2').toUpperCase(); if (s.length <= max && Math.abs(v) < 1) return s; }
+  return '#'.repeat(Math.max(1, max));
+}
+const general = (f?: string) => !f || f === 'general';
 /** A cell that wraps (Excel's Wrap text) or holds a line break shows its lines one under another, as many as its
  *  height has room for: two in a row of the usual height, set a little closer. Other cells stay on one line. */
 export function linesCss(txt: string, wrap: boolean, w: number, h: number): string {
@@ -159,7 +169,7 @@ function filled(txt: string): string {
   return `<span style="display:flex;white-space:pre" dir="ltr"><span>${esc(txt.slice(0, i))}</span><span style="flex:1 1 0;min-width:0;overflow:hidden" aria-hidden="true">${ch === ' ' ? '' : esc(ch.repeat(200))}</span><span>${esc(rest)}</span></span>`;
 }
 let sheetWindows = 0;
-export function openSheet(file?: { name: string; bytes: Uint8Array }, wb?: Workbook, opts: { usedIn?: boolean; /** a CSV or TSV already read (in the reader worker) */ table?: Table; /** the .xlsx on disk it came from: Ctrl+S saves back into it */ origin?: Origin; /** saved as .xlsx, the cells are laid back into the file it was opened from (office/package.ts) */ repack?: boolean; /** the CSV or TSV on disk it came from: Save writes this sheet's values back into it */ csv?: { path: string; stamp?: string } } = {}): boolean {
+export function openSheet(file?: { name: string; bytes: Uint8Array }, wb?: Workbook, opts: { usedIn?: boolean; /** a CSV or TSV already read (in the reader worker) */ table?: Table; /** the .xlsx on disk it came from: Ctrl+S saves back into it */ origin?: Origin; /** saved as .xlsx, the cells are laid back into the file it was opened from (office/package.ts) */ repack?: boolean; /** the CSV or TSV on disk it came from: Save writes this sheet's values back into it */ csv?: { path: string; stamp?: string }; /** a crash copy brought back: its sheets as Undo keeps them, and the copy's key */ again?: { sheets: string[]; from: string } } = {}): boolean {
   let name = file ? file.name.replace(/\.[^.]+$/, '') : wb?.name ?? t('Spreadsheet');
   let book: Sheet[] = wb ? bookFromJson(bookToJson(wb.book)) : [newSheet(sheetName(1))];
   if (!book.length) book = [newSheet(sheetName(1))];
@@ -170,7 +180,7 @@ export function openSheet(file?: { name: string; bytes: Uint8Array }, wb?: Workb
   /* each sheet's row and column moves when the workbook was last kept in the project (or opened) */
   const keptMoves = new Map<string, LineMove[]>();
   const inProject = () => !!currentProject()?.books.some(b => b.id === wbId);
-  if (file) {
+  if (file && !opts.again) {
     try {
       const notes: string[] = [];
       // the old binary Excel format is not read: said plainly, rather than shown as garbled text
@@ -188,6 +198,8 @@ export function openSheet(file?: { name: string; bytes: Uint8Array }, wb?: Workb
   let bar: { at: number; sheet: string; r: number; c: number } | null = null;
   /** Saves under way: until one is done its work is not in the file. */
   let writing = 0;
+  /** Goes up with every change, for the crash copy (app/sheet-copies.ts). */
+  let edits = 0;
   /** Whether this workbook is in a file now (opened from one, or kept as Excel or in a project since). */
   let inFile = !!(opts.origin || opts.csv);
   // each undo step is one text per sheet; a sheet that did not change shares the previous step's text, and the
@@ -204,8 +216,9 @@ export function openSheet(file?: { name: string; bytes: Uint8Array }, wb?: Workb
   const restore = (j: string[]) => { book = j.map(t => JSON.parse(t) as { name: string; cells: [string, string][]; styles: [string, Style][]; colW: [number, number][]; freeze: boolean }).map(s => ({ ...s, cells: new Map(s.cells), styles: new Map(s.styles), colW: new Map(s.colW) })); cur = Math.min(cur, book.length - 1); };
   /** The workbook as last saved (or opened): undone back to it, nothing is unsaved. */
   let savedSnap: string[] | null = null;
-  const stepTo = (from: string[][], to: string[][]) => { const now = snap(), next = from.pop()!; if (!dirty) savedSnap = now; to.push(now); restore(next); dirty = !savedSnap || next.length !== savedSnap.length || next.some((s, i) => s !== savedSnap![i]); };
+  const stepTo = (from: string[][], to: string[][]) => { const now = snap(), next = from.pop()!; if (!dirty) savedSnap = now; to.push(now); restore(next); dirty = !savedSnap || next.length !== savedSnap.length || next.some((s, i) => s !== savedSnap![i]); edits++; };
   let checks = 0;
+  if (opts.again) { name = wb!.name; restore(opts.again.sheets); dirty = true; }
   /** The formula arrows shown: the cells a cell's formula reads ('in'), or the formulas that read it ('out'). Any change
    *  takes them away, as in Excel. */
   let arrows: { r: number; c: number; dir: 'in' | 'out'; readers?: { r: number; c: number }[] } | null = null;
@@ -219,11 +232,11 @@ export function openSheet(file?: { name: string; bytes: Uint8Array }, wb?: Workb
     /* (rows moved on another sheet, or a sheet renamed, change the formulas of every sheet: only the one being worked on counts) */
     const wide = old.length === book.length && old.every((s, i) => s.name === book[i].name && lineMoves(s.moves).length === lineMoves(book[i].moves).length);
     if (!old.some((s, i) => { if (!wide && i !== g.at) return false; const now = book.find(b => (s.id ? b.id === s.id : b.name === s.name)); return !!now && breaks(s, now); })) return;
-    undo.pop(); restore(g.was); dirty = !g.saved;
+    undo.pop(); restore(g.was); dirty = !g.saved; edits++;
     toast(PROTECTED(), 'bad');
   };
   const commit = () => {
-    arrows = null;
+    arrows = null; edits++;
     keepProtected();
     const now = snap();
     if (book.some(isOn)) guard = { was: now, at: cur, saved: !dirty };
@@ -247,6 +260,14 @@ export function openSheet(file?: { name: string; bytes: Uint8Array }, wb?: Workb
   const el = document.createElement('div');
   for (const w of openWindows) if (!w.el.isConnected) openWindows.delete(w);
   openWindows.add({ el, name: () => name, dirty: () => dirty || writing > 0 || !!bar || (!!editing && editing.value !== rawHere(sel.r, sel.c)), book: () => ({ sheets: book, at: cur }) });
+  const copies = keepBook({
+    open: () => el.isConnected, unsaved: () => dirty || writing > 0, mark: () => `${edits}|${changes}|${name}`, finish: () => finishEdit(true), from: opts.again?.from,
+    work: () => {
+      const at = opts.origin ?? opts.csv, whole = (opts.repack || /\.(csv|tsv|tab)$/i.test(file?.name ?? '')) && file, ext = opts.origin ? '.xlsx' : /\.[^.]+$/.exec(file?.name ?? '')?.[0] ?? '';
+      return { name: name + ext, bytes: whole ? file.bytes : new Uint8Array(), ...(at ? { path: at.path, stamp: at.stamp } : {}),
+        book: { id: wbId, title: name, sheets: snap(), ...(whole ? { file: file.name } : {}), ...(opts.repack ? { repack: true } : {}), ...(at ? { kind: opts.origin ? 'xlsx' as const : 'csv' as const, shown: opts.origin?.shown } : {}) } };
+    },
+  });
   // an Excel file opened from disk is watched while its window is open (a change elsewhere, who else has it)
   if (opts.origin) { const o = opts.origin; void import('./origin').then(O => O.share(`sheet:${o.path}:${sheetWindows++}`, o, () => el.isConnected)); }
   el.className = 'sheetapp'; el.setAttribute('role', 'dialog'); el.setAttribute('aria-label', t('Spreadsheet'));
@@ -388,7 +409,9 @@ export function openSheet(file?: { name: string; bytes: Uint8Array }, wb?: Workb
       const tf = tbs.length ? tableFill(r, c) : '';
       const sp = !raw && calc.spilled(s.name, r, c), spk = sparkAt?.get(addr(r, c));
       if (!always && !raw && !sp && !st && !span && !cfl && !tf && !spk) return '';
-      const v = raw || sp ? calc.value(s.name, r, c) : null, txt = xlShow(v, st, true) ?? show(v, raw || sp ? calc.fmtAt(s.name, r, c, st?.fmt) : st?.fmt, st?.cur);
+      const v = raw || sp ? calc.value(s.name, r, c) : null, fmt = raw || sp ? calc.fmtAt(s.name, r, c, st?.fmt) : st?.fmt, own = xlShow(v, st, true); let txt = own ?? show(v, fmt, st?.cur);
+      /* (a digit is a little over 7 pixels wide) */
+      if (typeof v === 'number' && own === undefined && general(fmt)) txt = fitNumber(v, txt, Math.floor(((span ? span.w : width(c)) - 8) / (7.3 * Math.max(1, (st?.size ?? 11) / (s.base?.size ?? 11)))));
       const align = st?.align ?? defaultAlign(v, v instanceof Err, rtl);
       return `<div class="cell${v instanceof Err ? ' err' : ''}${span ? ' merged' : ''}${cls}" dir="auto" style="${rtl ? 'right' : 'left'}:${x}px;top:${y}px;width:${span ? span.w : width(c)}px;${span ? `height:${span.h}px;line-height:${span.h}px;` : ''}${linesCss(txt, !!st?.wrap, span ? span.w : width(c), span ? span.h : ROW_H)}text-align:${align};${!st?.fill && !cfl?.fill ? tf : ''}${st?.b || cfl?.b ? 'font-weight:700;' : ''}${st?.i || cfl?.i ? 'font-style:italic;' : ''}${fontCss(st, s.base?.size, span ? span.h : ROW_H)}${cfl?.color ? `color:${cfl.color};` : st?.color ? `color:${st.color};` : ''}${cfl?.fill ? `background:${cfl.fill};` : st?.fill ? `background:${st.fill};` : ''}${cfl?.bar ? barCss(cfl.bar, cfl.barAt ?? 0, cfl.barColor ?? '', rtl) : ''}${st?.bd ? edgesCss(st.bd, rtl) : ''}">${spk ? sparkSvg(refCells(book, calc, spk.src, s.name).map(chartNum), spk.type, span ? span.w : width(c), span ? span.h : ROW_H, spk.color) : ''}${filled(txt)}</div>`;
     };
@@ -491,7 +514,7 @@ export function openSheet(file?: { name: string; bytes: Uint8Array }, wb?: Workb
       // the first move makes an undo step, so Undo puts this width back on its own
       let moved = false;
       const mv = (m: PointerEvent) => { if (!moved) { commit(); moved = true; } sheet().colW.set(c, Math.max(24, w0 + widthDrag(m.clientX - x0, rtl))); draw(); };
-      const up = () => { removeEventListener('pointermove', mv); removeEventListener('pointerup', up); dirty = true; };
+      const up = () => { removeEventListener('pointermove', mv); removeEventListener('pointerup', up); dirty = true; edits++; copies.touch(); };
       addEventListener('pointermove', mv); addEventListener('pointerup', up); return;
     }
     if (editing) finishEdit(true);
@@ -660,8 +683,10 @@ export function openSheet(file?: { name: string; bytes: Uint8Array }, wb?: Workb
   }
   /** What a cell holds, as the formula bar shows it: a formula with the chosen language's function names. */
   function rawHere(r: number, c: number): string {
-    const raw = sheet().cells.get(key(r, c)) ?? '';
-    return sheet().styles.get(key(r, c))?.fmt === 'text' ? raw : formulaOut(raw);
+    const raw = sheet().cells.get(key(r, c)) ?? '', fmt = sheet().styles.get(key(r, c))?.fmt;
+    /* (a cell showing 150% holds 1.5: it is shown and changed as 150%, as in Excel) */
+    if (fmt === 'percent' && raw && !/[=%]/.test(raw)) { const n = literal(raw); if (typeof n === 'number') return `${Number((n * 100).toPrecision(15))}%`; }
+    return fmt === 'text' ? raw : formulaOut(raw);
   }
   /** The text in the formula bar goes into the cell it was begun for, wherever the selection is by now. */
   function finishBar() {
@@ -687,14 +712,22 @@ export function openSheet(file?: { name: string; bytes: Uint8Array }, wb?: Workb
     if (f === undefined) toast(t('This formula could not be read, so it is kept as text: {formula}', { formula: v.length > 60 ? `${v.slice(0, 60)}…` : v }), 'bad');
     return f ?? `'${v}`;
   }
+  /** A value typed or pasted into a cell, as that cell reads it: in a CSV's sheet the way the file writes its own (14,50
+   *  where the comma is its decimal mark), and 5 where the format is a percentage is 5%, 0.5 is 50%, as in Excel. */
+  function typedAt(raw: string, r: number, c: number): string {
+    const s = sheet(); let v = typedHere(raw);
+    if (s.csv === 'comma' && !raw.startsWith('=')) v = /^\s*-?[1-9]\d{0,2}(\.\d{3})+\s*$/.test(raw) ? raw.trim().replace(/\./g, '') : typedHere(raw, 'de');
+    if (s.styles.get(key(r, c))?.fmt === 'percent' && /^\s*-?[\d,]+(\.\d+)?\s*$/.test(v)) { const n = literal(v.trim()); if (typeof n === 'number' && Math.abs(n) >= 1) v = `${n}%`; }
+    return v;
+  }
+  /* (0009 in a CSV's sheet is a code, as the file's own 0007 is: text) */
+  const typedCode = (r: number, c: number, v: string) => { if (sheet().csv && /^0\d+$/.test(v.trim())) keepText(r, c); };
   /** A value typed for the selected cell, in the cell or in the formula bar. False when it was not taken. */
   function enter(v: string): boolean {
     /* a value opened and left as it was stays exactly as the workbook holds it (a text area gives a line break
      * held as \r\n back as \n, so that counts as left as it was too) */
     const shown = rawHere(sel.r, sel.c);
-    v = v === shown || v === shown.replace(/\r\n?/g, '\n') ? sheet().cells.get(key(sel.r, sel.c)) ?? '' : sheet().styles.get(key(sel.r, sel.c))?.fmt === 'text' ? typedCommas(v) : taken(typedHere(v));
-    /* (5 typed in a cell formatted as a percentage is 5%, 0.5 is 50%, as in Excel) */
-    if (sheet().styles.get(key(sel.r, sel.c))?.fmt === 'percent' && v !== sheet().cells.get(key(sel.r, sel.c)) && /^\s*-?[\d,]+(\.\d+)?\s*$/.test(v)) { const n = literal(v.trim()); if (typeof n === 'number' && Math.abs(n) >= 1) v = `${n}%`; }
+    v = v === shown || v === shown.replace(/\r\n?/g, '\n') ? sheet().cells.get(key(sel.r, sel.c)) ?? '' : sheet().styles.get(key(sel.r, sel.c))?.fmt === 'text' ? typedCommas(v) : taken(typedAt(v, sel.r, sel.c));
     if (locked(sheet(), sel.r, sel.c) && v !== (sheet().cells.get(key(sel.r, sel.c)) ?? '')) { toast(PROTECTED(), 'bad'); grid.focus({ preventScroll: true }); draw(); return false; }
     if (spillGuard(sel.r, sel.c, v)) { grid.focus({ preventScroll: true }); draw(); return false; }
     // a value the cell's data validation does not allow: refused, asked about, or only said, as the rule says
@@ -705,7 +738,7 @@ export function openSheet(file?: { name: string; bytes: Uint8Array }, wb?: Workb
       if (rule.style === 'warning') { void ask(`${msg} ${t('Keep it anyway?')}`, t('Keep')).then(ok => { if (ok) { commit(); typedIn(r, c, v); dirty = true; draw(); } }); grid.focus({ preventScroll: true }); draw(); return false; }
       toast(msg);
     }
-    if (v !== (sheet().cells.get(key(sel.r, sel.c)) ?? '')) { commit(); typedIn(sel.r, sel.c, v); }
+    if (v !== (sheet().cells.get(key(sel.r, sel.c)) ?? '')) { commit(); typedIn(sel.r, sel.c, v); typedCode(sel.r, sel.c, v); }
     grid.focus({ preventScroll: true }); draw();
     return true;
   }
@@ -761,7 +794,10 @@ export function openSheet(file?: { name: string; bytes: Uint8Array }, wb?: Workb
         const f = calc.fmtAt(sheet().name, r, c, fmt); let t = plainText(v, f);
         if (typeof v === 'string') t = csvSafe(t);
         row.push(t); } rows.push(row); }
-    const text = toDelimited(rows, '\t'); e.clipboardData?.setData('text/plain', text);
+    const text = toDelimited(rows, '\t');
+    /* a document or an e-mail takes this table, with the values as they show (€22.77, 5%) */
+    e.clipboardData?.setData('text/html', `<table>${from.map(r => `<tr>${Array.from({ length: g.c2 - g.c1 + 1 }, (_, i) => `<td>${esc(shownText(r, g.c1 + i)).replace(/\r?\n/g, '<br>')}</td>`).join('')}</tr>`).join('')}</table>`);
+    e.clipboardData?.setData('text/plain', text);
     // inside PDFBrick the cells themselves are kept too, so a pasted formula stays a formula and its references move
     const raw: string[][] = []; for (const [i, r] of from.entries()) { const row: string[] = []; for (let c = g.c1; c <= g.c2; c++) row.push(sheet().cells.get(key(r, c)) ?? (calc.spilled(sheet().name, r, c) ? spilledCopy(r, c, g) ?? rows[i][c - g.c1] : '')); raw.push(row); }
     const asText = raw.map((row, i) => row.map((v, j) => v.startsWith('=') && !isLive(sheet(), key(from[i], g.c1 + j), v)));
@@ -787,7 +823,8 @@ export function openSheet(file?: { name: string; bytes: Uint8Array }, wb?: Workb
         forRange((r, c) => {
           const at = key(r, c);
           if (own) { if (st) sheet().styles.set(at, { ...st }); else sheet().styles.delete(at); setCell(r, c, one.startsWith('=') && !txt ? shiftFormula(one, r - own.from[0], c - own.c) : one); if (txt) keepText(r, c); }
-          else setCell(r, c, one.startsWith('=') ? taken(typedHere(one)) : sheet().styles.get(at)?.fmt === 'text' ? one : typedHere(one));
+          else setCell(r, c, one.startsWith('=') ? taken(typedHere(one)) : sheet().styles.get(at)?.fmt === 'text' ? one : typedAt(one, r, c));
+          if (!own) typedCode(r, c, one);
         });
         draw(); return;
       } }
@@ -817,7 +854,7 @@ export function openSheet(file?: { name: string; bytes: Uint8Array }, wb?: Workb
       return;
     }
     if (sheetClip && sheetClip.text === text) { const k = sheetClip; k.raw.forEach((row, i) => row.forEach((v, j) => { const txt = k.asText?.[i]?.[j]; look(k, i, j); setCell(sel.r + i, sel.c + j, v.startsWith('=') && !txt ? shiftFormula(v, sel.r + i - k.from[i], sel.c - k.c) : v); if (txt) keepText(sel.r + i, sel.c + j); })); draw(); return; }
-    parseDelimited(text.replace(/\n$/, ''), '\t', undefined, Infinity, true).forEach((row, i) => row.forEach((v, j) => setCell(sel.r + i, sel.c + j, v.startsWith('=') ? taken(typedHere(v)) : sheet().styles.get(key(sel.r + i, sel.c + j))?.fmt === 'text' ? v : typedHere(v)))); draw();
+    parseDelimited(text.replace(/\n$/, ''), '\t', undefined, Infinity, true).forEach((row, i) => row.forEach((v, j) => { const r = sel.r + i, c = sel.c + j; setCell(r, c, v.startsWith('=') ? taken(typedHere(v)) : sheet().styles.get(key(r, c))?.fmt === 'text' ? v : typedAt(v, r, c)); typedCode(r, c, v); })); draw();
   });
   finput.addEventListener('input', () => { if (!finput.readOnly) bar ??= { at: cur, sheet: sheet().name, r: sel.r, c: sel.c }; finput.dir = entryDir(finput.value); });
   finput.addEventListener('focus', () => { if (!finput.readOnly) aid.attach(finput); });
@@ -1903,7 +1940,7 @@ export function openSheet(file?: { name: string; bytes: Uint8Array }, wb?: Workb
         const how = await askUnsaved(t('{name} has unsaved changes. Save before closing?', { name }));
         if (!how || (how === 'save' && (!(await save()) || dirty))) return;
       }
-      el.remove(); removeEventListener('resize', framed); return;
+      el.remove(); copies.drop(); removeEventListener('resize', framed); return;
     }
     draw();
   }
@@ -2039,7 +2076,7 @@ export function openSheet(file?: { name: string; bytes: Uint8Array }, wb?: Workb
       const i = (e.target as HTMLElement).closest<HTMLElement>('[data-u]')?.dataset.u; if (i === undefined) return;
       const u = uses[Number(i)]; close();
       if (dirty && !await ask(t('Leave {name} to show it? Changes not kept in the project stay here only until you close the sheet.', { name }))) return;
-      el.remove(); removeEventListener('resize', framed);
+      el.remove(); copies.drop(); removeEventListener('resize', framed);
       const { state, refresh } = await import('../app/state');
       const { drawings } = await import('../draw/store');
       state.activeDoc = u.docId; state.currentPage = u.page;
@@ -2089,7 +2126,8 @@ export function openSheet(file?: { name: string; bytes: Uint8Array }, wb?: Workb
     }
     return out;
   };
-  const csvBytes = () => new TextEncoder().encode('﻿' + toDelimited(csvRows()));
+  /* (a CSV that came in goes out in its own shape: its separator, decimal mark and encoding) */
+  const csvBytes = async () => { if (!file || !sheet().csv || /\.(tsv|tab)$/i.test(file.name)) return new TextEncoder().encode('﻿' + toDelimited(csvRows())); const C = await import('./sheet-csv'); return C.csvFileBytes(csvRows(true), C.csvShape(file.bytes, file.name)); };
   /* what a save into the CSV leaves out is agreed to once for this window, and asked again only when there is more */
   let csvAgreed = '';
   /** Saves this sheet's values back into the CSV or TSV it came from, in that file's own shape. True when saved. */
@@ -2126,13 +2164,14 @@ export function openSheet(file?: { name: string; bytes: Uint8Array }, wb?: Workb
     finishEdit(true);
     if (!opts.origin && !(opts.csv && file)) return saveMenu();
     writing++;
-    try { return await line.run(() => (opts.origin ? saveBackXlsx() : saveBackCsv())); } finally { writing--; }
+    try { return await line.run(() => (opts.origin ? saveBackXlsx() : saveBackCsv())); } finally { writing--; copies.touch(); }
   }
   /** A save that did not go through: what was unsaved before it still is. */
-  const notSaved = (was: boolean) => { dirty = dirty || was; if (dirty) savedSnap = null; };
+  const notSaved = (was: boolean) => { dirty = dirty || was; if (dirty) savedSnap = null; copies.touch(); };
 
   /** The mark beside the name: unsaved changes, or saved (nothing is said of new work never saved). */
   function markSaved() {
+    copies.touch();
     const m = el.querySelector<HTMLElement>('.sstate'); if (!m) return;
     const now = dirty ? 'dirty' : inFile ? 'saved' : '';
     if (m.dataset.now === now) return;
@@ -2201,7 +2240,7 @@ export function openSheet(file?: { name: string; bytes: Uint8Array }, wb?: Workb
       try { place = await N.pickSave(nameFor(k), kinds); } catch (e) { toast(why(e), 'bad'); return false; }
       if (!place) return false;
       if (place.kind === 'xlsx' && k !== 'xlsx' && !(await okToSaveSheet(book.find(s => s.lost?.length)?.lost, file?.name ?? `${name}.xlsx`))) { void N.forgetPlace(place); return false; }
-      const turn = nextTurn(), bytes = place.kind === 'xlsx' ? xlsxBytes() : place.kind === 'csv' ? csvBytes() : await sheetsToPdf(book, calc, name);
+      const turn = nextTurn(), bytes = place.kind === 'xlsx' ? xlsxBytes() : place.kind === 'csv' ? await csvBytes() : await sheetsToPdf(book, calc, name);
       savedKind = place.kind;
       const was = dirty, got: { stamp?: string } = {}, o = opts.origin; if (place.kind === 'xlsx') dirty = false;
       if (o) o.saving = true;
@@ -2213,7 +2252,7 @@ export function openSheet(file?: { name: string; bytes: Uint8Array }, wb?: Workb
       const keep = async (n: string, b: Uint8Array, mime: string) => { where = await N.keepFile(n, b, mime); };
       if (k === 'xlsx') { const b = xlsxBytes(), was = dirty; dirty = false; try { await keep(nameFor('xlsx'), b, 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'); } catch (e) { notSaved(was); throw e; } if (!where) notSaved(was); }
       if (k === 'xlsx' && writeNotes.length) toast(writeNotes.join(' '), 'bad');
-      if (k === 'csv') await keep(nameFor('csv'), csvBytes(), 'text/csv');
+      if (k === 'csv') await keep(nameFor('csv'), await csvBytes(), 'text/csv');
       if (k === 'pdf') { await keep(nameFor('pdf'), await sheetsToPdf(book, calc, name), 'application/pdf'); if (printNotes.length) toast(printNotes.join(' ')); }
     }
     /* only an Excel file holds the whole workbook: after a PDF or CSV the window still has unsaved work */
@@ -2264,7 +2303,8 @@ async function sheetsToPdf(book: Sheet[], calc: Calc, file = ''): Promise<Uint8A
   for (const s of book) {
     /* a hidden sheet is not printed, as in Excel */
     if (s.hidden) continue;
-    const u = used(s), e = calc.spillEnd(s.name), sk = sparkEnd(s), rows = Math.max(u.rows, e.rows, sk.rows), cols = Math.max(u.cols, e.cols, sk.cols); if (!rows && !s.charts?.length && !s.art?.length) continue;
+    const u = used(s), e = calc.spillEnd(s.name), sk = sparkEnd(s); /* (a merged cell with text prints whole) */ for (const mref of (s.merges ?? []).slice(0, 20_000)) { const bx = refBox(mref); if (bx && s.cells.get(key(bx.r1, bx.c1))) { u.rows = Math.max(u.rows, bx.r2 + 1); u.cols = Math.max(u.cols, bx.c2 + 1); } }
+    const rows = Math.max(u.rows, e.rows, sk.rows), cols = Math.max(u.cols, e.cols, sk.cols); if (!rows && !s.charts?.length && !s.art?.length) continue;
     const pr = s.print, hidR = new Set(s.hiddenRows ?? []), hidC = new Set(s.hiddenCols ?? []), rowH = new Map(s.rowH ?? []);
     /* a column of no width of its own prints as Excel's default one (8.43 characters, 64 px), as the saved file does */
     const wOf = (c: number) => (s.colW.get(c) ?? 64) * 0.75, hOf = (r: number) => rowH.get(r) ?? ROW;
@@ -2413,7 +2453,7 @@ async function sheetsToPdf(book: Sheet[], calc: Calc, file = ''): Promise<Uint8A
             }
           }
           if (!raw && !calc.spilled(s.name, r, c)) continue;
-          const v: Val = calc.value(s.name, r, c); let txt = xlShow(v, sty, true) ?? show(v, calc.fmtAt(s.name, r, c, sty?.fmt), sty?.cur);
+          const v: Val = calc.value(s.name, r, c); const pf = calc.fmtAt(s.name, r, c, sty?.fmt), own = xlShow(v, sty, true); let txt = own ?? show(v, pf, sty?.cur);
           /* the cell's own size, as much bigger or smaller than the workbook's as in Excel, and no taller than its row */
           const size = Math.min((TEXT * k * (sty?.size ?? s.base?.size ?? 11)) / (s.base?.size ?? 11), Math.max(TEXT * k, h * 0.85));
           const color = cl?.color ?? sty?.color ?? (v instanceof Err ? '#E5484D' : '#16181D'), bold = !!(sty?.b || cl?.b || tl.b);
@@ -2424,15 +2464,23 @@ async function sheetsToPdf(book: Sheet[], calc: Calc, file = ''): Promise<Uint8A
           /* text runs on over the empty cells beside it, as in Excel (left-aligned: to the right) */
           let room = w;
           if (!mg && typeof v !== 'number' && al === 'left') for (let j = ci + 1; j < pg.cs.length; j++) { const nk = key(r, pg.cs[j]); if (s.cells.get(nk) || covered.has(nk) || merged.has(nk) || calc.spilled(s.name, r, pg.cs[j])) break; room += wOf(pg.cs[j]) * k; }
-          const max = Math.floor((room - 4) / (size * 0.55));
+          const max = Math.floor((room - 4) / (size * 0.55)); let yMid = yTop + h / 2;
           // a number is never cut (123456789012… would read as another number): it is drawn smaller to fit, and
           // shown as #### when even that is too small, as spreadsheets do; text is cut with …
           let cs = size;
+          if (typeof v === 'number' && own === undefined && general(pf)) { const fit = fitNumber(v, txt, max); if (!fit.startsWith('#')) txt = fit; }
           if (txt.length > max && typeof v === 'number') { cs = size * Math.max(1, max) / txt.length; if (cs < size * 0.55) { txt = '#'.repeat(Math.max(1, max)); cs = size; } }
+          else if (typeof v === 'string' && /\n/.test(txt)) {
+            /* its lines one under another, as many as the cell is tall for; the last is drawn below */
+            const all = txt.split(/\r?\n/), lh = size * 1.2, n = Math.max(1, Math.min(all.length, Math.floor((h + 0.5) / lh))), short = (z: string) => (z.length > max ? `${z.slice(0, Math.max(1, max - 1))}…` : z), lines = n < all.length ? [...all.slice(0, n - 1), all.slice(n - 1).join(' ')] : all;
+            const y0 = sty?.va === 'top' && n > 1 ? yTop + lh * 0.6 : yTop + h / 2 - ((n - 1) * lh) / 2;
+            lines.slice(0, -1).forEach((z, i) => stamps.push({ s: short(z), x: al === 'right' ? x + w - 3 : al === 'center' ? x + w / 2 : x + 3, y: y0 + i * lh, size, color, anchor: (al === 'right' ? 'end' : al === 'center' ? 'middle' : 'start') as 'end' | 'middle' | 'start', bold, italic: !!(sty?.i || cl?.i) }));
+            txt = short(lines.at(-1)!); yMid = y0 + (n - 1) * lh;
+          }
           else if (txt.length > max) txt = txt.slice(0, Math.max(1, max - 1)) + '…';
-          stamps.push({ s: txt, x: al === 'right' ? x + w - 3 : al === 'center' ? x + w / 2 : x + 3, y: yTop + h / 2, size: cs, color, anchor: (al === 'right' ? 'end' : al === 'center' ? 'middle' : 'start') as 'end' | 'middle' | 'start', bold, italic: !!(sty?.i || cl?.i) });
+          stamps.push({ s: txt, x: al === 'right' ? x + w - 3 : al === 'center' ? x + w / 2 : x + 3, y: yMid, size: cs, color, anchor: (al === 'right' ? 'end' : al === 'center' ? 'middle' : 'start') as 'end' | 'middle' | 'start', bold, italic: !!(sty?.i || cl?.i) });
           if (sty?.u || sty?.s) {
-            const tw = await st.width(txt, cs, bold), x0 = al === 'right' ? x + w - 3 - tw : al === 'center' ? x + (w - tw) / 2 : x + 3, n = parseInt(color.slice(1, 7), 16), ink = rgb(((n >> 16) & 255) / 255, ((n >> 8) & 255) / 255, (n & 255) / 255), mid = PH - yTop - h / 2;
+            const tw = await st.width(txt, cs, bold), x0 = al === 'right' ? x + w - 3 - tw : al === 'center' ? x + (w - tw) / 2 : x + 3, n = parseInt(color.slice(1, 7), 16), ink = rgb(((n >> 16) & 255) / 255, ((n >> 8) & 255) / 255, (n & 255) / 255), mid = PH - yMid;
             for (const dy of [sty.u ? -0.47 : null, sty.s ? -0.07 : null]) if (dy !== null) page.drawLine({ start: { x: x0, y: mid + dy * cs }, end: { x: x0 + tw, y: mid + dy * cs }, thickness: Math.max(0.3, cs * 0.06), color: ink });
           }
         }

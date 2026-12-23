@@ -14,8 +14,9 @@ import { drawings } from '../src/draw/store';
 import { openFiles, saveActive } from '../src/app/actions';
 import { newPresentation, openOffice } from '../src/office/newfile';
 
-/* (no page pictures here: the slides have no PDF content behind them) */
-renderer.withDoc = (async () => []) as never;
+/* (every page is white here: the slides have no PDF content behind them) */
+renderer.withDoc = (async (_b: Uint8Array, fn: (e: unknown, d: unknown) => unknown) => fn({}, { pages: [{ size: { width: 960, height: 540 } }] })) as never;
+renderer.pixels = (async () => ({ width: 1, height: 1, data: new Uint8ClampedArray([255, 255, 255, 255]) })) as never;
 const words = (b: Uint8Array) => Object.entries(unzipSync(b)).filter(([n]) => /^ppt\/slides\/slide\d+\.xml$/.test(n)).map(([, x]) => strFromU8(x)).join('');
 const write = (id: string, s: string) => drawings.change(id, 0, p => { p.frames[0].html = `<p>${s}</p>`; });
 
