@@ -147,7 +147,7 @@ def libreoffice():
     from docx import Document
     d = Document(); d.add_heading('Quarter report', 1); d.add_paragraph('Total of 1,234.50 in March.'); d.save(W / 'report.docx')
     r = run(EXE, 'run', 'office-to-pdf', W / 'report.docx', '-o', W / 'report.pdf', timeout=400); check('a Word file to PDF', (W / 'report.pdf').exists() and '1,234.50' in PdfReader(W / 'report.pdf').pages[0].extract_text(), r.stdout + r.stderr)
-    run(r'C:\Program Files\LibreOffice\program\soffice.com', '--headless', '--convert-to', 'doc', '--outdir', W / 'old', W / 'report.docx'); shutil.copy(W / 'old' / 'report.doc', W / 'old.doc'); switch('mcp'); m = Mcp(); t, ok = m.call('run_tool', tool='office-to-pdf', files=[str(W / 'old.doc')]); check('an old Office file is not opened for an AI app', not ok and 'older Office' in t[-1], t[-1]); m.p.stdin.close()
+    run(r'C:\Program Files\LibreOffice\program\soffice.com', '--headless', '--convert-to', 'doc', '--outdir', W / 'old', W / 'report.docx'); shutil.copy(W / 'old' / 'report.doc', W / 'old.doc'); switch('mcp'); m = Mcp(); t, ok = m.call('run_tool', tool='office-to-pdf', files=[str(W / 'old.doc')]); check('for an AI app an old Office file never goes to Office: PDFBrick lays it out', ok and 'AI apps may not' in t[-1] and 'PDFBrick laid it out' in t[-1], t[-1]); m.p.stdin.close()
 
 def office_files():
     """Old and new Word, Excel and PowerPoint files: read, changed, made, compared and looked at, by command, by an AI app and in the window."""
@@ -159,10 +159,11 @@ def office_files():
     for n in ('a.doc', 'a.xls'): shutil.copy(R / 'old-office' / n, W / f'old{n[1:]}')
     for n, to in (('a.ppt.gz', 'old.ppt'), ('charts.xls.gz', 'charts.xls')): (W / to).write_bytes(gzip.decompress((R / 'old-office' / n).read_bytes()))
     for n in ('a.docx', 'a.xlsx', 'a.pptx'): shutil.copy(R / 'changes' / n, W / n)
+    (W / 'look').mkdir(exist_ok=True); SHOTS.mkdir(exist_ok=True)
     for n in ('old.doc', 'old.xls', 'old.ppt', 'charts.xls', 'a.docx', 'a.xlsx', 'a.pptx'):
         r = run(EXE, 'office', 'read', W / n); check(f'office read {n}', r.returncode == 0 and len(r.stdout) > 200, r.stderr[-300:])
-        r = run(EXE, 'office', 'pictures', W / n, '-o', W / 'look'); got = sorted((W / 'look').glob(f'{n.split(".")[0]} - page*.jpg')) if (W / 'look').is_dir() else []; check(f'office pictures {n}', r.returncode == 0 and got, r.stderr[-300:])
-        for g in got[:2]: SHOTS.mkdir(exist_ok=True); shutil.move(g, SHOTS / f'70-{n}-{g.name}')
+        r = run(EXE, 'office', 'pictures', W / n, '-o', W / 'look'); got = sorted((W / 'look').glob(f'{n.split(".")[0]} - page*.jpg')); check(f'office pictures {n}', r.returncode == 0 and got, r.stdout[-300:] + r.stderr[-300:])
+        for g in got[:2]: shutil.move(g, SHOTS / f'70-{n}-{g.name}')
         for g in got[2:]: g.unlink()
     p = Image.open(sorted(SHOTS.glob('70-charts.xls-*'))[0]).convert('RGB'); c = p.getcolors(1 << 24); check('the charts of an old workbook are drawn', sum(n for n, (r, g, b) in c if max(r, g, b) - min(r, g, b) > 60) > 3000, len(c))
     (W / 'c.json').write_text(json.dumps([{'do': 'replace_text', 'find': '2025', 'with': '2026'}])); r = run(EXE, 'office', 'change', W / 'old.doc', '--with', W / 'c.json', '-o', W / 'new.docx'); check('an old Word file changed is a new one', (W / 'new.docx').exists() and '2026' in ' '.join(x.text for x in Document(W / 'new.docx').paragraphs), r.stdout + r.stderr)
@@ -179,7 +180,9 @@ def office_files():
     m.send('page_pictures', {'file': str(W / 'a.docx')}); r = m.read()['result']; im = [c for c in r['content'] if c['type'] == 'image']; check('and are covered in page pictures', bool(im) and not r['isError'], [c.get('text') for c in r['content']])
     if im: (SHOTS / '71-hidden.jpg').write_bytes(base64.b64decode(im[0]['data']))
     for d in (ROAM, LOCAL): (d / ID / 'ai-hidden.json').unlink()
-    m.p.stdin.close(); m = Mcp(); t, ok = m.call('change_office', file=str(W / 'a.docx'), changes=[{'do': 'replace_text', 'find': 'clean', 'with': 'tidy'}], output=str(W / 'ai.docx')); got = json.loads(t[-1][t[-1].index('{'):]) if '{' in t[-1] else {}; made = next((f for f in sorted(W.glob('*.docx'), key=lambda f: -f.stat().st_mtime)), None); check('an AI app changes a Word file', ok and made and 'tidy' in ' '.join(x.text for x in Document(made).paragraphs), t[-1][:400]); m.p.stdin.close()
+    m.p.stdin.close(); m = Mcp(); raw = lambda f, part: __import__('zipfile').ZipFile(f).read(part).decode('utf-8')
+    t, ok = m.call('change_office', file=str(W / 'a.docx'), changes=[{'do': 'replace_text', 'find': 'clean', 'with': 'tidy'}], output=str(W / 'ai.docx')); check('an AI app changes a Word file, as a tracked change', ok and 'tidy' in raw(W / 'ai.docx', 'word/document.xml') and '<w:del ' in raw(W / 'ai.docx', 'word/document.xml'), t[-1][:400])
+    made = W / 'ai.xlsx'; t, ok = m.call('change_office', file=str(W / 'a.xlsx'), changes=[{'do': 'set', 'cell': 'A9', 'value': 'From an AI app'}], output=str(made)); check('and an Excel file', ok and load_workbook(made).active['A9'].value == 'From an AI app', t[-1][:400]); m.p.stdin.close()
     # the window
     switch('ask'); kill()
     a = App(made)
