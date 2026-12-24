@@ -747,7 +747,7 @@ function wire() {
     if (e.key.toLowerCase() === 's') { e.preventDefault(); flush(); }
     else if (e.key.toLowerCase() === 'f') { e.preventDefault(); const f = Q<HTMLInputElement>('[data-f="find"]'); f.focus(); f.select(); }
   });
-  root.addEventListener('keydown', e => { if (e.key === 'Escape' && pen !== 'off') { e.stopPropagation(); setPen(pen); } else if (e.key === 'Escape' && !document.querySelector('dialog[open], .finishmenu, .dialog-wrap') && !(e.target as HTMLElement).closest?.('.nb-ed, .nb-title, input, textarea, select')) close(); });
+  root.addEventListener('keydown', e => { if (e.key === 'Escape' && pen !== 'off') { e.stopPropagation(); setPen(pen); } else if (e.key === 'Escape' && !root.classList.contains('tabbed') && !document.querySelector('dialog[open], .finishmenu, .dialog-wrap') && !(e.target as HTMLElement).closest?.('.nb-ed, .nb-title, input, textarea, select')) close(); });
   wireInk();
   /* (once: Notes is built again on every open, and each open's listener would stay behind) */
   if (!inkOnResize) { inkOnResize = true; window.addEventListener('resize', () => { if (el) sizeInk(); }); }

@@ -125,7 +125,11 @@
 /* ---------- Edit: Word-style ribbon ---------- */
 .wribbon { height: 98px; display: flex; align-items: stretch; gap: 0; padding: 6px 8px 4px; background: var(--surface); border-bottom: 1px solid var(--line); overflow-x: auto; flex: none; }
 /* the ribbon's tabs (as Word's): one row of groups at a time; a table's, a picture's and a text box's tabs only while one is in use */
-.wtabs { display: flex; gap: 2px; height: 40px; box-sizing: border-box; padding: 0 4px; background: none; flex: 0 1 auto; min-width: 0; overflow-x: auto; scrollbar-width: none; align-items: stretch; }
+.wtabs { display: flex; gap: 2px; height: 40px; box-sizing: border-box; padding: 0 4px; background: none; flex: 0 1 auto; min-width: 0; overflow-x: auto; scrollbar-width: none; align-items: stretch;
+  /* short of room (Ask open beside it), the last name fades out instead of being cut through a letter */
+  mask-image: linear-gradient(to right, #000 calc(100% - 16px), transparent); }
+[dir="rtl"] .wtabs { mask-image: linear-gradient(to left, #000 calc(100% - 16px), transparent); }
+.wtabs::after { content: ''; flex: 0 0 12px; }
 /* the editor's one row (UI redesign 1.1): Back, Forward and File, the editor's tabs, then More, Plain/Details, Read and search */
 .wtrow { display: flex; align-items: center; gap: 4px; height: 40px; padding: 0 10px; background: var(--surface); border-bottom: 1px solid var(--line); flex: none; }
 .app.onerow > .ribbon { display: none; }
@@ -641,7 +645,7 @@ body:has(> .tabbed:not([hidden])) .titlebar { position: relative; z-index: 61; }
 .sfound { min-width: 80px; font-size: 12px; color: var(--muted); }
 .sbar select { height: 28px; border: 1px solid var(--line-strong); border-radius: 6px; background: var(--surface); color: var(--text); }
 .colorpick { position: relative; cursor: pointer; }
-.colorpick input { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
+.colorpick input { position: absolute; inset: 0; width: 100%; height: 100%; min-width: 0; padding: 0; opacity: 0; cursor: pointer; }
 .fbar { display: flex; align-items: center; gap: 8px; padding: 4px 10px; border-bottom: 1px solid var(--line); }
 .fref { width: 80px; font: 12px/1 "Noto Sans Mono", Consolas, monospace; color: var(--text-2); }
 .fx { font-style: italic; color: var(--muted); font-size: 13px; }
@@ -652,7 +656,7 @@ body:has(> .tabbed:not([hidden])) .titlebar { position: relative; z-index: 61; }
 .sheetapp .grid { position: relative; flex: 1; overflow: auto; outline: none; background: #fff; font: 13px/24px "Calibri", "Noto Sans", "Noto Sans Arabic", sans-serif; color: #16181D; }
 .gsize { position: absolute; inset-inline-start: 0; top: 0; pointer-events: none; }
 .glines { position: absolute; display: block; }
-.glines path { fill: none; stroke: #DDE1E6; stroke-width: 1; shape-rendering: crispEdges; }
+.glines path { fill: none; stroke: #DDE1E6; shape-rendering: crispEdges; }
 .gcols, .grows { position: absolute; z-index: 3; }
 .gcols { inset-inline-start: 0; height: 24px; }
 .grows { top: 0; width: 46px; }
@@ -3391,6 +3395,7 @@ img.devico, img.myic { object-fit: contain; }
 /* ---- Visualization Studio and dashboards (viz/studio.ts, viz/dashboard.ts) */
 .dialog.vizw, .dialog.dashw { width: min(1280px, 96vw); max-width: none; height: min(860px, 92vh); display: flex; flex-direction: column; padding: 0; overflow: hidden; }
 .vizhead { display: flex; align-items: center; gap: 10px; padding: 12px 16px; border-bottom: 1px solid var(--line); flex-wrap: wrap; }
+.vizhead .grow { flex: 1; }
 .vizhead h2 { margin: 0; font-size: 17px; }
 .vizsrc { display: inline-flex; align-items: center; gap: 6px; color: var(--text-2); }
 .vizsrc select { height: 34px; max-width: 360px; }
@@ -3840,7 +3845,7 @@ body.asking .readbar .rsearch { min-width: 0; flex: 0 1 200px; }
 .aiknob { position: absolute; top: 3px; bottom: 3px; left: 3px; width: calc((100% - 6px) / var(--n)); border-radius: 999px; background: var(--surface); box-shadow: 0 1px 2px rgba(0,0,0,.12), 0 0 0 1px var(--line); transform: translateX(calc(100% * var(--at))); transition: transform 200ms cubic-bezier(0.23, 1, 0.32, 1); }
 html[data-ai="off"] .aiknob { background: var(--bg); }
 /* when the switch is not on Ask, Ask's buttons are not on any screen */
-html[data-ai="off"] :is([data-act="suggest"], [data-r="ask"], [data-c="ask"], [data-tile="ask"], [data-g="assist"], .wtab[data-tab="assist"]) { display: none !important; }
+html[data-ai="off"] :is([data-act="suggest"], [data-r="ask"], [data-c="ask"], [data-tile="ask"], .nb-askbtn, [data-g="assist"], .wtab[data-tab="assist"]) { display: none !important; }
 @media (prefers-reduced-motion: reduce) { .aiknob, .aiswitch button { transition: none; } }
 
 /* Ask's standing note under the input: every answer above it is read with it in view */

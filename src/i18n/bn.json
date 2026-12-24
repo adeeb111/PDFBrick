@@ -10437,5 +10437,8 @@
   },
   "Live value {cell} saved as a brick. Add it in Draw from Your drawings.": "লাইভ মান {cell} একটি ব্রিক হিসেবে সংরক্ষিত হয়েছে। ড্রয়িং-এ আপনার ড্রয়িংগুলো থেকে এটি যোগ করুন।",
   "Saved as a brick. In Draw, add it from Your drawings to any document or slide. Keep this workbook in a project and the brick updates with it.": "ব্রিক হিসেবে সংরক্ষিত হয়েছে। ড্রয়িং-এ আপনার ড্রয়িংগুলো থেকে এটি যেকোনো ডকুমেন্ট বা স্লাইডে যোগ করুন। এই ওয়ার্কবুকটি একটি প্রজেক্টে রাখুন, ব্রিকটি এর সঙ্গে আপডেট হবে।",
-  "Saved as a live brick: it updates when this workbook changes. Add it in Draw from Your drawings.": "লাইভ ব্রিক হিসেবে সংরক্ষিত হয়েছে: এই ওয়ার্কবুক বদলালে এটি আপডেট হয়। ড্রয়িং-এ আপনার ড্রয়িংগুলো থেকে এটি যোগ করুন।"
+  "Saved as a live brick: it updates when this workbook changes. Add it in Draw from Your drawings.": "লাইভ ব্রিক হিসেবে সংরক্ষিত হয়েছে: এই ওয়ার্কবুক বদলালে এটি আপডেট হয়। ড্রয়িং-এ আপনার ড্রয়িংগুলো থেকে এটি যোগ করুন।",
+  "Close all tabs": "সব ট্যাব বন্ধ করুন",
+  "Close the other tabs": "অন্য ট্যাবগুলো বন্ধ করুন",
+  "Each with unsaved changes asks first": "সংরক্ষণ না করা প্রতিটি ফাইলের জন্য জিজ্ঞাসা করা হয়"
 }

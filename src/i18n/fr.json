@@ -11089,5 +11089,8 @@
   },
   "Live value {cell} saved as a brick. Add it in Draw from Your drawings.": "Valeur dynamique {cell} enregistrée comme brique. Ajoutez-la dans Dessin depuis Vos dessins.",
   "Saved as a brick. In Draw, add it from Your drawings to any document or slide. Keep this workbook in a project and the brick updates with it.": "Enregistré comme brique. Dans Dessin, ajoutez-la depuis Vos dessins à n'importe quel document ou diapositive. Gardez ce classeur dans un projet et la brique se met à jour avec lui.",
-  "Saved as a live brick: it updates when this workbook changes. Add it in Draw from Your drawings.": "Enregistré comme brique dynamique : elle se met à jour quand ce classeur change. Ajoutez-la dans Dessin depuis Vos dessins."
+  "Saved as a live brick: it updates when this workbook changes. Add it in Draw from Your drawings.": "Enregistré comme brique dynamique : elle se met à jour quand ce classeur change. Ajoutez-la dans Dessin depuis Vos dessins.",
+  "Close all tabs": "Fermer tous les onglets",
+  "Close the other tabs": "Fermer les autres onglets",
+  "Each with unsaved changes asks first": "Une question est posée pour chaque fichier non enregistré"
 }

@@ -9765,5 +9765,8 @@
   },
   "Live value {cell} saved as a brick. Add it in Draw from Your drawings.": "实时值 {cell} 已保存为积木。可在绘图中从“你的绘图”添加。",
   "Saved as a brick. In Draw, add it from Your drawings to any document or slide. Keep this workbook in a project and the brick updates with it.": "已保存为积木。在绘图中，可从“你的绘图”将其添加到任意文档或幻灯片。将此工作簿保存在项目中，积木会随之更新。",
-  "Saved as a live brick: it updates when this workbook changes. Add it in Draw from Your drawings.": "已保存为实时积木：此工作簿更改时它会更新。可在绘图中从“你的绘图”添加。"
+  "Saved as a live brick: it updates when this workbook changes. Add it in Draw from Your drawings.": "已保存为实时积木：此工作簿更改时它会更新。可在绘图中从“你的绘图”添加。",
+  "Close all tabs": "关闭所有标签页",
+  "Close the other tabs": "关闭其他标签页",
+  "Each with unsaved changes asks first": "每个未保存的文件都会先询问"
 }

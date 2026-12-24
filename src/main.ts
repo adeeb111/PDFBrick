@@ -13,6 +13,7 @@ import { wireKeys } from './app/keys';
 /* (the MindBot trial's measuring hooks: only in a build made for measuring it) */
 if (import.meta.env.VITE_MINDBOT_TRIAL_HOOKS === '1') void import('./mindbot/trial-hooks');
 import { wireContextMenu } from './app/contextmenu';
+import { watchMenus } from './app/fit-menus';
 import { wireHints } from './ui/hint';
 import { wantsMobile, mountMobile, chosePc } from './mobile/shell';
 import { t, tn } from './i18n/i18n';
@@ -75,6 +76,7 @@ async function startApp() {
   }
   wireKeys();
   wireContextMenu();
+  watchMenus();
   wireHints();
   /* Ask learns from your indexed files while the app is open, in quiet moments, and says your reminders at their time */
   /* (the AI switch first: off, or on AI apps, the learner starts but does nothing; ai/switch.ts) */

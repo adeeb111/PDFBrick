@@ -5,7 +5,6 @@
 use std::path::{Path, PathBuf};
 use tauri::ipc::Response;
 use tauri::{AppHandle, Manager};
-use tauri_plugin_dialog::DialogExt;
 
 /// Types the index reads: what PDFBrick opens, plus plain text formats.
 pub const INDEXES: &[&str] = &[
@@ -94,7 +93,7 @@ pub fn search_folders(app: AppHandle) -> Vec<String> {
 /// Opens Windows' folder picker; the chosen folder is added. Runs off the main thread.
 #[tauri::command]
 pub async fn add_search_folder(app: AppHandle) -> Result<Option<String>, String> {
-    let Some(picked) = app.dialog().file().blocking_pick_folder() else { return Ok(None) };
+    let Some(picked) = crate::files::file_dialog(&app).blocking_pick_folder() else { return Ok(None) };
     let path = picked.into_path().map_err(|e| e.to_string())?;
     change(&app, |list| add(list, path)).map(Some)
 }

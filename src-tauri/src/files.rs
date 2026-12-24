@@ -380,9 +380,8 @@ pub fn grant_args(app: &tauri::AppHandle, args: &[String]) {
 /// The open dialog, opened here so the files it returns are known to be the person's choice. Returns their paths.
 #[tauri::command]
 pub async fn pick_files(app: tauri::AppHandle, multiple: bool) -> Result<Vec<String>, String> {
-    use tauri_plugin_dialog::DialogExt;
     let exts: Vec<&str> = OPENS.iter().chain(OLD_OFFICE).chain(BY_CONTENT).copied().collect();
-    let dialog = app.dialog().file().add_filter("Files PDFBrick opens", &exts);
+    let dialog = file_dialog(&app).add_filter("Files PDFBrick opens", &exts);
     let chosen = if multiple { dialog.blocking_pick_files().unwrap_or_default() } else { dialog.blocking_pick_file().into_iter().collect() };
     let paths: Vec<PathBuf> = chosen.into_iter().filter_map(|f| f.into_path().ok()).collect();
     grant(&app, paths.iter().cloned());
@@ -716,7 +715,7 @@ fn show_now(app: &tauri::AppHandle, path: &str) -> Result<(), String> {
     let shown = {
         use std::os::windows::process::CommandExt;
         /* Explorer reads "/select," and the path as one argument, quoted as it expects */
-        std::process::Command::new("explorer").raw_arg(format!("/select,\"{}\"", path)).spawn()
+        std::process::Command::new("explorer").raw_arg(format!("/select,\"{}\"", dialog_dir(&path).display())).spawn()
     };
     #[cfg(target_os = "macos")]
     let shown = std::process::Command::new("open").arg("-R").arg(&path).spawn();
@@ -1627,12 +1626,38 @@ fn header<'a>(request: &'a Request<'_>, name: &str) -> Option<&'a str> {
     request.headers().get(name).and_then(|v| v.to_str().ok())
 }
 
+/// A file window that belongs to PDFBrick's own: it stays in front of it. (Without one, a click on PDFBrick put the open
+/// file window behind it, and it looked as if nothing had happened.)
+pub(crate) fn file_dialog(app: &tauri::AppHandle) -> tauri_plugin_dialog::FileDialogBuilder<tauri::Wry> {
+    use tauri::Manager;
+    use tauri_plugin_dialog::DialogExt;
+    let dialog = app.dialog().file();
+    match app.get_webview_window("main") { Some(w) => dialog.set_parent(&w), None => dialog }
+}
+
+/// A question in a box that belongs to PDFBrick's window, so it cannot end up behind it.
+pub(crate) fn question(app: &tauri::AppHandle, text: impl Into<String>) -> tauri_plugin_dialog::MessageDialogBuilder<tauri::Wry> {
+    use tauri::Manager;
+    use tauri_plugin_dialog::DialogExt;
+    let dialog = app.dialog().message(text);
+    match app.get_webview_window("main") { Some(w) => dialog.parent(&w), None => dialog }
+}
+
+/// A path as Windows' own dialogs and Explorer take it: they ignore one written "\\?\C:\Work" (how files opened from Explorer
+/// come), and showed C:\ instead of the file's folder.
+fn dialog_dir(dir: &str) -> PathBuf {
+    match dir.strip_prefix(r"\\?\") {
+        Some(rest) if rest.to_lowercase().starts_with(r"unc\") => PathBuf::from(format!(r"\\{}", &rest[4..])),
+        Some(rest) => PathBuf::from(rest),
+        None => PathBuf::from(dir),
+    }
+}
+
 /// Save as: the person picks where (the dialog is opened here, so the page never names a path); returns that path.
 /// The dialog opens in the folder the page suggests (x-dir: where a restored crash copy came from). With x-kind
 /// "brick" it saves a project file (a zip) instead of a PDF.
 #[tauri::command]
 pub async fn save_as(app: tauri::AppHandle, request: Request<'_>) -> Result<Option<String>, String> {
-    use tauri_plugin_dialog::DialogExt;
     // what is saved: a PDF (the default), a project, or an Office file or CSV exported from Write, Slides or Sheets
     // (those once went quietly to Downloads: PB-R1-004). Each is checked to be what its name says before it is written
     let kind = header(&request, "x-kind").unwrap_or("pdf").to_string();
@@ -1644,8 +1669,8 @@ pub async fn save_as(app: tauri::AppHandle, request: Request<'_>) -> Result<Opti
         own
     } else { ext.to_string() };
     let (bytes, turn) = (body_for(&ext, &request)?, turn_of(&request));
-    let dir = header(&request, "x-dir").map(percent_decode).transpose()?.map(PathBuf::from).filter(|d| d.is_dir());
-    let mut dialog = app.dialog().file().set_file_name(safe_name(&name)).add_filter(label, &[ext.as_str()]);
+    let dir = header(&request, "x-dir").map(percent_decode).transpose()?.map(|d| dialog_dir(&d)).filter(|d| d.is_dir());
+    let mut dialog = file_dialog(&app).set_file_name(safe_name(&name)).add_filter(label, &[ext.as_str()]);
     if let Some(d) = dir { dialog = dialog.set_directory(d); }
     let Some(chosen) = dialog.blocking_save_file() else { return Ok(None) };
     let path = with_ending(chosen.into_path().map_err(|e| e.to_string())?, &ext)?;
@@ -1671,14 +1696,13 @@ fn kind_from_name(path: &str, kinds: &[String]) -> String {
 /// (save_picked). x-kinds: the types, the suggested one first. Returns {token, kind, path}, or null when cancelled.
 #[tauri::command]
 pub async fn pick_save(app: tauri::AppHandle, request: Request<'_>) -> Result<Option<serde_json::Value>, String> {
-    use tauri_plugin_dialog::DialogExt;
     let kinds: Vec<String> = header(&request, "x-kinds").unwrap_or("pdf").split(',').map(str::trim)
         .filter(|k| !k.is_empty() && *k != "file").map(str::to_string).take(6).collect();
     if kinds.is_empty() { return Err("Nothing to save as.".into()); }
     let first = kind_label(&kinds[0]).0;
     let name = header(&request, "x-name").map(percent_decode).transpose()?.unwrap_or_else(|| format!("Document.{first}"));
-    let dir = header(&request, "x-dir").map(percent_decode).transpose()?.map(PathBuf::from).filter(|d| d.is_dir());
-    let mut dialog = app.dialog().file().set_file_name(safe_name(&name));
+    let dir = header(&request, "x-dir").map(percent_decode).transpose()?.map(|d| dialog_dir(&d)).filter(|d| d.is_dir());
+    let mut dialog = file_dialog(&app).set_file_name(safe_name(&name));
     // the suggested type first: Windows shows the first filter and adds its ending; changing the type changes the ending.
     // Linux's dialog does not say which type was chosen, so it shows the suggested one; a name typed with another
     // offered ending (Report.pdf) is saved as that type
@@ -2578,6 +2602,13 @@ mod cloud_tests {
             assert!(pdf_link(bad).is_none(), "{bad} was let through");
         }
     }
+    #[test]
+    fn dialogs_get_a_folder_they_take() {
+        assert_eq!(super::dialog_dir(r"\\?\C:\Work\Letters"), std::path::PathBuf::from(r"C:\Work\Letters"));
+        assert_eq!(super::dialog_dir(r"\\?\UNC\server\share"), std::path::PathBuf::from(r"\\server\share"));
+        assert_eq!(super::dialog_dir("/home/a"), std::path::PathBuf::from("/home/a"));
+    }
+
     #[test]
     fn released_after_the_file_went() {
         let dir = std::env::temp_dir().join(format!("pb-cloud-{}", std::process::id()));

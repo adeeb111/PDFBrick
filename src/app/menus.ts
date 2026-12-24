@@ -3,6 +3,7 @@
 import { t } from '../i18n/i18n';
 import { toast } from './dom';
 import type { Item } from './contextmenu';
+import { closeTabs, tabCount } from './close-tabs';
 
 const desktop = () => '__TAURI_INTERNALS__' in window;
 const press = (b: HTMLElement | null | undefined) => { b?.click(); };
@@ -18,7 +19,8 @@ export function placeItems(target: HTMLElement): Item[] {
     ];
   }
   const tab = target.closest<HTMLElement>('.filetabs [data-sheet-tab]');
-  if (tab) return [{ label: t('Close'), keys: 'Ctrl+W', run: () => press(tab.querySelector<HTMLElement>('[data-close-sheet]')) }];
+  if (tab) return [{ label: t('Close'), keys: 'Ctrl+W', run: () => press(tab.querySelector<HTMLElement>('[data-close-sheet]')) }, ...closers(tab.dataset.sheetTab)];
+  if (target.closest('.filetabs') && !target.closest('[data-doc]')) return [opener(), ...closers()];
   /* a file in Your files: what its own buttons do */
   const file = target.closest<HTMLElement>('.yftile');
   if (file) {
@@ -40,5 +42,18 @@ export function placeItems(target: HTMLElement): Item[] {
     { label: t('Open'), run: () => press(note) },
     { label: t('Delete page'), rule: true, run: () => { press(note); setTimeout(() => press(document.querySelector<HTMLElement>('.noteapp [data-a="delpage"]')), 50); } },
   ];
+  /* an empty place (beside a page, the grey of a studio, the start screen): what can always be done there */
+  if (!target.closest('button, select, input, textarea, [role="tab"], [role="menuitem"], .dialog-wrap, dialog, .menu, .askdock, svg.logo')) {
+    const file = target.closest('.sheetapp, .editstage, .viewer');
+    return [opener(), ...(file ? [key('Save', 's', target), key('Print', 'p', target)] : [])];
+  }
   return [];
 }
+/** The key's own command, sent to the window clicked in, as if it had been pressed there. */
+const key = (label: 'Save' | 'Print', k: string, target: HTMLElement): Item => ({ label: label === 'Save' ? t('Save') : t('Print'), keys: `Ctrl+${k.toUpperCase()}`, run: () => { target.dispatchEvent(new KeyboardEvent('keydown', { key: k, code: `Key${k.toUpperCase()}`, ctrlKey: true, bubbles: true, cancelable: true })); } });
+const opener = (): Item => ({ label: t('Open a file…'), keys: 'Ctrl+O', run: () => { document.dispatchEvent(new KeyboardEvent('keydown', { key: 'o', code: 'KeyO', ctrlKey: true, bubbles: true, cancelable: true })); } });
+/** Close the others, close all: only with more than one tab open. */
+const closers = (keep?: string): Item[] => (tabCount() < 2 ? [] : [
+  ...(keep ? [{ label: t('Close the other tabs'), rule: true, run: () => closeTabs(keep) }] : []),
+  { label: t('Close all tabs'), rule: !keep, run: () => closeTabs() },
+]);

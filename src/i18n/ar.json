@@ -13075,5 +13075,8 @@
   },
   "Live value {cell} saved as a brick. Add it in Draw from Your drawings.": "حُفظت القيمة الحية {cell} كقطعة. أضفها في الرسم من رسوماتك.",
   "Saved as a brick. In Draw, add it from Your drawings to any document or slide. Keep this workbook in a project and the brick updates with it.": "حُفظ كقطعة. في الرسم، أضفها من رسوماتك إلى أي مستند أو شريحة. احتفظ بهذا المصنف في مشروع فتتحدث القطعة معه.",
-  "Saved as a live brick: it updates when this workbook changes. Add it in Draw from Your drawings.": "حُفظ كقطعة حية: تتحدث عندما يتغير هذا المصنف. أضفها في الرسم من رسوماتك."
+  "Saved as a live brick: it updates when this workbook changes. Add it in Draw from Your drawings.": "حُفظ كقطعة حية: تتحدث عندما يتغير هذا المصنف. أضفها في الرسم من رسوماتك.",
+  "Close all tabs": "إغلاق كل علامات التبويب",
+  "Close the other tabs": "إغلاق علامات التبويب الأخرى",
+  "Each with unsaved changes asks first": "يُسأل عن كل ملف غير محفوظ"
 }

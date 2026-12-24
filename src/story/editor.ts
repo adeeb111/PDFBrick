@@ -378,7 +378,7 @@ function wire() {
   });
   root.addEventListener('keydown', e => {
     const typing = (e.target as HTMLElement).matches('input, textarea');
-    if (e.key === 'Escape' && !typing) { e.stopPropagation(); if (playing) playing.stop = true; else close(); }
+    if (e.key === 'Escape' && !typing) { e.stopPropagation(); if (playing) playing.stop = true; else if (!root.classList.contains('tabbed')) close(); }
     if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z' && !typing) { e.preventDefault(); e.stopPropagation(); undoRemove(); }
   });
   // Drag a scene by its grip to reorder (mouse, finger or pen).

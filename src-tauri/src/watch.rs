@@ -6,7 +6,6 @@ use crate::runs::is_link;
 use std::path::{Path, PathBuf};
 use tauri::ipc::{Request, Response};
 use tauri::{AppHandle, Manager};
-use tauri_plugin_dialog::DialogExt;
 
 const MAX_BYTES: u64 = 512 * 1024 * 1024;
 
@@ -68,7 +67,7 @@ fn plain(name: &str) -> Result<&str, String> {
 /// Opens the folder picker and remembers the folder. Returns its path, or None when cancelled.
 #[tauri::command]
 pub async fn pick_watch_folder(app: AppHandle) -> Result<Option<String>, String> {
-    let Some(picked) = app.dialog().file().blocking_pick_folder() else { return Ok(None) };
+    let Some(picked) = crate::files::file_dialog(&app).blocking_pick_folder() else { return Ok(None) };
     let path = picked.into_path().map_err(|e| e.to_string())?.canonicalize().map_err(|e| e.to_string())?;
     change(&app, |list| if !list.contains(&path) { list.push(path.clone()); })?;
     Ok(Some(path.to_string_lossy().to_string()))

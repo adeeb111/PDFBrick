@@ -2,6 +2,7 @@
 // Only the path and name are kept, in localStorage, never the file itself.
 import { state, controller, refresh } from './state';
 import { toast, esc, replaceMenu } from './dom';
+import { closeTabs, tabCount } from './close-tabs';
 import { row } from '../ui/rows';
 import { t, tn } from '../i18n/i18n';
 
@@ -64,7 +65,8 @@ export async function tabMenu(id: string, x: number, y: number) {
     ? `<button role="menuitem" data-k="pin">${row('pin', on ? t('Unpin tab') : t('Pin tab'), on ? t('It stops opening at start') : t('Opens each time PDFBrick starts'))}</button>`
     : `<button role="menuitem" disabled>${row('pin', t('Pin tab'), t('Save it on this PC first'))}</button>`)
     + ('__TAURI_INTERNALS__' in window ? (path ? `<button role="menuitem" data-k="folder">${row('folder', t('Show in folder'), path)}</button>` : `<button role="menuitem" disabled>${row('folder', t('Show in folder'), t('Save it on this PC first'))}</button>`) : '')
-    + `<button role="menuitem" data-k="close">${row('close', t('Close'), esc(name))}</button>`;
+    + `<button role="menuitem" data-k="close">${row('close', t('Close'), esc(name))}</button>`
+    + (tabCount() > 1 ? `<button role="menuitem" data-k="others">${row('close', t('Close the other tabs'), t('Each with unsaved changes asks first'))}</button><button role="menuitem" data-k="all">${row('close', t('Close all tabs'), t('Each with unsaved changes asks first'))}</button>` : '');
   document.body.append(m);
   const close = () => { m.remove(); removeEventListener('pointerdown', out, true); removeEventListener('keydown', key, true); };
   const out = (e: Event) => { if (!m.contains(e.target as Node)) close(); };
@@ -83,6 +85,7 @@ export async function tabMenu(id: string, x: number, y: number) {
     if (k === 'pin' && path) { setPin(path, name, !on); toast(on ? t('{name} is unpinned.', { name }) : t('{name} is pinned: it opens each time PDFBrick starts.', { name })); refresh('chrome'); }
     if (k === 'folder' && path) void import('./native').then(m => m.showInFolder(path));
     if (k === 'close') void closeDoc(id);
+    if (k === 'others' || k === 'all') void closeTabs(k === 'others' ? id : undefined);
   });
   m.querySelector<HTMLElement>('[data-k]')?.focus({ preventScroll: true });
 }

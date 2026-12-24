@@ -44,6 +44,7 @@ let sketchDoc: string | null = null;
 /** Where Convert ▸ Web page should put its part instead of opening a new page: the Studio put aside for it. */
 export const sketchTarget = () => (!sketchDoc || sketchDoc === state.activeDoc ? sketchInto : null);
 /* the start screen shown now, and the saved website a page being edited came from (its window) */
+let shown: { el: HTMLElement; path?: string; close: () => Promise<void> } | null = null;
 let starting: HTMLElement | null = null, from: HTMLElement | null = null;
 export const editedFrom = () => (document.querySelector('.webstudio') ? from : null);
 
@@ -72,6 +73,13 @@ export async function openStudio(page?: Page | { template: string }) {
   const open = document.querySelector<HTMLElement>('.webstudio');
   if (open?.hidden && !open.classList.contains('tabbed')) { open.hidden = false; sketchInto = null; return; }
   if (open?.classList.contains('tabbed') && !page) { showTabOf(open); return; }
+  /* the page open already comes to the front; another one takes its place, and changes in the first are asked about */
+  if (open && page && shown?.el === open) {
+    showTabOf(open);
+    if (!('template' in page) && page.path && page.path === shown.path) return;
+    await shown.close();
+    if (open.isConnected) return;
+  }
   const el = ownWindow(); if (!el) return;
   if (page && 'template' in page) { await edit(el, { name: `${page.template}.html`, src: await template(page.template) }); return; }
   if (page) { await edit(el, page); return; }
@@ -818,6 +826,8 @@ async function edit(el: HTMLElement, page: Page, ctx?: SiteCtx) {
     const back = from; from = null; if (back?.isConnected && ask) showTabOf(back);
   };
 
+  shown = { el, path: site ? undefined : page.path, close: () => close() };
+
   /** What a website's bar has no room for: its choices are the bar's own buttons, in a menu. */
   function moreMenu(anchor: HTMLElement) {
     const m = document.createElement('div'), r = anchor.getBoundingClientRect(); m.className = 'menu wsmore'; m.setAttribute('role', 'menu');
@@ -902,7 +912,8 @@ async function edit(el: HTMLElement, page: Page, ctx?: SiteCtx) {
     /* (not on to the editor's Ctrl+S, which listens on the whole window and would save a second time) */
     if (mod && k === 's') { e.preventDefault(); e.stopPropagation(); const back = pane?.stay(); void save(e.shiftKey).then(() => back?.()); }
     if (k !== 'escape') return;
-    /* Escape closes what is on top: the code, a picker of the editor's, then the Studio (never from a field) */
+    /* Escape closes what is on top: the code, a picker of the editor's, then the Studio (never from a field; in a tab it
+       stays open, as a letter does: its × closes it) */
     const box = el.querySelector('.wscode');
     if (box) {
       e.preventDefault(); if (document.querySelector('.dialog-wrap')) return;
@@ -910,7 +921,7 @@ async function edit(el: HTMLElement, page: Page, ctx?: SiteCtx) {
       if (!pane?.typed()) shut(); else void import('../app/form').then(async f => { if (await f.ask(t('Close without saving the changes?'), 'Close without saving')) shut(); });
       return;
     }
-    if (target.closest('input, select, textarea, .gjs-mdl-container, .gjs-field, [contenteditable="true"]')) return;
+    if (target.closest('input, select, textarea, .gjs-mdl-container, .gjs-field, [contenteditable="true"]') || el.classList.contains('tabbed')) return;
     e.preventDefault(); void close();
   });
 

@@ -167,11 +167,20 @@ const SCRIPT_RANGES: [number, number, number][] = [
 ];
 const scriptBits = (cps: number[]) => cps.reduce((m, c) => { const r = SCRIPT_RANGES.find(([, a, b]) => c >= a && c <= b); return r ? m | (1 << r[0]) : m; }, 0);
 
+/* a sign no bundled font has (∑ and √ of Sheets' own Symbol menu): the fonts that have most of them, on the PC */
+const SIGN_FONTS = ['Segoe UI', 'Segoe UI Symbol', 'Arial', 'DejaVu Sans'];
+const isSign = (cps: number[]) => cps.some(c => c >= 0x2000 && c <= 0x2BFF);
+async function signFace(cps: number[], bold: boolean, italic: boolean): Promise<LoadedFace | null> {
+  const here = new Set((await listFamilies()).filter(f => f.source === 'system').map(f => f.family));
+  for (const f of SIGN_FONTS) if (here.has(f)) { const lf = await loadFace(f, bold, italic); if (lf && cps.every(c => lf.fk.hasGlyphForCodePoint(c))) return lf; }
+  return null;
+}
+
 /** In the Windows app, an installed font with every letter of the text (Chinese, Thai, Hebrew…, which the bundled
  *  fonts lack). Only fonts marked with the scripts the text uses are read, a few at most. */
 async function installedFaceFor(cps: number[], bold: boolean, italic: boolean): Promise<LoadedFace | null> {
   const need = scriptBits(cps);
-  if (!need) return null;
+  if (!need) return isSign(cps) ? signFace(cps, bold, italic) : null;
   const fams = (await listFamilies()).filter(f => f.source === 'system' && f.faces.some(x => ((x.scripts ?? 0) & need) === need));
   for (const fam of fams.slice(0, 20)) {
     const lf = await loadFace(fam.family, bold, italic);
@@ -199,7 +208,7 @@ export async function facesFor(text: string, family: string, bold: boolean, ital
   const installed = new Map<number, LoadedFace | null>();
   const fromPc = async (s: string) => {
     const cps = [...s].map(c => c.codePointAt(0)!), bits = scriptBits(cps);
-    if (!bits) return null;
+    if (!bits) { const f = isSign(cps) ? await signFace(cps, bold, italic) : null; return cover(f, s) ? f : null; }
     if (!installed.has(bits)) installed.set(bits, await installedFaceFor(cps, bold, italic));
     const f = installed.get(bits)!;
     return cover(f, s) ? f : null;

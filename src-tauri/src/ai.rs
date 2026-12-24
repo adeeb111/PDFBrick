@@ -189,11 +189,10 @@ fn approved(app: &tauri::AppHandle, provider: &str, u: &url::Url) -> bool {
     let saved = keyring::Entry::new(SERVICE, provider).and_then(|e| e.get_password()).ok().filter(|k| !k.is_empty());
     let entry = grant(provider, &address, saved.as_deref());
     if list.contains(&entry) || SESSION.lock().map(|s| s.contains(&entry)).unwrap_or(false) { return true; }
-    use tauri_plugin_dialog::{DialogExt, MessageDialogButtons, MessageDialogKind};
+    use tauri_plugin_dialog::{MessageDialogButtons, MessageDialogKind};
     let plain = if u.scheme() == "http" && !this_pc(u) { "\n\nThis address is not encrypted (http): others on the network could read what is sent. A key is never sent to it." } else { "" };
     let key = if saved.is_some() && plain.is_empty() { " The key you saved for it goes there too." } else { "" };
-    let yes = app.dialog()
-        .message(format!("Let PDFBrick send text to {address} ({provider})?{key}{plain}\n\nSay yes only if this is the AI model you set up in Settings ▸ Intelligence."))
+    let yes = crate::files::question(app, format!("Let PDFBrick send text to {address} ({provider})?{key}{plain}\n\nSay yes only if this is the AI model you set up in Settings ▸ Intelligence."))
         .title("PDFBrick")
         .kind(MessageDialogKind::Warning)
         .buttons(MessageDialogButtons::OkCancelCustom("Allow".into(), "Don't allow".into()))
@@ -238,9 +237,8 @@ pub async fn ai_ask_first_set(app: tauri::AppHandle, on: bool) -> Result<bool, S
         let _g = ASKING.lock().unwrap_or_else(|e| e.into_inner());
         if on == ask_first(&app) { return Ok(on); }
         if !on {
-            use tauri_plugin_dialog::{DialogExt, MessageDialogButtons, MessageDialogKind};
-            let yes = app.dialog()
-                .message("Send to your AI without asking?\n\nYour questions, the lines from your files that fit them and the text you write with will go to the AI service you chose, without PDFBrick showing them first. You can turn asking back on at any time.")
+            use tauri_plugin_dialog::{MessageDialogButtons, MessageDialogKind};
+            let yes = crate::files::question(&app, "Send to your AI without asking?\n\nYour questions, the lines from your files that fit them and the text you write with will go to the AI service you chose, without PDFBrick showing them first. You can turn asking back on at any time.")
                 .title("PDFBrick")
                 .kind(MessageDialogKind::Warning)
                 .buttons(MessageDialogButtons::OkCancelCustom("Send without asking".into(), "Keep asking".into()))

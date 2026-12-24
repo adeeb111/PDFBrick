@@ -11089,5 +11089,8 @@
   },
   "Live value {cell} saved as a brick. Add it in Draw from Your drawings.": "Valor vivo {cell} guardado como bloque. Añádelo en Dibujo desde Tus dibujos.",
   "Saved as a brick. In Draw, add it from Your drawings to any document or slide. Keep this workbook in a project and the brick updates with it.": "Guardado como bloque. En Dibujo, añádelo desde Tus dibujos a cualquier documento o diapositiva. Guarda este libro en un proyecto y el bloque se actualizará con él.",
-  "Saved as a live brick: it updates when this workbook changes. Add it in Draw from Your drawings.": "Guardado como bloque vivo: se actualiza cuando cambia este libro. Añádelo en Dibujo desde Tus dibujos."
+  "Saved as a live brick: it updates when this workbook changes. Add it in Draw from Your drawings.": "Guardado como bloque vivo: se actualiza cuando cambia este libro. Añádelo en Dibujo desde Tus dibujos.",
+  "Close all tabs": "Cerrar todas las pestañas",
+  "Close the other tabs": "Cerrar las demás pestañas",
+  "Each with unsaved changes asks first": "Se pregunta por cada archivo sin guardar"
 }

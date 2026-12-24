@@ -138,13 +138,12 @@ pub struct Done { path: String, stamp: String }
 /// page knows), or where the person picks. None when they cancelled; the file made is then gone too.
 #[tauri::command]
 pub async fn archive_done(app: tauri::AppHandle, token: String, over: Option<String>, stamp: Option<String>, name: String, zip: bool) -> Result<Option<Done>, String> {
-    use tauri_plugin_dialog::DialogExt;
     let mut m = take(&token)?;
     let (ext, label) = if zip { ("zip", "Zip archive") } else { ("brickweb", "WebBrick website") };
     let (target, seen) = match over {
         Some(p) => (allowed(&app, &p)?, Seen::Opened(stamp.ok_or("No version was given.")?)),
         None => {
-            let Some(chosen) = app.dialog().file().set_file_name(files::safe_name(&name)).add_filter(label, &[ext]).blocking_save_file() else { return Ok(None) };
+            let Some(chosen) = files::file_dialog(&app).set_file_name(files::safe_name(&name)).add_filter(label, &[ext]).blocking_save_file() else { return Ok(None) };
             { let to = files::with_ending(chosen.into_path().map_err(|e| e.to_string())?, ext)?; let was = files::token(files::stamp(&to)); (to, Seen::Picked(was)) }
         }
     };

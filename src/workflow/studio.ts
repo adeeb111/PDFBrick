@@ -139,11 +139,11 @@ export function openStudio() {
   };
   /* (asked for by the run itself, which is then still the job: it closes once the run has ended; in a tab it only stays behind the results) */
   const finished = () => { if (el.classList.contains('tabbed')) return; void (job?.done ?? Promise.resolve()).then(close); };
-  /* Escape closes the studio, as it does Story; a dialog opened from it (step settings, Run log) closes first */
+  /* Escape closes the studio, as it does Story (not in a tab: its × does); a dialog opened from it (step settings, Run log) closes first */
   const onKey = (e: KeyboardEvent) => {
     /* (behind another tab, or with the keyboard in the title bar above it, the key is not for it) */
     if (el.hidden || (el.classList.contains('tabbed') && e.target !== document.body && !el.contains(e.target as Node))) return;
-    if (e.key !== 'Escape' || e.defaultPrevented || document.querySelector('.dialog-wrap') || escapeClears(e, askEl)) return;
+    if (e.key !== 'Escape' || e.defaultPrevented || document.querySelector('.dialog-wrap') || escapeClears(e, askEl) || el.classList.contains('tabbed')) return;
     e.stopPropagation(); e.preventDefault();
     void close();
   };

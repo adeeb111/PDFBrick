@@ -384,7 +384,8 @@ export function openSheet(file?: { name: string; bytes: Uint8Array }, wb?: Workb
     <div class="grid" tabindex="0" aria-label="${esc(t('Cells'))}"><div class="gsize"></div><div class="gcols"></div><div class="grows"></div><div class="gcells"></div><div class="gsel"></div><div class="gcharts"></div></div>
     <footer class="tabsbar"><div class="stabs"></div><button class="iconbtn press" data-c="addsheet" title="${esc(t('Add sheet'))}" aria-label="${esc(t('Add sheet'))}">+</button><span class="sstat"></span></footer>`;
   document.body.append(el);
-  addSheetTab(el, () => name, () => dirty || writing > 0);
+  /* the tab carries the file's whole name, as a letter's or a deck's does */
+  addSheetTab(el, () => opts.origin?.shown ?? name, () => dirty || writing > 0);
   el.addEventListener('pb-park', () => finishEdit(true));
   /* the ribbon's tabs (UI redesign 1.1): Home, Insert, Data and Make each show their own groups on one line; undo,
      redo, Save, Save as and Close stay on every tab */
@@ -550,13 +551,17 @@ export function openSheet(file?: { name: string; bytes: Uint8Array }, wb?: Workb
     cellsEl.innerHTML = html + late;
     /* the lines between the cells in view, under everything else (a cell with a colour covers its own, as in Excel) */
     const gw = colX(c1 + 1) - colX(c0), gh = rowY(r1 + 1) - rowY(r0); let lines = '';
+    /* each line on whole pixels of the screen: at 125 % a column's edge falls on half a pixel, and its line came out twice
+       as thick as the rows' (`from` is where the lines' picture starts in the grid) */
+    const dpr = window.devicePixelRatio || 1, thin = Math.max(1, Math.floor(dpr)) / dpr, onPixel = (edge: number, from: number) => +(Math.round((from + edge) * dpr) / dpr - from - thin / 2).toFixed(4);
+    const gx = HEAD_W + colX(c0), gy = ROW_H + rowY(r0);
     for (let c = c0; c <= c1; c++) if (width(c) > 0) {
-      const x = colX(c + 1) - colX(c0) - 0.5, X = rtl ? gw - x : x; let y = 0;
+      const x = onPixel(colX(c + 1) - colX(c0), gx), X = rtl ? gw - x : x; let y = 0;
       for (const r of [...(gaps.get(c) ?? [])].filter(q => q >= r0 && q <= r1).sort((a, b) => a - b)) { const top = rowY(r) - rowY(r0); if (top > y) lines += `M${X} ${y}V${top}`; y = top + height(r); }
       if (y < gh) lines += `M${X} ${y}V${gh}`;
     }
-    for (let r = r0; r <= r1; r++) if (!hidSet.has(r)) lines += `M0 ${rowY(r + 1) - rowY(r0) - 0.5}H${gw}`;
-    linesEl.innerHTML = `<svg class="glines" aria-hidden="true" width="${gw}" height="${gh}" style="inset-inline-start:${HEAD_W + colX(c0)}px;top:${ROW_H + rowY(r0)}px"><path d="${lines}"/></svg>`;
+    for (let r = r0; r <= r1; r++) if (!hidSet.has(r)) lines += `M0 ${onPixel(rowY(r + 1) - rowY(r0), gy)}H${gw}`;
+    linesEl.innerHTML = `<svg class="glines" aria-hidden="true" width="${gw}" height="${gh}" style="inset-inline-start:${gx}px;top:${gy}px"><path stroke-width="${+thin.toFixed(4)}" d="${lines}"/></svg>`;
     if (arrows) cellsEl.insertAdjacentHTML('beforeend', arrowSvg(W, H, rtl));
     // frozen rows and columns stay where they are while the rest scrolls (drawn over it, at the scroll's place)
     const pn = panes(s);

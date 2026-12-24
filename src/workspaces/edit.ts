@@ -1404,7 +1404,7 @@ function run(cmd: string) {
   if (cmd === 'selpane') { void import('./slide-panes').then(P => P.selectionPane(paneHost())); return; }
   if (cmd === 'picrotl' || cmd === 'picrotr' || cmd === 'picflip' || cmd === 'piccrop') { void picCommand(cmd); return; }
   if (cmd === 'pnum') { change(q => { const f = flowFrame(q); if (f) f.flow!.numbers = !f.flow!.numbers; }); return; }
-  if (cmd === 'pbreak') { if (W.restoreSel() || W.activeFrame()) { W.insertHtml('<p data-break="1" style="break-before:page;margin:0"><br></p>'); after(); } return; }
+  if (cmd === 'pbreak') { if (W.restoreSel() || W.activeFrame()) { W.insertHtml('<p data-break="1" style="break-before:page;margin:0"><br></p>'); after(); } else toast(t('Click in the text first.')); return; }
   if (cmd === 'lockbox' && selBox) { const id = selBox; change(q => { const f = q.frames.find(x => x.id === id); if (f) f.lock = !f.lock; }); return; }
   if (cmd === 'delbox' && selBox) { const id = selBox; selBox = null; change(q => { q.frames = q.frames.filter(f => f.id !== id || f.lock); }); return; }
   if (cmd === 'delitem' || cmd === 'dupitem') {

@@ -7,7 +7,6 @@ use crate::runs::is_link;
 use std::path::{Component, Path, PathBuf};
 use tauri::ipc::{Request, Response};
 use tauri::{AppHandle, Manager};
-use tauri_plugin_dialog::DialogExt;
 
 const MAX_BYTES: u64 = 64 * 1024 * 1024;
 /// (more than the page takes, which says how many it left out)
@@ -65,7 +64,7 @@ static LIST: std::sync::Mutex<()> = std::sync::Mutex::new(());
 /// Opens the folder picker and remembers the folder. Returns its path, or None when cancelled.
 #[tauri::command]
 pub async fn pick_site_folder(app: AppHandle) -> Result<Option<String>, String> {
-    let Some(picked) = app.dialog().file().blocking_pick_folder() else { return Ok(None) };
+    let Some(picked) = crate::files::file_dialog(&app).blocking_pick_folder() else { return Ok(None) };
     let path = picked.into_path().map_err(|e| e.to_string())?.canonicalize().map_err(|e| e.to_string())?;
     /* one at a time, and the list swapped in whole (a kill mid-write keeps the old list) */
     let _one = LIST.lock().unwrap_or_else(|e| e.into_inner());
