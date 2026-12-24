@@ -3,6 +3,8 @@ import { describe, it, expect } from 'vitest';
 import { linesOf, without } from '../src/reader/mark-boxes';
 import { toPrims } from '../src/draw/display';
 import { emptyPage } from '../src/draw/model';
+import { PDFDocument } from 'pdf-lib';
+import { saveDrawingsOp } from '../src/draw/pdf';
 
 const b = (x: number, y: number, w: number, h: number) => ({ x, y, w, h });
 describe('highlighting while reading', () => {
@@ -21,5 +23,13 @@ describe('highlighting while reading', () => {
     const p = emptyPage();
     p.ink.push({ id: 'K:1', col: '#F7D046', kind: 'hl', straight: true, flat: true, pts: [[10, 50, 12], [60, 50, 12]] });
     expect(toPrims(p)[0]).toMatchObject({ t: 'poly', butt: true, sw: 12 });
+  });
+  it('a page whose last mark was undone counts as changed, so it is shown again without it', async () => {
+    const d = await PDFDocument.create(); for (let i = 0; i < 3; i++) d.addPage([300, 300]);
+    const p = emptyPage(), stop = new AbortController().signal; p.ink.push({ id: 'K:1', col: '#F7D046', kind: 'hl', straight: true, flat: true, pts: [[10, 50, 12], [60, 50, 12]] });
+    const put = saveDrawingsOp(new Map([[1, p]]), 'editable'), marked = await put.run(await d.save(), stop);
+    expect(put.touched).toEqual([1]);
+    const back = saveDrawingsOp(new Map(), 'editable'); await back.run(marked as Uint8Array, stop);
+    expect(back.touched).toEqual([1]);
   });
 });

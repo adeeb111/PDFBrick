@@ -417,7 +417,11 @@ function observeLazy(docId: string, revId: number, pagesOnly = false, only: Set<
       if (controller.current(docId).id !== revId) return;
       /* (a page drawn for a zoom since left is not shown: the one for the zoom now is on its way) */
       if (page && scale !== state.zoom * PT * dpr) return;
-      if (page && img.getAttribute('src') && inked?.outdated(docId, revId, i)) return;
+      if (page && img.getAttribute('src') && inked?.outdated(docId, revId, i)) {
+        /* (the picture stays; its words, taken off for the new one, come back, or nothing can be selected there) */
+        const pg = img.parentElement!; if (!pg.querySelector('.tlayer')) { void textLayer(pg, docId, revId, i); void linkLayer(pg, docId, revId, i); }
+        return;
+      }
       img.src = url; img.hidden = false;
       const pg = img.parentElement;
       if (inked && pg?.classList.contains('page')) { await img.decode().catch(() => {}); if (img.src === url) inked.drawn(pg, docId, revId); }

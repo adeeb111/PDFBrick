@@ -604,7 +604,7 @@ function noBlanks(pages: Map<number, DPage>): Map<number, DPage> {
 }
 export function saveDrawingsOp(pages: Map<number, DPage>, mode: 'editable' | 'flatten', layout: TextLayout = emptyLayout(), states: DrawState[] = [], opts: DrawOpts = {}): Operation {
   pages = noBlanks(pages);
-  return {
+  const op: Operation = {
     kind: 'drawing-save',
     label: mode === 'flatten' ? t('Flattened drawing into pages') : t('Saved drawing'),
     touched: [...pages.keys()],
@@ -617,6 +617,8 @@ export function saveDrawingsOp(pages: Map<number, DPage>, mode: 'editable' | 'fl
         /* (a page that had drawings and has none now: its links go too, or they stay clickable with nothing there) */
         const had = stripArt(doc), all = new Map(pages);
         doc.getPages().forEach((p, i) => { if (had.has(p) && !all.has(i)) all.set(i, emptyPage()); });
+        /* (it changed too: left out, the page went on showing its last highlight after it was undone) */
+        op.touched = [...all.keys()];
         const drawn = erase ? await eraseUnderCovers(doc, pages) : pages, erased = drawn !== pages;
         stopIfAborted(signal);
         const web = new Map<number, WebArea[]>(), pairs = await drawOnPages(doc, drawn, layout, opts, web);
@@ -655,5 +657,6 @@ export function saveDrawingsOp(pages: Map<number, DPage>, mode: 'editable' | 'fl
       return first.out;
     },
   };
+  return op;
 }
 
