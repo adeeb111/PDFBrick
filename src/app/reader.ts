@@ -30,7 +30,9 @@ export function apply() {
   const on = isReading(), html = document.documentElement;
   /* (the ruler, the lens and the scrolling belong to the page being read, and go with it) */
   if (!on && html.hasAttribute('data-reading')) void import('../reader/aids').then(A => { if (!isReading()) A.stopAll(); });
+  const was = html.hasAttribute('data-reading');
   html.toggleAttribute('data-reading', on);
+  if (was !== on) dispatchEvent(new Event('pb-reading'));
   if (on && tint() !== 'normal') html.dataset.tint = tint(); else delete html.dataset.tint;
 }
 

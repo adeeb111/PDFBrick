@@ -876,9 +876,16 @@ function applyLayout() {
   const viewer = root?.querySelector<HTMLElement>('.viewer');
   if (!viewer) return;
   const l = reading() ? layout : 'scroll';
+  if (viewer.classList.contains('single') === (l === 'single') && viewer.classList.contains('spread') === (l === 'spread')) return;
+  /* the reader stays on the same spot of the same page: the pages lie elsewhere in the other layout */
+  const el = viewer.querySelector<HTMLElement>(`.page[data-i="${state.currentPage}"]`), within = el ? (viewer.scrollTop - el.offsetTop) / Math.max(1, el.offsetHeight) : 0;
   viewer.classList.toggle('single', l === 'single');
   viewer.classList.toggle('spread', l === 'spread');
+  if (el) viewer.scrollTop = el.offsetTop + within * el.offsetHeight;
 }
+/* as the reading view comes on or goes, not at the next change of the file: the layout switched, and the page jumped,
+   on the first highlight */
+if (typeof window !== 'undefined') addEventListener('pb-reading', applyLayout);
 
 // ---------------------------------------------------------------- highlight and note while reading
 const HL = [['#F7D046', 'Yellow'], ['#9BE39B', 'Green'], ['#9CC8F5', 'Blue']] as const;

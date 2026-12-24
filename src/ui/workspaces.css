@@ -1475,7 +1475,7 @@ html[data-tint="night"] .viewer { background: #16181C; }
 /* one page at a time: each page snaps into view; two pages side by side: a book spread */
 .viewer.single { scroll-snap-type: y mandatory; }
 .viewer.single .page { scroll-snap-align: center; flex: none; }
-.viewer.spread { display: grid; grid-template-columns: repeat(2, max-content); justify-content: center; align-content: start; column-gap: 16px; }
+.viewer.spread { display: grid; grid-template-columns: repeat(2, max-content); justify-content: safe center; align-content: start; column-gap: 16px; }
 /* read aloud */
 .aloudbar { display: inline-flex; align-items: center; gap: 2px; padding: 0 4px; border-radius: 8px; background: var(--accent-tint, var(--hover)); }
 .aloudbar select { height: 28px; border: 1px solid var(--line); border-radius: 6px; background: var(--surface); color: var(--text); font: inherit; font-size: 12.5px; max-width: 140px; }
