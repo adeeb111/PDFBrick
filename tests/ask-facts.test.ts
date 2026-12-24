@@ -106,3 +106,10 @@ describe('Phase 1 fixes', () => {
     expect(writingOf('review the claims')?.action).toBe('facts');
   });
 });
+
+it('a translation writes its numbers its own way; one that really changed is still said', () => {
+  const en = 'The rent is 1,500 a month, 12.5% in 2025, 1,200.50 in all.';
+  for (const x of ['Le loyer est de 1 500 par mois, 12,5 % en 2025, 1 200,50 en tout.', 'Le loyer est de 1\u202f500 par mois, 12,5\u00a0% en 2025, 1\u202f200,50 en tout.', 'Die Miete beträgt 1.500 im Monat, 12,5 % in 2025, 1.200,50 insgesamt.']) expect(numbersChanged(en, x, true)).toEqual({ gone: [], added: [] });
+  expect(numbersChanged(en, 'Le loyer est de 1 600 par mois, 12,5 % en 2025, 1 200,50 en tout.', true).gone).toEqual(['1,500']);
+  expect(numbersChanged('It costs 1,500.', 'It costs 1.500.').gone).toEqual(['1,500']);
+});

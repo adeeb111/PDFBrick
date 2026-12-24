@@ -34,6 +34,24 @@ it('the open file is read for the question, a greeting reads nothing', async () 
   read = 0; await modelAnswer('Hello Claude', src);
   expect(read).toBe(0); expect(sent).not.toContain('Herons');
 });
+it('a question about "this letter" sends that letter only, and a summary the pages of the open file', async () => {
+  const text = ['Letter. The desk costs 200.', 'Pay on day one.', 'Yours truly.'], here = { name: 'letter.pdf', rev: 'r', pages: 3, current: 0, text: async (p: number) => text[p], outline: async () => [], go: () => {} };
+  let sent = '', read = 0;
+  const src = { docs: async () => { read++; return [doc('private.txt', 'The desk of the letter costs 999.')]; }, here, attached: [], model: true, ask: async (_s: string, u: string) => { sent = u; return 'It costs 200 [1].'; } } as unknown as Sources;
+  await modelAnswer('What does this letter say about the desk?', src);
+  expect(read).toBe(0); expect(sent).toContain('costs 200'); expect(sent).not.toContain('999');
+  await modelAnswer('Summarize this file', src, true);
+  expect(read).toBe(0); for (const x of text) expect(sent.replace(/\s+/g, " ")).toContain(x); expect(sent).not.toContain('pages asked about');
+  await modelAnswer('Summarize this file', { ...src, here: { ...here, pages: 132, text: async (p: number) => `Page words ${p} `.repeat(300) } } as unknown as Sources, true);
+  expect(sent).toMatch(/Only \d+ of the 132 pages/); expect(sent.length).toBeLessThan(30_000); expect(sent).toContain('Page 132');
+});
+it('a question of two parts, a summary and an explanation go to the model; one with a sum in it stays', () => {
+  const a = { kind: 'answer', text: 'x', cites: [], from: 'files', fixed: [] } as const, part = (reply: unknown) => ({ q: 'q', reply }) as never;
+  expect(takesOver({ kind: 'multi', parts: [part(a), part({ kind: 'none', text: 'x' })] })).toBe(true);
+  expect(takesOver({ kind: 'multi', parts: [part(a), part({ kind: 'calc', formula: '=1', result: '1' })] })).toBe(false);
+  expect(takesOver({ kind: 'summary', title: 't', lines: [], from: 'files', file: 'a.pdf' })).toBe(true);
+  expect(takesOver({ kind: 'summary', title: 't', lines: [], from: 'files', file: 'a.pdf', path: 'C:/a.pdf' })).toBe(false);
+});
 it('not sent: no reply, so the offline one stands', async () => { expect((await run('what is the monthly rent?', null)).r).toBeNull(); });
 it('what MindBot does itself stays with it', () => {
   expect(takesOver({ kind: 'none', text: 'x' })).toBe(true);

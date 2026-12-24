@@ -158,6 +158,8 @@
 .wtab:focus-visible { outline: 2px solid var(--ink); outline-offset: -2px; }
 @media (hover: hover) { .wtab:hover { color: var(--text); background: color-mix(in srgb, var(--text) 5%, transparent); } }
 .wribbon .rgroup.offtab, .wribbon.deck .doconly { display: none !important; }
+/* one Chart in Write: the fuller one, which opens a workbook too */
+.wribbon:not(.deck) [data-cmd="chart"] { display: none !important; }
 /* Plain: the ribbon on one line with the everyday buttons only, like a simplified Office ribbon; Details shows the full
    groups with their names. Nothing here is removed: each hidden button is one click away under Details. */
 /* (one line; in a window too narrow for it a second one, never a tool cut off at the edge) */

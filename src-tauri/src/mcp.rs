@@ -479,8 +479,8 @@ fn as_data(mut d: Value) -> (String, bool) {
 
 fn list_tools(words: &str) -> (String, bool) {
     let words: Vec<String> = words.split_whitespace().map(str::to_lowercase).collect();
-    /* (a plural finds the singular: "forms") */
-    let has = |t: &Value, w: &String| { let s = format!("{} {} {}", word(t, "id"), word(t, "label"), word(t, "description")).to_lowercase(); s.contains(w.as_str()) || (w.len() > 3 && w.strip_suffix('s').is_some_and(|x| s.contains(x))) };
+    /* (a plural finds the singular: "forms"; "convert" finds the "Word to PDF" kind, whose words never say it) */
+    let has = |t: &Value, w: &String| { let s = format!("{} {} {}", word(t, "id"), word(t, "label"), word(t, "description")).to_lowercase(); s.contains(w.as_str()) || (w.len() > 3 && w.strip_suffix('s').is_some_and(|x| s.contains(x))) || (w.starts_with("conver") && word(t, "id").contains("-to-")) };
     let mut found: Vec<(usize, &Value)> = LIST.iter().filter(|t| t["scriptable"] == true).map(|t| (words.iter().filter(|w| has(t, w)).count(), t)).filter(|(n, _)| words.is_empty() || *n > 0).collect();
     found.sort_by_key(|(n, _)| std::cmp::Reverse(*n));
     if found.is_empty() { return ("no tool matches those words; list_tools without words lists them all".into(), false); }
@@ -548,6 +548,8 @@ fn ran(mut results: Vec<Value>, rest: String, ok: bool) -> (String, bool) {
     if !results.is_empty() && done < results.len() && done > 0 { lines.push(format!("{done} of {} files were done", results.len())); }
     let rest = said(&rest, MOST_MESSAGE);
     for r in &mut results { for k in ["messages", "warnings"] { let l: Vec<String> = strings(r.get(k)).iter().map(|m| said(m, MOST_MESSAGE)).collect(); r[k] = json!(l); } }
+    /* (a new file is a change to the AI app: a letter turned into a PDF read "changed: false, file: null" and looked failed) */
+    for r in &mut results { if !strings(r.get("wrote")).is_empty() { if let Some(o) = r.as_object_mut() { o.insert("changed".into(), json!(true)); if o.get("file").is_some_and(Value::is_null) { o.remove("file"); } } } }
     for r in &results {
         if results.len() > 1 { lines.push(format!("{}:", clean(word(r, "file")))); }
         for m in strings(r.get("messages")) { lines.push(m); }
@@ -1342,6 +1344,13 @@ mod tests {
         assert!(!checked(vec![json!({ "file": "a.pdf", "results": [], "error": "locked" })], String::new()).1);
         assert_eq!(DATA.with(|d| d.borrow_mut().take()).unwrap()["passed"], false);
         assert!(!checked(vec![], "no".into()).1);
+    }
+    #[test]
+    fn a_new_file_is_a_change_and_convert_finds_the_converters() {
+        let _ = ran(vec![json!({ "file": null, "changed": false, "ok": true, "wrote": ["/d/letter.pdf"], "messages": [], "warnings": [] })], String::new(), true);
+        let r = DATA.with(|d| d.borrow_mut().take()).unwrap()["results"][0].clone();
+        assert_eq!(r["changed"], true); assert!(r.get("file").is_none());
+        assert!(list_tools("convert").0.contains("office-to-pdf"));
     }
     #[test]
     fn a_run_answers_with_its_files() {

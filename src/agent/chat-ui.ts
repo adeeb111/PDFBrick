@@ -419,10 +419,11 @@ export async function readyPlan(plan: Extract<Reply, { kind: 'plan' }>, text: st
 const sheetNow = async () => (document.querySelector('body > .sheetapp:not([hidden])') ? (await import('../office/sheet')).sheetInFront() : null);
 /* the last workbook read for a question, so the next question about it is quick */
 let lastBook: AskBook | null = null;
+const wordsOf = (r?: Reply): string => !r ? '' : r.kind === 'answer' || r.kind === 'say' || r.kind === 'none' || r.kind === 'steps' ? r.text : r.kind === 'multi' ? r.parts.map(p => wordsOf(p.reply)).join(' ') : r.kind === 'summary' ? r.lines.map(l => l.text).join(' ') : r.kind;
 /** The chat so far, short, for a model to follow it: the last six messages before the question being asked (which is
  *  sent as the question, not twice), each line cut to 300 characters, and none with words aimed at AI tools. */
 export function historyOf(msgs: Msg[], aimed: (s: string) => boolean): string {
-  return (msgs.at(-1)?.who === 'me' ? msgs.slice(0, -1) : msgs).slice(-6).map(m => m.who === 'me' ? `Person: ${m.text ?? ''}` : `PDFBrick: ${m.reply?.kind === 'answer' || m.reply?.kind === 'say' || m.reply?.kind === 'none' ? m.reply.text : m.reply?.kind ?? ''}`).map(x => x.slice(0, 300)).filter(x => !aimed(x)).join('\n');
+  return (msgs.at(-1)?.who === 'me' ? msgs.slice(0, -1) : msgs).slice(-6).map(m => m.who === 'me' ? `Person: ${m.text ?? ''}` : `PDFBrick: ${wordsOf(m.reply)}`).map(x => x.slice(0, 300)).filter(x => !aimed(x)).join('\n');
 }
 /* read by a screen reader, not shown (no class for it in the styles) */
 const HIDDEN = 'position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap';
@@ -872,7 +873,7 @@ export function openChat(o: { keyboard?: boolean; write?: Write; /** the text in
       else if ('problem' in r) pb.reply = { kind: 'none', text: en(r.problem), pickModel: r.problem.startsWith('Writing needs a model') };
       else {
         /* a rewrite keeps every number of the text it came from: one that changed is said, and it is not put in its place */
-        const kept = at && (action === 'improve' || action === 'grammar' || action === 'translate' || action === 'ask') ? (await import('./facts')).numbersChanged(at.text, r.text) : null;
+        const kept = at && (action === 'improve' || action === 'grammar' || action === 'translate' || action === 'ask') ? (await import('./facts')).numbersChanged(at.text, r.text, action === 'translate') : null;
         const changed = kept && (kept.gone.length || kept.added.length) ? [kept.gone.length ? en('missing {list}', { list: kept.gone.slice(0, 4).join(', ') }) : '', kept.added.length ? en('new {list}', { list: kept.added.slice(0, 4).join(', ') }) : ''].filter(Boolean).join('; ') : undefined;
         pb.reply = { kind: 'written', action, label: action === 'translate' && opts.lang ? en('Translation into {lang}', { lang: opts.lang }) : WROTE[action], text: r.text, short: r.short, replace: A.replaces(action) && !!at && !changed, changed };
         if (chosen) pb.via = { name: chosen.name, leaves: chosen.leaves };
@@ -955,7 +956,7 @@ export function openChat(o: { keyboard?: boolean; write?: Write; /** the text in
         if (chosen && since === cleared && ((await import('./model-answer')).takesOver(reply) || !('reply' in got) || 'hello' in got)) {
           if (mine.length) kept0 = en('Answered on this PC: attached files are not sent to {name}.', { name: chosen.name });
           else try {
-            const own = await (await import('./model-answer')).modelAnswer(text, sources);
+            const own = await (await import('./model-answer')).modelAnswer(text, sources, reply.kind === 'summary');
             if (own) { reply = own.reply; plain = own.plain; by = undefined; } else kept0 = en('Not sent to {name}: answered on this PC.', { name: chosen.name });
           } catch (e) { kept0 = en('{name} did not answer: {why} This is from this PC.', { name: chosen.name, why: String((e as Error)?.message ?? e).replace(/([^.!?])$/, '$1.') }); }
         }

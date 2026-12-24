@@ -234,8 +234,16 @@ function datesWithPlace(s: string, _now: number): { t: number; raw: string; at: 
 }
 
 /** The numbers and amounts in a text that another version of it must keep (dates count as their numbers, so "June 30,
- *  2028" and "30 juin 2028" agree). What changed between two versions: in one and not the other, each as written. */
-export function numbersChanged(before: string, after: string): { gone: string[]; added: string[] } {
+ *  2028" and "30 juin 2028" agree). What changed between two versions: in one and not the other, each as written.
+ *  A translation writes 1,500.50 as 1 500,50 or 1.500,50: the reading of it that agrees best counts. */
+export function numbersChanged(before: string, after: string, translated = false): { gone: string[]; added: string[] } {
+  const comma = (s: string) => s.replace(/(\d),(\d{1,2})(?![\d,])/g, '$1.$2');
+  const spaced = after.replace(/(?<![\d.,])\d{1,3}(?:[ \u00a0\u202f]\d{3})+(?!\d)/g, x => x.replace(/\D/g, ','));
+  const dotted = after.replace(/(?<![\d.,])\d{1,3}(?:\.\d{3})+(?!\d)/g, x => x.replace(/\./g, ''));
+  const ways = [after, spaced, ...(translated ? [comma(spaced.replace(/(\d),(?=\d{3}(?!\d))/g, '$1')), comma(dotted)] : [])].map(x => changedIn(before, x));
+  return ways.reduce((a, b) => (b.gone.length + b.added.length < a.gone.length + a.added.length ? b : a));
+}
+function changedIn(before: string, after: string): { gone: string[]; added: string[] } {
   const all = (s: string) => [...moneyIn(s).map(m => ({ n: m.n, raw: m.raw })), ...numbersIn(s)].map(x => ({ k: (Math.round(x.n * 100) / 100).toString(), raw: x.raw }));
   const a = all(before), b = all(after), left = [...b];
   const gone: string[] = [];
