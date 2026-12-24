@@ -11,6 +11,17 @@ new, Windows may still ask once: choose More info, then Run anyway.
 - Write shows a map of the document. Notes link to each other with `[[`
 - Draw makes sequence diagrams and saves for Visio (.vsdx)
 
+## One app, one top bar
+- Sheets, Notes, Web Studio and the other studios open as tabs, under the same bar with Home, Search and Ask
+- Sheets has a Home tab with fonts, borders, number formats and Sum. Right-click works on cells, rows, columns and tabs
+- A right-click menu in every screen, with Close others and Close all on a file's tab
+- Visual notes: say what the page is about or paste your text, and it is laid out like handwriting
+- Draw keeps a signature, logo or banner to drop into Write, Slides and Notes
+
+## Ask with your own model
+- Connect Claude or another model with your key, or one on this PC, and it answers, summarizes and helps you write
+- "This letter" looks only at the file that is open. You see text from your files before it is sent, or turn that off
+
 ## Fixed
 - Word to PDF: pictures could be missing when PDFBrick made the PDF itself; Windows drawings (WMF, EMF) show now
 - 86 problems found in 1.2 by a tester, in Excel files, OCR, printing, PDF tools, projects, Word, Slides and Web Studio

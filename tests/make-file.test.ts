@@ -45,6 +45,7 @@ describe('a workbook', () => {
     const [s] = await bookSheets(readSheets(book)); expect(s.charts).toHaveLength(1); expect(s.styles.get('3,3')).toMatchObject({ b: true, fmt: 'currency' });
   });
   it('a formula that gives an error is said', async () => { const m = await makeOffice('b.xlsx', { title: '', sheets: [{ name: 'A', rows: [['x'], ['=1/0']] }] }); expect(m.problems[0].where).toBe('A!A2'); });
+  it('a chart of words alone is refused, one with formulas is drawn', async () => { const of = (range: string) => makeOffice('b.xlsx', { sheets: [{ name: 'A', rows: [['Item', 'Sum'], ['Lamp', '=2*3'], ['Chair', '=2*4']], chart: { type: 'bar', range } }] }); await expect(of('A1:A3')).rejects.toThrow('holds no numbers'); expect((await of('A1:B3')).bytes.length).toBeGreaterThan(0); });
   it('a chart past the cells and a bad sheet name are refused', async () => { await expect(makeOffice('b.xlsx', { sheets: [{ name: 'A', rows: [['x', 1]], chart: { type: 'bar', range: 'A1:B9' } }] })).rejects.toThrow('goes past'); expect(() => readSheets({ sheets: [{ name: 'a/b', rows: [] }] })).toThrow('cannot be'); });
 });
 

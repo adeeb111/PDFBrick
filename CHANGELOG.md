@@ -18,6 +18,13 @@ Holds everything made for 1.2.1, which was not released.
 - Write: a map of the document's headings. Notes: links between pages with `[[`, and which pages link here
 - Draw: sequence diagrams, flowcharts from Mermaid text, and saving as a Visio file (.vsdx)
 - `pdfbrick office read`, `change`, `new`, `compare`, `check` and `pictures` on the command line
+- Sheets, Notes, Web Studio, Story, Workflow and Data open as tabs under one top bar, with Home, Search and Ask
+- Sheets: a Home tab with fonts, borders, number formats, merge and Sum; right-click on cells, rows, columns and sheet tabs;
+  cells are clicked into a formula
+- Ask: a connected model answers questions, also of two parts, summarizes and explains; a question about "this letter"
+  looks at the open file only, and sends nothing of another file. What a choice still needs is shown in Ask
+- Visual notes: a page from a sentence or pasted text, changed in plain boxes. Draw: a drawing kept for reuse as a
+  signature, logo, banner or word art. A right-click menu in every screen; Close the other tabs, Close all tabs
 
 ### Fixed
 - Windows drawings (WMF, EMF), GIF and BMP pictures in Word, Excel and PowerPoint files are shown and printed; they were
@@ -68,6 +75,12 @@ Holds everything made for 1.2.1, which was not released.
 - Security: node-forge 1.4.5, parse5 8.1.1, Tauri 2.13; the unmaintained font reader replaced by skrifa
 
 ### Fixed after independent testers went through 1.3
+- Highlighting: marks show at once on long books, undo takes them back in order, and the page stays where it was with one
+  page at a time or two side by side
+- Sheets: grid lines are even at every screen size. Save as opens in the file's own folder, and PDFBrick's windows stay in front
+- A translation that writes 1,500 as 1 500 is no longer called a changed number
+- AI apps: a tool that wrote a new file says so, and `list_tools` finds the converters by "convert". A chart asked for on cells
+  without numbers is refused with the reason; it was left out unsaid
 - AI apps: a hidden amount is hidden however it is written ($1,450.00, 1450 and 1.450,00), also in what `change_office`
   says of the old value. `read_office` splits a sheet whose first column is empty, and a very long row, over several
   answers. A cell formatted as text that holds =1+1 is no longer called a formula; `set_range` refuses a range as its start

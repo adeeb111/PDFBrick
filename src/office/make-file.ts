@@ -328,7 +328,11 @@ export async function bookSheets(d: SheetSpec): Promise<Sheet[]> {
     if (q.rows.length > 1) s.freeze = true;
     /* (printed, its columns and its chart stay on one page across) */
     if (q.chart || x > 640) s.print = { fitW: 1, fitH: 0, land: true };
-    if (q.chart) { const b = boxOf(q.chart.range.replace(/\$/g, '').replace(/^.*!/, '').toUpperCase()); if (!b) return wrong(`sheet ${q.name}, chart`, 'range: write it like A1:B6'); if (b.r2 > last || b.c2 >= wide) wrong(`sheet ${q.name}, chart`, `its range ${q.chart.range} goes past what the sheet holds, ${last + 1} rows and ${wide} columns`); s.charts = [...(s.charts ?? []), { id: `C${id('').replace(/\W/g, '')}`, type: q.chart.type, title: q.chart.title || q.name, range: { r: b.r1, c: b.c1, r2: b.r2, c2: b.c2 }, x: x + 24, y: 12, w: 460, h: 280 }]; }
+    if (q.chart) { const b = boxOf(q.chart.range.replace(/\$/g, '').replace(/^.*!/, '').toUpperCase()); if (!b) return wrong(`sheet ${q.name}, chart`, 'range: write it like A1:B6'); if (b.r2 > last || b.c2 >= wide) wrong(`sheet ${q.name}, chart`, `its range ${q.chart.range} goes past what the sheet holds, ${last + 1} rows and ${wide} columns`);
+      /* (a range of words alone drew no chart, and nothing said so) */
+      const drawn = [...s.cells].some(([k, v]) => { const [r, c] = k.split(',').map(Number); return r >= b.r1 && r <= b.r2 && c >= b.c1 && c <= b.c2 && v !== '' && (v.startsWith('=') || Number.isFinite(Number(v))) && s.styles.get(k)?.fmt !== 'text'; });
+      if (!drawn) wrong(`sheet ${q.name}, chart`, `its range ${q.chart.range} holds no numbers: take the names and the numbers beside them, like A1:B${last + 1}`);
+      s.charts = [...(s.charts ?? []), { id: `C${id('').replace(/\W/g, '')}`, type: q.chart.type, title: q.chart.title || q.name, range: { r: b.r1, c: b.c1, r2: b.r2, c2: b.c2 }, x: x + 24, y: 12, w: 460, h: 280 }]; }
   });
   return book;
 }
