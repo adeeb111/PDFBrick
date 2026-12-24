@@ -351,10 +351,11 @@ export function frustrated(text: string, now = Date.now()): string | null {
 }
 
 /** Ask's first words of the day: a date you gave it, your birthday, how the exam went (asked once), or the time of day.
- *  The same all day: picked once, kept for the day. */
+ *  Picked once and kept for the day, but words of the morning only until noon. */
 export function opener(now = new Date()): string | null {
   const day = dayOf(now), s = state();
-  if (s.day === day) return (s as State & { said?: string }).said ?? null;
+  if (s.day === day) { const k = s as State & { said?: string; till?: number }; return k.till && now.getHours() >= k.till ? null : k.said ?? null; }
+  let till: number | undefined;
   const md = ymd(now).slice(5);
   const out = todayWords(now) ?? (() => {
     if (lifeGet('birthday')?.a === md) return pick('birthday_greet');
@@ -362,6 +363,7 @@ export function opener(now = new Date()): string | null {
     if (ex?.a && ex.a < ymd(now) && !ex.asked) { lifeSet('exam', ex.a, { asked: true }); return pick('exam_after'); }
     if (md === '01-01') return pick('newyear');
     const h = now.getHours(), wd = now.getDay();
+    till = h < 5 ? 5 : h < 12 ? 12 : undefined;
     if (h >= 21 || h < 5) return pick('late');
     if (h < 7) return pick('early');
     if (wd === 1 && h < 12) return pick('monday');
@@ -371,7 +373,7 @@ export function opener(now = new Date()): string | null {
   })();
   /* (the line as written, so the start screen can say it in the app's language) */
   const now_ = state(), line = now_.last?.[now_.lastKey ?? ''];
-  save({ ...now_, day, said: out ?? undefined, line: out && line && out === shape(fill(tr(line))) ? line : undefined } as State);
+  save({ ...now_, day, said: out ?? undefined, till, line: out && line && out === shape(fill(tr(line))) ? line : undefined } as State);
   return out;
 }
 /** Today's first words as they are written ("Working late tonight, {addr}."), or null when they are your own. */

@@ -82,6 +82,11 @@ describe('life events and the day\'s first words', () => {
     expect(a).toMatch(/birthday/i);
     expect(b).toBe(a);
   });
+  it('good morning is not said in the evening', () => {
+    expect(opener(new Date(2027, 2, 9, 9))).toBeTruthy();
+    expect(opener(new Date(2027, 2, 9, 20))).toBeNull();
+    expect(opener(new Date(2027, 2, 9, 10))).toBeTruthy();
+  });
 });
 
 describe('what you tell Ask', () => {
