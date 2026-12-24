@@ -8,7 +8,7 @@
 param(
   [string]$Exe = "src-tauri\target\release\pdfbrick.exe",
   # from Partner Center > Product management > Product identity (Package/Identity/Name, .../Publisher, PublisherDisplayName)
-  [string]$Name = "AdeebKhan.PDFBrick",
+  [string]$Name = "AdeebKhan.PDFBrickPro",
   [string]$Publisher = "CN=0FFED5C5-A469-4C68-9855-2168DBCE607F",
   [string]$PublisherName = "Adeeb Khan",
   [string]$Sign = ""

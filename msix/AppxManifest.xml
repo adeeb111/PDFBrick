@@ -15,7 +15,7 @@
          IgnorableNamespaces="uap uap2 uap3 uap5 uap10 desktop rescap">
   <Identity Name="__NAME__" Publisher="__PUBLISHER__" Version="__VERSION__" ProcessorArchitecture="x64" />
   <Properties>
-    <DisplayName>PDFBrick</DisplayName>
+    <DisplayName>PDFBrick Pro</DisplayName>
     <PublisherDisplayName>__PUBLISHER_NAME__</PublisherDisplayName>
     <Logo>images\StoreLogo.png</Logo>
   </Properties>
@@ -28,7 +28,7 @@
   </Resources>
   <Applications>
     <Application Id="PDFBrick" Executable="pdfbrick.exe" EntryPoint="Windows.FullTrustApplication">
-      <uap:VisualElements DisplayName="PDFBrick" Description="Free PDF tools: merge, split, sign, fill in, redact and search PDFs, offline."
+      <uap:VisualElements DisplayName="PDFBrick Pro" Description="Free PDF tools: merge, split, sign, fill in, redact and search PDFs, offline."
                           BackgroundColor="transparent" Square150x150Logo="images\Square150x150Logo.png" Square44x44Logo="images\Square44x44Logo.png">
         <uap:DefaultTile Wide310x150Logo="images\Wide310x150Logo.png" />
       </uap:VisualElements>
@@ -42,7 +42,7 @@ __FILETYPES__
         </uap5:Extension>
         <!-- Start with Windows, off until the person turns on the tray runner for watched folders (store.rs switches it) -->
         <desktop:Extension Category="windows.startupTask" Executable="pdfbrick.exe" EntryPoint="Windows.FullTrustApplication" uap10:Parameters="--tray">
-          <desktop:StartupTask TaskId="PDFBrickTray" Enabled="false" DisplayName="PDFBrick" />
+          <desktop:StartupTask TaskId="PDFBrickTray" Enabled="false" DisplayName="PDFBrick Pro" />
         </desktop:Extension>
       </Extensions>
     </Application>

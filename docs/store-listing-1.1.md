@@ -35,9 +35,9 @@ Open a PDF, pick what you want done, and save.
 
 The work happens on your own PC. There is no account and no advertising, and your files are not uploaded.
 
-AI: the optional Assistant writes text with generative AI, only with an AI service or a local model that you set up
-yourself, and nothing goes to a service before you press Send. AI answers can be wrong. Report a bad answer with Settings,
-About, Report a problem.
+AI is optional. The Ask panel can write text with generative AI, only with an AI service or a local model that you set up
+yourself. Text from your files then goes to the service you chose, and PDFBrick shows it to you first unless you turn
+that off. AI answers can be wrong. Report a bad answer with Settings, About, Report a problem.
 
 - Pages: merge, split, rotate, reorder, crop and delete pages.
 - Forms and signing: fill in forms, add your signature, a date or a stamp.
@@ -82,7 +82,7 @@ the right way up, page numbers and stamps land where they should, and a page lin
 
 - Privacy policy (10.5.1, always needed for a desktop app): `https://pdfbrick.com/privacy.html`.
 - Generative AI (11.16): say yes, and that the person brings their own service or local model. The description says it too.
-- Notes for certification: "No account is needed. Everything works offline. The Assistant is optional and off until the
+- Notes for certification: "No account is needed. Everything works offline. AI in the Ask panel is optional and off until the
   tester sets up an AI service or a local model. Uses the WebView2 runtime that comes with Windows. Microsoft Office or
   LibreOffice is used for some conversions when it is on the PC; it is not required."
 - Age rating (11.11): the IARC questions; the app has no shared content, chat with other people, purchases or location.
@@ -97,9 +97,10 @@ Until 1.1.0 the Store took an .exe installer from a download link. Partner Cente
 and every GitHub release link does, so PDFBrick moves to an MSIX package that is uploaded and hosted by Microsoft.
 
 - Partner Center keeps a product's type, so the MSIX is a new app: delete the old PDFBrick product (an EXE/MSI app, never
-  published), then create a new app and reserve the name PDFBrick (Apps and games > New product > MSIX or PWA app).
+  published), then create a new app and reserve the name (PDFBrick was taken in the Store,
+  so there it is PDFBrick Pro) (Apps and games > New product > MSIX or PWA app).
 - Its Product identity page gives Package/Identity/Name, Package/Identity/Publisher and PublisherDisplayName. If they
-  differ from the defaults at the top of `msix/pack.ps1` (`AdeebKhan.PDFBrick`, AdeeboMeter's publisher, `Adeeb Khan`),
+  differ from the defaults at the top of `msix/pack.ps1` (`AdeebKhan.PDFBrickPro`, AdeeboMeter's publisher, `Adeeb Khan`),
   change them there and build the package again.
 - The package: Actions > Store package > Run workflow (ref: main) makes the artifact `pdfbrick-msix` with
   `PDFBrick-<version>-x64.msix`. Upload it under Packages. Microsoft signs it after review: it needs no Certum signature.
