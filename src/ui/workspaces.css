@@ -2132,8 +2132,14 @@ body.solo .resultcard { display: none; }
 @media (max-width: 720px), (max-height: 500px) and (pointer: coarse) {
   body:has(.editstage):not(.ph-chrome) .wribbon { position: fixed; inset-inline-start: 0; inset-inline-end: 0; bottom: 0; z-index: 30; display: flex; flex-wrap: nowrap; align-items: center; gap: 2px; height: auto; overflow-x: auto; overflow-y: hidden; padding: 6px 6px max(6px, env(safe-area-inset-bottom)); border-top: 1px solid var(--line); background: var(--panel, var(--bg)); scrollbar-width: none; }
   body:has(.editstage):not(.ph-chrome) .wribbon::-webkit-scrollbar { display: none; }
+  /* (the simple ribbon's own rows wrap, with !important: on a phone they are this one row, or every group wrapped into
+     rows that covered most of the screen) */
+  body:has(.editstage):not(.ph-chrome) .wribbon.plain { height: auto !important; min-height: 0 !important; flex-wrap: nowrap !important; overflow-x: auto !important; padding-block: 4px max(4px, env(safe-area-inset-bottom)) !important; padding-inline: 6px !important; }
+  body:has(.editstage):not(.ph-chrome) .wribbon.plain .rgroup { padding: 0 6px !important; }
   /* (on a phone the bar scrolls through every group, as before the tabs: no tabs over the page) */
   body:has(.editstage):not(.ph-chrome) .wtabs { display: none; }
+  /* (nor the rest of the tab row: its More and search showed behind the top bar; ⋯ has the menus) */
+  body:has(.editstage):not(.ph-chrome) .wtrow { display: none; }
   body:has(.editstage):not(.ph-chrome) .wribbon .rgroup.offtab:not([hidden]):not([data-g="words"]) { display: flex !important; }
   body:has(.editstage):not(.ph-chrome) .wribbon .rgroup { flex: none; display: flex; flex-direction: row; align-items: center; gap: 2px; padding: 0 6px; border-inline-end: 1px solid var(--line); }
   body:has(.editstage):not(.ph-chrome) .wribbon .rgroup:not(.ctx):empty, body:has(.editstage):not(.ph-chrome) .wribbon .rlabel, body:has(.editstage):not(.ph-chrome) .wribbon .spacer { display: none; }
@@ -2261,6 +2267,32 @@ body.solo .resultcard { display: none; }
   .nb-paper { padding: 18px 16px 32px; }
   .nb-find input { width: 110px; }
   .nb-saved { display: none; }
+  /* a phone: the top bar is one row that slides sideways (it wrapped and pushed the page down); sections and pages
+     are each one row of chips; the tabs and that tab's tools are one row each along the bottom, as in Write */
+  .noteapp .sbar { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; padding-top: max(6px, env(safe-area-inset-top)); }
+  .noteapp .sbar::-webkit-scrollbar { display: none; }
+  .noteapp .sbar > * { flex: none; }
+  .noteapp .sbar .crumbs > :not(:last-child), .noteapp .sbar .spacer { display: none; }
+  .nb-find input { width: 96px; }
+  .nb-side { display: flex; flex-direction: column; gap: 6px; max-height: none; padding: 8px 10px; }
+  .nb-side section { display: flex; align-items: center; gap: 6px; min-width: 0; }
+  .nb-side h3 { flex: none; margin: 0; width: 58px; }
+  .nb-side .nb-list { display: flex; flex-wrap: nowrap; gap: 4px; overflow-x: auto; scrollbar-width: none; min-width: 0; }
+  .nb-side .nb-list::-webkit-scrollbar { display: none; }
+  .nb-side .nb-list li { flex: none; max-width: 70vw; }
+  .nb-side .nb-list button small { display: none; }
+  .nb-side .nb-list button[data-sec], .nb-side .nb-list button[data-page] { min-height: 36px; border: 1px solid var(--line); border-radius: 18px; padding: 0 12px; }
+  .nb-side .dn-add { flex: none; width: auto; min-height: 36px; white-space: nowrap; }
+  .nb-side section { overflow: hidden; }
+  .nb-side .nb-list { flex: 0 1 auto; }
+  .nb-main { position: relative; }
+  .nb-tabs { order: 2; flex: none; justify-content: center; border-top: 1px solid var(--line); background: var(--surface); }
+  .nb-tools { order: 3; flex: none; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; padding: 4px 6px max(4px, env(safe-area-inset-bottom)); border-bottom: 0; }
+  .nb-tools::-webkit-scrollbar { display: none; }
+  .nb-tools .nb-panel, .nb-tools .nb-g { flex-wrap: nowrap; flex: none; }
+  .nb-tools .rb { min-width: 40px; min-height: 40px; }
+  .nb-scroll { order: 1; padding: 10px 8px 16px; }
+  .nb-paper { border-radius: 6px; min-height: 0; }
 }
 .recent .rhead-acts { display: inline-flex; gap: 12px; }
 
