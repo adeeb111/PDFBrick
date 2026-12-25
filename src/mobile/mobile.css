@@ -157,6 +157,7 @@ button.sp-mark { border: 0; background: none; padding: 0; font: inherit; font-we
 /* a search match, on its page */
 .mb-page { position: relative; }
 .mb-hl { position: absolute; background: color-mix(in srgb, var(--accent) 30%, transparent); border-radius: 2px; pointer-events: none; }
+.mb-docrow > .mb-docx { border: 0; border-radius: 0; background: none; }
 .mb-find { display: flex; gap: 8px; }
 .mb-find input { flex: 1; min-width: 0; height: 44px; padding: 0 12px; border: 1px solid var(--field-line); border-radius: 10px; background: var(--surface); color: var(--text); font: inherit; font-size: 16px; }
 .mb-find .primary { width: 48px; height: 44px; padding: 0; display: grid; place-items: center; }
@@ -174,16 +175,144 @@ body.mobile:has(> .scanapp) .toasts { bottom: calc(var(--scan-bar, 140px) + 8px)
 
 /* ---- UI redesign 1.1: a phone app's own layout, not the PC's. Quick actions in a row along the top, a tab bar at the
    bottom with Create in its middle, within the thumb's reach; sheets for choices. */
-.mb-quick { display: flex; gap: 4px; overflow-x: auto; margin: -4px -16px 18px; padding: 2px 12px; scrollbar-width: none; }
-.mb-quick::-webkit-scrollbar { display: none; }
-.mb-q { flex: none; width: 72px; display: flex; flex-direction: column; align-items: center; gap: 6px; border: 0; background: none; color: var(--text); font: inherit; font-size: 12px; text-align: center; text-decoration: none; line-height: 1.2; }
-.mb-qi { width: 58px; height: 58px; border-radius: 29px; background: var(--surface); box-shadow: inset 0 0 0 1px var(--line); display: grid; place-items: center; transition: transform 120ms var(--ease-out); }
-.mb-q:active .mb-qi { transform: scale(.94); background: var(--hover); }
-.mb-home { padding-bottom: calc(100px + env(safe-area-inset-bottom)); }
+.mb-brand { display: flex; align-items: center; gap: 10px; font-size: 20px; line-height: 26px; font-weight: 700; letter-spacing: -.01em; }
+.mb-brand .logo { width: 30px; height: 30px; border-radius: 8px; flex: none; }
+.mb-bigs { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 14px; }
+.mb-big { display: flex; flex-direction: column; align-items: flex-start; justify-content: space-between; height: 112px; padding: 16px; border: 0; border-radius: 18px; background: var(--surface); color: var(--text); font: inherit; font-size: 17px; font-weight: 600; text-align: start; }
+.mb-big.on { background: var(--accent); color: var(--on-accent); }
+.mb-big .ico { width: 28px; height: 28px; }
+.mb-home h2 { margin-top: 26px; }
+.mb-new { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 8px; }
+.mb-mk { display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 0; border: 0; background: none; color: var(--text); font: inherit; font-size: 13px; font-weight: 500; }
+.mb-mk > span { display: grid; place-items: center; width: 100%; max-width: 64px; aspect-ratio: 1; border-radius: 16px; background: var(--surface); }
+.mb-mk .ico { width: 26px; height: 26px; }
+.mb-h { display: flex; align-items: baseline; justify-content: space-between; }
+.mb-h button { min-height: 44px; padding: 0 4px; border: 0; background: none; color: var(--accent-text); font: inherit; font-size: 15px; font-weight: 500; }
+.mb-kind { flex: none; display: grid; place-items: center; width: 40px; height: 40px; border-radius: 10px; background: var(--track); color: var(--text); font-size: 11px; font-weight: 700; }
+.mb-none { margin: 0 4px; color: var(--muted); font-size: 15px; line-height: 21px; }
+.mb-docrow > .mb-docx { border: 0; border-radius: 0; background: none; }
+.mb-find { width: 100%; height: 48px; box-sizing: border-box; padding: 0 14px; border: 1px solid var(--line-strong); border-radius: 12px; background: var(--surface); color: var(--text); font: inherit; font-size: 17px; }
+.mb-found { display: flex; flex-direction: column; gap: 12px; min-height: 40vh; }
 .mb-tabs { position: fixed; inset-inline: 0; bottom: 0; z-index: 2; display: flex; align-items: flex-start; padding: 4px 6px calc(6px + env(safe-area-inset-bottom)); background: var(--surface); border-top: 1px solid var(--line); }
 .mb-tab { flex: 1; display: flex; flex-direction: column; align-items: center; gap: 2px; min-height: 50px; padding-top: 6px; border: 0; background: none; color: var(--muted); font: inherit; font-size: 10.5px; }
 .mb-tab[aria-current="page"] { color: var(--text); }
 .mb-tab .ico { width: 24px; height: 24px; }
-.mb-plus { flex: 1; display: flex; justify-content: center; border: 0; background: none; padding-top: 2px; }
-.mb-plus > .ico { width: 52px; height: 52px; padding: 14px; border-radius: 26px; background: var(--accent); stroke: var(--on-accent); stroke-width: 2.2; transition: transform 120ms var(--ease-out); }
-.mb-plus:active > .ico { transform: scale(.94); }
+
+/* ---- Write and Slides on a phone (mobile/writer.ts): the text at reading size over the whole width, one bar above the
+   keyboard, panels in the keyboard's place. ⋯ All tools (.ph-chrome) still shows the PC's ribbon. */
+.phw-top, .phw-list, .phw-pre, .phw-foot, .phw-bar, .phw-panel { display: none; }
+body.mobile:not(.ph-chrome) .phw { position: fixed; inset-inline: 0; top: var(--vt, 0); height: var(--vh, 100dvh); z-index: 20; display: flex; flex-direction: column; background: var(--bg); color: var(--text); }
+body.mobile:not(.ph-chrome) .phw > :is(.phonetop, .wtrow, .wribbon) { display: none !important; }
+body.mobile:not(.ph-chrome) .phw button { font: inherit; color: inherit; }
+body.mobile:not(.ph-chrome) .phw :is(.phw-top, .phw-bar, .phw-panel, .phw-foot, .phw-slide) .ico { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; flex: none; }
+body.mobile:not(.ph-chrome) .phw-top { flex: none; display: flex; align-items: center; gap: 2px; padding: max(6px, env(safe-area-inset-top)) 8px 6px; border-bottom: 1px solid var(--line); background: var(--surface); }
+.phw-top > div { flex: 1; min-width: 0; }
+.phw-top b { display: block; font-size: 17px; line-height: 22px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.phw-top small { display: block; font-size: 13px; line-height: 17px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.phw-top .iconbtn { flex: none; width: 44px; height: 44px; display: grid; place-items: center; border: 0; border-radius: 12px; background: none; }
+.phw-done { flex: none; height: 44px; padding: 0 10px; border: 0; background: none; font-size: 16px !important; font-weight: 600 !important; }
+
+body.mobile:not(.ph-chrome) .phw > .body { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+body.mobile:not(.ph-chrome) .phw .drawnav, body.mobile:not(.ph-chrome) .phw .slidenotes, body.mobile:not(.ph-chrome) .phw .wnav { display: none !important; }
+body.mobile:not(.ph-chrome) .phw .editstage { flex: 1; min-height: 0; overflow-y: auto; padding: 0 !important; background: var(--bg); overscroll-behavior: contain; }
+body.mobile:not(.ph-chrome) .phw[data-view="page"] .editstage { padding: 14px 8px !important; background: var(--canvas); overflow: auto; }
+body.mobile:not(.ph-chrome) .phw[data-view="list"] > .body { display: none; }
+
+/* the text laid out again for the screen's width: the page's picture, its size and its lines are not shown */
+body.mobile:not(.ph-chrome) .phw:is([data-view="text"], [data-view="slide"]) .editpage { width: 100% !important; height: auto !important; min-height: 100%; margin: 0; border: 0; border-radius: 0; box-shadow: none; background: none !important; }
+body.mobile:not(.ph-chrome) .phw:is([data-view="text"], [data-view="slide"]) .editpage > :is(img, svg.ink, .pagelines, .picklayer), body.mobile:not(.ph-chrome) .phw:is([data-view="text"], [data-view="slide"]) .ork-items { display: none !important; }
+body.mobile:not(.ph-chrome) .phw:is([data-view="text"], [data-view="slide"]) .frames { position: static; width: 100% !important; height: auto !important; transform: none !important; }
+body.mobile:not(.ph-chrome) .phw:is([data-view="text"], [data-view="slide"]) .ork-box { position: static; width: 100% !important; }
+body.mobile:not(.ph-chrome) .phw:is([data-view="text"], [data-view="slide"]) .ork-box > :is(.grip, .wgrip) { display: none; }
+body.mobile:not(.ph-chrome) .phw[data-view="text"] .frames .ork-frame { box-sizing: border-box; width: 100%; padding: 14px 13px 60px; min-height: 60vh; zoom: 1.55; line-height: 1.4; }
+body.mobile:not(.ph-chrome) .phw[data-view="text"] .frames .ork-frame > :is(p, ul, ol)[style*="line-height"], body.mobile:not(.ph-chrome) .phw[data-view="text"] .frames .ork-frame p[style*="line-height"] { line-height: 1.5 !important; }
+/* (a big title is brought down with zoom, not a font size, so Smaller and Larger still read the size it has) */
+body.mobile:not(.ph-chrome) .phw[data-view="text"] .frames .ork-frame > [data-style="title"] { zoom: .72; line-height: 1.2 !important; }
+body.mobile:not(.ph-chrome) .phw[data-view="text"] .frames .ork-frame > :is([data-style="quote"], [data-style="intense"]) { margin-inline: 14px !important; }
+body.mobile:not(.ph-chrome) .phw[data-view="text"] .frames .ork-frame > * { max-width: 100%; text-indent: 0; }
+body.mobile:not(.ph-chrome) .phw[data-view="text"] .frames .ork-frame img { max-width: 100%; height: auto !important; }
+body.mobile:not(.ph-chrome) .phw[data-view="text"] .frames .ork-frame table { max-width: 100%; }
+/* dark: light words on the app's dark, not a white sheet; pictures keep their own colours */
+:root[data-theme="dark"] body.mobile:not(.ph-chrome) .phw[data-view="text"] .frames .ork-frame { filter: invert(.91) hue-rotate(180deg); background: none !important; }
+:root[data-theme="dark"] body.mobile:not(.ph-chrome) .phw[data-view="text"] .frames .ork-frame img { filter: invert(1) hue-rotate(180deg); }
+
+/* a slide: its picture, then its boxes as fields */
+body.mobile:not(.ph-chrome) .phw[data-view="slide"] .phw-pre { flex: none; display: flex; justify-content: center; padding: 14px 16px 4px; }
+.phw-pre > .phw-pic { width: min(100%, 420px); }
+.phw.kbd .phw-pre > .phw-pic { width: 46%; }
+.phw-pic { position: relative; display: block; overflow: hidden; border-radius: 8px; background: #fff; box-shadow: 0 0 0 1px var(--line); }
+.phw-pic > :is(img, svg:not(.ico)) { position: absolute; inset: 0; width: 100%; height: 100%; }
+body.mobile:not(.ph-chrome) .phw[data-view="slide"] .frames { display: flex; flex-direction: column; gap: 14px; padding: 10px 16px 30px; box-sizing: border-box; }
+body.mobile:not(.ph-chrome) .phw[data-view="slide"] .ork-box.phw-off { display: none; }
+body.mobile:not(.ph-chrome) .phw[data-view="slide"] .ork-box::before { content: attr(data-label); display: block; margin-bottom: 6px; font-size: 13px; line-height: 17px; color: var(--muted); }
+body.mobile:not(.ph-chrome) .phw[data-view="slide"] .ork-box { flex: none; box-shadow: none; outline: 0; }
+/* (the frame around the field is its box's child, drawn at the field's own zoom) */
+body.mobile:not(.ph-chrome) .phw[data-view="slide"] .frames .ork-frame { box-sizing: border-box; width: 100%; padding: calc(10px / var(--z, 1)) calc(14px / var(--z, 1)); min-height: calc(46px / var(--z, 1)); border-radius: calc(12px / var(--z, 1)); background: var(--surface) !important; color: var(--text); outline: calc(1.5px / var(--z, 1)) solid var(--line-strong, var(--line)) !important; box-shadow: none !important; text-align: start; }
+body.mobile:not(.ph-chrome) .phw[data-view="slide"] .ork-box:focus-within .ork-frame { outline-color: var(--accent-text) !important; }
+body.mobile:not(.ph-chrome) .phw[data-view="slide"] .frames .ork-frame * { color: inherit !important; text-align: start !important; line-height: 1.4 !important; margin-block: 0 !important; }
+
+/* the list of slides */
+body.mobile:not(.ph-chrome) .phw[data-view="list"] .phw-list { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 18px; padding: 22px 16px; }
+.phw-slide { flex: none; display: flex; align-items: center; gap: 14px; width: 100%; padding: 0; border: 0; background: none; text-align: start; }
+.phw-slide > .phw-n { flex: none; width: 18px; font-size: 14px; color: var(--muted); }
+.phw-slide > .phw-pic { flex: none; width: 176px; border-radius: 6px; }
+.phw-slide > b { flex: 1; min-width: 0; font-size: 15px; line-height: 20px; font-weight: 500; overflow-wrap: anywhere; }
+.phw-new > .phw-pic { height: 99px; display: flex; align-items: center; justify-content: center; gap: 8px; border: 1.5px dashed var(--muted); background: none; box-shadow: none; box-sizing: border-box; }
+.phw-new b { font-size: 15px; font-weight: 600; }
+body.mobile:not(.ph-chrome) .phw[data-view="list"] .phw-foot { flex: none; display: grid; grid-template-columns: 1fr 1fr; gap: 10px; padding: 12px 16px max(12px, env(safe-area-inset-bottom)); border-top: 1px solid var(--line); background: var(--surface); }
+.phw-foot button { display: flex; align-items: center; justify-content: center; gap: 8px; height: 52px; border: 0; border-radius: 14px; background: var(--track); font-size: 16px !important; font-weight: 600 !important; }
+.phw-foot button.on { background: var(--accent); color: var(--on-accent) !important; }
+
+/* the bar and its panels */
+body.mobile:not(.ph-chrome) .phw:is([data-view="text"], [data-view="slide"]) .phw-bar { flex: none; display: flex; align-items: center; padding: 2px 6px max(2px, env(safe-area-inset-bottom)); border-top: 1px solid var(--line); background: var(--surface); }
+.phw.kbd .phw-bar, .phw:has(.phw-panel:not([hidden])) .phw-bar { padding-bottom: 2px !important; }
+.phw-bar { gap: 2px; }
+.phw-bar button { flex: 1; height: 48px; display: grid; place-items: center; border: 0; border-radius: 10px; background: none; }
+.phw-bar button > :is(span, b, i) { font-size: 19px; line-height: 1; } .phw-bar span { font-weight: 600; } .phw :is(.phw-bar, .phw-panel) i { font-family: Georgia, serif; }
+.phw-bar button:is([aria-pressed="true"], [aria-expanded="true"]) { background: var(--track); }
+body.mobile:not(.ph-chrome) .phw .phw-panel:not([hidden]) { flex: none; display: flex; flex-direction: column; gap: 10px; padding: 14px 14px max(14px, env(safe-area-inset-bottom)); max-height: 52vh; overflow-y: auto; background: var(--bg); border-top: 1px solid var(--line); }
+body.mobile:not(.ph-chrome) .phw .phw-panel[data-kind="add"]:not([hidden]) { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.phw-panel button { display: flex; align-items: center; justify-content: center; border: 0; border-radius: 10px; background: var(--track); }
+.phw-panel[data-kind="add"] button { flex-direction: column; gap: 8px; height: 92px; border-radius: 14px; font-size: 13px !important; font-weight: 500 !important; line-height: 15px !important; }
+.phw-row { display: flex; gap: 6px; } .phw-row > * { flex: 1; min-width: 0; } .phw-row button { height: 46px; }
+.phw-row button > :is(b, i, u, s) { font-size: 19px; } .phw-row button > span { font-size: 16px; font-weight: 600; }
+.phw-panel button[aria-pressed="true"] { background: var(--accent); color: var(--on-accent) !important; }
+.phw-panel .sty { height: 46px; padding: 0; font-size: 16px !important; } .phw-panel .s-title { font-weight: 700 !important; font-size: 17px !important; } .phw-panel .s-h1 { font-weight: 600 !important; } .phw-panel .s-quote { font-style: italic !important; }
+.phw-font > button { justify-content: space-between; padding: 0 14px; } .phw-font > button > .phw-fam { font-weight: 400; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.phw-size { flex: 0 0 156px !important; display: flex; align-items: center; border-radius: 10px; background: var(--track); } .phw-size button { flex: 0 0 52px; background: none; font-size: 22px !important; } .phw-size output { flex: 1; text-align: center; font-size: 16px; }
+/* the editor's own lists (fonts, designs) come up from the bottom */
+body.mobile:not(.ph-chrome) .phw > .pop { position: absolute; left: 0 !important; right: 0; top: auto !important; bottom: 0; z-index: 32; width: auto !important; max-height: 62vh; padding: 12px 12px max(16px, env(safe-area-inset-bottom)); border-radius: 18px 18px 0 0; border-width: 1px 0 0; box-shadow: 0 0 0 100vmax rgba(16,18,22,.4); }
+body.mobile:not(.ph-chrome) .phw > .pop .pitem { min-height: 48px; font-size: 16px; }
+body.mobile:not(.ph-chrome) .phw > .pop .psearch { height: 44px; font-size: 16px; }
+.present .pr-x { position: fixed; top: max(10px, env(safe-area-inset-top)); inset-inline-end: 10px; z-index: 2; display: grid; place-items: center; width: 44px; height: 44px; border: 0; border-radius: 22px; background: rgb(22 24 29 / .7); }
+.present .pr-x svg { width: 22px; height: 22px; fill: none; stroke: #fff; stroke-width: 2; stroke-linecap: round; }
+
+/* ---- Sheets on a phone (mobile/sheets.ts) */
+.phs-top, .phs-tools { display: none; }
+body.mobile .phs { inset: auto 0 auto 0; top: var(--vt, 0); height: var(--vh, 100dvh); padding-bottom: 0; }
+body.mobile:has(> .phs:not([hidden])) #app { visibility: hidden; }
+body.mobile .phs .phs-top { display: flex; order: -1; }
+body.mobile .phs > .sbar { padding: 0; border: 0; min-height: 0; height: 0; overflow: hidden; visibility: hidden; }
+body.mobile .phs .sname { display: block; width: 100%; height: 22px; padding: 0; border: 0; background: none; color: var(--text); font: inherit; font-size: 17px; line-height: 22px; font-weight: 600; text-overflow: ellipsis; }
+body.mobile .phs :is(.phs-top, .phs-tools) .ico { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+body.mobile .phs .phs-top .iconbtn { color: var(--text); }
+/* the cells at half as large again: enlarged as a picture is, so every width and height kept in the file stays its own */
+body.mobile .phs .gridbox { position: relative; flex: 1; min-height: 0; overflow: hidden; }
+body.mobile .phs .grid { position: absolute; top: 0; left: 0; width: calc(100% / 1.5); height: calc(100% / 1.5); transform: scale(1.5); transform-origin: 0 0; overscroll-behavior: contain; }
+body.mobile .phs :is(.grows, .rh) { width: 30px; } body.mobile .phs :is(.ch, .rh) { font-size: 9.5px; }
+:root[data-theme="dark"] body.mobile .phs .grid { filter: invert(.91) hue-rotate(180deg); }
+:root[data-theme="dark"] body.mobile .phs .gcharts :is(img, .chart) { filter: invert(1) hue-rotate(180deg); }
+body.mobile .phs .fbar { order: 2; padding: 10px 12px; gap: 10px; border-top: 1px solid var(--line); border-bottom: 0; background: var(--surface); }
+body.mobile .phs .fref { width: auto; min-width: 26px; font-family: inherit; font-size: 14px; font-weight: 600; color: var(--muted); text-align: center; } body.mobile .phs .fx { display: none; }
+body.mobile .phs .finput { height: 46px; box-sizing: border-box; padding: 0 14px; border-radius: 12px; background: var(--bg); border-color: var(--line-strong); font-size: 17px; line-height: 44px; }
+body.mobile .phs .phs-tools { order: 3; flex: none; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); padding: 0 8px max(8px, env(safe-area-inset-bottom)); background: var(--surface); }
+.phs-tools button { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; height: 54px; padding: 0; border: 0; border-radius: 12px; background: none; color: var(--text); font: inherit; font-size: 12px; font-weight: 500; }
+.phs-tools button b { font-size: 19px; line-height: 24px; font-weight: 600; }
+body.mobile .phs.kbd .phs-tools, body.mobile .phs > .tabsbar { display: none; }
+/* All tools: the PC's row of them above the phone's */
+body.mobile .phs .stools { display: none; }
+body.mobile .phs.all > .sbar { order: 2; height: auto; visibility: visible; overflow-x: auto; border-top: 1px solid var(--line); }
+body.mobile .phs.all .sbar > :not(.stools) { display: none; }
+body.mobile .phs.all .stools { position: static; display: flex; border: 0; }
+.mb-sheet .phs-fmt { display: flex; flex-direction: column; gap: 10px; padding: 0 0 10px; }
+.mb-sheet .phs-fmt button { color: var(--text); font: inherit; }

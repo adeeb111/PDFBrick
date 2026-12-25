@@ -51,6 +51,9 @@ export function present(o: { docId: string; page: number; notes: boolean; presen
       <div class="pv-foot">${btn('prev', '←', t('Back'))}<span class="pv-count"></span>${btn('next', '→', t('Next'))}<span class="spacer"></span>${btn('black', t('Black screen'), t('Black screen (B)'))}${btn('audience', t('Audience window'), t('Open the audience window again, for the projector or second screen'))}${btn('end', t('End'), t('End (Esc)'))}</div>
     </aside><div class="dot" hidden></div><div class="hud" role="status"></div>`
     : `${stageHtml}<div class="dot" hidden></div><div class="hud" role="status"></div>`;
+  /* (a finger has no Esc) */
+  const phone = document.body.classList.contains('mobile');
+  if (phone) el.insertAdjacentHTML('beforeend', `<button class="pr-x" data-close aria-label="${esc(t('End'))}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button>`);
   document.body.append(el);
   const img = el.querySelector<HTMLImageElement>('.stage img')!, svg = el.querySelector<SVGSVGElement>('.stage svg')!, over = el.querySelector<SVGSVGElement>('svg.build')!, stage = el.querySelector<HTMLElement>('.stage')!;
   /* the space the slide fills: the whole screen, or the presenter view's left part */
@@ -260,6 +263,7 @@ export function present(o: { docId: string; page: number; notes: boolean; presen
   };
   function toggleBlack() { black = !black; el.classList.toggle('black', black); el.querySelector('[data-pv="black"]')?.setAttribute('aria-pressed', String(black)); void tell(); say(black ? t('The audience sees a black screen') : t('The audience sees the slide again')); }
   const onClick = (e: MouseEvent) => {
+    if ((e.target as Element).closest('[data-close]')) { end(); return; }
     const b = (e.target as HTMLElement).closest<HTMLElement>('[data-pv]');
     if (b) {
       const k = b.dataset.pv;
@@ -316,7 +320,7 @@ export function present(o: { docId: string; page: number; notes: boolean; presen
   el.focus({ preventScroll: true });
   void show();
   if (pv) { tick(); void openAudience(); }
-  say(pv ? t('Arrows change page · {b} black screen · {esc} ends', { b: 'B', esc: 'Esc' }) : t('Arrows change page · {tab} hides notes · {l} laser · {esc} ends', { tab: 'Tab', l: 'L', esc: 'Esc' }));
+  say(phone ? t('Tap for the next slide') : pv ? t('Arrows change page · {b} black screen · {esc} ends', { b: 'B', esc: 'Esc' }) : t('Arrows change page · {tab} hides notes · {l} laser · {esc} ends', { tab: 'Tab', l: 'L', esc: 'Esc' }));
 
   /** After a rehearsal: the time each page took, kept with the pages when the person says so. */
   async function keepTimes() {
