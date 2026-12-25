@@ -104,8 +104,15 @@ function lift(ed: HTMLElement) {
   }
   if (at?.n?.isConnected) { const r = document.createRange(); r.setStart(at.n, Math.min(at.o, at.n.nodeType === 3 ? (at.n as Text).data.length : at.n.childNodes.length)); r.collapse(true); s0!.removeAllRanges(); s0!.addRange(r); }
 }
-export const bullets = () => { exec('insertUnorderedList'); liftLists(); };
-export const numbering = () => { exec('insertOrderedList'); liftLists(); };
+/** A list made from paragraphs of another size or colour (a slide's points) keeps them: the browser drops the
+ *  paragraph's own style with the paragraph, and the words fell to the smallest size. */
+function toList(cmd: string) {
+  const was = closestLi() ? [] : blocks(false).map(b => [b.style.fontSize, b.style.color, b.style.fontFamily]);
+  exec(cmd); liftLists();
+  if (was.some(w => w[0] && w[0] !== '11px')) blocks(false).forEach((b, i) => { const w = was[i] ?? was[was.length - 1]; if (b.tagName !== 'LI' || !w) return; if (!b.style.fontSize) b.style.fontSize = w[0]; if (!b.style.color) b.style.color = w[1]; if (!b.style.fontFamily) b.style.fontFamily = w[2]; });
+}
+export const bullets = () => toList('insertUnorderedList');
+export const numbering = () => toList('insertOrderedList');
 /** The selected paragraphs changed as one undo step. */
 const restyle = (how: (b: HTMLElement) => void) => { const bs = blocks(); step(activeFrame(), () => bs.forEach(how)); };
 export const indent = () => { if (activeFrame()?.contains(sel()?.startContainer ?? null) && closestLi()) exec('indent'); else restyle(b => { b.style.marginLeft = `${(parseFloat(b.style.marginLeft) || 0) + 36}px`; }); };

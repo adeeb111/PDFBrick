@@ -1,6 +1,7 @@
 // Crash copies of Sheets workbooks: the same store, times and limits as the open files' (actions.ts wireController).
 import { recovery, type RecoveryEntry } from '../core/recovery';
 import { SESSION } from '../core/session';
+import { onPhone, newKept, keptChanged } from './kept';
 import { toast } from './dom';
 import { t } from '../i18n/i18n';
 
@@ -16,6 +17,8 @@ export interface BookWindow {
   finish: () => void;
   /** The copy it was restored from: kept until this window has its own. */
   from?: string;
+  /** Opened from a file (a phone lists it under Recent before it is changed). */
+  opened?: boolean;
 }
 
 const BIG = 25 * 1024 * 1024;
@@ -32,11 +35,13 @@ export async function dropBooks() { on = false; await Promise.all([...books].map
 
 /** Follows a workbook's window: `touch` after a redraw or a save, `drop` when it closes. */
 export function keepBook(w: BookWindow): { touch: () => void; drop: () => void } {
-  const key = `${SESSION}:sheet${++count}`;
-  let old = w.from, timer: ReturnType<typeof setTimeout> | undefined, first = 0, seen = '', big = false, warned = false, stored = false;
+  /* (on a phone the copy is the workbook itself: it stays after a save or a close, app/kept.ts) */
+  const phone = onPhone(), key = phone ? w.from ?? newKept() : `${SESSION}:sheet${++count}`;
+  let old = phone ? undefined : w.from, timer: ReturnType<typeof setTimeout> | undefined, first = 0, seen = '', big = false, warned = false, stored = false;
   let kept: string[] | null = null;
   const calm = () => { clearTimeout(timer); timer = undefined; first = 0; };
   const drop = async () => {
+    if (phone) { if (timer) copy(); calm(); return; }
     calm(); seen = ''; kept = null;
     const gone = [...(stored ? [key] : []), ...(old ? [old] : [])]; stored = false; old = undefined;
     for (const k of gone) await recovery.remove(k);
@@ -44,20 +49,22 @@ export function keepBook(w: BookWindow): { touch: () => void; drop: () => void }
   const copy = () => {
     calm();
     if (!on) return;
-    if (!w.open() || !w.unsaved()) { void drop(); return; }
+    if (!phone && (!w.open() || !w.unsaved())) { void drop(); return; }
     const k = w.work(), texts = k.book.sheets;
     /* (a change undone and done again: the same work is not written twice) */
     if (kept && kept.length === texts.length && kept.every((x, i) => x === texts[i])) return;
     kept = texts; stored = true;
     big = k.bytes.byteLength + 2 * texts.reduce((n, x) => n + x.length, 0) > BIG;
-    void recovery.put({ key, at: Date.now(), ...k }).then(async ok => {
+    void recovery.put({ key, at: Date.now(), ...k, ...(phone ? { kind: 'xls' as const } : {}) }).then(async ok => {
       if (ok) {
+        if (phone) { keptChanged(); return; }
         /* (saved or closed while the copy was being written) */
         if (!stored || !w.open() || !w.unsaved()) { stored = true; await drop(); if (!w.open()) books.delete(me); return; }
         if (old) { const o = old; old = undefined; await recovery.remove(o); }
         return;
       }
       kept = null;
+      if (phone) keptChanged(false);
       if (warned) return;
       warned = true;
       toast(t('No crash copy of {name} is kept (it is too large, or the space for copies is full), so save it now and then.', { name: k.name }), 'bad');
@@ -65,7 +72,7 @@ export function keepBook(w: BookWindow): { touch: () => void; drop: () => void }
   };
   const touch = () => {
     if (!on) return;
-    if (!w.unsaved()) { if (timer || stored || old) void drop(); return; }
+    if (!w.unsaved() && !(phone && (stored || w.opened || w.from))) { if (timer || stored || old) void drop(); return; }
     const m = w.mark(); if (m === seen) return;
     seen = m;
     const now = Date.now(); first ||= now;

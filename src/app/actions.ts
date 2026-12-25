@@ -15,6 +15,7 @@ import type { ToolContext } from '../tools/types';
 import { OperationError, type Operation, type AtomicWriter } from '../core/controller';
 import { recovery, type RecoveryMeta } from '../core/recovery';
 import { SESSION } from '../core/session';
+import { onPhone, keptKey, joinKept, openedAs, isKept, makeRoom, keptChanged } from './kept';
 import { sheetCopies, flushBooks, dropBooks, bookKeys } from './sheet-copies';
 import { runSearch } from '../search/search';
 import { drawings } from '../draw/store';
@@ -28,7 +29,8 @@ import { t, tn, plain } from '../i18n/i18n';
 import { hold, heldWithout } from '../secure/redact-hold';
 
 // Recovery entries are keyed per app session so a new session never overwrites an older one.
-const rkey = (docId: string) => `${SESSION}:${docId}`;
+/* (on a phone the copy is the phone's own file, with a name that lasts: kept.ts) */
+const rkey = (docId: string) => onPhone() ? keptKey(docId) : `${SESSION}:${docId}`;
 /* Each open window holds a lock by its session's name for as long as it is open, so another window can tell its crash
    copies (work being done there) from those of a window that is gone. Without the Locks API nothing is known, and every
    other session's copies are offered. */
@@ -46,6 +48,8 @@ async function inOpenWindow(): Promise<(key: string) => boolean> {
 const copied = new Map<string, string>();
 /** Removes a document's crash copy. */
 const removeCopy = async (docId: string) => {
+  /* (on a phone it is the file itself: it stays after a save or a close, and goes from Recent) */
+  if (onPhone()) { copied.delete(docId); restoredFrom.delete(docId); return; }
   copied.delete(docId); const old = restoredFrom.get(docId); restoredFrom.delete(docId);
   await recovery.remove(rkey(docId)); if (old) await recovery.remove(old);
 };
@@ -300,10 +304,13 @@ export function switchDoc(id: string) {
   refresh('chrome', ...(toEdit ? ['workspace'] as const : []), 'doc', 'search', 'status');
 }
 
+/** Writes a document's copy now; false when none could be kept. */
+let keepNow: (docId: string) => Promise<boolean> = async () => false;
 /** force: no question (a copy the Terminal made for a moment, closed again). */
 export async function closeDoc(id: string, force = false) {
   keepTyping();
-  if (!force && (controller.isDirty(id) || drawings.isDirty(id))) {
+  /* (on a phone the work is kept in Recent: closed without a question once its copy is written) */
+  if (!force && (controller.isDirty(id) || drawings.isDirty(id)) && !(onPhone() && await keepNow(id))) {
     /* Save, Don't save or Cancel (PDFCORE-1): Save closes only when the save went through */
     const how = await askUnsaved(t('{name} has unsaved changes. Save before closing?', { name: shownName(controller.get(id)) }));
     if (!how) return;
@@ -814,6 +821,8 @@ export async function dropCopies(ids: string[], sheets = false) {
   for (const id of ids) await removeCopy(id);
 }
 
+/** A file only opened on a phone is kept for Recent up to this size (changed work always is, as a crash copy is). */
+const OPENED_MAX = 50 * 1024 * 1024;
 /** Keeps the renderer and UI in step with the controller, and stores unsaved work. `copies` false: no crash copies
  *  (a command-line run, where nothing is offered back and the run's storage is a temporary folder). */
 export function wireController(copies = true) {
@@ -831,37 +840,44 @@ export function wireController(copies = true) {
   };
   /* documents whose last copy could not be written: tried once more on the way out, when there may be room again */
   const failed = new Set<string>();
-  const snapshot = (docId: string) => {
+  const snapshot = async (docId: string): Promise<boolean> => {
     timers.delete(docId); firstChange.delete(docId); failed.delete(docId);
-    if (!copies || leaving || !controller.list().some(d => d.id === docId)) return;
+    if (!copies || leaving || !controller.list().some(d => d.id === docId)) return false;
     // back on the saved version (undone to it): nothing is unsaved, so an older copy would offer work that is not lost
-    if (!unsaved(docId)) { void removeCopy(docId); return; }
+    if (!unsaved(docId) && !onPhone()) { void removeCopy(docId); return false; }
     const d = controller.get(docId);
-    if (noCopies.has(docId)) return;
+    if (noCopies.has(docId)) return false;
     if (locked.has(docId)) {
       if (!warned.has(docId)) { warned.add(docId); toast(t('{name} is protected by a password, so no crash copy of it is kept. Save it now and then.', { name: d.name })); }
-      return;
+      return false;
     }
     // drawings not yet put into the PDF are kept beside it, so work done only in Draw is copied too (with the drawing's
     // captured states, which are put into the PDF with the drawings)
     const { drawn, states, path, sig } = workOf(docId), redacted = heldWithout(docId), office = officeCopy(docId, shownNames.get(docId)), stamp = savedAt.has(docId) ? stamps.get(docId) : undefined;
     // the same work as the copy already kept (a change undone and redone, a drawing put back as it was): the whole
     // file is not written again
-    if (copied.get(docId) === sig) return;
+    if (copied.get(docId) === sig) return true;
     copied.delete(docId);
-    void recovery.put({ key: rkey(docId), name: d.name, at: Date.now(), bytes: controller.current(docId).bytes, drawings: drawn, ...(states ? { states } : {}), ...(path ? { path } : {}), ...(stamp ? { stamp } : {}), ...(redacted ? { redacted } : {}), ...(office ? { office } : {}), ...wasOf(docId) }).then(async ok => {
+    /* (a phone's Recent: what kind of file it is, and whether it was only opened) */
+    const plain = onPhone() && !unsaved(docId), was = wasOf(docId).was;
+    const kind = decks.has(docId) || office?.kind === 'pptx' ? 'ppt' as const : was?.write || office?.kind === 'docx' || writes.has(docId) ? 'doc' as const : 'pdf' as const;
+    return recovery.put({ ...(onPhone() ? { kind } : {}), ...(plain ? { plain } : {}), key: rkey(docId), name: d.name, at: Date.now(), bytes: controller.current(docId).bytes, drawings: drawn, ...(states ? { states } : {}), ...(path ? { path } : {}), ...(stamp ? { stamp } : {}), ...(redacted ? { redacted } : {}), ...(office ? { office } : {}), ...wasOf(docId) }).then(async ok => {
       // saved, closed or made confidential while the copy was being written: it is not needed
-      if (ok && (!controller.list().some(x => x.id === docId) || !unsaved(docId) || noCopies.has(docId))) { await removeCopy(docId); return; }
+      if (ok && onPhone()) { if (noCopies.has(docId)) await recovery.remove(rkey(docId)); if (plain) await makeRoom(); keptChanged(); }
+      else if (ok && (!controller.list().some(x => x.id === docId) || !unsaved(docId) || noCopies.has(docId))) { await removeCopy(docId); return true; }
       /* the work has moved on while this copy was being written (a box undone): what is kept is out of date, so another
          is made, whether or not anything is drawn now */
-      if (ok && workOf(docId).sig !== sig) { copied.delete(docId); copySoon(docId); return; }
-      if (ok) { copied.set(docId, sig); return; }
+      if (ok && workOf(docId).sig !== sig) { copied.delete(docId); copySoon(docId); return true; }
+      if (ok) { copied.set(docId, sig); return true; }
       if (controller.list().some(x => x.id === docId)) failed.add(docId);
-      if (warned.has(docId)) return;
+      if (onPhone()) keptChanged(false);
+      if (warned.has(docId)) return false;
       warned.add(docId);
       toast(t('No crash copy of {name} is kept (it is too large, or the space for copies is full), so save it now and then.', { name: d.name }), 'bad');
+      return false;
     });
   };
+  keepNow = snapshot;
   // a copy 3 s after the last change, but never more than 20 s after the first, so steady editing is copied too; a
   // big file (each copy writes all of it) waits longer once it has a copy: 10 s after the last change, at most 60 s
   // after the first. Its first change is copied as soon as a small file's, so the work is never left with no copy.
@@ -871,12 +887,12 @@ export function wireController(copies = true) {
     clearTimeout(timers.get(docId));
     // back on the saved version (a change undone): the copy goes at once, so a reload or crash straight after the undo
     // never offers the undone work back
-    if (controller.list().some(x => x.id === docId) && !unsaved(docId)) { snapshot(docId); return; }
+    if (controller.list().some(x => x.id === docId) && !unsaved(docId)) { void snapshot(docId); return; }
     firstChange.set(docId, first);
-    timers.set(docId, setTimeout(() => snapshot(docId), Math.max(0, Math.min(big ? 10000 : 3000, first + (big ? 60000 : 20000) - now))));
+    timers.set(docId, setTimeout(() => void snapshot(docId), Math.max(0, Math.min(big ? 10000 : 3000, first + (big ? 60000 : 20000) - now))));
   };
   // on the way out (a reload, or the window going without the close question) the copies still waiting are written now
-  flushCopies = () => { for (const id of new Set([...timers.keys(), ...failed])) { clearTimeout(timers.get(id)); snapshot(id); } };
+  flushCopies = () => { for (const id of new Set([...timers.keys(), ...failed])) { clearTimeout(timers.get(id)); void snapshot(id); } };
   /* (begun before the page is let go: at pagehide alone the storage did not open in time, and the last seconds were lost) */
   if (copies && typeof addEventListener === 'function') for (const ev of ['beforeunload', 'pagehide']) addEventListener(ev, () => { keepTyping(); flushCopies(); flushBooks(); });
   const searchTimers = new Map<string, number>();
@@ -889,6 +905,8 @@ export function wireController(copies = true) {
       copySoon(e.docId);
     }
     if (e.type === 'saved') refresh('chrome', 'status');
+    /* (a file opened on a phone is in Recent from then on; a new empty one only once something is in it) */
+    if (e.type === 'opened' && onPhone()) setTimeout(() => { const d = controller.list().find(x => x.id === e.docId); if (d && !fresh.has(e.docId) && !copied.has(e.docId) && !timers.has(e.docId) && controller.current(e.docId).bytes.byteLength <= OPENED_MAX) void snapshot(e.docId); }, 1500);
     // a closed document's pending copy and warning go with it
     if (e.type === 'closed') { noCopies.delete(e.docId); clearTimeout(timers.get(e.docId)); timers.delete(e.docId); firstChange.delete(e.docId); warned.delete(e.docId); failed.delete(e.docId); }
   });
@@ -909,6 +927,8 @@ export function wireController(copies = true) {
 /** At start: the crash copies left by earlier sessions, offered on the banner. Storage that cannot be read yet (just
  *  after a crash the old window's processes can hold it for a while) is tried again, and the person is told. */
 export async function checkRecovery(tries = 0): Promise<void> {
+  /* (a phone lists them under Recent) */
+  if (onPhone()) { keptChanged(); return; }
   let all: RecoveryMeta[];
   // only the list of copies is read at start (not every copy's bytes)
   try { all = await recovery.list(true); }
@@ -928,7 +948,7 @@ export async function checkRecovery(tries = 0): Promise<void> {
     if (e.key.startsWith(`${SESSION}:`)) continue;
     /* (another window's own work, not lost) */
     if (open(e.key)) { elsewhere = true; continue; }
-    if (e.at < old) await recovery.remove(e.key);
+    if (e.at < old && !isKept(e.key)) await recovery.remove(e.key);
     else entries.push(e);
   }
   entries.sort((a, b) => a.at - b.at);
@@ -987,7 +1007,8 @@ export async function restoreRecovered(keys?: string[]) {
         // it moves to the restored document's own key
         /* (a copy part of which could not be read stays as it was, and so does one that could not be moved) */
         if (broken) cut++;
-        if (broken || !(await recovery.put({ ...e, key: rkey(d.id) }))) restoredFrom.set(d.id, e.key); else await recovery.remove(e.key);
+        if (onPhone()) joinKept(d.id, e.key);
+        else if (broken || !(await recovery.put({ ...e, key: rkey(d.id) }))) restoredFrom.set(d.id, e.key); else await recovery.remove(e.key);
       }
     } else kept++;
   }
@@ -996,6 +1017,16 @@ export async function restoreRecovered(keys?: string[]) {
   if (unread) toast(tn(unread, '{n} recovered copy could not be read just now. It is still offered: try again.', '{n} recovered copies could not be read just now. They are still offered: try again.'), 'bad');
   if (kept) toast(tn(kept, '{n} recovered copy could not be opened and is kept for next time.', '{n} recovered copies could not be opened and are kept for next time.'), 'bad');
   refresh('chrome', 'status');
+}
+
+/** Opens a file from the phone's Recent; the document it is open as already, when it is. */
+export async function openKept(m: RecoveryMeta): Promise<string | null> {
+  const there = openedAs(m.key);
+  if (there) return there;
+  state.recoveryOffer = [m];
+  await restoreRecovered([m.key]);
+  state.recoveryOffer = [];
+  return openedAs(m.key) ?? null;
 }
 
 /** A restored document belongs to its file again, as it did before the crash: false when it cannot (the browser, the

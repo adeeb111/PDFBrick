@@ -24,7 +24,7 @@ export async function phoneMore(extra: MoreItem[] = []) {
   if (!document.body.classList.contains('mobile') || document.body.classList.contains('ph-chrome')) { document.body.classList.toggle('ph-chrome'); return; }
   const { sheet } = await import('../mobile/shell');
   const items: MoreItem[] = [...extra,
-    ['close', 'close', t('Close this file'), t('Asks first if it is not saved'), async () => {
+    ['close', 'close', t('Close this file'), t('It stays in Recent on this phone'), async () => {
       const id = state.activeDoc; if (!id) return;
       await (await import('../app/actions')).closeDoc(id);
       if (!controller.list().some(d => d.id === id)) document.dispatchEvent(new Event('pdfbrick:home'));

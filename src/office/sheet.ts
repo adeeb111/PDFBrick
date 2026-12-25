@@ -11,6 +11,7 @@ import { esc, toast, replaceMenu } from '../app/dom';
 import { keyMenu } from '../app/menu';
 import { state, unsavedElsewhere, studioUnsaved } from '../app/state';
 import { keepBook } from '../app/sheet-copies';
+import { onPhone } from '../app/kept';
 import { Calc, show, FILL, typedCommas, typedHere, renameRefs, chartText, chartNum, addr, colName, colIndex, sheetRef, formulaSteps, takenFormula, dataText, Err, literal, parseRef, type Val } from './formula';
 import { below, newSheet, tableSheet, sheetName, key, unkey, isLive, lineMoves, type LineMove, type FilterCond, used, parseDelimited, shiftRefs, shiftFormula, moveRefs, renameSheet, removeSheet, copySheet, MAX_INDENT, sheetNameProblem, toDelimited, readXlsx, writeNotes, bookToJson, bookFromJson, readNotes, MAX_SHEETS, type Sheet, type Style, type Edge } from './sheet-io';
 import { currentProject, keepWorkbook, noteShift, forgetShifts, type Workbook } from '../project/project';
@@ -41,7 +42,9 @@ import { currentRegion, hasHeader, sortRows, refBox, boxRef, columnValues, apply
 import { t, tn, currentLang } from '../i18n/i18n';
 import { pageRtl, pointerFromStart, columnAt, visibleColumns, scrollFromStart, scrollLeftFor, defaultAlign, widthDrag, entryDir } from './sheet-geom';
 
-const ROW_H = 24, HEAD_W = 46, DEF_W = 96;
+const ROW_H = 24, DEF_W = 96;
+/* (a phone's row numbers take less of its narrow screen) */
+let HEAD_W = 46;
 /** A row's height in points (Excel's usual one is 15) as it is on the screen, and back. */
 const rowPx = (pt: number) => Math.max(4, Math.round(pt * (ROW_H / 15))), rowPt = (px: number) => Math.min(409, Math.round((px * 60) / ROW_H) / 4);
 // the grid is at least 1000 rows by 52 columns, and grows past the data so every cell can be seen and edited
@@ -336,10 +339,11 @@ export function openSheet(file?: { name: string; bytes: Uint8Array }, wb?: Workb
   const shownCol = (c: number, d: number) => { let to = c; while (hidCols.has(to) && to + d >= 0 && to + d < COLS) to += d; while (hidCols.has(to) && to - d >= 0 && to - d < COLS) to -= d; return to; };
 
   const el = document.createElement('div');
+  HEAD_W = onPhone() ? 30 : 46;
   for (const w of openWindows) if (!w.el.isConnected) openWindows.delete(w);
   openWindows.add({ el, name: () => name, dirty: () => dirty || writing > 0 || !!bar || (!!editing && editing.value !== rawHere(sel.r, sel.c)), book: () => ({ sheets: book, at: cur }) });
   const copies = keepBook({
-    open: () => el.isConnected, unsaved: () => dirty || writing > 0, mark: () => `${edits}|${changes}|${name}`, finish: () => finishEdit(true), from: opts.again?.from,
+    open: () => el.isConnected, unsaved: () => dirty || writing > 0, mark: () => `${edits}|${changes}|${name}`, finish: () => finishEdit(true), from: opts.again?.from, opened: !!file,
     work: () => {
       const at = opts.origin ?? opts.csv, whole = (opts.repack || /\.(csv|tsv|tab)$/i.test(file?.name ?? '')) && file, ext = opts.origin ? '.xlsx' : /\.[^.]+$/.exec(file?.name ?? '')?.[0] ?? '';
       return { name: name + ext, bytes: whole ? file.bytes : new Uint8Array(), ...(at ? { path: at.path, stamp: at.stamp } : {}),
@@ -384,6 +388,7 @@ export function openSheet(file?: { name: string; bytes: Uint8Array }, wb?: Workb
     <div class="grid" tabindex="0" aria-label="${esc(t('Cells'))}"><div class="gsize"></div><div class="gcols"></div><div class="grows"></div><div class="gcells"></div><div class="gsel"></div><div class="gcharts"></div></div>
     <footer class="tabsbar"><div class="stabs"></div><button class="iconbtn press" data-c="addsheet" title="${esc(t('Add sheet'))}" aria-label="${esc(t('Add sheet'))}">+</button><span class="sstat"></span></footer>`;
   document.body.append(el);
+  if (onPhone()) void import('../mobile/sheets').then(m => m.phoneSheet(el));
   /* the tab carries the file's whole name, as a letter's or a deck's does */
   addSheetTab(el, () => opts.origin?.shown ?? name, () => dirty || writing > 0);
   el.addEventListener('pb-park', () => finishEdit(true));
@@ -635,13 +640,16 @@ export function openSheet(file?: { name: string; bytes: Uint8Array }, wb?: Workb
   const framed = () => { if (!queued) queued = requestAnimationFrame(() => { queued = 0; draw(); }); };
   grid.addEventListener('scroll', framed, { passive: true });
   /* (and one a frame while the window is being resized) */
-  addEventListener('resize', framed);
+  addEventListener('resize', framed); addEventListener('pdfbrick:grid', framed);
 
   // ---- selecting and editing
+  /* how much larger than its own size the grid is shown (a phone's cells are enlarged, mobile.css .phs) */
+  const shownAt = () => (grid.offsetWidth ? grid.getBoundingClientRect().width / grid.offsetWidth : 1) || 1;
   const cellAt = (e: MouseEvent) => {
     const rc = grid.getBoundingClientRect(), pn = panes(sheet());
-    let y = e.clientY - rc.top + grid.scrollTop - ROW_H;
-    let x = pointerFromStart(e.clientX, { left: rc.left, clientLeft: grid.clientLeft, clientWidth: grid.clientWidth, scrollLeft: grid.scrollLeft }, pageRtl()) - HEAD_W;
+    const k = shownAt();
+    let y = (e.clientY - rc.top) / k + grid.scrollTop - ROW_H;
+    let x = pointerFromStart(rc.left + (e.clientX - rc.left) / k, { left: rc.left, clientLeft: grid.clientLeft, clientWidth: grid.clientWidth, scrollLeft: grid.scrollLeft }, pageRtl()) - HEAD_W;
     // a frozen row or column is where it shows, whatever the scroll
     if (pn.rows && y - grid.scrollTop < rowY(pn.rows)) y -= grid.scrollTop;
     const sx = scrollFromStart(grid.scrollLeft);
@@ -659,7 +667,7 @@ export function openSheet(file?: { name: string; bytes: Uint8Array }, wb?: Workb
       e.preventDefault(); const c = Number(t.dataset.resize), x0 = e.clientX, w0 = width(c), rtl = pageRtl();
       // the first move makes an undo step, so Undo puts this width back on its own
       let moved = false;
-      const mv = (m: PointerEvent) => { if (!moved) { commit(); moved = true; } sheet().colW.set(c, Math.max(24, w0 + widthDrag(m.clientX - x0, rtl))); draw(); };
+      const mv = (m: PointerEvent) => { if (!moved) { commit(); moved = true; } sheet().colW.set(c, Math.max(24, w0 + widthDrag((m.clientX - x0) / shownAt(), rtl))); draw(); };
       const up = () => { removeEventListener('pointermove', mv); removeEventListener('pointerup', up); dirty = true; edits++; copies.touch(); };
       addEventListener('pointermove', mv); addEventListener('pointerup', up); return;
     }
@@ -667,7 +675,7 @@ export function openSheet(file?: { name: string; bytes: Uint8Array }, wb?: Workb
       if (forbids(sheet(), 'formatRows')) { e.preventDefault(); toast(PROTECTED(), 'bad'); return; }
       e.preventDefault(); const r = Number(t.dataset.rowsize), y0 = e.clientY, h0 = height(r);
       let moved = false;
-      const mv = (m: PointerEvent) => { if (!moved) { commit(); moved = true; } setHeight(r, h0 + m.clientY - y0); draw(); };
+      const mv = (m: PointerEvent) => { if (!moved) { commit(); moved = true; } setHeight(r, h0 + (m.clientY - y0) / shownAt()); draw(); };
       const up = () => { removeEventListener('pointermove', mv); removeEventListener('pointerup', up); if (!moved) return; dirty = true; edits++; copies.touch(); };
       addEventListener('pointermove', mv); addEventListener('pointerup', up); return;
     }
@@ -818,6 +826,8 @@ export function openSheet(file?: { name: string; bytes: Uint8Array }, wb?: Workb
     const c = document.createElement('textarea');
     c.className = 'gcatch'; c.rows = 1; c.wrap = 'off'; c.spellcheck = false; c.setAttribute('autocomplete', 'off');
     c.setAttribute('aria-label', grid.getAttribute('aria-label') ?? '');
+    /* (picking a cell on a phone does not bring the keyboard up: the contents box below it does) */
+    if (onPhone()) c.inputMode = 'none';
     Object.assign(c.style, { position: 'absolute', left: '0', top: '0', width: '1px', height: '1px', opacity: '0', padding: '0', border: '0', pointerEvents: 'none' });
     const take = () => { if (!editing && catcher === c) startEdit('', c); };
     c.addEventListener('compositionstart', take);
@@ -1261,7 +1271,7 @@ export function openSheet(file?: { name: string; bytes: Uint8Array }, wb?: Workb
     const ch = sheet().charts!.find(x => x.id === box.dataset.chart)!, x0 = e.clientX, y0 = e.clientY, cx = ch.x, cy = ch.y, rtl = pageRtl();
     let moved = false;
     box.setPointerCapture(e.pointerId);
-    box.onpointermove = ev => { if (!moved) { commit(); moved = true; } ch.x = Math.max(0, cx + widthDrag(ev.clientX - x0, rtl)); ch.y = Math.max(0, cy + ev.clientY - y0); box.style.insetInlineStart = `${HEAD_W + ch.x}px`; box.style.top = `${ROW_H + ch.y}px`; };
+    box.onpointermove = ev => { if (!moved) { commit(); moved = true; } ch.x = Math.max(0, cx + widthDrag((ev.clientX - x0) / shownAt(), rtl)); ch.y = Math.max(0, cy + (ev.clientY - y0) / shownAt()); box.style.insetInlineStart = `${HEAD_W + ch.x}px`; box.style.top = `${ROW_H + ch.y}px`; };
     box.onpointerup = box.onpointercancel = () => { box.onpointermove = null; if (moved) { chartSig = ''; draw(); } };
   });
 
@@ -2357,11 +2367,12 @@ export function openSheet(file?: { name: string; bytes: Uint8Array }, wb?: Workb
     else if (c === 'close') {
       finishEdit(true);
       /* Save, Don't save or Cancel, as for the other files (PDFCORE-1): Save closes only when the save went through */
-      if (dirty || writing) {
+      /* (on a phone the workbook is kept on it, and opens again from Recent) */
+      if ((dirty || writing) && !onPhone()) {
         const how = await askUnsaved(t('{name} has unsaved changes. Save before closing?', { name }));
         if (!how || (how === 'save' && (!(await save()) || dirty))) return;
       }
-      el.remove(); copies.drop(); removeEventListener('resize', framed); return;
+      el.remove(); copies.drop(); removeEventListener('resize', framed); removeEventListener('pdfbrick:grid', framed); return;
     }
     draw();
   }

@@ -120,7 +120,7 @@ export async function newPresentation(slides?: DPage[], size = { w: 960, h: 540 
   list.forEach(() => doc.addPage([size.w, size.h]));
   const id = await openWithDrawings(name, await doc.save(), new Map(list.map((p, i) => [i, p])), 'edit', shown, true, true);
   if (id) (await import('../app/state')).decks.add(id);
-  if (document.body.classList.contains('mobile')) toast(slides ? t('Presentation opened.') : t('New presentation. ⋯ ▸ New slide adds the next one.'));
+  if (document.body.classList.contains('mobile')) { if (slides) toast(t('Presentation opened.')); }
   else toast(slides ? t('Presentation opened.') : t('New presentation. Layout ▸ New slide adds one.'));
   return id;
 }

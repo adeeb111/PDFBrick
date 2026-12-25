@@ -26,6 +26,7 @@ import { pageLines, lineCopy, lineAt, growLine, knownFamilies, type Line } from 
 import * as I from '../office/slide-items';
 import type { Item } from '../app/contextmenu';
 import { phoneTop, wirePhoneTop } from '../ui/phonetop';
+import { onPhone } from '../app/kept';
 import { rowEnds, ribbonPlain, syncRow } from '../app/onerow';
 import type { Brick } from '../draw/bricks';
 import { topLayer } from '../app/layers';
@@ -83,7 +84,7 @@ export function mountEdit(el: HTMLElement) {
     ['facts', t('Review claims'), '<path d="M12 3l7 3v6c0 4.5-3 8-7 9-4-1-7-4.5-7-9V6z"/><path d="m9 12 2 2 4-4"/>'],
   ];
   const R = rowEnds();
-  el.innerHTML = `${phoneTop([['pdf', 'pdf', t('Save as PDF'), t('Stays editable in PDFBrick')], ['word', 'doc', t('Save as Word'), '.docx'], ['ppt', 'slides', t('Save as PowerPoint'), '.pptx']])}
+  el.innerHTML = `${phoneTop([...(onPhone() && 'share' in navigator ? [['share', 'share', t('Share'), t('Mail, messages, Files, Drive')] as [string, string, string, string]] : []), ['pdf', 'pdf', t('Save as PDF'), t('Stays editable in PDFBrick')], ['word', 'doc', t('Save as Word'), '.docx'], ['ppt', 'slides', t('Save as PowerPoint'), '.pptx']])}
     <div class="wtrow"><span class="wtlead">${R.lead}</span><div class="wtabs" role="tablist" aria-label="${esc(t('Ribbon'))}">${([['home', t('Home')], ['insert', t('Insert')], ['layout', t('Layout')], ['review', t('Review')], ['assist', t('Assistant')], ['make', t('Make')], ['table', t('Table')], ['picture', t('Picture')], ['textbox', t('Text box')]] as const).map(([k, l]) => { const ctx = k === 'table' || k === 'picture' || k === 'textbox'; return `<button role="tab" class="wtab${ctx ? ' ctxtab' : ''}" data-tab="${k}" aria-selected="${k === 'home'}" tabindex="${k === 'home' ? 0 : -1}"${ctx ? ' hidden' : ''}>${esc(l)}</button>`; }).join('')}</div><span class="wtright">${R.right}</span></div>
     <div class="wribbon${ribbonPlain() ? ' plain' : ''}" role="toolbar" aria-label="${esc(t('Formatting'))}">
       <div class="rgroup" data-g="font" data-tabs="home">
@@ -327,8 +328,11 @@ export function mountEdit(el: HTMLElement) {
     if (p === 'undo' || p === 'redo') { run(p); return; }
     const k = p.slice(5);
     flushEdits();
+    if (k === 'share') { void import('../app/sign').then(s => s.shareActive()); return; }
     void import('../office/saveas').then(x => x.saveAs(k as 'pdf'));
   }, () => docMode() ? [['nav', 'contents', t('Headings'), t('Go to a heading in this document'), () => void phoneHeadings()]] : [['slide', 'page', t('New slide'), t('A blank slide after this one'), () => void addSlide('blank')]]); wireStage();
+  /* (a PDF's own text boxes keep the page and the ribbon) */
+  if (onPhone() && (docMode() || isDeck())) void import('../mobile/writer').then(m => { if (root === el && el.isConnected) { phone = m; m.mountWriter(el, phoneEditor()); if (docMode()) sizeDocument(); } });
   unsub?.();
   unsub = drawings.on(() => { if (root.isConnected) { renderFrames(); paintArt(); updateRibbon(); sizeDocument(); refresh('chrome', 'status'); } });
   document.addEventListener('selectionchange', updateRibbon);
@@ -338,6 +342,33 @@ export function mountEdit(el: HTMLElement) {
   /* the shell keeps the last page on screen until this one is drawn (a save lays the document out again) */
   void loadPage().catch(e => { early = null; throw e; }).finally(() => el.dispatchEvent(new Event('ws-ready')));
 }
+
+/** The phone's screens for Write and Slides (mobile/writer.ts), once they are on. */
+let phone: typeof import('../mobile/writer') | undefined;
+/** A text box's height on its page. Laid out for a phone its height on screen is not that: a document's body keeps the
+ *  one it has (its pages are laid out from the text), a slide's box is measured at its own width. */
+function pageHeight(ed: HTMLElement, f?: import('../draw/model').DFrame): number {
+  if (!f || !phone?.reflowed()) return ed.offsetHeight;
+  if (f.flow) return f.h;
+  const box = document.createElement('div'), c = ed.cloneNode(true) as HTMLElement;
+  box.className = 'ork-box'; box.style.cssText = `visibility:hidden;left:0;top:0;width:${f.w}px`;
+  c.style.zoom = ''; box.append(c); document.body.append(box);
+  const h = c.offsetHeight; box.remove();
+  return h;
+}
+const phoneEditor = (): import('../mobile/writer').Editor => ({
+  doc: docMode, deck: isDeck, id: docId, name: () => { const d = controller.list().find(x => x.id === docId()); return d ? shownName(d) : t('Document'); },
+  run, pop: applyPop, openPop, saveSel: W.saveSel, restoreSel: W.restoreSel, forgetSel: W.forgetSel, insertHtml: W.insertHtml, after, format: W.currentFormat,
+  camera: () => pickPicture(true), headings: () => void phoneHeadings(),
+  addSlide: () => addSlide('content'), copySlide: duplicateSlide,
+  dropSlide: async () => {
+    flushEdits();
+    const op = (await import('../core/ops')).deletePages([state.currentPage]);
+    await movePages(docId(), op, op.pageMap!);
+    state.currentPage = Math.max(0, state.currentPage - 1); refresh('doc', 'status');
+  },
+  go: async page => { flushEdits(); state.currentPage = page; selBox = null; selMany.clear(); await loadPage(true); refresh('status'); },
+});
 
 /** The text being typed kept now (before another file opens over it). */
 export function flushEdits() { const at = shownFor; for (const id of [...commitTimers.keys()]) flush(id, at); saveNotes(); }
@@ -365,6 +396,7 @@ let shownRev: number | null = null;
 
 export function unmountEdit() {
   flushEdits();
+  phone?.unmountWriter(); phone = undefined;
   /* (the strip of notes left behind loses the keyboard a moment later: by then it speaks for no slide) */
   notesAt = null;
   shownFor = null; shownRev = null;
@@ -489,6 +521,7 @@ async function loadPage(kept = false) {
 
 /** In a document the sheet grows with the text; dashed lines show where pages will break. */
 function sizeDocument() {
+  if (phone?.reflowed()) return;
   const f = flowFrame(page());
   const box = $('.editpage', root)!;
   if (!f) { box.querySelector('.pagelines')?.remove(); return; }
@@ -828,10 +861,10 @@ function flush(id: string, at = shownFor) {
   if (!ed || !at) return;
   const { doc, page: n0 } = at, flowing = !!flowFrame(drawings.page(doc, 0));
   /* (a changed line of a PDF's own text is kept as wide as it grew, so it is saved on one line) */
-  const w = flowing || !ed.isConnected ? 0 : growLine(ed, pageW);
+  const w = flowing || !ed.isConnected || phone?.reflowed() ? 0 : growLine(ed, pageW);
   const f = drawings.page(doc, n0).frames.find(x => x.id === id);
   /* (a box already taken off the screen has no height to measure) */
-  const html = firstNumbers(sanitizeHtml(ed.innerHTML, true)), h = ed.isConnected || !f ? ed.offsetHeight : f.h;
+  const html = firstNumbers(sanitizeHtml(ed.innerHTML, true)), h = ed.isConnected || !f ? pageHeight(ed, f) : f.h;
   ed.dataset.src = html;
   /* a master text: the same text on every slide that shows it (its box stays the master's) */
   if (f?.src && /^LY/.test(f.id)) {
@@ -851,7 +884,8 @@ function flush(id: string, at = shownFor) {
 function measure(id: string) {
   const ed = layer.querySelector<HTMLElement>(`.ork-box[data-id="${CSS.escape(id)}"] .ork-frame`);
   const f = page().frames.find(x => x.id === id);
-  if (ed && f && Math.abs(f.h - ed.offsetHeight) > 0.5) change(q => { const x = q.frames.find(y => y.id === id); if (x) x.h = ed.offsetHeight; });
+  const h = ed ? pageHeight(ed, f) : 0;
+  if (ed && f && Math.abs(f.h - h) > 0.5) change(q => { const x = q.frames.find(y => y.id === id); if (x) x.h = h; });
 }
 
 function newFrame(x: number, y: number, w: number, html = '<p data-style="normal" style="' + W.STYLES[0].css + '"><br></p>', instead?: string): string {
@@ -2359,9 +2393,10 @@ function dropOwn(b: Brick, e: DragEvent) {
   void putOwn(b, { x: (e.clientX - p.left) / k, y: (e.clientY - p.top) / k });
 }
 
-function pickPicture() {
+function pickPicture(camera = false) {
   const input = document.createElement('input');
   input.type = 'file'; input.accept = 'image/png,image/jpeg,image/webp,image/gif,image/svg+xml';
+  if (camera) { input.accept = 'image/*'; input.setAttribute('capture', 'environment'); }
   input.onchange = async () => {
     const f = input.files?.[0]; if (!f) return;
     const src = await toDataUri(f); if (!src) return;

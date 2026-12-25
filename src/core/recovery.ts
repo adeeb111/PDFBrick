@@ -7,11 +7,11 @@ import { t } from '../i18n/i18n';
  *  document was opened from or last saved to, so the offer can say which file it is and Save can go back there, and
  *  `stamp` that file as it was read or written then, so Save after a restore writes back to it only while no other
  *  program has changed it (else it asks, as any Save does). */
-export interface RecoveryEntry { key: string; name: string; at: number; bytes: Uint8Array; drawings?: string; states?: string; path?: string; stamp?: string; /** the file that still has words taken out of this copy (redact-hold.ts heldWithout) */ redacted?: string; /** the Word or PowerPoint file the work is (office/origin.ts officeCopy) */ office?: { path?: string; stamp?: string; kind?: string; shown?: string; lost?: string[] }; /** what the tab was (Write, a deck, not saved anywhere yet), which its PDF does not say */ was?: { write?: boolean; deck?: boolean; fresh?: boolean }; /** a Sheets workbook: `bytes` is then the file it was opened from, or empty (app/sheet-copies.ts) */ book?: { id: string; title: string; sheets: string[]; file?: string; repack?: boolean; kind?: 'xlsx' | 'csv'; shown?: string } }
+export interface RecoveryEntry { key: string; name: string; at: number; bytes: Uint8Array; plain?: boolean; kind?: RecoveryMeta['kind']; drawings?: string; states?: string; path?: string; stamp?: string; /** the file that still has words taken out of this copy (redact-hold.ts heldWithout) */ redacted?: string; /** the Word or PowerPoint file the work is (office/origin.ts officeCopy) */ office?: { path?: string; stamp?: string; kind?: string; shown?: string; lost?: string[] }; /** what the tab was (Write, a deck, not saved anywhere yet), which its PDF does not say */ was?: { write?: boolean; deck?: boolean; fresh?: boolean }; /** a Sheets workbook: `bytes` is then the file it was opened from, or empty (app/sheet-copies.ts) */ book?: { id: string; title: string; sheets: string[]; file?: string; repack?: boolean; kind?: 'xlsx' | 'csv'; shown?: string } }
 
 const DB = 'pdfbrick-recovery', STORE = 'docs', META = 'meta';
 /** What a copy is (name, time, size) without its bytes: listed at start without reading every copy into memory. */
-export interface RecoveryMeta { key: string; name: string; at: number; size: number; path?: string }
+export interface RecoveryMeta { key: string; name: string; at: number; size: number; path?: string; /** opened, not changed (app/kept.ts) */ plain?: boolean; kind?: 'doc' | 'ppt' | 'xls' | 'pdf' }
 
 function db(): Promise<IDBDatabase> {
   return new Promise((resolve, reject) => {
@@ -70,7 +70,7 @@ export const recovery = {
         r.onsuccess = () => {
           fits = (r.result as RecoveryMeta[]).reduce((n, m) => n + (m.key === e.key ? 0 : m.size), 0) + size <= MAX_ALL_BYTES;
           if (!fits) return;
-          t.objectStore(STORE).put(e); t.objectStore(META).put({ key: e.key, name: nameOf(e), at: e.at, size, ...(e.path ? { path: e.path } : {}) });
+          t.objectStore(STORE).put(e); t.objectStore(META).put({ key: e.key, name: nameOf(e), at: e.at, size, ...(e.path ? { path: e.path } : {}), ...(e.plain ? { plain: true } : {}), ...(e.kind ? { kind: e.kind } : {}) });
         };
       });
       return fits;
