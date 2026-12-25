@@ -374,3 +374,10 @@ body.mobile .phw > .pop .tg i { width: auto; height: auto; aspect-ratio: 1; }
 .mb-shead { position: sticky; top: -6px; z-index: 2; flex: none; display: grid; grid-template-columns: 1fr auto; align-items: center; margin: -6px -16px 0; padding: 6px 8px 4px 16px; background: var(--bg); touch-action: none; }
 [dir="rtl"] .mb-shead { padding: 6px 16px 4px 8px; }
 .mb-shead .mb-grip { grid-column: 1 / -1; } .mb-shead h2 { margin: 0; overflow-wrap: anywhere; } .mb-shead .mb-icon { width: 44px; height: 44px; }
+
+/* Home: save the app to this phone; and the steps for it, each with the button to look for (install.ts) */
+.mb-saveapp { display: flex; align-items: center; margin-top: 12px; border-radius: 16px; background: var(--surface); }
+.mb-saveapp > button:first-child { flex: 1; min-width: 0; display: flex; align-items: center; gap: 14px; min-height: 60px; padding: 8px 0 8px 16px; border: 0; background: none; color: var(--text); font: inherit; text-align: start; }
+[dir="rtl"] .mb-saveapp > button:first-child { padding: 8px 16px 8px 0; } .mb-saveapp b { display: block; font-size: 16px; font-weight: 600; } .mb-saveapp small { display: block; color: var(--muted); font-size: 13px; }
+.mb-pics { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 10px; } .mb-pics li { display: flex; align-items: center; gap: 14px; font-size: 16px; line-height: 1.35; }
+.mb-pic { flex: none; display: grid; place-items: center; width: 60px; height: 48px; border-radius: 12px; background: var(--surface); } .mb-pic .ico { width: 24px; height: 24px; } .mb-addb { font-size: 14px; font-weight: 600; }

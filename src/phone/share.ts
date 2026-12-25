@@ -7,6 +7,7 @@ import { openedAs } from '../app/kept';
 import { toast, esc, download } from '../app/dom';
 import { sheet } from '../mobile/shell';
 import { t, tn } from '../i18n/i18n';
+import { pairReady } from '../pair/link';
 
 export interface Shared {
   name: string; kind: string; key?: string; doc?: string;
@@ -80,7 +81,7 @@ export function shareFile(f: Shared) {
   const c = (k: string, ic: string, l: string, hint: string) => `<button class="mb-row press" data-k="${k}">${svg(ic)}<span><b>${esc(l)}</b><small>${esc(hint)}</small></span></button>`;
   const pdf = c('pdf', PAPER, t('PDF'), t('Looks the same everywhere')), pictures = c('pictures', '<rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="8.5" cy="10" r="1.5"/><path d="m4 18 5-5 3 3 4-5 5 6"/>', t('Pictures'), t('Each page as a photo, for chats')), text = c('text', '<path d="M4 6h16M4 11h16M4 16h10"/>', t('Only the words'), t('A plain text file'));
   const own = f.kind === 'doc' ? c('docx', PAPER, t('Word file'), t('They can change it')) : f.kind === 'ppt' ? c('pptx', PAPER, t('PowerPoint file'), t('They can change it')) : '';
-  sheet(t('Share {name}', { name: baseName(f.name) }), `<div class="mb-shares">${f.kind === 'xls' ? c('xlsx', PAPER, t('Excel file'), t('They can change it')) : pdf + own + pictures + text}</div>`, (s, close) => {
+  sheet(t('Share {name}', { name: baseName(f.name) }), `<div class="mb-shares">${f.kind === 'xls' ? c('xlsx', PAPER, t('Excel file'), t('They can change it')) : pdf + own + pictures + text}${pairReady() ? c('pc', '<rect x="3" y="4" width="18" height="12" rx="1.5"/><path d="M8 20h8M12 16v4"/>', t('To my PC'), t('Straight there, with a QR code')) : ''}</div>`, (s, close) => {
     const box = s.querySelector<HTMLElement>('.mb-shares')!; let ready: File[] = [], busy = false;
     const send = async () => {
       if (!navigator.canShare?.({ files: ready })) { for (const x of ready) download(x.name, new Uint8Array(await x.arrayBuffer()), x.type); close(); return; }
@@ -96,6 +97,7 @@ export function shareFile(f: Shared) {
     s.addEventListener('click', async e => {
       const k = (e.target as Element).closest<HTMLElement>('[data-k]')?.dataset.k; if (!k || busy) return;
       if (k === 'go') { await send(); return; }
+      if (k === 'pc') { close(); await (await import('../pair/phone')).toPc(() => made(f, f.kind === 'doc' ? 'docx' : f.kind === 'ppt' ? 'pptx' : f.kind === 'xls' ? 'xlsx' : 'pdf')); return; }
       busy = true; box.innerHTML = `<p class="mb-shwait" role="status"><i></i>${esc(t('Getting it ready…'))}</p>`;
       try { ready = await made(f, k); busy = false; if (!s.isConnected) return; if (ready.length) await send(); else close(); }
       catch (err) { close(); toast(t('Could not share: {reason}', { reason: (err as Error).message }), 'bad'); }

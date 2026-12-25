@@ -571,6 +571,17 @@
 .log:empty { display: none; }
 .phone .qr { display: grid; place-items: center; padding: 8px; }
 .phone .qr svg { width: 220px; height: 220px; }
+/* From my phone (src/pair): the code, then the files that came */
+.pairwin .qr svg { width: 250px; height: 250px; border-radius: 10px; }
+.pairhow { margin: 4px auto 0; padding-inline-start: 22px; width: fit-content; line-height: 1.7; } .pairwin .hint { text-align: center; }
+.pairsay { display: flex; align-items: center; justify-content: center; gap: 10px; min-height: 60px; margin: 0; text-align: center; }
+.pairspin { width: 18px; height: 18px; border: 2.5px solid currentColor; border-top-color: transparent; border-radius: 50%; animation: pairturn .8s linear infinite; } @keyframes pairturn { to { rotate: 1turn; } }
+.pairdot { width: 10px; height: 10px; border-radius: 50%; background: var(--ok, #2e7d4f); }
+.pairgot { list-style: none; margin: 0 0 14px; padding: 0; max-height: 220px; overflow: auto; } .pairgot li { display: flex; align-items: center; gap: 8px; padding: 6px 0; } .pairgot span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pairbar { margin: 0 0 14px; } .pairbar span { display: block; margin-bottom: 6px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .pairbar i { display: block; height: 6px; border-radius: 3px; background: var(--track); overflow: hidden; } .pairbar b { display: block; height: 100%; background: var(--accent); }
+.qrframe { position: absolute; left: 50%; top: 50%; width: min(66vw, 260px); aspect-ratio: 1; translate: -50% -50%; border: 3px solid #F1F2F4; border-radius: 22px; }
+.qrsay { flex: none; margin: 0; padding: 18px 24px calc(22px + env(safe-area-inset-bottom)); color: #F1F2F4; font-size: 16px; line-height: 23px; text-align: center; }
+.stpair { margin-top: 10px; }
 
 /* Word-style document sheet */
 .editpage.docpage { background: #fff; }
