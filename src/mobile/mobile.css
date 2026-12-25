@@ -369,3 +369,8 @@ body.mobile .phw > .pop .tg i { width: auto; height: auto; aspect-ratio: 1; }
 .mb-shares { display: flex; flex-direction: column; gap: 8px; min-height: 120px; } .mb-shwait { flex: 1; } .mb-shwait { display: flex; align-items: center; justify-content: center; gap: 12px; min-height: 120px; margin: 0; font-size: 16px; }
 .mb-shwait i { width: 18px; height: 18px; border: 2.5px solid currentColor; border-top-color: transparent; border-radius: 50%; animation: mb-turn .8s linear infinite; }
 .mb-sharego { width: 100%; height: 52px; margin-top: 16px; border: 0; border-radius: 26px; background: var(--accent); color: var(--on-accent); font: inherit; font-size: 17px; font-weight: 600; }
+
+/* the top of a sheet stays in reach while its list scrolls: the bar to pull, the title, and Close */
+.mb-shead { position: sticky; top: -6px; z-index: 2; flex: none; display: grid; grid-template-columns: 1fr auto; align-items: center; margin: -6px -16px 0; padding: 6px 8px 4px 16px; background: var(--bg); touch-action: none; }
+[dir="rtl"] .mb-shead { padding: 6px 16px 4px 8px; }
+.mb-shead .mb-grip { grid-column: 1 / -1; } .mb-shead h2 { margin: 0; overflow-wrap: anywhere; } .mb-shead .mb-icon { width: 44px; height: 44px; }
