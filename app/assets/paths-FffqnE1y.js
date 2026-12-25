@@ -1,0 +1,1 @@
+var e=/\\\\\?\\(UNC\\)?/gi,t=t=>t.replace(e,(e,t)=>t?`\\\\`:``),n=e=>t(e.replace(/\//g,`\\`)).replace(/\\/g,`/`).toLowerCase();export{t as n,n as t};

@@ -1,0 +1,1 @@
+function e(e,t){return t?e.replace(/\{(\w+)\}/g,(e,n)=>n in t?String(t[n]):e):e}var t=(t,n,r,i)=>e(t===1?n:r,{n:t,...i});export{t as n,e as t};

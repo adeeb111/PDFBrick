@@ -1,0 +1,1 @@
+export{m as showInstall}from"./shell-0x6Xgsl0.js";

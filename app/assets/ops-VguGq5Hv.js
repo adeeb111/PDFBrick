@@ -1,0 +1,1 @@
+export{t as copyInfo,n as copyOpening,r as deletePages,i as extract,a as extractFrom,o as merge,s as pinInherited,c as reorder,l as reverse,u as rotate,d as splitEvery}from"./ops-BeOPmARY.js";

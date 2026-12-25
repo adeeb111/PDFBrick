@@ -1,0 +1,1 @@
+import{c as e}from"./i18n-BXY5gSan.js";async function t(t){t.goto(`home`),t.toast(e(`Drag thumbnails to reorder. Ctrl or Shift selects several; then Rotate or Remove in the toolbar.`))}export{t as run};

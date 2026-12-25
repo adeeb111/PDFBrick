@@ -1,0 +1,1 @@
+export{t as apply,n as forget,r as isReading,i as lastPage,a as readDoc,o as reads,s as rememberPage,c as setTint,l as startReading,u as stopReading,d as tint,f as toggleFullscreen}from"./reader-JXW0Ozid.js";

@@ -1,0 +1,1 @@
+var e={lyric:[`va`,[1185,4576],[],[`lyrical`]],lynch:[`v`,[],[],[]],lyrical:[`a`,[1185],[],[`lyric`]],lymphatic:[`a`,[],[`lymph`],[`lymph`]],lying:[``,[3755],[`lie`],[`lie`,`fabrication`]],lyon:[``,[4678],[],[`lyons`]],lyons:[``,[4678],[],[`lyon`]],lymph:[``,[],[`lymphatic`],[`lymphatic`]]};export{e as default};

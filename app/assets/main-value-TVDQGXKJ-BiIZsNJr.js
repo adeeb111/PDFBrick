@@ -1,0 +1,1 @@
+function e(e,t,n,r){if(e.length>40||![...n].some(e=>r.has(e)))return null;let i=e.filter(t);return i.length===1?i[0]:null}export{e as mainLine};

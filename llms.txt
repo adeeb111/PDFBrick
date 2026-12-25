@@ -1,0 +1,27 @@
+# PDFBrick
+
+> Free, open-source PDF editor and office workspace for Windows and the browser: 83 PDF tools plus documents, sheets, slides and drawings, done on your own device.
+
+Publisher-provided reference links. Version: 1.3.0 (stable release). Reviewed: 2026-12-23.
+
+- [Product facts](https://pdfbrick.com/product-facts.html)
+- [All tools](https://pdfbrick.com/tools/)
+- [How to use](https://pdfbrick.com/how-to-use.html)
+- [Theory of Everything: how every part works](https://pdfbrick.com/theory-of-everything.html)
+- [Blog](https://pdfbrick.com/blog/)
+- [Privacy](https://pdfbrick.com/privacy.html)
+- [PDFBrick Web, in the browser](https://pdfbrick.com/app/)
+- [Windows app download](https://pdfbrick.com/get)
+- [Release notes and source](https://github.com/adeeb111/PDFBrick/releases/tag/v1.3.0)
+
+## For AI agents
+
+The Windows app is a local MCP server (stdio) and a command line with 66 tools: OCR, tables to Excel, compress, convert, merge, split, clean and check PDFs. Over MCP it also reads a PDF page by page, finds words in a folder of files, fills in a form, redacts words for good, and runs a saved workflow once the person says yes in PDFBrick's own window. Answers come as text and as data. No key or account. The person turns it on in Settings > Intelligence.
+
+- [How to connect, what it can do, its limits](https://pdfbrick.com/agents/)
+- [Short guide for an agent (Markdown)](https://pdfbrick.com/agents/guide.md)
+- [Every tool and setting (JSON)](https://pdfbrick.com/agents/tools.json)
+
+## Good to know
+
+PDFBrick Web and the Windows app open and change files on the user's own device. A few tools need the Windows app; see the fact sheet's limits.

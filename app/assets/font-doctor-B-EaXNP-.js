@@ -1,0 +1,1 @@
+export{n as fontsOf}from"./font-doctor-B70rdhwo.js";

@@ -1,0 +1,1 @@
+export{t as TEMPLATES,n as allItems,r as anchorOf,i as applyFormat,a as classifyText,o as copyItems,s as drawingTexts,c as drawnBounds,l as eraseStroke,u as exportDrawio,d as exportSvg,f as formatOf,p as lassoPick,m as makeTable,h as pasteClip,g as scaleItems,_ as scaleWords,v as tableIntoBox,y as tableSize,b as template,x as xhtml}from"./features-D9hy_Dvc.js";

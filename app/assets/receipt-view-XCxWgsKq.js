@@ -1,0 +1,9 @@
+import{o as e,p as t}from"./dom-DJoQII11.js";import{c as n}from"./i18n-BXY5gSan.js";import{c as r}from"./receipt-DMbNWX43.js";var i=e=>`<svg class="ico sm" viewBox="0 0 24 24" aria-hidden="true">${e}</svg>`,a=i(`<path d="M5 12l4 4 10-10"/>`),o=i(`<path d="M12 4l9 16H3z"/><path d="M12 10v4M12 17v.5"/>`);function s(i){if(!i.length)return;let s=t=>`<section class="rcpt"><h3>${e(t.from)} → ${e(t.to)}</h3><ul>
+    ${t.checks.map(t=>`<li class="${t.ok?`ok`:`look`}">${t.ok?a:o}<span>${e(t.text)}${t.detail?`<small>${e(t.detail.join(`, `))}</small>`:``}</span></li>`).join(``)}
+    ${t.notes.map(t=>`<li class="look">${o}<span>${e(t)}</span></li>`).join(``)}</ul>
+    <p class="hint">${e(n(`Not checked:`))} ${e(t.notChecked.join(`, `))}</p></section>`,c=document.createElement(`div`);c.className=`dialog-wrap`,c.innerHTML=`<div class="dialog wide rcptbox" role="dialog" aria-modal="true" aria-label="${e(n(`Conversion check`))}">
+    <h2>${e(n(`Conversion check`))}</h2><p class="hint">${e(n(`The PDF was read back and its words and numbers set against the original.`))}</p>
+    ${i.map(s).join(``)}
+    <div class="row"><span class="grow"></span><button class="secondary press" data-copy>${e(n(`Copy`))}</button><button class="primary press" data-x>${e(n(`Close`))}</button></div></div>`,document.body.append(c);let l=()=>c.remove();c.addEventListener(`keydown`,e=>{e.key===`Escape`&&(e.stopPropagation(),l())}),c.addEventListener(`click`,async e=>{let a=e.target;if(a===c||a.closest(`[data-x]`))l();else if(a.closest(`[data-copy]`))try{await navigator.clipboard.writeText(i.map(r).join(`
+
+`)),t(n(`Copied.`),`ok`)}catch{t(n(`Could not copy.`),`bad`)}}),c.querySelector(`[data-x]`)?.focus()}export{s as showReceipts};

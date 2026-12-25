@@ -1,0 +1,1 @@
+export{t as MAX_COLS,n as MAX_ROWS,r as csvSafe,i as decimalCommas,a as guessSeparator,o as parseDelimited,s as readTable,c as sepLine,l as settled,u as tabCommas,d as toDelimited}from"./delimited-f0EwZQMH.js";

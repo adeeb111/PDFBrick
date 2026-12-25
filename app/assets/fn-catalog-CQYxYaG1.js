@@ -1,0 +1,1 @@
+export{t as FN_ARGS,i as whyNot}from"./fn-catalog-C3OojZ3f.js";

@@ -1,0 +1,1 @@
+export{t as brick,n as bricks,r as checkParams,i as register}from"./registry-Cig0x2N_.js";

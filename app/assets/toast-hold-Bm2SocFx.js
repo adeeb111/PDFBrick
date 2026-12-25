@@ -1,0 +1,1 @@
+var e=[],t=6e4;function n(n){let r={lines:[],timer:0,done:!1};return r.timer=setTimeout(()=>{let e=i(r);e.length&&n(e)},t),e.push(r),r}function r(t){let n=e[e.length-1];return n?(n.lines.push(t),!0):!1}function i(t){if(!t||t.done)return[];t.done=!0,clearTimeout(t.timer);let n=e.indexOf(t);return n>=0&&e.splice(n,1),t.lines}export{n,i as r,r as t};

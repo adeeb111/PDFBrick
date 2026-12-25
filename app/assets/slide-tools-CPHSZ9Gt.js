@@ -1,0 +1,1 @@
+export{t as SLIDE_SIZES,n as THEMES,r as alignItems,i as distribute,a as footerFrames,o as reorder,s as scalePage,c as themeHtml}from"./slide-tools-COD4eCZN.js";

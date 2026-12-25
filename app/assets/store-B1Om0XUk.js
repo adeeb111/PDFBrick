@@ -1,0 +1,1 @@
+export{t as compact,n as counts,r as eachEntry,i as entriesOf,a as filesWith,o as fingerprint,s as flushWords,c as forget,l as generation,u as listed,d as purge,f as remove,p as save,m as saveNames,h as setSums,g as unitsOf,_ as wordCount,v as wordsFrom}from"./store-D5z_Ziw_.js";

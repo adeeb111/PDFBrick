@@ -1,0 +1,1 @@
+export{t as COVER_PAGE,n as NO_PICTURES,r as NO_SECRET,i as SOME_PAGES,a as labelOf,o as nameSaid,s as noName,c as propertySaid,l as understand,u as watermarkText,d as wordsOf}from"./understand-4tigOiiV.js";

@@ -1,0 +1,1 @@
+export{r as dateAs,i as dayOf}from"./docx-forms-CklDG35F.js";

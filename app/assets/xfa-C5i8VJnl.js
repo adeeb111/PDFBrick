@@ -1,0 +1,1 @@
+export{t as readFdf,n as toFdf,r as xfaAnswers,i as xfaKind,a as xfaParts}from"./xfa-pShvNPMB.js";

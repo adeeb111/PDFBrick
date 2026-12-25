@@ -1,0 +1,1 @@
+export{t as MAX_TEXT,n as textUnits,r as whereLabel}from"./extract-ki3rgpP5.js";

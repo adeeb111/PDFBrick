@@ -1,0 +1,1 @@
+export{t as PAGE_COLORS,n as contentParts,r as hasPageColor,i as setPageColor,a as withPageColor}from"./page-color-DiKRUVc0.js";

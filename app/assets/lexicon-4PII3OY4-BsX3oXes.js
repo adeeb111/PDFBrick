@@ -1,0 +1,1 @@
+export{n as familyOf,r as isAdjWord,a as isAdvWord,l as isVerbWord,c as loadLex,i as loadLexFor,t as otherWords,o as sensesOf}from"./chunk-MCRPT5EJ-YmPxcR1e.js";

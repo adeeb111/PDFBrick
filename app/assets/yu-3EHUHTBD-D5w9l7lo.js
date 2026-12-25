@@ -1,0 +1,1 @@
+var e={yummy:[`a`,[611],[],[`delicious`,`luscious`]],yugoslav:[`a`,[],[],[]]};export{e as default};

@@ -1,0 +1,1 @@
+var e={bharat:[``,[2191],[],[`india`]]};export{e as default};

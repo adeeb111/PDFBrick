@@ -1,0 +1,1 @@
+import"./chunk-FB3ZDCHA-DuXu-hja.js";import{c as e,t}from"./chunk-I73RNM26-Yl0ql0Ix.js";t(()=>{});var n=`chat.turnno`;function r(){try{return Number(e.getItem(n))||0}catch{return 0}}var i=e=>typeof e==`number`&&r()===e+1,a={guesses:[]},o=()=>a;export{i as n,r,o as t};

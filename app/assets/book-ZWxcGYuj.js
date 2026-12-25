@@ -1,0 +1,1 @@
+export{r as photoBook}from"./book-HdUZGPS2.js";

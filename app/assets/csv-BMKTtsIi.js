@@ -1,0 +1,2 @@
+import{r as e}from"./delimited-f0EwZQMH.js";import{N as t,V as n}from"./model-BTZfLbXr.js";var r=e=>/[",;\t\r\n]/.test(e)?`"${e.replace(/"/g,`""`)}"`:e;function i(i,a){return[i.fields.map(e=>e.name),...i.rows.map(e=>i.fields.map(r=>{let i=e.v[r.id];return typeof i==`number`&&r.type!==`check`?r.unit?t(r,i,a):String(i):n(r,i,a)}))].map(t=>t.map(t=>r(e(t))).join(`,`)).join(`\r
+`)}export{i as csvOf};

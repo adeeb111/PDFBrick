@@ -1,0 +1,1 @@
+export{t as UNCHECKED,n as docLosses,r as fieldsAndLooksLost,i as fontsNotHere,a as forgetLosses,o as keptOnSave,s as lossNote,c as lossWord,l as officeLosses,u as okToLose,d as okToSave,f as okToSaveSheet,p as outsideTemplate,m as pdfLossNote,h as rememberLosses,g as rememberSheetLosses,_ as sheetLosses,v as unseen}from"./losses-BXdxutTD.js";

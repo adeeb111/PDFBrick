@@ -1,0 +1,1 @@
+export{i as BRICK_PHRASES}from"./chunk-YVKA6ROH-B5P3V263.js";

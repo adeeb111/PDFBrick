@@ -1,0 +1,1 @@
+import{t as e}from"./chunk-4G3URY6T-DpTuxco3.js";var t={steps:[],heard:[],fixed:[],questions:[],notes:[],name:``,followUp:!1},n=async(n,r={})=>await e().understand?.(n,r)??{...t,steps:[],heard:[],fixed:[],questions:[],notes:[]},r=async t=>{try{return await e().labelOf?.(t)??t}catch{return t}};export{n,r as t};

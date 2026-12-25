@@ -1,0 +1,1 @@
+var e={Origin:[`originate|Origin|37|s=Entity,from=Origin,in=Origin|12976`]};export{e as default};

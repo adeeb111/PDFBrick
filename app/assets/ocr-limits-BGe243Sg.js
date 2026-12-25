@@ -1,0 +1,1 @@
+import{n as e}from"./time-limit-DMUQTTps.js";import{c as t}from"./i18n-BXY5gSan.js";var n=18e4,r=3e5;function i(r){return e(r,n,t(`Starting the text reader`),()=>void r.then(e=>e.terminate()).catch(()=>{}))}function a(n,i){return e(i,r,t(`Reading a page`),()=>void n.terminate().catch(()=>{}))}export{a as readLimited,i as startLimited};

@@ -1,0 +1,1 @@
+export{a as ownLangs}from"./ocr-langs-NIKRPSC4.js";

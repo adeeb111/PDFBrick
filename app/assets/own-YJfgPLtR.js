@@ -1,0 +1,1 @@
+export{t as chooseOwn,n as croppedSvg,r as drawingOf,i as framesAsWords,a as ownSize,o as pickOwnDrawing,s as saveForReuse,c as takeOwnDrops,l as toSave}from"./own-6UKBkUib.js";

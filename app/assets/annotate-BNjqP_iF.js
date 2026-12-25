@@ -1,0 +1,1 @@
+import{c as e}from"./i18n-BXY5gSan.js";async function t(t){t.goto(`draw`),t.toast(e(`Pen, highlighter, notes and stamps are in Draw.`))}export{t as run};

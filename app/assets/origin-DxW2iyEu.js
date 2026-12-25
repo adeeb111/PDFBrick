@@ -1,0 +1,1 @@
+export{t as MIME,n as basesOf,r as copyName,i as forgetOrigin,a as kindOf,o as moveOrigin,s as officeAgain,c as officeCopy,l as originOf,u as packageOf,d as rememberBases,f as rememberOrigin,p as rememberPackage,m as rememberSlides,h as rememberWithout,g as saveOffice,_ as share,v as slideSig,y as slidesOf,b as whereToSave,x as writeBack}from"./origin-BXzFcBN5.js";

@@ -1,0 +1,1 @@
+export{G as broken,K as cleanProtect,q as forbids,J as hasPassword,Y as isOn,X as locked,Z as passwordOk,Q as protectXml,$ as readProtect}from"./sheet-io-DWUgjkW1.js";

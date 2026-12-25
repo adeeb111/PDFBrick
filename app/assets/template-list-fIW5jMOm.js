@@ -1,0 +1,1 @@
+export{t as TEMPLATES}from"./template-list-CYhPzzTn.js";

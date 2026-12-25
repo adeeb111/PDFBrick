@@ -1,0 +1,1 @@
+export{t as chooseLangFromMenu}from"./langmenu-D7T-PuY1.js";

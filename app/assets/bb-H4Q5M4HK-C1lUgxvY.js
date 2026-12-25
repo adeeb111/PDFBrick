@@ -1,0 +1,1 @@
+var e={bbl:[``,[2092],[],[`barrel`]]};export{e as default};

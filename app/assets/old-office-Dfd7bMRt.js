@@ -1,0 +1,1 @@
+export{t as Locked,n as fromOld,r as isOld,i as leftWords}from"./old-office-B7r2vBbl.js";

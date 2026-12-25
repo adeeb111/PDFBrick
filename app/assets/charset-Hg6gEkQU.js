@@ -1,0 +1,1 @@
+export{t as agrees,n as asUtf8,r as forAnyPage,i as namesUtf8,a as read,o as saysUtf8}from"./charset-DicfPoFQ.js";

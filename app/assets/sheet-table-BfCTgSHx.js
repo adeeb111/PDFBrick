@@ -1,0 +1,1 @@
+export{t as boxOf,n as columns,r as renameColumn,i as renameTable,a as structured,o as tableXml,s as toFileStructured,c as validName}from"./sheet-table-dHJhT3tZ.js";

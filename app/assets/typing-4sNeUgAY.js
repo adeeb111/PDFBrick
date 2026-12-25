@@ -1,0 +1,1 @@
+var e=new Set;function t(){for(let t of e)t()}export{e as n,t};

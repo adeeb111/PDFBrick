@@ -1,0 +1,1 @@
+export{t as englishLines,n as has,r as language,i as loadPacks,a as nameOf,o as notEnglish,s as packsRead,c as readPack,l as scriptOf,u as setLanguage,d as template,f as tr}from"./lang-B_ZFnxTL.js";

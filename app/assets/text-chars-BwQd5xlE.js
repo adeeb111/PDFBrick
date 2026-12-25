@@ -1,0 +1,1 @@
+export{t as badness,n as buildRuns,r as byFonts,i as charRunsOf,a as closeChars,o as isBold,s as lies,c as marginWays,l as pageLetters,u as readingOrder,d as runsFrom,f as shownBox,p as standsShown}from"./text-chars-fOr-tmwn.js";

@@ -1,0 +1,1 @@
+export{t as ASK_V,n as FILL_WAIT,r as gentle,i as indexDocs,a as newestWords,o as pagesAsked,s as summarizeForAsk,c as withWords,l as wordsFor}from"./ask-docs-9jtXtqDN.js";

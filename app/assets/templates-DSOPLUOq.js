@@ -1,0 +1,1 @@
+export{t as TEMPLATES,n as blank,r as newBlockId}from"./templates-DvvS7RtM.js";

@@ -1,0 +1,1 @@
+export{t as askRemoveBlock,n as blockFor,r as blockItems,i as fillNav,a as followRef,o as freshenRefs,s as goTo,c as headingWords,l as headingsIn,u as insertXref,d as lockRefs,f as navWanted,p as notePages,m as putBlock,h as readBlocks,g as removeBlock,_ as saveBlock,v as setNavWanted,y as wireNav}from"./write-nav-Dt05Jth6.js";

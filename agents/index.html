@@ -1,0 +1,104 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PDF and Office tools for AI agents: free MCP server | PDFBrick</title>
+<meta name="description" content="Give your AI agent 66 PDF tools, and Word, Excel and PowerPoint files it can read and change, on your own PC. Free MCP server and command line for Windows.">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://static.cloudflareinsights.com; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self' https://cloudflareinsights.com; object-src 'none'; base-uri 'none'; form-action 'none'">
+<link rel="canonical" href="https://pdfbrick.com/agents/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="PDFBrick">
+<meta property="og:url" content="https://pdfbrick.com/agents/">
+<meta property="og:title" content="PDF and Office tools for AI agents: free MCP server">
+<meta property="og:description" content="Give your AI agent 66 PDF tools, and Word, Excel and PowerPoint files it can read and change, on your own PC. Free MCP server and command line for Windows.">
+<meta property="og:image" content="https://pdfbrick.com/assets/og.png">
+<meta property="og:image:width" content="1200"><meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#FFFFFF">
+<link rel="icon" href="/assets/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/assets/apple-touch-icon.png">
+<script src="/assets/theme.js"></script>
+<link rel="stylesheet" href="/assets/page.css">
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"PDFBrick","item":"https://pdfbrick.com/"},{"@type":"ListItem","position":2,"name":"For AI agents","item":"https://pdfbrick.com/agents/"}]}</script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"FAQPage","mainEntity":[{"@type":"Question","name":"Is it free?","acceptedAnswer":{"@type":"Answer","text":"Yes. PDFBrick is free and open source (Apache-2.0). There is no account, key or limit on calls."}},{"@type":"Question","name":"Does PDFBrick send my files to an AI?","acceptedAnswer":{"@type":"Answer","text":"No. PDFBrick works on your PC and has no server. An AI app you connect sees what it reads through PDFBrick, and may send that to its own service."}},{"@type":"Question","name":"Can an AI app delete or change my files?","acceptedAnswer":{"@type":"Answer","text":"Not through PDFBrick. It writes new files only, and only in the folder you allow."}},{"@type":"Question","name":"Does it work without MCP?","acceptedAnswer":{"@type":"Answer","text":"Yes. The same tools run from any script with pdfbrick.exe run, and answer in JSON."}}]}</script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"TechArticle","headline":"PDF and Office tools for AI agents","description":"How to connect an AI app to PDFBrick over MCP or the command line, what it can call, and what it cannot do.","url":"https://pdfbrick.com/agents/","dateModified":"2026-12-23","inLanguage":"en","author":{"@type":"Person","name":"Adeeb Khan"},"about":{"@id":"https://pdfbrick.com/#software"}}</script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header class="top"><div class="wrap"><a class="mark" href="/"><img src="/assets/icon.svg" alt="" width="30" height="30">PDFBrick</a>
+<nav aria-label="Site"><a href="/tools/">Tools</a><a href="/blog/">Blog</a><a href="/how-to-use.html">How to use</a><a href="/agents/" aria-current="page">AI agents</a><a href="/get">Windows app</a></nav>
+<button class="themeflip" type="button" data-theme-flip aria-label="Dark theme" aria-pressed="false" title="Light or dark"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8"/><path d="M12 4a8 8 0 0 1 0 16z" fill="currentColor"/></svg></button></div></header>
+<main id="main"><div class="wrap">
+<p class="crumbs"><a href="/">PDFBrick</a> / <span>For AI agents</span></p>
+<div class="agents">
+<div class="ahero"><div>
+<h1>PDF and Office tools for your AI agent</h1>
+<p class="dek">It reads, changes and checks your files through PDFBrick, on your PC. Your originals stay as they are.</p>
+<div class="cta"><a class="btn primary" href="#connect">Connect it</a><a class="btn plain" href="/get">Get the Windows app</a></div>
+<p class="meta-line">Free. No account, no key. MCP and command line.</p>
+</div>
+<figure class="run"><p class="ask">Make the notice period 60 days, then give me a PDF without the phone number.</p>
+<ol><li><span class="ok"><svg width="15" height="15" viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg></span><span><code>read_office</code> <span class="arg">agreement.docx</span><span class="res">8 parts read</span></span></li><li><span class="ok"><svg width="15" height="15" viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg></span><span><code>change_office</code> <span class="arg">30 days to 60 days</span><span class="res">1 place, as a tracked change</span></span></li><li><span class="ok"><svg width="15" height="15" viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg></span><span><code>run_tool</code> <span class="arg">office-to-pdf</span><span class="res">A PDF of it</span></span></li><li><span class="ok"><svg width="15" height="15" viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg></span><span><code>redact</code> <span class="arg">613-555-0142</span><span class="res">Removed, new file checked</span></span></li><li><span class="ok"><svg width="15" height="15" viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg></span><span><code>check_pdf</code> <span class="arg">1 page, holds “60 days”, no scripts</span><span class="res">3 of 3 pass</span></span></li></ol>
+<figcaption>A new Word file and a new PDF. <b>agreement.docx</b> is as it was.</figcaption></figure></div>
+<ul class="steps plainsteps"><li><span class="si"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3 5 6v6c0 4 3 7 7 9 4-2 7-5 7-9V6z"/><path d="m9 12 2 2 4-4"/></svg></span><span><b>One folder, your choice</b><span>Files anywhere else are refused.</span></span></li><li><span class="si"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M12 11v6M9 14h6"/></svg></span><span><b>New files only</b><span>Your original is never replaced.</span></span></li><li><span class="si"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="m8 12 3 3 5-6"/></svg></span><span><b>Words you hide</b><span>Names and amounts become [hidden 1].</span></span></li></ul>
+<h2 id="connect">Connect it</h2>
+<div class="split"><div><ol><li>Install the <a href="/get">Windows app</a>. Everything runs on your PC.</li><li>In PDFBrick, open <strong>Ask</strong> and choose <strong>Your agent</strong> at the top (or in <strong>Settings → Intelligence</strong>). It is off until you do. Ask stays, and answers offline.</li><li>Copy the settings shown there into your AI app. They hold the right path for your PC. Or start from one of these, with your Windows name in place of <code>YOU</code>.</li></ol></div><div><fieldset class="apps"><legend>Your AI app</legend><input type="radio" name="app" id="app-0" checked><label for="app-0">Claude, Cursor</label><input type="radio" name="app" id="app-1"><label for="app-1">VS Code</label><input type="radio" name="app" id="app-2"><label for="app-2">Claude Code</label><input type="radio" name="app" id="app-3"><label for="app-3">Codex</label><div class="appset" data-i="0"><p>In <code>%APPDATA%\Claude\claude_desktop_config.json</code> or <code>%USERPROFILE%\.cursor\mcp.json</code>:</p>
+<div class="code"><button class="copy" type="button" data-copy hidden>Copy</button><pre tabindex="0"><code>{
+  &quot;mcpServers&quot;: {
+    &quot;pdfbrick&quot;: {
+      &quot;command&quot;: &quot;C:\\Users\\YOU\\AppData\\Local\\PDFBrick\\pdfbrick.exe&quot;,
+      &quot;args&quot;: [&quot;mcp&quot;]
+    }
+  }
+}</code></pre></div></div><div class="appset" data-i="1"><p>In <code>.vscode\mcp.json</code>. The list is called <code>servers</code> here:</p>
+<div class="code"><button class="copy" type="button" data-copy hidden>Copy</button><pre tabindex="0"><code>{
+  &quot;servers&quot;: {
+    &quot;pdfbrick&quot;: {
+      &quot;type&quot;: &quot;stdio&quot;,
+      &quot;command&quot;: &quot;${env:LOCALAPPDATA}\\PDFBrick\\pdfbrick.exe&quot;,
+      &quot;args&quot;: [&quot;mcp&quot;]
+    }
+  }
+}</code></pre></div></div><div class="appset" data-i="2"><p>In PowerShell:</p>
+<div class="code"><button class="copy" type="button" data-copy hidden>Copy</button><pre tabindex="0"><code>claude mcp add --transport stdio --scope user pdfbrick '--' &quot;$env:LOCALAPPDATA\PDFBrick\pdfbrick.exe&quot; mcp</code></pre></div></div><div class="appset" data-i="3"><p>In <code>%USERPROFILE%\.codex\config.toml</code>. The longer time is for OCR on long scans:</p>
+<div class="code"><button class="copy" type="button" data-copy hidden>Copy</button><pre tabindex="0"><code>[mcp_servers.pdfbrick]
+command = 'C:\Users\YOU\AppData\Local\PDFBrick\pdfbrick.exe'
+args = [&quot;mcp&quot;]
+startup_timeout_sec = 30
+tool_timeout_sec = 960</code></pre></div></div></fieldset><p>This keeps the AI app to your Documents folder. For another one, add <code>&quot;--folder&quot;</code> and its full path to <code>args</code>. The folder has to exist.</p></div></div>
+<h2 id="tools">What it can call</h2>
+<div class="calls"><section><h3>Read</h3><dl><div><dt><code>read_text</code></dt><dd>A PDF's text, page by page</dd></div><div><dt><code>read_office</code></dt><dd>A Word, Excel or PowerPoint file: its text, cells with their formulas, slides</dd></div><div><dt><code>search_files</code></dt><dd>Which file and page hold some words, in a whole folder</dd></div><div><dt><code>page_pictures</code></dt><dd>Pages as pictures, so it can look at what it made</dd></div></dl></section><section><h3>Change</h3><dl><div><dt><code>change_office</code></dt><dd>Changes an Office file, into a new one. In Word as tracked changes</dd></div><div><dt><code>create_office</code></dt><dd>Makes slides, a workbook or a document; PDFBrick lays it out</dd></div><div><dt><code>fill_form</code></dt><dd>Puts answers into a form's fields</dd></div><div><dt><code>redact</code></dt><dd>Takes words, or details such as e-mail addresses, out for good</dd></div></dl></section><section><h3>Check</h3><dl><div><dt><code>check_pdf</code></dt><dd>Pages, words it must hold, fonts, scripts, signatures, size: each passes or fails</dd></div><div><dt><code>check_office</code></dt><dd>Errors in formulas, text that runs off a slide</dd></div></dl></section><section><h3>Everything else</h3><dl><div><dt><code>list_tools</code></dt><dd>Finds one of 66 tools by words, such as &quot;compress&quot;</dd></div><div><dt><code>tool_settings</code></dt><dd>Shows a tool's settings and their defaults</dd></div><div><dt><code>run_tool</code></dt><dd>Runs one, and writes the result as a new file</dd></div><div><dt><code>run_workflow</code></dt><dd>Runs a workflow you saved. PDFBrick asks you first</dd></div></dl></section></div>
+<p class="after">All of them, with every setting, as data: <a href="/agents/tools.json">tools.json</a>. Each call answers with data too, except <code>read_text</code>.</p>
+<h2 id="jobs">Jobs worth handing over</h2>
+<div class="tablewrap"><table><thead><tr><th>Job</th><th>Calls</th></tr></thead><tbody><tr><td>A scanned table into Excel</td><td><code>run_tool</code> <strong>ocr</strong>, then <code>run_tool</code> <strong>tables-to-excel</strong> on the result</td></tr><tr><td>Which contract says it?</td><td><code>search_files</code> with the words and the folder: file, page and the words around</td></tr><tr><td>Change a contract or a budget</td><td><code>read_office</code>, <code>change_office</code>, then <code>page_pictures</code> to look. You see each change when you open the file, and keep it or not</td></tr><tr><td>Make a deck</td><td><code>create_office</code> with what goes on each slide</td></tr><tr><td>Fill in a form</td><td><code>tool_settings</code> <strong>form-data</strong> with the file lists its fields, then <code>fill_form</code></td></tr><tr><td>Take names out before sharing</td><td><code>redact</code> with the words. If some of it cannot be taken out, it writes no file and says why</td></tr><tr><td>Run a saved workflow on a folder</td><td><code>run_workflow</code> with its .brickflow file. PDFBrick shows you the steps and the files; it runs only if you say yes</td></tr><tr><td>Make a PDF smaller</td><td><code>run_tool</code> <strong>compress</strong> with <code>level</code></td></tr><tr><td>A clean copy to send</td><td><code>run_tool</code> <strong>secure-export</strong>: it lists what it removed and what is still there</td></tr><tr><td>A gate before sending</td><td><code>check_pdf</code>: pages, words, fonts, no scripts. Each one passes or fails</td></tr></tbody></table></div>
+<h2 id="safe">What an AI app cannot do</h2>
+<div class="cannot"><ul><li><strong>Leave its folder.</strong> Files elsewhere are refused.</li><li><strong>Change or replace your files.</strong> Every result is a new file.</li><li><strong>Run a workflow without you.</strong> A window in PDFBrick names its steps, the files and where the results go. No answer in 2 minutes is a no. After a folder workflow you agreed to, its files are in the folder's Done or Review.</li><li><strong>Write programs or scripts.</strong> Files taken out of a PDF that are not documents, pictures or data get <code>.txt</code> after their name.</li><li><strong>See words you hide.</strong> Settings → Intelligence has a list for names, amounts or anything else. The app gets a mark such as <code>[hidden 1]</code> in their place, and in page pictures they are covered. A name is known with other signs between its words too (<code>Ann_Lee.pdf</code>, <code>ann-lee</code>), and an amount however it is written. Another form of a name (only its first word, or &quot;Lee, Ann&quot;) is not: add it to the list. It works for what goes through PDFBrick: an app that opens the file by itself still sees them.</li><li><strong>Upload anything through PDFBrick.</strong> It has no server. But what your AI app reads, it may send to its own service: that is between you and that app.</li></ul>
+<p>Turn it off in the same place, and a running job stops too.</p></div>
+<h2 id="guide">For your agent's own notes</h2>
+<p>Paste <a href="/agents/guide.md">this short guide</a> into your project's AGENTS.md or CLAUDE.md, so your agent knows when to use PDFBrick and how.</p>
+<h2 id="more">For more</h2>
+<details class="lesson-fold"><summary><h2>From a script</h2></summary><div id="cli"><p>The same tools, without an AI app or MCP. The program is not on PATH, so name it in full:</p>
+<div class="code"><button class="copy" type="button" data-copy hidden>Copy</button><pre tabindex="0"><code>$pdfbrick = &quot;$env:LOCALAPPDATA\PDFBrick\pdfbrick.exe&quot;
+&amp; $pdfbrick tools --json | Out-String
+&amp; $pdfbrick run ocr scan.pdf --lang eng -o scan-text.pdf --json | Out-String
+&amp; $pdfbrick check invoice.pdf --pages 1 --contains &quot;Invoice&quot; --json | Out-String</code></pre></div>
+<p><code>--json</code> prints one line for each file:</p>
+<div class="code"><button class="copy" type="button" data-copy hidden>Copy</button><pre tabindex="0"><code>{&quot;file&quot;:&quot;scan.pdf&quot;,&quot;ok&quot;:true,&quot;changed&quot;:true,&quot;wrote&quot;:[&quot;scan-text.pdf&quot;],&quot;messages&quot;:[],&quot;warnings&quot;:[]}</code></pre></div>
+<div class="tablewrap"><table><thead><tr><th>Exit code</th><th>Meaning</th></tr></thead><tbody><tr><td>0</td><td>Done</td></tr><tr><td>1</td><td>A file could not be done, or a check failed</td></tr><tr><td>2</td><td>The command was wrong</td></tr><tr><td>3</td><td>Stopped by the time limit</td></tr></tbody></table></div></div></details>
+<details class="lesson-fold"><summary><h2>Know the limits</h2></summary><div id="limits"><ul><li>Windows only. PDFBrick Web has no MCP and no command line.</li><li>17 tools are windows to work in, for a person, and cannot be called: Sign, Compare and Fill many forms are among them.</li><li><code>read_text</code> says when a page holds invisible, white or tiny text, text off the page, or words written as orders to an AI. It does not notice text covered by a shape or picture, cut off, or fully transparent.</li><li><code>read_text</code> gives about 60,000 characters at a time, then says which page to go on from.</li><li><code>search_files</code> looks at the newest 5,000 files of a folder, up to 400 in one call, and says where to go on.</li><li><code>redact</code> does not see words inside pictures. It asks before it goes on when a page could not be read. Look at the pages before you send the file.</li><li>Scans have no text until <code>ocr</code> has run.</li><li>Two jobs run at once. A third is told to try again. Looking up tools and settings never waits.</li><li>Old .doc, .xls and .ppt files are read, and a change to one is saved as .docx, .xlsx or .pptx. What does not come over is named.</li></ul></div></details>
+<h2 id="questions">Questions</h2>
+<details class="q"><summary>Is it free?</summary><p>Yes. PDFBrick is free and open source (Apache-2.0). There is no account, key or limit on calls.</p></details>
+<details class="q"><summary>Does PDFBrick send my files to an AI?</summary><p>No. PDFBrick works on your PC and has no server. An AI app you connect sees what it reads through PDFBrick, and may send that to its own service.</p></details>
+<details class="q"><summary>Can an AI app delete or change my files?</summary><p>Not through PDFBrick. It writes new files only, and only in the folder you allow.</p></details>
+<details class="q"><summary>Does it work without MCP?</summary><p>Yes. The same tools run from any script with pdfbrick.exe run, and answer in JSON.</p></details>
+<p class="sources">Checked against PDFBrick 1.3.0: <a href="https://github.com/adeeb111/PDFBrick/blob/v1.3.0/src-tauri/src/mcp.rs">src-tauri/src/mcp.rs</a>, <a href="https://github.com/adeeb111/PDFBrick/blob/v1.3.0/src-tauri/src/cli.rs">src-tauri/src/cli.rs</a>.</p>
+</div>
+<script src="/assets/agents.js"></script>
+</div></main>
+<footer class="foot"><div class="wrap"><nav aria-label="More">
+<a href="/tools/">All tools</a><a href="/blog/">Blog</a><a href="/how-to-use.html">How to use</a><a href="/agents/">For AI agents</a><a href="/theory-of-everything.html">Theory of Everything</a><a href="/product-facts.html">Product facts</a><a href="/privacy.html">Privacy</a><a href="/app/">Open PDFBrick Web</a>
+</nav><p>Read. Create. Understand. Automate. Publish. Free and open source.</p></div></footer>
+<!-- pdfbrick:web-analytics --><script type="module" src="https://static.cloudflareinsights.com/beacon.min.js" data-cf-beacon='{"token":"7755f6a533244bb2af9788538067a2f4"}'></script><!-- /pdfbrick:web-analytics -->
+</body>
+</html>

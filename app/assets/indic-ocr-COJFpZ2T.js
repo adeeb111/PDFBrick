@@ -1,0 +1,1 @@
+export{t as brokenIndic,n as letterPx,r as ocrLangOf,i as openReader,a as readBoxes,o as sharedReader,s as tidyOcr,c as warmReader}from"./indic-ocr-wFM5Pm4I.js";

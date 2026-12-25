@@ -1,0 +1,1 @@
+var e={xmas:[``,[2727],[],[`christmas`]]};export{e as default};

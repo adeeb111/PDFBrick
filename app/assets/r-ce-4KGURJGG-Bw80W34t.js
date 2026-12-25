@@ -1,0 +1,1 @@
+var e={Certainty:[`doubt|Certainty|44|s=Cognizer,o=Content|27768`],Ceasing_to_be:[]};export{e as default};

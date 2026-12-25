@@ -1,0 +1,1 @@
+export{t as designCheck}from"./design-check-BP8dVyof.js";

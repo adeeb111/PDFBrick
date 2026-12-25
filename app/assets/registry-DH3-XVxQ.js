@@ -1,0 +1,1 @@
+export{t as ALL_EXTS,n as BY_CONTENT,r as FORMATS,i as MENU_EXTS,a as byContent,o as decodeText,s as formatOf,c as looksLike,l as readText,u as routeOf,d as sniff,f as zipKind,p as zipNames}from"./registry-CKr8xYj5.js";
