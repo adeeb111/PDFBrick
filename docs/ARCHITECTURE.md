@@ -153,6 +153,11 @@ Scan Studio (`src/phone/scan.ts`, `src/scan/`) turns a scanner, a phone camera o
 (`src/capture/`) captures, marks up and makes a how-to. Form Studio (`src/forms/`) places and changes a PDF's form
 fields. Paper to Data (`src/paper/`) reads scanned tables and receipts into rows.
 
+Files between a phone and a PC (`src/pair/`): the PC shows a QR code with a room and a key, the phone reads it, and the
+two then talk directly (WebRTC). A small service (`services/pair`) only introduces them; what they say through it is locked
+with the key, which is only in the code, and no file goes there. While `PAIR` in `src/pair/link.ts` is empty, nothing in
+the app offers it.
+
 ## The Rust side of the Windows app
 
 `src-tauri/src/main.rs` starts the window and lists the commands the page may call. The others each do one thing:
