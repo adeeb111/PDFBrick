@@ -42,7 +42,7 @@ describe('Rotate and Remove pages ask which pages (PT-318)', () => {
 describe('PDFBrick Web offline (PT-316)', () => {
   it('registers the worker even when the load event has already fired', () => {
     const main = fs.readFileSync('src/main.ts', 'utf8');
-    expect(main).toMatch(/document\.readyState === 'complete'\) register\(\)/);
+    expect(main).toMatch(/document\.readyState === 'complete'\) later\(\)/); expect(main).toMatch(/const later = \(\) => setTimeout\(register,/);
   });
 });
 
