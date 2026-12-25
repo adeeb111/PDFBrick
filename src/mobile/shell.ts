@@ -447,10 +447,34 @@ let tapped: WeakRef<HTMLElement> | null = null;
 if (typeof addEventListener === 'function') addEventListener('pointerdown', e => { const b = (e.target as Element | null)?.closest?.<HTMLElement>('button, [role="button"], a[href]'); tapped = b ? new WeakRef(b) : null; }, true);
 
 /** A sheet that slides up from the bottom, closed by a tap outside it or the back of a choice. */
+/** A sheet is pulled down to close, by its top or, when its list is at its start, from anywhere on it. */
+function pullDown(wrap: HTMLElement, close: () => void) {
+  const s = wrap.querySelector<HTMLElement>('.mb-sheet')!; let from: { x: number; y: number; at: number } | null = null, by = 0, on = false;
+  const end = () => {
+    if (on && (by > 90 || (by > 30 && by / Math.max(1, performance.now() - from!.at) > 0.5))) close(); else s.style.translate = '';
+    from = null; on = false; by = 0;
+  };
+  s.addEventListener('touchstart', e => {
+    const el = e.target as Element; from = null;
+    if (e.touches.length !== 1 || el.closest('input, textarea, select, canvas, [contenteditable="true"]')) return;
+    /* (a list scrolled down is scrolled back up first) */
+    if (!el.closest('.mb-shead')) for (let x: Element | null = el; x && x !== wrap; x = x.parentElement) if (x.scrollTop > 0) return;
+    from = { x: e.touches[0].clientX, y: e.touches[0].clientY, at: performance.now() };
+  }, { passive: true });
+  s.addEventListener('touchmove', e => {
+    if (!from) return;
+    const dy = e.touches[0].clientY - from.y, dx = Math.abs(e.touches[0].clientX - from.x);
+    if (!on) { if (Math.abs(dy) < 6 && dx < 6) return; if (dy <= dx) { from = null; return; } on = true; }
+    if (e.cancelable) e.preventDefault();
+    by = Math.max(0, dy); s.style.translate = `0 ${by}px`;
+  }, { passive: false });
+  s.addEventListener('touchend', end); s.addEventListener('touchcancel', () => { by = 0; end(); });
+}
+
 export function sheet(title: string, body: string, wire: (s: HTMLElement, close: () => void) => void) {
   const wrap = document.createElement('div');
   wrap.className = 'mb-sheetwrap';
-  wrap.innerHTML = `<div class="mb-sheet" role="dialog" aria-modal="true" aria-label="${esc(title)}"><div class="mb-grip" aria-hidden="true"></div><h2>${esc(title)}</h2>${body}</div>`;
+  wrap.innerHTML = `<div class="mb-sheet" role="dialog" aria-modal="true" aria-label="${esc(title)}"><header class="mb-shead"><div class="mb-grip" aria-hidden="true"></div><h2>${esc(title)}</h2><button class="mb-icon press" data-sheetx aria-label="${esc(t('Close'))}">${I.close}</button></header>${body}</div>`;
   /* what opened it gets the focus back when it closes, unless something else took the focus meanwhile */
   const opener = document.activeElement instanceof HTMLElement && document.activeElement !== document.body ? document.activeElement : tapped?.deref()?.isConnected ? tapped.deref()! : null;
   document.body.append(wrap);
@@ -460,7 +484,8 @@ export function sheet(title: string, body: string, wire: (s: HTMLElement, close:
     wrap.remove();
     if (opener?.isConnected && (inside || !document.activeElement || document.activeElement === document.body)) opener.focus({ preventScroll: true });
   };
-  wrap.addEventListener('click', e => { if (e.target === wrap) close(); });
+  wrap.addEventListener('click', e => { if (e.target === wrap || (e.target as Element).closest('[data-sheetx]')) { e.stopPropagation(); close(); } });
+  pullDown(wrap, close);
   /* a keyboard (or a phone's Escape) closes it too, and focus starts inside it rather than on the screen behind;
      one Escape closes only this sheet, not a toast as well */
   wrap.addEventListener('keydown', e => { if (e.key === 'Escape') { e.preventDefault(); close(); } });
