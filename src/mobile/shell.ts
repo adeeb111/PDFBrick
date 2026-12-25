@@ -464,11 +464,12 @@ function pullDown(wrap: HTMLElement, close: () => void) {
   s.addEventListener('touchmove', e => {
     if (!from) return;
     const dy = e.touches[0].clientY - from.y, dx = Math.abs(e.touches[0].clientX - from.x);
+    /* (Safari gives the finger to its own scrolling unless the very first move is kept from it) */
+    if (e.cancelable && (on || dy > dx)) e.preventDefault();
     if (!on) { if (Math.abs(dy) < 6 && dx < 6) return; if (dy <= dx) { from = null; return; } on = true; }
-    if (e.cancelable) e.preventDefault();
     by = Math.max(0, dy); s.style.translate = `0 ${by}px`;
   }, { passive: false });
-  s.addEventListener('touchend', end); s.addEventListener('touchcancel', () => { by = 0; end(); });
+  s.addEventListener('touchend', end); s.addEventListener('touchcancel', end);
 }
 
 export function sheet(title: string, body: string, wire: (s: HTMLElement, close: () => void) => void) {
