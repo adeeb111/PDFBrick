@@ -2,10 +2,10 @@
   "$schema": "http://cyclonedx.org/schema/bom-1.5.schema.json",
   "bomFormat": "CycloneDX",
   "specVersion": "1.5",
-  "serialNumber": "urn:uuid:a0617925-f539-4556-8fbe-7f2bbe331680",
+  "serialNumber": "urn:uuid:a5935900-f408-4f18-8f7d-1a39dde7e65f",
   "version": 1,
   "metadata": {
-    "timestamp": "2026-12-22T00:58:12.631Z",
+    "timestamp": "2026-12-25T18:13:26.704Z",
     "lifecycles": [
       {
         "phase": "build"
@@ -21,7 +21,7 @@
     "component": {
       "bom-ref": "pdfbrick@1.3.0",
       "type": "library",
-      "name": "PDFBrick",
+      "name": "pdfbrick",
       "version": "1.3.0",
       "scope": "required",
       "description": "PDFBrick: Read. Create. Understand. Automate. Publish. Offline, on your own computer.",
@@ -3131,6 +3131,52 @@
       ]
     },
     {
+      "bom-ref": "jsqr@1.4.0",
+      "type": "library",
+      "name": "jsqr",
+      "version": "1.4.0",
+      "scope": "required",
+      "description": "A pure javascript QR code reading library that takes in raw images and will locate, extract and parse any QR code found within.",
+      "purl": "pkg:npm/jsqr@1.4.0",
+      "properties": [
+        {
+          "name": "cdx:npm:package:path",
+          "value": "node_modules/jsqr"
+        }
+      ],
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://registry.npmjs.org/jsqr/-/jsqr-1.4.0.tgz"
+        },
+        {
+          "type": "vcs",
+          "url": "git+https://github.com/cozmo/jsQR.git"
+        },
+        {
+          "type": "website",
+          "url": "https://github.com/cozmo/jsQR#readme"
+        },
+        {
+          "type": "issue-tracker",
+          "url": "https://github.com/cozmo/jsQR/issues"
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA-512",
+          "content": "7712e86fbabae578360efb2d624469918b662a6dac3c9f68161ae19ae753d5d66f34515396ba1a8b70164a92decbfc39bcc70b057460389b1b5e974df47cd4fc"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "Apache-2.0"
+          }
+        }
+      ]
+    },
+    {
       "bom-ref": "jstat@1.9.6",
       "type": "library",
       "name": "jstat",
@@ -4831,6 +4877,7 @@
         "highlight.js@11.12.0",
         "hyparquet@1.33.2",
         "imagetracerjs@1.2.6",
+        "jsqr@1.4.0",
         "marked@15.0.12",
         "mp4-muxer@5.2.2",
         "node-forge@1.4.5",
@@ -5191,6 +5238,10 @@
     },
     {
       "ref": "is-url@1.2.4",
+      "dependsOn": []
+    },
+    {
+      "ref": "jsqr@1.4.0",
       "dependsOn": []
     },
     {

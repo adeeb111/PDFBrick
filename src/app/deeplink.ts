@@ -29,6 +29,15 @@ export async function openFromLink() {
     document.querySelector('.welcome')?.remove();
     return (await import('../mobile/install')).showInstall();
   }
+  /* a PC's "From my phone" code, read with the phone's own camera (src/pair) */
+  if (location.hash.startsWith('#pair=')) {
+    const L = await import('../pair/link'), code = L.readCode(location.hash, '');
+    history.replaceState(null, '', location.pathname + location.search);
+    try { localStorage.setItem('pdfbrick.welcomed', '1'); } catch { /* not fatal */ }
+    document.querySelector('.welcome')?.remove();
+    if (code && L.pairReady()) await (await import('../pair/phone')).toPc(undefined, code);
+    return;
+  }
   const o = /^#open=([\w-]+)$/.exec(location.hash);
   if (o && OPENS.has(o[1])) return openPart(o[1]);
   const m = /^#tool=([\w-]+)$/.exec(location.hash);

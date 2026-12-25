@@ -6,6 +6,7 @@
 import { state, controller, renderer, onRefresh, type SearchHit } from '../app/state';
 import { esc, toast } from '../app/dom';
 import { icons } from '../ui/icons';
+import { saveOffer, saveNow, putAwayOffer } from './install';
 import { toolIcon } from '../ui/tool-icons';
 import { toolById, TOOLS, visible } from '../tools/registry';
 import { GROUPS } from '../tools/types';
@@ -322,7 +323,7 @@ const toolRow = (id: string) => { const tool = toolById(id); return tool ? `<a c
 
 function showHome() {
   shownRev = ''; stopPages();
-  const rows = recentRows(), make = MAKE(), of = (id: string) => make.find(m => m[0] === id)!;
+  const offer = saveOffer(), rows = recentRows(), make = MAKE(), of = (id: string) => make.find(m => m[0] === id)!;
   const big = (at: string, ic: string, l: string, on = false) => `<button class="mb-big press${on ? ' on' : ''}" ${at}>${ic}<span>${esc(l)}</span></button>`;
   const tabBtn = (k: string, ic: string, l: string, on = false) => `<button class="mb-tab press" data-m="${k}"${on ? ' aria-current="page"' : ''}>${ic}<span>${esc(l)}</span></button>`;
   const body = tab === 'files'
@@ -330,6 +331,7 @@ function showHome() {
     : tab === 'tools'
     ? `<h1 class="mb-title">${esc(t('Tools'))}</h1><div class="mb-tools">${EVERYDAY.map(toolRow).join('')}</div>${GROUPS.map(g => ({ g, list: TOOLS.filter(x => x.group === g.id && visible(x) && !EVERYDAY.includes(x.id)) })).filter(x => x.list.length).map(x => `<h2>${esc(x.g.label)}</h2><div class="mb-tools">${x.list.map(y => toolRow(y.id)).join('')}</div>`).join('')}`
     : `<div class="mb-bigs">${big('data-m="open"', I.folder, t('Open file'), true)}${big('data-make="scan"', of('scan')[2], t('Scan paper'))}</div>
+      ${offer ? `<div class="mb-saveapp"><button class="press" data-m="saveapp">${I.save}<span><b>${esc(offer)}</b><small>${esc(t('Opens like an app, works offline'))}</small></span></button><button class="mb-icon press" data-m="nosave" aria-label="${esc(t('Hide this'))}">${I.close}</button></div>` : ''}
       <h2>${esc(t('New'))}</h2>
       <div class="mb-new">${([['write', t('Write')], ['sheets', t('Sheet')], ['slides', t('Slides')], ['draw', t('Draw')], ['notes', t('Note')]] as const).map(([id, l]) => `<button class="mb-mk press" data-make="${id}"><span>${of(id)[2]}</span>${esc(l)}</button>`).join('')}</div>
       <div class="mb-h"><h2>${esc(t('Recent'))}</h2>${rows.length > 5 ? `<button class="press" data-m="seeall">${esc(t('See all'))}</button>` : ''}</div>
@@ -550,6 +552,8 @@ async function onClick(e: MouseEvent) {
   else if (m === 'tools') toolsSheet();
   else if (m === 'menu') menuSheet();
   else if (m === 'tab-home' || m === 'tab-tools' || m === 'tab-files' || m === 'seeall') { tab = m === 'tab-home' ? 'home' : m === 'tab-tools' ? 'tools' : 'files'; fileQuery = ''; lastHome = ''; showHome(); root.querySelector<HTMLElement>('.mb-home')?.scrollTo(0, 0); }
+  else if (m === 'saveapp') saveNow();
+  else if (m === 'nosave') { putAwayOffer(); lastHome = ''; showHome(); }
   else if (m === 'search') searchSheet();
   else if (m === 'goto') await gotoPage();
   else if (m === 'find') findSheet();

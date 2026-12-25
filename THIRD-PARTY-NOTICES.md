@@ -71,6 +71,7 @@ PDFBrick ships the packages below (production dependencies, exact versions, from
 | imagetracerjs | 1.2.6 | Unlicense |
 | is-reference | 3.0.3 | MIT |
 | is-url | 1.2.4 | MIT |
+| jsqr | 1.4.0 | Apache-2.0 |
 | jstat | 1.9.6 | MIT |
 | locate-character | 3.0.0 | MIT |
 | magic-string | 0.30.21 | MIT |
