@@ -13,7 +13,7 @@ import { state, unsavedElsewhere, studioUnsaved } from '../app/state';
 import { keepBook } from '../app/sheet-copies';
 import { onPhone } from '../app/kept';
 import { Calc, show, FILL, typedCommas, typedHere, renameRefs, chartText, chartNum, addr, colName, colIndex, sheetRef, formulaSteps, takenFormula, dataText, Err, literal, parseRef, type Val } from './formula';
-import { below, newSheet, tableSheet, sheetName, key, unkey, isLive, lineMoves, type LineMove, type FilterCond, used, parseDelimited, shiftRefs, shiftFormula, moveRefs, renameSheet, removeSheet, copySheet, MAX_INDENT, sheetNameProblem, toDelimited, readXlsx, writeNotes, bookToJson, bookFromJson, readNotes, MAX_SHEETS, type Sheet, type Style, type Edge } from './sheet-io';
+import { below, newSheet, tableSheet, sheetName, key, unkey, isLive, lineMoves, type LineMove, type FilterCond, used, parseDelimited, shiftRefs, shiftFormula, moveRefs, renameSheet, removeSheet, copySheet, MAX_INDENT, sheetNameProblem, toDelimited, readXlsx, writeNotes, bookToJson, bookFromJson, readNotes, MAX_SHEETS, type Sheet, type Style, type Edge, bookOfCopy } from './sheet-io';
 import { currentProject, keepWorkbook, noteShift, forgetShifts, type Workbook } from '../project/project';
 import { Stamper } from '../tools/_text';
 import { missingSentence } from '../text/line';
@@ -258,7 +258,7 @@ export function openSheet(file?: { name: string; bytes: Uint8Array }, wb?: Workb
     const prev = undo.at(-1) ?? [];
     return book.map((s, i) => { const t = JSON.stringify({ ...s, cells: [...s.cells], styles: [...s.styles], colW: [...s.colW] }); return prev[i] === t ? prev[i] : prev.find(x => x === t) ?? t; });
   };
-  const restore = (j: string[]) => { book = j.map(t => JSON.parse(t) as { name: string; cells: [string, string][]; styles: [string, Style][]; colW: [number, number][]; freeze: boolean }).map(s => ({ ...s, cells: new Map(s.cells), styles: new Map(s.styles), colW: new Map(s.colW) })); cur = Math.min(cur, book.length - 1); };
+  const restore = (j: string[]) => { book = bookOfCopy(j); cur = Math.min(cur, book.length - 1); };
   /** The workbook as last saved (or opened): undone back to it, nothing is unsaved. */
   let savedSnap: string[] | null = null;
   const stepTo = (from: string[][], to: string[][]) => { const now = snap(), next = from.pop()!; if (from === undo) uncut(next); if (!dirty) savedSnap = now; to.push(now); restore(next); dirty = !savedSnap || next.length !== savedSnap.length || next.some((s, i) => s !== savedSnap![i]); edits++; };
@@ -2623,6 +2623,8 @@ export function openSheet(file?: { name: string; bytes: Uint8Array }, wb?: Workb
      PDFBrick does not edit (charts, pivot tables, comments, macros…) comes back as it was */
   const pkg = opts.repack && file ? file.bytes : undefined;
   const xlsxBytes = () => workbookFile(book, calc, name, pkg);
+  /* (a phone's Share asks for it: phone/share.ts) */
+  el.addEventListener('pdfbrick:book', e => { finishEdit(true); (e as CustomEvent<(name: string, make: () => Uint8Array) => void>).detail(name, xlsxBytes); });
 
   /* the bytes last saved (or the file as opened): Ctrl+S with nothing changed since writes them again at once, instead
      of working out a large workbook again (seconds for 30,000 rows) */

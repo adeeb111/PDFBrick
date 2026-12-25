@@ -11149,5 +11149,25 @@
     "one": "dans {n} jour",
     "many": "dans {n} jours",
     "other": "dans {n} jours"
+  },
+  "A plain text file": "Un simple fichier texte",
+  "As a PDF, a PowerPoint file, pictures or words": "En PDF, fichier PowerPoint, images ou texte",
+  "As a PDF, a Word file, pictures or words": "En PDF, fichier Word, images ou texte",
+  "Each page as a photo, for chats": "Chaque page en photo, pour les discussions",
+  "Excel file": "Fichier Excel",
+  "Getting it ready…": "Préparation…",
+  "Looks the same everywhere": "Identique partout",
+  "No words were found in this file.": "Aucun mot trouvé dans ce fichier.",
+  "Only the words": "Seulement le texte",
+  "Pictures can be made of up to {n} pages.": "Les images sont possibles jusqu’à {n} pages.",
+  "PowerPoint file": "Fichier PowerPoint",
+  "Share {name}": "Partager {name}",
+  "They can change it": "Modifiable par l’autre personne",
+  "Word file": "Fichier Word",
+  "{name} is ready.": "{name} est prêt.",
+  "{n} picture is ready.|{n} pictures are ready.": {
+    "one": "{n} image est prête.",
+    "many": "{n} images sont prêtes.",
+    "other": "{n} images sont prêtes."
   }
 }

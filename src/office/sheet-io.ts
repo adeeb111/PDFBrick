@@ -832,6 +832,9 @@ function typedIn(s: Sheet, k: string, raw: string, heads: Set<string>): { lv: Re
   const lv = raw && !raw.startsWith('=') && !heads.has(k) && s.styles.get(k)?.fmt !== 'text' && (!/^\s*-?0\d/.test(raw) || /^\s*0\d[:/]/.test(raw)) && !/^\s*[-+]?\d{16,}\s*$/.test(raw) ? literalAs(raw, s.styles.get(k)?.fmt) : null;
   return { lv, tf: typeof lv === 'number' && !s.styles.get(k)?.fmt ? typedFmt(raw) : undefined };
 }
+/** The sheets of a workbook as its undo steps and its copies keep them (one JSON text a sheet). */
+export const bookOfCopy = (j: string[]): Sheet[] => j.map(t => JSON.parse(t) as Omit<Sheet, 'cells' | 'styles' | 'colW'> & { cells: [string, string][]; styles: [string, Style][]; colW: [number, number][] }).map(s => ({ ...s, cells: new Map(s.cells), styles: new Map(s.styles), colW: new Map(s.colW) }));
+
 /** Whether writeXlsx gives the cell at `k` a number format of its own from what was typed in it (so its look in the
  *  file is not its style alone). */
 export function typedLook(s: Sheet, k: string): boolean {

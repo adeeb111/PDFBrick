@@ -2,6 +2,7 @@
 // copy stays after a save or a close and is what Recent on the phone's home screen opens again.
 import { recovery, type RecoveryMeta } from '../core/recovery';
 import { controller, renderer } from './state';
+import { drawings } from '../draw/store';
 
 const KEPT = 'kept:';
 export const isKept = (key: string) => key.startsWith(KEPT);
@@ -25,17 +26,48 @@ export async function makeRoom() {
 
 /** How much of a file's text is kept beside it for finding it. */
 const WORDS = 20_000;
-/** A small picture of a PDF's first page and its words, for Files. Written beside its copy, so the list shows and finds
+const FACE = 320;
+/** The canvas a small picture is drawn on: as wide as a card needs, and no taller than a page. */
+function paper(ratio: number) {
+  const c = document.createElement('canvas'); c.width = FACE; c.height = Math.min(Math.round(FACE * 1.3), Math.round(FACE * ratio));
+  const g = c.getContext('2d')!; g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height);
+  return { c, g };
+}
+const loaded = async (src: string) => { const i = new Image(); i.src = src; await i.decode(); return i; };
+const plainWords = (s: string) => s.replace(/\s+/g, ' ').trim().slice(0, WORDS);
+/** A small picture of a file's first page and its words, for Files. Written beside its copy, so the list shows and finds
  *  it without opening it; made again at every change, so words taken out of the file are not kept here. */
-export async function drawFace(docId: string) {
+export async function drawFace(docId: string, kind: 'pdf' | 'doc' | 'ppt' = 'pdf') {
   try {
-    const rev = controller.current(docId), doc = await renderer.sync(docId, rev.id, rev.bytes), s = doc.doc.pages[0].size, w = 120;
-    const img = new Image(); img.src = await renderer.page(docId, 0, w / s.width); await img.decode();
-    const c = document.createElement('canvas'), h = Math.min(Math.round(w * 1.3), Math.round(w * s.height / s.width)); c.width = w; c.height = h;
-    const g = c.getContext('2d')!; g.fillStyle = '#fff'; g.fillRect(0, 0, w, h); g.drawImage(img, 0, 0, w, w * s.height / s.width);
+    const rev = controller.current(docId), made = kind !== 'pdf';
+    /* (what is written lies over the page until the file is saved: the page without its earlier print, then the writing) */
+    const bytes = made ? await (await import('../draw/pdf')).withoutArt(rev.bytes) : rev.bytes, id = bytes === rev.bytes ? docId : `${docId}#base`;
+    const doc = await renderer.sync(id, rev.id, bytes), s = doc.doc.pages[0].size, tall = FACE * s.height / s.width;
+    const { c, g } = paper(s.height / s.width); g.drawImage(await loaded(await renderer.page(id, 0, FACE / s.width)), 0, 0, FACE, tall);
     let words = '';
-    for (let i = 0; i < doc.doc.pages.length && words.length < WORDS; i++) words += ` ${await renderer.pageText(docId, i)}`;
-    const k = keys.get(docId); if (k) await recovery.tag(k, { face: c.toDataURL('image/jpeg', 0.7), words: words.replace(/\s+/g, ' ').trim().slice(0, WORDS) });
+    if (made) {
+      const { toPrims, toSvg } = await import('../draw/display');
+      const art = toSvg(toPrims(drawings.page(docId, 0), { notes: false, drawing: true }), new Set());
+      g.drawImage(await loaded(`data:image/svg+xml;charset=utf-8,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="${FACE * 2}" height="${tall * 2}" viewBox="0 0 ${s.width} ${s.height}">${art}</svg>`)}`), 0, 0, FACE, tall);
+      for (const p of [...drawings.allPages(docId).entries()].sort((a, b) => a[0] - b[0])) for (const f of p[1].frames) if (words.length < WORDS) words += ` ${new DOMParser().parseFromString(f.html.replace(/<(\/p|\/h\d|\/li|\/td|br)\b/gi, ' $&'), 'text/html').body.textContent ?? ''}`;
+    } else for (let i = 0; i < doc.doc.pages.length && words.length < WORDS; i++) words += ` ${await renderer.pageText(docId, i)}`;
+    const k = keys.get(docId); if (k) await recovery.tag(k, { face: c.toDataURL('image/jpeg', 0.7), words: plainWords(words) });
+  } catch { /* the kind of file is shown instead */ }
+}
+/** The same for a workbook: the top left of its first sheet. */
+export async function drawBookFace(key: string, sheets: string[]) {
+  try {
+    const [{ bookOfCopy, key: at }, { bookCalc }] = await Promise.all([import('../office/sheet-io'), import('../office/book-calc')]);
+    const book = bookOfCopy(sheets), first = book[0], calc = bookCalc(() => book), { c, g } = paper(1.3), w = FACE / 3, h = 32;
+    g.strokeStyle = '#d5d8dd'; g.fillStyle = '#16181d'; g.font = '19px sans-serif'; g.textBaseline = 'middle';
+    for (let r = 0; r * h < c.height; r++) for (let k = 0; k < 3; k++) {
+      g.strokeRect(k * w + 0.5, r * h + 0.5, w, h);
+      if (!first.cells.get(at(r, k))) continue;
+      const v = calc.value(first.name, r, k), x = String(v ?? ''), num = typeof v === 'number';
+      g.save(); g.beginPath(); g.rect(k * w, r * h, w - 4, h); g.clip(); g.textAlign = num ? 'right' : 'left'; g.fillText(x, num ? (k + 1) * w - 7 : k * w + 7, r * h + h / 2 + 1); g.restore();
+    }
+    let words = ''; for (const s of book) for (const v of s.cells.values()) if (words.length < WORDS && !v.startsWith('=')) words += ` ${v}`;
+    await recovery.tag(key, { face: c.toDataURL('image/jpeg', 0.7), words: plainWords(words) });
   } catch { /* the kind of file is shown instead */ }
 }
 

@@ -120,12 +120,18 @@ export function openSign() {
 /** The phone's own Share (nearby sharing, email…) for the file in view, where it exists. */
 export const canShareFiles = () => { try { return !!navigator.canShare?.({ files: [new File([new Uint8Array(1)], 'a.pdf', { type: 'application/pdf' })] }); } catch { return false; } };
 
+/** The document as it goes to someone else: what is drawn or typed is in it, hidden slides are not. Null when the person
+ *  stopped at a test that fails. */
+export async function shareBytes(id: string): Promise<Uint8Array | null> {
+  if (!(await (await import('./doc-tests')).mayPublish(id, 'share'))) return null;
+  keepTyping();
+  if (drawings.isDirty(id)) { const { commitDrawings } = await import('../draw/commit'); if (!(await commitDrawings(id, 'editable', true))) return null; }
+  const H = await import('../office/hidden-slides'), hid = H.hiddenSlides(id);
+  return hid.length ? H.withoutHidden(id, hid) : controller.current(id).bytes.slice();
+}
 export async function shareActive() {
   const id = state.activeDoc; if (!id) return;
-  if (!(await (await import('./doc-tests')).mayPublish(id, 'share'))) return;
-  keepTyping();
-  if (drawings.isDirty(id)) { const { commitDrawings } = await import('../draw/commit'); if (!(await commitDrawings(id, 'editable', true))) return; }
-  const H = await import('../office/hidden-slides'), hid = H.hiddenSlides(id), out = hid.length ? await H.withoutHidden(id, hid) : controller.current(id).bytes.slice();
+  const out = await shareBytes(id); if (!out) return;
   const d = controller.get(id), file = new File([out as BlobPart], /\.pdf$/i.test(d.name) ? d.name : `${d.name}.pdf`, { type: 'application/pdf' });
   try { await navigator.share({ files: [file], title: d.name }); }
   catch (e) { if ((e as Error).name !== 'AbortError') toast(t('Could not share: {reason}', { reason: (e as Error).message }), 'bad'); }
