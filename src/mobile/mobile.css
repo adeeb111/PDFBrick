@@ -344,3 +344,4 @@ body.mobile .phw > .pop .tg i { width: auto; height: auto; aspect-ratio: 1; }
 .at-ic:empty { visibility: hidden; }
 .mb-filefind { margin-bottom: 14px; }
 .mb-docrow[hidden] { display: none; }
+.mb-face { flex: none; width: 44px; height: 56px; object-fit: cover; object-position: top; border-radius: 5px; background: #fff; box-shadow: 0 0 0 1px var(--line); }

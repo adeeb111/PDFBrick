@@ -2,16 +2,18 @@
 // several separate items are (receipts or photos laid on one scanner glass), and whether two pages are the same
 // (scanned twice). Worked out on a small copy of the picture, so it is quick on large photos.
 
+import { findSheet, follow, type Sheet } from './edges';
+
 export type Pt = { x: number; y: number };
 const SIZE = 360;
 
 /** A small copy of the picture and its scale each way (picture pixels per small pixel): a very wide or tall picture
  *  keeps at least 8 pixels on its short side, so the two scales then differ. */
-export function small(img: ImageBitmap | HTMLCanvasElement | OffscreenCanvas) {
-  const k = Math.max(img.width, img.height) / SIZE, w = Math.max(8, Math.round(img.width / k)), h = Math.max(8, Math.round(img.height / k));
+export function small(img: ImageBitmap | HTMLCanvasElement | OffscreenCanvas, size = SIZE, iw = img.width, ih = img.height) {
+  const k = Math.max(iw, ih) / size, w = Math.max(8, Math.round(iw / k)), h = Math.max(8, Math.round(ih / k));
   const c = new OffscreenCanvas(w, h), g = c.getContext('2d', { willReadFrequently: true })!;
   g.drawImage(img as CanvasImageSource, 0, 0, w, h);
-  return { d: g.getImageData(0, 0, w, h).data, w, h, kx: img.width / w, ky: img.height / h };
+  return { d: g.getImageData(0, 0, w, h).data, w, h, kx: iw / w, ky: ih / h };
 }
 
 /** Which small pixels differ from the background (the colour round the picture's edge), by Otsu's threshold on how far
@@ -72,11 +74,18 @@ function regions(m: Uint8Array, w: number, h: number) {
   return out.sort((p, q) => q.n - p.n);
 }
 
-/** The page's four corners (top-left, top-right, bottom-right, bottom-left) in picture pixels, or null when no page
- *  stands out from the background (a page filling the whole picture, or a busy background). */
-export function findPage(img: ImageBitmap): Pt[] | null {
+/** The page's four corners (top-left, top-right, bottom-right, bottom-left) in picture pixels, with how its sides bow
+ *  (a folded or curled sheet), or null when no page stands out (a page filling the whole picture). */
+export function findPage(img: ImageBitmap): Sheet | null {
+  // by its straight edges first: that works among other papers and on a table of any colour
+  const s = small(img, 240), f = findSheet(s.d, s.w, s.h);
+  if (f) {
+    const m = small(img, 480), up = (p: Pt) => ({ x: p.x * s.kx / m.kx, y: p.y * s.ky / m.ky }), out = follow(m.d, m.w, m.h, f.quad.map(up)), full = (p: Pt) => ({ x: p.x * m.kx, y: p.y * m.ky });
+    return { quad: out.quad.map(full).map(p => ({ x: Math.max(0, Math.min(img.width, p.x)), y: Math.max(0, Math.min(img.height, p.y)) })), bends: out.bends?.map(b => b.map(full)) ?? null };
+  }
+  // else by colour: one sheet on a plain background, even with a torn or rounded edge
   const { d, w, h, kx, ky } = small(img), q = pageCorners(d, w, h);
-  return q && q.map(p => ({ x: p.x * kx, y: p.y * ky }));
+  return q && { quad: q.map(p => ({ x: p.x * kx, y: p.y * ky })), bends: null };
 }
 
 /** findPage on the small picture's pixels (RGBA, w x h): the corners in its own pixels. */
