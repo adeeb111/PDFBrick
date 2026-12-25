@@ -331,7 +331,7 @@ export async function openScanner(given?: (Blob | ImageBitmap)[]) {
       const o = phone && a === 'make' ? { dupes: true, qr: false, ocr: false } : await askForm(tn(shots.length, 'Make a PDF of {n} page', 'Make a PDF of {n} pages'), [
         { k: 'check', id: 'dupes', label: t('Leave out pages scanned twice'), value: true },
         { k: 'check', id: 'qr', label: t('Start a new document at each sheet with a QR code (separator sheets are left out)'), value: false },
-        { k: 'check', id: 'ocr', label: t('Make the text searchable (OCR; takes a little while)'), value: false },
+        ...(phone ? [] : [{ k: 'check' as const, id: 'ocr', label: t('Make the text searchable (OCR; takes a little while)'), value: false }]),
       ], t('Make PDF'));
       if (!o) return;
       const btn = el.querySelector<HTMLButtonElement>('[data-a="make"]')!; btn.disabled = true; btn.textContent = t('Making…');
@@ -395,13 +395,14 @@ export async function openScanner(given?: (Blob | ImageBitmap)[]) {
           files.push({ name: `${name}${docs.length > 1 ? ` (${n + 1})` : ''}.pdf`, bytes });
         }
         const { openFiles } = await import('../app/actions');
-        await openFiles(files);
+        const opened = await openFiles(files);
         const { controller } = await import('../app/state'); for (const d of controller.list().slice(-files.length)) d.savedRevisionId = null;
         close();
         const kept = docs.reduce((s2, g2) => s2 + g2.length, 0);
         const left = [twice.length ? t('Left out as scanned twice: {pages}.', { pages: twice.join(', ') }) : '', seps.length ? tn(seps.length, 'Left out as separator sheet: page {pages}.', 'Left out as separator sheets: pages {pages}.', { pages: seps.join(', ') }) : ''].filter(Boolean).join(' ');
         const done = docs.length > 1 ? tn(kept, '{n} page scanned into {docs} documents.', '{n} pages scanned into {docs} documents.', { docs: docs.length }) : tn(kept, '{n} page scanned.', '{n} pages scanned.');
-        toast(scannedNote(done, left));
+        /* (a phone reads the text by itself, and the card says so; a page left out is still said) */
+        if (phone) { (await import('./read-scan')).readScans(opened); if (left) toast(scannedNote(done, left)); } else toast(scannedNote(done, left));
       } catch (err) { btn.disabled = false; btn.textContent = makeWords; toast(t('The PDF could not be made: {reason}', { reason: (err as Error).message }), 'bad'); }
     }
   });

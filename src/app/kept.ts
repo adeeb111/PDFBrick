@@ -23,14 +23,19 @@ export async function makeRoom() {
   for (const m of plain.slice(OPENED)) await recovery.remove(m.key);
 }
 
-/** A small picture of a PDF's first page, for Files. Written beside its copy, so the list shows it without opening it. */
+/** How much of a file's text is kept beside it for finding it. */
+const WORDS = 20_000;
+/** A small picture of a PDF's first page and its words, for Files. Written beside its copy, so the list shows and finds
+ *  it without opening it; made again at every change, so words taken out of the file are not kept here. */
 export async function drawFace(docId: string) {
   try {
     const rev = controller.current(docId), doc = await renderer.sync(docId, rev.id, rev.bytes), s = doc.doc.pages[0].size, w = 120;
     const img = new Image(); img.src = await renderer.page(docId, 0, w / s.width); await img.decode();
     const c = document.createElement('canvas'), h = Math.min(Math.round(w * 1.3), Math.round(w * s.height / s.width)); c.width = w; c.height = h;
     const g = c.getContext('2d')!; g.fillStyle = '#fff'; g.fillRect(0, 0, w, h); g.drawImage(img, 0, 0, w, w * s.height / s.width);
-    const k = keys.get(docId); if (k) await recovery.face(k, c.toDataURL('image/jpeg', 0.7));
+    let words = '';
+    for (let i = 0; i < doc.doc.pages.length && words.length < WORDS; i++) words += ` ${await renderer.pageText(docId, i)}`;
+    const k = keys.get(docId); if (k) await recovery.tag(k, { face: c.toDataURL('image/jpeg', 0.7), words: words.replace(/\s+/g, ' ').trim().slice(0, WORDS) });
   } catch { /* the kind of file is shown instead */ }
 }
 

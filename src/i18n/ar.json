@@ -13120,5 +13120,23 @@
   "The picture could not be taken. Try again.": "تعذّر التقاط الصورة. حاول مرة أخرى.",
   "This browser does not show the camera here.": "لا يعرض هذا المتصفح الكاميرا هنا.",
   "Use the camera app": "استخدام تطبيق الكاميرا",
-  "Whole picture": "الصورة كاملة"
+  "Whole picture": "الصورة كاملة",
+  "Contract": "عقد",
+  "Copy text": "نسخ النص",
+  "Due or ends": "يستحق أو ينتهي",
+  "Manual": "دليل",
+  "Name it": "سمِّه",
+  "Statement": "كشف حساب",
+  "Text read: you can search this scan": "قُرئ النص: يمكنك البحث في هذا المسح",
+  "The text could not be copied.": "تعذّر نسخ النص.",
+  "Use this name": "استخدام هذا الاسم",
+  "today": "اليوم",
+  "in {n} day|in {n} days": {
+    "zero": "خلال {n} يوم",
+    "one": "خلال يوم واحد",
+    "two": "خلال يومين",
+    "few": "خلال {n} أيام",
+    "many": "خلال {n} يومًا",
+    "other": "خلال {n} يوم"
+  }
 }

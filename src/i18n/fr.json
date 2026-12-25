@@ -11134,5 +11134,20 @@
   "The picture could not be taken. Try again.": "La photo n’a pas pu être prise. Réessayez.",
   "This browser does not show the camera here.": "Ce navigateur n’affiche pas l’appareil photo ici.",
   "Use the camera app": "Utiliser l’appareil photo du téléphone",
-  "Whole picture": "Image entière"
+  "Whole picture": "Image entière",
+  "Contract": "Contrat",
+  "Copy text": "Copier le texte",
+  "Due or ends": "Échéance ou fin",
+  "Manual": "Manuel",
+  "Name it": "Nommez-le",
+  "Statement": "Relevé",
+  "Text read: you can search this scan": "Texte lu : vous pouvez chercher dans ce scan",
+  "The text could not be copied.": "Le texte n’a pas pu être copié.",
+  "Use this name": "Utiliser ce nom",
+  "today": "aujourd’hui",
+  "in {n} day|in {n} days": {
+    "one": "dans {n} jour",
+    "many": "dans {n} jours",
+    "other": "dans {n} jours"
+  }
 }

@@ -365,6 +365,8 @@ export class DocumentController {
     this.emit({ type: 'saved', docId });
   }
 
+  rename(docId: string, name: string) { const d = this.get(docId); if (!name || d.name === name) return; d.name = name; this.emit({ type: 'changed', docId }); }
+
   private trim(d: OpenDocument) {
     const total = () => d.revisions.reduce((s, r) => s + r.bytes.byteLength, 0);
     const all = () => [...this.docs.values()].reduce((s, o) => s + o.revisions.reduce((t, r) => t + r.bytes.byteLength, 0), 0);

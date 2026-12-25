@@ -218,6 +218,8 @@ function firstDate(s: string, order: Order = localOrder()): { at: number; len: n
 /** The first date in some text, as YYYY-MM-DD (2026-11-30, 30/11/2026, Nov 30, 2026, 30 November 2026, March 2026).
  *  Day and month written as numbers are read in this PC's order unless only the other one makes a date. */
 export function readDate(s: string, order: Order = localOrder()): string | undefined { return firstDate(s, order)?.v; }
+/** The first date in some text, and where it stands. */
+export const dateAt = (s: string) => firstDate(s);
 export { readAmount };
 
 /* what a total is called: what the document bills (preferred, the most telling first), and what is still owed */

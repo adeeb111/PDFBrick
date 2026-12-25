@@ -10482,5 +10482,19 @@
   "The picture could not be taken. Try again.": "ছবিটি তোলা যায়নি। আবার চেষ্টা করুন।",
   "This browser does not show the camera here.": "এই ব্রাউজার এখানে ক্যামেরা দেখায় না।",
   "Use the camera app": "ক্যামেরা অ্যাপ ব্যবহার করুন",
-  "Whole picture": "পুরো ছবি"
+  "Whole picture": "পুরো ছবি",
+  "Contract": "চুক্তি",
+  "Copy text": "লেখা কপি করুন",
+  "Due or ends": "শেষ তারিখ",
+  "Manual": "ম্যানুয়াল",
+  "Name it": "নাম দিন",
+  "Statement": "বিবরণী",
+  "Text read: you can search this scan": "লেখা পড়া হয়েছে: এই স্ক্যানে খুঁজতে পারবেন",
+  "The text could not be copied.": "লেখা কপি করা যায়নি।",
+  "Use this name": "এই নাম ব্যবহার করুন",
+  "today": "আজ",
+  "in {n} day|in {n} days": {
+    "one": "{n} দিনের মধ্যে",
+    "other": "{n} দিনের মধ্যে"
+  }
 }
