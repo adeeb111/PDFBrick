@@ -9768,7 +9768,6 @@
   "A to Z, small to large": "A 到 Z，从小到大",
   "Add slide": "添加幻灯片",
   "Copy slide": "复制幻灯片",
-  "Fewer tools": "较少工具",
   "Hide the keyboard": "隐藏键盘",
   "It stays in Recent on this phone": "它会留在此手机的“最近”中",
   "Kept on this phone as you type": "输入时即保存在此手机上",
@@ -9793,5 +9792,6 @@
   "Today, {time}": "今天 {time}",
   "What you make or open is kept here, on this phone only.": "您创建或打开的内容只保存在这部手机上，显示在这里。",
   "Words shown": "显示的文字",
-  "Z to A, large to small": "Z 到 A，从大到小"
+  "Z to A, large to small": "Z 到 A，从大到小",
+  "Everything else, by name": "其余工具，按名称列出"
 }

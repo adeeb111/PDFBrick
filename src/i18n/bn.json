@@ -10440,7 +10440,6 @@
   "A to Z, small to large": "A থেকে Z, ছোট থেকে বড়",
   "Add slide": "স্লাইড যোগ করুন",
   "Copy slide": "স্লাইড কপি করুন",
-  "Fewer tools": "কম টুল",
   "Hide the keyboard": "কিবোর্ড লুকান",
   "It stays in Recent on this phone": "এটি এই ফোনের সাম্প্রতিক তালিকায় থাকে",
   "Kept on this phone as you type": "লেখার সঙ্গে সঙ্গে এই ফোনে রাখা হয়",
@@ -10465,5 +10464,6 @@
   "Today, {time}": "আজ, {time}",
   "What you make or open is kept here, on this phone only.": "আপনি যা তৈরি করেন বা খোলেন তা এখানে, শুধু এই ফোনেই থাকে।",
   "Words shown": "যে শব্দ দেখা যাবে",
-  "Z to A, large to small": "Z থেকে A, বড় থেকে ছোট"
+  "Z to A, large to small": "Z থেকে A, বড় থেকে ছোট",
+  "Everything else, by name": "বাকি সব, নাম ধরে"
 }

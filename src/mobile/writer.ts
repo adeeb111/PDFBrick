@@ -234,7 +234,7 @@ async function onTap(e: MouseEvent) {
   else if (k === 'camera') ed.camera();
   else if (k === 'table') await table();
   else if (k === 'link') await link();
-  else if (k === 'all') document.body.classList.add('ph-chrome');
+  else if (k === 'all') await everyTool();
   else if (k === 'page') await pageView();
   else if (k === 'copyslide') { await ed.copySlide(); await openSlide(state.currentPage); }
   else if (k === 'dropslide') {
@@ -252,7 +252,23 @@ async function more() {
     ['redo', 'rotate', t('Redo'), t('Puts back what Undo took away'), () => ed.run('redo')],
     ...(v !== 'page' && v !== 'list' ? [['page', 'page', t('Page view'), ed.doc() ? t('The pages as they print') : t('Move and size things on the slide'), () => void pageView()] as const] : []),
     ...(ed.doc() ? [['heads', 'contents', t('Headings'), t('Go to a heading in this document'), () => ed.headings()] as const] : []),
-  ].map(x => x as [string, string, string, string, () => void]));
+  ].map(x => x as [string, string, string, string, () => void]), () => void everyTool());
+}
+/** Things that go on a slide by themselves, not into the words being typed. */
+const OWN = new Set(['table', 'picture', 'own', 'chart', 'ins:chart', 'code', 'newslide']);
+/** Every tool of the ribbon as a list; what the caret is in (a table, a picture) comes first. */
+async function everyTool() {
+  if (!host) return;
+  const root = host, tabs = [...root.querySelectorAll<HTMLElement>('.wtab:not([hidden])')], groups = [...root.querySelectorAll<HTMLElement>('.wribbon .rgroup:not([hidden])')];
+  const parts = [...tabs.filter(b => b.classList.contains('ctxtab')), ...tabs.filter(b => !b.classList.contains('ctxtab'))]
+    .map(b => ({ id: b.dataset.tab!, label: b.textContent!.trim(), from: groups.filter(g => { const on = g.dataset.g === 'save' ? ['home'] : (g.dataset.tabs ?? '').split(' '); /* (what Home shares with another part is listed there) */ return on.includes(b.dataset.tab!) && (b.dataset.tab !== 'home' || on.length === 1); }) }));
+  /* (undo, save and the headings have their own places; the text box is drawn with a mouse) */
+  (await import('./alltools')).allTools(parts, ['undo', 'redo', 'save', 'saveas', 'nav', 'textbox', 'pdftext', 'boxsize', 'selpane'], b => {
+    if (host !== root) return;
+    if (!ed.doc() && OWN.has(b.dataset.cmd ?? b.dataset.pop ?? '')) { leaveText(); ed.forgetSel(); } else ed.restoreSel();
+    if (b.dataset.cmd === 'editmaster') void pageView();
+    b.click();
+  });
 }
 async function table() {
   const { askForm } = await import('../app/form');
