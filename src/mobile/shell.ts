@@ -4,13 +4,13 @@
 // The deeper parts (Draw, Write, Sheets, Slides, Story, Scan) keep their own phone layouts; this layer steps aside
 // while one of them is open and comes back when it closes.
 import { state, controller, renderer, onRefresh, type SearchHit } from '../app/state';
-import { esc, toast, chooseFiles } from '../app/dom';
+import { esc, toast } from '../app/dom';
 import { icons } from '../ui/icons';
 import { toolIcon } from '../ui/tool-icons';
 import { toolById, TOOLS, visible } from '../tools/registry';
 import { GROUPS } from '../tools/types';
 import { keptList, onKept, openedAs, removeKept } from '../app/kept';
-import type { RecoveryMeta } from '../core/recovery';
+import { recovery, type RecoveryMeta } from '../core/recovery';
 import { lead } from '../ui/rows';
 import { THEME_ICON } from '../app/solo';
 import { drawings } from '../draw/store';
@@ -203,18 +203,18 @@ let tab: 'home' | 'tools' | 'files' = 'home';
 let kept: RecoveryMeta[] = [];
 async function readKept() { const was = JSON.stringify(kept); kept = await keptList(); if (JSON.stringify(kept) !== was && root.dataset.screen === 'home' && !root.hidden) showHome(); }
 
-interface Row { key?: string; doc?: string; name: string; at: number; kind: string }
+interface Row { key?: string; doc?: string; name: string; at: number; kind: string; face?: string }
 /** Recent: what is open and what is kept, one row a file. */
 function recentRows(): Row[] {
   const docs = controller.list();
   const kindOf = (id: string) => decks.has(id) ? 'ppt' : isWritten(id) || writes.has(id) ? 'doc' : 'pdf';
-  const rows: Row[] = kept.map(m => { const id = openedAs(m.key); return { key: m.key, doc: id, name: id ? shownName(controller.get(id)) : m.name, at: m.at, kind: id ? kindOf(id) : m.kind ?? (/\.(xlsx?|csv)$/i.test(m.name) ? 'xls' : /\.pptx?$/i.test(m.name) ? 'ppt' : /\.docx?$/i.test(m.name) ? 'doc' : 'pdf') }; });
+  const rows: Row[] = kept.map(m => { const id = openedAs(m.key); return { key: m.key, doc: id, name: id ? shownName(controller.get(id)) : m.name, at: m.at, face: m.face, kind: id ? kindOf(id) : m.kind ?? (/\.(xlsx?|csv)$/i.test(m.name) ? 'xls' : /\.pptx?$/i.test(m.name) ? 'ppt' : /\.docx?$/i.test(m.name) ? 'doc' : 'pdf') }; });
   const listed = new Set(rows.map(r => r.doc));
   return [...docs.filter(d => !listed.has(d.id)).map(d => ({ doc: d.id, name: shownName(d), at: 0, kind: kindOf(d.id) })), ...rows];
 }
 const when = (at: number) => !at ? t('Open now') : new Date(at).toDateString() === new Date().toDateString() ? t('Today, {time}', { time: dateTime(at, { timeStyle: 'short' }) }) : dateTime(at, { dateStyle: 'medium' });
 const recentHtml = (rows: Row[]) => rows.map(r => { const at = `${r.key ? ` data-kept="${esc(r.key)}"` : ''}${r.doc ? ` data-doc="${esc(r.doc)}"` : ''}`, name = r.name.replace(/\.(pdf|docx|pptx|xlsx)$/i, '');
-  return `<div class="mb-docrow"><button class="mb-doc press"${at}><span class="mb-kind">${r.kind.toUpperCase()}</span><span><b dir="auto">${esc(name)}</b><small>${esc(when(r.at))}</small></span></button><button class="mb-docx press" data-drop${at.replace(/data-(kept|doc)/g, 'data-of-$1')} aria-label="${esc(t('Remove {name} from this phone', { name }))}">${I.close}</button></div>`; }).join('');
+  return `<div class="mb-docrow"><button class="mb-doc press"${at}>${r.face ? `<img class="mb-face" alt="" src="${r.face}">` : `<span class="mb-kind">${r.kind.toUpperCase()}</span>`}<span><b dir="auto">${esc(name)}</b><small>${esc(when(r.at))}</small></span></button><button class="mb-docx press" data-file${at.replace(/data-(kept|doc)/g, 'data-of-$1')} aria-label="${esc(t('More for {name}', { name }))}">${I.more}</button></div>`; }).join('');
 
 /** A tap on a row of Recent (on the home screen, in See all, in Search): opened in the part it was made in. */
 async function openRow(el: HTMLElement) {
@@ -233,6 +233,21 @@ async function openRow(el: HTMLElement) {
   hold = ''; launching = null;
   (await import('../app/actions')).switchDoc(doc);
 }
+/** ⋯ on a file: share it, open it, or take it off the phone. */
+function fileSheet(b: HTMLElement) {
+  const { ofKept: key, ofDoc: doc } = b.dataset, r = recentRows().find(x => key ? x.key === key : x.doc === doc); if (!r) return;
+  sheet(r.name.replace(/\.pdf$/i, ''), (r.kind === 'pdf' && 'share' in navigator ? choice('share', I.share, t('Share'), t('Mail, messages, Files, Drive')) : '') + choice('open', I.open, t('Open')) + choice('drop', I.trash, t('Remove from this phone')), (s, close) => s.addEventListener('click', async e => {
+    const k = (e.target as Element).closest<HTMLElement>('[data-k]')?.dataset.k; if (!k) return; close();
+    if (k === 'drop') { await dropRow(b); return; }
+    const row = document.createElement('button'); if (key) row.dataset.kept = key; if (doc) row.dataset.doc = doc;
+    if (k === 'open') { await openRow(row); return; }
+    /* (straight from the copy: opening it first would use up the tap that Safari shares on; one drawn on is put together first) */
+    const copy = key ? await recovery.get(key) : null;
+    if (!copy || copy.drawings || copy.redacted) { await openRow(row); await share(); return; }
+    try { await navigator.share({ files: [new File([copy.bytes as BlobPart], /\.pdf$/i.test(copy.name) ? copy.name : `${copy.name}.pdf`, { type: 'application/pdf' })] }); }
+    catch (err) { if ((err as Error).name !== 'AbortError') toast(t('Could not share: {reason}', { reason: (err as Error).message }), 'bad'); }
+  }));
+}
 /** Takes a file off the phone, after asking: its copy, and the open document. */
 async function dropRow(b: HTMLElement) {
   const { ofKept: key, ofDoc: doc } = b.dataset, r = recentRows().find(x => key ? x.key === key : x.doc === doc); if (!r) return;
@@ -244,8 +259,8 @@ async function dropRow(b: HTMLElement) {
 }
 /** A tap inside a sheet that lists files or tools. */
 const wireRows = (s: HTMLElement, close: () => void) => s.addEventListener('click', e => {
-  const x = (e.target as Element).closest<HTMLElement>('[data-drop]'), r = (e.target as Element).closest<HTMLElement>('.mb-doc');
-  if (x) { close(); void dropRow(x); } else if (r) { close(); void openRow(r); } else if ((e.target as Element).closest('a')) close();
+  const x = (e.target as Element).closest<HTMLElement>('[data-file]'), r = (e.target as Element).closest<HTMLElement>('.mb-doc');
+  if (x) { close(); fileSheet(x); } else if (r) { close(); void openRow(r); } else if ((e.target as Element).closest('a')) close();
 });
 /** What is typed in the Files tab's box; the rows without it are hidden, so typing never redraws the list. */
 let fileQuery = '';
@@ -397,14 +412,10 @@ export function sheet(title: string, body: string, wire: (s: HTMLElement, close:
 const choice = (k: string, ic: string, label: string, hint = '') => `<button class="mb-row press" data-k="${k}">${ic}<span><b>${esc(label)}</b>${hint ? `<small>${esc(hint)}</small>` : ''}</span></button>`;
 
 /** Opens a part to make something (Scan, Draw, Write...) in its own phone layout. */
-/** Scan: the camera is asked for in the tap itself. Safari on iPhone ignores the request once anything was loaded or
- *  waited for first, and never says so: the wait then held up every other button too. */
+/** Scan: the live camera, then the page as it will be (phone/scan.ts). It holds up no other button while it is open. */
 async function startScan(from?: Element | null) {
-  const picked = chooseFiles('image/*', true, 'environment'), code = import('../phone/scan');
-  code.catch(() => undefined);
-  const files = await picked; if (!files.length) return;
   from?.classList.add('mb-busy');
-  try { await (await code).openScanner(files); }
+  try { const scan = await import('../phone/scan'); root.querySelectorAll('.mb-busy').forEach(b => b.classList.remove('mb-busy')); await scan.openPhoneScan(); }
   catch (err) { toast(t('That did not work: {reason}', { reason: String((err as Error)?.message ?? err) }), 'bad'); }
   finally { root.querySelectorAll('.mb-busy').forEach(b => b.classList.remove('mb-busy')); }
 }
@@ -426,7 +437,7 @@ async function onClick(e: MouseEvent) {
   const el = e.target as Element;
   // what opens from here returns here, not to the website this tab may have started on
   if (el.closest('[data-make], [data-doc], .mb-tool')) try { sessionStorage.removeItem('pdfbrick.fromsite'); } catch { /* not fatal */ }
-  const drop = el.closest<HTMLElement>('[data-drop]'); if (drop) { await dropRow(drop); return; }
+  const file = el.closest<HTMLElement>('[data-file]'); if (file) { fileSheet(file); return; }
   const row = el.closest<HTMLElement>('.mb-doc'); if (row) { await openRow(row); return; }
   const make = el.closest<HTMLElement>('[data-make]')?.dataset.make;
   if (make) { await startMake(make, el.closest('[data-make]')); return; }

@@ -1,7 +1,7 @@
 // On a phone the copies of the work (core/recovery.ts) are its files: there is no disk to save to while typing, so a
 // copy stays after a save or a close and is what Recent on the phone's home screen opens again.
 import { recovery, type RecoveryMeta } from '../core/recovery';
-import { controller } from './state';
+import { controller, renderer } from './state';
 
 const KEPT = 'kept:';
 export const isKept = (key: string) => key.startsWith(KEPT);
@@ -21,6 +21,17 @@ const OPENED = 20;
 export async function makeRoom() {
   const plain = (await recovery.list()).filter(m => m.plain && !openedAs(m.key)).sort((a, b) => b.at - a.at);
   for (const m of plain.slice(OPENED)) await recovery.remove(m.key);
+}
+
+/** A small picture of a PDF's first page, for Files. Written beside its copy, so the list shows it without opening it. */
+export async function drawFace(docId: string) {
+  try {
+    const rev = controller.current(docId), doc = await renderer.sync(docId, rev.id, rev.bytes), s = doc.doc.pages[0].size, w = 120;
+    const img = new Image(); img.src = await renderer.page(docId, 0, w / s.width); await img.decode();
+    const c = document.createElement('canvas'), h = Math.min(Math.round(w * 1.3), Math.round(w * s.height / s.width)); c.width = w; c.height = h;
+    const g = c.getContext('2d')!; g.fillStyle = '#fff'; g.fillRect(0, 0, w, h); g.drawImage(img, 0, 0, w, w * s.height / s.width);
+    const k = keys.get(docId); if (k) await recovery.face(k, c.toDataURL('image/jpeg', 0.7));
+  } catch { /* the kind of file is shown instead */ }
 }
 
 const heard = new Set<(ok: boolean) => void>();
