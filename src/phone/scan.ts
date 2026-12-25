@@ -233,6 +233,8 @@ export async function openScanner(given?: (Blob | ImageBitmap)[]) {
     view = { k, ox: (box.width - s.img.width * k) / 2, oy: (box.height - s.img.height * k) / 2 };
     g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, box.width, box.height);
     g.drawImage(s.img, view.ox, view.oy, s.img.width * k, s.img.height * k);
+    /* (white with a dark edge: seen on white paper and on a dark table) */
+    const edge = () => { for (const [c, w] of [['rgba(17,19,23,.75)', 5], ['#F1F2F4', 2.5]] as const) { g.strokeStyle = c; g.lineWidth = w; g.stroke(); } };
     const at = (p: Pt) => ({ x: view.ox + p.x * k, y: view.oy + p.y * k }), P = s.quad.map(at);
     const trace = () => P.forEach((p, i) => {
       if (!i) g.moveTo(p.x, p.y);
@@ -241,18 +243,18 @@ export async function openScanner(given?: (Blob | ImageBitmap)[]) {
       g.lineTo(n.x, n.y);
     });
     g.fillStyle = 'rgba(0,0,0,0.5)'; g.beginPath(); g.rect(0, 0, box.width, box.height); trace(); g.closePath(); g.fill('evenodd');
-    g.strokeStyle = '#4C8DFF'; g.lineWidth = 2.5; g.beginPath(); trace(); g.closePath(); g.stroke();
+    g.beginPath(); trace(); g.closePath(); edge();
     P.forEach((p, i) => {
-      g.beginPath(); g.arc(p.x, p.y, 13, 0, Math.PI * 2); g.fillStyle = 'rgba(76,141,255,0.3)'; g.fill(); g.lineWidth = 2.5; g.stroke();
-      const n = P[(i + 1) % 4], a = Math.atan2(n.y - p.y, n.x - p.x), m = mid(i); g.save(); g.translate(m.x, m.y); g.rotate(a); g.fillStyle = '#fff'; g.beginPath(); g.rect(-15, -4, 30, 8); g.fill(); g.stroke(); g.restore();
+      g.beginPath(); g.arc(p.x, p.y, 13, 0, Math.PI * 2); g.fillStyle = 'rgba(241,242,244,0.28)'; g.fill(); edge();
+      const n = P[(i + 1) % 4], a = Math.atan2(n.y - p.y, n.x - p.x), m = mid(i); g.save(); g.translate(m.x, m.y); g.rotate(a); g.beginPath(); g.rect(-15, -4, 30, 8); edge(); g.fillStyle = '#F1F2F4'; g.fill(); g.restore();
     });
     /* what is under the finger, larger, beside it */
     if (drag >= 0 && drag < 4) {
       const p = P[drag], q = s.quad[drag], R = 56, z = 2.2, cx = p.x < box.width / 2 ? box.width - R - 14 : R + 14, cy = R + 14;
       g.save(); g.beginPath(); g.arc(cx, cy, R, 0, Math.PI * 2); g.fillStyle = '#111317'; g.fill(); g.clip();
       g.drawImage(s.img, cx - q.x * k * z, cy - q.y * k * z, s.img.width * k * z, s.img.height * k * z);
-      g.beginPath(); for (const o of [1, 3]) { const n = P[(drag + o) % 4]; g.moveTo(cx, cy); g.lineTo(cx + (n.x - p.x) * z, cy + (n.y - p.y) * z); } g.stroke(); g.restore();
-      g.beginPath(); g.arc(cx, cy, R, 0, Math.PI * 2); g.stroke();
+      g.beginPath(); for (const o of [1, 3]) { const n = P[(drag + o) % 4]; g.moveTo(cx, cy); g.lineTo(cx + (n.x - p.x) * z, cy + (n.y - p.y) * z); } edge(); g.restore();
+      g.beginPath(); g.arc(cx, cy, R, 0, Math.PI * 2); edge();
     }
   };
   /** The middle of a side, where it really runs. */

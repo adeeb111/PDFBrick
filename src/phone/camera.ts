@@ -50,7 +50,8 @@ export function openCamera(): Promise<Blob[] | ImageBitmap[]> {
       if (!quad) return;
       const k = Math.min(W / video.videoWidth, H / video.videoHeight), ox = (W - video.videoWidth * k) / 2, oy = (H - video.videoHeight * k) / 2;
       g.beginPath(); quad.forEach((p, i) => (i ? g.lineTo(ox + p.x * k, oy + p.y * k) : g.moveTo(ox + p.x * k, oy + p.y * k))); g.closePath();
-      g.fillStyle = 'rgba(76,141,255,.22)'; g.fill(); g.strokeStyle = '#4C8DFF'; g.lineWidth = 3; g.lineJoin = 'round'; g.stroke();
+      /* (white with a dark edge: seen on white paper and on a dark table) */
+      g.fillStyle = 'rgba(241,242,244,.16)'; g.fill(); g.lineJoin = 'round'; for (const [c, w] of [['rgba(17,19,23,.75)', 6], ['#F1F2F4', 3]] as const) { g.strokeStyle = c; g.lineWidth = w; g.stroke(); }
     };
     const look = () => {
       if (done) return;

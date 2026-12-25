@@ -1009,15 +1009,15 @@ body:has(> .scanapp) .toasts { bottom: calc(var(--scan-bar, 64px) + 8px); }
 .sc-tool[aria-pressed="true"] { background: #2A2E35; } @media (hover: hover) { .sc-tool:hover { background: #2A2E35; } }
 .sc-tool .ico { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 .sc-crop, .sc-go { display: flex; gap: 10px; }
-.scanapp :is(.sc-crop, .sc-go) .primary { background: #4C8DFF; color: #06122B; }
+.scanapp :is(.sc-crop, .sc-go) .primary { background: #F1F2F4; color: #111317; }
 .sc-looks { display: flex; justify-content: center; gap: 10px; padding: 10px 12px 4px; background: #1B1D21; }
 .sc-looks button { display: flex; flex-direction: column; align-items: center; gap: 6px; width: 76px; padding: 4px; border: 0; border-radius: 10px; background: none; color: #A3AAB6; font: inherit; font-size: 12px; line-height: 14px; cursor: pointer; }
 .sc-looks i { width: 60px; height: 76px; border-radius: 6px; background: #2A2E35 center / contain no-repeat; outline: 2px solid transparent; outline-offset: 2px; }
-.sc-looks button[aria-checked="true"] { color: #fff; } .sc-looks button[aria-checked="true"] i { outline-color: #4C8DFF; }
+.sc-looks button[aria-checked="true"] { color: #fff; } .sc-looks button[aria-checked="true"] i { outline-color: #F1F2F4; }
 .sc-pages { display: flex; gap: 8px; justify-content: safe center; overflow-x: auto; padding: 8px 12px; background: #1B1D21; }
 .sc-page { position: relative; flex: none; height: 64px; min-width: 44px; padding: 0; border: 2px solid transparent; border-radius: 6px; overflow: hidden; background: #2A2E35; color: #F1F2F4; cursor: pointer; }
 .sc-page img { display: block; height: 60px; } .sc-page span { position: absolute; right: 2px; bottom: 2px; min-width: 16px; padding: 0 3px; border-radius: 4px; background: rgb(17 19 23 / .8); font-size: 11px; line-height: 16px; }
-.sc-page.on { border-color: #4C8DFF; }
+.sc-page.on { border-color: #F1F2F4; }
 .scanapp:focus { outline: none; }
 /* the live camera (phone/camera.ts) */
 .cam-top, .cam-bar { flex: none; display: flex; align-items: center; background: #000; } .cam-top { padding: 6px 10px; } .cam-top .spacer { flex: 1; }
@@ -1025,16 +1025,17 @@ body:has(> .scanapp) .toasts { bottom: calc(var(--scan-bar, 64px) + 8px); }
 .camapp { background: #000; }
 .cam-b { display: grid; place-items: center; min-width: 48px; height: 48px; padding: 0 6px; border: 0; border-radius: 24px; background: none; color: #F1F2F4; font: inherit; font-size: 15px; font-weight: 600; }
 .cam-b[hidden] { display: none; } .cam-b .ico { width: 26px; height: 26px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
-.cam-b[aria-pressed="true"] { color: #6FA5FF; }
+.cam-b[aria-pressed="true"] { background: #F1F2F4; color: #111317; }
+.cam-auto { padding: 0 14px; height: 40px; }
 .cam-view { position: relative; flex: 1; min-height: 0; overflow: hidden; }
 .cam-view video, .cam-view canvas { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
 .cam-say { position: absolute; left: 50%; bottom: 18px; margin: 0; translate: -50% 0; padding: 8px 16px; border-radius: 999px; background: rgb(17 19 23 / .8); font-size: 15px; white-space: nowrap; }
 .cam-shot { position: relative; width: 76px; height: 76px; padding: 0; border: 0; border-radius: 50%; background: none; }
-.cam-shot svg { position: absolute; inset: 0; width: 100%; height: 100%; rotate: -90deg; fill: none; stroke: #fff; stroke-width: 4; } .cam-shot .cam-ring { stroke: #4C8DFF; stroke-width: 5; stroke-dasharray: 1; stroke-dashoffset: 1; }
+.cam-shot svg { position: absolute; inset: 0; width: 100%; height: 100%; rotate: -90deg; fill: none; stroke: #5B616B; stroke-width: 4; } .cam-shot .cam-ring { stroke: #F1F2F4; stroke-width: 5; stroke-dasharray: 1; stroke-dashoffset: 1; }
 .cam-shot i { position: absolute; inset: 11px; border-radius: 50%; background: #fff; } .cam-shot:active i { inset: 14px; }
 .camapp.taken .cam-view { opacity: .3; }
 .cam-no { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; padding: 28px; text-align: center; font-size: 17px; line-height: 24px; } .cam-no p { margin: 0 0 8px; }
-.cam-no button { width: min(300px, 100%); height: 52px; font-size: 16px; border-radius: 14px; } .cam-no .primary { background: #4C8DFF; color: #06122B; border: 0; } .cam-no .secondary { background: #2A2E35; color: #F1F2F4; border-color: #3A404A; }
+.cam-no button { width: min(300px, 100%); height: 52px; font-size: 16px; border-radius: 14px; } .cam-no .primary { background: #F1F2F4; color: #111317; border: 0; } .cam-no .secondary { background: #2A2E35; color: #F1F2F4; border-color: #3A404A; }
 .nocam .cam-bar { visibility: hidden; }
 /* a phone: the tools share the width, and the two choices are large */
 body.mobile .sc-tools { width: 100%; } body.mobile .sc-tool { flex: 1 0 64px; min-width: 64px; }
