@@ -11,7 +11,7 @@ export interface RecoveryEntry { key: string; name: string; at: number; bytes: U
 
 const DB = 'pdfbrick-recovery', STORE = 'docs', META = 'meta';
 /** What a copy is (name, time, size) without its bytes: listed at start without reading every copy into memory. */
-export interface RecoveryMeta { key: string; name: string; at: number; size: number; path?: string; /** opened, not changed (app/kept.ts) */ plain?: boolean; kind?: 'doc' | 'ppt' | 'xls' | 'pdf'; /** a small picture of its first page (a phone's Files) */ face?: string }
+export interface RecoveryMeta { key: string; name: string; at: number; size: number; path?: string; /** opened, not changed (app/kept.ts) */ plain?: boolean; kind?: 'doc' | 'ppt' | 'xls' | 'pdf'; /** a small picture of its first page (a phone's Files) */ face?: string; /** the start of its words, for finding it by what it says */ words?: string }
 
 function db(): Promise<IDBDatabase> {
   return new Promise((resolve, reject) => {
@@ -76,8 +76,8 @@ export const recovery = {
       return fits;
     } catch { return false; }
   },
-  /** Puts the small picture of its first page beside a copy that is still kept. */
-  async face(key: string, face: string) { try { await tx([META], 'readwrite', t => { const s = t.objectStore(META), r = s.get(key); r.onsuccess = () => { if (r.result) s.put({ ...r.result, face }); }; }); } catch { /* it has none, then */ } },
+  /** Puts the small picture of its first page and its words beside a copy that is still kept. */
+  async tag(key: string, tag: { face?: string; words?: string }) { try { await tx([META], 'readwrite', t => { const s = t.objectStore(META), r = s.get(key); r.onsuccess = () => { if (r.result) s.put({ ...r.result, ...tag }); }; }); } catch { /* it has none, then */ } },
   async remove(key: string) { try { await tx([STORE, META], 'readwrite', t => { t.objectStore(STORE).delete(key); t.objectStore(META).delete(key); }); } catch { /* ignore */ } },
   /** Takes a copy away and looks that it is gone: for words taken out for good, where "probably" is not enough. Throws
    *  when it is still there or the storage cannot be reached. */

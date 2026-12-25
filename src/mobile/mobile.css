@@ -345,3 +345,13 @@ body.mobile .phw > .pop .tg i { width: auto; height: auto; aspect-ratio: 1; }
 .mb-filefind { margin-bottom: 14px; }
 .mb-docrow[hidden] { display: none; }
 .mb-face { flex: none; width: 44px; height: 56px; object-fit: cover; object-position: top; border-radius: 5px; background: #fff; box-shadow: 0 0 0 1px var(--line); }
+
+/* a new scan being read, then what it says (phone/read-scan.ts): over the page, above the viewer's bar */
+.mb-read { position: absolute; z-index: 3; left: 12px; right: 12px; bottom: calc(76px + env(safe-area-inset-bottom)); padding: 14px 16px 16px; border-radius: 18px; background: var(--surface); color: var(--text); box-shadow: 0 0 0 1px var(--line), 0 12px 40px -8px rgb(0 0 0 / .45); }
+.mb-read.reading { left: 50%; right: auto; translate: -50% 0; display: flex; align-items: center; gap: 10px; padding: 10px 16px; border-radius: 999px; font-size: 15px; white-space: nowrap; }
+.mb-read.reading i { width: 16px; height: 16px; border: 2.5px solid currentColor; border-top-color: transparent; border-radius: 50%; animation: mb-turn .8s linear infinite; }
+.mob:has(.mb-read) .mb-count { visibility: hidden; }
+.mb-read header { display: flex; align-items: center; gap: 8px; margin: -6px -8px 4px 0; } .mb-read header b { flex: 1; font-size: 16px; line-height: 21px; font-weight: 600; }
+.mb-read dl { display: grid; grid-template-columns: 1fr 1fr; gap: 10px 14px; margin: 0 0 14px; } .mb-read dt { font-size: 13px; line-height: 17px; color: var(--muted); } .mb-read dd { margin: 0; font-size: 16px; line-height: 21px; font-weight: 500; overflow-wrap: anywhere; }
+.mb-read label { display: block; font-size: 13px; line-height: 17px; color: var(--muted); } .mb-read input { display: block; box-sizing: border-box; width: 100%; height: 46px; margin-top: 5px; padding: 0 12px; border: 1px solid var(--line-strong); border-radius: 12px; background: var(--bg); color: var(--text); font: inherit; font-size: 16px; }
+.mb-readgo { display: flex; gap: 10px; margin-top: 12px; } .mb-readgo button { flex: 1; height: 46px; border: 0; border-radius: 23px; background: var(--track); color: var(--text); font: inherit; font-size: 16px; font-weight: 600; } .mb-readgo .on { background: var(--accent); color: var(--on-accent); }

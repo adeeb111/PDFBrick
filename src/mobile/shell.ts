@@ -11,6 +11,7 @@ import { toolById, TOOLS, visible } from '../tools/registry';
 import { GROUPS } from '../tools/types';
 import { keptList, onKept, openedAs, removeKept } from '../app/kept';
 import { recovery, type RecoveryMeta } from '../core/recovery';
+import { scanName } from '../scan/facts';
 import { lead } from '../ui/rows';
 import { THEME_ICON } from '../app/solo';
 import { drawings } from '../draw/store';
@@ -203,18 +204,26 @@ let tab: 'home' | 'tools' | 'files' = 'home';
 let kept: RecoveryMeta[] = [];
 async function readKept() { const was = JSON.stringify(kept); kept = await keptList(); if (JSON.stringify(kept) !== was && root.dataset.screen === 'home' && !root.hidden) showHome(); }
 
-interface Row { key?: string; doc?: string; name: string; at: number; kind: string; face?: string }
+interface Row { key?: string; doc?: string; name: string; at: number; kind: string; face?: string; words?: string }
 /** Recent: what is open and what is kept, one row a file. */
 function recentRows(): Row[] {
   const docs = controller.list();
   const kindOf = (id: string) => decks.has(id) ? 'ppt' : isWritten(id) || writes.has(id) ? 'doc' : 'pdf';
-  const rows: Row[] = kept.map(m => { const id = openedAs(m.key); return { key: m.key, doc: id, name: id ? shownName(controller.get(id)) : m.name, at: m.at, face: m.face, kind: id ? kindOf(id) : m.kind ?? (/\.(xlsx?|csv)$/i.test(m.name) ? 'xls' : /\.pptx?$/i.test(m.name) ? 'ppt' : /\.docx?$/i.test(m.name) ? 'doc' : 'pdf') }; });
+  const rows: Row[] = kept.map(m => { const id = openedAs(m.key); return { key: m.key, doc: id, name: id ? shownName(controller.get(id)) : m.name, at: m.at, face: m.face, words: m.words, kind: id ? kindOf(id) : m.kind ?? (/\.(xlsx?|csv)$/i.test(m.name) ? 'xls' : /\.pptx?$/i.test(m.name) ? 'ppt' : /\.docx?$/i.test(m.name) ? 'doc' : 'pdf') }; });
   const listed = new Set(rows.map(r => r.doc));
   return [...docs.filter(d => !listed.has(d.id)).map(d => ({ doc: d.id, name: shownName(d), at: 0, kind: kindOf(d.id) })), ...rows];
 }
+/** Where the words looked for stand in a file: '' in its name, a few words round them in its text, null nowhere. */
+function hit(r: Row, q: string): string | null {
+  if (!q || r.name.toLowerCase().includes(q)) return '';
+  const at = q.length > 1 ? (r.words ?? '').toLowerCase().indexOf(q) : -1; if (at < 0) return null;
+  const from = r.words!.lastIndexOf(' ', Math.max(0, at - 14)) + 1;
+  return `${from ? '…' : ''}${r.words!.slice(from, at + q.length + 40)}…`;
+}
+const asked = (s: string) => s.trim().toLowerCase().replace(/\s+/g, ' ');
 const when = (at: number) => !at ? t('Open now') : new Date(at).toDateString() === new Date().toDateString() ? t('Today, {time}', { time: dateTime(at, { timeStyle: 'short' }) }) : dateTime(at, { dateStyle: 'medium' });
-const recentHtml = (rows: Row[]) => rows.map(r => { const at = `${r.key ? ` data-kept="${esc(r.key)}"` : ''}${r.doc ? ` data-doc="${esc(r.doc)}"` : ''}`, name = r.name.replace(/\.(pdf|docx|pptx|xlsx)$/i, '');
-  return `<div class="mb-docrow"><button class="mb-doc press"${at}>${r.face ? `<img class="mb-face" alt="" src="${r.face}">` : `<span class="mb-kind">${r.kind.toUpperCase()}</span>`}<span><b dir="auto">${esc(name)}</b><small>${esc(when(r.at))}</small></span></button><button class="mb-docx press" data-file${at.replace(/data-(kept|doc)/g, 'data-of-$1')} aria-label="${esc(t('More for {name}', { name }))}">${I.more}</button></div>`; }).join('');
+const recentHtml = (rows: (Row & { found?: string })[]) => rows.map(r => { const at = `${r.key ? ` data-kept="${esc(r.key)}"` : ''}${r.doc ? ` data-doc="${esc(r.doc)}"` : ''}`, name = r.name.replace(/\.(pdf|docx|pptx|xlsx)$/i, '');
+  return `<div class="mb-docrow"><button class="mb-doc press"${at}>${r.face ? `<img class="mb-face" alt="" src="${r.face}">` : `<span class="mb-kind">${r.kind.toUpperCase()}</span>`}<span><b dir="auto">${esc(name)}</b><small>${esc(r.found || when(r.at))}</small></span></button><button class="mb-docx press" data-file${at.replace(/data-(kept|doc)/g, 'data-of-$1')} aria-label="${esc(t('More for {name}', { name }))}">${I.more}</button></div>`; }).join('');
 
 /** A tap on a row of Recent (on the home screen, in See all, in Search): opened in the part it was made in. */
 async function openRow(el: HTMLElement) {
@@ -265,8 +274,8 @@ const wireRows = (s: HTMLElement, close: () => void) => s.addEventListener('clic
 /** What is typed in the Files tab's box; the rows without it are hidden, so typing never redraws the list. */
 let fileQuery = '';
 function sieve() {
-  const q = fileQuery.trim().toLowerCase(); let n = 0;
-  root.querySelectorAll<HTMLElement>('.mb-files .mb-docrow').forEach(r => { const on = (r.querySelector('b')?.textContent ?? '').toLowerCase().includes(q); r.hidden = !on; if (on) n++; });
+  const q = asked(fileQuery), rows = recentRows(); let n = 0;
+  root.querySelectorAll<HTMLElement>('.mb-files .mb-docrow').forEach((el, i) => { const r = rows[i], at = r ? hit(r, q) : null; el.hidden = at === null; if (at === null) return; n++; el.querySelector('small')!.textContent = at || when(r.at); });
   const none = root.querySelector<HTMLElement>('.mb-nofile'); if (none) none.hidden = n > 0;
 }
 /** Search on the home screen: the files on this phone and the tools, by name. */
@@ -274,7 +283,7 @@ function searchSheet() {
   sheet(t('Search'), `<input class="mb-find" type="search" enterkeyhint="search" autocomplete="off" aria-label="${esc(t('Search'))}" placeholder="${esc(t('A file or a tool'))}"><div class="mb-scroll mb-found"></div>`, (s, close) => {
     const input = s.querySelector('input')!, out = s.querySelector('.mb-found')!;
     const show = () => {
-      const q = input.value.trim().toLowerCase(), files = recentRows().filter(r => r.name.toLowerCase().includes(q)).slice(0, 12);
+      const q = asked(input.value), files = recentRows().map(r => ({ ...r, found: hit(r, q) })).filter((r): r is Row & { found: string } => r.found !== null).slice(0, 12);
       const tools = q ? TOOLS.filter(x => visible(x) && `${x.label} ${x.id}`.toLowerCase().includes(q)).slice(0, 12) : [];
       out.innerHTML = `${files.length ? `<div class="mb-list">${recentHtml(files)}</div>` : ''}${tools.length ? `<div class="mb-tools">${tools.map(x => toolRow(x.id)).join('')}</div>` : ''}${q && !files.length && !tools.length ? `<p class="mb-note">${esc(t('Nothing found.'))}</p>` : ''}`;
     };
@@ -329,7 +338,38 @@ function showViewer(id: string, atPage?: number, within = 0) {
     <button class="mb-count press" data-m="goto" aria-label="${esc(t('Go to page'))}"><span aria-live="polite" dir="ltr">1 / ${rev.pageCount}</span></button>
     <nav class="mb-bar">${bar('sign', I.sign, t('Sign'))}${bar('mark', I.mark, t('Mark'))}${bar('pages', I.pages, t('Pages'))}${bar('tools', I.tools, t('Tools'))}${bar('save', I.save, t('Save'))}</nav>`;
   void renderPages(id, rev.id, rev.bytes, keepTop, within);
+  paintReading();
 }
+
+/** Over a new scan: that its text is being read, then the name and the facts it gave (phone/read-scan.ts). */
+let reader: typeof import('../phone/read-scan') | null = null;
+export async function watchReading() { if (reader) return; reader = await import('../phone/read-scan'); reader.onReading(() => paintReading()); }
+function paintReading() {
+  const id = root.dataset.viewing, r = id && root.dataset.screen === 'viewer' ? reader?.readingOf(id) : undefined, was = root.querySelector('.mb-read');
+  if (!r || r.done || !id) { was?.remove(); return; }
+  const el = document.createElement('section'); el.className = `mb-read ${r.state}`; el.setAttribute('role', 'status');
+  if (r.state === 'reading') el.innerHTML = `<i></i><span>${esc(t('Reading the text…'))}</span>`;
+  else {
+    const f = r.facts, today = reader!.localDay(), name = scanName(f, today, kindOne);
+    const day = (d: string) => dateTime(new Date(`${d}T12:00:00`), { dateStyle: 'medium' }), left = f.due ? Math.round((Date.parse(`${f.due}T12:00:00Z`) - Date.parse(`${today}T12:00:00Z`)) / 864e5) : 0;
+    const fact = (l: string, v: string) => `<div><dt>${esc(l)}</dt><dd dir="auto">${esc(v)}</dd></div>`;
+    const facts = [f.from && fact(t('From'), f.from), f.due && fact(t('Due or ends'), `${day(f.due)} · ${left ? tn(left, 'in {n} day', 'in {n} days') : t('today')}`), f.amount !== undefined && fact(t('Total'), `${f.currency}${/\w$/.test(f.currency ?? '') ? ' ' : ''}${f.amount.toLocaleString(currentLang(), { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`), f.date && fact(t('Date'), day(f.date))].filter(Boolean).join('');
+    el.innerHTML = `<header><b>${esc(t('Text read: you can search this scan'))}</b><button class="mb-icon press" data-r="close" aria-label="${esc(t('Close'))}">${I.close}</button></header>${facts ? `<dl>${facts}</dl>` : ''}
+      ${name ? `<label>${esc(t('Name it'))}<input value="${esc(name)}" enterkeyhint="done" autocomplete="off" spellcheck="false"></label>` : ''}<div class="mb-readgo"><button class="press" data-r="copy">${esc(t('Copy text'))}</button>${name ? `<button class="press on" data-r="name">${esc(t('Use this name'))}</button>` : ''}</div>`;
+  }
+  const use = () => { const v = el.querySelector('input')?.value.replace(/[\\/:*?"<>|\u0000-\u001f]+/g, ' ').trim(); if (!v || !controller.list().some(d => d.id === id)) return; reader!.closeReading(id); controller.rename(id, /\.pdf$/i.test(v) ? v : `${v}.pdf`); shownRev = ''; showViewer(id); };
+  el.addEventListener('click', async e => {
+    const k = (e.target as Element).closest<HTMLElement>('[data-r]')?.dataset.r;
+    if (k === 'close') reader!.closeReading(id); else if (k === 'name') use();
+    else if (k === 'copy') try { await navigator.clipboard.writeText(r.text); toast(t('Copied.')); } catch { toast(t('The text could not be copied.'), 'bad'); }
+  });
+  el.addEventListener('keydown', e => { if (e.key === 'Enter' && (e.target as Element).matches('input')) { e.preventDefault(); use(); } });
+  if (was) was.replaceWith(el); else root.append(el);
+  /* (the text went in without a step to undo) */
+  if (!controller.canUndo(id)) root.querySelector('.mb-vtop [data-m="undo"]')?.remove();
+}
+/** What one paper of a kind is called. */
+const kindOne = (k: string): string => (({ invoice: t('Bill'), receipt: t('Receipt'), statement: t('Statement'), contract: t('Contract'), paper: t('Paper'), report: t('Report'), letter: t('Letter'), form: t('Form'), resume: t('Résumé'), manual: t('Manual') } as Record<string, string>)[k] ?? '');
 
 /** keepTop: where the list was scrolled to, or (below zero, -1 - page) the page to show at the top, `within` (0 to 1)
  *  of the way down it. */
@@ -415,7 +455,7 @@ const choice = (k: string, ic: string, label: string, hint = '') => `<button cla
 /** Scan: the live camera, then the page as it will be (phone/scan.ts). It holds up no other button while it is open. */
 async function startScan(from?: Element | null) {
   from?.classList.add('mb-busy');
-  try { const scan = await import('../phone/scan'); root.querySelectorAll('.mb-busy').forEach(b => b.classList.remove('mb-busy')); await scan.openPhoneScan(); }
+  try { const scan = await import('../phone/scan'); root.querySelectorAll('.mb-busy').forEach(b => b.classList.remove('mb-busy')); await watchReading(); await scan.openPhoneScan(); }
   catch (err) { toast(t('That did not work: {reason}', { reason: String((err as Error)?.message ?? err) }), 'bad'); }
   finally { root.querySelectorAll('.mb-busy').forEach(b => b.classList.remove('mb-busy')); }
 }

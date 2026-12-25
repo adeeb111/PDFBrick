@@ -9810,5 +9810,18 @@
   "The picture could not be taken. Try again.": "无法拍摄照片，请重试。",
   "This browser does not show the camera here.": "此浏览器无法在这里显示相机。",
   "Use the camera app": "使用相机应用",
-  "Whole picture": "整张图片"
+  "Whole picture": "整张图片",
+  "Contract": "合同",
+  "Copy text": "复制文字",
+  "Due or ends": "到期或结束",
+  "Manual": "手册",
+  "Name it": "命名",
+  "Statement": "对账单",
+  "Text read: you can search this scan": "文字已读取：可以搜索此扫描件",
+  "The text could not be copied.": "无法复制文字。",
+  "Use this name": "使用此名称",
+  "today": "今天",
+  "in {n} day|in {n} days": {
+    "other": "{n} 天后"
+  }
 }
