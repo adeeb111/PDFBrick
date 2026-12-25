@@ -144,10 +144,7 @@ const NOTE: &str = ".pdfbrick-website-save";
 #[derive(serde::Serialize, serde::Deserialize)]
 struct Step { rel: String, new: bool, hash: String }
 fn hash_of(p: &Path) -> std::io::Result<String> {
-    use sha2::Digest;
-    let mut h = sha2::Sha256::new();
-    std::io::copy(&mut std::fs::File::open(p)?, &mut h)?;
-    Ok(h.finalize().iter().map(|b| format!("{b:02x}")).collect())
+    Ok(crate::files::sha256(std::fs::File::open(p)?)?.iter().map(|b| format!("{b:02x}")).collect())
 }
 /// Takes back a save that stopped part way: the folder is as it was before it. A file changed since by someone else is
 /// left as it is, with its earlier copy beside it. What cannot be put back now keeps the note, for the next time.
