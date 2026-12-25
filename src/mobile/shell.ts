@@ -10,7 +10,7 @@ import { toolIcon } from '../ui/tool-icons';
 import { toolById, TOOLS, visible } from '../tools/registry';
 import { GROUPS } from '../tools/types';
 import { keptList, onKept, openedAs, removeKept } from '../app/kept';
-import { recovery, type RecoveryMeta } from '../core/recovery';
+import { type RecoveryMeta } from '../core/recovery';
 import { scanName } from '../scan/facts';
 import { lead } from '../ui/rows';
 import { THEME_ICON } from '../app/solo';
@@ -37,6 +37,7 @@ const I = {
   mark: svg('<path d="m4 20 4-1L19 8a2.1 2.1 0 0 0-3-3L5 16z"/><path d="m14 7 3 3"/>'),
   pages: svg('<rect x="4" y="3" width="7" height="9" rx="1"/><rect x="13" y="3" width="7" height="9" rx="1"/><rect x="4" y="14" width="7" height="7" rx="1"/><rect x="13" y="14" width="7" height="7" rx="1"/>'),
   tools: svg('<path d="M14.7 6.3a4 4 0 0 0-5.4 5.4L3 18l3 3 6.3-6.3a4 4 0 0 0 5.4-5.4l-2.5 2.5-2.5-.5-.5-2.5z"/>'),
+  copy: svg('<rect x="8" y="8" width="12" height="13" rx="2"/><path d="M16 8V5a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h2"/>'),
   save: svg('<path d="M12 4v11M7 10l5 5 5-5"/><path d="M5 20h14"/>'),
   share: svg('<path d="M12 15V3M8 7l4-4 4 4"/><path d="M5 12v8h14v-8"/>'),
   pc: svg('<rect x="3" y="4" width="18" height="12" rx="1.5"/><path d="M8 20h8M12 16v4"/>'),
@@ -222,8 +223,17 @@ function hit(r: Row, q: string): string | null {
 }
 const asked = (s: string) => s.trim().toLowerCase().replace(/\s+/g, ' ');
 const when = (at: number) => !at ? t('Open now') : new Date(at).toDateString() === new Date().toDateString() ? t('Today, {time}', { time: dateTime(at, { timeStyle: 'short' }) }) : dateTime(at, { dateStyle: 'medium' });
-const recentHtml = (rows: (Row & { found?: string })[]) => rows.map(r => { const at = `${r.key ? ` data-kept="${esc(r.key)}"` : ''}${r.doc ? ` data-doc="${esc(r.doc)}"` : ''}`, name = r.name.replace(/\.(pdf|docx|pptx|xlsx)$/i, '');
-  return `<div class="mb-docrow"><button class="mb-doc press"${at}>${r.face ? `<img class="mb-face" alt="" src="${r.face}">` : `<span class="mb-kind">${r.kind.toUpperCase()}</span>`}<span><b dir="auto">${esc(name)}</b><small>${esc(r.found || when(r.at))}</small></span></button><button class="mb-docx press" data-file${at.replace(/data-(kept|doc)/g, 'data-of-$1')} aria-label="${esc(t('More for {name}', { name }))}">${I.more}</button></div>`; }).join('');
+const atOf = (r: Row, p = '') => `${r.key ? ` data-${p}kept="${esc(r.key)}"` : ''}${r.doc ? ` data-${p}doc="${esc(r.doc)}"` : ''}`;
+const plainName = (r: Row) => r.name.replace(/\.(pdf|docx|pptx|xlsx)$/i, '');
+const faceOf = (r: Row) => r.face ? `<img class="mb-face" alt="" src="${r.face}">` : `<span class="mb-kind">${r.kind.toUpperCase()}</span>`;
+const recentHtml = (rows: (Row & { found?: string })[]) => rows.map(r =>
+  `<div class="mb-docrow"><button class="mb-doc press"${atOf(r)}>${faceOf(r)}<span><b dir="auto">${esc(plainName(r))}</b><small>${esc(r.found || when(r.at))}</small></span></button><button class="mb-docx press" data-file${atOf(r, 'of-')} aria-label="${esc(t('More for {name}', { name: plainName(r) }))}">${I.more}</button></div>`).join('');
+/** Files and Recent: a card for each file, its first page large enough to know it by, and what is done most on it. */
+const cardsHtml = (rows: Row[]) => rows.map(r => {
+  const name = plainName(r), of = atOf(r, 'of-'), b = (k: string, ic: string, l: string) => `<button class="press" data-act="${k}"${of} aria-label="${esc(`${l}: ${name}`)}">${ic}</button>`;
+  return `<article class="mb-card"><button class="mb-doc press"${atOf(r)}>${faceOf(r)}<span><b dir="auto">${esc(name)}</b><small>${esc(when(r.at))}</small></span></button>
+    <div class="mb-acts"><button class="mb-send press" data-act="share"${of} aria-label="${esc(t('Share {name}', { name }))}">${I.share}${esc(t('Share'))}</button>${b('edit', I.mark, t('Edit'))}${r.kind === 'xls' ? '' : b('copy', I.copy, t('Copy text'))}${b('more', I.more, t('More'))}</div></article>`;
+}).join('');
 
 /** A tap on a row of Recent (on the home screen, in See all, in Search): opened in the part it was made in. */
 async function openRow(el: HTMLElement) {
@@ -242,19 +252,36 @@ async function openRow(el: HTMLElement) {
   hold = ''; launching = null;
   (await import('../app/actions')).switchDoc(doc);
 }
+const rowAt = (b: HTMLElement) => { const { ofKept: key, ofDoc: doc } = b.dataset; return recentRows().find(x => key ? x.key === key : x.doc === doc); };
+/** A file of the list, for sharing. One with work not in its PDF yet is opened behind the home screen first. */
+const sharedOf = (r: Row) => ({ name: r.name, kind: r.kind, key: r.key, doc: r.doc, open: async () => {
+  const m = kept.find(k => k.key === r.key); if (!m) return null;
+  holdFor('launch'); launching = null;
+  try { return await (await import('../app/actions')).openKept(m); } finally { state.atStart = true; hold = ''; sync(); }
+} });
+const phoneShare = () => import('../phone/share');
+/** Share, Edit, Copy text and ⋯ on a file's card. */
+async function cardAct(b: HTMLElement) {
+  const k = b.dataset.act, r = rowAt(b); if (!r) return;
+  if (k === 'more') { fileSheet(b); return; }
+  if (k === 'share') { (await phoneShare()).shareFile(sharedOf(r)); return; }
+  if (k === 'copy') { b.classList.add('mb-busy'); try { await (await phoneShare()).copyWords(sharedOf(r)); } finally { b.classList.remove('mb-busy'); } return; }
+  const row = document.createElement('button'); if (r.key) row.dataset.kept = r.key; if (r.doc) row.dataset.doc = r.doc;
+  await openRow(row);
+  /* (a PDF opens to be read: Edit goes on to its pens; the others open in the part they are typed in) */
+  if (r.kind !== 'pdf') return;
+  for (let i = 0; i < 80 && (root.hidden || root.dataset.screen !== 'viewer'); i++) await new Promise(f => setTimeout(f, 50));
+  if (root.dataset.screen === 'viewer' && !root.hidden) (await import('./pageedit')).openPageEdit('mark');
+}
 /** ⋯ on a file: share it, open it, or take it off the phone. */
 function fileSheet(b: HTMLElement) {
-  const { ofKept: key, ofDoc: doc } = b.dataset, r = recentRows().find(x => key ? x.key === key : x.doc === doc); if (!r) return;
-  sheet(r.name.replace(/\.pdf$/i, ''), (r.kind === 'pdf' && 'share' in navigator ? choice('share', I.share, t('Share'), t('Mail, messages, Files, Drive')) : '') + choice('open', I.open, t('Open')) + choice('drop', I.trash, t('Remove from this phone')), (s, close) => s.addEventListener('click', async e => {
+  const r = rowAt(b); if (!r) return;
+  sheet(plainName(r), choice('share', I.share, t('Share'), t('Mail, messages, Files, Drive')) + choice('open', I.open, t('Open')) + choice('drop', I.trash, t('Remove from this phone')), (s, close) => s.addEventListener('click', async e => {
     const k = (e.target as Element).closest<HTMLElement>('[data-k]')?.dataset.k; if (!k) return; close();
     if (k === 'drop') { await dropRow(b); return; }
-    const row = document.createElement('button'); if (key) row.dataset.kept = key; if (doc) row.dataset.doc = doc;
-    if (k === 'open') { await openRow(row); return; }
-    /* (straight from the copy: opening it first would use up the tap that Safari shares on; one drawn on is put together first) */
-    const copy = key ? await recovery.get(key) : null;
-    if (!copy || copy.drawings || copy.redacted) { await openRow(row); await share(); return; }
-    try { await navigator.share({ files: [new File([copy.bytes as BlobPart], /\.pdf$/i.test(copy.name) ? copy.name : `${copy.name}.pdf`, { type: 'application/pdf' })] }); }
-    catch (err) { if ((err as Error).name !== 'AbortError') toast(t('Could not share: {reason}', { reason: (err as Error).message }), 'bad'); }
+    if (k === 'share') { (await phoneShare()).shareFile(sharedOf(r)); return; }
+    const row = document.createElement('button'); if (r.key) row.dataset.kept = r.key; if (r.doc) row.dataset.doc = r.doc;
+    await openRow(row);
   }));
 }
 /** Takes a file off the phone, after asking: its copy, and the open document. */
@@ -275,7 +302,7 @@ const wireRows = (s: HTMLElement, close: () => void) => s.addEventListener('clic
 let fileQuery = '';
 function sieve() {
   const q = asked(fileQuery), rows = recentRows(); let n = 0;
-  root.querySelectorAll<HTMLElement>('.mb-files .mb-docrow').forEach((el, i) => { const r = rows[i], at = r ? hit(r, q) : null; el.hidden = at === null; if (at === null) return; n++; el.querySelector('small')!.textContent = at || when(r.at); });
+  root.querySelectorAll<HTMLElement>('.mb-files .mb-card').forEach((el, i) => { const r = rows[i], at = r ? hit(r, q) : null; el.hidden = at === null; if (at === null) return; n++; el.querySelector('small')!.textContent = at || when(r.at); });
   const none = root.querySelector<HTMLElement>('.mb-nofile'); if (none) none.hidden = n > 0;
 }
 /** Search on the home screen: the files on this phone and the tools, by name. */
@@ -299,14 +326,14 @@ function showHome() {
   const big = (at: string, ic: string, l: string, on = false) => `<button class="mb-big press${on ? ' on' : ''}" ${at}>${ic}<span>${esc(l)}</span></button>`;
   const tabBtn = (k: string, ic: string, l: string, on = false) => `<button class="mb-tab press" data-m="${k}"${on ? ' aria-current="page"' : ''}>${ic}<span>${esc(l)}</span></button>`;
   const body = tab === 'files'
-    ? `<h1 class="mb-title">${esc(t('Files'))}</h1>${rows.length ? `<input class="mb-find mb-filefind" type="search" enterkeyhint="search" autocomplete="off" aria-label="${esc(t('Find a file'))}" placeholder="${esc(t('Find a file'))}"><div class="mb-list mb-files">${recentHtml(rows)}</div><p class="mb-none mb-nofile" hidden>${esc(t('Nothing found.'))}</p>` : `<p class="mb-none">${esc(t('What you make or open is kept here, on this phone only.'))}</p>`}`
+    ? `<h1 class="mb-title">${esc(t('Files'))}</h1>${rows.length ? `<input class="mb-find mb-filefind" type="search" enterkeyhint="search" autocomplete="off" aria-label="${esc(t('Find a file'))}" placeholder="${esc(t('Find a file'))}"><div class="mb-files mb-cards">${cardsHtml(rows)}</div><p class="mb-none mb-nofile" hidden>${esc(t('Nothing found.'))}</p>` : `<p class="mb-none">${esc(t('What you make or open is kept here, on this phone only.'))}</p>`}`
     : tab === 'tools'
     ? `<h1 class="mb-title">${esc(t('Tools'))}</h1><div class="mb-tools">${EVERYDAY.map(toolRow).join('')}</div>${GROUPS.map(g => ({ g, list: TOOLS.filter(x => x.group === g.id && visible(x) && !EVERYDAY.includes(x.id)) })).filter(x => x.list.length).map(x => `<h2>${esc(x.g.label)}</h2><div class="mb-tools">${x.list.map(y => toolRow(y.id)).join('')}</div>`).join('')}`
     : `<div class="mb-bigs">${big('data-m="open"', I.folder, t('Open file'), true)}${big('data-make="scan"', of('scan')[2], t('Scan paper'))}</div>
       <h2>${esc(t('New'))}</h2>
       <div class="mb-new">${([['write', t('Write')], ['sheets', t('Sheet')], ['slides', t('Slides')], ['draw', t('Draw')], ['notes', t('Note')]] as const).map(([id, l]) => `<button class="mb-mk press" data-make="${id}"><span>${of(id)[2]}</span>${esc(l)}</button>`).join('')}</div>
       <div class="mb-h"><h2>${esc(t('Recent'))}</h2>${rows.length > 5 ? `<button class="press" data-m="seeall">${esc(t('See all'))}</button>` : ''}</div>
-      ${rows.length ? `<div class="mb-list">${recentHtml(rows.slice(0, 5))}</div>` : `<p class="mb-none">${esc(t('What you make or open is kept here, on this phone only.'))}</p>`}`;
+      ${rows.length ? `<div class="mb-cards">${cardsHtml(rows.slice(0, 5))}</div>` : `<p class="mb-none">${esc(t('What you make or open is kept here, on this phone only.'))}</p>`}`;
   /* More lives in the tab bar now, so the top keeps only Light or dark */
   const html = `<header class="mb-top"><b class="mb-brand">${icons.logo}PDFBrick</b><span><button class="mb-icon press" data-m="search" aria-label="${esc(t('Search'))}">${I.find}</button><button class="mb-icon mb-theme press" data-m="theme" aria-label="${esc(t('Light or dark'))}">${THEME_ICON}</button></span></header>
     <main class="mb-home">${body}</main>
@@ -477,6 +504,7 @@ async function onClick(e: MouseEvent) {
   const el = e.target as Element;
   // what opens from here returns here, not to the website this tab may have started on
   if (el.closest('[data-make], [data-doc], .mb-tool')) try { sessionStorage.removeItem('pdfbrick.fromsite'); } catch { /* not fatal */ }
+  const act = el.closest<HTMLElement>('[data-act]'); if (act) { await cardAct(act); return; }
   const file = el.closest<HTMLElement>('[data-file]'); if (file) { fileSheet(file); return; }
   const row = el.closest<HTMLElement>('.mb-doc'); if (row) { await openRow(row); return; }
   const make = el.closest<HTMLElement>('[data-make]')?.dataset.make;
@@ -582,8 +610,7 @@ function findSheet() {
 }
 
 async function share() {
-  const s = await import('../app/sign');
-  if (s.canShareFiles()) await s.shareActive(); else await (await import('../app/actions')).saveActive();
+  const id = state.activeDoc; if (id) (await phoneShare()).shareOpen(id, 'pdf');
 }
 
 function saveSheet() {

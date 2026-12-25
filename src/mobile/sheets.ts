@@ -51,6 +51,10 @@ export function phoneSheet(el: HTMLElement) {
     choose(t('Sheets'), `<div class="mb-scroll">${tabs.map(x => `<button class="mb-row press" data-k="${esc(x.dataset.sheet!)}"${x.getAttribute('aria-current') === 'true' ? ' aria-current="true"' : ''}>${lead('sheet')}<span><b dir="auto">${esc(x.textContent ?? '')}</b></span></button>`).join('')}${row('add', 'import', t('Add sheet'))}</div>`,
       k => (k === 'add' ? el.querySelector<HTMLElement>('.tabsbar [data-c="addsheet"]') : el.querySelector<HTMLElement>(`.stabs [data-sheet="${k}"]`))?.click());
   };
+  const share = async () => {
+    const S = await import('../phone/share');
+    el.dispatchEvent(new CustomEvent('pdfbrick:book', { detail: (name: string, book: () => Uint8Array) => S.shareFile({ name, kind: 'xls', book }) }));
+  };
   const everyTool = async () => {
     const parts = [...el.querySelectorAll<HTMLElement>('[data-stab-go]')].filter(b => b.dataset.stabGo !== 'file').map(b => ({ id: b.dataset.stabGo!, label: b.textContent!.trim(), from: [...el.querySelectorAll<HTMLElement>(`.stools [data-stab="${b.dataset.stabGo}"]`)] }));
     parts.push({ id: 'file', label: t('File'), from: [...el.querySelectorAll<HTMLElement>('.stools [data-stab="file"]')] });
@@ -61,8 +65,8 @@ export function phoneSheet(el: HTMLElement) {
     if (k === 'format') format();
     else if (k === 'sheets') sheets();
     else if (k === 'sort') choose(t('Sort'), row('sortaz', 'roadmap', t('A to Z, small to large')) + row('sortza', 'roadmap', t('Z to A, large to small')), press);
-    else if (k === 'more') choose(t('More'), row('redo', 'rotate', t('Redo')) + row('rowins', 'lanes', t('Insert row above')) + row('colins', 'lanes', t('Insert column left')) + row('rowdel', 'close', t('Delete row')) + row('coldel', 'close', t('Delete column')) + row('all', 'contents', t('All tools')),
-      x => { if (x === 'all') void everyTool(); else press(x); });
+    else if (k === 'more') choose(t('More'), row('share', 'sharing', t('Share')) + row('redo', 'rotate', t('Redo')) + row('rowins', 'lanes', t('Insert row above')) + row('colins', 'lanes', t('Insert column left')) + row('rowdel', 'close', t('Delete row')) + row('coldel', 'close', t('Delete column')) + row('all', 'contents', t('All tools')),
+      x => { if (x === 'all') void everyTool(); else if (x === 'share') void share(); else press(x); });
     else press(k);
   });
 }

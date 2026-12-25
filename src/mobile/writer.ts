@@ -249,6 +249,7 @@ async function pageView() { leaveText(); view('page'); await ed.go(state.current
 async function more() {
   const { phoneMore } = await import('../ui/phonetop'), v = host?.dataset.view;
   await phoneMore([
+    ['share', 'sharing', t('Share'), ed.doc() ? t('As a PDF, a Word file, pictures or words') : t('As a PDF, a PowerPoint file, pictures or words'), async () => (await import('../phone/share')).shareOpen(ed.id(), ed.doc() ? 'doc' : 'ppt')],
     ['redo', 'rotate', t('Redo'), t('Puts back what Undo took away'), () => ed.run('redo')],
     ...(v !== 'page' && v !== 'list' ? [['page', 'page', t('Page view'), ed.doc() ? t('The pages as they print') : t('Move and size things on the slide'), () => void pageView()] as const] : []),
     ...(ed.doc() ? [['heads', 'contents', t('Headings'), t('Go to a heading in this document'), () => ed.headings()] as const] : []),

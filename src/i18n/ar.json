@@ -13138,5 +13138,28 @@
     "few": "خلال {n} أيام",
     "many": "خلال {n} يومًا",
     "other": "خلال {n} يوم"
+  },
+  "A plain text file": "ملف نصي بسيط",
+  "As a PDF, a PowerPoint file, pictures or words": "كملف PDF أو PowerPoint أو صور أو نص",
+  "As a PDF, a Word file, pictures or words": "كملف PDF أو Word أو صور أو نص",
+  "Each page as a photo, for chats": "كل صفحة كصورة، للمحادثات",
+  "Excel file": "ملف Excel",
+  "Getting it ready…": "جارٍ التحضير…",
+  "Looks the same everywhere": "يبدو كما هو في كل مكان",
+  "No words were found in this file.": "لم يُعثر على كلمات في هذا الملف.",
+  "Only the words": "النص فقط",
+  "Pictures can be made of up to {n} pages.": "يمكن إنشاء صور لما يصل إلى {n} صفحة.",
+  "PowerPoint file": "ملف PowerPoint",
+  "Share {name}": "مشاركة {name}",
+  "They can change it": "يمكن للطرف الآخر تعديله",
+  "Word file": "ملف Word",
+  "{name} is ready.": "{name} جاهز.",
+  "{n} picture is ready.|{n} pictures are ready.": {
+    "zero": "{n} صورة جاهزة.",
+    "one": "صورة واحدة جاهزة.",
+    "two": "صورتان جاهزتان.",
+    "few": "{n} صور جاهزة.",
+    "many": "{n} صورة جاهزة.",
+    "other": "{n} صورة جاهزة."
   }
 }

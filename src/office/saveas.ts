@@ -118,6 +118,12 @@ async function pptBytes(id: string): Promise<{ bytes: Uint8Array; notes: string[
   return { bytes: made.bytes, notes };
 }
 
+/** A Write document as a Word file, or a deck as a PowerPoint file, to send to someone. */
+export async function officeBytes(id: string, kind: 'docx' | 'pptx'): Promise<Uint8Array> {
+  await layOutFirst(id);
+  return kind === 'docx' ? wordBytes(id) : (await pptBytes(id)).bytes;
+}
+
 /** Ctrl+S on a Word or PowerPoint file opened from disk: saves the work back into that file, in its own format
  *  (office/origin.ts decides over it or a copy). True when saved; the document is then marked saved. */
 /** A save that failed, in the person's language (the desktop app's own messages are translated too). */

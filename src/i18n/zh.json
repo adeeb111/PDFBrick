@@ -9823,5 +9823,23 @@
   "today": "今天",
   "in {n} day|in {n} days": {
     "other": "{n} 天后"
+  },
+  "A plain text file": "纯文本文件",
+  "As a PDF, a PowerPoint file, pictures or words": "以 PDF、PowerPoint 文件、图片或文字分享",
+  "As a PDF, a Word file, pictures or words": "以 PDF、Word 文件、图片或文字分享",
+  "Each page as a photo, for chats": "每页一张图片，适合聊天",
+  "Excel file": "Excel 文件",
+  "Getting it ready…": "正在准备…",
+  "Looks the same everywhere": "在任何地方看起来都一样",
+  "No words were found in this file.": "此文件中没有找到文字。",
+  "Only the words": "仅文字",
+  "Pictures can be made of up to {n} pages.": "最多可将 {n} 页制成图片。",
+  "PowerPoint file": "PowerPoint 文件",
+  "Share {name}": "分享 {name}",
+  "They can change it": "对方可以修改",
+  "Word file": "Word 文件",
+  "{name} is ready.": "{name} 已准备好。",
+  "{n} picture is ready.|{n} pictures are ready.": {
+    "other": "{n} 张图片已准备好。"
   }
 }

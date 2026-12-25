@@ -863,7 +863,7 @@ export function wireController(copies = true) {
     const kind = decks.has(docId) || office?.kind === 'pptx' ? 'ppt' as const : was?.write || office?.kind === 'docx' || writes.has(docId) ? 'doc' as const : 'pdf' as const;
     return recovery.put({ ...(onPhone() ? { kind } : {}), ...(plain ? { plain } : {}), key: rkey(docId), name: d.name, at: Date.now(), bytes: controller.current(docId).bytes, drawings: drawn, ...(states ? { states } : {}), ...(path ? { path } : {}), ...(stamp ? { stamp } : {}), ...(redacted ? { redacted } : {}), ...(office ? { office } : {}), ...wasOf(docId) }).then(async ok => {
       // saved, closed or made confidential while the copy was being written: it is not needed
-      if (ok && onPhone()) { if (noCopies.has(docId)) await recovery.remove(rkey(docId)); if (plain) await makeRoom(); if (kind === 'pdf' && controller.list().some(x => x.id === docId)) await drawFace(docId); keptChanged(); }
+      if (ok && onPhone()) { if (noCopies.has(docId)) await recovery.remove(rkey(docId)); if (plain) await makeRoom(); if (controller.list().some(x => x.id === docId)) await drawFace(docId, kind); keptChanged(); }
       else if (ok && (!controller.list().some(x => x.id === docId) || !unsaved(docId) || noCopies.has(docId))) { await removeCopy(docId); return true; }
       /* the work has moved on while this copy was being written (a box undone): what is kept is out of date, so another
          is made, whether or not anything is drawn now */

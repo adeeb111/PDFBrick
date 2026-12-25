@@ -10496,5 +10496,24 @@
   "in {n} day|in {n} days": {
     "one": "{n} দিনের মধ্যে",
     "other": "{n} দিনের মধ্যে"
+  },
+  "A plain text file": "সাধারণ টেক্সট ফাইল",
+  "As a PDF, a PowerPoint file, pictures or words": "PDF, PowerPoint ফাইল, ছবি বা লেখা হিসেবে",
+  "As a PDF, a Word file, pictures or words": "PDF, Word ফাইল, ছবি বা লেখা হিসেবে",
+  "Each page as a photo, for chats": "প্রতিটি পৃষ্ঠা ছবি হিসেবে, চ্যাটের জন্য",
+  "Excel file": "Excel ফাইল",
+  "Getting it ready…": "তৈরি হচ্ছে…",
+  "Looks the same everywhere": "সব জায়গায় একই দেখায়",
+  "No words were found in this file.": "এই ফাইলে কোনো লেখা পাওয়া যায়নি।",
+  "Only the words": "শুধু লেখা",
+  "Pictures can be made of up to {n} pages.": "সর্বোচ্চ {n} পৃষ্ঠার ছবি তৈরি করা যায়।",
+  "PowerPoint file": "PowerPoint ফাইল",
+  "Share {name}": "{name} শেয়ার করুন",
+  "They can change it": "অন্যজন বদলাতে পারবেন",
+  "Word file": "Word ফাইল",
+  "{name} is ready.": "{name} তৈরি।",
+  "{n} picture is ready.|{n} pictures are ready.": {
+    "one": "{n}টি ছবি তৈরি।",
+    "other": "{n}টি ছবি তৈরি।"
   }
 }

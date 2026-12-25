@@ -1,7 +1,7 @@
 // Crash copies of Sheets workbooks: the same store, times and limits as the open files' (actions.ts wireController).
 import { recovery, type RecoveryEntry } from '../core/recovery';
 import { SESSION } from '../core/session';
-import { onPhone, newKept, keptChanged } from './kept';
+import { onPhone, newKept, keptChanged, drawBookFace } from './kept';
 import { toast } from './dom';
 import { t } from '../i18n/i18n';
 
@@ -57,7 +57,7 @@ export function keepBook(w: BookWindow): { touch: () => void; drop: () => void }
     big = k.bytes.byteLength + 2 * texts.reduce((n, x) => n + x.length, 0) > BIG;
     void recovery.put({ key, at: Date.now(), ...k, ...(phone ? { kind: 'xls' as const } : {}) }).then(async ok => {
       if (ok) {
-        if (phone) { keptChanged(); return; }
+        if (phone) { if (!big) await drawBookFace(key, texts); keptChanged(); return; }
         /* (saved or closed while the copy was being written) */
         if (!stored || !w.open() || !w.unsaved()) { stored = true; await drop(); if (!w.open()) books.delete(me); return; }
         if (old) { const o = old; old = undefined; await recovery.remove(o); }

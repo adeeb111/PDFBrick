@@ -355,3 +355,17 @@ body.mobile .phw > .pop .tg i { width: auto; height: auto; aspect-ratio: 1; }
 .mb-read dl { display: grid; grid-template-columns: 1fr 1fr; gap: 10px 14px; margin: 0 0 14px; } .mb-read dt { font-size: 13px; line-height: 17px; color: var(--muted); } .mb-read dd { margin: 0; font-size: 16px; line-height: 21px; font-weight: 500; overflow-wrap: anywhere; }
 .mb-read label { display: block; font-size: 13px; line-height: 17px; color: var(--muted); } .mb-read input { display: block; box-sizing: border-box; width: 100%; height: 46px; margin-top: 5px; padding: 0 12px; border: 1px solid var(--line-strong); border-radius: 12px; background: var(--bg); color: var(--text); font: inherit; font-size: 16px; }
 .mb-readgo { display: flex; gap: 10px; margin-top: 12px; } .mb-readgo button { flex: 1; height: 46px; border: 0; border-radius: 23px; background: var(--track); color: var(--text); font: inherit; font-size: 16px; font-weight: 600; } .mb-readgo .on { background: var(--accent); color: var(--on-accent); }
+
+/* a file in Files and Recent: a card with its first page, its name, and what is done most on it (shell.ts cardsHtml) */
+.mb-cards { display: flex; flex-direction: column; gap: 12px; }
+.mb-card { position: relative; min-height: 150px; padding: 0; border-radius: 16px; background: var(--surface); overflow: hidden; } .mb-card[hidden] { display: none; }
+.mb-card .mb-doc { align-items: flex-start; min-height: 150px; padding: 12px; gap: 14px; } .mb-card .mb-doc > span:last-child { flex: 1; padding-top: 2px; }
+.mb-card .mb-doc b { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; white-space: normal; overflow-wrap: anywhere; font-weight: 500; } .mb-card .mb-doc small { margin-top: 3px; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 1; overflow: hidden; }
+.mb-card :is(.mb-face, .mb-kind) { width: 98px; height: 126px; border-radius: 8px; } .mb-card .mb-kind { font-size: 17px; }
+.mb-acts { position: absolute; inset-inline: 124px 8px; bottom: 10px; display: flex; align-items: center; justify-content: space-between; }
+.mb-acts button { display: grid; place-items: center; width: 44px; height: 44px; padding: 0; border: 0; border-radius: 22px; background: none; color: var(--text); font: inherit; } .mb-acts .ico { width: 22px; height: 22px; }
+.mb-acts .mb-send { display: flex; align-items: center; justify-content: center; gap: 7px; width: auto; height: 40px; padding: 0 15px 0 12px; background: var(--track); font-size: 15px; font-weight: 600; } .mb-send .ico { width: 19px; height: 19px; }
+/* Share: what is sent, then making it */
+.mb-shares { display: flex; flex-direction: column; gap: 8px; min-height: 120px; } .mb-shwait { flex: 1; } .mb-shwait { display: flex; align-items: center; justify-content: center; gap: 12px; min-height: 120px; margin: 0; font-size: 16px; }
+.mb-shwait i { width: 18px; height: 18px; border: 2.5px solid currentColor; border-top-color: transparent; border-radius: 50%; animation: mb-turn .8s linear infinite; }
+.mb-sharego { width: 100%; height: 52px; margin-top: 16px; border: 0; border-radius: 26px; background: var(--accent); color: var(--on-accent); font: inherit; font-size: 17px; font-weight: 600; }
