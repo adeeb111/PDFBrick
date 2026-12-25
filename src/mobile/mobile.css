@@ -342,3 +342,5 @@ body.mobile:has(> .menu.newmenu) :is(.phw, .phs) { pointer-events: none; }
 body.mobile .phw > .pop .tg { display: grid; grid-template-columns: repeat(10, 1fr); gap: 4px; width: 100%; margin-bottom: 6px; }
 body.mobile .phw > .pop .tg i { width: auto; height: auto; aspect-ratio: 1; }
 .at-ic:empty { visibility: hidden; }
+.mb-filefind { margin-bottom: 14px; }
+.mb-docrow[hidden] { display: none; }

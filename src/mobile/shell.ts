@@ -198,7 +198,7 @@ function goHome() {
 }
 
 /** Which tab of the home screen is shown (UI redesign 1.1): Home or Tools; Create and Notes open from the tab bar. */
-let tab: 'home' | 'tools' = 'home';
+let tab: 'home' | 'tools' | 'files' = 'home';
 /** The files kept on this phone (app/kept.ts), newest first; read again whenever a copy is written. */
 let kept: RecoveryMeta[] = [];
 async function readKept() { const was = JSON.stringify(kept); kept = await keptList(); if (JSON.stringify(kept) !== was && root.dataset.screen === 'home' && !root.hidden) showHome(); }
@@ -247,7 +247,13 @@ const wireRows = (s: HTMLElement, close: () => void) => s.addEventListener('clic
   const x = (e.target as Element).closest<HTMLElement>('[data-drop]'), r = (e.target as Element).closest<HTMLElement>('.mb-doc');
   if (x) { close(); void dropRow(x); } else if (r) { close(); void openRow(r); } else if ((e.target as Element).closest('a')) close();
 });
-const seeAll = () => sheet(t('Recent'), `<div class="mb-scroll"><div class="mb-list">${recentHtml(recentRows())}</div></div>`, wireRows);
+/** What is typed in the Files tab's box; the rows without it are hidden, so typing never redraws the list. */
+let fileQuery = '';
+function sieve() {
+  const q = fileQuery.trim().toLowerCase(); let n = 0;
+  root.querySelectorAll<HTMLElement>('.mb-files .mb-docrow').forEach(r => { const on = (r.querySelector('b')?.textContent ?? '').toLowerCase().includes(q); r.hidden = !on; if (on) n++; });
+  const none = root.querySelector<HTMLElement>('.mb-nofile'); if (none) none.hidden = n > 0;
+}
 /** Search on the home screen: the files on this phone and the tools, by name. */
 function searchSheet() {
   sheet(t('Search'), `<input class="mb-find" type="search" enterkeyhint="search" autocomplete="off" aria-label="${esc(t('Search'))}" placeholder="${esc(t('A file or a tool'))}"><div class="mb-scroll mb-found"></div>`, (s, close) => {
@@ -268,7 +274,9 @@ function showHome() {
   const rows = recentRows(), make = MAKE(), of = (id: string) => make.find(m => m[0] === id)!;
   const big = (at: string, ic: string, l: string, on = false) => `<button class="mb-big press${on ? ' on' : ''}" ${at}>${ic}<span>${esc(l)}</span></button>`;
   const tabBtn = (k: string, ic: string, l: string, on = false) => `<button class="mb-tab press" data-m="${k}"${on ? ' aria-current="page"' : ''}>${ic}<span>${esc(l)}</span></button>`;
-  const body = tab === 'tools'
+  const body = tab === 'files'
+    ? `<h1 class="mb-title">${esc(t('Files'))}</h1>${rows.length ? `<input class="mb-find mb-filefind" type="search" enterkeyhint="search" autocomplete="off" aria-label="${esc(t('Find a file'))}" placeholder="${esc(t('Find a file'))}"><div class="mb-list mb-files">${recentHtml(rows)}</div><p class="mb-none mb-nofile" hidden>${esc(t('Nothing found.'))}</p>` : `<p class="mb-none">${esc(t('What you make or open is kept here, on this phone only.'))}</p>`}`
+    : tab === 'tools'
     ? `<h1 class="mb-title">${esc(t('Tools'))}</h1><div class="mb-tools">${EVERYDAY.map(toolRow).join('')}</div>${GROUPS.map(g => ({ g, list: TOOLS.filter(x => x.group === g.id && visible(x) && !EVERYDAY.includes(x.id)) })).filter(x => x.list.length).map(x => `<h2>${esc(x.g.label)}</h2><div class="mb-tools">${x.list.map(y => toolRow(y.id)).join('')}</div>`).join('')}`
     : `<div class="mb-bigs">${big('data-m="open"', I.folder, t('Open file'), true)}${big('data-make="scan"', of('scan')[2], t('Scan paper'))}</div>
       <h2>${esc(t('New'))}</h2>
@@ -279,10 +287,16 @@ function showHome() {
   const html = `<header class="mb-top"><b class="mb-brand">${icons.logo}PDFBrick</b><span><button class="mb-icon press" data-m="search" aria-label="${esc(t('Search'))}">${I.find}</button><button class="mb-icon mb-theme press" data-m="theme" aria-label="${esc(t('Light or dark'))}">${THEME_ICON}</button></span></header>
     <main class="mb-home">${body}</main>
     <nav class="mb-tabs" aria-label="${esc(t('Main'))}">${tabBtn('tab-home', svg('<path d="m3 11 9-7 9 7v9h-6v-6H9v6H3z"/>'), t('Home'), tab === 'home')}${tabBtn('tab-tools', svg('<path d="M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z"/>'), t('Tools'), tab === 'tools')}
-      ${tabBtn('notes', make[5][2], t('Notes'))}${tabBtn('menu', I.more, t('More'))}</nav>`;
+      ${tabBtn('tab-files', I.folder, t('Files'), tab === 'files')}${tabBtn('menu', I.more, t('More'))}</nav>`;
   /* drawn again only when something on it changed (a document opened, a Write file recognised, a copy to restore) */
   if (root.dataset.screen === 'home' && html === lastHome) return;
-  root.dataset.screen = 'home'; root.innerHTML = html; lastHome = html;
+  root.dataset.screen = 'home'; {
+    /* (a copy written while a file is looked for: the box keeps its words and the keyboard) */
+    const typing = document.activeElement?.matches('.mb-filefind');
+    root.innerHTML = html; lastHome = html;
+    const find = root.querySelector<HTMLInputElement>('.mb-filefind');
+    if (find) { find.value = fileQuery; find.addEventListener('input', () => { fileQuery = find.value; sieve(); }); sieve(); if (typing) find.focus({ preventScroll: true }); }
+  }
 }
 
 /** A document made in Write (a flowing page), which opens in Write again rather than as a PDF. */
@@ -430,10 +444,8 @@ async function onClick(e: MouseEvent) {
   else if (m === 'pages') pagesSheet();
   else if (m === 'tools') toolsSheet();
   else if (m === 'menu') menuSheet();
-  else if (m === 'tab-home' || m === 'tab-tools') { tab = m === 'tab-home' ? 'home' : 'tools'; showHome(); root.querySelector<HTMLElement>('.mb-home')?.scrollTo(0, 0); }
-  else if (m === 'seeall') seeAll();
+  else if (m === 'tab-home' || m === 'tab-tools' || m === 'tab-files' || m === 'seeall') { tab = m === 'tab-home' ? 'home' : m === 'tab-tools' ? 'tools' : 'files'; fileQuery = ''; lastHome = ''; showHome(); root.querySelector<HTMLElement>('.mb-home')?.scrollTo(0, 0); }
   else if (m === 'search') searchSheet();
-  else if (m === 'notes') await startMake('notes');
   else if (m === 'goto') await gotoPage();
   else if (m === 'find') findSheet();
 }
