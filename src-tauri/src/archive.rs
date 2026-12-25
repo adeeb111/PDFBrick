@@ -23,14 +23,12 @@ fn allowed(app: &tauri::AppHandle, path: &str) -> Result<PathBuf, String> {
 /// Which version of the file this is: its size and time, and the hash of its end. The end is the ZIP's directory, which
 /// holds the checksum of every part, so a change that keeps the size and the time is seen too (PB-S18).
 fn version(f: &mut std::fs::File) -> Result<String, String> {
-    use sha2::Digest;
     let no = |e: std::io::Error| format!("The file could not be read: {e}");
     let m = f.metadata().map_err(no)?;
     let end = m.len().min(128 * 1024);
     f.seek(SeekFrom::Start(m.len() - end)).map_err(no)?;
-    let mut h = sha2::Sha256::new();
-    std::io::copy(&mut f.take(end), &mut h).map_err(no)?;
-    Ok(format!("{}:{}", files::token(Some(files::stamp_of(&m))), h.finalize().iter().take(16).map(|b| format!("{b:02x}")).collect::<String>()))
+    let h = files::sha256(f.take(end)).map_err(no)?;
+    Ok(format!("{}:{}", files::token(Some(files::stamp_of(&m))), h.iter().take(16).map(|b| format!("{b:02x}")).collect::<String>()))
 }
 fn version_at(p: &Path) -> Result<String, String> { version(&mut std::fs::File::open(p).map_err(|e| format!("The file could not be read: {e}"))?) }
 /// The open file, still the one at that path and the version the page knows.

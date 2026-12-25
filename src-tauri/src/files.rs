@@ -786,6 +786,20 @@ pub fn context_menu(enable: bool) -> Result<bool, String> {
     }
 }
 
+/// The SHA-256 of all that can be read from `r`, a part at a time.
+pub fn sha256(mut r: impl std::io::Read) -> std::io::Result<[u8; 32]> {
+    use sha2::Digest;
+    let (mut h, mut part) = (sha2::Sha256::new(), vec![0u8; 64 * 1024]);
+    loop {
+        match r.read(&mut part) {
+            Ok(0) => return Ok(h.finalize().into()),
+            Ok(n) => h.update(&part[..n]),
+            Err(e) if e.kind() == std::io::ErrorKind::Interrupted => {}
+            Err(e) => return Err(e),
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -2624,5 +2638,16 @@ mod cloud_tests {
         tauri::async_runtime::block_on(release_file(path, "Sam".into()));
         assert!(!own.exists());
         let _ = std::fs::remove_dir_all(&dir);
+    }
+}
+
+#[cfg(test)]
+mod sha_tests {
+    /* (a known answer, and one longer than a part: the notes of earlier saves are compared with these) */
+    #[test]
+    fn sha256_is_the_standard_one_however_long() {
+        let hex = |b: &[u8]| super::sha256(b).unwrap().iter().map(|x| format!("{x:02x}")).collect::<String>();
+        assert_eq!(hex(b"abc"), "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad");
+        assert_eq!(hex(&vec![b'a'; 1_000_000]), "cdc76e5c9914fb9281a1c7e284d73e67f1809a48a497200e046d39ccc7112cd0");
     }
 }
