@@ -48,7 +48,11 @@ export function maybeShowNews() {
   let seen: string | null = null;
   try { seen = localStorage.getItem(KEY); localStorage.setItem(KEY, __APP_VERSION__); } catch { return; }
   const { welcomed } = { welcomed: () => { try { return localStorage.getItem('pdfbrick.welcomed') === '1'; } catch { return false; } } };
-  if (seen === __APP_VERSION__ || !welcomed() || !NEWS[__APP_VERSION__]) return;
+  /* (no version kept: this browser or PC has not run PDFBrick before, so nothing was updated. A visit to one tool's
+     page from the website marks itself welcomed, and was taken for an update) */
+  if (seen === null || seen === __APP_VERSION__ || !welcomed() || !NEWS[__APP_VERSION__]) return;
+  /* nor over a tool's own page: someone came for one tool */
+  if (document.body.classList.contains('solo')) return;
   openNews(__APP_VERSION__);
 }
 

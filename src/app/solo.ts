@@ -3,7 +3,7 @@
 // button, like any web tool page. Tools that need the editor itself (sign, organize, mark up...) open it once the
 // file is chosen, because placing things on a page needs the page on screen.
 import { esc, readFiles, downloads, download, toast } from './dom';
-import { state, controller } from './state';
+import { state, controller, onRefresh } from './state';
 import type { ToolDef } from '../tools/types';
 import { t, tn } from '../i18n/i18n';
 import { icons } from '../ui/icons';
@@ -101,10 +101,16 @@ export function openSolo(tool: ToolDef, about: string, icon: string) {
     const revs = new Map(controller.list().map(d => [d.id, controller.current(d.id).id]));
     // Rotate pages turns every page unless told otherwise: there is no page to pick on this page
     if (tool.id === 'rotate' && id) state.selection = Array.from({ length: controller.current(id).pageCount }, (_, i) => i);
-    if (tool.id === 'merge' && files && files.length > 1) {
-      const { merge } = await import('../core/ops');
-      try { await controller.apply(id!, merge(files.slice(1))); } catch (e) { toast((e as Error).message, 'bad'); return; }
-    } else await A.runTool(tool.id);
+    /* a tool that opens a part of the app (Collect opens Inspect): that part is shown, not left behind this page */
+    const ws = state.workspace, watch = (_: unknown) => { if (state.workspace !== ws && page.isConnected) leave(); };
+    const listeners = onRefresh(watch);
+    try {
+      if (tool.id === 'merge' && files && files.length > 1) {
+        const { merge } = await import('../core/ops');
+        try { await controller.apply(id!, merge(files.slice(1))); } catch (e) { toast((e as Error).message, 'bad'); return; }
+      } else await A.runTool(tool.id);
+    } finally { listeners.delete(watch); watch(null); }
+    if (!page.isConnected) return;
     if (tool.id === 'rotate') state.selection = [];
     for (const d of controller.list()) if (!revs.has(d.id)) mine.add(d.id);
     // every file the tool changed or made, in tab order
