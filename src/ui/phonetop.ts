@@ -19,8 +19,9 @@ export const phoneTop = (saves: SaveItem[]) => `
 export type MoreItem = [key: string, icon: string, label: string, hint: string, run: () => void];
 
 /** ⋯ on a phone: a short sheet (this editor's own extras, Close this file, All menus) instead of the PC menus.
+ *  `tools`: an editor with a phone list of its tools shows that instead of the menus.
  *  While the PC menus show, ⋯ hides them again. On a narrow PC window ⋯ shows the menus as before. */
-export async function phoneMore(extra: MoreItem[] = []) {
+export async function phoneMore(extra: MoreItem[] = [], tools?: () => void) {
   if (!document.body.classList.contains('mobile') || document.body.classList.contains('ph-chrome')) { document.body.classList.toggle('ph-chrome'); return; }
   const { sheet } = await import('../mobile/shell');
   const items: MoreItem[] = [...extra,
@@ -29,7 +30,8 @@ export async function phoneMore(extra: MoreItem[] = []) {
       await (await import('../app/actions')).closeDoc(id);
       if (!controller.list().some(d => d.id === id)) document.dispatchEvent(new Event('pdfbrick:home'));
     }],
-    ['menus', 'contents', t('All menus'), t('Every tool, laid out as on a PC'), () => document.body.classList.add('ph-chrome')]];
+    tools ? ['menus', 'contents', t('All tools'), t('Everything else, by name'), tools]
+      : ['menus', 'contents', t('All menus'), t('Every tool, laid out as on a PC'), () => document.body.classList.add('ph-chrome')]];
   sheet(t('More'), items.map(([k, i, l, h]) => `<button class="mb-row press" data-k="${esc(k)}">${lead(i)}<span><b>${esc(l)}</b><small>${esc(h)}</small></span></button>`).join(''), (s, close) => s.addEventListener('click', e => {
     const k = (e.target as Element).closest<HTMLElement>('[data-k]')?.dataset.k, it = items.find(x => x[0] === k); if (!it) return;
     close(); it[4]();

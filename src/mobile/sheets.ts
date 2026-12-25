@@ -1,5 +1,5 @@
 // Sheets on a phone: its name and Undo at the top, big cells, and at the bottom, near the thumb, the cell's contents and
-// five named tools. Every button presses the sheet's own (office/sheet.ts); All tools shows the PC's row of them.
+// five named tools. Every button presses the sheet's own (office/sheet.ts); All tools lists the rest.
 import { esc } from '../app/dom';
 import { icons } from '../ui/icons';
 import { onKept } from '../app/kept';
@@ -51,13 +51,18 @@ export function phoneSheet(el: HTMLElement) {
     choose(t('Sheets'), `<div class="mb-scroll">${tabs.map(x => `<button class="mb-row press" data-k="${esc(x.dataset.sheet!)}"${x.getAttribute('aria-current') === 'true' ? ' aria-current="true"' : ''}>${lead('sheet')}<span><b dir="auto">${esc(x.textContent ?? '')}</b></span></button>`).join('')}${row('add', 'import', t('Add sheet'))}</div>`,
       k => (k === 'add' ? el.querySelector<HTMLElement>('.tabsbar [data-c="addsheet"]') : el.querySelector<HTMLElement>(`.stabs [data-sheet="${k}"]`))?.click());
   };
+  const everyTool = async () => {
+    const parts = [...el.querySelectorAll<HTMLElement>('[data-stab-go]')].filter(b => b.dataset.stabGo !== 'file').map(b => ({ id: b.dataset.stabGo!, label: b.textContent!.trim(), from: [...el.querySelectorAll<HTMLElement>(`.stools [data-stab="${b.dataset.stabGo}"]`)] }));
+    parts.push({ id: 'file', label: t('File'), from: [...el.querySelectorAll<HTMLElement>('.stools [data-stab="file"]')] });
+    (await import('./alltools')).allTools(parts, ['filesave', 'filesaveas'], b => b.click());
+  };
   el.addEventListener('click', e => {
     const k = (e.target as Element).closest<HTMLElement>('[data-s]')?.dataset.s; if (!k) return;
     if (k === 'format') format();
     else if (k === 'sheets') sheets();
     else if (k === 'sort') choose(t('Sort'), row('sortaz', 'roadmap', t('A to Z, small to large')) + row('sortza', 'roadmap', t('Z to A, large to small')), press);
-    else if (k === 'more') choose(t('More'), row('redo', 'rotate', t('Redo')) + row('rowins', 'lanes', t('Insert row above')) + row('colins', 'lanes', t('Insert column left')) + row('rowdel', 'close', t('Delete row')) + row('coldel', 'close', t('Delete column')) + row('all', 'contents', el.classList.contains('all') ? t('Fewer tools') : t('All tools')),
-      x => { if (x === 'all') { el.classList.toggle('all'); fit(); } else press(x); });
+    else if (k === 'more') choose(t('More'), row('redo', 'rotate', t('Redo')) + row('rowins', 'lanes', t('Insert row above')) + row('colins', 'lanes', t('Insert column left')) + row('rowdel', 'close', t('Delete row')) + row('coldel', 'close', t('Delete column')) + row('all', 'contents', t('All tools')),
+      x => { if (x === 'all') void everyTool(); else press(x); });
     else press(k);
   });
 }

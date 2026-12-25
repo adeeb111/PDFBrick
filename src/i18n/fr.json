@@ -11092,7 +11092,6 @@
   "A to Z, small to large": "De A à Z, du plus petit au plus grand",
   "Add slide": "Ajouter une diapositive",
   "Copy slide": "Copier la diapositive",
-  "Fewer tools": "Moins d’outils",
   "Hide the keyboard": "Masquer le clavier",
   "It stays in Recent on this phone": "Il reste dans Récents sur ce téléphone",
   "Kept on this phone as you type": "Conservé sur ce téléphone pendant la saisie",
@@ -11117,5 +11116,6 @@
   "Today, {time}": "Aujourd’hui, {time}",
   "What you make or open is kept here, on this phone only.": "Ce que vous créez ou ouvrez est conservé ici, sur ce téléphone seulement.",
   "Words shown": "Mots affichés",
-  "Z to A, large to small": "De Z à A, du plus grand au plus petit"
+  "Z to A, large to small": "De Z à A, du plus grand au plus petit",
+  "Everything else, by name": "Tout le reste, par nom"
 }

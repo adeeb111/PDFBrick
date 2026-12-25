@@ -9,6 +9,7 @@ vi.mock('../src/core/recovery', () => ({ recovery: { list: async () => [...store
 vi.mock('../src/app/state', () => ({ controller: { list: () => open }, renderer: {}, state: {} }));
 import { keptKey, joinKept, openedAs, makeRoom, keptList, isKept } from '../src/app/kept';
 import { webAddress } from '../src/mobile/writer';
+import { toolWords } from '../src/mobile/alltools';
 import { bullets } from '../src/text/word';
 
 describe('files kept on a phone', () => {
@@ -45,5 +46,14 @@ describe('a list made from a slide’s points', () => {
     document.queryCommandState = () => false;
     bullets();
     expect(f.querySelector('li')!.style.fontSize).toBe('22px');
+  });
+});
+describe('All tools on a phone', () => {
+  it('names a tool by its own words, else by its tooltip without the shortcut', () => {
+    expect(toolWords('', 'Bold (Ctrl+B)')).toEqual({ name: 'Bold', hint: '' });
+    expect(toolWords('', 'Increase font size (Ctrl+])')).toEqual({ name: 'Increase font size', hint: '' });
+    expect(toolWords('Equation', 'Equation…')).toEqual({ name: 'Equation', hint: '' });
+    expect(toolWords('Design', 'Design: fonts and colours')).toEqual({ name: 'Design', hint: 'Fonts and colours' });
+    expect(toolWords('', 'More font options: all caps')).toEqual({ name: 'More font options', hint: 'All caps' });
   });
 });
