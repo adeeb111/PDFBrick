@@ -87,8 +87,21 @@ function pickPhotos(): Promise<File[]> {
 /** A quad m (a fraction of the size) in from each edge of the picture; 0 is the whole picture. */
 const margins = (img: ImageBitmap, m = 0): Pt[] => [{ x: img.width * m, y: img.height * m }, { x: img.width * (1 - m), y: img.height * m }, { x: img.width * (1 - m), y: img.height * (1 - m) }, { x: img.width * m, y: img.height * (1 - m) }];
 
+/** A phone's photo at the size a page is made at (render keeps 2400 px): a whole 48-megapixel one takes more memory
+ *  than an iPhone gives a page, and Safari then closes it. */
+async function smaller(f: Blob): Promise<ImageBitmap> {
+  const url = URL.createObjectURL(f), img = new Image();
+  try {
+    img.src = url; await img.decode();
+    const k = Math.min(1, 2800 / Math.max(img.naturalWidth, img.naturalHeight)), c = document.createElement('canvas');
+    c.width = Math.max(1, Math.round(img.naturalWidth * k)); c.height = Math.max(1, Math.round(img.naturalHeight * k));
+    c.getContext('2d')!.drawImage(img, 0, 0, c.width, c.height);
+    const out = await createImageBitmap(c); c.width = c.height = 0; return out;
+  } finally { URL.revokeObjectURL(url); }
+}
+
 async function load(f: Blob): Promise<Shot> {
-  const img = await createImageBitmap(f, { imageOrientation: 'from-image' });
+  const img = document.body.classList.contains('mobile') ? await smaller(f) : await createImageBitmap(f, { imageOrientation: 'from-image' });
   // the page's own edges when it stands out from what is around it; otherwise the whole picture (a page that fills
   // the picture, as every scanner page does, must not lose anything near its edges)
   const { findPage } = await import('../scan/detect');

@@ -110,7 +110,9 @@ async function startApp() {
   // language first, so the load event has usually fired already by now: a listener added then would never run.
   if (!('__TAURI_INTERNALS__' in window) && 'serviceWorker' in navigator && (location.protocol === 'https:' || (import.meta.env.PROD && location.hostname === 'localhost'))) {
     const register = () => void navigator.serviceWorker.register('./sw.js').catch(() => {});
-    if (document.readyState === 'complete') register();
-    else addEventListener('load', register, { once: true });
+    /* (a while after the start: keeping the files for offline never competes with the first taps) */
+    const later = () => setTimeout(register, 8000);
+    if (document.readyState === 'complete') later();
+    else addEventListener('load', later, { once: true });
   }
 }

@@ -4,10 +4,11 @@
 // The deeper parts (Draw, Write, Sheets, Slides, Story, Scan) keep their own phone layouts; this layer steps aside
 // while one of them is open and comes back when it closes.
 import { state, controller, renderer, onRefresh, type SearchHit } from '../app/state';
-import { esc } from '../app/dom';
+import { esc, toast, chooseFiles } from '../app/dom';
 import { icons } from '../ui/icons';
 import { toolIcon } from '../ui/tool-icons';
-import { toolById, TOOLS } from '../tools/registry';
+import { toolById, TOOLS, visible } from '../tools/registry';
+import { GROUPS } from '../tools/types';
 import { keptList, onKept, openedAs, removeKept } from '../app/kept';
 import type { RecoveryMeta } from '../core/recovery';
 import { lead } from '../ui/rows';
@@ -83,6 +84,7 @@ export function mountMobile() {
   // the parts with their own screens are added to and removed from the page: this layer follows them
   new MutationObserver(() => sync()).observe(document.body, { childList: true });
   document.addEventListener('pdfbrick:home', goHome);
+  document.addEventListener('pdfbrick:tools', () => { tab = 'tools'; state.atStart = true; goHome(); });
   onKept(() => void readKept()); void readKept();
   sync();
   backButton();
@@ -252,7 +254,7 @@ function searchSheet() {
     const input = s.querySelector('input')!, out = s.querySelector('.mb-found')!;
     const show = () => {
       const q = input.value.trim().toLowerCase(), files = recentRows().filter(r => r.name.toLowerCase().includes(q)).slice(0, 12);
-      const tools = q ? TOOLS.filter(x => `${x.label} ${x.id}`.toLowerCase().includes(q)).slice(0, 12) : [];
+      const tools = q ? TOOLS.filter(x => visible(x) && `${x.label} ${x.id}`.toLowerCase().includes(q)).slice(0, 12) : [];
       out.innerHTML = `${files.length ? `<div class="mb-list">${recentHtml(files)}</div>` : ''}${tools.length ? `<div class="mb-tools">${tools.map(x => toolRow(x.id)).join('')}</div>` : ''}${q && !files.length && !tools.length ? `<p class="mb-note">${esc(t('Nothing found.'))}</p>` : ''}`;
     };
     input.addEventListener('input', show); show(); wireRows(s, close); input.focus();
@@ -263,12 +265,11 @@ const toolRow = (id: string) => { const tool = toolById(id); return tool ? `<a c
 
 function showHome() {
   shownRev = ''; stopPages();
-  const docs = controller.list();
   const rows = recentRows(), make = MAKE(), of = (id: string) => make.find(m => m[0] === id)!;
   const big = (at: string, ic: string, l: string, on = false) => `<button class="mb-big press${on ? ' on' : ''}" ${at}>${ic}<span>${esc(l)}</span></button>`;
   const tabBtn = (k: string, ic: string, l: string, on = false) => `<button class="mb-tab press" data-m="${k}"${on ? ' aria-current="page"' : ''}>${ic}<span>${esc(l)}</span></button>`;
   const body = tab === 'tools'
-    ? `<h1 class="mb-title">${esc(t('Tools'))}</h1><div class="mb-tools">${EVERYDAY.map(toolRow).join('')}<a class="mb-tool mb-all" href="../#tools"${docs.length ? ' target="_blank" rel="noopener"' : ''}><span class="mb-ti">${I.tools}</span><span class="mb-tn">${esc(t('All tools'))}</span>${I.next}</a></div>`
+    ? `<h1 class="mb-title">${esc(t('Tools'))}</h1><div class="mb-tools">${EVERYDAY.map(toolRow).join('')}</div>${GROUPS.map(g => ({ g, list: TOOLS.filter(x => x.group === g.id && visible(x) && !EVERYDAY.includes(x.id)) })).filter(x => x.list.length).map(x => `<h2>${esc(x.g.label)}</h2><div class="mb-tools">${x.list.map(y => toolRow(y.id)).join('')}</div>`).join('')}`
     : `<div class="mb-bigs">${big('data-m="open"', I.folder, t('Open file'), true)}${big('data-make="scan"', of('scan')[2], t('Scan paper'))}</div>
       <h2>${esc(t('New'))}</h2>
       <div class="mb-new">${([['write', t('Write')], ['sheets', t('Sheet')], ['slides', t('Slides')], ['draw', t('Draw')], ['notes', t('Note')]] as const).map(([id, l]) => `<button class="mb-mk press" data-make="${id}"><span>${of(id)[2]}</span>${esc(l)}</button>`).join('')}</div>
@@ -382,13 +383,25 @@ export function sheet(title: string, body: string, wire: (s: HTMLElement, close:
 const choice = (k: string, ic: string, label: string, hint = '') => `<button class="mb-row press" data-k="${k}">${ic}<span><b>${esc(label)}</b>${hint ? `<small>${esc(hint)}</small>` : ''}</span></button>`;
 
 /** Opens a part to make something (Scan, Draw, Write...) in its own phone layout. */
+/** Scan: the camera is asked for in the tap itself. Safari on iPhone ignores the request once anything was loaded or
+ *  waited for first, and never says so: the wait then held up every other button too. */
+async function startScan(from?: Element | null) {
+  const picked = chooseFiles('image/*', true, 'environment'), code = import('../phone/scan');
+  code.catch(() => undefined);
+  const files = await picked; if (!files.length) return;
+  from?.classList.add('mb-busy');
+  try { await (await code).openScanner(files); }
+  catch (err) { toast(t('That did not work: {reason}', { reason: String((err as Error)?.message ?? err) }), 'bad'); }
+  finally { root.querySelectorAll('.mb-busy').forEach(b => b.classList.remove('mb-busy')); }
+}
 async function startMake(make: string, from?: Element | null) {
+  if (make === 'scan') { await startScan(from); return; }
   if (making) return;
   making = true;
   holdFor('launch'); launching = make === 'draw' ? 'draw' : make === 'write' || make === 'slides' ? 'edit' : null;
   from?.classList.add('mb-busy');
   try { await (await import('../app/start')).runTile(make); } catch (err) {
-    (await import('../app/dom')).toast(t('That did not work: {reason}', { reason: String((err as Error)?.message ?? err) }), 'bad');
+    toast(t('That did not work: {reason}', { reason: String((err as Error)?.message ?? err) }), 'bad');
     hold = ''; launching = null; making = false; root.querySelector('.mb-busy')?.classList.remove('mb-busy'); sync(); return;
   }
   /* a part that opened nothing (Scan closed at once, a cancelled pick) leaves home as it was */

@@ -6,7 +6,7 @@
 //   its own, so one file that fails does not stop the rest. Files with a content hash in their name never change and
 //   are served from the cache; the few without one (icons, the manifest) are served from the cache and refreshed.
 // - OCR language data is large and is kept once OCR has been used online.
-// - Each build has its own cache; older ones are removed when the new one takes over.
+// - Each build has its own cache; the one before stays, older ones are removed when a new one takes over.
 const VERSION = 'pdfbrick-app-v2';
 const SHELL = ['./', './index.html', './manifest.webmanifest', './icon-192.png', './favicon.svg'];
 let CACHE = VERSION;
@@ -25,7 +25,17 @@ self.addEventListener('install', e => {
     const list = await listed();
     CACHE = `${VERSION} ${list.version}`;
     const c = await caches.open(CACHE);
-    await Promise.allSettled([...SHELL, ...list.files.map(f => `./${f}`)].map(async u => { const r = await fetch(u, { cache: 'reload' }); if (r.ok) await c.put(u, r); }));
+    // a few at a time and at low priority: all of them at once kept the phone's connection busy, and what the person
+    // tapped waited behind them. A file whose name says its content is taken from the build before when it is there.
+    const todo = [...SHELL, ...list.files.map(f => `./${f}`)];
+    const next = async () => {
+      for (let u = todo.shift(); u; u = todo.shift()) try {
+        const had = hashed(new URL(u, location.href).href) && await caches.match(u, { ignoreVary: true });
+        const r = had || await fetch(u, { cache: 'reload', priority: 'low' });
+        if (r.ok) await c.put(u, r);
+      } catch { /* one file that fails does not stop the rest */ }
+    };
+    await Promise.all([next(), next(), next()]);
     await self.skipWaiting();
   })());
 });
@@ -38,7 +48,8 @@ self.addEventListener('activate', e => {
     if (CACHE === VERSION) CACHE = await listed().then(l => `${VERSION} ${l.version}`, () => VERSION);
     // (if even that fails, nothing is removed: which cache is this build's is not known)
     const keys = await caches.keys();
-    if (CACHE !== VERSION) await Promise.all(keys.filter(k => k.startsWith(VERSION) && k !== CACHE).map(k => caches.delete(k)));
+    // The build just before stays too (the names come oldest first): the app may be open in it, and still loads its parts
+    if (CACHE !== VERSION) await Promise.all(keys.filter(k => k.startsWith(VERSION) && k !== CACHE).slice(0, -1).map(k => caches.delete(k)));
     await self.clients.claim();
   })());
 });

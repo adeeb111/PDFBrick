@@ -316,3 +316,10 @@ body.mobile .phs.all .sbar > :not(.stools) { display: none; }
 body.mobile .phs.all .stools { position: static; display: flex; border: 0; }
 .mb-sheet .phs-fmt { display: flex; flex-direction: column; gap: 10px; padding: 0 0 10px; }
 .mb-sheet .phs-fmt button { color: var(--text); font: inherit; }
+
+/* a button whose part is still loading says so: a ring turns on it */
+.mb-busy { position: relative; }
+.mb-busy::after { content: ""; position: absolute; top: 8px; inset-inline-end: 8px; width: 18px; height: 18px; border: 2.5px solid currentColor; border-top-color: transparent; border-radius: 50%; animation: mb-turn .8s linear infinite; }
+@keyframes mb-turn { to { transform: rotate(1turn); } }
+/* a scan's bars clear the phone's own edges */
+body.mobile .scanapp { padding-top: env(safe-area-inset-top); }
