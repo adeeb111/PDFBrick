@@ -1954,7 +1954,7 @@ body.solo > .app, body.solo .welcome { display: none !important; }
 .solopage.over .sp-main { outline: 2px dashed var(--accent); outline-offset: 8px; border-radius: 16px; }
 .sp-top { display: flex; align-items: center; justify-content: space-between; max-width: 960px; margin: 0 auto; padding: 14px 20px; }
 .sp-mark { display: inline-flex; align-items: center; gap: 10px; color: inherit; font-weight: 700; font-size: 18px; text-decoration: none; }
-.sp-all { color: inherit; font-weight: 600; text-decoration: none; padding: 9px 16px; border: 0; border-radius: 999px; background: var(--surface); }
+.sp-all { font: inherit; cursor: pointer; color: inherit; font-weight: 600; text-decoration: none; padding: 9px 16px; border: 0; border-radius: 999px; background: var(--surface); }
 .sp-tr { display: flex; align-items: center; gap: 6px; }
 .sp-theme { display: grid; place-items: center; width: 40px; height: 40px; border: 0; border-radius: 999px; background: var(--surface); color: inherit; cursor: pointer; }
 .sp-theme svg, .mb-theme svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; }

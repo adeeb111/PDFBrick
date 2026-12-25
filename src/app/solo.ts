@@ -42,10 +42,10 @@ export function openSolo(tool: ToolDef, about: string, icon: string) {
   // Bates numbering works on the files open in the app; here it asks for them, like Merge
   const many = tool.id === 'merge' || tool.id === 'bates', pdf = tool.needsDocument || tool.id === 'bates';
   const site = new URL('../', location.href).href;
-  // on a phone the page belongs to the app: its name leads back to the app's home, and the app itself is offered
-  let fromSite = false; try { fromSite = sessionStorage.getItem('pdfbrick.fromsite') === '1'; } catch { /* no storage */ }
-  const phone = document.body.classList.contains('mobile'), appHome = phone && !fromSite;
-  const head = `<header class="sp-top">${appHome ? `<button class="sp-mark" data-apphome>${MARK}PDFBrick</button>` : `<a class="sp-mark" href="${site}">${MARK}PDFBrick</a>`}<span class="sp-tr"><button class="sp-theme" data-theme-flip aria-label="${esc(t('Light or dark'))}">${THEME_ICON}</button><a class="sp-all" href="${site}#tools">${esc(t('All tools'))}</a></span></header>`;
+  // on a phone the page belongs to the app: its name and All tools lead back into the app, never out to the website
+  const phone = document.body.classList.contains('mobile'), appHome = phone;
+  const allTools = (c: string) => phone ? `<button class="${c}" data-apptools>${esc(t('All tools'))}</button>` : `<a class="${c}" href="${site}#tools">${esc(t('All tools'))}</a>`;
+  const head = `<header class="sp-top">${appHome ? `<button class="sp-mark" data-apphome>${MARK}PDFBrick</button>` : `<a class="sp-mark" href="${site}">${MARK}PDFBrick</a>`}<span class="sp-tr"><button class="sp-theme" data-theme-flip aria-label="${esc(t('Light or dark'))}">${THEME_ICON}</button>${allTools('sp-all')}</span></header>`;
   const foot = `<p class="sp-safe"><span>${SHIELD} ${esc(t('Done on your device. Your files are not uploaded.'))} <button class="sp-link" data-how>${esc(t('How?'))}</button></span></p>
     ${phone ? `<p class="sp-pc">${esc(t('Works offline as an app:'))} <button class="sp-link" data-install>${esc(t('Save PDFBrick as an app'))}</button></p>` : `<p class="sp-pc">${esc(t('Use it offline, without a browser:'))} <a href="${site}#pc">${esc(t('PDFBrick for PC'))}</a></p>`}`;
 
@@ -65,7 +65,7 @@ export function openSolo(tool: ToolDef, about: string, icon: string) {
       <button class="sp-big" data-save="0">${esc(t('Download'))}</button>`
       : list ? `<p class="sp-lede">${esc(tn(list.length, '{n} file is ready.', '{n} files are ready.'))}</p><ul class="sp-files">${list.map((r, i) => `<li><span>${esc(r.name)} · ${size(r.bytes.length)}</span><button class="sp-btn" data-save="${i}" aria-label="${esc(t('Download {name}', { name: r.name }))}">${esc(t('Download'))}</button></li>`).join('')}</ul>`
       : `<p class="sp-lede">${esc(t('Your file is in your Downloads.'))}</p>`}
-      <div class="sp-row"><button class="sp-btn" data-again>${esc(t('Another file'))}</button>${list ? `<button class="sp-btn" data-editor>${esc(t('Keep working on it'))}</button>` : ''}<a class="sp-btn" href="${site}#tools">${esc(t('All tools'))}</a></div>
+      <div class="sp-row"><button class="sp-btn" data-again>${esc(t('Another file'))}</button>${list ? `<button class="sp-btn" data-editor>${esc(t('Keep working on it'))}</button>` : ''}${allTools('sp-btn')}</div>
       ${foot}</main>`;
   };
 
@@ -128,7 +128,12 @@ export function openSolo(tool: ToolDef, about: string, icon: string) {
     const el = e.target as HTMLElement;
     if (el.closest('[data-go]')) { void run(); return; }
     if (el.closest('[data-theme-flip]')) { void import('../ui/settings').then(m => m.flipTheme()); return; }
-    if (el.closest('[data-apphome]')) { leave(); document.dispatchEvent(new Event('pdfbrick:home')); return; }
+    if (el.closest('[data-apphome], [data-apptools]')) {
+      leave();
+      /* (the same tool can be opened again: its address is no longer the page's) */
+      if (location.hash) history.replaceState(history.state, '', location.pathname + location.search);
+      document.dispatchEvent(new Event(el.closest('[data-apptools]') ? 'pdfbrick:tools' : 'pdfbrick:home')); return;
+    }
     if (el.closest('[data-install]')) { void import('../mobile/install').then(m => m.showInstall()); return; }
     if (el.closest('[data-how]')) { void import('../onboard/privacy').then(m => m.showPrivacy()); return; }
     if (el.closest('[data-learn]')) { void import('../onboard/learn-tool').then(m => m.showLearn(tool.id)); return; }
