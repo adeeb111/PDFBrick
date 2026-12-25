@@ -479,6 +479,17 @@ function toolsSheet() {
   }));
 }
 
+/** A tool the phone does on a screen of its own (the PC's is made for a mouse and a wide window): true when it was
+ *  shown here. The viewer comes first, so the screen opens over the file it works on. */
+export async function phoneScreen(id: string): Promise<boolean> {
+  if (!document.body.classList.contains('mobile') || !state.activeDoc) return false;
+  const go = id === 'organize' ? pagesSheet : id === 'sign' ? signSheet : id === 'annotate' ? async () => (await import('./pageedit')).openPageEdit('mark') : null;
+  if (!go) return false;
+  if (root.dataset.screen !== 'viewer' || root.dataset.viewing !== state.activeDoc) showViewer(state.activeDoc);
+  await go();
+  return true;
+}
+
 /** Pages: tap pages to pick them, then turn, move or remove them; one picked page can also be shown. */
 function pagesSheet() {
   const id = state.activeDoc; if (!id) return;

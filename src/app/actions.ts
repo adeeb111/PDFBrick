@@ -770,6 +770,8 @@ export async function runTool(id: string, op?: Operation) {
     if (!def) return;
     if (!def.load) { toast(t('{tool} arrives in milestone {milestone}.', { tool: def.label, milestone: def.milestone ?? '' })); return; }
     if (def.needsDocument && !state.activeDoc) { toast(t('Open a PDF first, then pick the tool.')); return; }
+    /* a phone has its own screens for the tools done by hand on the page */
+    if (document.body.classList.contains('mobile') && await import('../mobile/shell').then(m => m.phoneScreen(id))) return;
     state.recentTools = [id, ...state.recentTools.filter(x => x !== id)].slice(0, 5);
     saveUi();
     const mod = await def.load();
