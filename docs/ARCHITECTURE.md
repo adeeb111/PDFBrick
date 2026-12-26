@@ -158,6 +158,11 @@ two then talk directly (WebRTC). A small service (`services/pair`) only introduc
 with the key, which is only in the code, and no file goes there. While `PAIR` in `src/pair/link.ts` is empty, nothing in
 the app offers it.
 
+The print counter (`src/counter/`) lets a shop's customers send a file from their phone and collect the print: `door.ts` is
+the way from the poster's code to the shop's PC, `desk.ts` the orders and the printer without a screen, `shop.ts` the
+shop's window, `visit.ts` the customer's page and `poster.ts` the poster. It uses the same direct link as `src/pair/`.
+Orders and files are only in memory, and nothing prints before the shop presses Paid.
+
 ## The Rust side of the Windows app
 
 `src-tauri/src/main.rs` starts the window and lists the commands the page may call. The others each do one thing:

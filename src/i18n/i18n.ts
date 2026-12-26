@@ -47,6 +47,12 @@ export async function setLang(l: Lang) {
   if (typeof document !== 'undefined') { document.documentElement.lang = l; document.documentElement.dir = RTL.has(l) ? 'rtl' : 'ltr'; }
 }
 
+/** One language's plain wordings, whatever language the app is in (a shop's poster is in its customers' language). */
+export async function wordsIn(l: Lang): Promise<(s: string) => string> {
+  const load = l === 'en' ? undefined : files[`./${l}.json`]; let w: Record<string, Entry> = {}; try { if (load) w = (await load()).default; } catch { /* English */ }
+  return s => { const e = w[s]; return typeof e === 'string' ? e : s; };
+}
+
 export const currentLang = () => lang;
 
 /** The locale for dates and numbers shown to the person: the chosen language, in the PC's own variety of it when the

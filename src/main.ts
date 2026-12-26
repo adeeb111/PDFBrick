@@ -59,6 +59,11 @@ async function startApp() {
     const [L, P] = await Promise.all([import('./pair/link'), import('./pair/phone')]);
     if (L.pairReady()) { const code = L.readCode(location.hash, ''); history.replaceState(null, '', location.pathname + location.search); P.sendPage(document.getElementById('app')!, code); return; }
   }
+  /* a shop's poster, read with a customer's phone: the page to print from (src/counter) */
+  if (location.hash.startsWith('#print=')) {
+    const [L, V] = await Promise.all([import('./pair/link'), import('./counter/visit')]);
+    if (L.pairReady()) { const h = location.hash; history.replaceState(null, '', location.pathname + location.search); await V.visitShop(document.getElementById('app')!, h); return; }
+  }
   // started with a file (double-click, Open with): show that it is opening instead of the start screen
   const opening = (window as unknown as { __PDFBRICK_OPENING__?: string[] }).__PDFBRICK_OPENING__;
   if (opening?.length) void import('./app/opening').then(m => m.showOpening(opening));

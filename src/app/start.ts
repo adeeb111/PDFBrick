@@ -10,6 +10,7 @@ import { state } from './state';
 import { viewOf, ordered } from '../ui/views';
 import { welcomeHtml, wireWelcome } from '../onboard/welcome';
 import { pairReady } from '../pair/link';
+import { counterOpen, counterReady, openCounter } from '../counter/shop';
 import { t, tn, locale } from '../i18n/i18n';
 
 const svg = (d: string) => `<svg class="ico" viewBox="0 0 24 24" aria-hidden="true">${d}</svg>`;
@@ -159,6 +160,7 @@ export function mountStart(el: HTMLElement) {
         <div class="stcats"></div>
         <button class="secondary press stfiles" data-files>${svg('<path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>')}<span>${esc(t('Open Your files'))}</span><small class="stfn"></small></button>
         ${pairReady() ? `<button class="secondary press stfiles stpair" data-pair>${svg('<rect x="7" y="2" width="10" height="20" rx="2"/><path d="M11 18h2"/>')}<span>${esc(t('From my phone'))}</span></button>` : ''}
+        ${counterReady() ? `<button class="secondary press stfiles stpair" data-counter>${svg('<path d="M7 9V3h10v6M7 17H4a1 1 0 0 1-1-1v-6a1 1 0 0 1 1-1h16a1 1 0 0 1 1 1v6a1 1 0 0 1-1 1h-3M7 14h10v7H7z"/>')}<span>${esc(t('Print counter'))}</span><small class="stfn"></small></button>` : ''}
       </section>
     </div>
     <footer class="stfoot dropzone"><span>${esc(t('Drop files anywhere to open them. Nothing leaves this computer.'))}</span>
@@ -190,6 +192,7 @@ export function mountStart(el: HTMLElement) {
 
   el.querySelector('[data-donate]')!.addEventListener('click', () => openDonate());
   el.querySelector('[data-privacy]')!.addEventListener('click', () => void import('../onboard/privacy').then(m => m.showPrivacy()));
+  el.querySelector('[data-counter]')?.addEventListener('click', () => void openCounter()); if (counterOpen()) void import('../counter/start-mark').then(m => m.mark());
   el.querySelector('[data-pair]')?.addEventListener('click', () => void import('../pair/pc').then(m => m.openPairWindow()));
   el.querySelector('[data-studios]')?.addEventListener('click', () => void import('./studios').then(m => m.openStudios()));
   el.querySelector('[data-library]')?.addEventListener('click', () => void import('../reader/shelf').then(m => m.showLibrary()));

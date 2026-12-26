@@ -5,16 +5,18 @@
 
 /** The service's address (wss://…). Empty: there is none yet, and nothing in the app offers this. */
 export const PAIR: string = 'wss://pdfbrick-pair.orkoadeeb.workers.dev';
-const HERE = PAIR || (import.meta.env.DEV ? 'ws://localhost:8787' : '');
+/** (while developing, another address can be tried: localStorage pdfbrick.pairdev) */
+const HERE = (import.meta.env.DEV && typeof localStorage !== 'undefined' && localStorage.getItem('pdfbrick.pairdev')) || PAIR || (import.meta.env.DEV ? 'ws://localhost:8787' : '');
+export const service = () => HERE;
 export const pairReady = () => !!HERE && typeof RTCPeerConnection === 'function' && !!globalThis.crypto?.subtle;
 
 const CHUNK = 64 * 1024, HIGH = 4 * 1024 * 1024, TELL = 2 * 1024 * 1024, AHEAD = 16 * 1024 * 1024;
 /** How long a file may stand still, and how long its last part may take to be written down, before it is given up. */
-const ASK_MS = 90_000, STILL_MS = 60_000, KEEP_MS = 10 * 60_000;
+const WORDS = 4000, ASK_MS = 90_000, STILL_MS = 60_000, KEEP_MS = 10 * 60_000;
 /** The largest file taken where it is held in memory while it arrives (a browser); the Windows app writes it down instead. */
 export const MAX_FILE = 500 * 1024 * 1024;
 
-const b64 = (b: Uint8Array) => btoa(String.fromCharCode(...b)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+export const b64 = (b: Uint8Array) => btoa(String.fromCharCode(...b)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 const un64 = (s: string) => Uint8Array.from(atob(s.replace(/-/g, '+').replace(/_/g, '/')), c => c.charCodeAt(0));
 
 export interface Code { room: string; key: string }
@@ -54,6 +56,8 @@ export interface PairEvents {
   state?: (s: PairState) => void; file?: (f: Got) => void; progress?: (done: number, of: number, sending: boolean, name: string) => void;
   /** the largest file this device takes, and where one goes; not given: MAX_FILE, in memory */
   max?: number; sink?: (name: string, size: number) => Promise<Sink>;
+  /** the PC lets the phone in without asking: a shop's counter, where nothing prints before the shop says so */ open?: boolean;
+  /** something short the other one said (`note`) */ word?: (d: unknown) => void;
   /** a file that did not arrive whole or could not be kept */ lost?: (name: string) => void;
 }
 /** Kept by the browser (which puts large ones on the disk itself): 8 MB at a time leaves the page's own memory. */
@@ -140,8 +144,10 @@ export class Pair {
       return false;
     }
     if (m.k !== 'part' || this.number || !text(m.n, 40)) return false;
-    this.number = await numberOf(key, mine, theirs, this.part, m.n!); this.phone = ['iPhone', 'iPad', 'Android'].includes(m.dev ?? '') ? m.dev! : ''; this.tell({ k: 'show', n: this.part }); this.set('asking'); return true;
+    this.number = await numberOf(key, mine, theirs, this.part, m.n!); this.phone = ['iPhone', 'iPad', 'Android'].includes(m.dev ?? '') ? m.dev! : ''; this.tell({ k: 'show', n: this.part }); this.set('asking'); if (this.on.open) this.allow(); return true;
   }
+  /** Says something short to the other one (only once files may go). */
+  note(d: unknown) { if (this.state === 'on') this.tell({ k: 'w', d }); }
   /** The person at the PC saw the same number on their phone: from now on files go. */
   allow() { if (this.me !== 'pc' || this.state !== 'asking') return; clearTimeout(this.late); this.tell({ k: 'yes', max: this.on.max ?? MAX_FILE }); this.set('on'); }
   private tell(o: unknown) { if (this.ch?.readyState === 'open') this.ch.send(JSON.stringify(o)); }
@@ -161,6 +167,7 @@ export class Pair {
     if (m.k === 'hi') { this.theirMax = Number(m.max) > 0 ? Number(m.max) : MAX_FILE; return true; }
     /* (a word about an earlier file, stopped since, is not about this one) */
     if ((m.k === 'at' || m.k === 'got' || m.k === 'no') && m.id !== this.mine) return true;
+    if (m.k === 'w') { if (d.length <= WORDS) this.on.word?.((m as { d?: unknown }).d); return d.length <= WORDS; }
     if (m.k === 'at') { this.kept = Number(m.n) || 0; this.woken?.(); return true; }
     if (m.k === 'got') { this.got = true; this.woken?.(); return true; }
     if (m.k === 'no') { this.no = String(m.why ?? 'save').slice(0, 20); this.woken?.(); return true; }
