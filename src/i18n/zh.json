@@ -9918,5 +9918,9 @@
   "{n} page is a scan: its text was read from the picture, so check numbers and names.|{n} pages are scans: their text was read from the picture, so check numbers and names.": {
     "other": "{n} 页是扫描件：文字从图片中读取，请核对数字和名称。"
   },
-  "{sheet} has {rows} rows: the first {n} are here.": "{sheet} 有 {rows} 行：这里是前 {n} 行。"
+  "{sheet} has {rows} rows: the first {n} are here.": "{sheet} 有 {rows} 行：这里是前 {n} 行。",
+  "No pictures": "不含图片",
+  "16 greys, 4-bit": "16 级灰度，4 位",
+  "Black and white, 1-bit": "黑白，1 位",
+  "The text is copied. Its pictures are in the ZIP that Save makes: give that to your AI tool too.": "文字已复制。图片在“保存”生成的 ZIP 中：也请一并交给您的 AI 工具。"
 }

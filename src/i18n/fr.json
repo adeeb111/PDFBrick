@@ -11258,5 +11258,9 @@
     "many": "{n} pages sont des scans : leur texte a été lu dans l’image, vérifiez les chiffres et les noms.",
     "other": "{n} pages sont des scans : leur texte a été lu dans l’image, vérifiez les chiffres et les noms."
   },
-  "{sheet} has {rows} rows: the first {n} are here.": "{sheet} a {rows} lignes : les {n} premières sont ici."
+  "{sheet} has {rows} rows: the first {n} are here.": "{sheet} a {rows} lignes : les {n} premières sont ici.",
+  "No pictures": "Sans images",
+  "16 greys, 4-bit": "16 gris, 4 bits",
+  "Black and white, 1-bit": "Noir et blanc, 1 bit",
+  "The text is copied. Its pictures are in the ZIP that Save makes: give that to your AI tool too.": "Le texte est copié. Ses images sont dans le ZIP que crée Enregistrer : donnez-le aussi à votre outil d’IA."
 }

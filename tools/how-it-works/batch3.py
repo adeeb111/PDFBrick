@@ -229,6 +229,13 @@ card('pdf-to-markdown', 'PDF to Markdown or text', 'Why turn a PDF into Markdown
   [PDFIUM_BG, NEWFILE], [('"No text"', 'It is a scan: run Make searchable (OCR) first.')],
   [('Structure kept', 'Headings, lists and tables come out as Markdown, which notes apps, wikis and AI tools read well. Or choose plain text.')])
 
+card('to-markdown', 'Anything to Markdown', 'Why turn files into Markdown?',
+  convert('files', 'headings, lists,\ntables found', '.md', 'Word, Excel, PDF', 'scans are read too', 'notes, wikis, AI', 'pages', 'doc'), 'One clean text an AI tool reads well, from almost any file.',
+  ['Read each\nfile', 'Find\nstructure', 'Write\n.md'], ['convert/to-markdown.ts', 'src/formats/to-markdown.ts', 'src/formats/md-pictures.ts'], None,
+  [NEWFILE], [('"No words were found"', 'The file holds no text, or a scan too faint to read.')],
+  [('What is kept', 'Headings, lists, tables, links and notes. Fonts, colours and page layout go.'),
+   ('Pictures', 'Leave them out, or keep them in a folder beside the text: as they are, smaller, in 16 greys or in black and white. Each choice shows its size. A chart a PDF draws with lines is not a picture, so it is not among them.')])
+
 card('text-to-pdf', 'Text or Markdown to PDF', 'How does a text file become a tidy PDF?',
   convert('.md', 'headings, lists,\ncode kept', 'PDF', 'or .txt', '', 'editable first', 'doc', 'doc'), 'Markdown opens as a document; plain text as neat pages.',
   ['Read the\nfile', 'Markdown?\nA document', 'Text?\nMono pages'], ['convert/text-to-pdf.ts'], 'Notepad\'s "Unicode" files read right too.',

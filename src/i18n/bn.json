@@ -10598,5 +10598,9 @@
     "one": "{n}টি পৃষ্ঠা স্ক্যান করা: লেখা ছবি থেকে পড়া হয়েছে, তাই সংখ্যা ও নাম মিলিয়ে নিন।",
     "other": "{n}টি পৃষ্ঠা স্ক্যান করা: লেখা ছবি থেকে পড়া হয়েছে, তাই সংখ্যা ও নাম মিলিয়ে নিন।"
   },
-  "{sheet} has {rows} rows: the first {n} are here.": "{sheet}-এ {rows}টি সারি আছে: প্রথম {n}টি এখানে।"
+  "{sheet} has {rows} rows: the first {n} are here.": "{sheet}-এ {rows}টি সারি আছে: প্রথম {n}টি এখানে।",
+  "No pictures": "ছবি ছাড়া",
+  "16 greys, 4-bit": "১৬ ধূসর, ৪-বিট",
+  "Black and white, 1-bit": "সাদা-কালো, ১-বিট",
+  "The text is copied. Its pictures are in the ZIP that Save makes: give that to your AI tool too.": "লেখা কপি হয়েছে। এর ছবিগুলো সংরক্ষণ করলে যে ZIP হয় তাতে আছে: সেটিও আপনার AI টুলে দিন।"
 }

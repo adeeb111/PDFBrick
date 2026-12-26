@@ -13268,5 +13268,9 @@
     "many": "{n} صفحات ممسوحة ضوئيًا: قُرئ نصها من الصورة، فتحقق من الأرقام والأسماء.",
     "other": "{n} صفحات ممسوحة ضوئيًا: قُرئ نصها من الصورة، فتحقق من الأرقام والأسماء."
   },
-  "{sheet} has {rows} rows: the first {n} are here.": "في {sheet} {rows} صفًا: أول {n} هنا."
+  "{sheet} has {rows} rows: the first {n} are here.": "في {sheet} {rows} صفًا: أول {n} هنا.",
+  "No pictures": "بلا صور",
+  "16 greys, 4-bit": "16 درجة رمادية، 4 بت",
+  "Black and white, 1-bit": "أبيض وأسود، 1 بت",
+  "The text is copied. Its pictures are in the ZIP that Save makes: give that to your AI tool too.": "نُسخ النص. صوره في ملف ZIP الذي ينشئه زر الحفظ: أعطه أيضًا لأداة الذكاء الاصطناعي."
 }

@@ -1,7 +1,7 @@
 // Reads a PDF into a simple document model for Rebuild (Word, PowerPoint, Excel): paragraphs
 // with their formatting, tables found from aligned text, and pictures with their positions.
 import { visibleBox } from '../core/page-size';
-import { PDFDocument, PDFRawStream, PDFName, PDFDict, PDFArray, PDFNumber, PDFString, PDFHexString } from 'pdf-lib';
+import { decodePDFRawStream, PDFDocument, PDFRawStream, PDFName, PDFDict, PDFArray, PDFNumber, PDFString, PDFHexString } from 'pdf-lib';
 import { destPage } from '../core/carry';
 import type { Renderer, Engine } from '../engine/pdfium';
 import type { PdfDocumentObject, PdfTextRun } from '@embedpdf/models';
@@ -585,7 +585,7 @@ export async function extract(r: Renderer, bytes: Uint8Array, opts: { pictures: 
           // a JPEG with a transparency mask would come out with a black box: use the rendered look instead
           // and so is one the page turns, mirrors or slants: the file's own bytes lie the other way
           const upright = im.m[0] > 0 && im.m[3] < 0 && Math.abs(im.m[1]) + Math.abs(im.m[2]) < 0.02 * (im.m[0] - im.m[3]);
-          if (upright && im.filter === 'DCTDecode' && obj instanceof PDFRawStream && jpegAsIs(obj)) jpg = obj.contents;
+          if (upright && im.filter === 'DCTDecode' && obj instanceof PDFRawStream && jpegAsIs(obj)) jpg = jpegBytes(obj);
           else png = await crop(await page(), im.x * scale, im.y * scale, im.w * scale, im.h * scale);
           // in a two-column page a picture belongs to the column of the text nearest to it
           const at = by ? shownBox(im, { rot: by, ...side! }) : im, mid = at.x + at.w / 2, near = lines.filter(l => l.rank !== undefined && mid >= l.x && mid <= l.x2).sort((a, b) => Math.abs(a.y - at.y) - Math.abs(b.y - at.y))[0];
@@ -711,6 +711,12 @@ const keyOf = (b: Uint8Array) => { let k = keys.get(b); if (k === undefined) { k
 
 /** Whether a JPEG's own bytes show it as the page does: not with a soft or colour-key mask (it would come out with a
  *  box round it) and not stored inverted (/Decode), which Word and PowerPoint do not know. */
+/** A JPEG's own bytes: one stored behind other filters too (ASCII85, Flate) is unwrapped first. */
+export const jpegBytes = (o: PDFRawStream): Uint8Array => {
+  const f = o.dict.lookup(PDFName.of('Filter')); if (!(f instanceof PDFArray) || f.size() < 2) return o.contents;
+  const d = o.dict.clone(o.dict.context); d.set(PDFName.of('Filter'), o.dict.context.obj(f.asArray().slice(0, -1))); d.delete(PDFName.of('DecodeParms'));
+  return decodePDFRawStream(PDFRawStream.of(d, o.contents)).decode();
+};
 export const jpegAsIs = (o: PDFRawStream) => !['SMask', 'Mask', 'Decode'].some(k => o.dict.get(PDFName.of(k)));
 type LinkedRun = PdfTextRun & { link?: string };
 /** A destination's page and place down it (points from the top of the page as it shows; not given on a turned page,

@@ -3,11 +3,14 @@
 import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { strToU8, zipSync } from 'fflate';
-import { toMarkdownOne, toMarkdowns, fromHtml, table, joined, named, KINDS } from '../src/formats/to-markdown';
+import { toMarkdownOne, toMarkdowns, fromHtml, table, joined, named, withPictures, KINDS } from '../src/formats/to-markdown';
 import { htmlToDocx } from '../src/office/docx-io';
 import { slidesToPptx } from '../src/office/pptx-io';
 import { writeXlsx, newSheet } from '../src/office/sheet-io';
 import { emptyPage } from '../src/draw/model';
+import { Pics, linked, without, greyPng, cutOf } from '../src/formats/md-pictures';
+import { jpegBytes } from '../src/rebuild/extract';
+import { PDFDocument, PDFRawStream } from 'pdf-lib';
 
 const u = strToU8, page = { w: 612, h: 792, margin: 72 };
 const one = async (name: string, bytes: Uint8Array) => (await toMarkdownOne({ name, bytes })).md;
@@ -58,5 +61,28 @@ describe('anything to Markdown', () => {
   it('an empty end of a table is left out', () => { expect(table([['a', '', ''], ['', '', '']])).toBe('| a |\n| --- |\n'); expect(table([[''], ['']])).toBe(''); });
   it('Explorer offers it for the kinds it reads', () => {
     const rs = /pub const MARKDOWNS: &\[&str\] = &\[(.*?)\];/s.exec(readFileSync('src-tauri/src/files.rs', 'utf8'))![1]; expect([...rs.matchAll(/"(\w+)"/g)].map(m => m[1])).toEqual(KINDS);
+  });
+});
+
+describe('its pictures', () => {
+  const png = greyPng(new Uint8Array([0, 255, 128, 64]), 2, 2, 4), uri = `data:image/png;base64,${btoa(String.fromCharCode(...png))}`;
+  it('stay in their place, one file for a picture shown twice, in a folder beside the text', async () => {
+    const r = await toMarkdownOne({ name: 'My plan (1).docx', bytes: htmlToDocx(`<p>One</p><p><img src="${uri}" width="20" height="20"></p><p>Two</p><p><img src="${uri}" width="20" height="20"></p>`, page, 't') });
+    expect(r.md).toBe('One\n\nTwo\n'); expect(r.pics).toHaveLength(1);
+    const [f] = await withPictures([r], 'keep'); expect(f.pictures.map(p => p.name)).toEqual(['My plan (1)_pictures/1.png']);
+    expect(f.md.match(/!\[Picture 1\]\(My%20plan%20%281%29_pictures\/1\.png\)/g)).toHaveLength(2); expect(f.md.indexOf('One')).toBeLessThan(f.md.indexOf('![')); expect(new TextDecoder().decode(f.bytes)).toBe(f.md);
+    const [n] = await withPictures([r], 'none'); expect(n.md).toBe(r.md); expect(n.pictures).toEqual([]);
+  });
+  it('two that differ in one dot are two', () => {
+    const a = new Uint8Array(100000), b = a.slice(); b[54321] = 1; const p = new Pics(), md = p.add(a, 'image/png') + p.add(b, 'image/png', 'a [b]') + p.add(a.slice(), 'image/png');
+    expect(p.list).toHaveLength(2); expect(linked(md, p.list, p.list, 'x', 'Picture').md).toBe('![Picture 1](x/1.png)![a \\[b\\]](x/2.png)![Picture 1](x/1.png)'); expect(without(`a\n\n${md}\n\nb`)).toBe('a\n\nb\n');
+  });
+  it('4 bits and 1 bit a dot; the line between ink and paper is found', () => {
+    const g = new Uint8Array(64 * 64).map((_, i) => (i % 7 ? 200 : 150)); expect(cutOf(g)).toBeGreaterThan(150); expect(cutOf(g)).toBeLessThanOrEqual(200);
+    expect([greyPng(g, 64, 64, 4)[24], greyPng(g, 64, 64, 1)[24]]).toEqual([4, 1]); expect(greyPng(g, 64, 64, 1).length).toBeLessThan(greyPng(g, 64, 64, 4).length + 1);
+  });
+  it('a JPEG stored in a PDF behind another filter comes out as a JPEG', async () => {
+    const c = (await PDFDocument.create()).context, jpg = new Uint8Array([255, 216, 255, 224, 1, 2]), hex = u([...jpg].map(x => x.toString(16).padStart(2, '0')).join('') + '>');
+    expect(jpegBytes(PDFRawStream.of(c.obj({ Filter: ['ASCIIHexDecode', 'DCTDecode'] }), hex))).toEqual(jpg); expect(jpegBytes(PDFRawStream.of(c.obj({ Filter: 'DCTDecode' }), jpg))).toBe(jpg);
   });
 });

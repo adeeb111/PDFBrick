@@ -11258,5 +11258,9 @@
     "many": "{n} páginas son escaneos: su texto se leyó de la imagen, revisa números y nombres.",
     "other": "{n} páginas son escaneos: su texto se leyó de la imagen, revisa números y nombres."
   },
-  "{sheet} has {rows} rows: the first {n} are here.": "{sheet} tiene {rows} filas: aquí están las primeras {n}."
+  "{sheet} has {rows} rows: the first {n} are here.": "{sheet} tiene {rows} filas: aquí están las primeras {n}.",
+  "No pictures": "Sin imágenes",
+  "16 greys, 4-bit": "16 grises, 4 bits",
+  "Black and white, 1-bit": "Blanco y negro, 1 bit",
+  "The text is copied. Its pictures are in the ZIP that Save makes: give that to your AI tool too.": "El texto está copiado. Sus imágenes están en el ZIP que crea Guardar: dáselo también a tu herramienta de IA."
 }

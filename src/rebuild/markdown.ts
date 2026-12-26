@@ -36,10 +36,11 @@ export function toPlainText(p: RPage): string {
   }).filter(Boolean).join('\n');
 }
 
-export function toMarkdown(d: RDoc, title = ''): string {
+/** `pic`: what stands for a picture (nothing when not given). */
+export function toMarkdown(d: RDoc, title = '', pic?: (p: Extract<RPage['blocks'][number], { kind: 'pic' }>, page: RPage, index: number) => string): string {
   const out: string[] = title ? [`# ${esc(title)}`, ''] : [];
   let some = false;
-  joinTables(d.pages).forEach(p => {
+  joinTables(d.pages).forEach((p, at) => {
     if (!p.blocks.length) return;
     if (some) out.push('---', '');
     some = true;
@@ -56,7 +57,8 @@ export function toMarkdown(d: RDoc, title = ''): string {
         // a numbered item keeps its own number (1. 2.); a bullet becomes "- "
         else if (b.list) { const n = listMark(text, /^(\d+)[.)]\s*/), dot = n ? null : listMark(text, /^[•·▪◦‣\-–]\s*/); out.push(n ? `${n.m[1]}. ${lineStart(n.rest)}` : `- ${lineStart(dot ? dot.rest : text)}`); }
         else out.push(lineStart(text), '');
-      } else if (b.kind === 'table' && b.rows.length) {
+      } else if (b.kind === 'pic') { const s = pic?.(b, p, at); if (s) out.push(s, ''); }
+      else if (b.kind === 'table' && b.rows.length) {
         const w = Math.max(...b.rows.map(r => r.length)), cell = (c = '') => esc(c).replace(/\n/g, ' ').trim() || ' ';
         const row = (r: string[]) => `| ${Array.from({ length: w }, (_, k) => cell(r[k])).join(' | ')} |`;
         out.push(row(b.rows[0]), `|${' --- |'.repeat(w)}`, ...b.rows.slice(1).map(row), '');
