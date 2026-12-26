@@ -158,6 +158,11 @@ two then talk directly (WebRTC). A small service (`services/pair`) only introduc
 with the key, which is only in the code, and no file goes there. While `PAIR` in `src/pair/link.ts` is empty, nothing in
 the app offers it.
 
+Workspaces (`src/together/`) keep every version of a document in a folder that may be shared, and bring changed copies
+together: `model.ts` is the tree of versions, `merge.ts` with `merge-word.ts`, `merge-cells.ts` and `merge-pdf.ts` finds what
+joins by itself and what a person decides, `space.ts` is what can be done, `window.ts` the screens. Files are only added,
+never written over. In the Windows app `together.rs` reads and writes the folder; in a browser it is IndexedDB.
+
 The print counter (`src/counter/`) lets a shop's customers send a file from their phone and collect the print: `door.ts` is
 the way from the poster's code to the shop's PC, `desk.ts` the orders and the printer without a screen, `shop.ts` the
 shop's window, `visit.ts` the customer's page and `poster.ts` the poster. It uses the same direct link as `src/pair/`.

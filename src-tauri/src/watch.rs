@@ -40,7 +40,7 @@ fn folder(app: &AppHandle, path: &str) -> Result<PathBuf, String> {
 }
 
 /// A file directly in `dir`, that is not a link and resolves to where it says it is.
-fn file_in(dir: &Path, name: &str) -> Result<PathBuf, String> {
+pub(crate) fn file_in(dir: &Path, name: &str) -> Result<PathBuf, String> {
     let p = dir.join(plain(name)?);
     let m = std::fs::symlink_metadata(&p).map_err(|_| "The file is no longer there.".to_string())?;
     if is_link(&m) || !m.is_file() { return Err("That is a link or not a file, so it is not used.".into()); }
@@ -59,7 +59,7 @@ fn busy(p: &Path) -> bool {
 fn busy(_p: &Path) -> bool { false }
 
 /// A bare file name: no folder parts, nothing hidden or special.
-fn plain(name: &str) -> Result<&str, String> {
+pub(crate) fn plain(name: &str) -> Result<&str, String> {
     /* (a colon is a letter like any other outside Windows: "12:30 report.pdf") */
     if name.is_empty() || name.starts_with('.') || name.contains(['/', '\\', '\0']) || (cfg!(windows) && name.contains(':')) { Err("Not a plain file name.".into()) } else { Ok(name) }
 }

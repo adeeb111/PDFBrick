@@ -65,7 +65,7 @@ export async function saveAs(kind: 'pdf' | 'word' | 'ppt' | 'excel') {
 const nameOf = (id: string) => controller.get(id).name.replace(/\.[^.]+$/, '');
 
 /** A Write document as a Word file. */
-async function wordBytes(id: string): Promise<Uint8Array> {
+export async function wordBytes(id: string): Promise<Uint8Array> {
   const flow = flowFrame(drawings.allPages(id).get(0))!;
   const [w, h] = flowSize(flow.flow);
   /* a table of contents and cross-references go to Word filled in: the headings with the pages they are on as laid
@@ -81,7 +81,7 @@ async function wordBytes(id: string): Promise<Uint8Array> {
 }
 
 /** Slides as a PowerPoint file, with what the person should know about it (`notes`). */
-async function pptBytes(id: string): Promise<{ bytes: Uint8Array; notes: string[] }> {
+export async function pptBytes(id: string): Promise<{ bytes: Uint8Array; notes: string[] }> {
   const { picturesToPng } = await import('./pptx-io');
   const rev = controller.current(id), n = rev.pageCount;
   // the PDF page itself (when it has content) becomes the slide's background picture

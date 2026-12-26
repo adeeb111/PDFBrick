@@ -220,6 +220,13 @@ function unseen(a: Uint8Array, b: Uint8Array): Partial<Record<Place, number>> {
   return n;
 }
 
+/** What differs between two versions beside the words, by where it is: what a list of changes to the text cannot carry. */
+export function besideWords(old: Uint8Array, now: Uint8Array): Partial<Record<Place, number>> {
+  const where = beside(docxToHtml(old), docxToHtml(now));
+  for (const [k, v] of Object.entries(unseen(old, now)) as [Place, number][]) where[k] = k === 'page setup' ? Math.max(where[k] ?? 0, v) : (where[k] ?? 0) + v;
+  return where;
+}
+
 /** The older document with the differences marked; `bytes` is null when there are none that could be. `left`: how many
  *  could not be marked, `where` they are. */
 export async function redline(old: File, now: File): Promise<{ bytes: Uint8Array | null; marked: number; left: number; where?: Partial<Record<Place, number>> }> {
