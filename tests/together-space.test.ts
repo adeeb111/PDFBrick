@@ -12,9 +12,9 @@ const shelf = () => { const files = new Map<string, Uint8Array>(), records = new
 
 describe('a workspace', () => {
   it('two copies apart are brought together, and an earlier version can come back', async () => {
-    const { S, files } = shelf(), w = new Workspace({ id: 'w', name: 'w' }, S), one = await w.send('Plan.docx', await file(L), 'A'), doc = () => w.docs[0];
+    const { S, files } = shelf(), w = new Workspace({ id: 'w', name: 'w' }, S), first = await file(L), one = await w.send('Plan.docx', first, 'A'), doc = () => w.docs[0];
     expect((await w.guess('Plan (2) final.docx', await file(['x'])))?.id).toBe(one.version.doc);
-    expect((await w.send('Plan.docx', await file(L), 'B', doc())).same).toBe(true);
+    expect((await w.send('Plan.docx', first, 'B', doc())).same).toBe(true);
     await w.send('Plan.docx', await file(['First line, new.', L[1], L[2]]), 'A', doc()); expect(doc().ends).toHaveLength(1);
     /* (B worked on the first version: seen from what differs, not from when it was sent) */
     await w.send('Plan.docx', await file([L[0], L[1], 'Third line, new.']), 'B', doc()); expect(doc().ends).toHaveLength(2); expect(sharedBase(doc(), doc().ends)!.id).toBe(one.version.id);

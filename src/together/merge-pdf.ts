@@ -7,6 +7,7 @@ import { fillForm, formFields, type FieldInfo } from '../core/pages-tools';
 import { contentParts } from '../core/page-color';
 import { streamText } from '../core/content';
 import { collectGarbage } from '../core/gc';
+import { shownSizeSafe } from '../core/page-size';
 import { same } from '../office/pairs';
 import { sameOnes, type Clash, type Copy, type Merge } from './merge';
 
@@ -17,9 +18,9 @@ interface Read { doc: PDFDocument; pages: PDFPage[]; prints: string[]; notes: No
 
 /** What a page draws, whatever program wrote the file last: its size, its turn and its drawing orders. */
 function printOf(doc: PDFDocument, p: PDFPage): string {
-  const { width, height } = p.getSize(), s = contentParts(doc, p).map(c => streamText(doc, c)).join('\n').replace(/\s+/g, ' ').trim();
+  const { w, h } = shownSizeSafe(p), s = contentParts(doc, p).map(c => streamText(doc, c)).join('\n').replace(/\s+/g, ' ').trim();
   /* (names of pictures and fonts change when a file is written again: the orders around them do not) */
-  return `${Math.round(width)}x${Math.round(height)}/${p.getRotation().angle}/${s.replace(/\/[A-Za-z][\w.+-]*/g, '/N')}/${pictures(doc, p)}`;
+  return `${Math.round(w)}x${Math.round(h)}/${p.getRotation().angle}/${s.replace(/\/[A-Za-z][\w.+-]*/g, '/N')}/${pictures(doc, p)}`;
 }
 /** The size of each picture's data on the page: a scan put in place of another draws with the same orders. */
 function pictures(doc: PDFDocument, p: PDFPage): string {

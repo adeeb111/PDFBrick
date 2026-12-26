@@ -3,6 +3,7 @@
 import { chooseFiles, esc, toast } from '../app/dom';
 import { ask, askForm, askText } from '../app/form';
 import { keepFile, showInFolder } from '../app/native';
+import { plainPath } from '../core/paths';
 import { sizeText } from '../library/files';
 import { locale, t, tn } from '../i18n/i18n';
 import { store, type Space } from './store';
@@ -146,7 +147,7 @@ async function click(e: Event) {
   if (k === 'doc') { shown = b.dataset.id!; draw(); el?.querySelector<HTMLElement>('main h2')?.scrollIntoView({ block: 'nearest' }); return; }
   if (k === 'join' && d) { busy(t('Comparing the copies…')); try { merge = { doc: d, m: await ws.merging(d), picks: {}, at: 0 }; } finally { draw(); } return; }
   if (k === 'see' && v) { const bytes = await ws.read(v), name = v.title; close(); const A = await import('../app/actions'); await A.openFiles([{ name, bytes }]); return; }
-  if (k === 'save' && v) { const w = await keepFile(v.title, await ws.read(v), 'application/octet-stream'); if (w) toast(w === 'download' ? t('Saved to your downloads.') : t('Saved to {path}.', { path: w })); return; }
+  if (k === 'save' && v) { const w = await keepFile(v.title, await ws.read(v), 'application/octet-stream'); if (w) toast(w === 'download' ? t('Saved to your downloads.') : t('Saved to {path}.', { path: plainPath(w) })); return; }
   if (k === 'back' && d && v) { const who = await myName(); if (!who || !(await ask(t('Make this version the current one again? The later ones stay in the history.'), t('Go back to this')))) return; await ws.back(d, v, who); return draw(); }
   if (!merge) return;
   if (k === 'clash') { merge.at = n; return drawMerge(); }
