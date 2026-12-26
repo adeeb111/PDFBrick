@@ -242,6 +242,9 @@ pub const COMBINES: &[&str] = &["pdf", "png", "jpg", "jpeg"];
 #[cfg_attr(not(windows), allow(dead_code))]
 /// The types Explorer offers "Edit with PDFBrick Web Studio" for: a web page, opened for editing as a page.
 pub const STUDIO: &[&str] = &["html", "htm"];
+/// The types Explorer offers "Markdown with PDFBrick" for (the ones src/formats/to-markdown.ts reads).
+#[cfg_attr(not(windows), allow(dead_code))]
+pub const MARKDOWNS: &[&str] = &["pdf", "docx", "doc", "rtf", "odt", "pptx", "ppt", "xlsx", "xlsm", "xls", "ods", "csv", "tsv", "html", "htm", "xhtml", "mhtml", "mht", "epub", "mobi", "azw", "azw3", "prc", "eml", "mbox", "ipynb", "ics", "vcf", "srt", "vtt", "png", "jpg", "jpeg", "webp", "gif", "bmp", "json", "xml", "txt", "log", "yaml", "yml", "toml", "ini", "cfg", "conf", "zip"];
 pub const CONVERTS: &[&str] = &["docx", "pptx", "xlsx", "xlsm", "csv", "tsv", "png", "jpg", "jpeg"];
 
 const MAX_BYTES: u64 = 512 * 1024 * 1024;
@@ -254,10 +257,13 @@ fn ext_of(path: &str) -> String {
     Path::new(path).extension().and_then(|e| e.to_str()).unwrap_or("").to_ascii_lowercase()
 }
 
-/// The arguments PDFBrick was started with: an optional --combine, --convert or --studio, then file paths.
+/// The arguments PDFBrick was started with: an optional --combine, --convert, --markdown or --studio, then file paths.
+/// (Markdown reads kinds the window does not open by themselves, a ZIP or a log: taken only with its flag.)
 pub fn file_args(args: impl IntoIterator<Item = String>) -> Vec<String> {
+    let args: Vec<String> = args.into_iter().collect();
+    let md = args.iter().any(|a| a == "--markdown");
     args.into_iter()
-        .filter(|a| a == "--combine" || a == "--convert" || a == "--studio" || (!a.starts_with('-') && opens(&ext_of(a))))
+        .filter(|a| matches!(a.as_str(), "--combine" | "--convert" | "--markdown" | "--studio") || (!a.starts_with('-') && (opens(&ext_of(a)) || md && MARKDOWNS.contains(&ext_of(a).as_str()))))
         .collect()
 }
 
@@ -419,7 +425,8 @@ pub async fn read_file(app: tauri::AppHandle, path: String, ticket: Option<Strin
 
 fn read_chosen(app: &tauri::AppHandle, path: &str, ticket: Option<String>) -> Result<Response, String> {
     const GONE: &str = "The file was not found. It may have been moved or deleted.";
-    if !opens(&ext_of(path)) {
+    /* (a ZIP or a log is read to be made into Markdown; like every file, only one the person chose) */
+    if !opens(&ext_of(path)) && !MARKDOWNS.contains(&ext_of(path).as_str()) {
         return Err("PDFBrick does not open this type of file.".into());
     }
     let p = Path::new(path);
@@ -571,7 +578,7 @@ pub(crate) fn safe_name(name: &str) -> String {
 
 #[cfg(windows)]
 mod menu {
-    use super::{COMBINES, CONVERTS, OPENS, STUDIO};
+    use super::{COMBINES, CONVERTS, MARKDOWNS, OPENS, STUDIO};
     use winreg::enums::HKEY_CURRENT_USER;
     use winreg::RegKey;
 
@@ -582,6 +589,7 @@ mod menu {
             ("PDFBrick.open", "Open with PDFBrick", "", OPENS),
             ("PDFBrick.combine", "Combine into one PDF with PDFBrick", "--combine ", COMBINES),
             ("PDFBrick.convert", "Convert to PDF with PDFBrick", "--convert ", CONVERTS),
+            ("PDFBrick.markdown", "Markdown with PDFBrick", "--markdown ", MARKDOWNS),
             ("PDFBrick.studio", "Edit with PDFBrick Web Studio", "--studio ", STUDIO),
         ]
     }
@@ -950,7 +958,7 @@ mod tests {
     fn the_uninstaller_removes_every_menu_entry() {
         let nsh = include_str!("../windows/hooks.nsh");
         let mut want = Vec::new();
-        for (verb, exts) in [("PDFBrick.open", OPENS), ("PDFBrick.combine", COMBINES), ("PDFBrick.convert", CONVERTS), ("PDFBrick.studio", STUDIO)] {
+        for (verb, exts) in [("PDFBrick.open", OPENS), ("PDFBrick.combine", COMBINES), ("PDFBrick.convert", CONVERTS), ("PDFBrick.markdown", MARKDOWNS), ("PDFBrick.studio", STUDIO)] {
             for ext in exts {
                 want.push(format!(r#"DeleteRegKey HKCU "Software\Classes\SystemFileAssociations\.{ext}\shell\{verb}""#));
             }

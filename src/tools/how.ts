@@ -2571,6 +2571,39 @@ export const HOW: Record<string, How> = {
    "src/rebuild/markdown.ts"
   ]
  },
+ "to-markdown": {
+  "q": "How does any file become text an AI tool can read?",
+  "figs": [
+   [
+    "<svg class=\"how-fig\" viewBox=\"0 0 360 74\" role=\"img\" aria-label=\"Word, Excel, PDF or scan \u2192 Markdown \u2192 AI tool\" font-family=\"inherit\"><path d=\"M75 22h70\" stroke=\"var(--line,#c9ced6)\" stroke-width=\"1.5\"/><circle cx=\"60\" cy=\"22\" r=\"15\" fill=\"var(--surface,#fff)\" stroke=\"currentColor\" stroke-width=\"1.5\"/><text x=\"60\" y=\"27\" text-anchor=\"middle\" font-size=\"13\" fill=\"currentColor\">1</text><text x=\"60\" y=\"58\" text-anchor=\"middle\" font-size=\"11\" fill=\"currentColor\">Your file</text><path d=\"M180 22h70\" stroke=\"var(--line,#c9ced6)\" stroke-width=\"1.5\"/><circle cx=\"165\" cy=\"22\" r=\"15\" fill=\"var(--surface,#fff)\" stroke=\"currentColor\" stroke-width=\"1.5\"/><text x=\"165\" y=\"27\" text-anchor=\"middle\" font-size=\"13\" fill=\"currentColor\">2</text><text x=\"165\" y=\"58\" text-anchor=\"middle\" font-size=\"11\" fill=\"currentColor\">Markdown</text><circle cx=\"270\" cy=\"22\" r=\"15\" fill=\"var(--surface,#fff)\" stroke=\"currentColor\" stroke-width=\"1.5\"/><text x=\"270\" y=\"27\" text-anchor=\"middle\" font-size=\"13\" fill=\"currentColor\">3</text><text x=\"270\" y=\"58\" text-anchor=\"middle\" font-size=\"11\" fill=\"currentColor\">AI tool</text></svg>",
+    "Headings, lists and tables stay; looks and pictures go."
+   ]
+  ],
+  "steps": "<svg class=\"how-fig\" viewBox=\"0 0 360 74\" role=\"img\" aria-label=\"Read the file \u2192 Keep its structure \u2192 Copy or save\" font-family=\"inherit\"><path d=\"M75 22h70\" stroke=\"var(--line,#c9ced6)\" stroke-width=\"1.5\"/><circle cx=\"60\" cy=\"22\" r=\"15\" fill=\"var(--surface,#fff)\" stroke=\"currentColor\" stroke-width=\"1.5\"/><text x=\"60\" y=\"27\" text-anchor=\"middle\" font-size=\"13\" fill=\"currentColor\">1</text><text x=\"60\" y=\"58\" text-anchor=\"middle\" font-size=\"11\" fill=\"currentColor\">Read it</text><path d=\"M180 22h70\" stroke=\"var(--line,#c9ced6)\" stroke-width=\"1.5\"/><circle cx=\"165\" cy=\"22\" r=\"15\" fill=\"var(--surface,#fff)\" stroke=\"currentColor\" stroke-width=\"1.5\"/><text x=\"165\" y=\"27\" text-anchor=\"middle\" font-size=\"13\" fill=\"currentColor\">2</text><text x=\"165\" y=\"58\" text-anchor=\"middle\" font-size=\"11\" fill=\"currentColor\">Keep shape</text><circle cx=\"270\" cy=\"22\" r=\"15\" fill=\"var(--surface,#fff)\" stroke=\"currentColor\" stroke-width=\"1.5\"/><text x=\"270\" y=\"27\" text-anchor=\"middle\" font-size=\"13\" fill=\"currentColor\">3</text><text x=\"270\" y=\"58\" text-anchor=\"middle\" font-size=\"11\" fill=\"currentColor\">Copy or save</text></svg>",
+  "note": "Everything is read on this device.",
+  "more": [
+   [
+    "Scans and pictures",
+    "Pages without text are read with OCR. Check numbers and names in those."
+   ]
+  ],
+  "run": [
+   [
+    "files",
+    "A window shows the text to copy or save; from the command line, each file gets a .md."
+   ]
+  ],
+  "fail": [
+   [
+    "A locked PDF",
+    "Open it in PDFBrick and save it without its password first."
+   ]
+  ],
+  "code": [
+   "src/tools/convert/to-markdown.ts",
+   "src/formats/to-markdown.ts"
+  ]
+ },
  "text-to-pdf": {
   "q": "How does a text file become a tidy PDF?",
   "figs": [

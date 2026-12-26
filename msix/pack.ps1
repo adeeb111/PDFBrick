@@ -32,7 +32,7 @@ function Read-List([string]$const) {
   if (-not $m.Success) { throw "$const not found in files.rs" }
   return @([regex]::Matches($m.Groups[1].Value, '"([a-z0-9]+)"') | ForEach-Object { $_.Groups[1].Value })
 }
-$opens = Read-List "OPENS"; $combines = Read-List "COMBINES"; $converts = Read-List "CONVERTS"; $studio = Read-List "STUDIO"
+$opens = Read-List "OPENS"; $combines = Read-List "COMBINES"; $converts = Read-List "CONVERTS"; $studio = Read-List "STUDIO"; $markdowns = Read-List "MARKDOWNS"
 $m = [regex]::Match($rs, 'pub const BACKUP_OPENS\s*:[^=]*=\s*&\[(.*?)\];', 'Singleline')
 if (-not $m.Success) { throw "BACKUP_OPENS not found in files.rs" }
 $backup = @([regex]::Matches($m.Groups[1].Value, '\("([a-z0-9]+)",') | ForEach-Object { $_.Groups[1].Value })
@@ -43,12 +43,12 @@ $kinds = @{ pdf = "pdf"; docx = "docx"; pptx = "pptx"; xlsx = "xlsx"; xlsm = "xl
   png = "image"; jpg = "image"; jpeg = "image"; webp = "image"; gif = "image"; bmp = "image"; avif = "image" }
 $names = @{ pdf = "PDF document"; docx = "Word document"; pptx = "PowerPoint presentation"; xlsx = "Excel workbook"; csv = "CSV table";
   md = "Markdown document"; db = "SQLite database"; brick = "PDFBrick project"; html = "Web page"; image = "Picture"; other = "Document" }
-$verbText = [ordered]@{ open = "Open with PDFBrick"; combine = "Combine into one PDF with PDFBrick"; convert = "Convert to PDF with PDFBrick"; studio = "Edit with PDFBrick Web Studio" }
-$verbFlag = @{ open = ""; combine = "--combine "; convert = "--convert "; studio = "--studio " }
+$verbText = [ordered]@{ open = "Open with PDFBrick"; combine = "Combine into one PDF with PDFBrick"; convert = "Convert to PDF with PDFBrick"; markdown = "Markdown with PDFBrick"; studio = "Edit with PDFBrick Web Studio" }
+$verbFlag = @{ open = ""; combine = "--combine "; convert = "--convert "; markdown = "--markdown "; studio = "--studio " }
 $groups = [ordered]@{}
-foreach ($ext in ($opens + $backup + $combines + $converts + $studio | Select-Object -Unique)) {
+foreach ($ext in ($opens + $backup + $combines + $converts + $markdowns + $studio | Select-Object -Unique)) {
   $verbs = @(); if ($opens -contains $ext) { $verbs += "open" }
-  if ($combines -contains $ext) { $verbs += "combine" }; if ($converts -contains $ext) { $verbs += "convert" }; if ($studio -contains $ext) { $verbs += "studio" }
+  if ($combines -contains $ext) { $verbs += "combine" }; if ($converts -contains $ext) { $verbs += "convert" }; if ($markdowns -contains $ext) { $verbs += "markdown" }; if ($studio -contains $ext) { $verbs += "studio" }
   $kind = if ($kinds.ContainsKey($ext)) { $kinds[$ext] } else { "other" }
   $key = ($(@($kind) + $verbs) -join "-")
   if (-not $groups.Contains($key)) { $groups[$key] = [pscustomobject]@{ Kind = $kind; Verbs = $verbs; Exts = @() } }

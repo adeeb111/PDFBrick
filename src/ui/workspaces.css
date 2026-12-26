@@ -4064,3 +4064,14 @@ html[data-ai="off"] :is([data-act="suggest"], [data-r="ask"], [data-c="ask"], [d
 .wnav-map { font-size: 12px; margin: 4px 0 8px; }
 .nb-linked { margin-top: 28px; padding-top: 10px; border-top: 1px solid var(--line); display: flex; flex-wrap: wrap; gap: 4px 14px; align-items: baseline; } .nb-linked[hidden] { display: none; } .nb-linked h4 { margin: 0; font-size: 12px; color: var(--muted); font-weight: 600; }
 .nb-linkmenu { z-index: 90; min-width: 200px; max-width: min(320px, calc(100vw - 16px)); max-height: calc(100vh - 16px); overflow-y: auto; } .nb-linkmenu button { display: block; width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .nb-linkmenu [aria-selected="true"] { background: var(--hover, var(--line)); } .nb-ed a[href^="#note-"] { cursor: pointer; }
+
+/* Markdown (formats/markdown-window.ts): the files, their text, what to look at */
+.dialog.mdwin { width: min(860px, calc(100vw - 32px)); max-width: none; max-height: calc(100dvh - 40px); gap: 10px; }
+.mdwin-wait { display: flex; align-items: center; justify-content: center; gap: 12px; min-height: 180px; overflow-wrap: anywhere; } .mdwin-wait[hidden], .mdwin-body[hidden] { display: none; }
+.mdwin-body { display: flex; gap: 10px; min-height: 0; height: 56vh; }
+.mdwin-files { flex: 0 0 200px; display: flex; flex-direction: column; gap: 2px; overflow: auto; } .mdwin-files[hidden] { display: none; }
+.mdwin-files button { flex: none; min-height: 34px; padding: 6px 10px; border: 0; border-radius: 8px; background: none; color: var(--text); font: inherit; text-align: start; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .mdwin-files [aria-selected="true"] { background: var(--track); font-weight: 600; } .mdwin-files .no { color: var(--muted); }
+.mdwin-text { flex: 1; min-width: 0; resize: none; padding: 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--bg); color: var(--text); font: 13px/1.55 Consolas, ui-monospace, Menlo, monospace; }
+.mdwin-notes { max-height: 84px; overflow: auto; margin: 0; padding-inline-start: 18px; color: var(--muted); font-size: 13px; line-height: 1.45; }
+.mdwin-row { align-items: center; } .mdwin-size { margin-inline-end: auto; color: var(--muted); font-size: 13px; } .mdwin-row .ico { width: 16px; height: 16px; margin-inline-end: 6px; vertical-align: -3px; }
+@media (max-width: 640px) { .dialog.mdwin { width: calc(100vw - 16px); } .mdwin-body { flex-direction: column; height: 60vh; } .mdwin-files { flex: none; flex-direction: row; } .mdwin-size { display: none; } }

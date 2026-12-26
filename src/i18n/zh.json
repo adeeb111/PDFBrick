@@ -6687,7 +6687,6 @@
     "other": "此网页使用了旁边的 {n} 个文件（{names}）。添加后即可看到网页原本的样子。"
   },
   "Add folder…": "添加文件夹…",
-  "Open, Combine, Convert to PDF and Edit web pages with PDFBrick. Windows 11 shows them under Show more options.": "用 PDFBrick 打开、合并、转换为 PDF 和编辑网页。Windows 11 将它们放在“显示更多选项”下。",
   "Web Studio edits one page at a time: {name} is open.": "Web Studio 一次编辑一个网页：{name} 已打开。",
   "Website": "网站",
   "In {own}; most of this column is in {most}": "币种为 {own}；此列大多为 {most}",
@@ -9879,5 +9878,45 @@
   "Save to my phone": "保存到我的手机",
   "The saved app starts empty: files you made here in the browser stay in the browser. Share the ones you need first.": "保存的应用一开始是空的：您在这里创建的文件仍留在浏览器中。请先分享您需要的文件。",
   "Opens like an app, works offline": "像应用一样打开，可离线使用",
-  "Hide this": "隐藏"
+  "Hide this": "隐藏",
+  "All in one": "全部合一",
+  "Anything to Markdown": "任意文件转 Markdown",
+  "Attachments are listed by name, not read.": "附件只列出名称，未读取。",
+  "Copied. Paste it into your AI tool.": "已复制。粘贴到您的 AI 工具中。",
+  "Copy for AI": "复制给 AI",
+  "Files as Markdown": "Markdown 文件",
+  "Hidden sheets are in it: {names}": "包含隐藏的工作表：{names}",
+  "I want to give files to an AI tool": "我想把文件交给 AI 工具",
+  "It has tracked changes: the text is as if they were accepted.": "文档有修订：文字按已接受修订显示。",
+  "Left out: {what}": "已省略：{what}",
+  "Look before you share it: {n} number looks like a bank card.|Look before you share it: {n} numbers look like bank cards.": {
+    "other": "分享前请检查：有 {n} 个号码像银行卡号。"
+  },
+  "Markdown": "Markdown",
+  "No words were found in this picture.": "此图片中没有找到文字。",
+  "Open, Combine, Convert to PDF, Markdown and Edit web pages with PDFBrick. Windows 11 shows them under Show more options.": "用 PDFBrick 打开、合并、转换为 PDF、转为 Markdown 和编辑网页。Windows 11 将它们放在“显示更多选项”下。",
+  "PDFBrick cannot read this kind of file as text.": "PDFBrick 无法将这种文件读取为文字。",
+  "Reading the text in {name}…": "正在读取 {name} 中的文字…",
+  "Some words in it give orders to an AI tool. Read them before you paste it.": "其中有些文字是在向 AI 工具下指令。粘贴前请先阅读。",
+  "Speaker notes": "演讲者备注",
+  "Text for AI tools, with its headings and tables": "供 AI 工具使用的文字，保留标题和表格",
+  "The book is very long: only its first part is here.": "这本书很长：这里只有第一部分。",
+  "The text as Markdown": "Markdown 文字",
+  "Turn PDF, Word, Excel, PowerPoint, web pages, books, mail, pictures or a ZIP of them into Markdown text for AI tools and notes.": "将 PDF、Word、Excel、PowerPoint、网页、电子书、邮件、图片或它们的 ZIP 转为 Markdown 文字，供 AI 工具和笔记使用。",
+  "hidden": "隐藏",
+  "it needs a password: open it in PDFBrick and save it without one": "需要密码：请在 PDFBrick 中打开并另存为无密码文件",
+  "there is nothing in it": "里面没有内容",
+  "{n} comment was left out.|{n} comments were left out.": {
+    "other": "已省略 {n} 条批注。"
+  },
+  "{n} file in the ZIP was left out: it is of another kind, or past the first 200.|{n} files in the ZIP were left out: they are of another kind, or past the first 200.": {
+    "other": "ZIP 中有 {n} 个文件被省略：类型不同，或排在前 200 个之后。"
+  },
+  "{n} hidden slide is in it.|{n} hidden slides are in it.": {
+    "other": "其中有 {n} 张隐藏的幻灯片。"
+  },
+  "{n} page is a scan: its text was read from the picture, so check numbers and names.|{n} pages are scans: their text was read from the picture, so check numbers and names.": {
+    "other": "{n} 页是扫描件：文字从图片中读取，请核对数字和名称。"
+  },
+  "{sheet} has {rows} rows: the first {n} are here.": "{sheet} 有 {rows} 行：这里是前 {n} 行。"
 }

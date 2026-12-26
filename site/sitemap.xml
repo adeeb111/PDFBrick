@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
-  <url><loc>https://pdfbrick.com/</loc><lastmod>2026-12-25</lastmod></url>
-  <url><loc>https://pdfbrick.com/app/</loc><lastmod>2026-12-23</lastmod></url>
+  <url><loc>https://pdfbrick.com/</loc><lastmod>2026-12-26</lastmod></url>
+  <url><loc>https://pdfbrick.com/app/</loc><lastmod>2026-12-26</lastmod></url>
   <url><loc>https://pdfbrick.com/get</loc><lastmod>2026-12-23</lastmod></url>
   <url><loc>https://pdfbrick.com/demo.html</loc><lastmod>2026-12-23</lastmod></url>
   <url><loc>https://pdfbrick.com/privacy.html</loc><lastmod>2026-12-23</lastmod></url>
@@ -63,6 +63,7 @@
   <url><loc>https://pdfbrick.com/tools/images-to-pdf.html</loc><lastmod>2026-12-22</lastmod></url>
   <url><loc>https://pdfbrick.com/tools/pdf-to-images.html</loc><lastmod>2026-12-22</lastmod></url>
   <url><loc>https://pdfbrick.com/tools/pdf-to-markdown-or-text.html</loc><lastmod>2026-12-22</lastmod></url>
+  <url><loc>https://pdfbrick.com/tools/anything-to-markdown.html</loc><lastmod>2026-12-26</lastmod></url>
   <url><loc>https://pdfbrick.com/tools/text-or-markdown-to-pdf.html</loc><lastmod>2026-12-22</lastmod></url>
   <url><loc>https://pdfbrick.com/tools/dark-reading-copy.html</loc><lastmod>2026-12-22</lastmod></url>
   <url><loc>https://pdfbrick.com/tools/html-to-pdf.html</loc><lastmod>2026-12-22</lastmod></url>
@@ -88,7 +89,7 @@
   <url><loc>https://pdfbrick.com/tools/remove-pdf-password.html</loc><lastmod>2026-12-22</lastmod></url>
   <url><loc>https://pdfbrick.com/tools/secure-export.html</loc><lastmod>2026-12-22</lastmod></url>
   <url><loc>https://pdfbrick.com/tools/compare-two-pdfs.html</loc><lastmod>2026-12-22</lastmod></url>
-  <url><loc>https://pdfbrick.com/tools/</loc><lastmod>2026-12-22</lastmod></url>
+  <url><loc>https://pdfbrick.com/tools/</loc><lastmod>2026-12-26</lastmod></url>
   <url><loc>https://pdfbrick.com/blog/compress-pdf-for-email.html</loc><lastmod>2026-12-02</lastmod></url>
   <url><loc>https://pdfbrick.com/blog/fill-pdf-form-in-browser.html</loc><lastmod>2026-12-02</lastmod></url>
   <url><loc>https://pdfbrick.com/blog/fix-pdf-page-order-and-rotation.html</loc><lastmod>2026-12-02</lastmod></url>
@@ -100,8 +101,8 @@
   <url><loc>https://pdfbrick.com/blog/remove-password-from-pdf.html</loc><lastmod>2026-12-02</lastmod></url>
   <url><loc>https://pdfbrick.com/blog/sign-pdf-on-phone.html</loc><lastmod>2026-12-02</lastmod></url>
   <url><loc>https://pdfbrick.com/blog/</loc><lastmod>2026-12-02</lastmod></url>
-  <url><loc>https://pdfbrick.com/how-to-use.html</loc><lastmod>2026-12-23</lastmod></url>
+  <url><loc>https://pdfbrick.com/how-to-use.html</loc><lastmod>2026-12-26</lastmod></url>
   <url><loc>https://pdfbrick.com/theory-of-everything.html</loc><lastmod>2026-12-23</lastmod></url>
-  <url><loc>https://pdfbrick.com/agents/</loc><lastmod>2026-12-23</lastmod></url>
-  <url><loc>https://pdfbrick.com/product-facts.html</loc><lastmod>2026-12-23</lastmod></url>
+  <url><loc>https://pdfbrick.com/agents/</loc><lastmod>2026-12-26</lastmod></url>
+  <url><loc>https://pdfbrick.com/product-facts.html</loc><lastmod>2026-12-26</lastmod></url>
 </urlset>

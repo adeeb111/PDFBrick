@@ -69,6 +69,12 @@ async function made(f: Shared, how: string): Promise<File[]> {
   const n = baseName(f.name);
   if (how === 'pictures') return picturesOf(f);
   if (how === 'text') { const x = await textOf(f); if (!x) throw new Error(t('No words were found in this file.')); return [file(new TextEncoder().encode(x), `${n}.txt`, 'text/plain')]; }
+  if (how === 'md') {
+    const { toMarkdowns, named } = await import('../formats/to-markdown'), kind = f.kind === 'xls' ? 'xlsx' : f.kind === 'doc' ? 'docx' : f.kind === 'ppt' ? 'pptx' : 'pdf', [src] = await made(f, kind); if (!src) return [];
+    const [m] = await toMarkdowns([{ name: src.name, bytes: new Uint8Array(await src.arrayBuffer()) }]); if (!m.md) throw new Error(m.notes[0]);
+    if (m.notes.length) toast(m.notes.join(' '));
+    return [file(named([m])[0].bytes, `${n}.md`, 'text/markdown')];
+  }
   if (how === 'xlsx') return [file(await bookOf(f), `${n}.xlsx`, BOOK)];
   if (how === 'docx' || how === 'pptx') { const { officeBytes } = await import('../office/saveas'); return [file(await officeBytes(await opened(f), how), `${n}.${how}`, how === 'docx' ? WORD : DECK)]; }
   const pdf = await pdfOf(f); return pdf ? [file(pdf, `${n}.pdf`, 'application/pdf')] : [];
@@ -79,9 +85,9 @@ const PAPER = '<path d="M6 3h9l4 4v14H6z"/><path d="M14 3v5h5"/>';
 /** What the other person gets; then the phone's own share window. */
 export function shareFile(f: Shared) {
   const c = (k: string, ic: string, l: string, hint: string) => `<button class="mb-row press" data-k="${k}">${svg(ic)}<span><b>${esc(l)}</b><small>${esc(hint)}</small></span></button>`;
-  const pdf = c('pdf', PAPER, t('PDF'), t('Looks the same everywhere')), pictures = c('pictures', '<rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="8.5" cy="10" r="1.5"/><path d="m4 18 5-5 3 3 4-5 5 6"/>', t('Pictures'), t('Each page as a photo, for chats')), text = c('text', '<path d="M4 6h16M4 11h16M4 16h10"/>', t('Only the words'), t('A plain text file'));
+  const pdf = c('pdf', PAPER, t('PDF'), t('Looks the same everywhere')), pictures = c('pictures', '<rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="8.5" cy="10" r="1.5"/><path d="m4 18 5-5 3 3 4-5 5 6"/>', t('Pictures'), t('Each page as a photo, for chats')), text = c('text', '<path d="M4 6h16M4 11h16M4 16h10"/>', t('Only the words'), t('A plain text file')), md = c('md', '<path d="M3 6h18v12H3z"/><path d="M6 15V9l2.5 3L11 9v6M16 9v6M14 13l2 2 2-2"/>', t('Markdown'), t('Text for AI tools, with its headings and tables'));
   const own = f.kind === 'doc' ? c('docx', PAPER, t('Word file'), t('They can change it')) : f.kind === 'ppt' ? c('pptx', PAPER, t('PowerPoint file'), t('They can change it')) : '';
-  sheet(t('Share {name}', { name: baseName(f.name) }), `<div class="mb-shares">${f.kind === 'xls' ? c('xlsx', PAPER, t('Excel file'), t('They can change it')) : pdf + own + pictures + text}${pairReady() ? c('pc', '<rect x="3" y="4" width="18" height="12" rx="1.5"/><path d="M8 20h8M12 16v4"/>', t('To my PC'), t('Straight there, with a QR code')) : ''}</div>`, (s, close) => {
+  sheet(t('Share {name}', { name: baseName(f.name) }), `<div class="mb-shares">${f.kind === 'xls' ? c('xlsx', PAPER, t('Excel file'), t('They can change it')) + md : pdf + own + pictures + text + md}${pairReady() ? c('pc', '<rect x="3" y="4" width="18" height="12" rx="1.5"/><path d="M8 20h8M12 16v4"/>', t('To my PC'), t('Straight there, with a QR code')) : ''}</div>`, (s, close) => {
     const box = s.querySelector<HTMLElement>('.mb-shares')!; let ready: File[] = [], busy = false;
     const send = async () => {
       if (!navigator.canShare?.({ files: ready })) { for (const x of ready) download(x.name, new Uint8Array(await x.arrayBuffer()), x.type); close(); return; }

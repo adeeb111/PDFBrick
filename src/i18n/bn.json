@@ -7138,7 +7138,6 @@
     "other": "পেজটি পাশে থাকা {n}টি ফাইল ব্যবহার করে ({names})। পেজটি যেমন দেখায় তেমন দেখতে সেগুলো যোগ করুন।"
   },
   "Add folder…": "ফোল্ডার যোগ করুন…",
-  "Open, Combine, Convert to PDF and Edit web pages with PDFBrick. Windows 11 shows them under Show more options.": "PDFBrick দিয়ে খুলুন, একত্র করুন, PDF-এ রূপান্তর করুন এবং ওয়েব পেজ সম্পাদনা করুন। Windows 11-এ এগুলো «আরও বিকল্প দেখান»-এর নিচে থাকে।",
   "Web Studio edits one page at a time: {name} is open.": "Web Studio একবারে একটি পেজ সম্পাদনা করে: {name} খোলা আছে।",
   "Website": "ওয়েবসাইট",
   "In {own}; most of this column is in {most}": "{own}-এ; এই কলামের বেশিরভাগ {most}-এ",
@@ -10554,5 +10553,50 @@
   "Save to my phone": "আমার ফোনে রাখুন",
   "The saved app starts empty: files you made here in the browser stay in the browser. Share the ones you need first.": "সেভ করা অ্যাপ খালি অবস্থায় শুরু হয়: এখানে বানানো ফাইল ব্রাউজারেই থাকে। দরকারি ফাইলগুলো আগে শেয়ার করুন।",
   "Opens like an app, works offline": "অ্যাপের মতো খোলে, অফলাইনে চলে",
-  "Hide this": "লুকান"
+  "Hide this": "লুকান",
+  "All in one": "সব একসঙ্গে",
+  "Anything to Markdown": "যেকোনো ফাইল থেকে Markdown",
+  "Attachments are listed by name, not read.": "সংযুক্তিগুলোর শুধু নাম আছে, পড়া হয়নি।",
+  "Copied. Paste it into your AI tool.": "কপি হয়েছে। আপনার AI টুলে পেস্ট করুন।",
+  "Copy for AI": "AI-এর জন্য কপি",
+  "Files as Markdown": "Markdown হিসেবে ফাইল",
+  "Hidden sheets are in it: {names}": "এতে লুকানো শিট আছে: {names}",
+  "I want to give files to an AI tool": "আমি AI টুলকে ফাইল দিতে চাই",
+  "It has tracked changes: the text is as if they were accepted.": "এতে ট্র্যাক করা পরিবর্তন আছে: লেখাটি সেগুলো গৃহীত ধরে নিয়ে।",
+  "Left out: {what}": "বাদ পড়েছে: {what}",
+  "Look before you share it: {n} number looks like a bank card.|Look before you share it: {n} numbers look like bank cards.": {
+    "one": "শেয়ার করার আগে দেখুন: {n}টি নম্বর ব্যাংক কার্ডের মতো।",
+    "other": "শেয়ার করার আগে দেখুন: {n}টি নম্বর ব্যাংক কার্ডের মতো।"
+  },
+  "Markdown": "Markdown",
+  "No words were found in this picture.": "এই ছবিতে কোনো লেখা পাওয়া যায়নি।",
+  "Open, Combine, Convert to PDF, Markdown and Edit web pages with PDFBrick. Windows 11 shows them under Show more options.": "PDFBrick দিয়ে খুলুন, একত্র করুন, PDF-এ রূপান্তর করুন, Markdown বানান এবং ওয়েব পেজ সম্পাদনা করুন। Windows 11-এ এগুলো «আরও বিকল্প দেখান»-এর নিচে থাকে।",
+  "PDFBrick cannot read this kind of file as text.": "PDFBrick এই ধরনের ফাইল লেখা হিসেবে পড়তে পারে না।",
+  "Reading the text in {name}…": "{name}-এর লেখা পড়া হচ্ছে…",
+  "Some words in it give orders to an AI tool. Read them before you paste it.": "এর কিছু কথা AI টুলকে নির্দেশ দেয়। পেস্ট করার আগে পড়ে নিন।",
+  "Speaker notes": "বক্তার নোট",
+  "Text for AI tools, with its headings and tables": "শিরোনাম ও টেবিলসহ AI টুলের জন্য লেখা",
+  "The book is very long: only its first part is here.": "বইটি খুব বড়: এখানে শুধু প্রথম অংশ আছে।",
+  "The text as Markdown": "Markdown হিসেবে লেখা",
+  "Turn PDF, Word, Excel, PowerPoint, web pages, books, mail, pictures or a ZIP of them into Markdown text for AI tools and notes.": "PDF, Word, Excel, PowerPoint, ওয়েব পেজ, বই, মেইল, ছবি বা এগুলোর ZIP-কে AI টুল ও নোটের জন্য Markdown লেখায় বদলান।",
+  "hidden": "লুকানো",
+  "it needs a password: open it in PDFBrick and save it without one": "পাসওয়ার্ড লাগবে: PDFBrick-এ খুলে পাসওয়ার্ড ছাড়া সেভ করুন",
+  "there is nothing in it": "এর ভেতরে কিছু নেই",
+  "{n} comment was left out.|{n} comments were left out.": {
+    "one": "{n}টি মন্তব্য বাদ পড়েছে।",
+    "other": "{n}টি মন্তব্য বাদ পড়েছে।"
+  },
+  "{n} file in the ZIP was left out: it is of another kind, or past the first 200.|{n} files in the ZIP were left out: they are of another kind, or past the first 200.": {
+    "one": "ZIP-এর {n}টি ফাইল বাদ পড়েছে: অন্য ধরনের, বা প্রথম ২০০-এর পরে।",
+    "other": "ZIP-এর {n}টি ফাইল বাদ পড়েছে: অন্য ধরনের, বা প্রথম ২০০-এর পরে।"
+  },
+  "{n} hidden slide is in it.|{n} hidden slides are in it.": {
+    "one": "এতে {n}টি লুকানো স্লাইড আছে।",
+    "other": "এতে {n}টি লুকানো স্লাইড আছে।"
+  },
+  "{n} page is a scan: its text was read from the picture, so check numbers and names.|{n} pages are scans: their text was read from the picture, so check numbers and names.": {
+    "one": "{n}টি পৃষ্ঠা স্ক্যান করা: লেখা ছবি থেকে পড়া হয়েছে, তাই সংখ্যা ও নাম মিলিয়ে নিন।",
+    "other": "{n}টি পৃষ্ঠা স্ক্যান করা: লেখা ছবি থেকে পড়া হয়েছে, তাই সংখ্যা ও নাম মিলিয়ে নিন।"
+  },
+  "{sheet} has {rows} rows: the first {n} are here.": "{sheet}-এ {rows}টি সারি আছে: প্রথম {n}টি এখানে।"
 }

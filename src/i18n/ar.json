@@ -8942,7 +8942,6 @@
     "other": "تستخدم هذه الصفحة {n} ملف بجانبها ({names}). أضفها لترى الصفحة كما تبدو."
   },
   "Add folder…": "إضافة مجلد…",
-  "Open, Combine, Convert to PDF and Edit web pages with PDFBrick. Windows 11 shows them under Show more options.": "الفتح والدمج والتحويل إلى PDF وتحرير صفحات الويب باستخدام PDFBrick. يعرضها Windows 11 ضمن «إظهار المزيد من الخيارات».",
   "Web Studio edits one page at a time: {name} is open.": "يحرّر Web Studio صفحة واحدة في كل مرة: {name} مفتوحة.",
   "Website": "موقع ويب",
   "In {own}; most of this column is in {most}": "بعملة {own}؛ ومعظم هذا العمود بعملة {most}",
@@ -13204,5 +13203,70 @@
   "Save to my phone": "حفظ على هاتفي",
   "The saved app starts empty: files you made here in the browser stay in the browser. Share the ones you need first.": "يبدأ التطبيق المحفوظ فارغًا: الملفات التي أنشأتها هنا تبقى في المتصفح. شارك ما تحتاجه منها أولًا.",
   "Opens like an app, works offline": "يفتح كتطبيق ويعمل دون إنترنت",
-  "Hide this": "إخفاء"
+  "Hide this": "إخفاء",
+  "All in one": "الكل في ملف واحد",
+  "Anything to Markdown": "أي ملف إلى Markdown",
+  "Attachments are listed by name, not read.": "المرفقات مذكورة بالاسم ولم تُقرأ.",
+  "Copied. Paste it into your AI tool.": "تم النسخ. الصقه في أداة الذكاء الاصطناعي.",
+  "Copy for AI": "نسخ للذكاء الاصطناعي",
+  "Files as Markdown": "الملفات بصيغة Markdown",
+  "Hidden sheets are in it: {names}": "يتضمن أوراقًا مخفية: {names}",
+  "I want to give files to an AI tool": "أريد إعطاء ملفات لأداة ذكاء اصطناعي",
+  "It has tracked changes: the text is as if they were accepted.": "فيه تغييرات متعقَّبة: النص كما لو أنها قُبلت.",
+  "Left out: {what}": "تُرك: {what}",
+  "Look before you share it: {n} number looks like a bank card.|Look before you share it: {n} numbers look like bank cards.": {
+    "zero": "تحقق قبل المشاركة: {n} أرقام تشبه أرقام بطاقات مصرفية.",
+    "one": "تحقق قبل المشاركة: {n} رقم يشبه رقم بطاقة مصرفية.",
+    "two": "تحقق قبل المشاركة: {n} أرقام تشبه أرقام بطاقات مصرفية.",
+    "few": "تحقق قبل المشاركة: {n} أرقام تشبه أرقام بطاقات مصرفية.",
+    "many": "تحقق قبل المشاركة: {n} أرقام تشبه أرقام بطاقات مصرفية.",
+    "other": "تحقق قبل المشاركة: {n} أرقام تشبه أرقام بطاقات مصرفية."
+  },
+  "Markdown": "Markdown",
+  "No words were found in this picture.": "لم يُعثر على كلمات في هذه الصورة.",
+  "Open, Combine, Convert to PDF, Markdown and Edit web pages with PDFBrick. Windows 11 shows them under Show more options.": "الفتح والدمج والتحويل إلى PDF وMarkdown وتحرير صفحات الويب باستخدام PDFBrick. يعرضها Windows 11 ضمن «إظهار المزيد من الخيارات».",
+  "PDFBrick cannot read this kind of file as text.": "لا يستطيع PDFBrick قراءة هذا النوع من الملفات كنص.",
+  "Reading the text in {name}…": "جارٍ قراءة النص في {name}…",
+  "Some words in it give orders to an AI tool. Read them before you paste it.": "بعض الكلمات فيه تعطي أوامر لأداة ذكاء اصطناعي. اقرأها قبل اللصق.",
+  "Speaker notes": "ملاحظات المتحدث",
+  "Text for AI tools, with its headings and tables": "نص لأدوات الذكاء الاصطناعي بعناوينه وجداوله",
+  "The book is very long: only its first part is here.": "الكتاب طويل جدًا: الجزء الأول فقط هنا.",
+  "The text as Markdown": "النص بصيغة Markdown",
+  "Turn PDF, Word, Excel, PowerPoint, web pages, books, mail, pictures or a ZIP of them into Markdown text for AI tools and notes.": "حوّل PDF وWord وExcel وPowerPoint وصفحات الويب والكتب والبريد والصور أو ملف ZIP منها إلى نص Markdown لأدوات الذكاء الاصطناعي والملاحظات.",
+  "hidden": "مخفية",
+  "it needs a password: open it in PDFBrick and save it without one": "يحتاج إلى كلمة مرور: افتحه في PDFBrick واحفظه بدونها",
+  "there is nothing in it": "لا يوجد شيء فيه",
+  "{n} comment was left out.|{n} comments were left out.": {
+    "zero": "تُركت {n} تعليقات.",
+    "one": "تُرك {n} تعليق.",
+    "two": "تُركت {n} تعليقات.",
+    "few": "تُركت {n} تعليقات.",
+    "many": "تُركت {n} تعليقات.",
+    "other": "تُركت {n} تعليقات."
+  },
+  "{n} file in the ZIP was left out: it is of another kind, or past the first 200.|{n} files in the ZIP were left out: they are of another kind, or past the first 200.": {
+    "zero": "تُركت {n} ملفات من ZIP: نوعها مختلف أو بعد أول 200.",
+    "one": "تُرك {n} ملف من ZIP: نوعه مختلف أو بعد أول 200.",
+    "two": "تُركت {n} ملفات من ZIP: نوعها مختلف أو بعد أول 200.",
+    "few": "تُركت {n} ملفات من ZIP: نوعها مختلف أو بعد أول 200.",
+    "many": "تُركت {n} ملفات من ZIP: نوعها مختلف أو بعد أول 200.",
+    "other": "تُركت {n} ملفات من ZIP: نوعها مختلف أو بعد أول 200."
+  },
+  "{n} hidden slide is in it.|{n} hidden slides are in it.": {
+    "zero": "فيه {n} شرائح مخفية.",
+    "one": "فيه {n} شريحة مخفية.",
+    "two": "فيه {n} شرائح مخفية.",
+    "few": "فيه {n} شرائح مخفية.",
+    "many": "فيه {n} شرائح مخفية.",
+    "other": "فيه {n} شرائح مخفية."
+  },
+  "{n} page is a scan: its text was read from the picture, so check numbers and names.|{n} pages are scans: their text was read from the picture, so check numbers and names.": {
+    "zero": "{n} صفحات ممسوحة ضوئيًا: قُرئ نصها من الصورة، فتحقق من الأرقام والأسماء.",
+    "one": "{n} صفحة ممسوحة ضوئيًا: قُرئ نصها من الصورة، فتحقق من الأرقام والأسماء.",
+    "two": "{n} صفحات ممسوحة ضوئيًا: قُرئ نصها من الصورة، فتحقق من الأرقام والأسماء.",
+    "few": "{n} صفحات ممسوحة ضوئيًا: قُرئ نصها من الصورة، فتحقق من الأرقام والأسماء.",
+    "many": "{n} صفحات ممسوحة ضوئيًا: قُرئ نصها من الصورة، فتحقق من الأرقام والأسماء.",
+    "other": "{n} صفحات ممسوحة ضوئيًا: قُرئ نصها من الصورة، فتحقق من الأرقام والأسماء."
+  },
+  "{sheet} has {rows} rows: the first {n} are here.": "في {sheet} {rows} صفًا: أول {n} هنا."
 }

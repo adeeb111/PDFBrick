@@ -231,6 +231,10 @@
     "hash": "9e23ff4b603793d18bddf03a172cd4374f109fd2933302f8bd62ceb89b6a68bb",
     "lastmod": "2026-12-22"
   },
+  "tools/anything-to-markdown.html": {
+    "hash": "a5ae719e7b055ec9addc9fe22f78aaa78411d9831262305f8b38c5ac5bdfe3d6",
+    "lastmod": "2026-12-26"
+  },
   "tools/text-or-markdown-to-pdf.html": {
     "hash": "574708282a7c48cfc353a2d816efb587a10f13d9863406a397872b92b5a1e697",
     "lastmod": "2026-12-22"
@@ -332,8 +336,8 @@
     "lastmod": "2026-12-22"
   },
   "tools/index.html": {
-    "hash": "d8be847801d917c8b65715c27c1f972ff6c63006eac5ed1014e7fa2d8b7cd9aa",
-    "lastmod": "2026-12-22"
+    "hash": "84a4169f4d6bce834fa129d796fd86978d5ff77f97548d140a9bc0dba3b6d813",
+    "lastmod": "2026-12-26"
   },
   "blog/compress-pdf-for-email.html": {
     "hash": "d63bf371a8a54ea217ecee3cd3fba56bc685766d6576722b98735ed592912ca2",
@@ -380,28 +384,28 @@
     "lastmod": "2026-12-02"
   },
   "how-to-use.html": {
-    "hash": "3d0383e803063616b2f25d3639743882872070916ac8150a2d91612dd5441d93",
-    "lastmod": "2026-12-23"
+    "hash": "08ec6c9dc455d726c74e8c965dddfa89648339b8558baf16ea76ee5288a976da",
+    "lastmod": "2026-12-26"
   },
   "theory-of-everything.html": {
     "hash": "5bc46d9a10221c2e769b050470f0b76f097f34ca78aad7ed222901a3b8dac174",
     "lastmod": "2026-12-23"
   },
   "agents/index.html": {
-    "hash": "e5b98c414b7f27f56428f56efe0db3ecf002c316ed6b0dda6039e0c9e0485247",
-    "lastmod": "2026-12-23"
+    "hash": "3e79c9371008e28c355df796fc61ce27740aa94b0d4a605e7438735c9d09e418",
+    "lastmod": "2026-12-26"
   },
   "product-facts.html": {
-    "hash": "33eb492ca1577fc5ae5640c29a6ec67244b82c20a0e545422b93b5cde34b7c15",
-    "lastmod": "2026-12-23"
+    "hash": "c56032156b9efbb7689115d8bae4b35906af4dae7dcb40245c528c3bc39eb35f",
+    "lastmod": "2026-12-26"
   },
   "index.html": {
-    "hash": "a189daf5776dad3ad74a51e194afacd68c063c643415fcea789280437fb54629",
-    "lastmod": "2026-12-25"
+    "hash": "1318999736589942fc6e584ab6fb49877de1580e7753a1517572907c217ddaa5",
+    "lastmod": "2026-12-26"
   },
   "app/": {
-    "hash": "b5af17477a63b5757805b4e1543946a636a11a6148c9319084f8baab2be96ea9",
-    "lastmod": "2026-12-23"
+    "hash": "e2c950d5a24be4ac0547e5c8cadeff754557f15a52a5b508b60846513bb54270",
+    "lastmod": "2026-12-26"
   },
   "get": {
     "hash": "eaeed4cd9e5edfc7d0a8e4c2dcdbb1adc3588ef47339c6c5d4bef52aafcd5140",

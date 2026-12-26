@@ -59,6 +59,7 @@ export const CARD: Record<string, string> = {
   'images-to-pdf': 'JPG and PNG pictures into one PDF.',
   'pdf-to-images': 'Each page as a PNG, JPG or WebP.',
   'pdf-to-markdown': 'The text as Markdown or plain text.',
+  'to-markdown': 'Any file as text for AI tools and notes.',
   'text-to-pdf': 'Text and Markdown files into PDFs.',
   'dark-copy': 'Light text on dark pages, for night reading.',
   'html-to-pdf': 'A saved web page into a PDF.',

@@ -80,6 +80,7 @@ export const TOOLS: ToolDef[] = [
   t({ id: 'images-to-pdf', label: 'Images to PDF', group: 'convert', icon: 'imgToPdf', keywords: ['jpg', 'jpeg', 'png', 'photo', 'picture', 'webp', 'gif', 'bmp'], needsDocument: false, load: () => import('./convert/images-to-pdf') }),
   t({ id: 'pdf-to-images', label: 'PDF to images', group: 'convert', icon: 'pdfToImg', keywords: ['jpg', 'jpeg', 'png', 'picture'], load: () => import('./convert/pdf-to-images') }),
   t({ id: 'pdf-to-markdown', label: 'PDF to Markdown or text', group: 'convert', icon: 'markdown', keywords: ['md', 'txt', 'plain text', 'extract text', 'notes', 'wiki'], load: () => import('./convert/pdf-to-markdown') }),
+  t({ id: 'to-markdown', label: 'Anything to Markdown', group: 'convert', icon: 'markdown', keywords: ['md', 'word', 'docx', 'excel', 'xlsx', 'powerpoint', 'pptx', 'epub', 'zip', 'ai', 'chatgpt', 'claude', 'llm', 'prompt', 'text', 'notes'], needsDocument: false, load: () => import('./convert/to-markdown') }),
   t({ id: 'text-to-pdf', label: 'Text or Markdown to PDF', group: 'convert', icon: 'textPdf', keywords: ['txt', 'md', 'markdown', 'notes', 'log', 'config', 'readme'], needsDocument: false, load: () => import('./convert/text-to-pdf') }),
   t({ id: 'dark-copy', label: 'Dark reading copy', group: 'convert', icon: 'dark', keywords: ['night', 'dark mode', 'invert', 'eyes', 'reading'], load: () => import('./convert/dark-copy') }),
   t({ id: 'html-to-pdf', label: 'HTML to PDF', group: 'convert', icon: 'html', needsDocument: false, load: () => import('./convert/html-to-pdf') }),
@@ -119,7 +120,7 @@ const STOP = new Set(['a', 'an', 'the', 'to', 'of', 'my', 'in', 'on', 'for', 'an
 const EXTRA = new Set(['pdf', 'file', 'document']);
 /** The tool people mean by a word, first: "convert" is the conversions, "lock" is Add password. */
 const PREFER: Record<string, string[]> = {
-  convert: ['office-to-pdf', 'pdf-to-word', 'images-to-pdf', 'pdf-to-images', 'pdf-to-excel', 'pdf-to-ppt', 'html-to-pdf', 'text-to-pdf', 'pdf-to-markdown'],
+  convert: ['office-to-pdf', 'pdf-to-word', 'images-to-pdf', 'pdf-to-images', 'pdf-to-excel', 'pdf-to-ppt', 'html-to-pdf', 'text-to-pdf', 'pdf-to-markdown', 'to-markdown'],
   lock: ['protect'], password: ['protect', 'unlock'], compare: ['compare'], signature: ['sign'], sign: ['sign'], word: ['office-to-pdf', 'pdf-to-word'], fill: ['fill-form'],
 };
 /** One word in its plain form: lower case, a plural s taken off ("pdfs", "pages"). */

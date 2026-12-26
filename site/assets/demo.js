@@ -319,7 +319,7 @@ ${S.hints ? `<dl class="sthints">${shown.map(t => `<div><dt>${D.labels[t]}</dt><
 <footer class="stfoot dropzone"><span>Drop files anywhere to open them. Nothing leaves this computer.</span><button class="lnk tpl-link" data-learn>Learn PDFBrick</button><button class="lnk tpl-link" data-privacy>Privacy</button><button class="lnk tpl-link donate-link" data-donate>${ic('heart', 'heart')}Donate</button></footer></div></div>`;
 }
 
-/* ---- all 83 tools */
+/* ---- all 84 tools */
 const shownTools = () => D.tools.map(t => t[0]).filter(id => !D.views[S.view].off.includes(id));
 function tileOf(id) {
   const t = TOOL[id], fav = S.favs.includes(id);

@@ -7589,7 +7589,6 @@
     "other": "Cette page utilise {n} fichiers à côté d’elle ({names}). Ajoutez-les pour voir la page telle qu’elle est."
   },
   "Add folder…": "Ajouter un dossier…",
-  "Open, Combine, Convert to PDF and Edit web pages with PDFBrick. Windows 11 shows them under Show more options.": "Ouvrir, Combiner, Convertir en PDF et Modifier les pages web avec PDFBrick. Windows 11 les affiche sous Afficher d'autres options.",
   "Web Studio edits one page at a time: {name} is open.": "Web Studio modifie une page à la fois : {name} est ouverte.",
   "Website": "Site web",
   "In {own}; most of this column is in {most}": "En {own} ; la plupart de cette colonne est en {most}",
@@ -11209,5 +11208,55 @@
   "Save to my phone": "Enregistrer sur mon téléphone",
   "The saved app starts empty: files you made here in the browser stay in the browser. Share the ones you need first.": "L’app enregistrée commence vide : les fichiers créés ici restent dans le navigateur. Partagez d’abord ceux dont vous avez besoin.",
   "Opens like an app, works offline": "S’ouvre comme une app, fonctionne hors ligne",
-  "Hide this": "Masquer"
+  "Hide this": "Masquer",
+  "All in one": "Tout en un",
+  "Anything to Markdown": "Tout fichier en Markdown",
+  "Attachments are listed by name, not read.": "Les pièces jointes sont listées par nom, pas lues.",
+  "Copied. Paste it into your AI tool.": "Copié. Collez-le dans votre outil d’IA.",
+  "Copy for AI": "Copier pour l’IA",
+  "Files as Markdown": "Fichiers en Markdown",
+  "Hidden sheets are in it: {names}": "Des feuilles masquées y figurent : {names}",
+  "I want to give files to an AI tool": "Je veux donner des fichiers à un outil d’IA",
+  "It has tracked changes: the text is as if they were accepted.": "Le document a des modifications suivies : le texte est comme si elles étaient acceptées.",
+  "Left out: {what}": "Laissé de côté : {what}",
+  "Look before you share it: {n} number looks like a bank card.|Look before you share it: {n} numbers look like bank cards.": {
+    "one": "À vérifier avant de partager : {n} numéro ressemble à une carte bancaire.",
+    "many": "À vérifier avant de partager : {n} numéros ressemblent à des cartes bancaires.",
+    "other": "À vérifier avant de partager : {n} numéros ressemblent à des cartes bancaires."
+  },
+  "Markdown": "Markdown",
+  "No words were found in this picture.": "Aucun mot trouvé dans cette image.",
+  "Open, Combine, Convert to PDF, Markdown and Edit web pages with PDFBrick. Windows 11 shows them under Show more options.": "Ouvrir, Combiner, Convertir en PDF, Markdown et Modifier les pages web avec PDFBrick. Windows 11 les affiche sous Afficher d'autres options.",
+  "PDFBrick cannot read this kind of file as text.": "PDFBrick ne peut pas lire ce type de fichier comme du texte.",
+  "Reading the text in {name}…": "Lecture du texte de {name}…",
+  "Some words in it give orders to an AI tool. Read them before you paste it.": "Certains mots donnent des ordres à un outil d’IA. Lisez-les avant de coller.",
+  "Speaker notes": "Notes du présentateur",
+  "Text for AI tools, with its headings and tables": "Du texte pour les outils d’IA, avec titres et tableaux",
+  "The book is very long: only its first part is here.": "Le livre est très long : seule la première partie est ici.",
+  "The text as Markdown": "Le texte en Markdown",
+  "Turn PDF, Word, Excel, PowerPoint, web pages, books, mail, pictures or a ZIP of them into Markdown text for AI tools and notes.": "Convertir PDF, Word, Excel, PowerPoint, pages web, livres, e-mails, images ou un ZIP en texte Markdown pour les outils d’IA et les notes.",
+  "hidden": "masquée",
+  "it needs a password: open it in PDFBrick and save it without one": "un mot de passe est demandé : ouvrez-le dans PDFBrick et enregistrez-le sans mot de passe",
+  "there is nothing in it": "il est vide",
+  "{n} comment was left out.|{n} comments were left out.": {
+    "one": "{n} commentaire a été laissé de côté.",
+    "many": "{n} commentaires ont été laissés de côté.",
+    "other": "{n} commentaires ont été laissés de côté."
+  },
+  "{n} file in the ZIP was left out: it is of another kind, or past the first 200.|{n} files in the ZIP were left out: they are of another kind, or past the first 200.": {
+    "one": "{n} fichier du ZIP a été laissé de côté : il est d’un autre type ou après les 200 premiers.",
+    "many": "{n} fichiers du ZIP ont été laissés de côté : ils sont d’un autre type ou après les 200 premiers.",
+    "other": "{n} fichiers du ZIP ont été laissés de côté : ils sont d’un autre type ou après les 200 premiers."
+  },
+  "{n} hidden slide is in it.|{n} hidden slides are in it.": {
+    "one": "Il contient {n} diapositive masquée.",
+    "many": "Il contient {n} diapositives masquées.",
+    "other": "Il contient {n} diapositives masquées."
+  },
+  "{n} page is a scan: its text was read from the picture, so check numbers and names.|{n} pages are scans: their text was read from the picture, so check numbers and names.": {
+    "one": "{n} page est un scan : son texte a été lu dans l’image, vérifiez les chiffres et les noms.",
+    "many": "{n} pages sont des scans : leur texte a été lu dans l’image, vérifiez les chiffres et les noms.",
+    "other": "{n} pages sont des scans : leur texte a été lu dans l’image, vérifiez les chiffres et les noms."
+  },
+  "{sheet} has {rows} rows: the first {n} are here.": "{sheet} a {rows} lignes : les {n} premières sont ici."
 }

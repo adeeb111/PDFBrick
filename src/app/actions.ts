@@ -1065,7 +1065,7 @@ export async function clearCrashCopies() {
 const markUnsaved = (ids: string[]) => { for (const id of ids) controller.get(id).savedRevisionId = null; };
 
 /** Pictures as one PDF, one picture per page at its own size. */
-async function picturesToPdf(files: { name: string; bytes: Uint8Array }[]): Promise<Uint8Array> {
+export async function picturesToPdf(files: { name: string; bytes: Uint8Array }[]): Promise<Uint8Array> {
   const { PDFDocument } = await import('pdf-lib');
   const { embedPicture, drawPicture } = await import('../tools/convert/images-to-pdf');
   const doc = await PDFDocument.create();
@@ -1103,9 +1103,10 @@ async function closeLayers() {
 
 /** What Explorer's right-click menu asked for: open the files, combine them, convert them, or edit a web page in Web
  *  Studio. */
-export async function fromExplorer(mode: 'open' | 'combine' | 'convert' | 'studio', paths: string[]) {
+export async function fromExplorer(mode: 'open' | 'combine' | 'convert' | 'markdown' | 'studio', paths: string[]) {
   const files = await readPaths(paths);
   if (!files.length) return;
+  if (mode === 'markdown') { await (await import('../formats/markdown-window')).markdownWindow(files); return; }
   /* one page at a time in Web Studio (the first chosen); Save writes back into the file */
   if (mode === 'studio') { const { editFile } = await import('../web/studio'); await editFile(files[0]); if (files.length > 1) toast(t('Web Studio edits one page at a time: {name} is open.', { name: files[0].name })); return; }
   // Open puts into Recent the files that opened; Combine and Convert remember their sources

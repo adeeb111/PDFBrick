@@ -132,7 +132,7 @@ export const OPTIONS: { key: keyof Prefs; label: string; hint: string; opts: Opt
   { key: 'motion', label: 'Animations', hint: 'Reduced keeps fades and drops movement.', opts: [{ v: 'system', label: 'Follow Windows' }, { v: 'reduced', label: 'Reduced' }, { v: 'off', label: 'Off' }] },
   { key: 'touch', label: 'Touch mode', hint: 'Bigger buttons for fingers. Auto turns it on on a touch screen.', opts: [{ v: 'auto', label: 'Auto' }, { v: 'on', label: 'On' }, { v: 'off', label: 'Off' }] },
   { key: 'openPdf', label: 'Opening a PDF', hint: 'Reading view is clean, with one Edit button for the tools. Editing view shows the tools straight away.', opts: [{ v: 'read', label: 'Reading view' }, { v: 'edit', label: 'Editing view' }] },
-  { key: 'explorerMenu', label: 'Right-click menu in File Explorer', hint: 'Open, Combine, Convert to PDF and Edit web pages with PDFBrick. Windows 11 shows them under Show more options.', opts: [{ v: 'on', label: 'Show' }, { v: 'off', label: 'Hide' }] },
+  { key: 'explorerMenu', label: 'Right-click menu in File Explorer', hint: 'Open, Combine, Convert to PDF, Markdown and Edit web pages with PDFBrick. Windows 11 shows them under Show more options.', opts: [{ v: 'on', label: 'Show' }, { v: 'off', label: 'Hide' }] },
   { key: 'suggestions', label: 'Ask button', hint: 'On every screen. It opens only when you click it or press Ctrl+.; a dot says something is waiting.', opts: [{ v: 'on', label: 'Show' }, { v: 'off', label: 'Hide' }] },
   { key: 'pageBackground', label: 'Page background', hint: 'Behind the pages while reading.', opts: [{ v: 'grey', label: 'Grey' }, { v: 'white', label: 'White' }, { v: 'dark', label: 'Dark' }] },
 ];
