@@ -1,7 +1,7 @@
 // Files straight between a phone and a PC (src/pair): the code, the lock on what goes through the service, and names.
 import { describe, it, expect, vi } from 'vitest';
 import { readFileSync } from 'node:fs';
-import { newCode, codeLink, readCode, lock, safeName, PAIR, pairReady, Pair, inMemory, type PairEvents, type Got, type Sink } from '../src/pair/link';
+import { numberOf, newCode, codeLink, readCode, lock, safeName, PAIR, pairReady, Pair, inMemory, type PairEvents, type Got, type Sink } from '../src/pair/link';
 
 const APP = 'https://pdfbrick.com/app/';
 describe('phone to PC', () => {
@@ -38,40 +38,58 @@ class End extends EventTarget {
 }
 function two(pc: PairEvents = {}) {
   const a = new End(), b = new End(); a.other = b; b.other = a; const c = newCode(), P = new Pair(c, 'pc', pc), H = new Pair(c, 'phone', {});
-  for (const [p, e] of [[P, a], [H, b]] as const) (p as unknown as { channel(e: End): void }).channel(e); a.onopen!(); b.onopen!(); return { P, H };
+  for (const [p, e] of [[P, a], [H, b]] as const) (p as unknown as { channel(e: End): void }).channel(e); a.onopen!(); b.onopen!(); return { P, H, a, b };
 }
+const met = async (t: ReturnType<typeof two>) => { await vi.waitFor(() => { expect([t.P.state, t.H.state]).toEqual(['asking', 'asking']); }); };
+const joined = async (pc: PairEvents = {}) => { const t = two(pc); await met(t); t.P.allow(); await vi.waitFor(() => expect(t.H.state).toBe('on')); return t; };
 const nap = (ms: number) => new Promise(r => setTimeout(r, ms));
 const file = (name: string, n: number) => new File([new Uint8Array(n).map((_, i) => (i * 7) % 251)], name);
 describe('a file over the link', () => {
   it('arrives whole, says whether it came alone, and is said to be there only when it is kept', async () => {
     const got: Got[] = []; let kept = false;
-    const { H } = two({ file: f => got.push(f), sink: async () => { const m = await inMemory(); return { ...m, async end() { await nap(60); kept = true; return m.end(); } }; } }); await nap(5);
+    const { H } = await joined({ file: f => got.push(f), sink: async () => { const m = await inMemory(); return { ...m, async end() { await nap(60); kept = true; return m.end(); } }; } }); await nap(5);
     await H.send(file('a.zip', 300_001)); expect(kept).toBe(true); expect(got[0]).toMatchObject({ name: 'a.zip', size: 300_001, alone: true });
     expect(new Uint8Array(await got[0].blob!.arrayBuffer())).toEqual(new Uint8Array(await file('', 300_001).arrayBuffer()));
     await H.send(file('empty', 0), 2); expect(got[1]).toMatchObject({ size: 0, alone: false });
   });
   it('a full disk is said to the phone, nothing stays, and the next file goes through', async () => {
     let bad = true, dropped = 0; const lost: string[] = [], got: string[] = [];
-    const { H } = two({ lost: n => lost.push(n), file: f => got.push(f.name), sink: async (): Promise<Sink> => { const m = await inMemory(); return { ...m, async part(b) { if (bad) throw new Error('full'); return m.part(b); }, drop() { dropped++; } }; } }); await nap(5);
+    const { H } = await joined({ lost: n => lost.push(n), file: f => got.push(f.name), sink: async (): Promise<Sink> => { const m = await inMemory(); return { ...m, async part(b) { if (bad) throw new Error('full'); return m.part(b); }, drop() { dropped++; } }; } }); await nap(5);
     await expect(H.send(file('big.mov', 3_000_000))).rejects.toThrow('save'); await nap(20); expect([lost, dropped, got]).toEqual([['big.mov'], 1, []]);
     bad = false; await H.send(file('b.pdf', 1000)); expect(got).toEqual(['b.pdf']); expect(H.state).toBe('on');
   });
   it('Stop ends one file and leaves the link; a slow disk is never run ahead of by much', async () => {
     const lost: string[] = []; let had = 0, most = 0, sent = 0; const c = new AbortController();
-    const { H } = two({ max: 1e9, lost: n => lost.push(n), sink: async () => { const m = await inMemory(); return { ...m, async part(b) { await nap(1); had += b.length; most = Math.max(most, sent - had); } }; } });
+    const { H } = await joined({ max: 1e9, lost: n => lost.push(n), sink: async () => { const m = await inMemory(); return { ...m, async part(b) { await nap(1); had += b.length; most = Math.max(most, sent - had); } }; } });
     (H as unknown as { on: PairEvents }).on.progress = d => { sent = d; }; await nap(5);
     const p = H.send(file('long.mov', 40_000_000), 1, c.signal); setTimeout(() => c.abort(), 500); await expect(p).rejects.toThrow('stopped');
     await vi.waitFor(() => expect(lost).toEqual(['long.mov']), 4000); expect(most).toBeLessThan(20_000_000); expect(H.state).toBe('on');
   }, 20_000);
   it('a late word about a file that was stopped is not taken for the next one', async () => {
     let slow = true; const got: string[] = [];
-    const { H } = two({ file: f => got.push(f.name), sink: async () => { const m = await inMemory(), bad = !slow; return { ...m, async end() { if (slow) await nap(150); if (bad) throw new Error('full'); return m.end(); } }; } }); await nap(5);
+    const { H } = await joined({ file: f => got.push(f.name), sink: async () => { const m = await inMemory(), bad = !slow; return { ...m, async end() { if (slow) await nap(150); if (bad) throw new Error('full'); return m.end(); } }; } }); await nap(5);
     const c = new AbortController(), p = H.send(file('one', 10), 1, c.signal); setTimeout(() => c.abort(), 60); await expect(p).rejects.toThrow('stopped');
     slow = false; await expect(H.send(file('two', 10))).rejects.toThrow('save'); expect(got).toEqual(['one']);
   });
   it('one too large is refused before it goes; the PC closing says so', async () => {
-    const { P, H } = two({ max: 100 }); await nap(5); await expect(H.send(file('x', 101))).rejects.toThrow('large');
-    const t = two({ sink: async () => ({ part: () => new Promise(() => {}), end: async () => ({}), drop() {} }) }); await nap(5); const p = t.H.send(file('y', 1000)); setTimeout(() => t.P.stop(), 30); await expect(p).rejects.toThrow('closed'); P.stop();
+    const { P, H } = await joined({ max: 100 }); await nap(5); await expect(H.send(file('x', 101))).rejects.toThrow('large');
+    const t = await joined({ sink: async () => ({ part: () => new Promise(() => {}), end: async () => ({}), drop() {} }) }); await nap(5); const p = t.H.send(file('y', 1000)); setTimeout(() => t.P.stop(), 30); await expect(p).rejects.toThrow('closed'); P.stop();
+  });
+});
+describe('the number and Allow', () => {
+  it('is the same on both, and nothing goes before Allow', async () => {
+    const got: string[] = [], t = two({ file: f => got.push(f.name) }); await met(t);
+    expect(t.P.number).toBe(t.H.number); expect(t.P.number).toMatch(/^\d{3} \d{3}$/);
+    /* a phone that does not wait: the PC ends the link and takes nothing */
+    t.b.send(JSON.stringify({ k: 'file', id: 1, name: 'x.exe', size: 1, of: 1 })); await vi.waitFor(() => expect(t.P.state).toBe('off')); t.P.allow(); expect(t.P.state).toBe('off'); expect(got).toEqual([]);
+  });
+  it('No ends it; the phone cannot allow itself', async () => {
+    const t = two(); await met(t); t.H.allow(); expect(t.H.state).toBe('asking'); t.P.stop(); await vi.waitFor(() => expect(t.H.state).toBe('off')); await expect(t.H.send(file('a', 1))).rejects.toThrow('closed');
+  });
+  it('another certificate, code or part gives another number; a PC that changes its part is refused', async () => {
+    const n = await numberOf('k', 'a', 'b', '1', '2'); for (const x of [['j', 'a', 'b', '1', '2'], ['k', 'c', 'b', '1', '2'], ['k', 'a', 'c', '1', '2'], ['k', 'a', 'b', '3', '2'], ['k', 'a', 'b', '1', '3']] as [string, string, string, string, string][]) expect(await numberOf(...x)).not.toBe(n);
+    const a = new End(), b = new End(); a.other = b; b.other = a; const H = new Pair(newCode(), 'phone', {}); (H as unknown as { channel(e: End): void }).channel(b); b.onopen!();
+    a.send(JSON.stringify({ k: 'bound', h: 'x'.repeat(43) })); a.send(JSON.stringify({ k: 'show', n: 'another' })); await vi.waitFor(() => expect(H.state).toBe('off')); expect(H.number).toBe('');
   });
 });
 describe('kept by the Windows app', () => {

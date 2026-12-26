@@ -85,7 +85,7 @@ export function panel(box: HTMLElement, o: { code?: Code | null; give?: () => Pr
   if (linked()) { void ready(); return; }
   wait(t('Connecting…'));
   link = new Pair(o.code!, 'phone', {
-    state: x => { if (x === 'on') void ready(); else if (x === 'failed' || x === 'off') { if (here() && !stop) lost(x === 'failed'); } },
+    state: x => { if (x === 'asking') { box.innerHTML = `<div class="pairask" role="status"><output>${esc(link!.number)}</output><p class="mb-note">${esc(t('If your PC shows the same number, press Allow there.'))}</p></div>`; navigator.vibrate?.(15); } else if (x === 'on') void ready(); else if (x === 'failed' || x === 'off') { if (here() && !stop) lost(x === 'failed'); } },
     /* (what the PC has written down is not far behind what was handed over) */
     progress: (d, of, sending) => { if (!sending || !here()) return; const w = box.querySelector<HTMLElement>('.pairgo i b'); if (w) w.style.width = `${d / Math.max(1, of) * 100}%`; },
     file: o.came,

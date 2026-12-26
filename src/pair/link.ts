@@ -10,7 +10,7 @@ export const pairReady = () => !!HERE && typeof RTCPeerConnection === 'function'
 
 const CHUNK = 64 * 1024, HIGH = 4 * 1024 * 1024, TELL = 2 * 1024 * 1024, AHEAD = 16 * 1024 * 1024;
 /** How long a file may stand still, and how long its last part may take to be written down, before it is given up. */
-const STILL_MS = 60_000, KEEP_MS = 10 * 60_000;
+const ASK_MS = 90_000, STILL_MS = 60_000, KEEP_MS = 10 * 60_000;
 /** The largest file taken where it is held in memory while it arrives (a browser); the Windows app writes it down instead. */
 export const MAX_FILE = 500 * 1024 * 1024;
 
@@ -37,7 +37,15 @@ export async function lock(key: string, me: 'pc' | 'phone') {
   };
 }
 
-export type PairState = 'waiting' | 'joining' | 'on' | 'off' | 'failed';
+export type PairState = 'waiting' | 'joining' | 'asking' | 'on' | 'off' | 'failed';
+const hash = async (...parts: string[]) => new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(parts.join('\n'))));
+/** The number both screens show before the PC's Allow. It is worked out from the certificates of this very connection, the
+ *  code, and a random part from each side; the PC is bound to its own part (its hash goes first) before it sees the
+ *  phone's. So someone in between would show another number on each side, and has one try in a million, not many. */
+export const numberOf = async (key: string, pcCert: string, phoneCert: string, pcPart: string, phonePart: string) => { const h = await hash('pdfbrick number', key, pcCert, phoneCert, pcPart, phonePart); return String(new DataView(h.buffer).getUint32(0) % 1_000_000).padStart(6, '0').replace(/^(...)/, '$1 '); };
+const certOf = (sdp?: string) => (sdp?.match(/^a=fingerprint:.+$/gim) ?? []).map(x => x.trim().toLowerCase()).sort().join();
+/** What the phone calls itself, for the question on the PC: only a kind of phone, nothing about the person. */
+const kindOf = () => /iPhone|iPad|Android/.exec(navigator.userAgent)?.[0] ?? '';
 /** A file that arrived: the file itself, or where it was written. `alone`: it was sent by itself, not as one of several. */
 export interface Got { name: string; type: string; size: number; alone: boolean; blob?: Blob; path?: string }
 /** Where a file goes while it arrives. `end` answers once it is safe there. */
@@ -57,7 +65,7 @@ export class Pair {
   state: PairState = 'waiting';
   private ws: WebSocket | null = null; private pc: RTCPeerConnection | null = null; private ch: RTCDataChannel | null = null;
   private lk: Awaited<ReturnType<typeof lock>> | null = null; private early: RTCIceCandidateInit[] = []; private turn: Promise<void> = Promise.resolve();
-  private late = 0; private sending: Promise<void> = Promise.resolve();
+  private late: ReturnType<typeof setTimeout> | undefined; private sending: Promise<void> = Promise.resolve();
   /** what the other one said: the largest file it takes; how much of this file it has written, that it is safe, or why not */
   private theirMax = MAX_FILE; private kept = 0; private got = false; private no = ''; private woken: (() => void) | null = null;
   private work: Promise<void> = Promise.resolve();
@@ -68,6 +76,9 @@ export class Pair {
 
   /** Whether a file is arriving now. */
   get taking() { return !!this.inn; }
+  /** While it asks: the number on both screens, and what kind of phone it is. */
+  number = ''; phone = '';
+  private part = ''; private bound = '';
   private set(s: PairState) { if (this.state === s || this.state === 'off' || this.state === 'failed') return; this.state = s; this.on.state?.(s); }
   async start() {
     this.lk = await lock(this.code.key, this.me);
@@ -75,10 +86,10 @@ export class Pair {
     const ws = this.ws = new WebSocket(`${HERE}/r/${this.code.room}`);
     /* (one at a time, in the order they came: opening them takes a moment each) */
     ws.onmessage = e => { const d = String(e.data); this.turn = this.turn.then(() => this.heard(d)).catch(() => { this.fail(); }); };
-    ws.onclose = ws.onerror = () => { if (this.state === 'waiting' || this.state === 'joining') this.fail(); };
+    ws.onclose = ws.onerror = () => { if ((this.state === 'waiting' || this.state === 'joining') && this.ch?.readyState !== 'open') this.fail(); };
     if (this.me === 'phone') this.wait(25_000);
   }
-  private wait(ms: number) { clearTimeout(this.late); this.late = window.setTimeout(() => { if (this.state !== 'on') this.fail(); }, ms); }
+  private wait(ms: number) { clearTimeout(this.late); this.late = setTimeout(() => { if (this.state !== 'on') this.fail(); }, ms); }
   private fail() { if (this.state === 'on') return; this.set('failed'); this.end(); }
   private async say(o: unknown) { const x = await this.lk!.shut(o); if (this.ws?.readyState === 1) this.ws.send(x); }
 
@@ -101,17 +112,38 @@ export class Pair {
     const pc = this.pc = new RTCPeerConnection({ iceServers: [{ urls: 'stun:stun.cloudflare.com:3478' }] });
     pc.onicecandidate = e => { if (e.candidate) void this.say({ ice: e.candidate.toJSON() }); };
     pc.ondatachannel = e => this.channel(e.channel);
-    pc.onconnectionstatechange = () => { if (pc.connectionState === 'failed') { if (this.state === 'on') this.stop(); else this.fail(); } };
+    pc.onconnectionstatechange = () => { if (pc.connectionState === 'failed') { if (this.state === 'on' || this.state === 'asking') this.stop(); else this.fail(); } };
     return pc;
   }
   private channel(ch: RTCDataChannel) {
     this.ch = ch; ch.binaryType = 'arraybuffer'; ch.bufferedAmountLowThreshold = HIGH / 4;
     /* (they talk directly now: the service is not needed any more) */
-    ch.onopen = () => { clearTimeout(this.late); ch.send(JSON.stringify({ k: 'hi', max: this.on.max ?? MAX_FILE })); this.set('on'); this.ws?.close(); };
+    ch.onopen = () => {
+      this.wait(ASK_MS); this.set('joining'); this.ws?.close(); this.part = b64(crypto.getRandomValues(new Uint8Array(16)));
+      if (this.me === 'pc') void hash(this.part).then(h => this.tell({ k: 'bound', h: b64(h) }));
+    };
     ch.onbufferedamountlow = () => this.woken?.();
     ch.onclose = () => this.stop();
-    ch.onmessage = e => { if (!this.take(e.data)) this.stop(); };
+    ch.onmessage = e => {
+      if (this.state === 'on') { if (!this.take(e.data)) this.stop(); return; }
+      const d: unknown = e.data; if (typeof d !== 'string' || d.length > 500) { this.stop(); return; }
+      this.turn = this.turn.then(async () => { if (!await this.meet(JSON.parse(d))) this.stop(); }).catch(() => this.stop());
+    };
   }
+  /** Before the PC's Allow: only the few words that make the number, each once and in its turn. */
+  private async meet(m: { k?: string; h?: string; n?: string; dev?: string; max?: number }): Promise<boolean> {
+    const text = (x: unknown, most: number) => (typeof x === 'string' && x.length <= most ? x : ''), mine = certOf(this.pc?.localDescription?.sdp), theirs = certOf(this.pc?.remoteDescription?.sdp), key = this.code.key;
+    if (this.me === 'phone') {
+      if (m.k === 'bound' && !this.bound && text(m.h, 60)) { this.bound = m.h!; this.tell({ k: 'part', n: this.part, dev: kindOf() }); return true; }
+      if (m.k === 'show' && this.bound && !this.number && text(m.n, 40) && b64(await hash(m.n!)) === this.bound) { this.number = await numberOf(key, theirs, mine, m.n!, this.part); this.set('asking'); return true; }
+      if (m.k === 'yes' && this.state === 'asking') { this.theirMax = Number(m.max) > 0 ? Number(m.max) : MAX_FILE; clearTimeout(this.late); this.tell({ k: 'hi', max: this.on.max ?? MAX_FILE }); this.set('on'); return true; }
+      return false;
+    }
+    if (m.k !== 'part' || this.number || !text(m.n, 40)) return false;
+    this.number = await numberOf(key, mine, theirs, this.part, m.n!); this.phone = ['iPhone', 'iPad', 'Android'].includes(m.dev ?? '') ? m.dev! : ''; this.tell({ k: 'show', n: this.part }); this.set('asking'); return true;
+  }
+  /** The person at the PC saw the same number on their phone: from now on files go. */
+  allow() { if (this.me !== 'pc' || this.state !== 'asking') return; clearTimeout(this.late); this.tell({ k: 'yes', max: this.on.max ?? MAX_FILE }); this.set('on'); }
   private tell(o: unknown) { if (this.ch?.readyState === 'open') this.ch.send(JSON.stringify(o)); }
   /** What arrives: a file's name and size, its bytes, its end. False when it is not what was announced. */
   private take(d: string | ArrayBuffer): boolean {

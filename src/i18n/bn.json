@@ -10639,5 +10639,12 @@
   "The PC could not keep {name}. Its disk may be full.": "পিসি {name} রাখতে পারেনি। ডিস্ক হয়তো ভরা।",
   "Nothing moved for a minute, so it was stopped.": "এক মিনিট কিছু এগোয়নি, তাই থামানো হয়েছে।",
   "Pick files on the phone. They are kept on this PC.": "ফোনে ফাইল বেছে নিন। সেগুলো এই পিসিতে থাকবে।",
-  "Send files to your PC": "আপনার পিসিতে ফাইল পাঠান"
+  "Send files to your PC": "আপনার পিসিতে ফাইল পাঠান",
+  "{phone} wants to connect": "{phone} সংযুক্ত হতে চায়",
+  "A phone wants to connect": "একটি ফোন সংযুক্ত হতে চায়",
+  "Allow it only if your phone shows the same number.": "আপনার ফোনে একই নম্বর দেখালে তবেই অনুমতি দিন।",
+  "If your PC shows the same number, press Allow there.": "পিসিতে একই নম্বর দেখালে সেখানে অনুমতি দিন চাপুন।",
+  "The code has expired.": "কোডের মেয়াদ শেষ।",
+  "Show a new code": "নতুন কোড দেখান",
+  "Allow this phone": "এই ফোনকে অনুমতি দিন"
 }

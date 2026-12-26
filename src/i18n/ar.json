@@ -13317,5 +13317,12 @@
   "The PC could not keep {name}. Its disk may be full.": "تعذر على الكمبيوتر حفظ {name}. ربما امتلأ قرصه.",
   "Nothing moved for a minute, so it was stopped.": "لم يتقدم شيء لمدة دقيقة، لذا أُوقف الإرسال.",
   "Pick files on the phone. They are kept on this PC.": "اختر الملفات على الهاتف. تُحفظ على هذا الكمبيوتر.",
-  "Send files to your PC": "أرسل ملفات إلى الكمبيوتر"
+  "Send files to your PC": "أرسل ملفات إلى الكمبيوتر",
+  "{phone} wants to connect": "{phone} يريد الاتصال",
+  "A phone wants to connect": "هاتف يريد الاتصال",
+  "Allow it only if your phone shows the same number.": "اسمح به فقط إذا أظهر هاتفك الرقم نفسه.",
+  "If your PC shows the same number, press Allow there.": "إذا أظهر الكمبيوتر الرقم نفسه، فاضغط «السماح لهذا الهاتف» هناك.",
+  "The code has expired.": "انتهت صلاحية الرمز.",
+  "Show a new code": "اعرض رمزًا جديدًا",
+  "Allow this phone": "السماح لهذا الهاتف"
 }

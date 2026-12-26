@@ -9957,5 +9957,12 @@
   "The PC could not keep {name}. Its disk may be full.": "电脑无法保存 {name}，磁盘可能已满。",
   "Nothing moved for a minute, so it was stopped.": "一分钟没有进展，已停止。",
   "Pick files on the phone. They are kept on this PC.": "在手机上选择文件，它们会保存在这台电脑上。",
-  "Send files to your PC": "发送文件到电脑"
+  "Send files to your PC": "发送文件到电脑",
+  "{phone} wants to connect": "{phone} 想要连接",
+  "A phone wants to connect": "有手机想要连接",
+  "Allow it only if your phone shows the same number.": "仅当您的手机显示相同数字时才允许。",
+  "If your PC shows the same number, press Allow there.": "如果电脑显示相同数字，请在电脑上点按“允许”。",
+  "The code has expired.": "代码已过期。",
+  "Show a new code": "显示新代码",
+  "Allow this phone": "允许此手机"
 }

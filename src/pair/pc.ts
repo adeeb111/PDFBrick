@@ -24,7 +24,7 @@ export function openPairWindow() {
   document.body.append(wrap);
   const box = wrap.querySelector<HTMLElement>('.pairbody')!, got: Got[] = [], bad: string[] = [];
   let pair: Pair, bar = '';
-  const close = () => { pair.stop(); now = null; wrap.remove(); removeEventListener('keydown', key, true); };
+  const close = () => { clearTimeout(fresh); pair.stop(); now = null; wrap.remove(); removeEventListener('keydown', key, true); };
   const key = (e: KeyboardEvent) => { if (e.key === 'Escape') { e.preventDefault(); /* (a key pressed by chance does not end a file on its way) */ if (!pair.taking) close(); } };
   const save = (g: Got) => downloadBlob(g.name, g.blob!);
   const open = async (g: Got) => { const f = g.path ? await readPaths([g.path]) : [{ name: g.name, bytes: new Uint8Array(await g.blob!.arrayBuffer()) }]; if (f.length) await (await import('../app/actions')).openFiles(f); if (wrap.isConnected && pair.state === 'on') draw(); };
@@ -32,6 +32,11 @@ export function openPairWindow() {
   const draw = () => {
     if (pair.state === 'waiting') return;
     if (pair.state === 'joining') { box.innerHTML = said(`<i class="pairspin"></i>${esc(t('Connecting…'))}`); return; }
+    if (pair.state === 'asking') {
+      clearTimeout(fresh); const who = pair.phone ? t('{phone} wants to connect', { phone: pair.phone }) : t('A phone wants to connect');
+      box.innerHTML = `<div class="pairask"><p>${esc(who)}</p><output>${esc(pair.number)}</output><p class="hint">${esc(t('Allow it only if your phone shows the same number.'))}</p><div class="row"><button class="secondary press" data-no>${esc(t('No'))}</button><button class="primary press" data-yes>${esc(t('Allow this phone'))}</button></div></div>`;
+      return;
+    }
     if (pair.state === 'on') {
       const id = state.activeDoc, name = id ? controller.get(id).name : '';
       box.innerHTML = said(`<i class="pairdot"></i>${esc(t('Your phone is connected'))}`) + bar
@@ -43,7 +48,10 @@ export function openPairWindow() {
     }
     box.innerHTML = said(esc(pair.state === 'failed' ? t('The phone and the PC could not reach each other. Put both on the same Wi-Fi and try again; some work networks do not allow it.') : t('The phone is no longer connected.'))) + `<button class="primary press" data-again>${esc(t('New code'))}</button>`;
   };
+  /* (a code is good for two minutes: one photographed earlier opens nothing. A window left open stops after a while) */
+  let fresh = 0, renewed = 0;
   const begin = () => {
+    clearTimeout(fresh); fresh = window.setTimeout(() => { if (pair.state !== 'waiting') return; pair.stop(); if (++renewed < 5) begin(); else box.innerHTML = `${said(esc(t('The code has expired.')))}<button class="primary press" data-again>${esc(t('Show a new code'))}</button>`; }, 120_000);
     const code = newCode(), qr = qrcode(0, 'M'); qr.addData(codeLink(code, WEB_APP)); qr.make(); bar = '';
     box.innerHTML = `<div class="qr">${qr.createSvgTag({ cellSize: 5, margin: 4, scalable: true })}</div>
       <ol class="pairhow"><li>${esc(t('Point the phone\'s camera here'))}</li><li>${esc(t('Pick the files'))}</li></ol><p class="hint">${esc(t('They go straight from the phone to this PC. No file is put online.'))}</p>`;
@@ -65,7 +73,9 @@ export function openPairWindow() {
   wrap.addEventListener('click', async e => {
     const el = e.target as Element;
     if (el.closest('[data-x]')) close();
-    else if (el.closest('[data-again]')) begin();
+    else if (el.closest('[data-yes]')) pair.allow();
+    else if (el.closest('[data-no]')) { pair.stop(); renewed = 0; begin(); }
+    else if (el.closest('[data-again]')) { renewed = 0; begin(); }
     else if (el.closest('[data-open]')) void open(got[Number(el.closest<HTMLElement>('[data-open]')!.dataset.open)]);
     else if (el.closest('[data-keep]')) save(got[Number(el.closest<HTMLElement>('[data-keep]')!.dataset.keep)]);
     else if (el.closest('[data-folder]')) void showInFolder(got.find(g => g.path)!.path!);

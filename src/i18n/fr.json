@@ -11301,5 +11301,12 @@
   "The PC could not keep {name}. Its disk may be full.": "Le PC n’a pas pu enregistrer {name}. Son disque est peut-être plein.",
   "Nothing moved for a minute, so it was stopped.": "Rien n’a avancé pendant une minute : l’envoi a été arrêté.",
   "Pick files on the phone. They are kept on this PC.": "Choisissez des fichiers sur le téléphone. Ils sont enregistrés sur ce PC.",
-  "Send files to your PC": "Envoyer des fichiers à votre PC"
+  "Send files to your PC": "Envoyer des fichiers à votre PC",
+  "{phone} wants to connect": "{phone} veut se connecter",
+  "A phone wants to connect": "Un téléphone veut se connecter",
+  "Allow it only if your phone shows the same number.": "N’autorisez que si votre téléphone affiche le même numéro.",
+  "If your PC shows the same number, press Allow there.": "Si votre PC affiche le même numéro, appuyez sur Autoriser sur le PC.",
+  "The code has expired.": "Le code a expiré.",
+  "Show a new code": "Afficher un nouveau code",
+  "Allow this phone": "Autoriser ce téléphone"
 }
