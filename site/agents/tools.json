@@ -2310,12 +2310,41 @@
   {
    "id": "to-markdown",
    "label": "Anything to Markdown",
-   "description": "Turn PDF, Word, Excel, PowerPoint, web pages, books, mail, pictures or a ZIP of them into Markdown text for AI tools and notes.",
+   "description": "Turn PDF, Word, Excel, PowerPoint, web pages, books, mail, data, pictures, videos or a ZIP of them into Markdown text for AI tools and notes.",
    "group": "convert",
    "needsPdf": false,
    "scriptable": true,
-   "settings": null,
-   "settingsNote": "Works on other files too: give them with --with (over MCP: the with list). Its settings cannot be listed ahead; without any, its defaults are used."
+   "settings": [
+    {
+     "flag": "--pictures",
+     "also": [],
+     "label": "Pictures",
+     "kind": "select",
+     "choices": [
+      {
+       "value": "none",
+       "label": "No pictures"
+      },
+      {
+       "value": "keep",
+       "label": "As they are"
+      },
+      {
+       "value": "small",
+       "label": "Smaller"
+      },
+      {
+       "value": "gray",
+       "label": "16 greys, 4-bit"
+      },
+      {
+       "value": "bw",
+       "label": "Black and white, 1-bit"
+      }
+     ],
+     "default": "none"
+    }
+   ]
   },
   {
    "id": "text-to-pdf",

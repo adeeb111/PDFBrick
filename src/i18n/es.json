@@ -11225,7 +11225,6 @@
     "other": "Revísalo antes de compartir: {n} números parecen de tarjetas bancarias."
   },
   "Markdown": "Markdown",
-  "No words were found in this picture.": "No se encontraron palabras en esta imagen.",
   "Open, Combine, Convert to PDF, Markdown and Edit web pages with PDFBrick. Windows 11 shows them under Show more options.": "Abrir, Combinar, Convertir a PDF, Markdown y Editar páginas web con PDFBrick. Windows 11 los muestra en Mostrar más opciones.",
   "PDFBrick cannot read this kind of file as text.": "PDFBrick no puede leer este tipo de archivo como texto.",
   "Reading the text in {name}…": "Leyendo el texto de {name}…",
@@ -11234,7 +11233,6 @@
   "Text for AI tools, with its headings and tables": "Texto para herramientas de IA, con títulos y tablas",
   "The book is very long: only its first part is here.": "El libro es muy largo: aquí solo está la primera parte.",
   "The text as Markdown": "El texto en Markdown",
-  "Turn PDF, Word, Excel, PowerPoint, web pages, books, mail, pictures or a ZIP of them into Markdown text for AI tools and notes.": "Convierte PDF, Word, Excel, PowerPoint, páginas web, libros, correos, imágenes o un ZIP en texto Markdown para herramientas de IA y notas.",
   "hidden": "oculta",
   "it needs a password: open it in PDFBrick and save it without one": "necesita una contraseña: ábrelo en PDFBrick y guárdalo sin ella",
   "there is nothing in it": "no contiene nada",
@@ -11242,11 +11240,6 @@
     "one": "Se omitió {n} comentario.",
     "many": "Se omitieron {n} comentarios.",
     "other": "Se omitieron {n} comentarios."
-  },
-  "{n} file in the ZIP was left out: it is of another kind, or past the first 200.|{n} files in the ZIP were left out: they are of another kind, or past the first 200.": {
-    "one": "Se omitió {n} archivo del ZIP: es de otro tipo o pasa de los primeros 200.",
-    "many": "Se omitieron {n} archivos del ZIP: son de otro tipo o pasan de los primeros 200.",
-    "other": "Se omitieron {n} archivos del ZIP: son de otro tipo o pasan de los primeros 200."
   },
   "{n} hidden slide is in it.|{n} hidden slides are in it.": {
     "one": "Contiene {n} diapositiva oculta.",
@@ -11262,5 +11255,43 @@
   "No pictures": "Sin imágenes",
   "16 greys, 4-bit": "16 grises, 4 bits",
   "Black and white, 1-bit": "Blanco y negro, 1 bit",
-  "The text is copied. Its pictures are in the ZIP that Save makes: give that to your AI tool too.": "El texto está copiado. Sus imágenes están en el ZIP que crea Guardar: dáselo también a tu herramienta de IA."
+  "The text is copied. Its pictures are in the ZIP that Save makes: give that to your AI tool too.": "El texto está copiado. Sus imágenes están en el ZIP que crea Guardar: dáselo también a tu herramienta de IA.",
+  "Still at {time}": "Imagen en {time}",
+  "Looking for scenes in {name}: {p}%": "Buscando escenas en {name}: {p} %",
+  "There is no picture in this video, only sound.": "Este vídeo no tiene imagen, solo sonido.",
+  "It is long: only its first {n} minutes were looked at.": "Es largo: solo se han mirado sus primeros {n} minutos.",
+  "{n} still from a video of {length}. What is said is not here: choose its subtitles (.srt or .vtt, same name) with it to add that. Check the numbers and names that were read.|{n} stills from a video of {length}. What is said is not here: choose its subtitles (.srt or .vtt, same name) with it to add that. Check the numbers and names that were read.": {
+    "one": "{n} imagen de un vídeo de {length}. Lo que se dice no está aquí: elige también sus subtítulos (.srt o .vtt, mismo nombre) para añadirlo. Comprueba los números y nombres leídos.",
+    "many": "{n} imágenes de un vídeo de {length}. Lo que se dice no está aquí: elige también sus subtítulos (.srt o .vtt, mismo nombre) para añadirlo. Comprueba los números y nombres leídos.",
+    "other": "{n} imágenes de un vídeo de {length}. Lo que se dice no está aquí: elige también sus subtítulos (.srt o .vtt, mismo nombre) para añadirlo. Comprueba los números y nombres leídos."
+  },
+  "{n} still from a video of {length}, with what is said from {name}. Check the numbers and names that were read.|{n} stills from a video of {length}, with what is said from {name}. Check the numbers and names that were read.": {
+    "one": "{n} imagen de un vídeo de {length}, con lo que se dice según {name}. Comprueba los números y nombres leídos.",
+    "many": "{n} imágenes de un vídeo de {length}, con lo que se dice según {name}. Comprueba los números y nombres leídos.",
+    "other": "{n} imágenes de un vídeo de {length}, con lo que se dice según {name}. Comprueba los números y nombres leídos."
+  },
+  "This video cannot be played on this device, so it cannot be read. Save it as MP4 (H.264) and try again; on an iPhone, record with Settings, Camera, Formats, Most Compatible.": "Este vídeo no se puede reproducir en este dispositivo, así que no se puede leer. Guárdalo como MP4 (H.264) e inténtalo de nuevo; en un iPhone, graba con Ajustes, Cámara, Formatos, Más compatible.",
+  "It has {all} scenes: {n} of them are here, spread over the whole video.": "Tiene {all} escenas: aquí hay {n}, repartidas por todo el vídeo.",
+  "Bytes": "Bytes",
+  "It holds {all} files: only the first {n} were read.": "Contiene {all} archivos: solo se han leído los primeros {n}.",
+  "It is large: only its first {n} nodes are here.": "Es grande: aquí solo están sus primeros {n} nodos.",
+  "It is {what}: there is no text in it.": "Es {what}: no contiene texto.",
+  "Latitude": "Latitud",
+  "Longitude": "Longitud",
+  "Method": "Método",
+  "Status": "Estado",
+  "No words were found in this picture: only the picture is here.": "No se han encontrado palabras en esta imagen: aquí solo está la imagen.",
+  "Only the beginning is shown here. Save and Copy give all of it.": "Aquí solo se muestra el principio. Guardar y Copiar lo dan todo.",
+  "Turn PDF, Word, Excel, PowerPoint, web pages, books, mail, data, pictures, videos or a ZIP of them into Markdown text for AI tools and notes.": "Convierte PDF, Word, Excel, PowerPoint, páginas web, libros, correo, datos, imágenes, vídeos o un ZIP de ellos en texto Markdown para herramientas de IA y notas.",
+  "a 3D model": "un modelo 3D",
+  "a medical image": "una imagen médica",
+  "it is a ZIP in a ZIP in a ZIP: unpack it first": "es un ZIP dentro de un ZIP dentro de un ZIP: descomprímelo primero",
+  "there is no preview picture in this RAW photo": "esta foto RAW no contiene una vista previa",
+  "{n} file in the ZIP has no text PDFBrick can read: {names}|{n} files in the ZIP have no text PDFBrick can read: {names}": {
+    "one": "{n} archivo del ZIP no tiene texto que PDFBrick pueda leer: {names}",
+    "many": "{n} archivos del ZIP no tienen texto que PDFBrick pueda leer: {names}",
+    "other": "{n} archivos del ZIP no tienen texto que PDFBrick pueda leer: {names}"
+  },
+  "it stood still for {n} seconds, so it was skipped": "no ha avanzado en {n} segundos, así que se ha omitido",
+  "Stopped.": "Detenido."
 }

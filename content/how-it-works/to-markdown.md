@@ -2,7 +2,7 @@
 tool: to-markdown
 title: How Anything to Markdown works
 question: Why turn files into Markdown?
-checked_against: [src/tools/convert/to-markdown.ts, src/formats/to-markdown.ts, src/formats/md-pictures.ts]
+checked_against: [src/tools/convert/to-markdown.ts, src/formats/to-markdown.ts, src/formats/md-pictures.ts, src/formats/video.ts]
 ---
 
 ## Why turn files into Markdown?
@@ -16,12 +16,21 @@ checked_against: [src/tools/convert/to-markdown.ts, src/formats/to-markdown.ts, 
 ## If it fails
 
 - **"No words were found"**: The file holds no text, or a scan too faint to read.
+- **A video cannot be played**: This device lacks its kind (some iPhone videos). Save it as MP4 (H.264) first.
 
 ## Read more
+
+### Any file, any size
+
+Documents, sheets, slides, data, maps, packet captures, code, logs, books, mail and ZIPs, also a ZIP in a ZIP. A file with no text in it, such as a program or a 3D model, says so. A very long text shows only its beginning; Save and Copy give all of it.
 
 ### What is kept
 
 Headings, lists, tables, links and notes. Fonts, colours and page layout go.
+
+### Short videos
+
+A still for each scene, under its time, with the words on the screen read. Choose its subtitles (.srt or .vtt, same name) with it, and what is said goes under each scene; sound itself is not turned into words. The first hour is looked at.
 
 ### Pictures
 

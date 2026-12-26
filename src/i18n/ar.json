@@ -13223,7 +13223,6 @@
     "other": "تحقق قبل المشاركة: {n} أرقام تشبه أرقام بطاقات مصرفية."
   },
   "Markdown": "Markdown",
-  "No words were found in this picture.": "لم يُعثر على كلمات في هذه الصورة.",
   "Open, Combine, Convert to PDF, Markdown and Edit web pages with PDFBrick. Windows 11 shows them under Show more options.": "الفتح والدمج والتحويل إلى PDF وMarkdown وتحرير صفحات الويب باستخدام PDFBrick. يعرضها Windows 11 ضمن «إظهار المزيد من الخيارات».",
   "PDFBrick cannot read this kind of file as text.": "لا يستطيع PDFBrick قراءة هذا النوع من الملفات كنص.",
   "Reading the text in {name}…": "جارٍ قراءة النص في {name}…",
@@ -13232,7 +13231,6 @@
   "Text for AI tools, with its headings and tables": "نص لأدوات الذكاء الاصطناعي بعناوينه وجداوله",
   "The book is very long: only its first part is here.": "الكتاب طويل جدًا: الجزء الأول فقط هنا.",
   "The text as Markdown": "النص بصيغة Markdown",
-  "Turn PDF, Word, Excel, PowerPoint, web pages, books, mail, pictures or a ZIP of them into Markdown text for AI tools and notes.": "حوّل PDF وWord وExcel وPowerPoint وصفحات الويب والكتب والبريد والصور أو ملف ZIP منها إلى نص Markdown لأدوات الذكاء الاصطناعي والملاحظات.",
   "hidden": "مخفية",
   "it needs a password: open it in PDFBrick and save it without one": "يحتاج إلى كلمة مرور: افتحه في PDFBrick واحفظه بدونها",
   "there is nothing in it": "لا يوجد شيء فيه",
@@ -13243,14 +13241,6 @@
     "few": "تُركت {n} تعليقات.",
     "many": "تُركت {n} تعليقات.",
     "other": "تُركت {n} تعليقات."
-  },
-  "{n} file in the ZIP was left out: it is of another kind, or past the first 200.|{n} files in the ZIP were left out: they are of another kind, or past the first 200.": {
-    "zero": "تُركت {n} ملفات من ZIP: نوعها مختلف أو بعد أول 200.",
-    "one": "تُرك {n} ملف من ZIP: نوعه مختلف أو بعد أول 200.",
-    "two": "تُركت {n} ملفات من ZIP: نوعها مختلف أو بعد أول 200.",
-    "few": "تُركت {n} ملفات من ZIP: نوعها مختلف أو بعد أول 200.",
-    "many": "تُركت {n} ملفات من ZIP: نوعها مختلف أو بعد أول 200.",
-    "other": "تُركت {n} ملفات من ZIP: نوعها مختلف أو بعد أول 200."
   },
   "{n} hidden slide is in it.|{n} hidden slides are in it.": {
     "zero": "فيه {n} شرائح مخفية.",
@@ -13272,5 +13262,52 @@
   "No pictures": "بلا صور",
   "16 greys, 4-bit": "16 درجة رمادية، 4 بت",
   "Black and white, 1-bit": "أبيض وأسود، 1 بت",
-  "The text is copied. Its pictures are in the ZIP that Save makes: give that to your AI tool too.": "نُسخ النص. صوره في ملف ZIP الذي ينشئه زر الحفظ: أعطه أيضًا لأداة الذكاء الاصطناعي."
+  "The text is copied. Its pictures are in the ZIP that Save makes: give that to your AI tool too.": "نُسخ النص. صوره في ملف ZIP الذي ينشئه زر الحفظ: أعطه أيضًا لأداة الذكاء الاصطناعي.",
+  "Still at {time}": "لقطة عند {time}",
+  "Looking for scenes in {name}: {p}%": "البحث عن المشاهد في {name}: {p}%",
+  "There is no picture in this video, only sound.": "لا توجد صورة في هذا الفيديو، صوت فقط.",
+  "It is long: only its first {n} minutes were looked at.": "إنه طويل: فُحصت أول {n} دقائق منه فقط.",
+  "{n} still from a video of {length}. What is said is not here: choose its subtitles (.srt or .vtt, same name) with it to add that. Check the numbers and names that were read.|{n} stills from a video of {length}. What is said is not here: choose its subtitles (.srt or .vtt, same name) with it to add that. Check the numbers and names that were read.": {
+    "zero": "{n} لقطة من فيديو مدته {length}. ما يقال غير موجود هنا: اختر معه ملف ترجمته (‎.srt أو ‎.vtt بالاسم نفسه) لإضافته. تحقق من الأرقام والأسماء المقروءة.",
+    "one": "لقطة واحدة من فيديو مدته {length}. ما يقال غير موجود هنا: اختر معه ملف ترجمته (‎.srt أو ‎.vtt بالاسم نفسه) لإضافته. تحقق من الأرقام والأسماء المقروءة.",
+    "two": "لقطتان من فيديو مدته {length}. ما يقال غير موجود هنا: اختر معه ملف ترجمته (‎.srt أو ‎.vtt بالاسم نفسه) لإضافته. تحقق من الأرقام والأسماء المقروءة.",
+    "few": "{n} لقطات من فيديو مدته {length}. ما يقال غير موجود هنا: اختر معه ملف ترجمته (‎.srt أو ‎.vtt بالاسم نفسه) لإضافته. تحقق من الأرقام والأسماء المقروءة.",
+    "many": "{n} لقطة من فيديو مدته {length}. ما يقال غير موجود هنا: اختر معه ملف ترجمته (‎.srt أو ‎.vtt بالاسم نفسه) لإضافته. تحقق من الأرقام والأسماء المقروءة.",
+    "other": "{n} لقطة من فيديو مدته {length}. ما يقال غير موجود هنا: اختر معه ملف ترجمته (‎.srt أو ‎.vtt بالاسم نفسه) لإضافته. تحقق من الأرقام والأسماء المقروءة."
+  },
+  "{n} still from a video of {length}, with what is said from {name}. Check the numbers and names that were read.|{n} stills from a video of {length}, with what is said from {name}. Check the numbers and names that were read.": {
+    "zero": "{n} لقطة من فيديو مدته {length}، مع ما يقال من {name}. تحقق من الأرقام والأسماء المقروءة.",
+    "one": "لقطة واحدة من فيديو مدته {length}، مع ما يقال من {name}. تحقق من الأرقام والأسماء المقروءة.",
+    "two": "لقطتان من فيديو مدته {length}، مع ما يقال من {name}. تحقق من الأرقام والأسماء المقروءة.",
+    "few": "{n} لقطات من فيديو مدته {length}، مع ما يقال من {name}. تحقق من الأرقام والأسماء المقروءة.",
+    "many": "{n} لقطة من فيديو مدته {length}، مع ما يقال من {name}. تحقق من الأرقام والأسماء المقروءة.",
+    "other": "{n} لقطة من فيديو مدته {length}، مع ما يقال من {name}. تحقق من الأرقام والأسماء المقروءة."
+  },
+  "This video cannot be played on this device, so it cannot be read. Save it as MP4 (H.264) and try again; on an iPhone, record with Settings, Camera, Formats, Most Compatible.": "لا يمكن تشغيل هذا الفيديو على هذا الجهاز، لذا لا يمكن قراءته. احفظه بصيغة MP4 (H.264) وحاول مجددًا؛ وعلى iPhone سجّل باختيار الإعدادات، الكاميرا، التنسيقات، الأكثر توافقًا.",
+  "It has {all} scenes: {n} of them are here, spread over the whole video.": "فيه {all} مشهدًا: هنا {n} منها موزعة على الفيديو كله.",
+  "Bytes": "بايت",
+  "It holds {all} files: only the first {n} were read.": "يحتوي على {all} ملفًا: قُرئ أول {n} منها فقط.",
+  "It is large: only its first {n} nodes are here.": "إنه كبير: هنا أول {n} عقدة منه فقط.",
+  "It is {what}: there is no text in it.": "هذا {what}: لا نص فيه.",
+  "Latitude": "خط العرض",
+  "Longitude": "خط الطول",
+  "Method": "الطريقة",
+  "Status": "الحالة",
+  "No words were found in this picture: only the picture is here.": "لم يُعثر على كلمات في هذه الصورة: الصورة فقط هنا.",
+  "Only the beginning is shown here. Save and Copy give all of it.": "تظهر البداية فقط هنا. الحفظ والنسخ يعطيان النص كاملًا.",
+  "Turn PDF, Word, Excel, PowerPoint, web pages, books, mail, data, pictures, videos or a ZIP of them into Markdown text for AI tools and notes.": "حوّل ملفات PDF وWord وExcel وPowerPoint وصفحات الويب والكتب والبريد والبيانات والصور والفيديو أو ملف ZIP منها إلى نص Markdown لأدوات الذكاء الاصطناعي والملاحظات.",
+  "a 3D model": "نموذج ثلاثي الأبعاد",
+  "a medical image": "صورة طبية",
+  "it is a ZIP in a ZIP in a ZIP: unpack it first": "ملف ZIP داخل ZIP داخل ZIP: فك ضغطه أولًا",
+  "there is no preview picture in this RAW photo": "لا توجد صورة معاينة في صورة RAW هذه",
+  "{n} file in the ZIP has no text PDFBrick can read: {names}|{n} files in the ZIP have no text PDFBrick can read: {names}": {
+    "zero": "{n} ملف في ZIP بلا نص يستطيع PDFBrick قراءته: {names}",
+    "one": "ملف واحد في ZIP بلا نص يستطيع PDFBrick قراءته: {names}",
+    "two": "ملفان في ZIP بلا نص يستطيع PDFBrick قراءته: {names}",
+    "few": "{n} ملفات في ZIP بلا نص يستطيع PDFBrick قراءته: {names}",
+    "many": "{n} ملفًا في ZIP بلا نص يستطيع PDFBrick قراءته: {names}",
+    "other": "{n} ملف في ZIP بلا نص يستطيع PDFBrick قراءته: {names}"
+  },
+  "it stood still for {n} seconds, so it was skipped": "توقف عن التقدم مدة {n} ثانية، لذا جرى تخطيه",
+  "Stopped.": "توقف."
 }

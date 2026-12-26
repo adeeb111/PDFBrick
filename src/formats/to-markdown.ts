@@ -4,20 +4,24 @@
 import { renderer } from '../app/state';
 import { t, tn } from '../i18n/i18n';
 import { runReader } from './run-reader';
-import { TEXT_EXTS } from './documents';
-import { Pics, without, linked, inStyle, type MdPic, type PicStyle } from './md-pictures';
+import { VIDEOS, VIDEO_MOST, videoStills, clock } from './video';
+import { DATA, PICTURES, odpMarkdown, dataMarkdown, plainPicture, neverText, isText, leftSaid } from './to-markdown-more';
+import { Pics, without, linked, inStyle, mark, type MdPic, type PicStyle } from './md-pictures';
 
 export interface In { name: string; bytes: Uint8Array }
-export interface Md { name: string; from: string; md: string; /** the text with its pictures' places marked, and the pictures (md-pictures.ts) */ full?: string; pics?: MdPic[]; /** what to know about it: what was left out, what to look at */ notes: string[] }
+export interface Md { name: string; from: string; md: string; /** the text with its pictures' places marked, and the pictures (md-pictures.ts) */ full?: string; pics?: MdPic[]; /** what to know about it: what was left out, what to look at */ notes: string[]; /** it has no text that can be read */ not?: boolean }
+class NotText extends Error {}
 /** The kinds it reads (files.rs MARKDOWNS offers the same ones in Explorer; tests/to-markdown.test.ts compares them). */
-export const KINDS = ['pdf', 'docx', 'doc', 'rtf', 'odt', 'pptx', 'ppt', 'xlsx', 'xlsm', 'xls', 'ods', 'csv', 'tsv', 'html', 'htm', 'xhtml', 'mhtml', 'mht', 'epub', 'mobi', 'azw', 'azw3', 'prc', 'eml', 'mbox', 'ipynb', 'ics', 'vcf', 'srt', 'vtt', 'png', 'jpg', 'jpeg', 'webp', 'gif', 'bmp', 'json', 'xml', 'txt', 'log', 'yaml', 'yml', 'toml', 'ini', 'cfg', 'conf', 'zip'];
-const MORE = new Set([...KINDS, ...TEXT_EXTS, 'md', 'markdown']);
+export const KINDS = ['pdf', 'docx', 'doc', 'rtf', 'odt', 'pptx', 'ppt', 'xlsx', 'xlsm', 'xls', 'ods', 'odp', 'csv', 'tsv', 'html', 'htm', 'xhtml', 'mhtml', 'mht', 'epub', 'mobi', 'azw', 'azw3', 'prc', 'eml', 'mbox', 'ipynb', 'ics', 'vcf', 'srt', 'vtt', 'png', 'jpg', 'jpeg', 'webp', 'gif', 'bmp', 'json', 'xml', 'txt', 'log', 'yaml', 'yml', 'toml', 'ini', 'cfg', 'conf', 'zip', 'mp4', 'm4v', 'mov', 'webm', 'svg', 'avif', 'psd', 'cbz', 'vsdx', 'dxf', 'opml', 'ged', 'gpx', 'kml', 'geojson', 'har', 'pcap', 'pcapng', 'cap', 'parquet', 'sqlite', 'sqlite3', 'db3', 'sav', 'dta', 'bib', 'ris', 'ofx', 'qfx', 'qif', 'camt', 'graphml', 'gexf', 'mmd', 'sql', 'py', 'js', 'ts', 'css', 'sh', 'ps1', 'bat'];
 export const extOf = (n: string) => (/\.([a-z0-9]+)$/i.exec(n)?.[1] ?? '').toLowerCase();
-export const canMarkdown = (name: string) => MORE.has(extOf(name));
-export const ACCEPT = [...KINDS, 'md', 'markdown', 'py', 'js', 'ts', 'sql', 'sh', 'ps1', 'css'].map(x => `.${x}`).join(',');
+/** Any file can be chosen: one that is text is read as text whatever its name, and one that is not says so. */
+export const ACCEPT = '';
 
+/** The places of the first pictures of a list, one under the other. */
+const linkless = (n: number) => Array.from({ length: n }, (_, i) => `${mark(i)}\n\n`).join('');
+const base2 = (n: string) => n.split(/[\\/]/).pop()!;
 const base = (n: string) => n.split(/[\\/]/).pop()!.replace(/\.[^.]+$/, '');
-const ZIP_FILES = 200, ROWS = 20_000;
+const ZIP_FILES = 2000, ZIP_DEEP = 3, ROWS = 1_000_000;
 
 /** A table's rows as Markdown; empty rows and columns at its end are left out. */
 export function table(rows: string[][]): string {
@@ -80,23 +84,53 @@ function trimEnds(e: Element) {
   const a = walk(e, false), z = walk(e, true); if (a) a.data = a.data.replace(/^\s+/, ''); if (z) z.data = z.data.replace(/\s+$/, '');
 }
 
-async function pdf(f: In, step: (s: string) => void): Promise<Md> {
+/** A 0 that stands alone is often read as the letter O ("up, O errors"): inside a line, before a small letter or nothing, it is a 0. */
+export function zeros(words: { s: string; y: number; h: number }[]) {
+  const level = (a?: { y: number; h: number }, b?: { y: number; h: number }) => !!a && !!b && Math.abs(a.y + a.h / 2 - b.y - b.h / 2) < Math.max(a.h, b.h) * 0.6;
+  words.forEach((w, i) => { if (!/^O[,.;:)%]?$/.test(w.s) || !level(words[i - 1], w)) return; const next = words[i + 1]; if (!level(w, next) || /^[\p{Ll}\d]/u.test(next.s)) w.s = w.s.replace('O', '0'); });
+}
+
+/** `pages`: each page's text by itself too, for stills of a video, where a few scraps are never words. */
+async function pdf(f: In, step: (s: string) => void, pages?: string[], stop?: AbortSignal): Promise<Md> {
   const [{ extract, unseenSaid }, { toMarkdown }, { withoutLocks }] = await Promise.all([import('../rebuild/extract'), import('../rebuild/markdown'), import('../app/unlock')]);
   const open = await withoutLocks(f.bytes); if (open === null) throw new Error(t('it needs a password: open it in PDFBrick and save it without one'));
-  const pics = new Pics(); let bytes = open ?? f.bytes; const o = { pictures: true, pageImages: false, seen: true }, notes: string[] = [];
+  const page = (i: number, n: number) => { if (stop?.aborted) throw new Error(t('Stopped.')); step(n > 1 ? `${t('Reading {name}…', { name: f.name })} ${i + 1}/${n}` : t('Reading {name}…', { name: f.name })); };
+  const pics = new Pics(); let bytes = open ?? f.bytes; const o = { pictures: true, pageImages: false, seen: true, page }, notes: string[] = [];
   let d = await extract(renderer, bytes, o); const left = unseenSaid(d); if (left) notes.push(left);
   /* pages that are only a picture are read (not the ones whose words were left out because nobody sees them) */
   const read = new Set<number>(), bare = d.pages.map((p, i) => (p.blocks.some(x => x.kind === 'para' || x.kind === 'table') || d.unseen?.includes(i + 1) ? -1 : i)).filter(i => i >= 0);
   if (bare.length) {
     step(t('Reading the text in {name}…', { name: f.name }));
     const [{ recognise, addTextLayer }, { ownLangs }] = await Promise.all([import('../tools/optimize/ocr'), import('../tools/optimize/ocr-langs')]);
-    const found = await recognise(renderer, bytes, ownLangs(), bare, true, undefined, 40);
+    const found = await recognise(renderer, bytes, ownLangs(), bare, true, (_, k, n) => step(`${t('Reading the text in {name}…', { name: f.name })}${n > 1 ? ` ${k + 1}/${n}` : ''}`), 40, stop);
+    for (const w of found.values()) zeros(w);
     /* (many scraps and hardly a word: leaves or gravel in a photo, taken for letters) */
-    for (const [i, w] of found) { if (w.length < 12) continue; if (w.filter(x => /[\p{L}\p{N}\p{M}]{3}/u.test(x.s)).length >= w.length * 0.3) read.add(i); else if (w.every(x => !/[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}]/u.test(x.s))) found.set(i, []); else read.add(i); }
+    for (const [i, w] of found) if (w.length < 4 && w.every(x => /^[\p{Script=Latin}\P{L}]{1,3}$/u.test(x.s))) found.set(i, []);
+    for (const [i, w] of found) { if (w.length < (pages ? 1 : 12)) continue; if (w.filter(x => /[\p{L}\p{N}\p{M}]{3}/u.test(x.s)).length >= w.length * 0.3) read.add(i); else if (w.every(x => !/[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}]/u.test(x.s))) found.set(i, []); else read.add(i); }
     if ([...found.values()].some(w => w.length)) { bytes = await addTextLayer(bytes, found); d = await extract(renderer, bytes, o); notes.push(tn([...found.values()].filter(w => w.length).length, '{n} page is a scan: its text was read from the picture, so check numbers and names.', '{n} pages are scans: their text was read from the picture, so check numbers and names.')); }
   }
   /* (a picture as large as its page is a scan of it when many words were read from it, else a photo; specks and rules are not pictures) */
   const full = toMarkdown(d, '', (p, page, i) => (Math.min(p.w, p.h) < 24 || read.has(i) && p.w * p.h > page.w * page.h * 0.6 ? '' : p.jpg ? pics.add(p.jpg, 'image/jpeg') : p.png ? pics.add(p.png, 'image/png') : ''));
+  if (pages) for (const p of d.pages) pages.push(toMarkdown({ ...d, pages: [p] }).trim());
+  return { name: base(f.name), from: f.name, md: without(full), notes, full, pics: pics.list };
+}
+
+/** A video: a still for each scene under its time, and the words read in it. */
+async function video(f: In, ext: string, step: (s: string) => void, stop?: AbortSignal, subs?: In): Promise<Md> {
+  const { stills, length, all } = await videoStills(f.bytes, ext, p => step(t('Looking for scenes in {name}: {p}%', { name: f.name, p: Math.round(p * 100) })), stop);
+  const { picturesToPdf } = await import('../app/actions'), pages: string[] = [], pics = new Pics(), out: string[] = []; let was = '';
+  await pdf({ name: f.name, bytes: await picturesToPdf(stills.map((s, i) => ({ name: `${i + 1}.jpg`, bytes: s.bytes }))) }, step, pages, stop);
+  /* (what was said, from the subtitles chosen with it, goes under the scene it was said in; each line once) */
+  const secs = (c: string) => c.split(':').reduce((n, x) => n * 60 + (parseFloat(x) || 0), 0), cues = subs ? (await runReader('subtitles', subs.bytes, subs.name)).map(c => ({ at: secs(c.start), text: c.text.replace(/\s+/g, ' ').replace(/</g, '&lt;') })).filter((c, i, l) => c.text && c.text !== l[i - 1]?.text) : [];
+  for (const [i, s] of stills.entries()) {
+    /* (what is a heading in a still is not one in the video; the same words as in the still before are not said again) */
+    const said = (pages[i] ?? '').replace(/^#+ /gm, '').trim();
+    out.push(`## ${clock(s.at)}`, pics.add(s.bytes, s.type, t('Still at {time}', { time: clock(s.at) })), ...(said && said !== was ? [said] : [])); was = said;
+    const heard = cues.filter(c => (i === 0 || c.at >= s.at) && (i === stills.length - 1 || c.at < stills[i + 1].at)); if (heard.length) out.push(`> **${t('Said')}:** ${heard.map(c => c.text).join(' ')}`);
+  }
+  const full = `${out.join('\n\n')}\n`, notes = [cues.length ? tn(stills.length, '{n} still from a video of {length}, with what is said from {name}. Check the numbers and names that were read.', '{n} stills from a video of {length}, with what is said from {name}. Check the numbers and names that were read.', { length: clock(length), name: subs!.name.split('/').pop()! }) : tn(stills.length, '{n} still from a video of {length}. What is said is not here: choose its subtitles (.srt or .vtt, same name) with it to add that. Check the numbers and names that were read.', '{n} stills from a video of {length}. What is said is not here: choose its subtitles (.srt or .vtt, same name) with it to add that. Check the numbers and names that were read.', { length: clock(length) })];
+  if (all > stills.length) notes.push(t('It has {all} scenes: {n} of them are here, spread over the whole video.', { all, n: stills.length }));
+  if (length > VIDEO_MOST.seconds + 1) notes.push(t('It is long: only its first {n} minutes were looked at.', { n: VIDEO_MOST.seconds / 60 }));
   return { name: base(f.name), from: f.name, md: without(full), notes, full, pics: pics.list };
 }
 
@@ -128,39 +162,71 @@ async function deck(f: In, notes: string[], pics: Pics): Promise<string> {
 
 async function book(f: In, notes: string[], pics: Pics): Promise<string> {
   const [{ readXlsx }, { gridsOf }] = await Promise.all([import('../office/sheet-io'), import('../office/book-calc')]);
-  const sheets = readXlsx(f.bytes), grids = gridsOf(sheets), hidden = sheets.filter(s => s.hidden);
+  const sheets = readXlsx(f.bytes), grids = gridsOf(sheets, { rows: 200_000, cols: 200 }), hidden = sheets.filter(s => s.hidden);
   for (const g of grids) if (g.all) notes.push(t('{sheet} has {rows} rows: the first {n} are here.', { sheet: g.name, rows: g.all.rows, n: g.rows.length }));
   if (hidden.length) notes.push(t('Hidden sheets are in it: {names}', { names: hidden.map(s => s.name).join(', ') }));
   return grids.map(g => `## ${g.name.replace(/([\\*_`[\]])/g, '\\$1')}\n\n${table(g.rows) || `*${t('Empty')}*\n`}${(sheets.find(s => s.name === g.name)?.art ?? []).map(a => (a.img ? pics.uri(a.img) : '')).filter(Boolean).map(m => `\n${m}\n`).join('')}`).join('\n');
 }
 
+/** How long a file may go without a step forward (a page, a scene) before it is given up. The readers that run beside the
+ *  window end by themselves after 60 seconds, with their own words. */
+export const NO_STEP_MS = 90_000;
+/** Work on one file, ended when it stands still: a long file that goes on is left to finish, one that hangs does not
+ *  hold up the files after it. */
+export async function inTime<T>(work: (step: (s: string) => void, stop: AbortSignal) => Promise<T>, step: (s: string) => void, stop?: AbortSignal, ms = NO_STEP_MS): Promise<T> {
+  const off = new AbortController(), end = () => off.abort(); if (stop?.aborted) end(); stop?.addEventListener('abort', end);
+  let last = performance.now(), timer: ReturnType<typeof setInterval> | undefined, done = false;
+  const job = work(s => { last = performance.now(); if (!off.signal.aborted) step(s); }, off.signal).finally(() => { done = true; });
+  job.catch(() => { /* one given up may still fail later: nobody waits for it */ });
+  try {
+    return await Promise.race([job, new Promise<never>((_, no) => {
+      /* (looked at often, in small turns: a PC that slept, or a window that was busy, is given one more turn to go on) */
+      let late = false; timer = setInterval(() => {
+        if (performance.now() - last < ms) { late = false; return; } if (!late) { late = true; return; }
+        clearInterval(timer); end(); no(new Error(t('it stood still for {n} seconds, so it was skipped', { n: Math.round(ms / 1000) })));
+        /* (a PDF engine that is itself stuck would hold up the next file too) */
+        setTimeout(() => { if (!done && !stop?.aborted) void renderer.restart().catch(() => {}); }, 2000);
+      }, Math.min(1000, ms / 4));
+    })]);
+  } finally { clearInterval(timer); stop?.removeEventListener('abort', end); }
+}
+
 /** Files as Markdown, one for one; a ZIP gives one for each file in it. A file that cannot be read says why in its notes. */
-export async function toMarkdowns(files: In[], step: (s: string) => void = () => {}, stop?: AbortSignal): Promise<Md[]> {
-  const out: Md[] = [];
+export async function toMarkdowns(files: In[], step: (s: string) => void = () => {}, stop?: AbortSignal, /** how many ZIPs it is inside of */ deep = 0): Promise<Md[]> {
+  /* (a video's own subtitles go into it: talk.mp4 with talk.vtt or talk.en.srt) */
+  const stem = (n: string) => n.replace(/\.[^./\\]+$/, '').toLowerCase(), subs = new Map<In, In>();
+  for (const v of files) if (VIDEOS.includes(extOf(v.name))) { const s = files.find(x => /^(srt|vtt)$/.test(extOf(x.name)) && ![...subs.values()].includes(x) && (stem(x.name) === stem(v.name) || stem(x.name).replace(/\.[a-z]{2,3}(-[a-z]+)?$/, '') === stem(v.name))); if (s) subs.set(v, s); }
+  const out: Md[] = []; let rest = performance.now();
   for (const f of files) {
-    if (stop?.aborted) break;
-    step(t('Reading {name}…', { name: f.name }));
+    if (stop?.aborted) break; if ([...subs.values()].includes(f)) continue;
+    step(t('Reading {name}…', { name: f.name })); if (performance.now() - rest > 50) { await new Promise(r => setTimeout(r)); rest = performance.now(); }
     if (extOf(f.name) === 'zip') {
+      const bad = (note: string) => out.push({ name: base(f.name), from: f.name, md: '', notes: [note] });
       try {
-        const { safeUnzip } = await import('./zip'), z = safeUnzip(f.bytes), names = Object.keys(z).filter(n => !/(^|\/)(__MACOSX|\.)|\/$/.test(n)), read = names.filter(n => canMarkdown(n) && extOf(n) !== 'zip');
-        const inside = await toMarkdowns(read.slice(0, ZIP_FILES).map(n => ({ name: n, bytes: z[n] })), step, stop); out.push(...inside);
-        const left = names.length - Math.min(read.length, ZIP_FILES);
-        if (left || !inside.length) out.push({ name: base(f.name), from: f.name, md: '', notes: [left ? tn(left, '{n} file in the ZIP was left out: it is of another kind, or past the first 200.', '{n} files in the ZIP were left out: they are of another kind, or past the first 200.') : t('there is nothing in it')] });
-      } catch (e) { out.push({ name: base(f.name), from: f.name, md: '', notes: [(e as Error).message] }); }
+        if (deep >= ZIP_DEEP) throw new Error(t('it is a ZIP in a ZIP in a ZIP: unpack it first'));
+        const { safeUnzip } = await import('./zip'), z = safeUnzip(f.bytes), names = Object.keys(z).filter(n => !/(^|\/)(__MACOSX|\.)|\/$/.test(n));
+        const inside = await toMarkdowns(names.slice(0, ZIP_FILES).map(n => ({ name: n, bytes: z[n] })), step, stop, deep + 1), no = inside.filter(m => m.not); out.push(...inside.filter(m => !m.not));
+        if (no.length) bad(leftSaid(no.map(m => m.from))); if (names.length > ZIP_FILES) bad(t('It holds {all} files: only the first {n} were read.', { all: names.length, n: ZIP_FILES })); if (!names.length) bad(t('there is nothing in it'));
+      } catch (e) { bad((e as Error).message); }
       continue;
     }
-    try { out.push(await toMarkdownOne(f, step)); }
-    catch (e) { out.push({ name: base(f.name), from: f.name, md: '', notes: [(e as Error).message || String(e)] }); }
+    try { out.push(await inTime((s, off) => toMarkdownOne(f, s, off, subs.get(f)), step, stop)); }
+    catch (e) { out.push({ name: base(f.name), from: f.name, md: '', notes: [/^Failed to (parse|open|load)\b/.test((e as Error).message) ? t('the file looks damaged or cut short') : (await import('./open')).friendly(e)], ...(e instanceof NotText ? { not: true } : {}) }); }
   }
+  if (deep) return out;
   for (const m of out) if (m.md) m.notes.push(...await lookOut(m.md));
   return out;
 }
 
-export async function toMarkdownOne(f: In, step: (s: string) => void = () => {}): Promise<Md> {
+export async function toMarkdownOne(f: In, step: (s: string) => void = () => {}, stop?: AbortSignal, subs?: In): Promise<Md> {
   const notes: string[] = [], name = base(f.name); let ext = extOf(f.name);
-  const { decodeText } = await import('./registry'), pics = new Pics(), given = f.name, made = (full: string): Md => { const md = without(full); if (!md.trim() && !pics.list.length) throw new Error(t('No words were found in this file.')); return { name, from: given, md, notes, ...(pics.list.length ? { full, pics: pics.list } : {}) }; };
+  if (VIDEOS.includes(ext)) return video(f, ext, step, stop, subs);
+  const { decodeText, sniff } = await import('./registry'), real = sniff(f.bytes), given = f.name;
+  /* (named as something it is not, a PDF called notes.txt: read as what it is) */
+  if (real && !real.exts.includes(ext) && ext !== 'odp') { ext = real.exts[0]; f = { ...f, name: `${f.name}.${ext}` }; }
+  const pics = new Pics(), made = (full: string): Md => { const md = without(full); if (!md.trim() && !pics.list.length) throw new Error(t('No words were found in this file.')); return { name, from: given, md, notes, ...(pics.list.length ? { full, pics: pics.list } : {}) }; };
   if (!f.bytes.length) throw new Error(t('the file is empty'));
-  if (ext === 'pdf') { const r = await pdf(f, step); if (!r.md.replace(/[\s-]/g, '') && !r.pics?.length) throw new Error(t('No words were found in this file.')); return r; }
+  if (ext === 'pdf') { const r = await pdf(f, step, undefined, stop); if (!r.md.replace(/[\s-]/g, '') && !r.pics?.length) throw new Error(t('No words were found in this file.')); return { ...r, from: given }; }
   if (/^(doc|xls|ppt)$/.test(ext)) { const { isOld, fromOld } = await import('../office/old-office'); if (isOld(f.name, f.bytes)) { const n = await fromOld(f.name, f.bytes); if (n.left.length) notes.push(t('Left out: {what}', { what: n.left.join(', ') })); f = n; ext = extOf(n.name); } }
   if (ext === 'docx') return made(await word(f, notes, pics));
   if (ext === 'pptx') return made(await deck(f, notes, pics));
@@ -177,11 +243,23 @@ export async function toMarkdownOne(f: In, step: (s: string) => void = () => {})
   if (ext === 'ics') return made(table((await runReader('ics', f.bytes, f.name)).rows));
   if (ext === 'vcf') return made(table((await runReader('vcf', f.bytes, f.name)).rows));
   if (ext === 'srt' || ext === 'vtt') return made((await runReader('subtitles', f.bytes, f.name)).map(c => `**${c.start}** ${c.text.replace(/\s*\n\s*/g, ' ')}`).join('\n\n') + '\n');
-  if (/^(png|jpe?g|webp|gif|bmp)$/.test(ext)) { const { picturesToPdf } = await import('../app/actions'), r = await pdf({ name: f.name, bytes: await picturesToPdf([f]) }, step); if (!r.md.replace(/[\s-]/g, '')) throw new Error(t('No words were found in this picture.')); return { ...r, from: f.name, full: undefined, pics: undefined }; }
+  if (PICTURES.includes(ext) || ext === 'cbz') {
+    const { picturesToPdf } = await import('../app/actions'), one = ext === 'cbz' ? null : await plainPicture(f, ext), files = one ? [one.file] : (await runReader('cbz', f.bytes, f.name)).pages; if (!files.length) throw new Error(t('there is nothing in it'));
+    const r = await pdf({ name: f.name, bytes: await picturesToPdf(files) }, step, undefined, stop), said = one?.said;
+    /* (a drawing's own words are surer than words read from the look of it) */
+    if (said) { r.full = `${linkless(r.pics?.length ?? 0)}${said}`; r.md = without(r.full); r.notes.length = 0; }
+    /* (a very small picture is a speck on a page, but here it is the file itself) */
+    if (one && !r.pics?.length && !r.md.replace(/[\s-]/g, '')) { const p = new Pics(), m = p.add(one.file.bytes, /\.png$/i.test(one.file.name) ? 'image/png' : /\.(jpe?g|jfif)$/i.test(one.file.name) ? 'image/jpeg' : `image/${extOf(one.file.name)}`); if (m) { r.pics = p.list; r.full = `${m}\n`; } }
+    if (!r.md.replace(/[\s-]/g, '')) r.notes.push(t('No words were found in this picture: only the picture is here.')); return { ...r, from: given };
+  }
+  if (ext === 'odp') return made(await odpMarkdown(f.bytes));
+  const never = neverText(ext); if (never) throw new NotText(t('It is {what}: there is no text in it.', { what: never }));
+  if (DATA.includes(ext)) return made(await dataMarkdown(f, ext, table, notes));
   const text = decodeText(f.bytes).replace(/^\ufeff/, '').replace(/\r\n?/g, '\n');
   if (ext === 'md' || ext === 'markdown' || ext === 'txt' || ext === 'text') return made(text.endsWith('\n') ? text : `${text}\n`);
-  if (!canMarkdown(f.name) || text.includes('\0')) throw new Error(t('PDFBrick cannot read this kind of file as text.'));
-  return made(fence(text, ({ log: '', conf: '', cfg: '', yml: 'yaml', ps1: 'powershell', py: 'python', js: 'javascript', ts: 'typescript', sh: 'bash' } as Record<string, string>)[ext] ?? ext));
+  if (!isText(text)) throw new NotText(t('PDFBrick cannot read this kind of file as text.'));
+  if (!/\.[a-z0-9]+$/i.test(base2(f.name))) return made(fence(text, ''));
+  return made(fence(text, ({ log: '', mmd: 'mermaid', conf: '', cfg: '', yml: 'yaml', ps1: 'powershell', py: 'python', js: 'javascript', ts: 'typescript', sh: 'bash' } as Record<string, string>)[ext] ?? ext));
 }
 
 /** What to look at before the text goes to an AI tool: card numbers, and words that give an AI tool orders. */
@@ -190,7 +268,10 @@ async function lookOut(md: string): Promise<string[]> {
   const luhn = (d: string) => { let s = 0; for (let i = 0; i < d.length; i++) { let n = Number(d[d.length - 1 - i]); if (i % 2) { n *= 2; if (n > 9) n -= 9; } s += n; } return s % 10 === 0; };
   const cards = new Set((md.match(/(?<![\d.])(?:\d[ -]?){12,18}\d(?![\d.])/g) ?? []).map(x => x.replace(/\D/g, '')).filter(x => /^[3-6]/.test(x) && x.length <= 16 && !/^(\d)\1+$/.test(x) && luhn(x)));
   if (cards.size) out.push(tn(cards.size, 'Look before you share it: {n} number looks like a bank card.', 'Look before you share it: {n} numbers look like bank cards.'));
-  if (md.split('\n').some(l => l.length < 2000 && aimedAtAI(l))) out.push(t('Some words in it give orders to an AI tool. Read them before you paste it.'));
+  /* (a million lines take seconds: the window gets a turn in between) */
+  let orders = false, rest = performance.now(), at = 0;
+  for (let k = 0; at < md.length && !orders; k++) { let e = md.indexOf('\n', at); if (e < 0) e = md.length; if (e - at > 5 && e - at < 2000) orders = aimedAtAI(md.slice(at, e)); at = e + 1; if (k % 2000 === 1999 && performance.now() - rest > 40) { await new Promise(r => setTimeout(r)); rest = performance.now(); } }
+  if (orders) out.push(t('Some words in it give orders to an AI tool. Read them before you paste it.'));
   return out;
 }
 
@@ -199,7 +280,7 @@ export async function withPictures(list: Md[], style: PicStyle, stop?: AbortSign
   const out = [];
   for (const [i, f] of named(list).entries()) {
     const m = list[i]; if (style === 'none' || !m.pics?.length) { out.push({ ...f, from: m.from, md: m.md, pictures: [] }); continue; }
-    const made: MdPic[] = []; for (const p of m.pics) { if (stop?.aborted) return out; made.push(await inStyle(p, style)); }
+    const made: MdPic[] = []; for (const p of m.pics) { if (stop?.aborted) return out; made.push(await Promise.race([inStyle(p, style), new Promise<MdPic>(r => setTimeout(() => r(p), 30_000))])); }
     const r = linked(m.full!, m.pics, made, `${f.name.replace(/\.md$/, '')}_pictures`, t('Picture'));
     out.push({ ...f, from: m.from, md: r.md, bytes: new TextEncoder().encode(r.md), pictures: r.files });
   }

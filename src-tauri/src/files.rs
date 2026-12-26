@@ -244,7 +244,7 @@ pub const COMBINES: &[&str] = &["pdf", "png", "jpg", "jpeg"];
 pub const STUDIO: &[&str] = &["html", "htm"];
 /// The types Explorer offers "Markdown with PDFBrick" for (the ones src/formats/to-markdown.ts reads).
 #[cfg_attr(not(windows), allow(dead_code))]
-pub const MARKDOWNS: &[&str] = &["pdf", "docx", "doc", "rtf", "odt", "pptx", "ppt", "xlsx", "xlsm", "xls", "ods", "csv", "tsv", "html", "htm", "xhtml", "mhtml", "mht", "epub", "mobi", "azw", "azw3", "prc", "eml", "mbox", "ipynb", "ics", "vcf", "srt", "vtt", "png", "jpg", "jpeg", "webp", "gif", "bmp", "json", "xml", "txt", "log", "yaml", "yml", "toml", "ini", "cfg", "conf", "zip"];
+pub const MARKDOWNS: &[&str] = &["pdf", "docx", "doc", "rtf", "odt", "pptx", "ppt", "xlsx", "xlsm", "xls", "ods", "odp", "csv", "tsv", "html", "htm", "xhtml", "mhtml", "mht", "epub", "mobi", "azw", "azw3", "prc", "eml", "mbox", "ipynb", "ics", "vcf", "srt", "vtt", "png", "jpg", "jpeg", "webp", "gif", "bmp", "json", "xml", "txt", "log", "yaml", "yml", "toml", "ini", "cfg", "conf", "zip", "mp4", "m4v", "mov", "webm", "svg", "avif", "psd", "cbz", "vsdx", "dxf", "opml", "ged", "gpx", "kml", "geojson", "har", "pcap", "pcapng", "cap", "parquet", "sqlite", "sqlite3", "db3", "sav", "dta", "bib", "ris", "ofx", "qfx", "qif", "camt", "graphml", "gexf", "mmd", "sql", "py", "js", "ts", "css", "sh", "ps1", "bat"];
 pub const CONVERTS: &[&str] = &["docx", "pptx", "xlsx", "xlsm", "csv", "tsv", "png", "jpg", "jpeg"];
 
 const MAX_BYTES: u64 = 512 * 1024 * 1024;

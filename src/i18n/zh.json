@@ -9893,7 +9893,6 @@
     "other": "分享前请检查：有 {n} 个号码像银行卡号。"
   },
   "Markdown": "Markdown",
-  "No words were found in this picture.": "此图片中没有找到文字。",
   "Open, Combine, Convert to PDF, Markdown and Edit web pages with PDFBrick. Windows 11 shows them under Show more options.": "用 PDFBrick 打开、合并、转换为 PDF、转为 Markdown 和编辑网页。Windows 11 将它们放在“显示更多选项”下。",
   "PDFBrick cannot read this kind of file as text.": "PDFBrick 无法将这种文件读取为文字。",
   "Reading the text in {name}…": "正在读取 {name} 中的文字…",
@@ -9902,15 +9901,11 @@
   "Text for AI tools, with its headings and tables": "供 AI 工具使用的文字，保留标题和表格",
   "The book is very long: only its first part is here.": "这本书很长：这里只有第一部分。",
   "The text as Markdown": "Markdown 文字",
-  "Turn PDF, Word, Excel, PowerPoint, web pages, books, mail, pictures or a ZIP of them into Markdown text for AI tools and notes.": "将 PDF、Word、Excel、PowerPoint、网页、电子书、邮件、图片或它们的 ZIP 转为 Markdown 文字，供 AI 工具和笔记使用。",
   "hidden": "隐藏",
   "it needs a password: open it in PDFBrick and save it without one": "需要密码：请在 PDFBrick 中打开并另存为无密码文件",
   "there is nothing in it": "里面没有内容",
   "{n} comment was left out.|{n} comments were left out.": {
     "other": "已省略 {n} 条批注。"
-  },
-  "{n} file in the ZIP was left out: it is of another kind, or past the first 200.|{n} files in the ZIP were left out: they are of another kind, or past the first 200.": {
-    "other": "ZIP 中有 {n} 个文件被省略：类型不同，或排在前 200 个之后。"
   },
   "{n} hidden slide is in it.|{n} hidden slides are in it.": {
     "other": "其中有 {n} 张隐藏的幻灯片。"
@@ -9922,5 +9917,37 @@
   "No pictures": "不含图片",
   "16 greys, 4-bit": "16 级灰度，4 位",
   "Black and white, 1-bit": "黑白，1 位",
-  "The text is copied. Its pictures are in the ZIP that Save makes: give that to your AI tool too.": "文字已复制。图片在“保存”生成的 ZIP 中：也请一并交给您的 AI 工具。"
+  "The text is copied. Its pictures are in the ZIP that Save makes: give that to your AI tool too.": "文字已复制。图片在“保存”生成的 ZIP 中：也请一并交给您的 AI 工具。",
+  "Still at {time}": "{time} 的画面",
+  "Looking for scenes in {name}: {p}%": "正在查找 {name} 中的场景：{p}%",
+  "There is no picture in this video, only sound.": "此视频没有画面，只有声音。",
+  "It is long: only its first {n} minutes were looked at.": "视频较长：只查看了前 {n} 分钟。",
+  "{n} still from a video of {length}. What is said is not here: choose its subtitles (.srt or .vtt, same name) with it to add that. Check the numbers and names that were read.|{n} stills from a video of {length}. What is said is not here: choose its subtitles (.srt or .vtt, same name) with it to add that. Check the numbers and names that were read.": {
+    "other": "从 {length} 的视频中取出 {n} 个画面。视频中说的话不在这里：请同时选择其字幕（同名 .srt 或 .vtt）以加入。请核对读出的数字和名称。"
+  },
+  "{n} still from a video of {length}, with what is said from {name}. Check the numbers and names that were read.|{n} stills from a video of {length}, with what is said from {name}. Check the numbers and names that were read.": {
+    "other": "从 {length} 的视频中取出 {n} 个画面，说话内容来自 {name}。请核对读出的数字和名称。"
+  },
+  "This video cannot be played on this device, so it cannot be read. Save it as MP4 (H.264) and try again; on an iPhone, record with Settings, Camera, Formats, Most Compatible.": "此设备无法播放该视频，因此无法读取。请另存为 MP4 (H.264) 后重试；在 iPhone 上，请用“设置”、“相机”、“格式”、“兼容性最佳”录制。",
+  "It has {all} scenes: {n} of them are here, spread over the whole video.": "共有 {all} 个场景：这里有 {n} 个，分布于整段视频。",
+  "Bytes": "字节",
+  "It holds {all} files: only the first {n} were read.": "其中有 {all} 个文件：只读取了前 {n} 个。",
+  "It is large: only its first {n} nodes are here.": "内容较多：这里只有前 {n} 个节点。",
+  "It is {what}: there is no text in it.": "这是{what}：其中没有文字。",
+  "Latitude": "纬度",
+  "Longitude": "经度",
+  "Method": "方法",
+  "Status": "状态",
+  "No words were found in this picture: only the picture is here.": "此图片中没有找到文字：这里只有图片。",
+  "Only the beginning is shown here. Save and Copy give all of it.": "这里只显示开头。保存和复制会给出全部内容。",
+  "Turn PDF, Word, Excel, PowerPoint, web pages, books, mail, data, pictures, videos or a ZIP of them into Markdown text for AI tools and notes.": "将 PDF、Word、Excel、PowerPoint、网页、书籍、邮件、数据、图片、视频或它们的 ZIP 转成 Markdown 文本，供 AI 工具和笔记使用。",
+  "a 3D model": "3D 模型",
+  "a medical image": "医学影像",
+  "it is a ZIP in a ZIP in a ZIP: unpack it first": "这是多层嵌套的 ZIP：请先解压",
+  "there is no preview picture in this RAW photo": "此 RAW 照片中没有预览图",
+  "{n} file in the ZIP has no text PDFBrick can read: {names}|{n} files in the ZIP have no text PDFBrick can read: {names}": {
+    "other": "ZIP 中有 {n} 个文件没有 PDFBrick 能读取的文字：{names}"
+  },
+  "it stood still for {n} seconds, so it was skipped": "{n} 秒没有进展，已跳过",
+  "Stopped.": "已停止。"
 }

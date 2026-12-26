@@ -10569,7 +10569,6 @@
     "other": "শেয়ার করার আগে দেখুন: {n}টি নম্বর ব্যাংক কার্ডের মতো।"
   },
   "Markdown": "Markdown",
-  "No words were found in this picture.": "এই ছবিতে কোনো লেখা পাওয়া যায়নি।",
   "Open, Combine, Convert to PDF, Markdown and Edit web pages with PDFBrick. Windows 11 shows them under Show more options.": "PDFBrick দিয়ে খুলুন, একত্র করুন, PDF-এ রূপান্তর করুন, Markdown বানান এবং ওয়েব পেজ সম্পাদনা করুন। Windows 11-এ এগুলো «আরও বিকল্প দেখান»-এর নিচে থাকে।",
   "PDFBrick cannot read this kind of file as text.": "PDFBrick এই ধরনের ফাইল লেখা হিসেবে পড়তে পারে না।",
   "Reading the text in {name}…": "{name}-এর লেখা পড়া হচ্ছে…",
@@ -10578,17 +10577,12 @@
   "Text for AI tools, with its headings and tables": "শিরোনাম ও টেবিলসহ AI টুলের জন্য লেখা",
   "The book is very long: only its first part is here.": "বইটি খুব বড়: এখানে শুধু প্রথম অংশ আছে।",
   "The text as Markdown": "Markdown হিসেবে লেখা",
-  "Turn PDF, Word, Excel, PowerPoint, web pages, books, mail, pictures or a ZIP of them into Markdown text for AI tools and notes.": "PDF, Word, Excel, PowerPoint, ওয়েব পেজ, বই, মেইল, ছবি বা এগুলোর ZIP-কে AI টুল ও নোটের জন্য Markdown লেখায় বদলান।",
   "hidden": "লুকানো",
   "it needs a password: open it in PDFBrick and save it without one": "পাসওয়ার্ড লাগবে: PDFBrick-এ খুলে পাসওয়ার্ড ছাড়া সেভ করুন",
   "there is nothing in it": "এর ভেতরে কিছু নেই",
   "{n} comment was left out.|{n} comments were left out.": {
     "one": "{n}টি মন্তব্য বাদ পড়েছে।",
     "other": "{n}টি মন্তব্য বাদ পড়েছে।"
-  },
-  "{n} file in the ZIP was left out: it is of another kind, or past the first 200.|{n} files in the ZIP were left out: they are of another kind, or past the first 200.": {
-    "one": "ZIP-এর {n}টি ফাইল বাদ পড়েছে: অন্য ধরনের, বা প্রথম ২০০-এর পরে।",
-    "other": "ZIP-এর {n}টি ফাইল বাদ পড়েছে: অন্য ধরনের, বা প্রথম ২০০-এর পরে।"
   },
   "{n} hidden slide is in it.|{n} hidden slides are in it.": {
     "one": "এতে {n}টি লুকানো স্লাইড আছে।",
@@ -10602,5 +10596,40 @@
   "No pictures": "ছবি ছাড়া",
   "16 greys, 4-bit": "১৬ ধূসর, ৪-বিট",
   "Black and white, 1-bit": "সাদা-কালো, ১-বিট",
-  "The text is copied. Its pictures are in the ZIP that Save makes: give that to your AI tool too.": "লেখা কপি হয়েছে। এর ছবিগুলো সংরক্ষণ করলে যে ZIP হয় তাতে আছে: সেটিও আপনার AI টুলে দিন।"
+  "The text is copied. Its pictures are in the ZIP that Save makes: give that to your AI tool too.": "লেখা কপি হয়েছে। এর ছবিগুলো সংরক্ষণ করলে যে ZIP হয় তাতে আছে: সেটিও আপনার AI টুলে দিন।",
+  "Still at {time}": "{time}-এর ছবি",
+  "Looking for scenes in {name}: {p}%": "{name}-এ দৃশ্য খোঁজা হচ্ছে: {p}%",
+  "There is no picture in this video, only sound.": "এই ভিডিওতে ছবি নেই, শুধু শব্দ আছে।",
+  "It is long: only its first {n} minutes were looked at.": "এটি লম্বা: শুধু প্রথম {n} মিনিট দেখা হয়েছে।",
+  "{n} still from a video of {length}. What is said is not here: choose its subtitles (.srt or .vtt, same name) with it to add that. Check the numbers and names that were read.|{n} stills from a video of {length}. What is said is not here: choose its subtitles (.srt or .vtt, same name) with it to add that. Check the numbers and names that were read.": {
+    "one": "{length} দৈর্ঘ্যের ভিডিও থেকে {n}টি ছবি। এতে যা বলা হয়েছে তা এখানে নেই: যোগ করতে এর সাবটাইটেলও (.srt বা .vtt, একই নাম) বেছে নিন। পড়া সংখ্যা ও নাম মিলিয়ে নিন।",
+    "other": "{length} দৈর্ঘ্যের ভিডিও থেকে {n}টি ছবি। এতে যা বলা হয়েছে তা এখানে নেই: যোগ করতে এর সাবটাইটেলও (.srt বা .vtt, একই নাম) বেছে নিন। পড়া সংখ্যা ও নাম মিলিয়ে নিন।"
+  },
+  "{n} still from a video of {length}, with what is said from {name}. Check the numbers and names that were read.|{n} stills from a video of {length}, with what is said from {name}. Check the numbers and names that were read.": {
+    "one": "{length} দৈর্ঘ্যের ভিডিও থেকে {n}টি ছবি, যা বলা হয়েছে তা {name} থেকে। পড়া সংখ্যা ও নাম মিলিয়ে নিন।",
+    "other": "{length} দৈর্ঘ্যের ভিডিও থেকে {n}টি ছবি, যা বলা হয়েছে তা {name} থেকে। পড়া সংখ্যা ও নাম মিলিয়ে নিন।"
+  },
+  "This video cannot be played on this device, so it cannot be read. Save it as MP4 (H.264) and try again; on an iPhone, record with Settings, Camera, Formats, Most Compatible.": "এই ভিডিও এই ডিভাইসে চালানো যায় না, তাই পড়াও যায় না। MP4 (H.264) হিসেবে সংরক্ষণ করে আবার চেষ্টা করুন; iPhone-এ সেটিংস, ক্যামেরা, ফরম্যাট, সবচেয়ে সামঞ্জস্যপূর্ণ বেছে রেকর্ড করুন।",
+  "It has {all} scenes: {n} of them are here, spread over the whole video.": "এতে {all}টি দৃশ্য আছে: পুরো ভিডিও জুড়ে {n}টি এখানে।",
+  "Bytes": "বাইট",
+  "It holds {all} files: only the first {n} were read.": "এতে {all}টি ফাইল আছে: শুধু প্রথম {n}টি পড়া হয়েছে।",
+  "It is large: only its first {n} nodes are here.": "এটি বড়: শুধু প্রথম {n}টি নোড এখানে।",
+  "It is {what}: there is no text in it.": "এটি {what}: এতে কোনো লেখা নেই।",
+  "Latitude": "অক্ষাংশ",
+  "Longitude": "দ্রাঘিমাংশ",
+  "Method": "পদ্ধতি",
+  "Status": "অবস্থা",
+  "No words were found in this picture: only the picture is here.": "এই ছবিতে কোনো শব্দ পাওয়া যায়নি: শুধু ছবিটি এখানে।",
+  "Only the beginning is shown here. Save and Copy give all of it.": "এখানে শুধু শুরুটা দেখানো হয়েছে। সংরক্ষণ ও কপি পুরোটাই দেয়।",
+  "Turn PDF, Word, Excel, PowerPoint, web pages, books, mail, data, pictures, videos or a ZIP of them into Markdown text for AI tools and notes.": "PDF, Word, Excel, PowerPoint, ওয়েব পাতা, বই, মেইল, ডেটা, ছবি, ভিডিও বা এগুলোর ZIP-কে AI টুল ও নোটের জন্য Markdown লেখায় বদলান।",
+  "a 3D model": "একটি 3D মডেল",
+  "a medical image": "একটি চিকিৎসা ছবি",
+  "it is a ZIP in a ZIP in a ZIP: unpack it first": "এটি ZIP-এর ভেতরে ZIP-এর ভেতরে ZIP: আগে খুলে নিন",
+  "there is no preview picture in this RAW photo": "এই RAW ছবিতে কোনো প্রিভিউ ছবি নেই",
+  "{n} file in the ZIP has no text PDFBrick can read: {names}|{n} files in the ZIP have no text PDFBrick can read: {names}": {
+    "one": "ZIP-এর {n}টি ফাইলে PDFBrick পড়তে পারে এমন লেখা নেই: {names}",
+    "other": "ZIP-এর {n}টি ফাইলে PDFBrick পড়তে পারে এমন লেখা নেই: {names}"
+  },
+  "it stood still for {n} seconds, so it was skipped": "{n} সেকেন্ড ধরে এগোয়নি, তাই বাদ দেওয়া হয়েছে",
+  "Stopped.": "থামানো হয়েছে।"
 }

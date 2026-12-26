@@ -25,7 +25,7 @@ export const ABOUT: Record<string, string> = {
   get stamp() { return t('Stamp Approved, Paid, Draft or your own words, with the date, in a corner or the middle.'); },
   get toc() { return t('A contents page at the start, made from the headings, where each entry jumps to its page.'); },
   get 'auto-crop'() { return t('Trim the empty white margins round each page, for reading on a small screen.'); },
-  get 'to-markdown'() { return t('Turn PDF, Word, Excel, PowerPoint, web pages, books, mail, pictures or a ZIP of them into Markdown text for AI tools and notes.'); },
+  get 'to-markdown'() { return t('Turn PDF, Word, Excel, PowerPoint, web pages, books, mail, data, pictures, videos or a ZIP of them into Markdown text for AI tools and notes.'); },
   get 'text-to-pdf'() { return t('Turn text and Markdown files into PDFs. Markdown keeps its headings, lists and code.'); },
   get 'dark-copy'() { return t('A copy with light text on dark pages, easier on the eyes at night. Text stays searchable.'); },
   get 'word-count'() { return t('Count the words, characters and pages, and see how long it takes to read.'); },

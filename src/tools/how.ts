@@ -2582,8 +2582,16 @@ export const HOW: Record<string, How> = {
   "steps": "<svg class=\"how-fig\" viewBox=\"0 0 360 74\" role=\"img\" aria-label=\"Read each file → Find structure → Write .md\" font-family=\"inherit\"><circle cx=\"60.0\" cy=\"22\" r=\"15\" fill=\"var(--surface,#fff)\" stroke=\"var(--accent,#A6321F)\" stroke-width=\"1.5\"/><text x=\"60.0\" y=\"27\" font-size=\"13\" fill=\"var(--accent,#A6321F)\" text-anchor=\"middle\" font-weight=\"700\">1</text><text x=\"60.0\" y=\"55\" font-size=\"12\" fill=\"var(--text,#1D1D1F)\" text-anchor=\"middle\" font-weight=\"500\">Read each</text><text x=\"60.0\" y=\"69\" font-size=\"12\" fill=\"var(--text,#1D1D1F)\" text-anchor=\"middle\" font-weight=\"500\">file</text><path d=\"M80.0 22 L160.0 22 M154.7 24.9 L160.0 22 L154.7 19.1\" fill=\"none\" stroke=\"var(--muted,#636366)\" stroke-width=\"1.6\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><circle cx=\"180.0\" cy=\"22\" r=\"15\" fill=\"var(--surface,#fff)\" stroke=\"var(--accent,#A6321F)\" stroke-width=\"1.5\"/><text x=\"180.0\" y=\"27\" font-size=\"13\" fill=\"var(--accent,#A6321F)\" text-anchor=\"middle\" font-weight=\"700\">2</text><text x=\"180.0\" y=\"55\" font-size=\"12\" fill=\"var(--text,#1D1D1F)\" text-anchor=\"middle\" font-weight=\"500\">Find</text><text x=\"180.0\" y=\"69\" font-size=\"12\" fill=\"var(--text,#1D1D1F)\" text-anchor=\"middle\" font-weight=\"500\">structure</text><path d=\"M200.0 22 L280.0 22 M274.7 24.9 L280.0 22 L274.7 19.1\" fill=\"none\" stroke=\"var(--muted,#636366)\" stroke-width=\"1.6\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><circle cx=\"300.0\" cy=\"22\" r=\"15\" fill=\"var(--accent,#A6321F)\" stroke=\"var(--accent,#A6321F)\" stroke-width=\"1.5\"/><text x=\"300.0\" y=\"27\" font-size=\"13\" fill=\"var(--on-accent,#fff)\" text-anchor=\"middle\" font-weight=\"700\">3</text><text x=\"300.0\" y=\"55\" font-size=\"12\" fill=\"var(--text,#1D1D1F)\" text-anchor=\"middle\" font-weight=\"500\">Write</text><text x=\"300.0\" y=\"69\" font-size=\"12\" fill=\"var(--text,#1D1D1F)\" text-anchor=\"middle\" font-weight=\"500\">.md</text></svg>",
   "more": [
    [
+    "Any file, any size",
+    "Documents, sheets, slides, data, maps, packet captures, code, logs, books, mail and ZIPs, also a ZIP in a ZIP. A file with no text in it, such as a program or a 3D model, says so. A very long text shows only its beginning; Save and Copy give all of it."
+   ],
+   [
     "What is kept",
     "Headings, lists, tables, links and notes. Fonts, colours and page layout go."
+   ],
+   [
+    "Short videos",
+    "A still for each scene, under its time, with the words on the screen read. Choose its subtitles (.srt or .vtt, same name) with it, and what is said goes under each scene; sound itself is not turned into words. The first hour is looked at."
    ],
    [
     "Pictures",
@@ -2600,12 +2608,17 @@ export const HOW: Record<string, How> = {
    [
     "\"No words were found\"",
     "The file holds no text, or a scan too faint to read."
+   ],
+   [
+    "A video cannot be played",
+    "This device lacks its kind (some iPhone videos). Save it as MP4 (H.264) first."
    ]
   ],
   "code": [
    "src/tools/convert/to-markdown.ts",
    "src/formats/to-markdown.ts",
-   "src/formats/md-pictures.ts"
+   "src/formats/md-pictures.ts",
+   "src/formats/video.ts"
   ]
  },
  "text-to-pdf": {

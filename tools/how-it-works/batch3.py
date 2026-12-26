@@ -231,9 +231,12 @@ card('pdf-to-markdown', 'PDF to Markdown or text', 'Why turn a PDF into Markdown
 
 card('to-markdown', 'Anything to Markdown', 'Why turn files into Markdown?',
   convert('files', 'headings, lists,\ntables found', '.md', 'Word, Excel, PDF', 'scans are read too', 'notes, wikis, AI', 'pages', 'doc'), 'One clean text an AI tool reads well, from almost any file.',
-  ['Read each\nfile', 'Find\nstructure', 'Write\n.md'], ['convert/to-markdown.ts', 'src/formats/to-markdown.ts', 'src/formats/md-pictures.ts'], None,
-  [NEWFILE], [('"No words were found"', 'The file holds no text, or a scan too faint to read.')],
-  [('What is kept', 'Headings, lists, tables, links and notes. Fonts, colours and page layout go.'),
+  ['Read each\nfile', 'Find\nstructure', 'Write\n.md'], ['convert/to-markdown.ts', 'src/formats/to-markdown.ts', 'src/formats/md-pictures.ts', 'src/formats/video.ts'], None,
+  [NEWFILE], [('"No words were found"', 'The file holds no text, or a scan too faint to read.'),
+    ('A video cannot be played', 'This device lacks its kind (some iPhone videos). Save it as MP4 (H.264) first.')],
+  [('Any file, any size', 'Documents, sheets, slides, data, maps, packet captures, code, logs, books, mail and ZIPs, also a ZIP in a ZIP. A file with no text in it, such as a program or a 3D model, says so. A very long text shows only its beginning; Save and Copy give all of it.'),
+   ('What is kept', 'Headings, lists, tables, links and notes. Fonts, colours and page layout go.'),
+   ('Short videos', 'A still for each scene, under its time, with the words on the screen read. Choose its subtitles (.srt or .vtt, same name) with it, and what is said goes under each scene; sound itself is not turned into words. The first hour is looked at.'),
    ('Pictures', 'Leave them out, or keep them in a folder beside the text: as they are, smaller, in 16 greys or in black and white. Each choice shows its size. A chart a PDF draws with lines is not a picture, so it is not among them.')])
 
 card('text-to-pdf', 'Text or Markdown to PDF', 'How does a text file become a tidy PDF?',

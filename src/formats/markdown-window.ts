@@ -5,6 +5,8 @@ import { sizeText } from '../library/files';
 import type { In, Md } from './to-markdown';
 import type { PicStyle } from './md-pictures';
 
+/** How much of a text the box shows. */
+const SHOWN = 200_000, SHOWN_LINES = 3000;
 const svg = (d: string) => `<svg class="ico" viewBox="0 0 24 24" aria-hidden="true">${d}</svg>`;
 /** `pick`: asks for more files (none: no button for it). */
 export async function markdownWindow(files: In[], pick?: () => Promise<In[]>) {
@@ -18,7 +20,7 @@ export async function markdownWindow(files: In[], pick?: () => Promise<In[]>) {
   document.body.append(wrap);
   const $ = <T extends HTMLElement>(s: string) => wrap.querySelector<T>(s)!, text = $<HTMLTextAreaElement>('.mdwin-text');
   type Made = Awaited<ReturnType<typeof M.withPictures>>;
-  let list: Md[] = [], on = -1, style: PicStyle = 'none', from = 0; const made = new Map<PicStyle, Made>();
+  let list: Md[] = [], on = -1, style: PicStyle = 'none', from = 0; const made = new Map<PicStyle, Made>(), counted = new Map<number, number>();
   const STYLES: [PicStyle, string][] = [['none', t('No pictures')], ['keep', t('As they are')], ['small', t('Smaller')], ['gray', t('16 greys, 4-bit')], ['bw', t('Black and white, 1-bit')]];
   const sizeOf = (l: Made) => l.reduce((n, f) => n + f.bytes.length + f.pictures.reduce((m, p) => m + p.bytes.length, 0), 0);
   const close = () => { stop.abort(); wrap.remove(); removeEventListener('keydown', key, true); was?.focus?.(); };
@@ -34,10 +36,14 @@ export async function markdownWindow(files: In[], pick?: () => Promise<In[]>) {
     const many = list.length > 1, md = good().length ? now() : '';
     $('.mdwin-files').hidden = !many;
     $('.mdwin-files').innerHTML = many ? [`<button class="press" role="option" data-f="-1" aria-selected="${on < 0}">${esc(t('All in one'))}</button>`, ...list.map((m, i) => `<button class="press${m.md || m.pics?.length ? '' : ' no'}" role="option" data-f="${i}" aria-selected="${on === i}" dir="auto">${esc(m.from.split('/').pop()!)}</button>`)].join('') : '';
-    text.value = md; text.scrollTop = 0;
-    const notes = (on < 0 ? list : [list[on]]).flatMap(m => m.notes.map(n => (many && on < 0 ? `${m.from.split('/').pop()}: ${n}` : n)));
+    /* (a box with 10 MB in it stops the window for minutes: the beginning is shown, Save and Copy give all of it) */
+    let end = md.length <= SHOWN ? md.length : md.lastIndexOf('\n', SHOWN) > SHOWN / 2 ? md.lastIndexOf('\n', SHOWN) : SHOWN;
+    for (let k = 0, at = -1; k < SHOWN_LINES && (at = md.indexOf('\n', at + 1)) >= 0 && at < end; k++) if (k === SHOWN_LINES - 1) end = at;
+    const all = end >= md.length - 1;
+    text.value = all ? md : md.slice(0, end); text.scrollTop = 0;
+    const notes = [...(all ? [] : [t('Only the beginning is shown here. Save and Copy give all of it.')]), ...(on < 0 ? list : [list[on]]).flatMap(m => m.notes.map(n => (many && on < 0 ? `${m.from.split('/').pop()}: ${n}` : n)))];
     $('.mdwin-notes').hidden = !notes.length; $('.mdwin-notes').innerHTML = notes.map(n => `<li>${esc(n)}</li>`).join('');
-    const words = (md.match(/[\p{L}\p{N}]+/gu) ?? []).length; $('.mdwin-size').textContent = md ? `${tn(words, '{n} word', '{n} words')} · ${sizeText(from)} → ${sizeText(sizeOf(chosen()))}` : '';
+    const words = counted.get(on) ?? (md.match(/[\p{L}\p{N}]+/gu) ?? []).length; counted.set(on, words); $('.mdwin-size').textContent = md ? `${tn(words, '{n} word', '{n} words')} · ${sizeText(from)} → ${sizeText(sizeOf(chosen()))}` : '';
     for (const b of ['[data-save]', '[data-copy]']) $<HTMLButtonElement>(b).disabled = !md;
   };
   wrap.addEventListener('click', async e => {
@@ -45,7 +51,7 @@ export async function markdownWindow(files: In[], pick?: () => Promise<In[]>) {
     if (el.closest('[data-x]')) close();
     else if (el.closest('[data-pic]')) { style = el.closest<HTMLElement>('[data-pic]')!.dataset.pic as PicStyle; drawPics(); draw(); $(`[data-pic="${style}"]`).focus(); }
     else if (f) { on = Number(f.dataset.f); draw(); $(`[data-f="${on}"]`).focus(); }
-    else if (el.closest('[data-copy]')) { try { await navigator.clipboard.writeText(now()); toast(chosen().some(x => x.pictures.length) ? t('The text is copied. Its pictures are in the ZIP that Save makes: give that to your AI tool too.') : t('Copied. Paste it into your AI tool.')); } catch { text.select(); toast(t('The text could not be copied.'), 'bad'); } }
+    else if (el.closest('[data-copy]')) { try { await navigator.clipboard.writeText(now()); toast(chosen().some(x => x.pictures.length) ? t('The text is copied. Its pictures are in the ZIP that Save makes: give that to your AI tool too.') : t('Copied. Paste it into your AI tool.')); } catch { if (text.value.length === now().length) text.select(); toast(t('The text could not be copied.'), 'bad'); } }
     else if (el.closest('[data-save]')) {
       const l = chosen(), pics = l.flatMap(x => x.pictures);
       if (pics.length) {

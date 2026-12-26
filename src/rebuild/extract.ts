@@ -507,7 +507,7 @@ function letterItem(text: string): number | null {
 }
 
 
-export async function extract(r: Renderer, bytes: Uint8Array, opts: { pictures: boolean; pageImages: boolean; dpi?: number; /** the text is laid over a picture of its page, so it stays where it shows, lying or not */ asShown?: boolean; /** only these pages, from 0, in order; none: all */ only?: number[]; /** a copy of what the pages show: words nobody sees are left out, and what is filled in in a form is in its place */ seen?: boolean }, progress?: (i: number, n: number) => void): Promise<RDoc> {
+export async function extract(r: Renderer, bytes: Uint8Array, opts: { pictures: boolean; pageImages: boolean; /** told before each page (from 0); what it throws stops the reading */ page?: (i: number, n: number) => void; dpi?: number; /** the text is laid over a picture of its page, so it stays where it shows, lying or not */ asShown?: boolean; /** only these pages, from 0, in order; none: all */ only?: number[]; /** a copy of what the pages show: words nobody sees are left out, and what is filled in in a form is in its place */ seen?: boolean }, progress?: (i: number, n: number) => void): Promise<RDoc> {
   const unseen = new Set<number>();
   if (opts.seen) {
     const given = bytes; bytes = await (await import('../secure/clean')).onlySeen(bytes);
@@ -533,6 +533,7 @@ export async function extract(r: Renderer, bytes: Uint8Array, opts: { pictures: 
     const fileKey = `rebuild:${keyOf(bytes)}`;
     const which = opts.only ?? doc.pages.map((_, i) => i);
     for (const i of which) {
+      opts.page?.(which.indexOf(i), which.length);
       const pg = doc.pages[i];
       /* the letters read one by one (text-chars.ts: the file's own spaces, true sizes, no doubled pieces); else the
          page engine's runs */
