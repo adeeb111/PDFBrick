@@ -11169,7 +11169,6 @@
     "many": "{n} imágenes están listas.",
     "other": "{n} imágenes están listas."
   },
-  "A file of more than 500 MB cannot be sent this way.": "Un archivo de más de 500 MB no se puede enviar así.",
   "Connected to your PC.": "Conectado a tu PC.",
   "Connecting…": "Conectando…",
   "Files from my phone": "Archivos de mi teléfono",
@@ -11177,7 +11176,6 @@
   "It could not be sent.": "No se pudo enviar.",
   "New code": "Código nuevo",
   "On your PC, open pdfbrick.com/app and choose From my phone. Point the camera at the code.": "En tu PC, abre pdfbrick.com/app y elige Desde mi teléfono. Apunta la cámara al código.",
-  "Pick files on the phone. They open here.": "Elige archivos en el teléfono. Se abren aquí.",
   "Pick the files": "Elige los archivos",
   "Point the phone's camera here": "Apunta aquí la cámara del teléfono",
   "Scan the code again": "Escanear el código otra vez",
@@ -11293,5 +11291,15 @@
     "other": "{n} archivos del ZIP no tienen texto que PDFBrick pueda leer: {names}"
   },
   "it stood still for {n} seconds, so it was skipped": "no ha avanzado en {n} segundos, así que se ha omitido",
-  "Stopped.": "Detenido."
+  "Stopped.": "Detenido.",
+  "This code cannot be read. Show a new one on the PC.": "No se puede leer este código. Muestra uno nuevo en el PC.",
+  "Straight from this phone to the PC. Nothing is put online.": "Directo de este teléfono al PC. No se sube nada a internet.",
+  "{name} is too large for this PC.": "{name} es demasiado grande para este PC.",
+  "Did not arrive: {names}": "No llegó: {names}",
+  "Keep this page open until it is done.": "Deja esta página abierta hasta que termine.",
+  "Open PDFBrick": "Abrir PDFBrick",
+  "The PC could not keep {name}. Its disk may be full.": "El PC no pudo guardar {name}. Puede que su disco esté lleno.",
+  "Nothing moved for a minute, so it was stopped.": "No hubo avance durante un minuto, así que se detuvo.",
+  "Pick files on the phone. They are kept on this PC.": "Elige archivos en el teléfono. Se guardan en este PC.",
+  "Send files to your PC": "Envía archivos a tu PC"
 }

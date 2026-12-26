@@ -13161,7 +13161,6 @@
     "many": "{n} صورة جاهزة.",
     "other": "{n} صورة جاهزة."
   },
-  "A file of more than 500 MB cannot be sent this way.": "لا يمكن إرسال ملف أكبر من 500 ميغابايت بهذه الطريقة.",
   "Connected to your PC.": "متصل بحاسوبك.",
   "Connecting…": "جارٍ الاتصال…",
   "Files from my phone": "ملفات من هاتفي",
@@ -13169,7 +13168,6 @@
   "It could not be sent.": "تعذّر الإرسال.",
   "New code": "رمز جديد",
   "On your PC, open pdfbrick.com/app and choose From my phone. Point the camera at the code.": "على حاسوبك، افتح pdfbrick.com/app واختر «من هاتفي». ثم وجّه الكاميرا نحو الرمز.",
-  "Pick files on the phone. They open here.": "اختر الملفات على الهاتف. ستُفتح هنا.",
   "Pick the files": "اختر الملفات",
   "Point the phone's camera here": "وجّه كاميرا الهاتف إلى هنا",
   "Scan the code again": "امسح الرمز مجددًا",
@@ -13309,5 +13307,15 @@
     "other": "{n} ملف في ZIP بلا نص يستطيع PDFBrick قراءته: {names}"
   },
   "it stood still for {n} seconds, so it was skipped": "توقف عن التقدم مدة {n} ثانية، لذا جرى تخطيه",
-  "Stopped.": "توقف."
+  "Stopped.": "توقف.",
+  "This code cannot be read. Show a new one on the PC.": "تعذرت قراءة هذا الرمز. اعرض رمزًا جديدًا على الكمبيوتر.",
+  "Straight from this phone to the PC. Nothing is put online.": "مباشرة من هذا الهاتف إلى الكمبيوتر. لا يُرفع شيء إلى الإنترنت.",
+  "{name} is too large for this PC.": "{name} أكبر من أن يستقبله هذا الكمبيوتر.",
+  "Did not arrive: {names}": "لم يصل: {names}",
+  "Keep this page open until it is done.": "أبقِ هذه الصفحة مفتوحة حتى ينتهي الإرسال.",
+  "Open PDFBrick": "افتح PDFBrick",
+  "The PC could not keep {name}. Its disk may be full.": "تعذر على الكمبيوتر حفظ {name}. ربما امتلأ قرصه.",
+  "Nothing moved for a minute, so it was stopped.": "لم يتقدم شيء لمدة دقيقة، لذا أُوقف الإرسال.",
+  "Pick files on the phone. They are kept on this PC.": "اختر الملفات على الهاتف. تُحفظ على هذا الكمبيوتر.",
+  "Send files to your PC": "أرسل ملفات إلى الكمبيوتر"
 }

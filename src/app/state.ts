@@ -33,7 +33,9 @@ export const renderer = new Renderer(true);
 if (typeof window !== 'undefined') {
   /* (a stand-in renderer in the tests may have no warm) */
   const warm = () => { try { (renderer as { warm?: () => void }).warm?.(); } catch { /* it starts on first use instead */ } };
-  if ('requestIdleCallback' in window) (window as unknown as { requestIdleCallback(f: () => void, o: object): void }).requestIdleCallback(warm, { timeout: 3000 });
+  /* (a phone that only sends files to a PC shows no PDF: src/pair) */
+  if (location.hash.startsWith('#pair=')) { /* it starts on first use */ }
+  else if ('requestIdleCallback' in window) (window as unknown as { requestIdleCallback(f: () => void, o: object): void }).requestIdleCallback(warm, { timeout: 3000 });
   else setTimeout(warm, 500);
 }
 /* a document the PDF engine could not open again after it was started again is named, not left blank */

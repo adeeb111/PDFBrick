@@ -5,7 +5,16 @@ import { esc, toast } from '../app/dom';
 import { state, controller } from '../app/state';
 import { WEB_APP } from '../phone/link';
 import { t } from '../i18n/i18n';
-import { Pair, newCode, codeLink } from './link';
+import { downloadBlob } from './keep';
+import { readPaths, showInFolder } from '../app/native';
+import { ALL_EXTS, BY_CONTENT } from '../formats/registry';
+import { sizeText } from '../library/files';
+import { Pair, newCode, codeLink, type Got } from './link';
+import { keeps } from './keep';
+
+/** One PDFBrick opens (told by its name), and not so large that opening it by itself would be a surprise. */
+const opens = (g: Got) => { const e = /\.([^.]+)$/.exec(g.name)?.[1].toLowerCase() ?? ''; return e === 'pdf' || (ALL_EXTS as readonly string[]).includes(e) || (BY_CONTENT as readonly string[]).includes(e); };
+const BY_ITSELF = 200 * 1024 * 1024;
 
 let now: Pair | null = null;
 export function openPairWindow() {
@@ -13,10 +22,12 @@ export function openPairWindow() {
   const wrap = document.createElement('div'); wrap.className = 'dialog-wrap';
   wrap.innerHTML = `<div class="dialog phone pairwin" role="dialog" aria-modal="true" aria-label="${esc(t('Files from my phone'))}"><h2>${esc(t('Files from my phone'))}</h2><div class="pairbody"></div><div class="row"><button class="secondary press" data-x>${esc(t('Close'))}</button></div></div>`;
   document.body.append(wrap);
-  const box = wrap.querySelector<HTMLElement>('.pairbody')!, got: string[] = [];
+  const box = wrap.querySelector<HTMLElement>('.pairbody')!, got: Got[] = [], bad: string[] = [];
   let pair: Pair, bar = '';
   const close = () => { pair.stop(); now = null; wrap.remove(); removeEventListener('keydown', key, true); };
-  const key = (e: KeyboardEvent) => { if (e.key === 'Escape') { e.preventDefault(); close(); } };
+  const key = (e: KeyboardEvent) => { if (e.key === 'Escape') { e.preventDefault(); /* (a key pressed by chance does not end a file on its way) */ if (!pair.taking) close(); } };
+  const save = (g: Got) => downloadBlob(g.name, g.blob!);
+  const open = async (g: Got) => { const f = g.path ? await readPaths([g.path]) : [{ name: g.name, bytes: new Uint8Array(await g.blob!.arrayBuffer()) }]; if (f.length) await (await import('../app/actions')).openFiles(f); if (wrap.isConnected && pair.state === 'on') draw(); };
   const said = (h: string) => `<p class="pairsay" role="status">${h}</p>`;
   const draw = () => {
     if (pair.state === 'waiting') return;
@@ -24,7 +35,9 @@ export function openPairWindow() {
     if (pair.state === 'on') {
       const id = state.activeDoc, name = id ? controller.get(id).name : '';
       box.innerHTML = said(`<i class="pairdot"></i>${esc(t('Your phone is connected'))}`) + bar
-        + (got.length ? `<ul class="pairgot">${got.map(n => `<li><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12 5 5 9-10"/></svg><span dir="auto">${esc(n)}</span></li>`).join('')}</ul>` : `<p class="hint">${esc(t('Pick files on the phone. They open here.'))}</p>`)
+        + (got.length ? `<ul class="pairgot">${got.map((g, i) => `<li><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12 5 5 9-10"/></svg><span dir="auto">${esc(g.name)}</span><small>${esc(sizeText(g.size))}</small>${opens(g) ? `<button class="lnk" data-open="${i}">${esc(t('Open'))}</button>` : ''}${g.path ? '' : `<button class="lnk" data-keep="${i}">${esc(t('Save'))}</button>`}</li>`).join('')}</ul>` : `<p class="hint">${esc(t('Pick files on the phone. They are kept on this PC.'))}</p>`)
+        + (bad.length ? `<p class="hint pairbad" role="status">${esc(t('Did not arrive: {names}', { names: bad.join(', ') }))}</p>` : '')
+        + (got.some(g => g.path) ? `<button class="secondary press" data-folder>${esc(t('Show in folder'))}</button>` : '')
         + (id ? `<button class="secondary press" data-send="${esc(id)}">${esc(t('Send {name} to the phone', { name }))}</button>` : '');
       return;
     }
@@ -38,7 +51,13 @@ export function openPairWindow() {
     pair = now = new Pair(code, 'pc', {
       state: draw,
       progress: (d, of, sending, name) => { const p = Math.round(d / Math.max(1, of) * 100); if (p === last && p < 100) return; last = p; bar = p < 100 ? `<div class="pairbar"><span dir="auto">${esc(sending ? t('Sending {name}', { name }) : name)}</span><i><b style="width:${p}%"></b></i></div>` : ''; draw(); },
-      file: f => { got.unshift(f.name); bar = ''; draw(); void import('../app/actions').then(A => A.openFiles([{ name: f.name, bytes: f.bytes }])).then(() => { if (wrap.isConnected && pair.state === 'on') draw(); }); },
+...keeps(),
+      lost: n => { bar = ''; last = 0; if (!bad.includes(n)) bad.unshift(n); draw(); },
+      file: f => {
+        got.unshift(f); const k = bad.indexOf(f.name); if (k >= 0) bad.splice(k, 1); bar = ''; last = 0; draw();
+        /* (one sent by itself opens; of several, only when asked: thirty photos are not thirty tabs) */
+        if (opens(f) && f.alone && f.size <= BY_ITSELF) void open(f); else if (!f.path) save(f);
+      },
     });
     void pair.start();
   };
@@ -47,6 +66,9 @@ export function openPairWindow() {
     const el = e.target as Element;
     if (el.closest('[data-x]')) close();
     else if (el.closest('[data-again]')) begin();
+    else if (el.closest('[data-open]')) void open(got[Number(el.closest<HTMLElement>('[data-open]')!.dataset.open)]);
+    else if (el.closest('[data-keep]')) save(got[Number(el.closest<HTMLElement>('[data-keep]')!.dataset.keep)]);
+    else if (el.closest('[data-folder]')) void showInFolder(got.find(g => g.path)!.path!);
     else if (el.closest('[data-send]')) {
       const id = el.closest<HTMLElement>('[data-send]')!.dataset.send!; if (!controller.list().some(d => d.id === id)) return;
       const bytes = await (await import('../app/sign')).shareBytes(id); if (!bytes) return;

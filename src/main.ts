@@ -54,6 +54,11 @@ async function startApp() {
   if (new URLSearchParams(location.search).get('audience') === '1') { (await import('./workspaces/audience')).mountAudience(); return; }
   /* the window that shows what will go to an AI model, opened by the desktop app (ai.rs) */
   if (new URLSearchParams(location.search).get('aisend') === '1') { await (await import('./ai/send-window')).mountSend(); return; }
+  /* a PC's "From my phone" code read with the phone's own camera: only a page to send files with (src/pair) */
+  if (location.hash.startsWith('#pair=') && wantsMobile()) {
+    const [L, P] = await Promise.all([import('./pair/link'), import('./pair/phone')]);
+    if (L.pairReady()) { const code = L.readCode(location.hash, ''); history.replaceState(null, '', location.pathname + location.search); P.sendPage(document.getElementById('app')!, code); return; }
+  }
   // started with a file (double-click, Open with): show that it is opening instead of the start screen
   const opening = (window as unknown as { __PDFBRICK_OPENING__?: string[] }).__PDFBRICK_OPENING__;
   if (opening?.length) void import('./app/opening').then(m => m.showOpening(opening));

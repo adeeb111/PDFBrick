@@ -4,12 +4,14 @@
 // cannot read it or put itself in between.
 
 /** The service's address (wss://…). Empty: there is none yet, and nothing in the app offers this. */
-export const PAIR: string = '';
+export const PAIR: string = 'wss://pdfbrick-pair.orkoadeeb.workers.dev';
 const HERE = PAIR || (import.meta.env.DEV ? 'ws://localhost:8787' : '');
 export const pairReady = () => !!HERE && typeof RTCPeerConnection === 'function' && !!globalThis.crypto?.subtle;
 
-const CHUNK = 64 * 1024, HIGH = 4 * 1024 * 1024;
-/** The largest file taken: it is held in memory while it arrives. */
+const CHUNK = 64 * 1024, HIGH = 4 * 1024 * 1024, TELL = 2 * 1024 * 1024, AHEAD = 16 * 1024 * 1024;
+/** How long a file may stand still, and how long its last part may take to be written down, before it is given up. */
+const STILL_MS = 60_000, KEEP_MS = 10 * 60_000;
+/** The largest file taken where it is held in memory while it arrives (a browser); the Windows app writes it down instead. */
 export const MAX_FILE = 500 * 1024 * 1024;
 
 const b64 = (b: Uint8Array) => btoa(String.fromCharCode(...b)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
@@ -36,8 +38,18 @@ export async function lock(key: string, me: 'pc' | 'phone') {
 }
 
 export type PairState = 'waiting' | 'joining' | 'on' | 'off' | 'failed';
-export interface Got { name: string; type: string; bytes: Uint8Array }
-export interface PairEvents { state?: (s: PairState) => void; file?: (f: Got) => void; progress?: (done: number, of: number, sending: boolean, name: string) => void }
+/** A file that arrived: the file itself, or where it was written. `alone`: it was sent by itself, not as one of several. */
+export interface Got { name: string; type: string; size: number; alone: boolean; blob?: Blob; path?: string }
+/** Where a file goes while it arrives. `end` answers once it is safe there. */
+export interface Sink { part(b: Uint8Array): Promise<void>; end(): Promise<{ blob?: Blob; path?: string }>; drop(): void }
+export interface PairEvents {
+  state?: (s: PairState) => void; file?: (f: Got) => void; progress?: (done: number, of: number, sending: boolean, name: string) => void;
+  /** the largest file this device takes, and where one goes; not given: MAX_FILE, in memory */
+  max?: number; sink?: (name: string, size: number) => Promise<Sink>;
+  /** a file that did not arrive whole or could not be kept */ lost?: (name: string) => void;
+}
+/** Kept by the browser (which puts large ones on the disk itself): 8 MB at a time leaves the page's own memory. */
+export const inMemory = async (): Promise<Sink> => { let all: Blob[] = [], now: Uint8Array[] = [], held = 0; const put = () => { if (held) all.push(new Blob(now as BlobPart[])); now = []; held = 0; }; return { async part(b) { now.push(b); held += b.length; if (held >= 8 << 20) put(); }, async end() { put(); return { blob: new Blob(all) }; }, drop() { all = []; now = []; } }; };
 /** What a name may be on the other device: no folders, nothing hidden. */
 export const safeName = (n: unknown) => String(n ?? '').replace(/[\\/:*?"<>|\u0000-\u001f]+/g, ' ').replace(/^[.\s]+/, '').trim().slice(0, 180) || 'file';
 
@@ -45,10 +57,17 @@ export class Pair {
   state: PairState = 'waiting';
   private ws: WebSocket | null = null; private pc: RTCPeerConnection | null = null; private ch: RTCDataChannel | null = null;
   private lk: Awaited<ReturnType<typeof lock>> | null = null; private early: RTCIceCandidateInit[] = []; private turn: Promise<void> = Promise.resolve();
-  private late = 0; private sending: Promise<void> = Promise.resolve(); private acks: (() => void)[] = [];
-  private inn: { name: string; type: string; size: number; had: number; parts: ArrayBuffer[] } | null = null;
+  private late = 0; private sending: Promise<void> = Promise.resolve();
+  /** what the other one said: the largest file it takes; how much of this file it has written, that it is safe, or why not */
+  private theirMax = MAX_FILE; private kept = 0; private got = false; private no = ''; private woken: (() => void) | null = null;
+  private work: Promise<void> = Promise.resolve();
+  /** the file arriving, and the last one announced, which may still be being written; each has the number its sender gave */
+  private last: Pair['inn'] = null; private mine = 0;
+  private inn: { id: number; name: string; type: string; size: number; had: number; alone: boolean; down: number; told: number; sink?: Sink; dead: boolean } | null = null;
   constructor(private code: Code, private me: 'pc' | 'phone', private on: PairEvents) {}
 
+  /** Whether a file is arriving now. */
+  get taking() { return !!this.inn; }
   private set(s: PairState) { if (this.state === s || this.state === 'off' || this.state === 'failed') return; this.state = s; this.on.state?.(s); }
   async start() {
     this.lk = await lock(this.code.key, this.me);
@@ -88,45 +107,78 @@ export class Pair {
   private channel(ch: RTCDataChannel) {
     this.ch = ch; ch.binaryType = 'arraybuffer'; ch.bufferedAmountLowThreshold = HIGH / 4;
     /* (they talk directly now: the service is not needed any more) */
-    ch.onopen = () => { clearTimeout(this.late); this.set('on'); this.ws?.close(); };
+    ch.onopen = () => { clearTimeout(this.late); ch.send(JSON.stringify({ k: 'hi', max: this.on.max ?? MAX_FILE })); this.set('on'); this.ws?.close(); };
+    ch.onbufferedamountlow = () => this.woken?.();
     ch.onclose = () => this.stop();
     ch.onmessage = e => { if (!this.take(e.data)) this.stop(); };
   }
+  private tell(o: unknown) { if (this.ch?.readyState === 'open') this.ch.send(JSON.stringify(o)); }
   /** What arrives: a file's name and size, its bytes, its end. False when it is not what was announced. */
   private take(d: string | ArrayBuffer): boolean {
     if (typeof d !== 'string') {
       const f = this.inn; if (!f || f.had + d.byteLength > f.size) return false;
-      f.parts.push(d); f.had += d.byteLength; this.on.progress?.(f.had, f.size, false, f.name); return true;
+      f.had += d.byteLength; if (f.dead) return true;
+      const b = new Uint8Array(d); this.then(f, async () => {
+        await f.sink!.part(b); f.down += b.length; this.on.progress?.(f.down, f.size, false, f.name);
+        /* (told now and then, so the other one never runs far ahead of a slow disk) */
+        if (f.down - f.told >= TELL) { f.told = f.down; this.tell({ k: 'at', id: f.id, n: f.down }); }
+      });
+      return true;
     }
-    let m: { k?: string; name?: string; type?: string; size?: number }; try { m = JSON.parse(d); } catch { return false; }
-    if (m.k === 'got') { this.acks.shift()?.(); return true; }
+    let m: { k?: string; name?: string; type?: string; size?: number; max?: number; n?: number; why?: string; of?: number; id?: number }; try { m = JSON.parse(d); } catch { return false; }
+    if (m.k === 'hi') { this.theirMax = Number(m.max) > 0 ? Number(m.max) : MAX_FILE; return true; }
+    /* (a word about an earlier file, stopped since, is not about this one) */
+    if ((m.k === 'at' || m.k === 'got' || m.k === 'no') && m.id !== this.mine) return true;
+    if (m.k === 'at') { this.kept = Number(m.n) || 0; this.woken?.(); return true; }
+    if (m.k === 'got') { this.got = true; this.woken?.(); return true; }
+    if (m.k === 'no') { this.no = String(m.why ?? 'save').slice(0, 20); this.woken?.(); return true; }
     if (m.k === 'file') {
-      const size = Number(m.size); if (this.inn || !Number.isInteger(size) || size < 0 || size > MAX_FILE) return false;
-      this.inn = { name: safeName(m.name), type: String(m.type ?? '').slice(0, 100), size, had: 0, parts: [] }; return true;
+      const size = Number(m.size); if (this.inn || !Number.isInteger(size) || size < 0 || size > (this.on.max ?? MAX_FILE)) return false;
+      const f = this.last = this.inn = { id: Number(m.id) || 0, name: safeName(m.name), type: String(m.type ?? '').slice(0, 100), size, had: 0, alone: m.of === 1, down: 0, told: 0, dead: false } as NonNullable<Pair['inn']>;
+      this.then(f, async () => { f.sink = await (this.on.sink ?? inMemory)(f.name, size); }); return true;
     }
+    if (m.k === 'stop') { const f = this.last; this.inn = null; if (f && f.id === m.id) this.leave(f); return true; }
     if (m.k === 'end') {
-      const f = this.inn; if (!f || f.had !== f.size) return false;
-      this.inn = null; const bytes = new Uint8Array(f.size); let at = 0; for (const p of f.parts) { bytes.set(new Uint8Array(p), at); at += p.byteLength; }
-      this.ch!.send(JSON.stringify({ k: 'got' })); this.on.file?.({ name: f.name, type: f.type, bytes }); return true;
+      const f = this.inn; this.inn = null; if (!f) return true; if (f.had !== f.size) return false;
+      this.then(f, async () => { const kept = await f.sink!.end(); f.sink = undefined; if (this.last === f) this.last = null; this.tell({ k: 'got', id: f.id }); this.on.file?.({ name: f.name, type: f.type, size: f.size, alone: f.alone, ...kept }); }); return true;
     }
     return false;
   }
-  /** Sends one file; done when the other device has all of it. */
-  send(f: File): Promise<void> {
+  /** One step after another; a file that cannot be kept is given up and the other one told, and the link stays. */
+  private then(f: NonNullable<Pair['inn']>, step: () => Promise<void>) {
+    this.work = this.work.then(async () => { if (!f.dead) await step(); }).catch(() => { this.tell({ k: 'no', id: f.id, why: 'save' }); this.leave(f); });
+  }
+  private leave(f: NonNullable<Pair['inn']>) { if (f.dead) return; f.dead = true; this.on.lost?.(f.name); this.work = this.work.then(() => { f.sink?.drop(); f.sink = undefined; }); }
+
+  /** Waits until something is so; ended when the link closes, the other one says no, it is stopped, or nothing moves. */
+  private async until(so: () => boolean, ms: number, stop?: AbortSignal) {
+    const ch = this.ch!; let end = performance.now() + ms, was = this.kept, low = ch.bufferedAmount;
+    while (!so()) {
+      if (stop?.aborted) throw new Error('stopped'); if (this.no) throw new Error(this.no); if (ch.readyState !== 'open') throw new Error('closed');
+      if (this.kept !== was || ch.bufferedAmount < low) { was = this.kept; end = performance.now() + ms; } low = ch.bufferedAmount;
+      if (performance.now() > end) throw new Error('still');
+      await new Promise<void>(ok => { const late = setTimeout(ok, 1000); this.woken = () => { clearTimeout(late); ok(); }; }); this.woken = null;
+    }
+  }
+  /** Sends one file (of so many); done when it is safe on the other device. */
+  send(f: File, of = 1, stop?: AbortSignal): Promise<void> {
     const go = async () => {
       const ch = this.ch; if (!ch || ch.readyState !== 'open') throw new Error('closed');
-      if (f.size > MAX_FILE) throw new Error('large');
-      ch.send(JSON.stringify({ k: 'file', name: f.name, type: f.type, size: f.size }));
-      for (let at = 0; at < f.size; at += CHUNK) {
-        if (ch.bufferedAmount > HIGH) await new Promise<void>((ok, no) => { ch.addEventListener('bufferedamountlow', () => ok(), { once: true }); ch.addEventListener('close', () => no(new Error('closed')), { once: true }); });
-        const part = await f.slice(at, at + CHUNK).arrayBuffer(); if (ch.readyState !== 'open') throw new Error('closed');
-        ch.send(part); this.on.progress?.(Math.min(f.size, at + CHUNK), f.size, true, f.name);
-      }
-      const got = new Promise<void>((ok, no) => { this.acks.push(ok); ch.addEventListener('close', () => no(new Error('closed')), { once: true }); });
-      ch.send(JSON.stringify({ k: 'end' })); await got;
+      if (f.size > this.theirMax) throw new Error('large'); if (stop?.aborted) throw new Error('stopped');
+      this.kept = 0; this.got = false; this.no = ''; const id = ++this.mine;
+      this.tell({ k: 'file', id, name: f.name, type: f.type, size: f.size, of });
+      const wake = () => this.woken?.(); stop?.addEventListener('abort', wake);
+      try {
+        for (let at = 0; at < f.size; at += CHUNK) {
+          if (stop?.aborted || this.no || ch.bufferedAmount > HIGH || at - this.kept > AHEAD) await this.until(() => !stop?.aborted && !this.no && ch.bufferedAmount <= HIGH && at - this.kept <= AHEAD, STILL_MS, stop);
+          const part = await f.slice(at, at + CHUNK).arrayBuffer().catch(() => { throw new Error('read'); }); if (ch.readyState !== 'open') throw new Error('closed');
+          ch.send(part); this.on.progress?.(Math.min(f.size, at + CHUNK), f.size, true, f.name);
+        }
+        this.tell({ k: 'end' }); await this.until(() => this.got, KEEP_MS, stop);
+      } catch (e) { this.tell({ k: 'stop', id }); throw e; } finally { stop?.removeEventListener('abort', wake); }
     };
     const mine = this.sending.then(go); this.sending = mine.catch(() => {}); return mine;
   }
-  private end() { clearTimeout(this.late); this.ws?.close(); this.ch?.close(); this.pc?.close(); this.inn = null; }
+  private end() { clearTimeout(this.late); this.ws?.close(); this.ch?.close(); this.pc?.close(); const f = this.inn; this.inn = null; if (f) this.leave(f); this.woken?.(); }
   stop() { this.set('off'); this.end(); }
 }

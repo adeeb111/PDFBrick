@@ -11169,7 +11169,6 @@
     "many": "{n} images sont prêtes.",
     "other": "{n} images sont prêtes."
   },
-  "A file of more than 500 MB cannot be sent this way.": "Un fichier de plus de 500 Mo ne peut pas être envoyé ainsi.",
   "Connected to your PC.": "Connecté à votre PC.",
   "Connecting…": "Connexion…",
   "Files from my phone": "Fichiers de mon téléphone",
@@ -11177,7 +11176,6 @@
   "It could not be sent.": "L’envoi a échoué.",
   "New code": "Nouveau code",
   "On your PC, open pdfbrick.com/app and choose From my phone. Point the camera at the code.": "Sur votre PC, ouvrez pdfbrick.com/app et choisissez Depuis mon téléphone. Visez le code avec l’appareil photo.",
-  "Pick files on the phone. They open here.": "Choisissez des fichiers sur le téléphone. Ils s’ouvrent ici.",
   "Pick the files": "Choisissez les fichiers",
   "Point the phone's camera here": "Visez ce code avec l’appareil photo du téléphone",
   "Scan the code again": "Scanner à nouveau le code",
@@ -11293,5 +11291,15 @@
     "other": "{n} fichiers du ZIP n’ont pas de texte lisible par PDFBrick : {names}"
   },
   "it stood still for {n} seconds, so it was skipped": "il n’a pas avancé pendant {n} secondes : il a été ignoré",
-  "Stopped.": "Arrêté."
+  "Stopped.": "Arrêté.",
+  "This code cannot be read. Show a new one on the PC.": "Ce code est illisible. Affichez-en un nouveau sur le PC.",
+  "Straight from this phone to the PC. Nothing is put online.": "Directement de ce téléphone au PC. Rien n’est mis en ligne.",
+  "{name} is too large for this PC.": "{name} est trop volumineux pour ce PC.",
+  "Did not arrive: {names}": "Non reçu : {names}",
+  "Keep this page open until it is done.": "Gardez cette page ouverte jusqu’à la fin.",
+  "Open PDFBrick": "Ouvrir PDFBrick",
+  "The PC could not keep {name}. Its disk may be full.": "Le PC n’a pas pu enregistrer {name}. Son disque est peut-être plein.",
+  "Nothing moved for a minute, so it was stopped.": "Rien n’a avancé pendant une minute : l’envoi a été arrêté.",
+  "Pick files on the phone. They are kept on this PC.": "Choisissez des fichiers sur le téléphone. Ils sont enregistrés sur ce PC.",
+  "Send files to your PC": "Envoyer des fichiers à votre PC"
 }
