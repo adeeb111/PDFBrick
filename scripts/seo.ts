@@ -16,6 +16,7 @@ import { LEARN, SOURCE } from '../src/tools/learn.ts';
 import { HOW } from '../src/tools/how.ts';
 import { toolIcons } from '../src/ui/tool-icons.ts';
 import { contentDate } from './seo-dates.mjs';
+import { slugOf } from './site-slugs.ts';
 import { readToolLessons } from './tool-lessons.mjs';
 import { linkProblems } from './seo-links.mjs';
 import { countedFiles, countProblems } from './seo-counts.mjs';
@@ -50,14 +51,6 @@ if (TOOLS.length !== (reg.match(/\bt\(\{/g) ?? []).length) throw new Error('src/
 for (const t of TOOLS) if (!GROUP_NAMES[t.group]) throw new Error(`${t.id}: its group (${t.group}) has no name in GROUP_NAMES`);
 /** Tools the browser can't run (they use Word or LibreOffice on the PC); keep in step with src/app/solo.ts. */
 const DESKTOP_ONLY = new Set([...readText('src/app/solo.ts').match(/DESKTOP_ONLY = new Set\(\[([^\]]*)\]/)![1].matchAll(/'([^']+)'/g)].map(m => m[1]));
-/** Addresses people search for; the rest come from the tool's name. Changing one breaks links: add, don't rename. */
-const SLUG: Record<string, string> = {
-  rotate: 'rotate-pdf', sign: 'sign-pdf', protect: 'password-protect-pdf', unlock: 'remove-pdf-password', ocr: 'ocr-pdf',
-  'page-numbers': 'add-page-numbers-to-pdf', watermark: 'add-watermark-to-pdf', 'remove-pages': 'delete-pdf-pages',
-  'extract-pages': 'extract-pdf-pages', organize: 'organize-pdf-pages', redact: 'redact-pdf', 'fill-form': 'fill-pdf-form',
-  crop: 'crop-pdf', 'header-footer': 'add-header-and-footer-to-pdf', 'remove-blank': 'remove-blank-pages-from-pdf',
-};
-const slugOf = (t: { id: string; label: string }) => SLUG[t.id] ?? t.label.toLowerCase().replace(/&/g, 'and').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
 const ROW_ICONS = Object.fromEntries([...readText('src/ui/rows.ts').matchAll(/^\s+([a-zA-Z]+): '(<[^']*)',?$/gm)].map(m => [m[1], m[2]]));
 
 // ---------------------------------------------------------------- a small Markdown reader (what our docs use, no more)
