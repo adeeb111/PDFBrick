@@ -1,7 +1,7 @@
 // The site's own script (kept out of the page so the page's security policy allows only scripts from this site).
 (() => {
   const wall = document.getElementById('wall');
-  const item = (li, href) => ({ id: li.dataset.id, name: li.querySelector('span').textContent, icon: li.querySelector('svg').outerHTML, d: li.dataset.d, s: li.dataset.s, k: li.dataset.k, g: li.dataset.g, href: href ?? li.querySelector('a').getAttribute('href') });
+  const item = (li, href) => ({ id: li.dataset.id, name: li.querySelector('span').textContent, icon: li.querySelector('svg').outerHTML, d: li.dataset.d, s: li.dataset.s, k: li.dataset.k, g: li.dataset.g, about: li.querySelector('a.about')?.getAttribute('href'), href: href ?? li.querySelector('a').getAttribute('href') });
   // the app's own parts (Write, Draw, Templates...) first, then the PDF tools
   const parts = [...document.querySelectorAll('#feats li')].map(li => item(li));
   const tools = [...wall.querySelectorAll('li.brick')].map(li => item(li, `app/#tool=${li.dataset.id}`));
@@ -20,7 +20,9 @@
   const attr = x => x.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
   // a tool's line on its card: its short line (scripts/site-cards.ts), else the first sentence of what it does
   const line = d => (d.match(/^.*?[.!?](\s|$)/) || [d])[0].trim();
-  const card = t => `<li><a class="tcard" href="${t.href}"><span class="ti">${t.icon}</span><b>${t.name}</b><small>${attr(t.s || line(t.d))}</small></a></li>`;
+  // the card opens the tool; its ? goes to the tool's own page. Every card is on the page, the ones past the short wall hidden,
+  // so search engines find each tool's page from the home page
+  const card = (t, hidden) => `<li${hidden ? ' hidden' : ''}><a class="tcard" href="${t.href}"><span class="ti">${t.icon}</span><b>${t.name}</b><small>${attr(t.s || line(t.d))}</small></a>${t.about ? `<a class="about" href="${t.about}" aria-label="How ${attr(t.name)} works">?</a>` : ''}</li>`;
   /* the short wall: half the app's own parts, half the everyday PDF jobs */
   const TASTE = ['pdf', 'write', 'sheets', 'slides', 'draw', 'scan', 'merge', 'split', 'compress', 'pdf-to-word', 'office-to-pdf', 'sign'];
   let chip = '', open = false;
@@ -39,7 +41,7 @@
     /* with no search and no chip, the wall is a short taste: the first 12, then one button for the rest */
     const short = !open && !words.length && !chip;
     const shown = short ? TASTE.map(id => list.find(t => t.id === id)).filter(Boolean) : list;
-    wall.innerHTML = `<ul class="tgrid" aria-label="Tools">${shown.map(card).join('')}</ul>`
+    wall.innerHTML = `<ul class="tgrid" aria-label="Tools">${shown.map(t => card(t, false)).join('')}${short ? list.filter(t => !shown.includes(t)).map(t => card(t, true)).join('') : ''}</ul>`
       + (short ? '<button type="button" class="tmore">Show all tools</button>' : '');
     if (words.length) showFirst();
   }

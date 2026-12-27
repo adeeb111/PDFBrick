@@ -6,6 +6,7 @@ import { FORMATS, ALL_EXTS, MENU_EXTS, BY_CONTENT } from '../src/formats/registr
 import { ABOUT } from '../src/tools/about.ts';
 import { toolIcons } from '../src/ui/tool-icons.ts';
 import { CARD } from './site-cards.ts';
+import { slugOf } from './site-slugs.ts';
 
 export function rustList(): string {
   return `pub const OPENS: &[&str] = &[${MENU_EXTS.map(e => `"${e}"`).join(', ')}];\n/// Opened only when the contents say what they are (never in Explorer's menu).\npub const BY_CONTENT: &[&str] = &[${BY_CONTENT.map(e => `"${e}"`).join(', ')}];`;
@@ -32,7 +33,7 @@ export function siteTools(): string {
   const tools = [...src.matchAll(/t\(\{ id: '([^']+)', label: '([^']+)', group: '([^']+)', icon: '([^']+)'([^\n]*)/g)].map(m => ({ id: m[1], label: m[2], group: m[3], icon: m[4], words: [.../keywords: \[([^\]]*)\]/.exec(m[5])?.[1].matchAll(/'([^']*)'/g) ?? []].map(k => k[1]).join(' ') }));
   if (tools.length !== (src.match(/\bt\(\{/g) ?? []).length) throw new Error('src/tools/registry.ts: each tool is one line, t({ id, label, group, icon … }); one is written another way, and would be missing from the website');
   const attr = (x: string) => esc(x).replace(/"/g, '&quot;');
-  const li = tools.map(t => `<li class="brick" data-id="${t.id}" data-g="${t.group}" data-d="${attr(ABOUT[t.id] ?? '')}"${CARD[t.id] ? ` data-s="${attr(CARD[t.id])}"` : ''} data-k="${attr(t.words)}"><a class="go" href="app/#tool=${t.id}"><svg viewBox="0 0 24 24" aria-hidden="true">${toolIcons[t.icon] ?? ''}</svg><span>${esc(t.label)}</span></a></li>`);
+  const li = tools.map(t => `<li class="brick" data-id="${t.id}" data-g="${t.group}" data-d="${attr(ABOUT[t.id] ?? '')}"${CARD[t.id] ? ` data-s="${attr(CARD[t.id])}"` : ''} data-k="${attr(t.words)}"><a class="go" href="app/#tool=${t.id}"><svg viewBox="0 0 24 24" aria-hidden="true">${toolIcons[t.icon] ?? ''}</svg><span>${esc(t.label)}</span></a><a class="about" href="tools/${slugOf(t)}.html" aria-label="How ${attr(t.label)} works">?</a></li>`);
   return `<!-- tools:start (made by npm run formats from src/tools; do not edit by hand) -->
       <ul class="plain">
         ${li.join('\n        ')}
