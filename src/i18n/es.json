@@ -11544,5 +11544,23 @@
   "The print system (CUPS) is not installed on this computer, so the system print window opens instead.": "El sistema de impresión (CUPS) no está instalado en este equipo, así que se abre la ventana de impresión del sistema.",
   "The print system (CUPS) is not answering, so the system print window opens instead.": "El sistema de impresión (CUPS) no responde, así que se abre la ventana de impresión del sistema.",
   "The pages come out a little smaller there. Save as PDF keeps their exact size.": "Allí las páginas salen un poco más pequeñas. Guardar como PDF conserva su tamaño exacto.",
-  "{error}\n\nPrint through the system print window instead?": "{error}\n\n¿Imprimir con la ventana de impresión del sistema?"
+  "{error}\n\nPrint through the system print window instead?": "{error}\n\n¿Imprimir con la ventana de impresión del sistema?",
+  "Laid out by LibreOffice": "Maquetado por LibreOffice",
+  "Look through the tags, or read it with a screen reader (Orca).": "Revise las etiquetas o léalo con un lector de pantalla (Orca).",
+  "No / or \\ in a name": "Sin / ni \\ en el nombre",
+  "No dot at the start": "Sin punto al principio",
+  "Not web links: a click opens a file, or reaches another computer.": "No son enlaces web: un clic abre un archivo o llega a otro equipo.",
+  "PDFBrick says who else has the file open and when it changed. If two saves cross, both are kept.": "PDFBrick indica quién más tiene abierto el archivo y cuándo cambió. Si dos guardados se cruzan, se conservan ambos.",
+  "Put it on a shared drive to work with others.": "Póngalo en una unidad compartida para trabajar con otras personas.",
+  "Read it with a screen reader (Orca), or check headings and order in the tags.": "Léalo con un lector de pantalla (Orca) o revise los títulos y el orden en las etiquetas.",
+  "Turn Word, PowerPoint and Excel files into PDFs. Uses LibreOffice when it is installed; PDFBrick lays them out itself when it is not.": "Convierte archivos de Word, PowerPoint y Excel en PDF. Usa LibreOffice si está instalado; si no, PDFBrick los maqueta por sí mismo.",
+  "Uses LibreOffice when it is installed; otherwise PDFBrick lays out .docx, .pptx and .xlsx itself. Older formats (.doc, .ppt, .xls) still need LibreOffice.": "Usa LibreOffice si está instalado; si no, PDFBrick maqueta por sí mismo los .docx, .pptx y .xlsx. Los formatos antiguos (.doc, .ppt, .xls) siguen necesitando LibreOffice.",
+  "needs LibreOffice on this computer": "necesita LibreOffice en este equipo",
+  "you chose not to open it in LibreOffice": "eligió no abrirlo en LibreOffice",
+  "This folder does not let you read or add files. Ask the person who shares it.": "Esta carpeta no le permite leer ni añadir archivos. Pregunte a la persona que la comparte.",
+  "{name}: {n} picture kept outside the file is left out.|{name}: {n} pictures kept outside the file are left out.": {
+    "one": "{name}: se omite {n} imagen guardada fuera del archivo.",
+    "many": "{name}: se omiten {n} de imágenes guardadas fuera del archivo.",
+    "other": "{name}: se omiten {n} imágenes guardadas fuera del archivo."
+  }
 }

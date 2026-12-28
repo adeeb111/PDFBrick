@@ -331,6 +331,8 @@ fn lp_args(s: &Settings, printer: &Group, file: &str) -> Vec<String> {
     add("-o", format!("multiple-document-handling=separate-documents-{}-copies", if s.collate { "collated" } else { "uncollated" }));
     add("-o", format!("print-color-mode={}", if s.gray || !can.colour { "monochrome" } else { "color" }));
     add("-o", "number-up=1".into());
+    /* (every page, as it is: a range or odd pages only saved in the person's lp options printed only that part) */
+    for o in ["page-ranges=1-99999", "page-set=all", "mirror=false", "page-border=none"] { add("-o", o.into()); }
     /* the printer has paper of the sheets' size: at their real size on that. It has none, or the sheets differ (CUPS
        takes one paper a job): only what is larger than the paper is made smaller, so nothing is cut */
     let paper = s.sheet.and_then(|[w, h]| paper_for((w, h), &printer.texts("media-supported")));
@@ -436,7 +438,7 @@ mod tests {
         let after = |k: &str| a[a.iter().position(|x| x == k).unwrap() + 1].clone();
         assert_eq!((after("-d").as_str(), after("-n").as_str(), after("-t").as_str()), ("-dash", "2", "-o media=x \"it's\" বাংলা"));
         assert_eq!(a[a.len() - 2..], ["--", "/tmp/job-1.pdf"]);
-        for want in ["sides=two-sided-long-edge", "media=iso_a4_210x297mm", "print-scaling=none", "print-color-mode=monochrome"] { assert!(a.iter().any(|x| x == want), "{want}"); }
+        for want in ["sides=two-sided-long-edge", "media=iso_a4_210x297mm", "print-scaling=none", "print-color-mode=monochrome", "page-ranges=1-99999"] { assert!(a.iter().any(|x| x == want), "{want}"); }
         let one = group(&[(0x44, "sides-supported", &[b"one-sided"])]);
         assert!(lp_args(&settings(""), &one, "f").iter().any(|x| x == "sides=one-sided"));
         assert_eq!(title("\n\t"), "PDFBrick");

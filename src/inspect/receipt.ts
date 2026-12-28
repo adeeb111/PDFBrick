@@ -1,6 +1,7 @@
 /* A conversion's receipt: the PDF made from a Word, PowerPoint or Excel file (or CSV) read back and set against the
    original. Rules only, on this PC. It says what it checked and what it did not: a check that passed is about the words
    and numbers, never "the PDF looks the same". */
+import { onLinux } from '../core/system';
 import { t, tn } from '../i18n/i18n';
 import type { Unit } from '../search/extract';
 
@@ -130,7 +131,7 @@ export async function checkConversion(from: { name: string; bytes: Uint8Array },
 /** The receipt as plain text, to copy or keep. */
 export function receiptText(r: Receipt): string {
   const lines = [t('Conversion check: {from} → {to}', { from: r.from, to: r.to }), new Date(r.at).toLocaleString()];
-  if (r.engine) lines.push(r.engine === 'office' ? t('Laid out by Microsoft Office or LibreOffice') : t('Laid out by PDFBrick'));
+  if (r.engine) lines.push(r.engine === 'office' ? (onLinux() ? t('Laid out by LibreOffice') : t('Laid out by Microsoft Office or LibreOffice')) : t('Laid out by PDFBrick'));
   for (const c of r.checks) { lines.push(`${c.ok ? '✓' : '!'} ${c.text}`); if (c.detail) lines.push(`    ${c.detail.join(', ')}`); }
   for (const n of r.notes) lines.push(`! ${n}`);
   lines.push(`${t('Not checked:')} ${r.notChecked.join(', ')}`);

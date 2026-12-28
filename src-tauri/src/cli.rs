@@ -55,6 +55,15 @@ In a PowerShell script, wait for it like this:
   Start-Process pdfbrick -ArgumentList 'run compress in.pdf -o out.pdf' -Wait -PassThru
 ";
 
+/// USAGE for this system: outside Windows a folder ends with /, and LibreOffice is the only office program.
+pub fn usage() -> String {
+    if cfg!(windows) { return USAGE.into(); }
+    let text = USAGE.replace("FOLDER\\Results", "FOLDER/Results").replace("(ends with \\,", "(ends with /,").replace("C:\\Printouts\\", "~/Printouts/").replace("Microsoft Office or\nLibreOffice, for", "LibreOffice,\nfor");
+    text.split("In a PowerShell script").next().unwrap_or(&text).into()
+}
+/// What a folder is typed with at its end.
+const FOLDER_END: char = if cfg!(windows) { '\\' } else { '/' };
+
 pub const CHECK_USAGE: &str = "pdfbrick check FILE.pdf [FILE.pdf …] [conditions] [--json]
 
 Checks what a document must be before it goes out. Each condition passes or fails; any failure ends with exit code 1.
@@ -137,6 +146,14 @@ fn full(p: &Path) -> PathBuf {
     let p = std::path::absolute(p).unwrap_or_else(|_| p.to_path_buf());
     if p.components().any(|c| matches!(c, std::path::Component::ParentDir)) { p.canonicalize().unwrap_or(p) } else { p }
 }
+#[cfg(target_os = "linux")]
+impl Job {
+    /// The same job with every path in full, for a run that goes on in another folder (linux::where_started).
+    pub fn in_full(mut self) -> Job {
+        for p in self.inputs.iter_mut().chain(&mut self.withs).chain(&mut self.within).chain(&mut self.out) { *p = full(p); }
+        self
+    }
+}
 /// A negative number (--offset -5) is a value, not a flag.
 fn negative(n: &str) -> bool { n.strip_prefix('-').is_some_and(|r| !r.is_empty() && r.parse::<f64>().is_ok()) }
 
@@ -198,7 +215,7 @@ fn is_dir_like(p: &Path) -> bool { p.is_dir() || p.to_string_lossy().ends_with([
 pub fn parse(args: &[String]) -> Parsed {
     let Some(verb) = args.get(1) else { return Parsed::App };
     match verb.as_str() {
-        "help" | "--help" | "-h" | "/?" => Parsed::Usage(USAGE.into(), 0),
+        "help" | "--help" | "-h" | "/?" => Parsed::Usage(usage(), 0),
         "version" | "--version" | "-V" if args.len() == 2 => Parsed::Usage(format!("PDFBrick {}", env!("CARGO_PKG_VERSION")), 0),
         // the file that teaches an AI app these commands (skill.rs; Settings ▸ Intelligence puts it in place)
         "skill" if args.len() == 2 => Parsed::Usage(crate::skill::text(), 0),
@@ -285,7 +302,7 @@ pub fn parse(args: &[String]) -> Parsed {
             let (mode, valued): (&'static str, &[&str]) = if verb == "read" { ("read", &READ_VALUED) } else { ("check", &CHECK_VALUED) };
             let tool = if check { verb.clone() } else {
                 let Some(t) = args.get(2).filter(|t| !t.starts_with('-')) else {
-                    return Parsed::Usage(format!("Say which tool: pdfbrick run TOOL FILE.pdf (pdfbrick tools lists them)\n\n{USAGE}"), 2);
+                    return Parsed::Usage(format!("Say which tool: pdfbrick run TOOL FILE.pdf (pdfbrick tools lists them)\n\n{}", usage()), 2);
                 };
                 t.clone()
             };
@@ -339,7 +356,7 @@ pub fn parse(args: &[String]) -> Parsed {
             /* (one of these that has gone since, or is too large, is said for that file when it is opened) */
             inputs.append(&mut listed);
             if inputs.len() > 1 && out.as_deref().is_some_and(|o| !is_dir_like(o)) {
-                return Parsed::Usage("with several files, -o must be a folder (end it with \\)".into(), 2);
+                return Parsed::Usage(format!("with several files, -o must be a folder (end it with {FOLDER_END})"), 2);
             }
             if let Some(o) = out.as_deref() { if o.to_string_lossy().ends_with(['\\', '/']) && !o.is_dir() { return Parsed::Usage(format!("the folder {} is not there", o.display()), 2); } }
             if out.as_deref().is_some_and(|o| o.as_os_str().is_empty()) { return Parsed::Usage("-o needs a file or a folder".into(), 2); }
@@ -433,7 +450,7 @@ const MAX_TIMEOUT: u64 = 24 * 3600;
 /// A run's browser data older than this was left by a run that has ended: longer than any run may last.
 const STALE_SECONDS: u64 = MAX_TIMEOUT + 3600;
 
-fn data_base() -> PathBuf { std::env::temp_dir().join("PDFBrick-command-line") }
+fn data_base() -> PathBuf { crate::runs::base("PDFBrick-command-line") }
 /// This run's browser data folder: the process number and the start time, so a later run that happens to get the
 /// same process number never takes over the folder a stopped run left behind. Never through a link of the base's name.
 fn own_data() -> PathBuf {
@@ -660,7 +677,7 @@ pub fn cli_output(app: AppHandle, request: Request<'_>) -> Result<String, String
     let (target, exact) = match s.job.out.as_deref() {
         Some(o) if is_dir_like(o) => (o.join(&name), false),
         Some(o) => {
-            if !written.is_empty() { return Err(format!("{name}: this tool made several files; give -o a folder (end it with \\)")); }
+            if !written.is_empty() { return Err(format!("{name}: this tool made several files; give -o a folder (end it with {FOLDER_END})")); }
             let typed = o.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
             if s.job.for_ai && for_ai_name(&typed, false) != typed { return Err(format!("{typed}: an AI app may not write a file of that name or kind. Give a document, picture or data file name.")); }
             (o.to_path_buf(), true)
@@ -995,6 +1012,10 @@ mod tests {
         assert!(matches!(parse(&args(&["pdfbrick", r"C:\a.pdf"])), Parsed::App));
         assert!(matches!(parse(&args(&["pdfbrick", "--combine", "a.pdf"])), Parsed::App));
         assert!(matches!(parse(&args(&["pdfbrick", "help"])), Parsed::Usage(_, 0)));
+        /* (outside Windows the help speaks of no backslash and of no program that is not there) */
+        let (help, on_windows) = (usage(), cfg!(windows));
+        for word in ["\\", "PowerShell", "Microsoft Office"] { assert_eq!(help.contains(word), on_windows, "{word}"); }
+        assert!(help.contains("--timeout T") && help.replace('\n', " ").contains("LibreOffice, for Word"));
         assert!(matches!(parse(&args(&["pdfbrick", "run"])), Parsed::Usage(_, 2)));
         assert!(matches!(parse(&args(&["pdfbrick", "tools"])), Parsed::Run(Job { mode: "tools", .. })));
     }

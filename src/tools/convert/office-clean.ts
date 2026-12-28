@@ -14,6 +14,7 @@
 // The old binary formats (.doc, .ppt, .xls) cannot be changed here: Office and LibreOffice are told not to update
 // links, not to recalculate, and not to run macros (src-tauri/src/office.rs); a .doc with a template elsewhere and a
 // .ppt with a picture or object linked from elsewhere are refused (office-doc.ts).
+import { onLinux } from '../../core/system';
 import { strFromU8, strToU8 } from 'fflate';
 import { FETCHES, ELSEWHERE } from '../../bricks/workbook';
 import { t } from '../../i18n/i18n';
@@ -55,7 +56,9 @@ const outside = (v: string) => /^\s*([a-z][a-z0-9+.-]*:\/\/|\\\\|file:|vnd\.sun\
 
 /* ---------- one XML part ---------- */
 
-export interface PartKind { rels?: boolean; odf?: boolean }
+/** `left`: counts the linked pictures taken out of an OpenDocument file, to be said (Linux). */
+export interface Left { pictures: number }
+export interface PartKind { rels?: boolean; odf?: boolean; left?: Left }
 
 interface Frame { local: string; at: number; contentAt: number; formula: boolean; instr: boolean; drop: boolean; cell: boolean; si?: string; text: string }
 interface Field { instr: string; spans: [number, number][]; kids: Field[]; fetch?: boolean }
@@ -90,7 +93,12 @@ export function cleanXml(src: string, kind: PartKind = {}): string {
              in the text (text:a, draw:a), which opens nothing by being converted */
           const link = /(^|:)href$/i.test(a.name) || a.name === 'xml:base' || outside(a.value);
           const hyperlink = local === 'a' && /(^|:)href$/i.test(a.name);
-          if (link && !hyperlink && !inside(a.value)) edits.push({ at: a.vAt, end: a.vEnd, text: 'removed-link' });
+          if (link && !hyperlink && !inside(a.value)) {
+            /* (LibreOffice does not open a file at all with a picture named as if it were in the package and is not; one
+               with no address it leaves out. Windows is as it was) */
+            edits.push({ at: a.vAt, end: a.vEnd, text: onLinux() ? '' : 'removed-link' });
+            if (kind.left && local === 'image') kind.left.pictures++;
+          }
         } else if ((l === 'href' || l === 'src' || a.name === 'xml:base') && !inside(a.value)) {
           /* a picture by its address (VML v:imagedata src, v:fill src, SVG image href), not by a relationship */
           edits.push({ at: a.vAt, end: a.vEnd, text: 'removed-link' });
@@ -201,7 +209,7 @@ const MAX_NESTED = 3;
  * A package (zip) with every part cleaned; the same array when nothing changed. A package that cannot be unpacked, or
  * with a part that cannot be read, is refused: Office would open it (it repairs) and fetch what is in it.
  */
-export async function offlinePackage(bytes: Uint8Array, depth = 0): Promise<Uint8Array> {
+export async function offlinePackage(bytes: Uint8Array, depth = 0, left?: Left): Promise<Uint8Array> {
   const { zipSync } = await import('fflate'), { safeUnzip, TooBig } = await import('../../formats/zip');
   let files: Record<string, Uint8Array>;
   try { files = safeUnzip(bytes); } catch (e) { if (e instanceof TooBig) throw e; throw cannotCheck(); }
@@ -209,7 +217,7 @@ export async function offlinePackage(bytes: Uint8Array, depth = 0): Promise<Uint
   let changed = false;
   for (const [path, data] of Object.entries(files)) {
     if (!data.length || path.endsWith('/') || path === 'mimetype') continue;
-    const now = await cleanPart(path, data, odf, depth);
+    const now = await cleanPart(path, data, odf, depth, left);
     if (now !== data) { files[path] = now; changed = true; }
   }
   if (!changed) return bytes;
@@ -218,15 +226,15 @@ export async function offlinePackage(bytes: Uint8Array, depth = 0): Promise<Uint
   return zipSync(mimetype ? { mimetype: [mimetype, { level: 0 }], ...rest } : rest);
 }
 
-async function cleanPart(path: string, data: Uint8Array, odf: boolean, depth: number): Promise<Uint8Array> {
+async function cleanPart(path: string, data: Uint8Array, odf: boolean, depth: number, left?: Left): Promise<Uint8Array> {
   const lower = path.toLowerCase();
-  if (/\.(xml|rels|vml|svg|rdf)$/.test(lower)) return cleanXmlBytes(data, { rels: lower.endsWith('.rels'), odf });
+  if (/\.(xml|rels|vml|svg|rdf)$/.test(lower)) return cleanXmlBytes(data, { rels: lower.endsWith('.rels'), odf, left });
   switch (sniff(data, true)) {
     /* a package inside (a whole Word document imported by an altChunk, an embedded workbook) */
-    case 'zip': if (depth >= MAX_NESTED) throw cannotCheck(); return offlinePackage(data, depth + 1);
+    case 'zip': if (depth >= MAX_NESTED) throw cannotCheck(); return offlinePackage(data, depth + 1, left);
     case 'zip-shifted': case 'mhtml': throw cannotCheck();
     case 'rtf': return offlineRtf(data);
-    case 'xml': return cleanXmlBytes(data, { odf });
+    case 'xml': return cleanXmlBytes(data, { odf, left });
     case 'html': return offlineHtml(data);
     default: return data;
   }
@@ -238,10 +246,10 @@ async function cleanPart(path: string, data: Uint8Array, odf: boolean, depth: nu
 const SHEET_NAME = /^(csv|xls|xlsx|xlsm|ods)$/;
 
 /** The file as it goes to Office: cleaned by what it is, or refused (an Error) when it cannot be checked. */
-export async function cleanForOffice(name: string, bytes: Uint8Array): Promise<Uint8Array> {
+export async function cleanForOffice(name: string, bytes: Uint8Array, left?: Left): Promise<Uint8Array> {
   const ext = (/\.([^.\\/]+)$/.exec(name)?.[1] ?? '').toLowerCase();
   switch (sniff(bytes)) {
-    case 'zip': return offlinePackage(bytes);
+    case 'zip': return offlinePackage(bytes, 0, left);
     case 'zip-shifted': case 'mhtml': throw cannotCheck();
     /* a binary Word file whose template is on another computer or a website is refused, Word would fetch it on
        opening (T27-3); so is a binary PowerPoint file with a picture, sound, video or object linked from elsewhere,

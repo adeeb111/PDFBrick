@@ -15,7 +15,8 @@ export interface Store {
   forget(s: Space): Promise<void>;
   records(s: Space): Promise<string[]>;
   read(s: Space, file: string): Promise<Uint8Array>;
-  /** gives the name used */
+  /** Gives the name used. A record that cannot be kept takes the file added just before it away again, so no file is
+   *  left without one. */
   add(s: Space, file: string, bytes: Uint8Array, record?: boolean): Promise<string>;
 }
 
@@ -39,6 +40,8 @@ const opened = () => (db ??= new Promise<IDBDatabase>((ok, no) => {
 }));
 const table = async (n: 'spaces' | 'files', mode: IDBTransactionMode = 'readonly') => (await opened()).transaction(n, mode).objectStore(n);
 const under = (s: Space, kind: string) => IDBKeyRange.bound([s.id, kind, ''], [s.id, kind, '\uffff']);
+/** the file put in last, whose record comes next */
+let added: string[] | null = null;
 const inBrowser: Store = {
   folders: false,
   list: async () => await wait((await table('spaces')).getAll()) as Space[],
@@ -47,6 +50,12 @@ const inBrowser: Store = {
   forget: async s => { const f = await table('files', 'readwrite'); await Promise.all([wait(f.delete(under(s, 'file'))), wait(f.delete(under(s, 'record')))]); await wait((await table('spaces', 'readwrite')).delete(s.id)); },
   records: async s => (await wait((await table('files')).getAll(under(s, 'record'))) as Uint8Array[]).map(b => new TextDecoder().decode(b)),
   read: async (s, file) => { const b = await wait((await table('files')).get([s.id, 'file', file])) as Uint8Array | undefined; if (!b) throw new Error(t('This version is not here yet.')); return b; },
-  add: async (s, file, bytes, record) => { await wait((await table('files', 'readwrite')).add(bytes, [s.id, record ? 'record' : 'file', file])); return file; },
+  add: async (s, file, bytes, record) => {
+    const mine = record ? added : null; added = null;
+    try { await wait((await table('files', 'readwrite')).add(bytes, [s.id, record ? 'record' : 'file', file])); }
+    catch (e) { if (mine) await wait((await table('files', 'readwrite')).delete(mine)).catch(() => {}); throw e; }
+    if (!record) added = [s.id, 'file', file];
+    return file;
+  },
 };
 export const store = (): Store => (isTauri() ? onDisk : inBrowser);

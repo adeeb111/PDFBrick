@@ -1,5 +1,6 @@
 // Known limits: what PDFBrick does not do (yet), said plainly in one place. Settings ▸ About lists them all; a File
 // Passport shows the ones for that kind of file. Kept in step with TESTING.md.
+import { onLinux } from '../core/system';
 import { esc } from '../app/dom';
 import { t } from '../i18n/i18n';
 
@@ -8,7 +9,7 @@ export interface Limit { title: string; text: string; kinds?: RegExp }
 
 export const LIMITS: Limit[] = [
   { get title() { return t('Office files'); }, kinds: /^(Word|PowerPoint|Excel)/, get text() { return t('Saving back keeps what is not edited here: tracked changes, comments, charts, pivot tables, animations and macros. SmartArt is shown but not edited, and macros never run.'); } },
-  { get title() { return t('Office to PDF'); }, kinds: /^(Word|PowerPoint)/, get text() { return t('Uses Office or LibreOffice when the PC has them; otherwise PDFBrick lays out .docx, .pptx and .xlsx itself. Older formats (.doc, .ppt, .xls) still need Office.'); } },
+  { get title() { return t('Office to PDF'); }, kinds: /^(Word|PowerPoint)/, get text() { return onLinux() ? t('Uses LibreOffice when it is installed; otherwise PDFBrick lays out .docx, .pptx and .xlsx itself. Older formats (.doc, .ppt, .xls) still need LibreOffice.') : t('Uses Office or LibreOffice when the PC has them; otherwise PDFBrick lays out .docx, .pptx and .xlsx itself. Older formats (.doc, .ppt, .xls) still need Office.'); } },
   { get title() { return t('Certificate signing'); }, get text() { return t('Signs with RSA certificates in .p12 or .pfx files (elliptic-curve ones can be checked, not used to sign). No trusted timestamp is added, and no list of trusted authorities is kept: a check says who issued a certificate, and you judge whether to trust it.'); } },
   { get title() { return t('Watched folders'); }, get text() { return t('Run only while PDFBrick is open, in the desktop app.'); } },
   { get title() { return t('Accessibility'); }, get text() { return t('Check accessibility finds problems; it cannot add tags. Fix those where the file was made.'); } },

@@ -4,6 +4,7 @@ import { chooseFiles, esc, toast } from '../app/dom';
 import { ask, askForm, askText } from '../app/form';
 import { keepFile, showInFolder } from '../app/native';
 import { plainPath } from '../core/paths';
+import { onLinux } from '../core/system';
 import { sizeText } from '../library/files';
 import { locale, t, tn } from '../i18n/i18n';
 import { store, type Space } from './store';
@@ -24,34 +25,41 @@ async function myName(): Promise<string | null> {
   try { localStorage.setItem('pdfbrick.author', a); } catch { /* asked again next time */ } return a;
 }
 const when = (n: number) => new Date(n).toLocaleString(locale(), { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' });
-const failed = (e: unknown) => toast(t(String((e as Error)?.message ?? e)), 'bad');
+const NO_ACCESS = 'This folder does not let you read or add files. Ask the person who shares it.';
+const why = (e: unknown) => { const s = String((e as Error)?.message ?? e); return s === NO_ACCESS ? t('This folder does not let you read or add files. Ask the person who shares it.') : t(s); };
+/** Says what went wrong and puts the window back as it was before, never left at "Keeping this version…". */
+async function failed(e: unknown) {
+  toast(why(e), 'bad');
+  if (!el) return;
+  try { if (ws) draw(); else await list(); } catch { close(); }
+}
 
 /** Opens the window; with a file, to send it to a workspace. */
 export async function openWorkspaces(file?: File | null) {
   waiting = file ?? null;
   if (!el) {
-    back = document.activeElement as HTMLElement | null; el = document.createElement('div'); el.className = 'counter tgt'; el.setAttribute('role', 'dialog'); el.setAttribute('aria-modal', 'true'); el.setAttribute('aria-label', t('Workspaces'));
+    back = document.activeElement as HTMLElement | null; el = document.createElement('div'); el.className = 'counter tgt'; el.setAttribute('role', 'dialog'); el.setAttribute('aria-modal', 'true'); el.setAttribute('aria-label', t('Workspaces')); el.tabIndex = -1;
     document.body.append(el); el.addEventListener('click', e => void click(e).catch(failed));
     el.addEventListener('keydown', e => { if (e.key === 'Escape') { e.preventDefault(); up(); } if (!(e.ctrlKey || e.metaKey)) e.stopPropagation(); });
     el.addEventListener('dragover', e => { e.preventDefault(); e.stopPropagation(); }); el.addEventListener('drop', e => { e.preventDefault(); e.stopPropagation(); const l = [...e.dataTransfer?.files ?? []]; if (ws && !merge) void take(l).catch(failed); });
   }
-  await list();
+  await list().catch(failed);
 }
 function close() { el?.remove(); el = null; ws = null; merge = null; waiting = null; shown = ''; back?.focus(); }
-const up = () => { if (merge) { merge = null; draw(); } else if (ws) void list(); else close(); };
+const up = () => { if (merge) { merge = null; draw(); } else if (ws) void list().catch(failed); else close(); };
 
 const top = (h: string, buttons: string, small = '') => `<header class="ctr-top"><button class="secondary press tgt-back" data-t="up" aria-label="${esc(t('Back'))}">${I.back}</button><h1 tabindex="-1" dir="auto">${esc(h)}</h1>${small ? `<span class="ctr-state">${esc(small)}</span>` : ''}<div>${buttons}</div></header>`;
 const press = (k: string, l: string, first = false, more = '') => `<button class="${first ? 'primary' : 'secondary'} press" data-t="${k}"${more}>${l}</button>`;
-function put(h: string) { if (!el) return; el.innerHTML = h; el.scrollTop = 0; el.querySelector<HTMLElement>('h1')?.focus(); }
+function put(h: string) { if (!el) return; el.innerHTML = h; el.scrollTop = 0; /* (with no title, while it waits, the window itself: Escape is heard only inside it) */ (el.querySelector<HTMLElement>('h1') ?? el).focus(); }
 
 async function list() {
   ws = null; merge = null; shown = ''; const my = ++turn, S = store(), all = await S.list(); if (!el || my !== turn) return;
   put(`${top(waiting ? t('Send {name} to a workspace', { name: waiting.name }) : t('Workspaces'), press('new', esc(S.folders ? t('Choose a folder') : t('New workspace')), true))}
-    <div class="tgt-page"><p class="ctr-lead">${esc(t('Every version is kept. Send copies back from anywhere, and bring them together here.'))} ${esc(S.folders ? t('A workspace is a folder: put it in OneDrive or on a shared drive to work with others.') : t('Here it is kept in this browser, on this device only.'))}</p>
+    <div class="tgt-page"><p class="ctr-lead">${esc(t('Every version is kept. Send copies back from anywhere, and bring them together here.'))} ${esc(S.folders ? (onLinux() ? t('Put it on a shared drive to work with others.') : t('A workspace is a folder: put it in OneDrive or on a shared drive to work with others.')) : t('Here it is kept in this browser, on this device only.'))}</p>
     ${all.length ? `<ul class="tgt-list">${all.map((s, i) => `<li><button class="tgt-space press" data-t="open" data-n="${i}">${I.folder}<span><b dir="auto">${esc(s.name)}</b><small data-about="${i}"></small></span></button><button class="secondary press tgt-x" data-t="forget" data-n="${i}" aria-label="${esc(t('Remove {name} from the list', { name: s.name }))}">${svg('<path d="m6 6 12 12M18 6 6 18"/>')}</button></li>`).join('')}</ul>` : `<p class="ctr-none">${esc(t('No workspace yet.'))}</p>`}</div>`);
   /* (a folder on a drive that is away is said on its own line, the others are read all the same) */
   await Promise.all(all.map(async (s, i) => {
-    let w = ''; try { const d = (await new Workspace(s, S).load()).docs, n = d.filter(x => x.ends.length > 1).length; w = d.length ? tn(d.length, '{n} document', '{n} documents') + (n ? `, ${tn(n, '{n} to bring together', '{n} to bring together')}` : '') : t('Empty'); } catch (e) { w = t(String((e as Error)?.message ?? e)); }
+    let w = ''; try { const d = (await new Workspace(s, S).load()).docs, n = d.filter(x => x.ends.length > 1).length; w = d.length ? tn(d.length, '{n} document', '{n} documents') + (n ? `, ${tn(n, '{n} to bring together', '{n} to bring together')}` : '') : t('Empty'); } catch (e) { w = why(e); }
     const b = el?.querySelector(`[data-about="${i}"]`); if (b && my === turn) b.textContent = w;
   }));
 }
@@ -145,7 +153,7 @@ async function click(e: Event) {
   if (k === 'look') { await ws.load(); return draw(); }
   if (k === 'add') { const O = await import('./open-file'); let f: File | null = null; if (O.isOpen()) { const a = await askForm(t('Add a file'), [{ k: 'select', id: 'which', label: t('Which file'), value: 'open', options: [['open', t('The file that is open')], ['pick', t('Choose files')]] }], t('Next')); if (!a) return; if (a.which === 'open') { f = await O.openFile(); if (!f) return; } } return f ? send(f) : take(await chooseFiles('', true)); }
   if (k === 'doc') { shown = b.dataset.id!; draw(); el?.querySelector<HTMLElement>('main h2')?.scrollIntoView({ block: 'nearest' }); return; }
-  if (k === 'join' && d) { busy(t('Comparing the copies…')); try { merge = { doc: d, m: await ws.merging(d), picks: {}, at: 0 }; } finally { draw(); } return; }
+  if (k === 'join' && d) { busy(t('Comparing the copies…')); const w = ws, m = await w.merging(d); if (ws !== w) return; merge = { doc: d, m, picks: {}, at: 0 }; draw(); return; }
   if (k === 'see' && v) { const bytes = await ws.read(v), name = v.title; close(); const A = await import('../app/actions'); await A.openFiles([{ name, bytes }]); return; }
   if (k === 'save' && v) { const w = await keepFile(v.title, await ws.read(v), 'application/octet-stream'); if (w) toast(w === 'download' ? t('Saved to your downloads.') : t('Saved to {path}.', { path: plainPath(w) })); return; }
   if (k === 'back' && d && v) { const who = await myName(); if (!who || !(await ask(t('Make this version the current one again? The later ones stay in the history.'), t('Go back to this')))) return; await ws.back(d, v, who); return draw(); }
@@ -154,6 +162,6 @@ async function click(e: Event) {
   if (k === 'pick') { const c = merge.m.clashes[merge.at]; merge.picks[c.id] = b.dataset.n === 'both' ? 'both' : n; drawMerge(); el?.querySelector<HTMLElement>('[data-t="pick"][aria-pressed="true"]')?.focus(); return; }
   if (k === 'finish') {
     const who = await myName(); if (!who || !merge) return; const g = merge; busy(t('Putting the copies together…'));
-    try { await ws.together(g.doc, g.m, g.picks, who); merge = null; toast(t('Brought together. The copies stay in the history.')); } finally { draw(); }
+    const w = ws; await w.together(g.doc, g.m, g.picks, who); toast(t('Brought together. The copies stay in the history.')); if (ws !== w) return; merge = null; draw();
   }
 }

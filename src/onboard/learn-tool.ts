@@ -8,6 +8,7 @@ import { esc } from '../app/dom';
 import { lead } from '../ui/rows';
 import { TOOLS } from '../tools/registry';
 import { ABOUT } from '../tools/about';
+import { hereDrawing, hereWords } from '../tools/about-words';
 import { LEARN, SOURCE } from '../tools/learn';
 import { t, currentLang } from '../i18n/i18n';
 
@@ -39,13 +40,13 @@ const fold = (kind: string, label: string, inner: string) =>
 
 /** The card for the tools with drawings. */
 function drawn(h: import('../tools/how').How) {
-  const figs = h.figs.map(([svg, cap]) => `<figure>${svg}<figcaption>${esc(cap)}</figcaption></figure>`).join('');
+  const figs = h.figs.map(([svg, cap]) => `<figure>${hereDrawing(svg)}<figcaption>${esc(hereWords(cap))}</figcaption></figure>`).join('');
   const folds = [
-    h.run.length ? fold('run', t('While it runs'), `<ul class="hw-list">${h.run.map(([k, line]) => `<li>${icon(k)}<span>${esc(line)}</span></li>`).join('')}</ul>`) : '',
-    h.fail.length ? fold('fail', t('If it fails'), `<dl class="hw-fails">${h.fail.map(([what, fix]) => `<dt>${esc(what)}</dt><dd>${esc(fix)}</dd>`).join('')}</dl>`) : '',
-    h.more?.length ? fold('more', t('Read more'), `${h.more.map(([head, text]) => `<h3>${esc(head)}</h3><p>${esc(text)}</p>`).join('')}${codeLinks(h.code)}`) : '',
+    h.run.length ? fold('run', t('While it runs'), `<ul class="hw-list">${h.run.map(([k, line]) => `<li>${icon(k)}<span>${esc(hereWords(line))}</span></li>`).join('')}</ul>`) : '',
+    h.fail.length ? fold('fail', t('If it fails'), `<dl class="hw-fails">${h.fail.map(([what, fix]) => `<dt>${esc(hereWords(what))}</dt><dd>${esc(hereWords(fix))}</dd>`).join('')}</dl>`) : '',
+    h.more?.length ? fold('more', t('Read more'), `${h.more.map(([head, text]) => `<h3>${esc(hereWords(head))}</h3><p>${esc(hereWords(text))}</p>`).join('')}${codeLinks(h.code)}`) : '',
   ].join('');
-  return `${figs}<figure class="hw-steps">${h.steps}</figure>${h.note ? `<p class="hw-note">${esc(h.note)}</p>` : ''}${device(t('On your device. Nothing uploaded.'), h.code[0])}${folds ? `<div class="hw-folds">${folds}</div>` : ''}`;
+  return `${figs}<figure class="hw-steps">${hereDrawing(h.steps)}</figure>${h.note && !(onLinux() && h.note === 'Windows app only.') ? `<p class="hw-note">${esc(hereWords(h.note))}</p>` : ''}${device(t('On your device. Nothing uploaded.'), h.code[0])}${folds ? `<div class="hw-folds">${folds}</div>` : ''}`;
 }
 
 /** The card for a tool whose drawings are not made yet: its tools/learn.ts text, as before, in the same card. */
@@ -56,9 +57,9 @@ function written(id: string) {
     : (onLinux() ? t('On this computer, in the app: JavaScript and WebAssembly. Your file is never uploaded.') : t('In this browser (or the Windows app), on your own device: JavaScript and WebAssembly. Your file is never uploaded.'));
   return `${about ? `<p class="lt-lede">${esc(about)}</p>` : ''}
     ${L ? `<div class="lt-flow" role="img" aria-label="${esc(L.steps.map(s => s[1]).join(', then '))}">${L.steps.map((s, i) => `${i ? ARROW : ''}<div class="lt-node">${lead(s[0])}<span>${esc(s[1])}</span></div>`).join('')}</div>
-    <ol class="lt-steps">${L.steps.map(s => `<li>${lead(s[0])}<div><b>${esc(s[1])}</b><span>${esc(s[2])}</span></div></li>`).join('')}</ol>
-    <h3>${esc(t('The method'))}</h3><ul class="lt-list">${L.method.map(m => `<li>${esc(m)}</li>`).join('')}</ul>
-    <h3>${esc(t('What to expect'))}</h3><p class="lt-p">${esc(L.expect)}</p>` : ''}
+    <ol class="lt-steps">${L.steps.map(s => `<li>${lead(s[0])}<div><b>${esc(hereWords(s[1]))}</b><span>${esc(hereWords(s[2]))}</span></div></li>`).join('')}</ol>
+    <h3>${esc(t('The method'))}</h3><ul class="lt-list">${L.method.map(m => `<li>${esc(hereWords(m))}</li>`).join('')}</ul>
+    <h3>${esc(t('What to expect'))}</h3><p class="lt-p">${esc(hereWords(L.expect))}</p>` : ''}
     ${device(where, code[0] ?? 'src/tools')}${code.length > 1 ? codeLinks(code) : ''}`;
 }
 
@@ -79,7 +80,7 @@ export async function showLearn(id: string) {
   wrap.className = 'hw-wrap';
   wrap.dataset.state = 'closed';
   wrap.innerHTML = `<div class="hw-card" role="dialog" aria-modal="true" aria-labelledby="hw-h"><div class="hw-grab" aria-hidden="true"></div>
-    <div class="hw-head"><h2 id="hw-h">${esc(h?.q ?? t('How {tool} works', { tool: tool.label }))}</h2><button class="hw-x press" data-x aria-label="${esc(t('Close'))}">${X}</button></div>
+    <div class="hw-head"><h2 id="hw-h">${esc(h ? hereWords(h.q) : t('How {tool} works', { tool: tool.label }))}</h2><button class="hw-x press" data-x aria-label="${esc(t('Close'))}">${X}</button></div>
     <div class="hw-body">${currentLang() === 'en' ? '' : `<p class="hint">${esc(t('This explanation is in English only.'))}</p>`}${h ? drawn(h) : written(id)}</div></div>`;
   document.body.append(wrap);
   /* two frames: the closed state is drawn first, so the change to open is a transition (interruptible, not a keyframe) */

@@ -1,6 +1,7 @@
 // The dry run: what PDFBrick can read in each file, what each brick will find to do, and a better order where there is
 // one. It suggests; it never blocks a run on quality. Only safety (a loop of folders, a path it refuses, a flow file it
 // cannot trust) stops a run, and that is decided elsewhere (safe.ts, flowfile.ts).
+import { onLinux } from '../core/system';
 import { READABLE, byName } from './kinds';
 import { expand } from './flowfile';
 import { brick } from './registry';
@@ -11,6 +12,7 @@ import { plainWhy } from '../workflow/steps';
 import { t, tn } from '../i18n/i18n';
 import type { BrickStep, Flow, Item, Kind, Mark, ModuleSource } from './types';
 
+const needsOffice = () => (onLinux() ? t('needs LibreOffice on this computer') : t('needs Office or LibreOffice on this PC'));
 export interface FileCheck { name: string; kind: Kind; mark: Mark; why: string[]; /** of its bytes, when it could be read */ hash?: string }
 export interface BrickCheck { index: number; label: string; takes: number; nothing: boolean; required: boolean }
 /** A suggestion Studio can apply in one tap: add a brick at a place, or move one up. Indexes are the flow's own
@@ -45,11 +47,11 @@ export async function checkFile(it: Item, probe: Probe, first?: BrickStep): Prom
   if (OLD.test(it.name)) {
     /* (own-pdf reads files of Office 97 to 2003 itself) */ const own = ole && /\.(doc|xls|ppt)$/i.test(it.name);
     if (!intoPdf(first) || !(desktop || own)) return as('none', SAVE_AS[it.kind] ? t('a format PDFBrick cannot read here: save it as {ext} first', { ext: SAVE_AS[it.kind]! }) : t('an old Office format PDFBrick cannot read here: save it as .docx, .xlsx or .pptx first'));
-    if (!own) why.push(t('needs Office or LibreOffice on this PC'));
+    if (!own) why.push(needsOffice());
   } else if (office && intoPdf(first) && !OWN.test(it.name)) {
     /* an OpenDocument or RTF file is read here, but made into a PDF only by Office or LibreOffice on the PC */
     if (!desktop) return as('none', t('This kind of file needs the PDFBrick desktop app with Microsoft Office or LibreOffice on the PC: PDFBrick lays out .docx, .pptx, .xlsx and .csv itself, but not this kind.'));
-    why.push(t('needs Office or LibreOffice on this PC'));
+    why.push(needsOffice());
   } else if (ole && ['word', 'sheet', 'slides'].includes(it.kind)) return as('none', t('needs a password: remove it in Office first'));
   if (it.kind === 'pdf' && probe.pdf) {
     const p = await probe.pdf(bytes).catch(() => null);

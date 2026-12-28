@@ -44,9 +44,42 @@ fn ended(pid: u32) -> bool {
 #[cfg(unix)]
 fn ended(pid: u32) -> bool { !crate::files::process_alive(pid) }
 
+/// A folder of PDFBrick's own in the system's temporary folder. On Linux that one is everybody's: each person has theirs.
+pub fn base(name: &str) -> PathBuf {
+    #[cfg(target_os = "linux")]
+    return std::env::temp_dir().join(format!("{name}-{}", unsafe { libc::geteuid() }));
+    #[cfg(not(target_os = "linux"))]
+    std::env::temp_dir().join(name)
+}
+/// Whether a folder may hold a person's documents: a real one, and on Linux theirs, closed to everybody else (/tmp is
+/// open to all, so another person can have put a folder or a link there first).
+fn safe(p: &Path) -> bool {
+    #[cfg(target_os = "linux")]
+    { use std::os::unix::fs::MetadataExt; std::fs::symlink_metadata(p).is_ok_and(|m| m.is_dir() && m.uid() == unsafe { libc::geteuid() } && m.mode() & 0o077 == 0) }
+    #[cfg(not(target_os = "linux"))]
+    real_dir(p)
+}
+/// 20 digits nobody can guess.
+#[cfg(target_os = "linux")]
+pub fn unguessable() -> String {
+    use std::hash::{BuildHasher, Hasher};
+    /* (the system's own random bytes; without them, the random keys of the standard library's tables) */
+    let mut b = [0u8; 8];
+    let n = std::fs::File::open("/dev/urandom").and_then(|mut f| std::io::Read::read_exact(&mut f, &mut b)).map(|()| u64::from_le_bytes(b));
+    format!("{:020}", n.unwrap_or_else(|_| std::collections::hash_map::RandomState::new().build_hasher().finish()))
+}
+/// Makes a new folder only this person can open, from its first moment; an error when anything has that name, a link too.
+pub fn make_private(dir: &Path) -> std::io::Result<()> {
+    #[cfg_attr(not(unix), allow(unused_mut))]
+    let mut b = std::fs::DirBuilder::new();
+    #[cfg(unix)]
+    { use std::os::unix::fs::DirBuilderExt; b.mode(0o700); }
+    b.create(dir)
+}
+
 /// The run folders in `base` whose run is over: its process has ended, or the folder is older than any run may last.
 pub fn left_behind(base: &Path, longest: Duration) -> Vec<PathBuf> {
-    if !real_dir(base) { return vec![]; }
+    if !safe(base) { return vec![]; }
     let Ok(list) = std::fs::read_dir(base) else { return vec![] };
     list.flatten().filter(|e| {
         let Some(pid) = e.file_name().to_str().and_then(process_of) else { return false };
@@ -58,14 +91,13 @@ pub fn left_behind(base: &Path, longest: Duration) -> Vec<PathBuf> {
 
 /// A new, empty run folder in `base` (made if needed). Fails when `base` is a link or not a folder.
 pub fn make(base: &Path) -> std::io::Result<PathBuf> {
-    #[cfg_attr(not(unix), allow(unused_mut))]
-    let mut b = std::fs::DirBuilder::new();
-    #[cfg(unix)]
-    { use std::os::unix::fs::DirBuilderExt; b.mode(0o700); }
-    match b.create(base) { Err(e) if e.kind() != std::io::ErrorKind::AlreadyExists => return Err(e), _ => {} }
-    if !real_dir(base) { return Err(std::io::Error::other("the temporary folder is a link")); }
+    match make_private(base) { Err(e) if e.kind() != std::io::ErrorKind::AlreadyExists => return Err(e), _ => {} }
+    /* (somebody else's folder has that name: a folder beside it, that nobody can guess) */
+    #[cfg(target_os = "linux")]
+    if !safe(base) { let dir = std::env::temp_dir().join(format!("{}{}", new_name(), unguessable())); make_private(&dir)?; return Ok(dir); }
+    if !safe(base) { return Err(std::io::Error::other("the temporary folder is a link")); }
     let dir = base.join(new_name());
-    b.create(&dir)?;
+    make_private(&dir)?;
     Ok(dir)
 }
 
@@ -96,6 +128,28 @@ mod tests {
             assert_eq!(left_behind(&base, Duration::from_secs(3600)), vec![dead]);
         }
         let _ = std::fs::remove_dir_all(&base);
+    }
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn only_its_person_can_open_it() {
+        use std::os::unix::fs::{symlink, PermissionsExt};
+        let mode = |p: &Path| std::fs::metadata(p).unwrap().permissions().mode() & 0o777;
+        let place = std::env::temp_dir().join(format!("pdfbrick-runs-mode-{}", new_name()));
+        make_private(&place).unwrap();
+        let base = place.join("base");
+        let d = make(&base).unwrap();
+        assert_eq!((mode(&base), mode(&d)), (0o700, 0o700));
+        /* a folder open to others, or a link, under that name is not used */
+        std::fs::set_permissions(&base, std::fs::Permissions::from_mode(0o777)).unwrap();
+        let other = make(&base).unwrap();
+        assert!(!other.starts_with(&base) && mode(&other) == 0o700 && left_behind(&base, Duration::ZERO).is_empty());
+        let link = place.join("link");
+        symlink(&base, &link).unwrap();
+        let third = make(&link).unwrap();
+        assert!(!third.starts_with(&link) && std::fs::read_dir(&base).unwrap().count() == 1);
+        assert!(make_private(&link).is_err());
+        assert_ne!(unguessable(), unguessable());
+        for p in [&other, &third, &place] { std::fs::remove_dir_all(p).unwrap(); }
     }
     #[cfg(windows)]
     #[test]

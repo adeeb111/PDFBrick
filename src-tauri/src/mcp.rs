@@ -261,7 +261,7 @@ struct Temp(PathBuf);
 /// The folders of the calls going on: cleared when the server stops in the middle of one, so no document's text stays.
 static TEMPS: Mutex<Vec<PathBuf>> = Mutex::new(Vec::new());
 fn temps() -> std::sync::MutexGuard<'static, Vec<PathBuf>> { TEMPS.lock().unwrap_or_else(|e| e.into_inner()) }
-pub(crate) fn temp_base() -> PathBuf { std::env::temp_dir().join("PDFBrick-mcp") }
+pub(crate) fn temp_base() -> PathBuf { crate::runs::base("PDFBrick-mcp") }
 impl Temp { fn new() -> Option<Temp> { let d = crate::runs::make(&temp_base()).ok()?; temps().push(d.clone()); Some(Temp(d)) } }
 impl Drop for Temp { fn drop(&mut self) { clear(&self.0); temps().retain(|d| *d != self.0); } }
 /// The names a call's folder can hold: what is printed, the text, and that text while it is being written (cli.rs).
@@ -1080,6 +1080,8 @@ fn next_line(input: &mut impl BufRead) -> Option<Result<String, Value>> {
 /// thread is made, so a burst of calls never makes more threads than there are places.
 pub fn serve(args: &[String]) -> ! {
     match kept_to(args, dirs::document_dir()) { Ok(f) => { if f.is_empty() { eprintln!("PDFBrick: --any-folder was given, so the AI app can use any file you can open."); } else if args.is_empty() { eprintln!("PDFBrick: kept to your Documents folder. For another: pdfbrick mcp --folder DIR"); } let _ = FOLDERS.set(f); } Err(e) => { eprintln!("{e}"); std::process::exit(2) } }
+    #[cfg(target_os = "linux")]
+    crate::linux::where_started(false);
     runs_end_with_this();
     sweep_left_behind();
     let out = Arc::new(Mutex::new(std::io::stdout()));

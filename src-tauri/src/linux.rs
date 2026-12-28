@@ -51,6 +51,31 @@ pub fn show(file: &Path) -> std::io::Result<()> {
 /// How other programs start PDFBrick: an AppImage by its own file, as what runs is a copy unpacked for this start only.
 pub fn program() -> PathBuf { std::env::var_os("APPIMAGE").map(PathBuf::from).filter(|p| p.is_file()).or_else(|| std::env::current_exe().ok()).unwrap_or_default() }
 
+/// An AppImage starts in its own unpacked copy, where the web view finds its parts, and says in OWD where the person was:
+/// their relative paths ("plain.pdf") are read from there (`true`), and then it goes back (`false`).
+pub fn where_started(there: bool) {
+    static INSIDE: std::sync::OnceLock<PathBuf> = std::sync::OnceLock::new();
+    if there {
+        let (Some(_), Some(owd)) = (std::env::var_os("APPIMAGE"), std::env::var_os("OWD").map(PathBuf::from).filter(|p| p.is_absolute())) else { return };
+        if let Ok(now) = std::env::current_dir() { if std::env::set_current_dir(owd).is_ok() { let _ = INSIDE.set(now); } }
+    } else if let Some(p) = INSIDE.get() { let _ = std::env::set_current_dir(p); }
+}
+/// Starts the app again with its files' paths in full, when some were not: also a second start, which hands the window that
+/// is open what it was started with, needs them so. Comes back only when there is nothing to change.
+pub fn with_full_paths() {
+    use std::os::unix::process::CommandExt;
+    if std::env::var_os("APPIMAGE").is_none() { return; }
+    let args: Vec<std::ffi::OsString> = std::env::args_os().skip(1).collect();
+    let full = full_paths(&args);
+    if full == args { return; }
+    where_started(false);
+    if let Ok(me) = std::env::current_exe() { let e = Command::new(me).args(full).exec(); eprintln!("PDFBrick: {e}"); }
+    where_started(true);
+}
+fn full_paths(args: &[std::ffi::OsString]) -> Vec<std::ffi::OsString> {
+    args.iter().map(|a| if a.is_empty() || a.to_string_lossy().starts_with('-') { a.clone() } else { std::path::absolute(a).map(Into::into).unwrap_or_else(|_| a.clone()) }).collect()
+}
+
 /// The name of PDFBrick's entry in the applications menu, as the package installs it.
 const ENTRY: &str = "pdfbrick.desktop";
 const PDF: &[&str] = &["application/pdf"];
@@ -235,6 +260,12 @@ pub mod keys {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn a_relative_path_is_from_where_the_person_was() {
+        let a = |s: &[&str]| s.iter().map(std::ffi::OsString::from).collect::<Vec<_>>();
+        let here = std::env::current_dir().unwrap();
+        assert_eq!(full_paths(&a(&["--combine", "a b.pdf", "/x/c.pdf"])), a(&["--combine", here.join("a b.pdf").to_str().unwrap(), "/x/c.pdf"]));
+    }
     #[test]
     fn a_path_in_an_entry_cannot_become_a_command() {
         assert_eq!(exec(Path::new("/usr/bin/pdfbrick")), "/usr/bin/pdfbrick");

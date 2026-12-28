@@ -13584,5 +13584,26 @@
   "The print system (CUPS) is not installed on this computer, so the system print window opens instead.": "نظام الطباعة (CUPS) غير مثبّت على هذا الحاسوب، لذلك تُفتح نافذة الطباعة الخاصة بالنظام بدلاً من ذلك.",
   "The print system (CUPS) is not answering, so the system print window opens instead.": "نظام الطباعة (CUPS) لا يستجيب، لذلك تُفتح نافذة الطباعة الخاصة بالنظام بدلاً من ذلك.",
   "The pages come out a little smaller there. Save as PDF keeps their exact size.": "تخرج الصفحات هناك أصغر قليلاً. الحفظ بصيغة PDF يحافظ على حجمها الدقيق.",
-  "{error}\n\nPrint through the system print window instead?": "{error}\n\nهل تريد الطباعة عبر نافذة الطباعة الخاصة بالنظام بدلاً من ذلك؟"
+  "{error}\n\nPrint through the system print window instead?": "{error}\n\nهل تريد الطباعة عبر نافذة الطباعة الخاصة بالنظام بدلاً من ذلك؟",
+  "Laid out by LibreOffice": "نسّقه LibreOffice",
+  "Look through the tags, or read it with a screen reader (Orca).": "راجع الوسوم، أو اقرأ الملف بقارئ شاشة (Orca).",
+  "No / or \\ in a name": "لا يُسمح بـ / أو \\ في الاسم",
+  "No dot at the start": "لا نقطة في البداية",
+  "Not web links: a click opens a file, or reaches another computer.": "ليست روابط ويب: النقر يفتح ملفًا أو يصل إلى حاسوب آخر.",
+  "PDFBrick says who else has the file open and when it changed. If two saves cross, both are kept.": "يخبرك PDFBrick بمن يفتح الملف أيضًا ومتى تغيّر. إذا تقاطعت عمليتا حفظ، تُحفظ النسختان.",
+  "Put it on a shared drive to work with others.": "ضعه على قرص مشترك للعمل مع الآخرين.",
+  "Read it with a screen reader (Orca), or check headings and order in the tags.": "اقرأه بقارئ شاشة (Orca)، أو تحقق من العناوين والترتيب في الوسوم.",
+  "Turn Word, PowerPoint and Excel files into PDFs. Uses LibreOffice when it is installed; PDFBrick lays them out itself when it is not.": "يحوّل ملفات Word وPowerPoint وExcel إلى PDF. يستخدم LibreOffice إذا كان مثبّتًا، وإلا ينسّقها PDFBrick بنفسه.",
+  "Uses LibreOffice when it is installed; otherwise PDFBrick lays out .docx, .pptx and .xlsx itself. Older formats (.doc, .ppt, .xls) still need LibreOffice.": "يستخدم LibreOffice إذا كان مثبّتًا، وإلا ينسّق PDFBrick ملفات ‎.docx و‎.pptx و‎.xlsx بنفسه. أما الصيغ الأقدم (‎.doc و‎.ppt و‎.xls) فما زالت تحتاج إلى LibreOffice.",
+  "needs LibreOffice on this computer": "يحتاج إلى LibreOffice على هذا الحاسوب",
+  "you chose not to open it in LibreOffice": "اخترت عدم فتحه في LibreOffice",
+  "This folder does not let you read or add files. Ask the person who shares it.": "لا يسمح لك هذا المجلد بقراءة الملفات أو إضافتها. اسأل الشخص الذي يشاركه.",
+  "{name}: {n} picture kept outside the file is left out.|{name}: {n} pictures kept outside the file are left out.": {
+    "zero": "{name}: تُركت {n} صورة محفوظة خارج الملف.",
+    "one": "{name}: تُركت صورة واحدة محفوظة خارج الملف.",
+    "two": "{name}: تُركت صورتان محفوظتان خارج الملف.",
+    "few": "{name}: تُركت {n} صور محفوظة خارج الملف.",
+    "many": "{name}: تُركت {n} صورة محفوظة خارج الملف.",
+    "other": "{name}: تُركت {n} صورة محفوظة خارج الملف."
+  }
 }

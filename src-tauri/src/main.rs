@@ -55,15 +55,19 @@ fn main() {
     // pdfbrick run TOOL …, pdfbrick tools, pdfbrick help: a run with no window (cli.rs); anything else is the app
     // args_os: a file name Windows can hold but UTF-8 cannot (a lone surrogate) must not crash the start
     let args: Vec<String> = std::env::args_os().map(|a| a.to_string_lossy().into_owned()).collect();
+    #[cfg(target_os = "linux")]
+    linux::where_started(true);
     // pdfbrick mcp: an MCP server for AI apps on this PC, over stdin and stdout (mcp.rs); no window
     if args.get(1).map(String::as_str) == Some("mcp") { mcp::serve(&args[2..]); }
     let args = match cli::with_settings(args, &mut std::io::stdin()) { Ok(a) => a, Err(e) => cli::finish("", &format!("{e}\n"), 2) };
     let job = match cli::parse(&args) {
-        cli::Parsed::App => None,
+        cli::Parsed::App => { #[cfg(target_os = "linux")] linux::with_full_paths(); None }
         cli::Parsed::Usage(text, code) => if code == 0 { cli::finish(&text, "", 0) } else { cli::finish("", &format!("{text}\n"), code) },
         cli::Parsed::Run(job) => Some(job),
     };
     let cli_run = job.is_some();
+    #[cfg(target_os = "linux")]
+    let job = { let job = job.map(cli::Job::in_full); linux::where_started(false); job };
     // the window's mark for the installer (tray.rs); command-line runs and `pdfbrick mcp` make none
     if !cli_run { tray::hold_window_mark(); }
     let mut builder = tauri::Builder::default();

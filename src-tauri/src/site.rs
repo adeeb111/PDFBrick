@@ -64,7 +64,10 @@ static LIST: std::sync::Mutex<()> = std::sync::Mutex::new(());
 /// Opens the folder picker and remembers the folder. Returns its path, or None when cancelled.
 #[tauri::command]
 pub async fn pick_site_folder(app: AppHandle) -> Result<Option<String>, String> {
-    let Some(picked) = crate::files::file_dialog(&app).blocking_pick_folder() else { return Ok(None) };
+    let Some(one) = crate::files::one_window(&app) else { return Ok(None) };
+    let picked = crate::files::file_dialog(&app).blocking_pick_folder();
+    drop(one);
+    let Some(picked) = picked else { return Ok(None) };
     let path = picked.into_path().map_err(|e| e.to_string())?.canonicalize().map_err(|e| e.to_string())?;
     /* one at a time, and the list swapped in whole (a kill mid-write keeps the old list) */
     let _one = LIST.lock().unwrap_or_else(|e| e.into_inner());

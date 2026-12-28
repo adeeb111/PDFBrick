@@ -115,6 +115,10 @@ impl Known {
     fn same_stamp(&self, p: &Path) -> bool { token(stamp(p)) == self.token }
     fn is(&self, p: &Path) -> std::io::Result<bool> {
         if !self.same_stamp(p) { return Ok(false); }
+        self.holds(p)
+    }
+    /// Whether a file (a copy of it, say) holds what the version known held.
+    fn holds(&self, p: &Path) -> std::io::Result<bool> {
         match self.hash { None => Ok(true), Some(UNSURE) => Ok(false), Some(h) => Ok(hash_file(p)? == h) }
     }
 }
@@ -387,8 +391,10 @@ pub fn grant_args(app: &tauri::AppHandle, args: &[String]) {
 #[tauri::command]
 pub async fn pick_files(app: tauri::AppHandle, multiple: bool) -> Result<Vec<String>, String> {
     let exts: Vec<&str> = OPENS.iter().chain(OLD_OFFICE).chain(BY_CONTENT).copied().collect();
+    let Some(one) = one_window(&app) else { return Ok(Vec::new()) };
     let dialog = file_dialog(&app).add_filter("Files PDFBrick opens", &exts);
     let chosen = if multiple { dialog.blocking_pick_files().unwrap_or_default() } else { dialog.blocking_pick_file().into_iter().collect() };
+    drop(one);
     let paths: Vec<PathBuf> = chosen.into_iter().filter_map(|f| f.into_path().ok()).collect();
     grant(&app, paths.iter().cloned());
     Ok(paths.into_iter().map(|p| p.to_string_lossy().into_owned()).collect())
@@ -1191,6 +1197,9 @@ fn place(target: &Path, known: Option<&Known>, fill: impl Fn(&mut std::fs::File)
     if old.as_ref().is_some_and(|m| m.permissions().readonly()) {
         return Err("The file is read-only. Use Save as to keep your changes in a new file.".into());
     }
+    /* (the mode alone does not say so for a file of another person, or on a drive that is read-only) */
+    #[cfg(target_os = "linux")]
+    if old.is_some() && !writable(target) { return Err("The file is read-only. Use Save as to keep your changes in a new file.".into()); }
     let mut created = false;
     let result = (|| -> Result<(), String> {
         let mut o = std::fs::OpenOptions::new();
@@ -1219,6 +1228,16 @@ fn place(target: &Path, known: Option<&Known>, fill: impl Fn(&mut std::fs::File)
         }
         /* the new file keeps who may read and change the old one (a private 0600 file stays private), or the old one
            stays (PB-A05). On Windows the swap itself carries them over (see swap_in) */
+        /* a file whose owner, group or list of people cannot be given to a new one is written into itself */
+        #[cfg(target_os = "linux")]
+        if let Some(m) = &old {
+            if !same_people(m, target, &temp) {
+                let _between = Between::take(target);
+                write_into(&temp, target, known, &same)?;
+                let _ = std::fs::remove_file(&temp);
+                return Ok(());
+            }
+        }
         #[cfg(unix)]
         if let Some(m) = &old { keep_access(m, &temp).map_err(|_| NOT_KEPT.to_string())?; }
         /* (Windows: no longer hidden, unless the file it replaces was) */
@@ -1303,6 +1322,52 @@ fn rename_free(from: &Path, to: &Path) -> std::io::Result<()> {
 }
 
 const NOT_KEPT: &str = "Who may open this file could not be kept on the new version, so nothing was saved over it. Use Save as.";
+
+/// Linux: whether an ordinary write to the file would be let through. It is opened for it and nothing is written.
+#[cfg(target_os = "linux")]
+fn writable(p: &Path) -> bool {
+    use std::os::unix::fs::OpenOptionsExt;
+    !std::fs::OpenOptions::new().write(true).custom_flags(libc::O_NONBLOCK).open(p).is_err_and(|e| matches!(e.raw_os_error(), Some(libc::EACCES | libc::EPERM | libc::EROFS)))
+}
+/// Linux: whether a new file can have the same people as the old one: its owner, its group, and no list of others (ACL).
+#[cfg(target_os = "linux")]
+fn same_people(old: &std::fs::Metadata, target: &Path, new: &Path) -> bool {
+    use std::os::unix::{ffi::OsStrExt, fs::MetadataExt};
+    let listed = std::ffi::CString::new(target.as_os_str().as_bytes()).is_ok_and(|p| unsafe { libc::getxattr(p.as_ptr(), c"system.posix_acl_access".as_ptr(), std::ptr::null_mut(), 0) } > 0);
+    let Ok(m) = std::fs::metadata(new) else { return false };
+    let owner = m.uid() == old.uid() || std::os::unix::fs::chown(new, Some(old.uid()), None).is_ok();
+    !listed && owner && (std::fs::metadata(new).is_ok_and(|m| m.gid() == old.gid()) || std::os::unix::fs::chown(new, None, Some(old.gid())).is_ok())
+}
+/// Linux: writes a finished file into the target itself, which so keeps its owner, group and mode. The version there is
+/// kept beside it until the new one is on the disk and reads back the same; when that fails it is written back.
+#[cfg(target_os = "linux")]
+fn write_into(new: &Path, target: &Path, known: Option<&Known>, same: &dyn Fn(&Path) -> std::io::Result<bool>) -> Result<(), String> {
+    use std::os::unix::fs::OpenOptionsExt;
+    let was = new.with_extension("was.pdfbrick-saving");
+    let kept = (|| {
+        let mut to = std::fs::OpenOptions::new().write(true).create_new(true).mode(0o600).open(&was)?;
+        std::io::copy(&mut std::fs::File::open(target)?, &mut to)?;
+        to.sync_all()
+    })();
+    if let Err(e) = kept { let _ = std::fs::remove_file(&was); return Err(format!("The file was not replaced, as the version there could not be kept meanwhile: {e}")); }
+    if known.is_some_and(|k| !k.same_stamp(target) || !k.holds(&was).unwrap_or(false)) { let _ = std::fs::remove_file(&was); return Err(CHANGED.into()); }
+    let into = |from: &Path| -> std::io::Result<()> {
+        /* (never cut first: written over from the start, and what is left of a longer one cut off after) */
+        let mut to = std::fs::OpenOptions::new().write(true).open(target)?;
+        let n = std::io::copy(&mut std::fs::File::open(from)?, &mut to)?;
+        to.set_len(n)?;
+        to.sync_all()
+    };
+    let done = into(new).and_then(|()| if same(target)? { Ok(()) } else { Err(std::io::Error::other("it did not read back the same")) });
+    let Err(e) = done else { let _ = std::fs::remove_file(&was); return Ok(()) };
+    if into(&was).is_ok() && hash_file(&was).ok().is_some_and(|h| hash_file(target).ok() == Some(h)) {
+        let _ = std::fs::remove_file(&was);
+        return Err(format!("The file could not be replaced: {e}"));
+    }
+    let (stem, ext) = (target.file_stem().unwrap_or_default().to_string_lossy(), target.extension().map(|e| format!(".{}", e.to_string_lossy())).unwrap_or_default());
+    let free = (1..1000).map(|k| target.with_file_name(format!("{stem} (other version {k}){ext}"))).find(|p| rename_free(&was, p).is_ok()).unwrap_or(was);
+    Err(format!("The file could not be replaced: {e}. The version that was there was kept as {}.", free.to_string_lossy()))
+}
 
 /// Unix: gives the new file the old one's group and mode, and checks that it has them.
 #[cfg(unix)]
@@ -1535,6 +1600,8 @@ fn keep_previous(target: &Path, word: &str) -> Result<(), String> {
     let dir = target.parent().ok_or("No folder.")?;
     let copy = dir.join(format!("{stem} ({word}){ext}"));
     if let Ok(m) = std::fs::symlink_metadata(&copy) {
+        #[cfg(target_os = "linux")]
+        if m.file_type().is_file() && !writable(&copy) { return Err("The copy of the last version kept beside the file is read-only, so nothing was saved.".into()); }
         if !m.file_type().is_file() { return Err("The copy of the last version could not be kept beside the file, so nothing was saved.".into()); }
     }
     /* made whole under another name, checked, and only then put in the last one's place (PB-A16): stopped part way,
@@ -1663,6 +1730,37 @@ pub(crate) fn file_dialog(app: &tauri::AppHandle) -> tauri_plugin_dialog::FileDi
     match app.get_webview_window("main") { Some(w) => dialog.set_parent(&w), None => dialog }
 }
 
+/// One file window at a time on Linux: GTK's does not hold the window behind it, and every click there opened another.
+/// PDFBrick's window takes no clicks while this is held; None while a file window is open (as if it was cancelled).
+pub(crate) struct OneWindow(#[cfg(target_os = "linux")] Option<tauri::WebviewWindow>);
+#[cfg(target_os = "linux")]
+static ASKING: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+pub(crate) fn one_window(app: &tauri::AppHandle) -> Option<OneWindow> {
+    #[cfg(target_os = "linux")]
+    {
+        use tauri::Manager;
+        if ASKING.swap(true, std::sync::atomic::Ordering::SeqCst) { return None; }
+        let w = app.get_webview_window("main");
+        if let Some(w) = &w { let _ = w.set_enabled(false); }
+        Some(OneWindow(w))
+    }
+    #[cfg(not(target_os = "linux"))]
+    { let _ = app; Some(OneWindow()) }
+}
+#[cfg(target_os = "linux")]
+impl Drop for OneWindow {
+    fn drop(&mut self) {
+        if let Some(w) = &self.0 {
+            let _ = w.set_enabled(true);
+            let _ = w.set_focus();
+            /* (the page itself too: it lost the keyboard while the window took no clicks) */
+            let page: &tauri::Webview = w.as_ref();
+            let _ = page.set_focus();
+        }
+        ASKING.store(false, std::sync::atomic::Ordering::SeqCst);
+    }
+}
+
 /// A question in a box that belongs to PDFBrick's window, so it cannot end up behind it.
 pub(crate) fn question(app: &tauri::AppHandle, text: impl Into<String>) -> tauri_plugin_dialog::MessageDialogBuilder<tauri::Wry> {
     use tauri::Manager;
@@ -1698,9 +1796,12 @@ pub async fn save_as(app: tauri::AppHandle, request: Request<'_>) -> Result<Opti
     } else { ext.to_string() };
     let (bytes, turn) = (body_for(&ext, &request)?, turn_of(&request));
     let dir = header(&request, "x-dir").map(percent_decode).transpose()?.map(|d| dialog_dir(&d)).filter(|d| d.is_dir());
+    let Some(one) = one_window(&app) else { return Ok(None) };
     let mut dialog = file_dialog(&app).set_file_name(safe_name(&name)).add_filter(label, &[ext.as_str()]);
     if let Some(d) = dir { dialog = dialog.set_directory(d); }
-    let Some(chosen) = dialog.blocking_save_file() else { return Ok(None) };
+    let chosen = dialog.blocking_save_file();
+    drop(one);
+    let Some(chosen) = chosen else { return Ok(None) };
     let path = with_ending(chosen.into_path().map_err(|e| e.to_string())?, &ext)?;
     let (ticket, was) = (header(&request, "x-ticket").map(str::to_string), picked(&path));
     write_chosen(&app, path, ext, bytes, ticket, was, turn).await.map(Some)
@@ -1730,6 +1831,7 @@ pub async fn pick_save(app: tauri::AppHandle, request: Request<'_>) -> Result<Op
     let first = kind_label(&kinds[0]).0;
     let name = header(&request, "x-name").map(percent_decode).transpose()?.unwrap_or_else(|| format!("Document.{first}"));
     let dir = header(&request, "x-dir").map(percent_decode).transpose()?.map(|d| dialog_dir(&d)).filter(|d| d.is_dir());
+    let Some(one) = one_window(&app) else { return Ok(None) };
     let mut dialog = file_dialog(&app).set_file_name(safe_name(&name));
     // the suggested type first: Windows shows the first filter and adds its ending; changing the type changes the ending.
     // Linux's dialog does not say which type was chosen, so it shows the suggested one; a name typed with another
@@ -1737,7 +1839,9 @@ pub async fn pick_save(app: tauri::AppHandle, request: Request<'_>) -> Result<Op
     let shown: &[String] = if cfg!(target_os = "linux") { &kinds[..1] } else { &kinds };
     for k in shown { let (e, l) = kind_label(k); dialog = dialog.add_filter(l, &[e]); }
     if let Some(d) = dir { dialog = dialog.set_directory(d); }
-    let Some(chosen) = dialog.blocking_save_file() else { return Ok(None) };
+    let chosen = dialog.blocking_save_file();
+    drop(one);
+    let Some(chosen) = chosen else { return Ok(None) };
     let chosen = chosen.into_path().map_err(|e| e.to_string())?;
     let kind = kind_from_name(&chosen.to_string_lossy(), &kinds);
     let ext = kind_label(&kind).0.to_string();
@@ -1982,6 +2086,50 @@ mod save_tests {
         std::fs::remove_dir_all(&dir).unwrap();
     }
 
+    /// What an ordinary person's save does to files that are not (only) theirs: run by root, which can become them.
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn a_save_never_takes_a_file_over() {
+        use std::os::unix::{fs::{chown, MetadataExt, PermissionsExt}, process::CommandExt};
+        if let Ok(d) = std::env::var("PB_SAVE_AS_SOMEBODY") {
+            let f = |n: &str| Path::new(&d).join(n);
+            for n in ["other.pdf", "roots.pdf"] { assert!(write_atomic(&f(n), b"%PDF mine %%EOF").unwrap_err().contains("read-only"), "{n}"); }
+            for n in ["group.pdf", "lost-group.pdf", "own.pdf"] { write_atomic(&f(n), b"%PDF mine %%EOF").unwrap(); }
+            let known = Known::of(&f("group.pdf"), "1-1".into());
+            assert_eq!(write_over(&f("group.pdf"), b"%PDF stale %%EOF", Some(&known)).unwrap_err(), CHANGED);
+            /* a write that fails half way: the version there is back, whole */
+            std::fs::write(f("new"), b"%PDF new %%EOF").unwrap();
+            assert!(write_into(&f("new"), &f("group.pdf"), None, &|_| Ok(false)).is_err());
+            return;
+        }
+        if unsafe { libc::geteuid() } != 0 { eprintln!("not run by root: nobody to save as"); return; }
+        let dir = std::env::temp_dir().join(format!("pdfbrick-owner-{}", crate::runs::new_name()));
+        std::fs::create_dir_all(&dir).unwrap();
+        const ME: u32 = 65534;
+        /* (name, owner, group, mode): the person is ME, in the group 4242 too, not in 4243 */
+        let files = [("other.pdf", 4000, 4000, 0o644), ("roots.pdf", 0, 0, 0o644), ("group.pdf", 4000, 4242, 0o664), ("lost-group.pdf", ME, 4243, 0o640), ("own.pdf", ME, ME, 0o600)];
+        for (n, u, g, m) in files {
+            std::fs::write(dir.join(n), b"%PDF theirs, and a good deal longer than the new one %%EOF").unwrap();
+            chown(dir.join(n), Some(u), Some(g)).unwrap();
+            std::fs::set_permissions(dir.join(n), std::fs::Permissions::from_mode(m)).unwrap();
+        }
+        std::fs::set_permissions(&dir, std::fs::Permissions::from_mode(0o777)).unwrap();
+        let me = dir.join("me");
+        std::fs::copy(std::env::current_exe().unwrap(), &me).unwrap();
+        let mut c = std::process::Command::new(&me);
+        c.args(["--exact", "files::save_tests::a_save_never_takes_a_file_over", "--nocapture"]).env("PB_SAVE_AS_SOMEBODY", &dir).current_dir(&dir);
+        unsafe { c.pre_exec(|| { let g = [4242]; if libc::setgroups(1, g.as_ptr()) == 0 && libc::setgid(ME) == 0 && libc::setuid(ME) == 0 { Ok(()) } else { Err(std::io::Error::last_os_error()) } }); }
+        let o = c.output().unwrap();
+        assert!(o.status.success(), "{}{}", String::from_utf8_lossy(&o.stdout), String::from_utf8_lossy(&o.stderr));
+        for (n, u, g, m) in files {
+            let is = std::fs::metadata(dir.join(n)).unwrap();
+            assert_eq!((is.uid(), is.gid(), is.mode() & 0o777), (u, g, m), "{n}");
+            let has = std::fs::read(dir.join(n)).unwrap();
+            assert_eq!(has == b"%PDF mine %%EOF", !matches!(n, "other.pdf" | "roots.pdf"), "{n}: {}", String::from_utf8_lossy(&has));
+        }
+        assert!(!std::fs::read_dir(&dir).unwrap().flatten().any(|e| e.file_name().to_string_lossy().contains("pdfbrick-saving")), "nothing is left beside them");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
     #[cfg(unix)]
     #[test]
     fn a_saved_file_keeps_its_permissions() {

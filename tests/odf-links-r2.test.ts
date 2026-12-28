@@ -81,6 +81,17 @@ describe('final review (P1-1/2/3)', () => {
     const z = zipSync({ 'aaaa-long-first-entry-name-to-push-mimetype-later.txt': new Uint8Array(400), 'content.xml': strToU8(`<office:document-content ${NS}><draw:image xlink:href="http://evil.example/z.png"/></office:document-content>`) });
     expect(strFromU8(unzipSync(await offlineOdf(z))['content.xml'])).not.toContain('evil.example');
     const src = (await import('node:fs')).readFileSync('src/tools/convert/office-to-pdf.ts', 'utf8');
-    expect(src).toContain('bytes = await cleanForOffice(name, bytes);');
+    expect(src).toContain('bytes = await cleanForOffice(name, bytes, left);');
   });
+});
+
+describe('a linked picture on Linux', () => {
+  const G = globalThis as { __PDFBRICK_LINUX__?: boolean }, x = `<office:document-content ${NS}><draw:image xlink:href="file:///home/me/a.png"/><draw:image xlink:href="Pictures/in.png"/></office:document-content>`;
+  it('is left with no address, which LibreOffice opens, and is counted', async () => {
+    const { cleanForOffice } = await import('../src/tools/convert/office-to-pdf'), left = { pictures: 0 };
+    G.__PDFBRICK_LINUX__ = true;
+    try { expect(strFromU8(unzipSync(await cleanForOffice('a.odt', odt(strToU8(x)), left))['content.xml'])).toBe(x.replace('file:///home/me/a.png', '')); } finally { delete G.__PDFBRICK_LINUX__; }
+    expect(left.pictures).toBe(1);
+  });
+  it('is as it was on Windows', async () => { expect(await clean(x)).toBe(x.replace('file:///home/me/a.png', 'removed-link')); });
 });

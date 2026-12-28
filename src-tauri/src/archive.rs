@@ -83,7 +83,7 @@ impl Making {
 impl Making { fn out(&mut self) -> Result<&mut std::fs::File, String> { self.file.as_mut().ok_or_else(|| "That file is no longer being made.".into()) } }
 /* (closed first: Windows keeps a folder while a file in it is open) */
 impl Drop for Making { fn drop(&mut self) { self.file = None; TAKEN.fetch_sub(self.size, std::sync::atomic::Ordering::SeqCst); let _ = std::fs::remove_dir_all(&self.dir); } }
-fn base() -> PathBuf { std::env::temp_dir().join("PDFBrick-website-files") }
+fn base() -> PathBuf { crate::runs::base("PDFBrick-website-files") }
 fn with<T>(token: &str, f: impl FnOnce(&mut Making) -> Result<T, String>) -> Result<T, String> {
     /* (taken out while it is written to, so a slow disk never holds up another) */
     let mut m = take(token)?;
@@ -141,7 +141,10 @@ pub async fn archive_done(app: tauri::AppHandle, token: String, over: Option<Str
     let (target, seen) = match over {
         Some(p) => (allowed(&app, &p)?, Seen::Opened(stamp.ok_or("No version was given.")?)),
         None => {
-            let Some(chosen) = files::file_dialog(&app).set_file_name(files::safe_name(&name)).add_filter(label, &[ext]).blocking_save_file() else { return Ok(None) };
+            let Some(one) = files::one_window(&app) else { return Ok(None) };
+            let chosen = files::file_dialog(&app).set_file_name(files::safe_name(&name)).add_filter(label, &[ext]).blocking_save_file();
+            drop(one);
+            let Some(chosen) = chosen else { return Ok(None) };
             { let to = files::with_ending(chosen.into_path().map_err(|e| e.to_string())?, ext)?; let was = files::token(files::stamp(&to)); (to, Seen::Picked(was)) }
         }
     };

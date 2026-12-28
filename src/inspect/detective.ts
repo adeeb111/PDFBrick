@@ -1,4 +1,5 @@
 // PDF Detective: what is inside a PDF besides what you see. Everything is read, nothing is run.
+import { onLinux } from '../core/system';
 import { visibleBox } from '../core/page-size';
 import { infoDate } from '../core/info-date';
 import { ART_KEYS } from '../draw/pdf';
@@ -168,7 +169,7 @@ export async function investigate(bytes: Uint8Array, r: Renderer): Promise<Secti
   if (openAction || aa) act.push({ level: 'note', title: t('Does something when opened'), detail: t('The file asks the reader to jump somewhere or run an action as it opens.') });
   if (launch) act.push({ level: 'warn', title: tn(launch, '{n} action that open files or programs', '{n} actions that open files or programs'), detail: t('A click could try to start a program. Treat this file with care.') });
   if (remote) act.push({ level: 'warn', title: tn(remote, '{n} action that open or load other files', '{n} actions that open or load other files'), detail: t('A click could open another PDF or a file attached to one, or load data from a file, possibly on another computer on the network. Treat this file with care.') });
-  if (fileLink) act.push({ level: 'warn', title: tn(fileLink, '{n} link to files on this PC or the network', '{n} links to files on this PC or the network'), detail: t('Not web links: a click opens a file, or reaches another computer, which can send it your Windows sign-in.') });
+  if (fileLink) act.push({ level: 'warn', title: tn(fileLink, '{n} link to files on this PC or the network', '{n} links to files on this PC or the network'), detail: onLinux() ? t('Not web links: a click opens a file, or reaches another computer.') : t('Not web links: a click opens a file, or reaches another computer, which can send it your Windows sign-in.') });
   if (media) act.push({ level: 'warn', title: tn(media, '{n} sound, movie or other media that can play', '{n} sounds, movies or other media that can play'), detail: t('A click, or turning to a page, can start a media player. PDFBrick never plays media. Secure Export removes it with attached files.') });
   if (submit) act.push({ level: 'note', title: tn(submit, '{n} form submit action', '{n} form submit actions'), detail: t('Form data can be sent to a web address when you press a button.') });
   act.push({ level: 'ok', title: tn(uri, '{n} web link', '{n} web links'), detail: t('List links shows where each one goes.') });

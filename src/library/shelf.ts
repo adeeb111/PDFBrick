@@ -1,5 +1,6 @@
 /* The Shelf of Your files: files gathered from any folder or category, held by their path (never moved or copied),
    kept on this PC between visits. And the names Rename suggests, made from what was read in each file. */
+import { onLinux } from '../core/system';
 
 const KEY = 'pdfbrick.files.shelf';
 /** The most files the Shelf holds. */
@@ -54,6 +55,8 @@ export function suggestName(p: NameParts): string | null {
 export function nameProblem(name: string, ext: string): string | null {
   const n = name.trim();
   if (!n || n.length > 200) return 'length';
+  /* (Linux keeps no name for itself and takes any sign but /; \ stays out, as this app reads it as a folder's) */
+  if (onLinux()) return /[/\\\u0000-\u001f]/.test(n) ? 'letters' : n.startsWith('.') ? 'dots' : n.toLowerCase().endsWith(ext.toLowerCase()) ? null : 'ending';
   if (/[<>:"/\\|?*\u0000-\u001f]/.test(n)) return 'letters';
   if (/^\./.test(n) || /[. ]$/.test(n)) return 'dots';
   if (/^(con|prn|aux|nul|com\d|lpt\d)(\.|$)/i.test(n)) return 'reserved';

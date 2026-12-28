@@ -2,6 +2,8 @@
 // and function by function. The knowledge is collected from the project's own documents and source when the app is
 // built (scripts/knows.mjs), and loaded only when it is asked about. Counts (tools, formats, Sheets' functions) are
 // read from the app's own lists, so they are never out of date.
+import { onLinux } from '../core/system';
+import { hereText, hereWords } from '../tools/about-words';
 import { answers, quoteAnswer, retrieve, sentencesOf, terms, type Doc, type Passage } from './find';
 import type { Meaning } from './meaning';
 
@@ -16,7 +18,9 @@ export function appKnows(): Promise<Knows> {
     const [{ TOOLS }, { ABOUT }, { HOW }] = await Promise.all([import('../tools/registry'), import('../tools/about'), import('../tools/how')]);
     const about = new Map<string, string>();
     for (const t of TOOLS) for (const f of HOW[t.id]?.code ?? []) if (!about.has(f)) about.set(f, `${t.label}: ${(ABOUT as Record<string, string>)[t.id] ?? ''}`);
-    return { ...k, code: k.code.map(c => (c.about || !about.has(c.path) ? c : { ...c, about: about.get(c.path)! })) };
+    /* (what the documents for people say of Windows is put right on Linux; the code's own stays) */
+    const docs = k.docs.map(d => (d.file === 'docs/ARCHITECTURE.md' ? d : { ...d, parts: d.parts.map(([h, x]): [string, string] => [hereWords(h), hereText(x)]).filter(([, x]) => x.trim()) }));
+    return { ...k, docs, code: k.code.map(c => (c.about || !about.has(c.path) ? c : { ...c, about: about.get(c.path)! })) };
   })().catch(e => { loaded = null; throw e; });
   return loaded;
 }
@@ -95,7 +99,7 @@ async function counted(q: string, k: Knows): Promise<Said | null> {
     const { TOOLS, visible } = await import('../tools/registry');
     return own(`PDFBrick reads, edits, makes and checks documents on your own computer; nothing is uploaded.\n${list([
       `PDF: read, edit, sign, redact, compare, OCR and ${TOOLS.filter(visible).length} tools`, 'Write, Sheets and Slides: Word, Excel and PowerPoint files without Office', 'Draw: diagrams, network maps and sketches', 'Notes, Database Studio, Research and Publish',
-      'Workflow Studio: the same steps on many files, and watched folders (Windows app)', 'Web Studio, App Builder, Visualization Studio, Visual Notes and Story', 'Print, Scan, Screenshot and Form Studio', 'Inspect: what is inside a PDF, preflight and document tests', 'Packet captures, and a Terminal with every tool as a command',
+      `Workflow Studio: the same steps on many files, and watched folders${onLinux() ? '' : ' (Windows app)'}`, 'Web Studio, App Builder, Visualization Studio, Visual Notes and Story', 'Print, Scan, Screenshot and Form Studio', 'Inspect: what is inside a PDF, preflight and document tests', 'Packet captures, and a Terminal with every tool as a command',
       'Ask PDFBrick: questions about your files, workbooks and PDFBrick itself'])}\nAsk about any of them for more.`, 'Features');
   }
   const news = /\b(what'?s new|whats new|what is new|new in|changed in|changes in|changelog|release notes)\b/i.test(q) ? k.docs.find(d => d.file === 'CHANGELOG.md') : undefined;

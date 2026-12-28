@@ -1,6 +1,6 @@
 import { onLinux } from '../../core/system';
 import type { ToolContext } from '../types';
-import { cleanForOffice, offlinePackage, sniff } from './office-clean';
+import { cleanForOffice, offlinePackage, sniff, type Left } from './office-clean';
 import { t } from '../../i18n/i18n';
 
 const isTauri = () => '__TAURI_INTERNALS__' in window;
@@ -9,13 +9,13 @@ const isTauri = () => '__TAURI_INTERNALS__' in window;
 let oldOk = false;
 
 /** Converts with Microsoft Office or LibreOffice already on the PC (both run offline). */
-export async function convertWithOffice(name: string, bytes: Uint8Array): Promise<Uint8Array> {
+export async function convertWithOffice(name: string, bytes: Uint8Array, left?: Left): Promise<Uint8Array> {
   if (!isTauri()) throw new Error(t('Office files are converted by the desktop app, using Microsoft Office or LibreOffice on your PC.'));
   /* the file is cleaned by what it is, not by its name, so Office fetches nothing while converting it: a package (any
      part, a package inside it), RTF, a web page, or text Excel reads as a table; one that cannot be checked is not
      converted (round 3, T17 to T35). The old binary formats (.doc, .ppt, .xls) cannot be changed this way: Office and
      LibreOffice are told not to update links or recalculate (src-tauri/src/office.rs) */
-  bytes = await cleanForOffice(name, bytes);
+  bytes = await cleanForOffice(name, bytes, left);
   /* the old binary formats are what most attacks on Office use, and PDFBrick can only check them for links, not clean
      them; Office itself cannot be shut in a sandbox (its Protected View refuses to export, and Windows starts it for
      PDFBrick, outside the limits PDFBrick sets on LibreOffice): the person is asked first, once a session */
@@ -24,7 +24,7 @@ export async function convertWithOffice(name: string, bytes: Uint8Array): Promis
   if (sniff(bytes) === 'ole' && !oldOk) {
     const { ask } = await import('../../app/form');
     if (!await ask(onLinux() ? t('{name} is in an older Office format (.doc, .xls or .ppt), which PDFBrick cannot clean. Converting it opens it in LibreOffice. Convert it only if you trust where it came from.', { name }) : t('{name} is in an older Office format (.doc, .xls or .ppt), which PDFBrick cannot clean. Converting it opens it in Microsoft Office or LibreOffice on this PC, outside PDFBrick\'s protections. Convert it only if you trust where it came from.', { name }), t('Convert'), { cancelFirst: true })) {
-      throw new Error(t('you chose not to open it in Office'));
+      throw new Error(onLinux() ? t('you chose not to open it in LibreOffice') : t('you chose not to open it in Office'));
     }
     oldOk = true;
   }

@@ -11544,5 +11544,23 @@
   "The print system (CUPS) is not installed on this computer, so the system print window opens instead.": "Le système d'impression (CUPS) n'est pas installé sur cet ordinateur ; la fenêtre d'impression du système s'ouvre donc à la place.",
   "The print system (CUPS) is not answering, so the system print window opens instead.": "Le système d'impression (CUPS) ne répond pas ; la fenêtre d'impression du système s'ouvre donc à la place.",
   "The pages come out a little smaller there. Save as PDF keeps their exact size.": "Les pages y sortent un peu plus petites. Enregistrer en PDF garde leur taille exacte.",
-  "{error}\n\nPrint through the system print window instead?": "{error}\n\nImprimer plutôt par la fenêtre d'impression du système ?"
+  "{error}\n\nPrint through the system print window instead?": "{error}\n\nImprimer plutôt par la fenêtre d'impression du système ?",
+  "Laid out by LibreOffice": "Mis en page par LibreOffice",
+  "Look through the tags, or read it with a screen reader (Orca).": "Parcourez les balises, ou lisez le fichier avec un lecteur d’écran (Orca).",
+  "No / or \\ in a name": "Pas de / ni de \\ dans un nom",
+  "No dot at the start": "Pas de point au début",
+  "Not web links: a click opens a file, or reaches another computer.": "Ce ne sont pas des liens web : un clic ouvre un fichier ou joint un autre ordinateur.",
+  "PDFBrick says who else has the file open and when it changed. If two saves cross, both are kept.": "PDFBrick indique qui d’autre a ouvert le fichier et quand il a changé. Si deux enregistrements se croisent, les deux sont gardés.",
+  "Put it on a shared drive to work with others.": "Placez-le sur un lecteur partagé pour travailler à plusieurs.",
+  "Read it with a screen reader (Orca), or check headings and order in the tags.": "Lisez-le avec un lecteur d’écran (Orca), ou vérifiez les titres et l’ordre dans les balises.",
+  "Turn Word, PowerPoint and Excel files into PDFs. Uses LibreOffice when it is installed; PDFBrick lays them out itself when it is not.": "Transforme les fichiers Word, PowerPoint et Excel en PDF. Utilise LibreOffice s’il est installé ; sinon, PDFBrick les met en page lui-même.",
+  "Uses LibreOffice when it is installed; otherwise PDFBrick lays out .docx, .pptx and .xlsx itself. Older formats (.doc, .ppt, .xls) still need LibreOffice.": "Utilise LibreOffice s’il est installé ; sinon, PDFBrick met en page lui-même les .docx, .pptx et .xlsx. Les anciens formats (.doc, .ppt, .xls) ont toujours besoin de LibreOffice.",
+  "needs LibreOffice on this computer": "nécessite LibreOffice sur cet ordinateur",
+  "you chose not to open it in LibreOffice": "vous avez choisi de ne pas l’ouvrir dans LibreOffice",
+  "This folder does not let you read or add files. Ask the person who shares it.": "Ce dossier ne vous permet pas de lire ou d’ajouter des fichiers. Demandez à la personne qui le partage.",
+  "{name}: {n} picture kept outside the file is left out.|{name}: {n} pictures kept outside the file are left out.": {
+    "one": "{name} : {n} image conservée hors du fichier est omise.",
+    "many": "{name} : {n} images conservées hors du fichier sont omises.",
+    "other": "{name} : {n} images conservées hors du fichier sont omises."
+  }
 }

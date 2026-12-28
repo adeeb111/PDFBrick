@@ -1,5 +1,6 @@
 // Accessibility check: what a screen reader and other assistive tools need from a PDF, read from the file's
 // structure. It cannot judge everything (whether alt text is good, whether the reading order makes sense), and says so.
+import { onLinux } from '../core/system';
 import { PDFDocument, PDFName, PDFDict, PDFArray, PDFString, PDFHexString, PDFBool, PDFStream, type PDFObject } from 'pdf-lib';
 import { t, tn } from '../i18n/i18n';
 
@@ -19,7 +20,7 @@ export async function accessibility(bytes: Uint8Array, pageText: number[]): Prom
   const tree = get(cat, 'StructTreeRoot') as PDFDict | undefined;
   const tagged = marked && tree instanceof PDFDict;
   out.push(tagged
-    ? { check: t('Tagged structure'), level: 'manual', found: t('The file is tagged. Whether the tags are right (headings, lists, tables, reading order) is not checked.'), fix: t('Look through the tags, or read it with a screen reader (Narrator on Windows).') }
+    ? { check: t('Tagged structure'), level: 'manual', found: t('The file is tagged. Whether the tags are right (headings, lists, tables, reading order) is not checked.'), fix: onLinux() ? t('Look through the tags, or read it with a screen reader (Orca).') : t('Look through the tags, or read it with a screen reader (Narrator on Windows).') }
     : { check: t('Tagged structure'), level: 'fail', found: t('The file is not tagged, so screen readers guess the order and meaning of the content.'), fix: t('Make it again from the original (Word: Save as PDF with "Document structure tags" on). PDFBrick cannot add tags yet.') });
 
   // language
@@ -101,7 +102,7 @@ export async function accessibility(bytes: Uint8Array, pageText: number[]): Prom
   out.push(!unembedded ? { check: t('Fonts'), level: 'ok', found: t('Fonts are embedded.'), fix: '' } : { check: t('Fonts'), level: 'warn', found: tn(unembedded, '{n} font is not embedded; text may not show or read the same everywhere.', '{n} fonts are not embedded; text may not show or read the same everywhere.'), fix: t('Save the PDF again from the program that made it with fonts embedded (in Word: Save as PDF with "ISO 19005 (PDF/A)" ticked), or print it to PDF.') });
 
   // what only a person can judge
-  out.push({ check: t('Reading order and meaning'), level: 'manual', found: t('Not checked automatically.'), fix: t('Read it with a screen reader (Narrator on Windows), or check headings and order in the tags.') });
+  out.push({ check: t('Reading order and meaning'), level: 'manual', found: t('Not checked automatically.'), fix: onLinux() ? t('Read it with a screen reader (Orca), or check headings and order in the tags.') : t('Read it with a screen reader (Narrator on Windows), or check headings and order in the tags.') });
   out.push({ check: t('Colour and contrast'), level: 'manual', found: t('Not checked automatically.'), fix: t('Make sure nothing is said by colour alone and text stands out from its background.') });
   return out;
 }

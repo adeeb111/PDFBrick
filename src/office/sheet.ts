@@ -20,6 +20,7 @@ import { missingSentence } from '../text/line';
 import { paperSize } from './paper';
 import { fromBase64 } from '../rebuild/ooxml';
 import { backCrumb, barEnd } from '../app/nav';
+import { speaking } from '../i18n/relabel';
 import { readTable, csvSafe, type Table } from './delimited';
 import { asWritten, plainText } from './sheet-csv';
 import { todayHere } from '../core/today';
@@ -356,13 +357,14 @@ export function openSheet(file?: { name: string; bytes: Uint8Array }, wb?: Workb
   const ic = (d: string) => `<svg class="ico" viewBox="0 0 24 24" aria-hidden="true">${d}</svg>`;
   /* undo and redo point along the line: they turn round in a right-to-left window */
   const icd = (d: string) => `<svg class="ico dirarrow" viewBox="0 0 24 24" aria-hidden="true">${d}</svg>`;
-  el.innerHTML = `<header class="sbar">
+  const asks = state.prefs.suggestions !== 'off'; /* (as it was when the window opened) */
+  speaking(el, () => `<header class="sbar">
       <button class="rb press sback" data-c="close" aria-label="${esc(t('Close'))}" title="${esc(t('Close'))}">${ic('<path d="m15 18-6-6 6-6"/>')}</button>
       ${backCrumb(t('Sheets'))}
       <input class="sname" value="${esc(name)}" aria-label="${esc(t('File name'))}"><span class="sstate" role="status"></span>
       <button class="rb press sswitch" data-c="switch" aria-haspopup="menu" hidden>${ic('<rect x="7" y="7" width="13" height="13" rx="2"/><path d="M4 16V6a2 2 0 0 1 2-2h10"/>')}<span class="scount"></span></button>
       <div class="stabsrow" role="tablist" aria-label="${esc(t('Ribbon'))}">${([['file', t('File')], ['home', t('Home')], ['insert', t('Insert')], ['data', t('Data')], ['make', t('Make')]] as const).map(([k, l]) => `<button class="wtab" role="tab" data-stab-go="${k}" aria-selected="${k === 'home'}" tabindex="${k === 'home' ? 0 : -1}">${esc(l)}</button>`).join('')}</div>
-      <div class="sgroup"><button class="rb press" data-c="undo" title="${esc(t('Undo (Ctrl+Z)'))}">${icd('<path d="M9 14 4 9l5-5"/><path d="M4 9h11a5 5 0 0 1 0 10h-3"/>')}</button><button class="rb press" data-c="redo" title="${esc(t('Redo (Ctrl+Y)'))}">${icd('<path d="m15 14 5-5-5-5"/><path d="M20 9H9a5 5 0 0 0 0 10h3"/>')}</button>${state.prefs.suggestions === 'off' ? '' : `<button class="rb press" data-c="ask" aria-label="${esc(t('Ask PDFBrick'))}" title="${esc(t('Ask PDFBrick'))} (Ctrl+.)">${ic('<path d="M4 5h16a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H9l-4 3v-3H4a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1z"/>')}</button>`}</div>
+      <div class="sgroup"><button class="rb press" data-c="undo" title="${esc(t('Undo (Ctrl+Z)'))}">${icd('<path d="M9 14 4 9l5-5"/><path d="M4 9h11a5 5 0 0 1 0 10h-3"/>')}</button><button class="rb press" data-c="redo" title="${esc(t('Redo (Ctrl+Y)'))}">${icd('<path d="m15 14 5-5-5-5"/><path d="M20 9H9a5 5 0 0 0 0 10h3"/>')}</button>${!asks ? '' : `<button class="rb press" data-c="ask" aria-label="${esc(t('Ask PDFBrick'))}" title="${esc(t('Ask PDFBrick'))} (Ctrl+.)">${ic('<path d="M4 5h16a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H9l-4 3v-3H4a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1z"/>')}</button>`}</div>
       <div class="stools">
         <div class="sgroup" data-stab="home"><button class="rb press" data-c="cut" title="${esc(t('Cut'))} (Ctrl+X)" aria-label="${esc(t('Cut'))}">${ic('<circle cx="6" cy="18" r="2.5"/><circle cx="18" cy="18" r="2.5"/><path d="M7.5 16 17 3M16.5 16 7 3"/>')}</button><button class="rb press" data-c="copy" title="${esc(t('Copy'))} (Ctrl+C)" aria-label="${esc(t('Copy'))}">${ic('<rect x="8" y="8" width="12" height="13" rx="2"/><path d="M16 8V5a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h2"/>')}</button><button class="rb press" data-c="paste" title="${esc(t('Paste'))} (Ctrl+V)" aria-label="${esc(t('Paste'))}">${ic('<rect x="5" y="5" width="14" height="16" rx="2"/><path d="M9 5V3h6v2M9 11h6M9 15h6"/>')}</button><button class="rb press" data-c="paint" aria-pressed="false" title="${esc(t('Copy this cell\'s look to the next cells you select'))}">${ic('<rect x="4" y="3" width="14" height="6" rx="1"/><path d="M18 6h2v6h-8v3M10 15h4v6h-4z"/>')}</button><button class="rb press" data-c="plain" title="${esc(t('Clear the formatting'))}">${ic('<path d="m13 4 7 7-8 8H8l-4-4z"/><path d="m8.5 8.5 7 7M12 20h8"/>')}</button></div>
         <div class="sgroup" data-stab="home"><select class="sfont" data-c="font" aria-label="${esc(t('Font'))}"></select><select data-c="size" aria-label="${esc(t('Font size'))}"></select><button class="rb press" data-c="b" title="${esc(t('Bold (Ctrl+B)'))}"><span class="glyph" style="font-weight:700">B</span></button><button class="rb press" data-c="i" title="${esc(t('Italic (Ctrl+I)'))}"><span class="glyph" style="font-style:italic;font-family:serif">I</span></button><button class="rb press" data-c="u" title="${esc(t('Underline (Ctrl+U)'))}"><span class="glyph" style="text-decoration:underline">U</span></button><button class="rb press" data-c="s" title="${esc(t('Strikethrough'))}"><span class="glyph" style="text-decoration:line-through">S</span></button><label class="rb colorpick" title="${esc(t('Text colour'))}"><span class="glyph" style="border-bottom:3px solid #E5484D">A</span><input type="color" data-c="color" value="#E5484D"></label><label class="rb colorpick" title="${esc(t('Fill colour'))}">${ic('<path d="m5 13 7-7 6 6-7 7z"/><path d="M19 15s2 2.5 2 4a2 2 0 0 1-4 0c0-1.5 2-4 2-4z"/>')}<input type="color" data-c="fill" value="#FFF2CC"></label><button class="rb press" data-c="nofill" title="${esc(t('No fill'))}">${ic('<path d="M4 4l16 16"/><rect x="5" y="5" width="14" height="14" rx="1"/>')}</button></div>
@@ -386,7 +388,11 @@ export function openSheet(file?: { name: string; bytes: Uint8Array }, wb?: Workb
     <div class="fbar"><span class="fref">A1</span><span class="fx">fx</span><textarea class="finput" rows="1" wrap="off" dir="auto" aria-label="${esc(t('Cell contents'))}" spellcheck="false"></textarea></div>
     <form class="sfind" hidden><input data-fi="what" aria-label="${esc(t('Find'))}" placeholder="${esc(t('Find'))}" spellcheck="false" dir="auto"><input data-fi="with" aria-label="${esc(t('Replace with'))}" placeholder="${esc(t('Replace with'))}" spellcheck="false" dir="auto"><button class="secondary press" type="submit">${t('Next')}</button><button class="secondary press" type="button" data-fi="one">${t('Replace')}</button><button class="secondary press" type="button" data-fi="all">${t('Replace all')}</button><span class="sfound" role="status"></span><button class="iconbtn press" type="button" data-fi="shut" aria-label="${esc(t('Close'))}">${ic('<path d="m6 6 12 12M18 6 6 18"/>')}</button></form>
     <div class="grid" tabindex="0" aria-label="${esc(t('Cells'))}"><div class="gsize"></div><div class="gcols"></div><div class="grows"></div><div class="gcells"></div><div class="gsel"></div><div class="gcharts"></div></div>
-    <footer class="tabsbar"><div class="stabs"></div><button class="iconbtn press" data-c="addsheet" title="${esc(t('Add sheet'))}" aria-label="${esc(t('Add sheet'))}">+</button><span class="sstat"></span></footer>`;
+    <footer class="tabsbar"><div class="stabs"></div><button class="iconbtn press" data-c="addsheet" title="${esc(t('Add sheet'))}" aria-label="${esc(t('Add sheet'))}">+</button><span class="sstat"></span></footer>`, () => {
+    el.setAttribute('aria-label', t('Spreadsheet')); el.querySelector<HTMLElement>('.sstate')!.dataset.now = '-';
+    /* Arabic turns the grid round: every place in it is counted from the other side, and the same columns stay in view */
+    grid.scrollLeft = scrollLeftFor(leftSeen, pageRtl()); draw(); tips();
+  });
   document.body.append(el);
   if (onPhone()) void import('../mobile/sheets').then(m => m.phoneSheet(el));
   /* the tab carries the file's whole name, as a letter's or a deck's does */
@@ -434,7 +440,8 @@ export function openSheet(file?: { name: string; bytes: Uint8Array }, wb?: Workb
     if (money && typeof literal(v) === 'number' && (!st?.fmt || st.fmt === 'general')) sheet().styles.set(key(r, c), { ...st, fmt: 'currency', cur: money[1] === '€' ? 'EUR' : money[1] === '£' ? 'GBP' : 'JPY' });
   };
 
-  let sizedFor = '';
+  let sizedFor = '', leftSeen = 0;
+  function tips() { void import('../onboard/next').then(m => m.mountWorkbookNext(el.querySelector<HTMLElement>('.snext')!, wbId, name, c => act(c))); }
   // Worked-out values are kept until a cell, a sheet or a sheet name changes: scrolling and selecting redraw without
   // working every visible formula out again. Every change to any sheet's cells is counted as it happens.
   let changes = 0, workedFor = '';
@@ -466,7 +473,7 @@ export function openSheet(file?: { name: string; bytes: Uint8Array }, wb?: Workb
     const s = sheet(), W = colX(COLS), H = rowY(ROWS);
     linesEl.style.cssText = `width:${W + HEAD_W}px;height:${H + ROW_H}px`;
     // (in Arabic the grid is mirrored: places are measured from the right, and the scroll counts from there too)
-    const top = grid.scrollTop, left = scrollFromStart(grid.scrollLeft), vh = grid.clientHeight, vw = grid.clientWidth, rtl = pageRtl();
+    const top = grid.scrollTop, left = leftSeen = scrollFromStart(grid.scrollLeft), vh = grid.clientHeight, vw = grid.clientWidth, rtl = pageRtl();
     const r0 = Math.max(0, rowAt(top) - 2), r1 = Math.min(ROWS - 1, rowAt(top + vh) + 2);
     const { c0, c1 } = visibleColumns(left, vw, colX, COLS);
     const g = range();
@@ -2566,7 +2573,7 @@ export function openSheet(file?: { name: string; bytes: Uint8Array }, wb?: Workb
     if (isRow && s.hiddenRows?.length) s.hiddenRows = s.hiddenRows.map(line).filter(n => n >= 0);
     if (!isRow && s.hiddenCols?.length) s.hiddenCols = s.hiddenCols.map(line).filter(n => n >= 0);
   }
-  void import('../onboard/next').then(m => m.mountWorkbookNext(el.querySelector<HTMLElement>('.snext')!, wbId, name, c => act(c)));
+  tips();
   if (opts.usedIn) requestAnimationFrame(() => void usedInMenu());
   el.querySelector('header')!.addEventListener('click', e => { const b = (e.target as HTMLElement).closest<HTMLElement>('button[data-c]'); if (b) act(b.dataset.c!); });
   el.querySelector('header')!.addEventListener('change', e => { const t = e.target as HTMLInputElement; if (t.dataset.c) act(t.dataset.c, t.value); });

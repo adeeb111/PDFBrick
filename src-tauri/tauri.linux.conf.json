@@ -36,7 +36,8 @@
         ],
         "recommends": [
           "xdg-utils",
-          "cups-client"
+          "cups-client",
+          "fonts-noto-core"
         ],
         "desktopTemplate": "linux/pdfbrick.desktop",
         "changelog": "../CHANGELOG.md",

@@ -294,7 +294,7 @@ fn sweep(tmp: &Path) {
     for e in entries.flatten() {
         let p = e.path();
         let old = e.metadata().and_then(|m| m.modified()).ok().and_then(|t| t.elapsed().ok()).is_some_and(|d| d > Duration::from_secs(600));
-        if old && !e.file_name().to_string_lossy().starts_with(&mine) && p.is_dir() && is_ours(&p) { let _ = std::fs::remove_dir_all(&p); }
+        if old && !e.file_name().to_string_lossy().starts_with(&mine) && p.is_dir() && (cfg!(windows) || e.file_type().is_ok_and(|t| t.is_dir())) && is_ours(&p) { let _ = std::fs::remove_dir_all(&p); }
     }
 }
 
@@ -317,8 +317,12 @@ pub async fn office_to_pdf(request: tauri::ipc::Request<'_>) -> Result<tauri::ip
         if !ok.contains(&ext.as_str()) { return Err(format!(".{ext} files can't be converted")); }
         sweep(&std::env::temp_dir());
         let stamp = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_nanos()).unwrap_or(0);
-        let dir = TempDir(std::env::temp_dir().join(format!("pdfbrick-{}-{stamp}", std::process::id())));
-        std::fs::create_dir_all(&dir.0).map_err(|e| e.to_string())?;
+        /* (on Linux the temporary folder is everybody's: the name cannot be guessed, and only this person can open it) */
+        #[cfg(target_os = "linux")]
+        let stamp = format!("{stamp}{}", crate::runs::unguessable());
+        let dir = std::env::temp_dir().join(format!("pdfbrick-{}-{stamp}", std::process::id()));
+        crate::runs::make_private(&dir).map_err(|e| e.to_string())?;
+        let dir = TempDir(dir);
         let input = dir.0.join(format!("input.{ext}"));
         let output = dir.0.join("input.pdf");
         std::fs::write(&input, &bytes).map_err(|e| e.to_string())?;
@@ -338,12 +342,28 @@ mod tests {
     #[test]
     fn libreoffice_works_kept_apart() {
         if soffice().is_none() { eprintln!("LibreOffice is not here"); return; }
-        let dir = TempDir(std::env::temp_dir().join(format!("pdfbrick-lo-test-{}", std::process::id())));
-        std::fs::create_dir_all(&dir.0).unwrap();
-        std::fs::write(dir.0.join("input.txt"), "PDFBrick").unwrap();
-        libreoffice(&dir.0.join("input.txt"), &dir.0).unwrap();
-        assert!(whole_pdf(&dir.0.join("input.pdf")));
+        /* real files, by both ways of keeping it apart; in the temporary folder and out of it, in a folder with odd letters */
+        let files = Path::new(env!("CARGO_MANIFEST_DIR")).join("../tests/fixtures");
+        /* (beside this program: another test moves HOME meanwhile) */
+        let home = std::env::current_exe().unwrap().parent().unwrap().to_path_buf();
+        for (walled, base) in [(false, std::env::temp_dir()), (true, std::env::temp_dir()), (false, home.clone()), (true, home)] {
+            crate::lowbox::WALLED.set(walled);
+            for (name, says) in OFFICE_FILES {
+                let dir = TempDir(base.join(format!(".pdfbrick lo ’é% {}", crate::runs::new_name())));
+                crate::runs::make_private(&dir.0).unwrap();
+                let input = dir.0.join(format!("input.{}", name.rsplit('.').next().unwrap()));
+                match says { Some(text) => std::fs::write(&input, text).unwrap(), None => { std::fs::copy(files.join(name), &input).unwrap(); } }
+                match libreoffice(&input, &dir.0) {
+                    Err(e) if walled && e.contains("bubblewrap") => { eprintln!("bubblewrap is not here"); break; }
+                    r => r.unwrap_or_else(|e| panic!("{name}, walled {walled}, in {}: {e}", base.display())),
+                }
+                assert!(whole_pdf(&dir.0.join("input.pdf")), "{name}, walled {walled}");
+            }
+        }
+        crate::lowbox::WALLED.set(false);
     }
+    #[cfg(target_os = "linux")]
+    const OFFICE_FILES: [(&str, Option<&str>); 6] = [("a.txt", Some("PDFBrick")), ("office-corpus/tracked-changes.docx", None), ("office-corpus/print-xl-hf-hidden.xlsx", None), ("slides-python-pptx.pptx", None), ("binary-office/libreoffice.doc", None), ("odt/linked-picture.odt", None)];
 
     #[test]
     fn a_powerpoint_the_person_has_open_is_not_ended() {

@@ -1085,7 +1085,7 @@ async function renameFiles(page: HTMLElement, list: Filed[]) {
     <div class="dialog-actions"><button type="button" class="secondary press" data-x>${esc(t('Cancel'))}</button><button type="submit" class="primary press" data-go></button></div></form>`;
   document.body.append(wrap);
   const form = wrap.querySelector<HTMLFormElement>('form')!, go = wrap.querySelector<HTMLButtonElement>('[data-go]')!;
-  const WHY: Record<string, string> = { length: t('1 to 200 letters'), letters: t('No signs like < > : " / \\ ? *'), dots: t('No dot at the start or end'), reserved: t('Windows keeps this name'), ending: t('Keep the ending') };
+  const WHY: Record<string, string> = { length: t('1 to 200 letters'), letters: onLinux() ? t('No / or \\ in a name') : t('No signs like < > : " / \\ ? *'), dots: onLinux() ? t('No dot at the start') : t('No dot at the start or end'), reserved: t('Windows keeps this name'), ending: t('Keep the ending') };
   /* the names already in each folder, made once (not at every key pressed) */
   const there = new Set(everyFile.map(f => pathCase(f.e.path)));
   const check = () => {

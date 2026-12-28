@@ -10184,5 +10184,21 @@
   "The print system (CUPS) is not installed on this computer, so the system print window opens instead.": "这台电脑未安装打印系统 (CUPS)，因此将打开系统打印窗口。",
   "The print system (CUPS) is not answering, so the system print window opens instead.": "打印系统 (CUPS) 没有响应，因此将打开系统打印窗口。",
   "The pages come out a little smaller there. Save as PDF keeps their exact size.": "在那里打印的页面会略小一些。另存为 PDF 可保持准确尺寸。",
-  "{error}\n\nPrint through the system print window instead?": "{error}\n\n改用系统打印窗口打印吗？"
+  "{error}\n\nPrint through the system print window instead?": "{error}\n\n改用系统打印窗口打印吗？",
+  "Laid out by LibreOffice": "由 LibreOffice 排版",
+  "Look through the tags, or read it with a screen reader (Orca).": "查看标签，或用屏幕阅读器 (Orca) 朗读。",
+  "No / or \\ in a name": "名称中不能有 / 或 \\",
+  "No dot at the start": "开头不能有点",
+  "Not web links: a click opens a file, or reaches another computer.": "不是网页链接：点击会打开文件，或连接到另一台电脑。",
+  "PDFBrick says who else has the file open and when it changed. If two saves cross, both are kept.": "PDFBrick 会显示还有谁打开了该文件以及何时更改。如果两次保存冲突，两份都会保留。",
+  "Put it on a shared drive to work with others.": "把它放到共享驱动器上，即可与他人协作。",
+  "Read it with a screen reader (Orca), or check headings and order in the tags.": "用屏幕阅读器 (Orca) 朗读，或检查标签中的标题和顺序。",
+  "Turn Word, PowerPoint and Excel files into PDFs. Uses LibreOffice when it is installed; PDFBrick lays them out itself when it is not.": "将 Word、PowerPoint 和 Excel 文件转为 PDF。已安装 LibreOffice 时使用它；否则由 PDFBrick 自行排版。",
+  "Uses LibreOffice when it is installed; otherwise PDFBrick lays out .docx, .pptx and .xlsx itself. Older formats (.doc, .ppt, .xls) still need LibreOffice.": "已安装 LibreOffice 时使用它；否则由 PDFBrick 自行排版 .docx、.pptx 和 .xlsx。旧格式（.doc、.ppt、.xls）仍需要 LibreOffice。",
+  "needs LibreOffice on this computer": "需要这台电脑上有 LibreOffice",
+  "you chose not to open it in LibreOffice": "您选择了不在 LibreOffice 中打开",
+  "This folder does not let you read or add files. Ask the person who shares it.": "此文件夹不允许您读取或添加文件。请联系共享它的人。",
+  "{name}: {n} picture kept outside the file is left out.|{name}: {n} pictures kept outside the file are left out.": {
+    "other": "{name}：已略去 {n} 张保存在文件之外的图片。"
+  }
 }

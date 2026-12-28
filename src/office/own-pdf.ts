@@ -78,7 +78,11 @@ export async function toPdf(name: string, bytes: Uint8Array): Promise<{ bytes: U
   const { isOld, fromOld, leftWords } = await import('./old-office'), old = isOld(name, bytes), takes = old || OWN.test(name);
   let failed = '';
   if (desktop && !noOffice) {
-    try { return { bytes: await (await import('../tools/convert/office-to-pdf')).convertWithOffice(name, bytes), engine: 'office' }; }
+    try {
+      const gone = { pictures: 0 }, pdf = await (await import('../tools/convert/office-to-pdf')).convertWithOffice(name, bytes, gone);
+      if (!onLinux() || !gone.pictures) return { bytes: pdf, engine: 'office' };
+      return { bytes: pdf, engine: 'office', warn: true, note: tn(gone.pictures, '{name}: {n} picture kept outside the file is left out.', '{name}: {n} pictures kept outside the file are left out.', { name }) };
+    }
     catch (e) {
       if (!takes) throw e;
       // Office missing is remembered (no more waiting on it this session); Office failing on this file is said

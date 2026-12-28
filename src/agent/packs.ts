@@ -5,23 +5,24 @@
 //  - Linux: tldr-pages, the common and Linux commands with examples (CC BY 4.0; in the desktop app's folder);
 //  - the Stoics: Marcus Aurelius' Meditations and Epictetus' Enchiridion and Discourses (public domain; stoic.ts).
 // Each piece is a Doc like an indexed file's, so the same search and answers work on it; its path starts "pack:".
+import { hereWords } from '../tools/about-words';
 import type { Doc } from './find';
 
 export const isPack = (path: string) => path.startsWith('pack:');
 
 /** How PDFBrick's code is put together: for questions about the code (and the model's instructions for them). */
 const DEV_NOTES: [string, string][] = [
-  ['PDFBrick at a glance', 'PDFBrick is an offline Windows desktop workspace: Tauri 2 with a TypeScript and Vite front end, a Rust back end and the PDFium renderer. It installs per user without admin rights and makes no network calls by itself: Check for updates asks GitHub, Find papers in Research asks Crossref and OpenAlex, and an AI connection the person sets up in Settings talks to a model. Privacy and local-only processing are hard requirements.'],
+  ['PDFBrick at a glance', 'PDFBrick is an offline desktop workspace for Windows and Linux: Tauri 2 with a TypeScript and Vite front end, a Rust back end and the PDFium renderer. It installs per user without admin rights and makes no network calls by itself: Check for updates asks GitHub, Find papers in Research asks Crossref and OpenAlex, and an AI connection the person sets up in Settings talks to a model. Privacy and local-only processing are hard requirements.'],
   ['Who changes a document', 'The Document Controller (src/core/) is the only code that changes a document. The engine (src/engine/, PDFium) only reads, and mirrors what the controller holds.'],
   ['How a tool is added', 'A tool lives in src/tools/<group>/<tool>.ts and exports run(ctx). It is registered with one entry in src/tools/registry.ts and loads when first used. A new tool also gets a Learn card, made by tools/how-it-works/ (build.py from short.py and long.py, into src/tools/how.ts), and a one-line description in src/tools/about.ts.'],
   ['How a file format is added', 'File formats are declared in src/formats/registry.ts. Readers run in a worker and return plain data.'],
   ['The separate modules', 'Office (Write, Sheets, Slides), Draw, Projects (.brick files) and Paper-to-Data are separate modules with their own rules. Bricks (automation) live in src/bricks/, Workflow Studio in src/workflow/, Ask PDFBrick in src/agent/.'],
-  ['How a tool saves', 'Saving always goes through ctx.download or ctx.saveFiles, so the Windows app can ask where to save.'],
+  ['How a tool saves', 'Saving always goes through ctx.download or ctx.saveFiles, so the desktop app can ask where to save.'],
   ['Comments in the code', 'Never put a // comment after code on the same line: code added to that line later would become part of the comment. Use /* */ for a note after code; a // comment on its own line is fine. npm run check:comments finds them (and --fix converts them).'],
   ['Before a change is done', 'npm run typecheck, npm test and npm run check:comments must pass; the Rust side has cargo test. Changes that alter behaviour get tests: unit tests, round trips, and damaged files.'],
 ];
 /** The model's instructions when a question is about PDFBrick's code (the person's own words for how it is built). */
-export const DEV_SYSTEM = `You are an expert assistant for the PDFBrick codebase. PDFBrick is an offline Windows desktop workspace (Tauri 2 + TypeScript/Vite frontend + Rust backend + PDFium renderer). It runs fully offline, installs per-user without admin rights, and makes no network calls of its own (only an AI connection the user turns on in Settings does).
+export const DEV_SYSTEM = `You are an expert assistant for the PDFBrick codebase. PDFBrick is an offline desktop workspace for Windows and Linux (Tauri 2 + TypeScript/Vite frontend + Rust backend + PDFium renderer). It runs fully offline, installs per-user without admin rights, and makes no network calls of its own (only an AI connection the user turns on in Settings does).
 Architecture rules: the Document Controller (src/core/) is the only code that mutates a document; the engine (src/engine/, PDFium) is read-only and mirrors it. Tools live in src/tools/<group>/<tool>.ts, export run(ctx), are registered in src/tools/registry.ts and load on demand; new tools also get a Learn card (tools/how-it-works/). File formats are declared in src/formats/registry.ts; readers run in a worker and return plain data. Office (Write/Sheets/Slides), Draw, Projects (.brick) and Paper-to-Data are separate modules. Saving goes through ctx.download or ctx.saveFiles.
 Style: never put // comments after code on the same line (use /* */); match the surrounding code; no network calls; add or update tests (unit, round-trip, damaged files); npm run typecheck, npm test and npm run check:comments must pass.
 Name exact files and registration steps. If the passages do not show something, say so rather than guessing.`;
@@ -46,13 +47,13 @@ async function build(): Promise<Doc[]> {
     units.push({ where: 'What it does', text: `${tool.label}: ${about ?? ''} (also called ${tool.keywords.slice(0, 8).join(', ')})` });
     const l = LEARN[tool.id];
     if (l) {
-      units.push({ where: 'Steps', text: l.steps.map(([, short, line]) => `${short}: ${line}`).join(' ') });
-      units.push({ where: 'How it works', text: [...l.method, l.expect].join(' ') });
+      units.push({ where: 'Steps', text: hereWords(l.steps.map(([, short, line]) => `${short}: ${line}`).join(' ')) });
+      units.push({ where: 'How it works', text: hereWords([...l.method, l.expect].join(' ')) });
     }
     if (h) {
-      units.push({ where: 'How it works', text: [h.q, ...h.figs.map(f => `${plain(f[0])}. ${f[1]}`), plain(h.steps), h.note ?? ''].filter(Boolean).join(' ') });
-      for (const [head, text] of h.more ?? []) units.push({ where: head, text });
-      if (h.fail.length) units.push({ where: 'If it fails', text: h.fail.map(([p, f]) => `${p}: ${f}`).join(' ') });
+      units.push({ where: 'How it works', text: hereWords([h.q, ...h.figs.map(f => `${plain(f[0])}. ${f[1]}`), plain(h.steps), h.note ?? ''].filter(Boolean).join(' ')) });
+      for (const [head, text] of h.more ?? []) units.push({ where: hereWords(head), text: hereWords(text) });
+      if (h.fail.length) units.push({ where: 'If it fails', text: hereWords(h.fail.map(([p, f]) => `${p}: ${f}`).join(' ')) });
       if (h.code.length) units.push({ where: 'For developers', text: `The code for ${tool.label} is in ${h.code.join(', ')}.` });
     }
     out.push({ path: `pack:tool:${tool.id}`, name: `PDFBrick · ${tool.label}`, strict: true, units });

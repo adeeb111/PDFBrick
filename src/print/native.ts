@@ -50,8 +50,8 @@ export function paperOf(sizes: { width: number; height: number }[]): { sheet?: [
   return { sheet: big, mixed: !!big && all.some(p => Math.abs(p[0] - big[0]) > 10 || Math.abs(p[1] - big[1]) > 10) };
 }
 async function sizesOf(bytes: Uint8Array) {
-  const { PDFDocument } = await import('pdf-lib');
-  return (await PDFDocument.load(bytes, { updateMetadata: false })).getPages().map(p => p.getSize());
+  const [{ PDFDocument }, { shownSizeSafe }] = await Promise.all([import('pdf-lib'), import('../core/page-size')]);
+  return (await PDFDocument.load(bytes, { updateMetadata: false })).getPages().map(p => { const { w, h } = shownSizeSafe(p); return { width: w, height: h }; });
 }
 
 export const jobs = (printer: string) => invoke<NativeJob[]>('list_jobs', { printer });

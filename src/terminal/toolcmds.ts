@@ -220,7 +220,7 @@ export function registerToolCommands(def: Def, taken: (name: string) => boolean,
     await deliver(made, out, made.length > 1, io, sh);
     return failed.size ? 1 : 0;
   });
-  def('mount', 'mount [pick [--write]]', 'Lists the folders you granted, or (pick) grants one in Windows\' folder window. It shows as /mnt/NAME.', async (a, io) => {
+  def('mount', 'mount [pick [--write]]', 'Lists the folders you granted, or (pick) grants one in the system\'s folder window. It shows as /mnt/NAME.', async (a, io) => {
     if (a[0] === 'pick') {
       const m = await pickMount(a.includes('--write'));
       if (!m) { io.out('no folder chosen\n'); return 1; }

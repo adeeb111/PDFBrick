@@ -10874,5 +10874,22 @@
   "The print system (CUPS) is not installed on this computer, so the system print window opens instead.": "এই কম্পিউটারে প্রিন্ট ব্যবস্থা (CUPS) ইনস্টল করা নেই, তাই সিস্টেমের প্রিন্ট উইন্ডো খোলে।",
   "The print system (CUPS) is not answering, so the system print window opens instead.": "প্রিন্ট ব্যবস্থা (CUPS) সাড়া দিচ্ছে না, তাই সিস্টেমের প্রিন্ট উইন্ডো খোলে।",
   "The pages come out a little smaller there. Save as PDF keeps their exact size.": "সেখানে পৃষ্ঠাগুলো একটু ছোট হয়ে ছাপা হয়। PDF হিসেবে সংরক্ষণ করলে সঠিক মাপ থাকে।",
-  "{error}\n\nPrint through the system print window instead?": "{error}\n\nএর বদলে সিস্টেমের প্রিন্ট উইন্ডো দিয়ে প্রিন্ট করবেন?"
+  "{error}\n\nPrint through the system print window instead?": "{error}\n\nএর বদলে সিস্টেমের প্রিন্ট উইন্ডো দিয়ে প্রিন্ট করবেন?",
+  "Laid out by LibreOffice": "LibreOffice দিয়ে সাজানো",
+  "Look through the tags, or read it with a screen reader (Orca).": "ট্যাগগুলো দেখুন, অথবা স্ক্রিন রিডার (Orca) দিয়ে পড়ুন।",
+  "No / or \\ in a name": "নামে / বা \\ থাকবে না",
+  "No dot at the start": "শুরুতে ডট থাকবে না",
+  "Not web links: a click opens a file, or reaches another computer.": "এগুলো ওয়েব লিংক নয়: ক্লিক করলে একটি ফাইল খোলে, বা অন্য কম্পিউটারে পৌঁছায়।",
+  "PDFBrick says who else has the file open and when it changed. If two saves cross, both are kept.": "ফাইলটি আর কে খুলে রেখেছেন এবং কখন বদলেছে তা PDFBrick জানায়। দুটি সংরক্ষণ একসঙ্গে হলে দুটিই রাখা হয়।",
+  "Put it on a shared drive to work with others.": "অন্যদের সঙ্গে কাজ করতে এটি একটি শেয়ার করা ড্রাইভে রাখুন।",
+  "Read it with a screen reader (Orca), or check headings and order in the tags.": "স্ক্রিন রিডার (Orca) দিয়ে পড়ুন, অথবা ট্যাগে শিরোনাম ও ক্রম দেখে নিন।",
+  "Turn Word, PowerPoint and Excel files into PDFs. Uses LibreOffice when it is installed; PDFBrick lays them out itself when it is not.": "Word, PowerPoint ও Excel ফাইলকে PDF বানায়। LibreOffice ইনস্টল থাকলে সেটি ব্যবহার করে; না থাকলে PDFBrick নিজেই সাজায়।",
+  "Uses LibreOffice when it is installed; otherwise PDFBrick lays out .docx, .pptx and .xlsx itself. Older formats (.doc, .ppt, .xls) still need LibreOffice.": "LibreOffice ইনস্টল থাকলে সেটি ব্যবহার করে; না থাকলে PDFBrick নিজেই .docx, .pptx ও .xlsx সাজায়। পুরোনো ফরম্যাটের (.doc, .ppt, .xls) জন্য এখনও LibreOffice লাগে।",
+  "needs LibreOffice on this computer": "এই কম্পিউটারে LibreOffice লাগবে",
+  "you chose not to open it in LibreOffice": "আপনি এটি LibreOffice-এ না খোলার সিদ্ধান্ত নিয়েছেন",
+  "This folder does not let you read or add files. Ask the person who shares it.": "এই ফোল্ডারে আপনার ফাইল পড়ার বা যোগ করার অনুমতি নেই। যিনি এটি শেয়ার করেছেন তাঁকে জিজ্ঞাসা করুন।",
+  "{name}: {n} picture kept outside the file is left out.|{name}: {n} pictures kept outside the file are left out.": {
+    "one": "{name}: ফাইলের বাইরে রাখা {n}টি ছবি বাদ দেওয়া হয়েছে।",
+    "other": "{name}: ফাইলের বাইরে রাখা {n}টি ছবি বাদ দেওয়া হয়েছে।"
+  }
 }

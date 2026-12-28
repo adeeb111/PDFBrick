@@ -93,7 +93,10 @@ pub fn search_folders(app: AppHandle) -> Vec<String> {
 /// Opens Windows' folder picker; the chosen folder is added. Runs off the main thread.
 #[tauri::command]
 pub async fn add_search_folder(app: AppHandle) -> Result<Option<String>, String> {
-    let Some(picked) = crate::files::file_dialog(&app).blocking_pick_folder() else { return Ok(None) };
+    let Some(one) = crate::files::one_window(&app) else { return Ok(None) };
+    let picked = crate::files::file_dialog(&app).blocking_pick_folder();
+    drop(one);
+    let Some(picked) = picked else { return Ok(None) };
     let path = picked.into_path().map_err(|e| e.to_string())?;
     change(&app, |list| add(list, path)).map(Some)
 }
@@ -201,9 +204,14 @@ pub async fn rename_search_file(app: AppHandle, path: String, name: String) -> R
     }).await
 }
 
-/// A file name Windows accepts, with no folder in it.
+/// A file name this system accepts, with no folder in it.
 fn name_ok(name: &str) -> Result<(), String> {
     if name.is_empty() || name.chars().count() > 200 { return Err("Give a name of 1 to 200 letters.".into()); }
+    if !cfg!(windows) {
+        if name.chars().any(|c| c == '/' || c == '\\' || (c as u32) < 32) { return Err("A name can't have / or \\ in it.".into()); }
+        if name.starts_with('.') { return Err("A name can't start with a dot.".into()); }
+        return if name.len() > 255 { Err("That name is too long.".into()) } else { Ok(()) };
+    }
     if name.chars().any(|c| matches!(c, '<' | '>' | ':' | '"' | '/' | '\\' | '|' | '?' | '*') || (c as u32) < 32) {
         return Err("A name can't have any of these: < > : \" / \\ | ? *".into());
     }
@@ -242,9 +250,9 @@ mod rename_tests {
     #[test]
     fn names() {
         assert!(name_ok("2026-12-15_Rogers_Invoice_89.99.pdf").is_ok());
-        for bad in ["", "a/b.pdf", "a\\b.pdf", "a:b.pdf", "a?.pdf", "CON.pdf", "com1.pdf", "x.pdf.", ".hidden.pdf", "x .pdf "] {
-            assert!(name_ok(bad).is_err(), "{bad} should be refused");
-        }
+        for bad in ["", "a/b.pdf", "a\\b.pdf", ".hidden.pdf"] { assert!(name_ok(bad).is_err(), "{bad} should be refused"); }
+        /* (what only Windows keeps for itself) */
+        for other in ["a:b.pdf", "a?.pdf", "CON.pdf", "com1.pdf", "x.pdf.", "x .pdf "] { assert_eq!(name_ok(other).is_err(), cfg!(windows), "{other}"); }
         assert!(name_ok("Console.pdf").is_ok());
     }
     #[test]

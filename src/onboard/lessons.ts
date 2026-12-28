@@ -1,6 +1,7 @@
 // Learn PDFBrick: short lessons, one or two lines each with a button that does the thing, so people learn by doing
 // rather than reading. Shown from the start screen ("Learn PDFBrick") and offered once on the first run.
 // The words are getters, read each time they are shown, so they are in the language chosen at start (or later).
+import { onLinux } from '../core/system';
 import { esc } from '../app/dom';
 import { TOOLS } from '../tools/registry';
 import { t, tn } from '../i18n/i18n';
@@ -30,7 +31,7 @@ export const LESSONS: Lesson[] = [
   { id: 'review', get title() { return t('Review a document'); }, get text() { return t('In Write, Review tracks changes and holds comments; accept or reject each change, as in Word.'); }, get try() { return t('New document'); }, run: tile('write') },
   { id: 'data', get title() { return t('Sort, filter and sum up a table'); }, get text() { return t('In Sheets, Data sorts and filters, highlights cells by their value, limits what can be typed, makes a table and refreshes pivot tables.'); }, get try() { return t('New sheet'); }, run: tile('sheets') },
   { id: 'present', get title() { return t('Present your slides'); }, get text() { return t('Slides from PowerPoint keep their transitions and click-by-click builds when you Present.'); }, get try() { return t('Slides'); }, run: tile('slides') },
-  { id: 'cloud', desktop: true, get title() { return t('Work on a file in a shared folder'); }, get text() { return t('In OneDrive, Dropbox or Google Drive: PDFBrick says who else has the file open and when it changed. If two saves cross, both are kept.'); }, get try() { return t('Open a file'); }, run: tile('pdf') },
+  { id: 'cloud', desktop: true, get title() { return t('Work on a file in a shared folder'); }, get text() { return onLinux() ? t('PDFBrick says who else has the file open and when it changed. If two saves cross, both are kept.') : t('In OneDrive, Dropbox or Google Drive: PDFBrick says who else has the file open and when it changed. If two saves cross, both are kept.'); }, get try() { return t('Open a file'); }, run: tile('pdf') },
   { id: 'compare', get title() { return t('What changed?'); }, get text() { return t('Inspect ▸ Compare files shows the difference between two to six files of any kind: PDFs, configs, sheets, drawings.'); }, get try() { return t('Compare files'); }, run: async () => (await import('../workspaces/inspect')).openTab('files') },
 ];
 

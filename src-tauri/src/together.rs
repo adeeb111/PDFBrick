@@ -32,10 +32,30 @@ fn folder(app: &AppHandle, path: &str) -> Result<PathBuf, String> {
     let real = Path::new(path).canonicalize().map_err(|_| "That folder is no longer there.".to_string())?;
     if crate::files::saved_folders(&store(app)?)?.iter().filter_map(|r| r.canonicalize().ok()).any(|r| r == real) { Ok(real) } else { Err("That folder is not one of your workspaces.".into()) }
 }
+/// Gives what was just made in a shared folder to the people the folder is shared with: its group, and what the folder
+/// lets that group and everyone else do, never more. Without it a second person could not add to what the first one made.
+#[cfg(unix)]
+fn share(made: &Path, parent: &Path) {
+    use std::os::unix::fs::{lchown, MetadataExt, PermissionsExt};
+    let (Ok(p), Ok(m)) = (std::fs::metadata(parent), std::fs::symlink_metadata(made)) else { return };
+    let same = m.gid() == p.gid() || lchown(made, None, Some(p.gid())).is_ok();
+    let mut mode = p.mode() & if m.is_dir() { 0o7777 } else { 0o666 };
+    /* (not this person's group to give: whoever is in the file's own group gets what everyone has) */
+    if !same { mode = (mode & !0o2070) | ((mode & 0o007) << 3); }
+    let _ = std::fs::set_permissions(made, std::fs::Permissions::from_mode(mode | if m.is_dir() { 0o700 } else { 0o600 }));
+}
+#[cfg(not(unix))]
+fn share(_made: &Path, _parent: &Path) {}
+
+/// An error in words, when it is one the person can do something about.
+fn said(e: String) -> String {
+    if e.ends_with("(os error 13)") || (cfg!(windows) && e.ends_with("(os error 5)")) { "This folder does not let you read or add files. Ask the person who shares it.".into() } else { e }
+}
+
 /// The folder of records in a workspace: a real folder there, never a link out of it.
 fn records(dir: &Path, make: bool) -> Result<Option<PathBuf>, String> {
     let p = dir.join(RECORDS);
-    if make { match std::fs::create_dir(&p) { Err(e) if e.kind() != std::io::ErrorKind::AlreadyExists => return Err(e.to_string()), _ => {} } }
+    if make { match std::fs::create_dir(&p) { Ok(()) => share(&p, dir), Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => {} Err(e) => return Err(e.to_string()) } }
     match std::fs::symlink_metadata(&p) {
         Ok(m) if m.is_dir() && !crate::runs::is_link(&m) => p.canonicalize().map(Some).map_err(|e| e.to_string()),
         Ok(_) => Err("The folder of versions in this workspace is not a plain folder, so it is not used.".into()),
@@ -52,7 +72,10 @@ pub async fn together_folders(app: AppHandle) -> Result<Vec<String>, String> {
 /// Opens the folder picker and remembers the folder. Returns its path, or None when cancelled.
 #[tauri::command]
 pub async fn together_pick(app: AppHandle) -> Result<Option<String>, String> {
-    let Some(picked) = crate::files::file_dialog(&app).blocking_pick_folder() else { return Ok(None) };
+    let Some(one) = crate::files::one_window(&app) else { return Ok(None) };
+    let picked = crate::files::file_dialog(&app).blocking_pick_folder();
+    drop(one);
+    let Some(picked) = picked else { return Ok(None) };
     let path = picked.into_path().map_err(|e| e.to_string())?.canonicalize().map_err(|e| e.to_string())?;
     change(&app, |list| if !list.contains(&path) { list.push(path.clone()); })?;
     Ok(Some(path.to_string_lossy().to_string()))
@@ -78,18 +101,51 @@ fn read_records(dir: &Path) -> Result<Vec<Record>, String> {
 }
 #[tauri::command]
 pub async fn together_records(app: AppHandle, path: String) -> Result<Vec<Record>, String> {
-    crate::files::off_thread(move || read_records(&folder(&app, &path)?)).await
+    crate::files::off_thread(move || read_records(&folder(&app, &path)?).map_err(said)).await
 }
 
 #[tauri::command]
 pub async fn together_read(app: AppHandle, path: String, name: String) -> Result<Response, String> {
     crate::files::off_thread(move || {
         let file = file_in(&folder(&app, &path)?, &name)?;
-        crate::files::read_at_most(&file, MAX_BYTES).map_err(|e| e.to_string())?.map(Response::new).ok_or_else(|| "The file is larger than 512 MB.".into())
+        crate::files::read_at_most(&file, MAX_BYTES).map_err(|e| said(e.to_string()))?.map(Response::new).ok_or_else(|| "The file is larger than 512 MB.".into())
     }).await
 }
 
-/// Adds a file (or, with x-record, a version's record) under a name of its own. Returns the name used.
+/// The files added here whose record is not written yet, each as it was when it was added.
+static ADDED: std::sync::Mutex<Vec<(PathBuf, std::fs::Metadata)>> = std::sync::Mutex::new(vec![]);
+fn added() -> std::sync::MutexGuard<'static, Vec<(PathBuf, std::fs::Metadata)>> { ADDED.lock().unwrap_or_else(|e| e.into_inner()) }
+
+/// Adds a file or a version's record under a name of its own, and gives the name. A file whose record cannot be written
+/// is taken away again, so no file is ever left without one: only the file just added here, and only while it is as it
+/// was then.
+fn add(dir: &Path, want: &str, bytes: &[u8], record: bool) -> Result<String, String> {
+    let put = || -> Result<PathBuf, String> {
+        if record && bytes.len() as u64 > MAX_RECORD { return Err("That record is too long.".into()); }
+        /* (made before the first file, so a workspace that takes no records takes no file either) */
+        let at = records(dir, true)?.ok_or("The folder of versions could not be made.")?;
+        let at = if record { at.as_path() } else { dir };
+        let made = crate::cli::write_new(&at.join(want), bytes)?;
+        share(&made, at);
+        Ok(made)
+    };
+    let made = put();
+    if !record {
+        let made = made?;
+        if let Ok(m) = std::fs::symlink_metadata(&made) { added().push((made.clone(), m)); }
+        return Ok(name_of(&made, want));
+    }
+    let file = serde_json::from_slice::<serde_json::Value>(bytes).ok().and_then(|v| v.get("file")?.as_str().map(|f| dir.join(f)));
+    let mut list = added();
+    if let Some((file, was)) = list.iter().position(|(p, _)| Some(p) == file.as_ref()).map(|i| list.swap_remove(i)) {
+        let same = |m: std::fs::Metadata| m.is_file() && m.len() == was.len() && m.modified().ok() == was.modified().ok();
+        if made.is_err() && std::fs::symlink_metadata(&file).is_ok_and(same) { let _ = std::fs::remove_file(&file); }
+    }
+    Ok(name_of(&made?, want))
+}
+fn name_of(p: &Path, want: &str) -> String { p.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_else(|| want.into()) }
+
+/// `add`, for the page: x-record says it is a version's record.
 #[tauri::command]
 pub async fn together_write(app: AppHandle, request: Request<'_>) -> Result<String, String> {
     let h = |k: &str| -> Result<String, String> { crate::files::percent_decode(request.headers().get(k).and_then(|v| v.to_str().ok()).ok_or("Missing folder or name.")?) };
@@ -97,14 +153,8 @@ pub async fn together_write(app: AppHandle, request: Request<'_>) -> Result<Stri
     let want = crate::files::safe_name(plain(&name)?);
     plain(&want)?;
     let bytes = crate::files::body_bytes(&request)?;
-    if record && bytes.len() as u64 > MAX_RECORD { return Err("That record is too long.".into()); }
     crate::bricks::fits(bytes.len())?;
-    crate::files::off_thread(move || {
-        let dir = folder(&app, &dir)?;
-        let at = if record { records(&dir, true)?.ok_or("The folder of versions could not be made.")? } else { dir };
-        let at = crate::cli::write_new(&at.join(&want), &bytes)?;
-        Ok(at.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or(want))
-    }).await
+    crate::files::off_thread(move || add(&folder(&app, &dir)?, &want, &bytes, record).map_err(said)).await
 }
 
 #[cfg(test)]
@@ -130,5 +180,64 @@ mod tests {
             assert!(read_records(&dir).is_err(), "a link out of the workspace is not followed");
         }
         let _ = std::fs::remove_dir_all(&dir);
+    }
+    fn place(name: &str) -> PathBuf {
+        let dir = std::env::temp_dir().join(format!("pdfbrick-together-{name}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        dir.canonicalize().unwrap()
+    }
+    #[test]
+    fn a_file_without_its_record_is_taken_away_and_nothing_else_is() {
+        let dir = place("failed");
+        std::fs::write(dir.join("theirs.pdf"), b"theirs").unwrap();
+        let long = |file: &str| serde_json::to_vec(&serde_json::json!({ "file": file, "note": "x".repeat(MAX_RECORD as usize) })).unwrap();
+        let name = add(&dir, "a.pdf", b"one", false).unwrap();
+        assert!(add(&dir, "r.json", &long(&name), true).is_err());
+        assert!(!dir.join(&name).exists(), "no file without its record");
+        /* a file from before, or one that was not added here, stays whatever the record says */
+        assert!(add(&dir, "r.json", &long("theirs.pdf"), true).is_err());
+        assert!(add(&dir, "r.json", &long("../theirs.pdf"), true).is_err());
+        assert_eq!(std::fs::read(dir.join("theirs.pdf")).unwrap(), b"theirs");
+        /* one that has its record stays when a later record of it fails (going back to a version) */
+        let name = add(&dir, "a.pdf", b"one", false).unwrap();
+        add(&dir, "r.json", format!("{{\"file\":\"{name}\"}}").as_bytes(), true).unwrap();
+        assert!(add(&dir, "s.json", &long(&name), true).is_err() && dir.join(&name).exists());
+        /* one changed since it was added is somebody's work */
+        let name = add(&dir, "b.pdf", b"one", false).unwrap();
+        std::fs::write(dir.join(&name), b"longer").unwrap();
+        assert!(add(&dir, "t.json", &long(&name), true).is_err() && dir.join(&name).exists());
+        /* no folder for records: no file either */
+        std::fs::remove_dir_all(dir.join(RECORDS)).unwrap();
+        std::fs::write(dir.join(RECORDS), b"in the way").unwrap();
+        assert!(add(&dir, "c.pdf", b"one", false).is_err() && !dir.join("c.pdf").exists());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+    #[cfg(unix)]
+    #[test]
+    fn what_is_made_is_shared_as_the_folder_is_and_no_wider() {
+        use std::os::unix::fs::{MetadataExt, PermissionsExt};
+        for (folder, sub, file) in [(0o2770, 0o2770, 0o660), (0o2775, 0o2775, 0o664), (0o700, 0o700, 0o600), (0o750, 0o750, 0o640), (0o1777, 0o1777, 0o666)] {
+            let dir = place(&format!("mode-{folder:o}"));
+            std::fs::set_permissions(&dir, std::fs::Permissions::from_mode(folder)).unwrap();
+            let name = add(&dir, "a.pdf", b"one", false).unwrap();
+            add(&dir, "r.json", b"{}", true).unwrap();
+            let mode = |p: &Path| std::fs::metadata(p).unwrap().mode() & 0o7777;
+            assert_eq!((mode(&dir.join(RECORDS)), mode(&dir.join(name)), mode(&dir.join(RECORDS).join("r.json"))), (sub, file, file), "{folder:o}");
+            assert_eq!(std::fs::metadata(dir.join(RECORDS)).unwrap().gid(), std::fs::metadata(&dir).unwrap().gid());
+            let _ = std::fs::remove_dir_all(&dir);
+        }
+    }
+    /// Two people for real: run as each with PDFBRICK_SHARED=a folder of a group both are in.
+    #[cfg(unix)]
+    #[test]
+    #[ignore = "needs two accounts and a shared folder"]
+    fn a_second_person_adds_to_a_shared_folder() {
+        let dir = PathBuf::from(std::env::var("PDFBRICK_SHARED").unwrap());
+        let me = std::process::id();
+        let name = add(&dir, &format!("{me}.pdf"), b"one", false).map_err(said);
+        println!("file: {name:?}");
+        println!("record: {:?}", add(&dir, &format!("{me}.json"), format!("{{\"file\":\"{me}.pdf\"}}").as_bytes(), true).map_err(said));
+        println!("records read: {:?}", read_records(&dir).map(|r| r.len()).map_err(said));
     }
 }
