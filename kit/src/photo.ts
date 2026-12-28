@@ -34,7 +34,7 @@ export async function photoInfo({ bytes }: Ops['photoInfo']['in']): Promise<Ops[
   };
 }
 
-const tooBig = (h: { w: number; h: number }) => `The picture is larger than 100 million pixels (${h.w} × ${h.h}).`;
+const tooBig = (h: { w: number; h: number }) => `The picture is larger than 120 million pixels (${h.w} × ${h.h}).`;
 export async function openPhoto({ bytes, maxWidth = 0, as = 'png' }: Ops['openPhoto']['in']): Promise<Ops['openPhoto']['out']> {
   const { kind, head, exif } = look(bytes), notes: string[] = [];
   if (!(maxWidth >= 0)) throw new Refused('bad-input', 'The width must be a number of pixels.');

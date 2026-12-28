@@ -2,7 +2,7 @@
 // lasso, format painter, templates, exports and drawing text for search. Ported from TopoDraw
 // 2.9.2 including the DR292 review fixes (locked items are skipped, tables are bounded, etc.).
 import { uid, bbOf, mapInk, parseTsv, type DPage, type DBox, type DText, type DTable, type DPic, type DInk, type DLink, type Shape } from './model';
-import { toPrims, toSvg, ROW_H, withoutHidden, type Prim } from './display';
+import { boxInk, pageInk, toPrims, toSvg, ROW_H, withoutHidden, type Prim } from './display';
 import { type Pt } from './geometry';
 import { boundsOf } from './bounds';
 import { styled } from './linktypes';
@@ -472,7 +472,7 @@ export function exportDrawio(p: DPage, opts: { notes: boolean; drawing: boolean 
   const written = new Set<string>();
   for (const b of p.boxes) if (on(b.layer)) {
     written.add(b.id);
-    const font = `fontSize=${b.fs ?? (b.icon ? 10 : 11)};fontStyle=${b.b === false ? 0 : 1};`;
+    const font = `fontSize=${b.fs ?? (b.icon ? 10 : 11)};fontStyle=${b.b === false ? 0 : 1};${b.tc ? `fontColor=${boxInk(b, pageInk(p))};` : ''}`;
     // a device: its icon as a picture, its name under it, as Draw shows it
     const icon = b.icon && GLYPH[b.icon] ? glyphUri(b.icon, b.color || '#1F5FD6') : '';
     if (icon) cells.push(`<mxCell id="${xmlEsc(b.id)}" value="${xmlEsc(b.text)}" style="shape=image;image=${icon};aspect=fixed;imageAspect=0;verticalLabelPosition=bottom;verticalAlign=top;labelBackgroundColor=none;whiteSpace=wrap;html=0;${font}" vertex="1" parent="1"><mxGeometry x="${b.x - b.w / 2}" y="${b.y - b.h / 2}" width="${b.w}" height="${b.h}" as="geometry"/></mxCell>`);

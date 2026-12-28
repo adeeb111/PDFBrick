@@ -3,7 +3,7 @@
 // Microsoft's published description of the format ([MS-VSDX]); visio.ts reads them back.
 import { zipSync, strToU8 } from 'fflate';
 import type { DBox, DLink, DPage } from './model';
-import { cellRect, linkRoute, outline, routeCtx, ROW_H, textWidth, withoutHidden } from './display';
+import { boxInk, INK, cellRect, linkRoute, outline, routeCtx, ROW_H, textWidth, withoutHidden } from './display';
 import type { Pt } from './geometry';
 import { styled } from './linktypes';
 import { GFILL, GLYPH } from './glyphs';
@@ -56,7 +56,7 @@ export async function writeVsdx(given: DPage, opts: { notes: boolean; drawing: b
 
   for (const c of p.covers ?? []) put('Cover', c.x, c.y, c.w, c.h, { fill: hex(c.fill) ?? '#FFFFFF' }, geo([rect(c.w, c.h)], c.w, c.h, true));
   const shape = (b: DBox) => {
-    const x = b.x - b.w / 2, y = b.y - b.h / 2, line = hex(b.color) ?? '#1F5FD6', o: Look = { line, width: 1.5, fill: b.fill === 'none' ? undefined : hex(b.fill) ?? '#FFFFFF', op: b.op }, t: Words = { text: [b.text, ...Object.entries(b.props ?? {}).map(([k, v]) => `${k}: ${v}`)].join('\n'), size: b.fs || (b.icon ? 10 : 11), bold: b.b !== false, italic: b.i };
+    const x = b.x - b.w / 2, y = b.y - b.h / 2, line = hex(b.color) ?? '#1F5FD6', o: Look = { line, width: 1.5, fill: b.fill === 'none' ? undefined : hex(b.fill) ?? '#FFFFFF', op: b.op }, t: Words = { text: [b.text, ...Object.entries(b.props ?? {}).map(([k, v]) => `${k}: ${v}`)].join('\n'), size: b.fs || (b.icon ? 10 : 11), bold: b.b !== false, italic: b.i, ...(b.tc ? { color: boxInk(b, INK) } : {}) };
     if (b.icon && GLYPH[b.icon]) { const k = Math.min(b.w, b.h) / 24, dx = (b.w - 24 * k) / 2, dy = (b.h - 24 * k) / 2; return put(b.icon, x, y, b.w, b.h, { line, width: 1.5, fill: GFILL.has(b.icon) ? line : undefined }, geo(lines(GLYPH[b.icon]).map(q => ({ ...q, pts: q.pts.map(z => ({ x: z.x * k + dx, y: z.y * k + dy })) })), b.w, b.h, GFILL.has(b.icon)), { ...t, under: 16 * t.text.split('\n').length }); }
     if (b.shape === 'circle' || b.shape === 'stamp' || b.shape === 'cloud') return put(b.shape === 'cloud' ? 'Cloud' : 'Ellipse', x, y, b.w, b.h, o, oval(b.w, b.h), t);
     const { w, h } = b, s = Math.min(w * 0.18, h * 0.6);

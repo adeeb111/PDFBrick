@@ -1,11 +1,12 @@
 // Mermaid flowcharts ("graph TD" / "flowchart LR") into a TopoDraw drawing: boxes and links you
 // can then move and edit. Sequence diagrams are read in sequence.ts; other Mermaid kinds are reported, not guessed.
-import { uid, type Namer } from './base';
+import { contrast, paleOn, uid, type Namer } from './base';
 import type { DBox, DLink, DPage, Shape } from './model';
 import { crosses, linkRoute, routeCtx } from './display';
 import { textWidth } from './measure';
 import type { Clip } from './features';
 import { looksLikeSequence, parseSequence, sequenceClip } from './sequence';
+import { hexOf } from '../formats/colour-names';
 import { namedLetter } from '../text/entities';
 import { t } from '../i18n/say';
 
@@ -19,15 +20,31 @@ export type MDir = 'TD' | 'LR' | 'BT' | 'RL';
 /** A part of the diagram (subgraph … end): its title, its own direction if it has one, and the part it stands in. A
  *  link may start or end at its id. */
 export interface MPart { id: string; title: string; dir?: MDir; in?: string; /** at least this wide */ wide?: number; look?: MLook }
-/** roomy: how many times the usual space there is between boxes. unread: a style said more than colours. (A page in Draw
- *  leaves the looks out; a picture of its own, picture.ts, has them.) */
+/** roomy: how many times the usual space there is between boxes. unread: a style said more than colours. */
 export interface MGraph { dir: MDir; nodes: MNode[]; edges: MEdge[]; parts?: MPart[]; roomy?: number; unread?: boolean }
 
 /** The text without a leading front-matter block (---, title: …, ---), which Mermaid's editor and docs sites add. */
 export const FRONT = /^\s*---[ \t]*\r?\n[\s\S]*?\r?\n---[ \t]*(?:\r?\n|$)/;
 export const looksLikeMermaid = (t: string) => looksLikeFlowchart(t) || looksLikeSequence(t);
 /** Mermaid text as a drawing round (cx, cy): a flowchart or a sequence diagram. */
-export const mermaidDrawing = (text: string, cx: number, cy: number, color?: string): Clip => (looksLikeSequence(text) ? sequenceClip(parseSequence(text), cx, cy, color) : mermaidClip(parseMermaid(text), cx, cy, color));
+export function mermaidDrawing(text: string, cx: number, cy: number, color?: string): Clip {
+  if (looksLikeSequence(text)) return sequenceClip(parseSequence(text), cx, cy, color);
+  const g = parseMermaid(text), ids = new Map<string, string>(), titles = new Map<string, string>();
+  const clip = mermaidClip(g, cx, cy, color, (prefix, s) => { const id = uid(prefix); if (s.of !== undefined) (s.part === 'label' ? titles : ids).set(s.of, id); return id; }), page = clip.page;
+  const known = (c?: string) => { const h = c ? hexOf(c) : null; return h ?? undefined; }, boxes = new Map(page.boxes.map(b => [b.id, b])), texts = new Map(page.texts.map(x => [x.id, x]));
+  /* the colours that style and classDef give; words with none of their own are dark or light, as can be read best */
+  const paint = (x: MNode | MPart, group: boolean) => {
+    const b = boxes.get(ids.get(x.id) ?? ''); if (!b || !x.look) return;
+    const fill = known(x.look.fill), line = known(x.look.stroke), said = known(x.look.color), own = said === 'none' ? undefined : said;
+    if (line && line !== 'none') b.color = line;
+    if (fill && group && fill !== 'none') { b.fill = paleOn(fill, '#FFFFFF', '#16181D'); b.back = true; } else if (fill) b.fill = fill;
+    const title = texts.get(titles.get(x.id) ?? ''), on = b.fill && b.fill !== 'none' ? b.fill : '#FFFFFF';
+    if (group) { if (title && own && contrast(own, on) >= 3) title.color = own; return; }
+    const words = own && contrast(own, on) >= 3 ? own : contrast('#FFFFFF', on) > contrast('#16181D', on) ? '#FFFFFF' : undefined; if (words) b.tc = words;
+  };
+  for (const n of g.nodes) paint(n, false); for (const q of g.parts ?? []) paint(q, true);
+  return clip;
+}
 const looksLikeFlowchart = (t: string) => /^\s*(?:%%[^\n]*\n\s*)*(graph|flowchart)\s+(TD|TB|LR|RL|BT)\b/i.test(t.replace(FRONT, '').replace(/%%\{[\s\S]*?\}%%/g, ''));
 
 // ids may hold - and . (web-1, db.main), as long as the - does not start a link (-->, -.->); a node may end in a

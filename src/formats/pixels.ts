@@ -4,7 +4,7 @@ import type { Colours } from './colour';
 
 export interface Pixels { w: number; h: number; /** some of it can be seen through */ alpha: boolean; /** gives every row once, from the top, as RGBA; the buffer is used again for the next */ rows(give: (y: number, row: Uint8Array | Uint8ClampedArray) => void): void | Promise<void> }
 
-export const MAX_PIXELS = 100_000_000;
+export const MAX_PIXELS = 120_000_000;
 
 /** Turned as an EXIF orientation says (1 to 8), at most `maxWidth` wide as shown. */
 export async function show(p: Pixels, turn = 1, maxWidth = 0, colours: Colours | null = null): Promise<{ w: number; h: number; rgba: Uint8ClampedArray<ArrayBuffer> }> {

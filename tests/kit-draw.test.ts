@@ -6,7 +6,7 @@ import { parseFragment, type DefaultTreeAdapterTypes as P5 } from 'parse5';
 import { makeKit } from '../kit/src/client';
 import { work } from '../kit/src/work';
 import type { DrawInput, DrawOptions, Drawn } from '../kit/src/types';
-import { contrast } from '../src/draw/picture';
+import { contrast } from '../src/draw/base';
 import { readableXml } from '../src/tools/convert/xml-strict';
 import { mermaidDrawing } from '../src/draw/mermaid';
 import { toPrims } from '../src/draw/display';

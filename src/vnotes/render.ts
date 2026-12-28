@@ -3,7 +3,10 @@
    drawn as SVG on paper with a hand-drawn line: boxes that wobble a little, a star by each heading, doodles by the
    callouts, tables ruled by hand. The same writing always gives the same drawing (the wobble is seeded). */
 import type { Page, Section, Block, Callout, Run } from './parse';
-import { flowOf, runs } from './parse';
+import { flowOf, GUARD, runs } from './parse';
+import { inkedDiagram, readDiagram } from '../draw/picture';
+import { looksLikeMermaid } from '../draw/mermaid';
+import { measuredBy } from '../draw/measure';
 
 export type PaperKind = 'ruled' | 'dotted' | 'grid' | 'plain';
 export type FontId = 'kalam' | 'caveat' | 'patrick';
@@ -185,29 +188,65 @@ function drawBlock(b: Block, x: number, y: number, w: number, c: Ctx, seed: stri
     }
   }
 }
-/** A flow (A --> B, A -- yes --> B) drawn in rows by its steps: what comes first on the left. */
+/** What a diagram's writing says: Mermaid (a flowchart or a sequence), or boxes and arrows in the page's own simple marks. */
+function planOf(src: string) {
+  const mermaid = looksLikeMermaid(src), shaped = !mermaid && !src.includes(GUARD) && /[\w-]\s*[[({]/.test(src);
+  if (mermaid || shaped) try { const p = readDiagram(mermaid ? src : `flowchart LR\n${src}`, {}); if (shaped) p.free = true; return p; } catch { /* (read the simple way) */ }
+  const { labels, edges } = flowOf(src); if (!labels.size) return null;
+  return readDiagram({ boxes: [...labels].map(([id, label]) => ({ id, label, shape: 'round' })), links: edges.map(e => ({ from: e.a, to: e.b, label: e.label })) }, {});
+}
+/* (a page is measured several times before it is drawn, and drawn at every key: the last diagrams are kept) */
+const kept = new Map<string, ReturnType<typeof inkedDiagram> | null>();
+/** A diagram laid out by the app's own drawing code, its words measured in the page's hand font, in the page's colours. */
+function inked(src: string, w: number, c: Ctx) {
+  const key = [src, w.toFixed(1), c.base, c.family, c.th.id, c.m('Hand gloves', 100)].join('\n'), was = kept.get(key); if (was !== undefined) return was;
+  const { ink, box, paper, accent } = c.th, of = { '#16181D': ink, '#3F4652': ink, '#5B6270': ink, '#1F5FD6': box, '#9AA3AF': box, '#C9CED6': box, '#8E95A1': box, '#C2C8D0': box, '#FFFFFF': paper, '#EEF1F5': paper, '#FFF7DB': paper, '#B7791F': accent, '#A6321F': accent };
+  let d: ReturnType<typeof inkedDiagram> | null = null;
+  try { d = measuredBy((s, z) => c.m(s, z), () => { const p = planOf(src); return p && inkedDiagram(p, { width: w, size: c.base * 0.9, colours: { ground: paper, of } }); }); } catch { /* (nothing in it can be drawn) */ }
+  if (kept.size > 40) kept.delete(kept.keys().next().value!);
+  kept.set(key, d); return d;
+}
+/** A line through points as a hand draws it: it drifts a little to either side, and ends where it should. */
+function handPath(pts: { x: number; y: number }[], rnd: () => number, amp: number): string {
+  if (pts.length === 2) return handLine(pts[0].x, pts[0].y, pts[1].x, pts[1].y, rnd, amp);
+  const turn = rnd() * 6, n = pts.length - 1, q = pts.map((p, i) => { const k = Math.sin((i / n) * Math.PI) * amp; return { x: p.x + Math.sin(i * 0.7 + turn) * k, y: p.y + Math.cos(i * 0.6 + turn) * k }; });
+  return `M${f1(q[0].x)},${f1(q[0].y)}${q.slice(1).map(p => `L${f1(p.x)},${f1(p.y)}`).join('')}`;
+}
+/** A diagram drawn with the page's pen. */
 function flow(src: string, x: number, y: number, w: number, c: Ctx, rnd: () => number): Placed {
-  const { labels, edges } = flowOf(src), names = [...labels.keys()];
-  if (!names.length) return { svg: '', h: 0 };
-  const depth = new Map<string, number>(); for (const n of names) depth.set(n, 0);
-  for (let k = 0; k < names.length; k++) for (const e of edges) if (e.a !== e.b && depth.get(e.b)! < depth.get(e.a)! + 1 && depth.get(e.a)! < names.length) depth.set(e.b, depth.get(e.a)! + 1);
-  const layers = Math.max(...depth.values()) + 1, sz = c.base * 0.9, bh = sz * 2.1, gapX = w / layers;
-  const byLayer = Array.from({ length: layers }, (_, i) => names.filter(n => depth.get(n) === i));
-  const rowsN = Math.max(...byLayer.map(l => l.length)), gapY = bh * 1.7, h = rowsN * gapY;
-  const pos = new Map<string, { cx: number; cy: number; bw: number }>();
-  byLayer.forEach((l, i) => l.forEach((n, j) => { const bw = Math.min(gapX * 0.78, c.m(labels.get(n)!, sz) + sz * 1.4); pos.set(n, { cx: x + gapX * (i + 0.5), cy: y + (h - l.length * gapY) / 2 + gapY * (j + 0.5), bw }); }));
+  const d = inked(src, w, c); if (!d) return { svg: '', h: 0 };
+  const { box, scale: k } = d, X = (v: number) => x + (w - box.w * k) / 2 + (v - box.x) * k, Y = (v: number) => y + (v - box.y) * k, filled = new Set(d.prims.flatMap(q => ((q.t === 'rect' || q.t === 'ellipse' || q.t === 'poly') && q.fill ? [q.id] : [])));
   let svg = '';
-  for (const e of edges) {
-    const a = pos.get(e.a)!, b = pos.get(e.b)!; if (!a || !b) continue;
-    const x1 = a.cx + a.bw / 2, x2 = b.cx - b.bw / 2, y1 = a.cy, y2 = b.cy;
-    const back = x2 <= x1, sx = back ? a.cx : x1, sy = back ? a.cy + bh / 2 : y1, ex = back ? b.cx : x2, ey = back ? b.cy + bh / 2 : y2;
-    const d = back ? `M${f1(sx)},${f1(sy)}C${f1(sx)},${f1(sy + bh)} ${f1(ex)},${f1(ey + bh)} ${f1(ex)},${f1(ey)}` : handLine(sx, sy, ex - 2, ey, rnd, 0.8);
-    const ang = back ? -Math.PI / 2 : Math.atan2(ey - sy, ex - sx), ah = sz * 0.55;
-    svg += `<path d="${d}" fill="none" stroke="${c.th.ink}" stroke-width="1.6" stroke-linecap="round"/><path d="M${f1(ex - ah * Math.cos(ang - 0.45))},${f1(ey - ah * Math.sin(ang - 0.45))}L${f1(ex)},${f1(ey)}L${f1(ex - ah * Math.cos(ang + 0.45))},${f1(ey - ah * Math.sin(ang + 0.45))}" fill="none" stroke="${c.th.ink}" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>`;
-    if (e.label) svg += put(c, (sx + ex) / 2, (sy + ey) / 2 - sz * 0.35 + (back ? bh * 0.75 : 0), sz * 0.8, ` fill="${c.th.ink}"`, e.label, { mid: true, flip: readsFromRight(e.label) !== c.rtl });
+  for (const q of d.prims) {
+    if (q.t === 'text') {
+      const said = q.s.replace(/[\u2068\u2069]/g, ''), kind = d.kinds.get(q.id), title = kind === 'label' && q.bold;
+      const halo = filled.has(q.id) || kind === 'label' ? '' : ` stroke="${c.th.paper}" stroke-width="${f1(q.size * k * 0.3)}" stroke-linejoin="round" paint-order="stroke"`;
+      svg += put(c, X(q.x), Y(q.y), q.size * k, `${title ? ' font-weight="700"' : ''} fill="${q.color}"${halo}`, said, { mid: q.anchor === 'middle', flip: readsFromRight(said) !== c.rtl }); continue;
+    }
+    if (q.t !== 'rect' && q.t !== 'ellipse' && q.t !== 'poly') continue;
+    const pen = `fill="none" stroke="${q.stroke}" stroke-width="${f1(Math.max(1, Math.min(2.4, q.sw * k * 0.75)))}" stroke-linecap="round" stroke-linejoin="round"${q.dash ? ` stroke-dasharray="${q.dash === 'dot' ? '1 5' : '7 5'}"` : ''}`;
+    if (q.t === 'rect') {
+      const [rx, ry, rw, rh] = [X(q.x), Y(q.y), q.w * k, q.h * k];
+      if (q.w <= 2) { svg += `<path d="${handLine(rx, ry, rx, ry + rh, rnd, 0.8)}" ${pen}/>`; continue; }
+      if (q.fill) svg += `<rect x="${f1(rx)}" y="${f1(ry)}" width="${f1(rw)}" height="${f1(rh)}" rx="${f1(Math.min(q.r * k, rw / 4, rh / 4))}" fill="${q.fill}"/>`;
+      svg += `<path d="${handBox(rx, ry, rw, rh, rnd, 0.8, Math.max(3, q.r * k))}${q.double && rw > 16 && rh > 16 ? handBox(rx + 4, ry + 4, rw - 8, rh - 8, rnd, 0.6, 3) : ''}" ${pen}/>`; continue;
+    }
+    if (q.t === 'ellipse') {
+      const n = 36, pts = Array.from({ length: n + 1 }, (_, i) => ({ x: X(q.cx + q.rx * Math.cos((i / n) * 2 * Math.PI)), y: Y(q.cy + q.ry * Math.sin((i / n) * 2 * Math.PI)) }));
+      if (q.fill) svg += `<ellipse cx="${f1(X(q.cx))}" cy="${f1(Y(q.cy))}" rx="${f1(q.rx * k)}" ry="${f1(q.ry * k)}" fill="${q.fill}"/>`;
+      svg += `<path d="${handPath(pts, rnd, 1)}" ${pen}/>`; continue;
+    }
+    const pts = q.pts.map(p => ({ x: X(p.x), y: Y(p.y) })), n = pts.length - 1; if (n < 1) continue;
+    if (q.fill) { svg += `<path d="M${pts.map(p => `${f1(p.x)},${f1(p.y)}`).join('L')}Z" fill="${q.fill}"/><path d="${pts.slice(1).map((p, i) => handLine(pts[i].x, pts[i].y, p.x, p.y, rnd, 0.8)).join('')}" ${pen}/>`; continue; }
+    svg += `<path d="${handPath(pts, rnd, 0.9)}" ${pen}/>`;
+    const size = c.base * 0.42 + 2, head = (i: number, step: number) => {
+      const tip = pts[i]; let from = pts[i + step]; for (let j = i + step; pts[j]; j += step) { from = pts[j]; if (Math.hypot(tip.x - from.x, tip.y - from.y) > size) break; }
+      const a = Math.atan2(tip.y - from.y, tip.x - from.x), leg = (o: number) => `${f1(tip.x - size * Math.cos(a + o))},${f1(tip.y - size * Math.sin(a + o))}`;
+      svg += `<path d="M${leg(-0.45)}L${f1(tip.x)},${f1(tip.y)}L${leg(0.45)}" ${pen.replace(/ stroke-dasharray="[^"]*"/, '')}/>`;
+    };
+    if (q.arrowEnd) head(n, -1); if (q.arrowStart) head(0, 1);
   }
-  for (const [n, p] of pos) svg += `<path d="${handBox(p.cx - p.bw / 2, p.cy - bh / 2, p.bw, bh, rnd, 0.8, bh / 2)}" fill="${c.th.paper}" stroke="${c.th.box}" stroke-width="1.6"/>${put(c, p.cx, p.cy + sz * 0.35, fit(labels.get(n)!, sz, p.bw - sz * 0.8, c.m), ` fill="${c.th.ink}"`, labels.get(n)!, { mid: true, flip: readsFromRight(labels.get(n)!) !== c.rtl })}`;
-  return { svg, h };
+  return { svg, h: box.h * k };
 }
 
 /** A section's height (with its heading and box) at a width; drawn the same way, so the two always agree. */

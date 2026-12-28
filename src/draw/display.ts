@@ -2,7 +2,7 @@
 // flattener writes the same primitives as vector PDF, so what you see is what gets saved.
 import { textWidth } from './measure';
 import { styled, bow, usedTypes } from './linktypes';
-import { bbOf, type BB } from './base';
+import { bbOf, contrast, type BB } from './base';
 import type { DPage, DBox, DInk, DLink, DTable } from './model';
 import { elbowRoute, slantOf, straightRoute, type Pt, type Route } from './geometry';
 import { locale } from '../i18n/say';
@@ -113,6 +113,11 @@ export function linkRoute(p: DPage, l: DLink, ctx?: RouteCtx): Route | null {
   return best ? { pts: best, mid: best[15], axis: null } : r;
 }
 
+/** The colour of a box's words: its own while it can be read there, otherwise the usual one. */
+export function boxInk(b: DBox, ink: string): string {
+  const on = b.fill === 'none' || b.icon ? (ink === INK ? '#FFFFFF' : '#000000') : b.fill ?? '#FFFFFF';
+  return b.tc && contrast(b.tc, on) >= 3 ? b.tc : b.fill === 'none' || b.icon ? ink : INK;
+}
 function boxPrims(b: DBox, ink: string): Prim[] {
   // fill 'none': a see-through shape (an outline only, as PowerPoint shapes can be)
   const stroke = b.color || '#1F5FD6', fill = b.fill === 'none' ? null : b.fill ?? '#FFFFFF', sw = 1.5;
@@ -126,7 +131,7 @@ function boxPrims(b: DBox, ink: string): Prim[] {
     out.push({ t: 'glyph', id: b.id, x: b.x - size / 2, y: b.y - size / 2, size, d: GLYPH[b.icon], hole: GHOLE[b.icon], top: GTOP[b.icon], filled: GFILL.has(b.icon), color: stroke, ...op });
     // up to three lines under the icon; a longer name ends its third line with …
     const nl = (b.text || '').split('\n').filter(Boolean), shown = nl.length > 3 ? [...nl.slice(0, 2), `${nl[2]}…`] : nl;
-    shown.forEach((s, i) => out.push({ t: 'text', id: b.id, x: b.x, y: b.y + b.h / 2 + fs * 1.15 + i * fs * 1.25, s, size: fs, color: ink, bold: b.b ?? true, anchor: 'middle' }));
+    shown.forEach((s, i) => out.push({ t: 'text', id: b.id, x: b.x, y: b.y + b.h / 2 + fs * 1.15 + i * fs * 1.25, s, size: fs, color: boxInk(b, ink), bold: b.b ?? true, anchor: 'middle' }));
     return out;
   }
   if (b.shape === 'circle') out.push({ t: 'ellipse', id: b.id, cx: b.x, cy: b.y, rx: b.w / 2, ry: b.h / 2, stroke, fill, sw, ...op });
@@ -161,7 +166,7 @@ function boxPrims(b: DBox, ink: string): Prim[] {
   if (lines.length > fit) { lines = lines.slice(0, fit); lines[fit - 1] = `${lines[fit - 1].replace(/.$/u, '')}…`; }
   const all = [...lines, ...props];
   const lh = size * 1.3, top = b.y - ((all.length - 1) * lh) / 2 + size * 0.35;
-  all.forEach((s, i) => out.push({ t: 'text', id: b.id, x: b.x, y: top + i * lh, s, size: i < lines.length ? size : size * 0.85, color: i < lines.length ? (b.shape === 'stamp' ? stroke : fill ? INK : ink) : fill || ink === INK ? '#5B6270' : ink, bold: i < lines.length && (b.b ?? true), anchor: 'middle' }));
+  all.forEach((s, i) => out.push({ t: 'text', id: b.id, x: b.x, y: top + i * lh, s, size: i < lines.length ? size : size * 0.85, color: i < lines.length ? (b.shape === 'stamp' ? stroke : boxInk(b, ink)) : fill || ink === INK ? '#5B6270' : ink, bold: i < lines.length && (b.b ?? true), anchor: 'middle' }));
   return out;
 }
 
@@ -240,7 +245,7 @@ function labelPrim(p: DPage, l: DLink, r: Route, pts: Pt[], mid: Pt, placed: Spo
       const L = b.x - b.w / 2, R = b.x + b.w / 2, T = b.y - b.h / 2, D = b.y + b.h / 2 + (b.icon ? (b.fs || 10) * 1.4 : 0);
       if (!(L < q.x2 && R > q.x1 && T < q.y2 && D > q.y1)) continue;
       /* a frame drawn round a part: only its outline is in the way */
-      if (b.fill !== 'none' || b.text) n += 4; else if (!(L < q.x1 && R > q.x2 && T < q.y1 && D > q.y2)) n += 1;
+      if ((b.fill !== 'none' && !b.back) || b.text) n += 4; else if (!(L < q.x1 && R > q.x2 && T < q.y1 && D > q.y2)) n += 1;
     }
     if (n < least) n += lines(q);
     if (n < least) { best = c; area = q; least = n; }
@@ -281,6 +286,7 @@ export function toPrims(p: DPage, opts: { notes?: boolean; drawing?: boolean } =
   const reach = [...routes.values()].filter((r): r is Route => !!r).map(({ pts }) => ({ pts, x1: Math.min(...pts.map(q => q.x)), x2: Math.max(...pts.map(q => q.x)), y1: Math.min(...pts.map(q => q.y)), y2: Math.max(...pts.map(q => q.y)) }));
   const lines = (q: Spot) => reach.filter(r => r.x2 > q.x1 && r.x1 < q.x2 && r.y2 > q.y1 && r.y1 < q.y2 && r.pts.some((b, i) => i > 0 && crosses(r.pts[i - 1], b, { left: q.x1, right: q.x2, top: q.y1, bottom: q.y2 }))).length;
   const linesAt = labelled * p.links.length > 200000 ? () => 0 : lines;
+  for (const b of p.boxes) if (b.back && on(b.layer)) out.push(...boxPrims(b, ink));
   const curvedBetween = new Map<string, DLink[]>();
   for (const x of p.links) if (styled(x).curved) { const k = [x.a, x.b].sort().join(' '); const g = curvedBetween.get(k); if (g) g.push(x); else curvedBetween.set(k, [x]); }
   if (showDrawing) for (const l of p.links) {
@@ -324,7 +330,7 @@ export function toPrims(p: DPage, opts: { notes?: boolean; drawing?: boolean } =
     const mid = pts !== r.pts ? pts[8] : r.mid;   /* a curved line's words sit on its curve */
     if (l.label) out.push(labelPrim(p, l, r, pts, mid, placed, linesAt, soft));
   }
-  for (const b of p.boxes) if (on(b.layer)) out.push(...boxPrims(b, ink));
+  for (const b of p.boxes) if (!b.back && on(b.layer)) out.push(...boxPrims(b, ink));
   for (const tb of p.tables || []) if (on(tb.layer)) out.push(...tablePrims(tb));
   for (const f of p.frames || []) if (on(f.layer)) out.push({ t: 'frame', id: f.id, x: f.x, y: f.y, w: f.w, h: f.h, html: f.id.startsWith('FT:d') ? today(f.html) : f.html, border: f.border, fill: f.fill });
   for (const t of p.texts) if (on(t.layer)) t.text.split('\n').forEach((s, i) => out.push({ t: 'text', id: t.id, x: t.x, y: t.y + i * (t.size || 12) * 1.3, s, size: t.size || 12, color: t.color || ink, bold: t.b, anchor: 'start', mono: t.mono, ...(t.op !== undefined && t.op < 1 ? { op: Math.max(0, t.op) } : {}) }));

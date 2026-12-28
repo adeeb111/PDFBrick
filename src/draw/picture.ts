@@ -3,7 +3,7 @@
 // an id for each part. The same input always gives the same file. No window is needed; the kit's draw() is made of this.
 import type { DrawInput, DrawOptions, Drawn } from '../../kit/src/types';
 import { boundsOf } from './bounds';
-import type { Namer, Stands } from './base';
+import { contrast, lum, paleOn, rgbOf as rgb, type Namer, type Stands } from './base';
 import { toPrims, toSvg, type Prim } from './display';
 import { textWidth } from './measure';
 import { FRONT, looksLikeMermaid, mermaidClip, parseMermaid, sizeOf, unquote, type MGraph, type MNode } from './mermaid';
@@ -128,21 +128,20 @@ function inRows(g: MGraph): MGraph {
 /** The app's own drawing colours on a dark ground; any other colour is only made light enough to be seen. */
 const DARK: Record<string, string> = { '#FFFFFF': '#25272C', '#16181D': '#E9EDF4', '#3F4652': '#C6CDD9', '#5B6270': '#AEB7C6', '#1F5FD6': '#7FAEFF', '#9AA3AF': '#6F7B8E', '#C9CED6': '#6F7B8E', '#8E95A1': '#8793A6', '#C2C8D0': '#5F6B7E', '#EEF1F5': '#363940', '#B7791F': '#D9A441', '#FFF7DB': '#3A3320', '#A6321F': '#F08A78' };
 const GROUND = { light: '#FFFFFF', dark: '#17181B' };
-const rgb = (c: string) => [1, 3, 5].map(i => parseInt(c.slice(i, i + 2), 16));
-const lum = (c: string) => { const [r, g, b] = rgb(c).map(v => (v /= 255) <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4); return 0.2126 * r + 0.7152 * g + 0.0722 * b; };
-export const contrast = (a: string, b: string) => { const x = lum(a), y = lum(b); return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05); };
 /** The colour, moved towards black or white until it stands out from what is behind it. */
 function seen(c: string, behind: string, least: number): string {
   const to = lum(behind) > 0.18 ? 0 : 255; let v = rgb(c);
   for (let k = 0; k < 40 && contrast(c, behind) < least; k++) { v = v.map(x => x + (to - x) * 0.08); c = `#${v.map(x => Math.round(x).toString(16).padStart(2, '0')).join('')}`.toUpperCase(); }
   return contrast(c, behind) < least ? (to ? '#FFFFFF' : '#000000') : c;
 }
+/** What a drawing stands on, and what the app's own drawing colours become there. */
+export interface Colours { ground: string; of: Record<string, string> }
 /** The drawing in the colours of its ground: words at a contrast of 4.5 to 1 or more, links and boxes 3 to 1. */
-function painted({ prims, looks }: Laid, theme: 'light' | 'dark', backs: Map<string, string>): Prim[] {
-  const ground = GROUND[theme], ink = theme === 'dark' ? DARK['#16181D'] : '#16181D', filled: { x: number; y: number; w: number; h: number; c: string }[] = [], groups = new Set<string>(), as = (c: string) => (theme === 'dark' ? DARK[c.toUpperCase()] ?? c : c), done = new Map<string, string>();
+function painted({ prims, looks }: Laid, theme: 'light' | 'dark', backs: Map<string, string>, colours: Colours = { ground: GROUND[theme], of: theme === 'dark' ? DARK : {} }): Prim[] {
+  const { ground } = colours, ink = colours.of['#16181D'] ?? '#16181D', filled: { x: number; y: number; w: number; h: number; c: string }[] = [], groups = new Set<string>(), as = (c: string) => colours.of[c.toUpperCase()] ?? c, done = new Map<string, string>();
   const on = (c: string, behind: string, least: number) => { const k = `${c}${behind}${least}`; let v = done.get(k); if (!v) done.set(k, v = seen(as(c), behind, least)); return v; };
   /* (a group's own fill is kept pale enough, or dark enough, for the links and words that stand on it) */
-  const pale = (c: string) => { let v = rgb(c); const to = rgb(ground); for (let k = 0; k < 40 && contrast(c, ink) < 7; k++) { v = v.map((x, i) => x + (to[i] - x) * 0.1); c = `#${v.map(x => Math.round(x).toString(16).padStart(2, '0')).join('')}`.toUpperCase(); } return c; };
+  const pale = (c: string) => paleOn(c, ground, ink);
   const texts = new Set(prims.flatMap(q => (q.t === 'text' ? [q.id] : []))); for (const q of prims) if (q.t === 'rect' && looks.has(q.id) && !texts.has(q.id)) groups.add(q.id);
   let id = '', behind = ground, own = false;
   return prims.map(p => {
@@ -236,6 +235,18 @@ function once(p: Plan, g?: MGraph): { laid: Laid; faults: number; crossed: strin
   for (const [title, f] of titles) { const m = looks.get(f); if (m?.words) looks.set(title, { id: '', words: m.words }); }
   const back = new Map([...boxes].map(([own, id]) => [id, own])), size = new Map(page.boxes.map(b => [b.id, b.w]));
   return { laid: { prims, box: space(prims), parts, looks }, faults: n?.faults ?? 0, crossed: (n?.crossed ?? []).map(id => back.get(id)!), wide: new Map((n?.crossed ?? []).map(id => [back.get(id)!, size.get(id)!])) };
+}
+
+/** The diagram laid out and coloured but not yet drawn, for a host with a pen of its own (Visual Notes): `size` is how large
+ *  its words should be, `width` the room there is. It runs the way asked for, or from left to right, unless its words
+ *  would be much smaller so than the other way round. `scale` is what to draw it at. */
+export function inkedDiagram(p: Plan, o: { width: number; size: number; colours: Colours }): { prims: Prim[]; box: Laid['box']; scale: number; kinds: Map<string, string> } {
+  const full = o.size / 11, scaleOf = (l: Laid) => Math.min(full, o.width / l.box.w), first = p.seq ? undefined : p.free ? 'LR' : p.flow!.dir;
+  /* (a page of notes is narrow: less space between the boxes than on a page of its own) */
+  if (p.flow) p.flow = { ...p.flow, roomy: 0.6 };
+  let best = laid(p, first), scale = scaleOf(best);
+  if (first && scale < full * 0.8) { const other = laid(p, first === 'LR' || first === 'RL' ? 'TD' : 'LR'), s = scaleOf(other); if (s > scale * 1.15) { best = other; scale = s; } }
+  return { prims: painted(best, 'light', new Map(), o.colours), box: best.box, scale, kinds: new Map(best.parts.map(q => [q.id, q.kind])) };
 }
 
 /** The picture. Larger than the space given only when its words could not be read otherwise, and then it says so. */

@@ -7,7 +7,7 @@ import type { KitError } from '../../kit/src/types';
 
 /** What the kit said, in the chosen language. */
 export function photoError(e: KitError): Error {
-  return new Error(e.code === 'too-large' ? t('the picture is larger than 100 million pixels') : e.code === 'timeout' ? t('reading it took longer than {n} seconds, so it was stopped (the file may be damaged)', { n: 30 })
+  return new Error(e.code === 'too-large' ? t('the picture is larger than 120 million pixels') : e.code === 'timeout' ? t('reading it took longer than {n} seconds, so it was stopped (the file may be damaged)', { n: 30 })
     : e.code === 'unsupported' ? /^There is no preview/.test(e.message) ? t('there is no preview picture in this RAW photo') : /^It is /.test(e.message) ? t('it is a kind of picture that cannot be shown here') : t(e.message) : e.code === 'empty' ? t('the file is empty') : e.code === 'damaged' ? t('the picture is damaged or cut short') : t('the picture could not be read'));
 }
 export interface OnCanvas { canvas: HTMLCanvasElement; /** the whole photo's size, the right way up */ w: number; h: number }

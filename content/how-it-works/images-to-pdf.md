@@ -17,7 +17,7 @@ checked_against: [src/tools/convert/images-to-pdf.ts]
 ## If it fails
 
 - **"Could not be read"**: The picture is damaged or cut short. Open and re-save it, then try again.
-- **Too large**: A photo of more than 100 million pixels is not opened.
+- **Too large**: A photo of more than 120 million pixels is not opened.
 
 ## Read more
 

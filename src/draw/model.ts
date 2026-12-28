@@ -12,6 +12,10 @@ export interface DBox {
   id: string; text: string; shape: Shape;
   x: number; y: number; w: number; h: number;              /* centre and size */
   color?: string; fill?: string; fs?: number;
+  /** The colour of its words; not used on a fill where they could not be read. */
+  tc?: string;
+  /** A group's ground: drawn under the links, and links and their words may cross it. */
+  back?: boolean;
   b?: boolean; i?: boolean;
   props?: Record<string, string>;                          /* object fields: interfaces, addresses, part numbers… */
   lock?: boolean; hide?: boolean; layer?: 'drawing' | 'notes';
@@ -271,7 +275,7 @@ export function sanitizePage(raw: unknown): DPage {
     ...(r.legend && typeof r.legend === 'object' && num((r.legend as { x: unknown }).x) && num((r.legend as { y: unknown }).y) ? { legend: { x: (r.legend as { x: number }).x, y: (r.legend as { y: number }).y } } : {}),
     // a page jump is a whole page number (1.5 would point at no page and break putting the drawing into the PDF)
     // fill 'none' (a see-through shape) is kept as well as a colour
-    boxes: boxes.map(b => withOp(cleanOrigin(size({ ...colour({ ...b, text: String(b.text ?? ''), shape: (b.shape || 'box') as Shape, go: Number.isInteger(b.go) && b.go! >= 1 ? b.go : undefined }, 'color', 'fill'), ...(b.fill === 'none' ? { fill: 'none' } : {}) })))),
+    boxes: boxes.map(b => withOp(cleanOrigin(size({ ...colour({ ...b, text: String(b.text ?? ''), shape: (b.shape || 'box') as Shape, go: Number.isInteger(b.go) && b.go! >= 1 ? b.go : undefined, back: b.back === true ? true : undefined }, 'color', 'fill', 'tc'), ...(b.fill === 'none' ? { fill: 'none' } : {}) })))),
     texts: arr<DText>('texts', x => str(x.id) && num(x.x) && num(x.y)).map(t => withOp(cleanOrigin(size(colour({ ...t, text: String(t.text ?? '') }, 'color'))))),
     notes: arr<DNote>('notes', x => str(x.id) && num(x.x) && num(x.y)).map(n => ({ ...n, text: String(n.text ?? '') })),
     links: arr<DLink>('links', x => str(x.id) && ids.has(x.a as string) && ids.has(x.b as string)).map(l => (l.proto !== undefined || l.pend !== undefined || l.pdown !== undefined ? { ...l, proto: typeof l.proto === 'string' && /^[a-z-]{2,10}$/.test(l.proto) ? l.proto : undefined, pend: l.pend === 'a' || l.pend === 'b' ? l.pend : undefined, pdown: l.pdown === true ? true : undefined } : l)).map(l => colour({ ...l, lt: l.lt === undefined || (typeof l.lt === 'string' && /^[a-z0-9]{1,8}$/.test(l.lt)) ? l.lt : undefined, ja: port(l.ja), jb: port(l.jb), ...(l.width !== undefined ? { width: clamp(l.width, 0.25, 40) } : {}), ...(l.em !== undefined ? { em: clamp(l.em, -LINK_MAX_SHIFT, LINK_MAX_SHIFT) } : {}) }, 'color')).map(withOp),

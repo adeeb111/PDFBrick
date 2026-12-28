@@ -87,7 +87,7 @@ export async function openMore(f: F): Promise<boolean> {
 function note(P: typeof import('./passport'), f: F, kind: string, into: string, left: string[]) { const rep = P.newPassport(f, kind); rep.into = into; rep.left.push(...left); P.keepPassport(rep); }
 
 /** The most pixels a picture may have to be opened as PNG. */
-const MAX_PIXELS = 100e6;
+const MAX_PIXELS = 120e6;
 /** Width and height from the first bytes of a BMP or ICO; null when they do not say. */
 export function sizeOf(b: Uint8Array): { w: number; h: number } | null {
   if (b.length < 30) return null;

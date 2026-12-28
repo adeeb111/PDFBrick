@@ -810,7 +810,7 @@ export const HOW: Record<string, How> = {
    ],
    [
     "Too large",
-    "A photo of more than 100 million pixels is not opened."
+    "A photo of more than 120 million pixels is not opened."
    ]
   ],
   "code": [
