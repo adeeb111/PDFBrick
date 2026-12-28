@@ -27,6 +27,14 @@ describe('the shell', () => {
     const none = makeKit({ thread: () => { throw new Error('no'); } }); expect(await none.identify('a', B)).toMatchObject({ error: { code: 'failed' } });
     const log: string[] = [], k = makeKit({ thread: fake(5, log) }); expect((await Promise.all(Array.from({ length: 9 }, () => k.identify('a', B)))).every(r => r.ok)).toBe(true); expect(log).toEqual(['start', 'start']); k.close();
   });
+  it('time and stopping count from the call, also in line; a wrong signal, options or name is told, and nothing is held up by it', async () => {
+    const k = makeKit({ thread: fake(null) }), t0 = Date.now(), all = await Promise.all(Array.from({ length: 6 }, () => k.identify('a', B, { timeoutMs: 40 }))); expect(all.every(r => !r.ok && r.error.code === 'timeout')).toBe(true); expect(Date.now() - t0).toBeLessThan(400);
+    const a = new AbortController(), l = [k.identify('a', B, { timeoutMs: 300 }), k.identify('a', B, { timeoutMs: 300 })], last = k.identify('a', B, { signal: a.signal }), t1 = Date.now(); a.abort(); expect(await last).toMatchObject({ error: { code: 'cancelled' } }); expect(Date.now() - t1).toBeLessThan(100); await Promise.all(l);
+    const g = makeKit({ thread: fake(1) }); for (const o of [{ signal: {} }, { signal: 1 }, { timeoutMs: NaN }, { timeoutMs: -1 }, { maxBytes: 'x' }]) expect(await g.draw('graph TD', o as never), JSON.stringify(o)).toMatchObject({ ok: false, error: { code: 'bad-input' } });
+    expect(await g.draw('graph TD', null as never)).toMatchObject({ ok: true }); expect(await g.identify(3 as never, B)).toMatchObject({ error: { code: 'bad-input' } }); expect(await g.draw('x'.repeat(5000), { maxBytes: 2048 })).toMatchObject({ error: { code: 'too-large', message: 'The text is larger than 2 KB.' } });
+    await expect(g.pdfReader().read(B, { maxBytes: 2 })).rejects.toMatchObject({ code: 'too-large' }); expect(await makeKit({ thread: fake(null) }).identify('a', B, { timeoutMs: 300 })).toMatchObject({ error: { message: 'It took longer than 0.3 seconds, so it was stopped.' } });
+  });
+  it('a worker that answered "failed" (its memory is full) is ended at once', async () => { const log: string[] = [], thread = (): Thread => { log.push('start'); let hear: (m: { id: number; r: unknown }) => void = () => {}; return { post: m => { setTimeout(() => hear({ id: (m as { id: number }).id, r: { v: 1, ok: false, error: { code: 'failed', message: 'x' } } }), 1); }, onMessage: f => { hear = f; }, onError: () => {}, end: () => { log.push('end'); } }; }; const k = makeKit({ thread }); await k.identify('a', B); expect(log).toEqual(['start', 'end']); });
   it('an idle worker is let go', async () => { vi.useFakeTimers(); try { const log: string[] = [], k = makeKit({ thread: fake(1, log), idleMs: 50 }), p = k.identify('a', B); await vi.advanceTimersByTimeAsync(2); await p; await vi.advanceTimersByTimeAsync(60); expect(log).toEqual(['start', 'end']); } finally { vi.useRealTimers(); } });
 });
 

@@ -3,6 +3,8 @@
 import { describe, expect, it, vi } from 'vitest';
 import { readFileSync } from 'node:fs';
 vi.hoisted(() => { (globalThis as Record<string, unknown>).Worker ??= class { postMessage() {} addEventListener() {} removeEventListener() {} terminate() {} onmessage = null; }; });
+/* (the kit's worker is not here: its work is done in the test itself) */
+vi.mock('../src/app/kit', async () => ({ kit: (await import('../kit/src/client')).makeKit() }));
 import { partOf } from '../src/app/hidden-part';
 import { findWords } from '../src/app/cli-read';
 import { changeOffice, readOffice } from '../src/office/changes';

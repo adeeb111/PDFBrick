@@ -6,13 +6,14 @@ import { t } from '../i18n/i18n';
 
 /** Each row: its icon, its title and its paragraphs (the site's list of what is kept is one paragraph a line). */
 const ROWS = (): [icon: string, title: string, text: string[]][] => [
-  ['shield', t('Your files never leave your device'), [t('The Windows app and PDFBrick Web do all their work on your computer or phone. Nothing you open, edit or convert is uploaded, by any tool. Only text you choose to send with the Assistant leaves, as described below.')]],
+  ['shield', t('Your files never leave your device'), [t('The Windows app and PDFBrick Web do all their work on your computer or phone. Nothing you open, edit or convert is uploaded, by any tool. Only what you choose to send leaves: text for the Assistant, or a file you send to another device, both described below.')]],
   ['noperson', t('Your work stays local'), [
     t('No sign-in or document uploads. The Windows app and browser document editor have no analytics beacon.'),
     t('The Windows app checks for updates only when you press Check for updates: it asks GitHub once for the newest version number, and sends nothing about you or your files. PDFBrick Web loads its newest files when you are online, like any web page.'),
   ]],
   ['save', t('What PDFBrick keeps on your device'), [
     t('Settings and recent files'),
+    t('Workspaces: every version you add, in the folder you choose or in this browser'),
     t('Reading library, study cards, collected passages'),
     t('Research sources, findings and the PDFs you add to them'),
     t('Words of folders you choose to search'),
@@ -22,6 +23,8 @@ const ROWS = (): [icon: string, title: string, text: string[]][] => [
     t('Settings › Privacy and data lists each one with a Clear button.'),
   ]],
   ['export', t('What leaves, only when you choose'), [
+    t('Phone to PC: files go straight from the phone to your PC, encrypted. A small service on Cloudflare introduces the two. It sees their internet addresses, but never a file or its name.'),
+    t("Print counter: a customer's file goes straight from their phone to the shop's PC the same way. PDFBrick deletes it there within 10 minutes of printing, or after 3 hours if it is not paid for."),
     t('Report a problem opens a public GitHub issue that you read and submit yourself. Error details are added only if you tick them.'),
     t('Donate opens PayPal. Source code opens GitHub. Those sites have their own privacy policies.'),
     t('Find papers (Research) asks Crossref and OpenAlex, the open indexes of published research, only when you press Search or Fill in from DOI. It sends the words you typed or the DOI, nothing else: no file, no account, no name.'),
@@ -37,7 +40,7 @@ const ROWS = (): [icon: string, title: string, text: string[]][] => [
 ];
 
 /** The date the policy was last changed: the same as site/privacy.html's. */
-const updated = () => t('Updated 23 December 2026.');
+const updated = () => t('Updated 28 December 2026.');
 
 const rowOf = ([icon, title, text]: [string, string, string[]]) =>
   `${lead(icon)}<span class="rt"><b>${esc(title)}</b>${text.map(p => `<span>${esc(p)}</span>`).join('')}</span>`;

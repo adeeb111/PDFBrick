@@ -9207,7 +9207,6 @@
   "Settings › Privacy and data lists each one with a Clear button.": "সেটিংস › গোপনীয়তা ও ডেটা প্রতিটি একটি মুছুন বোতামসহ দেখায়।",
   "Some data not found": "কিছু ডেটা পাওয়া যায়নি",
   "The Assistant (Windows app) works only with an AI service you set up yourself. It sends your questions and the text they need. A window shows you text from your files first, and you press Send, unless you turn that off in Settings. With a model on your own PC nothing leaves it. Your key for the service is kept in Windows Credential Manager. What the service does with the text is covered by its own privacy policy.": "সহকারী (Windows অ্যাপ) শুধু আপনার নিজের সেট করা AI সেবার সঙ্গে কাজ করে। এটি আপনার প্রশ্ন ও তার জন্য দরকারি লেখা পাঠায়। একটি উইন্ডো আগে আপনার ফাইলের লেখা দেখায় এবং আপনি পাঠান চাপেন, যদি না সেটিংসে তা বন্ধ করেন। নিজের পিসির মডেলে কিছুই পিসি ছাড়ে না। সেবার কি Windows Credential Manager-এ থাকে। সেবাটি লেখা নিয়ে কী করে, তা তাদের নিজস্ব গোপনীয়তা নীতিতে আছে।",
-  "The Windows app and PDFBrick Web do all their work on your computer or phone. Nothing you open, edit or convert is uploaded, by any tool. Only text you choose to send with the Assistant leaves, as described below.": "Windows অ্যাপ ও PDFBrick Web সব কাজ আপনার কম্পিউটার বা ফোনেই করে। আপনি যা খোলেন, সম্পাদনা বা রূপান্তর করেন, কোনো টুলই তা আপলোড করে না। শুধু সহকারী দিয়ে আপনি যে লেখা পাঠাতে চান সেটিই বাইরে যায়, নিচে যেমন বলা আছে।",
   "The Windows app checks for updates only when you press Check for updates: it asks GitHub once for the newest version number, and sends nothing about you or your files. PDFBrick Web loads its newest files when you are online, like any web page.": "Windows অ্যাপ শুধু আপনি আপডেট দেখুন চাপলে আপডেট খোঁজে: এটি GitHub-কে একবার নতুনতম সংস্করণ নম্বর জিজ্ঞাসা করে, আর আপনার বা আপনার ফাইলের বিষয়ে কিছুই পাঠায় না। PDFBrick Web অনলাইনে থাকলে যেকোনো ওয়েব পেজের মতো নতুনতম ফাইল লোড করে।",
   "The layer settings break PDF/A's rules: each needs its own name, its order must list every layer, and none may switch layers by itself.": "লেয়ারের সেটিংস PDF/A-এর নিয়ম ভাঙে: প্রতিটির নিজের নাম দরকার, ক্রমে সব লেয়ার থাকতে হবে, আর কোনোটি নিজে থেকে লেয়ার বদলাতে পারবে না।",
   "This model is too small for this question. Choose a larger model, or ask about less text.": "এই প্রশ্নের জন্য এই মডেলটি খুব ছোট। বড় মডেল বেছে নিন, অথবা কম লেখা নিয়ে জিজ্ঞাসা করুন।",
@@ -10013,7 +10012,6 @@
   "The Shelf, saved searches, and what you corrected: categories, senders and which files are versions of one document.": "তাক, সংরক্ষিত অনুসন্ধান এবং আপনার সংশোধন: বিভাগ, প্রেরক এবং কোন ফাইলগুলো একই নথির সংস্করণ।",
   "This page could not be read.": "এই পৃষ্ঠাটি পড়া যায়নি।",
   "What Your files learned is cleared.": "আপনার ফাইল যা শিখেছিল তা মুছে ফেলা হয়েছে।",
-  "Updated 23 December 2026.": "হালনাগাদ: ২৩ ডিসেম্বর ২০২৬।",
   "The line has many points: one value is read above each name under it.": "রেখাটিতে অনেক বিন্দু আছে: নিচের প্রতিটি নামের ওপরে একটি করে মান পড়া হয়েছে।",
   "{name} is in an older Office format (.doc, .xls or .ppt), which AI apps may not have opened. Open it in PDFBrick yourself, or save it as .docx, .xlsx or .pptx first.": "{name} পুরোনো Office ফরম্যাটে (.doc, .xls বা .ppt) আছে, যা AI অ্যাপ খুলতে বলতে পারে না। PDFBrick-এ নিজে খুলুন, অথবা আগে .docx, .xlsx বা .pptx হিসেবে সংরক্ষণ করুন।",
   "Also taken out of: {places}.": "আরও সরানো হয়েছে এখান থেকে: {places}।",
@@ -10826,5 +10824,10 @@
   "The photo the right way up, in the colours of this screen. The file is not changed.": "ছবিটি সোজা করে, এই স্ক্রিনের রঙে দেখানো। ফাইলটি বদলানো হয় না।",
   "iPhone photo (HEIC)": "iPhone-এর ছবি (HEIC)",
   "the picture is larger than 100 million pixels": "ছবিটি ১০ কোটি পিক্সেলের বেশি বড়",
-  "it is a kind of picture that cannot be shown here": "এটি এমন ধরনের ছবি যা এখানে দেখানো যায় না"
+  "it is a kind of picture that cannot be shown here": "এটি এমন ধরনের ছবি যা এখানে দেখানো যায় না",
+  "The Windows app and PDFBrick Web do all their work on your computer or phone. Nothing you open, edit or convert is uploaded, by any tool. Only what you choose to send leaves: text for the Assistant, or a file you send to another device, both described below.": "Windows অ্যাপ ও PDFBrick Web সব কাজ আপনার কম্পিউটার বা ফোনেই করে। আপনি যা খোলেন, সম্পাদনা করেন বা রূপান্তর করেন, কোনো টুলেই তা আপলোড হয় না। শুধু আপনি যা পাঠাতে চান তা-ই বাইরে যায়: সহকারীর জন্য লেখা, বা অন্য ডিভাইসে পাঠানো ফাইল; দুটিই নিচে বলা আছে।",
+  "Workspaces: every version you add, in the folder you choose or in this browser": "ওয়ার্কস্পেস: আপনার যোগ করা প্রতিটি সংস্করণ, আপনার বেছে নেওয়া ফোল্ডারে বা এই ব্রাউজারে",
+  "Phone to PC: files go straight from the phone to your PC, encrypted. A small service on Cloudflare introduces the two. It sees their internet addresses, but never a file or its name.": "ফোন থেকে পিসি: ফাইল এনক্রিপ্ট হয়ে সরাসরি ফোন থেকে আপনার পিসিতে যায়। Cloudflare-এর একটি ছোট সেবা দুটিকে পরিচয় করিয়ে দেয়। সেটি তাদের ইন্টারনেট ঠিকানা দেখে, কিন্তু কখনও ফাইল বা তার নাম নয়।",
+  "Updated 28 December 2026.": "হালনাগাদ: ২৮ ডিসেম্বর ২০২৬।",
+  "Print counter: a customer's file goes straight from their phone to the shop's PC the same way. PDFBrick deletes it there within 10 minutes of printing, or after 3 hours if it is not paid for.": "প্রিন্ট কাউন্টার: গ্রাহকের ফাইল একইভাবে তাঁর ফোন থেকে সরাসরি দোকানের পিসিতে যায়। প্রিন্টের ১০ মিনিটের মধ্যে, বা টাকা না দিলে ৩ ঘণ্টা পর, PDFBrick সেখান থেকে তা মুছে ফেলে।"
 }

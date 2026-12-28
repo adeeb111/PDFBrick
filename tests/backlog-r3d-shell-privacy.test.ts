@@ -20,7 +20,7 @@ describe('the privacy policy in the app (T6-4)', () => {
     const dlg = document.querySelector('.privacydlg')!;
     const lines = [...dlg.querySelectorAll('.prlist b, .prlist .rt > span, .prdate')].map(e => e.textContent!.replace(/\s+/g, ' ').trim());
     const date = site.find(l => /^Updated /.test(l))!;
-    expect(date).toBe('Updated 23 December 2026.');
+    expect(date).toBe('Updated 28 December 2026.');
     expect(dlg.querySelector('.prdate')!.textContent).toBe(date);
     /* the site's "home page" is a link, and its section headings differ only in markup */
     expect(site.filter(l => !lines.includes(l)), 'on the site, not in the app').toEqual([]);
@@ -29,7 +29,7 @@ describe('the privacy policy in the app (T6-4)', () => {
   it('no longer says nothing leaves, unqualified, or the old date', () => {
     showPrivacy();
     const text = document.querySelector('.privacydlg')!.textContent!;
-    expect(text).toContain('Only text you choose to send with the Assistant leaves');
+    expect(text).toContain('Only what you choose to send leaves');
     expect(text).toContain('Crossref and OpenAlex');
     expect(text).toContain('pdfbrick mcp');
     expect(text).not.toMatch(/(?<!\d)1 December 2026/);
