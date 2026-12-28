@@ -1475,7 +1475,8 @@ pub async fn cut_save_end(app: tauri::AppHandle, path: String, beside: bool) -> 
 #[cfg(target_os = "linux")]
 fn end_cut_save(target: &Path, beside: bool) -> Result<PathBuf, String> {
     let _lock = SaveLock::take(target)?;
-    let (v, held) = cut_short(target).ok_or("The kept version is no longer there.")?;
+    /* (a program being started at this moment holds a copy of the lock for an instant: a second look, not a refusal) */
+    let (v, held) = (0..20).find_map(|i| { if i > 0 { std::thread::sleep(std::time::Duration::from_millis(50)); } cut_short(target) }).ok_or("The kept version is no longer there.")?;
     let whole = short_hash_of(&v.new).is_ok_and(|h| h == v.holds_new);
     if beside {
         let at = Versions::show(&v.was, target, "kept version");
@@ -2248,8 +2249,10 @@ mod save_tests {
             (dir, f)
         };
         let names = |d: &Path| { let mut v: Vec<String> = std::fs::read_dir(d).unwrap().flatten().map(|e| e.file_name().to_string_lossy().into_owned()).collect(); v.sort(); v };
+        /* (another test that starts a program at this moment holds a copy of the lock until that program runs: wait for it) */
+        let soon = |done: &dyn Fn() -> bool| (0..100).any(|_| done() || { std::thread::sleep(std::time::Duration::from_millis(50)); false });
         let (dir, f) = start("back");
-        assert!(cut_short(&f).is_some() && cut_short(&f).is_some(), "asked about until it is answered");
+        assert!(soon(&|| cut_short(&f).is_some()) && soon(&|| cut_short(&f).is_some()), "asked about until it is answered");
         assert!(cut_short(&dir.join("Plan.pdf.pdf")).is_none() && names(&dir).len() == 3);
         /* years later, and after another save in the folder, both are still there */
         for v in Versions::left(&f) { for p in [&v.was, &v.new] { std::fs::File::options().write(true).open(p).unwrap().set_modified(std::time::UNIX_EPOCH).unwrap(); } }
@@ -2275,8 +2278,7 @@ mod save_tests {
             std::fs::write(&f, whole).unwrap();
             assert!(cut_short(&f).is_none() && names(&dir).len() == 3, "a save going on is let be");
             drop(held);
-            assert!(cut_short(&f).is_none());
-            assert_eq!(names(&dir), ["Plan.pdf"]);
+            assert!(soon(&|| cut_short(&f).is_none() && names(&dir) == ["Plan.pdf"]), "{:?}", names(&dir));
             std::fs::remove_dir_all(&dir).unwrap();
         }
     }
