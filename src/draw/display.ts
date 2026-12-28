@@ -1,10 +1,10 @@
 // A drawing page turned into simple primitives. The editor draws them as SVG and the PDF
 // flattener writes the same primitives as vector PDF, so what you see is what gets saved.
-import { StandardFontEmbedder, StandardFonts } from 'pdf-lib';
+import { textWidth } from './measure';
 import { styled, bow, usedTypes } from './linktypes';
 import { bbOf, type BB, type DPage, type DBox, type DInk, type DLink, type DTable } from './model';
 import { elbowRoute, slantOf, straightRoute, type Pt, type Route } from './geometry';
-import { locale } from '../i18n/i18n';
+import { locale } from '../i18n/say';
 import { GLYPH, GFILL, GHOLE, GTOP } from './glyphs';
 import './device-sets'; /* the Developer pack's icons join GLYPH */
 
@@ -110,26 +110,6 @@ export function linkRoute(p: DPage, l: DLink, ctx?: RouteCtx): Route | null {
     if (best && !bestN) break;
   }
   return best ? { pts: best, mid: best[15], axis: null } : r;
-}
-
-type FontName = Parameters<typeof StandardFontEmbedder.for>[0];
-const fonts = { reg: StandardFontEmbedder.for(StandardFonts.Helvetica as unknown as FontName), bold: StandardFontEmbedder.for(StandardFonts.HelveticaBold as unknown as FontName) };
-const charW = new Map<string, number>();
-/** How wide a line is in the font the PDF draws box text in (Helvetica), letter by letter as the PDF places them;
- *  a letter that font lacks counts as 0.6 em, a wide letter (Chinese, Japanese, Korean) as 1 em. */
-export function textWidth(t: string, size: number, bold = true): number {
-  let n = 0;
-  for (const ch of t) {
-    const key = (bold ? 'b' : 'r') + ch;
-    let w = charW.get(key);
-    if (w === undefined) {
-      if (/[\u1100-\u115F\u2E80-\uA4CF\uAC00-\uD7A3\uF900-\uFAFF\uFF00-\uFF60]/.test(ch)) w = 1;
-      else { try { w = (bold ? fonts.bold : fonts.reg).widthOfTextAtSize(ch, 1); } catch { w = 0.6; } }
-      charW.set(key, w);
-    }
-    n += w;
-  }
-  return n * size;
 }
 
 function boxPrims(b: DBox, ink: string): Prim[] {
@@ -431,7 +411,7 @@ function arrowHead(a: Pt, b: Pt, size: number) {
   const p2 = { x: b.x - s * Math.cos(ang + 0.45), y: b.y - s * Math.sin(ang + 0.45) };
   return [p1, b, p2];
 }
-export { arrowHead };
+export { arrowHead, textWidth };
 
 export function polyPath(pts: Pt[], smooth?: boolean): string {
   if (!pts.length) return '';
