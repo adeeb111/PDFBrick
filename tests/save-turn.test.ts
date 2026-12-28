@@ -3,7 +3,7 @@
 import { describe, it, expect, vi } from 'vitest';
 const H = vi.hoisted(() => ({ sent: [] as { cmd: string; headers: Record<string, string> }[] }));
 vi.stubGlobal('window', { __TAURI_INTERNALS__: {} });
-vi.mock('../src/app/dom', () => ({ toast: () => {} }));
+vi.mock('../src/app/dom', () => ({ toast: () => {}, saving: {} }));
 vi.mock('@tauri-apps/api/core', () => ({ invoke: async (cmd: string, _b: unknown, o?: { headers: Record<string, string> }) => { if (o?.headers) H.sent.push({ cmd, headers: o.headers }); return 'C:\\a.pdf'; } }));
 import { SaveLine, nextTurn, olderSave } from '../src/core/save-turn';
 import { saveToPath, saveAsPath, writePlace } from '../src/app/native';
