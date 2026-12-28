@@ -2,7 +2,7 @@
 // files), files handed over by Explorer's right-click menu, and the Recent list. In the browser
 // preview none of this exists and the app falls back to the browser's file picker.
 import { onLinux } from '../core/system';
-import { pathCase, pathKey, plainPath } from '../core/paths';
+import { pathCase, pathKey, plainPath, realPath } from '../core/paths';
 import { nextTurn } from '../core/save-turn';
 import { saving, toast } from './dom';
 import { t } from '../i18n/i18n';
@@ -33,10 +33,7 @@ let imported: Promise<void> | null = null;
 function importRecent(): Promise<void> {
   return imported ??= (async () => {
     try {
-      const { pins } = await import('./pins');
-      const books = await import('../reader/library').then(m => m.books()).catch(() => []);
-      const paths = [...recentFiles().map(r => r.path), ...pins().map(p => p.path), ...books.map(b => b.path ?? '')].filter(Boolean);
-      await invoke('import_recent', { paths: [...new Set(paths)] });
+      await invoke('import_recent', { paths: await remembered() });
     } catch { /* an older app without the command, or nothing to hand over */ }
   })();
 }
@@ -46,15 +43,16 @@ function importRecent(): Promise<void> {
 const READ_LIMIT_MS = 5 * 60_000, SAVE_LIMIT_MS = 10 * 60_000;
 const notAnswering = () => t('The folder is not answering. It may be a network or cloud folder that is offline.');
 /** Reads files by path. Files that are missing or unreadable are reported and skipped (one that is gone leaves Recent too; one that is only in use or out of reach stays);
- *  `quiet`: only skipped, for a caller that says it itself. */
-export async function readPaths(paths: string[], quiet = false): Promise<Picked[]> {
+ *  `quiet`: only skipped, for a caller that says it itself; 'look': nobody opened them (many read for the library, two to
+ *  compare), so nothing is asked either, and a damaged one is skipped. */
+export async function readPaths(paths: string[], quiet: boolean | 'look' = false): Promise<Picked[]> {
   await importRecent();
   const out: Picked[] = [];
   for (const path of paths) {
-    /* (a website in one file can be larger than memory: it is read a piece at a time once it is opened) */
-    if (/\.brickweb$/i.test(path)) { out.push({ name: baseName(path), bytes: new Uint8Array(), path }); continue; }
     try {
-      if (onLinux()) { const kept = await afterCutSave(path); if (kept) out.push(...await readPaths([kept], quiet)); }
+      if (onLinux()) { const kept = await afterCutSave(path, quiet === 'look'); if (kept) out.push(...await readPaths([kept], quiet)); }
+      /* (a website in one file can be larger than memory: it is read a piece at a time once it is opened) */
+      if (/\.brickweb$/i.test(path)) { out.push({ name: baseName(path), bytes: new Uint8Array(), path }); continue; }
       const t = ticket();
       /* (a network or cloud folder that stopped answering: said after 5 minutes, never a tab that waits for ever) */
       const { within, TimeLimit } = await import('../core/time-limit');
@@ -66,14 +64,18 @@ export async function readPaths(paths: string[], quiet = false): Promise<Picked[
 }
 
 /** A file whose last save here was cut short half way (Linux, a file written in place: files.rs cut_save): said, and the
- *  version kept from before put back into it, or given a name beside it. Returns that one's path, to open it too. */
-async function afterCutSave(path: string): Promise<string | null> {
-  if (!await invoke<boolean>('cut_save', { path }).catch(() => false)) return null;
+ *  version kept from before put back into it, or given a name beside it. Returns that one's path, to open it too. Throws when a save
+ *  of it is still going on, or what was asked could not be done: a file known to be damaged is not opened as if it were whole. */
+async function afterCutSave(path: string, look: boolean): Promise<string | null> {
+  const cut = await invoke<'mine' | 'theirs' | null>('cut_save', { path });
+  if (cut && look) throw new Error('damaged');
+  if (cut === 'theirs') toast(t('Another person\'s last save of {name} was cut short, so the file may be damaged. They can put back the version from before by opening it.', { name: baseName(path) }), 'bad');
+  if (cut !== 'mine') return null;
   const { askForm } = await import('./form');
   const v = await askForm(t('The last save of {name} was cut short, so the file may be damaged.', { name: baseName(path) }), [], t('Put it back'), t('PDFBrick kept the version from before that save.'), { also: t('Open it beside') });
   if (!v) return null;
-  try { const at = await invoke<string>('cut_save_end', { path, beside: !!v.also }); return v.also ? at : null; }
-  catch (e) { toast(t('Not saved: {reason}', { reason: fromDesktop(e) }), 'bad'); return null; }
+  const at = await invoke<string>('cut_save_end', { path, beside: !!v.also });
+  return v.also ? at : null;
 }
 
 /** The native open dialog. Returns null outside the desktop app (use the browser picker). */
@@ -187,7 +189,7 @@ export async function saveBeside(path: string, name: string, bytes: Uint8Array):
  *  known as one (a file the page may not read gets its spelled-out full path instead); null outside the desktop app. */
 export async function fileKey(path: string): Promise<string | null> {
   if (!isTauri()) return null;
-  try { const k = await invoke<string | null>('file_key', { path }); return k ? pathCase(k) : null; } catch { return null; }
+  try { const k = await invoke<string | null>('file_key', { path }); if (k) realPath(path, k); return k ? pathCase(k) : null; } catch { return null; }
 }
 export { baseName };
 
@@ -213,7 +215,23 @@ export function rememberRecent(files: Picked[]) {
   storeRecent([...newest.values(), ...recentFiles().filter(r => !paths.has(samePath(r.path)))]);
 }
 export function forgetRecent(path: string) { storeRecent(recentFiles().filter(r => samePath(r.path) !== samePath(path))); }
-export function clearRecent() { storeRecent([]); }
+/** Clears Recent; the app's own list of files it may open again (see importRecent) goes with it. */
+export function clearRecent(): Promise<void> { storeRecent([]); return forgetOpened(); }
+/** The files the page still remembers: Recent, pinned tabs, the reading library. */
+async function remembered(): Promise<string[]> {
+  const { pins } = await import('./pins'), books = await import('../reader/library').then(m => m.books()).catch(() => []);
+  return [...new Set([...recentFiles().map(r => r.path), ...pins().map(p => p.path), ...books.map(b => b.path ?? '')].filter(Boolean))];
+}
+/** After one of those lists was cleared: the app's list keeps only what the others still name. What is open now can be
+ *  read and saved until PDFBrick closes. */
+export async function forgetOpened(): Promise<void> { if (isTauri()) await invoke('forget_opened', { keep: await remembered() }); }
+/** A file renamed in Your files: Recent, its pinned tab and the reading library know it by its new name. */
+export async function fileRenamed(from: string, to: string): Promise<void> {
+  const name = baseName(to);
+  if (recentFiles().some(r => samePath(r.path) === samePath(from))) storeRecent(recentFiles().map(r => (samePath(r.path) === samePath(from) ? { ...r, name, path: to } : r)));
+  (await import('./pins')).repin(from, to, name);
+  await import('../reader/library').then(m => m.bookRenamed(from, to)).catch(() => { /* no library here: nothing to follow */ });
+}
 
 // ---------------------------------------------------------------- right-click menu
 type Mode = 'open' | 'combine' | 'convert' | 'markdown' | 'studio';
@@ -285,7 +303,25 @@ export const DESKTOP_SAYS = () => [
   t('A newer save of this file is already in its place, so this older one was not written over it.'),
   t('Another program saved this file while this save was being made, so it was not written over. Save again.'),
   t('This desktop did not take PDFBrick as the default app. Choose it in the desktop\'s own settings, or with Open with.'),
+  t('This file is already being saved. Try again in a moment.'),
+  t('PDFBrick is closing, so nothing was saved.'),
+  t('The folder is not answering. It may be a network or cloud folder that is offline.'),
+  t('The name of this file has letters that cannot be read. Rename the file, then open it again.'),
+  t('The entry pdfbrick.desktop in your own settings was not made by PDFBrick, so it was left as it is. Change it there, or in the desktop\'s settings.'),
   t('This desktop shows no tray icons, so PDFBrick cannot stay in the tray.'),
+  t('There is no settings folder on this computer.'),
+  t('Sent to the printer.'),
+  t('The printer is stopped: the job waits in its queue.'),
+  t('The printer does not answer, so nothing was sent. Check that it is switched on.'),
+  t('This printer prints on one side only, so nothing was sent. Turn two-sided off, or choose another printer.'),
+  t('This job is someone else\'s. The person who manages the printer can cancel it.'),
+  t('That is not a printer on this computer.'),
+  t('The printer did not take the job.'),
+  t('The printer is not answering.'),
+  t('CUPS is not answering.'),
+  t('CUPS is not installed.'),
+  t('The key could not be removed: the password store stayed locked.'),
+  t('The password store does not answer, so PDFBrick cannot tell whether the key is gone. Try again when it is open.'),
 ];
 
 /** A desktop error in plain words, in the chosen language when it is one of the listed sentences. */

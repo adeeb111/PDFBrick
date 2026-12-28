@@ -19,7 +19,7 @@ export function photoKind(b: Uint8Array): PhotoKind | null {
   if (/^(FUJIFILMCCD-RAW|FOVb|\0MRM)/.test(word(b, 0, 15))) return 'raw';
   if (word(b, 4) === 'ftyp') {
     if (word(b, 8) === 'crx ') return 'raw';
-    const f = readHeif(b), of = (r: RegExp) => !!f?.brands.some(x => r.test(x));
+    const f = readHeif(b), of = (r: RegExp) => (f?.brands ?? [word(b, 8)]).some(x => r.test(x));
     return f?.codec === 'av01' || (!f?.codec && of(/^avi[fs]$/)) || (f?.codec === 'grid' && of(/^avif$/)) ? 'avif' : of(/^(hei[cxms]|hev[cxms]|mif[12]|msf1|avif)$/) ? 'heic' : null;
   }
   if (/^II(R[OS]|U\0)|^MMOR/.test(word(b, 0))) return 'raw';

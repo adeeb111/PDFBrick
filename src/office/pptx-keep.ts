@@ -18,7 +18,8 @@ export function ownLooks(original: Uint8Array, parts: string[]): Map<string, str
 /* a relationship named in a shape: a picture, a link, a slide it jumps to */
 const REL = /(\s[\w-]+:(?:id|embed|link|pict)=")([^"]+)"/g;
 /** XML with each relationship in it replaced by what it leads to (`to`), so shapes of two files can be compared. */
-export const relKeyed = (xml: string, to: (id: string) => string) => xml.replace(REL, (_w, a, id) => `${a}${to(id).replace(/[&<>"']/g, '_')}"`);
+/* (and without the language its words are checked in: choosing another does not rewrite a shape PowerPoint made) */
+export const relKeyed = (xml: string, to: (id: string) => string) => xml.replace(/(<a:(?:rPr|endParaRPr)) lang="[^"]*"/g, '$1').replace(REL, (_w, a, id) => `${a}${to(id).replace(/[&<>"']/g, '_')}"`);
 /** A picture's bytes in few characters, worked out once for each picture (a part's bytes are replaced, never changed in place). */
 const bytesKeys = new WeakMap<Uint8Array, string>();
 export function bytesKey(b: Uint8Array | undefined): string {

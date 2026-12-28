@@ -3,7 +3,7 @@
 // animates except the press feedback on a tile.
 import { onLinux } from '../core/system';
 import { plainPath } from '../core/paths';
-import { esc, $ } from './dom';
+import { esc, toast, $ } from './dom';
 import { icons } from '../ui/icons';
 import { HEART, openDonate } from '../onboard/donate';
 import { isTauri, recentFiles, readPaths, clearRecent, type RecentFile } from './native';
@@ -231,7 +231,7 @@ export function mountStart(el: HTMLElement) {
   // .recent:not(.creading): the hidden "Continue reading" row also has the class recent and comes first.
   el.querySelector('.recent:not(.creading):not(.cnotes)')?.addEventListener('click', async e => {
     const t = e.target as HTMLElement;
-    if (t.closest('[data-clear]')) { clearRecent(); mountStart(el); return; }
+    if (t.closest('[data-clear]')) { clearRecent().catch(e => toast(String((e as Error)?.message ?? e), 'bad')); mountStart(el); return; }
     const path = t.closest<HTMLElement>('[data-path]')?.dataset.path;
     if (!path) return;
     const files = await readPaths([path]);

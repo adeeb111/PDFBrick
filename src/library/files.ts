@@ -826,7 +826,7 @@ async function toResearch(list: Filed[]) {
   const pdfs = list.filter(f => /\.pdf$/i.test(f.e.name)).sort((a, b) => b.when - a.when).slice(0, 25);
   const { readPaths } = await import('../app/native'), { addPdf } = await import('../research/add');
   let added = 0, known = 0;
-  for (const f of await readPaths(pdfs.map(x => x.e.path), true)) { try { const r = await addPdf({ name: f.name, bytes: f.bytes, path: f.path }); if (r.known) known++; else added++; } catch { /* a paper that cannot be read is left out */ } }
+  for (const f of await readPaths(pdfs.map(x => x.e.path), 'look')) { try { const r = await addPdf({ name: f.name, bytes: f.bytes, path: f.path }); if (r.known) known++; else added++; } catch { /* a paper that cannot be read is left out */ } }
   toast(t('{added}, {known}.', { added: tn(added, '{n} paper added to Research', '{n} papers added to Research'), known: tn(known, '{n} was there already', '{n} were there already') }), 'ok');
   const { openResearch } = await import('../workspaces/research'); openResearch();
 }
@@ -1033,7 +1033,7 @@ async function shelfAction(page: HTMLElement, what: string) {
     const [first, ...rest] = got.read, { merge } = await import('../core/ops');
     const [id] = await openFiles([{ name: t('Merged.pdf'), bytes: first.bytes }]);
     if (!id) return;
-    await controller.apply(id, merge(rest.map(r => ({ name: r.name, bytes: r.bytes }))));
+    const op = merge(rest.map(r => ({ name: r.name, bytes: r.bytes }))); await controller.apply(id, op); if (op.left.length) toast(op.left.join(' '));
     controller.get(id).savedRevisionId = null;
     return;
   }
@@ -1129,7 +1129,7 @@ async function renameFiles(page: HTMLElement, list: Filed[]) {
 }
 
 /** Renames files one after another; what was learned of each (its category chosen by hand, a pick, the Shelf) follows
- *  it to its new name. */
+ *  it to its new name, as Recent, its pinned tab and its place in the reading library do. */
 async function renameAll(todo: { from: string; name: string }[]): Promise<{ ok: { from: string; to: string }[]; failed: string[] }> {
   const F = await import('../search/folders'), ok: { from: string; to: string }[] = [], failed: string[] = [];
   for (const x of todo) {
@@ -1140,6 +1140,7 @@ async function renameAll(todo: { from: string; name: string }[]): Promise<{ ok: 
       if (sel.delete(x.from)) sel.add(to);
       reshelve(x.from, to);
       (await import('./lineage')).relinkPath(x.from, to);
+      await (await import('../app/native')).fileRenamed(x.from, to);
       if (paneFile === x.from) paneFile = to;
     } catch (e) { failed.push(`${x.from.split(/[\\/]/).pop()}: ${String((e as Error)?.message ?? e)}`); }
   }

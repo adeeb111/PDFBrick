@@ -47,6 +47,7 @@ export async function openMore(f: F): Promise<boolean> {
       rep.into = t('A drawing'); rep.imported.push(tn(pages.length, '{n} page', '{n} pages'), t('{shapes} shapes and {links} lines', { shapes, links: lines }));
       const lost = pages[0]?.lost; if (lost) rep.left.push(tn(lost, '{n} page that could not be read', '{n} pages that could not be read'));
       if (skipped) rep.left.push(tn(skipped, '{n} item with no match here, drawn as its nearest shape or left out', '{n} items with no match here, drawn as their nearest shapes or left out'));
+      if (pages[0]?.told) rep.left.push(pages[0].told);
       P.keepPassport(rep);
       return true;
     };

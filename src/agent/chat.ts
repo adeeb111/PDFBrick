@@ -434,9 +434,10 @@ function toldAsk(ins: import('./voice').Instruction, T: typeof import('./talk'),
   }
   /* a date: every year, or (a reminder, or "just this year") once, on its next coming */
   const now = new Date(), q = `wish ${ins.md}`, prev = was(q);
-  const thisYear = `${now.getFullYear()}-${ins.md}` >= `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
-  V.lifeSet(q, `${ins.how}|${ins.what}`, ins.once ? { year: thisYear ? now.getFullYear() : now.getFullYear() + 1 } : {});
-  const day = T.sayDate(ins.md), when = ins.once ? `on ${day}` : `every year on ${day}`;
+  const year = T.nextYear(ins.md, now);
+  V.lifeSet(q, `${ins.how}|${ins.what}`, ins.once ? { year } : {});
+  /* (Feb 29 can be years away: its year is said) */
+  const day = T.sayDate(ins.md), when = ins.once ? `on ${day}${year > now.getFullYear() + 1 ? `, ${year}` : ''}` : `every year on ${day}`;
   return {
     kind: 'say', undo: { q, prev },
     text: ins.how === 'remind' ? `Got it. I'll remind you ${when}${ins.what ? `: ${ins.what.replace(/\.$/, '')}` : ''}.` : ins.how === 'say' ? `Got it. I'll say “${ins.what}” ${when}.` : `Got it. I'll wish you${ins.what ? ` ${ins.what.replace(/^happy/i, 'a happy')}` : ''} ${when}.`,

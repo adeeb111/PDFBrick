@@ -5,6 +5,7 @@ import { infoDate, infoText } from './info-date';
 import { PDFDocument, PDFName, PDFDict, PDFArray, PDFNumber, PDFRef, PDFNull, PDFBool, PDFRawStream, decodePDFRawStream, degrees, type PDFPage } from 'pdf-lib';
 import type { Operation } from './controller';
 import { OperationError, stopIfAborted } from './controller';
+import { notCarried } from './carry-left';
 import { carryAlong, readOutline, moveOutline, writeOutline, readLabels, writeLabels, labelRanges, fixLinks, named, destPage } from './carry';
 import { collectGarbage } from './gc';
 import { dropPageScripts } from './page-scripts';
@@ -312,15 +313,19 @@ async function readToMerge(o: { name: string; bytes: Uint8Array }): Promise<PDFD
   return src;
 }
 
-export function merge(others: { name: string; bytes: Uint8Array }[]): Operation {
+/** `left`: what did not come along from them, in words, once it has run (carry-left.ts): said with the result. */
+export function merge(others: { name: string; bytes: Uint8Array }[]): Operation & { left: string[] } {
+  const left: string[] = [];
   return {
+    left,
     kind: 'merge',
     label: tn(others.length, 'Merged {n} file', 'Merged {n} files'),
     async run(bytes, signal) {
       if (!others.length) throw new OperationError(t('Pick at least one file to merge.'));
-      const out = await load(bytes, signal);
+      const out = await load(bytes, signal); left.length = 0;
       for (const o of others) {
         const src = await readToMerge(o);
+        left.push(...notCarried(src, o.name));
         stopIfAborted(signal);
         const at = out.getPageCount(), copied = await out.copyPages(src, src.getPageIndices());
         dropPageScripts(copied);

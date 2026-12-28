@@ -31,7 +31,7 @@ describe('the words of a PDF', () => {
     field('a', 'Ann Lee', 300); field('b', 'Zorblatt', 250).acroField.getWidgets()[0].dict.delete(PDFName.of('AP')); field('c', 'Not shown', 200, true);
     for (const [kind, said] of [['Text', 'A sticky note'], ['Highlight', 'Said of this']]) p.node.addAnnot(d.context.register(d.context.obj({ Type: 'Annot', Subtype: kind, Rect: [20, 20, 120, 60], Contents: PDFString.of(said) })));
     const bytes = await d.save({ updateFieldAppearances: false }), r = await pdfText(bytes);
-    expect(r.parts).toEqual([{ where: 'Page 1', page: 1, text: 'Name: Ann Lee\nTown: Zorblatt\nSigned below' }, { where: 'Page 1, comments', page: 1, text: 'A sticky note\nSaid of this' }]); expect(r.notes).toEqual([]);
+    expect(r.parts).toEqual([{ where: 'Page 1', page: 1, text: 'Name: Ann Lee\nTown: Zorblatt\nSigned below' }, { where: 'Page 1, comments', page: 1, text: 'A sticky note\nSaid of this' }]); expect(r.notes).toEqual(['Page 1 has words that do not show, which are not read.']);
     expect((await pdfLines({ bytes })).pages[0].lines).toEqual(['Name: Ann Lee', 'Town: Zorblatt', 'Signed below']);
   });
   it('a page with nothing on it is empty, not a scan', async () => { expect((await pdfText(await pdf([say('a'), () => {}]))).notes).toEqual(['Page 2 is empty.']); });

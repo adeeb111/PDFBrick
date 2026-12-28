@@ -5,7 +5,8 @@
 import type { Page, Section, Block, Callout, Run } from './parse';
 import { flowOf, GUARD, runs } from './parse';
 import { inkedDiagram, readDiagram } from '../draw/picture';
-import { looksLikeMermaid } from '../draw/mermaid';
+import { looksLikeMermaid, parseMermaid } from '../draw/mermaid';
+import { t } from '../i18n/say';
 import { measuredBy } from '../draw/measure';
 
 export type PaperKind = 'ruled' | 'dotted' | 'grid' | 'plain';
@@ -29,7 +30,7 @@ export interface Style { theme: string; paper: PaperKind; font: FontId; size: st
 export const DEFAULT_STYLE: Style = { theme: 'notebook', paper: 'ruled', font: 'kalam', size: 'post', cols: 0, spiral: true, margin: false, footer: '', tag: '' };
 /** Measures words: width in px at a size (bold, code). The page uses the browser's; tests a simple one. */
 export type Measure = (s: string, size: number, o?: { bold?: boolean; code?: boolean }) => number;
-export interface Drawn { svg: string; w: number; h: number }
+export interface Drawn { svg: string; w: number; h: number; /** what to know about its diagrams: what of them is not drawn, or cannot be read */ told?: string[] }
 /** The words the drawing shows of its own (callout titles), in the chosen language. */
 export interface Words { remember: string; tip: string; takeaway: string; warning: string; definition: string; page: string }
 
@@ -107,7 +108,7 @@ const DOODLE: Record<Callout | 'star', string> = {
 };
 
 /* ---------------------------------------------------------------- measuring and placing */
-interface Ctx { W: number; H: number; base: number; lh: number; th: Theme; st: Style; m: Measure; words: Words; family: string; fs: number; rtl: boolean }
+interface Ctx { W: number; H: number; base: number; lh: number; th: Theme; st: Style; m: Measure; words: Words; family: string; fs: number; rtl: boolean; told: Set<string> }
 interface Placed { svg: string; h: number }
 /* A page read from the right is laid out like any other and then mirrored as a whole (drawNotes); what must not be mirrored
    (words, doodles) is turned back here, at its place. */
@@ -138,9 +139,9 @@ function drawBlock(b: Block, x: number, y: number, w: number, c: Ctx, seed: stri
   switch (b.k) {
     case 'p': { const ls = wrapRuns(runs(b.text), w, size, m); return { svg: textAt(ls, x, y, size), h: ls.length * lh }; }
     case 'list': {
-      let yy = y, svg = '';
-      b.items.forEach((it, i) => {
-        const ind = it.depth * size * 1.3, mark = b.ordered && !it.depth ? `${(b.from ?? 0) + b.items.slice(0, i + 1).filter(q => !q.depth).length}.` : it.depth ? '–' : '•', mw = Math.max(m(mark, size), size * 0.9) + size * 0.4;
+      let yy = y, svg = '', no = b.from ?? 0;
+      b.items.forEach(it => {
+        const ind = it.depth * size * 1.3, mark = b.ordered && !it.depth ? `${++no}.` : it.depth ? '–' : '•', mw = Math.max(m(mark, size), size * 0.9) + size * 0.4;
         const ls = wrapRuns(runs(it.text), w - ind - mw, size, m);
         /* a bullet is drawn (a hand's dot reads too small in most hand fonts) */
         svg += (mark === '•' ? `<circle cx="${f1(x + ind + size * 0.3)}" cy="${f1(yy + size * 0.62)}" r="${f1(size * 0.14)}" fill="${th.ink}"/>` : put(c, x + ind, yy + size * 0.95, size, ` fill="${b.ordered ? th.accent : th.ink}"`, mark)) + textAt(ls, x + ind + mw, yy, size);
@@ -189,22 +190,26 @@ function drawBlock(b: Block, x: number, y: number, w: number, c: Ctx, seed: stri
   }
 }
 /** What a diagram's writing says: Mermaid (a flowchart or a sequence), or boxes and arrows in the page's own simple marks. */
-function planOf(src: string) {
+function planOf(src: string, told: string[]) {
+  /* (a Mermaid diagram of a kind that is not drawn: its lines are shown, and it is said; a plain word like "pie" only when no arrows follow) */
+  const kind = /^\s*(?:(?:classDiagram|stateDiagram|erDiagram|gantt|gitGraph|quadrantChart|requirementDiagram|\w+(?=-beta))(?:-v2|-beta)?|(?:pie|journey|mindmap|timeline|kanban)(?![\s\S]*->))[ \t]*(?:\n|$|title\b|showData\b)/.test(src);
+  if (kind) try { parseMermaid(src); } catch (e) { told.push((e as Error).message); }
   const mermaid = looksLikeMermaid(src), shaped = !mermaid && !src.includes(GUARD) && /[\w-]\s*[[({]/.test(src);
-  if (mermaid || shaped) try { const p = readDiagram(mermaid ? src : `flowchart LR\n${src}`, {}); if (shaped) p.free = true; return p; } catch { /* (read the simple way) */ }
+  if (mermaid || shaped) try { const p = readDiagram(mermaid ? src : `flowchart LR\n${src}`, {}); if (shaped) p.free = true; if (p.told) told.push(p.told); return p; } catch (e) { /* (read the simple way, and a Mermaid text says why) */ if (mermaid) told.push((e as Error).message); }
   const { labels, edges } = flowOf(src); if (!labels.size) return null;
   return readDiagram({ boxes: [...labels].map(([id, label]) => ({ id, label, shape: 'round' })), links: edges.map(e => ({ from: e.a, to: e.b, label: e.label })) }, {});
 }
 /* (a page is measured several times before it is drawn, and drawn at every key: the last diagrams are kept) */
-const kept = new Map<string, ReturnType<typeof inkedDiagram> | null>();
+const kept = new Map<string, { d: ReturnType<typeof inkedDiagram> | null; told: string[] }>();
 /** A diagram laid out by the app's own drawing code, its words measured in the page's hand font, in the page's colours. */
 function inked(src: string, w: number, c: Ctx) {
-  const key = [src, w.toFixed(1), c.base, c.family, c.th.id, c.m('Hand gloves', 100)].join('\n'), was = kept.get(key); if (was !== undefined) return was;
+  const key = [src, w.toFixed(1), c.base, c.family, c.th.id, c.m('Hand gloves', 100)].join('\n'), was = kept.get(key); if (was) { for (const x of was.told) c.told.add(x); return was.d; }
   const { ink, box, paper, accent } = c.th, of = { '#16181D': ink, '#3F4652': ink, '#5B6270': ink, '#1F5FD6': box, '#9AA3AF': box, '#C9CED6': box, '#8E95A1': box, '#C2C8D0': box, '#FFFFFF': paper, '#EEF1F5': paper, '#FFF7DB': paper, '#B7791F': accent, '#A6321F': accent };
-  let d: ReturnType<typeof inkedDiagram> | null = null;
-  try { d = measuredBy((s, z) => c.m(s, z), () => { const p = planOf(src); return p && inkedDiagram(p, { width: w, size: c.base * 0.9, colours: { ground: paper, of } }); }); } catch { /* (nothing in it can be drawn) */ }
+  let d: ReturnType<typeof inkedDiagram> | null = null; const told: string[] = [];
+  try { d = measuredBy((s, z) => c.m(s, z), () => { const p = planOf(src, told); return p && inkedDiagram(p, { width: w, size: c.base * 0.9, colours: { ground: paper, of } }); }); } catch { /* (nothing in it can be drawn) */ }
   if (kept.size > 40) kept.delete(kept.keys().next().value!);
-  kept.set(key, d); return d;
+  for (const x of told) c.told.add(x);
+  kept.set(key, { d, told }); return d;
 }
 /** A line through points as a hand draws it: it drifts a little to either side, and ends where it should. */
 function handPath(pts: { x: number; y: number }[], rnd: () => number, amp: number): string {
@@ -266,6 +271,11 @@ function drawSection(s: Section, x: number, y: number, w: number, c: Ctx, seed: 
 function partsOf(b: Block): number {
   return b.k === 'list' ? b.items.length : b.k === 'table' ? b.rows.length : b.k === 'code' ? b.text.split('\n').length : b.k === 'p' ? sentences(b.text).length : b.k === 'callout' ? b.text.flatMap(sentences).length : 1;
 }
+/** Whether a section has a block with more lines, rows or items than any page is high: it is not drawn whole just to find that
+ *  out (each of a thousand items, for each of its pages). */
+const endless = (s: Section, c: Ctx) => s.blocks.some(b => (b.k === 'list' || b.k === 'table' || b.k === 'code') && partsOf(b) > most(c));
+/* (a line of code is the lowest of them, a little higher than the letters are large) */
+const most = (c: Ctx) => Math.ceil(c.H / c.base) + 1;
 /* sentences, or words when there is one sentence only; never inside **bold** or ==highlight== */
 function sentences(t: string): string[] {
   const join = (l: string[]) => { const out: string[] = []; for (const x of l) { const last = out[out.length - 1]; if (last !== undefined && ((last.match(/\*\*/g)?.length ?? 0) % 2 || (last.match(/==/g)?.length ?? 0) % 2 || (last.match(/`/g)?.length ?? 0) % 2)) out[out.length - 1] = `${last} ${x}`; else out.push(x); } return out; };
@@ -288,35 +298,36 @@ export function drawNotes(pages: Page[], st: Style, words: Words, m: Measure): D
   const base = Math.round(Math.min(W, H * 1.25) * 0.0185 * font.scale), lh = base * 1.38;
   const ms: Measure = (s, z, o) => m(s, z, o);
   const written = pages.map(p => [p.title, p.sub, ...p.sections.map(s => [s.title, ...s.blocks.map(b => (b.k === 'p' ? b.text : b.k === 'list' ? b.items.map(i => i.text).join(' ') : b.k === 'table' ? [...b.head, ...b.rows.flat()].join(' ') : b.k === 'callout' ? b.text.join(' ') : ''))].join(' '))].join(' ')).join(' ');
-  const c: Ctx = { W, H, base, lh, th, st, m: ms, words, family: font.family, fs: font.scale, rtl: readsFromRight(written) };
+  const c: Ctx = { W, H, base, lh, th, st, m: ms, words, family: font.family, fs: font.scale, rtl: readsFromRight(written), told: new Set() };
+  const high = (s: Section, w: number) => (endless(s, c) ? Infinity : drawSection(s, 0, 0, w, c, 'x').h);
   const left = (st.spiral ? base * 3.2 : base * 1.8) + (st.margin ? base * 1.2 : 0), right = base * 1.8, top = base * 1.4, foot = st.footer ? base * 2.6 : base * 1.4;
   const cols = st.cols || (W >= 700 ? 2 : 1), gutter = base * 1.3, cw = (W - left - right - gutter * (cols - 1)) / cols;
-  const out: { title: string; sub: string; svg: string[]; at?: number }[] = [];
+  const out: { title: string; sub: string; svg: string[]; at?: number; told: Set<string> }[] = [];
   for (const p of pages) {
-    let pg = { title: p.title, sub: p.sub, svg: [] as string[], at: p.at }, bottoms: number[] = [];
+    let pg = { title: p.title, sub: p.sub, svg: [] as string[], at: p.at, told: new Set<string>() }, bottoms: number[] = [];
     const headH = (q: typeof pg) => (q.title ? base * 3.6 : 0) + (q.sub ? lh * 1.3 : 0) + base * 0.6;
     const start = () => { bottoms = Array(cols).fill(top + headH(pg)); };
-    const newPage = () => { out.push(pg); pg = { title: p.title, sub: '', svg: [], at: p.at }; start(); };
+    const newPage = () => { out.push(pg); pg = { title: p.title, sub: '', svg: [], at: p.at, told: new Set() }; start(); };
     start();
     const queue = [...p.sections];
     while (queue.length) {
       const s = queue.shift()!, wide = s.wide || cols === 1 || s.blocks.some(b => b.k === 'table' && Math.max(b.head.length, ...b.rows.map(r => r.length)) > 3 && cols > 1 && cw < base * 22);
-      const w = wide ? W - left - right : cw, d = drawSection(s, 0, 0, w, c, `${p.title}|${s.title}|${s.line}`);
+      const w = wide ? W - left - right : cw, d = { h: high(s, w) };
       const col = wide ? 0 : bottoms.indexOf(Math.min(...bottoms)), y = wide ? Math.max(...bottoms) : bottoms[col];
       const limit = H - foot, empty = bottoms.every(b => b === top + headH(pg));
       if (y + d.h > limit && !empty) { newPage(); queue.unshift(s); continue; }
       if (y + d.h > limit && empty && s.blocks.length > 1) {
         /* taller than a page: as many of its blocks as fit here, the rest goes on */
         let n = s.blocks.length - 1;
-        while (n > 1 && y + drawSection({ ...s, blocks: s.blocks.slice(0, n) }, 0, 0, w, c, 'x').h > limit) n--;
+        while (n > 1 && y + high({ ...s, blocks: s.blocks.slice(0, n) }, w) > limit) n--;
         queue.unshift({ ...s, blocks: s.blocks.slice(n) });
         queue.unshift({ ...s, blocks: s.blocks.slice(0, n) });
         continue;
       }
       if (y + d.h > limit && empty && s.blocks.length === 1 && partsOf(s.blocks[0]) > 1) {
         /* one block taller than a page: as much of it as fits (found by halving), the rest goes on */
-        const b0 = s.blocks[0]; let lo = 1, hi = partsOf(b0) - 1;
-        while (lo < hi) { const mid = Math.ceil((lo + hi) / 2); if (y + drawSection({ ...s, blocks: [cutBlock(b0, mid)[0]] }, 0, 0, w, c, 'x').h <= limit) lo = mid; else hi = mid - 1; }
+        const b0 = s.blocks[0]; let lo = 1, hi = Math.min(partsOf(b0) - 1, b0.k === 'p' || b0.k === 'callout' ? Infinity : most(c));
+        while (lo < hi) { const mid = Math.ceil((lo + hi) / 2); if (y + high({ ...s, blocks: [cutBlock(b0, mid)[0]] }, w) <= limit) lo = mid; else hi = mid - 1; }
         const [one, rest] = cutBlock(b0, lo);
         queue.unshift({ ...s, blocks: [rest] });
         const x1 = wide ? left : left + col * (cw + gutter), part = drawSection({ ...s, blocks: [one] }, x1, y, w, c, `${p.title}|${s.title}|${s.line}`);
@@ -326,8 +337,9 @@ export function drawNotes(pages: Page[], st: Style, words: Words, m: Measure): D
       }
       const x = wide ? left : left + col * (cw + gutter);
       /* a block that cannot be cut (a flow diagram) and is taller than a page is drawn smaller, so none of it is lost */
-      const k = y + d.h > limit && empty ? Math.max(0.05, (limit - y) / d.h) : 1, drawn = drawSection(s, x, y, w, c, `${p.title}|${s.title}|${s.line}`).svg;
+      const k = y + d.h > limit && empty ? (limit - y) / d.h : 1; c.told.clear(); const drawn = drawSection(s, x, y, w, c, `${p.title}|${s.title}|${s.line}`).svg;
       pg.svg.push(k < 1 ? `<g transform="translate(${f1(x)} ${f1(y)}) scale(${k.toFixed(4)}) translate(${f1(-x)} ${f1(-y)})">${drawn}</g>` : drawn);
+      for (const x of c.told) pg.told.add(x); if (k < 0.4) pg.told.add(t('A part here is too tall to be read on one page: make it into two.'));
       const nb = y + d.h * k + base * 1.1;
       if (wide) bottoms = bottoms.map(() => nb); else bottoms[col] = nb;
     }
@@ -353,6 +365,6 @@ export function drawNotes(pages: Page[], st: Style, words: Words, m: Measure): D
     const tag = N > 1 ? `${st.tag ? `${st.tag} · ` : ''}${words.page.replace('{n}', () => String(i + 1)).replace('{all}', () => String(N))}` : st.tag;
     if (tag) { const tw = m(tag, base * 0.85) + base * 1.4, x0 = W - right - tw; head += `<path d="${handBox(x0, base * 0.5, tw, base * 1.6, rnd, 0.8, 6)}" fill="none" stroke="${th.box}" stroke-width="1.3"/>${put(c, x0 + tw / 2, base * 0.5 + base * 1.1, base * 0.85, ` fill="${th.ink}"`, tag, { mid: true, flip: readsFromRight(tag) !== c.rtl })}`; }
     if (st.footer) head += `<path d="${handLine(left, H - base * 2.2, W - right, H - base * 2.2, rnd, 1)}" fill="none" stroke="${th.ink}" stroke-width="1.2"/>${put(c, left + (W - left - right) / 2, H - base * 0.9, fit(st.footer, base * 0.95, W - left - right, m), ` fill="${th.ink}"`, st.footer, { mid: true, flip: readsFromRight(st.footer) !== c.rtl })}`;
-    return { w: W, h: H, svg: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" font-family="'${font.family}', 'Segoe Print', cursive">${c.rtl ? `<g transform="matrix(-1 0 0 1 ${W} 0)">` : ''}${bg}${head}${pg.svg.join('')}${c.rtl ? '</g>' : ''}</svg>` };
+    return { w: W, h: H, ...(pg.told.size ? { told: [...pg.told] } : {}), svg: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" font-family="'${font.family}', 'Segoe Print', cursive">${c.rtl ? `<g transform="matrix(-1 0 0 1 ${W} 0)">` : ''}${bg}${head}${pg.svg.join('')}${c.rtl ? '</g>' : ''}</svg>` };
   });
 }

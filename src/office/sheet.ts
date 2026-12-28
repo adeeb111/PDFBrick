@@ -391,7 +391,7 @@ export function openSheet(file?: { name: string; bytes: Uint8Array }, wb?: Workb
     <footer class="tabsbar"><div class="stabs"></div><button class="iconbtn press" data-c="addsheet" title="${esc(t('Add sheet'))}" aria-label="${esc(t('Add sheet'))}">+</button><span class="sstat"></span></footer>`, () => {
     el.setAttribute('aria-label', t('Spreadsheet')); el.querySelector<HTMLElement>('.sstate')!.dataset.now = '-';
     /* Arabic turns the grid round: every place in it is counted from the other side, and the same columns stay in view */
-    grid.scrollLeft = scrollLeftFor(leftSeen, pageRtl()); draw(); tips();
+    grid.scrollLeft = scrollLeftFor(leftSeen, pageRtl()); draw(); tips(); syncSwitchers();
     return grid;
   });
   document.body.append(el);

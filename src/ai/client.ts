@@ -159,10 +159,13 @@ export const dontSend = () => desktopApp() ? invoke<void>('ai_dont_send', {}).ca
 
 /** The providers whose key is kept only until PDFBrick closes (Linux with no password store open). */
 export const onlyNow = new Set<Provider>();
-/** Saves a key ('': takes it away). False when it is kept only until PDFBrick closes. */
-export async function saveKey(provider: Provider, key: string): Promise<boolean> {
-  const kept = await invoke<boolean>('ai_save_key', { provider, key }) !== false;
-  if (kept) onlyNow.delete(provider); else onlyNow.add(provider);
+/** Saves a key ('': takes it away). False when it is (or was) kept only until PDFBrick closes; 'first' when this account's
+ *  first password store was made for it. */
+export async function saveKey(provider: Provider, key: string): Promise<boolean | 'first'> {
+  const kept = await invoke<boolean | 'first'>('ai_save_key', { provider, key });
+  if (kept !== false || !key) onlyNow.delete(provider); else onlyNow.add(provider);
   return kept;
 }
+/** Whether a key is saved; null when the password store does not answer. */
+export const keyState = (provider: Provider) => desktopApp() ? invoke<boolean>('ai_has_key', { provider }).catch(() => null) : Promise.resolve(false);
 export const hasKey = (provider: Provider) => desktopApp() ? invoke<boolean>('ai_has_key', { provider }).catch(() => false) : Promise.resolve(false);

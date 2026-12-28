@@ -140,29 +140,34 @@ fn forget_key(provider: &str) -> Result<(), String> {
 #[cfg(target_os = "linux")]
 use crate::linux::keys::forget as forget_key;
 
-/// Saves a key (none: takes it away). False when it is kept only until PDFBrick closes (Linux with no password store).
+/// Saves a key (none: takes it away). False when it is (or was) kept only until PDFBrick closes (Linux with no password
+/// store); "first" when the desktop made this account's first password store for it.
 #[tauri::command]
-pub async fn ai_save_key(provider: String, key: String) -> Result<bool, String> {
+pub async fn ai_save_key(provider: String, key: String) -> Result<Value, String> {
     if !known(&provider) { return Err("Unknown provider.".into()); }
     tauri::async_runtime::spawn_blocking(move || {
         let key = key.trim();
-        if key.is_empty() { return forget_key(&provider).map(|()| true); }
+        #[cfg(target_os = "linux")]
+        if key.is_empty() { return forget_key(&provider).map(Value::from); }
+        #[cfg(not(target_os = "linux"))]
+        if key.is_empty() { return forget_key(&provider).map(|()| Value::from(true)); }
         if key.len() > 512 || key.chars().any(|c| c.is_control() || c == ' ') { return Err("That does not look like a key.".into()); }
         #[cfg(target_os = "linux")]
-        return Ok(crate::linux::keys::save(&provider, key));
+        { use crate::linux::keys::{save, Kept}; return Ok(match save(&provider, key) { Kept::Store => true.into(), Kept::FirstStore => "first".into(), Kept::Session => false.into() }); }
         #[cfg(not(target_os = "linux"))]
-        keyring::Entry::new(SERVICE, &provider).map_err(|e| e.to_string())?.set_password(key).map(|()| true).map_err(|e| format!("The key could not be kept in the system keychain: {e}"))
+        keyring::Entry::new(SERVICE, &provider).map_err(|e| e.to_string())?.set_password(key).map(|()| Value::from(true)).map_err(|e| format!("The key could not be kept in the system keychain: {e}"))
     }).await.map_err(|e| e.to_string())?
 }
 
 #[tauri::command]
-pub async fn ai_has_key(provider: String) -> bool {
-    if !known(&provider) { return false; }
+pub async fn ai_has_key(provider: String) -> Result<bool, String> {
+    if !known(&provider) { return Ok(false); }
+    /* (a store that does not answer has not said that there is no key) */
     #[cfg(target_os = "linux")]
-    let look = move || crate::linux::keys::has(&provider);
+    let look = move || crate::linux::keys::look(&provider);
     #[cfg(not(target_os = "linux"))]
-    let look = move || saved_key(&provider).is_some_and(|k| !k.is_empty());
-    tauri::async_runtime::spawn_blocking(look).await.unwrap_or(false)
+    let look = move || Some(saved_key(&provider).is_some_and(|k| !k.is_empty()));
+    tauri::async_runtime::spawn_blocking(look).await.unwrap_or(Some(false)).ok_or_else(|| "The password store does not answer.".into())
 }
 
 /// The addresses the person allowed for Local and Custom AI, in the app's data folder, whole (another path on the same
@@ -430,7 +435,7 @@ fn key_for(provider: &str, target: &url::Url, key: Option<String>) -> Result<Opt
 fn send(provider: &str, target: &url::Url, body: Option<&Value>, stop: &AtomicBool) -> Result<String, String> {
     let saved = saved_key(provider);
     #[cfg(target_os = "linux")]
-    if saved.is_none() && crate::linux::keys::has(provider) { return Err("Your password store stayed locked, so the key could not be read. Nothing was sent.".into()); }
+    if saved.is_none() && crate::linux::keys::look(provider) == Some(true) { return Err("Your password store stayed locked, so the key could not be read. Nothing was sent.".into()); }
     if saved.is_none() && !matches!(provider, "local" | "custom") { return Err("No key is saved for this provider. Add it in Settings ▸ Intelligence.".to_string()); }
     let left_out = saved.is_some() && !key_may_go(target);
     let key = key_for(provider, target, saved)?;

@@ -10,7 +10,7 @@ import type { DPage } from '../draw/model';
 
 export const DATA = ['ofx', 'qfx', 'qif', 'camt', 'camt053', 'gpx', 'kml', 'geojson', 'bib', 'ris', 'fasta', 'fa', 'fna', 'faa', 'ffn', 'parquet', 'sav', 'zsav', 'dta', 'sqlite', 'sqlite3', 'db3', 'har', 'graphml', 'gexf', 'opml', 'ged', 'vsdx', 'dxf', 'pcap', 'pcapng', 'cap'];
 /** Pictures: read for their words, and kept when they have few. */
-export const PICTURES = ['png', 'jpg', 'jpeg', 'jfif', 'webp', 'gif', 'bmp', 'avif', 'ico', 'heic', 'heif', 'svg', 'psd', 'psb', 'cr2', 'cr3', 'nef', 'nrw', 'arw', 'srf', 'sr2', 'dng', 'orf', 'rw2', 'raf', 'pef', 'srw', '3fr', 'iiq', 'erf', 'kdc', 'mrw', 'x3f'];
+export const PICTURES = ['png', 'jpg', 'jpeg', 'jfif', 'webp', 'gif', 'bmp', 'avif', 'ico', 'heic', 'heif', 'hif', 'tif', 'tiff', 'svg', 'psd', 'psb', 'cr2', 'cr3', 'nef', 'nrw', 'arw', 'srf', 'sr2', 'dng', 'orf', 'rw2', 'raf', 'pef', 'srw', '3fr', 'iiq', 'erf', 'kdc', 'mrw', 'x3f'];
 /** With no text and no picture in them that could be read. */
 const NEVER: Record<string, () => string> = { stl: () => t('a 3D model'), obj: () => t('a 3D model'), glb: () => t('a 3D model'), dcm: () => t('a medical image'), dicom: () => t('a medical image') };
 export const neverText = (ext: string) => NEVER[ext]?.();
@@ -51,10 +51,10 @@ export async function dataMarkdown(f: In, ext: string, table: (rows: string[][])
 }
 
 /** A picture as one the picture readers know: a Photoshop file's flat picture, a RAW photo's own preview, a drawing drawn. */
-export async function plainPicture(f: In, ext: string): Promise<{ file: In; said?: string }> {
+export async function plainPicture(f: In, ext: string): Promise<{ file: In; said?: string; /** what is wrong with the photo */ note?: string }> {
   const name = f.name.replace(/\.[^.]+$/, '.png'), png = (c: HTMLCanvasElement) => new Promise<In>((ok, no) => c.toBlob(async b => (b ? ok({ name, bytes: new Uint8Array(await b.arrayBuffer()) }) : no(new Error(t('the picture is damaged or cut short')))), 'image/png'));
   const kind = photoKind(f.bytes);
-  if (kind && !['png', 'jpeg', 'webp', 'gif'].includes(kind)) return { file: { name: name.replace(/png$/, 'jpg'), bytes: await photoJpeg(f.bytes) } };
+  if (kind && !['png', 'jpeg', 'webp', 'gif'].includes(kind)) { let note = ''; const bytes = await photoJpeg(f.bytes, 4000, 0.92, s => { note = s; }); return { file: { name: name.replace(/png$/, 'jpg'), bytes }, note }; }
   if (ext === 'svg') {
     const { decodeText } = await import('./registry'), text = decodeText(f.bytes), d = new DOMParser().parseFromString(text, 'image/svg+xml'), said = [...d.querySelectorAll('text')].map(e => line(e.textContent ?? '')).filter(Boolean).map(s => `- ${s}\n`).join('');
     const url = URL.createObjectURL(new Blob([text], { type: 'image/svg+xml' })), img = new Image();

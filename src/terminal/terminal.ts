@@ -215,7 +215,8 @@ def('extract', 'extract pages [file] [-o name.pdf]', 'Copies pages of the file i
   const name = given ?? `${from[0].name.replace(/\.pdf$/i, '')} pages ${pages.join(',')}.pdf`;
   const bytes = await extract(from[0].bytes, p);
   const { openFiles: add } = await import('../app/actions'); for (const opened of await add([{ name, bytes }])) controller.get(opened).savedRevisionId = null;
-  io.out(`copied ${plural(p.length, 'page')} into ${name}\n`); return 0;
+  const left = (await (await import('../core/carry-left')).leftOfPages(from[0].bytes, from[0].name)).trim();
+  io.out(`copied ${plural(p.length, 'page')} into ${name}\n${left && `${left}\n`}`); return 0;
 });
 def('reverse', 'reverse [file]', 'Puts the pages of the file in view (or the one named) in the opposite order.', async (a, io, sh) => { const id = oneDoc(a, sh, 'reverse'); noDrawings(id, 'reversing'); await controller.apply(id, reverse(controller.current(id).pageCount)); io.out('reversed the page order\n'); return 0; });
 def('merge', 'merge files -o name.pdf', 'Combines open files (names can use * and ?) into a new file, in the order given; one named twice goes in twice.', async (a, io, sh) => {
@@ -228,9 +229,9 @@ def('merge', 'merge files -o name.pdf', 'Combines open files (names can use * an
   for (const w of words) { sh.tick(); list.push(...await bytesNamed(w, sh)); }
   /* as the Merge tool does: bookmarks, form fields and page labels come too */
   const { merge } = await import('../core/ops'), pages = list.reduce((n, x) => n + x.pages, 0);
-  const bytes = list.length > 1 ? await merge(list.slice(1)).run(list[0].bytes) : list[0].bytes.slice();
+  const op = merge(list.slice(1)), bytes = list.length > 1 ? await op.run(list[0].bytes) : list[0].bytes.slice();
   const { openFiles: add } = await import('../app/actions'); for (const opened of await add([{ name, bytes }])) controller.get(opened).savedRevisionId = null;
-  io.out(`merged ${plural(list.length, 'file')} into ${name} (${plural(pages, 'page')})\n`); return 0;
+  io.out(`merged ${plural(list.length, 'file')} into ${name} (${plural(pages, 'page')})\n${op.left.map(s => `${s}\n`).join('')}`); return 0;
 });
 def('undo', 'undo [file]', 'Undoes the last page change.', async (a, io, sh) => { if (!controller.undo(oneDoc(a, sh, 'undo'))) { io.err('nothing to undo\n'); return 1; } io.out('undone\n'); return 0; });
 def('redo', 'redo [file]', 'Does it again.', async (a, io, sh) => { if (!controller.redo(oneDoc(a, sh, 'redo'))) { io.err('nothing to do again\n'); return 1; } io.out('redone\n'); return 0; });

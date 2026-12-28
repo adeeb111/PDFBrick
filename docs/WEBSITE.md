@@ -50,9 +50,16 @@ FAQPage, BreadcrumbList, ItemList, BlogPosting, TechArticle).
 
 ## Linux on the download page
 
-`site/get.html` links the Linux files (beta) and the kit as `__PDFBRICK_LINUX_VERSION__`. `pages.yml` fills in the newest
-release that has all of them, a beta one too; with none, the page says they are not ready. The Windows version is filled in
-as before, so Linux never holds it back. Visitors on Linux get the Linux files first (`site/assets/send.js`, `get.js`).
+`site/get.html` links the Linux files and the kit as `__PDFBRICK_LINUX_VERSION__`. `scripts/linux-page.mjs` (run by
+`pages.yml`) fills in the newest finished version that has all of them, or the newest beta while there is none; with
+neither, the page says they are not ready, and when GitHub does not answer it stays as it was. Words that hold only
+while Linux is a beta are in an element marked `data-linux-beta` (get.html, index.html): they go by themselves with the first finished version.
+The Windows version is filled in as before, so Linux never holds it back. Visitors on Linux get the Linux files first
+(`site/assets/send.js`, `get.js`).
+
+With the first finished Linux version, these are changed by hand: "beta" in `geo/products/pdfbrick.json`, `scripts/seo.ts`,
+HOW-TO-USE.md, README.md and `src-tauri/tauri.linux.conf.json`; and "Linux" goes into `operating_systems` in
+`geo/products/pdfbrick.json`, which says what the reviewed version runs on.
 
 ## On each release
 

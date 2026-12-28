@@ -1,10 +1,11 @@
 # The kit (kit/): built into one folder and run in plain Node on Linux, x64 and ARM64. The same folder that is built on
-# x64 is the one ARM64 runs, so it is shown that one build works on both.
+# x64 is the one ARM64 runs, so it is shown that one build works on both, on the oldest Node it promises (22.0.0) and the
+# newest 22. The file people download is made from it and its README's example is run, before a release needs it.
 name: Kit
 on:
   push:
     branches: ["dev-*", linux-kit]
-    paths: ["kit/**", "src/**", "tests/kit*", "package-lock.json", ".github/workflows/kit.yml"]
+    paths: ["kit/**", "src/**", "tests/kit*", "scripts/kit-*.sh", "NOTICE", "THIRD-PARTY-NOTICES.md", "package-lock.json", ".github/workflows/kit.yml"]
 permissions:
   contents: read
 concurrency:
@@ -29,17 +30,19 @@ jobs:
     needs: build
     strategy:
       fail-fast: false
-      matrix: { os: [ubuntu-24.04, ubuntu-24.04-arm] }
+      matrix: { os: [ubuntu-24.04, ubuntu-24.04-arm], node: ["22.0.0", "22"] }
     runs-on: ${{ matrix.os }}
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262   # v4.4.0
         with: { persist-credentials: false }
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020   # v4.4.0
-        with: { node-version: 22 }
+        with: { node-version: "${{ matrix.node }}" }
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093   # v4.3.0
         with: { name: kit, path: kit/dist }
       - run: node -p "process.arch + ' ' + process.version"
       # nothing is installed here: the folder alone does the work
       - run: node kit/example/run.mjs
-      - run: node kit/example/check.mjs
+      - run: scripts/kit-files.sh files
+      # the README's example, then every function (kit/example/check.mjs) on the unpacked file
+      - run: scripts/kit-check.sh files/PDFBrick-kit.tar.gz

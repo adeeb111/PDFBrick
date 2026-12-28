@@ -17,9 +17,17 @@ it('every file that names the version names the same one', () => {
 it('the list of what ships (sbom.cdx.json, THIRD-PARTY-NOTICES.md) is the packages of package-lock.json, each with a licence: npm run notices', () => {
   const lock = JSON.parse(text('package-lock.json')).packages as Record<string, { version: string; dev?: boolean }>;
   const ships = new Set(Object.entries(lock).filter(([k, v]) => k && !v.dev).map(([k, v]) => `${k.replace(/^.*node_modules\//, '')}@${v.version}`));
-  const list = (JSON.parse(text('sbom.cdx.json')).components as { group?: string; name: string; version: string; licenses?: unknown[] }[]).map(x => ({ id: `${x.group ? `${x.group}/` : ''}${x.name}@${x.version}`, name: `${x.group ? `${x.group}/` : ''}${x.name}`, version: x.version, licensed: !!x.licenses?.length }));
+  const all = JSON.parse(text('sbom.cdx.json')).components as { group?: string; name: string; version: string; purl?: string; licenses?: unknown[] }[];
+  const list = all.filter(x => x.purl?.startsWith('pkg:npm/')).map(x => ({ id: `${x.group ? `${x.group}/` : ''}${x.name}@${x.version}`, name: `${x.group ? `${x.group}/` : ''}${x.name}`, version: x.version, licensed: !!x.licenses?.length }));
   expect(list.filter(x => !ships.has(x.id)).map(x => x.id), 'listed, but not shipped').toEqual([]);
   expect(list.filter(x => !x.licensed).map(x => x.id), 'no licence').toEqual([]);
+  /* the crates the desktop app asks for are listed at their locked versions, and every one's licence text is in the file that goes into the packages */
+  const locked = new Set([...text('src-tauri/Cargo.lock').matchAll(/^name = "([^"]+)"\nversion = "([^"]+)"/gm)].map(m => `${m[1]}@${m[2]}`)), crates = all.filter(x => x.purl?.startsWith('pkg:cargo/'));
+  expect(crates.filter(x => !locked.has(`${x.name}@${x.version}`)).map(x => x.name), 'crates listed, but not in the lock').toEqual([]);
+  const cargo = text('src-tauri/Cargo.toml'), asked = [...cargo.matchAll(/^\[(?:target\.[^\]]+\.)?dependencies\]\n([\s\S]*?)(?=^\[|(?![\s\S]))/gm)].flatMap(m => [...m[1].matchAll(/^([\w-]+)\s*=/gm)].map(x => x[1]));
+  expect(asked.length).toBeGreaterThan(8); expect(asked.filter(n => !crates.some(c => c.name === n)), 'crates used, but not listed').toEqual([]);
+  const texts = text('THIRD-PARTY-LICENSES.txt'); expect(all.filter(x => x.name !== 'mindbot' && !texts.includes(`\n${x.group ? `${x.group}/` : ''}${x.name} ${x.version} (`)).map(x => x.name), 'no licence text').toEqual([]);
+  expect(texts).toMatch(/FrameNet Release 1\.7[\s\S]*WordNet 3\.0 Copyright 2006 by Princeton/); expect(texts).toContain('MindBot, the engine of Ask (MIT)');
   const names = new Set(list.map(x => x.name)), own = Object.keys(JSON.parse(text('package.json')).dependencies);
   expect(own.filter(n => !names.has(n)), 'shipped, but not listed').toEqual([]);
   /* every other package of the lock is listed too, but for these, which npm sbom leaves out: each with why */

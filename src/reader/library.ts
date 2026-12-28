@@ -2,7 +2,8 @@
 // collections and a small cover. Files stay where they are; the library only remembers them (and, in the desktop
 // app, where they are, so a book opens again with one click).
 import { controller, renderer } from '../app/state';
-import { all, put, change, remove, keysFor, findBook, placeFrom, fitPages, mergeKeys, type Book } from './store';
+import { all, put, change, remove, keysFor, findBook, placeFrom, fitPages, mergeKeys, type Book, type Clip } from './store';
+import { pathKey } from '../core/paths';
 
 /** `known`: the library had this book before this session, so its saved place (even page 1) is the real one. */
 interface Session { book: Book | null; ready: Promise<Book | null>; timer: number; lastMove: number; known: boolean; /** reading time not saved yet, in ms */ pending: number }
@@ -93,6 +94,12 @@ export async function update(fid: string, patch: Partial<Book>) {
   const saved = await change<Book>('books', fid, cur => cur && { ...cur, ...patch });
   if (saved) for (const s of sessions.values()) if (s.book?.fid === fid) s.book = saved;
   return saved;
+}
+/** A file renamed in Your files: its book opens from the new place, under the new name when it had the file's. */
+export async function bookRenamed(from: string, to: string) {
+  const same = (p?: string) => !!p && pathKey(p) === pathKey(from), nameOf = (p: string) => p.split(/[\\/]/).pop()!;
+  for (const b of await books()) if (same(b.path)) await update(b.fid, { path: to, ...(b.name === nameOf(from) ? { name: nameOf(to) } : {}) });
+  for (const c of await all<Clip>('clips')) if (same(c.source.path)) await change<Clip>('clips', c.id, x => x && { ...x, source: { ...x.source, path: to } });
 }
 export async function forgetBook(fid: string) { await remove('books', fid); }
 /** A closed document: a save still waiting on its timer goes ahead. */

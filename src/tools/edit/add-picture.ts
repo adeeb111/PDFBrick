@@ -1,3 +1,5 @@
+import { pngOrJpeg } from '../../app/photo';
+import { PHOTO_ACCEPT } from '../../formats/registry';
 import type { ToolContext } from '../types';
 import { requireDoc } from '../organize/_shared';
 import { parsePages } from '../../app/form';
@@ -6,8 +8,9 @@ import { t, tn } from '../../i18n/i18n';
 /** A logo, stamp or scanned signature on the chosen pages. */
 export async function run(ctx: ToolContext) {
   const id = requireDoc(ctx), rev = ctx.controller.current(id);
-  const [img] = await ctx.pickFiles('image/png,image/jpeg', false);
+  const [img] = await ctx.pickFiles(PHOTO_ACCEPT, false);
   if (!img) return;
+  try { img.bytes = await pngOrJpeg(img.bytes); } catch (e) { ctx.toast(`${img.name}: ${(e as Error).message}`, 'bad'); return; }
   const kind = img.bytes[0] === 0x89 ? 'png' : img.bytes[0] === 0xff ? 'jpg' : null;
   if (!kind) { ctx.toast(t('{name} is not a PNG or JPEG picture.', { name: img.name }), 'bad'); return; }
   const v = await ctx.form(t('Add {name}', { name: img.name }), [

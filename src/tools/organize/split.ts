@@ -1,4 +1,5 @@
 import { splitEvery } from '../../core/ops';
+import { leftOfPages } from '../../core/carry-left';
 import type { ToolContext } from '../types';
 import { requireDoc, baseName } from './_shared';
 import { t, tn } from '../../i18n/i18n';
@@ -35,10 +36,11 @@ export async function run(ctx: ToolContext) {
   if (parts.length < 2) { ctx.toast(v.how === 'size' ? t('The whole file is already under that size.') : t('That makes only one file.'), 'bad'); return; }
   await ctx.saveFiles(parts.map((b, i) => ({ name: `${baseName(doc.name)}-part${i + 1}.pdf`, bytes: b })), `${baseName(doc.name)}-split.zip`);
   // a single page larger than the limit cannot be split further: those files are named, not passed off as fitting
+  kept += await leftOfPages(rev.bytes, doc.name);
   const max = Number(v.mb) * 1024 * 1024, over = v.how === 'size' ? parts.map((b, i) => (b.length > max ? i + 1 : 0)).filter(Boolean) : [];
   const head = tn(parts.length, 'Split into {n} file.', 'Split into {n} files.'), list = `${over.slice(0, 8).join(', ')}${over.length > 8 ? '…' : ''}`, mb = String(v.mb);
   const still = over.length === parts.length ? t('Every file is still over {mb} MB: each holds one page larger than that on its own. Compress PDF can make them smaller.', { mb })
     : over.length === 1 ? t('Part {parts} is still over {mb} MB: it holds one page larger than that on its own. Compress PDF can make them smaller.', { parts: list, mb })
     : t('Parts {parts} are still over {mb} MB: each holds one page larger than that on its own. Compress PDF can make them smaller.', { parts: list, mb });
-  ctx.toast(over.length ? `${head} ${still}` : head + kept, over.length ? 'bad' : undefined);
+  ctx.toast(over.length ? `${head} ${still}${kept}` : head + kept, over.length ? 'bad' : undefined);
 }

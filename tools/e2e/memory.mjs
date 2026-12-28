@@ -4,7 +4,7 @@
 // The process's own size is shown, not judged: a browser keeps decoded pictures until the PC is short of memory.
 // usage: npm run memory [files]        (CHROME=path\to\browser to choose one)
 import { spawn } from 'node:child_process';
-import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, rmSync, statSync } from 'node:fs';
 import { randomBytes } from 'node:crypto';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -20,11 +20,12 @@ const RESTED = 40;
 /** The most the page's buffers may hold then: no closed file's bytes (the app's own take about 20 MB). */
 const BUFFERS = 45;
 
-const browser = [process.env.CHROME,
+const browser = [process.env.CHROME, ...(process.env.CHROME ? [] : [
   ...['ProgramFiles', 'ProgramFiles(x86)', 'LOCALAPPDATA'].flatMap(k => process.env[k] ? [join(process.env[k], 'Google/Chrome/Application/chrome.exe'), join(process.env[k], 'Microsoft/Edge/Application/msedge.exe')] : []),
-  '/usr/bin/google-chrome', '/usr/bin/chromium', '/usr/bin/chromium-browser', '/usr/bin/microsoft-edge',
-  '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome'].find(p => p && existsSync(p));
-if (!browser) { console.error('No Chrome or Edge found: give its path in CHROME.'); process.exit(1); }
+  '/usr/bin/google-chrome', '/usr/bin/google-chrome-stable', '/usr/bin/chromium', '/usr/bin/chromium-browser', '/snap/bin/chromium', '/usr/bin/microsoft-edge', '/usr/bin/microsoft-edge-stable',
+  '/var/lib/flatpak/exports/bin/com.google.Chrome', '/var/lib/flatpak/exports/bin/org.chromium.Chromium',
+  '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome'])].find(p => p && existsSync(p) && statSync(p).isFile());
+if (!browser) { console.error(process.env.CHROME ? `CHROME is not a program: ${process.env.CHROME}` : 'No Chrome or Edge found: give its path in CHROME.'); process.exit(1); }
 
 /** A PDF of `pages` pages, each with words and a picture of its own of `side` x `side` (three bytes a dot, not packed). */
 async function pdf(pages, side) {
@@ -47,9 +48,11 @@ await server.listen();
 const address = `http://127.0.0.1:${server.httpServer.address().port}/`;
 const profile = mkdtempSync(join(tmpdir(), 'pdfbrick-memory-'));
 const child = spawn(browser, ['--headless=new', '--remote-debugging-port=0', `--user-data-dir=${profile}`, '--no-first-run', '--no-default-browser-check', '--window-size=1280,900', ...(process.platform === 'linux' ? ['--no-sandbox'] : []), 'about:blank'], { stdio: 'ignore' });
-let code = 1;
+let code = 1, over = false;
+child.on('error', e => { if (over) return; console.error(`${browser} could not be started: ${e.message}`); void end(); });
 const limit = setTimeout(() => { console.error('Took longer than 10 minutes.'); void end(); }, 600_000);
 async function end() {
+  if (over) return; over = true;
   clearTimeout(limit); child.kill(); await server.close().catch(() => {}); await rest(500);
   try { rmSync(profile, { recursive: true, force: true, maxRetries: 5, retryDelay: 300 }); } catch { /* the browser still has it */ }
   process.exit(code);

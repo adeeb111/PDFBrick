@@ -122,7 +122,7 @@ describe('Mermaid styles', () => {
     }
   });
   it('what is not drawn of a style, and an unknown colour, are told; nothing of it gets into the file', async () => {
-    const d = await ok('graph LR\n a-->b\n style a fill:url(javascript:x),stroke-width:9px\n style b stroke:blurple'); strictXml(d.svg); expect(d.svg).not.toMatch(/url|blurple/); expect(d.notes.join()).toMatch(/not known: url.*blurple/); expect(d.notes.join()).toMatch(/only the colours/);
+    const d = await ok('graph LR\n a-->b\n style a fill:url(javascript:x),stroke-width:9px\n style b stroke:blurple'); strictXml(d.svg); expect(d.svg).not.toMatch(/url|blurple/); expect(d.notes.join()).toMatch(/not known: url.*blurple/); expect(d.notes.join()).toMatch(/link styles and line widths/);
     expect((await ok({ boxes: [{ id: 'a', label: 'A', color: 'rgb(200, 0, 0)' }] })).svg).toContain('#C80000'); expect(['rgba(255,0,0,.5)', 'rgb(100%,0%,0%)', '#f008', 'hsl(120,100%,25%)', 'transparent', 'rgb(1,2)', 'red;x', 'constructor'].map(hexOf)).toEqual(['#FF8080', '#FF0000', '#FF7777', '#008000', 'none', null, null, null]);
   });
 });
@@ -170,7 +170,7 @@ describe('in the app', () => {
     const b = await mermaidBlocks('# T\n```mermaid\ngraph TD\nA-->B\n```\ntext\n```js\ngraph TD\n```\n~~~mermaid\nnot one\n~~~\n```mermaid\nopen'.split('\n')); expect([...b.keys()].sort((x, y) => x - y)).toEqual([4, 11]); expect(b.get(4)).toContain('<img'); expect(b.get(11)).toContain('dgwhy');
   });
   it('every sentence the drawing can say is handed over in the app\'s language', () => {
-    const said = ['src/draw/picture.ts', 'src/draw/mermaid.ts', 'src/draw/sequence.ts'].flatMap(f => { const s = readFileSync(f, 'utf8'); return [...[...s.matchAll(/\bt\('((?:[^'\\]|\\.)*)'/g)].map(m => m[1]), ...[...s.matchAll(/\btn\([^,]+, '([^']*)', '([^']*)'/g)].map(m => `${m[1]}|${m[2]}`)]; });
+    const said = ['src/draw/picture.ts', 'src/draw/mermaid.ts', 'src/draw/sequence.ts', 'src/draw/left.ts'].flatMap(f => { const s = readFileSync(f, 'utf8'); return [...[...s.matchAll(/\bt\('((?:[^'\\]|\\.)*)'/g)].map(m => m[1]), ...[...s.matchAll(/\btn\([^,]+, '([^']*)', '([^']*)'/g)].map(m => `${m[1]}|${m[2]}`)]; });
     expect([...new Set(said)].filter(s => !SAYS.includes(s))).toEqual([]); expect(SAYS.filter(s => !said.includes(s))).toEqual([]);
   });
   it('named letters are read as a browser reads them', () => {

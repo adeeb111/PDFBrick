@@ -105,16 +105,17 @@ jobs:
           if grep -oE 'releases/(download|tag)/v[^/"]*' site/index.html | grep -v "/v$v\$"; then echo "a release link was not rewritten"; exit 1; fi
           if grep -oE 'data-ver>[^<]*<' site/index.html | grep -v ">$v<\$"; then echo "a version label was not rewritten"; exit 1; fi
           grep -q "releases/download/v$v/PDFBrick-Setup.exe" site/index.html || { echo "no Download link found"; exit 1; }
-          # Linux (beta): the newest release, a beta one too, that has every Linux file the page links. Without one the page
-          # says so instead: a missing Linux file never holds back the Windows download.
-          want='["PDFBrick-linux-x64.deb","PDFBrick-linux-arm64.deb","PDFBrick-linux-x64.AppImage","PDFBrick-linux-arm64.AppImage","PDFBrick-kit.tar.gz"]'
-          lv=$(gh api --paginate "repos/$REPO/releases?per_page=100" --jq ".[] | select(.draft | not) | select([.assets[].name] as \$has | $want | all(. as \$f | (\$has | index(\$f)) and (\$has | index(\$f + \".sha256\")))) | .tag_name" \
-            | sed -nE 's/^v([0-9]+(\.[0-9]+){1,3}(-beta\.[0-9]+)?)$/\1/p' | sed 's/-/~/' | sort -V | tail -n1 | sed 's/~/-/' || true)
-          if [ -n "$lv" ]; then sed -i "s/__PDFBRICK_LINUX_VERSION__/$lv/g" site/get.html; echo "Linux points at $lv"
-          else
-            echo "::warning::No release has all the Linux files: the page says they are not ready"
-            sed -i -E '/<!-- linux:files:start/,/<!-- linux:files:end/d; s/<!-- linux:wait (.*) -->/\1/' site/get.html
-          fi
+          # Linux: the newest finished version with every Linux file the page links, or the newest beta while there is none
+          # (scripts/linux-page.mjs). Without an answer from GitHub it stays as the site has it now; a missing Linux file never
+          # holds back the Windows download.
+          got=""; list="$RUNNER_TEMP/releases.jsonl"
+          for try in 1 2 3; do
+            if gh api --paginate "repos/$REPO/releases?per_page=100" --jq '.[] | {tag_name, draft, prerelease, assets: [.assets[] | {name, state}]} | tojson' > "$list"; then got=yes; break; fi
+            echo "Reading the releases for Linux failed (try $try)"; sleep 10
+          done
+          git fetch -q origin gh-pages || true
+          git show FETCH_HEAD:get.html > "$RUNNER_TEMP/get-now.html" 2>/dev/null || true
+          node scripts/linux-page.mjs ${got:+--releases "$list"} --now "$RUNNER_TEMP/get-now.html"
           if grep -n '__PDFBRICK_' site/index.html site/get.html; then echo "a version was not filled in"; exit 1; fi
           # each published version of the site gets its own offline cache, so the visitors' copy is replaced
           sed -i "s/'pdfbrick-site-dev'/'pdfbrick-site-${GITHUB_SHA::7}'/" site/sw.js

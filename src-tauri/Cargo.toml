@@ -30,6 +30,9 @@ keyring = { version = "3", features = ["windows-native", "apple-native"] }
 # the desktop's password store, file manager and tray, over D-Bus (linux.rs; already here through single-instance)
 [target.'cfg(target_os = "linux")'.dependencies]
 zbus = "5"
+# what the window and the web view are made of, as Tauri has them: a window on another screen (audience.rs), spelling (pageview.rs)
+gtk = "0.19"
+webkit2gtk = "3.1"
 
 [target.'cfg(windows)'.dependencies]
 winreg = "0.55"

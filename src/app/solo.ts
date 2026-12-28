@@ -107,7 +107,7 @@ export function openSolo(tool: ToolDef, about: string, icon: string) {
     try {
       if (tool.id === 'merge' && files && files.length > 1) {
         const { merge } = await import('../core/ops');
-        try { await controller.apply(id!, merge(files.slice(1))); } catch (e) { toast((e as Error).message, 'bad'); return; }
+        try { const op = merge(files.slice(1)); await controller.apply(id!, op); if (op.left.length) toast(op.left.join(' ')); } catch (e) { toast((e as Error).message, 'bad'); return; }
       } else await A.runTool(tool.id);
     } finally { listeners.delete(watch); watch(null); }
     if (!page.isConnected) return;

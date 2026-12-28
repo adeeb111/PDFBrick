@@ -24,10 +24,11 @@ const LINUX: [RegExp, string][] = [
   [/\bLibreOffice when the PC has one\b/g, 'LibreOffice when it is installed'],
   [/\bOne file, no admin password\b/g, 'A .deb package, or an AppImage that needs no installing'],
   [/looks like the file does in Office\b/g, 'looks like the file does in LibreOffice'],
+  [/\bOpen it in Office and save\b/g, 'Open it in LibreOffice and save'],
   [/\bWindows \+ Shift \+ S\b/g, 'Your desktop’s own screenshot tool'],
   [/\bWindows app\b/g, 'desktop app'], [/(^|[.:] )desktop app/g, '$1Desktop app'],
   [/\b(?:Windows )?File Explorer\b/g, 'the file manager'],
-  [/\bIn Windows, pdfbrick\.exe run\b/g, 'In a terminal, pdfbrick run'],
+  [/; a scanner too, on Windows\b/g, ''], [/\b[Ss]canner, phone or pictures\b/g, 'Phone or pictures'],
   [/\bWindows 10 or 11, 64-bit\b/g, 'Linux, 64-bit (x64 or ARM64)'],
 ];
 /** A text that is in English only, for the system this is. */
@@ -40,4 +41,4 @@ export const hereText = (english: string) => (!onLinux() ? english : hereWords(e
   return kept.trim() && !/^\s*\d+\.$/.test(kept) ? [kept] : [];
 }).join('\n'));
 /** The same for a drawing (SVG), whose words stand in pieces: "Word or" above "LibreOffice". */
-export const hereDrawing = (svg: string) => (onLinux() ? hereWords(svg).replace(/>(?:Word|Office) or(?=<\/text>\s*<text[^>]*>LibreOffice<)/g, '>').replace(/>Office (or|makes)(?=<)/g, '>LibreOffice $1') : svg);
+export const hereDrawing = (svg: string) => (onLinux() ? hereWords(svg).replace(/>(?:Word|Office) or(?=<\/text>\s*<text[^>]*>LibreOffice<)/g, '>').replace(/>Office (or|makes)(?=<)/g, '>LibreOffice $1').replace(/aria-label="[^"]*"/g, a => a.replace(/(?<!Libre)\bOffice (or|makes)\b/g, 'LibreOffice $1').replace(/LibreOffice or LibreOffice/g, 'LibreOffice')) : svg);

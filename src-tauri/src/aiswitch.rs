@@ -9,7 +9,7 @@ use std::path::PathBuf;
 pub fn file() -> Option<PathBuf> {
     let base = if cfg!(windows) { std::env::var_os("APPDATA").map(PathBuf::from) }
         else if cfg!(target_os = "macos") { std::env::var_os("HOME").map(|h| PathBuf::from(h).join("Library").join("Application Support")) }
-        else { std::env::var_os("XDG_CONFIG_HOME").map(PathBuf::from).or_else(|| std::env::var_os("HOME").map(|h| PathBuf::from(h).join(".config"))) };
+        else { std::env::var_os("XDG_CONFIG_HOME").map(PathBuf::from).filter(|p| p.is_absolute()).or_else(|| std::env::var_os("HOME").map(|h| PathBuf::from(h).join(".config"))) };
     /* the build's own identifier (build.rs): a test build keeps its own switch */
     base.map(|b| b.join(env!("PDFBRICK_IDENT")).join("ai-switch"))
 }

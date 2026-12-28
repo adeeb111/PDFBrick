@@ -9,6 +9,7 @@ import { pathKey, plainPath } from '../core/paths';
 import { sessionPasswords, type Workflow } from './steps';
 import type { Entry } from '../bricks/safe';
 import { during } from './active';
+import { onLinux } from '../core/system';
 import { t } from '../i18n/i18n';
 
 export interface Watch { flowId: string; inDir: string; outDir: string }
@@ -85,6 +86,9 @@ export function addWatch(w: Watch) {
 export function removeWatch(flowId: string) {
   const gone = watches().find(x => x.flowId === flowId), l = lives.get(flowId);
   put(KEY, watches().filter(x => x.flowId !== flowId));
+  /* (with the last one goes what kept PDFBrick in the tray and started it at sign-in: only a watch's row turns that off.
+     The next watch asks again) */
+  if (gone && !watches().length && wanted()) void setTray(false).then(() => { try { localStorage.removeItem(TRAY); } catch { /* asked for this session only */ } }, async e => (await import('../app/dom')).toast(String((e as Error)?.message ?? e), 'bad'));
   lives.delete(flowId);
   if (l) l.stop.now = true;
   if (!gone) return;
@@ -123,13 +127,19 @@ export function clearWatches() { for (const w of watches()) removeWatch(w.flowId
 
 // ---- the tray runner (desktop app, off unless turned on): watched folders keep running while the window is closed
 const TRAY = 'pdfbrick.tray', AUTO = 'pdfbrick.tray.autostart';
-export const trayOn = () => localStorage.getItem(TRAY) === '1';
+const wanted = () => localStorage.getItem(TRAY) === '1';
+/* what the start could not bring back: on, but with no icon there, so closing the window ends PDFBrick */
+let lost = false;
+export const trayOn = () => wanted() && !lost;
 export const trayAsked = () => localStorage.getItem(TRAY) !== null;
 const autostartOn = () => localStorage.getItem(AUTO) === '1';
+/** The tray menu's words, in the person's language (on Windows as they were). */
+const words = () => (onLinux() ? { words: [t('Open PDFBrick'), t('Pause watching'), t('Resume watching'), t('Quit PDFBrick'), t('paused')] } : {});
 /** Kept only when Windows did it; throws with the reason when it did not. */
 export async function setTray(on: boolean, autostart = autostartOn()) {
-  const fail = (e: unknown) => { throw new Error(String((e as Error)?.message ?? e)); };
-  await invoke('set_tray', { on }).catch(fail);
+  const { fromDesktop } = await import('../app/native'), fail = (e: unknown) => { throw new Error(fromDesktop(e)); };
+  await invoke('set_tray', { on, ...words() }).catch(fail);
+  lost = false;
   localStorage.setItem(TRAY, on ? '1' : '0');
   /* (Pause and Resume went with the icon: paused, the folders could not be started again) */
   if (!on && paused) { paused = false; start(); }
@@ -138,7 +148,20 @@ export async function setTray(on: boolean, autostart = autostartOn()) {
 }
 /** On start: the tray icon if it was turned on, and Pause / Resume from its menu. */
 export async function wireTray() {
-  if (trayOn()) await invoke('set_tray', { on: true }).catch(() => undefined);
+  if (wanted()) {
+    const show = () => invoke('set_tray', { on: true, ...words() }).then(() => { lost = false; told(); return true; }, () => false);
+    /* (at sign-in the desktop's tray can come after PDFBrick: tried for half a minute, then said) */
+    if (!await show()) {
+      lost = true;
+      const again = (left: number) => window.setTimeout(async () => {
+        if (!lost || !wanted() || await show()) return;
+        if (left) { again(left - 1); return; }
+        told();
+        if (watches().length) void import('../app/dom').then(({ toast }) => toast(t('The tray icon is not there, so watched folders stop when you close the window.'), 'bad'));
+      }, 5000);
+      again(5);
+    }
+  }
   const { listen } = await import('@tauri-apps/api/event');
   await listen<boolean>('tray-pause', e => { paused = e.payload; if (paused) stop(); else start(); told(); });
 }
@@ -187,6 +210,8 @@ async function look(w: Watch, l: Live, first: boolean) {
     if (why) { held.push(`${x.name}: ${why}`); continue; }
     /* a file that was left last time (another program keeps it) is tried again after a pause that grows */
     if (now < was.next) continue;
+    /* (one this person may not read never becomes ready: it is said, and the folder is not looked at faster for it) */
+    if (x.refused) { held.push(t('{name}: PDFBrick is not allowed to read it', { name: x.name })); continue; }
     l.arriving = true;
     if (!x.busy) ready.push(x.name);
   }

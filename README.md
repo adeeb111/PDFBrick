@@ -1,12 +1,15 @@
 # PDFBrick
 
-PDFBrick is a free, open-source PDF editor and office workspace for Windows. It opens and changes your files on your own
-PC.
+PDFBrick is a free, open-source PDF editor and office workspace for Windows, with a beta for Linux and Raspberry Pi. It opens and
+changes your files on your own computer.
 
-Status: **1.3.0 stable release**.
+Status: **1.3.0 stable release**. 1.4 is in beta.
 
 [Download PDFBrick for Windows](https://github.com/adeeb111/PDFBrick/releases/latest). It needs 64-bit Windows 10 or 11
-and no admin rights. The installer is signed, and its SHA-256 checksum is next to it.
+and no admin rights. The installer of a finished version is signed. Its SHA-256 checksum is next to it, and the
+notes of each version say whether its file is signed.
+
+For Linux and Raspberry Pi: [pdfbrick.com/get](https://pdfbrick.com/get).
 
 On a phone, a Mac or any other computer, use [PDFBrick Web](https://pdfbrick.com/app/) in the browser. The website is
 [pdfbrick.com](https://pdfbrick.com). If something goes wrong, tell me in
@@ -31,7 +34,7 @@ through it screen by screen, and [CHANGELOG.md](CHANGELOG.md) lists what changed
 
 ## When it goes online
 
-The Windows app works offline. It has no account and no telemetry, and it never uploads your files on its own. Three
+The app works offline. It has no account and no telemetry, and it never uploads your files on its own. Three
 things use the internet, and only when you ask:
 
 - Check for updates asks GitHub for the newest version number.
@@ -64,8 +67,17 @@ The Windows app is Tauri 2 on WebView2, and its installer is per user (`src-taur
 Work goes to `dev-<next version>`. Each push there or to `main` makes a tester build, never a release. You find it under
 Actions › Windows build › the run › Artifacts. A push that only changes `site/`, `docs/` or `.md` files makes no build.
 
-The Linux files (.deb, AppImage) and the kit are under Actions › Linux build. Here: `npx tauri build` on Linux, then
-`scripts/linux-files.sh`.
+The Linux files (.deb, AppImage) and the kit are under Actions › Linux build. To build them here, on Ubuntu 22.04 or
+Debian 12 or newer, with Node 22 and Rust:
+
+```
+sudo apt install build-essential curl wget file pkg-config libssl-dev libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev patchelf xdg-utils
+npm ci
+npm run bundle:fetch
+npx tauri build
+scripts/linux-files.sh src-tauri/target/release/bundle release-files
+npm run kit && scripts/kit-files.sh release-files
+```
 
 ### Making a release
 

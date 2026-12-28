@@ -13,6 +13,7 @@ import { leaveOut, media, pictures, unused, type Quality } from './smaller';
 import { PER_PAGE, rulesFrom, type Ask, type Result, type Rule, type Seal } from './rules';
 import { collect, placeOf, onlyPage, publish, valuesOf, type Collection, type Entry, type FieldKind } from './content';
 import { typeOf } from './types';
+import { PHOTO_ACCEPT } from '../../formats/registry';
 import { fileName, type Site } from '../site';
 import { pathOk } from './archive';
 import type { Draft } from './draft';
@@ -171,7 +172,7 @@ export function content(v: Desk, box: HTMLElement) {
     if ('drop' in b.dataset) { const e = c!.entries[openE as number]; if (!await ask(t('Delete {name} and its page?', { name: e.values.title || e.page }), t('Delete'))) return; c!.entries.splice(openE as number, 1); openE = null; await made([e.page]); return; }
     if ('forget' in b.dataset) { if (!await ask(t('Remove this collection? Its pages stay.'), t('Remove'))) return; v.collections = cs.filter(x => x !== c); v.touched('content'); await v.paint(); return; }
     if (b.dataset.unfield) { c!.fields = c!.fields.filter(f => f.key !== b.dataset.unfield); v.touched('content'); content(v, box); return; }
-    if (b.dataset.newpic) { const f = await pickFile('image/*'); if (!f) return; const p = `images/${fileNameOf(f.name)}`, bytes = new Uint8Array(await f.arrayBuffer()), input = box.querySelector<HTMLInputElement>(`[name="${CSS.escape(b.dataset.newpic)}"]`)!; const name = free(d, p); await d.step(t('Picture'), async () => { d.put(name, bytes, f.type || typeOf(name)); }); input.value = name; return; }
+    if (b.dataset.newpic) { const got = await pickFile(PICKS); if (!got) return; const f = await forWeb(got); if (!f) return; const p = `images/${fileNameOf(f.name)}`, bytes = f.bytes, input = box.querySelector<HTMLInputElement>(`[name="${CSS.escape(b.dataset.newpic)}"]`)!; const name = free(d, p); await d.step(t('Picture'), async () => { d.put(name, bytes, f.type); }); input.value = name; return; }
     if (b.dataset.place || 'field' in b.dataset) {
       let key = b.dataset.place, name = '', kind: FieldKind = 'line';
       if (!key) { const g = await askForm(t('Add a place'), [{ k: 'text', id: 'name', label: t('Name'), value: '', raw: true }, { k: 'select', id: 'kind', label: t('What it holds'), value: 'line', options: [['line', t('A few words')], ['text', t('Text')], ['date', t('Date')], ['picture', t('Picture')]], raw: true }], t('Add')); if (!g || !String(g.name).trim()) return; name = String(g.name).trim(); kind = String(g.kind) as FieldKind; let n = 1; while (c!.fields.some(f => f.key === `f${n}`)) n++; key = `f${n}`; }
@@ -182,6 +183,16 @@ export function content(v: Desk, box: HTMLElement) {
       for (const x of c!.entries) if (d.has(x.page)) { const got = valuesOf(await d.text(x.page), c!.fields, x.page); if (got) x.values = had ? { ...x.values, [key]: got[key] } : { ...got, ...x.values }; } v.touched('content'); content(v, box);
     }
   };
+}
+/** The pictures a page can be given: any photo the kit opens, and drawings. */
+const PICKS = `${PHOTO_ACCEPT},image/svg+xml,.svg,image/*`;
+/** A file picked for a site, as it may be published: a kind browsers do not show made a JPEG, a photo the right way up and
+ *  without its place and camera. */
+async function forWeb(f: File): Promise<{ name: string; type: string; bytes: Uint8Array } | null> {
+  try {
+    let said = ''; const kept = await (await import('../../app/photo')).toKeep(f, 4000, s => { said = s; }), bytes = new Uint8Array(await kept.arrayBuffer()), type = kept.type || f.type || typeOf(f.name); if (said) toast(said, 'bad');
+    return { name: typeOf(f.name) === type || !/^image\/(jpeg|png|webp|gif)$/.test(type) ? f.name : f.name.replace(/(\.[^.]*)?$/, `.${type === 'image/jpeg' ? 'jpg' : type.slice(6)}`), type, bytes };
+  } catch (e) { toast((e as Error).message, 'bad'); return null; }
 }
 const fileNameOf = (n: string) => n.normalize('NFC').toLowerCase().replace(/[^\p{L}\p{M}\p{N}.]+/gu, '-').replace(/^[-.]+|[-.]+$/g, '').slice(0, 80) || 'file';
 const free = (d: Draft, p: string) => { let q = p; for (let n = 2; d.has(q); n++) q = p.replace(/(\.\w+)?$/, x => `-${n}${x}`); return q; };
@@ -203,8 +214,8 @@ export function files(v: Desk, box: HTMLElement) {
     if (x.save) await v.save(x.save); if (x.rename) await rename(v, x.rename);
     if (x.out) await v.change(t('Took out {name}', { name: x.out.split('/').pop()! }), t('Taking files out…'), async dd => { dd.remove(x.out!); return 1; });
     if (x.swap) {
-      const p = x.swap, ext = (n: string) => (n.split('.').pop() ?? '').toLowerCase(), was = typeOf(p), f = await pickFile(/^image\//.test(was) ? 'image/*' : `.${ext(p)}`); if (!f) return;
-      if (f.size > 64_000_000) { toast(t('That file is too large.'), 'bad'); return; } const bytes = new Uint8Array(await f.arrayBuffer()), same = ext(f.name) === ext(p) || typeOf(f.name) === was;
+      const p = x.swap, ext = (n: string) => (n.split('.').pop() ?? '').toLowerCase(), was = typeOf(p), got = await pickFile(/^image\//.test(was) ? PICKS : `.${ext(p)}`); if (!got) return;
+      if (got.size > 64_000_000) { toast(t('That file is too large.'), 'bad'); return; } const f = /^image\//.test(was) ? await forWeb(got) : { name: got.name, type: typeOf(got.name), bytes: new Uint8Array(await got.arrayBuffer()) }; if (!f) return; const bytes = f.bytes, same = ext(f.name) === ext(p) || typeOf(f.name) === was;
       await v.change(t('Replaced {name}', { name: p.split('/').pop()! }), t('Replacing the file…'), async (dd, s) => { dd.put(p, bytes, typeOf(f.name)); if (!same) await move(dd, new Map([[p, free(dd, p.replace(/\.\w+$/, '') + `.${ext(f.name)}`)]]), s); return 1; });
     }
   };

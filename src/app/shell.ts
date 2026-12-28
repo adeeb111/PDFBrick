@@ -422,7 +422,16 @@ export function mountShell(app: HTMLElement) {
         /* (a second press of the close button while the question is open adds nothing) */
         if (asking) return;
         asking = true;
-        try { if (await mayClose()) await w.destroy(); else await invoke('tray_stay'); } finally { asking = false; }
+        try {
+          if (await mayClose()) {
+            /* (a save still writing its file is waited for, also when what is open was let go: ended half way, it can leave the
+               file damaged on Linux) */
+            const said = setTimeout(() => toast(t('PDFBrick closes as soon as the save that is running has ended.')), 600);
+            await invoke('saves_done').catch(() => undefined);
+            clearTimeout(said);
+            await w.destroy();
+          } else await invoke('tray_stay');
+        } finally { asking = false; }
       };
       void w.onCloseRequested(async e => {
         e.preventDefault();
@@ -451,6 +460,8 @@ export function mountShell(app: HTMLElement) {
   refresh('chrome', 'workspace', 'status');
   preloadScreens();
   syncDayNight(app);
+  /* the system changed its light or dark look while PDFBrick follows it (ui/settings.ts) */
+  document.addEventListener('pdfbrick-theme', () => syncDayNight(app));
   document.addEventListener('pdfbrick-project', () => void syncProject(app));
   // A new language (the menu at the top, or Settings ▸ Language): the shell's fixed words are set again in place (open files, the Terminal and the search box
   // keep their state), then the rest redraws through refresh

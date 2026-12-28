@@ -379,6 +379,13 @@ export function opener(now = new Date()): string | null {
 /** Today's first words as they are written ("Working late tonight, {addr}."), or null when they are your own. */
 export const openerLine = (): string | null => (state() as State & { line?: string }).line ?? null;
 
+/** The year a day ("02-29") next comes in, today counted: Feb 29 only in a leap year. */
+export function nextYear(md: string, now = new Date()): number {
+  const [m, d] = md.split('-').map(Number), today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  /* (8 years: 1900 and 2100 have no Feb 29) */
+  for (let y = now.getFullYear(); y <= now.getFullYear() + 8; y++) { const at = new Date(y, m - 1, d); if (at.getMonth() === m - 1 && at >= today) return y; }
+  return now.getFullYear() + 1;
+}
 /** A date you gave Ask ("on Oct 22 wish me happy anniversary", "remind me Dec 26 I'm off to NYC"), for today. */
 export function todayWords(now = new Date()): string | null {
   const md = ymd(now).slice(5);

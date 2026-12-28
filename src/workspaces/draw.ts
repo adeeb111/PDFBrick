@@ -1037,15 +1037,19 @@ async function insertChart() {
 }
 
 async function addPicture(file: Blob, at: Pt) {
-  if (file.size > MAX_PIC_BYTES) { toast(t('That picture is larger than 8 MB. Make it smaller and try again.'), 'bad'); return; }
-  let src: string, w: number, h: number;
-  try { ({ src, w, h } = await toEmbeddable(await (await import('../app/photo')).forPage(file, 2400))); }
+  let src: string, w: number, h: number, said = '';
+  try {
+    /* (its size as it goes in: a RAW or TIFF photo becomes a small JPEG) */
+    const kept = await (await import('../app/photo')).toKeep(file, 2400, s => { said = s; });
+    if (kept.size > MAX_PIC_BYTES) { toast(t('That picture is larger than 8 MB. Make it smaller and try again.'), 'bad'); return; }
+    ({ src, w, h } = await toEmbeddable(kept));
+  }
   catch { toast(t('That picture could not be read.'), 'bad'); return; }
   // fit within a third of the page, keep its shape
   const max = Math.min(pageW, pageH) / 2.5, k = Math.min(1, max / Math.max(w, h));
   const id = uid('DP:');
   change(q => q.pics.push({ id, x: at.x, y: at.y, w: w * k, h: h * k, src }));
-  setTool('select'); select(id);
+  setTool('select'); select(id); if (said) toast(said, 'bad');
 }
 
 /** PDFs take PNG and JPEG directly; other formats (SVG icons, WebP, GIF) are drawn to PNG first. */
@@ -1118,26 +1122,26 @@ async function askMermaid() {
 async function insertMermaid(text: string) {
   const { mermaidDrawing, looksLikeMermaid, parseMermaid } = await import('../draw/mermaid');
   ui.lastMermaid = text;
-  let clip: Clip;
+  let clip: ReturnType<typeof mermaidDrawing>;
   try { if (!looksLikeMermaid(text)) parseMermaid(text); clip = mermaidDrawing(text, pageW / 2, pageH / 2, ui.color); } catch (e) { toast((e as Error).message, 'bad'); return; }
   let ids: string[] = [];
   change(q => { ids = pasteClip(q, clip, 0, 0); });
   setTool('select'); ui.sel = new Set(ids); paint(); panel();
-  toast(t('Diagram added: {boxes} boxes, {links} links. Everything is selected, so you can move it at once.', { boxes: clip.page.boxes.length, links: clip.page.links.length }));
+  toast(t('Diagram added: {boxes} boxes, {links} links. Everything is selected, so you can move it at once.', { boxes: clip.page.boxes.length, links: clip.page.links.length }) + (clip.told ? ` ${clip.told}` : ''));
 }
 
 async function exportAs(kind: 'svg' | 'png' | 'drawio' | 'vsdx') {
-  const p = page(), opts = { notes: ui.showNotes, drawing: ui.showDrawing };
+  const p = await (await import('../draw/clean-pics')).uprightPage(page()), opts = { notes: ui.showNotes, drawing: ui.showDrawing };
   const base = (controller.list().find(d => d.id === docId())?.name ?? 'drawing').replace(/\.pdf$/i, '') + `-p${pageIndex() + 1}`;
   const enc = (s: string) => new TextEncoder().encode(s);
+  /* (said before a Save window opens, whatever the kind) */
+  if (!exportSvg(p, opts)) { toast(t('Nothing visible to export on this page.')); return; }
   if (kind === 'drawio') { download(`${base}.drawio`, enc(exportDrawio(p, opts, base)), 'application/xml'); return; }
   if (kind === 'vsdx') {
-    if (!exportSvg(p, opts)) { toast(t('Nothing visible to export on this page.')); return; }
     try { download(`${base}.vsdx`, await (await import('../draw/visio-out')).writeVsdx(p, opts, { w: pageW, h: pageH }, base), 'application/vnd.ms-visio.drawing'); } catch (e) { toast(t('That could not be made: {reason}', { reason: String((e as Error)?.message ?? e) }), 'bad'); }
     return;
   }
-  let s = exportSvg(p, opts);
-  if (!s) { toast(t('Nothing visible to export on this page.')); return; }
+  let s = exportSvg(p, opts)!;
   if (kind === 'svg') { download(`${base}.svg`, enc(s), 'image/svg+xml'); return; }
   // a picture holding HTML (a text box) cannot be turned into a PNG, so text boxes are drawn as words, as in the PDF
   const shown = p.frames.filter(f => (f.layer === 'notes' ? opts.notes : opts.drawing));

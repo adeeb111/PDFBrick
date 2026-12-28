@@ -3,74 +3,144 @@
 <mime-info xmlns="http://www.freedesktop.org/standards/shared-mime-info">
   <mime-type type="application/vnd.jgraph.mxfile">
     <comment>draw.io diagrams</comment>
+    <comment xml:lang="fr">Diagrammes draw.io</comment>
+    <comment xml:lang="es">Diagramas de draw.io</comment>
+    <comment xml:lang="ar">مخططات draw.io</comment>
+    <comment xml:lang="bn">draw.io ডায়াগ্রাম</comment>
+    <comment xml:lang="zh_CN">draw.io 图表</comment>
     <sub-class-of type="application/xml"/>
     <glob pattern="*.drawio"/>
     <glob pattern="*.dio"/>
   </mime-type>
   <mime-type type="application/vnd.excalidraw+json">
     <comment>Excalidraw drawings</comment>
+    <comment xml:lang="fr">Dessins Excalidraw</comment>
+    <comment xml:lang="es">Dibujos de Excalidraw</comment>
+    <comment xml:lang="ar">رسومات Excalidraw</comment>
+    <comment xml:lang="bn">Excalidraw আঁকা</comment>
+    <comment xml:lang="zh_CN">Excalidraw 绘图</comment>
     <sub-class-of type="application/json"/>
     <glob pattern="*.excalidraw"/>
   </mime-type>
   <mime-type type="text/vnd.mermaid">
     <comment>Mermaid flowcharts</comment>
+    <comment xml:lang="fr">Organigrammes Mermaid</comment>
+    <comment xml:lang="es">Diagramas de flujo Mermaid</comment>
+    <comment xml:lang="ar">مخططات انسيابية Mermaid</comment>
+    <comment xml:lang="bn">Mermaid ফ্লোচার্ট</comment>
+    <comment xml:lang="zh_CN">Mermaid 流程图</comment>
     <sub-class-of type="text/plain"/>
     <glob pattern="*.mmd"/>
     <glob pattern="*.mermaid"/>
   </mime-type>
   <mime-type type="application/x-pcapng">
     <comment>Packet captures</comment>
+    <comment xml:lang="fr">Captures de paquets</comment>
+    <comment xml:lang="es">Capturas de paquetes</comment>
+    <comment xml:lang="ar">لقطات حزم الشبكة</comment>
+    <comment xml:lang="bn">প্যাকেট ক্যাপচার</comment>
+    <comment xml:lang="zh_CN">数据包捕获</comment>
     <sub-class-of type="application/octet-stream"/>
     <glob pattern="*.pcapng"/>
   </mime-type>
   <mime-type type="application/x-pdfbrick-project">
     <comment>PDFBrick projects</comment>
+    <comment xml:lang="fr">Projets PDFBrick</comment>
+    <comment xml:lang="es">Proyectos de PDFBrick</comment>
+    <comment xml:lang="ar">مشاريع PDFBrick</comment>
+    <comment xml:lang="bn">PDFBrick প্রকল্প</comment>
+    <comment xml:lang="zh_CN">PDFBrick 项目</comment>
     <sub-class-of type="application/zip"/>
     <glob pattern="*.brick"/>
   </mime-type>
   <mime-type type="application/x-pdfbrick-website">
     <comment>Websites in one file (.brickweb)</comment>
+    <comment xml:lang="fr">Sites web en un fichier (.brickweb)</comment>
+    <comment xml:lang="es">Sitios web en un archivo (.brickweb)</comment>
+    <comment xml:lang="ar">مواقع ويب في ملف واحد (.brickweb)</comment>
+    <comment xml:lang="bn">এক ফাইলে ওয়েবসাইট (.brickweb)</comment>
+    <comment xml:lang="zh_CN">单文件网站 (.brickweb)</comment>
     <sub-class-of type="application/zip"/>
     <glob pattern="*.brickweb"/>
   </mime-type>
   <mime-type type="application/x-wacz">
     <comment>Web archives (WACZ, WARC)</comment>
+    <comment xml:lang="fr">Archives web (WACZ, WARC)</comment>
+    <comment xml:lang="es">Archivos web (WACZ, WARC)</comment>
+    <comment xml:lang="ar">أرشيفات الويب (WACZ، WARC)</comment>
+    <comment xml:lang="bn">ওয়েব আর্কাইভ (WACZ, WARC)</comment>
+    <comment xml:lang="zh_CN">网页存档 (WACZ, WARC)</comment>
     <sub-class-of type="application/zip"/>
     <glob pattern="*.wacz"/>
   </mime-type>
   <mime-type type="application/warc">
     <comment>Web archives (WACZ, WARC)</comment>
+    <comment xml:lang="fr">Archives web (WACZ, WARC)</comment>
+    <comment xml:lang="es">Archivos web (WACZ, WARC)</comment>
+    <comment xml:lang="ar">أرشيفات الويب (WACZ، WARC)</comment>
+    <comment xml:lang="bn">ওয়েব আর্কাইভ (WACZ, WARC)</comment>
+    <comment xml:lang="zh_CN">网页存档 (WACZ, WARC)</comment>
     <sub-class-of type="application/octet-stream"/>
     <glob pattern="*.warc"/>
   </mime-type>
   <mime-type type="application/vnd.amazon.ebook">
     <comment>MOBI ebooks</comment>
+    <comment xml:lang="fr">Livres numériques MOBI</comment>
+    <comment xml:lang="es">Libros electrónicos MOBI</comment>
+    <comment xml:lang="ar">كتب MOBI الإلكترونية</comment>
+    <comment xml:lang="bn">MOBI ই-বুক</comment>
+    <comment xml:lang="zh_CN">MOBI 电子书</comment>
     <sub-class-of type="application/x-mobipocket-ebook"/>
     <glob pattern="*.azw"/>
   </mime-type>
   <mime-type type="application/x-ofx">
     <comment>Bank statements (OFX, QFX)</comment>
+    <comment xml:lang="fr">Relevés bancaires (OFX, QFX)</comment>
+    <comment xml:lang="es">Extractos bancarios (OFX, QFX)</comment>
+    <comment xml:lang="ar">كشوف حساب مصرفية (OFX، QFX)</comment>
+    <comment xml:lang="bn">ব্যাংক স্টেটমেন্ট (OFX, QFX)</comment>
+    <comment xml:lang="zh_CN">银行对账单 (OFX, QFX)</comment>
     <sub-class-of type="text/plain"/>
     <glob pattern="*.ofx"/>
   </mime-type>
   <mime-type type="application/vnd.intu.qfx">
     <comment>Bank statements (OFX, QFX)</comment>
+    <comment xml:lang="fr">Relevés bancaires (OFX, QFX)</comment>
+    <comment xml:lang="es">Extractos bancarios (OFX, QFX)</comment>
+    <comment xml:lang="ar">كشوف حساب مصرفية (OFX، QFX)</comment>
+    <comment xml:lang="bn">ব্যাংক স্টেটমেন্ট (OFX, QFX)</comment>
+    <comment xml:lang="zh_CN">银行对账单 (OFX, QFX)</comment>
     <sub-class-of type="text/plain"/>
     <glob pattern="*.qfx"/>
   </mime-type>
   <mime-type type="application/x-camt053+xml">
     <comment>Bank statements (ISO 20022 CAMT.053)</comment>
+    <comment xml:lang="fr">Relevés bancaires (ISO 20022 CAMT.053)</comment>
+    <comment xml:lang="es">Extractos bancarios (ISO 20022 CAMT.053)</comment>
+    <comment xml:lang="ar">كشوف حساب مصرفية (ISO 20022 CAMT.053)</comment>
+    <comment xml:lang="bn">ব্যাংক স্টেটমেন্ট (ISO 20022 CAMT.053)</comment>
+    <comment xml:lang="zh_CN">银行对账单 (ISO 20022 CAMT.053)</comment>
     <sub-class-of type="application/xml"/>
     <glob pattern="*.camt"/>
     <glob pattern="*.camt053"/>
   </mime-type>
   <mime-type type="application/x-research-info-systems">
     <comment>References (BibTeX, RIS)</comment>
+    <comment xml:lang="fr">Références (BibTeX, RIS)</comment>
+    <comment xml:lang="es">Referencias (BibTeX, RIS)</comment>
+    <comment xml:lang="ar">مراجع (BibTeX، RIS)</comment>
+    <comment xml:lang="bn">তথ্যসূত্র (BibTeX, RIS)</comment>
+    <comment xml:lang="zh_CN">参考文献 (BibTeX, RIS)</comment>
     <sub-class-of type="text/plain"/>
     <glob pattern="*.ris"/>
   </mime-type>
   <mime-type type="text/x-fasta">
     <comment>Sequences (FASTA)</comment>
+    <comment xml:lang="fr">Séquences (FASTA)</comment>
+    <comment xml:lang="es">Secuencias (FASTA)</comment>
+    <comment xml:lang="ar">تسلسلات (FASTA)</comment>
+    <comment xml:lang="bn">সিকোয়েন্স (FASTA)</comment>
+    <comment xml:lang="zh_CN">序列 (FASTA)</comment>
     <sub-class-of type="text/plain"/>
     <glob pattern="*.fasta"/>
     <glob pattern="*.fa"/>
@@ -80,16 +150,31 @@
   </mime-type>
   <mime-type type="application/x-stata-dta">
     <comment>SPSS and Stata data</comment>
+    <comment xml:lang="fr">Données SPSS et Stata</comment>
+    <comment xml:lang="es">Datos de SPSS y Stata</comment>
+    <comment xml:lang="ar">بيانات SPSS وStata</comment>
+    <comment xml:lang="bn">SPSS ও Stata ডেটা</comment>
+    <comment xml:lang="zh_CN">SPSS 和 Stata 数据</comment>
     <sub-class-of type="application/octet-stream"/>
     <glob pattern="*.dta"/>
   </mime-type>
   <mime-type type="model/obj">
     <comment>3D models (STL, OBJ, GLB)</comment>
+    <comment xml:lang="fr">Modèles 3D (STL, OBJ, GLB)</comment>
+    <comment xml:lang="es">Modelos 3D (STL, OBJ, GLB)</comment>
+    <comment xml:lang="ar">نماذج ثلاثية الأبعاد (STL، OBJ، GLB)</comment>
+    <comment xml:lang="bn">3D মডেল (STL, OBJ, GLB)</comment>
+    <comment xml:lang="zh_CN">3D 模型 (STL, OBJ, GLB)</comment>
     <sub-class-of type="text/plain"/>
     <glob pattern="*.obj"/>
   </mime-type>
   <mime-type type="model/gltf-binary">
     <comment>3D models (STL, OBJ, GLB)</comment>
+    <comment xml:lang="fr">Modèles 3D (STL, OBJ, GLB)</comment>
+    <comment xml:lang="es">Modelos 3D (STL, OBJ, GLB)</comment>
+    <comment xml:lang="ar">نماذج ثلاثية الأبعاد (STL، OBJ، GLB)</comment>
+    <comment xml:lang="bn">3D মডেল (STL, OBJ, GLB)</comment>
+    <comment xml:lang="zh_CN">3D 模型 (STL, OBJ, GLB)</comment>
     <sub-class-of type="application/octet-stream"/>
     <glob pattern="*.glb"/>
   </mime-type>
@@ -104,36 +189,71 @@
   </mime-type>
   <mime-type type="image/x-canon-cr3">
     <comment>Camera RAW</comment>
+    <comment xml:lang="fr">Photo RAW</comment>
+    <comment xml:lang="es">Foto RAW</comment>
+    <comment xml:lang="ar">صورة RAW من الكاميرا</comment>
+    <comment xml:lang="bn">ক্যামেরা RAW</comment>
+    <comment xml:lang="zh_CN">相机 RAW</comment>
     <sub-class-of type="application/octet-stream"/>
     <glob pattern="*.cr3"/>
   </mime-type>
   <mime-type type="image/x-nikon-nrw">
     <comment>Camera RAW</comment>
+    <comment xml:lang="fr">Photo RAW</comment>
+    <comment xml:lang="es">Foto RAW</comment>
+    <comment xml:lang="ar">صورة RAW من الكاميرا</comment>
+    <comment xml:lang="bn">ক্যামেরা RAW</comment>
+    <comment xml:lang="zh_CN">相机 RAW</comment>
     <sub-class-of type="image/tiff"/>
     <glob pattern="*.nrw"/>
   </mime-type>
   <mime-type type="image/x-samsung-srw">
     <comment>Camera RAW</comment>
+    <comment xml:lang="fr">Photo RAW</comment>
+    <comment xml:lang="es">Foto RAW</comment>
+    <comment xml:lang="ar">صورة RAW من الكاميرا</comment>
+    <comment xml:lang="bn">ক্যামেরা RAW</comment>
+    <comment xml:lang="zh_CN">相机 RAW</comment>
     <sub-class-of type="image/tiff"/>
     <glob pattern="*.srw"/>
   </mime-type>
   <mime-type type="image/x-hasselblad-3fr">
     <comment>Camera RAW</comment>
+    <comment xml:lang="fr">Photo RAW</comment>
+    <comment xml:lang="es">Foto RAW</comment>
+    <comment xml:lang="ar">صورة RAW من الكاميرا</comment>
+    <comment xml:lang="bn">ক্যামেরা RAW</comment>
+    <comment xml:lang="zh_CN">相机 RAW</comment>
     <sub-class-of type="image/tiff"/>
     <glob pattern="*.3fr"/>
   </mime-type>
   <mime-type type="image/x-phaseone-iiq">
     <comment>Camera RAW</comment>
+    <comment xml:lang="fr">Photo RAW</comment>
+    <comment xml:lang="es">Foto RAW</comment>
+    <comment xml:lang="ar">صورة RAW من الكاميرا</comment>
+    <comment xml:lang="bn">ক্যামেরা RAW</comment>
+    <comment xml:lang="zh_CN">相机 RAW</comment>
     <sub-class-of type="image/tiff"/>
     <glob pattern="*.iiq"/>
   </mime-type>
   <mime-type type="image/x-epson-erf">
     <comment>Camera RAW</comment>
+    <comment xml:lang="fr">Photo RAW</comment>
+    <comment xml:lang="es">Foto RAW</comment>
+    <comment xml:lang="ar">صورة RAW من الكاميرا</comment>
+    <comment xml:lang="bn">ক্যামেরা RAW</comment>
+    <comment xml:lang="zh_CN">相机 RAW</comment>
     <sub-class-of type="image/tiff"/>
     <glob pattern="*.erf"/>
   </mime-type>
   <mime-type type="application/vnd.apache.parquet">
     <comment>Parquet data</comment>
+    <comment xml:lang="fr">Données Parquet</comment>
+    <comment xml:lang="es">Datos Parquet</comment>
+    <comment xml:lang="ar">بيانات Parquet</comment>
+    <comment xml:lang="bn">Parquet ডেটা</comment>
+    <comment xml:lang="zh_CN">Parquet 数据</comment>
     <sub-class-of type="application/octet-stream"/>
     <glob pattern="*.parquet"/>
   </mime-type>
@@ -143,16 +263,31 @@
   </mime-type>
   <mime-type type="application/x-har+json">
     <comment>Browser network logs (HAR)</comment>
+    <comment xml:lang="fr">Journaux réseau du navigateur (HAR)</comment>
+    <comment xml:lang="es">Registros de red del navegador (HAR)</comment>
+    <comment xml:lang="ar">سجلات شبكة المتصفح (HAR)</comment>
+    <comment xml:lang="bn">ব্রাউজারের নেটওয়ার্ক লগ (HAR)</comment>
+    <comment xml:lang="zh_CN">浏览器网络日志 (HAR)</comment>
     <sub-class-of type="application/json"/>
     <glob pattern="*.har"/>
   </mime-type>
   <mime-type type="application/graphml+xml">
     <comment>Graphs (GraphML, GEXF)</comment>
+    <comment xml:lang="fr">Graphes (GraphML, GEXF)</comment>
+    <comment xml:lang="es">Grafos (GraphML, GEXF)</comment>
+    <comment xml:lang="ar">رسوم بيانية (GraphML، GEXF)</comment>
+    <comment xml:lang="bn">গ্রাফ (GraphML, GEXF)</comment>
+    <comment xml:lang="zh_CN">图数据 (GraphML, GEXF)</comment>
     <sub-class-of type="application/xml"/>
     <glob pattern="*.graphml"/>
   </mime-type>
   <mime-type type="application/gexf+xml">
     <comment>Graphs (GraphML, GEXF)</comment>
+    <comment xml:lang="fr">Graphes (GraphML, GEXF)</comment>
+    <comment xml:lang="es">Grafos (GraphML, GEXF)</comment>
+    <comment xml:lang="ar">رسوم بيانية (GraphML، GEXF)</comment>
+    <comment xml:lang="bn">গ্রাফ (GraphML, GEXF)</comment>
+    <comment xml:lang="zh_CN">图数据 (GraphML, GEXF)</comment>
     <sub-class-of type="application/xml"/>
     <glob pattern="*.gexf"/>
   </mime-type>

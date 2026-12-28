@@ -2,7 +2,7 @@
 // pixels out), turned the right way up and brought to screen colours, with one buffer of the size that is wanted.
 import type { Colours } from './colour';
 
-export interface Pixels { w: number; h: number; /** some of it can be seen through */ alpha: boolean; /** gives every row once, from the top, as RGBA; the buffer is used again for the next */ rows(give: (y: number, row: Uint8Array | Uint8ClampedArray) => void): void | Promise<void> }
+export interface Pixels { w: number; h: number; /** some of it can be seen through */ alpha: boolean; /** a part was wrong or missing (known when the rows have been given) */ hurt?: boolean; /** gives every row once, from the top, as RGBA; the buffer is used again for the next */ rows(give: (y: number, row: Uint8Array | Uint8ClampedArray) => void): void | Promise<void>; /** the same picture turned as an EXIF orientation says, when its decoder can give it so without a copy of all of it */ turned?(o: number): Pixels }
 
 export const MAX_PIXELS = 120_000_000;
 

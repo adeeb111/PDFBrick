@@ -3,6 +3,7 @@
 // camera serial number, date; XMP; thumbnails) without decoding the picture again.
 import { unzlibUpTo } from './unzlib';
 import { readPhotoExif } from './exif';
+import { pngChunk } from './png';
 
 /** The EXIF orientation of a JPEG (1 to 8; 1 is upright as stored), 1 when it has none. */
 export function jpegOrientation(b: Uint8Array): number {
@@ -48,6 +49,20 @@ function segments(b: Uint8Array): { marker: number; at: number; end: number }[] 
 
 const startsWith = (b: Uint8Array, at: number, word: string) => [...word].every((c, k) => b[at + k] === c.charCodeAt(0));
 
+/** The end of a JPEG's picture data that begins at `sos`: after the first end marker behind the scans (inside them a
+ *  0xFF is followed by 0 or a restart marker; between the scans of a progressive one come tables, each with its length).
+ *  -1 when it has none: the file is cut short. */
+function pictureEnd(b: Uint8Array, sos: number): number {
+  for (let i = b.indexOf(0xff, sos + 2 + ((b[sos + 2] << 8) | b[sos + 3])); i >= 0 && i + 1 < b.length;) {
+    const m = b[i + 1];
+    if (m === 0xd9) return i + 2;
+    i = b.indexOf(0xff, m === 0 || m === 0xff || (m >= 0xd0 && m <= 0xd7) ? i + 1 : i + 2 + ((b[i + 2] << 8) | b[i + 3]));
+  }
+  return -1;
+}
+/** Whether a JPEG's own picture has its end: a small copy inside it, or what a phone keeps behind it, does not count. */
+export function jpegEnded(b: Uint8Array): boolean { const segs = segments(b); return !!segs && pictureEnd(b, segs[segs.length - 1].at) > 0; }
+
 /** The JPEG without what it says about where, when and with what it was taken: EXIF (with its thumbnail and GPS),
  *  XMP, Photoshop/IPTC data, comments, maker segments, and pictures stored after the end (phones keep depth maps and
  *  second shots there). The picture data, its colour profile (ICC) and the APP14 colour marker stay byte for byte.
@@ -63,17 +78,7 @@ export function stripJpegMeta(b: Uint8Array): Uint8Array {
     if (m === 0xee) return startsWith(b, at, 'Adobe');
     return false;
   };
-  // the end of the picture data: the first EOI marker after the scans (inside them a 0xFF is followed by 0 or a
-  // restart marker; between the scans of a progressive JPEG come tables, each with its length)
-  const sos = segs[segs.length - 1];
-  let end = b.length;
-  for (let i = sos.at + 2 + ((b[sos.at + 2] << 8) | b[sos.at + 3]); i + 1 < b.length;) {
-    if (b[i] !== 0xff) { i++; continue; }
-    const m = b[i + 1];
-    if (m === 0 || m === 0xff || (m >= 0xd0 && m <= 0xd7)) { i++; continue; }
-    if (m === 0xd9) { end = i + 2; break; }
-    i += 2 + ((b[i + 2] << 8) | b[i + 3]);
-  }
+  const sos = segs[segs.length - 1], eoi = pictureEnd(b, sos.at), end = eoi < 0 ? b.length : eoi;
   const kept = segs.slice(0, -1).filter(keep);
   if (kept.length === segs.length - 1 && end === b.length) return b;
   const parts = [b.subarray(0, 2), ...kept.map(s => b.subarray(s.at, s.end)), b.subarray(sos.at, end)];
@@ -205,6 +210,8 @@ export function iccProfile(b: Uint8Array): { data: Uint8Array; n: number } | nul
   return n ? { data, n } : null;
 }
 
+/** Camera details with nothing in them but which way up the picture is. */
+const turnOnly = (turn: number) => Uint8Array.of(0x4d, 0x4d, 0, 0x2a, 0, 0, 0, 8, 0, 1, 1, 0x12, 0, 3, 0, 0, 0, 1, 0, turn, 0, 0, 0, 0, 0, 0);
 /** Any picture for a page that will be passed on, without what it says about the person, place and camera. The picture
  *  itself is not decoded; a photo meant to be shown turned keeps that one fact. */
 export function cleanPicture(b: Uint8Array): Uint8Array {
@@ -213,37 +220,52 @@ export function cleanPicture(b: Uint8Array): Uint8Array {
     const turn = jpegOrientation(b), plain = stripJpegMeta(b);
     if (turn === 1 || plain === b) return plain;
     /* an EXIF block with the orientation alone */
-    const exif = Uint8Array.of(0xff, 0xe1, 0, 34, 0x45, 0x78, 0x69, 0x66, 0, 0, 0x4d, 0x4d, 0, 0x2a, 0, 0, 0, 8, 0, 1, 1, 0x12, 0, 3, 0, 0, 0, 1, 0, turn, 0, 0, 0, 0, 0, 0);
-    return joined([plain.subarray(0, 2), exif, plain.subarray(2)]);
+    return joined([plain.subarray(0, 2), Uint8Array.of(0xff, 0xe1, 0, 34, 0x45, 0x78, 0x69, 0x66, 0, 0), turnOnly(turn), plain.subarray(2)]);
   }
   const v = new DataView(b.buffer, b.byteOffset, b.byteLength), word = (i: number) => String.fromCharCode(b[i], b[i + 1], b[i + 2], b[i + 3]);
   if (b[0] === 0x89 && b[1] === 0x50) {
-    const keep = [b.subarray(0, 8)], said = (type: string) => ['tEXt', 'zTXt', 'iTXt', 'eXIf', 'tIME'].includes(type);
+    const turn = turnOf(b), keep = [b.subarray(0, 8)], said = (type: string) => ['tEXt', 'zTXt', 'iTXt', 'eXIf', 'tIME'].includes(type);
     let i = 8;
     for (; i + 12 <= b.length;) {
       const end = i + 12 + v.getUint32(i), type = word(i + 4);
       // a damaged file is still cleaned: a cut-short part with words in it goes, a cut-short picture part stays as it is
       if (end > b.length) { if (!said(type)) keep.push(b.subarray(i)); return joined(keep); }
       if (!said(type)) keep.push(b.subarray(i, end));
+      if (type === 'IHDR' && turn > 1) keep.push(pngChunk('eXIf', turnOnly(turn)));
       i = end;
       if (type === 'IEND') return joined(keep);
     }
     return joined([...keep, b.subarray(i)]);
   }
   if (b.length > 30 && word(0) === 'RIFF' && word(8) === 'WEBP') {
-    const keep: Uint8Array[] = [];
+    const turn = turnOf(b), keep: Uint8Array[] = [];
     for (let i = 12; i + 8 <= b.length;) {
       const n = v.getUint32(i + 4, true), end = Math.min(b.length, i + 8 + n + (n & 1)), part = b.slice(i, end), type = word(i);
-      if (type === 'VP8X') part[8] &= ~0x0c; /* it no longer has EXIF or XMP */
+      if (type === 'VP8X') part[8] = (part[8] & ~0x0c) | (turn > 1 ? 8 : 0); /* it no longer has XMP, and EXIF only for its turn */
       if (type !== 'EXIF' && type !== 'XMP ') keep.push(part);
       i = end;
     }
+    if (turn > 1) { const e = turnOnly(turn), head = new Uint8Array(8); head.set([0x45, 0x58, 0x49, 0x46, e.length]); keep.push(head, e); }
     const out = joined([b.slice(0, 12), ...keep]);
     new DataView(out.buffer).setUint32(4, out.length - 8, true);
     return out;
   }
+  if (b.length > 13 && word(0) === 'GIF8') {
+    /* comments and what other programs keep in it go; how often it is played stays */
+    const keep: Uint8Array[] = []; let i = 13 + (b[10] & 0x80 ? 3 * (2 << (b[10] & 7)) : 0); keep.push(b.subarray(0, i));
+    while (i < b.length && (b[i] === 0x21 || b[i] === 0x2c)) {
+      const from = i, ext = b[i] === 0x21, app = ext && b[i + 1] === 0xff ? String.fromCharCode(...b.subarray(i + 3, i + 14)) : '';
+      i += ext ? 2 : 11 + (b[i + 9] & 0x80 ? 3 * (2 << (b[i + 9] & 7)) : 0);
+      while (i < b.length && b[i]) i += b[i] + 1; i++;
+      if (!ext || b[from + 1] === 0xf9 || b[from + 1] === 0x01 || /^(NETSCAPE2\.0|ANIMEXTS1\.0)$/.test(app)) keep.push(b.subarray(from, i));
+    }
+    /* (its end; what is behind that is no part of it) */
+    if (b[i] === 0x3b) keep.push(b.subarray(i, i + 1)); else if (i < b.length) return b;
+    return joined(keep);
+  }
   return b;
 }
+const turnOf = (b: Uint8Array) => { const o = Number(readPhotoExif(b).Orientation); return o >= 1 && o <= 8 ? Math.round(o) : 1; };
 
 /** A JPEG that is damaged inside, put in order so that what comes after the damage is shown too; null when it needs
  *  nothing, or cannot be helped. Its picture data is in short pieces with numbered marks (0 to 7, over and over)
@@ -255,7 +277,8 @@ export function mendJpeg(b: Uint8Array): Uint8Array | null {
     if (m === 0xC0 || m === 0xC1) { plain = true; let x = 1, y = 1; if (b[i + 9] > 1) for (let k = 0; k < b[i + 9]; k++) { x = Math.max(x, b[i + 11 + k * 3] >> 4); y = Math.max(y, b[i + 11 + k * 3] & 15); } marks = Math.ceil(((b[i + 7] << 8) | b[i + 8]) / 8 / x) * Math.ceil(((b[i + 5] << 8) | b[i + 6]) / 8 / y); }
     if (m === 0xDA) break;
   }
-  if (!plain || !every || b[i + 1] !== 0xDA) return null;
+  if (!plain) return mendScans(b);
+  if (!every || b[i + 1] !== 0xDA) return null;
   const start = i + 2 + ((b[i + 2] << 8) | b[i + 3]), out: Uint8Array[] = [b.subarray(0, start)]; let from = start, next = 0, wrong = false, seen = 0;
   for (i = start; i + 1 < b.length; i++) {
     if (b[i] !== 0xFF) continue; const m = b[i + 1]; if (m === 0 || m === 0xFF) continue;
@@ -265,14 +288,59 @@ export function mendJpeg(b: Uint8Array): Uint8Array | null {
       else { out.push(b.subarray(from, i)); for (let k = 0; k <= gap; k++, seen++, next = (next + 1) & 7) out.push(Uint8Array.of(0xFF, 0xD0 + next)); if (gap) wrong = true; from = i + 2; }
       i++; continue;
     }
-    /* (the end, or another run of picture data: not this kind) */
-    if (m === 0xDA) return null;
+    /* (another run of picture data: one colour after the other) */
+    if (m === 0xDA) return mendScans(b);
     /* (an end with more of the picture after it is none) */
     if (m === 0xD9 && (seen >= Math.ceil(marks / every) - 1 || !moreAfter(b, i + 2, next))) break;
     wrong = true; out.push(b.subarray(from, i)); from = i + 2; i++;
   }
   if (!wrong) return null;
   out.push(b.subarray(from)); const all = new Uint8Array(out.reduce((n, x) => n + x.length, 0)); let o = 0; for (const x of out) { all.set(x, o); o += x.length; } return all;
+}
+/** The same for a JPEG in several runs (scans): a progressive one, or one that keeps its colours apart. PDFium gives a
+ *  black picture for one with a wrong mark, or without its end. */
+function mendScans(b: Uint8Array): Uint8Array | null {
+  const u16 = (i: number) => (b[i] << 8) | b[i + 1], out: Uint8Array[] = [], mark = (m: number) => out.push(Uint8Array.of(0xFF, m));
+  let i = 2, from = 0, wrong = false, ended = false, every = 0, scans = 0, w = 0, h = 0, hx = 1, hy = 1; const part = new Map<number, [number, number]>();
+  const upTo = (to: number, next: number) => { if (to > from) out.push(b.subarray(from, to)); from = next; };
+  /* a mark of another kind counts when what it names is whole: damage makes marks too */
+  const real = (at: number) => { const m = b[at + 1], n = u16(at + 2), to = at + 2 + n; if (m === 0xD9) return true; if (!(m === 0xC4 || m === 0xDA || m === 0xDB || m === 0xDD || m >= 0xE0 && m <= 0xEF || m === 0xFE)) return false; if (n < 2 || to > b.length) return false; return m === 0xDA ? b[at + 4] >= 1 && b[at + 4] <= 4 && n === 6 + 2 * b[at + 4] : to === b.length || b[to] === 0xFF; };
+  while (i + 1 < b.length) {
+    if (b[i] !== 0xFF) { const to = b.indexOf(0xFF, i); if (!scans || to < 0) break; wrong = true; upTo(i, to); i = to; continue; }
+    const m = b[i + 1]; if (m === 0xFF) { i++; continue; }
+    if (m === 0xD9) { ended = true; break; }
+    if (m === 0 || m === 1 || (m >= 0xD0 && m <= 0xD8)) { wrong = true; upTo(i, i + 2); i += 2; continue; }
+    const to = i + 2 + u16(i + 2); if (to > b.length) { upTo(i, b.length); i = b.length; break; }
+    if (m === 0xDD) every = u16(i + 4);
+    if (m >= 0xC0 && m <= 0xCF && m !== 0xC4 && m !== 0xC8 && m !== 0xCC) {
+      if (m > 0xC2) return null; h = u16(i + 5); w = u16(i + 7); if (!w || !h) return null;
+      for (let k = 0; k < b[i + 9]; k++) { const s = b[i + 11 + k * 3]; part.set(b[i + 10 + k * 3], [s >> 4, s & 15]); hx = Math.max(hx, s >> 4); hy = Math.max(hy, s & 15); }
+    }
+    if (m !== 0xDA) { i = to; continue; }
+    if (!w) return null; scans++;
+    const n = b[i + 4], one = n === 1 ? part.get(b[i + 5]) : undefined, across = one ? Math.ceil(Math.ceil(w * one[0] / hx) / 8) : Math.ceil(w / 8 / hx), down = one ? Math.ceil(Math.ceil(h * one[1] / hy) / 8) : Math.ceil(h / 8 / hy);
+    const need = every ? Math.ceil(across * down / every) - 1 : 0; let seen = 0, k = b.indexOf(0xFF, to);
+    for (; k >= 0 && k + 1 < b.length; k = b.indexOf(0xFF, k)) {
+      const x = b[k + 1]; if (x === 0) { k += 2; continue; } if (x === 0xFF) { k++; continue; }
+      if (x >= 0xD0 && x <= 0xD7) {
+        const gap = (x - 0xD0 - seen) & 7;
+        if (!every || seen + gap >= need) { wrong = true; upTo(k, k + 2); }
+        /* (a piece that was there already is left out) */
+        else if (gap > 4) { wrong = true; from = k + 2; }
+        else { upTo(k, k + 2); if (gap) wrong = true; for (let g = 0; g <= gap; g++, seen++) mark(0xD0 + (seen & 7)); }
+        k += 2; continue;
+      }
+      if (real(k) && !(seen < need && moreAfter(b, k + 2, seen & 7))) break;
+      wrong = true; upTo(k, k + 2); k += 2;
+    }
+    if (k < 0 || k + 1 >= b.length) k = b.length;
+    if (seen < need) { wrong = true; upTo(k, k); for (; seen < need; seen++) mark(0xD0 + (seen & 7)); }
+    i = k;
+  }
+  if (!scans) return null;
+  if (!ended) { wrong = true; upTo(b.length, b.length); mark(0xD9); }
+  if (!wrong) return null;
+  upTo(b.length, b.length); const all = new Uint8Array(out.reduce((n, x) => n + x.length, 0)); let o = 0; for (const x of out) { all.set(x, o); o += x.length; } return all;
 }
 /** Whether the numbered marks go on from here, before any other picture begins. */
 function moreAfter(b: Uint8Array, at: number, next: number): boolean {

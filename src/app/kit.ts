@@ -8,4 +8,4 @@ const thread = (): Thread => {
   return { post: m => w.postMessage(m), onMessage: f => { w.onmessage = e => f(e.data as { id: number; r: unknown }); }, onError: f => { w.onerror = e => { e.preventDefault(); f(e); }; }, end: () => w.terminate() };
 };
 /* (without workers, as in the tests, the work is done here) */
-export const kit = makeKit({ thread: typeof Worker === 'undefined' ? undefined : thread, version: __APP_VERSION__ });
+export const kit = makeKit({ thread: typeof Worker === 'undefined' ? undefined : thread, version: __APP_VERSION__, alone: why => console.warn('The kit works without its worker:', why) });

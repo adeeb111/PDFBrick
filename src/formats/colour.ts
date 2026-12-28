@@ -62,11 +62,18 @@ export function fromIcc(p: Uint8Array): Colours | null | 'unread' {
   } catch { return 'unread'; }
 }
 
+/** Adobe RGB, for a photo that names it without a profile. */
+export const adobeRgb = () => made([0, 1, 2].map(() => curve(x => x ** (563 / 256))), [1.3982832, -0.3982832, 0, 0, 1, 0, 0, -0.0429383, 1.0429383]);
+
+const PAL = [1.0440432, -0.0440432, 0, 0, 1, 0, 0, 0.0117934, 0.9882066], NTSC = [0.9395, 0.0502, 0.0103, 0.0178, 0.9658, 0.0164, -0.0016, -0.0044, 1.006];
 const P3 = [1.2249401, -0.2249401, 0, -0.0420569, 1.0420569, 0, -0.0196376, -0.0786361, 1.0982737], BT2020 = [1.660491, -0.5876411, -0.0728499, -0.1245505, 1.1328999, -0.0083494, -0.0181508, -0.1005789, 1.1187297];
 /** The colours given by numbers; null when they are the screen's already. HDR (PQ, HLG) is brought into a screen's
- *  range: ordinary white stays white, and what is brighter is pressed together above it. */
-export function fromNclx(primaries: number, transfer: number): Colours | null {
-  const m = primaries === 12 || primaries === 11 ? P3 : primaries === 9 ? BT2020 : [1, 0, 0, 0, 1, 0, 0, 0, 1];
+ *  range: ordinary white is shown a little darker (242 of 255), so that what is brighter can still be told from it.
+ *  'unread' for numbers that are not known here. */
+export function fromNclx(primaries: number, transfer: number): Colours | null | 'unread' {
+  /* (2: the file does not say; 1, 6, 13, 14 and 15 are the curve of ordinary pictures) */
+  if (![1, 2, 5, 6, 7, 9, 11, 12].includes(primaries) || ![1, 2, 4, 5, 6, 8, 13, 14, 15, 16, 18].includes(transfer)) return 'unread';
+  const m = primaries === 12 || primaries === 11 ? P3 : primaries === 9 ? BT2020 : primaries === 5 ? PAL : primaries === 6 || primaries === 7 ? NTSC : [1, 0, 0, 0, 1, 0, 0, 0, 1];
   /* (the brightest of the three decides, so the colour keeps its tint; 0.75 up to 4 times white is pressed into 0.75 to 1) */
   const press = (r: number, g: number, b: number) => { const x = Math.max(r, g, b); if (x <= 0.75) return 1; const t = (x - 0.75) / 3.25; return Math.min(1, 0.75 + 0.25 * ((1 + 13) * t) / (1 + 13 * t)) / x; };
   if (transfer === 16) { const c = curve(x => { const p = x ** (1 / 78.84375); return (Math.max(p - 0.8359375, 0) / (18.8515625 - 18.6875 * p)) ** (1 / 0.1593017578125) * 10000 / 203; }); return made([c, c, c], m, press); }

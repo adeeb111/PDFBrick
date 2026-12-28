@@ -1,11 +1,12 @@
 // The versions of the documents in a workspace. Each has a record that says which version (or versions) it came from, so
 // the versions of a document are a tree: an end of it is a copy nothing was made from yet, and more than one end means
 // copies that are to be brought together. Records come from a folder other people may write to: each is checked field by
-// field, and one that is not right is left out.
+// field, and one that is not right is left out; of two that say one version differently the one under the version's own
+// name counts, and that there are two is said. What a record says of its file is checked against the file (space.ts).
 import { mergeCopies, type Copy } from './merge';
 
 export interface Version { v: 1; id: string; doc: string; title: string; at: number; who: string; file: string; hash: string; size: number; from: string[]; how: 'new' | 'sent' | 'merged' | 'back'; note?: string }
-export interface Doc { id: string; title: string; versions: Version[]; /** the ends of the tree, oldest first */ ends: Version[] }
+export interface Doc { id: string; title: string; versions: Version[]; /** the ends of the tree, oldest first */ ends: Version[]; /** versions the folder has two different records of */ twice: string[] }
 
 const ID = /^[a-z0-9]{8,40}$/, HOW = ['new', 'sent', 'merged', 'back'];
 export const newId = () => { const b = crypto.getRandomValues(new Uint8Array(15)); return [...b].map(x => (x % 36).toString(36)).join(''); };
@@ -19,13 +20,17 @@ export function readVersion(text: string): Version | null {
   return { v: 1, id, doc, title, at: o.at, who, file, hash, size: o.size, from: from as string[], how: o.how as Version['how'], ...(note ? { note } : {}) };
 }
 
-export function docsOf(list: Version[]): Doc[] {
-  const by = new Map<string, Map<string, Version>>();
-  for (const v of list) { const m = by.get(v.doc) ?? by.set(v.doc, new Map()).get(v.doc)!; if (!m.has(v.id)) m.set(v.id, v); }
+/** The documents of a workspace, from its records as they are named in the folder. A version has one place, whatever
+ *  document another record of it names. A copy of a record that says the same (a cloud program makes them) is nothing. */
+export function docsOf(records: { name: string; text: string }[]): Doc[] {
+  const own = (r: { name: string; v: Version }) => r.name === `${r.v.id}.json`, all = new Map<string, Version>(), twice = new Set<string>(), by = new Map<string, Map<string, Version>>();
+  const list = records.flatMap(r => { const v = readVersion(r.text); return v ? [{ name: r.name, v }] : []; }).sort((a, b) => Number(own(b)) - Number(own(a)) || (a.name < b.name ? -1 : 1));
+  for (const { v } of list) { const h = all.get(v.id); if (!h) all.set(v.id, v); else if (JSON.stringify(h) !== JSON.stringify(v)) twice.add(v.id); }
+  for (const v of all.values()) (by.get(v.doc) ?? by.set(v.doc, new Map()).get(v.doc)!).set(v.id, v);
   return [...by].map(([id, m]) => {
     const versions = [...m.values()].sort((a, b) => a.at - b.at || (a.id < b.id ? -1 : 1)), used = new Set(versions.flatMap(v => v.from));
     /* (records that go round in a circle leave no end: the newest stands for one) */
-    const ends = versions.filter(v => !used.has(v.id)); return { id, title: versions[versions.length - 1].title, versions, ends: ends.length ? ends : [versions[versions.length - 1]] };
+    const ends = versions.filter(v => !used.has(v.id)); return { id, title: versions[versions.length - 1].title, versions, ends: ends.length ? ends : [versions[versions.length - 1]], twice: versions.flatMap(v => (twice.has(v.id) ? [v.id] : [])) };
   }).sort((a, b) => b.versions[b.versions.length - 1].at - a.versions[a.versions.length - 1].at);
 }
 

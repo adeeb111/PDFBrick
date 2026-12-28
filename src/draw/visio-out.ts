@@ -1,6 +1,7 @@
 // A drawing as a Visio file (.vsdx): each box a Visio shape with its words, each link a connector glued to the two it
 // joins, so they still move together there; words, lines, tables and pictures beside them. The parts are written after
 // Microsoft's published description of the format ([MS-VSDX]); visio.ts reads them back.
+import { cleanPage } from './clean-pics';
 import { zipSync, strToU8 } from 'fflate';
 import type { DBox, DLink, DPage } from './model';
 import { boxInk, INK, cellRect, linkRoute, outline, routeCtx, ROW_H, textWidth, withoutHidden } from './display';
@@ -32,8 +33,8 @@ function lines(d: string): Path[] {
   return out.filter(p => p.pts.length > 1);
 }
 
-export async function writeVsdx(given: DPage, opts: { notes: boolean; drawing: boolean }, size: { w: number; h: number }, name: string): Promise<Uint8Array> {
-  const p = withoutHidden(given), on = (l?: string) => (l === 'notes' ? opts.notes : opts.drawing), shapes: string[] = [], connects: string[] = [], files: Record<string, Uint8Array> = {}, rels: string[] = [], ids = new Map<string, number>(), points = new Map<number, string[]>(); let next = 0;
+export async function writeVsdx(drawn: DPage, opts: { notes: boolean; drawing: boolean }, size: { w: number; h: number }, name: string): Promise<Uint8Array> {
+  const p = withoutHidden(cleanPage(drawn)), on = (l?: string) => (l === 'notes' ? opts.notes : opts.drawing), shapes: string[] = [], connects: string[] = [], files: Record<string, Uint8Array> = {}, rels: string[] = [], ids = new Map<string, number>(), points = new Map<number, string[]>(); let next = 0;
   const Y = (y: number) => size.h - y;
   const look = (o: Look) => { const see = o.op !== undefined && o.op < 1 ? cell('LineColorTrans', 1 - o.op) + cell('FillForegndTrans', 1 - o.op) : '';
     return `${o.line ? cell('LineColor', o.line) + cell('LineWeight', n(o.width ?? 1), ' U="PT"') + cell('LinePattern', o.dash === 'dash' ? 2 : o.dash === 'dot' ? 3 : 1) : cell('LinePattern', 0)}${o.fill ? cell('FillForegnd', o.fill) + cell('FillPattern', 1) : cell('FillPattern', 0)}${cell('ShdwPattern', 0)}${o.round ? cell('Rounding', n(o.round)) : ''}${o.arrow ? cell('EndArrow', o.arrow === 'to' || o.arrow === 'both' ? 13 : 0) + cell('BeginArrow', o.arrow === 'from' || o.arrow === 'both' ? 13 : 0) : ''}${see}`; };

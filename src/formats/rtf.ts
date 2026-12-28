@@ -3,10 +3,10 @@
 const esc = (s: string) => s.replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]!));
 
 /** What a file had that did not come in, for its import note. */
-export interface LeftOut { pictures?: number; tables?: number; notes?: number; comments?: number; hidden?: number; cut?: boolean }
-const PAGE: Record<string, string> = { 874: 'windows-874', 932: 'shift_jis', 936: 'gbk', 949: 'euc-kr', 950: 'big5', 1250: 'windows-1250', 1251: 'windows-1251', 1252: 'windows-1252', 1253: 'windows-1253', 1254: 'windows-1254', 1255: 'windows-1255', 1256: 'windows-1256', 1257: 'windows-1257', 1258: 'windows-1258' };
+export interface LeftOut { pictures?: number; tables?: number; notes?: number; comments?: number; hidden?: number; headers?: number; cut?: boolean }
+const PAGE: Record<string, string> = { mac: 'macintosh', 10000: 'macintosh', 65001: 'utf-8', 874: 'windows-874', 932: 'shift_jis', 936: 'gbk', 949: 'euc-kr', 950: 'big5', 1250: 'windows-1250', 1251: 'windows-1251', 1252: 'windows-1252', 1253: 'windows-1253', 1254: 'windows-1254', 1255: 'windows-1255', 1256: 'windows-1256', 1257: 'windows-1257', 1258: 'windows-1258' };
 /* the encoding of a font's letters, by its \fcharset; 0, 1 and the symbols go by the file */
-const CHARSET: Record<number, string> = { 128: 'shift_jis', 129: 'euc-kr', 134: 'gbk', 136: 'big5', 161: 'windows-1253', 162: 'windows-1254', 163: 'windows-1258', 177: 'windows-1255', 178: 'windows-1256', 186: 'windows-1257', 204: 'windows-1251', 222: 'windows-874', 238: 'windows-1250' };
+const CHARSET: Record<number, string> = { 77: 'macintosh', 128: 'shift_jis', 129: 'euc-kr', 134: 'gbk', 136: 'big5', 161: 'windows-1253', 162: 'windows-1254', 163: 'windows-1258', 177: 'windows-1255', 178: 'windows-1256', 186: 'windows-1257', 204: 'windows-1251', 222: 'windows-874', 238: 'windows-1250' };
 const WIDE = /^(shift_jis|gbk|euc-kr|big5)$/;
 /** RTF as HTML: paragraphs, bold, italic, underline, line breaks, tabs and the usual escapes and Unicode characters.
  *  Pictures, tables and fonts are not read; a table's text comes in, a row a line (`left` counts them). */
@@ -15,7 +15,7 @@ export function rtfToHtml(rtf: string, left: LeftOut = {}): string {
   const out: string[] = []; let para = '', i = 0;
   /* the encoding its \'xx letters are in: the one of the font they are set in, else the file's own (Western unless it
      says). In Japanese, Chinese and Korean a letter can take two of them */
-  const own = PAGE[/\\ansicpg(\d+)/.exec(rtf.slice(0, 2000))?.[1] ?? ''] ?? 'windows-1252', fonts = new Map<number, string>();
+  const own = PAGE[/\\ansicpg(\d+)/.exec(rtf.slice(0, 2000))?.[1] ?? (/^\s*\{\\rtf\d*\s*\\mac\b/.test(rtf) ? 'mac' : '')] ?? 'windows-1252', fonts = new Map<number, string>();
   const table = rtf.indexOf('{\\fonttbl');
   if (table >= 0) {
     let end = table, deep = 0; for (; end < rtf.length; end++) { if (rtf[end] === '\\') end++; else if (rtf[end] === '{') deep++; else if (rtf[end] === '}' && !--deep) break; }
@@ -23,11 +23,11 @@ export function rtfToHtml(rtf: string, left: LeftOut = {}): string {
   }
   const deff = Number(/\\deff(\d+)/.exec(rtf.slice(0, 2000))?.[1] ?? -1);
   const decoders = new Map<string, TextDecoder>(), decoderOf = (enc: string) => { let d = decoders.get(enc); if (!d) decoders.set(enc, d = new TextDecoder(enc)); return d; };
-  const st = [{ b: false, i: false, u: false, skip: false, uc: 1, f: deff, hide: false, gone: false }];
+  const st = [{ b: false, i: false, u: false, skip: false, uc: 1, f: deff, hide: false, gone: false, /** in a header or footer: not read, and told */ head: false }];
   const cur = () => st[st.length - 1];
   let open = { b: false, i: false, u: false };
   const put = (s: string) => {
-    if (cur().skip || !s) return;
+    if (cur().skip || !s) { if (cur().head && s.trim()) left.headers = 1; return; }
     /* (words hidden in the file, and those taken out with changes tracked, are not words of the document) */
     if (cur().gone) return; if (cur().hide) { left.hidden = (left.hidden ?? 0) + s.length; return; }
     const want = cur();
@@ -48,11 +48,13 @@ export function rtfToHtml(rtf: string, left: LeftOut = {}): string {
     if (c !== '\\') { put(esc(c)); i++; continue; }
     const nx = rtf[i + 1];
     if (nx === '\\' || nx === '{' || nx === '}') { put(esc(nx)); i += 2; continue; }
-    if (nx === '*') { if (!cur().skip && /^\\\*\s*\\annotation\b/.test(rtf.slice(i, i + 20))) left.comments = (left.comments ?? 0) + 1; cur().skip = true; i += 2; continue; }
+    if (nx === '*') { if (!cur().skip && /^\\\*\s*\\annotation\b/.test(rtf.slice(i, i + 20))) left.comments = (left.comments ?? 0) + 1; cur().skip = true; cur().head = false; i += 2; continue; }
     if (nx === "'") { const code = parseInt(rtf.substr(i + 2, 2), 16); i += 4; if (!(code >= 0)) continue;
       const enc = fonts.get(cur().f) ?? own, pair = [code];
       /* (the second half of a letter: another \'xx, or a plain letter) */
       if (WIDE.test(enc) && code > 0x80 && code < 0xff && !(enc === 'shift_jis' && code >= 0xa0 && code < 0xe0)) { const two = /^\\'([0-9a-f]{2})/i.exec(rtf.slice(i, i + 4)); if (two) { pair.push(parseInt(two[1], 16)); i += 4; } else if (/^\\[\\{}]/.test(rtf.slice(i, i + 2))) { pair.push(rtf.charCodeAt(i + 1)); i += 2; } else if (/^[@-~]$/.test(rtf[i] ?? '') && !'\\{}'.includes(rtf[i])) pair.push(rtf.charCodeAt(i++)); }
+      /* (UTF-8: up to three more, each an \'xx) */
+      if (enc === 'utf-8') for (let k = code >= 0xf0 ? 3 : code >= 0xe0 ? 2 : code >= 0xc0 ? 1 : 0; k > 0; k--) { const on = /^\\'([89ab][0-9a-f])/i.exec(rtf.slice(i, i + 4)); if (!on) break; pair.push(parseInt(on[1], 16)); i += 4; }
       put(esc(decoderOf(enc).decode(new Uint8Array(pair)))); continue; }
     if (nx === '~') { put('&nbsp;'); i += 2; continue; }
     const m = /^\\([a-zA-Z]+)(-?\d+)? ?/.exec(rtf.slice(i, i + 40));
@@ -64,7 +66,7 @@ export function rtfToHtml(rtf: string, left: LeftOut = {}): string {
     if (word === 'pict' && !cur().skip) left.pictures = (left.pictures ?? 0) + 1;
     /* (a note stands in its own group in the middle of the sentence it belongs to) */
     if (word === 'footnote' && !cur().skip) left.notes = (left.notes ?? 0) + 1;
-    if (SKIP.test(word)) cur().skip = true;
+    if (SKIP.test(word)) { cur().head = /^(header|footer)/.test(word) && !cur().skip; cur().skip = true; }
     else if (word === 'trowd') { if (!cur().skip) left.tables = (left.tables ?? 0) + 1; }
     else if (word === 'cell' || word === 'nestcell') put('&emsp;');
     else if (word === 'row' || word === 'nestrow') { if (!cur().skip) end(); }

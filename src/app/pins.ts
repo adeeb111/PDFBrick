@@ -25,6 +25,8 @@ export function setPin(path: string, name: string, on: boolean) {
   const rest = pins().filter(p => !same(p.path, path));
   store(on ? [...rest, { name, path }] : rest);
 }
+/** A pinned file renamed in Your files stays pinned, in its place, under its new name. */
+export function repin(from: string, to: string, name: string) { if (isPinned(from)) store(pins().map(p => (same(p.path, from) ? { name, path: to } : p))); }
 
 /** At start: opens the pinned files, then shows the start screen with their tabs beside it. A file that cannot be
  *  read now is said once and stays pinned (with Unpin in the message). A file opened from Explorer meanwhile stays the one shown. */

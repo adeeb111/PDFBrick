@@ -131,7 +131,7 @@ export function openVisualNotes(o: { text?: string; name?: string } = {}): Promi
       const made = pagesFrom(editor!.sheets()); places = made.places;
       drawn = drawNotes(made.pages, note.style, words(), measurer(f.family));
       const host = box.querySelector<HTMLElement>('.vnpages'); if (!host) return;
-      host.innerHTML = drawn.map((d, i) => `<figure class="vnpage" data-page="${i}">${d.svg}<figcaption>${esc(t('Page {n} / {all}', { n: i + 1, all: drawn.length }))}</figcaption></figure>`).join('');
+      host.innerHTML = drawn.map((d, i) => `<figure class="vnpage" data-page="${i}">${d.svg}<figcaption>${esc(t('Page {n} / {all}', { n: i + 1, all: drawn.length }))}${(d.told ?? []).map(x => `<br>${esc(x)}`).join('')}</figcaption></figure>`).join('');
       const c = box.querySelector('.vncount'); if (c) c.textContent = drawn.length > 1 ? t('{n} pages', { n: drawn.length }) : '';
     };
     let typing = 0;

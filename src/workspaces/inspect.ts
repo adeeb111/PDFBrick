@@ -193,12 +193,15 @@ async function runCompare(body: HTMLElement, A: { name: string; bytes: Uint8Arra
     return list;
   }));
   const changed = pairs.filter(p => p.changes || p.visual > 0.0005 || p.a < 0 || p.b < 0);
+  /* (pages alike in words and looks can still have other comments: read only then) */
+  const said = changed.length ? undefined : await (async () => (await import('../inspect/beside')).commentsDiffer((await import('../app/kit')).kit, A.bytes, B.bytes, pairs))().catch(() => null);
+  const alike = said === undefined ? '' : `<p class="hint">${esc(said?.length ? t('The pages look the same, but what their comments say differs: page {pages}.', { pages: said.join(', ') }) : t('No differences found in text or appearance.'))}</p><p class="hint">${esc(said ? t('Not compared: where links go, attached files and signatures.') : t('Not compared: comments, where links go, attached files and signatures.'))}</p>`;
   // how much each page changed, for the strip and the bars: an added or removed page counts as all of it
   const amount = (p: PagePair) => (p.a < 0 || p.b < 0 ? 1 : Math.min(1, p.changes / 20 + p.visual * 8));
   const most = Math.max(0.05, ...pairs.map(amount));
   const strip = pairs.length > 1 ? `<div class="cmpstrip" role="list" aria-label="${esc(t('How much each page changed'))}">${pairs.map((p, i) => `<button role="listitem" data-i="${i}" class="${p.a < 0 ? 'add' : p.b < 0 ? 'del' : ''}" title="${esc(p.a < 0 ? t('Added page {n}', { n: p.b + 1 }) : p.b < 0 ? t('Removed page {n}', { n: p.a + 1 }) : p.changes ? tn(p.changes, 'Page {page}: {n} text change', 'Page {page}: {n} text changes', { page: p.a + 1 }) : p.visual > 0.0005 ? t('Page {page}: looks different', { page: p.a + 1 }) : t('Page {page}: same', { page: p.a + 1 }))}"><i style="height:${amount(p) ? Math.max(8, (amount(p) / most) * 100) : 0}%"></i></button>`).join('')}</div>` : '';
   out.innerHTML = `${strip}<div class="cmpgrid"><nav class="cmplist" aria-label="${esc(t('Pages'))}">${pairs.map((p, i) => `<button data-i="${i}" class="${p.changes || p.visual > 0.0005 || p.a < 0 || p.b < 0 ? 'chg' : ''}">${p.a < 0 ? t('<b>Added</b> page {n}', { n: p.b + 1 }) : p.b < 0 ? t('<b>Removed</b> page {n}', { n: p.a + 1 }) : p.a !== p.b ? esc(t('Page {a} → {b}', { a: p.a + 1, b: p.b + 1 })) : esc(t('Page {n}', { n: p.a + 1 }))}<small>${p.a < 0 || p.b < 0 ? '' : esc(p.changes ? tn(p.changes, '{n} text change', '{n} text changes') : p.visual > 0.0005 ? t('Looks different') : t('Same'))}</small>${amount(p) ? `<span class="cmpamt"><i style="width:${(amount(p) / most) * 100}%"></i></span>` : ''}</button>`).join('')}</nav>
-    <div class="cmpview"><p class="hint">${esc(changed.length ? tn(pairs.length, '{changed} of {n} page differs. Pick a page.', '{changed} of {n} pages differ. Pick a page.', { changed: changed.length }) : t('No differences found in text or appearance.'))}</p></div></div>`;
+    <div class="cmpview">${changed.length ? `<p class="hint">${esc(tn(pairs.length, '{changed} of {n} page differs. Pick a page.', '{changed} of {n} pages differ. Pick a page.', { changed: changed.length }))}</p>` : alike}</div></div>`;
   const view = $('.cmpview', out)!;
   const show = async (i: number) => {
     const p = pairs[i];

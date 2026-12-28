@@ -3,6 +3,8 @@
 // symbols) are drawn where they are used, moved, turned and scaled as the file says; what the file hides stays out.
 import type { DBox, DInk, DText } from '../draw/model';
 import { NAMED } from './colour-names';
+import { Left } from '../draw/left';
+import { textWidth } from '../draw/measure';
 import { blank, colour, fit, nid, ENTITIES, type DiagramPage } from './diagrams';
 
 /** a b c d e f, as in SVG's matrix(): x' = ax + cy + e, y' = bx + dy + f */
@@ -50,7 +52,9 @@ function sheetOf(svg: Element): Map<string, Look> {
   for (const [, names, body] of css.matchAll(/([^{}]+)\{([^{}]*)\}/g)) for (const n of names.split(',')) { const k = n.trim(); if (/^[.#]?[\w-]+$/.test(k)) out.set(k, { ...out.get(k), ...rules(body) }); }
   return out;
 }
-const KEPT = ['fill', 'stroke', 'stroke-width', 'font-size', 'visibility', 'font-weight', 'fill-opacity', 'stroke-opacity'];
+const KEPT = ['fill', 'stroke', 'stroke-width', 'font-size', 'visibility', 'font-weight', 'font-style', 'text-anchor', 'fill-opacity', 'stroke-opacity', 'stroke-dasharray', 'marker', 'marker-start', 'marker-mid', 'marker-end'];
+/** (of the part alone, not passed down) */
+const OWN = ['display', 'opacity', 'clip-path', 'mask', 'filter'];
 /** (a part's opacity times every group's around it: it is not passed down as the others are, it multiplies) */
 const OP = '-op';
 const NOT_DRAWN = new Set(['defs', 'style', 'title', 'desc', 'metadata', 'clippath', 'mask', 'lineargradient', 'radialgradient', 'symbol', 'marker', 'pattern', 'filter', 'script']);
@@ -65,6 +69,7 @@ export function readSvgShapes(text: string): DiagramPage[] {
   const doc = new DOMParser().parseFromString(text, 'image/svg+xml'), svg = doc.documentElement;
   if (svg.nodeName.toLowerCase().replace(/^svg:/, '') !== 'svg') throw new Error('this is not an SVG picture');
   const p = blank(), css = sheetOf(svg), ids = new Map([...svg.querySelectorAll('[id]')].map(e => [e.getAttribute('id')!, e] as const));
+  const left = new Left();
   let skipped = 0, parts = 0;
   const boxOf = (e: Element) => { const v = (e.getAttribute('viewBox') ?? '').trim().split(/[\s,]+/).map(Number); return v.length === 4 && v.every(Number.isFinite) && v[2] > 0 && v[3] > 0 ? v : null; };
   const vb = boxOf(svg), W = vb?.[2] ?? (parseFloat(svg.getAttribute('width') ?? '') || 0), H = vb?.[3] ?? (parseFloat(svg.getAttribute('height') ?? '') || 0);
@@ -75,7 +80,7 @@ export function readSvgShapes(text: string): DiagramPage[] {
     const o: Look = {};
     for (const k of KEPT) if (from[k] !== undefined) o[k] = from[k];
     const set = (s?: Look) => { if (s) for (const [k, v] of Object.entries(s)) if (v !== 'inherit') o[k] = v; };
-    for (const k of [...KEPT, 'display', 'opacity']) { const v = e.getAttribute(k); if (v !== null && v !== 'inherit') o[k] = v.trim(); }
+    for (const k of [...KEPT, ...OWN]) { const v = e.getAttribute(k); if (v !== null && v !== 'inherit') o[k] = v.trim(); }
     set(css.get(e.nodeName.toLowerCase()));
     for (const c of (e.getAttribute('class') ?? '').split(/\s+/)) if (c) set(css.get(`.${c}`));
     if (e.id) set(css.get(`#${e.id}`));
@@ -85,6 +90,19 @@ export function readSvgShapes(text: string): DiagramPage[] {
     return o;
   };
 
+  /* the part another one names: url(#id) */
+  const named = (v: string | undefined) => ids.get(/^url\(\s*["']?#([^"')]+)/.exec(v ?? '')?.[1] ?? '');
+  /* a colour: of a gradient the one between all of its stops, of a pattern the one given beside it, if any */
+  const colourOf = (v: string | undefined): string | undefined => {
+    if (!/^\s*url\(/.test(v ?? '')) return paint(v);
+    left.add('shade');
+    let g = named(v?.trim()), stops: Element[] = [];
+    /* (a gradient may take its stops from another) */
+    for (let k = 0; g && k < 5 && /gradient$/i.test(g.nodeName) && !(stops = [...g.children].filter(s => /stop$/i.test(s.nodeName))).length; k++) g = ids.get(href(g).replace(/^#/, ''));
+    const l = stops.flatMap(s => { const c = paint(rules(s.getAttribute('style') ?? '')['stop-color'] ?? css.get(`.${s.getAttribute('class')}`)?.['stop-color'] ?? s.getAttribute('stop-color') ?? 'black'); return c ? [[1, 3, 5].map(i => parseInt(c.slice(i, i + 2), 16))] : []; });
+    if (l.length) return `#${[0, 1, 2].map(i => Math.round(l.reduce((n, c) => n + c[i], 0) / l.length).toString(16).padStart(2, '0')).join('')}`.toUpperCase();
+    return paint(/\)\s*(\S.*)$/.exec(v ?? '')?.[1]);
+  };
   const draw = (e: Element, m0: M, from: Look, using: string[], depth = 0): void => {
     const tag = e.nodeName.toLowerCase().replace(/^svg:/, '');
     if (NOT_DRAWN.has(tag) && !(tag === 'symbol' && using.length)) return;
@@ -93,6 +111,7 @@ export function readSvgShapes(text: string): DiagramPage[] {
     if (depth > MAX_DEPTH) { skipped++; return; }
     const look = lookOf(e, from), m = times(m0, transformOf(e.getAttribute('transform') ?? ''));
     if (look.display === 'none') return;
+    for (const [k, what] of [['clip-path', 'clip'], ['mask', 'clip'], ['filter', 'shadow']] as const) if (/^url\(/.test(look[k] ?? '')) left.add(what);
     const inside = (at: M) => { for (const c of [...e.children]) draw(c, at, look, using, depth + 1); };
     if (tag === 'g' || tag === 'a' || tag === 'switch' || tag === 'symbol') { inside(m); return; }
     if (tag === 'svg') { inside(times(times(m, [1, 0, 0, 1, num(e, 'x'), num(e, 'y')]), into(e, e))); return; }
@@ -107,7 +126,7 @@ export function readSvgShapes(text: string): DiagramPage[] {
     if (look.visibility === 'hidden' || look.visibility === 'collapse') return;
     /* see-through: rgba() and #RRGGBBAA alpha, fill-opacity, stroke-opacity and opacity; a fully clear fill or outline is none */
     const fa = alphaOf(look.fill) * share(look['fill-opacity']), sa = alphaOf(look.stroke) * share(look['stroke-opacity']), go = share(look[OP]);
-    const none = (v?: string) => v === 'none' || v === 'transparent', fill = fa > 0 ? paint(look.fill) : undefined, stroke = sa > 0 ? paint(look.stroke) : undefined;
+    const none = (v?: string) => v === 'none' || v === 'transparent', shown = !/^(image|text)$/.test(tag), fill = shown && fa > 0 ? colourOf(look.fill) : undefined, stroke = shown && sa > 0 ? colourOf(look.stroke) : undefined;
     const size = Math.sqrt(Math.abs(m[0] * m[3] - m[1] * m[2])) || 1, wide = (parseFloat(look['stroke-width'] ?? '') || 1.5) * size;
     const unseen = go <= 0 || ((none(look.fill) || fa <= 0) && (!look.stroke || none(look.stroke) || sa <= 0));
     /* one opacity per shape: its fill's when it is filled, else its outline's */
@@ -115,11 +134,21 @@ export function readSvgShapes(text: string): DiagramPage[] {
     /* upright: not turned, or by a quarter turn; only then is a box still a box */
     const flat = (Math.abs(m[1]) < 1e-6 && Math.abs(m[2]) < 1e-6) || (Math.abs(m[0]) < 1e-6 && Math.abs(m[3]) < 1e-6);
     const area = (x: number, y: number, w: number, h: number) => { const c = [put(m, x, y), put(m, x + w, y), put(m, x, y + h), put(m, x + w, y + h)], xs = c.map(q => q[0]), ys = c.map(q => q[1]), l = Math.min(...xs), t = Math.min(...ys); return { x: l, y: t, w: Math.max(...xs) - l, h: Math.max(...ys) - t }; };
-    const line = (pts: [number, number][], closed: boolean) => { if (pts.length >= 2) p.ink.push({ id: nid('K:'), col: stroke ?? fill ?? '#16181D', kind: 'pen', straight: true, ...(fill && closed ? { fill } : {}), ...opOf(!!fill && (closed || !stroke)), pts: pts.map(([x, y]) => [...put(m, x, y), wide]) } as DInk); };
+    /* a dashed line, a dotted one when its dashes are no longer than it is thick */
+    const gaps = (look['stroke-dasharray'] ?? '').split(/[\s,]+/).map(parseFloat).filter(n => n >= 0), dash = stroke && gaps.some(n => n > 0) ? (gaps[0] <= (parseFloat(look['stroke-width'] ?? '') || 1) * 1.2 ? 'dot' as const : 'dash' as const) : undefined;
+    /* an arrow head at an end (a mark made of lines; a dot or a bar is none), as Draw has it at the end of an open line */
+    const mark = (k: string) => { const v = look[k] ?? look.marker, m1 = named(v?.trim()); if (!m1 || !stroke) return false; const d = [...m1.getElementsByTagName('*')].find(x => /^(path|polygon|polyline)$/i.test(x.nodeName)); return d ? true : (left.add('ends'), false); };
+    /* `first`, `last`: this is the beginning, the end, of the whole line (a path may have several pieces) */
+    const line = (given: [number, number][], closed: boolean, first = true, last = true) => {
+      if (given.length < 2) return;
+      const s = first && mark('marker-start'), z = last && mark('marker-end'), head = (s || z) && !(fill && closed); if (first && named((look['marker-mid'] ?? look.marker)?.trim())) left.add('ends'); if (s && (z || !head)) left.add('ends'); else if (z && !head) left.add('ends');
+      const pts = head && !z ? [...given].reverse() : given;
+      p.ink.push({ id: nid('K:'), col: stroke ?? fill ?? '#16181D', kind: head ? 'arrow' : 'pen', straight: true, ...(dash ? { dash } : {}), ...(fill && closed ? { fill } : {}), ...opOf(!!fill && (closed || !stroke)), pts: pts.map(([x, y]) => [...put(m, x, y), wide]) } as DInk);
+    };
     const box = (shape: 'box' | 'circle', x: number, y: number, w: number, h: number, outline: () => [number, number][]) => {
       if (!(w > 0 && h > 0) || unseen) return;
       if (!flat) { line(outline(), true); return; }
-      const b = area(x, y, w, h);
+      const b = area(x, y, w, h); if (dash) left.add('dash');
       p.boxes.push({ id: nid('DB:'), text: '', shape, x: b.x + b.w / 2, y: b.y + b.h / 2, w: b.w, h: b.h, ...(stroke ? { color: stroke } : {}), ...(fill ? { fill } : {}), ...opOf(!!fill) } as DBox);
     };
     if (tag === 'rect') { const x = num(e, 'x'), y = num(e, 'y'), w = num(e, 'width'), h = num(e, 'height'); box('box', x, y, w, h, () => [[x, y], [x + w, y], [x + w, y + h], [x, y + h], [x, y]]); return; }
@@ -148,7 +177,7 @@ export function readSvgShapes(text: string): DiagramPage[] {
       /* each piece of the path is its own stroke: no line is drawn from the end of one to the start of the next */
       /* (a fill fills every piece, closed or not, as SVG does: each is taken as closed for its fill) */
       const d = e.getAttribute('d') ?? '', starts: number[] = [], pts = pathPoints(d, starts);
-      starts.forEach((s, i) => line(pts.slice(s, starts[i + 1] ?? pts.length), true));
+      starts.forEach((s, i) => line(pts.slice(s, starts[i + 1] ?? pts.length), true, !i, i === starts.length - 1));
       return;
     }
     skipped++;
@@ -167,10 +196,13 @@ export function readSvgShapes(text: string): DiagramPage[] {
     const end = () => {
       const s = said.replace(/\s+/g, ' ').trim(); said = '';
       if (!s) return;
-      const [X, Y] = put(m, x, y), c = paint(at.fill);
+      const [X0, Y] = put(m, x, y), c = colourOf(at.fill), size = Math.max(1, Math.round(px(at) * scale)), b = /^(bold|[6-9]00)$/.test(at['font-weight'] ?? '');
+      /* (words set round their place, or up to it, begin that much further left) */
+      const X = X0 - (at['text-anchor'] === 'middle' ? 0.5 : at['text-anchor'] === 'end' ? 1 : 0) * textWidth(s, size, b);
+      if (/^(italic|oblique)/.test(at['font-style'] ?? '')) left.add('italic');
       /* see-through words: their fill's alpha, fill-opacity and the opacity of every group around them */
       const op = Math.round(alphaOf(at.fill) * share(at['fill-opacity']) * share(at[OP]) * 100) / 100;
-      p.texts.push({ id: nid('DT:'), text: s, x: X, y: Y, size: Math.max(1, Math.round(px(at) * scale)), ...(c ? { color: c } : {}), ...(/^(bold|[6-9]00)$/.test(at['font-weight'] ?? '') ? { b: true } : {}), ...(op < 1 ? { op: Math.max(0, op) } : {}) } as DText);
+      p.texts.push({ id: nid('DT:'), text: s, x: X, y: Y, size, ...(c ? { color: c } : {}), ...(b ? { b: true } : {}), ...(op < 1 ? { op: Math.max(0, op) } : {}) } as DText);
       if (turned) skipped++;
     };
     const walk = (n: Element, l: Look, depth = 0) => {
@@ -180,6 +212,9 @@ export function readSvgShapes(text: string): DiagramPage[] {
         if (c.nodeType !== 1 || NOT_DRAWN.has(c.nodeName.toLowerCase())) continue;
         const t = c as Element, own = lookOf(t, l);
         if (own.display === 'none' || own.visibility === 'hidden') continue;
+        /* (words along a curve start where it does, in a straight line) */
+        const way = /textpath$/i.test(t.nodeName) ? ids.get(href(t).replace(/^#/, '')) : undefined; if (/textpath$/i.test(t.nodeName)) left.add('path');
+        const at0 = way && pathPoints(way.getAttribute('d') ?? '')[0]; if (at0) { end(); [x, y] = at0; }
         if (['x', 'y', 'dy'].some(a => t.hasAttribute(a))) {
           end();
           const em = (a: string) => { const s = t.getAttribute(a) ?? ''; return (parseFloat(s) || 0) * (/em\s*$/.test(s) ? px(own) : 1); };
@@ -195,7 +230,7 @@ export function readSvgShapes(text: string): DiagramPage[] {
   /* a viewBox starting away from 0 0 moves the drawing back */
   const top = lookOf(svg, {});
   for (const c of [...svg.children]) draw(c, vb ? [1, 0, 0, 1, -vb[0], -vb[1]] : ONE, top, []);
-  return [fit(p, 'SVG', skipped)];
+  return [{ ...fit(p, 'SVG', skipped), ...(left.told ? { told: left.told } : {}) }];
 }
 
 /** A path's points (lines and curves sampled), absolute and relative, for M L H V C S Q T Z. Arcs go straight. `starts`

@@ -38,7 +38,7 @@ export interface Disk {
   /** How long to wait before trying a move again when a file is in use (a virus scanner, a preview); none in tests. */
   waits?: number[];
 }
-export interface Entry { name: string; size: number; modified: number; busy?: boolean }
+export interface Entry { name: string; size: number; modified: number; busy?: boolean; /** this person may not read it */ refused?: boolean }
 
 export const RUNS = '.pdfbrick-run', MARKER = 'COMMIT', PROCESSING = 'Processing', DONE = 'Done', REVIEW = 'Review', ALIVE = '.alive';
 const SEEN = '.seen', WHERE = '.out', DRAFT = 'COMMIT.new', PLACED = 'PLACED';

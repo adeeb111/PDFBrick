@@ -61,12 +61,19 @@ export async function showHistory(me: Filed, all: Filed[], open: (path: string) 
   const meDoc = docs.find(d => d.f === me)!;
   /* the versions PDFBrick kept before saving over this file (kept.rs): put back, or opened to look at */
   type Kept = { id: string; path: string; at: number; size: number };
-  const keptOf = async (): Promise<Kept[]> => { if (!('__TAURI_INTERNALS__' in window)) return []; try { const { invoke } = await import('@tauri-apps/api/core'); return await invoke<Kept[]>('kept_list', { path: me.e.path }); } catch { return []; } };
+  /* (copies that could not be looked up are never shown as none) */
+  let unread = '';
+  const keptOf = async (): Promise<Kept[]> => { unread = ''; if (!('__TAURI_INTERNALS__' in window)) return []; try { const { invoke } = await import('@tauri-apps/api/core'); return await invoke<Kept[]>('kept_list', { path: me.e.path }); } catch (e) { unread = String((e as Error)?.message ?? e); return []; } };
   let kept = await keptOf();
   const kb = (b: number) => (b > 1e6 ? `${(b / 1e6).toFixed(1)} MB` : `${Math.max(1, Math.round(b / 1e3))} KB`);
   /* (two kept in one minute are told apart by their seconds) */
-  const at = (ms: number, timeStyle: 'short' | 'medium') => new Date(ms).toLocaleString(locale(), { dateStyle: 'medium', timeStyle });
-  const when = (ms: number) => at(ms, kept.filter(k => at(k.at, 'short') === at(ms, 'short')).length > 1 ? 'medium' : 'short');
+  const how = { short: new Intl.DateTimeFormat(locale(), { dateStyle: 'medium', timeStyle: 'short' }), medium: new Intl.DateTimeFormat(locale(), { dateStyle: 'medium', timeStyle: 'medium' }) };
+  const at = (ms: number, timeStyle: 'short' | 'medium') => how[timeStyle].format(ms);
+  let perMinute = new Map<string, number>(), counted: Kept[] | null = null;
+  const when = (ms: number) => {
+    if (counted !== kept) { counted = kept; perMinute = new Map(); for (const k of kept) { const m = at(k.at, 'short'); perMinute.set(m, (perMinute.get(m) ?? 0) + 1); } }
+    const m = at(ms, 'short'); return (perMinute.get(m) ?? 0) > 1 ? at(ms, 'medium') : m;
+  };
 
   const draw = () => {
     const { versions, family } = lineageOf(meDoc, docs);
@@ -89,6 +96,7 @@ export async function showHistory(me: Filed, all: Filed[], open: (path: string) 
         ${family.length ? `<section aria-label="${esc(t('Also from this sender'))}"><h3>${svg('<circle cx="12" cy="8" r="3.5"/><path d="M5 20a7 7 0 0 1 14 0"/>')} ${esc(t('Also from {who}', { who: [me.s.facts.party ?? '', ...family.map(d => d.party ?? '')].filter(Boolean).sort((a, b) => a.length - b.length)[0] ?? '' }))}</h3>
           <ol class="lg-family">${family.map(d => `<li><span class="lg-when">${esc(dateOf(d))}</span><span class="lg-name" title="${esc(plainPath(d.path))}">${esc(d.name)}<small>${esc(says(d))}</small></span>
             <button class="lnk" data-lg="open" data-p="${esc(d.path)}">${esc(t('Open'))}</button><button class="lnk" data-lg="yes" data-p="${esc(d.path)}" title="${esc(t('Show it as a version of this document'))}">${esc(t('Is a version'))}</button></li>`).join('')}</ol></section>` : ''}
+        ${unread ? `<section aria-label="${esc(t('Kept copies'))}"><h3>${esc(t('Kept copies'))}</h3><p class="hint" role="alert">${esc(t('The list of kept copies could not be read, so earlier versions of this file are not shown here: {reason}', { reason: unread }))}</p></section>` : ''}
         ${kept.length ? `<section aria-label="${esc(t('Kept copies'))}"><h3>${svg('<path d="M4 7h16v13H4z"/><path d="M8 7V4h8v3M9 12h6"/>')} ${esc(tn(kept.length, '{n} kept copy', '{n} kept copies'))}</h3>
           <p class="hint">${esc(t('Before PDFBrick saves over this file, it keeps the version that was there. Put one back, or open it to look.'))} <button class="lnk" data-lg="kgone">${esc(t('Remove them'))}</button></p>
           <ol class="lg-family lg-kept">${kept.map(k => `<li><span class="lg-when">${esc(when(k.at))}</span><span class="lg-name">${esc(kb(k.size))}</span>

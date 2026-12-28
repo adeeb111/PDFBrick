@@ -29,6 +29,7 @@ const KINDS: { re: RegExp; kind: () => string; pack: Pack; open: (f: { name: str
   { re: /\.(eml|mbox)$/i, kind: () => t('Mail'), pack: 'packOffice', open: openMail },
   { re: /\.(x?html?|mht(ml)?)$/i, kind: () => t('Web page'), pack: 'packOffice', open: openWebPage },
   { re: /\.(heic|heif|hif)$/i, kind: () => t('iPhone photo (HEIC)'), pack: 'packMedia', open: openPhotoFile },
+  { re: /\.tiff?$/i, kind: () => t('Picture (TIFF)'), pack: 'packMedia', open: openPhotoFile },
   { re: /\.(psd|psb)$/i, kind: () => t('Photoshop picture'), pack: 'packMedia', open: openPhotoFile },
   { re: /\.(cr2|cr3|nef|nrw|arw|srf|sr2|dng|orf|rw2|raf|pef|srw|3fr|iiq|erf|kdc|mrw|x3f)$/i, kind: () => t('Camera RAW photo'), pack: 'packMedia', open: openPhotoFile },
   { re: /\.(sav|zsav|dta)$/i, kind: () => t('Statistics data (SPSS or Stata)'), pack: 'packResearch', open: openStats },
@@ -407,16 +408,19 @@ async function openWebPage(f: { name: string; bytes: Uint8Array }, base: string)
 async function openPhotoFile(f: { name: string; bytes: Uint8Array }, base: string) {
   const { photoCanvas, photoError } = await import('../app/photo'), { readingSignal } = await import('./run-reader'), signal = readingSignal();
   const i = await kit.photoInfo(f.bytes, { signal }); if (!i.ok) throw photoError(i.error);
+  /* (shown in a window: 16 million pixels are more than any screen has, and a large photo has 100) */
+  const fits = i.width * i.height > 16_000_000 ? Math.floor(Math.sqrt(16_000_000 * i.width / i.height)) : undefined;
   let pic: import('../app/photo').OnCanvas | null = null, why = '';
-  try { pic = await photoCanvas(f.bytes, undefined, { signal }); } catch (e) { if (i.kind !== 'psd' && !(i.kind === 'raw' && !i.width)) throw e; why = i.kind === 'raw' ? t('This RAW file has no preview picture inside that can be shown.') : (e as Error).message; }
+  try { pic = await photoCanvas(f.bytes, fits, { signal }); } catch (e) { if (i.kind !== 'psd' && !(i.kind === 'raw' && !i.width)) throw e; why = i.kind === 'raw' ? t('This RAW file has no preview picture inside that can be shown.') : (e as Error).message; }
   const size = { w: i.width, h: i.height }, layers = i.details.Layers ? i.details.Layers.split('\n') : [], psd = i.kind === 'psd', raw = i.kind === 'raw';
   into(t('The picture viewer (it can go into a drawing)')); if (pic) came(psd ? t('the flattened picture, {w} × {h}', size) : raw ? t("the camera's preview picture, {w} × {h}", size) : t('the main picture, {w} × {h}', size));
   const facts: [string, string][] = psd ? [[t('Size'), `${i.width} × ${i.height}`], [t('Colour'), t('{mode}, {depth} bits', { mode: i.details.Colour, depth: i.details.Depth })], [t('Layers'), layers.length ? `${layers.length}: ${layers.slice(0, 40).join(', ')}${layers.length > 40 ? '…' : ''}` : t('none (one flat picture)')]]
-    : [[t('File'), f.name], ...(i.width ? [[t('Size'), `${i.width} × ${i.height}`] as [string, string]] : []), ...Object.entries(i.details).filter(([k]) => !['Orientation', 'Width', 'Height'].includes(k)).slice(0, 14)];
+    : [[t('File'), f.name], ...(i.width ? [[t('Size'), `${i.width} × ${i.height}`] as [string, string]] : []), ...Object.entries(i.details).filter(([k]) => !['Orientation', 'Width', 'Height'].includes(k))];
   if (psd) { came(tn(layers.length, '{n} layer name', '{n} layer names')); left(t('the layers as separate pictures, effects and text layers')); if (why) left(why); }
-  else { facts.slice(1).forEach(([k, v]) => fact(k, v)); if (raw) left(t('the RAW sensor data itself (it is not developed here)')); else if (i.others) left(t('its other pictures (a burst, a depth map)')); }
+  else { facts.slice(1).forEach(([k, v]) => fact(k, v)); if (raw) left(t('the RAW sensor data itself (it is not developed here)')); else if (i.others) left(t('its other pictures (a burst, a depth map)')); if (i.gain) left(t('its extra brightness for HDR screens')); }
+  const told = pic?.said ?? '';
   const { viewPicture } = await import('./viewer');
-  await viewPicture(base, pic?.canvas ?? null, facts, psd ? t('The flattened picture Photoshop keeps in the file. Layers are listed but not edited here.') : raw ? t('The preview the camera saved inside the RAW file: what it showed on its own screen. It is not developed from the RAW data.') : t('The photo the right way up, in the colours of this screen. The file is not changed.'), why);
+  await viewPicture(base, pic?.canvas ?? null, facts, psd ? t('The flattened picture Photoshop keeps in the file. Layers are listed but not edited here.') : raw ? t('The preview the camera saved inside the RAW file: what it showed on its own screen. It is not developed from the RAW data.') : t('The photo the right way up, in the colours of this screen. The file is not changed.') + (fits ? ` ${t('It is shown and saved smaller here: {w} × {h}.', { w: pic?.canvas.width ?? 0, h: pic?.canvas.height ?? 0 })}` : '') + (told ? ` ${told}` : ''), why);
 }
 
 async function openStats(f: { name: string; bytes: Uint8Array }, base: string) {

@@ -13,6 +13,19 @@ pub static ON: AtomicBool = AtomicBool::new(false);
 pub static QUIT: AtomicBool = AtomicBool::new(false);
 static PAUSED: AtomicBool = AtomicBool::new(false);
 const ID: &str = "pdfbrick-tray";
+/// The tray's words, in the person's language once the page has said them (Linux): Open, Pause, Resume, Quit, and "paused".
+static WORDS: std::sync::Mutex<[String; 5]> = std::sync::Mutex::new([const { String::new() }; 5]);
+fn word(i: usize) -> String {
+    let w = WORDS.lock().unwrap_or_else(|e| e.into_inner());
+    if w[i].is_empty() { ["Open PDFBrick", "Pause watching", "Resume watching", "Quit PDFBrick", "paused"][i].into() } else { w[i].clone() }
+}
+static ITEMS: std::sync::Mutex<Option<[MenuItem<tauri::Wry>; 3]>> = std::sync::Mutex::new(None);
+/// Linux: a tray there shows its menu on a click, also the left one, and no words when the mouse is on it: that watching is
+/// paused is said beside the icon.
+fn beside(_app: &AppHandle) {
+    #[cfg(target_os = "linux")]
+    if let Some(t) = _app.tray_by_id(ID) { let _ = t.set_title(PAUSED.load(Ordering::SeqCst).then(|| word(4))); }
+}
 
 pub fn show_main(app: &AppHandle) {
     if let Some(w) = app.get_webview_window("main") { let _ = w.show(); let _ = w.unminimize(); let _ = w.set_focus(); }
@@ -22,17 +35,19 @@ fn build(app: &AppHandle) -> tauri::Result<()> {
     if app.tray_by_id(ID).is_some() { return Ok(()); }
     #[cfg(target_os = "linux")]
     if !crate::linux::has_tray() { return Err(tauri::Error::Anyhow(std::io::Error::other("This desktop shows no tray icons, so PDFBrick cannot stay in the tray.").into())); }
-    let open = MenuItem::with_id(app, "tray-open", "Open PDFBrick", true, None::<&str>)?;
-    let pause = MenuItem::with_id(app, "tray-pause", if PAUSED.load(Ordering::SeqCst) { "Resume watching" } else { "Pause watching" }, true, None::<&str>)?;
-    let quit = MenuItem::with_id(app, "tray-quit", "Quit PDFBrick", true, None::<&str>)?;
+    let open = MenuItem::with_id(app, "tray-open", word(0), true, None::<&str>)?;
+    let pause = MenuItem::with_id(app, "tray-pause", word(if PAUSED.load(Ordering::SeqCst) { 2 } else { 1 }), true, None::<&str>)?;
+    let quit = MenuItem::with_id(app, "tray-quit", word(3), true, None::<&str>)?;
     let menu = Menu::with_items(app, &[&open, &pause, &quit])?;
+    *ITEMS.lock().unwrap_or_else(|e| e.into_inner()) = Some([open, pause.clone(), quit]);
     let mut b = TrayIconBuilder::with_id(ID).tooltip("PDFBrick: watching folders").menu(&menu).show_menu_on_left_click(false)
         .on_menu_event(move |app, e| match e.id().as_ref() {
             "tray-open" => show_main(app),
             "tray-pause" => {
                 let now = !PAUSED.load(Ordering::SeqCst);
                 PAUSED.store(now, Ordering::SeqCst);
-                let _ = pause.set_text(if now { "Resume watching" } else { "Pause watching" });
+                let _ = pause.set_text(word(if now { 2 } else { 1 }));
+                beside(app);
                 if let Some(t) = app.tray_by_id(ID) { let _ = t.set_tooltip(Some(if now { "PDFBrick: watching paused" } else { "PDFBrick: watching folders" })); }
                 let _ = app.emit_to("main", "tray-pause", now);
             }
@@ -47,11 +62,18 @@ fn build(app: &AppHandle) -> tauri::Result<()> {
     Ok(())
 }
 
-/// Turns the tray runner on or off (the page asks once, from a watched folder, and keeps the answer).
+/// Turns the tray runner on or off (the page asks once, from a watched folder, and keeps the answer). `words`: its menu's.
 #[tauri::command]
-pub fn set_tray(app: AppHandle, on: bool) -> Result<(), String> {
-    // on only once the icon is there: a hidden window with no icon could not be brought back
-    if on { build(&app).map_err(|e| e.to_string())?; } else { let _ = app.remove_tray_by_id(ID); PAUSED.store(false, Ordering::SeqCst); }
+pub fn set_tray(app: AppHandle, on: bool, words: Option<[String; 5]>) -> Result<(), String> {
+    if let Some(w) = words {
+        *WORDS.lock().unwrap_or_else(|e| e.into_inner()) = w;
+        if let Some([open, pause, quit]) = &*ITEMS.lock().unwrap_or_else(|e| e.into_inner()) {
+            let _ = (open.set_text(word(0)), pause.set_text(word(if PAUSED.load(Ordering::SeqCst) { 2 } else { 1 })), quit.set_text(word(3)));
+        }
+        beside(&app);
+    }
+    // on only once the icon is there: a hidden window with no icon could not be brought back (so off shows a hidden one)
+    if on { build(&app).map_err(|e| e.to_string())?; } else { let _ = app.remove_tray_by_id(ID); PAUSED.store(false, Ordering::SeqCst); if app.get_webview_window("main").is_some_and(|w| !w.is_visible().unwrap_or(true)) { show_main(&app); } }
     ON.store(on, Ordering::SeqCst);
     Ok(())
 }
@@ -118,6 +140,13 @@ mod tests {
         assert!(hooks.contains(&format!("w \"{WINDOW_MARK}\"")), "hooks.nsh opens the mark by this name");
         assert!(hooks.contains("WriteRegStr SHCTX \"${UNINSTKEY}\" \"WindowMark\" \"${VERSION}\""));
         assert!(include_str!("main.rs").contains("if !cli_run { tray::hold_window_mark(); }"));
+    }
+    #[test]
+    fn the_menu_has_words_before_the_page_says_its_own() {
+        assert_eq!([word(0), word(2)], ["Open PDFBrick", "Resume watching"]);
+        *WORDS.lock().unwrap() = ["Ouvrir", "b", "c", "d", ""].map(String::from);
+        assert_eq!([word(0), word(4)], ["Ouvrir", "paused"]);
+        *WORDS.lock().unwrap() = Default::default();
     }
     #[test]
     fn closing_hides_only_while_the_tray_is_on_and_quit_was_not_chosen() {

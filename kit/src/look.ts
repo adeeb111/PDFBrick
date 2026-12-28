@@ -2,6 +2,7 @@
 // reading all of it, and what to warn of, put in `found`: 'macros', 'locked', 'drm', 'limited' and 'cut'.
 import { strFromU8 } from 'fflate';
 import { zipDirectory } from '../../src/formats/registry';
+import { jpegEnded } from '../../src/formats/photo-meta';
 
 const ascii = (b: Uint8Array, at: number, n: number) => String.fromCharCode(...b.subarray(Math.max(0, at), Math.max(0, at) + n));
 const view = (b: Uint8Array) => new DataView(b.buffer, b.byteOffset, b.byteLength);
@@ -13,7 +14,7 @@ export async function look(kind: string, b: Uint8Array, found: Set<string>): Pro
   if (b[0] === 0xd0 && b[1] === 0xcf) return found.has('locked') || found.has('cut') ? undefined : old(kind, b, found);
   if (kind === 'mobi') { const v = view(b), at = v.getUint32(78); if (v.getUint16(at + 12)) found.add('drm'); return undefined; }
   if (ended(kind, b) === false) found.add('cut');
-  return kind === 'tiff' ? (await import('../../src/formats/tiff')).dirs(b).length || undefined : undefined;
+  return kind === 'tiff' ? (await import('../../src/formats/tiff')).tiffPages(b) || undefined : undefined;
 }
 
 async function pdf(b: Uint8Array, found: Set<string>) {
@@ -35,8 +36,9 @@ async function zip(kind: string, b: Uint8Array, found: Set<string>) {
   if (kind === 'epub') { if ((await import('../../src/formats/epub-book')).bookLocked(part('META-INF/encryption.xml'))) found.add('drm'); return undefined; }
   if (kind === 'cbz') return names.filter(n => /\.(jpe?g|png|gif|webp|bmp)$/i.test(n)).length;
   if (kind === 'vsdx') return names.filter(n => /^visio\/pages\/page\d+\.xml$/.test(n)).length;
-  if (/^od[tsp]$/.test(kind)) {
+  if (/^od[a-z]$/.test(kind)) {
     if (/encryption-data/.test(part('META-INF/manifest.xml'))) { found.add('locked'); return undefined; }
+    if (!/^od[tsp]$/.test(kind)) return undefined;
     if (kind !== 'odp') return num(new RegExp(`meta:${kind === 'ods' ? 'table' : 'page'}-count="(\\d+)"`).exec(part('meta.xml'))?.[1]);
     return part('content.xml').match(/<draw:page\b/g)?.length;
   }
@@ -65,9 +67,8 @@ async function old(kind: string, b: Uint8Array, found: Set<string>) {
 /** Whether a picture, sound or video has its end; undefined when its kind does not say. */
 export function ended(kind: string, b: Uint8Array): boolean | undefined {
   const v = view(b), n = b.length;
-  if (kind === 'png') return ascii(b, n - 1024, 1024).includes('IEND');
-  /* (phones add their own data after a JPEG's end) */
-  if (kind === 'jpeg') { for (let i = n - 2; i > Math.max(1, n - 32 * 1024 * 1024); i--) if (b[i] === 0xff && b[i + 1] === 0xd9) return true; return false; }
+  if (kind === 'png') { for (let i = 8; i + 12 <= n;) { const end = i + 12 + v.getUint32(i); if (end > n) return false; if (ascii(b, i + 4, 4) === 'IEND') return true; i = end; } return false; }
+  if (kind === 'jpeg') return jpegEnded(b);
   if (kind === 'gif') return b.subarray(-64).includes(0x3b);
   if (/^(webp|wav|avi)$/.test(kind)) { const said = v.getUint32(4, true); return said === 0xffffffff || said + 8 <= n + 1; }
   if (kind === 'bmp') { const said = v.getUint32(2, true); return said <= n || said > 0x7fffffff; }

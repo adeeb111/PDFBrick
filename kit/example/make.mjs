@@ -1,5 +1,9 @@
 // Small files for the example and the check, made here byte by byte: a PDF with words, and a PNG.
-import { deflateSync, crc32 } from 'node:zlib';
+import { deflateSync } from 'node:zlib';
+
+/** (Node's own crc32 came with 22.2: the kit has to run on 22.0 too) */
+const TABLE = Uint32Array.from({ length: 256 }, (_, n) => { for (let k = 0; k < 8; k++) n = n & 1 ? 0xedb88320 ^ (n >>> 1) : n >>> 1; return n; });
+const crc32 = b => { let c = -1; for (const x of b) c = TABLE[(c ^ x) & 255] ^ (c >>> 8); return ~c >>> 0; };
 
 /** A PDF with these pages, each a list of lines. */
 export function pdf(pages) {

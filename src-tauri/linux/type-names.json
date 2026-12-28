@@ -1,0 +1,20 @@
+{
+  "draw.io diagrams": { "fr": "Diagrammes draw.io", "es": "Diagramas de draw.io", "ar": "مخططات draw.io", "bn": "draw.io ডায়াগ্রাম", "zh_CN": "draw.io 图表" },
+  "Excalidraw drawings": { "fr": "Dessins Excalidraw", "es": "Dibujos de Excalidraw", "ar": "رسومات Excalidraw", "bn": "Excalidraw আঁকা", "zh_CN": "Excalidraw 绘图" },
+  "Mermaid flowcharts": { "fr": "Organigrammes Mermaid", "es": "Diagramas de flujo Mermaid", "ar": "مخططات انسيابية Mermaid", "bn": "Mermaid ফ্লোচার্ট", "zh_CN": "Mermaid 流程图" },
+  "Packet captures": { "fr": "Captures de paquets", "es": "Capturas de paquetes", "ar": "لقطات حزم الشبكة", "bn": "প্যাকেট ক্যাপচার", "zh_CN": "数据包捕获" },
+  "PDFBrick projects": { "fr": "Projets PDFBrick", "es": "Proyectos de PDFBrick", "ar": "مشاريع PDFBrick", "bn": "PDFBrick প্রকল্প", "zh_CN": "PDFBrick 项目" },
+  "Websites in one file (.brickweb)": { "fr": "Sites web en un fichier (.brickweb)", "es": "Sitios web en un archivo (.brickweb)", "ar": "مواقع ويب في ملف واحد (.brickweb)", "bn": "এক ফাইলে ওয়েবসাইট (.brickweb)", "zh_CN": "单文件网站 (.brickweb)" },
+  "Web archives (WACZ, WARC)": { "fr": "Archives web (WACZ, WARC)", "es": "Archivos web (WACZ, WARC)", "ar": "أرشيفات الويب (WACZ، WARC)", "bn": "ওয়েব আর্কাইভ (WACZ, WARC)", "zh_CN": "网页存档 (WACZ, WARC)" },
+  "MOBI ebooks": { "fr": "Livres numériques MOBI", "es": "Libros electrónicos MOBI", "ar": "كتب MOBI الإلكترونية", "bn": "MOBI ই-বুক", "zh_CN": "MOBI 电子书" },
+  "Bank statements (OFX, QFX)": { "fr": "Relevés bancaires (OFX, QFX)", "es": "Extractos bancarios (OFX, QFX)", "ar": "كشوف حساب مصرفية (OFX، QFX)", "bn": "ব্যাংক স্টেটমেন্ট (OFX, QFX)", "zh_CN": "银行对账单 (OFX, QFX)" },
+  "Bank statements (ISO 20022 CAMT.053)": { "fr": "Relevés bancaires (ISO 20022 CAMT.053)", "es": "Extractos bancarios (ISO 20022 CAMT.053)", "ar": "كشوف حساب مصرفية (ISO 20022 CAMT.053)", "bn": "ব্যাংক স্টেটমেন্ট (ISO 20022 CAMT.053)", "zh_CN": "银行对账单 (ISO 20022 CAMT.053)" },
+  "References (BibTeX, RIS)": { "fr": "Références (BibTeX, RIS)", "es": "Referencias (BibTeX, RIS)", "ar": "مراجع (BibTeX، RIS)", "bn": "তথ্যসূত্র (BibTeX, RIS)", "zh_CN": "参考文献 (BibTeX, RIS)" },
+  "Sequences (FASTA)": { "fr": "Séquences (FASTA)", "es": "Secuencias (FASTA)", "ar": "تسلسلات (FASTA)", "bn": "সিকোয়েন্স (FASTA)", "zh_CN": "序列 (FASTA)" },
+  "SPSS and Stata data": { "fr": "Données SPSS et Stata", "es": "Datos de SPSS y Stata", "ar": "بيانات SPSS وStata", "bn": "SPSS ও Stata ডেটা", "zh_CN": "SPSS 和 Stata 数据" },
+  "3D models (STL, OBJ, GLB)": { "fr": "Modèles 3D (STL, OBJ, GLB)", "es": "Modelos 3D (STL, OBJ, GLB)", "ar": "نماذج ثلاثية الأبعاد (STL، OBJ، GLB)", "bn": "3D মডেল (STL, OBJ, GLB)", "zh_CN": "3D 模型 (STL, OBJ, GLB)" },
+  "Camera RAW": { "fr": "Photo RAW", "es": "Foto RAW", "ar": "صورة RAW من الكاميرا", "bn": "ক্যামেরা RAW", "zh_CN": "相机 RAW" },
+  "Parquet data": { "fr": "Données Parquet", "es": "Datos Parquet", "ar": "بيانات Parquet", "bn": "Parquet ডেটা", "zh_CN": "Parquet 数据" },
+  "Browser network logs (HAR)": { "fr": "Journaux réseau du navigateur (HAR)", "es": "Registros de red del navegador (HAR)", "ar": "سجلات شبكة المتصفح (HAR)", "bn": "ব্রাউজারের নেটওয়ার্ক লগ (HAR)", "zh_CN": "浏览器网络日志 (HAR)" },
+  "Graphs (GraphML, GEXF)": { "fr": "Graphes (GraphML, GEXF)", "es": "Grafos (GraphML, GEXF)", "ar": "رسوم بيانية (GraphML، GEXF)", "bn": "গ্রাফ (GraphML, GEXF)", "zh_CN": "图数据 (GraphML, GEXF)" }
+}

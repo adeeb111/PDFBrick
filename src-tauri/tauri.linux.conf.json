@@ -38,7 +38,15 @@
           "xdg-utils",
           "cups-client",
           "fonts-noto-core",
-          "fonts-noto-cjk"
+          "fonts-noto-cjk",
+          "hunspell-en-us",
+          "hunspell-fr",
+          "hunspell-es",
+          "hunspell-ar",
+          "hunspell-bn",
+          "hunspell-de-de",
+          "hunspell-pt-br",
+          "hunspell-it"
         ],
         "desktopTemplate": "linux/pdfbrick.desktop",
         "changelog": "../CHANGELOG.md",
@@ -47,16 +55,23 @@
           "/usr/share/icons/hicolor/256x256/apps/pdfbrick.png": "icons/128x128@2x.png",
           "/usr/share/icons/hicolor/256x256/mimetypes/application-x-pdfbrick-project.png": "icons/files/brick.png",
           "/usr/share/icons/hicolor/256x256/mimetypes/application-x-pdfbrick-website.png": "icons/files/brick.png",
+          "/usr/share/metainfo/com.pdfbrick.PDFBrick.metainfo.xml": "linux/pdfbrick.metainfo.xml",
           "/usr/share/doc/pdfbrick/copyright": "linux/copyright",
+          "/usr/share/doc/pdfbrick/LICENSE": "../LICENSE",
           "/usr/share/doc/pdfbrick/NOTICE": "../NOTICE",
-          "/usr/share/doc/pdfbrick/THIRD-PARTY-NOTICES.md": "../THIRD-PARTY-NOTICES.md"
+          "/usr/share/doc/pdfbrick/THIRD-PARTY-NOTICES.md": "../THIRD-PARTY-NOTICES.md",
+          "/usr/share/doc/pdfbrick/THIRD-PARTY-LICENSES.txt": "../THIRD-PARTY-LICENSES.txt",
+          "/usr/share/doc/pdfbrick/sbom.cdx.json": "../sbom.cdx.json"
         }
       },
       "appimage": {
         "files": {
+          "/usr/share/metainfo/com.pdfbrick.PDFBrick.metainfo.xml": "linux/pdfbrick.metainfo.xml",
           "/usr/share/doc/pdfbrick/LICENSE": "../LICENSE",
           "/usr/share/doc/pdfbrick/NOTICE": "../NOTICE",
-          "/usr/share/doc/pdfbrick/THIRD-PARTY-NOTICES.md": "../THIRD-PARTY-NOTICES.md"
+          "/usr/share/doc/pdfbrick/THIRD-PARTY-NOTICES.md": "../THIRD-PARTY-NOTICES.md",
+          "/usr/share/doc/pdfbrick/THIRD-PARTY-LICENSES.txt": "../THIRD-PARTY-LICENSES.txt",
+          "/usr/share/doc/pdfbrick/sbom.cdx.json": "../sbom.cdx.json"
         }
       }
     }

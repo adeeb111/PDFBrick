@@ -8,7 +8,7 @@ const now = { fail: '' as '' | 'add' | 'records' | 'list', records: [] as string
 const S: Store = {
   folders: true, make: async () => null, forget: async () => {}, read: async () => new Uint8Array([1]),
   list: async () => { if (now.fail === 'list') throw NO; return [{ id: 'w', name: 'Shared', path: '/srv/shared' }]; },
-  records: async () => { if (now.fail === 'records') throw NO; return now.records; },
+  records: async () => { if (now.fail === 'records') throw NO; return now.records.map((text, i) => ({ name: `${i}.json`, text })); },
   add: async (_s, file, bytes, record) => { if (now.fail === 'add') throw NO; if (record) now.records.push(new TextDecoder().decode(bytes)); return file; },
 };
 vi.mock('../src/together/store', () => ({ store: () => S }));

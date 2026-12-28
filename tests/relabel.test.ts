@@ -4,7 +4,7 @@
 import { afterEach, expect, it } from 'vitest';
 import { setLang } from '../src/i18n/i18n';
 import { speaking } from '../src/i18n/relabel';
-import { t } from '../src/i18n/say';
+import { t, tn } from '../src/i18n/say';
 
 const change = async (l: 'en' | 'ar' | 'fr') => { await setLang(l); document.dispatchEvent(new Event('pdfbrick-lang')); };
 afterEach(async () => { await change('en'); document.body.innerHTML = ''; });
@@ -35,4 +35,14 @@ it('an open sheet turns round with the language', async () => {
   expect(el.querySelector('.grid')!.contains(document.activeElement)).toBe(true); /* Ctrl+S is heard at once */
   await change('en');
   expect([tab.textContent, cell().left !== '', cell().right]).toEqual(['Home', true, '']);
+});
+
+it('the button that counts the open sheets follows the language', async () => {
+  const { openSheet } = await import('../src/office/sheet');
+  for (const n of ['a.csv', 'b.csv']) openSheet({ name: n, bytes: new TextEncoder().encode('Name\nA') });
+  await new Promise(r => setTimeout(r, 50));
+  const titles = () => [...document.querySelectorAll<HTMLElement>('.sheetapp [data-c="switch"]')].map(b => b.title);
+  expect(titles()).toEqual(['2 sheets open', '2 sheets open']);
+  await change('fr');
+  expect(titles()).toEqual(Array(2).fill(tn(2, '{n} sheet open', '{n} sheets open'))); expect(titles()[0]).not.toBe('2 sheets open');
 });

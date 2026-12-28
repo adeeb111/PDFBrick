@@ -1,9 +1,11 @@
 # Testing PDFBrick
 
-## Get a tester build (no admin rights needed)
+## Get a tester build
 
 Every push to `main` or to a `dev-<version>` branch (the one being worked on, for example `dev-1.1`) builds PDFBrick
-for Windows, except one that changes only the website, `docs/` or `.md` files. There are two places to get it:
+for Windows and Linux, except one that changes only the website, `docs/` or `.md` files. There are two places to get it.
+
+### On Windows (no admin rights needed)
 
 | | Tester build (any push) | Release (a published version) |
 | --- | --- | --- |
@@ -14,9 +16,30 @@ for Windows, except one that changes only the website, `docs/` or `.md` files. T
 1. Download `PDFBrick-Setup.exe` (unzip `pdfbrick-windows` first for a tester build).
 2. Check it: in PowerShell, `Get-FileHash PDFBrick-Setup.exe` must show the same SHA-256 as the first word of
    `PDFBrick-Setup.exe.sha256`.
-3. Double-click it. It installs for your user only. Tester builds are not signed (releases are), so Windows may say
+3. Double-click it. It installs for your user only. Tester builds are not signed (finished versions are), so Windows may say
    the publisher is unknown: choose **More info**, then **Run anyway**.
 4. Windows 10 and 11 already have WebView2. If it is missing, the installer adds it for your user.
+
+### On Linux (beta), a Raspberry Pi too
+
+The same pushes build it under **Actions → Linux build**; a release has the files themselves.
+
+| Artifact | Inside, each with its `.sha256` |
+| --- | --- |
+| `pdfbrick-linux-x64` | `PDFBrick-linux-x64.deb`, `PDFBrick-linux-x64.AppImage` |
+| `pdfbrick-linux-arm64` (Raspberry Pi OS 64-bit) | `PDFBrick-linux-arm64.deb`, `PDFBrick-linux-arm64.AppImage` |
+| `pdfbrick-linux-kit` | `PDFBrick-kit.tar.gz`, for programs; needs Node 22 |
+
+1. Check it, in the folder it is in: `sha256sum -c PDFBrick-linux-x64.deb.sha256` says OK. For a release's file,
+   `gh attestation verify PDFBrick-linux-x64.deb --repo adeeb111/PDFBrick` shows which commit made it. Linux files are not
+   signed.
+2. The .deb (Ubuntu 22.04, Debian 12 or newer; asks for your password): `sudo apt install ./PDFBrick-linux-x64.deb`. The same line updates
+   it. To remove it: `sudo apt remove pdfbrick`. Your settings stay.
+3. The AppImage (no admin rights, nothing installed): `chmod +x PDFBrick-linux-x64.AppImage`, then
+   `./PDFBrick-linux-x64.AppImage`. Without FUSE, put `APPIMAGE_EXTRACT_AND_RUN=1 ` in front of it.
+4. The kit: `tar xzf PDFBrick-kit.tar.gz`, then follow `pdfbrick-kit/README.md`.
+
+### Both
 
 There is no portable ZIP. The `benchmarks` artifact next to `pdfbrick-windows` has that build's speed and memory
 numbers. To try it in a browser: `npm ci`, `npm run dev`, then open http://localhost:1420. In a browser, installed
@@ -38,13 +61,23 @@ fonts, Office to PDF and the phone link are not available.
 | Office files (1.1) | Double-click a .docx and choose PDFBrick in Windows' list. Edit, Ctrl+S: it saves back into the .docx. One with comments asks first, Save a copy the default. Change the file in Word meanwhile: the save asks, never overwrites. |
 | Updates (1.1) | Settings › About › Check for updates: online it says the newest version (or Get it); offline it says so. |
 | Learn cards (1.1) | On a tool's page, Learn how this tool works: pictures, steps, While it runs, If it fails. On a phone it is a sheet: swipe down. Try dark mode and another accent colour. |
+| Linux: opening | Double-click a PDF, a .docx, a .heic and a .brick in the file manager. Settings: make PDFBrick the app for PDFs, and start it at sign-in; log out and in again. Then remove it: nothing of it is left in the menu. |
+| Linux: printing | Settings of the printer (paper, both sides, pages) on a real printer, through CUPS. Cancel a job. |
+| Linux: AI key | Add an AI service's key, close PDFBrick, open it: the key is there (GNOME's or KDE's password store). Without a store, PDFBrick says that it keeps the key only until it closes. |
+| Linux: Office to PDF | With LibreOffice installed, turn a .docx and a .pptx into PDFs. |
+| Linux: the AppImage | The same on a system that is not Ubuntu or Debian. Move the file, start it again, open a PDF with it. |
+| Raspberry Pi | A long PDF, a 12-megapixel photo, a window on a small screen. |
 | Everything else | New documents, sheets and slides; Edit, Draw, Tools, Inspect, Present, the phone link, recovery after closing PDFBrick by force. |
 
 ## Automatic checks
 
 - `npm test`: unit, round-trip (Word, Excel, PowerPoint), damaged-file and 5G decoding tests.
-- `npm run bench`: big synthetic files through each reader against speed and memory budgets (`bench/results.md`).
-  The Windows build runs both and stops if either fails.
+- `npm run bench`: big synthetic files (CSV, Excel, HAR, GraphML, GEDCOM, CAMT, OPML, XML, CBZ, paper tables, a project)
+  against speed and memory budgets (`bench/results.md`). The Windows build runs both and stops if either fails.
+- `kit/example/check.mjs`: every function of the built kit, 300 PDF pages and a 12-megapixel picture against budgets.
+  GitHub runs it on Linux x64 and ARM64.
+- `scripts/linux-check.sh`: the .deb and the AppImage on clean Debian 12 and 13 and Ubuntu 22.04 and 24.04, x64 and ARM64:
+  installed, updated, a PDF seen on the screen, removed. No check prints on paper or uses a real desktop or Raspberry Pi.
 
 ## Known limits
 
@@ -66,5 +99,7 @@ fonts, Office to PDF and the phone link are not available.
 - **Page tools and drawings:** rotate, remove and reorder pages first flatten editable drawings and text boxes into
   the pages (PDFBrick asks). Undo brings them back until the file is closed.
 
-Report a bug with: what you did, what you expected, what happened, and the file if you can share it. Never send
+- **Linux (beta):** no scanning from a scanner, no Microsoft Office, no right-click menu entries.
+
+Report a bug (Settings › Report a problem fills in the version and the system) with: what you did, what you expected, what happened, and the file if you can share it. Never send
 customer documents.

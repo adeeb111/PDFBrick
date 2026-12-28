@@ -8,7 +8,7 @@ export interface Item { text: string; depth: number }
 export type Flow = { boxes: string[]; labels: string[] } | { arrows: { a: string; label: string; b: string }[] };
 export type Part =
   | { k: 'text'; text: string }
-  | { k: 'list'; ordered: boolean; items: Item[] }
+  | { k: 'list'; ordered: boolean; items: Item[]; /** steps that came before its first (it starts at 5) */ from?: number }
   | { k: 'table'; rows: string[][] }
   | { k: 'code'; lang: string; text: string }
   /** `src`: a diagram as it was kept, until it is changed */
@@ -81,7 +81,7 @@ export function sheetsOf(pages: Page[]): Sheet[] {
       const last = parts[parts.length - 1];
       /* paragraphs one after the other are lines of one box */
       if (b.k === 'p' && para && last?.k === 'text') last.text += `\n${b.text}`;
-      else parts.push(b.k === 'p' ? { k: 'text', text: b.text } : b.k === 'list' ? { k: 'list', ordered: b.ordered, items: b.items.map(i => ({ ...i })) }
+      else parts.push(b.k === 'p' ? { k: 'text', text: b.text } : b.k === 'list' ? { k: 'list', ordered: b.ordered, items: b.items.map(i => ({ ...i })), ...(b.from ? { from: b.from } : {}) }
         : b.k === 'table' ? { k: 'table', rows: [b.head, ...b.rows].map(r => [...r]) } : b.k === 'code' ? { k: 'code', lang: b.lang, text: b.text }
         : b.k === 'flow' ? { k: 'flow', flow: readFlow(b.src), src: b.src } : { k: 'callout', kind: b.kind, text: b.text.join('\n') });
       para = b.k === 'p';
@@ -101,7 +101,7 @@ const flowSrc = (p: Part & { k: 'flow' }) => p.src ?? writeFlow(p.flow);
 function partMarks(p: Part): string[] {
   switch (p.k) {
     case 'text': return lines(p.text).flatMap((l, i) => [...(i ? [''] : []), lead(l, MARK)]);
-    case 'list': { let n = 0; return p.items.map(i => `${'  '.repeat(i.depth)}${p.ordered ? `${i.depth ? n || 1 : ++n}.` : '-'} ${i.text.replace(/\n/g, ' ')}`); }
+    case 'list': { let n = p.from ?? 0; return p.items.map(i => `${'  '.repeat(i.depth)}${p.ordered ? `${i.depth ? n || 1 : ++n}.` : '-'} ${i.text.replace(/\n/g, ' ')}`); }
     case 'table': return p.rows.map(r => `| ${r.map(c => lead(c.replace(/\n/g, ' ').trim(), /^:?-{2,}:?$/).replaceAll('|', `${G}|`)).join(' | ')} |`);
     case 'code': case 'flow': {
       /* (a fence longer than any run of backticks inside) */
@@ -144,7 +144,7 @@ export function pagesFrom(sheets: Sheet[]): { pages: Page[]; places: string[] } 
   const block = (b: Part): Block[] => {
     switch (b.k) {
       case 'text': return lines(b.text).map(text => ({ k: 'p', text }));
-      case 'list': { const items = b.items.filter(i => said(i.text)); return items.length ? [{ k: 'list', ordered: b.ordered, items }] : []; }
+      case 'list': { const items = b.items.filter(i => said(i.text)); return items.length ? [{ k: 'list', ordered: b.ordered, items, ...(b.from ? { from: b.from } : {}) }] : []; }
       case 'table': return b.rows.some(r => r.some(said)) ? [{ k: 'table', head: b.rows[0], rows: b.rows.slice(1) }] : [];
       case 'code': return b.text.trim() ? [{ k: 'code', lang: b.lang, text: b.text.trimEnd() }] : [];
       case 'flow': { const src = flowSrc(b); return src.trim() ? [{ k: 'flow', src }] : []; }

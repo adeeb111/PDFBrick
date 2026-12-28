@@ -25,6 +25,15 @@ describe('on Linux', () => {
     for (const [h, x] of all) { expect(`${h}\n${x}`).not.toMatch(/\bWindows\b(?!-)|\.exe\b/); }
     expect(all.filter(([, x]) => x.trim()).length).toBeGreaterThan(all.length * 0.9);
   });
+  it('what a screen reader reads of a drawing names no Office either', () => {
+    for (const [id, h] of Object.entries(HOW)) for (const svg of [...h.figs.map(f => f[0]), h.steps]) for (const [, s] of hereDrawing(svg).matchAll(/aria-label="([^"]*)"/g)) expect(s, id).not.toMatch(WRONG);
+  });
+  it('Ask offers no scanner, and says how a tool is run, the system it needs and what 1.4 brings here', () => {
+    const say = (f: string) => partsOf(readFileSync(f, 'utf8'), f === 'CHANGELOG.md').map(([, x]) => hereText(x)).join('\n'), how = say('HOW-TO-USE.md');
+    expect(how).not.toMatch(/No Office on the PC\?\s*$/m); expect(how).toContain('pdfbrick run TOOL in.pdf runs a tool with no window'); expect(how).toMatch(/Scan Studio[^\n]*Phone or pictures to PDF$/m);
+    expect(how).toContain('pdfbrick --markdown FILE'); expect(say('CHANGELOG.md')).toMatch(/- Anything to Markdown[^\n]*: in Tools and with pdfbrick --markdown\.$/m);
+    expect(say('docs/THEORY-OF-EVERYTHING.md')).toContain('AppImage needs no installing'); expect(say('README.md')).toContain('1.4 is in beta');
+  });
   it('a file can have any name Linux takes', () => {
     for (const ok of ['CON.pdf', 'a:b?.pdf', '"x" <1>.pdf']) expect(nameProblem(ok, '.pdf'), ok).toBeNull();
     for (const [bad, why] of [['a/b.pdf', 'letters'], ['a\0b.pdf', 'letters'], ['.x.pdf', 'dots'], ['x.txt', 'ending'], ['', 'length']]) expect(nameProblem(bad, '.pdf'), bad).toBe(why);

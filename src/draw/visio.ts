@@ -5,6 +5,7 @@ import { strFromU8 } from 'fflate';
 import { safeUnzip, parseSafeXml } from '../formats/zip';
 import { uid, mapInk, type DBox, type DPage } from './model';
 import { textWidth } from './display';
+import { Left } from './left';
 import { t, tn } from '../i18n/i18n';
 
 const xml = (s: string) => parseSafeXml(s);
@@ -92,6 +93,7 @@ export function readVsdx(bytes: Uint8Array): VisioPage[] {
   if (list.length > 50) visioNotes.push(tn(list.length - 50, '{n} page after the first 50', '{n} pages after the first 50'));
   if (backs.length > 10) visioNotes.push(tn(backs.length - 10, '{n} background page after the first 10 (title blocks or borders on the pages that use them)', '{n} background pages after the first 10 (title blocks or borders on the pages that use them)'));
   const out: VisioPage[] = [], bgDone = new Map<string, { page: DPage; h: number }>();
+  const lost = new Left();
   let turned = 0, hidden = 0, outlined = 0, tiny = 0, big = 0;
   for (const pg of [...backs.slice(0, 10), ...list.slice(0, 50)]) {
     // a page part's own relationships sit beside it in _rels, whatever the part is called
@@ -103,9 +105,9 @@ export function readVsdx(bytes: Uint8Array): VisioPage[] {
     const offLayers = new Set(kids(kids(pg.ps, 'Section').find(x => x.getAttribute('N') === 'Layer') ?? null, 'Row')
       .filter(r => kids(r, 'Cell').find(x => x.getAttribute('N') === 'Visible')?.getAttribute('V') === '0').map(r => r.getAttribute('IX') ?? ''));
     type Up = { x: number; y: number };
-    const boxes: (Omit<DBox, 'x' | 'y'> & Up & { key: string; pt?: number })[] = [], texts: { text: string; cx: number; cy: number; pt?: number; color?: string | null }[] = [];
-    const pics: { src: string; x: number; y: number; w: number; h: number }[] = [], oneD: Record<string, { a: [number, number]; b: [number, number]; label: string; color: string | null; dash: '' | 'dash' | 'dot'; arrow: '' | 'to' | 'from' | 'both'; width: number; bends: boolean; off: boolean; pt?: number; big?: boolean }> = {};
-    const lines: { pts: [number, number][]; col: string; width: number; fill?: string; dash: '' | 'dash' | 'dot' }[] = [];
+    const boxes: (Omit<DBox, 'x' | 'y'> & Up & { key: string; pt?: number })[] = [], texts: { text: string; cx: number; cy: number; pt?: number; color?: string | null; b?: true }[] = [];
+    const pics: { src: string; x: number; y: number; w: number; h: number }[] = [], oneD: Record<string, { a: [number, number]; b: [number, number]; label: string; color: string | null; dash: '' | 'dash' | 'dot'; arrow: '' | 'to' | 'from' | 'both'; width: number; bends: boolean; off: boolean; pt?: number; big?: boolean; op?: number }> = {};
+    const lines: { pts: [number, number][]; col: string; width: number; fill?: string; dash: '' | 'dash' | 'dot'; op?: number }[] = [];
     let skipped = 0;
     // mParent: the master of the group being walked, mGroup: that group's own shape in the master (its subshapes are
     // found there by MasterShape), T: from the group's coordinates to the page's
@@ -146,15 +148,27 @@ export function readVsdx(bytes: Uint8Array): VisioPage[] {
         const pt = (() => { const v = parseFloat(ch('Size') ?? ''); if (isNaN(v)) return undefined; if (label && Math.round(v * 72) > 48 && (c('BeginX') == null || c('EndX') == null)) big++; /* a connector's words are counted when they come in as words (below) */ return Math.max(6, Math.min(48, Math.round(v * 72))); })();
         const lw = (() => { const v = parseFloat(c('LineWeight') ?? ''); return isNaN(v) ? 1.5 : Math.max(0.5, Math.min(8, v * 72)); })();
         const lineCol = c('LinePattern') === '0' ? null : col(c('LineColor')) ?? '#000000', pat = Number(c('LinePattern') ?? 1), dash: '' | 'dash' | 'dot' = pat === 3 || pat === 10 ? 'dot' : pat >= 2 ? 'dash' : '';
+        // bold and slanted words, how solid it is, and its data; what Draw has no place for is counted by its name
+        const style = parseInt(ch('Style') ?? '', 10), firm: { b?: boolean; i?: boolean } = Number.isFinite(style) ? { b: (style & 1) === 1, ...(style & 2 ? { i: true } : {}) } : {}, strong = firm.b ? { b: true as const } : {};
+        const solid = (n: string) => { const v = Math.round((1 - num(n, 0)) * 100) / 100; return v < 1 ? { op: Math.max(0, v) } : {}; };
+        const listed = (e: Element | null, n: string) => kids(kids(e, 'Section').find(x => x.getAttribute('N') === n) ?? null, 'Row').filter(r => r.getAttribute('Del') !== '1');
+        const given = new Map<string, { k?: string; v?: string }>();
+        for (const e of [ms, sh]) for (const r of listed(e, 'Property')) { const id0 = r.getAttribute('N') ?? r.getAttribute('IX') ?? '', q = given.get(id0) ?? {}, k = cell(r, 'Label'), v = cell(r, 'Value'); given.set(id0, { k: k?.trim() || q.k, v: v === null ? q.v : v.trim() }); }
+        const props: Record<string, string> = Object.fromEntries([...given].flatMap(([id0, q]) => (q.v ? [[q.k || id0, q.v]] : [])));
+        const lose = () => { if (Object.keys(props).length) lost.add('data'); if (firm.i && label) lost.add('italic'); };
+        if (listed(sh, 'Hyperlink').length || listed(ms, 'Hyperlink').length) lost.add('web');
+        if (num('ShdwPattern', 0) > 0) lost.add('shadow');
+        if (num('FillPattern', 1) > 1 || c('FillGradientEnabled') === '1') lost.add('shade');
         // a shape's geometry rows, its own or its master's (the sections that are shown)
         const geoSecs = (e: Element | null) => kids(e, 'Section').filter(x => x.getAttribute('N') === 'Geometry' && kids(x, 'Cell').find(q => q.getAttribute('N') === 'NoShow')?.getAttribute('V') !== '1');
         const secs = geoSecs(sh).length ? geoSecs(sh) : geoSecs(ms);
         const rows = secs.flatMap(g => kids(g, 'Row'));
         if (c('BeginX') != null && c('EndX') != null) {
+          lose();
           const ba = Number(c('BeginArrow')) > 0, ea = Number(c('EndArrow')) > 0;
           // a connector drawn with bends (more than two points) comes in as a right-angle line
           const bends = rows.filter(r => /^(Rel)?(MoveTo|LineTo)$/.test(r.getAttribute('T') ?? '')).length > 2;
-          oneD[id] = { a: app(T, num('BeginX', 0), num('BeginY', 0)), b: app(T, num('EndX', 0), num('EndY', 0)), label, color: lineCol, dash, arrow: ea && ba ? 'both' : ea ? 'to' : ba ? 'from' : '', width: lw, bends, off: c('LinePattern') === '0', pt, big: !!label && Math.round(parseFloat(ch('Size') ?? '') * 72) > 48 };
+          oneD[id] = { a: app(T, num('BeginX', 0), num('BeginY', 0)), b: app(T, num('EndX', 0), num('EndY', 0)), label, color: lineCol, dash, arrow: ea && ba ? 'both' : ea ? 'to' : ba ? 'from' : '', width: lw, bends, off: c('LinePattern') === '0', pt, ...solid('LineColorTrans'), big: !!label && Math.round(parseFloat(ch('Size') ?? '') * 72) > 48 };
           continue;
         }
         if (sh.getAttribute('Type') === 'Foreign') {
@@ -165,33 +179,38 @@ export function readVsdx(bytes: Uint8Array): VisioPage[] {
         }
         if (!square) turned++;
         if (sh.getAttribute('Type') === 'Group' && kid(sh, 'Shapes')) {
+          lose();
           const msub = own ? own.sh : subId ? ms : mGroup;
           walk(kid(sh, 'Shapes'), S, M, msub, depth + 1);
-          if (label) texts.push({ text: label, cx, cy, pt, color: col(ch('Color')) });
+          if (label) texts.push({ text: label, cx, cy, pt, color: col(ch('Color')), ...strong });
           continue;
         }
         // geometry made of straight lines that is not the shape's rectangle: an open line (a bracket) is drawn as lines
         // with no fill, a closed outline (a triangle) as that outline, filled; a diamond stays a diamond box
         const path = outline(secs, w, h);
         const fill = c('FillPattern') === '0' || path?.noFill ? null : col(c('FillForegnd'));
-        if (!fill && !lineCol) { if (label) texts.push({ text: label, cx, cy, pt, color: col(ch('Color')) }); continue; }
+        if (!fill && !lineCol) { lose(); if (label) texts.push({ text: label, cx, cy, pt, color: col(ch('Color')), ...strong }); continue; }
+        /* one opacity a shape: its fill's when it has one, else its line's */
+        const seen = solid(fill ? 'FillForegndTrans' : 'LineColorTrans'), more = { ...firm, ...seen, ...(Object.keys(props).length ? { props } : {}) };
         /* measured on the paper: a scaled drawing's units are larger than they print */
         if (!label && !fill && w * h * scale * scale < 0.02) { tiny++; continue; }
         if (path && path.kind === 'diamond' && !path.open) {
-          boxes.push({ key: id, id: uid('DB:'), text: label, shape: 'diamond', x: left, y: bottom + ph, w: pw, h: ph, color: lineCol ?? fill ?? '#1F5FD6', fill: fill ?? '#FFFFFF', pt });
+          boxes.push({ key: id, id: uid('DB:'), text: label, shape: 'diamond', x: left, y: bottom + ph, w: pw, h: ph, color: lineCol ?? fill ?? '#1F5FD6', fill: fill ?? '#FFFFFF', pt, ...more });
           continue;
         }
         if (path && path.kind === 'other') {
-          outlined++;
-          for (const sub of path.subs) lines.push({ pts: sub.pts.map(q => app(S, q[0], q[1])), col: lineCol ?? fill!, width: lineCol ? lw : 0.5, dash, ...(fill && !sub.open && !path.noFill ? { fill } : {}) });
-          if (label) texts.push({ text: label, cx, cy, pt, color: col(ch('Color')) });
+          outlined++; lose();
+          for (const sub of path.subs) lines.push({ pts: sub.pts.map(q => app(S, q[0], q[1])), col: lineCol ?? fill!, width: lineCol ? lw : 0.5, dash, ...seen, ...(fill && !sub.open && !path.noFill ? { fill } : {}) });
+          if (label) texts.push({ text: label, cx, cy, pt, color: col(ch('Color')), ...strong });
           continue;
         }
         // an ellipse by its geometry (a row of type Ellipse); by the master's name only when the shape has no geometry
         const ellipse = rows.length ? rows.some(r => r.getAttribute('T') === 'Ellipse') : /ellipse|circle/i.test(M?.name ?? '');
         const flow = ellipse ? null : flowShape(M?.name ?? '');
         const kind = flow ? { shape: flow } : shapeOf(`${M?.name ?? ''} ${label}`, ellipse);
-        boxes.push({ key: id, id: uid('DB:'), text: label, ...kind, x: left, y: bottom + ph, w: pw, h: ph, color: lineCol ?? fill ?? '#1F5FD6', fill: fill ?? (path?.noFill ? 'none' : '#FFFFFF'), pt });
+        /* (arcs and other curves: a box with straight sides stands for it) */
+        if (!path && kind.shape === 'box' && !('icon' in kind && kind.icon)) lost.add('curve');
+        boxes.push({ key: id, id: uid('DB:'), text: label, ...kind, x: left, y: bottom + ph, w: pw, h: ph, color: lineCol ?? fill ?? '#1F5FD6', fill: fill ?? (path?.noFill ? 'none' : '#FFFFFF'), pt, ...more });
       }
     };
     walk(kid(doc.documentElement, 'Shapes'), [1, 0, 0, 1, 0, 0], null, null);
@@ -219,17 +238,17 @@ export function readVsdx(bytes: Uint8Array): VisioPage[] {
       const under = (q: [number, number]) => { const pp = P(q[0], q[1]); return page.boxes.find(x => Math.abs(x.x - pp.x) <= x.w / 2 + 2 && Math.abs(x.y - pp.y) <= x.h / 2 + 2)?.id; };
       const g = glue[id] ?? {}, glued = !!(g.a || g.b);
       const a = (g.a && ids.get(g.a)) || (glued ? under(d.a) : undefined), b = (g.b && ids.get(g.b)) || (glued ? under(d.b) : undefined);
-      if (a && b) page.links.push({ id: uid('DL:'), a, b, color: d.color ?? '#16181D', width: d.width, curve: d.bends ? 'elbow' : '', dash: d.dash, arrow: d.arrow, ...(d.label ? { label: d.label } : {}) });
+      if (a && b) page.links.push({ id: uid('DL:'), a, b, color: d.color ?? '#16181D', width: d.width, curve: d.bends ? 'elbow' : '', dash: d.dash, arrow: d.arrow, ...(d.op !== undefined ? { op: d.op } : {}), ...(d.label ? { label: d.label } : {}) });
       else {
-        page.ink.push({ id: uid('K:'), col: d.color ?? '#16181D', kind: d.arrow ? 'arrow' : 'pen', straight: true, ...(d.dash ? { dash: d.dash } : {}), pts: [[p1.x, p1.y, d.width], [p2.x, p2.y, d.width]] });
+        page.ink.push({ id: uid('K:'), col: d.color ?? '#16181D', kind: d.arrow ? 'arrow' : 'pen', straight: true, ...(d.dash ? { dash: d.dash } : {}), ...(d.op !== undefined ? { op: d.op } : {}), pts: [[p1.x, p1.y, d.width], [p2.x, p2.y, d.width]] });
         if (d.label) { page.texts.push({ id: uid('DT:'), text: d.label, x: (p1.x + p2.x) / 2, y: (p1.y + p2.y) / 2, size: d.pt ?? 10, color: '#16181D' }); if (d.big) big++; }
       }
     }
-    for (const l of lines) page.ink.push({ id: uid('K:'), col: l.col, kind: 'pen', straight: true, ...(l.dash ? { dash: l.dash } : {}), ...(l.fill ? { fill: l.fill } : {}), pts: l.pts.map(q => { const pp = P(q[0], q[1]); return [pp.x, pp.y, l.width] as [number, number, number]; }) });
+    for (const l of lines) page.ink.push({ id: uid('K:'), col: l.col, kind: 'pen', straight: true, ...(l.dash ? { dash: l.dash } : {}), ...(l.fill ? { fill: l.fill } : {}), ...(l.op !== undefined ? { op: l.op } : {}), pts: l.pts.map(q => { const pp = P(q[0], q[1]); return [pp.x, pp.y, l.width] as [number, number, number]; }) });
     // words on their own are centred in their shape, as Visio shows them
     for (const t of texts) {
       const size = t.pt ?? 10, rows = t.text.split('\n'), c0 = P(t.cx, t.cy), wide = Math.max(...rows.map(r => textWidth(r, size, false)));
-      page.texts.push({ id: uid('DT:'), text: t.text, x: c0.x - wide / 2, y: c0.y - ((rows.length - 1) * size * 1.3) / 2 + size * 0.35, size, color: t.color ?? '#16181D' });
+      page.texts.push({ id: uid('DT:'), text: t.text, x: c0.x - wide / 2, y: c0.y - ((rows.length - 1) * size * 1.3) / 2 + size * 0.35, size, color: t.color ?? '#16181D', ...(t.b ? { b: true } : {}) });
     }
     for (const p of pics) { const tl = P(p.x, p.y); page.pics.push({ id: uid('DP:'), x: tl.x, y: tl.y, w: p.w * k, h: p.h * k, src: p.src }); }
     if (pg.bg) { bgDone.set(pg.id, { page, h: H * k }); continue; }
@@ -252,6 +271,7 @@ export function readVsdx(bytes: Uint8Array): VisioPage[] {
   if (outlined) visioNotes.push(tn(outlined, '{n} shape with an outline of their own, kept as lines (they cannot be resized as boxes)', '{n} shapes with an outline of their own, kept as lines (they cannot be resized as boxes)'));
   if (tiny) visioNotes.push(tn(tiny, '{n} tiny shape with no fill and no words, left out', '{n} tiny shapes with no fill and no words, left out'));
   if (big) visioNotes.push(tn(big, '{n} text larger than 48 pt, shown at 48 pt', '{n} texts larger than 48 pt, shown at 48 pt'));
+  if (lost.list) visioNotes.push(lost.list);
   if (!out.length) throw new Error(t('no page in this drawing'));
   return out;
 }

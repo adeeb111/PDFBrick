@@ -27,6 +27,42 @@ pub fn show_page(request: Request<'_>) -> Result<u64, String> {
     Ok(id)
 }
 
+/// Checks the spelling of what is written in this language ("fr"), with the system's dictionaries; whether there is one.
+/// WebView2 does it by itself; WebKitGTK checks nothing until it is told to, and knows one language for the whole window.
+#[tauri::command]
+pub async fn spell_in(app: tauri::AppHandle, lang: String) -> Result<bool, String> {
+    #[cfg(target_os = "linux")]
+    {
+        use tauri::Manager;
+        if lang.is_empty() || lang.len() > 8 || !lang.bytes().all(|b| b.is_ascii_lowercase()) { return Err("Not a language.".into()); }
+        let dictionary = dictionary(&lang, &["/usr/share/hunspell", "/usr/share/myspell", "/usr/share/myspell/dicts"], &std::env::var("LANG").unwrap_or_default()).unwrap_or(lang);
+        let (tell, told) = std::sync::mpsc::channel();
+        app.get_webview_window("main").ok_or("There is no window.")?.with_webview(move |w| {
+            use webkit2gtk::{WebContextExt, WebViewExt};
+            let known = w.inner().context().is_some_and(|c| {
+                c.set_spell_checking_languages(&[&dictionary]);
+                /* (those it found a dictionary for) */
+                let known = !c.spell_checking_languages().is_empty();
+                c.set_spell_checking_enabled(known);
+                known
+            });
+            let _ = tell.send(known);
+        }).map_err(|e| e.to_string())?;
+        crate::limits::within(crate::limits::LOOK, Err("The window does not answer.".into()), move || told.recv().map_err(|e| e.to_string())).await
+    }
+    #[cfg(not(target_os = "linux"))]
+    { let _ = (app, lang); Ok(true) }
+}
+/// The dictionary for a language among those installed ("fr" or "fr_CA"): the one of the person's own country, else the
+/// language's usual one, else the first.
+#[cfg(target_os = "linux")]
+fn dictionary(lang: &str, places: &[&str], own: &str) -> Option<String> {
+    let mut all: Vec<String> = places.iter().flat_map(|p| std::fs::read_dir(p).into_iter().flatten().flatten()).filter_map(|e| Some(e.file_name().to_str()?.strip_suffix(".dic")?.to_string())).filter(|n| n == lang || n.strip_prefix(lang).is_some_and(|r| r.len() == 3 && r.starts_with('_'))).collect();
+    all.sort();
+    let usual = match lang { "en" => "en_US".to_string(), "ar" => "ar".into(), "bn" => "bn_BD".into(), l => format!("{l}_{}", l.to_uppercase()) };
+    [own.split(['.', '@']).next().unwrap_or("").to_string(), usual].into_iter().find(|n| all.contains(n)).or_else(|| all.into_iter().next())
+}
+
 /// Opens a web page the person chose in the PC's own web browser.
 #[tauri::command]
 pub fn open_page(app: tauri::AppHandle, path: String) -> Result<(), String> {
@@ -61,6 +97,16 @@ pub fn answer(path: &str) -> Response<Vec<u8>> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn a_language_has_the_dictionary_of_the_persons_country_first() {
+        let d = std::env::temp_dir().join(format!("pdfbrick-words-{}", crate::runs::new_name()));
+        std::fs::create_dir_all(&d).unwrap();
+        for n in ["fr_BE.dic", "fr_CA.dic", "fr_FR.dic", "fr_FR.aff", "en_AU.dic", "eng.dic"] { std::fs::write(d.join(n), "").unwrap(); }
+        let is = |l: &str, own: &str| dictionary(l, &["/none", d.to_str().unwrap()], own);
+        assert_eq!((is("fr", "fr_CA.UTF-8").as_deref(), is("fr", "en_US.UTF-8").as_deref(), is("en", "C").as_deref(), is("bn", "")), (Some("fr_CA"), Some("fr_FR"), Some("en_AU"), None));
+        std::fs::remove_dir_all(&d).unwrap();
+    }
 
     #[test]
     fn only_the_page_given_is_answered_and_with_its_rules() {

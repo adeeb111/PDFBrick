@@ -3,9 +3,10 @@
 import { contrast, paleOn, uid, type Namer } from './base';
 import type { DBox, DLink, DPage, Shape } from './model';
 import { crosses, linkRoute, routeCtx } from './display';
-import { textWidth } from './measure';
+import { isWide, spaced, textWidth } from './measure';
 import type { Clip } from './features';
 import { looksLikeSequence, parseSequence, sequenceClip } from './sequence';
+import { Left, themed } from './left';
 import { hexOf } from '../formats/colour-names';
 import { namedLetter } from '../text/entities';
 import { t } from '../i18n/say';
@@ -20,15 +21,15 @@ export type MDir = 'TD' | 'LR' | 'BT' | 'RL';
 /** A part of the diagram (subgraph … end): its title, its own direction if it has one, and the part it stands in. A
  *  link may start or end at its id. */
 export interface MPart { id: string; title: string; dir?: MDir; in?: string; /** at least this wide */ wide?: number; look?: MLook }
-/** roomy: how many times the usual space there is between boxes. unread: a style said more than colours. */
-export interface MGraph { dir: MDir; nodes: MNode[]; edges: MEdge[]; parts?: MPart[]; roomy?: number; unread?: boolean }
+/** roomy: how many times the usual space there is between boxes. title: what it calls itself (accTitle). left: what is not drawn. */
+export interface MGraph { dir: MDir; nodes: MNode[]; edges: MEdge[]; parts?: MPart[]; roomy?: number; title?: string; left: Left }
 
 /** The text without a leading front-matter block (---, title: …, ---), which Mermaid's editor and docs sites add. */
 export const FRONT = /^\s*---[ \t]*\r?\n[\s\S]*?\r?\n---[ \t]*(?:\r?\n|$)/;
 export const looksLikeMermaid = (t: string) => looksLikeFlowchart(t) || looksLikeSequence(t);
-/** Mermaid text as a drawing round (cx, cy): a flowchart or a sequence diagram. */
-export function mermaidDrawing(text: string, cx: number, cy: number, color?: string): Clip {
-  if (looksLikeSequence(text)) return sequenceClip(parseSequence(text), cx, cy, color);
+/** Mermaid text as a drawing round (cx, cy): a flowchart or a sequence diagram. told: what of it was not kept, if anything. */
+export function mermaidDrawing(text: string, cx: number, cy: number, color?: string): Clip & { told: string } {
+  if (looksLikeSequence(text)) { const s = parseSequence(text); return { ...sequenceClip(s, cx, cy, color), told: s.left.told }; }
   const g = parseMermaid(text), ids = new Map<string, string>(), titles = new Map<string, string>();
   const clip = mermaidClip(g, cx, cy, color, (prefix, s) => { const id = uid(prefix); if (s.of !== undefined) (s.part === 'label' ? titles : ids).set(s.of, id); return id; }), page = clip.page;
   const known = (c?: string) => { const h = c ? hexOf(c) : null; return h ?? undefined; }, boxes = new Map(page.boxes.map(b => [b.id, b])), texts = new Map(page.texts.map(x => [x.id, x]));
@@ -43,7 +44,7 @@ export function mermaidDrawing(text: string, cx: number, cy: number, color?: str
     const words = own && contrast(own, on) >= 3 ? own : contrast('#FFFFFF', on) > contrast('#16181D', on) ? '#FFFFFF' : undefined; if (words) b.tc = words;
   };
   for (const n of g.nodes) paint(n, false); for (const q of g.parts ?? []) paint(q, true);
-  return clip;
+  return { ...clip, told: g.left.told };
 }
 const looksLikeFlowchart = (t: string) => /^\s*(?:%%[^\n]*\n\s*)*(graph|flowchart)\s+(TD|TB|LR|RL|BT)\b/i.test(t.replace(FRONT, '').replace(/%%\{[\s\S]*?\}%%/g, ''));
 
@@ -98,12 +99,14 @@ export function parseMermaid(src: string): MGraph {
   for (let i = lines.length - 1; i >= 0; i--) { lines[i] = lines[i].trim(); if (!lines[i]) lines.splice(i, 1); }
   const head = /^(graph|flowchart)\s+(TD|TB|LR|RL|BT)\b/i.exec(lines[0] ?? '');
   if (!head) {
-    const kind = /^(\w+)/.exec(lines[0] ?? '')?.[1];
-    throw new Error(kind ? t('This is a Mermaid "{kind}" diagram. PDFBrick turns flowcharts (graph TD or flowchart LR) into drawings.', { kind }) : t('Start with "graph TD" or "flowchart LR".'));
+    const kind = /^(\w[\w-]*)/.exec(lines[0] ?? '')?.[1];
+    throw new Error(kind ? t('This is a Mermaid "{kind}" diagram. PDFBrick turns flowcharts (graph TD or flowchart LR) and sequence diagrams into drawings.', { kind }) : t('Start with "graph TD" or "flowchart LR".'));
   }
   const dirRaw = head[2].toUpperCase();
   const dirOf = (d: string) => (d.toUpperCase() === 'TB' ? 'TD' : d.toUpperCase()) as MDir;
-  const g: MGraph = { dir: dirOf(dirRaw), nodes: [], edges: [] };
+  const g: MGraph = { dir: dirOf(dirRaw), nodes: [], edges: [], left: new Left() };
+  if (themed(FRONT.exec(src)?.[0] ?? '', src)) g.left.add('theme');
+  if (/^\s*accDescr\s*[:{]/m.test(src)) g.left.add('about');
   // the parts read so far, the ones still open (innermost last), and what each names; `inside`: the part a box or a
   // part stands in. As in Mermaid, a box belongs to the part that ends first among those that name it
   const parts = new Map<string, MPart>(), open: { part: MPart; names: Set<string> }[] = [], inside = new Map<string, string>();
@@ -139,8 +142,9 @@ export function parseMermaid(src: string): MGraph {
   };
   const names = new Set<string>(), classes = new Map<string, MLook>(), looks: [ids: string, look: MLook | string][] = [];
   const read = (css: string): MLook => {
-    const look: MLook = {};
-    for (const d of css.replace(/;\s*$/, '').split(/,(?![^(]*\))/)) { const i = d.indexOf(':'), k = d.slice(0, i).trim().toLowerCase(), v = d.slice(i + 1).replace(/!important/i, '').trim(); if (i > 0 && v && (k === 'fill' || k === 'stroke' || k === 'color')) look[k] = v; else if (d.trim()) g.unread = true; }
+    const look: MLook = {}; let more = false;
+    for (const d of css.replace(/;\s*$/, '').split(/,(?![^(]*\))/)) { const i = d.indexOf(':'), k = d.slice(0, i).trim().toLowerCase(), v = d.slice(i + 1).replace(/!important/i, '').trim(); if (i > 0 && v && (k === 'fill' || k === 'stroke' || k === 'color')) look[k] = v; else if (d.trim()) more = true; }
+    if (more) g.left.add('lines');
     return look;
   };
   for (const raw of lines.slice(1)) {
@@ -161,8 +165,10 @@ export function parseMermaid(src: string): MGraph {
     if (turn) { if (open.length) open[open.length - 1].part.dir = dirOf(turn[1]); continue; }
     const styled = /^(classDef|class|style|linkStyle)\s+(\S+(?:\s*,\s*[^\s,:]+)*)(?:\s+(.*))?$/i.exec(raw), what = styled?.[1].toLowerCase();
     if (styled && what === 'classdef') { const look = read(styled[3] ?? ''); for (const n of styled[2].split(',')) classes.set(n.trim(), { ...classes.get(n.trim()), ...look }); continue; }
-    if (styled && what) { if (what === 'linkstyle') g.unread = true; else looks.push([styled[2], what === 'style' ? read(styled[3] ?? '') : (styled[3] ?? '').trim()]); continue; }
-    if (/^(direction\s|classDef\s|class\s|style\s|linkStyle\s|click\s|accTitle\s*:|accDescr\s*[:{])/i.test(raw)) continue;
+    if (styled && what) { if (what === 'linkstyle') g.left.add('lines'); else looks.push([styled[2], what === 'style' ? read(styled[3] ?? '') : (styled[3] ?? '').trim()]); continue; }
+    const called = /^accTitle\s*:\s*(.+)$/i.exec(raw)?.[1]; if (called) { g.title = unquote(called); continue; }
+    if (/^click\s/i.test(raw)) { g.left.add('web'); continue; }
+    if (/^(direction\s|classDef\s|class\s|style\s|linkStyle\s|accTitle\s*:|accDescr\s*[:{])/i.test(raw)) continue;
     let pos = 0;
     const group = (): MNode[] | null => {
       const out: MNode[] = [];
@@ -204,7 +210,7 @@ export function parseMermaid(src: string): MGraph {
   const all = new Map<string, MNode | MPart>([...(g.parts ?? []), ...g.nodes].map(x => [x.id, x])), usual = classes.get('default');
   if (usual) for (const n of g.nodes) n.look = { ...usual };
   /* (a class first, a style of its own over it, wherever they stand) */
-  for (const own of [false, true]) for (const [ids, l] of looks) if ((typeof l !== 'string') === own) for (const id of ids.split(',')) { const x = all.get(id.trim()), look = typeof l === 'string' ? classes.get(l) : l; if (x && look && Object.keys(look).length) x.look = { ...x.look, ...look }; }
+  for (const own of [false, true]) for (const [ids, l] of looks) if ((typeof l !== 'string') === own) for (const id of ids.split(',')) { const x = all.get(id.trim()), look = typeof l === 'string' ? classes.get(l) : l; if ((!x && !names.has(id.trim())) || (x && !look)) g.left.add('gone', x ? l as string : id.trim()); if (x && look && Object.keys(look).length) x.look = { ...x.look, ...look }; }
   return g;
 }
 
@@ -236,8 +242,7 @@ export function layers(g: { dir?: MDir; nodes: { id: string }[]; edges: { a: str
 
 /* a wide letter (Chinese, Japanese, Korean) takes a whole em of the 11 pt box font, a narrow one about 6.6 pt; a label
    wider than the widest box wraps, and the box grows a line for each wrapped line, so no words are cut */
-const wide = /[\u1100-\u115F\u2E80-\uA4CF\uAC00-\uD7A3\uF900-\uFAFF\uFF00-\uFF60]/;
-const across1 = (l: string) => [...l].reduce((w, ch) => w + (wide.test(ch) ? 11 : 6.6), 0);
+const across1 = (l: string) => [...spaced(l)].reduce((w, ch) => w + (isWide(ch) ? 11 : 6.6), 0);
 export function sizeOf(n: MNode): { w: number; h: number } { const s = usualSize(n); return n.high && n.high > s.h ? { w: s.w, h: n.high } : s; }
 function usualSize(n: MNode): { w: number; h: number } {
   const ls = n.label.split('\n'), longest = Math.max(...ls.map(across1));

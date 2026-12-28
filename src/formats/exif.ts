@@ -61,6 +61,9 @@ function tiff(t: Uint8Array, gpsRoot = false): Exif {
       const tag = u16(e), type = u16(e + 2), count = u32(e + 4), val = value(type, count, e + 8);
       if (tag === 0x8769) ifd(u32(e + 8), into, depth + 1);
       else if (tag === 0x8825) ifd(u32(e + 8), (tg, vv) => { gps[tg] = vv; }, depth + 1);
+      /* (how cameras say Adobe RGB when they put no colour profile in: by a number, or by the mark R03) */
+      else if (tag === 0xa005) ifd(u32(e + 8), (tg, vv) => { if (tg === 1 && String(vv).startsWith('R03')) out['Colour space'] = 'Adobe RGB'; }, depth + 1);
+      else if (tag === 0xa001) { if (Array.isArray(val) && val[0] === 2) out['Colour space'] = 'Adobe RGB'; }
       else into(tag, val);
     }
   };
@@ -73,19 +76,24 @@ function tiff(t: Uint8Array, gpsRoot = false): Exif {
     out[name] = tag === 0x829a && n ? exposure(n) : tag === 0x829d && n ? `f/${n.toFixed(1)}` : tag === 0x920a && n ? `${Math.round(n)} mm`
       : tag === 0x9209 && n !== undefined ? (n & 1 ? 'fired' : 'did not fire') : typeof val === 'string' ? val : String(n ?? '');
   });
-  const dms = (x: number[] | string | undefined) => (Array.isArray(x) && x.length >= 3 ? x[0] + x[1] / 60 + x[2] / 3600 : null);
+  /* (90 minutes or 75 seconds are no place: the numbers are damaged) */
+  const dms = (x: number[] | string | undefined) => (Array.isArray(x) && x.length >= 3 && x[0] >= 0 && x[1] >= 0 && x[1] <= 60 && x[2] >= 0 && x[2] <= 60 ? x[0] + x[1] / 60 + x[2] / 3600 : null);
   const lat = dms(gps[2]), lon = dms(gps[4]);
-  if (lat !== null && lon !== null) out.Place = `${(/^s/i.test(String(gps[1])) ? -lat : lat).toFixed(6)}, ${(/^w/i.test(String(gps[3])) ? -lon : lon).toFixed(6)}`;
+  /* (a place that does not say north or south, east or west, would be a guess: none is given) */
+  if (lat !== null && lon !== null && lat <= 90 && lon <= 180 && /^[ns]/i.test(String(gps[1])) && /^[ew]/i.test(String(gps[3]))) out.Place = `${(/^s/i.test(String(gps[1])) ? -lat : lat).toFixed(6)}, ${(/^w/i.test(String(gps[3])) ? -lon : lon).toFixed(6)}`;
   if (Array.isArray(gps[6]) && gps[6].length) out.Altitude = `${Math.round(gps[5] && Array.isArray(gps[5]) && gps[5][0] === 1 ? -gps[6][0] : gps[6][0])} m`;
   // the GPS clock (UTC), for photos whose camera clock was never set
   if (Array.isArray(gps[7]) && gps[7].length >= 3 && typeof gps[29] === 'string' && /^\d{4}:\d{2}:\d{2}$/.test(gps[29])) out['GPS time'] = `${gps[29].replace(/:/g, '-')} ${gps[7].map(n => String(Math.floor(n)).padStart(2, '0')).join(':')} UTC`;
-  if (out.Taken) out.Taken = out.Taken.replace(/^(\d{4}):(\d{2}):(\d{2})/, '$1-$2-$3').replace(/^(\d{4}-\d{2}-\d{2})T/, '$1 ');
   // a camera whose clock was never set writes zeros or spaces: no date, so the GPS time is used where there is one
   // (and a garbage clock: day 32, February 30, 25:61:61)
-  const d = /^(\d{4})-(\d{2})-(\d{2})(?:[ T](\d{2}):(\d{2}):(\d{2}))?/.exec(out.Taken ?? '');
-  const days = d ? new Date(Date.UTC(+d[1], +d[2], 0)).getUTCDate() : 0;
-  if (out.Taken !== undefined && (!d || +d[1] < 1900 || +d[2] < 1 || +d[2] > 12 || +d[3] < 1 || +d[3] > days
-    || (d[4] !== undefined && (+d[4] > 23 || +d[5] > 59 || +d[6] > 59)))) delete out.Taken;
+  for (const k of ['Taken', 'Changed']) {
+    if (out[k] === undefined) continue;
+    const said = out[k].replace(/^(\d{4}):(\d{2}):(\d{2})/, '$1-$2-$3').replace(/^(\d{4}-\d{2}-\d{2})T/, '$1 '), d = /^(\d{4})-(\d{2})-(\d{2})(?:[ T](\d{2}):(\d{2}):(\d{2}))?/.exec(said);
+    const days = d ? new Date(Date.UTC(+d[1], +d[2], 0)).getUTCDate() : 0;
+    if (!d || +d[1] < 1900 || +d[2] < 1 || +d[2] > 12 || +d[3] < 1 || +d[3] > days || (d[4] !== undefined && (+d[4] > 23 || +d[5] > 59 || +d[6] > 59))) delete out[k];
+    else if (k === 'Taken') out[k] = said;
+  }
+  if (out.Orientation !== undefined && !(Number(out.Orientation) >= 1 && Number(out.Orientation) <= 8)) delete out.Orientation;
   if (out['Time offset'] !== undefined && !/^[+-]\d{2}:\d{2}$/.test(out['Time offset'])) delete out['Time offset'];
   return out;
 }

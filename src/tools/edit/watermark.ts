@@ -1,3 +1,5 @@
+import { pngOrJpeg } from '../../app/photo';
+import { PHOTO_ACCEPT } from '../../formats/registry';
 import { drawPhoto } from '../../core/pages-more';
 import { jpegOrientation, stripJpegMeta, turnsSideways } from '../../formats/photo-meta';
 import { PDFDocument } from 'pdf-lib';
@@ -24,7 +26,7 @@ export async function run(ctx: ToolContext) {
   if (!v) return;
   if (v.kind === 'text' && !String(v.text ?? '').trim()) { ctx.toast(t('Type the watermark text first.'), 'bad'); return; }
   let pic: Uint8Array | null = null, picName = '';
-  if (v.kind === 'image') { const f = (await ctx.pickFiles('image/png,image/jpeg', false))[0]; if (!f) return; pic = f.bytes; picName = f.name; }
+  if (v.kind === 'image') { const f = (await ctx.pickFiles(PHOTO_ACCEPT, false))[0]; if (!f) return; try { pic = await pngOrJpeg(f.bytes); } catch (e) { ctx.toast(`${f.name}: ${(e as Error).message}`, 'bad'); return; } picName = f.name; }
   const pages = parsePages(String(v.pages), total);
   await ctx.controller.apply(id, { kind: 'watermark', label: tn(pages.length, 'Watermark on {n} page', 'Watermark on {n} pages'), run: bytes => applyWatermark(bytes, v, pages, pic, picName) });
   ctx.toast(t('Watermark added. Undo takes it away.'));

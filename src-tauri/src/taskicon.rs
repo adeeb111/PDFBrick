@@ -1,6 +1,7 @@
 //! The window's icon follows what is open (UI redesign 1.1): PDFBrick's logo on the start screen, the DOC icon while a
 //! Word document is open, XLS in a spreadsheet, and so on, so the taskbar says which kind of file this window holds. The
-//! pinned shortcut and the Start menu keep the logo. Only the icons built into the program can be chosen.
+//! pinned shortcut and the Start menu keep the logo. (Linux: on X11; a Wayland desktop takes the icon from the app's menu
+//! entry and knows none of a window's own, so there it stays the logo.) Only the icons built into the program can be chosen.
 use tauri::image::Image;
 use tauri::Manager;
 

@@ -1,14 +1,17 @@
 // Diagrams from other drawing tools, opened as editable Draw pages: draw.io / diagrams.net files (.drawio, .dio, and
 // the PNG and SVG pictures draw.io saves with the diagram inside), Excalidraw scenes, SVG pictures and Mermaid
 // flowcharts. Shapes become boxes, connectors become lines that stay attached, labels become text; what has no match
-// (a custom stencil, a gradient) comes in as its nearest plain shape and is counted, never silently dropped.
+// (a custom stencil) comes in as its nearest plain shape and is counted, and a look or a link that Draw has no place for
+// (a shadow, a gradient, a web address) is named: nothing is dropped without a word.
 import { Inflate, strFromU8 } from 'fflate';
 import { fromBase64 } from '../rebuild/ooxml';
 import { namedLetter } from '../text/entities';
+import { Left } from '../draw/left';
 import type { DPage, DBox, DLink, DText, DInk, Shape } from '../draw/model';
 
-/** lost: pages of the file that could not be read (told on its first page) */
-export interface DiagramPage { name: string; w: number; h: number; page: DPage; skipped: number; lost?: number }
+/** lost: pages of the file that could not be read (told on its first page). told: what of the whole file
+ *  was not kept, in words (on its first page too) */
+export interface DiagramPage { name: string; w: number; h: number; page: DPage; skipped: number; lost?: number; told?: string }
 export const blank = (): DPage => ({ boxes: [], texts: [], notes: [], links: [], ink: [], tables: [], pics: [], frames: [], covers: [] });
 const MARGIN = 40;
 /** The refusal for a file that declares XML entities of its own (they can grow to gigabytes inside the parser). */
@@ -117,18 +120,28 @@ export function readDrawio(xml: string): DiagramPage[] {
   if (doc.getElementsByTagName('parsererror').length) throw new Error('this is not a draw.io diagram');
   const diagrams = [...doc.getElementsByTagName('diagram')];
   const models = diagrams.length ? diagrams.map(d => ({ name: d.getAttribute('name') ?? 'Page', xml: diagramXml(d), packed: !!d.textContent?.trim() })) : [{ name: 'Page-1', xml, packed: false }];
-  const out: DiagramPage[] = [];
+  const out: DiagramPage[] = [], left = new Left();
   let lost = 0;
   for (const m of models) {
     if (!m.xml) { if (m.packed) lost++; continue; }
     if (/<!ENTITY/i.test(m.xml)) throw new Error(ENTITIES);
     const g = new DOMParser().parseFromString(m.xml, 'application/xml');
-    const cells = [...g.getElementsByTagName('mxCell')];
+    const cells = [...g.getElementsByTagName('mxCell')], inside = new Map<string, Element[]>();
+    for (const x of cells) { const of = x.getAttribute('parent') ?? '', l = inside.get(of); if (l) l.push(x); else inside.set(of, [x]); }
     /* (a shape given a link, a tooltip or data stands inside an <object> or <UserObject>, which then holds its id and
        its words) */
     const holder = (c: Element) => (c.parentElement && /^(object|UserObject)$/.test(c.parentElement.tagName) ? c.parentElement : c);
     const idOf = (c: Element) => holder(c).getAttribute('id') ?? c.getAttribute('id') ?? '';
     const wordsOf = (c: Element) => { const h = holder(c), v = (h === c ? c.getAttribute('value') : h.getAttribute('label') ?? c.getAttribute('value')) ?? ''; return plain(h !== c && h.getAttribute('placeholders') === '1' ? v.replace(/%([\w .-]+)%/g, (all, k: string) => h.getAttribute(k) ?? all) : v); };
+    /* the shape's own data: every attribute of its <object> that is not draw.io's */
+    const dataOf = (c: Element): Record<string, string> => { const h = holder(c); return h === c ? {} : Object.fromEntries([...h.attributes].filter(a => !/^(id|label|placeholders|link|tooltip|tags|xmlns)$/.test(a.name) && a.value.trim()).map(a => [a.name, plain(a.value)])); };
+    /* what a shape or line has that Draw has no place for */
+    const missed = (c: Element, st: Record<string, string>, box: boolean) => {
+      const h = holder(c); if (h.getAttribute('link')) left.add('web'); if (h.getAttribute('tooltip')) left.add('tip');
+      if (st.shadow === '1') left.add('shadow'); if (st.gradientColor && st.gradientColor !== 'none') left.add('shade');
+      if (box && ((Number(st.rotation) || 0) % 360 || st.flipH === '1' || st.flipV === '1' || (st.direction && st.direction !== 'east'))) left.add('turned');
+      if (box && st.dashed === '1' && st.strokeColor !== 'none') left.add('dash'); if (box && st.strokeWidth && Number(st.strokeWidth) !== 1 && st.strokeColor !== 'none') left.add('width');
+    };
     const byId = new Map(cells.map(c => [idOf(c), c]));
     const p = blank(); let skipped = 0;
     const ids = new Map<string, string>();
@@ -168,11 +181,15 @@ export function readDrawio(xml: string): DiagramPage[] {
       if (hidden) continue;
       const label = wordsOf(c);
       if (st.group === '1' && !label && !st.strokeColor && !st.fillColor) continue;
+      missed(c, st, true);
+      const bare = () => { if (Object.keys(dataOf(c)).length) left.add('data'); };
       if (st.text === '1' || (st.strokeColor === 'none' && st.fillColor === 'none')) {
+        bare(); if (Number(st.fontStyle) & 2 && label) left.add('italic');
         if (label) p.texts.push({ id: nid('DT:'), text: label, x, y: y + Math.min(h, (Number(st.fontSize) || 12) * 1.2), size: Number(st.fontSize) || 12, ...(colour(st.fontColor) ? { color: colour(st.fontColor) } : {}), b: (Number(st.fontStyle) & 1) === 1, ...opOf(st.opacity, st.textOpacity) } as DText);
         continue;
       }
       if (st.shape === 'image' || st.image) {
+        bare();
         let src = st.image ?? '';
         /* draw.io writes data:image/png,BASE64 without ";base64" */
         src = src.replace(/^data:image\/(png|jpeg|jpg|gif|svg\+xml),(?!.*;base64)/, (_w, k: string) => `data:image/${k === 'jpg' ? 'jpeg' : k};base64,`);
@@ -184,19 +201,24 @@ export function readDrawio(xml: string): DiagramPage[] {
       }
       const shape: Shape = st.ellipse === '1' || st.shape === 'ellipse' || st.shape === 'doubleEllipse' ? 'circle' : st.rhombus === '1' || st.shape === 'rhombus' ? 'diamond' : st.shape === 'cloud' ? 'cloud' : st.shape === 'parallelogram' ? 'slant' : 'box';
       if (st.shape && !['ellipse', 'doubleEllipse', 'rhombus', 'cloud', 'parallelogram', 'rectangle', 'label', 'swimlane', 'process'].includes(st.shape)) skipped++;
-      const id = nid('DB:');
+      const id = nid('DB:'), props = dataOf(c), bits = Number(st.fontStyle), ink = colour(st.fontColor);
+      /* (as PDFBrick writes them, the data also stands under the words) */
+      const rows = label.split('\n'), named = Object.entries(props);
+      for (let i = named.length - 1; i >= 0 && rows.length; i--) { const [k, v] = named[i], last = rows[rows.length - 1], own = last.slice(0, last.length - v.length - 2); if (last !== `${own}: ${v}` || (own !== k && own.replace(/[^\p{L}\p{N}_.-]/gu, '_') !== k)) break; named[i][0] = own; rows.pop(); }
       ids.set(idOf(c), id);
-      p.boxes.push({ id, text: label, shape, x: x + w / 2, y: y + h / 2, w, h, ...(colour(st.strokeColor) ? { color: colour(st.strokeColor) } : {}), ...(colour(st.fillColor) ? { fill: colour(st.fillColor) } : {}), ...(Number(st.fontSize) ? { fs: Number(st.fontSize) } : {}), ...((Number(st.fontStyle) & 1) === 1 ? { b: true } : {}), ...opOf(st.opacity, colour(st.fillColor) ? st.fillOpacity : st.strokeOpacity) } as DBox);
+      p.boxes.push({ id, text: rows.join('\n'), shape, x: x + w / 2, y: y + h / 2, w, h, ...(colour(st.strokeColor) ? { color: colour(st.strokeColor) } : {}), ...(colour(st.fillColor) ? { fill: colour(st.fillColor) } : {}), ...(Number(st.fontSize) ? { fs: Number(st.fontSize) } : {}), ...(st.fontStyle !== undefined && Number.isFinite(bits) ? { b: (bits & 1) === 1, ...(bits & 2 ? { i: true } : {}) } : {}), ...(ink ? { tc: ink } : {}), ...(named.length ? { props: Object.fromEntries(named) } : {}), ...opOf(st.opacity, colour(st.fillColor) ? st.fillOpacity : st.strokeOpacity) } as DBox);
     }
     for (const c of cells) {
       if (c.getAttribute('edge') !== '1') continue;
       const st = styleOf(c.getAttribute('style') ?? ''), cid = idOf(c);
-      const labels = [wordsOf(c), ...cells.filter(x => x.getAttribute('parent') === cid).map(x => wordsOf(x))].filter(Boolean);
+      const labels = [wordsOf(c), ...(inside.get(cid) ?? []).map(x => wordsOf(x))].filter(Boolean);
       const a = ids.get(c.getAttribute('source') ?? ''), b = ids.get(c.getAttribute('target') ?? '');
-      const dash = st.dashed === '1' ? 'dash' as const : '' as const;
+      missed(c, st, false); if (Object.keys(dataOf(c)).length) left.add('data');
+      const dash = st.dashed !== '1' ? '' as const : /^1 /.test(st.dashPattern ?? '') ? 'dot' as const : 'dash' as const, wide = Math.min(40, Number(st.strokeWidth)) || 0;
       const end = st.endArrow !== 'none', start = !!st.startArrow && st.startArrow !== 'none';
       if (a && b) {
-        p.links.push({ id: nid('DL:'), a, b, ...(labels.length ? { label: labels.join(' ') } : {}), ...(colour(st.strokeColor) ? { color: colour(st.strokeColor) } : {}), dash, arrow: end && start ? 'both' : end ? 'to' : start ? 'from' : '', curve: /orthogonal|elbow/i.test(st.edgeStyle ?? '') ? 'elbow' : '', ...opOf(st.opacity, st.strokeOpacity) } as DLink);
+        if (c.getElementsByTagName('Array')[0]?.getElementsByTagName('mxPoint').length) left.add('bends');
+        p.links.push({ id: nid('DL:'), a, b, ...(labels.length ? { label: labels.join(' ') } : {}), ...(colour(st.strokeColor) ? { color: colour(st.strokeColor) } : {}), dash, arrow: end && start ? 'both' : end ? 'to' : start ? 'from' : '', curve: /orthogonal|elbow/i.test(st.edgeStyle ?? '') ? 'elbow' : '', ...(wide > 0 ? { width: wide } : {}), ...opOf(st.opacity, st.strokeOpacity) } as DLink);
         continue;
       }
       /* a line not joined to two shapes: drawn as it is, from its points */
@@ -206,13 +228,14 @@ export function readDrawio(xml: string): DiagramPage[] {
       const centre = (id?: string) => { const bx = p.boxes.find(x => x.id === id); return bx ? [bx.x, bx.y] as [number, number] : null; };
       const s = centre(a) ?? spots.get(c.getAttribute('source') ?? '') ?? pt('sourcePoint'), e = centre(b) ?? spots.get(c.getAttribute('target') ?? '') ?? pt('targetPoint');
       if (!s || !e) { skipped++; continue; }
-      p.ink.push({ id: nid('K:'), col: colour(st.strokeColor) ?? '#16181D', kind: end ? 'arrow' : 'pen', straight: true, ...(dash ? { dash } : {}), ...opOf(st.opacity, st.strokeOpacity), pts: [s, ...mids, e].map(([x, y]) => [x, y, 1.5]) } as DInk);
+      p.ink.push({ id: nid('K:'), col: colour(st.strokeColor) ?? '#16181D', kind: end ? 'arrow' : 'pen', straight: true, ...(dash ? { dash } : {}), ...opOf(st.opacity, st.strokeOpacity), pts: [s, ...mids, e].map(([x, y]) => [x, y, wide || 1.5]) } as DInk);
       if (labels.length) p.texts.push({ id: nid('DT:'), text: labels.join(' '), x: (s[0] + e[0]) / 2 + 4, y: (s[1] + e[1]) / 2 - 4, size: 11 } as DText);
     }
     out.push(fit(p, m.name, skipped));
   }
   if (!out.length) throw new Error(lost ? 'the diagram in it is damaged' : 'the diagram has no pages');
   if (lost) out[0].lost = lost;
+  if (left.told) out[0].told = left.told;
   return out;
 }
 
@@ -267,5 +290,5 @@ export async function readMermaid(text: string): Promise<DiagramPage[]> {
   if (!M.looksLikeMermaid(text)) throw new Error('only Mermaid flowcharts (graph or flowchart) and sequence diagrams open here');
   const clip = M.mermaidDrawing(text, 300, 300);
   const { linkRoute, routeCtx } = await import('../draw/display'), ctx = routeCtx(clip.page);
-  return [fit(structuredClone(clip.page), 'Mermaid', 0, clip.page.links.flatMap(l => linkRoute(clip.page, l, ctx)?.pts ?? []))];
+  return [{ ...fit(structuredClone(clip.page), 'Mermaid', 0, clip.page.links.flatMap(l => linkRoute(clip.page, l, ctx)?.pts ?? [])), ...(clip.told ? { told: clip.told } : {}) }];
 }

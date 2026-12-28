@@ -5,6 +5,7 @@
 import { linkedHtml, renamed, unlinked, wireLinks } from './links';
 import { plainPath } from '../core/paths';
 import { esc, toast, pickWith } from '../app/dom';
+import { followSpelling } from '../app/spelling';
 import { backCrumb, barEnd } from '../app/nav';
 import { speaking } from '../i18n/relabel';
 import { addSheetTab, frontSheet, parkSheet, showTabOf } from '../app/sheet-tabs';
@@ -12,8 +13,7 @@ import { icons as I } from '../ui/icons';
 import { sanitizeHtml } from '../text/sanitize';
 import { step, undoKeys } from '../text/undo-steps';
 import { liftLists } from '../text/word';
-import { isAnimated } from '../text/animated';
-import { photoCanvas } from '../app/photo';
+import { onWhite, photoCanvas, seenThrough } from '../app/photo';
 import { photoKind } from '../formats/photo-kind';
 import { PHOTO_ACCEPT } from '../formats/registry';
 import type { Host } from './askpanel';
@@ -62,7 +62,7 @@ async function openNow(id?: string): Promise<void> {
   if (id && !books.some(b => b.id === id)) gone();
   nb = books.find(b => b.id === id) ?? books[0]; sec = nb.sections[0]; page = sec.pages[0];
   el = document.createElement('div');
-  el.className = 'noteapp'; el.setAttribute('role', 'dialog'); el.setAttribute('aria-label', t('Notes'));
+  followSpelling(); el.className = 'noteapp'; el.setAttribute('role', 'dialog'); el.setAttribute('aria-label', t('Notes'));
   speaking(el, () => `<header class="sbar">
       ${backCrumb(t('Notes'))}
       <button class="iconbtn press" data-a="close" aria-label="${esc(t('Close Notes'))}" title="${esc(t('Close (Esc)'))}" hidden>${I.close}</button>
@@ -426,11 +426,12 @@ async function putOwn(b: Brick, at: Range | null) {
 
 /** A picture as PNG or JPEG data the page can keep, at most 1600 px wide. */
 async function asPicture(bytes: Uint8Array): Promise<string | null> {
-  if (isAnimated(bytes)) toast(t('That picture is animated: its first frame is kept here.'));
   try {
-    /* a photo (JPEG, WebP, HEIC…) becomes a JPEG; a drawing or a screenshot (PNG, GIF) stays a PNG */
-    const kind = photoKind(bytes), drawn = kind === 'png' || kind === 'gif';
-    return (await photoCanvas(bytes, 1600, { paper: !drawn })).canvas.toDataURL(drawn ? 'image/png' : 'image/jpeg', 0.88);
+    /* a photo (JPEG, HEIC…) becomes a JPEG; a drawing or a screenshot (PNG, GIF), and one that can be seen through (WebP,
+       AVIF, HEIC), stays a PNG */
+    const kind = photoKind(bytes), c = await photoCanvas(bytes, 1600), drawn = kind === 'png' || kind === 'gif' || (kind !== 'jpeg' && seenThrough(c.canvas));
+    if (c.said) toast(c.said);
+    return (drawn ? c.canvas : onWhite(c.canvas)).toDataURL(drawn ? 'image/png' : 'image/jpeg', 0.88);
   } catch { return null; }
 }
 

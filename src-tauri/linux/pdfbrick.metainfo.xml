@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- what a software centre (GNOME Software, Discover) says about the installed app -->
+<component type="desktop-application">
+  <id>com.pdfbrick.PDFBrick</id>
+  <name>PDFBrick</name>
+  <summary>Edit, sign, convert and make PDFs and documents, offline</summary>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>Apache-2.0</project_license>
+  <developer id="com.pdfbrick"><name>Adeeb Khan</name></developer>
+  <description>
+    <p>Edit, sign, redact, convert, compress and read PDFs, and make documents, spreadsheets, slides and drawings. Files stay on your computer.</p>
+  </description>
+  <launchable type="desktop-id">pdfbrick.desktop</launchable>
+  <icon type="stock">pdfbrick</icon>
+  <url type="homepage">https://pdfbrick.com</url>
+  <url type="bugtracker">https://github.com/adeeb111/PDFBrick/issues</url>
+  <categories><category>Office</category></categories>
+  <provides><binary>pdfbrick</binary></provides>
+  <content_rating type="oars-1.1"/>
+</component>

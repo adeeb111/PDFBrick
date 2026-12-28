@@ -10,11 +10,11 @@ import { ask, askText } from './form';
 import { state, controller, renderer } from './state';
 import { drawings } from '../draw/store';
 import { toast, esc, download } from './dom';
-import { isTauri } from './native';
+import { fromDesktop, isTauri } from './native';
 import { onLinux } from '../core/system';
 import { chosenPages, perLabelSheet, layoutSheets, paperUse, duplexFor, marginOn, ONE_SIDED, areaFromDrag, textOver, fitToPrinter, PAPERS, PHOTOS, LABELS, MARGIN, type PrintOpts, type Sheet, type Handling, type Paper, type PaintKind, type Cell } from './print-layout';
 import type { PDFDocument } from 'pdf-lib';
-import type { NativePrinter } from '../print/native';
+import type { NativePrinter, PaperPlan } from '../print/native';
 import type { Finding } from '../print/doctor';
 import type { Coverage, InkPrices } from '../print/ink';
 import { MARKS } from '../ui/marks';
@@ -141,12 +141,12 @@ async function studio(job: Job, start?: Partial<PrintOpts>) {
     quality: r.quality ?? 'normal', copies: 1, duplex: r.duplex ?? 'off', collate: r.collate ?? true, printer: r.printer ?? '',
   };
   const total = job.sizes.length;
-  const { printers, noPrinter } = await import('../print/native');
+  const { printers, noPrinter, askPrinter, fitPaper } = await import('../print/native');
   const list = await printers();
   const native = !!list?.length;
   if (native && !list!.some(p => p.name === o.printer)) o.printer = list![0].name;
   /* the remembered two-sided setting is not shown, nor sent, for a printer that prints one side only */
-  if (native) Object.assign(o, fitToPrinter(o, list!.find(p => p.name === o.printer)));
+  if (native) Object.assign(o, fitToPrinter(o, list!.find(p => p.name === o.printer && !p.unknown)));
   const { presets } = await import('../print/presets');
 
   const wrap = document.createElement('div');
@@ -159,11 +159,11 @@ async function studio(job: Job, start?: Partial<PrintOpts>) {
         ${native ? `<details class="pfold" data-fold="printer"><summary><b>${t('Printer')}</b><span class="psumm"></span></summary><div class="pfbody">
           <div class="pline"><span>${t('Printer')}</span><select name="printer" aria-label="${esc(t('Printer'))}">${list!.map(p => opt(p.name, p.isDefault ? t('{name} (default)', { name: p.name }) : p.name, p.name === o.printer)).join('')}</select></div>
           <div class="ptwo"><div class="pline"><span>${t('Copies')}</span>${NUM('copies', o.copies ?? 1, 1, 999, 1, '', t('Copies'))}</div>${LINE(t('Two-sided'), SEL('duplex', o.duplex!, [['off', t('Off')], ['long', t('Flip on long edge')], ['short', t('Flip on short edge')]], t('Two-sided')))}</div><p class="hint pduplex" hidden></p>
-          <div class="pflags">${CHK('collate', o.collate, t('Collate'))}${CHK('gray', o.gray, t('Grayscale'))}<span class="pcaps hint"></span></div>
+          <div class="pflags">${CHK('collate', o.collate, t('Collate'))}${CHK('gray', o.gray, t('Grayscale'))}<span class="pcaps hint"></span></div><p class="hint ppaperfit" role="status" hidden></p>
         </div></details>` : `<details class="pfold" data-fold="printer"><summary><b>${t('Printing')}</b><span class="psumm"></span></summary><div class="pfbody">
           <div class="ptwo">${LINE(t('Copies'), NUM('copies', o.copies ?? 1, 1, 999, 1, '', t('Copies')))}${LINE(t('Two-sided'), SEL('duplex', o.duplex!, [['off', t('Off')], ['long', t('Long edge')], ['short', t('Short edge')]], t('Two-sided')))}</div><p class="hint pduplex" hidden></p>
           <div class="pflags">${CHK('gray', o.gray, t('Grayscale'))}</div>
-          ${noPrinter() ? `<p class="hint">${esc(noPrinter())} ${t('The pages come out a little smaller there. Save as PDF keeps their exact size.')}</p>` : ''}<p class="hint">${t('Copies and two-sided count toward the estimate; set them again in the system print window.')}</p>
+          ${noPrinter() ? `<p class="hint">${esc(noPrinter())} ${t('The pages come out smaller there, at about 80% of their size or less. Save as PDF keeps their exact size.')}</p>` : ''}<p class="hint">${t('Copies and two-sided count toward the estimate; set them again in the system print window.')}</p>
         </div></details>`}
         <details class="pfold" data-fold="pages"><summary><b>${t('Pages')}</b><span class="psumm"></span></summary><div class="pfbody">
           <div class="pwhich">
@@ -268,6 +268,15 @@ async function studio(job: Job, start?: Partial<PrintOpts>) {
   let sheets: Sheet[] = [], pages: number[] = [], at = 0, bad = '';
   let printerInfo: NativePrinter | undefined = list?.find(p => p.name === o.printer);
   const oneSided = () => !!printerInfo && !printerInfo.duplex;
+  /** Linux: a printer found on the network is asked what it can do once it is chosen; until it said so nothing is sent. */
+  const asking = new Set<string>(), silent = new Set<string>();
+  const askNow = async (p: NativePrinter) => {
+    if (asking.has(p.name) || silent.has(p.name)) return;
+    asking.add(p.name);
+    await askPrinter(p).catch(() => undefined);
+    asking.delete(p.name); if (p.unknown) silent.add(p.name);
+    if (wrap.isConnected) update();
+  };
 
   const read = () => {
     o.handling = radio('handling') as Handling;
@@ -289,7 +298,7 @@ async function studio(job: Job, start?: Partial<PrintOpts>) {
     o.header = val('header'); o.footer = val('footer'); o.watermark = val('watermark');
     o.quality = val('quality') as PrintOpts['quality'];
     o.copies = Math.round(num('copies', 1, 1, 999)); o.duplex = val('duplex') as PrintOpts['duplex']; if (native || !onLinux()) o.collate = on('collate'); o.gray = on('gray'); /* (Linux without a printer has no such box: the setting is kept) */
-    if (native) { o.printer = val('printer'); printerInfo = list!.find(p => p.name === o.printer); Object.assign(o, fitToPrinter(o, printerInfo)); }
+    if (native) { o.printer = val('printer'); printerInfo = list!.find(p => p.name === o.printer); if (printerInfo?.unknown) void askNow(printerInfo); else Object.assign(o, fitToPrinter(o, printerInfo)); }
     if (!on('part') || !['scale', 'engineering'].includes(o.handling)) o.area = null;
     o.areaAll = on('partAll');
   };
@@ -592,6 +601,10 @@ async function studio(job: Job, start?: Partial<PrintOpts>) {
   const showCaps = () => {
     const caps = $('.pcaps');
     if (!caps || !printerInfo) return;
+    const plan = onLinux() && !printerInfo.unknown ? fitPaper(sheets.map(s => ({ width: s.w, height: s.h })), printerInfo) : null, fit = $('.ppaperfit');
+    fit.textContent = !plan ? '' : plan.smaller.length ? smallerSay(plan) : plan.other ? t('It comes out at its real size, on {paper} paper.', { paper: plan.other }) : '';
+    fit.hidden = !fit.textContent;
+    if (printerInfo.unknown) { caps.textContent = silent.has(printerInfo.name) ? t('This printer does not say what it can do. Check that it is switched on.') : t('Asking the printer what it can do…'); return; }
     const two = field<HTMLSelectElement>('duplex')!;
     two.disabled = !printerInfo.duplex; if (!printerInfo.duplex) two.value = 'off';
     const g = field<HTMLInputElement>('gray')!;
@@ -599,8 +612,9 @@ async function studio(job: Job, start?: Partial<PrintOpts>) {
     field<HTMLInputElement>('collate')!.disabled = !printerInfo.collate;
     caps.textContent = [printerInfo.duplex ? '' : t('one-sided only'), printerInfo.colour ? '' : t('black and white'), printerInfo.jobs ? t('{n} in its queue', { n: printerInfo.jobs }) : ''].filter(Boolean).join(' · ');
   };
+  const smallerSay = (p: PaperPlan) => tn(p.smaller.length, '{n} sheet is larger than any paper this printer has: on {paper} it comes out smaller, at {pct}% of its size.', '{n} sheets are larger than any paper this printer has: on {paper} they come out smaller, down to {pct}% of their size.', { paper: p.other, pct: Math.floor(Math.min(...p.smaller.map(s => s.k)) * 100) });
   const qualityHint = () => {
-    $('.pqhint').textContent = native
+    $('.pqhint').textContent = native && onLinux() ? t('Sent to the printer with the job: draft saves ink and time, high is for small print and photos. A printer with one quality uses that.') : native
       ? t('Text and drawings go to the printer as they are, at its full sharpness; quality sets how pictures are sent when the printer cannot take the PDF directly.')
       : { draft: t('Draft: 150 dots an inch, quick and light on memory.'), normal: t('Normal: 300 dots an inch, sharp text and lines.'), high: t('High: 600 dots an inch, for small print, QR codes and fine drawings. Slow on long jobs.') }[o.quality ?? 'normal'];
   };
@@ -786,21 +800,30 @@ async function studio(job: Job, start?: Partial<PrintOpts>) {
       const pdf = await fullPdf();
       if (native && o.printer) {
         const { printPdf } = await import('../print/native');
+        /* (a page is never made smaller without being asked) */
+        if (onLinux() && printerInfo) {
+          if (printerInfo.unknown) { silent.delete(printerInfo.name); await askNow(printerInfo); }
+          const plan = printerInfo.unknown ? null : fitPaper(sheets.map(s => ({ width: s.w, height: s.h })), printerInfo);
+          if (plan?.smaller.length && !await ask(t('{what}\n\nPrint it so?', { what: smallerSay(plan) }))) { go.disabled = false; update(); return; }
+        }
         // a booklet only folds when printed on both sides, its sideways sheets flipped on the short edge; posters,
         // labels and photos print on one side. Whatever was remembered from another job is not sent for these (a
         // long-edge flip prints a booklet's backs upside down, a back side spoils tiles and label sheets)
         const duplex = duplexFor(o, oneSided());
-        const msg = await printPdf(pdf, { printer: o.printer, copies: o.copies ?? 1, duplex, collate: !!o.collate, gray: !!o.gray, name: job.name });
+        const msg = await printPdf(pdf, { printer: o.printer, copies: o.copies ?? 1, duplex, collate: !!o.collate, gray: !!o.gray, name: job.name, ...(onLinux() ? { quality: o.quality } : {}) });
         done(); toast(`${msg} ${use()}`, 'ok', { label: t('Queue'), run: () => void showQueue(o.printer ?? '') });
         return;
       }
+      /* (what is measured on paper: the hint under Printing is not enough) */
+      const exact = ['photo', 'labels', 'engineering'].includes(o.handling) || (o.handling === 'scale' && ['actual', 'custom'].includes(o.sizing));
+      if (onLinux() && isTauri() && exact && !await ask(t('This has to come out at its exact size, and the system print window makes the pages smaller, about {pct}% of their size. Save as PDF keeps the exact size.\n\nPrint it smaller?', { pct: windowSize(sheets) }))) { go.disabled = false; update(); return; }
       done();
       await rasterPrint(pdf, sheets, o);
     } catch (err) {
       go.disabled = false; update();
       // the app's own printing failed: offer the system print window instead of giving up
       const said = { error: String((err as Error).message ?? err) };
-      if (native && await ask(onLinux() ? t('{error}\n\nPrint through the system print window instead?', said) : t('{error}\n\nPrint through the Windows print window instead?', said))) { const pdf = await fullPdf(); done(); await rasterPrint(pdf, sheets, o); return; }
+      if (native && await ask(onLinux() ? t('{error}\n\nPrint through the system print window instead? The pages come out smaller there, at about {pct}% of their size. Save as PDF keeps their exact size.', { ...said, pct: windowSize(sheets) }) : t('{error}\n\nPrint through the Windows print window instead?', said))) { const pdf = await fullPdf(); done(); await rasterPrint(pdf, sheets, o); return; }
       toast(t('Could not print: {error}', { error: String((err as Error).message ?? err) }), 'bad');
     }
   });
@@ -833,6 +856,10 @@ export async function picturesOnly(pdf: Uint8Array): Promise<Uint8Array> {
   for (const s of shots) out.addPage([s.w, s.h]).drawImage(await out.embedJpg(s.jpg), { x: 0, y: 0, width: s.w, height: s.h });
   return out.save();
 }
+
+/** How large the sheets come out in the Linux app's print window, in percent (the smallest): on paper of their own size, as
+ *  wide as its printable part (a quarter of an inch off each side) or lower (see rasterPrint). */
+export const windowSize = (sheets: { w: number; h: number }[]) => Math.floor(Math.min(1, ...sheets.map(s => { const wide = s.w - 36; return Math.min(wide / s.w, wide * (s.h >= s.w ? 1.24 : 0.64) / s.h); })) * 100);
 
 /** Where the app cannot hand the PDF to a printer itself: each sheet is drawn at the chosen quality and the system
  *  print window opens. A job too large for that quality asks before it is drawn at less. */
@@ -884,7 +911,7 @@ export const studioEscape = (e: KeyboardEvent) => e.key === 'Escape' && !documen
 /** The printer's queue: each job, how far it got, and Cancel for the person's own. */
 async function showQueue(printer: string) {
   if (!printer || document.querySelector('.pqueue')) return;
-  const { jobs, cancelJob } = await import('../print/native');
+  const { jobs, cancelJob, queueWord } = await import('../print/native');
   const wrap = document.createElement('div');
   wrap.className = 'dialog-wrap';
   wrap.innerHTML = `<div class="dialog pqueue" role="dialog" aria-modal="true" aria-label="${esc(t('Print queue'))}"><h2>${esc(printer)}</h2><ul class="pjobs"><li class="hint">${t('Reading the queue…')}</li></ul><div class="row"><button type="button" class="secondary press" data-r>${t('Refresh')}</button><button type="button" class="primary press" data-c>${t('Close')}</button></div></div>`;
@@ -895,9 +922,9 @@ async function showQueue(printer: string) {
     /* the 3-second refresh never overlaps a slow read (a network printer) */
     if (busy) return; busy = true;
     try {
-      const list = await jobs(printer);
-      ul.innerHTML = list.length ? list.map(j => `<li><div><b>${esc(j.document || t('Untitled'))}</b><span>${esc(j.status)}${j.pages ? ` · ${esc(t('{printed} of {pages} pages', { printed: j.printed, pages: j.pages }))}` : ''}</span></div>${j.mine ? `<button type="button" class="secondary press sm" data-cancel="${j.id}">${t('Cancel')}</button>` : ''}</li>`).join('') : `<li class="hint">${t('Nothing waiting.')}</li>`;
-    } catch (e) { ul.innerHTML = `<li class="hint">${esc((e as Error).message ?? e)}</li>`; }
+      const list = (await jobs(printer)).filter(j => !j.over || j.status === 'Error');
+      ul.innerHTML = list.length ? list.map(j => `<li><div><b>${esc(j.document || t('Untitled'))}</b><span>${esc(queueWord(j.status))}${j.pages ? ` · ${esc(t('{printed} of {pages} pages', { printed: j.printed, pages: j.pages }))}` : ''}</span></div>${j.mine ? `<button type="button" class="secondary press sm" data-cancel="${j.id}">${t('Cancel')}</button>` : ''}</li>`).join('') : `<li class="hint">${t('Nothing waiting.')}</li>`;
+    } catch (e) { ul.innerHTML = `<li class="hint">${esc(fromDesktop(e))}</li>`; }
     finally { busy = false; }
   };
   const close = () => { clearInterval(timer); wrap.remove(); removeEventListener('keydown', keys, true); };
@@ -908,7 +935,7 @@ async function showQueue(printer: string) {
     if (t2 === wrap || t2.closest('[data-c]')) { close(); return; }
     if (t2.closest('[data-r]')) { void fill(); return; }
     const c = t2.closest<HTMLElement>('[data-cancel]');
-    if (c) { c.setAttribute('disabled', ''); try { await cancelJob(printer, Number(c.dataset.cancel)); toast(t('Cancelled. A page already at the printer may still come out.')); } catch (err) { toast(String((err as Error).message ?? err), 'bad'); } void fill(); }
+    if (c) { c.setAttribute('disabled', ''); try { await cancelJob(printer, Number(c.dataset.cancel)); toast(t('Cancelled. A page already at the printer may still come out.')); } catch (err) { toast(fromDesktop(err), 'bad'); } void fill(); }
   });
   /* (not while the window is minimised or hidden: nobody sees the queue then) */
   const timer = setInterval(() => { if (!document.hidden) void fill(); }, 3000);

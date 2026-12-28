@@ -4,6 +4,9 @@ import { zipSync, strToU8 } from 'fflate';
 export const x = (s: string) => s.replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]!))
   // characters XML 1.0 does not allow
   .replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F￾￿]|[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/g, '');
+/** Office's name for a spelling language. */
+const LANGS: Record<string, string> = { en: 'en-US', fr: 'fr-FR', es: 'es-ES', ar: 'ar-SA', bn: 'bn-BD', de: 'de-DE', pt: 'pt-PT', it: 'it-IT', zh: 'zh-CN' };
+export const wordLang = (l: string) => LANGS[l] ?? l;
 /** The bytes of a picture kept as base64 text; null when the text is damaged (that picture alone is left out). */
 export function fromBase64(s: string): Uint8Array | null {
   let bin: string; try { bin = atob(s); } catch { return null; }

@@ -11,7 +11,9 @@
 // Node strips the types; about.ts, learn.ts, how.ts and tool-icons.ts have no imports, the registry and rows.ts are read as text.
 import { readFileSync, writeFileSync, readdirSync, existsSync, mkdirSync, rmSync } from 'node:fs';
 import { join, dirname } from 'node:path';
-import { ABOUT } from '../src/tools/about.ts';
+import { ABOUT as SAID } from '../src/tools/about.ts';
+/* (the app's Windows and Linux versions each say this in their own words; the website speaks to both) */
+const ABOUT: Record<string, string> = Object.fromEntries(Object.keys(SAID).map(k => [k, (SAID as Record<string, string>)[k].replace('Windows app only.', 'Windows or Linux app.')]));
 import { LEARN, SOURCE } from '../src/tools/learn.ts';
 import { HOW } from '../src/tools/how.ts';
 import { toolIcons } from '../src/ui/tool-icons.ts';
@@ -190,7 +192,7 @@ function lessonHtml(lesson: ReturnType<typeof readToolLessons> extends Map<strin
   const folded = [];
   for (let i = 1; i < parts.length; i += 2) folded.push(`<details class="lesson-fold"><summary>${esc(parts[i])}</summary><div>${markdown(parts[i + 1]).html}</div></details>`);
   return `<section class="tool-lesson" id="how" aria-label="How this tool works">${lead}
-<p class="lesson-device">${desktop ? 'Windows app only. Requires Office or LibreOffice on your PC.' : 'In your browser or the Windows app. Your file stays on your device.'}</p>
+<p class="lesson-device">${desktop ? 'Needs the Windows app, with Office or LibreOffice on the PC, or the Linux app (beta), with LibreOffice.' : 'In your browser or the Windows app. Your file stays on your device.'}</p>
 ${folded.join('\n')}
 <p class="sources">Checked against PDFBrick ${esc(F.released_version)}: ${lesson.code.map(c => `<a href="${lessonSource}${c}">${esc(c)}</a>`).join(', ')}.</p></section>`;
 }
@@ -212,10 +214,10 @@ for (const t of TOOLS) {
   const qa: [string, string][] = [
     ['Is it free?', `Yes. ${t.label} is part of PDFBrick, which is free and open source (Apache-2.0), with no account, watermark or limit on files.`],
     ['Is my file uploaded?', desktop
-      ? 'No. This tool runs in the PDFBrick Windows app on your PC, and the file stays there.'
+      ? 'No. This tool runs in the PDFBrick app on your PC, and the file stays there.'
       : 'No. The file is read and changed on your own device, in your browser or in the Windows app. PDFBrick has no server that receives files.'],
     desktop
-      ? ['Can I use it in the browser?', 'Not this one: it turns the file into a PDF with Word or LibreOffice on your PC, so it needs the PDFBrick Windows app.']
+      ? ['Can I use it in the browser?', 'Not this one: it turns the file into a PDF with Word or LibreOffice on your PC, so it needs the PDFBrick app for Windows, or for Linux (beta).']
       : ['Does it work offline?', t.id === 'ocr' ? 'The Windows app includes OCR language data. PDFBrick Web needs an initial load and downloads a language the first time you use it, then keeps it for offline use.' : 'Yes. PDFBrick Web works offline after its first visit, and can be saved as an app on a phone, Mac or PC. The Windows app works offline.'],
   ];
   if (t.id === 'word-count') qa.push(
@@ -233,7 +235,7 @@ for (const t of TOOLS) {
     'remove-duplicates': ['Remove Duplicate PDF Pages on Your Device | PDFBrick', 'Find repeated PDF pages using text and visual fingerprints. Keep the first copy, confirm removal and undo changes. Free in your browser.'],
   };
   const title = searchCopy[t.id]?.[0] ?? `${t.label}: free, on your own device | PDFBrick`;
-  const description = searchCopy[t.id]?.[1] ?? `${about} Free, ${desktop ? "in the Windows app" : "in your browser or on Windows"}, and the file never leaves your device.`.replace(/\s+/g, ' ').slice(0, 300);
+  const description = searchCopy[t.id]?.[1] ?? `${about} Free, ${desktop ? "in the app" : "in your browser or on Windows"}, and the file never leaves your device.`.replace(/\s+/g, ' ').slice(0, 300);
   /* the app's own article: its drawings, the longer text, what happens while it runs and what to do when it fails */
   const h = HOW[t.id], ours = (p: string[]) => !OTHERS.test(p.join(' '));
   const drawn = h ? `<h2 id="how">${esc(h.q)}</h2>\n${[...h.figs, [h.steps, ''] as [string, string]].filter(ours).map(([pic, cap]) => `<figure class="how">${pic}${cap ? `<figcaption>${esc(cap)}</figcaption>` : ''}</figure>`).join('\n')}\n` : '';
@@ -277,7 +279,7 @@ add({
     { '@context': 'https://schema.org', '@type': 'ItemList', name: 'PDFBrick tools', numberOfItems: TOOLS.length, itemListElement: TOOLS.map((t, i) => ({ '@type': 'ListItem', position: i + 1, name: t.label, url: SITE + `tools/${slugOf(t)}.html` })) }],
   body: `${crumbs([['PDFBrick', '/'], ['Tools']])}
 <h1>All ${TOOLS.length} tools</h1>
-<p class="dek">Each one runs on your own device. Use PDFBrick Web in your browser or the Windows app; turning a web page into a PDF needs Windows. Free, no account, nothing uploaded.</p>
+<p class="dek">Each one runs on your own device. Use PDFBrick Web in your browser or the Windows app; turning a web page into a PDF needs the app, on Windows or Linux (beta). Free, no account, nothing uploaded.</p>
 ${Object.entries(GROUP_NAMES).map(([g, name]) => { const list = TOOLS.filter(t => t.group === g); return list.length ? `<h2 class="group-h" id="${g}">${esc(name)}</h2><ul class="grid">${list.map(toolCard).join('')}</ul>` : ''; }).join('\n')}`,
 });
 
@@ -416,7 +418,8 @@ const download = `https://github.com/adeeb111/PDFBrick/releases/download/v${F.re
 const software = {
   '@context': 'https://schema.org', '@type': 'SoftwareApplication', '@id': SITE + '#software',
   name: F.name, url: SITE, description: F.description, softwareVersion: F.released_version,
-  operatingSystem: 'Windows 10, Windows 11, Linux, Web browser', applicationCategory: 'BusinessApplication', applicationSubCategory: 'PDF editor',
+  /* (what this version, with this download, runs on: the Linux beta has a version and a download of its own) */
+  operatingSystem: F.operating_systems.join(', '), applicationCategory: 'BusinessApplication', applicationSubCategory: 'PDF editor',
   softwareRequirements: F.requirements, downloadUrl: download, installUrl: SITE + 'get', inLanguage: ['en', 'fr', 'es', 'ar', 'bn', 'zh-Hans'],
   license: F.license_url, isAccessibleForFree: true, offers: { '@type': 'Offer', price: '0', priceCurrency: 'USD' },
   featureList: F.features.map(x => x.text), releaseNotes: F.release_url, image: SITE + 'assets/icon-512.png',

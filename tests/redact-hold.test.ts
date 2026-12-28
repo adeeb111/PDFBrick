@@ -290,3 +290,17 @@ describe('saving over a file that is not the version opened', () => {
     expect(H.asked).toEqual(['a.pdf was put back to an earlier version', 'a.pdf was changed outside PDFBrick']);
   });
 });
+
+it('on Linux a file opened through a link, or with .. or // in its path, is held as the one file it is', async () => {
+  const g = globalThis as { __PDFBRICK_LINUX__?: boolean }; g.__PDFBRICK_LINUX__ = true;
+  try {
+    const { realPath, pathKey } = await import('../src/core/paths'), { hold, isHeld, closed } = await import('../src/secure/redact-hold'), REAL = '/home/a/Docs/Report.pdf', LINK = '/home/a/link/Report.pdf';
+    const id = await openAt(P), rev = await controller.apply(id, rotate([0], 90));
+    /* (held before the disk was asked, as after a crash) */
+    void hold(id, LINK, rev); expect(await held(REAL)).toBe(false);
+    realPath(LINK, REAL); realPath('/home/a/x/..//Docs/Report.pdf', REAL);
+    for (const p of [REAL, LINK, '/home/a/x/..//Docs/Report.pdf']) expect(isHeld(p), p).toBe(true);
+    expect(isHeld('/home/a/Docs/report.pdf')).toBe(false); expect(pathKey('/a\\b')).toBe('/a\\b');
+    closed(id, LINK); expect(isHeld(REAL)).toBe(false); expect(isHeld(LINK)).toBe(false);
+  } finally { delete g.__PDFBRICK_LINUX__; }
+});

@@ -2,13 +2,13 @@
 //!
 //! The PDF is handed over with `lp` and jobs are cancelled with `cancel`, CUPS' own programs, run by argument list and
 //! for a limited time. What a printer can do and what waits in its queue is read from CUPS itself with a small IPP
-//! request over its local socket: `lpstat` and `lpoptions` give neither a job's name nor a paper's size. A network
-//! printer CUPS found but has no queue for yet is only in `lpstat -e`; it is listed as able to do everything.
+//! request, sent by CUPS' own library as its programs send theirs (the server, the encryption and the user this computer is
+//! set up with): `lpstat` and `lpoptions` give neither a job's name nor a paper's size. A network printer CUPS found but
+//! has no queue for yet is only in `lpstat -e`; it is listed as not known, and asked once it is chosen.
 
 use super::{Job, Paper, Printer, Settings};
-use std::io::{Read, Write};
+use std::io::Write;
 use std::process::Output;
-use std::time::Duration;
 
 /// How long CUPS may take to answer one question (seconds), and to take a whole job.
 const ANSWER: u64 = 10;
@@ -19,13 +19,16 @@ const SILENT: &str = "CUPS is not answering.";
 
 fn run(program: &str, args: &[&str], secs: u64) -> Result<Output, String> {
     let mut c = crate::linux::tool(program);
-    c.args(args).env("LC_ALL", "C");
+    c.args(args);
     crate::limits::output_within(c, secs)
 }
-fn said(program: &str, args: &[&str]) -> Result<String, String> {
-    run(program, args, ANSWER).map(|o| String::from_utf8_lossy(&o.stdout).trim().to_string()).map_err(|_| SILENT.to_string())
+/// What `lpstat` says, in English, as it is read here.
+fn said(args: &[&str]) -> Result<String, String> {
+    let mut c = crate::linux::tool("lpstat");
+    c.args(args).env("LC_ALL", "C");
+    crate::limits::output_within(c, ANSWER).ok().filter(|o| o.status.success()).map(|o| String::from_utf8_lossy(&o.stdout).trim().to_string()).ok_or_else(|| SILENT.to_string())
 }
-fn installed() -> bool { std::env::var_os("PATH").is_some_and(|p| std::env::split_paths(&p).any(|d| d.join("lpstat").is_file() && d.join("lp").is_file())) }
+fn installed() -> bool { ["lpstat", "lp"].iter().all(|p| crate::linux::find(p).is_some()) }
 
 // ------------------------------------------------------------------------------------------------------------- IPP
 
@@ -98,37 +101,89 @@ fn answer(b: &[u8]) -> Option<(u16, Vec<Group>)> {
     }
 }
 
-/// The body of an HTTP answer that went well.
-fn body(raw: &[u8]) -> Option<&[u8]> {
-    let end = raw.windows(4).position(|w| w == b"\r\n\r\n")?;
-    let head = String::from_utf8_lossy(&raw[..end]);
-    if head.split(' ').nth(1)? != "200" { return None; }
-    Some(&raw[end + 4..])
+/// CUPS' own library, which `lp` brings: the server, the encryption, the user and the way in are those its programs use.
+mod cups {
+    use std::ffi::{c_char, c_int, c_void, CStr};
+    type Ipp = *mut c_void;
+    type Moved = unsafe extern "C" fn(*mut c_void, *mut u8, usize) -> isize;
+    type Word = Option<unsafe extern "C" fn(*const c_char, *mut c_void, *const c_char, *const c_char, *mut c_void) -> *const c_char>;
+    struct Lib {
+        new: unsafe extern "C" fn() -> Ipp,
+        read: unsafe extern "C" fn(*mut c_void, Moved, c_int, Ipp, Ipp) -> c_int,
+        write: unsafe extern "C" fn(*mut c_void, Moved, c_int, Ipp, Ipp) -> c_int,
+        state: unsafe extern "C" fn(Ipp, c_int) -> c_int,
+        delete: unsafe extern "C" fn(Ipp),
+        ask: unsafe extern "C" fn(*mut c_void, Ipp, *const c_char) -> Ipp,
+        user: unsafe extern "C" fn() -> *const c_char,
+        password: unsafe extern "C" fn(Word, *mut c_void),
+    }
+    fn lib() -> Option<&'static Lib> {
+        static LIB: std::sync::OnceLock<Option<Lib>> = std::sync::OnceLock::new();
+        LIB.get_or_init(|| unsafe {
+            let at = libc::dlopen(c"libcups.so.2".as_ptr(), libc::RTLD_LAZY);
+            if at.is_null() { return None; }
+            let f = |n: &CStr| Some(libc::dlsym(at, n.as_ptr())).filter(|p| !p.is_null());
+            /* (each is what cups/ipp.h and cups/cups.h say it is) */
+            Some(Lib {
+                new: std::mem::transmute::<*mut c_void, unsafe extern "C" fn() -> Ipp>(f(c"ippNew")?),
+                read: std::mem::transmute::<*mut c_void, unsafe extern "C" fn(*mut c_void, Moved, c_int, Ipp, Ipp) -> c_int>(f(c"ippReadIO")?),
+                write: std::mem::transmute::<*mut c_void, unsafe extern "C" fn(*mut c_void, Moved, c_int, Ipp, Ipp) -> c_int>(f(c"ippWriteIO")?),
+                state: std::mem::transmute::<*mut c_void, unsafe extern "C" fn(Ipp, c_int) -> c_int>(f(c"ippSetState")?),
+                delete: std::mem::transmute::<*mut c_void, unsafe extern "C" fn(Ipp)>(f(c"ippDelete")?),
+                ask: std::mem::transmute::<*mut c_void, unsafe extern "C" fn(*mut c_void, Ipp, *const c_char) -> Ipp>(f(c"cupsDoRequest")?),
+                user: std::mem::transmute::<*mut c_void, unsafe extern "C" fn() -> *const c_char>(f(c"cupsUser")?),
+                password: std::mem::transmute::<*mut c_void, unsafe extern "C" fn(Word, *mut c_void)>(f(c"cupsSetPasswordCB2")?),
+            })
+        }).as_ref()
+    }
+    /* (3: read or written to its end) */
+    const WHOLE: c_int = 3;
+    unsafe extern "C" fn give(from: *mut c_void, to: *mut u8, n: usize) -> isize {
+        let from = unsafe { &mut *from.cast::<&[u8]>() };
+        let n = n.min(from.len());
+        unsafe { std::ptr::copy_nonoverlapping(from.as_ptr(), to, n); }
+        *from = &from[n..];
+        n as isize
+    }
+    unsafe extern "C" fn take(to: *mut c_void, from: *mut u8, n: usize) -> isize {
+        unsafe { (*to.cast::<Vec<u8>>()).extend_from_slice(std::slice::from_raw_parts(from, n)); }
+        n as isize
+    }
+    /* (left to itself it asks for a password in the terminal PDFBrick was started from) */
+    unsafe extern "C" fn no_password(_: *const c_char, _: *mut c_void, _: *const c_char, _: *const c_char, _: *mut c_void) -> *const c_char { std::ptr::null() }
+
+    /// The answer's bytes; None when there is none.
+    pub fn ask(question: Vec<u8>) -> Option<Vec<u8>> {
+        crate::limits::wait_within(super::ANSWER, move || {
+            let l = lib()?;
+            let (mut rest, mut out) = (&question[..], Vec::new());
+            unsafe {
+                (l.password)(Some(no_password), std::ptr::null_mut());
+                let q = (l.new)();
+                if (l.read)((&mut rest as *mut &[u8]).cast(), give, 1, std::ptr::null_mut(), q) != WHOLE { (l.delete)(q); return None; }
+                /* (the question goes with it, answered or not) */
+                let a = (l.ask)(std::ptr::null_mut(), q, c"/".as_ptr());
+                if a.is_null() { return None; }
+                (l.state)(a, 0);
+                let whole = (l.write)((&mut out as *mut Vec<u8>).cast(), take, 1, std::ptr::null_mut(), a) == WHOLE;
+                (l.delete)(a);
+                whole.then_some(out)
+            }
+        }).flatten()
+    }
+    /// The name CUPS' programs send for this person.
+    pub fn user() -> String {
+        let Some(l) = lib() else { return String::new() };
+        let u = unsafe { (l.user)() };
+        if u.is_null() { String::new() } else { unsafe { CStr::from_ptr(u) }.to_string_lossy().into_owned() }
+    }
 }
 
-/// Asks CUPS one question: over its local socket, or the print server this computer was set up with.
+/// CUPS-Get-Printers
+const GET_PRINTERS: u16 = 0x4002;
+/// Asks CUPS one question.
 fn ask(operation: u16, attrs: &[(u8, &str, &[&str])]) -> Result<Vec<Group>, String> {
-    let ipp = ask_bytes(operation, attrs);
-    /* (HTTP 1.0: the answer comes in one piece and the connection closes after it) */
-    let mut message = format!("POST / HTTP/1.0\r\nHost: localhost\r\nContent-Type: application/ipp\r\nContent-Length: {}\r\n\r\n", ipp.len()).into_bytes();
-    message.extend(&ipp);
-    let limit = Some(Duration::from_secs(ANSWER));
-    fn talk(mut s: impl Read + Write, message: &[u8]) -> std::io::Result<Vec<u8>> {
-        s.write_all(message)?;
-        let mut raw = Vec::new();
-        s.take(16 << 20).read_to_end(&mut raw)?;
-        Ok(raw)
-    }
-    let server = said("lpstat", &["-H"])?;
-    let raw = if server.starts_with('/') {
-        std::os::unix::net::UnixStream::connect(&server).and_then(|s| { s.set_read_timeout(limit)?; s.set_write_timeout(limit)?; talk(s, &message) })
-    } else {
-        use std::net::ToSocketAddrs;
-        server.to_socket_addrs().and_then(|mut a| a.next().ok_or_else(|| std::io::Error::other("no address")))
-            .and_then(|a| std::net::TcpStream::connect_timeout(&a, Duration::from_secs(ANSWER)))
-            .and_then(|s| { s.set_read_timeout(limit)?; s.set_write_timeout(limit)?; talk(s, &message) })
-    }.map_err(|_| SILENT.to_string())?;
-    let (status, groups) = body(&raw).and_then(answer).ok_or(SILENT)?;
+    let (status, groups) = cups::ask(ask_bytes(operation, attrs)).and_then(|b| answer(&b)).ok_or(SILENT)?;
     /* (0x0406: nothing by that name: no printers yet, or a network printer without a queue) */
     if status == 0x0406 { return Ok(vec![]); }
     if status >= 0x0100 { return Err(format!("CUPS did not answer the question (0x{status:04x}).")); }
@@ -165,7 +220,8 @@ fn papers(keywords: &[String]) -> Vec<Paper> {
 
 /// The papers tried for a printer that does not say which it takes.
 const USUAL: [&str; 6] = ["iso_a4_210x297mm", "na_letter_8.5x11in", "na_legal_8.5x14in", "iso_a3_297x420mm", "iso_a5_148x210mm", "na_ledger_11x17in"];
-/// The printer's paper that is the size of the sheet (tenths of a millimetre, either way up), to 2 mm; the closest.
+/// The printer's paper that is the size of the sheet (tenths of a millimetre, either way up): up to 2 mm larger, and no more
+/// than half a millimetre smaller, or the sheet's edges were cut; the closest.
 fn paper_for(sheet: (i32, i32), keywords: &[String]) -> Option<String> {
     let up = |(a, b): (i32, i32)| (a.min(b), a.max(b));
     let (w, h) = up(sheet);
@@ -173,7 +229,7 @@ fn paper_for(sheet: (i32, i32), keywords: &[String]) -> Option<String> {
     keywords.iter().chain(&usual).filter_map(|k| {
         let (pw, ph) = up(paper_size(k)?);
         let off = (pw - w).abs().max((ph - h).abs());
-        (off <= 20).then_some((off, k))
+        (off <= 20 && w - pw <= 5 && h - ph <= 5).then_some((off, k))
     }).min_by_key(|(off, _)| *off).map(|(_, k)| k.clone())
 }
 
@@ -188,8 +244,9 @@ fn default_line(out: &str) -> String { out.lines().find_map(|l| l.split_once("de
 
 fn names() -> Result<Vec<String>, String> {
     if !installed() { return Err(MISSING.into()); }
-    let names = name_lines(&said("lpstat", &["-e"])?);
-    if names.is_empty() && said("lpstat", &["-r"])?.contains("not running") { return Err(SILENT.into()); }
+    let names = name_lines(&said(&["-e"])?);
+    /* (it says nothing, and that all went well, also when CUPS does not answer) */
+    if names.is_empty() { ask(GET_PRINTERS, &[(KEYWORD, "requested-attributes", &["printer-name"])])?; }
     Ok(names)
 }
 /// A printer the page names, only when it is one of this computer's.
@@ -197,6 +254,7 @@ fn check(name: &str) -> Result<(), String> { if super::listed(name, &names()?) {
 
 fn printer_from(name: &str, default: &str, g: Option<&Group>) -> Printer {
     let none = Group::default();
+    let unknown = g.is_none_or(|g| g.attrs.is_empty());
     let g = g.unwrap_or(&none);
     /* (what the printer does not say, it is taken to do) */
     let says = |attr: &str, yes: &str| { let v = g.texts(attr); v.is_empty() || v.iter().any(|x| x.starts_with(yes)) };
@@ -207,22 +265,33 @@ fn printer_from(name: &str, default: &str, g: Option<&Group>) -> Printer {
         colour: g.all("color-supported").first().is_none_or(|v| v.data.first() != Some(&0)),
         collate: says("multiple-document-handling-supported", "separate-documents-collated"),
         max_copies: g.int("copies-supported").unwrap_or(1).max(1),
-        papers: papers(&g.texts("media-supported")),
+        papers: { let said = papers(&g.texts("media-supported")); if said.is_empty() && !unknown { papers(&USUAL.map(String::from)) } else { said } },
         jobs: g.int("queued-job-count").unwrap_or(0).max(0) as u32,
+        unknown,
+        usual: papers(&g.texts("media-default")).pop(),
+        /* (hundredths of a millimetre; one that prints to the edge has 0 among them, and a wider one it uses mostly. A
+           printer that does not say: a quarter of an inch) */
+        margin: MARGINS.iter().flat_map(|m| g.all(m)).filter_map(Value::int).max().map_or(64, |m| (m + 9) / 10).clamp(0, 500),
     }
 }
 
-const ABOUT_PRINTER: [&str; 9] = ["printer-name", "printer-state", "printer-state-reasons", "sides-supported", "color-supported", "copies-supported", "multiple-document-handling-supported", "media-supported", "queued-job-count"];
+const MARGINS: [&str; 4] = ["media-left-margin-supported", "media-right-margin-supported", "media-top-margin-supported", "media-bottom-margin-supported"];
+const ABOUT_PRINTER: [&str; 15] = ["printer-name", "printer-state", "printer-state-reasons", "sides-supported", "color-supported", "copies-supported", "multiple-document-handling-supported", "media-supported", "queued-job-count", "print-quality-supported", "media-default", MARGINS[0], MARGINS[1], MARGINS[2], MARGINS[3]];
 
 pub fn printers() -> Result<Vec<Printer>, String> {
     let names = names()?;
     if names.is_empty() { return Ok(vec![]); }
-    let default = default_line(&said("lpstat", &["-d"])?);
-    /* CUPS-Get-Printers */
-    let told = ask(0x4002, &[(KEYWORD, "requested-attributes", &ABOUT_PRINTER)])?;
+    let default = default_line(&said(&["-d"])?);
+    let told = ask(GET_PRINTERS, &[(KEYWORD, "requested-attributes", &ABOUT_PRINTER)])?;
     let mut out: Vec<Printer> = names.iter().map(|n| printer_from(n, &default, told.iter().find(|g| g.text("printer-name").eq_ignore_ascii_case(n)))).collect();
     out.sort_by(|a, b| b.is_default.cmp(&a.is_default).then(a.name.to_lowercase().cmp(&b.name.to_lowercase())));
     Ok(out)
+}
+
+/// One printer, asked what it can do.
+pub fn printer(name: &str) -> Result<Vec<Printer>, String> {
+    check(name)?;
+    Ok(vec![printer_from(name, &default_line(&said(&["-d"])?), Some(&about(name)?))])
 }
 
 /// A printer's address in CUPS: any letter of its name that means something in an address is written as %XX.
@@ -232,7 +301,11 @@ fn address(printer: &str) -> String {
 }
 fn about(printer: &str) -> Result<Group, String> {
     /* Get-Printer-Attributes */
-    Ok(ask(0x000b, &[(URI, "printer-uri", &[&address(printer)]), (KEYWORD, "requested-attributes", &ABOUT_PRINTER)])?.into_iter().find(|g| g.tag == 4).unwrap_or_default())
+    let look = || Ok::<_, String>(ask(0x000b, &[(URI, "printer-uri", &[&address(printer)]), (KEYWORD, "requested-attributes", &ABOUT_PRINTER)])?.into_iter().find(|g| g.tag == 4));
+    if let Some(g) = look()? { return Ok(g); }
+    /* (one with no queue yet: asked for its options, CUPS makes the queue it prints by, and then it tells) */
+    let _ = run("lpoptions", &["-p", printer, "-l"], 30);
+    Ok(look()?.unwrap_or_default())
 }
 
 // ------------------------------------------------------------------------------------------------------- the queue
@@ -240,13 +313,15 @@ fn about(printer: &str) -> Result<Group, String> {
 /// What holds a printer up, in the words the Windows side uses (the print counter reads them too). CUPS adds how bad
 /// it is to each: "-report" and "-warning" do not stop the printing.
 fn trouble(stopped: bool, reasons: &[String]) -> Option<&'static str> {
-    const WORDS: [(&str, &str); 9] = [("media-jam", "Paper jam"), ("media-empty", "Out of paper"), ("media-needed", "Out of paper"), ("cover-open", "Door open"), ("door-open", "Door open"), ("toner-empty", "Out of toner"), ("marker-supply-empty", "Out of toner"), ("offline", "Printer offline"), ("shutdown", "Printer offline")];
+    const WORDS: [(&str, &str); 15] = [("media-jam", "Paper jam"), ("media-empty", "Out of paper"), ("media-needed", "Out of paper"), ("cover-open", "Door open"), ("door-open", "Door open"), ("toner-empty", "Out of toner"), ("marker-supply-empty", "Out of toner"), ("offline", "Printer offline"), ("shutdown", "Printer offline"), ("timed-out", "Printer offline"), ("input-tray-missing", "Paper tray missing"), ("output-tray-missing", "Paper tray missing"), ("output-area-full", "Remove the printed paper"), ("marker-waste-full", "Waste toner full"),
+        /* (last: so it is for a moment with every job) */
+        ("connecting-to-device", "Connecting to the printer")];
     WORDS.iter().find(|(r, _)| reasons.iter().any(|x| x.strip_suffix("-error").unwrap_or(x) == *r || (*r == "offline" && x.starts_with(r)))).map(|(_, w)| *w)
         .or(stopped.then_some("Blocked: the printer is stopped"))
 }
-/// A job's state in words: 3 waiting, 4 held, 5 printing, 6 stopped, 7 cancelled, 8 given up.
+/// A job's state in words: 3 waiting, 4 held, 5 printing, 6 stopped, 7 cancelled, 8 given up, 9 printed.
 fn status_words(state: i32, trouble: Option<&str>) -> String {
-    match (state, trouble) { (8, _) => "Error", (4, _) => "Paused", (7, _) => "Cancelling", (_, Some(t)) => t, (6, _) => "Error", (5, _) => "Printing", _ => "Waiting" }.into()
+    match (state, trouble) { (9, _) => "Printed", (8, _) => "Error", (4, _) => "Paused", (7, _) => "Cancelled", (_, Some(t)) => t, (6, _) => "Error", (5, _) => "Printing", _ => "Waiting" }.into()
 }
 fn job_from(g: &Group, me: &str, trouble: Option<&str>) -> Option<Job> {
     let count = |n: &str| g.int(n).unwrap_or(0).max(0) as u32;
@@ -257,19 +332,20 @@ fn job_from(g: &Group, me: &str, trouble: Option<&str>) -> Option<Job> {
         pages: count("job-impressions"),
         printed: count("job-impressions-completed"),
         /* (CUPS does not tell whose the others' jobs are) */
+        over: matches!(g.int("job-state"), Some(7..=9)),
         mine: !me.is_empty() && g.text("job-originating-user-name").eq_ignore_ascii_case(me),
     })
 }
 
-/// How long a job CUPS gave up on stays in the list (seconds). It leaves CUPS' own queue at once, and the print counter
-/// took that for printed.
-const GIVEN_UP: i64 = 600;
-fn lately_given_up(g: &Group, now: i64) -> bool { g.int("job-state") == Some(8) && g.int("time-at-completed").is_some_and(|t| now - (t as i64) < GIVEN_UP) }
+/// How long a job of this person's that is over stays in the list (seconds): printed, cancelled or given up. It leaves CUPS'
+/// own queue at once, and the print counter took that for printed.
+const OVER: i64 = 600;
+fn lately_over(g: &Group, now: i64) -> bool { matches!(g.int("job-state"), Some(7..=9)) && g.int("time-at-completed").is_some_and(|t| now - (t as i64) < OVER) }
 
 pub fn jobs(printer: &str) -> Result<Vec<Job>, String> {
     check(printer)?;
     /* the name CUPS' programs send for this person */
-    let me = said("id", &["-un"])?;
+    let me = cups::user();
     let p = about(printer)?;
     let trouble = trouble(p.int("printer-state") == Some(5), &p.texts("printer-state-reasons"));
     let address = address(printer);
@@ -280,7 +356,7 @@ pub fn jobs(printer: &str) -> Result<Vec<Job>, String> {
     };
     let mut out: Vec<Job> = list("not-completed", 0)?.iter().filter_map(|g| job_from(g, &me, trouble)).collect();
     let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs() as i64).unwrap_or(0);
-    out.extend(list("completed", 1)?.iter().filter(|g| lately_given_up(g, now)).filter_map(|g| job_from(g, &me, None)));
+    out.extend(list("completed", 1)?.iter().filter(|g| lately_over(g, now)).filter_map(|g| job_from(g, &me, None)));
     Ok(out)
 }
 
@@ -288,13 +364,13 @@ pub fn jobs(printer: &str) -> Result<Vec<Job>, String> {
 pub fn cancel(printer: &str, id: u32) -> Result<(), String> {
     const NOT_YOURS: &str = "This job is someone else's. The person who manages the printer can cancel it.";
     /* a job that finished (or was cancelled elsewhere) while the list was open is not an error */
-    let Some(job) = jobs(printer)?.into_iter().find(|j| j.id == id) else { return Ok(()) };
+    let Some(job) = jobs(printer)?.into_iter().find(|j| j.id == id && (!j.over || j.status == "Error")) else { return Ok(()) };
     if !job.mine { return Err(NOT_YOURS.into()); }
     /* (one CUPS gave up on is only taken off its list: -x) */
     let number = id.to_string();
     let args: &[&str] = &["-x", &number];
     let done = run("cancel", if job.status == "Error" { args } else { &args[1..] }, ANSWER)?;
-    if done.status.success() || !jobs(printer)?.iter().any(|j| j.id == id) { return Ok(()); }
+    if done.status.success() || !jobs(printer)?.iter().any(|j| j.id == id && !j.over) { return Ok(()); }
     Err(reason(&done, "cancel"))
 }
 
@@ -316,8 +392,8 @@ fn title(name: &str) -> String {
 }
 
 /// What `lp` is told. Every value stands after its own option and the file after "--", so no printer's or job's name is
-/// ever read as an option. The person's saved lp options do not change what the preview showed: sides, pages a sheet
-/// and scaling are always said.
+/// ever read as an option. What the printer's queue is set to does not change what the preview showed: sides, pages a
+/// sheet, stapling and size are always said (and hand_over leaves out what the person saved for `lp`).
 fn lp_args(s: &Settings, printer: &Group, file: &str) -> Vec<String> {
     let can = printer_from("", "", Some(printer));
     let mut a: Vec<String> = vec![];
@@ -333,11 +409,13 @@ fn lp_args(s: &Settings, printer: &Group, file: &str) -> Vec<String> {
     add("-o", "number-up=1".into());
     /* (every page, as it is: a range or odd pages only saved in the person's lp options printed only that part) */
     for o in ["page-ranges=1-99999", "page-set=all", "mirror=false", "page-border=none"] { add("-o", o.into()); }
-    /* the printer has paper of the sheets' size: at their real size on that. It has none, or the sheets differ (CUPS
-       takes one paper a job): only what is larger than the paper is made smaller, so nothing is cut */
-    let paper = s.sheet.and_then(|[w, h]| paper_for((w, h), &printer.texts("media-supported")));
-    add("-o", format!("print-scaling={}", if paper.is_some() && !s.mixed { "none" } else { "auto-fit" }));
-    if let Some(m) = paper { add("-o", format!("media={m}")); }
+    /* (3: none: not stapled, folded or punched) */
+    add("-o", "finishings=3".into());
+    if let Some(q) = match s.quality.as_str() { "draft" => Some(3), "normal" => Some(4), "high" => Some(5), _ => None }.filter(|q| printer.all("print-quality-supported").iter().any(|v| v.int() == Some(*q))) { add("-o", format!("print-quality={q}")); }
+    /* never made larger or smaller here. The page chose a paper all its sheets fit on, and made smaller, and said so, what
+       is larger than any the printer has: CUPS' own fitting takes the whole job, also the sheets that fit */
+    add("-o", "print-scaling=none".into());
+    if let Some(m) = s.sheet.and_then(|[w, h]| paper_for((w, h), &printer.texts("media-supported"))) { add("-o", format!("media={m}")); }
     a.push("--".into());
     a.push(file.into());
     a
@@ -348,21 +426,46 @@ pub async fn print(bytes: Vec<u8>, s: Settings) -> Result<String, String> { crat
 /// Writes the PDF where only this person can read it and gives it to `lp`, which has sent it to CUPS when it ends.
 fn hand_over(bytes: &[u8], s: &Settings) -> Result<String, String> {
     use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt};
-    let printer = if s.printer.is_empty() { default_line(&said("lpstat", &["-d"])?) } else { check(&s.printer)?; s.printer.clone() };
+    let printer = if s.printer.is_empty() { default_line(&said(&["-d"])?) } else { check(&s.printer)?; s.printer.clone() };
     let about = if printer.is_empty() { Group::default() } else { about(&printer)? };
+    /* (nothing is guessed: what comes out would not be what the preview showed) */
+    if !printer.is_empty() && about.attrs.is_empty() { return Err("The printer does not answer, so nothing was sent. Check that it is switched on.".into()); }
+    if s.duplex != "off" && !printer_from("", "", Some(&about)).duplex { return Err("This printer prints on one side only, so nothing was sent. Turn two-sided off, or choose another printer.".into()); }
     let dir = dirs::cache_dir().ok_or("There is no folder for the print file.")?.join("PDFBrick-print");
     std::fs::DirBuilder::new().recursive(true).mode(0o700).create(&dir).map_err(|e| e.to_string())?;
+    only_mine(&dir)?;
     super::sweep(&dir);
-    let file = dir.join(format!("{}.pdf", super::job_id(std::process::id())));
+    let id = super::job_id(std::process::id());
+    let file = dir.join(format!("{id}.pdf"));
+    let home = dir.join(format!("{id}.home"));
     let sent = std::fs::OpenOptions::new().write(true).create_new(true).mode(0o600).open(&file).and_then(|mut f| f.write_all(bytes)).map_err(|e| e.to_string())
         .and_then(|_| {
             let args = lp_args(s, &about, &file.to_string_lossy());
-            run("lp", &args.iter().map(String::as_str).collect::<Vec<_>>(), HAND_OVER)
+            let mut c = crate::linux::tool("lp");
+            c.args(args);
+            /* what the person saved for `lp` (~/.cups/lpoptions: stapled, turned, in colour, by hand) is no part of the
+               preview: `lp` gets a home with only their print server's settings in it */
+            if let Some(real) = dirs::home_dir().map(|h| h.join(".cups")).filter(|d| d.join("lpoptions").exists()) {
+                std::fs::create_dir_all(home.join(".cups")).map_err(|e| e.to_string())?;
+                for n in ["client.conf", "ssl"] { if real.join(n).exists() { std::os::unix::fs::symlink(real.join(n), home.join(".cups").join(n)).map_err(|e| e.to_string())?; } }
+                c.env("HOME", &home);
+            }
+            crate::limits::output_within(c, HAND_OVER)
         });
     let _ = std::fs::remove_file(&file);
+    let _ = std::fs::remove_dir_all(&home);
     let sent = sent?;
     if !sent.status.success() { return Err(reason(&sent, "lp")); }
     Ok(if about.int("printer-state") == Some(5) { "The printer is stopped: the job waits in its queue." } else { "Sent to the printer." }.into())
+}
+
+/// The folder is a folder, this person's, and nobody else opens it: one that was open to others is closed.
+fn only_mine(dir: &std::path::Path) -> Result<(), String> {
+    use std::os::unix::fs::{MetadataExt, PermissionsExt};
+    let m = std::fs::symlink_metadata(dir).map_err(|e| e.to_string())?;
+    if !m.is_dir() || m.uid() != unsafe { libc::getuid() } { return Err(format!("The folder for print files is not yours alone, so nothing was sent: {}", dir.display())); }
+    if m.mode() & 0o077 != 0 { std::fs::set_permissions(dir, std::fs::Permissions::from_mode(0o700)).map_err(|e| e.to_string())?; }
+    Ok(())
 }
 
 #[cfg(test)]
@@ -372,7 +475,7 @@ mod tests {
     fn group(attrs: &[(u8, &str, &[&[u8]])]) -> Group {
         Group { tag: 4, attrs: attrs.iter().map(|(t, n, v)| (n.to_string(), v.iter().map(|d| Value { tag: *t, data: d.to_vec() }).collect())).collect() }
     }
-    fn settings(name: &str) -> Settings { Settings { printer: "-dash".into(), copies: 2, duplex: "long".into(), collate: true, gray: true, name: name.into(), sheet: Some([2100, 2970]), mixed: false } }
+    fn settings(name: &str) -> Settings { Settings { printer: "-dash".into(), copies: 2, duplex: "long".into(), collate: true, gray: true, name: name.into(), sheet: Some([2100, 2970]), quality: "high".into() } }
 
     #[test]
     fn a_question_is_read_back_and_a_broken_answer_is_refused() {
@@ -383,8 +486,6 @@ mod tests {
         assert_eq!(g[0].text("attributes-charset"), "utf-8");
         for n in 0..b.len() { assert!(answer(&b[..n]).is_none(), "cut at {n}"); }
         assert!(answer(&[2, 0, 0, 0, 0, 0, 0, 1, 0x44, 0, 0, 0, 0]).is_none(), "a value outside a group");
-        assert!(body(b"HTTP/1.0 403 Forbidden\r\n\r\nx").is_none());
-        assert_eq!(body(b"HTTP/1.1 200 OK\r\nA: b\r\n\r\nxy"), Some(&b"xy"[..]));
     }
     #[test]
     fn papers_come_with_their_names_and_sizes() {
@@ -401,6 +502,7 @@ mod tests {
         assert_eq!(paper_for((2100, 2970), &list).as_deref(), Some("iso_a4_210x297mm"));
         assert_eq!(paper_for((2794, 2159), &list).as_deref(), Some("na_letter_8.5x11in"), "lying down");
         assert_eq!(paper_for((2970, 4200), &list), None);
+        assert_eq!(paper_for((2120, 2970), &list), None, "2 mm too wide for A4: its edges would be cut");
         assert_eq!(paper_for((2100, 2970), &[]).as_deref(), Some("iso_a4_210x297mm"), "a printer that does not say");
     }
     #[test]
@@ -413,9 +515,11 @@ mod tests {
     #[test]
     fn what_a_printer_does_not_say_it_is_taken_to_do() {
         let p = printer_from("X", "x", None);
-        assert!(p.is_default && p.duplex && p.colour && p.collate && p.max_copies == 1 && p.papers.is_empty());
+        assert!(p.is_default && p.duplex && p.colour && p.collate && p.max_copies == 1 && p.papers.is_empty() && p.unknown);
         let p = printer_from("X", "", Some(&group(&[(0x44, "sides-supported", &[b"one-sided"]), (0x22, "color-supported", &[&[0]]), (0x33, "copies-supported", &[&[0, 0, 0, 1, 0, 0, 0, 99]])])));
-        assert!(!p.is_default && !p.duplex && !p.colour && p.max_copies == 99);
+        assert!(!p.is_default && !p.duplex && !p.colour && p.max_copies == 99 && !p.unknown && p.margin == 64 && p.papers.len() == USUAL.len() && p.usual.is_none());
+        let p = printer_from("X", "", Some(&group(&[(0x44, "media-default", &[b"iso_a4_210x297mm"]), (0x21, MARGINS[0], &[&0i32.to_be_bytes(), &423i32.to_be_bytes()])])));
+        assert_eq!((p.margin, p.usual.map(|u| u.w)), (43, Some(2100)));
     }
     #[test]
     fn a_job_says_what_holds_it_up() {
@@ -425,12 +529,15 @@ mod tests {
         assert_eq!(trouble(false, &r("offline-report")), Some("Printer offline"));
         assert_eq!(trouble(true, &r("paused")), Some("Blocked: the printer is stopped"));
         assert_eq!(trouble(false, &r("none")), None);
+        assert_eq!(trouble(false, &r("connecting-to-device")), Some("Connecting to the printer"));
+        assert_eq!(trouble(false, &["connecting-to-device".into(), "media-jam-error".into()]), Some("Paper jam"));
         assert_eq!((status_words(5, None), status_words(3, Some("Paper jam")), status_words(8, None)), ("Printing".into(), "Paper jam".into(), "Error".into()));
         let j = group(&[(0x21, "job-id", &[&[0, 0, 0, 7]]), (0x42, "job-name", &["চালান".as_bytes()]), (0x42, "job-originating-user-name", &[b"ann"]), (0x23, "job-state", &[&[0, 0, 0, 5]])]);
         let mine = job_from(&j, "ann", None).unwrap();
         assert!(mine.mine && mine.id == 7 && mine.document == "চালান" && !job_from(&j, "bob", None).unwrap().mine && !job_from(&j, "", None).unwrap().mine);
         let gone = group(&[(0x23, "job-state", &[&[0, 0, 0, 8]]), (0x21, "time-at-completed", &[&1000i32.to_be_bytes()])]);
-        assert!(lately_given_up(&gone, 1100) && !lately_given_up(&gone, 5000));
+        assert!(lately_over(&gone, 1100) && !lately_over(&gone, 5000) && job_from(&j, "ann", None).is_some_and(|j| !j.over));
+        assert_eq!((status_words(9, None), status_words(7, None)), ("Printed".into(), "Cancelled".into()));
     }
     #[test]
     fn no_name_becomes_an_option() {
@@ -438,12 +545,31 @@ mod tests {
         let after = |k: &str| a[a.iter().position(|x| x == k).unwrap() + 1].clone();
         assert_eq!((after("-d").as_str(), after("-n").as_str(), after("-t").as_str()), ("-dash", "2", "-o media=x \"it's\" বাংলা"));
         assert_eq!(a[a.len() - 2..], ["--", "/tmp/job-1.pdf"]);
-        for want in ["sides=two-sided-long-edge", "media=iso_a4_210x297mm", "print-scaling=none", "print-color-mode=monochrome", "page-ranges=1-99999"] { assert!(a.iter().any(|x| x == want), "{want}"); }
+        for want in ["sides=two-sided-long-edge", "media=iso_a4_210x297mm", "print-scaling=none", "print-color-mode=monochrome", "page-ranges=1-99999", "finishings=3"] { assert!(a.iter().any(|x| x == want), "{want}"); }
         let one = group(&[(0x44, "sides-supported", &[b"one-sided"])]);
         assert!(lp_args(&settings(""), &one, "f").iter().any(|x| x == "sides=one-sided"));
+        /* never CUPS' own fitting, whatever paper there is; the quality only to a printer that has it */
+        let a6 = group(&[(0x44, "media-supported", &[b"iso_a6_105x148mm"]), (0x23, "print-quality-supported", &[&4i32.to_be_bytes(), &5i32.to_be_bytes()])]);
+        let a = lp_args(&settings(""), &a6, "f");
+        assert!(a.iter().any(|x| x == "print-scaling=none") && !a.iter().any(|x| x.starts_with("media=")) && a.iter().any(|x| x == "print-quality=5"));
+        assert!(!lp_args(&settings(""), &one, "f").iter().any(|x| x.starts_with("print-quality")));
         assert_eq!(title("\n\t"), "PDFBrick");
         let long = title(&"চ".repeat(200));
         assert!(long.len() <= 255 && long.chars().all(|c| c == 'চ'));
+    }
+
+    #[test]
+    fn the_print_folder_is_this_persons_alone() {
+        use std::os::unix::fs::PermissionsExt;
+        let base = std::env::temp_dir().join(format!("pdfbrick-print-{}", crate::runs::new_name()));
+        crate::runs::make_private(&base).unwrap();
+        let (open, link) = (base.join("open"), base.join("link"));
+        std::fs::create_dir(&open).unwrap();
+        std::fs::set_permissions(&open, std::fs::Permissions::from_mode(0o777)).unwrap();
+        std::os::unix::fs::symlink(&open, &link).unwrap();
+        assert!(only_mine(&link).is_err() && only_mine(&open).is_ok());
+        assert_eq!(std::fs::metadata(&open).unwrap().permissions().mode() & 0o777, 0o700);
+        std::fs::remove_dir_all(&base).unwrap();
     }
 
     /// Against the CUPS of this computer: PDFBRICK_PRINT="file.pdf|printer|copies|sides|collate|gray|w|h|name" prints
@@ -455,7 +581,7 @@ mod tests {
         let Ok(line) = std::env::var("PDFBRICK_PRINT") else { return };
         let v: Vec<&str> = line.splitn(9, '|').collect();
         if !v[0].is_empty() {
-            let s = Settings { printer: v[1].into(), copies: v[2].parse().unwrap(), duplex: v[3].into(), collate: v[4] == "1", gray: v[5] == "1", sheet: Some([v[6].parse().unwrap(), v[7].parse().unwrap()]), mixed: v[8].starts_with("mixed"), name: v[8].into() };
+            let s = Settings { printer: v[1].into(), copies: v[2].parse().unwrap(), duplex: v[3].into(), collate: v[4] == "1", gray: v[5] == "1", sheet: Some([v[6].parse().unwrap(), v[7].parse().unwrap()]), quality: "normal".into(), name: v[8].into() };
             println!("print: {:?}", hand_over(&std::fs::read(v[0]).unwrap(), &s));
         }
         if let Some(id) = std::env::var("PDFBRICK_CANCEL").ok().and_then(|i| i.parse().ok()) { println!("cancel: {:?}", cancel(v[1], id)); }

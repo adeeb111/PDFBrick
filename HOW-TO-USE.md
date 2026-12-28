@@ -1,6 +1,6 @@
 # How to use PDFBrick
 
-*Everything you can do, screen by screen, in short steps. For version 1.3.*
+*Everything you can do, screen by screen, in short steps. For version 1.3 and the 1.4 beta.*
 
 ## The idea
 
@@ -8,20 +8,22 @@ Open a file, pick what you want done, save. Nothing is uploaded: the work happen
 
 You can use PDFBrick two ways:
 
-| | Windows app | PDFBrick Web |
+| | The app | PDFBrick Web |
 |---|---|---|
-| Where | Windows 10 or 11, 64-bit | Any current browser, at pdfbrick.com/app |
-| Install | One file, no admin password | Nothing to install |
+| Where | Windows 10 or 11, 64-bit; Linux and Raspberry Pi OS (beta) | Any current browser, at pdfbrick.com/app |
+| Install | Windows: one file, no admin password. Linux: a .deb package, or an AppImage that needs no installing | Nothing to install |
 | Offline | Always | After the first visit |
 | Only here | Web pages to PDF, the Assistant, printing straight to a printer, watched folders, search your folders | Works on phones and Macs |
 
 ## First start
 
-1. **Windows**: download `PDFBrick-Setup.exe` and double-click it. It installs for you only. It is signed by
-   Open Source Developer MdAhasanul Adeeb Khan; while PDFBrick is new, Windows may still ask once: choose **More info**,
-   then **Run anyway**.
+1. **Windows**: download `PDFBrick-Setup.exe` and double-click it. It installs for you only. A finished
+   version is signed by Open Source Developer MdAhasanul Adeeb Khan; the notes of each version say whether its file is.
+   Windows may ask once: choose **More info**, then **Run anyway**.
 2. **Linux (beta)**: get the `.deb` for your PC or Raspberry Pi from pdfbrick.com/get, open a terminal in that folder,
    and run `sudo apt install ./PDFBrick-linux-x64.deb` (on a Raspberry Pi: `./PDFBrick-linux-arm64.deb`).
+   On another Linux, take the `.AppImage`, allow it to run and open it. It needs a system from 2022 or newer (glibc 2.35).
+   Scanning from a scanner, and the right-click menu of the file manager, are only in the Windows app.
 3. **Browser**: open pdfbrick.com/app. To keep it like an app, use your browser's **Install** or **Add to Home Screen**.
 4. On the start screen, choose **Open** or drop files on the window. Or pick a tile to start something new.
 
@@ -71,7 +73,7 @@ Diagrams, network maps and sketches, on a blank page or on top of a PDF.
 1. Open the file.
 2. Pick the tool (or type its name in Search).
 3. Check the settings and choose **Run**. The result becomes a new revision; Undo takes it back.
-4. A tool that makes a file: the Windows app asks where to save it; a browser downloads it. **Open** opens it here.
+4. A tool that makes a file: the app asks where to save it; a browser downloads it. **Open** opens it here.
 
 **Learn how this tool works** on each tool's page: a picture of what happens, the steps, what runs while it works,
 and what to do if it fails.
@@ -107,10 +109,15 @@ chose in Settings → Intelligence. The **map of the document**, in Write's navi
 
 Two versions of a Word file: open them in **Compare**, then **Word file with the changes**.
 
-**Ctrl+S** saves back into the Word, PowerPoint or Excel file you opened (Windows app). If that file holds something
+**Ctrl+S** saves back into the Word, PowerPoint or Excel file you opened (in PDFBrick Web it is a download). If that file holds something
 these editors do not keep, PDFBrick says so when it opens, and the first save offers **Save a copy** instead.
 
-No Office on the PC? Double-click a .docx, .pptx or .xlsx and choose PDFBrick in Windows' list.
+No Office on the PC? Double-click a .docx, .pptx or .xlsx and choose PDFBrick in the list your system shows.
+
+## Anything to Markdown (1.4) {#markdown}
+
+**Tools → Anything to Markdown** turns a document, a mail or a page with pictures into Markdown to copy or save.
+Windows: also right-click one file, or many. Linux: in a terminal, `pdfbrick --markdown FILE`.
 
 ## Notes {#notes}
 
@@ -135,12 +142,12 @@ Ask is off at first: turn it on in Settings → Intelligence. Then press **Ask**
 | "How do I compress a PDF?" | The tool, ready to open |
 | "How does undo work in PDFBrick?" | The answer from PDFBrick's own documents |
 
-To ask about your files, add their folders first: **Your files → Folders** (Windows app). Answers can be wrong: open the
+To ask about your files, add their folders first: **Your files → Folders** (in the app, not in PDFBrick Web). Answers can be wrong: open the
 page it names to check. Ask answers on this PC without an AI model. Choose Claude or another model at the top of Ask and it answers instead. Text from your files is shown to you before it goes; a switch in **Settings → Intelligence** turns that off.
 
-## The Assistant and AI apps (Windows app) {#assistant}
+## The Assistant and AI apps {#assistant}
 
-Off until you turn it on.
+In the app, not in PDFBrick Web. Off until you turn it on.
 
 1. **Settings → Intelligence**: choose an AI service with your own key, or a model running on your computer.
 2. In a document, open **Edit → Assistant**: write, improve, check grammar, summarise, translate or ask.
@@ -157,7 +164,7 @@ place and covers them in page pictures. An AI app that opens a file by itself, w
 
 ## Your agent: an AI app that uses PDFBrick {#agent}
 
-Your agent is an AI app of yours, such as Claude Desktop, that may use PDFBrick's tools (Windows app).
+Your agent is an AI app of yours, such as Claude Desktop, that may use PDFBrick's tools (in the app, not in PDFBrick Web).
 
 1. At the top of **Ask**, choose **Your agent**. Ask stays, and answers offline.
 2. Press **Set up** and copy the text shown into the AI app's MCP settings.
@@ -176,7 +183,7 @@ Turns a bar or line chart in a PDF into a table (experimental).
 
 ## Get back an earlier version of a file {#earlier-version}
 
-- **A file you saved over** (Windows app): **Your files**, right-click the file, **History and versions**, then **Put
+- **A file you saved over** (in the app): **Your files**, right-click the file, **History and versions**, then **Put
   back**. PDFBrick keeps the version that was there before each save, 2 GB at most.
 - **A change since you opened the file**: Ctrl+Z, or **Inspect → Time Machine**.
 
@@ -186,7 +193,7 @@ Turns a bar or line chart in a PDF into a table (experimental).
 |---|---|
 | Print Studio | Booklets, posters, labels, photos; checks before printing |
 | Form Studio | Fillable forms with totals and checks |
-| Scan Studio | Scanner, phone or pictures to PDF |
+| Scan Studio | Phone or pictures to PDF; a scanner too, on Windows |
 | Screenshot Studio | Capture, mark up, make a how-to |
 | Workflow Studio | The same steps on many files |
 | Library, Study cards, Collected passages | Reading and study |
@@ -206,8 +213,8 @@ Web archives (.wacz, .warc) open the same way.
 ## Terminal
 
 `` Ctrl+` `` opens a small shell. Most tools are commands, with their settings as flags (the ones you work in a window,
-such as Redact, Sign and Crop, say so); pipes and grep work. In Windows, `pdfbrick.exe run TOOL in.pdf` runs a tool
-with no window.
+such as Redact, Sign and Crop, say so); pipes and grep work. In your
+system's own terminal, `pdfbrick run TOOL in.pdf` runs a tool with no window. In Windows it is called `pdfbrick.exe`.
 
 ## On a phone
 
@@ -230,7 +237,7 @@ right to left.
 | Ctrl+O, Ctrl+S, Ctrl+P | Open, save, print |
 | Ctrl+Z, Ctrl+Y | Undo, redo |
 | Ctrl+F | Find in the open files |
-| Ctrl+Shift+F | Search your folders (Windows app) |
+| Ctrl+Shift+F | Search your folders (in the app) |
 | `` Ctrl+` `` | Terminal |
 | Alt | Show a letter on every button |
 | F11 | Full screen |
@@ -241,7 +248,7 @@ The full list is in **Settings → Keyboard shortcuts**.
 
 - Your files never leave your device. Your questions to an AI you connect, and the text they need, do. PDFBrick shows you text from your files first, unless you turn that off.
 - No account, no ads, no cookies. The app has no analytics; the website counts visits without cookies.
-- The Windows app goes online only when you ask it to: **Check for updates**, Research (Find papers), and an AI
+- The app goes online only when you ask it to: **Check for updates**, Research (Find papers), and an AI
   connection you set up. PDFBrick Web fetches OCR data once per language the first time you read text from a scan.
 
 ## Quick answers

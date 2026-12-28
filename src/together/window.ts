@@ -88,6 +88,7 @@ function history(d: Doc): string {
   const lines = l.flatMap((v, i) => v.from.flatMap(f => { const j = l.findIndex(o => o.id === f); if (j < 0) return []; const a = x(lane.get(v.id)!), b = x(lane.get(f)!), y = i * ROW + 22, z = j * ROW + 22; return [`<path d="M${a} ${y}${a === b ? '' : a > b ? ` V${z - 30} C${a} ${z - 10} ${b} ${z - 24} ${b} ${z}` : ` C${a} ${y + 24} ${b} ${y + 10} ${b} ${y + 34}`} V${z}"/>`]; })).join('');
   return `<div class="tgt-head"><h2 dir="auto">${esc(title(d.title))}</h2>${apart ? press('join', `${I.join}<span>${esc(t('Bring together'))}</span>`, true) : ''}</div>
     ${apart ? `<p class="tgt-say" role="status">${esc(t('Copies from {names} started from the same version.', { names: [...new Set(d.ends.map(v => v.who || t('someone')))].join(', ') }))}</p>` : ''}
+    ${d.twice.map(id => `<p class="tgt-say" role="status">${esc(t('The folder has two different records of version {n}. The one under its own name is used.', { n: num.get(id)! }))}</p>`).join('')}
     <div class="tgt-tree" style="--w:${x(wide - 1) + 16}px"><svg aria-hidden="true" width="${x(wide - 1) + 16}" height="${l.length * ROW}">${lines}${l.map((v, i) => `<circle cx="${x(lane.get(v.id)!)}" cy="${i * ROW + 22}" r="6"${d.ends.includes(v) ? ' class="end"' : ''}/>`).join('')}</svg>
     <ol>${l.map(v => `<li><div><b>${esc(t('Version {n}', { n: num.get(v.id)! }))}</b><span>${esc([HOW[v.how](), v.who, when(v.at), sizeText(v.size)].filter(Boolean).join(' · '))}</span></div><div class="tgt-do">${press('see', esc(t('Open')), false, ` data-id="${v.id}"`)}${press('save', esc(t('Save a copy')), false, ` data-id="${v.id}"`)}${!apart && !d.ends.includes(v) ? press('back', esc(t('Go back to this')), false, ` data-id="${v.id}"`) : ''}</div></li>`).join('')}</ol></div>`;
 }
@@ -104,7 +105,8 @@ function nextFree(d: Doc, v: Version, lane: Map<string, number>, from: number): 
   const before = behind(d, v), used = new Set(d.versions.filter(o => o.at <= v.at && o.id !== v.id && !before.has(o.id) && lane.has(o.id)).map(o => lane.get(o.id)!)); let n = from + 1; while (used.has(n)) n++; return n;
 }
 
-async function take(files: globalThis.File[]) { for (const f of files) await send({ name: f.name, bytes: new Uint8Array(await f.arrayBuffer()) }); }
+/** (one that cannot be kept is said, by its name, and does not stop the others) */
+async function take(files: globalThis.File[]) { for (const f of files) try { await send({ name: f.name, bytes: new Uint8Array(await f.arrayBuffer()) }); } catch (e) { if (files.length < 2) throw e; await failed(`${f.name}: ${why(e)}`); if (!ws) return; } }
 async function send(f: File) {
   if (!ws) return; const w = ws, who = await myName(); if (!who) { draw(); return; }
   await w.load(); let doc: Doc | undefined; const like = w.docs.filter(d => extOf(d.title) === extOf(f.name)), g = await w.guess(f.name, f.bytes);

@@ -47,6 +47,9 @@ export function odfUnits(xml: string, kind: 'odt' | 'ods' | 'odp', plain: (s: st
       }
     }
   }
+  /* (a file cut short in the middle of a paragraph or a slide keeps what it has of it) */
+  const last = [...cell, para].join(' ').trim(); if (last) { const words = last; para = ''; if (kind === 'odp') said.push(words); else out.push(kind === 'ods' ? { where: `${sheet || 'Sheet'} · ${at || 'A1'}`, text: words } : { where: `Paragraph ${++paras}`, text: words }); }
+  if (kind === 'odp' && said.length) endSlide();
   for (const [where, list] of [['Footnotes', notes], ['Comments', comments]] as const) if (list.length) out.push({ where, text: list.join(' ') });
   return out;
 }

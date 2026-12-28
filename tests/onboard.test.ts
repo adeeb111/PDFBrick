@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { describe, it, expect, vi } from 'vitest';
 vi.hoisted(() => { (globalThis as Record<string, unknown>).Worker ??= class { postMessage() {} addEventListener() {} removeEventListener() {} terminate() {} onmessage = null; }; });
-import { issueUrl, systemLine } from '../src/onboard/report';
+import { issueUrl, reportProblem, systemLine } from '../src/onboard/report';
 import { recentProblems } from '../src/app/dom';
 import { NEWS } from '../src/onboard/whatsnew';
 
@@ -17,6 +17,15 @@ describe('Report a problem', () => {
     expect(new URL(issueUrl('x', true)).searchParams.get('messages')).toContain('secret-budget.xlsx');
     expect(new URL(issueUrl('a&b', false)).searchParams.get('title')).toBe('a&b');
     expect(issueUrl('a', false)).toMatch(/^https:\/\/github\.com\/adeeb111\/PDFBrick\/issues\/new\?/);
+  });
+  it('the window shows everything that goes to GitHub as it opens, and says that it does', () => {
+    recentProblems.length = 0; recentProblems.push('12:00:00 secret-budget.xlsx could not be read', '12:01:00 <b>two</b>');
+    reportProblem();
+    const w = document.querySelector('.report-wrap')!, said = w.textContent!;
+    for (const [k, v] of new URL(issueUrl('My title', true)).searchParams) if (k !== 'template' && k !== 'title') expect(said).toContain(v);
+    expect(w.querySelector<HTMLInputElement>('[data-probs]')!.checked).toBe(false);
+    expect(said).toContain('GitHub receives it then'); expect(said).not.toContain('Nothing is sent');
+    w.remove();
   });
   it('names a phone as a phone, not as the Mac or Linux its browser mentions', () => {
     const was = Object.getOwnPropertyDescriptor(navigator, 'userAgent');

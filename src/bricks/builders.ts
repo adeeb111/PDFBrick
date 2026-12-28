@@ -122,9 +122,10 @@ async function readSection(it: Item, c: BrickCtx, o: { shrink?: boolean } = {}):
   const long = (s: string) => { if (s.length > 50_000_000) throw new Error(t('more than 50 million characters of text, too many for one page')); return s; };
   switch (it.kind) {
     case 'image': {
-      const [{ pictureSize }, { cleanPicture }] = await Promise.all([import('./limits'), import('../formats/photo-meta')]);
-      if (!pictureSize(bytes)) throw new Error(t('the picture is damaged, or not really a picture'));
-      const pic = o.shrink ? await shrinkPicture(it.name, bytes) : { name: it.name, bytes, shrunk: false };
+      const [{ pictureSize }, { cleanPicture }, { photoKind }] = await Promise.all([import('./limits'), import('../formats/photo-meta'), import('../formats/photo-kind')]);
+      const kind = photoKind(bytes), one = kind && !['jpeg', 'png', 'webp', 'gif'].includes(kind) ? { name: it.name.replace(/(\.[^.]*)?$/, '.jpg'), bytes: await (await import('../app/photo')).photoJpeg(bytes, 4000, 0.92, s => { losses.push(s); }) } : { name: it.name, bytes };
+      if (!pictureSize(one.bytes)) throw new Error(t('the picture is damaged, or not really a picture'));
+      const pic = o.shrink ? await shrinkPicture(one.name, one.bytes) : { ...one, shrunk: false };
       return { title, html: `<figure><img src="${dataUrl(pic.name, cleanPicture(pic.bytes))}" alt="${esc(title)}"><figcaption>${esc(title)}</figcaption></figure>`, tables: [], source: it, losses };
     }
     case 'word': {
@@ -217,7 +218,7 @@ async function eachOrReject<T>(items: Item[], c: BrickCtx, fn: (it: Item) => Pro
 
 interface Combined { bytes: Uint8Array; losses: string[]; /** the files that are in the result */ used: Item[] }
 async function combinePdf(items: Item[], p: Params, c: BrickCtx): Promise<Combined> {
-  const [{ PDFDocument }, { asPdf }, { carryAlong, readOutline, writeOutline }, { secureClean, CLEAN_DEFAULTS }] = await Promise.all([import('pdf-lib'), import('../workflow/inputs'), import('../core/carry'), import('../secure/clean')]);
+  const [{ PDFDocument }, { asPdf }, { carryAlong, readOutline, writeOutline }, { secureClean, CLEAN_DEFAULTS }, { notCarried }] = await Promise.all([import('pdf-lib'), import('../workflow/inputs'), import('../core/carry'), import('../secure/clean'), import('../core/carry-left')]);
   const out = await PDFDocument.create(), losses: string[] = [];
   let pages = 0;
   const read = await eachOrReject(items, c, async it => {
@@ -232,13 +233,13 @@ async function combinePdf(items: Item[], p: Params, c: BrickCtx): Promise<Combin
   });
   for (const { it, v: src } of read) {
     c.check?.();
-    const at = out.getPageCount(), own = readOutline(out), from = src.getPageIndices(), copied = await out.copyPages(src, from);
+    const at = out.getPageCount(), lost = notCarried(src, it.name, 'nofiles'), own = readOutline(out), from = src.getPageIndices(), copied = await out.copyPages(src, from);
     copied.forEach(pg => out.addPage(pg));
     // its form fields, page labels and bookmarks come too, as in Merge
     carryAlong(src, out, from, copied, at);
     /* with a bookmark for each file, the file's own bookmarks sit under it */
     if (p.marks && read.length > 1) writeOutline(out, [...own, { title: base(it.name), page: at, view: [], open: false, kids: readOutline(out).slice(own.length) }]);
-    losses.push(...it.losses);
+    losses.push(...it.losses, ...lost);
   }
   // files from anywhere: what runs by itself (scripts, programs to start, old thumbnails) is not passed on, and
   // neither are files attached inside them (a program or another PDF with its own scripts, carried by a comment)

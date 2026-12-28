@@ -249,8 +249,8 @@ export async function toMarkdownOne(f: In, step: (s: string) => void = () => {},
     /* (a drawing's own words are surer than words read from the look of it) */
     if (said) { r.full = `${linkless(r.pics?.length ?? 0)}${said}`; r.md = without(r.full); r.notes.length = 0; }
     /* (a very small picture is a speck on a page, but here it is the file itself) */
-    if (one && !r.pics?.length && !r.md.replace(/[\s-]/g, '')) { const p = new Pics(), m = p.add(one.file.bytes, /\.png$/i.test(one.file.name) ? 'image/png' : /\.(jpe?g|jfif)$/i.test(one.file.name) ? 'image/jpeg' : `image/${extOf(one.file.name)}`); if (m) { r.pics = p.list; r.full = `${m}\n`; } }
-    if (!r.md.replace(/[\s-]/g, '')) r.notes.push(t('No words were found in this picture: only the picture is here.')); return { ...r, from: given };
+    if (one && !r.pics?.length && !r.md.replace(/[\s-]/g, '')) { const p = new Pics(), m = p.add((await import('./photo-meta')).cleanPicture(one.file.bytes), /\.png$/i.test(one.file.name) ? 'image/png' : /\.(jpe?g|jfif)$/i.test(one.file.name) ? 'image/jpeg' : `image/${extOf(one.file.name)}`); if (m) { r.pics = p.list; r.full = `${m}\n`; } }
+    if (!r.md.replace(/[\s-]/g, '')) r.notes.push(t('No words were found in this picture: only the picture is here.')); if (one?.note) r.notes.push(one.note); return { ...r, from: given };
   }
   if (ext === 'odp') return made(await odpMarkdown(f.bytes));
   const never = neverText(ext); if (never) throw new NotText(t('It is {what}: there is no text in it.', { what: never }));

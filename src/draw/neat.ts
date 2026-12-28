@@ -8,7 +8,7 @@ import type { DBox, DLink, DPage } from './model';
 export interface Rect { left: number; right: number; top: number; bottom: number }
 /** A link's words: their lines, round x, the first one's baseline at y. */
 export interface Words { lines: string[]; x: number; y: number }
-export interface Neat { routes: Map<string, Pt[]>; words: Map<string, Words>; /** titles that a link still runs through, by their frame */ crossed: string[]; /** how much is still in the way */ faults: number }
+export interface Neat { routes: Map<string, Pt[]>; words: Map<string, Words>; /** titles that a link still runs through, by their frame */ crossed: string[]; /** how much is still in the way */ faults: number; /** so many links that not all were looked at: some may run through boxes */ loose?: boolean }
 
 const SIZE = 10, ROW = 12.5, MOST = 1500;
 const rectOf = (b: DBox, pad = 0): Rect => ({ left: b.x - b.w / 2 - pad, right: b.x + b.w / 2 + pad, top: b.y - b.h / 2 - pad, bottom: b.y + b.h / 2 + pad });
@@ -54,30 +54,30 @@ function* loops(A: DBox): Generator<Pt[]> {
 
 /** Streets between the boxes, for links that no curve takes to the other end: beside every box, three to a side, and
  *  to the middle of each side. */
-interface Streets { xs: number[]; ys: number[]; shut: Uint8Array }
+interface Streets { xs: number[]; ys: number[]; shut: Uint8Array; /** for one walk after the other: what a place cost, where it was come from, and in which walk */ cost: Float64Array; back: Int32Array; seen: Int32Array; done: Int32Array; walks: number }
 function streets(solid: DBox[]): Streets | null {
   const lanes = (l: number[]) => [...new Set(l.map(v => Math.round(v / 3) * 3))].sort((a, b) => a - b);
   const xs = lanes(solid.flatMap(b => [b.x, ...[10, 18, 26].flatMap(d => [b.x - b.w / 2 - d, b.x + b.w / 2 + d])])), ys = lanes(solid.flatMap(b => [b.y, ...[10, 18, 26].flatMap(d => [b.y - b.h / 2 - d, b.y + b.h / 2 + d])]));
   if (xs.length * ys.length > 400_000) return null;
   const shut = new Uint8Array(xs.length * ys.length), first = (l: number[], v: number) => { let a = 0, b = l.length; while (a < b) { const m = (a + b) >> 1; if (l[m] <= v) a = m + 1; else b = m; } return a; };
   for (const b of solid) { const r = rectOf(b, 5); for (let j = first(ys, r.top); j < ys.length && ys[j] < r.bottom; j++) for (let i = first(xs, r.left); i < xs.length && xs[i] < r.right; i++) shut[j * xs.length + i] = 1; }
-  return { xs, ys, shut };
+  const n = shut.length * 2; return { xs, ys, shut, cost: new Float64Array(n), back: new Int32Array(n), seen: new Int32Array(n), done: new Int32Array(n), walks: 0 };
 }
 /** The shortest way along the streets with few turns, away from `busy` places. */
 function walk(S: Streets, A: DBox, B: DBox, busy: (x: number, y: number) => boolean): Pt[] | null {
   const { xs, ys, shut } = S, W = xs.length, near = (l: number[], v: number) => { let k = 0; for (let i = 1; i < l.length; i++) if (Math.abs(l[i] - v) < Math.abs(l[k] - v)) k = i; return k; };
   const doors = (b: DBox) => [[1, 0], [-1, 0], [0, 1], [0, -1]].flatMap(([u, v]) => { const d = Math.abs(u) === 1 ? 0 : 1, n = near(ys, b.y + v * (b.h / 2 + (d ? 10 : 0))) * W + near(xs, b.x + u * (b.w / 2 + (d ? 0 : 10))); return shut[n] ? [] : [{ n, d, p: portPoint(b, { u, v }) }]; });
   const from = doors(A), to = doors(B); if (!from.length || !to.length) return null;
-  const cost = new Float64Array(shut.length * 2).fill(Infinity), back = new Int32Array(shut.length * 2).fill(-1), done = new Uint8Array(shut.length * 2), heap: number[] = [], what: number[] = [], far = (n: number) => (Math.abs(xs[n % W] - B.x) + Math.abs(ys[Math.floor(n / W)] - B.y)) * 1.2;
+  const { cost, back, seen, done } = S, now = ++S.walks, set = (s: number, c: number, b: number) => { seen[s] = now; cost[s] = c; back[s] = b; }, heap: number[] = [], what: number[] = [], far = (n: number) => (Math.abs(xs[n % W] - B.x) + Math.abs(ys[Math.floor(n / W)] - B.y)) * 1.2;
   /* (the next place to look at comes from a heap: its costs and its places, in two lists) */
   const push = (c: number, s: number) => { let i = heap.length; heap.push(c); what.push(s); while (i) { const j = (i - 1) >> 1; if (heap[j] <= c) break; heap[i] = heap[j]; what[i] = what[j]; i = j; } heap[i] = c; what[i] = s; };
   const pop = () => { const top = what[0], c = heap.pop()!, s = what.pop()!, n = heap.length; if (n) { let i = 0; for (;;) { let m = 2 * i + 1; if (m >= n) break; if (m + 1 < n && heap[m + 1] < heap[m]) m++; if (heap[m] >= c) break; heap[i] = heap[m]; what[i] = what[m]; i = m; } heap[i] = c; what[i] = s; } return top; };
-  for (const { n, d } of from) { const c = busy(xs[n % W], ys[Math.floor(n / W)]) ? 50 : 0; cost[n * 2 + d] = c; push(c + far(n), n * 2 + d); }
+  for (const { n, d } of from) { const c = busy(xs[n % W], ys[Math.floor(n / W)]) ? 50 : 0; set(n * 2 + d, c, -1); push(c + far(n), n * 2 + d); }
   const goal = new Map(to.map(q => [q.n * 2 + q.d, q])); let end = -1;
   while (heap.length) {
-    const s = pop(); if (goal.has(s)) { end = s; break; } if (done[s]) continue; done[s] = 1;
+    const s = pop(); if (goal.has(s)) { end = s; break; } if (done[s] === now) continue; done[s] = now;
     const n = s >> 1, d = s & 1, i = n % W, j = Math.floor(n / W), c = cost[s];
-    const go = (s2: number, more: number) => { if (goal.has(s2) && busy(xs[(s2 >> 1) % W], ys[Math.floor((s2 >> 1) / W)])) more += 50; if (c + more < cost[s2]) { cost[s2] = c + more; back[s2] = s; push(c + more + far(s2 >> 1), s2); } };
+    const go = (s2: number, more: number) => { if (goal.has(s2) && busy(xs[(s2 >> 1) % W], ys[Math.floor((s2 >> 1) / W)])) more += 50; if (seen[s2] !== now || c + more < cost[s2]) { set(s2, c + more, s); push(c + more + far(s2 >> 1), s2); } };
     go(n * 2 + (1 - d), 28);
     for (const k of [-1, 1]) { const i2 = d ? i : i + k, j2 = d ? j + k : j; if (i2 < 0 || j2 < 0 || i2 >= W || j2 >= ys.length) continue; const n2 = j2 * W + i2; if (shut[n2]) continue; const L = Math.abs(xs[i2] - xs[i]) + Math.abs(ys[j2] - ys[j]); go(n2 * 2 + d, L * (busy((xs[i] + xs[i2]) / 2, (ys[j] + ys[j2]) / 2) ? 5 : 1)); }
   }
@@ -97,32 +97,53 @@ function walk(S: Streets, A: DBox, B: DBox, busy: (x: number, y: number) => bool
 /** Finds the ways and places. `titles`: which frame each title (a text) belongs to; a title is moved on the page. */
 export function neat(p: DPage, titles: Map<string, string>): Neat {
   const out: Neat = { routes: new Map(), words: new Map(), crossed: [], faults: 0 };
-  if (p.links.length > MOST) return out;
+  if (p.links.length > MOST) { out.loose = true; return out; }
   const ctx = routeCtx(p), frames = p.boxes.filter(b => b.fill === 'none' && !b.text), frame = new Set(frames.map(f => f.id)), solid = p.boxes.filter(b => !frame.has(b.id)), room = solid.map(b => ({ b, r: rectOf(b, 5) }));
   // ---- ways: the straight links are where they are; the others go round, the short ones first
-  const lines: { l: DLink; pts: Pt[]; r: Rect }[] = [], dots = new Map<string, Pt[]>(), cell = (x: number, y: number) => `${Math.floor(x / 8)} ${Math.floor(y / 8)}`;
-  const keep = (l: DLink, pts: Pt[]) => { out.routes.set(l.id, pts); lines.push({ l, pts, r: round(pts) }); for (const q of steps(pts, 6)) { const k = cell(q.x, q.y), d = dots.get(k); if (d) d.push(q); else dots.set(k, [q]); } };
-  /* how much of a line lies on others (where links meet at a box they come together) */
-  const shared = (pts: Pt[]) => { const a = pts[0], z = pts[pts.length - 1]; let n = 0; for (const q of steps(pts, 6)) { if (Math.hypot(q.x - a.x, q.y - a.y) < 22 || Math.hypot(q.x - z.x, q.y - z.y) < 22) continue; let hit = false; for (let i = -1; i < 2 && !hit; i++) for (let j = -1; j < 2 && !hit; j++) hit = !!dots.get(cell(q.x + i * 8, q.y + j * 8))?.some(o => Math.hypot(o.x - q.x, o.y - q.y) < 7); if (hit) n++; } return n; };
-  const over = (pts: Pt[]) => { const r = round(pts); let n = 0; for (const o of lines) if (meet(r, o.r)) for (let i = 1; i < pts.length; i++) for (let j = 1; j < o.pts.length; j++) { const a = pts[i - 1], b = pts[i], c = o.pts[j - 1], d = o.pts[j], s = (u: Pt, v: Pt, w: Pt) => (v.x - u.x) * (w.y - u.y) - (v.y - u.y) * (w.x - u.x); if (s(a, b, c) * s(a, b, d) < 0 && s(c, d, a) * s(c, d, b) < 0) n++; } return n; };
+  /* (points on the lines kept, x and y one after the other, by the square of 8 they lie in) */
+  const lines: { l: DLink; pts: Pt[]; r: Rect }[] = [], dots = new Map<number, number[]>(), cell = (x: number, y: number) => (Math.floor(x / 8) + 1_000_000) * 4_000_000 + Math.floor(y / 8);
+  const keep = (l: DLink, pts: Pt[]) => { out.routes.set(l.id, pts); lines.push({ l, pts, r: round(pts) }); for (const q of steps(pts, 6)) { const k = cell(q.x, q.y), d = dots.get(k); if (d) d.push(q.x, q.y); else dots.set(k, [q.x, q.y]); } };
+  const beside = (x: number, y: number) => { const k = cell(x, y); for (let i = -1; i < 2; i++) for (let j = -1; j < 2; j++) { const d = dots.get(k + i * 4_000_000 + j); if (d) for (let m = 0; m < d.length; m += 2) { const dx = d[m] - x, dy = d[m + 1] - y; if (dx * dx + dy * dy < 49) return true; } } return false; };
+  /* how much of a line lies on others (where links meet at a box they come together). It, and the two below, stop at `most`:
+     a way that is worse than the best one already is not looked at to its end */
+  const shared = (pts: Pt[], most = Infinity) => {
+    const a = pts[0], z = pts[pts.length - 1]; let n = 0, left = 0;
+    for (let i = 1; i < pts.length; i++) {
+      const p = pts[i - 1], q = pts[i], L = Math.hypot(q.x - p.x, q.y - p.y); let at = left;
+      for (; at < L; at += 6) { const x = p.x + (q.x - p.x) * at / L, y = p.y + (q.y - p.y) * at / L; if ((x - a.x) ** 2 + (y - a.y) ** 2 < 484 || (x - z.x) ** 2 + (y - z.y) ** 2 < 484) continue; if (beside(x, y) && ++n >= most) return n; }
+      left = at - L;
+    }
+    return n;
+  };
+  const over = (pts: Pt[], most = Infinity) => {
+    const r = round(pts); let n = 0;
+    for (const o of lines) if (meet(r, o.r)) for (let i = 1; i < pts.length; i++) {
+      const a = pts[i - 1], b = pts[i], ux = b.x - a.x, uy = b.y - a.y, l = Math.min(a.x, b.x), g = Math.max(a.x, b.x), t = Math.min(a.y, b.y), f = Math.max(a.y, b.y); if (g < o.r.left || l > o.r.right || f < o.r.top || t > o.r.bottom) continue;
+      for (let j = 1; j < o.pts.length; j++) {
+        const c = o.pts[j - 1], d = o.pts[j]; if ((c.x < l && d.x < l) || (c.x > g && d.x > g) || (c.y < t && d.y < t) || (c.y > f && d.y > f)) continue;
+        const vx = d.x - c.x, vy = d.y - c.y; if ((ux * (c.y - a.y) - uy * (c.x - a.x)) * (ux * (d.y - a.y) - uy * (d.x - a.x)) < 0 && (vx * (a.y - c.y) - vy * (a.x - c.x)) * (vx * (b.y - c.y) - vy * (b.x - c.x)) < 0 && ++n >= most) return n;
+      }
+    }
+    return n;
+  };
   /* (through a box is out of the question; close by one is only not nice) */
-  const through = (pts: Pt[], A: DBox, B: DBox) => { const r = round(pts); let n = 0; for (const o of room) if (o.b !== A && o.b !== B && meet(r, o.r) && runsThrough(pts, o.r)) n += runsThrough(pts, rectOf(o.b, 1)) ? 5000 : 120; return n; };
+  const through = (pts: Pt[], A: DBox, B: DBox, most = Infinity) => { const r = round(pts); let n = 0; for (const o of room) if (n >= most) return n; else if (o.b !== A && o.b !== B && meet(r, o.r) && runsThrough(pts, o.r)) n += runsThrough(pts, rectOf(o.b, 1)) ? 5000 : 120; return n; };
   let net: Streets | null | undefined;
   const round2: { l: DLink; A: DBox; B: DBox; pts: Pt[]; long: number }[] = [];
   for (const l of p.links) { const A = ctx.byId.get(l.a), B = ctx.byId.get(l.b), r = linkRoute(p, l, ctx); if (!A || !B || !r) continue; if ((r.pts.length === 2 && !shared(r.pts) && through(r.pts, A, B) < 5000) || (A !== B && (frame.has(A.id) || frame.has(B.id)))) keep(l, r.pts); else round2.push({ l, A, B, pts: r.pts, long: A === B ? 0 : long(r.pts) }); }
   round2.sort((a, b) => a.long - b.long);
   round2.forEach(({ l, A, B, pts }, at) => {
     /* (in a tangle of hundreds only the first ones look for a better way, so it stays quick) */
-    if (at > 40_000 / p.links.length) { keep(l, pts); return; }
+    if (at > 40_000 / p.links.length) { if (A !== B && !out.loose && through(pts, A, B) >= 5000) out.loose = true; keep(l, pts); return; }
     const others = frames.filter(f => f !== A && f !== B && !holds(f, A) && !holds(f, B)), few = lines.length < 200;
     let best = pts, least = Infinity;
     const take = (c: Pt[], more = 0) => {
-      let n = long(c) + more; if (n >= least) return; n += through(c, A, B); if (n >= least) return;
+      let n = long(c) + more; if (n >= least) return; n += through(c, A, B, least - n); if (n >= least) return;
       for (const f of others) if (runsThrough(c, rectOf(f))) n += 400; if (n >= least) return;
-      n += Math.min(4000, shared(c) * 60); if (n < least && few) n += over(c) * 45; if (n < least) { least = n; best = c; }
+      n += Math.min(4000, shared(c, (least - n) / 60) * 60); if (n < least && few) n += over(c, (least - n) / 45) * 45; if (n < least) { least = n; best = c; }
     };
     if (A === B) for (const c of loops(A)) take(c); else { take(pts, pts.length > 2 && pts.length < 10 ? 40 : 0); let k = 0, won = -1; for (const c of ways(A, B)) { const was = least; if (c) take(c); if (least < was) won = k; k++; } /* (drawn finer when it is long) */ if (won >= 0 && long(best) > 250) { k = 0; for (const c of ways(A, B, Math.min(160, Math.round(long(best) / 9)))) if (k++ === won && c) best = c; } }
-    if (A !== B && (through(best, A, B) >= 5000 || shared(best) > 3) && (net === undefined ? (net = streets(solid)) : net)) { const c = walk(net!, A, B, (x, y) => !!dots.get(cell(x, y))?.length); if (c) take(c); }
+    if (A !== B && (through(best, A, B) >= 5000 || shared(best) > 3) && (net === undefined ? (net = streets(solid)) : net)) { const c = walk(net!, A, B, (x, y) => dots.has(cell(x, y))); if (c) take(c); }
     out.faults += (through(best, A, B) >= 5000 ? 4 : 0) + (shared(best) > 3 ? 1 : 0); keep(l, best);
   });
   // ---- titles: along the top of their frame, else along its bottom, where no link runs

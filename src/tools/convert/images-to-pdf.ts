@@ -4,14 +4,17 @@ import { readPhotoExif } from '../../formats/exif';
 import { unzlibUpTo } from '../../formats/unzlib';
 import { photoKind } from '../../formats/photo-kind';
 import { PHOTO_ACCEPT } from '../../formats/registry';
-import { photoJpeg } from '../../app/photo';
+import { photoJpegAsStored, photoSaid, type Say } from '../../app/photo';
+import { kit } from '../../app/kit';
+import { dirs, isTiff } from '../../formats/tiff';
 import type { ToolContext } from '../types';
-import { t } from '../../i18n/i18n';
+import { t, tn } from '../../i18n/i18n';
 
 const PAPER: Record<string, [number, number] | null> = { fit: null, a4: [595.28, 841.89], letter: [612, 792] };
 
-/** The dots per inch a JPEG (JFIF or EXIF) or PNG (pHYs) says it was made at, or 0. */
+/** The dots per inch a JPEG (JFIF or EXIF), PNG (pHYs) or TIFF says it was made at, or 0. */
 export function dpiOf(b: Uint8Array): number {
+  if (isTiff(b)) { const d = dirs(b)[0], x = d?.get(282)?.[0] ?? 0, unit = d?.get(296)?.[0] ?? 2; return unit === 2 ? x : unit === 3 ? x * 2.54 : 0; }
   if (b[0] === 0xff && b[1] === 0xd8) {
     // the header segments, up to the picture data: JFIF (APP0) or EXIF (APP1, where phones and scanners put it)
     for (let i = 2; i + 4 <= b.length && i < 1 << 20;) {
@@ -102,9 +105,11 @@ export function pngProblem(b: Uint8Array): string {
  *  orientation, for drawPicture (a PNG's too). A PNG goes in as it is. Every other photo (HEIC, TIFF, AVIF, RAW, WebP, GIF…),
  *  and an animated PNG, which the PDF library cannot take, is opened by the kit; a drawing (SVG), BMP or icon is drawn by
  *  the browser. */
-export async function toEmbeddable(name: string, bytes: Uint8Array): Promise<{ kind: 'png' | 'jpg'; bytes: Uint8Array; turn: number }> {
+export async function toEmbeddable(name: string, bytes: Uint8Array, say?: Say): Promise<{ kind: 'png' | 'jpg'; bytes: Uint8Array; turn: number; /** its colour profile, when it is not in the bytes */ icc?: Uint8Array; /** its colours are Adobe RGB, which only its camera details said */ adobe?: true }> {
+  /* (of a photo that stays as it is, its warnings are asked for: it is not decoded) */
+  if (say && photoKind(bytes) && ((bytes[0] === 0xFF && bytes[1] === 0xD8) || (bytes[0] === 0x89 && !animatedPng(bytes)))) { const i = await kit.photoInfo(bytes), said = i.ok ? photoSaid(i.warnings) : ''; if (said) say(said); }
   /* (a damaged one is put in order first: PDF viewers stop at the damage) */
-  if (bytes[0] === 0xFF && bytes[1] === 0xD8) return { kind: 'jpg', bytes: stripJpegMeta(mendJpeg(bytes) ?? bytes), turn: jpegOrientation(bytes) };
+  if (bytes[0] === 0xFF && bytes[1] === 0xD8) return { kind: 'jpg', bytes: stripJpegMeta(mendJpeg(bytes) ?? bytes), turn: jpegOrientation(bytes), ...(readPhotoExif(bytes)['Colour space'] === 'Adobe RGB' && !iccProfile(bytes) ? { adobe: true as const } : {}) };
   if (bytes[0] === 0x89 && bytes[1] === 0x50) {
     const why = pngProblem(bytes);
     if (why) throw new Error(t('{name} could not be read: {why}', { name, why }));
@@ -112,7 +117,7 @@ export async function toEmbeddable(name: string, bytes: Uint8Array): Promise<{ k
     if (!animatedPng(bytes)) return { kind: 'png', bytes, turn: o >= 1 && o <= 8 ? Math.round(o) : 1 };
   }
   if (photoKind(bytes)) {
-    try { return { kind: 'jpg', bytes: await photoJpeg(bytes), turn: 1 }; }
+    try { return { kind: 'jpg', ...await photoJpegAsStored(bytes, say), turn: 1 }; }
     catch (e) { throw new Error(t('{name} could not be read: {why}', { name, why: (e as Error).message })); }
   }
   const url = URL.createObjectURL(new Blob([bytes.slice().buffer as ArrayBuffer]));
@@ -140,10 +145,10 @@ export function animatedPng(b: Uint8Array): boolean {
 /** A picture embedded in doc: w and h are its size in pixels as shown (turned by its orientation). Its colour profile,
  *  when it has one, goes with it, so photos in a wide-gamut space (Adobe RGB, Display P3) keep their colours. */
 export interface Picture { img: PDFImage; w: number; h: number; turn: number }
-export async function embedPicture(doc: PDFDocument, name: string, bytes: Uint8Array): Promise<Picture> {
-  const e = await toEmbeddable(name, bytes);
+export async function embedPicture(doc: PDFDocument, name: string, bytes: Uint8Array, say?: Say): Promise<Picture> {
+  const e = await toEmbeddable(name, bytes, say);
   const img = e.kind === 'png' ? await doc.embedPng(e.bytes) : await doc.embedJpg(e.bytes);
-  const icc = iccProfile(e.bytes);
+  const icc = e.icc ? { data: e.icc, n: 3 } : iccProfile(e.bytes);
   if (icc) {
     await img.embed();
     const x = doc.context.lookup(img.ref);
@@ -153,6 +158,11 @@ export async function embedPicture(doc: PDFDocument, name: string, bytes: Uint8A
       const profile = doc.context.flateStream(icc.data, { N: n, Alternate: cs });
       x.dict.set(PDFName.of('ColorSpace'), doc.context.obj([PDFName.of('ICCBased'), doc.context.register(profile)]));
     }
+  }
+  /* (Adobe RGB said without a profile: the same colours, by numbers PDF readers know) */
+  if (e.adobe) {
+    await img.embed(); const x = doc.context.lookup(img.ref);
+    if (x instanceof PDFRawStream && x.dict.get(PDFName.of('ColorSpace')) === PDFName.of('DeviceRGB')) x.dict.set(PDFName.of('ColorSpace'), doc.context.obj([PDFName.of('CalRGB'), { WhitePoint: [0.9505, 1, 1.089], Gamma: [2.19921875, 2.19921875, 2.19921875], Matrix: [0.57667, 0.29734, 0.02703, 0.18556, 0.62736, 0.07069, 0.18823, 0.07529, 0.99134] }]));
   }
   const side = turnsSideways(e.turn);
   return { img, w: side ? img.height : img.width, h: side ? img.width : img.height, turn: e.turn };
@@ -178,17 +188,17 @@ export async function run(ctx: ToolContext) {
   if (!v) return;
   if (v.sort) files.sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }));
   const doc = await PDFDocument.create();
-  const bad: string[] = [];
+  const bad: string[] = [], why = new Set<string>(), told: string[] = [];
   for (const f of files) {
     // one picture that cannot be read is skipped and named, the rest still make the PDF
     let pic: Picture;
-    try { pic = await embedPicture(doc, f.name, f.bytes); } catch { bad.push(f.name); continue; }
+    try { pic = await embedPicture(doc, f.name, f.bytes, s => { told.push(`${f.name}: ${s}`); }); } catch (e) { bad.push(f.name); const m = String((e as Error)?.message ?? ''); why.add(m.startsWith(f.name) ? m : `${f.name}: ${m}`); continue; }
     addPicturePage(doc, pic, dpiOf(f.bytes), String(v.paper), String(v.orient), Number(v.margin));
   }
-  if (!doc.getPageCount()) { ctx.toast(t('None of the pictures could be read: {files}.', { files: `${bad.slice(0, 3).join(', ')}${bad.length > 3 ? '…' : ''}` }), 'bad'); return; }
+  if (!doc.getPageCount()) { ctx.toast(`${t('None of the pictures could be read: {files}.', { files: `${bad.slice(0, 3).join(', ')}${bad.length > 3 ? '…' : ''}` })} ${[...why][0] ?? ''}`.trim(), 'bad'); return; }
   await ctx.openAsNew(files.length === 1 ? files[0].name.replace(/\.[^.]+$/, '.pdf') : 'Images.pdf', await doc.save());
-  const names = bad.slice(0, 3).join(', '), skipped = bad.length > 3 ? t('Skipped, could not be read: {names} and {more} more.', { names, more: bad.length - 3 }) : t('Skipped, could not be read: {names}.', { names });
-  ctx.toast(`${t('Made a {n}-page PDF. It opened as a new tab.', { n: doc.getPageCount() })}${bad.length ? ` ${skipped}` : ''}`, bad.length ? 'bad' : undefined);
+  const names = bad.slice(0, 3).join(', '), skipped = bad.length > 3 ? t('Skipped, could not be read: {names} and {more} more.', { names, more: bad.length - 3 }) : t('Skipped, could not be read: {names}.', { names }), first = [...why][0] ?? '';
+  ctx.toast(`${t('Made a {n}-page PDF. It opened as a new tab.', { n: doc.getPageCount() })}${bad.length ? ` ${skipped} ${first}` : ''}${told.length ? ` ${told.slice(0, 2).join(' ')}${told.length > 2 ? ` ${tn(told.length - 2, 'And {n} more like this.', 'And {n} more like this.')}` : ''}` : ''}`, bad.length || told.length ? 'bad' : undefined);
 }
 
 /** A page for one picture: its own shape at its own size, or A4 or Letter turned to suit it (by its shape as shown). */

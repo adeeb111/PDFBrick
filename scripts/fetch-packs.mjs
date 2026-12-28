@@ -1,5 +1,5 @@
 // Makes Ask PDFBrick's Linux pack from tldr-pages (CC BY 4.0): the English pages for common and Linux commands, as one
-// JSON file in src-tauri/resources/packs, shipped in the installer. Run by the Windows and Store builds.
+// JSON file in src-tauri/resources/packs, shipped in the installer. Run by the Windows, Linux and Store builds.
 import { mkdir, writeFile, rename, readdir, readFile, rm, mkdtemp } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
 import { execFileSync } from 'node:child_process';

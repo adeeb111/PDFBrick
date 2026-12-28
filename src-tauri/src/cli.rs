@@ -59,6 +59,8 @@ In a PowerShell script, wait for it like this:
 pub fn usage() -> String {
     if cfg!(windows) { return USAGE.into(); }
     let text = USAGE.replace("FOLDER\\Results", "FOLDER/Results").replace("(ends with \\,", "(ends with /,").replace("C:\\Printouts\\", "~/Printouts/").replace("Microsoft Office or\nLibreOffice, for", "LibreOffice,\nfor");
+    /* (Windows has it in the right-click menu; the file managers of Linux have no menu a program can add to simply) */
+    let text = text.replace("  pdfbrick skill  ", "  pdfbrick --markdown FILE …              opens the files as Markdown, to copy or save\n  pdfbrick skill  ");
     text.split("In a PowerShell script").next().unwrap_or(&text).into()
 }
 /// What a folder is typed with at its end.
@@ -364,9 +366,9 @@ pub fn parse(args: &[String]) -> Parsed {
             if let Some(d) = out.as_deref().filter(|o| !is_dir_like(o)).and_then(|o| o.parent()).filter(|d| !d.as_os_str().is_empty() && !d.is_dir()) {
                 return Parsed::Usage(format!("the folder {} is not there", d.display()), 2);
             }
-            // a Windows device name (CON.pdf, nul.pdf) is not a file: what is written to it is lost
+            // on Windows a device name (CON.pdf, nul.pdf) is not a file: what is written to it is lost
             if let Some(n) = out.as_deref().filter(|o| !is_dir_like(o)).and_then(|o| o.file_name()) {
-                if crate::files::device_name(&n.to_string_lossy()) { return Parsed::Usage(format!("{} is a Windows device name, not a file: give -o another name", n.to_string_lossy()), 2); }
+                if cfg!(windows) && crate::files::device_name(&n.to_string_lossy()) { return Parsed::Usage(format!("{} is a Windows device name, not a file: give -o another name", n.to_string_lossy()), 2); }
                 /* "a.pdf:x" is a hidden second content of a.pdf on Windows: nothing lists it, and it changes a file that is there */
                 if cfg!(windows) && n.to_string_lossy().contains(':') { return Parsed::Usage(format!("{}: a file name on Windows has no colon; give -o another name", n.to_string_lossy()), 2); }
             }
@@ -455,7 +457,7 @@ fn data_base() -> PathBuf { crate::runs::base("PDFBrick-command-line") }
 /// same process number never takes over the folder a stopped run left behind. Never through a link of the base's name.
 fn own_data() -> PathBuf {
     static DIR: std::sync::OnceLock<PathBuf> = std::sync::OnceLock::new();
-    DIR.get_or_init(|| crate::runs::make(&data_base()).unwrap_or_else(|_| std::env::temp_dir().join(crate::runs::new_name()))).clone()
+    DIR.get_or_init(|| crate::runs::make(&data_base()).unwrap_or_else(|_| { let d = std::env::temp_dir().join(crate::runs::new_name()); let _ = crate::runs::make_private(&d); d })).clone()
 }
 
 /// Set while a finished run closes its window, so closing it does not end PDFBrick before its data is gone (main.rs).
@@ -693,7 +695,11 @@ pub fn cli_output(app: AppHandle, request: Request<'_>) -> Result<String, String
         dir.join(target.file_name().ok_or("No file name.")?)
     };
     let target = if exact && s.job.new_only { write_only_new(&target, &bytes)?; target }
-        else if exact { crate::kept::follow(&target); crate::kept::keep(&target); crate::files::write_atomic(&target, &bytes)?; crate::kept::saved(&target); target }
+        else if exact {
+            /* (a link leads to the file that is written; kept to folders, never out of them) */
+            let target = if s.job.within.is_empty() { crate::files::led_to(&target) } else { target };
+            crate::kept::follow(&target); crate::kept::keep(&target); crate::files::write_atomic(&target, &bytes)?; crate::kept::saved(&target); target
+        }
         else { write_new(&target, &bytes)? };
     if s.job.for_ai { mark_from(&s.job, &target); }
     written.push(target.clone());
@@ -1056,9 +1062,9 @@ mod tests {
         /* pictures go into a folder that is there, and nothing is written when it is not */
         let gone = dir.join("no pictures here").to_string_lossy().to_string();
         assert!(matches!(parse(&args(&["pdfbrick", "office", "pictures", &sa, "-o", &gone])), Parsed::Usage(m, 2) if m.contains("a folder that is there")));
-        /* -o naming a device is refused: what is written there is lost */
-        for dev in ["CON.pdf", "nul", if cfg!(windows) { "out\\conout$.pdf" } else { "out/conout$.pdf" }] {
-            assert!(matches!(parse(&args(&["pdfbrick", "run", "grayscale", &sa, "-o", dev])), Parsed::Usage(_, 2)), "{dev}");
+        /* -o naming a device is refused on Windows, where what is written there is lost; elsewhere it is a name like any other */
+        for dev in ["CON.pdf", "nul", "out\\conout$.pdf"].iter().take(if cfg!(windows) { 3 } else { 1 }) {
+            assert_eq!(matches!(parse(&args(&["pdfbrick", "run", "grayscale", &sa, "-o", dev])), Parsed::Usage(_, 2)), cfg!(windows), "{dev}");
         }
         // a folder that is not there, or no name at all, is said before the work
         let lost = dir.join("no such folder").join("out.pdf").to_string_lossy().to_string();

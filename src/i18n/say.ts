@@ -17,6 +17,9 @@ let plural = new Intl.PluralRules('en');
 
 export const currentLang = () => lang;
 
+/* (a host of the kit may give any language: Hebrew, Persian and Urdu are read from the right too, whatever the region) */
+const fromRight = () => RTL.has(lang) || /^(?:ar|he|iw|fa|ur|ps|sd|ug|yi|dv|ckb)(?:-|$)/i.test(lang);
+
 /** The locale for dates and numbers shown to the person: the chosen language, in the PC's own variety of it when the
  *  PC uses that language (English on a British or Canadian PC keeps that PC's date order), so a date inside
  *  a translated sentence is never in the PC's other language. Arabic with the digits its texts here use (1, 2, 3):
@@ -57,7 +60,7 @@ export const wordsOf = (english: readonly string[]): Words => ({ lang, table: Ob
  *  first-strong isolates (U+2068 ... U+2069): a Latin file name inside an Arabic sentence then keeps its own order, and
  *  its dots, brackets and numbers stay with it instead of moving to the sentence's ends. Numbers are left as they are
  *  (a count reads the same either way), and nothing changes in a left-to-right language. */
-const iso = (v: string | number) => typeof v === 'string' && v && RTL.has(lang) ? `⁨${v}⁩` : String(v);
+const iso = (v: string | number) => typeof v === 'string' && v && fromRight() ? `⁨${v}⁩` : String(v);
 const fill = (s: string, vars?: Record<string, string | number>) => vars ? s.replace(/\{(\w+)\}/g, (m, k: string) => (k in vars ? iso(vars[k]) : m)) : s;
 
 /** English shown in a right-to-left language (no translation yet) is wrapped in Unicode isolates (left-to-right
@@ -68,7 +71,7 @@ const fill = (s: string, vars?: Record<string, string | number>) => vars ? s.rep
  *  the text they are given, which callers may have looked up already). */
 const RTL_TEXT = /[\u0590-\u08ff\ufb1d-\ufdff\ufe70-\ufefc\u2066-\u2069]/;
 /* decided on the English as written, before values go in: a value's own isolates do not count */
-const fellBack = (english: string, s: string) => RTL.has(lang) && !RTL_TEXT.test(english) ? `\u2066${s}\u2069` : s;
+const fellBack = (english: string, s: string) => fromRight() && !RTL_TEXT.test(english) ? `\u2066${s}\u2069` : s;
 
 /** Text from t() or tn() without the invisible direction marks put around values for display: for text that is kept
  *  as data (a file's or a database's name, words put on a drawing), so the marks never reach a file, a store, or a

@@ -3,12 +3,14 @@
 // `quick`: only the kind and whether the name is right, from the first and last bytes (the app asks this for every file it
 // opens); otherwise also pages, macros, a password and a missing end.
 import { Refused, type Identified, type Ops } from './types';
+import { strFromU8 } from 'fflate';
+import { safeUnzip } from '../../src/formats/zip';
 import { photoKind, PHOTO_LABELS } from '../../src/formats/photo-kind';
 import { BY_CONTENT, byContent, decodeText, FORMATS, formatOf, looksLike, sniff, zipDirectory, zipKind } from '../../src/formats/registry';
 
 const LABEL: Record<string, string> = {
   pdf: 'PDF', docx: 'Word document', xlsx: 'Excel workbook', pptx: 'PowerPoint presentation', doc: 'Word document (97-2003)', xls: 'Excel workbook (97-2003)', ppt: 'PowerPoint presentation (97-2003)', msg: 'Outlook message', vsd: 'Visio drawing (2003-2010)', pub: 'Publisher document', office: 'Office file', xlsb: 'Excel workbook (binary)', vsdx: 'Visio drawing', xps: 'XPS document',
-  odt: 'OpenDocument text', ods: 'OpenDocument spreadsheet', odp: 'OpenDocument presentation', odg: 'OpenDocument drawing', epub: 'EPUB ebook', mobi: 'MOBI ebook', cbz: 'Comic book (CBZ)', pages: 'Apple Pages document', numbers: 'Apple Numbers spreadsheet', key: 'Apple Keynote presentation', iwork: 'Apple iWork document', kmz: 'Map (KMZ)', brick: 'PDFBrick project', brickweb: 'Website in one file', wacz: 'Web archive', warc: 'Web archive (WARC)', rtf: 'Rich text (RTF)',
+  odt: 'OpenDocument text', ods: 'OpenDocument spreadsheet', odp: 'OpenDocument presentation', odg: 'OpenDocument drawing', odb: 'OpenDocument database', odc: 'OpenDocument chart', odi: 'OpenDocument picture', odf: 'OpenDocument formula', epub: 'EPUB ebook', mobi: 'MOBI ebook', cbz: 'Comic book (CBZ)', pages: 'Apple Pages document', numbers: 'Apple Numbers spreadsheet', key: 'Apple Keynote presentation', iwork: 'Apple iWork document', kmz: 'Map (KMZ)', brick: 'PDFBrick project', brickweb: 'Website in one file', wacz: 'Web archive', warc: 'Web archive (WARC)', rtf: 'Rich text (RTF)',
   ...PHOTO_LABELS, bmp: 'Bitmap picture', ico: 'Icon', jxl: 'JPEG XL picture', jp2: 'JPEG 2000 picture', svg: 'SVG picture', emf: 'Windows drawing (EMF)', wmf: 'Windows drawing (WMF)', dcm: 'Medical image (DICOM)',
   mp4: 'Video (MP4)', mov: 'Video (QuickTime)', mkv: 'Video (Matroska)', webm: 'Video (WebM)', avi: 'Video (AVI)', wmv: 'Windows Media file', flv: 'Video (Flash)', mpg: 'Video (MPEG)', mp3: 'Sound (MP3)', m4a: 'Sound (M4A)', wav: 'Sound (WAV)', flac: 'Sound (FLAC)', ogg: 'Sound (Ogg)', mid: 'Music (MIDI)',
   zip: 'ZIP archive', '7z': '7-Zip archive', rar: 'RAR archive', gz: 'Gzip archive', bz2: 'Bzip2 archive', xz: 'XZ archive', tar: 'TAR archive', cab: 'Cabinet archive', iso: 'Disc image',
@@ -34,12 +36,20 @@ const view = (b: Uint8Array) => new DataView(b.buffer, b.byteOffset, b.byteLengt
 
 /** Video and sound in the boxes HEIC uses too: the brand at the start says which. */
 const boxKind = (b: Uint8Array) => { const brand = ascii(b, 8, 4); return brand === 'qt  ' ? 'mov' : /^M4[AB] $/.test(brand) ? 'm4a' : /^jp[2xm] $/.test(brand) ? 'jp2' : 'mp4'; };
+/** What an OpenDocument file or a book that was packed again by another program says it is: its mimetype part is then
+ *  packed, or not the first one; without that, its list of parts says it. */
+function packedType(b: Uint8Array): string {
+  try {
+    const z = safeUnzip(b, { want: n => n === 'mimetype' || n === 'META-INF/manifest.xml', maxEntry: 2 * 1024 * 1024 }), said = z.mimetype && strFromU8(z.mimetype).trim();
+    return said || (/<manifest:file-entry\b(?=[^>]*full-path="\/")[^>]*media-type="([^"]+)"/.exec(z['META-INF/manifest.xml'] ? strFromU8(z['META-INF/manifest.xml']) : '')?.[1] ?? '');
+  } catch { return ''; }
+}
 /** What a ZIP is by the parts in it, also those the app's list does not open; `names` of one cut short are those found
  *  before the cut. */
 function zipTold(b: Uint8Array, names: string[], whole: boolean): string {
   const has = (n: string) => names.includes(n), some = (re: RegExp) => names.some(n => re.test(n));
-  const type = names[0] === 'mimetype' && b[8] === 0 ? ascii(b, 30 + view(b).getUint16(26, true) + view(b).getUint16(28, true), 60) : '', odf = /^application\/vnd\.oasis\.opendocument\.(text|spreadsheet|presentation|graphics)/.exec(type)?.[1];
-  if (odf) return { text: 'odt', spreadsheet: 'ods', presentation: 'odp', graphics: 'odg' }[odf]!;
+  const type = names[0] === 'mimetype' && b[8] === 0 ? ascii(b, 30 + view(b).getUint16(26, true) + view(b).getUint16(28, true), 60) : whole && (has('mimetype') || has('META-INF/manifest.xml')) ? packedType(b) : '', odf = /^application\/vnd\.oasis\.opendocument\.(text|spreadsheet|presentation|graphics|base|database|chart|image|formula)/.exec(type)?.[1];
+  if (odf) return { text: 'odt', spreadsheet: 'ods', presentation: 'odp', graphics: 'odg', base: 'odb', database: 'odb', chart: 'odc', image: 'odi', formula: 'odf' }[odf]!;
   const known = whole ? zipKind(b) : has('word/document.xml') || some(/^word\//) ? 'docx' : some(/^ppt\//) ? 'pptx' : has('xl/workbook.bin') ? 'xlsb' : some(/^xl\//) ? 'xlsx' : some(/^visio\//) ? 'vsdx' : type.startsWith('application/epub') ? 'epub' : undefined;
   if (known && known !== 'cbz') return known;
   if (has('xl/workbook.bin')) return 'xlsb'; if (some(/^(Documents\/1\/)?FixedDoc(ument)?Seq(uence)?\.fdseq$/i)) return 'xps';
@@ -65,7 +75,7 @@ async function binaryKind(b: Uint8Array, ext: string, head: string): Promise<Tol
     const named = (kind === 'iwork' && /^(pages|numbers|key)$/.test(ext)) || (kind === 'zip' && ext === 'cbz' && names.some(n => /\.(jpe?g|png|gif|webp)$/i.test(n)));
     return { kind: named ? ext : kind, warnings: dir ? [] : ['cut'] };
   }
-  if (is('504b0506')) return { kind: 'zip' };
+  if (is('504b0506')) return { kind: 'zip', warnings: b.length < 22 ? ['cut'] : [] };
   if (is('d0cf11e0')) {
     let names: string[]; try { names = (await import('../../src/tools/convert/office-doc')).compoundNames(b); } catch { return { kind: 'office', warnings: ['cut'] }; }
     /* (Word, Excel or PowerPoint with a password: which one stays hidden, and its name proves nothing) */
@@ -102,7 +112,7 @@ function textKind(s: string, b: Uint8Array): string | null {
   if (/^\{\\rtf/.test(h)) return 'rtf'; if (h.startsWith('%!PS')) return 'ps'; if (/^WARC\/\d/.test(h)) return 'warc'; if (/^#!\s*\/\S/.test(h)) return 'script';
   if (/^begin:vcalendar/i.test(h)) return 'ics'; if (/^begin:vcard/i.test(h)) return 'vcf'; if (/^0 head\b/i.test(h)) return 'ged'; if (/^webvtt\b/i.test(h)) return 'vtt'; if (/^\d+\r?\n\d\d:\d\d:\d\d[,.]\d{3} --> /.test(h)) return 'srt';
   if (h.startsWith('<')) {
-    const bare = low.replace(/<!--[\s\S]*?(-->|$)/g, '').replace(/<\?[\s\S]*?\?>/g, '').trimStart();
+    const bare = low.replace(/<!--[\s\S]*?(-->|$)/g, '').replace(/<\?[\s\S]*?\?>/g, '').replace(/(<!doctype[^>[]*)\[[\s\S]*?\]\s*(?=>)/, '$1').trimStart();
     if (/^(<!doctype html|<html|<head|<body)\b/.test(bare)) return 'html'; if (/^(<!doctype svg[^>]*>\s*)?<(\w+:)?svg\b/.test(bare)) return 'svg'; if (/^<(mxfile|mxgraphmodel)\b/.test(bare)) return 'drawio';
     const real = byContent(b); if (real) return real; if (/^<\?xml\b/.test(low)) return 'xml'; return null;
   }
@@ -119,30 +129,34 @@ export const endOf = (name: string) => { const dot = name.lastIndexOf('.'); retu
  *  of text and the text can be it. A name that only says "text" gives way to what the text says. */
 function kindOfText(s: string, b: Uint8Array, ext: string, fits: boolean): string {
   const said = formatOf(`x.${ext}`), own = textKind(s, b), named = said ? !said.magic && fits && (!said.binary || said.id === 'mesh') : TEXT.includes(ext);
-  if (own === 'rtf' || !named) return own ?? 'txt';
+  if (own === 'rtf' || !named) return own ?? (ext === 'xml' && /^<[A-Za-z_!]/.test(s.trimStart()) ? 'xml' : 'txt');
   /* (a mailbox and a message are told apart by what they say; a message with few headers is one by its name) */
   if (said?.id === 'mail') return own ?? (/^(from|to|subject|date|cc|message-id|received|reply-to)[ \t]*:/im.test(s.split(/\r?\n\r?\n/)[0]) ? 'eml' : 'txt');
+  /* (a web page saved as a note or a table: a page that was not there, say. A program's own file may begin as one does) */
+  if (own === 'html' && ['md', 'markdown', 'csv', 'tsv'].includes(ext)) return own;
   return own && !['script', 'json', 'xml'].includes(own) && ['txt', 'text', 'log'].includes(ext) ? own : SAME[ext] ?? ext;
 }
 /** The kind, whether the name fits it, and the ending PDFBrick opens such contents by. */
 export async function tell(name: string, b: Uint8Array): Promise<{ kind: string; fits: boolean; opensAs?: string; /** it is text */ text: boolean; /** what was noticed on the way (look.ts) */ seen: string[] }> {
   const ext = endOf(name), said = formatOf(name), fits = !said || looksLike(said, b);
   /* (a general ending, .xml, opens only as what the text in it names) */
-  const opensAs = BY_CONTENT.includes(ext) ? byContent(b) : sniff(b)?.exts[0] ?? byContent(b);
   const head = decodeText(b.subarray(0, 8192)), bin = await binaryKind(b, ext, head), text = !bin && isText(b, head);
+  /* (of a format with several endings the one of this kind; a kind that says for sure what it is, such as OpenDocument, by itself) */
+  const own = bin && formatOf(`x.${bin.kind}`) ? bin.kind : undefined, opensAs = BY_CONTENT.includes(ext) && !own ? byContent(b) : own ?? sniff(b)?.exts[0] ?? byContent(b);
   return { kind: bin?.kind ?? (text ? kindOfText(head, b, ext, fits) : 'unknown'), fits, opensAs, text, seen: bin?.warnings ?? [] };
 }
 export const labelOf = (kind: string) => LABEL[kind] ?? (formatOf(`x.${kind}`)?.id === 'text' || TEXT.includes(kind) ? `Text or code (.${kind})` : formatOf(`x.${kind}`)?.name ?? `${kind.toUpperCase()} file`);
 /** The endings that say something about a file, so that a wrong one is told. */
 const KNOWN = new Set([...FORMATS.flatMap(f => f.exts), ...Object.keys(LABEL), ...Object.values(ALSO).flatMap(v => v.split(' '))].filter(e => !['office', 'unknown', 'iwork', 'script', 'macho', 'elf', 'class', 'bin', 'o', 'com', 'xml'].includes(e)));
-const rightEnding = (ext: string, kind: string) => !KNOWN.has(ext) || (SAME[ext] ?? ext) === kind || (ALSO[kind] ?? '').split(' ').includes(ext) || (kind === 'txt' && ext === 'log');
+/* (.xml says no more than that it is text) */
+const rightEnding = (ext: string, kind: string, text = true) => (ext === 'xml' && !text ? false : !KNOWN.has(ext)) || (SAME[ext] ?? ext) === kind || (ALSO[kind] ?? '').split(' ').includes(ext) || (kind === 'txt' && ext === 'log');
 
 export async function identify({ name, bytes: b, quick }: Ops['identify']['in']): Promise<Identified> {
   if (!b.length) throw new Refused('empty', 'The file is empty.');
-  const { kind, fits, opensAs, seen } = await tell(name, b), base = { kind, label: labelOf(kind), size: b.length, fits, ...(opensAs ? { opensAs } : {}) };
+  const told = await tell(name, b), { kind, opensAs, seen } = told, right = rightEnding(endOf(name), kind, told.text), fits = quick ? told.fits : right && (told.fits || kind !== 'unknown'), base = { kind, label: labelOf(kind), size: b.length, fits, ...(opensAs ? { opensAs } : {}) };
   if (quick) return { ...base, warnings: [] };
   const ext = endOf(name), warnings: string[] = [], found = new Set(seen); let pages: number | undefined;
-  if (!rightEnding(ext, kind)) warnings.push(kind === 'unknown' ? `Its name ends in .${ext}, but its contents do not look like that.` : `Its name ends in .${ext}, but it is: ${base.label}.`);
+  if (!right) warnings.push(kind === 'unknown' ? `Its name ends in .${ext}, but its contents do not look like that.` : `Its name ends in .${ext}, but it is: ${base.label}.`);
   /* (a file made to trip a reader costs what is looked for here, never the answer) */
   try { pages = await (await import('./look')).look(kind, b, found); } catch { /* the kind is known */ }
   if (found.has('macros')) warnings.push('It has macros inside.');

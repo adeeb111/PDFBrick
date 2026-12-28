@@ -22,11 +22,31 @@ pub fn open_audience(app: tauri::AppHandle) -> Result<(), String> {
     let other = other_screen(here.as_ref(), app.available_monitors().ok().unwrap_or_default(), |m| { let p = m.position(); (p.x, p.y) });
     if let Some(m) = &other {
         let p = m.position().to_logical::<f64>(m.scale_factor());
-        b = b.position(p.x + 40.0, p.y + 40.0).fullscreen(true);
+        b = b.position(p.x + 40.0, p.y + 40.0);
+        #[cfg(not(target_os = "linux"))]
+        { b = b.fullscreen(true); }
     } else {
         b = b.center();
     }
-    b.build().map(|_| ()).map_err(|e| e.to_string())
+    let w = b.build().map_err(|e| e.to_string())?;
+    #[cfg(target_os = "linux")]
+    if let Some(m) = &other { let p = m.position(); fill(&w, (p.x, p.y), m.scale_factor()); }
+    let _ = w;
+    Ok(())
+}
+
+/// Linux: a Wayland desktop takes no word on where a window goes, and full screen filled the presenter's own screen, over
+/// the notes. Only the screen itself can be named: the one that starts at `at`. (No such screen any more: it stays a window.)
+#[cfg(target_os = "linux")]
+fn fill(w: &tauri::WebviewWindow, at: (i32, i32), scale: f64) {
+    let here = w.clone();
+    let _ = w.run_on_main_thread(move || {
+        use gtk::prelude::*;
+        let Ok(win) = here.gtk_window() else { return };
+        let (display, Some(screen)) = (win.display(), GtkWindowExt::screen(&win)) else { return };
+        let starts = |i: i32| display.monitor(i).map(|m| { let g = m.geometry(); ((g.x() as f64 * scale) as i32, (g.y() as f64 * scale) as i32) });
+        if let Some(i) = (0..display.n_monitors()).find(|i| starts(*i) == Some(at)) { win.fullscreen_on_monitor(&screen, i); }
+    });
 }
 
 /// The screen for the audience: the first one that is not the presenter's (screens are told apart by where they

@@ -68,7 +68,7 @@ FAIL.update({
   'pdf-to-excel': [('"No text was found"', 'The PDF is a scan. Run Make searchable (OCR) first.'),
                    ('"No tables were found"', 'Every line of text went in instead. Columns must line up to be read as a table.')],
   'images-to-pdf': [('"Could not be read"', 'The picture is damaged or cut short. Open and re-save it, then try again.'),
-                    ('Too large', 'A photo of more than 100 million pixels is not opened.')],
+                    ('Too large', 'A photo of more than 120 million pixels is not opened.')],
   'rotate': [('Some pages did not turn', 'Only the pages listed turn. Check the Pages box.')],
   'remove-pages': [('"At least one page"', 'Keep one page, or close the file instead.'),
                    ('"Could not be removed"', 'A form field on those pages could not be taken out, so nothing was removed.')],
@@ -82,6 +82,6 @@ FAIL.update({
                 ('"Only signature fields"', 'Those are signed, not typed into: use Sign.')],
   'compare': [('Every word marked changed', 'One file is a scan with no text. Run OCR on both.'),
               ('"Open the second PDF too"', 'Open both files, or compare with an earlier version from Time Machine.')],
-  'office-to-pdf': [('"Was not converted"', 'Old .doc, .ppt and .xls files need Office or LibreOffice on the PC.'),
+  'office-to-pdf': [('"Was not converted"', 'The file is damaged, has a password, or is older than Office 97. Open it in Office and save it again.'),
                     ('Looks a little different', 'PDFBrick laid it out. Office or LibreOffice gives an exact match.')],
 })

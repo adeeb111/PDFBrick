@@ -26,9 +26,12 @@ function shell(title: string, note: string): Shell {
 }
 
 /** The canvas as a picture placed on a new drawing, sized to fit the page. */
-async function toDrawing(cv: HTMLCanvasElement, name: string, said: string) {
+async function toDrawing(cv: HTMLCanvasElement, name: string, said: string, photo = false) {
   const { uid, emptyPage } = await import('../draw/model');
-  const src = cv.toDataURL('image/png'), k = Math.min(1, 680 / cv.width, 460 / cv.height);
+  /* (as large as Draw keeps a photo put in: a whole camera picture as PNG would be tens of megabytes in the drawing) */
+  const most = 2400, long = Math.max(cv.width, cv.height), { onWhite, seenThrough } = await import('../app/photo');
+  if (long > most) { const c = document.createElement('canvas'); c.width = Math.max(1, Math.round(cv.width * most / long)); c.height = Math.max(1, Math.round(cv.height * most / long)); const g = c.getContext('2d')!; g.imageSmoothingQuality = 'high'; g.drawImage(cv, 0, 0, c.width, c.height); cv = c; }
+  const src = photo && !seenThrough(cv) ? onWhite(cv).toDataURL('image/jpeg', 0.92) : cv.toDataURL('image/png'), k = Math.min(1, 680 / cv.width, 460 / cv.height);
   const p = emptyPage();
   p.pics.push({ id: uid('DP:'), x: 0, y: 0, w: cv.width * k, h: cv.height * k, src });
   p.texts.push({ id: uid('DT:'), text: name, x: 0, y: cv.height * k + 16, size: 10, color: '#5B6270' });
@@ -139,14 +142,14 @@ export async function viewDicom(d: Dicom, base: string) {
 
 /** A picture read from a file (an iPhone photo, Photoshop's flattened picture, a camera's RAW preview) with facts about it beside. */
 export async function viewPicture(base: string, pic: HTMLCanvasElement | null, facts: [string, string][], note: string, why = '') {
-  const s = shell(base, note), cv = s.stage, g = cv.getContext('2d')!;
+  const s = shell(base, note), cv = pic ?? s.stage;
   s.side.innerHTML = `<table class="vw-info">${facts.filter(f => f[1]).map(([k, v]) => row(k, v)).join('')}</table>`;
-  const ok = !!pic; if (pic) { cv.width = pic.width; cv.height = pic.height; g.drawImage(pic, 0, 0); pic.width = pic.height = 0; }
+  const ok = !!pic; if (pic) s.stage.replaceWith(pic); /* (the picture itself, not a second one as large) */
   cv.classList.add('fit');
   if (!ok) { cv.parentElement!.innerHTML = `<p class="vw-empty">${esc(why || t('There is no picture to show.'))}</p>`; s.wrap.querySelector<HTMLButtonElement>('[data-draw]')!.disabled = true; s.wrap.querySelector<HTMLButtonElement>('[data-png]')!.disabled = true; }
   s.wrap.addEventListener('click', e => {
     const btn = (e.target as HTMLElement).closest<HTMLElement>('button'); if (!btn) return;
     if (btn.dataset.png !== undefined) void savePng(cv, base);
-    if (btn.dataset.draw !== undefined) { s.close(); void toDrawing(cv, base, t('The picture added to the drawing. Drag a corner to resize it.')); }
+    if (btn.dataset.draw !== undefined) { s.close(); void toDrawing(cv, base, t('The picture added to the drawing. Drag a corner to resize it.'), true); }
   });
 }

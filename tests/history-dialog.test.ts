@@ -1,11 +1,11 @@
 // @vitest-environment happy-dom
 // History of a file in Your files: a kept copy opened from it (library/history.ts).
 import { describe, it, expect, vi } from 'vitest';
-const H = vi.hoisted(() => ({ opened: [] as string[], back: [] as string[], copies: [] as { id: string; path: string; at: number; size: number }[] }));
+const H = vi.hoisted(() => ({ opened: [] as string[], back: [] as string[], copies: [] as { id: string; path: string; at: number; size: number }[], damaged: '' }));
 vi.mock('../src/search/folders', () => ({ filesWords: async () => new Map() }));
 vi.mock('../src/app/actions', () => ({ openFiles: async (l: { name: string }[]) => { H.opened.push(...l.map(f => f.name)); }, wasPutBack: async (p: string) => { H.back.push(p); } }));
 vi.mock('../src/app/form', () => ({ ask: async () => true }));
-vi.mock('@tauri-apps/api/core', () => ({ invoke: async (cmd: string) => (cmd === 'kept_list' ? H.copies : new ArrayBuffer(4)) }));
+vi.mock('@tauri-apps/api/core', () => ({ invoke: async (cmd: string) => { if (cmd === 'kept_list' && H.damaged) throw H.damaged; return cmd === 'kept_list' ? H.copies : new ArrayBuffer(4); } }));
 import { showHistory, keptName } from '../src/library/history';
 import { nameProblem } from '../src/library/shelf';
 import type { Filed } from '../src/library/files';
@@ -42,5 +42,17 @@ describe('a kept copy opened from History', () => {
     expect(rows[0]).toMatch(/:30/); expect(rows[1]).toMatch(/:05/); expect(rows[2]).not.toMatch(/:\d\d:/);
     document.querySelector<HTMLElement>('[data-lg="kback"]')!.click();
     await vi.waitFor(() => expect(H.back).toEqual(['C:\\d\\a.pdf']));
+  });
+  it('a file saved over two thousand times opens its History at once', async () => {
+    H.copies = Array.from({ length: 2000 }, (_, i) => ({ id: `2-${i}.pdf`, path: 'C:\\d\\a.pdf', at: at - i * 45_000, size: 4 }));
+    const f = filed('a.pdf'), t0 = performance.now(); await showHistory(f, [f], () => undefined);
+    expect(document.querySelectorAll('.lg:last-child [data-lg="kopen"]').length).toBeGreaterThanOrEqual(2000); expect(performance.now() - t0).toBeLessThan(5000);
+  }, 60_000);
+  it('says so when the list of copies cannot be read, never that there are none', async () => {
+    H.damaged = 'the list of kept copies is damaged'; const f = filed('a.pdf');
+    await showHistory(f, [f], () => undefined);
+    const say = [...document.querySelectorAll('.lg')].pop()!.querySelector('[role="alert"]')!;
+    expect(say.textContent).toContain('the list of kept copies is damaged');
+    H.damaged = '';
   });
 });

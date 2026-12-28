@@ -7,6 +7,6 @@ export async function run(ctx: ToolContext) {
   const docId = requireDoc(ctx);
   const files = await ctx.pickPdfs(true);
   if (!files.length) return;
-  await ctx.controller.apply(docId, merge(files));
-  ctx.toast(tn(files.length, 'Added {n} file at the end.', 'Added {n} files at the end.'));
+  const op = merge(files); await ctx.controller.apply(docId, op);
+  ctx.toast([tn(files.length, 'Added {n} file at the end.', 'Added {n} files at the end.'), ...op.left].join(' '));
 }

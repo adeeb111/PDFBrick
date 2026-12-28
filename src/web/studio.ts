@@ -786,7 +786,9 @@ async function edit(el: HTMLElement, page: Page, ctx?: SiteCtx) {
   };
 
   const line = new SaveLine();
-  const save = (as: boolean) => (as ? write(true) : line.run(() => write(false)));
+  /* (Save as takes its turn like every save, so what the tab knows of its file is what was written last; pressed twice it is one) */
+  let asked: Promise<boolean> | null = null;
+  const save = (as: boolean): Promise<boolean> => (as ? asked ??= line.alone(() => write(true)).finally(() => { asked = null; }) : line.run(() => write(false)));
   const write = async (as: boolean) => {
     let src: string;
     try { src = await output(); } catch (e) { toast(t('The page could not be put together: {reason}', { reason: (e as Error).message }), 'bad'); return false; }

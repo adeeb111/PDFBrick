@@ -134,16 +134,22 @@ thread_local! { pub static WALLED: std::cell::Cell<bool> = const { std::cell::Ce
 /// Linux: the converter reads the system's folders, the fonts and its conversion folder, writes only in the last, and
 /// reaches no network and no other program. The kernel holds it to that: Landlock for the disk, or bubblewrap where there
 /// is no Landlock (Raspberry Pi OS; WebKitGTK's package brings it), and seccomp for the rest. With neither way, nothing is
-/// started.
+/// started. It is the head of a session of its own, which nothing inside can leave and which has no terminal: all of it is
+/// ended with it, and stopped when it takes more programs, memory or disk than a conversion needs.
 #[cfg(target_os = "linux")]
-pub fn run(exe: &Path, args: &[std::ffi::OsString], dir: &Path, temp: &Path, said_file: &Path, secs: u64, memory: usize, _procs: u32) -> Result<Ran, Setup> {
+pub fn run(exe: &Path, args: &[std::ffi::OsString], dir: &Path, temp: &Path, said_file: &Path, secs: u64, memory: usize, procs: u32) -> Result<Ran, Setup> {
+    let most = Most { memory: memory as u64, procs, disk: 2 << 30 };
     #[cfg(test)]
-    if WALLED.get() { return run_by(None, exe, args, dir, temp, said_file, secs, memory); }
-    run_by(walls::rules(exe, dir), exe, args, dir, temp, said_file, secs, memory)
+    if WALLED.get() { return run_by(None, exe, args, dir, temp, said_file, secs, most); }
+    run_by(walls::rules(exe, dir), exe, args, dir, temp, said_file, secs, most)
 }
+/// What one conversion may take: memory a program (twice that for all), programs, and disk (all its files, and each).
+#[cfg(target_os = "linux")]
+#[derive(Clone, Copy)]
+struct Most { memory: u64, procs: u32, disk: u64 }
 #[cfg(target_os = "linux")]
 #[allow(clippy::too_many_arguments)]
-fn run_by(rules: Option<std::os::fd::OwnedFd>, exe: &Path, args: &[std::ffi::OsString], dir: &Path, temp: &Path, said_file: &Path, secs: u64, memory: usize) -> Result<Ran, Setup> {
+fn run_by(rules: Option<std::os::fd::OwnedFd>, exe: &Path, args: &[std::ffi::OsString], dir: &Path, temp: &Path, said_file: &Path, secs: u64, most: Most) -> Result<Ran, Setup> {
     use std::os::{fd::AsRawFd, unix::process::CommandExt};
     let no = |e: std::io::Error| Setup(e.to_string());
     std::fs::create_dir_all(temp).map_err(no)?;
@@ -161,7 +167,7 @@ fn run_by(rules: Option<std::os::fd::OwnedFd>, exe: &Path, args: &[std::ffi::OsS
         if !named.contains("utf-8") && !named.contains("utf8") { c.env("LC_ALL", "C.UTF-8"); }
     };
     let inside = |program: &Path| {
-        let mut c = std::process::Command::new("bwrap");
+        let mut c = crate::linux::tool("bwrap");
         outfit(&mut c);
         c.args(["--unshare-net", "--unshare-pid", "--unshare-ipc", "--die-with-parent", "--cap-drop", "ALL", "--proc", "/proc", "--dev", "/dev", "--tmpfs", "/tmp"]);
         for p in walls::readable(exe) { c.arg("--ro-bind-try").arg(&p).arg(&p); }
@@ -174,35 +180,116 @@ fn run_by(rules: Option<std::os::fd::OwnedFd>, exe: &Path, args: &[std::ffi::OsS
         if !crate::limits::status_within(inside(Path::new("/bin/true")), 20) { return Err(Setup("this computer has no way to keep it apart (bubblewrap)".into())); }
         inside(exe)
     } else { let mut c = std::process::Command::new(exe); outfit(&mut c); c };
-    cmd.args(args).process_group(0);
-    cmd.stdin(std::process::Stdio::null()).stdout(said.try_clone().map_err(no)?).stderr(said);
-    let held = libc::rlimit { rlim_cur: memory as _, rlim_max: memory as _ };
+    cmd.args(args).stdin(std::process::Stdio::null()).stdout(said.try_clone().map_err(no)?).stderr(said);
+    /* (the kernel counts all the person's programs and their threads together: what runs now, and room for LibreOffice's.
+       In a file of more than `disk` nothing more is written, and no picture of its memory is kept when it crashes) */
+    let me = unsafe { libc::getuid() };
+    let limits = [(libc::RLIMIT_DATA, most.memory), (libc::RLIMIT_FSIZE, most.disk), (libc::RLIMIT_CORE, 0), (libc::RLIMIT_NPROC, programs().iter().filter(|p| p.owner == me).map(|p| p.threads).sum::<u64>() + 512)];
     /* (between the start and the program: system calls only) */
     unsafe { cmd.pre_exec(move || {
-        let ok = libc::setrlimit(libc::RLIMIT_DATA, &held) == 0 && rules.as_ref().is_none_or(|r| {
+        /* (a computer short of memory ends the converter, not PDFBrick) */
+        let first = libc::open(c"/proc/self/oom_score_adj".as_ptr(), libc::O_WRONLY | libc::O_CLOEXEC);
+        if first >= 0 { libc::write(first, c"1000".as_ptr().cast(), 4); libc::close(first); }
+        let ok = libc::setsid() != -1 && limits.iter().all(|&(what, n)| {
+            let mut now = libc::rlimit { rlim_cur: 0, rlim_max: 0 };
+            /* (one that is lower already stays) */
+            libc::getrlimit(what, &mut now) == 0 && { let n = now.rlim_max.min(n as _); libc::setrlimit(what, &libc::rlimit { rlim_cur: n, rlim_max: n }) == 0 }
+        }) && rules.as_ref().is_none_or(|r| {
             let filter = libc::sock_fprog { len: refused.len() as u16, filter: refused.as_ptr().cast_mut() };
             libc::prctl(libc::PR_SET_NO_NEW_PRIVS, 1, 0, 0, 0) == 0 && libc::syscall(libc::SYS_landlock_restrict_self, r.as_raw_fd(), 0) == 0
                 && libc::prctl(libc::PR_SET_SECCOMP, libc::SECCOMP_MODE_FILTER, &filter as *const libc::sock_fprog) == 0
         });
         if ok { Ok(()) } else { Err(std::io::Error::last_os_error()) }
     }); }
-    let mut status = crate::limits::wait_or_stop(&mut cmd.spawn().map_err(no)?, secs);
+    let start = std::time::Instant::now();
+    let all = std::time::Duration::from_secs(secs);
+    let before = sockets();
+    let mut end = wait_all(cmd.spawn().map_err(no)?, all, most, dir);
     /* LibreOffice starts itself again once a new profile is set up, and finds the socket of its first start, which it may
-       not remove here: one nobody answers at goes, and it is started once more */
-    if clear_sockets() && status.is_some_and(|s| !s.success()) { status = crate::limits::wait_or_stop(&mut cmd.spawn().map_err(no)?, secs); clear_sockets(); }
+       not remove here (bubblewrap gives it a /tmp of its own): it goes, and LibreOffice is started once more, in the time
+       that is left. A conversion that was stopped is not tried again */
+    if !walled && clear_sockets(&before) && matches!(end, Ok(false)) { end = wait_all(cmd.spawn().map_err(no)?, all.saturating_sub(start.elapsed()), most, dir); clear_sockets(&before); }
     let mut text = Vec::new();
     if let Ok(f) = std::fs::File::open(said_file) { let _ = std::io::Read::read_to_end(&mut std::io::Read::take(f, 64 * 1024), &mut text); }
-    let said = String::from_utf8_lossy(&text).into_owned();
-    match status { Some(s) => Ok(Ran { ok: s.success(), said }), None => Ok(Ran { ok: false, said: "the conversion took too long and was stopped".into() }) }
+    match end { Ok(ok) => Ok(Ran { ok, said: String::from_utf8_lossy(&text).into_owned() }), Err(why) => Ok(Ran { ok: false, said: why.into() }) }
 }
-/// Takes away the sockets in /tmp of LibreOffices that have ended; whether there were any.
+
+/// A program that runs on this computer: its group, whose it is, its threads and the memory it is in.
 #[cfg(target_os = "linux")]
-fn clear_sockets() -> bool {
-    let mut any = false;
-    for e in std::fs::read_dir("/tmp").into_iter().flatten().flatten().filter(|e| e.file_name().to_string_lossy().starts_with("OSL_PIPE_")) {
-        if std::os::unix::net::UnixStream::connect(e.path()).is_err_and(|x| x.kind() == std::io::ErrorKind::ConnectionRefused) { any |= std::fs::remove_file(e.path()).is_ok(); }
+struct Program { group: i32, owner: u32, threads: u64, memory: u64 }
+#[cfg(target_os = "linux")]
+fn programs() -> Vec<Program> {
+    use std::os::unix::fs::MetadataExt;
+    let page = unsafe { libc::sysconf(libc::_SC_PAGESIZE) }.max(4096) as u64;
+    std::fs::read_dir("/proc").into_iter().flatten().flatten().filter(|e| e.file_name().as_encoded_bytes()[0].is_ascii_digit()).filter_map(|e| {
+        let text = std::fs::read(e.path().join("stat")).ok()?;
+        /* (its name can hold anything: what follows the last bracket is read) */
+        let text = String::from_utf8_lossy(&text[text.iter().rposition(|b| *b == b')')? + 1..]).into_owned();
+        let f: Vec<&str> = text.split_whitespace().collect();
+        Some(Program { group: f.get(2)?.parse().ok()?, owner: e.metadata().ok()?.uid(), threads: f.get(17)?.parse().ok()?, memory: f.get(21)?.parse::<u64>().ok()? * page })
+    }).collect()
+}
+/// The disk a folder's files take, with what is in its folders.
+#[cfg(target_os = "linux")]
+fn weight(dir: &Path) -> u64 {
+    use std::os::unix::fs::MetadataExt;
+    std::fs::read_dir(dir).into_iter().flatten().flatten().filter_map(|e| { let m = e.metadata().ok()?; Some(m.blocks() * 512 + if m.is_dir() { weight(&e.path()) } else { 0 }) }).sum()
+}
+#[cfg(target_os = "linux")]
+fn free(dir: &Path) -> u64 {
+    use std::os::unix::ffi::OsStrExt;
+    let Ok(p) = std::ffi::CString::new(dir.as_os_str().as_bytes()) else { return u64::MAX };
+    let mut s: libc::statvfs = unsafe { std::mem::zeroed() };
+    #[allow(clippy::unnecessary_cast)]
+    if unsafe { libc::statvfs(p.as_ptr(), &mut s) } == 0 { s.f_bavail as u64 * s.f_frsize as u64 } else { u64::MAX }
+}
+
+/// Waits for a converter, the head of its own session, and ends whatever it left running: whether it ended well, or why it
+/// was stopped.
+#[cfg(target_os = "linux")]
+fn wait_all(mut child: std::process::Child, limit: std::time::Duration, most: Most, dir: &Path) -> Result<bool, &'static str> {
+    use std::time::{Duration, Instant};
+    const LOW: u64 = 256 << 20;
+    let pid = child.id() as i32;
+    let (start, had) = (Instant::now(), free(dir));
+    let mut looks = 0u32;
+    let why = loop {
+        /* (it is looked at, not collected: its number, by which the others are ended, stays its own) */
+        let mut info: libc::siginfo_t = unsafe { std::mem::zeroed() };
+        if unsafe { libc::waitid(libc::P_PID, pid as _, &mut info, libc::WEXITED | libc::WNOHANG | libc::WNOWAIT) } != 0 || unsafe { info.si_pid() } != 0 { break None; }
+        if start.elapsed() > limit { break Some("the conversion took too long and was stopped"); }
+        if looks % 4 == 0 {
+            let ours: Vec<Program> = programs().into_iter().filter(|p| p.group == pid).collect();
+            let left = free(dir);
+            /* (bubblewrap itself is two of them) */
+            if ours.len() > most.procs as usize + 2 || ours.iter().map(|p| p.memory).sum::<u64>() > most.memory * 2 || (looks % 20 == 0 && weight(dir) > most.disk) || (left < LOW && had.saturating_sub(left) > LOW) { break Some("the conversion took too much of this computer and was stopped"); }
+        }
+        looks += 1;
+        std::thread::sleep(Duration::from_millis(50));
+    };
+    unsafe { libc::kill(-pid, libc::SIGKILL); }
+    let stop = Instant::now();
+    let mut ok = false;
+    /* (one that will not end is not waited for) */
+    while stop.elapsed() < Duration::from_secs(5) {
+        if let Ok(Some(s)) = child.try_wait() { ok = s.success(); if !programs().iter().any(|p| p.group == pid) { break; } }
+        std::thread::sleep(Duration::from_millis(20));
     }
-    any
+    match why { Some(w) => Err(w), None => Ok(ok) }
+}
+
+/// LibreOffice's sockets in /tmp.
+#[cfg(target_os = "linux")]
+fn sockets() -> std::collections::HashSet<std::path::PathBuf> { std::fs::read_dir("/tmp").into_iter().flatten().flatten().filter(|e| e.file_name().as_encoded_bytes().starts_with(b"OSL_PIPE_")).map(|e| e.path()).collect() }
+/// Takes away the ones made since `before` that no program holds any more (the kernel lists those that are held); whether
+/// there were any. None is spoken to, and one that was there before stays, whoever left it.
+#[cfg(target_os = "linux")]
+fn clear_sockets(before: &std::collections::HashSet<std::path::PathBuf>) -> bool {
+    let new: Vec<_> = sockets().into_iter().filter(|p| !before.contains(p)).collect();
+    if new.is_empty() { return false; }
+    let Ok(held) = std::fs::read("/proc/net/unix") else { return false };
+    let held = String::from_utf8_lossy(&held).into_owned();
+    new.into_iter().filter(|p| !held.lines().any(|l| l.ends_with(&format!(" {}", p.display()))) && std::fs::remove_file(p).is_ok()).count() > 0
 }
 /// What a conversion is held to on Linux.
 #[cfg(target_os = "linux")]
@@ -210,17 +297,19 @@ mod walls {
     use std::os::{fd::{AsRawFd, FromRawFd, OwnedFd}, unix::fs::OpenOptionsExt};
     use std::path::{Path, PathBuf};
 
-    /// The folders a converter reads: the system's programs, libraries, settings and fonts, its own, and the fonts the
-    /// person added. Never the person's home, nor what runs (/run, and /proc with the command lines of
-    /// every program: LibreOffice does without) or is kept (/var, /srv, /mnt) on this computer.
+    /// What a converter reads: the system's programs, libraries and fonts, its own, the fonts the person added, and of the
+    /// settings only those LibreOffice and the libraries need. Never the person's home, nor what names this computer
+    /// (/etc/machine-id, hosts, fstab), what runs (/run, and /proc with the command lines of every program: LibreOffice does
+    /// without) or is kept (/var, /srv, /mnt) on it.
     pub fn readable(exe: &Path) -> Vec<PathBuf> {
-        let mut v: Vec<PathBuf> = ["/usr", "/bin", "/sbin", "/lib", "/lib32", "/lib64", "/etc", "/sys/devices/system/cpu", "/var/cache/fontconfig", "/var/lib/libreoffice", "/var/spool/libreoffice"].map(PathBuf::from).into();
+        let mut v: Vec<PathBuf> = ["/usr", "/bin", "/sbin", "/lib", "/lib32", "/lib64", "/sys/devices/system/cpu", "/var/cache/fontconfig", "/var/lib/libreoffice", "/var/spool/libreoffice"].map(PathBuf::from).into();
+        v.extend(["libreoffice", "fonts", "alternatives", "ld.so.cache", "ld.so.conf", "ld.so.conf.d", "ld.so.preload", "passwd", "group", "nsswitch.conf", "localtime", "timezone", "locale.alias", "papersize", "paperspecs", "gnutls", "crypto-policies"].map(|n| Path::new("/etc").join(n)));
+        /* (Java's own settings, /etc/java-21-openjdk: LibreOffice starts it for some files) */
+        v.extend(std::fs::read_dir("/etc").into_iter().flatten().flatten().filter(|e| e.file_name().as_encoded_bytes().starts_with(b"java")).map(|e| e.path()));
         /* (LibreOffice's own package is in /opt/libreoffice25.8/program) */
         if let Some(own) = std::fs::canonicalize(exe).ok().as_deref().and_then(Path::parent).and_then(Path::parent).filter(|p| p.starts_with("/opt/")) { v.push(own.into()); }
-        v.extend(dirs::home_dir().map(|h| h.join(".fonts")));
-        v.extend(dirs::data_dir().map(|d| d.join("fonts")));
         /* (a folder of fonts that is a link leads who knows where) */
-        v.retain(|p| p.starts_with("/usr") || p.parent() == Some(Path::new("/")) || std::fs::symlink_metadata(p).is_ok_and(|m| m.is_dir()));
+        v.extend([dirs::home_dir().map(|h| h.join(".fonts")), dirs::data_dir().map(|d| d.join("fonts"))].into_iter().flatten().filter(|p| std::fs::symlink_metadata(p).is_ok_and(|m| m.is_dir())));
         v
     }
 
@@ -256,19 +345,21 @@ mod walls {
         /* (the conversion's own folder, and a new socket in /tmp, without which LibreOffice does not start) */
         if !allow(dir, all) || !allow(Path::new("/tmp"), MAKE_SOCKET) { return None; }
         /* (one that is not on this computer is not read) */
-        for p in readable(exe) { allow(&p, EXECUTE | READ_FILE | READ_DIR); }
+        for p in readable(exe) { allow(&p, EXECUTE | READ_FILE | if p.is_dir() { READ_DIR } else { 0 }); }
         for d in ["/dev/null", "/dev/zero", "/dev/random", "/dev/urandom"] { allow(Path::new(d), READ_FILE | WRITE_FILE); }
         Some(rules)
     }
 
     /// The system calls a converter is refused (seccomp): a socket that is not a local one, and reaching any other
-    /// program by one; changing who may open a file, whose it is, its marks or its times, which Landlock lets through
+    /// program by one; a signal to any program, also by a file or a limit, or leaving the session it is ended with; a
+    /// terminal's input; memory that belongs to no program; changing who may open a file, whose it is, its marks or its times, which Landlock lets through
     /// anywhere; and the ways round these (io_uring, another processor's calls).
     pub fn refused() -> Vec<libc::sock_filter> {
         const LOAD: u16 = 0x20;
         const EQUAL: u16 = 0x15;
         const AT_LEAST: u16 = 0x35;
         const ANSWER: u16 = 0x06;
+        const AND: u16 = 0x54;
         const GO_ON: u32 = 0x7fff_0000;
         const FAIL: u32 = 0x0005_0000;
         #[cfg(target_arch = "x86_64")]
@@ -278,12 +369,13 @@ mod walls {
         let op = |code, jt, jf, k| libc::sock_filter { code, jt, jf, k };
         let fail = |e: i32| op(ANSWER, 0, 0, FAIL | e as u32);
         let mut calls: Vec<(i64, i32)> = [libc::SYS_fchmod, libc::SYS_fchmodat, 452 /* fchmodat2 */, libc::SYS_fchown, libc::SYS_fchownat, libc::SYS_utimensat, libc::SYS_setxattr, libc::SYS_lsetxattr, libc::SYS_fsetxattr, libc::SYS_removexattr, libc::SYS_lremovexattr, libc::SYS_fremovexattr,
-            463 /* setxattrat */, 466 /* removexattrat */, libc::SYS_truncate, libc::SYS_ptrace, libc::SYS_process_vm_readv, libc::SYS_process_vm_writev, libc::SYS_bpf, libc::SYS_keyctl, libc::SYS_add_key, libc::SYS_request_key].map(|c| (c as i64, libc::EPERM)).into();
+            463 /* setxattrat */, 466 /* removexattrat */, libc::SYS_truncate, libc::SYS_ptrace, libc::SYS_process_vm_readv, libc::SYS_process_vm_writev, libc::SYS_bpf, libc::SYS_keyctl, libc::SYS_add_key, libc::SYS_request_key,
+            libc::SYS_kill, libc::SYS_tkill, libc::SYS_tgkill, libc::SYS_rt_sigqueueinfo, libc::SYS_rt_tgsigqueueinfo, 424 /* pidfd_send_signal */, 434 /* pidfd_open */, 438 /* pidfd_getfd */, libc::SYS_setsid, libc::SYS_setpgid].map(|c| (c as i64, libc::EPERM)).into();
         #[cfg(target_arch = "x86_64")]
         calls.extend([libc::SYS_chmod, libc::SYS_chown, libc::SYS_lchown, libc::SYS_utime, libc::SYS_utimes, libc::SYS_futimesat].map(|c| (c as i64, libc::EPERM)));
         /* (as if nobody answered: LibreOffice looks for one that runs already, and goes on) */
         calls.push((libc::SYS_connect as i64, libc::ECONNREFUSED));
-        calls.extend([libc::SYS_io_uring_setup, libc::SYS_io_uring_enter, libc::SYS_io_uring_register].map(|c| (c as i64, libc::ENOSYS)));
+        calls.extend([libc::SYS_io_uring_setup, libc::SYS_io_uring_enter, libc::SYS_io_uring_register, libc::SYS_memfd_create, libc::SYS_shmget].map(|c| (c as i64, libc::ENOSYS)));
         /* the processor's kind (its older calls have other numbers), then the call's number */
         let mut f = vec![op(LOAD, 0, 0, 4), op(EQUAL, 1, 0, HERE), fail(libc::ENOSYS), op(LOAD, 0, 0, 0)];
         #[cfg(target_arch = "x86_64")]
@@ -291,8 +383,18 @@ mod walls {
         #[cfg(not(target_arch = "x86_64"))]
         let _ = AT_LEAST;
         for (c, e) in calls { f.extend([op(EQUAL, 0, 1, c as u32), fail(e)]); }
-        /* socket and socketpair: AF_UNIX (1) only */
-        for c in [libc::SYS_socket, libc::SYS_socketpair] { f.extend([op(EQUAL, 0, 4, c as u32), op(LOAD, 0, 0, 16), op(EQUAL, 1, 0, 1), fail(libc::EAFNOSUPPORT), op(ANSWER, 0, 0, GO_ON)]); }
+        /* socket and socketpair: AF_UNIX (1) only, and of it a stream (1) or 5, which reach nobody without connect: a
+           datagram names whom it goes to */
+        for c in [libc::SYS_socket, libc::SYS_socketpair] { f.extend([op(EQUAL, 0, 9, c as u32), op(LOAD, 0, 0, 16), op(EQUAL, 1, 0, 1), fail(libc::EAFNOSUPPORT), op(LOAD, 0, 0, 24), op(AND, 0, 0, 0xf), op(EQUAL, 2, 0, 1), op(EQUAL, 1, 0, 5), fail(libc::EAFNOSUPPORT), op(ANSWER, 0, 0, GO_ON)]); }
+        /* ioctl: typing into a terminal (TIOCSTI, TIOCLINUX) and, as with fcntl's F_SETOWN, F_SETSIG and F_SETOWN_EX, having
+           the kernel send a signal to another program */
+        for (c, what) in [(libc::SYS_ioctl, &[0x5412u32, 0x541c, 0x8901, 0x8902][..]), (libc::SYS_fcntl, &[8, 10, 15])] {
+            f.extend([op(EQUAL, 0, what.len() as u8 * 2 + 2, c as u32), op(LOAD, 0, 0, 24)]);
+            for w in what { f.extend([op(EQUAL, 0, 1, *w), fail(libc::EPERM)]); }
+            f.push(op(ANSWER, 0, 0, GO_ON));
+        }
+        /* prlimit: its own limits only (0) */
+        f.extend([op(EQUAL, 0, 4, libc::SYS_prlimit64 as u32), op(LOAD, 0, 0, 16), op(EQUAL, 1, 0, 0), fail(libc::EPERM), op(ANSWER, 0, 0, GO_ON)]);
         f.push(op(ANSWER, 0, 0, GO_ON));
         f
     }
@@ -341,6 +443,29 @@ mod held {
         tried("local", std::os::unix::net::UnixStream::connect(place.join("socket")).is_ok());
         tried("ring", unsafe { libc::syscall(libc::SYS_io_uring_setup, 1, [0u64; 32].as_mut_ptr()) } >= 0);
         tried("others", std::fs::read_dir("/proc").is_ok_and(|d| d.flatten().any(|e| std::fs::read(e.path().join("cmdline")).is_ok_and(|c| String::from_utf8_lossy(&c).contains("4242.25")))));
+        let other: i32 = std::fs::read_to_string("pid").unwrap().parse().unwrap();
+        let refused = || std::io::Error::last_os_error().raw_os_error() == Some(libc::EPERM);
+        unsafe {
+            tried("signal", libc::kill(other, 0) == 0);
+            let mut word = [0i32; 32];
+            word[2] = -1;
+            tried("queue", libc::syscall(libc::SYS_rt_sigqueueinfo, other, 0, word.as_ptr()) == 0);
+            tried("pidfd", libc::syscall(libc::SYS_pidfd_open, other, 0) >= 0);
+            let mut two = [0i32; 2];
+            tried("limit", libc::prlimit(other, libc::RLIMIT_CPU, std::ptr::null(), &mut std::mem::zeroed()) == 0);
+            tried("pair", libc::socketpair(libc::AF_UNIX, libc::SOCK_STREAM, 0, two.as_mut_ptr()) != 0);
+            tried("owner", libc::fcntl(two[0], libc::F_SETOWN, other) == 0);
+            tried("typing", { libc::ioctl(two[0], libc::TIOCSTI, c"x".as_ptr()); !refused() });
+            tried("datagram", libc::socket(libc::AF_UNIX, libc::SOCK_DGRAM | libc::SOCK_CLOEXEC, 0) >= 0);
+            tried("terminal", libc::open(c"/dev/tty".as_ptr(), libc::O_RDWR) >= 0);
+            tried("memory", libc::memfd_create(c"x".as_ptr(), 0) >= 0);
+            /* (its head cannot leave a session anywhere: a program it starts tries) */
+            let child = libc::fork();
+            if child == 0 { libc::_exit(if libc::setsid() == -1 { 1 } else { 0 }) }
+            let mut end = 0;
+            tried("leave", libc::waitpid(child, &mut end, 0) == child && end == 0);
+        }
+        tried("computer", std::fs::read("/etc/fstab").is_ok() || std::fs::read("/etc/hosts").is_ok());
         tried("secret", std::env::var_os("PB_TEST_SECRET").is_some());
         /* (what it needs works) */
         let own = std::fs::write("own.txt", "x").is_ok() && std::fs::rename("own.txt", "own2.txt").is_ok() && std::fs::read("/etc/passwd").is_ok() && std::fs::write("/dev/null", "x").is_ok();
@@ -361,17 +486,18 @@ mod held {
         std::fs::copy(std::env::current_exe().unwrap(), &me).unwrap();
         let args = ["--exact", "lowbox::held::stand_in", "--nocapture", &format!("--skip=PLACE:{}", place.display())].map(std::ffi::OsString::from);
         let mut another = std::process::Command::new("sleep").arg("4242.25").spawn().unwrap();
+        std::fs::write(dir.join("pid"), another.id().to_string()).unwrap();
         /* (outside it does all that: the test tests something) */
         let free = std::process::Command::new(&me).args(&args).current_dir(&dir).env("PB_TEST_SECRET", "1").output().unwrap();
         let free = String::from_utf8_lossy(&free.stdout).into_owned();
-        for what in ["read", "list", "write", "remove", "tcp", "udp", "local", "others", "secret"] { assert!(free.split_once("DID[").is_some_and(|(_, d)| d.contains(what)), "{what}: {free}"); }
+        for what in ["read", "list", "write", "remove", "tcp", "udp", "local", "others", "secret", "signal", "queue", "pidfd", "limit", "owner", "typing", "datagram", "memory", "leave", "computer"] { assert!(free.split_once("DID[").is_some_and(|(_, d)| d.contains(what)), "{what}: {free}"); }
         std::env::set_var("PB_TEST_SECRET", "1");
         let mut ways = 0;
         for rules in [walls::rules(&me, &dir), None] {
             std::fs::write(&kept, "kept").unwrap();
             std::fs::set_permissions(&kept, std::fs::Permissions::from_mode(0o640)).unwrap();
             let by = if rules.is_some() { "Landlock" } else { "bubblewrap" };
-            let r = match run_by(rules, &me, &args, &dir, &dir.join("tmp"), &dir.join("said.txt"), 60, 1 << 30) { Ok(r) => r, Err(e) => { eprintln!("{by} is not here: {}", e.0); continue } };
+            let r = match run_by(rules, &me, &args, &dir, &dir.join("tmp"), &dir.join("said.txt"), 60, Most { disk: 2 << 30, ..MOST }) { Ok(r) => r, Err(e) => { eprintln!("{by} is not here: {}", e.0); continue } };
             ways += 1;
             assert!(r.said.contains("DID[] OWN[true]"), "{by} let it do: {}", r.said);
             assert_eq!((std::fs::read_to_string(&kept).unwrap().as_str(), std::fs::metadata(&kept).unwrap().permissions().mode() & 0o777), ("kept", 0o640), "{by}");
@@ -379,6 +505,39 @@ mod held {
         let _ = another.kill();
         let _ = another.wait();
         eprintln!("ways that work here: {ways}");
+    }
+    const MOST: Most = Most { memory: 1 << 30, procs: 16, disk: 64 << 20 };
+    /// A conversion that takes the computer over is stopped, and nothing it started stays; a socket somebody else left stays.
+    #[test]
+    fn a_program_inside_is_stopped_with_all_it_started() {
+        let place = std::env::temp_dir().join(format!("pdfbrick-lowbox-{}", crate::runs::new_name()));
+        crate::runs::make_private(&place).unwrap();
+        let sh = std::fs::canonicalize("/bin/sh").unwrap();
+        let theirs = Path::new("/tmp").join(format!("OSL_PIPE_{}", crate::runs::new_name()));
+        drop(std::os::unix::net::UnixListener::bind(&theirs).unwrap());
+        for walled in [false, true] {
+            for (name, script, secs, says) in [
+                ("programs", "for i in $(seq 40); do sleep 4343.75 & done; wait", 60, "took too much"),
+                ("disk", "while :; do head -c 8000000 /dev/zero >> big; head -c 8000000 /dev/zero >> b2; sleep 0.1; done", 60, "took too much"),
+                ("time", "sleep 4343.75 & sleep 4343.75", 1, "took too long"),
+                ("left", "echo ran; sleep 4343.75 & exit 0", 60, "ran"),
+                ("failed", "echo once >> runs; exit 3", 60, ""),
+            ] {
+                let dir = place.join(format!("{name}{walled}"));
+                std::fs::create_dir_all(&dir).unwrap();
+                let rules = if walled { None } else { walls::rules(&sh, &dir) };
+                if rules.is_none() && !walled { eprintln!("no Landlock here"); continue; }
+                let start = std::time::Instant::now();
+                let r = match run_by(rules, &sh, &["-c".into(), script.into()], &dir, &dir.join("tmp"), &dir.join("said.txt"), secs, MOST) { Ok(r) => r, Err(e) => { eprintln!("{}", e.0); continue } };
+                assert!(r.ok == (name == "left") && r.said.contains(says) && start.elapsed().as_secs() < 30, "{name}, walled {walled}: {} {}", r.ok, r.said);
+                let left = std::fs::read_dir("/proc").unwrap().flatten().filter(|e| std::fs::read(e.path().join("cmdline")).is_ok_and(|c| c.starts_with(b"sleep\x004343.75"))).count();
+                assert_eq!(left, 0, "{name}, walled {walled}: still running");
+                if name == "failed" { assert_eq!(std::fs::read_to_string(dir.join("runs")).unwrap(), "once\n", "a file that fails is not converted twice for a socket somebody else left"); }
+            }
+        }
+        assert!(theirs.exists(), "another program's socket");
+        let _ = std::fs::remove_file(&theirs);
+        let _ = std::fs::remove_dir_all(&place);
     }
     #[test]
     fn a_program_inside_reaches_nothing_of_the_persons() {

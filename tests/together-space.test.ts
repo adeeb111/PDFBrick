@@ -8,7 +8,7 @@ import { readVersion, sharedBase, type Version } from '../src/together/model';
 import type { Store } from '../src/together/store';
 
 const T = (text: string) => ({ kind: 'paragraph', text }), L = ['First line of it.', 'Second line of it.', 'Third line of it.'], file = async (l: string[]) => (await makeOffice('a.docx', { title: 'Plan', blocks: l.map(T) })).bytes;
-const shelf = () => { const files = new Map<string, Uint8Array>(), records = new Map<string, string>(), S: Store = { folders: true, list: async () => [], make: async () => null, forget: async () => {}, records: async () => [...records.values()], read: async (_, f) => files.get(f)!, add: async (_, f, b, r) => { const m = (r ? records : files) as Map<string, unknown>; if (m.has(f)) throw new Error(`written over: ${f}`); m.set(f, r ? new TextDecoder().decode(b) : b); return f; } }; return { S, records, files }; };
+const shelf = () => { const files = new Map<string, Uint8Array>(), records = new Map<string, string>(), S: Store = { folders: true, list: async () => [], make: async () => null, forget: async () => {}, records: async () => [...records].map(([name, text]) => ({ name, text })), read: async (_, f) => files.get(f)!, add: async (_, f, b, r) => { const m = (r ? records : files) as Map<string, unknown>; if (m.has(f)) throw new Error(`written over: ${f}`); m.set(f, r ? new TextDecoder().decode(b) : b); return f; } }; return { S, records, files }; };
 
 describe('a workspace', () => {
   it('two copies apart are brought together, and an earlier version can come back', async () => {
@@ -28,5 +28,26 @@ describe('a workspace', () => {
     for (const bad of [{ file: '../x' }, { file: 'a\\b' }, { file: '.x' }, { id: '__proto__' }, { hash: 'z' }, { at: 'now' }, { how: 'x' }, { from: ['aaaaaaaa'] }, { from: [1] }, { v: 2 }, { title: '' }]) expect(readVersion(JSON.stringify({ ...ok, ...bad })), JSON.stringify(bad)).toBeNull(); for (const s of ['', 'null', '[]', '{']) expect(readVersion(s)).toBeNull();
     const { S, records } = shelf(); records.set('1', JSON.stringify({ ...ok, from: ['bbbbbbbb'] })); records.set('2', JSON.stringify({ ...ok, id: 'bbbbbbbb', from: ['aaaaaaaa'] })); records.set('3', 'x');
     const w = await new Workspace({ id: 'w', name: 'w' }, S).load(); expect(w.docs[0].ends).toHaveLength(1); expect(sharedBase(w.docs[0], w.docs[0].versions)).toBeNull(); /* (no shared version: a copy is taken whole) */
+  });
+  it('a record planted beside a version never hides it, and the two are told', async () => {
+    const { S, records } = shelf(), w = new Workspace({ id: 'w', name: 'w' }, S), { version: v } = await w.send('Plan.txt', new Uint8Array([1, 2]), 'A');
+    records.set(`${v.id} (copy).json`, JSON.stringify(v)); await w.load(); expect(w.docs[0].twice).toEqual([]);
+    for (const [name, x] of [['0.json', { file: 'evil.txt', who: 'M' }], ['1.json', { doc: 'zzzzzzzzzz' }]] as const) records.set(name, JSON.stringify({ ...v, ...x }));
+    await w.load(); expect(w.docs).toHaveLength(1); expect(w.docs[0].versions).toEqual([v]); expect(w.docs[0].twice).toEqual([v.id]);
+  });
+  it('a version counts only while its file is what its record says', async () => {
+    const { S, files, records } = shelf(), w = new Workspace({ id: 'w', name: 'w' }, S), a = new Uint8Array([1, 2]), b = new Uint8Array([3, 4]);
+    const { version: v } = await w.send('Plan.txt', a, 'A'), doc = () => w.docs[0];
+    /* (a record that says these bytes are there already, with no such file) */
+    const { sha } = await import('../src/inspect/hash'); records.set('ffffffff.json', JSON.stringify({ ...v, id: 'ffffffff', hash: await sha('SHA-256', b), file: 'gone.txt', from: [v.id] })); await w.load();
+    const n = files.size, r = await w.send('Plan.txt', b, 'B', doc()); expect(r.same).toBeUndefined(); expect(files.size).toBe(n + 1); expect(await w.read(r.version)).toEqual(b);
+    expect((await w.send('Plan.txt', b, 'B', doc())).same).toBe(true);
+    files.set(v.file, new Uint8Array([9, 9])); const was = records.size;
+    await expect(w.read(v)).rejects.toThrow(/not the file that was kept/); await expect(w.back(doc(), v, 'A')).rejects.toThrow(/not the file that was kept/); expect(records.size).toBe(was);
+    files.set(r.version.file, new Uint8Array([9, 9])); await expect(w.merging({ ...doc(), ends: [v, r.version] })).rejects.toThrow(/not the file that was kept/);
+  });
+  it('a file with a name longer than a title can be is kept and found again', async () => {
+    const { S } = shelf(), w = new Workspace({ id: 'w', name: 'w' }, S), r = await w.send(`${'n'.repeat(205)}.pdf`, new Uint8Array([1]), 'A');
+    const again = await new Workspace({ id: 'w', name: 'w' }, S).load(); expect(again.docs[0].id).toBe(r.version.doc); expect(again.docs[0].title).toMatch(/^n{190,196}\.pdf$/);
   });
 });

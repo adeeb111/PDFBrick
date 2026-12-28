@@ -72,7 +72,7 @@ export function fingerprint(e: Pick<Entry, 'units' | 'name'>): string {
   if (!e.units.length) return `name|${e.name.toLowerCase()}`;
   /* (a short fingerprint of the words in place of the words, so a long file's key stays small) */
   let h1 = 0x811c9dc5, h2 = 0, n = 0;
-  for (const u of e.units) for (let i = 0; i < u.text.length; i++) { const c = u.text.charCodeAt(i); h1 = Math.imul(h1 ^ c, 0x01000193); h2 = (Math.imul(h2, 31) + c) | 0; n++; }
+  for (const u of e.units) if (u.where !== 'Note') for (let i = 0; i < u.text.length; i++) { const c = u.text.charCodeAt(i); h1 = Math.imul(h1 ^ c, 0x01000193); h2 = (Math.imul(h2, 31) + c) | 0; n++; }
   return `words|${n}|${(h1 >>> 0).toString(36)}|${(h2 >>> 0).toString(36)}`;
 }
 function listedOf(e: Entry, id: number, sum?: Record<string, Sum>): Listed {

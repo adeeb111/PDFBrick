@@ -20,7 +20,7 @@ Everything below is detail behind those two lines.
 |---|---|
 | **Your files stay with you** | No server receives files. Tools turn bytes into bytes on the device. The PDF engine has its font download switched off, so even rendering makes no network call. |
 | **One place changes a document** | Tools never edit a file directly. They describe a change; the Document Controller runs it on a copy, checks the result, then keeps it. |
-| **No admin rights** | The installer writes to your user folder. Printing, scanning and fonts use what Windows already lets a normal user do. |
+| **No admin rights** | On Windows the installer writes to your user folder, and printing, scanning and fonts use what a normal user may do. On Linux the AppImage needs no installing; a .deb asks for the password, as every package does. |
 | **Readable source** | TypeScript in `src/`, one folder per part, a comment at the top of every file saying what it is for. Apache-2.0. |
 | **Plain words** | Messages say what happened and what to do, never an error code alone. A damaged file is called damaged, with where it breaks. |
 

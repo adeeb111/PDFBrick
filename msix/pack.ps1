@@ -1,4 +1,5 @@
-# Builds PDFBrick's Microsoft Store package from a pdfbrick.exe that `npx tauri build --no-bundle` already built:
+# Builds PDFBrick's Microsoft Store package from a pdfbrick.exe that `npx tauri build --no-bundle` already built, and the
+# parts of Ask that `npm run bundle:fetch` got:
 #   msix\out\PDFBrick-<version>-x64.msix   upload this in Partner Center (Microsoft signs it after review)
 # The manifest's file types and right-click entries are made from the lists in src-tauri\src\files.rs, so the Store copy
 # offers the same ones the installed copy writes for itself.
@@ -17,6 +18,10 @@ $ErrorActionPreference = "Stop"
 $root = Split-Path -Parent (Split-Path -Parent $MyInvocation.MyCommand.Path)
 Set-Location $root
 if (-not (Test-Path $Exe)) { throw "$Exe not found - run npx tauri build --no-bundle first" }
+# without these the app works, and Ask quietly knows less: such a package is not made
+foreach ($part in "meaning\tokenizer.json", "meaning\model.safetensors", "packs\linux.json") {
+  if (-not (Test-Path "src-tauri\resources\$part")) { throw "src-tauri\resources\$part not found - run npm run bundle:fetch first" }
+}
 
 $v = (Get-Content -Raw "src-tauri\tauri.conf.json" | ConvertFrom-Json).version
 if ($v -notmatch '^\d+\.\d+\.\d+$') { throw "Version '$v' isn't x.y.z - the Store takes only a released version (no -beta)" }
@@ -40,7 +45,8 @@ if ($opens.Count -lt 10 -or $backup.Count -lt 5) { throw "files.rs lists look wr
 # the kind of file, for its name and icon in Windows (as files.rs reader::file_icon)
 $kinds = @{ pdf = "pdf"; docx = "docx"; pptx = "pptx"; xlsx = "xlsx"; xlsm = "xlsx"; csv = "csv"; tsv = "csv"; md = "md"; markdown = "md";
   sqlite = "db"; sqlite3 = "db"; db3 = "db"; brick = "brick"; html = "html"; htm = "html"; xhtml = "html";
-  png = "image"; jpg = "image"; jpeg = "image"; webp = "image"; gif = "image"; bmp = "image"; avif = "image" }
+  png = "image"; jpg = "image"; jpeg = "image"; webp = "image"; gif = "image"; bmp = "image"; avif = "image";
+  heic = "image"; heif = "image"; hif = "image" }
 $names = @{ pdf = "PDF document"; docx = "Word document"; pptx = "PowerPoint presentation"; xlsx = "Excel workbook"; csv = "CSV table";
   md = "Markdown document"; db = "SQLite database"; brick = "PDFBrick project"; html = "Web page"; image = "Picture"; other = "Document" }
 $verbText = [ordered]@{ open = "Open with PDFBrick"; combine = "Combine into one PDF with PDFBrick"; convert = "Convert to PDF with PDFBrick"; markdown = "Markdown with PDFBrick"; studio = "Edit with PDFBrick Web Studio" }
@@ -88,6 +94,8 @@ foreach ($d in $out, $stage) { if (Test-Path $d) { Remove-Item -Recurse -Force $
 Copy-Item $Exe (Join-Path $stage "pdfbrick.exe")
 Copy-Item "src-tauri\resources\meaning" (Join-Path $stage "meaning") -Recurse
 Copy-Item "src-tauri\resources\packs" (Join-Path $stage "packs") -Recurse
+# (what a fetch that was cut short left behind)
+Get-ChildItem (Join-Path $stage "meaning"), (Join-Path $stage "packs") -Filter *.part | Remove-Item
 Copy-Item "msix\images" (Join-Path $stage "images") -Recurse
 Copy-Item "LICENSE" (Join-Path $stage "LICENSE.txt"); Copy-Item "NOTICE" (Join-Path $stage "NOTICE.txt"); Copy-Item "THIRD-PARTY-NOTICES.md" $stage
 $esc = { param($s) [Security.SecurityElement]::Escape($s) }

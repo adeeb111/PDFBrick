@@ -1123,11 +1123,11 @@ export async function fromExplorer(mode: 'open' | 'combine' | 'convert' | 'markd
       } catch { skipped++; }
     }
     if (!list.length) { toast(t('None of the files could be combined. Password-protected PDFs need their password removed first.'), 'bad'); return; }
-    let combined: Uint8Array;
-    try { combined = list.length > 1 ? await (await import('../core/ops')).merge(list.slice(1)).run(list[0].bytes) : list[0].bytes; }
+    let combined: Uint8Array, left: string[] = [];
+    try { const op = (await import('../core/ops')).merge(list.slice(1)); combined = list.length > 1 ? await op.run(list[0].bytes) : list[0].bytes; left = op.left; }
     catch (e) { toast((e as Error).message, 'bad'); return; }
     markUnsaved(await openFiles([{ name: 'Combined.pdf', bytes: combined }]));
-    toast(tn(files.length - skipped, 'Combined {n} file into one PDF. Save it with Ctrl+S.', 'Combined {n} files into one PDF. Save it with Ctrl+S.') + (skipped ? ` ${tn(skipped, '{n} could not be read.', '{n} could not be read.')}` : ''));
+    toast(tn(files.length - skipped, 'Combined {n} file into one PDF. Save it with Ctrl+S.', 'Combined {n} files into one PDF. Save it with Ctrl+S.') + (skipped ? ` ${tn(skipped, '{n} could not be read.', '{n} could not be read.')}` : '') + left.map(s => ` ${s}`).join(''));
     return;
   }
   // convert: each file becomes its own PDF tab, ready to save; each PDF is read back and checked against its file

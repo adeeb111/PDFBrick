@@ -36,13 +36,17 @@ fn folder(app: &AppHandle, path: &str) -> Result<PathBuf, String> {
 /// lets that group and everyone else do, never more. Without it a second person could not add to what the first one made.
 #[cfg(unix)]
 fn share(made: &Path, parent: &Path) {
-    use std::os::unix::fs::{lchown, MetadataExt, PermissionsExt};
-    let (Ok(p), Ok(m)) = (std::fs::metadata(parent), std::fs::symlink_metadata(made)) else { return };
-    let same = m.gid() == p.gid() || lchown(made, None, Some(p.gid())).is_ok();
+    use std::os::unix::fs::{fchown, MetadataExt, OpenOptionsExt, PermissionsExt};
+    /* (through the file as opened, and only one of this person's own with no other name: somebody else in the folder may
+       have put a link to another file in its place) */
+    let Ok(f) = std::fs::OpenOptions::new().read(true).custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK).open(made) else { return };
+    let (Ok(p), Ok(m)) = (std::fs::metadata(parent), f.metadata()) else { return };
+    if m.uid() != unsafe { libc::geteuid() } || !(m.is_dir() || (m.is_file() && m.nlink() == 1)) { return; }
+    let same = m.gid() == p.gid() || fchown(&f, None, Some(p.gid())).is_ok();
     let mut mode = p.mode() & if m.is_dir() { 0o7777 } else { 0o666 };
     /* (not this person's group to give: whoever is in the file's own group gets what everyone has) */
     if !same { mode = (mode & !0o2070) | ((mode & 0o007) << 3); }
-    let _ = std::fs::set_permissions(made, std::fs::Permissions::from_mode(mode | if m.is_dir() { 0o700 } else { 0o600 }));
+    let _ = f.set_permissions(std::fs::Permissions::from_mode(mode | if m.is_dir() { 0o700 } else { 0o600 }));
 }
 #[cfg(not(unix))]
 fn share(_made: &Path, _parent: &Path) {}
@@ -89,13 +93,17 @@ pub async fn together_forget(app: AppHandle, path: String) -> Result<(), String>
 
 #[derive(serde::Serialize)]
 pub struct Record { name: String, text: String }
-/// Every version's record. One that cannot be read now (a cloud program is still fetching it) is left out.
-fn read_records(dir: &Path) -> Result<Vec<Record>, String> {
+/// Every version's record. One that cannot be read now (a cloud program is still fetching it) is left out, and so is what
+/// is no record. With too many nothing is shown: a part of them would look like all there is.
+fn is_record(text: &str) -> bool { serde_json::from_str::<serde_json::Value>(text).is_ok_and(|v| ["id", "doc", "file", "hash"].iter().all(|k| v.get(k).is_some_and(|x| x.is_string()))) }
+fn read_records(dir: &Path) -> Result<Vec<Record>, String> { records_up_to(dir, MOST_RECORDS) }
+fn records_up_to(dir: &Path, most: usize) -> Result<Vec<Record>, String> {
     let Some(at) = records(dir, false)? else { return Ok(vec![]) };
     let mut out = vec![];
-    for e in crate::watch::entries(&at, false)?.into_iter().filter(|e| e.name.ends_with(".json")).take(MOST_RECORDS) {
+    for e in crate::watch::entries(&at, false)?.into_iter().filter(|e| e.name.ends_with(".json")) {
         let Ok(p) = file_in(&at, &e.name) else { continue };
-        if let Ok(Some(b)) = crate::files::read_at_most(&p, MAX_RECORD) { if let Ok(text) = String::from_utf8(b) { out.push(Record { name: e.name, text }); } }
+        if let Ok(Some(b)) = crate::files::read_at_most(&p, MAX_RECORD) { if let Ok(text) = String::from_utf8(b) { if is_record(&text) { out.push(Record { name: e.name, text }); } } }
+        if out.len() > most { return Err("This workspace has more records of versions than PDFBrick reads, so none is shown. Its files are all in the folder.".into()); }
     }
     Ok(out)
 }
@@ -113,8 +121,21 @@ pub async fn together_read(app: AppHandle, path: String, name: String) -> Result
 }
 
 /// The files added here whose record is not written yet, each as it was when it was added.
-static ADDED: std::sync::Mutex<Vec<(PathBuf, std::fs::Metadata)>> = std::sync::Mutex::new(vec![]);
-fn added() -> std::sync::MutexGuard<'static, Vec<(PathBuf, std::fs::Metadata)>> { ADDED.lock().unwrap_or_else(|e| e.into_inner()) }
+type Added = (PathBuf, std::fs::Metadata, std::time::Instant);
+static ADDED: std::sync::Mutex<Vec<Added>> = std::sync::Mutex::new(vec![]);
+/// (its record comes right after a file; one that never came leaves the file alone)
+fn added() -> std::sync::MutexGuard<'static, Vec<Added>> {
+    let mut l = ADDED.lock().unwrap_or_else(|e| e.into_inner());
+    l.retain(|(_, _, at)| at.elapsed() < std::time::Duration::from_secs(600));
+    l
+}
+/// Whether the file is the very one looked at before, unchanged. (A length and a time can be given to another file; on
+/// Linux the file's own number and the time the system keeps cannot.)
+fn untouched(m: &std::fs::Metadata, was: &std::fs::Metadata) -> bool {
+    #[cfg(unix)]
+    { use std::os::unix::fs::MetadataExt; if (m.dev(), m.ino(), m.ctime(), m.ctime_nsec()) != (was.dev(), was.ino(), was.ctime(), was.ctime_nsec()) { return false; } }
+    m.is_file() && m.len() == was.len() && m.modified().ok() == was.modified().ok()
+}
 
 /// Adds a file or a version's record under a name of its own, and gives the name. A file whose record cannot be written
 /// is taken away again, so no file is ever left without one: only the file just added here, and only while it is as it
@@ -132,14 +153,15 @@ fn add(dir: &Path, want: &str, bytes: &[u8], record: bool) -> Result<String, Str
     let made = put();
     if !record {
         let made = made?;
-        if let Ok(m) = std::fs::symlink_metadata(&made) { added().push((made.clone(), m)); }
+        if let Ok(m) = std::fs::symlink_metadata(&made) { added().push((made.clone(), m, std::time::Instant::now())); }
         return Ok(name_of(&made, want));
     }
     let file = serde_json::from_slice::<serde_json::Value>(bytes).ok().and_then(|v| v.get("file")?.as_str().map(|f| dir.join(f)));
     let mut list = added();
-    if let Some((file, was)) = list.iter().position(|(p, _)| Some(p) == file.as_ref()).map(|i| list.swap_remove(i)) {
-        let same = |m: std::fs::Metadata| m.is_file() && m.len() == was.len() && m.modified().ok() == was.modified().ok();
-        if made.is_err() && std::fs::symlink_metadata(&file).is_ok_and(same) { let _ = std::fs::remove_file(&file); }
+    if let Some((file, was, _)) = list.iter().position(|(p, ..)| Some(p) == file.as_ref()).map(|i| list.swap_remove(i)) {
+        /* (nor one that another record names by now) */
+        let named = || read_records(dir).map_or(true, |l| l.iter().any(|r| serde_json::from_str::<serde_json::Value>(&r.text).is_ok_and(|v| v["file"].as_str().map(|f| dir.join(f)).as_ref() == Some(&file))));
+        if made.is_err() && std::fs::symlink_metadata(&file).is_ok_and(|m| untouched(&m, &was)) && !(records(dir, false).is_ok_and(|r| r.is_some()) && named()) { let _ = std::fs::remove_file(&file); }
     }
     Ok(name_of(&made?, want))
 }
@@ -168,7 +190,14 @@ mod tests {
         let dir = dir.canonicalize().unwrap();
         assert!(read_records(&dir).unwrap().is_empty(), "a new folder has no versions");
         let at = records(&dir, true).unwrap().unwrap();
-        std::fs::write(at.join("a.json"), b"{}").unwrap();
+        let good = br#"{"id":"aaaaaaaa","doc":"dddddddd","file":"a.pdf","hash":"0"}"#;
+        std::fs::write(at.join("a.json"), good).unwrap();
+        /* (empty files and other people's never use up the room for the real ones, and too many are said) */
+        for i in 0..5 { std::fs::write(at.join(format!("0{i}.json")), if i % 2 == 0 { &b""[..] } else { &b"{}"[..] }).unwrap(); }
+        assert_eq!(records_up_to(&dir, 1).unwrap().len(), 1);
+        std::fs::write(at.join("c.json"), good).unwrap();
+        assert!(records_up_to(&dir, 1).is_err());
+        std::fs::remove_file(at.join("c.json")).unwrap();
         std::fs::write(at.join("b.txt"), b"no").unwrap();
         std::fs::write(at.join("big.json"), vec![b' '; MAX_RECORD as usize + 1]).unwrap();
         std::fs::write(at.join("bad.json"), [0xff, 0xfe, 0x00]).unwrap();
@@ -207,6 +236,31 @@ mod tests {
         let name = add(&dir, "b.pdf", b"one", false).unwrap();
         std::fs::write(dir.join(&name), b"longer").unwrap();
         assert!(add(&dir, "t.json", &long(&name), true).is_err() && dir.join(&name).exists());
+        #[cfg(unix)]
+        {
+            /* one put in its place, of the same length and time, is somebody's too */
+            let name = add(&dir, "d.pdf", b"one", false).unwrap();
+            let time = std::fs::metadata(dir.join(&name)).unwrap().modified().unwrap();
+            std::fs::write(dir.join("new"), b"two").unwrap();
+            std::fs::File::options().write(true).open(dir.join("new")).unwrap().set_modified(time).unwrap();
+            std::fs::rename(dir.join("new"), dir.join(&name)).unwrap();
+            assert!(add(&dir, "u.json", &long(&name), true).is_err() && dir.join(&name).exists());
+            /* a link put in its place gives nothing to the file it leads to */
+            use std::os::unix::fs::PermissionsExt;
+            let mode = |p: &Path| std::fs::metadata(p).unwrap().permissions().mode() & 0o777;
+            let private = std::env::temp_dir().join(format!("pdfbrick-private-{}", std::process::id()));
+            std::fs::write(&private, b"mine").unwrap();
+            std::fs::set_permissions(&private, std::fs::Permissions::from_mode(0o600)).unwrap();
+            std::fs::set_permissions(&dir, std::fs::Permissions::from_mode(0o777)).unwrap();
+            std::os::unix::fs::symlink(&private, dir.join("e.pdf")).unwrap();
+            share(&dir.join("e.pdf"), &dir);
+            assert_eq!(mode(&private), 0o600);
+            std::fs::remove_file(&private).unwrap();
+        }
+        /* one that has another record by now */
+        let name = add(&dir, "g.pdf", b"one", false).unwrap();
+        std::fs::write(dir.join(RECORDS).join("other.json"), format!(r#"{{"id":"a","doc":"d","hash":"0","file":"{name}"}}"#)).unwrap();
+        assert!(add(&dir, "v.json", &long(&name), true).is_err() && dir.join(&name).exists());
         /* no folder for records: no file either */
         std::fs::remove_dir_all(dir.join(RECORDS)).unwrap();
         std::fs::write(dir.join(RECORDS), b"in the way").unwrap();

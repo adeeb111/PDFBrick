@@ -79,6 +79,8 @@ pub fn make_private(dir: &Path) -> std::io::Result<()> {
 
 /// The run folders in `base` whose run is over: its process has ended, or the folder is older than any run may last.
 pub fn left_behind(base: &Path, longest: Duration) -> Vec<PathBuf> {
+    #[cfg(target_os = "linux")]
+    if !safe(base) { return beside_base(&std::env::temp_dir()); }
     if !safe(base) { return vec![]; }
     let Ok(list) = std::fs::read_dir(base) else { return vec![] };
     list.flatten().filter(|e| {
@@ -89,12 +91,22 @@ pub fn left_behind(base: &Path, longest: Duration) -> Vec<PathBuf> {
     }).map(|e| e.path()).collect()
 }
 
+/// The folders `make` put beside a base it could not use, once their run is over: this person's own only.
+#[cfg(target_os = "linux")]
+fn beside_base(temp: &Path) -> Vec<PathBuf> {
+    std::fs::read_dir(temp).into_iter().flatten().flatten().filter(|e| {
+        let name = e.file_name().to_string_lossy().into_owned();
+        let Some((run, digits)) = name.len().checked_sub(21).and_then(|i| name.split_at_checked(i)) else { return false };
+        digits.strip_prefix('-').is_some_and(|d| d.bytes().all(|b| b.is_ascii_digit())) && process_of(run).is_some_and(|p| p != std::process::id() && ended(p)) && safe(&e.path())
+    }).map(|e| e.path()).collect()
+}
+
 /// A new, empty run folder in `base` (made if needed). Fails when `base` is a link or not a folder.
 pub fn make(base: &Path) -> std::io::Result<PathBuf> {
     match make_private(base) { Err(e) if e.kind() != std::io::ErrorKind::AlreadyExists => return Err(e), _ => {} }
     /* (somebody else's folder has that name: a folder beside it, that nobody can guess) */
     #[cfg(target_os = "linux")]
-    if !safe(base) { let dir = std::env::temp_dir().join(format!("{}{}", new_name(), unguessable())); make_private(&dir)?; return Ok(dir); }
+    if !safe(base) { let dir = std::env::temp_dir().join(format!("{}-{}", new_name(), unguessable())); make_private(&dir)?; return Ok(dir); }
     if !safe(base) { return Err(std::io::Error::other("the temporary folder is a link")); }
     let dir = base.join(new_name());
     make_private(&dir)?;
@@ -128,6 +140,17 @@ mod tests {
             assert_eq!(left_behind(&base, Duration::from_secs(3600)), vec![dead]);
         }
         let _ = std::fs::remove_dir_all(&base);
+    }
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn a_folder_beside_a_base_that_cannot_be_used_goes_too() {
+        let temp = std::env::temp_dir().join(format!("pdfbrick-beside-{}", new_name()));
+        make_private(&temp).unwrap();
+        let mut c = std::process::Command::new("true").spawn().unwrap(); let pid = c.id(); c.wait().unwrap();
+        let (over, mine) = (temp.join(format!("run-{pid}-a-0-{}", unguessable())), temp.join(format!("{}-{}", new_name(), unguessable())));
+        for d in [&over, &mine, &temp.join("run-notes"), &temp.join(format!("run-{pid}-a-0-abc"))] { make_private(d).unwrap(); }
+        assert_eq!(beside_base(&temp), vec![over]);
+        let _ = std::fs::remove_dir_all(&temp);
     }
     #[cfg(target_os = "linux")]
     #[test]

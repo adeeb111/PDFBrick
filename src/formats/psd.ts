@@ -2,13 +2,14 @@
 // was on, which is the default), and the names of the layers. Layers themselves are not drawn one by one.
 // 8 and 16 bits per channel; RGB, greyscale and CMYK. Read only.
 import { t } from '../i18n/say';
-import { MAX_PIXELS } from './pixels';
+import { MAX_PIXELS, type Pixels } from './pixels';
 
-export interface Psd { w: number; h: number; mode: string; depth: number; layers: string[]; /** its colour profile */ icc?: Uint8Array; rgba: Uint8ClampedArray | null; why: string }
+export interface Psd { w: number; h: number; mode: string; depth: number; layers: string[]; /** its colour profile */ icc?: Uint8Array; rgba: Uint8ClampedArray | null; /** the same row by row, when asked for that way */ rows?: Pixels['rows']; why: string }
 const MODES: Record<number, string> = { 0: 'Bitmap', 1: 'Greyscale', 2: 'Indexed', 3: 'RGB', 4: 'CMYK', 7: 'Multichannel', 8: 'Duotone', 9: 'Lab' };
 
-/** `picture` false: only what it says about itself. */
-export function readPsd(b: Uint8Array, picture = true): Psd {
+/** `picture` false: only what it says about itself, and why its picture could not be shown; 'rows': the picture row by
+ *  row (`rows`), without all of it in memory twice. */
+export function readPsd(b: Uint8Array, picture: boolean | 'rows' = true): Psd {
   const d = new DataView(b.buffer, b.byteOffset, b.byteLength);
   if (b.length < 26 || String.fromCharCode(b[0], b[1], b[2], b[3]) !== '8BPS') throw new Error(t('not a Photoshop file'));
   const ver = d.getUint16(4), big = ver === 2;
@@ -30,7 +31,7 @@ export function readPsd(b: Uint8Array, picture = true): Psd {
       const liLen = len(), liEnd = at + liLen;
       if (liLen > 0) {
         const count = Math.abs(d.getInt16(at)); at += 2;
-        for (let i = 0; i < Math.min(count, 2000) && at < liEnd; i++) {
+        for (let i = 0; i < Math.min(count, 20_000) && at < liEnd; i++) {
           at += 16; const nch = d.getUint16(at); at += 2 + nch * (big ? 10 : 6);
           at += 4 + 4 + 4;                                     /* blend signature, key, opacity/clipping/flags/filler */
           const extra = d.getUint32(at); at += 4; const exEnd = at + extra;
@@ -52,10 +53,11 @@ export function readPsd(b: Uint8Array, picture = true): Psd {
   } catch { /* names are a nicety: the picture is still read */ }
   at = lmEnd;
   const info = { w, h, mode: MODES[mode] ?? `mode ${mode}`, depth, icc, layers: layers.reverse() };   /* top layer first */
-  if (!picture) return { ...info, rgba: null, why: '' };
   if (w * h > MAX_PIXELS) return { ...info, rgba: null, why: t('The picture is too big to show here ({w} × {h}).', { w, h }) };
   if (![8, 16].includes(depth) || ![1, 3, 4].includes(mode)) return { ...info, rgba: null, why: t('{mode} at {depth} bits is not shown here; the layer names are listed.', { mode: info.mode, depth }) };
-  const comp = d.getUint16(at); at += 2;
+  const comp = at + 2 <= b.length ? d.getUint16(at) : 0; at += 2;
+  if (comp > 1) return { ...info, rgba: null, why: t('The picture is stored in a compressed form this does not read; the layer names are listed.') };
+  if (!picture) return { ...info, rgba: null, why: '' };
   const bpc = depth / 8, plane = w * h, chans: Uint8Array[] = [];
   const use = Math.min(ch, mode === 3 ? 3 : mode === 4 ? 4 : 1);
   // fewer channels than the colour mode needs (RGB with two): the picture cannot be put together
@@ -64,7 +66,7 @@ export function readPsd(b: Uint8Array, picture = true): Psd {
     // a file cut short inside the picture is damage, not black rows
     if (at + use * plane * bpc > b.length) throw new Error(t('the file is cut short inside its picture'));
     for (let c = 0; c < use; c++) { const p = new Uint8Array(plane); for (let i = 0; i < plane; i++) p[i] = b[at + (c * plane + i) * bpc]; chans.push(p); }
-  } else if (comp === 1) {
+  } else {
     // PackBits, one line at a time, with a table of each line's packed length first
     const counts: number[] = [], rows = h * ch;
     for (let i = 0; i < rows; i++) { counts.push(big ? d.getUint32(at) : d.getUint16(at)); at += big ? 4 : 2; }
@@ -84,16 +86,17 @@ export function readPsd(b: Uint8Array, picture = true): Psd {
       }
       chans.push(bpc === 1 ? p : p.filter((_, i) => i % 2 === 0));
     }
-  } else return { ...info, rgba: null, why: t('The picture is stored in a compressed form this does not read; the layer names are listed.') };
-  const rgba = new Uint8ClampedArray(plane * 4);
-  for (let i = 0; i < plane; i++) {
+  }
+  const give = (rgba: Uint8ClampedArray, from: number, to: number) => { for (let i = from, o = 0; i < to; i++, o += 4) {
     let r: number, g: number, bl: number;
     if (mode === 1) r = g = bl = chans[0][i];
     else if (mode === 3) { r = chans[0][i]; g = chans[1][i]; bl = chans[2][i]; }
     // Photoshop keeps CMYK inverted (255 is no ink): each colour times the black plate gives the screen colour
     else { r = chans[0][i] * chans[3][i] / 255; g = chans[1][i] * chans[3][i] / 255; bl = chans[2][i] * chans[3][i] / 255; }
-    rgba[i * 4] = r; rgba[i * 4 + 1] = g; rgba[i * 4 + 2] = bl;
-    rgba[i * 4 + 3] = 255;   /* an extra channel can be a saved selection rather than transparency, so the picture stays solid */
-  }
+    rgba[o] = r; rgba[o + 1] = g; rgba[o + 2] = bl;
+    rgba[o + 3] = 255;   /* an extra channel can be a saved selection rather than transparency, so the picture stays solid */
+  } };
+  if (picture === 'rows') return { ...info, rgba: null, why: '', rows: to => { const row = new Uint8ClampedArray(w * 4); for (let y = 0; y < h; y++) { give(row, y * w, (y + 1) * w); to(y, row); } } };
+  const rgba = new Uint8ClampedArray(plane * 4); give(rgba, 0, plane);
   return { ...info, rgba, why: '' };
 }

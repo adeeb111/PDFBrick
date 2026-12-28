@@ -62,18 +62,21 @@ export async function openFile(req: { key: string; bytes?: Uint8Array }): Promis
   return { M, doc: open.doc, pages: M.FPDF_GetPageCount(open.doc) };
 }
 
+/** What a page has besides the words that show on it, when `written` is asked. */
+export interface Beside { comments?: string[]; /** what is ticked or chosen in its form, each with its question */ ticks?: string[]; /** nothing is drawn on it */ empty?: boolean;
+  /** what is not read: words or answers that do not show, more notes than are looked at, a text longer than PDFium takes, a file put on the page */ left?: { hidden?: boolean; more?: boolean; long?: boolean; files?: boolean } }
 /** One page's letters, rules and fonts (the file is kept open, by its key, for the next page). */
-export async function readPage(req: Req): Promise<{ page: PageChars; fonts: FontRef[]; comments?: string[]; /** nothing is drawn on it */ empty?: boolean }> {
+export async function readPage(req: Req): Promise<{ page: PageChars; fonts: FontRef[] } & Beside> {
   const { M, doc } = await openFile(req), P = M.pdfium, malloc = (n: number) => P.wasmExports.malloc(n) as number, free = (p: number) => P.wasmExports.free(p);
   let page = M.FPDF_LoadPage(doc, req.page);
   if (!page) return { page: null, fonts: [] };
-  let comments: string[] | undefined, empty = false, own = Infinity;
+  let got: ReturnType<typeof writtenOn> | undefined, empty = false, own = Infinity;
   if (req.written) {
-    const got = writtenOn(M, doc, page); comments = got.comments;
+    got = writtenOn(M, doc, page);
     /* (put into the page's own drawing, in this copy only: then its letters are read with the rest, where they stand) */
-    if (got.shown) { const t = M.FPDFText_LoadPage(page); own = M.FPDFText_CountChars(t); M.FPDFText_ClosePage(t); }
+    if (got.shown) { offLayers(M, page); const t = M.FPDFText_LoadPage(page); own = M.FPDFText_CountChars(t); M.FPDFText_ClosePage(t); }
     if (got.shown && M.FPDFPage_Flatten(page, 0) === 1) { M.FPDF_ClosePage(page); page = M.FPDF_LoadPage(doc, req.page); if (!page) return { page: null, fonts: [] }; }
-    empty = !M.FPDFPage_CountObjects(page);
+    empty = !M.FPDFPage_CountObjects(page); if (offLayers(M, page)) got.left.hidden = true;
   }
   /* (boxes from the shown box's corner: a page whose box does not start at 0,0 has its letters' places shifted) */
   const bb = malloc(16);
@@ -90,7 +93,7 @@ export async function readPage(req: Req): Promise<{ page: PageChars; fonts: Font
     /* (called straight, without the wrapper's checks round each call: a page has thousands of letters, a dozen calls each) */
     const X = P.wasmExports as unknown as Record<string, (...a: number[]) => number>, val = P.getValue as (at: number, type: string) => number;
     const n = M.FPDFText_CountChars(tp);
-    let lastObj = 0, lastFont = -1;
+    let lastObj = 0, lastFont = -1, same = 0, cut = false;
     for (let i = 0; i < n; i++) {
       /* (a broken table can give a number past Unicode's last, or half of a pair of UTF-16 surrogates) */
       const u0 = X.FPDFText_GetUnicode(tp, i), u = u0 > 0x10FFFF || u0 < 0 || (u0 >= 0xD800 && u0 <= 0xDFFF) ? 0xFFFD : u0;
@@ -102,7 +105,7 @@ export async function readPage(req: Req): Promise<{ page: PageChars; fonts: Font
       X.FPDFText_GetMatrix(tp, i, r + 32);
       const scale = Math.sqrt(Math.abs(val(r + 32, 'float') * val(r + 44, 'float') - val(r + 36, 'float') * val(r + 40, 'float'))) || 1;
       /* the font and colour, once for each kind seen (all of one text object's letters have the same) */
-      const obj = X.FPDFText_GetTextObject(tp, i); let font: number | undefined = obj && obj === lastObj ? lastFont : undefined;
+      const obj = X.FPDFText_GetTextObject(tp, i); if (obj && obj === lastObj) same++; else { cut ||= same === LONGEST >> 1; same = 1; } cut ||= same === LONGEST; let font: number | undefined = obj && obj === lastObj ? lastFont : undefined;
       if (font === undefined) {
         const flags = r + 56, len = X.FPDFText_GetFontInfo(tp, i, nameBuf, 512, flags);
         const name = len > 1 && len <= 512 ? P.UTF8ToString(nameBuf) : '', weight = X.FPDFText_GetFontWeight(tp, i), fl = val(flags, 'i32');
@@ -117,32 +120,94 @@ export async function readPage(req: Req): Promise<{ page: PageChars; fonts: Font
         l, r: rr, b, t, ox, oy, size: X.FPDFText_GetFontSize(tp, i) * scale, angle: X.FPDFText_GetCharAngle(tp, i), font });
       if (i >= own) out[out.length - 1].over = true;
     }
+    if (got && (cut || same === LONGEST >> 1)) got.left.long = true;
+    /* (what a note in a box or a stamp says, where its drawing does not say it) */
+    if (got) for (const b of got.boxes) if (!saidIn(b.words, out, own)) got.comments.push(b.said);
     /* (the size as shown, turned) */
     const h = ph, uh = rot % 2 ? pw : ph;
-    return { page: { w: pw, h, rot, chars: out, ...rulesOf(M, page, x0, y0, uh) }, fonts, ...(req.written ? { comments, empty } : {}) };
+    return { page: { w: pw, h, rot, chars: out, ...rulesOf(M, page, x0, y0, uh) }, fonts, ...(got ? { comments: got.comments, ticks: got.ticks, left: got.left, empty } : {}) };
   } finally { free(r); free(nameBuf); M.FPDFText_ClosePage(tp); if (rot) M.FPDFPage_SetRotation(page, rot); M.FPDF_ClosePage(page); }
 }
 
 /* what is written over a page: whether any of it shows there (a filled field, a note in a box, a stamp), and the words of
-   the comments that do not (a sticky note, what is said of a highlight) */
-function writtenOn(M: Pdfium, doc: number, page: number): { shown: boolean; comments: string[] } {
-  const n = Math.min(M.FPDFPage_GetAnnotCount(page), 5000), P = M.pdfium, comments: string[] = []; let shown = false; if (n <= 0) return { shown, comments };
+   the comments that do not (a sticky note, what is said of a highlight), with who wrote them. A box ticked and a line
+   chosen in a list show no words, or those not chosen too: they are told with the question they answer */
+function writtenOn(M: Pdfium, doc: number, page: number) {
+  const all = M.FPDFPage_GetAnnotCount(page), n = Math.min(all, MOST_NOTES), P = M.pdfium, comments: string[] = [], ticks: string[] = [], boxes: { said: string; words: string }[] = [], left: NonNullable<Beside['left']> = all > n ? { more: true } : {};
+  let shown = false, letters = 0; if (n <= 0) return { shown, comments, ticks, boxes, left };
+  const text = (get: (buf: number, len: number) => number) => {
+    const len = get(0, 0); if (len <= 2) return ''; letters += len; if (letters > 8_000_000) { left.more = true; return ''; }
+    const buf = P.wasmExports.malloc(len) as number; if (!buf) { left.more = true; return ''; }
+    get(buf, len); const said = P.UTF16ToString(buf).trim(); P.wasmExports.free(buf); return said;
+  };
   /* (a field whose answer has no drawing of its own gets one when the page's fields are made ready to show) */
   const info = M.PDFiumExt_OpenFormFillInfo(), form = M.PDFiumExt_InitFormFillEnvironment(doc, info); if (form) M.FORM_OnAfterLoadPage(page, form);
   try {
     for (let i = 0; i < n; i++) {
       const a = M.FPDFPage_GetAnnot(page, i); if (!a) continue;
       try {
-        /* (2 hidden, 32 not shown; 2 a link, 3 a note in a box, 13 a stamp, 16 the window of another, 20 a field) */
-        const kind = M.FPDFAnnot_GetSubtype(a); if (M.FPDFAnnot_GetFlags(a) & 34 || kind === 2 || kind === 16) continue;
-        if (kind === 20 || (kind === 3 || kind === 13) && M.FPDFAnnot_GetAP(a, 0, 0, 0) > 2) { shown = true; continue; }
-        const len = Math.min(M.FPDFAnnot_GetStringValue(a, 'Contents', 0, 0), 200_000); if (len <= 2) continue;
-        const buf = P.wasmExports.malloc(len) as number; if (!buf) continue;
-        M.FPDFAnnot_GetStringValue(a, 'Contents', buf, len); const said = P.UTF16ToString(buf).trim(); P.wasmExports.free(buf); if (said) comments.push(said);
+        /* (2 hidden, 32 not shown; 2 a link, 3 a note in a box, 13 a stamp, 16 the window of another, 17 a file, 20 a field) */
+        const kind = M.FPDFAnnot_GetSubtype(a), flags = M.FPDFAnnot_GetFlags(a); if (kind === 2 || kind === 16) continue;
+        const words = () => text((b, len) => M.FPDFAnnot_GetStringValue(a, 'Contents', b, len));
+        if (flags & 34) { if (kind === 20 ? form && text((b, len) => M.FPDFAnnot_GetFormFieldValue(form, a, b, len)) : words()) left.hidden = true; if (!(flags & 2)) M.FPDFAnnot_SetFlags(a, flags | 2); continue; }
+        if (kind === 20) { shown = true; if (form) ticks.push(...chosen(M, form, a, text)); continue; }
+        const drawn = (kind === 3 || kind === 13) && M.FPDFAnnot_GetAP(a, 0, 0, 0) > 2, said = words(); if (drawn) shown = true; if (kind === 17) left.files = true; if (!said) continue;
+        const by = text((b, len) => M.FPDFAnnot_GetStringValue(a, 'T', b, len)), full = by && by.length < 100 ? `${by}: ${said}` : said;
+        if (drawn) boxes.push({ said: full, words: said }); else comments.push(full);
       } finally { M.FPDFPage_CloseAnnot(a); }
     }
   } finally { if (form) { M.FORM_OnBeforeClosePage(page, form); M.PDFiumExt_ExitFormFillEnvironment(form); } M.PDFiumExt_CloseFormFillInfo(info); }
-  return { shown, comments };
+  return { shown, comments, ticks, boxes, left };
+}
+/* the notes and fields of one page looked at, and the most bytes of one text that PDFium reads (it
+   drops the rest): a letter each, or half a letter */
+const MOST_NOTES = 50_000, LONGEST = 32_767;
+/* a field's box or button when it is ticked (2, 3), or the lines chosen in its list (5): with its question, which is what
+   the form says of it to one who does not see it, else its name */
+function chosen(M: Pdfium, form: number, a: number, text: (get: (buf: number, len: number) => number) => string): string[] {
+  const type = M.FPDFAnnot_GetFormFieldType(form, a); let is = '';
+  if (type === 2 || type === 3) { if (!M.FPDFAnnot_IsChecked(form, a)) return []; const as = text((b, n) => M.FPDFAnnot_GetFormFieldExportValue(form, a, b, n)); is = !as || /^(on|yes|true|\d+)$/i.test(as) ? 'ticked' : type === 2 ? `ticked (${as})` : as; }
+  else if (type === 5) { const out: string[] = []; for (let i = 0, n = Math.min(M.FPDFAnnot_GetOptionCount(form, a), 5000); i < n; i++) if (M.FPDFAnnot_IsOptionSelected(form, a, i)) out.push(text((b, len) => M.FPDFAnnot_GetOptionLabel(form, a, i, b, len))); is = out.filter(Boolean).join(', '); }
+  if (!is) return [];
+  const asked = text((b, n) => M.FPDFAnnot_GetFormFieldAlternateName(form, a, b, n)) || text((b, n) => M.FPDFAnnot_GetFormFieldName(form, a, b, n));
+  return [asked ? `${asked.replace(/[\s:]+$/, '')}: ${is}` : is];
+}
+/* whether what is drawn over the page says these words: in one piece, or, in letters that are joined and so read in
+   another order, nearly all its letters */
+function saidIn(words: string, chars: Char[], own: number): boolean {
+  const bare = (s: string) => s.normalize('NFKC').toLowerCase().replace(/[\s\u00ad\u200b-\u200f-]+/g, ''), want = bare(words); if (!want) return true;
+  let s = ''; for (let i = Math.min(own, chars.length); i < chars.length; i++) s += String.fromCodePoint(chars[i].u); const got = bare(s); if (got.includes(want)) return true;
+  if (!/[\u0590-\u1fff]/.test(want)) return false;
+  const have = new Map<string, number>(); for (const c of got) have.set(c, (have.get(c) ?? 0) + 1);
+  let hit = 0; for (const c of want) { const k = have.get(c) ?? 0; if (k) { hit++; have.set(c, k - 1); } } return hit >= want.length * 0.8;
+}
+/* the words of a layer that is turned off are taken out before the page is read; true when there are some. PDFium says
+   only which layer a thing is on, not whether that shows: the layer alone is drawn, and one that is off draws nothing
+   (letters made not to show, laid over a scan, are read on every page, and say nothing of their layer) */
+function offLayers(M: Pdfium, page: number): boolean {
+  const P = M.pdfium, X = P.wasmExports as unknown as Record<string, (...a: number[]) => number>, n = Math.min(M.FPDFPage_CountObjects(page), 200_000), on = new Map<string, number[]>(), rest: number[] = []; let b = 0;
+  const said = (get: (buf: number, len: number, got: number) => boolean) => (get(b + 8, 400, b) ? P.UTF16ToString(b + 8) : '');
+  try {
+    for (let i = 0; i < n; i++) {
+      const o = X.FPDFPage_GetObject(page, i), marks = X.FPDFPageObj_CountMarks(o); let layer: string | undefined;
+      for (let k = 0; k < marks; k++) { b ||= P.wasmExports.malloc(408) as number; const m = M.FPDFPageObj_GetMark(o, k); if (said((q, len, got) => M.FPDFPageObjMark_GetName(m, q, len, got)) === 'OC') layer = `${layer ?? ''}/${said((q, len, got) => M.FPDFPageObjMark_GetParamStringValue(m, 'Name', q, len, got))}`; }
+      if (layer === undefined) rest.push(o); else { const l = on.get(layer); if (l) l.push(o); else on.set(layer, [o]); }
+    }
+    if (!on.size || on.size > 200) return false;
+    const w0 = M.FPDF_GetPageWidthF(page), h0 = M.FPDF_GetPageHeightF(page), k = Math.min(2, 1400 / Math.max(w0, h0)), w = Math.max(1, Math.round(w0 * k)), h = Math.max(1, Math.round(h0 * k)), all = [...on.values()], active = (l: number[], yes: boolean) => { for (const o of l) M.FPDFPageObj_SetIsActive(o, yes); };
+    const px = P.wasmExports.malloc(w * h * 4) as number; if (!px) return false; const bmp = M.FPDFBitmap_CreateEx(w, h, 4, px, w * 4); let some = false;
+    try {
+      active(rest, false); for (const l of all) active(l, false); const off: number[][] = [];
+      for (const l of all) {
+        /* (1 text, drawn in a way that shows) */
+        if (!l.some(o => M.FPDFPageObj_GetType(o) === 1 && M.FPDFTextObj_GetTextRenderMode(o) !== 3)) continue;
+        const heap = () => new Uint32Array((P as unknown as { HEAPU8: Uint8Array }).HEAPU8.buffer, px, w * h);
+        heap().fill(0); active(l, true); M.FPDF_RenderPageBitmap(bmp, page, 0, 0, w, h, 0, 0); active(l, false); if (!heap().some(v => v !== 0)) off.push(l);
+      }
+      active(rest, true); for (const l of all) if (!off.includes(l)) active(l, true); some = off.length > 0;
+    } finally { M.FPDFBitmap_Destroy(bmp); P.wasmExports.free(px); }
+    return some;
+  } finally { if (b) P.wasmExports.free(b); }
 }
 
 /* the rules drawn up a page and across it: a thin line or bar, or the sides of a box drawn as lines (a cell's) */

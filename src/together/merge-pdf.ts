@@ -69,7 +69,8 @@ export async function mergePdf(base: Copy, copies: Copy[]): Promise<Merge> {
   /* ---- pages */
   type Slot = Page | null | { clash: string };
   const slots: { slot: Slot; of: number }[] = [];
-  const putAt = (n: number) => { const seen = new Set<string>(); ways.forEach((w, copy) => w.put.get(n)?.forEach(page => { const k = all[copy].prints[page]; if (seen.has(k)) return; seen.add(k); slots.push({ slot: { copy, page }, of: -1 }); up('pages'); })); };
+  /* (a page another copy put here too is put in once; one copy's own two alike are two) */
+  const putAt = (n: number) => { const seen = new Map<string, number>(); ways.forEach((w, copy) => { const mine = new Map<string, number>(); w.put.get(n)?.forEach(page => { const k = all[copy].prints[page], m = (mine.get(k) ?? 0) + 1; mine.set(k, m); if (m <= (seen.get(k) ?? 0)) return; seen.set(k, m); slots.push({ slot: { copy, page }, of: -1 }); up('pages'); }); }); };
   putAt(0);
   B.prints.forEach((print, n) => {
     const l = sameOnes(ways.flatMap((w, by) => { const p = w.now[n], v = p < 0 ? '' : all[by].prints[p]; return v === print ? [] : [{ by, v }]; }));
@@ -91,8 +92,15 @@ export async function mergePdf(base: Copy, copies: Copy[]): Promise<Merge> {
   });
   /* the copy written into: the one with the most pages of its own, else the first */
   const own = all.map((_, i) => slots.filter(s => s.slot && 'copy' in s.slot && s.slot.copy === i).length), main = own.indexOf(Math.max(...own));
+  /* (an answer to a question the finished file no longer has) */
+  for (const name of [...Object.keys(answers), ...clashes.flatMap(x => (x.id.startsWith('f/') ? [x.id.slice(2)] : []))]) if (!all[main].fields.has(name)) {
+    if (name in answers) { delete answers[name]; up('answers', -1); if (!joined.answers) delete joined.answers; } else clashes.splice(clashes.findIndex(x => x.id === `f/${name}`), 1);
+    left.push(t('The answer to {name} is not in the finished file: its field was taken out.', { name }));
+  }
   if (B.signed || all.some(c => c.signed)) left.push(t('It is signed: put together, the signature no longer counts. Sign the finished file again.'));
-  all.forEach((c, i) => { if ([...c.fields.keys()].some(k => !B.fields.has(k))) left.push(t('Not carried over from {name}: {what}', { name: copies[i].who, what: t('new form fields') })); });
+  all.forEach((c, i) => { if ([...c.fields.keys()].some(k => !B.fields.has(k))) left.push(t('Not carried over from {name}: {what}', { name: copies[i].who, what: t('new form fields') }));
+    /* (a field on a page the copy took out goes with the page) */
+    if (i !== main && [...B.fields.keys()].some(k => !c.fields.has(k)) && !ways[i].now.includes(-1)) left.push(t('Not carried over from {name}: {what}', { name: copies[i].who, what: t('form fields taken out') })); });
 
   return {
     kind: 'pdf', joined, clashes, left,

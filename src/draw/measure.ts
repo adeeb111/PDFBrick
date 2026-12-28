@@ -10,14 +10,19 @@ const widths = () => table ??= new Map(WIDTHS.split(' ').flatMap(s => {
   const [at, w] = s.split(':'), [from, more = '0'] = at.split('-'), [a, b = a] = w.split(',').map(Number), c = parseInt(from, 36);
   return Array.from({ length: parseInt(more, 36) + 1 }, (_, i): [number, [number, number]] => [c + i, [a, b]]);
 }));
-const WIDE = /[\u1100-\u115F\u2E80-\uA4CF\uAC00-\uD7A3\uF900-\uFAFF\uFF00-\uFF60]/;
+const WIDE = /[\u1100-\u115F\u2E80-\uA4CF\uAC00-\uD7A3\uF900-\uFAFF\uFF00-\uFF60\u{20000}-\u{3FFFF}]/u;
+/** Whether a letter is a wide one. */
+export const isWide = (ch: string) => WIDE.test(ch);
+/** The letters that take room of their own: not the marks set over or under another (accents, vowel signs, points), nor what
+ *  is joined to the emoji before it. */
+export const spaced = (s: string) => (/^[\0-\u02ff]*$/.test(s) ? s : s.replace(/\u200d\p{Extended_Pictographic}/gu, '').replace(/[\p{Mn}\p{Me}\u200b-\u200f\u2060\u2066-\u2069\u{1f3fb}-\u{1f3ff}]/gu, ''));
 
 export type Measure = (text: string, size: number, bold: boolean) => number;
 /** Letter by letter as the PDF places them; a letter the font lacks counts as 0.6 em, a wide letter (Chinese, Japanese,
- *  Korean) as 1 em. */
+ *  Korean) as 1 em, a mark on another letter as nothing. */
 export const helvetica: Measure = (text, size, bold) => {
   let n = 0; const W = widths();
-  for (const ch of text) { const w = W.get(ch.codePointAt(0)!); n += w ? w[bold ? 1 : 0] : WIDE.test(ch) ? 1000 : 600; }
+  for (const ch of spaced(text)) { const w = W.get(ch.codePointAt(0)!); n += w ? w[bold ? 1 : 0] : WIDE.test(ch) ? 1000 : 600; }
   return n * size / 1000;
 };
 let measure: Measure = helvetica;

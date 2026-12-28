@@ -52,13 +52,25 @@ fn font_dirs() -> Vec<PathBuf> {
     v
 }
 
+/// No font file is larger (the largest, with every Han letter, are about 120 MB).
+const LARGEST: u64 = 256 << 20;
+
+/// A font file, itself or by a link (dotfiles and some packages link theirs in): a plain file, never a pipe or a device,
+/// whose reading might not end, and of a size a font has.
+fn is_font_file(p: &Path) -> bool { std::fs::metadata(p).is_ok_and(|m| m.is_file() && m.len() <= LARGEST) }
+
 fn walk(dir: &Path, out: &mut Vec<PathBuf>, depth: u8) {
     let Ok(rd) = std::fs::read_dir(dir) else { return };
     for e in rd.flatten() {
         let p = e.path();
-        if p.is_dir() && depth < 3 { walk(&p, out, depth + 1); continue; }
+        if p.is_dir() {
+            /* (a link to a folder that holds it would be walked round and round) */
+            let round = e.file_type().is_ok_and(|t| t.is_symlink()) && std::fs::canonicalize(&p).ok().zip(std::fs::canonicalize(dir).ok()).is_none_or(|(to, here)| here.starts_with(to));
+            if depth < 3 && !round { walk(&p, out, depth + 1); }
+            continue;
+        }
         let ext = p.extension().and_then(|s| s.to_str()).unwrap_or("").to_ascii_lowercase();
-        if ext == "ttf" || ext == "otf" || ext == "ttc" { out.push(p); }
+        if (ext == "ttf" || ext == "otf" || ext == "ttc") && is_font_file(&p) { out.push(p); }
     }
 }
 
@@ -145,18 +157,22 @@ fn faces_in(p: &Path) -> Vec<FontFace> {
     out
 }
 
-/// Reads one font file. Only files inside the system font folders can be read.
+/// A font in one of the font folders, as the list names it (a link there leads to the font it stands for) or as the disk
+/// does; None for anything else, a file there that is no font too.
+fn installed(dirs: &[PathBuf], path: &Path) -> Option<Vec<u8>> {
+    let real = std::fs::canonicalize(path).ok()?;
+    let plain = !path.components().any(|c| matches!(c, std::path::Component::ParentDir));
+    if !dirs.iter().any(|d| (plain && path.starts_with(d)) || std::fs::canonicalize(d).is_ok_and(|d| real.starts_with(d))) || !is_font_file(&real) { return None; }
+    std::fs::read(&real).ok().filter(|b| FileRef::new(b).is_ok())
+}
+/// Reads one font file. Only fonts inside the system font folders can be read.
 #[tauri::command]
 pub async fn read_font(path: String) -> Result<tauri::ipc::Response, String> {
     crate::files::off_thread(move || {
         /* one answer whether the path is missing or outside the font folders, so this never tells the page which files exist */
         const NO: &str = "Only installed fonts can be read.";
         if crate::mcp::network(&path) { return Err(NO.into()); }
-        let p = std::fs::canonicalize(&path).map_err(|_| NO.to_string())?;
-        let ok = font_dirs().iter().filter_map(|d| std::fs::canonicalize(d).ok()).any(|d| p.starts_with(d));
-        if !ok { return Err(NO.into()); }
-        let data = std::fs::read(&p).map_err(|_| NO.to_string())?;
-        Ok(tauri::ipc::Response::new(data))
+        installed(&font_dirs(), Path::new(&path)).map(tauri::ipc::Response::new).ok_or_else(|| NO.to_string())
     }).await
 }
 
@@ -214,5 +230,25 @@ mod tests {
         /* a font with Han letters says so in its first bit */
         if let Some(cjk) = list.iter().find(|f| f.family == "SimSun" || f.family == "Microsoft YaHei") { assert_eq!(cjk.scripts & 1, 1); }
         if cfg!(windows) && std::env::var("WINDIR").is_ok() { assert!(!list.is_empty()); }
+    }
+    /* a pipe called .ttf held the list for ever, and any file in a font folder was given to the page */
+    #[cfg(unix)]
+    #[test]
+    fn only_real_fonts_are_listed_and_read_a_linked_one_too() {
+        let dir = std::env::temp_dir().join(format!("pdfbrick-font-odd-{}", crate::runs::new_name())); let (fonts, else_) = (dir.join("fonts"), dir.join("elsewhere"));
+        std::fs::create_dir_all(&fonts).unwrap(); std::fs::create_dir_all(&else_).unwrap();
+        let real = Path::new(env!("CARGO_MANIFEST_DIR")).join("..").join("public/fonts/Carlito-Regular.ttf"); std::fs::copy(real, else_.join("Mine.ttf")).unwrap();
+        std::os::unix::fs::symlink(else_.join("Mine.ttf"), fonts.join("Linked.ttf")).unwrap();
+        std::os::unix::fs::symlink(&dir, fonts.join("round")).unwrap();
+        std::fs::write(fonts.join("notes.txt"), b"private").unwrap(); std::fs::write(fonts.join("notes.ttf"), b"private").unwrap();
+        std::fs::File::create(fonts.join("huge.otf")).unwrap().set_len(LARGEST + 1).unwrap();
+        assert!(std::process::Command::new("mkfifo").arg(fonts.join("pipe.ttf")).status().unwrap().success());
+        let mut found = Vec::new(); walk(&fonts, &mut found, 0); found.sort();
+        assert_eq!(found, [fonts.join("Linked.ttf"), fonts.join("notes.ttf")]);
+        let dirs = [fonts.clone()]; let read = |p: PathBuf| installed(&dirs, &p).is_some();
+        assert!(read(fonts.join("Linked.ttf")));
+        assert!(!read(else_.join("Mine.ttf")) && !read(fonts.join("..").join("elsewhere").join("Mine.ttf")));
+        for n in ["notes.txt", "notes.ttf", "huge.otf", "pipe.ttf"] { assert!(!read(fonts.join(n)), "{n}"); }
+        std::fs::remove_dir_all(&dir).unwrap();
     }
 }

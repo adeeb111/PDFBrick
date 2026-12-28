@@ -56,8 +56,11 @@ const outside = (v: string) => /^\s*([a-z][a-z0-9+.-]*:\/\/|\\\\|file:|vnd\.sun\
 
 /* ---------- one XML part ---------- */
 
-/** `left`: counts the linked pictures taken out of an OpenDocument file, to be said (Linux). */
-export interface Left { pictures: number }
+/** `left`: counts what an OpenDocument file showed from outside itself and was taken out, to be said (Linux): pictures,
+ *  and other content (a linked section, an object, a sheet, a DDE link). */
+export interface Left { pictures: number; parts?: number }
+/* the elements that bring content in; any other address taken out (a style's, a template's, an event's) shows nothing */
+const ODF_PICTURE = /^(image|fill-image|background-image)$/, ODF_PART = /^(section-source|object|object-ole|plugin|applet|floating-frame|table-source|cell-range-source|dde-source)$/;
 export interface PartKind { rels?: boolean; odf?: boolean; left?: Left }
 
 interface Frame { local: string; at: number; contentAt: number; formula: boolean; instr: boolean; drop: boolean; cell: boolean; si?: string; text: string }
@@ -80,6 +83,7 @@ export function cleanXml(src: string, kind: PartKind = {}): string {
   scanXml(src, {
     start(local, ns, attrs, at, end) {
       const parent = stack[stack.length - 1];
+      let counted = false;
       for (const a of attrs) {
         const l = a.local.toLowerCase();
         if (a.name === 'xmlns' || a.name.startsWith('xmlns:')) continue;
@@ -97,7 +101,8 @@ export function cleanXml(src: string, kind: PartKind = {}): string {
             /* (LibreOffice does not open a file at all with a picture named as if it were in the package and is not; one
                with no address it leaves out. Windows is as it was) */
             edits.push({ at: a.vAt, end: a.vEnd, text: onLinux() ? '' : 'removed-link' });
-            if (kind.left && local === 'image') kind.left.pictures++;
+            if (kind.left && ODF_PICTURE.test(local)) kind.left.pictures++;
+            else if (kind.left && ODF_PART.test(local) && !counted) { counted = true; kind.left.parts = (kind.left.parts ?? 0) + 1; }
           }
         } else if ((l === 'href' || l === 'src' || a.name === 'xml:base') && !inside(a.value)) {
           /* a picture by its address (VML v:imagedata src, v:fill src, SVG image href), not by a relationship */

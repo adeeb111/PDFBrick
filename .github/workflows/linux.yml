@@ -16,7 +16,7 @@ on:
         description: "The release's tag"
         type: string
         required: true
-# Every action is pinned to an exact commit, the same ones as in windows.yml.
+# Every action is pinned to an exact commit, the same ones as in windows.yml. (overwrite: a job of a release can be run again)
 permissions:
   contents: read
 concurrency:
@@ -25,6 +25,26 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'push' }}
 # (continue-on-error below: called for a release, a failure here shows but does not fail the release's run)
 jobs:
+  # what the files are tried on, once for the whole release: the checks below take their list from here, and
+  # scripts/linux-attach.sh the names it waits for. Debian is what Raspberry Pi OS is made from (bookworm and trixie);
+  # each system the download page names is here in its oldest version.
+  plan:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    continue-on-error: ${{ !!inputs.tag }}
+    outputs:
+      app: ${{ steps.list.outputs.app }}
+      kit: ${{ steps.list.outputs.kit }}
+    steps:
+      - id: list
+        run: |
+          app='["debian:bookworm", "debian:trixie", "ubuntu:22.04", "ubuntu:24.04"]'
+          kit='["debian:bookworm", "debian:trixie"]'
+          { echo "app=$app"; echo "kit=$kit"; } >> "$GITHUB_OUTPUT"
+          mkdir wanted
+          jq -nr --argjson app "$app" --argjson kit "$kit" '("x64", "arm64") as $a | (($app[] | "\($a)-\(.)"), ($kit[] | "kit-\($a)-\(.)")) | sub(":"; "-")' | tee wanted/checks.txt
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02   # v4.6.2
+        with: { overwrite: true, name: linux-wanted, path: wanted/checks.txt, if-no-files-found: error }
   build:
     strategy:
       fail-fast: false
@@ -74,18 +94,17 @@ jobs:
           git config --global --add safe.directory "$PWD"
           git rev-parse HEAD > "release-files/commit-${{ matrix.arch }}.txt"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02   # v4.6.2
-        with: { name: "pdfbrick-linux-${{ matrix.arch }}", path: release-files/*, if-no-files-found: error }
-  # each file on clean systems: installed, started, a PDF opened, updated, removed. Debian is what Raspberry Pi OS is
-  # made from (bookworm and trixie).
+        with: { overwrite: true, name: "pdfbrick-linux-${{ matrix.arch }}", path: release-files/*, if-no-files-found: error }
+  # each file on clean systems: installed over an older version, started, a PDF seen on the screen, removed
   check:
-    needs: build
+    needs: [plan, build]
     # (one kind of computer that could not be built does not keep the other from being checked)
     if: ${{ !cancelled() }}
     strategy:
       fail-fast: false
       matrix:
         arch: [x64, arm64]
-        system: ["debian:bookworm", "debian:trixie", "ubuntu:24.04"]
+        system: ${{ fromJSON(needs.plan.outputs.app) }}
     runs-on: ${{ matrix.arch == 'arm64' && 'ubuntu-24.04-arm' || 'ubuntu-24.04' }}
     timeout-minutes: 25
     continue-on-error: ${{ !!inputs.tag }}
@@ -105,12 +124,12 @@ jobs:
         run: docker run --rm -v "$PWD:/w" -w /w "$SYSTEM" bash scripts/linux-check.sh files "$ARCH" pictures
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02   # v4.6.2
         if: always()
-        with: { name: "linux-window-${{ steps.name.outputs.of }}", path: pictures/*, if-no-files-found: ignore }
-      # a release attaches only what passed on every system (windows.yml counts these)
+        with: { overwrite: true, name: "linux-window-${{ steps.name.outputs.of }}", path: pictures/*, if-no-files-found: ignore }
+      # a release attaches only what passed on every system of the plan (scripts/linux-attach.sh)
       - run: mkdir passed && echo ok > "passed/$OF"
         env: { OF: "${{ steps.name.outputs.of }}" }
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02   # v4.6.2
-        with: { name: "linux-passed-${{ steps.name.outputs.of }}", path: passed/* }
+        with: { overwrite: true, name: "linux-passed-${{ steps.name.outputs.of }}", path: passed/* }
   kit:
     runs-on: ubuntu-24.04
     timeout-minutes: 15
@@ -126,15 +145,16 @@ jobs:
       - run: npm run kit
       - run: scripts/kit-files.sh release-files && git rev-parse HEAD > release-files/commit-kit.txt
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02   # v4.6.2
-        with: { name: pdfbrick-linux-kit, path: release-files/*, if-no-files-found: error }
-  # the same one file on both kinds of processor, on systems that have nothing but Node 22, and no network
+        with: { overwrite: true, name: pdfbrick-linux-kit, path: release-files/*, if-no-files-found: error }
+  # the same one file on both kinds of processor, on systems that have nothing but Node, and no network: the oldest Node the
+  # kit promises on one, the newest 22 on the other
   kit-check:
-    needs: kit
+    needs: [plan, kit]
     strategy:
       fail-fast: false
       matrix:
         arch: [x64, arm64]
-        system: ["debian:bookworm", "debian:trixie"]
+        system: ${{ fromJSON(needs.plan.outputs.kit) }}
     runs-on: ${{ matrix.arch == 'arm64' && 'ubuntu-24.04-arm' || 'ubuntu-24.04' }}
     timeout-minutes: 15
     continue-on-error: ${{ !!inputs.tag }}
@@ -147,7 +167,7 @@ jobs:
           persist-credentials: false
           ref: ${{ inputs.tag || github.ref }}
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020   # v4.4.0
-        with: { node-version: 22 }
+        with: { node-version: "${{ matrix.system == 'debian:bookworm' && '22.0.0' || '22' }}" }
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093   # v4.3.0
         with: { name: pdfbrick-linux-kit, path: files }
       - run: docker run --rm --network none -v "$PWD:/w:ro" -v "$(dirname "$(dirname "$(readlink -f "$(command -v node)")")"):/node:ro" -e PATH=/node/bin:/usr/bin:/bin "$SYSTEM" bash /w/scripts/kit-check.sh /w/files/PDFBrick-kit.tar.gz
@@ -156,4 +176,4 @@ jobs:
       - run: mkdir passed && echo ok > "passed/$OF"
         env: { OF: "${{ steps.name.outputs.of }}" }
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02   # v4.6.2
-        with: { name: "linux-passed-${{ steps.name.outputs.of }}", path: passed/* }
+        with: { overwrite: true, name: "linux-passed-${{ steps.name.outputs.of }}", path: passed/* }

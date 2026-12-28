@@ -10,7 +10,8 @@ import { CARD } from './site-cards.ts';
 import { slugOf } from './site-slugs.ts';
 
 export function rustList(): string {
-  return `pub const OPENS: &[&str] = &[${MENU_EXTS.map(e => `"${e}"`).join(', ')}];\n/// Opened only when the contents say what they are (never in Explorer's menu).\npub const BY_CONTENT: &[&str] = &[${BY_CONTENT.map(e => `"${e}"`).join(', ')}];`;
+  const rust = (l: string[]) => l.map(e => `"${e}"`).join(', ');
+  return `pub const OPENS: &[&str] = &[${rust(MENU_EXTS)}];\n/// Opened from PDFBrick, but not offered in a right-click menu (Linux: the Open window lists these too).\n#[cfg_attr(not(target_os = "linux"), allow(dead_code))]\npub const NOT_IN_MENU: &[&str] = &[${rust(ALL_EXTS.filter(e => !MENU_EXTS.includes(e)))}];\n/// Opened only when the contents say what they are (never in Explorer's menu).\npub const BY_CONTENT: &[&str] = &[${rust(BY_CONTENT)}];`;
 }
 
 /** The MIME types of each extension PDFBrick is offered for on Linux, where programs are listed by type and not by
@@ -20,7 +21,7 @@ export const MIME: Record<string, string> = {
   xlsx: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', xlsm: 'application/vnd.ms-excel.sheet.macroEnabled.12', csv: 'text/csv', tsv: 'text/tab-separated-values',
   md: 'text/markdown', markdown: 'text/markdown', json: 'application/json', png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', vsdx: 'application/vnd.ms-visio.drawing.main+xml',
   drawio: 'application/vnd.jgraph.mxfile', dio: 'application/vnd.jgraph.mxfile', excalidraw: 'application/vnd.excalidraw+json', svg: 'image/svg+xml', mmd: 'text/vnd.mermaid', mermaid: 'text/vnd.mermaid',
-  webp: 'image/webp', gif: 'image/gif', bmp: 'image/bmp', avif: 'image/avif', ico: 'image/vnd.microsoft.icon', rtf: 'application/rtf', odt: 'application/vnd.oasis.opendocument.text', ods: 'application/vnd.oasis.opendocument.spreadsheet',
+  webp: 'image/webp', tif: 'image/tiff', tiff: 'image/tiff', gif: 'image/gif', bmp: 'image/bmp', avif: 'image/avif', ico: 'image/vnd.microsoft.icon', rtf: 'application/rtf', odt: 'application/vnd.oasis.opendocument.text', ods: 'application/vnd.oasis.opendocument.spreadsheet',
   pcap: 'application/vnd.tcpdump.pcap', cap: 'application/vnd.tcpdump.pcap', pcapng: 'application/x-pcapng', brick: 'application/x-pdfbrick-project', brickweb: 'application/x-pdfbrick-website', wacz: 'application/x-wacz', warc: 'application/warc',
   ics: 'text/calendar', vcf: 'text/vcard', epub: 'application/epub+zip', mobi: 'application/x-mobipocket-ebook', prc: 'application/x-mobipocket-ebook', azw: 'application/vnd.amazon.ebook', azw3: 'application/vnd.amazon.mobi8-ebook',
   eml: 'message/rfc822', mbox: 'application/mbox', html: 'text/html', htm: 'text/html', xhtml: 'application/xhtml+xml', mhtml: 'application/x-mimearchive', mht: 'application/x-mimearchive', opml: 'text/x-opml+xml',
@@ -44,12 +45,16 @@ const ADDS: Record<string, string | undefined> = {
 };
 /** The MimeType line of src-tauri/linux/pdfbrick.desktop. */
 export function linuxTypes(): string {
-  const none = MENU_EXTS.filter(e => !MIME[e]);
+  /* (TIFF is not in Explorer's menu; a Linux file manager offers PDFBrick for it as for other photos) */
+  const offered = [...MENU_EXTS, 'tif', 'tiff'], none = offered.filter(e => !MIME[e]);
   if (none.length) throw new Error(`${none.join(', ')}: no MIME type for Linux in MIME (scripts/formats.ts)`);
-  return `MimeType=${[...new Set(MENU_EXTS.flatMap(e => MIME[e].split(' ')))].join(';')};`;
+  return `MimeType=${[...new Set(offered.flatMap(e => MIME[e].split(' ')))].join(';')};`;
 }
-/** src-tauri/linux/pdfbrick.xml: the types the package adds, installed in /usr/share/mime/packages. */
+/** src-tauri/linux/pdfbrick.xml: the types the package adds, installed in /usr/share/mime/packages. A file manager shows
+ *  their names in the person's language (src-tauri/linux/type-names.json). */
 export function linuxMimeXml(): string {
+  const names = JSON.parse(readFileSync('src-tauri/linux/type-names.json', 'utf8')) as Record<string, Record<string, string>>;
+  const said = (name: string) => { if (!names[name]) throw new Error(`${name}: not in src-tauri/linux/type-names.json`); return [`    <comment>${esc(name)}</comment>`, ...Object.entries(names[name]).map(([l, w]) => `    <comment xml:lang="${l}">${esc(w)}</comment>`)].join('\n'); };
   const types = new Map<string, { name: string; parent?: string; exts: string[] }>();
   for (const f of FORMATS) for (const e of f.exts) if (e in ADDS) {
     const type = MIME[e];
@@ -60,7 +65,7 @@ export function linuxMimeXml(): string {
 <!-- made by npm run formats from src/formats/registry.ts; do not edit by hand -->
 <mime-info xmlns="http://www.freedesktop.org/standards/shared-mime-info">
 ${[...types].map(([type, x]) => `  <mime-type type="${type}">
-${x.parent ? `    <comment>${esc(x.name)}</comment>\n    <sub-class-of type="${x.parent}"/>\n` : ''}${x.exts.map(e => `    <glob pattern="*.${e}"/>`).join('\n')}
+${x.parent ? `${said(x.name)}\n    <sub-class-of type="${x.parent}"/>\n` : ''}${x.exts.map(e => `    <glob pattern="*.${e}"/>`).join('\n')}
   </mime-type>`).join('\n')}
 </mime-info>
 `;
@@ -98,7 +103,7 @@ export function siteTools(): string {
 if (process.argv[1]?.endsWith('formats.ts')) {
   // the files may have Windows line endings: the BY_CONTENT line is matched either way, so it is not written twice
   const rs = 'src-tauri/src/files.rs', site = 'site/index.html';
-  const LIST = /pub const OPENS: &\[&str\] = &\[[^\]]*\];(\r?\n\/\/\/ Opened only[^\r\n]*\r?\npub const BY_CONTENT: &\[&str\] = &\[[^\]]*\];)?/, rust = readFileSync(rs, 'utf8');
+  const LIST = /pub const OPENS: &\[&str\] = &\[[^\]]*\];(\r?\n\/\/\/ Opened from PDFBrick[^\r\n]*\r?\n#\[[^\r\n]*\r?\npub const NOT_IN_MENU: &\[&str\] = &\[[^\]]*\];)?(\r?\n\/\/\/ Opened only[^\r\n]*\r?\npub const BY_CONTENT: &\[&str\] = &\[[^\]]*\];)?/, rust = readFileSync(rs, 'utf8');
   if (!LIST.test(rust)) throw new Error(`${rs} has no OPENS list`);
   writeFileSync(rs, rust.replace(LIST, rustList()));
   const html = readFileSync(site, 'utf8');

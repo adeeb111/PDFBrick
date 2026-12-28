@@ -141,7 +141,7 @@ pub async fn archive_done(app: tauri::AppHandle, token: String, over: Option<Str
     let (target, seen) = match over {
         Some(p) => (allowed(&app, &p)?, Seen::Opened(stamp.ok_or("No version was given.")?)),
         None => {
-            let Some(one) = files::one_window(&app) else { return Ok(None) };
+            let Some(one) = files::saving_window(&app).await else { return Ok(None) };
             let chosen = files::file_dialog(&app).set_file_name(files::safe_name(&name)).add_filter(label, &[ext]).blocking_save_file();
             drop(one);
             let Some(chosen) = chosen else { return Ok(None) };

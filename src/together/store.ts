@@ -13,7 +13,8 @@ export interface Store {
   /** makes one; in the Windows app the folder is asked for. Null when that was cancelled. */
   make(name: string): Promise<Space | null>;
   forget(s: Space): Promise<void>;
-  records(s: Space): Promise<string[]>;
+  /** every record's text, and its name there */
+  records(s: Space): Promise<{ name: string; text: string }[]>;
   read(s: Space, file: string): Promise<Uint8Array>;
   /** Gives the name used. A record that cannot be kept takes the file added just before it away again, so no file is
    *  left without one. */
@@ -27,7 +28,7 @@ const onDisk: Store = {
   list: async () => (await call<string[]>('together_folders')).map(spaceAt),
   make: async () => { const p = await call<string | null>('together_pick'); return p ? spaceAt(p) : null; },
   forget: s => call('together_forget', { path: s.path }),
-  records: async s => (await call<{ text: string }[]>('together_records', { path: s.path })).map(r => r.text),
+  records: s => call('together_records', { path: s.path }),
   read: async (s, name) => new Uint8Array(await call<ArrayBuffer>('together_read', { path: s.path, name })),
   add: (s, file, bytes, record) => call<string>('together_write', bytes, { headers: { 'x-folder': encodeURIComponent(s.path!), 'x-name': encodeURIComponent(file), ...(record ? { 'x-record': '1' } : {}) } }),
 };
@@ -48,7 +49,7 @@ const inBrowser: Store = {
   make: async name => { const s: Space = { id: crypto.randomUUID(), name }; await wait((await table('spaces', 'readwrite')).add(s)); void navigator.storage?.persist?.(); return s; },
   /* (no folder is left behind here, so its files go with it) */
   forget: async s => { const f = await table('files', 'readwrite'); await Promise.all([wait(f.delete(under(s, 'file'))), wait(f.delete(under(s, 'record')))]); await wait((await table('spaces', 'readwrite')).delete(s.id)); },
-  records: async s => (await wait((await table('files')).getAll(under(s, 'record'))) as Uint8Array[]).map(b => new TextDecoder().decode(b)),
+  records: async s => { const f = await table('files'), [names, all] = await Promise.all([wait(f.getAllKeys(under(s, 'record'))), wait(f.getAll(under(s, 'record')))]) as [string[][], Uint8Array[]]; return all.map((b, i) => ({ name: names[i][2], text: new TextDecoder().decode(b) })); },
   read: async (s, file) => { const b = await wait((await table('files')).get([s.id, 'file', file])) as Uint8Array | undefined; if (!b) throw new Error(t('This version is not here yet.')); return b; },
   add: async (s, file, bytes, record) => {
     const mine = record ? added : null; added = null;

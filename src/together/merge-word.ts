@@ -35,8 +35,8 @@ export async function mergeWord(base: Copy, copies: Copy[]): Promise<Merge> {
   const sure: Change[] = [], clashes: Clash[] = []; let joined = 0;
   const insertAt = (n: number) => {
     const l = sameOnes(touched.flatMap((x, by) => (x.between.has(n) ? [{ by, v: x.between.get(n)! }] : [])));
-    /* (paragraphs that are already in what another copy put here are not put in twice) */
-    const seen = new Set<string>(); for (const g of l) for (const c of g.v) { const k = JSON.stringify(c); if (!seen.has(k)) { seen.add(k); sure.push(c); joined++; } }
+    /* (paragraphs that are already in what another copy put here are not put in again; one copy's own two alike are two) */
+    const seen = new Map<string, number>(); for (const g of l) { const mine = new Map<string, number>(); for (const c of g.v) { const k = JSON.stringify(c), n = (mine.get(k) ?? 0) + 1; mine.set(k, n); if (n > (seen.get(k) ?? 0)) { seen.set(k, n); sure.push(c); joined++; } } }
   };
   insertAt(0);
   for (const b of B) {

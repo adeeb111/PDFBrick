@@ -1,5 +1,5 @@
 // Fetches the meaning model for Ask PDFBrick (Model2Vec potion-base-8M, MinishLab, MIT) into
-// src-tauri/resources/meaning, to be shipped in the installer. Run by the Windows and Store builds before bundling;
+// src-tauri/resources/meaning, to be shipped in the installer. Run by the Windows, Linux and Store builds before bundling;
 // each file must be exactly the one that was tested (its SHA-256 is below).
 import { mkdir, writeFile, rename, readFile } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
@@ -34,12 +34,23 @@ export function verify(name, b, sums = SUMS) {
   return sum;
 }
 
-/** One more try after 15 s when the network or the server fails: a hiccup should not stop a release build. */
-async function get(url) {
-  const once = () => fetch(url, { redirect: 'follow' });
-  const r = await once().catch(() => null);
-  if (r?.ok || (r && r.status < 500)) return r;
-  await new Promise(go => setTimeout(go, 15_000));
+/** The body, stopped as soon as it is larger than `most`: never kept in memory whole first. */
+export async function bodyOf(r, name, most = MOST) {
+  const parts = []; let size = 0;
+  for await (const c of r.body) { size += c.length; if (size > most) throw new Error(`${name}: larger than expected (more than ${most} bytes)`); parts.push(c); }
+  return Buffer.concat(parts);
+}
+
+/** One more try after `wait` ms when the network or the server fails or goes quiet: a hiccup should not stop a release
+ *  build, and a download that hangs ends after `limit` ms. */
+export async function get(url, name, { limit = 180_000, wait = 15_000 } = {}) {
+  const once = async () => {
+    const r = await fetch(url, { redirect: 'follow', signal: AbortSignal.timeout(limit) });
+    if (!r.ok) throw Object.assign(new Error(`${name}: ${r.status} ${r.statusText}`), { final: r.status < 500 });
+    return bodyOf(r, name);
+  };
+  try { return await once(); } catch (e) { if (e.final || /larger than expected/.test(e.message)) throw e; console.log(`${name}: ${e.message}; one more try`); }
+  await new Promise(go => setTimeout(go, wait));
   return once();
 }
 
@@ -52,9 +63,7 @@ async function main() {
       try { verify(name, have); console.log(`${name}: already here, and the one that was tested`); continue; }
       catch (e) { console.log(`${name}: ${e.message}; fetching it again`); }
     }
-    const r = await get(BASE + name);
-    if (!r.ok) throw new Error(`${name}: ${r.status} ${r.statusText}`);
-    const b = Buffer.from(await r.arrayBuffer());
+    const b = await get(BASE + name, name);
     const sum = verify(name, b);
     await writeFile(new URL(name + '.part', DIR), b);
     await rename(new URL(name + '.part', DIR), new URL(name, DIR));

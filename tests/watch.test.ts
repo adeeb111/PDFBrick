@@ -5,13 +5,16 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 const files = new Map<string, { bytes: Uint8Array; modified: number; busy?: boolean }>(); /* key: full path */
 const dirs = new Set<string>(['C:/In', 'C:/Out']);
 let runs = 0, gone = false;
-const forgot: string[] = [];
+const forgot: string[] = [], tray: unknown[] = [];
+let noTray = false;
+const refused = new Set<string>();
 const kids = (dir: string) => [...new Set([...files.keys(), ...dirs].filter(p => p.startsWith(`${dir}/`)).map(p => p.slice(dir.length + 1).split('/')[0]))].sort();
 vi.mock('@tauri-apps/api/core', () => ({
   invoke: async (cmd: string, a: Record<string, unknown> | Uint8Array, o?: { headers: Record<string, string> }) => {
     const x = a as Record<string, string | undefined>;
     if (cmd === 'list_watch_folder' && gone) throw new Error('the network is down');
-    if (cmd === 'list_watch_folder') return kids(x.path!).filter(n => files.has(`${x.path}/${n}`)).map(n => { const f = files.get(`${x.path}/${n}`)!; return { name: n, size: f.bytes.length, modified: f.modified, busy: !!f.busy }; });
+    if (cmd === 'list_watch_folder') return kids(x.path!).filter(n => files.has(`${x.path}/${n}`)).map(n => { const f = files.get(`${x.path}/${n}`)!; return { name: n, size: f.bytes.length, modified: f.modified, busy: !!f.busy, refused: refused.has(n) }; });
+    if (cmd === 'set_tray' || cmd === 'set_autostart') { if (noTray && (a as { on: boolean }).on) throw 'This desktop shows no tray icons, so PDFBrick cannot stay in the tray.'; tray.push([cmd, (a as { on: boolean }).on]); return null; }
     if (cmd === 'forget_watch_folder') { forgot.push(x.path!); return null; }
     if (cmd === 'brick_read') { const f = files.get(x.path!); if (!f) throw new Error('not there'); return f.bytes.slice().buffer; }
     if (cmd === 'brick_write') { files.set(decodeURIComponent(o!.headers['x-path']), { bytes: a as Uint8Array, modified: 1 }); return null; }
@@ -53,6 +56,31 @@ describe('Watched folders', () => {
     /* (loaded now: the pretend clock does not wait for them) */
     await Promise.all([import('../src/bricks/folder'), import('../src/bricks/app-disk'), import('../src/bricks/studio-flow'), import('../src/bricks/probe'), import('../src/bricks/safe'), import('../src/bricks/sha256'), import('../src/workflow/runlog'), import('../src/app/dom'), import('../src/terminal/mounts')]);
     const W = await import('../src/workflow/watch'); W.removeWatch('F1'); W.stop();
+  });
+
+  it('the last watch takes the tray and the start at sign-in with it; another one asks again', async () => {
+    const W = await import('../src/workflow/watch'); tray.length = 0;
+    W.addWatch({ flowId: 'F1', inDir: 'C:/In', outDir: 'C:/Out' }); await W.setTray(true, true);
+    W.addWatch({ flowId: 'F2', inDir: 'C:/In2', outDir: 'C:/Out2' });
+    W.removeWatch('F2'); await new Promise(r => setTimeout(r, 30)); expect(W.trayOn()).toBe(true);
+    W.removeWatch('F1'); await vi.waitFor(() => expect(W.trayAsked()).toBe(false));
+    expect(tray).toEqual([['set_tray', true], ['set_autostart', true], ['set_tray', false], ['set_autostart', false]]);
+    expect(W.trayOn()).toBe(false); W.stop();
+  });
+  it('a tray that does not come back is not said to be on', async () => {
+    const W = await import('../src/workflow/watch'); noTray = true; tray.length = 0;
+    try {
+      localStorage.setItem('pdfbrick.tray', '1'); await W.wireTray().catch(() => {}); expect(W.trayOn()).toBe(false);
+      await expect(W.setTray(true)).rejects.toThrow('no tray icons');
+      noTray = false; await W.setTray(true); expect(W.trayOn()).toBe(true); await W.setTray(false);
+    } finally { noTray = false; }
+  });
+  it('a file it may not read is said, and does not keep the folder busy', async () => {
+    vi.useFakeTimers();
+    const W = await import('../src/workflow/watch'); files.set('C:/In/theirs.txt', { bytes: new Uint8Array(3), modified: 5, busy: true }); refused.add('theirs.txt');
+    W.addWatch({ flowId: 'F1', inDir: 'C:/In', outDir: 'C:/Out' });
+    await soon(() => (W.watchState('F1')?.note ?? '') !== ''); for (let i = 0; i < 5; i++) await vi.advanceTimersByTimeAsync(4000);
+    expect(W.watchState('F1')).toMatchObject({ note: 'theirs.txt: PDFBrick is not allowed to read it', arriving: false }); refused.clear(); W.removeWatch('F1'); W.stop();
   });
 
   it('waits until a file is finished, takes it, writes the result, files it in Done (or Review with the reason)', async () => {
@@ -148,6 +176,14 @@ describe('Watched folders', () => {
     await soon(() => plainNames('C:/In/Done').length === 1);
     expect(plainNames('C:/In/Done')).toEqual(['a.jpg']);
     vi.useRealTimers();
+  });
+  it('on Linux a file open here through a link is known as the one in the folder', async () => {
+    const W = await import('../src/workflow/watch'), { realPath } = await import('../src/core/paths'), g = globalThis as { __PDFBRICK_LINUX__?: boolean };
+    g.__PDFBRICK_LINUX__ = true;
+    try {
+      W.useOpenFiles(() => ['/home/me/link/report.pdf']); realPath('/home/me/link/report.pdf', '/home/me/inbox/report.pdf');
+      expect(W.heldHere('/home/me/inbox/report.pdf')).not.toBe(''); expect(W.heldHere('/home/me/inbox/other.pdf')).toBe('');
+    } finally { delete g.__PDFBRICK_LINUX__; W.useOpenFiles(() => []); }
   });
   it('two workflows do not watch one folder; a watch that is stopped lets its folders go', async () => {
     const W = await import('../src/workflow/watch');

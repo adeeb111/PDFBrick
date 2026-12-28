@@ -7,4 +7,5 @@ Copyright: 2026 Adeeb Khan
 License: Apache-2.0
  On Debian systems the full text of the Apache License 2.0 is in
  /usr/share/common-licenses/Apache-2.0. The programs of others that PDFBrick
- includes, with their licences, are in THIRD-PARTY-NOTICES.md beside this file.
+ includes are in THIRD-PARTY-NOTICES.md beside this file, and the text of their
+ licences in THIRD-PARTY-LICENSES.txt.

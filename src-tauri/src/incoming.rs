@@ -1,7 +1,8 @@
 //! Files that come from a phone ("From my phone", src/pair): written to Downloads ▸ From my phone a part at a time, so a
 //! long video never has to fit in memory. The page gives a name and the bytes; where they go is decided here, nothing
-//! that is there is written over, and each file is marked as one that came from somewhere else, so Windows asks before
-//! it runs a program among them.
+//! that is there is written over, and on Windows each file is marked as one that came from somewhere else, so it asks
+//! before it runs a program among them. (Linux has no such mark that its desktops act on; a file written here is never
+//! one that may be run.)
 
 use crate::files::{body_bytes, grant, off_thread, percent_decode, safe_name};
 use std::collections::HashMap;
@@ -27,15 +28,20 @@ fn clean(name: &str) -> String {
     let flat: String = name.chars().map(|c| if c.is_control() || r#"\/:*?"<>|"#.contains(c) || ('\u{202a}'..='\u{202e}').contains(&c) || ('\u{2066}'..='\u{2069}').contains(&c) { ' ' } else { c }).collect();
     let flat = flat.trim_start_matches(['.', ' ']).trim_end_matches(['.', ' ']);
     let (stem, ext) = match flat.rsplit_once('.') { Some((s, e)) if !s.is_empty() && e.len() <= 12 => (s, Some(e)), _ => (flat, None) };
-    let stem: String = stem.chars().take(120).collect();
+    let mut stem: String = stem.chars().take(120).collect();
+    /* (Linux and macOS count a name's bytes, 255 at most, and a letter can be four: room is left for the ending and " (9999)") */
+    if !cfg!(windows) { while stem.len() > 230 { stem.pop(); } }
     let n = safe_name(&match ext { Some(e) => format!("{}.{e}", stem.trim_end()), None => stem });
     if n.is_empty() { "file".into() } else { n }
 }
+/// The name of a part as `begin` writes it: the program's number and the file's, never a name a person would give.
+fn is_part(name: &str) -> bool { name.strip_suffix(PART).and_then(|n| n.strip_suffix('.')).and_then(|n| n.split_once('-')).is_some_and(|(a, b)| [a, b].iter().all(|n| !n.is_empty() && n.bytes().all(|c| c.is_ascii_digit()))) }
 /// The parts of files that never came to their end (the app was closed): gone after a day.
 fn sweep(dir: &Path) {
     for f in std::fs::read_dir(dir).into_iter().flatten().flatten() {
+        if !f.file_name().to_str().is_some_and(is_part) || !f.file_type().is_ok_and(|t| t.is_file()) { continue; }
         let old = f.metadata().and_then(|m| m.modified()).ok().and_then(|t| t.elapsed().ok()).is_some_and(|d| d.as_secs() > 86_400);
-        if old && f.path().extension().is_some_and(|e| e == PART) { let _ = std::fs::remove_file(f.path()); }
+        if old { let _ = std::fs::remove_file(f.path()); }
     }
 }
 fn begin(dir: &Path, name: &str, size: u64) -> Result<u64, String> {
@@ -127,6 +133,16 @@ mod tests {
         assert!(begin(&dir, "a.bin", LARGEST + 1).is_err());
         let ids: Vec<u64> = (0..AT_ONCE).map(|_| begin(&dir, "a.bin", 1).unwrap()).collect(); assert!(begin(&dir, "a.bin", 1).is_err()); ids.into_iter().for_each(drop_it);
         assert_eq!(names().len(), 3);
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+    #[test]
+    fn a_long_name_in_any_writing_fits_and_only_parts_of_ours_are_swept() {
+        let dir = std::env::temp_dir().join(format!("pdfbrick-incoming-names-{}", std::process::id())); let _ = std::fs::remove_dir_all(&dir); std::fs::create_dir_all(&dir).unwrap();
+        for n in ["\u{99b}".repeat(120), "\u{1f600}".repeat(120), "a".repeat(400)] { let n = clean(&format!("{n}.pdf")); assert!(n.ends_with(".pdf")); std::fs::write(dir.join(n.replace(".pdf", " (9999).pdf")), b"x").unwrap(); }
+        let old = std::time::SystemTime::now() - std::time::Duration::from_secs(3 * 86_400);
+        for n in ["mine.pdfbrick-part", "2026-lease.pdfbrick-part", "77-3.pdfbrick-part"] { std::fs::File::create(dir.join(n)).unwrap().set_modified(old).unwrap(); }
+        sweep(&dir);
+        assert!(dir.join("mine.pdfbrick-part").exists() && dir.join("2026-lease.pdfbrick-part").exists() && !dir.join("77-3.pdfbrick-part").exists());
         std::fs::remove_dir_all(&dir).unwrap();
     }
     #[test]

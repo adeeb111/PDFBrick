@@ -1,6 +1,8 @@
 // @vitest-environment happy-dom
 // Settings, Privacy and data: every Clear clicked (answering yes); nothing with names, paths or content is left.
-import { test, expect } from 'vitest';
+import { test, expect, vi } from 'vitest';
+const H = vi.hoisted(() => ({ kept: [] as string[][] }));
+vi.mock('@tauri-apps/api/core', () => ({ invoke: async (c: string, a: { keep: string[] }) => { if (c === 'forget_opened') H.kept.push(a.keep); return null; } }));
 
 // it loads Settings and every module a Clear button uses: on a busy PC that can pass the default 5 s
 test('every store of names, paths or content can be cleared (PT-495, PT-496)', { timeout: 30_000 }, async () => {
@@ -38,6 +40,8 @@ test('every store of names, paths or content can be cleared (PT-495, PT-496)', {
   }
   await until(() => !left().length);
   expect(left()).toEqual([]);
+  /* the app's own list of what it may open again goes with Recent, the pinned tabs and the library */
+  await until(() => H.kept.length >= 3); expect(H.kept.length).toBeGreaterThanOrEqual(3); expect(H.kept.at(-1)).toEqual([]);
   // the Clear buttons load their modules on demand: let every load finish before the test's page is torn down
   await Promise.all([import('../src/draw/bricks'), import('../src/search/folders'), import('../src/reader/store'), import('../src/workflow/watch'), import('../src/core/recovery'), import('../src/app/native'), import('../src/search/extract')]);
   await new Promise(r => setTimeout(r, 300));

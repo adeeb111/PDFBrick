@@ -1,6 +1,6 @@
 # Third-party notices
 
-PDFBrick ships the packages below (production dependencies, exact versions, from `npm sbom`). Each keeps its own licence. Full licence texts are in each package under `node_modules/` and will be bundled with release builds.
+PDFBrick is made with the packages below (production dependencies, exact versions, from `npm sbom`; a few, such as types, are only used to build it). Each keeps its own licence. The full texts are in `THIRD-PARTY-LICENSES.txt`, which is beside this file in the Linux packages, in the kit and in the source.
 
 | Package | Version | Licence |
 | --- | --- | --- |
@@ -115,9 +115,12 @@ PDFBrick ships the packages below (production dependencies, exact versions, from
 
 | What | Where | Licence |
 | --- | --- | --- |
-| Noto Sans, Serif, Sans Mono, Sans Bengali, Sans Arabic, Sans Devanagari (TTF, via @expo-google-fonts) | `public/fonts/` | SIL Open Font License 1.1 (`public/fonts/OFL.txt`) |
+| Noto Sans, Noto Serif, Noto Sans Mono, Noto Nastaliq Urdu, and Noto Sans for Arabic, Armenian, Ethiopic, Georgian, Hebrew, Lao, Thai (TTF, via @expo-google-fonts) | `public/fonts/` | SIL Open Font License 1.1 (`public/fonts/OFL.txt`) |
+| Noto Sans for Bengali, Devanagari, Gujarati, Gurmukhi, Kannada, Khmer, Malayalam, Myanmar, Oriya, Sinhala, Tamil, Telugu (TTF, via @expo-google-fonts) | `public/fonts/`; in the kit `parts/` | SIL Open Font License 1.1 (`public/fonts/OFL.txt`; in the kit `parts/NotoSans-LICENSE.txt`) |
 | Noto Sans Symbols 2 (TTF, via @expo-google-fonts) | `public/fonts/` | SIL Open Font License 1.1 (`public/fonts/OFL.txt`) |
 | Noto Sans SC, Noto Sans KR (TTF, via @expo-google-fonts; Noto Sans KR cut down to Hangul, Latin, Greek, Cyrillic and punctuation) | `public/fonts/` | SIL Open Font License 1.1 (`public/fonts/OFL-NotoSansCJK.txt`) |
+| Carlito (TTF; as wide as Calibri) | `public/fonts/` | SIL Open Font License 1.1 (`public/fonts/OFL-Carlito.txt`) |
+| Caladea (TTF; as wide as Cambria) | `public/fonts/` | Apache-2.0 (`public/fonts/LICENSE-Caladea.txt`) |
 | Patrick Hand, Kalam, Caveat (handwriting; Kalam and Caveat cut down to Latin and punctuation, as WOFF2) | `public/fonts/` | SIL Open Font License 1.1 (`public/fonts/OFL-PatrickHand.txt`, `OFL-Kalam.txt`, `OFL-Caveat.txt`) |
 | Natural Earth map shapes (countries; provinces and states of Canada, the United States, India, China; divisions of Bangladesh), simplified by `scripts/geo.py` | `src/viz/geo-*.json` | Public domain (naturalearthdata.com) |
 | Tesseract OCR engine (tesseract.js-core) and the trained data for the 21 OCR languages (tessdata best_int) | `public/ocr/` | Apache-2.0 |
@@ -189,4 +192,20 @@ without Project Gutenberg's header, footer or licence, which do not apply once t
 
 ## Rust crates in the desktop shell
 
-tauri (Apache-2.0 OR MIT), serde (MIT OR Apache-2.0), skrifa (MIT OR Apache-2.0), and their dependencies. `cargo tree` lists them.
+`THIRD-PARTY-LICENSES.txt` names every crate built into the app with its version, its licence and the text of it, and
+`sbom.cdx.json` lists them too.
+
+## The engine of Ask
+
+MindBot (`vendor/mindbot/`), Copyright (c) 2026 Adeeb Khan, MIT licence. In it: which roles English verbs take, from FrameNet
+Release 1.7 (International Computer Science Institute, Berkeley, https://framenet.icsi.berkeley.edu), CC BY 3.0
+(https://creativecommons.org/licenses/by/3.0/), changed: reduced to counts and one line per verb sense; and word forms and
+senses from WordNet 3.0, Copyright 2006 by Princeton University, changed: only the words and fields used. Their full notices
+are in `THIRD-PARTY-LICENSES.txt`.
+
+## Libraries in the AppImage
+
+The AppImage brings the system libraries it needs, unchanged, from Ubuntu 22.04: WebKitGTK, GTK 3, GLib, Cairo, Pango,
+GStreamer, ICU and others, most under the LGPL. Each one's copyright and licence is inside it, under `usr/share/doc/` (to
+look: `./PDFBrick-linux-x64.AppImage --appimage-extract`). Their source code: https://packages.ubuntu.com. The .deb uses
+your system's own.

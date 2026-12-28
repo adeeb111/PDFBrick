@@ -1267,7 +1267,7 @@ export const HOW: Record<string, How> = {
   "fail": [
    [
     "\"Was not converted\"",
-    "Old .doc, .ppt and .xls files need Office or LibreOffice on the PC."
+    "The file is damaged, has a password, or is older than Office 97. Open it in Office and save it again."
    ],
    [
     "Looks a little different",

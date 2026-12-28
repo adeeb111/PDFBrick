@@ -24,7 +24,7 @@ export type Callout = 'remember' | 'tip' | 'takeaway' | 'warning' | 'definition'
 /** `at`: which part of the editor it was written in (the page points back at it). */
 export type Block = { at?: number } & (
   | { k: 'p'; text: string }
-  | { k: 'list'; ordered: boolean; items: { text: string; depth: number }[]; /** how many steps came before (a list that goes on from the page before) */ from?: number }
+  | { k: 'list'; ordered: boolean; items: { text: string; depth: number }[]; /** how many steps came before (a list that goes on from the page before, or starts at 5) */ from?: number }
   | { k: 'table'; head: string[]; rows: string[][] }
   | { k: 'code'; lang: string; text: string }
   | { k: 'flow'; src: string }
@@ -94,7 +94,7 @@ function parseMarks(src: string): Page[] {
     }
     if ((m = /^(\s*)([-*•]|\d+[.)])\s+(.*)/.exec(raw))) {
       const depth = Math.min(2, Math.floor(m[1].replace(/\t/g, '  ').length / 2)), ordered = /\d/.test(m[2]), b = last();
-      if (b?.k === 'list' && (depth > 0 || b.ordered === ordered)) b.items.push({ text: m[3], depth }); else cur(i).blocks.push({ k: 'list', ordered, items: [{ text: m[3], depth }] });
+      if (b?.k === 'list' && (depth > 0 || b.ordered === ordered)) b.items.push({ text: m[3], depth }); else cur(i).blocks.push({ k: 'list', ordered, items: [{ text: m[3], depth }], ...(ordered && !depth && parseInt(m[2], 10) > 1 ? { from: Math.min(1e6, parseInt(m[2], 10) - 1) } : {}) });
       continue;
     }
     const b = last();
@@ -149,7 +149,7 @@ export function notesFromHtml(html: string, title = ''): string {
       flush();
       if (tag === 'h1') out.push(`# ${s}`);
       else if (/^h[2-6]$/.test(tag)) out.push('', `## ${s}`);
-      else if (tag === 'ul' || tag === 'ol') { let n = 1; for (const li of c.children) if (li.tagName === 'LI') { const own = [...li.childNodes].filter(x => !(x instanceof Element && /^(UL|OL)$/.test(x.tagName))).map(x => x.textContent ?? '').join('').replace(/\s+/g, ' ').trim(); out.push(`${'  '.repeat(depth)}${tag === 'ol' ? `${n++}.` : '-'} ${own}`); for (const sub of li.children) if (/^(UL|OL)$/.test(sub.tagName)) walk({ childNodes: [sub] }, depth + 1); } }
+      else if (tag === 'ul' || tag === 'ol') { let n = Math.max(1, parseInt(c.getAttribute('start') ?? '', 10) || 1); for (const li of c.children) if (li.tagName === 'LI') { const own = [...li.childNodes].filter(x => !(x instanceof Element && /^(UL|OL)$/.test(x.tagName))).map(x => x.textContent ?? '').join('').replace(/\s+/g, ' ').trim(); out.push(`${'  '.repeat(depth)}${tag === 'ol' ? `${n++}.` : '-'} ${own}`); for (const sub of li.children) if (/^(UL|OL)$/.test(sub.tagName)) walk({ childNodes: [sub] }, depth + 1); } }
       else if (tag === 'table') { const rows = [...c.querySelectorAll('tr')].map(tr => [...tr.children].map(td => text(td).replace(/\|/g, '/'))); rows.forEach((r, i) => { out.push(`| ${r.join(' | ')} |`); if (!i) out.push(`|${r.map(() => '---').join('|')}|`); }); out.push(''); }
       /* a fence longer than any run of backticks in the code, so a line in it that starts with ``` does not end it */
       else if (tag === 'pre' || c.hasAttribute('data-code')) { const code = codeOf(c), fence = '`'.repeat(Math.max(3, ...[...code.matchAll(/`+/g)].map(x => x[0].length + 1))); out.push(fence, code, fence); }

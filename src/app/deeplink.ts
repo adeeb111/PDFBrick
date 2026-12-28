@@ -86,7 +86,7 @@ export async function openFromLink() {
       await A.openFiles([list[0]], false, shown);
       if (!state.activeDoc || !shown.length) return;
       close();
-      if (list.length > 1) { const { merge } = await import('../core/ops'); const { controller } = await import('./state'); try { await controller.apply(state.activeDoc, merge(list.slice(1))); } catch (e) { (await import('./dom')).toast((e as Error).message, 'bad'); } }
+      if (list.length > 1) { const { merge } = await import('../core/ops'); const { controller } = await import('./state'); try { const op = merge(list.slice(1)); await controller.apply(state.activeDoc, op); if (op.left.length) (await import('./dom')).toast(op.left.join(' ')); } catch (e) { (await import('./dom')).toast((e as Error).message, 'bad'); } }
       else await A.runTool('merge');
       return;
     }

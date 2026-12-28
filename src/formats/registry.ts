@@ -75,6 +75,7 @@ export const FORMATS: Format[] = [
   { id: 'dxf', name: 'CAD drawings (DXF)', exts: ['dxf'], into: 'Draw', route: 'special', pack: 'packMedia', what: 'Lines, shapes and text you can edit' },
   { id: 'dicom', name: 'Medical images (DICOM)', exts: ['dcm', 'dicom'], into: 'Viewer', route: 'special', pack: 'packMedia', what: 'Brightness, contrast and fields; patient details hidden; not for diagnosis', binary: true },
   { id: 'heic', name: 'iPhone photos (HEIC)', exts: ['heic', 'heif', 'hif'], into: 'Viewer', route: 'special', pack: 'packMedia', what: 'The photo the right way up, with its camera, date and place; it can go into a drawing', binary: true },
+  { id: 'tiff', name: 'TIFF pictures', exts: ['tif', 'tiff'], into: 'Viewer', route: 'special', menu: false, pack: 'packMedia', what: 'The picture (of several pages the first), with its details; it can go into a drawing', magic: ['49492a00', '4d4d002a'] },
   { id: 'psd', name: 'Photoshop', exts: ['psd', 'psb'], into: 'Viewer', route: 'special', pack: 'packMedia', what: 'The flattened picture (8 and 16-bit RGB, grey and CMYK) and the layer names', magic: ['38425053'] },
   { id: 'raw', name: 'Camera RAW', exts: ['cr2', 'cr3', 'nef', 'nrw', 'arw', 'srf', 'sr2', 'dng', 'orf', 'rw2', 'raf', 'pef', 'srw', '3fr', 'iiq', 'erf', 'kdc', 'mrw', 'x3f'], into: 'Viewer', route: 'special', pack: 'packMedia', what: 'The camera\'s own preview and its details', binary: true },
   { id: 'notebook', name: 'Jupyter notebooks', exts: ['ipynb'], into: 'Write', route: 'special', pack: 'packDev', what: 'Text, code and results as a document; nothing is run', starts: ['{'] },
@@ -114,9 +115,17 @@ export function decodeText(b: Uint8Array): string {
  *  and Notepad write on Windows in Western Europe and the Americas (Ren\u00E9 stays Ren\u00E9 rather than Ren?). A file cut in
  *  the middle of its last character is still UTF-8. */
 export function readText(b: Uint8Array): { text: string; enc: string } {
+  const wide = utf32(b); if (wide !== undefined) return { text: wide, enc: 'utf-32' };
   let enc = b[0] === 0xff && b[1] === 0xfe ? 'utf-16le' : b[0] === 0xfe && b[1] === 0xff ? 'utf-16be' : utf16Guess(b) ?? 'utf-8';
   if (enc === 'utf-8' && !validUtf8(b)) enc = 'windows-1252';
   return { text: new TextDecoder(enc).decode(b).replace(/^\uFEFF/, ''), enc };
+}
+/** Text in UTF-32, when its byte-order mark says so (no decoder of the browser's reads it). */
+function utf32(b: Uint8Array): string | undefined {
+  const little = b[0] === 0xff && b[1] === 0xfe && b[2] === 0 && b[3] === 0; if (b.length < 8 || !(little || (b[0] === 0 && b[1] === 0 && b[2] === 0xfe && b[3] === 0xff))) return undefined;
+  const v = new DataView(b.buffer, b.byteOffset, b.byteLength), out: string[] = []; let run: number[] = [];
+  for (let i = 4; i + 4 <= b.length; i += 4) { const c = v.getUint32(i, little); run.push(c > 0x10ffff || (c >= 0xd800 && c < 0xe000) ? 0xfffd : c); if (run.length === 8192) { out.push(String.fromCodePoint(...run)); run = []; } }
+  return out.join('') + String.fromCodePoint(...run);
 }
 function validUtf8(b: Uint8Array): boolean {
   const strict = new TextDecoder('utf-8', { fatal: true });
@@ -125,13 +134,18 @@ function validUtf8(b: Uint8Array): boolean {
   // byte of its own (Café) is Windows text
   try { return /[^ -]/.test(new TextDecoder('utf-8', { fatal: true }).decode(b, { stream: true })); } catch { return false; }
 }
-/** UTF-16 with no byte-order mark: in the first bytes, zeros on one side of each pair and almost none on the other. */
+/** UTF-16 with no byte-order mark: in the first bytes, zeros on one side of each pair and almost none on the other. In
+ *  a script of its own (Greek, Russian, Arabic, Hindi, Bangla…) only the spaces and line ends have a zero, and the same side
+ *  of each other pair is a low number: then what it gives must be words. */
 function utf16Guess(b: Uint8Array): 'utf-16le' | 'utf-16be' | undefined {
   const n = Math.min(b.length, 1024) & ~1; if (n < 8) return undefined;
   let even = 0, odd = 0;
   for (let i = 0; i < n; i += 2) { if (b[i] === 0) even++; if (b[i + 1] === 0) odd++; }
   const pairs = n / 2;
-  return odd > pairs * 0.4 && even < pairs * 0.05 ? 'utf-16le' : even > pairs * 0.4 && odd < pairs * 0.05 ? 'utf-16be' : undefined;
+  if (odd > pairs * 0.4 && even < pairs * 0.05) return 'utf-16le'; if (even > pairs * 0.4 && odd < pairs * 0.05) return 'utf-16be';
+  if (!odd === !even) return undefined;
+  const enc = odd ? 'utf-16le' : 'utf-16be'; for (let i = odd ? 1 : 0; i < n; i += 2) if (b[i] > 0x20) return undefined;
+  const s = new TextDecoder(enc).decode(b.subarray(0, n)); return (s.match(/[\p{L}\p{M}\p{N}\p{P}\s]/gu)?.length ?? 0) >= s.length * 0.95 ? enc : undefined;
 }
 /** A file's format by its extension; a file named only ".csv" is a CSV too. */
 export const formatOf = (name: string) => { const dot = name.lastIndexOf('.'), e = dot >= 0 ? name.slice(dot + 1).toLowerCase() : ''; return FORMATS.find(f => f.exts.includes(e)); };
@@ -149,11 +163,13 @@ export function zipDirectory(b: Uint8Array): { names: string[]; locked: boolean 
   const dv = new DataView(b.buffer, b.byteOffset, b.byteLength);
   // the end record is in the last 64 KB + 22 bytes
   let end = -1;
-  for (let i = b.length - 22; i >= Math.max(0, b.length - 65557); i--) if (dv.getUint32(i, true) === 0x06054b50) { end = i; break; }
+  /* (its comment, which comes after it, may hold the same letters, even a whole empty record: the right one is that whose
+     comment ends the file and that points to a list of parts) */
+  for (let i = b.length - 22; i >= Math.max(0, b.length - 65557); i--) if (dv.getUint32(i, true) === 0x06054b50) { const at = dv.getUint32(i + 16, true); if (i + 22 + dv.getUint16(i + 20, true) === b.length && at + 4 <= i && dv.getUint32(at, true) === 0x02014b50) { end = i; break; } if (end < 0) end = i; }
   if (end < 0) return null;
   const count = dv.getUint16(end + 10, true); let at = dv.getUint32(end + 16, true);
   const out: string[] = [], dec = new TextDecoder(); let locked = false;
-  for (let k = 0; k < count && k < 20000; k++) {
+  for (let k = 0; k < count; k++) {
     if (at + 46 > b.length || dv.getUint32(at, true) !== 0x02014b50) return out.length ? { names: out, locked } : null;
     if (dv.getUint16(at + 8, true) & 1) locked = true;
     const n = dv.getUint16(at + 28, true), x = dv.getUint16(at + 30, true), c = dv.getUint16(at + 32, true);
@@ -218,7 +234,7 @@ export function looksLike(f: Format, b: Uint8Array): boolean {
   if (f.binary) { const other = sniff(b); return !(other && other.id !== f.id); }
   // a text format with no fixed start: binary contents (a PDF or a picture renamed .csv) are not it
   const other = sniff(b);
-  return isText(b.subarray(0, b[0] === 0xff || b[0] === 0xfe ? 0 : 4096)) && !(other && other.id !== f.id);
+  return isText(b.subarray(0, b[0] === 0xff || b[0] === 0xfe || utf32(b.subarray(0, 8)) !== undefined ? 0 : 4096)) && !(other && other.id !== f.id);
 }
 /** What the contents really are, when the name says otherwise: the first format whose fixed start matches. */
 export function sniff(b: Uint8Array): Format | undefined {

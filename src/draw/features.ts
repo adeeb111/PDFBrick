@@ -5,6 +5,7 @@ import { uid, bbOf, mapInk, parseTsv, type DPage, type DBox, type DText, type DT
 import { boxInk, pageInk, toPrims, toSvg, ROW_H, withoutHidden, type Prim } from './display';
 import { type Pt } from './geometry';
 import { boundsOf } from './bounds';
+import { cleanPage } from './clean-pics';
 import { styled } from './linktypes';
 import { GLYPH, GFILL, GHOLE, GTOP } from './glyphs';
 import { t } from '../i18n/i18n';
@@ -442,6 +443,7 @@ export function xhtml(html: string): string {
 /** The page as an .svg file. `frames`: text boxes already laid out as words (Save as PNG draws those, since a picture
  *  holding HTML cannot be turned into a PNG), else each text box goes in as XHTML. `white`: a white page behind it. */
 export function exportSvg(p: DPage, opts: { notes: boolean; drawing: boolean }, frames?: Map<string, Prim[]>, white = true): string | null {
+  p = cleanPage(p);
   // worked out once: the bounds and the picture come from the same primitives
   const prims = toPrims(p, opts).flatMap(pr => (pr.t !== 'frame' ? [pr] : frames ? frames.get(pr.id) ?? [] : [{ ...pr, html: xhtml(pr.html) }]));
   const bb = drawnBounds(p, opts, prims);
@@ -459,38 +461,47 @@ function glyphUri(icon: string, color: string): string {
   return `data:image/svg+xml,${btoa(svg)}`;
 }
 
-const xmlEsc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/\n/g, '&#xa;');
+/* (characters XML does not allow, control codes and halves of a letter, are left out, as in the other exports) */
+const xmlEsc = (s: string) => s.replace(/[\x00-\x08\x0B\x0C\x0E-\x1F\uFFFE\uFFFF]|[\ud800-\udbff](?![\udc00-\udfff])|(?<![\ud800-\udbff])[\udc00-\udfff]/g, '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/\n/g, '&#xa;');
 
 /** draw.io (diagrams.net) file. Works for pages with only pictures or areas too (DR292). */
 export function exportDrawio(p: DPage, opts: { notes: boolean; drawing: boolean }, name = 'PDFBrick drawing'): string {
+  p = cleanPage(p);
   p = withoutHidden(p);
   const on = (l?: string) => (l === 'notes' ? opts.notes : opts.drawing);
-  const cells: string[] = [];
+  const cells: string[] = [], clear = (op: number | undefined, ...of: string[]) => (op !== undefined && op < 1 ? of.map(k => `${k}=${Math.round(op * 100)};`).join('') : '');
+  /* a box with fields of its own: they stand under its words, as on the page, and are the shape's data (an <object> round it) */
+  const cellOf = (b: DBox, style: string) => {
+    const at = ` id="${xmlEsc(b.id)}"`, rows = Object.entries(b.props ?? {}).filter(([k, v]) => k && v), words = xmlEsc([b.text, ...rows.map(([k, v]) => `${k}: ${v}`)].join('\n')), used = new Set(['id', 'label', 'placeholders', 'link', 'tooltip', 'tags', 'xmlns']);
+    const name = (k: string) => { const s = k.replace(/[^\p{L}\p{N}_.-]/gu, '_').replace(/^(?![\p{L}_])/u, '_'); let n = s, i = 2; while (used.has(n)) n = `${s}_${i++}`; used.add(n); return n; };
+    const cell = `<mxCell${rows.length ? '' : `${at} value="${words}"`} style="${style}" vertex="1" parent="1"><mxGeometry x="${b.x - b.w / 2}" y="${b.y - b.h / 2}" width="${b.w}" height="${b.h}" as="geometry"/></mxCell>`;
+    return rows.length ? `<object${at} label="${words}"${rows.map(([k, v]) => ` ${name(k)}="${xmlEsc(v)}"`).join('')}>${cell}</object>` : cell;
+  };
   const shapeStyle: Record<string, string> = { box: 'rounded=1;', circle: 'ellipse;', router: 'rounded=1;arcSize=40;', server: 'shape=process;', switch: 'shape=process;', cloud: 'ellipse;shape=cloud;', stamp: 'ellipse;', diamond: 'rhombus;', slant: 'shape=parallelogram;perimeter=parallelogramPerimeter;' };
   // covers first, so they sit behind, as on the page
   for (const c of p.covers ?? []) cells.push(`<mxCell id="${xmlEsc(c.id)}" value="" style="rounded=0;fillColor=${c.fill};strokeColor=none;" vertex="1" parent="1"><mxGeometry x="${c.x}" y="${c.y}" width="${c.w}" height="${c.h}" as="geometry"/></mxCell>`);
   const written = new Set<string>();
   for (const b of p.boxes) if (on(b.layer)) {
     written.add(b.id);
-    const font = `fontSize=${b.fs ?? (b.icon ? 10 : 11)};fontStyle=${b.b === false ? 0 : 1};${b.tc ? `fontColor=${boxInk(b, pageInk(p))};` : ''}`;
+    const font = `fontSize=${b.fs ?? (b.icon ? 10 : 11)};fontStyle=${(b.b === false ? 0 : 1) + (b.i ? 2 : 0)};${b.tc ? `fontColor=${boxInk(b, pageInk(p))};` : ''}`;
     // a device: its icon as a picture, its name under it, as Draw shows it
     const icon = b.icon && GLYPH[b.icon] ? glyphUri(b.icon, b.color || '#1F5FD6') : '';
-    if (icon) cells.push(`<mxCell id="${xmlEsc(b.id)}" value="${xmlEsc(b.text)}" style="shape=image;image=${icon};aspect=fixed;imageAspect=0;verticalLabelPosition=bottom;verticalAlign=top;labelBackgroundColor=none;whiteSpace=wrap;html=0;${font}" vertex="1" parent="1"><mxGeometry x="${b.x - b.w / 2}" y="${b.y - b.h / 2}" width="${b.w}" height="${b.h}" as="geometry"/></mxCell>`);
-    else cells.push(`<mxCell id="${xmlEsc(b.id)}" value="${xmlEsc(b.text)}" style="${shapeStyle[b.shape] || ''}whiteSpace=wrap;html=0;strokeColor=${b.color || '#1F5FD6'};fillColor=${b.fill || '#FFFFFF'};${font}" vertex="1" parent="1"><mxGeometry x="${b.x - b.w / 2}" y="${b.y - b.h / 2}" width="${b.w}" height="${b.h}" as="geometry"/></mxCell>`);
+    if (icon) cells.push(cellOf(b, `shape=image;image=${icon};aspect=fixed;imageAspect=0;verticalLabelPosition=bottom;verticalAlign=top;labelBackgroundColor=none;whiteSpace=wrap;html=0;${font}`));
+    else cells.push(cellOf(b, `${shapeStyle[b.shape] || ''}whiteSpace=wrap;html=0;strokeColor=${b.color || '#1F5FD6'};fillColor=${b.fill || '#FFFFFF'};${clear(b.op, 'fillOpacity', 'strokeOpacity')}${font}`));
   }
   // a line keeps its type's look (colour, dash, weight, curve), its ports, and is left out with a box that is left out
   const port = (j: DLink['ja'], k: 'exit' | 'entry') => (j ? `${k}X=${(j.u + 1) / 2};${k}Y=${(j.v + 1) / 2};${k}Dx=0;${k}Dy=0;` : '');
   if (opts.drawing) for (const l of p.links) if (written.has(l.a) && written.has(l.b)) {
     const st = styled(l), dash = l.radio ? 'dashed=1;dashPattern=2 3;' : st.dash === 'dot' ? 'dashed=1;dashPattern=1 3;' : st.dash ? 'dashed=1;' : '';
-    const look = `${st.double ? 'shape=link;' : ''}${st.curved ? 'curved=1;' : ''}${dash}strokeColor=${st.color || '#16181D'};strokeWidth=${st.width || 1.5};`;
+    const look = `${st.double ? 'shape=link;' : ''}${st.curved ? 'curved=1;' : ''}${dash}strokeColor=${st.color || '#16181D'};strokeWidth=${st.width || 1.5};${clear(l.op, 'strokeOpacity')}`;
     cells.push(`<mxCell id="${xmlEsc(l.id)}" value="${xmlEsc(l.label || '')}" style="${l.curve === 'elbow' ? 'edgeStyle=orthogonalEdgeStyle;' : ''}endArrow=${l.arrow === 'to' || l.arrow === 'both' ? 'block' : 'none'};startArrow=${l.arrow === 'from' || l.arrow === 'both' ? 'block' : 'none'};${look}${port(l.ja, 'exit')}${port(l.jb, 'entry')}" edge="1" parent="1" source="${xmlEsc(l.a)}" target="${xmlEsc(l.b)}"><mxGeometry relative="1" as="geometry"/></mxCell>`);
   }
-  for (const t of p.texts) if (on(t.layer)) cells.push(`<mxCell id="${xmlEsc(t.id)}" value="${xmlEsc(t.text)}" style="text;align=left;verticalAlign=top;fontSize=${t.size || 12};fontColor=${t.color || '#16181D'};${t.mono ? 'fontFamily=Courier New;' : ''}${t.b ? 'fontStyle=1;' : ''}" vertex="1" parent="1"><mxGeometry x="${t.x}" y="${t.y - (t.size || 12)}" width="${Math.max(40, Math.max(...t.text.split('\n').map(s => s.length)) * (t.size || 12) * 0.6)}" height="${t.text.split('\n').length * (t.size || 12) * 1.3}" as="geometry"/></mxCell>`);
+  for (const t of p.texts) if (on(t.layer)) cells.push(`<mxCell id="${xmlEsc(t.id)}" value="${xmlEsc(t.text)}" style="text;align=left;verticalAlign=top;fontSize=${t.size || 12};fontColor=${t.color || '#16181D'};${t.mono ? 'fontFamily=Courier New;' : ''}${t.b ? 'fontStyle=1;' : ''}${clear(t.op, 'textOpacity')}" vertex="1" parent="1"><mxGeometry x="${t.x}" y="${t.y - (t.size || 12)}" width="${Math.max(40, Math.max(...t.text.split('\n').map(s => s.length)) * (t.size || 12) * 0.6)}" height="${t.text.split('\n').length * (t.size || 12) * 1.3}" as="geometry"/></mxCell>`);
   // text boxes as rich text cells, pen strokes as lines through their points
   for (const f of p.frames ?? []) if (on(f.layer)) cells.push(`<mxCell id="${xmlEsc(f.id)}" value="${xmlEsc(f.html)}" style="text;html=1;whiteSpace=wrap;align=left;verticalAlign=top;overflow=visible;${f.fill ? `fillColor=${f.fill};` : ''}${f.border ? `strokeColor=${f.border};` : ''}" vertex="1" parent="1"><mxGeometry x="${f.x}" y="${f.y}" width="${f.w}" height="${f.h}" as="geometry"/></mxCell>`);
   for (const k of p.ink) if (on(k.layer) && k.pts.length > 1) {
     const w = k.pts.reduce((s, q) => s + (q[2] || 2), 0) / k.pts.length * (k.kind === 'marker' ? 2 : 1), pt = (q: number[], as: string) => `<mxPoint x="${q[0]}" y="${q[1]}"${as ? ` as="${as}"` : ''}/>`;
-    const style = `endArrow=${k.kind === 'arrow' ? 'block' : 'none'};startArrow=none;${k.straight ? '' : 'curved=1;'}${k.dash ? 'dashed=1;' : ''}${k.kind === 'hl' ? 'opacity=35;' : ''}strokeColor=${k.col};strokeWidth=${Math.round(w * 10) / 10};`;
+    const style = `endArrow=${k.kind === 'arrow' ? 'block' : 'none'};startArrow=none;${k.straight ? '' : 'curved=1;'}${k.dash ? 'dashed=1;' : ''}${k.kind === 'hl' ? 'opacity=35;' : clear(k.op, 'strokeOpacity')}strokeColor=${k.col};strokeWidth=${Math.round(w * 10) / 10};`;
     cells.push(`<mxCell id="${xmlEsc(k.id)}" value="" style="${style}" edge="1" parent="1"><mxGeometry relative="1" as="geometry">${pt(k.pts[0], 'sourcePoint')}${pt(k.pts[k.pts.length - 1], 'targetPoint')}${k.pts.length > 2 ? `<Array as="points">${k.pts.slice(1, -1).map(q => pt(q, '')).join('')}</Array>` : ''}</mxGeometry></mxCell>`);
   }
   if (opts.notes) for (const n of p.notes) cells.push(`<mxCell id="${xmlEsc(n.id)}" value="${xmlEsc(n.text)}" style="shape=note;whiteSpace=wrap;fillColor=#FFF4C2;strokeColor=#E2C94A;" vertex="1" parent="1"><mxGeometry x="${n.x}" y="${n.y}" width="160" height="${Math.max(60, 16 + 16 * n.text.split('\n').reduce((k, l) => k + Math.max(1, Math.ceil(l.length / 26)), 0))}" as="geometry"/></mxCell>`);   /* as tall as its wrapped lines */

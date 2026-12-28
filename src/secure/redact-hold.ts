@@ -14,6 +14,8 @@ const norm = pathKey;
 let held: Set<string> | null = null;
 const paths = () => {
   if (!held) { held = new Set(); try { const v: unknown = JSON.parse(localStorage.getItem(KEY) || '[]'); if (Array.isArray(v)) for (const p of v) if (typeof p === 'string') held.add(norm(p)); } catch { /* none kept */ } }
+  /* (a file held by a link's path is held by its real one once that is known: one file, however its path is written) */
+  for (const p of [...held]) if (norm(p) !== p) { held.delete(p); held.add(norm(p)); }
   return held;
 };
 const keep = () => { try { if (paths().size) localStorage.setItem(KEY, JSON.stringify([...paths()])); else localStorage.removeItem(KEY); } catch { /* held for this session */ } };
@@ -44,6 +46,8 @@ const mindbotForgets = async (path: string, o: { saved: boolean; words?: string[
  *  which can take a moment, is whether Ask's memory of it is cleared (`words`: what must not be found there any more). */
 export function hold(docId: string, path: string, rev: Revision, words: string[] = []): Promise<boolean> {
   paths().add(norm(path)); keep();
+  /* (a crash copy put back may name it by a link not looked up yet) */
+  void import('../app/native').then(n => n.fileKey(path)).then(keep).catch(() => undefined);
   /* (MindBot, in the trial, forgets what it read of the file now; it is not read again until the version without the
      words is saved) */
   const cleared = mindbotForgets(path, { saved: false, words });

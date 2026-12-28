@@ -79,9 +79,11 @@ export async function toPdf(name: string, bytes: Uint8Array): Promise<{ bytes: U
   let failed = '';
   if (desktop && !noOffice) {
     try {
-      const gone = { pictures: 0 }, pdf = await (await import('../tools/convert/office-to-pdf')).convertWithOffice(name, bytes, gone);
-      if (!onLinux() || !gone.pictures) return { bytes: pdf, engine: 'office' };
-      return { bytes: pdf, engine: 'office', warn: true, note: tn(gone.pictures, '{name}: {n} picture kept outside the file is left out.', '{name}: {n} pictures kept outside the file are left out.', { name }) };
+      const gone: { pictures: number; parts?: number } = { pictures: 0 }, pdf = await (await import('../tools/convert/office-to-pdf')).convertWithOffice(name, bytes, gone);
+      const said = !onLinux() ? [] : [
+        ...(gone.pictures ? [tn(gone.pictures, '{name}: {n} picture kept outside the file is left out.', '{name}: {n} pictures kept outside the file are left out.', { name })] : []),
+        ...(gone.parts ? [tn(gone.parts, '{name}: {n} linked part (a section, a sheet or an object from another file) was not fetched, so it can be missing or out of date.', '{name}: {n} linked parts (sections, sheets or objects from other files) were not fetched, so they can be missing or out of date.', { name })] : [])];
+      return said.length ? { bytes: pdf, engine: 'office', warn: true, note: said.join(' ') } : { bytes: pdf, engine: 'office' };
     }
     catch (e) {
       if (!takes) throw e;

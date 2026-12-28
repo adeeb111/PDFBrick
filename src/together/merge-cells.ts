@@ -8,7 +8,16 @@ import { changeOffice, type Change } from '../office/changes';
 import { sameOnes, type Clash, type Copy, type Merge } from './merge';
 
 const cells = (s?: Sheet) => s?.cells ?? new Map<string, string>();
-const looks = (b: Sheet[]) => JSON.stringify(b.map(s => [s.name, [...s.styles].sort((x, y) => (x[0] < y[0] ? -1 : 1)), [...s.colW], s.charts ?? []]));
+/** What a sheet has beside its cells, by the name it is told under: the copy written into keeps its own, and what another
+ *  copy changed there is said. */
+const BESIDE: [() => string, (keyof Sheet)[]][] = [
+  [() => t('formatting'), ['styles', 'colW', 'rowH', 'cf']], [() => t('merged cells'), ['merges']], [() => t('frozen rows and columns'), ['freeze', 'split']],
+  [() => t('hidden rows, columns or sheets'), ['hidden', 'deep', 'hiddenRows', 'hiddenCols']], [() => t('filters'), ['filter']], [() => t('charts and pictures'), ['charts', 'art']],
+  [() => t('tables'), ['tables', 'pivots']], [() => t('data validation'), ['valid']], [() => t('named cells'), ['names']], [() => t('page setup'), ['print']], [() => t('other details'), ['sparks', 'protect', 'lost']],
+];
+/* (an id is made anew at each reading; nothing there is told the same as an empty list) */
+const plain = (v: unknown): string => JSON.stringify(v instanceof Map ? [...v as Map<string | number, unknown>].sort((x, y) => (x[0] < y[0] ? -1 : 1)) : v ?? null, (k, x: unknown) => (k === 'id' ? undefined : x)).replace(/^(\[\]|\{\}|false)$/, 'null');
+const looks = (b: Sheet[]) => BESIDE.map(([, keys]) => b.map(s => keys.map(k => plain(s[k])).join('\n')).join('\f'));
 
 export async function mergeCells(base: Copy, copies: Copy[]): Promise<Merge | null> {
   const B = readXlsx(base.bytes), all = copies.map(c => readXlsx(c.bytes)), names = B.map(s => s.name);
@@ -24,10 +33,10 @@ export async function mergeCells(base: Copy, copies: Copy[]): Promise<Merge | nu
       else clashes.push({ id: `${n}/${k}`, where: `${s.name}, ${cell}`, was, both: false, options: l.map(o => ({ by: o.by, text: o.v, gone: !o.v, change: put(o.v) })) });
     }
   });
-  const own = looks(B), beside = all.map(b => looks(b) !== own), main = Math.max(0, beside.indexOf(true));
+  const own = looks(B), seen = all.map(looks), beside = seen.map(l => l.flatMap((x, k) => (x !== own[k] ? [k] : []))), main = beside.reduce((m, l, i) => (l.length > beside[m].length ? i : m), 0);
   return {
     kind: 'cells', joined: sure.length ? { cells: sure.length } : {}, clashes,
-    left: copies.flatMap((c, i) => (i !== main && beside[i] && looks(all[i]) !== looks(all[main]) ? [t('Not carried over from {name}: {what}', { name: c.who, what: t('formatting') })] : [])),
+    left: copies.flatMap((c, i) => { const l = beside[i].filter(k => seen[i][k] !== seen[main][k]); return l.length ? [t('Not carried over from {name}: {what}', { name: c.who, what: l.map(k => BESIDE[k][0]()).join(', ') })] : []; }),
     async finish(picks) {
       const want = new Map<string, Change>(); for (const c of sure) want.set(`${c.sheet}!${c.cell ?? c.range}`, c);
       for (const c of clashes) { const p = picks[c.id], o = typeof p === 'number' ? c.options[p] : undefined; if (o) { const x = o.change as Change; want.set(`${x.sheet}!${x.cell ?? x.range}`, x); } }

@@ -5,6 +5,7 @@ import { esc, toast } from './dom';
 import { state } from './state';
 import { hooks } from './hooks';
 import { placeItems } from './menus';
+import { onLinux } from '../core/system';
 import { t } from '../i18n/i18n';
 
 export interface Item { label: string; keys?: string; off?: boolean; /** a line above it */ rule?: boolean; run: () => void | Promise<void> }
@@ -161,8 +162,18 @@ function open(e: MouseEvent) {
   });
 }
 
+/** Linux: a file copied in the file manager and pasted here. The web view says only that there was one, not which, so it
+ *  cannot be opened: that is said, with the ways that work. What an editor took, and words pasted, are left alone. */
+function filePasted(e: ClipboardEvent) {
+  const d = e.clipboardData; if (e.defaultPrevented || !d || !(d.types.includes('text/uri-list') || d.types.includes('Files'))) return;
+  if (d.files.length || d.getData('text/uri-list') || d.getData('text/plain')) return;
+  e.preventDefault(); toast(t('A copied file can’t be pasted here. Drag it onto the window, or press Ctrl+O.'), 'bad');
+}
+
 export function wireContextMenu() {
   document.addEventListener('contextmenu', open);
+  /* (on the window, so every editor has had it first) */
+  if (onLinux()) addEventListener('paste', filePasted);
   addEventListener('pointerdown', e => { if (menu && !menu.contains(e.target as Node)) close(); }, true);
   addEventListener('blur', close);
   addEventListener('resize', close);

@@ -197,7 +197,9 @@ export async function openCode(f: CodeFile) {
     return r.bytes;
   };
   const line = new SaveLine();
-  const save = (as: boolean) => (as ? write(true) : line.run(() => write(false)));
+  /* (Save as takes its turn like every save, so what the tab knows of its file is what was written last; pressed twice it is one) */
+  let asked: Promise<void> | null = null;
+  const save = (as: boolean) => (as ? asked ??= line.alone(() => write(true)).finally(() => { asked = null; }) : line.run(() => write(false)));
   const write = async (as: boolean) => {
     const native = await import('../app/native');
     /* what is typed while the file is written is not in it, so it is still to be saved */

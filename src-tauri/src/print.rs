@@ -34,6 +34,15 @@ pub struct Printer {
     max_copies: i32,
     papers: Vec<Paper>,
     jobs: u32,
+    /// one found on the network that has not said yet what it can do: the page asks it when it is chosen
+    #[cfg(target_os = "linux")]
+    unknown: bool,
+    /// the edge it leaves unprinted, in tenths of a millimetre
+    #[cfg(target_os = "linux")]
+    margin: i32,
+    /// the paper it uses when it is told none: the one that is in it, mostly
+    #[cfg(target_os = "linux")]
+    usual: Option<Paper>,
 }
 
 #[derive(Serialize)]
@@ -45,6 +54,9 @@ pub struct Job {
     pages: u32,
     printed: u32,
     mine: bool,
+    /// it has left the queue a short while ago, for the print counter: the queue's window does not show it
+    #[cfg(target_os = "linux")]
+    over: bool,
 }
 
 #[derive(Deserialize)]
@@ -59,23 +71,27 @@ pub struct Settings {
     gray: bool,
     /// the job's name in the printer queue
     name: String,
-    /// the largest sheet's width and height in tenths of a millimetre, for CUPS to choose the paper by
+    /// the width and height of the paper every sheet fits on, in tenths of a millimetre (src/print/native.ts chooses it
+    /// from the printer's)
     #[cfg(target_os = "linux")]
     #[serde(default)]
     sheet: Option<[i32; 2]>,
-    /// whether the sheets are of more than one size
+    /// "draft", "normal" or "high"
     #[cfg(target_os = "linux")]
     #[serde(default)]
-    mixed: bool,
+    quality: String,
 }
 
 /// These three are async: a network printer's driver can take seconds to answer, which froze the window.
+/// `only` (Linux): that printer alone, asked what it can do, as one on the network has not said it yet.
 #[tauri::command]
-pub async fn list_printers() -> Result<Vec<Printer>, String> {
+pub async fn list_printers(only: Option<String>) -> Result<Vec<Printer>, String> {
+    #[cfg(not(target_os = "linux"))]
+    let _ = only;
     #[cfg(windows)]
     return crate::limits::within(crate::limits::LIST, Err("The printers are not answering. Try again in a moment.".into()), win::printers).await;
     #[cfg(target_os = "linux")]
-    return crate::limits::within(crate::limits::LIST, Err("CUPS is not answering.".into()), linux::printers).await;
+    return crate::limits::within(crate::limits::LIST, Err("CUPS is not answering.".into()), move || only.map_or_else(linux::printers, |n| linux::printer(&n))).await;
     #[cfg(not(any(windows, target_os = "linux")))]
     Err("Printing straight to a printer is only in the Windows and Linux apps.".into())
 }

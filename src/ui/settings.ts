@@ -121,7 +121,8 @@ export function applyPrefs(p: Prefs) {
   if (canvas) root.style.setProperty('--canvas', canvas); else root.style.removeProperty('--canvas');
 }
 
-media?.addEventListener?.('change', () => applyPrefs(loadPrefs()));
+/* (the day and night button says the look on screen: shell.ts) */
+media?.addEventListener?.('change', () => { applyPrefs(loadPrefs()); document.dispatchEvent(new Event('pdfbrick-theme')); });
 coarse?.addEventListener?.('change', () => applyPrefs(loadPrefs()));
 
 type Opt<T> = { v: T; label: string };

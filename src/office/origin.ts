@@ -108,7 +108,7 @@ async function checkNow() {
 }
 /** Both kept: their file and this copy side by side in Compare files, theirs as the base. */
 async function compareBoth(theirs: string, yours: string) {
-  const n = await import('../app/native'), files = await n.readPaths([theirs, yours], true), short = (p: string) => p.split(/[\\/]/).pop() ?? p;
+  const n = await import('../app/native'), files = await n.readPaths([theirs, yours], 'look'), short = (p: string) => p.split(/[\\/]/).pop() ?? p;
   const gone = [theirs, yours].find(p => !files.some(f => f.path === p));
   if (gone) { toast(t('{name} could not be read.', { name: short(gone) }), 'bad'); return; }
   /* a damaged file is said, never left as an error nobody sees */

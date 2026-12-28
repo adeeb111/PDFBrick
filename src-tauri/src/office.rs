@@ -152,10 +152,32 @@ fn soffice() -> Option<PathBuf> {
             c.push(Path::new(&b).join("Programs").join("LibreOffice").join("program").join("soffice.exe"));
         }
     }
+    #[cfg(target_os = "linux")]
+    c.extend(on_linux(Path::new("/")));
+    #[cfg(not(target_os = "linux"))]
     c.push("/usr/bin/soffice".into());
     c.push("/Applications/LibreOffice.app/Contents/MacOS/soffice".into());
     c.into_iter().find(|p| p.exists())
 }
+
+/// Where a LibreOffice can be on Linux: the system's own first, then LibreOffice's packages in /opt (the newest first), then
+/// one installed by hand. Not the person's own folders: a program there is not the system's.
+#[cfg(target_os = "linux")]
+fn on_linux(root: &Path) -> Vec<PathBuf> {
+    let mut opt: Vec<(Vec<u32>, PathBuf)> = std::fs::read_dir(root.join("opt")).into_iter().flatten().flatten().filter(|e| e.file_name().to_string_lossy().starts_with("libreoffice"))
+        .map(|e| (e.file_name().to_string_lossy().split(|c: char| !c.is_ascii_digit()).filter_map(|n| n.parse().ok()).collect(), e.path().join("program/soffice"))).collect();
+    opt.sort_by(|a, b| b.cmp(a));
+    ["usr/bin/soffice", "usr/bin/libreoffice"].map(|p| root.join(p)).into_iter().chain(opt.into_iter().map(|(_, p)| p)).chain(["usr/lib/libreoffice/program/soffice", "usr/lib64/libreoffice/program/soffice", "usr/local/bin/soffice", "usr/local/bin/libreoffice"].map(|p| root.join(p))).collect()
+}
+/// What is said when there is none. A LibreOffice from Flatpak or Snap is started by programs with rights of their own,
+/// which the sandbox does not give, so it is not used, and that is said.
+#[cfg(target_os = "linux")]
+fn none_here() -> &'static str {
+    let packed = dirs::data_dir().map(|d| d.join("flatpak")).into_iter().chain(["/var/lib/flatpak".into()]).any(|d| d.join("app/org.libreoffice.LibreOffice").exists()) || Path::new("/snap/bin/libreoffice").exists();
+    if packed { "LibreOffice was not found on this computer as a system package. The one from Flatpak or Snap cannot be kept apart from your files, so PDFBrick does not use it: install LibreOffice from your system's packages." } else { "LibreOffice was not found on this computer" }
+}
+#[cfg(not(target_os = "linux"))]
+fn none_here() -> &'static str { "neither Microsoft Office nor LibreOffice was found on this PC" }
 
 /// The settings a conversion's own LibreOffice profile starts with. Best effort: a setting a LibreOffice version does
 /// not know is ignored, and whether it took cannot be checked from here. Macros never run; links to other files are
@@ -199,7 +221,7 @@ fn file_url(p: &Path) -> String {
 /// PROFILE_SETTINGS, so a document cannot fetch linked or remote content or run macros while it is converted, and
 /// neither the person's own LibreOffice settings nor a LibreOffice they have open is used.
 fn libreoffice(input: &Path, dir: &Path) -> Result<(), String> {
-    let exe = soffice().ok_or(if cfg!(target_os = "linux") { "LibreOffice was not found on this computer" } else { "neither Microsoft Office nor LibreOffice was found on this PC" })?;
+    let exe = soffice().ok_or_else(none_here)?;
     let profile = dir.join(PROFILE);
     let user = profile.join("user");
     std::fs::create_dir_all(&user).map_err(|e| e.to_string())?;
@@ -288,20 +310,32 @@ fn is_ours(dir: &Path) -> bool {
 /// Copies left by an earlier run that was stopped (the app closed, or the PC turned off, mid-conversion) are removed
 /// before a new conversion. This run's folders, and any made in the last ten minutes (another PDFBrick may be
 /// converting), are left alone.
+/// On Linux one whose PDFBrick no longer runs goes at once.
 fn sweep(tmp: &Path) {
     let Ok(entries) = std::fs::read_dir(tmp) else { return };
     let mine = format!("pdfbrick-{}-", std::process::id());
     for e in entries.flatten() {
         let p = e.path();
         let old = e.metadata().and_then(|m| m.modified()).ok().and_then(|t| t.elapsed().ok()).is_some_and(|d| d > Duration::from_secs(600));
+        let old = old || cfg!(target_os = "linux") && e.file_name().to_string_lossy().split('-').nth(1).and_then(|p| p.parse::<u32>().ok()).is_some_and(|p| !Path::new(&format!("/proc/{p}")).exists());
         if old && !e.file_name().to_string_lossy().starts_with(&mine) && p.is_dir() && (cfg!(windows) || e.file_type().is_ok_and(|t| t.is_dir())) && is_ours(&p) { let _ = std::fs::remove_dir_all(&p); }
     }
 }
+
+/// The same as PDFBrick starts: a copy of a document is not left lying until the next conversion.
+pub fn sweep_at_start() { std::thread::spawn(|| sweep(&std::env::temp_dir())); }
 
 /// Whether a PDF was written to its end. (Office stopped while it writes leaves a part of one, which was given back as the
 /// conversion, and LibreOffice was not asked.)
 fn whole_pdf(p: &Path) -> bool {
     std::fs::read(p).is_ok_and(|b| b.starts_with(b"%PDF-") && b[b.len().saturating_sub(1024)..].windows(5).any(|w| w == b"%%EOF"))
+}
+
+/// The PDF a conversion made, only when it was written to its end; otherwise what went wrong. (A LibreOffice that was stopped
+/// or crashed while it wrote left a part of one, which was given back as the whole.)
+fn made(output: &Path, why: String) -> Result<Vec<u8>, String> {
+    if whole_pdf(output) { return std::fs::read(output).map_err(|e| e.to_string()); }
+    Err(if !why.is_empty() { why } else if output.exists() { "the converter stopped before the PDF was finished".into() } else { "the converter made no PDF".into() })
 }
 
 /// The file comes as a raw body with its name in the x-name header (percent-encoded), not as a list of numbers, which
@@ -329,7 +363,7 @@ pub async fn office_to_pdf(request: tauri::ipc::Request<'_>) -> Result<tauri::ip
         let mut why = String::new();
         if cfg!(windows) { if let Err(e) = ms_office(&input, &output, &ext) { why = e; if !whole_pdf(&output) { let _ = std::fs::remove_file(&output); } } }
         if !output.exists() { if let Err(e) = libreoffice(&input, &dir.0) { if why.is_empty() { why = e } else { why = format!("{why}; {e}") } } }
-        let res = std::fs::read(&output).map_err(|_| if why.is_empty() { "the converter made no PDF".to_string() } else { why });
+        let res = made(&output, why);
         drop(dir);
         res.map(tauri::ipc::Response::new)
     }).await.map_err(|e| e.to_string())?
@@ -376,8 +410,31 @@ mod tests {
     fn a_pdf_cut_short_is_not_a_whole_one() {
         let p = std::env::temp_dir().join(format!("pdfbrick-whole-{}.pdf", std::process::id()));
         for (b, ok) in [(&b"%PDF-1.7\n1 0 obj\n%%EOF\n"[..], true), (b"%PDF-1.7\n1 0 obj\n<<", false), (b"", false)] { std::fs::write(&p, b).unwrap(); assert_eq!(whole_pdf(&p), ok); }
+        /* (whatever the converter said, a part of a PDF is never the conversion) */
+        std::fs::write(&p, b"%PDF-1.7\n1 0 obj\n<<").unwrap();
+        assert_eq!(made(&p, "it took too long".into()).unwrap_err(), "it took too long");
+        assert!(made(&p, String::new()).unwrap_err().contains("before the PDF was finished"));
+        std::fs::write(&p, b"%PDF-1.7\n%%EOF").unwrap();
+        assert!(made(&p, String::new()).is_ok());
         let _ = std::fs::remove_file(&p);
-        assert!(!whole_pdf(&p));
+        assert!(!whole_pdf(&p) && made(&p, String::new()).unwrap_err().contains("no PDF"));
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn libreoffice_is_found_where_it_can_be_installed() {
+        let root = std::env::temp_dir().join(format!("pdfbrick-lo-{}", crate::runs::new_name()));
+        let put = |p: &str| { let p = root.join(p); std::fs::create_dir_all(p.parent().unwrap()).unwrap(); std::fs::write(&p, "").unwrap(); p };
+        let first = || on_linux(&root).into_iter().find(|p| p.exists());
+        assert_eq!(first(), None);
+        let hand = put("usr/local/bin/soffice");
+        assert_eq!(first(), Some(hand));
+        put("opt/libreoffice7.6/program/soffice");
+        let newest = put("opt/libreoffice25.8/program/soffice");
+        assert_eq!(first(), Some(newest));
+        let own = put("usr/bin/soffice");
+        assert_eq!(first(), Some(own));
+        std::fs::remove_dir_all(&root).unwrap();
     }
 
     #[test]
@@ -414,9 +471,13 @@ mod tests {
         assert!(is_ours(&locked), "Word's temporary files are a conversion's");
         assert!(!ours_inside("~WRL0001.docx", false) && !ours_inside("~W.tmp", false));
         assert!(!ours_inside("profile", false) && !ours_inside("input.docx", true));
-        // a fresh one stays: another PDFBrick may be converting
+        // a fresh one stays: another PDFBrick may be converting. On Linux one whose PDFBrick has ended goes at once
+        let running = tmp.join("pdfbrick-1-2");
+        let ended = tmp.join("pdfbrick-4194399-2");
+        std::fs::create_dir_all(&ended).unwrap();
+        std::fs::write(ended.join("input.docx"), b"x").unwrap();
         sweep(&tmp);
-        assert!(ours.exists());
+        assert!(running.exists() && ended.exists() != cfg!(target_os = "linux"));
         {
             let t = TempDir(tmp.join("pdfbrick-9-9"));
             std::fs::create_dir_all(&t.0).unwrap();

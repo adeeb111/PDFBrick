@@ -11,8 +11,10 @@ export function jpegsIn(b: Uint8Array, max = 12): { at: number; len: number }[] 
   const out: { at: number; len: number }[] = [];
   /* where the file's directories say one is, then any other found in it */
   for (const d of dirs(b, true)) for (const [a, l] of [[513, 514], ...([6, 7].includes(d.get(259)?.[0] ?? 0) && d.get(273)?.length === 1 ? [[273, 279]] : [])]) { const at = d.get(a)?.[0] ?? 0, len = d.get(l)?.[0] ?? 0; if (at && len && at + len <= b.length && b[at] === 0xFF && b[at + 1] === 0xD8 && jpegSize(b.subarray(at, at + len)) && !out.some(j => j.at === at)) out.push({ at, len }); }
-  for (let i = 0; i + 4 < b.length && out.length < 64; i++) {
-    if (b[i] !== 0xFF || b[i + 1] !== 0xD8 || b[i + 2] !== 0xFF) continue;
+  /* (a large preview the directories name is the camera's own: the sensor's data, tens of megabytes, is not searched) */
+  const named = out.some(j => { const s = jpegSize(b.subarray(j.at, j.at + j.len))!; return s.w * s.h > 1_500_000; });
+  for (let i = named ? -1 : b.indexOf(0xFF); i >= 0 && i + 4 < b.length && out.length < 64; i = b.indexOf(0xFF, i + 1)) {
+    if (b[i + 1] !== 0xD8 || b[i + 2] !== 0xFF) continue;
     const known = out.find(j => j.at === i); if (known) { i += known.len - 1; continue; }
     const end = jpegEnd(b, i);
     if (end > 0) { if (jpegSize(b.subarray(i, end))) out.push({ at: i, len: end - i }); i = end - 1; }

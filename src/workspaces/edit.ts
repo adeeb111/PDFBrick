@@ -5,8 +5,9 @@ import { codeIn, recolour } from '../text/code';
 import { typing, keepTyping } from '../app/typing';
 import { state, controller, renderer, refresh, shownName, decks } from '../app/state';
 import { undoByWords } from '../text/undo-words';
-import { isAnimated } from '../text/animated';
+import { PHOTO_ACCEPT } from '../formats/registry';
 import { step, undoStep, undoKeys } from '../text/undo-steps';
+import { followSpelling, spellIn, spellPackage } from '../app/spelling';
 import { esc, $, toast, openPicker } from '../app/dom';
 import { drawings, numberSlide } from '../draw/store';
 import { pageInk, toPrims, toSvg } from '../draw/display';
@@ -68,7 +69,7 @@ export function mountEdit(el: HTMLElement) {
   /* (Enter after a list or a picture starts a paragraph, never a <div>) */
   try { document.execCommand('defaultParagraphSeparator', false, 'p'); } catch { /* an older web view */ }
   root = el;
-  installFontFaces();
+  installFontFaces(); followSpelling();
   if (!state.activeDoc) {
     el.innerHTML = emptyDrop(t('Edit'), t('Open a PDF to add and format text, tables and pictures, or to change the PDF\'s own text.'));
     return;
@@ -2095,6 +2096,8 @@ function applyPop(kind: string, v: string) {
   }
   if (kind === 'replace') { replaceAll(); return; }
   if (kind === 'spelling') {
+    /* (Linux: said when there is no dictionary, as nothing is underlined then) */
+    if (v !== 'off') void spellIn(v).then(is => { if (!is) toast(t('Not checked: this computer has no dictionary for this language. Install {package}, then choose the language again.', { package: spellPackage(v) }), 'bad'); });
     const f = flowFrame(page());
     /* (a deck: every slide) */
     if (!f) { if (isDeck()) { flushEdits(); drawings.changeMany(docId(), [...Array(controller.current(docId()).pageCount).keys()], p => { p.spell = v; }); } return; }
@@ -2222,8 +2225,8 @@ function pasteOnSlide(e: ClipboardEvent) {
 }
 
 async function toDataUri(file: Blob): Promise<string | null> {
-  try { file = await (await import('../app/photo')).forPage(file); } catch { toast(t('That picture could not be read.'), 'bad'); return null; }
-  if (isAnimated(new Uint8Array(await file.arrayBuffer()))) toast(t('That picture is animated: its first frame is kept here.'));
+  /* (it is drawn anew below at most 1600 wide or high, so nothing it says about the person or place goes in) */
+  let said = ''; try { file = await (await import('../app/photo')).forPage(file, 2400, s => { said = s; }); } catch { toast(t('That picture could not be read.'), 'bad'); return null; }
   if (file.size > 8 * 1024 * 1024) { toast(t('That picture is larger than 8 MB.'), 'bad'); return null; }
   const url = URL.createObjectURL(file);
   try {
@@ -2231,6 +2234,7 @@ async function toDataUri(file: Blob): Promise<string | null> {
     const c = document.createElement('canvas'); const s = Math.min(1, 1600 / Math.max(img.naturalWidth, img.naturalHeight));
     c.width = Math.round(img.naturalWidth * s); c.height = Math.round(img.naturalHeight * s);
     c.getContext('2d')!.drawImage(img, 0, 0, c.width, c.height);
+    if (said) toast(said);
     return file.type === 'image/jpeg' ? c.toDataURL('image/jpeg', 0.9) : c.toDataURL('image/png');
   } catch { toast(t('That picture could not be read.'), 'bad'); return null; }
   finally { URL.revokeObjectURL(url); }
@@ -2392,7 +2396,7 @@ function dropOwn(b: Brick, e: DragEvent) {
 
 function pickPicture(camera = false) {
   const input = document.createElement('input');
-  input.type = 'file'; input.accept = 'image/png,image/jpeg,image/webp,image/gif,image/svg+xml,.heic,.heif';
+  input.type = 'file'; input.accept = `${PHOTO_ACCEPT},image/svg+xml,.svg`;
   if (camera) { input.accept = 'image/*'; input.setAttribute('capture', 'environment'); }
   input.onchange = async () => {
     const f = input.files?.[0]; if (!f) return;

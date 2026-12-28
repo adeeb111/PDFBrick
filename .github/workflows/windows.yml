@@ -232,6 +232,22 @@ jobs:
         if: steps.published.outcome == 'success'
         with:
           subject-path: published/PDFBrick-Setup.exe
+      # Signing is done by hand, so whether the file is signed is asked of Windows, never assumed, and its checksum is
+      # made again from the file that is there: signing changes it. Both go into the notes; not signed is a warning here.
+      - name: Say what the installer on the release is
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ github.event.release.tag_name || github.event.inputs.tag }}
+          HAD: ${{ steps.attach.outputs.had }}
+        run: |
+          $file = if ($env:HAD -eq 'true') { 'published/PDFBrick-Setup.exe' } else { 'release-files/PDFBrick-Setup.exe' }
+          $sig = Get-AuthenticodeSignature -FilePath $file
+          if ("$($sig.Status)" -eq 'HashMismatch') { throw "PDFBrick-Setup.exe was changed after it was signed" }
+          $by = if ($sig.SignerCertificate) { $sig.SignerCertificate.GetNameInfo([System.Security.Cryptography.X509Certificates.X509NameType]::SimpleName, $false) } else { '-' }
+          python source/scripts/installer_said.py $env:TAG $file "$($sig.Status)" $by
+          if ($LASTEXITCODE) { throw "the release could not be told what its installer is" }
   # ---- the Linux files of a release (beta). Nothing the Windows release needs is here: it does not wait for these jobs,
   # and what fails in them does not fail the run.
   linux:
@@ -245,7 +261,9 @@ jobs:
     needs: [release, linux]
     if: ${{ !cancelled() && needs.release.result == 'success' }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    timeout-minutes: 30
+    # (what is missing is told on the run's page and fails this job, but not the run: the website waits for that, and
+    # people on Windows with it)
     continue-on-error: true
     permissions:
       contents: write
@@ -253,39 +271,27 @@ jobs:
       id-token: write
       attestations: write
     steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262   # v4.4.0
+        with: { persist-credentials: false, path: source, sparse-checkout: scripts }
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093   # v4.3.0
         with: { pattern: pdfbrick-linux-*, path: files, merge-multiple: true }
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093   # v4.3.0
         with: { pattern: linux-passed-*, path: passed, merge-multiple: true }
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093   # v4.3.0
+        with: { pattern: linux-wanted, path: wanted, merge-multiple: true }
+      # each kind by itself: one that failed does not keep the others back. This job, or the Linux one that failed, can be
+      # run again by itself ("Re-run job"): it attaches what is missing
       - name: Attach what passed on every system
         id: attach
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GH_REPO: ${{ github.repository }}
           TAG: ${{ github.event.release.tag_name || github.event.inputs.tag }}   # passed as data, never pasted into the script
-        run: |
-          mkdir -p files passed attached published
-          have=$(gh release view "$TAG" --json assets --jq '.assets[].name')
-          attach() {   # attach BUILD HOW-MANY-CHECKS FILE...
-            local build=$1 want=$2 n f; shift 2
-            n=$(find passed -name "$build-*" | wc -l)
-            if [ "$n" -ne "$want" ]; then echo "::warning::Linux $build: $n of $want checks passed, so its files are not attached"; return 0; fi
-            for f in "$@"; do
-              (cd files && sha256sum -c "$f.sha256")
-              # built onto a draft, then published: the file people may already have stays, if this workflow made it from this commit
-              if [ "$GITHUB_EVENT_NAME" = release ] && grep -qxF "$f" <<< "$have" && grep -qxF "$f.sha256" <<< "$have" \
-                && gh release download "$TAG" --pattern "$f" --dir published --clobber \
-                && gh attestation verify "published/$f" --repo "$GH_REPO" --signer-workflow "$GH_REPO/.github/workflows/windows.yml" --source-digest "$GITHUB_SHA"; then echo "$f is already there: left as it is"; continue; fi
-              gh release upload "$TAG" "files/$f" "files/$f.sha256" --clobber
-              if [ "$(cat "files/commit-$build.txt")" = "$GITHUB_SHA" ]; then cp "files/$f" attached/
-              else echo "::warning::$f was not built from this run's own commit: no statement is made. Start the workflow from the tag itself."; fi
-            done
-          }
-          attach x64 3 PDFBrick-linux-x64.deb PDFBrick-linux-x64.AppImage
-          attach arm64 3 PDFBrick-linux-arm64.deb PDFBrick-linux-arm64.AppImage
-          attach kit 4 PDFBrick-kit.tar.gz
-          if [ -n "$(ls attached)" ]; then echo "state=true" >> "$GITHUB_OUTPUT"; fi
+        run: source/scripts/linux-attach.sh
       - uses: actions/attest-build-provenance@0f67c3f4856b2e3261c31976d6725780e5e4c373   # v4.1.1
-        if: steps.attach.outputs.state == 'true'
+        if: ${{ !cancelled() && steps.attach.outputs.state == 'true' }}
         with:
           subject-path: attached/*
+      - name: Every Linux file is on the release
+        if: ${{ !cancelled() && steps.attach.outputs.whole != 'true' }}
+        run: echo "::error title=The release has not every Linux file::See this run's summary for which ones and why. The Windows files are not touched by this."; exit 1

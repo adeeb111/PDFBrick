@@ -1,6 +1,8 @@
 // Drawings in the PDF. "Keep editable" stores the page JSON in the PDF (a compressed stream the
 // catalog points to) AND draws it on the page, so other readers show it as normal vector art.
 // "Flatten" only draws it. Both are Operations, so they go through the Document Controller.
+import { cleanPages } from './clean-pics';
+import { orientMatrix } from '../formats/photo-meta';
 import { visibleBox } from '../core/page-size';
 import { uriString } from '../core/info-date';
 import {
@@ -179,7 +181,7 @@ interface Ctx {
   /* only the standard fonts the page's text uses are in it (stdKinds) */
   std: Record<StdKind, PDFFont> & { names: Record<StdKind, PDFName> };
   /** a transparency state for the given opacity (one per distinct value) */
-  gs: (alpha: number) => PDFName; images: Map<string, PDFName>;
+  gs: (alpha: number) => PDFName; images: Map<string, PDFName>; /** photos shown another way up than they are stored */ turned: Map<string, number>;
   font(key: string): { name: PDFName; ef: EmbeddedFont } | null;
   layout: TextLayout;
 }
@@ -238,7 +240,7 @@ function primOps(p: Prim, ctx: Ctx): PDFOperator[] {
   if (p.t === 'image') {
     const name = images.get(p.src);
     // the page space is flipped (y down), so the image is drawn with its own flip
-    if (name) ops.push(concatTransformationMatrix(p.w, 0, 0, -p.h, p.x, p.y + p.h), drawObject(name));
+    if (name) ops.push(concatTransformationMatrix(p.w, 0, 0, -p.h, p.x, p.y + p.h), ...(ctx.turned.has(p.src) ? [concatTransformationMatrix(...orientMatrix(ctx.turned.get(p.src)!, 0, 0, 1, 1))] : []), drawObject(name));
     ops.push(popGraphicsState());
     return ops;
   }
@@ -368,15 +370,15 @@ async function drawOnPages(doc: PDFDocument, pages: Map<number, DPage>, layout: 
       if (!pageFonts.has(key)) pageFonts.set(key, page.node.newFontDictionary(`OrkT${pageFonts.size}`, ef.ref));
       return { name: pageFonts.get(key)!, ef };
     };
-    const images = new Map<string, PDFName>();
+    const images = new Map<string, PDFName>(), turned = new Map<string, number>();
     let k = 0;
     for (const p of prims) if (p.t === 'image' && !images.has(p.src)) {
       const m = /^data:image\/(png|jpeg);base64,(.*)$/.exec(p.src);
       if (!m) continue;
       try {
-        const raw = Uint8Array.from(atob(m[2]), ch => ch.charCodeAt(0));
-        const img = m[1] === 'png' ? await doc.embedPng(raw) : await doc.embedJpg(raw);
-        images.set(p.src, page.node.newXObject(`OrkImg${k++}`, img.ref));
+        /* (as Images to PDF puts one in: without what it says about the person, with its colours, and turned as it is shown) */
+        const pic = await (await import('../tools/convert/images-to-pdf')).embedPicture(doc, '', Uint8Array.from(atob(m[2]), ch => ch.charCodeAt(0)));
+        images.set(p.src, page.node.newXObject(`OrkImg${k++}`, pic.img.ref)); if (pic.turn > 1) turned.set(p.src, pic.turn);
       } catch { /* a damaged picture is left out rather than failing the whole save */ }
     }
     const ops: PDFOperator[] = [pushGraphicsState(), concatTransformationMatrix(...displayMatrix(page))];
@@ -385,7 +387,7 @@ async function drawOnPages(doc: PDFDocument, pages: Map<number, DPage>, layout: 
       std[kind] = await stdFont(kind);
       std.names[kind] = page.node.newFontDictionary(({ reg: 'OrkF', bold: 'OrkFB', mono: 'OrkFM' } as const)[kind], std[kind].ref);
     }
-    const ctx: Ctx = { std, gs, images, font: ctxFont, layout };
+    const ctx: Ctx = { std, gs, images, turned, font: ctxFont, layout };
     for (const p of prims) ops.push(...primOps(p, ctx));
     ops.push(popGraphicsState());
     /* (a few thousand at a time: a call cannot take the hundreds of thousands a full page has) */
@@ -603,7 +605,7 @@ function noBlanks(pages: Map<number, DPage>): Map<number, DPage> {
   return new Map([...pages].map(([i, p]) => [i, p.notes?.every(has) !== false && p.texts?.every(has) !== false ? p : { ...p, notes: p.notes.filter(has), texts: p.texts.filter(has) }]));
 }
 export function saveDrawingsOp(pages: Map<number, DPage>, mode: 'editable' | 'flatten', layout: TextLayout = emptyLayout(), states: DrawState[] = [], opts: DrawOpts = {}): Operation {
-  pages = noBlanks(pages);
+  pages = cleanPages(noBlanks(pages)); states = states.map(st => ({ ...st, pages: [...cleanPages(new Map(st.pages))] }));
   const op: Operation = {
     kind: 'drawing-save',
     label: mode === 'flatten' ? t('Flattened drawing into pages') : t('Saved drawing'),

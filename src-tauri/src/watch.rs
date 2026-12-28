@@ -86,7 +86,10 @@ pub async fn pick_watch_folder(app: AppHandle) -> Result<Option<String>, String>
 }
 
 #[derive(serde::Serialize)]
-pub struct Entry { pub name: String, size: u64, modified: u64, busy: bool }
+pub struct Entry { pub name: String, size: u64, modified: u64, busy: bool,
+    /// this person may not read it, now or later: not a file that is still arriving
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    refused: bool }
 
 /// The files directly in a folder, in name order, with size, change time and (when asked) whether another program still
 /// has them open, to tell when a copy is done. Links and junctions are left out.
@@ -99,11 +102,12 @@ pub(crate) fn entries(dir: &Path, ask_busy: bool) -> Result<Vec<Entry>, String> 
             Ok(m) if is_link(&m) || !m.is_file() || crate::index::hidden(&m) => {}
             Ok(m) => {
                 let modified = m.modified().ok().and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok()).map(|d| d.as_millis() as u64).unwrap_or(0);
-                out.push(Entry { busy: ask_busy && busy(&e.path()), name, size: m.len(), modified });
+                let refused = ask_busy && cfg!(target_os = "linux") && std::fs::File::open(e.path()).is_err_and(|x| x.kind() == std::io::ErrorKind::PermissionDenied);
+                out.push(Entry { busy: ask_busy && busy(&e.path()), refused, name, size: m.len(), modified });
             }
             Err(x) if x.kind() == std::io::ErrorKind::NotFound => {} /* gone since the list was read */
             /* a file that cannot be looked at now is still there: in use, not missing */
-            Err(_) => if e.file_type().is_ok_and(|t| t.is_file()) { out.push(Entry { name, size: 0, modified: 0, busy: true }); },
+            Err(_) => if e.file_type().is_ok_and(|t| t.is_file()) { out.push(Entry { name, size: 0, modified: 0, busy: true, refused: false }); },
         }
     }
     out.sort_by(|a, b| a.name.cmp(&b.name));

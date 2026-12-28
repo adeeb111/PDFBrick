@@ -2,7 +2,7 @@
 // Ask's one voice (talk.ts, voice.ts, habits.ts): small talk and feelings, what you tell it, your dates, a crisis, and
 // what it learns from your files. The checks that caught real bugs in Topogram's Ask, brought over.
 import { describe, it, expect, beforeEach, vi } from 'vitest';
-import { SAY, pick, reply, techy, frustrated, opener, todayWords, crisis, mdOf } from '../src/agent/talk';
+import { SAY, pick, reply, techy, frustrated, opener, todayWords, nextYear, crisis, mdOf } from '../src/agent/talk';
 import { instruction, MOMENT_LINES, lifeGet, lifeSet, told } from '../src/agent/voice';
 import { learnedFrom, boilerplate } from '../src/agent/habits';
 import { respond } from '../src/agent/chat';
@@ -211,4 +211,10 @@ describe('what you ask Ask to keep, and reminders', () => {
     expect(instruction('remind me every morning to check my sugar', undefined, mdOf)).toMatchObject({ every: { rule: 'day', at: '08:00' } });
     /* (saying them on their day was the old engine's learner; MindBot keeps reminders now: MindBot pilot MB-26) */
   });
+});
+
+it('Feb 29 next comes in a leap year', () => {
+  const y = (md: string, ...d: [number, number, number, number?]) => nextYear(md, new Date(...d as [number, number, number]));
+  expect([y('02-29', 2027, 0, 15), y('02-29', 2028, 1, 29, 9), y('02-29', 2028, 2, 1), y('02-29', 2097, 0, 1)]).toEqual([2028, 2028, 2032, 2104]);
+  expect([y('10-22', 2026, 9, 22, 23), y('10-22', 2026, 9, 23), y('12-26', 2026, 0, 1)]).toEqual([2026, 2027, 2026]);
 });

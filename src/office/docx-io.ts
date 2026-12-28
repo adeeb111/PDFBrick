@@ -7,7 +7,8 @@ import { kindOf, listKeys, listMark, planLists, type FileList, type Level, type 
 import { markOriginal, fingerprintMarked, fingerprint, lookOf, lookXml } from './docx-keep';
 import { strFromU8 } from 'fflate';
 import { safeUnzip, parseSafeXml } from '../formats/zip';
-import { x, XML, zip, coreProps, imageSize, fromBase64, toBase64, EMU } from '../rebuild/ooxml';
+import { x, XML, zip, coreProps, imageSize, fromBase64, toBase64, wordLang, EMU } from '../rebuild/ooxml';
+export { wordLang };
 import { isPageNumberPart } from './pagenum';
 import { sanitizeHtml } from '../text/sanitize';
 import { STYLES } from '../text/word';
@@ -33,9 +34,6 @@ export function wasOf(v: string) {
   let font = ''; try { font = decodeURIComponent(val('f', /^[^<>"';{}]{1,200}$/)).replace(/[<>"';{}\\]/g, ''); } catch { /* none */ }
   return { full: list.includes('*'), b: list.includes('b'), i: list.includes('i'), u: list.includes('u'), s: list.includes('s'), color: val('c', /^[0-9A-Fa-f]{6}$/), size: Number(val('z', /^\d{1,3}(\.\d+)?$/)) || 0, hl: val('h', /^[0-9A-Fa-f]{6}$/), font };
 }
-/* Word's name for a spelling language */
-const LANGS: Record<string, string> = { en: 'en-US', fr: 'fr-FR', es: 'es-ES', ar: 'ar-SA', bn: 'bn-BD', de: 'de-DE', pt: 'pt-PT', it: 'it-IT', zh: 'zh-CN' };
-export const wordLang = (l: string) => LANGS[l] ?? l;
 /* letters Word draws in a run's complex-script formatting (Arabic, Hebrew, Indic, Thai, Myanmar, Ethiopic, Khmer and
    the like), and in its East Asian font; a piece of them is those letters with the marks and spaces between them */
 const COMPLEX_SCRIPT = /[\u0590-\u08FF\u0900-\u0DFF\u0E00-\u0FFF\u1000-\u109F\u1200-\u139F\u1780-\u18AF]/;

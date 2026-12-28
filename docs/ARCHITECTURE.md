@@ -6,9 +6,9 @@ note at the top of every source file (collected by `scripts/knows.mjs` when the 
 
 ## Architecture overview
 
-PDFBrick is one TypeScript program (`src/`) with two homes. The Windows app wraps it with Tauri 2: a Rust program
-(`src-tauri/src/`) opens a WebView2 window and does what a web page cannot, such as files, printing, scanning, the tray
-and the folder index. PDFBrick Web is the same program in a browser, without the Rust side. Vite builds both. PDFs are
+PDFBrick is one TypeScript program (`src/`) with two homes. The desktop app (Windows, and Linux in beta) wraps it with Tauri 2:
+a Rust program (`src-tauri/src/`) opens a window (WebView2, on Linux WebKitGTK) and does what a web page cannot, such as
+files, printing, the tray, the folder index and, on Windows, scanning. PDFBrick Web is the same program in a browser, without the Rust side. Vite builds both. PDFs are
 changed with pdf-lib and drawn with PDFium (WebAssembly). There is no server: files are read and written on the device.
 
 ## How a change to a PDF is made
@@ -87,7 +87,7 @@ Originals go to Done, and files that failed go to Review with the reason.
 
 ## Watched folders
 
-In the Windows app a folder can be watched (`src/workflow/watch.ts`, `src-tauri/src/watch.rs`): every new file put in it
+In the desktop app a folder can be watched (`src/workflow/watch.ts`, `src-tauri/src/watch.rs`): every new file put in it
 runs through a flow, with the same safe runner. Set it up in Workflow Studio. With the tray turned on
 (`src-tauri/src/tray.rs`), closing the window hides it and watched folders keep running; the tray icon opens the window,
 pauses watching or quits.
@@ -170,19 +170,19 @@ the app offers it.
 Workspaces (`src/together/`) keep every version of a document in a folder that may be shared, and bring changed copies
 together: `model.ts` is the tree of versions, `merge.ts` with `merge-word.ts`, `merge-cells.ts` and `merge-pdf.ts` finds what
 joins by itself and what a person decides, `space.ts` is what can be done, `window.ts` the screens. Files are only added,
-never written over. In the Windows app `together.rs` reads and writes the folder; in a browser it is IndexedDB.
+never written over. In the desktop app `together.rs` reads and writes the folder; in a browser it is IndexedDB.
 
 The print counter (`src/counter/`) lets a shop's customers send a file from their phone and collect the print: `door.ts` is
 the way from the poster's code to the shop's PC, `desk.ts` the orders and the printer without a screen, `shop.ts` the
 shop's window, `visit.ts` the customer's page and `poster.ts` the poster. It uses the same direct link as `src/pair/`.
 Orders and files are only in memory, and nothing prints before the shop presses Paid.
 
-## The Rust side of the Windows app
+## The Rust side of the desktop app
 
 `src-tauri/src/main.rs` starts the window and lists the commands the page may call. The others each do one thing:
 `files.rs` files opened and saved, `index.rs` the folder index, `bricks.rs` and `watch.rs` folder runs and watched
-folders, `tray.rs` the tray icon, `print.rs` printing, `scan.rs` scanners, `office.rs` Microsoft Office or LibreOffice
-when installed, `ai.rs` AI models, `mcp.rs` the server other AI apps can use, `cli.rs` the command line, `site.rs` web
+folders, `tray.rs` the tray icon, `print.rs` printing, `scan.rs` scanners (Windows), `office.rs` Microsoft Office or LibreOffice
+when installed (LibreOffice only on Linux), `ai.rs` AI models, `mcp.rs` the server other AI apps can use, `cli.rs` the command line, `site.rs` web
 site folders, `fonts.rs` fonts and `meaning.rs` the files behind meaning search.
 
 ## Text, fonts and the code editor
@@ -199,12 +199,12 @@ crash copies are in IndexedDB. Keys for AI services are in the system keychain. 
 ## How to build PDFBrick from its source code
 
 Run `npm install` once. `npm run dev` opens the app in a browser to develop, `npm run build` makes PDFBrick Web, and
-`npm run tauri build` makes the Windows app (it needs Rust and the WebView2 tools). `npm test` runs the tests.
+`npm run tauri build` makes the app of the system it runs on (it needs Rust, and WebView2 on Windows or WebKitGTK on Linux). `npm test` runs the tests.
 
 ## How to add a tool to the code
 
 Write `src/tools/<group>/<tool>.ts` exporting `run(ctx)`, then add one entry to `src/tools/registry.ts`. Its code loads
-only when someone uses it. Save files through `ctx.download` or `ctx.saveFiles`, so the Windows app asks where. Add its
+only when someone uses it. Save files through `ctx.download` or `ctx.saveFiles`, so the desktop app asks where. Add its
 line in `src/tools/about.ts` and its Learn card in `tools/how-it-works/` (run `build.py`), then a test.
 
 ## How to add a file format to the code

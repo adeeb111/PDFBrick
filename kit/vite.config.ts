@@ -3,15 +3,18 @@ import { defineConfig } from 'vite';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { libheifLicence } from '../scripts/libheif-licence.mjs';
+import { kitNotices } from '../scripts/kit-notices.mjs';
 
 const here = (p: string) => fileURLToPath(new URL(p, import.meta.url)), { version } = JSON.parse(readFileSync(here('../package.json'), 'utf8')) as { version: string };
 export default defineConfig({
   root: here('.'), base: './', publicDir: false, logLevel: 'warn',
   plugins: [libheifLicence('parts'), {
     /* (what the folder is, for Node, and the licences that must go where it goes) */
-    name: 'kit-folder', generateBundle() {
+    name: 'kit-folder', generateBundle(_o, bundle) {
       this.emitFile({ type: 'asset', fileName: 'package.json', source: `${JSON.stringify({ name: 'pdfbrick-kit', version, type: 'module', main: './kit.js', exports: './kit.js', license: 'Apache-2.0', engines: { node: '>=22' } }, null, 2)}\n` });
-      for (const f of ['LICENSE', 'THIRD-PARTY-NOTICES.md']) this.emitFile({ type: 'asset', fileName: f, source: readFileSync(here(`../${f}`)) });
+      const used = new Set(Object.values(bundle).flatMap(c => (c.type === 'chunk' ? c.moduleIds : [])).map(id => /.*\/node_modules\/((?:@[^/]+\/)?[^/]+)\//.exec(id.replace(/\\/g, '/'))?.[1]).filter(p => p !== undefined));
+      this.emitFile({ type: 'asset', fileName: 'THIRD-PARTY-NOTICES.md', source: kitNotices(readFileSync(here('../THIRD-PARTY-NOTICES.md'), 'utf8'), used) });
+      for (const f of ['LICENSE', 'THIRD-PARTY-LICENSES.txt']) this.emitFile({ type: 'asset', fileName: f, source: readFileSync(here(`../${f}`)) });
       /* (HarfBuzz, which proves a word with its font, looks for its program beside its code under this name) */
       this.emitFile({ type: 'asset', fileName: 'parts/harfbuzz.wasm', source: readFileSync(here('../node_modules/harfbuzzjs/dist/harfbuzz.wasm')) });
       this.emitFile({ type: 'asset', fileName: 'parts/NotoSans-LICENSE.txt', source: readFileSync(here('../public/fonts/OFL.txt')) });

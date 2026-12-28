@@ -1,8 +1,9 @@
 // Presentations: each slide is a PDF page with PDFBrick drawings on it (text boxes, shapes, lines,
 // tables, pictures). These turn that into a PowerPoint file and back, keeping things editable.
+import { cleanSrc } from '../draw/clean-pics';
 import { strFromU8 } from 'fflate';
 import { safeUnzip, parseSafeXml } from '../formats/zip';
-import { x, EMU, XML, zip, coreProps, imageSize, fromBase64, toBase64 } from '../rebuild/ooxml';
+import { x, EMU, XML, zip, wordLang, coreProps, imageSize, fromBase64, toBase64 } from '../rebuild/ooxml';
 import { bbOf, uid, emptyPage, type DPage, type DFrame, type DBox, type DPic, type TransitionKind } from '../draw/model';
 import { smartWords, boxWords } from './smartart';
 import { boxInk, pageInk, linkRoute } from '../draw/display';
@@ -264,6 +265,14 @@ function asInFile(im: DPic): { src: string; crop?: Crop; turn?: number; x: numbe
   return { src: m.src, crop: m.crop, turn: m.turn, x: im.x + im.w / 2 - w / 2, y: im.y + im.h / 2 - h / 2, w, h };
 }
 
+/* A slide's or its notes' text says the language its spelling is checked in, as Write's does (docx-io.ts); in text, " is written &quot; */
+const inLang = (xml: string, spell?: string) => (spell && spell !== 'off' && spell !== 'en' ? xml.replace(/ lang="en-US"/g, ` lang="${wordLang(spell)}"`) : xml);
+/* the language most of a slide's pieces are in, when it is one that can be chosen here other than English (nothing said is English) */
+const spellOf = (d: Document | Element): string | undefined => {
+  const n = new Map<string, number>(); for (const r of byLocal(d, 'rPr')) { const l = (r.getAttribute('lang') ?? '').slice(0, 2).toLowerCase(); if (l) n.set(l, (n.get(l) ?? 0) + 1); }
+  const top = [...n].sort((a, b) => b[1] - a[1])[0]?.[0]; return top && /^(fr|es|ar|bn|de|pt|it)$/.test(top) ? top : undefined;
+};
+
 export function slidesToPptx(pages: DPage[], size: { w: number; h: number }, title: string, backgrounds: (Uint8Array | null)[] = [], /** the highest shape id of the slide each page came from: new shapes get ids above it */ above: number[] = []): Uint8Array {
   const files: Record<string, string | Uint8Array> = {};
   let img = 0; const inFile = new Map<string, string>();
@@ -278,7 +287,7 @@ export function slidesToPptx(pages: DPage[], size: { w: number; h: number }, tit
     if (said.length) {
       rels.push(`<Relationship Id="rIdN" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/notesSlide" Target="../notesSlides/notesSlide${i + 1}.xml"/>`);
       const paras = said.join('\n').split('\n').map(l => `<a:p><a:r><a:rPr lang="en-US"/><a:t>${x(l)}</a:t></a:r></a:p>`).join('');
-      files[`ppt/notesSlides/notesSlide${i + 1}.xml`] = `${XML}<p:notes ${NS}><p:cSld><p:spTree><p:nvGrpSpPr><p:cNvPr id="1" name=""/><p:cNvGrpSpPr/><p:nvPr/></p:nvGrpSpPr><p:grpSpPr/><p:sp><p:nvSpPr><p:cNvPr id="2" name="Slide Image"/><p:cNvSpPr><a:spLocks noGrp="1" noRot="1" noChangeAspect="1"/></p:cNvSpPr><p:nvPr><p:ph type="sldImg"/></p:nvPr></p:nvSpPr><p:spPr/></p:sp><p:sp><p:nvSpPr><p:cNvPr id="3" name="Notes"/><p:cNvSpPr><a:spLocks noGrp="1"/></p:cNvSpPr><p:nvPr><p:ph type="body" idx="1"/></p:nvPr></p:nvSpPr><p:spPr/><p:txBody><a:bodyPr/><a:lstStyle/>${paras}</p:txBody></p:sp></p:spTree></p:cSld><p:clrMapOvr><a:masterClrMapping/></p:clrMapOvr></p:notes>`;
+      files[`ppt/notesSlides/notesSlide${i + 1}.xml`] = inLang(`${XML}<p:notes ${NS}><p:cSld><p:spTree><p:nvGrpSpPr><p:cNvPr id="1" name=""/><p:cNvGrpSpPr/><p:nvPr/></p:nvGrpSpPr><p:grpSpPr/><p:sp><p:nvSpPr><p:cNvPr id="2" name="Slide Image"/><p:cNvSpPr><a:spLocks noGrp="1" noRot="1" noChangeAspect="1"/></p:cNvSpPr><p:nvPr><p:ph type="sldImg"/></p:nvPr></p:nvSpPr><p:spPr/></p:sp><p:sp><p:nvSpPr><p:cNvPr id="3" name="Notes"/><p:cNvSpPr><a:spLocks noGrp="1"/></p:cNvSpPr><p:nvPr><p:ph type="body" idx="1"/></p:nvPr></p:nvSpPr><p:spPr/><p:txBody><a:bodyPr/><a:lstStyle/>${paras}</p:txBody></p:sp></p:spTree></p:cSld><p:clrMapOvr><a:masterClrMapping/></p:clrMapOvr></p:notes>`, all.spell);
       files[`ppt/notesSlides/_rels/notesSlide${i + 1}.xml.rels`] = `${XML}<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/notesMaster" Target="../notesMasters/notesMaster1.xml"/><Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/slide" Target="../slides/slide${i + 1}.xml"/></Relationships>`;
     }
     /* each shape with the item it draws: an item read from PowerPoint keeps its shape's id, so the slide's animations
@@ -292,7 +301,7 @@ export function slidesToPptx(pages: DPage[], size: { w: number; h: number }, tit
     const add = (item: string, xml: () => string) => { now = item; const s = xml(); now = ''; if (s) parts.push({ item, xml: s, layer }); };
     const xfrm = (X: number, Y: number, W: number, H: number) => `<a:xfrm><a:off x="${EMU(X)}" y="${EMU(Y)}"/><a:ext cx="${EMU(Math.max(1, W))}" cy="${EMU(Math.max(1, H))}"/></a:xfrm>`;
     const pic = (src: string, X: number, Y: number, W: number, H: number, alt = '', href?: string, how: { crop?: Crop; turn?: number } = {}) => {
-      const m = /^data:image\/(png|jpeg);base64,(.*)$/.exec(src); if (!m) return '';
+      src = cleanSrc(src); const m = /^data:image\/(png|jpeg);base64,(.*)$/.exec(src); if (!m) return '';
       /* (a picture's link goes back as PowerPoint's own: a web address, or a jump to a slide of this deck) */
       const go = href ? /^#page=(\d+)$/.exec(href) : null, hrid = !href || (go && (Number(go[1]) < 1 || Number(go[1]) > pages.length)) || (!go && !/^(https?:\/\/|mailto:)[^\s"<>]+$/i.test(href)) ? '' : `rIdP${rels.length}`;
       if (hrid) rels.push(go ? `<Relationship Id="${hrid}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/slide" Target="slide${go[1]}.xml"/>` : `<Relationship Id="${hrid}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/hyperlink" Target="${x(href!)}" TargetMode="External"/>`);
@@ -437,7 +446,7 @@ export function slidesToPptx(pages: DPage[], size: { w: number; h: number }, tit
     }
     const sp = parts.map(q => q.xml).join(''), words = new Set([...sp.matchAll(/<p:sp><p:nvSpPr><p:cNvPr id="(\d+)"(?:(?!<\/p:sp>)[\s\S])*?<p:txBody>/g)].map(m => Number(m[1])));
     const show = transitionXml(all.transition, all.secs) + timingXml(all.builds, q => ids.get(q) ?? (all.spids?.[q] ? [all.spids[q]] : []), words);
-    files[`ppt/slides/slide${i + 1}.xml`] = `${XML}<p:sld ${NS}${all.hidden ? ' show="0"' : ''}><p:cSld>${bgXml}<p:spTree><p:nvGrpSpPr><p:cNvPr id="1" name=""/><p:cNvGrpSpPr/><p:nvPr/></p:nvGrpSpPr><p:grpSpPr/>${sp}</p:spTree></p:cSld><p:clrMapOvr><a:masterClrMapping/></p:clrMapOvr>${show}</p:sld>`;
+    files[`ppt/slides/slide${i + 1}.xml`] = inLang(`${XML}<p:sld ${NS}${all.hidden ? ' show="0"' : ''}><p:cSld>${bgXml}<p:spTree><p:nvGrpSpPr><p:cNvPr id="1" name=""/><p:cNvGrpSpPr/><p:nvPr/></p:nvGrpSpPr><p:grpSpPr/>${sp}</p:spTree></p:cSld><p:clrMapOvr><a:masterClrMapping/></p:clrMapOvr>${show}</p:sld>`, all.spell);
     files[`ppt/slides/_rels/slide${i + 1}.xml.rels`] = `${XML}<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">${rels.join('')}</Relationships>`;
   });
   return packPptx(files, pages.length, size, title, pages.map(q => q.section), pages[0]?.theme);
@@ -897,6 +906,7 @@ export function pptxToSlides(bytes: Uint8Array, /** only these slide parts (the 
     const here = new Set([...page.frames, ...page.pics, ...page.covers, ...page.boxes, ...page.ink].map(q => q.id)), kept = groups.filter(g => g.items.every(q => here.has(q)));
     if (kept.length) page.groups = kept;
     page.slide = path;
+    const lang = spellOf(xml(path)); if (lang) page.spell = lang;
     slides.push(page);
   }
   /* a background set on the slide is its own, unless most slides are given the same one: then it is the deck's, written

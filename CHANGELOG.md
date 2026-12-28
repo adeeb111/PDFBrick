@@ -11,7 +11,8 @@ Facts only: what each version opens, makes and checks. Created by Adeeb Khan.
   photoInfo, openPhoto)
 - HEIC, AVIF, TIFF, Photoshop and camera RAW pictures open by their contents, up to 120 million pixels, and go into PDFs,
   notes, drawings and the photo map
-- Anything to Markdown, with its pictures and videos, from the right-click menu and the command line
+- Anything to Markdown, with its pictures and videos: in Tools and with `pdfbrick --markdown`. On Windows from the right-click
+  menu too
 - Workspaces: every version of a document in a folder, and changed copies brought together
 - Phone to PC: any file by a code on the screen, allowed on the PC. A print counter for shops
 - Mermaid colours on the page in Draw and in PowerPoint, Visio and draw.io files; sequence diagrams and groups in Visual notes

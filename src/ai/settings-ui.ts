@@ -5,9 +5,10 @@ import { onLinux } from '../core/system';
 import { agentOn, aiSwitch, askMuted, setAiSwitch, type AiSwitch } from './switch';
 import { state, refresh } from '../app/state';
 import { esc, toast } from '../app/dom';
+import { fromDesktop } from '../app/native';
 import { t, tn } from '../i18n/i18n';
 import { savePrefs, applyPrefs, type Prefs } from '../ui/settings';
-import { PROVIDERS, LOCAL_URL, onlyNow, target, desktopApp, hasKey, saveKey, listModels, complete, addressProblem, notReady, allowedAddresses, forgetAddress, askFirst, loadAskFirst, setAskFirst } from './client';
+import { PROVIDERS, LOCAL_URL, onlyNow, target, desktopApp, keyState as askKey, saveKey, listModels, complete, addressProblem, notReady, allowedAddresses, forgetAddress, askFirst, loadAskFirst, setAskFirst } from './client';
 
 const MODES: { id: Prefs['aiMode'] | 'agent'; name: () => string; tag: () => string; line: () => string; icon: string }[] = [
   { id: 'offline', name: () => t('Strict offline'), tag: () => t('Default'), line: () => t('No AI. Nothing connects to the internet.'), icon: '<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>' },
@@ -106,19 +107,19 @@ export function wireIntelligence(root: HTMLElement, redraw: () => void) {
     const box = e.target as HTMLInputElement;
     try { box.checked = await setAskFirst(box.checked); redraw(); } catch (err) { box.checked = !box.checked; toast(String(err), 'bad'); }
   });
-  const keyState = async () => { const el = root.querySelector<HTMLElement>('[data-keystate]'); if (!el) return; const tg = target(); const has = tg ? await hasKey(tg.provider) : false; el.textContent = has && tg && onlyNow.has(tg.provider) ? t('The key is kept until you close PDFBrick.') : has ? t('A key is saved in the system keychain.') : t('No key saved yet.'); const drop = root.querySelector<HTMLElement>('[data-dropkey]'); if (drop) drop.hidden = !has; };
+  const keyState = async () => { const el = root.querySelector<HTMLElement>('[data-keystate]'); if (!el) return; const tg = target(); const has = tg ? await askKey(tg.provider) : false; el.textContent = has === null ? t('The password store does not answer, so PDFBrick cannot tell whether a key is saved.') : has && tg && onlyNow.has(tg.provider) ? t('The key is kept until you close PDFBrick.') : has ? t('A key is saved in the system keychain.') : t('No key saved yet.'); const drop = root.querySelector<HTMLElement>('[data-dropkey]'); if (drop) drop.hidden = has === false; };
   void keyState();
   root.querySelector('[data-savekey]')?.addEventListener('click', async () => {
     const tg = target(), input = root.querySelector<HTMLInputElement>('[data-aikey]')!;
     if (!tg) return;
     if (!input.value.trim()) { toast(t('Paste the key first.'), 'bad'); input.focus(); return; }
-    try { const kept = await saveKey(tg.provider, input.value); input.value = ''; toast(kept ? t('Key saved in the system keychain.') : t('No password store is open on this computer, so the key is kept only until you close PDFBrick.')); void keyState(); }
+    try { const kept = await saveKey(tg.provider, input.value); input.value = ''; toast(kept === 'first' ? t('Key saved. This account had no password store, so your desktop made one: other apps can keep passwords in it too.') : kept ? t('Key saved in the system keychain.') : t('No password store is open on this computer, so the key is kept only until you close PDFBrick.')); void keyState(); }
     catch (e) { toast(String(e), 'bad'); }
   });
   root.querySelector('[data-dropkey]')?.addEventListener('click', async () => {
     const tg = target(); if (!tg) return;
-    try { await saveKey(tg.provider, ''); toast(t('The key was removed from the system keychain.')); void keyState(); }
-    catch (e) { toast(String(e), 'bad'); }
+    try { toast(await saveKey(tg.provider, '') ? t('The key was removed from the system keychain.') : t('The key is gone. It was only in memory: no program on this computer keeps passwords.')); void keyState(); }
+    catch (e) { toast(fromDesktop(e), 'bad'); void keyState(); }
   });
   /* addresses the person allowed once: shown, so one can be taken back */
   const allowed = async () => {

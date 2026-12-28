@@ -12,6 +12,7 @@ import { drawScene, bitmap, forgetBitmaps, videoCuts } from './render';
 import { bookCuts } from './book';
 import { t, tn, currentLang } from '../i18n/i18n';
 import { forPage } from '../app/photo';
+import { PHOTO_ACCEPT } from '../formats/registry';
 
 const ic = (d: string) => `<svg class="ico" viewBox="0 0 24 24" aria-hidden="true">${d}</svg>`;
 const I = {
@@ -199,8 +200,8 @@ function insert(scenes: Scene[]) {
 }
 
 /** A picture as a JPEG data URL, at most 2400 px on its long side. */
-async function toJpeg(blob: Blob): Promise<string> {
-  const b = await createImageBitmap(await forPage(blob, 4000));
+async function toJpeg(blob: Blob, say?: (said: string) => void): Promise<string> {
+  const b = await createImageBitmap(await forPage(blob, 4000, say));
   const k = Math.min(1, 2400 / Math.max(b.width, b.height)), c = document.createElement('canvas');
   c.width = Math.round(b.width * k); c.height = Math.round(b.height * k);
   const g = c.getContext('2d')!; g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.drawImage(b, 0, 0, c.width, c.height); b.close();
@@ -209,15 +210,16 @@ async function toJpeg(blob: Blob): Promise<string> {
 
 async function addPictures() {
   const files = await new Promise<File[]>(res => {
-    const i = document.createElement('input'); i.type = 'file'; i.accept = 'image/*,.heic,.heif'; i.multiple = true;
+    const i = document.createElement('input'); i.type = 'file'; i.accept = `${PHOTO_ACCEPT},image/*`; i.multiple = true;
     i.onchange = () => res([...(i.files ?? [])]); i.oncancel = () => res([]); openPicker(i);
   });
-  const out: Scene[] = [];
+  const out: Scene[] = [], told: string[] = [];
   for (const f of files) {
-    try { out.push(newScene('picture', { src: await toJpeg(f), caption: '' })); }
+    try { out.push(newScene('picture', { src: await toJpeg(f, s => { told.push(`${f.name}: ${s}`); }), caption: '' })); }
     catch { toast(t('{name} could not be read as a picture.', { name: f.name }), 'bad'); }
   }
   insert(out);
+  if (told.length) toast(told.slice(0, 3).join(' ') + (told.length > 3 ? ` ${tn(told.length - 3, 'And {n} more like this.', 'And {n} more like this.')}` : ''), 'bad');
 }
 
 async function addPages() {

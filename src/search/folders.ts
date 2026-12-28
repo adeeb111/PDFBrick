@@ -136,9 +136,12 @@ class TooLong extends Error {}
 /* A file's words, read by the kit in a worker of its own (src/app/kit.ts): the window keeps drawing, and a file over its
    time is really stopped, not only left behind. A worker that cannot start, or runs out of memory on a file, fails that
    file only (it is tried again at the next look). */
+/* that a file was read only in part is kept with its words (what it holds besides, as pictures, is not said: it is all read) */
+const PARTLY = /very long|cut short|missing from|too large|Only |lists no chapters|could not be read|very many/;
+const withCut = (parts: Unit[], notes: string[]): Unit[] => { const said = notes.filter(n => PARTLY.test(n)); return said.length ? [...parts, { where: 'Note', text: said.join(' ') }] : parts; };
 async function unitsOf(name: string, bytes: Uint8Array, ms: number): Promise<Unit[]> {
   const r = await kit.readText(name, bytes, { timeoutMs: ms });
-  if (r.ok) return r.parts;
+  if (r.ok) return withCut(r.parts, r.notes);
   if (r.error.code === 'timeout') throw new TooLong(r.error.message);
   /* (an empty text file, or one named as text that is something else, has no words: read, and not tried again) */
   if ((r.error.code === 'empty' || r.error.code === 'unsupported') && !/\.(docx|pptx|xls[xm])$/i.test(name)) return [];
@@ -186,7 +189,7 @@ async function ocrUnits(bytes: Uint8Array, stop: () => boolean, status: (s: stri
 }
 /** A PDF's words with its first two pages as read from their pictures: the words of its later pages are kept
  *  (a near-empty cover page is no reason to lose the rest of the file; round 3, H9-4). */
-export const withOcr = (units: Unit[], got: Unit[]): Unit[] => [...got, ...units.filter(u => !(u.page && u.page <= 2))];
+export const withOcr = (units: Unit[], got: Unit[]): Unit[] => [...got, ...units.filter(u => !(u.page && u.page <= 2) || u.where.includes(','))];
 const NAMED_ONLY = /\.(png|jpe?g|webp|hei[cf]|hif|epub)$/i;
 let changeListeners: ((reading: boolean) => void)[] = [];
 /** Called after the index changes (an update, a folder added or removed) and, with `reading`, now and then while a long
@@ -335,11 +338,15 @@ export async function wordsWithin(name: string, bytes: Uint8Array, ms: number): 
 export const openIndexed = (path: string, page?: number) => openHit(path, page);
 /** Pages asked of the kit in one go: between two goes a long PDF says how far it has got. */
 const AT_ONCE = 50;
+/* (each go hands the whole file over: a large one is asked for in fewer goes, so that never more than about 100 MB, or the
+   file once, is copied) */
+const pagesAtOnce = (size: number) => Math.min(1000, Math.max(AT_ONCE, Math.ceil(size / 100_000)));
 /** A PDF's words, page by page, read by the kit in a worker of its own (its memory goes back to the PC when it is let go:
  *  kit/src/client.ts). Stop works at once; a half-read file is not kept, so it is read again next time. The units come
  *  with how many pages the file has (`pages`), words or not. */
 export async function pdfUnits(path: string, bytes: Uint8Array, stop: () => boolean = () => false, status: (s: string) => void = () => {}, /** after about this long (ms) the pages read so far are enough */ ms = Infinity, signal?: AbortSignal): Promise<Unit[] & { pages?: number }> {
-  const out: Unit[] & { pages?: number } = Object.assign([] as Unit[], { pages: 0 }), end = Date.now() + ms, halt = new AbortController(), reader = kit.pdfReader();
+  const out: Unit[] & { pages?: number } = Object.assign([] as Unit[], { pages: 0 }), end = Date.now() + ms, halt = new AbortController(), reader = kit.pdfReader(), atOnce = pagesAtOnce(bytes.length), notes = new Set<string>();
+  const lostNote = (lost: number) => { for (const n of lost ? [...notes, `${lost} of its pages could not be read.`] : notes) out.push({ where: 'Note', text: n }); };
   const off = () => halt.abort(), watch = setInterval(() => { if (stop()) off(); }, 200);
   if (signal?.aborted) off(); else signal?.addEventListener('abort', off);
   try {
@@ -347,23 +354,25 @@ export async function pdfUnits(path: string, bytes: Uint8Array, stop: () => bool
     for (let from = 1, n = 1, total = 0; from <= n;) {
       if (stop()) throw new Stopped();
       /* (however little time there is, the first pages are read) */
-      if (from > 1 && Date.now() > end) { out.push({ where: 'Note', text: `Only the first ${from - 1} pages were read in the time there was.` }); return out; }
-      if (n > AT_ONCE) status(t('Reading {name}… page {page} of {n}', { name: baseName(path), page: from, n }));
-      const got = await reader.read(bytes, { from, maxPages: Math.min(AT_ONCE, 1001 - from), signal: halt.signal, ...(Number.isFinite(ms) ? { ms: Math.max(1, end - Date.now()) } : {}) });
-      out.pages = got.total; lost += got.unread?.length ?? 0; n = Math.min(got.total, 1000);
+      if (from > 1 && Date.now() > end) { out.push({ where: 'Note', text: `Only the first ${from - 1} pages were read in the time there was.` }); lostNote(lost); return out; }
+      if (n > atOnce) status(t('Reading {name}… page {page} of {n}', { name: baseName(path), page: from, n }));
+      const got = await reader.read(bytes, { from, maxPages: Math.min(atOnce, 1001 - from), signal: halt.signal, ...(Number.isFinite(ms) ? { ms: Math.max(1, end - Date.now()) } : {}) });
+      out.pages = got.total; lost += got.unread?.length ?? 0; for (const x of got.notes ?? []) if (PARTLY.test(x)) notes.add(x); n = Math.min(got.total, 1000);
       for (const p of got.pages) {
-        const text = joinSplitWords(p.lines.join('\n'));
-        if (!text.trim()) continue;
-        const kept = text.replace(/\s+/g, ' ').slice(0, 20_000);
-        out.push({ where: `Page ${p.page}`, page: p.page, text: kept });
+        /* (what is written beside a page is found too, each apart: its notes, and what is ticked in its form) */
+        for (const [where, words] of [['', joinSplitWords(p.lines.join('\n'))], [', form', p.form?.join('\n') ?? ''], [', comments', p.comments?.join('\n') ?? '']]) {
+          if (!words.trim()) continue;
+          const text = words.replace(/\s+/g, ' ').slice(0, 2_000_001 - total);
+          out.push({ where: `Page ${p.page}${where}`, page: p.page, text }); if ((total += text.length) > 2_000_000) break;
+        }
         /* (at most 2 million letters a file are kept, as for Word and Excel: memory stays small with many big files) */
-        if ((total += kept.length) > 2_000_000) { out.push({ where: 'Note', text: `Only the first ${p.page} pages are in the index.` }); return out; }
+        if (total > 2_000_000) { out.push({ where: 'Note', text: `Only the first ${p.page} pages are in the index.` }); return out; }
       }
-      from += got.pages.length || AT_ONCE;
+      from += got.pages.length || atOnce;
     }
     // a longer PDF is indexed to page 1000, and that is said where it is found
     if (out.pages! > 1000) out.push({ where: 'Note', text: `Only the first 1,000 of ${out.pages} pages are in the index.` });
-    if (lost) out.push({ where: 'Note', text: `${lost} of its pages could not be read.` });
+    lostNote(lost);
     return out;
   } catch (e) { if ((e as { code?: string }).code === 'cancelled' && !signal?.aborted) throw new Stopped(); throw e; }
   finally { clearInterval(watch); signal?.removeEventListener('abort', off); }
@@ -498,7 +507,7 @@ async function update(status: (s: string) => void, asked: () => boolean, full = 
           if (removedFolders.has(folder)) break;
           /* a scanned PDF (no words on its first pages) is read from its pictures when Read scanned pages is on */
           let ocr = false;
-          if (!named && /\.pdf$/i.test(f.path) && ocrOn() && units.slice(0, 2).reduce((n, u) => n + u.text.trim().length, 0) < 80) {
+          if (!named && /\.pdf$/i.test(f.path) && ocrOn() && units.filter(u => !u.where.includes(',')).slice(0, 2).reduce((n, u) => n + u.text.trim().length, 0) < 80) {
             const got = await ocrUnits(buf, stop, status, baseName(f.path)); if (got.length) { units.splice(0, units.length, ...withOcr(units, got)); ocr = true; }
           }
           const seen = old ? [...(old.seen ?? []), { modified: old.modified, size: old.size }].slice(-12) : undefined;

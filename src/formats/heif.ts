@@ -19,6 +19,8 @@ export interface Heif {
   smaller: { id: number; w: number; h: number }[];
   /** pictures in the file besides the main one, its tiles, its small copy and what can be seen through */
   others: number;
+  /** it keeps a layer that makes it brighter on an HDR screen */
+  gain?: true;
 }
 interface Box { type: string; body: number; end: number }
 
@@ -63,6 +65,8 @@ export function readHeif(b: Uint8Array): Heif | null {
     /* an item's size and how it is turned and mirrored, in the order given; [x from x, x from y, y from x, y from y] */
     const shown = (mine: Box[]) => {
       let m = [1, 0, 0, 1], w = 0, h = 0, crop: Heif['crop'];
+      /* where a point of the picture as turned so far is in the stored one (a crop may come after a turn) */
+      let back = (x: number, y: number): [number, number] => [x, y];
       for (const p of mine) {
         const at = p.body;
         if (p.type === 'ispe') { w = uint(at + 4, 4); h = uint(at + 8, 4); }
@@ -72,10 +76,10 @@ export function readHeif(b: Uint8Array): Heif | null {
         if (p.type === 'clap' && p.end - at >= 32) {
           const cw = Math.round(part(0)), ch = Math.round(part(2)), x = Math.floor((w - cw) / 2 + part(4)), y = Math.floor((h - ch) / 2 + part(6));
           /* (one that reaches outside the picture is not followed) */
-          if (cw > 0 && ch > 0 && x >= 0 && y >= 0 && x + cw <= w && y + ch <= h) { crop = { x, y, w: cw, h: ch }; w = cw; h = ch; }
+          if (cw > 0 && ch > 0 && x >= 0 && y >= 0 && x + cw <= w && y + ch <= h) { const was = back, [ax, ay] = was(x, y), [bx, by] = was(x + cw, y + ch); crop = { x: Math.min(ax, bx), y: Math.min(ay, by), w: Math.abs(bx - ax), h: Math.abs(by - ay) }; back = (p, q) => was(p + x, q + y); w = cw; h = ch; }
         }
-        if (p.type === 'irot') for (let k = b[at] & 3; k > 0; k--) { m = [m[2], m[3], -m[0], -m[1]]; [w, h] = [h, w]; }
-        if (p.type === 'imir') m = b[at] & 1 ? [-m[0], -m[1], m[2], m[3]] : [m[0], m[1], -m[2], -m[3]];
+        if (p.type === 'irot') for (let k = b[at] & 3; k > 0; k--) { m = [m[2], m[3], -m[0], -m[1]]; const was = back, W = w; back = (x, y) => was(W - y, x); [w, h] = [h, w]; }
+        if (p.type === 'imir') { const was = back, W = w, H = h, side = b[at] & 1; m = side ? [-m[0], -m[1], m[2], m[3]] : [m[0], m[1], -m[2], -m[3]]; back = side ? (x, y) => was(W - x, y) : (x, y) => was(x, H - y); }
       }
       return { w, h, crop, turn: Math.max(1, ['', '1,0,0,1', '-1,0,0,1', '-1,0,0,-1', '1,0,0,-1', '0,1,1,0', '0,-1,1,0', '0,-1,-1,0', '0,1,-1,0'].indexOf(m.map(x => x + 0).join())) };
     };
@@ -87,8 +91,9 @@ export function readHeif(b: Uint8Array): Heif | null {
     }
     out.smaller = refs.filter(r => r[0] === 'thmb' && r[2] === main && kinds.get(r[1]) === 'hvc1').map(r => ({ id: r[1], ...shown(has(r[1])) }))
       .filter(s => s.w && s.turn === out.turn && Math.abs((s.w * out.h) / (s.h * out.w) - 1) < 0.006).sort((x, y) => x.w - y.w).map(({ id, w, h }) => ({ id, w, h }));
-    const parted = new Set(refs.flatMap(r => (r[0] === 'dimg' ? [r[2]] : r[0] === 'thmb' ? [r[1]] : []))), alpha = (id: number) => has(id).some(p => p.type === 'auxC' && /alpha|auxid:1\0/.test(String.fromCharCode(...b.subarray(p.body + 4, Math.min(p.end, p.body + 80)))));
-    out.others = [...kinds].filter(([id, t]) => id !== main && /^(hvc1|av01|avc1|vvc1|jpeg|grid|iden|iovl)$/.test(t) && !parted.has(id) && !alpha(id)).length;
+    const parted = new Set(refs.flatMap(r => (r[0] === 'dimg' ? [r[2]] : r[0] === 'thmb' ? [r[1]] : []))), is = (id: number, what: RegExp) => has(id).some(p => p.type === 'auxC' && what.test(String.fromCharCode(...b.subarray(p.body + 4, Math.min(p.end, p.body + 80))))), alpha = (id: number) => is(id, /alpha|auxid:1\0/), gain = (id: number) => is(id, /gainmap/i) || kinds.get(id) === 'tmap';
+    if ([...kinds.keys()].some(gain)) out.gain = true;
+    out.others = [...kinds].filter(([id, t]) => id !== main && /^(hvc1|av01|avc1|vvc1|jpeg|grid|iden|iovl)$/.test(t) && !parted.has(id) && !alpha(id) && !gain(id)).length;
     const iloc = one('iloc'), idat = one('idat'), exifId = [...kinds].find(([, t]) => t === 'Exif')?.[0];
     if (iloc && exifId !== undefined) {
       const ver = b[iloc.body], sizes = uint(iloc.body + 4, 2), so = sizes >> 12, sl = (sizes >> 8) & 15, sb = (sizes >> 4) & 15, si = ver ? sizes & 15 : 0, big = ver >= 2;
