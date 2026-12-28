@@ -2,6 +2,8 @@
 // compared line by line like configs. A sheet becomes one line per cell, a drawing one line per box and link, a
 // bank statement one line per entry; binary formats become their readable content (fields, layers, rows), never bytes.
 import type { DPage } from '../draw/model';
+import { kit } from '../app/kit';
+import { photoError } from '../app/photo';
 import { t, tn, currentLang } from '../i18n/i18n';
 
 export const MAX = 60_000;
@@ -87,8 +89,8 @@ async function linesFor(ext: string, name: string, b: Uint8Array, short: (s: str
     return out;
   }
   if (ext === 'psd' || ext === 'psb') {
-    const p = await runReader('psd', b, name);
-    return [`size ${p.w} × ${p.h}`, `colour ${p.mode}, ${p.depth} bits`, ...p.layers.map((l, i) => `layer ${i + 1}: ${l}`)];
+    const p = await kit.photoInfo(b); if (!p.ok) throw photoError(p.error);
+    return [`size ${p.width} × ${p.height}`, `colour ${p.details.Colour}, ${p.details.Depth} bits`, ...p.details.Layers.split('\n').filter(Boolean).map((l, i) => `layer ${i + 1}: ${l}`)];
   }
   if (['sav', 'zsav', 'dta'].includes(ext)) {
     const d = await runReader('stats', b, name);
@@ -122,14 +124,11 @@ async function linesFor(ext: string, name: string, b: Uint8Array, short: (s: str
     return [...r.people.slice(1).map(x => `person ${x.slice(1).join(' | ')}`), ...r.families.slice(1).map(x => `family ${x.slice(1).join(' | ')}`)].sort();
   }
   if (ext === 'camt' || ext === 'camt053') return (await runReader('camt', b, name)).rows.slice(1).map(r => r.join(' | '));
-  if (ext === 'png' || ext === 'jpg' || ext === 'jpeg' || ['cr2', 'cr3', 'nef', 'nrw', 'arw', 'dng', 'orf', 'rw2', 'raf', 'pef', 'srw'].includes(ext)) {
+  if (ext === 'png' || ext === 'jpg' || ext === 'jpeg' || ['heic', 'heif', 'hif', 'cr2', 'cr3', 'nef', 'nrw', 'arw', 'dng', 'orf', 'rw2', 'raf', 'pef', 'srw'].includes(ext)) {
     const { sha } = await import('./hash');
     const out = [`bytes ${b.length}`, `sha256 ${await sha('SHA-256', b)}`];
-    try {
-      const { readExif } = await import('../formats/exif');
-      const ex = ['png'].includes(ext) ? null : (ext === 'jpg' || ext === 'jpeg' ? readExif(b) : (await runReader('raw', b, name)).exif);
-      if (ex) out.push(...Object.entries(ex as Record<string, unknown>).filter(([, v]) => typeof v === 'string' || typeof v === 'number').map(([k, v]) => `${k}: ${v}`));
-    } catch { /* a picture without readable details is compared by its bytes */ }
+    /* (a picture without readable details is compared by its bytes) */
+    const i = await kit.photoInfo(b); if (i.ok) out.push(...Object.entries(i.details).map(([k, v]) => `${k}: ${v}`));
     return out;
   }
   return null;

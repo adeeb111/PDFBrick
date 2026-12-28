@@ -36,11 +36,14 @@ function unpack(packed: Uint8Array, room: number): Uint8Array {
   return out;
 }
 
+const ENCRYPT = /\/Encrypt\s*(?:\d+\s+\d+\s+R|<<)/;
+/** Whether a PDF has a password: to open it, or only one that limits printing and the like. */
+export const pdfLocked = (bytes: Uint8Array) => ENCRYPT.test(textOf(bytes));
 /** The marks of a PDF's bytes (0: none). */
 export function pdfMarks(bytes: Uint8Array): number {
   const s = textOf(bytes);
   let marks = 0;
-  if (/\/Encrypt\s*(?:\d+\s+\d+\s+R|<<)/.test(s)) marks |= LOCKED;
+  if (ENCRYPT.test(s)) marks |= LOCKED;
   /* (a signature's byte range is never packed: it points at places in the file itself) */
   if (/\/ByteRange\s*\[/.test(s)) marks |= SIGNED;
   marks = look(s, marks);

@@ -22,6 +22,8 @@ PDFBrick ships the packages below (production dependencies, exact versions, from
 | @formulajs/formulajs | 4.6.1 | MIT |
 | @jridgewell/gen-mapping | 0.3.13 | MIT |
 | @jridgewell/remapping | 2.3.5 | MIT |
+| @jsquash/avif | 2.1.1 | Apache-2.0 |
+| @jsquash/webp | 1.5.0 | Apache-2.0 |
 | @pdf-lib/fontkit | 1.1.1 | MIT |
 | @pdf-lib/standard-fonts | 1.0.0 | MIT |
 | @pdf-lib/upng | 1.0.1 | MIT |
@@ -73,6 +75,7 @@ PDFBrick ships the packages below (production dependencies, exact versions, from
 | is-url | 1.2.4 | MIT |
 | jsqr | 1.4.0 | Apache-2.0 |
 | jstat | 1.9.6 | MIT |
+| libheif-js | 1.23.7 | LGPL-3.0 |
 | locate-character | 3.0.0 | MIT |
 | magic-string | 0.30.21 | MIT |
 | marked | 15.0.12 | MIT |
@@ -118,6 +121,27 @@ PDFBrick ships the packages below (production dependencies, exact versions, from
 | Patrick Hand, Kalam, Caveat (handwriting; Kalam and Caveat cut down to Latin and punctuation, as WOFF2) | `public/fonts/` | SIL Open Font License 1.1 (`public/fonts/OFL-PatrickHand.txt`, `OFL-Kalam.txt`, `OFL-Caveat.txt`) |
 | Natural Earth map shapes (countries; provinces and states of Canada, the United States, India, China; divisions of Bangladesh), simplified by `scripts/geo.py` | `src/viz/geo-*.json` | Public domain (naturalearthdata.com) |
 | Tesseract OCR engine (tesseract.js-core) and the trained data for the 21 OCR languages (tessdata best_int) | `public/ocr/` | Apache-2.0 |
+
+## Photo decoders
+
+`libheif-bundle-*.mjs` opens iPhone photos (HEIC). It is libheif 1.23.7 with libde265 in it, built as WebAssembly,
+Copyright (c) Dirk Farin and struktur AG, licensed under the GNU Lesser General Public License version 3 (libheif, libde265).
+It is the file `libheif-wasm/libheif-bundle.mjs` of the npm package libheif-js 1.23.7, unchanged, and a file of its own in
+the app (`assets/`) and in the kit (`parts/`), loaded only when such a photo is opened: it can be replaced by another build
+of libheif with the same functions. Its licence text is beside it (`libheif-LICENSE.txt`). Source code:
+- libheif: https://github.com/strukturag/libheif, tag v1.23.7
+- libde265: https://github.com/strukturag/libde265
+- the scripts it is built with: https://github.com/catdad-experiments/libheif-emscripten (release v1.23.7) and
+  https://github.com/catdad-experiments/libheif-js
+
+`avif_dec-*.wasm` and `webp_dec-*.wasm` open AVIF and WebP. They are the decoders of the Squoosh project, Copyright Google
+Inc., Apache License 2.0, from @jsquash/avif and @jsquash/webp, unchanged. In them:
+
+| What | From | Licence |
+| --- | --- | --- |
+| libwebp (the WebP decoder) | Copyright (c) 2010 Google Inc., https://github.com/webmproject/libwebp | BSD-3-Clause |
+| libavif | Copyright 2019 Joe Drago, https://github.com/AOMediaCodec/libavif | BSD-2-Clause |
+| libaom (the AV1 decoder in libavif) | Copyright (c) 2016 Alliance for Open Media, https://aomedia.googlesource.com/aom | BSD-2-Clause |
 
 ## Ideas and code adapted from other projects
 

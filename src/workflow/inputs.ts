@@ -6,7 +6,7 @@ import { PDFDocument, StandardFonts, rgb, type PDFPage, type PDFName, type PDFOp
 import type { EmbeddedFont as EF } from '../text/embed';
 import { t } from '../i18n/i18n';
 
-const PICTURE = /\.(png|jpe?g|webp|gif|bmp)$/i, SHEET = /\.(xlsx|xlsm|csv|tsv)$/i, OFFICE = /\.(docx?|pptx?|ppsx?|odt|odp|ods|rtf|xls)$/i;
+const PICTURE = /\.(png|jpe?g|webp|gif|bmp|hei[cf]|hif)$/i, SHEET = /\.(xlsx|xlsm|csv|tsv)$/i, OFFICE = /\.(docx?|pptx?|ppsx?|odt|odp|ods|rtf|xls)$/i;
 const TEXT = /\.(txt|log|cfg|conf|ini|md|markdown|json|xml|yaml|yml|csv|cli|text)$/i;
 const HTML = /\.(html?|xhtml)$/i;
 

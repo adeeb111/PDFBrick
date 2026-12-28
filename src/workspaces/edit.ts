@@ -2227,6 +2227,7 @@ function pasteOnSlide(e: ClipboardEvent) {
 }
 
 async function toDataUri(file: Blob): Promise<string | null> {
+  try { file = await (await import('../app/photo')).forPage(file); } catch { toast(t('That picture could not be read.'), 'bad'); return null; }
   if (isAnimated(new Uint8Array(await file.arrayBuffer()))) toast(t('That picture is animated: its first frame is kept here.'));
   if (file.size > 8 * 1024 * 1024) { toast(t('That picture is larger than 8 MB.'), 'bad'); return null; }
   const url = URL.createObjectURL(file);
@@ -2396,7 +2397,7 @@ function dropOwn(b: Brick, e: DragEvent) {
 
 function pickPicture(camera = false) {
   const input = document.createElement('input');
-  input.type = 'file'; input.accept = 'image/png,image/jpeg,image/webp,image/gif,image/svg+xml';
+  input.type = 'file'; input.accept = 'image/png,image/jpeg,image/webp,image/gif,image/svg+xml,.heic,.heif';
   if (camera) { input.accept = 'image/*'; input.setAttribute('capture', 'environment'); }
   input.onchange = async () => {
     const f = input.files?.[0]; if (!f) return;

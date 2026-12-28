@@ -3,6 +3,7 @@ import { defineConfig } from 'vite';
 import { readFileSync, readdirSync } from 'fs';
 import { fileURLToPath } from 'url';
 import { knows } from './scripts/knows.mjs';
+import { libheifLicence } from './scripts/libheif-licence.mjs';
 
 const version = JSON.parse(readFileSync(new URL('./package.json', import.meta.url), 'utf8')).version as string;
 /** Fonts PDFBrick Web fetches only when text needs them: not in the first-visit offline download. */
@@ -16,7 +17,7 @@ export default defineConfig({
   // same version until a release)
   define: { __APP_VERSION__: JSON.stringify(version), __APP_BUILD__: JSON.stringify(build()) },
   // PDFBrick Web: the list of the app's own files, so the offline cache can take them all on the first visit
-  plugins: [knowsPlugin(), {
+  plugins: [knowsPlugin(), libheifLicence('assets'), {
     name: 'offline-list',
     generateBundle(_: unknown, bundle: Record<string, unknown>) {
       // the Chinese, Korean and symbol fonts (14 MB) are left out: fetched (and then kept) only when text needs them

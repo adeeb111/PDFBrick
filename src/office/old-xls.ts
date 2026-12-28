@@ -3,7 +3,7 @@
 // written out keeps what it last gave; its charts and pictures are in old-xls-draw.ts. Macros are left out, and all that is left out is said.
 import { zipSync, strToU8 } from 'fflate';
 import { rootStreams } from '../tools/convert/office-doc';
-import { Locked, type Old } from './old-office';
+import { Locked, type Old } from './old-locked';
 import { imageDefault } from './metafile';
 import { chartPart, pictureStore, sheetDrawing, type Seen, type Tools } from './old-xls-draw';
 

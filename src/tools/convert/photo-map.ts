@@ -1,40 +1,30 @@
 // Photos on a map: where each photo was taken (the GPS the phone or camera saved in it), drawn as a small copy of the
-// photo at its place, joined in the order taken. JPEG, HEIC and camera RAW. Photos are only read; nothing goes online.
+// photo at its place, joined in the order taken. Every kind of photo the kit reads. Photos are only read; nothing goes online.
 import type { ToolContext } from '../types';
-import { readPhotoExif, takenUtc } from '../../formats/exif';
-import { photoMapClip, placeOf, type PhotoSpot } from '../../formats/photo-map';
-import { RAW, jpegsIn } from '../../formats/raw';
+import { takenUtc } from '../../formats/exif';
+import { photoMapClip, type PhotoSpot } from '../../formats/photo-map';
+import { PHOTO_ACCEPT } from '../../formats/registry';
+import { kit } from '../../app/kit';
+import { photoCanvas } from '../../app/photo';
 import { t, tn } from '../../i18n/i18n';
 
 const MAX = 300;
 
-/** A small JPEG of the photo (data URL) for the drawing, or nothing when this PC cannot show the format. */
-async function thumb(bytes: Uint8Array, name: string): Promise<{ src: string; w: number; h: number } | null> {
-  let pic = bytes;
-  if (RAW.test(name)) {
-    // the camera's own preview inside the RAW file: the smallest one big enough
-    const js = jpegsIn(bytes, 12).filter(j => j.len > 12000).sort((a, b) => a.len - b.len);
-    if (!js.length) return null;
-    pic = bytes.subarray(js[0].at, js[0].at + js[0].len);
-  }
-  try {
-    const bmp = await createImageBitmap(new Blob([pic as BlobPart]), { resizeWidth: 192, resizeQuality: 'medium' });
-    const c = document.createElement('canvas'); c.width = bmp.width; c.height = bmp.height;
-    c.getContext('2d')!.drawImage(bmp, 0, 0); bmp.close();
-    return { src: c.toDataURL('image/jpeg', 0.78), w: c.width, h: c.height };
-  } catch { return null; }   /* HEIC where Windows cannot open it: a camera mark stands in */
+/** A small JPEG of the photo (data URL) for the drawing, or nothing when it cannot be read: a camera mark stands in. */
+async function thumb(bytes: Uint8Array): Promise<{ src: string; w: number; h: number } | null> {
+  try { const { canvas: c } = await photoCanvas(bytes, 192, { paper: true }); return { src: c.toDataURL('image/jpeg', 0.78), w: c.width, h: c.height }; } catch { return null; }
 }
 
 export async function run(ctx: ToolContext) {
-  const files = await ctx.pickFiles('image/jpeg,.jpg,.jpeg,.heic,.heif,.png,.tif,.tiff,.cr2,.cr3,.nef,.nrw,.arw,.srf,.sr2,.dng,.orf,.rw2,.raf,.pef,.srw', true);
+  const files = await ctx.pickFiles(PHOTO_ACCEPT, true);
   if (!files.length) return;
   const spots: PhotoSpot[] = [], missing: string[] = [];
-  for (const f of files.slice(0, MAX)) {
-    const e = readPhotoExif(f.bytes), at = placeOf(e.Place);
+  const some = files.slice(0, MAX); let done = 0;
+  /* (the kit reads two at a time) */
+  const read = async (f: (typeof files)[number]) => { const i = await kit.photoInfo(f.bytes), at = i.ok ? i.place : undefined, small = at ? await thumb(f.bytes) : null; ctx.step?.(++done / some.length, t('Photo {n} of {total}', { n: done, total: some.length })); return { f, e: i.ok ? i.details : {}, at, t: small }; };
+  for (let k = 0; k < some.length; k += 4) for (const { f, e, at, t } of await Promise.all(some.slice(k, k + 4).map(read))) {
     if (!at) { missing.push(f.name); continue; }
-    const t = await thumb(f.bytes, f.name);
-    spots.push({ name: f.name, lat: at[0], lon: at[1], taken: e.Taken || e['GPS time'], utc: takenUtc(e), alt: e.Altitude, thumb: t?.src, tw: t?.w, th: t?.h });
-    if (spots.length % 10 === 0) await new Promise(r => setTimeout(r));
+    spots.push({ name: f.name, lat: at.lat, lon: at.lon, taken: e.Taken || e['GPS time'], utc: takenUtc(e), alt: e.Altitude, thumb: t?.src, tw: t?.w, th: t?.h });
   }
   // what was placed, what had no place, and what was not read at all (past the limit) are said apart
   const over = Math.max(0, files.length - MAX), overNote = over ? ` ${tn(over, '{n} photo was not read: {max} at a time; pick the rest on their own.', '{n} photos were not read: {max} at a time; pick the rest on their own.', { max: MAX })}` : '';

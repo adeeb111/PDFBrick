@@ -1,18 +1,19 @@
 // A drawing page turned into simple primitives. The editor draws them as SVG and the PDF
 // flattener writes the same primitives as vector PDF, so what you see is what gets saved.
-import { StandardFontEmbedder, StandardFonts } from 'pdf-lib';
+import { textWidth } from './measure';
 import { styled, bow, usedTypes } from './linktypes';
-import { bbOf, type BB, type DPage, type DBox, type DInk, type DLink, type DTable } from './model';
+import { bbOf, type BB } from './base';
+import type { DPage, DBox, DInk, DLink, DTable } from './model';
 import { elbowRoute, slantOf, straightRoute, type Pt, type Route } from './geometry';
-import { locale } from '../i18n/i18n';
+import { locale } from '../i18n/say';
 import { GLYPH, GFILL, GHOLE, GTOP } from './glyphs';
 import './device-sets'; /* the Developer pack's icons join GLYPH */
 
 /** op: how solid a shape's outline and fill are (0 to 1; none: solid), as SVG's fill- and stroke-opacity and the
  *  PDF's ca and CA draw it. */
 export type Prim = ({ op?: number }) & (
-  | { t: 'rect'; id: string; x: number; y: number; w: number; h: number; r: number; stroke: string; fill: string | null; sw: number; double?: boolean }
-  | { t: 'ellipse'; id: string; cx: number; cy: number; rx: number; ry: number; stroke: string; fill: string | null; sw: number }
+  | { t: 'rect'; id: string; x: number; y: number; w: number; h: number; r: number; stroke: string; fill: string | null; sw: number; double?: boolean; /** a dashed outline (the kit's guesses) */ dash?: 'dash' }
+  | { t: 'ellipse'; id: string; cx: number; cy: number; rx: number; ry: number; stroke: string; fill: string | null; sw: number; dash?: 'dash' }
   | { t: 'poly'; id: string; pts: Pt[]; stroke: string; sw: number; dash?: 'dash' | 'dot'; arrowEnd?: boolean; arrowStart?: boolean; alpha?: number; smooth?: boolean; /** ends cut square, not round */ butt?: boolean; fill?: string; /** closed outlines cut out of the fill (even-odd) */ holes?: Pt[][] }
   | { t: 'text'; id: string; x: number; y: number; s: string; size: number; color: string; bold?: boolean; anchor: 'start' | 'middle'; mono?: boolean }
   | { t: 'image'; id: string; x: number; y: number; w: number; h: number; src: string }
@@ -110,26 +111,6 @@ export function linkRoute(p: DPage, l: DLink, ctx?: RouteCtx): Route | null {
     if (best && !bestN) break;
   }
   return best ? { pts: best, mid: best[15], axis: null } : r;
-}
-
-type FontName = Parameters<typeof StandardFontEmbedder.for>[0];
-const fonts = { reg: StandardFontEmbedder.for(StandardFonts.Helvetica as unknown as FontName), bold: StandardFontEmbedder.for(StandardFonts.HelveticaBold as unknown as FontName) };
-const charW = new Map<string, number>();
-/** How wide a line is in the font the PDF draws box text in (Helvetica), letter by letter as the PDF places them;
- *  a letter that font lacks counts as 0.6 em, a wide letter (Chinese, Japanese, Korean) as 1 em. */
-export function textWidth(t: string, size: number, bold = true): number {
-  let n = 0;
-  for (const ch of t) {
-    const key = (bold ? 'b' : 'r') + ch;
-    let w = charW.get(key);
-    if (w === undefined) {
-      if (/[\u1100-\u115F\u2E80-\uA4CF\uAC00-\uD7A3\uF900-\uFAFF\uFF00-\uFF60]/.test(ch)) w = 1;
-      else { try { w = (bold ? fonts.bold : fonts.reg).widthOfTextAtSize(ch, 1); } catch { w = 0.6; } }
-      charW.set(key, w);
-    }
-    n += w;
-  }
-  return n * size;
 }
 
 function boxPrims(b: DBox, ink: string): Prim[] {
@@ -431,7 +412,7 @@ function arrowHead(a: Pt, b: Pt, size: number) {
   const p2 = { x: b.x - s * Math.cos(ang + 0.45), y: b.y - s * Math.sin(ang + 0.45) };
   return [p1, b, p2];
 }
-export { arrowHead };
+export { arrowHead, textWidth };
 
 export function polyPath(pts: Pt[], smooth?: boolean): string {
   if (!pts.length) return '';
@@ -448,9 +429,10 @@ export function toSvg(prims: Prim[], selected: Set<string> = new Set()): string 
     const sel = selected.has(p.id);
     const data = `data-id="${esc(p.id)}"`;
     const fo = p.op !== undefined && p.op < 1 ? ` fill-opacity="${p.op}" stroke-opacity="${p.op}"` : '';
+    const dashed = (p.t === 'rect' || p.t === 'ellipse') && p.dash ? ' stroke-dasharray="6 4"' : '';
     if (p.t === 'rect') {
       const inner = p.double ? `<rect x="${p.x + 3}" y="${p.y + 3}" width="${Math.max(0, p.w - 6)}" height="${Math.max(0, p.h - 6)}" rx="${Math.max(0, p.r - 3)}" fill="none" stroke="${p.stroke}" stroke-width="0.6"${fo} pointer-events="none"/>` : '';
-      return `<rect ${data} x="${p.x}" y="${p.y}" width="${p.w}" height="${p.h}" rx="${p.r}" fill="${p.fill ?? 'none'}" stroke="${p.stroke}" stroke-width="${p.sw}"${fo}${sel ? ' class="sel"' : ''}/>${inner}`;
+      return `<rect ${data} x="${p.x}" y="${p.y}" width="${p.w}" height="${p.h}" rx="${p.r}" fill="${p.fill ?? 'none'}" stroke="${p.stroke}" stroke-width="${p.sw}"${dashed}${fo}${sel ? ' class="sel"' : ''}/>${inner}`;
     }
     if (p.t === 'glyph') {
       const k = p.size / 24, tr = `transform="translate(${p.x} ${p.y}) scale(${k})"`;
@@ -458,7 +440,7 @@ export function toSvg(prims: Prim[], selected: Set<string> = new Set()): string 
         : `<path d="${p.d}" fill="none" stroke="${p.color}" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" vector-effect="none"/>`;
       return `<g ${data} ${tr}${p.op !== undefined && p.op < 1 ? ` opacity="${p.op}"` : ''}><rect width="24" height="24" fill="transparent"/>${body}</g>${sel ? `<rect x="${p.x - 3}" y="${p.y - 3}" width="${p.size + 6}" height="${p.size + 6}" rx="4" fill="none" class="sel" pointer-events="none"/>` : ''}`;
     }
-    if (p.t === 'ellipse') return `<ellipse ${data} cx="${p.cx}" cy="${p.cy}" rx="${p.rx}" ry="${p.ry}" fill="${p.fill ?? 'none'}" stroke="${p.stroke}" stroke-width="${p.sw}"${fo}${sel ? ' class="sel"' : ''}/>`;
+    if (p.t === 'ellipse') return `<ellipse ${data} cx="${p.cx}" cy="${p.cy}" rx="${p.rx}" ry="${p.ry}" fill="${p.fill ?? 'none'}" stroke="${p.stroke}" stroke-width="${p.sw}"${dashed}${fo}${sel ? ' class="sel"' : ''}/>`;
     if (p.t === 'image') return `<image ${data} x="${p.x}" y="${p.y}" width="${p.w}" height="${p.h}" href="${esc(p.src)}" preserveAspectRatio="none"/>${sel ? `<rect x="${p.x}" y="${p.y}" width="${p.w}" height="${p.h}" fill="none" class="sel" pointer-events="none"/>` : ''}`;
     if (p.t === 'frame') return `<foreignObject ${data} x="${p.x}" y="${p.y}" width="${p.w}" height="${Math.max(p.h, 10)}"><div xmlns="http://www.w3.org/1999/xhtml" class="ork-frame" style="width:${p.w}px;${p.fill ? `background:${p.fill};` : ''}${p.border ? `outline:0.75px solid ${p.border};` : ''}">${p.html}</div></foreignObject>${sel ? `<rect x="${p.x}" y="${p.y}" width="${p.w}" height="${p.h}" fill="none" class="sel" pointer-events="none"/>` : ''}`;
     if (p.t === 'run') return `<text ${data} x="${p.x}" y="${p.y}" font-size="${p.size}" fill="${p.color}" font-family="${esc(p.font.split('|')[0])}">${esc(p.s)}</text>`;

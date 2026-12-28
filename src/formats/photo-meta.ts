@@ -244,3 +244,38 @@ export function cleanPicture(b: Uint8Array): Uint8Array {
   }
   return b;
 }
+
+/** A JPEG that is damaged inside, put in order so that what comes after the damage is shown too; null when it needs
+ *  nothing, or cannot be helped. Its picture data is in short pieces with numbered marks (0 to 7, over and over)
+ *  between them: PDFium stops at the first wrong number. A missing piece is left empty, one too many is left out. */
+export function mendJpeg(b: Uint8Array): Uint8Array | null {
+  let i = 2, every = 0, marks = 0, plain = false;
+  for (; i + 4 < b.length && b[i] === 0xFF; i += 2 + ((b[i + 2] << 8) | b[i + 3])) {
+    const m = b[i + 1]; if (m === 0xDD) every = (b[i + 4] << 8) | b[i + 5];
+    if (m === 0xC0 || m === 0xC1) { plain = true; let x = 1, y = 1; if (b[i + 9] > 1) for (let k = 0; k < b[i + 9]; k++) { x = Math.max(x, b[i + 11 + k * 3] >> 4); y = Math.max(y, b[i + 11 + k * 3] & 15); } marks = Math.ceil(((b[i + 7] << 8) | b[i + 8]) / 8 / x) * Math.ceil(((b[i + 5] << 8) | b[i + 6]) / 8 / y); }
+    if (m === 0xDA) break;
+  }
+  if (!plain || !every || b[i + 1] !== 0xDA) return null;
+  const start = i + 2 + ((b[i + 2] << 8) | b[i + 3]), out: Uint8Array[] = [b.subarray(0, start)]; let from = start, next = 0, wrong = false, seen = 0;
+  for (i = start; i + 1 < b.length; i++) {
+    if (b[i] !== 0xFF) continue; const m = b[i + 1]; if (m === 0 || m === 0xFF) continue;
+    if (m >= 0xD0 && m <= 0xD7) {
+      const gap = (m - 0xD0 - next) & 7;
+      if (gap > 4) { wrong = true; from = i + 2; }
+      else { out.push(b.subarray(from, i)); for (let k = 0; k <= gap; k++, seen++, next = (next + 1) & 7) out.push(Uint8Array.of(0xFF, 0xD0 + next)); if (gap) wrong = true; from = i + 2; }
+      i++; continue;
+    }
+    /* (the end, or another run of picture data: not this kind) */
+    if (m === 0xDA) return null;
+    /* (an end with more of the picture after it is none) */
+    if (m === 0xD9 && (seen >= Math.ceil(marks / every) - 1 || !moreAfter(b, i + 2, next))) break;
+    wrong = true; out.push(b.subarray(from, i)); from = i + 2; i++;
+  }
+  if (!wrong) return null;
+  out.push(b.subarray(from)); const all = new Uint8Array(out.reduce((n, x) => n + x.length, 0)); let o = 0; for (const x of out) { all.set(x, o); o += x.length; } return all;
+}
+/** Whether the numbered marks go on from here, before any other picture begins. */
+function moreAfter(b: Uint8Array, at: number, next: number): boolean {
+  for (let i = at; i + 1 < b.length; i++) if (b[i] === 0xFF && b[i + 1] && b[i + 1] !== 0xFF) return b[i + 1] >= 0xD0 && b[i + 1] <= 0xD7 && ((b[i + 1] - 0xD0 - next) & 7) <= 1;
+  return false;
+}

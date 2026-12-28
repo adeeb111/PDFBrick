@@ -40,7 +40,7 @@ const RULES: Partial<Record<Cat, [RegExp, number][]>> = {
   book: [[/\bisbn\b/, 3], [/\b(chapter (1|one|i)\b|table of contents|preface|foreword|all rights reserved)/, 2], [/\bchapter \d+\b/, 1]],
   manual: [[/\b(user (guide|manual)|owner'?s manual|installation guide|mode d'emploi|manual de usuario|bedienungsanleitung)\b/, 3], [/\b(troubleshooting|specifications|safety instructions|warranty)\b/, 2]],
 };
-const BY_TYPE: [RegExp, Cat][] = [[/\.(pptx|ppt|pps|ppsx|odp|key)$/i, 'slides'], [/\.(xlsx|xlsm|xls|ods|numbers|csv|tsv)$/i, 'sheet'], [/\.(png|jpe?g|webp)$/i, 'picture'], [/\.epub$/i, 'book'],
+const BY_TYPE: [RegExp, Cat][] = [[/\.(pptx|ppt|pps|ppsx|odp|key)$/i, 'slides'], [/\.(xlsx|xlsm|xls|ods|numbers|csv|tsv)$/i, 'sheet'], [/\.(png|jpe?g|webp|hei[cf]|hif)$/i, 'picture'], [/\.epub$/i, 'book'],
   [/\.(html?|xhtml|css|scss)$/i, 'web'], [/\.(js|mjs|cjs|ts|tsx|jsx|py|ipynb|java|kt|c|h|cpp|hpp|cs|go|rs|rb|php|swift|sh|ps1|bat|sql|ya?ml|toml|json|xml|ini|cfg|conf|r|lua|dart|vue)$/i, 'code']];
 /* plain text: sorted by its words like a document, else Notes and text */
 const TEXT = /\.(txt|md|log)$/i;

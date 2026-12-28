@@ -9,8 +9,8 @@ vi.mock('../src/engine/text-chars', async orig => {
   useWasm(async () => new Uint8Array(readFileSync('node_modules/@embedpdf/pdfium/dist/pdfium.wasm')));
   return { ...m, closeChars: () => {}, charRunsOf: async (key: string, bytes: Uint8Array, page: number, stand?: boolean) => { const r = await readPage({ id: 1, key, bytes, page } as never); return r.page ? m.runsFrom(r.page, r.fonts, key, bytes, page, stand) : null; } };
 });
-/* (a PDF's page text is read in a worker, which is not here) */
-vi.mock('../src/search/folders', async orig => { const m = await orig<typeof import('../src/search/folders')>(); return { ...m, wordsWithin: async (n: string, b: Uint8Array, ms: number) => (n.endsWith('.pdf') ? [{ page: 1, where: 'Page 1', text: 'Visitor form' }] : m.wordsWithin(n, b, ms)) }; });
+/* (the kit's worker is not here: its work is done in the test itself) */
+vi.mock('../src/app/kit', async () => ({ kit: (await import('../kit/src/client')).makeKit() }));
 vi.mock('../src/tools/optimize/ocr', () => ({ recognise: async () => new Map([[0, [['Coffee', 10, 10, 95], ['3.50', 200, 10, 95], ['Bagel', 10, 30, 95], ['2.25', 200, 30, 40]].map(([s, x, y, c]) => ({ s, x, y, w: String(s).length * 6, h: 12, c }))]]) }));
 import { PDFDocument, PDFName, PDFString, PDFRawStream, StandardFonts, degrees, decodePDFRawStream, type PDFFont, type PDFPage } from 'pdf-lib';
 import { nodeRenderer } from './helpers/node-pdfium';
@@ -163,7 +163,7 @@ describe('reading and searching', () => {
     const b = await d.save(), r = await readPages({ name: 'a.pdf', bytes: b }, { pages: '', find: '', most: 9999, seconds: 9 });
     expect(r.text).toContain('full_name: Annika Berg'); expect(r.text).not.toContain('left_empty'); expect(r.read).toEqual([1, 2]);
     expect((await readPages({ name: 'a.pdf', bytes: b }, { pages: '2', find: '', most: 9999, seconds: 9 })).text).not.toContain('Annika');
-    expect((await findWords({ name: 'a.pdf', bytes: b }, 'annika')).hits.map(h => h.where)).toEqual(['Form answers']);
+    expect((await findWords({ name: 'a.pdf', bytes: b }, 'annika')).hits.map(h => h.where)).toEqual(['Form answers', 'Page 1']);
   });
   it('a file cut short is said to be damaged', async () => {
     await expect(readPages({ name: 'a.pdf', bytes: new TextEncoder().encode('%PDF-1.4 cut') }, { pages: '', find: '', most: 99, seconds: 9 })).rejects.toThrow('damaged or cut short');
@@ -257,9 +257,8 @@ describe('a workflow an AI app asks for', () => {
     expect(r.made).toEqual(['All.html.txt', 'a.pdf']); expect(files.has('/out/All.html.txt')).toBe(true);
   });
   it('a long file gives a search what was read of it in its time', async () => {
-    const S = await import('../src/search/folders'), r = { sync: async () => ({ doc: { pages: [1, 2, 3, 4] } }), close: async () => {}, pageText: async (_: string, i: number) => `Zorblat ${i}` } as unknown as Renderer;
-    let n = 0;
-    const u = await S.pdfUnits('x', new Uint8Array(1), undefined, undefined, r, () => ++n > 1).catch(e => e as Error);
-    expect(Array.isArray(u) ? u[u.length - 1].text : String(u)).toMatch(/Only the first 1 pages were read/);
+    const S = await import('../src/search/folders'), d = await PDFDocument.create(), f = await d.embedFont(StandardFonts.Helvetica); for (let i = 0; i < 120; i++) d.addPage([612, 792]).drawText(`Zorblat ${i}`, { x: 50, y: 700, font: f });
+    const u = await S.pdfUnits('x', await d.save(), undefined, undefined, 0.5).catch(e => e as Error);
+    expect(Array.isArray(u) ? u[u.length - 1].text : String(u)).toMatch(/Only the first [1-9]\d? pages were read/);
   });
 });

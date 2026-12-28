@@ -3,7 +3,8 @@
 // the archive's own directory; fflate unpacks each entry into a buffer of exactly that size, so a directory that lies
 // cannot make an entry grow past it.
 import { unzipSync, type Unzipped } from 'fflate';
-import { t } from '../i18n/i18n';
+import { partName } from './registry';
+import { t } from '../i18n/say';
 
 export interface ZipLimits { maxEntry?: number; maxTotal?: number; /** XML and other text, which takes several times its size once read into memory (PB-A11) */ maxText?: number; maxFiles?: number; want?: (name: string) => boolean }
 const MB = 1024 * 1024;
@@ -18,12 +19,12 @@ export function safeUnzip(bytes: Uint8Array, o: ZipLimits = {}): Unzipped {
   const maxEntry = o.maxEntry ?? 256 * MB, maxTotal = o.maxTotal ?? ALL, maxText = o.maxText ?? maxTotal / 2, maxFiles = o.maxFiles ?? 20000;
   let total = 0, words = 0, count = 0, seen = 0;
   // (fflate's own errors carry a code; ours do not, and keep their words)
-  try { return unzipSync(bytes, {
+  try { const got = unzipSync(bytes, {
     filter: f => {
       /* every entry in the directory takes at least 46 bytes: a directory claiming more entries than fit in the file
          (a zip64 end record says up to 4 billion) is damage, refused before it is walked for hours; found by tests/fuzz */
       if (++seen * 46 > bytes.length) throw new Error(t('the file looks damaged or cut short'));
-      if (o.want && !o.want(f.name)) return false;
+      if (o.want && !o.want(partName(f.name))) return false;
       if (++count > maxFiles) throw new TooBig(t('it holds more than {n} files', { n: maxFiles.toLocaleString('en-US') }));
       // packed data grows at most about 1,032 times when unpacked (stored data not at all), and cannot be bigger than
       // the file: sizes beyond that are a damaged directory, not a big file
@@ -35,7 +36,7 @@ export function safeUnzip(bytes: Uint8Array, o: ZipLimits = {}): Unzipped {
       if (total > maxTotal) throw new TooBig(t('it would unpack to more than {mb} MB', { mb: Math.round(maxTotal / MB) }));
       return true;
     },
-  }); } catch (e) { throw unzipError(e); }
+  }); return Object.keys(got).some(n => partName(n) !== n) ? Object.fromEntries(Object.entries(got).map(([n, b]) => [partName(n), b])) : got; } catch (e) { throw unzipError(e); }
 }
 
 /** fflate's own words ("invalid distance", "unexpected EOF") as a plain sentence; our own limits pass through. */

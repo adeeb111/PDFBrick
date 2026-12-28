@@ -4,7 +4,7 @@
 // says the same, so styles stay styles. What is not carried over (text boxes, drawings, comments) is said.
 import { zipSync, strToU8 } from 'fflate';
 import { rootStreams } from '../tools/convert/office-doc';
-import { Locked, type Old } from './old-office';
+import { Locked, type Old } from './old-locked';
 import { bareWmf, blipFile, imageDefault } from './metafile';
 
 const esc = (s: string) => s.replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\ufffe\uffff]/g, '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
@@ -149,6 +149,7 @@ export function readDoc(bytes: Uint8Array): Old {
   const sectAt = new Map<number, string>(), heads: string[] = [];
   /** The text from `a` to `z` as paragraphs and tables. */
   const story = (a: number, z: number, main = false, own?: string): string => {
+    /* (a damaged file may say that it goes on for billions of letters) */ z = Math.min(z, text.length);
     let out = '', row: { xml: string }[] = [], cell = '', rowsNow: Row[] = []; const field: { instr: string; link: boolean; sep: boolean }[] = []; 
     /* (its rows may have their cells at places of their own: the columns are all the places where one starts or ends) */
     const closeTable = () => { if (rowsNow.length) { const at: number[] = []; for (const x of rowsNow.flatMap(r => [r.from, ...r.cells.map(c => c.to)]).sort((p, q) => p - q)) if (!at.length || x - at[at.length - 1] > 14) at.push(x); const near = (x: number) => at.reduce((b, y, i) => (Math.abs(y - x) < Math.abs(at[b] - x) ? i : b), 0), n = at.length - 1; out += `<w:tbl><w:tblPr><w:tblW w:w="0" w:type="auto"/><w:tblLayout w:type="fixed"/></w:tblPr><w:tblGrid>${at.slice(1).map((x, i) => `<w:gridCol w:w="${x - at[i]}"/>`).join('')}</w:tblGrid>${rowsNow.map(r => { let k = near(r.from); const lead = k ? `<w:gridBefore w:val="${k}"/>` : '', cells = r.cells.map(c => { const z = Math.max(k + 1, near(c.to)), span = z - k; k = z; return `<w:tc><w:tcPr><w:tcW w:w="${Math.max(20, c.to - c.from)}" w:type="dxa"/>${span > 1 ? `<w:gridSpan w:val="${span}"/>` : ''}${c.look}</w:tcPr>${c.xml}</w:tc>`; }).join(''); return `<w:tr>${lead || r.head || k < n ? `<w:trPr>${lead}${k < n ? `<w:gridAfter w:val="${n - k}"/>` : ''}${r.head}</w:trPr>` : ''}${cells}</w:tr>`; }).join('')}</w:tbl>`; rowsNow = []; } };

@@ -3,6 +3,7 @@
 // of the open file, restorable) and Imports (each imported file's passport: what came in and what was left out).
 import { state, controller, renderer, refresh } from '../app/state';
 import { esc, $, toast, download } from '../app/dom';
+import { kit } from '../app/kit';
 import { investigate, type Section } from '../inspect/detective';
 import { words, diffWords, alignPages, type Part } from '../inspect/diff';
 import { t, tn, currentLang, timeOfDay, dateTime } from '../i18n/i18n';
@@ -300,11 +301,7 @@ const thumbs = new WeakMap<Uint8Array, Promise<Blob>>();
 function thumbOf(bytes: Uint8Array): Promise<Blob> {
   let p = thumbs.get(bytes);
   if (!p) {
-    p = renderer.withDoc(bytes, async (e, doc) => {
-      const px = await renderer.pixels(e, doc, 0, 0.18);
-      const c = new OffscreenCanvas(px.width, px.height); c.getContext('2d')!.putImageData(new ImageData(new Uint8ClampedArray(px.data), px.width, px.height), 0, 0);
-      return c.convertToBlob({ type: 'image/png' });
-    });
+    p = kit.renderPage(bytes, 1, 160, { timeoutMs: 180_000 }).then(r => { if (!r.ok) throw new Error(r.error.message); return new Blob([r.png as BlobPart], { type: 'image/png' }); });
     thumbs.set(bytes, p); p.catch(() => thumbs.delete(bytes));
   }
   return p;

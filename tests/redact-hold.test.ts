@@ -19,7 +19,7 @@ vi.mock('../src/app/native', async orig => ({
 /* the folder index: one folder with one PDF, read through a stand-in for the page text */
 import './fake-idb';
 const indexedPaths = async () => (await (await import('../src/search/folders')).indexed()).map(e => e.path);
-vi.mock('../src/text/page-text', async orig => ({ ...(await orig<typeof import('../src/text/page-text')>()), pageTextRead: async () => { H.reading?.(); if (H.gate) await H.gate; return H.text; } }));
+vi.mock('../src/app/kit', async () => ({ kit: { ...(await import('../kit/src/client')).makeKit(), pdfReader: () => ({ read: async () => { H.reading?.(); if (H.gate) await H.gate; return { pages: [{ page: 1, lines: [H.text] }], total: 1 }; } }) } }));
 vi.mock('@tauri-apps/api/core', () => ({ invoke: async (cmd: string, o?: { path?: string }) => {
   if (cmd === 'kept_forget') { H.forgot.push(o?.path ?? 'all'); return null; }
   if (cmd === 'search_folders') return ['C:\\Docs'];
@@ -39,8 +39,6 @@ async function redactAt(id: string, path = P) { const rev = await controller.app
 const held = async (p = P) => (await import('../src/secure/redact-hold')).isHeld(p);
 const words = async () => { const F = await import('../src/search/folders'); return [...(await F.filesWords((await F.indexed()).map(e => e.path))).values()].flatMap(e => e.units.map(u => u.text)).join(' '); };
 (renderer as unknown as { sync: unknown }).sync = async () => ({ doc: { pages: [{}] } });
-/* (the index reads PDFs with a reader of its own: the same stand-in) */
-{ const { Renderer } = await import('../src/engine/pdfium'); Object.assign(Renderer.prototype, { sync: async () => ({ doc: { pages: [{}] } }), close: async () => undefined, dispose: () => undefined }); }
 state.prefs.openPdf = 'edit' as never;
 wireController();
 beforeEach(async () => {

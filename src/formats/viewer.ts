@@ -137,18 +137,11 @@ export async function viewDicom(d: Dicom, base: string) {
   });
 }
 
-/** A picture read from a file (Photoshop's flattened picture, a camera's RAW preview) with facts about it beside. */
-export async function viewPicture(base: string, pic: { rgba?: Uint8ClampedArray; w: number; h: number; jpeg?: Uint8Array } | null, facts: [string, string][], note: string, why = '') {
+/** A picture read from a file (an iPhone photo, Photoshop's flattened picture, a camera's RAW preview) with facts about it beside. */
+export async function viewPicture(base: string, pic: HTMLCanvasElement | null, facts: [string, string][], note: string, why = '') {
   const s = shell(base, note), cv = s.stage, g = cv.getContext('2d')!;
   s.side.innerHTML = `<table class="vw-info">${facts.filter(f => f[1]).map(([k, v]) => row(k, v)).join('')}</table>`;
-  let ok = false;
-  if (pic?.rgba) { cv.width = pic.w; cv.height = pic.h; g.putImageData(new ImageData(pic.rgba as Uint8ClampedArray<ArrayBuffer>, pic.w, pic.h), 0, 0); ok = true; }
-  else if (pic?.jpeg) {
-    const url = URL.createObjectURL(new Blob([pic.jpeg.slice().buffer as ArrayBuffer], { type: 'image/jpeg' }));
-    try { const im = new Image(); im.src = url; await im.decode(); cv.width = im.naturalWidth; cv.height = im.naturalHeight; g.drawImage(im, 0, 0); ok = true; }
-    catch { why = why || t('The preview in this file could not be shown.'); }
-    finally { URL.revokeObjectURL(url); }
-  }
+  const ok = !!pic; if (pic) { cv.width = pic.width; cv.height = pic.height; g.drawImage(pic, 0, 0); pic.width = pic.height = 0; }
   cv.classList.add('fit');
   if (!ok) { cv.parentElement!.innerHTML = `<p class="vw-empty">${esc(why || t('There is no picture to show.'))}</p>`; s.wrap.querySelector<HTMLButtonElement>('[data-draw]')!.disabled = true; s.wrap.querySelector<HTMLButtonElement>('[data-png]')!.disabled = true; }
   s.wrap.addEventListener('click', e => {

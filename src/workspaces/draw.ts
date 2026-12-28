@@ -1,3 +1,4 @@
+import { PHOTO_ACCEPT } from '../formats/registry';
 import { ask } from '../app/form';
 import { sendTo, sendButton, docName } from '../app/sendto';
 // Draw workspace: TopoDraw on a PDF page. The page is a locked background; the drawing is
@@ -1019,7 +1020,7 @@ function pasteSpot(): Pt {
 const MAX_PIC_BYTES = 8 * 1024 * 1024;
 function pickPicture() {
   const input = document.createElement('input');
-  input.type = 'file'; input.accept = 'image/png,image/jpeg,image/webp,image/gif,image/svg+xml,.png,.jpg,.jpeg,.webp,.gif,.svg';
+  input.type = 'file'; input.accept = `${PHOTO_ACCEPT},image/svg+xml,.svg`;
   input.onchange = () => { const f = input.files?.[0]; if (f) void addPicture(f, pasteSpot()); };
   input.click();
 }
@@ -1038,7 +1039,7 @@ async function insertChart() {
 async function addPicture(file: Blob, at: Pt) {
   if (file.size > MAX_PIC_BYTES) { toast(t('That picture is larger than 8 MB. Make it smaller and try again.'), 'bad'); return; }
   let src: string, w: number, h: number;
-  try { ({ src, w, h } = await toEmbeddable(file)); }
+  try { ({ src, w, h } = await toEmbeddable(await (await import('../app/photo')).forPage(file, 2400))); }
   catch { toast(t('That picture could not be read.'), 'bad'); return; }
   // fit within a third of the page, keep its shape
   const max = Math.min(pageW, pageH) / 2.5, k = Math.min(1, max / Math.max(w, h));
@@ -1110,7 +1111,8 @@ async function askFromText() {
 async function askMermaid() {
   const { askForm } = await import('../app/form');
   const v = await askForm(t('Diagram from Mermaid'), [{ k: 'area', id: 'src', label: t('Mermaid text'), rows: 10, mono: true, value: ui.lastMermaid, placeholder: 'graph TD\n  A[Start] --> B{Check}\n  B -->|yes| C[Done]' }], t('Add to page'),
-    t('Paste a Mermaid flowchart or sequence diagram. Each box and link becomes a drawing item you can move and edit. Pasting Mermaid text straight onto the page works too.'));
+    t('Paste a Mermaid flowchart or sequence diagram. Each box and link becomes a drawing item you can move and edit. Pasting Mermaid text straight onto the page works too.'),
+    { show: async (value, stop) => (await import('../draw/picture-ui')).mermaidPicture(value('src'), stop) });
   if (v) await insertMermaid(String(v.src));
 }
 async function insertMermaid(text: string) {

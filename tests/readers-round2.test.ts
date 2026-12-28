@@ -5,7 +5,8 @@ import { zipSync, strToU8 } from 'fflate';
 import { mxfileOf, readDrawio, readExcalidraw, readSvgShapes, pathPoints } from '../src/formats/diagrams';
 import { transformOf } from '../src/formats/svg-shapes';
 import { odtToHtml, rtfToHtml, type LeftOut } from '../src/formats/documents';
-import { isMore, sizeOf } from '../src/formats/open-more';
+import { isMore } from '../src/formats/open-more';
+import { photoHead } from '../src/formats/photo-kind';
 import { readWebPage, pictureSize } from '../src/formats/webpage';
 import { pageDoc } from '../src/formats/webpage-doc';
 import { readNumber } from '../src/paper/table';
@@ -122,7 +123,7 @@ describe('RTF and OpenDocument', () => {
 describe('the rest', () => {
   it('a Dockerfile opens as text; picture sizes are read before drawing', () => {
     expect(isMore('Dockerfile', new Uint8Array())).toBe(true); expect(isMore('text', new Uint8Array())).toBe(false);
-    const gif = new Uint8Array(40); gif.set([0x47, 0x49, 0x46, 0x38, 0x39, 0x61, 0x10, 0x27, 0x20, 0x4e]); expect(sizeOf(gif)).toEqual({ w: 10000, h: 20000 });
+    const gif = new Uint8Array(40); gif.set([0x47, 0x49, 0x46, 0x38, 0x39, 0x61, 0x10, 0x27, 0x20, 0x4e]); expect(photoHead(gif, 'gif')).toEqual({ w: 10000, h: 20000 });
   });
   it('an amount with one bracket lost is read and flagged; a list\'s number is not an amount', () => {
     expect(readNumber('12.50)')).toMatchObject({ v: -12.5, bracket: true }); expect(readNumber('12.50 )')).toMatchObject({ v: -12.5 }); expect(readNumber('($12.50')).toMatchObject({ v: -12.5 });

@@ -120,13 +120,9 @@ export interface Transition { kind: TransitionKind; dir?: 'l' | 'r' | 'u' | 'd';
 export interface Build { ids: string[]; /** the items this click takes away */ out?: string[]; effect: 'appear' | 'fade' | 'fly' | 'zoom'; dir?: 'l' | 'r' | 'u' | 'd' }
 export const emptyPage = (): DPage => ({ boxes: [], texts: [], notes: [], links: [], ink: [], tables: [], pics: [], frames: [], covers: [] });
 
-let seq = 0;
 /** The text frame a written page flows its text in (Word-like documents), if it has one. */
 export const flowFrame = (p: DPage | undefined): DFrame | undefined => p?.frames.find(f => f.flow);
-export const uid = (prefix: 'DB:' | 'DT:' | 'DN:' | 'DL:' | 'K:' | 'TB:' | 'DP:' | 'TF:' | 'CV:') => `${prefix}${Date.now().toString(36)}${(seq++).toString(36)}`;
-
-export interface BB { left: number; right: number; top: number; bottom: number }
-export const bbOf = (b: DBox): BB => ({ left: b.x - b.w / 2, right: b.x + b.w / 2, top: b.y - b.h / 2, bottom: b.y + b.h / 2 });
+export { uid, bbOf, type BB } from './base';
 
 export function isEmpty(p: DPage) {
   return !p.boxes.length && !p.texts.length && !p.notes.length && !p.links.length && !p.ink.length && !p.tables?.length && !p.pics?.length && !p.frames?.length && !p.covers?.length;

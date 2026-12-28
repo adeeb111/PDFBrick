@@ -6,6 +6,7 @@ import { plainPath } from '../core/paths';
 import { esc, toast } from '../app/dom';
 import { csvSafe } from '../office/delimited';
 import { isTauri } from '../app/native';
+import { kit } from '../app/kit';
 import { t, tn, locale } from '../i18n/i18n';
 import { hintBtn } from '../ui/hint';
 import { whereLabel } from '../search/extract';
@@ -61,7 +62,7 @@ const TYPES: Record<string, { name: () => string; icon: string; re: RegExp }> = 
   't:word': { name: () => 'Word', icon: '<path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M8 12l1.5 5 1.5-4 1.5 4 1.5-5"/>', re: /\.(docx|doc|odt|rtf)$/i },
   't:ppt': { name: () => 'PowerPoint', icon: '<rect x="3" y="4" width="18" height="13" rx="2"/><path d="M8 21h8M12 17v4M10 13V8h2a2 2 0 0 1 0 4h-2"/>', re: /\.(pptx|ppt|odp)$/i },
   't:excel': { name: () => 'Excel', icon: '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 9l6 6M15 9l-6 6"/>', re: /\.(xlsx|xlsm|xls|csv|tsv|ods)$/i },
-  't:picture': { name: () => t('Pictures'), icon: '<rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="2"/><path d="m21 16-5-5-9 9"/>', re: /\.(png|jpe?g|webp)$/i },
+  't:picture': { name: () => t('Pictures'), icon: '<rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="2"/><path d="m21 16-5-5-9 9"/>', re: /\.(png|jpe?g|webp|hei[cf]|hif)$/i },
   't:web': { name: () => t('Web pages'), icon: '<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/>', re: /\.(html?|xhtml|css|scss)$/i },
   't:code': { name: () => t('Code'), icon: '<path d="m8 8-4 4 4 4M16 8l4 4-4 4M14 5l-4 14"/>', re: /\.(js|mjs|cjs|ts|tsx|jsx|py|ipynb|java|kt|c|h|cpp|hpp|cs|go|rs|rb|php|swift|sh|ps1|bat|sql|ya?ml|toml|json|xml|ini|cfg|conf|r|lua|dart|vue)$/i },
   't:text': { name: () => t('Text'), icon: '<path d="M5 6h14M5 12h14M5 18h9"/>', re: /\.(txt|md|log)$/i },
@@ -372,7 +373,7 @@ async function draw(page: HTMLElement) {
 }
 
 /** What PDFBrick opens itself (the rest is shown in its folder). */
-const OPENS = /\.(pdf|docx|pptx|xlsx|xlsm|csv|tsv|png|jpe?g|webp|epub|md|json|html?|xhtml)$/i;
+const OPENS = /\.(pdf|docx|pptx|xlsx|xlsm|csv|tsv|png|jpe?g|webp|hei[cf]|hif|epub|md|json|html?|xhtml)$/i;
 let shown: Filed[] = [];
 /** Whether a search found more files than the ones shown, and which drawing of the list is the latest (a search that ends
  *  after a newer one began is dropped, or it would show files for words no longer typed). */
@@ -502,7 +503,7 @@ function thumbnails(page: HTMLElement, from = 0) {
       if (!en.isIntersecting) continue;
       io.unobserve(en.target);
       const el = en.target as HTMLElement, f = shown[Number(el.dataset.thumb)];
-      if (!f || !/\.(pdf|png|jpe?g|webp)$/i.test(f.e.name)) continue;
+      if (!f || !/\.(pdf|png|jpe?g|webp|hei[cf]|hif)$/i.test(f.e.name)) continue;
       const key = `${f.e.path}|${f.e.modified}`, done = thumbs.get(key);
       if (done) { el.innerHTML = `<img src="${done}" alt="">`; el.classList.add('pic'); continue; }
       thumbQueue.push(async () => {
@@ -516,15 +517,15 @@ function thumbnails(page: HTMLElement, from = 0) {
   }, { root: null, rootMargin: '200px' });
   page.querySelectorAll<HTMLElement>('[data-thumb]').forEach(el => { if (Number(el.dataset.thumb) >= from) io.observe(el); });
 }
-/** A page picture of our own: the renderer's links end when its document is closed, and thumbnails are kept after. */
-async function keepUrl(u: string): Promise<string> { return URL.createObjectURL(await (await fetch(u)).blob()); }
-async function thumbOf(f: Filed): Promise<{ url: string } | null> {
+/** A page of a file that is not open, as a picture (drawn by the kit, beside the pages you look at), and how many it has. */
+async function pagePicture(bytes: Uint8Array, page: number, width: number): Promise<{ url: string; pages: number }> {
+  const r = await kit.renderPage(bytes, page, width, { timeoutMs: 180_000 }); if (!r.ok) throw new Error(r.error.message);
+  return { url: URL.createObjectURL(new Blob([r.png as BlobPart], { type: 'image/png' })), pages: r.pages ?? 1 };
+}
+async function thumbOf(f: Filed, /** for the preview, not a tile */ large = false): Promise<{ url: string } | null> {
   const { readIndexed } = await import('../search/folders');
   const bytes = await readIndexed(f.e.path);
-  if (/\.pdf$/i.test(f.e.name)) {
-    const { renderer } = await import('../app/state'), id = `thumb:${f.e.path}`;
-    try { await renderer.sync(id, 1, bytes); return { url: await keepUrl(await renderer.page(id, 0, 0.4)) }; } finally { await renderer.close(id); }
-  }
+  if (/\.(pdf|hei[cf]|hif)$/i.test(f.e.name)) return pagePicture(bytes, 1, /\.pdf$/i.test(f.e.name) ? 320 : large ? 1600 : 240);
   return { url: URL.createObjectURL(new Blob([bytes as BlobPart], { type: /\.png$/i.test(f.e.name) ? 'image/png' : /\.webp$/i.test(f.e.name) ? 'image/webp' : 'image/jpeg' })) };
 }
 
@@ -569,15 +570,12 @@ async function preview(page: HTMLElement, i: number, quick = false) {
 }
 async function previewHtml(f: Filed): Promise<string> {
   const name = f.e.name;
-  if (/\.(png|jpe?g|webp)$/i.test(name)) { const got = await thumbOf(f); return got ? `<img class="yfprevpic" src="${got.url}" alt="">` : ''; }
+  if (/\.(png|jpe?g|webp|hei[cf]|hif)$/i.test(name)) { const got = await thumbOf(f, true); return got ? `<img class="yfprevpic" src="${got.url}" alt="">` : ''; }
   const { readIndexed } = await import('../search/folders');
   if (/\.pdf$/i.test(name)) {
-    const bytes = await readIndexed(f.e.path, { asked: true }), { renderer } = await import('../app/state'), id = `preview:${f.e.path}`;
-    try {
-      const l = await renderer.sync(id, 6, bytes), n = Math.min(6, l.doc.pages.length), urls: string[] = [];
-      for (let k = 0; k < n; k++) urls.push(await keepUrl(await renderer.page(id, k, 0.9)));
-      return `<div class="yfpages">${urls.map((u, k) => `<figure><img src="${u}" alt="${esc(t('Page {n}', { n: k + 1 }))}"><figcaption>${esc(t('Page {n}', { n: k + 1 }))}</figcaption></figure>`).join('')}</div>${l.doc.pages.length > 6 ? `<p class="hint">${esc(t('The first 6 of {n} pages. Open it to see them all.', { n: l.doc.pages.length }))}</p>` : ''}`;
-    } finally { await renderer.close(id); }
+    const bytes = await readIndexed(f.e.path, { asked: true }), pics = [await pagePicture(bytes, 1, 720)], n = pics[0].pages;
+    while (pics.length < Math.min(6, n)) pics.push(await pagePicture(bytes, pics.length + 1, 720));
+    return `<div class="yfpages">${pics.map((p, k) => `<figure><img src="${p.url}" alt="${esc(t('Page {n}', { n: k + 1 }))}"><figcaption>${esc(t('Page {n}', { n: k + 1 }))}</figcaption></figure>`).join('')}</div>${n > 6 ? `<p class="hint">${esc(t('The first 6 of {n} pages. Open it to see them all.', { n }))}</p>` : ''}`;
   }
   if (/\.(html?|xhtml)$/i.test(name)) {
     /* its scripts, and frames that would call another server, are taken out first (web-preview.ts) */
@@ -588,7 +586,9 @@ async function previewHtml(f: Filed): Promise<string> {
   }
   if (f.s.cat === 'code' || f.s.cat === 'notes' || /\.(txt|md|log|csv|tsv)$/i.test(name)) {
     const text = new TextDecoder().decode((await readIndexed(f.e.path, { asked: true })).subarray(0, 400_000)), lines = text.split(/\r?\n/);
-    return `<pre class="yfprevcode">${lines.slice(0, 300).map((l, k) => `<span class="ln">${k + 1}</span>${esc(l)}`).join('\n')}</pre>${lines.length > 300 ? `<p class="hint">${esc(t('The first 300 of {n} lines.', { n: lines.length.toLocaleString(locale()) }))}</p>` : ''}`;
+    /* a Mermaid diagram in a Markdown file: its picture under its text */
+    const pictures = /\.md$/i.test(name) && /^\s{0,3}(`{3,}|~{3,})\s*mermaid/im.test(text) ? await (await import('../draw/picture-ui')).mermaidBlocks(lines.slice(0, 300)) : null;
+    return `<pre class="yfprevcode">${lines.slice(0, 300).map((l, k) => `<span class="ln">${k + 1}</span>${esc(l)}${pictures?.get(k) ?? ''}`).join('\n')}</pre>${lines.length > 300 ? `<p class="hint">${esc(t('The first 300 of {n} lines.', { n: lines.length.toLocaleString(locale()) }))}</p>` : ''}`;
   }
   /* Word, PowerPoint, Excel and the rest: the words of their first six pages, slides or parts, as the index read them */
   const parts: { where: string; text: string }[] = [];

@@ -133,18 +133,6 @@ describe('pictures', () => {
     const [w, h] = scanPageSize(1, 900); expect(h).toBeLessThanOrEqual(14_400); expect(w).toBeGreaterThanOrEqual(3);
     expect(scanPageSize(5000, 1)[1]).toBe(3);
   });
-
-  const tiff = (o: number) => Uint8Array.from([0x4d, 0x4d, 0, 42, 0, 0, 0, 8, 0, 1, 1, 0x12, 0, 3, 0, 0, 0, 1, 0, o, 0, 0, 0, 0, 0, 0]);
-  const chars = (s: string) => [...s].map(c => c.charCodeAt(0));
-  it('a PNG and a WebP are turned as their EXIF says, once', async () => {
-    const { exifTurn } = await import('../src/tools/convert/images-to-pdf');
-    const chunk = (type: string, d: Uint8Array) => { const n = d.length; return [n >>> 24, (n >> 16) & 255, (n >> 8) & 255, n & 255, ...chars(type), ...d, 0, 0, 0, 0]; };
-    const png = (o: number) => Uint8Array.from([0x89, 0x50, 0x4e, 0x47, 13, 10, 26, 10, ...chunk('IHDR', new Uint8Array(13)), ...(o ? chunk('eXIf', tiff(o)) : []), ...chunk('IDAT', new Uint8Array(3)), ...chunk('IEND', new Uint8Array(0))]);
-    for (const o of [2, 3, 6, 8]) { const r = exifTurn(png(o)); expect(r.turn).toBe(o); expect([...r.bytes]).toEqual([...png(0)]); }
-    expect(exifTurn(png(0)).turn).toBe(1);
-    const le = (n: number) => [n & 255, (n >> 8) & 255, 0, 0], webp = (head: string) => { const e = [...chars(head), ...(head ? [0, 0] : []), ...tiff(6)], body = [...chars('WEBP'), ...chars('VP8X'), ...le(10), 8, 0, 0, 0, 1, 0, 0, 1, 0, 0, ...chars('EXIF'), ...le(e.length), ...e]; return Uint8Array.from([...chars('RIFF'), ...le(body.length), ...body]); };
-    for (const head of ['', 'Exif']) { const r = exifTurn(webp(head)); expect(r.turn).toBe(6); expect(r.bytes[20]).toBe(0); expect(exifTurn(r.bytes).turn).toBe(1); }
-  });
 });
 
 describe('Sheets: Ctrl+S on a new sheet, by keyboard', () => {

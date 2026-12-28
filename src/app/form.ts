@@ -28,8 +28,9 @@ export function setFormTool(id: string) { formTool = id; }
 
 /** `cancelFirst`: a question whose OK loses work starts on Cancel, so Enter never loses it (PB-R1-009). */
 /** `also`: a third button (left of Cancel, its words already translated) whose click resolves to { also: true }
- *  (Don't save, PDFCORE-1). */
-export function askForm(title: string, fields: Field[], ok = 'Apply', intro = '', opts: { cancelFirst?: boolean; also?: string } = {}): Promise<FormValues | null> {
+ *  (Don't save, PDFCORE-1).
+ *  `show`: what the answers so far would make (HTML), shown under the fields and made again as they change. */
+export function askForm(title: string, fields: Field[], ok = 'Apply', intro = '', opts: { cancelFirst?: boolean; also?: string; show?: (value: (id: string) => string, stop: AbortSignal) => Promise<string> } = {}): Promise<FormValues | null> {
   if (onToolPage()) intro = forToolPage(intro);
   return new Promise(resolve => {
     /* your usual choice in this tool (a compression level, a page size, a format): started on, shown, one click back */
@@ -67,7 +68,7 @@ export function askForm(title: string, fields: Field[], ok = 'Apply', intro = ''
       return f.k === 'number' && f.when ? `<div class="fwhen" data-when="${esc(f.when.id)}" data-is="${esc(f.when.is.join(' '))}">${body}</div>` : body;
     };
     wrap.innerHTML = `<form class="dialog wide" role="dialog" aria-modal="true" aria-label="${esc(t(title))}"><h2>${esc(t(title))}</h2>${intro ? `<p class="hint" style="white-space:pre-line">${esc(t(intro))}</p>` : ''}
-      ${fields.map(row).join('')}
+      ${fields.map(row).join('')}${opts.show ? `<div class="fshow" role="group" aria-label="${esc(t('Preview'))}" tabindex="0" hidden></div>` : ''}
       <div class="row">${formTool ? `<button type="button" class="linkbtn learnlink" data-learn="${esc(formTool)}">${esc(t('How it works'))}</button><span class="grow"></span>` : ''}${opts.also ? `<button type="button" class="secondary press" data-also>${esc(opts.also)}</button>${formTool ? '' : '<span class="grow"></span>'}` : ''}<button type="button" class="secondary press" data-x>${esc(t('Cancel'))}</button><button class="primary press">${esc(t(ok))}</button></div></form>`;
     document.body.append(wrap);
     // a phone has no keyboard shortcuts: the words name the Undo button instead
@@ -88,7 +89,13 @@ export function askForm(title: string, fields: Field[], ok = 'Apply', intro = ''
     // the focus goes into the form (its first field, or the main button of a question), and back to where it was after
     const opener = document.activeElement as HTMLElement | null;
     ((form.querySelector('input, select, textarea') ?? form.querySelector(opts.cancelFirst ? '[data-x]' : '.primary')) as HTMLElement | null)?.focus();
-    const done = (v: FormValues | null) => { wrap.remove(); if (opener?.isConnected && (!document.activeElement || document.activeElement === document.body)) opener.focus(); resolve(v); };
+    let making = new AbortController();
+    const done = (v: FormValues | null) => { making.abort(); wrap.remove(); if (opener?.isConnected && (!document.activeElement || document.activeElement === document.body)) opener.focus(); resolve(v); };
+    if (opts.show) {
+      const box = $<HTMLElement>('.fshow', wrap)!; let wait = 0;
+      const make = () => { making.abort(); const own = making = new AbortController(); void opts.show!(id => (form.elements.namedItem(id) as HTMLInputElement | null)?.value ?? '', own.signal).then(html => { if (!own.signal.aborted) { box.innerHTML = html; box.hidden = !html; } }, () => { if (!own.signal.aborted) box.hidden = true; }); };
+      form.addEventListener('input', () => { clearTimeout(wait); wait = window.setTimeout(make, 250); }); make();
+    }
     form.addEventListener('submit', e => {
       e.preventDefault();
       /* a submit that skipped the browser's own check (sent from code) still meets the fields' limits */

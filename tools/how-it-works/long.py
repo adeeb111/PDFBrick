@@ -104,11 +104,11 @@ art('pdf-to-excel', 'PDF to Excel', '', [
   ('Excel or CSV', 'Save an Excel workbook, or CSV files (one per sheet, zipped when there are several).'),
   ('On your device', 'The reading and the sheet are made on your computer or phone. A scanned PDF has no text yet: run Make searchable (OCR) first.')], [], [])
 art('images-to-pdf', 'Images to PDF', '', [
-  ('No quality lost', 'A JPEG goes into the PDF exactly as it is, not compressed again. A PNG does too. Other formats (WebP, GIF, BMP and others) are drawn by your browser first and stored as JPEG; an animated picture gives its first frame.'),
+  ('No quality lost', 'A JPEG goes into the PDF exactly as it is, not compressed again. A PNG does too. Other kinds (iPhone HEIC, WebP, TIFF, camera RAW and more) are opened first and stored as JPEG; an animated picture gives its first frame.'),
   ('The right way up', 'Phones save photos sideways and note which way is up. PDFBrick reads that note and turns each page so the photo stands upright.'),
   ('Your privacy', 'Photos carry hidden details: where they were taken, when, and the camera\'s serial number. Nobody sees them in a PDF, but they would travel with every copy, so PDFBrick leaves them out.'),
   ('Page size', 'Each page can take its picture\'s own shape and size (from the dots per inch the picture records), or be A4 or Letter with a margin.'),
-  ('On your device', 'Everything runs on your computer or phone. iPhone HEIC photos need exporting as JPEG first.')], [], [])
+  ('On your device', 'Everything runs on your computer or phone, iPhone HEIC photos too.')], [], [])
 art('rotate', 'Rotate pages', '', [
   ('A turn is one number', 'Every PDF page carries a number that says how it is turned: 0, 90, 180 or 270 degrees. Rotate changes that number and nothing else.'),
   ('Nothing is redrawn', 'Text stays text and pictures keep every dot, so a rotated page looks exactly as sharp as before.'),

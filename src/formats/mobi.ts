@@ -1,6 +1,6 @@
 // MOBI and AZW ebooks (Kindle's older format) as a document, like EPUB: the book's text and headings, in Write's
 // styles. Books locked with DRM are refused, as they must be. Pictures are left out.
-import { t } from '../i18n/i18n';
+import { t } from '../i18n/say';
 
 export interface MobiBook { title: string; html: string; cut: boolean; /** the text is shorter than the header says: the file is cut short */ short?: boolean }
 const MAX_TEXT = 8 * 1024 * 1024;

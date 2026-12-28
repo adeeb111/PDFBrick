@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 // Ask's one voice (talk.ts, voice.ts, habits.ts): small talk and feelings, what you tell it, your dates, a crisis, and
 // what it learns from your files. The checks that caught real bugs in Topogram's Ask, brought over.
-import { describe, it, expect, beforeEach } from 'vitest';
+import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { SAY, pick, reply, techy, frustrated, opener, todayWords, crisis, mdOf } from '../src/agent/talk';
 import { instruction, MOMENT_LINES, lifeGet, lifeSet, told } from '../src/agent/voice';
 import { learnedFrom, boilerplate } from '../src/agent/habits';
@@ -100,6 +100,8 @@ describe('what you tell Ask', () => {
     expect(instruction('keep it short', undefined, mdOf)).toBeNull();
   });
   it('a wish comes back every year, a reminder only once', async () => {
+    /* (told in June: at the end of December "Dec 26" is next year's) */
+    vi.useFakeTimers({ toFake: ['Date'], now: new Date(2026, 5, 1, 9) }); try {
     await respond('on Dec 25 wish me merry christmas', src());
     await respond('remind me Dec 26 to pack for NYC', src());
     const y = new Date().getFullYear();
@@ -107,6 +109,7 @@ describe('what you tell Ask', () => {
     expect(todayWords(new Date(y + 3, 11, 25, 9))).toMatch(/merry christmas/i);
     expect(todayWords(new Date(y, 11, 26, 9))).toMatch(/pack for NYC/);
     expect(todayWords(new Date(y + 1, 11, 26, 9))).toBeNull();
+    } finally { vi.useRealTimers(); }
   });
   it('your words for a moment, for your own words, and for the line it just said', async () => {
     const r = await respond('when a file is done say Sorted, boss', src());

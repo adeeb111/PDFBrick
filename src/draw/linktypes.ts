@@ -4,7 +4,7 @@
 // from the straight path so it reads as riding on top of the links under it. Ported with Adeeb's permission; 'tun'
 // stands in for TopoDraw's flow line. A wireless link is not a type: it is DLink.radio, drawn as waves.
 import type { DLink, DPage } from './model';
-import { t } from '../i18n/i18n';
+import { t } from '../i18n/say';
 
 export type LinkGroup = 'Packet' | 'Mobile' | 'TDM';
 export interface LinkType { id: string; name: string; color: string; dash: '' | 'dash' | 'dot'; width: number; group: LinkGroup; double?: boolean; curved?: boolean }

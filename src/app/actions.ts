@@ -248,11 +248,11 @@ async function openEach(files: Opening | undefined, inProject: boolean, shown: s
   return opened;
 }
 
-/** A file opens as what its contents are. A general extension (.xml) is opened only when the contents name a format
+/** A file opens as what its contents are, as the kit tells (kit/src/identify.ts). A general extension (.xml) is opened only when the contents name a format
  *  PDFBrick reads; a file whose name says one format and whose contents say another is offered as the real one (the
  *  person decides; no means the usual "its contents are not…" refusal). Returns the file to open, or null to skip. */
 export async function trueName(f: { name: string; bytes: Uint8Array; path?: string }) {
-  const R = await import('../formats/registry');
+  const [R, { kit }] = await Promise.all([import('../formats/registry'), import('./kit')]), is = await kit.identify(f.name, f.bytes, { quick: true }), real = is.ok ? is.opensAs : undefined;
   const dot = f.name.lastIndexOf('.'), base = dot > 0 ? f.name.slice(0, dot) : f.name, ext = dot > 0 ? f.name.slice(dot + 1).toLowerCase() : '';
   /* each way of telling has its own whole sentence: by its contents, or its real format */
   const as = (e: string, how: 'contents' | 'real') => {
@@ -262,7 +262,6 @@ export async function trueName(f: { name: string; bytes: Uint8Array; path?: stri
     return { ...f, name: `${base}.${e}`, shown: f.name };
   };
   if (R.BY_CONTENT.includes(ext)) {
-    const real = R.byContent(f.bytes);
     if (real) return as(real, 'contents');
     /* a draw.io diagram saved as .xml: the other openers read it (open-more.ts) */
     if ((await import('../formats/open-more')).isMore(f.name, f.bytes)) return f;
@@ -280,9 +279,8 @@ export async function trueName(f: { name: string; bytes: Uint8Array; path?: stri
   }
   const said = R.formatOf(f.name);
   // a name that says nothing PDFBrick knows (.txt, no extension): the contents may still say what it is
-  if (!said && f.bytes.length) { const real = R.sniff(f.bytes)?.exts[0] ?? R.byContent(f.bytes); if (real) return as(real, 'contents'); }
-  if (!said || !f.bytes.length || R.looksLike(said, f.bytes)) return f;
-  const real = R.sniff(f.bytes)?.exts[0] ?? R.byContent(f.bytes);
+  if (!said && real) return as(real, 'contents');
+  if (!said || !is.ok || is.fits) return f;
   const realFmt = real ? R.formatOf(`x.${real}`) : undefined;
   if (!real || !realFmt || realFmt.id === said.id) return f;
   return await ask(t('{name} is named as {said}, but its contents are {real}.\n\nOpen it as {real}? The file itself is not changed or renamed.', { name: f.name, said: said.name, real: realFmt.name })) ? as(real, 'real') : f;

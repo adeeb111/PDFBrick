@@ -12,6 +12,9 @@ import { sanitizeHtml } from '../text/sanitize';
 import { step, undoKeys } from '../text/undo-steps';
 import { liftLists } from '../text/word';
 import { isAnimated } from '../text/animated';
+import { photoCanvas } from '../app/photo';
+import { photoKind } from '../formats/photo-kind';
+import { PHOTO_ACCEPT } from '../formats/registry';
 import type { Host } from './askpanel';
 import { putDraft, dropDraft, takeDrafts } from './draft';
 import type { Brick } from '../draw/bricks';
@@ -395,7 +398,7 @@ async function format(x: string) {
   }
   else if (x === 'table') document.execCommand('insertHTML', false, `<table style="border-collapse:collapse;width:100%"><tbody>${'<tr>'.concat('<td style="border-top:1px solid #C9CED6;border-bottom:1px solid #C9CED6;border-left:1px solid #C9CED6;border-right:1px solid #C9CED6"><br></td>'.repeat(3), '</tr>').repeat(3)}</tbody></table><p><br></p>`);
   else if (x === 'picture') {
-    const [f] = await pickWith('image/png,image/jpeg,image/webp,image/gif', false); if (!f) return;
+    const [f] = await pickWith(PHOTO_ACCEPT, false); if (!f) return;
     const url = await asPicture(f.bytes); if (!url) { toast(t('That picture could not be read.'), 'bad'); return; }
     ed.focus(); document.execCommand('insertHTML', false, `<img src="${url}" alt="${esc(f.name)}" style="width:min(100%, 520px)">`);
   }
@@ -420,18 +423,13 @@ async function putOwn(b: Brick, at: Range | null) {
   soon();
 }
 
-/** A picture as PNG or JPEG data the page can keep (other kinds are drawn again as PNG), at most 1600 px wide. */
+/** A picture as PNG or JPEG data the page can keep, at most 1600 px wide. */
 async function asPicture(bytes: Uint8Array): Promise<string | null> {
   if (isAnimated(bytes)) toast(t('That picture is animated: its first frame is kept here.'));
   try {
-    const bmp = await createImageBitmap(new Blob([bytes as BlobPart]));
-    const k = Math.min(1, 1600 / bmp.width), c = document.createElement('canvas');
-    c.width = Math.max(1, Math.round(bmp.width * k)); c.height = Math.max(1, Math.round(bmp.height * k));
-    c.getContext('2d')!.drawImage(bmp, 0, 0, c.width, c.height);
-    bmp.close(); /* its decoded pixels let go now */
-    /* a photo (JPEG, WebP) stays a JPEG; a drawing or a screenshot (PNG, GIF) a PNG */
-    const isJpeg = (bytes[0] === 0xff && bytes[1] === 0xd8) || (bytes[0] === 0x52 && bytes[8] === 0x57 && bytes[9] === 0x45);
-    return c.toDataURL(isJpeg ? 'image/jpeg' : 'image/png', 0.88);
+    /* a photo (JPEG, WebP, HEIC…) becomes a JPEG; a drawing or a screenshot (PNG, GIF) stays a PNG */
+    const kind = photoKind(bytes), drawn = kind === 'png' || kind === 'gif';
+    return (await photoCanvas(bytes, 1600, { paper: !drawn })).canvas.toDataURL(drawn ? 'image/png' : 'image/jpeg', 0.88);
   } catch { return null; }
 }
 

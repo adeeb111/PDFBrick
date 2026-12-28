@@ -4,10 +4,10 @@ import { pathKey, plainPath } from '../core/paths';
 import { esc, toast } from '../app/dom';
 import { isTauri, readPaths } from '../app/native';
 import { state, refresh, controller } from '../app/state';
-import { textUnits, whereLabel, MAX_TEXT, type Unit } from './extract';
+import { whereLabel, type Unit } from './extract';
 import { t, tn, locale } from '../i18n/i18n';
 import { joinSplitWords } from './split-words';
-import { pageTextRead } from '../text/page-text';
+import { kit } from '../app/kit';
 import { fold } from './fold';
 import { isHeld } from '../secure/redact-hold';
 import * as store from './store';
@@ -62,17 +62,15 @@ export async function readAgain(path: string): Promise<void> {
   const base = { path: f.path, name: baseName(f.path), folder, modified: f.modified, size: f.size };
   const put = async (e: Entry) => { await store.save(e, await sumsOf(e), still); };
   await summariesReady();
-  /* (a reader of its own: the folders' reader is ended whenever a reading of them ends) */
-  const own = new Renderer();
   try {
     if (f.cloud || NAMED_ONLY.test(f.path)) { await put({ ...base, units: [], ...(f.cloud ? { cloud: true } : {}) }); return; }
     const pdf = /\.pdf$/i.test(f.path), buf = new Uint8Array(await invoke<ArrayBuffer>('read_search_file', { path: f.path }));
     const marks = pdf ? pdfMarks(buf) : undefined, until = Date.now() + FILE_LIMIT;
-    const units = pdf ? await pdfUnits(f.path, buf, () => !still() || Date.now() > until, () => {}, own) : await unitsOf(f.path, buf, FILE_LIMIT), pages = (units as { pages?: number }).pages;
+    const units = pdf ? await pdfUnits(f.path, buf, () => !still() || Date.now() > until) : await unitsOf(f.path, buf, FILE_LIMIT), pages = (units as { pages?: number }).pages;
     await put({ ...base, units: [...units], ...(pages ? { pages } : {}) });
     if (marks !== undefined && still()) await store.setSums('marks', [[f.path, { v: MARKS_V, x: marks }]]);
   } catch { await put({ ...base, units: [], unread: true }); }
-  finally { own.dispose(); indexChanged(); }
+  finally { indexChanged(); }
 }
 
 /** Forgets one file's words (after it is redacted): they are read again from the file as it is when the folders are
@@ -134,37 +132,16 @@ const SMALL_FIRST = 5 * 1024 * 1024;
 export const FILE_LIMIT = 20_000;
 class TooLong extends Error {}
 
-/* A file's words read in a worker of their own when it is large (not HTML, whose words are read with the page's own
-   HTML reader, which a worker has not): the window keeps drawing, and a file over its time is really stopped, not only
-   left behind. A worker that cannot start, or runs out of memory on a file, fails that file only (it is tried again at
-   the next look); a large file is never read on the window's thread instead, where it could not be stopped (PB-S16). */
-const OFF_THREAD_FROM = 256 * 1024;
-let reader: Worker | null = null, readerSeq = 0, readerIdle: ReturnType<typeof setTimeout> | undefined, readerBytes = 0;
-const readerWaiting = new Map<number, { ok: (u: Unit[]) => void; no: (e: Error) => void }>();
-function stopReader(why: Error) { reader?.terminate(); reader = null; for (const w of readerWaiting.values()) w.no(why); readerWaiting.clear(); }
-function unitsOf(name: string, bytes: Uint8Array, ms: number): Promise<Unit[]> {
-  if (typeof Worker === 'undefined' || bytes.length < OFF_THREAD_FROM || /\.x?html?$/i.test(name)) return Promise.resolve(textUnits(name, bytes));
-  clearTimeout(readerIdle);
-  /* (started afresh after 150 MB of files, so what the large ones took goes back to the PC) */
-  if (reader && !readerWaiting.size && readerBytes > 150 * 1024 * 1024) stopReader(new Error('stopped'));
-  if (!reader) {
-    readerBytes = 0;
-    try { reader = new Worker(new URL('./extract.worker.ts', import.meta.url), { type: 'module' }); } catch { return Promise.reject(new Error('worker failed')); }
-    reader.onmessage = (e: MessageEvent<{ id: number; units?: Unit[]; error?: string }>) => {
-      const w = readerWaiting.get(e.data.id); readerWaiting.delete(e.data.id);
-      if (e.data.error !== undefined) w?.no(new Error(e.data.error)); else w?.ok(e.data.units ?? []);
-      /* (let go when nothing has been asked for half a minute) */
-      if (!readerWaiting.size) readerIdle = setTimeout(() => { if (!readerWaiting.size) stopReader(new Error('stopped')); }, 30_000);
-    };
-    reader.onerror = () => stopReader(new Error('worker failed'));
-  }
-  const id = ++readerSeq, copy = bytes.slice();
-  readerBytes += bytes.length;
-  return new Promise<Unit[]>((ok, no) => {
-    const timer = setTimeout(() => { if (readerWaiting.has(id)) stopReader(new TooLong()); }, Math.max(1, ms));
-    readerWaiting.set(id, { ok: u => { clearTimeout(timer); ok(u); }, no: e => { clearTimeout(timer); no(e); } });
-    reader!.postMessage({ id, name, bytes: copy }, [copy.buffer]);
-  });
+/* A file's words, read by the kit in a worker of its own (src/app/kit.ts): the window keeps drawing, and a file over its
+   time is really stopped, not only left behind. A worker that cannot start, or runs out of memory on a file, fails that
+   file only (it is tried again at the next look). */
+async function unitsOf(name: string, bytes: Uint8Array, ms: number): Promise<Unit[]> {
+  const r = await kit.readText(name, bytes, { timeoutMs: ms });
+  if (r.ok) return r.parts;
+  if (r.error.code === 'timeout') throw new TooLong(r.error.message);
+  /* (an empty text file, or one named as text that is something else, has no words: read, and not tried again) */
+  if ((r.error.code === 'empty' || r.error.code === 'unsupported') && !/\.(docx|pptx|xls[xm])$/i.test(name)) return [];
+  throw new Error(r.error.message);
 }
 const OCR_KEY = 'pdfbrick.files.ocr';
 /** Read scanned pages (Your files ▸ Folders): slower, so off until chosen. */
@@ -195,18 +172,21 @@ const oneAtATime = <T>(f: () => Promise<T>): Promise<T> => { const p = cloudChai
 async function ocrUnits(bytes: Uint8Array, stop: () => boolean, status: (s: string) => void, name: string): Promise<Unit[]> {
   if (stop()) return [];
   status(t('Reading the scanned pages of {name}…', { name }));
+  /* (a renderer of its own, let go after the file: its memory grows to the largest file and never shrinks) */
+  const own = new Renderer();
   try {
     const { recognise } = await import('../tools/optimize/ocr');
     const lang = (await import('../tools/optimize/ocr-langs')).ownLangs();
     /* (a one-page scan has no second page to read) */
-    const words = await recognise(indexReader, bytes, lang, [0, 1], false, undefined, 30, undefined, true).catch(() => recognise(indexReader, bytes, lang, [0], false, undefined, 30, undefined, true));
+    const words = await recognise(own, bytes, lang, [0, 1], false, undefined, 30, undefined, true).catch(() => recognise(own, bytes, lang, [0], false, undefined, 30, undefined, true));
     return [...words].filter(([i]) => i < 2).sort((a, b) => a[0] - b[0]).map(([i, ws]) => ({ where: `Page ${i + 1}`, page: i + 1, text: ws.map(w => w.s).join(' ').slice(0, 20_000) })).filter(u => u.text.trim());
   } catch { return []; }
+  finally { own.dispose(); }
 }
 /** A PDF's words with its first two pages as read from their pictures: the words of its later pages are kept
  *  (a near-empty cover page is no reason to lose the rest of the file; round 3, H9-4). */
 export const withOcr = (units: Unit[], got: Unit[]): Unit[] => [...got, ...units.filter(u => !(u.page && u.page <= 2))];
-const NAMED_ONLY = /\.(png|jpe?g|webp|epub)$/i;
+const NAMED_ONLY = /\.(png|jpe?g|webp|hei[cf]|hif|epub)$/i;
 let changeListeners: ((reading: boolean) => void)[] = [];
 /** Called after the index changes (an update, a folder added or removed) and, with `reading`, now and then while a long
  *  update goes on: Your files draws again. */
@@ -336,65 +316,56 @@ export async function fillMarks(stop: () => boolean, got: () => void = () => {})
   return n;
 }
 /** A file's words from its bytes (a file kept elsewhere: one attached to a notebook), read the way the index reads
- *  files: PDFs by the index's own reader, the rest off the window's thread when large; 20 seconds at most. */
+ *  files, off the window's thread; 20 seconds at most for one that is not a PDF. */
 export async function wordsOfBytes(name: string, bytes: Uint8Array): Promise<Unit[]> {
   return /\.pdf$/i.test(name) ? pdfUnits(`bytes:${name}`, bytes) : unitsOf(name, bytes, FILE_LIMIT);
 }
 /** The same for a search that has other files to look at: `ms` for this one. A long PDF gives the pages read by then,
  *  with a note; a page that takes longer than all of it ends the reader, and the file is said to be too slow. */
 export async function wordsWithin(name: string, bytes: Uint8Array, ms: number): Promise<Unit[]> {
-  /* (a book's words are in the chapters packed in it: read as it is, it is a zip file's bytes, and never held any) */
-  if (/\.epub$/i.test(name)) {
-    const b = (await import('../formats/epub')).epubToHtml(bytes), units = textUnits('book.html', new TextEncoder().encode(b.html));
-    return b.cut || b.missing || units.reduce((n, u) => n + u.text.length, 0) > MAX_TEXT ? [...units, { where: 'Note', text: 'Not all of the book was read.' }] : units;
-  }
+  /* (a book too long to read whole, or with chapters missing, says so in a note of its own) */
+  if (/\.epub$/i.test(name)) { const r = await kit.readText(name, bytes, { timeoutMs: ms }); if (!r.ok) throw new Error(r.error.message); return r.notes.length ? [...r.parts, { where: 'Note', text: 'Not all of the book was read.' }] : r.parts; }
   if (!/\.pdf$/i.test(name)) return unitsOf(name, bytes, ms);
-  const end = Date.now() + ms * 0.8; let timer: ReturnType<typeof setTimeout> | undefined;
-  const late = new Promise<never>((_, no) => { timer = setTimeout(() => { freeIndexReader(); no(new Error(`it took longer than ${Math.round(ms / 1000)} seconds, so it was left out`)); }, ms); });
-  const work = pdfUnits(`bytes:${name}`, bytes, undefined, undefined, indexReader, () => Date.now() > end);
-  work.catch(() => undefined);
-  try { return await Promise.race([work, late]); } finally { clearTimeout(timer); }
+  const over = new AbortController(), timer = setTimeout(() => over.abort(), ms);
+  try { return await pdfUnits(`bytes:${name}`, bytes, undefined, undefined, ms * 0.8, over.signal); }
+  catch (e) { throw over.signal.aborted ? new Error(`it took longer than ${Math.round(ms / 1000)} seconds, so it was left out`) : e; } finally { clearTimeout(timer); }
 }
 /** Opens a file found in the index (at a page, for a PDF). */
 export const openIndexed = (path: string, page?: number) => openHit(path, page);
-/* The index reads PDFs with a reader of its own, not the one that shows your pages: WebAssembly memory only grows while
-   its worker lives, so this one is ended every 150 files and when a reading is done, and its memory goes back to the PC.
-   (Reading thousands of PDFs through the shared reader left it holding the most the largest of them ever took.) */
-const indexReader = new Renderer();
-let readSince = 0, bytesSince = 0;
-/** The index's PDF reader is ended after a PDF this large, or once this much has gone through it: its memory grows to
- *  the largest file it has read and stays there (PC test 2026-12-14: 400 MB after a few 60-80 MB textbooks). */
-const BIG_PDF = 20 * 1024 * 1024, READER_BYTES = 150 * 1024 * 1024;
-/** Ends the index's own PDF reader now (it starts again when next needed). */
-export function freeIndexReader() { readSince = 0; bytesSince = 0; indexReader.dispose(); }
-/** A long PDF says how far it has got, and Stop works between its pages (a half-read file is not kept, so it is read
- *  again next time). The units come with how many pages the file has (`pages`), words or not. */
-export async function pdfUnits(path: string, bytes: Uint8Array, stop: () => boolean = () => false, status: (s: string) => void = () => {}, r: Renderer = indexReader, /** asked between pages: the ones read so far are enough */ enough: () => boolean = () => false): Promise<Unit[] & { pages?: number }> {
-  const id = `index:${path}`;
-  if (r === indexReader && (++readSince > 150 || bytesSince > READER_BYTES)) freeIndexReader();
-  if (r === indexReader) bytesSince += bytes.length;
+/** Pages asked of the kit in one go: between two goes a long PDF says how far it has got. */
+const AT_ONCE = 50;
+/** A PDF's words, page by page, read by the kit in a worker of its own (its memory goes back to the PC when it is let go:
+ *  kit/src/client.ts). Stop works at once; a half-read file is not kept, so it is read again next time. The units come
+ *  with how many pages the file has (`pages`), words or not. */
+export async function pdfUnits(path: string, bytes: Uint8Array, stop: () => boolean = () => false, status: (s: string) => void = () => {}, /** after about this long (ms) the pages read so far are enough */ ms = Infinity, signal?: AbortSignal): Promise<Unit[] & { pages?: number }> {
+  const out: Unit[] & { pages?: number } = Object.assign([] as Unit[], { pages: 0 }), end = Date.now() + ms, halt = new AbortController(), reader = kit.pdfReader();
+  const off = () => halt.abort(), watch = setInterval(() => { if (stop()) off(); }, 200);
+  if (signal?.aborted) off(); else signal?.addEventListener('abort', off);
   try {
-    const l = await r.sync(id, 1, bytes), out: Unit[] & { pages?: number } = Object.assign([] as Unit[], { pages: l.doc.pages.length }), n = Math.min(l.doc.pages.length, 1000);
-    let total = 0;
-    for (let i = 0; i < n; i++) {
+    let lost = 0;
+    for (let from = 1, n = 1, total = 0; from <= n;) {
       if (stop()) throw new Stopped();
-      if (enough()) { out.push({ where: 'Note', text: `Only the first ${i} pages were read in the time there was.` }); return out; }
-      if (n > 50 && i % 25 === 0) status(t('Reading {name}… page {page} of {n}', { name: baseName(path), page: i + 1, n }));
-      const text = joinSplitWords(await pageTextRead(id, i, false, undefined, r));
-      if (!text.trim()) continue;
-      const kept = text.replace(/\s+/g, ' ').slice(0, 20_000);
-      out.push({ where: `Page ${i + 1}`, page: i + 1, text: kept });
-      /* (at most 2 million letters a file are kept, as for Word and Excel: memory stays small with many big files) */
-      if ((total += kept.length) > 2_000_000) { out.push({ where: 'Note', text: `Only the first ${i + 1} pages are in the index.` }); return out; }
+      /* (however little time there is, the first pages are read) */
+      if (from > 1 && Date.now() > end) { out.push({ where: 'Note', text: `Only the first ${from - 1} pages were read in the time there was.` }); return out; }
+      if (n > AT_ONCE) status(t('Reading {name}… page {page} of {n}', { name: baseName(path), page: from, n }));
+      const got = await reader.read(bytes, { from, maxPages: Math.min(AT_ONCE, 1001 - from), signal: halt.signal, ...(Number.isFinite(ms) ? { ms: Math.max(1, end - Date.now()) } : {}) });
+      out.pages = got.total; lost += got.unread?.length ?? 0; n = Math.min(got.total, 1000);
+      for (const p of got.pages) {
+        const text = joinSplitWords(p.lines.join('\n'));
+        if (!text.trim()) continue;
+        const kept = text.replace(/\s+/g, ' ').slice(0, 20_000);
+        out.push({ where: `Page ${p.page}`, page: p.page, text: kept });
+        /* (at most 2 million letters a file are kept, as for Word and Excel: memory stays small with many big files) */
+        if ((total += kept.length) > 2_000_000) { out.push({ where: 'Note', text: `Only the first ${p.page} pages are in the index.` }); return out; }
+      }
+      from += got.pages.length || AT_ONCE;
     }
     // a longer PDF is indexed to page 1000, and that is said where it is found
-    if (l.doc.pages.length > 1000) out.push({ where: 'Note', text: `Only the first 1,000 of ${l.doc.pages.length} pages are in the index.` });
+    if (out.pages! > 1000) out.push({ where: 'Note', text: `Only the first 1,000 of ${out.pages} pages are in the index.` });
+    if (lost) out.push({ where: 'Note', text: `${lost} of its pages could not be read.` });
     return out;
-  } finally {
-    await r.close(id);
-    /* (a large one is let go of at once, so its memory goes back to the PC now and not 150 files later) */
-    if (r === indexReader && bytes.length > BIG_PDF) freeIndexReader();
-  }
+  } catch (e) { if ((e as { code?: string }).code === 'cancelled' && !signal?.aborted) throw new Stopped(); throw e; }
+  finally { clearInterval(watch); signal?.removeEventListener('abort', off); }
 }
 
 /** Reads files a few ahead, since most of a small file's time is spent waiting (the virus scanner looks at each): at most
@@ -424,7 +395,7 @@ async function update(status: (s: string) => void, asked: () => boolean, full = 
   const folders = await invoke<string[]>('search_folders');
   /* (a copy: what is dropped from the index below is dropped from it as well, and the list itself is never changed here) */
   const have = new Map(await store.listed());
-  try { await readFolders(); } finally { await store.flushWords(); freeIndexReader(); }
+  try { await readFolders(); } finally { await store.flushWords(); }
   if (stop()) return;
   /* the word list is built again when much of it is left from files since read again or gone (quietly, a batch at a time) */
   void store.compact(calm).catch(() => undefined);
@@ -655,7 +626,7 @@ const snippet = (t: string, at: number, len: number) => {
 };
 
 async function openHit(path: string, page?: number) {
-  if (!/\.(pdf|docx|pptx|xlsx|xlsm|csv|tsv|png|jpe?g|webp|epub|md|json|html?)$/i.test(path)) {
+  if (!/\.(pdf|docx|pptx|xlsx|xlsm|csv|tsv|png|jpe?g|webp|hei[cf]|hif|epub|md|json|html?)$/i.test(path)) {
     try { await navigator.clipboard.writeText(path); toast(t('PDFBrick does not open {name}. Its location is copied, to paste in File Explorer.', { name: baseName(path) })); } catch { toast(path); }
     return;
   }

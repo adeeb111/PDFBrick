@@ -1,6 +1,7 @@
 // Photo details: camera, lens, exposure, when and where each photo was taken, as rows in Sheets. Photos are only read.
 import type { ToolContext } from '../types';
-import { readExif } from '../../formats/exif';
+import { kit } from '../../app/kit';
+import { PHOTO_ACCEPT } from '../../formats/registry';
 import { tn } from '../../i18n/i18n';
 
 const COLS = ['Taken', 'Time offset', 'Camera make', 'Camera model', 'Lens', 'Exposure', 'Aperture', 'ISO', 'Focal length', 'Focal length (35 mm)', 'Flash', 'Width', 'Height', 'Place', 'Altitude', 'Software'];
@@ -8,7 +9,7 @@ const COLS = ['Taken', 'Time offset', 'Camera make', 'Camera model', 'Lens', 'Ex
 export async function run(ctx: ToolContext) {
   const files = await new Promise<File[]>(resolve => {
     const input = document.createElement('input');
-    input.type = 'file'; input.multiple = true; input.accept = 'image/jpeg,.jpg,.jpeg';
+    input.type = 'file'; input.multiple = true; input.accept = PHOTO_ACCEPT;
     input.onchange = () => resolve([...(input.files ?? [])]);
     input.oncancel = () => resolve([]);
     input.click();
@@ -17,9 +18,9 @@ export async function run(ctx: ToolContext) {
   const rows: string[][] = [['File', ...COLS]];
   let none = 0;
   for (const f of files.slice(0, 500)) {
-    let e: Record<string, string> = {};
-    try { e = readExif(new Uint8Array(await f.slice(0, 256 * 1024).arrayBuffer())); } catch { /* not a JPEG: an empty row says so */ }
-    if (!Object.keys(e).length) none++;
+    /* (one that cannot be read: an empty row says so) */
+    const i = await kit.photoInfo(new Uint8Array(await f.arrayBuffer())), said = i.ok ? i.details : {}, e: Record<string, string> = i.ok && i.width ? { ...said, Width: String(i.width), Height: String(i.height) } : said;
+    if (!Object.keys(said).length) none++;
     rows.push([f.name, ...COLS.map(c => e[c] ?? '')]);
   }
   // what a photo says about itself is text someone else wrote: kept as text, never run as a formula or made a link

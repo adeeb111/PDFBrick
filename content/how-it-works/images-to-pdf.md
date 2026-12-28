@@ -17,13 +17,13 @@ checked_against: [src/tools/convert/images-to-pdf.ts]
 ## If it fails
 
 - **"Could not be read"**: The picture is damaged or cut short. Open and re-save it, then try again.
-- **iPhone photo refused**: HEIC photos: export them as JPEG first.
+- **Too large**: A photo of more than 100 million pixels is not opened.
 
 ## Read more
 
 ### No quality lost
 
-A JPEG goes into the PDF exactly as it is, not compressed again. A PNG does too. Other formats (WebP, GIF, BMP and others) are drawn by your browser first and stored as JPEG; an animated picture gives its first frame.
+A JPEG goes into the PDF exactly as it is, not compressed again. A PNG does too. Other kinds (iPhone HEIC, WebP, TIFF, camera RAW and more) are opened first and stored as JPEG; an animated picture gives its first frame.
 
 ### The right way up
 
@@ -39,4 +39,4 @@ Each page can take its picture's own shape and size (from the dots per inch the 
 
 ### On your device
 
-Everything runs on your computer or phone. iPhone HEIC photos need exporting as JPEG first.
+Everything runs on your computer or phone, iPhone HEIC photos too.

@@ -6,6 +6,7 @@
 import { backCrumb } from '../app/nav';
 import { toast, chooseFiles, esc } from '../app/dom';
 import { t, tn } from '../i18n/i18n';
+import { forPage } from '../app/photo';
 import { unsavedElsewhere } from '../app/state';
 import { clean } from '../scan/clean';
 import { icons } from '../ui/icons';
@@ -101,8 +102,8 @@ async function smaller(f: Blob): Promise<ImageBitmap> {
   } finally { URL.revokeObjectURL(url); }
 }
 
-async function load(f: Blob | ImageBitmap): Promise<Shot> {
-  const img = 'close' in f ? f : document.body.classList.contains('mobile') ? await smaller(f) : await createImageBitmap(f, { imageOrientation: 'from-image' });
+async function load(given: Blob | ImageBitmap): Promise<Shot> {
+  const f = 'close' in given ? given : await forPage(given, 2800), img = 'close' in f ? f : document.body.classList.contains('mobile') ? await smaller(f) : await createImageBitmap(f, { imageOrientation: 'from-image' });
   // the page's own edges when it stands out from what is around it; otherwise the whole picture (a page that fills
   // the picture, as every scanner page does, must not lose anything near its edges)
   const { findPage } = await import('../scan/detect');

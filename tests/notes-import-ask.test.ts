@@ -2,6 +2,8 @@
 /* A notebook file opened while Ask this notebook is showing: the panel shows that notebook's sources, not the last one's. */
 import { it, expect, vi, beforeAll } from 'vitest';
 vi.hoisted(() => { (globalThis as Record<string, unknown>).Worker ??= class { postMessage() {} addEventListener() {} removeEventListener() {} terminate() {} onmessage = null; }; });
+/* (the kit's worker is not here: its work is done in the test itself) */
+vi.mock('../src/app/kit', async () => ({ kit: (await import('../kit/src/client')).makeKit() }));
 import { muteAsk, setAiSwitch } from '../src/ai/switch';
 import { openNotes, importNotebook, useBackend, closeNotes } from '../src/notes/notebook';
 import { memoryBackend, newNotebook, packNotebook } from '../src/notes/store';

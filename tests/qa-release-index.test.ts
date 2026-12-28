@@ -6,18 +6,14 @@ import './fake-idb';
 // Run in tests/ with Vitest. Tests run in order so the first refresh starts cold.
 const mock = vi.hoisted(() => ({
   folder: 'E:\\QA', path: 'E:\\QA\\sample.pdf', modified: 1, raw: 'orchidmarker',
-  read: async () => {}, fail: false, active: '', cloud:false, pair:false, gone:false, calls: [] as string[]
+  read: async () => {}, fail: false, cloud:false, pair:false, gone:false, calls: [] as string[]
 }));
 vi.stubGlobal('localStorage', { getItem: (k:string) => mock.cloud && k==="pdfbrick.files.cloud" ? "1" : null, setItem: () => {}, removeItem: () => {} });
 vi.mock('../src/app/state', () => ({ state: {}, renderer: {}, refresh: () => {}, controller: {get:()=>({savedRevisionId:1,revisions:[{id:1}]})} }));
 vi.mock('../src/app/dom', () => ({ esc: (s:string)=>s, toast:()=>{} }));
 vi.mock('../src/app/native', () => ({ isTauri:()=>true, readPaths:async()=>[] }));
 vi.mock('../src/mindbot/client',()=>({forgetRedacted:async()=>{}}));
-vi.mock('../src/engine/pdfium',()=>({Renderer:class {
- async sync(_id:string,_v:number,b:Uint8Array){mock.active=new TextDecoder().decode(b);return {doc:{pages:[{}]}}}
- async close(){} dispose(){}
-}}));
-vi.mock('../src/text/page-text',()=>({pageTextRead:async()=>mock.active}));
+vi.mock('../src/app/kit',()=>({kit:{pdfReader:()=>({read:async(b:Uint8Array)=>({pages:[{page:1,lines:[new TextDecoder().decode(b)]}],total:1})})}}));
 vi.mock('@tauri-apps/api/core',()=>({invoke:async(cmd:string,a:any)=>{
  if(cmd==='search_folders')return [mock.folder];
  if(cmd==='list_search_files' && mock.cloud)return [1,2,3].map(i=>({path:mock.folder+'\\cloud'+i+'.pdf',size:50,modified:4-i,cloud:true})); if(cmd==='list_search_files')return [...(mock.pair?[{path:mock.folder+'\\first.pdf',size:10,modified:9}]:[]),{path:mock.path,size:50,modified:mock.modified}];

@@ -11,6 +11,7 @@ import { type Story, type Scene, type Output, newStory, newScene, loadStory, kee
 import { drawScene, bitmap, forgetBitmaps, videoCuts } from './render';
 import { bookCuts } from './book';
 import { t, tn, currentLang } from '../i18n/i18n';
+import { forPage } from '../app/photo';
 
 const ic = (d: string) => `<svg class="ico" viewBox="0 0 24 24" aria-hidden="true">${d}</svg>`;
 const I = {
@@ -199,7 +200,7 @@ function insert(scenes: Scene[]) {
 
 /** A picture as a JPEG data URL, at most 2400 px on its long side. */
 async function toJpeg(blob: Blob): Promise<string> {
-  const b = await createImageBitmap(blob);
+  const b = await createImageBitmap(await forPage(blob, 4000));
   const k = Math.min(1, 2400 / Math.max(b.width, b.height)), c = document.createElement('canvas');
   c.width = Math.round(b.width * k); c.height = Math.round(b.height * k);
   const g = c.getContext('2d')!; g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.drawImage(b, 0, 0, c.width, c.height); b.close();
@@ -208,7 +209,7 @@ async function toJpeg(blob: Blob): Promise<string> {
 
 async function addPictures() {
   const files = await new Promise<File[]>(res => {
-    const i = document.createElement('input'); i.type = 'file'; i.accept = 'image/*'; i.multiple = true;
+    const i = document.createElement('input'); i.type = 'file'; i.accept = 'image/*,.heic,.heif'; i.multiple = true;
     i.onchange = () => res([...(i.files ?? [])]); i.oncancel = () => res([]); i.click();
   });
   const out: Scene[] = [];

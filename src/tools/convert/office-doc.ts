@@ -23,7 +23,12 @@ const WANTED = ['WordDocument', '0Table', '1Table', 'PowerPoint Document', 'Curr
 
 /** The streams of a compound file stored directly in its root, by name (as WANTED spells it: names in a compound
  *  file are compared without case, so Word opens a stream called WORDDOCUMENT as its WordDocument). */
-export function rootStreams(b: Uint8Array, wanted: string[] = WANTED): Map<string, Uint8Array> {
+export function rootStreams(b: Uint8Array, wanted: string[] = WANTED): Map<string, Uint8Array> { return compound(b).streams(wanted); }
+/** The names of the streams and folders a compound file has in its root: what kind of file it is, and whether it carries
+ *  macros (kit/src/identify.ts). What lies deeper belongs to files put into it. */
+export function compoundNames(b: Uint8Array): string[] { return compound(b).names(); }
+
+function compound(b: Uint8Array): { streams(wanted: string[]): Map<string, Uint8Array>; names(): string[] } {
   if (b.length < 512) throw bad();
   const v = new DataView(b.buffer, b.byteOffset, b.byteLength);
   const u32 = (o: number) => { if (o < 0 || o + 4 > b.length) throw bad(); return v.getUint32(o, true); };
@@ -82,23 +87,32 @@ export function rootStreams(b: Uint8Array, wanted: string[] = WANTED): Map<strin
   const miniFat = u32(0x3c) === END || u32(0x3c) === FREE ? new Uint8Array(0) : big(u32(0x3c), u32(0x40) * size);
   const miniNext = (s: number) => { if (4 * s + 4 > miniFat.length) throw bad(); return new DataView(miniFat.buffer, miniFat.byteOffset).getUint32(4 * s, true); };
   const miniSector = (s: number) => { const m = miniStream(); if ((s + 1) * 64 > m.length) throw bad(); return m.subarray(s * 64, (s + 1) * 64); };
-  const out = new Map<string, Uint8Array>();
   // the root's children are a tree of siblings; only streams directly in the root are what Word reads
-  const todo = [root.child], seen = new Set<number>();
-  while (todo.length) {
-    const i = todo.pop()!;
-    if (i === FREE || seen.has(i)) continue;
-    if (seen.size > 100000) throw bad();
-    seen.add(i);
-    const e = entry(i);
-    todo.push(e.left, e.right);
-    const name = wanted.find(w => w.toUpperCase() === e.name.toUpperCase());
-    if (e.type !== 2 || !name) continue;
-    /* (two streams of one name, told apart only by case: which one Office opens is not known) */
-    if (out.has(name)) throw bad();
-    out.set(name, e.size < cutoff ? chain(e.start, e.size, 64, miniNext, miniSector) : big(e.start, e.size));
-  }
-  return out;
+  const children = () => {
+    const todo = [root.child], seen = new Set<number>(), out: ReturnType<typeof entry>[] = [];
+    while (todo.length) {
+      const i = todo.pop()!;
+      if (i === FREE || seen.has(i)) continue;
+      if (seen.size > 100000) throw bad();
+      seen.add(i);
+      const e = entry(i);
+      todo.push(e.left, e.right); out.push(e);
+    }
+    return out;
+  };
+  const names = () => children().map(e => e.name);
+  const streams = (wanted: string[]) => {
+    const out = new Map<string, Uint8Array>();
+    for (const e of children()) {
+      const name = wanted.find(w => w.toUpperCase() === e.name.toUpperCase());
+      if (e.type !== 2 || !name) continue;
+      /* (two streams of one name, told apart only by case: which one Office opens is not known) */
+      if (out.has(name)) throw bad();
+      out.set(name, e.size < cutoff ? chain(e.start, e.size, 64, miniNext, miniSector) : big(e.start, e.size));
+    }
+    return out;
+  };
+  return { streams, names };
 }
 
 /** Whether a template path is on another computer or a website: a network share (\\server\share, //server, an

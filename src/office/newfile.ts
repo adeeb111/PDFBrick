@@ -156,7 +156,7 @@ export async function openOffice(f: { name: string; bytes: Uint8Array; shown?: s
   const shown = f.shown ?? f.name;
   const { officeLosses, lossNote, rememberLosses, keptOnSave, unseen, outsideTemplate, UNCHECKED } = await import('./losses');
   // a .docx that is really something else is said so, before any reader is tried
-  try { (await import('../formats/open')).checkContents(f); } catch (e) { toast(t('{name} could not be opened: {why}.', { name: shown, why: (e as Error).message }), 'bad'); return false; }
+  try { await (await import('../formats/open')).checkContents(f); } catch (e) { toast(t('{name} could not be opened: {why}.', { name: shown, why: (e as Error).message }), 'bad'); return false; }
   // an empty file is said to be empty, as every other kind is, rather than opening as a blank sheet or document
   if (!f.bytes.length || (/\.(csv|tsv|md|markdown|json)$/i.test(f.name) && f.bytes.length < 4096 && !(await import('../formats/registry')).decodeText(f.bytes).trim())) { toast(t('{name} could not be opened: the file is empty.', { name: shown }), 'bad'); return false; }
   /* a .docx or .xlsx (by the name the person picked: a .docm or .xlsm is saved as a new file) is saved back into its

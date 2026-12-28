@@ -4,6 +4,7 @@
 import { uid, bbOf, mapInk, parseTsv, type DPage, type DBox, type DText, type DTable, type DPic, type DInk, type DLink, type Shape } from './model';
 import { toPrims, toSvg, ROW_H, withoutHidden, type Prim } from './display';
 import { type Pt } from './geometry';
+import { boundsOf } from './bounds';
 import { styled } from './linktypes';
 import { GLYPH, GFILL, GHOLE, GTOP } from './glyphs';
 import { t } from '../i18n/i18n';
@@ -418,7 +419,6 @@ export function template(id: TemplateId, cx: number, cy: number, color = '#1F5FD
 }
 
 // ---------------------------------------------------------------- exports (visible items only)
-/** Bounds of what is drawn, including stroke width (DR292: exported SVGs were cut at the edge). */
 // how wide text is: measured where a canvas is at hand, else counted (wide letters a full em, bold a little wider),
 // so an exported picture's edges never cut a label off
 let meter: CanvasRenderingContext2D | null | undefined;
@@ -428,22 +428,7 @@ function textW(t: string, size: number, bold = false): number {
   return [...t].reduce((n, ch) => n + (/[\u1100-\u115F\u2E80-\uA4CF\uAC00-\uD7A3\uF900-\uFAFF\uFF00-\uFF60]/.test(ch) ? 1 : 0.62), 0) * size * (bold ? 1.08 : 1);
 }
 
-export function drawnBounds(p: DPage, opts: { notes: boolean; drawing: boolean }, prims: Prim[] = toPrims(p, opts)) {
-  let x1 = Infinity, y1 = Infinity, x2 = -Infinity, y2 = -Infinity;
-  const add = (x: number, y: number, pad = 0) => { x1 = Math.min(x1, x - pad); y1 = Math.min(y1, y - pad); x2 = Math.max(x2, x + pad); y2 = Math.max(y2, y + pad); };
-  for (const pr of prims) {
-    if (pr.t === 'frame') { add(pr.x, pr.y); add(pr.x + pr.w, pr.y + pr.h); continue; }
-    if (pr.t === 'run') { add(pr.x, pr.y - pr.size); add(pr.x + textW(pr.s, pr.size), pr.y + pr.size * 0.3); continue; }
-    if (pr.t === 'rect' || pr.t === 'image') { const sw = pr.t === 'rect' ? pr.sw : 0; add(pr.x, pr.y, sw); add(pr.x + pr.w, pr.y + pr.h, sw); }
-    else if (pr.t === 'glyph') { add(pr.x, pr.y); add(pr.x + pr.size, pr.y + pr.size); }
-    else if (pr.t === 'ellipse') { add(pr.cx - pr.rx, pr.cy - pr.ry, pr.sw); add(pr.cx + pr.rx, pr.cy + pr.ry, pr.sw); }
-    else if (pr.t === 'poly') pr.pts.forEach(q => add(q.x, q.y, pr.sw / 2 + (pr.arrowEnd || pr.arrowStart ? 8 : 0)));
-    else { const w = textW(pr.s, pr.size, pr.bold); add(pr.anchor === 'middle' ? pr.x - w / 2 : pr.x, pr.y - pr.size); add(pr.anchor === 'middle' ? pr.x + w / 2 : pr.x + w, pr.y + pr.size * 0.3); }
-  }
-  if (!Number.isFinite(x1)) return null;
-  const m = 8;
-  return { x: x1 - m, y: y1 - m, w: x2 - x1 + 2 * m, h: y2 - y1 + 2 * m };
-}
+export const drawnBounds = (p: DPage, opts: { notes: boolean; drawing: boolean }, prims: Prim[] = toPrims(p, opts)) => boundsOf(prims, textW);
 
 /** A text box's HTML as XHTML, so it can sit inside an .svg file (an XML file: <br> and &nbsp; would break it). */
 export function xhtml(html: string): string {

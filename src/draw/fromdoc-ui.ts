@@ -35,7 +35,8 @@ export async function openDocDiagram(text: string, name: string): Promise<void> 
   if (found.length > 1) {
     const { askForm } = await import('../app/form');
     const v = await askForm(t('Diagram from this document'), [{ k: 'select', id: 'kind', label: t('Draw it as'), value: found[0].kind, options: found.map(d => [d.kind, choice(d)]) }], t('Draw'),
-      t('Each box holds words from the document, so you can find it there.'));
+      t('Each box holds words from the document, so you can find it there.'),
+      { show: async (value, stop) => (await import('./picture-ui')).mermaidPicture((found.find(d => d.kind === value('kind')) ?? found[0]).mermaid, stop) });
     if (!v) return;
     pick = found.find(d => d.kind === v.kind) ?? found[0];
   }
