@@ -1,5 +1,5 @@
 import { PDFDocument, PDFName, PDFRawStream, pushGraphicsState, popGraphicsState, concatTransformationMatrix, drawObject, type PDFImage, type PDFPage } from 'pdf-lib';
-import { stripJpegMeta, jpegOrientation, turnsSideways, orientMatrix, iccProfile } from '../../formats/photo-meta';
+import { stripJpegMeta, mendJpeg, jpegOrientation, turnsSideways, orientMatrix, iccProfile } from '../../formats/photo-meta';
 import { readPhotoExif } from '../../formats/exif';
 import { unzlibUpTo } from '../../formats/unzlib';
 import { photoKind } from '../../formats/photo-kind';
@@ -103,7 +103,8 @@ export function pngProblem(b: Uint8Array): string {
  *  and an animated PNG, which the PDF library cannot take, is opened by the kit; a drawing (SVG), BMP or icon is drawn by
  *  the browser. */
 export async function toEmbeddable(name: string, bytes: Uint8Array): Promise<{ kind: 'png' | 'jpg'; bytes: Uint8Array; turn: number }> {
-  if (bytes[0] === 0xFF && bytes[1] === 0xD8) return { kind: 'jpg', bytes: stripJpegMeta(bytes), turn: jpegOrientation(bytes) };
+  /* (a damaged one is put in order first: PDF viewers stop at the damage) */
+  if (bytes[0] === 0xFF && bytes[1] === 0xD8) return { kind: 'jpg', bytes: stripJpegMeta(mendJpeg(bytes) ?? bytes), turn: jpegOrientation(bytes) };
   if (bytes[0] === 0x89 && bytes[1] === 0x50) {
     const why = pngProblem(bytes);
     if (why) throw new Error(t('{name} could not be read: {why}', { name, why }));

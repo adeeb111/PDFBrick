@@ -6,7 +6,7 @@ import { photoHead, photoKind, PHOTO_LABELS, webpParts, type PhotoHead, type Pho
 import { MAX_PIXELS, show, type Pixels } from '../../src/formats/pixels';
 import { fromIcc, fromNclx, type Colours } from '../../src/formats/colour';
 import { readPhotoExif, type Exif } from '../../src/formats/exif';
-import { turnsSideways } from '../../src/formats/photo-meta';
+import { mendJpeg, turnsSideways } from '../../src/formats/photo-meta';
 import { Refused, type Ops } from './types';
 
 const KINDS = 'JPEG, PNG, WebP, GIF, HEIC, AVIF, TIFF, Photoshop and camera RAW';
@@ -26,7 +26,7 @@ export async function photoInfo({ bytes }: Ops['photoInfo']['in']): Promise<Ops[
   if (kind === 'raw' && !head.jpeg) warnings.push('There is no preview picture in this RAW photo.');
   if (!head.w || !head.h) { if (kind !== 'raw') warnings.push('Its size cannot be read: it may be damaged.'); }
   else if (head.w * head.h > MAX_PIXELS) warnings.push(tooBig(head));
-  if ((await import('./look')).ended(kind, bytes) === false) warnings.push(CUT);
+  if ((await import('./look')).ended(kind, bytes) === false) warnings.push(CUT); else if (kind === 'jpeg' && mendJpeg(bytes)) warnings.push(HURT);
   const make = exif['Camera make'] ?? '', model = exif['Camera model'] ?? '', camera = model.toLowerCase().startsWith(make.toLowerCase().split(' ')[0]) ? model : `${make} ${model}`.trim();
   return {
     kind, label: PHOTO_LABELS[kind], others: head.heif?.others ?? 0, width: side ? head.h : head.w, height: side ? head.w : head.h, orientation: o, size: bytes.length, details, warnings,
@@ -60,7 +60,7 @@ export async function openPhoto({ bytes, maxWidth = 0, as = 'png' }: Ops['openPh
       case 'heic': return (await import('./photo-heif')).withHeif(bytes, done, head.heif?.smaller.find(enough)?.id);
       case 'avif': return done(await avif(bytes, head.heif?.crop));
       case 'raw': notes.push('It is the preview the camera kept in the RAW photo.'); return (await import('./photo-jpeg')).withJpeg(small?.jpeg ?? head.jpeg!, done);
-      case 'jpeg': { const J = await import('./photo-jpeg'), mended = J.mendJpeg(bytes); if (mended) notes.push('The file is damaged: a part of the picture may be wrong or missing.'); return J.withJpeg(mended ?? bytes, done); }
+      case 'jpeg': { const J = await import('./photo-jpeg'), mended = mendJpeg(bytes); if (mended) notes.push(HURT); return J.withJpeg(mended ?? bytes, done); }
       case 'webp': return done(await webp(bytes, notes));
       case 'png': return done((await import('../../src/formats/png')).readPng(bytes));
       case 'gif': { const p = (await import('../../src/formats/gif')).readGif(bytes); if (p.frames) notes.push(FIRST); return done(p); }
@@ -74,6 +74,7 @@ export async function openPhoto({ bytes, maxWidth = 0, as = 'png' }: Ops['openPh
   if ((await import('./look')).ended(kind, bytes) === false) notes.push(CUT);
   return as === 'rgba' ? { ...out, rgba } : { ...out, png: await (await import('../../src/formats/png')).pngOf(rgba, out.width, out.height) };
 }
+const HURT = 'The file is damaged: a part of the picture may be wrong or missing.';
 const CUT = 'The file is cut short: a part of the picture is missing.';
 const FIRST = 'It is an animated picture: this is its first one.';
 const whole = (w: number, h: number, px: Uint8Array | Uint8ClampedArray, alpha: boolean): Pixels => ({ w, h, alpha, rows: give => { for (let y = 0; y < h; y++) give(y, px.subarray(y * w * 4, (y + 1) * w * 4)); } });

@@ -44,7 +44,7 @@ export function photoHead(b: Uint8Array, kind: PhotoKind): PhotoHead {
   if (kind === 'raw') {
     /* the largest picture the camera kept in it, by its pixels */
     const all = jpegsIn(b).map(j => { const jpeg = b.subarray(j.at, j.at + j.len); return { jpeg, ...jpegSize(jpeg)! }; }).sort((x, y) => y.w * y.h - x.w * x.h), best = all[0];
-    return best ? { smaller: all.slice(1).reverse().filter(s => Math.abs((s.w * best.h) / (s.h * best.w) - 1) < 0.02), w: best.w, h: best.h, jpeg: best.jpeg, icc: iccProfile(best.jpeg)?.data } : { w: 0, h: 0 };
+    return best ? { smaller: all.slice(1).reverse().filter(s => Math.abs((s.w * best.h) / (s.h * best.w) - 1) < 0.006), w: best.w, h: best.h, jpeg: best.jpeg, icc: iccProfile(best.jpeg)?.data } : { w: 0, h: 0 };
   }
   const heif = readHeif(b) ?? undefined; return { w: heif?.w ?? 0, h: heif?.h ?? 0, icc: heif?.icc, heif };
 }

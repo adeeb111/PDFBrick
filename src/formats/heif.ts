@@ -86,7 +86,7 @@ export function readHeif(b: Uint8Array): Heif | null {
       else if ((kind === 'prof' || kind === 'rICC') && p.end - at > 132) out.icc = b.subarray(at + 4, p.end);
     }
     out.smaller = refs.filter(r => r[0] === 'thmb' && r[2] === main && kinds.get(r[1]) === 'hvc1').map(r => ({ id: r[1], ...shown(has(r[1])) }))
-      .filter(s => s.w && s.turn === out.turn && Math.abs((s.w * out.h) / (s.h * out.w) - 1) < 0.02).sort((x, y) => x.w - y.w).map(({ id, w, h }) => ({ id, w, h }));
+      .filter(s => s.w && s.turn === out.turn && Math.abs((s.w * out.h) / (s.h * out.w) - 1) < 0.006).sort((x, y) => x.w - y.w).map(({ id, w, h }) => ({ id, w, h }));
     const parted = new Set(refs.flatMap(r => (r[0] === 'dimg' ? [r[2]] : r[0] === 'thmb' ? [r[1]] : []))), alpha = (id: number) => has(id).some(p => p.type === 'auxC' && /alpha|auxid:1\0/.test(String.fromCharCode(...b.subarray(p.body + 4, Math.min(p.end, p.body + 80)))));
     out.others = [...kinds].filter(([id, t]) => id !== main && /^(hvc1|av01|avc1|vvc1|jpeg|grid|iden|iovl)$/.test(t) && !parted.has(id) && !alpha(id)).length;
     const iloc = one('iloc'), idat = one('idat'), exifId = [...kinds].find(([, t]) => t === 'Exif')?.[0];
