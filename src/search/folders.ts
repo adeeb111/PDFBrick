@@ -186,7 +186,7 @@ async function ocrUnits(bytes: Uint8Array, stop: () => boolean, status: (s: stri
 /** A PDF's words with its first two pages as read from their pictures: the words of its later pages are kept
  *  (a near-empty cover page is no reason to lose the rest of the file; round 3, H9-4). */
 export const withOcr = (units: Unit[], got: Unit[]): Unit[] => [...got, ...units.filter(u => !(u.page && u.page <= 2))];
-const NAMED_ONLY = /\.(png|jpe?g|webp|epub)$/i;
+const NAMED_ONLY = /\.(png|jpe?g|webp|hei[cf]|hif|epub)$/i;
 let changeListeners: ((reading: boolean) => void)[] = [];
 /** Called after the index changes (an update, a folder added or removed) and, with `reading`, now and then while a long
  *  update goes on: Your files draws again. */
@@ -626,7 +626,7 @@ const snippet = (t: string, at: number, len: number) => {
 };
 
 async function openHit(path: string, page?: number) {
-  if (!/\.(pdf|docx|pptx|xlsx|xlsm|csv|tsv|png|jpe?g|webp|epub|md|json|html?)$/i.test(path)) {
+  if (!/\.(pdf|docx|pptx|xlsx|xlsm|csv|tsv|png|jpe?g|webp|hei[cf]|hif|epub|md|json|html?)$/i.test(path)) {
     try { await navigator.clipboard.writeText(path); toast(t('PDFBrick does not open {name}. Its location is copied, to paste in File Explorer.', { name: baseName(path) })); } catch { toast(path); }
     return;
   }

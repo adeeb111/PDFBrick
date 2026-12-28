@@ -2269,6 +2269,7 @@
   "Page {n} is too large to make a picture of at this resolution. Choose a lower one": "第 {n} 页太大，无法以此分辨率生成图片。请选择较低的分辨率",
   "Page {n} is too large to turn into a picture at this resolution. Choose a lower one": "第 {n} 页太大，无法以此分辨率转为图片。请选择较低的分辨率",
   "Page {n} of {total}": "第 {n} 页，共 {total} 页",
+  "Photo {n} of {total}": "第 {n} 张照片，共 {total} 张",
   "Page {n} of {total} · {pct}%": "第 {n} 页，共 {total} 页 · {pct}%",
   "Page {pages} could not be drawn and was left out.|Pages {pages} could not be drawn and were left out.": {
     "other": "第 {pages} 页无法绘制，已排除。"

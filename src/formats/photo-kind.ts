@@ -32,7 +32,7 @@ export function photoKind(b: Uint8Array): PhotoKind | null {
 }
 
 /** `w` and `h` as stored; as shown for HEIC and AVIF, whose decoder turns them. 0 when the header does not say. */
-export interface PhotoHead { w: number; h: number; icc?: Uint8Array; heif?: Heif; /** a RAW file's own preview */ jpeg?: Uint8Array }
+export interface PhotoHead { w: number; h: number; icc?: Uint8Array; heif?: Heif; /** a RAW file's own preview */ jpeg?: Uint8Array; /** the same picture, smaller, smallest first */ smaller?: { w: number; h: number; jpeg: Uint8Array }[] }
 export function photoHead(b: Uint8Array, kind: PhotoKind): PhotoHead {
   const v = new DataView(b.buffer, b.byteOffset, b.byteLength), icc = kind === 'jpeg' || kind === 'png' ? iccProfile(b)?.data : undefined;
   if (kind === 'jpeg') return { ...(jpegSize(b) ?? { w: 0, h: 0 }), icc };
@@ -43,8 +43,8 @@ export function photoHead(b: Uint8Array, kind: PhotoKind): PhotoHead {
   if (kind === 'webp') { const c = webpParts(b), x = c.find(p => p.type === 'VP8X'), p = c.find(q => q.type === 'ICCP'); return { ...webpSize(b, x ?? c.find(q => /^VP8[ L]$/.test(q.type))), icc: p ? b.subarray(p.at, p.at + p.n) : undefined }; }
   if (kind === 'raw') {
     /* the largest picture the camera kept in it, by its pixels */
-    const best = jpegsIn(b).map(j => { const jpeg = b.subarray(j.at, j.at + j.len); return { jpeg, ...jpegSize(jpeg)! }; }).sort((x, y) => y.w * y.h - x.w * x.h)[0];
-    return best ? { w: best.w, h: best.h, jpeg: best.jpeg, icc: iccProfile(best.jpeg)?.data } : { w: 0, h: 0 };
+    const all = jpegsIn(b).map(j => { const jpeg = b.subarray(j.at, j.at + j.len); return { jpeg, ...jpegSize(jpeg)! }; }).sort((x, y) => y.w * y.h - x.w * x.h), best = all[0];
+    return best ? { smaller: all.slice(1).reverse().filter(s => Math.abs((s.w * best.h) / (s.h * best.w) - 1) < 0.02), w: best.w, h: best.h, jpeg: best.jpeg, icc: iccProfile(best.jpeg)?.data } : { w: 0, h: 0 };
   }
   const heif = readHeif(b) ?? undefined; return { w: heif?.w ?? 0, h: heif?.h ?? 0, icc: heif?.icc, heif };
 }

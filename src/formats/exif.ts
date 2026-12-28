@@ -75,11 +75,11 @@ function tiff(t: Uint8Array, gpsRoot = false): Exif {
   });
   const dms = (x: number[] | string | undefined) => (Array.isArray(x) && x.length >= 3 ? x[0] + x[1] / 60 + x[2] / 3600 : null);
   const lat = dms(gps[2]), lon = dms(gps[4]);
-  if (lat !== null && lon !== null) out.Place = `${(gps[1] === 'S' ? -lat : lat).toFixed(6)}, ${(gps[3] === 'W' ? -lon : lon).toFixed(6)}`;
+  if (lat !== null && lon !== null) out.Place = `${(/^s/i.test(String(gps[1])) ? -lat : lat).toFixed(6)}, ${(/^w/i.test(String(gps[3])) ? -lon : lon).toFixed(6)}`;
   if (Array.isArray(gps[6]) && gps[6].length) out.Altitude = `${Math.round(gps[5] && Array.isArray(gps[5]) && gps[5][0] === 1 ? -gps[6][0] : gps[6][0])} m`;
   // the GPS clock (UTC), for photos whose camera clock was never set
   if (Array.isArray(gps[7]) && gps[7].length >= 3 && typeof gps[29] === 'string' && /^\d{4}:\d{2}:\d{2}$/.test(gps[29])) out['GPS time'] = `${gps[29].replace(/:/g, '-')} ${gps[7].map(n => String(Math.floor(n)).padStart(2, '0')).join(':')} UTC`;
-  if (out.Taken) out.Taken = out.Taken.replace(/^(\d{4}):(\d{2}):(\d{2})/, '$1-$2-$3');
+  if (out.Taken) out.Taken = out.Taken.replace(/^(\d{4}):(\d{2}):(\d{2})/, '$1-$2-$3').replace(/^(\d{4}-\d{2}-\d{2})T/, '$1 ');
   // a camera whose clock was never set writes zeros or spaces: no date, so the GPS time is used where there is one
   // (and a garbage clock: day 32, February 30, 25:61:61)
   const d = /^(\d{4})-(\d{2})-(\d{2})(?:[ T](\d{2}):(\d{2}):(\d{2}))?/.exec(out.Taken ?? '');

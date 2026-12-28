@@ -4303,6 +4303,7 @@
   "Photo details",
   "Photo details, subtitles (.srt, .vtt), 3D models (STL, OBJ, GLB), CAD drawings (.dxf), DICOM images, Photoshop and RAW previews, and comic books (.cbz).",
   "Photo size",
+  "Photo {n} of {total}",
   "Photos",
   "Photos come out as negatives.",
   "Photos into one small PDF",

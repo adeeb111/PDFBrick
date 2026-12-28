@@ -29,7 +29,7 @@ export async function photoInfo({ bytes }: Ops['photoInfo']['in']): Promise<Ops[
   if ((await import('./look')).ended(kind, bytes) === false) warnings.push(CUT);
   const make = exif['Camera make'] ?? '', model = exif['Camera model'] ?? '', camera = model.toLowerCase().startsWith(make.toLowerCase().split(' ')[0]) ? model : `${make} ${model}`.trim();
   return {
-    kind, label: PHOTO_LABELS[kind], width: side ? head.h : head.w, height: side ? head.w : head.h, orientation: o, size: bytes.length, details, warnings,
+    kind, label: PHOTO_LABELS[kind], others: head.heif?.others ?? 0, width: side ? head.h : head.w, height: side ? head.w : head.h, orientation: o, size: bytes.length, details, warnings,
     ...(exif.Taken ? { date: exif.Taken } : {}), ...(camera ? { camera } : {}), ...(at && (+at[1] || +at[2]) && Math.abs(+at[1]) <= 90 && Math.abs(+at[2]) <= 180 ? { place: { lat: +at[1], lon: +at[2] } } : {}),
   };
 }
@@ -40,24 +40,27 @@ export async function openPhoto({ bytes, maxWidth = 0, as = 'png' }: Ops['openPh
   if (!(maxWidth >= 0)) throw new Refused('bad-input', 'The width must be a number of pixels.');
   if (kind === 'raw' && !head.jpeg) throw new Refused('unsupported', 'There is no preview picture in this RAW photo.');
   if (head.w * head.h > MAX_PIXELS) throw new Refused('too-large', tooBig(head));
-  if ((!head.w || !head.h) && !head.heif) throw new Refused('damaged', 'The picture is damaged: its size cannot be read.');
+  if ((!head.w || !head.h) && !head.heif && kind !== 'tiff') throw new Refused('damaged', 'The picture is damaged: its size cannot be read.');
   /* (libheif turns the picture itself) */
   const o = kind === 'heic' ? 1 : kind === 'avif' ? head.heif?.turn ?? 1 : turn(kind, head, exif);
+  /* a small one is made from the small copy in the file, when it is large enough */
+  const side = turnsSideways(o), enough = (s?: { w: number }) => maxWidth > 0 && !!s && s.w >= maxWidth, small = kind === 'raw' ? head.smaller?.find(s => enough({ w: side ? s.h : s.w })) : undefined;
   /* (what is made of pixels is let go by its decoder when this returns) */
   const done = async (p: Pixels, icc: Uint8Array | null | undefined = head.icc) => {
     if (p.w * p.h > MAX_PIXELS) throw new Refused('too-large', tooBig(p));
     let c: Colours | null | 'unread' = icc ? fromIcc(icc) : head.heif?.nclx ? fromNclx(head.heif.nclx.primaries, head.heif.nclx.transfer) : null;
-    if (c === 'unread') { notes.push('Its colour profile is of a kind that is not read here: its colours may look a little different.'); c = null; }
-    if (c?.hdr) notes.push('It is an HDR photo: its brightest parts are brought down to what an ordinary screen shows.');
-    const s = await show(p, o, Math.floor(maxWidth), c), side = turnsSideways(o);
-    return { kind, width: s.w, height: s.h, fullWidth: side ? p.h : p.w, fullHeight: side ? p.w : p.h, notes, rgba: s.rgba };
+    const say = (n: string) => { if (!notes.includes(n)) notes.push(n); };
+    if (c === 'unread') { say('Its colour profile is of a kind that is not read here: its colours may look a little different.'); c = null; }
+    if (c?.hdr) say('It is an HDR photo: its brightest parts are brought down to what an ordinary screen shows.');
+    const s = await show(p, o, Math.floor(maxWidth), c), full = p.w < head.w && (kind === 'heic' || small) ? head : p;
+    return { kind, width: s.w, height: s.h, fullWidth: side ? full.h : full.w, fullHeight: side ? full.w : full.h, notes, rgba: s.rgba };
   };
   const { rgba, ...out } = await (async () => {
     switch (kind) {
-      case 'heic': return (await import('./photo-heif')).withHeif(bytes, done);
-      case 'avif': { const p = await (await import('./photo-web')).decodeWeb('avif', bytes); return done(whole(p.width, p.height, p.data, true)); }
-      case 'raw': notes.push('It is the preview the camera kept in the RAW photo.'); return (await import('./photo-jpeg')).withJpeg(head.jpeg!, done);
-      case 'jpeg': return (await import('./photo-jpeg')).withJpeg(bytes, done);
+      case 'heic': return (await import('./photo-heif')).withHeif(bytes, done, head.heif?.smaller.find(enough)?.id);
+      case 'avif': return done(await avif(bytes, head.heif?.crop));
+      case 'raw': notes.push('It is the preview the camera kept in the RAW photo.'); return (await import('./photo-jpeg')).withJpeg(small?.jpeg ?? head.jpeg!, done);
+      case 'jpeg': { const J = await import('./photo-jpeg'), mended = J.mendJpeg(bytes); if (mended) notes.push('The file is damaged: a part of the picture may be wrong or missing.'); return J.withJpeg(mended ?? bytes, done); }
       case 'webp': return done(await webp(bytes, notes));
       case 'png': return done((await import('../../src/formats/png')).readPng(bytes));
       case 'gif': { const p = (await import('../../src/formats/gif')).readGif(bytes); if (p.frames) notes.push(FIRST); return done(p); }
@@ -69,11 +72,19 @@ export async function openPhoto({ bytes, maxWidth = 0, as = 'png' }: Ops['openPh
     }
   })();
   if ((await import('./look')).ended(kind, bytes) === false) notes.push(CUT);
-  return as === 'rgba' ? { ...out, rgba } : { ...out, png: (await import('../../src/formats/png')).pngOf(rgba, out.width, out.height) };
+  return as === 'rgba' ? { ...out, rgba } : { ...out, png: await (await import('../../src/formats/png')).pngOf(rgba, out.width, out.height) };
 }
 const CUT = 'The file is cut short: a part of the picture is missing.';
 const FIRST = 'It is an animated picture: this is its first one.';
 const whole = (w: number, h: number, px: Uint8Array | Uint8ClampedArray, alpha: boolean): Pixels => ({ w, h, alpha, rows: give => { for (let y = 0; y < h; y++) give(y, px.subarray(y * w * 4, (y + 1) * w * 4)); } });
+
+/** AVIF: the decoder is strict about how the file is put together, so one it refuses is given to it again, put in order. */
+async function avif(b: Uint8Array, crop?: { x: number; y: number; w: number; h: number }): Promise<Pixels> {
+  const { decodeWeb } = await import('./photo-web');
+  const p = await decodeWeb('avif', b).catch(async e => { const tidy = (await import('./avif-tidy')).tidyAvif(b); if (!tidy) throw e; return decodeWeb('avif', tidy); });
+  if (!crop || crop.x + crop.w > p.width || crop.y + crop.h > p.height) return whole(p.width, p.height, p.data, true);
+  return { w: crop.w, h: crop.h, alpha: true, rows: give => { for (let y = 0; y < crop.h; y++) { const at = ((y + crop.y) * p.width + crop.x) * 4; give(y, p.data.subarray(at, at + crop.w * 4)); } } };
+}
 
 async function webp(b: Uint8Array, notes: string[]): Promise<Pixels> {
   const { decodeWeb } = await import('./photo-web'), parts = webpParts(b), x = parts.find(p => p.type === 'VP8X'), first = parts.find(p => p.type === 'ANMF');

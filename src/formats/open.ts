@@ -414,7 +414,7 @@ async function openPhotoFile(f: { name: string; bytes: Uint8Array }, base: strin
   const facts: [string, string][] = psd ? [[t('Size'), `${i.width} × ${i.height}`], [t('Colour'), t('{mode}, {depth} bits', { mode: i.details.Colour, depth: i.details.Depth })], [t('Layers'), layers.length ? `${layers.length}: ${layers.slice(0, 40).join(', ')}${layers.length > 40 ? '…' : ''}` : t('none (one flat picture)')]]
     : [[t('File'), f.name], ...(i.width ? [[t('Size'), `${i.width} × ${i.height}`] as [string, string]] : []), ...Object.entries(i.details).filter(([k]) => !['Orientation', 'Width', 'Height'].includes(k)).slice(0, 14)];
   if (psd) { came(tn(layers.length, '{n} layer name', '{n} layer names')); left(t('the layers as separate pictures, effects and text layers')); if (why) left(why); }
-  else { facts.slice(1).forEach(([k, v]) => fact(k, v)); left(raw ? t('the RAW sensor data itself (it is not developed here)') : t('its other pictures (a burst, a depth map)')); }
+  else { facts.slice(1).forEach(([k, v]) => fact(k, v)); if (raw) left(t('the RAW sensor data itself (it is not developed here)')); else if (i.others) left(t('its other pictures (a burst, a depth map)')); }
   const { viewPicture } = await import('./viewer');
   await viewPicture(base, pic?.canvas ?? null, facts, psd ? t('The flattened picture Photoshop keeps in the file. Layers are listed but not edited here.') : raw ? t('The preview the camera saved inside the RAW file: what it showed on its own screen. It is not developed from the RAW data.') : t('The photo the right way up, in the colours of this screen. The file is not changed.'), why);
 }

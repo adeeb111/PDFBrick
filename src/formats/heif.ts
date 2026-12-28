@@ -13,6 +13,12 @@ export interface Heif {
   nclx?: { primaries: number; transfer: number };
   /** the camera details, a TIFF block */
   exif?: Uint8Array;
+  /** the part of the stored picture that is shown, when it is not all of it */
+  crop?: { x: number; y: number; w: number; h: number };
+  /** the smaller copies kept beside the main picture, turned the same way, smallest first */
+  smaller: { id: number; w: number; h: number }[];
+  /** pictures in the file besides the main one, its tiles, its small copy and what can be seen through */
+  others: number;
 }
 interface Box { type: string; body: number; end: number }
 
@@ -32,7 +38,7 @@ export function readHeif(b: Uint8Array): Heif | null {
   try {
     const top = boxes(0, b.length), ftyp = top[0], meta = top.find(x => x.type === 'meta'), brands: string[] = [];
     for (let i = ftyp.body; i + 4 <= ftyp.end; i += 4) if (i !== ftyp.body + 4) brands.push(word(i));
-    const none: Heif = { codec: '', brands, w: 0, h: 0, turn: 1 };
+    const none: Heif = { codec: '', brands, w: 0, h: 0, turn: 1, smaller: [], others: 0 };
     if (!meta) return none;
     const inside = boxes(meta.body + 4, meta.end), one = (t: string, from = inside) => from.find(x => x.type === t);
     const pitm = one('pitm'), main = pitm ? uint(pitm.body + 4, b[pitm.body] ? 4 : 2) : -1;
@@ -41,32 +47,48 @@ export function readHeif(b: Uint8Array): Heif | null {
     if (iinf) for (const x of boxes(iinf.body + (b[iinf.body] ? 8 : 6), iinf.end)) if (x.type === 'infe' && b[x.body] >= 2) { const big = b[x.body] >= 3; kinds.set(uint(x.body + 4, big ? 4 : 2), word(x.body + (big ? 10 : 8))); }
     const out: Heif = { ...none, codec: kinds.get(main) ?? '' };
     const iprp = one('iprp'), parts = iprp ? boxes(iprp.body, iprp.end) : [], ipco = one('ipco', parts), props = ipco ? boxes(ipco.body, ipco.end) : [];
+    /* which item stands for which: [kind, from, to] */
+    const iref = one('iref'), wideId = iref && b[iref.body] ? 4 : 2, refs: [string, number, number][] = [];
+    if (iref) for (const x of boxes(iref.body + 4, iref.end)) for (let k = 0, n = uint(x.body + wideId, 2), at = x.body + wideId + 2; k < n && at + wideId <= x.end; k++, at += wideId) refs.push([x.type, uint(x.body, wideId), uint(at, wideId)]);
     /* a photo stored in tiles: some (iPhones of 2017 to 2018) say the colours of the tiles only */
-    const iref = one('iref'), tiles = iref && boxes(iref.body + 4, iref.end).find(x => x.type === 'dimg' && uint(x.body, b[iref.body] ? 4 : 2) === main), wideId = iref && b[iref.body] ? 4 : 2, tile = tiles ? uint(tiles.body + wideId + 2, wideId) : -1;
-    const mine: Box[] = [], its: Box[] = [];
+    const tile = refs.find(r => r[0] === 'dimg' && r[1] === main)?.[2] ?? -1, own = new Map<number, Box[]>();
     for (const m of parts.filter(x => x.type === 'ipma')) {
       const big = b[m.body] >= 1, wide = b[m.body + 3] & 1; let at = m.body + 8;
       for (let k = uint(m.body + 4, 4); k > 0 && at < m.end; k--) {
-        const id = uint(at, big ? 4 : 2); at += big ? 4 : 2;
-        for (let n = b[at++]; n > 0 && at < m.end; n--, at += wide ? 2 : 1) { const i = wide ? uint(at, 2) & 0x7fff : b[at] & 0x7f; if (props[i - 1]) (id === main ? mine : id === tile ? its : []).push(props[i - 1]); }
+        const id = uint(at, big ? 4 : 2), its = own.get(id) ?? []; own.set(id, its); at += big ? 4 : 2;
+        for (let n = b[at++]; n > 0 && at < m.end; n--, at += wide ? 2 : 1) { const i = wide ? uint(at, 2) & 0x7fff : b[at] & 0x7f; if (props[i - 1]) its.push(props[i - 1]); }
       }
     }
-    /* turned and mirrored in the order given; [x from x, x from y, y from x, y from y] */
-    let m = [1, 0, 0, 1];
-    if (!mine.some(p => p.type === 'colr')) mine.push(...its.filter(p => p.type === 'colr'));
-    for (const p of mine) {
-      const at = p.body;
-      if (p.type === 'ispe') { out.w = uint(at + 4, 4); out.h = uint(at + 8, 4); }
-      if (p.type === 'clap' && p.end - at >= 16 && uint(at + 4, 4) && uint(at + 12, 4)) { out.w = Math.round(uint(at, 4) / uint(at + 4, 4)); out.h = Math.round(uint(at + 8, 4) / uint(at + 12, 4)); }
-      if (p.type === 'irot') for (let k = b[at] & 3; k > 0; k--) { m = [m[2], m[3], -m[0], -m[1]]; [out.w, out.h] = [out.h, out.w]; }
-      if (p.type === 'imir') m = b[at] & 1 ? [-m[0], -m[1], m[2], m[3]] : [m[0], m[1], -m[2], -m[3]];
-      if (p.type === 'colr') {
-        const kind = word(at);
-        if (kind === 'nclx') out.nclx = { primaries: uint(at + 4, 2), transfer: uint(at + 6, 2) };
-        else if ((kind === 'prof' || kind === 'rICC') && p.end - at > 132) out.icc = b.subarray(at + 4, p.end);
+    const has = (id: number) => own.get(id) ?? [];
+    /* an item's size and how it is turned and mirrored, in the order given; [x from x, x from y, y from x, y from y] */
+    const shown = (mine: Box[]) => {
+      let m = [1, 0, 0, 1], w = 0, h = 0, crop: Heif['crop'];
+      for (const p of mine) {
+        const at = p.body;
+        if (p.type === 'ispe') { w = uint(at + 4, 4); h = uint(at + 8, 4); }
       }
+      for (const p of mine) {
+        const at = p.body, part = (i: number) => v.getInt32(at + i * 4) / (uint(at + i * 4 + 4, 4) || NaN);
+        if (p.type === 'clap' && p.end - at >= 32) {
+          const cw = Math.round(part(0)), ch = Math.round(part(2)), x = Math.floor((w - cw) / 2 + part(4)), y = Math.floor((h - ch) / 2 + part(6));
+          /* (one that reaches outside the picture is not followed) */
+          if (cw > 0 && ch > 0 && x >= 0 && y >= 0 && x + cw <= w && y + ch <= h) { crop = { x, y, w: cw, h: ch }; w = cw; h = ch; }
+        }
+        if (p.type === 'irot') for (let k = b[at] & 3; k > 0; k--) { m = [m[2], m[3], -m[0], -m[1]]; [w, h] = [h, w]; }
+        if (p.type === 'imir') m = b[at] & 1 ? [-m[0], -m[1], m[2], m[3]] : [m[0], m[1], -m[2], -m[3]];
+      }
+      return { w, h, crop, turn: Math.max(1, ['', '1,0,0,1', '-1,0,0,1', '-1,0,0,-1', '1,0,0,-1', '0,1,1,0', '0,-1,1,0', '0,-1,-1,0', '0,1,-1,0'].indexOf(m.map(x => x + 0).join())) };
+    };
+    const mine = has(main); Object.assign(out, shown(mine)); if (!out.crop) delete out.crop;
+    for (const p of mine.some(x => x.type === 'colr') ? mine : [...mine, ...has(tile)]) if (p.type === 'colr') {
+      const at = p.body, kind = word(at);
+      if (kind === 'nclx') out.nclx = { primaries: uint(at + 4, 2), transfer: uint(at + 6, 2) };
+      else if ((kind === 'prof' || kind === 'rICC') && p.end - at > 132) out.icc = b.subarray(at + 4, p.end);
     }
-    out.turn = Math.max(1, ['', '1,0,0,1', '-1,0,0,1', '-1,0,0,-1', '1,0,0,-1', '0,1,1,0', '0,-1,1,0', '0,-1,-1,0', '0,1,-1,0'].indexOf(m.map(x => x + 0).join()));
+    out.smaller = refs.filter(r => r[0] === 'thmb' && r[2] === main && kinds.get(r[1]) === 'hvc1').map(r => ({ id: r[1], ...shown(has(r[1])) }))
+      .filter(s => s.w && s.turn === out.turn && Math.abs((s.w * out.h) / (s.h * out.w) - 1) < 0.02).sort((x, y) => x.w - y.w).map(({ id, w, h }) => ({ id, w, h }));
+    const parted = new Set(refs.flatMap(r => (r[0] === 'dimg' ? [r[2]] : r[0] === 'thmb' ? [r[1]] : []))), alpha = (id: number) => has(id).some(p => p.type === 'auxC' && /alpha|auxid:1\0/.test(String.fromCharCode(...b.subarray(p.body + 4, Math.min(p.end, p.body + 80)))));
+    out.others = [...kinds].filter(([id, t]) => id !== main && /^(hvc1|av01|avc1|vvc1|jpeg|grid|iden|iovl)$/.test(t) && !parted.has(id) && !alpha(id)).length;
     const iloc = one('iloc'), idat = one('idat'), exifId = [...kinds].find(([, t]) => t === 'Exif')?.[0];
     if (iloc && exifId !== undefined) {
       const ver = b[iloc.body], sizes = uint(iloc.body + 4, 2), so = sizes >> 12, sl = (sizes >> 8) & 15, sb = (sizes >> 4) & 15, si = ver ? sizes & 15 : 0, big = ver >= 2;

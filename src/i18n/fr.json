@@ -2389,6 +2389,7 @@
   "Page {n} is too large to make a picture of at this resolution. Choose a lower one": "La page {n} est trop grande pour en faire une image à cette résolution. Choisissez-en une plus basse",
   "Page {n} is too large to turn into a picture at this resolution. Choose a lower one": "La page {n} est trop grande pour être convertie en image à cette résolution. Choisissez-en une plus basse",
   "Page {n} of {total}": "Page {n} sur {total}",
+  "Photo {n} of {total}": "Photo {n} sur {total}",
   "Page {n} of {total} · {pct}%": "Page {n} sur {total} · {pct} %",
   "Page {pages} could not be drawn and was left out.|Pages {pages} could not be drawn and were left out.": {
     "one": "La page {pages} n'a pas pu être dessinée et a été omise.",

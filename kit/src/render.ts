@@ -38,7 +38,7 @@ export async function renderPage({ bytes, page, width, maxPixels }: Ops['renderP
       /* (form fields are left out of the page's own drawing: their boxes and answers are drawn over it) */
       info = M.PDFiumExt_OpenFormFillInfo(); form = M.PDFiumExt_InitFormFillEnvironment(doc, info);
       if (form) { M.FORM_OnAfterLoadPage(at, form); M.FPDF_FFLDraw(form, bitmap, at, 0, 0, w, h, 0, 17); }
-      return { png: pngOf((P as unknown as { HEAPU8: Uint8Array }).HEAPU8.subarray(px, px + w * h * 4), w, h), width: w, height: h, pages };
+      return { png: await pngOf((P as unknown as { HEAPU8: Uint8Array }).HEAPU8.subarray(px, px + w * h * 4), w, h), width: w, height: h, pages };
     } finally {
       if (form) { M.FORM_OnBeforeClosePage(at, form); M.PDFiumExt_ExitFormFillEnvironment(form); } if (info) M.PDFiumExt_CloseFormFillInfo(info);
       if (bitmap) M.FPDFBitmap_Destroy(bitmap); if (px) free(px); if (m) free(m); M.FPDF_ClosePage(at);

@@ -2569,6 +2569,7 @@
   "Page {n} is too large to make a picture of at this resolution. Choose a lower one": "الصفحة {n} كبيرة جدًا لإنشاء صورة منها بهذه الدقة. اختر دقة أقل",
   "Page {n} is too large to turn into a picture at this resolution. Choose a lower one": "الصفحة {n} كبيرة جدًا لتحويلها إلى صورة بهذه الدقة. اختر دقة أقل",
   "Page {n} of {total}": "الصفحة {n} من {total}",
+  "Photo {n} of {total}": "الصورة {n} من {total}",
   "Page {n} of {total} · {pct}%": "الصفحة {n} من {total} · {pct}%",
   "Page {pages} could not be drawn and was left out.|Pages {pages} could not be drawn and were left out.": {
     "zero": "تعذر رسم الصفحات {pages} فاستُبعدت.",

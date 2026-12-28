@@ -27,6 +27,32 @@ const pixelsOf = <T>(pdf: Uint8Array, use: (p: Pixels) => Promise<T>) => withPdf
   } finally { if (bmp) M.FPDFBitmap_Destroy(bmp); if (page) M.FPDF_ClosePage(page); }
 });
 
+/** A JPEG that is damaged inside, put in order so that what comes after the damage is shown too; null when it needs
+ *  nothing, or cannot be helped. Its picture data is in short pieces with numbered marks (0 to 7, over and over)
+ *  between them: PDFium stops at the first wrong number. A missing piece is left empty, one too many is left out. */
+export function mendJpeg(b: Uint8Array): Uint8Array | null {
+  let i = 2, every = 0, plain = false;
+  for (; i + 4 < b.length && b[i] === 0xFF; i += 2 + ((b[i + 2] << 8) | b[i + 3])) {
+    const m = b[i + 1]; if (m === 0xC0 || m === 0xC1) plain = true; if (m === 0xDD) every = (b[i + 4] << 8) | b[i + 5]; if (m === 0xDA) break;
+  }
+  if (!plain || !every || b[i + 1] !== 0xDA) return null;
+  const start = i + 2 + ((b[i + 2] << 8) | b[i + 3]), out: Uint8Array[] = [b.subarray(0, start)]; let from = start, next = 0, wrong = false;
+  for (i = start; i + 1 < b.length; i++) {
+    if (b[i] !== 0xFF) continue; const m = b[i + 1]; if (m === 0 || m === 0xFF) continue;
+    if (m >= 0xD0 && m <= 0xD7) {
+      const gap = (m - 0xD0 - next) & 7;
+      if (gap > 4) { wrong = true; from = i + 2; }
+      else { out.push(b.subarray(from, i)); for (let k = 0; k <= gap; k++, next = (next + 1) & 7) out.push(Uint8Array.of(0xFF, 0xD0 + next)); if (gap) wrong = true; from = i + 2; }
+      i++; continue;
+    }
+    /* (the end, or another run of picture data: not this kind) */
+    if (m === 0xD9) break; if (m === 0xDA) return null;
+    wrong = true; out.push(b.subarray(from, i)); from = i + 2; i++;
+  }
+  if (!wrong) return null;
+  out.push(b.subarray(from)); const all = new Uint8Array(out.reduce((n, x) => n + x.length, 0)); let o = 0; for (const x of out) { all.set(x, o); o += x.length; } return all;
+}
+
 export function withJpeg<T>(b: Uint8Array, use: (p: Pixels, icc?: null) => Promise<T>, dict = ''): Promise<T> {
   const s = jpegSize(b); if (!s) throw new Error('the picture is damaged');
   const icc = s.n === 4 ? iccProfile(b) : null, ink = icc?.n === 4 ? icc.data : undefined, space = s.n === 1 ? '/DeviceGray' : s.n === 4 ? ink ? '[/ICCBased 6 0 R]' : '/DeviceCMYK' : '/DeviceRGB';

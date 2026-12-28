@@ -19,12 +19,12 @@ export async function run(ctx: ToolContext) {
   const files = await ctx.pickFiles(PHOTO_ACCEPT, true);
   if (!files.length) return;
   const spots: PhotoSpot[] = [], missing: string[] = [];
-  for (const f of files.slice(0, MAX)) {
-    const i = await kit.photoInfo(f.bytes), e = i.ok ? i.details : {}, at = i.ok ? i.place : undefined;
+  const some = files.slice(0, MAX); let done = 0;
+  /* (the kit reads two at a time) */
+  const read = async (f: (typeof files)[number]) => { const i = await kit.photoInfo(f.bytes), at = i.ok ? i.place : undefined, small = at ? await thumb(f.bytes) : null; ctx.step?.(++done / some.length, t('Photo {n} of {total}', { n: done, total: some.length })); return { f, e: i.ok ? i.details : {}, at, t: small }; };
+  for (let k = 0; k < some.length; k += 4) for (const { f, e, at, t } of await Promise.all(some.slice(k, k + 4).map(read))) {
     if (!at) { missing.push(f.name); continue; }
-    const t = await thumb(f.bytes);
     spots.push({ name: f.name, lat: at.lat, lon: at.lon, taken: e.Taken || e['GPS time'], utc: takenUtc(e), alt: e.Altitude, thumb: t?.src, tw: t?.w, th: t?.h });
-    if (spots.length % 10 === 0) await new Promise(r => setTimeout(r));
   }
   // what was placed, what had no place, and what was not read at all (past the limit) are said apart
   const over = Math.max(0, files.length - MAX), overNote = over ? ` ${tn(over, '{n} photo was not read: {max} at a time; pick the rest on their own.', '{n} photos were not read: {max} at a time; pick the rest on their own.', { max: MAX })}` : '';

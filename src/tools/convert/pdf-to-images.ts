@@ -18,8 +18,8 @@ export async function run(ctx: ToolContext) {
   const pages = parsePages(String(v.pages), rev.pageCount), scale = Number(v.dpi) / 72, fmt = String(v.fmt);
   const files: { name: string; bytes: Uint8Array }[] = [];
   const wide = await ctx.renderer.withDoc(rev.bytes, async (_e, doc) => doc.pages.map(p => p.size.width));
-  for (const [k, i] of pages.entries()) {
-    ctx.step?.(k / pages.length, t('Page {page} of {pages}', { page: k + 1, pages: pages.length }));
+  let done = 0;
+  const make = async (i: number) => {
     const large = () => new Error(t('Page {n} is too large to make a picture of at this resolution. Choose a lower one', { n: i + 1 }));
     const width = Math.max(1, Math.round(wide[i] * scale)), r = await kit.renderPage(rev.bytes, i + 1, width, { timeoutMs: 180_000, maxPixels: MOST_PIXELS });
     if (!r.ok) throw r.error.code === 'failed' || r.error.code === 'bad-input' ? large() : new Error(r.error.message);
@@ -34,8 +34,11 @@ export async function run(ctx: ToolContext) {
       if (!blob) throw large();
       bytes = new Uint8Array(await blob.arrayBuffer());
     }
-    files.push({ name: `${baseName(ctx.docName())}-p${String(i + 1).padStart(3, '0')}.${fmt === 'jpeg' ? 'jpg' : fmt}`, bytes });
-  }
+    ctx.step?.(++done / pages.length, t('Page {page} of {pages}', { page: done, pages: pages.length }));
+    return { name: `${baseName(ctx.docName())}-p${String(i + 1).padStart(3, '0')}.${fmt === 'jpeg' ? 'jpg' : fmt}`, bytes };
+  };
+  /* (the kit draws two pages at a time) */
+  for (let k = 0; k < pages.length; k += 2) files.push(...await Promise.all(pages.slice(k, k + 2).map(make)));
   await ctx.saveFiles(files, `${baseName(ctx.docName())}-images.zip`);
   ctx.toast(tn(files.length, 'Saved {n} image.', 'Saved {n} images.'));
 }

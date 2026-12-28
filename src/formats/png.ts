@@ -66,15 +66,19 @@ function crc(b: Uint8Array) {
 /** A PNG file from its rows as PNG keeps them (each a filter byte and its packed pixels): `bits` a channel, `kind` 0
  *  grey, 2 colour, 6 colour and transparency; `level` is how hard it is packed (1 to 9). */
 export function pngFile(rows: Uint8Array, w: number, h: number, bits: number, kind: 0 | 2 | 6, level: 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 = 6): Uint8Array {
+  return pngWith(zlibSync(rows, { level }), w, h, bits, kind);
+}
+function pngWith(packed: Uint8Array, w: number, h: number, bits: number, kind: 0 | 2 | 6): Uint8Array {
   const head = new Uint8Array(13), v = new DataView(head.buffer); v.setUint32(0, w); v.setUint32(4, h); head[8] = bits; head[9] = kind;
-  const parts: [string, Uint8Array][] = [['IHDR', head], ['IDAT', zlibSync(rows, { level })], ['IEND', new Uint8Array()]], out = new Uint8Array(parts.reduce((n, [, d]) => n + 12 + d.length, 8)), o = new DataView(out.buffer);
+  const parts: [string, Uint8Array][] = [['IHDR', head], ['IDAT', packed], ['IEND', new Uint8Array()]], out = new Uint8Array(parts.reduce((n, [, d]) => n + 12 + d.length, 8)), o = new DataView(out.buffer);
   out.set([137, 80, 78, 71, 13, 10, 26, 10]); let at = 8;
   for (const [name, d] of parts) { o.setUint32(at, d.length); for (let i = 0; i < 4; i++) out[at + 4 + i] = name.charCodeAt(i); out.set(d, at + 8); o.setUint32(at + 8 + d.length, crc(out.subarray(at + 4, at + 8 + d.length))); at += 12 + d.length; }
   return out;
 }
 /** RGBA pixels as a PNG file; its transparency is only kept when there is any, and a picture without colour is kept as
- *  greys (a page of text: a third of the bytes to pack). */
-export function pngOf(rgba: Uint8Array | Uint8ClampedArray, w: number, h: number): Uint8Array {
+ *  greys (a page of text: a third of the bytes to pack). Packed by the system's own packer where there is one: it is
+ *  faster than any script. */
+export async function pngOf(rgba: Uint8Array | Uint8ClampedArray, w: number, h: number): Promise<Uint8Array> {
   let alpha = false; for (let i = 3; i < w * h * 4; i += 4) if (rgba[i] !== 255) { alpha = true; break; }
   let grey = !alpha; for (let i = 0; grey && i < w * h * 4; i += 4) grey = rgba[i] === rgba[i + 1] && rgba[i] === rgba[i + 2];
   const step = alpha ? 4 : grey ? 1 : 3, len = w * step + 1, rows = new Uint8Array(len * h);
@@ -86,5 +90,7 @@ export function pngOf(rgba: Uint8Array | Uint8ClampedArray, w: number, h: number
     let a = 0, b = 0; for (let i = 1; i < len; i++) { const n = now[i], u = (n - last[i]) & 255, s = (n - (i > step ? now[i - step] : 0)) & 255; up[i] = u; sub[i] = s; a += u < 128 ? u : 256 - u; b += s < 128 ? s : 256 - s; }
     rows.set(a <= b ? up : sub, y * len); [last, now] = [now, last];
   }
-  return pngFile(rows, w, h, 8, alpha ? 6 : grey ? 0 : 2, w * h > 4e6 ? 1 : 3);
+  const kind = alpha ? 6 : grey ? 0 : 2;
+  if (typeof CompressionStream === 'undefined') return pngFile(rows, w, h, 8, kind, w * h > 4e6 ? 1 : 3);
+  return pngWith(new Uint8Array(await new Response(new Blob([rows]).stream().pipeThrough(new CompressionStream('deflate'))).arrayBuffer()), w, h, 8, kind);
 }

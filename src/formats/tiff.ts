@@ -32,7 +32,8 @@ export function dirs(b: Uint8Array, deep = false): Dir[] {
 export interface Part { how: 'fax' | 'jpeg'; data: Uint8Array; w: number; h: number; /** fax: its coding (2, 3 or 4) and options */ fax?: [number, number]; /** jpeg: its colours are already red, green and blue */ rgb?: boolean }
 /** The first page; or, as a sentence, why it cannot be shown. `part` gives a fax or JPEG part as RGBA. */
 export function readTiff(b: Uint8Array, part: (p: Part) => Promise<Uint8Array>): (Pixels & { pages: number; icc?: Uint8Array }) | string {
-  const all = dirs(b), d = all[0]; if (!d) return 'It is a very large kind of TIFF (BigTIFF), which is not read here.';
+  const all = dirs(b), d = all[0]; if (!d && (b[2] === 43 || b[3] === 43)) return 'It is a very large kind of TIFF (BigTIFF), which is not read here.';
+  if (!d) throw new Error('the picture is damaged');
   const one = (tag: number, or: number) => d.get(tag)?.[0] ?? or, w = one(256, 0), h = one(257, 0), bits = one(258, 1), kind = one(262, 1), packed = one(259, 1), spp = one(277, 1), apart = one(284, 1) === 2, ahead = one(317, 1), le = b[0] === 0x49;
   if (!w || !h) throw new Error('the picture is damaged');
   if (!(kind <= 3 || kind === 5 || (kind === 6 && packed === 7)) || ![1, 2, 4, 8, 16].includes(bits) || one(339, 1) === 3 || ![1, 2, 3, 4, 5, 7, 8, 32773, 32946].includes(packed) || ahead > 2) return 'It is a kind of TIFF that is not read here.';

@@ -103,12 +103,12 @@ describe('the other kinds', () => {
   });
   it('a PNG of 16 bits, one with transparency written and read again, and one stored in seven passes', async () => {
     const p = await open(pngFile(Uint8Array.of(0, 0x12, 0x34, 0xff, 0xff, 0, 0), 1, 1, 16, 2)); expect(p.at(0, 0)).toEqual([0x12, 255, 0, 255]);
-    const px = Uint8Array.from({ length: 5 * 3 * 4 }, (_, i) => (i * 37) & 255), again: number[] = []; void readPng(pngOf(px, 5, 3)).rows((_, r) => again.push(...r)); expect(again).toEqual([...px]);
+    const px = Uint8Array.from({ length: 5 * 3 * 4 }, (_, i) => (i * 37) & 255), again: number[] = []; void readPng(await pngOf(px, 5, 3)).rows((_, r) => again.push(...r)); expect(again).toEqual([...px]);
     /* 2 × 2: pass 1 has one pixel, pass 6 the one beside it, pass 7 the row below */
     const laced = pngFile(new Uint8Array(1), 2, 2, 8, 0), rows = zlibSync(Uint8Array.of(0, 10, 0, 20, 0, 30, 40)), data = join(laced.slice(0, 28), [1], laced.slice(29, 33), [0, 0, 0, rows.length], chars('IDAT'), rows, [0, 0, 0, 0], laced.slice(-12)), q = await open(data); expect([q.at(0, 0)[0], q.at(1, 0)[0], q.at(0, 1)[0], q.at(1, 1)[0]]).toEqual([10, 20, 30, 40]);
   });
   it('a PNG is turned as its EXIF says, on the screen and on the page of a PDF', async () => {
-    const { toEmbeddable } = await import('../src/tools/convert/images-to-pdf'), png = pngOf(Uint8Array.of(255, 0, 0, 255, 0, 0, 255, 255), 2, 1), t = tiff(6), b = join(png.slice(0, 33), [0, 0, 0, t.length], chars('eXIf'), t, [0, 0, 0, 0], png.slice(33)), p = await open(b);
+    const { toEmbeddable } = await import('../src/tools/convert/images-to-pdf'), png = await pngOf(Uint8Array.of(255, 0, 0, 255, 0, 0, 255, 255), 2, 1), t = tiff(6), b = join(png.slice(0, 33), [0, 0, 0, t.length], chars('eXIf'), t, [0, 0, 0, 0], png.slice(33)), p = await open(b);
     expect([p.width, p.height, p.at(0, 0), p.at(0, 1)]).toEqual([1, 2, [255, 0, 0, 255], [0, 0, 255, 255]]); expect(await toEmbeddable('a.png', b)).toEqual({ kind: 'png', bytes: b, turn: 6 });
   });
   it('Photoshop and camera RAW: the flat picture, the preview; the sensor\'s own lossless JPEG is no preview', async () => {
@@ -125,9 +125,19 @@ describe('what a photo says', () => {
 
 describe('limits and damage', () => {
   it('more than 100 million pixels is refused before anything is decoded', async () => { const b = pngFile(new Uint8Array(1), 20_000, 5_001, 8, 2); expect(await kit.openPhoto(b, 10)).toMatchObject({ ok: false, error: { code: 'too-large', message: expect.stringContaining('100 million') } }); expect(await kit.photoInfo(b)).toMatchObject({ ok: true, width: 20_000, warnings: [expect.stringContaining('100 million')] }); });
+  it('a JPEG damaged inside is shown after the damage too, and says so', async () => {
+    /* (red above, blue below, with a mark after every second block) */
+    const b = Uint8Array.from(atob('/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAA0JCgsKCA0LCgsODg0PEyAVExISEyccHhcgLikxMC4pLSwzOko+MzZGNywtQFdBRkxOUlNSMj5aYVpQYEpRUk//2wBDAQ4ODhMREyYVFSZPNS01T09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT0//wAARCABAAEADAREAAhEBAxEB/8QAFgABAQEAAAAAAAAAAAAAAAAAAAUG/8QAFBABAAAAAAAAAAAAAAAAAAAAAP/EABcBAQEBAQAAAAAAAAAAAAAAAAAGBAX/xAAUEQEAAAAAAAAAAAAAAAAAAAAA/90ABAAC/9oADAMBAAIRAxEAPwCc5ipAf//QnOYqQH//0ZzmKkB//9Kc5ipAf//TnOYqQH//1JzmKkB//9Wc5ipAf//WnOYqQH//15zmKkB//9Cc5ipAf//RnOYqQH//0pzmKkB//9Oc5ipAf//UnOYqQH//1ZzmKkB//9ac5ipAf//XzaqYwH//0M2qmMB//9HNqpjAf//SzaqYwH//082qmMB//9TNqpjAf//VzaqYwH//1s2qmMB//9fNqpjAf//QzaqYwH//0c2qmMB//9LNqpjAf//TzaqYwH//1M2qmMB//9XNqpjAf//WzaqYwH//2Q=='), c => c.charCodeAt(0)), whole = await open(b), { mendJpeg } = await import('../kit/src/photo-jpeg'); expect(whole.notes).toEqual([]); expect(mendJpeg(b)).toBeNull();
+    const cut = b.findIndex((x, i) => x === 0xff && b[i + 1] === 0xd3), to = b.findIndex((x, i) => i > cut && x === 0xff && b[i + 1] === 0xd5), p = await open(join(b.slice(0, cut), b.slice(to)));
+    expect(p.notes[0]).toMatch(/damaged/); expect(p.at(4, 4)[0]).toBeGreaterThan(150); expect(p.at(50, 60)[2]).toBeGreaterThan(150);
+  });
+  it('an AVIF put together more loosely than the decoder wants opens all the same', async () => {
+    const b = Uint8Array.from(file('photos/p3.avif')), full = await open(b), at = (t: string) => { const i = b.findIndex((_, k) => String.fromCharCode(...b.subarray(k, k + 4)) === t); expect(i).toBeGreaterThan(0); return i; };
+    b.set(chars('free'), at('pixi')); const p = await open(b); expect([p.width, p.height, p.at(5, 5)]).toEqual([full.width, full.height, full.at(5, 5)]);
+  });
   it('a photo cut short is shown as far as it goes, and says so', async () => { const j = encode({ data: new Uint8Array(400 * 400 * 4).map((_, i) => (i * 7919) & 255), width: 400, height: 400 }, 80).data, p = await open(Uint8Array.from(j).slice(0, j.length >> 1), 50); expect(p.notes.join()).toMatch(/cut short/); expect((await open(Uint8Array.from(j), 50)).notes).toEqual([]); });
   it('a file cut short or garbled gives an answer, never a crash', async () => {
-    const all = ['photos/p3-turned.heic', 'photos/p3.avif', 'photos/sydney.jpg', 'medium/poster.psd'].map(file) as Uint8Array[]; all.push(pngOf(new Uint8Array(400).fill(7), 10, 10));
+    const all = ['photos/p3-turned.heic', 'photos/p3.avif', 'photos/sydney.jpg', 'medium/poster.psd'].map(file) as Uint8Array[]; all.push(await pngOf(new Uint8Array(400).fill(7), 10, 10));
     for (const b of all) for (let k = 1; k < 12; k++) {
       const cut = await kit.openPhoto(b.slice(0, Math.floor(b.length * k / 12)), 20); if (!cut.ok) expect(cut.error.message.length).toBeGreaterThan(10);
       const bad = b.slice(); for (let i = k * 7; i < bad.length; i += 97) bad[i] ^= 0x55; for (const r of [await kit.openPhoto(bad, 20), await kit.photoInfo(bad)]) expect(typeof r.ok).toBe('boolean');

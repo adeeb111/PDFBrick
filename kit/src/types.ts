@@ -35,7 +35,7 @@ export interface DrawOptions { theme?: 'light' | 'dark'; width?: number; height?
  *  up or move it; `of`: its id in the input; `from` and `to`: the ids, in the SVG, of the boxes it joins. */
 export interface Drawn { svg: string; width: number; height: number; parts: { id: string; kind: 'box' | 'link' | 'label' | 'group'; name: string; of?: string; from?: string; to?: string }[]; notes: string[] }
 
-export interface PhotoInfo { kind: string; label: string; width: number; height: number; /** as written in the photo: "2026-07-04 18:22:10" */ date?: string; camera?: string; place?: { lat: number; lon: number }; /** 1 to 8 as cameras write it; width and height are already the right way up */ orientation: number; size: number; /** everything else the photo says about itself */ details: Record<string, string>; warnings: string[] }
+export interface PhotoInfo { kind: string; label: string; /** other pictures in the file (HEIC, AVIF): a burst's, a depth map */ others: number; width: number; height: number; /** as written in the photo: "2026-07-04 18:22:10" */ date?: string; camera?: string; place?: { lat: number; lon: number }; /** 1 to 8 as cameras write it; width and height are already the right way up */ orientation: number; size: number; /** everything else the photo says about itself */ details: Record<string, string>; warnings: string[] }
 /** `rgba` instead of a PNG when asked for: the host draws it itself, which is quicker. */
 export interface OpenedPhoto { kind: string; width: number; height: number; png?: Uint8Array; rgba?: Uint8ClampedArray; /** the size of the whole photo, the right way up */ fullWidth: number; fullHeight: number; notes: string[] }
 

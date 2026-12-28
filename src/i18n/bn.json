@@ -2329,6 +2329,7 @@
   "Page {n} is too large to make a picture of at this resolution. Choose a lower one": "এই রেজোলিউশনে পৃষ্ঠা {n}-এর ছবি তৈরি করার জন্য এটি খুব বড়। কম একটি বেছে নিন",
   "Page {n} is too large to turn into a picture at this resolution. Choose a lower one": "এই রেজোলিউশনে পৃষ্ঠা {n}-কে ছবিতে বদলানোর জন্য এটি খুব বড়। কম একটি বেছে নিন",
   "Page {n} of {total}": "পৃষ্ঠা {n} / {total}",
+  "Photo {n} of {total}": "{total}টির মধ্যে {n} নম্বর ছবি",
   "Page {n} of {total} · {pct}%": "পৃষ্ঠা {n} / {total} · {pct}%",
   "Page {pages} could not be drawn and was left out.|Pages {pages} could not be drawn and were left out.": {
     "one": "পৃষ্ঠা {pages} আঁকা যায়নি এবং বাদ দেওয়া হয়েছে।",
