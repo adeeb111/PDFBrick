@@ -257,8 +257,8 @@ describe('a workflow an AI app asks for', () => {
     expect(r.made).toEqual(['All.html.txt', 'a.pdf']); expect(files.has('/out/All.html.txt')).toBe(true);
   });
   it('a long file gives a search what was read of it in its time', async () => {
-    const S = await import('../src/search/folders'), d = await PDFDocument.create(), f = await d.embedFont(StandardFonts.Helvetica); for (let i = 0; i < 4; i++) d.addPage([612, 792]).drawText(`Zorblat ${i}`, { x: 50, y: 700, font: f });
+    const S = await import('../src/search/folders'), d = await PDFDocument.create(), f = await d.embedFont(StandardFonts.Helvetica); for (let i = 0; i < 120; i++) d.addPage([612, 792]).drawText(`Zorblat ${i}`, { x: 50, y: 700, font: f });
     const u = await S.pdfUnits('x', await d.save(), undefined, undefined, 0.5).catch(e => e as Error);
-    expect(Array.isArray(u) ? u[u.length - 1].text : String(u)).toMatch(/Only the first [1-3] pages were read/);
+    expect(Array.isArray(u) ? u[u.length - 1].text : String(u)).toMatch(/Only the first [1-9]\d? pages were read/);
   });
 });

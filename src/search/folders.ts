@@ -345,7 +345,8 @@ export async function pdfUnits(path: string, bytes: Uint8Array, stop: () => bool
     let lost = 0;
     for (let from = 1, n = 1, total = 0; from <= n;) {
       if (stop()) throw new Stopped();
-      if (Date.now() > end) { out.push({ where: 'Note', text: `Only the first ${from - 1} pages were read in the time there was.` }); return out; }
+      /* (however little time there is, the first pages are read) */
+      if (from > 1 && Date.now() > end) { out.push({ where: 'Note', text: `Only the first ${from - 1} pages were read in the time there was.` }); return out; }
       if (n > AT_ONCE) status(t('Reading {name}… page {page} of {n}', { name: baseName(path), page: from, n }));
       const got = await reader.read(bytes, { from, maxPages: Math.min(AT_ONCE, 1001 - from), signal: halt.signal, ...(Number.isFinite(ms) ? { ms: Math.max(1, end - Date.now()) } : {}) });
       out.pages = got.total; lost += got.unread?.length ?? 0; n = Math.min(got.total, 1000);
