@@ -167,20 +167,21 @@ impl Drop for SaveLock {
 /// ReplaceFile is several steps: two programs in it at once find the file gone for a moment, or put the old one back over
 /// the new one. Where it cannot be had, the looks before and after the swap still stand.
 /// Elsewhere it is a lock on the file's folder (flock), which leaves no file behind and holds between two people too.
-struct Between(#[cfg(windows)] Option<windows::Win32::Foundation::HANDLE>, #[cfg(not(windows))] #[allow(dead_code)] Option<std::fs::File>);
+struct Between(#[cfg(windows)] Option<windows::Win32::Foundation::HANDLE>, #[cfg(not(windows))] #[allow(dead_code)] Option<Held>);
 impl Between {
     #[cfg(not(windows))]
     fn take(p: &Path) -> Self {
-        use std::os::fd::AsRawFd;
         /* (the folder the file really is in, also when it is reached through a link) */
         let real = std::fs::canonicalize(p).unwrap_or_else(|_| p.to_path_buf());
-        let Some(Ok(dir)) = real.parent().map(|d| std::fs::File::open(if d.as_os_str().is_empty() { Path::new(".") } else { d })) else { return Between(None) };
+        let Some(dir) = real.parent().map(|d| if d.as_os_str().is_empty() { Path::new(".") } else { d }) else { return Between(None) };
         let until = std::time::Instant::now() + std::time::Duration::from_secs(30);
         loop {
-            if unsafe { libc::flock(dir.as_raw_fd(), libc::LOCK_EX | libc::LOCK_NB) } == 0 { return Between(Some(dir)); }
-            /* (a drive that knows no such lock, or one that is never let go) */
-            if std::io::Error::last_os_error().raw_os_error() != Some(libc::EWOULDBLOCK) || std::time::Instant::now() > until { return Between(None); }
-            std::thread::sleep(std::time::Duration::from_millis(10));
+            match Held::now(dir) {
+                Ok(h) => return Between(Some(h)),
+                /* (a drive that knows no such lock, or one that is never let go) */
+                Err(e) if e.raw_os_error() != Some(libc::EWOULDBLOCK) || std::time::Instant::now() > until => return Between(None),
+                Err(_) => std::thread::sleep(std::time::Duration::from_millis(10)),
+            }
         }
     }
     #[cfg(windows)]
@@ -201,6 +202,24 @@ impl Drop for Between {
     fn drop(&mut self) {
         if let Some(h) = self.0.take() { unsafe { let _ = windows::Win32::System::Threading::ReleaseMutex(h); let _ = windows::Win32::Foundation::CloseHandle(h); } }
     }
+}
+
+/// A lock (flock) on an open file or folder. Let go of by saying so, not only by closing it: a program being started at that
+/// moment has a copy of everything open here for an instant, and the lock stayed with that copy.
+#[cfg(not(windows))]
+struct Held(std::fs::File);
+#[cfg(not(windows))]
+impl Held {
+    /// Err at once when somebody else has it.
+    fn now(p: &Path) -> std::io::Result<Held> {
+        use std::os::fd::AsRawFd;
+        let f = std::fs::File::open(p)?;
+        if unsafe { libc::flock(f.as_raw_fd(), libc::LOCK_EX | libc::LOCK_NB) } == 0 { Ok(Held(f)) } else { Err(std::io::Error::last_os_error()) }
+    }
+}
+#[cfg(not(windows))]
+impl Drop for Held {
+    fn drop(&mut self) { use std::os::fd::AsRawFd; unsafe { libc::flock(self.0.as_raw_fd(), libc::LOCK_UN); } }
 }
 
 /// Which save is the newer: the page numbers each as it takes the content (x-turn: its session, a dot, the number). The
@@ -1402,11 +1421,7 @@ impl Versions {
 }
 /// Held on `was` by the save that made it, for as long as it runs: the system lets go of it however that one ends.
 #[cfg(target_os = "linux")]
-fn hold(p: &Path) -> Option<std::fs::File> {
-    use std::os::fd::AsRawFd;
-    let f = std::fs::File::open(p).ok()?;
-    (unsafe { libc::flock(f.as_raw_fd(), libc::LOCK_EX | libc::LOCK_NB) } == 0).then_some(f)
-}
+fn hold(p: &Path) -> Option<Held> { Held::now(p).ok() }
 
 /// Linux: writes a finished file into the target itself, which so keeps its owner, group and mode. The version there is
 /// kept beside it until the new one is on the disk and reads back the same; when that fails it is written back.
@@ -1448,7 +1463,7 @@ fn write_into(new: &Path, target: &Path, known: Option<&Known>, same: &dyn Fn(&P
 /// The version kept of a file whose last save here was cut short half way (a crash, a power cut): None when there is
 /// none, or the file holds the one version or the other whole; what is left beside it goes only then.
 #[cfg(target_os = "linux")]
-fn cut_short(target: &Path) -> Option<(Versions, std::fs::File)> {
+fn cut_short(target: &Path) -> Option<(Versions, Held)> {
     let left = Versions::left(target);
     if left.is_empty() { return None; }
     let holds = short_hash_of(target).ok()?;
@@ -1488,8 +1503,9 @@ pub async fn cut_save_end(app: tauri::AppHandle, path: String, beside: bool) -> 
 #[cfg(target_os = "linux")]
 fn end_cut_save(target: &Path, beside: bool) -> Result<PathBuf, String> {
     let _lock = SaveLock::take(target)?;
-    /* (a program being started at this moment holds a copy of the lock for an instant: a second look, not a refusal) */
-    let (v, held) = (0..20).find_map(|i| { if i > 0 { std::thread::sleep(std::time::Duration::from_millis(50)); } cut_short(target) }).ok_or("The kept version is no longer there.")?;
+    /* (from the look on: a save another PDFBrick makes meanwhile is waited for and seen, never written over) */
+    let _between = Between::take(target);
+    let (v, held) = cut_short(target).ok_or("The kept version is no longer there.")?;
     let whole = short_hash_of(&v.new).is_ok_and(|h| h == v.holds_new);
     if beside {
         let at = Versions::show(&v.was, target, "kept version");
@@ -2262,10 +2278,8 @@ mod save_tests {
             (dir, f)
         };
         let names = |d: &Path| { let mut v: Vec<String> = std::fs::read_dir(d).unwrap().flatten().map(|e| e.file_name().to_string_lossy().into_owned()).collect(); v.sort(); v };
-        /* (another test that starts a program at this moment holds a copy of the lock until that program runs: wait for it) */
-        let soon = |done: &dyn Fn() -> bool| (0..100).any(|_| done() || { std::thread::sleep(std::time::Duration::from_millis(50)); false });
         let (dir, f) = start("back");
-        assert!(soon(&|| cut_short(&f).is_some()) && soon(&|| cut_short(&f).is_some()), "asked about until it is answered");
+        assert!(cut_short(&f).is_some() && cut_short(&f).is_some(), "asked about until it is answered");
         assert!(cut_short(&dir.join("Plan.pdf.pdf")).is_none() && names(&dir).len() == 3);
         /* years later, and after another save in the folder, both are still there */
         for v in Versions::left(&f) { for p in [&v.was, &v.new] { std::fs::File::options().write(true).open(p).unwrap().set_modified(std::time::UNIX_EPOCH).unwrap(); } }
@@ -2291,7 +2305,8 @@ mod save_tests {
             std::fs::write(&f, whole).unwrap();
             assert!(cut_short(&f).is_none() && names(&dir).len() == 3, "a save going on is let be");
             drop(held);
-            assert!(soon(&|| cut_short(&f).is_none() && names(&dir) == ["Plan.pdf"]), "{:?}", names(&dir));
+            assert!(cut_short(&f).is_none());
+            assert_eq!(names(&dir), ["Plan.pdf"]);
             std::fs::remove_dir_all(&dir).unwrap();
         }
     }
@@ -2672,13 +2687,13 @@ mod save_tests {
         }); });
         std::fs::remove_dir_all(&d).unwrap();
     }
-    #[test]
-    fn two_programs_never_replace_each_others_save() {
-        let d = turn_dir("two");
+    /// Three PDFBricks save one file at one moment, again and again: one is told it was saved and the file is that one's,
+    /// whole; the others are told it was not. `there` puts the file there before a round, `program` starts the nth one.
+    fn saved_at_once(d: &Path, there: impl Fn(&Path, usize), program: impl Fn(usize) -> std::process::Command) {
         for round in 0..30 {
             let f = d.join(format!("plan{round}.brick"));
-            if round % 2 == 0 { std::fs::write(&f, b"before").unwrap(); }
-            let mut kids: Vec<_> = (0..3).map(|n| std::process::Command::new(std::env::current_exe().unwrap()).args(["--exact", "files::save_tests::another_pdfbrick"])
+            there(&f, round);
+            let mut kids: Vec<_> = (0..3).map(|n| program(n).args(["--exact", "files::save_tests::another_pdfbrick"])
                 .env("PB_TURN_FILE", &f).env("PB_TURN_N", n.to_string()).stdout(std::process::Stdio::null()).stderr(std::process::Stdio::null()).spawn().unwrap()).collect();
             let until = std::time::Instant::now() + std::time::Duration::from_secs(30);
             while !(0..3).all(|n| f.with_extension(format!("ready{n}")).exists()) { assert!(std::time::Instant::now() < until); std::thread::sleep(std::time::Duration::from_millis(2)); }
@@ -2691,6 +2706,28 @@ mod save_tests {
             assert!(said.iter().enumerate().all(|(n, s)| n == won[0] || s.contains("not written over") || s.contains("at the same moment")), "{said:?}");
             assert!(std::fs::read(&f).unwrap() == format!("from {} ", won[0]).repeat(200_000).as_bytes());
         }
+    }
+    #[test]
+    fn two_programs_never_replace_each_others_save() {
+        let d = turn_dir("two");
+        saved_at_once(&d, |f, round| if round % 2 == 0 { std::fs::write(f, b"before").unwrap(); }, |_| std::process::Command::new(std::env::current_exe().unwrap()));
+        std::fs::remove_dir_all(&d).unwrap();
+    }
+    /// The same by three people who share the file through their group: the owner's save swaps it, the others' write into it.
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn people_sharing_a_file_never_lose_a_save() {
+        use std::os::unix::{fs::{chown, PermissionsExt}, process::CommandExt};
+        if unsafe { libc::geteuid() } != 0 { eprintln!("not run by root: nobody to save as"); return; }
+        let d = turn_dir("people");
+        std::fs::set_permissions(&d, std::fs::Permissions::from_mode(0o777)).unwrap();
+        let me = d.join("me");
+        std::fs::copy(std::env::current_exe().unwrap(), &me).unwrap();
+        saved_at_once(&d, |f, _| {
+            std::fs::write(f, b"before").unwrap();
+            chown(f, Some(4000), Some(4242)).unwrap();
+            std::fs::set_permissions(f, std::fs::Permissions::from_mode(0o664)).unwrap();
+        }, |n| { let mut c = std::process::Command::new(&me); c.uid(4000 + n as u32).gid(4242).current_dir(&d); c });
         std::fs::remove_dir_all(&d).unwrap();
     }
 }
