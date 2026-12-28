@@ -220,7 +220,7 @@
     "lastmod": "2026-12-28"
   },
   "tools/images-to-pdf.html": {
-    "hash": "e5ce8bd12fc748f1c85ba4b9c48f41716ae6473bca2e120d279aa6a1e9107f2f",
+    "hash": "0c7b71ef214d879b52acf0ade7f0966e66466992ac8bdfa22e352e47e40a81e8",
     "lastmod": "2026-12-28"
   },
   "tools/pdf-to-images.html": {
@@ -384,8 +384,8 @@
     "lastmod": "2026-12-02"
   },
   "how-to-use.html": {
-    "hash": "08ec6c9dc455d726c74e8c965dddfa89648339b8558baf16ea76ee5288a976da",
-    "lastmod": "2026-12-26"
+    "hash": "e7ec9ac523f66ff1c74fab373c413b4e1e2224cc9b80cf90e7c2932ce60c9b76",
+    "lastmod": "2026-12-28"
   },
   "theory-of-everything.html": {
     "hash": "5bc46d9a10221c2e769b050470f0b76f097f34ca78aad7ed222901a3b8dac174",
@@ -396,27 +396,27 @@
     "lastmod": "2026-12-26"
   },
   "product-facts.html": {
-    "hash": "c56032156b9efbb7689115d8bae4b35906af4dae7dcb40245c528c3bc39eb35f",
-    "lastmod": "2026-12-26"
+    "hash": "fff0d5e2c4c0baf3132f4011c463a1d3964efbe97e175a325028b6e93eb93015",
+    "lastmod": "2026-12-28"
   },
   "index.html": {
-    "hash": "4f2748232e3e492c3cacd4df42c9e509503ac9d1005c5b0bb717cebd548238ff",
+    "hash": "5b16671a42dd48312d41284a0d7ec1d7b87944edb05a4173c0e5aa0cec896b3b",
     "lastmod": "2026-12-28"
   },
   "app/": {
-    "hash": "e2c950d5a24be4ac0547e5c8cadeff754557f15a52a5b508b60846513bb54270",
-    "lastmod": "2026-12-26"
+    "hash": "7c19ebc07d754cf7b9eeaafd06e3a48edf1361e04201888e2cc7f285ff3d39ce",
+    "lastmod": "2026-12-28"
   },
   "get": {
-    "hash": "eaeed4cd9e5edfc7d0a8e4c2dcdbb1adc3588ef47339c6c5d4bef52aafcd5140",
-    "lastmod": "2026-12-23"
+    "hash": "d99a075dc94f013dced7ecd9728430416df537cf4ba030f3705529f0e140e813",
+    "lastmod": "2026-12-28"
   },
   "demo.html": {
     "hash": "c7b0d0f328de9ff97a30d13601fde0ab70dbe40db1c0d302bad56b352d1843dd",
     "lastmod": "2026-12-23"
   },
   "privacy.html": {
-    "hash": "afd20914c144ae5e2fc12516680b3318092036c5bc5613d96e439c813ed9f747",
+    "hash": "a7071312324e913eecbaad90c322981b5437099de405ffee11d0de19898df2c2",
     "lastmod": "2026-12-28"
   }
 }

@@ -1,0 +1,159 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- made by npm run formats from src/formats/registry.ts; do not edit by hand -->
+<mime-info xmlns="http://www.freedesktop.org/standards/shared-mime-info">
+  <mime-type type="application/vnd.jgraph.mxfile">
+    <comment>draw.io diagrams</comment>
+    <sub-class-of type="application/xml"/>
+    <glob pattern="*.drawio"/>
+    <glob pattern="*.dio"/>
+  </mime-type>
+  <mime-type type="application/vnd.excalidraw+json">
+    <comment>Excalidraw drawings</comment>
+    <sub-class-of type="application/json"/>
+    <glob pattern="*.excalidraw"/>
+  </mime-type>
+  <mime-type type="text/vnd.mermaid">
+    <comment>Mermaid flowcharts</comment>
+    <sub-class-of type="text/plain"/>
+    <glob pattern="*.mmd"/>
+    <glob pattern="*.mermaid"/>
+  </mime-type>
+  <mime-type type="application/x-pcapng">
+    <comment>Packet captures</comment>
+    <sub-class-of type="application/octet-stream"/>
+    <glob pattern="*.pcapng"/>
+  </mime-type>
+  <mime-type type="application/x-pdfbrick-project">
+    <comment>PDFBrick projects</comment>
+    <sub-class-of type="application/zip"/>
+    <glob pattern="*.brick"/>
+  </mime-type>
+  <mime-type type="application/x-pdfbrick-website">
+    <comment>Websites in one file (.brickweb)</comment>
+    <sub-class-of type="application/zip"/>
+    <glob pattern="*.brickweb"/>
+  </mime-type>
+  <mime-type type="application/x-wacz">
+    <comment>Web archives (WACZ, WARC)</comment>
+    <sub-class-of type="application/zip"/>
+    <glob pattern="*.wacz"/>
+  </mime-type>
+  <mime-type type="application/warc">
+    <comment>Web archives (WACZ, WARC)</comment>
+    <sub-class-of type="application/octet-stream"/>
+    <glob pattern="*.warc"/>
+  </mime-type>
+  <mime-type type="application/vnd.amazon.ebook">
+    <comment>MOBI ebooks</comment>
+    <sub-class-of type="application/x-mobipocket-ebook"/>
+    <glob pattern="*.azw"/>
+  </mime-type>
+  <mime-type type="application/x-ofx">
+    <comment>Bank statements (OFX, QFX)</comment>
+    <sub-class-of type="text/plain"/>
+    <glob pattern="*.ofx"/>
+  </mime-type>
+  <mime-type type="application/vnd.intu.qfx">
+    <comment>Bank statements (OFX, QFX)</comment>
+    <sub-class-of type="text/plain"/>
+    <glob pattern="*.qfx"/>
+  </mime-type>
+  <mime-type type="application/x-camt053+xml">
+    <comment>Bank statements (ISO 20022 CAMT.053)</comment>
+    <sub-class-of type="application/xml"/>
+    <glob pattern="*.camt"/>
+    <glob pattern="*.camt053"/>
+  </mime-type>
+  <mime-type type="application/x-research-info-systems">
+    <comment>References (BibTeX, RIS)</comment>
+    <sub-class-of type="text/plain"/>
+    <glob pattern="*.ris"/>
+  </mime-type>
+  <mime-type type="text/x-fasta">
+    <comment>Sequences (FASTA)</comment>
+    <sub-class-of type="text/plain"/>
+    <glob pattern="*.fasta"/>
+    <glob pattern="*.fa"/>
+    <glob pattern="*.fna"/>
+    <glob pattern="*.faa"/>
+    <glob pattern="*.ffn"/>
+  </mime-type>
+  <mime-type type="application/x-stata-dta">
+    <comment>SPSS and Stata data</comment>
+    <sub-class-of type="application/octet-stream"/>
+    <glob pattern="*.dta"/>
+  </mime-type>
+  <mime-type type="model/obj">
+    <comment>3D models (STL, OBJ, GLB)</comment>
+    <sub-class-of type="text/plain"/>
+    <glob pattern="*.obj"/>
+  </mime-type>
+  <mime-type type="model/gltf-binary">
+    <comment>3D models (STL, OBJ, GLB)</comment>
+    <sub-class-of type="application/octet-stream"/>
+    <glob pattern="*.glb"/>
+  </mime-type>
+  <mime-type type="application/dicom">
+    <glob pattern="*.dicom"/>
+  </mime-type>
+  <mime-type type="image/heif">
+    <glob pattern="*.hif"/>
+  </mime-type>
+  <mime-type type="image/vnd.adobe.photoshop">
+    <glob pattern="*.psb"/>
+  </mime-type>
+  <mime-type type="image/x-canon-cr3">
+    <comment>Camera RAW</comment>
+    <sub-class-of type="application/octet-stream"/>
+    <glob pattern="*.cr3"/>
+  </mime-type>
+  <mime-type type="image/x-nikon-nrw">
+    <comment>Camera RAW</comment>
+    <sub-class-of type="image/tiff"/>
+    <glob pattern="*.nrw"/>
+  </mime-type>
+  <mime-type type="image/x-samsung-srw">
+    <comment>Camera RAW</comment>
+    <sub-class-of type="image/tiff"/>
+    <glob pattern="*.srw"/>
+  </mime-type>
+  <mime-type type="image/x-hasselblad-3fr">
+    <comment>Camera RAW</comment>
+    <sub-class-of type="image/tiff"/>
+    <glob pattern="*.3fr"/>
+  </mime-type>
+  <mime-type type="image/x-phaseone-iiq">
+    <comment>Camera RAW</comment>
+    <sub-class-of type="image/tiff"/>
+    <glob pattern="*.iiq"/>
+  </mime-type>
+  <mime-type type="image/x-epson-erf">
+    <comment>Camera RAW</comment>
+    <sub-class-of type="image/tiff"/>
+    <glob pattern="*.erf"/>
+  </mime-type>
+  <mime-type type="application/vnd.apache.parquet">
+    <comment>Parquet data</comment>
+    <sub-class-of type="application/octet-stream"/>
+    <glob pattern="*.parquet"/>
+  </mime-type>
+  <mime-type type="application/vnd.sqlite3">
+    <glob pattern="*.sqlite"/>
+    <glob pattern="*.db3"/>
+  </mime-type>
+  <mime-type type="application/x-har+json">
+    <comment>Browser network logs (HAR)</comment>
+    <sub-class-of type="application/json"/>
+    <glob pattern="*.har"/>
+  </mime-type>
+  <mime-type type="application/graphml+xml">
+    <comment>Graphs (GraphML, GEXF)</comment>
+    <sub-class-of type="application/xml"/>
+    <glob pattern="*.graphml"/>
+  </mime-type>
+  <mime-type type="application/gexf+xml">
+    <comment>Graphs (GraphML, GEXF)</comment>
+    <sub-class-of type="application/xml"/>
+    <glob pattern="*.gexf"/>
+  </mime-type>
+</mime-info>

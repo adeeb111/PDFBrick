@@ -1,12 +1,13 @@
 /* Settings ▸ Intelligence: how much PDFBrick may use AI. Strict offline (the default), a model on this PC or network,
    or the person's own provider account. What each choice allows is listed beside it, and the parts that never change
    (no automatic uploads, no telemetry, editing offline) say so. Also: PDFBrick's tools for AI apps on this PC (MCP). */
+import { onLinux } from '../core/system';
 import { agentOn, aiSwitch, askMuted, setAiSwitch, type AiSwitch } from './switch';
 import { state, refresh } from '../app/state';
 import { esc, toast } from '../app/dom';
 import { t, tn } from '../i18n/i18n';
 import { savePrefs, applyPrefs, type Prefs } from '../ui/settings';
-import { PROVIDERS, LOCAL_URL, target, desktopApp, hasKey, saveKey, listModels, complete, addressProblem, notReady, allowedAddresses, forgetAddress, askFirst, loadAskFirst, setAskFirst } from './client';
+import { PROVIDERS, LOCAL_URL, onlyNow, target, desktopApp, hasKey, saveKey, listModels, complete, addressProblem, notReady, allowedAddresses, forgetAddress, askFirst, loadAskFirst, setAskFirst } from './client';
 
 const MODES: { id: Prefs['aiMode'] | 'agent'; name: () => string; tag: () => string; line: () => string; icon: string }[] = [
   { id: 'offline', name: () => t('Strict offline'), tag: () => t('Default'), line: () => t('No AI. Nothing connects to the internet.'), icon: '<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>' },
@@ -105,13 +106,13 @@ export function wireIntelligence(root: HTMLElement, redraw: () => void) {
     const box = e.target as HTMLInputElement;
     try { box.checked = await setAskFirst(box.checked); redraw(); } catch (err) { box.checked = !box.checked; toast(String(err), 'bad'); }
   });
-  const keyState = async () => { const el = root.querySelector<HTMLElement>('[data-keystate]'); if (!el) return; const tg = target(); const has = tg ? await hasKey(tg.provider) : false; el.textContent = has ? t('A key is saved in the system keychain.') : t('No key saved yet.'); const drop = root.querySelector<HTMLElement>('[data-dropkey]'); if (drop) drop.hidden = !has; };
+  const keyState = async () => { const el = root.querySelector<HTMLElement>('[data-keystate]'); if (!el) return; const tg = target(); const has = tg ? await hasKey(tg.provider) : false; el.textContent = has && tg && onlyNow.has(tg.provider) ? t('The key is kept until you close PDFBrick.') : has ? t('A key is saved in the system keychain.') : t('No key saved yet.'); const drop = root.querySelector<HTMLElement>('[data-dropkey]'); if (drop) drop.hidden = !has; };
   void keyState();
   root.querySelector('[data-savekey]')?.addEventListener('click', async () => {
     const tg = target(), input = root.querySelector<HTMLInputElement>('[data-aikey]')!;
     if (!tg) return;
     if (!input.value.trim()) { toast(t('Paste the key first.'), 'bad'); input.focus(); return; }
-    try { await saveKey(tg.provider, input.value); input.value = ''; toast(t('Key saved in the system keychain.')); void keyState(); }
+    try { const kept = await saveKey(tg.provider, input.value); input.value = ''; toast(kept ? t('Key saved in the system keychain.') : t('No password store is open on this computer, so the key is kept only until you close PDFBrick.')); void keyState(); }
     catch (e) { toast(String(e), 'bad'); }
   });
   root.querySelector('[data-dropkey]')?.addEventListener('click', async () => {
@@ -167,8 +168,8 @@ export function wireIntelligence(root: HTMLElement, redraw: () => void) {
   void (async () => {
     const pre = root.querySelector<HTMLElement>('[data-mcp]'); if (!pre) return;
     const { invoke } = await import('@tauri-apps/api/core');
-    const exe = await invoke<string>('ai_exe_path').catch(() => 'PDFBrick.exe');
-    const folder = await invoke<string | null>('ai_mcp_folder').catch(() => null) || 'C:\\Work';
+    const exe = await invoke<string>('ai_exe_path').catch(() => (onLinux() ? 'pdfbrick' : 'PDFBrick.exe'));
+    const folder = await invoke<string | null>('ai_mcp_folder').catch(() => null) || (onLinux() ? '/home/you/Documents' : 'C:\\Work');
     pre.textContent = JSON.stringify({ mcpServers: { pdfbrick: { command: exe, args: ['mcp', '--folder', folder] } } }, null, 2);
     root.querySelector('[data-mcpcopy]')?.addEventListener('click', () => { void navigator.clipboard.writeText(pre.textContent ?? '').then(() => toast(t('Copied.')), () => toast(t('The clipboard is not available here.'), 'bad')); });
   })();

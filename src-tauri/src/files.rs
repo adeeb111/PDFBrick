@@ -688,8 +688,12 @@ mod reader {
 
 /// Lists PDFBrick as a PDF reader (Open with, Default apps); with `settings`, also opens Windows' Default apps page
 /// at PDFBrick, where the person makes it their PDF reader. False where there is no Windows.
+/// On Linux the package lists it, and `settings` makes it the default at once, for PDFs or (`documents`) Word, Excel and
+/// PowerPoint files.
 #[tauri::command]
-pub fn pdf_reader(settings: bool) -> Result<bool, String> {
+pub fn pdf_reader(settings: bool, documents: Option<bool>) -> Result<bool, String> {
+    #[cfg(not(target_os = "linux"))]
+    let _ = documents;
     #[cfg(windows)]
     {
         /* (the Store copy's file types are in its package) */
@@ -699,7 +703,9 @@ pub fn pdf_reader(settings: bool) -> Result<bool, String> {
         }
         Ok(true)
     }
-    #[cfg(not(windows))]
+    #[cfg(target_os = "linux")]
+    { if settings { crate::linux::make_default(documents == Some(true))?; } Ok(settings) }
+    #[cfg(not(any(windows, target_os = "linux")))]
     {
         let _ = settings;
         Ok(false)
@@ -727,8 +733,8 @@ fn show_now(app: &tauri::AppHandle, path: &str) -> Result<(), String> {
     };
     #[cfg(target_os = "macos")]
     let shown = std::process::Command::new("open").arg("-R").arg(&path).spawn();
-    #[cfg(all(unix, not(target_os = "macos")))]
-    let shown = std::process::Command::new("xdg-open").arg(p.parent().unwrap_or(p)).spawn();
+    #[cfg(target_os = "linux")]
+    let shown = crate::linux::show(p);
     shown.map(|_| ()).map_err(|e| format!("The folder could not be shown: {e}"))
 }
 
@@ -761,8 +767,8 @@ pub fn open_pdf_link(url: String) -> Result<(), String> {
     let opened = open_shell(&url);
     #[cfg(target_os = "macos")]
     let opened = std::process::Command::new("open").arg(&url).spawn();
-    #[cfg(all(unix, not(target_os = "macos")))]
-    let opened = std::process::Command::new("xdg-open").arg(&url).spawn();
+    #[cfg(target_os = "linux")]
+    let opened = crate::linux::open(&url);
     opened.map(|_| ()).map_err(|e| format!("The link could not be opened: {e}"))
 }
 
@@ -1027,8 +1033,8 @@ pub fn open_link(url: String) -> Result<(), String> {
     let opened = open_shell(&url);
     #[cfg(target_os = "macos")]
     let opened = std::process::Command::new("open").arg(&url).spawn();
-    #[cfg(all(unix, not(target_os = "macos")))]
-    let opened = std::process::Command::new("xdg-open").arg(&url).spawn();
+    #[cfg(target_os = "linux")]
+    let opened = crate::linux::open(&url);
     opened.map(|_| ()).map_err(|e| format!("The browser could not be opened: {e}"))
 }
 
@@ -2408,7 +2414,7 @@ fn process_alive(pid: u32) -> bool {
     }
 }
 #[cfg(unix)]
-fn process_alive(pid: u32) -> bool {
+pub(crate) fn process_alive(pid: u32) -> bool {
     let Ok(p) = i32::try_from(pid) else { return true };
     let there = unsafe { libc::kill(p, 0) } == 0;
     there || std::io::Error::last_os_error().raw_os_error() == Some(libc::EPERM)

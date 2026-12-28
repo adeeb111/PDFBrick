@@ -20,6 +20,8 @@ pub fn show_main(app: &AppHandle) {
 
 fn build(app: &AppHandle) -> tauri::Result<()> {
     if app.tray_by_id(ID).is_some() { return Ok(()); }
+    #[cfg(target_os = "linux")]
+    if !crate::linux::has_tray() { return Err(tauri::Error::Anyhow(std::io::Error::other("This desktop shows no tray icons, so PDFBrick cannot stay in the tray.").into())); }
     let open = MenuItem::with_id(app, "tray-open", "Open PDFBrick", true, None::<&str>)?;
     let pause = MenuItem::with_id(app, "tray-pause", if PAUSED.load(Ordering::SeqCst) { "Resume watching" } else { "Pause watching" }, true, None::<&str>)?;
     let quit = MenuItem::with_id(app, "tray-quit", "Quit PDFBrick", true, None::<&str>)?;
@@ -74,7 +76,9 @@ pub fn set_autostart(on: bool) -> Result<(), String> {
         if on { return key.set_value("PDFBrick", &run_value(&exe)).map_err(|e| e.to_string()); }
         match key.delete_value("PDFBrick") { Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err(e.to_string()), _ => Ok(()) }
     }
-    #[cfg(not(windows))]
+    #[cfg(target_os = "linux")]
+    { crate::linux::autostart(on) }
+    #[cfg(not(any(windows, target_os = "linux")))]
     { let _ = on; Err("Starting with the computer is set up in the Windows app.".into()) }
 }
 
@@ -135,7 +139,7 @@ mod tests {
         assert!(!started_in_tray(&a(&["PDFBrick.exe", "--trayx", "tray"])));
         assert_eq!(run_value(std::path::Path::new(r"C:\Program Files\PDFBrick\PDFBrick.exe")), r#""C:\Program Files\PDFBrick\PDFBrick.exe" --tray"#);
     }
-    #[cfg(not(windows))]
+    #[cfg(not(any(windows, target_os = "linux")))]
     #[test]
     fn start_with_windows_is_refused_elsewhere() { assert!(set_autostart(true).is_err()); }
 }

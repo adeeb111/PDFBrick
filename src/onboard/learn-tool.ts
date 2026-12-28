@@ -3,6 +3,7 @@
 // under Read more (search engines read it; people mostly don't need it). The drawings and their words come from
 // tools/how.ts (made by tools/how-it-works/build.py); a tool without them yet shows its tools/learn.ts text in the same
 // card. On a phone the card is a sheet from the bottom: swipe it down, or tap outside, to close.
+import { onLinux } from '../core/system';
 import { esc } from '../app/dom';
 import { lead } from '../ui/rows';
 import { TOOLS } from '../tools/registry';
@@ -51,8 +52,8 @@ function drawn(h: import('../tools/how').How) {
 function written(id: string) {
   const L = LEARN[id], about = ABOUT[id] ?? '', code = L?.code ?? [];
   const where = L?.desktop
-    ? t('In the PDFBrick Windows app, on your PC. Nothing is sent anywhere.')
-    : t('In this browser (or the Windows app), on your own device: JavaScript and WebAssembly. Your file is never uploaded.');
+    ? (onLinux() ? t('On this computer. Nothing is sent anywhere.') : t('In the PDFBrick Windows app, on your PC. Nothing is sent anywhere.'))
+    : (onLinux() ? t('On this computer, in the app: JavaScript and WebAssembly. Your file is never uploaded.') : t('In this browser (or the Windows app), on your own device: JavaScript and WebAssembly. Your file is never uploaded.'));
   return `${about ? `<p class="lt-lede">${esc(about)}</p>` : ''}
     ${L ? `<div class="lt-flow" role="img" aria-label="${esc(L.steps.map(s => s[1]).join(', then '))}">${L.steps.map((s, i) => `${i ? ARROW : ''}<div class="lt-node">${lead(s[0])}<span>${esc(s[1])}</span></div>`).join('')}</div>
     <ol class="lt-steps">${L.steps.map(s => `<li>${lead(s[0])}<div><b>${esc(s[1])}</b><span>${esc(s[2])}</span></div></li>`).join('')}</ol>

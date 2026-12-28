@@ -1,4 +1,4 @@
-import { plainPath } from '../core/paths';
+import { pathCase, plainPath } from '../core/paths';
 import { nextTurn, SaveLine } from '../core/save-turn';
 import { keepTyping } from './typing';
 import { state, controller, renderer, refresh, saveUi, shownName, shownNames, decks, writes, fresh } from './state';
@@ -372,7 +372,7 @@ async function keyOf(path: string): Promise<string> {
     if (s === '..' && parts.length > 1 && parts[parts.length - 1] !== '') { parts.pop(); continue; }
     parts.push(s);
   }
-  return parts.join('\\').toLowerCase();
+  return pathCase(parts.join('\\'));
 }
 /** The open document whose file has this key, if any. */
 function openAt(key?: string) {

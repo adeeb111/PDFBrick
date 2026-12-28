@@ -26,4 +26,15 @@
   });
 
   window.PDFBRICK_PHONE = phone;
+  // on Linux the download buttons lead to the Linux files, and the Linux one to the Windows app
+  const linux = window.PDFBRICK_LINUX = !phone && /Linux/.test(navigator.userAgent), other = document.querySelector('a[data-linux]');
+  if (linux && other) {
+    const mine = other.getAttribute('href');
+    for (const a of document.querySelectorAll('a.btn.primary[href$="PDFBrick-Setup.exe"]')) {
+      other.href = a.href; a.href = mine;
+      for (const n of a.childNodes) if (n.nodeType === 3) n.data = n.data.replace('for PC', 'for Linux');
+      const v = a.querySelector('.ver'); if (v) v.textContent = 'beta';
+    }
+    other.textContent = 'Windows';
+  }
 })();

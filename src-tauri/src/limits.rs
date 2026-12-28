@@ -122,6 +122,9 @@ pub fn kill_tree(child: &mut Child) {
         k.args(["/T", "/F", "/PID", &child.id().to_string()]);
         let _ = status_plain(k, STOP);
     }
+    /* (a program started as the head of its own group ends with all it started: soffice is a script that starts the rest) */
+    #[cfg(target_os = "linux")]
+    if let Ok(pid) = i32::try_from(child.id()) { if unsafe { libc::getpgid(pid) } == pid { unsafe { libc::kill(-pid, libc::SIGKILL); } } }
     let _ = child.kill();
     /* (a child that will not end is not waited for: try_wait, not wait) */
     let start = Instant::now();

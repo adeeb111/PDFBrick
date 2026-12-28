@@ -2,6 +2,7 @@
 // and phone apps, which never use them): Word through Write, PowerPoint through Slides, Excel and CSV through Sheets'
 // print layout. Office stays the first choice where it is installed, since it lays out its own files exactly; the
 // message says which made the PDF.
+import { onLinux } from '../core/system';
 import { PDFDocument } from 'pdf-lib';
 import { t, tn } from '../i18n/i18n';
 
@@ -66,7 +67,7 @@ async function draw(name: string, bytes: Uint8Array, notes: string[], hidden: bo
     if (odd) notes.push(tn(odd, '{name}: {n} picture in a format this PDF cannot hold (such as TIFF) is left out.', '{name}: {n} pictures in a format this PDF cannot hold (such as TIFF) are left out.', { name }));
   }
   if (/\.(xlsx|xlsm|csv|tsv)$/i.test(name)) return (await import('./sheet')).spreadsheetToPdf({ name, bytes });
-  throw new Error(t('PDFBrick cannot lay out this kind of file itself; Microsoft Office or LibreOffice is needed'));
+  throw new Error(onLinux() ? t('PDFBrick cannot lay out this kind of file itself; LibreOffice is needed') : t('PDFBrick cannot lay out this kind of file itself; Microsoft Office or LibreOffice is needed'));
 }
 
 /** Office or LibreOffice on the PC first (desktop app); PDFBrick itself when neither is there, in the web and phone
@@ -87,14 +88,14 @@ export async function toPdf(name: string, bytes: Uint8Array): Promise<{ bytes: U
       if (NOT_FOUND.test(msg) && (!word || /80040154|class not registered|REGDB_E_CLASSNOTREG|COM class factory|cannot create/i.test(word))) noOffice = true; else failed = msg;
     }
   } else if (!desktop && !takes) throw new Error(t('This kind of file needs the PDFBrick desktop app with Microsoft Office or LibreOffice on the PC: PDFBrick lays out .docx, .pptx, .xlsx and .csv itself, but not this kind.'));
-  else if (desktop && !takes) throw new Error(t('{name} was not converted: {why}. Microsoft Office or LibreOffice must be installed.', { name, why: t('neither was found on this PC') }));
+  else if (desktop && !takes) throw new Error(onLinux() ? t('{name} was not converted: LibreOffice must be installed.', { name }) : t('{name} was not converted: {why}. Microsoft Office or LibreOffice must be installed.', { name, why: t('neither was found on this PC') }));
   let left: string[] = []; if (old) { const n = await fromOld(name, bytes); bytes = n.bytes; left = n.left; if (left.length) left = [t('Left out of {name}: {what}.', { name, what: leftWords(left) })]; name = n.name; }
   const own = await ownPdf(name, bytes);
   const said = failed ? t('Office could not convert {name} ({why}), so PDFBrick laid it out instead; it can look a little different.', { name, why: failed.replace(/[.\s]+$/, '') }) : ownNote(name);
   return { bytes: own.bytes, engine: 'pdfbrick', note: [said, ...left, ...own.notes].join(' '), warn: !!failed || own.notes.length + left.length > 0 };
 }
 /* Rust's message when neither Office nor LibreOffice is installed (src-tauri/src/office.rs) */
-const NOT_FOUND = /neither Microsoft Office nor LibreOffice was found/i;
+const NOT_FOUND = /neither Microsoft Office nor LibreOffice was found|LibreOffice was not found on this computer/i;
 let noOffice = false;
 
 /** Said after a file was made by PDFBrick rather than Office. */

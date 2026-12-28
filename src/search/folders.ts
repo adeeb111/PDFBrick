@@ -1,5 +1,6 @@
 // Search across folders: an index on this PC of the folders you add (PDF, Word, PowerPoint,
 // Excel and text files), searched by words or a pattern, opening the file at the right page.
+import { onLinux } from '../core/system';
 import { pathKey, plainPath } from '../core/paths';
 import { esc, toast } from '../app/dom';
 import { isTauri, readPaths } from '../app/native';
@@ -627,7 +628,7 @@ const snippet = (t: string, at: number, len: number) => {
 
 async function openHit(path: string, page?: number) {
   if (!/\.(pdf|docx|pptx|xlsx|xlsm|csv|tsv|png|jpe?g|webp|hei[cf]|hif|epub|md|json|html?)$/i.test(path)) {
-    try { await navigator.clipboard.writeText(path); toast(t('PDFBrick does not open {name}. Its location is copied, to paste in File Explorer.', { name: baseName(path) })); } catch { toast(path); }
+    try { await navigator.clipboard.writeText(path); toast(onLinux() ? t('PDFBrick does not open {name}. Its location is copied, to paste in your file manager.', { name: baseName(path) }) : t('PDFBrick does not open {name}. Its location is copied, to paste in File Explorer.', { name: baseName(path) })); } catch { toast(path); }
     return;
   }
   const files = await readPaths([path]); if (!files.length) return;

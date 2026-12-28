@@ -26,6 +26,8 @@ mod tray;
 mod store;
 mod meaning;
 mod limits;
+#[cfg(target_os = "linux")]
+mod linux;
 mod lowbox;
 mod incoming;
 mod kept;
@@ -102,10 +104,16 @@ fn main() {
                 .map(|p| p.rsplit(['\\', '/']).next().unwrap_or(&p).to_string())
                 .collect();
             /* the Store copy: updates come from the Store, and the right-click menu is part of its package */
-            let script = format!("window.__PDFBRICK_OPENING__ = {};{}", serde_json::to_string(&names).unwrap_or_else(|_| "[]".into()), if store::packaged() { "window.__PDFBRICK_STORE__ = true;" } else { "" });
+            let script = format!("window.__PDFBRICK_OPENING__ = {};{}", serde_json::to_string(&names).unwrap_or_else(|_| "[]".into()), if store::packaged() { "window.__PDFBRICK_STORE__ = true;" } else if cfg!(target_os = "linux") { "window.__PDFBRICK_LINUX__ = true;" } else { "" });
+            /* Linux: no larger than the screen (a Raspberry Pi's can be 1024 or 1280 wide); nothing else keeps the window's
+               left edge on it where no window manager does */
+            #[cfg(target_os = "linux")]
+            let (wide, high) = app.primary_monitor().ok().flatten().map_or((1366.0, 768.0), |m| { let s = m.size().to_logical::<f64>(m.scale_factor()); (s.width.min(1366.0), s.height.min(768.0)) });
+            #[cfg(not(target_os = "linux"))]
+            let (wide, high) = (1366.0, 768.0);
             tauri::WebviewWindowBuilder::new(app, "main", tauri::WebviewUrl::default())
                 .title("PDFBrick")
-                .inner_size(1366.0, 768.0)
+                .inner_size(wide, high)
                 .min_inner_size(960.0, 600.0)
                 .center()
                 .initialization_script(&script)

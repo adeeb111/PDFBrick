@@ -1,3 +1,4 @@
+import { onLinux } from '../core/system';
 import { ask } from '../app/form';
 import { state, refresh } from '../app/state';
 import { applyPrefs, savePrefs, OPTIONS, ACCENTS, PACKS, DEFAULT_PREFS, type Prefs } from '../ui/settings';
@@ -74,7 +75,7 @@ export function mountSettings(el: HTMLElement) {
     if (el.closest('[data-news]')) { void import('../onboard/whatsnew').then(m => m.openNews()); return; }
     if (el.closest('[data-privacy]')) { void import('../onboard/privacy').then(m => m.showPrivacy()); return; }
     /* (the same Default apps page: it lists .docx, .xlsx and .pptx beside .pdf) */
-    if (el.closest('[data-office-app]')) { void import('../app/native').then(m => m.pdfReader(true)); return; }
+    if (el.closest('[data-office-app]')) { void import('../app/native').then(m => m.pdfReader(true, true)); return; }
     if (el.closest('[data-reader]')) { void import('../app/native').then(m => m.pdfReader(true)); return; }
     if (el.closest('[data-learn]')) { void import('../onboard/lessons').then(m => m.openLessons()); return; }
     if (el.closest('[data-folders]')) { void import('../search/folders').then(m => m.openFolderSearch()); return; }
@@ -154,8 +155,8 @@ const drawKeys = (): [string, string][] => drawTools.filter(x => state.prefs.pac
 
 function draw() {
   const p = state.prefs as unknown as Record<string, unknown>;
-  /* In a browser the app does not know the computer runs Windows: the system choice follows this device there. */
-  const optLabel = (l: string) => desktop() ? t(l) : l === 'Match Windows' ? t('Match this device') : l === 'Follow Windows' ? t('Follow this device') : t(l);
+  /* In a browser the app does not know the computer runs Windows, and the Linux app knows it does not: the system choice follows this device there. */
+  const optLabel = (l: string) => desktop() && !onLinux() ? t(l) : l === 'Match Windows' ? t('Match this device') : l === 'Follow Windows' ? t('Follow this device') : t(l);
   const seg = (o: (typeof OPTIONS)[number]) => `<div><p class="lbl">${esc(t(o.label))}</p><p class="hint">${esc(t(o.hint))}</p>
     <div class="seg" role="radiogroup" aria-label="${esc(t(o.label))}">${o.opts.map(x =>
       `<button role="radio" data-key="${o.key}" data-v="${x.v}" aria-checked="${p[o.key] === x.v}">${esc(optLabel(x.label))}</button>`).join('')}</div></div>`;
@@ -173,7 +174,7 @@ function draw() {
       <h1 id="set-appearance">${esc(t('Appearance'))}</h1>
       <div><label class="lbl" for="set-lang">${esc(t('Language'))}</label>
         <p class="hint">${esc(t('The translations are new. If some wording reads wrong, please tell us.'))} <button class="linkbtn" data-report>${esc(t('Report a problem'))}</button></p>
-        <select id="set-lang" data-lang><option value="auto"${lang === 'auto' ? ' selected' : ''}>${esc(t('Automatic: follows Windows'))}</option>${LANGS.map(([c, n]) => `<option value="${c}" lang="${c}"${lang === c ? ' selected' : ''}>${esc(n)}</option>`).join('')}</select></div>
+        <select id="set-lang" data-lang><option value="auto"${lang === 'auto' ? ' selected' : ''}>${esc((onLinux() ? t('Automatic: follows this computer') : t('Automatic: follows Windows')))}</option>${LANGS.map(([c, n]) => `<option value="${c}" lang="${c}"${lang === c ? ' selected' : ''}>${esc(n)}</option>`).join('')}</select></div>
       ${seg(OPTIONS[0])}
       <div><p class="lbl">${esc(t('Accent colour'))}</p><p class="hint">${esc(t('Used for the active tab, selection and the main button.'))}</p>
         <div role="radiogroup" aria-label="${esc(t('Accent colour'))}" style="display:flex;gap:12px">${ACCENTS.map(a =>
@@ -190,7 +191,7 @@ function draw() {
 
       <h1 class="packs-h" id="set-opening">${esc(t('Opening and saving'))}</h1>
       <div class="grid2">${seg(opt('openPdf'))}${seg(opt('suggestions'))}
-        ${desktop() ? `${storeCopy() ? '' : seg(opt('explorerMenu'))}<div><p class="lbl">${esc(t('PDF reader'))}</p><p class="hint">${esc(t('Open PDFs in PDFBrick when you double-click them. Windows asks you to choose it in Default apps.'))}</p><button class="secondary press" data-reader>${esc(t('Make PDFBrick my PDF reader'))}</button></div><div><p class="lbl">${esc(t('Documents app'))}</p><p class="hint">${esc(t('Open Word, Excel and PowerPoint files in PDFBrick when you double-click them. Windows asks you to choose it for each type in Default apps.'))}</p><button class="secondary press" data-office-app>${esc(t('Make PDFBrick my documents app'))}</button></div>` : ''}</div>
+        ${desktop() ? `${storeCopy() || onLinux() ? '' : seg(opt('explorerMenu'))}<div><p class="lbl">${esc(t('PDF reader'))}</p><p class="hint">${esc((onLinux() ? t('Open PDFs in PDFBrick when you double-click them.') : t('Open PDFs in PDFBrick when you double-click them. Windows asks you to choose it in Default apps.')))}</p><button class="secondary press" data-reader>${esc(t('Make PDFBrick my PDF reader'))}</button></div><div><p class="lbl">${esc(t('Documents app'))}</p><p class="hint">${esc((onLinux() ? t('Open Word, Excel and PowerPoint files in PDFBrick when you double-click them.') : t('Open Word, Excel and PowerPoint files in PDFBrick when you double-click them. Windows asks you to choose it for each type in Default apps.')))}</p><button class="secondary press" data-office-app>${esc(t('Make PDFBrick my documents app'))}</button></div>` : ''}</div>
 
       <h1 class="packs-h" id="set-search">${esc(t('Search'))}</h1>
       ${desktop() ? `<div><p class="lbl">${esc(t('Folders to search'))}</p><p class="hint">${esc(t('{key} finds words in the PDFs, Word, Excel and text files in folders you choose. Their words are kept on this PC only. Add or remove folders and update the index there.', { key: 'Ctrl+Shift+F' }))}</p><button class="secondary press" data-folders>${esc(t('Open folder search'))}</button></div>`
@@ -212,7 +213,7 @@ function draw() {
       <p class="langs">${OCR_LANGS.map(([c, n]) => `<span class="chip">${esc(ocrName(c, n))}</span>`).join('')}</p>
 
       <h1 class="packs-h" id="set-keys">${esc(t('Keyboard shortcuts'))}</h1>
-      ${[...SHORTCUTS, { group: 'Draw tools', keys: drawKeys() }].filter(g => g.keys.length).map(g => `<p class="lbl">${esc(t(g.group))}</p><table class="keys">${keyRows(g.keys)}</table>`).join('')}
+      ${[...SHORTCUTS, { group: 'Draw tools', keys: drawKeys() }].filter(g => g.keys.length).map(g => ({ ...g, keys: g.keys.map(([k, w]): [string, string] => [k, onLinux() && w === 'Search your folders (Windows app)' ? t('Search your folders') : w]) })).map(g => `<p class="lbl">${esc(t(g.group))}</p><table class="keys">${keyRows(g.keys)}</table>`).join('')}
 
       <h1 class="packs-h" id="set-about">${esc(t('About and licences'))}</h1>
       <p class="hint">${esc(/^v\d/.test(__APP_BUILD__)

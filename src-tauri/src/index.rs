@@ -172,7 +172,7 @@ pub async fn trash_search_file(app: AppHandle, path: String) -> Result<(), Strin
         if !has_bin(&real) {
             return Err("This drive has no Recycle Bin, so the file was not deleted. Delete it in File Explorer if you are sure.".into());
         }
-        trash::delete(&real).map_err(|e| format!("The file could not be moved to the Recycle Bin (is it open?): {e}"))
+        trash::delete(&real).map_err(|e| format!("The file could not be moved to the {}: {e}", if cfg!(target_os = "linux") { "Trash" } else { "Recycle Bin (is it open?)" }))
     }).await
 }
 

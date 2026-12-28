@@ -48,6 +48,12 @@ site/index.html (Questions) ┘                                ─► site/produ
 Each page has its own title, description, canonical, share card and structured data (SoftwareApplication, WebSite,
 FAQPage, BreadcrumbList, ItemList, BlogPosting, TechArticle).
 
+## Linux on the download page
+
+`site/get.html` links the Linux files (beta) and the kit as `__PDFBRICK_LINUX_VERSION__`. `pages.yml` fills in the newest
+release that has all of them, a beta one too; with none, the page says they are not ready. The Windows version is filled in
+as before, so Linux never holds it back. Visitors on Linux get the Linux files first (`site/assets/send.js`, `get.js`).
+
 ## On each release
 
 Update `geo/products/pdfbrick.json` (version, status, release URL, reviewed date, any changed limits), then

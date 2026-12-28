@@ -64,6 +64,9 @@ The Windows app is Tauri 2 on WebView2, and its installer is per user (`src-taur
 Work goes to `dev-<next version>`. Each push there or to `main` makes a tester build, never a release. You find it under
 Actions › Windows build › the run › Artifacts. A push that only changes `site/`, `docs/` or `.md` files makes no build.
 
+The Linux files (.deb, AppImage) and the kit are under Actions › Linux build. Here: `npx tauri build` on Linux, then
+`scripts/linux-files.sh`.
+
 ### Making a release
 
 The version changes only when a release is ready.

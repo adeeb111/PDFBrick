@@ -20,8 +20,10 @@ You can use PDFBrick two ways:
 1. **Windows**: download `PDFBrick-Setup.exe` and double-click it. It installs for you only. It is signed by
    Open Source Developer MdAhasanul Adeeb Khan; while PDFBrick is new, Windows may still ask once: choose **More info**,
    then **Run anyway**.
-2. **Browser**: open pdfbrick.com/app. To keep it like an app, use your browser's **Install** or **Add to Home Screen**.
-3. On the start screen, choose **Open** or drop files on the window. Or pick a tile to start something new.
+2. **Linux (beta)**: get the `.deb` for your PC or Raspberry Pi from pdfbrick.com/get, open a terminal in that folder,
+   and run `sudo apt install ./PDFBrick-linux-x64.deb` (on a Raspberry Pi: `./PDFBrick-linux-arm64.deb`).
+3. **Browser**: open pdfbrick.com/app. To keep it like an app, use your browser's **Install** or **Add to Home Screen**.
+4. On the start screen, choose **Open** or drop files on the window. Or pick a tile to start something new.
 
 ## Views
 
@@ -251,7 +253,7 @@ without, PDFBrick lays the pages out itself.
 
 **How do I update?** Settings → About → **Check for updates**. A newer version opens pdfbrick.com to download it.
 
-**Mac or Linux?** Use PDFBrick Web; it works offline after the first visit.
+**Mac?** Use PDFBrick Web; it works offline after the first visit. **Linux?** There is an app, a beta: see First start.
 
 **I made a mistake.** Ctrl+Z. Your last 30 changes can be undone while the file is open (fewer for very large files).
 

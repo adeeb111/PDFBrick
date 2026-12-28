@@ -4,6 +4,7 @@ import { state, controller, refresh } from './state';
 import { toast, esc, replaceMenu } from './dom';
 import { closeTabs, tabCount } from './close-tabs';
 import { row } from '../ui/rows';
+import { pathCase } from '../core/paths';
 import { t, tn } from '../i18n/i18n';
 
 export interface Pin { name: string; path: string }
@@ -18,7 +19,7 @@ export function pins(): Pin[] {
 }
 function store(list: Pin[]) { try { localStorage.setItem(KEY, JSON.stringify(list)); } catch { /* not kept */ } }
 /** Path is compared without case, as Windows does. */
-const same = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
+const same = (a: string, b: string) => pathCase(a) === pathCase(b);
 export const isPinned = (path: string | undefined) => !!path && pins().some(p => same(p.path, path));
 export function setPin(path: string, name: string, on: boolean) {
   const rest = pins().filter(p => !same(p.path, path));
@@ -36,8 +37,8 @@ async function openPinnedFiles() {
   const list = pins(); if (!list.length) return;
   const { readPaths } = await import('./native');
   const files = await readPaths(list.map(p => p.path), true);
-  const found = new Set(files.map(f => (f.path ?? '').toLowerCase()));
-  const gone = list.filter(p => !found.has(p.path.toLowerCase()));
+  const found = new Set(files.map(f => pathCase(f.path ?? '')));
+  const gone = list.filter(p => !found.has(pathCase(p.path)));
   // a pinned file that cannot be read now (a USB drive not plugged in, a network drive not yet connected, a file
   // another program holds) stays pinned and opens next time; one message says so, with a way to unpin it
   if (gone.length) {

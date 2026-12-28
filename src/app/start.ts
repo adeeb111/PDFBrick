@@ -1,6 +1,7 @@
 // The start screen: what PDFBrick shows when no file is open. One quiet row of what the chosen view makes most (the rest
 // under More), recent files beside Your files, and the whole window as a drop zone. It is seen many times a day, so nothing on it
 // animates except the press feedback on a tile.
+import { onLinux } from '../core/system';
 import { plainPath } from '../core/paths';
 import { esc, $ } from './dom';
 import { icons } from '../ui/icons';
@@ -146,7 +147,7 @@ export function mountStart(el: HTMLElement) {
         <div class="strow">${first.map(tileHtml).join('')}<button class="stile press" data-more aria-expanded="false"><span class="tic">${MORE}</span><span>${esc(t('More'))}</span></button></div>
         <div class="strow strest" hidden>${rest.map(tileHtml).join('')}<button class="stile press" data-studios><span class="tic">${icons.open}</span><span>${esc(t('Studios'))}</span></button><button class="stile press" data-library><span class="tic">${svg('<path d="M4 19V5a2 2 0 0 1 2-2h12v18H6a2 2 0 0 1-2-2zM8 7h6"/>')}</span><span>${esc(t('Library'))}</span></button></div>
       </div>
-      <dl class="sthints" hidden>${[...first, ...rest, ...EXTRA].map(x => `<div><dt>${esc(t(x.label))}</dt><dd>${esc(t(x.hint))}</dd></div>`).join('')}</dl>
+      <dl class="sthints" hidden>${[...first, ...rest, ...EXTRA].map(x => `<div><dt>${esc(t(x.label))}</dt><dd>${esc(onLinux() && x.label === 'Scan' ? t('Scan paper with a phone, or use photos') : t(x.hint))}</dd></div>`).join('')}</dl>
     </section>
     <div class="stcols">
       <div class="stleft">

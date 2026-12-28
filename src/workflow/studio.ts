@@ -1,4 +1,5 @@
 // Workflow Studio: build a stack of bricks once, run it on any number of files.
+import { onLinux } from '../core/system';
 import { backCrumb } from '../app/nav';
 import { addSheetTab, showTabOf } from '../app/sheet-tabs';
 import { controller } from '../app/state';
@@ -67,7 +68,7 @@ export function openStudio() {
         <nav class="flows" aria-label="${esc(t('Workflows'))}">${flows.map(w => `<button data-flow="${esc(w.id)}" aria-current="${w.id === cur}"><span dir="auto">${esc(w.name)}</span><small>${esc(tn(w.steps.length, '{n} step', '{n} steps'))}</small></button>`).join('')}
           <button class="secondary press" data-new>${esc(t('New workflow'))}</button><button class="secondary press" data-import>${esc(t('Open a workflow or brick file…'))}</button></nav>
         <main>${f ? `
-          <div class="fhead"><input data-name value="${esc(f.name)}" maxlength="120" dir="auto" aria-label="${esc(t('Workflow name'))}"><button class="secondary press" data-fold title="${esc(t('Save this stack as one brick you can add to any workflow'))}">${esc(t('Fold into a brick'))}</button><button class="secondary press" data-export title="${esc(t('Save it as a .brickflow file, to run with pdfbrick run or share'))}">${esc(t('Save as .brickflow'))}</button>${desk() ? `<button class="secondary press" data-schedule title="${esc(t('Run it on a folder every few minutes with Windows Task Scheduler'))}">${esc(t('Schedule…'))}</button>` : ''}<button class="iconbtn" data-del title="${esc(t('Delete workflow'))}" aria-label="${esc(t('Delete workflow'))}">✕</button></div>
+          <div class="fhead"><input data-name value="${esc(f.name)}" maxlength="120" dir="auto" aria-label="${esc(t('Workflow name'))}"><button class="secondary press" data-fold title="${esc(t('Save this stack as one brick you can add to any workflow'))}">${esc(t('Fold into a brick'))}</button><button class="secondary press" data-export title="${esc(t('Save it as a .brickflow file, to run with pdfbrick run or share'))}">${esc(t('Save as .brickflow'))}</button>${desk() && !onLinux() ? `<button class="secondary press" data-schedule title="${esc(t('Run it on a folder every few minutes with Windows Task Scheduler'))}">${esc(t('Schedule…'))}</button>` : ''}<button class="iconbtn" data-del title="${esc(t('Delete workflow'))}" aria-label="${esc(t('Delete workflow'))}">✕</button></div>
           <ol class="steps">${f.steps.map(step).join('') || `<li class="hint">${esc(t('No bricks yet. Add the first one below.'))}</li>`}</ol>
           <div class="addstep"><select data-add aria-label="${esc(t('Add a brick'))}">${U.addOptions(latest)}</select></div>
           <div class="runbar"><span>${esc(t('Run on'))}</span>
@@ -394,7 +395,7 @@ async function setUpWatch(f: Workflow, W: typeof import('./watch')) {
   const v = await askForm(t('Keep watching when PDFBrick is closed?'), [
     { k: 'note', text: t('Closing the window then hides it: a PDFBrick icon stays in the tray, the folders keep running, and the icon’s menu pauses or quits. Off: watching stops when the window closes.') },
     { k: 'check', id: 'tray', label: t('Keep watching when the window is closed'), value: false },
-    { k: 'check', id: 'auto', label: t('Also start with Windows (in the tray)'), value: false },
+    { k: 'check', id: 'auto', label: (onLinux() ? t('Also start when you sign in (in the tray)') : t('Also start with Windows (in the tray)')), value: false },
   ], t('Save'));
   if (v) await W.setTray(!!v.tray || !!v.auto, !!v.auto);
 }

@@ -1,7 +1,8 @@
 // The desktop app's file plumbing: the native open dialog (it gives paths, so Recent can reopen
 // files), files handed over by Explorer's right-click menu, and the Recent list. In the browser
 // preview none of this exists and the app falls back to the browser's file picker.
-import { pathKey, plainPath } from '../core/paths';
+import { onLinux } from '../core/system';
+import { pathCase, pathKey, plainPath } from '../core/paths';
 import { nextTurn } from '../core/save-turn';
 import { toast } from './dom';
 import { t } from '../i18n/i18n';
@@ -163,11 +164,11 @@ export async function saveBeside(path: string, name: string, bytes: Uint8Array):
   const [p, st] = got.split('\n');
   return { path: p, stamp: st };
 }
-/** A file's real full path (links, .. and mapped drives worked out), lower case, so two spellings of one file are
+/** A file's real full path (links, .. and mapped drives worked out), lower case on Windows, so two spellings of one file are
  *  known as one (a file the page may not read gets its spelled-out full path instead); null outside the desktop app. */
 export async function fileKey(path: string): Promise<string | null> {
   if (!isTauri()) return null;
-  try { return (await invoke<string | null>('file_key', { path }))?.toLowerCase() ?? null; } catch { return null; }
+  try { const k = await invoke<string | null>('file_key', { path }); return k ? pathCase(k) : null; } catch { return null; }
 }
 export { baseName };
 
@@ -231,11 +232,15 @@ export async function setContextMenu(enable: boolean): Promise<boolean> {
   catch (e) { toast(t('The right-click menu could not be changed: {reason}', { reason: String(e) }), 'bad'); return false; }
 }
 
-/** Lists PDFBrick as a PDF reader in Windows (Open with, Default apps); `settings` also opens Default apps at it. */
-export async function pdfReader(settings: boolean): Promise<boolean> {
+/** Lists PDFBrick as a PDF reader in Windows (Open with, Default apps); `settings` also opens Default apps at it. On Linux
+ *  `settings` makes it the default there and then, for PDFs or (`documents`) Word, Excel and PowerPoint files. */
+export async function pdfReader(settings: boolean, documents = false): Promise<boolean> {
   if (!isTauri()) return false;
-  try { return await invoke<boolean>('pdf_reader', { settings }); }
-  catch (e) { if (settings) toast(t('Windows settings could not be opened: {reason}', { reason: String(e) }), 'bad'); return false; }
+  try {
+    const done = await invoke<boolean>('pdf_reader', { settings, documents });
+    if (done && settings && onLinux()) toast(documents ? t('Word, Excel and PowerPoint files now open in PDFBrick.') : t('PDFs now open in PDFBrick.'));
+    return done;
+  } catch (e) { if (settings && onLinux()) toast(t(String(e)), 'bad'); else if (settings) toast(t('Windows settings could not be opened: {reason}', { reason: String(e) }), 'bad'); return false; }
 }
 
 /** Shows a saved file picked out in its folder (Explorer, Finder or the file manager). */
@@ -260,6 +265,8 @@ export const DESKTOP_SAYS = () => [
   t('PDFBrick opens only files you choose. Open it with Open, or drag it onto the window.'),
   t('A newer save of this file is already in its place, so this older one was not written over it.'),
   t('Another program saved this file while this save was being made, so it was not written over. Save again.'),
+  t('This desktop did not take PDFBrick as the default app. Choose it in the desktop\'s own settings, or with Open with.'),
+  t('This desktop shows no tray icons, so PDFBrick cannot stay in the tray.'),
 ];
 
 /** A desktop error in plain words, in the chosen language when it is one of the listed sentences. */

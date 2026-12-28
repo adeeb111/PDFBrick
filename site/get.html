@@ -3,13 +3,13 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Get PDFBrick for Windows</title>
-<meta name="description" content="Download PDFBrick for Windows 10 and 11: free, no admin rights needed. On a phone, send the link to your PC.">
+<title>Get PDFBrick for Windows or Linux</title>
+<meta name="description" content="Download PDFBrick for Windows 10 and 11, or the Linux beta for Ubuntu, Debian and Raspberry Pi OS. Free. On a phone, send the link to your PC.">
 <meta name="twitter:card" content="summary_large_image">
 <meta property="og:type" content="website">
 <meta property="og:url" content="https://pdfbrick.com/get">
-<meta property="og:title" content="Get PDFBrick for Windows">
-<meta property="og:description" content="Download PDFBrick for Windows 10 and 11: free, no admin rights needed. On a phone, send the link to your PC.">
+<meta property="og:title" content="Get PDFBrick for Windows or Linux">
+<meta property="og:description" content="Download PDFBrick for Windows 10 and 11, or the Linux beta for Ubuntu, Debian and Raspberry Pi OS. Free. On a phone, send the link to your PC.">
 <meta property="og:image" content="https://pdfbrick.com/assets/og.png">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
@@ -43,7 +43,12 @@ a { color: var(--brick-text); text-underline-offset: 3px; }
 .sendlist b { display: block; font-weight: 650; }
 .sendlist small { display: block; color: var(--ink-2); font-size: 0.9rem; }
 .senddone { text-align: center; min-height: 1.6em; }
-#content, .onpc, .onphone { display: grid; gap: 16px; }
+h2 { font-size: 1.3rem; letter-spacing: -0.02em; margin: 12px 0 0; }
+.tag { display: inline-block; vertical-align: middle; padding: 2px 10px; border-radius: 999px; background: var(--tint); color: var(--ink-2); font-size: 0.95rem; font-weight: 600; letter-spacing: 0; }
+.onlinux .sendlist li { display: grid; gap: 6px; min-width: 0; }
+.onlinux .sendlist + h2 { margin-top: 8px; }
+.onlinux pre { margin: 0; padding: 10px 14px; border-radius: 10px; background: var(--mortar); color: var(--ink); font-size: 0.88rem; overflow-x: auto; }
+#content, .onpc, .onlinux, .onphone { min-width: 0; display: grid; gap: 16px; }
 [hidden] { display: none !important; }
 /* keyboard: the first stop jumps to the page; hidden until it has focus */
 .skip { position: absolute; left: 12px; top: -80px; z-index: 30; padding: 10px 16px; border-radius: 10px; background: var(--paper); color: var(--ink); font-weight: 600; text-decoration: none; box-shadow: 0 0 0 2px var(--brick); }
@@ -53,7 +58,7 @@ a { color: var(--brick-text); text-underline-offset: 3px; }
 <body>
 <a class="skip" href="#content">Skip to content</a>
 <header class="top"><div class="wrap"><a class="mark" href="/"><img src="/assets/icon.svg" alt="" width="30" height="30">PDFBrick</a>
-<nav aria-label="Site"><a href="/tools/">Tools</a><a href="/blog/">Blog</a><a href="/how-to-use.html">How to use</a><a href="/agents/">AI agents</a><a href="/get">Windows app</a></nav>
+<nav aria-label="Site"><a href="/tools/">Tools</a><a href="/blog/">Blog</a><a href="/how-to-use.html">How to use</a><a href="/agents/">AI agents</a><a href="/get">Download</a></nav>
 <button class="themeflip" type="button" data-theme-flip aria-label="Dark theme" aria-pressed="false" title="Light or dark"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8"/><path d="M12 4a8 8 0 0 1 0 16z" fill="currentColor"/></svg></button></div></header>
 <main id="p-sendpc">
 <div id="content">
@@ -63,6 +68,27 @@ a { color: var(--brick-text); text-underline-offset: 3px; }
 <a class="big" href="https://github.com/adeeb111/PDFBrick/releases/download/v__PDFBRICK_VERSION__/PDFBrick-Setup.exe" data-here download>Download PDFBrick-Setup.exe</a>
 <p>Signed by Open Source Developer MdAhasanul Adeeb Khan. While PDFBrick is new, Windows may still ask once: choose More info, then Run anyway.</p>
 <p>To check the file: in PowerShell, <code>Get-FileHash PDFBrick-Setup.exe</code> should give the SHA-256 in <a href="https://github.com/adeeb111/PDFBrick/releases/download/v__PDFBRICK_VERSION__/PDFBrick-Setup.exe.sha256" download>PDFBrick-Setup.exe.sha256</a>.</p>
+<p>On Linux? <a href="#linux">Get the beta</a></p>
+</div>
+<div class="onlinux" id="linux">
+<h1>PDFBrick for Linux <span class="tag">beta</span></h1>
+<p>Ubuntu 22.04, Debian 12, Raspberry Pi OS 64-bit, or newer. Free.</p>
+<!-- linux:files:start (left out by pages.yml while no release has the Linux files) -->
+<ul class="sendlist">
+<li data-arch="x64"><a href="https://github.com/adeeb111/PDFBrick/releases/download/v__PDFBRICK_LINUX_VERSION__/PDFBrick-linux-x64.deb" download><span class="si"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11m0 0-4-4m4 4 4-4M5 20h14"/></svg></span><span><b>PC</b><small>Intel or AMD, 64-bit</small></span></a>
+<pre tabindex="0"><code>sudo apt install ./PDFBrick-linux-x64.deb</code></pre></li>
+<li data-arch="arm64"><a href="https://github.com/adeeb111/PDFBrick/releases/download/v__PDFBRICK_LINUX_VERSION__/PDFBrick-linux-arm64.deb" download><span class="si"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11m0 0-4-4m4 4 4-4M5 20h14"/></svg></span><span><b>Raspberry Pi, ARM64</b><small>Pi 4, Pi 5 and others, with a screen</small></span></a>
+<pre tabindex="0"><code>sudo apt install ./PDFBrick-linux-arm64.deb</code></pre></li>
+</ul>
+<h2>How to install</h2>
+<p>Download, open a terminal in that folder, and run the line under your download.</p>
+<p><b>Another Linux?</b> AppImage for <a href="https://github.com/adeeb111/PDFBrick/releases/download/v__PDFBRICK_LINUX_VERSION__/PDFBrick-linux-x64.AppImage" download>PC</a> or <a href="https://github.com/adeeb111/PDFBrick/releases/download/v__PDFBRICK_LINUX_VERSION__/PDFBrick-linux-arm64.AppImage" download>ARM64</a>. Allow it to run, then open it:</p>
+<pre tabindex="0"><code>chmod +x PDFBrick-linux-*.AppImage</code></pre>
+<p><b>To check a file:</b> <code>sha256sum</code> should give what is in its .sha256: .deb for <a href="https://github.com/adeeb111/PDFBrick/releases/download/v__PDFBRICK_LINUX_VERSION__/PDFBrick-linux-x64.deb.sha256" download>PC</a> or <a href="https://github.com/adeeb111/PDFBrick/releases/download/v__PDFBRICK_LINUX_VERSION__/PDFBrick-linux-arm64.deb.sha256" download>ARM64</a>, AppImage for <a href="https://github.com/adeeb111/PDFBrick/releases/download/v__PDFBRICK_LINUX_VERSION__/PDFBrick-linux-x64.AppImage.sha256" download>PC</a> or <a href="https://github.com/adeeb111/PDFBrick/releases/download/v__PDFBRICK_LINUX_VERSION__/PDFBrick-linux-arm64.AppImage.sha256" download>ARM64</a>.</p>
+<p>For programs, no window: Raspberry Pi and Linux. <a href="https://github.com/adeeb111/PDFBrick/releases/download/v__PDFBRICK_LINUX_VERSION__/PDFBrick-kit.tar.gz" download>PDFBrick-kit.tar.gz</a></p>
+<!-- linux:files:end -->
+<!-- linux:wait <p>The files are not ready yet. Until then, use <a href="app/">PDFBrick Web</a> in the browser.</p> -->
+<p class="towin">On Windows? <a href="https://github.com/adeeb111/PDFBrick/releases/download/v__PDFBRICK_VERSION__/PDFBrick-Setup.exe" data-here download>Download for PC</a></p>
 </div>
 <div class="onphone" hidden>
 <h1>Get PDFBrick on your PC</h1>

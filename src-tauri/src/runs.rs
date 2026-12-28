@@ -41,8 +41,8 @@ fn ended(pid: u32) -> bool {
         }
     }
 }
-#[cfg(not(windows))]
-fn ended(_pid: u32) -> bool { false }
+#[cfg(unix)]
+fn ended(pid: u32) -> bool { !crate::files::process_alive(pid) }
 
 /// The run folders in `base` whose run is over: its process has ended, or the folder is older than any run may last.
 pub fn left_behind(base: &Path, longest: Duration) -> Vec<PathBuf> {
@@ -88,9 +88,8 @@ mod tests {
         std::thread::sleep(Duration::from_millis(30));
         assert_eq!(left_behind(&base, Duration::from_millis(1)), vec![mine.clone()]);
         /* a run whose process has ended goes at once, however new it is */
-        #[cfg(windows)]
         {
-            let mut c = std::process::Command::new("cmd").args(["/c", "exit"]).spawn().unwrap();
+            let mut c = if cfg!(windows) { let mut c = std::process::Command::new("cmd"); c.args(["/c", "exit"]); c } else { std::process::Command::new("true") }.spawn().unwrap();
             let dead = base.join(format!("run-{}-a-0", c.id()));
             c.wait().unwrap();
             std::fs::create_dir(&dead).unwrap();

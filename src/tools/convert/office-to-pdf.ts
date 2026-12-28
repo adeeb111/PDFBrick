@@ -1,3 +1,4 @@
+import { onLinux } from '../../core/system';
 import type { ToolContext } from '../types';
 import { cleanForOffice, offlinePackage, sniff } from './office-clean';
 import { t } from '../../i18n/i18n';
@@ -22,7 +23,7 @@ export async function convertWithOffice(name: string, bytes: Uint8Array): Promis
   if (sniff(bytes) === 'ole' && (window as unknown as { __PDFBRICK_CLI__?: { forAi?: boolean } }).__PDFBRICK_CLI__?.forAi) throw new Error(t('{name} is in an older Office format (.doc, .xls or .ppt), which AI apps may not have opened. Open it in PDFBrick yourself, or save it as .docx, .xlsx or .pptx first.', { name }));
   if (sniff(bytes) === 'ole' && !oldOk) {
     const { ask } = await import('../../app/form');
-    if (!await ask(t('{name} is in an older Office format (.doc, .xls or .ppt), which PDFBrick cannot clean. Converting it opens it in Microsoft Office or LibreOffice on this PC, outside PDFBrick\'s protections. Convert it only if you trust where it came from.', { name }), t('Convert'), { cancelFirst: true })) {
+    if (!await ask(onLinux() ? t('{name} is in an older Office format (.doc, .xls or .ppt), which PDFBrick cannot clean. Converting it opens it in LibreOffice. Convert it only if you trust where it came from.', { name }) : t('{name} is in an older Office format (.doc, .xls or .ppt), which PDFBrick cannot clean. Converting it opens it in Microsoft Office or LibreOffice on this PC, outside PDFBrick\'s protections. Convert it only if you trust where it came from.', { name }), t('Convert'), { cancelFirst: true })) {
       throw new Error(t('you chose not to open it in Office'));
     }
     oldOk = true;
@@ -30,7 +31,7 @@ export async function convertWithOffice(name: string, bytes: Uint8Array): Promis
   const { invoke } = await import('@tauri-apps/api/core');
   // the file goes as a raw body with its name in a header (a list of numbers was slow for a large file)
   try { return new Uint8Array(await invoke<ArrayBuffer>('office_to_pdf', bytes, { headers: { 'x-name': encodeURIComponent(name) } })); }
-  catch (e) { throw new Error(t('{name} was not converted: {why}. Microsoft Office or LibreOffice must be installed.', { name, why: String(e) })); }
+  catch (e) { throw new Error(onLinux() ? t('{name} was not converted: {why}', { name, why: String(e) }) : t('{name} was not converted: {why}. Microsoft Office or LibreOffice must be installed.', { name, why: String(e) })); }
 }
 
 export async function run(ctx: ToolContext, accept = '.doc,.docx,.rtf,.odt,.txt,.ppt,.pptx,.pps,.ppsx,.odp,.xls,.xlsx,.xlsm,.ods,.csv') {

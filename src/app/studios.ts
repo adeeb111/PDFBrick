@@ -1,5 +1,6 @@
 // One place that lists the studios and the reading tools, so the larger features are found from the start screen and
 // not only from inside a document. Each line says what it is for in a few words.
+import { onLinux } from '../core/system';
 import { askOn } from '../ai/switch';
 import { row } from '../ui/rows';
 import { esc } from './dom';
@@ -24,7 +25,7 @@ export function openStudios() {
   const wrap = document.createElement('div');
   wrap.className = 'dialog-wrap';
   wrap.innerHTML = `<div class="dialog studiosdlg" role="dialog" aria-modal="true" aria-label="${esc(t('Studios'))}"><h2>${esc(t('Studios'))}</h2>
-    <ul class="stlist">${ENTRIES.map((e, i) => e.icon === 'chat' && !askOn() ? '' : `<li><button class="stitem press" data-i="${i}">${row(e.icon, t(e.label), t(e.what))}</button></li>`).join('')}</ul>
+    <ul class="stlist">${ENTRIES.map((e, i) => e.icon === 'chat' && !askOn() ? '' : `<li><button class="stitem press" data-i="${i}">${row(e.icon, t(e.label), e.icon === 'scan' && onLinux() ? t('Phone or pictures') : t(e.what))}</button></li>`).join('')}</ul>
     <div class="row"><span class="grow"></span><button class="secondary press" data-x>${esc(t('Close'))}</button></div></div>`;
   document.body.append(wrap);
   const close = () => { wrap.remove(); removeEventListener('keydown', keys, true); };

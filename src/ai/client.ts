@@ -157,5 +157,12 @@ export const forgetAddress = (address: string) => invoke<void>('ai_forget_addres
 /** Closes the Send window, if it is open: nothing is sent. */
 export const dontSend = () => desktopApp() ? invoke<void>('ai_dont_send', {}).catch(() => {}) : Promise.resolve();
 
-export const saveKey = (provider: Provider, key: string) => invoke<void>('ai_save_key', { provider, key });
+/** The providers whose key is kept only until PDFBrick closes (Linux with no password store open). */
+export const onlyNow = new Set<Provider>();
+/** Saves a key ('': takes it away). False when it is kept only until PDFBrick closes. */
+export async function saveKey(provider: Provider, key: string): Promise<boolean> {
+  const kept = await invoke<boolean>('ai_save_key', { provider, key }) !== false;
+  if (kept) onlyNow.delete(provider); else onlyNow.add(provider);
+  return kept;
+}
 export const hasKey = (provider: Provider) => desktopApp() ? invoke<boolean>('ai_has_key', { provider }).catch(() => false) : Promise.resolve(false);

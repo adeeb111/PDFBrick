@@ -145,7 +145,7 @@ ${ld}
 <body>
 <a class="skip" href="#main">Skip to content</a>
 <header class="top"><div class="wrap"><a class="mark" href="/"><img src="/assets/icon.svg" alt="" width="30" height="30">PDFBrick</a>
-<nav aria-label="Site">${navLink('/tools/', 'Tools')}${navLink('/blog/', 'Blog')}${navLink('/how-to-use.html', 'How to use')}${navLink('/agents/', 'AI agents')}${navLink('/get', 'Windows app')}</nav>
+<nav aria-label="Site">${navLink('/tools/', 'Tools')}${navLink('/blog/', 'Blog')}${navLink('/how-to-use.html', 'How to use')}${navLink('/agents/', 'AI agents')}${navLink('/get', 'Download')}</nav>
 <button class="themeflip" type="button" data-theme-flip aria-label="Dark theme" aria-pressed="false" title="Light or dark">${THEME}</button></div></header>
 <main id="main"><div class="wrap">
 ${p.body}
@@ -416,7 +416,7 @@ const download = `https://github.com/adeeb111/PDFBrick/releases/download/v${F.re
 const software = {
   '@context': 'https://schema.org', '@type': 'SoftwareApplication', '@id': SITE + '#software',
   name: F.name, url: SITE, description: F.description, softwareVersion: F.released_version,
-  operatingSystem: 'Windows 10, Windows 11, Web browser', applicationCategory: 'BusinessApplication', applicationSubCategory: 'PDF editor',
+  operatingSystem: 'Windows 10, Windows 11, Linux, Web browser', applicationCategory: 'BusinessApplication', applicationSubCategory: 'PDF editor',
   softwareRequirements: F.requirements, downloadUrl: download, installUrl: SITE + 'get', inLanguage: ['en', 'fr', 'es', 'ar', 'bn', 'zh-Hans'],
   license: F.license_url, isAccessibleForFree: true, offers: { '@type': 'Offer', price: '0', priceCurrency: 'USD' },
   featureList: F.features.map(x => x.text), releaseNotes: F.release_url, image: SITE + 'assets/icon-512.png',
@@ -455,7 +455,7 @@ Publisher-provided reference links. Version: ${F.released_version} (${F.release_
 - [Blog](${SITE}blog/)
 - [Privacy](${SITE}privacy.html)
 - [PDFBrick Web, in the browser](${SITE}app/)
-- [Windows app download](${SITE}get)
+- [Download: Windows app, Linux app (beta)](${SITE}get)
 - [Release notes and source](${F.release_url})
 
 ## For AI agents

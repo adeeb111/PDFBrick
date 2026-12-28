@@ -1,5 +1,6 @@
 // The print counter on the shop's PC: setting it up, the orders waiting, and the poster. It keeps running while the rest of
 // PDFBrick is used (Back to PDFBrick); closing it ends it and throws the files away.
+import { onLinux } from '../core/system';
 import { esc, toast, chooseFiles } from '../app/dom';
 import { isTauri } from '../app/native';
 import { WEB_APP } from '../phone/link';
@@ -77,7 +78,7 @@ function setup() {
   const pick = (id: string, now: string, l: NativePrinter[]) => `<select name="${id}">${l.map(p => `<option value="${esc(p.name)}"${p.name === now ? ' selected' : ''}>${esc(p.name)}</option>`).join('')}</select>`;
   const field = (l: string, h: string, hint = '') => `<label><span>${esc(l)}</span>${h}${hint ? `<small>${esc(hint)}</small>` : ''}</label>`;
   el!.innerHTML = `<form class="ctr-setup"><h1 tabindex="-1">${esc(t('Print counter'))}</h1><p class="ctr-lead">${esc(t('Customers scan a poster, send a file from their phone and pay you. You press Print.'))}</p>
-    ${list.length ? '' : `<p class="ctr-why" role="alert">${esc(t('No printer was found on this PC. Add one in Windows, then open the counter again.'))}</p>`}
+    ${list.length ? '' : `<p class="ctr-why" role="alert">${esc((onLinux() ? t('No printer was found on this computer. Add one in its settings, then open the counter again.') : t('No printer was found on this PC. Add one in Windows, then open the counter again.')))}</p>`}
     <fieldset><legend>${esc(t('Shop'))}</legend>${field(t('Shop name'), `<input name="name" maxlength="60" required value="${esc(s.name)}">`)}${field(t('Customers\' language'), `<select name="lang">${LANGS.map(([c, l]) => `<option value="${c}"${c === s.lang ? ' selected' : ''}>${esc(l)}</option>`).join('')}</select>`)}</fieldset>
     <fieldset><legend>${esc(t('Price of a page'))}</legend>${field(t('Currency sign'), `<input name="money" maxlength="6" required value="${esc(s.money)}">`)}${field(t('Black and white'), `<input name="bw" type="number" min="0" max="100000" step="0.01" required value="${s.bw || ''}">`)}${field(t('Colour'), `<input name="colour" type="number" min="0" max="100000" step="0.01" value="${s.colour ?? ''}">`, t('Leave empty for no colour printing'))}</fieldset>
     <fieldset><legend>${esc(t('Printers'))}</legend>${field(t('Black and white'), pick('printerBw', s.printerBw || def, list))}${field(t('Colour'), pick('printerColour', s.printerColour || col || def, list))}</fieldset>

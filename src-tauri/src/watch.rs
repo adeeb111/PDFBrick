@@ -55,7 +55,16 @@ fn busy(p: &Path) -> bool {
     use std::os::windows::fs::OpenOptionsExt;
     std::fs::OpenOptions::new().read(true).share_mode(0).open(p).is_err()
 }
-#[cfg(not(windows))]
+/// Linux: a read lease is refused while any program has the file open to write (a drive with no leases says nothing).
+#[cfg(target_os = "linux")]
+fn busy(p: &Path) -> bool {
+    use std::os::fd::AsRawFd;
+    let Ok(f) = std::fs::File::open(p) else { return true };
+    /* (the lease goes when the file is closed here) */
+    let refused = unsafe { libc::fcntl(f.as_raw_fd(), libc::F_SETLEASE, libc::F_RDLCK) } == -1;
+    refused && std::io::Error::last_os_error().raw_os_error() == Some(libc::EAGAIN)
+}
+#[cfg(not(any(windows, target_os = "linux")))]
 fn busy(_p: &Path) -> bool { false }
 
 /// A bare file name: no folder parts, nothing hidden or special.
@@ -174,6 +183,14 @@ mod tests {
         assert_eq!(entries(&dir, true).unwrap().iter().map(|e| (e.name.as_str(), e.size, e.busy)).collect::<Vec<_>>(), vec![("ok.pdf", 5, false)]);
         #[cfg(windows)]
         { let _open = std::fs::File::open(dir.join("ok.pdf")).unwrap(); assert!(entries(&dir, true).unwrap()[0].busy, "open in another program, even one that shares it"); }
+        #[cfg(target_os = "linux")]
+        {
+            let read = std::fs::File::open(dir.join("ok.pdf")).unwrap();
+            assert!(!entries(&dir, true).unwrap()[0].busy, "only read by another program");
+            drop(read);
+            let _open = std::fs::OpenOptions::new().append(true).open(dir.join("ok.pdf")).unwrap();
+            assert!(entries(&dir, true).unwrap()[0].busy, "still being written");
+        }
         let _ = std::fs::remove_dir_all(&dir);
         let _ = std::fs::remove_file(&outside);
     }

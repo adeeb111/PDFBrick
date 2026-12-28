@@ -1,5 +1,6 @@
 // The privacy policy inside the app, so it can be read offline and from PDFBrick Web. The same words as
 // site/privacy.html: change both together.
+import { onLinux } from '../core/system';
 import { lead } from '../ui/rows';
 import { esc } from '../app/dom';
 import { t } from '../i18n/i18n';
@@ -51,6 +52,7 @@ export function showPrivacy() {
   wrap.className = 'dialog-wrap';
   wrap.innerHTML = `<div class="dialog privacydlg" role="dialog" aria-modal="true" aria-label="${t('Privacy')}"><h2>${t('Privacy')}</h2>
     <p class="hint">${t('Your files stay on your device. The public website uses cookie-free Cloudflare Web Analytics. The document editor and Windows app do not load this analytics beacon.')}</p>
+    ${onLinux() ? `<p class="hint">${esc(t('This is the Linux app: what is said below of the Windows app is true of it too. A key for an AI service is kept in your desktop’s password store, or only until PDFBrick closes where there is none. Files are converted by LibreOffice only.'))}</p>` : ''}
     <ul class="prlist">${ROWS().map(r => `<li>${rowOf(r)}</li>`).join('')}</ul>
     <p class="hint prdate">${esc(updated())}</p>
     <div class="row"><span class="grow"></span><button class="primary press" data-x>${t('Close')}</button></div></div>`;

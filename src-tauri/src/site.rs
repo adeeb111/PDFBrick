@@ -236,8 +236,8 @@ pub fn open_site_page(app: AppHandle, path: String, rel: String) -> Result<(), S
     let opened = crate::files::open_shell(&crate::mcp::usual(&file));
     #[cfg(target_os = "macos")]
     let opened = std::process::Command::new("open").arg(&file).spawn();
-    #[cfg(all(unix, not(target_os = "macos")))]
-    let opened = std::process::Command::new("xdg-open").arg(&file).spawn();
+    #[cfg(target_os = "linux")]
+    let opened = crate::linux::open(&file);
     opened.map(|_| ()).map_err(|e| format!("The page could not be opened: {e}"))
 }
 

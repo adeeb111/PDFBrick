@@ -3,6 +3,7 @@
 // and stop cleanly, and turns the pages as it goes. Speed and voice are remembered. Page numbers and running headers
 // and footers are left out; it picks up at the sentence where it last stopped; it can jump between chapters (the
 // PDF's bookmarks) and stop by itself after a while, at the end of the page or at the end of the chapter.
+import { onLinux } from '../core/system';
 import { spokenLang } from '../text/spoken-lang';
 import { state, renderer, controller } from './state';
 import { toast, esc } from './dom';
@@ -24,7 +25,7 @@ const rate = () => Number(get(RATE)) || 1;
 const voices = () => (typeof speechSynthesis === 'undefined' ? [] : speechSynthesis.getVoices());
 
 
-const NO_VOICE = () => t('This computer has no voice for reading aloud. In Windows: Settings › Time & language › Speech › Add voices.');
+const NO_VOICE = () => (onLinux() ? t('This computer has no voice for reading aloud.') : t('This computer has no voice for reading aloud. In Windows: Settings › Time & language › Speech › Add voices.'));
 
 /** Voices can arrive a moment after the page loads. */
 function voicesReady(): Promise<boolean> {

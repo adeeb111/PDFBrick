@@ -4,13 +4,14 @@ import { ask, askText } from './form';
 // booklet, a poster, handouts, photos, labels, an engineering drawing at scale), the pages and the paper, and the marks
 // to add; the preview shows each sheet as it will come out, because it is drawn from the same print-ready PDF that is
 // printed or saved. Print Doctor checks the job first and offers fixes; the estimate counts the paper and measures the
-// ink. In the Windows app the printer, copies, two-sided printing, collating and colour are set here and the PDF goes
-// to the printer as vector; elsewhere the sheets are drawn at the chosen quality and the system print window opens.
+// ink. In the Windows and Linux apps the printer, copies, two-sided printing, collating and colour are set here and the
+// PDF goes to the printer as vector; elsewhere the sheets are drawn at the chosen quality and the system print window opens.
 // Unsaved drawings print as they are, without being put into the file.
 import { state, controller, renderer } from './state';
 import { drawings } from '../draw/store';
 import { toast, esc, download } from './dom';
 import { isTauri } from './native';
+import { onLinux } from '../core/system';
 import { chosenPages, perLabelSheet, layoutSheets, paperUse, duplexFor, marginOn, ONE_SIDED, areaFromDrag, textOver, fitToPrinter, PAPERS, PHOTOS, LABELS, MARGIN, type PrintOpts, type Sheet, type Handling, type Paper, type PaintKind, type Cell } from './print-layout';
 import type { PDFDocument } from 'pdf-lib';
 import type { NativePrinter } from '../print/native';
@@ -140,7 +141,7 @@ async function studio(job: Job, start?: Partial<PrintOpts>) {
     quality: r.quality ?? 'normal', copies: 1, duplex: r.duplex ?? 'off', collate: r.collate ?? true, printer: r.printer ?? '',
   };
   const total = job.sizes.length;
-  const { printers } = await import('../print/native');
+  const { printers, noPrinter } = await import('../print/native');
   const list = await printers();
   const native = !!list?.length;
   if (native && !list!.some(p => p.name === o.printer)) o.printer = list![0].name;
@@ -162,7 +163,7 @@ async function studio(job: Job, start?: Partial<PrintOpts>) {
         </div></details>` : `<details class="pfold" data-fold="printer"><summary><b>${t('Printing')}</b><span class="psumm"></span></summary><div class="pfbody">
           <div class="ptwo">${LINE(t('Copies'), NUM('copies', o.copies ?? 1, 1, 999, 1, '', t('Copies')))}${LINE(t('Two-sided'), SEL('duplex', o.duplex!, [['off', t('Off')], ['long', t('Long edge')], ['short', t('Short edge')]], t('Two-sided')))}</div><p class="hint pduplex" hidden></p>
           <div class="pflags">${CHK('gray', o.gray, t('Grayscale'))}</div>
-          <p class="hint">${t('Copies and two-sided count toward the estimate; set them again in the system print window.')}</p>
+          ${noPrinter() ? `<p class="hint">${esc(noPrinter())} ${t('The pages come out a little smaller there. Save as PDF keeps their exact size.')}</p>` : ''}<p class="hint">${t('Copies and two-sided count toward the estimate; set them again in the system print window.')}</p>
         </div></details>`}
         <details class="pfold" data-fold="pages"><summary><b>${t('Pages')}</b><span class="psumm"></span></summary><div class="pfbody">
           <div class="pwhich">
@@ -287,7 +288,7 @@ async function studio(job: Job, start?: Partial<PrintOpts>) {
     o.marks = val('marks') === 'yes'; o.white = on('white'); o.cutGuides = on('cutGuides'); o.borders = on('borders');
     o.header = val('header'); o.footer = val('footer'); o.watermark = val('watermark');
     o.quality = val('quality') as PrintOpts['quality'];
-    o.copies = Math.round(num('copies', 1, 1, 999)); o.duplex = val('duplex') as PrintOpts['duplex']; o.collate = on('collate'); o.gray = on('gray');
+    o.copies = Math.round(num('copies', 1, 1, 999)); o.duplex = val('duplex') as PrintOpts['duplex']; if (native || !onLinux()) o.collate = on('collate'); o.gray = on('gray'); /* (Linux without a printer has no such box: the setting is kept) */
     if (native) { o.printer = val('printer'); printerInfo = list!.find(p => p.name === o.printer); Object.assign(o, fitToPrinter(o, printerInfo)); }
     if (!on('part') || !['scale', 'engineering'].includes(o.handling)) o.area = null;
     o.areaAll = on('partAll');
@@ -797,8 +798,9 @@ async function studio(job: Job, start?: Partial<PrintOpts>) {
       await rasterPrint(pdf, sheets, o);
     } catch (err) {
       go.disabled = false; update();
-      // the Windows path failed: offer the system print window instead of giving up
-      if (native && await ask(t('{error}\n\nPrint through the Windows print window instead?', { error: String((err as Error).message ?? err) }))) { const pdf = await fullPdf(); done(); await rasterPrint(pdf, sheets, o); return; }
+      // the app's own printing failed: offer the system print window instead of giving up
+      const said = { error: String((err as Error).message ?? err) };
+      if (native && await ask(onLinux() ? t('{error}\n\nPrint through the system print window instead?', said) : t('{error}\n\nPrint through the Windows print window instead?', said))) { const pdf = await fullPdf(); done(); await rasterPrint(pdf, sheets, o); return; }
       toast(t('Could not print: {error}', { error: String((err as Error).message ?? err) }), 'bad');
     }
   });
@@ -861,8 +863,12 @@ async function rasterPrint(pdf: Uint8Array, sheets: Sheet[], o: PrintOpts) {
   // one named @page per sheet size, so each sheet goes to the printer at its own size and orientation
   const names = new Map<string, string>();
   for (const sh of sheets) { const k = `${sh.w.toFixed(2)}x${sh.h.toFixed(2)}`; if (!names.has(k)) names.set(k, `ps${names.size}`); }
-  const css = [...names].map(([k, n]) => { const [w, h] = k.split('x'); return `@page ${n} { size: ${w}pt ${h}pt; margin: 0; } .psheet.${n} { page: ${n}; width: ${w}pt; height: ${h}pt; }`; }).join('\n');
-  root.innerHTML = `<style>${css}</style>${sheets.map((sh, i) => `<div class="psheet ${names.get(`${sh.w.toFixed(2)}x${sh.h.toFixed(2)}`)}"><img src="${urls[i]}" alt="" style="left:0;top:0;width:100%;height:100%${o.gray ? ';filter:grayscale(1)' : ''}"></div>`).join('')}`;
+  /* the Linux app's print window (WebKitGTK) knows no @page: it lays the page out as wide as the paper inside margins of
+     its own, and a sheet as tall as its paper ran over onto a second page. In a box this tall it fits, on A4 and Letter */
+  const css = [...names].map(([k, n]) => { const [w, h] = k.split('x'); if (onLinux()) return `.psheet.${n} { width: 100%; aspect-ratio: 1 / ${Number(h) >= Number(w) ? 1.24 : 0.64}; } .psheet.${n} img { object-fit: contain; }`; return `@page ${n} { size: ${w}pt ${h}pt; margin: 0; } .psheet.${n} { page: ${n}; width: ${w}pt; height: ${h}pt; }`; }).join('\n') + (onLinux() ? '\n@media print { html, body { background: #FFF !important; } }' : '');
+  /* (the PDF is grey already; WebKitGTK prints a filtered picture as a black page) */
+  const filter = o.gray && !onLinux() ? ';filter:grayscale(1)' : '';
+  root.innerHTML = `<style>${css}</style>${sheets.map((sh, i) => `<div class="psheet ${names.get(`${sh.w.toFixed(2)}x${sh.h.toFixed(2)}`)}"><img src="${urls[i]}" alt="" style="left:0;top:0;width:100%;height:100%${filter}"></div>`).join('')}`;
   document.body.append(root);
   await Promise.all([...root.querySelectorAll('img')].map(i => i.decode().catch(() => {})));
   const done = () => { root.remove(); urls.forEach(u => URL.revokeObjectURL(u)); window.removeEventListener('afterprint', done); };

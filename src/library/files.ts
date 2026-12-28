@@ -2,7 +2,8 @@
    Your files button, with a way back. Built on folder search's index (search/folders.ts): the same folders, read once,
    kept on this PC. Each category shows its files with the facts that matter (who, how much, when) and the next things
    to do with them, which lead into the rest of PDFBrick (a totals table in Sheets, papers into Research). */
-import { plainPath } from '../core/paths';
+import { onLinux } from '../core/system';
+import { pathCase, plainPath } from '../core/paths';
 import { esc, toast } from '../app/dom';
 import { csvSafe } from '../office/delimited';
 import { isTauri } from '../app/native';
@@ -350,7 +351,7 @@ async function draw(page: HTMLElement) {
   page.innerHTML = `${head}<span class="yfcount"></span><span class="spacer"></span>
       <button class="secondary press yfbtn" data-yfup title="${esc(t('Read new and changed files, and sort them again'))}">${svg(ICONS.refresh, 'ico sm')}<span>${esc(t('Recheck'))}</span></button>
       <button class="secondary press yfbtn" data-yffold aria-expanded="false">${svg(ICONS.folder, 'ico sm')}<span>${esc(t('Folders'))}</span></button></div>
-    <div class="yffolders" hidden>${folders.map(f => `<span class="fs-chip" title="${esc(plainPath(f))}">${esc(f.split(/[\\/]/).pop() || f)}<button class="iconbtn" data-yfrm="${esc(f)}" aria-label="${esc(t('Stop sorting {name}', { name: f.split(/[\\/]/).pop() || f }))}">×</button></span>`).join('')}<button class="secondary press" data-yfadd>${esc(t('Add folder'))}</button><label class="chk" title="${esc(t('Scanned PDFs have no words of their own: their first two pages are read from the picture, on this PC. Slower.'))}"><input type="checkbox" data-yfocr${F.ocrOn() ? ' checked' : ''}> ${esc(t('Read scanned pages'))}</label><label class="chk" title="${esc(t('Files kept only in the cloud (OneDrive, Google Drive, Dropbox) are listed by name. On: each is downloaded once to read its words, one at a time, then freed up again. Not on battery or with less than 5 GB free, at most 25 MB a file and 2 GB a day.'))}"><input type="checkbox" data-yfcloud${F.cloudOn() ? ' checked' : ''}> ${esc(t('Read files kept in the cloud'))}</label><label class="chk" title="${esc(t('PDFBrick looks for new or changed files in these folders by itself this often, slowly, while it is open. Recheck looks at once.'))}">${esc(t('Look for changes'))} <select data-yfevery><option value="3days"${F.recheckEvery() === '3days' ? ' selected' : ''}>${esc(t('Every 3 days'))}</option><option value="week"${F.recheckEvery() === 'week' ? ' selected' : ''}>${esc(t('Every week'))}</option></select></label></div>
+    <div class="yffolders" hidden>${folders.map(f => `<span class="fs-chip" title="${esc(plainPath(f))}">${esc(f.split(/[\\/]/).pop() || f)}<button class="iconbtn" data-yfrm="${esc(f)}" aria-label="${esc(t('Stop sorting {name}', { name: f.split(/[\\/]/).pop() || f }))}">×</button></span>`).join('')}<button class="secondary press" data-yfadd>${esc(t('Add folder'))}</button><label class="chk" title="${esc(t('Scanned PDFs have no words of their own: their first two pages are read from the picture, on this PC. Slower.'))}"><input type="checkbox" data-yfocr${F.ocrOn() ? ' checked' : ''}> ${esc(t('Read scanned pages'))}</label>${onLinux() ? '' : `<label class="chk" title="${esc(t('Files kept only in the cloud (OneDrive, Google Drive, Dropbox) are listed by name. On: each is downloaded once to read its words, one at a time, then freed up again. Not on battery or with less than 5 GB free, at most 25 MB a file and 2 GB a day.'))}"><input type="checkbox" data-yfcloud${F.cloudOn() ? ' checked' : ''}> ${esc(t('Read files kept in the cloud'))}</label>`}<label class="chk" title="${esc(t('PDFBrick looks for new or changed files in these folders by itself this often, slowly, while it is open. Recheck looks at once.'))}">${esc(t('Look for changes'))} <select data-yfevery><option value="3days"${F.recheckEvery() === '3days' ? ' selected' : ''}>${esc(t('Every 3 days'))}</option><option value="week"${F.recheckEvery() === 'week' ? ' selected' : ''}>${esc(t('Every week'))}</option></select></label></div>
     <p class="hint yfstatus" role="status" title="${esc(checkedAt(when))}">${esc(checkedText(when))}</p>
     <div class="yfbody">
       <nav class="yfside" aria-label="${esc(t('Categories'))}"><div class="yfcats" role="tablist" aria-orientation="vertical" aria-label="${esc(t('Categories'))}"></div></nav>
@@ -603,11 +604,11 @@ async function previewHtml(f: Filed): Promise<string> {
 /** Moves a file to the Recycle Bin (after asking); it can be put back from there. */
 async function remove(page: HTMLElement, f: Filed): Promise<boolean> {
   const { ask } = await import('../app/form');
-  if (!(await ask(t('Move {name} to the Recycle Bin? You can put it back from there.', { name: f.e.name }), t('Move to Recycle Bin'), { cancelFirst: true }))) return false;
+  if (!(await ask(onLinux() ? t('Move {name} to the Trash? You can put it back from there.', { name: f.e.name }) : t('Move {name} to the Recycle Bin? You can put it back from there.', { name: f.e.name }), (onLinux() ? t('Move to Trash') : t('Move to Recycle Bin')), { cancelFirst: true }))) return false;
   const F = await import('../search/folders');
   try { await F.trashIndexed(f.e.path); }
   catch (e) { toast(String((e as Error)?.message ?? e), 'bad'); return false; }
-  toast(t('{name} is in the Recycle Bin.', { name: f.e.name }), 'ok');
+  toast(onLinux() ? t('{name} is in the Trash.', { name: f.e.name }) : t('{name} is in the Recycle Bin.', { name: f.e.name }), 'ok');
   await drawList(page);
   return true;
 }
@@ -879,7 +880,7 @@ function drawSel(page: HTMLElement) {
     + '<span class="spacer"></span>'
     + b('shelf', t('Add to Shelf'), SHELF_ICON)
     + b('rename', t('Rename…'), '<path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M13 7l4 4"/>')
-    + b('bin', t('Recycle Bin'), ICONS.trash)
+    + b('bin', (onLinux() ? t('Trash') : t('Recycle Bin')), ICONS.trash)
     + `<button class="iconbtn press" data-yfsa="none" aria-label="${esc(t('Unpick all'))}" title="${esc(t('Unpick all'))}">${svg('<path d="M6 6l12 12M18 6 6 18"/>')}</button>`;
 }
 
@@ -984,11 +985,11 @@ async function selAction(page: HTMLElement, what: string) {
   if (what === 'rename') { if (busy) { toast(t('Wait until the files are read, then rename them.')); return; } await renameFiles(page, list); return; }
   if (what === 'bin') {
     const { ask } = await import('../app/form');
-    if (!(await ask(tn(list.length, 'Move {n} file to the Recycle Bin? You can put it back from there.', 'Move {n} files to the Recycle Bin? You can put them back from there.'), t('Move to Recycle Bin'), { cancelFirst: true }))) return;
+    if (!(await ask(onLinux() ? tn(list.length, 'Move {n} file to the Trash? You can put it back from there.', 'Move {n} files to the Trash? You can put them back from there.') : tn(list.length, 'Move {n} file to the Recycle Bin? You can put it back from there.', 'Move {n} files to the Recycle Bin? You can put them back from there.'), (onLinux() ? t('Move to Trash') : t('Move to Recycle Bin')), { cancelFirst: true }))) return;
     const F = await import('../search/folders');
     let done = 0; const failed: string[] = [];
     for (const f of list) { try { await F.trashIndexed(f.e.path); sel.delete(f.e.path); unshelve([f.e.path]); done++; } catch (e) { failed.push(`${f.e.name}: ${String((e as Error)?.message ?? e)}`); } }
-    if (done) toast(tn(done, '{n} file is in the Recycle Bin.', '{n} files are in the Recycle Bin.'), 'ok');
+    if (done) toast(onLinux() ? tn(done, '{n} file is in the Trash.', '{n} files are in the Trash.') : tn(done, '{n} file is in the Recycle Bin.', '{n} files are in the Recycle Bin.'), 'ok');
     if (failed.length) toast(failed.slice(0, 3).join('\n'), 'bad');
     await drawList(page);
   }
@@ -1063,12 +1064,12 @@ async function shelfAction(page: HTMLElement, what: string) {
 async function renameFiles(page: HTMLElement, list: Filed[]) {
   const { pathOf } = await import('../app/actions'), { controller } = await import('../app/state');
   /* (paths compared as people write them: the index keeps Windows' long-path start, an open file may not) */
-  const open = new Set(controller.list().map(d => pathOf(d.id)).filter((p): p is string => !!p).map(p => plainPath(p).toLowerCase()));
+  const open = new Set(controller.list().map(d => pathOf(d.id)).filter((p): p is string => !!p).map(p => pathCase(plainPath(p))));
   const folderOf = (p: string) => p.slice(0, Math.max(p.lastIndexOf('\\'), p.lastIndexOf('/')) + 1);
   const extOf = (n: string) => { const d = n.lastIndexOf('.'); return d > 0 ? n.slice(d) : ''; };
   const rows = list.slice(0, 500).map(f => {
     const made = suggestName({ name: f.e.name, date: f.s.facts.date, from: f.s.facts.party, kind: f.s.cat.startsWith('u_') || f.s.cat === 'other' ? undefined : catName(f.s.cat), amount: f.s.facts.amount });
-    const isOpen = open.has(plainPath(f.e.path).toLowerCase());
+    const isOpen = open.has(pathCase(plainPath(f.e.path)));
     return { f, name: made ?? f.e.name, on: !!made && !isOpen, busy: isOpen };
   });
   const wrap = document.createElement('div');
@@ -1086,7 +1087,7 @@ async function renameFiles(page: HTMLElement, list: Filed[]) {
   const form = wrap.querySelector<HTMLFormElement>('form')!, go = wrap.querySelector<HTMLButtonElement>('[data-go]')!;
   const WHY: Record<string, string> = { length: t('1 to 200 letters'), letters: t('No signs like < > : " / \\ ? *'), dots: t('No dot at the start or end'), reserved: t('Windows keeps this name'), ending: t('Keep the ending') };
   /* the names already in each folder, made once (not at every key pressed) */
-  const there = new Set(everyFile.map(f => f.e.path.toLowerCase()));
+  const there = new Set(everyFile.map(f => pathCase(f.e.path)));
   const check = () => {
     const taken = new Set(there);
     let n = 0, bad = 0;
@@ -1094,7 +1095,7 @@ async function renameFiles(page: HTMLElement, list: Filed[]) {
       const box = wrap.querySelector<HTMLInputElement>(`[data-k="${k}"]`)!, input = wrap.querySelector<HTMLInputElement>(`[data-n="${k}"]`)!, why = wrap.querySelector<HTMLElement>(`[data-w="${k}"]`)!;
       if (r.busy) return;
       r.name = input.value.trim(); r.on = box.checked;
-      const target = (folderOf(r.f.e.path) + r.name).toLowerCase(), same = target === r.f.e.path.toLowerCase();
+      const target = pathCase(folderOf(r.f.e.path) + r.name), same = target === pathCase(r.f.e.path);
       let w = nameProblem(r.name, extOf(r.f.e.name)) ? WHY[nameProblem(r.name, extOf(r.f.e.name))!] : '';
       if (!w && r.on && !same) { if (taken.has(target)) w = t('A file has this name there'); else taken.add(target); }
       why.textContent = r.on ? w : ''; input.setAttribute('aria-invalid', String(!!(r.on && w)));
@@ -1112,7 +1113,7 @@ async function renameFiles(page: HTMLElement, list: Filed[]) {
   form.addEventListener('submit', async e => {
     e.preventDefault(); check(); if (go.disabled) return;
     go.disabled = true;
-    const todo = rows.filter(r => r.on && !r.busy && (folderOf(r.f.e.path) + r.name).toLowerCase() !== r.f.e.path.toLowerCase());
+    const todo = rows.filter(r => r.on && !r.busy && pathCase(folderOf(r.f.e.path) + r.name) !== pathCase(r.f.e.path));
     const done = await renameAll(todo.map(r => ({ from: r.f.e.path, name: r.name })));
     close();
     const back = done.ok.map(x => ({ from: x.to, name: x.from.split(/[\\/]/).pop()! }));

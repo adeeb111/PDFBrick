@@ -337,7 +337,9 @@ fn pdfbrick_with(args: &[String], settings: &[String], limit: Duration) -> (Stri
     /* (new files only: never one someone placed there first, such as a link to another file) */
     let fresh = |p: &PathBuf| std::fs::OpenOptions::new().write(true).create_new(true).open(p);
     let (Ok(out), Ok(err)) = (fresh(&out_path), fresh(&err_path)) else { return ("no room to run PDFBrick".into(), false) };
-    let mut child = match Command::new(exe).args(&args).stdin(if settings.is_empty() { Stdio::null() } else { Stdio::piped() }).stdout(out).stderr(err).spawn() { Ok(c) => c, Err(e) => return (format!("PDFBrick could not run: {e}"), false) };
+    let mut cmd = Command::new(exe);
+    ends_with_this(&mut cmd);
+    let mut child = match cmd.args(&args).stdin(if settings.is_empty() { Stdio::null() } else { Stdio::piped() }).stdout(out).stderr(err).spawn() { Ok(c) => c, Err(e) => return (format!("PDFBrick could not run: {e}"), false) };
     if let Some(mut to) = child.stdin.take() { let _ = to.write_all(json!(settings).to_string().as_bytes()); }
     let pid = child.id();
     running().get_or_insert_with(HashMap::new).insert(pid, child);
@@ -1014,6 +1016,14 @@ fn runs_end_with_this() {
 }
 #[cfg(not(windows))]
 fn runs_end_with_this() {}
+/// Linux ties each run by itself: the kernel ends it when the thread that started it, which waits for it, is gone.
+#[cfg(target_os = "linux")]
+fn ends_with_this(cmd: &mut Command) {
+    use std::os::unix::process::CommandExt;
+    unsafe { cmd.pre_exec(|| { libc::prctl(libc::PR_SET_PDEATHSIG, libc::SIGKILL); Ok(()) }); }
+}
+#[cfg(not(target_os = "linux"))]
+fn ends_with_this(_cmd: &mut Command) {}
 
 /// --folder DIR (or --folder=DIR), as often as needed: the folders calls are kept to. Anything else is a mistake, said,
 /// never a server with no limit where one was meant.

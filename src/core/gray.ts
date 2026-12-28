@@ -16,7 +16,7 @@ export function grayPages(doc: PDFDocument) {
     if (!page.node.Contents()) page.node.set(PDFName.of('Contents'), ctx.register(ctx.stream('')));
     page.node.normalize(); /* (one content stream becomes a list of one: only a list can be wrapped) */
     const b = page.getMediaBox();
-    page.node.wrapContentStreams(ctx.register(ctx.stream(`q 1 g ${b.x} ${b.y} ${b.width} ${b.height} re f Q q`)), close);
+    page.node.wrapContentStreams(ctx.register(ctx.stream(`q 1 g ${b.x} ${b.y} ${b.width} ${b.height} re f Q q\n`)), close);
     page.node.setExtGState(PDFName.of(GS), gs);
     page.pushOperators(pushGraphicsState(), setGraphicsState(GS), setFillingGrayscaleColor(0.5), rectangle(b.x, b.y, b.width, b.height), fill(), popGraphicsState());
   }

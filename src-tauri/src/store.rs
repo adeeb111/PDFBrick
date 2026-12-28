@@ -41,6 +41,9 @@ pub fn exe_for_others() -> String {
             return std::path::Path::new(&local).join("Microsoft").join("WindowsApps").join("pdfbrick.exe").to_string_lossy().into_owned();
         }
     }
+    #[cfg(target_os = "linux")]
+    return crate::linux::program().to_string_lossy().into_owned();
+    #[cfg(not(target_os = "linux"))]
     std::env::current_exe().map(|p| p.to_string_lossy().into_owned()).unwrap_or_default()
 }
 

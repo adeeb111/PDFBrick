@@ -43,7 +43,7 @@ pub fn ask_languages_open(app: AppHandle) -> Result<(), String> {
     let r = std::process::Command::new("explorer").arg(&d).spawn();
     #[cfg(target_os = "macos")]
     let r = std::process::Command::new("open").arg(&d).spawn();
-    #[cfg(all(unix, not(target_os = "macos")))]
-    let r = std::process::Command::new("xdg-open").arg(&d).spawn();
+    #[cfg(target_os = "linux")]
+    let r = crate::linux::open(&d);
     r.map(|_| ()).map_err(|e| e.to_string())
 }

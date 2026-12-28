@@ -10,7 +10,7 @@ use serde_json::{json, Value};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 
-const SERVICE: &str = "PDFBrick AI";
+pub(crate) const SERVICE: &str = "PDFBrick AI";
 const MAX_BODY: usize = 4 * 1024 * 1024;
 const MAX_REPLY: u64 = 8 * 1024 * 1024;
 /// The most an answer may be, in tokens, for every provider (a model that would go on is cut off and says so).
@@ -125,26 +125,44 @@ fn shaped(provider: &str, body: &mut Value, schema: Option<Value>) -> Result<(),
     Ok(())
 }
 
-/// Whether this system has a keychain PDFBrick keeps keys in (Windows Credential Manager, macOS Keychain).
-const KEYCHAIN: bool = cfg!(any(windows, target_os = "macos"));
+/// The key saved for a provider, in the system's keychain (Windows Credential Manager, macOS Keychain, and on Linux the
+/// desktop's password store, linux.rs).
+#[cfg(not(target_os = "linux"))]
+fn saved_key(provider: &str) -> Option<String> { keyring::Entry::new(SERVICE, provider).and_then(|e| e.get_password()).ok() }
+#[cfg(target_os = "linux")]
+fn saved_key(provider: &str) -> Option<String> { crate::linux::keys::get(provider) }
 
+#[cfg(not(target_os = "linux"))]
+fn forget_key(provider: &str) -> Result<(), String> {
+    let entry = keyring::Entry::new(SERVICE, provider).map_err(|e| e.to_string())?;
+    match entry.delete_credential() { Ok(()) | Err(keyring::Error::NoEntry) => Ok(()), Err(e) => Err(e.to_string()) }
+}
+#[cfg(target_os = "linux")]
+use crate::linux::keys::forget as forget_key;
+
+/// Saves a key (none: takes it away). False when it is kept only until PDFBrick closes (Linux with no password store).
 #[tauri::command]
-pub async fn ai_save_key(provider: String, key: String) -> Result<(), String> {
+pub async fn ai_save_key(provider: String, key: String) -> Result<bool, String> {
     if !known(&provider) { return Err("Unknown provider.".into()); }
-    if !KEYCHAIN { return Err("This system has no keychain PDFBrick can keep a key in.".into()); }
     tauri::async_runtime::spawn_blocking(move || {
-        let entry = keyring::Entry::new(SERVICE, &provider).map_err(|e| e.to_string())?;
         let key = key.trim();
-        if key.is_empty() { return match entry.delete_credential() { Ok(()) | Err(keyring::Error::NoEntry) => Ok(()), Err(e) => Err(e.to_string()) }; }
+        if key.is_empty() { return forget_key(&provider).map(|()| true); }
         if key.len() > 512 || key.chars().any(|c| c.is_control() || c == ' ') { return Err("That does not look like a key.".into()); }
-        entry.set_password(key).map_err(|e| format!("The key could not be kept in the system keychain: {e}"))
+        #[cfg(target_os = "linux")]
+        return Ok(crate::linux::keys::save(&provider, key));
+        #[cfg(not(target_os = "linux"))]
+        keyring::Entry::new(SERVICE, &provider).map_err(|e| e.to_string())?.set_password(key).map(|()| true).map_err(|e| format!("The key could not be kept in the system keychain: {e}"))
     }).await.map_err(|e| e.to_string())?
 }
 
 #[tauri::command]
 pub async fn ai_has_key(provider: String) -> bool {
-    if !known(&provider) || !KEYCHAIN { return false; }
-    tauri::async_runtime::spawn_blocking(move || keyring::Entry::new(SERVICE, &provider).and_then(|e| e.get_password()).map(|k| !k.is_empty()).unwrap_or(false)).await.unwrap_or(false)
+    if !known(&provider) { return false; }
+    #[cfg(target_os = "linux")]
+    let look = move || crate::linux::keys::has(&provider);
+    #[cfg(not(target_os = "linux"))]
+    let look = move || saved_key(&provider).is_some_and(|k| !k.is_empty());
+    tauri::async_runtime::spawn_blocking(look).await.unwrap_or(false)
 }
 
 /// The addresses the person allowed for Local and Custom AI, in the app's data folder, whole (another path on the same
@@ -186,7 +204,7 @@ fn approved(app: &tauri::AppHandle, provider: &str, u: &url::Url) -> bool {
     let store = approved_store(app);
     let mut list: Vec<String> = store.as_ref().and_then(|s| std::fs::read_to_string(s).ok()).and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_default();
     list.retain(|e| !outdated(e));
-    let saved = keyring::Entry::new(SERVICE, provider).and_then(|e| e.get_password()).ok().filter(|k| !k.is_empty());
+    let saved = saved_key(provider).filter(|k| !k.is_empty());
     let entry = grant(provider, &address, saved.as_deref());
     if list.contains(&entry) || SESSION.lock().map(|s| s.contains(&entry)).unwrap_or(false) { return true; }
     use tauri_plugin_dialog::{MessageDialogButtons, MessageDialogKind};
@@ -410,7 +428,9 @@ fn key_for(provider: &str, target: &url::Url, key: Option<String>) -> Result<Opt
 /// One request, with the key from the keychain; the reply's text. Without a body it is a GET. `stop` is looked at while
 /// the answer is read: once it is set, reading stops and the connection is closed (the reader is dropped unfinished).
 fn send(provider: &str, target: &url::Url, body: Option<&Value>, stop: &AtomicBool) -> Result<String, String> {
-    let saved = keyring::Entry::new(SERVICE, provider).and_then(|e| e.get_password()).ok();
+    let saved = saved_key(provider);
+    #[cfg(target_os = "linux")]
+    if saved.is_none() && crate::linux::keys::has(provider) { return Err("Your password store stayed locked, so the key could not be read. Nothing was sent.".into()); }
     if saved.is_none() && !matches!(provider, "local" | "custom") { return Err("No key is saved for this provider. Add it in Settings ▸ Intelligence.".to_string()); }
     let left_out = saved.is_some() && !key_may_go(target);
     let key = key_for(provider, target, saved)?;

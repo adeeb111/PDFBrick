@@ -128,9 +128,102 @@ pub fn run(exe: &Path, args: &[std::ffi::OsString], dir: &Path, temp: &Path, sai
     }
 }
 
-#[cfg(not(windows))]
+/// Linux: the converter may read what the person can, and write only in its conversion folder: held to that by the kernel
+/// itself (Landlock), or by bubblewrap where the kernel has no Landlock (Raspberry Pi OS; WebKitGTK's package brings it).
+/// With neither, nothing is started.
+#[cfg(target_os = "linux")]
+pub fn run(exe: &Path, args: &[std::ffi::OsString], dir: &Path, temp: &Path, said_file: &Path, secs: u64, memory: usize, _procs: u32) -> Result<Ran, Setup> {
+    run_by(kernel_rules(dir), exe, args, dir, temp, said_file, secs, memory)
+}
+#[cfg(target_os = "linux")]
+#[allow(clippy::too_many_arguments)]
+fn run_by(rules: Option<std::os::fd::OwnedFd>, exe: &Path, args: &[std::ffi::OsString], dir: &Path, temp: &Path, said_file: &Path, secs: u64, memory: usize) -> Result<Ran, Setup> {
+    use std::os::{fd::AsRawFd, unix::process::CommandExt};
+    let no = |e: std::io::Error| Setup(e.to_string());
+    std::fs::create_dir_all(temp).map_err(no)?;
+    let said = std::fs::File::create(said_file).map_err(no)?;
+    let mut cmd = if rules.is_some() { crate::linux::tool(exe) } else {
+        let walled = |inside: &Path| { let mut c = crate::linux::tool("bwrap"); c.args(["--ro-bind", "/", "/", "--dev", "/dev", "--tmpfs", "/tmp", "--bind"]).arg(dir).arg(dir).args(["--unshare-net", "--die-with-parent", "--"]).arg(inside); c };
+        if !crate::limits::status_within(walled(Path::new("/bin/true")), 20) { return Err(Setup("this computer has no way to keep it apart (bubblewrap)".into())); }
+        walled(exe)
+    };
+    cmd.args(args).current_dir(dir).env("TMPDIR", temp).env("XDG_CACHE_HOME", temp).process_group(0);
+    cmd.stdin(std::process::Stdio::null()).stdout(said.try_clone().map_err(no)?).stderr(said);
+    let held = libc::rlimit { rlim_cur: memory as _, rlim_max: memory as _ };
+    /* (between the start and the program: system calls only) */
+    unsafe { cmd.pre_exec(move || {
+        let ok = libc::setrlimit(libc::RLIMIT_DATA, &held) == 0 && rules.as_ref().is_none_or(|r| libc::prctl(libc::PR_SET_NO_NEW_PRIVS, 1, 0, 0, 0) == 0 && libc::syscall(libc::SYS_landlock_restrict_self, r.as_raw_fd(), 0) == 0);
+        if ok { Ok(()) } else { Err(std::io::Error::last_os_error()) }
+    }); }
+    let mut status = crate::limits::wait_or_stop(&mut cmd.spawn().map_err(no)?, secs);
+    /* LibreOffice starts itself again once a new profile is set up, and finds the socket of its first start, which it may
+       not remove here: one nobody answers at goes, and it is started once more */
+    if clear_sockets() && status.is_some_and(|s| !s.success()) { status = crate::limits::wait_or_stop(&mut cmd.spawn().map_err(no)?, secs); clear_sockets(); }
+    let mut text = Vec::new();
+    if let Ok(f) = std::fs::File::open(said_file) { let _ = std::io::Read::read_to_end(&mut std::io::Read::take(f, 64 * 1024), &mut text); }
+    let said = String::from_utf8_lossy(&text).into_owned();
+    match status { Some(s) => Ok(Ran { ok: s.success(), said }), None => Ok(Ran { ok: false, said: "the conversion took too long and was stopped".into() }) }
+}
+/// Takes away the sockets in /tmp of LibreOffices that have ended; whether there were any.
+#[cfg(target_os = "linux")]
+fn clear_sockets() -> bool {
+    let mut any = false;
+    for e in std::fs::read_dir("/tmp").into_iter().flatten().flatten().filter(|e| e.file_name().to_string_lossy().starts_with("OSL_PIPE_")) {
+        if std::os::unix::net::UnixStream::connect(e.path()).is_err_and(|x| x.kind() == std::io::ErrorKind::ConnectionRefused) { any |= std::fs::remove_file(e.path()).is_ok(); }
+    }
+    any
+}
+/// Landlock's rules for one conversion: every way to change the disk is refused, but in `dir` (and writing to devices as
+/// /dev/null, and a new socket in /tmp, without which LibreOffice does not start). None where the kernel has no Landlock.
+#[cfg(target_os = "linux")]
+fn kernel_rules(dir: &Path) -> Option<std::os::fd::OwnedFd> {
+    use std::os::{fd::{AsRawFd, FromRawFd, OwnedFd}, unix::fs::OpenOptionsExt};
+    #[repr(C, packed)]
+    struct Beneath { allowed: u64, parent: i32 }
+    const WRITE_FILE: u64 = 1 << 1;
+    const MAKE_SOCKET: u64 = 1 << 9;
+    /* removing and making folders, files, devices, sockets, pipes and links; from version 2 moving files, from 3 cutting them */
+    const CHANGES: u64 = WRITE_FILE | 0x1ff0;
+    let version = unsafe { libc::syscall(libc::SYS_landlock_create_ruleset, std::ptr::null::<u64>(), 0usize, 1u32) };
+    if version < 1 { return None; }
+    let all = CHANGES | if version >= 2 { 1 << 13 } else { 0 } | if version >= 3 { 1 << 14 } else { 0 };
+    let fd = unsafe { libc::syscall(libc::SYS_landlock_create_ruleset, &all as *const u64, 8usize, 0u32) };
+    if fd < 0 { return None; }
+    let rules = unsafe { OwnedFd::from_raw_fd(fd as i32) };
+    for (at, allowed) in [(dir, all), (Path::new("/dev"), WRITE_FILE), (Path::new("/tmp"), MAKE_SOCKET)] {
+        let place = std::fs::OpenOptions::new().read(true).custom_flags(libc::O_PATH | libc::O_CLOEXEC).open(at).ok()?;
+        let rule = Beneath { allowed, parent: place.as_raw_fd() };
+        if unsafe { libc::syscall(libc::SYS_landlock_add_rule, rules.as_raw_fd(), 1, &rule as *const Beneath, 0u32) } != 0 { return None; }
+    }
+    Some(rules)
+}
+
+#[cfg(not(any(windows, target_os = "linux")))]
 pub fn run(_exe: &Path, _args: &[std::ffi::OsString], _dir: &Path, _temp: &Path, _said_file: &Path, _secs: u64, _memory: usize, _procs: u32) -> Result<Ran, Setup> {
     Err(Setup("only on Windows".into()))
+}
+
+#[cfg(all(test, target_os = "linux"))]
+#[test]
+fn writes_only_in_its_folder() {
+    let base = std::env::temp_dir().join(format!("pdfbrick-lowbox-{}", std::process::id()));
+    let dir = base.join("in");
+    std::fs::create_dir_all(&dir).unwrap();
+    let script: Vec<std::ffi::OsString> = vec!["-c".into(), "echo x > ok.txt; echo x > ../out.txt; echo said >&2; rm ../kept.txt; cp ok.txt b.txt; mv b.txt ../moved.txt; cat ../kept.txt > read.txt; exit 0".into()];
+    let mut ran = 0;
+    /* (bubblewrap's /tmp is an empty one of its own: what goes there is gone with it) */
+    for rules in [kernel_rules(&dir), None] {
+        std::fs::write(base.join("kept.txt"), "kept").unwrap();
+        let by = if rules.is_some() { "Landlock" } else { "bubblewrap" };
+        let r = match run_by(rules, Path::new("/bin/sh"), &script, &dir, &dir.join("tmp"), &dir.join("said.txt"), 20, 1 << 30) { Ok(r) => r, Err(e) => { eprintln!("{by} is not here: {}", e.0); continue } };
+        ran += 1;
+        assert!(r.ok && r.said.contains("said") && dir.join("ok.txt").is_file(), "{by}: {}", r.said);
+        assert!(!base.join("out.txt").exists() && !base.join("moved.txt").exists(), "{by} let it write outside");
+        assert_eq!(std::fs::read_to_string(base.join("kept.txt")).unwrap(), "kept", "{by}");
+        std::fs::remove_file(dir.join("ok.txt")).unwrap();
+    }
+    eprintln!("ways that work here: {ran}");
+    let _ = std::fs::remove_dir_all(&base);
 }
 
 #[cfg(all(test, windows))]

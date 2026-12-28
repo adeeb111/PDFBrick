@@ -4,11 +4,15 @@
 //! sizes, two-sided printing, colour, collating and the most copies. The print-ready PDF the page builds is printed by
 //! WebView2's own PDF viewer in a hidden window, with the printer, copies, two-sided, collate and colour set here, so
 //! text and drawings reach the printer as vector, not as pictures. Jobs in a printer's queue can be listed and the
-//! person's own jobs cancelled. On other systems these report that native printing is not available and the page
-//! prints through the system print window instead.
+//! person's own jobs cancelled. On Linux all of it goes through CUPS (print_linux.rs). On other systems these report that
+//! native printing is not available and the page prints through the system print window instead.
 
 use serde::{Deserialize, Serialize};
 use tauri::ipc::Request;
+
+#[cfg(target_os = "linux")]
+#[path = "print_linux.rs"]
+mod linux;
 
 #[derive(Serialize, Default)]
 #[serde(rename_all = "camelCase")]
@@ -45,7 +49,7 @@ pub struct Job {
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
-#[cfg_attr(not(windows), allow(dead_code))]
+#[cfg_attr(not(any(windows, target_os = "linux")), allow(dead_code))]
 pub struct Settings {
     printer: String,
     copies: i32,
@@ -55,6 +59,14 @@ pub struct Settings {
     gray: bool,
     /// the job's name in the printer queue
     name: String,
+    /// the largest sheet's width and height in tenths of a millimetre, for CUPS to choose the paper by
+    #[cfg(target_os = "linux")]
+    #[serde(default)]
+    sheet: Option<[i32; 2]>,
+    /// whether the sheets are of more than one size
+    #[cfg(target_os = "linux")]
+    #[serde(default)]
+    mixed: bool,
 }
 
 /// These three are async: a network printer's driver can take seconds to answer, which froze the window.
@@ -62,15 +74,19 @@ pub struct Settings {
 pub async fn list_printers() -> Result<Vec<Printer>, String> {
     #[cfg(windows)]
     return crate::limits::within(crate::limits::LIST, Err("The printers are not answering. Try again in a moment.".into()), win::printers).await;
-    #[cfg(not(windows))]
-    Err("Printing straight to a printer is only in the Windows app.".into())
+    #[cfg(target_os = "linux")]
+    return crate::limits::within(crate::limits::LIST, Err("CUPS is not answering.".into()), linux::printers).await;
+    #[cfg(not(any(windows, target_os = "linux")))]
+    Err("Printing straight to a printer is only in the Windows and Linux apps.".into())
 }
 
 #[tauri::command]
 pub async fn list_jobs(printer: String) -> Result<Vec<Job>, String> {
     #[cfg(windows)]
     return crate::limits::within(crate::limits::LIST, Err("The printer is not answering.".into()), move || win::jobs(&printer)).await;
-    #[cfg(not(windows))]
+    #[cfg(target_os = "linux")]
+    return crate::limits::within(crate::limits::LIST, Err("The printer is not answering.".into()), move || linux::jobs(&printer)).await;
+    #[cfg(not(any(windows, target_os = "linux")))]
     { let _ = printer; Err("Not available on this system.".into()) }
 }
 
@@ -78,7 +94,9 @@ pub async fn list_jobs(printer: String) -> Result<Vec<Job>, String> {
 pub async fn cancel_job(printer: String, id: u32) -> Result<(), String> {
     #[cfg(windows)]
     return crate::limits::within(crate::limits::LIST, Err("The printer is not answering.".into()), move || win::cancel(&printer, id)).await;
-    #[cfg(not(windows))]
+    #[cfg(target_os = "linux")]
+    return crate::limits::within(crate::limits::LIST, Err("The printer is not answering.".into()), move || linux::cancel(&printer, id)).await;
+    #[cfg(not(any(windows, target_os = "linux")))]
     { let _ = (printer, id); Err("Not available on this system.".into()) }
 }
 
@@ -90,13 +108,15 @@ pub async fn print_pdf(app: tauri::AppHandle, request: Request<'_>) -> Result<St
     let settings: Settings = serde_json::from_str(&crate::files::percent_decode(raw)?).map_err(|e| e.to_string())?;
     #[cfg(windows)]
     return win::print(app, bytes, settings).await;
-    #[cfg(not(windows))]
-    { let _ = (app, bytes, settings); Err("Printing straight to a printer is only in the Windows app.".into()) }
+    #[cfg(target_os = "linux")]
+    { let _ = app; return linux::print(bytes, settings).await; }
+    #[cfg(not(any(windows, target_os = "linux")))]
+    { let _ = (app, bytes, settings); Err("Printing straight to a printer is only in the Windows and Linux apps.".into()) }
 }
 
 /// The two-sided setting a printer is given: "long" or "short" only when it can print both sides, "off" otherwise
 /// (and for anything unknown).
-#[cfg_attr(not(windows), allow(dead_code))]
+#[cfg_attr(not(any(windows, target_os = "linux")), allow(dead_code))]
 fn duplex_for(asked: &str, can: bool) -> &'static str {
     match asked {
         "long" if can => "long",
@@ -106,12 +126,12 @@ fn duplex_for(asked: &str, can: bool) -> &'static str {
 }
 
 /// The copies a printer is sent: 1 to 999, whatever the page asked for.
-#[cfg_attr(not(windows), allow(dead_code))]
+#[cfg_attr(not(any(windows, target_os = "linux")), allow(dead_code))]
 fn copies(asked: i32) -> i32 { asked.clamp(1, 999) }
 
 /// A print file's name (without .pdf), unique even for two jobs started in the same instant: the process, the time
 /// and a count.
-#[cfg_attr(not(windows), allow(dead_code))]
+#[cfg_attr(not(any(windows, target_os = "linux")), allow(dead_code))]
 fn job_id(process: u32) -> String {
     static N: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
     let nanos = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_nanos()).unwrap_or(0);
@@ -120,7 +140,7 @@ fn job_id(process: u32) -> String {
 
 /// Print files left by a run that was stopped mid-print (closed, crashed, the PC turned off). Only job-*.pdf files over
 /// an hour old: a job is handed over or given up well within that (the longest wait is ten minutes).
-#[cfg_attr(not(windows), allow(dead_code))]
+#[cfg_attr(not(any(windows, target_os = "linux")), allow(dead_code))]
 fn sweep(dir: &std::path::Path) {
     let Ok(list) = std::fs::read_dir(dir) else { return };
     for e in list.flatten() {
@@ -132,7 +152,7 @@ fn sweep(dir: &std::path::Path) {
 }
 
 /// Whether a printer the page names is one of this PC's (Windows' own list), so no other name is ever opened.
-#[cfg_attr(not(windows), allow(dead_code))]
+#[cfg_attr(not(any(windows, target_os = "linux")), allow(dead_code))]
 fn listed(name: &str, names: &[String]) -> bool { !name.is_empty() && names.iter().any(|n| n.eq_ignore_ascii_case(name)) }
 #[cfg_attr(not(windows), allow(dead_code))]
 const NOT_LISTED: &str = "That is not a printer on this PC.";

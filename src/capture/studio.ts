@@ -2,6 +2,7 @@
 // part that matters), or paste them (Windows + Shift + S, then Ctrl+V here). Mark them up with boxes, arrows and
 // numbered steps, black out what is private, read their text (OCR), and make them into a numbered how-to document,
 // pictures, or a drawing. Nothing leaves this computer.
+import { onLinux } from '../core/system';
 import { toast, esc, download } from '../app/dom';
 import { t, tn, locale } from '../i18n/i18n';
 import { ask } from '../app/form';
@@ -14,7 +15,7 @@ const ACCENT = '#D93B2B'; /* markup red, the usual colour for screenshot callout
 
 /** One frame of the screen, window or tab the person picks, after the delay. null when cancelled or not possible. */
 async function grab(delay: number): Promise<ImageBitmap | null> {
-  if (!navigator.mediaDevices?.getDisplayMedia) { toast(t('Screen capture is not available here. Take a screenshot with Windows + Shift + S, then press Ctrl+V in Screenshot Studio.'), 'bad'); return null; }
+  if (!navigator.mediaDevices?.getDisplayMedia) { toast((onLinux() ? t('Screen capture is not available here. Take a screenshot with your desktop’s own tool, then press Ctrl+V in Screenshot Studio.') : t('Screen capture is not available here. Take a screenshot with Windows + Shift + S, then press Ctrl+V in Screenshot Studio.')), 'bad'); return null; }
   let stream: MediaStream;
   try { stream = await navigator.mediaDevices.getDisplayMedia({ video: { frameRate: 5 }, audio: false }); }
   catch { return null; }
@@ -99,7 +100,7 @@ export async function openScreenshotStudio() {
     <div class="fhead"><h2>${esc(t('Screenshot Studio'))}</h2><span class="grow"></span>
       <select data-delay aria-label="${esc(t('Delay'))}"><option value="0">${esc(t('No delay'))}</option>${[3, 5, 10].map(n => `<option value="${n}">${esc(tn(n, 'After {n} second', 'After {n} seconds'))}</option>`).join('')}</select>
       <button class="primary press" data-take>${esc(t('Take a screenshot'))}</button></div>
-    <p class="hint">${esc(t('Pick a screen, window or tab, then drag over the part to keep. Or take one with Windows + Shift + S and press Ctrl+V here.'))}</p>
+    <p class="hint">${esc((onLinux() ? t('Take a screenshot with your desktop’s own tool and press Ctrl+V here.') : t('Pick a screen, window or tab, then drag over the part to keep. Or take one with Windows + Shift + S and press Ctrl+V here.')))}</p>
     <div class="capbody"><nav class="captray" aria-label="${esc(t('Screenshots'))}"></nav>
       <div class="capmain"><div class="captools" role="radiogroup" aria-label="${esc(t('Mark up'))}">${([['box', t('Box')], ['arrow', t('Arrow')], ['num', t('Step number')], ['black', t('Black out')]] as [Tool, string][]).map(([v, l]) => `<label><input type="radio" name="captool" value="${v}"${v === tool ? ' checked' : ''}><span>${esc(l)}</span></label>`).join('')}<button class="secondary press" data-undo>${esc(t('Undo mark'))}</button><button class="secondary press" data-ocr>${esc(t('Copy its text'))}</button><button class="secondary press" data-del>${esc(t('Remove'))}</button></div>
         <div class="capstage"><canvas></canvas><p class="hint capempty">${esc(t('No screenshots yet.'))}</p></div>

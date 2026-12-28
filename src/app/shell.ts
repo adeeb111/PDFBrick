@@ -1,3 +1,4 @@
+import { pathCase } from '../core/paths';
 import { keepTyping } from './typing';
 import { namesTests } from './names-tests';
 import { state, controller, refresh, onRefresh, unsavedElsewhere, studioUnsaved, shownName, decks, writes, fresh, type Workspace } from './state';
@@ -566,9 +567,9 @@ function renderChrome(app: HTMLElement) {
   const front = frontSheet();
   if (front && overSheet === front.id && state.activeDoc && !state.atStart && state.activeDoc !== overDoc && (!overDoc || controller.list().some(d => d.id === overDoc))) { overDoc = state.activeDoc; overSheet = ''; parkSheet(); return; }
   overDoc = state.atStart ? null : state.activeDoc; overSheet = front?.id ?? ''; drawnSheets = sheetSig();
-  pinnedNow = new Set(pins().map(p => p.path.toLowerCase()));
+  pinnedNow = new Set(pins().map(p => pathCase(p.path)));
   const atStart = (state.atStart || !controller.list().length) && !front, shown = (id: string) => !atStart && !front && id === state.activeDoc;
-  const pinned = (id: string) => pinnedNow.has((pathOf(id) ?? '').toLowerCase());
+  const pinned = (id: string) => pinnedNow.has(pathCase(pathOf(id) ?? ''));
   const docs = [...controller.list()].sort((a, b) => Number(pinned(b.id)) - Number(pinned(a.id)));
   const start = esc(t('Start screen'));
   // the strip is drawn again on every refresh: the control that had the focus (a tab, its Close) gets it back after

@@ -199,7 +199,7 @@ fn file_url(p: &Path) -> String {
 /// PROFILE_SETTINGS, so a document cannot fetch linked or remote content or run macros while it is converted, and
 /// neither the person's own LibreOffice settings nor a LibreOffice they have open is used.
 fn libreoffice(input: &Path, dir: &Path) -> Result<(), String> {
-    let exe = soffice().ok_or("neither Microsoft Office nor LibreOffice was found on this PC")?;
+    let exe = soffice().ok_or(if cfg!(target_os = "linux") { "LibreOffice was not found on this computer" } else { "neither Microsoft Office nor LibreOffice was found on this PC" })?;
     let profile = dir.join(PROFILE);
     let user = profile.join("user");
     std::fs::create_dir_all(&user).map_err(|e| e.to_string())?;
@@ -215,7 +215,8 @@ fn libreoffice(input: &Path, dir: &Path) -> Result<(), String> {
         let said = dir.join("input.said.txt");
         match crate::lowbox::run(&exe, &args, dir, &profile.join("tmp"), &said, LIMIT, 2 << 30, 16) {
             Ok(r) if r.ok => { SANDBOX.store(SANDBOX_YES, Ordering::Release); return Ok(()); }
-            Ok(r) if sandboxed == SANDBOX_YES => return Err(reason(&r.said)),
+            /* (Linux: never outside it, whatever failed) */
+            Ok(r) if cfg!(target_os = "linux") || sandboxed == SANDBOX_YES => return Err(reason(&r.said)),
             /* one document that fails in it is no proof that LibreOffice cannot work in it: a file could be made to fail
                there, to be opened outside. A file of PDFBrick's own is tried in it first */
             Ok(r) if works_in_sandbox(&exe, dir, &profile) => { SANDBOX.store(SANDBOX_YES, Ordering::Release); return Err(reason(&r.said)); }
@@ -224,6 +225,7 @@ fn libreoffice(input: &Path, dir: &Path) -> Result<(), String> {
                 if plain.is_ok() { SANDBOX.store(SANDBOX_NO, Ordering::Release); }
                 return plain;
             }
+            Err(e) if cfg!(target_os = "linux") => return Err(format!("LibreOffice was not started, as the file could not be kept apart from your other files: {}", e.0)),
             Err(e) => { eprintln!("LibreOffice runs without its sandbox: {}", e.0); SANDBOX.store(SANDBOX_NO, Ordering::Release); }
         }
     }
@@ -332,6 +334,16 @@ pub async fn office_to_pdf(request: tauri::ipc::Request<'_>) -> Result<tauri::ip
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn libreoffice_works_kept_apart() {
+        if soffice().is_none() { eprintln!("LibreOffice is not here"); return; }
+        let dir = TempDir(std::env::temp_dir().join(format!("pdfbrick-lo-test-{}", std::process::id())));
+        std::fs::create_dir_all(&dir.0).unwrap();
+        std::fs::write(dir.0.join("input.txt"), "PDFBrick").unwrap();
+        libreoffice(&dir.0.join("input.txt"), &dir.0).unwrap();
+        assert!(whole_pdf(&dir.0.join("input.pdf")));
+    }
 
     #[test]
     fn a_powerpoint_the_person_has_open_is_not_ended() {

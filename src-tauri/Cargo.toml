@@ -17,13 +17,19 @@ tauri-plugin-single-instance = "2"
 tauri-plugin-dialog = "2"
 ureq = { version = "2", default-features = false, features = ["tls", "json"] }
 url = "2"
-keyring = { version = "3", features = ["windows-native", "apple-native"] }
 trash = "5"
 # tells one saved AI key from another (ai.rs)
 sha2 = "0.11"
 dirs = "7"
 # one form of the same letters, for the words hidden from AI (already here through url)
 icu_normalizer = { version = "2", default-features = false, features = ["compiled_data"] }
+
+[target.'cfg(any(windows, target_os = "macos"))'.dependencies]
+keyring = { version = "3", features = ["windows-native", "apple-native"] }
+
+# the desktop's password store, file manager and tray, over D-Bus (linux.rs; already here through single-instance)
+[target.'cfg(target_os = "linux")'.dependencies]
+zbus = "5"
 
 [target.'cfg(windows)'.dependencies]
 winreg = "0.55"

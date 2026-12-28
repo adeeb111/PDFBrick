@@ -3,6 +3,7 @@
 // photos on one picture can be split into pages of their own; choose a look, and the pages become a PDF. On the way
 // it can drop pages scanned twice, start a new document at each sheet with a QR code on it, and make the text
 // searchable (OCR), all on this computer.
+import { onLinux } from '../core/system';
 import { backCrumb } from '../app/nav';
 import { toast, chooseFiles, esc } from '../app/dom';
 import { t, tn } from '../i18n/i18n';
@@ -124,7 +125,7 @@ export async function openScanStudio() {
   if (!isTauri()) { await openScanner(); return; }
   const { askForm } = await import('../app/form');
   const v = await askForm(t('Scan Studio'), [
-    { k: 'select', id: 'from', label: t('Scan from'), value: 'scanner', options: [['scanner', t('The scanner on this PC')], ['pictures', t('Pictures or photos already taken')], ['phone', t('My phone (PDFBrick Web, on the same Wi-Fi)')]] },
+    { k: 'select', id: 'from', label: t('Scan from'), value: onLinux() ? 'pictures' : 'scanner', options: [...(onLinux() ? [] : [['scanner', t('The scanner on this PC')] as [string, string]]), ['pictures', t('Pictures or photos already taken')], ['phone', t('My phone (PDFBrick Web, on the same Wi-Fi)')]] },
     { k: 'note', text: t('Pages are straightened and cleaned here, then become one PDF. Nothing leaves this PC.') },
   ], t('Start'));
   if (!v) return;

@@ -1,6 +1,7 @@
 // The setup card at the top of Ask: what the choice made (your agent, a model with your key, a model on this PC) does,
 // what is still missing for it, and where to type. It shows when a choice is made, and stays until nothing is missing
 // and the person closed it.
+import { onLinux } from '../core/system';
 import { esc } from '../app/dom';
 import { state } from '../app/state';
 import { agentOn } from '../ai/switch';
@@ -20,8 +21,8 @@ export const choiceNow = (): Choice => (agentOn() ? 'agent' : state.prefs.aiMode
 /** What an AI app's MCP settings need: this PDFBrick, and the folder it is kept to. */
 export async function agentSettings(): Promise<string> {
   const { invoke } = await import('@tauri-apps/api/core');
-  const exe = await invoke<string>('ai_exe_path').catch(() => null) || 'PDFBrick.exe';
-  const folder = await invoke<string | null>('ai_mcp_folder').catch(() => null) || 'C:\\Work';
+  const exe = await invoke<string>('ai_exe_path').catch(() => null) || (onLinux() ? 'pdfbrick' : 'PDFBrick.exe');
+  const folder = await invoke<string | null>('ai_mcp_folder').catch(() => null) || (onLinux() ? '/home/you/Documents' : 'C:\\Work');
   return JSON.stringify({ mcpServers: { pdfbrick: { command: exe, args: ['mcp', '--folder', folder] } } }, null, 2);
 }
 

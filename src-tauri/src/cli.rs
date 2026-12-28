@@ -497,7 +497,7 @@ pub fn setup(app: &mut tauri::App, job: Job) -> Result<(), Box<dyn std::error::E
         page["paths"] = serde_json::json!(job.inputs.iter().map(|p| p.to_string_lossy()).collect::<Vec<_>>());
         page["out"] = serde_json::json!(job.out.as_ref().map(|p| p.to_string_lossy()));
     }
-    let script = format!("window.__PDFBRICK_CLI__ = {page};");
+    let script = format!("window.__PDFBRICK_CLI__ = {page};{}", if cfg!(target_os = "linux") { "window.__PDFBRICK_LINUX__ = true;" } else { "" });
     mute_children_stderr();
     let limit = job.timeout;
     app.manage(Cli { job, written: Mutex::new(vec![]), yes: false.into() });

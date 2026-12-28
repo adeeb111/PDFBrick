@@ -1,0 +1,158 @@
+# Builds PDFBrick for Linux (beta) from this repository's source, for PCs (x64) and ARM64 (a Raspberry Pi with a screen),
+# and the kit (kit/): the part for programs, no window, one file for both.
+#   push to main or dev-*   -> the files as workflow artifacts; a tester build, never a release
+#   run it by hand          -> the same
+#   a release               -> windows.yml calls this and attaches the files that passed; what fails here never stops
+#                              the Windows release
+name: Linux build
+on:
+  push:
+    branches: [main, "dev-*"]
+    paths-ignore: ["site/**", "**/*.md", "docs/**"]   # the website and the docs alone never need a build
+  workflow_dispatch:
+  workflow_call:
+    inputs:
+      tag:
+        description: "The release's tag"
+        type: string
+        required: true
+# Every action is pinned to an exact commit, the same ones as in windows.yml.
+permissions:
+  contents: read
+concurrency:
+  # a newer push replaces the build of an older one; a release's build is never cancelled
+  group: linux-${{ github.ref }}-${{ github.event_name }}-${{ inputs.tag }}
+  cancel-in-progress: ${{ github.event_name == 'push' }}
+# (continue-on-error below: called for a release, a failure here shows but does not fail the release's run)
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { arch: x64, runner: ubuntu-24.04 }
+          - { arch: arm64, runner: ubuntu-24.04-arm }
+    runs-on: ${{ matrix.runner }}
+    # built inside Ubuntu 22.04: a program made on a newer system does not start on an older one, and this one's runs on
+    # Debian 12 and Raspberry Pi OS (bookworm) too. As a container, because GitHub takes its own 22.04 computers away in
+    # April 2027.
+    container: ubuntu:22.04
+    timeout-minutes: 75
+    continue-on-error: ${{ !!inputs.tag }}
+    defaults:
+      run:
+        shell: bash
+    env:
+      DEBIAN_FRONTEND: noninteractive
+    steps:
+      - name: What the build needs
+        run: |
+          apt-get update -qq
+          apt-get install -y -qq git curl wget file build-essential pkg-config libssl-dev libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev patchelf xdg-utils ca-certificates python3 >/dev/null
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262   # v4.4.0
+        with:
+          persist-credentials: false
+          # a release builds the tag it publishes - never whatever branch the run was started from
+          ref: ${{ inputs.tag || github.ref }}
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020   # v4.4.0
+        with: { node-version: 22, cache: npm }
+      - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca   # stable
+      - uses: Swatinem/rust-cache@98c8021b550208e191a6a3145459bfc9fb29c4c0   # v2.8.0
+        with: { workspaces: src-tauri, key: "ubuntu-22.04-${{ matrix.arch }}" }
+      - run: npm ci
+      - run: npm run typecheck
+      # the Rust side's own tests on Linux (Tauri wants the built pages first)
+      - run: npm run build
+      - run: cargo test --locked --manifest-path src-tauri/Cargo.toml
+      # Ask PDFBrick's meaning model (about 30 MB) and Linux pack go inside the packages: the app never downloads them
+      - run: npm run bundle:fetch
+      - run: npx tauri build
+      - name: The files people download
+        run: |
+          scripts/linux-files.sh src-tauri/target/release/bundle release-files
+          git config --global --add safe.directory "$PWD"
+          git rev-parse HEAD > "release-files/commit-${{ matrix.arch }}.txt"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02   # v4.6.2
+        with: { name: "pdfbrick-linux-${{ matrix.arch }}", path: release-files/*, if-no-files-found: error }
+  # each file on clean systems: installed, started, a PDF opened, updated, removed. Debian is what Raspberry Pi OS is
+  # made from (bookworm and trixie).
+  check:
+    needs: build
+    # (one kind of computer that could not be built does not keep the other from being checked)
+    if: ${{ !cancelled() }}
+    strategy:
+      fail-fast: false
+      matrix:
+        arch: [x64, arm64]
+        system: ["debian:bookworm", "debian:trixie", "ubuntu:24.04"]
+    runs-on: ${{ matrix.arch == 'arm64' && 'ubuntu-24.04-arm' || 'ubuntu-24.04' }}
+    timeout-minutes: 25
+    continue-on-error: ${{ !!inputs.tag }}
+    env:
+      SYSTEM: ${{ matrix.system }}
+      ARCH: ${{ matrix.arch }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262   # v4.4.0
+        with:
+          persist-credentials: false
+          ref: ${{ inputs.tag || github.ref }}
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093   # v4.3.0
+        with: { name: "pdfbrick-linux-${{ matrix.arch }}", path: files }
+      - id: name
+        run: echo "of=$ARCH-${SYSTEM/:/-}" >> "$GITHUB_OUTPUT"
+      - name: Install, start, open a PDF, update, remove
+        run: docker run --rm -v "$PWD:/w" -w /w "$SYSTEM" bash scripts/linux-check.sh files "$ARCH" pictures
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02   # v4.6.2
+        if: always()
+        with: { name: "linux-window-${{ steps.name.outputs.of }}", path: pictures/*, if-no-files-found: ignore }
+      # a release attaches only what passed on every system (windows.yml counts these)
+      - run: mkdir passed && echo ok > "passed/$OF"
+        env: { OF: "${{ steps.name.outputs.of }}" }
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02   # v4.6.2
+        with: { name: "linux-passed-${{ steps.name.outputs.of }}", path: passed/* }
+  kit:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    continue-on-error: ${{ !!inputs.tag }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262   # v4.4.0
+        with:
+          persist-credentials: false
+          ref: ${{ inputs.tag || github.ref }}
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020   # v4.4.0
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+      - run: npm run kit
+      - run: scripts/kit-files.sh release-files && git rev-parse HEAD > release-files/commit-kit.txt
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02   # v4.6.2
+        with: { name: pdfbrick-linux-kit, path: release-files/*, if-no-files-found: error }
+  # the same one file on both kinds of processor, on systems that have nothing but Node 22, and no network
+  kit-check:
+    needs: kit
+    strategy:
+      fail-fast: false
+      matrix:
+        arch: [x64, arm64]
+        system: ["debian:bookworm", "debian:trixie"]
+    runs-on: ${{ matrix.arch == 'arm64' && 'ubuntu-24.04-arm' || 'ubuntu-24.04' }}
+    timeout-minutes: 15
+    continue-on-error: ${{ !!inputs.tag }}
+    env:
+      SYSTEM: ${{ matrix.system }}
+      ARCH: ${{ matrix.arch }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262   # v4.4.0
+        with:
+          persist-credentials: false
+          ref: ${{ inputs.tag || github.ref }}
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020   # v4.4.0
+        with: { node-version: 22 }
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093   # v4.3.0
+        with: { name: pdfbrick-linux-kit, path: files }
+      - run: docker run --rm --network none -v "$PWD:/w:ro" -v "$(dirname "$(dirname "$(readlink -f "$(command -v node)")")"):/node:ro" -e PATH=/node/bin:/usr/bin:/bin "$SYSTEM" bash /w/scripts/kit-check.sh /w/files/PDFBrick-kit.tar.gz
+      - id: name
+        run: echo "of=kit-$ARCH-${SYSTEM/:/-}" >> "$GITHUB_OUTPUT"
+      - run: mkdir passed && echo ok > "passed/$OF"
+        env: { OF: "${{ steps.name.outputs.of }}" }
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02   # v4.6.2
+        with: { name: "linux-passed-${{ steps.name.outputs.of }}", path: passed/* }

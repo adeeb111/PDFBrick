@@ -48,7 +48,7 @@ fn font_dirs() -> Vec<PathBuf> {
     if let Ok(w) = std::env::var("WINDIR") { v.push(Path::new(&w).join("Fonts")); }
     if let Ok(l) = std::env::var("LOCALAPPDATA") { v.push(Path::new(&l).join("Microsoft").join("Windows").join("Fonts")); }
     if cfg!(target_os = "macos") { v.push("/Library/Fonts".into()); v.push("/System/Library/Fonts".into()); }
-    if cfg!(target_os = "linux") { v.push("/usr/share/fonts".into()); }
+    if cfg!(target_os = "linux") { v.push("/usr/share/fonts".into()); v.push("/usr/local/share/fonts".into()); if let Some(h) = dirs::home_dir() { v.push(h.join(".fonts")); } if let Some(d) = dirs::data_dir() { v.push(d.join("fonts")); } }
     v
 }
 
