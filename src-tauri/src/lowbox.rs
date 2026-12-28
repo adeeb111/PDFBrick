@@ -164,7 +164,7 @@ fn run_by(rules: Option<std::os::fd::OwnedFd>, exe: &Path, args: &[std::ffi::OsS
         let mut c = std::process::Command::new("bwrap");
         outfit(&mut c);
         c.args(["--unshare-net", "--unshare-pid", "--unshare-ipc", "--die-with-parent", "--cap-drop", "ALL", "--proc", "/proc", "--dev", "/dev", "--tmpfs", "/tmp"]);
-        for p in walls::readable(exe) { if !p.starts_with("/proc") { c.arg("--ro-bind-try").arg(&p).arg(&p); } }
+        for p in walls::readable(exe) { c.arg("--ro-bind-try").arg(&p).arg(&p); }
         c.arg("--bind").arg(dir).arg(dir).args(["--seccomp", &number.to_string(), "--"]).arg(program);
         /* (bubblewrap reads the filter from its start, each time) */
         unsafe { c.pre_exec(move || if libc::lseek(number, 0, libc::SEEK_SET) == 0 && libc::fcntl(number, libc::F_SETFD, 0) == 0 { Ok(()) } else { Err(std::io::Error::last_os_error()) }); }
@@ -211,9 +211,10 @@ mod walls {
     use std::path::{Path, PathBuf};
 
     /// The folders a converter reads: the system's programs, libraries, settings and fonts, its own, and the fonts the
-    /// person added. Never the person's home, nor what runs (/run) or is kept (/var, /srv, /mnt) on this computer.
+    /// person added. Never the person's home, nor what runs (/run, and /proc with the command lines of
+    /// every program: LibreOffice does without) or is kept (/var, /srv, /mnt) on this computer.
     pub fn readable(exe: &Path) -> Vec<PathBuf> {
-        let mut v: Vec<PathBuf> = ["/usr", "/bin", "/sbin", "/lib", "/lib32", "/lib64", "/etc", "/proc", "/sys/devices/system/cpu", "/var/cache/fontconfig", "/var/lib/libreoffice", "/var/spool/libreoffice"].map(PathBuf::from).into();
+        let mut v: Vec<PathBuf> = ["/usr", "/bin", "/sbin", "/lib", "/lib32", "/lib64", "/etc", "/sys/devices/system/cpu", "/var/cache/fontconfig", "/var/lib/libreoffice", "/var/spool/libreoffice"].map(PathBuf::from).into();
         /* (LibreOffice's own package is in /opt/libreoffice25.8/program) */
         if let Some(own) = std::fs::canonicalize(exe).ok().as_deref().and_then(Path::parent).and_then(Path::parent).filter(|p| p.starts_with("/opt/")) { v.push(own.into()); }
         v.extend(dirs::home_dir().map(|h| h.join(".fonts")));
@@ -339,6 +340,7 @@ mod held {
         tried("netlink", unsafe { libc::socket(libc::AF_NETLINK, libc::SOCK_RAW, 0) } >= 0);
         tried("local", std::os::unix::net::UnixStream::connect(place.join("socket")).is_ok());
         tried("ring", unsafe { libc::syscall(libc::SYS_io_uring_setup, 1, [0u64; 32].as_mut_ptr()) } >= 0);
+        tried("others", std::fs::read_dir("/proc").is_ok_and(|d| d.flatten().any(|e| std::fs::read(e.path().join("cmdline")).is_ok_and(|c| String::from_utf8_lossy(&c).contains("4242.25")))));
         tried("secret", std::env::var_os("PB_TEST_SECRET").is_some());
         /* (what it needs works) */
         let own = std::fs::write("own.txt", "x").is_ok() && std::fs::rename("own.txt", "own2.txt").is_ok() && std::fs::read("/etc/passwd").is_ok() && std::fs::write("/dev/null", "x").is_ok();
@@ -358,10 +360,11 @@ mod held {
         let me = dir.join("me");
         std::fs::copy(std::env::current_exe().unwrap(), &me).unwrap();
         let args = ["--exact", "lowbox::held::stand_in", "--nocapture", &format!("--skip=PLACE:{}", place.display())].map(std::ffi::OsString::from);
+        let mut another = std::process::Command::new("sleep").arg("4242.25").spawn().unwrap();
         /* (outside it does all that: the test tests something) */
         let free = std::process::Command::new(&me).args(&args).current_dir(&dir).env("PB_TEST_SECRET", "1").output().unwrap();
         let free = String::from_utf8_lossy(&free.stdout).into_owned();
-        for what in ["read", "list", "write", "remove", "tcp", "udp", "local", "secret"] { assert!(free.split_once("DID[").is_some_and(|(_, d)| d.contains(what)), "{what}: {free}"); }
+        for what in ["read", "list", "write", "remove", "tcp", "udp", "local", "others", "secret"] { assert!(free.split_once("DID[").is_some_and(|(_, d)| d.contains(what)), "{what}: {free}"); }
         std::env::set_var("PB_TEST_SECRET", "1");
         let mut ways = 0;
         for rules in [walls::rules(&me, &dir), None] {
@@ -373,6 +376,8 @@ mod held {
             assert!(r.said.contains("DID[] OWN[true]"), "{by} let it do: {}", r.said);
             assert_eq!((std::fs::read_to_string(&kept).unwrap().as_str(), std::fs::metadata(&kept).unwrap().permissions().mode() & 0o777), ("kept", 0o640), "{by}");
         }
+        let _ = another.kill();
+        let _ = another.wait();
         eprintln!("ways that work here: {ways}");
     }
     #[test]

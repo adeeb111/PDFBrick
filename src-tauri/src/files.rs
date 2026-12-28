@@ -718,17 +718,23 @@ pub fn pdf_reader(settings: bool, documents: Option<bool>) -> Result<bool, Strin
     }
 }
 
-/// Shows a file in its folder, picked out: Explorer, Finder or the Linux file manager. Only a file the person opened
+/// Shows a file (or a workspace folder) in its folder, picked out: Explorer, Finder or the Linux file manager. Only a file the person opened
 /// or saved here (so the page cannot use this to learn which files are on the PC), with a full path; nothing is opened
 /// or run, the folder is only shown.
 #[tauri::command]
 pub async fn show_in_folder(app: tauri::AppHandle, path: String) -> Result<(), String> {
     crate::limits::within(crate::limits::LOOK, Err("The folder is not answering.".into()), move || show_now(&app, &path)).await
 }
+/// Whether a folder is one the person picked as a workspace (together.rs keeps the list).
+fn workspace(app: &tauri::AppHandle, p: &Path) -> bool {
+    use tauri::Manager;
+    let Some(list) = app.path().app_config_dir().ok().and_then(|d| saved_folders(&d.join("workspaces.json")).ok()) else { return false };
+    std::fs::canonicalize(p).is_ok_and(|c| list.iter().any(|w| w.canonicalize().is_ok_and(|w| w == c)))
+}
 fn show_now(app: &tauri::AppHandle, path: &str) -> Result<(), String> {
     let (app, path) = (app, path.to_string());
     let p = Path::new(&path);
-    if !p.is_absolute() || path.len() > 4096 || path.chars().any(|c| c.is_control() || c == '"') || !(chosen(app, p) || may_save(p).is_some()) || !p.is_file() {
+    if !p.is_absolute() || path.len() > 4096 || path.chars().any(|c| c.is_control() || c == '"') || !(chosen(app, p) || may_save(p).is_some() || workspace(app, p)) || !(p.is_file() || p.is_dir()) {
         return Err("The file is no longer there.".into());
     }
     #[cfg(windows)]
@@ -1338,6 +1344,57 @@ fn same_people(old: &std::fs::Metadata, target: &Path, new: &Path) -> bool {
     let owner = m.uid() == old.uid() || std::os::unix::fs::chown(new, Some(old.uid()), None).is_ok();
     !listed && owner && (std::fs::metadata(new).is_ok_and(|m| m.gid() == old.gid()) || std::os::unix::fs::chown(new, None, Some(old.gid())).is_ok())
 }
+/// The two versions of an in-place save (write_into), beside the file while it goes on: `was`, the one that was there, and
+/// `new`, the finished one. Their names say whose they are and what each holds, so a save that was cut short is known by
+/// that (cut_save): `was` is there only once both are whole on the disk, before the file itself is touched.
+#[cfg(target_os = "linux")]
+struct Versions { was: PathBuf, new: PathBuf, holds_was: String, holds_new: String }
+#[cfg(target_os = "linux")]
+const KEPT_MARK: &str = ".pdfbrick-kept.";
+#[cfg(target_os = "linux")]
+fn short_hash(r: impl std::io::Read) -> std::io::Result<String> { Ok(sha256(r)?[..8].iter().map(|b| format!("{b:02x}")).collect()) }
+#[cfg(target_os = "linux")]
+fn short_hash_of(p: &Path) -> std::io::Result<String> { short_hash(std::fs::File::open(p)?) }
+#[cfg(target_os = "linux")]
+fn name_hash(target: &Path) -> Option<String> { use std::os::unix::ffi::OsStrExt; short_hash(target.file_name()?.as_bytes()).ok() }
+#[cfg(target_os = "linux")]
+impl Versions {
+    fn named(target: &Path, holds_was: String, holds_new: String) -> Option<Versions> {
+        let one = format!("{KEPT_MARK}{}.{holds_was}.{holds_new}.{}", name_hash(target)?, crate::runs::new_name());
+        Some(Versions { was: target.with_file_name(format!("{one}.was.pdfbrick-saving")), new: target.with_file_name(format!("{one}.new.pdfbrick-saving")), holds_was, holds_new })
+    }
+    /// The ones left beside a file: this person's own plain files only (another could put some there to have them opened).
+    fn left(target: &Path) -> Vec<Versions> {
+        use std::os::unix::fs::MetadataExt;
+        let (Some(dir), Some(name)) = (target.parent(), name_hash(target)) else { return vec![] };
+        let mark = format!("{KEPT_MARK}{name}.");
+        let mut found: Vec<_> = std::fs::read_dir(dir).into_iter().flatten().flatten().filter_map(|e| {
+            let n = e.file_name().into_string().ok()?;
+            let one = n.strip_suffix(".was.pdfbrick-saving").or_else(|| n.strip_suffix(".new.pdfbrick-saving"))?;
+            let mut parts = one.strip_prefix(&mark)?.split('.');
+            let (was, new) = (parts.next()?.to_string(), parts.next()?.to_string());
+            let m = e.metadata().ok().filter(|m| m.is_file() && m.uid() == unsafe { libc::geteuid() })?;
+            Some((m.modified().ok(), one.to_string(), was, new))
+        }).collect();
+        found.sort_by(|a, b| b.cmp(a));
+        found.dedup_by(|a, b| a.1 == b.1);
+        found.into_iter().map(|(_, one, holds_was, holds_new)| Versions { was: dir.join(format!("{one}.was.pdfbrick-saving")), new: dir.join(format!("{one}.new.pdfbrick-saving")), holds_was, holds_new }).collect()
+    }
+    fn remove(&self) { for p in [&self.was, &self.new] { let _ = std::fs::remove_file(p); } }
+    /// Gives one of them a name people see, beside the file; where it is then.
+    fn show(from: &Path, target: &Path, what: &str) -> PathBuf {
+        let (stem, ext) = (target.file_stem().unwrap_or_default().to_string_lossy(), target.extension().map(|e| format!(".{}", e.to_string_lossy())).unwrap_or_default());
+        (1..1000).map(|k| target.with_file_name(if k == 1 { format!("{stem} ({what}){ext}") } else { format!("{stem} ({what} {k}){ext}") })).find(|p| rename_free(from, p).is_ok()).unwrap_or_else(|| from.to_path_buf())
+    }
+}
+/// Held on `was` by the save that made it, for as long as it runs: the system lets go of it however that one ends.
+#[cfg(target_os = "linux")]
+fn hold(p: &Path) -> Option<std::fs::File> {
+    use std::os::fd::AsRawFd;
+    let f = std::fs::File::open(p).ok()?;
+    (unsafe { libc::flock(f.as_raw_fd(), libc::LOCK_EX | libc::LOCK_NB) } == 0).then_some(f)
+}
+
 /// Linux: writes a finished file into the target itself, which so keeps its owner, group and mode. The version there is
 /// kept beside it until the new one is on the disk and reads back the same; when that fails it is written back.
 #[cfg(target_os = "linux")]
@@ -1351,6 +1408,16 @@ fn write_into(new: &Path, target: &Path, known: Option<&Known>, same: &dyn Fn(&P
     })();
     if let Err(e) = kept { let _ = std::fs::remove_file(&was); return Err(format!("The file was not replaced, as the version there could not be kept meanwhile: {e}")); }
     if known.is_some_and(|k| !k.same_stamp(target) || !k.holds(&was).unwrap_or(false)) { let _ = std::fs::remove_file(&was); return Err(CHANGED.into()); }
+    /* (both whole and named for what they hold before the file is touched, and that written to the disk too) */
+    let named = (|| {
+        let v = Versions::named(target, short_hash_of(&was)?, short_hash_of(new)?).ok_or(std::io::ErrorKind::InvalidInput)?;
+        let held = hold(&was);
+        rename_free(new, &v.new)?;
+        if let Err(e) = rename_free(&was, &v.was) { let _ = std::fs::remove_file(&v.new); return Err(e); }
+        if let Some(d) = target.parent().and_then(|d| std::fs::File::open(d).ok()) { let _ = d.sync_all(); }
+        Ok((v, held))
+    })();
+    let (v, _held) = match named { Ok(v) => v, Err(e) => { let _ = std::fs::remove_file(&was); return Err(format!("The file was not replaced, as the version there could not be kept meanwhile: {e}")); } };
     let into = |from: &Path| -> std::io::Result<()> {
         /* (never cut first: written over from the start, and what is left of a longer one cut off after) */
         let mut to = std::fs::OpenOptions::new().write(true).open(target)?;
@@ -1358,15 +1425,82 @@ fn write_into(new: &Path, target: &Path, known: Option<&Known>, same: &dyn Fn(&P
         to.set_len(n)?;
         to.sync_all()
     };
-    let done = into(new).and_then(|()| if same(target)? { Ok(()) } else { Err(std::io::Error::other("it did not read back the same")) });
-    let Err(e) = done else { let _ = std::fs::remove_file(&was); return Ok(()) };
-    if into(&was).is_ok() && hash_file(&was).ok().is_some_and(|h| hash_file(target).ok() == Some(h)) {
-        let _ = std::fs::remove_file(&was);
-        return Err(format!("The file could not be replaced: {e}"));
+    let done = into(&v.new).and_then(|()| if same(target)? { Ok(()) } else { Err(std::io::Error::other("it did not read back the same")) });
+    let Err(e) = done else { v.remove(); return Ok(()) };
+    if into(&v.was).is_ok() && short_hash_of(target).is_ok_and(|h| h == v.holds_was) { v.remove(); return Err(format!("The file could not be replaced: {e}")); }
+    let _ = std::fs::remove_file(&v.new);
+    Err(format!("The file could not be replaced: {e}. The version that was there was kept as {}.", Versions::show(&v.was, target, "other version").to_string_lossy()))
+}
+
+/// The version kept of a file whose last save here was cut short half way (a crash, a power cut): None when there is
+/// none, or the file holds the one version or the other whole; what is left beside it goes only then.
+#[cfg(target_os = "linux")]
+fn cut_short(target: &Path) -> Option<(Versions, std::fs::File)> {
+    let left = Versions::left(target);
+    if left.is_empty() { return None; }
+    let holds = short_hash_of(target).ok()?;
+    left.into_iter().find_map(|v| {
+        /* (a save that is still going on holds its own) */
+        let held = if v.was.exists() { Some(hold(&v.was)?) } else { None };
+        if holds == v.holds_was || holds == v.holds_new { v.remove(); return None; }
+        held.filter(|_| short_hash_of(&v.was).is_ok_and(|h| h == v.holds_was)).map(|h| (v, h))
+    })
+}
+/// Whether the last save of a file the person opens was cut short and the version before it is kept (Linux: write_into).
+#[tauri::command]
+pub async fn cut_save(app: tauri::AppHandle, path: String) -> bool {
+    #[cfg(target_os = "linux")]
+    return crate::limits::within(crate::limits::LIST, false, move || {
+        let Some(target) = std::fs::canonicalize(&path).ok().filter(|t| t.is_file() && chosen(&app, t)) else { return false };
+        let Ok(_lock) = SaveLock::take(&target) else { return false };
+        cut_short(&target).is_some()
+    }).await;
+    #[cfg(not(target_os = "linux"))]
+    { let _ = (app, path); false }
+}
+/// The person's answer: the kept version written back into the file, or (`beside`) given a name of its own next to it.
+/// Returns that file. The version that was being saved gets a name of its own too: nothing whole is thrown away.
+#[tauri::command]
+pub async fn cut_save_end(app: tauri::AppHandle, path: String, beside: bool) -> Result<String, String> {
+    #[cfg(target_os = "linux")]
+    return off_thread(move || {
+        let target = std::fs::canonicalize(&path).ok().filter(|t| t.is_file() && chosen(&app, t)).ok_or("The file was not found. It may have been moved or deleted.")?;
+        let at = end_cut_save(&target, beside)?;
+        grant(&app, [at.clone()]);
+        Ok(at.to_string_lossy().into_owned())
+    }).await;
+    #[cfg(not(target_os = "linux"))]
+    { let _ = (app, path, beside); Err("Nothing is kept.".into()) }
+}
+#[cfg(target_os = "linux")]
+fn end_cut_save(target: &Path, beside: bool) -> Result<PathBuf, String> {
+    let _lock = SaveLock::take(target)?;
+    let (v, held) = cut_short(target).ok_or("The kept version is no longer there.")?;
+    let whole = short_hash_of(&v.new).is_ok_and(|h| h == v.holds_new);
+    if beside {
+        let at = Versions::show(&v.was, target, "kept version");
+        if at == v.was { return Err("You can't save in this folder (no permission). Use Save as to put it somewhere else.".into()); }
+        if whole { Versions::show(&v.new, target, "unfinished save"); }
+        return Ok(at);
     }
-    let (stem, ext) = (target.file_stem().unwrap_or_default().to_string_lossy(), target.extension().map(|e| format!(".{}", e.to_string_lossy())).unwrap_or_default());
-    let free = (1..1000).map(|k| target.with_file_name(format!("{stem} (other version {k}){ext}"))).find(|p| rename_free(&was, p).is_ok()).unwrap_or(was);
-    Err(format!("The file could not be replaced: {e}. The version that was there was kept as {}.", free.to_string_lossy()))
+    if !writable(target) { return Err("The file is read-only. Use Save as to keep your changes in a new file.".into()); }
+    /* (what the file holds now goes to its earlier versions first, as before any save) */
+    crate::kept::follow(target);
+    crate::kept::keep(target);
+    let again = target.with_file_name(format!(".{}.pdfbrick-saving", crate::runs::new_name()));
+    let copied = (|| {
+        use std::os::unix::fs::OpenOptionsExt;
+        let mut to = std::fs::OpenOptions::new().write(true).create_new(true).mode(0o600).open(&again)?;
+        std::io::copy(&mut std::fs::File::open(&v.was)?, &mut to)?;
+        to.sync_all()
+    })();
+    let done = copied.map_err(|e| format!("The file could not be replaced: {e}")).and_then(|()| write_into(&again, target, None, &|p| Ok(short_hash_of(p)? == v.holds_was)));
+    let _ = std::fs::remove_file(&again);
+    done?;
+    drop(held);
+    if whole { Versions::show(&v.new, target, "unfinished save"); }
+    let _ = std::fs::remove_file(&v.was);
+    Ok(target.to_path_buf())
 }
 
 /// Unix: gives the new file the old one's group and mode, and checks that it has them.
@@ -2086,6 +2220,66 @@ mod save_tests {
         std::fs::remove_dir_all(&dir).unwrap();
     }
 
+    /// An in-place save killed by the system in the middle of writing: what is left is known, offered, and never lost.
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn a_save_cut_short_is_known_and_put_back() {
+        use std::os::unix::process::ExitStatusExt;
+        const WAS: &[u8] = b"%PDF the version before %%EOF";
+        let new = b"%PDF new ".repeat(4000);
+        if let Ok(d) = std::env::var("PB_CUT_SAVE") {
+            let dir = Path::new(&d);
+            std::fs::write(dir.join(".x.pdfbrick-saving"), &new).unwrap();
+            /* (this process may make no file longer than 8 KB: the write into the file goes past it, and it is killed) */
+            let most = libc::rlimit { rlim_cur: 8192, rlim_max: 8192 };
+            unsafe { libc::signal(libc::SIGXFSZ, libc::SIG_DFL); libc::setrlimit(libc::RLIMIT_FSIZE, &most); }
+            let _ = write_into(&dir.join(".x.pdfbrick-saving"), &dir.join("Plan.pdf"), None, &|_| Ok(true));
+            unreachable!("it was to be killed");
+        }
+        let start = |name: &str| {
+            let dir = std::env::temp_dir().join(format!("pdfbrick-cut-{name}-{}", crate::runs::new_name()));
+            std::fs::create_dir_all(&dir).unwrap();
+            let f = dir.join("Plan.pdf");
+            std::fs::write(&f, WAS).unwrap();
+            let o = std::process::Command::new(std::env::current_exe().unwrap()).args(["--exact", "files::save_tests::a_save_cut_short_is_known_and_put_back"]).env("PB_CUT_SAVE", &dir).output().unwrap();
+            assert_eq!(o.status.signal(), Some(libc::SIGXFSZ), "{}", String::from_utf8_lossy(&o.stdout));
+            let has = std::fs::read(&f).unwrap();
+            assert!(has != WAS && has != new && !has.is_empty(), "the file is damaged");
+            (dir, f)
+        };
+        let names = |d: &Path| { let mut v: Vec<String> = std::fs::read_dir(d).unwrap().flatten().map(|e| e.file_name().to_string_lossy().into_owned()).collect(); v.sort(); v };
+        let (dir, f) = start("back");
+        assert!(cut_short(&f).is_some() && cut_short(&f).is_some(), "asked about until it is answered");
+        assert!(cut_short(&dir.join("Plan.pdf.pdf")).is_none() && names(&dir).len() == 3);
+        /* years later, and after another save in the folder, both are still there */
+        for v in Versions::left(&f) { for p in [&v.was, &v.new] { std::fs::File::options().write(true).open(p).unwrap().set_modified(std::time::UNIX_EPOCH).unwrap(); } }
+        clear_old_temps(&dir, "Plan.pdf");
+        assert_eq!(names(&dir).len(), 3);
+        assert_eq!(end_cut_save(&f, false).unwrap(), f);
+        assert_eq!(std::fs::read(&f).unwrap(), WAS);
+        assert_eq!(names(&dir), ["Plan (unfinished save).pdf", "Plan.pdf"]);
+        assert_eq!(std::fs::read(dir.join("Plan (unfinished save).pdf")).unwrap(), new);
+        std::fs::remove_dir_all(&dir).unwrap();
+
+        let (dir, f) = start("beside");
+        let damaged = std::fs::read(&f).unwrap();
+        assert_eq!(end_cut_save(&f, true).unwrap(), dir.join("Plan (kept version).pdf"));
+        assert_eq!((std::fs::read(&f).unwrap(), std::fs::read(dir.join("Plan (kept version).pdf")).unwrap()), (damaged, WAS.to_vec()));
+        assert!(cut_short(&f).is_none() && names(&dir).len() == 3);
+        std::fs::remove_dir_all(&dir).unwrap();
+
+        /* the file is whole again, as one of the two: nothing is asked, and what was left goes */
+        for whole in [WAS, &new[..]] {
+            let (dir, f) = start("whole");
+            let held = hold(&Versions::left(&f)[0].was).unwrap();
+            std::fs::write(&f, whole).unwrap();
+            assert!(cut_short(&f).is_none() && names(&dir).len() == 3, "a save going on is let be");
+            drop(held);
+            assert!(cut_short(&f).is_none());
+            assert_eq!(names(&dir), ["Plan.pdf"]);
+            std::fs::remove_dir_all(&dir).unwrap();
+        }
+    }
     /// What an ordinary person's save does to files that are not (only) theirs: run by root, which can become them.
     #[cfg(target_os = "linux")]
     #[test]

@@ -39,6 +39,7 @@ pub fn open(what: impl AsRef<OsStr>) -> std::io::Result<()> {
 
 /// Shows a file picked out in its folder; a file manager that cannot do that opens the folder.
 pub fn show(file: &Path) -> std::io::Result<()> {
+    if file.is_dir() { return open(file); }
     let url = url::Url::from_file_path(file).map(|u| u.to_string()).unwrap_or_default();
     let shown = crate::limits::wait_within(5, move || {
         let bus = zbus::blocking::Connection::session().ok()?;
@@ -52,13 +53,21 @@ pub fn show(file: &Path) -> std::io::Result<()> {
 pub fn program() -> PathBuf { std::env::var_os("APPIMAGE").map(PathBuf::from).filter(|p| p.is_file()).or_else(|| std::env::current_exe().ok()).unwrap_or_default() }
 
 /// An AppImage starts in its own unpacked copy, where the web view finds its parts, and says in OWD where the person was:
-/// their relative paths ("plain.pdf") are read from there (`true`), and then it goes back (`false`).
+/// their relative paths ("plain.pdf") are read from there (`true`), and then it goes back (`false`). Unpacked for each start
+/// (APPIMAGE_EXTRACT_AND_RUN) it does not set OWD, but the shell's PWD still names that folder.
 pub fn where_started(there: bool) {
     static INSIDE: std::sync::OnceLock<PathBuf> = std::sync::OnceLock::new();
     if there {
-        let (Some(_), Some(owd)) = (std::env::var_os("APPIMAGE"), std::env::var_os("OWD").map(PathBuf::from).filter(|p| p.is_absolute())) else { return };
-        if let Ok(now) = std::env::current_dir() { if std::env::set_current_dir(owd).is_ok() { let _ = INSIDE.set(now); } }
+        let Ok(now) = std::env::current_dir() else { return };
+        let folder = |k: &str| std::env::var_os(k).map(PathBuf::from);
+        let Some(owd) = folder("APPIMAGE").and_then(|_| person_was(folder("OWD"), folder("PWD"), folder("APPDIR"), &now)) else { return };
+        if std::env::set_current_dir(owd).is_ok() { let _ = INSIDE.set(now); }
     } else if let Some(p) = INSIDE.get() { let _ = std::env::set_current_dir(p); }
+}
+fn person_was(owd: Option<PathBuf>, pwd: Option<PathBuf>, inside: Option<PathBuf>, now: &Path) -> Option<PathBuf> {
+    let real = |p: Option<PathBuf>| p.filter(|p| p.is_absolute() && p.is_dir()).and_then(|p| p.canonicalize().ok());
+    let now = now.canonicalize().ok()?;
+    real(owd).or_else(|| real(pwd).filter(|p| *p != now && real(inside).is_some_and(|i| now.starts_with(i))))
 }
 /// Starts the app again with its files' paths in full, when some were not: also a second start, which hands the window that
 /// is open what it was started with, needs them so. Comes back only when there is nothing to change.
@@ -260,6 +269,19 @@ pub mod keys {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn the_folder_the_person_was_in() {
+        let base = std::env::temp_dir().join(format!("pdfbrick-owd-{}", crate::runs::new_name()));
+        let at = |n: &str| { let p = base.join(n); std::fs::create_dir_all(&p).unwrap(); p.canonicalize().unwrap() };
+        let (docs, other, app, usr) = (at("docs"), at("other"), at("app"), at("app/usr"));
+        let was = |owd: Option<&PathBuf>, pwd: Option<&PathBuf>, now: &Path| person_was(owd.cloned(), pwd.cloned(), Some(app.clone()), now);
+        assert_eq!(was(Some(&docs), Some(&other), &usr), Some(docs.clone()));
+        assert_eq!(was(None, Some(&docs), &usr), Some(docs.clone()));
+        assert_eq!(was(Some(&base.join("gone")), Some(&docs), &usr), Some(docs.clone()));
+        /* no word of another folder, or this program is not in its unpacked copy: it stays where it is */
+        assert_eq!((was(None, Some(&usr), &usr), was(None, Some(&docs), &other), was(None, None, &usr), was(None, Some(&base.join("gone")), &usr)), (None, None, None, None));
+        std::fs::remove_dir_all(&base).unwrap();
+    }
     #[test]
     fn a_relative_path_is_from_where_the_person_was() {
         let a = |s: &[&str]| s.iter().map(std::ffi::OsString::from).collect::<Vec<_>>();

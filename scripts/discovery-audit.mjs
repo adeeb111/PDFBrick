@@ -43,7 +43,8 @@ export async function audit(args = process.argv.slice(2)) {
   const schema = JSON.parse(read('site/product-facts.json'));
   const require = (ok, message) => { if (!ok) problems.push(message); };
   require(/^\d+\.\d+\.\d+$/.test(f.released_version), 'invalid reviewed version');
-  require(f.released_version === pkg.version, 'package version and reviewed facts differ; review before publishing');
+  /* (during a beta, 1.4.0-beta.1, the public facts stay with the finished version people are offered) */
+  require(/-beta\.\d+$/.test(pkg.version) ? !f.released_version.includes('-') && f.released_version !== pkg.version.replace(/-.*/, '') : f.released_version === pkg.version, 'package version and reviewed facts differ; review before publishing');
   require(f.license === pkg.license, 'package and fact-sheet licences differ');
   require(f.release_url === `https://github.com/adeeb111/PDFBrick/releases/tag/v${f.released_version}`, 'reviewed release URL differs');
   require(schema.name === 'PDFBrick' && schema.softwareVersion === f.released_version, 'public schema name/version differs');

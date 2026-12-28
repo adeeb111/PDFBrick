@@ -10891,5 +10891,9 @@
   "{name}: {n} picture kept outside the file is left out.|{name}: {n} pictures kept outside the file are left out.": {
     "one": "{name}: ফাইলের বাইরে রাখা {n}টি ছবি বাদ দেওয়া হয়েছে।",
     "other": "{name}: ফাইলের বাইরে রাখা {n}টি ছবি বাদ দেওয়া হয়েছে।"
-  }
+  },
+  "The last save of {name} was cut short, so the file may be damaged.": "{name} শেষবার সংরক্ষণের সময় মাঝপথে থেমে গিয়েছিল, তাই ফাইলটি ক্ষতিগ্রস্ত হতে পারে।",
+  "PDFBrick kept the version from before that save.": "PDFBrick সেই সংরক্ষণের আগের সংস্করণটি রেখেছে।",
+  "Put it back": "ফিরিয়ে দিন",
+  "Open it beside": "পাশে খুলুন"
 }

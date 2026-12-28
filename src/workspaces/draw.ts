@@ -11,7 +11,7 @@ import { closePopupsOnOutside, showSave } from '../ui/phonetop';
 const deviceName = (id: string) => nameOf(id, state.prefs);
 import { viewOf } from '../ui/views';
 import { state, controller, renderer, refresh } from '../app/state';
-import { esc, $, toast, download } from '../app/dom';
+import { esc, $, toast, download, openPicker } from '../app/dom';
 import { icons } from '../ui/icons';
 import { brickBounds, type Brick } from '../draw/bricks';
 import { chooseOwn, croppedSvg, framesAsWords, ownSize, saveForReuse, takeOwnDrops, toSave } from '../draw/own';
@@ -1022,7 +1022,7 @@ function pickPicture() {
   const input = document.createElement('input');
   input.type = 'file'; input.accept = `${PHOTO_ACCEPT},image/svg+xml,.svg`;
   input.onchange = () => { const f = input.files?.[0]; if (f) void addPicture(f, pasteSpot()); };
-  input.click();
+  openPicker(input);
 }
 
 /** A chart from Visualization Studio on the page: live (kept up to date) when its data is in the project. */

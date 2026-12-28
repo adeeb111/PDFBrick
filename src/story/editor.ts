@@ -4,7 +4,7 @@
 import { typing } from '../app/typing';
 import { backCrumb } from '../app/nav';
 import { addSheetTab, showTabOf } from '../app/sheet-tabs';
-import { esc, toast, download, pickPdfs } from '../app/dom';
+import { esc, toast, download, pickPdfs, openPicker } from '../app/dom';
 import { askForm, parsePages, ask } from '../app/form';
 import { state, controller, renderer } from '../app/state';
 import { type Story, type Scene, type Output, newStory, newScene, loadStory, keepStory, totalSeconds, onFlush, onReplace, MAX_SCENES, dropMark, readSeconds } from './model';
@@ -210,7 +210,7 @@ async function toJpeg(blob: Blob): Promise<string> {
 async function addPictures() {
   const files = await new Promise<File[]>(res => {
     const i = document.createElement('input'); i.type = 'file'; i.accept = 'image/*,.heic,.heif'; i.multiple = true;
-    i.onchange = () => res([...(i.files ?? [])]); i.oncancel = () => res([]); i.click();
+    i.onchange = () => res([...(i.files ?? [])]); i.oncancel = () => res([]); openPicker(i);
   });
   const out: Scene[] = [];
   for (const f of files) {
@@ -261,8 +261,7 @@ async function make() {
   const name = (story.title.trim() || 'Story').replace(/[\\/:*?"<>|]+/g, ' ').trim();
   if (story.output === 'scroll') {
     const { storyHtml } = await import('./html');
-    download(`${name}.html`, new TextEncoder().encode(storyHtml(story)), 'text/html');
-    toast(t('Story page saved. It opens in any browser, even offline.'));
+    if (await download(`${name}.html`, new TextEncoder().encode(storyHtml(story)), 'text/html')) toast(t('Story page saved. It opens in any browser, even offline.'));
     return;
   }
   if (story.output === 'photo') {
@@ -289,7 +288,7 @@ async function make() {
   try {
     const { makeVideo } = await import('./video');
     const r = await makeVideo(story, f => busy(true, t('Making the video… {pct}%', { pct: Math.round(f * 100) }), f), () => stop);
-    download(`${name}.${r.ext}`, r.bytes, r.type);
+    if (!await download(`${name}.${r.ext}`, r.bytes, r.type)) return;
     const mb = (r.bytes.length / 1048576).toFixed(1);
     toast(r.ext === 'webm' ? t('Video saved ({mb} MB, WebM: this PC has no MP4 encoder).', { mb }) : t('Video saved ({mb} MB).', { mb }));
   } catch (e) { if ((e as Error).message !== 'cancelled') toast(t('The video could not be made: {why}', { why: (e as Error).message }), 'bad'); }

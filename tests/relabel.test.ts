@@ -10,15 +10,18 @@ const change = async (l: 'en' | 'ar' | 'fr') => { await setLang(l); document.dis
 afterEach(async () => { await change('en'); document.body.innerHTML = ''; });
 
 it('words follow the language; a word the window changed itself, and what is typed, stay', async () => {
-  const el = document.createElement('div'); let drawn = 0; document.body.append(el);
-  speaking(el, () => `<button title="${t('Close')}">${t('Save')}</button><b>${t('Copy')}</b><input placeholder="${t('Find')}">`, () => { drawn++; });
-  const [button, b, input] = [el.querySelector('button')!, el.querySelector('b')!, el.querySelector('input')!];
-  input.value = 'typed'; b.textContent = '3 files';
+  const el = document.createElement('div'); let drawn = 0; const input = () => el.querySelector('input'); document.body.append(el);
+  speaking(el, () => `<button title="${t('Close')}">${t('Save')}</button><b>${t('Copy')}</b><input placeholder="${t('Find')}">`, () => { drawn++; return input(); });
+  const [button, b, box] = [el.querySelector('button')!, el.querySelector('b')!, input()!];
+  box.value = 'typed'; b.textContent = '3 files';
   await change('fr');
-  expect([button.textContent, button.title, b.textContent, input.value, drawn]).toEqual(['Enregistrer', 'Fermer', '3 files', 'typed', 1]);
+  expect([button.textContent, button.title, b.textContent, box.value, drawn]).toEqual(['Enregistrer', 'Fermer', '3 files', 'typed', 1]);
   expect(el.querySelector('button')).toBe(button);
+  expect(document.activeElement).toBe(box); /* the language was picked outside the window */
+  button.focus(); el.hidden = true; await change('en'); expect(document.activeElement).toBe(button); /* (behind another tab: not taken) */
+  el.hidden = false;
   await change('ar'); expect(button.textContent).toBe(t('Save')); expect(button.textContent).not.toBe('Enregistrer');
-  el.remove(); await change('en'); expect(drawn).toBe(2);
+  el.remove(); await change('en'); expect(drawn).toBe(3);
 });
 
 it('an open sheet turns round with the language', async () => {
@@ -29,6 +32,7 @@ it('an open sheet turns round with the language', async () => {
   expect([tab.textContent, cell().left !== '', cell().right]).toEqual(['Home', true, '']);
   await change('ar');
   expect([tab.textContent, cell().right !== '', cell().left]).toEqual([t('Home'), true, '']);
+  expect(el.querySelector('.grid')!.contains(document.activeElement)).toBe(true); /* Ctrl+S is heard at once */
   await change('en');
   expect([tab.textContent, cell().left !== '', cell().right]).toEqual(['Home', true, '']);
 });

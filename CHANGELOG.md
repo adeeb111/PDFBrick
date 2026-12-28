@@ -2,6 +2,25 @@
 
 Facts only: what each version opens, makes and checks. Created by Adeeb Khan.
 
+## 1.4.0 beta 1
+
+### New
+- Linux (x64 and ARM64, with Raspberry Pi OS): .deb and AppImage. Printing through CUPS, AI keys in the desktop's password
+  store, LibreOffice conversions held in a sandbox without network or the person's other files
+- The kit: PDFBrick's readers and drawing without a window, for programs, on Node 22 (identify, readText, renderPage, draw,
+  photoInfo, openPhoto)
+- HEIC, AVIF, TIFF, Photoshop and camera RAW pictures open by their contents, up to 120 million pixels, and go into PDFs,
+  notes, drawings and the photo map
+- Anything to Markdown, with its pictures and videos, from the right-click menu and the command line
+- Workspaces: every version of a document in a folder, and changed copies brought together
+- Phone to PC: any file by a code on the screen, allowed on the PC. A print counter for shops
+- Mermaid colours on the page in Draw and in PowerPoint, Visio and draw.io files; sequence diagrams and groups in Visual notes
+- Phone: new Home, Write, Slides, Sheets and Scan
+
+### Fixed
+- Damaged JPEGs are shown past the damage, in PDFs too
+- Sheets and Notes follow a change of language at once
+
 ## 1.3.0 (December 2026)
 
 Holds everything made for 1.2.1, which was not released.

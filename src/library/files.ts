@@ -1104,7 +1104,12 @@ async function renameFiles(page: HTMLElement, list: Filed[]) {
     go.textContent = tn(n, 'Rename {n} file', 'Rename {n} files'); go.disabled = !n || bad > 0;
   };
   check();
-  form.addEventListener('input', check);
+  /* a name typed is a name wanted: its row is ticked, and no longer when the old name is back */
+  form.addEventListener('input', e => {
+    const k = (e.target as HTMLElement).dataset.n;
+    if (k !== undefined) wrap.querySelector<HTMLInputElement>(`[data-k="${k}"]`)!.checked = (e.target as HTMLInputElement).value.trim() !== rows[Number(k)].f.e.name;
+    check();
+  });
   form.addEventListener('change', check);
   const close = () => wrap.remove();
   wrap.addEventListener('keydown', e => { if (e.key === 'Escape') { e.stopPropagation(); close(); } });

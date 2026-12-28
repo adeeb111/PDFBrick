@@ -4,6 +4,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 const H = vi.hoisted(() => ({ list: [] as Record<string, unknown>[], changed: null as null | (() => void), asked: 0, words: ((_p: string) => '') as (p: string) => string, slow: 0 }));
 vi.stubGlobal('IntersectionObserver', class { observe() {} unobserve() {} disconnect() {} });
 vi.mock('../src/app/native', () => ({ isTauri: () => true }));
+vi.mock('../src/app/actions', () => ({ pathOf: () => undefined }));
 vi.mock('../src/search/folders', () => ({
   onIndexChange: (f: () => void) => { H.changed = f; return () => undefined; }, indexFolders: async () => ({ folders: ['C:\\d'], when: 1 }),
   summarizeWith: () => undefined, fillSums: async () => 0, indexed: async () => { H.asked++; return H.list; }, refreshIfDue: async () => undefined, fillMarks: async () => 0,
@@ -70,5 +71,19 @@ describe('a search that finds more than it shows', () => {
     H.slow = 0; type('budget'); await wait(700);
     expect([...el.querySelectorAll('.yftile b')].map(x => x.textContent)).toEqual(['two.txt']);
     type(''); await wait(250);
+  });
+});
+
+describe('Rename', () => {
+  it('typing a new name ticks its row; the old name back unticks it', async () => {
+    el.querySelector<HTMLElement>('[data-yfsel="0"]')!.click(); await wait(20);
+    el.querySelector<HTMLElement>('[data-yfsa="rename"]')!.click(); await vi.waitFor(() => expect(document.querySelector('.yfren')).not.toBeNull());
+    const input = document.querySelector<HTMLInputElement>('.yfren [data-n="0"]')!, box = document.querySelector<HTMLInputElement>('.yfren [data-k="0"]')!, go = document.querySelector<HTMLButtonElement>('.yfren [data-go]')!;
+    const type = (v: string) => { input.value = v; input.dispatchEvent(new Event('input', { bubbles: true })); };
+    expect([box.checked, go.disabled]).toEqual([false, true]);
+    type('plan.txt'); expect([box.checked, go.disabled, go.textContent]).toEqual([true, false, 'Rename 1 file']);
+    type('b.txt'); expect([box.checked, go.disabled]).toEqual([false, true]);
+    /* (a row unticked by hand after typing stays so until something is typed again) */
+    type('plan.txt'); box.checked = false; box.dispatchEvent(new Event('change', { bubbles: true })); expect(go.disabled).toBe(true);
   });
 });

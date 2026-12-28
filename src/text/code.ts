@@ -40,6 +40,21 @@ export function codeText(block: HTMLElement): string {
   return (block.innerText ?? block.textContent ?? '').replace(/ /g, ' ').replace(/\n$/, '');
 }
 
+/** The words of each code block in a text. */
+export const codeIn = (ed: HTMLElement) => new Set([...ed.querySelectorAll<HTMLElement>('[data-code]')].map(codeText));
+/** Colours the code blocks whose words changed, until `still` says the text shown is another one. A block left as it was
+ *  (`was`, from codeIn) is not touched: guessed again, one that says its language (```mermaid) got another, and a file
+ *  only looked at was marked as changed. */
+export async function recolour(ed: HTMLElement, still: () => boolean, was: Set<string>) {
+  for (const b of [...ed.querySelectorAll<HTMLElement>('[data-code]')]) {
+    const text = codeText(b); if (was.has(text)) continue;
+    /* the language is guessed again, since the text may have changed completely; a diagram stays one */
+    const { html } = await codeHtml(text, b.dataset.code === 'mermaid' ? 'mermaid' : 'auto');
+    /* (another file's words are in the box by now: they are left alone) */
+    if (b.isConnected && still()) b.outerHTML = html;
+  }
+}
+
 function indentMarkup(src: string): string {
   /* a <pre> or <textarea> keeps every space it has: it is set aside whole, and put back as it was */
   const kept: string[] = [];

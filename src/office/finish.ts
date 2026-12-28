@@ -4,7 +4,7 @@
 import { keepTyping } from '../app/typing';
 import { state, renderer, controller, refresh } from '../app/state';
 import { drawings } from '../draw/store';
-import { toast, esc, replaceMenu } from '../app/dom';
+import { toast, esc, replaceMenu, openPicker } from '../app/dom';
 import type { DPic } from '../draw/model';
 import { row, leadIn } from '../ui/rows';
 import { MARKS } from '../ui/marks';
@@ -57,7 +57,7 @@ function readPicture(): Promise<string | null> {
       finally { URL.revokeObjectURL(url); }
     };
     input.oncancel = () => resolve(null);
-    input.click();
+    openPicker(input);
   });
 }
 

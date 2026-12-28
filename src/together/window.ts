@@ -1,5 +1,6 @@
 // Workspaces on the screen: the list of them, a workspace's documents with their history, sending a file in, and bringing
 // copies together. The words of git are not used: a person sends a copy, brings copies together, or goes back.
+import * as O from './open-file';
 import { chooseFiles, esc, toast } from '../app/dom';
 import { ask, askForm, askText } from '../app/form';
 import { keepFile, showInFolder } from '../app/native';
@@ -151,7 +152,7 @@ async function click(e: Event) {
   const d = ws.doc(shown), v = d?.versions.find(x => x.id === b.dataset.id);
   if (k === 'folder') return showInFolder(ws.space.path!);
   if (k === 'look') { await ws.load(); return draw(); }
-  if (k === 'add') { const O = await import('./open-file'); let f: File | null = null; if (O.isOpen()) { const a = await askForm(t('Add a file'), [{ k: 'select', id: 'which', label: t('Which file'), value: 'open', options: [['open', t('The file that is open')], ['pick', t('Choose files')]] }], t('Next')); if (!a) return; if (a.which === 'open') { f = await O.openFile(); if (!f) return; } } return f ? send(f) : take(await chooseFiles('', true)); }
+  if (k === 'add') { let f: File | null = null; if (O.isOpen()) { const a = await askForm(t('Add a file'), [{ k: 'select', id: 'which', label: t('Which file'), value: 'open', options: [['open', t('The file that is open')], ['pick', t('Choose files')]] }], t('Next')); if (!a) return; if (a.which === 'open') { f = await O.openFile(); if (!f) return; } } return f ? send(f) : take(await chooseFiles('', true)); }
   if (k === 'doc') { shown = b.dataset.id!; draw(); el?.querySelector<HTMLElement>('main h2')?.scrollIntoView({ block: 'nearest' }); return; }
   if (k === 'join' && d) { busy(t('Comparing the copies…')); const w = ws, m = await w.merging(d); if (ws !== w) return; merge = { doc: d, m, picks: {}, at: 0 }; draw(); return; }
   if (k === 'see' && v) { const bytes = await ws.read(v), name = v.title; close(); const A = await import('../app/actions'); await A.openFiles([{ name, bytes }]); return; }

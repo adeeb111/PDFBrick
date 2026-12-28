@@ -2,7 +2,7 @@
 // Answers carry the file and page they came from (press one to open it there); a request to do something comes back
 // as a flow card with Run and Change it; what is not in your files is said plainly.
 import { askOn, askMuted, agentOn, setAiSwitch } from '../ai/switch';
-import { esc, toast } from '../app/dom';
+import { esc, toast, openPicker } from '../app/dom';
 import { state, refresh, onRefresh } from '../app/state';
 import { en, enN } from './en';
 import type { Entry } from '../i18n/i18n';
@@ -1134,7 +1134,7 @@ export function openChat(o: { keyboard?: boolean; write?: Write; /** the text in
       const picked = await new Promise<{ name: string; bytes: Uint8Array }[]>(res => {
         const i = document.createElement('input'); i.type = 'file'; i.multiple = true;
         i.onchange = async () => res(await readFiles([...(i.files ?? [])])); i.oncancel = () => res([]);
-        i.click();
+        openPicker(i);
       });
       if (!picked.length) return;
       files = picked;

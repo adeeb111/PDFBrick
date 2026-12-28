@@ -392,6 +392,7 @@ export function openSheet(file?: { name: string; bytes: Uint8Array }, wb?: Workb
     el.setAttribute('aria-label', t('Spreadsheet')); el.querySelector<HTMLElement>('.sstate')!.dataset.now = '-';
     /* Arabic turns the grid round: every place in it is counted from the other side, and the same columns stay in view */
     grid.scrollLeft = scrollLeftFor(leftSeen, pageRtl()); draw(); tips();
+    return grid;
   });
   document.body.append(el);
   if (onPhone()) void import('../mobile/sheets').then(m => m.phoneSheet(el));

@@ -10200,5 +10200,9 @@
   "This folder does not let you read or add files. Ask the person who shares it.": "此文件夹不允许您读取或添加文件。请联系共享它的人。",
   "{name}: {n} picture kept outside the file is left out.|{name}: {n} pictures kept outside the file are left out.": {
     "other": "{name}：已略去 {n} 张保存在文件之外的图片。"
-  }
+  },
+  "The last save of {name} was cut short, so the file may be damaged.": "{name} 上次保存时中断，文件可能已损坏。",
+  "PDFBrick kept the version from before that save.": "PDFBrick 保留了那次保存之前的版本。",
+  "Put it back": "恢复该版本",
+  "Open it beside": "在旁边打开"
 }

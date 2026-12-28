@@ -1,6 +1,6 @@
 // "Chart from Excel": pick a spreadsheet, choose the cells and the kind of chart, and get a picture of the chart for a
 // drawing or a document. A workbook kept in a project can chart live instead (Sheets ▸ Chart ▸ Brick).
-import { esc, toast, readFiles } from '../app/dom';
+import { esc, toast, readFiles, openPicker } from '../app/dom';
 import { chartSvg, chartData, chartPng, chartName, CHART_TYPES, type ChartType, type ChartData } from './chart';
 import { show, addr, parseRef } from './formula';
 import { bookCalc } from './book-calc';
@@ -27,7 +27,7 @@ export function pickBook(): Promise<{ name: string; book: Sheet[] } | null> {
       } catch (e) { toast(t('{name} could not be read: {why}', { name: f.name, why: (e as Error).message }), 'bad'); resolve(null); }
     };
     input.oncancel = () => resolve(null);
-    input.click();
+    openPicker(input);
   });
 }
 

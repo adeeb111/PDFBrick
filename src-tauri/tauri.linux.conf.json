@@ -37,7 +37,8 @@
         "recommends": [
           "xdg-utils",
           "cups-client",
-          "fonts-noto-core"
+          "fonts-noto-core",
+          "fonts-noto-cjk"
         ],
         "desktopTemplate": "linux/pdfbrick.desktop",
         "changelog": "../CHANGELOG.md",

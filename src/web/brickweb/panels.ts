@@ -1,6 +1,6 @@
 /* The side of a website in one file: what is wrong with it, what can be made better, its collections, files and versions.
    Each panel draws itself and works through the viewer (Desk): every change goes into the draft, never into the file. */
-import { esc, toast } from '../../app/dom';
+import { esc, toast, openPicker } from '../../app/dom';
 import { t, tn, currentLang } from '../../i18n/i18n';
 import { diff, isPage, type Archive, type Index } from './archive';
 import { decode, elements, Finder } from './page';
@@ -44,7 +44,7 @@ const pageLink = (d: Draft, p: string) => (d.has(p) && isPage(p, d.info(p)) ? `<
 const more = (n: number) => (n > 0 ? `<p class="hint">${esc(tn(n, 'and {n} more', 'and {n} more'))}</p>` : '');
 type Form = typeof import('../../app/form');
 const form = (): Promise<Form> => import('../../app/form');
-export async function pickFile(accept: string): Promise<File | null> { return new Promise(res => { const i = document.createElement('input'); i.type = 'file'; i.accept = accept; i.onchange = () => res(i.files?.[0] ?? null); i.addEventListener('cancel', () => res(null)); i.click(); }); }
+export async function pickFile(accept: string): Promise<File | null> { return new Promise(res => { const i = document.createElement('input'); i.type = 'file'; i.accept = accept; i.onchange = () => res(i.files?.[0] ?? null); i.addEventListener('cancel', () => res(null)); openPicker(i); }); }
 
 // ---------------------------------------------------------------- about
 export function about(v: Desk, box: HTMLElement) {

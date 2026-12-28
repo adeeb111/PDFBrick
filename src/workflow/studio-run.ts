@@ -1,7 +1,7 @@
 // Running a workflow from Workflow Studio: on files chosen or open here (results are downloaded, or opened), or on a
 // folder (the same runner as watched folders and the command line), and the dry run of either.
 import { controller, renderer, state, refresh } from '../app/state';
-import { toast, download, readFiles } from '../app/dom';
+import { toast, download, readFiles, openPicker } from '../app/dom';
 import { askForm } from '../app/form';
 import { sessionPasswords, type Workflow } from './steps';
 import { runFlow } from '../bricks/run';
@@ -28,7 +28,7 @@ export function pick(accept = ''): Promise<Input[]> {
   return new Promise(res => {
     const i = document.createElement('input'); i.type = 'file'; i.multiple = true; i.accept = accept;
     i.onchange = async () => res(await readFiles([...(i.files ?? [])])); i.oncancel = () => res([]);
-    i.click();
+    openPicker(i);
   });
 }
 export const openInputs = (): Input[] => controller.list().map(d => ({ name: d.name, bytes: controller.current(d.id).bytes, doc: d.id }));
@@ -92,10 +92,10 @@ export async function runOnFiles(f: Workflow, inputs: Input[], s: Screen, openRe
   const end = verdict(r, idle.length);
   if (!files.length) { s.log(`${end} ${t('Nothing to save.')}`); return { files: again }; }
   const pdfs = openRes ? files.filter(x => /\.pdf$/i.test(x.name)) : [], save = files.filter(x => !pdfs.includes(x));
-  if (save.length === 1) download(save[0].name, save[0].bytes, 'application/octet-stream');
+  if (save.length === 1) await download(save[0].name, save[0].bytes, 'application/octet-stream');
   else if (save.length) {
     const { zipSync } = await import('fflate');
-    download(`${fileOf(f.name)}.zip`, zipSync(Object.fromEntries(save.map(x => [x.name, x.bytes])), { level: 0 }), 'application/zip');
+    await download(`${fileOf(f.name)}.zip`, zipSync(Object.fromEntries(save.map(x => [x.name, x.bytes])), { level: 0 }), 'application/zip');
   }
   s.log(t('{how} ({n} s)', { how: end, n: Math.round((Date.now() - started) / 100) / 10 }));
   if (pdfs.length) {

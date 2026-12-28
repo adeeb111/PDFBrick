@@ -1,4 +1,5 @@
 // Photo details: camera, lens, exposure, when and where each photo was taken, as rows in Sheets. Photos are only read.
+import { openPicker } from '../../app/dom';
 import type { ToolContext } from '../types';
 import { kit } from '../../app/kit';
 import { PHOTO_ACCEPT } from '../../formats/registry';
@@ -12,7 +13,7 @@ export async function run(ctx: ToolContext) {
     input.type = 'file'; input.multiple = true; input.accept = PHOTO_ACCEPT;
     input.onchange = () => resolve([...(input.files ?? [])]);
     input.oncancel = () => resolve([]);
-    input.click();
+    openPicker(input);
   });
   if (!files.length) return;
   const rows: string[][] = [['File', ...COLS]];

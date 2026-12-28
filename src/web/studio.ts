@@ -4,7 +4,7 @@
    were. Nothing is fetched: pictures added here are put into the page itself. */
 import { SaveLine } from '../core/save-turn';
 import { keepVarShorthands } from './css-vars';
-import { esc, toast } from '../app/dom';
+import { esc, toast, openPicker } from '../app/dom';
 import { t, tn, currentLang } from '../i18n/i18n';
 import { backCrumb } from '../app/nav';
 import { addSheetTab, moveTab, nameTab, parkSheet, showTabOf, tabChanged } from '../app/sheet-tabs';
@@ -151,7 +151,7 @@ async function openSiteFolder(): Promise<SiteCtx | null> {
     const files = await new Promise<File[]>(res => {
       const input = document.createElement('input'); input.type = 'file'; input.multiple = true;
       (input as HTMLInputElement & { webkitdirectory: boolean }).webkitdirectory = true;
-      input.onchange = () => res([...input.files ?? []]); input.addEventListener('cancel', () => res([])); input.click();
+      input.onchange = () => res([...input.files ?? []]); input.addEventListener('cancel', () => res([])); openPicker(input);
     });
     if (!files.length) return null;
     const top = (files[0].webkitRelativePath || files[0].name).split('/')[0];
@@ -463,7 +463,7 @@ async function edit(el: HTMLElement, page: Page, ctx?: SiteCtx) {
         }
         done(took);
       };
-      input.click();
+      openPicker(input);
     });
   }
   unsavedElsewhere.add(unsaved);

@@ -100,7 +100,7 @@ async function openNow(id?: string): Promise<void> {
           </div>
         </div>
       </main>
-    </div>`, () => { flush(); el!.setAttribute('aria-label', t('Notes')); fillBooks(); show(); });
+    </div>`, () => { flush(); el!.setAttribute('aria-label', t('Notes')); fillBooks(); show(); return Q<HTMLElement>('.nb-ed'); });
   document.body.append(el);
   /* a tab beside the open files; what was typed is kept, and Ask about this notebook closes, when another comes to the front */
   addSheetTab(el, () => nb.name, () => false, '<rect x="5" y="3" width="14" height="18" rx="2"/><path d="M9 3v18M12 8h4M12 12h4"/>', '.nb-ed');

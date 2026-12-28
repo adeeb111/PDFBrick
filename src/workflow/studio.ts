@@ -350,12 +350,11 @@ async function exportFlow(f: Workflow, { U, B }: Parts) {
   const flow = B.studioFlow(f), enc = (s: string) => new TextEncoder().encode(s), name = `${U.fileOf(f.name)}.brickflow`;
   expand(flow, B.moduleSource); /* a folded brick that is missing is said here, not by whoever gets the file */
   const mods = B.modulesOf(f);
-  if (!mods.length) { download(name, enc(flowToText(flow)), 'application/json'); toast(t('Saved {file}. Run it with: pdfbrick run "{file}" FOLDER', { file: name })); return; }
+  if (!mods.length) { if (await download(name, enc(flowToText(flow)), 'application/json')) toast(t('Saved {file}. Run it with: pdfbrick run "{file}" FOLDER', { file: name })); return; }
   const files: Record<string, Uint8Array> = { [name]: enc(flowToText(flow)) }, withs: string[] = [];
   for (const m of mods) { let n = `${U.fileOf(m.name)}.brickmodule`; for (let k = 2; n in files; k++) n = `${U.fileOf(m.name)} (${k}).brickmodule`; files[n] = enc(m.text); withs.push(n); }
   files['Run.txt'] = enc(`pdfbrick run "${name}" FOLDER ${withs.map(w => `--with "${w}"`).join(' ')}\r\n`);
-  download(`${U.fileOf(f.name)}.zip`, zipSync(files), 'application/zip');
-  toast(t('Saved {file}: the workflow, the folded bricks it uses, and the line that runs it.', { file: `${U.fileOf(f.name)}.zip` }));
+  if (await download(`${U.fileOf(f.name)}.zip`, zipSync(files), 'application/zip')) toast(t('Saved {file}: the workflow, the folded bricks it uses, and the line that runs it.', { file: `${U.fileOf(f.name)}.zip` }));
 }
 
 async function schedule(f: Workflow, { U, B }: Parts) {

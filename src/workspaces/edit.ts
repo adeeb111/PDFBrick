@@ -1,12 +1,13 @@
 // Edit workspace: Word-style text on PDF pages. Text boxes with Word's Font, Paragraph and
 // Styles groups, Word tables, pictures, and replacing the PDF's own text. Text boxes are stored
 // with the drawing layer, so "Keep editable" reopens them and "Flatten" makes them page content.
+import { codeIn, recolour } from '../text/code';
 import { typing, keepTyping } from '../app/typing';
 import { state, controller, renderer, refresh, shownName, decks } from '../app/state';
 import { undoByWords } from '../text/undo-words';
 import { isAnimated } from '../text/animated';
 import { step, undoStep, undoKeys } from '../text/undo-steps';
-import { esc, $, toast } from '../app/dom';
+import { esc, $, toast, openPicker } from '../app/dom';
 import { drawings, numberSlide } from '../draw/store';
 import { pageInk, toPrims, toSvg } from '../draw/display';
 import { emptyPage, uid, type DPage } from '../draw/model';
@@ -717,9 +718,12 @@ function wireFrame(box: HTMLElement, id: string) {
   ed.addEventListener('focusout', e => {
     if (box.contains(e.relatedTarget as Node)) return;
     // colour code blocks once typing is done here, so the cursor never jumps while typing
-    if (ed.querySelector('[data-code]')) { const at = shownFor; void recolour(ed, () => shownFor === at).then(() => { if (shownFor === at) flush(id); }); } else flush(id);
+    if (ed.querySelector('[data-code]')) { const at = shownFor; void recolour(ed, () => shownFor === at, codeWas).then(() => { if (shownFor === at) flush(id); }); } else flush(id);
   });
-  ed.addEventListener('focusin', () => {
+  /* the code blocks' words as they were when the text was clicked into */
+  let codeWas = codeIn(ed);
+  ed.addEventListener('focusin', e => {
+    if (!box.contains(e.relatedTarget as Node)) codeWas = codeIn(ed);
     selBox = id; selMany.clear(); layer.querySelectorAll('.ork-box, .ork-item').forEach(b => b.classList.toggle('picked', b === box)); updateRibbon();
     /* a new slide's prompt (Click to add a title, Subtitle) goes as soon as the box is clicked, as in PowerPoint */
     if (isPrompt(ed)) { const p = ed.querySelector('p'); if (p) { p.removeAttribute('data-prompt'); p.innerHTML = '<br>'; ed.replaceChildren(p); const r = document.createRange(); r.selectNodeContents(p); r.collapse(true); const sel = getSelection()!; sel.removeAllRanges(); sel.addRange(r); } }
@@ -2160,15 +2164,6 @@ function applyPop(kind: string, v: string) {
 
 // ---------------------------------------------------------------- paste, pictures, keys
 // ---------------------------------------------------------------- code blocks
-async function recolour(ed: HTMLElement, still: () => boolean) {
-  const { codeHtml, codeText } = await import('../text/code');
-  for (const b of [...ed.querySelectorAll<HTMLElement>('[data-code]')]) {
-    // the language is re-guessed each time, since the text may have changed completely
-    const { html } = await codeHtml(codeText(b), 'auto');
-    /* (another file's words are in the box by now: they are left alone) */
-    if (b.isConnected && still()) b.outerHTML = html;
-  }
-}
 async function insertCode() {
   const { codeHtml } = await import('../text/code');
   const picked = getSelection()?.toString() ?? '';
@@ -2405,7 +2400,7 @@ function pickPicture(camera = false) {
     if (intoText()) { putPictures(await pictureTag(src, frameOfSel())); after(); }
     else newFrame(60, 80, 240, `<p style="margin:0">${await pictureTag(src)}</p>`);
   };
-  input.click();
+  openPicker(input);
 }
 
 /** Find and replace across the whole document: its body, text boxes and tables. */

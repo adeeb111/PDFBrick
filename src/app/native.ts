@@ -4,7 +4,7 @@
 import { onLinux } from '../core/system';
 import { pathCase, pathKey, plainPath } from '../core/paths';
 import { nextTurn } from '../core/save-turn';
-import { toast } from './dom';
+import { saving, toast } from './dom';
 import { t } from '../i18n/i18n';
 
 export const isTauri = () => '__TAURI_INTERNALS__' in window;
@@ -54,6 +54,7 @@ export async function readPaths(paths: string[], quiet = false): Promise<Picked[
     /* (a website in one file can be larger than memory: it is read a piece at a time once it is opened) */
     if (/\.brickweb$/i.test(path)) { out.push({ name: baseName(path), bytes: new Uint8Array(), path }); continue; }
     try {
+      if (onLinux()) { const kept = await afterCutSave(path); if (kept) out.push(...await readPaths([kept], quiet)); }
       const t = ticket();
       /* (a network or cloud folder that stopped answering: said after 5 minutes, never a tab that waits for ever) */
       const { within, TimeLimit } = await import('../core/time-limit');
@@ -62,6 +63,17 @@ export async function readPaths(paths: string[], quiet = false): Promise<Picked[
     } catch (e) { if (!quiet) { toast(`${baseName(path)}: ${fromDesktop(e)}`, 'bad'); if (/was not found/.test(String((e as Error)?.message ?? e))) forgetRecent(path); } }
   }
   return out;
+}
+
+/** A file whose last save here was cut short half way (Linux, a file written in place: files.rs cut_save): said, and the
+ *  version kept from before put back into it, or given a name beside it. Returns that one's path, to open it too. */
+async function afterCutSave(path: string): Promise<string | null> {
+  if (!await invoke<boolean>('cut_save', { path }).catch(() => false)) return null;
+  const { askForm } = await import('./form');
+  const v = await askForm(t('The last save of {name} was cut short, so the file may be damaged.', { name: baseName(path) }), [], t('Put it back'), t('PDFBrick kept the version from before that save.'), { also: t('Open it beside') });
+  if (!v) return null;
+  try { const at = await invoke<string>('cut_save_end', { path, beside: !!v.also }); return v.also ? at : null; }
+  catch (e) { toast(t('Not saved: {reason}', { reason: fromDesktop(e) }), 'bad'); return null; }
 }
 
 /** The native open dialog. Returns null outside the desktop app (use the browser picker). */
@@ -142,6 +154,13 @@ export async function keepFile(name: string, bytes: Uint8Array, mime: string, fa
   try { return await saveAsPath(name, bytes, undefined, kind); }
   catch (e) { toast(t('Not saved: {reason}', { reason: fromDesktop(e) }), 'bad'); failed?.(); return null; }
 }
+
+/* what is given to dom.ts's download() in the Linux app: the same window, and where the file went */
+saving.ask = async (name, bytes, type) => {
+  const at = await keepFile(name, bytes, type); if (!at) return false;
+  toast(t('Saved to {path}.', { path: plainPath(at) }), 'ok', { label: t('Show in folder'), run: () => void showInFolder(at) });
+  return true;
+};
 
 // ---------------------------------------------------------------- shared through a cloud folder
 /** The file's stamp on disk now (only for a file opened here); undefined outside the desktop app or when unknown. */

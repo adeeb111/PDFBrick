@@ -1,4 +1,5 @@
 /** Escapes text from files, file names or search input before it goes into HTML. */
+import { onLinux } from '../core/system';
 import { ALL_EXTS, BY_CONTENT } from '../formats/registry';
 import { onToolPage, forToolPage } from './tool-page-words';
 import { t } from '../i18n/i18n';
@@ -160,7 +161,7 @@ export function chooseFiles(accept: string, multiple: boolean, capture?: string)
     // one at a time: an earlier ask still waiting (its picker or its "Choose a file" on screen) is answered "none" and replaced
     pendingChooser?.();
     /* a picker the browser refuses to open (input.click() throws) is the same as none chosen, never a promise left waiting */
-    const pick = () => { pendingChooser = none; try { input.click(); } catch { finish([]); } };
+    const pick = () => { pendingChooser = none; try { openPicker(input); } catch { finish([]); } };
     if (tapStillLive()) { pick(); return; }
     // the tap was used up: a fresh one on this button opens the picker at once
     const wrap = document.createElement('div');
@@ -192,7 +193,13 @@ export async function readFiles(files: File[]) {
 /** How many files have been handed to the browser to save: a tool page knows a tool made its files. */
 export let downloads = 0;
 
-export function download(name: string, bytes: Uint8Array, type = 'application/pdf') {
+/** How the Linux app saves a file made here: native.ts puts its Save as window in. (Not loaded from here: this file is in
+ *  the workers too, and native.ts would bring the whole app into them.) */
+export const saving: { ask?: (name: string, bytes: Uint8Array, type: string) => Promise<boolean> } = {};
+/** Gives a made file to the person: the browser saves it (true at once). In the Linux app the web view would put it in a
+ *  folder without a word, so there the person picks the place, and is told it; false when they cancelled or it failed. */
+export async function download(name: string, bytes: Uint8Array, type = 'application/pdf'): Promise<boolean> {
+  if (onLinux() && saving.ask) { const kept = await saving.ask(name, bytes, type); if (kept) downloads++; return kept; }
   downloads++;
   // the Blob takes its own copy of just these bytes, so no extra copy is made first
   const url = URL.createObjectURL(new Blob([bytes as Uint8Array<ArrayBuffer>], { type }));
@@ -202,4 +209,11 @@ export function download(name: string, bytes: Uint8Array, type = 'application/pd
   const free = () => { URL.revokeObjectURL(url); removeEventListener('pagehide', free); };
   addEventListener('pagehide', free);
   setTimeout(free, 4_000);
+  return true;
+}
+/** Opens the file picker of a file input. WebKitGTK forgets the click once the app has waited for anything (code loading)
+ *  and then click() opens nothing and says nothing; showPicker() goes by the browser's own few seconds. */
+export function openPicker(input: HTMLInputElement) {
+  if (onLinux() && 'showPicker' in input) { try { input.showPicker(); return; } catch { /* (too late for it: the plain way below) */ } }
+  input.click();
 }

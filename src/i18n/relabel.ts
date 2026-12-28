@@ -16,8 +16,8 @@ function words(root: ParentNode): Word[] {
 }
 
 /** Fills `el` with the HTML and keeps its words in the chosen language while it is in the page; `then` draws again what
- *  the window makes itself. */
-export function speaking(el: HTMLElement, html: () => string, then: () => void) {
+ *  the window makes itself and gives what the keyboard goes back to: the language was picked outside it. */
+export function speaking(el: HTMLElement, html: () => string, then: () => HTMLElement | null) {
   el.innerHTML = html();
   const here = words(el);
   const again = () => {
@@ -26,7 +26,8 @@ export function speaking(el: HTMLElement, html: () => string, then: () => void) 
     const now = words(t.content);
     /* (not made of the same parts any more: old words rather than wrong ones) */
     if (now.length === here.length) here.forEach((w, i) => { if (w.get() === w.was) w.set(now[i].was); w.was = now[i].was; });
-    then();
+    const at = then();
+    if (!el.hidden && el.checkVisibility?.() !== false) at?.focus({ preventScroll: true });
   };
   document.addEventListener('pdfbrick-lang', again);
 }

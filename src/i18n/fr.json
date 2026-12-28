@@ -11562,5 +11562,9 @@
     "one": "{name} : {n} image conservée hors du fichier est omise.",
     "many": "{name} : {n} images conservées hors du fichier sont omises.",
     "other": "{name} : {n} images conservées hors du fichier sont omises."
-  }
+  },
+  "The last save of {name} was cut short, so the file may be damaged.": "Le dernier enregistrement de {name} a été interrompu : le fichier est peut-être endommagé.",
+  "PDFBrick kept the version from before that save.": "PDFBrick a gardé la version d'avant cet enregistrement.",
+  "Put it back": "La remettre",
+  "Open it beside": "L'ouvrir à côté"
 }

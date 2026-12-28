@@ -1,6 +1,6 @@
 // Packets: a capture's packets as header lines (never payloads), to read, filter and copy into a document. The reading
 // is topogram's capture reader (src/packets/capread.ts).
-import { esc, toast, readFiles } from '../app/dom';
+import { esc, toast, readFiles, openPicker } from '../app/dom';
 import { packetBoxes, boxName, boxKind } from '../packets/boxes';
 import { fieldsOf, compileFilter, looksLikeFilter, readColourRules, type Fields, type ColourRule } from '../packets/dfilter';
 import { row } from '../ui/rows';
@@ -145,7 +145,7 @@ export function choose() {
   const input = document.createElement('input');
   input.type = 'file'; input.accept = '.pcap,.pcapng,.cap';
   input.onchange = async () => { const [f] = await readFiles([...(input.files ?? [])]); if (f) await openCapture(f); };
-  input.click();
+  openPicker(input);
 }
 
 // each filter run has a number: a newer keystroke stops an older run that is still going
@@ -363,7 +363,7 @@ function colourMenu(btn: HTMLElement) {
           ? tn(rules.length, '{n} colouring rule loaded; {skipped} use filters PDFBrick does not read ({names}).', '{n} colouring rules loaded; {skipped} use filters PDFBrick does not read ({names}).', { skipped: skipped.length, names: `${skipped.slice(0, 3).join(', ')}${skipped.length > 3 ? '…' : ''}` })
           : tn(rules.length, '{n} colouring rule loaded.', '{n} colouring rules loaded.'));
       };
-      input.click();
+      openPicker(input);
     }
   };
 }

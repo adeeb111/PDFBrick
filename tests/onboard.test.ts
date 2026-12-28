@@ -7,7 +7,7 @@ import { NEWS } from '../src/onboard/whatsnew';
 
 describe('Report a problem', () => {
   it('fills in the version, build and system, and the recent problems only when asked', () => {
-    expect(systemLine()).toMatch(/^PDFBrick \d+\.\d+\.\d+ \([^)]+\) · browser · /);
+    expect(systemLine()).toMatch(/^PDFBrick \d+\.\d+\.\d+(-beta\.\d+)? \([^)]+\) · browser · /);
     recentProblems.push('12:00:00 secret-budget.xlsx could not be read');
     const without = new URL(issueUrl('Saving loses colours', false));
     expect(without.searchParams.get('template')).toBe('bug.yml');

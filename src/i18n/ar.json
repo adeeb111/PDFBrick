@@ -13605,5 +13605,9 @@
     "few": "{name}: تُركت {n} صور محفوظة خارج الملف.",
     "many": "{name}: تُركت {n} صورة محفوظة خارج الملف.",
     "other": "{name}: تُركت {n} صورة محفوظة خارج الملف."
-  }
+  },
+  "The last save of {name} was cut short, so the file may be damaged.": "انقطع آخر حفظ للملف {name}، لذا قد يكون الملف تالفًا.",
+  "PDFBrick kept the version from before that save.": "احتفظ PDFBrick بالنسخة السابقة لذلك الحفظ.",
+  "Put it back": "إعادتها",
+  "Open it beside": "فتحها إلى جانبه"
 }

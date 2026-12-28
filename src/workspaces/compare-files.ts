@@ -1,6 +1,6 @@
 // Compare files: two to six files of any kind PDFBrick opens, compared line by line with a base, side by side.
 import { controller, renderer } from '../app/state';
-import { esc, toast, readFiles } from '../app/dom';
+import { esc, toast, readFiles, openPicker } from '../app/dom';
 import { textUnits } from '../search/extract';
 import { lineRows, tally, type Row, type Options } from '../inspect/linediff';
 import { t, tn, currentLang } from '../i18n/i18n';
@@ -77,7 +77,7 @@ function choose(body: HTMLElement) {
   const input = document.createElement('input');
   input.type = 'file'; input.multiple = true;
   input.onchange = async () => add(body, await readFiles([...(input.files ?? [])]));
-  input.click();
+  openPicker(input);
 }
 
 async function add(body: HTMLElement, picked: { name: string; bytes: Uint8Array }[]) {
@@ -157,7 +157,7 @@ function view(body: HTMLElement) {
     const b = e.currentTarget as HTMLButtonElement, [a, z] = [files[base], files[pick]]; b.disabled = true;
     try {
       const r = await (await import('../office/redline')).redline(a, z), { download } = await import('../app/dom');
-      if (r.bytes) download(`${a.name.replace(/\.[^.]+$/, '')} - ${t('changes')}.docx`, r.bytes, 'application/vnd.openxmlformats-officedocument.wordprocessingml.document');
+      if (r.bytes && !await download(`${a.name.replace(/\.[^.]+$/, '')} - ${t('changes')}.docx`, r.bytes, 'application/vnd.openxmlformats-officedocument.wordprocessingml.document')) return;
       /* (never "the same" when something beside the words is not) */
       const place: Record<string, string> = { text: t('text'), notes: t('notes'), 'headers and footers': t('headers and footers'), pictures: t('pictures'), links: t('links'), formatting: t('formatting'), comments: t('comments'), 'page setup': t('page setup'), 'check boxes': t('check boxes'), fields: t('fields'), 'hidden text': t('hidden text'), 'phonetic guides': t('phonetic guides'), 'empty paragraphs': t('empty paragraphs'), 'tracked changes': t('tracked changes') };
       const where = Object.entries(r.where ?? {}).map(([k, n]) => `${place[k]} (${n})`).join(', ');

@@ -33,7 +33,7 @@ export function openLooks(page: DPage, W: number, H: number, name: string) {
     if (tg.closest('[data-x]') || tg === wrap) { close(); return; }
     if (!b) return;
     if (b.dataset.look) { cur = LOOKS.find(l => l.id === b.dataset.look)!; wrap.querySelectorAll('[data-look]').forEach(x => x.setAttribute('aria-checked', String(x === b))); void paint(); }
-    if (b.dataset.save !== undefined) { const bl = await blob(); if (bl) { download(`${name} - ${cur.name}.png`, new Uint8Array(await bl.arrayBuffer()), 'image/png'); toast(t('Saved the picture in {look}.', { look: cur.name })); } }
+    if (b.dataset.save !== undefined) { const bl = await blob(); if (bl && await download(`${name} - ${cur.name}.png`, new Uint8Array(await bl.arrayBuffer()), 'image/png')) toast(t('Saved the picture in {look}.', { look: cur.name })); }
     if (b.dataset.copy !== undefined) {
       const bl = await blob();
       try { if (!bl) throw new Error(); await navigator.clipboard.write([new ClipboardItem({ 'image/png': bl })]); toast(t('Copied. Paste it into a mail, a chat or a slide.')); }
