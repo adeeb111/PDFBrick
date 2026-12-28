@@ -2,6 +2,7 @@
 // photo's through the photo reader. Written as a PNG by the app's own writer (formats/png.ts).
 import { fitScale } from '../../src/engine/fit-scale';
 import { pngOf } from '../../src/formats/png';
+import { photoKind } from '../../src/formats/photo-kind';
 import { withPdf } from './pdfium';
 import { Refused, type Ops } from './types';
 
@@ -16,9 +17,14 @@ export async function renderPage({ bytes, page, width, maxPixels }: Ops['renderP
   if (!Number.isInteger(page) || page < 1) throw new Refused('bad-input', 'Pages are counted from 1.');
   width = Math.round(width);
   if (!pdf(bytes)) {
-    const p = await (await import('./photo')).openPhoto({ bytes, maxWidth: width, as: 'png' });
+    const p = await (await import('./photo')).openPhoto({ bytes, maxWidth: width, as: 'png' }).catch(async e => {
+      if (!(e instanceof Refused) || e.code !== 'unsupported' || photoKind(bytes)) throw e;
+      /* (a document is told by its name, not called a bad photo) */
+      const is = await (await import('./identify')).identify({ name: '', bytes, quick: true }).catch(() => null);
+      throw new Refused('unsupported', is && is.kind !== 'unknown' ? `${is.label}: only a PDF or a picture can be drawn here. readText gives the words of a document.` : 'It is neither a PDF nor a picture that can be read here.');
+    });
     if (page !== 1) throw new Refused('bad-input', `There is no page ${page}: it is one picture.`);
-    return { png: p.png!, width: p.width, height: p.height, pages: 1 };
+    return { png: p.png!, width: p.width, height: p.height, pages: 1, notes: p.notes };
   }
   return withPdf(bytes, async ({ M, doc, pages, more }) => {
     if (page > pages) throw new Refused('bad-input', pages ? `There is no page ${page}: it has ${pages}.` : 'No pages were found in it.');
@@ -38,7 +44,7 @@ export async function renderPage({ bytes, page, width, maxPixels }: Ops['renderP
       /* (form fields are left out of the page's own drawing: their boxes and answers are drawn over it) */
       info = M.PDFiumExt_OpenFormFillInfo(); form = M.PDFiumExt_InitFormFillEnvironment(doc, info);
       if (form) { M.FORM_OnAfterLoadPage(at, form); M.FPDF_FFLDraw(form, bitmap, at, 0, 0, w, h, 0, 17); }
-      return { png: await pngOf((P as unknown as { HEAPU8: Uint8Array }).HEAPU8.subarray(px, px + w * h * 4), w, h), width: w, height: h, pages };
+      return { png: await pngOf((P as unknown as { HEAPU8: Uint8Array }).HEAPU8.subarray(px, px + w * h * 4), w, h), width: w, height: h, pages, notes: [] };
     } finally {
       if (form) { M.FORM_OnBeforeClosePage(at, form); M.PDFiumExt_ExitFormFillEnvironment(form); } if (info) M.PDFiumExt_CloseFormFillInfo(info);
       if (bitmap) M.FPDFBitmap_Destroy(bitmap); if (px) free(px); if (m) free(m); M.FPDF_ClosePage(at);

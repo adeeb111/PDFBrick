@@ -166,10 +166,23 @@ impl Drop for SaveLock {
 /// Windows: held while a file is swapped in, by one PDFBrick program at a time (the window, the command line, the AI door).
 /// ReplaceFile is several steps: two programs in it at once find the file gone for a moment, or put the old one back over
 /// the new one. Where it cannot be had, the looks before and after the swap still stand.
-struct Between(#[cfg(windows)] Option<windows::Win32::Foundation::HANDLE>);
+/// Elsewhere it is a lock on the file's folder (flock), which leaves no file behind and holds between two people too.
+struct Between(#[cfg(windows)] Option<windows::Win32::Foundation::HANDLE>, #[cfg(not(windows))] #[allow(dead_code)] Option<std::fs::File>);
 impl Between {
     #[cfg(not(windows))]
-    fn take(_p: &Path) -> Self { Between() }
+    fn take(p: &Path) -> Self {
+        use std::os::fd::AsRawFd;
+        /* (the folder the file really is in, also when it is reached through a link) */
+        let real = std::fs::canonicalize(p).unwrap_or_else(|_| p.to_path_buf());
+        let Some(Ok(dir)) = real.parent().map(|d| std::fs::File::open(if d.as_os_str().is_empty() { Path::new(".") } else { d })) else { return Between(None) };
+        let until = std::time::Instant::now() + std::time::Duration::from_secs(30);
+        loop {
+            if unsafe { libc::flock(dir.as_raw_fd(), libc::LOCK_EX | libc::LOCK_NB) } == 0 { return Between(Some(dir)); }
+            /* (a drive that knows no such lock, or one that is never let go) */
+            if std::io::Error::last_os_error().raw_os_error() != Some(libc::EWOULDBLOCK) || std::time::Instant::now() > until { return Between(None); }
+            std::thread::sleep(std::time::Duration::from_millis(10));
+        }
+    }
     #[cfg(windows)]
     fn take(p: &Path) -> Self {
         use windows::Win32::Foundation::{CloseHandle, WAIT_ABANDONED, WAIT_OBJECT_0};
@@ -2646,6 +2659,18 @@ mod save_tests {
         while !f.with_extension("go").exists() { std::thread::sleep(std::time::Duration::from_millis(1)); }
         let said = write_picked(&f, "brick", format!("from {n} ").repeat(200_000).as_bytes(), None, &was, parse_turn("p.1"));
         std::fs::write(f.with_extension(format!("said{n}")), said.err().unwrap_or("saved".into())).unwrap();
+    }
+    /// Off Windows: one at a time in a folder, the next one as soon as it is let go.
+    #[cfg(not(windows))]
+    #[test]
+    fn saves_in_a_folder_take_turns() {
+        use std::sync::atomic::{AtomicU32, Ordering::SeqCst};
+        let d = turn_dir("turns"); let (inside, f) = (AtomicU32::new(0), d.join("a.pdf"));
+        std::thread::scope(|s| for _ in 0..6 { s.spawn(|| for _ in 0..10 {
+            let b = Between::take(&f); assert!(b.0.is_some());
+            assert_eq!(inside.fetch_add(1, SeqCst), 0, "two at once"); std::thread::sleep(std::time::Duration::from_millis(1)); inside.fetch_sub(1, SeqCst);
+        }); });
+        std::fs::remove_dir_all(&d).unwrap();
     }
     #[test]
     fn two_programs_never_replace_each_others_save() {

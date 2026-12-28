@@ -20,7 +20,7 @@ export interface CallOptions {
 export interface Identified { /** the format's short name (pdf, docx, heic…), by what is in the file */ kind: string; /** its plain name: "PDF", "iPhone photo (HEIC)" */ label: string; /** pages, slides or sheets, when they can be counted quickly */ pages?: number; size: number; warnings: string[]; /** the contents are what the name's ending says (also when the ending says nothing) */ fits: boolean; /** the ending PDFBrick opens such contents by, when they say it for sure */ opensAs?: string }
 export interface TextPart { /** in a chart, a diagram, a sheet's text box or its header, or on the slide master */ drawn?: true; /** "Page 3", "Slide 2", "Costs · A1" */ where: string; page?: number; text: string }
 export interface ReadResult { kind: string; parts: TextPart[]; /** pages in the file, also those not read */ pages?: number; /** what could not be read, in sentences */ notes: string[] }
-export interface Picture { /** a PNG file */ png: Uint8Array; width: number; height: number; /** pages in the file */ pages?: number }
+export interface Picture { /** a PNG file */ png: Uint8Array; width: number; height: number; /** pages in the file */ pages?: number; /** what to know about the picture (a photo that is damaged or cut short) */ notes: string[] }
 
 export interface DrawBox { id: string; label: string; shape?: 'box' | 'round' | 'circle' | 'diamond' | 'slant' | 'database'; /** a guess, not a fact: dashed */ guess?: boolean; color?: string; group?: string }
 export interface DrawLink { id?: string; from: string; to: string; label?: string; arrow?: 'to' | 'both' | 'none'; guess?: boolean }

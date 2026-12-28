@@ -133,6 +133,13 @@ describe('limits and damage', () => {
     const end = await open(join(b.slice(0, cut), [0xff, 0xd9], b.slice(cut))); expect(end.notes[0]).toMatch(/damaged/); expect(end.at(50, 60)[2]).toBeGreaterThan(150);
     const { toEmbeddable } = await import('../src/tools/convert/images-to-pdf'); expect((await toEmbeddable('a.jpg', join(b.slice(0, cut), b.slice(to)))).bytes.filter((x, i, a) => x === 0xff && a[i + 1] === 0xd3)).toHaveLength(4);
   });
+  it('a page picture says what is wrong with a photo, and names a document it cannot draw', async () => {
+    const whole = pngFile(new Uint8Array(3 * 40 * 40 + 40), 40, 40, 8, 2), good = await kit.renderPage(whole, 1, 20); expect(good).toMatchObject({ ok: true, notes: [] });
+    const jpg = Uint8Array.from(file('photos/cut.jpg')), r = await kit.renderPage(jpg, 1, 20); expect(r.ok && r.notes[0]).toMatch(/cut short|damaged/);
+    const { zipSync, strToU8 } = await import('fflate'), word = zipSync({ '[Content_Types].xml': strToU8('<Types/>'), 'word/document.xml': strToU8('<w:document/>') });
+    const w = await kit.renderPage(word, 1, 100); expect(!w.ok && w.error).toMatchObject({ code: 'unsupported', message: expect.stringMatching(/Word.*only a PDF or a picture can be drawn/) });
+    const x = await kit.renderPage(new Uint8Array(400).fill(7), 1, 100); expect(!x.ok && x.error.message).not.toMatch(/readText/);
+  });
   it('an AVIF put together more loosely than the decoder wants opens all the same', async () => {
     const b = Uint8Array.from(file('photos/p3.avif')), full = await open(b), at = (t: string) => { const i = b.findIndex((_, k) => String.fromCharCode(...b.subarray(k, k + 4)) === t); expect(i).toBeGreaterThan(0); return i; };
     b.set(chars('free'), at('pixi')); const p = await open(b); expect([p.width, p.height, p.at(5, 5)]).toEqual([full.width, full.height, full.at(5, 5)]);
