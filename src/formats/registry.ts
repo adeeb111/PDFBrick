@@ -74,6 +74,7 @@ export const FORMATS: Format[] = [
   { id: 'mesh', name: '3D models (STL, OBJ, GLB)', exts: ['stl', 'obj', 'glb'], into: 'Viewer', route: 'special', pack: 'packMedia', what: 'Turn it, then put its picture in a page', binary: true },
   { id: 'dxf', name: 'CAD drawings (DXF)', exts: ['dxf'], into: 'Draw', route: 'special', pack: 'packMedia', what: 'Lines, shapes and text you can edit' },
   { id: 'dicom', name: 'Medical images (DICOM)', exts: ['dcm', 'dicom'], into: 'Viewer', route: 'special', pack: 'packMedia', what: 'Brightness, contrast and fields; patient details hidden; not for diagnosis', binary: true },
+  { id: 'heic', name: 'iPhone photos (HEIC)', exts: ['heic', 'heif', 'hif'], into: 'Viewer', route: 'special', pack: 'packMedia', what: 'The photo the right way up, with its camera, date and place; it can go into a drawing', binary: true },
   { id: 'psd', name: 'Photoshop', exts: ['psd', 'psb'], into: 'Viewer', route: 'special', pack: 'packMedia', what: 'The flattened picture (8 and 16-bit RGB, grey and CMYK) and the layer names', magic: ['38425053'] },
   { id: 'raw', name: 'Camera RAW', exts: ['cr2', 'cr3', 'nef', 'nrw', 'arw', 'srf', 'sr2', 'dng', 'orf', 'rw2', 'raf', 'pef', 'srw', '3fr', 'iiq', 'erf', 'kdc', 'mrw', 'x3f'], into: 'Viewer', route: 'special', pack: 'packMedia', what: 'The camera\'s own preview and its details', binary: true },
   { id: 'notebook', name: 'Jupyter notebooks', exts: ['ipynb'], into: 'Write', route: 'special', pack: 'packDev', what: 'Text, code and results as a document; nothing is run', starts: ['{'] },
@@ -85,6 +86,8 @@ export const FORMATS: Format[] = [
 
 /** Every extension, for the open dialog and the desktop app's file list. */
 export const ALL_EXTS = FORMATS.flatMap(f => f.exts);
+/** What a file picker for photos offers: every kind the kit opens. */
+export const PHOTO_ACCEPT = ['image/jpeg', 'image/png', 'image/webp', 'image/gif', 'image/avif', 'image/heic', 'image/heif', 'image/tiff', ...['png', 'jpg', 'jpeg', 'webp', 'gif', 'avif', 'tif', 'tiff', ...FORMATS.filter(f => ['heic', 'psd', 'raw'].includes(f.id)).flatMap(f => f.exts)].map(e => `.${e}`)].join();
 /** The extensions Explorer's right-click menu offers PDFBrick for (not plain text and code: every PC has thousands). */
 export const MENU_EXTS = FORMATS.filter(f => f.menu !== false).flatMap(f => f.exts);
 /** Extensions too general to say what a file is (.xml can be anything): these open only when the contents name one of
@@ -137,21 +140,24 @@ export const routeOf = (name: string): Route | null => formatOf(name)?.route ?? 
 const hex = (b: Uint8Array, n: number) => Array.from(b.subarray(0, n), x => x.toString(16).padStart(2, '0')).join('');
 
 /** The names inside a ZIP, read from its central directory (nothing is unpacked); null when it is not a readable ZIP. */
-export function zipNames(b: Uint8Array): string[] | null {
+export const zipNames = (b: Uint8Array): string[] | null => zipDirectory(b)?.names ?? null;
+/** The same, and whether a part is locked with a password. */
+export function zipDirectory(b: Uint8Array): { names: string[]; locked: boolean } | null {
   const dv = new DataView(b.buffer, b.byteOffset, b.byteLength);
   // the end record is in the last 64 KB + 22 bytes
   let end = -1;
   for (let i = b.length - 22; i >= Math.max(0, b.length - 65557); i--) if (dv.getUint32(i, true) === 0x06054b50) { end = i; break; }
   if (end < 0) return null;
   const count = dv.getUint16(end + 10, true); let at = dv.getUint32(end + 16, true);
-  const out: string[] = [], dec = new TextDecoder();
+  const out: string[] = [], dec = new TextDecoder(); let locked = false;
   for (let k = 0; k < count && k < 20000; k++) {
-    if (at + 46 > b.length || dv.getUint32(at, true) !== 0x02014b50) return out.length ? out : null;
+    if (at + 46 > b.length || dv.getUint32(at, true) !== 0x02014b50) return out.length ? { names: out, locked } : null;
+    if (dv.getUint16(at + 8, true) & 1) locked = true;
     const n = dv.getUint16(at + 28, true), x = dv.getUint16(at + 30, true), c = dv.getUint16(at + 32, true);
     out.push(dec.decode(b.subarray(at + 46, at + 46 + n)));
     at += 46 + n + x + c;
   }
-  return out;
+  return { names: out, locked };
 }
 
 /** Whether a ZIP starts as an OpenDocument file does: a first part named mimetype, stored as it is, that names an

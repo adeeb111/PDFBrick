@@ -15,7 +15,7 @@ export async function ownPdf(name: string, bytes: Uint8Array, /** hidden slides 
   // a file protected with a password is an encrypted container, not a zip: said plainly, never "damaged"
   if (!bytes.length) throw new Error(t('{name} could not be opened: the file is empty.', { name }));
   if (/\.(docx|pptx|ppsx|xlsx|xlsm)$/i.test(name) && bytes[0] === 0xd0 && bytes[1] === 0xcf && bytes[2] === 0x11 && bytes[3] === 0xe0) throw new Error(t('{name} is protected with a password. Open it in Office, remove the password, and convert it again.', { name }));
-  (await import('../formats/open')).checkContents({ name: name.replace(/\.ppsx$/i, '.pptx'), bytes });
+  await (await import('../formats/open')).checkContents({ name: name.replace(/\.ppsx$/i, '.pptx'), bytes });
   const notes: string[] = [];
   if (/\.(docx|pptx|ppsx)$/i.test(name)) {
     const { officeLosses, pdfLossNote } = await import('./losses');

@@ -2,7 +2,7 @@
 // detective, XFA forms): a small file can unpack to gigabytes, and these must never try to.
 import { PDFArray, PDFDict, PDFName, PDFNumber, PDFRawStream, decodePDFRawStream, type PDFStream } from 'pdf-lib';
 import { Inflate, Unzlib } from 'fflate';
-import { t } from '../i18n/i18n';
+import { t } from '../i18n/say';
 
 /** What a stream made in this session holds, unpacked: one pdf-lib packs as it writes (a box drawn over a mark) gives
  *  its packed bytes from getContents, which read as content are noise (and once kept a page's scan from ending). */

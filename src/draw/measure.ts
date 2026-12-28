@@ -23,4 +23,6 @@ export const helvetica: Measure = (text, size, bold) => {
 let measure: Measure = helvetica;
 /** Measures with another font from here on; with nothing given, Helvetica again. */
 export function useMeasure(m?: Measure) { measure = m ?? helvetica; }
+/** Does one thing (not one that waits) with another font's widths, then measures as before. */
+export function measuredBy<T>(m: Measure | undefined, f: () => T): T { const was = measure; if (m) measure = m; try { return f(); } finally { measure = was; } }
 export const textWidth = (text: string, size: number, bold = true): number => measure(text, size, bold);

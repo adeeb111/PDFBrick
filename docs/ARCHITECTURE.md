@@ -17,6 +17,15 @@ A tool never edits the open file. It gives the Document Controller (`src/core/co
 in, new bytes out. The controller runs it on a copy, checks that the result opens, and keeps it as a new revision. Undo
 goes back one revision. The renderer (`src/engine/pdfium.ts`) only reads the current revision.
 
+## The kit: reading, photos and diagrams without a window
+
+`kit/` is the part of PDFBrick that needs no window: `identify`, `readText`, `renderPage`, `draw`, `photoInfo`,
+`openPhoto` and a PDF reader for a program that indexes documents. The app calls it through `src/app/kit.ts`, in a worker
+of its own; `npm run kit` builds the same code into one folder (`kit/dist`) that runs in Node 22 on Linux and in a page.
+`kit/src/types.ts` is what goes in and out (fields are added, never renamed), `client.ts` the limits and stopping,
+`work.ts` loads each reader when it is first used. It uses the modules in `src/`, which is why those it reaches may not
+touch the window and take `t()` from `src/i18n/say.ts`. A test fails when the app does not use one of its functions.
+
 ## Undo, redo and earlier versions
 
 Every change to a PDF is a revision kept by the Document Controller, so Ctrl+Z goes back one change at a time and Ctrl+Y

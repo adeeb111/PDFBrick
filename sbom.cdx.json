@@ -2,10 +2,10 @@
   "$schema": "http://cyclonedx.org/schema/bom-1.5.schema.json",
   "bomFormat": "CycloneDX",
   "specVersion": "1.5",
-  "serialNumber": "urn:uuid:0157448e-bf20-4b83-9fe3-cf7578e2f4b5",
+  "serialNumber": "urn:uuid:86e8e394-0b73-4c16-b59f-1769d293c5fe",
   "version": 1,
   "metadata": {
-    "timestamp": "2026-12-25T22:44:04.760Z",
+    "timestamp": "2026-12-28T06:27:20.907Z",
     "lifecycles": [
       {
         "phase": "build"
@@ -889,6 +889,100 @@
         {
           "license": {
             "id": "MIT"
+          }
+        }
+      ]
+    },
+    {
+      "bom-ref": "@jsquash/avif@2.1.1",
+      "type": "library",
+      "name": "@jsquash/avif",
+      "version": "2.1.1",
+      "scope": "required",
+      "author": "Jamie Sinclair",
+      "description": "Wasm AVIF encoder and decoder supporting the browser. Repackaged from Squoosh App.",
+      "purl": "pkg:npm/%40jsquash/avif@2.1.1",
+      "properties": [
+        {
+          "name": "cdx:npm:package:path",
+          "value": "node_modules/@jsquash/avif"
+        }
+      ],
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://registry.npmjs.org/@jsquash/avif/-/avif-2.1.1.tgz"
+        },
+        {
+          "type": "vcs",
+          "url": "git+https://github.com/jamsinclair/jSquash.git"
+        },
+        {
+          "type": "website",
+          "url": "https://github.com/jamsinclair/jSquash#readme"
+        },
+        {
+          "type": "issue-tracker",
+          "url": "https://github.com/jamsinclair/jSquash/issues"
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA-512",
+          "content": "2cc4717747cc81f08bb686c3874fec15824c3224494cd6121045af443297940799d3cb77808e55fb5b61213d178d727e4951bb66e83d0745cfcb1d138b955134"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "Apache-2.0"
+          }
+        }
+      ]
+    },
+    {
+      "bom-ref": "@jsquash/webp@1.5.0",
+      "type": "library",
+      "name": "@jsquash/webp",
+      "version": "1.5.0",
+      "scope": "required",
+      "author": "Jamie Sinclair",
+      "description": "Wasm webp encoder and decoder supporting the browser. Repackaged from Squoosh App.",
+      "purl": "pkg:npm/%40jsquash/webp@1.5.0",
+      "properties": [
+        {
+          "name": "cdx:npm:package:path",
+          "value": "node_modules/@jsquash/webp"
+        }
+      ],
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://registry.npmjs.org/@jsquash/webp/-/webp-1.5.0.tgz"
+        },
+        {
+          "type": "vcs",
+          "url": "git+https://github.com/jamsinclair/jSquash.git"
+        },
+        {
+          "type": "website",
+          "url": "https://github.com/jamsinclair/jSquash#readme"
+        },
+        {
+          "type": "issue-tracker",
+          "url": "https://github.com/jamsinclair/jSquash/issues"
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA-512",
+          "content": "2a080ba23d8c9d149f22a4de29ed4499b9634d7dafb95ee687bf64f3d3c22f5a72aa20d42dc3ccd4be3bb70c57b748646faf05ef46d788bdf5331b2ea19b4a17"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "Apache-2.0"
           }
         }
       ]
@@ -3224,6 +3318,53 @@
       ]
     },
     {
+      "bom-ref": "libheif-js@1.23.7",
+      "type": "library",
+      "name": "libheif-js",
+      "version": "1.23.7",
+      "scope": "required",
+      "author": "Kiril Vatev",
+      "description": "Emscripten distribution of libheif for Node.JS and the browser",
+      "purl": "pkg:npm/libheif-js@1.23.7",
+      "properties": [
+        {
+          "name": "cdx:npm:package:path",
+          "value": "node_modules/libheif-js"
+        }
+      ],
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://registry.npmjs.org/libheif-js/-/libheif-js-1.23.7.tgz"
+        },
+        {
+          "type": "vcs",
+          "url": "git+https://github.com/catdad-experiments/libheif-js.git"
+        },
+        {
+          "type": "website",
+          "url": "https://github.com/catdad-experiments/libheif-js#readme"
+        },
+        {
+          "type": "issue-tracker",
+          "url": "https://github.com/catdad-experiments/libheif-js/issues"
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA-512",
+          "content": "8d7db951cdd661f206df0dc524030e22c5be1f599b9e371303d4b413e6b6ef6a3858a40d8140573215a93c58a3bf0cc75360f49ca56e371d33258e2a624d1dc2"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "LGPL-3.0"
+          }
+        }
+      ]
+    },
+    {
       "bom-ref": "locate-character@3.0.0",
       "type": "library",
       "name": "locate-character",
@@ -4865,6 +5006,8 @@
         "@embedpdf/pdfium@2.15.1",
         "@fontsource-variable/inter@5.3.0",
         "@formulajs/formulajs@4.6.1",
+        "@jsquash/avif@2.1.1",
+        "@jsquash/webp@1.5.0",
         "@pdf-lib/fontkit@1.1.1",
         "@tauri-apps/api@2.13.0",
         "@tauri-apps/plugin-dialog@2.9.0",
@@ -4878,6 +5021,7 @@
         "hyparquet@1.33.2",
         "imagetracerjs@1.2.6",
         "jsqr@1.4.0",
+        "libheif-js@1.23.7",
         "marked@15.0.12",
         "mp4-muxer@5.2.2",
         "node-forge@1.4.5",
@@ -4987,6 +5131,18 @@
       "ref": "@jridgewell/remapping@2.3.5",
       "dependsOn": [
         "@jridgewell/gen-mapping@0.3.13"
+      ]
+    },
+    {
+      "ref": "@jsquash/avif@2.1.1",
+      "dependsOn": [
+        "wasm-feature-detect@1.10.1"
+      ]
+    },
+    {
+      "ref": "@jsquash/webp@1.5.0",
+      "dependsOn": [
+        "wasm-feature-detect@1.10.1"
       ]
     },
     {
@@ -5246,6 +5402,10 @@
     },
     {
       "ref": "jstat@1.9.6",
+      "dependsOn": []
+    },
+    {
+      "ref": "libheif-js@1.23.7",
       "dependsOn": []
     },
     {

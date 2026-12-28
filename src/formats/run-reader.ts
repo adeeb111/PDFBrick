@@ -9,6 +9,7 @@ export const READ_LIMIT_MS = 60_000;
 /** The file being read now (set by the opener): its Cancel stops the worker. */
 let current: AbortSignal | undefined;
 export const readingWith = (s: AbortSignal | undefined) => { current = s; };
+export const readingSignal = () => current;
 
 export async function runReader<K extends ReaderId>(id: K, bytes: Uint8Array, name: string, limitMs = READ_LIMIT_MS): Promise<ReaderOut<K>> {
   if (typeof Worker === 'undefined') {

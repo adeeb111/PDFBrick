@@ -3,7 +3,7 @@
 // the archive's own directory; fflate unpacks each entry into a buffer of exactly that size, so a directory that lies
 // cannot make an entry grow past it.
 import { unzipSync, type Unzipped } from 'fflate';
-import { t } from '../i18n/i18n';
+import { t } from '../i18n/say';
 
 export interface ZipLimits { maxEntry?: number; maxTotal?: number; /** XML and other text, which takes several times its size once read into memory (PB-A11) */ maxText?: number; maxFiles?: number; want?: (name: string) => boolean }
 const MB = 1024 * 1024;

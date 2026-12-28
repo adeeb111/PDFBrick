@@ -2,9 +2,6 @@
 // needs the page (no DOM), so they run away from it: a hostile or broken file cannot freeze the window or reach it.
 import { readMesh } from './mesh';
 import { readDicom } from './dicom';
-import { readPsd } from './psd';
-import { jpegsIn } from './raw';
-import { readTiffExif } from './exif';
 import { readSav, readDta } from './stats';
 import { readMobi } from './mobi';
 import { readParquet } from './parquet';
@@ -53,8 +50,6 @@ export function gedcomText(b: Uint8Array): string {
 export const READERS = {
   mesh: (b: Uint8Array, name: string) => readMesh(name, b),
   dicom: (b: Uint8Array) => readDicom(b),
-  psd: (b: Uint8Array) => readPsd(b),
-  raw: (b: Uint8Array) => ({ jpegs: jpegsIn(b), exif: readTiffExif(b) }),
   stats: (b: Uint8Array, name: string) => (/\.z?sav$/i.test(name) ? readSav(b) : readDta(b)),
   mobi: (b: Uint8Array) => readMobi(b),
   parquet: (b: Uint8Array) => readParquet(b),

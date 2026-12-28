@@ -20,6 +20,8 @@ export const useWasm = (load: () => Promise<Uint8Array>) => { wasm = load; };
 export const pdfium = () => (ready ??= (async () => {
   const M = await init({ wasmBinary: await wasm() } as never); M.PDFiumExt_Init(); return M;
 })());
+/** Lets go of PDFium itself, after a file made it fail: what it holds then cannot be trusted. The next call starts anew. */
+export const dropPdfium = () => { ready = null; held = []; };
 
 /* the two documents asked about last, by their keys (two files read in turn, page by page, are not opened again each
    time); one alone when they are large */
@@ -27,20 +29,29 @@ type Open = { key: string; doc: number; ptr: number; size: number };
 let held: Open[] = [];
 const LARGE = 100 << 20;
 
-/** One page's letters, rules and fonts (the file is kept open, by its key, for the next page). */
-export async function readPage(req: Req): Promise<{ page: PageChars; fonts: FontRef[] }> {
+/** A file opened (or still open, by its key), and its number of pages. What cannot be opened throws, a file locked with a
+ *  password saying so. */
+export async function openFile(req: { key: string; bytes?: Uint8Array }): Promise<{ M: Pdfium; doc: number; pages: number }> {
   const M = await pdfium(), P = M.pdfium, malloc = (n: number) => P.wasmExports.malloc(n) as number, free = (p: number) => P.wasmExports.free(p);
   let open = held.find(o => o.key === req.key);
   if (!open) {
     if (!req.bytes) throw new Error('need the file');
     while (held.length > 1 || (held.length && held[0].size + req.bytes.length > LARGE)) { const o = held.shift()!; M.FPDF_CloseDocument(o.doc); free(o.ptr); }
-    const ptr = malloc(req.bytes.length); (P as unknown as { HEAPU8: Uint8Array }).HEAPU8.set(req.bytes, ptr);
+    const ptr = malloc(req.bytes.length); if (!ptr) throw new Error('out of memory');
+    (P as unknown as { HEAPU8: Uint8Array }).HEAPU8.set(req.bytes, ptr);
     const doc = M.FPDF_LoadMemDocument(ptr, req.bytes.length, '');
-    if (!doc) { free(ptr); throw new Error('the file could not be read'); }
+    /* (4: a password is needed) */
+    if (!doc) { const why = M.FPDF_GetLastError(); free(ptr); throw new Error(why === 4 ? 'the file is locked with a password' : 'the file could not be read'); }
     open = { key: req.key, doc, ptr, size: req.bytes.length };
     held.push(open);
   } else if (held[0] === open && held.length > 1) held.reverse();
-  const page = M.FPDF_LoadPage(open.doc, req.page);
+  return { M, doc: open.doc, pages: M.FPDF_GetPageCount(open.doc) };
+}
+
+/** One page's letters, rules and fonts (the file is kept open, by its key, for the next page). */
+export async function readPage(req: Req): Promise<{ page: PageChars; fonts: FontRef[] }> {
+  const { M, doc } = await openFile(req), P = M.pdfium, malloc = (n: number) => P.wasmExports.malloc(n) as number, free = (p: number) => P.wasmExports.free(p);
+  const page = M.FPDF_LoadPage(doc, req.page);
   if (!page) return { page: null, fonts: [] };
   /* (boxes from the shown box's corner: a page whose box does not start at 0,0 has its letters' places shifted) */
   const bb = malloc(16);
@@ -54,28 +65,34 @@ export async function readPage(req: Req): Promise<{ page: PageChars; fonts: Font
   const out: Char[] = [], fonts: FontRef[] = [], fontAt = new Map<string, number>();
   const r = malloc(64), nameBuf = malloc(512);
   try {
+    /* (called straight, without the wrapper's checks round each call: a page has thousands of letters, a dozen calls each) */
+    const X = P.wasmExports as unknown as Record<string, (...a: number[]) => number>, val = P.getValue as (at: number, type: string) => number;
     const n = M.FPDFText_CountChars(tp);
+    let lastObj = 0, lastFont = -1;
     for (let i = 0; i < n; i++) {
       /* (a broken table can give a number past Unicode's last, or half of a pair of UTF-16 surrogates) */
-      const u0 = M.FPDFText_GetUnicode(tp, i), u = u0 > 0x10FFFF || u0 < 0 || (u0 >= 0xD800 && u0 <= 0xDFFF) ? 0xFFFD : u0;
-      const box = M.FPDFText_GetCharBox(tp, i, r, r + 8, r + 16, r + 24);
-      const l = box ? P.getValue(r, 'double') - x0 : 0, rr = box ? P.getValue(r + 8, 'double') - x0 : 0, b = box ? P.getValue(r + 16, 'double') - y0 : 0, t = box ? P.getValue(r + 24, 'double') - y0 : 0;
+      const u0 = X.FPDFText_GetUnicode(tp, i), u = u0 > 0x10FFFF || u0 < 0 || (u0 >= 0xD800 && u0 <= 0xDFFF) ? 0xFFFD : u0;
+      const box = X.FPDFText_GetCharBox(tp, i, r, r + 8, r + 16, r + 24);
+      const l = box ? val(r, 'double') - x0 : 0, rr = box ? val(r + 8, 'double') - x0 : 0, b = box ? val(r + 16, 'double') - y0 : 0, t = box ? val(r + 24, 'double') - y0 : 0;
       /* (no origin: the box's bottom left) */
-      const at = M.FPDFText_GetCharOrigin(tp, i, r, r + 8);
-      const ox = at ? P.getValue(r, 'double') - x0 : l, oy = at ? P.getValue(r + 8, 'double') - y0 : b;
-      M.FPDFText_GetMatrix(tp, i, r + 32);
-      const m = [0, 1, 2, 3].map(k => P.getValue(r + 32 + 4 * k, 'float') as number);
-      const scale = Math.sqrt(Math.abs(m[0] * m[3] - m[1] * m[2])) || 1;
-      /* the font and colour, once for each kind seen */
-      const flags = r + 56, len = M.FPDFText_GetFontInfo(tp, i, nameBuf, 512, flags);
-      const name = len > 1 && len <= 512 ? P.UTF8ToString(nameBuf) : '', weight = M.FPDFText_GetFontWeight(tp, i), fl = P.getValue(flags, 'i32') as number;
-      M.FPDFText_GetFillColor(tp, i, r, r + 4, r + 8, r + 12);
-      const color: [number, number, number] = [P.getValue(r, 'i32') & 255, P.getValue(r + 4, 'i32') & 255, P.getValue(r + 8, 'i32') & 255];
-      const fk = `${name}|${weight}|${fl}|${color.join(',')}`;
-      let font = fontAt.get(fk);
-      if (font === undefined) { font = fonts.length; fontAt.set(fk, font); fonts.push({ name, weight, italic: !!(fl & 64), mono: !!(fl & 1), color }); }
-      out.push({ u, gen: M.FPDFText_IsGenerated(tp, i) ? 1 : 0, err: M.FPDFText_HasUnicodeMapError(tp, i) ? 1 : 0, obj: M.FPDFText_GetTextObject(tp, i) as number,
-        l, r: rr, b, t, ox, oy, size: M.FPDFText_GetFontSize(tp, i) * scale, angle: M.FPDFText_GetCharAngle(tp, i), font });
+      const at = X.FPDFText_GetCharOrigin(tp, i, r, r + 8);
+      const ox = at ? val(r, 'double') - x0 : l, oy = at ? val(r + 8, 'double') - y0 : b;
+      X.FPDFText_GetMatrix(tp, i, r + 32);
+      const scale = Math.sqrt(Math.abs(val(r + 32, 'float') * val(r + 44, 'float') - val(r + 36, 'float') * val(r + 40, 'float'))) || 1;
+      /* the font and colour, once for each kind seen (all of one text object's letters have the same) */
+      const obj = X.FPDFText_GetTextObject(tp, i); let font: number | undefined = obj && obj === lastObj ? lastFont : undefined;
+      if (font === undefined) {
+        const flags = r + 56, len = X.FPDFText_GetFontInfo(tp, i, nameBuf, 512, flags);
+        const name = len > 1 && len <= 512 ? P.UTF8ToString(nameBuf) : '', weight = X.FPDFText_GetFontWeight(tp, i), fl = val(flags, 'i32');
+        X.FPDFText_GetFillColor(tp, i, r, r + 4, r + 8, r + 12);
+        const color: [number, number, number] = [val(r, 'i32') & 255, val(r + 4, 'i32') & 255, val(r + 8, 'i32') & 255];
+        const fk = `${name}|${weight}|${fl}|${color.join(',')}`;
+        font = fontAt.get(fk);
+        if (font === undefined) { font = fonts.length; fontAt.set(fk, font); fonts.push({ name, weight, italic: !!(fl & 64), mono: !!(fl & 1), color }); }
+        lastObj = obj; lastFont = font;
+      }
+      out.push({ u, gen: X.FPDFText_IsGenerated(tp, i) ? 1 : 0, err: X.FPDFText_HasUnicodeMapError(tp, i) ? 1 : 0, obj,
+        l, r: rr, b, t, ox, oy, size: X.FPDFText_GetFontSize(tp, i) * scale, angle: X.FPDFText_GetCharAngle(tp, i), font });
     }
     /* (the size as shown, turned) */
     const h = ph, uh = rot % 2 ? pw : ph;

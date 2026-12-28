@@ -2,7 +2,7 @@
 // to, the date, the text (the HTML version cleaned of scripts, links and remote pictures, or the plain one) and its
 // attachments by name and size. A mailbox also gets a list of its messages, and can go to Sheets as one row each.
 import PostalMime from 'postal-mime';
-import { t, dateTime, plain } from '../i18n/i18n';
+import { t, dateTime, plain } from '../i18n/say';
 import { binaryOf, toBase64 } from '../rebuild/ooxml';
 
 const esc = (s: string) => s.replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]!));

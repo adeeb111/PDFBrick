@@ -68,7 +68,7 @@ FAIL.update({
   'pdf-to-excel': [('"No text was found"', 'The PDF is a scan. Run Make searchable (OCR) first.'),
                    ('"No tables were found"', 'Every line of text went in instead. Columns must line up to be read as a table.')],
   'images-to-pdf': [('"Could not be read"', 'The picture is damaged or cut short. Open and re-save it, then try again.'),
-                    ('iPhone photo refused', 'HEIC photos: export them as JPEG first.')],
+                    ('Too large', 'A photo of more than 100 million pixels is not opened.')],
   'rotate': [('Some pages did not turn', 'Only the pages listed turn. Check the Pages box.')],
   'remove-pages': [('"At least one page"', 'Keep one page, or close the file instead.'),
                    ('"Could not be removed"', 'A form field on those pages could not be taken out, so nothing was removed.')],

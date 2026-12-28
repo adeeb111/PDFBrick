@@ -1,15 +1,18 @@
 // Mermaid flowcharts ("graph TD" / "flowchart LR") into a TopoDraw drawing: boxes and links you
 // can then move and edit. Sequence diagrams are read in sequence.ts; other Mermaid kinds are reported, not guessed.
-import { uid, type DBox, type DLink, type DPage, type Shape } from './model';
-import { crosses, linkRoute, routeCtx, textWidth } from './display';
+import { uid, type Namer } from './base';
+import type { DBox, DLink, DPage, Shape } from './model';
+import { crosses, linkRoute, routeCtx } from './display';
+import { textWidth } from './measure';
 import type { Clip } from './features';
 import { looksLikeSequence, parseSequence, sequenceClip } from './sequence';
-import { t } from '../i18n/i18n';
+import { namedLetter } from '../text/entities';
+import { t } from '../i18n/say';
 
 /** in: the part (subgraph) it stands in */
-export interface MNode { id: string; label: string; shape: Shape; in?: string }
+export interface MNode { id: string; label: string; shape: Shape; in?: string; /** at least this wide */ wide?: number }
 /** hidden: Mermaid's unseen link (~~~): it places the boxes but is not drawn */
-export interface MEdge { a: string; b: string; label?: string; dash?: '' | 'dot'; arrow: '' | 'to' | 'both'; thick?: boolean; hidden?: boolean }
+export interface MEdge { a: string; b: string; label?: string; dash?: '' | 'dash' | 'dot'; arrow: '' | 'to' | 'both'; thick?: boolean; hidden?: boolean }
 export type MDir = 'TD' | 'LR' | 'BT' | 'RL';
 /** A part of the diagram (subgraph … end): its title, its own direction if it has one, and the part it stands in. A
  *  link may start or end at its id. */
@@ -36,15 +39,13 @@ const NAMED = /\s*([\p{L}\p{N}_-]+)@(?=[<xo]?[-=~])/uy;
 const AMP = /\s*&\s*/y;
 
 /** A letter written as its name or number: Mermaid's own #quot; #35; #9829; and HTML's &lt; &#60; &#x3C; &copy;. A name
- *  is read as the browser reads it; a number that is no letter (or half of a pair) stays as written. */
+ *  is read as a browser reads it; a number that is no letter (or half of a pair) stays as written. */
 function entity(all: string, name: string): string {
   const num = /^#x([0-9a-f]+)$/i.exec(name)?.[1], dec = /^#?(\d+)$/.exec(name)?.[1];
   if (num || dec) { const v = num ? parseInt(num, 16) : Number(dec); return v > 0 && v <= 0x10ffff && !(v >= 0xd800 && v <= 0xdfff) ? String.fromCodePoint(v) : all; }
   const known: Record<string, string> = { quot: '"', amp: '&', lt: '<', gt: '>', apos: "'", nbsp: '\u00a0' };
   if (known[name.toLowerCase()]) return known[name.toLowerCase()];
-  if (typeof DOMParser === 'undefined') return all;
-  const v = new DOMParser().parseFromString(`<p>&${name};</p>`, 'text/html').body.textContent ?? '';
-  return v && v !== `&${name};` ? v : all;
+  return namedLetter(name) ?? all;
 }
 export const unquote = (s: string) => s.trim().replace(/^"(.*)"$/s, '$1').replace(/<br\s*\/?>/gi, '\n').replace(/\\(["\\])/g, '$1')
   .replace(/&(#x[0-9a-f]+|#\d+|[a-z][a-z0-9]{1,31});/gi, entity).replace(/#(\d+|[a-z][a-z0-9]{1,31});/gi, entity);
@@ -204,10 +205,10 @@ export function layers(g: { dir?: MDir; nodes: { id: string }[]; edges: { a: str
    wider than the widest box wraps, and the box grows a line for each wrapped line, so no words are cut */
 const wide = /[\u1100-\u115F\u2E80-\uA4CF\uAC00-\uD7A3\uF900-\uFAFF\uFF00-\uFF60]/;
 const across1 = (l: string) => [...l].reduce((w, ch) => w + (wide.test(ch) ? 11 : 6.6), 0);
-function sizeOf(n: MNode): { w: number; h: number } {
+export function sizeOf(n: MNode): { w: number; h: number } {
   const ls = n.label.split('\n'), longest = Math.max(...ls.map(across1));
   if (n.shape === 'circle') { const d = Math.max(56, longest + 22); return { w: d, h: d }; }
-  const w = Math.max(84, Math.min(220, longest + 26)), rows = (room: number) => ls.reduce((c, l) => c + Math.max(1, Math.ceil(across1(l) / room)), 0);
+  const w = Math.max(84, n.wide ?? 0, Math.min(220, longest + 26)), rows = (room: number) => ls.reduce((c, l) => c + Math.max(1, Math.ceil(across1(l) / room)), 0);
   const lines = rows(w - 26), h = Math.max(36, lines * 15 + 18);
   /* the slanting sides of a diamond or a parallelogram leave less room than a box: long words get a bigger one */
   if (n.shape === 'diamond' && (lines > 1 || ls.some(l => textWidth(l, 11) > w * 0.72))) { const k = Math.max(w, 150); return { w: k, h: Math.max(h, rows(k * 0.5) * 15 * 2 + 10) }; }
@@ -223,15 +224,15 @@ interface Level { rows: Item[][]; dir: MDir; gaps: number[]; w: number; h: numbe
 function rowsOf(items: Item[], edges: { a: string; b: string; label?: string }[], dir: MDir): Level {
   const L = layers({ nodes: items, edges }), rows: Item[][] = Array.from({ length: Math.max(...L.values()) + 1 }, () => []);
   items.forEach(n => rows[L.get(n.id)!].push(n));
-  const at = new Map<string, number>(), index = () => rows.forEach(r => r.forEach((n, i) => at.set(n.id, i)));
-  index();
+  const at = new Map<string, number>();
+  rows.forEach(r => r.forEach((n, i) => at.set(n.id, i)));
   const ups = new Map<string, string[]>(items.map(n => [n.id, []])), downs = new Map<string, string[]>(items.map(n => [n.id, []]));
   for (const e of edges) if (L.get(e.a) !== L.get(e.b)) { ups.get(e.b)!.push(e.a); downs.get(e.a)!.push(e.b); }
   for (let pass = 0; pass < 4; pass++) {
     const order = pass % 2 ? [...rows.keys()].reverse() : [...rows.keys()];
     for (const r of order) {
       const key = new Map(rows[r].map(n => { const ns = (pass % 2 ? downs : ups).get(n.id)!; return [n.id, ns.length ? ns.reduce((s, x) => s + at.get(x)!, 0) / ns.length : at.get(n.id)!]; }));
-      rows[r].sort((a, b) => key.get(a.id)! - key.get(b.id)!); index();
+      rows[r].sort((a, b) => key.get(a.id)! - key.get(b.id)!); rows[r].forEach((n, i) => at.set(n.id, i));
     }
   }
   // side by side, the space between two rows is as wide as the longest words on a link between them
@@ -279,8 +280,8 @@ function titleLines(title: string, room: number): string[] {
 
 /** Places the flowchart around (cx, cy) as boxes and links. Each part is laid out on its own, in its own direction,
  *  and stands in the part round it as one box; a part with a box linked to the outside takes the direction of what is
- *  round it, as Mermaid does. */
-export function mermaidClip(g: MGraph, cx: number, cy: number, color = '#1F5FD6'): Clip {
+ *  round it, as Mermaid does. `name` gives the items their ids. */
+export function mermaidClip(g: MGraph, cx: number, cy: number, color = '#1F5FD6', name: Namer = uid): Clip {
   const ROOT = '', parts = g.parts ?? [], isPart = new Map(parts.map(q => [q.id, q]));
   const parent = new Map<string, string>([...g.nodes, ...parts].map(x => [x.id, x.in ?? ROOT]));
   /* a box or part and everything it stands in, innermost first, the whole diagram last */
@@ -337,19 +338,19 @@ export function mermaidClip(g: MGraph, cx: number, cy: number, color = '#1F5FD6'
   // a part is a see-through frame with its title in its top left corner, under the boxes that stand in it
   for (const id of order.slice(1)) {
     const s = sizes.get(id)!, m = spot.get(id)!;
-    const b: DBox = { id: uid('DB:'), text: '', shape: 'box', x: m.x, y: m.y, w: s.w, h: s.h, color: '#9AA3AF', fill: 'none' };
+    const b: DBox = { id: name('DB:', { part: 'group', of: id, name: isPart.get(id)!.title }), text: '', shape: 'box', x: m.x, y: m.y, w: s.w, h: s.h, color: '#9AA3AF', fill: 'none' };
     boxes.set(id, b); p.boxes.push(b);
-    if (s.title.length) p.texts.push({ id: uid('DT:'), text: s.title.join('\n'), x: m.x - s.w / 2 + 10, y: m.y - s.h / 2 + 17, size: TITLE, b: true });
+    if (s.title.length) p.texts.push({ id: name('DT:', { part: 'label', of: id, name: isPart.get(id)!.title }), text: s.title.join('\n'), x: m.x - s.w / 2 + 10, y: m.y - s.h / 2 + 17, size: TITLE, b: true });
   }
   for (const id of order) for (const { id: k, w, h } of levels.get(id)!.rows.flat()) {
     const n = nodes.get(k); if (!n) continue;
-    const b: DBox = { id: uid('DB:'), text: n.label, shape: n.shape, ...spot.get(k)!, w, h, color };
+    const b: DBox = { id: name('DB:', { part: 'box', of: k, name: n.label }), text: n.label, shape: n.shape, ...spot.get(k)!, w, h, color };
     boxes.set(k, b); p.boxes.push(b);
   }
   // a node linked to itself keeps its loop (the drawing shows it as a small loop)
   for (const e of g.edges) {
     if (e.hidden) continue;
-    const l: DLink = { id: uid('DL:'), a: boxes.get(e.a)!.id, b: boxes.get(e.b)!.id, color: '#16181D', width: e.thick ? 2.5 : 1.5, curve: '', dash: e.dash ?? '', arrow: e.arrow };
+    const l: DLink = { id: name('DL:', { part: 'link', name: e.label ?? '', from: e.a, to: e.b }), a: boxes.get(e.a)!.id, b: boxes.get(e.b)!.id, color: '#16181D', width: e.thick ? 2.5 : 1.5, curve: '', dash: e.dash ?? '', arrow: e.arrow };
     if (e.label) l.label = e.label.replace(/\s*\n\s*/g, ' ');
     p.links.push(l);
   }

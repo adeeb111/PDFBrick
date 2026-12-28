@@ -129,7 +129,7 @@
   {
    "id": "photo-map",
    "label": "Photos on a map",
-   "description": "Places each photo where it was taken, from the GPS your phone or camera saved in it (JPEG; HEIC and camera RAW where the device can read them), joined in the order taken. No background map, so nothing goes online.",
+   "description": "Places each photo where it was taken, from the GPS your phone or camera saved in it (iPhone HEIC, JPEG, camera RAW and more), joined in the order taken. No background map, so nothing goes online.",
    "group": "convert",
    "needsPdf": false,
    "scriptable": false,
@@ -2140,7 +2140,7 @@
   {
    "id": "images-to-pdf",
    "label": "Images to PDF",
-   "description": "Put JPG and PNG pictures into one PDF, one picture per page.",
+   "description": "Put pictures (JPG, PNG, iPhone HEIC and more) into one PDF, one picture per page.",
    "group": "convert",
    "needsPdf": false,
    "scriptable": true,

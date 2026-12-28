@@ -2,6 +2,9 @@
 // drawing) as Markdown: tables and lists of what is in them, from the readers PDFBrick opens them with.
 import { t, tn } from '../i18n/i18n';
 import { runReader } from './run-reader';
+import { photoKind } from './photo-kind';
+import { RAW } from './raw';
+import { photoJpeg } from '../app/photo';
 import type { In } from './to-markdown';
 import type { DPage } from '../draw/model';
 
@@ -50,10 +53,8 @@ export async function dataMarkdown(f: In, ext: string, table: (rows: string[][])
 /** A picture as one the picture readers know: a Photoshop file's flat picture, a RAW photo's own preview, a drawing drawn. */
 export async function plainPicture(f: In, ext: string): Promise<{ file: In; said?: string }> {
   const name = f.name.replace(/\.[^.]+$/, '.png'), png = (c: HTMLCanvasElement) => new Promise<In>((ok, no) => c.toBlob(async b => (b ? ok({ name, bytes: new Uint8Array(await b.arrayBuffer()) }) : no(new Error(t('the picture is damaged or cut short')))), 'image/png'));
-  if (ext === 'psd' || ext === 'psb') {
-    const p = await runReader('psd', f.bytes, f.name); if (!p.rgba) throw new Error(t(p.why || 'the picture is damaged or cut short'));
-    const c = document.createElement('canvas'); c.width = p.w; c.height = p.h; c.getContext('2d')!.putImageData(new ImageData(new Uint8ClampedArray(p.rgba), p.w, p.h), 0, 0); return { file: await png(c) };
-  }
+  const kind = photoKind(f.bytes);
+  if (kind && !['png', 'jpeg', 'webp', 'gif'].includes(kind)) return { file: { name: name.replace(/png$/, 'jpg'), bytes: await photoJpeg(f.bytes) } };
   if (ext === 'svg') {
     const { decodeText } = await import('./registry'), text = decodeText(f.bytes), d = new DOMParser().parseFromString(text, 'image/svg+xml'), said = [...d.querySelectorAll('text')].map(e => line(e.textContent ?? '')).filter(Boolean).map(s => `- ${s}\n`).join('');
     const url = URL.createObjectURL(new Blob([text], { type: 'image/svg+xml' })), img = new Image();
@@ -62,10 +63,7 @@ export async function plainPicture(f: In, ext: string): Promise<{ file: In; said
       const g = c.getContext('2d')!; g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.drawImage(img, 0, 0, c.width, c.height); return { file: await png(c), said };
     } catch { throw new Error(t('the picture is damaged or cut short')); } finally { URL.revokeObjectURL(url); }
   }
-  if (!/^(png|jpe?g|jfif|webp|gif|bmp|avif|ico|hei[cf])$/.test(ext)) {
-    const { jpegs } = await runReader('raw', f.bytes, f.name); if (!jpegs[0]) throw new Error(t('there is no preview picture in this RAW photo'));
-    return { file: { name: name.replace(/png$/, 'jpg'), bytes: f.bytes.slice(jpegs[0].at, jpegs[0].at + jpegs[0].len) } };
-  }
+  if (RAW.test(f.name)) throw new Error(t('there is no preview picture in this RAW photo'));
   return { file: f };
 }
 /** OpenDocument slides: a heading for each, and its words in their order. */

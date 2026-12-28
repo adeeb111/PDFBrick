@@ -5,6 +5,10 @@
 import { t, tn } from '../i18n/i18n';
 import { toast } from '../app/dom';
 import { TEXT_EXTS } from './documents';
+import { photoKind } from './photo-kind';
+import { pngSize } from './png';
+import { kit } from '../app/kit';
+import { photoError } from '../app/photo';
 
 type F = { name: string; bytes: Uint8Array; path?: string; stamp?: string };
 /* (a Dockerfile has no ending: its name says what it is) */
@@ -82,36 +86,25 @@ export async function openMore(f: F): Promise<boolean> {
 }
 function note(P: typeof import('./passport'), f: F, kind: string, into: string, left: string[]) { const rep = P.newPassport(f, kind); rep.into = into; rep.left.push(...left); P.keepPassport(rep); }
 
-/** The most pixels a picture may have to be opened as PNG (a 108-megapixel phone photo still opens). */
-const MAX_PIXELS = 120e6;
-/** Width and height from the first bytes of a GIF, BMP, WebP or AVIF; null when they do not say. */
+/** The most pixels a picture may have to be opened as PNG. */
+const MAX_PIXELS = 100e6;
+/** Width and height from the first bytes of a BMP or ICO; null when they do not say. */
 export function sizeOf(b: Uint8Array): { w: number; h: number } | null {
-  const v = new DataView(b.buffer, b.byteOffset, b.byteLength), is = (at: number, s: string) => [...s].every((c, i) => b[at + i] === c.charCodeAt(0)), u24 = (i: number) => b[i] | (b[i + 1] << 8) | (b[i + 2] << 16);
   if (b.length < 30) return null;
-  if (is(0, 'GIF')) return { w: v.getUint16(6, true), h: v.getUint16(8, true) };
-  if (is(0, 'BM')) return { w: Math.abs(v.getInt32(18, true)), h: Math.abs(v.getInt32(22, true)) };
-  if (is(0, 'RIFF') && is(8, 'WEBP')) {
-    if (is(12, 'VP8X')) return { w: 1 + u24(24), h: 1 + u24(27) };
-    if (is(12, 'VP8L')) { const n = v.getUint32(21, true); return { w: 1 + (n & 0x3fff), h: 1 + ((n >>> 14) & 0x3fff) }; }
-    return is(12, 'VP8 ') ? { w: v.getUint16(26, true) & 0x3fff, h: v.getUint16(28, true) & 0x3fff } : null;
-  }
+  const v = new DataView(b.buffer, b.byteOffset, b.byteLength);
+  if (b[0] === 0x42 && b[1] === 0x4d) return { w: Math.abs(v.getInt32(18, true)), h: Math.abs(v.getInt32(22, true)) };
   /* ICO: the largest of its pictures (a PNG inside says its own size; 0 in the directory means 256) */
-  if (b[0] === 0 && b[1] === 0 && b[2] === 1 && b[3] === 0) {
-    let big: { w: number; h: number } | null = null;
-    for (let k = 0, n = v.getUint16(4, true); k < n && 6 + 16 * k + 16 <= b.length; k++) {
-      const e = 6 + 16 * k, at = v.getUint32(e + 12, true);
-      const s = at + 24 <= b.length && b[at] === 0x89 && is(at + 1, 'PNG') ? { w: v.getUint32(at + 16), h: v.getUint32(at + 20) } : { w: b[e] || 256, h: b[e + 1] || 256 };
-      if (!big || s.w * s.h > big.w * big.h) big = s;
-    }
-    return big;
+  let big: { w: number; h: number } | null = null;
+  if (b[0] === 0 && b[1] === 0 && b[2] === 1 && b[3] === 0) for (let k = 0, n = v.getUint16(4, true); k < n && 6 + 16 * k + 16 <= b.length; k++) {
+    const e = 6 + 16 * k, at = v.getUint32(e + 12, true), s = at + 24 <= b.length && b[at] === 0x89 && b[at + 1] === 0x50 ? pngSize(b.subarray(at)) : { w: b[e] || 256, h: b[e + 1] || 256 };
+    if (!big || s.w * s.h > big.w * big.h) big = s;
   }
-  /* AVIF: the largest size any of its parts gives */
-  let best: { w: number; h: number } | null = null;
-  if (is(4, 'ftyp')) for (let i = 8; i + 16 <= Math.min(b.length, 65536); i++) if (is(i, 'ispe')) { const w = v.getUint32(i + 8), h = v.getUint32(i + 12); if (!best || w * h > best.w * best.h) best = { w, h }; }
-  return best;
+  return big;
 }
-/** A picture the browser can show (WebP, GIF's first frame, BMP, AVIF, ICO) as PNG bytes. */
+/** A picture as PNG bytes: WebP, AVIF and GIF (its first picture) opened by the kit; BMP and ICO, which every browser
+ *  shows, drawn by it. */
 async function toPng(bytes: Uint8Array): Promise<Uint8Array> {
+  if (photoKind(bytes)) { const r = await kit.openPhoto(bytes); if (!r.ok) throw photoError(r.error); return r.png!; }
   /* its size is read before it is drawn: past this the window can run out of memory */
   const s = sizeOf(bytes);
   if (s && s.w * s.h > MAX_PIXELS) throw new Error(t('the picture is too large ({w} × {h} pixels)', { w: s.w, h: s.h }));

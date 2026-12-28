@@ -1,6 +1,6 @@
 // The pictures of a file made into Markdown: kept as files beside the text, as they are or smaller. 4 bits a dot is 16
 // greys, 1 bit is black or white. Each choice says its real size (markdown-window.ts), so it is picked by what it gives.
-import { zlibSync } from 'fflate';
+import { pngFile } from './png';
 
 export interface MdPic { bytes: Uint8Array; type: string; alt: string }
 export type PicStyle = 'none' | 'keep' | 'small' | 'gray' | 'bw';
@@ -38,12 +38,8 @@ export function greyPng(grey: Uint8Array, w: number, h: number, bits: 1 | 4, cut
     const g = grey[y * w + x], at = y * (row + 1) + 1;
     if (bits === 1) { if (g >= cut) raw[at + (x >> 3)] |= 128 >> (x & 7); } else raw[at + (x >> 1)] |= Math.round(g / 17) << (x & 1 ? 0 : 4);
   }
-  const part = (name: string, d: Uint8Array) => { const b = new Uint8Array(12 + d.length), v = new DataView(b.buffer); v.setUint32(0, d.length); for (let i = 0; i < 4; i++) b[4 + i] = name.charCodeAt(i); b.set(d, 8); v.setUint32(8 + d.length, crc(b.subarray(4, 8 + d.length))); return b; };
-  const head = new Uint8Array(13), v = new DataView(head.buffer); v.setUint32(0, w); v.setUint32(4, h); head[8] = bits;
-  const all = [new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10]), part('IHDR', head), part('IDAT', zlibSync(raw, { level: 9 })), part('IEND', new Uint8Array())], out = new Uint8Array(all.reduce((n, a) => n + a.length, 0));
-  let at = 0; for (const a of all) { out.set(a, at); at += a.length; } return out;
+  return pngFile(raw, w, h, bits, 0, 9);
 }
-const crc = (b: Uint8Array) => { let c = ~0; for (const x of b) { c ^= x; for (let k = 0; k < 8; k++) c = (c >>> 1) ^ (c & 1 ? 0xedb88320 : 0); } return ~c >>> 0; };
 /** Where dark ends and light begins in this picture (Otsu): the ink of a faint page is still ink. */
 export function cutOf(grey: Uint8Array): number {
   const n = new Array<number>(256).fill(0); let sum = 0; for (const g of grey) { n[g]++; sum += g; }

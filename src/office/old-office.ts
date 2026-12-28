@@ -1,10 +1,8 @@
 // Files of Office 97 to 2003 (.doc, .xls, .ppt) as today's (.docx, .xlsx, .pptx), made on this computer by PDFBrick's own
 // readers: no Office is needed and nothing in the file is run. What a reader does not carry over is named.
 import { t } from '../i18n/i18n';
-
-export class Locked extends Error { constructor() { super('it is protected with a password: open it in Office and save it without one'); } }
-/** The new file, and what the old one had that is not in it. */
-export interface Old { bytes: Uint8Array; left: string[] }
+import { Locked, type Old } from './old-locked';
+export { Locked, type Old };
 
 const NEW: Record<string, 'docx' | 'xlsx' | 'pptx'> = { doc: 'docx', dot: 'docx', xls: 'xlsx', xlt: 'xlsx', ppt: 'pptx', pps: 'pptx', pot: 'pptx' };
 const endOf = (n: string) => (/\.([a-z]+)$/i.exec(n)?.[1] ?? '').toLowerCase();

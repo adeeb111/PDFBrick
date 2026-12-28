@@ -10,6 +10,7 @@ export const RTL = new Set<Lang>(['ar']);
 
 /** A translation: one wording, or one per plural form (Intl.PluralRules: zero, one, two, few, many, other). */
 export type Entry = string | Partial<Record<Intl.LDMLPluralRule, string>>;
+export interface Words { lang: Lang; table: Record<string, Entry> }
 let lang: Lang = 'en';
 let table: Record<string, Entry> = {};
 let plural = new Intl.PluralRules('en');
@@ -46,6 +47,11 @@ export const timeOfDay = (at: number | Date, o: Intl.DateTimeFormatOptions = { t
 
 /** Puts a language and its table in place. */
 export function useTable(l: Lang, t: Record<string, Entry>) { lang = l; table = t; plural = new Intl.PluralRules(l); }
+
+/** Does one thing (not one that waits) in another language's words, then goes on in the ones there were. */
+export function inWords<T>(w: Words | undefined, f: () => T): T { if (!w) return f(); const was = [lang, table] as const; try { useTable(w.lang, w.table); return f(); } finally { useTable(...was); } }
+/** The chosen language with its words for these sentences only, to hand to the kit's worker. */
+export const wordsOf = (english: readonly string[]): Words => ({ lang, table: Object.fromEntries(english.flatMap(k => (table[k] === undefined ? [] : [[k, table[k]]]))) });
 
 /** A value put into a sentence (a file name, a person's name, an address) in a right-to-left language is wrapped in
  *  first-strong isolates (U+2068 ... U+2069): a Latin file name inside an Arabic sentence then keeps its own order, and

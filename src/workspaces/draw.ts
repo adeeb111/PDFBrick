@@ -1110,7 +1110,8 @@ async function askFromText() {
 async function askMermaid() {
   const { askForm } = await import('../app/form');
   const v = await askForm(t('Diagram from Mermaid'), [{ k: 'area', id: 'src', label: t('Mermaid text'), rows: 10, mono: true, value: ui.lastMermaid, placeholder: 'graph TD\n  A[Start] --> B{Check}\n  B -->|yes| C[Done]' }], t('Add to page'),
-    t('Paste a Mermaid flowchart or sequence diagram. Each box and link becomes a drawing item you can move and edit. Pasting Mermaid text straight onto the page works too.'));
+    t('Paste a Mermaid flowchart or sequence diagram. Each box and link becomes a drawing item you can move and edit. Pasting Mermaid text straight onto the page works too.'),
+    { show: async (value, stop) => (await import('../draw/picture-ui')).mermaidPicture(value('src'), stop) });
   if (v) await insertMermaid(String(v.src));
 }
 async function insertMermaid(text: string) {

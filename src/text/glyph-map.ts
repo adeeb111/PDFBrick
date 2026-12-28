@@ -11,6 +11,8 @@ import { PDFDocument, PDFDict, PDFName, PDFArray, PDFNumber, PDFRef, PDFRawStrea
 import fontkit from './fontkit';
 import { decodeWhole } from '../inspect/stream';
 import { unicodeTable } from './tounicode';
+import { fontFiles, type Fetch } from './font-files';
+export { useOwnFonts } from './font-files';
 
 /** A glyph drawn on a page: its origin in the page's space (points, from the shown box's bottom left), its font, and
  *  its code in that font. */
@@ -361,10 +363,6 @@ const OWNS: [RegExp, string][] = [
   [/^NotoSansGeorgian-Bold/, 'NotoSansGeorgian_700Bold'], [/^NotoSansGeorgian/, 'NotoSansGeorgian_400Regular'],
   [/^NotoSansArmenian-Bold/, 'NotoSansArmenian_700Bold'], [/^NotoSansArmenian/, 'NotoSansArmenian_400Regular'],
 ];
-type Fetch = (file: string) => Promise<Uint8Array | null>;
-const ownFetch: Fetch = async file => {
-  try { const r = await fetch(new URL(`./fonts/${file}.ttf`, location.href).href); return r.ok ? new Uint8Array(await r.arrayBuffer()) : null; } catch { return null; }
-};
 
 /* the advance of each glyph of a font, in thousandths of its size */
 function advances(program: Uint8Array): (gid: number) => number {
@@ -373,14 +371,10 @@ function advances(program: Uint8Array): (gid: number) => number {
   return g => { try { return (f.getGlyph(g).advanceWidth * 1000) / f.unitsPerEm; } catch { return NaN; } };
 }
 
-/* where PDFBrick's own fonts come from: the app's files, or the disk in the tests */
-let ownFonts: Fetch = ownFetch;
-export const useOwnFonts = (f: Fetch) => { ownFonts = f; };
-
 /** The letters each code of a font stands for, or null when they cannot be known: from the file's own font when it
  *  keeps its character map, else from PDFBrick's copy of the same font when every glyph drawn has the file's width in
  *  it (codes there are the font's own glyph numbers). */
-export function lettersOfCodes(f: FontInfo, own: Fetch = ownFonts): Promise<Map<number, string> | null> {
+export function lettersOfCodes(f: FontInfo, own: Fetch = f => fontFiles.own(f)): Promise<Map<number, string> | null> {
   return f.letters ??= (async () => {
     const out = new Map<number, string>();
     if (f.program) {
@@ -406,22 +400,13 @@ export function lettersOfCodes(f: FontInfo, own: Fetch = ownFonts): Promise<Map<
   })();
 }
 
-/* the whole font on this computer that a file's font was made from, by its name (the Windows app only) */
-const installed = async (name: string): Promise<Uint8Array | null> => {
-  if (typeof window === 'undefined' || !('__TAURI_INTERNALS__' in window)) return null;
-  const F = await import('./fonts'), plain = (s: string) => s.replace(/[^\p{L}\p{N}]/gu, '').toLowerCase();
-  const bold = /bold/i.test(name), italic = /italic|oblique/i.test(name), want = plain(name.replace(/[,-](Bold|Italic|Regular|Oblique|MT|PS)+.*$/i, ''));
-  const fam = (await F.listFamilies()).find(x => x.source === 'system' && plain(x.family) === want);
-  return fam ? (await F.loadFace(fam.family, bold, italic))?.bytes ?? null : null;
-};
-
 /** The whole font a file's font is a part of (its glyphs under the same numbers, with the tables that join letters):
  *  PDFBrick's own copy or the one installed, when every glyph drawn has the file's width in it. Null: not here. */
 export function wholeFont(f: FontInfo): Promise<Uint8Array | null> {
   return f.whole ??= (async () => {
     const file = OWNS.find(([re]) => re.test(f.name))?.[1];
     try {
-      const bytes = (file ? await ownFonts(file) : null) ?? await installed(f.name);
+      const bytes = (file ? await fontFiles.own(file) : null) ?? await fontFiles.installed(f.name);
       if (!bytes) return null;
       const adv = advances(bytes), used = [...f.widths.keys()];
       return used.length && used.filter(c => Math.abs(adv(f.gidOf(c)) - f.width(c)) < 1.5).length >= used.length * 0.98 ? bytes : null;

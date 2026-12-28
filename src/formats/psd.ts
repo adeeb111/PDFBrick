@@ -1,13 +1,14 @@
 // Photoshop (.psd, .psb): the flattened picture Photoshop keeps at the end of the file (when "Maximize compatibility"
 // was on, which is the default), and the names of the layers. Layers themselves are not drawn one by one.
 // 8 and 16 bits per channel; RGB, greyscale and CMYK. Read only.
-import { t } from '../i18n/i18n';
+import { t } from '../i18n/say';
+import { MAX_PIXELS } from './pixels';
 
-export interface Psd { w: number; h: number; mode: string; depth: number; layers: string[]; rgba: Uint8ClampedArray | null; why: string }
+export interface Psd { w: number; h: number; mode: string; depth: number; layers: string[]; /** its colour profile */ icc?: Uint8Array; rgba: Uint8ClampedArray | null; why: string }
 const MODES: Record<number, string> = { 0: 'Bitmap', 1: 'Greyscale', 2: 'Indexed', 3: 'RGB', 4: 'CMYK', 7: 'Multichannel', 8: 'Duotone', 9: 'Lab' };
-export const MAX_PIXELS = 100_000_000;
 
-export function readPsd(b: Uint8Array): Psd {
+/** `picture` false: only what it says about itself. */
+export function readPsd(b: Uint8Array, picture = true): Psd {
   const d = new DataView(b.buffer, b.byteOffset, b.byteLength);
   if (b.length < 26 || String.fromCharCode(b[0], b[1], b[2], b[3]) !== '8BPS') throw new Error(t('not a Photoshop file'));
   const ver = d.getUint16(4), big = ver === 2;
@@ -17,7 +18,10 @@ export function readPsd(b: Uint8Array): Psd {
   const u32 = () => { const v = d.getUint32(at); at += 4; return v; };
   const len = () => (big ? (at += 8, Number(d.getBigUint64(at - 8))) : u32());
   at += 4 + d.getUint32(at);                                   /* colour mode data */
-  at += 4 + d.getUint32(at);                                   /* image resources */
+  const resEnd = at + 4 + d.getUint32(at); let icc: Uint8Array | undefined;
+  /* image resources: each a signature, a number, a name and its data, at even places */
+  for (let k = at + 4; k + 12 <= resEnd && resEnd <= b.length;) { const name = (b[k + 6] + 2) & ~1, n = d.getUint32(k + 6 + name), from = k + 10 + name; if (d.getUint16(k + 4) === 1039) icc = b.slice(from, from + n); k = from + n + (n & 1); }
+  at = resEnd;
   // layers and masks: the layer names
   const lmEnd = (() => { const n = len(); return at + n; })();
   const layers: string[] = [];
@@ -47,7 +51,8 @@ export function readPsd(b: Uint8Array): Psd {
     }
   } catch { /* names are a nicety: the picture is still read */ }
   at = lmEnd;
-  const info = { w, h, mode: MODES[mode] ?? `mode ${mode}`, depth, layers: layers.reverse() };   /* top layer first */
+  const info = { w, h, mode: MODES[mode] ?? `mode ${mode}`, depth, icc, layers: layers.reverse() };   /* top layer first */
+  if (!picture) return { ...info, rgba: null, why: '' };
   if (w * h > MAX_PIXELS) return { ...info, rgba: null, why: t('The picture is too big to show here ({w} × {h}).', { w, h }) };
   if (![8, 16].includes(depth) || ![1, 3, 4].includes(mode)) return { ...info, rgba: null, why: t('{mode} at {depth} bits is not shown here; the layer names are listed.', { mode: info.mode, depth }) };
   const comp = d.getUint16(at); at += 2;

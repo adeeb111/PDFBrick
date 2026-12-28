@@ -4,7 +4,7 @@
 // says the same, so styles stay styles. What is not carried over (text boxes, drawings, comments) is said.
 import { zipSync, strToU8 } from 'fflate';
 import { rootStreams } from '../tools/convert/office-doc';
-import { Locked, type Old } from './old-office';
+import { Locked, type Old } from './old-locked';
 import { bareWmf, blipFile, imageDefault } from './metafile';
 
 const esc = (s: string) => s.replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\ufffe\uffff]/g, '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');

@@ -2,6 +2,10 @@ import type { ToolContext } from '../types';
 import { requireDoc, baseName } from '../organize/_shared';
 import { parsePages } from '../../app/form';
 import { t, tn } from '../../i18n/i18n';
+import { kit } from '../../app/kit';
+
+/** The most pixels one picture may have (what a canvas can hold): an A0 page at 300 dpi has 140 million. */
+const MOST_PIXELS = 268_000_000;
 
 export async function run(ctx: ToolContext) {
   const id = requireDoc(ctx), rev = ctx.controller.current(id);
@@ -13,21 +17,25 @@ export async function run(ctx: ToolContext) {
   if (!v) return;
   const pages = parsePages(String(v.pages), rev.pageCount), scale = Number(v.dpi) / 72, fmt = String(v.fmt);
   const files: { name: string; bytes: Uint8Array }[] = [];
-  await ctx.renderer.withDoc(rev.bytes, async (e, doc) => {
-    for (const [k, i] of pages.entries()) {
-      ctx.step?.(k / pages.length, t('Page {page} of {pages}', { page: k + 1, pages: pages.length }));
-      const px = await ctx.renderer.pixels(e, doc, i, scale);
-      const c = document.createElement('canvas'); c.width = px.width; c.height = px.height;
-      const g = c.getContext('2d')!;
-      if (fmt === 'jpeg') { g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); }
-      g.putImageData(new ImageData(px.data, px.width, px.height), 0, 0);
-      const blob = await new Promise<Blob | null>(r => c.toBlob(r, `image/${fmt}`, 0.9));
+  const wide = await ctx.renderer.withDoc(rev.bytes, async (_e, doc) => doc.pages.map(p => p.size.width));
+  for (const [k, i] of pages.entries()) {
+    ctx.step?.(k / pages.length, t('Page {page} of {pages}', { page: k + 1, pages: pages.length }));
+    const large = () => new Error(t('Page {n} is too large to make a picture of at this resolution. Choose a lower one', { n: i + 1 }));
+    const width = Math.max(1, Math.round(wide[i] * scale)), r = await kit.renderPage(rev.bytes, i + 1, width, { timeoutMs: 180_000, maxPixels: MOST_PIXELS });
+    if (!r.ok) throw r.error.code === 'failed' || r.error.code === 'bad-input' ? large() : new Error(r.error.message);
+    // a page made smaller to fit is not the resolution chosen: say so rather than save it
+    if (r.width < width - 1) throw large();
+    let bytes = r.png;
+    if (fmt !== 'png') {
+      const im = await createImageBitmap(new Blob([r.png as BlobPart], { type: 'image/png' })), c = document.createElement('canvas'); c.width = im.width; c.height = im.height;
+      c.getContext('2d')!.drawImage(im, 0, 0); im.close();
+      const blob = await new Promise<Blob | null>(done => c.toBlob(done, `image/${fmt}`, 0.9)); c.width = 0;
       if (blob && blob.type !== `image/${fmt}`) throw new Error(t('This browser cannot make WebP pictures. Choose PNG or JPEG'));
-      // a canvas too large for the browser gives no picture: say so rather than leave the page out of the zip
-      if (!blob) throw new Error(t('Page {n} is too large to make a picture of at this resolution. Choose a lower one', { n: i + 1 }));
-      files.push({ name: `${baseName(ctx.docName())}-p${String(i + 1).padStart(3, '0')}.${fmt === 'jpeg' ? 'jpg' : fmt}`, bytes: new Uint8Array(await blob.arrayBuffer()) });
+      if (!blob) throw large();
+      bytes = new Uint8Array(await blob.arrayBuffer());
     }
-  });
+    files.push({ name: `${baseName(ctx.docName())}-p${String(i + 1).padStart(3, '0')}.${fmt === 'jpeg' ? 'jpg' : fmt}`, bytes });
+  }
   await ctx.saveFiles(files, `${baseName(ctx.docName())}-images.zip`);
   ctx.toast(tn(files.length, 'Saved {n} image.', 'Saved {n} images.'));
 }

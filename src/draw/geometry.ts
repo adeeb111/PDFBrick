@@ -1,6 +1,7 @@
 // Geometry ported from Topogram's TopoDraw: right-angle routing (27zc), edge ports (27z),
 // stroke smoothing and rough-shape snapping (27zf). Rewritten without vis-network.
-import { bbOf, type BB, type DBox, type DLink, type Port } from './model';
+import { bbOf, type BB } from './base';
+import type { DBox, DLink, Port } from './model';
 
 export interface Pt { x: number; y: number }
 const mid = (b: BB): Pt => ({ x: (b.left + b.right) / 2, y: (b.top + b.bottom) / 2 });

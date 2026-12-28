@@ -6,6 +6,7 @@ import { plainPath } from '../core/paths';
 import { esc, toast } from '../app/dom';
 import { csvSafe } from '../office/delimited';
 import { isTauri } from '../app/native';
+import { kit } from '../app/kit';
 import { t, tn, locale } from '../i18n/i18n';
 import { hintBtn } from '../ui/hint';
 import { whereLabel } from '../search/extract';
@@ -516,15 +517,15 @@ function thumbnails(page: HTMLElement, from = 0) {
   }, { root: null, rootMargin: '200px' });
   page.querySelectorAll<HTMLElement>('[data-thumb]').forEach(el => { if (Number(el.dataset.thumb) >= from) io.observe(el); });
 }
-/** A page picture of our own: the renderer's links end when its document is closed, and thumbnails are kept after. */
-async function keepUrl(u: string): Promise<string> { return URL.createObjectURL(await (await fetch(u)).blob()); }
+/** A page of a file that is not open, as a picture (drawn by the kit, beside the pages you look at), and how many it has. */
+async function pagePicture(bytes: Uint8Array, page: number, width: number): Promise<{ url: string; pages: number }> {
+  const r = await kit.renderPage(bytes, page, width, { timeoutMs: 180_000 }); if (!r.ok) throw new Error(r.error.message);
+  return { url: URL.createObjectURL(new Blob([r.png as BlobPart], { type: 'image/png' })), pages: r.pages ?? 1 };
+}
 async function thumbOf(f: Filed): Promise<{ url: string } | null> {
   const { readIndexed } = await import('../search/folders');
   const bytes = await readIndexed(f.e.path);
-  if (/\.pdf$/i.test(f.e.name)) {
-    const { renderer } = await import('../app/state'), id = `thumb:${f.e.path}`;
-    try { await renderer.sync(id, 1, bytes); return { url: await keepUrl(await renderer.page(id, 0, 0.4)) }; } finally { await renderer.close(id); }
-  }
+  if (/\.pdf$/i.test(f.e.name)) return pagePicture(bytes, 1, 320);
   return { url: URL.createObjectURL(new Blob([bytes as BlobPart], { type: /\.png$/i.test(f.e.name) ? 'image/png' : /\.webp$/i.test(f.e.name) ? 'image/webp' : 'image/jpeg' })) };
 }
 
@@ -572,12 +573,9 @@ async function previewHtml(f: Filed): Promise<string> {
   if (/\.(png|jpe?g|webp)$/i.test(name)) { const got = await thumbOf(f); return got ? `<img class="yfprevpic" src="${got.url}" alt="">` : ''; }
   const { readIndexed } = await import('../search/folders');
   if (/\.pdf$/i.test(name)) {
-    const bytes = await readIndexed(f.e.path, { asked: true }), { renderer } = await import('../app/state'), id = `preview:${f.e.path}`;
-    try {
-      const l = await renderer.sync(id, 6, bytes), n = Math.min(6, l.doc.pages.length), urls: string[] = [];
-      for (let k = 0; k < n; k++) urls.push(await keepUrl(await renderer.page(id, k, 0.9)));
-      return `<div class="yfpages">${urls.map((u, k) => `<figure><img src="${u}" alt="${esc(t('Page {n}', { n: k + 1 }))}"><figcaption>${esc(t('Page {n}', { n: k + 1 }))}</figcaption></figure>`).join('')}</div>${l.doc.pages.length > 6 ? `<p class="hint">${esc(t('The first 6 of {n} pages. Open it to see them all.', { n: l.doc.pages.length }))}</p>` : ''}`;
-    } finally { await renderer.close(id); }
+    const bytes = await readIndexed(f.e.path, { asked: true }), pics = [await pagePicture(bytes, 1, 720)], n = pics[0].pages;
+    while (pics.length < Math.min(6, n)) pics.push(await pagePicture(bytes, pics.length + 1, 720));
+    return `<div class="yfpages">${pics.map((p, k) => `<figure><img src="${p.url}" alt="${esc(t('Page {n}', { n: k + 1 }))}"><figcaption>${esc(t('Page {n}', { n: k + 1 }))}</figcaption></figure>`).join('')}</div>${n > 6 ? `<p class="hint">${esc(t('The first 6 of {n} pages. Open it to see them all.', { n }))}</p>` : ''}`;
   }
   if (/\.(html?|xhtml)$/i.test(name)) {
     /* its scripts, and frames that would call another server, are taken out first (web-preview.ts) */
@@ -588,7 +586,9 @@ async function previewHtml(f: Filed): Promise<string> {
   }
   if (f.s.cat === 'code' || f.s.cat === 'notes' || /\.(txt|md|log|csv|tsv)$/i.test(name)) {
     const text = new TextDecoder().decode((await readIndexed(f.e.path, { asked: true })).subarray(0, 400_000)), lines = text.split(/\r?\n/);
-    return `<pre class="yfprevcode">${lines.slice(0, 300).map((l, k) => `<span class="ln">${k + 1}</span>${esc(l)}`).join('\n')}</pre>${lines.length > 300 ? `<p class="hint">${esc(t('The first 300 of {n} lines.', { n: lines.length.toLocaleString(locale()) }))}</p>` : ''}`;
+    /* a Mermaid diagram in a Markdown file: its picture under its text */
+    const pictures = /\.md$/i.test(name) && /^\s{0,3}(`{3,}|~{3,})\s*mermaid/im.test(text) ? await (await import('../draw/picture-ui')).mermaidBlocks(lines.slice(0, 300)) : null;
+    return `<pre class="yfprevcode">${lines.slice(0, 300).map((l, k) => `<span class="ln">${k + 1}</span>${esc(l)}${pictures?.get(k) ?? ''}`).join('\n')}</pre>${lines.length > 300 ? `<p class="hint">${esc(t('The first 300 of {n} lines.', { n: lines.length.toLocaleString(locale()) }))}</p>` : ''}`;
   }
   /* Word, PowerPoint, Excel and the rest: the words of their first six pages, slides or parts, as the index read them */
   const parts: { where: string; text: string }[] = [];

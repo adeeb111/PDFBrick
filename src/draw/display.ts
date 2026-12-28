@@ -2,7 +2,8 @@
 // flattener writes the same primitives as vector PDF, so what you see is what gets saved.
 import { textWidth } from './measure';
 import { styled, bow, usedTypes } from './linktypes';
-import { bbOf, type BB, type DPage, type DBox, type DInk, type DLink, type DTable } from './model';
+import { bbOf, type BB } from './base';
+import type { DPage, DBox, DInk, DLink, DTable } from './model';
 import { elbowRoute, slantOf, straightRoute, type Pt, type Route } from './geometry';
 import { locale } from '../i18n/say';
 import { GLYPH, GFILL, GHOLE, GTOP } from './glyphs';
@@ -11,8 +12,8 @@ import './device-sets'; /* the Developer pack's icons join GLYPH */
 /** op: how solid a shape's outline and fill are (0 to 1; none: solid), as SVG's fill- and stroke-opacity and the
  *  PDF's ca and CA draw it. */
 export type Prim = ({ op?: number }) & (
-  | { t: 'rect'; id: string; x: number; y: number; w: number; h: number; r: number; stroke: string; fill: string | null; sw: number; double?: boolean }
-  | { t: 'ellipse'; id: string; cx: number; cy: number; rx: number; ry: number; stroke: string; fill: string | null; sw: number }
+  | { t: 'rect'; id: string; x: number; y: number; w: number; h: number; r: number; stroke: string; fill: string | null; sw: number; double?: boolean; /** a dashed outline (the kit's guesses) */ dash?: 'dash' }
+  | { t: 'ellipse'; id: string; cx: number; cy: number; rx: number; ry: number; stroke: string; fill: string | null; sw: number; dash?: 'dash' }
   | { t: 'poly'; id: string; pts: Pt[]; stroke: string; sw: number; dash?: 'dash' | 'dot'; arrowEnd?: boolean; arrowStart?: boolean; alpha?: number; smooth?: boolean; /** ends cut square, not round */ butt?: boolean; fill?: string; /** closed outlines cut out of the fill (even-odd) */ holes?: Pt[][] }
   | { t: 'text'; id: string; x: number; y: number; s: string; size: number; color: string; bold?: boolean; anchor: 'start' | 'middle'; mono?: boolean }
   | { t: 'image'; id: string; x: number; y: number; w: number; h: number; src: string }
@@ -428,9 +429,10 @@ export function toSvg(prims: Prim[], selected: Set<string> = new Set()): string 
     const sel = selected.has(p.id);
     const data = `data-id="${esc(p.id)}"`;
     const fo = p.op !== undefined && p.op < 1 ? ` fill-opacity="${p.op}" stroke-opacity="${p.op}"` : '';
+    const dashed = (p.t === 'rect' || p.t === 'ellipse') && p.dash ? ' stroke-dasharray="6 4"' : '';
     if (p.t === 'rect') {
       const inner = p.double ? `<rect x="${p.x + 3}" y="${p.y + 3}" width="${Math.max(0, p.w - 6)}" height="${Math.max(0, p.h - 6)}" rx="${Math.max(0, p.r - 3)}" fill="none" stroke="${p.stroke}" stroke-width="0.6"${fo} pointer-events="none"/>` : '';
-      return `<rect ${data} x="${p.x}" y="${p.y}" width="${p.w}" height="${p.h}" rx="${p.r}" fill="${p.fill ?? 'none'}" stroke="${p.stroke}" stroke-width="${p.sw}"${fo}${sel ? ' class="sel"' : ''}/>${inner}`;
+      return `<rect ${data} x="${p.x}" y="${p.y}" width="${p.w}" height="${p.h}" rx="${p.r}" fill="${p.fill ?? 'none'}" stroke="${p.stroke}" stroke-width="${p.sw}"${dashed}${fo}${sel ? ' class="sel"' : ''}/>${inner}`;
     }
     if (p.t === 'glyph') {
       const k = p.size / 24, tr = `transform="translate(${p.x} ${p.y}) scale(${k})"`;
@@ -438,7 +440,7 @@ export function toSvg(prims: Prim[], selected: Set<string> = new Set()): string 
         : `<path d="${p.d}" fill="none" stroke="${p.color}" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" vector-effect="none"/>`;
       return `<g ${data} ${tr}${p.op !== undefined && p.op < 1 ? ` opacity="${p.op}"` : ''}><rect width="24" height="24" fill="transparent"/>${body}</g>${sel ? `<rect x="${p.x - 3}" y="${p.y - 3}" width="${p.size + 6}" height="${p.size + 6}" rx="4" fill="none" class="sel" pointer-events="none"/>` : ''}`;
     }
-    if (p.t === 'ellipse') return `<ellipse ${data} cx="${p.cx}" cy="${p.cy}" rx="${p.rx}" ry="${p.ry}" fill="${p.fill ?? 'none'}" stroke="${p.stroke}" stroke-width="${p.sw}"${fo}${sel ? ' class="sel"' : ''}/>`;
+    if (p.t === 'ellipse') return `<ellipse ${data} cx="${p.cx}" cy="${p.cy}" rx="${p.rx}" ry="${p.ry}" fill="${p.fill ?? 'none'}" stroke="${p.stroke}" stroke-width="${p.sw}"${dashed}${fo}${sel ? ' class="sel"' : ''}/>`;
     if (p.t === 'image') return `<image ${data} x="${p.x}" y="${p.y}" width="${p.w}" height="${p.h}" href="${esc(p.src)}" preserveAspectRatio="none"/>${sel ? `<rect x="${p.x}" y="${p.y}" width="${p.w}" height="${p.h}" fill="none" class="sel" pointer-events="none"/>` : ''}`;
     if (p.t === 'frame') return `<foreignObject ${data} x="${p.x}" y="${p.y}" width="${p.w}" height="${Math.max(p.h, 10)}"><div xmlns="http://www.w3.org/1999/xhtml" class="ork-frame" style="width:${p.w}px;${p.fill ? `background:${p.fill};` : ''}${p.border ? `outline:0.75px solid ${p.border};` : ''}">${p.html}</div></foreignObject>${sel ? `<rect x="${p.x}" y="${p.y}" width="${p.w}" height="${p.h}" fill="none" class="sel" pointer-events="none"/>` : ''}`;
     if (p.t === 'run') return `<text ${data} x="${p.x}" y="${p.y}" font-size="${p.size}" fill="${p.color}" font-family="${esc(p.font.split('|')[0])}">${esc(p.s)}</text>`;

@@ -14,6 +14,8 @@ vi.mock('@tauri-apps/api/core', () => ({ invoke: async (c: string, a: never) => 
   if (c === 'ai_hidden_show') return (a as { text: string }).text;
   return null;
 } }));
+/* (the kit's worker is not here: its work is done in the test itself) */
+vi.mock('../src/app/kit', async () => ({ kit: (await import('../kit/src/client')).makeKit() }));
 vi.mock('../src/app/state', async orig => { const m = await orig<typeof import('../src/app/state')>(), { nodeRenderer } = await import('./helpers/node-pdfium'); return { ...m, renderer: Object.assign(Object.create(m.renderer), textRenderer(nodeRenderer())) }; });
 const shown = vi.hoisted(() => ({ hide: null as null | string[] }));
 vi.mock('../src/office/page-pictures', () => ({ pagePictures: async (_f: unknown, _p: string, _m: number, _r: number, hide: string[]) => { shown.hide = hide; return { pages: 1, pictures: [], notes: hide.length ? ['covered'] : [] }; } }));

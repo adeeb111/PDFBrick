@@ -558,7 +558,7 @@ function each(list: Change[], make: (c: Change) => Omit<Done, 'change' | 'do'>, 
 
 // ---------------------------------------------------------------- the file as a whole
 const kindIn = (f: File): OfficeKind => { const k = kindOf(f.name); if (!k) throw new Error(`${f.name}: a Word, Excel or PowerPoint file (.docx, .xlsx, .pptx) is needed`); return k; };
-async function looked(f: File): Promise<OfficeKind> { const k = kindIn(f); (await import('../formats/open')).checkContents(f); return k; }
+async function looked(f: File): Promise<OfficeKind> { const k = kindIn(f); await (await import('../formats/open')).checkContents(f); return k; }
 
 export interface ReadWant { /** Excel: the sheet; PowerPoint: the slide, from 1 */ sheet?: string; range?: string; from?: number; /** Word: the row (or item) of the first block to go on from */ row?: number; most?: number }
 /** What a file says, in pieces a change can name. Long files stop and say where to go on (`next`). */

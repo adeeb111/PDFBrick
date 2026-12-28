@@ -2161,7 +2161,7 @@
   "Organize": "整理",
   "Organize pages": "整理页面",
   "Orientation": "方向",
-  "Orientation applies to A4 and Letter pages; with \"Same as each picture\" each page takes the picture's own shape. iPhone HEIC photos: export them as JPEG first.": "方向适用于 A4 和 Letter 页面；选择“与每张图片相同”时，每页采用图片自身的形状。iPhone HEIC 照片：请先导出为 JPEG。",
+  "Orientation applies to A4 and Letter pages; with \"Same as each picture\" each page takes the picture's own shape. iPhone photos (HEIC) can be picked too.": "方向适用于 A4 和 Letter 页面；选择“与每张图片相同”时，每页采用图片自身的形状。也可以选择 iPhone 照片（HEIC）。",
   "Original": "原始",
   "Original: not changed (what you save is a new file)": "原文件：未更改（你保存的是一个新文件）",
   "Other": "其他",
@@ -2442,7 +2442,7 @@
   "Place on page": "放置到页面上",
   "Placement": "放置",
   "Places": "地点",
-  "Places each photo where it was taken, from the GPS your phone or camera saved in it (JPEG; HEIC and camera RAW where the device can read them), joined in the order taken. No background map, so nothing goes online.": "根据手机或相机保存在每张照片中的 GPS 将其放在拍摄地点（JPEG；设备支持时也包括 HEIC 和相机 RAW），并按拍摄顺序连接。无背景地图，因此不会联网。",
+  "Places each photo where it was taken, from the GPS your phone or camera saved in it (iPhone HEIC, JPEG, camera RAW and more), joined in the order taken. No background map, so nothing goes online.": "根据手机或相机保存在每张照片中的 GPS 将其放在拍摄地点（iPhone HEIC、JPEG、相机 RAW 等），并按拍摄顺序连接。无背景地图，因此不会联网。",
   "Plain": "普通",
   "Plain line": "普通线条",
   "Plain text (.txt)": "纯文本（.txt）",
@@ -2536,7 +2536,7 @@
   "Purchase order": "采购订单",
   "Purchase order: fill in the items; amounts and the total work themselves out.": "采购订单：填写项目；金额和总计会自动计算。",
   "Purpose, scope, roles, numbered steps and change history": "目的、范围、角色、编号步骤和变更历史",
-  "Put JPG and PNG pictures into one PDF, one picture per page.": "将 JPG 和 PNG 图片放入一个 PDF，每页一张图片。",
+  "Put pictures (JPG, PNG, iPhone HEIC and more) into one PDF, one picture per page.": "将图片（JPG、PNG、iPhone HEIC 等）放入一个 PDF，每页一张图片。",
   "Put a QR code with a link or text on a page, with an optional caption.": "在页面上放置包含链接或文字的二维码，可附说明文字。",
   "Put a logo, stamp or scanned signature (PNG or JPEG) on the pages you pick, in a corner or the centre.": "将徽标、印章或扫描的签名（PNG 或 JPEG）放到你选择的页面上，置于角落或中央。",
   "Put a value on a page": "将数值放到页面上",
@@ -3408,7 +3408,6 @@
   "The picture width must be more than 0% and at most 100% of the page.": "图片宽度必须大于页面的 0%，且不超过 100%。",
   "The pinned files could not be opened: {reason}": "无法打开固定的文件：{reason}",
   "The preview could not be drawn: {error}": "无法绘制预览：{error}",
-  "The preview in this file could not be shown.": "无法显示此文件中的预览。",
   "The preview the camera saved inside the RAW file: what it showed on its own screen. It is not developed from the RAW data.": "相机保存在 RAW 文件中的预览：即相机自身屏幕上显示的画面。它不是由 RAW 数据冲印而来。",
   "The problem at the head, causes on six bones": "问题在鱼头，原因分布在六根鱼骨上",
   "The project PDF was not made: {why}. Your open files are unchanged.": "未生成项目 PDF：{why}。你打开的文件未更改。",
@@ -4105,7 +4104,7 @@
   "the Undo button": "撤消按钮",
   "the attachments themselves (listed by name: {names})": "附件本身（按名称列出：{names}）",
   "the book is empty": "这本书是空的",
-  "the camera's preview picture ({n} found inside, the largest shown)": "相机的预览图片（内部找到 {n} 张，显示最大的一张）",
+  "the camera's preview picture, {w} × {h}": "相机的预览图片，{w} × {h}",
   "the document hash": "文档哈希",
   "the drawing is damaged or cut short": "绘图已损坏或被截断",
   "the file could not be read": "无法读取该文件",
@@ -10133,5 +10132,11 @@
   },
   "{n} to decide first|{n} to decide first": {
     "other": "还有 {n} 项待决定"
-  }
+  },
+  "the main picture, {w} × {h}": "主图片，{w} × {h}",
+  "its other pictures (a burst, a depth map)": "其中的其他图片（连拍、深度图）",
+  "The photo the right way up, in the colours of this screen. The file is not changed.": "照片以正确方向和本屏幕的颜色显示。文件不会被更改。",
+  "iPhone photo (HEIC)": "iPhone 照片（HEIC）",
+  "the picture is larger than 100 million pixels": "图片超过 1 亿像素",
+  "it is a kind of picture that cannot be shown here": "这种图片无法在此显示"
 }

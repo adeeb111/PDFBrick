@@ -5,7 +5,8 @@ import { t, tn, currentLang } from '../i18n/i18n';
 import type { Prefs } from '../ui/settings';
 import * as P from './parse';
 import { newPassport, keepPassport, type Passport } from './passport';
-import { routeOf, formatOf, looksLike, sniff, decodeText } from './registry';
+import { routeOf, formatOf, decodeText } from './registry';
+import { kit } from '../app/kit';
 import { runReader } from './run-reader';
 import { unzipError } from './zip';
 
@@ -27,8 +28,9 @@ const KINDS: { re: RegExp; kind: () => string; pack: Pack; open: (f: { name: str
   { re: /\.parquet$/i, kind: () => t('Parquet data'), pack: 'packDev', open: openParquet },
   { re: /\.(eml|mbox)$/i, kind: () => t('Mail'), pack: 'packOffice', open: openMail },
   { re: /\.(x?html?|mht(ml)?)$/i, kind: () => t('Web page'), pack: 'packOffice', open: openWebPage },
-  { re: /\.(psd|psb)$/i, kind: () => t('Photoshop picture'), pack: 'packMedia', open: openPsd },
-  { re: /\.(cr2|cr3|nef|nrw|arw|srf|sr2|dng|orf|rw2|raf|pef|srw|3fr|iiq|erf|kdc|mrw|x3f)$/i, kind: () => t('Camera RAW photo'), pack: 'packMedia', open: openRaw },
+  { re: /\.(heic|heif|hif)$/i, kind: () => t('iPhone photo (HEIC)'), pack: 'packMedia', open: openPhotoFile },
+  { re: /\.(psd|psb)$/i, kind: () => t('Photoshop picture'), pack: 'packMedia', open: openPhotoFile },
+  { re: /\.(cr2|cr3|nef|nrw|arw|srf|sr2|dng|orf|rw2|raf|pef|srw|3fr|iiq|erf|kdc|mrw|x3f)$/i, kind: () => t('Camera RAW photo'), pack: 'packMedia', open: openPhotoFile },
   { re: /\.(sav|zsav|dta)$/i, kind: () => t('Statistics data (SPSS or Stata)'), pack: 'packResearch', open: openStats },
   { re: /\.(mobi|azw|azw3|prc)$/i, kind: () => t('MOBI ebook'), pack: 'packOffice', open: openMobi },
   { re: /\.(sqlite3?|db3)$/i, kind: () => t('SQLite database'), pack: 'packOffice', open: async f => { into(t('Database')); const D = await import('../workspaces/database'); D.openDatabase(); await D.importFile(f); } },
@@ -74,10 +76,12 @@ export function friendly(e: unknown): string {
 }
 
 /** A file whose contents are not what its name says is refused with what it really looks like (a .pdf named .ofx). */
-export function checkContents(f: { name: string; bytes: Uint8Array }) {
-  const fmt = formatOf(f.name);
-  if (!fmt || looksLike(fmt, f.bytes)) return;
-  const real = sniff(f.bytes);
+export async function checkContents(f: { name: string; bytes: Uint8Array }): Promise<void> {
+  const fmt = formatOf(f.name), is = await kit.identify(f.name, f.bytes, { quick: true });
+  /* (an empty file is said to be empty by whoever reads it, but where a start is asked for it has none) */
+  if (!fmt || (is.ok ? is.fits : !fmt.magic && !fmt.starts)) return;
+  /* (named only when its first bytes say it: the root of an XML file is told while opening, in trueName) */
+  const found = is.ok && is.opensAs ? formatOf(`x.${is.opensAs}`) : undefined, real = found?.magic ? found : undefined;
   throw new Error(real && real.id !== fmt.id ? t('its contents are not {format}; it looks like {real} with the wrong name. Rename it to .{ext} and open it again', { format: fmt.name, real: real.name, ext: real.exts[0] }) : t('its contents are not {format} (it may be misnamed or damaged)', { format: fmt.name }));
 }
 
@@ -103,7 +107,7 @@ async function openOne(f: { name: string; bytes: Uint8Array }): Promise<boolean>
   try {
     if (f.bytes.length > MAX_FILE) throw new Error(t('it is bigger than 512 MB, too big to open here'));
     if (!f.bytes.length) throw new Error(t('the file is empty'));
-    checkContents(f);
+    await checkContents(f);
     // the pack is turned on only for a file that is really of its kind
     await turnOn(k.pack);
     await k.open(f, f.name.replace(/\.[^.]+$/, ''));
@@ -398,30 +402,22 @@ async function openWebPage(f: { name: string; bytes: Uint8Array }, base: string)
   await doc(base, await styleHtml(p.html, true), msg);
 }
 
-async function openPsd(f: { name: string; bytes: Uint8Array }, base: string) {
-  const p = await runReader('psd', f.bytes, f.name);
-  into(t('The picture viewer (it can go into a drawing)')); came(p.rgba ? t('the flattened picture, {w} × {h}', { w: p.w, h: p.h }) : '', tn(p.layers.length, '{n} layer name', '{n} layer names')); left(t('the layers as separate pictures, effects and text layers')); if (p.why) left(t(p.why));
+/** A photo in the picture viewer, with what it says about itself beside: an iPhone's (HEIC), the flattened picture of a
+ *  Photoshop file, or the preview a camera keeps in a RAW file. The kit reads it. */
+async function openPhotoFile(f: { name: string; bytes: Uint8Array }, base: string) {
+  const { photoCanvas, photoError } = await import('../app/photo'), { readingSignal } = await import('./run-reader'), signal = readingSignal();
+  const i = await kit.photoInfo(f.bytes, { signal }); if (!i.ok) throw photoError(i.error);
+  let pic: import('../app/photo').OnCanvas | null = null, why = '';
+  try { pic = await photoCanvas(f.bytes, undefined, { signal }); } catch (e) { if (i.kind !== 'psd' && !(i.kind === 'raw' && !i.width)) throw e; why = i.kind === 'raw' ? t('This RAW file has no preview picture inside that can be shown.') : (e as Error).message; }
+  const size = { w: i.width, h: i.height }, layers = i.details.Layers ? i.details.Layers.split('\n') : [], psd = i.kind === 'psd', raw = i.kind === 'raw';
+  into(t('The picture viewer (it can go into a drawing)')); if (pic) came(psd ? t('the flattened picture, {w} × {h}', size) : raw ? t("the camera's preview picture, {w} × {h}", size) : t('the main picture, {w} × {h}', size));
+  const facts: [string, string][] = psd ? [[t('Size'), `${i.width} × ${i.height}`], [t('Colour'), t('{mode}, {depth} bits', { mode: i.details.Colour, depth: i.details.Depth })], [t('Layers'), layers.length ? `${layers.length}: ${layers.slice(0, 40).join(', ')}${layers.length > 40 ? '…' : ''}` : t('none (one flat picture)')]]
+    : [[t('File'), f.name], ...(i.width ? [[t('Size'), `${i.width} × ${i.height}`] as [string, string]] : []), ...Object.entries(i.details).filter(([k]) => !['Orientation', 'Width', 'Height'].includes(k)).slice(0, 14)];
+  if (psd) { came(tn(layers.length, '{n} layer name', '{n} layer names')); left(t('the layers as separate pictures, effects and text layers')); if (why) left(why); }
+  else { facts.slice(1).forEach(([k, v]) => fact(k, v)); left(raw ? t('the RAW sensor data itself (it is not developed here)') : t('its other pictures (a burst, a depth map)')); }
   const { viewPicture } = await import('./viewer');
-  await viewPicture(base, p.rgba ? { rgba: p.rgba, w: p.w, h: p.h } : null,
-    [[t('Size'), `${p.w} × ${p.h}`], [t('Colour'), t('{mode}, {depth} bits', { mode: p.mode, depth: p.depth })], [t('Layers'), p.layers.length ? `${p.layers.length}: ${p.layers.slice(0, 40).join(', ')}${p.layers.length > 40 ? '…' : ''}` : t('none (one flat picture)')]],
-    t('The flattened picture Photoshop keeps in the file. Layers are listed but not edited here.'), p.why && t(p.why));
+  await viewPicture(base, pic?.canvas ?? null, facts, psd ? t('The flattened picture Photoshop keeps in the file. Layers are listed but not edited here.') : raw ? t('The preview the camera saved inside the RAW file: what it showed on its own screen. It is not developed from the RAW data.') : t('The photo the right way up, in the colours of this screen. The file is not changed.'), why);
 }
-
-async function openRaw(f: { name: string; bytes: Uint8Array }, base: string) {
-  const { readExif } = await import('./exif');
-  const { jpegs: found, exif: fromRaw } = await runReader('raw', f.bytes, f.name);
-  const jpeg = found[0] ? f.bytes.subarray(found[0].at, found[0].at + found[0].len) : undefined;
-  // the camera details: from the RAW file itself when it is TIFF-based, else from its preview
-  const ex = Object.keys(fromRaw).length ? fromRaw : jpeg ? safe(() => readExif(jpeg)) : null;
-  const facts: [string, string][] = ex ? Object.entries(ex as Record<string, unknown>).filter(([, v]) => typeof v === 'string' || typeof v === 'number').slice(0, 14).map(([k, v]) => [k, String(v)]) : [];
-  const { viewPicture } = await import('./viewer');
-  into(t('The picture viewer (it can go into a drawing)')); came(jpeg ? t("the camera's preview picture ({n} found inside, the largest shown)", { n: found.length }) : ''); facts.forEach(([k, v]) => fact(k, v));
-  left(t('the RAW sensor data itself (it is not developed here)'));
-  await viewPicture(base, jpeg ? { jpeg, w: 0, h: 0 } : null, [[t('File'), f.name], ...facts],
-    t('The preview the camera saved inside the RAW file: what it showed on its own screen. It is not developed from the RAW data.'),
-    t('This RAW file has no preview picture inside that can be shown.'));
-}
-const safe = <T,>(fn: () => T): T | null => { try { return fn(); } catch { return null; } };
 
 async function openStats(f: { name: string; bytes: Uint8Array }, base: string) {
   const d = await runReader('stats', f.bytes, f.name);

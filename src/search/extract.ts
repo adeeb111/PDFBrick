@@ -1,8 +1,11 @@
-// Text out of files for folder search, with where each piece is (page, slide, cell or line).
+// Text out of files, with where each piece is (page, slide, cell or line): for the kit (kit/src/read.ts), and through it
+// the folder search. No window needed.
 import { strFromU8 } from 'fflate';
 import { safeUnzip } from '../formats/zip';
 import { decodeText } from '../formats/registry';
-import { t } from '../i18n/i18n';
+import { namedLetter } from '../text/entities';
+import { t } from '../i18n/say';
+import { odfUnits } from './odf-units';
 
 export interface Unit { where: string; page?: number; text: string }
 
@@ -123,21 +126,51 @@ export function textUnits(name: string, bytes: Uint8Array, printed = false): Uni
     }
     return out;
   }
+  if (ext === 'odt' || ext === 'ods' || ext === 'odp') return odfUnits(str(unzipParts(bytes, n => n === 'content.xml'), 'content.xml'), ext, entities).filter(keep);
   // plain text formats, in the encoding their byte-order mark (or UTF-16 pattern) says
   const text = decodeText(bytes.subarray(0, MAX_TEXT));
-  if (ext === 'html' || ext === 'htm' || ext === 'xhtml' || ext === 'xml') return markupText(text, ext !== 'xml').map((t, i) => ({ where: `Paragraph ${i + 1}`, text: t })).filter(keep);
+  if (ext === 'html' || ext === 'htm' || ext === 'xhtml') return htmlUnits(text).filter(keep);
+  if (ext === 'xml') return xmlWords(text).map((t, i) => ({ where: `Paragraph ${i + 1}`, text: t })).filter(keep);
   return text.split(/\r?\n/).map((t, i) => ({ where: `Line ${i + 1}`, text: t })).filter(keep);
 }
 
-/** The words of an HTML or XML file without its tags, comments, scripts and styles, entities decoded, one piece per
- *  block (paragraph, heading, list item, cell). */
-function markupText(src: string, html: boolean): string[] {
+/** The words of an XML file without its tags, comments, scripts and styles, entities decoded, one piece per block. */
+function xmlWords(src: string): string[] {
   /* (the words in an XML file's CDATA sections are its text: kept, as escaped text, before the tags go; round 3, T93-1) */
-  if (!html) src = src.replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, (_, c: string) => c.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;'));
-  const blocks = src.replace(/<!--[\s\S]*?-->/g, ' ').replace(/<(script|style)\b[\s\S]*?<\/\1\s*>/gi, ' ')
+  const blocks = src.replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, (_, c: string) => c.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;'))
+    .replace(/<!--[\s\S]*?-->/g, ' ').replace(/<(script|style)\b[\s\S]*?<\/\1\s*>/gi, ' ')
     .replace(/<\/?(?:p|div|br|li|tr|td|th|h[1-6]|table|section|article|header|footer|blockquote|pre|dt|dd|title)\b[^>]*>/gi, '\n');
-  let text: string;
-  if (html && typeof DOMParser !== 'undefined') text = new DOMParser().parseFromString(blocks, 'text/html').body?.textContent ?? '';
-  else text = entities(blocks.replace(/<[^>]*>/g, ' '));
-  return text.split('\n').map(l => l.replace(/\s+/g, ' ').trim()).filter(Boolean);
+  return pieces(entities(blocks.replace(/<[^>]*>/g, ' ')));
+}
+const pieces = (text: string) => text.split('\n').map(l => l.replace(/\s+/g, ' ').trim()).filter(Boolean);
+
+const BLOCK = /^(?:p|div|br|li|tr|td|th|h[1-6]|table|section|article|header|footer|blockquote|pre|dt|dd|title)$/;
+const WESTERN = new TextDecoder('windows-1252');
+/** Letters written as &name; or &#number;, as a browser reads them. */
+const htmlLetters = (s: string) => !s.includes('&') ? s : s.replace(/&(?:#x([0-9a-f]+)|#(\d+)|([a-z][a-z0-9]*))(;?)/gi, (m, hex?: string, dec?: string, name?: string, end?: string) => {
+  /* (without its ; only the old names count, also at the beginning of a longer word: the mark holds the end) */
+  if (name) return (end ? namedLetter(name) : namedLetter(`${name}\u0001`)?.replace(/\u0001;$/, '')) ?? m;
+  const n = hex ? parseInt(hex, 16) : Number(dec);
+  return n >= 0x80 && n < 0xa0 ? WESTERN.decode(new Uint8Array([n])) : safeChar(n, '\ufffd');
+});
+/** A web page's words without its tags, comments, scripts and styles, one piece per block (paragraph, heading, list item,
+ *  cell). Read once from start to end, so a page made to be slow is not. */
+export function htmlUnits(src: string): Unit[] {
+  const out: string[] = [];
+  for (let i = 0; i < src.length;) {
+    const lt = src.indexOf('<', i); if (lt < 0) { out.push(src.slice(i)); break; }
+    if (lt > i) out.push(src.slice(i, lt));
+    if (src.startsWith('<!--', lt)) { const e = src.indexOf('-->', lt + 4); if (e < 0) break; out.push(' '); i = e + 3; continue; }
+    const c = src[lt + 1] ?? '';
+    if (!/[a-z/!?]/i.test(c)) { out.push('<'); i = lt + 1; continue; }
+    /* (a > inside a quoted value does not end the tag) */
+    let k = lt + 1, q = '', eq = false; const quotes = /[a-z]/i.test(c);
+    for (; k < src.length; k++) { const x = src[k]; if (q) { if (x === q) q = ''; } else if (x === '>') break; else if (eq && quotes && (x === '"' || x === "'")) { q = x; eq = false; } else if (x === '=') eq = true; else if (!/\s/.test(x)) eq = false; }
+    if (k >= src.length) break;
+    const name = /^\/?([a-z][a-z0-9]*)/i.exec(src.slice(lt + 1, Math.min(k, lt + 20)))?.[1].toLowerCase() ?? ''; i = k + 1;
+    if (BLOCK.test(name)) out.push('\n');
+    else if (c !== '/' && /^(script|style|template)$/.test(name)) { const end = new RegExp(`</${name}\\s*>`, 'gi'); end.lastIndex = i; if (!end.exec(src)) break; out.push(' '); i = end.lastIndex; }
+  }
+  /* (a & written as &lt; is put back after the tags went, so <b> written as text stays) */
+  return pieces(htmlLetters(out.join(''))).map((text, n) => ({ where: `Paragraph ${n + 1}`, text }));
 }

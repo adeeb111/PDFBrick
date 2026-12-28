@@ -35,7 +35,7 @@ export async function openCapture(f: { name: string; bytes: Uint8Array }) {
   try {
     if (!f.bytes.length) throw new Error(t('the file is empty'));
     if (f.bytes.length > MAX_FILE) throw new Error(t('it is bigger than 512 MB, too big to open here'));
-    checkContents(f);
+    await checkContents(f);
   } catch (e) { toast(t('{name} could not be read: {reason}.', { name: f.name, reason: (e as Error).message }), 'bad'); return; }
   if (state.prefs.packNetwork !== 'on') {
     // opening a capture is a clear sign of the work: the pack is turned on, and the toast says how to turn it off

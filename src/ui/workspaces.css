@@ -318,6 +318,11 @@
 .dialog h2 { margin: 0 0 6px; font-size: 16px; font-weight: 600; }
 .dialog select { height: 36px; padding: 0 8px; border: 1px solid var(--field-line); border-radius: 8px; background: var(--surface); color: var(--text); }
 .dialog textarea { padding: 8px 10px; border: 1px solid var(--field-line); border-radius: 8px; background: var(--surface); color: var(--text); resize: vertical; font: inherit; }
+.fshow { max-height: 42vh; margin-top: 10px; overflow: auto; border: 1px solid var(--line); border-radius: 8px; background: #fff; }
+:root[data-theme="dark"] .fshow { background: #17181B; }
+.fshow > .hint { margin: 0; padding: 10px 12px; }
+.dgpic { display: block; max-width: none; margin: 0 auto; }
+.yfprevcode .dgpic, .yfprevcode .dgwhy { margin: 8px 0; white-space: normal; }
 .dialog textarea.mono { font: 12px/1.5 "Noto Sans Mono", Consolas, monospace; }
 .dialog .lbl { margin-top: 6px; font-size: 13px; font-weight: 500; }
 /* a long option wraps inside the dialog (on a phone it ran past the edge and was cut off) */

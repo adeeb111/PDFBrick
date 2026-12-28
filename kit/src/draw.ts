@@ -1,3 +1,35 @@
-// A diagram as SVG.
-import { Refused, type Ops } from './types';
-export async function draw(_a: Ops['draw']['in']): Promise<Ops['draw']['out']> { throw new Refused('unsupported', 'Not made yet.'); }
+// A diagram as SVG, by the code the app draws with (src/draw/picture.ts): what is asked for is checked, and what cannot be
+// drawn is told in a sentence.
+import { Refused, type DrawOptions, type Ops } from './types';
+import { drawDiagram, readDiagram } from '../../src/draw/picture';
+import { helvetica, measuredBy, type Measure } from '../../src/draw/measure';
+import { inWords, type Entry, type Lang } from '../../src/i18n/say';
+
+const LETTERS = 1_000_000, no = (what: string): never => { throw new Refused('bad-input', what); };
+/** A size that can be used, or a refusal that names it. */
+function sizes(o: DrawOptions) {
+  for (const [k, lo, hi] of [['width', 1, 100_000], ['height', 1, 100_000], ['minText', 1, 200], ['maxBoxes', 1, 5000]] as const) { const v = o[k]; if (v !== undefined && !(typeof v === 'number' && v >= lo && v <= hi)) no(`${k} must be a number from ${lo} to ${hi}.`); }
+  if (o.theme !== undefined && o.theme !== 'light' && o.theme !== 'dark') no('theme must be light or dark.');
+}
+/** The host's own letter widths; Helvetica's for a letter it did not give. */
+function measureOf(font: DrawOptions['font']): Measure | undefined {
+  const { widths, bold } = font ?? {}; if (!widths) return undefined;
+  const good = (v: unknown): v is number => typeof v === 'number' && v >= 0 && v <= 4;
+  return (text, size, b) => { let n = 0; for (const ch of text) { const v = (b ? bold?.[ch] : undefined) ?? widths[ch]; n += good(v) ? v * size : helvetica(ch, size, b); } return n; };
+}
+function languageOf(w: DrawOptions['words']) {
+  if (!w) return undefined;
+  if (typeof w.lang !== 'string' || !/^[a-z]{2,3}$/.test(w.lang) || !w.table || typeof w.table !== 'object') return no('words must have a language (fr) and a table of sentences.');
+  return { lang: w.lang as Lang, table: w.table as Record<string, Entry> };
+}
+
+export function draw({ input, options }: Ops['draw']['in']): Ops['draw']['out'] {
+  const o = options ?? {}; sizes(o);
+  if (typeof input !== 'string' && (!input || typeof input !== 'object')) no('Give Mermaid text, or boxes and links.');
+  if (typeof input === 'string' && input.length > LETTERS) throw new Refused('too-large', `The text is longer than ${LETTERS} letters.`);
+  return measuredBy(measureOf(o.font), () => inWords(languageOf(o.words), () => {
+    let plan: ReturnType<typeof readDiagram>;
+    try { plan = readDiagram(input, o); } catch (e) { const m = String((e as Error)?.message ?? e); return no(m.length > 300 ? `${[...m].slice(0, 299).join('')}…` : m); }
+    try { return drawDiagram(plan, o); } catch { throw new Refused('failed', 'The diagram could not be drawn.'); }
+  }));
+}

@@ -4,6 +4,7 @@
 // (a custom stencil, a gradient) comes in as its nearest plain shape and is counted, never silently dropped.
 import { Inflate, strFromU8 } from 'fflate';
 import { fromBase64 } from '../rebuild/ooxml';
+import { namedLetter } from '../text/entities';
 import type { DPage, DBox, DLink, DText, DInk, Shape } from '../draw/model';
 
 /** lost: pages of the file that could not be read (told on its first page) */
@@ -17,12 +18,8 @@ export const nid = (p: string) => `${p}${Date.now().toString(36)}${(seq++).toStr
 /* a letter written as its number: &#233; or &#xE9; */
 /* (a number that is no letter, or half of a pair, stays as written) */
 const letter = (all: string, n: string) => { const v = /^x/i.test(n) ? parseInt(n.slice(1), 16) : Number(n); return v > 0 && v <= 0x10ffff && !(v >= 0xd800 && v <= 0xdfff) ? String.fromCodePoint(v) : all; };
-/** A named HTML entity (&copy; &mdash; &apos; …) as its letter, as the browser reads it; unknown names stay as written. */
-export function named(all: string, name: string): string {
-  if (typeof DOMParser === 'undefined') return all;
-  const v = new DOMParser().parseFromString(`<p>&${name};</p>`, 'text/html').body.textContent ?? all;
-  return v && v !== `&${name};` ? v : all;
-}
+/** A named HTML entity (&copy; &mdash; &apos; …) as its letter, as a browser reads it; unknown names stay as written. */
+export const named = (all: string, name: string): string => namedLetter(name) ?? all;
 const plain = (html: string) => html.replace(/<br\s*\/?>/gi, '\n').replace(/<\/(div|p|li)>/gi, '\n').replace(/<[^>]+>/g, '').replace(/&nbsp;/g, ' ').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#(x[0-9a-f]+|\d+);/gi, letter)
   .replace(/&(?!amp;)([a-z][a-z0-9]{1,31});/gi, named).replace(/&amp;/g, '&').replace(/\n{2,}/g, '\n').trim();
 /** An opacity given as 0 to 100 (draw.io's opacity, fillOpacity and strokeOpacity, Excalidraw's opacity) as the

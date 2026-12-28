@@ -4,7 +4,7 @@
 // in the menu lists everything, and a drawing always shows the icons it already has, whatever the view.
 import { GLYPH } from './glyphs';
 import type { Prefs } from '../ui/settings';
-import { t } from '../i18n/i18n';
+import { t } from '../i18n/say';
 
 // software pieces for the Developer pack: line icons on the same 24 x 24 grid
 Object.assign(GLYPH, {

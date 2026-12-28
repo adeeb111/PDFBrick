@@ -1,5 +1,6 @@
 // Photo details from JPEG files (EXIF in the APP1 segment, TIFF layout): camera, lens, exposure, when and where it was
 // taken. Read only; the photo is not changed.
+import { readHeif } from './heif';
 
 export interface Exif { [k: string]: string }
 
@@ -114,12 +115,13 @@ const find = (b: Uint8Array, word: string, from = 0, to = b.length) => {
   return -1;
 };
 
-/** Camera details from any photo: JPEG, TIFF-based RAW (CR2, NEF, ARW, DNG…), Canon CR3, HEIC/HEIF and PNG. Reads
- *  only the first few megabytes (where cameras put them). Empty when the photo has none. */
+/** Camera details from any photo: JPEG, TIFF-based RAW (CR2, NEF, ARW, DNG…), Canon CR3, HEIC/HEIF, AVIF, WebP and PNG. Of
+ *  the others it reads only the first few megabytes (where cameras put them). Empty when the photo has none. */
 export function readPhotoExif(b: Uint8Array): Exif {
   const safe = (f: () => Exif) => { try { return f(); } catch { return {}; } };
   if (b[0] === 0xff && b[1] === 0xd8) return safe(() => readExif(b));
-  if (isTiff(b, 0)) return readTiffExif(b);
+  // (Olympus and Panasonic RAW are TIFF with a mark of their own)
+  if (isTiff(b, 0) || (b[0] === 0x49 && b[1] === 0x49 && (b[2] === 0x52 || b[2] === 0x55)) || (b[0] === 0x4d && b[1] === 0x4d && b[2] === 0x4f)) return readTiffExif(b);
   // PNG: chunk by chunk (length, type, data, check), so text that happens to say eXIf is never taken for the chunk,
   // and an eXIf chunk anywhere in the file is found without reading the picture
   if (b[0] === 0x89 && b[1] === 0x50 && b[2] === 0x4e && b[3] === 0x47) {
@@ -133,6 +135,14 @@ export function readPhotoExif(b: Uint8Array): Exif {
     }
     return {};
   }
+  // HEIC, HEIF and AVIF say where their block is (some phones put it at the end of the file)
+  const inHeif = readHeif(b)?.exif; if (inHeif && isTiff(inHeif, 0)) return readTiffExif(inHeif);
+  // WebP: a chunk of its own, with or without the mark JPEG puts before the block
+  if (find(b, 'RIFF', 0, 4) === 0 && find(b, 'WEBP', 8, 12) === 8) {
+    const v = new DataView(b.buffer, b.byteOffset, b.byteLength);
+    for (let at = 12; at + 16 <= b.length;) { const n = v.getUint32(at + 4, true); if (find(b, 'EXIF', at, at + 4) === at) return readTiffExif(b.subarray(at + (find(b, 'Exif\0\0', at + 8, at + 14) === at + 8 ? 14 : 8), at + 8 + n)); at += 8 + n + (n & 1); }
+    return {};
+  }
   const head = b.subarray(0, Math.min(b.length, 4 * 1024 * 1024));
   // Canon CR3: CMT1 holds the camera details, CMT4 the GPS
   const c1 = find(head, 'CMT1', 0, 65536);
@@ -144,7 +154,7 @@ export function readPhotoExif(b: Uint8Array): Exif {
     if (c2 >= 0 && isTiff(head, c2 + 4)) { const e = safe(() => tiff(head.subarray(c2 + 4))); for (const k in e) out[k] ??= e[k]; }
     return out;
   }
-  // HEIC/HEIF and others: the EXIF block, wherever it is
+  // others: the EXIF block, wherever it is
   for (let at = find(head, 'Exif\0\0'); at >= 0; at = find(head, 'Exif\0\0', at + 6)) if (isTiff(head, at + 6)) return safe(() => tiff(head.subarray(at + 6)));
   return {};
 }

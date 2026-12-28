@@ -2,7 +2,7 @@
 // one file (.mhtml, "Save as single file") taken apart, with the pictures it carries put in place of their addresses.
 // Nothing here runs the page: this only reads bytes into text, in the background reader (no page, no network).
 import { readText } from './registry';
-import { t } from '../i18n/i18n';
+import { t } from '../i18n/say';
 import { binaryOf, toBase64 } from '../rebuild/ooxml';
 
 export interface WebPage {

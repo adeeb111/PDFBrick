@@ -1,12 +1,13 @@
 // Mermaid sequence diagrams ("sequenceDiagram") into a TopoDraw drawing: who takes part stands in a row, a line runs down
 // from each, and every message is a link between two of those lines, in order from top to bottom. A line of the text that
 // is not understood is named, never passed over.
-import { uid, type DBox, type DPage } from './model';
-import { textWidth } from './display';
+import { uid, type Namer, type Stands } from './base';
+import type { DBox, DPage } from './model';
+import { textWidth } from './measure';
 import type { Clip } from './features';
 import { FRONT, unquote } from './mermaid';
-import { namedColour } from '../formats/svg-shapes';
-import { t } from '../i18n/i18n';
+import { namedColour } from '../formats/colour-names';
+import { t } from '../i18n/say';
 
 export interface SWho { id: string; name: string; group?: number }
 type SStep = { k: 'say'; a: string; b: string; text: string; dash: boolean; arrow: '' | 'to' | 'from' | 'both'; lost?: boolean } | { k: 'note'; at: string[]; side: 'left' | 'right' | 'over'; text: string }
@@ -15,14 +16,14 @@ type SStep = { k: 'say'; a: string; b: string; text: string; dash: boolean; arro
 export interface SGraph { who: SWho[]; steps: SStep[]; groups: string[]; title?: string }
 
 /* (the settings before it, %%{init: …}%%, and those of one taking part, @{ … }, may take several lines) */
-const SETUP = /%%\{[\s\S]*?\}%%/g, HEAD = /^\s*(?:%%[^\n]*\n\s*)*sequenceDiagram\b/i, bare = (s: string) => s.replace(FRONT, '').replace(SETUP, '').replace(/^([^\S\n]*(?:create\s+)?(?:participant|actor)\b[^\n]*@\{)([^}]*)(?=\})/gim, (_m, a: string, b: string) => a + b.replace(/\s+/g, ' '));
+const SETUP = /%%\{[\s\S]*?\}%%/g, HEAD = /^\s*(?:%%[^\n]*\n\s*)*sequenceDiagram\b/i, bare = (s: string) => s.replace(FRONT, '').replace(SETUP, '').replace(/^([^\S\n]*(?:create\s+)?(?:participant|actor)\b(?:[^\n@]|@(?!\{))*@\{)([^}]*)(?=\})/gim, (_m, a: string, b: string) => a + b.replace(/\s+/g, ' '));
 export const looksLikeSequence = (s: string) => HEAD.test(bare(s));
 /* who, how, to whom, and the words. The () of a "central connection" stands beside the arrow; /|- \|- //- and \\- are
    half arrows with their head at the start. (No > in the second name: in "app-xml->>B" the -x is part of a name.) */
 const ARROW = /^(.+?)\s*(?:\(\))?\s*(<<-{1,2}>>|-{1,2}(?:>>|>|[xX]|\)|\|[\\/]|\\\\|\/\/)|(?:[\\/]\||\/\/|\\\\)-{1,2})\s*(?:([+-])|\(\))?\s*([^<>:]+?)\s*(?::\s*(.*))?$/u;
 const OPEN = /^(loop|alt|opt|par_over|par|critical|break|rect)\b\s*(.*)$/i, WORDS = /^(?:(?:participant|actor|create|destroy|activate|deactivate|loop|alt|opt|par_over|par|critical|break|rect|else|and|option|box|title)\s|note\s+(?:left of|right of|over)\s|autonumber\b|end$)/i;
-/** The statements of a line: a ; ends one where another follows it ("A->>B: this; or that" is one, and so is "#9829;"). */
-const statements = (line: string): string[] => line.split(/(?<![#&]\w+);/).reduce<string[]>((l, x) => { const y = x.trim(), m = ARROW.exec(y); if (l.length && !/^sequenceDiagram$/i.test(l[l.length - 1]) && y && !WORDS.test(y) && m?.[5] === undefined) l[l.length - 1] += `;${x}`; else l.push(y); return l; }, []);
+/** The statements of a line (a very long gap in it is one space: reading it would take minutes): a ; ends one where another follows it ("A->>B: this; or that" is one, and so is "#9829;"). */
+const statements = (line: string): string[] => line.replace(/\s{20,}/g, ' ').split(/(?<![#&]\w+);/).reduce<string[]>((l, x) => { const y = x.trim(), m = ARROW.exec(y); if (l.length && !/^sequenceDiagram$/i.test(l[l.length - 1]) && y && !WORDS.test(y) && m?.[5] === undefined) l[l.length - 1] += `;${x}`; else l.push(y); return l; }, []);
 
 /** Reads a Mermaid sequence diagram. Throws a plain message for a line it does not understand. */
 export function parseSequence(src: string): SGraph {
@@ -64,7 +65,7 @@ const FS = 12, ROW = 15, GREY = '#8E95A1', LIFE = '#C2C8D0', INK = '#16181D';
 /* (letters as they are read: an emoji or a letter with its marks stays whole) */
 const letters = (s: string) => (typeof Intl !== 'undefined' && 'Segmenter' in Intl ? [...new Intl.Segmenter(undefined, { granularity: 'grapheme' }).segment(s)].map(x => x.segment) : [...s]);
 /** The words in lines of `w`; one longer than `most` (an address, a sentence written without spaces) is broken there. */
-const cut = (s: string, w: number, most = w, size = FS): string[] => s.split('\n').flatMap(p => {
+export const cut = (s: string, w: number, most = w, size = FS): string[] => s.split('\n').flatMap(p => {
   const out: string[] = []; let now = '';
   for (const x of p.split(/\s+/)) {
     const y = now ? `${now} ${x}` : x; if (textWidth(y, size) <= w) { now = y; continue; }
@@ -74,8 +75,8 @@ const cut = (s: string, w: number, most = w, size = FS): string[] => s.split('\n
   out.push(now); return out;
 });
 
-/** Places it round (cx, cy). */
-export function sequenceClip(g: SGraph, cx: number, cy: number, color = '#1F5FD6'): Clip {
+/** Places it round (cx, cy). `name` gives the items their ids. */
+export function sequenceClip(g: SGraph, cx: number, cy: number, color = '#1F5FD6', name: Namer = uid): Clip {
   const p: DPage = { boxes: [], texts: [], notes: [], links: [], ink: [], tables: [], pics: [], frames: [], covers: [] }, n = g.who.length, at = new Map(g.who.map((w, i) => [w.id, i]));
   const names = g.who.map(w => cut(w.name, 130, 230)), wide = names.map(l => Math.max(72, ...l.map(s => textWidth(s, FS) + 26))), counted = g.steps.some(s => s.k === 'num' && s.on) ? 28 : 0, high = Math.max(...names.map(l => l.length * ROW + 18));
   /* room between two neighbours for their names, what they say to each other and their notes */
@@ -106,7 +107,7 @@ export function sequenceClip(g: SGraph, cx: number, cy: number, color = '#1F5FD6
     if (s.k === 'say') { const l = cut(s.text, Math.max(MOST, Math.abs(x[at.get(s.a)!] - x[at.get(s.b)!]) - 30)), h = s.text || count ? l.length * ROW : 0; y += h + 8; says.push({ a: s.a, b: s.b, y, s: { ...s, text: l.join('\n') }, ...(count ? { no } : {}) }); no = Math.round((no + by) * 100) / 100; last = y; y += s.a === s.b ? 30 : 14; }
     else if (s.k === 'note') {
       const q = noteAt(s), l = cut(s.text, q.w - 20), h = l.length * ROW + 12;
-      notes.push({ id: uid('DB:'), text: l.join('\n'), shape: 'box', x: q.x, y: y + 4 + h / 2, w: q.w, h, color: '#B7791F', fill: '#FFF7DB', fs: 11 }); y += h + 16; last = y - 12;
+      notes.push({ id: name('DB:', { part: 'label', piece: 'note', name: s.text }), text: l.join('\n'), shape: 'box', x: q.x, y: y + 4 + h / 2, w: q.w, h, color: '#B7791F', fill: '#FFF7DB', fs: 11 }); y += h + 16; last = y - 12;
     } else if (s.k === 'num') { count = s.on; no = s.from ?? no; by = s.by ?? by; }
     else if (s.k === 'on') { const l = on.get(s.who) ?? []; l.push({ y: last, deep: l.length }); on.set(s.who, l); }
     else if (s.k === 'off') { const o = on.get(s.who)?.pop(); if (o) active.push({ who: s.who, y1: o.y, y2: Math.max(last, o.y + 12), deep: o.deep }); }
@@ -115,27 +116,27 @@ export function sequenceClip(g: SGraph, cx: number, cy: number, color = '#1F5FD6
     else { const f = open.pop(); if (f) { f.y2 = y + 4; y += 14; } }
   }
   const end = y + 8; for (const [who, l] of on) for (const o of l) active.push({ who, y1: o.y, y2: end - 4, deep: o.deep });
-  const line = new Map<string, DBox>(), box = (q: Partial<DBox> & { x: number; y: number; w: number; h: number }): DBox => { const b: DBox = { id: uid('DB:'), text: '', shape: 'box', ...q }; p.boxes.push(b); return b; };
-  for (const { L, R, name } of teams) { box({ x: (L + R) / 2, y: (top - grouped + end + 8) / 2, w: R - L, h: end + 8 - (top - grouped), color: '#C9CED6', fill: 'none' }); if (name.length) p.texts.push({ id: uid('DT:'), text: name.join('\n'), x: L + 8, y: top - grouped + 17, size: 11, b: true, color: '#5B6270' }); }
+  const line = new Map<string, DBox>(), box = (q: Partial<DBox> & { x: number; y: number; w: number; h: number }, stands: Stands): DBox => { const b: DBox = { id: name('DB:', stands), text: '', shape: 'box', ...q }; p.boxes.push(b); return b; };
+  for (const { L, R, name: team } of teams) { box({ x: (L + R) / 2, y: (top - grouped + end + 8) / 2, w: R - L, h: end + 8 - (top - grouped), color: '#C9CED6', fill: 'none' }, { part: 'group', name: team.join(' ') }); if (team.length) p.texts.push({ id: name('DT:', { part: 'label', piece: 'group', name: team.join(' ') }), text: team.join('\n'), x: L + 8, y: top - grouped + 17, size: 11, b: true, color: '#5B6270' }); }
   for (const f of frames) {
     const L = f.l, R = f.r, tag = f.what === 'rect' ? '' : f.what;
-    box({ x: (L + R) / 2, y: (f.y1 + f.y2) / 2, w: R - L, h: f.y2 - f.y1, color: GREY, fill: 'none' });
-    if (tag) { const w = textWidth(tag, 11) + 16; box({ text: tag, x: L + w / 2, y: f.y1 + 9, w, h: 18, color: GREY, fill: '#EEF1F5', fs: 11 }); if (f.text) p.texts.push({ id: uid('DT:'), text: f.text, x: L + w + 8, y: f.y1 + 13, size: 11, color: '#5B6270' }); }
-    for (const c of f.cuts) { p.ink.push({ id: uid('K:'), col: GREY, kind: 'pen', straight: true, dash: 'dash', pts: [[L, c.y, 1], [R, c.y, 1]] }); if (c.text) p.texts.push({ id: uid('DT:'), text: c.text, x: L + 8, y: c.y + 13, size: 11, color: '#5B6270' }); }
+    box({ x: (L + R) / 2, y: (f.y1 + f.y2) / 2, w: R - L, h: f.y2 - f.y1, color: GREY, fill: 'none' }, { part: 'group', name: f.text.replace(/\n/g, ' ') || f.what });
+    if (tag) { const w = textWidth(tag, 11) + 16; box({ text: tag, x: L + w / 2, y: f.y1 + 9, w, h: 18, color: GREY, fill: '#EEF1F5', fs: 11 }, { part: 'label', piece: 'group', name: tag }); if (f.text) p.texts.push({ id: name('DT:', { part: 'label', piece: 'group', name: f.text.replace(/\n/g, ' ') }), text: f.text, x: L + w + 8, y: f.y1 + 13, size: 11, color: '#5B6270' }); }
+    for (const c of f.cuts) { p.ink.push({ id: name('K:', { part: 'group', piece: 'cut', name: c.text.replace(/\n/g, ' ') }), col: GREY, kind: 'pen', straight: true, dash: 'dash', pts: [[L, c.y, 1], [R, c.y, 1]] }); if (c.text) p.texts.push({ id: name('DT:', { part: 'label', piece: 'group', name: c.text.replace(/\n/g, ' ') }), text: c.text, x: L + 8, y: c.y + 13, size: 11, color: '#5B6270' }); }
   }
-  g.who.forEach((w, i) => { line.set(w.id, box({ x: x[i], y: (life0 + end) / 2, w: 1, h: end - life0, color: LIFE, fill: LIFE })); });
-  for (const a of active) box({ x: x[at.get(a.who)!] + a.deep * 4, y: (a.y1 + a.y2) / 2, w: 9, h: a.y2 - a.y1, color, fill: '#FFFFFF' });
-  g.who.forEach((_, i) => box({ text: names[i].join('\n'), x: x[i], y: top + high / 2, w: wide[i], h: high, color, fill: '#FFFFFF', fs: FS }));
+  g.who.forEach((w, i) => { line.set(w.id, box({ x: x[i], y: (life0 + end) / 2, w: 1, h: end - life0, color: LIFE, fill: LIFE }, { part: 'box', of: w.id, piece: 'line', name: w.name })); });
+  for (const a of active) box({ x: x[at.get(a.who)!] + a.deep * 4, y: (a.y1 + a.y2) / 2, w: 9, h: a.y2 - a.y1, color, fill: '#FFFFFF' }, { part: 'box', of: a.who, piece: 'busy', name: g.who[at.get(a.who)!].name });
+  g.who.forEach((w, i) => box({ text: names[i].join('\n'), x: x[i], y: top + high / 2, w: wide[i], h: high, color, fill: '#FFFFFF', fs: FS }, { part: 'box', of: w.id, name: w.name }));
   p.boxes.push(...notes);
   const mid = (life0 + end) / 2, half = (end - life0) / 2;
   for (const q of says) {
-    const i = at.get(q.a)!, j = at.get(q.b)!, said = [q.no === undefined ? '' : `${q.no}. `, q.s.text].join(''), l = said ? said.split('\n') : [];
-    if (i === j) { const round: [number, number, number][] = [[x[i] + 5, q.y, 1.4], [x[i] + 34, q.y, 1.4], [x[i] + 34, q.y + 16, 1.4], [x[i] + 6, q.y + 16, 1.4]]; p.ink.push({ id: uid('K:'), col: INK, kind: q.s.arrow ? 'arrow' : 'pen', straight: true, ...(q.s.dash ? { dash: 'dash' as const } : {}), pts: q.s.arrow === 'from' ? round.reverse() : round }); if (l.length) p.texts.push({ id: uid('DT:'), text: l.join('\n'), x: x[i] + 8, y: q.y - 5 - (l.length - 1) * ROW, size: FS }); continue; }
+    const i = at.get(q.a)!, j = at.get(q.b)!, ends = { name: q.s.text.replace(/\n/g, ' '), from: q.a, to: q.b }, said = [q.no === undefined ? '' : `${q.no}. `, q.s.text].join(''), l = said ? said.split('\n') : [];
+    if (i === j) { const round: [number, number, number][] = [[x[i] + 5, q.y, 1.4], [x[i] + 34, q.y, 1.4], [x[i] + 34, q.y + 16, 1.4], [x[i] + 6, q.y + 16, 1.4]]; p.ink.push({ id: name('K:', { part: 'link', ...ends }), col: INK, kind: q.s.arrow ? 'arrow' : 'pen', straight: true, ...(q.s.dash ? { dash: 'dash' as const } : {}), pts: q.s.arrow === 'from' ? round.reverse() : round }); if (l.length) p.texts.push({ id: name('DT:', { part: 'label', ...ends }), text: l.join('\n'), x: x[i] + 8, y: q.y - 5 - (l.length - 1) * ROW, size: FS }); continue; }
     const v = (q.y - mid) / half, s = j > i ? 1 : -1;
-    p.links.push({ id: uid('DL:'), a: line.get(q.a)!.id, b: line.get(q.b)!.id, color: q.s.lost ? '#A6321F' : INK, width: 1.4, curve: '', dash: q.s.dash ? 'dash' : '', arrow: q.s.arrow, ja: { u: s, v }, jb: { u: -s, v } });
-    if (l.length) p.texts.push({ id: uid('DT:'), text: l.join('\n'), x: (x[i] + x[j]) / 2 - Math.max(...l.map(z => textWidth(z, FS))) / 2, y: q.y - 5 - (l.length - 1) * ROW, size: FS });
+    p.links.push({ id: name('DL:', { part: 'link', ...ends }), a: line.get(q.a)!.id, b: line.get(q.b)!.id, color: q.s.lost ? '#A6321F' : INK, width: 1.4, curve: '', dash: q.s.dash ? 'dash' : '', arrow: q.s.arrow, ja: { u: s, v }, jb: { u: -s, v } });
+    if (l.length) p.texts.push({ id: name('DT:', { part: 'label', ...ends }), text: l.join('\n'), x: (x[i] + x[j]) / 2 - Math.max(...l.map(z => textWidth(z, FS))) / 2, y: q.y - 5 - (l.length - 1) * ROW, size: FS });
   }
-  if (g.title) p.texts.push({ id: uid('DT:'), text: g.title, x: (x[0] + x[n - 1]) / 2 - textWidth(g.title, 15) / 2, y: 12, size: 15, b: true });
+  if (g.title) p.texts.push({ id: name('DT:', { part: 'label', piece: 'title', name: g.title }), text: g.title, x: (x[0] + x[n - 1]) / 2 - textWidth(g.title, 15) / 2, y: 12, size: 15, b: true });
   const X = cx - (x[0] + x[n - 1]) / 2, Y = cy - end / 2;
   for (const b of p.boxes) { b.x += X; b.y += Y; } for (const q of p.texts) { q.x += X; q.y += Y; } for (const k of p.ink) k.pts = k.pts.map(([a, b, w]) => [a + X, b + Y, w]);
   return { kind: 'pdfbrick-drawing', page: p };

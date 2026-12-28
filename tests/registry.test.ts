@@ -29,9 +29,9 @@ describe('Format registry', () => {
     expect(looksLike(formatOf('a.ics')!, new TextEncoder().encode('  BEGIN:VCALENDAR\n'))).toBe(true);
     expect(looksLike(formatOf('a.dxf')!, new Uint8Array([1, 2, 3]))).toBe(true);    /* no fixed start: the reader decides */
   });
-  it('refuses a misnamed file and says what it really is', () => {
-    expect(() => checkContents({ name: 'statement.parquet', bytes: new TextEncoder().encode('%PDF-1.4 x') })).toThrow(/looks like PDF with the wrong name/);
-    expect(() => checkContents({ name: 'data.json', bytes: new TextEncoder().encode('hello') })).toThrow(/not JSON/);
+  it('refuses a misnamed file and says what it really is', async () => {
+    await expect(checkContents({ name: 'statement.parquet', bytes: new TextEncoder().encode('%PDF-1.4 x') })).rejects.toThrow(/looks like PDF with the wrong name/);
+    await expect(checkContents({ name: 'data.json', bytes: new TextEncoder().encode('hello') })).rejects.toThrow(/not JSON/);
   });
 });
 

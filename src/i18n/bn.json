@@ -2220,7 +2220,7 @@
   "Organize": "সাজান",
   "Organize pages": "পৃষ্ঠা সাজান",
   "Orientation": "দিক",
-  "Orientation applies to A4 and Letter pages; with \"Same as each picture\" each page takes the picture's own shape. iPhone HEIC photos: export them as JPEG first.": "দিক A4 ও Letter পৃষ্ঠায় প্রযোজ্য; \"প্রতিটি ছবির মতো\" বাছলে প্রতিটি পৃষ্ঠা ছবির নিজের আকার নেয়। iPhone-এর HEIC ছবি: আগে JPEG হিসেবে এক্সপোর্ট করুন।",
+  "Orientation applies to A4 and Letter pages; with \"Same as each picture\" each page takes the picture's own shape. iPhone photos (HEIC) can be picked too.": "দিক A4 ও Letter পৃষ্ঠায় প্রযোজ্য; \"প্রতিটি ছবির মতো\" বাছলে প্রতিটি পৃষ্ঠা ছবির নিজের আকার নেয়। iPhone-এর ছবিও (HEIC) বাছা যায়।",
   "Original": "মূল",
   "Original: not changed (what you save is a new file)": "মূল: বদলায়নি (আপনি যা সংরক্ষণ করেন তা একটি নতুন ফাইল)",
   "Other": "অন্যান্য",
@@ -2518,7 +2518,7 @@
   "Place on page": "পৃষ্ঠায় বসান",
   "Placement": "অবস্থান",
   "Places": "স্থান",
-  "Places each photo where it was taken, from the GPS your phone or camera saved in it (JPEG; HEIC and camera RAW where the device can read them), joined in the order taken. No background map, so nothing goes online.": "প্রতিটি ছবিকে যেখানে তোলা হয়েছিল সেখানে বসায়, আপনার ফোন বা ক্যামেরা এতে যে GPS সংরক্ষণ করেছে তা থেকে (JPEG; ডিভাইস পড়তে পারলে HEIC ও ক্যামেরা RAW), তোলার ক্রমে জোড়া। পটভূমিতে কোনো ম্যাপ নেই, তাই কিছুই অনলাইনে যায় না।",
+  "Places each photo where it was taken, from the GPS your phone or camera saved in it (iPhone HEIC, JPEG, camera RAW and more), joined in the order taken. No background map, so nothing goes online.": "প্রতিটি ছবিকে যেখানে তোলা হয়েছিল সেখানে বসায়, আপনার ফোন বা ক্যামেরা এতে যে GPS সংরক্ষণ করেছে তা থেকে (iPhone-এর HEIC, JPEG, ক্যামেরা RAW ও অন্যান্য), তোলার ক্রমে জোড়া। পটভূমিতে কোনো ম্যাপ নেই, তাই কিছুই অনলাইনে যায় না।",
   "Plain": "সাদামাটা",
   "Plain line": "সাধারণ লাইন",
   "Plain text (.txt)": "সাধারণ টেক্সট (.txt)",
@@ -2613,7 +2613,7 @@
   "Purchase order": "ক্রয় আদেশ",
   "Purchase order: fill in the items; amounts and the total work themselves out.": "ক্রয় আদেশ: আইটেমগুলো পূরণ করুন; পরিমাণ ও মোট নিজে থেকে হিসাব হয়।",
   "Purpose, scope, roles, numbered steps and change history": "উদ্দেশ্য, পরিধি, ভূমিকা, নম্বর দেওয়া ধাপ ও পরিবর্তনের ইতিহাস",
-  "Put JPG and PNG pictures into one PDF, one picture per page.": "JPG ও PNG ছবি একটি PDF-এ রাখুন, প্রতি পৃষ্ঠায় একটি ছবি।",
+  "Put pictures (JPG, PNG, iPhone HEIC and more) into one PDF, one picture per page.": "ছবি (JPG, PNG, iPhone-এর HEIC ও অন্যান্য) একটি PDF-এ রাখুন, প্রতি পৃষ্ঠায় একটি ছবি।",
   "Put a QR code with a link or text on a page, with an optional caption.": "একটি পৃষ্ঠায় লিংক বা টেক্সটসহ একটি QR কোড রাখুন, চাইলে ক্যাপশনসহ।",
   "Put a logo, stamp or scanned signature (PNG or JPEG) on the pages you pick, in a corner or the centre.": "আপনার বেছে নেওয়া পৃষ্ঠাগুলোতে একটি লোগো, স্ট্যাম্প বা স্ক্যান করা স্বাক্ষর (PNG বা JPEG) রাখুন, কোনায় বা মাঝখানে।",
   "Put a value on a page": "পৃষ্ঠায় একটি মান রাখুন",
@@ -3513,7 +3513,6 @@
   "The picture width must be more than 0% and at most 100% of the page.": "ছবির প্রস্থ পৃষ্ঠার 0%-এর বেশি ও সর্বোচ্চ 100% হতে হবে।",
   "The pinned files could not be opened: {reason}": "পিন করা ফাইলগুলো খোলা যায়নি: {reason}",
   "The preview could not be drawn: {error}": "প্রিভিউ আঁকা যায়নি: {error}",
-  "The preview in this file could not be shown.": "এই ফাইলের প্রিভিউ দেখানো যায়নি।",
   "The preview the camera saved inside the RAW file: what it showed on its own screen. It is not developed from the RAW data.": "ক্যামেরা RAW ফাইলের ভেতরে যে প্রিভিউ সংরক্ষণ করেছে: ক্যামেরার নিজের স্ক্রিনে যা দেখিয়েছিল। এটি RAW ডেটা থেকে ডেভেলপ করা নয়।",
   "The problem at the head, causes on six bones": "মাথায় সমস্যা, ছয়টি কাঁটায় কারণ",
   "The project PDF was not made: {why}. Your open files are unchanged.": "প্রজেক্ট PDF তৈরি হয়নি: {why}। আপনার খোলা ফাইলগুলো অপরিবর্তিত।",
@@ -4219,7 +4218,7 @@
   "the Undo button": "আনডু বোতাম",
   "the attachments themselves (listed by name: {names})": "সংযুক্তিগুলো নিজে (নাম ধরে তালিকা: {names})",
   "the book is empty": "বইটি খালি",
-  "the camera's preview picture ({n} found inside, the largest shown)": "ক্যামেরার প্রিভিউ ছবি (ভেতরে {n}টি পাওয়া গেছে, সবচেয়ে বড়টি দেখানো হয়েছে)",
+  "the camera's preview picture, {w} × {h}": "ক্যামেরার প্রিভিউ ছবি, {w} × {h}",
   "the document hash": "ডকুমেন্টের হ্যাশ",
   "the drawing is damaged or cut short": "ড্রয়িংটি ক্ষতিগ্রস্ত বা মাঝপথে কাটা",
   "the file could not be read": "ফাইলটি পড়া যায়নি",
@@ -10821,5 +10820,11 @@
   "{n} to decide first|{n} to decide first": {
     "one": "আগে {n}টি ঠিক করুন",
     "other": "আগে {n}টি ঠিক করুন"
-  }
+  },
+  "the main picture, {w} × {h}": "মূল ছবি, {w} × {h}",
+  "its other pictures (a burst, a depth map)": "এর অন্য ছবিগুলো (বার্স্ট, গভীরতার ম্যাপ)",
+  "The photo the right way up, in the colours of this screen. The file is not changed.": "ছবিটি সোজা করে, এই স্ক্রিনের রঙে দেখানো। ফাইলটি বদলানো হয় না।",
+  "iPhone photo (HEIC)": "iPhone-এর ছবি (HEIC)",
+  "the picture is larger than 100 million pixels": "ছবিটি ১০ কোটি পিক্সেলের বেশি বড়",
+  "it is a kind of picture that cannot be shown here": "এটি এমন ধরনের ছবি যা এখানে দেখানো যায় না"
 }
