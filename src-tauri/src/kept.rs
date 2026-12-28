@@ -463,7 +463,7 @@ mod tests {
     }
     #[test]
     fn a_damaged_list_is_never_no_copies() {
-        let root = tmp("damaged"); let (d, f) = (root.join("kept"), root.join("a.pdf")); std::fs::write(&f, b"%PDF one").unwrap();
+        let root = tmp("damaged-said"); let (d, f) = (root.join("kept"), root.join("a.pdf")); std::fs::write(&f, b"%PDF one").unwrap();
         assert!(of(&d, &f.to_string_lossy()).unwrap().is_empty());
         keep_in(&d, &f).unwrap().unwrap(); std::fs::write(list_file(&d), b"[{\"id\":").unwrap();
         assert!(of(&d, &f.to_string_lossy()).unwrap_err().contains("damaged"));
