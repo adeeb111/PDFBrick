@@ -42,6 +42,8 @@ describe('words', () => {
   it('random edits: with nothing asked, every change of every copy is in the result', async () => {
     let seed = 7; const rnd = (n: number) => { seed = (seed * 1103515245 + 12345) & 0x7fffffff; return seed % n; };
     for (let round = 0; round < 25; round++) {
+      /* (the test's document tree is only let go between tasks) */
+      await new Promise(r => setTimeout(r, 0));
       const l = Array.from({ length: 12 }, (_, i) => `Clause ${i} says that thing number ${i * 7} is kept in room ${i + 40}.`), base = await doc('', l.map(s => T(s))), of = Array.from({ length: 3 }, () => new Map<number, string>());
       /* each copy changes lines of its own */
       l.forEach((s, i) => { if (rnd(2)) of[rnd(3)].set(i, rnd(4) ? s.replace('kept', `kept safely ${round}`) : ''); });
