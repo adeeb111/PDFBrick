@@ -20,7 +20,7 @@ export async function renderPage({ bytes, page, width, maxPixels }: Ops['renderP
     if (page !== 1) throw new Refused('bad-input', `There is no page ${page}: it is one picture.`);
     return { png: p.png!, width: p.width, height: p.height, pages: 1 };
   }
-  return withPdf(bytes, async ({ M, doc, pages }) => {
+  return withPdf(bytes, async ({ M, doc, pages, more }) => {
     if (page > pages) throw new Refused('bad-input', pages ? `There is no page ${page}: it has ${pages}.` : 'No pages were found in it.');
     const P = M.pdfium, malloc = (n: number) => { const p = P.wasmExports.malloc(n) as number; if (!p) throw new Refused('failed', 'It needs more memory than there is.'); return p; }, free = (p: number) => P.wasmExports.free(p);
     const at = M.FPDF_LoadPage(doc, page - 1); if (!at) throw new Refused('damaged', `Page ${page} is damaged.`);
@@ -30,7 +30,7 @@ export async function renderPage({ bytes, page, width, maxPixels }: Ops['renderP
       /* (a page may claim any size, or be a mile long and a point wide: drawn smaller until it fits) */
       const asked = width / pw, most = maxPixels ? Math.min(asked, Math.sqrt(Math.min(maxPixels, MOST_PIXELS) / pw / ph)) : fitScale(pw, ph, asked), k = Math.min(most, MAX_SIDE / Math.max(pw, ph));
       const w = Math.max(1, Math.round(pw * k)), h = Math.max(1, Math.round(ph * k));
-      px = malloc(w * h * 4); m = malloc(40); bitmap = M.FPDFBitmap_CreateEx(w, h, 4, px, w * 4); if (!bitmap) throw new Refused('failed', 'It needs more memory than there is.');
+      more(w * h * 4); px = malloc(w * h * 4); m = malloc(40); bitmap = M.FPDFBitmap_CreateEx(w, h, 4, px, w * 4); if (!bitmap) throw new Refused('failed', 'It needs more memory than there is.');
       M.FPDFBitmap_FillRect(bitmap, 0, 0, w, h, 0xFFFFFFFF);
       [w / pw, 0, 0, h / ph, 0, 0, 0, 0, w, h].forEach((v, i) => P.setValue(m + i * 4, v, 'float'));
       /* (1: with notes; 16: red first) */

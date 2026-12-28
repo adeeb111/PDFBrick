@@ -9,13 +9,17 @@ import { textWidth } from './measure';
 import { FRONT, looksLikeMermaid, mermaidClip, parseMermaid, sizeOf, unquote, type MGraph, type MNode } from './mermaid';
 import { cut, looksLikeSequence, parseSequence, sequenceClip, type SGraph } from './sequence';
 import type { DPage } from './model';
-import { NAMED } from '../formats/colour-names';
+import { neat, type Neat } from './neat';
+import { hexOf } from '../formats/colour-names';
 import { t } from '../i18n/say';
 
+/** What the input says about a box or group: its id there, a guess, and its colours (color: the outline; fill 'none':
+ *  see-through). */
+interface Look { id: string; guess?: boolean; round?: boolean; color?: string; fill?: string; words?: string }
 /** What was read: a flowchart or a sequence, what only this input says about its boxes, and what to tell. */
-interface Plan { flow?: MGraph; seq?: SGraph; title?: string; /** the title is drawn, not only told */ heading?: boolean; /** no direction was asked for: the one that fits is taken */ free?: boolean; marks: Map<string, { id: string; guess?: boolean; round?: boolean; color?: string }>; ids: (string | undefined)[]; notes: string[]; hash: string }
+interface Plan { flow?: MGraph; seq?: SGraph; title?: string; /** the title is drawn, not only told */ heading?: boolean; /** no direction was asked for: the one that fits is taken */ free?: boolean; marks: Map<string, Look>; /** boxes whose words were broken into lines for their shape, with the words as they were */ said: Map<string, string>; ids: (string | undefined)[]; notes: string[]; prefix: string }
 
-const MOST_BOXES = 500, MOST_LINKS = 5000, MOST_LINE = 5000, MOST_MESSAGES = 2000, LONG = 300, LONG_LINK = 80;
+const MOST_BOXES = 500, MOST_LINKS = 5000, MOST_LINE = 5000, HUGE = 16_000, MOST_MESSAGES = 2000, LONG = 300, LONG_LINK = 80;
 /** The notes are plain English, as the kit's other sentences. */
 const say = (s: string, v: Record<string, string | number> = {}) => s.replace(/\{(\w+)\}/g, (m, k: string) => (Object.hasOwn(v, k) ? String(v[k]) : m));
 const hashOf = (s: string) => { let h = 2166136261; for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619); return (h >>> 0).toString(36).padStart(7, '0'); };
@@ -24,13 +28,13 @@ const few = (l: string[]) => l.slice(0, 5).map(s => (s.length > 40 ? `${s.slice(
 
 /** Reads the input. What cannot be drawn at all throws a sentence for the person. */
 export function readDiagram(input: string | DrawInput, o: DrawOptions): Plan {
-  const max = Math.max(1, Math.floor(o.maxBoxes ?? MOST_BOXES)), p: Plan = { marks: new Map(), ids: [], notes: [], hash: hashOf(typeof input === 'string' ? input : JSON.stringify([input?.boxes, input?.links, input?.direction, input?.title])) };
+  const max = Math.max(1, Math.floor(o.maxBoxes ?? MOST_BOXES)), p: Plan = { marks: new Map(), said: new Map(), ids: [], notes: [], prefix: o.idPrefix !== undefined ? prefixOf(o.idPrefix) : `d${hashOf(typeof input === 'string' ? input : JSON.stringify([input?.boxes, input?.links, input?.direction, input?.title]))}` };
   if (typeof input === 'string') {
     /* (a line no person wrote, or hundreds of settings, would keep the reader busy for minutes) */
     const far = input.split(/\r?\n/).find(l => l.length > MOST_LINE) ?? (input.split('%%{').length > 200 ? '%%{' : ''); if (far) throw new Error(t('This line could not be read: {line}', { line: `${far.slice(0, 80)}…` }));
     if (looksLikeSequence(input)) { p.seq = parseSequence(input); p.title = p.seq.title; fewer(p.seq, max, p); return p; }
     if (!looksLikeMermaid(input) && !input.trim()) throw new Error(say('There are no boxes to draw.'));
-    p.flow = parseMermaid(input);
+    p.flow = parseMermaid(input); styled(p.flow, p);
     const title = /^title:\s*(.+)$/m.exec(FRONT.exec(input)?.[0] ?? '')?.[1]; if (title) p.title = unquote(title);
   } else { p.flow = graphOf(input, p); p.heading = !!p.title; }
   const g = p.flow, total = g.nodes.length;
@@ -44,6 +48,7 @@ export function readDiagram(input: string | DrawInput, o: DrawOptions): Plan {
   }
   if (g.edges.length > MOST_LINKS) { p.notes.push(say('Only the first {n} of {total} links are drawn.', { n: MOST_LINKS, total: g.edges.length })); g.edges = g.edges.slice(0, MOST_LINKS); }
   for (const n of g.nodes) n.label = short(n.label, LONG, p);
+  for (const n of g.nodes) shaped(n, p);
   for (const e of g.edges) if (e.label) e.label = short(e.label, LONG_LINK, p);
   for (const q of g.parts ?? []) q.title = short(q.title, LONG_LINK, p);
   return p;
@@ -58,8 +63,17 @@ function fewer(g: SGraph, max: number, p: Plan) {
 
 const SHAPES: Record<string, MNode['shape']> = { box: 'box', round: 'box', circle: 'circle', diamond: 'diamond', slant: 'slant', database: 'server' };
 const words = (v: unknown) => (typeof v === 'string' ? v : typeof v === 'number' ? String(v) : '');
-/** A colour as #RRGGBB, given so, as #RGB or by its CSS name. */
-const hex = (c: string): string | null => { const s = c.trim().toLowerCase(); return /^#[0-9a-f]{6}$/.test(s) ? s.toUpperCase() : /^#[0-9a-f]{3}$/.test(s) ? s.replace(/[0-9a-f]/g, '$&$&').toUpperCase() : Object.hasOwn(NAMED, s) ? NAMED[s] : null; };
+const unknown = (c: string, p: Plan) => { const n = say('This colour is not known: {colour}', { colour: c.slice(0, 40) }); if (p.notes.length < 20 && !p.notes.includes(n)) p.notes.push(n); };
+/** The colours that a Mermaid text gives its boxes and groups. */
+function styled(g: MGraph, p: Plan) {
+  for (const x of [...g.nodes, ...(g.parts ?? [])]) if (x.look) {
+    const m: Look = { id: x.id }; for (const [from, to] of [['fill', 'fill'], ['stroke', 'color'], ['color', 'words']] as const) { const c = x.look[from]; if (!c) continue; const h = hexOf(c); if (!h) unknown(c, p); else if (h !== 'none' || to === 'fill') m[to] = h; }
+    p.marks.set(x.id, m);
+  }
+  if (g.unread) p.notes.push(say('Of the styles only the colours of boxes and groups (fill, stroke and color) are drawn.'));
+}
+/** The host's own beginning of every id, in letters an id may have. */
+const prefixOf = (s: string) => { const c = s.replace(/[^A-Za-z0-9_-]+/g, '-').slice(0, 60); return /^[A-Za-z]/.test(c) ? c : `d${c}`; };
 /** Boxes and links given as data, as the flowchart the layout reads. */
 function graphOf(d: DrawInput, p: Plan): MGraph {
   if (!d || typeof d !== 'object' || !Array.isArray(d.boxes) || !d.boxes.length) throw new Error(say('There are no boxes to draw.'));
@@ -68,12 +82,11 @@ function graphOf(d: DrawInput, p: Plan): MGraph {
   d.boxes.forEach((b, i) => {
     const id = words(b?.id); if (!id) throw new Error(say('Box {n} has no id.', { n: i + 1 }));
     if (at.has(id)) { twice.push(id); return; }
-    const own = `b${i}`, color = b.color ? hex(words(b.color)) : null, label = words(b.label) || id; at.set(id, own);
-    if (b.color && !color) { const n = say('This colour is not known: {colour}', { colour: words(b.color).slice(0, 40) }); if (p.notes.length < 20 && !p.notes.includes(n)) p.notes.push(n); }
-    const group = words(b.group).trim(); if (group && !groups.has(group)) groups.set(group, `g${groups.size}`);
+    const own = `b${i}`, known = b.color ? hexOf(words(b.color)) : null, color = known === 'none' ? null : known, label = words(b.label) || id; at.set(id, own);
+    if (b.color && !color) unknown(words(b.color), p);
+    const group = words(b.group).trim(); if (group && !groups.has(group)) { groups.set(group, `g${groups.size}`); p.marks.set(groups.get(group)!, { id: group }); }
     p.marks.set(own, { id, ...(b.guess === true ? { guess: true } : {}), ...(b.shape === 'round' ? { round: true } : {}), ...(color ? { color } : {}) });
-    const n = short(label, LONG, p);
-    g.nodes.push({ id: own, label: b.shape === 'circle' ? inCircle(n) : n, shape: SHAPES[b.shape ?? 'box'] ?? 'box', ...(group ? { in: groups.get(group) } : {}) });
+    g.nodes.push({ id: own, label, shape: SHAPES[b.shape ?? 'box'] ?? 'box', ...(group ? { in: groups.get(group) } : {}) });
   });
   if (groups.size) g.parts = [...groups].map(([title, id]) => ({ id, title }));
   (Array.isArray(d.links) ? d.links : []).forEach((l, i) => {
@@ -84,6 +97,17 @@ function graphOf(d: DrawInput, p: Plan): MGraph {
   if (twice.length) p.notes.push(say(twice.length === 1 ? '{n} box has the same id as another and is left out: {ids}' : '{n} boxes have the same id as another and are left out: {ids}', { n: twice.length, ids: few(twice) }));
   if (lost.length) p.notes.push(say(lost.length === 1 ? '{n} link goes to a box that is not there and is left out: {ids}' : '{n} links go to boxes that are not there and are left out: {ids}', { n: lost.length, ids: few(lost) }));
   return g;
+}
+/** Words broken into lines, and the size, that go well inside a circle or between slanting sides. */
+function shaped(n: MNode, p: Plan) {
+  const s = n.label, wide = (l: string[]) => Math.max(...l.map(x => textWidth(x, 11)));
+  if (n.shape === 'circle') n.label = inCircle(s);
+  else if (n.shape === 'slant') { if (!s.includes('\n') && wide([s]) < 190) n.wide = wide([s]) * 1.06 + 38; }
+  else if (n.shape === 'diamond') {
+    let least = Infinity;
+    for (let w = 40; w <= 300; w += 10) { const l = cut(s, w, w, 11), one = l.length === 1, W = one ? (wide(l) + 12) / 0.74 : (wide(l) + 8) * 2, H = one ? 48 : l.length * 14.3 * 2 + 4; if (W + H * 2 < least) { least = W + H * 2; n.label = l.join('\n'); n.wide = Math.max(84, W); n.high = H; } if (one) break; }
+  }
+  if (n.label !== s) p.said.set(n.id, s);
 }
 /** Words in lines that fill a circle, instead of one as wide as they are long. */
 function inCircle(s: string): string {
@@ -114,16 +138,22 @@ function seen(c: string, behind: string, least: number): string {
   return contrast(c, behind) < least ? (to ? '#FFFFFF' : '#000000') : c;
 }
 /** The drawing in the colours of its ground: words at a contrast of 4.5 to 1 or more, links and boxes 3 to 1. */
-function painted(prims: Prim[], theme: 'light' | 'dark'): Prim[] {
-  const ground = GROUND[theme], as = (c: string) => (theme === 'dark' ? DARK[c.toUpperCase()] ?? c : c), done = new Map<string, string>();
+function painted({ prims, looks }: Laid, theme: 'light' | 'dark', backs: Map<string, string>): Prim[] {
+  const ground = GROUND[theme], ink = theme === 'dark' ? DARK['#16181D'] : '#16181D', filled: { x: number; y: number; w: number; h: number; c: string }[] = [], groups = new Set<string>(), as = (c: string) => (theme === 'dark' ? DARK[c.toUpperCase()] ?? c : c), done = new Map<string, string>();
   const on = (c: string, behind: string, least: number) => { const k = `${c}${behind}${least}`; let v = done.get(k); if (!v) done.set(k, v = seen(as(c), behind, least)); return v; };
-  let id = '', behind = ground;
+  /* (a group's own fill is kept pale enough, or dark enough, for the links and words that stand on it) */
+  const pale = (c: string) => { let v = rgb(c); const to = rgb(ground); for (let k = 0; k < 40 && contrast(c, ink) < 7; k++) { v = v.map((x, i) => x + (to[i] - x) * 0.1); c = `#${v.map(x => Math.round(x).toString(16).padStart(2, '0')).join('')}`.toUpperCase(); } return c; };
+  const texts = new Set(prims.flatMap(q => (q.t === 'text' ? [q.id] : []))); for (const q of prims) if (q.t === 'rect' && looks.has(q.id) && !texts.has(q.id)) groups.add(q.id);
+  let id = '', behind = ground, own = false;
   return prims.map(p => {
-    if (p.id !== id) { id = p.id; behind = ground; }
-    if (p.t === 'text') return { ...p, color: on(p.color, behind, 4.5) };
+    const m = looks.get(p.id); if (p.id !== id) { id = p.id; behind = ground; own = false; }
+    if (p.t === 'text') {
+      if (behind === ground && !own) { for (const f of filled) if (p.x >= f.x && p.x <= f.x + f.w && p.y >= f.y && p.y <= f.y + f.h) behind = f.c; own = true; if (behind !== ground) backs.set(p.id, behind); }
+      return { ...p, color: m?.words && m.words !== 'none' ? seen(m.words, behind, 4.5) : m?.fill && m.fill !== 'none' ? (contrast('#16181D', behind) >= contrast('#FFFFFF', behind) ? '#16181D' : '#FFFFFF') : on(p.color, behind, 4.5) };
+    }
     if (p.t !== 'rect' && p.t !== 'ellipse' && p.t !== 'poly') return p;
     /* (a thin bar, the line down from someone, is a line although it is drawn as a filled box; it and frames stay quiet) */
-    const line = p.t === 'rect' && p.w <= 2, fill = p.fill ? (line ? on(p.fill, ground, 1.6) : as(p.fill)) : p.fill; if (fill && !line) behind = fill;
+    const line = p.t === 'rect' && p.w <= 2, fill = p.fill ? (line ? on(p.fill, ground, 1.6) : m?.fill ? (groups.has(p.id) ? pale(p.fill) : p.fill) : as(p.fill)) : p.fill; if (fill && !line) { behind = fill; own = true; if (groups.has(p.id) && p.t === 'rect') filled.push({ x: p.x, y: p.y, w: p.w, h: p.h, c: fill }); }
     return { ...p, stroke: on(p.stroke, ground, line ? 1.6 : p.t === 'rect' && !p.fill ? 2.4 : 3), fill } as Prim;
   });
 }
@@ -138,61 +168,74 @@ const line = (s: string) => clean(s).replace(/\s+/g, ' ').trim();
 
 /** Gives each item its id: what it stands for in letters an id may have, one of each. */
 function naming(p: Plan) {
-  const parts: Drawn['parts'] = [], taken = new Set<string>(), again = new Map<string, number>(), boxes = new Map<string, string>(), groups = new Set(p.flow?.parts?.map(q => q.id)); let links = 0;
+  const parts: Drawn['parts'] = [], taken = new Set<string>(), again = new Map<string, number>(), boxes = new Map<string, string>(), titles = new Map<string, string>(), groups = new Set(p.flow?.parts?.map(q => q.id)); let links = 0;
   const own = (id: string | undefined) => (id === undefined ? undefined : p.marks.get(id)?.id ?? id);
   const plainly = (s: string) => { const l = s.replace(/[^A-Za-z0-9]+/g, '-').replace(/^-|-$/g, ''); return l === s && l.length <= 40 ? l : `${l.slice(0, 32)}${l ? '-' : ''}${hashOf(s)}`; };
   const name: Namer = (_prefix, s: Stands) => {
     const of = s.part === 'link' && p.flow ? p.ids[links++] : s.of !== undefined && groups.has(s.of) ? undefined : own(s.of);
-    const base = ['d' + p.hash, s.part, s.piece, ...[s.of !== undefined ? of ?? s.of : undefined, own(s.from), own(s.to)].filter(x => x !== undefined).map(x => plainly(x!))].filter(Boolean).join('-');
-    let id = base, k = again.get(base) ?? 1; while (taken.has(id)) id = `${base}-${++k}`; again.set(base, k); taken.add(id);
-    if ((s.part === 'box' || s.part === 'group') && s.of !== undefined && !s.piece) boxes.set(s.of, id);
-    parts.push({ id, kind: s.part, name: line(s.name), ...(of !== undefined ? { of } : {}), ...(s.from !== undefined ? { from: s.from } : {}), ...(s.to !== undefined ? { to: s.to } : {}) });
+    const base = [p.prefix, s.part, s.piece, ...(s.part === 'link' && of !== undefined ? [of] : [s.of !== undefined ? own(s.of) : undefined, own(s.from), own(s.to)]).filter(x => x !== undefined).map(x => plainly(x!))].filter(Boolean).join('_');
+    let id = base, k = again.get(base) ?? 1; while (taken.has(id)) id = `${base}__${++k}`; again.set(base, k); taken.add(id);
+    if ((s.part === 'box' || s.part === 'group') && s.of !== undefined && !s.piece) boxes.set(s.of, id); if (s.part === 'label' && s.of !== undefined && boxes.has(s.of)) titles.set(id, boxes.get(s.of)!);
+    parts.push({ id, kind: s.part, name: line((s.of !== undefined ? p.said.get(s.of) : undefined) ?? s.name), ...(of !== undefined ? { of } : {}), ...(s.from !== undefined ? { from: s.from } : {}), ...(s.to !== undefined ? { to: s.to } : {}) });
     return id;
   };
-  return { parts, name, finish: () => parts.forEach(q => { if (q.from !== undefined) q.from = boxes.get(q.from) ?? q.from; if (q.to !== undefined) q.to = boxes.get(q.to) ?? q.to; }) };
+  return { parts, name, boxes, titles, finish: () => parts.forEach(q => { if (q.from !== undefined) q.from = boxes.get(q.from) ?? q.from; if (q.to !== undefined) q.to = boxes.get(q.to) ?? q.to; }) };
 }
 
-/** Two things that a page in Draw leaves to the hand: of two links between the same boxes each has its words on its own
- *  side, and a message ends at the edge of the bar of someone who is busy, not under it. */
-function tidied(prims: Prim[], page: DPage, parts: Drawn['parts']): Prim[] {
-  const pairs = new Map<string, string[]>(), other = new Map<string, string>();
-  for (const l of page.links) { const k = [l.a, l.b].sort().join(' '), q = pairs.get(k); if (q) q.push(l.id); else pairs.set(k, [l.id]); }
-  for (const l of pairs.values()) if (l.length === 2) { other.set(l[0], l[1]); other.set(l[1], l[0]); }
-  const lineOf = new Map(prims.flatMap(q => (q.t === 'poly' && other.has(q.id) && q.pts.length === 2 ? [[q.id, q.pts]] : [])));
-  const kind = new Map(parts.map(q => [q.id, q.kind])), busy = page.boxes.filter(b => b.w === 9 && kind.get(b.id) === 'box');
+/** In a sequence: a message ends at the edge of the bar of someone who is busy, not under it. */
+function toBars(prims: Prim[], page: DPage, parts: Drawn['parts']): Prim[] {
+  const kind = new Map(parts.map(q => [q.id, q.kind])), busy = page.boxes.filter(b => b.w === 9 && kind.get(b.id) === 'box'); if (!busy.length) return prims;
   return prims.map(q => {
-    const own = lineOf.get(q.id), twin = lineOf.get(other.get(q.id) ?? '');
-    if (q.t === 'text' && own && twin && kind.get(q.id) === 'link') {
-      const [mx, my] = [(own[0].x + own[1].x) / 2, (own[0].y + own[1].y) / 2], dx = mx - (twin[0].x + twin[1].x) / 2, dy = my - (twin[0].y + twin[1].y) / 2;
-      const level = Math.abs(own[0].x - own[1].x) > Math.abs(own[0].y - own[1].y), slope = level ? Math.abs((own[1].y - own[0].y) / (own[1].x - own[0].x)) * textWidth(q.s, q.size, false) / 2 : 0;
-      return level ? { ...q, x: mx, y: dy > 0 ? my + 13 + slope : my - 5 - slope, anchor: 'middle' } : { ...q, x: dx > 0 ? mx + 7 : mx - 7 - textWidth(q.s, q.size, false), y: my + 3, anchor: 'start' };
-    }
-    if (q.t !== 'poly' || !busy.length || kind.get(q.id) !== 'link') return q;
+    if (q.t !== 'poly' || kind.get(q.id) !== 'link') return q;
     const pts = q.pts.map(z => ({ ...z })), last = pts.length - 1, to = (i: number, side: number) => { for (const b of busy) if (pts[i].y >= b.y - b.h / 2 - 1 && pts[i].y <= b.y + b.h / 2 + 1 && Math.abs(b.x - pts[i].x) <= 9 && (b.x + side * 5 - pts[i].x) * side > 0) pts[i].x = b.x + side * 5; };
     const right = last === 1 ? pts[1].x > pts[0].x : null; to(0, right === false ? -1 : 1); to(last, right ? -1 : 1);
     return { ...q, pts };
   });
 }
+/** In a flowchart: links and their words where neat() found room for them, and filled groups behind everything. */
+function neatly(prims: Prim[], page: DPage, n: Neat): Prim[] {
+  const frames = new Set(page.boxes.filter(b => b.fill === 'none' && !b.text).map(b => b.id)), out = prims.filter(q => frames.has(q.id));
+  for (const q of prims) {
+    if (frames.has(q.id)) continue;
+    const pts = n.routes.get(q.id), w = n.words.get(q.id);
+    if (q.t === 'poly' && pts) { out.push({ ...q, pts }); if (w) for (const [i, s] of w.lines.entries()) out.push({ t: 'text', id: q.id, x: w.x, y: w.y + i * 12.5, s, size: 10, color: '#3F4652', anchor: 'middle' }); } else if (q.t !== 'text' || !w) out.push(q);
+  }
+  return out;
+}
 
-interface Laid { prims: Prim[]; box: { x: number; y: number; w: number; h: number }; parts: Drawn['parts'] }
+interface Laid { prims: Prim[]; box: { x: number; y: number; w: number; h: number }; parts: Drawn['parts']; /** by the id of the item in the drawing */ looks: Map<string, Look> }
 const space = (prims: Prim[]) => boundsOf(prims, (s, size, bold) => textWidth(s, size, !!bold) * 1.04)!;
-/** Laid out by the app's own layout, a flowchart in the direction asked for. */
+/** Laid out by the app's own layout, a flowchart in the direction asked for. When links or words are still in each other's
+ *  way there, it is laid out again with wider groups and more room, a few times at most. */
 function laid(p: Plan, dir?: MGraph['dir']): Laid {
-  const { parts, name, finish } = naming(p), g = p.flow && { ...p.flow, ...(dir ? { dir } : {}) };
-  const page: DPage = p.seq ? sequenceClip(p.seq, 0, 0, undefined, name).page : mermaidClip(p.free === undefined ? g! : inRows(g!), 0, 0, undefined, name).page;
+  if (p.seq) return once(p).laid;
+  let g: MGraph = { ...p.flow!, ...(dir ? { dir } : {}) }, best: ReturnType<typeof once> | null = null, least = Infinity, first = 0; const few = g.nodes.length <= 150 && g.edges.length <= 300;
+  if (p.free !== undefined) g = inRows(g);
+  for (let k = 0; k < (few ? 3 : g.nodes.length <= 300 ? 2 : 1); k++) {
+    const now = once(p, g); const area = now.laid.box.w * now.laid.box.h, bad = now.faults + 1.5 * Math.log2(area / (first ||= area)); if (bad < least) { best = now; least = bad; } if (now.faults < 1 + g.nodes.length / 40) break;
+    const tight = new Set(now.crossed); if (!few && !tight.size) break;
+    g = { ...g, roomy: now.faults > tight.size * 2 || k > 1 ? (g.roomy ?? 1) * 1.3 : g.roomy, parts: g.parts?.map(q => (tight.has(q.id) ? { ...q, wide: Math.max(now.wide.get(q.id)! + 40, 2 * textWidth(q.title, 11) + 50) } : q)) };
+  }
+  return best!.laid;
+}
+function once(p: Plan, g?: MGraph): { laid: Laid; faults: number; crossed: string[]; wide: Map<string, number> } {
+  const { parts, name, finish, boxes, titles } = naming(p), page: DPage = p.seq ? sequenceClip(p.seq, 0, 0, undefined, name).page : mermaidClip(g!, 0, 0, undefined, name).page;
   finish();
-  const marks = new Map([...p.marks.values()].map(m => [m.id, m])), look = new Map(parts.flatMap(q => { const m = q.kind === 'box' && q.of !== undefined ? marks.get(q.of) : undefined; return m ? [[q.id, m]] : []; }));
-  for (const b of page.boxes) { const c = look.get(b.id)?.color; if (c) b.color = c; }
+  const looks = new Map([...p.marks].flatMap(([own, m]) => { const id = boxes.get(own); return id ? [[id, m]] : []; })), n = p.seq ? null : neat(page, titles);
+  for (const b of page.boxes) { const c = looks.get(b.id)?.color; if (c) b.color = c; }
+  const drawn = () => { const l = toPrims(page).filter(q => q.t !== 'text' || q.s); return n ? neatly(l, page, n) : toBars(l, page, parts); };
   if (p.heading) {
-    const { x, y, w } = space(toPrims(page)), l = cut(p.title!, Math.max(260, w - 16), undefined, 15), wide = Math.max(...l.map(s => textWidth(s, 15)));
+    const { x, y, w } = space(drawn()), l = cut(p.title!, Math.max(260, w - 16), undefined, 15), wide = Math.max(...l.map(s => textWidth(s, 15)));
     page.texts.push({ id: name('DT:', { part: 'label', piece: 'title', name: p.title! }), text: l.join('\n'), x: x + w / 2 - wide / 2, y: y - 4 - (l.length - 1) * 19.5, size: 15, b: true });
   }
-  const prims = tidied(toPrims(page), page, parts).map((q): Prim => {
-    const m = look.get(q.id); if (q.t === 'text' && RTL.test(q.s)) return { ...q, s: `\u2068${q.s}\u2069` };
+  const prims = drawn().map((q): Prim => {
+    const m = looks.get(q.id); if (q.t === 'text' && RTL.test(q.s)) return { ...q, s: `\u2068${q.s}\u2069` };
     if (!m || (q.t !== 'rect' && q.t !== 'ellipse' && q.t !== 'poly')) return q;
-    return { ...q, ...(m.guess ? { dash: 'dash' as const } : {}), ...(m.round && q.t === 'rect' ? { r: Math.min(16, q.h / 2.2) } : {}) };
+    return { ...q, ...(m.fill ? { fill: m.fill === 'none' ? undefined : m.fill } : {}), ...(m.guess ? { dash: 'dash' as const } : {}), ...(m.round && q.t === 'rect' ? { r: Math.min(16, q.h / 2.2) } : {}) } as Prim;
   });
-  return { prims, box: space(prims), parts };
+  for (const [title, f] of titles) { const m = looks.get(f); if (m?.words) looks.set(title, { id: '', words: m.words }); }
+  const back = new Map([...boxes].map(([own, id]) => [id, own])), size = new Map(page.boxes.map(b => [b.id, b.w]));
+  return { laid: { prims, box: space(prims), parts, looks }, faults: n?.faults ?? 0, crossed: (n?.crossed ?? []).map(id => back.get(id)!), wide: new Map((n?.crossed ?? []).map(id => [back.get(id)!, size.get(id)!])) };
 }
 
 /** The picture. Larger than the space given only when its words could not be read otherwise, and then it says so. */
@@ -203,12 +246,13 @@ export function drawDiagram(p: Plan, o: DrawOptions): Drawn {
   if (!z.fits && p.free) { const other = laid(p, 'LR'), y = sized(other); if (y.room / y.need > z.room / z.need) { best = other; z = y; } }
   const k = z.fits ? Math.min(z.room, Math.max(1, z.need)) : z.need, { x, y, w, h } = best.box, n1 = (v: number) => +v.toFixed(1), W = Math.max(1, Math.floor(w * k)), H = Math.max(1, Math.floor(h * k)), notes = [...p.notes];
   if (!z.fits) notes.push(say('It does not fit in the space given with words that can be read, so it is larger: {w} × {h}.', { w: W, h: H }));
-  const ground = GROUND[theme], named = new Map(best.parts.map(q => [q.id, q.name])), prims = painted(best.prims, theme); let body = '';
+  if (Math.max(W, H) > HUGE) notes.push(say('It is very large, {w} × {h}, and some programs show no picture larger than {most}: draw fewer boxes (maxBoxes) or draw it in parts.', { w: W, h: H, most: HUGE }));
+  const ground = GROUND[theme], named = new Map(best.parts.map(q => [q.id, q.name])), backs = new Map<string, string>(), prims = painted(best, theme, backs); let body = '';
   for (let i = 0; i < prims.length;) {
     let j = i; while (j < prims.length && prims[j].id === prims[i].id) j++;
     const own = prims.slice(i, j), whole = own.some(q => q.t === 'text' && q.s.replace(/\u2069$/, '').endsWith('…')) ? named.get(prims[i].id) : '';
     /* (words beside a line stand out from what runs under them; words cut short are told in full when pointed at) */
-    const halo = own.some(q => q.t === 'text') && !own.some(q => q.t !== 'text' && 'fill' in q && q.fill) ? ` stroke="${ground}" stroke-width="3" stroke-linejoin="round" paint-order="stroke"` : '';
+    const halo = own.some(q => q.t === 'text') && !own.some(q => q.t !== 'text' && 'fill' in q && q.fill) ? ` stroke="${backs.get(prims[i].id) ?? ground}" stroke-width="3" stroke-linejoin="round" paint-order="stroke"` : '';
     body += `<g id="${esc(prims[i].id)}"${halo}>${whole ? `<title>${esc(whole)}</title>` : ''}${clean(toSvg(own)).replace(/ data-id="[^"]*"/g, '')}</g>`; i = j;
   }
   const family = (o.font?.family ?? '').replace(/[^\p{L}\p{N} ,"'_-]/gu, '').slice(0, 200).trim();

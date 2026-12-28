@@ -7,7 +7,7 @@ const at = new URL(/* @vite-ignore */ './worker.js', import.meta.url);
 const threads = node ? await import(/* @vite-ignore */ 'node:worker_threads') : null;
 function thread(): Thread {
   if (threads) {
-    const w = new threads.Worker(at, { resourceLimits: { maxOldGenerationSizeMb: 1024, maxYoungGenerationSizeMb: 12 } }); w.unref(); let hear: (m: { id: number; r: unknown }) => void = () => {}, err: (e: unknown) => void = () => {};
+    const w = new threads.Worker(at, { resourceLimits: { maxOldGenerationSizeMb: 1024, maxYoungGenerationSizeMb: 6 } }); w.unref(); let hear: (m: { id: number; r: unknown }) => void = () => {}, err: (e: unknown) => void = () => {};
     w.on('message', m => { w.unref(); hear(m); }); w.on('error', e => err(e)); w.on('exit', () => err(new Error('ended')));
     return { post: m => { w.ref(); w.postMessage(m); }, onMessage: f => { hear = f; }, onError: f => { err = f; }, end: () => { err = () => {}; void w.terminate(); } };
   }

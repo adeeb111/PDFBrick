@@ -139,6 +139,9 @@ export const routeOf = (name: string): Route | null => formatOf(name)?.route ?? 
 
 const hex = (b: Uint8Array, n: number) => Array.from(b.subarray(0, n), x => x.toString(16).padStart(2, '0')).join('');
 
+/** A part's name in a ZIP as it is meant: some programs write \\ for / and pay no heed to small and capital letters, and
+ *  Office opens their files. */
+export const partName = (n: string) => { const s = n.replace(/\\/g, '/'); return s === '[content_types].xml' ? '[Content_Types].xml' : s === 'xl/sharedstrings.xml' ? 'xl/sharedStrings.xml' : s; };
 /** The names inside a ZIP, read from its central directory (nothing is unpacked); null when it is not a readable ZIP. */
 export const zipNames = (b: Uint8Array): string[] | null => zipDirectory(b)?.names ?? null;
 /** The same, and whether a part is locked with a password. */
@@ -154,7 +157,7 @@ export function zipDirectory(b: Uint8Array): { names: string[]; locked: boolean 
     if (at + 46 > b.length || dv.getUint32(at, true) !== 0x02014b50) return out.length ? { names: out, locked } : null;
     if (dv.getUint16(at + 8, true) & 1) locked = true;
     const n = dv.getUint16(at + 28, true), x = dv.getUint16(at + 30, true), c = dv.getUint16(at + 32, true);
-    out.push(dec.decode(b.subarray(at + 46, at + 46 + n)));
+    out.push(partName(dec.decode(b.subarray(at + 46, at + 46 + n))));
     at += 46 + n + x + c;
   }
   return { names: out, locked };

@@ -15,7 +15,7 @@ const rgb = (n: number) => `#${[n & 255, (n >> 8) & 255, (n >> 16) & 255].map(v 
 interface Shape { type: number; flags: number; x: number; y: number; w: number; h: number; opt: Map<number, number>; said?: Said; place?: number; ole?: boolean; group?: boolean }
 
 export async function readPpt(bytes: Uint8Array): Promise<Old> {
-  const { s, v, pics, piece, kids, find, D, da, size, fonts, wide, pf, cf, words, list } = openPpt(bytes), left = new Set<string>();
+  const { s, v, pics, piece, kids, find, D, da, size, fonts, pf, cf, words, list, footOf } = openPpt(bytes), left = new Set<string>();
 
   // ---- pictures
   const store = find(find(find(D, 0x040b), 0xf000), 0xf001), blips = store ? kids(store).map(b => (b.type === 0xf007 && b.end - b.at >= 36 ? v.getUint32(b.at + 28, true) : -1)) : [], pv = new DataView(pics.buffer, pics.byteOffset, pics.byteLength);
@@ -51,7 +51,6 @@ export async function readPpt(bytes: Uint8Array): Promise<Old> {
   const looks = new Map<number, ReturnType<typeof look>>(), SIZE: Record<number, number> = { 0: 44, 1: 32, 2: 12, 4: 18, 5: 32, 6: 44, 7: 28, 8: 24 };
 
   /* the words at the foot of a slide: its own, or else those of the whole presentation */
-  const footOf = (r: Rec | undefined, inst?: number) => { const h = r && kids(r).find(k => k.type === 0x0fd9 && (inst === undefined || k.inst === inst)), a = find(h, 0x0fda); if (!h || !a) return undefined; const f = v.getUint16(a.at + 2, true), say = (i: number) => { const c = find(h, 0x0fba, i); return c ? wide(c.at, c.end) : ''; }; return { date: !!(f & 1), today: !!(f & 2), number: !!(f & 8), foot: !!(f & 32), day: say(0), words: say(2) }; };
   const first = da && da.end - da.at >= 34 ? v.getUint16(da.at + 32, true) : 1, plainTitle = !!(da && s[da.at + 37]), read = new Set<number>();
   for (const sl of list(0)) {
     if (read.has(sl.ref)) continue; read.add(sl.ref);

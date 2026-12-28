@@ -10,7 +10,8 @@ export interface Line { text: string; x: number; y: number; w: number; h: number
   base?: number; rtl?: boolean;
   /** letters the file could not name (read letter by letter) */ unmapped?: number;
   /** the line's text cannot be trusted: read it by eye */ eye?: boolean;
-  /** where the page draws it, counted from the first (read letter by letter) */ n?: number }
+  /** where the page draws it, counted from the first (read letter by letter) */ n?: number;
+  /** written over the page: an answer in a field, a note in a box */ over?: true }
 
 /* scripts whose letters join into clusters (the Indic ones, Thai, Lao, Myanmar, Khmer, Arabic, Hebrew) */
 export const COMPLEX = /[\u0590-\u06FF\u0900-\u0DFF\u0E00-\u0EFF\u1000-\u109F\u1780-\u17FF]/;
@@ -143,7 +144,7 @@ export function linesOf(runs: CharRun[]): Line[] {
     /* the look of the line's main size; its baseline, the middle of its pieces' */
     const main = l.parts.filter(p => Math.abs(p.r.fontSize - l.size) < 0.6), bases = main.map(p => p.r.base).sort((a, b) => a - b);
     const look = (main[0] ?? l.parts[0]).at;
-    return { ...look, text: text.trim() ? text.replace(/\s+$/, '').replace(/^\s+/, '') : text, x: l.x, w: l.x2 - l.x, y: l.top, h: l.bottom - l.top, size: l.size, base: bases[Math.floor(bases.length / 2)], rtl, n: l.parts[0].n, unmapped: l.parts.reduce((n, p) => n + p.r.unmapped, 0) };
+    return { ...look, text: text.trim() ? text.replace(/\s+$/, '').replace(/^\s+/, '') : text, x: l.x, w: l.x2 - l.x, y: l.top, h: l.bottom - l.top, size: l.size, base: bases[Math.floor(bases.length / 2)], rtl, n: l.parts[0].n, ...(l.parts.every(p => p.r.over) ? { over: true as const } : {}), unmapped: l.parts.reduce((n, p) => n + p.r.unmapped, 0) };
   /* (top to bottom; a row's cells, on one baseline, left to right) */
   }).sort((a, b) => (Math.abs((a.base ?? a.y) - (b.base ?? b.y)) < Math.min(a.size, b.size) * 0.3 ? a.x - b.x : a.y - b.y));
   /* (an Indic page written in drawing order: in reading order, repair.ts; a line that cannot be put so for sure is
@@ -157,6 +158,7 @@ export function linesOf(runs: CharRun[]): Line[] {
  *  pieces side by side are not drawn one after the other (columns of text, a box beside the text), each as the page
  *  draws it, so words of two columns are never mixed. */
 export function linesRead(lines: Line[]): string[] {
+  if (lines.some(l => l.over)) lines = answered(lines);
   const drawn = [...lines].sort((a, b) => (a.n ?? 0) - (b.n ?? 0)), at = new Map(drawn.map((l, i) => [l, i])), mid = (l: Line) => l.y + l.h / 2, down = [...lines].sort((a, b) => mid(a) - mid(b) || a.x - b.x);
   const beside = (a: Line, b: Line) => Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y) > Math.min(a.h, b.h) * 0.3 && (a.x + a.w <= b.x + 1 || b.x + b.w <= a.x + 1);
   const row = (a: Line, b: Line) => Math.abs(mid(a) - mid(b)) < Math.max(a.h, b.h) * 0.4;
@@ -178,6 +180,22 @@ export function linesRead(lines: Line[]): string[] {
     done.add(z); rows(open, true); open = []; rows(drawn.slice(zones[z][0], zones[z][1] + 1), false);
   }
   rows(open, true); return out;
+}
+/* what is written over the page (drawn last, after everything) put where it stands: after the words it follows on its line
+   ("Name:"), else before those it is in front of, else as a line of its own after the words beside it or above it */
+function answered(lines: Line[]): Line[] {
+  const mid = (l: Line) => l.y + l.h / 2, own = lines.filter(l => !l.over).map(l => ({ ...l })), left: Line[] = [], added: Line[] = [];
+  if (!own.length) return lines;
+  /* (in the order they stand, so two answers after one word keep theirs) */
+  for (const o of lines.filter(l => l.over).sort((a, b) => a.x - b.x)) {
+    const on = own.filter(l => Math.abs(mid(l) - mid(o)) < Math.max(l.h, o.h) * 0.6), before = on.filter(l => l.x + l.w <= o.x + 2).sort((a, b) => b.x + b.w - a.x - a.w)[0], after = on.filter(l => l.x >= o.x + o.w - 2).sort((a, b) => a.x - b.x)[0];
+    if (before) before.text = `${before.text.trimEnd()} ${o.text.trim()}`; else if (after) after.text = `${o.text.trim()} ${after.text.trimStart()}`; else left.push(o);
+  }
+  left.sort((a, b) => a.y - b.y || a.x - b.x).forEach((o, i) => {
+    const beside = own.filter(l => l.x + l.w <= o.x + 2 && l.y < o.y + o.h * 1.5 && l.y + l.h > o.y - o.h * 1.5).sort((a, b) => Math.abs(mid(a) - mid(o)) - Math.abs(mid(b) - mid(o)))[0], above = beside ?? own.filter(l => mid(l) < mid(o)).sort((a, b) => mid(b) - mid(a))[0];
+    added.push({ ...o, n: (above?.n ?? -1) + (i + 1) / (left.length + 2) });
+  });
+  return [...own, ...added];
 }
 /** The lines as text: one line each, a space between pieces of one line that sit side by side. */
 export function linesText(lines: Line[]): string { return linesPlaced(lines).text; }

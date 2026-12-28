@@ -2,14 +2,14 @@
 // directly, for the corpus of reference files).
 import { init } from '@embedpdf/pdfium';
 
-export type Req = { id: number; key: string; bytes?: Uint8Array; page: number; close?: boolean };
+export type Req = { id: number; key: string; bytes?: Uint8Array; page: number; close?: boolean; /** also what is written on the page: answers in form fields, notes in boxes, stamps; and what its comments say (kit/) */ written?: boolean };
 /** A rule drawn up the page (a table's column line, a cell's side): where across, and from where to where down (from
  *  the top). */
 export type Rule = { x: number; top: number; bottom: number };
 /** A rule drawn across the page (the line between two rows of a table, a cell's top and bottom). */
 export type Flat = { y: number; left: number; right: number };
 export type PageChars = { w: number; h: number; rot: number; chars: Char[]; rules?: Rule[]; across?: Flat[] } | null;
-export type Char = { u: number; gen: 0 | 1; err: 0 | 1; obj: number; l: number; r: number; b: number; t: number; ox: number; oy: number; size: number; angle: number; font: number; /** a letter of a word settled by its shapes: the page's glyph after that word */ set?: number };
+export type Char = { u: number; gen: 0 | 1; err: 0 | 1; obj: number; l: number; r: number; b: number; t: number; ox: number; oy: number; size: number; angle: number; font: number; /** a letter of a word settled by its shapes: the page's glyph after that word */ set?: number; /** written over the page (an answer in a field, a note in a box) */ over?: true };
 export type FontRef = { name: string; weight: number; italic: boolean; mono: boolean; color: [number, number, number] };
 
 type Pdfium = Awaited<ReturnType<typeof init>>;
@@ -17,9 +17,23 @@ let ready: Promise<Pdfium> | null = null;
 /* the PDFium program's bytes: fetched in the app's worker, read from disk in the tests */
 let wasm: () => Promise<Uint8Array> = () => Promise.reject(new Error('no PDFium'));
 export const useWasm = (load: () => Promise<Uint8Array>) => { wasm = load; };
+/* the most memory PDFium may take (its own, outside what limits a worker's), and whether it asked for more: a file of a few
+   kilobytes with forms inside forms can ask for gigabytes, and take the whole computer down */
+let room = Infinity, refused = false;
+export const pdfiumRoom = (bytes: number) => { room = bytes; };
+export const wasRefused = () => refused;
 export const pdfium = () => (ready ??= (async () => {
-  const M = await init({ wasmBinary: await wasm() } as never); M.PDFiumExt_Init(); return M;
-})());
+  const program = await wasm(), quiet = () => {}; refused = false;
+  const M = await new Promise<Pdfium>((ok, no) => {
+    /* (its messages on broken files are not the host program's; the program's own bytes are let go once it runs) */
+    init({ print: quiet, printErr: quiet, instantiateWasm: (parts: WebAssembly.Imports, done: (i: WebAssembly.Instance, m: WebAssembly.Module) => void) => {
+      const env = parts.env as Record<string, (n: number) => unknown>, grow = env.emscripten_resize_heap;
+      env.emscripten_resize_heap = n => ((n >>> 0) > room ? (refused = true, 0) : grow(n));
+      WebAssembly.instantiate(program as BufferSource, parts).then(r => done((r as unknown as WebAssembly.WebAssemblyInstantiatedSource).instance, (r as unknown as WebAssembly.WebAssemblyInstantiatedSource).module), no); return {};
+    } } as never).then(ok, no);
+  });
+  M.PDFiumExt_Init(); return M;
+})().catch(e => { ready = null; throw e; }));
 /** Lets go of PDFium itself, after a file made it fail: what it holds then cannot be trusted. The next call starts anew. */
 export const dropPdfium = () => { ready = null; held = []; };
 
@@ -49,10 +63,18 @@ export async function openFile(req: { key: string; bytes?: Uint8Array }): Promis
 }
 
 /** One page's letters, rules and fonts (the file is kept open, by its key, for the next page). */
-export async function readPage(req: Req): Promise<{ page: PageChars; fonts: FontRef[] }> {
+export async function readPage(req: Req): Promise<{ page: PageChars; fonts: FontRef[]; comments?: string[]; /** nothing is drawn on it */ empty?: boolean }> {
   const { M, doc } = await openFile(req), P = M.pdfium, malloc = (n: number) => P.wasmExports.malloc(n) as number, free = (p: number) => P.wasmExports.free(p);
-  const page = M.FPDF_LoadPage(doc, req.page);
+  let page = M.FPDF_LoadPage(doc, req.page);
   if (!page) return { page: null, fonts: [] };
+  let comments: string[] | undefined, empty = false, own = Infinity;
+  if (req.written) {
+    const got = writtenOn(M, doc, page); comments = got.comments;
+    /* (put into the page's own drawing, in this copy only: then its letters are read with the rest, where they stand) */
+    if (got.shown) { const t = M.FPDFText_LoadPage(page); own = M.FPDFText_CountChars(t); M.FPDFText_ClosePage(t); }
+    if (got.shown && M.FPDFPage_Flatten(page, 0) === 1) { M.FPDF_ClosePage(page); page = M.FPDF_LoadPage(doc, req.page); if (!page) return { page: null, fonts: [] }; }
+    empty = !M.FPDFPage_CountObjects(page);
+  }
   /* (boxes from the shown box's corner: a page whose box does not start at 0,0 has its letters' places shifted) */
   const bb = malloc(16);
   const shown = M.FPDF_GetPageBoundingBox(page, bb), x0 = shown ? P.getValue(bb, 'float') as number : 0, y0 = shown ? P.getValue(bb + 12, 'float') as number : 0;
@@ -93,11 +115,34 @@ export async function readPage(req: Req): Promise<{ page: PageChars; fonts: Font
       }
       out.push({ u, gen: X.FPDFText_IsGenerated(tp, i) ? 1 : 0, err: X.FPDFText_HasUnicodeMapError(tp, i) ? 1 : 0, obj,
         l, r: rr, b, t, ox, oy, size: X.FPDFText_GetFontSize(tp, i) * scale, angle: X.FPDFText_GetCharAngle(tp, i), font });
+      if (i >= own) out[out.length - 1].over = true;
     }
     /* (the size as shown, turned) */
     const h = ph, uh = rot % 2 ? pw : ph;
-    return { page: { w: pw, h, rot, chars: out, ...rulesOf(M, page, x0, y0, uh) }, fonts };
+    return { page: { w: pw, h, rot, chars: out, ...rulesOf(M, page, x0, y0, uh) }, fonts, ...(req.written ? { comments, empty } : {}) };
   } finally { free(r); free(nameBuf); M.FPDFText_ClosePage(tp); if (rot) M.FPDFPage_SetRotation(page, rot); M.FPDF_ClosePage(page); }
+}
+
+/* what is written over a page: whether any of it shows there (a filled field, a note in a box, a stamp), and the words of
+   the comments that do not (a sticky note, what is said of a highlight) */
+function writtenOn(M: Pdfium, doc: number, page: number): { shown: boolean; comments: string[] } {
+  const n = Math.min(M.FPDFPage_GetAnnotCount(page), 5000), P = M.pdfium, comments: string[] = []; let shown = false; if (n <= 0) return { shown, comments };
+  /* (a field whose answer has no drawing of its own gets one when the page's fields are made ready to show) */
+  const info = M.PDFiumExt_OpenFormFillInfo(), form = M.PDFiumExt_InitFormFillEnvironment(doc, info); if (form) M.FORM_OnAfterLoadPage(page, form);
+  try {
+    for (let i = 0; i < n; i++) {
+      const a = M.FPDFPage_GetAnnot(page, i); if (!a) continue;
+      try {
+        /* (2 hidden, 32 not shown; 2 a link, 3 a note in a box, 13 a stamp, 16 the window of another, 20 a field) */
+        const kind = M.FPDFAnnot_GetSubtype(a); if (M.FPDFAnnot_GetFlags(a) & 34 || kind === 2 || kind === 16) continue;
+        if (kind === 20 || (kind === 3 || kind === 13) && M.FPDFAnnot_GetAP(a, 0, 0, 0) > 2) { shown = true; continue; }
+        const len = Math.min(M.FPDFAnnot_GetStringValue(a, 'Contents', 0, 0), 200_000); if (len <= 2) continue;
+        const buf = P.wasmExports.malloc(len) as number; if (!buf) continue;
+        M.FPDFAnnot_GetStringValue(a, 'Contents', buf, len); const said = P.UTF16ToString(buf).trim(); P.wasmExports.free(buf); if (said) comments.push(said);
+      } finally { M.FPDFPage_CloseAnnot(a); }
+    }
+  } finally { if (form) { M.FORM_OnBeforeClosePage(page, form); M.PDFiumExt_ExitFormFillEnvironment(form); } M.PDFiumExt_CloseFormFillInfo(info); }
+  return { shown, comments };
 }
 
 /* the rules drawn up a page and across it: a thin line or bar, or the sides of a box drawn as lines (a cell's) */

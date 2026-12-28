@@ -58,7 +58,7 @@ export function numberCounts(text: string): Map<string, number> {
   }
   return out;
 }
-const textOf = (units: Unit[]) => units.filter(u => !NOT_PRINTED.test(u.where)).map(u => u.text).join('\n');
+const textOf = (units: Unit[]) => units.filter(u => !u.drawn && !NOT_PRINTED.test(u.where)).map(u => u.text).join('\n');
 const pct = (n: number) => `${Math.floor(n * 1000) / 10}%`;
 
 /** The checks that need only the two texts and the PDF's pages: words, numbers, and pages with no words. */

@@ -55,7 +55,7 @@ async function old(kind: string, b: Uint8Array, found: Set<string>) {
     return sheets;
   }
   if (found.has('locked')) return undefined;
-  if (kind === 'ppt') return (await import('../../src/office/ppt-records')).pptWords(b).length;
+  if (kind === 'ppt') return (await import('../../src/office/ppt-records')).pptWords(b).slides.length;
   const s = kind === 'doc' ? st.get(SUM) : undefined; if (!s) return undefined;
   const v = view(s), at = v.getUint32(44, true), PAGES = 0x0e;
   for (let i = 0; i < Math.min(200, v.getUint32(at + 4, true)); i++) if (v.getUint32(at + 8 + i * 8, true) === PAGES) { const n = v.getUint32(at + v.getUint32(at + 12 + i * 8, true) + 4, true); return n > 0 && n < 100_000 ? n : undefined; }

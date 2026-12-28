@@ -163,7 +163,7 @@ describe('reading and searching', () => {
     const b = await d.save(), r = await readPages({ name: 'a.pdf', bytes: b }, { pages: '', find: '', most: 9999, seconds: 9 });
     expect(r.text).toContain('full_name: Annika Berg'); expect(r.text).not.toContain('left_empty'); expect(r.read).toEqual([1, 2]);
     expect((await readPages({ name: 'a.pdf', bytes: b }, { pages: '2', find: '', most: 9999, seconds: 9 })).text).not.toContain('Annika');
-    expect((await findWords({ name: 'a.pdf', bytes: b }, 'annika')).hits.map(h => h.where)).toEqual(['Form answers']);
+    expect((await findWords({ name: 'a.pdf', bytes: b }, 'annika')).hits.map(h => h.where)).toEqual(['Form answers', 'Page 1']);
   });
   it('a file cut short is said to be damaged', async () => {
     await expect(readPages({ name: 'a.pdf', bytes: new TextEncoder().encode('%PDF-1.4 cut') }, { pages: '', find: '', most: 99, seconds: 9 })).rejects.toThrow('damaged or cut short');

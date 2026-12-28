@@ -20,7 +20,7 @@ const PROGRAM = new Set(['exe', 'msi', 'elf', 'macho', 'jar', 'apk', 'class', 'l
 export const PICTURE = new Set([...Object.keys(PHOTO_LABELS), 'bmp', 'ico', 'jxl', 'jp2', 'emf', 'wmf', 'dcm']);
 const RAW = 'cr2 cr3 nef nrw arw srf sr2 dng orf rw2 raf pef srw 3fr iiq erf kdc dcr mrw x3f';
 /** Other endings a kind is rightly named with (a RAW file is a TIFF, and not every camera's says which). */
-const ALSO: Record<string, string> = { docx: 'docm dotx dotm', xlsx: 'xlsm xltx xltm xlam', pptx: 'pptm ppsx ppsm potx potm', doc: 'dot wbk', xls: 'xlt xla', ppt: 'pps pot', vsdx: 'vsdm vstx vssx', vsd: 'vst vss', odt: 'ott odm', ods: 'ots', odp: 'otp', odg: 'otg', rtf: 'doc', jpeg: 'jpg jpe jfif', tiff: `tif ${RAW}`, heic: 'heif hif', raw: RAW, bmp: 'dib', jp2: 'j2k jpx jpf', ico: 'cur', dcm: 'dicom', psd: 'psb', mp4: 'm4v mov m4a 3gp', mov: 'qt mp4', m4a: 'mp4 m4b aac', mpg: 'mpeg vob', wmv: 'wma asf', ogg: 'ogv oga opus', mkv: 'mka', mid: 'midi', wav: 'wave', gz: 'tgz', exe: 'dll scr sys com ocx cpl', msi: 'msp mst', elf: 'so o bin', macho: 'dylib', script: 'sh bash zsh py pl rb js mjs ts php lua r', ttf: 'ttc otf', html: 'htm xhtml doc xls', mhtml: 'mht', json: 'geojson ipynb har excalidraw map webmanifest', eml: 'mbox', mbox: 'eml', mobi: 'azw azw3 prc', sqlite: 'sqlite3 db3 db', pcap: 'cap pcapng', pcapng: 'pcap cap', sav: 'zsav', drawio: 'dio xml', camt: 'camt053 xml', csv: 'tsv txt', tsv: 'csv txt', ps: 'eps ai', md: 'markdown' };
+const ALSO: Record<string, string> = { office: 'doc dot docx docm dotx dotm xls xlt xlsx xlsm xltx xltm xlsb ppt pps pot pptx pptm ppsx potx', docx: 'docm dotx dotm', xlsx: 'xlsm xltx xltm xlam', pptx: 'pptm ppsx ppsm potx potm', doc: 'dot wbk', xls: 'xlt xla', ppt: 'pps pot', vsdx: 'vsdm vstx vssx', vsd: 'vst vss', odt: 'ott odm', ods: 'ots', odp: 'otp', odg: 'otg', rtf: 'doc', jpeg: 'jpg jpe jfif', tiff: `tif ${RAW}`, heic: 'heif hif', raw: RAW, bmp: 'dib', jp2: 'j2k jpx jpf', ico: 'cur', dcm: 'dicom', psd: 'psb', mp4: 'm4v mov m4a 3gp', mov: 'qt mp4', m4a: 'mp4 m4b aac', mpg: 'mpeg vob', wmv: 'wma asf', ogg: 'ogv oga opus', mkv: 'mka', mid: 'midi', wav: 'wave', gz: 'tgz', exe: 'dll scr sys com ocx cpl', msi: 'msp mst', elf: 'so o bin', macho: 'dylib', script: 'sh bash zsh py pl rb js mjs ts php lua r', ttf: 'ttc otf', html: 'htm xhtml doc xls', mhtml: 'mht', json: 'geojson ipynb har excalidraw map webmanifest', mobi: 'azw azw3 prc', sqlite: 'sqlite3 db3 db', pcap: 'cap pcapng', pcapng: 'pcap cap', sav: 'zsav', drawio: 'dio xml', camt: 'camt053 xml', csv: 'tsv txt', tsv: 'csv txt', ps: 'eps ai', md: 'markdown' };
 /** Endings that are another way to write one: the kind they stand for. */
 const SAME: Record<string, string> = { htm: 'html', xhtml: 'html', mht: 'mhtml', markdown: 'md', text: 'txt', dio: 'drawio', camt053: 'camt' };
 /** Endings of text files the app's list does not have (the folder search reads them). */
@@ -53,7 +53,7 @@ function zipStart(b: Uint8Array): string[] {
   for (let i = 0; i < most && out.length < 500; i++) if (b[i] === 0x50 && b[i + 1] === 0x4b && b[i + 2] === 3 && b[i + 3] === 4) { const n = v.getUint16(i + 26, true); if (n && n < 300) out.push(dec.decode(b.subarray(i + 30, i + 30 + n))); i += 29; }
   return out;
 }
-const OLD: [RegExp, string][] = [[/^WordDocument$/i, 'doc'], [/^(Workbook|Book)$/i, 'xls'], [/^PowerPoint Document$/i, 'ppt'], [/^VisioDocument$/i, 'vsd'], [/^Quill$/, 'pub'], [/^__properties_version1\.0$/, 'msg'], [/^\u4840/, 'msi']];
+const OLD: [RegExp, string][] = [[/^WordDocument$/i, 'doc'], [/^(Workbook|Book)$/i, 'xls'], [/^PowerPoint Document$/i, 'ppt'], [/^VisioDocument$/i, 'vsd'], [/^Quill$/i, 'pub'], [/^__properties_version1\.0$/, 'msg'], [/^\u4840/, 'msi']];
 
 /** The kind by first bytes that say it for sure; null for text and for what is not known. */
 async function binaryKind(b: Uint8Array, ext: string, head: string): Promise<Told | null> {
@@ -67,11 +67,10 @@ async function binaryKind(b: Uint8Array, ext: string, head: string): Promise<Tol
   }
   if (is('504b0506')) return { kind: 'zip' };
   if (is('d0cf11e0')) {
-    const old = ['doc', 'xls', 'ppt', 'msg', 'vsd', 'pub', 'msi'].includes(ext) ? ext : ({ dot: 'doc', xlt: 'xls', pps: 'ppt', pot: 'ppt' } as Record<string, string>)[ext];
-    let names: string[]; try { names = (await import('../../src/tools/convert/office-doc')).compoundNames(b); } catch { return { kind: old ?? 'office', warnings: ['cut'] }; }
-    /* (a file of today's Office with a password: what it is stays hidden, so its name says it) */
-    if (names.includes('EncryptedPackage')) return { kind: ({ docx: 'docx', docm: 'docx', xlsx: 'xlsx', xlsm: 'xlsx', pptx: 'pptx', pptm: 'pptx' } as Record<string, string>)[ext] ?? 'office', warnings: ['locked'] };
-    return { kind: OLD.find(([re]) => names.some(n => re.test(n)))?.[1] ?? 'office', warnings: names.some(n => /^(_VBA_PROJECT|_VBA_PROJECT_CUR|VBA)$/i.test(n)) ? ['macros'] : [] };
+    let names: string[]; try { names = (await import('../../src/tools/convert/office-doc')).compoundNames(b); } catch { return { kind: 'office', warnings: ['cut'] }; }
+    /* (Word, Excel or PowerPoint with a password: which one stays hidden, and its name proves nothing) */
+    if (names.some(n => /^EncryptedPackage$/i.test(n))) return { kind: 'office', warnings: ['locked'] };
+    return { kind: OLD.find(([re]) => names.some(n => re.test(n)))?.[1] ?? 'office', warnings: names.some(n => /^(Macros|_VBA_PROJECT|_VBA_PROJECT_CUR|VBA)$/i.test(n)) ? ['macros'] : [] };
   }
   /* (one that is cut short in its header is told by the start of it) */
   let photo: string | null = null; try { photo = photoKind(b); } catch { /* told below, or not at all */ } if (photo) return { kind: photo };
@@ -108,7 +107,7 @@ function textKind(s: string, b: Uint8Array): string | null {
     const real = byContent(b); if (real) return real; if (/^<\?xml\b/.test(low)) return 'xml'; return null;
   }
   if (/^[{[]/.test(h)) { const first = h.slice(0, 4000); if (!/^(\{\s*("|\})|\[\s*(["{[\]\d-]|true|false|null))/.test(h)) return null; return /"type"\s*:\s*"(FeatureCollection|Feature)"/.test(first) ? 'geojson' : /"type"\s*:\s*"excalidraw"/.test(first) ? 'excalidraw' : /^\{\s*"log"\s*:\s*\{/.test(first) ? 'har' : /^\{\s*"(cells|nbformat|metadata)"\s*:/.test(first) && /"(cell_type|nbformat|kernelspec)"/.test(first) ? 'ipynb' : 'json'; }
-  if (/^From \S.*\d{4}\r?\n/.test(h)) return 'mbox';
+  if (/^From \S.*\d{4}( [+-]\d{4})?\r?\n/.test(h)) return 'mbox';
   const top = h.split(/\r?\n\r?\n/)[0], heads = top.split(/\r?\n/);
   if (heads.length > 1 && heads.every(l => /^[!-9;-~]+:/.test(l) || /^[ \t]/.test(l)) && /^(mime-version|content-type|received|message-id|from|return-path|snapshot-content-location)\s*:/im.test(top) && /^(from|date|subject|received|mime-version)\s*:/im.test(top)) return /^(content-type:\s*multipart\/related|snapshot-content-location:)/im.test(top) && !/^(to|received|message-id)\s*:/im.test(top) ? 'mhtml' : /^(from|received|message-id|return-path)\s*:/im.test(top) ? 'eml' : null;
   return null;
@@ -121,6 +120,8 @@ export const endOf = (name: string) => { const dot = name.lastIndexOf('.'); retu
 function kindOfText(s: string, b: Uint8Array, ext: string, fits: boolean): string {
   const said = formatOf(`x.${ext}`), own = textKind(s, b), named = said ? !said.magic && fits && (!said.binary || said.id === 'mesh') : TEXT.includes(ext);
   if (own === 'rtf' || !named) return own ?? 'txt';
+  /* (a mailbox and a message are told apart by what they say; a message with few headers is one by its name) */
+  if (said?.id === 'mail') return own ?? (/^(from|to|subject|date|cc|message-id|received|reply-to)[ \t]*:/im.test(s.split(/\r?\n\r?\n/)[0]) ? 'eml' : 'txt');
   return own && !['script', 'json', 'xml'].includes(own) && ['txt', 'text', 'log'].includes(ext) ? own : SAME[ext] ?? ext;
 }
 /** The kind, whether the name fits it, and the ending PDFBrick opens such contents by. */

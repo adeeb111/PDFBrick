@@ -3,35 +3,45 @@
 // (src/search/extract.ts), the other kinds by their own reader first. PDFs: pdf.ts.
 import { Refused, type Ops, type TextPart } from './types';
 import { endOf, labelOf, namedText, PICTURE, tell } from './identify';
-import { htmlUnits, MAX_TEXT, textUnits } from '../../src/search/extract';
-import { zipNames } from '../../src/formats/registry';
+import { htmlUnits, MAX_TEXT, MAX_UNITS, textUnits } from '../../src/search/extract';
+import { readText as decodedAs, zipNames } from '../../src/formats/registry';
 import { TooBig } from '../../src/formats/zip';
 
 type Read = { parts: TextPart[]; pages?: number; notes?: string[] };
-const NO_PICTURES = 'Text in pictures is not read.', CUT = 'It is very long: only its first part was read.';
+const NO_PICTURES = 'Text in pictures is not read.', OBJECTS = 'Files and objects put into it are not read.', CUT = 'It is very long: only its first part was read.';
 const win = (b: Uint8Array) => new TextDecoder('windows-1252').decode(b);
 
 /** Several texts as one list of paragraphs, numbered on; stopped when there is too much. */
 function chapters(texts: Iterable<string>, notes: string[]): TextPart[] {
   const parts: TextPart[] = []; let size = 0;
-  for (const x of texts) for (const u of htmlUnits(x)) { if (size > MAX_TEXT) { notes.push(CUT); return parts; } size += u.text.length; parts.push({ where: `Paragraph ${parts.length + 1}`, text: u.text }); }
+  for (const x of texts) for (const u of htmlUnits(x)) { if (size > MAX_TEXT || parts.length >= MAX_UNITS) { notes.push(CUT); return parts; } size += u.text.length; parts.push({ where: `Paragraph ${parts.length + 1}`, text: u.text }); }
   return parts;
 }
+/** `Not read` what a package holds besides its words. */
+function unread(bytes: Uint8Array): string[] {
+  const names = zipNames(bytes) ?? [], some = (re: RegExp) => names.some(n => re.test(n));
+  return [...(some(/(^|\/)(media|Pictures)\/.+\.(png|jpe?g|gif|bmp|tiff?|webp|emf|wmf)$/i) ? [NO_PICTURES] : []), ...(some(/(^|\/)embeddings\/(?!Microsoft_(Office_)?Excel)[^/]+$|^Object [^/]+\/content\.xml$/i) ? [OBJECTS] : [])];
+}
 const office = (kind: string, bytes: Uint8Array): Read => {
-  const parts = textUnits(`x.${kind}`, bytes), pages = kind === 'pptx' || kind === 'odp' ? Math.max(0, ...parts.map(p => p.page ?? 0)) : undefined, names = zipNames(bytes) ?? [];
-  return { parts, ...(pages ? { pages } : {}), notes: names.some(n => /(^|\/)(media|Pictures)\/.+\.(png|jpe?g|gif|bmp|tiff?|webp|emf|wmf)$/i.test(n)) ? [NO_PICTURES] : [] };
+  const told: { cut?: boolean } = {}, parts = textUnits(`x.${kind}`, bytes, false, told), pages = kind === 'pptx' || kind === 'odp' ? Math.max(0, ...parts.map(p => p.page ?? 0)) : undefined;
+  return { parts, ...(pages ? { pages } : {}), notes: [...unread(bytes), ...(told.cut ? [CUT] : [])] };
 };
 const left = (what: string[]) => (what.length ? [`Not read: ${what.join(', ')}.`] : []);
 type Mail = import('../../src/formats/mail').Mail;
 const letter = (m: Mail, n: number): TextPart => ({ where: `Message ${n}`, text: [m.subject, `From: ${m.from}`, m.to && `To: ${m.to}`, m.cc && `Cc: ${m.cc}`, m.date && `Date: ${m.date}`, '', m.text.trim() || htmlUnits(m.html).map(u => u.text).join('\n'), m.attachments.length ? `\nAttached: ${m.attachments.map(a => a.name).join(', ')}` : ''].filter((l, i) => l || i === 5).join('\n').trim() });
 const mailNotes = (list: Mail[]) => [...(list.some(m => m.attachments.length) ? ['Attachments are listed by name, not read.'] : []), ...(list.some(m => m.cut) ? ['It is cut short: the end of a message is missing.'] : [])];
 
+/** An old Office file, read once it is made one of today's: its pictures are in the new one, the rest is what its reader named. */
+async function written(kind: string, r: { bytes: Uint8Array; left: string[] }, from: Uint8Array): Promise<Read> {
+  const o = office(kind, r.bytes), inside = (await import('../../src/tools/convert/office-doc')).compoundNames(from).some(n => /^(MBD[0-9A-F]{8}|ObjectPool)$/i.test(n));
+  return { ...o, notes: [...o.notes!, ...(inside ? [OBJECTS] : []), ...left(r.left)] };
+}
 /** The kinds read by a reader of their own. */
 const READ: Record<string, (b: Uint8Array) => Promise<Read>> = {
   rtf: async b => { const { rtfToHtml } = await import('../../src/formats/rtf'), lost: import('../../src/formats/rtf').LeftOut = {}, notes: string[] = [], parts = chapters([rtfToHtml(win(b).trimStart(), lost)], notes); if (lost.cut) notes.push(CUT); return { parts, notes: [...notes, ...(lost.pictures ? [NO_PICTURES] : []), ...left([...(lost.notes ? ['footnotes'] : []), ...(lost.comments ? ['comments'] : []), ...(lost.hidden ? ['hidden text'] : [])])] }; },
-  doc: async b => { const r = (await import('../../src/office/old-doc')).readDoc(b); return { ...office('docx', r.bytes), notes: left(r.left) }; },
-  xls: async b => { const r = (await import('../../src/office/old-xls')).readXls(b); return { ...office('xlsx', r.bytes), notes: left(r.left) }; },
-  ppt: async b => { const said = (await import('../../src/office/ppt-records')).pptWords(b); return { parts: said.map((text, i) => ({ where: `Slide ${i + 1}`, page: i + 1, text: text.replace(/\s*\n+\s*/g, ' ') })).filter(p => p.text), pages: said.length, notes: [NO_PICTURES] }; },
+  doc: async b => { const r = (await import('../../src/office/old-doc')).readDoc(b); return written('docx', r, b); },
+  xls: async b => { const r = (await import('../../src/office/old-xls')).readXls(b); return written('xlsx', r, b); },
+  ppt: async b => { const { slides: said, master } = (await import('../../src/office/ppt-records')).pptWords(b); return { parts: [...said.map((text, i) => ({ where: `Slide ${i + 1}`, page: i + 1, text: text.replace(/\s*\n+\s*/g, ' ') })), ...(master ? [{ where: 'Slide master', text: master, drawn: true as const }] : [])].filter(p => p.text), pages: said.length, notes: [NO_PICTURES] }; },
   epub: async b => {
     const { bookOf, chapterWords } = await import('../../src/formats/epub-book'), book = bookOf(b), notes: string[] = []; let missing = 0;
     const parts = chapters((function* () { for (const c of book.chapters()) if (c === null) missing++; else yield chapterWords(c); })(), notes);
@@ -55,6 +65,15 @@ const READ: Record<string, (b: Uint8Array) => Promise<Read>> = {
     return { parts: [letter(m, 1)], notes: ['Attachments are not read.', ...(!m.text && !m.html && st.has(RTF) ? ['The message itself is packed in a way that is not read.'] : [])] };
   },
 };
+/** Kinds that have words, but no reader here. */
+const WORDS = new Set(['xlsb', 'vsdx', 'vsd', 'pub', 'xps', 'odg', 'pages', 'numbers', 'key', 'iwork', 'office']);
+/** Text in an old encoding that no Unicode mark names: read as Western letters, which is right only when those stand here
+ *  and there among plain ones, not in rows as in Japanese, Russian or Greek. */
+function strange(b: Uint8Array): boolean {
+  if (decodedAs(b.subarray(0, 65536)).enc !== 'windows-1252') return false;
+  let high = 0, rows = 0, run = 0; for (const x of b.subarray(0, 65536)) if (x > 127) { high++; if (++run === 3) rows += 3; else if (run > 3) rows++; } else run = 0;
+  return rows > high / 4;
+}
 const OFFICE = new Set(['docx', 'xlsx', 'pptx', 'odt', 'ods', 'odp']), XML = new Set(['xml', 'svg', 'gpx', 'kml', 'camt']);
 
 async function readKind(kind: string, bytes: Uint8Array, ext: string, text: boolean, maxPages?: number): Promise<Read> {
@@ -64,14 +83,16 @@ async function readKind(kind: string, bytes: Uint8Array, ext: string, text: bool
   if (OFFICE.has(kind)) return office(kind, bytes);
   if (READ[kind]) try { return await READ[kind](bytes); } catch (e) { if (!text || kind === 'rtf') throw e; /* (a text that only begins like a message is still text) */ }
   /* (a log with a few zeros in it is still read, when its name says it is text) */
-  if (!text && !(kind === 'unknown' && namedText(ext))) throw new Refused('unsupported', kind === 'unknown' ? 'This is no kind of file that can be read here.' : `There is no text to read in this kind of file: ${labelOf(kind)}.`);
-  return { parts: textUnits(`x.${/^(x?html?|xml)$/.test(ext) ? ext : XML.has(kind) ? 'xml' : kind}`, bytes), notes: [...(text ? [] : ['Parts of it are not text.']), ...(bytes.length > MAX_TEXT ? [CUT] : [])] };
+  if (!text && !(kind === 'unknown' && namedText(ext))) throw new Refused('unsupported', kind === 'unknown' ? 'This is no kind of file that can be read here.' : WORDS.has(kind) ? `This kind of file is known, but its words cannot be read here: ${labelOf(kind)}.` : `There is no text to read in this kind of file: ${labelOf(kind)}.`);
+  const as = /^(x?html?|xml)$/.test(ext) ? ext : XML.has(kind) ? 'xml' : kind, told: { cut?: boolean } = {}, parts = textUnits(`x.${as}`, bytes, false, told), named = /^(x?html?|xml)$/.test(as) && /(charset|encoding)\s*=/i.test(win(bytes.subarray(0, 4096)));
+  return { parts, notes: [...(text ? [] : ['Parts of it are not text.']), ...(text && !named && strange(bytes) ? ['It is in an old encoding that it does not name, so some of its letters may be wrong.'] : []), ...(told.cut ? [CUT] : [])] };
 }
 
 export async function readText({ name, bytes, maxPages }: Ops['readText']['in']): Promise<Ops['readText']['out']> {
   if (!bytes.length) throw new Refused('empty', 'The file is empty.');
   const { kind, text, seen } = await tell(name, bytes);
   if (seen.includes('locked')) throw new Refused('locked', 'It is locked with a password.');
+  if (kind === 'office' && seen.includes('cut')) throw new Refused('damaged', 'The file looks damaged or cut short.');
   let r: Read; try { r = await readKind(kind, bytes, endOf(name), text, maxPages); }
   catch (e) {
     const m = String((e as Error)?.message ?? e); if (e instanceof Refused) throw e;
@@ -81,7 +102,6 @@ export async function readText({ name, bytes, maxPages }: Ops['readText']['in'])
   }
   const notes = r.notes ?? []; let { parts } = r;
   if (kind !== 'pdf' && maxPages !== undefined && r.pages && r.pages > maxPages) { parts = parts.filter(p => (p.page ?? 0) <= maxPages); notes.push(`Only the first ${Math.max(0, Math.floor(maxPages))} of ${r.pages} slides were read.`); }
-  if (!notes.includes(CUT) && parts.reduce((n, p) => n + p.text.length, 0) > MAX_TEXT) notes.push(CUT);
   return { kind, parts, ...(r.pages !== undefined ? { pages: r.pages } : {}), notes };
 }
 export const pdfLines = async (a: Ops['pdfLines']['in']): Promise<Ops['pdfLines']['out']> => (await import('./pdf')).pdfLines(a);

@@ -72,16 +72,19 @@ export function pngFile(rows: Uint8Array, w: number, h: number, bits: number, ki
   for (const [name, d] of parts) { o.setUint32(at, d.length); for (let i = 0; i < 4; i++) out[at + 4 + i] = name.charCodeAt(i); out.set(d, at + 8); o.setUint32(at + 8 + d.length, crc(out.subarray(at + 4, at + 8 + d.length))); at += 12 + d.length; }
   return out;
 }
-/** RGBA pixels as a PNG file; its transparency is only kept when there is any. */
+/** RGBA pixels as a PNG file; its transparency is only kept when there is any, and a picture without colour is kept as
+ *  greys (a page of text: a third of the bytes to pack). */
 export function pngOf(rgba: Uint8Array | Uint8ClampedArray, w: number, h: number): Uint8Array {
   let alpha = false; for (let i = 3; i < w * h * 4; i += 4) if (rgba[i] !== 255) { alpha = true; break; }
-  const step = alpha ? 4 : 3, len = w * step + 1, rows = new Uint8Array(len * h);
+  let grey = !alpha; for (let i = 0; grey && i < w * h * 4; i += 4) grey = rgba[i] === rgba[i + 1] && rgba[i] === rgba[i + 2];
+  const step = alpha ? 4 : grey ? 1 : 3, len = w * step + 1, rows = new Uint8Array(len * h);
   /* each row as what it differs by from the one above, or from the pixel before: whichever is less */
   let last = new Uint8Array(len), now = new Uint8Array(len); const up = new Uint8Array(len), sub = new Uint8Array(len); up[0] = 2; sub[0] = 1;
   for (let y = 0; y < h; y++) {
-    for (let x = 0, i = y * w * 4, o = 1; x < w; x++, i += 4) { now[o++] = rgba[i]; now[o++] = rgba[i + 1]; now[o++] = rgba[i + 2]; if (alpha) now[o++] = rgba[i + 3]; }
+    if (grey) for (let x = 0, i = y * w * 4; x < w; x++, i += 4) now[x + 1] = rgba[i];
+    else for (let x = 0, i = y * w * 4, o = 1; x < w; x++, i += 4) { now[o++] = rgba[i]; now[o++] = rgba[i + 1]; now[o++] = rgba[i + 2]; if (alpha) now[o++] = rgba[i + 3]; }
     let a = 0, b = 0; for (let i = 1; i < len; i++) { const n = now[i], u = (n - last[i]) & 255, s = (n - (i > step ? now[i - step] : 0)) & 255; up[i] = u; sub[i] = s; a += u < 128 ? u : 256 - u; b += s < 128 ? s : 256 - s; }
     rows.set(a <= b ? up : sub, y * len); [last, now] = [now, last];
   }
-  return pngFile(rows, w, h, 8, alpha ? 6 : 2, w * h > 4e6 ? 1 : 3);
+  return pngFile(rows, w, h, 8, alpha ? 6 : grey ? 0 : 2, w * h > 4e6 ? 1 : 3);
 }

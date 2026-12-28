@@ -7,7 +7,7 @@ export const place = (url: string) => new URL(/* @vite-ignore */ url, import.met
 export const onDisk = (url: string) => (import.meta.env.DEV ? `${process.cwd()}${url}` : place(url));
 export async function asset(url: string): Promise<Uint8Array> {
   const at = place(url);
-  if (at.protocol === 'file:') return new Uint8Array(await (await import(/* @vite-ignore */ 'node:fs/promises')).readFile(onDisk(url)));
+  if (at.protocol === 'file:') { const b = await (await import(/* @vite-ignore */ 'node:fs/promises')).readFile(onDisk(url)); return new Uint8Array(b.buffer as ArrayBuffer, b.byteOffset, b.length); }
   const r = await fetch(at.href); if (!r.ok) throw new Refused('failed', 'A part of the kit could not be loaded.');
   return new Uint8Array(await r.arrayBuffer());
 }

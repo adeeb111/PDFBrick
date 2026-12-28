@@ -4,11 +4,15 @@ import { beforeAll, describe, expect, it, vi } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { parseFragment, type DefaultTreeAdapterTypes as P5 } from 'parse5';
 import { makeKit } from '../kit/src/client';
+import { work } from '../kit/src/work';
 import type { DrawInput, DrawOptions, Drawn } from '../kit/src/types';
 import { contrast } from '../src/draw/picture';
 import { readableXml } from '../src/tools/convert/xml-strict';
 import { mermaidDrawing } from '../src/draw/mermaid';
 import { toPrims } from '../src/draw/display';
+import { runsThrough, type Rect } from '../src/draw/neat';
+import type { Pt } from '../src/draw/geometry';
+import { hexOf } from '../src/formats/colour-names';
 import { helvetica, textWidth } from '../src/draw/measure';
 import { namedLetter } from '../src/text/entities';
 import { t } from '../src/i18n/say';
@@ -25,7 +29,7 @@ describe('the file', () => {
   it('is the same for the same input, with one safe id for each part, all listed', async () => {
     for (const i of [FLOW, SEQ, { boxes: [...boxes(4), { id: 'ключ "1"', label: 'x', group: 'G' }, { id: 'ключ 2', label: 'y', group: 'G' }], links: [...chain(4), ...chain(4), { id: 'own', from: 'n0', to: 'ключ 2' }], title: 'T' }]) {
       const a = await ok(i), b = await ok(i), ids = [...a.svg.matchAll(/ id="([^"]*)"/g)].map(m => m[1]);
-      expect(b).toEqual(a); expect(new Set(ids).size).toBe(ids.length); expect(ids.every(x => /^[A-Za-z][A-Za-z0-9-]*$/.test(x))).toBe(true); expect(ids.sort()).toEqual(a.parts.map(p => p.id).sort());
+      expect(b).toEqual(a); expect(new Set(ids).size).toBe(ids.length); expect(ids.every(x => /^[A-Za-z][A-Za-z0-9_-]*$/.test(x))).toBe(true); expect(ids.sort()).toEqual(a.parts.map(p => p.id).sort());
       const d = await ok(i, { theme: 'dark' }); expect(d.parts).toEqual(a.parts); strictXml(a.svg); strictXml(d.svg);
     }
     expect((await ok(FLOW)).parts[0].id).not.toBe((await ok(`${FLOW}\n c-->d`)).parts[0].id);
@@ -64,9 +68,9 @@ describe('how it looks', () => {
     const of = (d: Drawn, x: string) => new RegExp(`<g id="${d.parts.find(p => p.of === x)!.id}"[^>]*>(.*?)</g>`).exec(d.svg)![1];
     for (const shape of ['box', 'round', 'circle', 'diamond', 'slant', 'database'] as const) { const d = await ok({ boxes: [{ id: 'a', label: 'A', shape, guess: true }, { id: 'b', label: 'B', shape }], links: [{ id: 'l', from: 'a', to: 'b', guess: true }, { id: 'm', from: 'b', to: 'a' }] }); expect(['a', 'b', 'l', 'm'].map(x => of(d, x).includes('stroke-dasharray')), shape).toEqual([true, false, true, false]); }
   });
-  it('is drawn as the app draws it: the same words in the same places', async () => {
-    const p = toPrims(mermaidDrawing('graph TD\n a[One two] --> b{Three}\n b -->|yes| c[(Four)]', 0, 0).page).flatMap(q => (q.t === 'text' ? [`${q.x.toFixed(1)} ${q.y.toFixed(1)} ${q.s}`] : []));
-    const d = await ok('graph TD\n a[One two] --> b{Three}\n b -->|yes| c[(Four)]'); expect([...d.svg.matchAll(/<text [^>]*x="([^"]*)" y="([^"]*)"[^>]*>([^<]*)</g)].map(m => `${m[1]} ${m[2]} ${m[3]}`)).toEqual(p);
+  it('is laid out as the app does it: the words of its boxes in the same places', async () => {
+    const p = toPrims(mermaidDrawing('graph TD\n a[One two] --> b[Three]\n b -->|yes| c[(Four)]', 0, 0).page).flatMap(q => (q.t === 'text' && q.s !== 'yes' ? [`${q.x.toFixed(1)} ${q.y.toFixed(1)} ${q.s}`] : []));
+    const d = await ok('graph TD\n a[One two] --> b[Three]\n b -->|yes| c[(Four)]'); expect([...d.svg.matchAll(/<text [^>]*x="([^"]*)" y="([^"]*)"[^>]*>([^<]*)</g)].map(m => `${m[1]} ${m[2]} ${m[3]}`).filter(x => !x.endsWith(' yes'))).toEqual(p);
   });
   it('the host may give its font\'s widths and its own words, for that call only', async () => {
     const i = { boxes: [{ id: 'a', label: 'wide words here in a box that wraps when they are wide' }] }, lines = (d: Drawn) => texts(d.svg).length, table = { 'The flowchart has no boxes.': 'Rien à dessiner.' };
@@ -75,11 +79,71 @@ describe('how it looks', () => {
   });
 });
 
+/** Where things are in a finished picture: boxes, the lines of links, and words. */
+function placed(d: Drawn) {
+  const boxes: { id: string; r: Rect; slope?: Pt[] }[] = [], lines: { id: string; from?: string; to?: string; pts: Pt[] }[] = [], said: { id: string; s: string; r: Rect }[] = [], num = (s: string, k: string) => Number(new RegExp(` ${k}="([^"]+)"`).exec(s)?.[1]);
+  for (const [, id, body] of d.svg.matchAll(/<g id="([^"]*)"[^>]*>(.*?)<\/g>/g)) {
+    const p = d.parts.find(x => x.id === id)!, pts = [...(/ d="([^"]*)"/.exec(body)?.[1] ?? '').matchAll(/([-\d.]+) ([-\d.]+)/g)].map(m => ({ x: Number(m[1]), y: Number(m[2]) })), X = pts.map(q => q.x), Y = pts.map(q => q.y);
+    if (p.kind === 'link') lines.push({ id, from: p.from, to: p.to, pts });
+    if (p.kind === 'box') boxes.push(body.startsWith('<rect') ? { id, r: { left: num(body, 'x'), top: num(body, 'y'), right: num(body, 'x') + num(body, 'width'), bottom: num(body, 'y') + num(body, 'height') } } : body.startsWith('<ell') ? { id, r: { left: num(body, 'cx') - num(body, 'rx'), right: num(body, 'cx') + num(body, 'rx'), top: num(body, 'cy') - num(body, 'ry'), bottom: num(body, 'cy') + num(body, 'ry') } } : { id, slope: pts, r: { left: Math.min(...X), right: Math.max(...X), top: Math.min(...Y), bottom: Math.max(...Y) } });
+    for (const m of body.matchAll(/<text x="([^"]*)" y="([^"]*)" font-size="([^"]*)"[^>]*text-anchor="(\w+)"([^>]*)>([^<]*)</g)) { const w = textWidth(m[6], Number(m[3]), /600/.test(m[5])), x = Number(m[1]) - (m[4] === 'middle' ? w / 2 : 0), y = Number(m[2]); said.push({ id, s: m[6], r: { left: x, right: x + w, top: y - Number(m[3]) * 0.72, bottom: y + 1 } }); }
+  }
+  const meet = (a: Rect, b: Rect) => a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top, beside = said.filter(x => !boxes.some(b => b.id === x.id));
+  return { boxes, lines, said, through: lines.filter(l => boxes.some(b => b.id !== l.from && b.id !== l.to && runsThrough(l.pts, b.r))).length, hidden: beside.filter(x => boxes.some(b => meet(b.r, x.r))).map(x => x.s), struck: beside.filter(x => lines.some(l => runsThrough(l.pts, x.r))).map(x => x.s), onOther: beside.filter((x, i) => beside.some((y, j) => j < i && y.id !== x.id && meet(x.r, y.r))).map(x => x.s) };
+}
+const CLEAR = { through: 0, hidden: [], struck: [], onOther: [] };
+describe('nothing in the way', () => {
+  it('the way back in a loop goes round the box between, with its words in sight', async () => { for (const dir of ['TD', 'LR', 'BT', 'RL']) expect(placed(await ok(`graph ${dir}\n A[First]-->|one|B[Second]-->|two|C[Third]-->|back again|A`)), dir).toMatchObject(CLEAR); });
+  it('no link runs through the title of a group', async () => { for (const dir of ['TD', 'LR']) expect(placed(await ok(`graph ${dir}\n s-->a\n s-->|quick|c\n subgraph g1 [Behind the scenes]\n a-->b\n end\n subgraph g2 [A long name for one box]\n c\n end\n b-->c-->a`)), dir).toMatchObject(CLEAR); });
+  it('words in a diamond keep clear of its sides', async () => {
+    const d = await ok('graph TD\n a{Yes}-->b{Is it signed?}-->c{Did the customer pay for it?}-->e{WWWWWWWW}'), { boxes, said } = placed(d); expect(boxes.filter(b => b.slope)).toHaveLength(4);
+    for (const b of boxes) for (const x of said.filter(q => q.id === b.id)) expect(runsThrough(b.slope!, { left: x.r.left - 2, right: x.r.right + 2, top: x.r.top - 1, bottom: x.r.bottom }), x.s).toBe(false);
+    expect(d.parts.filter(p => p.kind === 'box').map(p => p.name)).toContain('Did the customer pay for it?');
+  });
+  it('links between the same boxes, and loops of one box, each have a way of their own', async () => {
+    const r = placed(await ok('graph TD\n A-->B-->C\n A-->|first way|C\n A-->|second way|C\n C-->|and back|A\n B-->|x|B\n B-->|y|B')); expect(r).toMatchObject(CLEAR);
+    for (const [i, a] of r.lines.entries()) for (const b of r.lines.slice(0, i)) { const m = a.pts[a.pts.length >> 1]; expect(Math.min(...b.pts.map(q => Math.hypot(q.x - m.x, q.y - m.y))), `${a.id} ${b.id}`).toBeGreaterThan(5); }
+  });
+  it('sixty boxes with groups and labels: no link through a box, no words on others', async () => {
+    let r = 7; const rnd = (n: number) => { r = (Math.imul(r, 1103515245) + 12345) & 0x7fffffff; return (r >> 8) % n; };
+    const n = 60, d = await ok({ boxes: Array.from({ length: n }, (_, i) => ({ id: `n${i}`, label: `Step number ${i}`, shape: (['box', 'diamond', 'circle', 'slant'] as const)[rnd(4)], ...(i % 3 ? { group: `Part ${Math.floor(i / 20)}` } : {}) })), links: Array.from({ length: 72 }, (_, i) => ({ from: `n${i < n - 1 ? rnd(i + 1) : rnd(n)}`, to: `n${i < n - 1 ? i + 1 : rnd(n)}`, ...(i % 3 ? {} : { label: 'after two days' }) })) });
+    expect(placed(d)).toMatchObject({ through: 0, hidden: [], onOther: [] });
+  });
+});
+describe('Mermaid styles', () => {
+  const body = (d: Drawn, of: string) => new RegExp(`<g id="${d.parts.find(p => p.of === of)!.id}"[^>]*>(.*?)</g>`).exec(d.svg)![1];
+  it('fill, stroke and color of style, classDef, class and ::: are drawn, and words stay readable', async () => {
+    for (const theme of ['light', 'dark'] as const) {
+      const d = await ok('graph LR\n classDef hot fill:#f96,stroke:#333\n classDef cold fill:rgb(20, 40, 120),color:white\n a:::hot-->b\n class b cold\n style c fill:hsl(60,100%,80%),color:#ffff00\n subgraph g [Group]\n c-->e\n end\n style g fill:navy,color:#ff0', { theme }); expect(d.notes).toEqual([]);
+      expect(body(d, 'a')).toContain('fill="#FF9966"'); expect(body(d, 'b')).toContain('fill="#142878"'); expect(body(d, 'b')).toMatch(/<text [^>]*fill="#FFFFFF"/); expect(body(d, 'c')).toContain('fill="#FFFF99"'); expect(body(d, 'e')).not.toContain('#FF9966');
+      for (const x of ['a', 'b', 'c', 'e']) { const s = body(d, x); expect(contrast(/<text [^>]*fill="(#\w{6})"/.exec(s)![1], /<rect [^>]*fill="(#\w{6})"/.exec(s)![1]), `${theme} ${x}`).toBeGreaterThanOrEqual(4.5); }
+      const group = /_group_g"[^>]*><rect [^>]*fill="(#\w{6})"/.exec(d.svg)![1]; for (const m of d.svg.matchAll(/<path [^>]*stroke="(#\w{6})"/g)) expect(contrast(m[1], group)).toBeGreaterThanOrEqual(3);
+      expect(d.svg.indexOf('_group_g"')).toBeLessThan(d.svg.indexOf('_link_'));
+    }
+  });
+  it('what is not drawn of a style, and an unknown colour, are told; nothing of it gets into the file', async () => {
+    const d = await ok('graph LR\n a-->b\n style a fill:url(javascript:x),stroke-width:9px\n style b stroke:blurple'); strictXml(d.svg); expect(d.svg).not.toMatch(/url|blurple/); expect(d.notes.join()).toMatch(/not known: url.*blurple/); expect(d.notes.join()).toMatch(/only the colours/);
+    expect((await ok({ boxes: [{ id: 'a', label: 'A', color: 'rgb(200, 0, 0)' }] })).svg).toContain('#C80000'); expect(['rgba(255,0,0,.5)', 'rgb(100%,0%,0%)', '#f008', 'hsl(120,100%,25%)', 'transparent', 'rgb(1,2)', 'red;x', 'constructor'].map(hexOf)).toEqual(['#FF8080', '#FF0000', '#FF7777', '#008000', 'none', null, null, null]);
+  });
+});
+describe('ids that stay', () => {
+  it('with a prefix of the host\'s own, a part keeps its id when others are added; without one two drawings never clash', async () => {
+    const one = { boxes: [{ id: 'a', label: 'A', group: 'G' }, { id: 'b-c', label: 'B' }], links: [{ from: 'a', to: 'b-c' }, { id: 'L 1', from: 'b-c', to: 'a' }] }, two = { boxes: [{ id: 'new', label: 'N', group: 'Before' }, ...one.boxes], links: [{ from: 'new', to: 'a' }, ...one.links] };
+    const a = (await ok(one, { idPrefix: 'mine' })).parts.map(p => p.id), b = (await ok(two, { idPrefix: 'mine' })).parts.map(p => p.id); expect(a).toEqual(expect.arrayContaining(['mine_box_a', 'mine_box_b-c', 'mine_link_a_b-c', 'mine_group_G'])); expect(b).toEqual(expect.arrayContaining(a));
+    const m = 'graph TD\n a-->b', c = (await ok(m, { idPrefix: 'x' })).parts.map(p => p.id); expect((await ok(`${m}\n z-->a`, { idPrefix: 'x' })).parts.map(p => p.id)).toEqual(expect.arrayContaining(c));
+    const e = (await ok(one)).parts.map(p => p.id), f = (await ok(two)).parts.map(p => p.id); expect(e.filter(x => f.includes(x))).toEqual([]);
+    const odd = await ok(one, { idPrefix: '9 "><script>' }); strictXml(odd.svg); expect(odd.parts.every(p => /^[A-Za-z][A-Za-z0-9_-]*$/.test(p.id))).toBe(true);
+    const clash = (await ok({ boxes: [{ id: 'a', label: '' }, { id: 'a-b', label: '' }, { id: 'b-c', label: '' }, { id: 'c', label: '' }], links: [{ from: 'a-b', to: 'c' }, { from: 'a', to: 'b-c' }] }, { idPrefix: 'p' })).parts.map(p => p.id); expect(clash).toEqual(expect.arrayContaining(['p_link_a-b_c', 'p_link_a_b-c']));
+  });
+});
+
 describe('odd and bad input', () => {
   it('says what is wrong, with the line of a Mermaid text', async () => {
     expect(await why('graph TD\n A-->B\n B ??? C')).toMatchObject({ code: 'bad-input', message: expect.stringContaining('B ??? C') }); expect(await why('sequenceDiagram\n A->>B: hi\n what now')).toMatchObject({ code: 'bad-input', message: expect.stringContaining('what now') });
     for (const i of ['', '  ', 'pie\n "a": 1', 'graph TD', { boxes: [] }, { boxes: 'x' }, {}, null, 7, { boxes: [null] }, { boxes: [{ label: 'no id' }] }, { boxes: boxes(1), links: [{ from: 'n0' }] }]) expect(await why(i), JSON.stringify(i)).toMatchObject({ code: 'bad-input' });
     for (const o of [{ width: 0 }, { width: NaN }, { minText: -1 }, { maxBoxes: 0 }, { theme: 'pink' }, { words: { lang: 'x', table: {} } }]) expect(await why('graph TD\n A', o as DrawOptions), JSON.stringify(o)).toMatchObject({ code: 'bad-input' });
+    for (const options of [null, 5, 'x', [], () => 1, { width: '5' }, { idPrefix: 5 }, { idPrefix: ' ' }, { font: 5 }, { font: null }, { font: { family: 5 } }, { font: { family: 'a', widths: 3 } }, { words: null }, { words: { lang: 'fr' } }]) expect(await work('draw', { input: 'graph TD\n A', options } as never), String(options)).toMatchObject({ ok: false, error: { code: 'bad-input' } });
+    expect(await why({ boxes: boxes(1), direction: 'up' })).toMatchObject({ code: 'bad-input' });
     expect(await why(`graph TD\n${' A\n'.repeat(400_000)}`)).toMatchObject({ code: 'too-large' });
   });
   it('unknown ends and ids used twice are left out, and told', async () => {
@@ -88,8 +152,8 @@ describe('odd and bad input', () => {
   it('circles, self-links, one box, long words, other scripts and 5,000 boxes all come out', async () => {
     const d = await ok({ boxes: [{ id: '__proto__', label: 'مرحبا بالعالم' }, { id: 'constructor', label: '日本語のとても長いラベルが折り返されて表示される' }, { id: 'c', label: 'w'.repeat(50_000), shape: 'circle' }], links: [{ from: '__proto__', to: 'constructor' }, { from: 'constructor', to: 'c' }, { from: 'c', to: '__proto__' }, { from: 'c', to: 'c' }] }); strictXml(d.svg);
     expect(d.parts.filter(p => p.kind === 'link')).toHaveLength(4); expect(d.width).toBeLessThan(1500); expect(d.notes.join()).toMatch(/cut short/);
-    const many = { boxes: boxes(5000), links: chain(5000) }, few = await ok(many, { maxBoxes: 40 }); expect(few.parts.filter(p => p.kind === 'box')).toHaveLength(40); expect(few.notes.join()).toMatch(/40 of 5000/); expect((await ok(many)).notes.join()).toMatch(/500 of 5000/); expect((await ok(many, { maxBoxes: 5000 })).parts.filter(p => p.kind === 'box')).toHaveLength(5000);
-    expect((await ok(`sequenceDiagram\n${Array.from({ length: 30 }, (_, i) => `P${i}->>P${i + 1}: hi`).join('\n')}`, { maxBoxes: 5 })).parts.filter(p => p.kind === 'box' && !/-line-/.test(p.id))).toHaveLength(5);
+    const many = { boxes: boxes(5000), links: chain(5000) }, few = await ok(many, { maxBoxes: 40 }); expect(few.parts.filter(p => p.kind === 'box')).toHaveLength(40); expect(few.notes.join()).toMatch(/40 of 5000/); expect((await ok(many)).notes.join()).toMatch(/500 of 5000/); const all = await ok(many, { maxBoxes: 5000 }); expect(all.parts.filter(p => p.kind === 'box')).toHaveLength(5000); expect(all.notes.join()).toMatch(/very large, \d+ × \d{6}/); expect(few.notes.join()).not.toMatch(/very large/);
+    expect((await ok(`sequenceDiagram\n${Array.from({ length: 30 }, (_, i) => `P${i}->>P${i + 1}: hi`).join('\n')}`, { maxBoxes: 5 })).parts.filter(p => p.kind === 'box' && !/_line_/.test(p.id))).toHaveLength(5);
     const loose = await ok({ boxes: boxes(40) }); expect(loose.width / loose.height).toBeLessThan(3);
   });
   it('a text made to keep the reader busy is refused or read in a moment', async () => {

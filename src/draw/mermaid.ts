@@ -10,14 +10,18 @@ import { namedLetter } from '../text/entities';
 import { t } from '../i18n/say';
 
 /** in: the part (subgraph) it stands in */
-export interface MNode { id: string; label: string; shape: Shape; in?: string; /** at least this wide */ wide?: number }
+export interface MNode { id: string; label: string; shape: Shape; in?: string; /** at least this wide, this high */ wide?: number; high?: number; /** the style it is given */ look?: MLook }
+/** What style and classDef say about a box or a part, as written (stroke: its outline, color: its words). */
+export interface MLook { fill?: string; stroke?: string; color?: string }
 /** hidden: Mermaid's unseen link (~~~): it places the boxes but is not drawn */
 export interface MEdge { a: string; b: string; label?: string; dash?: '' | 'dash' | 'dot'; arrow: '' | 'to' | 'both'; thick?: boolean; hidden?: boolean }
 export type MDir = 'TD' | 'LR' | 'BT' | 'RL';
 /** A part of the diagram (subgraph … end): its title, its own direction if it has one, and the part it stands in. A
  *  link may start or end at its id. */
-export interface MPart { id: string; title: string; dir?: MDir; in?: string }
-export interface MGraph { dir: MDir; nodes: MNode[]; edges: MEdge[]; parts?: MPart[] }
+export interface MPart { id: string; title: string; dir?: MDir; in?: string; /** at least this wide */ wide?: number; look?: MLook }
+/** roomy: how many times the usual space there is between boxes. unread: a style said more than colours. (A page in Draw
+ *  leaves the looks out; a picture of its own, picture.ts, has them.) */
+export interface MGraph { dir: MDir; nodes: MNode[]; edges: MEdge[]; parts?: MPart[]; roomy?: number; unread?: boolean }
 
 /** The text without a leading front-matter block (---, title: …, ---), which Mermaid's editor and docs sites add. */
 export const FRONT = /^\s*---[ \t]*\r?\n[\s\S]*?\r?\n---[ \t]*(?:\r?\n|$)/;
@@ -27,8 +31,8 @@ export const mermaidDrawing = (text: string, cx: number, cy: number, color?: str
 const looksLikeFlowchart = (t: string) => /^\s*(?:%%[^\n]*\n\s*)*(graph|flowchart)\s+(TD|TB|LR|RL|BT)\b/i.test(t.replace(FRONT, '').replace(/%%\{[\s\S]*?\}%%/g, ''));
 
 // ids may hold - and . (web-1, db.main), as long as the - does not start a link (-->, -.->); a node may end in a
-// :::class (its look, not kept) and may be written A@{ shape: diamond, label: "Check" }
-const NODE = /\s*([\p{L}\p{N}_](?:[\p{L}\p{N}_.]|-(?![-.>=~]))*)\s*(@\{.*?\}|\(\(\(.*?\)\)\)|\(\(.*?\)\)|\[\(.*?\)\]|\(\[.*?\]\)|\[\[.*?\]\]|\{\{.*?\}\}|\[.*?\]|\(.*?\)|\{.*?\}|>.*?\])?(?::::[\p{L}\p{N}_-]+)?/uy;
+// :::class (its look) and may be written A@{ shape: diamond, label: "Check" }
+const NODE = /\s*([\p{L}\p{N}_](?:[\p{L}\p{N}_.]|-(?![-.>=~]))*)\s*(@\{.*?\}|\(\(\(.*?\)\)\)|\(\(.*?\)\)|\[\(.*?\)\]|\(\[.*?\]\)|\[\[.*?\]\]|\{\{.*?\}\}|\[.*?\]|\(.*?\)|\{.*?\}|>.*?\])?(?::::([\p{L}\p{N}_](?:[\p{L}\p{N}_]|-(?![-.>=~]))*))?/uy;
 // longer links (--->, ====>, -..->) are the same links drawn longer; ~~~ is an unseen link
 // (x--x and o--o, a mark at both ends, come in as links with both ends marked)
 const EDGE = /\s*(<?)(-{2,}>|-{3,}|={2,}>|={3,}|-\.+->|-\.+-|--+[xo]|[xo]--+[xo]|~{3,})\s*(?:\|([^|]*)\|)?\s*/y;
@@ -116,7 +120,12 @@ export function parseMermaid(src: string): MGraph {
     }
     return n;
   };
-  const names = new Set<string>();
+  const names = new Set<string>(), classes = new Map<string, MLook>(), looks: [ids: string, look: MLook | string][] = [];
+  const read = (css: string): MLook => {
+    const look: MLook = {};
+    for (const d of css.replace(/;\s*$/, '').split(/,(?![^(]*\))/)) { const i = d.indexOf(':'), k = d.slice(0, i).trim().toLowerCase(), v = d.slice(i + 1).replace(/!important/i, '').trim(); if (i > 0 && v && (k === 'fill' || k === 'stroke' || k === 'color')) look[k] = v; else if (d.trim()) g.unread = true; }
+    return look;
+  };
   for (const raw of lines.slice(1)) {
     /* (what a named link looks like: e1@{ animate: true }) */
     if (names.has(/^([\p{L}\p{N}_-]+)@\{/u.exec(raw)?.[1] ?? '')) continue;
@@ -133,6 +142,9 @@ export function parseMermaid(src: string): MGraph {
     }
     if (raw === 'end') { if (open.length) close(); continue; }
     if (turn) { if (open.length) open[open.length - 1].part.dir = dirOf(turn[1]); continue; }
+    const styled = /^(classDef|class|style|linkStyle)\s+(\S+(?:\s*,\s*[^\s,:]+)*)(?:\s+(.*))?$/i.exec(raw), what = styled?.[1].toLowerCase();
+    if (styled && what === 'classdef') { const look = read(styled[3] ?? ''); for (const n of styled[2].split(',')) classes.set(n.trim(), { ...classes.get(n.trim()), ...look }); continue; }
+    if (styled && what) { if (what === 'linkstyle') g.unread = true; else looks.push([styled[2], what === 'style' ? read(styled[3] ?? '') : (styled[3] ?? '').trim()]); continue; }
     if (/^(direction\s|classDef\s|class\s|style\s|linkStyle\s|click\s|accTitle\s*:|accDescr\s*[:{])/i.test(raw)) continue;
     let pos = 0;
     const group = (): MNode[] | null => {
@@ -140,7 +152,7 @@ export function parseMermaid(src: string): MGraph {
       for (;;) {
         NODE.lastIndex = pos; const m = NODE.exec(line);
         if (!m) return out.length ? out : null;
-        pos = NODE.lastIndex; out.push(node(m[1], m[2] && back(m[2])));
+        pos = NODE.lastIndex; out.push(node(m[1], m[2] && back(m[2]))); if (m[3]) looks.push([m[1], m[3]]);
         AMP.lastIndex = pos; if (!AMP.exec(line)) return out;
         pos = AMP.lastIndex;
       }
@@ -172,6 +184,10 @@ export function parseMermaid(src: string): MGraph {
     if (parts.size) g.parts = [...parts.values()];
   }
   if (!g.nodes.length) throw new Error(t('The flowchart has no boxes.'));
+  const all = new Map<string, MNode | MPart>([...(g.parts ?? []), ...g.nodes].map(x => [x.id, x])), usual = classes.get('default');
+  if (usual) for (const n of g.nodes) n.look = { ...usual };
+  /* (a class first, a style of its own over it, wherever they stand) */
+  for (const own of [false, true]) for (const [ids, l] of looks) if ((typeof l !== 'string') === own) for (const id of ids.split(',')) { const x = all.get(id.trim()), look = typeof l === 'string' ? classes.get(l) : l; if (x && look && Object.keys(look).length) x.look = { ...x.look, ...look }; }
   return g;
 }
 
@@ -205,7 +221,8 @@ export function layers(g: { dir?: MDir; nodes: { id: string }[]; edges: { a: str
    wider than the widest box wraps, and the box grows a line for each wrapped line, so no words are cut */
 const wide = /[\u1100-\u115F\u2E80-\uA4CF\uAC00-\uD7A3\uF900-\uFAFF\uFF00-\uFF60]/;
 const across1 = (l: string) => [...l].reduce((w, ch) => w + (wide.test(ch) ? 11 : 6.6), 0);
-export function sizeOf(n: MNode): { w: number; h: number } {
+export function sizeOf(n: MNode): { w: number; h: number } { const s = usualSize(n); return n.high && n.high > s.h ? { w: s.w, h: n.high } : s; }
+function usualSize(n: MNode): { w: number; h: number } {
   const ls = n.label.split('\n'), longest = Math.max(...ls.map(across1));
   if (n.shape === 'circle') { const d = Math.max(56, longest + 22); return { w: d, h: d }; }
   const w = Math.max(84, n.wide ?? 0, Math.min(220, longest + 26)), rows = (room: number) => ls.reduce((c, l) => c + Math.max(1, Math.ceil(across1(l) / room)), 0);
@@ -218,10 +235,10 @@ export function sizeOf(n: MNode): { w: number; h: number } {
 
 interface Item { id: string; w: number; h: number }
 /** One level of the diagram: the boxes and parts that stand directly in it, in rows along its direction. */
-interface Level { rows: Item[][]; dir: MDir; gaps: number[]; w: number; h: number; at: Map<string, { x: number; y: number }> }
+interface Level { rows: Item[][]; dir: MDir; roomy: number; gaps: number[]; w: number; h: number; at: Map<string, { x: number; y: number }> }
 
 /** The rows of a level, each ordered by where its neighbours sit, to cut crossings. */
-function rowsOf(items: Item[], edges: { a: string; b: string; label?: string }[], dir: MDir): Level {
+function rowsOf(items: Item[], edges: { a: string; b: string; label?: string }[], dir: MDir, roomy = 1): Level {
   const L = layers({ nodes: items, edges }), rows: Item[][] = Array.from({ length: Math.max(...L.values()) + 1 }, () => []);
   items.forEach(n => rows[L.get(n.id)!].push(n));
   const at = new Map<string, number>();
@@ -236,19 +253,19 @@ function rowsOf(items: Item[], edges: { a: string; b: string; label?: string }[]
     }
   }
   // side by side, the space between two rows is as wide as the longest words on a link between them
-  const down = dir === 'TD' || dir === 'BT', gaps: number[] = rows.slice(1).map(() => (down ? 54 : 70));
+  const down = dir === 'TD' || dir === 'BT', gaps: number[] = rows.slice(1).map(() => (down ? 54 : 70) * roomy);
   if (!down) for (const e of edges) {
     const a = L.get(e.a)!, b = L.get(e.b)!;
     if (e.label && Math.abs(a - b) === 1) { const i = Math.min(a, b); gaps[i] = Math.max(gaps[i], textWidth(e.label, 10, false) + 24); }
   }
-  const lv: Level = { rows, dir, gaps, w: 0, h: 0, at: new Map() };
+  const lv: Level = { rows, dir, roomy, gaps, w: 0, h: 0, at: new Map() };
   spread(lv);
   return lv;
 }
 
 /** Where each item of a level goes, measured from the level's middle, and how big the level is. */
 function spread(lv: Level) {
-  const { rows, dir, gaps } = lv, across = dir === 'TD' || dir === 'BT', beside = across ? 40 : 28;
+  const { rows, dir, gaps } = lv, across = dir === 'TD' || dir === 'BT', beside = (across ? 40 : 28) * lv.roomy;
   const spans = rows.map(r => r.reduce((s, n) => s + (across ? n.w : n.h), 0) + (r.length - 1) * beside);
   const deep = rows.map(r => Math.max(...r.map(n => (across ? n.h : n.w))));
   const total = deep.reduce((s, d) => s + d, 0) + gaps.reduce((s, d) => s + d, 0), span = Math.max(...spans);
@@ -267,7 +284,8 @@ function spread(lv: Level) {
 }
 
 /* the space round what stands in a part, its title's size, and the height of a line of it */
-const PAD = 20, TITLE = 11, TITLE_ROW = 15;
+const PAD = 20, TITLE = 11;
+export const TITLE_ROW = 15;
 
 /** The title of a part in lines no wider than the part, or than a wide box. */
 function titleLines(title: string, room: number): string[] {
@@ -313,12 +331,12 @@ export function mermaidClip(g: MGraph, cx: number, cy: number, color = '#1F5FD6'
   const at0 = new Map([...g.nodes, ...parts].map((x, i) => [x.id, i]));
   for (const id of [...order].reverse()) {
     const items = kids.get(id)!.sort((a, b) => at0.get(a.id)! - at0.get(b.id)!).map(k => ({ id: k.id, ...(nodes.has(k.id) ? sizeOf(nodes.get(k.id)!) : { w: sizes.get(k.id)!.w, h: sizes.get(k.id)!.h }) }));
-    const lv = rowsOf(items, linked.get(id) ?? [], dirs.get(id)!);
+    const lv = rowsOf(items, linked.get(id) ?? [], dirs.get(id)!, g.roomy);
     levels.set(id, lv);
     if (id === ROOT) continue;
     /* (a box linked to itself has its loop off its top right corner) */
     const loop = loops.has(id) ? 18 : 0, title = titleLines(isPart.get(id)!.title, Math.max(220, lv.w)), top = (title.length ? title.length * TITLE_ROW : 0) + loop;
-    sizes.set(id, { w: Math.max(lv.w + loop + 2 * PAD, ...title.map(l => textWidth(l, TITLE) + 24)), h: lv.h + top + 2 * PAD, top, loop, title });
+    sizes.set(id, { w: Math.max(lv.w + loop + 2 * PAD, isPart.get(id)!.wide ?? 0, ...title.map(l => textWidth(l, TITLE) + 24)), h: lv.h + top + 2 * PAD, top, loop, title });
   }
 
   // the middle of every box and part on the page

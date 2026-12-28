@@ -2,7 +2,7 @@
 // which makes a document or a sheet of it to edit, uses the page's own XML reader).
 import type { Unit } from './extract';
 
-const colName = (c: number) => { let s = ''; for (let n = c + 1; n > 0; n = Math.floor((n - 1) / 26)) s = String.fromCharCode(65 + ((n - 1) % 26)) + s; return s; };
+export const colName = (c: number) => { let s = ''; for (let n = c + 1; n > 0; n = Math.floor((n - 1) / 26)) s = String.fromCharCode(65 + ((n - 1) % 26)) + s; return s; };
 
 /** `plain` writes &amp; and the like as letters. */
 export function odfUnits(xml: string, kind: 'odt' | 'ods' | 'odp', plain: (s: string) => string): Unit[] {

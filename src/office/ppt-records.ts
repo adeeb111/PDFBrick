@@ -47,23 +47,28 @@ export function openPpt(bytes: Uint8Array) {
   /* the outline: texts of a slide's title and body, kept apart from its shapes */
   const list = (inst: number) => { const out: { ref: number; id: number; texts: Said[] }[] = [], r = kids(D).find(k => k.type === 0x0ff0 && k.inst === inst); let now: Rec[] = []; const end = () => { const w = now.length ? words(now) ?? { kind: v.getUint32(now[0].at, true), text: '', paras: [], runs: [], marks: [] } : undefined; if (w && out.length) out[out.length - 1].texts.push(w); now = []; };
     for (const k of r ? kids(r) : []) { if (k.type === 0x03f3) { end(); out.push({ ref: v.getUint32(k.at, true), id: v.getUint32(k.at + 12, true), texts: [] }); } else if (k.type === 0x0f9f) { end(); now = [k]; } else if (now.length) now.push(k); } end(); return out; };
-  return { s, v, pics, piece, kids, find, D, da, size, fonts, wide, pf, cf, words, list };
+  /* the words at the foot of a slide (or, from the presentation itself, of every slide that has none of its own) */
+  const footOf = (r: Rec | undefined, inst?: number) => { const h = r && kids(r).find(k => k.type === 0x0fd9 && (inst === undefined || k.inst === inst)), a = find(h, 0x0fda); if (!h || !a) return undefined; const f = v.getUint16(a.at + 2, true), say = (i: number) => { const c = find(h, 0x0fba, i); return c ? wide(c.at, c.end) : ''; }; return { date: !!(f & 1), today: !!(f & 2), number: !!(f & 8), foot: !!(f & 32), day: say(0), words: say(2) }; };
+  return { s, v, pics, piece, kids, find, D, da, size, fonts, wide, pf, cf, words, list, footOf };
 }
 
-/** Each slide's words in order (its outline's, then those of its boxes), its speaker notes after them. */
-export function pptWords(bytes: Uint8Array): string[] {
-  const { v, piece, kids, words, list } = openPpt(bytes), notes = new Map(list(2).map(n => [n.id, n])), seen = new Set<number>(), out: string[] = [];
-  const boxes = (r: Rec, texts: Said[], to: string[], deep = 0) => {
+/** Each slide's words in order: its outline's, then those of its boxes, its footer, its speaker notes. `master`: what the
+ *  slide masters write on every slide (not the "Click to edit" of an empty place). */
+export function pptWords(bytes: Uint8Array): { slides: string[]; master: string } {
+  const { D, v, piece, kids, find, words, list, footOf } = openPpt(bytes), notes = new Map(list(2).map(n => [n.id, n])), seen = new Set<number>(), slides: string[] = [];
+  const boxes = (r: Rec, texts: Said[], to: string[], own: boolean, deep = 0) => {
     if (deep > 40) return; const l = kids(r);
+    /* (a place for a title or text, on a master) */
+    if (own && r.type === 0xf004 && find(l.find(k => k.type === 0xf011), 0x0bc3)) return;
     /* (a text box: its own words, or the number of one of the outline's) */
     if (r.type === 0xf00d) { const n = l.find(k => k.type === 0x0f9e), w = n ? texts[v.getUint32(n.at, true)] : words(l); if (w) to.push(w.text); return; }
-    for (const k of l) if (k.box) boxes(k, texts, to, deep + 1);
+    for (const k of l) if (k.box) boxes(k, texts, to, own, deep + 1);
   };
-  const said = (at: number, texts: Said[]) => { const r = piece(at), to: string[] = []; if (r) boxes(r, texts, to); return [...new Set([...texts.map(t => t.text), ...to])].map(t => t.replace(/[\r\u000b]/g, '\n').trim()).filter(t => t && t !== '*').join('\n'); };
+  const said = (at: number, texts: Said[], own = false) => { const r = piece(at), to: string[] = []; if (r) boxes(r, texts, to, own); return [...new Set([...(own ? [] : texts.map(t => t.text)), ...to])].map(t => t.replace(/[\r\u000b]/g, '\n').trim()).filter(t => t && t !== '*'); };
   for (const sl of list(0)) {
     if (seen.has(sl.ref)) continue; seen.add(sl.ref);
-    const r = piece(sl.ref), atom = r && kids(r).find(k => k.type === 0x03ef), note = atom ? notes.get(v.getUint32(atom.at + 16, true)) : undefined;
-    out.push([said(sl.ref, sl.texts), note ? said(note.ref, note.texts) : ''].filter(Boolean).join('\n'));
+    const r = piece(sl.ref), atom = r && kids(r).find(k => k.type === 0x03ef), note = atom ? notes.get(v.getUint32(atom.at + 16, true)) : undefined, F = footOf(r) ?? footOf(D, 3), foot = F ? [F.foot ? F.words : '', F.date && !F.today ? F.day : ''].map(x => x.trim()) : [], own = said(sl.ref, sl.texts);
+    slides.push([...own, ...foot.filter(f => f && !own.includes(f)), ...(note ? said(note.ref, note.texts) : [])].join('\n'));
   }
-  return out;
+  return { slides, master: [...new Set(list(1).flatMap(m => said(m.ref, m.texts, true)))].join(' ') };
 }

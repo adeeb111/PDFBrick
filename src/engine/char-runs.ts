@@ -7,7 +7,7 @@ export type { Char };
 
 /** A text run as the page engine gives it, built from the letters: its spaces are the file's (or a word's gap). */
 /** base: the baseline (from the top); spaced: the page writes its own spaces between words. */
-export type CharRun = PdfTextRun & { exact: true; unmapped: number; base: number; spaced: boolean };
+export type CharRun = PdfTextRun & { exact: true; unmapped: number; base: number; spaced: boolean; /** written over the page: an answer in a field, a note in a box */ over?: true };
 /** A page's runs, with the upright rules drawn on it. */
 export type PageRuns = CharRun[] & { rules?: Rule[]; /** the rules drawn across it, between a table's rows */ across?: Flat[];
   /** a turned page (read in its own space): quarter turns clockwise, and its size unturned */
@@ -40,9 +40,9 @@ function standing(chars: Char[], rot: number, w: number, h: number): Char[] {
 
 /** A page's runs from its letters as read (text-read.ts): the letters named from the fonts where the file names them
  *  wrongly, the page turned upright. */
-export async function runsFrom(read: NonNullable<PageChars>, fonts: FontRef[], key: string, bytes: Uint8Array, page: number, stand = false): Promise<PageRuns> {
+export async function runsFrom(read: NonNullable<PageChars>, fonts: FontRef[], key: string, bytes: Uint8Array, page: number, stand = false, /** the words matter, not each sign: a few signs without a name (a paper's formulas) are no reason to open the file's fonts, which takes tens of megabytes */ words = false): Promise<PageRuns> {
   /* (letters the file names wrongly or not at all: named from the fonts themselves, when that reads better) */
-  const fixed = doubtful(read) ? await byFonts(key, bytes, page, read).catch(() => null) : null;
+  const fixed = !(words && fewSigns(read)) && doubtful(read) ? await byFonts(key, bytes, page, read).catch(() => null) : null;
   /* (a turned page is read in its own space, where its words stand upright: its size there, unturned) */
   const pc = fixed ?? read, rot = ((pc.rot % 4) + 4) % 4;
   const lie = stand ? lies(pc.chars) : 0;
@@ -79,6 +79,8 @@ export function shownBox(b: { x: number; y: number; w: number; h: number }, turn
 const linesIn = (pc: NonNullable<PageChars>) => pc.chars.map(c => (c.u === 13 || c.u === 10 ? '\n' : String.fromCodePoint(c.u))).join('').split('\n');
 /* whether a page's text is worth checking against its fonts: it looks wrong, or it is in drawing order */
 export const doubtful = (pc: NonNullable<PageChars>) => badness(pc) > 0 || drawnOrder(linesIn(pc));
+
+const fewSigns = (pc: NonNullable<PageChars>) => pc.chars.reduce((n, c) => n + c.err, 0) * 50 < pc.chars.length && !linesIn(pc).some(l => JOINED.test(l));
 
 /* how wrong a page's text looks: signs where reading order cannot have them, lines with letters the file cannot
    name or that it names as another alphabet's */
@@ -307,7 +309,7 @@ export function buildRuns(pc: NonNullable<PageChars>, fonts: FontRef[]): CharRun
     if (unspaced[0] && unspaced[1]) return c.l >= r - size * 0.1 && c.l <= b.l + size * 0.1 && gap >= size * 0.3;
     return gap >= size * (unspaced[0] || unspaced[1] ? 0.45 : tight ? 0.12 : 0.15);
   });
-  type Piece = { text: string; l: number; r: number; b: number; t: number; sizes: number[]; font: number; obj: number; unmapped: number; oy: number; ys: number[]; turned: boolean };
+  type Piece = { text: string; l: number; r: number; b: number; t: number; sizes: number[]; font: number; obj: number; unmapped: number; oy: number; ys: number[]; turned: boolean; over?: true };
   const pieces: Piece[] = [];
   let cur: Piece | null = null, lastY = NaN, last: Char | null = null;
   for (let i = 0; i < cs.length; i++) {
@@ -327,7 +329,7 @@ export function buildRuns(pc: NonNullable<PageChars>, fonts: FontRef[]): CharRun
        them inside it: a piece each, put in their order by the line's reading) */
     const back = own && box && !turned && !!last && cur?.text.slice(-1) === String.fromCodePoint(last.u) && ltr(ch) && ltr(String.fromCodePoint(last.u)) && c.r <= last.l + Math.max(c.size, 1) * 0.2;
     if (!cur || (own && (c.obj !== cur.obj || c.font !== cur.font || (box && turned !== cur.turned))) || newLine || far || back) {
-      cur = { text: '', l: Infinity, r: -Infinity, b: Infinity, t: -Infinity, sizes: [], font: c.font, obj: c.obj, unmapped: 0, oy: c.oy, ys: [], turned };
+      cur = { text: '', l: Infinity, r: -Infinity, b: Infinity, t: -Infinity, sizes: [], font: c.font, obj: c.obj, unmapped: 0, oy: c.oy, ys: [], turned, ...(c.over ? { over: true as const } : {}) };
       pieces.push(cur);
     }
     cur.text += ch;
@@ -373,7 +375,7 @@ export function buildRuns(pc: NonNullable<PageChars>, fonts: FontRef[]): CharRun
       text: plainLetters(p.text), rect: { origin: { x: p.l, y: pc.h - p.t }, size: { width: p.r - p.l, height: p.t - p.b } },
       font: { name, familyName: name.replace(/[,-](Bold|Italic|BoldItalic|Regular|Oblique|BoldOblique|Semibold|Light|Medium).*$/i, ''), weight: f.weight, italic: f.italic, monospaced: f.mono } as never,
       fontSize: +size.toFixed(2), color: { red: f.color[0], green: f.color[1], blue: f.color[2], alpha: 255 } as never,
-      charIndex: 0, charCount: p.text.length, exact: true as const, unmapped: p.unmapped,
+      charIndex: 0, charCount: p.text.length, exact: true as const, unmapped: p.unmapped, ...(p.over ? { over: true as const } : {}),
       base: pc.h - (p.ys.length ? p.ys.sort((a, b) => a - b)[Math.floor(p.ys.length / 2)] : p.b), spaced,
     };
   });

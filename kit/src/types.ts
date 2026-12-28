@@ -18,7 +18,7 @@ export interface CallOptions {
 }
 
 export interface Identified { /** the format's short name (pdf, docx, heic…), by what is in the file */ kind: string; /** its plain name: "PDF", "iPhone photo (HEIC)" */ label: string; /** pages, slides or sheets, when they can be counted quickly */ pages?: number; size: number; warnings: string[]; /** the contents are what the name's ending says (also when the ending says nothing) */ fits: boolean; /** the ending PDFBrick opens such contents by, when they say it for sure */ opensAs?: string }
-export interface TextPart { /** "Page 3", "Slide 2", "Costs · A1" */ where: string; page?: number; text: string }
+export interface TextPart { /** in a chart, a diagram, a sheet's text box or its header, or on the slide master */ drawn?: true; /** "Page 3", "Slide 2", "Costs · A1" */ where: string; page?: number; text: string }
 export interface ReadResult { kind: string; parts: TextPart[]; /** pages in the file, also those not read */ pages?: number; /** what could not be read, in sentences */ notes: string[] }
 export interface Picture { /** a PNG file */ png: Uint8Array; width: number; height: number; /** pages in the file */ pages?: number }
 
@@ -28,6 +28,7 @@ export interface DrawInput { boxes: DrawBox[]; links?: DrawLink[]; direction?: '
 export interface DrawOptions { theme?: 'light' | 'dark'; width?: number; height?: number; maxBoxes?: number; /** the smallest text, in pixels as shown (12 when not given) */ minText?: number;
   /** the font the page shows it in: its CSS family, and its letters' widths in parts of the size (bold ones apart), so words are wrapped as they are drawn; a letter not listed counts as in Helvetica */
   font?: { family: string; widths?: Record<string, number>; bold?: Record<string, number> };
+  /** the beginning of every id in the SVG, in place of the usual one. The usual one is made from the whole input: two drawings on one page, both with a box "A", then never have the same id, but every id changes when the input does. For a drawing that is changed and drawn again (to animate it, say) give each drawing on the page a prefix of its own: a part's id is then the prefix, its kind and its id in the input (`mine_box_A`, `mine_link_A_B`), whatever else is added. Letters an id may not have become "-" */ idPrefix?: string;
   /** the notes and reasons in another language: each English sentence with its translation */ words?: { lang: string; table: Record<string, string | object> } }
 /** `width` and `height`: as shown, in pixels; no larger than asked for, unless the text would then be smaller than
  *  `minText` (a note says so). `parts`: each part's id in the SVG, what it is and what it is called, so a page can light it
