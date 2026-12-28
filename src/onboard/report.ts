@@ -3,6 +3,7 @@
 // recent error messages go in only if they tick the box (they can contain file names).
 import { esc, recentProblems } from '../app/dom';
 import { state } from '../app/state';
+import { kit } from '../app/kit';
 import { isTauri } from '../app/native';
 import { t, tn } from '../i18n/i18n';
 
@@ -16,8 +17,9 @@ export function systemLine(): string {
   const os = win ? `Windows ${win === '10.0' ? '10 or 11' : win}` : /iPhone|iPod/.test(ua) ? 'iPhone' : /iPad/.test(ua) || ipad ? 'iPad'
     : /Android/.test(ua) ? 'Android' : /Mac OS X/.test(ua) ? 'macOS' : /CrOS/.test(ua) ? 'ChromeOS' : /Linux/.test(ua) ? 'Linux' : 'unknown';
   const p = state.prefs as unknown as Record<string, string>;
+  const k = kit.version();
   const packs = Object.keys(p).filter(k => k.startsWith('pack') && p[k] === 'on').map(k => k.slice(4)).join(', ') || 'none';
-  return `PDFBrick ${__APP_VERSION__} (${__APP_BUILD__}) · ${isTauri() ? 'desktop app' : 'browser'} · ${os} · view ${state.prefs.view} · packs ${packs}`;
+  return `PDFBrick ${__APP_VERSION__} (${__APP_BUILD__}) · ${isTauri() ? 'desktop app' : 'browser'} · ${os} · view ${state.prefs.view} · packs ${packs} · kit ${k.kit}, format ${k.v}`;
 }
 
 /** The bug form on GitHub (.github/ISSUE_TEMPLATE/bug.yml), with the build and system filled in. */

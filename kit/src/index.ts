@@ -2,7 +2,7 @@
 import { makeKit, type Thread } from './client';
 
 declare const __KIT_VERSION__: string;
-const node = typeof process === 'object' && !!process.versions?.node && typeof window === 'undefined';
+const node = typeof process === 'object' && !!process.versions?.node;
 const at = new URL(/* @vite-ignore */ './worker.js', import.meta.url);
 const threads = node ? await import(/* @vite-ignore */ 'node:worker_threads') : null;
 function thread(): Thread {
