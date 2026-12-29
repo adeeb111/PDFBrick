@@ -3,9 +3,9 @@
    icons in Your files. Object streams (where newer PDFs pack their dictionaries, compressed) are opened too. */
 import { Unzlib } from 'fflate';
 import { limitsInBytes, lockInBytes } from '../core/lock-kind';
-import { rightsFromP } from '../core/rights';
 
 export const LOCKED = 1, SIGNED = 2, FORM = 4, ATTACHED = 8, /** by its publisher (DRM): no password opens it here */ DRM = 16, /** its author does not allow copying: its words are not kept */ NOCOPY = 32;
+/* (bit 5 of /P is copying, as in core/rights.ts, which has the app's languages with it: the kit reads marks too) */
 /** How the marks were made: a file with another `v` is looked at again. */
 export const MARKS_V = 'm2';
 /** Whether a PDF is to be looked at again: without marks, or locked and marked before NOCOPY was (the others are the same). */
@@ -47,7 +47,7 @@ export const pdfLocked = (bytes: Uint8Array) => ENCRYPT.test(textOf(bytes));
 export function pdfMarks(bytes: Uint8Array): number {
   const s = textOf(bytes);
   let marks = 0;
-  if (ENCRYPT.test(s)) { marks |= LOCKED; const kind = lockInBytes(bytes); if (kind && kind !== 'Standard' && kind !== 'Adobe.PubSec') marks |= DRM; const l = limitsInBytes(bytes); if (l && !rightsFromP(l.p & ~2, l.r).copy) marks |= NOCOPY; }
+  if (ENCRYPT.test(s)) { marks |= LOCKED; const kind = lockInBytes(bytes); if (kind && kind !== 'Standard' && kind !== 'Adobe.PubSec') marks |= DRM; const p = limitsInBytes(bytes); if (p !== null && !(p & 16)) marks |= NOCOPY; }
   /* (a signature's byte range is never packed: it points at places in the file itself) */
   if (/\/ByteRange\s*\[/.test(s)) marks |= SIGNED;
   marks = look(s, marks);

@@ -6,12 +6,12 @@ const ENDS = 4 * 1024 * 1024, STEP = 16 * 1024 * 1024, OVER = 64 * 1024;
 const kindOf = (lock?: string) => lock && /\/Filter\s*\/([^\s/<>[\]()]+)/.exec(lock)?.[1];
 /** The kind of lock, from the bytes alone: for a file the reader cannot read, or finds no pages or lock in. */
 export const lockInBytes = (b: Uint8Array): string | undefined => kindOf(lockText(b)) || undefined;
-/** What a password's lock allows (its /P) and which kind it is (/R), or null: no such lock, or it does not say. */
-export function limitsInBytes(b: Uint8Array): { p: number; r?: number } | null {
+/** What a password's lock allows (its /P), or null: no such lock, or it does not say. */
+export function limitsInBytes(b: Uint8Array): number | null {
   /* (its strings, the keys, can hold any letters: they are left out) */
   const lock = lockText(b)?.replace(/\((?:\\[\s\S]|[^\\()])*\)/g, '()'); if (kindOf(lock) !== 'Standard') return null;
-  const num = (name: string) => { const m = new RegExp(`/${name}\\s+([-+]?\\d+)`).exec(lock!); return m ? Number(m[1]) : undefined; }, p = num('P');
-  return p === undefined ? null : { p, r: num('R') };
+  const p = /\/P\s+([-+]?\d+)/.exec(lock!);
+  return p ? Number(p[1]) : null;
 }
 /** The lock's own entries, as they stand in the file. */
 function lockText(b: Uint8Array): string | undefined {
