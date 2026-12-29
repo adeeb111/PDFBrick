@@ -314,8 +314,7 @@ fn ours(target: &Path) -> bool { let key = lock_key(target); let now = token(sta
 
 /// File types PDFBrick opens. The right-click menu is added for these only.
 pub const OPENS: &[&str] = &["pdf", "docx", "pptx", "xlsx", "xlsm", "csv", "tsv", "md", "markdown", "json", "png", "jpg", "jpeg", "vsdx", "drawio", "dio", "excalidraw", "svg", "mmd", "mermaid", "webp", "gif", "bmp", "avif", "ico", "rtf", "odt", "ods", "pcap", "pcapng", "cap", "brick", "brickweb", "wacz", "warc", "ics", "vcf", "epub", "mobi", "azw", "azw3", "prc", "eml", "mbox", "html", "htm", "xhtml", "mhtml", "mht", "opml", "ged", "cbz", "ofx", "qfx", "qif", "camt", "camt053", "gpx", "kml", "geojson", "bib", "ris", "fasta", "fa", "fna", "faa", "ffn", "sav", "zsav", "dta", "srt", "vtt", "stl", "obj", "glb", "dxf", "dcm", "dicom", "heic", "heif", "hif", "psd", "psb", "cr2", "cr3", "nef", "nrw", "arw", "srf", "sr2", "dng", "orf", "rw2", "raf", "pef", "srw", "3fr", "iiq", "erf", "kdc", "mrw", "x3f", "ipynb", "parquet", "sqlite", "sqlite3", "db3", "har", "graphml", "gexf"];
-/// Opened from PDFBrick, but not offered in a right-click menu (Linux: the Open window lists these too).
-#[cfg_attr(not(target_os = "linux"), allow(dead_code))]
+/// Opened from PDFBrick (its Open window lists these too), but not offered in a right-click menu.
 pub const NOT_IN_MENU: &[&str] = &["doc", "dot", "xls", "xlt", "ppt", "pps", "pot", "txt", "text", "log", "cfg", "conf", "config", "ini", "toml", "yaml", "yml", "env", "properties", "sh", "bash", "zsh", "ps1", "bat", "cmd", "py", "js", "mjs", "ts", "tsx", "jsx", "css", "scss", "sql", "go", "rs", "java", "c", "h", "cpp", "hpp", "cs", "rb", "php", "pl", "lua", "r", "swift", "kt", "tf", "diff", "patch", "tex", "rst", "adoc", "odp", "tif", "tiff"];
 /// Opened only when the contents say what they are (never in Explorer's menu).
 pub const BY_CONTENT: &[&str] = &["xml"];
@@ -510,10 +509,10 @@ pub fn grant_args(app: &tauri::AppHandle, args: &[String]) {
 /// The open dialog, opened here so the files it returns are known to be the person's choice. Returns their paths.
 #[tauri::command]
 pub async fn pick_files(app: tauri::AppHandle, multiple: bool) -> Result<Vec<String>, String> {
-    let exts: Vec<&str> = OPENS.iter().chain(OLD_OFFICE).chain(BY_CONTENT).copied().collect();
+    let exts: Vec<&str> = OPENS.iter().chain(BY_CONTENT).chain(NOT_IN_MENU).copied().collect();
     /* (GTK shows only names that match to the letter: REPORT.PDF and a camera's IMG_1.JPG too) */
     #[cfg(target_os = "linux")]
-    let exts: Vec<String> = exts.into_iter().chain(NOT_IN_MENU.iter().copied()).flat_map(|e| [e.to_string(), e.to_uppercase()]).collect();
+    let exts: Vec<String> = exts.into_iter().flat_map(|e| [e.to_string(), e.to_uppercase()]).collect();
     let Some(one) = one_window(&app) else { return Ok(Vec::new()) };
     #[cfg(target_os = "linux")]
     let exts: Vec<&str> = exts.iter().map(String::as_str).collect();
@@ -567,7 +566,7 @@ fn read_chosen(app: &tauri::AppHandle, path: &str, ticket: Option<String>) -> Re
     /* (a ZIP or a log is read to be made into Markdown; like every file, only one the person chose) */
     /* (a name in no known alphabet, as an old ZIP can leave one: what the page has of it is not the file's name) */
     if cfg!(target_os = "linux") && path.contains('\u{fffd}') { return Err("The name of this file has letters that cannot be read. Rename the file, then open it again.".into()); }
-    if !opens(&ext_of(path)) && !(cfg!(target_os = "linux") && NOT_IN_MENU.contains(&ext_of(path).as_str())) && !MARKDOWNS.contains(&ext_of(path).as_str()) {
+    if !opens(&ext_of(path)) && !NOT_IN_MENU.contains(&ext_of(path).as_str()) && !MARKDOWNS.contains(&ext_of(path).as_str()) {
         return Err("PDFBrick does not open this type of file.".into());
     }
     let p = Path::new(path);

@@ -390,8 +390,8 @@ def clearing(a, W, f, first):
 def notebook(a, W, f, first):
     w = a.w; a.start(); a.make('notes'); w.locator('.noteapp').wait_for(); w.locator('[data-a="ask"]').click(); w.locator('[data-q="add"]').click(); d = w.locator('.nb-pickf'); d.wait_for(); d.locator('li', has_text='terms.pdf').locator('input').check(); a.shot('25-link'); d.locator('[data-go]').click(); w.wait_for_timeout(1500)
     t = w.locator('.nb-src').all_inner_texts(); check('BrickNote links a file', any('terms.pdf' in x for x in t), t)
-    w.locator('#nb-askq').fill('How many days notice to end the agreement?'); w.keyboard.press('Enter'); w.locator('.nb-ans').first.wait_for(timeout=60000); w.wait_for_timeout(500); a.shot('26-asked'); t = a.text('.nb-ans'); check('Ask this notebook answers from it', '30 days' in t, t)
-    w.locator('.nb-cite', has_text='terms.pdf').first.click(); w.wait_for_timeout(4000); a.shot('27-cited'); t = a.text('.filetab[aria-selected="true"]'); n = a.js("[...document.querySelectorAll('input')].filter(i=>/page/i.test(i.getAttribute('aria-label')||'')&&i.offsetParent).map(i=>i.value)"); check('the citation opens the file at its page', 'terms.pdf' in t and '2' in n, f'{t} page {n}')
+    w.locator('.askpanel [data-say]').fill('How many days notice to end the agreement?'); w.keyboard.press('Enter'); w.locator('.askpanel .chatcite[data-name="terms.pdf"]').first.wait_for(timeout=60000); w.wait_for_timeout(500); a.shot('26-asked'); t = a.text('.askpanel .chatlog'); check('Ask this notebook answers from it', '30 days' in t, t)
+    w.locator('.askpanel .chatcite[data-name="terms.pdf"]').first.click(); w.wait_for_timeout(4000); a.shot('27-cited'); t = a.text('.filetab[aria-selected="true"]'); n = a.js("[...document.querySelectorAll('input')].filter(i=>/page/i.test(i.getAttribute('aria-label')||'')&&i.offsetParent).map(i=>i.value)"); check('the citation opens the file at its page', 'terms.pdf' in t and '2' in n, f'{t} page {n}')
 
 def converting(a, W, f, first):
     w = a.w; office = []; stop = threading.Event()

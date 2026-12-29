@@ -11,7 +11,7 @@ import { slugOf } from './site-slugs.ts';
 
 export function rustList(): string {
   const rust = (l: string[]) => l.map(e => `"${e}"`).join(', ');
-  return `pub const OPENS: &[&str] = &[${rust(MENU_EXTS)}];\n/// Opened from PDFBrick, but not offered in a right-click menu (Linux: the Open window lists these too).\n#[cfg_attr(not(target_os = "linux"), allow(dead_code))]\npub const NOT_IN_MENU: &[&str] = &[${rust(ALL_EXTS.filter(e => !MENU_EXTS.includes(e)))}];\n/// Opened only when the contents say what they are (never in Explorer's menu).\npub const BY_CONTENT: &[&str] = &[${rust(BY_CONTENT)}];`;
+  return `pub const OPENS: &[&str] = &[${rust(MENU_EXTS)}];\n/// Opened from PDFBrick (its Open window lists these too), but not offered in a right-click menu.\npub const NOT_IN_MENU: &[&str] = &[${rust(ALL_EXTS.filter(e => !MENU_EXTS.includes(e)))}];\n/// Opened only when the contents say what they are (never in Explorer's menu).\npub const BY_CONTENT: &[&str] = &[${rust(BY_CONTENT)}];`;
 }
 
 /** The MIME types of each extension PDFBrick is offered for on Linux, where programs are listed by type and not by
@@ -103,7 +103,7 @@ export function siteTools(): string {
 if (process.argv[1]?.endsWith('formats.ts')) {
   // the files may have Windows line endings: the BY_CONTENT line is matched either way, so it is not written twice
   const rs = 'src-tauri/src/files.rs', site = 'site/index.html';
-  const LIST = /pub const OPENS: &\[&str\] = &\[[^\]]*\];(\r?\n\/\/\/ Opened from PDFBrick[^\r\n]*\r?\n#\[[^\r\n]*\r?\npub const NOT_IN_MENU: &\[&str\] = &\[[^\]]*\];)?(\r?\n\/\/\/ Opened only[^\r\n]*\r?\npub const BY_CONTENT: &\[&str\] = &\[[^\]]*\];)?/, rust = readFileSync(rs, 'utf8');
+  const LIST = /pub const OPENS: &\[&str\] = &\[[^\]]*\];(\r?\n\/\/\/ Opened from PDFBrick[^\r\n]*\r?\npub const NOT_IN_MENU: &\[&str\] = &\[[^\]]*\];)?(\r?\n\/\/\/ Opened only[^\r\n]*\r?\npub const BY_CONTENT: &\[&str\] = &\[[^\]]*\];)?/, rust = readFileSync(rs, 'utf8');
   if (!LIST.test(rust)) throw new Error(`${rs} has no OPENS list`);
   writeFileSync(rs, rust.replace(LIST, rustList()));
   const html = readFileSync(site, 'utf8');

@@ -22,6 +22,8 @@ Facts only: what each version opens, makes and checks. Created by Adeeb Khan.
 - Damaged JPEGs are shown past the damage, in PDFs too
 - Sheets and Notes follow a change of language at once
 - The library behind certificates and signatures (node-forge) is at 1.6.0: security holes made public on 28 December
+- The Open window on Windows lists TIFF pictures, OpenDocument slides, and text and code files, and opens them
+- A workflow where a file failed stays in front with the reason, when its results open here
 
 ## 1.3.0 (December 2026)
 
